@@ -108,6 +108,9 @@ console.log('docx bytes', buf.length, 'header file', decodeURIComponent(dx.heade
   if (bad.status !== 400) throw new Error('export with unknown chapter id should 400, got ' + bad.status)
   const dup = await J('POST', `/projects/${pid}/export`, { format: 'md', chapterIds: [ch1.id, ch1.id, ch1.children[0].id] })
   if (dup.chapterCount !== 2) throw new Error('duplicate / descendant ids must not duplicate chapters: ' + dup.chapterCount)
+  // 只选子章节：提升为导出范围的顶层（否则「导出当前章节 / 所选章节」对子章节会得到空范围并 400）
+  const sub = await J('POST', `/projects/${pid}/export`, { format: 'md', chapterIds: [ch1.children[0].id] })
+  if (sub.chapterCount !== 1 || !sub.markdown.includes('# ' + ch1.children[0].title) || !sub.filename.includes(ch1.children[0].title)) throw new Error('sub-chapter export mismatch: ' + JSON.stringify({ c: sub.chapterCount, f: sub.filename }))
   const scopedDocx = await fetch(`${base}/projects/${pid}/export`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ format: 'docx', chapterIds: [ch2.id] }) })
   const scopedName = decodeURIComponent(scopedDocx.headers.get('x-writing-desk-filename') || '')
   if (scopedDocx.status !== 200 || !scopedName.includes(ch2.title)) throw new Error('scoped docx export mismatch: ' + scopedDocx.status + ' ' + scopedName)
@@ -446,13 +449,17 @@ if (impCancel.added !== 1) throw new Error('aborted import should keep what was 
 console.log('import cancel ok, calls', cancelZotero.calls, 'added', impCancel.added)
 // 第 4 期：导出范围选择（纯函数）
 const { selectChapters } = await import('../src/outline.js')
-const selTree = [{ id: 'a', title: 'A', draft: 'x', children: [{ id: 'a1', title: 'A1', children: [] }, { id: 'a2', title: 'A2', children: [] }] }, { id: 'b', title: 'B', children: [] }]
+const selTree = [{ id: 'a', title: 'A', draft: 'x', children: [{ id: 'a1', title: 'A1', children: [{ id: 'a1x', title: 'A1x', children: [] }] }, { id: 'a2', title: 'A2', children: [] }] }, { id: 'b', title: 'B', children: [] }]
 if (selectChapters(selTree, null) !== null || selectChapters(selTree, []) !== null || selectChapters(selTree, ['']) !== null) throw new Error('selectChapters should return null for an empty scope')
 const selA = selectChapters(selTree, ['a'])
 if (selA.length !== 1 || selA[0].children.length !== 2) throw new Error('selectChapters should keep the selected chapter with its children')
 if (selA[0].children[0] === selTree[0].children[0]) throw new Error('selectChapters must not alias the original nodes')
 const selB = selectChapters(selTree, ['a1', 'b'])
-if (selB.length !== 1 || selB[0].id !== 'b') throw new Error('selectChapters must not promote a descendant id to the top level')
+if (selB.map(n => n.id).join(',') !== 'a1,b') throw new Error('selectChapters should promote a selected descendant to the top level in document order: ' + selB.map(n => n.id).join(','))
+if (selB[0].children.length !== 1 || selB[0].children[0].id !== 'a1x') throw new Error('promoted descendant should keep its own subtree')
+if (selB[0] === selTree[0].children[0] || selB[0].children[0] === selTree[0].children[0].children[0]) throw new Error('promoted descendant must not alias the original nodes')
+const selNone = selectChapters(selTree, ['nope'])
+if (!Array.isArray(selNone) || selNone.length !== 0) throw new Error('selectChapters should return an empty array for unknown ids')
 console.log('selectChapters unit ok')
 fs.rmSync(unitDir, { recursive: true, force: true })
 console.log('zotero import unit ok')

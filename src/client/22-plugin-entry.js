@@ -5,7 +5,7 @@
       ctx.effect(() => {
         const style = document.createElement('style')
         style.id = 'wd-styles'
-        style.textContent = CSS
+        style.textContent = STYLE_SHEET
         document.head.appendChild(style)
         return () => { style.remove() }
       }, 'writing-desk: styles')

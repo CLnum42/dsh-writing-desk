@@ -37,7 +37,8 @@
       link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.5 1.5"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5"/></svg>',
     }
 
-    const CSS = `
+    /* 注意：不要把这个常量叫 CSS——所有模块共用一个闭包，会遮蔽全局 CSS 对象（CSS.escape 等）。 */
+    const STYLE_SHEET = `
 .wd-root { height: 100%; width: 100%; min-height: 0; display: flex; overflow: hidden; }
 .wd-root, .wd-app, .wd-overlay, .wd-toasts, .wd-menu, .wd-citepicker {
   --wd-bg: var(--dsw-alias-bg-base, #ffffff);

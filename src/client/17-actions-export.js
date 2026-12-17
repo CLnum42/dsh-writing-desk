@@ -35,11 +35,16 @@
       return (nodes || []).map(n => ({ ...n, children: cloneNodes(n.children) }))
     }
 
-    /** 导出范围：选中的章节连同其子章节，保持大纲顺序；ids 为空返回 null（整书）。与服务端 selectChapters 同构。 */
+    /** 导出范围：选中的章节连同其子章节，保持大纲顺序；ids 为空返回 null（整书）。与服务端 selectChapters 同构。
+     *  只勾选了子章节时，把它（连同它自己的子树）提升为本次导出范围的顶层。 */
     function scopeChapters(ids) {
       if (!Array.isArray(ids) || !ids.length) return null
       const wanted = new Set(ids)
-      return (S.outline || []).filter(n => wanted.has(n.id)).map(n => ({ ...n, children: cloneNodes(n.children) }))
+      const walk = nodes => (nodes || []).flatMap(n => {
+        if (wanted.has(n.id)) return [{ ...n, children: cloneNodes(n.children) }]
+        return walk(n.children)
+      })
+      return walk(S.outline)
     }
 
     function subtreeIds(node) {
@@ -129,7 +134,10 @@
       let styleKey = S.project.citationStyle === 'apa' ? 'apa' : 'gb7714'
       const selected = new Set(hit ? subtreeIds(hit.node) : [])
       let focusId = null
-      let btnMd = null, btnDocx = null
+      let btnMd = null, btnDocx = null, btnPreview = null
+      // 上一次预览对应的「范围 + 样式」；变了就撤掉旧预览，免得照着旧内容导出新范围
+      let previewKey = null
+      const scopeKey = () => { const ids = idsFor(); return JSON.stringify([mode, ids ? [...ids].sort() : null, styleKey]) }
       const seg = h('div', { class: 'wd-seg', role: 'group', 'aria-label': '导出范围' })
       const styleSeg = h('div', { class: 'wd-seg', role: 'group', 'aria-label': '引用样式' })
       const list = h('div', { class: 'wd-pick-list', style: { maxHeight: '32vh', overflow: 'auto' } })
@@ -191,13 +199,19 @@
           ))
         })
         if (focusId) {
-          const again = list.querySelector(`input[data-id="${CSS.escape(focusId)}"]`)
-          if (again) again.focus()
+          // 勾选后重绘会把复选框换掉，这里按 data-id 找回并还焦点（不依赖全局 CSS.escape）。
+          // 焦点找回只是锦上添花，绝不能因为它抛错而跳过后面的摘要 / 引用检查 / 按钮状态刷新。
+          try {
+            const again = [...list.querySelectorAll('input[data-id]')].find(el => el.dataset.id === focusId)
+            if (again) again.focus()
+          } catch { /* ignore */ }
           focusId = null
         }
         const nodes = scopeChapters(ids)
         const flat = nodes ? flatten(nodes) : flatten(S.outline)
-        if (nodes && !nodes.length) {
+        // 「所选章节」一个都没勾时 scopeChapters 返回 null（整书），但导出按钮是禁用的，
+        // 这里不能显示整书摘要，必须明说「请至少勾选一个章节」。
+        if (emptyScope() || (nodes && !nodes.length)) {
           summary.textContent = '请至少勾选一个章节。'
           issueBox.replaceChildren()
         } else {
@@ -223,22 +237,34 @@
         }
         if (btnMd) btnMd.disabled = emptyScope()
         if (btnDocx) btnDocx.disabled = emptyScope()
+        if (btnPreview) btnPreview.disabled = emptyScope()
+        if (previewKey !== null && previewKey !== scopeKey()) {
+          previewKey = null
+          previewBox.replaceChildren(h('div', { class: 'wd-form-hint' }, '范围或引用样式已变化，上次预览已失效，请重新点击「预览 Markdown」。'))
+        }
       }
 
-      const btnPreview = h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: async () => {
+      btnPreview = h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: async () => {
         if (emptyScope()) return
+        const key = scopeKey()
         btnPreview.disabled = true
         previewBox.replaceChildren(h('div', { class: 'wd-form-hint' }, '正在生成预览…'))
         try {
           try { await flushSave() } catch { /* ignore */ }
           const r = await requestExport({ format: 'md', chapterIds: idsFor(), styleKey })
+          if (scopeKey() !== key) {
+            // 请求在途时范围 / 样式又变了：这份预览已经不对应现在的导出内容
+            previewBox.replaceChildren(h('div', { class: 'wd-form-hint' }, '范围或引用样式已变化，上次预览已失效，请重新点击「预览 Markdown」。'))
+            return
+          }
+          previewKey = key
           previewBox.replaceChildren(
             h('div', { class: 'wd-form-hint', style: { marginBottom: '4px' } }, `预览（未下载）· ${r.filename} · 参考文献 ${r.referenceCount} 条${r.warnings.length ? ' · ' + r.warnings[0] : ''}`),
             h('pre', { class: 'wd-filepre', style: { maxHeight: '30vh' } }, r.markdown),
           )
         } catch (e) {
           previewBox.replaceChildren(h('div', { class: 'wd-err-text' }, '预览失败：' + e.message))
-        } finally { btnPreview.disabled = false }
+        } finally { btnPreview.disabled = emptyScope() }
       } }, '预览 Markdown')
 
       const doExport = async format => {
@@ -267,4 +293,7 @@
         ),
         footer,
       })
+      // 初始焦点落在当前生效的范围按钮上（从菜单「导出当前章节… / 导出所选章节…」进来时不该停在「整书」）
+      const activeScope = seg.querySelector('.wd-seg-btn.on')
+      if (activeScope) { try { activeScope.focus({ preventScroll: true }) } catch { /* ignore */ } }
     }

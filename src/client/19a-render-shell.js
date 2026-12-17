@@ -3,11 +3,15 @@
     /* —— per-project UI prefs (localStorage only, never written into project data) —— */
     function uiPrefsKey(id) { return `writing-desk:ui:${id}` }
 
+    /* 用户显式的面板开关。窄窗口的自动收起只改 S.leftOpen / S.rightOpen，不改这里，
+       所以切标签页、关引导条等任何 saveUiPrefs() 都不会把「自动收起」写进偏好。 */
+    let panePrefs = { left: true, right: true }
+
     function saveUiPrefs() {
       if (!S.project) return
       try {
         localStorage.setItem(uiPrefsKey(S.project.id), JSON.stringify({
-          mode: S.mode, libTab: S.libTab, leftOpen: S.leftOpen, rightOpen: S.rightOpen, focusMode: S.focusMode,
+          mode: S.mode, libTab: S.libTab, leftOpen: panePrefs.left, rightOpen: panePrefs.right, focusMode: S.focusMode,
           nextStepDismissed: S.nextStepDismissed === true,
         }))
       } catch { /* ignore */ }
@@ -16,21 +20,26 @@
     function loadUiPrefs() {
       S.mode = 'write'
       S.libTab = 'notes'
-      S.leftOpen = true
-      S.rightOpen = true
+      panePrefs = { left: true, right: true }
       S.focusMode = false
       S.nextStepDismissed = false
-      if (!S.project) return
-      try {
-        const p = JSON.parse(localStorage.getItem(uiPrefsKey(S.project.id)) || 'null')
-        if (!p || typeof p !== 'object') return
-        if (p.mode === 'library') S.mode = 'library'
-        if (['notes', 'files', 'refs'].includes(p.libTab)) S.libTab = p.libTab
-        if (p.leftOpen === false) S.leftOpen = false
-        if (p.rightOpen === false) S.rightOpen = false
-        if (p.focusMode === true) S.focusMode = true
-        if (p.nextStepDismissed === true) S.nextStepDismissed = true
-      } catch { /* ignore */ }
+      if (S.project) {
+        try {
+          const p = JSON.parse(localStorage.getItem(uiPrefsKey(S.project.id)) || 'null')
+          if (p && typeof p === 'object') {
+            if (p.mode === 'library') S.mode = 'library'
+            if (['notes', 'files', 'refs'].includes(p.libTab)) S.libTab = p.libTab
+            if (p.leftOpen === false) panePrefs.left = false
+            if (p.rightOpen === false) panePrefs.right = false
+            if (p.focusMode === true) S.focusMode = true
+            if (p.nextStepDismissed === true) S.nextStepDismissed = true
+          }
+        } catch { /* ignore */ }
+      }
+      S.leftOpen = panePrefs.left
+      S.rightOpen = panePrefs.right
+      // 换了项目 / 重新读了偏好：让窄窗口布局按当前宽度重新判定一次（即使宽度档位没变）
+      invalidateNarrowLayout()
     }
 
     function setMode(mode) {
@@ -43,16 +52,19 @@
     function togglePane(which) {
       if (which === 'focus') {
         S.focusMode = !S.focusMode
-        if (!S.focusMode) { S.leftOpen = true; S.rightOpen = true }
+        if (!S.focusMode) { S.leftOpen = true; S.rightOpen = true; panePrefs = { left: true, right: true } }
       } else if (S.focusMode) {
         // Clicking a rail while focused leaves focus mode and opens just that pane.
         S.focusMode = false
         S.leftOpen = which === 'left'
         S.rightOpen = which === 'right'
+        panePrefs = { left: S.leftOpen, right: S.rightOpen }
       } else if (which === 'left') {
         S.leftOpen = !S.leftOpen
+        panePrefs.left = S.leftOpen
       } else if (which === 'right') {
         S.rightOpen = !S.rightOpen
+        panePrefs.right = S.rightOpen
       }
       saveUiPrefs()
       render()
@@ -73,7 +85,8 @@
             class: 'wd-menu-item' + (it.checked ? ' checked' : ''),
             role: 'menuitem',
             disabled: !!it.disabled,
-            onClick: () => { closeMenus(); if (it.onClick) it.onClick() },
+            // 先把焦点还给触发按钮：菜单项马上会被移除，若它打开了弹窗，弹窗关闭时才能把焦点还回触发按钮
+            onClick: () => { closeMenus(); try { anchor.focus({ preventScroll: true }) } catch { /* ignore */ } if (it.onClick) it.onClick() },
           },
             it.icon ? ic(it.icon, 14) : null,
             h('span', { class: 'wd-menu-label' }, it.label),

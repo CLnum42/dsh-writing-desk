@@ -51,8 +51,10 @@ function check(name, cond, detail) {
   check('scopeChapters 返回副本而不是原节点', sel[0] !== S.outline[2] && sel[0].children[0] !== S.outline[2].children[0])
   sel[0].children[0].draft = '改过了'
   check('scopeChapters 副本改动不影响原大纲', S.outline[2].children[0].draft === '[[cite:Y]]')
-  check('scopeChapters 子章节 id 不会被提升为顶层', api.scopeChapters(['c1']).length === 0)
+  const sub = api.scopeChapters(['c1'])
+  check('scopeChapters 只勾选子章节时提升为导出范围顶层并保留其子树', sub.length === 1 && sub[0].id === 'c1' && sub[0] !== S.outline[2].children[0], sub)
   check('scopeChapters 多个顶层按大纲顺序', api.scopeChapters(['c', 'a']).map(n => n.id).join(',') === 'a,c')
+  check('scopeChapters 顶层与被提升的子章节按大纲顺序', api.scopeChapters(['c1', 'a']).map(n => n.id).join(',') === 'a,c1')
 
   check('subtreeIds 含自身与全部后代', api.subtreeIds(S.outline[2]).join(',') === 'c,c1')
   const cloned = api.cloneNodes(S.outline)

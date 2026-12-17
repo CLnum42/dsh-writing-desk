@@ -56,7 +56,8 @@ window.__ModuleLoader__.load({
       link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.5 1.5"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5"/></svg>',
     }
 
-    const CSS = `
+    /* 注意：不要把这个常量叫 CSS——所有模块共用一个闭包，会遮蔽全局 CSS 对象（CSS.escape 等）。 */
+    const STYLE_SHEET = `
 .wd-root { height: 100%; width: 100%; min-height: 0; display: flex; overflow: hidden; }
 .wd-root, .wd-app, .wd-overlay, .wd-toasts, .wd-menu, .wd-citepicker {
   --wd-bg: var(--dsw-alias-bg-base, #ffffff);
@@ -974,9 +975,15 @@ window.__ModuleLoader__.load({
       modalStack.push(entry)
       document.addEventListener('keydown', entry.keyHandler, true)
       syncModalInert()
-      // 初始焦点：正文里第一个可聚焦控件，其次是底部按钮，最后才是关闭按钮
+      // 初始焦点：正文里第一个可聚焦控件，其次是底部按钮，最后才是关闭按钮。
+      // 底部第一个按钮若是危险操作（如「恢复此版本」「删除」），跳过它落到下一个安全按钮 / 关闭按钮——
+      // 这些按钮都有确认框兜底，但默认焦点不该停在破坏性操作上。
       const focusables = [...overlay.querySelectorAll(FOCUSABLE_SEL)].filter(el => el.offsetParent !== null)
-      const init = focusables.find(el => el.closest('.wd-modal-body')) || focusables.find(el => el.closest('.wd-modal-foot')) || focusables[0]
+      const safe = el => !el.classList.contains('wd-btn-danger')
+      const init = focusables.find(el => el.closest('.wd-modal-body'))
+        || focusables.find(el => el.closest('.wd-modal-foot') && safe(el))
+        || focusables.find(safe)
+        || focusables[0]
       if (init) { try { init.focus({ preventScroll: true }) } catch { /* ignore */ } }
       return overlay
     }
@@ -3208,11 +3215,16 @@ window.__ModuleLoader__.load({
       return (nodes || []).map(n => ({ ...n, children: cloneNodes(n.children) }))
     }
 
-    /** 导出范围：选中的章节连同其子章节，保持大纲顺序；ids 为空返回 null（整书）。与服务端 selectChapters 同构。 */
+    /** 导出范围：选中的章节连同其子章节，保持大纲顺序；ids 为空返回 null（整书）。与服务端 selectChapters 同构。
+     *  只勾选了子章节时，把它（连同它自己的子树）提升为本次导出范围的顶层。 */
     function scopeChapters(ids) {
       if (!Array.isArray(ids) || !ids.length) return null
       const wanted = new Set(ids)
-      return (S.outline || []).filter(n => wanted.has(n.id)).map(n => ({ ...n, children: cloneNodes(n.children) }))
+      const walk = nodes => (nodes || []).flatMap(n => {
+        if (wanted.has(n.id)) return [{ ...n, children: cloneNodes(n.children) }]
+        return walk(n.children)
+      })
+      return walk(S.outline)
     }
 
     function subtreeIds(node) {
@@ -3302,7 +3314,10 @@ window.__ModuleLoader__.load({
       let styleKey = S.project.citationStyle === 'apa' ? 'apa' : 'gb7714'
       const selected = new Set(hit ? subtreeIds(hit.node) : [])
       let focusId = null
-      let btnMd = null, btnDocx = null
+      let btnMd = null, btnDocx = null, btnPreview = null
+      // 上一次预览对应的「范围 + 样式」；变了就撤掉旧预览，免得照着旧内容导出新范围
+      let previewKey = null
+      const scopeKey = () => { const ids = idsFor(); return JSON.stringify([mode, ids ? [...ids].sort() : null, styleKey]) }
       const seg = h('div', { class: 'wd-seg', role: 'group', 'aria-label': '导出范围' })
       const styleSeg = h('div', { class: 'wd-seg', role: 'group', 'aria-label': '引用样式' })
       const list = h('div', { class: 'wd-pick-list', style: { maxHeight: '32vh', overflow: 'auto' } })
@@ -3364,13 +3379,19 @@ window.__ModuleLoader__.load({
           ))
         })
         if (focusId) {
-          const again = list.querySelector(`input[data-id="${CSS.escape(focusId)}"]`)
-          if (again) again.focus()
+          // 勾选后重绘会把复选框换掉，这里按 data-id 找回并还焦点（不依赖全局 CSS.escape）。
+          // 焦点找回只是锦上添花，绝不能因为它抛错而跳过后面的摘要 / 引用检查 / 按钮状态刷新。
+          try {
+            const again = [...list.querySelectorAll('input[data-id]')].find(el => el.dataset.id === focusId)
+            if (again) again.focus()
+          } catch { /* ignore */ }
           focusId = null
         }
         const nodes = scopeChapters(ids)
         const flat = nodes ? flatten(nodes) : flatten(S.outline)
-        if (nodes && !nodes.length) {
+        // 「所选章节」一个都没勾时 scopeChapters 返回 null（整书），但导出按钮是禁用的，
+        // 这里不能显示整书摘要，必须明说「请至少勾选一个章节」。
+        if (emptyScope() || (nodes && !nodes.length)) {
           summary.textContent = '请至少勾选一个章节。'
           issueBox.replaceChildren()
         } else {
@@ -3396,22 +3417,34 @@ window.__ModuleLoader__.load({
         }
         if (btnMd) btnMd.disabled = emptyScope()
         if (btnDocx) btnDocx.disabled = emptyScope()
+        if (btnPreview) btnPreview.disabled = emptyScope()
+        if (previewKey !== null && previewKey !== scopeKey()) {
+          previewKey = null
+          previewBox.replaceChildren(h('div', { class: 'wd-form-hint' }, '范围或引用样式已变化，上次预览已失效，请重新点击「预览 Markdown」。'))
+        }
       }
 
-      const btnPreview = h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: async () => {
+      btnPreview = h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: async () => {
         if (emptyScope()) return
+        const key = scopeKey()
         btnPreview.disabled = true
         previewBox.replaceChildren(h('div', { class: 'wd-form-hint' }, '正在生成预览…'))
         try {
           try { await flushSave() } catch { /* ignore */ }
           const r = await requestExport({ format: 'md', chapterIds: idsFor(), styleKey })
+          if (scopeKey() !== key) {
+            // 请求在途时范围 / 样式又变了：这份预览已经不对应现在的导出内容
+            previewBox.replaceChildren(h('div', { class: 'wd-form-hint' }, '范围或引用样式已变化，上次预览已失效，请重新点击「预览 Markdown」。'))
+            return
+          }
+          previewKey = key
           previewBox.replaceChildren(
             h('div', { class: 'wd-form-hint', style: { marginBottom: '4px' } }, `预览（未下载）· ${r.filename} · 参考文献 ${r.referenceCount} 条${r.warnings.length ? ' · ' + r.warnings[0] : ''}`),
             h('pre', { class: 'wd-filepre', style: { maxHeight: '30vh' } }, r.markdown),
           )
         } catch (e) {
           previewBox.replaceChildren(h('div', { class: 'wd-err-text' }, '预览失败：' + e.message))
-        } finally { btnPreview.disabled = false }
+        } finally { btnPreview.disabled = emptyScope() }
       } }, '预览 Markdown')
 
       const doExport = async format => {
@@ -3440,6 +3473,9 @@ window.__ModuleLoader__.load({
         ),
         footer,
       })
+      // 初始焦点落在当前生效的范围按钮上（从菜单「导出当前章节… / 导出所选章节…」进来时不该停在「整书」）
+      const activeScope = seg.querySelector('.wd-seg-btn.on')
+      if (activeScope) { try { activeScope.focus({ preventScroll: true }) } catch { /* ignore */ } }
     }
 
     /* ───────────────────────── actions: trash / recycle bin ───────────────────────── */
@@ -3575,11 +3611,15 @@ window.__ModuleLoader__.load({
     /* —— per-project UI prefs (localStorage only, never written into project data) —— */
     function uiPrefsKey(id) { return `writing-desk:ui:${id}` }
 
+    /* 用户显式的面板开关。窄窗口的自动收起只改 S.leftOpen / S.rightOpen，不改这里，
+       所以切标签页、关引导条等任何 saveUiPrefs() 都不会把「自动收起」写进偏好。 */
+    let panePrefs = { left: true, right: true }
+
     function saveUiPrefs() {
       if (!S.project) return
       try {
         localStorage.setItem(uiPrefsKey(S.project.id), JSON.stringify({
-          mode: S.mode, libTab: S.libTab, leftOpen: S.leftOpen, rightOpen: S.rightOpen, focusMode: S.focusMode,
+          mode: S.mode, libTab: S.libTab, leftOpen: panePrefs.left, rightOpen: panePrefs.right, focusMode: S.focusMode,
           nextStepDismissed: S.nextStepDismissed === true,
         }))
       } catch { /* ignore */ }
@@ -3588,21 +3628,26 @@ window.__ModuleLoader__.load({
     function loadUiPrefs() {
       S.mode = 'write'
       S.libTab = 'notes'
-      S.leftOpen = true
-      S.rightOpen = true
+      panePrefs = { left: true, right: true }
       S.focusMode = false
       S.nextStepDismissed = false
-      if (!S.project) return
-      try {
-        const p = JSON.parse(localStorage.getItem(uiPrefsKey(S.project.id)) || 'null')
-        if (!p || typeof p !== 'object') return
-        if (p.mode === 'library') S.mode = 'library'
-        if (['notes', 'files', 'refs'].includes(p.libTab)) S.libTab = p.libTab
-        if (p.leftOpen === false) S.leftOpen = false
-        if (p.rightOpen === false) S.rightOpen = false
-        if (p.focusMode === true) S.focusMode = true
-        if (p.nextStepDismissed === true) S.nextStepDismissed = true
-      } catch { /* ignore */ }
+      if (S.project) {
+        try {
+          const p = JSON.parse(localStorage.getItem(uiPrefsKey(S.project.id)) || 'null')
+          if (p && typeof p === 'object') {
+            if (p.mode === 'library') S.mode = 'library'
+            if (['notes', 'files', 'refs'].includes(p.libTab)) S.libTab = p.libTab
+            if (p.leftOpen === false) panePrefs.left = false
+            if (p.rightOpen === false) panePrefs.right = false
+            if (p.focusMode === true) S.focusMode = true
+            if (p.nextStepDismissed === true) S.nextStepDismissed = true
+          }
+        } catch { /* ignore */ }
+      }
+      S.leftOpen = panePrefs.left
+      S.rightOpen = panePrefs.right
+      // 换了项目 / 重新读了偏好：让窄窗口布局按当前宽度重新判定一次（即使宽度档位没变）
+      invalidateNarrowLayout()
     }
 
     function setMode(mode) {
@@ -3615,16 +3660,19 @@ window.__ModuleLoader__.load({
     function togglePane(which) {
       if (which === 'focus') {
         S.focusMode = !S.focusMode
-        if (!S.focusMode) { S.leftOpen = true; S.rightOpen = true }
+        if (!S.focusMode) { S.leftOpen = true; S.rightOpen = true; panePrefs = { left: true, right: true } }
       } else if (S.focusMode) {
         // Clicking a rail while focused leaves focus mode and opens just that pane.
         S.focusMode = false
         S.leftOpen = which === 'left'
         S.rightOpen = which === 'right'
+        panePrefs = { left: S.leftOpen, right: S.rightOpen }
       } else if (which === 'left') {
         S.leftOpen = !S.leftOpen
+        panePrefs.left = S.leftOpen
       } else if (which === 'right') {
         S.rightOpen = !S.rightOpen
+        panePrefs.right = S.rightOpen
       }
       saveUiPrefs()
       render()
@@ -3645,7 +3693,8 @@ window.__ModuleLoader__.load({
             class: 'wd-menu-item' + (it.checked ? ' checked' : ''),
             role: 'menuitem',
             disabled: !!it.disabled,
-            onClick: () => { closeMenus(); if (it.onClick) it.onClick() },
+            // 先把焦点还给触发按钮：菜单项马上会被移除，若它打开了弹窗，弹窗关闭时才能把焦点还回触发按钮
+            onClick: () => { closeMenus(); try { anchor.focus({ preventScroll: true }) } catch { /* ignore */ } if (it.onClick) it.onClick() },
           },
             it.icon ? ic(it.icon, 14) : null,
             h('span', { class: 'wd-menu-label' }, it.label),
@@ -5254,14 +5303,13 @@ window.__ModuleLoader__.load({
     let resizeTimer = null
     let resizeObserver = null
 
-    function savedPanePrefs() {
-      if (!S.project) return null
-      try { return JSON.parse(localStorage.getItem(uiPrefsKey(S.project.id)) || 'null') } catch { return null }
-    }
+    /** 重新读了偏好 / 切换项目后调用：下一次 applyNarrowLayout 按当前宽度重新判定（即使宽度档位没变）。 */
+    function invalidateNarrowLayout() { narrowLevel = -1 }
 
     /**
      * 窄窗口：按插件面板的实际宽度写 data-narrow（1 ≤1120，2 ≤900）；跨过阈值时自动收起右栏 / 再收起左栏，
-     * 回到宽屏时恢复用户保存的开关。自动收起不写入 localStorage，不会覆盖宽屏下的偏好。
+     * 回到宽屏时恢复用户显式的开关（panePrefs）。自动收起不改 panePrefs、也不写 localStorage，
+     * 所以不会覆盖宽屏下的偏好；窄窗口下用户仍可手动点开某一栏（档位没变时不再强行收起）。
      * 返回是否改动了面板开关（调用方据此重绘）。
      */
     function applyNarrowLayout() {
@@ -5273,11 +5321,8 @@ window.__ModuleLoader__.load({
       narrowLevel = level
       let changed = false
       if (level === 0) {
-        const p = savedPanePrefs()
-        const left = p ? p.leftOpen !== false : true
-        const right = p ? p.rightOpen !== false : true
-        if (S.leftOpen !== left) { S.leftOpen = left; changed = true }
-        if (S.rightOpen !== right) { S.rightOpen = right; changed = true }
+        if (S.leftOpen !== panePrefs.left) { S.leftOpen = panePrefs.left; changed = true }
+        if (S.rightOpen !== panePrefs.right) { S.rightOpen = panePrefs.right; changed = true }
       } else {
         if (S.rightOpen) { S.rightOpen = false; changed = true }
         if (level === 2 && S.leftOpen) { S.leftOpen = false; changed = true }
@@ -5357,7 +5402,7 @@ window.__ModuleLoader__.load({
       ctx.effect(() => {
         const style = document.createElement('style')
         style.id = 'wd-styles'
-        style.textContent = CSS
+        style.textContent = STYLE_SHEET
         document.head.appendChild(style)
         return () => { style.remove() }
       }, 'writing-desk: styles')

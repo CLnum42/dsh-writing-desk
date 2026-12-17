@@ -48,14 +48,13 @@
     let resizeTimer = null
     let resizeObserver = null
 
-    function savedPanePrefs() {
-      if (!S.project) return null
-      try { return JSON.parse(localStorage.getItem(uiPrefsKey(S.project.id)) || 'null') } catch { return null }
-    }
+    /** 重新读了偏好 / 切换项目后调用：下一次 applyNarrowLayout 按当前宽度重新判定（即使宽度档位没变）。 */
+    function invalidateNarrowLayout() { narrowLevel = -1 }
 
     /**
      * 窄窗口：按插件面板的实际宽度写 data-narrow（1 ≤1120，2 ≤900）；跨过阈值时自动收起右栏 / 再收起左栏，
-     * 回到宽屏时恢复用户保存的开关。自动收起不写入 localStorage，不会覆盖宽屏下的偏好。
+     * 回到宽屏时恢复用户显式的开关（panePrefs）。自动收起不改 panePrefs、也不写 localStorage，
+     * 所以不会覆盖宽屏下的偏好；窄窗口下用户仍可手动点开某一栏（档位没变时不再强行收起）。
      * 返回是否改动了面板开关（调用方据此重绘）。
      */
     function applyNarrowLayout() {
@@ -67,11 +66,8 @@
       narrowLevel = level
       let changed = false
       if (level === 0) {
-        const p = savedPanePrefs()
-        const left = p ? p.leftOpen !== false : true
-        const right = p ? p.rightOpen !== false : true
-        if (S.leftOpen !== left) { S.leftOpen = left; changed = true }
-        if (S.rightOpen !== right) { S.rightOpen = right; changed = true }
+        if (S.leftOpen !== panePrefs.left) { S.leftOpen = panePrefs.left; changed = true }
+        if (S.rightOpen !== panePrefs.right) { S.rightOpen = panePrefs.right; changed = true }
       } else {
         if (S.rightOpen) { S.rightOpen = false; changed = true }
         if (level === 2 && S.leftOpen) { S.leftOpen = false; changed = true }

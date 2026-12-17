@@ -51,6 +51,8 @@ export function cloneOutline(outline) {
 
 /**
  * 导出范围：取选中的章节（连同其子章节），保持大纲原有顺序；范围根节点重新从第 0 层起算。
+ * 只选中子章节时，把它（连同它自己的子树）提升为导出范围的顶层，否则「导出当前章节 / 所选章节」
+ * 对任何子章节都会得到空范围。
  * ids 不是非空数组（或一个有效 id 都没有）时返回 null，表示「整书」。
  */
 export function selectChapters(chapters, ids) {
@@ -58,9 +60,11 @@ export function selectChapters(chapters, ids) {
   const wanted = new Set(ids.filter(x => typeof x === 'string' && x))
   if (!wanted.size) return null
   const walk = nodes =>
-    (Array.isArray(nodes) ? nodes : [])
-      .filter(n => n && wanted.has(n.id))
-      .map(n => ({ ...n, children: cloneOutline(n.children || []) }))
+    (Array.isArray(nodes) ? nodes : []).flatMap(n => {
+      if (!n) return []
+      if (wanted.has(n.id)) return [{ ...n, children: cloneOutline(n.children || []) }]
+      return walk(n.children)
+    })
   return walk(chapters)
 }
 

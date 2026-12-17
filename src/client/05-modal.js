@@ -110,9 +110,15 @@
       modalStack.push(entry)
       document.addEventListener('keydown', entry.keyHandler, true)
       syncModalInert()
-      // 初始焦点：正文里第一个可聚焦控件，其次是底部按钮，最后才是关闭按钮
+      // 初始焦点：正文里第一个可聚焦控件，其次是底部按钮，最后才是关闭按钮。
+      // 底部第一个按钮若是危险操作（如「恢复此版本」「删除」），跳过它落到下一个安全按钮 / 关闭按钮——
+      // 这些按钮都有确认框兜底，但默认焦点不该停在破坏性操作上。
       const focusables = [...overlay.querySelectorAll(FOCUSABLE_SEL)].filter(el => el.offsetParent !== null)
-      const init = focusables.find(el => el.closest('.wd-modal-body')) || focusables.find(el => el.closest('.wd-modal-foot')) || focusables[0]
+      const safe = el => !el.classList.contains('wd-btn-danger')
+      const init = focusables.find(el => el.closest('.wd-modal-body'))
+        || focusables.find(el => el.closest('.wd-modal-foot') && safe(el))
+        || focusables.find(safe)
+        || focusables[0]
       if (init) { try { init.focus({ preventScroll: true }) } catch { /* ignore */ } }
       return overlay
     }
