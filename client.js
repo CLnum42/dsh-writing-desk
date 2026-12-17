@@ -533,7 +533,7 @@ function draftFingerprint(text) {
 .wd-root[data-narrow="1"] .wd-outline { width: 196px; }
 .wd-root[data-narrow="1"] .wd-materials { width: 240px; }
 .wd-root[data-narrow="1"] .wd-lib-nav .wd-faint { display: none; }
-.wd-root[data-narrow="1"] .wd-outline-total { display: none; }
+.wd-root[data-narrow] .wd-outline-total { display: none; }
 .wd-root[data-narrow="2"] .wd-left { width: 184px; }
 .wd-root[data-narrow="2"] .wd-outline { width: 180px; }
 .wd-root[data-narrow="2"] .wd-pane-head { gap: 4px; padding: 9px 8px 6px; }
