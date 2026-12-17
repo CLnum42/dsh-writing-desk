@@ -78,6 +78,9 @@ if (!txtEntry || txtEntry.text !== undefined || txtEntry.hasText !== true) throw
 const txtContent = await J('GET', `/projects/${pid}/files/${upTxt.file.id}/text`)
 if (!txtContent.text.includes('测试文本内容')) throw new Error('file text endpoint failed')
 console.log('file text endpoint len', txtContent.text.length)
+const filesJsonRaw = fs.readFileSync(`${dataDir}/projects/${pid}/files.json`, 'utf8')
+if (filesJsonRaw.includes('测试文本内容')) throw new Error('files.json should not embed extracted text')
+if (!fs.existsSync(`${dataDir}/projects/${pid}/filesText/${upTxt.file.id}.txt`)) throw new Error('filesText sidecar missing')
 const upDocxRes = await fetch(`${base}/projects/${pid}/files/raw-upload?name=${encodeURIComponent('原始流大纲.docx')}`, { method: 'POST', body: buf })
 const upDocx = await upDocxRes.json()
 if (upDocxRes.status !== 200 || upDocx.file.kind !== 'docx' || !upDocx.file.hasText) throw new Error('raw docx upload failed: ' + JSON.stringify(upDocx))
@@ -95,6 +98,15 @@ if (openRef.mode !== 'zotero' || !openRef.target.startsWith('zotero://select/lib
 const openNote = await J('POST', `/projects/${pid}/open`, { kind: 'note', id: n1.note.id })
 console.log('open local note', openNote.mode, openNote.path, fs.existsSync(openNote.path))
 if (openNote.mode !== 'default-app' || !fs.existsSync(openNote.path)) throw new Error('open note failed')
+// 默认应用改写本地笔记后再次打开，应回读并同步到 notes.json
+fs.writeFileSync(openNote.path, '# 外部修改后的标题\n\n这是默认应用里改的内容\n', 'utf8')
+const openNote2 = await J('POST', `/projects/${pid}/open`, { kind: 'note', id: n1.note.id })
+console.log('open note sync', Boolean(openNote2.note), openNote2.note && openNote2.note.title)
+if (!openNote2.note || openNote2.note.title !== '外部修改后的标题' || !String(openNote2.note.content).includes('默认应用里改的内容')) throw new Error('external note edit not synced')
+const notesAfterExternal = await J('GET', `/projects/${pid}/notes`)
+if (!notesAfterExternal.notes.find(n => n.id === n1.note.id).title.includes('外部修改')) throw new Error('notes.json not updated from external edit')
+const openNote3 = await J('POST', `/projects/${pid}/open`, { kind: 'note', id: n1.note.id })
+if (openNote3.note || !fs.readFileSync(openNote.path, 'utf8').includes('默认应用里改的内容')) throw new Error('note open should not re-import unchanged file')
 const openFile = await J('POST', `/projects/${pid}/open`, { kind: 'file', id: upTxt.file.id })
 console.log('open file', openFile.mode, fs.existsSync(openFile.path))
 if (openFile.mode !== 'default-app' || !fs.existsSync(openFile.path)) throw new Error('open file failed')
@@ -110,7 +122,65 @@ const badOpen = await fetch(`${base}/projects/${pid}/open`, { method: 'POST', he
 console.log('open missing status', badOpen.status)
 if (badOpen.status !== 404) throw new Error('open missing should 404')
 const rest = await J('POST', `/projects/${pid}/versions/${v.version.id}/restore`, {})
-console.log('restored chapters', rest.chapters.length, 'versions', rest.versions.length)
-console.log('delete', JSON.stringify(await J('DELETE', `/projects/${pid}`)))
+console.log('restored chapters', rest.chapters.length, 'versions', rest.versions.length, 'revision', rest.revision)
+if (typeof rest.revision !== 'number') throw new Error('restore should bump outline revision')
+
+// 大纲乐观锁：旧 revision 再提交应 409
+const curOutline = await J('GET', `/projects/${pid}/outline`)
+const outlineRev = curOutline.revision
+if (typeof outlineRev !== 'number') throw new Error('outline should include revision')
+const putLinked = await J('PUT', `/projects/${pid}/outline`, {
+  baseRevision: outlineRev,
+  chapters: [{ ...curOutline.chapters[0], noteIds: [n1.note.id], fileIds: [upTxt.file.id] }, ...curOutline.chapters.slice(1)],
+})
+if (putLinked.revision !== outlineRev + 1) throw new Error('outline revision should increment')
+const stalePut = await fetch(`${base}/projects/${pid}/outline`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ baseRevision: outlineRev, chapters: putLinked.chapters }) })
+const staleBody = await stalePut.json()
+console.log('outline conflict', stalePut.status, staleBody.code)
+if (stalePut.status !== 409 || staleBody.code !== 'OUTLINE_CONFLICT') throw new Error('stale outline write should 409')
+
+// 删除资料/笔记应清理大纲关联、提升 revision 并把原文件移至 .trash
+const delFile = await J('DELETE', `/projects/${pid}/files/${upTxt.file.id}`)
+const hasFileLink = JSON.stringify(delFile.chapters).includes(upTxt.file.id)
+if (hasFileLink) throw new Error('deleted file id still referenced in outline')
+if (!(delFile.revision > putLinked.revision)) throw new Error('delete file should bump outline revision')
+const trashFilesDir = `${dataDir}/projects/${pid}/.trash/files`
+if (!fs.existsSync(trashFilesDir) || !fs.readdirSync(trashFilesDir).length) throw new Error('deleted file not backed up to .trash')
+const delNote = await J('DELETE', `/projects/${pid}/notes/${n1.note.id}`)
+if (JSON.stringify(delNote.chapters).includes(n1.note.id)) throw new Error('deleted note id still referenced in outline')
+const trashNotesDir = `${dataDir}/projects/${pid}/.trash/notes`
+if (!fs.existsSync(trashNotesDir) || !fs.readdirSync(trashNotesDir).length) throw new Error('deleted note not backed up to .trash')
+const outlineAfterDelete = await J('GET', `/projects/${pid}/outline`)
+if (JSON.stringify(outlineAfterDelete.chapters).includes(upTxt.file.id) || JSON.stringify(outlineAfterDelete.chapters).includes(n1.note.id)) throw new Error('outline associations not persisted cleaned')
+
+// 兼容旧数据迁移 + 损坏 JSON 备份报错
+const legacyDir = `${dataDir}/projects/p_legacy`
+fs.mkdirSync(`${legacyDir}/files`, { recursive: true })
+const legacyNow = new Date().toISOString()
+fs.writeFileSync(`${legacyDir}/project.json`, JSON.stringify({ id: 'p_legacy', name: '旧项目', createdAt: legacyNow, updatedAt: legacyNow, citationStyle: 'gb7714', model: null, zotero: { libraryID: 1, collectionKey: '', includeSubcollections: false }, lastSyncAt: null }))
+fs.writeFileSync(`${legacyDir}/files.json`, JSON.stringify([{ id: 'f_legacy1', name: 'old.txt', kind: 'txt', size: 3, storedName: 'f_legacy1.txt', text: 'legacy 文本内容', headings: [], createdAt: legacyNow }]))
+fs.writeFileSync(`${legacyDir}/files/f_legacy1.txt`, 'abc')
+fs.writeFileSync(`${legacyDir}/notes.json`, '[]')
+const legacyList = await J('GET', '/projects/p_legacy/files')
+const legacyRec = legacyList.files[0]
+if (!legacyRec.hasText || legacyRec.text !== undefined) throw new Error('legacy files list migration failed')
+if (!fs.existsSync(`${legacyDir}/filesText/f_legacy1.txt`)) throw new Error('legacy text not migrated to sidecar')
+if (fs.readFileSync(`${legacyDir}/files.json`, 'utf8').includes('legacy 文本内容')) throw new Error('legacy files.json still embeds text')
+const legacyText = await J('GET', '/projects/p_legacy/files/f_legacy1/text')
+if (!legacyText.text.includes('legacy 文本内容')) throw new Error('legacy text endpoint failed')
+const legacyProject = JSON.parse(fs.readFileSync(`${legacyDir}/project.json`, 'utf8'))
+if (legacyProject.schemaVersion !== 1 || legacyProject.outlineRevision !== 0) throw new Error('project schema migration failed')
+fs.writeFileSync(`${legacyDir}/notes.json`, '{broken json')
+const corruptRes = await fetch(`${base}/projects/p_legacy/notes`)
+const corruptBody = await corruptRes.json()
+const corruptBackups = fs.readdirSync(legacyDir).filter(n => n.startsWith('notes.json.corrupt-'))
+console.log('corrupt json', corruptRes.status, corruptBackups.length, String(corruptBody.error).slice(0, 30))
+if (corruptRes.status !== 500 || !corruptBackups.length) throw new Error('corrupt json should backup and fail loudly')
+fs.rmSync(legacyDir, { recursive: true, force: true })
+
+const delRes = await J('DELETE', `/projects/${pid}`)
+console.log('delete', JSON.stringify(delRes))
+if (fs.existsSync(`${dataDir}/projects/${pid}`)) throw new Error('project dir should be moved out of projects')
+if (!fs.readdirSync(`${dataDir}/trash/projects`).some(n => n.startsWith(pid))) throw new Error('project not backed up to trash')
 server.close()
 console.log('ALL OK')

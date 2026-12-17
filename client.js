@@ -415,11 +415,19 @@ window.__ModuleLoader__.load({
       })
       if (!res.ok) {
         let msg = ''
+        let code = ''
         try {
           const txt = await res.text()
-          try { const j = JSON.parse(txt); msg = j.error || j.message || txt } catch { msg = txt }
+          try {
+            const j = JSON.parse(txt)
+            msg = j.error || j.message || txt
+            code = j.code || ''
+          } catch { msg = txt }
         } catch { /* ignore */ }
-        throw new Error(msg || `请求失败（${res.status}）`)
+        const err = new Error(msg || `请求失败（${res.status}）`)
+        err.status = res.status
+        err.code = code
+        throw err
       }
       if (raw) return res
       return res.json()
@@ -445,6 +453,7 @@ window.__ModuleLoader__.load({
       files: [],
       versions: [],
       outline: [],
+      outlineRevision: 0,
       selectedChapterId: null,
       collapsed: {},
       leftTab: 'notes',
@@ -615,16 +624,42 @@ window.__ModuleLoader__.load({
     }
 
     async function saveOutlineNow() {
-      if (!S.project) return
-      if (saveInFlight) { saveDirty = true; return }
+      if (!S.project) return false
+      if (saveInFlight) {
+        saveDirty = true
+        while (saveInFlight) await new Promise(r => setTimeout(r, 20))
+        if (!saveDirty) return true
+        return saveOutlineNow()
+      }
       saveInFlight = true
       saveDirty = false
       try {
-        await api(`/projects/${S.project.id}/outline`, { method: 'PUT', body: { chapters: S.outline } })
+        const r = await api(`/projects/${S.project.id}/outline`, {
+          method: 'PUT',
+          body: { chapters: S.outline, baseRevision: S.outlineRevision },
+        })
+        if (r && typeof r.revision === 'number') S.outlineRevision = r.revision
         setSaveState('saved')
+        return true
       } catch (e) {
-        setSaveState('error')
-        toast('保存失败：' + e.message, 'err')
+        saveDirty = false
+        if (e && (e.code === 'OUTLINE_CONFLICT' || e.status === 409)) {
+          try {
+            const latest = await api(`/projects/${S.project.id}/outline`)
+            S.outline = latest.chapters || []
+            S.outlineRevision = typeof latest.revision === 'number' ? latest.revision : S.outlineRevision
+            setSaveState('saved')
+            render()
+            toast('大纲已在其他地方更新，已刷新为最新版本；刚才冲突的修改未保存', 'err')
+          } catch (err) {
+            setSaveState('error')
+            toast('保存失败：' + (err.message || e.message), 'err')
+          }
+        } else {
+          setSaveState('error')
+          toast('保存失败：' + (e.message || String(e)), 'err')
+        }
+        return false
       } finally {
         saveInFlight = false
         if (saveDirty) flushSave()
@@ -633,9 +668,10 @@ window.__ModuleLoader__.load({
 
     async function flushSave() {
       if (saveTimer) { clearTimeout(saveTimer); saveTimer = null }
-      if (!S.project || !saveDirty) return
-      while (saveInFlight) await new Promise(r => setTimeout(r, 40))
-      await saveOutlineNow()
+      if (!S.project) return true
+      while (saveInFlight) await new Promise(r => setTimeout(r, 20))
+      if (!saveDirty) return true
+      return saveOutlineNow()
     }
 
     function mutateChapter(chapterId, fn) {
@@ -748,6 +784,7 @@ window.__ModuleLoader__.load({
         S.files = files.files || []
         S.versions = versions.versions || []
         S.outline = outline.chapters || []
+        S.outlineRevision = typeof outline.revision === 'number' ? outline.revision : (typeof S.project.outlineRevision === 'number' ? S.project.outlineRevision : 0)
         S.view = 'project'
         S.loadingProject = false
         S.collapsed = {}
@@ -991,12 +1028,13 @@ window.__ModuleLoader__.load({
           const ok = await confirmDialog({ title: '删除笔记', message: `确定删除笔记「${note.title}」吗？关联它的章节将自动解除关联。`, confirmText: '删除', danger: true })
           if (!ok) return
           try {
-            await api(`/projects/${S.project.id}/notes/${note.id}`, { method: 'DELETE' })
+            const r = await api(`/projects/${S.project.id}/notes/${note.id}`, { method: 'DELETE' })
             S.notes = S.notes.filter(n => n.id !== note.id)
-            for (const { node } of flatten(S.outline)) node.noteIds = (node.noteIds || []).filter(x => x !== note.id)
+            if (r && Array.isArray(r.chapters)) S.outline = r.chapters
+            if (r && typeof r.revision === 'number') S.outlineRevision = r.revision
             closeModal(true)
             render()
-            toast('笔记已删除')
+            toast('笔记已删除（原数据已备份到项目 .trash 目录）')
           } catch (e) { status.textContent = e.message; status.className = 'wd-err-text' }
         } }, '删除'))
       }
@@ -1039,7 +1077,13 @@ window.__ModuleLoader__.load({
       if (!S.project) return
       try {
         const r = await api(`/projects/${S.project.id}/open`, { method: 'POST', body: { kind, id } })
-        if (r && r.mode === 'zotero') toast('已在 Zotero 中打开')
+        if (r && r.note) {
+          const idx = S.notes.findIndex(n => n.id === r.note.id)
+          if (idx >= 0) S.notes[idx] = r.note
+          closeModal(true)
+          render()
+          toast('已读取默认应用中的修改并同步到笔记，随后用默认应用打开')
+        } else if (r && r.mode === 'zotero') toast('已在 Zotero 中打开')
         else if (r && r.mode === 'default-app') toast('已用默认应用打开')
       } catch (e) { toast('打开失败：' + e.message, 'err') }
     }
@@ -1203,23 +1247,31 @@ window.__ModuleLoader__.load({
           const ok = await confirmDialog({ title: '删除资料', message: `确定删除资料「${file.name}」吗？`, confirmText: '删除', danger: true })
           if (!ok) return
           try {
-            await api(`/projects/${S.project.id}/files/${file.id}`, { method: 'DELETE' })
+            const r = await api(`/projects/${S.project.id}/files/${file.id}`, { method: 'DELETE' })
             S.files = S.files.filter(f => f.id !== file.id)
-            for (const { node } of flatten(S.outline)) node.fileIds = (node.fileIds || []).filter(x => x !== file.id)
+            if (r && Array.isArray(r.chapters)) S.outline = r.chapters
+            if (r && typeof r.revision === 'number') S.outlineRevision = r.revision
             closeModal(true)
             render()
-            toast('资料已删除')
+            toast('资料已删除（原文件已备份到项目 .trash 目录）')
           } catch (e) { status.textContent = e.message; status.className = 'wd-err-text' }
         } }, '删除'),
         status,
         canOutline ? h('button', { class: 'wd-btn', onClick: async () => {
           try {
-            const r = await api(`/projects/${S.project.id}/outline/import`, { method: 'POST', body: { fileId: file.id, mode: S.outline.length ? 'append' : 'replace' } })
+            if (!(await flushSave())) { status.textContent = '当前大纲尚未保存成功，请先处理保存问题'; status.className = 'wd-err-text'; return }
+            const r = await api(`/projects/${S.project.id}/outline/import`, { method: 'POST', body: { fileId: file.id, mode: S.outline.length ? 'append' : 'replace', baseRevision: S.outlineRevision } })
             S.outline = r.chapters
+            if (typeof r.revision === 'number') S.outlineRevision = r.revision
+            setSaveState('saved')
             closeModal(true)
             render()
             toast(`已从资料导入 ${r.imported} 个章节`)
-          } catch (e) { status.textContent = e.message; status.className = 'wd-err-text' }
+          } catch (e) {
+            status.textContent = e.message
+            status.className = 'wd-err-text'
+            if (e && e.code === 'OUTLINE_CONFLICT') { try { const latest = await api(`/projects/${S.project.id}/outline`); S.outline = latest.chapters || []; S.outlineRevision = latest.revision || 0; render() } catch { /* ignore */ } }
+          }
         } }, '导入为章节大纲') : null,
         h('button', { class: 'wd-btn', onClick: () => openExternal('file', file.id) }, ic('external', 13), '用默认应用打开'),
         h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭'),
@@ -1337,14 +1389,17 @@ window.__ModuleLoader__.load({
         }
         okBtn.disabled = true
         try {
+          if (!(await flushSave())) { status.textContent = '当前大纲尚未保存成功，请先处理保存问题'; status.className = 'wd-err-text'; okBtn.disabled = false; return }
+          body.baseRevision = S.outlineRevision
           const r = await api(`/projects/${S.project.id}/outline/import`, { method: 'POST', body })
           S.outline = r.chapters
+          if (typeof r.revision === 'number') S.outlineRevision = r.revision
+          setSaveState('saved')
           closeModal(true)
           if (!S.selectedChapterId || !findChapter(S.outline, S.selectedChapterId)) {
             const flat = flatten(S.outline)
             S.selectedChapterId = flat.length ? flat[0].node.id : null
           }
-          scheduleSave()
           render()
           toast(`已导入 ${r.imported} 个章节（标题按 # 层级生成）`)
         } catch (e) { status.textContent = e.message; status.className = 'wd-err-text'; okBtn.disabled = false }
@@ -1836,9 +1891,12 @@ window.__ModuleLoader__.load({
           const ok = await confirmDialog({ title: '恢复历史版本', message: `确定将大纲与草稿恢复到「${vMeta.label}」（${fmtTime(vMeta.createdAt)}）吗？\n当前状态会先自动备份为一个新版本，恢复操作不会删除任何历史版本。`, confirmText: '恢复此版本' })
           if (!ok) return
           try {
+            if (!(await flushSave())) { toast('当前大纲尚未保存成功，已取消恢复版本', 'err'); return }
             const r = await api(`/projects/${S.project.id}/versions/${vMeta.id}/restore`, { method: 'POST', body: {} })
             S.outline = r.chapters
+            if (typeof r.revision === 'number') S.outlineRevision = r.revision
             S.versions = r.versions || S.versions
+            setSaveState('saved')
             S.preview = null
             const flat = flatten(S.outline)
             if (!S.selectedChapterId || !findChapter(S.outline, S.selectedChapterId)) S.selectedChapterId = flat.length ? flat[0].node.id : null

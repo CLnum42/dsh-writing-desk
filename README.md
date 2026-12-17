@@ -13,7 +13,8 @@
 - **AI 修订选中**：只修改草稿中选中的文字，原文/修改后对比预览，应用或放弃；应用前自动保存历史版本。
 - **自动保存与版本**：草稿 700ms 防抖自动保存；手动保存版本；版本对比与恢复（恢复前自动备份，不删除任何历史版本）。
 - **导出**：Markdown 与 DOCX（Word），支持 GB/T 7714-2015（顺序编码制）与 APA 7 引用样式切换；正文中的 `[[cite:文献键]]` 会通过本机 Zotero 生成规范文内引用与参考文献，并校验引用是否在文献池内。
-- **本地存储**：数据保存在 `~/.dsh/writing-desk`（可用环境变量 `WRITING_DESK_DATA_DIR` 覆盖）。测试可用 `WRITING_DESK_DISABLE_OPEN=1` 禁用调用系统应用打开，`WRITING_DESK_DISABLE_PDFTOTEXT=1` 禁用 PDF 文字提取。
+- **本地存储与数据保护**：数据保存在 `~/.dsh/writing-desk`（可用环境变量 `WRITING_DESK_DATA_DIR` 覆盖）。项目内 `files.json` 只存资料元数据，提取文字放在 `filesText/<fid>.txt`（旧数据首次读取时自动迁移）；`project.json` 带 `schemaVersion` 与 `outlineRevision`，大纲保存采用乐观锁，冲突返回 409 并提示刷新。JSON 损坏时会改名备份为 `*.corrupt-*` 并明确报错，不再静默当空数据。删除项目/资料/笔记采用软删除或备份到 `.trash`（项目级移至 `~/.dsh/writing-desk/trash/projects`）。用默认应用打开本地笔记时，若检测到外部修改会先回读同步到 `notes.json` 再打开。
+- **测试**：`WRITING_DESK_DISABLE_OPEN=1` 可禁用调用系统应用打开，`WRITING_DESK_DISABLE_PDFTOTEXT=1` 可禁用 PDF 文字提取。
 
 ## 依赖
 

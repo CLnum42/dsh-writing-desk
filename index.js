@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { createStore, genId } from './src/store.js'
@@ -133,6 +134,46 @@ function readHeadText(filePath, maxBytes = 4 * 1024 * 1024) {
 
 /* ───────────────────────── HTTP helpers ───────────────────────── */
 
+function hashText(text) {
+  return createHash('sha1').update(String(text || '')).digest('hex')
+}
+
+function renderNoteMarkdown(note) {
+  const title = String(note?.title || '未命名笔记').trim() || '未命名笔记'
+  const content = String(note?.content || '')
+  return `# ${title}\n\n${content}\n`
+}
+
+function parseNoteMarkdown(markdown, fallbackTitle) {
+  const text = String(markdown || '').replace(/^\uFEFF/, '')
+  const m = /^#\s+([^\n]+)\n+/.exec(text)
+  let title = fallbackTitle || '未命名笔记'
+  let content = text
+  if (m) {
+    title = m[1].trim() || title
+    content = text.slice(m[0].length)
+  }
+  if (content.endsWith('\n')) content = content.slice(0, -1)
+  return { title, content }
+}
+
+/** Remove stale ids from outline chapter association arrays. */
+function stripOutlineField(chapters, field, targetId) {
+  let changed = false
+  const walk = nodes =>
+    (nodes || []).map(node => {
+      if (!node || typeof node !== 'object') return node
+      const next = { ...node }
+      if (Array.isArray(next[field]) && next[field].includes(targetId)) {
+        next[field] = next[field].filter(x => x !== targetId)
+        changed = true
+      }
+      if (Array.isArray(next.children)) next.children = walk(next.children)
+      return next
+    })
+  return { chapters: walk(chapters), changed }
+}
+
 function sendJson(res, status, payload) {
   if (res.writableEnded) return
   const body = JSON.stringify(payload)
@@ -253,10 +294,13 @@ async function syncRefs(store, zotero, project) {
     }
   }
   const refs = [...byKey.values()]
-  store.saveRefs(project.id, refs)
-  project.lastSyncAt = new Date().toISOString()
-  store.saveProject(project)
-  return refs
+  return store.withProject(project.id, async () => {
+    const fresh = store.getProject(project.id) || project
+    store.saveRefs(project.id, refs)
+    fresh.lastSyncAt = new Date().toISOString()
+    store.saveProject(fresh)
+    return refs
+  })
 }
 
 function annotationToNote(item, annotation, index) {
@@ -295,16 +339,7 @@ async function importZoteroNotes(store, zotero, project, body) {
     const wanted = new Set(body.itemKeys)
     items = items.filter(r => wanted.has(r.key))
   }
-  const notes = store.getNotes(project.id)
-  const bySource = new Map()
-  notes.forEach(n => {
-    if (n.source && (n.source.kind === 'zotero-annotation' || n.source.kind === 'zotero-note')) {
-      bySource.set(`${n.source.itemKey}::${n.source.annotationId}`, n)
-    }
-  })
-  const now = () => new Date().toISOString()
-  let added = 0
-  let updated = 0
+  const drafts = []
   const maxItems = 300
   for (const item of items.slice(0, maxItems)) {
     let annotations = []
@@ -317,7 +352,22 @@ async function importZoteroNotes(store, zotero, project, body) {
     for (const a of annotations || []) {
       if (!a || a.type === 'image' || a.type === 'ink') continue
       const draft = annotationToNote(item, a, idx++)
-      if (!draft) continue
+      if (draft) drafts.push(draft)
+    }
+  }
+  // Re-read the live notes under the project lock so notes created/edited during the slow MCP fetch survive.
+  return store.withProject(project.id, async () => {
+    const notes = store.getNotes(project.id)
+    const bySource = new Map()
+    notes.forEach(n => {
+      if (n.source && (n.source.kind === 'zotero-annotation' || n.source.kind === 'zotero-note')) {
+        bySource.set(`${n.source.itemKey}::${n.source.annotationId}`, n)
+      }
+    })
+    const now = () => new Date().toISOString()
+    let added = 0
+    let updated = 0
+    for (const draft of drafts) {
       const sourceKey = `${draft.source.itemKey}::${draft.source.annotationId}`
       const existing = bySource.get(sourceKey)
       if (existing) {
@@ -343,10 +393,10 @@ async function importZoteroNotes(store, zotero, project, body) {
         added++
       }
     }
-  }
-  store.saveNotes(project.id, notes)
-  store.touchProject(project.id)
-  return { notes, added, updated }
+    store.saveNotes(project.id, notes)
+    store.touchProject(project.id)
+    return { notes, added, updated }
+  })
 }
 
 /* ───────────────────────── version helpers ───────────────────────── */
@@ -538,7 +588,8 @@ function makeHandlers(ctx, store, zotero) {
     async syncProject(id) {
       const project = mustProject(id)
       const refs = await syncRefs(store, zotero, project)
-      return { refs, count: refs.length, lastSyncAt: project.lastSyncAt }
+      const fresh = store.getProject(id)
+      return { refs, count: refs.length, lastSyncAt: (fresh && fresh.lastSyncAt) || null }
     },
 
     /* ── notes ── */
@@ -548,47 +599,62 @@ function makeHandlers(ctx, store, zotero) {
     },
 
     async createNote(id, body) {
-      mustProject(id)
-      const now = new Date().toISOString()
-      const note = {
-        id: genId('n'),
-        title: str(body.title).trim() || '未命名笔记',
-        content: str(body.content),
-        kind: 'markdown',
-        tags: Array.isArray(body.tags) ? body.tags.filter(t => typeof t === 'string') : [],
-        source: null,
-        createdAt: now,
-        updatedAt: now,
-      }
-      const notes = store.getNotes(id)
-      notes.push(note)
-      store.saveNotes(id, notes)
-      store.touchProject(id)
-      return { note }
+      return store.withProject(id, async () => {
+        mustProject(id)
+        const now = new Date().toISOString()
+        const note = {
+          id: genId('n'),
+          title: str(body.title).trim() || '未命名笔记',
+          content: str(body.content),
+          kind: 'markdown',
+          tags: Array.isArray(body.tags) ? body.tags.filter(t => typeof t === 'string') : [],
+          source: null,
+          createdAt: now,
+          updatedAt: now,
+        }
+        const notes = store.getNotes(id)
+        notes.push(note)
+        store.saveNotes(id, notes)
+        store.touchProject(id)
+        return { note }
+      })
     },
 
     async updateNote(id, nid, body) {
-      mustProject(id)
-      const notes = store.getNotes(id)
-      const note = notes.find(n => n.id === nid)
-      if (!note) throw new HttpError(404, '笔记不存在')
-      if (typeof body.title === 'string') note.title = body.title.trim() || '未命名笔记'
-      if (typeof body.content === 'string') note.content = body.content
-      if (Array.isArray(body.tags)) note.tags = body.tags.filter(t => typeof t === 'string')
-      note.updatedAt = new Date().toISOString()
-      store.saveNotes(id, notes)
-      store.touchProject(id)
-      return { note }
+      return store.withProject(id, async () => {
+        mustProject(id)
+        const notes = store.getNotes(id)
+        const note = notes.find(n => n.id === nid)
+        if (!note) throw new HttpError(404, '笔记不存在')
+        if (typeof body.title === 'string') note.title = body.title.trim() || '未命名笔记'
+        if (typeof body.content === 'string') note.content = body.content
+        if (Array.isArray(body.tags)) note.tags = body.tags.filter(t => typeof t === 'string')
+        note.updatedAt = new Date().toISOString()
+        store.saveNotes(id, notes)
+        store.touchProject(id)
+        return { note }
+      })
     },
 
     async deleteNote(id, nid) {
-      mustProject(id)
-      const notes = store.getNotes(id)
-      const next = notes.filter(n => n.id !== nid)
-      if (next.length === notes.length) throw new HttpError(404, '笔记不存在')
-      store.saveNotes(id, next)
-      store.touchProject(id)
-      return { ok: true }
+      return store.withProject(id, async () => {
+        mustProject(id)
+        const notes = store.getNotes(id)
+        if (!notes.some(n => n.id === nid)) throw new HttpError(404, '笔记不存在')
+        store.backupNotes(id)
+        const next = notes.filter(n => n.id !== nid)
+        store.saveNotes(id, next)
+        const stripped = stripOutlineField(store.getOutline(id), 'noteIds', nid)
+        let chapters = stripped.chapters
+        const project = store.getProject(id)
+        if (stripped.changed) {
+          store.saveOutline(id, chapters)
+          project.outlineRevision = (project.outlineRevision || 0) + 1
+        }
+        project.updatedAt = new Date().toISOString()
+        store.saveProject(project)
+        return { ok: true, chapters, revision: project.outlineRevision || 0 }
+      })
     },
 
     async importZoteroNotes(id, body) {
@@ -609,21 +675,70 @@ function makeHandlers(ctx, store, zotero) {
         return { ok: true, mode: 'zotero', target: url }
       }
       if (kind === 'note') {
-        const note = store.getNotes(id).find(n => n.id === targetId)
-        if (!note) throw new HttpError(404, '笔记不存在')
-        const url = zoteroNoteUrl(note)
-        if (url) {
-          await runOpenCommand(url)
-          return { ok: true, mode: 'zotero', target: url }
+        const result = await store.withProject(id, async () => {
+          const note = store.getNotes(id).find(n => n.id === targetId)
+          if (!note) throw new HttpError(404, '笔记不存在')
+          const url = zoteroNoteUrl(note)
+          if (url) return { url }
+          const dir = store.notesDir(id)
+          fs.mkdirSync(dir, { recursive: true })
+          const safeId = String(note.id).replace(/[^\w-]/g, '') || genId('n')
+          const file = path.join(dir, `${safeId}.md`)
+          const expected = renderNoteMarkdown(note)
+          let shouldWrite = true
+          let importedNote = null
+          if (fs.existsSync(file)) {
+            let fileContent = null
+            try { fileContent = fs.readFileSync(file, 'utf8') } catch { /* re-write below */ }
+            if (fileContent !== null && fileContent !== expected) {
+              const lastHash = note.markdownHash || ''
+              let externallyEdited = false
+              if (lastHash) {
+                externallyEdited = hashText(fileContent) !== lastHash
+              } else {
+                try { externallyEdited = fs.statSync(file).mtimeMs > Date.parse(note.updatedAt || 0) + 500 } catch { /* ignore */ }
+              }
+              if (externallyEdited) {
+                const parsed = parseNoteMarkdown(fileContent, note.title)
+                note.title = (parsed.title || note.title || '未命名笔记').trim() || '未命名笔记'
+                note.content = parsed.content
+                note.updatedAt = new Date().toISOString()
+                note.markdownHash = hashText(renderNoteMarkdown(note))
+                const notes = store.getNotes(id)
+                const idx = notes.findIndex(n => n.id === note.id)
+                if (idx >= 0) notes[idx] = note
+                store.saveNotes(id, notes)
+                store.touchProject(id)
+                fs.writeFileSync(file, renderNoteMarkdown(note), 'utf8')
+                importedNote = note
+                shouldWrite = false
+              }
+            } else if (fileContent === expected) {
+              shouldWrite = false
+            }
+          }
+          if (shouldWrite) {
+            fs.writeFileSync(file, expected, 'utf8')
+            const hash = hashText(expected)
+            if (note.markdownHash !== hash) {
+              const notes = store.getNotes(id)
+              const idx = notes.findIndex(n => n.id === note.id)
+              if (idx >= 0) {
+                notes[idx] = { ...notes[idx], markdownHash: hash }
+                store.saveNotes(id, notes)
+              }
+            }
+          }
+          return { file, importedNote }
+        })
+        if (result.url) {
+          await runOpenCommand(result.url)
+          return { ok: true, mode: 'zotero', target: result.url }
         }
-        const dir = store.notesDir(id)
-        fs.mkdirSync(dir, { recursive: true })
-        const safeId = String(note.id).replace(/[^\w-]/g, '') || genId('n')
-        const file = path.join(dir, `${safeId}.md`)
-        const md = `# ${note.title || '未命名笔记'}\n\n${note.content || ''}\n`
-        fs.writeFileSync(file, md, 'utf8')
-        await runOpenCommand(file)
-        return { ok: true, mode: 'default-app', path: file }
+        await runOpenCommand(result.file)
+        const out = { ok: true, mode: 'default-app', path: result.file }
+        if (result.importedNote) out.note = result.importedNote
+        return out
       }
       if (kind === 'file') {
         const rec = store.getFiles(id).find(f => f.id === targetId)
@@ -639,14 +754,15 @@ function makeHandlers(ctx, store, zotero) {
     /* ── files ── */
     async listFiles(id) {
       mustProject(id)
-      return { files: store.getFiles(id).map(({ text, ...rest }) => ({ ...rest, hasText: Boolean(text) })) }
+      return { files: store.getFiles(id).map(f => ({ ...f, hasText: Boolean(f.hasText) })) }
     },
 
     async fileText(id, fid) {
       mustProject(id)
       const rec = store.getFiles(id).find(f => f.id === fid)
       if (!rec) throw new HttpError(404, '资料不存在')
-      return { text: rec.text || '', hasText: Boolean(rec.text) }
+      const text = store.getFileText(id, fid)
+      return { text, hasText: Boolean(text) }
     },
 
     async uploadFile(id, body) {
@@ -667,6 +783,7 @@ function makeHandlers(ctx, store, zotero) {
       const ext = extMatch ? extMatch[0] : ''
       const fid = genId('f')
       const storedName = `${fid}${ext}`
+      let text = ''
       const record = {
         id: fid,
         name: fileName,
@@ -675,7 +792,7 @@ function makeHandlers(ctx, store, zotero) {
         mime,
         size: buf.length,
         storedName,
-        text: '',
+        hasText: false,
         headings: [],
         createdAt: new Date().toISOString(),
       }
@@ -686,22 +803,37 @@ function makeHandlers(ctx, store, zotero) {
         } catch (error) {
           throw new HttpError(400, `无法解析该 Word 文档：${error.message}`)
         }
-        record.text = clipStoredText(parsed.markdown)
+        text = clipStoredText(parsed.markdown)
         record.headings = parsed.headings
         record.mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
       } else if (kind === 'txt' || kind === 'markdown') {
-        record.text = clipStoredText(buf.toString('utf8').replace(/^\uFEFF/, ''))
+        text = clipStoredText(buf.toString('utf8').replace(/^\uFEFF/, ''))
+      } else if (kind === 'pdf') {
+        const dir = store.filesDir(id)
+        fs.mkdirSync(dir, { recursive: true })
+        const tmpFile = path.join(dir, `.pdf-${fid}.tmp`)
+        try {
+          fs.writeFileSync(tmpFile, buf)
+          text = clipStoredText(await extractPdfText(tmpFile))
+        } catch {
+          text = ''
+        } finally {
+          try { fs.unlinkSync(tmpFile) } catch { /* ignore */ }
+        }
       }
+      record.hasText = Boolean(text)
       const dir = store.filesDir(id)
       fs.mkdirSync(dir, { recursive: true })
       fs.writeFileSync(path.join(dir, storedName), buf)
-      const files = store.getFiles(id)
-      files.push({ ...record, text: '' })
-      // keep full text in a sidecar field only inside JSON store
-      files[files.length - 1].text = record.text
-      store.saveFiles(id, files)
-      store.touchProject(id)
-      return { file: { ...record, hasText: Boolean(record.text) } }
+      return store.withProject(id, async () => {
+        mustProject(id)
+        if (text) store.saveFileText(id, fid, text)
+        const files = store.getFiles(id)
+        files.push(record)
+        store.saveFiles(id, files)
+        store.touchProject(id)
+        return { file: { ...record, text, hasText: Boolean(text) } }
+      })
     },
 
     async uploadFileRaw(req, res, id) {
@@ -746,40 +878,52 @@ function makeHandlers(ctx, store, zotero) {
         mime,
         size,
         storedName,
-        text: '',
+        hasText: false,
         headings: [],
         createdAt: new Date().toISOString(),
       }
+      let text = ''
       try {
         if (kind === 'docx') {
+          if (size > 128 * 1024 * 1024) throw new HttpError(413, 'Word 文档过大（上限 128MB），无法提取文字；请拆分后再上传')
           let parsed
           try {
             parsed = parseDocx(fs.readFileSync(finalPath))
           } catch (error) {
             throw new HttpError(400, `无法解析该 Word 文档：${error.message}`)
           }
-          record.text = clipStoredText(parsed.markdown)
+          text = clipStoredText(parsed.markdown)
           record.headings = parsed.headings
           record.mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
         } else if (kind === 'txt' || kind === 'markdown') {
-          record.text = clipStoredText(readHeadText(finalPath))
+          text = clipStoredText(readHeadText(finalPath))
         } else if (kind === 'pdf') {
           try {
-            record.text = clipStoredText(await extractPdfText(finalPath))
+            text = clipStoredText(await extractPdfText(finalPath))
           } catch {
-            record.text = ''
+            text = ''
           }
         }
       } catch (error) {
         try { fs.unlinkSync(finalPath) } catch { /* ignore */ }
         throw error instanceof HttpError ? error : new HttpError(500, error.message)
       }
-      const files = store.getFiles(id)
-      files.push(record)
-      store.saveFiles(id, files)
-      store.touchProject(id)
-      const { text, ...rest } = record
-      return { file: { ...rest, hasText: Boolean(text) } }
+      record.hasText = Boolean(text)
+      try {
+        return await store.withProject(id, async () => {
+          mustProject(id)
+          if (text) store.saveFileText(id, fid, text)
+          const files = store.getFiles(id)
+          files.push(record)
+          store.saveFiles(id, files)
+          store.touchProject(id)
+          return { file: record }
+        })
+      } catch (error) {
+        try { fs.unlinkSync(finalPath) } catch { /* ignore */ }
+        store.deleteFileText(id, fid)
+        throw error
+      }
     },
 
     async fileRaw(req, res, id, fid) {
@@ -831,53 +975,89 @@ function makeHandlers(ctx, store, zotero) {
     },
 
     async deleteFile(id, fid) {
-      mustProject(id)
-      const files = store.getFiles(id)
-      const rec = files.find(f => f.id === fid)
-      if (!rec) throw new HttpError(404, '文件不存在')
-      const next = files.filter(f => f.id !== fid)
-      store.saveFiles(id, next)
-      try {
-        fs.unlinkSync(path.join(store.filesDir(id), rec.storedName || fid))
-      } catch {
-        /* ignore */
-      }
-      store.touchProject(id)
-      return { ok: true }
+      return store.withProject(id, async () => {
+        mustProject(id)
+        const files = store.getFiles(id)
+        const rec = files.find(f => f.id === fid)
+        if (!rec) throw new HttpError(404, '文件不存在')
+        const next = files.filter(f => f.id !== fid)
+        store.backupFile(id, rec)
+        store.saveFiles(id, next)
+        const stripped = stripOutlineField(store.getOutline(id), 'fileIds', fid)
+        const chapters = stripped.chapters
+        const project = store.getProject(id)
+        if (stripped.changed) {
+          store.saveOutline(id, chapters)
+          project.outlineRevision = (project.outlineRevision || 0) + 1
+        }
+        project.updatedAt = new Date().toISOString()
+        store.saveProject(project)
+        return { ok: true, chapters, revision: project.outlineRevision || 0 }
+      })
     },
 
     /* ── outline ── */
     async getOutline(id) {
-      mustProject(id)
+      const project = mustProject(id)
       const chapters = store.getOutline(id)
-      return { chapters, wordCount: totalWords(chapters), targetWords: totalTarget(chapters) }
+      return {
+        chapters,
+        wordCount: totalWords(chapters),
+        targetWords: totalTarget(chapters),
+        revision: typeof project.outlineRevision === 'number' ? project.outlineRevision : 0,
+      }
     },
 
     async putOutline(id, body) {
-      mustProject(id)
-      const chapters = normalizeOutline(body.chapters)
-      store.saveOutline(id, chapters)
-      store.touchProject(id)
-      return { chapters, wordCount: totalWords(chapters), targetWords: totalTarget(chapters) }
+      return store.withProject(id, async () => {
+        const project = mustProject(id)
+        const currentRevision = typeof project.outlineRevision === 'number' ? project.outlineRevision : 0
+        if (typeof body.baseRevision === 'number' && body.baseRevision !== currentRevision) {
+          const err = new HttpError(409, '大纲已在其他地方被修改（可能来自另一个窗口或恢复操作），请刷新项目后再编辑')
+          err.code = 'OUTLINE_CONFLICT'
+          err.currentRevision = currentRevision
+          throw err
+        }
+        const chapters = normalizeOutline(body.chapters)
+        store.saveOutline(id, chapters)
+        project.outlineRevision = currentRevision + 1
+        store.saveProject(project)
+        return {
+          chapters,
+          wordCount: totalWords(chapters),
+          targetWords: totalTarget(chapters),
+          revision: project.outlineRevision,
+        }
+      })
     },
 
     async importOutline(id, body) {
-      mustProject(id)
-      let markdown = str(body.markdown)
-      if (body.fileId) {
-        const rec = store.getFiles(id).find(f => f.id === body.fileId)
-        if (!rec) throw new HttpError(404, '文件不存在')
-        markdown = rec.text || ''
-      }
-      const parsed = parseMarkdownHeadings(markdown)
-      if (!parsed.length) {
-        throw new HttpError(400, '没有找到标题行：Markdown 大纲需要以「# 」开头的标题，Word 需要应用了「标题 1/2/3」样式的段落')
-      }
-      const existing = body.mode === 'append' ? store.getOutline(id) : []
-      const chapters = normalizeOutline([...existing, ...parsed])
-      store.saveOutline(id, chapters)
-      store.touchProject(id)
-      return { chapters, imported: parsed.length, wordCount: totalWords(chapters) }
+      return store.withProject(id, async () => {
+        const project = mustProject(id)
+        const currentRevision = typeof project.outlineRevision === 'number' ? project.outlineRevision : 0
+        if (typeof body.baseRevision === 'number' && body.baseRevision !== currentRevision) {
+          const err = new HttpError(409, '大纲已在其他地方被修改，请刷新项目后再导入')
+          err.code = 'OUTLINE_CONFLICT'
+          err.currentRevision = currentRevision
+          throw err
+        }
+        let markdown = str(body.markdown)
+        if (body.fileId) {
+          const rec = store.getFiles(id).find(f => f.id === body.fileId)
+          if (!rec) throw new HttpError(404, '文件不存在')
+          markdown = store.getFileText(id, rec.id) || (rec.text || '')
+        }
+        const parsed = parseMarkdownHeadings(markdown)
+        if (!parsed.length) {
+          throw new HttpError(400, '没有找到标题行：Markdown 大纲需要以「# 」开头的标题，Word 需要应用了「标题 1/2/3」样式的段落')
+        }
+        const existing = body.mode === 'append' ? store.getOutline(id) : []
+        const chapters = normalizeOutline([...existing, ...parsed])
+        store.saveOutline(id, chapters)
+        project.outlineRevision = currentRevision + 1
+        store.saveProject(project)
+        return { chapters, imported: parsed.length, wordCount: totalWords(chapters), revision: project.outlineRevision }
+      })
     },
 
     async suggestOutline(id, body) {
@@ -916,7 +1096,11 @@ function makeHandlers(ctx, store, zotero) {
       if (!found) throw new HttpError(404, '章节不存在')
       const refs = store.getRefs(id)
       const notes = store.getNotes(id)
-      const files = store.getFiles(id)
+      const wantedFileIds = new Set(Array.isArray(found.node.fileIds) ? found.node.fileIds : [])
+      const files = store.getFiles(id).map(f => {
+        if (!wantedFileIds.has(f.id) || !f.hasText) return f
+        try { return { ...f, text: store.getFileText(id, f.id) } } catch { return f }
+      })
       const assigned = Array.isArray(found.node.refKeys) ? found.node.refKeys : []
       let allowedRefs = refs
       if (assigned.length) {
@@ -1007,15 +1191,18 @@ function makeHandlers(ctx, store, zotero) {
     },
 
     async restoreVersion(id, vid) {
-      mustProject(id)
-      if (!/^[\w-]+$/.test(vid)) throw new HttpError(400, '无效的版本 ID')
-      const snap = store.getVersionSnapshot(id, vid)
-      if (!snap) throw new HttpError(404, '版本不存在')
-      createSnapshot(store, id, { reason: 'before-restore' })
-      const chapters = normalizeOutline(snap.chapters)
-      store.saveOutline(id, chapters)
-      store.touchProject(id)
-      return { chapters, versions: store.getVersionIndex(id), wordCount: totalWords(chapters) }
+      return store.withProject(id, async () => {
+        const project = mustProject(id)
+        if (!/^[\w-]+$/.test(vid)) throw new HttpError(400, '无效的版本 ID')
+        const snap = store.getVersionSnapshot(id, vid)
+        if (!snap) throw new HttpError(404, '版本不存在')
+        createSnapshot(store, id, { reason: 'before-restore' })
+        const chapters = normalizeOutline(snap.chapters)
+        store.saveOutline(id, chapters)
+        project.outlineRevision = (project.outlineRevision || 0) + 1
+        store.saveProject(project)
+        return { chapters, versions: store.getVersionIndex(id), wordCount: totalWords(chapters), revision: project.outlineRevision }
+      })
     },
 
     /* ── citations & export ── */
@@ -1156,7 +1343,10 @@ async function dispatch(handlers, req, res, timingLog) {
     const status = error instanceof HttpError ? error.status : 500
     const message = error?.message || String(error)
     if (!res.headersSent) {
-      sendJson(res, status, { error: message })
+      const payload = { error: message }
+      if (error && typeof error.code === 'string' && error.code) payload.code = error.code
+      if (error && typeof error.currentRevision === 'number') payload.currentRevision = error.currentRevision
+      sendJson(res, status, payload)
     } else if (!res.writableEnded) {
       res.end()
     }
