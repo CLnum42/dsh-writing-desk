@@ -1,6 +1,6 @@
 import { genId } from './store.js'
 import { str } from './util.js'
-import { zoteroHtmlToText } from './zotero-html.js'
+import { zoteroHtmlToText, tidyExtractedText } from './zotero-html.js'
 
 export function flattenCollections(nodes, parents = [], out = []) {
   for (const c of nodes || []) {
@@ -214,8 +214,15 @@ export async function importZoteroNotes(store, zotero, project, body) {
           draft.truncated = looksTruncated(full)
         }
       }
-      // 重新导入时把 Zotero 笔记 HTML 转成文本 / 轻 Markdown（截断残片不转换，交给修复流程）
-      if (!draft.truncated) draft.content = zoteroHtmlToText(draft.content)
+      // 重新导入时把 Zotero 笔记 HTML 转成文本 / 轻 Markdown，并规整 PDF 文本层的空格与私用区字符
+      // （截断残片不转换，交给修复流程）。批注整条都是抽取文本；笔记只规整引用块里的高亮，
+      // 标题、自己的批注文字和 "Referred in …" 回链行保持原样。
+      if (!draft.truncated) {
+        const text = zoteroHtmlToText(draft.content)
+        draft.content = draft.kind === 'zotero-note'
+          ? tidyExtractedText(text, { quotedOnly: true })
+          : tidyExtractedText(text)
+      }
       drafts.push(draft)
     }
   }

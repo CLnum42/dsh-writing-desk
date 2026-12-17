@@ -18,6 +18,40 @@ export function looksLikeHtml(content) {
   return /^<[a-zA-Z!]/.test(String(content || '').trim())
 }
 
+/**
+ * 中文排版范围：汉字、CJK 标点与符号、全角字符、缺字占位 □。
+ * 落在这张表里的字符之间的空格是 PDF 文本层抽取的产物，不是原文。
+ */
+const CJKISH = '\\u3000-\\u303f\\u3400-\\u9fff\\uf900-\\ufaff\\ufe30-\\ufe4f\\uff00-\\uffef\\u25a1\\u2018-\\u201d\\u2014\\u2026'
+const CJK_GAP_RE = new RegExp(`([${CJKISH}])[ \\t\\u00a0\\u3000]+(?=[${CJKISH}])`, 'g')
+/** 私用区字符：PDF 内嵌字体里没有 Unicode 映射的字形（Zotero 存下来就是这些码位）。 */
+const PUA_RE = /[\ue000-\uf8ff]/g
+/** Zotero 的引文片段，如 "(朱振武 和 闵福德, 2017, p. 5)"：作者之间的空格是引文格式，不动。 */
+const CITATION_SEG_RE = /(\([^()\n]*\b(?:19|20)\d{2}\b[^()\n]*\))/g
+
+/**
+ * 规整 Zotero 文本层抽出来的文字（PDF 高亮、批注）：
+ *   - 去掉汉字 / 中文标点 / 全角字符之间的空格（PDF 抽取常在每个字之间插空格）；
+ *     拉丁字母与数字之间的空格保留，"kind 的位置" 这类中英混排也只去掉中文一侧的空格；
+ *   - 私用区字符（U+E000–U+F8FF）换成 □，不静默丢字：看到 □ 就知道原文这里有取不到字形的字；
+ *   - 形如 "(作者 和 作者, 2017, p. 5)" 的引文片段保持原样。
+ * quotedOnly：只规整引用行（以 ">" 开头的行）。Zotero 笔记正文里的高亮都落在引用块里，
+ * 标题、自己的批注文字和 "Referred in 第三章 标题" 这类回链行不是抽取产物，一概不动。
+ * 只在重新导入时生效，不改动已有笔记。
+ */
+export function tidyExtractedText(text, { quotedOnly = false } = {}) {
+  return String(text || '')
+    .split('\n')
+    .map(line => {
+      if (quotedOnly && !/^\s*>/.test(line)) return line
+      return line
+        .split(CITATION_SEG_RE)
+        .map((seg, i) => (i % 2 ? seg : seg.replace(PUA_RE, '□').replace(CJK_GAP_RE, '$1')))
+        .join('')
+    })
+    .join('\n')
+}
+
 export function decodeEntities(text) {
   return String(text)
     .replace(/&nbsp;/gi, ' ')

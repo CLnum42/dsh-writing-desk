@@ -236,7 +236,7 @@ if (projAfterRestore.project.id !== pid) throw new Error('restored project unrea
 console.log('trash project restore ok')
 // —— Zotero 笔记导入：截断检测 + 预算截断自愈 + 保留手动修改（确定性单测，使用假 zotero，不依赖本机 Zotero） ——
 const { importZoteroNotes, looksTruncated, looksCut, fetchAnnotationById, refetchAnnotation } = await import('../src/zotero-sync.js')
-const { zoteroHtmlToText } = await import('../src/zotero-html.js')
+const { zoteroHtmlToText, tidyExtractedText } = await import('../src/zotero-html.js')
 // Zotero 笔记 HTML → 文本 / 轻 Markdown（只保留文字与结构）
 const sampleHtml = '<div data-citation-items="%5B%7B%22uris%22%3A%5B%22http%3A%2F%2Fzotero.org%2Fitems%2FQV6FTW4B%22%5D%7D%5D" data-schema-version="9"><h1>闵福德：不在乎学术成就</h1>\n<p></p>\n<blockquote>\n<p><span class="highlight" data-annotation="%7B%22pageLabel%22%3A%223%22%7D">“我不在乎<strong>学术成就</strong>。”</span></p>\n<p><span style="color: #B0B0B0">📍 引自：</span><span class="citation" data-citation="%7B%7D">(<span class="citation-item">朱振武 和 闵福德, 2017, p. 3</span>)</span></p>\n</blockquote>\n<p>这段话突出了两个特质：</p>\n<ul><li>其一</li><li>其二</li></ul>\n<p><img alt="" data-attachment-key="YN6TUMI4" data-annotation="%7B%22pageLabel%22%3A%224%22%7D" width="401"><br><span class="citation">(<span class="citation-item">朱振武 和 闵福德, 2017, p. 4</span>)</span></p>\n<p>Referred in <a href="zotero://note/u/UGGPGZWW/?ignore=1&amp;line=47" rel="noopener noreferrer nofollow">第三章 闵福德的多元观念</a> &amp; <a href="https://example.com/a">来源</a></p>\n</div>'
 const converted = zoteroHtmlToText(sampleHtml)
@@ -254,6 +254,38 @@ for (const piece of [
 if (/<[a-zA-Z/!]|data-citation|zotero:\/\//.test(converted)) throw new Error('zotero html conversion left markup behind')
 if (zoteroHtmlToText('普通文本高亮') !== '普通文本高亮') throw new Error('plain text must pass through unchanged')
 if (zoteroHtmlToText('') !== '') throw new Error('empty content must pass through unchanged')
+// PDF 文本层规整：汉字之间的空格去掉，拉丁词内的空格保留，私用区字符换成 □，引文片段不动
+const tidyCases = [
+  ['教 授 获 涵 籠 译奖', '教授获涵籠译奖'],
+  ['甲   乙\t丙', '甲乙丙'],
+  ['译奖 ， ， 【 ＥＢ ／〇 Ｌ】 ．', '译奖，，【ＥＢ／〇Ｌ】．'],
+  ['ｋｉｎ ｄ 的 位 置', 'ｋｉｎｄ的位置'],
+  ['kind 的 位置', 'kind 的位置'],
+  ['The quick brown fox', 'The quick brown fox'],
+  ['优秀的\ue5d2\ue5cf 做 出 决定', '优秀的□□做出决定'],
+  ['他那时坐\ue5ce够 对人们有 所裨益', '他那时坐□够对人们有所裨益'],
+  ['(朱振武 和 闵福德, 2017, p. 5)', '(朱振武 和 闵福德, 2017, p. 5)'],
+  ['> 📍 引自：(朱振武 和 闵福德, 2017, p. 3)', '> 📍 引自：(朱振武 和 闵福德, 2017, p. 3)'],
+  ['第一行\n第 二 行', '第一行\n第二行'],
+  ['对我说 ： “ 约 翰 ， 我 认 为', '对我说：“约翰，我认为'],
+  ['甲 —— 乙 …… 丙', '甲——乙……丙'],
+  ['', ''],
+]
+for (const [input, expected] of tidyCases) {
+  const got = tidyExtractedText(input)
+  if (got !== expected) throw new Error(`tidyExtractedText(${JSON.stringify(input)}) = ${JSON.stringify(got)}, expected ${JSON.stringify(expected)}`)
+}
+// quotedOnly：笔记正文只规整引用块里的高亮，标题、自己的文字和 "Referred in …" 回链行不动
+const quotedOnlyCases = [
+  ['# 第三章 闵福德的多元观念\n> 教 授 获 涵\nReferred in 第三章 闵福德的多元观念', '# 第三章 闵福德的多元观念\n> 教授获涵\nReferred in 第三章 闵福德的多元观念'],
+  ['批注文字：甲 乙', '批注文字：甲 乙'],
+  ['> 📍 引自：(朱振武 和 闵福德, 2017, p. 3)', '> 📍 引自：(朱振武 和 闵福德, 2017, p. 3)'],
+  ['> 教 授 获 \ue5d2 涵', '> 教授获□涵'],
+]
+for (const [input, expected] of quotedOnlyCases) {
+  const got = tidyExtractedText(input, { quotedOnly: true })
+  if (got !== expected) throw new Error(`tidyExtractedText(${JSON.stringify(input)}, quotedOnly) = ${JSON.stringify(got)}, expected ${JSON.stringify(expected)}`)
+}
 const { createStore } = await import('../src/store.js')
 if (!looksTruncated('<div data-citation-items="%5B%7B%22uris%22')) throw new Error('truncated fragment not detected')
 if (looksTruncated('<p>完整的笔记内容</p>')) throw new Error('complete html flagged as truncated')
@@ -273,6 +305,8 @@ const fakeZotero = {
       { id: 'ANN_CUT', type: 'note', content: '<div data-citation-items="%5B%7B%22uris%22', page: 5 },
       { id: 'ANN_CUT2', type: 'note', content: '<div data-citation-items="%5B%7B%22uris%22', page: 6 },
       { id: 'ANN_SHORT', type: 'highlight', content: '被预算截断的高亮...', page: 7 },
+      { id: 'ANN_PDF', type: 'highlight', content: '教 授 获 涵 籠 译奖 ， ，\ue5d2\ue5cf 的东 西而 已 。\n(朱振武 和 闵福德, 2017, p. 6)', page: 6 },
+      { id: 'ANN_NOTE', type: 'note', content: '<div><h1>第三章 闵福德的多元观念</h1><blockquote><p><span class="highlight">教 授 获 涵 籠 译奖</span></p></blockquote><p>Referred in <a href="zotero://note/u/UGGPGZWW/">第三章 闵福德的多元观念</a></p></div>', page: 8 },
     ]
   },
   async getAnnotation(id, opts) {
@@ -284,7 +318,16 @@ const fakeZotero = {
 }
 unitStore.saveRefs('p_unit_zotero', [{ key: 'ITEM1', title: '测试条目' }])
 const imp1 = await importZoteroNotes(unitStore, fakeZotero, unitProject, {})
-if (imp1.added !== 4) throw new Error('unit import added ' + imp1.added)
+if (imp1.added !== 6) throw new Error('unit import added ' + imp1.added)
+const pdfNote = imp1.notes.find(n => n.source.annotationId === 'ANN_PDF')
+if (!pdfNote || pdfNote.content !== '教授获涵籠译奖，，□□的东西而已。\n(朱振武 和 闵福德, 2017, p. 6)') {
+  throw new Error('pdf text layer was not tidied on import, got ' + JSON.stringify(pdfNote && pdfNote.content))
+}
+const noteItem = imp1.notes.find(n => n.source.annotationId === 'ANN_NOTE')
+if (!noteItem) throw new Error('note annotation missing')
+if (!noteItem.content.includes('# 第三章 闵福德的多元观念')) throw new Error('note heading must stay untouched, got ' + JSON.stringify(noteItem.content))
+if (!noteItem.content.includes('> 教授获涵籠译奖')) throw new Error('quoted highlight inside a note was not tidied, got ' + JSON.stringify(noteItem.content))
+if (!noteItem.content.includes('Referred in 第三章 闵福德的多元观念')) throw new Error('backlink line must stay untouched, got ' + JSON.stringify(noteItem.content))
 const healed = imp1.notes.find(n => n.source.annotationId === 'ANN_CUT')
 if (!healed || healed.truncated !== false || !healed.content.includes('完整内容')) throw new Error('cut note was not repaired by single re-fetch')
 if (healed.content !== '完整内容') throw new Error('repaired note should be stored as converted text, got ' + JSON.stringify(healed.content))
