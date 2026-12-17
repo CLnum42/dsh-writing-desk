@@ -170,6 +170,7 @@
       const moreItems = []
       if (S.project) {
         moreItems.push({ label: '项目设置…', icon: 'settings', onClick: openProjectSettings })
+        moreItems.push({ label: '快捷键一览', icon: 'note', onClick: openShortcutsModal })
         moreItems.push({ divider: true })
         moreItems.push({ label: '引用样式：GB/T 7714', checked: (S.project.citationStyle || 'gb7714') === 'gb7714', onClick: () => setCitationStyle('gb7714') })
         moreItems.push({ label: '引用样式：APA 7', checked: S.project.citationStyle === 'apa', onClick: () => setCitationStyle('apa') })

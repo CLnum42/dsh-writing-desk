@@ -72,6 +72,7 @@
             const cb = h('input', { type: 'checkbox', checked: selected.has(id) })
             cb.addEventListener('change', () => { if (cb.checked) selected.add(id); else selected.delete(id); updateCount() })
             const isOpen = expanded.has(id)
+            const usage = usageOf(kind, id)
             const previewText = isNote
               ? noteText(it).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').slice(0, 140)
               : `${kindLabel(it.kind)} · ${fmtSize(it.size)}${it.relPath && it.relPath.includes('/') ? ' · ' + it.relPath : ''}`
@@ -81,6 +82,7 @@
                 h('div', { class: 'wd-pick-title' }, titleOf(it),
                   isNote ? h('span', { class: 'wd-badge', style: { marginLeft: '6px' } }, noteKindLabel(it)) : null,
                   isNote && isNoteTruncated(it) ? h('span', { class: 'wd-badge wd-badge-err', style: { marginLeft: '4px' } }, '内容异常') : null,
+                  usage.length ? h('span', { class: 'wd-badge', style: { marginLeft: '4px' }, title: '已关联：' + usage.map(x => x.node.title || '未命名章节').join('、') }, `已用于 ${usage.length} 章`) : null,
                   isNote && it.source && it.source.page ? h('span', { class: 'wd-faint', style: { marginLeft: '6px', fontSize: '11px' } }, `p.${it.source.page}`) : null,
                 ),
                 h('div', { class: 'wd-pick-x' }, previewText),
@@ -145,6 +147,7 @@
         return S.refs.filter(r => !q || textOf(r).includes(q))
       }
       const updateCount = () => { countEl.textContent = selected.size ? `已限定 ${selected.size} 篇` : `未限定（全部 ${S.refs.length} 篇）` }
+      const cited = citedKeysOf(chapter)
       const renderList = () => {
         listEl.innerHTML = ''
         const list = shown()
@@ -160,8 +163,10 @@
           listEl.appendChild(h('div', { class: 'wd-pick-row' },
             cb,
             h('div', { class: 'wd-pick-main', onClick: () => { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')) } },
-              h('div', { class: 'wd-pick-title' }, r.title || r.key),
-              h('div', { class: 'wd-pick-x' }, `${authors || '佚名'} · ${r.date || 'n.d.'} · ${r.itemType || ''} · ${r.key}`),
+              h('div', { class: 'wd-pick-title' }, r.title || r.key,
+                cited.has(r.key) ? h('span', { class: 'wd-badge wd-badge-ok', style: { marginLeft: '6px' }, title: '本章正文已经引用了这篇文献' }, '本章已引') : null,
+              ),
+              h('div', { class: 'wd-pick-x' }, `${authors || '佚名'} · ${fmtRefDate(r.date)} · ${refTypeLabel(r.itemType)} · ${r.key}`),
             ),
           ))
         }
@@ -196,4 +201,106 @@
       })
       renderList()
       setTimeout(() => filter.focus(), 30)
+    }
+
+    /** 资料库批量操作：把选中的笔记 / 资料关联到章节（可多选章节，只增不删）。 */
+    function openSendToChapterModal(kind) {
+      if (!S.project) return
+      const isNote = kind === 'note'
+      const ids = [...(isNote ? S.noteSel : S.fileSel)]
+      if (!ids.length) return
+      const key = isNote ? 'noteIds' : 'fileIds'
+      const flat = flatten(S.outline)
+      if (!flat.length) { toast('还没有章节，先在大纲里建立章节', 'warn'); return }
+      const selected = new Set()
+      const countEl = h('span', { class: 'wd-faint', style: { fontSize: '11.5px', whiteSpace: 'nowrap' } })
+      const listEl = h('div', { class: 'wd-pick-list wd-scroll' })
+      const updateCount = () => { countEl.textContent = `已选 ${selected.size} / ${flat.length} 章` }
+      const renderList = () => {
+        listEl.innerHTML = ''
+        updateCount()
+        for (const x of flat) {
+          const already = (x.node[key] || []).filter(id => ids.includes(id)).length
+          const cb = h('input', { type: 'checkbox', checked: selected.has(x.node.id) })
+          cb.addEventListener('change', () => { if (cb.checked) selected.add(x.node.id); else selected.delete(x.node.id); updateCount() })
+          listEl.appendChild(h('div', { class: 'wd-pick-row' },
+            cb,
+            h('div', { class: 'wd-pick-main', onClick: () => { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')) } },
+              h('div', { class: 'wd-pick-title', style: { paddingLeft: (x.depth * 14) + 'px' } }, x.node.title || '未命名章节'),
+              h('div', { class: 'wd-pick-x' }, already ? `已有其中 ${already} 条` : '尚未关联'),
+            ),
+          ))
+        }
+      }
+      showModal({
+        title: `把 ${ids.length} 条${isNote ? '笔记' : '资料'}发送到章节`,
+        width: 560,
+        content: h('div', null,
+          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '可多选章节。只新增关联，不会改动章节已有内容，也不会修改原始材料。'),
+          h('div', { class: 'wd-pick-tools' },
+            h('button', { class: 'wd-btn wd-btn-sm', onClick: () => { for (const x of flat) selected.add(x.node.id); renderList() } }, '全选'),
+            h('button', { class: 'wd-btn wd-btn-sm', onClick: () => { selected.clear(); renderList() } }, '清空'),
+            countEl,
+          ),
+          listEl,
+        ),
+        footer: [
+          h('button', { class: 'wd-btn', onClick: () => closeModal() }, '取消'),
+          h('button', { class: 'wd-btn wd-btn-primary', onClick: () => {
+            let chapters = 0
+            let linked = 0
+            for (const x of flat) {
+              if (!selected.has(x.node.id)) continue
+              const cur = new Set(x.node[key] || [])
+              const before = cur.size
+              for (const id of ids) cur.add(id)
+              x.node[key] = [...cur]
+              linked += cur.size - before
+              chapters++
+            }
+            if (!chapters) { toast('没有选择章节', 'warn'); return }
+            if (isNote) S.noteSel.clear(); else S.fileSel.clear()
+            scheduleSave()
+            closeModal(true)
+            render()
+            toast(`已把 ${ids.length} 条${isNote ? '笔记' : '资料'}发送到 ${chapters} 个章节（新增关联 ${linked} 处）`)
+          } }, '确定'),
+        ],
+      })
+      renderList()
+    }
+
+    /** 资料库批量删除：逐条走现有删除接口（服务端会把章节里的关联一并解除）。 */
+    async function batchDeleteMaterials(kind) {
+      if (!S.project) return
+      const isNote = kind === 'note'
+      const ids = [...(isNote ? S.noteSel : S.fileSel)]
+      if (!ids.length) return
+      const label = isNote ? '笔记' : '资料'
+      const ok = await confirmDialog({ title: `删除${label}`, message: `确定删除选中的 ${ids.length} 条${label}吗？关联它们的章节会自动解除关联。`, confirmText: '删除', danger: true })
+      if (!ok) return
+      if (!(await flushSave())) { toast('当前大纲尚未保存成功，请先处理保存问题', 'err'); return }
+      let done = 0
+      let failed = 0
+      let lastError = ''
+      for (const id of ids) {
+        try {
+          const r = await api(`/projects/${S.project.id}/${isNote ? 'notes' : 'files'}/${id}`, { method: 'DELETE' })
+          if (isNote) {
+            S.notes = S.notes.filter(n => n.id !== id)
+            delete S.noteFull[id]
+          } else {
+            S.files = S.files.filter(f => f.id !== id)
+            delete S.fileText[id]
+          }
+          if (r && Array.isArray(r.chapters)) S.outline = r.chapters
+          if (r && typeof r.revision === 'number') S.outlineRevision = r.revision
+          done++
+        } catch (e) { failed++; lastError = e && e.message ? e.message : String(e) }
+      }
+      if (isNote) S.noteSel.clear(); else S.fileSel.clear()
+      if (S.matPreview && ids.includes(S.matPreview.id)) S.matPreview = null
+      render()
+      if (failed) toast(`已删除 ${done} 条，${failed} 条失败（${lastError}）`, 'warn')
+      else toast(`已删除 ${done} 条${label}（原数据已备份到项目 .trash 目录）`)
     }

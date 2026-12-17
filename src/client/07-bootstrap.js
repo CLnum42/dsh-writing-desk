@@ -126,6 +126,15 @@
         S.noteFilter = ''
         S.fileFilter = ''
         S.refFilter = ''
+        S.noteKindFilter = 'all'
+        S.noteSort = 'updated'
+        S.noteGroup = true
+        S.noteCollapsed = {}
+        S.noteSel = new Set()
+        S.fileSort = 'name'
+        S.fileSel = new Set()
+        S.refSort = 'year'
+        S.dragChapterId = null
         loadUiPrefs()
         render()
       } catch (e) {

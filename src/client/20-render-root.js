@@ -41,6 +41,40 @@
       }
     }
 
+    const REGION_BUILDERS = {
+      lib: () => buildLibraryInner(),
+      outline: () => buildOutlineTreeRegion(),
+      materials: () => buildMaterialsBody(),
+    }
+
+    /** 就地重绘某个带 data-region 的分区，保留该分区内的滚动位置与焦点；找不到宿主时回退整树 render()。 */
+    function refreshRegion(name) {
+      if (!rootEl || disposed) return
+      const host = rootEl.querySelector(`[data-region="${name}"]`)
+      const build = REGION_BUILDERS[name]
+      if (!host || !build) { render(); return }
+      closeMenus()
+      const focus = captureFocus()
+      const scroll = {}
+      for (const el of host.querySelectorAll('[data-scroll-key]')) {
+        scroll[el.dataset.scrollKey] = { top: el.scrollTop, left: el.scrollLeft }
+      }
+      try {
+        host.innerHTML = ''
+        appendChildren(host, [build()])
+      } catch (e) {
+        host.innerHTML = ''
+        host.appendChild(h('div', { class: 'wd-loading' }, '界面渲染出错：' + (e && e.message ? e.message : String(e))))
+      }
+      for (const el of host.querySelectorAll('[data-scroll-key]')) {
+        const v = scroll[el.dataset.scrollKey]
+        if (!v) continue
+        if (v.top) el.scrollTop = v.top
+        if (v.left) el.scrollLeft = v.left
+      }
+      restoreFocus(focus)
+    }
+
     function render() {
       if (!rootEl || disposed) return
       closeMenus()

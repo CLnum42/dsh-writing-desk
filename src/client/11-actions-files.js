@@ -42,6 +42,8 @@
       input.click()
     }
 
+    const UPLOAD_CONCURRENCY = 3
+
     async function importFileList(fileList, fromFolder) {
       if (!S.project || S._importingFiles) return
       const items = []
@@ -52,22 +54,45 @@
       }
       if (!items.length) { toast('没有可导入的文件', 'warn'); return }
       S._importingFiles = true
-      S.importProgress = { done: 0, total: items.length, name: items[0].relPath }
-      render()
+      let cancelled = false
+      const controllers = new Set()
+      const progress = { done: 0, total: items.length, name: items[0].relPath, cancelling: false, cancel: null }
+      progress.cancel = () => {
+        if (cancelled) return
+        cancelled = true
+        progress.cancelling = true
+        progress.name = '正在取消…'
+        for (const ac of controllers) { try { ac.abort() } catch { /* ignore */ } }
+        refresh()
+      }
+      S.importProgress = progress
+      const refresh = () => { if (S.mode === 'library' && S.libTab === 'files') refreshRegion('lib') }
+      refresh()
       let ok = 0
       const failures = []
-      try {
-        for (let i = 0; i < items.length; i++) {
-          const it = items[i]
-          S.importProgress = { done: i, total: items.length, name: it.relPath }
-          render()
+      let next = 0
+      const worker = async () => {
+        while (next < items.length && !cancelled) {
+          const it = items[next++]
+          progress.name = it.relPath
+          refresh()
+          const ac = new AbortController()
+          controllers.add(ac)
           try {
-            await uploadFileRaw(it.file, it.relPath)
+            await uploadFileRaw(it.file, it.relPath, ac.signal)
             ok++
           } catch (e) {
+            if (cancelled || (e && e.name === 'AbortError')) return
             failures.push(`${it.relPath}：${e.message}`)
+          } finally {
+            controllers.delete(ac)
+            progress.done++
+            refresh()
           }
         }
+      }
+      try {
+        await Promise.all(Array.from({ length: Math.min(UPLOAD_CONCURRENCY, items.length) }, () => worker()))
         const r = await api(`/projects/${S.project.id}/files`)
         S.files = r.files || []
       } catch (e) {
@@ -77,19 +102,21 @@
         S.importProgress = null
         render()
       }
-      if (ok && !failures.length) toast(fromFolder ? `已导入文件夹中的 ${ok} 个文件` : `已导入 ${ok} 个文件`)
+      if (cancelled) toast(ok ? `已取消：${ok} 个文件已导入，其余未导入` : '已取消导入', ok ? '' : 'warn')
+      else if (ok && !failures.length) toast(fromFolder ? `已导入文件夹中的 ${ok} 个文件` : `已导入 ${ok} 个文件`)
       else if (ok && failures.length) toast(`已导入 ${ok} 个文件，${failures.length} 个失败（${failures[0]}）`, 'warn')
       else if (failures.length) toast(`导入失败：${failures[0]}`, 'err')
     }
 
-    async function uploadFileRaw(file, relPath) {
+    async function uploadFileRaw(file, relPath, signal) {
       if (!S.project) return
       const qs = new URLSearchParams({ name: file.name, relPath: relPath || file.name, mime: file.type || '' })
       const url = `${BASE}/projects/${S.project.id}/files/raw-upload?${qs.toString()}`
       let res
       try {
-        res = await fetch(url, { method: 'POST', body: file, credentials: 'same-origin' })
+        res = await fetch(url, { method: 'POST', body: file, credentials: 'same-origin', signal })
       } catch (e) {
+        if (e && e.name === 'AbortError') throw e
         throw new Error('网络错误或文件过大')
       }
       if (!res.ok) {

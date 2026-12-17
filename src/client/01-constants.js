@@ -83,6 +83,7 @@
 .wd-input:focus, .wd-select:focus, .wd-textarea:focus { border-color: var(--wd-accent); box-shadow: 0 0 0 2px var(--wd-accent-soft); }
 .wd-textarea { resize: vertical; line-height: 1.7; }
 .wd-select { height: 28px; padding: 0 6px; }
+.wd-select.wd-select-sm { height: 24px; font-size: 12px; padding: 0 4px; max-width: 124px; }
 .wd-muted { color: var(--wd-text2); }
 .wd-faint { color: var(--wd-text3); }
 .wd-badge { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 5px; background: var(--wd-bg2); color: var(--wd-text2); font-size: 11px; white-space: nowrap; }
@@ -137,6 +138,20 @@
 .wd-listitem .t { font-size: 12.5px; font-weight: 500; line-height: 1.45; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .wd-listitem .s { font-size: 11.5px; color: var(--wd-text3); margin-top: 2px; display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
 .wd-listitem .x { font-size: 11.5px; color: var(--wd-text2); margin-top: 3px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+.wd-listitem.wd-li-sel { display: flex; align-items: flex-start; gap: 8px; }
+.wd-listitem.wd-li-sel > input[type=checkbox] { flex: none; margin: 3px 0 0; cursor: pointer; }
+.wd-li-main { flex: 1; min-width: 0; cursor: pointer; }
+.wd-listitem.selected { background: var(--wd-accent-soft); border-color: var(--wd-accent-soft); }
+.wd-batch-host { flex: none; }
+.wd-batchbar { display: flex; align-items: center; gap: 6px; padding: 6px 8px; margin: 0 8px 6px; border-radius: 8px; background: var(--wd-accent-soft); font-size: 12px; }
+.wd-batch-count { font-weight: 600; color: var(--wd-accent); white-space: nowrap; }
+.wd-lib-group { margin-bottom: 4px; }
+.wd-lib-grouphead { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 6px; position: sticky; top: 0; background: var(--wd-bg); z-index: 1; }
+.wd-lib-grouphead:hover { background: var(--wd-hover); }
+.wd-lib-grouptitle { flex: 1; min-width: 0; font-size: 11.5px; font-weight: 600; color: var(--wd-text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.wd-dropzone.over { outline: 2px dashed var(--wd-accent); outline-offset: -4px; }
+.wd-drop-hint { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; background: var(--wd-accent-soft); color: var(--wd-accent); font-size: 13px; font-weight: 600; pointer-events: none; }
+.wd-dropzone.over .wd-drop-hint { display: flex; }
 
 /* center */
 .wd-center { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
@@ -161,6 +176,16 @@
 .wd-node-row:hover .wd-node-actions { display: inline-flex; }
 .wd-node-row:hover .wd-node-words { display: none; }
 .wd-node-actions .wd-iconbtn { width: 20px; height: 20px; }
+.wd-node-add { flex: none; width: 20px; height: 20px; opacity: .4; }
+.wd-node-row:hover .wd-node-add, .wd-node-add:focus { opacity: 1; }
+.wd-node-row:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: -1px; }
+.wd-node-row.dragging { opacity: .45; }
+.wd-node-row[data-drop-pos="before"] { box-shadow: inset 0 2px 0 var(--wd-accent); }
+.wd-node-row[data-drop-pos="after"] { box-shadow: inset 0 -2px 0 var(--wd-accent); }
+.wd-node-row[data-drop-pos="inside"] { background: var(--wd-accent-soft); outline: 1px dashed var(--wd-accent); outline-offset: -1px; }
+.wd-shortcut-list { display: flex; flex-direction: column; gap: 2px; }
+.wd-shortcut-row { display: flex; align-items: center; gap: 10px; padding: 5px 2px; font-size: 12.5px; border-bottom: 1px solid var(--wd-border-soft); }
+.wd-shortcut-row kbd { flex: none; min-width: 124px; font: inherit; font-size: 12px; color: var(--wd-text2); background: var(--wd-bg2); border-radius: 5px; padding: 2px 6px; }
 .wd-node-children { margin-left: 14px; }
 
 .wd-editor-wrap { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
@@ -314,6 +339,7 @@
 .wd-mat-empty { padding: 6px 8px 8px; font-size: 12px; color: var(--wd-text3); line-height: 1.6; }
 .wd-linkbtn { border: 0; background: transparent; color: var(--wd-accent); font-size: 12px; cursor: pointer; padding: 0; margin-left: 4px; }
 .wd-linkbtn:hover { text-decoration: underline; }
+.wd-linkbtn:disabled { opacity: .45; cursor: default; text-decoration: none; }
 
 /* library mode */
 .wd-lib { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }

@@ -38,6 +38,15 @@
       noteFilter: '',
       fileFilter: '',
       refFilter: '',
+      noteKindFilter: 'all',     // 资料库·笔记：all | zotero-note | zotero-annotation | local | unused
+      noteSort: 'updated',       // 资料库·笔记：updated | title | page
+      noteGroup: true,           // 资料库·笔记：按来源文献分组
+      noteCollapsed: {},         // 资料库·笔记：分组折叠状态
+      noteSel: new Set(),        // 资料库·笔记：多选
+      fileSort: 'name',          // 资料库·资料：name | size | updated
+      fileSel: new Set(),        // 资料库·资料：多选
+      refSort: 'year',           // 资料库·文献：year | yearAsc | title
+      dragChapterId: null,       // 大纲拖拽中的章节 id
       noteDraftTags: {},
       preview: null,
       sel: null,

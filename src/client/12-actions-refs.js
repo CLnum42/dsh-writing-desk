@@ -1,5 +1,60 @@
     /* ───────────────────────── actions: refs ───────────────────────── */
 
+    const REF_TYPE_LABELS = {
+      journalArticle: '期刊论文',
+      magazineArticle: '杂志文章',
+      newspaperArticle: '报纸文章',
+      book: '图书',
+      bookSection: '图书章节',
+      conferencePaper: '会议论文',
+      thesis: '学位论文',
+      report: '报告',
+      webpage: '网页',
+      manuscript: '手稿',
+      letter: '信件',
+      interview: '访谈',
+      presentation: '演示文稿',
+      computerProgram: '软件',
+      dataset: '数据集',
+      document: '文档',
+      standard: '标准',
+      patent: '专利',
+      encyclopediaArticle: '百科条目',
+      dictionaryEntry: '词典条目',
+      artwork: '艺术作品',
+      audioRecording: '录音',
+      videoRecording: '视频',
+      podcast: '播客',
+      blogPost: '博客文章',
+      forumPost: '论坛帖子',
+      preprint: '预印本',
+      annotation: '批注',
+      note: '笔记',
+      attachment: '附件',
+    }
+
+    function refTypeLabel(itemType) {
+      return REF_TYPE_LABELS[itemType] || itemType || '文献'
+    }
+
+    /** Zotero 日期原样可能是 2017 / 2017-5 / 2017-5-1 / 2017-05-01 12:00:00，统一成 2017 / 2017-05 / 2017-05-01。 */
+    function fmtRefDate(date) {
+      const s = String(date || '').trim()
+      if (!s) return 'n.d.'
+      let m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/.exec(s)
+      if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`
+      m = /^(\d{4})[-/.](\d{1,2})$/.exec(s)
+      if (m) return `${m[1]}-${m[2].padStart(2, '0')}`
+      m = /^(\d{4})/.exec(s)
+      if (m) return m[1]
+      return s
+    }
+
+    function refYear(ref) {
+      const m = /(\d{4})/.exec(String((ref && ref.date) || ''))
+      return m ? Number(m[1]) : 0
+    }
+
     function openRefModal(refKey) {
       const ref = S.refs.find(r => r.key === refKey)
       if (!ref) return
@@ -11,10 +66,10 @@
         content: h('div', { class: 'wd-refdetail' },
           row('标题：', ref.title),
           row('作者：', authors),
-          row('年份：', ref.date),
+          row('年份：', fmtRefDate(ref.date)),
           row('来源：', ref.publication || ref.publisher),
           row('卷期页：', [ref.volume, ref.issue, ref.pages].filter(Boolean).join(' / ')),
-          row('类型：', ref.itemType),
+          row('类型：', refTypeLabel(ref.itemType)),
           row('DOI：', ref.DOI),
           row('Zotero 键：', ref.key),
           row('标签：', (ref.tags || []).join('；')),

@@ -149,3 +149,27 @@
       if (pickerBlurTimer) clearTimeout(pickerBlurTimer)
       pickerBlurTimer = setTimeout(closeCitePicker, 150)
     }
+
+    /** ⌘K：在正文光标处插入「[[」并立即唤起文献选择器（有选区时替换选区）。 */
+    function openCitePickerAtCaret() {
+      if (!S.project) return
+      const ta = rootEl ? rootEl.querySelector('.wd-draft') : document.querySelector('.wd-draft')
+      const chapterId = S.selectedChapterId
+      if (!ta || !chapterId) { toast('先在大纲选择一个章节，并在正文里点一下', 'warn'); return }
+      const hit = findChapter(S.outline, chapterId)
+      if (!hit) return
+      const start = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length
+      const end = typeof ta.selectionEnd === 'number' ? ta.selectionEnd : start
+      const next = ta.value.slice(0, start) + '[[' + ta.value.slice(end)
+      ta.value = next
+      hit.node.draft = next
+      scheduleSave()
+      const caret = start + 2
+      ta.focus()
+      ta.setSelectionRange(caret, caret)
+      S.caret = { chapterId, start: caret, end: caret }
+      S.sel = null
+      refreshDraftMeta()
+      updateReviseBtn()
+      updateCitePicker(ta)
+    }

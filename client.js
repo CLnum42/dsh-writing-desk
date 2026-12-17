@@ -102,6 +102,7 @@ window.__ModuleLoader__.load({
 .wd-input:focus, .wd-select:focus, .wd-textarea:focus { border-color: var(--wd-accent); box-shadow: 0 0 0 2px var(--wd-accent-soft); }
 .wd-textarea { resize: vertical; line-height: 1.7; }
 .wd-select { height: 28px; padding: 0 6px; }
+.wd-select.wd-select-sm { height: 24px; font-size: 12px; padding: 0 4px; max-width: 124px; }
 .wd-muted { color: var(--wd-text2); }
 .wd-faint { color: var(--wd-text3); }
 .wd-badge { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 5px; background: var(--wd-bg2); color: var(--wd-text2); font-size: 11px; white-space: nowrap; }
@@ -156,6 +157,20 @@ window.__ModuleLoader__.load({
 .wd-listitem .t { font-size: 12.5px; font-weight: 500; line-height: 1.45; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .wd-listitem .s { font-size: 11.5px; color: var(--wd-text3); margin-top: 2px; display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
 .wd-listitem .x { font-size: 11.5px; color: var(--wd-text2); margin-top: 3px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+.wd-listitem.wd-li-sel { display: flex; align-items: flex-start; gap: 8px; }
+.wd-listitem.wd-li-sel > input[type=checkbox] { flex: none; margin: 3px 0 0; cursor: pointer; }
+.wd-li-main { flex: 1; min-width: 0; cursor: pointer; }
+.wd-listitem.selected { background: var(--wd-accent-soft); border-color: var(--wd-accent-soft); }
+.wd-batch-host { flex: none; }
+.wd-batchbar { display: flex; align-items: center; gap: 6px; padding: 6px 8px; margin: 0 8px 6px; border-radius: 8px; background: var(--wd-accent-soft); font-size: 12px; }
+.wd-batch-count { font-weight: 600; color: var(--wd-accent); white-space: nowrap; }
+.wd-lib-group { margin-bottom: 4px; }
+.wd-lib-grouphead { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 6px; position: sticky; top: 0; background: var(--wd-bg); z-index: 1; }
+.wd-lib-grouphead:hover { background: var(--wd-hover); }
+.wd-lib-grouptitle { flex: 1; min-width: 0; font-size: 11.5px; font-weight: 600; color: var(--wd-text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.wd-dropzone.over { outline: 2px dashed var(--wd-accent); outline-offset: -4px; }
+.wd-drop-hint { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; background: var(--wd-accent-soft); color: var(--wd-accent); font-size: 13px; font-weight: 600; pointer-events: none; }
+.wd-dropzone.over .wd-drop-hint { display: flex; }
 
 /* center */
 .wd-center { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
@@ -180,6 +195,16 @@ window.__ModuleLoader__.load({
 .wd-node-row:hover .wd-node-actions { display: inline-flex; }
 .wd-node-row:hover .wd-node-words { display: none; }
 .wd-node-actions .wd-iconbtn { width: 20px; height: 20px; }
+.wd-node-add { flex: none; width: 20px; height: 20px; opacity: .4; }
+.wd-node-row:hover .wd-node-add, .wd-node-add:focus { opacity: 1; }
+.wd-node-row:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: -1px; }
+.wd-node-row.dragging { opacity: .45; }
+.wd-node-row[data-drop-pos="before"] { box-shadow: inset 0 2px 0 var(--wd-accent); }
+.wd-node-row[data-drop-pos="after"] { box-shadow: inset 0 -2px 0 var(--wd-accent); }
+.wd-node-row[data-drop-pos="inside"] { background: var(--wd-accent-soft); outline: 1px dashed var(--wd-accent); outline-offset: -1px; }
+.wd-shortcut-list { display: flex; flex-direction: column; gap: 2px; }
+.wd-shortcut-row { display: flex; align-items: center; gap: 10px; padding: 5px 2px; font-size: 12.5px; border-bottom: 1px solid var(--wd-border-soft); }
+.wd-shortcut-row kbd { flex: none; min-width: 124px; font: inherit; font-size: 12px; color: var(--wd-text2); background: var(--wd-bg2); border-radius: 5px; padding: 2px 6px; }
 .wd-node-children { margin-left: 14px; }
 
 .wd-editor-wrap { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
@@ -333,6 +358,7 @@ window.__ModuleLoader__.load({
 .wd-mat-empty { padding: 6px 8px 8px; font-size: 12px; color: var(--wd-text3); line-height: 1.6; }
 .wd-linkbtn { border: 0; background: transparent; color: var(--wd-accent); font-size: 12px; cursor: pointer; padding: 0; margin-left: 4px; }
 .wd-linkbtn:hover { text-decoration: underline; }
+.wd-linkbtn:disabled { opacity: .45; cursor: default; text-decoration: none; }
 
 /* library mode */
 .wd-lib { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
@@ -538,6 +564,25 @@ window.__ModuleLoader__.load({
       return String(raw || '').split(/[,，;；\s]+/).map(s => s.trim()).filter(Boolean)
     }
 
+    /** 某个笔记 / 资料被哪些章节关联（用于「已用于 N 章」标记）。 */
+    function usageOf(kind, id) {
+      const key = kind === 'note' ? 'noteIds' : 'fileIds'
+      const out = []
+      for (const x of flatten(S.outline)) {
+        if ((x.node[key] || []).includes(id)) out.push(x)
+      }
+      return out
+    }
+
+    /** 某章正文里已经引用的文献键。 */
+    function citedKeysOf(node) {
+      const out = new Set()
+      for (const m of String((node && node.draft) || '').matchAll(/\[\[cite:([^\]]+)\]\]/g)) {
+        for (const k of splitCiteKeys(m[1])) out.add(k)
+      }
+      return out
+    }
+
     /* ───────────────────────── API ───────────────────────── */
 
     async function api(path, opts = {}) {
@@ -645,6 +690,15 @@ window.__ModuleLoader__.load({
       noteFilter: '',
       fileFilter: '',
       refFilter: '',
+      noteKindFilter: 'all',     // 资料库·笔记：all | zotero-note | zotero-annotation | local | unused
+      noteSort: 'updated',       // 资料库·笔记：updated | title | page
+      noteGroup: true,           // 资料库·笔记：按来源文献分组
+      noteCollapsed: {},         // 资料库·笔记：分组折叠状态
+      noteSel: new Set(),        // 资料库·笔记：多选
+      fileSort: 'name',          // 资料库·资料：name | size | updated
+      fileSel: new Set(),        // 资料库·资料：多选
+      refSort: 'year',           // 资料库·文献：year | yearAsc | title
+      dragChapterId: null,       // 大纲拖拽中的章节 id
       noteDraftTags: {},
       preview: null,
       sel: null,
@@ -1089,6 +1143,15 @@ window.__ModuleLoader__.load({
         S.noteFilter = ''
         S.fileFilter = ''
         S.refFilter = ''
+        S.noteKindFilter = 'all'
+        S.noteSort = 'updated'
+        S.noteGroup = true
+        S.noteCollapsed = {}
+        S.noteSel = new Set()
+        S.fileSort = 'name'
+        S.fileSel = new Set()
+        S.refSort = 'year'
+        S.dragChapterId = null
         loadUiPrefs()
         render()
       } catch (e) {
@@ -1475,6 +1538,8 @@ window.__ModuleLoader__.load({
       input.click()
     }
 
+    const UPLOAD_CONCURRENCY = 3
+
     async function importFileList(fileList, fromFolder) {
       if (!S.project || S._importingFiles) return
       const items = []
@@ -1485,22 +1550,45 @@ window.__ModuleLoader__.load({
       }
       if (!items.length) { toast('没有可导入的文件', 'warn'); return }
       S._importingFiles = true
-      S.importProgress = { done: 0, total: items.length, name: items[0].relPath }
-      render()
+      let cancelled = false
+      const controllers = new Set()
+      const progress = { done: 0, total: items.length, name: items[0].relPath, cancelling: false, cancel: null }
+      progress.cancel = () => {
+        if (cancelled) return
+        cancelled = true
+        progress.cancelling = true
+        progress.name = '正在取消…'
+        for (const ac of controllers) { try { ac.abort() } catch { /* ignore */ } }
+        refresh()
+      }
+      S.importProgress = progress
+      const refresh = () => { if (S.mode === 'library' && S.libTab === 'files') refreshRegion('lib') }
+      refresh()
       let ok = 0
       const failures = []
-      try {
-        for (let i = 0; i < items.length; i++) {
-          const it = items[i]
-          S.importProgress = { done: i, total: items.length, name: it.relPath }
-          render()
+      let next = 0
+      const worker = async () => {
+        while (next < items.length && !cancelled) {
+          const it = items[next++]
+          progress.name = it.relPath
+          refresh()
+          const ac = new AbortController()
+          controllers.add(ac)
           try {
-            await uploadFileRaw(it.file, it.relPath)
+            await uploadFileRaw(it.file, it.relPath, ac.signal)
             ok++
           } catch (e) {
+            if (cancelled || (e && e.name === 'AbortError')) return
             failures.push(`${it.relPath}：${e.message}`)
+          } finally {
+            controllers.delete(ac)
+            progress.done++
+            refresh()
           }
         }
+      }
+      try {
+        await Promise.all(Array.from({ length: Math.min(UPLOAD_CONCURRENCY, items.length) }, () => worker()))
         const r = await api(`/projects/${S.project.id}/files`)
         S.files = r.files || []
       } catch (e) {
@@ -1510,19 +1598,21 @@ window.__ModuleLoader__.load({
         S.importProgress = null
         render()
       }
-      if (ok && !failures.length) toast(fromFolder ? `已导入文件夹中的 ${ok} 个文件` : `已导入 ${ok} 个文件`)
+      if (cancelled) toast(ok ? `已取消：${ok} 个文件已导入，其余未导入` : '已取消导入', ok ? '' : 'warn')
+      else if (ok && !failures.length) toast(fromFolder ? `已导入文件夹中的 ${ok} 个文件` : `已导入 ${ok} 个文件`)
       else if (ok && failures.length) toast(`已导入 ${ok} 个文件，${failures.length} 个失败（${failures[0]}）`, 'warn')
       else if (failures.length) toast(`导入失败：${failures[0]}`, 'err')
     }
 
-    async function uploadFileRaw(file, relPath) {
+    async function uploadFileRaw(file, relPath, signal) {
       if (!S.project) return
       const qs = new URLSearchParams({ name: file.name, relPath: relPath || file.name, mime: file.type || '' })
       const url = `${BASE}/projects/${S.project.id}/files/raw-upload?${qs.toString()}`
       let res
       try {
-        res = await fetch(url, { method: 'POST', body: file, credentials: 'same-origin' })
+        res = await fetch(url, { method: 'POST', body: file, credentials: 'same-origin', signal })
       } catch (e) {
+        if (e && e.name === 'AbortError') throw e
         throw new Error('网络错误或文件过大')
       }
       if (!res.ok) {
@@ -1624,6 +1714,61 @@ window.__ModuleLoader__.load({
 
     /* ───────────────────────── actions: refs ───────────────────────── */
 
+    const REF_TYPE_LABELS = {
+      journalArticle: '期刊论文',
+      magazineArticle: '杂志文章',
+      newspaperArticle: '报纸文章',
+      book: '图书',
+      bookSection: '图书章节',
+      conferencePaper: '会议论文',
+      thesis: '学位论文',
+      report: '报告',
+      webpage: '网页',
+      manuscript: '手稿',
+      letter: '信件',
+      interview: '访谈',
+      presentation: '演示文稿',
+      computerProgram: '软件',
+      dataset: '数据集',
+      document: '文档',
+      standard: '标准',
+      patent: '专利',
+      encyclopediaArticle: '百科条目',
+      dictionaryEntry: '词典条目',
+      artwork: '艺术作品',
+      audioRecording: '录音',
+      videoRecording: '视频',
+      podcast: '播客',
+      blogPost: '博客文章',
+      forumPost: '论坛帖子',
+      preprint: '预印本',
+      annotation: '批注',
+      note: '笔记',
+      attachment: '附件',
+    }
+
+    function refTypeLabel(itemType) {
+      return REF_TYPE_LABELS[itemType] || itemType || '文献'
+    }
+
+    /** Zotero 日期原样可能是 2017 / 2017-5 / 2017-5-1 / 2017-05-01 12:00:00，统一成 2017 / 2017-05 / 2017-05-01。 */
+    function fmtRefDate(date) {
+      const s = String(date || '').trim()
+      if (!s) return 'n.d.'
+      let m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/.exec(s)
+      if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`
+      m = /^(\d{4})[-/.](\d{1,2})$/.exec(s)
+      if (m) return `${m[1]}-${m[2].padStart(2, '0')}`
+      m = /^(\d{4})/.exec(s)
+      if (m) return m[1]
+      return s
+    }
+
+    function refYear(ref) {
+      const m = /(\d{4})/.exec(String((ref && ref.date) || ''))
+      return m ? Number(m[1]) : 0
+    }
+
     function openRefModal(refKey) {
       const ref = S.refs.find(r => r.key === refKey)
       if (!ref) return
@@ -1635,10 +1780,10 @@ window.__ModuleLoader__.load({
         content: h('div', { class: 'wd-refdetail' },
           row('标题：', ref.title),
           row('作者：', authors),
-          row('年份：', ref.date),
+          row('年份：', fmtRefDate(ref.date)),
           row('来源：', ref.publication || ref.publisher),
           row('卷期页：', [ref.volume, ref.issue, ref.pages].filter(Boolean).join(' / ')),
-          row('类型：', ref.itemType),
+          row('类型：', refTypeLabel(ref.itemType)),
           row('DOI：', ref.DOI),
           row('Zotero 键：', ref.key),
           row('标签：', (ref.tags || []).join('；')),
@@ -1844,6 +1989,30 @@ window.__ModuleLoader__.load({
       pickerBlurTimer = setTimeout(closeCitePicker, 150)
     }
 
+    /** ⌘K：在正文光标处插入「[[」并立即唤起文献选择器（有选区时替换选区）。 */
+    function openCitePickerAtCaret() {
+      if (!S.project) return
+      const ta = rootEl ? rootEl.querySelector('.wd-draft') : document.querySelector('.wd-draft')
+      const chapterId = S.selectedChapterId
+      if (!ta || !chapterId) { toast('先在大纲选择一个章节，并在正文里点一下', 'warn'); return }
+      const hit = findChapter(S.outline, chapterId)
+      if (!hit) return
+      const start = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length
+      const end = typeof ta.selectionEnd === 'number' ? ta.selectionEnd : start
+      const next = ta.value.slice(0, start) + '[[' + ta.value.slice(end)
+      ta.value = next
+      hit.node.draft = next
+      scheduleSave()
+      const caret = start + 2
+      ta.focus()
+      ta.setSelectionRange(caret, caret)
+      S.caret = { chapterId, start: caret, end: caret }
+      S.sel = null
+      refreshDraftMeta()
+      updateReviseBtn()
+      updateCitePicker(ta)
+    }
+
     /* ───────────────────────── actions: outline ───────────────────────── */
 
     function addChapter(parentId = null) {
@@ -1892,6 +2061,89 @@ window.__ModuleLoader__.load({
       ;[arr[hit.index], arr[j]] = [arr[j], arr[hit.index]]
       scheduleSave()
       render()
+      setTimeout(focusOutlineRow, 20)
+    }
+
+    /** id 是否等于 maybeChildId，或它位于 id 的子树里。 */
+    function isDescendantOrSelf(id, maybeChildId) {
+      const hit = findChapter(S.outline, id)
+      if (!hit) return false
+      if (id === maybeChildId) return true
+      return flatten(hit.node.children || []).some(x => x.node.id === maybeChildId)
+    }
+
+    /** 拖拽落点：before / after 放到目标同级，inside 放进目标成为最后一个子章节。 */
+    function moveChapterTo(id, targetId, position) {
+      if (!S.project || !id || !targetId || id === targetId) return false
+      if (isDescendantOrSelf(id, targetId)) { toast('不能把章节移到它自己的子章节里', 'warn'); return false }
+      const src = findChapter(S.outline, id)
+      if (!src || !findChapter(S.outline, targetId)) return false
+      const node = src.node
+      src.siblings.splice(src.index, 1)
+      const tgt = findChapter(S.outline, targetId)
+      if (!tgt) return false
+      if (position === 'inside') {
+        tgt.node.children = tgt.node.children || []
+        tgt.node.children.push(node)
+        S.collapsed[targetId] = false
+      } else {
+        tgt.siblings.splice(position === 'before' ? tgt.index : tgt.index + 1, 0, node)
+      }
+      scheduleSave()
+      render()
+      const verb = position === 'inside' ? '移入' : position === 'before' ? '移到上方' : '移到下方'
+      toast(`「${node.title || '未命名章节'}」已${verb}「${tgt.node.title || '未命名章节'}」`)
+      return true
+    }
+
+    function addSiblingChapter(chapterId) {
+      if (!S.project) return
+      const hit = findChapter(S.outline, chapterId)
+      if (!hit) return
+      const node = newChapter('新章节')
+      hit.siblings.splice(hit.index + 1, 0, node)
+      S.selectedChapterId = node.id
+      S.preview = null
+      scheduleSave()
+      render()
+      setTimeout(() => { const inp = document.querySelector('.wd-chapter-title'); if (inp) { inp.focus(); inp.select() } }, 40)
+    }
+
+    /** 展开某个章节的所有祖先（键盘切换章节时保证目标行可见）。 */
+    function expandAncestors(chapterId) {
+      const walk = (nodes, chain) => {
+        for (const n of nodes || []) {
+          if (n.id === chapterId) { for (const a of chain) S.collapsed[a.id] = false; return true }
+          if (n.children && n.children.length && walk(n.children, [...chain, n])) return true
+        }
+        return false
+      }
+      walk(S.outline, [])
+    }
+
+    function selectChapter(chapterId, keepFocusInOutline = false) {
+      if (S.selectedChapterId === chapterId) return
+      S.selectedChapterId = chapterId
+      S.sel = null
+      S.preview = S.preview && S.preview.streaming ? S.preview : null
+      render()
+      setTimeout(keepFocusInOutline ? focusOutlineRow : focusSelectedChapter, 20)
+    }
+
+    /** ⌥↑ / ⌥↓：按大纲顺序切换到上一章 / 下一章。 */
+    function selectAdjacentChapter(dir, keepFocusInOutline = false) {
+      const flat = flatten(S.outline)
+      if (!flat.length) return
+      const i = flat.findIndex(x => x.node.id === S.selectedChapterId)
+      const j = i < 0 ? 0 : Math.min(flat.length - 1, Math.max(0, i + dir))
+      const id = flat[j].node.id
+      if (id === S.selectedChapterId) { if (keepFocusInOutline) focusOutlineRow(); return }
+      expandAncestors(id)
+      S.selectedChapterId = id
+      S.sel = null
+      S.preview = S.preview && S.preview.streaming ? S.preview : null
+      render()
+      setTimeout(keepFocusInOutline ? focusOutlineRow : focusSelectedChapter, 20)
     }
 
     function toggleChapterDone(chapterId) {
@@ -2078,6 +2330,7 @@ window.__ModuleLoader__.load({
             const cb = h('input', { type: 'checkbox', checked: selected.has(id) })
             cb.addEventListener('change', () => { if (cb.checked) selected.add(id); else selected.delete(id); updateCount() })
             const isOpen = expanded.has(id)
+            const usage = usageOf(kind, id)
             const previewText = isNote
               ? noteText(it).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').slice(0, 140)
               : `${kindLabel(it.kind)} · ${fmtSize(it.size)}${it.relPath && it.relPath.includes('/') ? ' · ' + it.relPath : ''}`
@@ -2087,6 +2340,7 @@ window.__ModuleLoader__.load({
                 h('div', { class: 'wd-pick-title' }, titleOf(it),
                   isNote ? h('span', { class: 'wd-badge', style: { marginLeft: '6px' } }, noteKindLabel(it)) : null,
                   isNote && isNoteTruncated(it) ? h('span', { class: 'wd-badge wd-badge-err', style: { marginLeft: '4px' } }, '内容异常') : null,
+                  usage.length ? h('span', { class: 'wd-badge', style: { marginLeft: '4px' }, title: '已关联：' + usage.map(x => x.node.title || '未命名章节').join('、') }, `已用于 ${usage.length} 章`) : null,
                   isNote && it.source && it.source.page ? h('span', { class: 'wd-faint', style: { marginLeft: '6px', fontSize: '11px' } }, `p.${it.source.page}`) : null,
                 ),
                 h('div', { class: 'wd-pick-x' }, previewText),
@@ -2151,6 +2405,7 @@ window.__ModuleLoader__.load({
         return S.refs.filter(r => !q || textOf(r).includes(q))
       }
       const updateCount = () => { countEl.textContent = selected.size ? `已限定 ${selected.size} 篇` : `未限定（全部 ${S.refs.length} 篇）` }
+      const cited = citedKeysOf(chapter)
       const renderList = () => {
         listEl.innerHTML = ''
         const list = shown()
@@ -2166,8 +2421,10 @@ window.__ModuleLoader__.load({
           listEl.appendChild(h('div', { class: 'wd-pick-row' },
             cb,
             h('div', { class: 'wd-pick-main', onClick: () => { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')) } },
-              h('div', { class: 'wd-pick-title' }, r.title || r.key),
-              h('div', { class: 'wd-pick-x' }, `${authors || '佚名'} · ${r.date || 'n.d.'} · ${r.itemType || ''} · ${r.key}`),
+              h('div', { class: 'wd-pick-title' }, r.title || r.key,
+                cited.has(r.key) ? h('span', { class: 'wd-badge wd-badge-ok', style: { marginLeft: '6px' }, title: '本章正文已经引用了这篇文献' }, '本章已引') : null,
+              ),
+              h('div', { class: 'wd-pick-x' }, `${authors || '佚名'} · ${fmtRefDate(r.date)} · ${refTypeLabel(r.itemType)} · ${r.key}`),
             ),
           ))
         }
@@ -2202,6 +2459,108 @@ window.__ModuleLoader__.load({
       })
       renderList()
       setTimeout(() => filter.focus(), 30)
+    }
+
+    /** 资料库批量操作：把选中的笔记 / 资料关联到章节（可多选章节，只增不删）。 */
+    function openSendToChapterModal(kind) {
+      if (!S.project) return
+      const isNote = kind === 'note'
+      const ids = [...(isNote ? S.noteSel : S.fileSel)]
+      if (!ids.length) return
+      const key = isNote ? 'noteIds' : 'fileIds'
+      const flat = flatten(S.outline)
+      if (!flat.length) { toast('还没有章节，先在大纲里建立章节', 'warn'); return }
+      const selected = new Set()
+      const countEl = h('span', { class: 'wd-faint', style: { fontSize: '11.5px', whiteSpace: 'nowrap' } })
+      const listEl = h('div', { class: 'wd-pick-list wd-scroll' })
+      const updateCount = () => { countEl.textContent = `已选 ${selected.size} / ${flat.length} 章` }
+      const renderList = () => {
+        listEl.innerHTML = ''
+        updateCount()
+        for (const x of flat) {
+          const already = (x.node[key] || []).filter(id => ids.includes(id)).length
+          const cb = h('input', { type: 'checkbox', checked: selected.has(x.node.id) })
+          cb.addEventListener('change', () => { if (cb.checked) selected.add(x.node.id); else selected.delete(x.node.id); updateCount() })
+          listEl.appendChild(h('div', { class: 'wd-pick-row' },
+            cb,
+            h('div', { class: 'wd-pick-main', onClick: () => { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')) } },
+              h('div', { class: 'wd-pick-title', style: { paddingLeft: (x.depth * 14) + 'px' } }, x.node.title || '未命名章节'),
+              h('div', { class: 'wd-pick-x' }, already ? `已有其中 ${already} 条` : '尚未关联'),
+            ),
+          ))
+        }
+      }
+      showModal({
+        title: `把 ${ids.length} 条${isNote ? '笔记' : '资料'}发送到章节`,
+        width: 560,
+        content: h('div', null,
+          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '可多选章节。只新增关联，不会改动章节已有内容，也不会修改原始材料。'),
+          h('div', { class: 'wd-pick-tools' },
+            h('button', { class: 'wd-btn wd-btn-sm', onClick: () => { for (const x of flat) selected.add(x.node.id); renderList() } }, '全选'),
+            h('button', { class: 'wd-btn wd-btn-sm', onClick: () => { selected.clear(); renderList() } }, '清空'),
+            countEl,
+          ),
+          listEl,
+        ),
+        footer: [
+          h('button', { class: 'wd-btn', onClick: () => closeModal() }, '取消'),
+          h('button', { class: 'wd-btn wd-btn-primary', onClick: () => {
+            let chapters = 0
+            let linked = 0
+            for (const x of flat) {
+              if (!selected.has(x.node.id)) continue
+              const cur = new Set(x.node[key] || [])
+              const before = cur.size
+              for (const id of ids) cur.add(id)
+              x.node[key] = [...cur]
+              linked += cur.size - before
+              chapters++
+            }
+            if (!chapters) { toast('没有选择章节', 'warn'); return }
+            if (isNote) S.noteSel.clear(); else S.fileSel.clear()
+            scheduleSave()
+            closeModal(true)
+            render()
+            toast(`已把 ${ids.length} 条${isNote ? '笔记' : '资料'}发送到 ${chapters} 个章节（新增关联 ${linked} 处）`)
+          } }, '确定'),
+        ],
+      })
+      renderList()
+    }
+
+    /** 资料库批量删除：逐条走现有删除接口（服务端会把章节里的关联一并解除）。 */
+    async function batchDeleteMaterials(kind) {
+      if (!S.project) return
+      const isNote = kind === 'note'
+      const ids = [...(isNote ? S.noteSel : S.fileSel)]
+      if (!ids.length) return
+      const label = isNote ? '笔记' : '资料'
+      const ok = await confirmDialog({ title: `删除${label}`, message: `确定删除选中的 ${ids.length} 条${label}吗？关联它们的章节会自动解除关联。`, confirmText: '删除', danger: true })
+      if (!ok) return
+      if (!(await flushSave())) { toast('当前大纲尚未保存成功，请先处理保存问题', 'err'); return }
+      let done = 0
+      let failed = 0
+      let lastError = ''
+      for (const id of ids) {
+        try {
+          const r = await api(`/projects/${S.project.id}/${isNote ? 'notes' : 'files'}/${id}`, { method: 'DELETE' })
+          if (isNote) {
+            S.notes = S.notes.filter(n => n.id !== id)
+            delete S.noteFull[id]
+          } else {
+            S.files = S.files.filter(f => f.id !== id)
+            delete S.fileText[id]
+          }
+          if (r && Array.isArray(r.chapters)) S.outline = r.chapters
+          if (r && typeof r.revision === 'number') S.outlineRevision = r.revision
+          done++
+        } catch (e) { failed++; lastError = e && e.message ? e.message : String(e) }
+      }
+      if (isNote) S.noteSel.clear(); else S.fileSel.clear()
+      if (S.matPreview && ids.includes(S.matPreview.id)) S.matPreview = null
+      render()
+      if (failed) toast(`已删除 ${done} 条，${failed} 条失败（${lastError}）`, 'warn')
+      else toast(`已删除 ${done} 条${label}（原数据已备份到项目 .trash 目录）`)
     }
 
     /* ───────────────────────── actions: AI generate / continue / revise / polish ───────────────────────── */
@@ -2985,6 +3344,7 @@ window.__ModuleLoader__.load({
       const moreItems = []
       if (S.project) {
         moreItems.push({ label: '项目设置…', icon: 'settings', onClick: openProjectSettings })
+        moreItems.push({ label: '快捷键一览', icon: 'note', onClick: openShortcutsModal })
         moreItems.push({ divider: true })
         moreItems.push({ label: '引用样式：GB/T 7714', checked: (S.project.citationStyle || 'gb7714') === 'gb7714', onClick: () => setCitationStyle('gb7714') })
         moreItems.push({ label: '引用样式：APA 7', checked: S.project.citationStyle === 'apa', onClick: () => setCitationStyle('apa') })
@@ -3114,27 +3474,51 @@ window.__ModuleLoader__.load({
         const caret = h('button', {
           class: 'wd-node-caret' + (hasKids ? '' : ' leaf'),
           title: collapsed ? '展开' : '折叠',
-          onClick: e => { e.stopPropagation(); S.collapsed[node.id] = !collapsed; render() },
+          onClick: e => { e.stopPropagation(); S.collapsed[node.id] = !collapsed; refreshRegion('outline') },
         }, ic(collapsed ? 'right' : 'down', 12))
         const row = h('div', {
           class: 'wd-node-row' + (active ? ' active' : ''),
           style: { paddingLeft: (depth * 12 + 2) + 'px' },
-          onClick: () => { if (S.selectedChapterId !== node.id) { S.selectedChapterId = node.id; S.sel = null; S.preview = S.preview && S.preview.streaming ? S.preview : null; render(); setTimeout(focusSelectedChapter, 20) } },
+          tabindex: '0',
+          draggable: 'true',
+          dataset: { chapterId: node.id },
+          title: '点击选中；↑↓ 切换章节；Enter 新建同级；⌥↑/⌥↓ 上下移动；拖拽可调整顺序和层级',
+          onClick: () => { if (S.selectedChapterId !== node.id) selectChapter(node.id) },
+          onKeydown: e => {
+            if (e.target !== row) return
+            if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); addSiblingChapter(node.id) }
+            else if (e.altKey && e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); moveChapter(node.id, -1) }
+            else if (e.altKey && e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); moveChapter(node.id, 1) }
+            else if (!e.altKey && !e.metaKey && !e.ctrlKey && e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); selectAdjacentChapter(-1, true) }
+            else if (!e.altKey && !e.metaKey && !e.ctrlKey && e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); selectAdjacentChapter(1, true) }
+          },
+          onDragstart: e => startChapterDrag(e, node.id),
+          onDragover: e => overChapterDrag(e, row, node.id),
+          onDragleave: e => { if (!row.contains(e.relatedTarget)) delete row.dataset.dropPos },
+          onDrop: e => dropChapterDrag(e, row, node.id),
+          onDragend: () => endChapterDrag(),
         },
           caret,
           h('span', { class: 'wd-node-title', title: node.title }, node.title || '未命名章节'),
           h('span', { class: 'wd-badge wd-node-status ' + st.cls, title: st.key === 'done' ? '已标记为定稿' : st.key === 'near' ? '已达到目标字数的 80% 以上' : st.key === 'draft' ? '已有草稿' : '还没有正文' }, st.label),
           h('span', { class: 'wd-node-words', title: matCount ? `已关联 ${matCount} 项材料` : '' }, words ? `${words}字` : (node.targetWords ? `/ ${node.targetWords}` : '')),
+          h('button', { class: 'wd-iconbtn wd-node-add', title: '添加子章节', onClick: e => { e.stopPropagation(); addChapter(node.id) } }, ic('plus', 12)),
           h('span', { class: 'wd-node-actions' },
             h('button', { class: 'wd-iconbtn', title: node.done ? '取消定稿标记' : '标记为定稿', onClick: e => { e.stopPropagation(); toggleChapterDone(node.id) } }, ic('check', 12)),
-            h('button', { class: 'wd-iconbtn', title: '添加子章节', onClick: e => { e.stopPropagation(); addChapter(node.id) } }, ic('plus', 13)),
             h('button', { class: 'wd-iconbtn', title: '上移', disabled: flatIdx <= 0, onClick: e => { e.stopPropagation(); moveChapter(node.id, -1) } }, ic('up', 12)),
-            h('button', { class: 'wd-iconbtn', title: '下移', onClick: e => { e.stopPropagation(); moveChapter(node.id, 1) } }, ic('down', 12)),
+            h('button', { class: 'wd-iconbtn', title: '下移', disabled: flatIdx < 0 || flatIdx >= flatten(S.outline).length - 1, onClick: e => { e.stopPropagation(); moveChapter(node.id, 1) } }, ic('down', 12)),
             h('button', { class: 'wd-iconbtn wd-danger', title: '删除章节', onClick: e => { e.stopPropagation(); deleteChapter(node.id) } }, ic('trash', 12)),
           ),
         )
         return h('div', null, row, hasKids && !collapsed ? renderOutlineTree(node.children, depth + 1) : null)
       }))
+    }
+
+    /** 大纲树主体（可由 refreshRegion('outline') 就地重绘）。 */
+    function buildOutlineTreeRegion() {
+      return S.outline.length
+        ? renderOutlineTree(S.outline)
+        : h('div', { class: 'wd-empty' }, '还没有章节。\n点右上角「＋ 章节」手动添加、粘贴 Markdown 大纲导入，或让 AI 先给一份大纲建议。')
     }
 
     function renderOutlinePane() {
@@ -3162,11 +3546,7 @@ window.__ModuleLoader__.load({
         totalT > 0 ? h('div', { style: { padding: '0 10px 8px' } },
           h('div', { style: { height: '5px', borderRadius: '3px', background: 'var(--wd-bg2)', overflow: 'hidden' } },
             h('div', { style: { width: pct + '%', height: '100%', background: 'var(--wd-accent)', opacity: .75 } }))) : null,
-        h('div', { class: 'wd-tree wd-scroll', 'data-scroll-key': 'outline-tree' },
-          S.outline.length
-            ? renderOutlineTree(S.outline)
-            : h('div', { class: 'wd-empty' }, '还没有章节。\n点右上角「＋ 章节」手动添加、粘贴 Markdown 大纲导入，或让 AI 先给一份大纲建议。'),
-        ),
+        h('div', { class: 'wd-tree wd-scroll', 'data-scroll-key': 'outline-tree', 'data-region': 'outline' }, buildOutlineTreeRegion()),
         h('div', { class: 'wd-outline-foot' },
           h('span', { class: 'wd-faint' }, totalT > 0 ? `进度 ${pct}%` : `${flat.length} 节`),
           h('span', { class: 'grow' }),
@@ -3185,6 +3565,53 @@ window.__ModuleLoader__.load({
     function focusSelectedChapter() {
       const ta = document.querySelector('.wd-draft')
       if (ta && S.selectedChapterId) ta.focus()
+    }
+
+    function focusOutlineRow() {
+      if (!rootEl) return
+      const row = rootEl.querySelector('.wd-node-row.active')
+      if (row) { try { row.focus({ preventScroll: true }); row.scrollIntoView({ block: 'nearest' }) } catch { /* ignore */ } }
+    }
+
+    /* —— 拖拽排序 —— */
+
+    function startChapterDrag(e, chapterId) {
+      S.dragChapterId = chapterId
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move'
+        try { e.dataTransfer.setData('text/plain', chapterId) } catch { /* ignore */ }
+      }
+      const row = e.currentTarget
+      if (row && row.classList) row.classList.add('dragging')
+    }
+
+    function overChapterDrag(e, row, targetId) {
+      const id = S.dragChapterId
+      if (!id || id === targetId) return
+      if (isDescendantOrSelf(id, targetId)) { delete row.dataset.dropPos; return }
+      e.preventDefault()
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
+      const rect = row.getBoundingClientRect()
+      const ratio = (e.clientY - rect.top) / Math.max(1, rect.height)
+      row.dataset.dropPos = ratio < 0.25 ? 'before' : ratio > 0.75 ? 'after' : 'inside'
+    }
+
+    function dropChapterDrag(e, row, targetId) {
+      const id = S.dragChapterId
+      const pos = row.dataset.dropPos
+      delete row.dataset.dropPos
+      if (!id || !pos || id === targetId) return
+      e.preventDefault()
+      e.stopPropagation()
+      S.dragChapterId = null
+      moveChapterTo(id, targetId, pos)
+    }
+
+    function endChapterDrag() {
+      S.dragChapterId = null
+      if (!rootEl) return
+      for (const el of rootEl.querySelectorAll('.wd-node-row[data-drop-pos]')) delete el.dataset.dropPos
+      for (const el of rootEl.querySelectorAll('.wd-node-row.dragging')) el.classList.remove('dragging')
     }
 
     /* ───────────────────────── render: editor / preview / run bar ───────────────────────── */
@@ -3526,7 +3953,7 @@ window.__ModuleLoader__.load({
     function toggleMatPreview(kind, id) {
       if (S.matPreview && S.matPreview.kind === kind && S.matPreview.id === id) {
         S.matPreview = null
-        render()
+        refreshRegion('materials')
         return
       }
       S.matPreview = { kind, id }
@@ -3535,11 +3962,11 @@ window.__ModuleLoader__.load({
         const n = S.notes.find(x => x.id === id)
         if (n && n.content === undefined) {
           ensureNoteFull(id).then(note => {
-            if (note && S.matPreview && S.matPreview.kind === 'note' && S.matPreview.id === id) render()
+            if (note && S.matPreview && S.matPreview.kind === 'note' && S.matPreview.id === id) refreshRegion('materials')
           })
         }
       }
-      render()
+      refreshRegion('materials')
     }
 
     async function loadFileText(fileId) {
@@ -3549,7 +3976,7 @@ window.__ModuleLoader__.load({
         const r = await api(`/projects/${S.project.id}/files/${fileId}/text`)
         S.fileText[fileId] = r.text || ''
       } catch { S.fileText[fileId] = '' }
-      if (S.matPreview && S.matPreview.kind === 'file' && S.matPreview.id === fileId) render()
+      if (S.matPreview && S.matPreview.kind === 'file' && S.matPreview.id === fileId) refreshRegion('materials')
     }
 
     function matDetail(kind, it) {
@@ -3606,13 +4033,35 @@ window.__ModuleLoader__.load({
     function matGroup(title, count, items, kind, emptyNode) {
       const open = S.matOpen[kind] !== false
       return h('div', { class: 'wd-mat-group' },
-        h('button', { class: 'wd-mat-grouphead', onClick: () => { S.matOpen[kind] = !open; render() } },
+        h('button', { class: 'wd-mat-grouphead', onClick: () => { S.matOpen[kind] = !open; refreshRegion('materials') } },
           ic(open ? 'down' : 'right', 12),
           h('span', null, title),
           h('span', { class: 'wd-mat-count' }, String(count)),
         ),
         open ? (items.length ? items.map(it => matItem(kind, it)) : emptyNode) : null,
       )
+    }
+
+    /** 本章材料面板主体（可由 refreshRegion('materials') 就地重绘）。 */
+    function buildMaterialsBody() {
+      const hit = currentDraftRoot()
+      const chapter = hit ? hit.node : null
+      if (!chapter) return h('div', { class: 'wd-empty' }, '在左侧大纲选择一个章节，\n这里会列出它关联的笔记、资料和可引文献。')
+      const m = chapterMaterials(chapter)
+      return [
+        matGroup('笔记', m.notes.length, m.notes, 'note',
+          h('div', { class: 'wd-mat-empty' }, '这一节还没有关联笔记。',
+            h('button', { class: 'wd-linkbtn', onClick: () => openLinksModal('note') }, '添加笔记'))),
+        matGroup('资料', m.files.length, m.files, 'file',
+          h('div', { class: 'wd-mat-empty' }, '这一节还没有关联资料。',
+            h('button', { class: 'wd-linkbtn', onClick: () => openLinksModal('file') }, '添加资料'))),
+        matGroup('可引文献', m.refLimited ? m.refs.length : S.refs.length, m.refs, 'ref',
+          m.refLimited
+            ? h('div', { class: 'wd-mat-empty' }, '已限定范围，但所选文献不在当前文献池中。',
+                h('button', { class: 'wd-linkbtn', onClick: () => openRefPickerModal() }, '重新选择'))
+            : h('div', { class: 'wd-mat-empty' }, `未限定：本章可引用文献池全部 ${S.refs.length} 篇。`,
+                h('button', { class: 'wd-linkbtn', onClick: () => openRefPickerModal() }, '限定范围'))),
+      ]
     }
 
     function renderMaterialsPane() {
@@ -3630,38 +4079,28 @@ window.__ModuleLoader__.load({
           : null,
         h('button', { class: 'wd-iconbtn', title: '收起材料面板', onClick: () => togglePane('right') }, ic('close', 13)),
       )
-      let body
-      if (!chapter) {
-        body = h('div', { class: 'wd-empty' }, '在左侧大纲选择一个章节，\n这里会列出它关联的笔记、资料和可引文献。')
-      } else {
-        const m = chapterMaterials(chapter)
-        body = h('div', { class: 'wd-mat-body wd-scroll', 'data-scroll-key': 'materials' },
-          matGroup('笔记', m.notes.length, m.notes, 'note',
-            h('div', { class: 'wd-mat-empty' }, '这一节还没有关联笔记。',
-              h('button', { class: 'wd-linkbtn', onClick: () => openLinksModal('note') }, '添加笔记'))),
-          matGroup('资料', m.files.length, m.files, 'file',
-            h('div', { class: 'wd-mat-empty' }, '这一节还没有关联资料。',
-              h('button', { class: 'wd-linkbtn', onClick: () => openLinksModal('file') }, '添加资料'))),
-          matGroup('可引文献', m.refLimited ? m.refs.length : S.refs.length, m.refs, 'ref',
-            m.refLimited
-              ? h('div', { class: 'wd-mat-empty' }, '已限定范围，但所选文献不在当前文献池中。',
-                  h('button', { class: 'wd-linkbtn', onClick: () => openRefPickerModal() }, '重新选择'))
-              : h('div', { class: 'wd-mat-empty' }, `未限定：本章可引用文献池全部 ${S.refs.length} 篇。`,
-                  h('button', { class: 'wd-linkbtn', onClick: () => openRefPickerModal() }, '限定范围'))),
-        )
-      }
+      const body = chapter
+        ? h('div', { class: 'wd-mat-body wd-scroll', 'data-scroll-key': 'materials', 'data-region': 'materials' }, buildMaterialsBody())
+        : h('div', { class: 'wd-mat-body wd-scroll', 'data-scroll-key': 'materials' }, buildMaterialsBody())
       return h('aside', { class: 'wd-materials' }, head, body)
     }
 
     /* ───────────────────────── render: library mode (notes / files / refs) ───────────────────────── */
 
+    let libListRefresh = null   // 当前资料库列表的局部重绘（由各 tab 渲染时登记）
+    let libBarRefresh = null    // 当前批量操作条的局部重绘
+
     function renderLibrary() {
+      return h('div', { class: 'wd-lib', 'data-region': 'lib' }, buildLibraryInner())
+    }
+
+    function buildLibraryInner() {
       const tabs = [['notes', '笔记', S.notes.length], ['files', '资料', S.files.length], ['refs', '文献', S.refs.length]]
-      return h('div', { class: 'wd-lib' },
+      return [
         h('div', { class: 'wd-lib-nav' },
           tabs.map(([k, label, n]) => h('button', {
             class: 'wd-lib-tab' + (S.libTab === k ? ' active' : ''),
-            onClick: () => { S.libTab = k; saveUiPrefs(); render() },
+            onClick: () => { S.libTab = k; saveUiPrefs(); refreshRegion('lib') },
           }, label, h('span', { class: 'wd-lib-count' }, String(n)))),
           h('span', { class: 'grow' }),
           h('span', { class: 'wd-faint' }, '在这里整理、导入和管理材料；写作时在右侧「本章材料」按章节取用。'),
@@ -3669,34 +4108,137 @@ window.__ModuleLoader__.load({
         h('div', { class: 'wd-lib-body' },
           S.libTab === 'notes' ? renderNotesTab() : S.libTab === 'files' ? renderFilesTab() : renderRefsTab(),
         ),
+      ]
+    }
+
+    function libSelect(options, value, title, onChange) {
+      const sel = h('select', { class: 'wd-select wd-select-sm', title }, options.map(([v, label]) => h('option', { value: v }, label)))
+      sel.value = value
+      sel.addEventListener('change', () => onChange(sel.value))
+      return sel
+    }
+
+    /** 批量操作条：只在有选中项时出现。 */
+    function buildBatchBar(kind, rebuild) {
+      const sel = kind === 'note' ? S.noteSel : S.fileSel
+      if (!sel.size) return null
+      const label = kind === 'note' ? '笔记' : '资料'
+      return h('div', { class: 'wd-batchbar' },
+        h('span', { class: 'wd-batch-count' }, `已选 ${sel.size} 条${label}`),
+        h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', title: '把选中的项目关联到章节（可多选章节）', onClick: () => openSendToChapterModal(kind) }, ic('link', 12), '发送到章节…'),
+        h('button', { class: 'wd-btn wd-btn-sm wd-btn-danger', onClick: () => batchDeleteMaterials(kind) }, ic('trash', 12), '删除'),
+        h('span', { class: 'grow' }),
+        h('button', { class: 'wd-linkbtn', onClick: () => { sel.clear(); rebuild() } }, '取消选择'),
       )
     }
 
+    function usageBadges(kind, id) {
+      const usage = usageOf(kind, id)
+      if (!usage.length) return null
+      const inCurrent = usage.some(x => x.node.id === S.selectedChapterId)
+      return [
+        inCurrent ? h('span', { class: 'wd-badge wd-badge-ok', title: '已关联到当前章节' }, '本章') : null,
+        h('span', { class: 'wd-badge', title: '已关联：' + usage.map(x => x.node.title || '未命名章节').join('、') }, `已用于 ${usage.length} 章`),
+      ]
+    }
+
+    /* —— 笔记 —— */
+
+    function notePassesFilter(n, q) {
+      const k = S.noteKindFilter
+      if (k === 'zotero-note' && n.kind !== 'zotero-note') return false
+      if (k === 'zotero-annotation' && n.kind !== 'zotero-annotation') return false
+      if (k === 'local' && (n.kind === 'zotero-note' || n.kind === 'zotero-annotation')) return false
+      if (k === 'unused' && usageOf('note', n.id).length) return false
+      if (!q) return true
+      return `${n.title || ''} ${noteText(n)} ${(n.tags || []).join(' ')}`.toLowerCase().includes(q)
+    }
+
+    function sortedNotes(list) {
+      const arr = [...list]
+      if (S.noteSort === 'title') arr.sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'zh'))
+      else if (S.noteSort === 'page') arr.sort((a, b) => ((Number(a.source && a.source.page) || 0) - (Number(b.source && b.source.page) || 0)) || String(a.title || '').localeCompare(String(b.title || ''), 'zh'))
+      else arr.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
+      return arr
+    }
+
     function renderNotesTab() {
-      const search = h('input', { class: 'wd-input', placeholder: '筛选笔记…', style: { flex: 1, minWidth: '90px' }, value: S.noteFilter, 'data-focus-key': 'filter-notes' })
+      const search = h('input', { class: 'wd-input', placeholder: '筛选笔记（标题 / 内容 / 标签）…', style: { flex: 1, minWidth: '110px' }, value: S.noteFilter, 'data-focus-key': 'filter-notes' })
+      const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['zotero-annotation', 'Zotero 批注'], ['local', '本地笔记'], ['unused', '未挂到章节']], S.noteKindFilter, '按类型筛选', v => { S.noteKindFilter = v; renderList() })
+      const sortSel = libSelect([['updated', '最近更新'], ['title', '标题'], ['page', '页码']], S.noteSort, '排序', v => { S.noteSort = v; renderList() })
+      const groupBtn = h('button', { class: 'wd-btn wd-btn-sm' + (S.noteGroup ? ' wd-btn-primary' : ''), title: '按来源文献分组折叠', onClick: () => { S.noteGroup = !S.noteGroup; renderList() } }, ic('book', 12), '分组')
+      const barHost = h('div', { class: 'wd-batch-host' })
       const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-notes' })
-      appendChildren(listEl, [buildNoteItems()])
-      search.addEventListener('input', () => {
-        S.noteFilter = search.value
+      const shown = () => sortedNotes(S.notes.filter(n => notePassesFilter(n, S.noteFilter.trim().toLowerCase())))
+      const renderList = () => {
+        const top = listEl.scrollTop
         listEl.innerHTML = ''
-        appendChildren(listEl, [buildNoteItems()])
-      })
+        appendChildren(listEl, [buildNoteItems(shown())])
+        listEl.scrollTop = top
+        if (libBarRefresh) libBarRefresh()
+      }
+      const updateBar = () => {
+        barHost.innerHTML = ''
+        const bar = buildBatchBar('note', renderList)
+        if (bar) barHost.appendChild(bar)
+      }
+      libListRefresh = renderList
+      libBarRefresh = updateBar
+      search.addEventListener('input', () => { S.noteFilter = search.value; renderList() })
+      renderList()
       return h('div', { class: 'wd-left-col', style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } },
         h('div', { class: 'wd-left-tools' },
           search,
+          kindSel,
+          sortSel,
+          groupBtn,
           h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openNoteModal(null) }, ic('plus', 13), '新建'),
           h('button', { class: 'wd-btn wd-btn-sm', onClick: importZoteroNotes, title: '从 Zotero 导入阅读笔记与批注' }, ic('book', 13), '导入批注'),
         ),
+        barHost,
         listEl,
       )
     }
 
     function buildNoteItems(list) {
-      const q = S.noteFilter.trim().toLowerCase()
-      const arr = list || S.notes.filter(n => !q || `${n.title} ${noteText(n)}`.toLowerCase().includes(q))
-      if (!arr.length) return h('div', { class: 'wd-empty' }, S.notes.length && q ? '没有匹配的笔记。' : '还没有笔记。\n可以新建 Markdown 笔记，或从 Zotero 导入阅读笔记/批注。')
-      return h('div', null, arr.map(n =>
-        h('div', { class: 'wd-listitem', onClick: () => openNoteModal(n.id) },
+      if (!list.length) return h('div', { class: 'wd-empty' }, S.notes.length ? '没有匹配的笔记。' : '还没有笔记。\n可以新建 Markdown 笔记，或从 Zotero 导入阅读笔记/批注。')
+      if (!S.noteGroup) return h('div', null, list.map(n => noteRow(n)))
+      const groups = new Map()
+      for (const n of list) {
+        const g = materialGroupLabel('note', n)
+        if (!groups.has(g)) groups.set(g, [])
+        groups.get(g).push(n)
+      }
+      return h('div', null, [...groups].map(([g, arr]) => noteGroup(g, arr)))
+    }
+
+    function noteGroup(label, arr) {
+      const collapsed = !!S.noteCollapsed[label]
+      const ids = arr.map(n => n.id)
+      const cb = h('input', { type: 'checkbox', checked: ids.every(id => S.noteSel.has(id)), title: '全选本组' })
+      cb.addEventListener('change', () => {
+        for (const id of ids) { if (cb.checked) S.noteSel.add(id); else S.noteSel.delete(id) }
+        if (libListRefresh) libListRefresh()
+      })
+      const toggle = () => { S.noteCollapsed[label] = !collapsed; if (libListRefresh) libListRefresh() }
+      return h('div', { class: 'wd-lib-group' },
+        h('div', { class: 'wd-lib-grouphead' },
+          h('button', { class: 'wd-node-caret', title: collapsed ? '展开' : '折叠', onClick: toggle }, ic(collapsed ? 'right' : 'down', 12)),
+          cb,
+          h('span', { class: 'wd-lib-grouptitle', title: label, onClick: toggle }, label),
+          h('span', { class: 'wd-mat-count' }, String(arr.length)),
+        ),
+        collapsed ? null : h('div', null, arr.map(n => noteRow(n))),
+      )
+    }
+
+    function noteRow(n) {
+      const selected = S.noteSel.has(n.id)
+      const cb = h('input', { type: 'checkbox', checked: selected, title: '选择' })
+      cb.addEventListener('click', e => e.stopPropagation())
+      const row = h('div', { class: 'wd-listitem wd-li-sel' + (selected ? ' selected' : ''), dataset: { noteId: n.id } },
+        cb,
+        h('div', { class: 'wd-li-main', onClick: () => openNoteModal(n.id) },
           h('div', { class: 't' }, n.title || '未命名笔记'),
           h('div', { class: 's' },
             n.kind === 'zotero-annotation' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 批注')
@@ -3704,67 +4246,149 @@ window.__ModuleLoader__.load({
                 : h('span', { class: 'wd-badge' }, '笔记'),
             isNoteTruncated(n) ? h('span', { class: 'wd-badge wd-badge-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常') : null,
             n.edited ? h('span', { class: 'wd-badge wd-badge-warn', title: '你手动修改过，重新导入 Zotero 时会保留你的修改' }, '已修改') : null,
+            usageBadges('note', n.id),
             (n.tags || []).slice(0, 2).map(t => h('span', null, '#' + t)),
             h('span', null, fmtTime(n.updatedAt)),
           ),
           h('div', { class: 'x' }, noteText(n).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').slice(0, 90)),
-        )))
+        ),
+      )
+      cb.addEventListener('change', () => {
+        if (cb.checked) S.noteSel.add(n.id); else S.noteSel.delete(n.id)
+        row.classList.toggle('selected', cb.checked)
+        if (libBarRefresh) libBarRefresh()
+      })
+      return row
+    }
+
+    /* —— 资料 —— */
+
+    function dragHasFiles(e) {
+      const t = e.dataTransfer && e.dataTransfer.types
+      return !!t && Array.prototype.includes.call(t, 'Files')
+    }
+
+    function sortedFiles(list) {
+      const arr = [...list]
+      if (S.fileSort === 'size') arr.sort((a, b) => (Number(b.size) || 0) - (Number(a.size) || 0))
+      else if (S.fileSort === 'updated') arr.sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')))
+      else arr.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'zh'))
+      return arr
     }
 
     function renderFilesTab() {
-      const search = h('input', { class: 'wd-input', placeholder: '筛选资料…', style: { flex: 1, minWidth: '70px' }, value: S.fileFilter, 'data-focus-key': 'filter-files' })
+      const search = h('input', { class: 'wd-input', placeholder: '筛选资料（文件名 / 路径）…', style: { flex: 1, minWidth: '90px' }, value: S.fileFilter, 'data-focus-key': 'filter-files' })
+      const sortSel = libSelect([['name', '按名称'], ['size', '按大小'], ['updated', '最近更新']], S.fileSort, '排序', v => { S.fileSort = v; renderList() })
+      const barHost = h('div', { class: 'wd-batch-host' })
       const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-files' })
-      appendChildren(listEl, [buildFileItems()])
-      search.addEventListener('input', () => {
-        S.fileFilter = search.value
+      const shown = () => {
+        const q = S.fileFilter.trim().toLowerCase()
+        return sortedFiles(S.files.filter(f => !q || `${f.name} ${f.relPath || ''}`.toLowerCase().includes(q)))
+      }
+      const renderList = () => {
+        const top = listEl.scrollTop
         listEl.innerHTML = ''
-        appendChildren(listEl, [buildFileItems()])
-      })
-      const bar = S.importProgress
-        ? h('div', { class: 'wd-import-bar' }, `正在导入 ${S.importProgress.done + 1}/${S.importProgress.total}：${S.importProgress.name}`)
+        appendChildren(listEl, [buildFileItems(shown())])
+        listEl.scrollTop = top
+        if (libBarRefresh) libBarRefresh()
+      }
+      const updateBar = () => {
+        barHost.innerHTML = ''
+        const b = buildBatchBar('file', renderList)
+        if (b) barHost.appendChild(b)
+      }
+      libListRefresh = renderList
+      libBarRefresh = updateBar
+      search.addEventListener('input', () => { S.fileFilter = search.value; renderList() })
+      renderList()
+      const p = S.importProgress
+      const bar = p
+        ? h('div', { class: 'wd-import-bar' },
+            h('span', null, p.cancelling ? `正在取消…（已完成 ${p.done}/${p.total}）` : `正在导入 ${p.done}/${p.total}：${p.name || ''}`),
+            h('span', { class: 'grow' }),
+            h('button', { class: 'wd-linkbtn', disabled: !!p.cancelling, onClick: () => { if (p.cancel) p.cancel() } }, '取消'))
         : null
-      return h('div', { class: 'wd-left-col', style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } },
+      const wrap = h('div', {
+        class: 'wd-left-col wd-dropzone',
+        style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', position: 'relative' },
+        onDragover: e => { if (dragHasFiles(e)) { e.preventDefault(); wrap.classList.add('over') } },
+        onDragleave: e => { if (!wrap.contains(e.relatedTarget)) wrap.classList.remove('over') },
+        onDrop: e => {
+          if (!dragHasFiles(e)) return
+          e.preventDefault()
+          wrap.classList.remove('over')
+          const list = [...(e.dataTransfer.files || [])]
+          if (list.length) importFileList(list, false)
+        },
+      },
         h('div', { class: 'wd-left-tools', style: { flexWrap: 'wrap' } },
           search,
+          sortSel,
           h('button', { class: 'wd-btn wd-btn-sm', onClick: () => pickFiles(false), title: '上传一个或多个文件（Word/PDF/文本/图片/音频/视频）', disabled: S._importingFiles }, ic('upload', 13), '上传文件'),
           h('button', { class: 'wd-btn wd-btn-sm', onClick: () => pickFiles(true), title: '导入整个文件夹（含子文件夹）作为资料/数据来源', disabled: S._importingFiles }, ic('folder', 13), '导入文件夹'),
         ),
         bar,
+        barHost,
         listEl,
+        h('div', { class: 'wd-drop-hint' }, '松开鼠标，把文件上传到资料库'),
       )
+      return wrap
     }
 
-    function buildFileItems() {
-      const q = S.fileFilter.trim().toLowerCase()
-      const list = S.files.filter(f => !q || `${f.name} ${f.relPath || ''}`.toLowerCase().includes(q))
+    function buildFileItems(list) {
       if (!list.length) {
-        return h('div', { class: 'wd-empty' }, S.files.length ? '没有匹配的资料。' : '还没有本地资料。\n支持 Word / PDF / 纯文本 / Markdown / 图片 / 音频 / 视频等本地文件和整个文件夹：\n可点击「上传文件」或「导入文件夹」，作为资料或数据来源使用。')
+        return h('div', { class: 'wd-empty' }, S.files.length ? '没有匹配的资料。' : '还没有本地资料。\n支持 Word / PDF / 纯文本 / Markdown / 图片 / 音频 / 视频等本地文件和整个文件夹：\n可点击「上传文件」「导入文件夹」，或直接把文件拖到这里。')
       }
-      return list.map(f => h('div', { class: 'wd-listitem', onClick: () => openFileModal(f.id) },
-        h('div', { class: 't', title: f.relPath || f.name }, f.name),
-        f.relPath && f.relPath.includes('/') ? h('div', { class: 'wd-faint', style: { fontSize: '11px', marginTop: '1px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: f.relPath }, f.relPath) : null,
-        h('div', { class: 's' },
-          h('span', { class: 'wd-badge' }, kindLabel(f.kind)),
-          h('span', null, fmtSize(f.size)),
-          f.hasText || f.text ? h('span', { class: 'wd-badge wd-badge-accent' }, '已提取文字') : null,
-        ),
-        f.text ? h('div', { class: 'x' }, f.text.replace(/\s+/g, ' ').slice(0, 80)) : null,
-      ))
+      return list.map(f => {
+        const selected = S.fileSel.has(f.id)
+        const cb = h('input', { type: 'checkbox', checked: selected, title: '选择' })
+        cb.addEventListener('click', e => e.stopPropagation())
+        const row = h('div', { class: 'wd-listitem wd-li-sel' + (selected ? ' selected' : ''), dataset: { fileId: f.id } },
+          cb,
+          h('div', { class: 'wd-li-main', onClick: () => openFileModal(f.id) },
+            h('div', { class: 't', title: f.relPath || f.name }, f.name),
+            f.relPath && f.relPath.includes('/') ? h('div', { class: 'wd-faint', style: { fontSize: '11px', marginTop: '1px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: f.relPath }, f.relPath) : null,
+            h('div', { class: 's' },
+              h('span', { class: 'wd-badge' }, kindLabel(f.kind)),
+              h('span', null, fmtSize(f.size)),
+              f.hasText || f.text ? h('span', { class: 'wd-badge wd-badge-accent' }, '已提取文字') : null,
+              usageBadges('file', f.id),
+            ),
+            f.text ? h('div', { class: 'x' }, f.text.replace(/\s+/g, ' ').slice(0, 80)) : null,
+          ),
+        )
+        cb.addEventListener('change', () => {
+          if (cb.checked) S.fileSel.add(f.id); else S.fileSel.delete(f.id)
+          row.classList.toggle('selected', cb.checked)
+          if (libBarRefresh) libBarRefresh()
+        })
+        return row
+      })
     }
+
+    /* —— 文献 —— */
 
     function renderRefsTab() {
-      const search = h('input', { class: 'wd-input', placeholder: '筛选文献…', style: { flex: 1, minWidth: '90px' }, value: S.refFilter, 'data-focus-key': 'filter-refs' })
+      const search = h('input', { class: 'wd-input', placeholder: '筛选文献（标题 / 作者 / 年份 / 类型 / 键）…', style: { flex: 1, minWidth: '110px' }, value: S.refFilter, 'data-focus-key': 'filter-refs' })
+      const sortSel = libSelect([['year', '年份（新→旧）'], ['yearAsc', '年份（旧→新）'], ['title', '标题']], S.refSort, '排序', v => { S.refSort = v; renderList() })
+      const syncLbl = h('span', { class: 'wd-faint', style: { fontSize: '11.5px', whiteSpace: 'nowrap' } }, S.project && S.project.lastSyncAt ? `同步于 ${fmtTime(S.project.lastSyncAt)}` : '尚未同步')
       const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-refs' })
-      appendChildren(listEl, [buildRefItems()])
-      search.addEventListener('input', () => {
-        S.refFilter = search.value
+      const renderList = () => {
+        const top = listEl.scrollTop
         listEl.innerHTML = ''
         appendChildren(listEl, [buildRefItems()])
-      })
+        listEl.scrollTop = top
+      }
+      libListRefresh = renderList
+      libBarRefresh = null
+      search.addEventListener('input', () => { S.refFilter = search.value; renderList() })
+      renderList()
       return h('div', { class: 'wd-left-col', style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } },
         h('div', { class: 'wd-left-tools' },
           search,
+          sortSel,
           h('button', { class: 'wd-btn wd-btn-sm', onClick: syncRefsFromZotero, title: '重新从 Zotero 集合同步文献' }, ic('refresh', 13), '同步'),
+          syncLbl,
         ),
         listEl,
       )
@@ -3773,9 +4397,17 @@ window.__ModuleLoader__.load({
     function buildRefItems() {
       const q = S.refFilter.trim().toLowerCase()
       const workers = (r) => (r.creators || []).map(c => c.lastName || c.name || c.firstName || '').filter(Boolean)
+      const hit = findChapter(S.outline, S.selectedChapterId)
+      const chapterKeys = new Set(hit ? (hit.node.refKeys || []) : [])
+      const cited = hit ? citedKeysOf(hit.node) : new Set()
       const list = S.refs.filter(r => {
         if (!q) return true
-        return `${r.title} ${workers(r).join(' ')} ${r.date} ${r.publication}`.toLowerCase().includes(q)
+        return `${r.title} ${workers(r).join(' ')} ${r.date} ${r.publication} ${r.key} ${refTypeLabel(r.itemType)}`.toLowerCase().includes(q)
+      })
+      list.sort((a, b) => {
+        if (S.refSort === 'title') return String(a.title || '').localeCompare(String(b.title || ''), 'zh')
+        const ya = refYear(a), yb = refYear(b)
+        return S.refSort === 'yearAsc' ? ya - yb : yb - ya
       })
       if (!list.length) {
         return h('div', { class: 'wd-empty' }, S.refs.length ? '没有匹配的文献。' : S.project && S.project.zotero?.collectionKey
@@ -3785,8 +4417,10 @@ window.__ModuleLoader__.load({
       return list.map(r => h('div', { class: 'wd-listitem', onClick: () => openRefModal(r.key) },
         h('div', { class: 't' }, r.title || r.key),
         h('div', { class: 's' },
-          h('span', null, `${workers(r).slice(0, 2).join(', ') || '佚名'} · ${r.date || 'n.d.'}`),
-          h('span', { class: 'wd-badge' }, r.itemType || '文献'),
+          h('span', null, `${workers(r).slice(0, 2).join(', ') || '佚名'} · ${fmtRefDate(r.date)}`),
+          h('span', { class: 'wd-badge', title: r.itemType || '' }, refTypeLabel(r.itemType)),
+          cited.has(r.key) ? h('span', { class: 'wd-badge wd-badge-ok', title: '当前章节正文已引用这篇文献' }, '本章已引') : null,
+          chapterKeys.has(r.key) ? h('span', { class: 'wd-badge wd-badge-accent', title: '当前章节的可引范围包含这篇文献' }, '本章限定') : null,
         ),
       ))
     }
@@ -3876,6 +4510,40 @@ window.__ModuleLoader__.load({
       }
     }
 
+    const REGION_BUILDERS = {
+      lib: () => buildLibraryInner(),
+      outline: () => buildOutlineTreeRegion(),
+      materials: () => buildMaterialsBody(),
+    }
+
+    /** 就地重绘某个带 data-region 的分区，保留该分区内的滚动位置与焦点；找不到宿主时回退整树 render()。 */
+    function refreshRegion(name) {
+      if (!rootEl || disposed) return
+      const host = rootEl.querySelector(`[data-region="${name}"]`)
+      const build = REGION_BUILDERS[name]
+      if (!host || !build) { render(); return }
+      closeMenus()
+      const focus = captureFocus()
+      const scroll = {}
+      for (const el of host.querySelectorAll('[data-scroll-key]')) {
+        scroll[el.dataset.scrollKey] = { top: el.scrollTop, left: el.scrollLeft }
+      }
+      try {
+        host.innerHTML = ''
+        appendChildren(host, [build()])
+      } catch (e) {
+        host.innerHTML = ''
+        host.appendChild(h('div', { class: 'wd-loading' }, '界面渲染出错：' + (e && e.message ? e.message : String(e))))
+      }
+      for (const el of host.querySelectorAll('[data-scroll-key]')) {
+        const v = scroll[el.dataset.scrollKey]
+        if (!v) continue
+        if (v.top) el.scrollTop = v.top
+        if (v.left) el.scrollLeft = v.left
+      }
+      restoreFocus(focus)
+    }
+
     function render() {
       if (!rootEl || disposed) return
       closeMenus()
@@ -3910,16 +4578,112 @@ window.__ModuleLoader__.load({
       if (S.selectedChapterId && S.sel) updateReviseBtn()
     }
 
+    /* ───────────────────────── keyboard shortcuts ───────────────────────── */
+
+    let shortcutsBound = false
+
+    /** 快捷键只在焦点位于写作台内（或没有任何其他元素持有焦点）时生效，避免抢宿主的按键。 */
+    function shortcutInScope(e) {
+      if (!rootEl || disposed) return false
+      const t = e.target
+      if (t && t !== document && t !== window && rootEl.contains(t)) return true
+      const ae = document.activeElement
+      if (ae && ae !== document.body && ae !== document.documentElement) return false
+      return rootEl.getClientRects().length > 0
+    }
+
+    async function handleShortcut(e) {
+      if (!S.ready || S.view !== 'project' || !S.project) return
+      if (modalStack.length) return
+      if (e.defaultPrevented) return
+      if (!shortcutInScope(e)) return
+      const mod = e.metaKey || e.ctrlKey
+      const key = String(e.key || '').toLowerCase()
+
+      if (mod && !e.altKey && key === 's') {
+        e.preventDefault()
+        if (e.shiftKey) { await createManualVersion(); return }
+        const ok = await flushSave()
+        toast(ok ? '已保存' : '保存失败', ok ? '' : 'err')
+        return
+      }
+      if (mod && !e.altKey && !e.shiftKey && key === 'e') {
+        e.preventDefault()
+        exportProject('md')
+        return
+      }
+      if (mod && !e.altKey && !e.shiftKey && key === 'j') {
+        e.preventDefault()
+        if (!S.selectedChapterId) { toast('先在大纲选择一个章节', 'warn'); return }
+        startGenerate(S.selectedChapterId, { mode: 'draft', instruction: S.aiInstruction || '' })
+        return
+      }
+      if (mod && !e.altKey && !e.shiftKey && key === 'k') {
+        e.preventDefault()
+        openCitePickerAtCaret()
+        return
+      }
+      if (mod && !e.altKey && !e.shiftKey && e.code === 'Backslash') {
+        e.preventDefault()
+        togglePane('focus')
+        return
+      }
+      if (e.altKey && !mod && !e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+        e.preventDefault()
+        selectAdjacentChapter(e.key === 'ArrowUp' ? -1 : 1)
+      }
+    }
+
+    function bindShortcuts() {
+      if (shortcutsBound) return
+      document.addEventListener('keydown', handleShortcut)
+      shortcutsBound = true
+    }
+
+    function unbindShortcuts() {
+      if (!shortcutsBound) return
+      document.removeEventListener('keydown', handleShortcut)
+      shortcutsBound = false
+    }
+
+    /** 快捷键一览（帮助弹窗用）。 */
+    const SHORTCUT_HELP = [
+      ['⌘S', '立即保存'],
+      ['⇧⌘S', '保存历史版本'],
+      ['⌘E', '导出 Markdown'],
+      ['⌘J', '为本章生成初稿'],
+      ['⌘K', '在光标处插入 [[ 并选择文献'],
+      ['⌘\\', '专注模式'],
+      ['⌥↑ / ⌥↓', '上一章 / 下一章'],
+      ['大纲行 Enter', '新建同级章节'],
+      ['大纲行 ⌥↑ / ⌥↓', '章节上移 / 下移'],
+      ['大纲行 ↑ / ↓', '切换章节'],
+      ['正文 [[', '搜索并插入文献引用'],
+    ]
+
+    function openShortcutsModal() {
+      showModal({
+        title: '快捷键',
+        width: 460,
+        content: h('div', { class: 'wd-shortcut-list' },
+          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '快捷键只在焦点位于写作台内、且没有打开弹窗时生效。'),
+          SHORTCUT_HELP.map(([k, label]) => h('div', { class: 'wd-shortcut-row' }, h('kbd', null, k), h('span', null, label)))),
+        footer: [h('button', { class: 'wd-btn wd-btn-primary', onClick: () => closeModal() }, '知道了')],
+      })
+    }
+
     /* ───────────────────────── mount / dispose ───────────────────────── */
 
     function mountApp(el) {
       rootEl = el
       rootEl.innerHTML = ''
       rootEl.appendChild(h('div', { class: 'wd-app' }, h('div', { class: 'wd-loading' }, '正在加载写作台…')))
+      bindShortcuts()
       bootstrap()
       return {
         dispose() {
           disposed = true
+          unbindShortcuts()
           clearTimeout(saveTimer)
           clearTimeout(toastTimer)
           if (S.abort) { try { S.abort.abort() } catch { /* ignore */ } }

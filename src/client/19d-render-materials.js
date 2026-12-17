@@ -30,7 +30,7 @@
     function toggleMatPreview(kind, id) {
       if (S.matPreview && S.matPreview.kind === kind && S.matPreview.id === id) {
         S.matPreview = null
-        render()
+        refreshRegion('materials')
         return
       }
       S.matPreview = { kind, id }
@@ -39,11 +39,11 @@
         const n = S.notes.find(x => x.id === id)
         if (n && n.content === undefined) {
           ensureNoteFull(id).then(note => {
-            if (note && S.matPreview && S.matPreview.kind === 'note' && S.matPreview.id === id) render()
+            if (note && S.matPreview && S.matPreview.kind === 'note' && S.matPreview.id === id) refreshRegion('materials')
           })
         }
       }
-      render()
+      refreshRegion('materials')
     }
 
     async function loadFileText(fileId) {
@@ -53,7 +53,7 @@
         const r = await api(`/projects/${S.project.id}/files/${fileId}/text`)
         S.fileText[fileId] = r.text || ''
       } catch { S.fileText[fileId] = '' }
-      if (S.matPreview && S.matPreview.kind === 'file' && S.matPreview.id === fileId) render()
+      if (S.matPreview && S.matPreview.kind === 'file' && S.matPreview.id === fileId) refreshRegion('materials')
     }
 
     function matDetail(kind, it) {
@@ -110,13 +110,35 @@
     function matGroup(title, count, items, kind, emptyNode) {
       const open = S.matOpen[kind] !== false
       return h('div', { class: 'wd-mat-group' },
-        h('button', { class: 'wd-mat-grouphead', onClick: () => { S.matOpen[kind] = !open; render() } },
+        h('button', { class: 'wd-mat-grouphead', onClick: () => { S.matOpen[kind] = !open; refreshRegion('materials') } },
           ic(open ? 'down' : 'right', 12),
           h('span', null, title),
           h('span', { class: 'wd-mat-count' }, String(count)),
         ),
         open ? (items.length ? items.map(it => matItem(kind, it)) : emptyNode) : null,
       )
+    }
+
+    /** 本章材料面板主体（可由 refreshRegion('materials') 就地重绘）。 */
+    function buildMaterialsBody() {
+      const hit = currentDraftRoot()
+      const chapter = hit ? hit.node : null
+      if (!chapter) return h('div', { class: 'wd-empty' }, '在左侧大纲选择一个章节，\n这里会列出它关联的笔记、资料和可引文献。')
+      const m = chapterMaterials(chapter)
+      return [
+        matGroup('笔记', m.notes.length, m.notes, 'note',
+          h('div', { class: 'wd-mat-empty' }, '这一节还没有关联笔记。',
+            h('button', { class: 'wd-linkbtn', onClick: () => openLinksModal('note') }, '添加笔记'))),
+        matGroup('资料', m.files.length, m.files, 'file',
+          h('div', { class: 'wd-mat-empty' }, '这一节还没有关联资料。',
+            h('button', { class: 'wd-linkbtn', onClick: () => openLinksModal('file') }, '添加资料'))),
+        matGroup('可引文献', m.refLimited ? m.refs.length : S.refs.length, m.refs, 'ref',
+          m.refLimited
+            ? h('div', { class: 'wd-mat-empty' }, '已限定范围，但所选文献不在当前文献池中。',
+                h('button', { class: 'wd-linkbtn', onClick: () => openRefPickerModal() }, '重新选择'))
+            : h('div', { class: 'wd-mat-empty' }, `未限定：本章可引用文献池全部 ${S.refs.length} 篇。`,
+                h('button', { class: 'wd-linkbtn', onClick: () => openRefPickerModal() }, '限定范围'))),
+      ]
     }
 
     function renderMaterialsPane() {
@@ -134,25 +156,8 @@
           : null,
         h('button', { class: 'wd-iconbtn', title: '收起材料面板', onClick: () => togglePane('right') }, ic('close', 13)),
       )
-      let body
-      if (!chapter) {
-        body = h('div', { class: 'wd-empty' }, '在左侧大纲选择一个章节，\n这里会列出它关联的笔记、资料和可引文献。')
-      } else {
-        const m = chapterMaterials(chapter)
-        body = h('div', { class: 'wd-mat-body wd-scroll', 'data-scroll-key': 'materials' },
-          matGroup('笔记', m.notes.length, m.notes, 'note',
-            h('div', { class: 'wd-mat-empty' }, '这一节还没有关联笔记。',
-              h('button', { class: 'wd-linkbtn', onClick: () => openLinksModal('note') }, '添加笔记'))),
-          matGroup('资料', m.files.length, m.files, 'file',
-            h('div', { class: 'wd-mat-empty' }, '这一节还没有关联资料。',
-              h('button', { class: 'wd-linkbtn', onClick: () => openLinksModal('file') }, '添加资料'))),
-          matGroup('可引文献', m.refLimited ? m.refs.length : S.refs.length, m.refs, 'ref',
-            m.refLimited
-              ? h('div', { class: 'wd-mat-empty' }, '已限定范围，但所选文献不在当前文献池中。',
-                  h('button', { class: 'wd-linkbtn', onClick: () => openRefPickerModal() }, '重新选择'))
-              : h('div', { class: 'wd-mat-empty' }, `未限定：本章可引用文献池全部 ${S.refs.length} 篇。`,
-                  h('button', { class: 'wd-linkbtn', onClick: () => openRefPickerModal() }, '限定范围'))),
-        )
-      }
+      const body = chapter
+        ? h('div', { class: 'wd-mat-body wd-scroll', 'data-scroll-key': 'materials', 'data-region': 'materials' }, buildMaterialsBody())
+        : h('div', { class: 'wd-mat-body wd-scroll', 'data-scroll-key': 'materials' }, buildMaterialsBody())
       return h('aside', { class: 'wd-materials' }, head, body)
     }

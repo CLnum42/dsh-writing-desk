@@ -125,3 +125,22 @@
     function splitCiteKeys(raw) {
       return String(raw || '').split(/[,，;；\s]+/).map(s => s.trim()).filter(Boolean)
     }
+
+    /** 某个笔记 / 资料被哪些章节关联（用于「已用于 N 章」标记）。 */
+    function usageOf(kind, id) {
+      const key = kind === 'note' ? 'noteIds' : 'fileIds'
+      const out = []
+      for (const x of flatten(S.outline)) {
+        if ((x.node[key] || []).includes(id)) out.push(x)
+      }
+      return out
+    }
+
+    /** 某章正文里已经引用的文献键。 */
+    function citedKeysOf(node) {
+      const out = new Set()
+      for (const m of String((node && node.draft) || '').matchAll(/\[\[cite:([^\]]+)\]\]/g)) {
+        for (const k of splitCiteKeys(m[1])) out.add(k)
+      }
+      return out
+    }

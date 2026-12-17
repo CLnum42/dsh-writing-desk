@@ -46,6 +46,89 @@
       ;[arr[hit.index], arr[j]] = [arr[j], arr[hit.index]]
       scheduleSave()
       render()
+      setTimeout(focusOutlineRow, 20)
+    }
+
+    /** id 是否等于 maybeChildId，或它位于 id 的子树里。 */
+    function isDescendantOrSelf(id, maybeChildId) {
+      const hit = findChapter(S.outline, id)
+      if (!hit) return false
+      if (id === maybeChildId) return true
+      return flatten(hit.node.children || []).some(x => x.node.id === maybeChildId)
+    }
+
+    /** 拖拽落点：before / after 放到目标同级，inside 放进目标成为最后一个子章节。 */
+    function moveChapterTo(id, targetId, position) {
+      if (!S.project || !id || !targetId || id === targetId) return false
+      if (isDescendantOrSelf(id, targetId)) { toast('不能把章节移到它自己的子章节里', 'warn'); return false }
+      const src = findChapter(S.outline, id)
+      if (!src || !findChapter(S.outline, targetId)) return false
+      const node = src.node
+      src.siblings.splice(src.index, 1)
+      const tgt = findChapter(S.outline, targetId)
+      if (!tgt) return false
+      if (position === 'inside') {
+        tgt.node.children = tgt.node.children || []
+        tgt.node.children.push(node)
+        S.collapsed[targetId] = false
+      } else {
+        tgt.siblings.splice(position === 'before' ? tgt.index : tgt.index + 1, 0, node)
+      }
+      scheduleSave()
+      render()
+      const verb = position === 'inside' ? '移入' : position === 'before' ? '移到上方' : '移到下方'
+      toast(`「${node.title || '未命名章节'}」已${verb}「${tgt.node.title || '未命名章节'}」`)
+      return true
+    }
+
+    function addSiblingChapter(chapterId) {
+      if (!S.project) return
+      const hit = findChapter(S.outline, chapterId)
+      if (!hit) return
+      const node = newChapter('新章节')
+      hit.siblings.splice(hit.index + 1, 0, node)
+      S.selectedChapterId = node.id
+      S.preview = null
+      scheduleSave()
+      render()
+      setTimeout(() => { const inp = document.querySelector('.wd-chapter-title'); if (inp) { inp.focus(); inp.select() } }, 40)
+    }
+
+    /** 展开某个章节的所有祖先（键盘切换章节时保证目标行可见）。 */
+    function expandAncestors(chapterId) {
+      const walk = (nodes, chain) => {
+        for (const n of nodes || []) {
+          if (n.id === chapterId) { for (const a of chain) S.collapsed[a.id] = false; return true }
+          if (n.children && n.children.length && walk(n.children, [...chain, n])) return true
+        }
+        return false
+      }
+      walk(S.outline, [])
+    }
+
+    function selectChapter(chapterId, keepFocusInOutline = false) {
+      if (S.selectedChapterId === chapterId) return
+      S.selectedChapterId = chapterId
+      S.sel = null
+      S.preview = S.preview && S.preview.streaming ? S.preview : null
+      render()
+      setTimeout(keepFocusInOutline ? focusOutlineRow : focusSelectedChapter, 20)
+    }
+
+    /** ⌥↑ / ⌥↓：按大纲顺序切换到上一章 / 下一章。 */
+    function selectAdjacentChapter(dir, keepFocusInOutline = false) {
+      const flat = flatten(S.outline)
+      if (!flat.length) return
+      const i = flat.findIndex(x => x.node.id === S.selectedChapterId)
+      const j = i < 0 ? 0 : Math.min(flat.length - 1, Math.max(0, i + dir))
+      const id = flat[j].node.id
+      if (id === S.selectedChapterId) { if (keepFocusInOutline) focusOutlineRow(); return }
+      expandAncestors(id)
+      S.selectedChapterId = id
+      S.sel = null
+      S.preview = S.preview && S.preview.streaming ? S.preview : null
+      render()
+      setTimeout(keepFocusInOutline ? focusOutlineRow : focusSelectedChapter, 20)
     }
 
     function toggleChapterDone(chapterId) {

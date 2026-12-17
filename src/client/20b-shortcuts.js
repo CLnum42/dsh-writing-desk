@@ -1,0 +1,93 @@
+    /* ───────────────────────── keyboard shortcuts ───────────────────────── */
+
+    let shortcutsBound = false
+
+    /** 快捷键只在焦点位于写作台内（或没有任何其他元素持有焦点）时生效，避免抢宿主的按键。 */
+    function shortcutInScope(e) {
+      if (!rootEl || disposed) return false
+      const t = e.target
+      if (t && t !== document && t !== window && rootEl.contains(t)) return true
+      const ae = document.activeElement
+      if (ae && ae !== document.body && ae !== document.documentElement) return false
+      return rootEl.getClientRects().length > 0
+    }
+
+    async function handleShortcut(e) {
+      if (!S.ready || S.view !== 'project' || !S.project) return
+      if (modalStack.length) return
+      if (e.defaultPrevented) return
+      if (!shortcutInScope(e)) return
+      const mod = e.metaKey || e.ctrlKey
+      const key = String(e.key || '').toLowerCase()
+
+      if (mod && !e.altKey && key === 's') {
+        e.preventDefault()
+        if (e.shiftKey) { await createManualVersion(); return }
+        const ok = await flushSave()
+        toast(ok ? '已保存' : '保存失败', ok ? '' : 'err')
+        return
+      }
+      if (mod && !e.altKey && !e.shiftKey && key === 'e') {
+        e.preventDefault()
+        exportProject('md')
+        return
+      }
+      if (mod && !e.altKey && !e.shiftKey && key === 'j') {
+        e.preventDefault()
+        if (!S.selectedChapterId) { toast('先在大纲选择一个章节', 'warn'); return }
+        startGenerate(S.selectedChapterId, { mode: 'draft', instruction: S.aiInstruction || '' })
+        return
+      }
+      if (mod && !e.altKey && !e.shiftKey && key === 'k') {
+        e.preventDefault()
+        openCitePickerAtCaret()
+        return
+      }
+      if (mod && !e.altKey && !e.shiftKey && e.code === 'Backslash') {
+        e.preventDefault()
+        togglePane('focus')
+        return
+      }
+      if (e.altKey && !mod && !e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+        e.preventDefault()
+        selectAdjacentChapter(e.key === 'ArrowUp' ? -1 : 1)
+      }
+    }
+
+    function bindShortcuts() {
+      if (shortcutsBound) return
+      document.addEventListener('keydown', handleShortcut)
+      shortcutsBound = true
+    }
+
+    function unbindShortcuts() {
+      if (!shortcutsBound) return
+      document.removeEventListener('keydown', handleShortcut)
+      shortcutsBound = false
+    }
+
+    /** 快捷键一览（帮助弹窗用）。 */
+    const SHORTCUT_HELP = [
+      ['⌘S', '立即保存'],
+      ['⇧⌘S', '保存历史版本'],
+      ['⌘E', '导出 Markdown'],
+      ['⌘J', '为本章生成初稿'],
+      ['⌘K', '在光标处插入 [[ 并选择文献'],
+      ['⌘\\', '专注模式'],
+      ['⌥↑ / ⌥↓', '上一章 / 下一章'],
+      ['大纲行 Enter', '新建同级章节'],
+      ['大纲行 ⌥↑ / ⌥↓', '章节上移 / 下移'],
+      ['大纲行 ↑ / ↓', '切换章节'],
+      ['正文 [[', '搜索并插入文献引用'],
+    ]
+
+    function openShortcutsModal() {
+      showModal({
+        title: '快捷键',
+        width: 460,
+        content: h('div', { class: 'wd-shortcut-list' },
+          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '快捷键只在焦点位于写作台内、且没有打开弹窗时生效。'),
+          SHORTCUT_HELP.map(([k, label]) => h('div', { class: 'wd-shortcut-row' }, h('kbd', null, k), h('span', null, label)))),
+        footer: [h('button', { class: 'wd-btn wd-btn-primary', onClick: () => closeModal() }, '知道了')],
+      })
+    }
