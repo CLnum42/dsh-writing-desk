@@ -1,0 +1,2415 @@
+/**
+ * 写作台 — DSH client half.
+ * Self-contained browser bundle: no runtime dependency beyond the `react` the shell provides.
+ * All UI is rendered as plain DOM inside one React host element, styled with DSH theme tokens
+ * (with light fallbacks so the page stays readable in any scheme).
+ */
+window.__ModuleLoader__.load({
+  id: 'dsh-writing-desk',
+  factory: require => {
+    const module = { exports: {} }
+    const exports = module.exports
+    const React = require('react')
+
+    const inject = ['slots']
+
+    /* ───────────────────────── 常量与工具 ───────────────────────── */
+
+    const BASE = (() => {
+      try {
+        return new URL('api/writing-desk/', document.baseURI).pathname.replace(/\/$/, '')
+      } catch {
+        return '/api/writing-desk'
+      }
+    })()
+
+    const MODEL_KEY = 'wd:model'
+
+    const ICONS = {
+      plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+      close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+      trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>',
+      up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>',
+      down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
+      right: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
+      spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>',
+      note: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14v13l-4 4H5z"/><path d="M15 21v-4h4M8 9h8M8 13h5"/></svg>',
+      file: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>',
+      image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M5 17l4-4 3 3 3-4 4 5"/></svg>',
+      book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5a2 2 0 0 1 2-2h12v16H7a2 2 0 0 0-2 2z"/><path d="M5 19a2 2 0 0 1 2-2h12"/></svg>',
+      history: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 5v4h4"/><path d="M12 8v4l3 2"/></svg>',
+      refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.6-4"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.6 4"/><path d="M20 20v-4h-4"/></svg>',
+      settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg>',
+      download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>',
+      upload: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V5M7 9l5-5 5 5M5 20h14"/></svg>',
+      stop: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
+      check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+      warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/></svg>',
+      pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/></svg>',
+      link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.5 1.5"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5"/></svg>',
+    }
+
+    const CSS = `
+.wd-root { height: 100%; width: 100%; min-height: 0; display: flex; overflow: hidden; }
+.wd-root, .wd-app {
+  --wd-bg: var(--dsw-alias-bg-base, #ffffff);
+  --wd-bg1: var(--dsw-alias-bg-layer-1, #f7f8fa);
+  --wd-bg2: var(--dsw-alias-bg-layer-2, #f0f2f5);
+  --wd-bg3: var(--dsw-alias-bg-layer-3, #e8ebef);
+  --wd-border: var(--dsw-alias-border-l2, rgba(15, 23, 42, .12));
+  --wd-border-soft: var(--dsw-alias-border-l1, rgba(15, 23, 42, .07));
+  --wd-text: var(--dsw-alias-label-primary, #1b1f24);
+  --wd-text2: var(--dsw-alias-label-secondary, #5b6470);
+  --wd-text3: var(--dsw-alias-label-tertiary, #8a93a0);
+  --wd-accent: var(--dsw-alias-brand-primary, #3b6cf5);
+  --wd-accent-soft: rgba(59, 108, 245, .1);
+  --wd-hover: var(--dsw-alias-interactive-bg-hover, rgba(15, 23, 42, .05));
+  --wd-error: var(--dsw-alias-state-error-primary, #d1242f);
+  --wd-error-soft: rgba(209, 36, 47, .08);
+  --wd-ok: var(--dsw-alias-state-success-primary, #1a7f37);
+  --wd-ok-soft: rgba(26, 127, 55, .1);
+  --wd-warn: #b26a00;
+  --wd-warn-soft: rgba(178, 106, 0, .1);
+  --wd-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-family: inherit; font-size: 13px; line-height: 1.55; color: var(--wd-text);
+}
+.wd-app { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--wd-bg); }
+.wd-app * { box-sizing: border-box; }
+.wd-ic { display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.wd-ic svg { width: 100%; height: 100%; display: block; }
+.wd-app button { font: inherit; color: inherit; }
+.wd-btn { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--wd-border); background: var(--wd-bg); color: var(--wd-text); cursor: pointer; white-space: nowrap; font-size: 12.5px; }
+.wd-btn:hover:not(:disabled) { background: var(--wd-hover); }
+.wd-btn:disabled { opacity: .45; cursor: default; }
+.wd-btn-primary { background: var(--wd-accent); border-color: var(--wd-accent); color: #fff !important; }
+.wd-btn-primary:hover:not(:disabled) { filter: brightness(1.06); background: var(--wd-accent); }
+.wd-btn-danger { color: var(--wd-error) !important; border-color: rgba(209, 36, 47, .35); }
+.wd-btn-ghost { border-color: transparent; background: transparent; }
+.wd-btn-ghost:hover:not(:disabled) { background: var(--wd-hover); }
+.wd-btn-sm { height: 24px; padding: 0 7px; font-size: 12px; border-radius: 6px; }
+.wd-iconbtn { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 6px; border: none; background: transparent; color: var(--wd-text3); cursor: pointer; }
+.wd-iconbtn:hover { background: var(--wd-hover); color: var(--wd-text); }
+.wd-iconbtn.wd-danger:hover { color: var(--wd-error); background: var(--wd-error-soft); }
+.wd-input, .wd-select, .wd-textarea { border: 1px solid var(--wd-border); border-radius: 7px; background: var(--wd-bg); color: var(--wd-text); padding: 5px 8px; font: inherit; outline: none; }
+.wd-input:focus, .wd-select:focus, .wd-textarea:focus { border-color: var(--wd-accent); box-shadow: 0 0 0 2px var(--wd-accent-soft); }
+.wd-textarea { resize: vertical; line-height: 1.7; }
+.wd-select { height: 28px; padding: 0 6px; }
+.wd-muted { color: var(--wd-text2); }
+.wd-faint { color: var(--wd-text3); }
+.wd-badge { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 5px; background: var(--wd-bg2); color: var(--wd-text2); font-size: 11px; white-space: nowrap; }
+.wd-badge-accent { background: var(--wd-accent-soft); color: var(--wd-accent); }
+.wd-badge-warn { background: var(--wd-warn-soft); color: var(--wd-warn); }
+.wd-badge-err { background: var(--wd-error-soft); color: var(--wd-error); }
+.wd-scroll { overflow: auto; min-height: 0; }
+.wd-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
+.wd-scroll::-webkit-scrollbar-thumb { background: var(--wd-border); border-radius: 4px; }
+
+/* top bar */
+.wd-topbar { flex: none; display: flex; align-items: center; gap: 10px; padding: 26px 16px 10px; border-bottom: 1px solid var(--wd-border-soft); -webkit-app-region: drag; }
+.wd-topbar > * { -webkit-app-region: no-drag; }
+.wd-brand { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 15px; letter-spacing: .5px; white-space: nowrap; }
+.wd-brand .wd-brand-ic { width: 22px; height: 22px; color: var(--wd-accent); }
+.wd-topbar-spacer { flex: 1; min-width: 8px; -webkit-app-region: drag; align-self: stretch; }
+.wd-savedot { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--wd-text3); white-space: nowrap; }
+.wd-savedot i { width: 6px; height: 6px; border-radius: 50%; background: var(--wd-ok); display: inline-block; }
+.wd-savedot.saving i { background: var(--wd-warn); }
+.wd-savedot.err i { background: var(--wd-error); }
+.wd-topbar .wd-select { max-width: 200px; }
+.wd-topbar .wd-select.wd-proj-select { max-width: 190px; min-width: 110px; }
+
+/* home */
+.wd-home { flex: 1; min-height: 0; overflow: auto; padding: 32px 40px 48px; }
+.wd-home-inner { max-width: 920px; margin: 0 auto; }
+.wd-home h1 { font-size: 26px; margin: 0 0 6px; font-weight: 650; letter-spacing: .5px; }
+.wd-home .wd-sub { color: var(--wd-text2); margin-bottom: 22px; font-size: 13.5px; }
+.wd-home-status { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 10px; background: var(--wd-bg1); border: 1px solid var(--wd-border-soft); margin-bottom: 22px; font-size: 12.5px; }
+.wd-home-status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--wd-ok); }
+.wd-home-status.off .dot { background: var(--wd-error); }
+.wd-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-top: 14px; }
+.wd-card { border: 1px solid var(--wd-border); border-radius: 12px; padding: 14px 14px 12px; background: var(--wd-bg); display: flex; flex-direction: column; gap: 8px; cursor: pointer; transition: border-color .12s, box-shadow .12s; }
+.wd-card:hover { border-color: var(--wd-accent); box-shadow: 0 4px 18px rgba(15, 23, 42, .07); }
+.wd-card-title { font-size: 15px; font-weight: 600; line-height: 1.4; word-break: break-word; }
+.wd-card-meta { display: flex; flex-wrap: wrap; gap: 6px; color: var(--wd-text2); font-size: 12px; }
+.wd-card-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; color: var(--wd-text3); font-size: 11.5px; }
+.wd-empty { padding: 26px 14px; text-align: center; color: var(--wd-text3); font-size: 12.5px; }
+
+/* workspace */
+.wd-ws { flex: 1; min-height: 0; display: flex; }
+.wd-left { flex: none; width: 248px; min-height: 0; display: flex; flex-direction: column; border-right: 1px solid var(--wd-border-soft); background: var(--wd-bg1); }
+.wd-tabs { flex: none; display: flex; padding: 6px 6px 0; gap: 2px; border-bottom: 1px solid var(--wd-border-soft); }
+.wd-tab { flex: 1; height: 30px; border: none; background: transparent; border-radius: 7px 7px 0 0; cursor: pointer; color: var(--wd-text2); font-size: 12.5px; border-bottom: 2px solid transparent; }
+.wd-tab:hover { color: var(--wd-text); background: var(--wd-hover); }
+.wd-tab.active { color: var(--wd-accent); border-bottom-color: var(--wd-accent); font-weight: 600; }
+.wd-left-tools { flex: none; display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 8px 6px; }
+.wd-left-list { flex: 1; min-height: 0; padding: 0 8px 12px; }
+.wd-listitem { border-radius: 8px; padding: 8px 9px; cursor: pointer; border: 1px solid transparent; margin-bottom: 2px; }
+.wd-listitem:hover { background: var(--wd-hover); }
+.wd-listitem .t { font-size: 12.5px; font-weight: 500; line-height: 1.45; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.wd-listitem .s { font-size: 11.5px; color: var(--wd-text3); margin-top: 2px; display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+.wd-listitem .x { font-size: 11.5px; color: var(--wd-text2); margin-top: 3px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+
+/* center */
+.wd-center { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.wd-runbar { flex: none; display: flex; align-items: center; gap: 8px; padding: 7px 12px; background: var(--wd-accent-soft); border-bottom: 1px solid var(--wd-border-soft); font-size: 12.5px; }
+.wd-runbar .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-center-body { flex: 1; min-height: 0; display: flex; }
+.wd-outline { flex: none; width: 244px; min-height: 0; display: flex; flex-direction: column; border-right: 1px solid var(--wd-border-soft); }
+.wd-pane-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 9px 10px 6px; }
+.wd-pane-title { font-size: 12px; font-weight: 600; color: var(--wd-text2); letter-spacing: .4px; }
+.wd-outline-tools { flex: none; display: flex; flex-wrap: wrap; gap: 5px; padding: 0 10px 8px; }
+.wd-tree { flex: 1; min-height: 0; padding: 0 6px 16px; }
+.wd-node-row { display: flex; align-items: center; gap: 2px; border-radius: 7px; padding: 3px 4px 3px 0; cursor: pointer; min-height: 28px; }
+.wd-node-row:hover { background: var(--wd-hover); }
+.wd-node-row.active { background: var(--wd-accent-soft); }
+.wd-node-row.active .wd-node-title { color: var(--wd-accent); font-weight: 600; }
+.wd-node-caret { flex: none; width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; border: none; background: transparent; color: var(--wd-text3); cursor: pointer; padding: 0; border-radius: 4px; }
+.wd-node-caret:hover { background: var(--wd-hover); }
+.wd-node-caret.leaf { visibility: hidden; }
+.wd-node-title { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-node-words { flex: none; font-size: 11px; color: var(--wd-text3); margin-right: 2px; }
+.wd-node-actions { flex: none; display: none; align-items: center; gap: 0; }
+.wd-node-row:hover .wd-node-actions { display: inline-flex; }
+.wd-node-row:hover .wd-node-words { display: none; }
+.wd-node-actions .wd-iconbtn { width: 20px; height: 20px; }
+.wd-node-children { margin-left: 14px; }
+
+.wd-editor-wrap { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.wd-editor-empty { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--wd-text3); font-size: 13px; padding: 30px; text-align: center; }
+.wd-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 10px 14px 0; gap: 8px; }
+.wd-chapter-head { flex: none; display: flex; align-items: center; gap: 8px; }
+.wd-chapter-title { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; border: 1px solid transparent; border-radius: 7px; padding: 4px 7px; background: transparent; color: var(--wd-text); outline: none; }
+.wd-chapter-title:hover { background: var(--wd-hover); }
+.wd-chapter-title:focus { border-color: var(--wd-accent); background: var(--wd-bg); }
+.wd-chapter-path { flex: none; font-size: 11.5px; color: var(--wd-text3); margin-top: -2px; }
+.wd-reqrow { flex: none; display: flex; gap: 8px; align-items: flex-start; }
+.wd-reqrow .wd-req { flex: 1; min-width: 0; min-height: 34px; max-height: 120px; font-size: 12.5px; padding: 6px 8px; }
+.wd-target { flex: none; display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--wd-text2); padding-top: 4px; }
+.wd-target .wd-input { width: 68px; text-align: right; padding: 4px 6px; }
+.wd-chips { flex: none; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.wd-chip { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: 12px; border: 1px solid var(--wd-border); background: var(--wd-bg); color: var(--wd-text2); font-size: 12px; cursor: pointer; }
+.wd-chip:hover { border-color: var(--wd-accent); color: var(--wd-accent); }
+.wd-chip.on { border-color: var(--wd-accent); background: var(--wd-accent-soft); color: var(--wd-accent); }
+.wd-chip.plain { cursor: default; }
+.wd-chip.plain:hover { border-color: var(--wd-border); color: var(--wd-text2); }
+.wd-draft-wrap { flex: 1; min-height: 120px; display: flex; flex-direction: column; border: 1px solid var(--wd-border); border-radius: 10px; overflow: hidden; background: var(--wd-bg); }
+.wd-draft-tools { flex: none; display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-bottom: 1px solid var(--wd-border-soft); background: var(--wd-bg1); }
+.wd-draft-tools .grow { flex: 1; }
+.wd-draft { flex: 1; min-height: 0; width: 100%; border: none; outline: none; resize: none; padding: 12px 14px; font: inherit; font-size: 14px; line-height: 1.85; background: transparent; color: var(--wd-text); }
+.wd-draft::placeholder { color: var(--wd-text3); }
+.wd-editor-foot { flex: none; display: flex; align-items: center; gap: 10px; padding: 5px 2px 8px; font-size: 12px; color: var(--wd-text3); }
+.wd-editor-foot .grow { flex: 1; }
+.wd-issue-link { cursor: pointer; color: var(--wd-warn); }
+.wd-issue-link:hover { text-decoration: underline; }
+
+/* preview */
+.wd-preview { flex: none; display: flex; flex-direction: column; border: 1px solid var(--wd-border); border-radius: 10px; background: var(--wd-bg1); overflow: hidden; margin-bottom: 4px; max-height: 42%; min-height: 96px; }
+.wd-preview-head { flex: none; display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-bottom: 1px solid var(--wd-border-soft); font-size: 12px; font-weight: 600; }
+.wd-preview-head .grow { flex: 1; }
+.wd-preview-body { flex: 1; min-height: 0; overflow: auto; padding: 8px 10px; }
+.wd-preview-text { white-space: pre-wrap; word-break: break-word; font-size: 13px; line-height: 1.8; margin: 0; font-family: inherit; }
+.wd-preview-diff { display: flex; flex-direction: column; gap: 8px; }
+.wd-preview-diff .box { border-radius: 7px; padding: 6px 8px; font-size: 12.5px; white-space: pre-wrap; word-break: break-word; }
+.wd-preview-diff .old { background: var(--wd-error-soft); }
+.wd-preview-diff .new { background: var(--wd-ok-soft); }
+.wd-preview-diff .lbl { font-size: 11px; color: var(--wd-text3); margin-bottom: 2px; }
+.wd-preview-foot { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-top: 1px solid var(--wd-border-soft); }
+.wd-preview-foot .grow { flex: 1; }
+.wd-preview-err { color: var(--wd-error); font-size: 12.5px; white-space: pre-wrap; }
+.wd-dots::after { content: ''; animation: wd-dots 1.2s steps(4, end) infinite; }
+@keyframes wd-dots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
+
+/* modal */
+.wd-overlay { position: fixed; inset: 0; z-index: 10050; background: rgba(15, 23, 42, .38); display: flex; align-items: center; justify-content: center; padding: 24px; -webkit-app-region: no-drag; }
+.wd-modal { max-width: calc(100vw - 40px); max-height: calc(100vh - 48px); display: flex; flex-direction: column; background: var(--wd-bg, #fff); color: var(--wd-text, #1b1f24); border-radius: 14px; box-shadow: 0 18px 60px rgba(0, 0, 0, .28); overflow: hidden; font-size: 13px; }
+.wd-modal * { box-sizing: border-box; }
+.wd-modal-head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 10px; border-bottom: 1px solid var(--wd-border-soft, rgba(15,23,42,.08)); }
+.wd-modal-title { font-size: 14px; font-weight: 600; }
+.wd-modal-body { flex: 1; min-height: 0; overflow: auto; padding: 12px 14px; }
+.wd-modal-foot { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--wd-border-soft, rgba(15,23,42,.08)); }
+.wd-modal .wd-btn, .wd-modal .wd-iconbtn, .wd-modal .wd-input, .wd-modal .wd-select, .wd-modal .wd-textarea { font-family: inherit; font-size: 12.5px; }
+.wd-modal .wd-btn { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--wd-border); background: var(--wd-bg); color: var(--wd-text); cursor: pointer; white-space: nowrap; }
+.wd-modal .wd-btn:hover:not(:disabled) { background: var(--wd-hover); }
+.wd-modal .wd-btn:disabled { opacity: .45; cursor: default; }
+.wd-modal .wd-btn-primary { background: var(--wd-accent); border-color: var(--wd-accent); color: #fff !important; }
+.wd-modal .wd-btn-danger { color: var(--wd-error) !important; border-color: rgba(209, 36, 47, .35); }
+.wd-modal .wd-iconbtn { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 6px; border: none; background: transparent; color: var(--wd-text3); cursor: pointer; }
+.wd-modal .wd-iconbtn:hover { background: var(--wd-hover); color: var(--wd-text); }
+.wd-modal .wd-input, .wd-modal .wd-select, .wd-modal .wd-textarea { border: 1px solid var(--wd-border); border-radius: 7px; background: var(--wd-bg); color: var(--wd-text); padding: 5px 8px; outline: none; }
+.wd-modal .wd-input:focus, .wd-modal .wd-select:focus, .wd-modal .wd-textarea:focus { border-color: var(--wd-accent); box-shadow: 0 0 0 2px var(--wd-accent-soft); }
+.wd-form-row { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+.wd-form-row > label { font-size: 12px; color: var(--wd-text2); font-weight: 500; }
+.wd-form-hint { font-size: 11.5px; color: var(--wd-text3); line-height: 1.5; }
+.wd-radio-row { display: flex; align-items: center; gap: 6px; padding: 5px 0; cursor: pointer; }
+.wd-dialog-text { line-height: 1.7; white-space: pre-wrap; }
+.wd-err-text { color: var(--wd-error); font-size: 12px; white-space: pre-wrap; }
+.wd-note-list { display: flex; flex-direction: column; gap: 4px; max-height: 240px; overflow: auto; border: 1px solid var(--wd-border-soft); border-radius: 8px; padding: 4px; }
+.wd-check-row { display: flex; align-items: flex-start; gap: 7px; padding: 5px 6px; border-radius: 6px; cursor: pointer; font-size: 12.5px; line-height: 1.45; }
+.wd-check-row:hover { background: var(--wd-hover); }
+.wd-check-row input { margin-top: 2px; }
+.wd-filepre { white-space: pre-wrap; word-break: break-word; font-family: inherit; font-size: 13px; line-height: 1.8; background: var(--wd-bg1); border-radius: 8px; padding: 10px 12px; max-height: 52vh; overflow: auto; margin: 0; }
+.wd-imgwrap { display: flex; align-items: center; justify-content: center; background: var(--wd-bg1); border-radius: 8px; padding: 10px; min-height: 120px; }
+.wd-imgwrap img { max-width: 100%; max-height: 56vh; border-radius: 4px; }
+.wd-refdetail .row { margin-bottom: 8px; font-size: 12.5px; line-height: 1.65; word-break: break-word; }
+.wd-refdetail .k { color: var(--wd-text3); margin-right: 4px; }
+
+/* version diff */
+.wd-diff-chapter { margin-bottom: 14px; }
+.wd-diff-chapter h4 { margin: 0 0 4px; font-size: 13px; }
+.wd-diff { font-family: var(--wd-mono); font-size: 12px; line-height: 1.6; border: 1px solid var(--wd-border-soft); border-radius: 8px; overflow: auto; max-height: 40vh; background: var(--wd-bg); }
+.wd-diff .ln { padding: 0 8px; white-space: pre-wrap; word-break: break-word; }
+.wd-diff .add { background: var(--wd-ok-soft); }
+.wd-diff .del { background: var(--wd-error-soft); }
+.wd-diff .same { color: var(--wd-text2); }
+.wd-diff .tag { display: inline-block; width: 12px; color: var(--wd-text3); user-select: none; }
+
+/* toast */
+.wd-toasts { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 10080; display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; }
+.wd-toast { background: rgba(20, 24, 31, .92); color: #fff; padding: 7px 14px; border-radius: 8px; font-size: 12.5px; box-shadow: 0 6px 22px rgba(0,0,0,.22); max-width: 70vw; white-space: pre-wrap; }
+.wd-toast.err { background: rgba(170, 26, 36, .95); }
+.wd-toast.warn { background: rgba(150, 92, 0, .95); }
+.wd-loading { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--wd-text3); gap: 8px; }
+@media (max-width: 1120px) {
+  .wd-left { width: 210px; }
+  .wd-outline { width: 196px; }
+}
+`
+
+    /* ───────────────────────── DOM 工具 ───────────────────────── */
+
+    function appendChildren(el, children) {
+      for (const c of children.flat(Infinity)) {
+        if (c === null || c === undefined || c === false) continue
+        el.appendChild(typeof c === 'string' || typeof c === 'number' ? document.createTextNode(String(c)) : c)
+      }
+    }
+
+    function h(tag, props, ...children) {
+      const el = document.createElement(tag)
+      let refFn = null
+      if (props) {
+        for (const [k, v] of Object.entries(props)) {
+          if (v === undefined || v === null || v === false) continue
+          if (k === 'ref') { if (typeof v === 'function') refFn = v; continue }
+          if (k === 'class') el.className = v
+          else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v)
+          else if (k === 'dataset') Object.assign(el.dataset, v)
+          else if (k === 'html') el.innerHTML = v
+          else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v)
+          else if (k === 'value') el.value = v
+          else if (k === 'checked') el.checked = !!v
+          else if (k === 'disabled') el.disabled = !!v
+          else if (k === 'title') el.title = String(v)
+          else if (k === 'type') el.type = v
+          else if (k === 'placeholder') el.placeholder = v
+          else el.setAttribute(k, v === true ? '' : String(v))
+        }
+      }
+      appendChildren(el, children)
+      if (refFn) { try { refFn(el) } catch { /* ignore */ } }
+      return el
+    }
+
+    function ic(name, size = 15) {
+      const s = document.createElement('span')
+      s.className = 'wd-ic'
+      s.style.width = size + 'px'
+      s.style.height = size + 'px'
+      s.innerHTML = ICONS[name] || ''
+      return s
+    }
+
+    function fmtTime(iso) {
+      if (!iso) return ''
+      const d = new Date(iso)
+      if (Number.isNaN(d.getTime())) return ''
+      const p = n => String(n).padStart(2, '0')
+      return `${d.getMonth() + 1}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+    }
+
+    function fmtSize(n) {
+      if (n === undefined || n === null) return ''
+      if (n < 1024) return `${n} B`
+      if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`
+      return `${(n / 1024 / 1024).toFixed(1)} MB`
+    }
+
+    const CJK_RE = /[\u3400-\u9fff\uf900-\ufaff]/g
+    function countWords(text) {
+      if (!text) return 0
+      const plain = String(text).replace(/\[\[cite:[^\]]*\]\]/g, ' ').replace(/```[\s\S]*?```/g, ' ').replace(/[#>*_`~]/g, ' ')
+      const cjk = (plain.match(CJK_RE) || []).length
+      const latin = (plain.replace(CJK_RE, ' ').match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g) || []).length
+      return cjk + latin
+    }
+
+    function flatten(nodes, depth = 0, path = []) {
+      const out = []
+      for (const node of nodes || []) {
+        const here = [...path, node.title]
+        out.push({ node, depth, path: here })
+        if (node.children?.length) out.push(...flatten(node.children, depth + 1, here))
+      }
+      return out
+    }
+
+    function findChapter(nodes, id, parent = null, siblings = null, index = -1) {
+      for (let i = 0; i < (nodes || []).length; i++) {
+        const node = nodes[i]
+        if (node.id === id) return { node, parent, siblings: nodes, index }
+        if (node.children?.length) {
+          const hit = findChapter(node.children, id, node, node.children, i)
+          if (hit) return hit
+        }
+      }
+      return null
+    }
+
+    function newChapter(title = '新章节') {
+      return { id: 'c_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), title, requirement: '', targetWords: 0, draft: '', noteIds: [], fileIds: [], refKeys: [], children: [] }
+    }
+
+    function parseMarkdownHeadings(markdown) {
+      const lines = String(markdown || '').replace(/\r\n?/g, '\n').split('\n')
+      const root = []
+      const stack = []
+      let fence = false
+      for (const raw of lines) {
+        if (/^\s*(```|~~~)/.test(raw)) { fence = !fence; continue }
+        if (fence) continue
+        const m = raw.match(/^(#{1,6})\s+(.+?)\s*#*\s*$/)
+        if (!m) continue
+        const level = m[1].length
+        const node = newChapter(m[2].trim())
+        while (stack.length && stack[stack.length - 1].level >= level) stack.pop()
+        if (!stack.length) root.push(node)
+        else stack[stack.length - 1].node.children.push(node)
+        stack.push({ level, node })
+      }
+      return root
+    }
+
+    function splitCiteKeys(raw) {
+      return String(raw || '').split(/[,，;；\s]+/).map(s => s.trim()).filter(Boolean)
+    }
+
+    /* ───────────────────────── API ───────────────────────── */
+
+    async function api(path, opts = {}) {
+      const { method = 'GET', body, signal, raw = false } = opts
+      const res = await fetch(BASE + path, {
+        method,
+        headers: body !== undefined ? { 'content-type': 'application/json' } : undefined,
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+        credentials: 'same-origin',
+        signal,
+      })
+      if (!res.ok) {
+        let msg = ''
+        try {
+          const txt = await res.text()
+          try { const j = JSON.parse(txt); msg = j.error || j.message || txt } catch { msg = txt }
+        } catch { /* ignore */ }
+        throw new Error(msg || `请求失败（${res.status}）`)
+      }
+      if (raw) return res
+      return res.json()
+    }
+
+    /* ───────────────────────── App state ───────────────────────── */
+
+    const S = {
+      ready: false,
+      initError: '',
+      health: null,
+      models: [],
+      model: null,
+      zoteroCollections: null,
+      view: 'home',
+      projects: [],
+      project: null,
+      stats: null,
+      refs: [],
+      notes: [],
+      files: [],
+      versions: [],
+      outline: [],
+      selectedChapterId: null,
+      collapsed: {},
+      leftTab: 'notes',
+      noteFilter: '',
+      fileFilter: '',
+      refFilter: '',
+      noteDraftTags: {},
+      preview: null,
+      sel: null,
+      run: null,
+      saveState: 'saved',
+      lastSavedAt: null,
+      loadingProject: false,
+    }
+
+    let rootEl = null
+    let disposed = false
+    let saveTimer = null
+    let saveInFlight = false
+    let saveDirty = false
+    let toastTimer = null
+    let modalEl = null
+    let modalEscHandler = null
+    const els = {}
+
+    function modelValue(m) {
+      return m ? `${m.provider}\u0000${m.model}` : ''
+    }
+
+    function currentModel() {
+      return S.model
+    }
+
+    function requireModel() {
+      if (S.model && S.model.provider && S.model.model) return true
+      toast('请先在右上角选择一个模型（用于 AI 生成与修订）', 'warn')
+      return false
+    }
+
+    function toast(message, kind = '') {
+      let host = document.getElementById('wd-toasts')
+      if (!host) {
+        host = h('div', { id: 'wd-toasts', class: 'wd-toasts' })
+        document.body.appendChild(host)
+      }
+      const t = h('div', { class: 'wd-toast ' + kind }, String(message || ''))
+      host.appendChild(t)
+      setTimeout(() => t.remove(), kind === 'err' ? 5200 : 3200)
+    }
+
+    /* ───────────────────────── modal system ───────────────────────── */
+
+    function showModal({ title, content, footer, width = 640, onClose }) {
+      closeModal(true)
+      const overlay = h('div', {
+        class: 'wd-overlay',
+        onMousedown: e => { if (e.target === overlay) closeModal() },
+      },
+        h('div', { class: 'wd-modal', style: { width: width + 'px' } },
+          h('div', { class: 'wd-modal-head' },
+            h('div', { class: 'wd-modal-title' }, title),
+            h('button', { class: 'wd-iconbtn', html: ICONS.close, title: '关闭', onClick: () => closeModal() }),
+          ),
+          h('div', { class: 'wd-modal-body' }, content),
+          footer ? h('div', { class: 'wd-modal-foot' }, footer) : null,
+        ),
+      )
+      document.body.appendChild(overlay)
+      modalEl = { overlay, onClose }
+      modalEscHandler = e => { if (e.key === 'Escape') { e.stopPropagation(); closeModal() } }
+      document.addEventListener('keydown', modalEscHandler, true)
+      return overlay
+    }
+
+    function closeModal(silent = false) {
+      if (!modalEl) return
+      const m = modalEl
+      modalEl = null
+      if (modalEscHandler) { document.removeEventListener('keydown', modalEscHandler, true); modalEscHandler = null }
+      m.overlay.remove()
+      if (!silent && typeof m.onClose === 'function') m.onClose()
+    }
+
+    function confirmDialog({ title, message, confirmText = '确定', cancelText = '取消', danger = false }) {
+      return new Promise(resolve => {
+        let settled = false
+        const finish = v => {
+          if (settled) return
+          settled = true
+          closeModal(true)
+          resolve(v)
+        }
+        showModal({
+          title,
+          width: 440,
+          onClose: () => finish(false),
+          content: h('div', { class: 'wd-dialog-text' }, message),
+          footer: [
+            h('button', { class: 'wd-btn', onClick: () => finish(false) }, cancelText),
+            h('button', { class: 'wd-btn ' + (danger ? 'wd-btn-danger' : 'wd-btn-primary'), onClick: () => finish(true) }, confirmText),
+          ],
+        })
+      })
+    }
+
+    function promptDialog({ title, label, placeholder = '', defaultValue = '', quick = [], multiline = true, confirmText = '确定' }) {
+      return new Promise(resolve => {
+        let settled = false
+        const finish = v => {
+          if (settled) return
+          settled = true
+          closeModal(true)
+          resolve(v)
+        }
+        const input = multiline
+          ? h('textarea', { class: 'wd-textarea', rows: 3, placeholder, style: { width: '100%' } })
+          : h('input', { class: 'wd-input', placeholder, style: { width: '100%' } })
+        input.value = defaultValue || ''
+        const quickRow = quick.length
+          ? h('div', { class: 'wd-chips', style: { marginTop: '8px' } }, quick.map(q =>
+              h('button', { class: 'wd-chip', onClick: () => { input.value = q; input.focus() } }, q)))
+          : null
+        showModal({
+          title,
+          width: 520,
+          onClose: () => finish(null),
+          content: h('div', null,
+            h('div', { class: 'wd-form-row' },
+              h('label', null, label),
+              input,
+              quickRow,
+            ),
+          ),
+          footer: [
+            h('button', { class: 'wd-btn', onClick: () => finish(null) }, '取消'),
+            h('button', { class: 'wd-btn wd-btn-primary', onClick: () => finish(input.value.trim()) }, confirmText),
+          ],
+        })
+        setTimeout(() => input.focus(), 30)
+      })
+    }
+
+    /* ───────────────────────── save queue ───────────────────────── */
+
+    function setSaveState(state) {
+      S.saveState = state
+      if (state === 'saved') S.lastSavedAt = new Date().toISOString()
+      updateSaveIndicator()
+    }
+
+    function updateSaveIndicator() {
+      const el = document.querySelector('.wd-savedot')
+      if (!el) return
+      el.classList.toggle('saving', S.saveState === 'saving')
+      el.classList.toggle('err', S.saveState === 'error')
+      const lbl = el.querySelector('span')
+      if (lbl) lbl.textContent = S.saveState === 'saving' ? '保存中…' : S.saveState === 'error' ? '保存失败' : `已保存 ${fmtTime(S.lastSavedAt)}`
+    }
+
+    function scheduleSave() {
+      if (!S.project) return
+      saveDirty = true
+      setSaveState('saving')
+      clearTimeout(saveTimer)
+      saveTimer = setTimeout(() => { saveTimer = null; flushSave() }, 700)
+    }
+
+    async function saveOutlineNow() {
+      if (!S.project) return
+      if (saveInFlight) { saveDirty = true; return }
+      saveInFlight = true
+      saveDirty = false
+      try {
+        await api(`/projects/${S.project.id}/outline`, { method: 'PUT', body: { chapters: S.outline } })
+        setSaveState('saved')
+      } catch (e) {
+        setSaveState('error')
+        toast('保存失败：' + e.message, 'err')
+      } finally {
+        saveInFlight = false
+        if (saveDirty) flushSave()
+      }
+    }
+
+    async function flushSave() {
+      if (saveTimer) { clearTimeout(saveTimer); saveTimer = null }
+      if (!S.project || !saveDirty) return
+      while (saveInFlight) await new Promise(r => setTimeout(r, 40))
+      await saveOutlineNow()
+    }
+
+    function mutateChapter(chapterId, fn) {
+      const hit = findChapter(S.outline, chapterId)
+      if (!hit) return null
+      fn(hit.node, hit)
+      scheduleSave()
+      return hit
+    }
+
+    /* ───────────────────────── bootstrap & project loading ───────────────────────── */
+
+    async function bootstrap() {
+      try {
+        const [health, models, projects] = await Promise.all([
+          api('/health').catch(e => ({ ok: false, zotero: false, error: e.message })),
+          api('/models').then(r => r.models || []).catch(() => []),
+          api('/projects').then(r => r.projects || []).catch(() => []),
+        ])
+        if (disposed) return
+        S.health = health
+        S.models = models
+        S.projects = projects
+        try {
+          const saved = JSON.parse(localStorage.getItem(MODEL_KEY) || 'null')
+          if (saved && models.some(m => m.provider === saved.provider && m.model === saved.model)) S.model = saved
+        } catch { /* ignore */ }
+        if (!S.model && models.length) {
+          // prefer deepseek provider if present
+          const pref = models.find(m => /deepseek/i.test(m.provider)) || models.find(m => /deepseek/i.test(m.model)) || models[0]
+          S.model = { provider: pref.provider, model: pref.model }
+        }
+        S.ready = true
+        render()
+      } catch (e) {
+        S.initError = e.message
+        S.ready = true
+        render()
+      }
+    }
+
+    async function loadProjects() {
+      try {
+        const r = await api('/projects')
+        S.projects = r.projects || []
+        render()
+      } catch (e) { toast(e.message, 'err') }
+    }
+
+    async function selectProject(id) {
+      if (!id) return
+      S.loadingProject = true
+      S.preview = null
+      S.run = null
+      S.sel = null
+      saveDirty = false
+      render()
+      try {
+        const [pr, refs, notes, files, versions, outline] = await Promise.all([
+          api(`/projects/${id}`),
+          api(`/projects/${id}/refs`),
+          api(`/projects/${id}/notes`),
+          api(`/projects/${id}/files`),
+          api(`/projects/${id}/versions`),
+          api(`/projects/${id}/outline`),
+        ])
+        if (disposed) return
+        S.project = pr.project
+        S.stats = pr.stats
+        S.refs = refs.refs || []
+        S.notes = notes.notes || []
+        S.files = files.files || []
+        S.versions = versions.versions || []
+        S.outline = outline.chapters || []
+        S.view = 'project'
+        S.loadingProject = false
+        S.collapsed = {}
+        S.preview = null
+        S.run = null
+        S.sel = null
+        S.saveState = 'saved'
+        S.lastSavedAt = S.project.updatedAt || null
+        if (S.project.model && S.project.model.provider && S.project.model.model) {
+          S.model = { ...S.project.model }
+          try { localStorage.setItem(MODEL_KEY, JSON.stringify(S.model)) } catch { /* ignore */ }
+        }
+        const flat = flatten(S.outline)
+        S.selectedChapterId = flat.length ? flat[0].node.id : null
+        render()
+      } catch (e) {
+        S.loadingProject = false
+        S.view = 'home'
+        render()
+        toast('打开项目失败：' + e.message, 'err')
+      }
+    }
+
+    function backHome() {
+      flushSave()
+      S.view = 'home'
+      S.project = null
+      S.preview = null
+      S.run = null
+      S.sel = null
+      render()
+      loadProjects()
+    }
+
+    /* ───────────────────────── actions: projects ───────────────────────── */
+
+    function openNewProjectModal() {
+      const nameInput = h('input', { class: 'wd-input', placeholder: '例如：英语抗战小说研究', style: { width: '100%' } })
+      const styleSel = h('select', { class: 'wd-select', style: { width: '100%' } },
+        h('option', { value: 'gb7714' }, 'GB/T 7714-2015（顺序编码制）'),
+        h('option', { value: 'apa' }, 'APA 7'),
+      )
+      const subChk = h('input', { type: 'checkbox' })
+      const errBox = h('div', { class: 'wd-err-text', style: { marginTop: '8px' } })
+      let mode = 'new'
+      const radioNew = h('input', { type: 'radio', name: 'wd-zmode', checked: true })
+      const radioOld = h('input', { type: 'radio', name: 'wd-zmode' })
+      const existingSelect = h('select', { class: 'wd-select', style: { width: '100%' } },
+        h('option', { value: '' }, '加载 Zotero 集合中…'))
+      const existingWrap = h('div', { style: { display: 'none', marginTop: '6px' } },
+        h('div', { class: 'wd-form-hint', style: { marginBottom: '4px' } }, '绑定 Zotero 中已有的集合（不新建集合）'),
+        existingSelect,
+      )
+      radioNew.addEventListener('change', () => { if (radioNew.checked) { mode = 'new'; existingWrap.style.display = 'none' } })
+      radioOld.addEventListener('change', () => {
+        if (radioOld.checked) {
+          mode = 'existing'
+          existingWrap.style.display = 'block'
+          ensureCollections(existingSelect)
+        }
+      })
+
+      const createBtn = h('button', { class: 'wd-btn wd-btn-primary' }, '创建项目')
+      createBtn.addEventListener('click', async () => {
+        const name = nameInput.value.trim()
+        if (!name) { errBox.textContent = '请填写项目名称'; nameInput.focus(); return }
+        const zBody = { mode, includeSubcollections: subChk.checked }
+        if (mode === 'existing') {
+          if (!existingSelect.value) { errBox.textContent = '请选择一个 Zotero 集合'; return }
+          zBody.collectionKey = existingSelect.value
+        }
+        createBtn.disabled = true
+        createBtn.textContent = mode === 'new' ? '正在创建 Zotero 集合并同步文献…' : '正在创建项目并同步文献…'
+        errBox.textContent = ''
+        try {
+          const r = await api('/projects', { method: 'POST', body: { name, citationStyle: styleSel.value, zotero: zBody, model: S.model } })
+          closeModal(true)
+          S.projects = (await api('/projects')).projects || []
+          await selectProject(r.project.id)
+          if (r.warning) toast(r.warning, 'warn')
+          else toast(`已创建项目，并同步 ${r.refs?.length || 0} 条文献`)
+        } catch (e) {
+          errBox.textContent = e.message
+          createBtn.disabled = false
+          createBtn.textContent = '创建项目'
+        }
+      })
+
+      showModal({
+        title: '新建写作项目',
+        width: 540,
+        content: h('div', null,
+          h('div', { class: 'wd-form-row' },
+            h('label', null, '项目名称'),
+            nameInput,
+          ),
+          h('div', { class: 'wd-form-row' },
+            h('label', null, 'Zotero 文献集合'),
+            h('label', { class: 'wd-radio-row' }, radioNew, h('span', null, '自动新建集合：在 Zotero 的「写作项目」下新建同名文件夹')),
+            existingWrap,
+            h('label', { class: 'wd-radio-row' }, radioOld, h('span', null, '绑定已有的 Zotero 集合')),
+            h('label', { class: 'wd-radio-row' }, subChk, h('span', null, '包含子集合中的文献')),
+            h('div', { class: 'wd-form-hint' }, '项目与 Zotero 集合一一对应；文献池来自该集合，插件不会改动 Zotero 中的文献内容。'),
+          ),
+          h('div', { class: 'wd-form-row' },
+            h('label', null, '默认引用样式（之后可随时切换）'),
+            styleSel,
+          ),
+          errBox,
+        ),
+        footer: [
+          h('button', { class: 'wd-btn', onClick: () => closeModal() }, '取消'),
+          createBtn,
+        ],
+      })
+      setTimeout(() => nameInput.focus(), 30)
+    }
+
+    async function ensureCollections(selectEl) {
+      if (!S.zoteroCollections) {
+        try {
+          const r = await api('/zotero/collections')
+          S.zoteroCollections = r.collections || []
+        } catch (e) {
+          if (selectEl) selectEl.innerHTML = `<option value="">加载失败：${escapeText(e.message)}</option>`
+          return
+        }
+      }
+      if (selectEl) {
+        selectEl.innerHTML = ''
+        selectEl.appendChild(h('option', { value: '' }, '请选择 Zotero 集合…'))
+        for (const c of S.zoteroCollections) {
+          selectEl.appendChild(h('option', { value: c.key }, c.path))
+        }
+      }
+    }
+
+    function escapeText(s) {
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    }
+
+    function openProjectSettings() {
+      if (!S.project) return
+      const nameInput = h('input', { class: 'wd-input', value: S.project.name, style: { width: '100%' } })
+      const includeChk = h('input', { type: 'checkbox', checked: !!S.project.zotero?.includeSubcollections })
+      const styleSel = h('select', { class: 'wd-select' },
+        h('option', { value: 'gb7714' }, 'GB/T 7714-2015（顺序编码制）'),
+        h('option', { value: 'apa' }, 'APA 7'),
+      )
+      styleSel.value = S.project.citationStyle || 'gb7714'
+      const status = h('div', { class: 'wd-form-hint' })
+      showModal({
+        title: '项目设置',
+        width: 520,
+        content: h('div', null,
+          h('div', { class: 'wd-form-row' }, h('label', null, '项目名称'), nameInput),
+          h('div', { class: 'wd-form-row' }, h('label', null, '默认引用样式'), styleSel),
+          h('div', { class: 'wd-form-row' },
+            h('label', { class: 'wd-radio-row' }, includeChk, h('span', null, '同步时包含 Zotero 子集合中的文献')),
+            h('div', { class: 'wd-form-hint' }, `Zotero 集合键：${S.project.zotero?.collectionKey || '—'}（文库 ${S.project.zotero?.libraryID ?? '—'}）`),
+          ),
+          status,
+        ),
+        footer: [
+          h('button', { class: 'wd-btn wd-btn-danger', style: { marginRight: 'auto' }, onClick: async () => {
+            const ok = await confirmDialog({ title: '删除项目', message: `确定删除项目「${S.project.name}」吗？\n将删除本插件保存的本地数据（大纲、笔记、资料、版本），但不会删除 Zotero 中的集合。`, confirmText: '删除项目', danger: true })
+            if (!ok) return
+            try {
+              await api(`/projects/${S.project.id}`, { method: 'DELETE' })
+              closeModal(true)
+              backHome()
+              toast('项目已删除')
+            } catch (e) { status.textContent = e.message; status.className = 'wd-err-text' }
+          } }, '删除项目'),
+          h('button', { class: 'wd-btn', onClick: async () => {
+            status.textContent = '正在同步 Zotero 文献…'; status.className = 'wd-form-hint'
+            try {
+              const r = await api(`/projects/${S.project.id}/sync`, { method: 'POST', body: {} })
+              S.refs = r.refs || []
+              S.project.lastSyncAt = r.lastSyncAt
+              status.textContent = `已同步 ${r.count} 条文献`
+              render()
+            } catch (e) { status.textContent = '同步失败：' + e.message; status.className = 'wd-err-text' }
+          } }, '立即同步文献'),
+          h('button', { class: 'wd-btn wd-btn-primary', onClick: async () => {
+            try {
+              const body = { name: nameInput.value.trim() || S.project.name, includeSubcollections: includeChk.checked, citationStyle: styleSel.value }
+              const r = await api(`/projects/${S.project.id}`, { method: 'PATCH', body })
+              S.project = r.project
+              S.stats = r.stats || S.stats
+              closeModal(true)
+              render()
+              toast('已保存项目设置')
+            } catch (e) { status.textContent = e.message; status.className = 'wd-err-text' }
+          } }, '保存'),
+        ],
+      })
+    }
+
+    /* ───────────────────────── actions: notes ───────────────────────── */
+
+    function openNoteModal(noteId) {
+      if (!S.project) return
+      const note = noteId ? S.notes.find(n => n.id === noteId) : null
+      const titleInput = h('input', { class: 'wd-input', value: note ? note.title : '', placeholder: '笔记标题', style: { width: '100%' } })
+      const tagsInput = h('input', { class: 'wd-input', value: note ? (note.tags || []).join(', ') : '', placeholder: '标签（用逗号分隔，可留空）', style: { width: '100%' } })
+      const contentArea = h('textarea', { class: 'wd-textarea', rows: 16, placeholder: 'Markdown 笔记内容…', style: { width: '100%', minHeight: '38vh' } })
+      contentArea.value = note ? note.content : ''
+      const status = h('span', { class: 'wd-form-hint' })
+      if (note && note.source) {
+        const desc = note.source.kind === 'zotero-annotation'
+          ? `来自 Zotero 批注（条目 ${note.source.itemKey}${note.source.page ? '，第 ' + note.source.page + ' 页' : ''}）`
+          : note.source.kind === 'zotero-note' ? `来自 Zotero 笔记（条目 ${note.source.itemKey}）` : ''
+        status.textContent = desc + '；重新导入 Zotero 批注时，未手动修改的内容可能与 Zotero 同步。'
+      }
+      const saveBtn = h('button', { class: 'wd-btn wd-btn-primary' }, note ? '保存' : '创建笔记')
+      saveBtn.addEventListener('click', async () => {
+        const payload = {
+          title: titleInput.value.trim() || '未命名笔记',
+          content: contentArea.value,
+          tags: tagsInput.value.split(/[,，]/).map(s => s.trim()).filter(Boolean),
+        }
+        saveBtn.disabled = true
+        try {
+          if (note) {
+            const r = await api(`/projects/${S.project.id}/notes/${note.id}`, { method: 'PUT', body: payload })
+            const idx = S.notes.findIndex(n => n.id === note.id)
+            if (idx >= 0) S.notes[idx] = r.note
+          } else {
+            const r = await api(`/projects/${S.project.id}/notes`, { method: 'POST', body: payload })
+            S.notes.push(r.note)
+          }
+          closeModal(true)
+          render()
+          toast(note ? '笔记已保存' : '笔记已创建')
+        } catch (e) { status.textContent = e.message; status.className = 'wd-err-text'; saveBtn.disabled = false }
+      })
+      const footer = []
+      if (note) {
+        footer.push(h('button', { class: 'wd-btn wd-btn-danger', style: { marginRight: 'auto' }, onClick: async () => {
+          const ok = await confirmDialog({ title: '删除笔记', message: `确定删除笔记「${note.title}」吗？关联它的章节将自动解除关联。`, confirmText: '删除', danger: true })
+          if (!ok) return
+          try {
+            await api(`/projects/${S.project.id}/notes/${note.id}`, { method: 'DELETE' })
+            S.notes = S.notes.filter(n => n.id !== note.id)
+            for (const { node } of flatten(S.outline)) node.noteIds = (node.noteIds || []).filter(x => x !== note.id)
+            closeModal(true)
+            render()
+            toast('笔记已删除')
+          } catch (e) { status.textContent = e.message; status.className = 'wd-err-text' }
+        } }, '删除'))
+      }
+      footer.push(h('button', { class: 'wd-btn', onClick: () => closeModal() }, '取消'), saveBtn)
+      showModal({
+        title: note ? '编辑笔记' : '新建笔记',
+        width: 680,
+        content: h('div', null,
+          h('div', { class: 'wd-form-row' }, h('label', null, '标题'), titleInput),
+          h('div', { class: 'wd-form-row' }, h('label', null, '标签'), tagsInput),
+          h('div', { class: 'wd-form-row' }, h('label', null, '内容（Markdown）'), contentArea),
+          status,
+        ),
+        footer,
+      })
+      setTimeout(() => titleInput.focus(), 30)
+    }
+
+    async function importZoteroNotes() {
+      if (!S.project) return
+      if (S._importingNotes) return
+      S._importingNotes = true
+      toast('正在从 Zotero 导入阅读笔记与批注…')
+      try {
+        const r = await api(`/projects/${S.project.id}/notes/import-zotero`, { method: 'POST', body: {} })
+        S.notes = r.notes || S.notes
+        S.leftTab = 'notes'
+        render()
+        toast(r.added || r.updated ? `已导入 Zotero 批注：新增 ${r.added} 条，更新 ${r.updated} 条` : '没有找到可导入的 Zotero 批注（仅导入有文字或评论的批注）')
+      } catch (e) { toast('导入失败：' + e.message, 'err') } finally { S._importingNotes = false }
+    }
+
+    /* ───────────────────────── actions: files ───────────────────────── */
+
+    function pickFiles() {
+      const input = h('input', { type: 'file', multiple: true, style: { display: 'none' }, accept: '.docx,.txt,.md,.markdown,image/*' })
+      document.body.appendChild(input)
+      input.addEventListener('change', async () => {
+        const list = [...input.files]
+        input.remove()
+        for (const f of list) await uploadFile(f)
+        render()
+      })
+      input.click()
+    }
+
+    function readFileBase64(file) {
+      return new Promise((resolve, reject) => {
+        const fr = new FileReader()
+        fr.onload = () => {
+          const s = String(fr.result || '')
+          const i = s.indexOf(',')
+          resolve(i >= 0 ? s.slice(i + 1) : s)
+        }
+        fr.onerror = () => reject(new Error('读取文件失败'))
+        fr.readAsDataURL(file)
+      })
+    }
+
+    async function uploadFile(file) {
+      if (!S.project) return
+      try {
+        if (file.size > 25 * 1024 * 1024) throw new Error('单个文件不能超过 25MB')
+        const dataBase64 = await readFileBase64(file)
+        const r = await api(`/projects/${S.project.id}/files`, { method: 'POST', body: { name: file.name, mime: file.type || '', dataBase64 } })
+        S.files.push(r.file)
+        toast(`已添加资料：${file.name}${r.file.hasText ? '（已提取文字）' : ''}`)
+      } catch (e) {
+        toast(`添加资料失败（${file.name}）：${e.message}`, 'err')
+      }
+    }
+
+    function openFileModal(fileId) {
+      const file = S.files.find(f => f.id === fileId)
+      if (!file) return
+      const body = h('div', null)
+      const status = h('span', { class: 'wd-form-hint' })
+      if (file.kind === 'image') {
+        const wrap = h('div', { class: 'wd-imgwrap' }, '加载图片中…')
+        body.appendChild(wrap)
+        api(`/projects/${file.id ? S.project.id : S.project.id}/files/${file.id}/raw`, { raw: true })
+          .then(res => res.blob())
+          .then(blob => {
+            const url = URL.createObjectURL(blob)
+            wrap.innerHTML = ''
+            wrap.appendChild(h('img', { src: url, alt: file.name }))
+          })
+          .catch(e => { wrap.textContent = '图片加载失败：' + e.message })
+      } else {
+        body.appendChild(h('div', { class: 'wd-form-hint', style: { marginBottom: '6px' } },
+          file.hasText || file.text ? `已提取的可编辑文字（${fmtSize(file.size)}）—— 可用于导入大纲或复制片段到笔记：` : `文件类型：${file.kind}（未提取文字）`))
+        const pre = h('pre', { class: 'wd-filepre' }, file.text || '（无文字内容）')
+        body.appendChild(pre)
+        if (!file.text && file.id) {
+          api(`/projects/${S.project.id}/files/${file.id}/raw`, { raw: true }).then(r => r.text()).then(t => { pre.textContent = t || '（无文字内容）' }).catch(() => {})
+        }
+      }
+      const canOutline = file.kind === 'docx' || file.kind === 'markdown' || file.kind === 'txt'
+      const footer = [
+        h('button', { class: 'wd-btn wd-btn-danger', style: { marginRight: 'auto' }, onClick: async () => {
+          const ok = await confirmDialog({ title: '删除资料', message: `确定删除资料「${file.name}」吗？`, confirmText: '删除', danger: true })
+          if (!ok) return
+          try {
+            await api(`/projects/${S.project.id}/files/${file.id}`, { method: 'DELETE' })
+            S.files = S.files.filter(f => f.id !== file.id)
+            for (const { node } of flatten(S.outline)) node.fileIds = (node.fileIds || []).filter(x => x !== file.id)
+            closeModal(true)
+            render()
+            toast('资料已删除')
+          } catch (e) { status.textContent = e.message; status.className = 'wd-err-text' }
+        } }, '删除'),
+        status,
+        canOutline ? h('button', { class: 'wd-btn', onClick: async () => {
+          try {
+            const r = await api(`/projects/${S.project.id}/outline/import`, { method: 'POST', body: { fileId: file.id, mode: S.outline.length ? 'append' : 'replace' } })
+            S.outline = r.chapters
+            closeModal(true)
+            render()
+            toast(`已从资料导入 ${r.imported} 个章节`)
+          } catch (e) { status.textContent = e.message; status.className = 'wd-err-text' }
+        } }, '导入为章节大纲') : null,
+        h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭'),
+      ]
+      showModal({ title: file.name, width: 720, content: body, footer })
+    }
+
+    /* ───────────────────────── actions: refs ───────────────────────── */
+
+    function openRefModal(refKey) {
+      const ref = S.refs.find(r => r.key === refKey)
+      if (!ref) return
+      const authors = (ref.creators || []).map(c => (c.lastName && c.firstName ? `${c.lastName} ${c.firstName}` : c.lastName || c.name || c.firstName || '')).filter(Boolean).join('; ')
+      const row = (k, v) => (v ? h('div', { class: 'row' }, h('span', { class: 'k' }, k), String(v)) : null)
+      showModal({
+        title: '文献详情',
+        width: 620,
+        content: h('div', { class: 'wd-refdetail' },
+          row('标题：', ref.title),
+          row('作者：', authors),
+          row('年份：', ref.date),
+          row('来源：', ref.publication || ref.publisher),
+          row('卷期页：', [ref.volume, ref.issue, ref.pages].filter(Boolean).join(' / ')),
+          row('类型：', ref.itemType),
+          row('DOI：', ref.DOI),
+          row('Zotero 键：', ref.key),
+          row('标签：', (ref.tags || []).join('；')),
+          ref.abstractNote ? h('div', { class: 'row', style: { marginTop: '8px' } }, h('span', { class: 'k' }, '摘要：'), h('div', null, ref.abstractNote)) : null,
+        ),
+        footer: [h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭')],
+      })
+    }
+
+    async function syncRefsFromZotero() {
+      if (!S.project || S._syncingRefs) return
+      S._syncingRefs = true
+      toast('正在同步 Zotero 文献…')
+      try {
+        const r = await api(`/projects/${S.project.id}/sync`, { method: 'POST', body: {} })
+        S.refs = r.refs || []
+        S.project.lastSyncAt = r.lastSyncAt
+        render()
+        toast(`已同步 ${r.count} 条文献`)
+      } catch (e) { toast('同步失败：' + e.message, 'err') } finally { S._syncingRefs = false }
+    }
+
+    /* ───────────────────────── actions: outline ───────────────────────── */
+
+    function addChapter(parentId = null) {
+      if (!S.project) return
+      const node = newChapter('新章节')
+      if (parentId) {
+        const hit = findChapter(S.outline, parentId)
+        if (!hit) return
+        hit.node.children = hit.node.children || []
+        hit.node.children.push(node)
+        S.collapsed[parentId] = false
+      } else {
+        S.outline.push(node)
+      }
+      S.selectedChapterId = node.id
+      S.preview = null
+      scheduleSave()
+      render()
+      setTimeout(() => { const inp = document.querySelector('.wd-chapter-title'); if (inp) { inp.focus(); inp.select() } }, 40)
+    }
+
+    function deleteChapter(chapterId) {
+      const hit = findChapter(S.outline, chapterId)
+      if (!hit) return
+      confirmDialog({ title: '删除章节', message: `确定删除章节「${hit.node.title}」${hit.node.children?.length ? `及其 ${hit.node.children.length} 个子章节` : ''}吗？\n（该操作会随自动保存生效；需要找回时可从历史版本恢复）`, confirmText: '删除', danger: true }).then(ok => {
+        if (!ok) return
+        const again = findChapter(S.outline, chapterId)
+        if (!again) return
+        again.siblings.splice(again.index, 1)
+        if (S.selectedChapterId === chapterId) {
+          const flat = flatten(S.outline)
+          S.selectedChapterId = flat.length ? flat[0].node.id : null
+        }
+        if (S.preview && S.preview.chapterId === chapterId) S.preview = null
+        scheduleSave()
+        render()
+      })
+    }
+
+    function moveChapter(chapterId, dir) {
+      const hit = findChapter(S.outline, chapterId)
+      if (!hit) return
+      const j = hit.index + dir
+      if (j < 0 || j >= hit.siblings.length) return
+      const arr = hit.siblings
+      ;[arr[hit.index], arr[j]] = [arr[j], arr[hit.index]]
+      scheduleSave()
+      render()
+    }
+
+    function openImportOutlineModal() {
+      const ta = h('textarea', { class: 'wd-textarea', rows: 10, placeholder: '# 一级标题\n## 1.1 二级标题\n# 下一章…', style: { width: '100%' } })
+      const modeSel = h('select', { class: 'wd-select' }, h('option', { value: 'replace' }, '替换现有大纲'), h('option', { value: 'append' }, '追加到现有大纲末尾'))
+      const fileSel = h('select', { class: 'wd-select' }, h('option', { value: '' }, '（或选择已上传的资料文件）'))
+      for (const f of S.files) {
+        if (f.kind === 'docx' || f.kind === 'markdown' || f.kind === 'txt') fileSel.appendChild(h('option', { value: f.id }, f.name))
+      }
+      const status = h('div', { class: 'wd-form-hint' })
+      const okBtn = h('button', { class: 'wd-btn wd-btn-primary' }, '导入大纲')
+      okBtn.addEventListener('click', async () => {
+        const body = { mode: modeSel.value }
+        if (fileSel.value) body.fileId = fileSel.value
+        else {
+          if (!ta.value.trim()) { status.textContent = '请粘贴 Markdown 标题，或选择一个资料文件'; status.className = 'wd-err-text'; return }
+          body.markdown = ta.value
+        }
+        okBtn.disabled = true
+        try {
+          const r = await api(`/projects/${S.project.id}/outline/import`, { method: 'POST', body })
+          S.outline = r.chapters
+          closeModal(true)
+          if (!S.selectedChapterId || !findChapter(S.outline, S.selectedChapterId)) {
+            const flat = flatten(S.outline)
+            S.selectedChapterId = flat.length ? flat[0].node.id : null
+          }
+          scheduleSave()
+          render()
+          toast(`已导入 ${r.imported} 个章节（标题按 # 层级生成）`)
+        } catch (e) { status.textContent = e.message; status.className = 'wd-err-text'; okBtn.disabled = false }
+      })
+      showModal({
+        title: '导入大纲',
+        width: 620,
+        content: h('div', null,
+          h('div', { class: 'wd-form-row' }, h('label', null, 'Markdown 标题文本'), ta,
+            h('div', { class: 'wd-form-hint' }, '以「# 」开头的行会生成对应层级的章节。Word 文档需在 Word 中应用「标题 1/2/3」样式后上传，再在这里选择该文件。')),
+          h('div', { class: 'wd-form-row' }, h('label', null, '已有资料文件（Word / Markdown / txt）'), fileSel),
+          h('div', { class: 'wd-form-row' }, h('label', null, '导入方式'), modeSel),
+          status,
+        ),
+        footer: [h('button', { class: 'wd-btn', onClick: () => closeModal() }, '取消'), okBtn],
+      })
+    }
+
+    async function aiSuggestOutline() {
+      if (!S.project) return
+      if (!requireModel()) return
+      const instruction = await promptDialog({
+        title: 'AI 建议大纲',
+        label: '补充要求（可选）：例如研究对象、章节数量、目标读者、需要涵盖的章节…',
+        placeholder: '例如：写一本关于《射雕英雄传》英译本引语翻译策略的专著大纲，分 8 章，每章目标 3000 字',
+        quick: ['按学术专著体例，8–10 章，每章目标 3000 字', '按期刊论文体例：引言、文献综述、研究方法、分析、结论', '突出理论框架与案例分析两大部分'],
+        confirmText: '生成建议',
+      })
+      if (instruction === null) return
+      toast('AI 正在生成大纲建议…')
+      try {
+        const r = await api(`/projects/${S.project.id}/outline/suggest`, { method: 'POST', body: { provider: S.model.provider, model: S.model.model, instruction } })
+        openSuggestPreview(r.chapters)
+      } catch (e) { toast('生成大纲建议失败：' + e.message, 'err') }
+    }
+
+    function openSuggestPreview(chapters) {
+      const renderTree = (nodes, depth = 0) => h('div', { style: { marginLeft: depth * 14 + 'px' } }, nodes.map(n =>
+        h('div', { style: { padding: '3px 0' } },
+          h('div', { style: { fontWeight: depth === 0 ? 600 : 500 } }, `${'· '.repeat(Math.min(depth, 2))}${n.title}`, n.targetWords ? h('span', { class: 'wd-badge', style: { marginLeft: '6px' } }, `目标 ${n.targetWords} 字`) : null),
+          n.requirement ? h('div', { class: 'wd-faint', style: { fontSize: '11.5px', marginLeft: '10px' } }, n.requirement) : null,
+          n.children?.length ? renderTree(n.children, depth + 1) : null,
+        )))
+      const modeSel = h('select', { class: 'wd-select' }, h('option', { value: 'replace' }, '替换现有大纲'), h('option', { value: 'append' }, '追加到现有大纲末尾'))
+      const body = h('div', null,
+        h('div', { class: 'wd-form-hint', style: { marginBottom: '6px' } }, '这是 AI 建议的大纲，尚未应用。确认后才会写入你的大纲：'),
+        h('div', { style: { border: '1px solid var(--wd-border-soft)', borderRadius: '8px', padding: '8px 10px', maxHeight: '46vh', overflow: 'auto' } }, renderTree(chapters)),
+        h('div', { class: 'wd-form-row', style: { marginTop: '10px' } }, h('label', null, '应用方式'), modeSel),
+      )
+      showModal({
+        title: 'AI 大纲建议预览',
+        width: 660,
+        content: body,
+        footer: [
+          h('button', { class: 'wd-btn', onClick: () => closeModal() }, '放弃'),
+          h('button', { class: 'wd-btn wd-btn-primary', onClick: () => {
+            const next = modeSel.value === 'append' ? [...S.outline, ...chapters] : chapters
+            S.outline = next
+            const flat = flatten(S.outline)
+            if (!S.selectedChapterId || !findChapter(S.outline, S.selectedChapterId)) S.selectedChapterId = flat.length ? flat[0].node.id : null
+            scheduleSave()
+            closeModal(true)
+            render()
+            toast('已应用 AI 大纲')
+          } }, '应用为我的大纲'),
+        ],
+      })
+    }
+
+    /* ───────────────────────── actions: chapter links & refs ───────────────────────── */
+
+    function openLinksModal(kind) {
+      const hit = findChapter(S.outline, S.selectedChapterId)
+      if (!hit) return
+      const chapter = hit.node
+      const filter = h('input', { class: 'wd-input', placeholder: '筛选…', style: { width: '100%', marginBottom: '6px' } })
+      const listEl = h('div', { class: 'wd-note-list' })
+      const key = kind === 'note' ? 'noteIds' : 'fileIds'
+      const selected = new Set(chapter[key] || [])
+      const items = kind === 'note' ? S.notes : S.files
+      const itemId = n => n.id
+      const renderList = () => {
+        listEl.innerHTML = ''
+        const q = filter.value.trim().toLowerCase()
+        const shown = items.filter(it => !q || (it.title || it.name || '').toLowerCase().includes(q))
+        if (!shown.length) { listEl.appendChild(h('div', { class: 'wd-empty' }, kind === 'note' ? '还没有笔记。可在左栏「笔记」中新建或从 Zotero 导入。' : '还没有资料。可在左栏「资料」中上传 Word / txt / 图片。')); return }
+        for (const it of shown) {
+          const cb = h('input', { type: 'checkbox', checked: selected.has(itemId(it)) })
+          cb.addEventListener('change', () => { if (cb.checked) selected.add(itemId(it)); else selected.delete(itemId(it)) })
+          listEl.appendChild(h('label', { class: 'wd-check-row' },
+            cb,
+            h('span', null,
+              h('span', null, kind === 'note' ? (it.title || '未命名笔记') : it.name),
+              h('span', { class: 'wd-faint', style: { marginLeft: '6px', fontSize: '11px' } }, kind === 'note' ? (it.kind === 'zotero-annotation' ? 'Zotero 批注' : it.kind === 'zotero-note' ? 'Zotero 笔记' : '笔记') : (it.kind.toUpperCase())),
+            )))
+        }
+      }
+      filter.addEventListener('input', renderList)
+      renderList()
+      showModal({
+        title: kind === 'note' ? '关联笔记到本章' : '关联资料到本章',
+        width: 560,
+        content: h('div', null, h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, 'AI 生成这一章时会参考已关联的笔记/资料；关联只影响本章，不会修改原始内容。'), filter, listEl),
+        footer: [
+          h('button', { class: 'wd-btn', onClick: () => closeModal() }, '取消'),
+          h('button', { class: 'wd-btn wd-btn-primary', onClick: () => {
+            chapter[key] = [...selected]
+            scheduleSave()
+            closeModal(true)
+            render()
+          } }, '确定'),
+        ],
+      })
+    }
+
+    function openRefPickerModal() {
+      const hit = findChapter(S.outline, S.selectedChapterId)
+      if (!hit) return
+      const chapter = hit.node
+      const filter = h('input', { class: 'wd-input', placeholder: '筛选文献（标题 / 作者 / 年份）…', style: { width: '100%', marginBottom: '6px' } })
+      const listEl = h('div', { class: 'wd-note-list', style: { maxHeight: '46vh' } })
+      const selected = new Set(chapter.refKeys || [])
+      const renderList = () => {
+        listEl.innerHTML = ''
+        const q = filter.value.trim().toLowerCase()
+        const shown = S.refs.filter(r => {
+          if (!q) return true
+          const authors = (r.creators || []).map(c => c.lastName || '').join(' ')
+          return `${r.title} ${authors} ${r.date} ${r.publication}`.toLowerCase().includes(q)
+        })
+        if (!shown.length) { listEl.appendChild(h('div', { class: 'wd-empty' }, S.refs.length ? '没有匹配的文献' : '项目文献池为空。可在左栏「文献」中点击「同步 Zotero 文献」。')); return }
+        for (const r of shown) {
+          const cb = h('input', { type: 'checkbox', checked: selected.has(r.key) })
+          cb.addEventListener('change', () => { if (cb.checked) selected.add(r.key); else selected.delete(r.key) })
+          const authors = (r.creators || []).map(c => (c.lastName || c.name || c.firstName || '')).filter(Boolean).slice(0, 3).join(', ')
+          listEl.appendChild(h('label', { class: 'wd-check-row' }, cb,
+            h('span', null,
+              h('span', null, r.title || r.key),
+              h('div', { class: 'wd-faint', style: { fontSize: '11.5px' } }, `${authors || '佚名'} · ${r.date || 'n.d.'} · ${r.itemType || ''} · ${r.key}`),
+            )))
+        }
+      }
+      filter.addEventListener('input', renderList)
+      renderList()
+      showModal({
+        title: '为本章分配参考文献（来自 Zotero 集合）',
+        width: 640,
+        content: h('div', null,
+          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, 'AI 生成本章时只能引用这里勾选的文献（且必须是项目 Zotero 集合内的真实条目）。不勾选任何文献时，可使用项目文献池中的全部文献。'),
+          filter, listEl),
+        footer: [
+          h('button', { class: 'wd-btn', onClick: () => closeModal() }, '取消'),
+          h('button', { class: 'wd-btn wd-btn-primary', onClick: () => {
+            chapter.refKeys = [...selected]
+            scheduleSave()
+            closeModal(true)
+            render()
+          } }, '确定'),
+        ],
+      })
+    }
+
+    /* ───────────────────────── actions: AI generate / revise ───────────────────────── */
+
+    function updatePreviewText() {
+      const el = els.previewText
+      if (!el || !S.preview) return
+      el.textContent = S.preview.text || ''
+      el.parentElement.scrollTop = el.parentElement.scrollHeight
+      if (els.previewCount) els.previewCount.textContent = `${countWords(S.preview.text)} 字`
+    }
+
+    async function startGenerate(chapterId) {
+      if (!S.project || !requireModel()) return null
+      if (S.preview && S.preview.streaming) { toast('已有生成任务正在进行，请稍候或先停止', 'warn'); return null }
+      const hit = findChapter(S.outline, chapterId)
+      if (!hit) return null
+      if (hit.node.draft && hit.node.draft.trim()) {
+        const ok = await confirmDialog({ title: 'AI 生成本节初稿', message: `本章已有 ${countWords(hit.node.draft)} 字草稿。\n生成的内容会先显示在预览区，不会直接覆盖现有草稿；你需要点击「应用到本章草稿」才会替换。`, confirmText: '开始生成' })
+        if (!ok) return null
+      }
+      S.preview = { kind: 'generate', chapterId, chapterTitle: hit.node.title, text: '', streaming: true, error: null, issues: [], wordCount: 0 }
+      S.abort = new AbortController()
+      render()
+      try {
+        const res = await fetch(BASE + `/projects/${S.project.id}/chapters/${chapterId}/generate`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ provider: S.model.provider, model: S.model.model }),
+          signal: S.abort.signal,
+          credentials: 'same-origin',
+        })
+        if (!res.ok || !res.body) {
+          let msg = ''
+          try { const j = await res.json(); msg = j.error || '' } catch { /* ignore */ }
+          throw new Error(msg || `生成失败（HTTP ${res.status}）`)
+        }
+        const reader = res.body.getReader()
+        const dec = new TextDecoder()
+        let buf = ''
+        let final = null
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
+          buf += dec.decode(value, { stream: true })
+          let idx
+          while ((idx = buf.indexOf('\n\n')) >= 0) {
+            const frame = buf.slice(0, idx)
+            buf = buf.slice(idx + 2)
+            for (const line of frame.split('\n')) {
+              if (!line.startsWith('data:')) continue
+              let evt
+              try { evt = JSON.parse(line.slice(5).trim()) } catch { continue }
+              if (evt.type === 'delta') {
+                if (!S.preview) return null
+                S.preview.text += evt.text || ''
+                updatePreviewText()
+              } else if (evt.type === 'done') {
+                final = evt
+              } else if (evt.type === 'error') {
+                throw new Error(evt.message || '模型生成失败')
+              }
+            }
+          }
+        }
+        if (!S.preview) return null
+        S.preview.streaming = false
+        if (final) {
+          S.preview.text = final.text ?? S.preview.text
+          S.preview.issues = final.issues || []
+          S.preview.wordCount = final.wordCount ?? countWords(S.preview.text)
+        }
+        render()
+        return S.preview.text || ''
+      } catch (e) {
+        if (!S.preview) return null
+        S.preview.streaming = false
+        if (e && e.name === 'AbortError') {
+          S.preview.aborted = true
+          render()
+          return S.preview.text || ''
+        }
+        S.preview.error = e?.message || String(e)
+        render()
+        return null
+      } finally {
+        S.abort = null
+      }
+    }
+
+    function stopGeneration() {
+      if (S.run) S.run.running = false
+      if (S.abort) {
+        try { S.abort.abort() } catch { /* ignore */ }
+      }
+    }
+
+    async function reviseSelection() {
+      if (!S.project || !requireModel()) return
+      if (S.preview && S.preview.streaming) { toast('请等待当前生成完成', 'warn'); return }
+      const sel = S.sel
+      if (!sel || sel.chapterId !== S.selectedChapterId || !sel.text || !sel.text.trim()) {
+        toast('请先在草稿中选中要修改的文字', 'warn')
+        return
+      }
+      const instruction = await promptDialog({
+        title: 'AI 修订选中文字',
+        label: `修改要求（已选中 ${sel.text.length} 个字符）`,
+        placeholder: '例如：改得更学术严谨、精简 30%、补一句过渡……',
+        quick: ['改得更学术严谨', '精简，压缩约 30%', '补一句承上启下的过渡', '扩写，补充论证细节', '改为更通顺的书面表达'],
+        confirmText: '开始修订',
+      })
+      if (instruction === null) return
+      if (!instruction.trim()) { toast('请填写修改要求', 'warn'); return }
+      const hit = findChapter(S.outline, sel.chapterId)
+      if (!hit) return
+      S.preview = {
+        kind: 'revise', chapterId: sel.chapterId, chapterTitle: hit.node.title,
+        streaming: true, error: null, text: '',
+        selection: sel.text, start: sel.start, end: sel.end, draftAtRequest: sel.draft, instruction: instruction.trim(),
+      }
+      render()
+      try {
+        const data = await api(`/projects/${S.project.id}/revise`, {
+          method: 'POST',
+          body: {
+            provider: S.model.provider, model: S.model.model,
+            selection: sel.text, instruction: instruction.trim(),
+            chapterTitle: hit.node.title,
+            contextBefore: sel.draft.slice(Math.max(0, sel.start - 400), sel.start),
+            contextAfter: sel.draft.slice(sel.end, sel.end + 200),
+          },
+        })
+        if (!S.preview) return
+        S.preview.text = data.text || ''
+        S.preview.streaming = false
+        render()
+      } catch (e) {
+        if (!S.preview) return
+        S.preview.streaming = false
+        S.preview.error = e.message || String(e)
+        render()
+      }
+    }
+
+    async function applyPreview() {
+      const p = S.preview
+      if (!p || p.streaming || !p.text) return
+      const hit = findChapter(S.outline, p.chapterId)
+      if (!hit) { toast('章节已不存在', 'err'); S.preview = null; render(); return }
+      try {
+        await flushSave()
+      } catch { /* ignore */ }
+      try {
+        if (p.kind === 'generate') {
+          const hadContent = String(hit.node.draft || '').trim().length > 0
+          if (hadContent) {
+            const r = await api(`/projects/${S.project.id}/versions`, { method: 'POST', body: { reason: 'before-generate' } })
+            S.versions = r.versions || S.versions
+          }
+          hit.node.draft = p.text
+          S.preview = null
+          await saveOutlineNow()
+          render()
+          toast('已应用到本章草稿' + (hadContent ? '（原草稿已保存为历史版本）' : ''))
+        } else if (p.kind === 'revise') {
+          const r = await api(`/projects/${S.project.id}/versions`, { method: 'POST', body: { reason: 'before-revise' } })
+          S.versions = r.versions || S.versions
+          const cur = hit.node.draft || ''
+          let next = null
+          if (cur === p.draftAtRequest) {
+            next = cur.slice(0, p.start) + p.text + cur.slice(p.end)
+          } else {
+            const i = cur.indexOf(p.selection)
+            if (i >= 0) next = cur.slice(0, i) + p.text + cur.slice(i + p.selection.length)
+          }
+          if (next === null) { toast('原选段已变化，无法定位替换位置；请手动复制修订文本', 'err'); return }
+          hit.node.draft = next
+          S.preview = null
+          await saveOutlineNow()
+          render()
+          toast('已应用修订（修订前状态已保存为历史版本）')
+        }
+      } catch (e) {
+        toast('应用失败：' + e.message, 'err')
+      }
+    }
+
+    async function runFullDraft() {
+      if (!S.project || !requireModel()) return
+      if (S.run && S.run.running) return
+      const flat = flatten(S.outline)
+      if (!flat.length) { toast('请先建立章节大纲', 'warn'); return }
+      const todo = flat.filter(x => !String(x.node.draft || '').trim())
+      if (!todo.length) { toast('所有章节都已有内容，已跳过（不会覆盖已有草稿）'); return }
+      const ok = await confirmDialog({
+        title: '生成全文初稿',
+        message: `将按大纲顺序为 ${todo.length} 个空白章节逐节生成初稿。\n已有内容的 ${flat.length - todo.length} 个章节会被跳过，不会被覆盖。\n开始前会自动保存一个版本快照；生成过程中可随时停止。`,
+        confirmText: '开始生成',
+      })
+      if (!ok) return
+      try {
+        await flushSave()
+        await api(`/projects/${S.project.id}/versions`, { method: 'POST', body: { reason: 'before-full-generate' } })
+        S.versions = (await api(`/projects/${S.project.id}/versions`)).versions || S.versions
+      } catch (e) { toast('创建版本快照失败：' + e.message, 'err'); return }
+      S.run = { running: true, index: 0, total: todo.length, currentId: null, title: '' }
+      let failed = false
+      for (let i = 0; i < todo.length; i++) {
+        if (!S.run || !S.run.running) break
+        const target = todo[i].node
+        if (!findChapter(S.outline, target.id)) continue
+        S.run.index = i + 1
+        S.run.currentId = target.id
+        S.run.title = target.title
+        S.selectedChapterId = target.id
+        if (S.preview) S.preview = null
+        render()
+        const text = await startGenerate(target.id)
+        if (!S.run || !S.run.running) break
+        if (text && String(text).trim()) {
+          const hit = findChapter(S.outline, target.id)
+          if (hit && !String(hit.node.draft || '').trim()) {
+            hit.node.draft = String(text).trim()
+            S.preview = null
+            await saveOutlineNow()
+          }
+        } else if (S.preview && S.preview.error) {
+          failed = true
+          break
+        }
+        render()
+      }
+      const stopped = S.run && !S.run.running && !failed
+      S.run = null
+      if (S.preview && !S.preview.error) S.preview = null
+      render()
+      if (failed) toast('生成出错，已停止：' + (S.preview?.error || '未知错误'), 'err')
+      else toast(stopped ? '已停止生成' : '全文初稿已生成')
+    }
+
+    /* ───────────────────────── actions: versions ───────────────────────── */
+
+    async function createManualVersion() {
+      if (!S.project) return
+      const label = await promptDialog({ title: '保存历史版本', label: '版本说明（可选）', placeholder: '例如：完成第一章初稿', multiline: false, confirmText: '保存快照' })
+      if (label === null) return
+      try {
+        await flushSave()
+        const r = await api(`/projects/${S.project.id}/versions`, { method: 'POST', body: { label, reason: 'manual' } })
+        S.versions = r.versions || S.versions
+        render()
+        toast('已保存历史版本')
+      } catch (e) { toast('保存版本失败：' + e.message, 'err') }
+    }
+
+    function lineDiff(a, b) {
+      const A = String(a || '').split('\n')
+      const B = String(b || '').split('\n')
+      const n = A.length, m = B.length
+      // protect against huge matrices
+      if (n * m > 4000000) {
+        const out = []
+        for (const l of A) out.push({ t: 'del', s: l })
+        for (const l of B) out.push({ t: 'add', s: l })
+        return out
+      }
+      const dp = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1))
+      for (let i = n - 1; i >= 0; i--) {
+        for (let j = m - 1; j >= 0; j--) {
+          dp[i][j] = A[i] === B[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1])
+        }
+      }
+      const out = []
+      let i = 0, j = 0
+      while (i < n && j < m) {
+        if (A[i] === B[j]) { out.push({ t: 'same', s: A[i] }); i++; j++ }
+        else if (dp[i + 1][j] >= dp[i][j + 1]) { out.push({ t: 'del', s: A[i] }); i++ }
+        else { out.push({ t: 'add', s: B[j] }); j++ }
+      }
+      while (i < n) out.push({ t: 'del', s: A[i++] })
+      while (j < m) out.push({ t: 'add', s: B[j++] })
+      return out
+    }
+
+    function openVersionCompare(versionId) {
+      const vMeta = S.versions.find(v => v.id === versionId)
+      if (!vMeta) return
+      const state = { snapshot: null, other: 'current', loading: true, error: null }
+      const body = h('div', null, h('div', { class: 'wd-empty' }, '加载版本快照中…'))
+      const draw = () => {
+        body.innerHTML = ''
+        if (state.loading) { body.appendChild(h('div', { class: 'wd-empty' }, '加载中…')); return }
+        if (state.error) { body.appendChild(h('div', { class: 'wd-err-text' }, state.error)); return }
+        const snap = state.snapshot
+        const curMap = new Map(flatten(S.outline).map(x => [x.node.id, x.node]))
+        const snapMap = new Map(flatten(snap.chapters).map(x => [x.node.id, x.node]))
+        const ids = []
+        const seen = new Set()
+        for (const { node } of flatten(snap.chapters)) { if (!seen.has(node.id)) { seen.add(node.id); ids.push(node.id) } }
+        for (const { node } of flatten(S.outline)) { if (!seen.has(node.id)) { seen.add(node.id); ids.push(node.id) } }
+        let anyDiff = false
+        for (const id of ids) {
+          const oldNode = snapMap.get(id)
+          const curNode = curMap.get(id)
+          const oldTitle = oldNode ? oldNode.title : '（当前新增的章节，旧版本中没有）'
+          const newTitle = curNode ? curNode.title : '（当前已删除的章节）'
+          const oldText = oldNode ? oldNode.draft || '' : ''
+          const newText = curNode ? curNode.draft || '' : ''
+          const changed = !oldNode || !curNode || oldText !== newText || oldNode.title !== curNode.title || (oldNode.requirement || '') !== ((curNode && curNode.requirement) || '') || (oldNode.targetWords || 0) !== ((curNode && curNode.targetWords) || 0)
+          if (!changed) continue
+          anyDiff = true
+          const diffEl = h('div', { class: 'wd-diff' })
+          for (const op of lineDiff(oldText, newText)) {
+            const tag = op.t === 'same' ? ' ' : op.t === 'add' ? '+' : '−'
+            diffEl.appendChild(h('div', { class: 'ln ' + op.t }, h('span', { class: 'tag' }, tag), op.s, '\n'))
+          }
+          body.appendChild(h('div', { class: 'wd-diff-chapter' },
+            h('h4', null, `「${curNode ? curNode.title : oldTitle}」`),
+            h('div', { class: 'wd-faint', style: { fontSize: '11.5px', marginBottom: '4px' } },
+              `旧版本：${oldNode ? `${countWords(oldText)} 字${oldNode.requirement ? ' · 有写作要求' : ''}` : '无此章节'}  →  当前：${curNode ? `${countWords(newText)} 字` : '已删除'}`),
+            diffEl,
+          ))
+        }
+        if (!anyDiff) body.appendChild(h('div', { class: 'wd-empty' }, '该版本与当前内容完全一致。'))
+      }
+      const footer = [
+        h('button', { class: 'wd-btn wd-btn-danger', style: { marginRight: 'auto' }, onClick: async () => {
+          const ok = await confirmDialog({ title: '恢复历史版本', message: `确定将大纲与草稿恢复到「${vMeta.label}」（${fmtTime(vMeta.createdAt)}）吗？\n当前状态会先自动备份为一个新版本，恢复操作不会删除任何历史版本。`, confirmText: '恢复此版本' })
+          if (!ok) return
+          try {
+            const r = await api(`/projects/${S.project.id}/versions/${vMeta.id}/restore`, { method: 'POST', body: {} })
+            S.outline = r.chapters
+            S.versions = r.versions || S.versions
+            S.preview = null
+            const flat = flatten(S.outline)
+            if (!S.selectedChapterId || !findChapter(S.outline, S.selectedChapterId)) S.selectedChapterId = flat.length ? flat[0].node.id : null
+            closeModal(true)
+            render()
+            toast('已恢复到该版本（恢复前状态已自动备份）')
+          } catch (e) { toast('恢复失败：' + e.message, 'err') }
+        } }, '恢复此版本'),
+        h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭'),
+      ]
+      showModal({ title: `版本对比：${vMeta.label}（${fmtTime(vMeta.createdAt)}）  ⟷  当前内容`, width: 860, content: body, footer })
+      api(`/projects/${S.project.id}/versions/${vMeta.id}`).then(r => {
+        state.snapshot = r.version
+        state.loading = false
+        draw()
+      }).catch(e => {
+        state.loading = false
+        state.error = e.message
+        draw()
+      })
+    }
+
+    /* ───────────────────────── actions: export ───────────────────────── */
+
+    function clientIssues() {
+      const pool = new Set(S.refs.map(r => r.key))
+      let missing = 0, unassigned = 0
+      const details = []
+      const re = /\[\[cite:([^\]]+)\]\]/g
+      for (const { node } of flatten(S.outline)) {
+        const draft = String(node.draft || '')
+        let m
+        re.lastIndex = 0
+        while ((m = re.exec(draft))) {
+          for (const key of splitCiteKeys(m[1])) {
+            if (!pool.has(key)) { missing++; details.push(`「${node.title}」引用了不在文献池中的键 ${key}`) }
+            else if (node.refKeys?.length && !node.refKeys.includes(key)) { unassigned++; details.push(`「${node.title}」引用了未分配给本章的文献 ${key}`) }
+          }
+        }
+      }
+      return { missing, unassigned, total: missing + unassigned, details }
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = filename || 'download'
+      a.style.display = 'none'
+      document.body.appendChild(a)
+      a.click()
+      setTimeout(() => { a.remove(); URL.revokeObjectURL(url) }, 4000)
+    }
+
+    async function exportProject(format) {
+      if (!S.project) return
+      try { await flushSave() } catch { /* ignore */ }
+      const issues = clientIssues()
+      if (issues.total > 0) {
+        const ok = await confirmDialog({
+          title: '引用检查提醒',
+          message: `发现 ${issues.total} 处引用问题：\n${issues.details.slice(0, 8).join('\n')}${issues.details.length > 8 ? '\n…' : ''}\n\n仍要继续导出吗？（缺失文献会在正文中显示为 [?缺失文献:键]）`,
+          confirmText: '仍然导出',
+        })
+        if (!ok) return
+      }
+      toast(format === 'docx' ? '正在生成 Word 文档…' : '正在生成 Markdown…')
+      try {
+        const res = await fetch(BASE + `/projects/${S.project.id}/export`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ format }),
+          credentials: 'same-origin',
+        })
+        if (!res.ok) {
+          let msg = ''
+          try { const j = await res.json(); msg = j.error || '' } catch { /* ignore */ }
+          throw new Error(msg || `导出失败（HTTP ${res.status}）`)
+        }
+        if (format === 'md') {
+          const r = await res.json()
+          downloadBlob(new Blob([r.markdown], { type: 'text/markdown;charset=utf-8' }), r.filename || `${S.project.name}.md`)
+          if (r.warnings?.length) toast(r.warnings[0], 'warn')
+          toast(`已导出 Markdown（${r.referenceCount || 0} 条参考文献）`)
+        } else {
+          const blob = await res.blob()
+          const fnRaw = res.headers.get('x-writing-desk-filename')
+          const filename = fnRaw ? decodeURIComponent(fnRaw) : `${S.project.name}.docx`
+          downloadBlob(blob, filename)
+          const warnRaw = res.headers.get('x-writing-desk-warnings')
+          if (warnRaw) {
+            try { const w = JSON.parse(decodeURIComponent(warnRaw)); if (w.length) toast(w[0], 'warn') } catch { /* ignore */ }
+          }
+          toast('已导出 Word 文档')
+        }
+      } catch (e) { toast('导出失败：' + e.message, 'err') }
+    }
+
+    /* ───────────────────────── render: component builders ───────────────────────── */
+
+    function renderTopbar() {
+      const projSel = h('select', { class: 'wd-select wd-proj-select', title: '切换项目' },
+        h('option', { value: '' }, S.projects.length ? '切换项目…' : '暂无项目'),
+        S.projects.map(p => h('option', { value: p.id }, p.name)),
+      )
+      projSel.value = S.project ? S.project.id : ''
+      projSel.addEventListener('change', () => {
+        const id = projSel.value
+        if (!id) {
+          if (S.view === 'project') backHome()
+          return
+        }
+        if (S.project && id === S.project.id) return
+        selectProject(id)
+      })
+
+      const modelSel = h('select', { class: 'wd-select', title: 'AI 模型（用于生成与修订）' },
+        h('option', { value: '' }, S.models.length ? '选择模型…' : '无可用模型'),
+        S.models.map(m => h('option', { value: modelValue(m) }, `${m.name === m.model ? m.model : m.name}（${m.provider}）`)),
+      )
+      modelSel.value = modelValue(S.model)
+      modelSel.addEventListener('change', () => {
+        const hit = S.models.find(m => modelValue(m) === modelSel.value)
+        S.model = hit ? { provider: hit.provider, model: hit.model } : null
+        try { localStorage.setItem(MODEL_KEY, JSON.stringify(S.model)) } catch { /* ignore */ }
+        if (S.project && S.model) {
+          api(`/projects/${S.project.id}`, { method: 'PATCH', body: { model: S.model } }).catch(() => {})
+        }
+      })
+
+      const styleSel = h('select', { class: 'wd-select', title: '引用样式' },
+        h('option', { value: 'gb7714' }, 'GB/T 7714'),
+        h('option', { value: 'apa' }, 'APA 7'),
+      )
+      styleSel.value = S.project ? (S.project.citationStyle || 'gb7714') : 'gb7714'
+      styleSel.disabled = !S.project
+      styleSel.addEventListener('change', async () => {
+        if (!S.project) return
+        try {
+          const r = await api(`/projects/${S.project.id}`, { method: 'PATCH', body: { citationStyle: styleSel.value } })
+          S.project = r.project
+          toast('引用样式已切换为 ' + (styleSel.value === 'apa' ? 'APA 7' : 'GB/T 7714-2015'))
+        } catch (e) { toast(e.message, 'err') }
+      })
+
+      const savedLbl = h('span', null, S.saveState === 'saving' ? '保存中…' : S.saveState === 'error' ? '保存失败' : `已保存 ${fmtTime(S.lastSavedAt)}`)
+      const savedot = h('span', { class: 'wd-savedot' + (S.saveState === 'saving' ? ' saving' : S.saveState === 'error' ? ' err' : '') }, h('i'), savedLbl)
+      if (!S.project) savedot.style.display = 'none'
+
+      return h('header', { class: 'wd-topbar' },
+        h('div', { class: 'wd-brand' }, h('span', { class: 'wd-brand-ic', html: ICONS.pen }), h('span', null, '写作台')),
+        S.project ? projSel : null,
+        h('div', { class: 'wd-topbar-spacer' }),
+        savedot,
+        modelSel,
+        styleSel,
+        S.project ? h('button', { class: 'wd-btn wd-btn-sm', title: '项目设置', onClick: openProjectSettings }, ic('settings', 14), '设置') : null,
+        S.project ? h('button', { class: 'wd-btn wd-btn-sm', title: '导出 Markdown', onClick: () => exportProject('md') }, ic('download', 14), 'MD') : null,
+        S.project ? h('button', { class: 'wd-btn wd-btn-sm', title: '导出 Word 文档', onClick: () => exportProject('docx') }, ic('download', 14), 'DOCX') : null,
+      )
+    }
+
+    function renderHome() {
+      const zOk = S.health && S.health.zotero
+      return h('div', { class: 'wd-home wd-scroll' },
+        h('div', { class: 'wd-home-inner' },
+          h('h1', null, '写作台'),
+          h('div', { class: 'wd-sub' }, '把 Zotero 文献、笔记资料、章节大纲和 AI 初稿放在同一张桌面上。'),
+          h('div', { class: 'wd-home-status' + (zOk ? '' : ' off') },
+            h('span', { class: 'dot' }),
+            zOk
+              ? h('span', null, '本地 Zotero MCP 已连接，可以创建项目并同步文献。')
+              : h('span', null, '未连接到本地 Zotero MCP 服务（http://127.0.0.1:23120/mcp）。请确认 Zotero 与 Zotero MCP 插件正在运行。', S.health?.error ? `（${S.health.error}）` : ''),
+          ),
+          h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px' } },
+            h('button', { class: 'wd-btn wd-btn-primary', onClick: openNewProjectModal }, ic('plus', 15), '新建写作项目'),
+            h('button', { class: 'wd-btn', onClick: loadProjects }, ic('refresh', 14), '刷新'),
+            h('span', { class: 'wd-faint', style: { fontSize: '12px' } }, `数据保存在本机 ${S.health?.dataDir || ''}`),
+          ),
+          S.projects.length
+            ? h('div', { class: 'wd-cards' }, S.projects.map(p =>
+                h('div', { class: 'wd-card', onClick: () => selectProject(p.id) },
+                  h('div', { class: 'wd-card-title' }, p.name),
+                  h('div', { class: 'wd-card-meta' },
+                    h('span', { class: 'wd-badge' }, `${p.chapterCount || 0} 节`),
+                    h('span', { class: 'wd-badge' }, `${p.wordCount || 0} 字`),
+                    h('span', { class: 'wd-badge' }, `${p.refCount || 0} 文献`),
+                    h('span', { class: 'wd-badge' }, `${p.noteCount || 0} 笔记`),
+                    p.fileCount ? h('span', { class: 'wd-badge' }, `${p.fileCount} 资料`) : null,
+                  ),
+                  h('div', { class: 'wd-card-foot' },
+                    h('span', null, `更新于 ${fmtTime(p.updatedAt)}`),
+                    h('span', null, p.citationStyle === 'apa' ? 'APA 7' : 'GB/T 7714'),
+                  ),
+                )))
+            : h('div', { class: 'wd-empty' }, '还没有写作项目。点击「新建写作项目」开始：项目会自动在 Zotero 的「写作项目」文件夹下建立对应集合。'),
+        ))
+    }
+
+    function renderLeftColumn() {
+      const tabs = [
+        ['notes', '笔记'],
+        ['files', '资料'],
+        ['refs', '文献'],
+        ['versions', '版本'],
+      ]
+      return h('aside', { class: 'wd-left' },
+        h('div', { class: 'wd-tabs' }, tabs.map(([k, label]) =>
+          h('button', { class: 'wd-tab' + (S.leftTab === k ? ' active' : ''), onClick: () => { S.leftTab = k; render() } }, label))),
+        S.leftTab === 'notes' ? renderNotesTab() : null,
+        S.leftTab === 'files' ? renderFilesTab() : null,
+        S.leftTab === 'refs' ? renderRefsTab() : null,
+        S.leftTab === 'versions' ? renderVersionsTab() : null,
+      )
+    }
+
+    function renderNotesTab() {
+      const q = S.noteFilter.trim().toLowerCase()
+      const list = S.notes.filter(n => !q || `${n.title} ${n.content}`.toLowerCase().includes(q))
+      const search = h('input', { class: 'wd-input', placeholder: '筛选笔记…', style: { flex: 1, minWidth: '90px' }, value: S.noteFilter })
+      search.addEventListener('input', () => { S.noteFilter = search.value; const l = document.querySelector('.wd-left-list'); if (l) { l.innerHTML = ''; appendChildren(l, [buildNoteItems()]) } })
+      return h('div', { class: 'wd-left-col', style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } },
+        h('div', { class: 'wd-left-tools' },
+          search,
+          h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openNoteModal(null) }, ic('plus', 13), '新建'),
+          h('button', { class: 'wd-btn wd-btn-sm', onClick: importZoteroNotes, title: '从 Zotero 导入阅读笔记与批注' }, ic('book', 13), '导入批注'),
+        ),
+        h('div', { class: 'wd-left-list wd-scroll' }, buildNoteItems(list)),
+      )
+    }
+
+    function buildNoteItems(list) {
+      const arr = list || S.notes
+      if (!arr.length) return h('div', { class: 'wd-empty' }, '还没有笔记。\n可以新建 Markdown 笔记，或从 Zotero 导入阅读笔记/批注。')
+      return h('div', null, arr.map(n =>
+        h('div', { class: 'wd-listitem', onClick: () => openNoteModal(n.id) },
+          h('div', { class: 't' }, n.title || '未命名笔记'),
+          h('div', { class: 's' },
+            n.kind === 'zotero-annotation' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 批注')
+              : n.kind === 'zotero-note' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 笔记')
+                : h('span', { class: 'wd-badge' }, '笔记'),
+            (n.tags || []).slice(0, 2).map(t => h('span', null, '#' + t)),
+            h('span', null, fmtTime(n.updatedAt)),
+          ),
+          h('div', { class: 'x' }, (n.content || '').replace(/\s+/g, ' ').slice(0, 90)),
+        )))
+    }
+
+    function renderFilesTab() {
+      const q = S.fileFilter.trim().toLowerCase()
+      const search = h('input', { class: 'wd-input', placeholder: '筛选资料…', style: { flex: 1, minWidth: '90px' }, value: S.fileFilter })
+      search.addEventListener('input', () => { S.fileFilter = search.value; render() })
+      const list = S.files.filter(f => !q || f.name.toLowerCase().includes(q))
+      return h('div', { class: 'wd-left-col', style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } },
+        h('div', { class: 'wd-left-tools' },
+          search,
+          h('button', { class: 'wd-btn wd-btn-sm', onClick: pickFiles }, ic('upload', 13), '上传资料'),
+        ),
+        h('div', { class: 'wd-left-list wd-scroll' },
+          list.length
+            ? list.map(f => h('div', { class: 'wd-listitem', onClick: () => openFileModal(f.id) },
+                h('div', { class: 't' }, f.name),
+                h('div', { class: 's' },
+                  h('span', { class: 'wd-badge' }, f.kind === 'docx' ? 'Word' : f.kind === 'image' ? '图片' : f.kind === 'markdown' ? 'Markdown' : f.kind === 'txt' ? '文本' : f.kind),
+                  h('span', null, fmtSize(f.size)),
+                  f.hasText || f.text ? h('span', { class: 'wd-badge wd-badge-accent' }, '已提取文字') : null,
+                ),
+                f.text ? h('div', { class: 'x' }, f.text.replace(/\s+/g, ' ').slice(0, 80)) : null,
+              ))
+            : h('div', { class: 'wd-empty' }, '还没有本地资料。\n支持 Word（.docx）、纯文本（.txt/.md）和图片：\nWord 与文本会提取可编辑文字，图片保留用于查看和关联。'),
+        ),
+      )
+    }
+
+    function renderRefsTab() {
+      const q = S.refFilter.trim().toLowerCase()
+      const search = h('input', { class: 'wd-input', placeholder: '筛选文献…', style: { flex: 1, minWidth: '90px' }, value: S.refFilter })
+      search.addEventListener('input', () => { S.refFilter = search.value; render() })
+      const workers = (r) => (r.creators || []).map(c => c.lastName || c.name || c.firstName || '').filter(Boolean)
+      const list = S.refs.filter(r => {
+        if (!q) return true
+        return `${r.title} ${workers(r).join(' ')} ${r.date} ${r.publication}`.toLowerCase().includes(q)
+      })
+      return h('div', { class: 'wd-left-col', style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } },
+        h('div', { class: 'wd-left-tools' },
+          search,
+          h('button', { class: 'wd-btn wd-btn-sm', onClick: syncRefsFromZotero, title: '重新从 Zotero 集合同步文献' }, ic('refresh', 13), '同步'),
+        ),
+        h('div', { class: 'wd-left-list wd-scroll' },
+          list.length
+            ? list.map(r => h('div', { class: 'wd-listitem', onClick: () => openRefModal(r.key) },
+                h('div', { class: 't' }, r.title || r.key),
+                h('div', { class: 's' },
+                  h('span', null, `${workers(r).slice(0, 2).join(', ') || '佚名'} · ${r.date || 'n.d.'}`),
+                  h('span', { class: 'wd-badge' }, r.itemType || '文献'),
+                ),
+              ))
+            : h('div', { class: 'wd-empty' }, S.project && S.project.zotero?.collectionKey
+              ? `Zotero 集合中还没有文献。\n在 Zotero 中给集合「${S.project.name}」添加文献后，点击「同步」。`
+              : '暂无文献。'),
+        ),
+      )
+    }
+
+    function renderVersionsTab() {
+      return h('div', { class: 'wd-left-col', style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } },
+        h('div', { class: 'wd-left-tools' },
+          h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', onClick: createManualVersion }, ic('plus', 13), '保存当前版本'),
+        ),
+        h('div', { class: 'wd-left-list wd-scroll' },
+          S.versions.length
+            ? S.versions.map(v => h('div', { class: 'wd-listitem', onClick: () => openVersionCompare(v.id) },
+                h('div', { class: 't' }, v.label || '未命名版本'),
+                h('div', { class: 's' },
+                  h('span', null, fmtTime(v.createdAt)),
+                  h('span', { class: 'wd-badge' }, `${v.wordCount || 0} 字`),
+                  v.reason && v.reason.startsWith('before') ? h('span', { class: 'wd-badge wd-badge-warn' }, '自动') : null,
+                ),
+                h('div', { class: 'x' }, `${v.writtenCount ?? '—'}/${v.chapterCount ?? '—'} 节有内容 · 点击对比 / 恢复`),
+              ))
+            : h('div', { class: 'wd-empty' }, '还没有历史版本。\n每次应用 AI 生成/修订前会自动保存，也可以手动「保存当前版本」。'),
+        ),
+      )
+    }
+
+    function renderOutlineTree(nodes, depth = 0) {
+      return h('div', { class: depth ? 'wd-node-children' : null }, (nodes || []).map(node => {
+        const flatIdx = flatten(S.outline).findIndex(x => x.node.id === node.id)
+        const words = countWords(node.draft)
+        const active = S.selectedChapterId === node.id
+        const hasKids = node.children && node.children.length > 0
+        const collapsed = !!S.collapsed[node.id]
+        const caret = h('button', {
+          class: 'wd-node-caret' + (hasKids ? '' : ' leaf'),
+          title: collapsed ? '展开' : '折叠',
+          onClick: e => { e.stopPropagation(); S.collapsed[node.id] = !collapsed; render() },
+        }, ic(collapsed ? 'right' : 'down', 12))
+        const row = h('div', {
+          class: 'wd-node-row' + (active ? ' active' : ''),
+          style: { paddingLeft: (depth * 12 + 2) + 'px' },
+          onClick: () => { if (S.selectedChapterId !== node.id) { S.selectedChapterId = node.id; S.sel = null; S.preview = S.preview && S.preview.streaming ? S.preview : null; render(); setTimeout(focusSelectedChapter, 20) } },
+        },
+          caret,
+          h('span', { class: 'wd-node-title', title: node.title }, node.title || '未命名章节'),
+          h('span', { class: 'wd-node-words' }, words ? `${words}字` : (node.targetWords ? `/ ${node.targetWords}` : '')),
+          h('span', { class: 'wd-node-actions' },
+            h('button', { class: 'wd-iconbtn', title: '添加子章节', onClick: e => { e.stopPropagation(); addChapter(node.id) } }, ic('plus', 13)),
+            h('button', { class: 'wd-iconbtn', title: '上移', disabled: flatIdx <= 0, onClick: e => { e.stopPropagation(); moveChapter(node.id, -1) } }, ic('up', 12)),
+            h('button', { class: 'wd-iconbtn', title: '下移', onClick: e => { e.stopPropagation(); moveChapter(node.id, 1) } }, ic('down', 12)),
+            h('button', { class: 'wd-iconbtn wd-danger', title: '删除章节', onClick: e => { e.stopPropagation(); deleteChapter(node.id) } }, ic('trash', 12)),
+          ),
+        )
+        return h('div', null, row, hasKids && !collapsed ? renderOutlineTree(node.children, depth + 1) : null)
+      }))
+    }
+
+    function renderOutlinePane() {
+      const flat = flatten(S.outline)
+      const totalW = flat.reduce((s, x) => s + countWords(x.node.draft), 0)
+      const totalT = flat.reduce((s, x) => s + (Number(x.node.targetWords) || 0), 0)
+      const pct = totalT > 0 ? Math.min(100, Math.round(totalW / totalT * 100)) : 0
+      return h('div', { class: 'wd-outline' },
+        h('div', { class: 'wd-pane-head' },
+          h('span', { class: 'wd-pane-title' }, '章节大纲'),
+          h('span', { class: 'wd-faint', style: { fontSize: '11.5px' }, title: '已写字数 / 目标字数' }, `${totalW}${totalT ? ' / ' + totalT : ''} 字`),
+        ),
+        h('div', { class: 'wd-outline-tools' },
+          h('button', { class: 'wd-btn wd-btn-sm', onClick: () => addChapter(null) }, ic('plus', 13), '一级章节'),
+          h('button', { class: 'wd-btn wd-btn-sm', onClick: openImportOutlineModal }, ic('upload', 13), '导入大纲'),
+          h('button', { class: 'wd-btn wd-btn-sm', onClick: aiSuggestOutline, disabled: !S.model }, ic('spark', 13), 'AI 建议大纲'),
+        ),
+        totalT > 0 ? h('div', { style: { padding: '0 10px 8px' } },
+          h('div', { style: { height: '5px', borderRadius: '3px', background: 'var(--wd-bg2)', overflow: 'hidden' } },
+            h('div', { style: { width: pct + '%', height: '100%', background: 'var(--wd-accent)', opacity: .75 } }))) : null,
+        h('div', { class: 'wd-tree wd-scroll' },
+          S.outline.length
+            ? renderOutlineTree(S.outline)
+            : h('div', { class: 'wd-empty' }, '还没有章节。\n点击「一级章节」手动添加，或「导入大纲」粘贴 Markdown 标题，也可以让 AI 先给一份大纲建议。'),
+        ),
+      )
+    }
+
+    function focusSelectedChapter() {
+      const ta = document.querySelector('.wd-draft')
+      if (ta && S.selectedChapterId) ta.focus()
+    }
+
+    function currentDraftRoot() {
+      const hit = findChapter(S.outline, S.selectedChapterId)
+      if (!hit) return null
+      return hit
+    }
+
+    function refreshDraftMeta() {
+      const hit = currentDraftRoot()
+      if (!hit) return
+      const words = countWords(hit.node.draft)
+      const w = document.querySelector('.wd-draft-words')
+      if (w) w.textContent = hit.node.targetWords ? `${words} / ${hit.node.targetWords} 字` : `${words} 字`
+      const iss = document.querySelector('.wd-draft-issues')
+      if (iss) {
+        const s = clientIssues()
+        iss.textContent = s.total ? `⚠ ${s.total} 处引用需检查` : '✓ 引用均在文献池内'
+        iss.className = 'wd-draft-issues ' + (s.total ? 'wd-issue-link' : 'wd-faint')
+      }
+      const total = flatten(S.outline).reduce((sum, x) => sum + countWords(x.node.draft), 0)
+      const totEl = document.querySelector('.wd-outline-total')
+      if (totEl) totEl.textContent = `${total} 字`
+    }
+
+    function renderPreview() {
+      const p = S.preview
+      if (!p) return null
+      const head = h('div', { class: 'wd-preview-head' },
+        ic('spark', 14),
+        h('span', { class: p.streaming ? 'wd-dots' : null },
+          p.kind === 'generate'
+            ? (p.streaming ? `AI 正在生成「${p.chapterTitle}」` : p.error ? `生成出错：${p.chapterTitle}` : `AI 生成预览：${p.chapterTitle}`)
+            : (p.streaming ? `AI 正在修订选段` : p.error ? 'AI 修订出错' : 'AI 修订预览')),
+        h('span', { class: 'grow' }),
+        h('span', { class: 'wd-faint', style: { fontWeight: 400 }, ref: el => { els.previewCount = el } }, `${countWords(p.text)} 字`),
+        p.streaming ? h('button', { class: 'wd-btn wd-btn-sm', onClick: stopGeneration }, ic('stop', 11), '停止') : null,
+        h('button', { class: 'wd-iconbtn', title: '放弃预览', onClick: () => { if (p.streaming) stopGeneration(); S.preview = null; render() } }, ic('close', 13)),
+      )
+      const body = h('div', { class: 'wd-preview-body wd-scroll' })
+      if (p.kind === 'revise' && !p.streaming && !p.error) {
+        body.appendChild(h('div', { class: 'wd-preview-diff' },
+          h('div', null,
+            h('div', { class: 'lbl' }, `原文（选中的 ${p.selection.length} 字符）`),
+            h('div', { class: 'box old' }, p.selection),
+          ),
+          h('div', null,
+            h('div', { class: 'lbl' }, `修改后${p.instruction ? ' · ' + p.instruction : ''}`),
+            h('div', { class: 'box new' }, p.text || ''),
+          ),
+        ))
+      } else if (p.error) {
+        if (p.text) {
+          const pre = h('pre', { class: 'wd-preview-text wd-preview-text-er' }, p.text)
+          body.appendChild(pre)
+        }
+        body.appendChild(h('div', { class: 'wd-preview-err', style: { marginTop: '8px' } }, `错误：${p.error}`))
+      } else {
+        const pre = h('pre', { class: 'wd-preview-text', ref: el => { els.previewText = el } }, p.text || '')
+        body.appendChild(pre)
+      }
+      const foot = h('div', { class: 'wd-preview-foot' },
+        p.kind === 'generate' && p.issues && p.issues.length
+          ? h('span', { class: 'wd-err-text' }, `⚠ ${p.issues.length} 处引用问题：${p.issues.slice(0, 2).map(i => i.key).join(', ')}${p.issues.length > 2 ? '…' : ''}`)
+          : h('span', { class: 'wd-faint' }, p.kind === 'generate' ? (p.streaming ? '生成中…' : '预览内容尚未写入草稿') : (p.streaming ? '正在修订…' : '确认后才会修改草稿中的选段')),
+        h('span', { class: 'grow' }),
+        h('button', { class: 'wd-btn wd-btn-sm', disabled: p.streaming, onClick: () => { S.preview = null; render() } }, '放弃'),
+        h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', disabled: p.streaming || !p.text, onClick: applyPreview }, p.kind === 'generate' ? '应用到本章草稿' : '应用修改'),
+      )
+      return h('div', { class: 'wd-preview' }, head, body, foot)
+    }
+
+    function renderEditorPane() {
+      const hit = currentDraftRoot()
+      if (!hit) {
+        return h('div', { class: 'wd-editor-wrap' },
+          h('div', { class: 'wd-editor-empty' }, '从左侧大纲选择一个章节开始写作，或先添加章节。'))
+      }
+      const chapter = hit.node
+      const path = hit.siblings === S.outline ? chapter.title : flatten(S.outline).find(x => x.node.id === chapter.id)?.path.join(' / ') || chapter.title
+
+      const titleInput = h('input', { class: 'wd-chapter-title', value: chapter.title, placeholder: '章节标题', 'data-focus-key': 'chapter-title' })
+      titleInput.addEventListener('input', () => {
+        chapter.title = titleInput.value
+        scheduleSave()
+        const t = document.querySelector('.wd-node-row.active .wd-node-title')
+        if (t) t.textContent = titleInput.value || '未命名章节'
+      })
+      titleInput.addEventListener('blur', () => { if (!chapter.title.trim()) { chapter.title = '未命名章节'; render() } })
+
+      const reqArea = h('textarea', { class: 'wd-textarea wd-req', rows: 2, placeholder: '写作要求：这一节要写什么、论证什么、用什么材料、避免什么…', 'data-focus-key': 'requirement' })
+      reqArea.value = chapter.requirement || ''
+      reqArea.addEventListener('input', () => { chapter.requirement = reqArea.value; scheduleSave(); autoGrow(reqArea) })
+
+      const targetInput = h('input', { class: 'wd-input', type: 'number', min: '0', step: '100', value: String(chapter.targetWords || 0) })
+      targetInput.addEventListener('change', () => {
+        chapter.targetWords = Math.max(0, Math.round(Number(targetInput.value) || 0))
+        scheduleSave()
+        refreshDraftMeta()
+      })
+
+      const hasNoteLinks = (chapter.noteIds || []).length
+      const hasFileLinks = (chapter.fileIds || []).length
+      const refAssigned = (chapter.refKeys || []).length
+      const chips = h('div', { class: 'wd-chips' },
+        h('button', { class: 'wd-chip' + (hasNoteLinks ? ' on' : ''), onClick: () => openLinksModal('note'), title: '选择本章参考的笔记' }, ic('note', 13), `关联笔记 ${hasNoteLinks || ''}`.trim()),
+        h('button', { class: 'wd-chip' + (hasFileLinks ? ' on' : ''), onClick: () => openLinksModal('file'), title: '选择本章参考的本地资料' }, ic('file', 13), `关联资料 ${hasFileLinks || ''}`.trim()),
+        h('button', { class: 'wd-chip' + (refAssigned ? ' on' : ''), onClick: openRefPickerModal, title: '选择本章可引用的文献（来自项目 Zotero 集合）' }, ic('book', 13), refAssigned ? `可引文献 ${refAssigned}` : `可引文献：全部（${S.refs.length}）`),
+        h('span', { class: 'wd-chip plain' }, ic('link', 12), '引用标记 [[cite:文献键]]'),
+      )
+
+      const draft = h('textarea', {
+        class: 'wd-draft', placeholder: '在这里撰写本章正文（Markdown）…\n\n也可以点击上方「AI 生成本节」生成初稿，或选中一段文字后点击「AI 修订选中」。',
+        'data-focus-key': 'draft', spellcheck: 'false',
+      })
+      draft.value = chapter.draft || ''
+      draft.addEventListener('input', () => {
+        chapter.draft = draft.value
+        scheduleSave()
+        refreshDraftMeta()
+        updateReviseBtn()
+      })
+      const onSel = () => {
+        const s = draft.selectionStart, e = draft.selectionEnd
+        if (e > s) S.sel = { chapterId: chapter.id, start: s, end: e, text: draft.value.slice(s, e), draft: draft.value }
+        else S.sel = null
+        updateReviseBtn()
+      }
+      draft.addEventListener('select', onSel)
+      draft.addEventListener('keyup', onSel)
+      draft.addEventListener('mouseup', onSel)
+      draft.addEventListener('focus', () => setTimeout(autoGrow, 0))
+
+      const reviseBtn = h('button', { class: 'wd-btn wd-btn-sm wd-revise-btn', title: '选中草稿中的文字后点击，让 AI 只修改选段', onClick: reviseSelection }, ic('pen', 13), 'AI 修订选中')
+      reviseBtn.disabled = !(S.sel && S.sel.chapterId === chapter.id) || !!(S.preview && S.preview.streaming) || !!(S.run && S.run.running)
+
+      const genBtn = h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', disabled: !S.model || !!(S.preview && S.preview.streaming) || !!(S.run && S.run.running), onClick: () => startGenerate(chapter.id) }, ic('spark', 13), 'AI 生成本节')
+
+      const words = countWords(chapter.draft)
+      const iss = clientIssues()
+      const foot = h('div', { class: 'wd-editor-foot' },
+        h('span', { class: 'wd-draft-words' }, chapter.targetWords ? `${words} / ${chapter.targetWords} 字` : `${words} 字`),
+        h('span', { class: 'grow' }),
+        h('span', { class: iss.total ? 'wd-draft-issues wd-issue-link' : 'wd-draft-issues wd-faint', title: '点击查看引用检查', onClick: () => { if (clientIssues().total) checkIssuesDialog() } }, iss.total ? `⚠ ${iss.total} 处引用需检查` : '✓ 引用均在文献池内'),
+      )
+
+      const editor = h('div', { class: 'wd-editor' },
+        h('div', { class: 'wd-chapter-head' }, titleInput, genBtn),
+        h('div', { class: 'wd-chapter-path' }, path),
+        h('div', { class: 'wd-reqrow' }, reqArea, h('div', { class: 'wd-target' }, '目标', targetInput, '字')),
+        chips,
+        renderPreview(),
+        h('div', { class: 'wd-draft-wrap' },
+          h('div', { class: 'wd-draft-tools' },
+            reviseBtn,
+            h('span', { class: 'grow' }),
+            h('span', { class: 'wd-faint', style: { fontSize: '11.5px' } }, '草稿编辑区（Markdown）'),
+          ),
+          draft,
+        ),
+        foot,
+      )
+      setTimeout(() => autoGrow(reqArea), 0)
+      return h('div', { class: 'wd-editor-wrap' }, editor)
+    }
+
+    function autoGrow(ta) {
+      ta.style.height = 'auto'
+      ta.style.height = Math.min(120, Math.max(34, ta.scrollHeight + 2)) + 'px'
+    }
+
+    function updateReviseBtn() {
+      const btn = document.querySelector('.wd-revise-btn')
+      if (!btn) return
+      const ok = S.sel && S.sel.chapterId === S.selectedChapterId && !(S.preview && S.preview.streaming) && !(S.run && S.run.running)
+      btn.disabled = !ok
+      const lbl = btn.querySelector('span:last-child')
+      if (lbl) lbl.textContent = S.sel && S.sel.chapterId === S.selectedChapterId ? `AI 修订选中（${S.sel.text.length} 字）` : 'AI 修订选中'
+    }
+
+    async function checkIssuesDialog() {
+      try {
+        const r = await api(`/projects/${S.project.id}/citations/check`)
+        const issues = r.issues || []
+        const lines = issues.map(i => `「${i.chapterTitle}」${i.reason === 'missing' ? '引用了不在 Zotero 文献池中的键' : '引用了未分配给本章的文献'}：${i.key}`)
+        showModal({
+          title: `引用检查（${issues.length} 处）`,
+          width: 560,
+          content: issues.length
+            ? h('div', { class: 'wd-dialog-text' }, lines.join('\n') + '\n\n说明：「缺失」表示该文献键不在项目 Zotero 集合中，导出时会显示为 [?缺失文献:键]；「未分配」表示该文献在文献池中但未勾选到本章可引文献，仅作提醒。')
+            : h('div', { class: 'wd-dialog-text' }, '没有发现引用问题。'),
+          footer: [h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭')],
+        })
+      } catch (e) { toast(e.message, 'err') }
+    }
+
+    function renderRunBar() {
+      if (!S.run) return null
+      return h('div', { class: 'wd-runbar' },
+        ic('spark', 14),
+        h('span', { class: 'grow' }, `正在生成全文初稿：第 ${S.run.index}/${S.run.total} 节「${S.run.title || ''}」…（已有内容的章节会跳过，不会覆盖）`),
+        h('button', { class: 'wd-btn wd-btn-sm', onClick: stopGeneration }, ic('stop', 11), '停止'),
+      )
+    }
+
+    function renderWorkspace() {
+      if (S.loadingProject) {
+        return h('div', { class: 'wd-loading' }, '正在载入项目…')
+      }
+      return h('div', { class: 'wd-ws' },
+        renderLeftColumn(),
+        h('div', { class: 'wd-center' },
+          renderRunBar(),
+          h('div', { class: 'wd-center-body' },
+            renderOutlinePane(),
+            renderEditorPane(),
+          ),
+        ),
+      )
+    }
+
+    /* ───────────────────────── render root ───────────────────────── */
+
+    function captureFocus() {
+      const ae = document.activeElement
+      if (!ae || !rootEl || !rootEl.contains(ae)) return null
+      const key = ae.dataset && ae.dataset.focusKey
+      if (!key) return null
+      const state = { key, start: null, end: null }
+      try { state.start = ae.selectionStart; state.end = ae.selectionEnd } catch { /* ignore */ }
+      return state
+    }
+
+    function restoreFocus(state) {
+      if (!state) return
+      const el = rootEl.querySelector(`[data-focus-key="${state.key}"]`)
+      if (!el) return
+      try {
+        el.focus({ preventScroll: true })
+        if (state.start !== null && typeof el.setSelectionRange === 'function') {
+          el.setSelectionRange(state.start, state.end)
+        }
+      } catch { /* ignore */ }
+    }
+
+    function render() {
+      if (!rootEl || disposed) return
+      const focus = captureFocus()
+      els.previewText = null
+      els.previewCount = null
+      try {
+        rootEl.innerHTML = ''
+        const app = h('div', { class: 'wd-app' },
+          renderTopbar(),
+          !S.ready
+            ? h('div', { class: 'wd-loading' }, '正在加载写作台…')
+            : S.initError
+              ? h('div', { class: 'wd-loading' }, `初始化失败：${S.initError}`)
+              : S.view === 'project' && S.project
+                ? renderWorkspace()
+                : renderHome(),
+        )
+        rootEl.appendChild(app)
+      } catch (e) {
+        rootEl.innerHTML = ''
+        rootEl.appendChild(h('div', { class: 'wd-loading' }, '界面渲染出错：' + (e && e.message ? e.message : String(e))))
+      }
+      if (S.preview && S.preview.streaming && els.previewText) {
+        const pb = els.previewText.parentElement
+        if (pb) pb.scrollTop = pb.scrollHeight
+      }
+      restoreFocus(focus)
+      if (S.selectedChapterId && S.sel) updateReviseBtn()
+    }
+
+    /* ───────────────────────── mount / dispose ───────────────────────── */
+
+    function mountApp(el) {
+      rootEl = el
+      rootEl.innerHTML = ''
+      rootEl.appendChild(h('div', { class: 'wd-app' }, h('div', { class: 'wd-loading' }, '正在加载写作台…')))
+      bootstrap()
+      return {
+        dispose() {
+          disposed = true
+          clearTimeout(saveTimer)
+          clearTimeout(toastTimer)
+          if (S.abort) { try { S.abort.abort() } catch { /* ignore */ } }
+          closeModal(true)
+          const host = document.getElementById('wd-toasts')
+          if (host) host.remove()
+          rootEl = null
+        },
+      }
+    }
+
+    /* ───────────────────────── React components ───────────────────────── */
+
+    function WritingDeskPage() {
+      const hostRef = React.useRef(null)
+      React.useEffect(() => {
+        const el = hostRef.current
+        if (!el) return undefined
+        const app = mountApp(el)
+        return () => { if (app) app.dispose() }
+      }, [])
+      return React.createElement('div', { className: 'wd-root', ref: hostRef })
+    }
+
+    function WritingDeskIcon(props) {
+      const size = (props && props.size) || 20
+      return React.createElement('svg', {
+        width: size, height: size, viewBox: '0 0 24 24', fill: 'none',
+        stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round',
+        'aria-hidden': true,
+      },
+        React.createElement('path', { d: 'M4.5 5.2A2.2 2.2 0 0 1 6.7 3H19v15.5H6.7a2.2 2.2 0 0 0-2.2 2.2z' }),
+        React.createElement('path', { d: 'M4.5 20.7A2.2 2.2 0 0 1 6.7 18.5H19' }),
+        React.createElement('path', { d: 'M9 7.4l4.6 4.6-1.7 1.7-4.6-4.6z' }),
+        React.createElement('path', { d: 'M8.2 8.2l1.7 1.7' }),
+      )
+    }
+
+    /* ───────────────────────── plugin entry ───────────────────────── */
+
+    function apply(ctx) {
+      const slots = ctx.slots
+      ctx.effect(() => {
+        const style = document.createElement('style')
+        style.id = 'wd-styles'
+        style.textContent = CSS
+        document.head.appendChild(style)
+        return () => { style.remove() }
+      }, 'writing-desk: styles')
+
+      slots.inject('sidebar.panellist', () =>
+        slots.register({ name: 'sidebar.panellist', id: 'writing-desk', order: 70, label: '写作台' }, WritingDeskIcon))
+
+      slots.inject('main', () =>
+        slots.register({ name: 'main', key: 'writing-desk' }, WritingDeskPage))
+    }
+
+    exports.name = 'writing-desk'
+    exports.inject = inject
+    exports.apply = apply
+    return module.exports
+  },
+})

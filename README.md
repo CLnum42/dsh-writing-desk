@@ -1,0 +1,41 @@
+# 写作台（dsh-writing-desk）
+
+面向学术写作的 DSH 插件：把 Zotero 文献、笔记资料、章节大纲和 AI 初稿放在同一张桌面上。入口在左栏「写作台」。
+
+## 功能
+
+- **项目 ↔ Zotero 集合一一对应**：新建项目时自动在 Zotero 根目录「写作项目」下建立同名子集合（可选包含子集合中的文献），也可绑定已有集合；插件只在新建项目时创建集合，不改动 Zotero 中的文献内容。
+- **文献池**：从 Zotero 集合（含子集合）同步条目，随时手动重新同步。
+- **笔记与本地资料**：新建 Markdown 笔记；从 Zotero 导入批注；上传 Word（.docx）、Markdown、txt、图片（≤25MB，文本自动提取）。
+- **章节大纲**：手动新增/调整多级章节，设置写作要求与目标字数，关联笔记/资料/可引文献；支持导入 Markdown 标题、上传的 Word 标题大纲（替换或追加），以及 AI 建议大纲（预览确认后写入）。
+- **AI 初稿**：按章节流式生成，先生成预览，确认后才写入草稿，不覆盖已有内容。
+- **AI 修订选中**：只修改草稿中选中的文字，原文/修改后对比预览，应用或放弃；应用前自动保存历史版本。
+- **自动保存与版本**：草稿 700ms 防抖自动保存；手动保存版本；版本对比与恢复（恢复前自动备份，不删除任何历史版本）。
+- **导出**：Markdown 与 DOCX（Word），支持 GB/T 7714-2015（顺序编码制）与 APA 7 引用样式切换；正文中的 `[[cite:文献键]]` 会通过本机 Zotero 生成规范文内引用与参考文献，并校验引用是否在文献池内。
+- **本地存储**：数据保存在 `~/.dsh/writing-desk`（可用环境变量 `WRITING_DESK_DATA_DIR` 覆盖）。
+
+## 依赖
+
+- DSH desktop（已在 0.3.0-rc.3 验证）。
+- 本机 Zotero 运行中，并装有 `zotero-mcp-plugin`（MCP 端点 `http://127.0.0.1:23120/mcp`）。Zotero 未连接时插件仍可管理本地项目，但无法新建/同步 Zotero 集合与生成引用。
+
+## 安装（desktop profile）
+
+插件目录已登记在 `~/.dsh/profiles/desktop/package.json` 的 `dependencies`（`file:` 指向本目录）与 `dsh.profile.bundles` 中，副本安装在 `~/.dsh/profiles/desktop/node_modules/dsh-writing-desk`。修改源码后同步并重启 DSH：
+
+```bash
+rsync -a --delete ./ ~/.dsh/profiles/desktop/node_modules/dsh-writing-desk/
+```
+
+## 开发与测试
+
+```bash
+node scripts/host-test.mjs   # 离线 + 真实 Zotero MCP + 模拟 LLM 的 HTTP 全流程冒烟测试（需先启动 host 测试服务）
+```
+
+## 目录结构
+
+- `index.js`：宿主 Cordis 插件，注册 `/api/writing-desk` 路由（项目、笔记、资料、大纲、生成、修订、版本、导出）。
+- `client.js`：客户端入口（`window.__ModuleLoader__`），注册 `sidebar.panellist` 与 `main` 槽位，原生 DOM 实现全部界面。
+- `src/`：`zotero.js`（MCP 客户端）、`store.js`（本地存储）、`outline.js`、`files.js`（docx/txt 解析）、`citations.js`、`docx.js`（DOCX 生成）、`llm.js`（DSH 模型服务适配）、`prompts.js`。
+- `cordis.patch.yml`：向 profile 注入宿主插件行。

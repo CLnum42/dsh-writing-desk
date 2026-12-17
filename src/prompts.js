@@ -1,0 +1,148 @@
+import { creatorNames, refYear } from './citations.js'
+import { flattenOutline } from './outline.js'
+
+const clip = (text, max) => {
+  const s = String(text || '').trim()
+  if (s.length <= max) return s
+  return `${s.slice(0, max)}…（已截断）`
+}
+
+export function briefRef(ref, maxAbstract = 240) {
+  const authors = creatorNames(ref).slice(0, 3).join(', ') || '佚名'
+  const kind = ref.itemType ? `[${ref.itemType}]` : ''
+  const source = ref.publicationTitle || ref.publisher || ref.university || ''
+  const head = `- [[cite:${ref.key}]] ${authors}. (${refYear(ref)}). ${ref.title || '（无题名）'}${kind}${source ? `. ${source}` : ''}${ref.pages ? `, ${ref.pages}` : ''}${ref.DOI ? `. DOI:${ref.DOI}` : ''}`
+  const abstract = String(ref.abstractNote || '').trim()
+  return abstract ? `${head}\n    摘要：${clip(abstract, maxAbstract)}` : head
+}
+
+const CHAPTER_SYSTEM = `你是一位严谨、专业的中文学术写作助手，受雇于一位高校教师，为其撰写学术论著/书稿的章节初稿。必须遵守以下规范：
+1. 只输出本章节正文（Markdown）：自然段之间空一行；可使用加粗、斜体、引用块、列表。不要输出章节标题，不要写“参考文献”列表，不要复述写作要求，不要输出任何解释或前言。
+2. 引用文献：只能引用下方「可用文献」中列出的文献，并且必须使用内联标记 [[cite:文献键]]（同一处引多篇写作 [[cite:键1,键2]]）。严禁编造文献、作者、年份、页码或数据；「可用文献」中没有依据的论断不要添加引用标记。
+3. 引用标记紧跟在被引观点或数据所在的句子之后（通常放在句末标点前）。
+4. 使用学术、准确、凝练的中文（除非写作要求明确要求其他语言）。避免“本文将……”“承接上文”等空话套话；不要重复其他章节已写的内容。
+5. 篇幅尽量接近本章目标字数（上下浮动不超过 15%）。若目标字数为 0，则以完整说清写作要求为准（约 800–1500 字）。`
+
+export function buildChapterPrompt({ project, chapters, chapterId, notes, files, allowedRefs, instruction }) {
+  const flat = flattenOutline(chapters || [])
+  const curIndex = flat.findIndex(x => x.node.id === chapterId)
+  const cur = curIndex >= 0 ? flat[curIndex] : null
+  if (!cur) throw new Error('未找到章节')
+  const chapter = cur.node
+
+  const outlineLines = flat
+    .map(({ node, depth }) => {
+      const mark = node.id === chapterId ? '▶ ' : '- '
+      const target = node.targetWords ? `（目标 ${node.targetWords} 字）` : ''
+      return `${'  '.repeat(depth)}${mark}${node.title}${target}`
+    })
+    .join('\n')
+
+  // previous written chapter tail for continuity
+  let prevTail = ''
+  for (let i = curIndex - 1; i >= 0; i--) {
+    const text = String(flat[i].node.draft || '').trim()
+    if (text) {
+      prevTail = text.slice(-500)
+      break
+    }
+  }
+
+  const notesById = new Map((notes || []).map(n => [n.id, n]))
+  const linkedNotes = (chapter.noteIds || []).map(id => notesById.get(id)).filter(Boolean)
+  const filesById = new Map((files || []).map(f => [f.id, f]))
+  const linkedFiles = (chapter.fileIds || []).map(id => filesById.get(id)).filter(Boolean)
+
+  let noteBudget = 24000
+  const noteBlocks = []
+  for (const n of linkedNotes) {
+    if (noteBudget <= 0) break
+    const body = clip(n.content, Math.min(4000, noteBudget))
+    noteBudget -= body.length
+    noteBlocks.push(`【笔记：${n.title || '未命名'}${n.kind === 'zotero-annotation' ? '（Zotero 批注）' : n.kind === 'zotero-note' ? '（Zotero 笔记）' : ''}】\n${body}`)
+  }
+  for (const f of linkedFiles) {
+    if (noteBudget <= 0) break
+    if (!f.text) continue
+    const body = clip(f.text, Math.min(4000, noteBudget))
+    noteBudget -= body.length
+    noteBlocks.push(`【资料：${f.name}】\n${body}`)
+  }
+
+  const refs = allowedRefs || []
+  const refBlock = refs.length
+    ? refs.map(r => briefRef(r)).join('\n')
+    : '（无可用文献：本章不得出现任何 [[cite:...]] 引用标记）'
+
+  const prompt = [
+    `【项目名称】${project?.name || ''}`,
+    `【全书大纲】\n${outlineLines}`,
+    `【当前章节】${cur.path.join(' / ')}\n写作要求：${chapter.requirement || '（未填写）'}\n目标字数：${chapter.targetWords || 0} 字`,
+    instruction ? `【补充指示】${instruction}` : '',
+    prevTail ? `【上一部分结尾（仅供衔接参考，勿重复）】\n${clip(prevTail, 500)}` : '',
+    `【关联笔记与资料】\n${noteBlocks.length ? noteBlocks.join('\n\n') : '（无）'}`,
+    `【可用文献】（[[cite:键]] 中「键」即下一行标注的文献键）\n${refBlock}`,
+    `【输出要求】只输出「${chapter.title}」一节的正文 Markdown，不要输出标题、参考文献列表或任何解释。`,
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+
+  return { system: CHAPTER_SYSTEM, prompt }
+}
+
+const REVISE_SYSTEM = `你是一位严谨的中文学术写作编辑。只按用户的「修改要求」改写「待修改文本」，保持其原意、事实与引用标记不变。
+要求：
+1. 只输出修改后的文本本身，不要解释、不要加引号、不要输出前后缀。
+2. 保留原文本中的所有 [[cite:...]] 引用标记（除非修改要求明确要求增删）；不得新增任何没有标记依据的文献引用。
+3. 保持原文本的 Markdown 写法（加粗、斜体等）与语言。`
+
+export function buildRevisePrompt({ chapterTitle, selection, instruction, contextBefore, contextAfter }) {
+  const prompt = [
+    `【章节】${chapterTitle || '（未知）'}`,
+    contextBefore ? `【选段前文（仅供参考，不要修改，不要输出）】\n${clip(contextBefore, 800)}` : '',
+    `【待修改文本】\n${selection}`,
+    contextAfter ? `【选段后文（仅供参考，不要修改，不要输出）】\n${clip(contextAfter, 400)}` : '',
+    `【修改要求】${instruction || '润色，使表达更学术、更通顺'}`,
+    `【输出】只输出修改后的「待修改文本」。`,
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+  return { system: REVISE_SYSTEM, prompt }
+}
+
+const OUTLINE_SYSTEM = `你是学术写作规划助手。请根据项目名称、已有笔记要点和用户的补充要求，提出一份章节框架。
+只输出 JSON，不要解释，不要代码块标记。格式：
+{"chapters":[{"title":"章节标题","requirement":"本节写作要求（1-2 句）","targetWords":1200,"children":[]}]}
+要求：标题简洁准确，层级 2–3 层，总章节数 6–16 个；targetWords 为整数（字数）。`
+
+export function buildOutlinePrompt({ projectName, instruction, notes }) {
+  let budget = 14000
+  const blocks = []
+  for (const n of notes || []) {
+    if (budget <= 0) break
+    const body = clip(n.content, Math.min(2000, budget))
+    budget -= body.length
+    blocks.push(`【${n.title || '未命名'}】\n${body}`)
+  }
+  const prompt = [
+    `【项目名称】${projectName || ''}`,
+    instruction ? `【用户要求】${instruction}` : '',
+    `【笔记要点】\n${blocks.length ? blocks.join('\n\n') : '（无）'}`,
+    `【输出】只输出 JSON。`,
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+  return { system: OUTLINE_SYSTEM, prompt }
+}
+
+export function parseOutlineSuggestion(text) {
+  let raw = String(text || '').trim()
+  raw = raw.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim()
+  const start = raw.indexOf('{')
+  const end = raw.lastIndexOf('}')
+  if (start < 0 || end <= start) throw new Error('模型返回的不是有效的 JSON 大纲')
+  const json = JSON.parse(raw.slice(start, end + 1))
+  const list = Array.isArray(json) ? json : json.chapters || json.outline || []
+  if (!Array.isArray(list) || list.length === 0) throw new Error('模型返回的大纲为空')
+  return list
+}
