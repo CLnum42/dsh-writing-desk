@@ -70,7 +70,7 @@
 .wd-btn { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--wd-border); background: var(--wd-bg); color: var(--wd-text); cursor: pointer; white-space: nowrap; font-size: 12.5px; }
 .wd-btn:hover:not(:disabled) { background: var(--wd-hover); }
 .wd-btn:disabled { opacity: .45; cursor: default; }
-.wd-btn-primary { background: var(--wd-accent); border-color: var(--wd-accent); color: #fff !important; }
+.wd-btn-primary { background: var(--wd-accent); border-color: var(--wd-accent); color: var(--wd-on-accent, #fff) !important; }
 .wd-btn-primary:hover:not(:disabled) { filter: brightness(1.06); background: var(--wd-accent); }
 .wd-btn-danger { color: var(--wd-error) !important; border-color: rgba(209, 36, 47, .35); }
 .wd-btn-ghost { border-color: transparent; background: transparent; }
@@ -147,7 +147,8 @@
 .wd-batch-count { font-weight: 600; color: var(--wd-accent); white-space: nowrap; }
 .wd-lib-group { margin-bottom: 4px; }
 .wd-lib-grouphead { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 6px; position: sticky; top: 0; background: var(--wd-bg); z-index: 1; }
-.wd-lib-grouphead:hover { background: var(--wd-hover); }
+/* 悬停色是半透明的；分组头是 sticky 的，悬停时必须仍然不透明，否则滚到下面的行会透出来。 */
+.wd-lib-grouphead:hover { background: linear-gradient(var(--wd-hover), var(--wd-hover)), var(--wd-bg); }
 .wd-lib-grouptitle { flex: 1; min-width: 0; font-size: 11.5px; font-weight: 600; color: var(--wd-text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .wd-dropzone.over { outline: 2px dashed var(--wd-accent); outline-offset: -4px; }
 .wd-drop-hint { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; background: var(--wd-accent-soft); color: var(--wd-accent); font-size: 13px; font-weight: 600; pointer-events: none; }
@@ -173,8 +174,8 @@
 .wd-node-title { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-node-words { flex: none; font-size: 11px; color: var(--wd-text3); margin-right: 2px; }
 .wd-node-actions { flex: none; display: none; align-items: center; gap: 0; }
-.wd-node-row:hover .wd-node-actions { display: inline-flex; }
-.wd-node-row:hover .wd-node-words { display: none; }
+.wd-node-row:hover .wd-node-actions, .wd-node-row:focus-within .wd-node-actions { display: inline-flex; }
+.wd-node-row:hover .wd-node-words, .wd-node-row:focus-within .wd-node-words { display: none; }
 .wd-node-actions .wd-iconbtn { width: 20px; height: 20px; }
 .wd-node-add { flex: none; width: 20px; height: 20px; opacity: .4; }
 .wd-node-row:hover .wd-node-add, .wd-node-add:focus { opacity: 1; }
@@ -245,7 +246,7 @@
 .wd-modal .wd-btn { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--wd-border); background: var(--wd-bg); color: var(--wd-text); cursor: pointer; white-space: nowrap; }
 .wd-modal .wd-btn:hover:not(:disabled) { background: var(--wd-hover); }
 .wd-modal .wd-btn:disabled { opacity: .45; cursor: default; }
-.wd-modal .wd-btn-primary { background: var(--wd-accent); border-color: var(--wd-accent); color: #fff !important; }
+.wd-modal .wd-btn-primary { background: var(--wd-accent); border-color: var(--wd-accent); color: var(--wd-on-accent, #fff) !important; }
 .wd-modal .wd-btn-danger { color: var(--wd-error) !important; border-color: rgba(209, 36, 47, .35); }
 .wd-trash-group { margin-bottom: 12px; }
 .wd-trash-group-title { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; margin: 0 0 6px 2px; }

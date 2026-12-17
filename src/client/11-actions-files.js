@@ -54,6 +54,7 @@
       }
       if (!items.length) { toast('没有可导入的文件', 'warn'); return }
       S._importingFiles = true
+      const beforeIds = new Set((S.files || []).map(f => f.id))
       let cancelled = false
       const controllers = new Set()
       const progress = { done: 0, total: items.length, name: items[0].relPath, cancelling: false, cancel: null }
@@ -93,6 +94,8 @@
       }
       try {
         await Promise.all(Array.from({ length: Math.min(UPLOAD_CONCURRENCY, items.length) }, () => worker()))
+        // 取消后给服务端一点时间把已断开的在途请求收尾；提示里的“已导入”数以最终列表为准。
+        if (cancelled) await new Promise(r => setTimeout(r, 400))
         const r = await api(`/projects/${S.project.id}/files`)
         S.files = r.files || []
       } catch (e) {
@@ -102,7 +105,10 @@
         S.importProgress = null
         render()
       }
-      if (cancelled) toast(ok ? `已取消：${ok} 个文件已导入，其余未导入` : '已取消导入', ok ? '' : 'warn')
+      if (cancelled) {
+        const landed = Math.max(ok, (S.files || []).filter(f => !beforeIds.has(f.id)).length)
+        toast(landed ? `已取消：${landed} 个文件已导入，其余未导入` : '已取消导入', landed ? '' : 'warn')
+      }
       else if (ok && !failures.length) toast(fromFolder ? `已导入文件夹中的 ${ok} 个文件` : `已导入 ${ok} 个文件`)
       else if (ok && failures.length) toast(`已导入 ${ok} 个文件，${failures.length} 个失败（${failures[0]}）`, 'warn')
       else if (failures.length) toast(`导入失败：${failures[0]}`, 'err')

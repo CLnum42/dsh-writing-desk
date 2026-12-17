@@ -89,7 +89,7 @@ window.__ModuleLoader__.load({
 .wd-btn { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--wd-border); background: var(--wd-bg); color: var(--wd-text); cursor: pointer; white-space: nowrap; font-size: 12.5px; }
 .wd-btn:hover:not(:disabled) { background: var(--wd-hover); }
 .wd-btn:disabled { opacity: .45; cursor: default; }
-.wd-btn-primary { background: var(--wd-accent); border-color: var(--wd-accent); color: #fff !important; }
+.wd-btn-primary { background: var(--wd-accent); border-color: var(--wd-accent); color: var(--wd-on-accent, #fff) !important; }
 .wd-btn-primary:hover:not(:disabled) { filter: brightness(1.06); background: var(--wd-accent); }
 .wd-btn-danger { color: var(--wd-error) !important; border-color: rgba(209, 36, 47, .35); }
 .wd-btn-ghost { border-color: transparent; background: transparent; }
@@ -166,7 +166,8 @@ window.__ModuleLoader__.load({
 .wd-batch-count { font-weight: 600; color: var(--wd-accent); white-space: nowrap; }
 .wd-lib-group { margin-bottom: 4px; }
 .wd-lib-grouphead { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 6px; position: sticky; top: 0; background: var(--wd-bg); z-index: 1; }
-.wd-lib-grouphead:hover { background: var(--wd-hover); }
+/* 悬停色是半透明的；分组头是 sticky 的，悬停时必须仍然不透明，否则滚到下面的行会透出来。 */
+.wd-lib-grouphead:hover { background: linear-gradient(var(--wd-hover), var(--wd-hover)), var(--wd-bg); }
 .wd-lib-grouptitle { flex: 1; min-width: 0; font-size: 11.5px; font-weight: 600; color: var(--wd-text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .wd-dropzone.over { outline: 2px dashed var(--wd-accent); outline-offset: -4px; }
 .wd-drop-hint { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; background: var(--wd-accent-soft); color: var(--wd-accent); font-size: 13px; font-weight: 600; pointer-events: none; }
@@ -192,8 +193,8 @@ window.__ModuleLoader__.load({
 .wd-node-title { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-node-words { flex: none; font-size: 11px; color: var(--wd-text3); margin-right: 2px; }
 .wd-node-actions { flex: none; display: none; align-items: center; gap: 0; }
-.wd-node-row:hover .wd-node-actions { display: inline-flex; }
-.wd-node-row:hover .wd-node-words { display: none; }
+.wd-node-row:hover .wd-node-actions, .wd-node-row:focus-within .wd-node-actions { display: inline-flex; }
+.wd-node-row:hover .wd-node-words, .wd-node-row:focus-within .wd-node-words { display: none; }
 .wd-node-actions .wd-iconbtn { width: 20px; height: 20px; }
 .wd-node-add { flex: none; width: 20px; height: 20px; opacity: .4; }
 .wd-node-row:hover .wd-node-add, .wd-node-add:focus { opacity: 1; }
@@ -264,7 +265,7 @@ window.__ModuleLoader__.load({
 .wd-modal .wd-btn { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--wd-border); background: var(--wd-bg); color: var(--wd-text); cursor: pointer; white-space: nowrap; }
 .wd-modal .wd-btn:hover:not(:disabled) { background: var(--wd-hover); }
 .wd-modal .wd-btn:disabled { opacity: .45; cursor: default; }
-.wd-modal .wd-btn-primary { background: var(--wd-accent); border-color: var(--wd-accent); color: #fff !important; }
+.wd-modal .wd-btn-primary { background: var(--wd-accent); border-color: var(--wd-accent); color: var(--wd-on-accent, #fff) !important; }
 .wd-modal .wd-btn-danger { color: var(--wd-error) !important; border-color: rgba(209, 36, 47, .35); }
 .wd-trash-group { margin-bottom: 12px; }
 .wd-trash-group-title { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; margin: 0 0 6px 2px; }
@@ -1556,6 +1557,7 @@ window.__ModuleLoader__.load({
       }
       if (!items.length) { toast('没有可导入的文件', 'warn'); return }
       S._importingFiles = true
+      const beforeIds = new Set((S.files || []).map(f => f.id))
       let cancelled = false
       const controllers = new Set()
       const progress = { done: 0, total: items.length, name: items[0].relPath, cancelling: false, cancel: null }
@@ -1595,6 +1597,8 @@ window.__ModuleLoader__.load({
       }
       try {
         await Promise.all(Array.from({ length: Math.min(UPLOAD_CONCURRENCY, items.length) }, () => worker()))
+        // 取消后给服务端一点时间把已断开的在途请求收尾；提示里的“已导入”数以最终列表为准。
+        if (cancelled) await new Promise(r => setTimeout(r, 400))
         const r = await api(`/projects/${S.project.id}/files`)
         S.files = r.files || []
       } catch (e) {
@@ -1604,7 +1608,10 @@ window.__ModuleLoader__.load({
         S.importProgress = null
         render()
       }
-      if (cancelled) toast(ok ? `已取消：${ok} 个文件已导入，其余未导入` : '已取消导入', ok ? '' : 'warn')
+      if (cancelled) {
+        const landed = Math.max(ok, (S.files || []).filter(f => !beforeIds.has(f.id)).length)
+        toast(landed ? `已取消：${landed} 个文件已导入，其余未导入` : '已取消导入', landed ? '' : 'warn')
+      }
       else if (ok && !failures.length) toast(fromFolder ? `已导入文件夹中的 ${ok} 个文件` : `已导入 ${ok} 个文件`)
       else if (ok && failures.length) toast(`已导入 ${ok} 个文件，${failures.length} 个失败（${failures[0]}）`, 'warn')
       else if (failures.length) toast(`导入失败：${failures[0]}`, 'err')
@@ -4650,12 +4657,13 @@ window.__ModuleLoader__.load({
         startGenerate(S.selectedChapterId, { mode: 'draft', instruction: S.aiInstruction || '' })
         return
       }
-      if (mod && !e.altKey && !e.shiftKey && key === 'k') {
+      // ⌘K 在 DSH 宿主里被「搜索会话」占用，文献选择改用 ⇧⌘K；⌘K 仍保留给不拦截它的宿主。
+      if (mod && !e.altKey && key === 'k') {
         e.preventDefault()
         openCitePickerAtCaret()
         return
       }
-      if (mod && !e.altKey && !e.shiftKey && e.code === 'Backslash') {
+      if (mod && !e.altKey && !e.shiftKey && (e.code === 'Backslash' || e.key === '\\')) {
         e.preventDefault()
         togglePane('focus')
         return
@@ -4684,7 +4692,7 @@ window.__ModuleLoader__.load({
       ['⇧⌘S', '保存历史版本'],
       ['⌘E', '导出 Markdown'],
       ['⌘J', '为本章生成初稿'],
-      ['⌘K', '在光标处插入 [[ 并选择文献'],
+      ['⇧⌘K', '在光标处插入 [[ 并选择文献'],
       ['⌘\\', '专注模式'],
       ['⌥↑ / ⌥↓', '上一章 / 下一章'],
       ['大纲行 Enter', '新建同级章节'],
@@ -4698,7 +4706,7 @@ window.__ModuleLoader__.load({
         title: '快捷键',
         width: 460,
         content: h('div', { class: 'wd-shortcut-list' },
-          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '快捷键只在焦点位于写作台内、且没有打开弹窗时生效。'),
+          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '快捷键只在焦点位于写作台内、且没有打开弹窗时生效。⌘K 被宿主「搜索会话」占用，插入文献请用 ⇧⌘K。'),
           SHORTCUT_HELP.map(([k, label]) => h('div', { class: 'wd-shortcut-row' }, h('kbd', null, k), h('span', null, label)))),
         footer: [h('button', { class: 'wd-btn wd-btn-primary', onClick: () => closeModal() }, '知道了')],
       })
@@ -4706,15 +4714,61 @@ window.__ModuleLoader__.load({
 
     /* ───────────────────────── mount / dispose ───────────────────────── */
 
+    let accentObserver = null
+
+    /**
+     * 宿主主题里的 brand-primary 可能是浅色（深色模式下它等于 label-primary，即近白）。
+     * 主按钮用主色做底，文字颜色必须跟着主色亮度走，否则会白底白字。
+     */
+    function syncAccentContrast() {
+      try {
+        const scope = (rootEl && (rootEl.querySelector('.wd-app') || rootEl)) || document.body
+        if (!scope) return
+        const probe = document.createElement('span')
+        probe.style.cssText = 'position:absolute;left:-9999px;top:-9999px;visibility:hidden;color:var(--wd-accent)'
+        scope.appendChild(probe)
+        const color = getComputedStyle(probe).color
+        probe.remove()
+        const cv = document.createElement('canvas')
+        cv.width = cv.height = 1
+        const g = cv.getContext('2d', { willReadFrequently: true })
+        if (!g) return
+        g.fillStyle = color
+        g.fillRect(0, 0, 1, 1)
+        const d = g.getImageData(0, 0, 1, 1).data
+        if (!d[3]) return
+        const lin = v => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4) }
+        const lum = 0.2126 * lin(d[0]) + 0.7152 * lin(d[1]) + 0.0722 * lin(d[2])
+        const next = lum > 0.4 ? '#0f1115' : '#ffffff'
+        const de = document.documentElement
+        if (de.style.getPropertyValue('--wd-on-accent') !== next) de.style.setProperty('--wd-on-accent', next)
+      } catch { /* 保持默认白字 */ }
+    }
+
+    function watchAccentContrast() {
+      if (accentObserver) return
+      try {
+        accentObserver = new MutationObserver(() => syncAccentContrast())
+        const opts = { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] }
+        accentObserver.observe(document.documentElement, opts)
+        if (document.body) accentObserver.observe(document.body, opts)
+      } catch { accentObserver = null }
+      const mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)')
+      if (mq && mq.addEventListener) mq.addEventListener('change', () => syncAccentContrast())
+    }
+
     function mountApp(el) {
       rootEl = el
       rootEl.innerHTML = ''
       rootEl.appendChild(h('div', { class: 'wd-app' }, h('div', { class: 'wd-loading' }, '正在加载写作台…')))
+      syncAccentContrast()
+      watchAccentContrast()
       bindShortcuts()
       bootstrap()
       return {
         dispose() {
           disposed = true
+          if (accentObserver) { try { accentObserver.disconnect() } catch { /* ignore */ } accentObserver = null }
           unbindShortcuts()
           clearTimeout(saveTimer)
           clearTimeout(toastTimer)

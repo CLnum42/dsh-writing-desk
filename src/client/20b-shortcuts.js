@@ -38,12 +38,13 @@
         startGenerate(S.selectedChapterId, { mode: 'draft', instruction: S.aiInstruction || '' })
         return
       }
-      if (mod && !e.altKey && !e.shiftKey && key === 'k') {
+      // ⌘K 在 DSH 宿主里被「搜索会话」占用，文献选择改用 ⇧⌘K；⌘K 仍保留给不拦截它的宿主。
+      if (mod && !e.altKey && key === 'k') {
         e.preventDefault()
         openCitePickerAtCaret()
         return
       }
-      if (mod && !e.altKey && !e.shiftKey && e.code === 'Backslash') {
+      if (mod && !e.altKey && !e.shiftKey && (e.code === 'Backslash' || e.key === '\\')) {
         e.preventDefault()
         togglePane('focus')
         return
@@ -72,7 +73,7 @@
       ['⇧⌘S', '保存历史版本'],
       ['⌘E', '导出 Markdown'],
       ['⌘J', '为本章生成初稿'],
-      ['⌘K', '在光标处插入 [[ 并选择文献'],
+      ['⇧⌘K', '在光标处插入 [[ 并选择文献'],
       ['⌘\\', '专注模式'],
       ['⌥↑ / ⌥↓', '上一章 / 下一章'],
       ['大纲行 Enter', '新建同级章节'],
@@ -86,7 +87,7 @@
         title: '快捷键',
         width: 460,
         content: h('div', { class: 'wd-shortcut-list' },
-          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '快捷键只在焦点位于写作台内、且没有打开弹窗时生效。'),
+          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '快捷键只在焦点位于写作台内、且没有打开弹窗时生效。⌘K 被宿主「搜索会话」占用，插入文献请用 ⇧⌘K。'),
           SHORTCUT_HELP.map(([k, label]) => h('div', { class: 'wd-shortcut-row' }, h('kbd', null, k), h('span', null, label)))),
         footer: [h('button', { class: 'wd-btn wd-btn-primary', onClick: () => closeModal() }, '知道了')],
       })

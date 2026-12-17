@@ -107,6 +107,36 @@ const upDocxRes = await fetch(`${base}/projects/${pid}/files/raw-upload?name=${e
 const upDocx = await upDocxRes.json()
 if (upDocxRes.status !== 200 || upDocx.file.kind !== 'docx' || !upDocx.file.hasText) throw new Error('raw docx upload failed: ' + JSON.stringify(upDocx))
 console.log('raw-upload docx', upDocxRes.status, upDocx.file.kind, 'hasText', upDocx.file.hasText)
+// —— 取消上传：客户端 abort 后服务端不得落盘成“幽灵”资料 ——
+{
+  const filesDir = `${dataDir}/projects/${pid}/files`
+  const tmpLeft = () => fs.readdirSync(filesDir).filter(n => n.startsWith('.upload-')).length
+  // 1) 正文传到一半就取消（AbortController.abort）
+  const ac = new AbortController()
+  const half = new ReadableStream({ start(c) { c.enqueue(Buffer.from('第一块内容\n'.repeat(2000))) } })
+  const aborted = fetch(`${base}/projects/${pid}/files/raw-upload?name=${encodeURIComponent('取消中的文件.txt')}`, { method: 'POST', body: half, duplex: 'half', signal: ac.signal }).catch(() => null)
+  await new Promise(r => setTimeout(r, 200))
+  ac.abort()
+  await aborted
+  await new Promise(r => setTimeout(r, 300))
+  const listAfterAbort = await J('GET', `/projects/${pid}/files`)
+  if (listAfterAbort.files.some(f => f.name === '取消中的文件.txt')) throw new Error('mid-body aborted upload must not be registered')
+  if (tmpLeft()) throw new Error('mid-body aborted upload left a temp file')
+  // 2) 正文已发完、随后立刻断开：要么完整入库，要么完全不入库，不能留下半个文件
+  const big = Buffer.alloc(6 * 1024 * 1024, 0x61)
+  await new Promise(resolve => {
+    const r = http.request({ host: '127.0.0.1', port, method: 'POST', path: `/api/writing-desk/projects/${pid}/files/raw-upload?name=${encodeURIComponent('取消中的大文件.txt')}` }, res => { res.resume() })
+    r.on('error', () => {})
+    r.on('finish', () => { r.destroy(); resolve() })
+    r.end(big)
+  })
+  await new Promise(r => setTimeout(r, 500))
+  const listAfterCut = await J('GET', `/projects/${pid}/files`)
+  const cut = listAfterCut.files.find(f => f.name === '取消中的大文件.txt')
+  if (cut && (cut.size !== big.length || !cut.hasText)) throw new Error('post-body cut upload must be all-or-nothing: ' + JSON.stringify(cut))
+  if (tmpLeft()) throw new Error('post-body cut upload left a temp file')
+  console.log('abort upload ok, post-body cut registered =', Boolean(cut))
+}
 const rng = await fetch(`${base}/projects/${pid}/files/${upTxt.file.id}/raw`, { headers: { range: 'bytes=0-5' } })
 const rngBuf = Buffer.from(await rng.arrayBuffer())
 console.log('range', rng.status, rng.headers.get('content-range'), rngBuf.length)

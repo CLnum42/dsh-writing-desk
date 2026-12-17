@@ -112,6 +112,17 @@ export function createFileHandlers(shared) {
       const finalPath = path.join(dir, storedName)
       const tmpPath = path.join(dir, `.upload-${fid}.tmp`)
       let size = 0
+      // 客户端取消上传（AbortController.abort）时连接会断开：即使正文已经收完、正在提取文字，也必须放弃，
+      // 否则会落盘成客户端不知道的“幽灵”资料。
+      let aborted = false
+      const markAborted = () => { if (!res.writableEnded) aborted = true }
+      req.on('aborted', markAborted)
+      res.on('close', markAborted)
+      const clientGone = () => aborted || res.destroyed
+      const discard = () => {
+        try { fs.unlinkSync(tmpPath) } catch { /* ignore */ }
+        try { fs.unlinkSync(finalPath) } catch { /* ignore */ }
+      }
       try {
         const limiter = new Transform({
           transform(chunk, enc, cb) {
@@ -121,11 +132,12 @@ export function createFileHandlers(shared) {
           },
         })
         await pipeline(req, limiter, fs.createWriteStream(tmpPath))
+        if (clientGone()) { discard(); return }
         if (size === 0) throw new HttpError(400, '文件为空')
         fs.renameSync(tmpPath, finalPath)
       } catch (error) {
-        try { fs.unlinkSync(tmpPath) } catch { /* ignore */ }
-        try { fs.unlinkSync(finalPath) } catch { /* ignore */ }
+        discard()
+        if (clientGone() || (error && error.code === 'ERR_STREAM_PREMATURE_CLOSE')) return
         if (error instanceof HttpError) throw error
         throw new HttpError(500, `保存上传文件失败：${error.message}`)
       }
@@ -143,6 +155,7 @@ export function createFileHandlers(shared) {
         headings: [],
         createdAt: new Date().toISOString(),
       }
+      if (clientGone()) { discard(); return }
       let text = ''
       try {
         if (kind === 'docx') {
@@ -166,13 +179,18 @@ export function createFileHandlers(shared) {
           }
         }
       } catch (error) {
-        try { fs.unlinkSync(finalPath) } catch { /* ignore */ }
+        discard()
+        if (clientGone()) return
         throw error instanceof HttpError ? error : new HttpError(500, error.message)
       }
       record.hasText = Boolean(text)
+      // 提取文字如果是同步的，会挡住事件循环；让出一次，给“提取期间客户端已断开”的连接事件一个被处理的机会。
+      await new Promise(r => setImmediate(r))
+      if (clientGone()) { discard(); return }
       try {
         return await store.withProject(id, async () => {
           mustProject(id)
+          if (clientGone()) { discard(); return undefined }
           if (text) store.saveFileText(id, fid, text)
           const files = store.getFiles(id)
           files.push(record)
@@ -181,8 +199,9 @@ export function createFileHandlers(shared) {
           return { file: record }
         })
       } catch (error) {
-        try { fs.unlinkSync(finalPath) } catch { /* ignore */ }
+        discard()
         store.deleteFileText(id, fid)
+        if (clientGone()) return
         throw error
       }
     },
