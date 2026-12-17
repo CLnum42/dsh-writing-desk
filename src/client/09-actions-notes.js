@@ -25,7 +25,7 @@
       const cur = idx >= 0 ? S.data.notes[idx] : null
       if (cur && cur.content !== undefined) return cur
       if (S.cache.noteFull[noteId]) {
-        if (idx >= 0) S.data.notes[idx] = { ...S.notes[idx], ...S.noteFull[noteId] }
+        if (idx >= 0) S.data.notes[idx] = { ...S.data.notes[idx], ...S.cache.noteFull[noteId] }
         return idx >= 0 ? S.data.notes[idx] : S.cache.noteFull[noteId]
       }
       try {
@@ -33,7 +33,7 @@
         if (r && r.note) {
           S.cache.noteFull[noteId] = r.note
           const i = S.data.notes.findIndex(n => n.id === noteId)
-          if (i >= 0) S.data.notes[i] = { ...S.notes[i], ...r.note }
+          if (i >= 0) S.data.notes[i] = { ...S.data.notes[i], ...r.note }
           return r.note
         }
       } catch (e) { toast('读取笔记全文失败：' + e.message, 'err') }

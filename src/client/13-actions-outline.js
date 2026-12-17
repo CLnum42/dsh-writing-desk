@@ -228,7 +228,7 @@
         footer: [
           h('button', { class: 'wd-btn', onClick: () => closeModal() }, '放弃'),
           h('button', { class: 'wd-btn wd-btn-primary', onClick: () => {
-            const next = modeSel.value === 'append' ? [...S.outline, ...chapters] : chapters
+            const next = modeSel.value === 'append' ? [...S.data.outline, ...chapters] : chapters
             S.data.outline = next
             const flat = flatten(S.data.outline)
             if (!S.ui.selectedChapterId || !findChapter(S.data.outline, S.ui.selectedChapterId)) S.ui.selectedChapterId = flat.length ? flat[0].node.id : null

@@ -129,7 +129,7 @@
         lastSaveOk = true
         S.transient.lastSavedAt = S.data.project.updatedAt || null
         if (S.data.project.model && S.data.project.model.provider && S.data.project.model.model) {
-          S.ui.model = { ...S.project.model }
+          S.ui.model = { ...S.data.project.model }
           try { localStorage.setItem(MODEL_KEY, JSON.stringify(S.ui.model)) } catch { /* ignore */ }
         }
         const flat = flatten(S.data.outline)

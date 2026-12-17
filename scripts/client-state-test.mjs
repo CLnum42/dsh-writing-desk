@@ -62,14 +62,14 @@ const dynamic = []
 let refs = 0
 for (const n of files) {
   const src = fs.readFileSync(path.join(dir, n), 'utf8')
-  for (const m of src.matchAll(/(?<![A-Za-z0-9_$.])S\.([A-Za-z_][A-Za-z0-9_]*)(?:\.([A-Za-z_][A-Za-z0-9_]*))?/g)) {
+  for (const m of src.matchAll(/(?<![A-Za-z0-9_$])S\.([A-Za-z_][A-Za-z0-9_]*)(?:\.([A-Za-z_][A-Za-z0-9_]*))?/g)) {
     const [, g, f] = m
     if (!groupNames.includes(g)) { flat.push(`${n}: S.${g}`); continue }
     if (!f) continue                       // S.data 这样整体引用某一组
     refs++
     if (!(f in S[g])) unknown.push(`${n}: S.${g}.${f}`)
   }
-  for (const m of src.matchAll(/(?<![A-Za-z0-9_$.])S\[/g)) dynamic.push(n)
+  for (const m of src.matchAll(/(?<![A-Za-z0-9_$])S\[/g)) dynamic.push(n)
 }
 check('没有扁平的 S.<字段> 访问', flat.length === 0, flat)
 check('没有访问不存在的字段', unknown.length === 0, unknown)
