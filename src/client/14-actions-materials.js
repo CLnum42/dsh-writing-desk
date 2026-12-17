@@ -297,7 +297,7 @@
             S.data.files = S.data.files.filter(f => f.id !== id)
             delete S.cache.fileText[id]
           }
-          if (r && Array.isArray(r.chapters)) S.data.outline = r.chapters
+          if (r && Array.isArray(r.chapters)) { S.data.outline = r.chapters; markOutlineSynced() }
           if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
           done++
         } catch (e) { failed++; lastError = e && e.message ? e.message : String(e) }

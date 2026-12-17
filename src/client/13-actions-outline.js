@@ -164,6 +164,7 @@
           body.baseRevision = S.data.outlineRevision
           const r = await api(`/projects/${S.data.project.id}/outline/import`, { method: 'POST', body })
           S.data.outline = r.chapters
+          markOutlineSynced()
           if (typeof r.revision === 'number') S.data.outlineRevision = r.revision
           setSaveState('saved')
           closeModal(true)

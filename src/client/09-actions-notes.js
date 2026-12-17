@@ -91,7 +91,7 @@
           try {
             const r = await api(`/projects/${S.data.project.id}/notes/${note.id}`, { method: 'DELETE' })
             S.data.notes = S.data.notes.filter(n => n.id !== note.id)
-            if (r && Array.isArray(r.chapters)) S.data.outline = r.chapters
+            if (r && Array.isArray(r.chapters)) { S.data.outline = r.chapters; markOutlineSynced() }
             if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
             closeAllModals()
             refreshChapterView()

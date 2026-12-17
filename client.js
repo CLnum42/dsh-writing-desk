@@ -72,6 +72,26 @@ function findChapter(nodes, id, parent = null, depth = 0) {
   return null
 }
 
+/**
+ * 章节草稿的轻量指纹（cyrb53，53 位结果转 36 进制字符串）。
+ * 服务端与客户端共用：按章保存时，客户端把它上次同步到的草稿指纹当作 baseHash 发给服务端，
+ * 服务端比对不一致就返回 409（这一章在别处被改过）。
+ * 只用于冲突检测，不用于安全用途；落盘时判断「这一章要不要重写」用的是服务端自己的 sha256。
+ */
+function draftFingerprint(text) {
+  const s = String(text ?? '')
+  let h1 = 0xdeadbeef
+  let h2 = 0x41c6ce57
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i)
+    h1 = Math.imul(h1 ^ c, 2654435761)
+    h2 = Math.imul(h2 ^ c, 1597334677)
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909)
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909)
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36)
+}
+
     /* ───────────────────────── 常量与工具 ───────────────────────── */
 
     const BASE = (() => {
@@ -1096,6 +1116,8 @@ function findChapter(nodes, id, parent = null, depth = 0) {
 
     const saveQueue = createSerialQueue()
     let lastSaveOk = true       // 最近一次保存是否成功
+    /** 上次与服务端同步成功时的快照：结构指纹 + 每章草稿指纹；null 表示还没同步过（第一次保存走整棵 PUT）。 */
+    let synced = null
 
     function setSaveState(state) {
       S.transient.saveState = state
@@ -1120,8 +1142,67 @@ function findChapter(nodes, id, parent = null, depth = 0) {
       saveTimer = setTimeout(() => { saveTimer = null; flushSave() }, 700)
     }
 
+    /* —— 同步快照：结构变了走整棵 PUT，只有草稿变了就逐章 PUT —— */
+
+    function structureKey(nodes) {
+      return JSON.stringify((Array.isArray(nodes) ? nodes : []).map(n => [
+        n.id, n.title, n.requirement, n.targetWords, n.noteIds || [], n.fileIds || [], n.refKeys || [], !!n.done, structureKey(n.children),
+      ]))
+    }
+
+    function fingerprintAll(nodes) {
+      const drafts = new Map()
+      for (const x of flatten(nodes)) drafts.set(x.node.id, draftFingerprint(x.node.draft))
+      return drafts
+    }
+
+    /** 把当前大纲记为「已与服务端一致」：打开项目、采用对方版本、恢复版本、导入大纲之后调用。 */
+    function markOutlineSynced() {
+      if (!S.data.project) { synced = null; return }
+      synced = { structure: structureKey(S.data.outline), drafts: fingerprintAll(S.data.outline) }
+    }
+
+    function outlineSyncPlan() {
+      if (!synced) return { structure: true, chapters: [] }
+      const chapters = []
+      for (const x of flatten(S.data.outline)) {
+        if (synced.drafts.get(x.node.id) !== draftFingerprint(x.node.draft)) chapters.push(x.node)
+      }
+      return { structure: structureKey(S.data.outline) !== synced.structure, chapters }
+    }
+
     /**
-     * 立即保存一次（强制，不看有没有改动）。排队执行，body 在轮到时才取，所以总是存最新的 S.data.outline；
+     * 按计划落盘：结构变了走整棵 PUT（带 baseRevision），只有草稿变了就逐章 PUT（带 baseHash）。
+     * latest 不为空表示冲突后「保留我的修改」：整棵 PUT 用对方的 revision 作基准，逐章 PUT 用对方当前草稿的指纹作基准。
+     * 指纹在发请求前记下，所以保存期间继续输入的内容会留到下一次保存。
+     */
+    async function pushOutline(projectId, plan, latest = null) {
+      if (plan.structure) {
+        const structure = structureKey(S.data.outline)
+        const drafts = fingerprintAll(S.data.outline)
+        const r = await api(`/projects/${projectId}/outline`, {
+          method: 'PUT',
+          body: { chapters: S.data.outline, baseRevision: latest ? latest.revision : S.data.outlineRevision },
+        })
+        if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
+        synced = { structure, drafts }
+        return
+      }
+      for (const node of plan.chapters) {
+        const text = String(node.draft || '')
+        let baseHash = synced ? synced.drafts.get(node.id) : undefined
+        if (latest) {
+          const hit = findChapter(latest.chapters || [], node.id)
+          baseHash = draftFingerprint(hit ? hit.node.draft : '')
+        }
+        const r = await api(`/projects/${projectId}/chapters/${node.id}/draft`, { method: 'PUT', body: { draft: text, baseHash } })
+        if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
+        if (synced) synced.drafts.set(node.id, r && typeof r.hash === 'string' ? r.hash : draftFingerprint(text))
+      }
+    }
+
+    /**
+     * 立即保存一次（只发真正变化的部分）。排队执行，计划在轮到时才取，所以总是存最新的 S.data.outline；
      * 轮到时如果项目已经切走就跳过——排队期间新增的修改由它们自己排队的保存带上。
      */
     function saveOutlineNow() {
@@ -1136,64 +1217,21 @@ function findChapter(nodes, id, parent = null, depth = 0) {
     async function saveOutlineOnce(projectId) {
       saveDirty = false
       setSaveState('saving')
+      const plan = outlineSyncPlan()
+      if (!plan.structure && !plan.chapters.length) {
+        // 没有真正变化（例如输入后又改回原样）：不发请求
+        lastSaveOk = true
+        setSaveState('saved')
+        return true
+      }
       try {
-        const r = await api(`/projects/${projectId}/outline`, {
-          method: 'PUT',
-          body: { chapters: S.data.outline, baseRevision: S.data.outlineRevision },
-        })
-        if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
+        await pushOutline(projectId, plan)
         lastSaveOk = true
         setSaveState('saved')
         return true
       } catch (e) {
-        if (e && (e.code === 'OUTLINE_CONFLICT' || e.status === 409)) {
-          let latest = null
-          try {
-            latest = await api(`/projects/${projectId}/outline`)
-          } catch (err) {
-            saveDirty = true
-            lastSaveOk = false
-            setSaveState('error')
-            toast('保存失败：' + (err.message || e.message), 'err')
-            return false
-          }
-          const keep = await confirmDialog({
-            title: '大纲冲突',
-            message: '这份大纲已在别处被修改（另一个窗口、恢复版本或导入操作）。\n\n「保留我的修改」：先把对方版本存为历史版本，再用你的修改覆盖。\n「采用最新内容」：放弃你刚才的修改，刷新为对方版本。',
-            confirmText: '保留我的修改',
-            cancelText: '采用最新内容',
-          })
-          if (keep) {
-            try {
-              await api(`/projects/${projectId}/versions`, { method: 'POST', body: { label: '冲突前（其他窗口的版本）', reason: 'before-conflict-overwrite' } })
-              const r = await api(`/projects/${projectId}/outline`, { method: 'PUT', body: { chapters: S.data.outline, baseRevision: latest.revision } })
-              if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
-              try { S.data.versions = (await api(`/projects/${projectId}/versions`)).versions || S.data.versions } catch { /* ignore */ }
-              lastSaveOk = true
-              setSaveState('saved')
-              refreshChapterView()
-              toast('已保留你的修改（对方版本已存为历史版本）')
-              return true
-            } catch (err) {
-              saveDirty = true
-              lastSaveOk = false
-              setSaveState('error')
-              toast('保存失败：' + (err.message || String(err)), 'err')
-              return false
-            }
-          }
-          S.data.outline = latest.chapters || []
-          S.data.outlineRevision = typeof latest.revision === 'number' ? latest.revision : S.data.outlineRevision
-          if (!findChapter(S.data.outline, S.ui.selectedChapterId)) {
-            const flat = flatten(S.data.outline)
-            S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
-          }
-          saveDirty = false
-          lastSaveOk = true
-          setSaveState('saved')
-          refreshChapterView()
-          toast('已刷新为最新版本，你刚才的修改未保存', 'warn')
-          return false
+        if (e && (e.code === 'OUTLINE_CONFLICT' || e.code === 'CHAPTER_CONFLICT' || e.status === 409)) {
+          return resolveOutlineConflict(projectId, plan, e)
         }
         saveDirty = true
         lastSaveOk = false
@@ -1201,6 +1239,57 @@ function findChapter(nodes, id, parent = null, depth = 0) {
         toast('保存失败：' + (e.message || String(e)), 'err')
         return false
       }
+    }
+
+    /** 409 冲突：先取对方版本，再让用户选「保留我的修改」或「采用最新内容」。 */
+    async function resolveOutlineConflict(projectId, plan, e) {
+      let latest = null
+      try {
+        latest = await api(`/projects/${projectId}/outline`)
+      } catch (err) {
+        saveDirty = true
+        lastSaveOk = false
+        setSaveState('error')
+        toast('保存失败：' + (err.message || e.message), 'err')
+        return false
+      }
+      const keep = await confirmDialog({
+        title: '大纲冲突',
+        message: '这份大纲已在别处被修改（另一个窗口、恢复版本或导入操作）。\n\n「保留我的修改」：先把对方版本存为历史版本，再用你的修改覆盖。\n「采用最新内容」：放弃你刚才的修改，刷新为对方版本。',
+        confirmText: '保留我的修改',
+        cancelText: '采用最新内容',
+      })
+      if (keep) {
+        try {
+          await api(`/projects/${projectId}/versions`, { method: 'POST', body: { label: '冲突前（其他窗口的版本）', reason: 'before-conflict-overwrite' } })
+          await pushOutline(projectId, plan, latest)
+          try { S.data.versions = (await api(`/projects/${projectId}/versions`)).versions || S.data.versions } catch { /* ignore */ }
+          lastSaveOk = true
+          setSaveState('saved')
+          refreshChapterView()
+          toast('已保留你的修改（对方版本已存为历史版本）')
+          return true
+        } catch (err) {
+          saveDirty = true
+          lastSaveOk = false
+          setSaveState('error')
+          toast('保存失败：' + (err.message || String(err)), 'err')
+          return false
+        }
+      }
+      S.data.outline = latest.chapters || []
+      S.data.outlineRevision = typeof latest.revision === 'number' ? latest.revision : S.data.outlineRevision
+      markOutlineSynced()
+      if (!findChapter(S.data.outline, S.ui.selectedChapterId)) {
+        const flat = flatten(S.data.outline)
+        S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
+      }
+      saveDirty = false
+      lastSaveOk = true
+      setSaveState('saved')
+      refreshChapterView()
+      toast('已刷新为最新版本，你刚才的修改未保存', 'warn')
+      return false
     }
 
     /**
@@ -1344,6 +1433,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
         S.data.versions = versions.versions || []
         S.data.outline = outline.chapters || []
         S.data.outlineRevision = typeof outline.revision === 'number' ? outline.revision : (typeof S.data.project.outlineRevision === 'number' ? S.data.project.outlineRevision : 0)
+        markOutlineSynced()
         S.ui.view = 'project'
         S.transient.loadingProject = false
         S.ui.collapsed = {}
@@ -1393,6 +1483,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
       if (!(await flushBeforeLeave())) return
       S.ui.view = 'home'
       S.data.project = null
+      markOutlineSynced()
       S.transient.preview = null
       S.transient.run = null
       S.transient.sel = null
@@ -1661,7 +1752,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
           try {
             const r = await api(`/projects/${S.data.project.id}/notes/${note.id}`, { method: 'DELETE' })
             S.data.notes = S.data.notes.filter(n => n.id !== note.id)
-            if (r && Array.isArray(r.chapters)) S.data.outline = r.chapters
+            if (r && Array.isArray(r.chapters)) { S.data.outline = r.chapters; markOutlineSynced() }
             if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
             closeAllModals()
             refreshChapterView()
@@ -1946,7 +2037,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
           try {
             const r = await api(`/projects/${S.data.project.id}/files/${file.id}`, { method: 'DELETE' })
             S.data.files = S.data.files.filter(f => f.id !== file.id)
-            if (r && Array.isArray(r.chapters)) S.data.outline = r.chapters
+            if (r && Array.isArray(r.chapters)) { S.data.outline = r.chapters; markOutlineSynced() }
             if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
             closeAllModals()
             refreshChapterView()
@@ -1959,6 +2050,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
             if (!(await flushSave())) { status.textContent = '当前大纲尚未保存成功，请先处理保存问题'; status.className = 'wd-err-text'; return }
             const r = await api(`/projects/${S.data.project.id}/outline/import`, { method: 'POST', body: { fileId: file.id, mode: S.data.outline.length ? 'append' : 'replace', baseRevision: S.data.outlineRevision } })
             S.data.outline = r.chapters
+            markOutlineSynced()
             if (typeof r.revision === 'number') S.data.outlineRevision = r.revision
             setSaveState('saved')
             closeModal(true)
@@ -1967,7 +2059,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
           } catch (e) {
             status.textContent = e.message
             status.className = 'wd-err-text'
-            if (e && e.code === 'OUTLINE_CONFLICT') { try { const latest = await api(`/projects/${S.data.project.id}/outline`); S.data.outline = latest.chapters || []; S.data.outlineRevision = latest.revision || 0; refreshChapterView() } catch { /* ignore */ } }
+            if (e && e.code === 'OUTLINE_CONFLICT') { try { const latest = await api(`/projects/${S.data.project.id}/outline`); S.data.outline = latest.chapters || []; S.data.outlineRevision = latest.revision || 0; markOutlineSynced(); refreshChapterView() } catch { /* ignore */ } }
           }
         } }, '导入为章节大纲') : null,
         h('button', { class: 'wd-btn', onClick: () => openExternal('file', file.id) }, ic('external', 13), '用默认应用打开'),
@@ -2443,6 +2535,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
           body.baseRevision = S.data.outlineRevision
           const r = await api(`/projects/${S.data.project.id}/outline/import`, { method: 'POST', body })
           S.data.outline = r.chapters
+          markOutlineSynced()
           if (typeof r.revision === 'number') S.data.outlineRevision = r.revision
           setSaveState('saved')
           closeModal(true)
@@ -2819,7 +2912,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
             S.data.files = S.data.files.filter(f => f.id !== id)
             delete S.cache.fileText[id]
           }
-          if (r && Array.isArray(r.chapters)) S.data.outline = r.chapters
+          if (r && Array.isArray(r.chapters)) { S.data.outline = r.chapters; markOutlineSynced() }
           if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
           done++
         } catch (e) { failed++; lastError = e && e.message ? e.message : String(e) }
@@ -3232,6 +3325,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
             if (!(await flushSave())) { toast('当前大纲尚未保存成功，已取消恢复版本', 'err'); return }
             const r = await api(`/projects/${S.data.project.id}/versions/${baseMeta.id}/restore`, { method: 'POST', body: {} })
             S.data.outline = r.chapters
+            markOutlineSynced()
             if (typeof r.revision === 'number') S.data.outlineRevision = r.revision
             S.data.versions = r.versions || S.data.versions
             S.transient.versionPicks = []

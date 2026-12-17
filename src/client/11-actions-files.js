@@ -197,7 +197,7 @@
           try {
             const r = await api(`/projects/${S.data.project.id}/files/${file.id}`, { method: 'DELETE' })
             S.data.files = S.data.files.filter(f => f.id !== file.id)
-            if (r && Array.isArray(r.chapters)) S.data.outline = r.chapters
+            if (r && Array.isArray(r.chapters)) { S.data.outline = r.chapters; markOutlineSynced() }
             if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
             closeAllModals()
             refreshChapterView()
@@ -210,6 +210,7 @@
             if (!(await flushSave())) { status.textContent = '当前大纲尚未保存成功，请先处理保存问题'; status.className = 'wd-err-text'; return }
             const r = await api(`/projects/${S.data.project.id}/outline/import`, { method: 'POST', body: { fileId: file.id, mode: S.data.outline.length ? 'append' : 'replace', baseRevision: S.data.outlineRevision } })
             S.data.outline = r.chapters
+            markOutlineSynced()
             if (typeof r.revision === 'number') S.data.outlineRevision = r.revision
             setSaveState('saved')
             closeModal(true)
@@ -218,7 +219,7 @@
           } catch (e) {
             status.textContent = e.message
             status.className = 'wd-err-text'
-            if (e && e.code === 'OUTLINE_CONFLICT') { try { const latest = await api(`/projects/${S.data.project.id}/outline`); S.data.outline = latest.chapters || []; S.data.outlineRevision = latest.revision || 0; refreshChapterView() } catch { /* ignore */ } }
+            if (e && e.code === 'OUTLINE_CONFLICT') { try { const latest = await api(`/projects/${S.data.project.id}/outline`); S.data.outline = latest.chapters || []; S.data.outlineRevision = latest.revision || 0; markOutlineSynced(); refreshChapterView() } catch { /* ignore */ } }
           }
         } }, '导入为章节大纲') : null,
         h('button', { class: 'wd-btn', onClick: () => openExternal('file', file.id) }, ic('external', 13), '用默认应用打开'),

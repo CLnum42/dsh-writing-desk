@@ -13,7 +13,7 @@
 - **AI 修订选中**：只修改草稿中选中的文字，原文/修改后对比预览，应用或放弃；应用前自动保存历史版本。
 - **自动保存与版本**：草稿 700ms 防抖自动保存；手动保存版本；版本对比与恢复（恢复前自动备份，不删除任何历史版本）。历史抽屉可按「全部 / 手动 / 自动」筛选，勾选任意两个版本互相比对（只列出有差异的章节），也可以点单个版本与当前内容对比。
 - **导出**：Markdown 与 DOCX（Word），支持 GB/T 7714-2015（顺序编码制）与 APA 7 引用样式切换；正文中的 `[[cite:文献键]]` 会通过本机 Zotero 生成规范文内引用与参考文献，并校验引用是否在文献池内。「导出 ▾」里可选**范围**（整书 / 当前章节 / 所选章节；父章节连同子章节一起导出，参考文献按导出范围重新编号）与本次导出的引用样式（不改动项目设置），并在导出前**预览** Markdown 与引用问题清单。只勾选子章节时，该子章节连同其下级会提升为本次导出范围的顶层（「导出当前章节…」对子章节同样有效）；范围或样式变了，旧预览会自动作废，避免照着旧内容导出新范围；一个章节都没勾时明确提示「请至少勾选一个章节」并禁用导出与预览。
-- **本地存储与数据保护**：数据保存在 `~/.dsh/writing-desk`（可用环境变量 `WRITING_DESK_DATA_DIR` 覆盖）。项目内 `files.json` 只存资料元数据，提取文字放在 `filesText/<fid>.txt`（旧数据首次读取时自动迁移）；`project.json` 带 `schemaVersion` 与 `outlineRevision`，大纲保存采用乐观锁，冲突返回 409 并提示刷新。JSON 损坏时会改名备份为 `*.corrupt-*` 并明确报错，不再静默当空数据。删除项目/资料/笔记采用软删除或备份：项目移至 `~/.dsh/writing-desk/trash/projects`，笔记与资料备份到项目内 `.trash/notes` 与 `.trash/files`（资料备份含原件、提取文字与 `meta.json`）。用默认应用打开本地笔记时，若检测到外部修改会先回读同步到 `notes.json` 再打开。
+- **本地存储与数据保护**：数据保存在 `~/.dsh/writing-desk`（可用环境变量 `WRITING_DESK_DATA_DIR` 覆盖）。项目内 `files.json` 只存资料元数据，提取文字放在 `filesText/<fid>.txt`（旧数据首次读取时自动迁移）；`outline.json` 只存章节结构（标题、写作要求、目标字数、关联材料、定稿标记、子章节），每章草稿单独存为 `chapters/<章节ID>.md`（旧格式首次读取时自动拆分，原文件备份为 `outline.json.pre-split-<时间戳>`；被删除或清空的草稿移入 `.trash/chapters`；章节文件缺失时告警并按空草稿处理，不阻塞打开项目）。`project.json` 带 `schemaVersion` 与 `outlineRevision`，大纲保存采用乐观锁，冲突返回 409 并提示刷新。JSON 损坏时会改名备份为 `*.corrupt-*` 并明确报错，不再静默当空数据。删除项目/资料/笔记采用软删除或备份：项目移至 `~/.dsh/writing-desk/trash/projects`，笔记与资料备份到项目内 `.trash/notes` 与 `.trash/files`（资料备份含原件、提取文字与 `meta.json`）。用默认应用打开本地笔记时，若检测到外部修改会先回读同步到 `notes.json` 再打开。
 - **回收站**：首页与项目顶栏都有「回收站」入口，按项目 / 笔记 / 资料分组展示已删除内容，可单项「恢复」或「清空回收站」。恢复项目会连同其笔记、资料、大纲与版本一并还原；恢复笔记/资料会回到原项目（恢复后需在章节中重新关联，原关联在删除时已清理）。
 - **长任务通知**：资料上传、全文初稿、Zotero 批注导入、导出都会在底部弹出带进度条的通知，可随时取消；上传进度与取消在资料库列表里也有内嵌显示。
 - **可访问性与窄窗口**：弹窗带焦点陷阱、`aria-modal`、标题关联与焦点归还，打开期间背景不可聚焦；下拉菜单与历史抽屉支持键盘操作（Esc / ↑↓ / Tab）；按钮有键盘焦点样式；面板宽度 ≤1120 自动收起材料面板、≤900 再收起大纲面板（自动收起不覆盖保存的偏好）。
@@ -37,10 +37,10 @@ rsync -a --delete ./ ~/.dsh/profiles/desktop/node_modules/dsh-writing-desk/
 ```bash
 node scripts/build-client.mjs                            # 由 src/shared/*.js + src/client/*.js 生成 client.js bundle
 node scripts/client-state-test.mjs                       # 客户端状态 S 的分组约束（data / ui / transient / cache）
-node scripts/client-save-queue-test.mjs                  # 保存队列：串行、防抖、失败重试、409 冲突两条分支、切换项目
+node scripts/client-save-queue-test.mjs                  # 保存队列：串行、防抖、失败重试、按章保存（只有草稿变了走 PUT /chapters/:id/draft）、409 冲突两条分支、切换项目
 node scripts/client-outline-test.mjs                     # 章节树定位 / 重排的纯 Node 回归测试
 node scripts/client-phase4-test.mjs                      # 导出范围、范围内引用检查、历史版本筛选 / 比对选择的纯 Node 回归测试
-WRITING_DESK_DISABLE_OPEN=1 node scripts/host-test.mjs   # 真实 Zotero MCP + 模拟 LLM 的 HTTP 全流程冒烟测试（含流式上传、Range、打开路由、范围导出、批注导入进度与取消、回收站恢复、快照去重与保留、写队列）
+WRITING_DESK_DISABLE_OPEN=1 node scripts/host-test.mjs   # 真实 Zotero MCP + 模拟 LLM 的 HTTP 全流程冒烟测试（含流式上传、Range、打开路由、范围导出、批注导入进度与取消、回收站恢复、快照去重与保留、写队列、草稿拆分与按章保存）
 npm test                                                 # 构建后依次运行以上全部测试
 ```
 
@@ -55,6 +55,7 @@ npm test                                                 # 构建后依次运行
 - **客户端状态分四组**：`S.data`（服务端数据）/ `S.ui`（视图与偏好）/ `S.transient`（临时状态）/ `S.cache`（懒加载缓存）。新增字段必须放进其中一组并在这里登记，`scripts/client-state-test.mjs` 会检查：状态字面量与分组表一致、没有扁平的 `S.<字段>`、没有 `S[...]` 动态下标、没有访问不存在的字段。
 - **环境变量开关集中在 `src/config.js`**（Zotero MCP 地址、pdftotext 路径、两个 `WRITING_DESK_DISABLE_*` 测试开关）；不要在模块里散着读 `process.env`。
 - **重绘优先走分区局部更新**：带 `data-region` 的分区（`outline` 大纲面板 / `center` 中栏 / `materials` 材料面板 / `lib` 资料库 / `history` 历史抽屉）由 `refreshRegion(name)`、`refreshRegions(names)` 就地重绘，保留分区内的滚动位置与焦点；宿主不在就跳过，一个都没有才回退整树 `render()`。章节相关的变化（选中、增删、移动、定稿、导入、恢复、挂接材料）统一用 `refreshChapterView()`。整树 `render()` 只留给结构性变化（模式与面板切换、打开项目、回首页、历史抽屉开关、窄窗口等级变化）。新功能默认走局部更新。
+- **草稿存储与按章保存**：`outline.json` 只存结构（节点带 `draftHash`），每章草稿是 `chapters/<章节ID>.md`。`store.getOutline` 负责水合（把章节文件内容填回 `draft`），`store.saveOutline` 负责拆分落盘（逐章比对 sha256，只重写内容变了的章节文件；被移除或清空的章节文件移入 `.trash/chapters`）。版本快照仍内联整书草稿，恢复时经 `saveOutline` 写回章节文件。客户端保存队列维护一份「上次同步快照」（`markOutlineSynced()`）：只有草稿变了就逐章 `PUT /projects/:id/chapters/:cid/draft`（带 `baseHash`，服务端比对 `draftFingerprint` 不一致返回 409 `CHAPTER_CONFLICT`），结构变了才整棵 `PUT /outline`（带 `baseRevision`，冲突仍是 409 `OUTLINE_CONFLICT`）。**凡是用服务端返回的大纲整体替换 `S.data.outline` 之后，都必须调用 `markOutlineSynced()`**（打开项目、恢复版本、导入大纲、删除资料/笔记后服务端回传的大纲、冲突选「采用最新内容」），否则下一次保存会退化成整棵 PUT。
 - **保护真实用户数据**：`~/.dsh/writing-desk` 保存着用户的真实项目，开发/调试不要修改、删除或清空其中的项目、笔记、资料和回收站。自动化测试使用独立临时数据目录（`host-test.mjs` 使用 `/tmp/wd-test-data` 并在开始时清理）；手工验证可设置 `WRITING_DESK_DATA_DIR=/tmp/wd-dev-data`，或只创建临时项目并在结束后清理。
 - **测试前先构建**：改动客户端后先 `node scripts/build-client.mjs`，再跑 `npm test`（含 `WRITING_DESK_DISABLE_OPEN=1 node scripts/host-test.mjs`，应输出 `ALL OK`）。测试依赖本机 Zotero MCP 运行；如需新的后端功能覆盖，请同步在 `scripts/host-test.mjs` 增加断言。
 - **安装生效**：测试通过后 `rsync -a --delete ./ ~/.dsh/profiles/desktop/node_modules/dsh-writing-desk/`，并完全退出（应用菜单「退出 DeepSeek Harness」）再重启 DSH 验证；仅刷新页面或关闭窗口不会加载新代码。
@@ -66,8 +67,8 @@ npm test                                                 # 构建后依次运行
 - `src/router.js`：模块级路由表（方法、路径正则、处理器、调用约定）与统一分发/错误处理。
 - `src/trash.js`：回收站服务（备份、列表、恢复、清空）。
 - `src/api/`：按领域拆分的接口处理器——`shared.js`、`meta.js`（健康检查/项目/文献同步）、`notes.js`、`files.js`、`outline.js`（大纲/生成/修订）、`versions.js`（版本/引用校验/导出）、`trash.js`。
-- `src/store.js`（本地存储与项目级写队列）、`src/util.js`、`src/http.js`、`src/config.js`（环境变量开关）、`src/sse.js`（SSE 样板：`openSse`）、`src/open.js`（Zotero/默认应用打开与本地笔记同步）、`src/zotero-sync.js`、`src/versions.js`（快照：内容未变则跳过、自动快照只留最近 20 个）、`src/zotero.js`（MCP 客户端）、`src/outline.js`、`src/files.js`（docx/txt 解析）、`src/citations.js`、`src/docx.js`（DOCX 生成）、`src/llm.js`、`src/prompts.js`。
-- `src/shared/`：服务端与客户端共用的纯函数（`outline-core.js`）；服务端 `import`，构建脚本拼进 `client.js`。
+- `src/store.js`（本地存储与项目级写队列；`outline.json` 只存结构、每章草稿在 `chapters/<id>.md`，读取时自动拆分旧格式并水合）、`src/util.js`、`src/http.js`、`src/config.js`（环境变量开关）、`src/sse.js`（SSE 样板：`openSse`）、`src/open.js`（Zotero/默认应用打开与本地笔记同步）、`src/zotero-sync.js`、`src/versions.js`（快照：内容未变则跳过、自动快照只留最近 20 个）、`src/zotero.js`（MCP 客户端）、`src/outline.js`、`src/files.js`（docx/txt 解析）、`src/citations.js`、`src/docx.js`（DOCX 生成）、`src/llm.js`、`src/prompts.js`。
+- `src/shared/`：服务端与客户端共用的纯函数（`outline-core.js`：`countWords` / `flattenOutline` / `findChapter` / `draftFingerprint`）；服务端 `import`，构建脚本拼进 `client.js`。
 - `src/client/`：客户端模块源码（01-常量、01a-样式表、02-DOM 工具、04-状态、06-保存队列 … 18-回收站操作 … 22-插件入口）；`scripts/build-client.mjs` 按序号拼接 `src/shared/*.js` + `src/client/*.js` 为 `client.js`。请修改 `src/client/` 下的源文件后重新运行构建脚本，不要直接编辑生成的 `client.js`。
 - `scripts/`：`build-client.mjs`（拼接客户端模块）、`shared-source.mjs`（共用纯函数源码转换）与测试脚本——`host-test.mjs`（HTTP 全流程）、`client-state-test.mjs`（状态分组约束）、`client-save-queue-test.mjs`（保存队列）、`client-outline-test.mjs` 与 `client-phase4-test.mjs`（纯 Node 回归测试）。
 - `client.js`：由 `src/client/*.js` 自动生成的浏览器入口（`window.__ModuleLoader__`），注册 `sidebar.panellist` 与 `main` 槽位。

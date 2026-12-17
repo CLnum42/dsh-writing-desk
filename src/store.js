@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 
 export const CURRENT_SCHEMA_VERSION = 1
 
@@ -18,6 +18,23 @@ export function createStore(dataDir) {
   const fileOf = (id, name) => path.join(dirOf(id), name)
   const filesTextDir = id => fileOf(id, 'filesText')
   const filesTextPath = (id, fid) => path.join(filesTextDir(id), `${fid}.txt`)
+
+  /* ── chapters: 每章草稿一个文件 chapters/<章节ID>.md ── */
+  const chaptersDir = id => fileOf(id, 'chapters')
+  /** 章节 ID 直接做文件名；万一出现不安全的字符，退回哈希文件名，保证不会写到目录外。 */
+  const chapterFile = cid => {
+    const s = String(cid ?? '')
+    return /^[\w-]+$/.test(s) ? `${s}.md` : `x_${createHash('sha256').update(s).digest('hex').slice(0, 32)}.md`
+  }
+  const chapterPath = (id, cid) => path.join(chaptersDir(id), chapterFile(cid))
+  const writeChapterText = (id, cid, text) => {
+    fs.mkdirSync(chaptersDir(id), { recursive: true })
+    writeJsonText(chapterPath(id, cid), text)
+  }
+  const hashDraft = text => {
+    const s = String(text ?? '')
+    return s ? createHash('sha256').update(s).digest('hex') : ''
+  }
 
   // Per-project in-process write queue: serializes async read-modify-write operations.
   // 约定：凡是「读 → 改 → 写」的异步操作都必须放进 withProject，否则并发请求会互相覆盖
@@ -125,6 +142,7 @@ export function createStore(dataDir) {
     fs.mkdirSync(fileOf(project.id, 'files'), { recursive: true })
     fs.mkdirSync(fileOf(project.id, 'filesText'), { recursive: true })
     fs.mkdirSync(fileOf(project.id, 'versions'), { recursive: true })
+    fs.mkdirSync(fileOf(project.id, 'chapters'), { recursive: true })
     writeJson(fileOf(project.id, 'project.json'), project)
     writeJson(fileOf(project.id, 'notes.json'), [])
     writeJson(fileOf(project.id, 'outline.json'), [])
@@ -150,8 +168,127 @@ export function createStore(dataDir) {
   const getNotes = id => readJson(fileOf(id, 'notes.json'), [])
   const saveNotes = (id, notes) => writeJson(fileOf(id, 'notes.json'), notes)
 
-  const getOutline = id => readJson(fileOf(id, 'outline.json'), [])
-  const saveOutline = (id, outline) => writeJson(fileOf(id, 'outline.json'), outline)
+  /* ── outline: 结构存 outline.json，每章草稿存 chapters/<章节ID>.md ── */
+
+  function walkNodes(nodes, fn) {
+    for (const n of Array.isArray(nodes) ? nodes : []) {
+      if (!n || typeof n !== 'object') continue
+      fn(n)
+      walkNodes(n.children, fn)
+    }
+  }
+
+  function hasInlineDrafts(nodes) {
+    let found = false
+    walkNodes(nodes, n => { if (Object.prototype.hasOwnProperty.call(n, 'draft')) found = true })
+    return found
+  }
+
+  /** 读一章草稿；文件不存在返回 null。 */
+  function readChapterText(id, cid) {
+    try {
+      return fs.readFileSync(chapterPath(id, cid), 'utf8')
+    } catch (error) {
+      if (error && error.code === 'ENOENT') return null
+      throw error
+    }
+  }
+
+  /** 章节被删除或草稿被清空时，把旧草稿文件移进项目内的 .trash/chapters。 */
+  function trashChapterFile(id, cid) {
+    const src = chapterPath(id, cid)
+    if (!fs.existsSync(src)) return
+    const dir = fileOf(id, '.trash/chapters')
+    try {
+      fs.mkdirSync(dir, { recursive: true })
+      fs.renameSync(src, path.join(dir, `${chapterFile(cid).replace(/\.md$/, '')}-${Date.now()}.md`))
+    } catch { /* 备份失败不影响主流程 */ }
+  }
+
+  /**
+   * 旧格式（草稿内联在 outline.json）第一次被读到时拆成章节文件。
+   * 先备份 outline.json.pre-split-<时间戳>；章节文件已存在时以文件为准
+   * （同步后没重启的旧实例可能把空草稿写回了 outline.json）。
+   */
+  function splitLegacyOutline(id, raw) {
+    const file = fileOf(id, 'outline.json')
+    try { fs.copyFileSync(file, `${file}.pre-split-${Date.now()}-${randomBytes(2).toString('hex')}`) } catch { /* 没有原文件就跳过 */ }
+    const convert = nodes => (Array.isArray(nodes) ? nodes : []).map(n => {
+      if (!n || typeof n !== 'object') return n
+      const inline = typeof n.draft === 'string' ? n.draft : ''
+      const { draft, children, ...rest } = n
+      let text = null
+      try { text = readChapterText(id, n.id) } catch { text = null }
+      if (text === null) {
+        text = inline
+        if (text) writeChapterText(id, n.id, text)
+      }
+      const hash = hashDraft(text)
+      const out = { ...rest, children: convert(children) }
+      if (hash) out.draftHash = hash
+      return out
+    })
+    const structure = convert(raw)
+    writeJson(file, structure)
+    return structure
+  }
+
+  /** 把章节文件的内容填回 draft；文件缺失或读不了时告警并按空草稿处理。 */
+  function hydrateOutline(id, structure) {
+    const hydrate = nodes => (Array.isArray(nodes) ? nodes : []).map(n => {
+      if (!n || typeof n !== 'object') return n
+      const { draftHash, children, ...rest } = n
+      let text = null
+      try {
+        text = readChapterText(id, n.id)
+      } catch (error) {
+        console.warn(`[writing-desk] 章节草稿文件无法读取（${chapterFile(n.id)}），已按空草稿处理：${error && error.message ? error.message : error}`)
+      }
+      if (text === null && draftHash) console.warn(`[writing-desk] 章节草稿文件缺失（${chapterFile(n.id)}），已按空草稿处理`)
+      return { ...rest, draft: text || '', children: hydrate(children) }
+    })
+    return hydrate(structure)
+  }
+
+  function getOutline(id) {
+    let raw = readJson(fileOf(id, 'outline.json'), [])
+    if (!Array.isArray(raw)) raw = []
+    if (hasInlineDrafts(raw)) raw = splitLegacyOutline(id, raw)
+    return hydrateOutline(id, raw)
+  }
+
+  /**
+   * 保存大纲：outline.json 只写结构；逐章比对 sha256，只重写内容变了的章节文件。
+   * 被移除的章节和被清空的草稿文件移进 .trash/chapters。返回传入的大纲（调用方不变）。
+   */
+  function saveOutline(id, outline) {
+    const next = Array.isArray(outline) ? outline : []
+    const prev = readJson(fileOf(id, 'outline.json'), [])
+    const prevHash = new Map()
+    walkNodes(prev, n => {
+      if (typeof n.id !== 'string') return
+      prevHash.set(n.id, typeof n.draftHash === 'string' ? n.draftHash : hashDraft(n.draft))
+    })
+    const keep = new Set()
+    const convert = nodes => (Array.isArray(nodes) ? nodes : []).map(n => {
+      if (!n || typeof n !== 'object') return n
+      const text = typeof n.draft === 'string' ? n.draft : ''
+      const hash = hashDraft(text)
+      const file = chapterPath(id, n.id)
+      const hadFile = fs.existsSync(file)
+      if (hash && (hash !== prevHash.get(n.id) || !hadFile)) writeChapterText(id, n.id, text)
+      else if (!hash && hadFile) trashChapterFile(id, n.id)
+      if (typeof n.id === 'string') keep.add(n.id)
+      const { draft, ...rest } = n
+      const node = { ...rest, children: convert(n.children) }
+      if (hash) node.draftHash = hash
+      return node
+    })
+    const structure = convert(next)
+    for (const cid of prevHash.keys()) if (!keep.has(cid)) trashChapterFile(id, cid)
+    writeJson(fileOf(id, 'outline.json'), structure)
+    return next
+  }
 
   const getRefs = id => readJson(fileOf(id, 'refs.json'), [])
   const saveRefs = (id, refs) => writeJson(fileOf(id, 'refs.json'), refs)

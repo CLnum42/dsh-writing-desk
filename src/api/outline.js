@@ -1,4 +1,4 @@
-import { normalizeOutline, findChapter, countWords, totalWords, totalTarget, parseMarkdownHeadings } from '../outline.js'
+import { normalizeOutline, findChapter, countWords, totalWords, totalTarget, parseMarkdownHeadings, draftFingerprint } from '../outline.js'
 import { HttpError } from '../http.js'
 import { openSse } from '../sse.js'
 import { str } from '../util.js'
@@ -41,6 +41,32 @@ export function createOutlineHandlers(shared) {
           targetWords: totalTarget(chapters),
           revision: project.outlineRevision,
         }
+      })
+    },
+
+    /**
+     * 只保存一章草稿（按章保存）：baseHash 是客户端上次同步到的草稿指纹，
+     * 与服务端当前草稿不一致说明这一章在别处被改过，返回 409 CHAPTER_CONFLICT。
+     */
+    async putChapterDraft(id, cid, body) {
+      return store.withProject(id, async () => {
+        const project = mustProject(id)
+        const chapters = store.getOutline(id)
+        const found = findChapter(chapters, cid)
+        if (!found) throw new HttpError(404, '章节不存在')
+        const current = String(found.node.draft || '')
+        if (typeof body.baseHash === 'string' && body.baseHash !== draftFingerprint(current)) {
+          const err = new HttpError(409, '这一章的草稿已在别处被修改（另一个窗口、恢复版本或导入操作），请刷新项目后再编辑')
+          err.code = 'CHAPTER_CONFLICT'
+          err.currentRevision = typeof project.outlineRevision === 'number' ? project.outlineRevision : 0
+          throw err
+        }
+        const text = typeof body.draft === 'string' ? body.draft : ''
+        found.node.draft = text
+        store.saveOutline(id, chapters)
+        project.outlineRevision = (typeof project.outlineRevision === 'number' ? project.outlineRevision : 0) + 1
+        store.saveProject(project)
+        return { chapterId: cid, hash: draftFingerprint(text), wordCount: countWords(text), revision: project.outlineRevision }
       })
     },
 

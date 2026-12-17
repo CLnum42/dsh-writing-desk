@@ -9,6 +9,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { sharedSources } from './shared-source.mjs'
+import { draftFingerprint } from '../src/shared/outline-core.js'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const src = sharedSources(root).join('\n') + '\nconst flatten = flattenOutline\n' + fs.readFileSync(path.join(root, 'src', 'client', '06-save-queue.js'), 'utf8') + `
@@ -42,7 +43,11 @@ function load({ api, confirm } = {}) {
   const renders = { n: 0 }
   const timers = new Map()
   let seq = 0
-  const fakeApi = api || (async (p, o = {}) => ({ revision: (o.body && o.body.baseRevision) + 1 }))
+  let rev = 3
+  const fakeApi = api || (async (p, o = {}) => {
+    rev = Math.max(rev, (o.body && o.body.baseRevision) || 0) + 1
+    return p.includes('/chapters/') ? { revision: rev, hash: draftFingerprint(o.body.draft) } : { revision: rev }
+  })
   const factory = new Function('S', 'api', 'toast', 'confirmDialog', 'refreshChapterView', 'document', 'fmtTime', 'saveTimer', 'saveDirty', 'setTimeout', 'clearTimeout', src)
   const q = factory(
     S,
@@ -79,7 +84,7 @@ function load({ api, confirm } = {}) {
 /* ── 强制保存 / 串行顺序 ── */
 {
   const gates = []
-  const { S, q, calls } = load({ api: (p, o) => new Promise(res => gates.push(() => res({ revision: (o.body && o.body.baseRevision) + 1 }))) })
+  const { S, q, calls } = load({ api: (p, o) => new Promise(res => gates.push(() => res(p.includes('/chapters/') ? { revision: 5, hash: draftFingerprint(o.body.draft) } : { revision: (o.body && o.body.baseRevision) + 1 }))) })
   const a = q.saveOutlineNow()
   const b = q.saveOutlineNow()
   await tick()
@@ -89,7 +94,7 @@ function load({ api, confirm } = {}) {
   check('第一次保存成功', (await a) === true)
   await tick()
   check('串行：前一个完成后才发第二个', calls.length === 2, calls.length)
-  check('body 在轮到时才取：带上排队期间的新修改', calls[0].body.chapters[0].draft === '排队期间的修改', calls[0].body.chapters[0].draft)
+  check('计划在轮到时才取：第二次按章保存带上排队期间的新修改', calls[1].p === '/projects/p1/chapters/c1/draft' && calls[1].body.draft === '排队期间的修改', calls[1])
   gates[1]()
   check('第二次保存成功', (await b) === true)
   check('保存成功后 revision 前进', S.data.outlineRevision === 5, S.data.outlineRevision)
@@ -195,6 +200,97 @@ function load({ api, confirm } = {}) {
   const hit = q.mutateChapter('c1', node => { node.draft = '改过了' })
   check('mutateChapter：定位章节、改动并触发防抖保存', hit && hit.node === S.data.outline[0] && S.data.outline[0].draft === '改过了' && timers.size === 1, { draft: S.data.outline[0].draft, timers: timers.size })
   check('mutateChapter：找不到章节返回 null', q.mutateChapter('nope', () => {}) === null)
+}
+
+/* ── 按章保存：只有草稿变了 ── */
+{
+  const { S, q, calls } = load()
+  await q.saveOutlineNow()                                  // 第一次：还没有同步快照，走整棵 PUT
+  S.data.outline[0].draft = '只改了草稿'
+  const r = await q.saveOutlineNow()
+  const seq = calls.map(c => c.method + ' ' + c.p.replace('/projects/p1', '')).join(' | ')
+  check('只有草稿变了：第二次走按章保存，不再 PUT 整棵大纲', r === true && seq === 'PUT /outline | PUT /chapters/c1/draft', seq)
+  check('按章保存带上 baseHash（上次同步到的草稿指纹）', calls[1].body.baseHash === draftFingerprint('') && calls[1].body.draft === '只改了草稿', calls[1].body)
+}
+
+/* ── 结构变了：仍走整棵保存 ── */
+{
+  const { S, q, calls } = load()
+  await q.saveOutlineNow()
+  S.data.outline[0].title = '改名了'
+  S.data.outline[0].draft = '草稿也改了'
+  const r = await q.saveOutlineNow()
+  const seq = calls.map(c => c.method + ' ' + c.p.replace('/projects/p1', '')).join(' | ')
+  check('结构变了：走整棵 PUT 并带上最新 revision', r === true && seq === 'PUT /outline | PUT /outline' && calls[1].body.baseRevision === 4, { seq, base: calls[1].body.baseRevision })
+}
+
+/* ── 保存期间继续输入 ── */
+{
+  const gates = []
+  const { S, q, calls } = load({ api: (p, o) => new Promise(res => gates.push(() => res(p.includes('/chapters/') ? { revision: 5, hash: draftFingerprint(o.body.draft) } : { revision: 4 }))) })
+  const first = q.saveOutlineNow()
+  await tick()
+  gates[0]()
+  await first
+  S.data.outline[0].draft = '第一版'
+  const a = q.saveOutlineNow()
+  await tick()
+  S.data.outline[0].draft = '第二版'                          // 请求在途时继续输入
+  gates[1]()
+  check('保存期间继续输入：本次保存成功', (await a) === true)
+  const b = q.saveOutlineNow()
+  await tick()
+  gates[2]()
+  check('保存期间继续输入：下一次保存仍带上新内容', (await b) === true && calls.length === 3 && calls[2].p.endsWith('/chapters/c1/draft') && calls[2].body.draft === '第二版', calls.map(c => c.p))
+}
+
+/* ── 改了又改回原样：不发请求 ── */
+{
+  const { S, q, calls } = load()
+  await q.saveOutlineNow()
+  S.data.outline[0].draft = '改了'
+  S.data.outline[0].draft = ''
+  const r = await q.saveOutlineNow()
+  check('改了又改回原样：不发请求', r === true && calls.length === 1, calls.length)
+}
+
+/* ── 按章冲突：保留我的修改 ── */
+{
+  const latest = { chapters: [{ id: 'c1', title: '第一章', draft: '对方写的', children: [] }], revision: 7 }
+  const { S, q, calls } = load({
+    api: async (p, o = {}) => {
+      if (p.includes('/chapters/') && o.body.baseHash !== draftFingerprint('对方写的')) { const e = new Error('conflict'); e.code = 'CHAPTER_CONFLICT'; throw e }
+      if (!o.method || o.method === 'GET') return p.endsWith('/versions') ? { versions: [{ id: 'v1' }] } : latest
+      if (o.method === 'POST') return { versions: [{ id: 'v1' }] }
+      return p.includes('/chapters/') ? { revision: 8, hash: draftFingerprint(o.body.draft) } : { revision: (o.body && o.body.baseRevision) + 1 }
+    },
+    confirm: async () => true,
+  })
+  await q.saveOutlineNow()
+  S.data.outline[0].draft = '我写的'
+  const r = await q.saveOutlineNow()
+  const seq = calls.map(c => c.method + ' ' + c.p.replace('/projects/p1', '')).join(' | ')
+  check('按章冲突·保留：先存对方版本，再按对方的草稿指纹覆盖', r === true && seq === 'PUT /outline | PUT /chapters/c1/draft | GET /outline | POST /versions | PUT /chapters/c1/draft | GET /versions', seq)
+  check('按章冲突·保留：覆盖时 baseHash 用对方当前草稿的指纹', calls[4].body.baseHash === draftFingerprint('对方写的') && calls[4].body.draft === '我写的', calls[4].body)
+}
+
+/* ── 按章冲突：采用最新内容 ── */
+{
+  const latest = { chapters: [{ id: 'c1', title: '第一章', draft: '对方写的', children: [] }], revision: 7 }
+  const { S, q, calls } = load({
+    api: async (p, o = {}) => {
+      if (p.includes('/chapters/')) { const e = new Error('conflict'); e.code = 'CHAPTER_CONFLICT'; throw e }
+      if (!o.method || o.method === 'GET') return latest
+      return { revision: (o.body && o.body.baseRevision) + 1 }
+    },
+    confirm: async () => false,
+  })
+  await q.saveOutlineNow()
+  S.data.outline[0].draft = '我写的'
+  const r = await q.saveOutlineNow()
+  check('按章冲突·采用：返回 false，本地草稿换成对方的', r === false && S.data.outline[0].draft === '对方写的' && S.data.outlineRevision === 7, { draft: S.data.outline[0].draft, rev: S.data.outlineRevision })
+  const again = await q.flushSave()
+  check('按章冲突·采用后没有待存修改：flushSave 不再发请求', again === true && calls.length === 3, calls.length)
 }
 
 if (fails) {

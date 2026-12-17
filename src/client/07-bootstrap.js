@@ -119,6 +119,7 @@
         S.data.versions = versions.versions || []
         S.data.outline = outline.chapters || []
         S.data.outlineRevision = typeof outline.revision === 'number' ? outline.revision : (typeof S.data.project.outlineRevision === 'number' ? S.data.project.outlineRevision : 0)
+        markOutlineSynced()
         S.ui.view = 'project'
         S.transient.loadingProject = false
         S.ui.collapsed = {}
@@ -168,6 +169,7 @@
       if (!(await flushBeforeLeave())) return
       S.ui.view = 'home'
       S.data.project = null
+      markOutlineSynced()
       S.transient.preview = null
       S.transient.run = null
       S.transient.sel = null

@@ -516,6 +516,102 @@ console.log('zotero import unit ok')
   console.log('shared fns / snapshot dedupe / retention ok', autos.length, manuals.length)
 }
 
+// 草稿拆分与按章保存（架构评审 P2-5）：outline.json 只存结构，每章草稿单独成文件
+{
+  const { createStore } = await import('../src/store.js')
+  const { createSnapshot } = await import('../src/versions.js')
+  const { draftFingerprint } = await import('../src/outline.js')
+  const splitDir = '/tmp/wd-test-data-split'
+  fs.rmSync(splitDir, { recursive: true, force: true })
+  const st = createStore(splitDir)
+  const sp = 'p_split'
+  const now = new Date().toISOString()
+  st.createProject({ id: sp, name: '拆分回归', createdAt: now, updatedAt: now })
+  const dir = `${splitDir}/projects/${sp}`
+
+  // 1) 旧格式（草稿内联在 outline.json）首次读取即拆分，并保留备份
+  const legacy = [
+    { id: 'c1', title: '第一章', requirement: '', targetWords: 100, draft: '旧格式草稿一', noteIds: [], fileIds: [], refKeys: [], children: [{ id: 'c1a', title: '1.1', draft: '', children: [] }] },
+    { id: 'c2', title: '第二章', draft: '旧格式草稿二', children: [] },
+  ]
+  fs.writeFileSync(`${dir}/outline.json`, JSON.stringify(legacy))
+  const hydrated = st.getOutline(sp)
+  if (hydrated[0].draft !== '旧格式草稿一' || hydrated[0].children[0].draft !== '' || hydrated[1].draft !== '旧格式草稿二') throw new Error('旧格式读取应原样返回草稿')
+  if (hydrated[0].draftHash !== undefined) throw new Error('水合后不应把 draftHash 暴露给调用方')
+  const rawAfter = JSON.parse(fs.readFileSync(`${dir}/outline.json`, 'utf8'))
+  if (JSON.stringify(rawAfter).includes('旧格式草稿')) throw new Error('拆分后 outline.json 不应再含草稿正文')
+  if (!rawAfter[0].draftHash || !rawAfter[1].draftHash) throw new Error('拆分后应记录每章 draftHash')
+  if (fs.readFileSync(`${dir}/chapters/c1.md`, 'utf8') !== '旧格式草稿一' || fs.readFileSync(`${dir}/chapters/c2.md`, 'utf8') !== '旧格式草稿二') throw new Error('章节文件内容不符')
+  if (fs.existsSync(`${dir}/chapters/c1a.md`)) throw new Error('空草稿不应生成文件')
+  const backups = () => fs.readdirSync(dir).filter(f => f.startsWith('outline.json.pre-split-')).length
+  if (backups() !== 1) throw new Error('拆分前应备份一份 outline.json，实际 ' + backups())
+  st.getOutline(sp)
+  if (backups() !== 1) throw new Error('重复读取不应重复拆分')
+
+  // 2) 增量写：只改一章，其他章节文件不动
+  const m1 = fs.statSync(`${dir}/chapters/c1.md`).mtimeMs
+  const m2 = fs.statSync(`${dir}/chapters/c2.md`).mtimeMs
+  const next = st.getOutline(sp)
+  next[1].draft = '改过的草稿二'
+  st.saveOutline(sp, next)
+  if (fs.statSync(`${dir}/chapters/c1.md`).mtimeMs !== m1) throw new Error('未改动的章节文件不应重写')
+  if (fs.statSync(`${dir}/chapters/c2.md`).mtimeMs === m2 || fs.readFileSync(`${dir}/chapters/c2.md`, 'utf8') !== '改过的草稿二') throw new Error('改动的章节文件应重写')
+  if (st.getOutline(sp)[1].draft !== '改过的草稿二') throw new Error('改动应能读回')
+
+  // 3) 快照仍然带整书草稿；恢复时写回章节文件
+  const snap = createSnapshot(st, sp, { label: '拆分前', reason: 'manual' })
+  const snapChapters = st.getVersionSnapshot(sp, snap.id).chapters
+  if (snapChapters[1].draft !== '改过的草稿二') throw new Error('快照应保留草稿正文')
+
+  // 4) 删章与清空：旧草稿进 .trash/chapters
+  const next2 = st.getOutline(sp)
+  next2[0].draft = ''
+  st.saveOutline(sp, next2.slice(0, 1))
+  if (fs.existsSync(`${dir}/chapters/c1.md`) || fs.existsSync(`${dir}/chapters/c2.md`)) throw new Error('被清空/被删除的章节文件应移走')
+  const trashed = fs.readdirSync(`${dir}/.trash/chapters`)
+  if (trashed.length !== 2) throw new Error('应有两份旧草稿进 .trash/chapters，实际 ' + trashed.join(','))
+
+  st.saveOutline(sp, snapChapters)
+  if (fs.readFileSync(`${dir}/chapters/c1.md`, 'utf8') !== '旧格式草稿一' || fs.readFileSync(`${dir}/chapters/c2.md`, 'utf8') !== '改过的草稿二') throw new Error('恢复快照应把草稿写回章节文件')
+
+  // 5) 草稿文件缺失：告警并按空草稿处理，不影响其他章节
+  fs.rmSync(`${dir}/chapters/c1.md`)
+  const afterMissing = st.getOutline(sp)
+  if (afterMissing[0].draft !== '' || afterMissing[1].draft !== '改过的草稿二') throw new Error('缺失的章节文件应按空草稿处理')
+
+  // 6) 文件优先：旧实例把空草稿写回 outline.json 时，不覆盖章节文件
+  const raw2 = JSON.parse(fs.readFileSync(`${dir}/outline.json`, 'utf8'))
+  raw2[1].draft = ''
+  fs.writeFileSync(`${dir}/outline.json`, JSON.stringify(raw2))
+  if (st.getOutline(sp)[1].draft !== '改过的草稿二') throw new Error('章节文件应优先于 outline.json 里的旧草稿字段')
+
+  // 7) 共用指纹：稳定、区分不同文本
+  if (draftFingerprint('abc') !== draftFingerprint('abc') || draftFingerprint('abc') === draftFingerprint('abd') || draftFingerprint('') !== draftFingerprint(undefined)) throw new Error('draftFingerprint 应稳定且区分不同文本')
+  fs.rmSync(splitDir, { recursive: true, force: true })
+
+  // 8) 按章保存接口：PUT /projects/:id/chapters/:cid/draft
+  const cur = await J('GET', `/projects/${pid}/outline`)
+  const target = cur.chapters[0]
+  const oldFp = draftFingerprint(target.draft || '')
+  const put1 = await J('PUT', `/projects/${pid}/chapters/${target.id}/draft`, { draft: '按章保存的正文', baseHash: oldFp })
+  if (put1.hash !== draftFingerprint('按章保存的正文') || put1.revision !== cur.revision + 1) throw new Error('按章保存应返回新指纹并把 revision 加 1')
+  if (fs.readFileSync(`${dataDir}/projects/${pid}/chapters/${target.id}.md`, 'utf8') !== '按章保存的正文') throw new Error('按章保存应写入章节文件')
+  const got = await J('GET', `/projects/${pid}/outline`)
+  if (got.chapters[0].draft !== '按章保存的正文') throw new Error('按章保存后应能读回')
+  if (JSON.stringify(JSON.parse(fs.readFileSync(`${dataDir}/projects/${pid}/outline.json`, 'utf8'))).includes('按章保存的正文')) throw new Error('outline.json 不应含草稿正文')
+  const stale = await fetch(`${base}/projects/${pid}/chapters/${target.id}/draft`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ draft: '别人的正文', baseHash: oldFp }) })
+  if (stale.status !== 409 || (await stale.json()).code !== 'CHAPTER_CONFLICT') throw new Error('baseHash 过期应返回 409 CHAPTER_CONFLICT，实际 ' + stale.status)
+  if (fs.readFileSync(`${dataDir}/projects/${pid}/chapters/${target.id}.md`, 'utf8') !== '按章保存的正文') throw new Error('冲突时不应改动章节文件')
+  const missing = await fetch(`${base}/projects/${pid}/chapters/c_nope/draft`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ draft: 'x' }) })
+  if (missing.status !== 404) throw new Error('未知章节应返回 404，实际 ' + missing.status)
+  const forced = await J('PUT', `/projects/${pid}/chapters/${target.id}/draft`, { draft: '强制覆盖的正文' })
+  if (forced.hash !== draftFingerprint('强制覆盖的正文')) throw new Error('不带 baseHash 应直接保存')
+  const afterForced = await J('GET', `/projects/${pid}/outline`)
+  const whole = await J('PUT', `/projects/${pid}/outline`, { chapters: afterForced.chapters, baseRevision: afterForced.revision })
+  if (whole.chapters[0].draft !== '强制覆盖的正文') throw new Error('整棵保存后草稿应保持一致')
+  console.log('chapter draft split ok', put1.revision, forced.revision, whole.revision)
+}
+
 // 写队列：并发的改名与保存大纲都要落盘（不能互相覆盖 project.json）
 {
   const before = await J('GET', `/projects/${pid}/outline`)
