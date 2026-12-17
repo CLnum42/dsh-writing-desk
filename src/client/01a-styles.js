@@ -178,6 +178,18 @@
 @media (max-width: 900px) {
   .wd-peek { width: min(420px, 78%); }
 }
+/* 停靠到右栏：笔记阅读占右栏（替代本章材料），编辑区自然让出宽度，不被遮挡；分隔条可拖拽调宽 */
+.wd-peek-dock { flex: none; min-width: 260px; max-width: 58%; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--wd-border-soft); background: var(--wd-bg); }
+.wd-dock-inner { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.wd-peek-dock .wd-peek-head { align-items: center; padding: 8px 8px 8px 10px; }
+.wd-peek-dock .wd-peek-headmain { margin-left: 2px; }
+.wd-peek-dock .wd-peek-body { padding: 12px 14px 18px; }
+.wd-peek-dock .wd-dock-unpin { color: var(--wd-accent); }
+.wd-split { flex: none; width: 6px; margin-left: -3px; margin-right: -3px; position: relative; z-index: 6; cursor: col-resize; touch-action: none; }
+.wd-split::after { content: ''; position: absolute; top: 0; bottom: 0; left: 2px; width: 2px; background: transparent; transition: background .12s; }
+.wd-split:hover::after, .wd-split:active::after, body.wd-col-resizing .wd-split::after { background: var(--wd-accent); }
+body.wd-col-resizing { cursor: col-resize; user-select: none; -webkit-user-select: none; }
+body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: none; }
 .wd-editor-wrap { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .wd-editor-empty { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--wd-text3); font-size: 13px; padding: 30px; text-align: center; }
 .wd-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 10px 14px 0; gap: 8px; }

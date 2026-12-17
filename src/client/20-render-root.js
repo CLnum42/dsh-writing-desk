@@ -47,6 +47,7 @@
       materials: () => buildMaterialsBody(),
       center: () => [renderNextStepBar(), renderRunBar(), renderEditorPane(), renderNotePeekDrawer()],
       history: () => renderVersionsTab(),
+      dock: () => (S.ui.dockNote ? buildDockParts(S.data.notes.find(x => x.id === S.ui.dockNote)) : null),
     }
 
     /** 分区重绘前清掉指向旧节点的缓存（如 AI 预览的流式输出节点、引用选择器）。 */
@@ -100,7 +101,7 @@
 
     /** 章节相关的变化（选中、增删、移动、定稿、导入、恢复、挂接材料）会波及的分区。 */
     function refreshChapterView() {
-      refreshRegions(['outline', 'center', 'materials', 'lib'])
+      refreshRegions(['outline', 'center', 'materials', 'dock', 'lib'])
     }
 
     function render() {

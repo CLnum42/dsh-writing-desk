@@ -99,8 +99,9 @@
       return h('div', { class: 'wd-mat-item' + (expanded ? ' open' : '') },
         h('div', {
           class: 'wd-mat-row' + (isNote ? ' wd-mat-note' : ''), draggable: 'true',
-          title: isNote ? '点击速读全文（不写入正文）；拖到正文里可插入摘录' : '点击展开预览；也可以拖到正文里插入引用/摘录',
+          title: isNote ? '点击速读全文；双击停靠到右栏（边读边写）；拖到正文里可插入摘录' : '点击展开预览；也可以拖到正文里插入引用/摘录',
           onClick: () => { if (isNote) openNotePeek(id, noteList); else toggleMatPreview(kind, id) },
+          onDblclick: e => { if (isNote) { e.preventDefault(); pinNoteToDock(id) } },
           onDragstart: e => startMaterialDrag(e, kind, it),
         },
           h('div', { class: 't' }, title),

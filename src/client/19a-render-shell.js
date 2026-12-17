@@ -14,6 +14,8 @@
           mode: S.ui.mode, libTab: S.ui.libTab, leftOpen: panePrefs.left, rightOpen: panePrefs.right, focusMode: S.ui.focusMode,
           nextStepDismissed: S.ui.nextStepDismissed === true,
           helperOpen: S.ui.helperOpen === true,
+          dockNote: S.ui.dockNote || null,
+          rightWidth: S.ui.rightWidth || 360,
         }))
       } catch { /* ignore */ }
     }
@@ -25,6 +27,8 @@
       S.ui.focusMode = false
       S.ui.nextStepDismissed = false
       S.ui.helperOpen = false
+      S.ui.dockNote = null
+      S.ui.rightWidth = 360
       if (S.data.project) {
         try {
           const p = JSON.parse(localStorage.getItem(uiPrefsKey(S.data.project.id)) || 'null')
@@ -36,6 +40,8 @@
             if (p.focusMode === true) S.ui.focusMode = true
             if (p.nextStepDismissed === true) S.ui.nextStepDismissed = true
             if (p.helperOpen === true) S.ui.helperOpen = true
+            if (typeof p.dockNote === 'string' && p.dockNote) S.ui.dockNote = p.dockNote
+            if (typeof p.rightWidth === 'number' && isFinite(p.rightWidth)) S.ui.rightWidth = Math.round(Math.min(720, Math.max(260, p.rightWidth)))
           }
         } catch { /* ignore */ }
       }
@@ -294,7 +300,7 @@
       return h('div', { class: 'wd-ws' + (S.ui.focusMode ? ' focus' : '') },
         showLeft ? renderOutlinePane() : renderRail('left'),
         h('div', { class: 'wd-center', 'data-region': 'center' }, renderNextStepBar(), renderRunBar(), renderEditorPane(), renderNotePeekDrawer()),
-        showRight ? renderMaterialsPane() : renderRail('right'),
+        showRight ? (S.ui.dockNote ? [renderDockSplitter(), renderDockPane()] : renderMaterialsPane()) : renderRail('right'),
         renderHistoryDrawer(),
       )
     }
