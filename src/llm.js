@@ -18,6 +18,18 @@ function getLlm(ctx) {
   return llm
 }
 
+const LIST_MODELS_TIMEOUT_MS = 2500
+
+function withTimeout(promise, ms) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timeout')), ms)
+    Promise.resolve(promise).then(
+      value => { clearTimeout(timer); resolve(value) },
+      error => { clearTimeout(timer); reject(error) },
+    )
+  })
+}
+
 export async function listModelChoices(ctx) {
   const llm = getLlm(ctx)
   if (!llm) return []
@@ -27,30 +39,34 @@ export async function listModelChoices(ctx) {
   } catch {
     providers = []
   }
-  const out = []
-  for (const p of providers) {
-    const pid = typeof p === 'string' ? p : p.id ?? p.provider ?? p.name
-    if (!pid) continue
-    let models = []
-    try {
-      models = (await llm.listModels(pid)) || []
-    } catch {
-      models = []
-    }
-    for (const m of models) {
-      if (typeof m === 'string') {
-        out.push({ provider: String(pid), model: m, name: m })
-        continue
+  const lists = await Promise.all(
+    providers.map(async p => {
+      const pid = typeof p === 'string' ? p : p.id ?? p.provider ?? p.name
+      if (!pid) return []
+      let models = []
+      try {
+        models = (await withTimeout(llm.listModels(pid), LIST_MODELS_TIMEOUT_MS)) || []
+      } catch {
+        models = []
       }
-      const mid = m.id ?? m.model ?? m.name
-      if (!mid) continue
-      out.push({
-        provider: String(pid),
-        model: String(mid),
-        name: String(m.name ?? m.displayName ?? mid),
-      })
-    }
-  }
+      const items = []
+      for (const m of models) {
+        if (typeof m === 'string') {
+          items.push({ provider: String(pid), model: m, name: m })
+          continue
+        }
+        const mid = m && (m.id ?? m.model ?? m.name)
+        if (!mid) continue
+        items.push({
+          provider: String(pid),
+          model: String(mid),
+          name: String(m.name ?? m.displayName ?? mid),
+        })
+      }
+      return items
+    }),
+  )
+  const out = lists.flat()
   // de-dup
   const seen = new Set()
   return out.filter(m => {

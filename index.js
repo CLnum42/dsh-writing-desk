@@ -351,6 +351,7 @@ function makeHandlers(ctx, store, zotero) {
           zotero: p.zotero,
           ...projectStats(p),
         })),
+        dataDir: store.dataDir,
       }
     },
 
@@ -867,7 +868,8 @@ function matchRoute(method, sub) {
   return null
 }
 
-async function dispatch(handlers, req, res) {
+async function dispatch(handlers, req, res, timingLog) {
+  const t0 = Date.now()
   const url = new URL(req.url, 'http://local')
   if (!url.pathname.startsWith(API_PREFIX)) {
     sendJson(res, 404, { error: 'not found' })
@@ -909,6 +911,8 @@ async function dispatch(handlers, req, res) {
     if (status >= 500) {
       console.warn(`[writing-desk] ${req.method} ${sub} 失败：`, error)
     }
+  } finally {
+    try { if (timingLog) fs.appendFileSync(timingLog, `${new Date().toISOString()} ${req.method} ${req.url} ${Date.now() - t0}ms\n`) } catch {}
   }
 }
 
@@ -919,7 +923,8 @@ export function apply(ctx, config = {}) {
   const store = createStore(dataDir)
   const zotero = new ZoteroClient(str(config.zoteroMcpUrl) || undefined)
   const handlers = makeHandlers(ctx, store, zotero)
-  const handler = (req, res) => dispatch(handlers, req, res)
+  const timingLog = process.env.WRITING_DESK_DEBUG_TIMING === '1' ? path.join(dataDir, 'timings.log') : null
+  const handler = (req, res) => dispatch(handlers, req, res, timingLog)
 
   ctx.inject(['webServer'], scoped => {
     scoped.effect(

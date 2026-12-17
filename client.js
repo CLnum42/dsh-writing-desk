@@ -24,6 +24,7 @@ window.__ModuleLoader__.load({
     })()
 
     const MODEL_KEY = 'wd:model'
+    const MODELS_CACHE_KEY = 'wd:models'
 
     const ICONS = {
       plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
@@ -395,13 +396,14 @@ window.__ModuleLoader__.load({
     /* ───────────────────────── API ───────────────────────── */
 
     async function api(path, opts = {}) {
-      const { method = 'GET', body, signal, raw = false } = opts
+      const { method = 'GET', body, signal, raw = false, timeout = 0 } = opts
+      const finalSignal = signal || (timeout > 0 ? AbortSignal.timeout(timeout) : undefined)
       const res = await fetch(BASE + path, {
         method,
         headers: body !== undefined ? { 'content-type': 'application/json' } : undefined,
         body: body !== undefined ? JSON.stringify(body) : undefined,
         credentials: 'same-origin',
-        signal,
+        signal: finalSignal,
       })
       if (!res.ok) {
         let msg = ''
@@ -421,6 +423,8 @@ window.__ModuleLoader__.load({
       ready: false,
       initError: '',
       health: null,
+      healthPending: false,
+      dataDir: '',
       models: [],
       model: null,
       zoteroCollections: null,
@@ -634,33 +638,71 @@ window.__ModuleLoader__.load({
 
     /* ───────────────────────── bootstrap & project loading ───────────────────────── */
 
-    async function bootstrap() {
+    function normalizeModels(list) {
+      if (!Array.isArray(list)) return []
+      return list.filter(m => m && typeof m.provider === 'string' && typeof m.model === 'string' && m.provider && m.model)
+    }
+
+    function chooseModel(models) {
       try {
-        const [health, models, projects] = await Promise.all([
-          api('/health').catch(e => ({ ok: false, zotero: false, error: e.message })),
-          api('/models').then(r => r.models || []).catch(() => []),
-          api('/projects').then(r => r.projects || []).catch(() => []),
-        ])
-        if (disposed) return
-        S.health = health
-        S.models = models
-        S.projects = projects
-        try {
-          const saved = JSON.parse(localStorage.getItem(MODEL_KEY) || 'null')
-          if (saved && models.some(m => m.provider === saved.provider && m.model === saved.model)) S.model = saved
-        } catch { /* ignore */ }
-        if (!S.model && models.length) {
-          // prefer deepseek provider if present
-          const pref = models.find(m => /deepseek/i.test(m.provider)) || models.find(m => /deepseek/i.test(m.model)) || models[0]
-          S.model = { provider: pref.provider, model: pref.model }
+        const saved = JSON.parse(localStorage.getItem(MODEL_KEY) || 'null')
+        if (saved && models.some(m => m.provider === saved.provider && m.model === saved.model)) return saved
+      } catch { /* ignore */ }
+      if (!models.length) return null
+      // prefer deepseek provider if present
+      const pref = models.find(m => /deepseek/i.test(m.provider)) || models.find(m => /deepseek/i.test(m.model)) || models[0]
+      return { provider: pref.provider, model: pref.model }
+    }
+
+    async function bootstrap() {
+      // 1) 先用缓存，保证界面尽快可用（模型列表与 Zotero 状态都在后台刷新）
+      try {
+        const cached = normalizeModels(JSON.parse(localStorage.getItem(MODELS_CACHE_KEY) || '[]'))
+        if (cached.length) {
+          S.models = cached
+          S.model = chooseModel(cached)
         }
+      } catch { /* ignore */ }
+      S.healthPending = true
+
+      const healthPromise = api('/health', { timeout: 6000 })
+        .then(h => { if (!disposed) S.health = h })
+        .catch(e => {
+          if (!disposed) S.health = { ok: false, zotero: false, error: e && e.name === 'TimeoutError' ? '连接超时' : (e && e.message) || '连接失败' }
+        })
+        .finally(() => {
+          if (disposed) return
+          S.healthPending = false
+          if (S.ready) render()
+        })
+
+      const modelsPromise = api('/models', { timeout: 8000 })
+        .then(r => {
+          if (disposed) return
+          const models = normalizeModels(r && r.models)
+          if (!models.length) return
+          S.models = models
+          try { localStorage.setItem(MODELS_CACHE_KEY, JSON.stringify(models)) } catch { /* ignore */ }
+          if (!S.model || !models.some(m => m.provider === S.model.provider && m.model === S.model.model)) S.model = chooseModel(models)
+          if (S.ready) render()
+        })
+        .catch(() => { /* 模型列表读取失败不阻塞界面；保留缓存或显示无可用模型 */ })
+
+      // 2) 只等待本地项目列表（纯本地读取，毫秒级）即可渲染
+      try {
+        const r = await api('/projects', { timeout: 8000 })
+        if (disposed) return
+        S.projects = (r && r.projects) || []
+        S.dataDir = (r && r.dataDir) || ''
         S.ready = true
         render()
       } catch (e) {
-        S.initError = e.message
+        if (disposed) return
+        S.initError = e && e.name === 'TimeoutError' ? '加载超时，请点击「刷新」重试' : (e && e.message) || '加载失败'
         S.ready = true
         render()
       }
+      await Promise.allSettled([healthPromise, modelsPromise])
     }
 
     async function loadProjects() {
@@ -1844,20 +1886,23 @@ window.__ModuleLoader__.load({
 
     function renderHome() {
       const zOk = S.health && S.health.zotero
+      const zPending = !S.health && S.healthPending
       return h('div', { class: 'wd-home wd-scroll' },
         h('div', { class: 'wd-home-inner' },
           h('h1', null, '写作台'),
           h('div', { class: 'wd-sub' }, '把 Zotero 文献、笔记资料、章节大纲和 AI 初稿放在同一张桌面上。'),
           h('div', { class: 'wd-home-status' + (zOk ? '' : ' off') },
             h('span', { class: 'dot' }),
-            zOk
-              ? h('span', null, '本地 Zotero MCP 已连接，可以创建项目并同步文献。')
-              : h('span', null, '未连接到本地 Zotero MCP 服务（http://127.0.0.1:23120/mcp）。请确认 Zotero 与 Zotero MCP 插件正在运行。', S.health?.error ? `（${S.health.error}）` : ''),
+            zPending
+              ? h('span', null, '正在检查本地 Zotero MCP 连接…')
+              : zOk
+                ? h('span', null, '本地 Zotero MCP 已连接，可以创建项目并同步文献。')
+                : h('span', null, '未连接到本地 Zotero MCP 服务（http://127.0.0.1:23120/mcp）。请确认 Zotero 与 Zotero MCP 插件正在运行。', S.health?.error ? `（${S.health.error}）` : ''),
           ),
           h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px' } },
             h('button', { class: 'wd-btn wd-btn-primary', onClick: openNewProjectModal }, ic('plus', 15), '新建写作项目'),
             h('button', { class: 'wd-btn', onClick: loadProjects }, ic('refresh', 14), '刷新'),
-            h('span', { class: 'wd-faint', style: { fontSize: '12px' } }, `数据保存在本机 ${S.health?.dataDir || ''}`),
+            h('span', { class: 'wd-faint', style: { fontSize: '12px' } }, `数据保存在本机 ${S.dataDir || S.health?.dataDir || ''}`),
           ),
           S.projects.length
             ? h('div', { class: 'wd-cards' }, S.projects.map(p =>

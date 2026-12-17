@@ -9,6 +9,7 @@ export const DEFAULT_ZOTERO_MCP_URL =
   process.env.WRITING_DESK_ZOTERO_MCP || 'http://127.0.0.1:23120/mcp'
 
 const REQUEST_TIMEOUT_MS = 60000
+const PING_TIMEOUT_MS = 2500
 
 function parseMcpBody(text) {
   const trimmed = String(text || '').trim()
@@ -38,7 +39,7 @@ export class ZoteroClient {
     this._initPromise = null
   }
 
-  async _post(body, allowRetry = true) {
+  async _post(body, allowRetry = true, timeoutMs = REQUEST_TIMEOUT_MS) {
     const headers = {
       'content-type': 'application/json',
       accept: 'application/json, text/event-stream',
@@ -50,7 +51,7 @@ export class ZoteroClient {
         method: 'POST',
         headers,
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
       })
     } catch (error) {
       const reason = error?.name === 'TimeoutError' ? '请求超时' : (error?.cause?.code || error?.message || '连接失败')
@@ -62,8 +63,8 @@ export class ZoteroClient {
     // 会话过期/失效：重新初始化后再试一次
     if ((res.status === 404 || res.status === 400) && allowRetry && body.method !== 'initialize') {
       this.sessionId = null
-      await this.init(true)
-      return this._post(body, false)
+      await this.init(true, timeoutMs)
+      return this._post(body, false, timeoutMs)
     }
     if (!res.ok) {
       throw new Error(`Zotero MCP HTTP ${res.status}: ${text.slice(0, 200)}`)
@@ -71,7 +72,7 @@ export class ZoteroClient {
     return parseMcpBody(text)
   }
 
-  async init(force = false) {
+  async init(force = false, timeoutMs = REQUEST_TIMEOUT_MS) {
     if (this._initPromise && !force) return this._initPromise
     this._initPromise = (async () => {
       await this._post(
@@ -86,8 +87,9 @@ export class ZoteroClient {
           },
         },
         false,
+        timeoutMs,
       )
-      await this._post({ jsonrpc: '2.0', method: 'notifications/initialized' }, false)
+      await this._post({ jsonrpc: '2.0', method: 'notifications/initialized' }, false, timeoutMs)
     })()
     try {
       await this._initPromise
@@ -127,11 +129,17 @@ export class ZoteroClient {
   }
 
   async ping() {
+    let timer
     try {
-      await this.init()
+      await Promise.race([
+        this.init(false, PING_TIMEOUT_MS),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), PING_TIMEOUT_MS + 200) }),
+      ])
       return true
     } catch {
       return false
+    } finally {
+      if (timer) clearTimeout(timer)
     }
   }
 
