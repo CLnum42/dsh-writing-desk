@@ -1,6 +1,9 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { execFile } from 'node:child_process'
+import { Transform } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { createStore, genId } from './src/store.js'
 import { ZoteroClient } from './src/zotero.js'
 import {
@@ -14,7 +17,7 @@ import {
   makeChapter,
   parseMarkdownHeadings,
 } from './src/outline.js'
-import { parseDocx, inferKind } from './src/files.js'
+import { parseDocx, inferKind, inferMime, extractPdfText } from './src/files.js'
 import { collectIssues, formatDocument, STYLE_LABELS } from './src/citations.js'
 import { buildMarkdown, buildDocx } from './src/docx.js'
 import { listModelChoices, streamText } from './src/llm.js'
@@ -30,6 +33,8 @@ export const inject = []
 
 const API_PREFIX = '/api/writing-desk'
 const MAX_BODY_BYTES = 40 * 1024 * 1024
+const MAX_UPLOAD_BYTES = 1024 * 1024 * 1024
+const MAX_STORED_TEXT = 600 * 1000
 const ROOT_COLLECTION_NAME = '写作项目'
 
 class HttpError extends Error {
@@ -45,6 +50,85 @@ function resolveDataDir() {
   const dshHome = process.env.DSH_HOME
   if (dshHome) return path.join(dshHome, 'writing-desk')
   return path.join(os.homedir(), '.dsh', 'writing-desk')
+}
+
+/* ───────────────────────── OS open helpers ───────────────────────── */
+
+/** Open a file path or URL with the system default handler (Zotero for zotero:// URLs). */
+function runOpenCommand(target) {
+  return new Promise((resolve, reject) => {
+    if (process.env.WRITING_DESK_DISABLE_OPEN === '1') return resolve()
+    let cmd
+    let args
+    if (process.platform === 'darwin') {
+      cmd = 'open'
+      args = [target]
+    } else if (process.platform === 'win32') {
+      cmd = 'cmd'
+      args = ['/c', 'start', '', target]
+    } else {
+      cmd = 'xdg-open'
+      args = [target]
+    }
+    execFile(cmd, args, { timeout: 15000 }, error => {
+      if (error) reject(new HttpError(500, `无法调用系统打开：${error.message}`))
+      else resolve()
+    })
+  })
+}
+
+function zoteroRefUrl(ref) {
+  return `zotero://select/library/items/${encodeURIComponent(ref.key)}`
+}
+
+function zoteroNoteUrl(note) {
+  const s = note && note.source
+  if (!s) return ''
+  if (s.kind !== 'zotero-annotation' && s.kind !== 'zotero-note' && s.kind !== 'zotero') return ''
+  if (s.kind === 'zotero-annotation' && s.attachmentKey && s.annotationId) {
+    const q = []
+    if (/^\d+$/.test(String(s.page ?? ''))) q.push(`page=${encodeURIComponent(String(s.page))}`)
+    q.push(`annotation=${encodeURIComponent(s.annotationId)}`)
+    return `zotero://open-pdf/library/items/${encodeURIComponent(s.attachmentKey)}?${q.join('&')}`
+  }
+  const key = (s.kind === 'zotero-note' && s.annotationId) || s.itemKey || s.annotationId
+  return key ? `zotero://select/library/items/${encodeURIComponent(key)}` : ''
+}
+
+function sanitizeRelPath(input) {
+  const raw = String(input || '').replace(/\\/g, '/')
+  const parts = raw
+    .split('/')
+    .map(part => part.trim())
+    .filter(part => part && part !== '.' && part !== '..')
+    .map(part => part.replace(/[\u0000-\u001f]/g, ''))
+  return parts.join('/').slice(0, 800)
+}
+
+function baseNameOf(relPath) {
+  const parts = String(relPath || '').split('/').filter(Boolean)
+  return parts[parts.length - 1] || ''
+}
+
+function clipStoredText(text) {
+  const value = String(text || '')
+  if (value.length <= MAX_STORED_TEXT) return value
+  return `${value.slice(0, MAX_STORED_TEXT)}\n\n……（内容过长，已截断）`
+}
+
+function readHeadText(filePath, maxBytes = 4 * 1024 * 1024) {
+  const fd = fs.openSync(filePath, 'r')
+  try {
+    const size = fs.fstatSync(fd).size
+    const len = Math.min(size, maxBytes)
+    const buf = Buffer.alloc(len)
+    fs.readSync(fd, buf, 0, len, 0)
+    let text = buf.toString('utf8').replace(/^\uFEFF/, '')
+    if (size > len) text += '\n\n……（内容过长，已截断）'
+    return text
+  } finally {
+    fs.closeSync(fd)
+  }
 }
 
 /* ───────────────────────── HTTP helpers ───────────────────────── */
@@ -183,16 +267,21 @@ function annotationToNote(item, annotation, index) {
   if (!content) return null
   const page = annotation.page ?? annotation.pageLabel ?? null
   const titleBase = item.shortTitle || item.title || item.key
+  const isNote = annotation.type === 'note'
+  const kind = isNote ? 'zotero-note' : 'zotero-annotation'
+  const parentKey = str(annotation.parentKey)
   return {
     id: null,
-    title: `${titleBase}${page ? ` · p.${page}` : ''} · 批注`,
+    title: `${titleBase}${page ? ` · p.${page}` : ''} · ${isNote ? '笔记' : '批注'}`,
     content,
-    kind: 'zotero-annotation',
+    kind,
     tags: Array.isArray(annotation.tags) ? annotation.tags.filter(t => typeof t === 'string') : [],
     source: {
-      kind: 'zotero-annotation',
+      kind,
       itemKey: item.key,
+      attachmentKey: parentKey && parentKey !== item.key ? parentKey : '',
       annotationId: annotation.id || annotation.itemKey || `${item.key}-${index}`,
+      annotationType: annotation.type || '',
       page,
       color: annotation.color || '',
     },
@@ -209,7 +298,7 @@ async function importZoteroNotes(store, zotero, project, body) {
   const notes = store.getNotes(project.id)
   const bySource = new Map()
   notes.forEach(n => {
-    if (n.source?.kind === 'zotero-annotation') {
+    if (n.source && (n.source.kind === 'zotero-annotation' || n.source.kind === 'zotero-note')) {
       bySource.set(`${n.source.itemKey}::${n.source.annotationId}`, n)
     }
   })
@@ -227,16 +316,18 @@ async function importZoteroNotes(store, zotero, project, body) {
     let idx = 0
     for (const a of annotations || []) {
       if (!a || a.type === 'image' || a.type === 'ink') continue
-      if (a.parentKey && a.parentKey !== item.key) continue
       const draft = annotationToNote(item, a, idx++)
       if (!draft) continue
       const sourceKey = `${draft.source.itemKey}::${draft.source.annotationId}`
       const existing = bySource.get(sourceKey)
       if (existing) {
-        if (existing.content !== draft.content || existing.title !== draft.title) {
+        const sourceChanged = existing.source?.attachmentKey !== draft.source.attachmentKey || existing.source?.annotationType !== draft.source.annotationType
+        if (existing.content !== draft.content || existing.title !== draft.title || sourceChanged) {
           existing.content = draft.content
           existing.title = draft.title
           existing.tags = draft.tags
+          existing.kind = draft.kind
+          existing.source = { ...existing.source, ...draft.source }
           existing.updatedAt = now()
           updated++
         }
@@ -506,10 +597,56 @@ function makeHandlers(ctx, store, zotero) {
       return result
     },
 
+    async openTarget(id, body) {
+      mustProject(id)
+      const kind = str(body.kind)
+      const targetId = str(body.id || body.key)
+      if (kind === 'ref') {
+        const ref = store.getRefs(id).find(r => r.key === targetId)
+        if (!ref) throw new HttpError(404, '文献不存在')
+        const url = zoteroRefUrl(ref)
+        await runOpenCommand(url)
+        return { ok: true, mode: 'zotero', target: url }
+      }
+      if (kind === 'note') {
+        const note = store.getNotes(id).find(n => n.id === targetId)
+        if (!note) throw new HttpError(404, '笔记不存在')
+        const url = zoteroNoteUrl(note)
+        if (url) {
+          await runOpenCommand(url)
+          return { ok: true, mode: 'zotero', target: url }
+        }
+        const dir = store.notesDir(id)
+        fs.mkdirSync(dir, { recursive: true })
+        const safeId = String(note.id).replace(/[^\w-]/g, '') || genId('n')
+        const file = path.join(dir, `${safeId}.md`)
+        const md = `# ${note.title || '未命名笔记'}\n\n${note.content || ''}\n`
+        fs.writeFileSync(file, md, 'utf8')
+        await runOpenCommand(file)
+        return { ok: true, mode: 'default-app', path: file }
+      }
+      if (kind === 'file') {
+        const rec = store.getFiles(id).find(f => f.id === targetId)
+        if (!rec) throw new HttpError(404, '资料不存在')
+        const full = path.join(store.filesDir(id), rec.storedName || rec.id)
+        if (!fs.existsSync(full)) throw new HttpError(404, '资料文件已丢失')
+        await runOpenCommand(full)
+        return { ok: true, mode: 'default-app', path: full }
+      }
+      throw new HttpError(400, '不支持的打开类型')
+    },
+
     /* ── files ── */
     async listFiles(id) {
       mustProject(id)
       return { files: store.getFiles(id).map(({ text, ...rest }) => ({ ...rest, hasText: Boolean(text) })) }
+    },
+
+    async fileText(id, fid) {
+      mustProject(id)
+      const rec = store.getFiles(id).find(f => f.id === fid)
+      if (!rec) throw new HttpError(404, '资料不存在')
+      return { text: rec.text || '', hasText: Boolean(rec.text) }
     },
 
     async uploadFile(id, body) {
@@ -523,8 +660,8 @@ function makeHandlers(ctx, store, zotero) {
       } catch {
         throw new HttpError(400, '文件内容不是有效的 Base64')
       }
-      if (buf.length > 25 * 1024 * 1024) throw new HttpError(413, '单个文件不能超过 25MB')
-      const mime = str(body.mime)
+      if (buf.length > 25 * 1024 * 1024) throw new HttpError(413, '单个文件不能超过 25MB（网页端请使用「上传文件/导入文件夹」）')
+      const mime = inferMime(fileName, str(body.mime))
       const kind = inferKind(fileName, mime)
       const extMatch = fileName.toLowerCase().match(/\.[a-z0-9]{1,8}$/)
       const ext = extMatch ? extMatch[0] : ''
@@ -533,8 +670,9 @@ function makeHandlers(ctx, store, zotero) {
       const record = {
         id: fid,
         name: fileName,
+        relPath: sanitizeRelPath(str(body.relPath) || fileName),
         kind,
-        mime: mime || (kind === 'image' ? 'image/*' : 'application/octet-stream'),
+        mime,
         size: buf.length,
         storedName,
         text: '',
@@ -548,23 +686,100 @@ function makeHandlers(ctx, store, zotero) {
         } catch (error) {
           throw new HttpError(400, `无法解析该 Word 文档：${error.message}`)
         }
-        record.text = parsed.markdown
+        record.text = clipStoredText(parsed.markdown)
         record.headings = parsed.headings
         record.mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
       } else if (kind === 'txt' || kind === 'markdown') {
-        record.text = buf.toString('utf8').replace(/^\uFEFF/, '')
-        record.mime = 'text/plain; charset=utf-8'
-      } else if (kind === 'doc') {
-        throw new HttpError(400, '旧版 .doc 暂不支持提取，请另存为 .docx 后上传')
+        record.text = clipStoredText(buf.toString('utf8').replace(/^\uFEFF/, ''))
       }
       const dir = store.filesDir(id)
       fs.mkdirSync(dir, { recursive: true })
       fs.writeFileSync(path.join(dir, storedName), buf)
       const files = store.getFiles(id)
-      files.push(record)
+      files.push({ ...record, text: '' })
+      // keep full text in a sidecar field only inside JSON store
+      files[files.length - 1].text = record.text
       store.saveFiles(id, files)
       store.touchProject(id)
       return { file: { ...record, hasText: Boolean(record.text) } }
+    },
+
+    async uploadFileRaw(req, res, id) {
+      mustProject(id)
+      const url = new URL(req.url, 'http://local')
+      const relPath = sanitizeRelPath(url.searchParams.get('relPath')) || ''
+      const nameInput = str(url.searchParams.get('name')).trim()
+      const fileName = baseNameOf(nameInput) || baseNameOf(relPath) || '未命名文件'
+      const dir = store.filesDir(id)
+      fs.mkdirSync(dir, { recursive: true })
+      const fid = genId('f')
+      const extMatch = fileName.toLowerCase().match(/\.[a-z0-9]{1,8}$/)
+      const ext = extMatch ? extMatch[0] : ''
+      const storedName = `${fid}${ext}`
+      const finalPath = path.join(dir, storedName)
+      const tmpPath = path.join(dir, `.upload-${fid}.tmp`)
+      let size = 0
+      try {
+        const limiter = new Transform({
+          transform(chunk, enc, cb) {
+            size += chunk.length
+            if (size > MAX_UPLOAD_BYTES) cb(new HttpError(413, '文件过大（单个文件上限 1GB）'))
+            else cb(null, chunk)
+          },
+        })
+        await pipeline(req, limiter, fs.createWriteStream(tmpPath))
+        if (size === 0) throw new HttpError(400, '文件为空')
+        fs.renameSync(tmpPath, finalPath)
+      } catch (error) {
+        try { fs.unlinkSync(tmpPath) } catch { /* ignore */ }
+        try { fs.unlinkSync(finalPath) } catch { /* ignore */ }
+        if (error instanceof HttpError) throw error
+        throw new HttpError(500, `保存上传文件失败：${error.message}`)
+      }
+      const mime = inferMime(fileName, str(url.searchParams.get('mime')))
+      const kind = inferKind(fileName, mime)
+      const record = {
+        id: fid,
+        name: fileName,
+        relPath: relPath || fileName,
+        kind,
+        mime,
+        size,
+        storedName,
+        text: '',
+        headings: [],
+        createdAt: new Date().toISOString(),
+      }
+      try {
+        if (kind === 'docx') {
+          let parsed
+          try {
+            parsed = parseDocx(fs.readFileSync(finalPath))
+          } catch (error) {
+            throw new HttpError(400, `无法解析该 Word 文档：${error.message}`)
+          }
+          record.text = clipStoredText(parsed.markdown)
+          record.headings = parsed.headings
+          record.mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        } else if (kind === 'txt' || kind === 'markdown') {
+          record.text = clipStoredText(readHeadText(finalPath))
+        } else if (kind === 'pdf') {
+          try {
+            record.text = clipStoredText(await extractPdfText(finalPath))
+          } catch {
+            record.text = ''
+          }
+        }
+      } catch (error) {
+        try { fs.unlinkSync(finalPath) } catch { /* ignore */ }
+        throw error instanceof HttpError ? error : new HttpError(500, error.message)
+      }
+      const files = store.getFiles(id)
+      files.push(record)
+      store.saveFiles(id, files)
+      store.touchProject(id)
+      const { text, ...rest } = record
+      return { file: { ...rest, hasText: Boolean(text) } }
     },
 
     async fileRaw(req, res, id, fid) {
@@ -574,13 +789,45 @@ function makeHandlers(ctx, store, zotero) {
       if (!rec) throw new HttpError(404, '文件不存在')
       const full = path.join(store.filesDir(id), rec.storedName || fid)
       if (!fs.existsSync(full)) throw new HttpError(404, '文件已丢失')
-      const data = fs.readFileSync(full)
-      res.writeHead(200, {
-        'content-type': rec.mime || 'application/octet-stream',
-        'content-length': data.length,
+      const stat = fs.statSync(full)
+      const total = stat.size
+      const type = rec.mime || inferMime(rec.name || rec.storedName || '')
+      const headers = {
+        'content-type': type,
+        'accept-ranges': 'bytes',
         'cache-control': 'private, max-age=300',
-      })
-      res.end(data)
+      }
+      const range = req.headers && req.headers.range
+      if (range) {
+        const m = /^bytes=(\d*)-(\d*)$/.exec(String(range).trim())
+        if (m) {
+          let start
+          let end
+          if (m[1] === '' && m[2] !== '') {
+            const suffix = Number(m[2])
+            start = Math.max(0, total - suffix)
+            end = total - 1
+          } else {
+            start = Number(m[1])
+            end = m[2] === '' ? total - 1 : Math.min(Number(m[2]), total - 1)
+          }
+          if (Number.isFinite(start) && Number.isFinite(end) && start >= 0 && start <= end && start < total) {
+            res.writeHead(206, {
+              ...headers,
+              'content-range': `bytes ${start}-${end}/${total}`,
+              'content-length': end - start + 1,
+            })
+            fs.createReadStream(full, { start, end }).pipe(res)
+            return undefined
+          }
+          res.writeHead(416, { 'content-range': `bytes */${total}` })
+          res.end()
+          return undefined
+        }
+      }
+      res.writeHead(200, { ...headers, 'content-length': total })
+      fs.createReadStream(full).pipe(res)
+      return undefined
     },
 
     async deleteFile(id, fid) {
@@ -838,6 +1085,7 @@ function matchRoute(method, sub) {
     ['DELETE', /^\/projects\/([\w-]+)$/, 'deleteProject'],
     ['GET', /^\/projects\/([\w-]+)\/refs$/, 'projectRefs'],
     ['POST', /^\/projects\/([\w-]+)\/sync$/, 'syncProject'],
+    ['POST', /^\/projects\/([\w-]+)\/open$/, 'openTarget'],
     ['GET', /^\/projects\/([\w-]+)\/notes$/, 'listNotes'],
     ['POST', /^\/projects\/([\w-]+)\/notes$/, 'createNote'],
     ['POST', /^\/projects\/([\w-]+)\/notes\/import-zotero$/, 'importZoteroNotes'],
@@ -845,7 +1093,9 @@ function matchRoute(method, sub) {
     ['DELETE', /^\/projects\/([\w-]+)\/notes\/([\w-]+)$/, 'deleteNote'],
     ['GET', /^\/projects\/([\w-]+)\/files$/, 'listFiles'],
     ['POST', /^\/projects\/([\w-]+)\/files$/, 'uploadFile'],
+    ['POST', /^\/projects\/([\w-]+)\/files\/raw-upload$/, 'uploadFileRaw'],
     ['GET', /^\/projects\/([\w-]+)\/files\/([\w-]+)\/raw$/, 'fileRaw'],
+    ['GET', /^\/projects\/([\w-]+)\/files\/([\w-]+)\/text$/, 'fileText'],
     ['DELETE', /^\/projects\/([\w-]+)\/files\/([\w-]+)$/, 'deleteFile'],
     ['GET', /^\/projects\/([\w-]+)\/outline$/, 'getOutline'],
     ['PUT', /^\/projects\/([\w-]+)\/outline$/, 'putOutline'],
@@ -885,6 +1135,8 @@ async function dispatch(handlers, req, res, timingLog) {
     let result
     if (hit.key === 'fileRaw') {
       result = await handlers.fileRaw(req, res, ...hit.params)
+    } else if (hit.key === 'uploadFileRaw') {
+      result = await handlers.uploadFileRaw(req, res, ...hit.params)
     } else if (hit.key === 'exportProject') {
       const body = req.method === 'GET' ? {} : await readJsonBody(req)
       result = await handlers.exportProject(req, res, ...hit.params, body)

@@ -61,12 +61,20 @@ export function buildChapterPrompt({ project, chapters, chapterId, notes, files,
     noteBudget -= body.length
     noteBlocks.push(`【笔记：${n.title || '未命名'}${n.kind === 'zotero-annotation' ? '（Zotero 批注）' : n.kind === 'zotero-note' ? '（Zotero 笔记）' : ''}】\n${body}`)
   }
+  const otherFiles = []
   for (const f of linkedFiles) {
+    if (!f.text) {
+      const typeLabel = f.kind === 'pdf' ? 'PDF' : f.kind === 'image' ? '图片' : f.kind === 'audio' ? '音频' : f.kind === 'video' ? '视频' : f.kind === 'docx' || f.kind === 'doc' ? 'Word' : '文件'
+      otherFiles.push(`${f.name}（${typeLabel}${f.relPath && f.relPath !== f.name ? `，路径：${f.relPath}` : ''}）`)
+      continue
+    }
     if (noteBudget <= 0) break
-    if (!f.text) continue
     const body = clip(f.text, Math.min(4000, noteBudget))
     noteBudget -= body.length
     noteBlocks.push(`【资料：${f.name}】\n${body}`)
+  }
+  if (otherFiles.length) {
+    noteBlocks.push(`【其他关联资料（仅登记为资料/数据来源，未提取文字内容）】\n${otherFiles.join('\n')}`)
   }
 
   const refs = allowedRefs || []

@@ -38,6 +38,8 @@ window.__ModuleLoader__.load({
       file: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>',
       image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M5 17l4-4 3 3 3-4 4 5"/></svg>',
       book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5a2 2 0 0 1 2-2h12v16H7a2 2 0 0 0-2 2z"/><path d="M5 19a2 2 0 0 1 2-2h12"/></svg>',
+      external: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"/></svg>',
+      folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
       history: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 5v4h4"/><path d="M12 8v4l3 2"/></svg>',
       refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.6-4"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.6 4"/><path d="M20 20v-4h-4"/></svg>',
       settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg>',
@@ -248,6 +250,12 @@ window.__ModuleLoader__.load({
 .wd-check-row:hover { background: var(--wd-hover); }
 .wd-check-row input { margin-top: 2px; }
 .wd-filepre { white-space: pre-wrap; word-break: break-word; font-family: inherit; font-size: 13px; line-height: 1.8; background: var(--wd-bg1); border-radius: 8px; padding: 10px 12px; max-height: 52vh; overflow: auto; margin: 0; }
+.wd-mediawrap { display: flex; justify-content: center; align-items: center; background: var(--wd-bg1); border-radius: 8px; padding: 10px; min-height: 80px; }
+.wd-mediawrap img { max-width: 100%; max-height: 58vh; border-radius: 4px; display: block; }
+.wd-mediawrap video { max-width: 100%; max-height: 58vh; border-radius: 4px; background: #000; }
+.wd-mediawrap audio { width: 100%; }
+.wd-pdfwrap { width: 100%; height: 60vh; border: 0; border-radius: 8px; background: var(--wd-bg1); display: block; }
+.wd-import-bar { font-size: 11px; color: var(--wd-fg3); padding: 4px 10px; }
 .wd-imgwrap { display: flex; align-items: center; justify-content: center; background: var(--wd-bg1); border-radius: 8px; padding: 10px; min-height: 120px; }
 .wd-imgwrap img { max-width: 100%; max-height: 56vh; border-radius: 4px; }
 .wd-refdetail .row { margin-bottom: 8px; font-size: 12.5px; line-height: 1.65; word-break: break-word; }
@@ -450,6 +458,8 @@ window.__ModuleLoader__.load({
       saveState: 'saved',
       lastSavedAt: null,
       loadingProject: false,
+      importProgress: null,
+      _importingFiles: false,
     }
 
     let rootEl = null
@@ -990,6 +1000,10 @@ window.__ModuleLoader__.load({
           } catch (e) { status.textContent = e.message; status.className = 'wd-err-text' }
         } }, '删除'))
       }
+      if (note) {
+        const zoteroSourced = note.source && (note.source.kind === 'zotero-annotation' || note.source.kind === 'zotero-note')
+        footer.push(h('button', { class: 'wd-btn', onClick: () => openExternal('note', note.id) }, ic('external', 13), zoteroSourced ? '在 Zotero 中打开' : '用默认应用打开'))
+      }
       footer.push(h('button', { class: 'wd-btn', onClick: () => closeModal() }, '取消'), saveBtn)
       showModal({
         title: note ? '编辑笔记' : '新建笔记',
@@ -1019,44 +1033,124 @@ window.__ModuleLoader__.load({
       } catch (e) { toast('导入失败：' + e.message, 'err') } finally { S._importingNotes = false }
     }
 
+    /* ───────────────────────── actions: open externally ───────────────────────── */
+
+    async function openExternal(kind, id) {
+      if (!S.project) return
+      try {
+        const r = await api(`/projects/${S.project.id}/open`, { method: 'POST', body: { kind, id } })
+        if (r && r.mode === 'zotero') toast('已在 Zotero 中打开')
+        else if (r && r.mode === 'default-app') toast('已用默认应用打开')
+      } catch (e) { toast('打开失败：' + e.message, 'err') }
+    }
+
     /* ───────────────────────── actions: files ───────────────────────── */
 
-    function pickFiles() {
-      const input = h('input', { type: 'file', multiple: true, style: { display: 'none' }, accept: '.docx,.txt,.md,.markdown,image/*' })
+    function kindLabel(kind) {
+      switch (kind) {
+        case 'docx': return 'Word'
+        case 'doc': return 'Word'
+        case 'image': return '图片'
+        case 'markdown': return 'Markdown'
+        case 'txt': return '文本'
+        case 'pdf': return 'PDF'
+        case 'audio': return '音频'
+        case 'video': return '视频'
+        default: return (kind || '文件').toString().toUpperCase()
+      }
+    }
+
+    function isIgnoredLocalFile(f) {
+      const rel = f.webkitRelativePath || f.name || ''
+      const parts = rel.split('/')
+      const base = parts[parts.length - 1] || ''
+      if (!base) return true
+      if (base === '.DS_Store' || base === 'Thumbs.db' || /^~\$/.test(base) || base.startsWith('.')) return true
+      if (parts.some(p => p === '.git' || p === 'node_modules' || p === '.Trash' || p === '__MACOSX')) return true
+      return false
+    }
+
+    function pickFiles(folder = false) {
+      if (!S.project || S._importingFiles) return
+      const input = h('input', { type: 'file', multiple: true, style: { display: 'none' } })
+      if (folder) {
+        input.setAttribute('webkitdirectory', '')
+        input.setAttribute('directory', '')
+        input.webkitdirectory = true
+      }
       document.body.appendChild(input)
       input.addEventListener('change', async () => {
         const list = [...input.files]
         input.remove()
-        for (const f of list) await uploadFile(f)
-        render()
+        if (!list.length) return
+        await importFileList(list, folder)
       })
       input.click()
     }
 
-    function readFileBase64(file) {
-      return new Promise((resolve, reject) => {
-        const fr = new FileReader()
-        fr.onload = () => {
-          const s = String(fr.result || '')
-          const i = s.indexOf(',')
-          resolve(i >= 0 ? s.slice(i + 1) : s)
+    async function importFileList(fileList, fromFolder) {
+      if (!S.project || S._importingFiles) return
+      const items = []
+      for (const f of fileList) {
+        if (isIgnoredLocalFile(f)) continue
+        const rel = fromFolder ? (f.webkitRelativePath || f.name) : f.name
+        items.push({ file: f, relPath: rel })
+      }
+      if (!items.length) { toast('没有可导入的文件', 'warn'); return }
+      S._importingFiles = true
+      S.importProgress = { done: 0, total: items.length, name: items[0].relPath }
+      render()
+      let ok = 0
+      const failures = []
+      try {
+        for (let i = 0; i < items.length; i++) {
+          const it = items[i]
+          S.importProgress = { done: i, total: items.length, name: it.relPath }
+          render()
+          try {
+            await uploadFileRaw(it.file, it.relPath)
+            ok++
+          } catch (e) {
+            failures.push(`${it.relPath}：${e.message}`)
+          }
         }
-        fr.onerror = () => reject(new Error('读取文件失败'))
-        fr.readAsDataURL(file)
-      })
+        const r = await api(`/projects/${S.project.id}/files`)
+        S.files = r.files || []
+      } catch (e) {
+        toast('刷新资料列表失败：' + e.message, 'err')
+      } finally {
+        S._importingFiles = false
+        S.importProgress = null
+        render()
+      }
+      if (ok && !failures.length) toast(fromFolder ? `已导入文件夹中的 ${ok} 个文件` : `已导入 ${ok} 个文件`)
+      else if (ok && failures.length) toast(`已导入 ${ok} 个文件，${failures.length} 个失败（${failures[0]}）`, 'warn')
+      else if (failures.length) toast(`导入失败：${failures[0]}`, 'err')
     }
 
-    async function uploadFile(file) {
+    async function uploadFileRaw(file, relPath) {
       if (!S.project) return
+      const qs = new URLSearchParams({ name: file.name, relPath: relPath || file.name, mime: file.type || '' })
+      const url = `${BASE}/projects/${S.project.id}/files/raw-upload?${qs.toString()}`
+      let res
       try {
-        if (file.size > 25 * 1024 * 1024) throw new Error('单个文件不能超过 25MB')
-        const dataBase64 = await readFileBase64(file)
-        const r = await api(`/projects/${S.project.id}/files`, { method: 'POST', body: { name: file.name, mime: file.type || '', dataBase64 } })
-        S.files.push(r.file)
-        toast(`已添加资料：${file.name}${r.file.hasText ? '（已提取文字）' : ''}`)
+        res = await fetch(url, { method: 'POST', body: file, credentials: 'same-origin' })
       } catch (e) {
-        toast(`添加资料失败（${file.name}）：${e.message}`, 'err')
+        throw new Error('网络错误或文件过大')
       }
+      if (!res.ok) {
+        let msg = ''
+        try {
+          const txt = await res.text()
+          try { const j = JSON.parse(txt); msg = j.error || j.message || txt } catch { msg = txt }
+        } catch { /* ignore */ }
+        throw new Error(msg || `上传失败（${res.status}）`)
+      }
+      return res.json()
+    }
+
+    function fileRawUrl(file) {
+      return `${BASE}/projects/${S.project.id}/files/${file.id}/raw`
     }
 
     function openFileModal(fileId) {
@@ -1065,9 +1159,9 @@ window.__ModuleLoader__.load({
       const body = h('div', null)
       const status = h('span', { class: 'wd-form-hint' })
       if (file.kind === 'image') {
-        const wrap = h('div', { class: 'wd-imgwrap' }, '加载图片中…')
+        const wrap = h('div', { class: 'wd-mediawrap' }, '加载图片中…')
         body.appendChild(wrap)
-        api(`/projects/${file.id ? S.project.id : S.project.id}/files/${file.id}/raw`, { raw: true })
+        api(`/projects/${S.project.id}/files/${file.id}/raw`, { raw: true })
           .then(res => res.blob())
           .then(blob => {
             const url = URL.createObjectURL(blob)
@@ -1075,16 +1169,35 @@ window.__ModuleLoader__.load({
             wrap.appendChild(h('img', { src: url, alt: file.name }))
           })
           .catch(e => { wrap.textContent = '图片加载失败：' + e.message })
-      } else {
-        body.appendChild(h('div', { class: 'wd-form-hint', style: { marginBottom: '6px' } },
-          file.hasText || file.text ? `已提取的可编辑文字（${fmtSize(file.size)}）—— 可用于导入大纲或复制片段到笔记：` : `文件类型：${file.kind}（未提取文字）`))
-        const pre = h('pre', { class: 'wd-filepre' }, file.text || '（无文字内容）')
-        body.appendChild(pre)
-        if (!file.text && file.id) {
-          api(`/projects/${S.project.id}/files/${file.id}/raw`, { raw: true }).then(r => r.text()).then(t => { pre.textContent = t || '（无文字内容）' }).catch(() => {})
+      } else if (file.kind === 'audio') {
+        const wrap = h('div', { class: 'wd-mediawrap' })
+        wrap.appendChild(h('audio', { controls: true, preload: 'metadata', src: fileRawUrl(file) }))
+        body.appendChild(wrap)
+      } else if (file.kind === 'video') {
+        const wrap = h('div', { class: 'wd-mediawrap' })
+        wrap.appendChild(h('video', { controls: true, preload: 'metadata', src: fileRawUrl(file) }))
+        body.appendChild(wrap)
+      } else if (file.kind === 'pdf') {
+        const wrap = h('iframe', { class: 'wd-pdfwrap', src: fileRawUrl(file), title: file.name })
+        body.appendChild(wrap)
+        if (file.hasText || file.text) {
+          body.appendChild(h('div', { class: 'wd-form-hint', style: { marginTop: '8px' } }, '已提取 PDF 文字，可用于导入章节大纲；如需完整阅读或批注，请点击「用默认应用打开」。'))
         }
+      } else if (file.kind === 'docx' || file.kind === 'markdown' || file.kind === 'txt' || file.kind === 'doc' || file.hasText || file.text) {
+        const hasText = Boolean(file.hasText || file.text)
+        body.appendChild(h('div', { class: 'wd-form-hint', style: { marginBottom: '6px' } },
+          hasText ? `已提取的可编辑文字（${fmtSize(file.size)}）—— 可用于导入大纲或复制片段到笔记：` : `文件类型：${kindLabel(file.kind)}（未提取文字，可用默认应用打开查看）`))
+        const pre = h('pre', { class: 'wd-filepre' }, file.text || (hasText ? '加载文字中…' : '（无文字内容）'))
+        body.appendChild(pre)
+        if (!file.text && file.id && hasText) {
+          api(`/projects/${S.project.id}/files/${file.id}/text`)
+            .then(r => { pre.textContent = r.text || '（无文字内容）' })
+            .catch(e => { pre.textContent = '读取文字失败：' + e.message })
+        }
+      } else {
+        body.appendChild(h('div', { class: 'wd-form-hint' }, `文件类型：${kindLabel(file.kind)}（${fmtSize(file.size)}），不支持内置预览，请点击「用默认应用打开」查看。`))
       }
-      const canOutline = file.kind === 'docx' || file.kind === 'markdown' || file.kind === 'txt'
+      const canOutline = file.kind === 'docx' || file.kind === 'markdown' || file.kind === 'txt' || (file.kind === 'pdf' && Boolean(file.hasText || file.text))
       const footer = [
         h('button', { class: 'wd-btn wd-btn-danger', style: { marginRight: 'auto' }, onClick: async () => {
           const ok = await confirmDialog({ title: '删除资料', message: `确定删除资料「${file.name}」吗？`, confirmText: '删除', danger: true })
@@ -1108,9 +1221,10 @@ window.__ModuleLoader__.load({
             toast(`已从资料导入 ${r.imported} 个章节`)
           } catch (e) { status.textContent = e.message; status.className = 'wd-err-text' }
         } }, '导入为章节大纲') : null,
+        h('button', { class: 'wd-btn', onClick: () => openExternal('file', file.id) }, ic('external', 13), '用默认应用打开'),
         h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭'),
       ]
-      showModal({ title: file.name, width: 720, content: body, footer })
+      showModal({ title: file.name, width: 760, content: body, footer })
     }
 
     /* ───────────────────────── actions: refs ───────────────────────── */
@@ -1135,7 +1249,10 @@ window.__ModuleLoader__.load({
           row('标签：', (ref.tags || []).join('；')),
           ref.abstractNote ? h('div', { class: 'row', style: { marginTop: '8px' } }, h('span', { class: 'k' }, '摘要：'), h('div', null, ref.abstractNote)) : null,
         ),
-        footer: [h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭')],
+        footer: [
+          h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭'),
+          h('button', { class: 'wd-btn wd-btn-primary', onClick: () => openExternal('ref', ref.key) }, ic('external', 13), '在 Zotero 中打开'),
+        ],
       })
     }
 
@@ -1313,7 +1430,7 @@ window.__ModuleLoader__.load({
         listEl.innerHTML = ''
         const q = filter.value.trim().toLowerCase()
         const shown = items.filter(it => !q || (it.title || it.name || '').toLowerCase().includes(q))
-        if (!shown.length) { listEl.appendChild(h('div', { class: 'wd-empty' }, kind === 'note' ? '还没有笔记。可在左栏「笔记」中新建或从 Zotero 导入。' : '还没有资料。可在左栏「资料」中上传 Word / txt / 图片。')); return }
+        if (!shown.length) { listEl.appendChild(h('div', { class: 'wd-empty' }, kind === 'note' ? '还没有笔记。可在左栏「笔记」中新建或从 Zotero 导入。' : '还没有资料。可在左栏「资料」中上传文件或导入文件夹。')); return }
         for (const it of shown) {
           const cb = h('input', { type: 'checkbox', checked: selected.has(itemId(it)) })
           cb.addEventListener('change', () => { if (cb.checked) selected.add(itemId(it)); else selected.delete(itemId(it)) })
@@ -1969,32 +2086,38 @@ window.__ModuleLoader__.load({
             (n.tags || []).slice(0, 2).map(t => h('span', null, '#' + t)),
             h('span', null, fmtTime(n.updatedAt)),
           ),
-          h('div', { class: 'x' }, (n.content || '').replace(/\s+/g, ' ').slice(0, 90)),
+          h('div', { class: 'x' }, (n.content || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').slice(0, 90)),
         )))
     }
 
     function renderFilesTab() {
       const q = S.fileFilter.trim().toLowerCase()
-      const search = h('input', { class: 'wd-input', placeholder: '筛选资料…', style: { flex: 1, minWidth: '90px' }, value: S.fileFilter })
+      const search = h('input', { class: 'wd-input', placeholder: '筛选资料…', style: { flex: 1, minWidth: '70px' }, value: S.fileFilter })
       search.addEventListener('input', () => { S.fileFilter = search.value; render() })
-      const list = S.files.filter(f => !q || f.name.toLowerCase().includes(q))
+      const list = S.files.filter(f => !q || `${f.name} ${f.relPath || ''}`.toLowerCase().includes(q))
+      const bar = S.importProgress
+        ? h('div', { class: 'wd-import-bar' }, `正在导入 ${S.importProgress.done + 1}/${S.importProgress.total}：${S.importProgress.name}`)
+        : null
       return h('div', { class: 'wd-left-col', style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } },
-        h('div', { class: 'wd-left-tools' },
+        h('div', { class: 'wd-left-tools', style: { flexWrap: 'wrap' } },
           search,
-          h('button', { class: 'wd-btn wd-btn-sm', onClick: pickFiles }, ic('upload', 13), '上传资料'),
+          h('button', { class: 'wd-btn wd-btn-sm', onClick: () => pickFiles(false), title: '上传一个或多个文件（Word/PDF/文本/图片/音频/视频）', disabled: S._importingFiles }, ic('upload', 13), '上传文件'),
+          h('button', { class: 'wd-btn wd-btn-sm', onClick: () => pickFiles(true), title: '导入整个文件夹（含子文件夹）作为资料/数据来源', disabled: S._importingFiles }, ic('folder', 13), '导入文件夹'),
         ),
+        bar,
         h('div', { class: 'wd-left-list wd-scroll' },
           list.length
             ? list.map(f => h('div', { class: 'wd-listitem', onClick: () => openFileModal(f.id) },
-                h('div', { class: 't' }, f.name),
+                h('div', { class: 't', title: f.relPath || f.name }, f.name),
+                f.relPath && f.relPath.includes('/') ? h('div', { class: 'wd-faint', style: { fontSize: '11px', marginTop: '1px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: f.relPath }, f.relPath) : null,
                 h('div', { class: 's' },
-                  h('span', { class: 'wd-badge' }, f.kind === 'docx' ? 'Word' : f.kind === 'image' ? '图片' : f.kind === 'markdown' ? 'Markdown' : f.kind === 'txt' ? '文本' : f.kind),
+                  h('span', { class: 'wd-badge' }, kindLabel(f.kind)),
                   h('span', null, fmtSize(f.size)),
                   f.hasText || f.text ? h('span', { class: 'wd-badge wd-badge-accent' }, '已提取文字') : null,
                 ),
                 f.text ? h('div', { class: 'x' }, f.text.replace(/\s+/g, ' ').slice(0, 80)) : null,
               ))
-            : h('div', { class: 'wd-empty' }, '还没有本地资料。\n支持 Word（.docx）、纯文本（.txt/.md）和图片：\nWord 与文本会提取可编辑文字，图片保留用于查看和关联。'),
+            : h('div', { class: 'wd-empty' }, '还没有本地资料。\n支持 Word / PDF / 纯文本 / Markdown / 图片 / 音频 / 视频等本地文件和整个文件夹：\n可点击「上传文件」或「导入文件夹」，作为资料或数据来源使用。'),
         ),
       )
     }

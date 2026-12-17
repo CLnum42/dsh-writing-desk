@@ -5,14 +5,15 @@
 ## 功能
 
 - **项目 ↔ Zotero 集合一一对应**：新建项目时自动在 Zotero 根目录「写作项目」下建立同名子集合（可选包含子集合中的文献），也可绑定已有集合；插件只在新建项目时创建集合，不改动 Zotero 中的文献内容。
-- **文献池**：从 Zotero 集合（含子集合）同步条目，随时手动重新同步。
-- **笔记与本地资料**：新建 Markdown 笔记；从 Zotero 导入批注；上传 Word（.docx）、Markdown、txt、图片（≤25MB，文本自动提取）。
+- **文献池**：从 Zotero 集合（含子集合）同步条目，随时手动重新同步；文献详情可一键「在 Zotero 中打开」（`zotero://select/library/items/<key>`）。
+- **笔记**：新建 Markdown 笔记；从 Zotero 导入阅读批注/笔记（记录 PDF 附件 key，可「在 Zotero 中打开」定位到对应页与批注）。Zotero 来源的笔记在 Zotero 中打开；本地笔记写入 Markdown 后用系统默认应用打开。
+- **本地资料与数据来源**：支持「上传文件」（可多选）和「导入文件夹」（保留相对路径）；支持 Word（.docx/.doc）、PDF、纯文本/Markdown、图片、音频、视频及常见 office/数据文件（单文件上限 1GB，流式上传）。图片/音频/视频/PDF 可内置预览（音频视频支持拖动进度），其他文件可「用默认应用打开」；Word/文本/PDF 自动提取文字（PDF 提取依赖本机 `pdftotext`，不可用时仅保留原文件），文字可用于导入章节大纲，关联章节的已提取资料与文件清单都会进入 AI 写作文本。
 - **章节大纲**：手动新增/调整多级章节，设置写作要求与目标字数，关联笔记/资料/可引文献；支持导入 Markdown 标题、上传的 Word 标题大纲（替换或追加），以及 AI 建议大纲（预览确认后写入）。
 - **AI 初稿**：按章节流式生成，先生成预览，确认后才写入草稿，不覆盖已有内容。
 - **AI 修订选中**：只修改草稿中选中的文字，原文/修改后对比预览，应用或放弃；应用前自动保存历史版本。
 - **自动保存与版本**：草稿 700ms 防抖自动保存；手动保存版本；版本对比与恢复（恢复前自动备份，不删除任何历史版本）。
 - **导出**：Markdown 与 DOCX（Word），支持 GB/T 7714-2015（顺序编码制）与 APA 7 引用样式切换；正文中的 `[[cite:文献键]]` 会通过本机 Zotero 生成规范文内引用与参考文献，并校验引用是否在文献池内。
-- **本地存储**：数据保存在 `~/.dsh/writing-desk`（可用环境变量 `WRITING_DESK_DATA_DIR` 覆盖）。
+- **本地存储**：数据保存在 `~/.dsh/writing-desk`（可用环境变量 `WRITING_DESK_DATA_DIR` 覆盖）。测试可用 `WRITING_DESK_DISABLE_OPEN=1` 禁用调用系统应用打开，`WRITING_DESK_DISABLE_PDFTOTEXT=1` 禁用 PDF 文字提取。
 
 ## 依赖
 
@@ -30,7 +31,7 @@ rsync -a --delete ./ ~/.dsh/profiles/desktop/node_modules/dsh-writing-desk/
 ## 开发与测试
 
 ```bash
-node scripts/host-test.mjs   # 离线 + 真实 Zotero MCP + 模拟 LLM 的 HTTP 全流程冒烟测试（需先启动 host 测试服务）
+WRITING_DESK_DISABLE_OPEN=1 node scripts/host-test.mjs   # 真实 Zotero MCP + 模拟 LLM 的 HTTP 全流程冒烟测试（含流式上传、Range、打开路由）
 ```
 
 ## 目录结构

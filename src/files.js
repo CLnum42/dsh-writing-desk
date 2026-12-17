@@ -1,4 +1,7 @@
 import zlib from 'node:zlib'
+import fs from 'node:fs'
+import path from 'node:path'
+import { execFile } from 'node:child_process'
 
 /** Minimal ZIP reader (stored + deflate) — enough for .docx (OOXML) packages. */
 export function readZip(buffer) {
@@ -103,12 +106,76 @@ export function parseDocx(buffer) {
 
 export function inferKind(name = '', mime = '') {
   const lower = String(name).toLowerCase()
-  if (/\.(png|jpe?g|gif|webp|bmp|svg)$/.test(lower) || /^image\//.test(mime)) return 'image'
-  if (lower.endsWith('.docx') || mime.includes('wordprocessingml')) return 'docx'
+  const m = String(mime || '').toLowerCase()
+  if (/\.(png|jpe?g|gif|webp|bmp|svg|heic|tiff?)$/.test(lower) || /^image\//.test(m)) return 'image'
+  if (/\.(mp3|wav|m4a|aac|flac|ogg|oga|opus|wma|aiff?)$/.test(lower) || /^audio\//.test(m)) return 'audio'
+  if (/\.(mp4|m4v|mov|webm|mkv|avi|wmv|flv|mpg|mpeg|3gp)$/.test(lower) || /^video\//.test(m)) return 'video'
+  if (lower.endsWith('.pdf') || m.includes('pdf')) return 'pdf'
+  if (lower.endsWith('.docx') || m.includes('wordprocessingml')) return 'docx'
   if (lower.endsWith('.md') || lower.endsWith('.markdown')) return 'markdown'
-  if (lower.endsWith('.txt') || /^text\/plain/.test(mime)) return 'txt'
+  if (/\.(txt|csv|tsv|json|log)$/.test(lower) || /^text\/plain/.test(m)) return 'txt'
   if (lower.endsWith('.doc')) return 'doc'
   return 'other'
+}
+
+const MIME_BY_EXT = {
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp',
+  '.bmp': 'image/bmp', '.svg': 'image/svg+xml', '.heic': 'image/heic', '.tif': 'image/tiff', '.tiff': 'image/tiff',
+  '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.flac': 'audio/flac',
+  '.ogg': 'audio/ogg', '.oga': 'audio/ogg', '.opus': 'audio/ogg', '.aiff': 'audio/aiff', '.aif': 'audio/aiff',
+  '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.mkv': 'video/x-matroska',
+  '.avi': 'video/x-msvideo', '.wmv': 'video/x-ms-wmv', '.flv': 'video/x-flv', '.mpg': 'video/mpeg', '.mpeg': 'video/mpeg',
+  '.pdf': 'application/pdf',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.doc': 'application/msword',
+  '.md': 'text/markdown; charset=utf-8', '.markdown': 'text/markdown; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8', '.csv': 'text/csv; charset=utf-8', '.tsv': 'text/tab-separated-values; charset=utf-8',
+  '.json': 'application/json; charset=utf-8', '.log': 'text/plain; charset=utf-8',
+}
+
+export function inferMime(name = '', mime = '') {
+  const given = String(mime || '').trim()
+  const ext = path.extname(String(name || '')).toLowerCase()
+  const byExt = MIME_BY_EXT[ext] || ''
+  if (!given || /^application\/octet-stream$/i.test(given)) return byExt || given || 'application/octet-stream'
+  if (byExt && /^text\//.test(byExt) && /^text\/plain$/.test(given)) return byExt
+  return given
+}
+
+export function isTextExtractable(kind) {
+  return kind === 'docx' || kind === 'markdown' || kind === 'txt' || kind === 'pdf'
+}
+
+function findPdftotext() {
+  const candidates = [
+    process.env.PDFTOTEXT_PATH,
+    '/opt/homebrew/bin/pdftotext',
+    '/usr/local/bin/pdftotext',
+    '/usr/bin/pdftotext',
+  ].filter(Boolean)
+  for (const c of candidates) {
+    try {
+      if (c !== 'pdftotext' && fs.existsSync(c)) return c
+    } catch { /* ignore */ }
+  }
+  return 'pdftotext'
+}
+
+/** Extract text from a PDF on disk using poppler's pdftotext (when available). */
+export function extractPdfText(filePath, { timeoutMs = 30000, maxBuffer = 64 * 1024 * 1024 } = {}) {
+  return new Promise(resolve => {
+    if (process.env.WRITING_DESK_DISABLE_PDFTOTEXT === '1') return resolve('')
+    const bin = findPdftotext()
+    execFile(
+      bin,
+      ['-layout', '-enc', 'UTF-8', filePath, '-'],
+      { timeout: timeoutMs, maxBuffer, encoding: 'utf8' },
+      (error, stdout) => {
+        if (error) return resolve('')
+        resolve(String(stdout || '').replace(/\f/g, '\n\n').trim())
+      },
+    )
+  })
 }
 
 export function uuid() {

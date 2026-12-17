@@ -100,6 +100,7 @@ export function createStore(dataDir) {
     readJson(path.join(versionsDir(id), `${vid}.json`), null)
 
   const filesDir = id => fileOf(id, 'files')
+  const notesDir = id => fileOf(id, 'notes')
 
   return {
     dataDir,
@@ -125,5 +126,6 @@ export function createStore(dataDir) {
     saveVersionSnapshot,
     getVersionSnapshot,
     filesDir,
+    notesDir,
   }
 }
