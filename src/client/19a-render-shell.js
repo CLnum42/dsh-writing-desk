@@ -13,6 +13,7 @@
         localStorage.setItem(uiPrefsKey(S.data.project.id), JSON.stringify({
           mode: S.ui.mode, libTab: S.ui.libTab, leftOpen: panePrefs.left, rightOpen: panePrefs.right, focusMode: S.ui.focusMode,
           nextStepDismissed: S.ui.nextStepDismissed === true,
+          helperOpen: S.ui.helperOpen === true,
         }))
       } catch { /* ignore */ }
     }
@@ -23,6 +24,7 @@
       panePrefs = { left: true, right: true }
       S.ui.focusMode = false
       S.ui.nextStepDismissed = false
+      S.ui.helperOpen = false
       if (S.data.project) {
         try {
           const p = JSON.parse(localStorage.getItem(uiPrefsKey(S.data.project.id)) || 'null')
@@ -33,6 +35,7 @@
             if (p.rightOpen === false) panePrefs.right = false
             if (p.focusMode === true) S.ui.focusMode = true
             if (p.nextStepDismissed === true) S.ui.nextStepDismissed = true
+            if (p.helperOpen === true) S.ui.helperOpen = true
           }
         } catch { /* ignore */ }
       }
@@ -244,11 +247,12 @@
       const flat = flatten(S.data.outline)
       const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
       if (!S.data.refs.length) return { label: '同步 Zotero 文献', hint: '项目文献池还是空的', btn: '同步', run: syncRefsFromZotero }
-      if (!S.data.notes.length) return { label: '导入 Zotero 批注', hint: '还没有笔记，AI 生成会缺少材料', btn: '导入', run: importZoteroNotes }
-      if (!flat.length) return { label: '建立章节大纲', hint: '还没有章节', btn: 'AI 建议大纲', run: aiSuggestOutline, alt: '导入大纲', altRun: openImportOutlineModal }
+      if (!S.data.notes.length) return { label: '导入 Zotero 批注', hint: '还没有笔记，写正文时没有可引的摘录', btn: '导入', run: importZoteroNotes }
+      if (!flat.length) return { label: '建立章节大纲', hint: '还没有章节', btn: '新建章节', run: () => addChapter(null), alt: 'AI 建议大纲', altRun: aiSuggestOutline }
       if (hit && !(hit.node.noteIds || []).length && !(hit.node.fileIds || []).length) return { label: '为本章挂材料', hint: `「${hit.node.title}」还没有关联材料`, btn: '添加笔记', run: () => openLinksModal('note') }
-      if (hit && !String(hit.node.draft || '').trim()) return { label: '生成本节初稿', hint: `「${hit.node.title}」还没有正文`, btn: '生成初稿', run: () => startGenerate(hit.node.id, { mode: 'draft', instruction: S.transient.aiInstruction }) }
-      if (flat.some(x => !String(x.node.draft || '').trim())) return { label: '继续写下一节', hint: '还有空白章节', btn: '生成全文初稿', run: runFullDraft }
+      if (hit && !String(hit.node.draft || '').trim()) return { label: `写「${hit.node.title}」的正文`, hint: '这一节还没有正文', btn: '开始写', run: focusDraftInput }
+      const emptyCh = flat.find(x => !String(x.node.draft || '').trim())
+      if (emptyCh) return { label: '继续写下一节', hint: `「${emptyCh.node.title}」还没有正文`, btn: '写下一节', run: () => { expandAncestors(emptyCh.node.id); S.ui.selectedChapterId = emptyCh.node.id; S.transient.sel = null; refreshChapterView(); setTimeout(focusDraftInput, 40) } }
       return { label: '导出', hint: '所有章节都有内容了', btn: '导出 Markdown', run: () => exportProject('md') }
     }
 

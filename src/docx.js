@@ -2,10 +2,13 @@ import { flattenOutline } from './outline.js'
 
 /* ───────────────────────── Markdown 构建 ───────────────────────── */
 
-export function buildMarkdown({ title, chapters, formatted, references }) {
+export function buildMarkdown({ title, docTitle, chapters, formatted, references }) {
   const blocks = []
+  // 整书导出把题名放在最前面，章节标题整体降一级（## 起）；节选 / 单章导出没有题名，章节从 # 起。
+  if (docTitle) blocks.push(`# ${docTitle}`)
+  const base = docTitle ? 2 : 1
   for (const { node, depth } of flattenOutline(chapters || [])) {
-    const level = Math.min(6, depth + 1)
+    const level = Math.min(6, depth + base)
     blocks.push(`${'#'.repeat(level)} ${node.title}`)
     const body = String(formatted.get(node.id) || node.draft || '').trim()
     if (body) blocks.push(body)

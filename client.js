@@ -296,6 +296,25 @@ function draftFingerprint(text) {
 .wd-editor-empty { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--wd-text3); font-size: 13px; padding: 30px; text-align: center; }
 .wd-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 10px 14px 0; gap: 8px; }
 .wd-chapter-head { flex: none; display: flex; align-items: center; gap: 8px; }
+/* 文稿题名：编辑区最上方常驻的论文 / 专著题目（主标题 + 可选副标题） */
+.wd-doctitle { flex: none; position: relative; display: flex; flex-direction: column; gap: 1px; padding: 10px 14px 7px; border-bottom: 1px solid var(--wd-border-soft); }
+.wd-doc-title { width: 100%; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--wd-text); font-family: inherit; font-size: 19px; font-weight: 700; line-height: 1.4; letter-spacing: .2px; padding: 3px 6px; outline: none; }
+.wd-doc-subtitle { width: 100%; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--wd-text2); font-family: inherit; font-size: 13px; line-height: 1.5; padding: 2px 6px; outline: none; }
+.wd-doc-title:hover, .wd-doc-subtitle:hover { background: var(--wd-hover); }
+.wd-doc-title:focus, .wd-doc-subtitle:focus { border-color: var(--wd-accent); background: var(--wd-bg); }
+.wd-doc-title::placeholder { color: var(--wd-text3); }
+/* 副标题placeholder 平时不显示，悬停 / 聚焦才提示，保持稿纸题名区干净 */
+.wd-doc-subtitle::placeholder { color: transparent; }
+.wd-doc-subtitle:hover::placeholder, .wd-doc-subtitle:focus::placeholder { color: var(--wd-text3); }
+.wd-doc-savedtip { position: absolute; right: 16px; top: 16px; font-size: 11px; color: var(--wd-text3); pointer-events: none; }
+/* 写作设定 / AI 辅助折叠区（默认收起） */
+.wd-helper { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 10px; border: 1px solid var(--wd-border-soft); border-radius: 10px; background: var(--wd-bg1); }
+.wd-helper-group { display: flex; flex-direction: column; gap: 6px; }
+.wd-helper-group + .wd-helper-group { padding-top: 8px; border-top: 1px dashed var(--wd-border-soft); }
+.wd-helper-title { display: flex; align-items: baseline; gap: 6px; font-size: 11.5px; font-weight: 600; color: var(--wd-text2); }
+.wd-helper-title .wd-faint { font-weight: 400; font-size: 11px; }
+.wd-helper .wd-ai-bar { padding: 0; flex-wrap: wrap; }
+.wd-helper .wd-ai-instruction { flex: 1 1 220px; min-width: 150px; }
 .wd-chapter-title { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; border: 1px solid transparent; border-radius: 7px; padding: 4px 7px; background: transparent; color: var(--wd-text); outline: none; }
 .wd-chapter-title:hover { background: var(--wd-hover); }
 .wd-chapter-title:focus { border-color: var(--wd-accent); background: var(--wd-bg); }
@@ -833,6 +852,7 @@ function draftFingerprint(text) {
         refSort: 'year',          // 资料库·文献：year | yearAsc | title
         versionFilter: 'all',     // 历史版本筛选
         libDetail: null,          // 资料库右栏正在阅读/编辑的条目：{ kind: 'note'|'file'|'ref', id }
+        helperOpen: false,        // 写作模式「写作设定 / AI 辅助」折叠区：默认收起，按项目记住
       },
       transient: {
         ready: false,
@@ -1566,6 +1586,7 @@ function draftFingerprint(text) {
 
     function openNewProjectModal() {
       const nameInput = h('input', { class: 'wd-input', placeholder: '例如：英语抗战小说研究', style: { width: '100%' } })
+      const subInput = h('input', { class: 'wd-input', placeholder: '可选，例如：霍克思与闵福德的译笔比较', style: { width: '100%' } })
       const styleSel = h('select', { class: 'wd-select', style: { width: '100%' } },
         h('option', { value: 'gb7714' }, 'GB/T 7714-2015（顺序编码制）'),
         h('option', { value: 'apa' }, 'APA 7'),
@@ -1594,7 +1615,7 @@ function draftFingerprint(text) {
       const createBtn = h('button', { class: 'wd-btn wd-btn-primary' }, '创建项目')
       createBtn.addEventListener('click', async () => {
         const name = nameInput.value.trim()
-        if (!name) { errBox.textContent = '请填写项目名称'; nameInput.focus(); return }
+        if (!name) { errBox.textContent = '请填写题目'; nameInput.focus(); return }
         const zBody = { mode, includeSubcollections: subChk.checked }
         if (mode === 'existing') {
           if (!existingSelect.value) { errBox.textContent = '请选择一个 Zotero 集合'; return }
@@ -1604,7 +1625,7 @@ function draftFingerprint(text) {
         createBtn.textContent = mode === 'new' ? '正在创建 Zotero 集合并同步文献…' : '正在创建项目并同步文献…'
         errBox.textContent = ''
         try {
-          const r = await api('/projects', { method: 'POST', body: { name, citationStyle: styleSel.value, zotero: zBody, model: S.ui.model } })
+          const r = await api('/projects', { method: 'POST', body: { name, subtitle: subInput.value.trim(), citationStyle: styleSel.value, zotero: zBody, model: S.ui.model } })
           closeModal(true)
           S.data.projects = (await api('/projects')).projects || []
           await selectProject(r.project.id)
@@ -1623,8 +1644,13 @@ function draftFingerprint(text) {
         guard: true,
         content: h('div', null,
           h('div', { class: 'wd-form-row' },
-            h('label', null, '项目名称'),
+            h('label', null, '题目'),
             nameInput,
+            h('div', { class: 'wd-form-hint' }, '论文或专著的题名；也用作导出文件名和 Zotero 集合名，之后可在写作区顶部随时修改。'),
+          ),
+          h('div', { class: 'wd-form-row' },
+            h('label', null, '副标题（可选）'),
+            subInput,
           ),
           h('div', { class: 'wd-form-row' },
             h('label', null, 'Zotero 文献集合'),
@@ -1673,6 +1699,7 @@ function draftFingerprint(text) {
     function openProjectSettings() {
       if (!S.data.project) return
       const nameInput = h('input', { class: 'wd-input', value: S.data.project.name, style: { width: '100%' } })
+      const subInput = h('input', { class: 'wd-input', value: S.data.project.subtitle || '', placeholder: '可选', style: { width: '100%' } })
       const includeChk = h('input', { type: 'checkbox', checked: !!S.data.project.zotero?.includeSubcollections })
       const styleSel = h('select', { class: 'wd-select' },
         h('option', { value: 'gb7714' }, 'GB/T 7714-2015（顺序编码制）'),
@@ -1685,7 +1712,8 @@ function draftFingerprint(text) {
         width: 520,
         guard: true,
         content: h('div', null,
-          h('div', { class: 'wd-form-row' }, h('label', null, '项目名称'), nameInput),
+          h('div', { class: 'wd-form-row' }, h('label', null, '题目'), nameInput),
+          h('div', { class: 'wd-form-row' }, h('label', null, '副标题（可选）'), subInput),
           h('div', { class: 'wd-form-row' }, h('label', null, '默认引用样式'), styleSel),
           h('div', { class: 'wd-form-row' },
             h('label', { class: 'wd-radio-row' }, includeChk, h('span', null, '同步时包含 Zotero 子集合中的文献')),
@@ -1717,7 +1745,7 @@ function draftFingerprint(text) {
           } }, '立即同步文献'),
           h('button', { class: 'wd-btn wd-btn-primary', onClick: async () => {
             try {
-              const body = { name: nameInput.value.trim() || S.data.project.name, includeSubcollections: includeChk.checked, citationStyle: styleSel.value }
+              const body = { name: nameInput.value.trim() || S.data.project.name, subtitle: subInput.value.trim(), includeSubcollections: includeChk.checked, citationStyle: styleSel.value }
               const r = await api(`/projects/${S.data.project.id}`, { method: 'PATCH', body })
               S.data.project = r.project
               S.data.stats = r.stats || S.data.stats
@@ -4022,6 +4050,7 @@ function draftFingerprint(text) {
         localStorage.setItem(uiPrefsKey(S.data.project.id), JSON.stringify({
           mode: S.ui.mode, libTab: S.ui.libTab, leftOpen: panePrefs.left, rightOpen: panePrefs.right, focusMode: S.ui.focusMode,
           nextStepDismissed: S.ui.nextStepDismissed === true,
+          helperOpen: S.ui.helperOpen === true,
         }))
       } catch { /* ignore */ }
     }
@@ -4032,6 +4061,7 @@ function draftFingerprint(text) {
       panePrefs = { left: true, right: true }
       S.ui.focusMode = false
       S.ui.nextStepDismissed = false
+      S.ui.helperOpen = false
       if (S.data.project) {
         try {
           const p = JSON.parse(localStorage.getItem(uiPrefsKey(S.data.project.id)) || 'null')
@@ -4042,6 +4072,7 @@ function draftFingerprint(text) {
             if (p.rightOpen === false) panePrefs.right = false
             if (p.focusMode === true) S.ui.focusMode = true
             if (p.nextStepDismissed === true) S.ui.nextStepDismissed = true
+            if (p.helperOpen === true) S.ui.helperOpen = true
           }
         } catch { /* ignore */ }
       }
@@ -4253,11 +4284,12 @@ function draftFingerprint(text) {
       const flat = flatten(S.data.outline)
       const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
       if (!S.data.refs.length) return { label: '同步 Zotero 文献', hint: '项目文献池还是空的', btn: '同步', run: syncRefsFromZotero }
-      if (!S.data.notes.length) return { label: '导入 Zotero 批注', hint: '还没有笔记，AI 生成会缺少材料', btn: '导入', run: importZoteroNotes }
-      if (!flat.length) return { label: '建立章节大纲', hint: '还没有章节', btn: 'AI 建议大纲', run: aiSuggestOutline, alt: '导入大纲', altRun: openImportOutlineModal }
+      if (!S.data.notes.length) return { label: '导入 Zotero 批注', hint: '还没有笔记，写正文时没有可引的摘录', btn: '导入', run: importZoteroNotes }
+      if (!flat.length) return { label: '建立章节大纲', hint: '还没有章节', btn: '新建章节', run: () => addChapter(null), alt: 'AI 建议大纲', altRun: aiSuggestOutline }
       if (hit && !(hit.node.noteIds || []).length && !(hit.node.fileIds || []).length) return { label: '为本章挂材料', hint: `「${hit.node.title}」还没有关联材料`, btn: '添加笔记', run: () => openLinksModal('note') }
-      if (hit && !String(hit.node.draft || '').trim()) return { label: '生成本节初稿', hint: `「${hit.node.title}」还没有正文`, btn: '生成初稿', run: () => startGenerate(hit.node.id, { mode: 'draft', instruction: S.transient.aiInstruction }) }
-      if (flat.some(x => !String(x.node.draft || '').trim())) return { label: '继续写下一节', hint: '还有空白章节', btn: '生成全文初稿', run: runFullDraft }
+      if (hit && !String(hit.node.draft || '').trim()) return { label: `写「${hit.node.title}」的正文`, hint: '这一节还没有正文', btn: '开始写', run: focusDraftInput }
+      const emptyCh = flat.find(x => !String(x.node.draft || '').trim())
+      if (emptyCh) return { label: '继续写下一节', hint: `「${emptyCh.node.title}」还没有正文`, btn: '写下一节', run: () => { expandAncestors(emptyCh.node.id); S.ui.selectedChapterId = emptyCh.node.id; S.transient.sel = null; refreshChapterView(); setTimeout(focusDraftInput, 40) } }
       return { label: '导出', hint: '所有章节都有内容了', btn: '导出 Markdown', run: () => exportProject('md') }
     }
 
@@ -4654,7 +4686,73 @@ function draftFingerprint(text) {
         ))
     }
 
+    /** 文稿题名：论文 / 专著题目（project.name）+ 可选副标题（project.subtitle），常驻编辑区顶部，不随章节切换。 */
+    function renderDocTitleBlock() {
+      const p = S.data.project
+      if (!p) return null
+      const nameInput = h('input', { class: 'wd-doc-title', value: p.name || '', placeholder: '论文 / 专著题目', 'aria-label': '论文或专著题目', 'data-focus-key': 'project-title', spellcheck: 'false' })
+      const subInput = h('input', { class: 'wd-doc-subtitle', value: p.subtitle || '', placeholder: '副标题（可选，点击填写）', 'aria-label': '副标题（可选）', 'data-focus-key': 'project-subtitle', spellcheck: 'false' })
+      const savedTip = h('span', { class: 'wd-doc-savedtip' })
+      const commit = async () => {
+        const cur = S.data.project
+        if (!cur) return
+        const name = nameInput.value.trim() || cur.name
+        const subtitle = subInput.value.trim()
+        if (name === cur.name && subtitle === (cur.subtitle || '')) { nameInput.value = name; subInput.value = subtitle; return }
+        try {
+          const r = await api(`/projects/${cur.id}`, { method: 'PATCH', body: { name, subtitle } })
+          if (S.data.project && S.data.project.id === cur.id) {
+            S.data.project = r.project
+            if (r.stats) S.data.stats = r.stats
+          }
+          const pi = S.data.projects.findIndex(x => x.id === cur.id)
+          if (pi >= 0) S.data.projects[pi] = { ...S.data.projects[pi], name: r.project.name }
+          nameInput.value = r.project.name
+          subInput.value = r.project.subtitle || ''
+          // 顶栏的项目下拉同步显示新题目
+          const sel = rootEl && rootEl.querySelector('.wd-proj-select')
+          if (sel) { const opt = [...sel.options].find(o => o.value === cur.id); if (opt) opt.textContent = r.project.name }
+          savedTip.textContent = '题目已保存'
+          setTimeout(() => { if (savedTip.isConnected) savedTip.textContent = '' }, 1600)
+        } catch (e) {
+          toast('题目保存失败：' + e.message, 'err')
+          nameInput.value = cur.name
+          subInput.value = cur.subtitle || ''
+        }
+      }
+      for (const inp of [nameInput, subInput]) {
+        inp.addEventListener('blur', commit)
+        inp.addEventListener('keydown', e => {
+          if (e.key === 'Enter') { e.preventDefault(); inp.blur() }
+          else if (e.key === 'Escape') {
+            e.preventDefault()
+            const cur = S.data.project || p
+            nameInput.value = cur.name || ''
+            subInput.value = cur.subtitle || ''
+            inp.blur()
+          }
+        })
+      }
+      return h('div', { class: 'wd-doctitle' }, nameInput, subInput, savedTip)
+    }
+
+    /** 把焦点放到正文编辑框末尾（「开始写 / 写下一节」和空章节引导用）。 */
+    function focusDraftInput() {
+      if (!rootEl) return
+      const ta = rootEl.querySelector('.wd-draft')
+      if (!ta) return
+      try {
+        ta.focus()
+        const n = ta.value.length
+        ta.setSelectionRange(n, n)
+      } catch { /* ignore */ }
+    }
+
     function renderEditorPane() {
+      return h('div', { class: 'wd-editor-wrap' }, renderDocTitleBlock(), renderEditorBody())
+    }
+
+    function renderEditorBody() {
       const hit = currentDraftRoot()
       if (!hit) return renderEditorEmpty()
       const chapter = hit.node
@@ -4675,6 +4773,8 @@ function draftFingerprint(text) {
       })
       titleInput.addEventListener('blur', () => { if (!chapter.title.trim()) { chapter.title = '未命名章节'; refreshRegions(['center', 'outline']) } })
 
+      const helperOpen = S.ui.helperOpen === true
+
       const reqArea = h('textarea', { class: 'wd-textarea wd-req', rows: 2, placeholder: '写作要求：这一节要写什么、论证什么、用什么材料、避免什么…', 'aria-label': '写作要求', 'data-focus-key': 'requirement' })
       reqArea.value = chapter.requirement || ''
       reqArea.addEventListener('input', () => { chapter.requirement = reqArea.value; scheduleSave(); autoGrow(reqArea) })
@@ -4689,17 +4789,24 @@ function draftFingerprint(text) {
       const aiInput = h('input', { class: 'wd-input wd-ai-instruction', value: S.transient.aiInstruction || '', placeholder: 'AI 指示（可选）：生成/续写时的补充要求；「修订选中」时作为修改要求', 'aria-label': 'AI 指示', 'data-focus-key': 'ai-instruction' })
       aiInput.addEventListener('input', () => { S.transient.aiInstruction = aiInput.value })
 
+      const openHelperAtReq = () => {
+        S.ui.helperOpen = true
+        saveUiPrefs()
+        refreshRegion('center')
+        setTimeout(() => { const el = rootEl && rootEl.querySelector('[data-focus-key="requirement"]'); if (el) el.focus() }, 40)
+      }
+
       const emptyHint = !String(chapter.draft || '').trim() && !String(chapter.requirement || '').trim()
         ? h('div', { class: 'wd-empty-hints' },
             h('span', { class: 'wd-faint' }, '这一节还是空的：'),
-            h('button', { class: 'wd-chip', onClick: () => reqArea.focus() }, '① 写写作要求'),
+            h('button', { class: 'wd-chip', onClick: openHelperAtReq }, '① 写写作要求'),
             h('button', { class: 'wd-chip', onClick: () => openLinksModal('note') }, '② 挂材料'),
-            h('button', { class: 'wd-chip', onClick: () => startGenerate(chapter.id, { mode: 'draft', instruction: S.transient.aiInstruction }) }, '③ 生成初稿'),
+            h('button', { class: 'wd-chip', onClick: focusDraftInput }, '③ 从正文开始写'),
           )
         : null
 
       const draft = h('textarea', {
-        class: 'wd-draft', placeholder: '在这里撰写本章正文（Markdown）…\n\n输入「[[」可搜索并插入文献引用；也可以用上方「生成初稿 / 续写」，或选中一段文字后「修订选中 / 润色选中」。',
+        class: 'wd-draft', placeholder: '在这里撰写本章正文（Markdown）…\n\n输入「[[」可搜索并插入文献引用。',
         'data-focus-key': 'draft', 'data-scroll-key': 'draft:' + chapter.id, spellcheck: 'false', 'aria-label': '本章正文（Markdown）',
       })
       draft.value = chapter.draft || ''
@@ -4730,10 +4837,32 @@ function draftFingerprint(text) {
       draft.addEventListener('focus', () => setTimeout(autoGrow, 0))
 
       const busy = !!(S.transient.preview && S.transient.preview.streaming) || !!(S.transient.run && S.transient.run.running)
-      const genBtn = h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', disabled: !S.ui.model || busy, title: '按写作要求与关联材料生成本节初稿', onClick: () => startGenerate(chapter.id, { mode: 'draft', instruction: S.transient.aiInstruction }) }, ic('spark', 13), '生成初稿')
+      // AI 按钮不再用主色：写作台默认是作者自己写，AI 是展开「写作设定」后才出现的辅助工具。
+      const genBtn = h('button', { class: 'wd-btn wd-btn-sm', disabled: !S.ui.model || busy, title: '按写作要求与关联材料生成本节初稿', onClick: () => startGenerate(chapter.id, { mode: 'draft', instruction: S.transient.aiInstruction }) }, ic('spark', 13), '生成初稿')
       const contBtn = h('button', { class: 'wd-btn wd-btn-sm', disabled: !S.ui.model || busy || !String(chapter.draft || '').trim(), title: '以正文结尾为上下文继续往下写', onClick: () => startGenerate(chapter.id, { mode: 'continue', instruction: S.transient.aiInstruction }) }, ic('plus', 13), '续写')
-      const reviseBtn = h('button', { class: 'wd-btn wd-btn-sm wd-revise-btn', dataset: { label: '修订选中' }, title: '选中草稿中的文字后点击，按「AI 指示」修改选段', onClick: () => reviseSelection('revise') }, ic('pen', 13), h('span', { class: 'wd-btn-label' }, '修订选中'))
-      const polishBtn = h('button', { class: 'wd-btn wd-btn-sm wd-revise-btn', dataset: { label: '润色选中' }, title: '选中草稿中的文字后点击，只做润色（不需要填写指示）', onClick: () => reviseSelection('polish') }, ic('spark', 13), h('span', { class: 'wd-btn-label' }, '润色选中'))
+      const reviseBtn = h('button', { class: 'wd-btn wd-btn-sm wd-revise-btn', style: { display: 'none' }, dataset: { label: '修订选中' }, title: '选中草稿中的文字后点击，按「AI 指示」修改选段', onClick: () => reviseSelection('revise') }, ic('pen', 13), h('span', { class: 'wd-btn-label' }, '修订选中'))
+      const polishBtn = h('button', { class: 'wd-btn wd-btn-sm wd-revise-btn', style: { display: 'none' }, dataset: { label: '润色选中' }, title: '选中草稿中的文字后点击，只做润色（不需要填写指示）', onClick: () => reviseSelection('polish') }, ic('spark', 13), h('span', { class: 'wd-btn-label' }, '润色选中'))
+
+      const helperToggle = h('button', {
+        class: 'wd-btn wd-btn-sm' + (helperOpen ? ' wd-btn-primary' : ''),
+        title: helperOpen ? '收起本节设定与 AI 辅助' : '展开本节设定（写作要求 / 目标字数）与 AI 辅助；默认收起',
+        'aria-expanded': String(helperOpen),
+        'data-focus-key': 'helper-toggle',
+        onClick: () => { S.ui.helperOpen = !helperOpen; saveUiPrefs(); refreshRegion('center') },
+      }, ic(helperOpen ? 'up' : 'down', 12), '写作设定')
+
+      const helperPanel = helperOpen
+        ? h('div', { class: 'wd-helper' },
+            h('div', { class: 'wd-helper-group' },
+              h('div', { class: 'wd-helper-title' }, '本节设定', h('span', { class: 'wd-faint' }, '给自己看：这一节写什么、论证什么、写多长')),
+              h('div', { class: 'wd-reqrow' }, reqArea, h('div', { class: 'wd-target' }, '目标', targetInput, '字')),
+            ),
+            h('div', { class: 'wd-helper-group' },
+              h('div', { class: 'wd-helper-title' }, 'AI 辅助', h('span', { class: 'wd-faint' }, '需要时才用；模型用于生成与修订')),
+              h('div', { class: 'wd-ai-bar' }, genBtn, contBtn, buildModelSelect(), aiInput),
+            ),
+          )
+        : null
 
       const words = countWords(chapter.draft)
       const iss = clientIssues()
@@ -4747,14 +4876,13 @@ function draftFingerprint(text) {
         h('div', { class: 'wd-chapter-head' },
           titleInput,
           h('div', { class: 'wd-chapter-actions' },
+            helperToggle,
             h('button', { class: 'wd-btn wd-btn-sm' + (chapter.done ? ' wd-btn-primary' : ''), title: chapter.done ? '已定稿：点击取消定稿标记' : '标记本节为定稿', onClick: () => toggleChapterDone(chapter.id) }, chapter.done ? ic('check', 12) : null, chapter.done ? '已定稿' : '标记定稿'),
             h('button', { class: 'wd-btn wd-btn-sm', title: S.ui.focusMode ? '退出专注模式' : '专注模式（收起两侧面板）', onClick: () => togglePane('focus') }, S.ui.focusMode ? '退出专注' : '专注'),
-            buildModelSelect(),
           ),
         ),
         pathEl,
-        h('div', { class: 'wd-reqrow' }, reqArea, h('div', { class: 'wd-target' }, '目标', targetInput, '字')),
-        h('div', { class: 'wd-ai-bar' }, genBtn, contBtn, aiInput),
+        helperPanel,
         renderPreview(),
         emptyHint,
         h('div', { class: 'wd-draft-wrap' },
@@ -4769,7 +4897,7 @@ function draftFingerprint(text) {
         foot,
       )
       setTimeout(() => { autoGrow(reqArea); updateReviseBtn() }, 0)
-      return h('div', { class: 'wd-editor-wrap' }, editor)
+      return editor
     }
 
     function autoGrow(ta) {
@@ -4781,6 +4909,7 @@ function draftFingerprint(text) {
       const ok = !!(S.transient.sel && S.transient.sel.chapterId === S.ui.selectedChapterId) && !(S.transient.preview && S.transient.preview.streaming) && !(S.transient.run && S.transient.run.running)
       for (const btn of document.querySelectorAll('.wd-revise-btn')) {
         btn.disabled = !ok
+        btn.style.display = ok ? '' : 'none'
         const lbl = btn.querySelector('.wd-btn-label')
         if (lbl) lbl.textContent = `${btn.dataset.label || '修订选中'}${ok ? `（${S.transient.sel.text.length} 字）` : ''}`
       }

@@ -78,6 +78,7 @@ export function createMetaHandlers(shared) {
       const project = {
         id: genId('p'),
         name: projectName,
+        subtitle: str(body.subtitle).trim(),
         createdAt: now,
         updatedAt: now,
         citationStyle: body.citationStyle === 'apa' ? 'apa' : 'gb7714',
@@ -110,6 +111,7 @@ export function createMetaHandlers(shared) {
       return store.withProject(id, async () => {
         const project = mustProject(id)
         if (typeof body.name === 'string' && body.name.trim()) project.name = body.name.trim()
+        if (typeof body.subtitle === 'string') project.subtitle = body.subtitle.trim()
         if (body.citationStyle === 'apa' || body.citationStyle === 'gb7714') project.citationStyle = body.citationStyle
         if (body.includeSubcollections !== undefined) {
           project.zotero = { ...project.zotero, includeSubcollections: Boolean(body.includeSubcollections) }

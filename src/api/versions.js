@@ -84,10 +84,13 @@ export function createVersionHandlers(shared) {
       const flat = flattenOutline(chapters)
       // 只选了一个章节（即使它带子章节）时，标题与文件名都用这个章节的名字
       const single = scope && scope.length === 1 ? scope[0] : null
-      const title = single ? single.title : project.name
-      const baseName = safeFilePart(single ? `${project.name}-${single.title}` : scope ? `${project.name}-节选` : project.name)
+      // 整书题名：主标题 + 可选副标题（副标题为空时就是主标题）
+      const docTitle = project.subtitle ? `${project.name}：${project.subtitle}` : project.name
+      const title = single ? single.title : docTitle
+      const baseName = safeFilePart(single ? `${project.name}-${single.title}` : scope ? `${project.name}-节选` : docTitle)
       const payload = {
         title,
+        docTitle: single ? '' : docTitle,
         chapters,
         formatted: formatted.formatted,
         references: formatted.references,

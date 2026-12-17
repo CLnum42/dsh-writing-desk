@@ -2,6 +2,7 @@
 
     function openNewProjectModal() {
       const nameInput = h('input', { class: 'wd-input', placeholder: '例如：英语抗战小说研究', style: { width: '100%' } })
+      const subInput = h('input', { class: 'wd-input', placeholder: '可选，例如：霍克思与闵福德的译笔比较', style: { width: '100%' } })
       const styleSel = h('select', { class: 'wd-select', style: { width: '100%' } },
         h('option', { value: 'gb7714' }, 'GB/T 7714-2015（顺序编码制）'),
         h('option', { value: 'apa' }, 'APA 7'),
@@ -30,7 +31,7 @@
       const createBtn = h('button', { class: 'wd-btn wd-btn-primary' }, '创建项目')
       createBtn.addEventListener('click', async () => {
         const name = nameInput.value.trim()
-        if (!name) { errBox.textContent = '请填写项目名称'; nameInput.focus(); return }
+        if (!name) { errBox.textContent = '请填写题目'; nameInput.focus(); return }
         const zBody = { mode, includeSubcollections: subChk.checked }
         if (mode === 'existing') {
           if (!existingSelect.value) { errBox.textContent = '请选择一个 Zotero 集合'; return }
@@ -40,7 +41,7 @@
         createBtn.textContent = mode === 'new' ? '正在创建 Zotero 集合并同步文献…' : '正在创建项目并同步文献…'
         errBox.textContent = ''
         try {
-          const r = await api('/projects', { method: 'POST', body: { name, citationStyle: styleSel.value, zotero: zBody, model: S.ui.model } })
+          const r = await api('/projects', { method: 'POST', body: { name, subtitle: subInput.value.trim(), citationStyle: styleSel.value, zotero: zBody, model: S.ui.model } })
           closeModal(true)
           S.data.projects = (await api('/projects')).projects || []
           await selectProject(r.project.id)
@@ -59,8 +60,13 @@
         guard: true,
         content: h('div', null,
           h('div', { class: 'wd-form-row' },
-            h('label', null, '项目名称'),
+            h('label', null, '题目'),
             nameInput,
+            h('div', { class: 'wd-form-hint' }, '论文或专著的题名；也用作导出文件名和 Zotero 集合名，之后可在写作区顶部随时修改。'),
+          ),
+          h('div', { class: 'wd-form-row' },
+            h('label', null, '副标题（可选）'),
+            subInput,
           ),
           h('div', { class: 'wd-form-row' },
             h('label', null, 'Zotero 文献集合'),
@@ -109,6 +115,7 @@
     function openProjectSettings() {
       if (!S.data.project) return
       const nameInput = h('input', { class: 'wd-input', value: S.data.project.name, style: { width: '100%' } })
+      const subInput = h('input', { class: 'wd-input', value: S.data.project.subtitle || '', placeholder: '可选', style: { width: '100%' } })
       const includeChk = h('input', { type: 'checkbox', checked: !!S.data.project.zotero?.includeSubcollections })
       const styleSel = h('select', { class: 'wd-select' },
         h('option', { value: 'gb7714' }, 'GB/T 7714-2015（顺序编码制）'),
@@ -121,7 +128,8 @@
         width: 520,
         guard: true,
         content: h('div', null,
-          h('div', { class: 'wd-form-row' }, h('label', null, '项目名称'), nameInput),
+          h('div', { class: 'wd-form-row' }, h('label', null, '题目'), nameInput),
+          h('div', { class: 'wd-form-row' }, h('label', null, '副标题（可选）'), subInput),
           h('div', { class: 'wd-form-row' }, h('label', null, '默认引用样式'), styleSel),
           h('div', { class: 'wd-form-row' },
             h('label', { class: 'wd-radio-row' }, includeChk, h('span', null, '同步时包含 Zotero 子集合中的文献')),
@@ -153,7 +161,7 @@
           } }, '立即同步文献'),
           h('button', { class: 'wd-btn wd-btn-primary', onClick: async () => {
             try {
-              const body = { name: nameInput.value.trim() || S.data.project.name, includeSubcollections: includeChk.checked, citationStyle: styleSel.value }
+              const body = { name: nameInput.value.trim() || S.data.project.name, subtitle: subInput.value.trim(), includeSubcollections: includeChk.checked, citationStyle: styleSel.value }
               const r = await api(`/projects/${S.data.project.id}`, { method: 'PATCH', body })
               S.data.project = r.project
               S.data.stats = r.stats || S.data.stats

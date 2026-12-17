@@ -161,6 +161,25 @@
 .wd-editor-empty { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--wd-text3); font-size: 13px; padding: 30px; text-align: center; }
 .wd-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 10px 14px 0; gap: 8px; }
 .wd-chapter-head { flex: none; display: flex; align-items: center; gap: 8px; }
+/* 文稿题名：编辑区最上方常驻的论文 / 专著题目（主标题 + 可选副标题） */
+.wd-doctitle { flex: none; position: relative; display: flex; flex-direction: column; gap: 1px; padding: 10px 14px 7px; border-bottom: 1px solid var(--wd-border-soft); }
+.wd-doc-title { width: 100%; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--wd-text); font-family: inherit; font-size: 19px; font-weight: 700; line-height: 1.4; letter-spacing: .2px; padding: 3px 6px; outline: none; }
+.wd-doc-subtitle { width: 100%; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--wd-text2); font-family: inherit; font-size: 13px; line-height: 1.5; padding: 2px 6px; outline: none; }
+.wd-doc-title:hover, .wd-doc-subtitle:hover { background: var(--wd-hover); }
+.wd-doc-title:focus, .wd-doc-subtitle:focus { border-color: var(--wd-accent); background: var(--wd-bg); }
+.wd-doc-title::placeholder { color: var(--wd-text3); }
+/* 副标题placeholder 平时不显示，悬停 / 聚焦才提示，保持稿纸题名区干净 */
+.wd-doc-subtitle::placeholder { color: transparent; }
+.wd-doc-subtitle:hover::placeholder, .wd-doc-subtitle:focus::placeholder { color: var(--wd-text3); }
+.wd-doc-savedtip { position: absolute; right: 16px; top: 16px; font-size: 11px; color: var(--wd-text3); pointer-events: none; }
+/* 写作设定 / AI 辅助折叠区（默认收起） */
+.wd-helper { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 10px; border: 1px solid var(--wd-border-soft); border-radius: 10px; background: var(--wd-bg1); }
+.wd-helper-group { display: flex; flex-direction: column; gap: 6px; }
+.wd-helper-group + .wd-helper-group { padding-top: 8px; border-top: 1px dashed var(--wd-border-soft); }
+.wd-helper-title { display: flex; align-items: baseline; gap: 6px; font-size: 11.5px; font-weight: 600; color: var(--wd-text2); }
+.wd-helper-title .wd-faint { font-weight: 400; font-size: 11px; }
+.wd-helper .wd-ai-bar { padding: 0; flex-wrap: wrap; }
+.wd-helper .wd-ai-instruction { flex: 1 1 220px; min-width: 150px; }
 .wd-chapter-title { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; border: 1px solid transparent; border-radius: 7px; padding: 4px 7px; background: transparent; color: var(--wd-text); outline: none; }
 .wd-chapter-title:hover { background: var(--wd-hover); }
 .wd-chapter-title:focus { border-color: var(--wd-accent); background: var(--wd-bg); }
