@@ -1,0 +1,117 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { genId } from '../store.js'
+import { HttpError } from '../http.js'
+import { str, stripOutlineField } from '../util.js'
+import { importZoteroNotes } from '../zotero-sync.js'
+import { prepareLocalNote, runOpenCommand, zoteroRefUrl } from '../open.js'
+
+export function createNoteHandlers(shared) {
+  const { store, trash, mustProject } = shared
+  return {
+    /* ── notes ── */
+    async listNotes(id) {
+      mustProject(id)
+      return { notes: store.getNotes(id) }
+    },
+
+    async createNote(id, body) {
+      return store.withProject(id, async () => {
+        mustProject(id)
+        const now = new Date().toISOString()
+        const note = {
+          id: genId('n'),
+          title: str(body.title).trim() || '未命名笔记',
+          content: str(body.content),
+          kind: 'markdown',
+          tags: Array.isArray(body.tags) ? body.tags.filter(t => typeof t === 'string') : [],
+          source: null,
+          createdAt: now,
+          updatedAt: now,
+        }
+        const notes = store.getNotes(id)
+        notes.push(note)
+        store.saveNotes(id, notes)
+        store.touchProject(id)
+        return { note }
+      })
+    },
+
+    async updateNote(id, nid, body) {
+      return store.withProject(id, async () => {
+        mustProject(id)
+        const notes = store.getNotes(id)
+        const note = notes.find(n => n.id === nid)
+        if (!note) throw new HttpError(404, '笔记不存在')
+        if (typeof body.title === 'string') note.title = body.title.trim() || '未命名笔记'
+        if (typeof body.content === 'string') note.content = body.content
+        if (Array.isArray(body.tags)) note.tags = body.tags.filter(t => typeof t === 'string')
+        note.updatedAt = new Date().toISOString()
+        store.saveNotes(id, notes)
+        store.touchProject(id)
+        return { note }
+      })
+    },
+
+    async deleteNote(id, nid) {
+      return store.withProject(id, async () => {
+        mustProject(id)
+        const notes = store.getNotes(id)
+        const removedNote = notes.find(n => n.id === nid)
+        if (!removedNote) throw new HttpError(404, '笔记不存在')
+        trash.backupNote(id, removedNote)
+        const next = notes.filter(n => n.id !== nid)
+        store.saveNotes(id, next)
+        const stripped = stripOutlineField(store.getOutline(id), 'noteIds', nid)
+        let chapters = stripped.chapters
+        const project = store.getProject(id)
+        if (stripped.changed) {
+          store.saveOutline(id, chapters)
+          project.outlineRevision = (project.outlineRevision || 0) + 1
+        }
+        project.updatedAt = new Date().toISOString()
+        store.saveProject(project)
+        return { ok: true, chapters, revision: project.outlineRevision || 0 }
+      })
+    },
+
+    async importZoteroNotes(id, body) {
+      const project = mustProject(id)
+      const result = await importZoteroNotes(store, zotero, project, body || {})
+      return result
+    },
+
+    async openTarget(id, body) {
+      mustProject(id)
+      const kind = str(body.kind)
+      const targetId = str(body.id || body.key)
+      if (kind === 'ref') {
+        const ref = store.getRefs(id).find(r => r.key === targetId)
+        if (!ref) throw new HttpError(404, '文献不存在')
+        const url = zoteroRefUrl(ref)
+        await runOpenCommand(url)
+        return { ok: true, mode: 'zotero', target: url }
+      }
+      if (kind === 'note') {
+        const result = await store.withProject(id, async () => prepareLocalNote(store, id, targetId))
+        if (result.url) {
+          await runOpenCommand(result.url)
+          return { ok: true, mode: 'zotero', target: result.url }
+        }
+        await runOpenCommand(result.file)
+        const out = { ok: true, mode: 'default-app', path: result.file }
+        if (result.importedNote) out.note = result.importedNote
+        return out
+      }
+      if (kind === 'file') {
+        const rec = store.getFiles(id).find(f => f.id === targetId)
+        if (!rec) throw new HttpError(404, '资料不存在')
+        const full = path.join(store.filesDir(id), rec.storedName || rec.id)
+        if (!fs.existsSync(full)) throw new HttpError(404, '资料文件已丢失')
+        await runOpenCommand(full)
+        return { ok: true, mode: 'default-app', path: full }
+      }
+      throw new HttpError(400, '不支持的打开类型')
+    },
+  }
+}

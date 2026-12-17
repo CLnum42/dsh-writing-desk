@@ -1,0 +1,143 @@
+import { genId } from '../store.js'
+import { str } from '../util.js'
+import { listModelChoices } from '../llm.js'
+import { flattenCollections, findCollection, syncRefs } from '../zotero-sync.js'
+
+const ROOT_COLLECTION_NAME = '写作项目'
+
+export function createMetaHandlers(shared) {
+  const { ctx, store, zotero, mustProject, projectStats } = shared
+  return {
+    /* ── meta ── */
+    async health() {
+      const ok = await zotero.ping()
+      return { ok: true, version: '0.1.0', zotero: ok, dataDir: store.dataDir }
+    },
+
+    async models() {
+      return { models: await listModelChoices(ctx) }
+    },
+
+    async collections() {
+      const libraryID = await zotero.defaultLibraryID()
+      const tree = await zotero.getCollections(libraryID)
+      const flat = flattenCollections(tree).map(({ children, ...rest }) => rest)
+      return { libraryID, collections: flat }
+    },
+
+    /* ── projects ── */
+    async listProjects() {
+      const projects = store.listProjects().sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
+      return {
+        projects: projects.map(p => ({
+          id: p.id,
+          name: p.name,
+          createdAt: p.createdAt,
+          updatedAt: p.updatedAt,
+          citationStyle: p.citationStyle || 'gb7714',
+          lastSyncAt: p.lastSyncAt || null,
+          zotero: p.zotero,
+          ...projectStats(p),
+        })),
+        dataDir: store.dataDir,
+      }
+    },
+
+    async createProject(body) {
+      const projectName = str(body.name).trim()
+      if (!projectName) throw new HttpError(400, '请填写项目名称')
+      const zBody = body.zotero || {}
+      const mode = zBody.mode === 'existing' ? 'existing' : 'new'
+      const libraryID = await zotero.defaultLibraryID()
+      const tree = await zotero.getCollections(libraryID)
+      let collectionKey = ''
+      let rootCollectionKey = null
+      if (mode === 'existing') {
+        if (!zBody.collectionKey) throw new HttpError(400, '请选择要绑定的 Zotero 集合')
+        const node = findCollection(tree, zBody.collectionKey)
+        if (!node) throw new HttpError(400, '所选 Zotero 集合不存在')
+        collectionKey = node.key
+      } else {
+        const roots = (tree || []).filter(Boolean)
+        const existingRoot = roots.find(c => (c.name || '').trim() === ROOT_COLLECTION_NAME)
+        if (existingRoot) {
+          rootCollectionKey = existingRoot.key
+        } else {
+          const created = await zotero.createCollection(ROOT_COLLECTION_NAME, { libraryID })
+          if (!created.key) throw new Error('在 Zotero 中创建「写作项目」文件夹失败（未返回集合键）')
+          rootCollectionKey = created.key
+        }
+        const created = await zotero.createCollection(projectName, {
+          libraryID,
+          parentCollection: rootCollectionKey,
+        })
+        if (!created.key) throw new Error('在 Zotero 中创建项目集合失败（未返回集合键）')
+        collectionKey = created.key
+      }
+      const now = new Date().toISOString()
+      const project = {
+        id: genId('p'),
+        name: projectName,
+        createdAt: now,
+        updatedAt: now,
+        citationStyle: body.citationStyle === 'apa' ? 'apa' : 'gb7714',
+        model: body.model && body.model.provider && body.model.model ? { provider: String(body.model.provider), model: String(body.model.model) } : null,
+        zotero: {
+          libraryID,
+          collectionKey,
+          rootCollectionKey,
+          includeSubcollections: Boolean(zBody.includeSubcollections),
+        },
+        lastSyncAt: null,
+      }
+      store.createProject(project)
+      let warning = ''
+      let refs = []
+      try {
+        refs = await syncRefs(store, zotero, project)
+      } catch (error) {
+        warning = `项目已创建，但同步文献失败：${error.message}`
+      }
+      return { project: store.getProject(project.id), refs, warning }
+    },
+
+    async getProject(id) {
+      const project = mustProject(id)
+      return { project, stats: projectStats(project) }
+    },
+
+    async patchProject(id, body) {
+      const project = mustProject(id)
+      if (typeof body.name === 'string' && body.name.trim()) project.name = body.name.trim()
+      if (body.citationStyle === 'apa' || body.citationStyle === 'gb7714') project.citationStyle = body.citationStyle
+      if (body.includeSubcollections !== undefined) {
+        project.zotero = { ...project.zotero, includeSubcollections: Boolean(body.includeSubcollections) }
+      }
+      if (body.model === null) project.model = null
+      else if (body.model && body.model.provider && body.model.model) {
+        project.model = { provider: String(body.model.provider), model: String(body.model.model) }
+      }
+      store.saveProject(project)
+      return { project, stats: projectStats(project) }
+    },
+
+    async deleteProject(id) {
+      mustProject(id)
+      store.deleteProject(id)
+      return { ok: true }
+    },
+
+    async projectRefs(id) {
+      mustProject(id)
+      return { refs: store.getRefs(id) }
+    },
+
+    async syncProject(id) {
+      const project = mustProject(id)
+      const refs = await syncRefs(store, zotero, project)
+      const fresh = store.getProject(id)
+      return { refs, count: refs.length, lastSyncAt: (fresh && fresh.lastSyncAt) || null }
+    },
+
+  }
+}

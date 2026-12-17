@@ -1,0 +1,147 @@
+    /* ───────────────────────── actions: outline ───────────────────────── */
+
+    function addChapter(parentId = null) {
+      if (!S.project) return
+      const node = newChapter('新章节')
+      if (parentId) {
+        const hit = findChapter(S.outline, parentId)
+        if (!hit) return
+        hit.node.children = hit.node.children || []
+        hit.node.children.push(node)
+        S.collapsed[parentId] = false
+      } else {
+        S.outline.push(node)
+      }
+      S.selectedChapterId = node.id
+      S.preview = null
+      scheduleSave()
+      render()
+      setTimeout(() => { const inp = document.querySelector('.wd-chapter-title'); if (inp) { inp.focus(); inp.select() } }, 40)
+    }
+
+    function deleteChapter(chapterId) {
+      const hit = findChapter(S.outline, chapterId)
+      if (!hit) return
+      confirmDialog({ title: '删除章节', message: `确定删除章节「${hit.node.title}」${hit.node.children?.length ? `及其 ${hit.node.children.length} 个子章节` : ''}吗？\n（该操作会随自动保存生效；需要找回时可从历史版本恢复）`, confirmText: '删除', danger: true }).then(ok => {
+        if (!ok) return
+        const again = findChapter(S.outline, chapterId)
+        if (!again) return
+        again.siblings.splice(again.index, 1)
+        if (S.selectedChapterId === chapterId) {
+          const flat = flatten(S.outline)
+          S.selectedChapterId = flat.length ? flat[0].node.id : null
+        }
+        if (S.preview && S.preview.chapterId === chapterId) S.preview = null
+        scheduleSave()
+        render()
+      })
+    }
+
+    function moveChapter(chapterId, dir) {
+      const hit = findChapter(S.outline, chapterId)
+      if (!hit) return
+      const j = hit.index + dir
+      if (j < 0 || j >= hit.siblings.length) return
+      const arr = hit.siblings
+      ;[arr[hit.index], arr[j]] = [arr[j], arr[hit.index]]
+      scheduleSave()
+      render()
+    }
+
+    function openImportOutlineModal() {
+      const ta = h('textarea', { class: 'wd-textarea', rows: 10, placeholder: '# 一级标题\n## 1.1 二级标题\n# 下一章…', style: { width: '100%' } })
+      const modeSel = h('select', { class: 'wd-select' }, h('option', { value: 'replace' }, '替换现有大纲'), h('option', { value: 'append' }, '追加到现有大纲末尾'))
+      const fileSel = h('select', { class: 'wd-select' }, h('option', { value: '' }, '（或选择已上传的资料文件）'))
+      for (const f of S.files) {
+        if (f.kind === 'docx' || f.kind === 'markdown' || f.kind === 'txt') fileSel.appendChild(h('option', { value: f.id }, f.name))
+      }
+      const status = h('div', { class: 'wd-form-hint' })
+      const okBtn = h('button', { class: 'wd-btn wd-btn-primary' }, '导入大纲')
+      okBtn.addEventListener('click', async () => {
+        const body = { mode: modeSel.value }
+        if (fileSel.value) body.fileId = fileSel.value
+        else {
+          if (!ta.value.trim()) { status.textContent = '请粘贴 Markdown 标题，或选择一个资料文件'; status.className = 'wd-err-text'; return }
+          body.markdown = ta.value
+        }
+        okBtn.disabled = true
+        try {
+          if (!(await flushSave())) { status.textContent = '当前大纲尚未保存成功，请先处理保存问题'; status.className = 'wd-err-text'; okBtn.disabled = false; return }
+          body.baseRevision = S.outlineRevision
+          const r = await api(`/projects/${S.project.id}/outline/import`, { method: 'POST', body })
+          S.outline = r.chapters
+          if (typeof r.revision === 'number') S.outlineRevision = r.revision
+          setSaveState('saved')
+          closeModal(true)
+          if (!S.selectedChapterId || !findChapter(S.outline, S.selectedChapterId)) {
+            const flat = flatten(S.outline)
+            S.selectedChapterId = flat.length ? flat[0].node.id : null
+          }
+          render()
+          toast(`已导入 ${r.imported} 个章节（标题按 # 层级生成）`)
+        } catch (e) { status.textContent = e.message; status.className = 'wd-err-text'; okBtn.disabled = false }
+      })
+      showModal({
+        title: '导入大纲',
+        width: 620,
+        content: h('div', null,
+          h('div', { class: 'wd-form-row' }, h('label', null, 'Markdown 标题文本'), ta,
+            h('div', { class: 'wd-form-hint' }, '以「# 」开头的行会生成对应层级的章节。Word 文档需在 Word 中应用「标题 1/2/3」样式后上传，再在这里选择该文件。')),
+          h('div', { class: 'wd-form-row' }, h('label', null, '已有资料文件（Word / Markdown / txt）'), fileSel),
+          h('div', { class: 'wd-form-row' }, h('label', null, '导入方式'), modeSel),
+          status,
+        ),
+        footer: [h('button', { class: 'wd-btn', onClick: () => closeModal() }, '取消'), okBtn],
+      })
+    }
+
+    async function aiSuggestOutline() {
+      if (!S.project) return
+      if (!requireModel()) return
+      const instruction = await promptDialog({
+        title: 'AI 建议大纲',
+        label: '补充要求（可选）：例如研究对象、章节数量、目标读者、需要涵盖的章节…',
+        placeholder: '例如：写一本关于《射雕英雄传》英译本引语翻译策略的专著大纲，分 8 章，每章目标 3000 字',
+        quick: ['按学术专著体例，8–10 章，每章目标 3000 字', '按期刊论文体例：引言、文献综述、研究方法、分析、结论', '突出理论框架与案例分析两大部分'],
+        confirmText: '生成建议',
+      })
+      if (instruction === null) return
+      toast('AI 正在生成大纲建议…')
+      try {
+        const r = await api(`/projects/${S.project.id}/outline/suggest`, { method: 'POST', body: { provider: S.model.provider, model: S.model.model, instruction } })
+        openSuggestPreview(r.chapters)
+      } catch (e) { toast('生成大纲建议失败：' + e.message, 'err') }
+    }
+
+    function openSuggestPreview(chapters) {
+      const renderTree = (nodes, depth = 0) => h('div', { style: { marginLeft: depth * 14 + 'px' } }, nodes.map(n =>
+        h('div', { style: { padding: '3px 0' } },
+          h('div', { style: { fontWeight: depth === 0 ? 600 : 500 } }, `${'· '.repeat(Math.min(depth, 2))}${n.title}`, n.targetWords ? h('span', { class: 'wd-badge', style: { marginLeft: '6px' } }, `目标 ${n.targetWords} 字`) : null),
+          n.requirement ? h('div', { class: 'wd-faint', style: { fontSize: '11.5px', marginLeft: '10px' } }, n.requirement) : null,
+          n.children?.length ? renderTree(n.children, depth + 1) : null,
+        )))
+      const modeSel = h('select', { class: 'wd-select' }, h('option', { value: 'replace' }, '替换现有大纲'), h('option', { value: 'append' }, '追加到现有大纲末尾'))
+      const body = h('div', null,
+        h('div', { class: 'wd-form-hint', style: { marginBottom: '6px' } }, '这是 AI 建议的大纲，尚未应用。确认后才会写入你的大纲：'),
+        h('div', { style: { border: '1px solid var(--wd-border-soft)', borderRadius: '8px', padding: '8px 10px', maxHeight: '46vh', overflow: 'auto' } }, renderTree(chapters)),
+        h('div', { class: 'wd-form-row', style: { marginTop: '10px' } }, h('label', null, '应用方式'), modeSel),
+      )
+      showModal({
+        title: 'AI 大纲建议预览',
+        width: 660,
+        content: body,
+        footer: [
+          h('button', { class: 'wd-btn', onClick: () => closeModal() }, '放弃'),
+          h('button', { class: 'wd-btn wd-btn-primary', onClick: () => {
+            const next = modeSel.value === 'append' ? [...S.outline, ...chapters] : chapters
+            S.outline = next
+            const flat = flatten(S.outline)
+            if (!S.selectedChapterId || !findChapter(S.outline, S.selectedChapterId)) S.selectedChapterId = flat.length ? flat[0].node.id : null
+            scheduleSave()
+            closeModal(true)
+            render()
+            toast('已应用 AI 大纲')
+          } }, '应用为我的大纲'),
+        ],
+      })
+    }

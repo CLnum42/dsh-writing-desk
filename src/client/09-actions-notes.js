@@ -1,0 +1,86 @@
+    /* ───────────────────────── actions: notes ───────────────────────── */
+
+    function openNoteModal(noteId) {
+      if (!S.project) return
+      const note = noteId ? S.notes.find(n => n.id === noteId) : null
+      const titleInput = h('input', { class: 'wd-input', value: note ? note.title : '', placeholder: '笔记标题', style: { width: '100%' } })
+      const tagsInput = h('input', { class: 'wd-input', value: note ? (note.tags || []).join(', ') : '', placeholder: '标签（用逗号分隔，可留空）', style: { width: '100%' } })
+      const contentArea = h('textarea', { class: 'wd-textarea', rows: 16, placeholder: 'Markdown 笔记内容…', style: { width: '100%', minHeight: '38vh' } })
+      contentArea.value = note ? note.content : ''
+      const status = h('span', { class: 'wd-form-hint' })
+      if (note && note.source) {
+        const desc = note.source.kind === 'zotero-annotation'
+          ? `来自 Zotero 批注（条目 ${note.source.itemKey}${note.source.page ? '，第 ' + note.source.page + ' 页' : ''}）`
+          : note.source.kind === 'zotero-note' ? `来自 Zotero 笔记（条目 ${note.source.itemKey}）` : ''
+        status.textContent = desc + '；重新导入 Zotero 批注时，未手动修改的内容可能与 Zotero 同步。'
+      }
+      const saveBtn = h('button', { class: 'wd-btn wd-btn-primary' }, note ? '保存' : '创建笔记')
+      saveBtn.addEventListener('click', async () => {
+        const payload = {
+          title: titleInput.value.trim() || '未命名笔记',
+          content: contentArea.value,
+          tags: tagsInput.value.split(/[,，]/).map(s => s.trim()).filter(Boolean),
+        }
+        saveBtn.disabled = true
+        try {
+          if (note) {
+            const r = await api(`/projects/${S.project.id}/notes/${note.id}`, { method: 'PUT', body: payload })
+            const idx = S.notes.findIndex(n => n.id === note.id)
+            if (idx >= 0) S.notes[idx] = r.note
+          } else {
+            const r = await api(`/projects/${S.project.id}/notes`, { method: 'POST', body: payload })
+            S.notes.push(r.note)
+          }
+          closeModal(true)
+          render()
+          toast(note ? '笔记已保存' : '笔记已创建')
+        } catch (e) { status.textContent = e.message; status.className = 'wd-err-text'; saveBtn.disabled = false }
+      })
+      const footer = []
+      if (note) {
+        footer.push(h('button', { class: 'wd-btn wd-btn-danger', style: { marginRight: 'auto' }, onClick: async () => {
+          const ok = await confirmDialog({ title: '删除笔记', message: `确定删除笔记「${note.title}」吗？关联它的章节将自动解除关联。`, confirmText: '删除', danger: true })
+          if (!ok) return
+          try {
+            const r = await api(`/projects/${S.project.id}/notes/${note.id}`, { method: 'DELETE' })
+            S.notes = S.notes.filter(n => n.id !== note.id)
+            if (r && Array.isArray(r.chapters)) S.outline = r.chapters
+            if (r && typeof r.revision === 'number') S.outlineRevision = r.revision
+            closeModal(true)
+            render()
+            toast('笔记已删除（原数据已备份到项目 .trash 目录）')
+          } catch (e) { status.textContent = e.message; status.className = 'wd-err-text' }
+        } }, '删除'))
+      }
+      if (note) {
+        const zoteroSourced = note.source && (note.source.kind === 'zotero-annotation' || note.source.kind === 'zotero-note')
+        footer.push(h('button', { class: 'wd-btn', onClick: () => openExternal('note', note.id) }, ic('external', 13), zoteroSourced ? '在 Zotero 中打开' : '用默认应用打开'))
+      }
+      footer.push(h('button', { class: 'wd-btn', onClick: () => closeModal() }, '取消'), saveBtn)
+      showModal({
+        title: note ? '编辑笔记' : '新建笔记',
+        width: 680,
+        content: h('div', null,
+          h('div', { class: 'wd-form-row' }, h('label', null, '标题'), titleInput),
+          h('div', { class: 'wd-form-row' }, h('label', null, '标签'), tagsInput),
+          h('div', { class: 'wd-form-row' }, h('label', null, '内容（Markdown）'), contentArea),
+          status,
+        ),
+        footer,
+      })
+      setTimeout(() => titleInput.focus(), 30)
+    }
+
+    async function importZoteroNotes() {
+      if (!S.project) return
+      if (S._importingNotes) return
+      S._importingNotes = true
+      toast('正在从 Zotero 导入阅读笔记与批注…')
+      try {
+        const r = await api(`/projects/${S.project.id}/notes/import-zotero`, { method: 'POST', body: {} })
+        S.notes = r.notes || S.notes
+        S.leftTab = 'notes'
+        render()
+        toast(r.added || r.updated ? `已导入 Zotero 批注：新增 ${r.added} 条，更新 ${r.updated} 条` : '没有找到可导入的 Zotero 批注（仅导入有文字或评论的批注）')
+      } catch (e) { toast('导入失败：' + e.message, 'err') } finally { S._importingNotes = false }
+    }

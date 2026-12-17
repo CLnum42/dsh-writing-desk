@@ -1,0 +1,104 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { execFile } from 'node:child_process'
+import { HttpError } from './http.js'
+import { hashText, renderNoteMarkdown, parseNoteMarkdown } from './util.js'
+
+export function runOpenCommand(target) {
+  return new Promise((resolve, reject) => {
+    if (process.env.WRITING_DESK_DISABLE_OPEN === '1') return resolve()
+    let cmd
+    let args
+    if (process.platform === 'darwin') {
+      cmd = 'open'
+      args = [target]
+    } else if (process.platform === 'win32') {
+      cmd = 'cmd'
+      args = ['/c', 'start', '', target]
+    } else {
+      cmd = 'xdg-open'
+      args = [target]
+    }
+    execFile(cmd, args, { timeout: 15000 }, error => {
+      if (error) reject(new HttpError(500, `无法调用系统打开：${error.message}`))
+      else resolve()
+    })
+  })
+}
+
+export function zoteroRefUrl(ref) {
+  return `zotero://select/library/items/${encodeURIComponent(ref.key)}`
+}
+
+export function zoteroNoteUrl(note) {
+  const s = note && note.source
+  if (!s) return ''
+  if (s.kind !== 'zotero-annotation' && s.kind !== 'zotero-note' && s.kind !== 'zotero') return ''
+  if (s.kind === 'zotero-annotation' && s.attachmentKey && s.annotationId) {
+    const q = []
+    if (/^\d+$/.test(String(s.page ?? ''))) q.push(`page=${encodeURIComponent(String(s.page))}`)
+    q.push(`annotation=${encodeURIComponent(s.annotationId)}`)
+    return `zotero://open-pdf/library/items/${encodeURIComponent(s.attachmentKey)}?${q.join('&')}`
+  }
+  const key = (s.kind === 'zotero-note' && s.annotationId) || s.itemKey || s.annotationId
+  return key ? `zotero://select/library/items/${encodeURIComponent(key)}` : ''
+}
+
+
+/** Prepare a local Markdown note for opening in the default app, syncing external edits back first. */
+export function prepareLocalNote(store, projectId, noteId) {
+  const note = store.getNotes(projectId).find(n => n.id === noteId)
+  if (!note) throw new HttpError(404, '笔记不存在')
+  const url = zoteroNoteUrl(note)
+  if (url) return { url }
+  const dir = store.notesDir(projectId)
+  fs.mkdirSync(dir, { recursive: true })
+  const safeId = String(note.id).replace(/[^\w-]/g, '') || noteId
+  const file = path.join(dir, `${safeId}.md`)
+  const expected = renderNoteMarkdown(note)
+  let shouldWrite = true
+  let importedNote = null
+  if (fs.existsSync(file)) {
+    let fileContent = null
+    try { fileContent = fs.readFileSync(file, 'utf8') } catch { /* re-write below */ }
+    if (fileContent !== null && fileContent !== expected) {
+      const lastHash = note.markdownHash || ''
+      let externallyEdited = false
+      if (lastHash) {
+        externallyEdited = hashText(fileContent) !== lastHash
+      } else {
+        try { externallyEdited = fs.statSync(file).mtimeMs > Date.parse(note.updatedAt || 0) + 500 } catch { /* ignore */ }
+      }
+      if (externallyEdited) {
+        const parsed = parseNoteMarkdown(fileContent, note.title)
+        note.title = (parsed.title || note.title || '未命名笔记').trim() || '未命名笔记'
+        note.content = parsed.content
+        note.updatedAt = new Date().toISOString()
+        note.markdownHash = hashText(renderNoteMarkdown(note))
+        const notes = store.getNotes(projectId)
+        const idx = notes.findIndex(n => n.id === note.id)
+        if (idx >= 0) notes[idx] = note
+        store.saveNotes(projectId, notes)
+        store.touchProject(projectId)
+        fs.writeFileSync(file, renderNoteMarkdown(note), 'utf8')
+        importedNote = note
+        shouldWrite = false
+      }
+    } else if (fileContent === expected) {
+      shouldWrite = false
+    }
+  }
+  if (shouldWrite) {
+    fs.writeFileSync(file, expected, 'utf8')
+    const hash = hashText(expected)
+    if (note.markdownHash !== hash) {
+      const notes = store.getNotes(projectId)
+      const idx = notes.findIndex(n => n.id === note.id)
+      if (idx >= 0) {
+        notes[idx] = { ...notes[idx], markdownHash: hash }
+        store.saveNotes(projectId, notes)
+      }
+    }
+  }
+  return { file, importedNote }
+}

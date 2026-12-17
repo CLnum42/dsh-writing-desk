@@ -1,0 +1,190 @@
+    /* ───────────────────────── actions: files ───────────────────────── */
+
+    function kindLabel(kind) {
+      switch (kind) {
+        case 'docx': return 'Word'
+        case 'doc': return 'Word'
+        case 'image': return '图片'
+        case 'markdown': return 'Markdown'
+        case 'txt': return '文本'
+        case 'pdf': return 'PDF'
+        case 'audio': return '音频'
+        case 'video': return '视频'
+        default: return (kind || '文件').toString().toUpperCase()
+      }
+    }
+
+    function isIgnoredLocalFile(f) {
+      const rel = f.webkitRelativePath || f.name || ''
+      const parts = rel.split('/')
+      const base = parts[parts.length - 1] || ''
+      if (!base) return true
+      if (base === '.DS_Store' || base === 'Thumbs.db' || /^~\$/.test(base) || base.startsWith('.')) return true
+      if (parts.some(p => p === '.git' || p === 'node_modules' || p === '.Trash' || p === '__MACOSX')) return true
+      return false
+    }
+
+    function pickFiles(folder = false) {
+      if (!S.project || S._importingFiles) return
+      const input = h('input', { type: 'file', multiple: true, style: { display: 'none' } })
+      if (folder) {
+        input.setAttribute('webkitdirectory', '')
+        input.setAttribute('directory', '')
+        input.webkitdirectory = true
+      }
+      document.body.appendChild(input)
+      input.addEventListener('change', async () => {
+        const list = [...input.files]
+        input.remove()
+        if (!list.length) return
+        await importFileList(list, folder)
+      })
+      input.click()
+    }
+
+    async function importFileList(fileList, fromFolder) {
+      if (!S.project || S._importingFiles) return
+      const items = []
+      for (const f of fileList) {
+        if (isIgnoredLocalFile(f)) continue
+        const rel = fromFolder ? (f.webkitRelativePath || f.name) : f.name
+        items.push({ file: f, relPath: rel })
+      }
+      if (!items.length) { toast('没有可导入的文件', 'warn'); return }
+      S._importingFiles = true
+      S.importProgress = { done: 0, total: items.length, name: items[0].relPath }
+      render()
+      let ok = 0
+      const failures = []
+      try {
+        for (let i = 0; i < items.length; i++) {
+          const it = items[i]
+          S.importProgress = { done: i, total: items.length, name: it.relPath }
+          render()
+          try {
+            await uploadFileRaw(it.file, it.relPath)
+            ok++
+          } catch (e) {
+            failures.push(`${it.relPath}：${e.message}`)
+          }
+        }
+        const r = await api(`/projects/${S.project.id}/files`)
+        S.files = r.files || []
+      } catch (e) {
+        toast('刷新资料列表失败：' + e.message, 'err')
+      } finally {
+        S._importingFiles = false
+        S.importProgress = null
+        render()
+      }
+      if (ok && !failures.length) toast(fromFolder ? `已导入文件夹中的 ${ok} 个文件` : `已导入 ${ok} 个文件`)
+      else if (ok && failures.length) toast(`已导入 ${ok} 个文件，${failures.length} 个失败（${failures[0]}）`, 'warn')
+      else if (failures.length) toast(`导入失败：${failures[0]}`, 'err')
+    }
+
+    async function uploadFileRaw(file, relPath) {
+      if (!S.project) return
+      const qs = new URLSearchParams({ name: file.name, relPath: relPath || file.name, mime: file.type || '' })
+      const url = `${BASE}/projects/${S.project.id}/files/raw-upload?${qs.toString()}`
+      let res
+      try {
+        res = await fetch(url, { method: 'POST', body: file, credentials: 'same-origin' })
+      } catch (e) {
+        throw new Error('网络错误或文件过大')
+      }
+      if (!res.ok) {
+        let msg = ''
+        try {
+          const txt = await res.text()
+          try { const j = JSON.parse(txt); msg = j.error || j.message || txt } catch { msg = txt }
+        } catch { /* ignore */ }
+        throw new Error(msg || `上传失败（${res.status}）`)
+      }
+      return res.json()
+    }
+
+    function fileRawUrl(file) {
+      return `${BASE}/projects/${S.project.id}/files/${file.id}/raw`
+    }
+
+    function openFileModal(fileId) {
+      const file = S.files.find(f => f.id === fileId)
+      if (!file) return
+      const body = h('div', null)
+      const status = h('span', { class: 'wd-form-hint' })
+      if (file.kind === 'image') {
+        const wrap = h('div', { class: 'wd-mediawrap' }, '加载图片中…')
+        body.appendChild(wrap)
+        api(`/projects/${S.project.id}/files/${file.id}/raw`, { raw: true })
+          .then(res => res.blob())
+          .then(blob => {
+            const url = URL.createObjectURL(blob)
+            wrap.innerHTML = ''
+            wrap.appendChild(h('img', { src: url, alt: file.name }))
+          })
+          .catch(e => { wrap.textContent = '图片加载失败：' + e.message })
+      } else if (file.kind === 'audio') {
+        const wrap = h('div', { class: 'wd-mediawrap' })
+        wrap.appendChild(h('audio', { controls: true, preload: 'metadata', src: fileRawUrl(file) }))
+        body.appendChild(wrap)
+      } else if (file.kind === 'video') {
+        const wrap = h('div', { class: 'wd-mediawrap' })
+        wrap.appendChild(h('video', { controls: true, preload: 'metadata', src: fileRawUrl(file) }))
+        body.appendChild(wrap)
+      } else if (file.kind === 'pdf') {
+        const wrap = h('iframe', { class: 'wd-pdfwrap', src: fileRawUrl(file), title: file.name })
+        body.appendChild(wrap)
+        if (file.hasText || file.text) {
+          body.appendChild(h('div', { class: 'wd-form-hint', style: { marginTop: '8px' } }, '已提取 PDF 文字，可用于导入章节大纲；如需完整阅读或批注，请点击「用默认应用打开」。'))
+        }
+      } else if (file.kind === 'docx' || file.kind === 'markdown' || file.kind === 'txt' || file.kind === 'doc' || file.hasText || file.text) {
+        const hasText = Boolean(file.hasText || file.text)
+        body.appendChild(h('div', { class: 'wd-form-hint', style: { marginBottom: '6px' } },
+          hasText ? `已提取的可编辑文字（${fmtSize(file.size)}）—— 可用于导入大纲或复制片段到笔记：` : `文件类型：${kindLabel(file.kind)}（未提取文字，可用默认应用打开查看）`))
+        const pre = h('pre', { class: 'wd-filepre' }, file.text || (hasText ? '加载文字中…' : '（无文字内容）'))
+        body.appendChild(pre)
+        if (!file.text && file.id && hasText) {
+          api(`/projects/${S.project.id}/files/${file.id}/text`)
+            .then(r => { pre.textContent = r.text || '（无文字内容）' })
+            .catch(e => { pre.textContent = '读取文字失败：' + e.message })
+        }
+      } else {
+        body.appendChild(h('div', { class: 'wd-form-hint' }, `文件类型：${kindLabel(file.kind)}（${fmtSize(file.size)}），不支持内置预览，请点击「用默认应用打开」查看。`))
+      }
+      const canOutline = file.kind === 'docx' || file.kind === 'markdown' || file.kind === 'txt' || (file.kind === 'pdf' && Boolean(file.hasText || file.text))
+      const footer = [
+        h('button', { class: 'wd-btn wd-btn-danger', style: { marginRight: 'auto' }, onClick: async () => {
+          const ok = await confirmDialog({ title: '删除资料', message: `确定删除资料「${file.name}」吗？`, confirmText: '删除', danger: true })
+          if (!ok) return
+          try {
+            const r = await api(`/projects/${S.project.id}/files/${file.id}`, { method: 'DELETE' })
+            S.files = S.files.filter(f => f.id !== file.id)
+            if (r && Array.isArray(r.chapters)) S.outline = r.chapters
+            if (r && typeof r.revision === 'number') S.outlineRevision = r.revision
+            closeModal(true)
+            render()
+            toast('资料已删除（原文件已备份到项目 .trash 目录）')
+          } catch (e) { status.textContent = e.message; status.className = 'wd-err-text' }
+        } }, '删除'),
+        status,
+        canOutline ? h('button', { class: 'wd-btn', onClick: async () => {
+          try {
+            if (!(await flushSave())) { status.textContent = '当前大纲尚未保存成功，请先处理保存问题'; status.className = 'wd-err-text'; return }
+            const r = await api(`/projects/${S.project.id}/outline/import`, { method: 'POST', body: { fileId: file.id, mode: S.outline.length ? 'append' : 'replace', baseRevision: S.outlineRevision } })
+            S.outline = r.chapters
+            if (typeof r.revision === 'number') S.outlineRevision = r.revision
+            setSaveState('saved')
+            closeModal(true)
+            render()
+            toast(`已从资料导入 ${r.imported} 个章节`)
+          } catch (e) {
+            status.textContent = e.message
+            status.className = 'wd-err-text'
+            if (e && e.code === 'OUTLINE_CONFLICT') { try { const latest = await api(`/projects/${S.project.id}/outline`); S.outline = latest.chapters || []; S.outlineRevision = latest.revision || 0; render() } catch { /* ignore */ } }
+          }
+        } }, '导入为章节大纲') : null,
+        h('button', { class: 'wd-btn', onClick: () => openExternal('file', file.id) }, ic('external', 13), '用默认应用打开'),
+        h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭'),
+      ]
+      showModal({ title: file.name, width: 760, content: body, footer })
+    }

@@ -5,6 +5,10 @@
   "license": "MIT",
   "type": "module",
   "main": "./index.js",
+  "scripts": {
+    "build:client": "node scripts/build-client.mjs",
+    "test": "WRITING_DESK_DISABLE_OPEN=1 node scripts/host-test.mjs"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",

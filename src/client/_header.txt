@@ -1,0 +1,15 @@
+/**
+ * 写作台 — DSH client half.
+ * Self-contained browser bundle: no runtime dependency beyond the `react` the shell provides.
+ * All UI is rendered as plain DOM inside one React host element, styled with DSH theme tokens
+ * (with light fallbacks so the page stays readable in any scheme).
+ */
+window.__ModuleLoader__.load({
+  id: 'dsh-writing-desk',
+  factory: require => {
+    const module = { exports: {} }
+    const exports = module.exports
+    const React = require('react')
+
+    const inject = ['slots']
+

@@ -3,6 +3,9 @@
  * Self-contained browser bundle: no runtime dependency beyond the `react` the shell provides.
  * All UI is rendered as plain DOM inside one React host element, styled with DSH theme tokens
  * (with light fallbacks so the page stays readable in any scheme).
+ *
+ * AUTO-GENERATED from src/client/*.js via `node scripts/build-client.mjs`.
+ * Edit the source modules under src/client/ instead of this bundle.
  */
 window.__ModuleLoader__.load({
   id: 'dsh-writing-desk',
@@ -12,6 +15,7 @@ window.__ModuleLoader__.load({
     const React = require('react')
 
     const inject = ['slots']
+
 
     /* ───────────────────────── 常量与工具 ───────────────────────── */
 
@@ -235,6 +239,14 @@ window.__ModuleLoader__.load({
 .wd-modal .wd-btn:disabled { opacity: .45; cursor: default; }
 .wd-modal .wd-btn-primary { background: var(--wd-accent); border-color: var(--wd-accent); color: #fff !important; }
 .wd-modal .wd-btn-danger { color: var(--wd-error) !important; border-color: rgba(209, 36, 47, .35); }
+.wd-trash-group { margin-bottom: 12px; }
+.wd-trash-group-title { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; margin: 0 0 6px 2px; }
+.wd-trash-item { display: flex; align-items: flex-start; gap: 10px; padding: 8px 9px; border: 1px solid var(--wd-border-soft); border-radius: 8px; margin-bottom: 5px; }
+.wd-trash-item-main { flex: 1; min-width: 0; }
+.wd-trash-item .t { display: flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 500; word-break: break-word; }
+.wd-trash-item .s { font-size: 11.5px; color: var(--wd-text3); margin-top: 2px; }
+.wd-trash-item .x { font-size: 11.5px; color: var(--wd-text2); margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-trash-item .wd-btn { flex: none; }
 .wd-modal .wd-iconbtn { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 6px; border: none; background: transparent; color: var(--wd-text3); cursor: pointer; }
 .wd-modal .wd-iconbtn:hover { background: var(--wd-hover); color: var(--wd-text); }
 .wd-modal .wd-input, .wd-modal .wd-select, .wd-modal .wd-textarea { border: 1px solid var(--wd-border); border-radius: 7px; background: var(--wd-bg); color: var(--wd-text); padding: 5px 8px; outline: none; }
@@ -1995,6 +2007,136 @@ window.__ModuleLoader__.load({
       } catch (e) { toast('导出失败：' + e.message, 'err') }
     }
 
+    /* ───────────────────────── actions: trash / recycle bin ───────────────────────── */
+
+    async function openTrashModal() {
+      try { await flushSave() } catch { /* ignore */ }
+      let data
+      try {
+        data = await api('/trash')
+      } catch (e) {
+        toast(e.message || '读取回收站失败', 'err')
+        return
+      }
+      showTrashModal(data)
+    }
+
+    function showTrashModal(data) {
+      const body = h('div', { class: 'wd-trash' })
+
+      async function reload() {
+        try {
+          const next = await api('/trash')
+          paint(next)
+        } catch (e) {
+          toast(e.message || '读取回收站失败', 'err')
+        }
+      }
+
+      async function restoreItem(type, item, btn) {
+        if (btn) btn.disabled = true
+        try {
+          await api('/trash/restore', {
+            method: 'POST',
+            body: { type, backupId: item.backupId, projectId: item.projectId },
+          })
+          const label = type === 'project' ? `项目「${item.name}」` : type === 'note' ? `笔记「${item.title}」` : `资料「${item.name}」`
+          toast(`已恢复${label}`)
+          if (type !== 'project' && S.project && item.projectId === S.project.id) {
+            if (type === 'note') {
+              const r = await api(`/projects/${item.projectId}/notes`)
+              S.notes = r.notes || []
+            } else if (type === 'file') {
+              const r = await api(`/projects/${item.projectId}/files`)
+              S.files = r.files || []
+            }
+            render()
+          }
+          await loadProjects()
+          await reload()
+        } catch (e) {
+          toast(e.message || '恢复失败', 'err')
+          if (btn) btn.disabled = false
+        }
+      }
+
+      function itemRow(type, item, iconName) {
+        const title = type === 'project' ? item.name : type === 'note' ? item.title : item.name
+        const metaParts = []
+        if (type === 'project') {
+          metaParts.push(`${item.noteCount || 0} 笔记`, `${item.fileCount || 0} 资料`, `${item.refCount || 0} 文献`)
+        } else {
+          metaParts.push(item.projectName || '')
+          if (type === 'file' && item.size) metaParts.push(fmtSize(item.size))
+        }
+        metaParts.push('删除于 ' + (fmtTime(item.deletedAt) || '未知时间'))
+        const detail = type === 'note' ? (item.preview || '') : type === 'file' ? (item.relPath || '') : ''
+        return h('div', { class: 'wd-trash-item' },
+          h('div', { class: 'wd-trash-item-main' },
+            h('div', { class: 't' }, ic(iconName, 13), h('span', null, title || '未命名')),
+            h('div', { class: 's' }, metaParts.filter(Boolean).join(' · ')),
+            detail ? h('div', { class: 'x' }, detail) : null,
+          ),
+          h('button', {
+            class: 'wd-btn wd-btn-sm wd-btn-primary',
+            onClick: e => { e.stopPropagation(); restoreItem(type, item, e.currentTarget) },
+          }, '恢复'),
+        )
+      }
+
+      function group(title, count, children) {
+        return h('div', { class: 'wd-trash-group' },
+          h('div', { class: 'wd-trash-group-title' }, title, h('span', { class: 'wd-badge' }, String(count || 0))),
+          children.length ? h('div', null, children) : h('div', { class: 'wd-faint', style: { padding: '6px 2px 10px', fontSize: '12px' } }, '暂无'),
+        )
+      }
+
+      function paint(d) {
+        const projects = d.projects || []
+        const notes = d.notes || []
+        const files = d.files || []
+        body.innerHTML = ''
+        const total = projects.length + notes.length + files.length
+        if (!total) {
+          body.appendChild(h('div', { class: 'wd-empty' }, '回收站是空的。\n删除的项目、笔记和资料会先保存在这里，可随时恢复。'))
+          return
+        }
+        body.appendChild(h('div', { class: 'wd-form-hint', style: { marginBottom: '10px' } }, '删除的项目、笔记和资料会先进入回收站；点击「恢复」可还原。恢复项目时，其笔记、资料与大纲会一并恢复。'))
+        body.appendChild(group('项目', projects.length, projects.map(x => itemRow('project', x, 'folder'))))
+        body.appendChild(group('笔记', notes.length, notes.map(x => itemRow('note', x, 'note'))))
+        body.appendChild(group('资料', files.length, files.map(x => itemRow('file', x, 'file'))))
+      }
+
+      paint(data)
+
+      showModal({
+        title: '回收站',
+        width: 620,
+        content: body,
+        footer: [
+          h('button', { class: 'wd-btn wd-btn-danger', style: { marginRight: 'auto' }, onClick: async () => {
+            const ok = await confirmDialog({
+              title: '清空回收站',
+              message: '确定永久删除回收站中的所有项目、笔记和资料吗？此操作不可撤销。',
+              confirmText: '清空回收站',
+              danger: true,
+            })
+            if (!ok) {
+              try { showTrashModal(await api('/trash')) } catch { openTrashModal() }
+              return
+            }
+            try {
+              await api('/trash', { method: 'DELETE' })
+              toast('回收站已清空')
+              showTrashModal(await api('/trash'))
+            } catch (e) { toast(e.message || '清空失败', 'err') }
+          } }, ic('trash', 13), '清空回收站'),
+          h('button', { class: 'wd-btn', onClick: () => reload() }, ic('refresh', 13), '刷新'),
+          h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭'),
+        ],
+      })
+    }
+
     /* ───────────────────────── render: component builders ───────────────────────── */
 
     function renderTopbar() {
@@ -2053,6 +2195,7 @@ window.__ModuleLoader__.load({
         savedot,
         modelSel,
         styleSel,
+        h('button', { class: 'wd-btn wd-btn-sm', title: '回收站', onClick: openTrashModal }, ic('trash', 14), '回收站'),
         S.project ? h('button', { class: 'wd-btn wd-btn-sm', title: '项目设置', onClick: openProjectSettings }, ic('settings', 14), '设置') : null,
         S.project ? h('button', { class: 'wd-btn wd-btn-sm', title: '导出 Markdown', onClick: () => exportProject('md') }, ic('download', 14), 'MD') : null,
         S.project ? h('button', { class: 'wd-btn wd-btn-sm', title: '导出 Word 文档', onClick: () => exportProject('docx') }, ic('download', 14), 'DOCX') : null,
@@ -2077,6 +2220,7 @@ window.__ModuleLoader__.load({
           h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px' } },
             h('button', { class: 'wd-btn wd-btn-primary', onClick: openNewProjectModal }, ic('plus', 15), '新建写作项目'),
             h('button', { class: 'wd-btn', onClick: loadProjects }, ic('refresh', 14), '刷新'),
+            h('button', { class: 'wd-btn', onClick: openTrashModal }, ic('trash', 14), '回收站'),
             h('span', { class: 'wd-faint', style: { fontSize: '12px' } }, `数据保存在本机 ${S.dataDir || S.health?.dataDir || ''}`),
           ),
           S.projects.length
@@ -2636,6 +2780,7 @@ window.__ModuleLoader__.load({
     exports.name = 'writing-desk'
     exports.inject = inject
     exports.apply = apply
+
     return module.exports
   },
 })
