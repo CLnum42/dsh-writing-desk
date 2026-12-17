@@ -192,13 +192,26 @@ export class ZoteroClient {
     return out
   }
 
-  async getAnnotations(itemKey, { libraryID } = {}) {
+  async getAnnotations(itemKey, { libraryID, maxTokens = 100000 } = {}) {
     const args = { itemKey, limit: 200, mode: 'complete' }
+    // Without an explicit budget the MCP falls back to the user's default token budget and
+    // silently drops / cuts annotations (e.g. only 18 of 99 returned, notes cut to 53 chars).
+    if (maxTokens) args.maxTokens = maxTokens
     if (libraryID !== undefined) args.libraryID = libraryID
     const res = await this.callTool('get_annotations', args)
     if (Array.isArray(res)) return res
     if (res && Array.isArray(res.data)) return res.data
     return []
+  }
+
+  /** Fetch one annotation/note by id with a large budget (used to repair budget-truncated content). */
+  async getAnnotation(annotationId, { libraryID, maxTokens = 100000 } = {}) {
+    const args = { annotationId, mode: 'complete' }
+    if (maxTokens) args.maxTokens = maxTokens
+    if (libraryID !== undefined) args.libraryID = libraryID
+    const res = await this.callTool('get_annotations', args)
+    const list = Array.isArray(res) ? res : (res && Array.isArray(res.data) ? res.data : [])
+    return list[0] || null
   }
 
   /**

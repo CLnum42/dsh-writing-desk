@@ -212,29 +212,61 @@ if (restoredProj.id !== pid || !fs.existsSync(`${dataDir}/projects/${pid}`)) thr
 const projAfterRestore = await J('GET', `/projects/${pid}`)
 if (projAfterRestore.project.id !== pid) throw new Error('restored project unreadable')
 console.log('trash project restore ok')
-// —— Zotero 笔记导入：截断检测 + 保留手动修改（确定性单测，使用假 zotero，不依赖本机 Zotero） ——
-const { importZoteroNotes, looksTruncated } = await import('../src/zotero-sync.js')
+// —— Zotero 笔记导入：截断检测 + 预算截断自愈 + 保留手动修改（确定性单测，使用假 zotero，不依赖本机 Zotero） ——
+const { importZoteroNotes, looksTruncated, looksCut, fetchAnnotationById, refetchAnnotation } = await import('../src/zotero-sync.js')
 const { createStore } = await import('../src/store.js')
 if (!looksTruncated('<div data-citation-items="%5B%7B%22uris%22')) throw new Error('truncated fragment not detected')
 if (looksTruncated('<p>完整的笔记内容</p>')) throw new Error('complete html flagged as truncated')
 if (looksTruncated('普通文本笔记')) throw new Error('plain text flagged as truncated')
+if (!looksCut('被预算截断的高亮...')) throw new Error('budget-cut plain text not detected')
+if (looksCut('一句以省略号结尾的正常批注……')) throw new Error('normal ellipsis flagged as cut')
 const unitDir = '/tmp/wd-test-data-unit'
 fs.rmSync(unitDir, { recursive: true, force: true })
 const unitStore = createStore(unitDir)
 const unitProject = { id: 'p_unit_zotero', zotero: { libraryID: 1 } }
 const fakeZotero = {
-  async getAnnotations() {
+  calls: [],
+  async getAnnotations(itemKey, opts) {
+    this.calls.push({ fn: 'getAnnotations', itemKey, opts })
     return [
       { id: 'ANN_OK', type: 'highlight', text: '高亮文字', content: '高亮文字', page: 3 },
       { id: 'ANN_CUT', type: 'note', content: '<div data-citation-items="%5B%7B%22uris%22', page: 5 },
+      { id: 'ANN_CUT2', type: 'note', content: '<div data-citation-items="%5B%7B%22uris%22', page: 6 },
+      { id: 'ANN_SHORT', type: 'highlight', content: '被预算截断的高亮...', page: 7 },
     ]
+  },
+  async getAnnotation(id, opts) {
+    this.calls.push({ fn: 'getAnnotation', id, opts })
+    if (id === 'ANN_CUT') return { id, type: 'note', content: '<div data-citation-items="x"><p>完整内容</p></div>' }
+    if (id === 'ANN_SHORT') return { id, type: 'highlight', content: '被预算截断的高亮完整内容' }
+    return null
   },
 }
 unitStore.saveRefs('p_unit_zotero', [{ key: 'ITEM1', title: '测试条目' }])
 const imp1 = await importZoteroNotes(unitStore, fakeZotero, unitProject, {})
-if (imp1.added !== 2) throw new Error('unit import added ' + imp1.added)
-const cutNote = imp1.notes.find(n => n.source.annotationId === 'ANN_CUT')
-if (!cutNote || cutNote.truncated !== true) throw new Error('truncated note not flagged')
+if (imp1.added !== 4) throw new Error('unit import added ' + imp1.added)
+const healed = imp1.notes.find(n => n.source.annotationId === 'ANN_CUT')
+if (!healed || healed.truncated !== false || !healed.content.includes('完整内容')) throw new Error('cut note was not repaired by single re-fetch')
+const stillCut = imp1.notes.find(n => n.source.annotationId === 'ANN_CUT2')
+if (!stillCut || stillCut.truncated !== true) throw new Error('unrepairable note should stay flagged')
+const healedText = imp1.notes.find(n => n.source.annotationId === 'ANN_SHORT')
+if (!healedText || healedText.content !== '被预算截断的高亮完整内容') throw new Error('budget-cut highlight was not repaired')
+const listCalls = fakeZotero.calls.filter(c => c.fn === 'getAnnotations')
+if (!listCalls.length || !listCalls.every(c => c.opts && c.opts.maxTokens > 0)) throw new Error('getAnnotations must pass an explicit token budget')
+// 单条拉取拿不到 PDF 高亮（真实 MCP 返回空）时，回退到条目级列表
+const fallbackZotero = {
+  async getAnnotation() { return null },
+  async getAnnotations(itemKey, opts) {
+    if (!opts || !opts.maxTokens) throw new Error('fallback must pass a token budget')
+    return [{ id: 'ANN_ITEMONLY', type: 'highlight', content: '只在条目级返回的完整高亮' }]
+  },
+}
+const hit = await fetchAnnotationById(fallbackZotero, { id: 'ANN_ITEMONLY', itemKey: 'ITEM1', libraryID: 1 })
+if (!hit || hit.content !== '只在条目级返回的完整高亮') throw new Error('item-level fallback failed')
+const longer = await refetchAnnotation(fallbackZotero, { content: '条目级高亮...', source: { annotationId: 'ANN_ITEMONLY', itemKey: 'ITEM1' } }, 1)
+if (longer !== '只在条目级返回的完整高亮') throw new Error('refetchAnnotation fallback failed')
+const notLonger = await refetchAnnotation(fallbackZotero, { content: '这是一段已经完整并且明显更长的笔记内容，不需要再替换', source: { annotationId: 'ANN_ITEMONLY', itemKey: 'ITEM1' } }, 1)
+if (notLonger !== null) throw new Error('refetchAnnotation must not replace with shorter content')
 const okNote = imp1.notes.find(n => n.source.annotationId === 'ANN_OK')
 okNote.edited = true
 okNote.content = '我改过的内容'

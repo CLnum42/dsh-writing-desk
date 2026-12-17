@@ -107,11 +107,57 @@ export function looksTruncated(content) {
   return !/<\/[a-zA-Z][^>]*>\s*$/.test(s)
 }
 
+/**
+ * The MCP cuts content to fit its token budget and appends "..." (e.g. a highlight stored as
+ * 53 chars). Short content ending in "..." is therefore suspicious and worth re-fetching;
+ * the caller only replaces it when the re-fetched content is actually longer.
+ */
+export function looksCut(content) {
+  const s = String(content || '').trim()
+  if (looksTruncated(s)) return true
+  return s.length > 0 && s.length <= 200 && /\.\.\.$/.test(s)
+}
+
+/** Same content rule as annotationToNote: prefer `content`, fall back to text + comment. */
+export function annotationContent(annotation) {
+  return str(annotation?.content).trim()
+    || [str(annotation?.text).trim(), str(annotation?.comment).trim()].filter(Boolean).join('\n\n')
+}
+
+/**
+ * Fetch one annotation by id. The single-id call misses PDF highlights (returns nothing), so
+ * fall back to the item-level list with an explicit budget.
+ */
+export async function fetchAnnotationById(zotero, { id, itemKey, libraryID }) {
+  if (!zotero || !id) return null
+  if (typeof zotero.getAnnotation === 'function') {
+    try {
+      const one = await zotero.getAnnotation(id, { libraryID })
+      if (one) return one
+    } catch { /* fall through to the item-level list */ }
+  }
+  if (!itemKey || typeof zotero.getAnnotations !== 'function') return null
+  try {
+    const list = await zotero.getAnnotations(itemKey, { libraryID, maxTokens: 100000 })
+    return (list || []).find(a => a && (a.id === id || a.itemKey === id)) || null
+  } catch {
+    return null
+  }
+}
+
+/** Re-fetch a single annotation with a large budget; returns the longer content or null. */
+export async function refetchAnnotation(zotero, draft, libraryID) {
+  const id = draft?.source?.annotationId
+  if (!id) return null
+  const fresh = await fetchAnnotationById(zotero, { id, itemKey: draft?.source?.itemKey, libraryID })
+  const content = annotationContent(fresh)
+  if (!content) return null
+  if (content.length <= String(draft.content || '').trim().length) return null
+  return content
+}
+
 export function annotationToNote(item, annotation, index) {
-  const text = str(annotation.text).trim()
-  const comment = str(annotation.comment).trim()
-  const content =
-    str(annotation.content).trim() || [text, comment].filter(Boolean).join('\n\n')
+  const content = annotationContent(annotation)
   if (!content) return null
   const page = annotation.page ?? annotation.pageLabel ?? null
   const titleBase = item.shortTitle || item.title || item.key
@@ -139,6 +185,8 @@ export function annotationToNote(item, annotation, index) {
 
 export async function importZoteroNotes(store, zotero, project, body) {
   const z = project.zotero || {}
+  // Explicit budget: without it the MCP silently drops / cuts annotations to fit the user's default.
+  const maxTokens = 100000
   let items = store.getRefs(project.id)
   if (Array.isArray(body.itemKeys) && body.itemKeys.length) {
     const wanted = new Set(body.itemKeys)
@@ -149,7 +197,7 @@ export async function importZoteroNotes(store, zotero, project, body) {
   for (const item of items.slice(0, maxItems)) {
     let annotations = []
     try {
-      annotations = await zotero.getAnnotations(item.key, { libraryID: z.libraryID })
+      annotations = await zotero.getAnnotations(item.key, { libraryID: z.libraryID, maxTokens })
     } catch {
       annotations = []
     }
@@ -157,7 +205,15 @@ export async function importZoteroNotes(store, zotero, project, body) {
     for (const a of annotations || []) {
       if (!a || a.type === 'image' || a.type === 'ink') continue
       const draft = annotationToNote(item, a, idx++)
-      if (draft) drafts.push(draft)
+      if (!draft) continue
+      if (looksCut(draft.content)) {
+        const full = await refetchAnnotation(zotero, draft, z.libraryID)
+        if (full) {
+          draft.content = full
+          draft.truncated = looksTruncated(full)
+        }
+      }
+      drafts.push(draft)
     }
   }
   // Re-read the live notes under the project lock so notes created/edited during the slow MCP fetch survive.
