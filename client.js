@@ -514,12 +514,18 @@ window.__ModuleLoader__.load({
       return out
     }
 
-    function findChapter(nodes, id, parent = null, siblings = null, index = -1) {
+    /**
+     * 在章节树里按 id 找节点。返回 { node, parent, siblings, index }：
+     * siblings 是节点所在的那一层数组，index 是节点在 siblings 里的下标。
+     * （index 必须用本层循环的 i；早先误用了形参默认值 -1，导致
+     *   新建同级 / 上移下移 / 拖拽 / 删除都作用在错误的章节上。）
+     */
+    function findChapter(nodes, id, parent = null) {
       for (let i = 0; i < (nodes || []).length; i++) {
         const node = nodes[i]
-        if (node.id === id) return { node, parent, siblings: nodes, index }
+        if (node.id === id) return { node, parent, siblings: nodes, index: i }
         if (node.children?.length) {
-          const hit = findChapter(node.children, id, node, node.children, i)
+          const hit = findChapter(node.children, id, node)
           if (hit) return hit
         }
       }
@@ -3486,7 +3492,7 @@ window.__ModuleLoader__.load({
           tabindex: '0',
           draggable: 'true',
           dataset: { chapterId: node.id },
-          title: '点击选中；↑↓ 切换章节；Enter 新建同级；⌥↑/⌥↓ 上下移动；拖拽可调整顺序和层级',
+          title: '点击选中（焦点进入正文）；再点一次本行即可用键盘：↑↓ 切换章节、Enter 新建同级、⌥↑/⌥↓ 上下移动；拖拽可调整顺序和层级',
           onClick: () => { if (S.selectedChapterId !== node.id) selectChapter(node.id) },
           onKeydown: e => {
             if (e.target !== row) return

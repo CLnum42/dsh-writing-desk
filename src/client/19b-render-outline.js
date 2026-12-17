@@ -20,7 +20,7 @@
           tabindex: '0',
           draggable: 'true',
           dataset: { chapterId: node.id },
-          title: '点击选中；↑↓ 切换章节；Enter 新建同级；⌥↑/⌥↓ 上下移动；拖拽可调整顺序和层级',
+          title: '点击选中（焦点进入正文）；再点一次本行即可用键盘：↑↓ 切换章节、Enter 新建同级、⌥↑/⌥↓ 上下移动；拖拽可调整顺序和层级',
           onClick: () => { if (S.selectedChapterId !== node.id) selectChapter(node.id) },
           onKeydown: e => {
             if (e.target !== row) return
