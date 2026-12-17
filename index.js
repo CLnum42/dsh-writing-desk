@@ -25,7 +25,8 @@ export const name = 'dsh-writing-desk'
 export const inject = []
 
 function resolveDataDir() {
-  return path.join(os.homedir(), '.dsh', 'writing-desk')
+  // Dev override (used by the isolated verification data dir); normally unset.
+  return process.env.WRITING_DESK_DATA_DIR || path.join(os.homedir(), '.dsh', 'writing-desk')
 }
 
 export function apply(ctx, config = {}) {
