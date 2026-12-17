@@ -43,6 +43,7 @@
 
     function render() {
       if (!rootEl || disposed) return
+      closeMenus()
       const focus = captureFocus()
       const scroll = captureScroll()
       els.previewText = null

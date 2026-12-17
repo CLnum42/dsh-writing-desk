@@ -99,7 +99,7 @@
       try {
         const r = await api(`/projects/${S.project.id}/notes/import-zotero`, { method: 'POST', body: {} })
         S.notes = r.notes || S.notes
-        S.leftTab = 'notes'
+        S.libTab = 'notes'
         render()
         toast(r.added || r.updated || r.skipped ? `已导入 Zotero 批注：新增 ${r.added} 条，更新 ${r.updated} 条${r.skipped ? `，跳过 ${r.skipped} 条（你手动修改过，已保留）` : ''}` : '没有找到可导入的 Zotero 批注（仅导入有文字或评论的批注）')
       } catch (e) { toast('导入失败：' + e.message, 'err') } finally { S._importingNotes = false }

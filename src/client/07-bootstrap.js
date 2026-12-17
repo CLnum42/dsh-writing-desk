@@ -115,6 +115,14 @@
         }
         const flat = flatten(S.outline)
         S.selectedChapterId = flat.length ? flat[0].node.id : null
+        S.historyOpen = false
+        S.matPreview = null
+        S.matOpen = { note: true, file: true, ref: true }
+        S.fileText = {}
+        S.noteFilter = ''
+        S.fileFilter = ''
+        S.refFilter = ''
+        loadUiPrefs()
         render()
       } catch (e) {
         S.loadingProject = false

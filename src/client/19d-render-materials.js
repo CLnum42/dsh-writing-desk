@@ -1,0 +1,145 @@
+    /* ───────────────────────── render: chapter materials (right pane) ───────────────────────── */
+
+    function chapterMaterials(chapter) {
+      const notes = (chapter.noteIds || []).map(id => S.notes.find(n => n.id === id)).filter(Boolean)
+      const files = (chapter.fileIds || []).map(id => S.files.find(f => f.id === id)).filter(Boolean)
+      const refKeys = chapter.refKeys || []
+      const refs = refKeys.map(k => S.refs.find(r => r.key === k)).filter(Boolean)
+      return { notes, files, refs, refLimited: refKeys.length > 0 }
+    }
+
+    function refAuthorsLine(r) {
+      const names = (r.creators || []).map(c => c.lastName || c.name || c.firstName || '').filter(Boolean)
+      return `${names.slice(0, 2).join(', ') || '佚名'} · ${r.date || 'n.d.'}`
+    }
+
+    function noteKindLabel(n) {
+      return n.kind === 'zotero-annotation' ? 'Zotero 批注' : n.kind === 'zotero-note' ? 'Zotero 笔记' : '笔记'
+    }
+
+    function unlinkMaterial(kind, id) {
+      const hit = currentDraftRoot()
+      if (!hit) return
+      const key = kind === 'note' ? 'noteIds' : kind === 'file' ? 'fileIds' : 'refKeys'
+      hit.node[key] = (hit.node[key] || []).filter(x => x !== id)
+      if (S.matPreview && S.matPreview.id === id) S.matPreview = null
+      scheduleSave()
+      render()
+    }
+
+    function toggleMatPreview(kind, id) {
+      if (S.matPreview && S.matPreview.kind === kind && S.matPreview.id === id) {
+        S.matPreview = null
+        render()
+        return
+      }
+      S.matPreview = { kind, id }
+      if (kind === 'file') loadFileText(id)
+      render()
+    }
+
+    async function loadFileText(fileId) {
+      if (!S.project || S.fileText[fileId] !== undefined) return
+      S.fileText[fileId] = null // loading
+      try {
+        const r = await api(`/projects/${S.project.id}/files/${fileId}/text`)
+        S.fileText[fileId] = r.text || ''
+      } catch { S.fileText[fileId] = '' }
+      if (S.matPreview && S.matPreview.kind === 'file' && S.matPreview.id === fileId) render()
+    }
+
+    function matDetail(kind, it) {
+      const id = kind === 'ref' ? it.key : it.id
+      let body = null
+      const actions = []
+      if (kind === 'note') {
+        body = h('div', { class: 'wd-mat-text' }, (it.content || '').replace(/<[^>]+>/g, '').trim() || '（空）')
+        actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openNoteModal(it.id) }, '打开编辑'))
+        if (it.source) actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openExternal('note', it.id) }, ic('external', 12), '在 Zotero 中打开'))
+      } else if (kind === 'file') {
+        const t = S.fileText[id]
+        body = h('div', { class: 'wd-mat-text' }, t === null || t === undefined ? '正在读取…' : (t.trim() ? t.slice(0, 1200) : '（没有可提取的文字）'))
+        actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openFileModal(it.id) }, '打开预览'))
+        actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openExternal('file', it.id) }, ic('external', 12), '用默认应用打开'))
+      } else {
+        body = h('div', { class: 'wd-mat-text' },
+          h('div', null, refAuthorsLine(it)),
+          it.publication ? h('div', { class: 'wd-faint' }, it.publication) : null,
+          it.abstract ? h('div', { style: { marginTop: '4px' } }, String(it.abstract).slice(0, 400)) : null,
+          h('div', { class: 'wd-faint', style: { marginTop: '4px' } }, `文献键：${it.key}`),
+        )
+        actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openRefModal(it.key) }, '查看详情'))
+        actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openExternal('ref', it.key) }, ic('external', 12), '在 Zotero 中打开'))
+      }
+      actions.push(h('button', { class: 'wd-btn wd-btn-sm wd-btn-danger', onClick: () => unlinkMaterial(kind, id) }, '解除关联'))
+      return h('div', { class: 'wd-mat-detail' }, body, h('div', { class: 'wd-mat-actions' }, actions))
+    }
+
+    function matItem(kind, it) {
+      const id = kind === 'ref' ? it.key : it.id
+      const expanded = !!(S.matPreview && S.matPreview.kind === kind && S.matPreview.id === id)
+      const title = kind === 'note' ? (it.title || '未命名笔记') : kind === 'file' ? it.name : (it.title || it.key)
+      const sub = kind === 'note' ? noteKindLabel(it) + (isNoteTruncated(it) ? ' · 内容异常' : '')
+        : kind === 'file' ? `${kindLabel(it.kind)} · ${fmtSize(it.size)}`
+          : refAuthorsLine(it)
+      const preview = kind === 'note' ? (it.content || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').slice(0, 80)
+        : kind === 'ref' ? (it.publication || '') : ''
+      return h('div', { class: 'wd-mat-item' + (expanded ? ' open' : '') },
+        h('div', { class: 'wd-mat-row', title: '点击展开预览', onClick: () => toggleMatPreview(kind, id) },
+          h('div', { class: 't' }, title),
+          h('div', { class: 's' }, sub),
+          preview ? h('div', { class: 'x' }, preview) : null,
+        ),
+        expanded ? matDetail(kind, it) : null,
+      )
+    }
+
+    function matGroup(title, count, items, kind, emptyNode) {
+      const open = S.matOpen[kind] !== false
+      return h('div', { class: 'wd-mat-group' },
+        h('button', { class: 'wd-mat-grouphead', onClick: () => { S.matOpen[kind] = !open; render() } },
+          ic(open ? 'down' : 'right', 12),
+          h('span', null, title),
+          h('span', { class: 'wd-mat-count' }, String(count)),
+        ),
+        open ? (items.length ? items.map(it => matItem(kind, it)) : emptyNode) : null,
+      )
+    }
+
+    function renderMaterialsPane() {
+      const hit = currentDraftRoot()
+      const chapter = hit ? hit.node : null
+      const head = h('div', { class: 'wd-mat-head' },
+        h('span', { class: 'wd-mat-title' }, '本章材料'),
+        h('span', { class: 'grow' }),
+        chapter
+          ? h('button', { class: 'wd-btn wd-btn-sm', title: '添加笔记 / 资料，或限定可引文献', onClick: e => openMenu(e.currentTarget, [
+              { label: '添加笔记…', icon: 'note', onClick: () => openLinksModal('note') },
+              { label: '添加资料…', icon: 'file', onClick: () => openLinksModal('file') },
+              { label: '限定可引文献…', icon: 'book', onClick: () => openRefPickerModal() },
+            ]) }, ic('plus', 12), '添加')
+          : null,
+        h('button', { class: 'wd-iconbtn', title: '收起材料面板', onClick: () => togglePane('right') }, ic('close', 13)),
+      )
+      let body
+      if (!chapter) {
+        body = h('div', { class: 'wd-empty' }, '在左侧大纲选择一个章节，\n这里会列出它关联的笔记、资料和可引文献。')
+      } else {
+        const m = chapterMaterials(chapter)
+        body = h('div', { class: 'wd-mat-body wd-scroll', 'data-scroll-key': 'materials' },
+          matGroup('笔记', m.notes.length, m.notes, 'note',
+            h('div', { class: 'wd-mat-empty' }, '这一节还没有关联笔记。',
+              h('button', { class: 'wd-linkbtn', onClick: () => openLinksModal('note') }, '添加笔记'))),
+          matGroup('资料', m.files.length, m.files, 'file',
+            h('div', { class: 'wd-mat-empty' }, '这一节还没有关联资料。',
+              h('button', { class: 'wd-linkbtn', onClick: () => openLinksModal('file') }, '添加资料'))),
+          matGroup('可引文献', m.refLimited ? m.refs.length : S.refs.length, m.refs, 'ref',
+            m.refLimited
+              ? h('div', { class: 'wd-mat-empty' }, '已限定范围，但所选文献不在当前文献池中。',
+                  h('button', { class: 'wd-linkbtn', onClick: () => openRefPickerModal() }, '重新选择'))
+              : h('div', { class: 'wd-mat-empty' }, `未限定：本章可引用文献池全部 ${S.refs.length} 篇。`,
+                  h('button', { class: 'wd-linkbtn', onClick: () => openRefPickerModal() }, '限定范围'))),
+        )
+      }
+      return h('aside', { class: 'wd-materials' }, head, body)
+    }

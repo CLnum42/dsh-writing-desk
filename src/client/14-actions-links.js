@@ -14,7 +14,7 @@
         listEl.innerHTML = ''
         const q = filter.value.trim().toLowerCase()
         const shown = items.filter(it => !q || (it.title || it.name || '').toLowerCase().includes(q))
-        if (!shown.length) { listEl.appendChild(h('div', { class: 'wd-empty' }, kind === 'note' ? '还没有笔记。可在左栏「笔记」中新建或从 Zotero 导入。' : '还没有资料。可在左栏「资料」中上传文件或导入文件夹。')); return }
+        if (!shown.length) { listEl.appendChild(h('div', { class: 'wd-empty' }, kind === 'note' ? '还没有笔记。可在「资料库 · 笔记」中新建或从 Zotero 导入。' : '还没有资料。可在「资料库 · 资料」中上传文件或导入文件夹。')); return }
         for (const it of shown) {
           const cb = h('input', { type: 'checkbox', checked: selected.has(itemId(it)) })
           cb.addEventListener('change', () => { if (cb.checked) selected.add(itemId(it)); else selected.delete(itemId(it)) })
@@ -60,7 +60,7 @@
           const authors = (r.creators || []).map(c => c.lastName || '').join(' ')
           return `${r.title} ${authors} ${r.date} ${r.publication}`.toLowerCase().includes(q)
         })
-        if (!shown.length) { listEl.appendChild(h('div', { class: 'wd-empty' }, S.refs.length ? '没有匹配的文献' : '项目文献池为空。可在左栏「文献」中点击「同步 Zotero 文献」。')); return }
+        if (!shown.length) { listEl.appendChild(h('div', { class: 'wd-empty' }, S.refs.length ? '没有匹配的文献' : '项目文献池为空。可在「资料库 · 文献」中点击「同步」。')); return }
         for (const r of shown) {
           const cb = h('input', { type: 'checkbox', checked: selected.has(r.key) })
           cb.addEventListener('change', () => { if (cb.checked) selected.add(r.key); else selected.delete(r.key) })

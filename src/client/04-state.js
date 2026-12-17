@@ -21,7 +21,15 @@
       outlineRevision: 0,
       selectedChapterId: null,
       collapsed: {},
-      leftTab: 'notes',
+      mode: 'write',            // 'write' | 'library'
+      libTab: 'notes',          // library sub-tab: notes | files | refs
+      leftOpen: true,
+      rightOpen: true,
+      focusMode: false,
+      historyOpen: false,
+      matPreview: null,         // { kind: 'note' | 'file' | 'ref', id }
+      matOpen: { note: true, file: true, ref: true },
+      fileText: {},             // fileId -> extracted text (lazy)
       noteFilter: '',
       fileFilter: '',
       refFilter: '',
