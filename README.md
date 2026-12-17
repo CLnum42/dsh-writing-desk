@@ -37,6 +37,16 @@ node scripts/build-client.mjs                            # 由 src/client/*.js �
 WRITING_DESK_DISABLE_OPEN=1 node scripts/host-test.mjs   # 真实 Zotero MCP + 模拟 LLM 的 HTTP 全流程冒烟测试（含流式上传、Range、打开路由、回收站恢复）
 ```
 
+## 开发约定（接手开发请先读）
+
+- **仓库与分支**：远程 `https://github.com/CLnum42/dsh-writing-desk`（私有），主分支 `main`；改动完成并测试通过后提交推送。
+- **不要直接编辑 `client.js`**：它由 `src/client/*.js` 生成；改客户端请改 `src/client/` 下对应模块，再运行 `node scripts/build-client.mjs`。
+- **后端模块边界**：`index.js` 只做装配；新接口加到 `src/api/` 对应领域模块，并在 `src/router.js` 路由表登记；写项目数据一律走 `store.withProject(id, fn)` 串行队列并调用 `store` 的读写方法，不要绕过存储层直写 JSON。
+- **保护真实用户数据**：`~/.dsh/writing-desk` 保存着用户的真实项目，开发/调试不要修改、删除或清空其中的项目、笔记、资料和回收站。自动化测试使用独立临时数据目录（`host-test.mjs` 使用 `/tmp/wd-test-data` 并在开始时清理）；手工验证可设置 `WRITING_DESK_DATA_DIR=/tmp/wd-dev-data`，或只创建临时项目并在结束后清理。
+- **测试前先构建**：改动客户端后先 `node scripts/build-client.mjs`，再跑 `WRITING_DESK_DISABLE_OPEN=1 node scripts/host-test.mjs`，应输出 `ALL OK`。测试依赖本机 Zotero MCP 运行；如需新的后端功能覆盖，请同步在 `scripts/host-test.mjs` 增加断言。
+- **安装生效**：测试通过后 `rsync -a --delete ./ ~/.dsh/profiles/desktop/node_modules/dsh-writing-desk/`，并完全退出（应用菜单「退出 DeepSeek Harness」）再重启 DSH 验证；仅刷新页面或关闭窗口不会加载新代码。
+- **兼容性**：改动持久化格式时保持对旧数据的兼容或自动迁移（参考 `src/store.js` 中的 `schemaVersion` 与迁移逻辑）；接口错误响应尽量保留 `code`、`currentRevision` 等字段，避免破坏客户端对 409 冲突等情况的处理。
+
 ## 目录结构
 
 - `index.js`：精简后的宿主 Cordis 插件入口，只负责装配存储、Zotero 客户端、路由与注册 `/api/writing-desk`。
