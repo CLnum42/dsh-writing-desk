@@ -3240,8 +3240,9 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
       if (S.ui.focusMode) { S.ui.focusMode = false; S.ui.leftOpen = true; S.ui.rightOpen = true; panePrefs = { left: true, right: true } }
       if (!S.ui.rightOpen) { S.ui.rightOpen = true; panePrefs.right = true }
       saveUiPrefs()
-      if (n.content === undefined) ensureNoteFull(noteId).then(() => refreshRegion('dock'))
-      refreshChapterView()
+      // 右栏要从「本章材料」整块换成阅读视图（或反过来）：这是结构变化，分区重绘碰不到还没出现的 dock 区，必须整树重绘
+      render()
+      if (n.content === undefined) ensureNoteFull(noteId).then(() => { if (S.ui.dockNote === noteId) refreshRegion('dock') })
     }
 
     /** 取消停靠：右栏回到「本章材料」。 */
@@ -3249,7 +3250,7 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
       if (!S.ui.dockNote) return
       S.ui.dockNote = null
       saveUiPrefs()
-      refreshChapterView()
+      render()
     }
 
     /** 停靠阅读的前后翻页顺序：优先当前章节的笔记列表，否则资料库全部笔记。 */
