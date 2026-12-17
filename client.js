@@ -241,6 +241,8 @@ function draftFingerprint(text) {
 .wd-listitem.wd-li-sel > input[type=checkbox] { flex: none; margin: 3px 0 0; cursor: pointer; }
 .wd-li-main { flex: 1; min-width: 0; cursor: pointer; }
 .wd-listitem.selected { background: var(--wd-accent-soft); border-color: var(--wd-accent-soft); }
+.wd-listitem.active { background: var(--wd-accent-soft); box-shadow: inset 2px 0 0 var(--wd-accent); }
+.wd-listitem.active.selected { box-shadow: inset 2px 0 0 var(--wd-accent), inset 0 0 0 1px var(--wd-accent-soft); }
 .wd-batch-host { position: absolute; left: 8px; right: 8px; bottom: 10px; z-index: 5; pointer-events: none; }
 .wd-batchbar { pointer-events: auto; display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 10px; background: var(--wd-bg); border: 1px solid var(--wd-border); box-shadow: 0 6px 20px rgba(0, 0, 0, .14); font-size: 12px; }
 .wd-batch-count { font-weight: 600; color: var(--wd-accent); white-space: nowrap; }
@@ -464,6 +466,31 @@ function draftFingerprint(text) {
 .wd-lib-count { min-width: 18px; padding: 0 6px; height: 17px; line-height: 17px; border-radius: 9px; background: var(--wd-bg2); color: var(--wd-text3); font-size: 11px; text-align: center; }
 .wd-lib-body { flex: 1; min-height: 0; display: flex; flex-direction: column; max-width: 980px; width: 100%; margin: 0 auto; padding: 8px 10px 0; }
 
+/* 资料库两列布局：左列紧凑列表，右列阅读 / 编辑区（点条目只换右栏，不弹窗） */
+.wd-lib-body > .wd-left-col { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
+.wd-lib-body.has-detail { max-width: none; flex-direction: row; align-items: stretch; gap: 12px; margin: 0; padding: 8px 14px 12px 10px; }
+.wd-lib-body.has-detail > .wd-left-col { flex: 0 1 400px; min-width: 240px; max-width: 440px; }
+.wd-lib-detail { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--wd-border); border-radius: 12px; background: var(--wd-bg); overflow: hidden; }
+.wd-lib-detail-head { flex: none; display: flex; align-items: center; gap: 6px; padding: 7px 8px 7px 14px; border-bottom: 1px solid var(--wd-border-soft); min-height: 40px; }
+.wd-lib-detail-title { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-lib-detail-body { flex: 1; min-height: 0; overflow: auto; padding: 12px 14px; }
+.wd-lib-detail-body.col { display: flex; flex-direction: column; }
+.wd-lib-detail-body.wd-no-scroll { overflow: hidden; }
+.wd-lib-detail-body.col .wd-form-row { flex: none; margin-bottom: 10px; }
+.wd-lib-detail-body.col .wd-form-row.wd-lib-detail-grow { flex: 1 1 0; min-height: 180px; margin-bottom: 8px; }
+.wd-lib-detail-text { flex: 1 1 0; min-height: 180px; width: 100%; resize: none; line-height: 1.75; }
+.wd-lib-detail-foot { flex: none; display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-top: 1px solid var(--wd-border-soft); flex-wrap: wrap; }
+.wd-lib-detail-foot .grow { flex: 1; min-width: 8px; }
+.wd-lib-detail-foot .wd-form-hint, .wd-lib-detail-foot .wd-err-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-lib-detail .wd-btn, .wd-lib-detail .wd-input, .wd-lib-detail .wd-textarea { font-family: inherit; font-size: 12.5px; }
+.wd-lib-detail .wd-textarea { padding: 7px 9px; }
+.wd-lib-detail-back { display: none; }
+.wd-lib-detail-media { flex: 1 1 auto; }
+.wd-lib-detail-media img, .wd-lib-detail-media video { max-height: calc(100vh - 280px); }
+.wd-pdfwrap-full { flex: 1 1 0; min-height: 0; height: auto; }
+.wd-lib-detail-fixed { flex: none; margin-bottom: 6px; }
+.wd-lib-detail-body.col .wd-filepre-full { flex: 1 1 0; min-height: 0; max-height: none; }
+
 /* history drawer */
 .wd-drawer-wrap { position: fixed; inset: 0; z-index: 10040; display: flex; justify-content: flex-end; background: rgba(0,0,0,.18); }
 .wd-drawer { width: 360px; max-width: 86vw; height: 100%; display: flex; flex-direction: column; background: var(--wd-panel); border-left: 1px solid var(--wd-border); box-shadow: -8px 0 28px rgba(0,0,0,.16); }
@@ -533,6 +560,7 @@ function draftFingerprint(text) {
 .wd-root[data-narrow="1"] .wd-outline { width: 196px; }
 .wd-root[data-narrow="1"] .wd-materials { width: 240px; }
 .wd-root[data-narrow="1"] .wd-lib-nav .wd-faint { display: none; }
+.wd-root[data-narrow="1"] .wd-lib-body.has-detail > .wd-left-col { flex-basis: 280px; min-width: 210px; }
 .wd-root[data-narrow] .wd-outline-total { display: none; }
 .wd-root[data-narrow="2"] .wd-left { width: 184px; }
 .wd-root[data-narrow="2"] .wd-outline { width: 180px; }
@@ -544,6 +572,9 @@ function draftFingerprint(text) {
 .wd-root[data-narrow="2"] .wd-topbar .wd-select { max-width: 150px; }
 .wd-root[data-narrow="2"] .wd-reqrow { flex-direction: column; align-items: stretch; }
 .wd-root[data-narrow="2"] .wd-chapter-head { flex-wrap: wrap; }
+.wd-root[data-narrow="2"] .wd-lib-body.has-detail { padding: 8px 8px 10px; }
+.wd-root[data-narrow="2"] .wd-lib-body.has-detail > .wd-left-col { display: none; }
+.wd-root[data-narrow="2"] .wd-lib-detail-back { display: inline-flex; }
 .wd-root[data-narrow="2"] .wd-modal { max-width: calc(100vw - 24px); }
 /* 宿主侧栏收起时面板贴到窗口左缘：左上角是宿主的红绿灯与侧栏/新建会话按钮，顶栏整体下移让位 */
 .wd-root[data-flush] .wd-topbar { padding-top: 54px; }
@@ -772,6 +803,7 @@ function draftFingerprint(text) {
         fileSort: 'name',         // 资料库·资料：name | size | updated
         refSort: 'year',          // 资料库·文献：year | yearAsc | title
         versionFilter: 'all',     // 历史版本筛选
+        libDetail: null,          // 资料库右栏正在阅读/编辑的条目：{ kind: 'note'|'file'|'ref', id }
       },
       transient: {
         ready: false,
@@ -1474,6 +1506,8 @@ function draftFingerprint(text) {
         S.ui.fileSort = 'name'
         S.transient.fileSel = new Set()
         S.ui.refSort = 'year'
+        S.ui.libDetail = null
+        resetLibDetail()
         S.transient.dragChapterId = null
         loadUiPrefs()
         render()
@@ -1488,6 +1522,8 @@ function draftFingerprint(text) {
     async function backHome() {
       if (!(await flushBeforeLeave())) return
       S.ui.view = 'home'
+      S.ui.libDetail = null
+      resetLibDetail()
       S.data.project = null
       markOutlineSynced()
       S.transient.preview = null
@@ -3835,6 +3871,8 @@ function draftFingerprint(text) {
 
     function setMode(mode) {
       if (S.ui.mode === mode) return
+      // 离开资料库前把右栏未保存的笔记草稿存掉（失败会 toast，草稿仍留在内存里，切回来还在）
+      if (S.ui.mode === 'library') flushLibDetailNote()
       S.ui.mode = mode
       saveUiPrefs()
       render()
@@ -4768,17 +4806,20 @@ function draftFingerprint(text) {
 
     function buildLibraryInner() {
       const tabs = [['notes', '笔记', S.data.notes.length], ['files', '资料', S.data.files.length], ['refs', '文献', S.data.refs.length]]
+      // 右栏：当前条目的阅读 / 编辑区（点列表条目只换右栏，不再弹窗，方便连续切换）
+      const detail = S.ui.libDetail ? renderLibDetail() : null
       return [
         h('div', { class: 'wd-lib-nav' },
           tabs.map(([k, label, n]) => h('button', {
             class: 'wd-lib-tab' + (S.ui.libTab === k ? ' active' : ''),
-            onClick: () => { S.ui.libTab = k; saveUiPrefs(); refreshRegion('lib') },
+            onClick: () => switchLibTab(k),
           }, label, h('span', { class: 'wd-lib-count' }, String(n)))),
           h('span', { class: 'grow' }),
           h('span', { class: 'wd-faint' }, '在这里整理、导入和管理材料；写作时在右侧「本章材料」按章节取用。'),
         ),
-        h('div', { class: 'wd-lib-body' },
+        h('div', { class: 'wd-lib-body' + (detail ? ' has-detail' : '') },
           S.ui.libTab === 'notes' ? renderNotesTab() : S.ui.libTab === 'files' ? renderFilesTab() : renderRefsTab(),
+          detail,
         ),
       ]
     }
@@ -4860,13 +4901,13 @@ function draftFingerprint(text) {
       libBarRefresh = updateBar
       search.addEventListener('input', () => { S.ui.noteFilter = search.value; renderList() })
       renderList()
-      return h('div', { class: 'wd-left-col', style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', position: 'relative' } },
+      return h('div', { class: 'wd-left-col' },
         h('div', { class: 'wd-left-tools' },
           search,
           kindSel,
           sortSel,
           groupBtn,
-          h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openNoteModal(null) }, ic('plus', 13), '新建'),
+          h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openLibDetail('note', null) }, ic('plus', 13), '新建'),
           h('button', { class: 'wd-btn wd-btn-sm', onClick: importZoteroNotes, title: '从 Zotero 导入阅读笔记与批注' }, ic('book', 13), '导入批注'),
         ),
         barHost,
@@ -4926,9 +4967,10 @@ function draftFingerprint(text) {
       const selected = S.transient.noteSel.has(n.id)
       const cb = h('input', { type: 'checkbox', checked: selected, title: '选择' })
       cb.addEventListener('click', e => e.stopPropagation())
-      const row = h('div', { class: 'wd-listitem wd-li-sel' + (selected ? ' selected' : ''), dataset: { noteId: n.id } },
+      const active = isActiveLibDetail('note', n.id)
+      const row = h('div', { class: 'wd-listitem wd-li-sel' + (selected ? ' selected' : '') + (active ? ' active' : ''), dataset: { noteId: n.id } },
         cb,
-        h('div', { class: 'wd-li-main', onClick: () => openNoteModal(n.id) },
+        h('div', { class: 'wd-li-main', onClick: () => openLibDetail('note', n.id) },
           h('div', { class: 't' }, n.title || '未命名笔记'),
           h('div', { class: 's' },
             n.kind === 'zotero-annotation' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 批注')
@@ -5002,7 +5044,6 @@ function draftFingerprint(text) {
         : null
       const wrap = h('div', {
         class: 'wd-left-col wd-dropzone',
-        style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', position: 'relative' },
         onDragover: e => { if (dragHasFiles(e)) { e.preventDefault(); wrap.classList.add('over') } },
         onDragleave: e => { if (!wrap.contains(e.relatedTarget)) wrap.classList.remove('over') },
         onDrop: e => {
@@ -5035,9 +5076,10 @@ function draftFingerprint(text) {
         const selected = S.transient.fileSel.has(f.id)
         const cb = h('input', { type: 'checkbox', checked: selected, title: '选择' })
         cb.addEventListener('click', e => e.stopPropagation())
-        const row = h('div', { class: 'wd-listitem wd-li-sel' + (selected ? ' selected' : ''), dataset: { fileId: f.id } },
+        const active = isActiveLibDetail('file', f.id)
+        const row = h('div', { class: 'wd-listitem wd-li-sel' + (selected ? ' selected' : '') + (active ? ' active' : ''), dataset: { fileId: f.id } },
           cb,
-          h('div', { class: 'wd-li-main', onClick: () => openFileModal(f.id) },
+          h('div', { class: 'wd-li-main', onClick: () => openLibDetail('file', f.id) },
             h('div', { class: 't', title: f.relPath || f.name }, f.name),
             f.relPath && f.relPath.includes('/') ? h('div', { class: 'wd-faint', style: { fontSize: '11px', marginTop: '1px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: f.relPath }, f.relPath) : null,
             h('div', { class: 's' },
@@ -5075,7 +5117,7 @@ function draftFingerprint(text) {
       libBarRefresh = null
       search.addEventListener('input', () => { S.ui.refFilter = search.value; renderList() })
       renderList()
-      return h('div', { class: 'wd-left-col', style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } },
+      return h('div', { class: 'wd-left-col' },
         h('div', { class: 'wd-left-tools' },
           search,
           sortSel,
@@ -5106,7 +5148,7 @@ function draftFingerprint(text) {
           ? `Zotero 集合中还没有文献。\n在 Zotero 中给集合「${S.data.project.name}」添加文献后，点击「同步」。`
           : '暂无文献。')
       }
-      return list.map(r => h('div', { class: 'wd-listitem', onClick: () => openRefModal(r.key) },
+      return list.map(r => h('div', { class: 'wd-listitem' + (isActiveLibDetail('ref', r.key) ? ' active' : ''), onClick: () => openLibDetail('ref', r.key) },
         h('div', { class: 't' }, r.title || r.key),
         h('div', { class: 's' },
           h('span', null, `${workers(r).slice(0, 2).join(', ') || '佚名'} · ${fmtRefDate(r.date)}`),
@@ -5229,6 +5271,440 @@ function draftFingerprint(text) {
                 h('div', { class: 'x' }, `${v.writtenCount ?? '—'}/${v.chapterCount ?? '—'} 节有内容 · 点击与当前内容对比 / 恢复`),
               ))
             : h('div', { class: 'wd-empty' }, all.length ? '该筛选条件下没有版本。' : '还没有历史版本。\n每次应用 AI 生成/修订前会自动保存，也可以手动「保存当前版本」。'),
+        ),
+      )
+    }
+
+/* ───────────────────────── render: library detail pane (右侧阅读 / 编辑) ───────────────────────── */
+
+    /*
+     * 资料库两列布局：左列是紧凑的条目列表（几百条笔记也能快速扫读、批量勾选），右列是当前条目的
+     * 阅读 / 编辑区。点列表条目只换右栏内容，不再弹居中模态窗，因此可以快速连续切换条目。
+     * 未保存的笔记草稿放在模块级 libDetailState 里：refreshRegion('lib') 会整体重建列表与详情 DOM，
+     * 草稿必须活在 DOM 之外；切换条目 / 切换页签 / 关闭详情时先自动保存，保存失败则停留在原处。
+     */
+
+    let libDetailState = null   // { kind: 'note', id, isNew, title, tags, content, dirty, error, saving }
+    let libDetailObjUrl = null  // 图片预览的 blob URL（切走 / 关闭时 revoke）
+    let libDetailReqSeq = 0     // 异步加载序号：慢响应回来时若已切到别的条目就丢弃
+
+    function libDetailTabOf(kind) {
+      return kind === 'note' ? 'notes' : kind === 'file' ? 'files' : 'refs'
+    }
+
+    function isActiveLibDetail(kind, id) {
+      const d = S.ui.libDetail
+      return !!(d && d.kind === kind && d.id === id)
+    }
+
+    function releaseLibDetailBlob() {
+      if (libDetailObjUrl) { try { URL.revokeObjectURL(libDetailObjUrl) } catch { /* ignore */ } }
+      libDetailObjUrl = null
+    }
+
+    function resetLibDetail() {
+      libDetailReqSeq++
+      libDetailState = null
+      releaseLibDetailBlob()
+    }
+
+    /** 按 S.ui.libDetail 把笔记编辑态对齐到当前条目（首次打开或状态丢失时从数据重建）。 */
+    function syncLibDetailState() {
+      const d = S.ui.libDetail
+      if (!d) { libDetailState = null; return false }
+      if (d.kind !== 'note') { libDetailState = null; return true }
+      if (libDetailState && libDetailState.kind === 'note' && libDetailState.id === d.id && (d.id || libDetailState.isNew)) return true
+      const n = d.id ? S.data.notes.find(x => x.id === d.id) : null
+      if (d.id && !n) { S.ui.libDetail = null; libDetailState = null; return false }
+      libDetailState = {
+        kind: 'note',
+        id: d.id,
+        isNew: !d.id,
+        title: n ? (n.title || '') : '',
+        tags: n ? (n.tags || []).join(', ') : '',
+        // 列表摘要里的 note.preview 是截断过的，没有全文时宁可留空也不拿它冒充全文。
+        content: n && n.content !== undefined ? n.content : '',
+        dirty: false,
+        error: '',
+        saving: false,
+      }
+      return true
+    }
+
+    function libDetailNoteIsBlank(st) {
+      return st.isNew && !st.title.trim() && !st.content.trim() && !st.tags.trim()
+    }
+
+    /** 保存当前笔记（新建则创建）。返回 false 表示失败，调用方应停留在原处。 */
+    async function saveLibDetailNote({ silent = false } = {}) {
+      const st = libDetailState
+      if (!st || st.kind !== 'note' || !S.data.project) return true
+      if (!st.dirty && !st.isNew) return true
+      if (libDetailNoteIsBlank(st)) return true
+      if (st.saving) return true
+      const payload = {
+        title: st.title.trim() || '未命名笔记',
+        content: st.content,
+        tags: st.tags.split(/[,，]/).map(s => s.trim()).filter(Boolean),
+      }
+      const created = st.isNew
+      st.saving = true
+      st.error = ''
+      try {
+        let note
+        if (created) {
+          const r = await api(`/projects/${S.data.project.id}/notes`, { method: 'POST', body: payload })
+          note = r.note
+          S.data.notes.unshift(note)
+          st.id = note.id
+          st.isNew = false
+          S.ui.libDetail = { kind: 'note', id: note.id }
+        } else {
+          const r = await api(`/projects/${S.data.project.id}/notes/${st.id}`, { method: 'PUT', body: payload })
+          note = r.note
+          const idx = S.data.notes.findIndex(n => n.id === st.id)
+          if (idx >= 0) S.data.notes[idx] = r.note
+          if (S.cache.noteFull && S.cache.noteFull[st.id]) S.cache.noteFull[st.id] = r.note
+        }
+        S.cache.noteFull = S.cache.noteFull || {}
+        S.cache.noteFull[st.id] = note
+        st.dirty = false
+        if (!silent) toast(created ? '笔记已创建' : '笔记已保存')
+        return true
+      } catch (e) {
+        st.error = e && e.message ? e.message : String(e)
+        return false
+      } finally {
+        st.saving = false
+      }
+    }
+
+    /** 切换 / 关闭 / 切页签之前：把未保存的笔记草稿存掉；空白新笔记直接丢弃。 */
+    async function flushLibDetailNote() {
+      if (!libDetailState || libDetailState.kind !== 'note') return true
+      if (!libDetailState.dirty && !libDetailState.isNew) return true
+      if (libDetailNoteIsBlank(libDetailState)) return true
+      const ok = await saveLibDetailNote({ silent: true })
+      if (!ok) toast('当前笔记保存失败，仍停留在这一条：' + (libDetailState.error || ''), 'err')
+      return ok
+    }
+
+    async function openLibDetail(kind, id) {
+      if (!S.data.project) return
+      const targetId = kind === 'note' ? (id || null) : id
+      const cur = S.ui.libDetail
+      if (cur && cur.kind === kind && cur.id === targetId) return
+      if (!(await flushLibDetailNote())) return
+      if (!S.data.project) return
+      const pid = S.data.project.id
+      const seq = ++libDetailReqSeq
+      if (kind === 'note' && targetId) {
+        const n = await ensureNoteFull(targetId)
+        if (!n || seq !== libDetailReqSeq || !S.data.project || S.data.project.id !== pid) return
+      } else if (kind === 'file') {
+        if (!S.data.files.find(f => f.id === targetId)) return
+      } else if (kind === 'ref') {
+        if (!S.data.refs.find(r => r.key === targetId)) return
+      }
+      releaseLibDetailBlob()
+      libDetailState = null
+      S.ui.libDetail = { kind, id: targetId }
+      S.ui.libTab = libDetailTabOf(kind)
+      syncLibDetailState()
+      refreshRegion('lib')
+      if (kind === 'note') focusLibDetailNote(!targetId)
+    }
+
+    async function closeLibDetail() {
+      if (!(await flushLibDetailNote())) return
+      resetLibDetail()
+      S.ui.libDetail = null
+      refreshRegion('lib')
+    }
+
+    async function switchLibTab(k) {
+      if (S.ui.libTab === k) return
+      if (!(await flushLibDetailNote())) return
+      resetLibDetail()
+      S.ui.libDetail = null
+      S.ui.libTab = k
+      saveUiPrefs()
+      refreshRegion('lib')
+    }
+
+    function focusLibDetailNote(focusTitle) {
+      if (!rootEl) return
+      const el = rootEl.querySelector(`[data-focus-key="${focusTitle ? 'lib-detail-title' : 'lib-detail-content'}"]`)
+      if (!el) return
+      try {
+        el.focus({ preventScroll: true })
+        if (focusTitle) el.setSelectionRange(el.value.length, el.value.length)
+        else el.setSelectionRange(0, 0)
+      } catch { /* ignore */ }
+    }
+
+    function renderLibDetail() {
+      if (!syncLibDetailState()) return null
+      const d = S.ui.libDetail
+      if (!d) return null
+      if (d.kind === 'note') return renderNoteDetail()
+      if (d.kind === 'file') return renderFileDetail(d.id)
+      return renderRefDetail(d.id)
+    }
+
+    /* —— 笔记：右侧编辑区 —— */
+
+    function renderNoteDetail() {
+      const st = libDetailState
+      const note = st.id ? S.data.notes.find(n => n.id === st.id) : null
+      const titleInput = h('input', { class: 'wd-input', value: st.title, placeholder: '笔记标题', 'data-focus-key': 'lib-detail-title' })
+      const tagsInput = h('input', { class: 'wd-input', value: st.tags, placeholder: '标签（用逗号分隔，可留空）', 'data-focus-key': 'lib-detail-tags' })
+      const contentArea = h('textarea', { class: 'wd-textarea wd-lib-detail-text', placeholder: 'Markdown 笔记内容…', 'data-focus-key': 'lib-detail-content' })
+      contentArea.value = st.content
+      const sourceHint = h('div', { class: 'wd-form-hint' })
+      if (note && note.source) {
+        const desc = note.source.kind === 'zotero-annotation'
+          ? `来自 Zotero 批注（条目 ${note.source.itemKey}${note.source.page ? '，第 ' + note.source.page + ' 页' : ''}）`
+          : note.source.kind === 'zotero-note' ? `来自 Zotero 笔记（条目 ${note.source.itemKey}）` : ''
+        sourceHint.textContent = desc + (note.edited
+          ? '；你已手动修改过这条笔记，重新导入 Zotero 时会保留你的修改。'
+          : '；手动修改后，重新导入 Zotero 时会保留你的修改。')
+      }
+      const warn = h('div', { class: 'wd-err-text' })
+      if (isNoteTruncated(note)) {
+        warn.textContent = '这条笔记在导入时只拿到一小段内容（可能被截断），内容不完整。可点击「在 Zotero 中打开」查看原文，或重新导入。'
+      }
+      const stateHint = h('span', { class: 'wd-form-hint' })
+      const paintState = () => {
+        if (st.error) { stateHint.className = 'wd-err-text'; stateHint.textContent = st.error; return }
+        stateHint.className = 'wd-form-hint'
+        stateHint.textContent = st.dirty ? '有未保存的修改（切换条目时自动保存）' : ''
+      }
+      paintState()
+      const markDirty = () => {
+        st.title = titleInput.value
+        st.tags = tagsInput.value
+        st.content = contentArea.value
+        if (!st.dirty || st.error) { st.dirty = true; st.error = ''; paintState() }
+      }
+      titleInput.addEventListener('input', markDirty)
+      tagsInput.addEventListener('input', markDirty)
+      contentArea.addEventListener('input', markDirty)
+
+      const saveNow = async () => {
+        const ok = await saveLibDetailNote()
+        if (!ok) {
+          paintState()
+          return
+        }
+        refreshRegion('lib')
+        focusLibDetailNote(false)
+      }
+      const onKey = e => {
+        if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && String(e.key || '').toLowerCase() === 's') {
+          e.preventDefault()
+          e.stopPropagation()
+          saveNow()
+        }
+      }
+      titleInput.addEventListener('keydown', onKey)
+      tagsInput.addEventListener('keydown', onKey)
+      contentArea.addEventListener('keydown', onKey)
+
+      const saveBtn = h('button', { class: 'wd-btn wd-btn-primary' }, st.isNew ? '创建笔记' : '保存')
+      saveBtn.addEventListener('click', saveNow)
+
+      const footer = []
+      if (st.id) {
+        footer.push(h('button', { class: 'wd-btn wd-btn-danger', onClick: async () => {
+          const cur = S.data.notes.find(x => x.id === st.id)
+          if (!cur) return
+          const ok = await confirmDialog({ title: '删除笔记', message: `确定删除笔记「${cur.title}」吗？关联它的章节将自动解除关联。`, confirmText: '删除', danger: true })
+          if (!ok) return
+          try {
+            const r = await api(`/projects/${S.data.project.id}/notes/${st.id}`, { method: 'DELETE' })
+            S.data.notes = S.data.notes.filter(x => x.id !== st.id)
+            if (r && Array.isArray(r.chapters)) { S.data.outline = r.chapters; markOutlineSynced() }
+            if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
+            S.transient.noteSel.delete(st.id)
+            resetLibDetail()
+            S.ui.libDetail = null
+            refreshChapterView()
+            toast('笔记已删除（原数据已备份到项目 .trash 目录）')
+          } catch (e) {
+            st.error = e && e.message ? e.message : String(e)
+            paintState()
+          }
+        } }, '删除'))
+        const zoteroSourced = note && note.source && (note.source.kind === 'zotero-annotation' || note.source.kind === 'zotero-note')
+        footer.push(h('button', { class: 'wd-btn', onClick: () => openExternal('note', st.id) }, ic('external', 13), zoteroSourced ? '在 Zotero 中打开' : '用默认应用打开'))
+      }
+      footer.push(h('span', { class: 'grow' }), stateHint, saveBtn)
+
+      return h('div', { class: 'wd-lib-detail', 'data-detail-kind': 'note' },
+        h('div', { class: 'wd-lib-detail-head' },
+          h('button', { class: 'wd-btn wd-btn-sm wd-lib-detail-back', onClick: () => closeLibDetail() }, ic('right', 12), '列表'),
+          h('div', { class: 'wd-lib-detail-title' }, st.isNew ? '新建笔记' : '编辑笔记'),
+          h('button', { class: 'wd-iconbtn', title: '关闭（Esc）', 'aria-label': '关闭笔记编辑', onClick: () => closeLibDetail() }, ic('close', 14)),
+        ),
+        h('div', { class: 'wd-lib-detail-body col' },
+          h('div', { class: 'wd-form-row' }, h('label', null, '标题'), titleInput),
+          h('div', { class: 'wd-form-row' }, h('label', null, '标签'), tagsInput),
+          h('div', { class: 'wd-form-row wd-lib-detail-grow' }, h('label', null, '内容（Markdown）'), contentArea),
+          warn, sourceHint,
+        ),
+        h('div', { class: 'wd-lib-detail-foot' }, footer),
+      )
+    }
+
+    /* —— 资料：右侧预览 —— */
+
+    function renderFileDetail(fileId) {
+      const file = S.data.files.find(f => f.id === fileId)
+      if (!file) { S.ui.libDetail = null; return null }
+      const body = h('div', { class: 'wd-lib-detail-body col' })
+      const stateHint = h('span', { class: 'wd-form-hint' })
+      const state = { error: '' }
+      const paintState = () => {
+        if (state.error) { stateHint.className = 'wd-err-text'; stateHint.textContent = state.error }
+        else { stateHint.className = 'wd-form-hint'; stateHint.textContent = '' }
+      }
+      const seq = libDetailReqSeq
+      if (file.kind === 'image') {
+        const wrap = h('div', { class: 'wd-mediawrap wd-lib-detail-media' }, '加载图片中…')
+        body.appendChild(wrap)
+        if (libDetailObjUrl) {
+          wrap.innerHTML = ''
+          wrap.appendChild(h('img', { src: libDetailObjUrl, alt: file.name }))
+        } else {
+          api(`/projects/${S.data.project.id}/files/${file.id}/raw`, { raw: true })
+            .then(res => res.blob())
+            .then(blob => {
+              if (seq !== libDetailReqSeq || !isActiveLibDetail('file', file.id)) return
+              releaseLibDetailBlob()
+              libDetailObjUrl = URL.createObjectURL(blob)
+              wrap.innerHTML = ''
+              wrap.appendChild(h('img', { src: libDetailObjUrl, alt: file.name }))
+            })
+            .catch(e => { wrap.textContent = '图片加载失败：' + e.message })
+        }
+      } else if (file.kind === 'audio') {
+        const wrap = h('div', { class: 'wd-mediawrap wd-lib-detail-media' })
+        wrap.appendChild(h('audio', { controls: true, preload: 'metadata', src: fileRawUrl(file) }))
+        body.appendChild(wrap)
+      } else if (file.kind === 'video') {
+        const wrap = h('div', { class: 'wd-mediawrap wd-lib-detail-media' })
+        wrap.appendChild(h('video', { controls: true, preload: 'metadata', src: fileRawUrl(file) }))
+        body.appendChild(wrap)
+      } else if (file.kind === 'pdf') {
+        body.classList.add('wd-no-scroll')
+        body.appendChild(h('iframe', { class: 'wd-pdfwrap wd-pdfwrap-full', src: fileRawUrl(file), title: file.name }))
+        if (file.hasText || file.text) {
+          body.appendChild(h('div', { class: 'wd-form-hint wd-lib-detail-fixed' }, '已提取 PDF 文字，可用于导入章节大纲；如需完整阅读或批注，请点击「用默认应用打开」。'))
+        }
+      } else if (file.kind === 'docx' || file.kind === 'markdown' || file.kind === 'txt' || file.kind === 'doc' || file.hasText || file.text) {
+        const hasText = Boolean(file.hasText || file.text)
+        body.appendChild(h('div', { class: 'wd-form-hint wd-lib-detail-fixed' },
+          hasText ? `已提取的可编辑文字（${fmtSize(file.size)}）—— 可用于导入大纲或复制片段到笔记：` : `文件类型：${kindLabel(file.kind)}（未提取文字，可用默认应用打开查看）`))
+        const cached = S.cache.fileText ? S.cache.fileText[file.id] : undefined
+        const pre = h('pre', { class: 'wd-filepre wd-filepre-full' }, file.text || (cached !== undefined ? (cached || '（无文字内容）') : (hasText ? '加载文字中…' : '（无文字内容）')))
+        body.appendChild(pre)
+        if (!file.text && cached === undefined && hasText) {
+          api(`/projects/${S.data.project.id}/files/${file.id}/text`)
+            .then(r => {
+              const txt = r.text || ''
+              S.cache.fileText = S.cache.fileText || {}
+              S.cache.fileText[file.id] = txt
+              pre.textContent = txt || '（无文字内容）'
+            })
+            .catch(e => { pre.textContent = '读取文字失败：' + e.message })
+        }
+      } else {
+        body.appendChild(h('div', { class: 'wd-form-hint wd-lib-detail-fixed' }, `文件类型：${kindLabel(file.kind)}（${fmtSize(file.size)}），不支持内置预览，请点击「用默认应用打开」查看。`))
+      }
+
+      const canOutline = file.kind === 'docx' || file.kind === 'markdown' || file.kind === 'txt' || (file.kind === 'pdf' && Boolean(file.hasText || file.text))
+      const footer = [
+        h('button', { class: 'wd-btn wd-btn-danger', onClick: async () => {
+          const ok = await confirmDialog({ title: '删除资料', message: `确定删除资料「${file.name}」吗？`, confirmText: '删除', danger: true })
+          if (!ok) return
+          try {
+            const r = await api(`/projects/${S.data.project.id}/files/${file.id}`, { method: 'DELETE' })
+            S.data.files = S.data.files.filter(f => f.id !== file.id)
+            if (r && Array.isArray(r.chapters)) { S.data.outline = r.chapters; markOutlineSynced() }
+            if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
+            S.transient.fileSel.delete(file.id)
+            resetLibDetail()
+            S.ui.libDetail = null
+            refreshChapterView()
+            toast('资料已删除（原文件已备份到项目 .trash 目录）')
+          } catch (e) {
+            state.error = e && e.message ? e.message : String(e)
+            paintState()
+          }
+        } }, '删除'),
+        h('span', { class: 'grow' }),
+        stateHint,
+        canOutline ? h('button', { class: 'wd-btn', onClick: async () => {
+          try {
+            if (!(await flushSave())) { state.error = '当前大纲尚未保存成功，请先处理保存问题'; paintState(); return }
+            const r = await api(`/projects/${S.data.project.id}/outline/import`, { method: 'POST', body: { fileId: file.id, mode: S.data.outline.length ? 'append' : 'replace', baseRevision: S.data.outlineRevision } })
+            S.data.outline = r.chapters
+            markOutlineSynced()
+            if (typeof r.revision === 'number') S.data.outlineRevision = r.revision
+            setSaveState('saved')
+            resetLibDetail()
+            S.ui.libDetail = null
+            refreshChapterView()
+            toast(`已从资料导入 ${r.imported} 个章节`)
+          } catch (e) {
+            state.error = e && e.message ? e.message : String(e)
+            paintState()
+            if (e && e.code === 'OUTLINE_CONFLICT') { try { const latest = await api(`/projects/${S.data.project.id}/outline`); S.data.outline = latest.chapters || []; S.data.outlineRevision = latest.revision || 0; markOutlineSynced(); refreshChapterView() } catch { /* ignore */ } }
+          }
+        } }, '导入为章节大纲') : null,
+        h('button', { class: 'wd-btn', onClick: () => openExternal('file', file.id) }, ic('external', 13), '用默认应用打开'),
+      ]
+
+      return h('div', { class: 'wd-lib-detail', 'data-detail-kind': 'file' },
+        h('div', { class: 'wd-lib-detail-head' },
+          h('button', { class: 'wd-btn wd-btn-sm wd-lib-detail-back', onClick: () => closeLibDetail() }, ic('right', 12), '列表'),
+          h('div', { class: 'wd-lib-detail-title', title: file.relPath || file.name }, file.name),
+          h('button', { class: 'wd-iconbtn', title: '关闭（Esc）', 'aria-label': '关闭资料预览', onClick: () => closeLibDetail() }, ic('close', 14)),
+        ),
+        body,
+        h('div', { class: 'wd-lib-detail-foot' }, footer),
+      )
+    }
+
+    /* —— 文献：右侧详情 —— */
+
+    function renderRefDetail(refKey) {
+      const ref = S.data.refs.find(r => r.key === refKey)
+      if (!ref) { S.ui.libDetail = null; return null }
+      const authors = (ref.creators || []).map(c => (c.lastName && c.firstName ? `${c.lastName} ${c.firstName}` : c.lastName || c.name || c.firstName || '')).filter(Boolean).join('; ')
+      const row = (k, v) => (v ? h('div', { class: 'row' }, h('span', { class: 'k' }, k), String(v)) : null)
+      return h('div', { class: 'wd-lib-detail', 'data-detail-kind': 'ref' },
+        h('div', { class: 'wd-lib-detail-head' },
+          h('button', { class: 'wd-btn wd-btn-sm wd-lib-detail-back', onClick: () => closeLibDetail() }, ic('right', 12), '列表'),
+          h('div', { class: 'wd-lib-detail-title' }, '文献详情'),
+          h('button', { class: 'wd-iconbtn', title: '关闭（Esc）', 'aria-label': '关闭文献详情', onClick: () => closeLibDetail() }, ic('close', 14)),
+        ),
+        h('div', { class: 'wd-lib-detail-body wd-refdetail' },
+          row('标题：', ref.title),
+          row('作者：', authors),
+          row('年份：', fmtRefDate(ref.date)),
+          row('来源：', ref.publication || ref.publisher),
+          row('卷期页：', [ref.volume, ref.issue, ref.pages].filter(Boolean).join(' / ')),
+          row('类型：', refTypeLabel(ref.itemType)),
+          row('DOI：', ref.DOI),
+          row('Zotero 键：', ref.key),
+          row('标签：', (ref.tags || []).join('；')),
+          ref.abstractNote ? h('div', { class: 'row', style: { marginTop: '8px' } }, h('span', { class: 'k' }, '摘要：'), h('div', null, ref.abstractNote)) : null,
+        ),
+        h('div', { class: 'wd-lib-detail-foot' },
+          h('span', { class: 'grow' }),
+          h('button', { class: 'wd-btn wd-btn-primary', onClick: () => openExternal('ref', ref.key) }, ic('external', 13), '在 Zotero 中打开'),
         ),
       )
     }

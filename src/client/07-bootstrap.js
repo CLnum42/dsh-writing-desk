@@ -154,6 +154,8 @@
         S.ui.fileSort = 'name'
         S.transient.fileSel = new Set()
         S.ui.refSort = 'year'
+        S.ui.libDetail = null
+        resetLibDetail()
         S.transient.dragChapterId = null
         loadUiPrefs()
         render()
@@ -168,6 +170,8 @@
     async function backHome() {
       if (!(await flushBeforeLeave())) return
       S.ui.view = 'home'
+      S.ui.libDetail = null
+      resetLibDetail()
       S.data.project = null
       markOutlineSynced()
       S.transient.preview = null

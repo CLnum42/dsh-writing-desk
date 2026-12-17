@@ -46,6 +46,7 @@
         fileSort: 'name',         // 资料库·资料：name | size | updated
         refSort: 'year',          // 资料库·文献：year | yearAsc | title
         versionFilter: 'all',     // 历史版本筛选
+        libDetail: null,          // 资料库右栏正在阅读/编辑的条目：{ kind: 'note'|'file'|'ref', id }
       },
       transient: {
         ready: false,

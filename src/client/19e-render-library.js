@@ -11,17 +11,20 @@
 
     function buildLibraryInner() {
       const tabs = [['notes', '笔记', S.data.notes.length], ['files', '资料', S.data.files.length], ['refs', '文献', S.data.refs.length]]
+      // 右栏：当前条目的阅读 / 编辑区（点列表条目只换右栏，不再弹窗，方便连续切换）
+      const detail = S.ui.libDetail ? renderLibDetail() : null
       return [
         h('div', { class: 'wd-lib-nav' },
           tabs.map(([k, label, n]) => h('button', {
             class: 'wd-lib-tab' + (S.ui.libTab === k ? ' active' : ''),
-            onClick: () => { S.ui.libTab = k; saveUiPrefs(); refreshRegion('lib') },
+            onClick: () => switchLibTab(k),
           }, label, h('span', { class: 'wd-lib-count' }, String(n)))),
           h('span', { class: 'grow' }),
           h('span', { class: 'wd-faint' }, '在这里整理、导入和管理材料；写作时在右侧「本章材料」按章节取用。'),
         ),
-        h('div', { class: 'wd-lib-body' },
+        h('div', { class: 'wd-lib-body' + (detail ? ' has-detail' : '') },
           S.ui.libTab === 'notes' ? renderNotesTab() : S.ui.libTab === 'files' ? renderFilesTab() : renderRefsTab(),
+          detail,
         ),
       ]
     }
@@ -103,13 +106,13 @@
       libBarRefresh = updateBar
       search.addEventListener('input', () => { S.ui.noteFilter = search.value; renderList() })
       renderList()
-      return h('div', { class: 'wd-left-col', style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', position: 'relative' } },
+      return h('div', { class: 'wd-left-col' },
         h('div', { class: 'wd-left-tools' },
           search,
           kindSel,
           sortSel,
           groupBtn,
-          h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openNoteModal(null) }, ic('plus', 13), '新建'),
+          h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openLibDetail('note', null) }, ic('plus', 13), '新建'),
           h('button', { class: 'wd-btn wd-btn-sm', onClick: importZoteroNotes, title: '从 Zotero 导入阅读笔记与批注' }, ic('book', 13), '导入批注'),
         ),
         barHost,
@@ -169,9 +172,10 @@
       const selected = S.transient.noteSel.has(n.id)
       const cb = h('input', { type: 'checkbox', checked: selected, title: '选择' })
       cb.addEventListener('click', e => e.stopPropagation())
-      const row = h('div', { class: 'wd-listitem wd-li-sel' + (selected ? ' selected' : ''), dataset: { noteId: n.id } },
+      const active = isActiveLibDetail('note', n.id)
+      const row = h('div', { class: 'wd-listitem wd-li-sel' + (selected ? ' selected' : '') + (active ? ' active' : ''), dataset: { noteId: n.id } },
         cb,
-        h('div', { class: 'wd-li-main', onClick: () => openNoteModal(n.id) },
+        h('div', { class: 'wd-li-main', onClick: () => openLibDetail('note', n.id) },
           h('div', { class: 't' }, n.title || '未命名笔记'),
           h('div', { class: 's' },
             n.kind === 'zotero-annotation' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 批注')
@@ -245,7 +249,6 @@
         : null
       const wrap = h('div', {
         class: 'wd-left-col wd-dropzone',
-        style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', position: 'relative' },
         onDragover: e => { if (dragHasFiles(e)) { e.preventDefault(); wrap.classList.add('over') } },
         onDragleave: e => { if (!wrap.contains(e.relatedTarget)) wrap.classList.remove('over') },
         onDrop: e => {
@@ -278,9 +281,10 @@
         const selected = S.transient.fileSel.has(f.id)
         const cb = h('input', { type: 'checkbox', checked: selected, title: '选择' })
         cb.addEventListener('click', e => e.stopPropagation())
-        const row = h('div', { class: 'wd-listitem wd-li-sel' + (selected ? ' selected' : ''), dataset: { fileId: f.id } },
+        const active = isActiveLibDetail('file', f.id)
+        const row = h('div', { class: 'wd-listitem wd-li-sel' + (selected ? ' selected' : '') + (active ? ' active' : ''), dataset: { fileId: f.id } },
           cb,
-          h('div', { class: 'wd-li-main', onClick: () => openFileModal(f.id) },
+          h('div', { class: 'wd-li-main', onClick: () => openLibDetail('file', f.id) },
             h('div', { class: 't', title: f.relPath || f.name }, f.name),
             f.relPath && f.relPath.includes('/') ? h('div', { class: 'wd-faint', style: { fontSize: '11px', marginTop: '1px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: f.relPath }, f.relPath) : null,
             h('div', { class: 's' },
@@ -318,7 +322,7 @@
       libBarRefresh = null
       search.addEventListener('input', () => { S.ui.refFilter = search.value; renderList() })
       renderList()
-      return h('div', { class: 'wd-left-col', style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } },
+      return h('div', { class: 'wd-left-col' },
         h('div', { class: 'wd-left-tools' },
           search,
           sortSel,
@@ -349,7 +353,7 @@
           ? `Zotero 集合中还没有文献。\n在 Zotero 中给集合「${S.data.project.name}」添加文献后，点击「同步」。`
           : '暂无文献。')
       }
-      return list.map(r => h('div', { class: 'wd-listitem', onClick: () => openRefModal(r.key) },
+      return list.map(r => h('div', { class: 'wd-listitem' + (isActiveLibDetail('ref', r.key) ? ' active' : ''), onClick: () => openLibDetail('ref', r.key) },
         h('div', { class: 't' }, r.title || r.key),
         h('div', { class: 's' },
           h('span', null, `${workers(r).slice(0, 2).join(', ') || '佚名'} · ${fmtRefDate(r.date)}`),

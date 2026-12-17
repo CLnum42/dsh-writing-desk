@@ -44,6 +44,8 @@
 
     function setMode(mode) {
       if (S.ui.mode === mode) return
+      // 离开资料库前把右栏未保存的笔记草稿存掉（失败会 toast，草稿仍留在内存里，切回来还在）
+      if (S.ui.mode === 'library') flushLibDetailNote()
       S.ui.mode = mode
       saveUiPrefs()
       render()

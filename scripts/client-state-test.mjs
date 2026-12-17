@@ -15,7 +15,7 @@ const dir = path.join(root, 'src', 'client')
 
 const EXPECTED = {
   data: ['health', 'dataDir', 'models', 'zoteroCollections', 'projects', 'project', 'stats', 'refs', 'notes', 'files', 'versions', 'outline', 'outlineRevision'],
-  ui: ['model', 'view', 'mode', 'libTab', 'leftOpen', 'rightOpen', 'focusMode', 'historyOpen', 'matOpen', 'nextStepDismissed', 'selectedChapterId', 'collapsed', 'noteFilter', 'fileFilter', 'refFilter', 'noteKindFilter', 'noteSort', 'noteGroup', 'noteCollapsed', 'fileSort', 'refSort', 'versionFilter'],
+  ui: ['model', 'view', 'mode', 'libTab', 'leftOpen', 'rightOpen', 'focusMode', 'historyOpen', 'matOpen', 'nextStepDismissed', 'selectedChapterId', 'collapsed', 'noteFilter', 'fileFilter', 'refFilter', 'noteKindFilter', 'noteSort', 'noteGroup', 'noteCollapsed', 'fileSort', 'refSort', 'versionFilter', 'libDetail'],
   transient: ['ready', 'initError', 'healthPending', 'loadingProject', 'matPreview', 'caret', 'picker', 'aiInstruction', 'noteSel', 'fileSel', 'dragChapterId', 'preview', 'sel', 'run', 'abort', 'saveState', 'lastSavedAt', 'importProgress', '_importingFiles', '_importingNotes', '_syncingRefs', 'versionPicks'],
   cache: ['fileText', 'noteFull'],
 }
