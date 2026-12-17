@@ -2,6 +2,8 @@
 
     let libListRefresh = null   // 当前资料库列表的局部重绘（由各 tab 渲染时登记）
     let libBarRefresh = null    // 当前批量操作条的局部重绘
+    let noteRowEls = new Map()  // noteId -> { cb, row }（当前笔记列表里已渲染的行，用于就地更新勾选状态）
+    let noteGroupEls = new Map() // 分组名 -> { cb, ids }（当前列表里的分组头复选框）
 
     function renderLibrary() {
       return h('div', { class: 'wd-lib', 'data-region': 'lib' }, buildLibraryInner())
@@ -86,6 +88,8 @@
       const renderList = () => {
         const top = listEl.scrollTop
         listEl.innerHTML = ''
+        noteRowEls = new Map()
+        noteGroupEls = new Map()
         appendChildren(listEl, [buildNoteItems(shown())])
         listEl.scrollTop = top
         if (libBarRefresh) libBarRefresh()
@@ -99,7 +103,7 @@
       libBarRefresh = updateBar
       search.addEventListener('input', () => { S.noteFilter = search.value; renderList() })
       renderList()
-      return h('div', { class: 'wd-left-col', style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } },
+      return h('div', { class: 'wd-left-col', style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', position: 'relative' } },
         h('div', { class: 'wd-left-tools' },
           search,
           kindSel,
@@ -125,13 +129,29 @@
       return h('div', null, [...groups].map(([g, arr]) => noteGroup(g, arr)))
     }
 
+    /** 让分组头复选框跟随组内勾选情况（全选 / 部分 / 未选）。 */
+    function syncGroupCb(label) {
+      const g = noteGroupEls.get(label)
+      if (!g) return
+      const sel = g.ids.filter(id => S.noteSel.has(id)).length
+      g.cb.checked = sel === g.ids.length
+      g.cb.indeterminate = sel > 0 && sel < g.ids.length
+    }
+
     function noteGroup(label, arr) {
       const collapsed = !!S.noteCollapsed[label]
       const ids = arr.map(n => n.id)
       const cb = h('input', { type: 'checkbox', checked: ids.every(id => S.noteSel.has(id)), title: '全选本组' })
+      noteGroupEls.set(label, { cb, ids })
+      cb.indeterminate = ids.some(id => S.noteSel.has(id)) && !cb.checked
       cb.addEventListener('change', () => {
-        for (const id of ids) { if (cb.checked) S.noteSel.add(id); else S.noteSel.delete(id) }
-        if (libListRefresh) libListRefresh()
+        cb.indeterminate = false
+        for (const id of ids) {
+          if (cb.checked) S.noteSel.add(id); else S.noteSel.delete(id)
+          const el = noteRowEls.get(id)
+          if (el) { el.cb.checked = cb.checked; el.row.classList.toggle('selected', cb.checked) }
+        }
+        if (libBarRefresh) libBarRefresh()
       })
       const toggle = () => { S.noteCollapsed[label] = !collapsed; if (libListRefresh) libListRefresh() }
       return h('div', { class: 'wd-lib-group' },
@@ -166,9 +186,11 @@
           h('div', { class: 'x' }, noteText(n).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').slice(0, 90)),
         ),
       )
+      noteRowEls.set(n.id, { cb, row })
       cb.addEventListener('change', () => {
         if (cb.checked) S.noteSel.add(n.id); else S.noteSel.delete(n.id)
         row.classList.toggle('selected', cb.checked)
+        syncGroupCb(materialGroupLabel('note', n))
         if (libBarRefresh) libBarRefresh()
       })
       return row

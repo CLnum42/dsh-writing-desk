@@ -213,7 +213,10 @@
       const flat = flatten(S.outline)
       if (!flat.length) { toast('还没有章节，先在大纲里建立章节', 'warn'); return }
       const selected = new Set()
+      // 默认勾选当前章节：搜索 → 勾选 → 发送到章节… → 回车，四步就能挂上。
+      if (S.selectedChapterId && flat.some(x => x.node.id === S.selectedChapterId)) selected.add(S.selectedChapterId)
       const countEl = h('span', { class: 'wd-faint', style: { fontSize: '11.5px', whiteSpace: 'nowrap' } })
+      let okBtn = null
       const listEl = h('div', { class: 'wd-pick-list wd-scroll' })
       const updateCount = () => { countEl.textContent = `已选 ${selected.size} / ${flat.length} 章` }
       const renderList = () => {
@@ -236,7 +239,7 @@
         title: `把 ${ids.length} 条${isNote ? '笔记' : '资料'}发送到章节`,
         width: 560,
         content: h('div', null,
-          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '可多选章节。只新增关联，不会改动章节已有内容，也不会修改原始材料。'),
+          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '可多选章节，默认选中当前章节，回车即可确定。只新增关联，不会改动章节已有内容，也不会修改原始材料。'),
           h('div', { class: 'wd-pick-tools' },
             h('button', { class: 'wd-btn wd-btn-sm', onClick: () => { for (const x of flat) selected.add(x.node.id); renderList() } }, '全选'),
             h('button', { class: 'wd-btn wd-btn-sm', onClick: () => { selected.clear(); renderList() } }, '清空'),
@@ -246,7 +249,7 @@
         ),
         footer: [
           h('button', { class: 'wd-btn', onClick: () => closeModal() }, '取消'),
-          h('button', { class: 'wd-btn wd-btn-primary', onClick: () => {
+          h('button', { class: 'wd-btn wd-btn-primary', ref: el => { okBtn = el }, onClick: () => {
             let chapters = 0
             let linked = 0
             for (const x of flat) {
@@ -268,6 +271,7 @@
         ],
       })
       renderList()
+      setTimeout(() => { if (okBtn) okBtn.focus() }, 30)
     }
 
     /** 资料库批量删除：逐条走现有删除接口（服务端会把章节里的关联一并解除）。 */

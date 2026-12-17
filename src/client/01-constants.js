@@ -142,8 +142,8 @@
 .wd-listitem.wd-li-sel > input[type=checkbox] { flex: none; margin: 3px 0 0; cursor: pointer; }
 .wd-li-main { flex: 1; min-width: 0; cursor: pointer; }
 .wd-listitem.selected { background: var(--wd-accent-soft); border-color: var(--wd-accent-soft); }
-.wd-batch-host { flex: none; }
-.wd-batchbar { display: flex; align-items: center; gap: 6px; padding: 6px 8px; margin: 0 8px 6px; border-radius: 8px; background: var(--wd-accent-soft); font-size: 12px; }
+.wd-batch-host { position: absolute; left: 8px; right: 8px; bottom: 10px; z-index: 5; pointer-events: none; }
+.wd-batchbar { pointer-events: auto; display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 10px; background: var(--wd-bg); border: 1px solid var(--wd-border); box-shadow: 0 6px 20px rgba(0, 0, 0, .14); font-size: 12px; }
 .wd-batch-count { font-weight: 600; color: var(--wd-accent); white-space: nowrap; }
 .wd-lib-group { margin-bottom: 4px; }
 .wd-lib-grouphead { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 6px; position: sticky; top: 0; background: var(--wd-bg); z-index: 1; }

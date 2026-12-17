@@ -161,8 +161,8 @@ window.__ModuleLoader__.load({
 .wd-listitem.wd-li-sel > input[type=checkbox] { flex: none; margin: 3px 0 0; cursor: pointer; }
 .wd-li-main { flex: 1; min-width: 0; cursor: pointer; }
 .wd-listitem.selected { background: var(--wd-accent-soft); border-color: var(--wd-accent-soft); }
-.wd-batch-host { flex: none; }
-.wd-batchbar { display: flex; align-items: center; gap: 6px; padding: 6px 8px; margin: 0 8px 6px; border-radius: 8px; background: var(--wd-accent-soft); font-size: 12px; }
+.wd-batch-host { position: absolute; left: 8px; right: 8px; bottom: 10px; z-index: 5; pointer-events: none; }
+.wd-batchbar { pointer-events: auto; display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 10px; background: var(--wd-bg); border: 1px solid var(--wd-border); box-shadow: 0 6px 20px rgba(0, 0, 0, .14); font-size: 12px; }
 .wd-batch-count { font-weight: 600; color: var(--wd-accent); white-space: nowrap; }
 .wd-lib-group { margin-bottom: 4px; }
 .wd-lib-grouphead { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 6px; position: sticky; top: 0; background: var(--wd-bg); z-index: 1; }
@@ -2471,7 +2471,10 @@ window.__ModuleLoader__.load({
       const flat = flatten(S.outline)
       if (!flat.length) { toast('还没有章节，先在大纲里建立章节', 'warn'); return }
       const selected = new Set()
+      // 默认勾选当前章节：搜索 → 勾选 → 发送到章节… → 回车，四步就能挂上。
+      if (S.selectedChapterId && flat.some(x => x.node.id === S.selectedChapterId)) selected.add(S.selectedChapterId)
       const countEl = h('span', { class: 'wd-faint', style: { fontSize: '11.5px', whiteSpace: 'nowrap' } })
+      let okBtn = null
       const listEl = h('div', { class: 'wd-pick-list wd-scroll' })
       const updateCount = () => { countEl.textContent = `已选 ${selected.size} / ${flat.length} 章` }
       const renderList = () => {
@@ -2494,7 +2497,7 @@ window.__ModuleLoader__.load({
         title: `把 ${ids.length} 条${isNote ? '笔记' : '资料'}发送到章节`,
         width: 560,
         content: h('div', null,
-          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '可多选章节。只新增关联，不会改动章节已有内容，也不会修改原始材料。'),
+          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '可多选章节，默认选中当前章节，回车即可确定。只新增关联，不会改动章节已有内容，也不会修改原始材料。'),
           h('div', { class: 'wd-pick-tools' },
             h('button', { class: 'wd-btn wd-btn-sm', onClick: () => { for (const x of flat) selected.add(x.node.id); renderList() } }, '全选'),
             h('button', { class: 'wd-btn wd-btn-sm', onClick: () => { selected.clear(); renderList() } }, '清空'),
@@ -2504,7 +2507,7 @@ window.__ModuleLoader__.load({
         ),
         footer: [
           h('button', { class: 'wd-btn', onClick: () => closeModal() }, '取消'),
-          h('button', { class: 'wd-btn wd-btn-primary', onClick: () => {
+          h('button', { class: 'wd-btn wd-btn-primary', ref: el => { okBtn = el }, onClick: () => {
             let chapters = 0
             let linked = 0
             for (const x of flat) {
@@ -2526,6 +2529,7 @@ window.__ModuleLoader__.load({
         ],
       })
       renderList()
+      setTimeout(() => { if (okBtn) okBtn.focus() }, 30)
     }
 
     /** 资料库批量删除：逐条走现有删除接口（服务端会把章节里的关联一并解除）。 */
@@ -4089,6 +4093,8 @@ window.__ModuleLoader__.load({
 
     let libListRefresh = null   // 当前资料库列表的局部重绘（由各 tab 渲染时登记）
     let libBarRefresh = null    // 当前批量操作条的局部重绘
+    let noteRowEls = new Map()  // noteId -> { cb, row }（当前笔记列表里已渲染的行，用于就地更新勾选状态）
+    let noteGroupEls = new Map() // 分组名 -> { cb, ids }（当前列表里的分组头复选框）
 
     function renderLibrary() {
       return h('div', { class: 'wd-lib', 'data-region': 'lib' }, buildLibraryInner())
@@ -4173,6 +4179,8 @@ window.__ModuleLoader__.load({
       const renderList = () => {
         const top = listEl.scrollTop
         listEl.innerHTML = ''
+        noteRowEls = new Map()
+        noteGroupEls = new Map()
         appendChildren(listEl, [buildNoteItems(shown())])
         listEl.scrollTop = top
         if (libBarRefresh) libBarRefresh()
@@ -4186,7 +4194,7 @@ window.__ModuleLoader__.load({
       libBarRefresh = updateBar
       search.addEventListener('input', () => { S.noteFilter = search.value; renderList() })
       renderList()
-      return h('div', { class: 'wd-left-col', style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } },
+      return h('div', { class: 'wd-left-col', style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', position: 'relative' } },
         h('div', { class: 'wd-left-tools' },
           search,
           kindSel,
@@ -4212,13 +4220,29 @@ window.__ModuleLoader__.load({
       return h('div', null, [...groups].map(([g, arr]) => noteGroup(g, arr)))
     }
 
+    /** 让分组头复选框跟随组内勾选情况（全选 / 部分 / 未选）。 */
+    function syncGroupCb(label) {
+      const g = noteGroupEls.get(label)
+      if (!g) return
+      const sel = g.ids.filter(id => S.noteSel.has(id)).length
+      g.cb.checked = sel === g.ids.length
+      g.cb.indeterminate = sel > 0 && sel < g.ids.length
+    }
+
     function noteGroup(label, arr) {
       const collapsed = !!S.noteCollapsed[label]
       const ids = arr.map(n => n.id)
       const cb = h('input', { type: 'checkbox', checked: ids.every(id => S.noteSel.has(id)), title: '全选本组' })
+      noteGroupEls.set(label, { cb, ids })
+      cb.indeterminate = ids.some(id => S.noteSel.has(id)) && !cb.checked
       cb.addEventListener('change', () => {
-        for (const id of ids) { if (cb.checked) S.noteSel.add(id); else S.noteSel.delete(id) }
-        if (libListRefresh) libListRefresh()
+        cb.indeterminate = false
+        for (const id of ids) {
+          if (cb.checked) S.noteSel.add(id); else S.noteSel.delete(id)
+          const el = noteRowEls.get(id)
+          if (el) { el.cb.checked = cb.checked; el.row.classList.toggle('selected', cb.checked) }
+        }
+        if (libBarRefresh) libBarRefresh()
       })
       const toggle = () => { S.noteCollapsed[label] = !collapsed; if (libListRefresh) libListRefresh() }
       return h('div', { class: 'wd-lib-group' },
@@ -4253,9 +4277,11 @@ window.__ModuleLoader__.load({
           h('div', { class: 'x' }, noteText(n).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').slice(0, 90)),
         ),
       )
+      noteRowEls.set(n.id, { cb, row })
       cb.addEventListener('change', () => {
         if (cb.checked) S.noteSel.add(n.id); else S.noteSel.delete(n.id)
         row.classList.toggle('selected', cb.checked)
+        syncGroupCb(materialGroupLabel('note', n))
         if (libBarRefresh) libBarRefresh()
       })
       return row
