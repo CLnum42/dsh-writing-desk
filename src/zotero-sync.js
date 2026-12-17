@@ -1,5 +1,6 @@
 import { genId } from './store.js'
 import { str } from './util.js'
+import { zoteroHtmlToText } from './zotero-html.js'
 
 export function flattenCollections(nodes, parents = [], out = []) {
   for (const c of nodes || []) {
@@ -213,6 +214,8 @@ export async function importZoteroNotes(store, zotero, project, body) {
           draft.truncated = looksTruncated(full)
         }
       }
+      // 重新导入时把 Zotero 笔记 HTML 转成文本 / 轻 Markdown（截断残片不转换，交给修复流程）
+      if (!draft.truncated) draft.content = zoteroHtmlToText(draft.content)
       drafts.push(draft)
     }
   }

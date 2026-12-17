@@ -236,6 +236,24 @@ if (projAfterRestore.project.id !== pid) throw new Error('restored project unrea
 console.log('trash project restore ok')
 // —— Zotero 笔记导入：截断检测 + 预算截断自愈 + 保留手动修改（确定性单测，使用假 zotero，不依赖本机 Zotero） ——
 const { importZoteroNotes, looksTruncated, looksCut, fetchAnnotationById, refetchAnnotation } = await import('../src/zotero-sync.js')
+const { zoteroHtmlToText } = await import('../src/zotero-html.js')
+// Zotero 笔记 HTML → 文本 / 轻 Markdown（只保留文字与结构）
+const sampleHtml = '<div data-citation-items="%5B%7B%22uris%22%3A%5B%22http%3A%2F%2Fzotero.org%2Fitems%2FQV6FTW4B%22%5D%7D%5D" data-schema-version="9"><h1>闵福德：不在乎学术成就</h1>\n<p></p>\n<blockquote>\n<p><span class="highlight" data-annotation="%7B%22pageLabel%22%3A%223%22%7D">“我不在乎<strong>学术成就</strong>。”</span></p>\n<p><span style="color: #B0B0B0">📍 引自：</span><span class="citation" data-citation="%7B%7D">(<span class="citation-item">朱振武 和 闵福德, 2017, p. 3</span>)</span></p>\n</blockquote>\n<p>这段话突出了两个特质：</p>\n<ul><li>其一</li><li>其二</li></ul>\n<p><img alt="" data-attachment-key="YN6TUMI4" data-annotation="%7B%22pageLabel%22%3A%224%22%7D" width="401"><br><span class="citation">(<span class="citation-item">朱振武 和 闵福德, 2017, p. 4</span>)</span></p>\n<p>Referred in <a href="zotero://note/u/UGGPGZWW/?ignore=1&amp;line=47" rel="noopener noreferrer nofollow">第三章 闵福德的多元观念</a> &amp; <a href="https://example.com/a">来源</a></p>\n</div>'
+const converted = zoteroHtmlToText(sampleHtml)
+for (const piece of [
+  '# 闵福德：不在乎学术成就',
+  '> “我不在乎**学术成就**。”',
+  '> 📍 引自：(朱振武 和 闵福德, 2017, p. 3)',
+  '这段话突出了两个特质：',
+  '- 其一\n- 其二',
+  '[图片批注 · p.4]\n(朱振武 和 闵福德, 2017, p. 4)',
+  'Referred in 第三章 闵福德的多元观念 & [来源](https://example.com/a)',
+]) {
+  if (!converted.includes(piece)) throw new Error('zotero html conversion missing: ' + piece + '\n---\n' + converted)
+}
+if (/<[a-zA-Z/!]|data-citation|zotero:\/\//.test(converted)) throw new Error('zotero html conversion left markup behind')
+if (zoteroHtmlToText('普通文本高亮') !== '普通文本高亮') throw new Error('plain text must pass through unchanged')
+if (zoteroHtmlToText('') !== '') throw new Error('empty content must pass through unchanged')
 const { createStore } = await import('../src/store.js')
 if (!looksTruncated('<div data-citation-items="%5B%7B%22uris%22')) throw new Error('truncated fragment not detected')
 if (looksTruncated('<p>完整的笔记内容</p>')) throw new Error('complete html flagged as truncated')
@@ -269,8 +287,10 @@ const imp1 = await importZoteroNotes(unitStore, fakeZotero, unitProject, {})
 if (imp1.added !== 4) throw new Error('unit import added ' + imp1.added)
 const healed = imp1.notes.find(n => n.source.annotationId === 'ANN_CUT')
 if (!healed || healed.truncated !== false || !healed.content.includes('完整内容')) throw new Error('cut note was not repaired by single re-fetch')
+if (healed.content !== '完整内容') throw new Error('repaired note should be stored as converted text, got ' + JSON.stringify(healed.content))
 const stillCut = imp1.notes.find(n => n.source.annotationId === 'ANN_CUT2')
 if (!stillCut || stillCut.truncated !== true) throw new Error('unrepairable note should stay flagged')
+if (!String(stillCut.content).startsWith('<div')) throw new Error('truncated fragment must stay raw for the repair flow')
 const healedText = imp1.notes.find(n => n.source.annotationId === 'ANN_SHORT')
 if (!healedText || healedText.content !== '被预算截断的高亮完整内容') throw new Error('budget-cut highlight was not repaired')
 const listCalls = fakeZotero.calls.filter(c => c.fn === 'getAnnotations')
