@@ -545,6 +545,8 @@ function draftFingerprint(text) {
 .wd-root[data-narrow="2"] .wd-reqrow { flex-direction: column; align-items: stretch; }
 .wd-root[data-narrow="2"] .wd-chapter-head { flex-wrap: wrap; }
 .wd-root[data-narrow="2"] .wd-modal { max-width: calc(100vw - 24px); }
+/* 宿主侧栏收起时面板贴到窗口左缘：左上角是宿主的红绿灯与侧栏/新建会话按钮，顶栏整体下移让位 */
+.wd-root[data-flush] .wd-topbar { padding-top: 54px; }
 
 /* 可访问性：键盘焦点可见、减少动效 */
 .wd-btn:focus-visible, .wd-iconbtn:focus-visible, .wd-seg-btn:focus-visible, .wd-tab:focus-visible, .wd-menu-item:focus-visible, .wd-toast-btn:focus-visible, .wd-toast-close:focus-visible, .wd-rail:focus-visible, .wd-modal .wd-iconbtn:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 1px; }
@@ -5537,7 +5539,14 @@ function draftFingerprint(text) {
     function applyNarrowLayout() {
       const w = (rootEl && rootEl.clientWidth) || window.innerWidth || 0
       const level = w < 900 ? 2 : w < 1120 ? 1 : 0
-      if (rootEl) { if (level) rootEl.setAttribute('data-narrow', String(level)); else rootEl.removeAttribute('data-narrow') }
+      if (rootEl) {
+        if (level) rootEl.setAttribute('data-narrow', String(level)); else rootEl.removeAttribute('data-narrow')
+        // 宿主收起侧栏时，写作台面板贴到窗口左缘：左上角是宿主的红绿灯 + 侧栏开关 / 新建会话按钮，
+        // 顶栏要往下让位，否则「写作台」和项目下拉会和它们叠在一起。
+        let flush = false
+        try { flush = rootEl.getBoundingClientRect().left < 16 } catch { flush = false }
+        if (flush) rootEl.setAttribute('data-flush', '1'); else rootEl.removeAttribute('data-flush')
+      }
       if (!S.data.project) { narrowLevel = -1; return false }
       if (level === narrowLevel) return false
       narrowLevel = level

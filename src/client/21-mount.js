@@ -60,7 +60,14 @@
     function applyNarrowLayout() {
       const w = (rootEl && rootEl.clientWidth) || window.innerWidth || 0
       const level = w < 900 ? 2 : w < 1120 ? 1 : 0
-      if (rootEl) { if (level) rootEl.setAttribute('data-narrow', String(level)); else rootEl.removeAttribute('data-narrow') }
+      if (rootEl) {
+        if (level) rootEl.setAttribute('data-narrow', String(level)); else rootEl.removeAttribute('data-narrow')
+        // 宿主收起侧栏时，写作台面板贴到窗口左缘：左上角是宿主的红绿灯 + 侧栏开关 / 新建会话按钮，
+        // 顶栏要往下让位，否则「写作台」和项目下拉会和它们叠在一起。
+        let flush = false
+        try { flush = rootEl.getBoundingClientRect().left < 16 } catch { flush = false }
+        if (flush) rootEl.setAttribute('data-flush', '1'); else rootEl.removeAttribute('data-flush')
+      }
       if (!S.data.project) { narrowLevel = -1; return false }
       if (level === narrowLevel) return false
       narrowLevel = level
