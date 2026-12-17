@@ -121,7 +121,7 @@
 .wd-dropzone.over .wd-drop-hint { display: flex; }
 
 /* center */
-.wd-center { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.wd-center { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
 .wd-runbar { flex: none; display: flex; align-items: center; gap: 8px; padding: 7px 12px; background: var(--wd-accent-soft); border-bottom: 1px solid var(--wd-border-soft); font-size: 12.5px; }
 .wd-runbar .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-center-body { flex: 1; min-height: 0; display: flex; }
@@ -157,6 +157,27 @@
 .wd-shortcut-row kbd { flex: none; min-width: 124px; font: inherit; font-size: 12px; color: var(--wd-text2); background: var(--wd-bg2); border-radius: 5px; padding: 2px 6px; }
 .wd-node-children { margin-left: 14px; }
 
+/* 速读抽屉：贴着编辑区右侧滑出，只读查阅笔记，不遮暗背景、不挤大纲与本章材料 */
+.wd-peek { position: absolute; top: 0; right: 0; bottom: 0; z-index: 8; display: flex; flex-direction: column; width: clamp(300px, 44%, 440px); max-width: 100%; background: var(--wd-bg); border-left: 1px solid var(--wd-border); box-shadow: -10px 0 28px rgba(0, 0, 0, .12); }
+.wd-peek-head { flex: none; display: flex; align-items: flex-start; gap: 8px; padding: 12px 12px 8px 14px; border-bottom: 1px solid var(--wd-border-soft); }
+.wd-peek-headmain { flex: 1; min-width: 0; }
+.wd-peek-kicker { display: block; font-size: 10.5px; font-weight: 600; letter-spacing: .6px; color: var(--wd-accent); }
+.wd-peek-title { margin-top: 2px; font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--wd-text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.wd-peek-nav { flex: none; display: flex; align-items: center; gap: 2px; }
+.wd-peek-pos { font-size: 11px; color: var(--wd-text3); white-space: nowrap; padding: 0 2px; }
+.wd-peek-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px 18px; font-size: 13.5px; line-height: 1.75; color: var(--wd-text); outline: none; }
+.wd-peek-body::selection, .wd-peek-body *::selection { background: var(--wd-accent-soft); }
+.wd-peek-foot { flex: none; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 8px 12px; border-top: 1px solid var(--wd-border-soft); background: var(--wd-bg1); }
+.wd-mat-row { position: relative; }
+.wd-mat-unlink { position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; opacity: 0; background: var(--wd-bg); }
+.wd-mat-row:hover .wd-mat-unlink, .wd-mat-unlink:focus { opacity: .8; }
+.wd-mat-row:hover .wd-mat-unlink:hover { opacity: 1; }
+.wd-li-link { flex: none; margin-top: 1px; width: 22px; height: 22px; opacity: .35; }
+.wd-listitem:hover .wd-li-link, .wd-li-link:focus, .wd-li-link.linked { opacity: .9; }
+.wd-li-link.linked { color: var(--wd-accent); }
+@media (max-width: 900px) {
+  .wd-peek { width: min(420px, 78%); }
+}
 .wd-editor-wrap { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .wd-editor-empty { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--wd-text3); font-size: 13px; padding: 30px; text-align: center; }
 .wd-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 10px 14px 0; gap: 8px; }

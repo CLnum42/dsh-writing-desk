@@ -173,6 +173,15 @@
       const cb = h('input', { type: 'checkbox', checked: selected, title: '选择' })
       cb.addEventListener('click', e => e.stopPropagation())
       const active = isActiveLibDetail('note', n.id)
+      const linkCh = currentChapterForLink()
+      const linkedHere = !!(linkCh && (linkCh.noteIds || []).includes(n.id))
+      const linkBtn = h('button', {
+        class: 'wd-iconbtn wd-li-link' + (linkedHere ? ' linked' : ''),
+        title: !linkCh ? '先在写作模式选择一个章节' : linkedHere ? `已关联到「${linkCh.title}」（点击取消）` : `加入「${linkCh.title}」的材料（不写入正文）`,
+        'aria-label': linkedHere ? '取消关联当前章节' : '加入当前章节材料',
+        disabled: !linkCh,
+        onClick: e => { e.stopPropagation(); toggleChapterLinkNote(n.id) },
+      }, ic(linkedHere ? 'check' : 'plus', 13))
       const row = h('div', { class: 'wd-listitem wd-li-sel' + (selected ? ' selected' : '') + (active ? ' active' : ''), dataset: { noteId: n.id } },
         cb,
         h('div', { class: 'wd-li-main', onClick: () => openLibDetail('note', n.id) },
@@ -189,6 +198,7 @@
           ),
           h('div', { class: 'x' }, notePlainText(noteText(n)).slice(0, 90)),
         ),
+        linkBtn,
       )
       noteRowEls.set(n.id, { cb, row })
       cb.addEventListener('change', () => {

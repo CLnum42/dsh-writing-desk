@@ -47,6 +47,7 @@
 
     function setMode(mode) {
       if (S.ui.mode === mode) return
+      S.transient.peek = null
       // 离开资料库前把右栏未保存的笔记草稿存掉（失败会 toast，草稿仍留在内存里，切回来还在）
       if (S.ui.mode === 'library') flushLibDetailNote()
       S.ui.mode = mode
@@ -292,7 +293,7 @@
       const showRight = S.ui.rightOpen && !S.ui.focusMode
       return h('div', { class: 'wd-ws' + (S.ui.focusMode ? ' focus' : '') },
         showLeft ? renderOutlinePane() : renderRail('left'),
-        h('div', { class: 'wd-center', 'data-region': 'center' }, renderNextStepBar(), renderRunBar(), renderEditorPane()),
+        h('div', { class: 'wd-center', 'data-region': 'center' }, renderNextStepBar(), renderRunBar(), renderEditorPane(), renderNotePeekDrawer()),
         showRight ? renderMaterialsPane() : renderRail('right'),
         renderHistoryDrawer(),
       )

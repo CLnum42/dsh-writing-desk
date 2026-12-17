@@ -137,6 +137,7 @@
         S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
         S.ui.historyOpen = false
         S.transient.matPreview = null
+        S.transient.peek = null
         S.ui.matOpen = { note: true, file: true, ref: true }
         S.cache.fileText = {}
         S.cache.noteFull = {}
@@ -172,6 +173,7 @@
       S.ui.view = 'home'
       S.ui.libDetail = null
       resetLibDetail()
+      S.transient.peek = null
       S.data.project = null
       markOutlineSynced()
       S.transient.preview = null

@@ -20,6 +20,20 @@
       const mod = e.metaKey || e.ctrlKey
       const key = String(e.key || '').toLowerCase()
 
+      // 速读抽屉：Esc 关闭；焦点不在输入框里时 ↑↓←→ 翻上一条 / 下一条
+      if (S.transient.peek) {
+        if (e.key === 'Escape' && !mod && !e.altKey) { e.preventDefault(); closeNotePeek(); return }
+        if (!mod && !e.altKey && !e.shiftKey && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+          const t = e.target
+          const typing = t && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && !['checkbox', 'radio', 'button'].includes(String(t.type || '').toLowerCase()))) || (t && t.isContentEditable)
+          if (!typing) {
+            e.preventDefault()
+            peekStep((e.key === 'ArrowUp' || e.key === 'ArrowLeft') ? -1 : 1)
+            return
+          }
+        }
+      }
+
       if (mod && !e.altKey && key === 's') {
         e.preventDefault()
         if (e.shiftKey) { await createManualVersion(); return }
@@ -88,6 +102,7 @@
       ['大纲行 ⌥↑ / ⌥↓', '章节上移 / 下移'],
       ['大纲行 ↑ / ↓', '切换章节'],
       ['正文 [[', '搜索并插入文献引用'],
+      ['速读抽屉', 'Esc 关闭；↑ ↓ ← → 翻上一条 / 下一条'],
     ]
 
     function openShortcutsModal() {

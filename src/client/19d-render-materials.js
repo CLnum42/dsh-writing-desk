@@ -93,15 +93,20 @@
           : refAuthorsLine(it)
       const preview = kind === 'note' ? notePlainText(noteText(it)).slice(0, 80)
         : kind === 'ref' ? (it.publication || '') : ''
+      const isNote = kind === 'note'
+      const ch = currentChapterForLink()
+      const noteList = ch ? (ch.noteIds || []).filter(x => S.data.notes.some(n => n.id === x)) : []
       return h('div', { class: 'wd-mat-item' + (expanded ? ' open' : '') },
         h('div', {
-          class: 'wd-mat-row', draggable: 'true', title: '点击展开预览；也可以拖到正文里插入引用/摘录',
-          onClick: () => toggleMatPreview(kind, id),
+          class: 'wd-mat-row' + (isNote ? ' wd-mat-note' : ''), draggable: 'true',
+          title: isNote ? '点击速读全文（不写入正文）；拖到正文里可插入摘录' : '点击展开预览；也可以拖到正文里插入引用/摘录',
+          onClick: () => { if (isNote) openNotePeek(id, noteList); else toggleMatPreview(kind, id) },
           onDragstart: e => startMaterialDrag(e, kind, it),
         },
           h('div', { class: 't' }, title),
           h('div', { class: 's' }, sub),
           preview ? h('div', { class: 'x' }, preview) : null,
+          isNote ? h('button', { class: 'wd-iconbtn wd-mat-unlink', title: '从本章材料中移除', 'aria-label': '从本章材料中移除这条笔记', onClick: e => { e.stopPropagation(); unlinkMaterial('note', id) } }, ic('close', 11)) : null,
         ),
         expanded ? matDetail(kind, it) : null,
       )

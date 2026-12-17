@@ -55,6 +55,7 @@
         healthPending: false,
         loadingProject: false,
         matPreview: null,         // { kind: 'note' | 'file' | 'ref', id }
+        peek: null,               // 写作模式速读抽屉：{ kind: 'note', id, list: [noteId] }（只读查阅，不改稿）
         caret: null,              // { chapterId, start, end } 上次记录的光标位置
         picker: null,             // 输入 [[ 时的引用选择器状态
         aiInstruction: '',        // 生成 / 续写 / 修订共用的内联指令

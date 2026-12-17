@@ -279,6 +279,16 @@
           st.id ? h('button', { class: 'wd-btn wd-btn-danger', onClick: deleteNoteFromDetail }, '删除') : null,
           st.id ? h('button', { class: 'wd-btn', onClick: () => openExternal('note', st.id) }, ic('external', 13), zoteroSourced ? '在 Zotero 中打开' : '用默认应用打开') : null,
           h('span', { class: 'grow' }),
+          st.id ? (() => {
+            const ch = currentChapterForLink()
+            const linked = !!(ch && (ch.noteIds || []).includes(st.id))
+            return h('button', {
+              class: 'wd-btn', disabled: !ch,
+              title: !ch ? '先在写作模式选择一个章节' : linked ? `已关联到「${ch.title}」，点击从本章材料移除` : `加入「${ch.title}」的材料（不写入正文）`,
+              onClick: () => { toggleChapterLinkNote(st.id) },
+            }, ic(linked ? 'check' : 'plus', 13), linked ? '已在本章' : '加入本章')
+          })() : null,
+          st.id ? h('button', { class: 'wd-btn', title: '把摘录插入当前章节正文的光标处（光标不在正文时插到末尾）', onClick: () => insertNoteExcerpt(note || st, undefined) }, ic('note', 13), '插入摘录') : null,
           h('button', { class: 'wd-btn wd-btn-primary', onClick: () => setNoteDetailMode('edit') }, ic('pen', 13), '编辑'),
         ),
       )

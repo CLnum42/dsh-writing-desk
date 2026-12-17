@@ -256,7 +256,7 @@ function draftFingerprint(text) {
 .wd-dropzone.over .wd-drop-hint { display: flex; }
 
 /* center */
-.wd-center { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.wd-center { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
 .wd-runbar { flex: none; display: flex; align-items: center; gap: 8px; padding: 7px 12px; background: var(--wd-accent-soft); border-bottom: 1px solid var(--wd-border-soft); font-size: 12.5px; }
 .wd-runbar .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-center-body { flex: 1; min-height: 0; display: flex; }
@@ -292,6 +292,27 @@ function draftFingerprint(text) {
 .wd-shortcut-row kbd { flex: none; min-width: 124px; font: inherit; font-size: 12px; color: var(--wd-text2); background: var(--wd-bg2); border-radius: 5px; padding: 2px 6px; }
 .wd-node-children { margin-left: 14px; }
 
+/* 速读抽屉：贴着编辑区右侧滑出，只读查阅笔记，不遮暗背景、不挤大纲与本章材料 */
+.wd-peek { position: absolute; top: 0; right: 0; bottom: 0; z-index: 8; display: flex; flex-direction: column; width: clamp(300px, 44%, 440px); max-width: 100%; background: var(--wd-bg); border-left: 1px solid var(--wd-border); box-shadow: -10px 0 28px rgba(0, 0, 0, .12); }
+.wd-peek-head { flex: none; display: flex; align-items: flex-start; gap: 8px; padding: 12px 12px 8px 14px; border-bottom: 1px solid var(--wd-border-soft); }
+.wd-peek-headmain { flex: 1; min-width: 0; }
+.wd-peek-kicker { display: block; font-size: 10.5px; font-weight: 600; letter-spacing: .6px; color: var(--wd-accent); }
+.wd-peek-title { margin-top: 2px; font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--wd-text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.wd-peek-nav { flex: none; display: flex; align-items: center; gap: 2px; }
+.wd-peek-pos { font-size: 11px; color: var(--wd-text3); white-space: nowrap; padding: 0 2px; }
+.wd-peek-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px 18px; font-size: 13.5px; line-height: 1.75; color: var(--wd-text); outline: none; }
+.wd-peek-body::selection, .wd-peek-body *::selection { background: var(--wd-accent-soft); }
+.wd-peek-foot { flex: none; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 8px 12px; border-top: 1px solid var(--wd-border-soft); background: var(--wd-bg1); }
+.wd-mat-row { position: relative; }
+.wd-mat-unlink { position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; opacity: 0; background: var(--wd-bg); }
+.wd-mat-row:hover .wd-mat-unlink, .wd-mat-unlink:focus { opacity: .8; }
+.wd-mat-row:hover .wd-mat-unlink:hover { opacity: 1; }
+.wd-li-link { flex: none; margin-top: 1px; width: 22px; height: 22px; opacity: .35; }
+.wd-listitem:hover .wd-li-link, .wd-li-link:focus, .wd-li-link.linked { opacity: .9; }
+.wd-li-link.linked { color: var(--wd-accent); }
+@media (max-width: 900px) {
+  .wd-peek { width: min(420px, 78%); }
+}
 .wd-editor-wrap { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .wd-editor-empty { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--wd-text3); font-size: 13px; padding: 30px; text-align: center; }
 .wd-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 10px 14px 0; gap: 8px; }
@@ -860,6 +881,7 @@ function draftFingerprint(text) {
         healthPending: false,
         loadingProject: false,
         matPreview: null,         // { kind: 'note' | 'file' | 'ref', id }
+        peek: null,               // 写作模式速读抽屉：{ kind: 'note', id, list: [noteId] }（只读查阅，不改稿）
         caret: null,              // { chapterId, start, end } 上次记录的光标位置
         picker: null,             // 输入 [[ 时的引用选择器状态
         aiInstruction: '',        // 生成 / 续写 / 修订共用的内联指令
@@ -1538,6 +1560,7 @@ function draftFingerprint(text) {
         S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
         S.ui.historyOpen = false
         S.transient.matPreview = null
+        S.transient.peek = null
         S.ui.matOpen = { note: true, file: true, ref: true }
         S.cache.fileText = {}
         S.cache.noteFull = {}
@@ -1573,6 +1596,7 @@ function draftFingerprint(text) {
       S.ui.view = 'home'
       S.ui.libDetail = null
       resetLibDetail()
+      S.transient.peek = null
       S.data.project = null
       markOutlineSynced()
       S.transient.preview = null
@@ -2732,6 +2756,7 @@ function draftFingerprint(text) {
     function selectChapter(chapterId, keepFocusInOutline = false) {
       if (S.ui.selectedChapterId === chapterId) return
       S.ui.selectedChapterId = chapterId
+      S.transient.peek = null
       S.transient.sel = null
       S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
       refreshChapterView()
@@ -2748,6 +2773,7 @@ function draftFingerprint(text) {
       if (id === S.ui.selectedChapterId) { if (keepFocusInOutline) focusOutlineRow(); return }
       expandAncestors(id)
       S.ui.selectedChapterId = id
+      S.transient.peek = null
       S.transient.sel = null
       S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
       refreshChapterView()
@@ -3174,6 +3200,186 @@ function draftFingerprint(text) {
       refreshChapterView()
       if (failed) toast(`已删除 ${done} 条，${failed} 条失败（${lastError}）`, 'warn')
       else toast(`已删除 ${done} 条${label}（原数据已备份到项目 .trash 目录）`)
+    }
+
+/* ───────────────────────── 速读抽屉：在写作窗口里查阅笔记（不关联、不改稿） ───────────────────────── */
+
+    /*
+     * 三个动作分开、各管各的：
+     *   查阅      —— 单击笔记 → 右侧「速读抽屉」（本文件的 peek 状态），只读，不写正文也不改关联
+     *   挂到本章  —— toggleChapterLinkNote：只进「本章材料」，正文一个字不动
+     *   写入正文  —— insertNoteExcerpt：在光标处（或正文末尾）插入摘录块；速读里选中文字则只插选中的那段
+     */
+
+    function currentChapterForLink() {
+      const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
+      return hit ? hit.node : null
+    }
+
+    /** 打开速读抽屉；listIds 是「上一条 / 下一条」的翻阅顺序（缺省为资料库完整笔记列表）。 */
+    function openNotePeek(noteId, listIds) {
+      const n = S.data.notes.find(x => x.id === noteId)
+      if (!n) { toast('笔记不存在或已被删除', 'warn'); return }
+      const list = (Array.isArray(listIds) && listIds.length ? listIds : S.data.notes.map(x => x.id))
+        .filter(id => S.data.notes.some(x => x.id === id))
+      if (!list.includes(noteId)) list.unshift(noteId)
+      S.transient.peek = { kind: 'note', id: noteId, list }
+      if (n.content === undefined) {
+        ensureNoteFull(noteId).then(() => {
+          if (S.transient.peek && S.transient.peek.kind === 'note' && S.transient.peek.id === noteId) refreshRegion('center')
+        })
+      }
+      refreshRegion('center')
+    }
+
+    function closeNotePeek() {
+      if (!S.transient.peek) return
+      S.transient.peek = null
+      refreshRegion('center')
+    }
+
+    function peekStep(dir) {
+      const pk = S.transient.peek
+      if (!pk || pk.kind !== 'note') return
+      const list = pk.list || []
+      if (list.length < 2) return
+      const i = list.indexOf(pk.id)
+      const j = (i < 0 ? 0 : i + dir + list.length) % list.length
+      if (list[j] === pk.id) return
+      openNotePeek(list[j], list)
+    }
+
+    /** 把笔记挂到 / 移出当前章节的「本章材料」。只改关联，不碰正文。返回操作后是否已关联。 */
+    function toggleChapterLinkNote(noteId) {
+      const ch = currentChapterForLink()
+      if (!ch) { toast('请先在左侧大纲选择一个章节', 'warn'); return false }
+      const ids = ch.noteIds || []
+      const had = ids.includes(noteId)
+      ch.noteIds = had ? ids.filter(x => x !== noteId) : [...ids, noteId]
+      scheduleSave()
+      refreshChapterView()
+      toast(had ? `已从「${ch.title}」的材料中移除` : `已加入「${ch.title}」的材料（不写入正文）`)
+      return !had
+    }
+
+    /** 摘录块文本。pickedText 有值时只摘选中的那段（多行每行都加引用前缀）。 */
+    function noteExcerptText(note, pickedText) {
+      let body
+      if (pickedText !== undefined && pickedText !== null) {
+        body = String(pickedText).replace(/\r\n/g, '\n').trim().split('\n').map(l => l.trim()).filter(Boolean).join('\n> ')
+      } else {
+        body = notePlainText(noteText(note)).slice(0, 200)
+      }
+      return `\n> 【摘录 · ${note.title || '笔记'}】\n> ${body || '（空）'}\n\n`
+    }
+
+    /** 在正文光标处插入摘录；正文没有焦点 / 没有记录光标时插到本章末尾。 */
+    function insertNoteExcerpt(note, pickedText) {
+      const ch = currentChapterForLink()
+      if (!ch) { toast('请先在左侧大纲选择一个章节', 'warn'); return }
+      const text = noteExcerptText(note, pickedText)
+      const ta = document.querySelector('.wd-draft')
+      const cur = String(ch.draft || '')
+      const focused = ta && document.activeElement === ta
+      let pos
+      let appended = false
+      if (focused) pos = ta.selectionStart
+      else if (S.transient.caret && S.transient.caret.chapterId === ch.id) pos = Math.min(S.transient.caret.start, cur.length)
+      else { pos = cur.length; appended = true }
+      ch.draft = cur.slice(0, pos) + text + cur.slice(pos)
+      scheduleSave()
+      refreshChapterView()
+      const ta2 = document.querySelector('.wd-draft')
+      const caret = pos + text.length
+      if (ta2) {
+        ta2.focus()
+        ta2.setSelectionRange(caret, caret)
+        S.transient.caret = { chapterId: ch.id, start: caret, end: caret }
+      }
+      toast(pickedText ? '已插入选中的文字' : (appended ? '已把摘录插到正文末尾' : '已插入摘录'))
+    }
+
+    /** 速读正文里当前选中的文字（不在速读正文里选的就不算）。 */
+    function peekSelectionText() {
+      const box = rootEl && rootEl.querySelector('.wd-peek-body')
+      if (!box) return ''
+      const sel = window.getSelection && window.getSelection()
+      if (!sel || sel.isCollapsed || !sel.rangeCount) return ''
+      const range = sel.getRangeAt(0)
+      if (!box.contains(range.commonAncestorContainer)) return ''
+      return String(sel.toString() || '').trim()
+    }
+
+    function renderNotePeekDrawer() {
+      const pk = S.transient.peek
+      if (!pk || pk.kind !== 'note' || S.ui.mode !== 'write' || !S.data.project) return null
+      const note = S.data.notes.find(x => x.id === pk.id)
+      if (!note) return null
+      const list = pk.list || []
+      const idx = list.indexOf(pk.id)
+      const multi = list.length > 1
+      const ch = currentChapterForLink()
+      const linked = !!(ch && (ch.noteIds || []).includes(note.id))
+
+      const bodyBox = h('div', { class: 'wd-peek-body wd-scroll', 'data-scroll-key': 'peek:' + note.id, tabindex: '0' })
+      bodyBox.appendChild(noteReadMeta(note))
+      if (isNoteTruncated(note)) {
+        bodyBox.appendChild(h('div', { class: 'wd-err-text', style: { margin: '0 0 10px' } }, '这条笔记在导入时只拿到一小段内容（可能被截断），内容不完整。可点「在 Zotero 中打开」查看原文，或重新导入。'))
+      }
+      if (note.content === undefined) bodyBox.appendChild(h('div', { class: 'wd-empty' }, '正在读取全文…'))
+      else bodyBox.appendChild(buildNoteRendered(note.content))
+      const srcHint = noteSourceHint(note)
+      if (srcHint) bodyBox.appendChild(h('div', { class: 'wd-form-hint', style: { marginTop: '14px' } }, srcHint))
+
+      const insLabel = h('span', null, '插入摘录')
+      const insBtn = h('button', {
+        class: 'wd-btn wd-btn-sm',
+        title: '插入到当前章节正文的光标处（光标不在正文时插到末尾）。在速读里选中一段文字后，只插入选中的那段。',
+        onClick: () => {
+          const picked = peekSelectionText()
+          insertNoteExcerpt(note, picked || undefined)
+        },
+      }, ic('note', 12), insLabel)
+      // 点按钮时不抢走速读正文里的文字选区（否则选中的那段会先被折叠，读不到）
+      insBtn.addEventListener('mousedown', e => e.preventDefault())
+      const syncInsLabel = () => {
+        if (!insBtn.isConnected) return
+        const picked = peekSelectionText()
+        insLabel.textContent = picked ? '插入选中的文字' : '插入摘录'
+        insBtn.classList.toggle('wd-btn-primary', !!picked)
+      }
+      for (const ev of ['mouseup', 'keyup', 'touchend']) bodyBox.addEventListener(ev, () => setTimeout(syncInsLabel, 0))
+      bodyBox.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); closeNotePeek() } })
+
+      const linkBtn = h('button', {
+        class: 'wd-btn wd-btn-sm' + (linked ? ' wd-btn-primary' : ''),
+        disabled: !ch,
+        title: !ch ? '先在左侧大纲选择一个章节' : linked ? `已关联到「${ch.title}」，点击从本章材料移除` : `加入「${ch.title}」的材料（不写入正文）`,
+        onClick: () => toggleChapterLinkNote(note.id),
+      }, ic(linked ? 'check' : 'plus', 12), linked ? '已在本章' : '加入本章')
+
+      const head = h('div', { class: 'wd-peek-head' },
+        h('div', { class: 'wd-peek-headmain' },
+          h('span', { class: 'wd-peek-kicker' }, '速读'),
+          h('div', { class: 'wd-peek-title', title: note.title || '未命名笔记' }, note.title || '未命名笔记'),
+        ),
+        h('div', { class: 'wd-peek-nav' },
+          multi ? h('button', { class: 'wd-iconbtn', title: '上一条（↑ / ←）', 'aria-label': '上一条笔记', onClick: () => peekStep(-1) }, ic('up', 13)) : null,
+          multi ? h('span', { class: 'wd-peek-pos' }, `${idx < 0 ? 1 : idx + 1} / ${list.length}`) : null,
+          multi ? h('button', { class: 'wd-iconbtn', title: '下一条（↓ / →）', 'aria-label': '下一条笔记', onClick: () => peekStep(1) }, ic('down', 13)) : null,
+          h('button', { class: 'wd-iconbtn', title: '关闭（Esc）', 'aria-label': '关闭速读', onClick: closeNotePeek }, ic('close', 13)),
+        ),
+      )
+
+      const foot = h('div', { class: 'wd-peek-foot' },
+        linkBtn,
+        insBtn,
+        h('span', { class: 'grow' }),
+        note.source ? h('button', { class: 'wd-btn wd-btn-sm', title: '在 Zotero 中打开这条笔记的来源', onClick: () => openExternal('note', note.id) }, ic('external', 12)) : null,
+        h('button', { class: 'wd-btn wd-btn-sm', title: '切到资料库阅读 / 编辑这条笔记', onClick: () => { closeNotePeek(); openNoteModal(note.id) } }, ic('pen', 12), '编辑'),
+      )
+
+      return h('aside', { class: 'wd-peek', role: 'complementary', 'aria-label': '速读抽屉' }, head, bodyBox, foot)
     }
 
     /* ───────────────────────── actions: AI generate / continue / revise / polish ───────────────────────── */
@@ -4084,6 +4290,7 @@ function draftFingerprint(text) {
 
     function setMode(mode) {
       if (S.ui.mode === mode) return
+      S.transient.peek = null
       // 离开资料库前把右栏未保存的笔记草稿存掉（失败会 toast，草稿仍留在内存里，切回来还在）
       if (S.ui.mode === 'library') flushLibDetailNote()
       S.ui.mode = mode
@@ -4329,7 +4536,7 @@ function draftFingerprint(text) {
       const showRight = S.ui.rightOpen && !S.ui.focusMode
       return h('div', { class: 'wd-ws' + (S.ui.focusMode ? ' focus' : '') },
         showLeft ? renderOutlinePane() : renderRail('left'),
-        h('div', { class: 'wd-center', 'data-region': 'center' }, renderNextStepBar(), renderRunBar(), renderEditorPane()),
+        h('div', { class: 'wd-center', 'data-region': 'center' }, renderNextStepBar(), renderRunBar(), renderEditorPane(), renderNotePeekDrawer()),
         showRight ? renderMaterialsPane() : renderRail('right'),
         renderHistoryDrawer(),
       )
@@ -5035,15 +5242,20 @@ function draftFingerprint(text) {
           : refAuthorsLine(it)
       const preview = kind === 'note' ? notePlainText(noteText(it)).slice(0, 80)
         : kind === 'ref' ? (it.publication || '') : ''
+      const isNote = kind === 'note'
+      const ch = currentChapterForLink()
+      const noteList = ch ? (ch.noteIds || []).filter(x => S.data.notes.some(n => n.id === x)) : []
       return h('div', { class: 'wd-mat-item' + (expanded ? ' open' : '') },
         h('div', {
-          class: 'wd-mat-row', draggable: 'true', title: '点击展开预览；也可以拖到正文里插入引用/摘录',
-          onClick: () => toggleMatPreview(kind, id),
+          class: 'wd-mat-row' + (isNote ? ' wd-mat-note' : ''), draggable: 'true',
+          title: isNote ? '点击速读全文（不写入正文）；拖到正文里可插入摘录' : '点击展开预览；也可以拖到正文里插入引用/摘录',
+          onClick: () => { if (isNote) openNotePeek(id, noteList); else toggleMatPreview(kind, id) },
           onDragstart: e => startMaterialDrag(e, kind, it),
         },
           h('div', { class: 't' }, title),
           h('div', { class: 's' }, sub),
           preview ? h('div', { class: 'x' }, preview) : null,
+          isNote ? h('button', { class: 'wd-iconbtn wd-mat-unlink', title: '从本章材料中移除', 'aria-label': '从本章材料中移除这条笔记', onClick: e => { e.stopPropagation(); unlinkMaterial('note', id) } }, ic('close', 11)) : null,
         ),
         expanded ? matDetail(kind, it) : null,
       )
@@ -5279,6 +5491,15 @@ function draftFingerprint(text) {
       const cb = h('input', { type: 'checkbox', checked: selected, title: '选择' })
       cb.addEventListener('click', e => e.stopPropagation())
       const active = isActiveLibDetail('note', n.id)
+      const linkCh = currentChapterForLink()
+      const linkedHere = !!(linkCh && (linkCh.noteIds || []).includes(n.id))
+      const linkBtn = h('button', {
+        class: 'wd-iconbtn wd-li-link' + (linkedHere ? ' linked' : ''),
+        title: !linkCh ? '先在写作模式选择一个章节' : linkedHere ? `已关联到「${linkCh.title}」（点击取消）` : `加入「${linkCh.title}」的材料（不写入正文）`,
+        'aria-label': linkedHere ? '取消关联当前章节' : '加入当前章节材料',
+        disabled: !linkCh,
+        onClick: e => { e.stopPropagation(); toggleChapterLinkNote(n.id) },
+      }, ic(linkedHere ? 'check' : 'plus', 13))
       const row = h('div', { class: 'wd-listitem wd-li-sel' + (selected ? ' selected' : '') + (active ? ' active' : ''), dataset: { noteId: n.id } },
         cb,
         h('div', { class: 'wd-li-main', onClick: () => openLibDetail('note', n.id) },
@@ -5295,6 +5516,7 @@ function draftFingerprint(text) {
           ),
           h('div', { class: 'x' }, notePlainText(noteText(n)).slice(0, 90)),
         ),
+        linkBtn,
       )
       noteRowEls.set(n.id, { cb, row })
       cb.addEventListener('change', () => {
@@ -5867,6 +6089,16 @@ function draftFingerprint(text) {
           st.id ? h('button', { class: 'wd-btn wd-btn-danger', onClick: deleteNoteFromDetail }, '删除') : null,
           st.id ? h('button', { class: 'wd-btn', onClick: () => openExternal('note', st.id) }, ic('external', 13), zoteroSourced ? '在 Zotero 中打开' : '用默认应用打开') : null,
           h('span', { class: 'grow' }),
+          st.id ? (() => {
+            const ch = currentChapterForLink()
+            const linked = !!(ch && (ch.noteIds || []).includes(st.id))
+            return h('button', {
+              class: 'wd-btn', disabled: !ch,
+              title: !ch ? '先在写作模式选择一个章节' : linked ? `已关联到「${ch.title}」，点击从本章材料移除` : `加入「${ch.title}」的材料（不写入正文）`,
+              onClick: () => { toggleChapterLinkNote(st.id) },
+            }, ic(linked ? 'check' : 'plus', 13), linked ? '已在本章' : '加入本章')
+          })() : null,
+          st.id ? h('button', { class: 'wd-btn', title: '把摘录插入当前章节正文的光标处（光标不在正文时插到末尾）', onClick: () => insertNoteExcerpt(note || st, undefined) }, ic('note', 13), '插入摘录') : null,
           h('button', { class: 'wd-btn wd-btn-primary', onClick: () => setNoteDetailMode('edit') }, ic('pen', 13), '编辑'),
         ),
       )
@@ -6152,7 +6384,7 @@ function draftFingerprint(text) {
       lib: () => buildLibraryInner(),
       outline: () => buildOutlineRegion(),
       materials: () => buildMaterialsBody(),
-      center: () => [renderNextStepBar(), renderRunBar(), renderEditorPane()],
+      center: () => [renderNextStepBar(), renderRunBar(), renderEditorPane(), renderNotePeekDrawer()],
       history: () => renderVersionsTab(),
     }
 
@@ -6268,6 +6500,20 @@ function draftFingerprint(text) {
       const mod = e.metaKey || e.ctrlKey
       const key = String(e.key || '').toLowerCase()
 
+      // 速读抽屉：Esc 关闭；焦点不在输入框里时 ↑↓←→ 翻上一条 / 下一条
+      if (S.transient.peek) {
+        if (e.key === 'Escape' && !mod && !e.altKey) { e.preventDefault(); closeNotePeek(); return }
+        if (!mod && !e.altKey && !e.shiftKey && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+          const t = e.target
+          const typing = t && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && !['checkbox', 'radio', 'button'].includes(String(t.type || '').toLowerCase()))) || (t && t.isContentEditable)
+          if (!typing) {
+            e.preventDefault()
+            peekStep((e.key === 'ArrowUp' || e.key === 'ArrowLeft') ? -1 : 1)
+            return
+          }
+        }
+      }
+
       if (mod && !e.altKey && key === 's') {
         e.preventDefault()
         if (e.shiftKey) { await createManualVersion(); return }
@@ -6336,6 +6582,7 @@ function draftFingerprint(text) {
       ['大纲行 ⌥↑ / ⌥↓', '章节上移 / 下移'],
       ['大纲行 ↑ / ↓', '切换章节'],
       ['正文 [[', '搜索并插入文献引用'],
+      ['速读抽屉', 'Esc 关闭；↑ ↓ ← → 翻上一条 / 下一条'],
     ]
 
     function openShortcutsModal() {

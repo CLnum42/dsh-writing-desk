@@ -45,7 +45,7 @@
       lib: () => buildLibraryInner(),
       outline: () => buildOutlineRegion(),
       materials: () => buildMaterialsBody(),
-      center: () => [renderNextStepBar(), renderRunBar(), renderEditorPane()],
+      center: () => [renderNextStepBar(), renderRunBar(), renderEditorPane(), renderNotePeekDrawer()],
       history: () => renderVersionsTab(),
     }
 
