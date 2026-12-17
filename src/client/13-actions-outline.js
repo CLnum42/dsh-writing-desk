@@ -84,6 +84,7 @@
       showModal({
         title: '导入大纲',
         width: 620,
+        guard: true,
         content: h('div', null,
           h('div', { class: 'wd-form-row' }, h('label', null, 'Markdown 标题文本'), ta,
             h('div', { class: 'wd-form-hint' }, '以「# 」开头的行会生成对应层级的章节。Word 文档需在 Word 中应用「标题 1/2/3」样式后上传，再在这里选择该文件。')),

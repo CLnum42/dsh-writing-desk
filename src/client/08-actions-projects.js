@@ -56,6 +56,7 @@
       showModal({
         title: '新建写作项目',
         width: 540,
+        guard: true,
         content: h('div', null,
           h('div', { class: 'wd-form-row' },
             h('label', null, '项目名称'),
@@ -118,6 +119,7 @@
       showModal({
         title: '项目设置',
         width: 520,
+        guard: true,
         content: h('div', null,
           h('div', { class: 'wd-form-row' }, h('label', null, '项目名称'), nameInput),
           h('div', { class: 'wd-form-row' }, h('label', null, '默认引用样式'), styleSel),
@@ -133,7 +135,7 @@
             if (!ok) return
             try {
               await api(`/projects/${S.project.id}`, { method: 'DELETE' })
-              closeModal(true)
+              closeAllModals()
               backHome()
               toast('项目已删除')
             } catch (e) { status.textContent = e.message; status.className = 'wd-err-text' }

@@ -138,7 +138,7 @@ window.__ModuleLoader__.load({
 .wd-card-title { font-size: 15px; font-weight: 600; line-height: 1.4; word-break: break-word; }
 .wd-card-meta { display: flex; flex-wrap: wrap; gap: 6px; color: var(--wd-text2); font-size: 12px; }
 .wd-card-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; color: var(--wd-text3); font-size: 11.5px; }
-.wd-empty { padding: 26px 14px; text-align: center; color: var(--wd-text3); font-size: 12.5px; }
+.wd-empty { padding: 26px 14px; text-align: center; color: var(--wd-text3); font-size: 12.5px; white-space: pre-line; }
 
 /* workspace */
 .wd-ws { flex: 1; min-height: 0; display: flex; }
@@ -285,7 +285,7 @@ window.__ModuleLoader__.load({
 
 /* toast */
 .wd-toasts { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 10080; display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; }
-.wd-toast { background: rgba(20, 24, 31, .92); color: #fff; padding: 7px 14px; border-radius: 8px; font-size: 12.5px; box-shadow: 0 6px 22px rgba(0,0,0,.22); max-width: 70vw; white-space: pre-wrap; }
+.wd-toast { background: rgba(20, 24, 31, .92); color: #fff; padding: 7px 14px; border-radius: 8px; font-size: 12.5px; box-shadow: 0 6px 22px rgba(0,0,0,.22); max-width: 70vw; white-space: pre-wrap; pointer-events: auto; cursor: pointer; }
 .wd-toast.err { background: rgba(170, 26, 36, .95); }
 .wd-toast.warn { background: rgba(150, 92, 0, .95); }
 .wd-loading { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--wd-text3); gap: 8px; }
@@ -489,8 +489,7 @@ window.__ModuleLoader__.load({
     let saveInFlight = false
     let saveDirty = false
     let toastTimer = null
-    let modalEl = null
-    let modalEscHandler = null
+    const modalStack = []
     const els = {}
 
     function modelValue(m) {
@@ -513,57 +512,123 @@ window.__ModuleLoader__.load({
         host = h('div', { id: 'wd-toasts', class: 'wd-toasts' })
         document.body.appendChild(host)
       }
-      const t = h('div', { class: 'wd-toast ' + kind }, String(message || ''))
+      const t = h('div', { class: 'wd-toast ' + kind, title: '点击关闭' }, String(message || ''))
+      t.addEventListener('click', () => t.remove())
       host.appendChild(t)
-      setTimeout(() => t.remove(), kind === 'err' ? 5200 : 3200)
+      while (host.children.length > 4) host.firstElementChild.remove()
+      setTimeout(() => t.remove(), kind === 'err' ? 6500 : 3800)
     }
 
-    /* ───────────────────────── modal system ───────────────────────── */
+    /* ───────────────────────── modal system (stackable, with unsaved-input guard) ───────────────────────── */
 
-    function showModal({ title, content, footer, width = 640, onClose }) {
-      closeModal(true)
+    const FOCUSABLE_SEL = 'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
+
+    function topModal() {
+      return modalStack.length ? modalStack[modalStack.length - 1] : null
+    }
+
+    function popModal(m, silent = false) {
+      const idx = modalStack.indexOf(m)
+      if (idx < 0) return
+      modalStack.splice(idx, 1)
+      document.removeEventListener('keydown', m.keyHandler, true)
+      m.overlay.remove()
+      if (m.prevFocus && document.contains(m.prevFocus)) {
+        try { m.prevFocus.focus({ preventScroll: true }) } catch { /* ignore */ }
+      }
+      if (!silent && typeof m.onClose === 'function') m.onClose()
+    }
+
+    function closeAllModals() {
+      while (modalStack.length) popModal(modalStack[modalStack.length - 1], true)
+    }
+
+    /** Close the top modal. `silent` skips the unsaved-input guard and the onClose callback. */
+    function closeModal(silent = false) {
+      const m = topModal()
+      if (!m) return
+      if (!silent && m.guard && m.dirty) {
+        confirmDialog({
+          title: '放弃未保存的修改？',
+          message: '当前内容尚未保存，关闭后会丢失。',
+          confirmText: '放弃修改',
+          cancelText: '继续编辑',
+          danger: true,
+        }).then(ok => { if (ok && modalStack.includes(m)) popModal(m) })
+        return
+      }
+      popModal(m, silent)
+    }
+
+    /**
+     * Open a modal on top of any existing ones.
+     * `guard: true` asks for confirmation before closing when the user has typed/changed something.
+     */
+    function showModal({ title, content, footer, width = 640, onClose, guard = false }) {
       const overlay = h('div', {
         class: 'wd-overlay',
+        style: { zIndex: String(10050 + modalStack.length * 2) },
         onMousedown: e => { if (e.target === overlay) closeModal() },
       },
-        h('div', { class: 'wd-modal', style: { width: width + 'px' } },
+        h('div', { class: 'wd-modal', role: 'dialog', 'aria-modal': 'true', style: { width: width + 'px' } },
           h('div', { class: 'wd-modal-head' },
             h('div', { class: 'wd-modal-title' }, title),
-            h('button', { class: 'wd-iconbtn', html: ICONS.close, title: '关闭', onClick: () => closeModal() }),
+            h('button', { class: 'wd-iconbtn', html: ICONS.close, title: '关闭', 'aria-label': '关闭', onClick: () => closeModal() }),
           ),
           h('div', { class: 'wd-modal-body' }, content),
           footer ? h('div', { class: 'wd-modal-foot' }, footer) : null,
         ),
       )
+      const entry = { overlay, onClose, guard, dirty: false, keyHandler: null, prevFocus: document.activeElement }
+      entry.keyHandler = e => {
+        if (topModal() !== entry) return
+        if (e.key === 'Escape') {
+          e.stopPropagation()
+          e.preventDefault()
+          closeModal()
+          return
+        }
+        if (e.key !== 'Tab') return
+        const focusables = [...overlay.querySelectorAll(FOCUSABLE_SEL)].filter(el => el.offsetParent !== null)
+        if (!focusables.length) return
+        const first = focusables[0]
+        const last = focusables[focusables.length - 1]
+        if (e.shiftKey && (document.activeElement === first || !overlay.contains(document.activeElement))) {
+          e.preventDefault()
+          last.focus()
+        } else if (!e.shiftKey && (document.activeElement === last || !overlay.contains(document.activeElement))) {
+          e.preventDefault()
+          first.focus()
+        }
+      }
+      if (guard) {
+        const mark = e => {
+          const t = e.target
+          if (t && t.closest && t.closest('.wd-modal-body') && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) entry.dirty = true
+        }
+        overlay.addEventListener('input', mark, true)
+        overlay.addEventListener('change', mark, true)
+      }
       document.body.appendChild(overlay)
-      modalEl = { overlay, onClose }
-      modalEscHandler = e => { if (e.key === 'Escape') { e.stopPropagation(); closeModal() } }
-      document.addEventListener('keydown', modalEscHandler, true)
+      modalStack.push(entry)
+      document.addEventListener('keydown', entry.keyHandler, true)
       return overlay
-    }
-
-    function closeModal(silent = false) {
-      if (!modalEl) return
-      const m = modalEl
-      modalEl = null
-      if (modalEscHandler) { document.removeEventListener('keydown', modalEscHandler, true); modalEscHandler = null }
-      m.overlay.remove()
-      if (!silent && typeof m.onClose === 'function') m.onClose()
     }
 
     function confirmDialog({ title, message, confirmText = '确定', cancelText = '取消', danger = false }) {
       return new Promise(resolve => {
         let settled = false
-        const finish = v => {
+        // `close` is false when the dialog was already popped by Esc / overlay click (onClose path).
+        const finish = (v, close = true) => {
           if (settled) return
           settled = true
-          closeModal(true)
+          if (close) closeModal(true)
           resolve(v)
         }
         showModal({
           title,
           width: 440,
-          onClose: () => finish(false),
+          onClose: () => finish(false, false),
           content: h('div', { class: 'wd-dialog-text' }, message),
           footer: [
             h('button', { class: 'wd-btn', onClick: () => finish(false) }, cancelText),
@@ -576,10 +641,10 @@ window.__ModuleLoader__.load({
     function promptDialog({ title, label, placeholder = '', defaultValue = '', quick = [], multiline = true, confirmText = '确定' }) {
       return new Promise(resolve => {
         let settled = false
-        const finish = v => {
+        const finish = (v, close = true) => {
           if (settled) return
           settled = true
-          closeModal(true)
+          if (close) closeModal(true)
           resolve(v)
         }
         const input = multiline
@@ -590,10 +655,11 @@ window.__ModuleLoader__.load({
           ? h('div', { class: 'wd-chips', style: { marginTop: '8px' } }, quick.map(q =>
               h('button', { class: 'wd-chip', onClick: () => { input.value = q; input.focus() } }, q)))
           : null
+        const okBtn = h('button', { class: 'wd-btn wd-btn-primary', onClick: () => finish(input.value.trim()) }, confirmText)
         showModal({
           title,
           width: 520,
-          onClose: () => finish(null),
+          onClose: () => finish(null, false),
           content: h('div', null,
             h('div', { class: 'wd-form-row' },
               h('label', null, label),
@@ -603,7 +669,7 @@ window.__ModuleLoader__.load({
           ),
           footer: [
             h('button', { class: 'wd-btn', onClick: () => finish(null) }, '取消'),
-            h('button', { class: 'wd-btn wd-btn-primary', onClick: () => finish(input.value.trim()) }, confirmText),
+            okBtn,
           ],
         })
         setTimeout(() => input.focus(), 30)
@@ -656,21 +722,49 @@ window.__ModuleLoader__.load({
       } catch (e) {
         saveDirty = false
         if (e && (e.code === 'OUTLINE_CONFLICT' || e.status === 409)) {
+          let latest = null
           try {
-            const latest = await api(`/projects/${S.project.id}/outline`)
-            S.outline = latest.chapters || []
-            S.outlineRevision = typeof latest.revision === 'number' ? latest.revision : S.outlineRevision
-            setSaveState('saved')
-            render()
-            toast('大纲已在其他地方更新，已刷新为最新版本；刚才冲突的修改未保存', 'err')
+            latest = await api(`/projects/${S.project.id}/outline`)
           } catch (err) {
             setSaveState('error')
             toast('保存失败：' + (err.message || e.message), 'err')
+            return false
           }
-        } else {
-          setSaveState('error')
-          toast('保存失败：' + (e.message || String(e)), 'err')
+          const keep = await confirmDialog({
+            title: '大纲冲突',
+            message: '这份大纲已在别处被修改（另一个窗口、恢复版本或导入操作）。\n\n「保留我的修改」：先把对方版本存为历史版本，再用你的修改覆盖。\n「采用最新内容」：放弃你刚才的修改，刷新为对方版本。',
+            confirmText: '保留我的修改',
+            cancelText: '采用最新内容',
+          })
+          if (keep) {
+            try {
+              await api(`/projects/${S.project.id}/versions`, { method: 'POST', body: { label: '冲突前（其他窗口的版本）', reason: 'before-conflict-overwrite' } })
+              const r = await api(`/projects/${S.project.id}/outline`, { method: 'PUT', body: { chapters: S.outline, baseRevision: latest.revision } })
+              if (r && typeof r.revision === 'number') S.outlineRevision = r.revision
+              try { S.versions = (await api(`/projects/${S.project.id}/versions`)).versions || S.versions } catch { /* ignore */ }
+              setSaveState('saved')
+              render()
+              toast('已保留你的修改（对方版本已存为历史版本）')
+              return true
+            } catch (err) {
+              setSaveState('error')
+              toast('保存失败：' + (err.message || String(err)), 'err')
+              return false
+            }
+          }
+          S.outline = latest.chapters || []
+          S.outlineRevision = typeof latest.revision === 'number' ? latest.revision : S.outlineRevision
+          if (!findChapter(S.outline, S.selectedChapterId)) {
+            const flat = flatten(S.outline)
+            S.selectedChapterId = flat.length ? flat[0].node.id : null
+          }
+          setSaveState('saved')
+          render()
+          toast('已刷新为最新版本，你刚才的修改未保存', 'warn')
+          return false
         }
+        setSaveState('error')
+        toast('保存失败：' + (e.message || String(e)), 'err')
         return false
       } finally {
         saveInFlight = false
@@ -889,6 +983,7 @@ window.__ModuleLoader__.load({
       showModal({
         title: '新建写作项目',
         width: 540,
+        guard: true,
         content: h('div', null,
           h('div', { class: 'wd-form-row' },
             h('label', null, '项目名称'),
@@ -951,6 +1046,7 @@ window.__ModuleLoader__.load({
       showModal({
         title: '项目设置',
         width: 520,
+        guard: true,
         content: h('div', null,
           h('div', { class: 'wd-form-row' }, h('label', null, '项目名称'), nameInput),
           h('div', { class: 'wd-form-row' }, h('label', null, '默认引用样式'), styleSel),
@@ -966,7 +1062,7 @@ window.__ModuleLoader__.load({
             if (!ok) return
             try {
               await api(`/projects/${S.project.id}`, { method: 'DELETE' })
-              closeModal(true)
+              closeAllModals()
               backHome()
               toast('项目已删除')
             } catch (e) { status.textContent = e.message; status.className = 'wd-err-text' }
@@ -998,6 +1094,18 @@ window.__ModuleLoader__.load({
 
     /* ───────────────────────── actions: notes ───────────────────────── */
 
+    /** Mirrors the server-side check so legacy notes imported before the flag existed still get a warning. */
+    function noteLooksTruncated(content) {
+      const s = String(content || '').trim()
+      if (!s || s.length > 400) return false
+      if (!/^<[a-zA-Z!]/.test(s)) return false
+      return !/<\/[a-zA-Z][^>]*>\s*$/.test(s)
+    }
+
+    function isNoteTruncated(note) {
+      return !!(note && (note.truncated || noteLooksTruncated(note.content)))
+    }
+
     function openNoteModal(noteId) {
       if (!S.project) return
       const note = noteId ? S.notes.find(n => n.id === noteId) : null
@@ -1006,11 +1114,17 @@ window.__ModuleLoader__.load({
       const contentArea = h('textarea', { class: 'wd-textarea', rows: 16, placeholder: 'Markdown 笔记内容…', style: { width: '100%', minHeight: '38vh' } })
       contentArea.value = note ? note.content : ''
       const status = h('span', { class: 'wd-form-hint' })
+      const warn = h('div', { class: 'wd-err-text', style: { marginTop: '6px' } })
       if (note && note.source) {
         const desc = note.source.kind === 'zotero-annotation'
           ? `来自 Zotero 批注（条目 ${note.source.itemKey}${note.source.page ? '，第 ' + note.source.page + ' 页' : ''}）`
           : note.source.kind === 'zotero-note' ? `来自 Zotero 笔记（条目 ${note.source.itemKey}）` : ''
-        status.textContent = desc + '；重新导入 Zotero 批注时，未手动修改的内容可能与 Zotero 同步。'
+        status.textContent = desc + (note.edited
+          ? '；你已手动修改过这条笔记，重新导入 Zotero 时会保留你的修改。'
+          : '；手动修改后，重新导入 Zotero 时会保留你的修改。')
+      }
+      if (isNoteTruncated(note)) {
+        warn.textContent = '这条笔记在导入时只拿到一小段内容（可能被截断），内容不完整。可点击「在 Zotero 中打开」查看原文，或重新导入。'
       }
       const saveBtn = h('button', { class: 'wd-btn wd-btn-primary' }, note ? '保存' : '创建笔记')
       saveBtn.addEventListener('click', async () => {
@@ -1044,7 +1158,7 @@ window.__ModuleLoader__.load({
             S.notes = S.notes.filter(n => n.id !== note.id)
             if (r && Array.isArray(r.chapters)) S.outline = r.chapters
             if (r && typeof r.revision === 'number') S.outlineRevision = r.revision
-            closeModal(true)
+            closeAllModals()
             render()
             toast('笔记已删除（原数据已备份到项目 .trash 目录）')
           } catch (e) { status.textContent = e.message; status.className = 'wd-err-text' }
@@ -1058,10 +1172,12 @@ window.__ModuleLoader__.load({
       showModal({
         title: note ? '编辑笔记' : '新建笔记',
         width: 680,
+        guard: true,
         content: h('div', null,
           h('div', { class: 'wd-form-row' }, h('label', null, '标题'), titleInput),
           h('div', { class: 'wd-form-row' }, h('label', null, '标签'), tagsInput),
           h('div', { class: 'wd-form-row' }, h('label', null, '内容（Markdown）'), contentArea),
+          warn,
           status,
         ),
         footer,
@@ -1079,7 +1195,7 @@ window.__ModuleLoader__.load({
         S.notes = r.notes || S.notes
         S.leftTab = 'notes'
         render()
-        toast(r.added || r.updated ? `已导入 Zotero 批注：新增 ${r.added} 条，更新 ${r.updated} 条` : '没有找到可导入的 Zotero 批注（仅导入有文字或评论的批注）')
+        toast(r.added || r.updated || r.skipped ? `已导入 Zotero 批注：新增 ${r.added} 条，更新 ${r.updated} 条${r.skipped ? `，跳过 ${r.skipped} 条（你手动修改过，已保留）` : ''}` : '没有找到可导入的 Zotero 批注（仅导入有文字或评论的批注）')
       } catch (e) { toast('导入失败：' + e.message, 'err') } finally { S._importingNotes = false }
     }
 
@@ -1263,7 +1379,7 @@ window.__ModuleLoader__.load({
             S.files = S.files.filter(f => f.id !== file.id)
             if (r && Array.isArray(r.chapters)) S.outline = r.chapters
             if (r && typeof r.revision === 'number') S.outlineRevision = r.revision
-            closeModal(true)
+            closeAllModals()
             render()
             toast('资料已删除（原文件已备份到项目 .trash 目录）')
           } catch (e) { status.textContent = e.message; status.className = 'wd-err-text' }
@@ -1419,6 +1535,7 @@ window.__ModuleLoader__.load({
       showModal({
         title: '导入大纲',
         width: 620,
+        guard: true,
         content: h('div', null,
           h('div', { class: 'wd-form-row' }, h('label', null, 'Markdown 标题文本'), ta,
             h('div', { class: 'wd-form-hint' }, '以「# 」开头的行会生成对应层级的章节。Word 文档需在 Word 中应用「标题 1/2/3」样式后上传，再在这里选择该文件。')),
@@ -1514,6 +1631,7 @@ window.__ModuleLoader__.load({
       showModal({
         title: kind === 'note' ? '关联笔记到本章' : '关联资料到本章',
         width: 560,
+        guard: true,
         content: h('div', null, h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, 'AI 生成这一章时会参考已关联的笔记/资料；关联只影响本章，不会修改原始内容。'), filter, listEl),
         footer: [
           h('button', { class: 'wd-btn', onClick: () => closeModal() }, '取消'),
@@ -1559,6 +1677,7 @@ window.__ModuleLoader__.load({
       showModal({
         title: '为本章分配参考文献（来自 Zotero 集合）',
         width: 640,
+        guard: true,
         content: h('div', null,
           h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, 'AI 生成本章时只能引用这里勾选的文献（且必须是项目 Zotero 集合内的真实条目）。不勾选任何文献时，可使用项目文献池中的全部文献。'),
           filter, listEl),
@@ -1694,6 +1813,7 @@ window.__ModuleLoader__.load({
         selection: sel.text, start: sel.start, end: sel.end, draftAtRequest: sel.draft, instruction: instruction.trim(),
       }
       render()
+      S.abort = new AbortController()
       try {
         const data = await api(`/projects/${S.project.id}/revise`, {
           method: 'POST',
@@ -1704,6 +1824,7 @@ window.__ModuleLoader__.load({
             contextBefore: sel.draft.slice(Math.max(0, sel.start - 400), sel.start),
             contextAfter: sel.draft.slice(sel.end, sel.end + 200),
           },
+          signal: S.abort.signal,
         })
         if (!S.preview) return
         S.preview.text = data.text || ''
@@ -1712,8 +1833,14 @@ window.__ModuleLoader__.load({
       } catch (e) {
         if (!S.preview) return
         S.preview.streaming = false
-        S.preview.error = e.message || String(e)
+        if (e && e.name === 'AbortError') {
+          S.preview.aborted = true
+        } else {
+          S.preview.error = e.message || String(e)
+        }
         render()
+      } finally {
+        S.abort = null
       }
     }
 
@@ -1912,7 +2039,7 @@ window.__ModuleLoader__.load({
             S.preview = null
             const flat = flatten(S.outline)
             if (!S.selectedChapterId || !findChapter(S.outline, S.selectedChapterId)) S.selectedChapterId = flat.length ? flat[0].node.id : null
-            closeModal(true)
+            closeAllModals()
             render()
             toast('已恢复到该版本（恢复前状态已自动备份）')
           } catch (e) { toast('恢复失败：' + e.message, 'err') }
@@ -2121,14 +2248,11 @@ window.__ModuleLoader__.load({
               confirmText: '清空回收站',
               danger: true,
             })
-            if (!ok) {
-              try { showTrashModal(await api('/trash')) } catch { openTrashModal() }
-              return
-            }
+            if (!ok) return
             try {
               await api('/trash', { method: 'DELETE' })
               toast('回收站已清空')
-              showTrashModal(await api('/trash'))
+              await reload()
             } catch (e) { toast(e.message || '清空失败', 'err') }
           } }, ic('trash', 13), '清空回收站'),
           h('button', { class: 'wd-btn', onClick: () => reload() }, ic('refresh', 13), '刷新'),
@@ -2205,7 +2329,7 @@ window.__ModuleLoader__.load({
     function renderHome() {
       const zOk = S.health && S.health.zotero
       const zPending = !S.health && S.healthPending
-      return h('div', { class: 'wd-home wd-scroll' },
+      return h('div', { class: 'wd-home wd-scroll', 'data-scroll-key': 'home' },
         h('div', { class: 'wd-home-inner' },
           h('h1', null, '写作台'),
           h('div', { class: 'wd-sub' }, '把 Zotero 文献、笔记资料、章节大纲和 AI 初稿放在同一张桌面上。'),
@@ -2261,23 +2385,28 @@ window.__ModuleLoader__.load({
     }
 
     function renderNotesTab() {
-      const q = S.noteFilter.trim().toLowerCase()
-      const list = S.notes.filter(n => !q || `${n.title} ${n.content}`.toLowerCase().includes(q))
-      const search = h('input', { class: 'wd-input', placeholder: '筛选笔记…', style: { flex: 1, minWidth: '90px' }, value: S.noteFilter })
-      search.addEventListener('input', () => { S.noteFilter = search.value; const l = document.querySelector('.wd-left-list'); if (l) { l.innerHTML = ''; appendChildren(l, [buildNoteItems()]) } })
+      const search = h('input', { class: 'wd-input', placeholder: '筛选笔记…', style: { flex: 1, minWidth: '90px' }, value: S.noteFilter, 'data-focus-key': 'filter-notes' })
+      const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-notes' })
+      appendChildren(listEl, [buildNoteItems()])
+      search.addEventListener('input', () => {
+        S.noteFilter = search.value
+        listEl.innerHTML = ''
+        appendChildren(listEl, [buildNoteItems()])
+      })
       return h('div', { class: 'wd-left-col', style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } },
         h('div', { class: 'wd-left-tools' },
           search,
           h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openNoteModal(null) }, ic('plus', 13), '新建'),
           h('button', { class: 'wd-btn wd-btn-sm', onClick: importZoteroNotes, title: '从 Zotero 导入阅读笔记与批注' }, ic('book', 13), '导入批注'),
         ),
-        h('div', { class: 'wd-left-list wd-scroll' }, buildNoteItems(list)),
+        listEl,
       )
     }
 
     function buildNoteItems(list) {
-      const arr = list || S.notes
-      if (!arr.length) return h('div', { class: 'wd-empty' }, '还没有笔记。\n可以新建 Markdown 笔记，或从 Zotero 导入阅读笔记/批注。')
+      const q = S.noteFilter.trim().toLowerCase()
+      const arr = list || S.notes.filter(n => !q || `${n.title} ${n.content}`.toLowerCase().includes(q))
+      if (!arr.length) return h('div', { class: 'wd-empty' }, S.notes.length && q ? '没有匹配的笔记。' : '还没有笔记。\n可以新建 Markdown 笔记，或从 Zotero 导入阅读笔记/批注。')
       return h('div', null, arr.map(n =>
         h('div', { class: 'wd-listitem', onClick: () => openNoteModal(n.id) },
           h('div', { class: 't' }, n.title || '未命名笔记'),
@@ -2285,6 +2414,8 @@ window.__ModuleLoader__.load({
             n.kind === 'zotero-annotation' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 批注')
               : n.kind === 'zotero-note' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 笔记')
                 : h('span', { class: 'wd-badge' }, '笔记'),
+            isNoteTruncated(n) ? h('span', { class: 'wd-badge wd-badge-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常') : null,
+            n.edited ? h('span', { class: 'wd-badge wd-badge-warn', title: '你手动修改过，重新导入 Zotero 时会保留你的修改' }, '已修改') : null,
             (n.tags || []).slice(0, 2).map(t => h('span', null, '#' + t)),
             h('span', null, fmtTime(n.updatedAt)),
           ),
@@ -2293,10 +2424,14 @@ window.__ModuleLoader__.load({
     }
 
     function renderFilesTab() {
-      const q = S.fileFilter.trim().toLowerCase()
-      const search = h('input', { class: 'wd-input', placeholder: '筛选资料…', style: { flex: 1, minWidth: '70px' }, value: S.fileFilter })
-      search.addEventListener('input', () => { S.fileFilter = search.value; render() })
-      const list = S.files.filter(f => !q || `${f.name} ${f.relPath || ''}`.toLowerCase().includes(q))
+      const search = h('input', { class: 'wd-input', placeholder: '筛选资料…', style: { flex: 1, minWidth: '70px' }, value: S.fileFilter, 'data-focus-key': 'filter-files' })
+      const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-files' })
+      appendChildren(listEl, [buildFileItems()])
+      search.addEventListener('input', () => {
+        S.fileFilter = search.value
+        listEl.innerHTML = ''
+        appendChildren(listEl, [buildFileItems()])
+      })
       const bar = S.importProgress
         ? h('div', { class: 'wd-import-bar' }, `正在导入 ${S.importProgress.done + 1}/${S.importProgress.total}：${S.importProgress.name}`)
         : null
@@ -2307,51 +2442,65 @@ window.__ModuleLoader__.load({
           h('button', { class: 'wd-btn wd-btn-sm', onClick: () => pickFiles(true), title: '导入整个文件夹（含子文件夹）作为资料/数据来源', disabled: S._importingFiles }, ic('folder', 13), '导入文件夹'),
         ),
         bar,
-        h('div', { class: 'wd-left-list wd-scroll' },
-          list.length
-            ? list.map(f => h('div', { class: 'wd-listitem', onClick: () => openFileModal(f.id) },
-                h('div', { class: 't', title: f.relPath || f.name }, f.name),
-                f.relPath && f.relPath.includes('/') ? h('div', { class: 'wd-faint', style: { fontSize: '11px', marginTop: '1px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: f.relPath }, f.relPath) : null,
-                h('div', { class: 's' },
-                  h('span', { class: 'wd-badge' }, kindLabel(f.kind)),
-                  h('span', null, fmtSize(f.size)),
-                  f.hasText || f.text ? h('span', { class: 'wd-badge wd-badge-accent' }, '已提取文字') : null,
-                ),
-                f.text ? h('div', { class: 'x' }, f.text.replace(/\s+/g, ' ').slice(0, 80)) : null,
-              ))
-            : h('div', { class: 'wd-empty' }, '还没有本地资料。\n支持 Word / PDF / 纯文本 / Markdown / 图片 / 音频 / 视频等本地文件和整个文件夹：\n可点击「上传文件」或「导入文件夹」，作为资料或数据来源使用。'),
-        ),
+        listEl,
       )
     }
 
+    function buildFileItems() {
+      const q = S.fileFilter.trim().toLowerCase()
+      const list = S.files.filter(f => !q || `${f.name} ${f.relPath || ''}`.toLowerCase().includes(q))
+      if (!list.length) {
+        return h('div', { class: 'wd-empty' }, S.files.length ? '没有匹配的资料。' : '还没有本地资料。\n支持 Word / PDF / 纯文本 / Markdown / 图片 / 音频 / 视频等本地文件和整个文件夹：\n可点击「上传文件」或「导入文件夹」，作为资料或数据来源使用。')
+      }
+      return list.map(f => h('div', { class: 'wd-listitem', onClick: () => openFileModal(f.id) },
+        h('div', { class: 't', title: f.relPath || f.name }, f.name),
+        f.relPath && f.relPath.includes('/') ? h('div', { class: 'wd-faint', style: { fontSize: '11px', marginTop: '1px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: f.relPath }, f.relPath) : null,
+        h('div', { class: 's' },
+          h('span', { class: 'wd-badge' }, kindLabel(f.kind)),
+          h('span', null, fmtSize(f.size)),
+          f.hasText || f.text ? h('span', { class: 'wd-badge wd-badge-accent' }, '已提取文字') : null,
+        ),
+        f.text ? h('div', { class: 'x' }, f.text.replace(/\s+/g, ' ').slice(0, 80)) : null,
+      ))
+    }
+
     function renderRefsTab() {
-      const q = S.refFilter.trim().toLowerCase()
-      const search = h('input', { class: 'wd-input', placeholder: '筛选文献…', style: { flex: 1, minWidth: '90px' }, value: S.refFilter })
-      search.addEventListener('input', () => { S.refFilter = search.value; render() })
-      const workers = (r) => (r.creators || []).map(c => c.lastName || c.name || c.firstName || '').filter(Boolean)
-      const list = S.refs.filter(r => {
-        if (!q) return true
-        return `${r.title} ${workers(r).join(' ')} ${r.date} ${r.publication}`.toLowerCase().includes(q)
+      const search = h('input', { class: 'wd-input', placeholder: '筛选文献…', style: { flex: 1, minWidth: '90px' }, value: S.refFilter, 'data-focus-key': 'filter-refs' })
+      const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-refs' })
+      appendChildren(listEl, [buildRefItems()])
+      search.addEventListener('input', () => {
+        S.refFilter = search.value
+        listEl.innerHTML = ''
+        appendChildren(listEl, [buildRefItems()])
       })
       return h('div', { class: 'wd-left-col', style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } },
         h('div', { class: 'wd-left-tools' },
           search,
           h('button', { class: 'wd-btn wd-btn-sm', onClick: syncRefsFromZotero, title: '重新从 Zotero 集合同步文献' }, ic('refresh', 13), '同步'),
         ),
-        h('div', { class: 'wd-left-list wd-scroll' },
-          list.length
-            ? list.map(r => h('div', { class: 'wd-listitem', onClick: () => openRefModal(r.key) },
-                h('div', { class: 't' }, r.title || r.key),
-                h('div', { class: 's' },
-                  h('span', null, `${workers(r).slice(0, 2).join(', ') || '佚名'} · ${r.date || 'n.d.'}`),
-                  h('span', { class: 'wd-badge' }, r.itemType || '文献'),
-                ),
-              ))
-            : h('div', { class: 'wd-empty' }, S.project && S.project.zotero?.collectionKey
-              ? `Zotero 集合中还没有文献。\n在 Zotero 中给集合「${S.project.name}」添加文献后，点击「同步」。`
-              : '暂无文献。'),
-        ),
+        listEl,
       )
+    }
+
+    function buildRefItems() {
+      const q = S.refFilter.trim().toLowerCase()
+      const workers = (r) => (r.creators || []).map(c => c.lastName || c.name || c.firstName || '').filter(Boolean)
+      const list = S.refs.filter(r => {
+        if (!q) return true
+        return `${r.title} ${workers(r).join(' ')} ${r.date} ${r.publication}`.toLowerCase().includes(q)
+      })
+      if (!list.length) {
+        return h('div', { class: 'wd-empty' }, S.refs.length ? '没有匹配的文献。' : S.project && S.project.zotero?.collectionKey
+          ? `Zotero 集合中还没有文献。\n在 Zotero 中给集合「${S.project.name}」添加文献后，点击「同步」。`
+          : '暂无文献。')
+      }
+      return list.map(r => h('div', { class: 'wd-listitem', onClick: () => openRefModal(r.key) },
+        h('div', { class: 't' }, r.title || r.key),
+        h('div', { class: 's' },
+          h('span', null, `${workers(r).slice(0, 2).join(', ') || '佚名'} · ${r.date || 'n.d.'}`),
+          h('span', { class: 'wd-badge' }, r.itemType || '文献'),
+        ),
+      ))
     }
 
     function renderVersionsTab() {
@@ -2359,7 +2508,7 @@ window.__ModuleLoader__.load({
         h('div', { class: 'wd-left-tools' },
           h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', onClick: createManualVersion }, ic('plus', 13), '保存当前版本'),
         ),
-        h('div', { class: 'wd-left-list wd-scroll' },
+        h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-versions' },
           S.versions.length
             ? S.versions.map(v => h('div', { class: 'wd-listitem', onClick: () => openVersionCompare(v.id) },
                 h('div', { class: 't' }, v.label || '未命名版本'),
@@ -2424,7 +2573,7 @@ window.__ModuleLoader__.load({
         totalT > 0 ? h('div', { style: { padding: '0 10px 8px' } },
           h('div', { style: { height: '5px', borderRadius: '3px', background: 'var(--wd-bg2)', overflow: 'hidden' } },
             h('div', { style: { width: pct + '%', height: '100%', background: 'var(--wd-accent)', opacity: .75 } }))) : null,
-        h('div', { class: 'wd-tree wd-scroll' },
+        h('div', { class: 'wd-tree wd-scroll', 'data-scroll-key': 'outline-tree' },
           S.outline.length
             ? renderOutlineTree(S.outline)
             : h('div', { class: 'wd-empty' }, '还没有章节。\n点击「一级章节」手动添加，或「导入大纲」粘贴 Markdown 标题，也可以让 AI 先给一份大纲建议。'),
@@ -2468,14 +2617,16 @@ window.__ModuleLoader__.load({
         h('span', { class: p.streaming ? 'wd-dots' : null },
           p.kind === 'generate'
             ? (p.streaming ? `AI 正在生成「${p.chapterTitle}」` : p.error ? `生成出错：${p.chapterTitle}` : `AI 生成预览：${p.chapterTitle}`)
-            : (p.streaming ? `AI 正在修订选段` : p.error ? 'AI 修订出错' : 'AI 修订预览')),
+            : (p.streaming ? `AI 正在修订选段` : p.error ? 'AI 修订出错' : p.aborted ? 'AI 修订已停止' : 'AI 修订预览')),
         h('span', { class: 'grow' }),
         h('span', { class: 'wd-faint', style: { fontWeight: 400 }, ref: el => { els.previewCount = el } }, `${countWords(p.text)} 字`),
         p.streaming ? h('button', { class: 'wd-btn wd-btn-sm', onClick: stopGeneration }, ic('stop', 11), '停止') : null,
         h('button', { class: 'wd-iconbtn', title: '放弃预览', onClick: () => { if (p.streaming) stopGeneration(); S.preview = null; render() } }, ic('close', 13)),
       )
-      const body = h('div', { class: 'wd-preview-body wd-scroll' })
-      if (p.kind === 'revise' && !p.streaming && !p.error) {
+      const body = h('div', { class: 'wd-preview-body wd-scroll', 'data-scroll-key': 'preview' })
+      if (p.aborted && !p.text) {
+        body.appendChild(h('div', { class: 'wd-faint', style: { padding: '6px 2px' } }, '已停止，本次没有产生结果。可以调整要求后重试。'))
+      } else if (p.kind === 'revise' && !p.streaming && !p.error) {
         body.appendChild(h('div', { class: 'wd-preview-diff' },
           h('div', null,
             h('div', { class: 'lbl' }, `原文（选中的 ${p.selection.length} 字符）`),
@@ -2548,7 +2699,7 @@ window.__ModuleLoader__.load({
 
       const draft = h('textarea', {
         class: 'wd-draft', placeholder: '在这里撰写本章正文（Markdown）…\n\n也可以点击上方「AI 生成本节」生成初稿，或选中一段文字后点击「AI 修订选中」。',
-        'data-focus-key': 'draft', spellcheck: 'false',
+        'data-focus-key': 'draft', 'data-scroll-key': 'draft:' + chapter.id, spellcheck: 'false',
       })
       draft.value = chapter.draft || ''
       draft.addEventListener('input', () => {
@@ -2680,9 +2831,29 @@ window.__ModuleLoader__.load({
       } catch { /* ignore */ }
     }
 
+    function captureScroll() {
+      const map = {}
+      if (!rootEl) return map
+      for (const el of rootEl.querySelectorAll('[data-scroll-key]')) {
+        map[el.dataset.scrollKey] = { top: el.scrollTop, left: el.scrollLeft }
+      }
+      return map
+    }
+
+    function restoreScroll(map) {
+      if (!rootEl || !map) return
+      for (const el of rootEl.querySelectorAll('[data-scroll-key]')) {
+        const v = map[el.dataset.scrollKey]
+        if (!v) continue
+        if (v.top) el.scrollTop = v.top
+        if (v.left) el.scrollLeft = v.left
+      }
+    }
+
     function render() {
       if (!rootEl || disposed) return
       const focus = captureFocus()
+      const scroll = captureScroll()
       els.previewText = null
       els.previewCount = null
       try {
@@ -2702,6 +2873,7 @@ window.__ModuleLoader__.load({
         rootEl.innerHTML = ''
         rootEl.appendChild(h('div', { class: 'wd-loading' }, '界面渲染出错：' + (e && e.message ? e.message : String(e))))
       }
+      restoreScroll(scroll)
       if (S.preview && S.preview.streaming && els.previewText) {
         const pb = els.previewText.parentElement
         if (pb) pb.scrollTop = pb.scrollHeight
@@ -2723,7 +2895,7 @@ window.__ModuleLoader__.load({
           clearTimeout(saveTimer)
           clearTimeout(toastTimer)
           if (S.abort) { try { S.abort.abort() } catch { /* ignore */ } }
-          closeModal(true)
+          closeAllModals()
           const host = document.getElementById('wd-toasts')
           if (host) host.remove()
           rootEl = null

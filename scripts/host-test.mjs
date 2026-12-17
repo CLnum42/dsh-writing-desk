@@ -212,5 +212,38 @@ if (restoredProj.id !== pid || !fs.existsSync(`${dataDir}/projects/${pid}`)) thr
 const projAfterRestore = await J('GET', `/projects/${pid}`)
 if (projAfterRestore.project.id !== pid) throw new Error('restored project unreadable')
 console.log('trash project restore ok')
+// —— Zotero 笔记导入：截断检测 + 保留手动修改（确定性单测，使用假 zotero，不依赖本机 Zotero） ——
+const { importZoteroNotes, looksTruncated } = await import('../src/zotero-sync.js')
+const { createStore } = await import('../src/store.js')
+if (!looksTruncated('<div data-citation-items="%5B%7B%22uris%22')) throw new Error('truncated fragment not detected')
+if (looksTruncated('<p>完整的笔记内容</p>')) throw new Error('complete html flagged as truncated')
+if (looksTruncated('普通文本笔记')) throw new Error('plain text flagged as truncated')
+const unitDir = '/tmp/wd-test-data-unit'
+fs.rmSync(unitDir, { recursive: true, force: true })
+const unitStore = createStore(unitDir)
+const unitProject = { id: 'p_unit_zotero', zotero: { libraryID: 1 } }
+const fakeZotero = {
+  async getAnnotations() {
+    return [
+      { id: 'ANN_OK', type: 'highlight', text: '高亮文字', content: '高亮文字', page: 3 },
+      { id: 'ANN_CUT', type: 'note', content: '<div data-citation-items="%5B%7B%22uris%22', page: 5 },
+    ]
+  },
+}
+unitStore.saveRefs('p_unit_zotero', [{ key: 'ITEM1', title: '测试条目' }])
+const imp1 = await importZoteroNotes(unitStore, fakeZotero, unitProject, {})
+if (imp1.added !== 2) throw new Error('unit import added ' + imp1.added)
+const cutNote = imp1.notes.find(n => n.source.annotationId === 'ANN_CUT')
+if (!cutNote || cutNote.truncated !== true) throw new Error('truncated note not flagged')
+const okNote = imp1.notes.find(n => n.source.annotationId === 'ANN_OK')
+okNote.edited = true
+okNote.content = '我改过的内容'
+unitStore.saveNotes('p_unit_zotero', imp1.notes)
+const imp2 = await importZoteroNotes(unitStore, fakeZotero, unitProject, {})
+if (imp2.skipped !== 1) throw new Error('edited note should be skipped, got ' + imp2.skipped)
+if (imp2.notes.find(n => n.source.annotationId === 'ANN_OK').content !== '我改过的内容') throw new Error('edited note was overwritten')
+fs.rmSync(unitDir, { recursive: true, force: true })
+console.log('zotero import unit ok')
+
 server.close()
 console.log('ALL OK')

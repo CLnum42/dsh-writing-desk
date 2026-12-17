@@ -11,7 +11,7 @@
           clearTimeout(saveTimer)
           clearTimeout(toastTimer)
           if (S.abort) { try { S.abort.abort() } catch { /* ignore */ } }
-          closeModal(true)
+          closeAllModals()
           const host = document.getElementById('wd-toasts')
           if (host) host.remove()
           rootEl = null

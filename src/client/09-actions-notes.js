@@ -1,5 +1,17 @@
     /* ───────────────────────── actions: notes ───────────────────────── */
 
+    /** Mirrors the server-side check so legacy notes imported before the flag existed still get a warning. */
+    function noteLooksTruncated(content) {
+      const s = String(content || '').trim()
+      if (!s || s.length > 400) return false
+      if (!/^<[a-zA-Z!]/.test(s)) return false
+      return !/<\/[a-zA-Z][^>]*>\s*$/.test(s)
+    }
+
+    function isNoteTruncated(note) {
+      return !!(note && (note.truncated || noteLooksTruncated(note.content)))
+    }
+
     function openNoteModal(noteId) {
       if (!S.project) return
       const note = noteId ? S.notes.find(n => n.id === noteId) : null
@@ -8,11 +20,17 @@
       const contentArea = h('textarea', { class: 'wd-textarea', rows: 16, placeholder: 'Markdown 笔记内容…', style: { width: '100%', minHeight: '38vh' } })
       contentArea.value = note ? note.content : ''
       const status = h('span', { class: 'wd-form-hint' })
+      const warn = h('div', { class: 'wd-err-text', style: { marginTop: '6px' } })
       if (note && note.source) {
         const desc = note.source.kind === 'zotero-annotation'
           ? `来自 Zotero 批注（条目 ${note.source.itemKey}${note.source.page ? '，第 ' + note.source.page + ' 页' : ''}）`
           : note.source.kind === 'zotero-note' ? `来自 Zotero 笔记（条目 ${note.source.itemKey}）` : ''
-        status.textContent = desc + '；重新导入 Zotero 批注时，未手动修改的内容可能与 Zotero 同步。'
+        status.textContent = desc + (note.edited
+          ? '；你已手动修改过这条笔记，重新导入 Zotero 时会保留你的修改。'
+          : '；手动修改后，重新导入 Zotero 时会保留你的修改。')
+      }
+      if (isNoteTruncated(note)) {
+        warn.textContent = '这条笔记在导入时只拿到一小段内容（可能被截断），内容不完整。可点击「在 Zotero 中打开」查看原文，或重新导入。'
       }
       const saveBtn = h('button', { class: 'wd-btn wd-btn-primary' }, note ? '保存' : '创建笔记')
       saveBtn.addEventListener('click', async () => {
@@ -46,7 +64,7 @@
             S.notes = S.notes.filter(n => n.id !== note.id)
             if (r && Array.isArray(r.chapters)) S.outline = r.chapters
             if (r && typeof r.revision === 'number') S.outlineRevision = r.revision
-            closeModal(true)
+            closeAllModals()
             render()
             toast('笔记已删除（原数据已备份到项目 .trash 目录）')
           } catch (e) { status.textContent = e.message; status.className = 'wd-err-text' }
@@ -60,10 +78,12 @@
       showModal({
         title: note ? '编辑笔记' : '新建笔记',
         width: 680,
+        guard: true,
         content: h('div', null,
           h('div', { class: 'wd-form-row' }, h('label', null, '标题'), titleInput),
           h('div', { class: 'wd-form-row' }, h('label', null, '标签'), tagsInput),
           h('div', { class: 'wd-form-row' }, h('label', null, '内容（Markdown）'), contentArea),
+          warn,
           status,
         ),
         footer,
@@ -81,6 +101,6 @@
         S.notes = r.notes || S.notes
         S.leftTab = 'notes'
         render()
-        toast(r.added || r.updated ? `已导入 Zotero 批注：新增 ${r.added} 条，更新 ${r.updated} 条` : '没有找到可导入的 Zotero 批注（仅导入有文字或评论的批注）')
+        toast(r.added || r.updated || r.skipped ? `已导入 Zotero 批注：新增 ${r.added} 条，更新 ${r.updated} 条${r.skipped ? `，跳过 ${r.skipped} 条（你手动修改过，已保留）` : ''}` : '没有找到可导入的 Zotero 批注（仅导入有文字或评论的批注）')
       } catch (e) { toast('导入失败：' + e.message, 'err') } finally { S._importingNotes = false }
     }

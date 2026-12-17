@@ -161,7 +161,7 @@
             S.files = S.files.filter(f => f.id !== file.id)
             if (r && Array.isArray(r.chapters)) S.outline = r.chapters
             if (r && typeof r.revision === 'number') S.outlineRevision = r.revision
-            closeModal(true)
+            closeAllModals()
             render()
             toast('资料已删除（原文件已备份到项目 .trash 目录）')
           } catch (e) { status.textContent = e.message; status.className = 'wd-err-text' }

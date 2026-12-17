@@ -44,21 +44,49 @@
       } catch (e) {
         saveDirty = false
         if (e && (e.code === 'OUTLINE_CONFLICT' || e.status === 409)) {
+          let latest = null
           try {
-            const latest = await api(`/projects/${S.project.id}/outline`)
-            S.outline = latest.chapters || []
-            S.outlineRevision = typeof latest.revision === 'number' ? latest.revision : S.outlineRevision
-            setSaveState('saved')
-            render()
-            toast('大纲已在其他地方更新，已刷新为最新版本；刚才冲突的修改未保存', 'err')
+            latest = await api(`/projects/${S.project.id}/outline`)
           } catch (err) {
             setSaveState('error')
             toast('保存失败：' + (err.message || e.message), 'err')
+            return false
           }
-        } else {
-          setSaveState('error')
-          toast('保存失败：' + (e.message || String(e)), 'err')
+          const keep = await confirmDialog({
+            title: '大纲冲突',
+            message: '这份大纲已在别处被修改（另一个窗口、恢复版本或导入操作）。\n\n「保留我的修改」：先把对方版本存为历史版本，再用你的修改覆盖。\n「采用最新内容」：放弃你刚才的修改，刷新为对方版本。',
+            confirmText: '保留我的修改',
+            cancelText: '采用最新内容',
+          })
+          if (keep) {
+            try {
+              await api(`/projects/${S.project.id}/versions`, { method: 'POST', body: { label: '冲突前（其他窗口的版本）', reason: 'before-conflict-overwrite' } })
+              const r = await api(`/projects/${S.project.id}/outline`, { method: 'PUT', body: { chapters: S.outline, baseRevision: latest.revision } })
+              if (r && typeof r.revision === 'number') S.outlineRevision = r.revision
+              try { S.versions = (await api(`/projects/${S.project.id}/versions`)).versions || S.versions } catch { /* ignore */ }
+              setSaveState('saved')
+              render()
+              toast('已保留你的修改（对方版本已存为历史版本）')
+              return true
+            } catch (err) {
+              setSaveState('error')
+              toast('保存失败：' + (err.message || String(err)), 'err')
+              return false
+            }
+          }
+          S.outline = latest.chapters || []
+          S.outlineRevision = typeof latest.revision === 'number' ? latest.revision : S.outlineRevision
+          if (!findChapter(S.outline, S.selectedChapterId)) {
+            const flat = flatten(S.outline)
+            S.selectedChapterId = flat.length ? flat[0].node.id : null
+          }
+          setSaveState('saved')
+          render()
+          toast('已刷新为最新版本，你刚才的修改未保存', 'warn')
+          return false
         }
+        setSaveState('error')
+        toast('保存失败：' + (e.message || String(e)), 'err')
         return false
       } finally {
         saveInFlight = false

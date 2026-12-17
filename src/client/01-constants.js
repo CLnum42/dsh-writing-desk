@@ -119,7 +119,7 @@
 .wd-card-title { font-size: 15px; font-weight: 600; line-height: 1.4; word-break: break-word; }
 .wd-card-meta { display: flex; flex-wrap: wrap; gap: 6px; color: var(--wd-text2); font-size: 12px; }
 .wd-card-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; color: var(--wd-text3); font-size: 11.5px; }
-.wd-empty { padding: 26px 14px; text-align: center; color: var(--wd-text3); font-size: 12.5px; }
+.wd-empty { padding: 26px 14px; text-align: center; color: var(--wd-text3); font-size: 12.5px; white-space: pre-line; }
 
 /* workspace */
 .wd-ws { flex: 1; min-height: 0; display: flex; }
@@ -266,7 +266,7 @@
 
 /* toast */
 .wd-toasts { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 10080; display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; }
-.wd-toast { background: rgba(20, 24, 31, .92); color: #fff; padding: 7px 14px; border-radius: 8px; font-size: 12.5px; box-shadow: 0 6px 22px rgba(0,0,0,.22); max-width: 70vw; white-space: pre-wrap; }
+.wd-toast { background: rgba(20, 24, 31, .92); color: #fff; padding: 7px 14px; border-radius: 8px; font-size: 12.5px; box-shadow: 0 6px 22px rgba(0,0,0,.22); max-width: 70vw; white-space: pre-wrap; pointer-events: auto; cursor: pointer; }
 .wd-toast.err { background: rgba(170, 26, 36, .95); }
 .wd-toast.warn { background: rgba(150, 92, 0, .95); }
 .wd-loading { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--wd-text3); gap: 8px; }

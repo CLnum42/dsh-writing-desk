@@ -43,8 +43,16 @@ export function createNoteHandlers(shared) {
         const notes = store.getNotes(id)
         const note = notes.find(n => n.id === nid)
         if (!note) throw new HttpError(404, '笔记不存在')
-        if (typeof body.title === 'string') note.title = body.title.trim() || '未命名笔记'
-        if (typeof body.content === 'string') note.content = body.content
+        const nextTitle = typeof body.title === 'string' ? (body.title.trim() || '未命名笔记') : note.title
+        const nextContent = typeof body.content === 'string' ? body.content : note.content
+        const isZotero = note.source && (note.source.kind === 'zotero-annotation' || note.source.kind === 'zotero-note')
+        // Manual edits to a Zotero-sourced note must survive a later re-import.
+        if (isZotero && (nextTitle !== note.title || nextContent !== note.content)) {
+          note.edited = true
+          note.editedAt = new Date().toISOString()
+        }
+        note.title = nextTitle
+        note.content = nextContent
         if (Array.isArray(body.tags)) note.tags = body.tags.filter(t => typeof t === 'string')
         note.updatedAt = new Date().toISOString()
         store.saveNotes(id, notes)

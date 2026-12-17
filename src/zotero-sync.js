@@ -1,4 +1,5 @@
 import { genId } from './store.js'
+import { str } from './util.js'
 
 export function flattenCollections(nodes, parents = [], out = []) {
   for (const c of nodes || []) {
@@ -94,6 +95,18 @@ export async function syncRefs(store, zotero, project) {
   })
 }
 
+/**
+ * Zotero's MCP sometimes returns only the opening fragment of a note's HTML
+ * (e.g. `<div data-citation-items="…` with no closing tag). Flag those so the UI can warn
+ * instead of silently storing a useless stub.
+ */
+export function looksTruncated(content) {
+  const s = String(content || '').trim()
+  if (!s || s.length > 400) return false
+  if (!/^<[a-zA-Z!]/.test(s)) return false
+  return !/<\/[a-zA-Z][^>]*>\s*$/.test(s)
+}
+
 export function annotationToNote(item, annotation, index) {
   const text = str(annotation.text).trim()
   const comment = str(annotation.comment).trim()
@@ -109,6 +122,7 @@ export function annotationToNote(item, annotation, index) {
     id: null,
     title: `${titleBase}${page ? ` · p.${page}` : ''} · ${isNote ? '笔记' : '批注'}`,
     content,
+    truncated: looksTruncated(content),
     kind,
     tags: Array.isArray(annotation.tags) ? annotation.tags.filter(t => typeof t === 'string') : [],
     source: {
@@ -158,16 +172,20 @@ export async function importZoteroNotes(store, zotero, project, body) {
     const now = () => new Date().toISOString()
     let added = 0
     let updated = 0
+    let skipped = 0
     for (const draft of drafts) {
       const sourceKey = `${draft.source.itemKey}::${draft.source.annotationId}`
       const existing = bySource.get(sourceKey)
       if (existing) {
+        // Manual edits win: never overwrite a note the user changed in the writing desk.
+        if (existing.edited) { skipped++; continue }
         const sourceChanged = existing.source?.attachmentKey !== draft.source.attachmentKey || existing.source?.annotationType !== draft.source.annotationType
-        if (existing.content !== draft.content || existing.title !== draft.title || sourceChanged) {
+        if (existing.content !== draft.content || existing.title !== draft.title || sourceChanged || existing.truncated !== draft.truncated) {
           existing.content = draft.content
           existing.title = draft.title
           existing.tags = draft.tags
           existing.kind = draft.kind
+          existing.truncated = draft.truncated
           existing.source = { ...existing.source, ...draft.source }
           existing.updatedAt = now()
           updated++
@@ -186,7 +204,7 @@ export async function importZoteroNotes(store, zotero, project, body) {
     }
     store.saveNotes(project.id, notes)
     store.touchProject(project.id)
-    return { notes, added, updated }
+    return { notes, added, updated, skipped }
   })
 }
 

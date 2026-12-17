@@ -1,49 +1,113 @@
-    /* ───────────────────────── modal system ───────────────────────── */
+    /* ───────────────────────── modal system (stackable, with unsaved-input guard) ───────────────────────── */
 
-    function showModal({ title, content, footer, width = 640, onClose }) {
-      closeModal(true)
+    const FOCUSABLE_SEL = 'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
+
+    function topModal() {
+      return modalStack.length ? modalStack[modalStack.length - 1] : null
+    }
+
+    function popModal(m, silent = false) {
+      const idx = modalStack.indexOf(m)
+      if (idx < 0) return
+      modalStack.splice(idx, 1)
+      document.removeEventListener('keydown', m.keyHandler, true)
+      m.overlay.remove()
+      if (m.prevFocus && document.contains(m.prevFocus)) {
+        try { m.prevFocus.focus({ preventScroll: true }) } catch { /* ignore */ }
+      }
+      if (!silent && typeof m.onClose === 'function') m.onClose()
+    }
+
+    function closeAllModals() {
+      while (modalStack.length) popModal(modalStack[modalStack.length - 1], true)
+    }
+
+    /** Close the top modal. `silent` skips the unsaved-input guard and the onClose callback. */
+    function closeModal(silent = false) {
+      const m = topModal()
+      if (!m) return
+      if (!silent && m.guard && m.dirty) {
+        confirmDialog({
+          title: '放弃未保存的修改？',
+          message: '当前内容尚未保存，关闭后会丢失。',
+          confirmText: '放弃修改',
+          cancelText: '继续编辑',
+          danger: true,
+        }).then(ok => { if (ok && modalStack.includes(m)) popModal(m) })
+        return
+      }
+      popModal(m, silent)
+    }
+
+    /**
+     * Open a modal on top of any existing ones.
+     * `guard: true` asks for confirmation before closing when the user has typed/changed something.
+     */
+    function showModal({ title, content, footer, width = 640, onClose, guard = false }) {
       const overlay = h('div', {
         class: 'wd-overlay',
+        style: { zIndex: String(10050 + modalStack.length * 2) },
         onMousedown: e => { if (e.target === overlay) closeModal() },
       },
-        h('div', { class: 'wd-modal', style: { width: width + 'px' } },
+        h('div', { class: 'wd-modal', role: 'dialog', 'aria-modal': 'true', style: { width: width + 'px' } },
           h('div', { class: 'wd-modal-head' },
             h('div', { class: 'wd-modal-title' }, title),
-            h('button', { class: 'wd-iconbtn', html: ICONS.close, title: '关闭', onClick: () => closeModal() }),
+            h('button', { class: 'wd-iconbtn', html: ICONS.close, title: '关闭', 'aria-label': '关闭', onClick: () => closeModal() }),
           ),
           h('div', { class: 'wd-modal-body' }, content),
           footer ? h('div', { class: 'wd-modal-foot' }, footer) : null,
         ),
       )
+      const entry = { overlay, onClose, guard, dirty: false, keyHandler: null, prevFocus: document.activeElement }
+      entry.keyHandler = e => {
+        if (topModal() !== entry) return
+        if (e.key === 'Escape') {
+          e.stopPropagation()
+          e.preventDefault()
+          closeModal()
+          return
+        }
+        if (e.key !== 'Tab') return
+        const focusables = [...overlay.querySelectorAll(FOCUSABLE_SEL)].filter(el => el.offsetParent !== null)
+        if (!focusables.length) return
+        const first = focusables[0]
+        const last = focusables[focusables.length - 1]
+        if (e.shiftKey && (document.activeElement === first || !overlay.contains(document.activeElement))) {
+          e.preventDefault()
+          last.focus()
+        } else if (!e.shiftKey && (document.activeElement === last || !overlay.contains(document.activeElement))) {
+          e.preventDefault()
+          first.focus()
+        }
+      }
+      if (guard) {
+        const mark = e => {
+          const t = e.target
+          if (t && t.closest && t.closest('.wd-modal-body') && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) entry.dirty = true
+        }
+        overlay.addEventListener('input', mark, true)
+        overlay.addEventListener('change', mark, true)
+      }
       document.body.appendChild(overlay)
-      modalEl = { overlay, onClose }
-      modalEscHandler = e => { if (e.key === 'Escape') { e.stopPropagation(); closeModal() } }
-      document.addEventListener('keydown', modalEscHandler, true)
+      modalStack.push(entry)
+      document.addEventListener('keydown', entry.keyHandler, true)
       return overlay
-    }
-
-    function closeModal(silent = false) {
-      if (!modalEl) return
-      const m = modalEl
-      modalEl = null
-      if (modalEscHandler) { document.removeEventListener('keydown', modalEscHandler, true); modalEscHandler = null }
-      m.overlay.remove()
-      if (!silent && typeof m.onClose === 'function') m.onClose()
     }
 
     function confirmDialog({ title, message, confirmText = '确定', cancelText = '取消', danger = false }) {
       return new Promise(resolve => {
         let settled = false
-        const finish = v => {
+        // `close` is false when the dialog was already popped by Esc / overlay click (onClose path).
+        const finish = (v, close = true) => {
           if (settled) return
           settled = true
-          closeModal(true)
+          if (close) closeModal(true)
           resolve(v)
         }
         showModal({
           title,
           width: 440,
-          onClose: () => finish(false),
+          onClose: () => finish(false, false),
           content: h('div', { class: 'wd-dialog-text' }, message),
           footer: [
             h('button', { class: 'wd-btn', onClick: () => finish(false) }, cancelText),
@@ -56,10 +120,10 @@
     function promptDialog({ title, label, placeholder = '', defaultValue = '', quick = [], multiline = true, confirmText = '确定' }) {
       return new Promise(resolve => {
         let settled = false
-        const finish = v => {
+        const finish = (v, close = true) => {
           if (settled) return
           settled = true
-          closeModal(true)
+          if (close) closeModal(true)
           resolve(v)
         }
         const input = multiline
@@ -70,10 +134,11 @@
           ? h('div', { class: 'wd-chips', style: { marginTop: '8px' } }, quick.map(q =>
               h('button', { class: 'wd-chip', onClick: () => { input.value = q; input.focus() } }, q)))
           : null
+        const okBtn = h('button', { class: 'wd-btn wd-btn-primary', onClick: () => finish(input.value.trim()) }, confirmText)
         showModal({
           title,
           width: 520,
-          onClose: () => finish(null),
+          onClose: () => finish(null, false),
           content: h('div', null,
             h('div', { class: 'wd-form-row' },
               h('label', null, label),
@@ -83,7 +148,7 @@
           ),
           footer: [
             h('button', { class: 'wd-btn', onClick: () => finish(null) }, '取消'),
-            h('button', { class: 'wd-btn wd-btn-primary', onClick: () => finish(input.value.trim()) }, confirmText),
+            okBtn,
           ],
         })
         setTimeout(() => input.focus(), 30)

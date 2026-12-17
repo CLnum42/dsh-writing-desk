@@ -118,6 +118,7 @@
         selection: sel.text, start: sel.start, end: sel.end, draftAtRequest: sel.draft, instruction: instruction.trim(),
       }
       render()
+      S.abort = new AbortController()
       try {
         const data = await api(`/projects/${S.project.id}/revise`, {
           method: 'POST',
@@ -128,6 +129,7 @@
             contextBefore: sel.draft.slice(Math.max(0, sel.start - 400), sel.start),
             contextAfter: sel.draft.slice(sel.end, sel.end + 200),
           },
+          signal: S.abort.signal,
         })
         if (!S.preview) return
         S.preview.text = data.text || ''
@@ -136,8 +138,14 @@
       } catch (e) {
         if (!S.preview) return
         S.preview.streaming = false
-        S.preview.error = e.message || String(e)
+        if (e && e.name === 'AbortError') {
+          S.preview.aborted = true
+        } else {
+          S.preview.error = e.message || String(e)
+        }
         render()
+      } finally {
+        S.abort = null
       }
     }
 

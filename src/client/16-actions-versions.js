@@ -97,7 +97,7 @@
             S.preview = null
             const flat = flatten(S.outline)
             if (!S.selectedChapterId || !findChapter(S.outline, S.selectedChapterId)) S.selectedChapterId = flat.length ? flat[0].node.id : null
-            closeModal(true)
+            closeAllModals()
             render()
             toast('已恢复到该版本（恢复前状态已自动备份）')
           } catch (e) { toast('恢复失败：' + e.message, 'err') }

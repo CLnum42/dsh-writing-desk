@@ -42,8 +42,7 @@
     let saveInFlight = false
     let saveDirty = false
     let toastTimer = null
-    let modalEl = null
-    let modalEscHandler = null
+    const modalStack = []
     const els = {}
 
     function modelValue(m) {
@@ -66,7 +65,9 @@
         host = h('div', { id: 'wd-toasts', class: 'wd-toasts' })
         document.body.appendChild(host)
       }
-      const t = h('div', { class: 'wd-toast ' + kind }, String(message || ''))
+      const t = h('div', { class: 'wd-toast ' + kind, title: '点击关闭' }, String(message || ''))
+      t.addEventListener('click', () => t.remove())
       host.appendChild(t)
-      setTimeout(() => t.remove(), kind === 'err' ? 5200 : 3200)
+      while (host.children.length > 4) host.firstElementChild.remove()
+      setTimeout(() => t.remove(), kind === 'err' ? 6500 : 3800)
     }

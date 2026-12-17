@@ -31,6 +31,7 @@
       showModal({
         title: kind === 'note' ? '关联笔记到本章' : '关联资料到本章',
         width: 560,
+        guard: true,
         content: h('div', null, h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, 'AI 生成这一章时会参考已关联的笔记/资料；关联只影响本章，不会修改原始内容。'), filter, listEl),
         footer: [
           h('button', { class: 'wd-btn', onClick: () => closeModal() }, '取消'),
@@ -76,6 +77,7 @@
       showModal({
         title: '为本章分配参考文献（来自 Zotero 集合）',
         width: 640,
+        guard: true,
         content: h('div', null,
           h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, 'AI 生成本章时只能引用这里勾选的文献（且必须是项目 Zotero 集合内的真实条目）。不勾选任何文献时，可使用项目文献池中的全部文献。'),
           filter, listEl),

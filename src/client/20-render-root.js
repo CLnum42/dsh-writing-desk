@@ -22,9 +22,29 @@
       } catch { /* ignore */ }
     }
 
+    function captureScroll() {
+      const map = {}
+      if (!rootEl) return map
+      for (const el of rootEl.querySelectorAll('[data-scroll-key]')) {
+        map[el.dataset.scrollKey] = { top: el.scrollTop, left: el.scrollLeft }
+      }
+      return map
+    }
+
+    function restoreScroll(map) {
+      if (!rootEl || !map) return
+      for (const el of rootEl.querySelectorAll('[data-scroll-key]')) {
+        const v = map[el.dataset.scrollKey]
+        if (!v) continue
+        if (v.top) el.scrollTop = v.top
+        if (v.left) el.scrollLeft = v.left
+      }
+    }
+
     function render() {
       if (!rootEl || disposed) return
       const focus = captureFocus()
+      const scroll = captureScroll()
       els.previewText = null
       els.previewCount = null
       try {
@@ -44,6 +64,7 @@
         rootEl.innerHTML = ''
         rootEl.appendChild(h('div', { class: 'wd-loading' }, '界面渲染出错：' + (e && e.message ? e.message : String(e))))
       }
+      restoreScroll(scroll)
       if (S.preview && S.preview.streaming && els.previewText) {
         const pb = els.previewText.parentElement
         if (pb) pb.scrollTop = pb.scrollHeight

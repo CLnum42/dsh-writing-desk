@@ -112,14 +112,11 @@
               confirmText: '清空回收站',
               danger: true,
             })
-            if (!ok) {
-              try { showTrashModal(await api('/trash')) } catch { openTrashModal() }
-              return
-            }
+            if (!ok) return
             try {
               await api('/trash', { method: 'DELETE' })
               toast('回收站已清空')
-              showTrashModal(await api('/trash'))
+              await reload()
             } catch (e) { toast(e.message || '清空失败', 'err') }
           } }, ic('trash', 13), '清空回收站'),
           h('button', { class: 'wd-btn', onClick: () => reload() }, ic('refresh', 13), '刷新'),
