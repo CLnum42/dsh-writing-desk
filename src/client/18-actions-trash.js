@@ -35,8 +35,9 @@
           toast(`已恢复${label}`)
           if (type !== 'project' && S.project && item.projectId === S.project.id) {
             if (type === 'note') {
-              const r = await api(`/projects/${item.projectId}/notes`)
+              const r = await api(`/projects/${item.projectId}/notes?summary=1`)
               S.notes = r.notes || []
+              S.noteFull = {}
             } else if (type === 'file') {
               const r = await api(`/projects/${item.projectId}/files`)
               S.files = r.files || []

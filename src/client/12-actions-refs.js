@@ -27,6 +27,34 @@
       })
     }
 
+    /** Insert [[cite:KEY]] at the draft caret (falls back to the end of the chapter). */
+    function insertCitation(key) {
+      const hit = findChapter(S.outline, S.selectedChapterId)
+      if (!hit) { toast('请先选择一个章节', 'warn'); return }
+      const chapter = hit.node
+      const ta = document.querySelector('.wd-draft')
+      const cur = String(chapter.draft || '')
+      const focused = ta && document.activeElement === ta
+      const pos = focused ? ta.selectionStart : (S.caret && S.caret.chapterId === chapter.id ? S.caret.start : cur.length)
+      const marker = `[[cite:${key}]]`
+      chapter.draft = cur.slice(0, pos) + marker + cur.slice(pos)
+      let addedToPool = false
+      if (Array.isArray(chapter.refKeys) && chapter.refKeys.length && !chapter.refKeys.includes(key)) {
+        chapter.refKeys = [...chapter.refKeys, key]
+        addedToPool = true
+      }
+      scheduleSave()
+      render()
+      const ta2 = document.querySelector('.wd-draft')
+      const caret = pos + marker.length
+      if (ta2) {
+        ta2.focus()
+        ta2.setSelectionRange(caret, caret)
+        S.caret = { chapterId: chapter.id, start: caret, end: caret }
+      }
+      toast(addedToPool ? '已插入引用，并加入本章可引文献' : '已插入引用')
+    }
+
     async function syncRefsFromZotero() {
       if (!S.project || S._syncingRefs) return
       S._syncingRefs = true

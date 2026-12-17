@@ -58,7 +58,7 @@ window.__ModuleLoader__.load({
 
     const CSS = `
 .wd-root { height: 100%; width: 100%; min-height: 0; display: flex; overflow: hidden; }
-.wd-root, .wd-app, .wd-overlay, .wd-toasts, .wd-menu {
+.wd-root, .wd-app, .wd-overlay, .wd-toasts, .wd-menu, .wd-citepicker {
   --wd-bg: var(--dsw-alias-bg-base, #ffffff);
   --wd-bg1: var(--dsw-alias-bg-layer-1, #f7f8fa);
   --wd-bg2: var(--dsw-alias-bg-layer-2, #f0f2f5);
@@ -108,6 +108,7 @@ window.__ModuleLoader__.load({
 .wd-badge-accent { background: var(--wd-accent-soft); color: var(--wd-accent); }
 .wd-badge-warn { background: var(--wd-warn-soft); color: var(--wd-warn); }
 .wd-badge-err { background: var(--wd-error-soft); color: var(--wd-error); }
+.wd-badge-ok { background: var(--wd-ok-soft); color: var(--wd-ok); }
 .wd-scroll { overflow: auto; min-height: 0; }
 .wd-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
 .wd-scroll::-webkit-scrollbar-thumb { background: var(--wd-border); border-radius: 4px; }
@@ -355,6 +356,52 @@ window.__ModuleLoader__.load({
 .wd-chapter-actions { display: flex; align-items: center; gap: 6px; flex: none; }
 .wd-model-select { max-width: 190px; height: 26px; font-size: 12px; }
 
+/* —— 第 2 期：写作动线 —— */
+.wd-outline-foot { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-top: 1px solid var(--wd-border-soft); font-size: 11.5px; }
+.wd-outline-foot .grow { flex: 1; min-width: 0; }
+.wd-node-status { height: 16px; padding: 0 4px; font-size: 10px; border-radius: 4px; flex: none; }
+.wd-linkbtn.wd-issue-link { color: var(--wd-warn); }
+.wd-nextstep { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 14px; background: var(--wd-bg1); border-bottom: 1px solid var(--wd-border-soft); font-size: 12.5px; }
+.wd-nextstep .lbl { flex: none; display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 5px; background: var(--wd-accent-soft); color: var(--wd-accent); font-size: 11px; }
+.wd-nextstep .t { font-weight: 600; white-space: nowrap; }
+.wd-nextstep .grow { flex: 1; min-width: 0; }
+.wd-ai-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 0 14px 8px; }
+.wd-ai-instruction { flex: 1; min-width: 0; height: 26px; font-size: 12px; }
+.wd-empty-hints { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 0 14px 6px; font-size: 12px; }
+.wd-chip { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 11px; border: 1px solid var(--wd-border); background: var(--wd-bg); color: var(--wd-text2); font-size: 12px; cursor: pointer; }
+.wd-chip:hover { border-color: var(--wd-accent); color: var(--wd-accent); }
+.wd-empty-cards { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; max-width: 720px; }
+.wd-empty-card { width: 210px; padding: 14px; border: 1px solid var(--wd-border-soft); border-radius: 10px; background: var(--wd-bg1); display: flex; flex-direction: column; gap: 6px; text-align: left; }
+.wd-empty-card .t { font-weight: 600; font-size: 13px; color: var(--wd-text); }
+.wd-empty-card .s { font-size: 12px; color: var(--wd-text3); line-height: 1.55; flex: 1; }
+.wd-chapter-cards { display: flex; flex-direction: column; gap: 6px; width: min(460px, 100%); text-align: left; }
+.wd-chapter-card { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border: 1px solid var(--wd-border-soft); border-radius: 8px; background: var(--wd-bg); cursor: pointer; font-size: 13px; color: var(--wd-text); }
+.wd-chapter-card:hover { background: var(--wd-hover); }
+.wd-chapter-card .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-btn-label { white-space: nowrap; }
+.wd-mat-row[draggable] { cursor: grab; }
+/* cite picker（输入 [[ 弹出） */
+.wd-citepicker { position: fixed; z-index: 10075; width: 380px; max-height: 280px; overflow: auto; padding: 4px; background: var(--wd-panel); border: 1px solid var(--wd-border); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.18); }
+.wd-cp-head { display: flex; align-items: center; gap: 8px; padding: 5px 8px 6px; margin-bottom: 3px; border-bottom: 1px solid var(--wd-border-soft); font-size: 11.5px; color: var(--wd-text2); }
+.wd-cp-head .grow { flex: 1; min-width: 0; }
+.wd-cp-item { padding: 6px 8px; border-radius: 7px; cursor: pointer; }
+.wd-cp-item.on, .wd-cp-item:hover { background: var(--wd-accent-soft); }
+.wd-cp-item .t { font-size: 12.5px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.wd-cp-item .s { font-size: 11px; color: var(--wd-text3); margin-top: 1px; }
+.wd-cp-empty { padding: 10px 8px; font-size: 12px; color: var(--wd-text3); }
+/* 材料选择器 */
+.wd-pick-tools { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.wd-pick-list { max-height: 46vh; border: 1px solid var(--wd-border-soft); border-radius: 8px; padding: 4px; }
+.wd-pick-group { display: flex; align-items: center; gap: 6px; padding: 6px 6px 3px; font-size: 11.5px; font-weight: 600; color: var(--wd-text2); }
+.wd-pick-group > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-pick-row { display: flex; align-items: flex-start; gap: 8px; padding: 6px; border-radius: 6px; }
+.wd-pick-row:hover { background: var(--wd-hover); }
+.wd-pick-row input { margin-top: 3px; flex: none; }
+.wd-pick-main { flex: 1; min-width: 0; cursor: pointer; }
+.wd-pick-title { font-size: 12.5px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.wd-pick-x { font-size: 11.5px; color: var(--wd-text3); margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.wd-pick-full { margin-top: 6px; padding: 6px 8px; background: var(--wd-bg1); border-radius: 6px; font-size: 12px; line-height: 1.7; white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow: auto; }
+
 @media (max-width: 1120px) {
   .wd-left { width: 210px; }
   .wd-outline { width: 196px; }
@@ -457,6 +504,16 @@ window.__ModuleLoader__.load({
       return { id: 'c_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), title, requirement: '', targetWords: 0, draft: '', noteIds: [], fileIds: [], refKeys: [], children: [] }
     }
 
+    /** Derived chapter state: 定稿（手动）> 接近目标（≥80%）> 草稿（>0 字）> 空白。 */
+    function chapterStatus(node) {
+      if (node && node.done === true) return { key: 'done', label: '定稿', cls: 'wd-badge-ok' }
+      const words = countWords(node && node.draft)
+      if (!words) return { key: 'empty', label: '空白', cls: '' }
+      const target = Number(node && node.targetWords) || 0
+      if (target && words >= target * 0.8) return { key: 'near', label: '接近目标', cls: 'wd-badge-accent' }
+      return { key: 'draft', label: '草稿', cls: 'wd-badge-warn' }
+    }
+
     function parseMarkdownHeadings(markdown) {
       const lines = String(markdown || '').replace(/\r\n?/g, '\n').split('\n')
       const root = []
@@ -513,6 +570,41 @@ window.__ModuleLoader__.load({
       return res.json()
     }
 
+    /** POST + read a text/event-stream response; `onEvent` receives each parsed `data:` frame. */
+    async function postSse(path, body, signal, onEvent) {
+      const res = await fetch(BASE + path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
+        body: JSON.stringify(body || {}),
+        signal,
+        credentials: 'same-origin',
+      })
+      if (!res.ok || !res.body) {
+        let msg = ''
+        try { const j = await res.json(); msg = j.error || '' } catch { /* ignore */ }
+        throw new Error(msg || `请求失败（HTTP ${res.status}）`)
+      }
+      const reader = res.body.getReader()
+      const dec = new TextDecoder()
+      let buf = ''
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buf += dec.decode(value, { stream: true })
+        let idx
+        while ((idx = buf.indexOf('\n\n')) >= 0) {
+          const frame = buf.slice(0, idx)
+          buf = buf.slice(idx + 2)
+          for (const line of frame.split('\n')) {
+            if (!line.startsWith('data:')) continue
+            let evt
+            try { evt = JSON.parse(line.slice(5).trim()) } catch { continue }
+            await onEvent(evt)
+          }
+        }
+      }
+    }
+
     /* ───────────────────────── App state ───────────────────────── */
 
     const S = {
@@ -545,6 +637,11 @@ window.__ModuleLoader__.load({
       matPreview: null,         // { kind: 'note' | 'file' | 'ref', id }
       matOpen: { note: true, file: true, ref: true },
       fileText: {},             // fileId -> extracted text (lazy)
+      noteFull: {},             // noteId -> full note (lazy; the list only carries 120-char previews)
+      caret: null,              // { chapterId, start, end } last known caret in the draft
+      picker: null,             // cite picker state while typing [[
+      aiInstruction: '',        // inline instruction shared by generate / continue / revise
+      nextStepDismissed: false,
       noteFilter: '',
       fileFilter: '',
       refFilter: '',
@@ -953,7 +1050,7 @@ window.__ModuleLoader__.load({
         const [pr, refs, notes, files, versions, outline] = await Promise.all([
           api(`/projects/${id}`),
           api(`/projects/${id}/refs`),
-          api(`/projects/${id}/notes`),
+          api(`/projects/${id}/notes?summary=1`),
           api(`/projects/${id}/files`),
           api(`/projects/${id}/versions`),
           api(`/projects/${id}/outline`),
@@ -985,6 +1082,10 @@ window.__ModuleLoader__.load({
         S.matPreview = null
         S.matOpen = { note: true, file: true, ref: true }
         S.fileText = {}
+        S.noteFull = {}
+        S.caret = null
+        S.picker = null
+        S.aiInstruction = ''
         S.noteFilter = ''
         S.fileFilter = ''
         S.refFilter = ''
@@ -1190,8 +1291,37 @@ window.__ModuleLoader__.load({
       return !!(note && (note.truncated || noteLooksTruncated(note.content)))
     }
 
-    function openNoteModal(noteId) {
+    /** Full body when it is loaded, otherwise the 120-char preview carried by the list. */
+    function noteText(n) {
+      if (!n) return ''
+      return String(n.content !== undefined ? n.content : (n.preview || ''))
+    }
+
+    /** Lazily fetch one note's full body (the project list only carries previews). */
+    async function ensureNoteFull(noteId) {
+      if (!S.project || !noteId) return null
+      const idx = S.notes.findIndex(n => n.id === noteId)
+      const cur = idx >= 0 ? S.notes[idx] : null
+      if (cur && cur.content !== undefined) return cur
+      if (S.noteFull[noteId]) {
+        if (idx >= 0) S.notes[idx] = { ...S.notes[idx], ...S.noteFull[noteId] }
+        return idx >= 0 ? S.notes[idx] : S.noteFull[noteId]
+      }
+      try {
+        const r = await api(`/projects/${S.project.id}/notes/${noteId}`)
+        if (r && r.note) {
+          S.noteFull[noteId] = r.note
+          const i = S.notes.findIndex(n => n.id === noteId)
+          if (i >= 0) S.notes[i] = { ...S.notes[i], ...r.note }
+          return r.note
+        }
+      } catch (e) { toast('读取笔记全文失败：' + e.message, 'err') }
+      return null
+    }
+
+    async function openNoteModal(noteId) {
       if (!S.project) return
+      if (noteId && !(await ensureNoteFull(noteId))) return
       const note = noteId ? S.notes.find(n => n.id === noteId) : null
       const titleInput = h('input', { class: 'wd-input', value: note ? note.title : '', placeholder: '笔记标题', style: { width: '100%' } })
       const tagsInput = h('input', { class: 'wd-input', value: note ? (note.tags || []).join(', ') : '', placeholder: '标签（用逗号分隔，可留空）', style: { width: '100%' } })
@@ -1276,7 +1406,8 @@ window.__ModuleLoader__.load({
       toast('正在从 Zotero 导入阅读笔记与批注…')
       try {
         const r = await api(`/projects/${S.project.id}/notes/import-zotero`, { method: 'POST', body: {} })
-        S.notes = r.notes || S.notes
+        try { S.notes = (await api(`/projects/${S.project.id}/notes?summary=1`)).notes || S.notes } catch { S.notes = r.notes || S.notes }
+        S.noteFull = {}
         S.libTab = 'notes'
         render()
         toast(r.added || r.updated || r.skipped ? `已导入 Zotero 批注：新增 ${r.added} 条，更新 ${r.updated} 条${r.skipped ? `，跳过 ${r.skipped} 条（你手动修改过，已保留）` : ''}` : '没有找到可导入的 Zotero 批注（仅导入有文字或评论的批注）')
@@ -1520,6 +1651,34 @@ window.__ModuleLoader__.load({
       })
     }
 
+    /** Insert [[cite:KEY]] at the draft caret (falls back to the end of the chapter). */
+    function insertCitation(key) {
+      const hit = findChapter(S.outline, S.selectedChapterId)
+      if (!hit) { toast('请先选择一个章节', 'warn'); return }
+      const chapter = hit.node
+      const ta = document.querySelector('.wd-draft')
+      const cur = String(chapter.draft || '')
+      const focused = ta && document.activeElement === ta
+      const pos = focused ? ta.selectionStart : (S.caret && S.caret.chapterId === chapter.id ? S.caret.start : cur.length)
+      const marker = `[[cite:${key}]]`
+      chapter.draft = cur.slice(0, pos) + marker + cur.slice(pos)
+      let addedToPool = false
+      if (Array.isArray(chapter.refKeys) && chapter.refKeys.length && !chapter.refKeys.includes(key)) {
+        chapter.refKeys = [...chapter.refKeys, key]
+        addedToPool = true
+      }
+      scheduleSave()
+      render()
+      const ta2 = document.querySelector('.wd-draft')
+      const caret = pos + marker.length
+      if (ta2) {
+        ta2.focus()
+        ta2.setSelectionRange(caret, caret)
+        S.caret = { chapterId: chapter.id, start: caret, end: caret }
+      }
+      toast(addedToPool ? '已插入引用，并加入本章可引文献' : '已插入引用')
+    }
+
     async function syncRefsFromZotero() {
       if (!S.project || S._syncingRefs) return
       S._syncingRefs = true
@@ -1531,6 +1690,158 @@ window.__ModuleLoader__.load({
         render()
         toast(`已同步 ${r.count} 条文献`)
       } catch (e) { toast('同步失败：' + e.message, 'err') } finally { S._syncingRefs = false }
+    }
+
+    /* ───────────────────────── cite picker（正文输入 [[ 触发） ───────────────────────── */
+
+    let pickerEl = null
+    let pickerBlurTimer = null
+
+    function closeCitePicker() {
+      if (pickerBlurTimer) { clearTimeout(pickerBlurTimer); pickerBlurTimer = null }
+      if (pickerEl) { pickerEl.remove(); pickerEl = null }
+      S.picker = null
+    }
+
+    function pickerMatches(query) {
+      const q = String(query || '').trim().toLowerCase()
+      const list = S.refs.filter(r => {
+        if (!q) return true
+        const authors = (r.creators || []).map(c => `${c.lastName || ''} ${c.firstName || ''} ${c.name || ''}`).join(' ')
+        return `${r.title || ''} ${authors} ${r.date || ''} ${r.key} ${r.publication || ''}`.toLowerCase().includes(q)
+      })
+      return list.slice(0, 12)
+    }
+
+    /** Pixel offset of the caret inside a textarea, measured with a hidden mirror element. */
+    function caretCoords(ta, pos) {
+      const cs = getComputedStyle(ta)
+      const mirror = document.createElement('div')
+      const props = ['boxSizing', 'width', 'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing', 'textTransform', 'wordSpacing', 'tabSize', 'textIndent', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth']
+      for (const k of props) mirror.style[k] = cs[k]
+      mirror.style.position = 'fixed'
+      mirror.style.left = '-99999px'
+      mirror.style.top = '0'
+      mirror.style.visibility = 'hidden'
+      mirror.style.whiteSpace = 'pre-wrap'
+      mirror.style.wordBreak = 'break-word'
+      mirror.style.overflowWrap = 'break-word'
+      mirror.style.height = 'auto'
+      mirror.style.overflow = 'hidden'
+      mirror.textContent = ta.value.slice(0, pos)
+      const marker = document.createElement('span')
+      marker.textContent = '\u200b'
+      mirror.appendChild(marker)
+      document.body.appendChild(mirror)
+      const out = { left: marker.offsetLeft, top: marker.offsetTop, height: parseFloat(cs.lineHeight) || marker.offsetHeight || 20 }
+      mirror.remove()
+      return out
+    }
+
+    function drawCitePicker(ta) {
+      const p = S.picker
+      if (!p || !ta) return
+      if (!pickerEl) {
+        pickerEl = h('div', { class: 'wd-citepicker', role: 'listbox' })
+        document.body.appendChild(pickerEl)
+      }
+      pickerEl.innerHTML = ''
+      pickerEl.appendChild(h('div', { class: 'wd-cp-head' },
+        h('span', null, p.query ? `搜索「${p.query}」` : '选择要引用的文献'),
+        h('span', { class: 'grow' }),
+        h('span', { class: 'wd-faint' }, '↑↓ 选择 · Enter 插入 · Esc 关闭'),
+      ))
+      if (!p.items.length) {
+        pickerEl.appendChild(h('div', { class: 'wd-cp-empty' }, S.refs.length ? '没有匹配的文献' : '项目文献池为空，请先到「资料库 · 文献」同步'))
+      } else {
+        p.items.forEach((r, i) => {
+          const authors = (r.creators || []).map(c => c.lastName || c.name || c.firstName || '').filter(Boolean).slice(0, 2).join(', ')
+          pickerEl.appendChild(h('div', {
+            class: 'wd-cp-item' + (i === p.index ? ' on' : ''),
+            role: 'option',
+            onMousedown: e => { e.preventDefault(); pickCite(ta, r) },
+          },
+            h('div', { class: 't' }, r.title || r.key),
+            h('div', { class: 's' }, `${authors || '佚名'} · ${r.date || 'n.d.'} · ${r.key}`),
+          ))
+        })
+      }
+      const rect = ta.getBoundingClientRect()
+      const c = caretCoords(ta, ta.selectionStart)
+      const w = pickerEl.offsetWidth || 360
+      const hgt = pickerEl.offsetHeight || 220
+      const left = Math.max(8, Math.min(rect.left + c.left - ta.scrollLeft, window.innerWidth - w - 8))
+      let top = rect.top + c.top - ta.scrollTop + c.height + 6
+      if (top + hgt > window.innerHeight - 8) top = Math.max(8, rect.top + c.top - ta.scrollTop - hgt - 6)
+      pickerEl.style.left = `${Math.round(left)}px`
+      pickerEl.style.top = `${Math.round(top)}px`
+    }
+
+    /** Re-evaluate the unclosed [[ token before the caret: open, update or close the picker. */
+    function updateCitePicker(ta) {
+      const chapterId = S.selectedChapterId
+      if (!ta || !chapterId || !S.project) { closeCitePicker(); return }
+      if (ta.selectionStart !== ta.selectionEnd) { closeCitePicker(); return }
+      const pos = ta.selectionStart
+      const before = ta.value.slice(0, pos)
+      const m = /\[\[([^\[\]\n]*)$/.exec(before)
+      if (!m) { closeCitePicker(); return }
+      const raw = m[1]
+      const hasPrefix = /^cite:/i.test(raw)
+      const body = hasPrefix ? raw.slice(5) : raw
+      const parts = body.split(/[,，;；]/)
+      const query = parts[parts.length - 1].trim()
+      // Keys already typed after `cite:` are kept; the new pick is appended to them.
+      const existing = hasPrefix ? parts.slice(0, -1).map(s => s.trim()).filter(Boolean) : []
+      const items = pickerMatches(query)
+      const keepIndex = S.picker && S.picker.query === query ? Math.min(S.picker.index, Math.max(0, items.length - 1)) : 0
+      S.picker = { chapterId, tokenStart: pos - m[0].length, query, existing, items, index: keepIndex }
+      drawCitePicker(ta)
+    }
+
+    function pickCite(ta, ref) {
+      const p = S.picker
+      if (!p || !ref) return
+      const keys = [...new Set([...p.existing, ref.key])]
+      const marker = `[[cite:${keys.join(',')}]]`
+      const pos = ta.selectionStart
+      const next = ta.value.slice(0, p.tokenStart) + marker + ta.value.slice(pos)
+      ta.value = next
+      const hit = findChapter(S.outline, p.chapterId)
+      if (hit) {
+        hit.node.draft = next
+        const pool = Array.isArray(hit.node.refKeys) ? hit.node.refKeys : []
+        if (pool.length && keys.some(k => !pool.includes(k))) hit.node.refKeys = [...new Set([...pool, ...keys])]
+        scheduleSave()
+      }
+      const caret = p.tokenStart + marker.length
+      closeCitePicker()
+      ta.focus()
+      ta.setSelectionRange(caret, caret)
+      S.caret = { chapterId: p.chapterId, start: caret, end: caret }
+      refreshDraftMeta()
+    }
+
+    /** Keyboard handling while the picker is open; returns true when the key was consumed. */
+    function citePickerKey(e, ta) {
+      const p = S.picker
+      if (!p) return false
+      if (e.key === 'Escape') { e.preventDefault(); closeCitePicker(); return true }
+      const n = p.items.length
+      if (e.key === 'ArrowDown') { e.preventDefault(); if (n) { p.index = (p.index + 1) % n; drawCitePicker(ta) } return true }
+      if (e.key === 'ArrowUp') { e.preventDefault(); if (n) { p.index = (p.index - 1 + n) % n; drawCitePicker(ta) } return true }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        if (!n) return false
+        e.preventDefault()
+        pickCite(ta, p.items[Math.min(p.index, n - 1)])
+        return true
+      }
+      return false
+    }
+
+    function blurCitePicker() {
+      if (pickerBlurTimer) clearTimeout(pickerBlurTimer)
+      pickerBlurTimer = setTimeout(closeCitePicker, 150)
     }
 
     /* ───────────────────────── actions: outline ───────────────────────── */
@@ -1581,6 +1892,17 @@ window.__ModuleLoader__.load({
       ;[arr[hit.index], arr[j]] = [arr[j], arr[hit.index]]
       scheduleSave()
       render()
+    }
+
+    function toggleChapterDone(chapterId) {
+      const hit = findChapter(S.outline, chapterId)
+      if (!hit) return
+      if (hit.node.done === true) delete hit.node.done
+      else hit.node.done = true
+      const marked = hit.node.done === true
+      scheduleSave()
+      render()
+      toast(marked ? `「${hit.node.title}」已标记为定稿` : `「${hit.node.title}」已取消定稿标记`)
     }
 
     function openImportOutlineModal() {
@@ -1682,41 +2004,125 @@ window.__ModuleLoader__.load({
       })
     }
 
-    /* ───────────────────────── actions: chapter links & refs ───────────────────────── */
+    /* ───────────────────────── actions: chapter materials (notes / files / refs) ───────────────────────── */
+
+    /** Group label for the picker: notes by their Zotero source item, files by kind. */
+    function materialGroupLabel(kind, it) {
+      if (kind === 'file') return kindLabel(it.kind)
+      const src = it.source
+      if (src && src.itemKey) {
+        const ref = S.refs.find(r => r.key === src.itemKey)
+        return (ref && ref.title) || `条目 ${src.itemKey}`
+      }
+      return '本地笔记'
+    }
+
+    /** Drag a material into the draft: refs insert a cite marker, notes/files insert an excerpt block to rewrite. */
+    function startMaterialDrag(e, kind, it) {
+      if (!e.dataTransfer) return
+      let text = ''
+      if (kind === 'ref') {
+        text = `[[cite:${it.key}]]`
+      } else if (kind === 'note') {
+        const body = noteText(it).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().slice(0, 200)
+        text = `\n> 【摘录 · ${it.title || '笔记'}】\n> ${body || '（空）'}\n\n`
+      } else {
+        text = `\n> 【资料 · ${it.name}】\n> （请在此改写为正文引述）\n\n`
+      }
+      e.dataTransfer.effectAllowed = 'copy'
+      e.dataTransfer.setData('text/plain', text)
+    }
 
     function openLinksModal(kind) {
       const hit = findChapter(S.outline, S.selectedChapterId)
       if (!hit) return
       const chapter = hit.node
-      const filter = h('input', { class: 'wd-input', placeholder: '筛选…', style: { width: '100%', marginBottom: '6px' } })
-      const listEl = h('div', { class: 'wd-note-list' })
-      const key = kind === 'note' ? 'noteIds' : 'fileIds'
+      const isNote = kind === 'note'
+      const key = isNote ? 'noteIds' : 'fileIds'
       const selected = new Set(chapter[key] || [])
-      const items = kind === 'note' ? S.notes : S.files
-      const itemId = n => n.id
+      const items = isNote ? S.notes : S.files
+      const expanded = new Set()
+      let closed = false
+
+      const titleOf = it => (isNote ? it.title || '未命名笔记' : it.name) || ''
+      const textOf = it => (isNote ? `${it.title || ''} ${noteText(it)}` : `${it.name || ''} ${it.relPath || ''}`).toLowerCase()
+      const filter = h('input', { class: 'wd-input', placeholder: isNote ? '搜索标题或内容…' : '搜索文件名或路径…', style: { flex: 1, minWidth: 0 } })
+      const countEl = h('span', { class: 'wd-faint', style: { fontSize: '11.5px', whiteSpace: 'nowrap' } })
+      const listEl = h('div', { class: 'wd-pick-list wd-scroll' })
+      const shown = () => {
+        const q = filter.value.trim().toLowerCase()
+        return items.filter(it => !q || textOf(it).includes(q))
+      }
+      const updateCount = () => { countEl.textContent = `已选 ${selected.size} / ${items.length}` }
+
       const renderList = () => {
         listEl.innerHTML = ''
-        const q = filter.value.trim().toLowerCase()
-        const shown = items.filter(it => !q || (it.title || it.name || '').toLowerCase().includes(q))
-        if (!shown.length) { listEl.appendChild(h('div', { class: 'wd-empty' }, kind === 'note' ? '还没有笔记。可在「资料库 · 笔记」中新建或从 Zotero 导入。' : '还没有资料。可在「资料库 · 资料」中上传文件或导入文件夹。')); return }
-        for (const it of shown) {
-          const cb = h('input', { type: 'checkbox', checked: selected.has(itemId(it)) })
-          cb.addEventListener('change', () => { if (cb.checked) selected.add(itemId(it)); else selected.delete(itemId(it)) })
-          listEl.appendChild(h('label', { class: 'wd-check-row' },
-            cb,
-            h('span', null,
-              h('span', null, kind === 'note' ? (it.title || '未命名笔记') : it.name),
-              h('span', { class: 'wd-faint', style: { marginLeft: '6px', fontSize: '11px' } }, kind === 'note' ? (it.kind === 'zotero-annotation' ? 'Zotero 批注' : it.kind === 'zotero-note' ? 'Zotero 笔记' : '笔记') : (it.kind.toUpperCase())),
-            )))
+        const list = shown()
+        updateCount()
+        if (!list.length) {
+          listEl.appendChild(h('div', { class: 'wd-empty' }, items.length
+            ? '没有匹配的项目。'
+            : isNote ? '还没有笔记。可在「资料库 · 笔记」中新建或从 Zotero 导入。' : '还没有资料。可在「资料库 · 资料」中上传文件或导入文件夹。'))
+          return
+        }
+        const groups = new Map()
+        for (const it of list) {
+          const g = materialGroupLabel(kind, it)
+          if (!groups.has(g)) groups.set(g, [])
+          groups.get(g).push(it)
+        }
+        for (const [g, arr] of groups) {
+          listEl.appendChild(h('div', { class: 'wd-pick-group' }, h('span', null, g), h('span', { class: 'wd-mat-count' }, String(arr.length))))
+          for (const it of arr) {
+            const id = it.id
+            const cb = h('input', { type: 'checkbox', checked: selected.has(id) })
+            cb.addEventListener('change', () => { if (cb.checked) selected.add(id); else selected.delete(id); updateCount() })
+            const isOpen = expanded.has(id)
+            const previewText = isNote
+              ? noteText(it).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').slice(0, 140)
+              : `${kindLabel(it.kind)} · ${fmtSize(it.size)}${it.relPath && it.relPath.includes('/') ? ' · ' + it.relPath : ''}`
+            listEl.appendChild(h('div', { class: 'wd-pick-row' },
+              cb,
+              h('div', { class: 'wd-pick-main', onClick: () => { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')) } },
+                h('div', { class: 'wd-pick-title' }, titleOf(it),
+                  isNote ? h('span', { class: 'wd-badge', style: { marginLeft: '6px' } }, noteKindLabel(it)) : null,
+                  isNote && isNoteTruncated(it) ? h('span', { class: 'wd-badge wd-badge-err', style: { marginLeft: '4px' } }, '内容异常') : null,
+                  isNote && it.source && it.source.page ? h('span', { class: 'wd-faint', style: { marginLeft: '6px', fontSize: '11px' } }, `p.${it.source.page}`) : null,
+                ),
+                h('div', { class: 'wd-pick-x' }, previewText),
+                isOpen ? h('div', { class: 'wd-pick-full' }, isNote
+                  ? (it.content !== undefined ? noteText(it).replace(/<[^>]+>/g, '').trim() || '（空）' : '正在读取全文…')
+                  : (it.text ? String(it.text).slice(0, 1200) : '（未提取文字）')) : null,
+              ),
+              isNote ? h('button', { class: 'wd-linkbtn', onClick: () => {
+                if (isOpen) { expanded.delete(id); renderList(); return }
+                expanded.add(id)
+                renderList()
+                if (it.content === undefined) ensureNoteFull(id).then(() => { if (!closed) renderList() })
+              } }, isOpen ? '收起' : '预览') : null,
+            ))
+          }
         }
       }
+
+      const selectShown = on => {
+        for (const it of shown()) { if (on) selected.add(it.id); else selected.delete(it.id) }
+        renderList()
+      }
       filter.addEventListener('input', renderList)
-      renderList()
       showModal({
-        title: kind === 'note' ? '关联笔记到本章' : '关联资料到本章',
-        width: 560,
-        guard: true,
-        content: h('div', null, h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, 'AI 生成这一章时会参考已关联的笔记/资料；关联只影响本章，不会修改原始内容。'), filter, listEl),
+        title: isNote ? '关联笔记到本章' : '关联资料到本章',
+        width: 680,
+        content: h('div', null,
+          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, 'AI 生成这一章时会参考已关联的笔记/资料；关联只影响本章，不会修改原始内容。'),
+          h('div', { class: 'wd-pick-tools' },
+            filter,
+            h('button', { class: 'wd-btn wd-btn-sm', onClick: () => selectShown(true) }, '全选当前'),
+            h('button', { class: 'wd-btn wd-btn-sm', onClick: () => selectShown(false) }, '清空'),
+            countEl,
+          ),
+          listEl,
+        ),
         footer: [
           h('button', { class: 'wd-btn', onClick: () => closeModal() }, '取消'),
           h('button', { class: 'wd-btn wd-btn-primary', onClick: () => {
@@ -1727,44 +2133,63 @@ window.__ModuleLoader__.load({
           } }, '确定'),
         ],
       })
+      renderList()
+      setTimeout(() => filter.focus(), 30)
     }
 
     function openRefPickerModal() {
       const hit = findChapter(S.outline, S.selectedChapterId)
       if (!hit) return
       const chapter = hit.node
-      const filter = h('input', { class: 'wd-input', placeholder: '筛选文献（标题 / 作者 / 年份）…', style: { width: '100%', marginBottom: '6px' } })
-      const listEl = h('div', { class: 'wd-note-list', style: { maxHeight: '46vh' } })
       const selected = new Set(chapter.refKeys || [])
+      const filter = h('input', { class: 'wd-input', placeholder: '搜索文献（标题 / 作者 / 年份 / 键）…', style: { flex: 1, minWidth: 0 } })
+      const countEl = h('span', { class: 'wd-faint', style: { fontSize: '11.5px', whiteSpace: 'nowrap' } })
+      const listEl = h('div', { class: 'wd-pick-list wd-scroll' })
+      const textOf = r => `${r.title || ''} ${(r.creators || []).map(c => `${c.lastName || ''} ${c.firstName || ''} ${c.name || ''}`).join(' ')} ${r.date || ''} ${r.publication || ''} ${r.key}`.toLowerCase()
+      const shown = () => {
+        const q = filter.value.trim().toLowerCase()
+        return S.refs.filter(r => !q || textOf(r).includes(q))
+      }
+      const updateCount = () => { countEl.textContent = selected.size ? `已限定 ${selected.size} 篇` : `未限定（全部 ${S.refs.length} 篇）` }
       const renderList = () => {
         listEl.innerHTML = ''
-        const q = filter.value.trim().toLowerCase()
-        const shown = S.refs.filter(r => {
-          if (!q) return true
-          const authors = (r.creators || []).map(c => c.lastName || '').join(' ')
-          return `${r.title} ${authors} ${r.date} ${r.publication}`.toLowerCase().includes(q)
-        })
-        if (!shown.length) { listEl.appendChild(h('div', { class: 'wd-empty' }, S.refs.length ? '没有匹配的文献' : '项目文献池为空。可在「资料库 · 文献」中点击「同步」。')); return }
-        for (const r of shown) {
+        const list = shown()
+        updateCount()
+        if (!list.length) {
+          listEl.appendChild(h('div', { class: 'wd-empty' }, S.refs.length ? '没有匹配的文献' : '项目文献池为空。可在「资料库 · 文献」中点击「同步」。'))
+          return
+        }
+        for (const r of list) {
           const cb = h('input', { type: 'checkbox', checked: selected.has(r.key) })
-          cb.addEventListener('change', () => { if (cb.checked) selected.add(r.key); else selected.delete(r.key) })
-          const authors = (r.creators || []).map(c => (c.lastName || c.name || c.firstName || '')).filter(Boolean).slice(0, 3).join(', ')
-          listEl.appendChild(h('label', { class: 'wd-check-row' }, cb,
-            h('span', null,
-              h('span', null, r.title || r.key),
-              h('div', { class: 'wd-faint', style: { fontSize: '11.5px' } }, `${authors || '佚名'} · ${r.date || 'n.d.'} · ${r.itemType || ''} · ${r.key}`),
-            )))
+          cb.addEventListener('change', () => { if (cb.checked) selected.add(r.key); else selected.delete(r.key); updateCount() })
+          const authors = (r.creators || []).map(c => c.lastName || c.name || c.firstName || '').filter(Boolean).slice(0, 3).join(', ')
+          listEl.appendChild(h('div', { class: 'wd-pick-row' },
+            cb,
+            h('div', { class: 'wd-pick-main', onClick: () => { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')) } },
+              h('div', { class: 'wd-pick-title' }, r.title || r.key),
+              h('div', { class: 'wd-pick-x' }, `${authors || '佚名'} · ${r.date || 'n.d.'} · ${r.itemType || ''} · ${r.key}`),
+            ),
+          ))
         }
       }
+      const selectShown = on => {
+        for (const r of shown()) { if (on) selected.add(r.key); else selected.delete(r.key) }
+        renderList()
+      }
       filter.addEventListener('input', renderList)
-      renderList()
       showModal({
         title: '为本章分配参考文献（来自 Zotero 集合）',
-        width: 640,
-        guard: true,
+        width: 680,
         content: h('div', null,
           h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, 'AI 生成本章时只能引用这里勾选的文献（且必须是项目 Zotero 集合内的真实条目）。不勾选任何文献时，可使用项目文献池中的全部文献。'),
-          filter, listEl),
+          h('div', { class: 'wd-pick-tools' },
+            filter,
+            h('button', { class: 'wd-btn wd-btn-sm', onClick: () => selectShown(true) }, '全选当前'),
+            h('button', { class: 'wd-btn wd-btn-sm', onClick: () => selectShown(false) }, '清空'),
+            countEl,
+          ),
+          listEl,
+        ),
         footer: [
           h('button', { class: 'wd-btn', onClick: () => closeModal() }, '取消'),
           h('button', { class: 'wd-btn wd-btn-primary', onClick: () => {
@@ -1775,9 +2200,11 @@ window.__ModuleLoader__.load({
           } }, '确定'),
         ],
       })
+      renderList()
+      setTimeout(() => filter.focus(), 30)
     }
 
-    /* ───────────────────────── actions: AI generate / revise ───────────────────────── */
+    /* ───────────────────────── actions: AI generate / continue / revise / polish ───────────────────────── */
 
     function updatePreviewText() {
       const el = els.previewText
@@ -1787,71 +2214,63 @@ window.__ModuleLoader__.load({
       if (els.previewCount) els.previewCount.textContent = `${countWords(S.preview.text)} 字`
     }
 
-    async function startGenerate(chapterId) {
+    function previewLabel(p) {
+      if (!p) return ''
+      if (p.kind === 'generate') return p.mode === 'continue' ? 'AI 续写' : 'AI 生成初稿'
+      return p.mode === 'polish' ? 'AI 润色' : 'AI 修订'
+    }
+
+    /** Keep the finished result so a regeneration can be compared against it. */
+    function snapshotPrev(p) {
+      if (!p || p.streaming || p.error || !p.text) return null
+      return { text: p.text, issues: p.issues || [], wordCount: p.wordCount || countWords(p.text), instruction: p.instruction || '' }
+    }
+
+    async function startGenerate(chapterId, opts = {}) {
       if (!S.project || !requireModel()) return null
       if (S.preview && S.preview.streaming) { toast('已有生成任务正在进行，请稍候或先停止', 'warn'); return null }
       const hit = findChapter(S.outline, chapterId)
       if (!hit) return null
-      if (hit.node.draft && hit.node.draft.trim()) {
-        const ok = await confirmDialog({ title: 'AI 生成本节初稿', message: `本章已有 ${countWords(hit.node.draft)} 字草稿。\n生成的内容会先显示在预览区，不会直接覆盖现有草稿；你需要点击「应用到本章草稿」才会替换。`, confirmText: '开始生成' })
+      const mode = opts.mode === 'continue' ? 'continue' : 'draft'
+      const hasDraft = String(hit.node.draft || '').trim().length > 0
+      if (mode === 'continue' && !hasDraft) { toast('本章还没有正文，续写需要先有内容；可以先「生成初稿」', 'warn'); return null }
+      if (mode === 'draft' && hasDraft && !opts.regenerate) {
+        const ok = await confirmDialog({ title: 'AI 生成本节初稿', message: `本章已有 ${countWords(hit.node.draft)} 字草稿。\n生成的内容会先显示在预览区，不会直接覆盖现有草稿；确认后可以选择「替换本章 / 插入到光标 / 追加到末尾 / 另存为新章节」。`, confirmText: '开始生成' })
         if (!ok) return null
       }
-      S.preview = { kind: 'generate', chapterId, chapterTitle: hit.node.title, text: '', streaming: true, error: null, issues: [], wordCount: 0 }
+      const prev = opts.regenerate ? snapshotPrev(S.preview) : null
+      S.preview = { kind: 'generate', mode, chapterId, chapterTitle: hit.node.title, text: '', streaming: true, error: null, issues: [], wordCount: 0, instruction: opts.instruction || '', prev, showPrev: false, final: null }
       S.abort = new AbortController()
       render()
       try {
-        const res = await fetch(BASE + `/projects/${S.project.id}/chapters/${chapterId}/generate`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ provider: S.model.provider, model: S.model.model }),
-          signal: S.abort.signal,
-          credentials: 'same-origin',
-        })
-        if (!res.ok || !res.body) {
-          let msg = ''
-          try { const j = await res.json(); msg = j.error || '' } catch { /* ignore */ }
-          throw new Error(msg || `生成失败（HTTP ${res.status}）`)
-        }
-        const reader = res.body.getReader()
-        const dec = new TextDecoder()
-        let buf = ''
-        let final = null
-        while (true) {
-          const { done, value } = await reader.read()
-          if (done) break
-          buf += dec.decode(value, { stream: true })
-          let idx
-          while ((idx = buf.indexOf('\n\n')) >= 0) {
-            const frame = buf.slice(0, idx)
-            buf = buf.slice(idx + 2)
-            for (const line of frame.split('\n')) {
-              if (!line.startsWith('data:')) continue
-              let evt
-              try { evt = JSON.parse(line.slice(5).trim()) } catch { continue }
-              if (evt.type === 'delta') {
-                if (!S.preview) return null
-                S.preview.text += evt.text || ''
-                updatePreviewText()
-              } else if (evt.type === 'done') {
-                final = evt
-              } else if (evt.type === 'error') {
-                throw new Error(evt.message || '模型生成失败')
-              }
-            }
+        await postSse(`/projects/${S.project.id}/chapters/${chapterId}/generate`, {
+          provider: S.model.provider, model: S.model.model, mode, instruction: opts.instruction || '',
+        }, S.abort.signal, evt => {
+          if (!S.preview) return
+          if (evt.type === 'delta') {
+            S.preview.text += evt.text || ''
+            updatePreviewText()
+          } else if (evt.type === 'done') {
+            S.preview.final = evt
+          } else if (evt.type === 'error') {
+            throw new Error(evt.message || '模型生成失败')
           }
-        }
+        })
         if (!S.preview) return null
         S.preview.streaming = false
+        const final = S.preview.final
         if (final) {
           S.preview.text = final.text ?? S.preview.text
           S.preview.issues = final.issues || []
           S.preview.wordCount = final.wordCount ?? countWords(S.preview.text)
         }
+        S.preview.final = null
         render()
         return S.preview.text || ''
       } catch (e) {
         if (!S.preview) return null
         S.preview.streaming = false
+        S.preview.final = null
         if (e && e.name === 'AbortError') {
           S.preview.aborted = true
           render()
@@ -1872,55 +2291,64 @@ window.__ModuleLoader__.load({
       }
     }
 
-    async function reviseSelection() {
+    /** mode: 'revise'（按「AI 指示」修改选段）| 'polish'（默认润色指令，不需要指示） */
+    async function reviseSelection(mode = 'revise', opts = {}) {
       if (!S.project || !requireModel()) return
       if (S.preview && S.preview.streaming) { toast('请等待当前生成完成', 'warn'); return }
-      const sel = S.sel
+      const sel = opts.sel || S.sel
       if (!sel || sel.chapterId !== S.selectedChapterId || !sel.text || !sel.text.trim()) {
         toast('请先在草稿中选中要修改的文字', 'warn')
         return
       }
-      const instruction = await promptDialog({
-        title: 'AI 修订选中文字',
-        label: `修改要求（已选中 ${sel.text.length} 个字符）`,
-        placeholder: '例如：改得更学术严谨、精简 30%、补一句过渡……',
-        quick: ['改得更学术严谨', '精简，压缩约 30%', '补一句承上启下的过渡', '扩写，补充论证细节', '改为更通顺的书面表达'],
-        confirmText: '开始修订',
-      })
-      if (instruction === null) return
-      if (!instruction.trim()) { toast('请填写修改要求', 'warn'); return }
+      const instruction = mode === 'polish' ? '' : String(S.aiInstruction || '').trim()
+      if (mode !== 'polish' && !instruction) {
+        toast('请在「AI 指示」里填写修改要求，或直接点「润色选中」', 'warn')
+        const inp = document.querySelector('.wd-ai-instruction')
+        if (inp) inp.focus()
+        return
+      }
       const hit = findChapter(S.outline, sel.chapterId)
       if (!hit) return
+      const prev = opts.regenerate ? snapshotPrev(S.preview) : null
       S.preview = {
-        kind: 'revise', chapterId: sel.chapterId, chapterTitle: hit.node.title,
+        kind: 'revise', mode, chapterId: sel.chapterId, chapterTitle: hit.node.title,
         streaming: true, error: null, text: '',
-        selection: sel.text, start: sel.start, end: sel.end, draftAtRequest: sel.draft, instruction: instruction.trim(),
+        selection: sel.text, start: sel.start, end: sel.end, draftAtRequest: sel.draft, instruction, prev, showPrev: false, final: null,
       }
       render()
       S.abort = new AbortController()
       try {
-        const data = await api(`/projects/${S.project.id}/revise`, {
-          method: 'POST',
-          body: {
-            provider: S.model.provider, model: S.model.model,
-            selection: sel.text, instruction: instruction.trim(),
-            chapterTitle: hit.node.title,
-            contextBefore: sel.draft.slice(Math.max(0, sel.start - 400), sel.start),
-            contextAfter: sel.draft.slice(sel.end, sel.end + 200),
-          },
-          signal: S.abort.signal,
+        await postSse(`/projects/${S.project.id}/revise`, {
+          provider: S.model.provider, model: S.model.model,
+          selection: sel.text, instruction,
+          chapterTitle: hit.node.title,
+          contextBefore: sel.draft.slice(Math.max(0, sel.start - 400), sel.start),
+          contextAfter: sel.draft.slice(sel.end, sel.end + 200),
+          stream: true,
+        }, S.abort.signal, evt => {
+          if (!S.preview) return
+          if (evt.type === 'delta') {
+            S.preview.text += evt.text || ''
+            updatePreviewText()
+          } else if (evt.type === 'done') {
+            S.preview.final = evt
+          } else if (evt.type === 'error') {
+            throw new Error(evt.message || '模型修订失败')
+          }
         })
         if (!S.preview) return
-        S.preview.text = data.text || ''
         S.preview.streaming = false
+        if (S.preview.final && typeof S.preview.final.text === 'string') S.preview.text = S.preview.final.text
+        S.preview.final = null
         render()
       } catch (e) {
         if (!S.preview) return
         S.preview.streaming = false
+        S.preview.final = null
         if (e && e.name === 'AbortError') {
           S.preview.aborted = true
         } else {
-          S.preview.error = e.message || String(e)
+          S.preview.error = e?.message || String(e)
         }
         render()
       } finally {
@@ -1928,44 +2356,83 @@ window.__ModuleLoader__.load({
       }
     }
 
-    async function applyPreview() {
+    /** Re-run the last request, keeping its result for comparison. */
+    function regeneratePreview() {
+      const p = S.preview
+      if (!p || p.streaming) return
+      if (p.kind === 'generate') {
+        startGenerate(p.chapterId, { mode: p.mode, instruction: p.instruction, regenerate: true })
+      } else {
+        const sel = { chapterId: p.chapterId, start: p.start, end: p.end, text: p.selection, draft: p.draftAtRequest }
+        reviseSelection(p.mode === 'polish' ? 'polish' : 'revise', { regenerate: true, sel })
+      }
+    }
+
+    /**
+     * how: 'replace'（生成/续写＝替换本章；修订＝替换选段）| 'insert'（插入到光标）| 'append'（追加到末尾）| 'newChapter'（另存为新章节）
+     */
+    async function applyPreview(how = 'replace') {
       const p = S.preview
       if (!p || p.streaming || !p.text) return
+      const text = p.showPrev && p.prev ? p.prev.text : p.text
+      if (!text) return
       const hit = findChapter(S.outline, p.chapterId)
       if (!hit) { toast('章节已不存在', 'err'); S.preview = null; render(); return }
+      const node = hit.node
+      const isRevise = p.kind === 'revise'
+      try { await flushSave() } catch { /* ignore */ }
       try {
-        await flushSave()
-      } catch { /* ignore */ }
-      try {
-        if (p.kind === 'generate') {
-          const hadContent = String(hit.node.draft || '').trim().length > 0
-          if (hadContent) {
-            const r = await api(`/projects/${S.project.id}/versions`, { method: 'POST', body: { reason: 'before-generate' } })
+        const cur = String(node.draft || '')
+        const hadContent = cur.trim().length > 0
+        if (how === 'newChapter') {
+          const suffix = isRevise ? '修订稿' : p.mode === 'continue' ? '续写' : 'AI 稿'
+          const created = newChapter(`${node.title}（${suffix}）`)
+          created.draft = text
+          hit.siblings.splice(hit.index + 1, 0, created)
+          S.selectedChapterId = created.id
+          S.preview = null
+          S.sel = null
+          await saveOutlineNow()
+          render()
+          toast(`已另存为新章节「${created.title}」`)
+          return
+        }
+        if (how === 'append') {
+          node.draft = cur.trimEnd() ? `${cur.trimEnd()}\n\n${text}` : text
+        } else if (how === 'insert') {
+          const pos = S.caret && S.caret.chapterId === node.id ? S.caret.start : cur.length
+          const before = cur.slice(0, pos)
+          const after = cur.slice(pos)
+          const sep1 = before && !before.endsWith('\n') ? '\n\n' : ''
+          const sep2 = after && !after.startsWith('\n') ? '\n\n' : ''
+          node.draft = before + sep1 + text + sep2 + after
+        } else {
+          if (hadContent || isRevise) {
+            const r = await api(`/projects/${S.project.id}/versions`, { method: 'POST', body: { reason: isRevise ? 'before-revise' : 'before-generate' } })
             S.versions = r.versions || S.versions
           }
-          hit.node.draft = p.text
-          S.preview = null
-          await saveOutlineNow()
-          render()
-          toast('已应用到本章草稿' + (hadContent ? '（原草稿已保存为历史版本）' : ''))
-        } else if (p.kind === 'revise') {
-          const r = await api(`/projects/${S.project.id}/versions`, { method: 'POST', body: { reason: 'before-revise' } })
-          S.versions = r.versions || S.versions
-          const cur = hit.node.draft || ''
-          let next = null
-          if (cur === p.draftAtRequest) {
-            next = cur.slice(0, p.start) + p.text + cur.slice(p.end)
+          if (isRevise) {
+            let next = null
+            if (cur === p.draftAtRequest) {
+              next = cur.slice(0, p.start) + text + cur.slice(p.end)
+            } else {
+              const i = cur.indexOf(p.selection)
+              if (i >= 0) next = cur.slice(0, i) + text + cur.slice(i + p.selection.length)
+            }
+            if (next === null) { toast('原选段已变化，无法定位替换位置；可改用「插入到光标」或「追加到末尾」', 'err'); return }
+            node.draft = next
           } else {
-            const i = cur.indexOf(p.selection)
-            if (i >= 0) next = cur.slice(0, i) + p.text + cur.slice(i + p.selection.length)
+            node.draft = text
           }
-          if (next === null) { toast('原选段已变化，无法定位替换位置；请手动复制修订文本', 'err'); return }
-          hit.node.draft = next
-          S.preview = null
-          await saveOutlineNow()
-          render()
-          toast('已应用修订（修订前状态已保存为历史版本）')
         }
+        S.preview = null
+        S.sel = null
+        await saveOutlineNow()
+        render()
+        toast(how === 'append' ? '已追加到本章末尾'
+          : how === 'insert' ? '已插入到光标处'
+            : isRevise ? '已应用修订（修订前状态已保存为历史版本）'
+              : '已替换本章草稿' + (hadContent ? '（原草稿已保存为历史版本）' : ''))
       } catch (e) {
         toast('应用失败：' + e.message, 'err')
       }
@@ -2255,8 +2722,9 @@ window.__ModuleLoader__.load({
           toast(`已恢复${label}`)
           if (type !== 'project' && S.project && item.projectId === S.project.id) {
             if (type === 'note') {
-              const r = await api(`/projects/${item.projectId}/notes`)
+              const r = await api(`/projects/${item.projectId}/notes?summary=1`)
               S.notes = r.notes || []
+              S.noteFull = {}
             } else if (type === 'file') {
               const r = await api(`/projects/${item.projectId}/files`)
               S.files = r.files || []
@@ -2355,6 +2823,7 @@ window.__ModuleLoader__.load({
       try {
         localStorage.setItem(uiPrefsKey(S.project.id), JSON.stringify({
           mode: S.mode, libTab: S.libTab, leftOpen: S.leftOpen, rightOpen: S.rightOpen, focusMode: S.focusMode,
+          nextStepDismissed: S.nextStepDismissed === true,
         }))
       } catch { /* ignore */ }
     }
@@ -2365,6 +2834,7 @@ window.__ModuleLoader__.load({
       S.leftOpen = true
       S.rightOpen = true
       S.focusMode = false
+      S.nextStepDismissed = false
       if (!S.project) return
       try {
         const p = JSON.parse(localStorage.getItem(uiPrefsKey(S.project.id)) || 'null')
@@ -2374,6 +2844,7 @@ window.__ModuleLoader__.load({
         if (p.leftOpen === false) S.leftOpen = false
         if (p.rightOpen === false) S.rightOpen = false
         if (p.focusMode === true) S.focusMode = true
+        if (p.nextStepDismissed === true) S.nextStepDismissed = true
       } catch { /* ignore */ }
     }
 
@@ -2542,6 +3013,35 @@ window.__ModuleLoader__.load({
       }, side === 'left' ? '大纲' : '材料')
     }
 
+    /** The single most useful next action for the current project state. */
+    function nextStep() {
+      if (!S.project) return null
+      const flat = flatten(S.outline)
+      const hit = findChapter(S.outline, S.selectedChapterId)
+      if (!S.refs.length) return { label: '同步 Zotero 文献', hint: '项目文献池还是空的', btn: '同步', run: syncRefsFromZotero }
+      if (!S.notes.length) return { label: '导入 Zotero 批注', hint: '还没有笔记，AI 生成会缺少材料', btn: '导入', run: importZoteroNotes }
+      if (!flat.length) return { label: '建立章节大纲', hint: '还没有章节', btn: 'AI 建议大纲', run: aiSuggestOutline, alt: '导入大纲', altRun: openImportOutlineModal }
+      if (hit && !(hit.node.noteIds || []).length && !(hit.node.fileIds || []).length) return { label: '为本章挂材料', hint: `「${hit.node.title}」还没有关联材料`, btn: '添加笔记', run: () => openLinksModal('note') }
+      if (hit && !String(hit.node.draft || '').trim()) return { label: '生成本节初稿', hint: `「${hit.node.title}」还没有正文`, btn: '生成初稿', run: () => startGenerate(hit.node.id, { mode: 'draft', instruction: S.aiInstruction }) }
+      if (flat.some(x => !String(x.node.draft || '').trim())) return { label: '继续写下一节', hint: '还有空白章节', btn: '生成全文初稿', run: runFullDraft }
+      return { label: '导出', hint: '所有章节都有内容了', btn: '导出 Markdown', run: () => exportProject('md') }
+    }
+
+    function renderNextStepBar() {
+      if (S.nextStepDismissed) return null
+      const step = nextStep()
+      if (!step) return null
+      return h('div', { class: 'wd-nextstep' },
+        h('span', { class: 'lbl' }, '下一步'),
+        h('span', { class: 't' }, step.label),
+        h('span', { class: 'wd-faint' }, step.hint),
+        h('span', { class: 'grow' }),
+        step.alt ? h('button', { class: 'wd-btn wd-btn-sm', onClick: () => step.altRun() }, step.alt) : null,
+        h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', onClick: () => step.run() }, step.btn),
+        h('button', { class: 'wd-iconbtn', title: '不再提示（可在大纲面板底部重新打开）', onClick: () => { S.nextStepDismissed = true; saveUiPrefs(); render() } }, ic('close', 12)),
+      )
+    }
+
     function renderWorkspace() {
       if (S.loadingProject) {
         return h('div', { class: 'wd-loading' }, '正在载入项目…')
@@ -2553,7 +3053,7 @@ window.__ModuleLoader__.load({
       const showRight = S.rightOpen && !S.focusMode
       return h('div', { class: 'wd-ws' + (S.focusMode ? ' focus' : '') },
         showLeft ? renderOutlinePane() : renderRail('left'),
-        h('div', { class: 'wd-center' }, renderRunBar(), renderEditorPane()),
+        h('div', { class: 'wd-center' }, renderNextStepBar(), renderRunBar(), renderEditorPane()),
         showRight ? renderMaterialsPane() : renderRail('right'),
         renderHistoryDrawer(),
       )
@@ -2609,6 +3109,8 @@ window.__ModuleLoader__.load({
         const active = S.selectedChapterId === node.id
         const hasKids = node.children && node.children.length > 0
         const collapsed = !!S.collapsed[node.id]
+        const st = chapterStatus(node)
+        const matCount = (node.noteIds?.length || 0) + (node.fileIds?.length || 0)
         const caret = h('button', {
           class: 'wd-node-caret' + (hasKids ? '' : ' leaf'),
           title: collapsed ? '展开' : '折叠',
@@ -2621,8 +3123,10 @@ window.__ModuleLoader__.load({
         },
           caret,
           h('span', { class: 'wd-node-title', title: node.title }, node.title || '未命名章节'),
-          h('span', { class: 'wd-node-words' }, words ? `${words}字` : (node.targetWords ? `/ ${node.targetWords}` : '')),
+          h('span', { class: 'wd-badge wd-node-status ' + st.cls, title: st.key === 'done' ? '已标记为定稿' : st.key === 'near' ? '已达到目标字数的 80% 以上' : st.key === 'draft' ? '已有草稿' : '还没有正文' }, st.label),
+          h('span', { class: 'wd-node-words', title: matCount ? `已关联 ${matCount} 项材料` : '' }, words ? `${words}字` : (node.targetWords ? `/ ${node.targetWords}` : '')),
           h('span', { class: 'wd-node-actions' },
+            h('button', { class: 'wd-iconbtn', title: node.done ? '取消定稿标记' : '标记为定稿', onClick: e => { e.stopPropagation(); toggleChapterDone(node.id) } }, ic('check', 12)),
             h('button', { class: 'wd-iconbtn', title: '添加子章节', onClick: e => { e.stopPropagation(); addChapter(node.id) } }, ic('plus', 13)),
             h('button', { class: 'wd-iconbtn', title: '上移', disabled: flatIdx <= 0, onClick: e => { e.stopPropagation(); moveChapter(node.id, -1) } }, ic('up', 12)),
             h('button', { class: 'wd-iconbtn', title: '下移', onClick: e => { e.stopPropagation(); moveChapter(node.id, 1) } }, ic('down', 12)),
@@ -2638,10 +3142,11 @@ window.__ModuleLoader__.load({
       const totalW = flat.reduce((s, x) => s + countWords(x.node.draft), 0)
       const totalT = flat.reduce((s, x) => s + (Number(x.node.targetWords) || 0), 0)
       const pct = totalT > 0 ? Math.min(100, Math.round(totalW / totalT * 100)) : 0
+      const issues = clientIssues()
       return h('div', { class: 'wd-outline' },
         h('div', { class: 'wd-pane-head' },
           h('span', { class: 'wd-pane-title' }, '章节大纲'),
-          h('span', { class: 'wd-faint', style: { fontSize: '11.5px' }, title: '已写字数 / 目标字数' }, `${totalW}${totalT ? ' / ' + totalT : ''} 字`),
+          h('span', { class: 'wd-faint wd-outline-total', style: { fontSize: '11.5px' }, title: '已写字数 / 目标字数' }, `${totalW}${totalT ? ' / ' + totalT : ''} 字`),
           h('span', { style: { flex: 1 } }),
           h('button', {
             class: 'wd-btn wd-btn-sm',
@@ -2661,6 +3166,18 @@ window.__ModuleLoader__.load({
           S.outline.length
             ? renderOutlineTree(S.outline)
             : h('div', { class: 'wd-empty' }, '还没有章节。\n点右上角「＋ 章节」手动添加、粘贴 Markdown 大纲导入，或让 AI 先给一份大纲建议。'),
+        ),
+        h('div', { class: 'wd-outline-foot' },
+          h('span', { class: 'wd-faint' }, totalT > 0 ? `进度 ${pct}%` : `${flat.length} 节`),
+          h('span', { class: 'grow' }),
+          S.nextStepDismissed ? h('button', { class: 'wd-linkbtn', title: '重新显示「下一步」引导条', onClick: () => { S.nextStepDismissed = false; saveUiPrefs(); render() } }, '显示引导') : null,
+          issues.total ? h('button', { class: 'wd-linkbtn wd-issue-link', title: '查看引用检查', onClick: checkIssuesDialog }, `⚠ ${issues.total} 处引用`) : null,
+          h('button', {
+            class: 'wd-btn wd-btn-sm',
+            disabled: !S.model || !flat.length || !!(S.run && S.run.running),
+            title: '按大纲顺序为空白章节逐节生成初稿（不会覆盖已有内容）',
+            onClick: runFullDraft,
+          }, ic('spark', 12), '全文初稿'),
         ),
       )
     }
@@ -2690,37 +3207,54 @@ window.__ModuleLoader__.load({
         iss.textContent = s.total ? `⚠ ${s.total} 处引用需检查` : '✓ 引用均在文献池内'
         iss.className = 'wd-draft-issues ' + (s.total ? 'wd-issue-link' : 'wd-faint')
       }
-      const total = flatten(S.outline).reduce((sum, x) => sum + countWords(x.node.draft), 0)
+      const flat = flatten(S.outline)
+      const total = flat.reduce((sum, x) => sum + countWords(x.node.draft), 0)
+      const totalT = flat.reduce((sum, x) => sum + (Number(x.node.targetWords) || 0), 0)
       const totEl = document.querySelector('.wd-outline-total')
-      if (totEl) totEl.textContent = `${total} 字`
+      if (totEl) totEl.textContent = `${total}${totalT ? ' / ' + totalT : ''} 字`
+      const row = document.querySelector('.wd-node-row.active')
+      if (row) {
+        const st = chapterStatus(hit.node)
+        const badge = row.querySelector('.wd-node-status')
+        if (badge) { badge.className = 'wd-badge wd-node-status ' + st.cls; badge.textContent = st.label }
+        const rw = row.querySelector('.wd-node-words')
+        if (rw) rw.textContent = words ? `${words}字` : (hit.node.targetWords ? `/ ${hit.node.targetWords}` : '')
+      }
     }
 
     function renderPreview() {
       const p = S.preview
       if (!p) return null
+      const isGen = p.kind === 'generate'
+      const label = previewLabel(p)
+      const headText = p.streaming ? `${label}中：${p.chapterTitle}` : p.error ? `${label}出错：${p.chapterTitle}` : p.aborted ? `${label}已停止` : `${label}预览：${p.chapterTitle}`
+      const showingPrev = !!(p.showPrev && p.prev)
+      const shownText = showingPrev ? p.prev.text : p.text
       const head = h('div', { class: 'wd-preview-head' },
         ic('spark', 14),
-        h('span', { class: p.streaming ? 'wd-dots' : null },
-          p.kind === 'generate'
-            ? (p.streaming ? `AI 正在生成「${p.chapterTitle}」` : p.error ? `生成出错：${p.chapterTitle}` : `AI 生成预览：${p.chapterTitle}`)
-            : (p.streaming ? `AI 正在修订选段` : p.error ? 'AI 修订出错' : p.aborted ? 'AI 修订已停止' : 'AI 修订预览')),
+        h('span', { class: p.streaming ? 'wd-dots' : null }, headText),
         h('span', { class: 'grow' }),
         h('span', { class: 'wd-faint', style: { fontWeight: 400 }, ref: el => { els.previewCount = el } }, `${countWords(p.text)} 字`),
-        p.streaming ? h('button', { class: 'wd-btn wd-btn-sm', onClick: stopGeneration }, ic('stop', 11), '停止') : null,
+        p.streaming
+          ? h('button', { class: 'wd-btn wd-btn-sm', onClick: stopGeneration }, ic('stop', 11), '停止')
+          : h('button', { class: 'wd-btn wd-btn-sm', title: '保留这次结果，再生成一次用于对比', onClick: regeneratePreview }, ic('refresh', 12), '重新生成'),
+        p.prev && !p.streaming
+          ? h('button', { class: 'wd-btn wd-btn-sm' + (showingPrev ? ' wd-btn-primary' : ''), title: '在「本次结果」和「上次结果」之间切换', onClick: () => { p.showPrev = !p.showPrev; render() } }, showingPrev ? '看本次结果' : '看上次结果')
+          : null,
         h('button', { class: 'wd-iconbtn', title: '放弃预览', onClick: () => { if (p.streaming) stopGeneration(); S.preview = null; render() } }, ic('close', 13)),
       )
       const body = h('div', { class: 'wd-preview-body wd-scroll', 'data-scroll-key': 'preview' })
       if (p.aborted && !p.text) {
-        body.appendChild(h('div', { class: 'wd-faint', style: { padding: '6px 2px' } }, '已停止，本次没有产生结果。可以调整要求后重试。'))
-      } else if (p.kind === 'revise' && !p.streaming && !p.error) {
+        body.appendChild(h('div', { class: 'wd-faint', style: { padding: '6px 2px' } }, '已停止，本次没有产生结果。可以调整「AI 指示」后重试。'))
+      } else if (!isGen && !p.streaming && !p.error) {
         body.appendChild(h('div', { class: 'wd-preview-diff' },
           h('div', null,
             h('div', { class: 'lbl' }, `原文（选中的 ${p.selection.length} 字符）`),
             h('div', { class: 'box old' }, p.selection),
           ),
           h('div', null,
-            h('div', { class: 'lbl' }, `修改后${p.instruction ? ' · ' + p.instruction : ''}`),
-            h('div', { class: 'box new' }, p.text || ''),
+            h('div', { class: 'lbl' }, (showingPrev ? '上次结果' : '修改后') + (p.instruction ? ' · ' + p.instruction : p.mode === 'polish' ? ' · 润色' : '')),
+            h('div', { class: 'box new' }, shownText || ''),
           ),
         ))
       } else if (p.error) {
@@ -2733,25 +3267,82 @@ window.__ModuleLoader__.load({
         const pre = h('pre', { class: 'wd-preview-text', ref: el => { els.previewText = el } }, p.text || '')
         body.appendChild(pre)
       }
+      const hit = findChapter(S.outline, p.chapterId)
+      const hadContent = !!(hit && String(hit.node.draft || '').trim())
+      const canApply = !p.streaming && !p.error && !!shownText
+      const primaryHow = isGen ? (hadContent ? 'append' : 'replace') : 'replace'
+      const applyBtn = (how, text, title) => h('button', {
+        class: 'wd-btn wd-btn-sm' + (how === primaryHow ? ' wd-btn-primary' : ''),
+        disabled: !canApply,
+        title,
+        onClick: () => applyPreview(how),
+      }, text)
+      const footText = showingPrev ? '当前显示的是上次结果。'
+        : p.error ? '生成失败，可调整后「重新生成」。'
+          : isGen
+            ? (p.issues && p.issues.length
+              ? `⚠ ${p.issues.length} 处引用问题：${p.issues.slice(0, 2).map(i => i.key).join(', ')}${p.issues.length > 2 ? '…' : ''}`
+              : p.streaming ? '生成中…' : hadContent ? '本章已有内容：默认「追加到末尾」，不会覆盖。' : '预览内容尚未写入草稿。')
+            : (p.streaming ? '正在修订…' : '确认后才会修改草稿中的选段。')
       const foot = h('div', { class: 'wd-preview-foot' },
-        p.kind === 'generate' && p.issues && p.issues.length
-          ? h('span', { class: 'wd-err-text' }, `⚠ ${p.issues.length} 处引用问题：${p.issues.slice(0, 2).map(i => i.key).join(', ')}${p.issues.length > 2 ? '…' : ''}`)
-          : h('span', { class: 'wd-faint' }, p.kind === 'generate' ? (p.streaming ? '生成中…' : '预览内容尚未写入草稿') : (p.streaming ? '正在修订…' : '确认后才会修改草稿中的选段')),
+        h('span', { class: p.error || (isGen && p.issues && p.issues.length) ? 'wd-err-text' : 'wd-faint' }, footText),
         h('span', { class: 'grow' }),
         h('button', { class: 'wd-btn wd-btn-sm', disabled: p.streaming, onClick: () => { S.preview = null; render() } }, '放弃'),
-        h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', disabled: p.streaming || !p.text, onClick: applyPreview }, p.kind === 'generate' ? '应用到本章草稿' : '应用修改'),
+        applyBtn('newChapter', '另存为新章节', '不动本章，新建一个章节保存这段结果'),
+        applyBtn('insert', '插入到光标', '插到正文光标所在位置'),
+        applyBtn('append', '追加到末尾', '接在本章正文末尾'),
+        applyBtn('replace', isGen ? '替换本章' : '替换选段', isGen ? '用这段内容替换本章现有草稿（会先保存历史版本）' : '用修改后的文字替换原选段（会先保存历史版本）'),
       )
       return h('div', { class: 'wd-preview' }, head, body, foot)
     }
 
+    /** No chapter selected: guide the first step (empty outline) or list the chapters to pick from. */
+    function renderEditorEmpty() {
+      if (!S.outline.length) {
+        return h('div', { class: 'wd-editor-wrap' },
+          h('div', { class: 'wd-editor-empty' },
+            h('div', { class: 'wd-empty-cards' },
+              h('div', { class: 'wd-empty-card' },
+                h('div', { class: 't' }, 'AI 建议大纲'),
+                h('div', { class: 's' }, '根据项目里的笔记自动给一份章节框架'),
+                h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', disabled: !S.model, title: S.model ? '' : '未选择模型', onClick: aiSuggestOutline }, '生成建议'),
+              ),
+              h('div', { class: 'wd-empty-card' },
+                h('div', { class: 't' }, '导入大纲'),
+                h('div', { class: 's' }, '粘贴 Markdown 标题，或选择已上传的 Word 文件'),
+                h('button', { class: 'wd-btn wd-btn-sm', onClick: openImportOutlineModal }, '导入'),
+              ),
+              h('div', { class: 'wd-empty-card' },
+                h('div', { class: 't' }, '手动添加'),
+                h('div', { class: 's' }, '先建一个章节，边写边补'),
+                h('button', { class: 'wd-btn wd-btn-sm', onClick: () => addChapter(null) }, '添加章节'),
+              ),
+            ),
+          ))
+      }
+      const flat = flatten(S.outline)
+      return h('div', { class: 'wd-editor-wrap' },
+        h('div', { class: 'wd-editor-empty' },
+          h('div', { class: 'wd-chapter-cards' },
+            h('div', { class: 'wd-faint', style: { marginBottom: '4px' } }, '选择一个章节开始写作：'),
+            flat.map(x => {
+              const st = chapterStatus(x.node)
+              return h('button', { class: 'wd-chapter-card', onClick: () => { S.selectedChapterId = x.node.id; S.sel = null; render(); setTimeout(focusSelectedChapter, 20) } },
+                h('span', { class: 't' }, x.node.title || '未命名章节'),
+                h('span', { class: 'wd-badge ' + st.cls }, st.label),
+                h('span', { class: 'wd-faint' }, `${countWords(x.node.draft)} 字`),
+              )
+            }),
+          ),
+        ))
+    }
+
     function renderEditorPane() {
       const hit = currentDraftRoot()
-      if (!hit) {
-        return h('div', { class: 'wd-editor-wrap' },
-          h('div', { class: 'wd-editor-empty' }, '从左侧大纲选择一个章节开始写作，或先添加章节。'))
-      }
+      if (!hit) return renderEditorEmpty()
       const chapter = hit.node
-      const path = hit.siblings === S.outline ? chapter.title : flatten(S.outline).find(x => x.node.id === chapter.id)?.path.join(' / ') || chapter.title
+      const isTop = hit.siblings === S.outline
+      const pathEl = isTop ? null : h('div', { class: 'wd-chapter-path' }, flatten(S.outline).find(x => x.node.id === chapter.id)?.path.join(' / ') || chapter.title)
 
       const titleInput = h('input', { class: 'wd-chapter-title', value: chapter.title, placeholder: '章节标题', 'data-focus-key': 'chapter-title' })
       titleInput.addEventListener('input', () => {
@@ -2759,6 +3350,10 @@ window.__ModuleLoader__.load({
         scheduleSave()
         const t = document.querySelector('.wd-node-row.active .wd-node-title')
         if (t) t.textContent = titleInput.value || '未命名章节'
+        if (pathEl) {
+          const p = flatten(S.outline).find(x => x.node.id === chapter.id)
+          if (p) pathEl.textContent = p.path.join(' / ')
+        }
       })
       titleInput.addEventListener('blur', () => { if (!chapter.title.trim()) { chapter.title = '未命名章节'; render() } })
 
@@ -2773,32 +3368,54 @@ window.__ModuleLoader__.load({
         refreshDraftMeta()
       })
 
+      const aiInput = h('input', { class: 'wd-input wd-ai-instruction', value: S.aiInstruction || '', placeholder: 'AI 指示（可选）：生成/续写时的补充要求；「修订选中」时作为修改要求', 'data-focus-key': 'ai-instruction' })
+      aiInput.addEventListener('input', () => { S.aiInstruction = aiInput.value })
+
+      const emptyHint = !String(chapter.draft || '').trim() && !String(chapter.requirement || '').trim()
+        ? h('div', { class: 'wd-empty-hints' },
+            h('span', { class: 'wd-faint' }, '这一节还是空的：'),
+            h('button', { class: 'wd-chip', onClick: () => reqArea.focus() }, '① 写写作要求'),
+            h('button', { class: 'wd-chip', onClick: () => openLinksModal('note') }, '② 挂材料'),
+            h('button', { class: 'wd-chip', onClick: () => startGenerate(chapter.id, { mode: 'draft', instruction: S.aiInstruction }) }, '③ 生成初稿'),
+          )
+        : null
+
       const draft = h('textarea', {
-        class: 'wd-draft', placeholder: '在这里撰写本章正文（Markdown）…\n\n也可以点击上方「AI 生成本节」生成初稿，或选中一段文字后点击「AI 修订选中」。',
+        class: 'wd-draft', placeholder: '在这里撰写本章正文（Markdown）…\n\n输入「[[」可搜索并插入文献引用；也可以用上方「生成初稿 / 续写」，或选中一段文字后「修订选中 / 润色选中」。',
         'data-focus-key': 'draft', 'data-scroll-key': 'draft:' + chapter.id, spellcheck: 'false',
       })
       draft.value = chapter.draft || ''
+      const trackCaret = () => { S.caret = { chapterId: chapter.id, start: draft.selectionStart, end: draft.selectionEnd } }
       draft.addEventListener('input', () => {
         chapter.draft = draft.value
         scheduleSave()
         refreshDraftMeta()
         updateReviseBtn()
+        trackCaret()
+        updateCitePicker(draft)
+        if (emptyHint && emptyHint.parentNode) emptyHint.remove()
       })
       const onSel = () => {
         const s = draft.selectionStart, e = draft.selectionEnd
         if (e > s) S.sel = { chapterId: chapter.id, start: s, end: e, text: draft.value.slice(s, e), draft: draft.value }
         else S.sel = null
         updateReviseBtn()
+        trackCaret()
+        updateCitePicker(draft)
       }
       draft.addEventListener('select', onSel)
       draft.addEventListener('keyup', onSel)
       draft.addEventListener('mouseup', onSel)
+      draft.addEventListener('click', onSel)
+      draft.addEventListener('keydown', e => { if (citePickerKey(e, draft)) return })
+      draft.addEventListener('blur', blurCitePicker)
       draft.addEventListener('focus', () => setTimeout(autoGrow, 0))
 
-      const reviseBtn = h('button', { class: 'wd-btn wd-btn-sm wd-revise-btn', title: '选中草稿中的文字后点击，让 AI 只修改选段', onClick: reviseSelection }, ic('pen', 13), 'AI 修订选中')
-      reviseBtn.disabled = !(S.sel && S.sel.chapterId === chapter.id) || !!(S.preview && S.preview.streaming) || !!(S.run && S.run.running)
-
-      const genBtn = h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', disabled: !S.model || !!(S.preview && S.preview.streaming) || !!(S.run && S.run.running), onClick: () => startGenerate(chapter.id) }, ic('spark', 13), 'AI 生成本节')
+      const busy = !!(S.preview && S.preview.streaming) || !!(S.run && S.run.running)
+      const genBtn = h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', disabled: !S.model || busy, title: '按写作要求与关联材料生成本节初稿', onClick: () => startGenerate(chapter.id, { mode: 'draft', instruction: S.aiInstruction }) }, ic('spark', 13), '生成初稿')
+      const contBtn = h('button', { class: 'wd-btn wd-btn-sm', disabled: !S.model || busy || !String(chapter.draft || '').trim(), title: '以正文结尾为上下文继续往下写', onClick: () => startGenerate(chapter.id, { mode: 'continue', instruction: S.aiInstruction }) }, ic('plus', 13), '续写')
+      const reviseBtn = h('button', { class: 'wd-btn wd-btn-sm wd-revise-btn', dataset: { label: '修订选中' }, title: '选中草稿中的文字后点击，按「AI 指示」修改选段', onClick: () => reviseSelection('revise') }, ic('pen', 13), h('span', { class: 'wd-btn-label' }, '修订选中'))
+      const polishBtn = h('button', { class: 'wd-btn wd-btn-sm wd-revise-btn', dataset: { label: '润色选中' }, title: '选中草稿中的文字后点击，只做润色（不需要填写指示）', onClick: () => reviseSelection('polish') }, ic('spark', 13), h('span', { class: 'wd-btn-label' }, '润色选中'))
 
       const words = countWords(chapter.draft)
       const iss = clientIssues()
@@ -2812,17 +3429,20 @@ window.__ModuleLoader__.load({
         h('div', { class: 'wd-chapter-head' },
           titleInput,
           h('div', { class: 'wd-chapter-actions' },
-            buildModelSelect(),
-            genBtn,
+            h('button', { class: 'wd-btn wd-btn-sm' + (chapter.done ? ' wd-btn-primary' : ''), title: chapter.done ? '已定稿：点击取消定稿标记' : '标记本节为定稿', onClick: () => toggleChapterDone(chapter.id) }, chapter.done ? ic('check', 12) : null, chapter.done ? '已定稿' : '标记定稿'),
             h('button', { class: 'wd-btn wd-btn-sm', title: S.focusMode ? '退出专注模式' : '专注模式（收起两侧面板）', onClick: () => togglePane('focus') }, S.focusMode ? '退出专注' : '专注'),
+            buildModelSelect(),
           ),
         ),
-        h('div', { class: 'wd-chapter-path' }, path),
+        pathEl,
         h('div', { class: 'wd-reqrow' }, reqArea, h('div', { class: 'wd-target' }, '目标', targetInput, '字')),
+        h('div', { class: 'wd-ai-bar' }, genBtn, contBtn, aiInput),
         renderPreview(),
+        emptyHint,
         h('div', { class: 'wd-draft-wrap' },
           h('div', { class: 'wd-draft-tools' },
             reviseBtn,
+            polishBtn,
             h('span', { class: 'grow' }),
             h('span', { class: 'wd-faint', style: { fontSize: '11.5px' } }, '草稿编辑区（Markdown）'),
           ),
@@ -2830,7 +3450,7 @@ window.__ModuleLoader__.load({
         ),
         foot,
       )
-      setTimeout(() => autoGrow(reqArea), 0)
+      setTimeout(() => { autoGrow(reqArea); updateReviseBtn() }, 0)
       return h('div', { class: 'wd-editor-wrap' }, editor)
     }
 
@@ -2840,12 +3460,12 @@ window.__ModuleLoader__.load({
     }
 
     function updateReviseBtn() {
-      const btn = document.querySelector('.wd-revise-btn')
-      if (!btn) return
-      const ok = S.sel && S.sel.chapterId === S.selectedChapterId && !(S.preview && S.preview.streaming) && !(S.run && S.run.running)
-      btn.disabled = !ok
-      const lbl = btn.querySelector('span:last-child')
-      if (lbl) lbl.textContent = S.sel && S.sel.chapterId === S.selectedChapterId ? `AI 修订选中（${S.sel.text.length} 字）` : 'AI 修订选中'
+      const ok = !!(S.sel && S.sel.chapterId === S.selectedChapterId) && !(S.preview && S.preview.streaming) && !(S.run && S.run.running)
+      for (const btn of document.querySelectorAll('.wd-revise-btn')) {
+        btn.disabled = !ok
+        const lbl = btn.querySelector('.wd-btn-label')
+        if (lbl) lbl.textContent = `${btn.dataset.label || '修订选中'}${ok ? `（${S.sel.text.length} 字）` : ''}`
+      }
     }
 
     async function checkIssuesDialog() {
@@ -2910,6 +3530,14 @@ window.__ModuleLoader__.load({
       }
       S.matPreview = { kind, id }
       if (kind === 'file') loadFileText(id)
+      if (kind === 'note') {
+        const n = S.notes.find(x => x.id === id)
+        if (n && n.content === undefined) {
+          ensureNoteFull(id).then(note => {
+            if (note && S.matPreview && S.matPreview.kind === 'note' && S.matPreview.id === id) render()
+          })
+        }
+      }
       render()
     }
 
@@ -2928,7 +3556,7 @@ window.__ModuleLoader__.load({
       let body = null
       const actions = []
       if (kind === 'note') {
-        body = h('div', { class: 'wd-mat-text' }, (it.content || '').replace(/<[^>]+>/g, '').trim() || '（空）')
+        body = h('div', { class: 'wd-mat-text' }, it.content === undefined ? '正在读取全文…' : (noteText(it).replace(/<[^>]+>/g, '').trim() || '（空）'))
         actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openNoteModal(it.id) }, '打开编辑'))
         if (it.source) actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openExternal('note', it.id) }, ic('external', 12), '在 Zotero 中打开'))
       } else if (kind === 'file') {
@@ -2944,6 +3572,7 @@ window.__ModuleLoader__.load({
           h('div', { class: 'wd-faint', style: { marginTop: '4px' } }, `文献键：${it.key}`),
         )
         actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openRefModal(it.key) }, '查看详情'))
+        actions.push(h('button', { class: 'wd-btn wd-btn-sm', title: '在正文光标处插入 [[cite:键]]', onClick: () => insertCitation(it.key) }, ic('link', 12), '插入引用'))
         actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openExternal('ref', it.key) }, ic('external', 12), '在 Zotero 中打开'))
       }
       actions.push(h('button', { class: 'wd-btn wd-btn-sm wd-btn-danger', onClick: () => unlinkMaterial(kind, id) }, '解除关联'))
@@ -2957,10 +3586,14 @@ window.__ModuleLoader__.load({
       const sub = kind === 'note' ? noteKindLabel(it) + (isNoteTruncated(it) ? ' · 内容异常' : '')
         : kind === 'file' ? `${kindLabel(it.kind)} · ${fmtSize(it.size)}`
           : refAuthorsLine(it)
-      const preview = kind === 'note' ? (it.content || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').slice(0, 80)
+      const preview = kind === 'note' ? noteText(it).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').slice(0, 80)
         : kind === 'ref' ? (it.publication || '') : ''
       return h('div', { class: 'wd-mat-item' + (expanded ? ' open' : '') },
-        h('div', { class: 'wd-mat-row', title: '点击展开预览', onClick: () => toggleMatPreview(kind, id) },
+        h('div', {
+          class: 'wd-mat-row', draggable: 'true', title: '点击展开预览；也可以拖到正文里插入引用/摘录',
+          onClick: () => toggleMatPreview(kind, id),
+          onDragstart: e => startMaterialDrag(e, kind, it),
+        },
           h('div', { class: 't' }, title),
           h('div', { class: 's' }, sub),
           preview ? h('div', { class: 'x' }, preview) : null,
@@ -3059,7 +3692,7 @@ window.__ModuleLoader__.load({
 
     function buildNoteItems(list) {
       const q = S.noteFilter.trim().toLowerCase()
-      const arr = list || S.notes.filter(n => !q || `${n.title} ${n.content}`.toLowerCase().includes(q))
+      const arr = list || S.notes.filter(n => !q || `${n.title} ${noteText(n)}`.toLowerCase().includes(q))
       if (!arr.length) return h('div', { class: 'wd-empty' }, S.notes.length && q ? '没有匹配的笔记。' : '还没有笔记。\n可以新建 Markdown 笔记，或从 Zotero 导入阅读笔记/批注。')
       return h('div', null, arr.map(n =>
         h('div', { class: 'wd-listitem', onClick: () => openNoteModal(n.id) },
@@ -3073,7 +3706,7 @@ window.__ModuleLoader__.load({
             (n.tags || []).slice(0, 2).map(t => h('span', null, '#' + t)),
             h('span', null, fmtTime(n.updatedAt)),
           ),
-          h('div', { class: 'x' }, (n.content || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').slice(0, 90)),
+          h('div', { class: 'x' }, noteText(n).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').slice(0, 90)),
         )))
     }
 
@@ -3245,6 +3878,7 @@ window.__ModuleLoader__.load({
     function render() {
       if (!rootEl || disposed) return
       closeMenus()
+      closeCitePicker()
       const focus = captureFocus()
       const scroll = captureScroll()
       els.previewText = null

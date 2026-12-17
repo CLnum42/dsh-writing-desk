@@ -92,6 +92,16 @@
       return { id: 'c_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), title, requirement: '', targetWords: 0, draft: '', noteIds: [], fileIds: [], refKeys: [], children: [] }
     }
 
+    /** Derived chapter state: 定稿（手动）> 接近目标（≥80%）> 草稿（>0 字）> 空白。 */
+    function chapterStatus(node) {
+      if (node && node.done === true) return { key: 'done', label: '定稿', cls: 'wd-badge-ok' }
+      const words = countWords(node && node.draft)
+      if (!words) return { key: 'empty', label: '空白', cls: '' }
+      const target = Number(node && node.targetWords) || 0
+      if (target && words >= target * 0.8) return { key: 'near', label: '接近目标', cls: 'wd-badge-accent' }
+      return { key: 'draft', label: '草稿', cls: 'wd-badge-warn' }
+    }
+
     function parseMarkdownHeadings(markdown) {
       const lines = String(markdown || '').replace(/\r\n?/g, '\n').split('\n')
       const root = []

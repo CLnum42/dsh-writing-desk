@@ -12,8 +12,37 @@
       return !!(note && (note.truncated || noteLooksTruncated(note.content)))
     }
 
-    function openNoteModal(noteId) {
+    /** Full body when it is loaded, otherwise the 120-char preview carried by the list. */
+    function noteText(n) {
+      if (!n) return ''
+      return String(n.content !== undefined ? n.content : (n.preview || ''))
+    }
+
+    /** Lazily fetch one note's full body (the project list only carries previews). */
+    async function ensureNoteFull(noteId) {
+      if (!S.project || !noteId) return null
+      const idx = S.notes.findIndex(n => n.id === noteId)
+      const cur = idx >= 0 ? S.notes[idx] : null
+      if (cur && cur.content !== undefined) return cur
+      if (S.noteFull[noteId]) {
+        if (idx >= 0) S.notes[idx] = { ...S.notes[idx], ...S.noteFull[noteId] }
+        return idx >= 0 ? S.notes[idx] : S.noteFull[noteId]
+      }
+      try {
+        const r = await api(`/projects/${S.project.id}/notes/${noteId}`)
+        if (r && r.note) {
+          S.noteFull[noteId] = r.note
+          const i = S.notes.findIndex(n => n.id === noteId)
+          if (i >= 0) S.notes[i] = { ...S.notes[i], ...r.note }
+          return r.note
+        }
+      } catch (e) { toast('读取笔记全文失败：' + e.message, 'err') }
+      return null
+    }
+
+    async function openNoteModal(noteId) {
       if (!S.project) return
+      if (noteId && !(await ensureNoteFull(noteId))) return
       const note = noteId ? S.notes.find(n => n.id === noteId) : null
       const titleInput = h('input', { class: 'wd-input', value: note ? note.title : '', placeholder: '笔记标题', style: { width: '100%' } })
       const tagsInput = h('input', { class: 'wd-input', value: note ? (note.tags || []).join(', ') : '', placeholder: '标签（用逗号分隔，可留空）', style: { width: '100%' } })
@@ -98,7 +127,8 @@
       toast('正在从 Zotero 导入阅读笔记与批注…')
       try {
         const r = await api(`/projects/${S.project.id}/notes/import-zotero`, { method: 'POST', body: {} })
-        S.notes = r.notes || S.notes
+        try { S.notes = (await api(`/projects/${S.project.id}/notes?summary=1`)).notes || S.notes } catch { S.notes = r.notes || S.notes }
+        S.noteFull = {}
         S.libTab = 'notes'
         render()
         toast(r.added || r.updated || r.skipped ? `已导入 Zotero 批注：新增 ${r.added} 条，更新 ${r.updated} 条${r.skipped ? `，跳过 ${r.skipped} 条（你手动修改过，已保留）` : ''}` : '没有找到可导入的 Zotero 批注（仅导入有文字或评论的批注）')

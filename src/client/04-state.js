@@ -30,6 +30,11 @@
       matPreview: null,         // { kind: 'note' | 'file' | 'ref', id }
       matOpen: { note: true, file: true, ref: true },
       fileText: {},             // fileId -> extracted text (lazy)
+      noteFull: {},             // noteId -> full note (lazy; the list only carries 120-char previews)
+      caret: null,              // { chapterId, start, end } last known caret in the draft
+      picker: null,             // cite picker state while typing [[
+      aiInstruction: '',        // inline instruction shared by generate / continue / revise
+      nextStepDismissed: false,
       noteFilter: '',
       fileFilter: '',
       refFilter: '',

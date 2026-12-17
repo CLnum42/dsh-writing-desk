@@ -1,0 +1,151 @@
+    /* ───────────────────────── cite picker（正文输入 [[ 触发） ───────────────────────── */
+
+    let pickerEl = null
+    let pickerBlurTimer = null
+
+    function closeCitePicker() {
+      if (pickerBlurTimer) { clearTimeout(pickerBlurTimer); pickerBlurTimer = null }
+      if (pickerEl) { pickerEl.remove(); pickerEl = null }
+      S.picker = null
+    }
+
+    function pickerMatches(query) {
+      const q = String(query || '').trim().toLowerCase()
+      const list = S.refs.filter(r => {
+        if (!q) return true
+        const authors = (r.creators || []).map(c => `${c.lastName || ''} ${c.firstName || ''} ${c.name || ''}`).join(' ')
+        return `${r.title || ''} ${authors} ${r.date || ''} ${r.key} ${r.publication || ''}`.toLowerCase().includes(q)
+      })
+      return list.slice(0, 12)
+    }
+
+    /** Pixel offset of the caret inside a textarea, measured with a hidden mirror element. */
+    function caretCoords(ta, pos) {
+      const cs = getComputedStyle(ta)
+      const mirror = document.createElement('div')
+      const props = ['boxSizing', 'width', 'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing', 'textTransform', 'wordSpacing', 'tabSize', 'textIndent', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth']
+      for (const k of props) mirror.style[k] = cs[k]
+      mirror.style.position = 'fixed'
+      mirror.style.left = '-99999px'
+      mirror.style.top = '0'
+      mirror.style.visibility = 'hidden'
+      mirror.style.whiteSpace = 'pre-wrap'
+      mirror.style.wordBreak = 'break-word'
+      mirror.style.overflowWrap = 'break-word'
+      mirror.style.height = 'auto'
+      mirror.style.overflow = 'hidden'
+      mirror.textContent = ta.value.slice(0, pos)
+      const marker = document.createElement('span')
+      marker.textContent = '\u200b'
+      mirror.appendChild(marker)
+      document.body.appendChild(mirror)
+      const out = { left: marker.offsetLeft, top: marker.offsetTop, height: parseFloat(cs.lineHeight) || marker.offsetHeight || 20 }
+      mirror.remove()
+      return out
+    }
+
+    function drawCitePicker(ta) {
+      const p = S.picker
+      if (!p || !ta) return
+      if (!pickerEl) {
+        pickerEl = h('div', { class: 'wd-citepicker', role: 'listbox' })
+        document.body.appendChild(pickerEl)
+      }
+      pickerEl.innerHTML = ''
+      pickerEl.appendChild(h('div', { class: 'wd-cp-head' },
+        h('span', null, p.query ? `搜索「${p.query}」` : '选择要引用的文献'),
+        h('span', { class: 'grow' }),
+        h('span', { class: 'wd-faint' }, '↑↓ 选择 · Enter 插入 · Esc 关闭'),
+      ))
+      if (!p.items.length) {
+        pickerEl.appendChild(h('div', { class: 'wd-cp-empty' }, S.refs.length ? '没有匹配的文献' : '项目文献池为空，请先到「资料库 · 文献」同步'))
+      } else {
+        p.items.forEach((r, i) => {
+          const authors = (r.creators || []).map(c => c.lastName || c.name || c.firstName || '').filter(Boolean).slice(0, 2).join(', ')
+          pickerEl.appendChild(h('div', {
+            class: 'wd-cp-item' + (i === p.index ? ' on' : ''),
+            role: 'option',
+            onMousedown: e => { e.preventDefault(); pickCite(ta, r) },
+          },
+            h('div', { class: 't' }, r.title || r.key),
+            h('div', { class: 's' }, `${authors || '佚名'} · ${r.date || 'n.d.'} · ${r.key}`),
+          ))
+        })
+      }
+      const rect = ta.getBoundingClientRect()
+      const c = caretCoords(ta, ta.selectionStart)
+      const w = pickerEl.offsetWidth || 360
+      const hgt = pickerEl.offsetHeight || 220
+      const left = Math.max(8, Math.min(rect.left + c.left - ta.scrollLeft, window.innerWidth - w - 8))
+      let top = rect.top + c.top - ta.scrollTop + c.height + 6
+      if (top + hgt > window.innerHeight - 8) top = Math.max(8, rect.top + c.top - ta.scrollTop - hgt - 6)
+      pickerEl.style.left = `${Math.round(left)}px`
+      pickerEl.style.top = `${Math.round(top)}px`
+    }
+
+    /** Re-evaluate the unclosed [[ token before the caret: open, update or close the picker. */
+    function updateCitePicker(ta) {
+      const chapterId = S.selectedChapterId
+      if (!ta || !chapterId || !S.project) { closeCitePicker(); return }
+      if (ta.selectionStart !== ta.selectionEnd) { closeCitePicker(); return }
+      const pos = ta.selectionStart
+      const before = ta.value.slice(0, pos)
+      const m = /\[\[([^\[\]\n]*)$/.exec(before)
+      if (!m) { closeCitePicker(); return }
+      const raw = m[1]
+      const hasPrefix = /^cite:/i.test(raw)
+      const body = hasPrefix ? raw.slice(5) : raw
+      const parts = body.split(/[,，;；]/)
+      const query = parts[parts.length - 1].trim()
+      // Keys already typed after `cite:` are kept; the new pick is appended to them.
+      const existing = hasPrefix ? parts.slice(0, -1).map(s => s.trim()).filter(Boolean) : []
+      const items = pickerMatches(query)
+      const keepIndex = S.picker && S.picker.query === query ? Math.min(S.picker.index, Math.max(0, items.length - 1)) : 0
+      S.picker = { chapterId, tokenStart: pos - m[0].length, query, existing, items, index: keepIndex }
+      drawCitePicker(ta)
+    }
+
+    function pickCite(ta, ref) {
+      const p = S.picker
+      if (!p || !ref) return
+      const keys = [...new Set([...p.existing, ref.key])]
+      const marker = `[[cite:${keys.join(',')}]]`
+      const pos = ta.selectionStart
+      const next = ta.value.slice(0, p.tokenStart) + marker + ta.value.slice(pos)
+      ta.value = next
+      const hit = findChapter(S.outline, p.chapterId)
+      if (hit) {
+        hit.node.draft = next
+        const pool = Array.isArray(hit.node.refKeys) ? hit.node.refKeys : []
+        if (pool.length && keys.some(k => !pool.includes(k))) hit.node.refKeys = [...new Set([...pool, ...keys])]
+        scheduleSave()
+      }
+      const caret = p.tokenStart + marker.length
+      closeCitePicker()
+      ta.focus()
+      ta.setSelectionRange(caret, caret)
+      S.caret = { chapterId: p.chapterId, start: caret, end: caret }
+      refreshDraftMeta()
+    }
+
+    /** Keyboard handling while the picker is open; returns true when the key was consumed. */
+    function citePickerKey(e, ta) {
+      const p = S.picker
+      if (!p) return false
+      if (e.key === 'Escape') { e.preventDefault(); closeCitePicker(); return true }
+      const n = p.items.length
+      if (e.key === 'ArrowDown') { e.preventDefault(); if (n) { p.index = (p.index + 1) % n; drawCitePicker(ta) } return true }
+      if (e.key === 'ArrowUp') { e.preventDefault(); if (n) { p.index = (p.index - 1 + n) % n; drawCitePicker(ta) } return true }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        if (!n) return false
+        e.preventDefault()
+        pickCite(ta, p.items[Math.min(p.index, n - 1)])
+        return true
+      }
+      return false
+    }
+
+    function blurCitePicker() {
+      if (pickerBlurTimer) clearTimeout(pickerBlurTimer)
+      pickerBlurTimer = setTimeout(closeCitePicker, 150)
+    }

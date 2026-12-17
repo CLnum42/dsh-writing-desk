@@ -87,7 +87,7 @@
         const [pr, refs, notes, files, versions, outline] = await Promise.all([
           api(`/projects/${id}`),
           api(`/projects/${id}/refs`),
-          api(`/projects/${id}/notes`),
+          api(`/projects/${id}/notes?summary=1`),
           api(`/projects/${id}/files`),
           api(`/projects/${id}/versions`),
           api(`/projects/${id}/outline`),
@@ -119,6 +119,10 @@
         S.matPreview = null
         S.matOpen = { note: true, file: true, ref: true }
         S.fileText = {}
+        S.noteFull = {}
+        S.caret = null
+        S.picker = null
+        S.aiInstruction = ''
         S.noteFilter = ''
         S.fileFilter = ''
         S.refFilter = ''

@@ -38,7 +38,7 @@
 
     function buildNoteItems(list) {
       const q = S.noteFilter.trim().toLowerCase()
-      const arr = list || S.notes.filter(n => !q || `${n.title} ${n.content}`.toLowerCase().includes(q))
+      const arr = list || S.notes.filter(n => !q || `${n.title} ${noteText(n)}`.toLowerCase().includes(q))
       if (!arr.length) return h('div', { class: 'wd-empty' }, S.notes.length && q ? '没有匹配的笔记。' : '还没有笔记。\n可以新建 Markdown 笔记，或从 Zotero 导入阅读笔记/批注。')
       return h('div', null, arr.map(n =>
         h('div', { class: 'wd-listitem', onClick: () => openNoteModal(n.id) },
@@ -52,7 +52,7 @@
             (n.tags || []).slice(0, 2).map(t => h('span', null, '#' + t)),
             h('span', null, fmtTime(n.updatedAt)),
           ),
-          h('div', { class: 'x' }, (n.content || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').slice(0, 90)),
+          h('div', { class: 'x' }, noteText(n).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').slice(0, 90)),
         )))
     }
 

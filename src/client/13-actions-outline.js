@@ -48,6 +48,17 @@
       render()
     }
 
+    function toggleChapterDone(chapterId) {
+      const hit = findChapter(S.outline, chapterId)
+      if (!hit) return
+      if (hit.node.done === true) delete hit.node.done
+      else hit.node.done = true
+      const marked = hit.node.done === true
+      scheduleSave()
+      render()
+      toast(marked ? `「${hit.node.title}」已标记为定稿` : `「${hit.node.title}」已取消定稿标记`)
+    }
+
     function openImportOutlineModal() {
       const ta = h('textarea', { class: 'wd-textarea', rows: 10, placeholder: '# 一级标题\n## 1.1 二级标题\n# 下一章…', style: { width: '100%' } })
       const modeSel = h('select', { class: 'wd-select' }, h('option', { value: 'replace' }, '替换现有大纲'), h('option', { value: 'append' }, '追加到现有大纲末尾'))

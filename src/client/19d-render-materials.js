@@ -35,6 +35,14 @@
       }
       S.matPreview = { kind, id }
       if (kind === 'file') loadFileText(id)
+      if (kind === 'note') {
+        const n = S.notes.find(x => x.id === id)
+        if (n && n.content === undefined) {
+          ensureNoteFull(id).then(note => {
+            if (note && S.matPreview && S.matPreview.kind === 'note' && S.matPreview.id === id) render()
+          })
+        }
+      }
       render()
     }
 
@@ -53,7 +61,7 @@
       let body = null
       const actions = []
       if (kind === 'note') {
-        body = h('div', { class: 'wd-mat-text' }, (it.content || '').replace(/<[^>]+>/g, '').trim() || '（空）')
+        body = h('div', { class: 'wd-mat-text' }, it.content === undefined ? '正在读取全文…' : (noteText(it).replace(/<[^>]+>/g, '').trim() || '（空）'))
         actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openNoteModal(it.id) }, '打开编辑'))
         if (it.source) actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openExternal('note', it.id) }, ic('external', 12), '在 Zotero 中打开'))
       } else if (kind === 'file') {
@@ -69,6 +77,7 @@
           h('div', { class: 'wd-faint', style: { marginTop: '4px' } }, `文献键：${it.key}`),
         )
         actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openRefModal(it.key) }, '查看详情'))
+        actions.push(h('button', { class: 'wd-btn wd-btn-sm', title: '在正文光标处插入 [[cite:键]]', onClick: () => insertCitation(it.key) }, ic('link', 12), '插入引用'))
         actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openExternal('ref', it.key) }, ic('external', 12), '在 Zotero 中打开'))
       }
       actions.push(h('button', { class: 'wd-btn wd-btn-sm wd-btn-danger', onClick: () => unlinkMaterial(kind, id) }, '解除关联'))
@@ -82,10 +91,14 @@
       const sub = kind === 'note' ? noteKindLabel(it) + (isNoteTruncated(it) ? ' · 内容异常' : '')
         : kind === 'file' ? `${kindLabel(it.kind)} · ${fmtSize(it.size)}`
           : refAuthorsLine(it)
-      const preview = kind === 'note' ? (it.content || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').slice(0, 80)
+      const preview = kind === 'note' ? noteText(it).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').slice(0, 80)
         : kind === 'ref' ? (it.publication || '') : ''
       return h('div', { class: 'wd-mat-item' + (expanded ? ' open' : '') },
-        h('div', { class: 'wd-mat-row', title: '点击展开预览', onClick: () => toggleMatPreview(kind, id) },
+        h('div', {
+          class: 'wd-mat-row', draggable: 'true', title: '点击展开预览；也可以拖到正文里插入引用/摘录',
+          onClick: () => toggleMatPreview(kind, id),
+          onDragstart: e => startMaterialDrag(e, kind, it),
+        },
           h('div', { class: 't' }, title),
           h('div', { class: 's' }, sub),
           preview ? h('div', { class: 'x' }, preview) : null,

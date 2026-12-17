@@ -29,3 +29,38 @@
       if (raw) return res
       return res.json()
     }
+
+    /** POST + read a text/event-stream response; `onEvent` receives each parsed `data:` frame. */
+    async function postSse(path, body, signal, onEvent) {
+      const res = await fetch(BASE + path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
+        body: JSON.stringify(body || {}),
+        signal,
+        credentials: 'same-origin',
+      })
+      if (!res.ok || !res.body) {
+        let msg = ''
+        try { const j = await res.json(); msg = j.error || '' } catch { /* ignore */ }
+        throw new Error(msg || `请求失败（HTTP ${res.status}）`)
+      }
+      const reader = res.body.getReader()
+      const dec = new TextDecoder()
+      let buf = ''
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buf += dec.decode(value, { stream: true })
+        let idx
+        while ((idx = buf.indexOf('\n\n')) >= 0) {
+          const frame = buf.slice(0, idx)
+          buf = buf.slice(idx + 2)
+          for (const line of frame.split('\n')) {
+            if (!line.startsWith('data:')) continue
+            let evt
+            try { evt = JSON.parse(line.slice(5).trim()) } catch { continue }
+            await onEvent(evt)
+          }
+        }
+      }
+    }

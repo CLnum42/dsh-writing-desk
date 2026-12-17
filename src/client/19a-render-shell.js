@@ -8,6 +8,7 @@
       try {
         localStorage.setItem(uiPrefsKey(S.project.id), JSON.stringify({
           mode: S.mode, libTab: S.libTab, leftOpen: S.leftOpen, rightOpen: S.rightOpen, focusMode: S.focusMode,
+          nextStepDismissed: S.nextStepDismissed === true,
         }))
       } catch { /* ignore */ }
     }
@@ -18,6 +19,7 @@
       S.leftOpen = true
       S.rightOpen = true
       S.focusMode = false
+      S.nextStepDismissed = false
       if (!S.project) return
       try {
         const p = JSON.parse(localStorage.getItem(uiPrefsKey(S.project.id)) || 'null')
@@ -27,6 +29,7 @@
         if (p.leftOpen === false) S.leftOpen = false
         if (p.rightOpen === false) S.rightOpen = false
         if (p.focusMode === true) S.focusMode = true
+        if (p.nextStepDismissed === true) S.nextStepDismissed = true
       } catch { /* ignore */ }
     }
 
@@ -195,6 +198,35 @@
       }, side === 'left' ? '大纲' : '材料')
     }
 
+    /** The single most useful next action for the current project state. */
+    function nextStep() {
+      if (!S.project) return null
+      const flat = flatten(S.outline)
+      const hit = findChapter(S.outline, S.selectedChapterId)
+      if (!S.refs.length) return { label: '同步 Zotero 文献', hint: '项目文献池还是空的', btn: '同步', run: syncRefsFromZotero }
+      if (!S.notes.length) return { label: '导入 Zotero 批注', hint: '还没有笔记，AI 生成会缺少材料', btn: '导入', run: importZoteroNotes }
+      if (!flat.length) return { label: '建立章节大纲', hint: '还没有章节', btn: 'AI 建议大纲', run: aiSuggestOutline, alt: '导入大纲', altRun: openImportOutlineModal }
+      if (hit && !(hit.node.noteIds || []).length && !(hit.node.fileIds || []).length) return { label: '为本章挂材料', hint: `「${hit.node.title}」还没有关联材料`, btn: '添加笔记', run: () => openLinksModal('note') }
+      if (hit && !String(hit.node.draft || '').trim()) return { label: '生成本节初稿', hint: `「${hit.node.title}」还没有正文`, btn: '生成初稿', run: () => startGenerate(hit.node.id, { mode: 'draft', instruction: S.aiInstruction }) }
+      if (flat.some(x => !String(x.node.draft || '').trim())) return { label: '继续写下一节', hint: '还有空白章节', btn: '生成全文初稿', run: runFullDraft }
+      return { label: '导出', hint: '所有章节都有内容了', btn: '导出 Markdown', run: () => exportProject('md') }
+    }
+
+    function renderNextStepBar() {
+      if (S.nextStepDismissed) return null
+      const step = nextStep()
+      if (!step) return null
+      return h('div', { class: 'wd-nextstep' },
+        h('span', { class: 'lbl' }, '下一步'),
+        h('span', { class: 't' }, step.label),
+        h('span', { class: 'wd-faint' }, step.hint),
+        h('span', { class: 'grow' }),
+        step.alt ? h('button', { class: 'wd-btn wd-btn-sm', onClick: () => step.altRun() }, step.alt) : null,
+        h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', onClick: () => step.run() }, step.btn),
+        h('button', { class: 'wd-iconbtn', title: '不再提示（可在大纲面板底部重新打开）', onClick: () => { S.nextStepDismissed = true; saveUiPrefs(); render() } }, ic('close', 12)),
+      )
+    }
+
     function renderWorkspace() {
       if (S.loadingProject) {
         return h('div', { class: 'wd-loading' }, '正在载入项目…')
@@ -206,7 +238,7 @@
       const showRight = S.rightOpen && !S.focusMode
       return h('div', { class: 'wd-ws' + (S.focusMode ? ' focus' : '') },
         showLeft ? renderOutlinePane() : renderRail('left'),
-        h('div', { class: 'wd-center' }, renderRunBar(), renderEditorPane()),
+        h('div', { class: 'wd-center' }, renderNextStepBar(), renderRunBar(), renderEditorPane()),
         showRight ? renderMaterialsPane() : renderRail('right'),
         renderHistoryDrawer(),
       )

@@ -44,6 +44,7 @@
     function render() {
       if (!rootEl || disposed) return
       closeMenus()
+      closeCitePicker()
       const focus = captureFocus()
       const scroll = captureScroll()
       els.previewText = null

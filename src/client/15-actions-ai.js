@@ -1,4 +1,4 @@
-    /* ───────────────────────── actions: AI generate / revise ───────────────────────── */
+    /* ───────────────────────── actions: AI generate / continue / revise / polish ───────────────────────── */
 
     function updatePreviewText() {
       const el = els.previewText
@@ -8,71 +8,63 @@
       if (els.previewCount) els.previewCount.textContent = `${countWords(S.preview.text)} 字`
     }
 
-    async function startGenerate(chapterId) {
+    function previewLabel(p) {
+      if (!p) return ''
+      if (p.kind === 'generate') return p.mode === 'continue' ? 'AI 续写' : 'AI 生成初稿'
+      return p.mode === 'polish' ? 'AI 润色' : 'AI 修订'
+    }
+
+    /** Keep the finished result so a regeneration can be compared against it. */
+    function snapshotPrev(p) {
+      if (!p || p.streaming || p.error || !p.text) return null
+      return { text: p.text, issues: p.issues || [], wordCount: p.wordCount || countWords(p.text), instruction: p.instruction || '' }
+    }
+
+    async function startGenerate(chapterId, opts = {}) {
       if (!S.project || !requireModel()) return null
       if (S.preview && S.preview.streaming) { toast('已有生成任务正在进行，请稍候或先停止', 'warn'); return null }
       const hit = findChapter(S.outline, chapterId)
       if (!hit) return null
-      if (hit.node.draft && hit.node.draft.trim()) {
-        const ok = await confirmDialog({ title: 'AI 生成本节初稿', message: `本章已有 ${countWords(hit.node.draft)} 字草稿。\n生成的内容会先显示在预览区，不会直接覆盖现有草稿；你需要点击「应用到本章草稿」才会替换。`, confirmText: '开始生成' })
+      const mode = opts.mode === 'continue' ? 'continue' : 'draft'
+      const hasDraft = String(hit.node.draft || '').trim().length > 0
+      if (mode === 'continue' && !hasDraft) { toast('本章还没有正文，续写需要先有内容；可以先「生成初稿」', 'warn'); return null }
+      if (mode === 'draft' && hasDraft && !opts.regenerate) {
+        const ok = await confirmDialog({ title: 'AI 生成本节初稿', message: `本章已有 ${countWords(hit.node.draft)} 字草稿。\n生成的内容会先显示在预览区，不会直接覆盖现有草稿；确认后可以选择「替换本章 / 插入到光标 / 追加到末尾 / 另存为新章节」。`, confirmText: '开始生成' })
         if (!ok) return null
       }
-      S.preview = { kind: 'generate', chapterId, chapterTitle: hit.node.title, text: '', streaming: true, error: null, issues: [], wordCount: 0 }
+      const prev = opts.regenerate ? snapshotPrev(S.preview) : null
+      S.preview = { kind: 'generate', mode, chapterId, chapterTitle: hit.node.title, text: '', streaming: true, error: null, issues: [], wordCount: 0, instruction: opts.instruction || '', prev, showPrev: false, final: null }
       S.abort = new AbortController()
       render()
       try {
-        const res = await fetch(BASE + `/projects/${S.project.id}/chapters/${chapterId}/generate`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ provider: S.model.provider, model: S.model.model }),
-          signal: S.abort.signal,
-          credentials: 'same-origin',
-        })
-        if (!res.ok || !res.body) {
-          let msg = ''
-          try { const j = await res.json(); msg = j.error || '' } catch { /* ignore */ }
-          throw new Error(msg || `生成失败（HTTP ${res.status}）`)
-        }
-        const reader = res.body.getReader()
-        const dec = new TextDecoder()
-        let buf = ''
-        let final = null
-        while (true) {
-          const { done, value } = await reader.read()
-          if (done) break
-          buf += dec.decode(value, { stream: true })
-          let idx
-          while ((idx = buf.indexOf('\n\n')) >= 0) {
-            const frame = buf.slice(0, idx)
-            buf = buf.slice(idx + 2)
-            for (const line of frame.split('\n')) {
-              if (!line.startsWith('data:')) continue
-              let evt
-              try { evt = JSON.parse(line.slice(5).trim()) } catch { continue }
-              if (evt.type === 'delta') {
-                if (!S.preview) return null
-                S.preview.text += evt.text || ''
-                updatePreviewText()
-              } else if (evt.type === 'done') {
-                final = evt
-              } else if (evt.type === 'error') {
-                throw new Error(evt.message || '模型生成失败')
-              }
-            }
+        await postSse(`/projects/${S.project.id}/chapters/${chapterId}/generate`, {
+          provider: S.model.provider, model: S.model.model, mode, instruction: opts.instruction || '',
+        }, S.abort.signal, evt => {
+          if (!S.preview) return
+          if (evt.type === 'delta') {
+            S.preview.text += evt.text || ''
+            updatePreviewText()
+          } else if (evt.type === 'done') {
+            S.preview.final = evt
+          } else if (evt.type === 'error') {
+            throw new Error(evt.message || '模型生成失败')
           }
-        }
+        })
         if (!S.preview) return null
         S.preview.streaming = false
+        const final = S.preview.final
         if (final) {
           S.preview.text = final.text ?? S.preview.text
           S.preview.issues = final.issues || []
           S.preview.wordCount = final.wordCount ?? countWords(S.preview.text)
         }
+        S.preview.final = null
         render()
         return S.preview.text || ''
       } catch (e) {
         if (!S.preview) return null
         S.preview.streaming = false
+        S.preview.final = null
         if (e && e.name === 'AbortError') {
           S.preview.aborted = true
           render()
@@ -93,55 +85,64 @@
       }
     }
 
-    async function reviseSelection() {
+    /** mode: 'revise'（按「AI 指示」修改选段）| 'polish'（默认润色指令，不需要指示） */
+    async function reviseSelection(mode = 'revise', opts = {}) {
       if (!S.project || !requireModel()) return
       if (S.preview && S.preview.streaming) { toast('请等待当前生成完成', 'warn'); return }
-      const sel = S.sel
+      const sel = opts.sel || S.sel
       if (!sel || sel.chapterId !== S.selectedChapterId || !sel.text || !sel.text.trim()) {
         toast('请先在草稿中选中要修改的文字', 'warn')
         return
       }
-      const instruction = await promptDialog({
-        title: 'AI 修订选中文字',
-        label: `修改要求（已选中 ${sel.text.length} 个字符）`,
-        placeholder: '例如：改得更学术严谨、精简 30%、补一句过渡……',
-        quick: ['改得更学术严谨', '精简，压缩约 30%', '补一句承上启下的过渡', '扩写，补充论证细节', '改为更通顺的书面表达'],
-        confirmText: '开始修订',
-      })
-      if (instruction === null) return
-      if (!instruction.trim()) { toast('请填写修改要求', 'warn'); return }
+      const instruction = mode === 'polish' ? '' : String(S.aiInstruction || '').trim()
+      if (mode !== 'polish' && !instruction) {
+        toast('请在「AI 指示」里填写修改要求，或直接点「润色选中」', 'warn')
+        const inp = document.querySelector('.wd-ai-instruction')
+        if (inp) inp.focus()
+        return
+      }
       const hit = findChapter(S.outline, sel.chapterId)
       if (!hit) return
+      const prev = opts.regenerate ? snapshotPrev(S.preview) : null
       S.preview = {
-        kind: 'revise', chapterId: sel.chapterId, chapterTitle: hit.node.title,
+        kind: 'revise', mode, chapterId: sel.chapterId, chapterTitle: hit.node.title,
         streaming: true, error: null, text: '',
-        selection: sel.text, start: sel.start, end: sel.end, draftAtRequest: sel.draft, instruction: instruction.trim(),
+        selection: sel.text, start: sel.start, end: sel.end, draftAtRequest: sel.draft, instruction, prev, showPrev: false, final: null,
       }
       render()
       S.abort = new AbortController()
       try {
-        const data = await api(`/projects/${S.project.id}/revise`, {
-          method: 'POST',
-          body: {
-            provider: S.model.provider, model: S.model.model,
-            selection: sel.text, instruction: instruction.trim(),
-            chapterTitle: hit.node.title,
-            contextBefore: sel.draft.slice(Math.max(0, sel.start - 400), sel.start),
-            contextAfter: sel.draft.slice(sel.end, sel.end + 200),
-          },
-          signal: S.abort.signal,
+        await postSse(`/projects/${S.project.id}/revise`, {
+          provider: S.model.provider, model: S.model.model,
+          selection: sel.text, instruction,
+          chapterTitle: hit.node.title,
+          contextBefore: sel.draft.slice(Math.max(0, sel.start - 400), sel.start),
+          contextAfter: sel.draft.slice(sel.end, sel.end + 200),
+          stream: true,
+        }, S.abort.signal, evt => {
+          if (!S.preview) return
+          if (evt.type === 'delta') {
+            S.preview.text += evt.text || ''
+            updatePreviewText()
+          } else if (evt.type === 'done') {
+            S.preview.final = evt
+          } else if (evt.type === 'error') {
+            throw new Error(evt.message || '模型修订失败')
+          }
         })
         if (!S.preview) return
-        S.preview.text = data.text || ''
         S.preview.streaming = false
+        if (S.preview.final && typeof S.preview.final.text === 'string') S.preview.text = S.preview.final.text
+        S.preview.final = null
         render()
       } catch (e) {
         if (!S.preview) return
         S.preview.streaming = false
+        S.preview.final = null
         if (e && e.name === 'AbortError') {
           S.preview.aborted = true
         } else {
-          S.preview.error = e.message || String(e)
+          S.preview.error = e?.message || String(e)
         }
         render()
       } finally {
@@ -149,44 +150,83 @@
       }
     }
 
-    async function applyPreview() {
+    /** Re-run the last request, keeping its result for comparison. */
+    function regeneratePreview() {
+      const p = S.preview
+      if (!p || p.streaming) return
+      if (p.kind === 'generate') {
+        startGenerate(p.chapterId, { mode: p.mode, instruction: p.instruction, regenerate: true })
+      } else {
+        const sel = { chapterId: p.chapterId, start: p.start, end: p.end, text: p.selection, draft: p.draftAtRequest }
+        reviseSelection(p.mode === 'polish' ? 'polish' : 'revise', { regenerate: true, sel })
+      }
+    }
+
+    /**
+     * how: 'replace'（生成/续写＝替换本章；修订＝替换选段）| 'insert'（插入到光标）| 'append'（追加到末尾）| 'newChapter'（另存为新章节）
+     */
+    async function applyPreview(how = 'replace') {
       const p = S.preview
       if (!p || p.streaming || !p.text) return
+      const text = p.showPrev && p.prev ? p.prev.text : p.text
+      if (!text) return
       const hit = findChapter(S.outline, p.chapterId)
       if (!hit) { toast('章节已不存在', 'err'); S.preview = null; render(); return }
+      const node = hit.node
+      const isRevise = p.kind === 'revise'
+      try { await flushSave() } catch { /* ignore */ }
       try {
-        await flushSave()
-      } catch { /* ignore */ }
-      try {
-        if (p.kind === 'generate') {
-          const hadContent = String(hit.node.draft || '').trim().length > 0
-          if (hadContent) {
-            const r = await api(`/projects/${S.project.id}/versions`, { method: 'POST', body: { reason: 'before-generate' } })
+        const cur = String(node.draft || '')
+        const hadContent = cur.trim().length > 0
+        if (how === 'newChapter') {
+          const suffix = isRevise ? '修订稿' : p.mode === 'continue' ? '续写' : 'AI 稿'
+          const created = newChapter(`${node.title}（${suffix}）`)
+          created.draft = text
+          hit.siblings.splice(hit.index + 1, 0, created)
+          S.selectedChapterId = created.id
+          S.preview = null
+          S.sel = null
+          await saveOutlineNow()
+          render()
+          toast(`已另存为新章节「${created.title}」`)
+          return
+        }
+        if (how === 'append') {
+          node.draft = cur.trimEnd() ? `${cur.trimEnd()}\n\n${text}` : text
+        } else if (how === 'insert') {
+          const pos = S.caret && S.caret.chapterId === node.id ? S.caret.start : cur.length
+          const before = cur.slice(0, pos)
+          const after = cur.slice(pos)
+          const sep1 = before && !before.endsWith('\n') ? '\n\n' : ''
+          const sep2 = after && !after.startsWith('\n') ? '\n\n' : ''
+          node.draft = before + sep1 + text + sep2 + after
+        } else {
+          if (hadContent || isRevise) {
+            const r = await api(`/projects/${S.project.id}/versions`, { method: 'POST', body: { reason: isRevise ? 'before-revise' : 'before-generate' } })
             S.versions = r.versions || S.versions
           }
-          hit.node.draft = p.text
-          S.preview = null
-          await saveOutlineNow()
-          render()
-          toast('已应用到本章草稿' + (hadContent ? '（原草稿已保存为历史版本）' : ''))
-        } else if (p.kind === 'revise') {
-          const r = await api(`/projects/${S.project.id}/versions`, { method: 'POST', body: { reason: 'before-revise' } })
-          S.versions = r.versions || S.versions
-          const cur = hit.node.draft || ''
-          let next = null
-          if (cur === p.draftAtRequest) {
-            next = cur.slice(0, p.start) + p.text + cur.slice(p.end)
+          if (isRevise) {
+            let next = null
+            if (cur === p.draftAtRequest) {
+              next = cur.slice(0, p.start) + text + cur.slice(p.end)
+            } else {
+              const i = cur.indexOf(p.selection)
+              if (i >= 0) next = cur.slice(0, i) + text + cur.slice(i + p.selection.length)
+            }
+            if (next === null) { toast('原选段已变化，无法定位替换位置；可改用「插入到光标」或「追加到末尾」', 'err'); return }
+            node.draft = next
           } else {
-            const i = cur.indexOf(p.selection)
-            if (i >= 0) next = cur.slice(0, i) + p.text + cur.slice(i + p.selection.length)
+            node.draft = text
           }
-          if (next === null) { toast('原选段已变化，无法定位替换位置；请手动复制修订文本', 'err'); return }
-          hit.node.draft = next
-          S.preview = null
-          await saveOutlineNow()
-          render()
-          toast('已应用修订（修订前状态已保存为历史版本）')
         }
+        S.preview = null
+        S.sel = null
+        await saveOutlineNow()
+        render()
+        toast(how === 'append' ? '已追加到本章末尾'
+          : how === 'insert' ? '已插入到光标处'
+            : isRevise ? '已应用修订（修订前状态已保存为历史版本）'
+              : '已替换本章草稿' + (hadContent ? '（原草稿已保存为历史版本）' : ''))
       } catch (e) {
         toast('应用失败：' + e.message, 'err')
       }
