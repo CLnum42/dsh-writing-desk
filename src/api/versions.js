@@ -1,9 +1,18 @@
 import { HttpError } from '../http.js'
 import { str } from '../util.js'
-import { normalizeOutline, cloneOutline, totalWords } from '../outline.js'
+import { normalizeOutline, cloneOutline, totalWords, flattenOutline, selectChapters } from '../outline.js'
 import { collectIssues, formatDocument, STYLE_LABELS } from '../citations.js'
 import { buildMarkdown, buildDocx } from '../docx.js'
 import { createSnapshot } from '../versions.js'
+
+/** 文件名里不能出现的字符（macOS 禁止 / 与 NUL，Windows 另有 \:*?"<>|）。 */
+function safeFilePart(name) {
+  return String(name || '')
+    .replace(/[\/\\:*?"<>|\u0000-\u001f]/g, '_')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80) || '未命名'
+}
 
 export function createVersionHandlers(shared) {
   const { store, zotero, mustProject } = shared
@@ -53,18 +62,30 @@ export function createVersionHandlers(shared) {
 
     async exportProject(req, res, id, body) {
       const project = mustProject(id)
-      const chapters = store.getOutline(id)
+      const allChapters = store.getOutline(id)
       const refs = store.getRefs(id)
       const format = body.format === 'docx' ? 'docx' : 'md'
+      // 范围导出：chapterIds 为空表示整书；选中父章节会连同其子章节一起导出，引用按导出范围重新编号
+      const scope = selectChapters(allChapters, body.chapterIds)
+      if (Array.isArray(body.chapterIds) && body.chapterIds.length && (!scope || !scope.length)) {
+        throw new HttpError(400, '所选章节不存在或已被删除')
+      }
+      const chapters = scope || allChapters
+      const styleKey = body.styleKey === 'apa' || body.styleKey === 'gb7714' ? body.styleKey : (project.citationStyle || 'gb7714')
       const formatted = await formatDocument({
         chapters,
         refs,
-        styleKey: project.citationStyle || 'gb7714',
+        styleKey,
         zotero,
       })
       const issues = collectIssues(chapters, refs)
+      const flat = flattenOutline(chapters)
+      // 只选了一个章节（即使它带子章节）时，标题与文件名都用这个章节的名字
+      const single = scope && scope.length === 1 ? scope[0] : null
+      const title = single ? single.title : project.name
+      const baseName = safeFilePart(single ? `${project.name}-${single.title}` : scope ? `${project.name}-节选` : project.name)
       const payload = {
-        title: project.name,
+        title,
         chapters,
         formatted: formatted.formatted,
         references: formatted.references,
@@ -72,15 +93,18 @@ export function createVersionHandlers(shared) {
       if (format === 'md') {
         const markdown = buildMarkdown(payload)
         return {
-          filename: `${project.name}.md`,
+          filename: `${baseName}.md`,
           markdown,
           issues,
           warnings: formatted.warnings,
           referenceCount: formatted.references.length,
+          chapterCount: flat.length,
+          wordCount: totalWords(chapters),
+          styleKey,
         }
       }
       const buf = buildDocx(payload)
-      const fname = `${project.name}.docx`
+      const fname = `${baseName}.docx`
       res.writeHead(200, {
         'content-type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         'content-length': buf.length,

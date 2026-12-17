@@ -124,13 +124,38 @@
       if (!S.project) return
       if (S._importingNotes) return
       S._importingNotes = true
-      toast('正在从 Zotero 导入阅读笔记与批注…')
-      try {
-        const r = await api(`/projects/${S.project.id}/notes/import-zotero`, { method: 'POST', body: {} })
-        try { S.notes = (await api(`/projects/${S.project.id}/notes?summary=1`)).notes || S.notes } catch { S.notes = r.notes || S.notes }
+      const ac = new AbortController()
+      const note = progressToast({ title: '正在从 Zotero 导入阅读笔记与批注…', onCancel: () => ac.abort() })
+      const refreshNotes = async () => {
+        try { S.notes = (await api(`/projects/${S.project.id}/notes?summary=1`)).notes || S.notes } catch { /* ignore */ }
         S.noteFull = {}
         S.libTab = 'notes'
         render()
-        toast(r.added || r.updated || r.skipped ? `已导入 Zotero 批注：新增 ${r.added} 条，更新 ${r.updated} 条${r.skipped ? `，跳过 ${r.skipped} 条（你手动修改过，已保留）` : ''}` : '没有找到可导入的 Zotero 批注（仅导入有文字或评论的批注）')
-      } catch (e) { toast('导入失败：' + e.message, 'err') } finally { S._importingNotes = false }
+      }
+      let result = null
+      try {
+        await postSse(`/projects/${S.project.id}/notes/import-zotero`, { stream: true }, ac.signal, evt => {
+          if (evt.type === 'progress') {
+            note.update(evt.done, evt.total, `正在从 Zotero 导入批注 ${Math.min(evt.done + 1, evt.total)}/${evt.total}${evt.title ? '\n' + evt.title : ''}`)
+          } else if (evt.type === 'done') {
+            result = evt
+          }
+        })
+        if (!result) throw new Error('导入中断：没有收到完成事件')
+        await refreshNotes()
+        const r = result
+        const summary = r.added || r.updated || r.skipped
+          ? `新增 ${r.added} 条，更新 ${r.updated} 条${r.skipped ? `，跳过 ${r.skipped} 条（你手动修改过，已保留）` : ''}`
+          : ''
+        note.finish(summary ? `已导入 Zotero 批注：${summary}` : '没有找到可导入的 Zotero 批注（仅导入有文字或评论的批注）')
+      } catch (e) {
+        if (ac.signal.aborted || (e && e.name === 'AbortError')) {
+          // 断开后服务端会停止抓取，并把已抓到的批注入库；稍后刷新两次列表以反映最终结果
+          note.finish('已取消导入：已抓到的批注会随后入库', 'warn')
+          setTimeout(refreshNotes, 3000)
+          setTimeout(refreshNotes, 10000)
+        } else {
+          note.finish('导入失败：' + e.message, 'err')
+        }
+      } finally { S._importingNotes = false }
     }

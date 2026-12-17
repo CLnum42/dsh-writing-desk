@@ -68,7 +68,7 @@
     function openMenu(anchor, items, align) {
       closeMenus()
       const menu = h('div', { class: 'wd-menu', role: 'menu' }, items.map(it => it.divider
-        ? h('div', { class: 'wd-menu-sep' })
+        ? h('div', { class: 'wd-menu-sep', role: 'separator' })
         : h('button', {
             class: 'wd-menu-item' + (it.checked ? ' checked' : ''),
             role: 'menuitem',
@@ -89,17 +89,36 @@
       } else {
         menu.style.right = `${Math.max(8, Math.round(window.innerWidth - r.right))}px`
       }
+      anchor.setAttribute('aria-haspopup', 'menu')
+      anchor.setAttribute('aria-expanded', 'true')
       const off = e => { if (!menu.contains(e.target) && !anchor.contains(e.target)) closeMenus() }
-      const esc = e => { if (e.key === 'Escape') closeMenus() }
+      // 键盘：Esc 关闭并把焦点还给触发按钮；↑/↓/Home/End 在菜单项间移动；Tab 收起菜单后从触发按钮继续
+      const key = e => {
+        if (e.key === 'Escape') { closeMenus(); anchor.focus(); return }
+        if (e.key === 'Tab') { closeMenus(); anchor.focus(); return }
+        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return
+        const all = [...menu.querySelectorAll('.wd-menu-item:not(:disabled)')]
+        if (!all.length) return
+        e.preventDefault()
+        const i = all.indexOf(document.activeElement)
+        const next = e.key === 'Home' ? 0
+          : e.key === 'End' ? all.length - 1
+          : e.key === 'ArrowDown' ? (i + 1) % all.length
+          : (i - 1 + all.length) % all.length
+        all[next].focus()
+      }
       setTimeout(() => {
         document.addEventListener('mousedown', off)
-        document.addEventListener('keydown', esc, true)
+        document.addEventListener('keydown', key, true)
       }, 0)
       menuCloser = () => {
         document.removeEventListener('mousedown', off)
-        document.removeEventListener('keydown', esc, true)
+        document.removeEventListener('keydown', key, true)
         menu.remove()
+        anchor.setAttribute('aria-expanded', 'false')
       }
+      const first = menu.querySelector('.wd-menu-item:not(:disabled)')
+      if (first) first.focus()
     }
 
     function buildModelSelect() {
@@ -157,13 +176,18 @@
         : null
 
       const historyBtn = S.project
-        ? h('button', { class: 'wd-btn wd-btn-sm', title: '历史版本（对比 / 恢复）', onClick: () => toggleHistory() }, ic('history', 14), '历史')
+        ? h('button', { class: 'wd-btn wd-btn-sm', title: '历史版本（对比 / 恢复）', 'aria-haspopup': 'dialog', 'aria-expanded': String(!!S.historyOpen), dataset: { historyBtn: '1' }, onClick: () => toggleHistory() }, ic('history', 14), '历史')
         : null
 
       const exportBtn = S.project
         ? h('button', { class: 'wd-btn wd-btn-sm', title: '导出', onClick: e => openMenu(e.currentTarget, [
-            { label: '导出 Markdown', icon: 'download', onClick: () => exportProject('md') },
-            { label: '导出 Word 文档', icon: 'download', onClick: () => exportProject('docx') },
+            { label: '导出…（范围 / 预览）', icon: 'download', onClick: () => openExportModal({ scope: 'all' }) },
+            { divider: true },
+            { label: '导出整书 Markdown', icon: 'download', onClick: () => exportProject('md') },
+            { label: '导出整书 Word 文档', icon: 'download', onClick: () => exportProject('docx') },
+            { divider: true },
+            { label: '导出当前章节…', icon: 'download', disabled: !S.selectedChapterId, hint: S.selectedChapterId ? '' : '先选章节', onClick: () => openExportModal({ scope: 'current' }) },
+            { label: '导出所选章节…', icon: 'download', onClick: () => openExportModal({ scope: 'selected' }) },
           ]) }, ic('download', 14), '导出 ▾')
         : null
 

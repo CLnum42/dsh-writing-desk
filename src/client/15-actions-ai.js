@@ -251,36 +251,44 @@
         S.versions = (await api(`/projects/${S.project.id}/versions`)).versions || S.versions
       } catch (e) { toast('创建版本快照失败：' + e.message, 'err'); return }
       S.run = { running: true, index: 0, total: todo.length, currentId: null, title: '' }
+      const note = progressToast({ title: `正在生成全文初稿 0/${todo.length}`, cancelLabel: '停止', onCancel: () => stopGeneration() })
       let failed = false
-      for (let i = 0; i < todo.length; i++) {
-        if (!S.run || !S.run.running) break
-        const target = todo[i].node
-        if (!findChapter(S.outline, target.id)) continue
-        S.run.index = i + 1
-        S.run.currentId = target.id
-        S.run.title = target.title
-        S.selectedChapterId = target.id
-        if (S.preview) S.preview = null
-        render()
-        const text = await startGenerate(target.id)
-        if (!S.run || !S.run.running) break
-        if (text && String(text).trim()) {
-          const hit = findChapter(S.outline, target.id)
-          if (hit && !String(hit.node.draft || '').trim()) {
-            hit.node.draft = String(text).trim()
-            S.preview = null
-            await saveOutlineNow()
+      let thrown = null
+      try {
+        for (let i = 0; i < todo.length; i++) {
+          if (!S.run || !S.run.running) break
+          const target = todo[i].node
+          if (!findChapter(S.outline, target.id)) continue
+          S.run.index = i + 1
+          S.run.currentId = target.id
+          S.run.title = target.title
+          note.update(i, todo.length, `正在生成全文初稿 ${i + 1}/${todo.length}\n${target.title || '未命名章节'}`)
+          S.selectedChapterId = target.id
+          if (S.preview) S.preview = null
+          render()
+          const text = await startGenerate(target.id)
+          if (!S.run || !S.run.running) break
+          if (text && String(text).trim()) {
+            const hit = findChapter(S.outline, target.id)
+            if (hit && !String(hit.node.draft || '').trim()) {
+              hit.node.draft = String(text).trim()
+              S.preview = null
+              await saveOutlineNow()
+            }
+          } else if (S.preview && S.preview.error) {
+            failed = true
+            break
           }
-        } else if (S.preview && S.preview.error) {
-          failed = true
-          break
+          render()
         }
-        render()
+      } catch (e) {
+        thrown = e
       }
       const stopped = S.run && !S.run.running && !failed
       S.run = null
       if (S.preview && !S.preview.error) S.preview = null
       render()
-      if (failed) toast('生成出错，已停止：' + (S.preview?.error || '未知错误'), 'err')
-      else toast(stopped ? '已停止生成' : '全文初稿已生成')
+      if (thrown) note.finish('生成出错，已停止：' + (thrown.message || String(thrown)), 'err')
+      else if (failed) note.finish('生成出错，已停止：' + (S.preview?.error || '未知错误'), 'err')
+      else note.finish(stopped ? '已停止生成' : '全文初稿已生成')
     }

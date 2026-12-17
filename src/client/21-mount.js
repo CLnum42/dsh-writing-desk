@@ -43,6 +43,47 @@
       if (mq && mq.addEventListener) mq.addEventListener('change', () => syncAccentContrast())
     }
 
+    /* ───────────────────────── narrow layout ───────────────────────── */
+    let narrowLevel = -1
+    let resizeTimer = null
+    let resizeObserver = null
+
+    function savedPanePrefs() {
+      if (!S.project) return null
+      try { return JSON.parse(localStorage.getItem(uiPrefsKey(S.project.id)) || 'null') } catch { return null }
+    }
+
+    /**
+     * 窄窗口：按插件面板的实际宽度写 data-narrow（1 ≤1120，2 ≤900）；跨过阈值时自动收起右栏 / 再收起左栏，
+     * 回到宽屏时恢复用户保存的开关。自动收起不写入 localStorage，不会覆盖宽屏下的偏好。
+     * 返回是否改动了面板开关（调用方据此重绘）。
+     */
+    function applyNarrowLayout() {
+      const w = (rootEl && rootEl.clientWidth) || window.innerWidth || 0
+      const level = w < 900 ? 2 : w < 1120 ? 1 : 0
+      if (rootEl) { if (level) rootEl.setAttribute('data-narrow', String(level)); else rootEl.removeAttribute('data-narrow') }
+      if (!S.project) { narrowLevel = -1; return false }
+      if (level === narrowLevel) return false
+      narrowLevel = level
+      let changed = false
+      if (level === 0) {
+        const p = savedPanePrefs()
+        const left = p ? p.leftOpen !== false : true
+        const right = p ? p.rightOpen !== false : true
+        if (S.leftOpen !== left) { S.leftOpen = left; changed = true }
+        if (S.rightOpen !== right) { S.rightOpen = right; changed = true }
+      } else {
+        if (S.rightOpen) { S.rightOpen = false; changed = true }
+        if (level === 2 && S.leftOpen) { S.leftOpen = false; changed = true }
+      }
+      return changed
+    }
+
+    function onWindowResize() {
+      clearTimeout(resizeTimer)
+      resizeTimer = setTimeout(() => { if (applyNarrowLayout()) render() }, 150)
+    }
+
     function mountApp(el) {
       rootEl = el
       rootEl.innerHTML = ''
@@ -50,12 +91,21 @@
       syncAccentContrast()
       watchAccentContrast()
       bindShortcuts()
+      window.addEventListener('resize', onWindowResize)
+      // 面板从隐藏变为显示、或宿主改动了面板宽度时不会触发 window resize，这里一并监听。
+      try {
+        if (typeof ResizeObserver !== 'undefined') { resizeObserver = new ResizeObserver(onWindowResize); resizeObserver.observe(rootEl) }
+      } catch { resizeObserver = null }
       bootstrap()
       return {
         dispose() {
           disposed = true
           if (accentObserver) { try { accentObserver.disconnect() } catch { /* ignore */ } accentObserver = null }
           unbindShortcuts()
+          window.removeEventListener('resize', onWindowResize)
+          if (resizeObserver) { try { resizeObserver.disconnect() } catch { /* ignore */ } resizeObserver = null }
+          clearTimeout(resizeTimer)
+          if (historyEsc) { document.removeEventListener('keydown', historyEsc, true); historyEsc = null }
           clearTimeout(saveTimer)
           clearTimeout(toastTimer)
           if (S.abort) { try { S.abort.abort() } catch { /* ignore */ } }

@@ -67,7 +67,11 @@
         refresh()
       }
       S.importProgress = progress
-      const refresh = () => { if (S.mode === 'library' && S.libTab === 'files') refreshRegion('lib') }
+      const note = progressToast({ title: `正在上传资料 0/${items.length}`, onCancel: () => progress.cancel() })
+      const refresh = () => {
+        note.update(progress.done, progress.total, `正在上传资料 ${progress.done}/${progress.total}\n${progress.name}`)
+        if (S.mode === 'library' && S.libTab === 'files') refreshRegion('lib')
+      }
       refresh()
       let ok = 0
       const failures = []
@@ -103,6 +107,7 @@
       } finally {
         S._importingFiles = false
         S.importProgress = null
+        note.dismiss()
         render()
       }
       if (cancelled) {

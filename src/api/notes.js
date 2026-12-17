@@ -26,7 +26,7 @@ function summarizeNote(note) {
 }
 
 export function createNoteHandlers(shared) {
-  const { store, trash, mustProject } = shared
+  const { store, trash, zotero, mustProject } = shared
   return {
     /* ── notes ── */
     async listNotes(id, query) {
@@ -111,10 +111,32 @@ export function createNoteHandlers(shared) {
       })
     },
 
-    async importZoteroNotes(id, body) {
+    /** 导入 Zotero 批注/笔记。body.stream=true 时走 SSE：逐条文献汇报进度，客户端断开即停止抓取（已抓到的仍会入库）。 */
+    async importZoteroNotes(req, res, id, body) {
       const project = mustProject(id)
-      const result = await importZoteroNotes(store, zotero, project, body || {})
-      return result
+      if (!body || body.stream !== true) return importZoteroNotes(store, zotero, project, body || {})
+      let aborted = false
+      // 注意：请求体读完后 req.destroyed 会变成 true，不能拿它当断开信号；只看响应端是否提前关闭
+      const markAborted = () => { if (!res.writableEnded) aborted = true }
+      req.on('aborted', markAborted)
+      res.on('close', markAborted)
+      res.writeHead(200, {
+        'content-type': 'text/event-stream; charset=utf-8',
+        'cache-control': 'no-cache, no-transform',
+        connection: 'keep-alive',
+        'x-accel-buffering': 'no',
+      })
+      const send = obj => {
+        if (res.writableEnded || res.destroyed) return
+        res.write(`data: ${JSON.stringify(obj)}\n\n`)
+      }
+      const result = await importZoteroNotes(store, zotero, project, body, {
+        onProgress: p => send({ type: 'progress', done: p.done, total: p.total, key: p.key, title: p.title }),
+        isAborted: () => aborted || res.destroyed,
+      })
+      send({ type: 'done', added: result.added, updated: result.updated, skipped: result.skipped, cancelled: result.cancelled === true })
+      if (!res.writableEnded && !res.destroyed) res.end()
+      return undefined
     },
 
     async openTarget(id, body) {

@@ -49,6 +49,21 @@ export function cloneOutline(outline) {
   return JSON.parse(JSON.stringify(Array.isArray(outline) ? outline : []))
 }
 
+/**
+ * 导出范围：取选中的章节（连同其子章节），保持大纲原有顺序；范围根节点重新从第 0 层起算。
+ * ids 不是非空数组（或一个有效 id 都没有）时返回 null，表示「整书」。
+ */
+export function selectChapters(chapters, ids) {
+  if (!Array.isArray(ids) || !ids.length) return null
+  const wanted = new Set(ids.filter(x => typeof x === 'string' && x))
+  if (!wanted.size) return null
+  const walk = nodes =>
+    (Array.isArray(nodes) ? nodes : [])
+      .filter(n => n && wanted.has(n.id))
+      .map(n => ({ ...n, children: cloneOutline(n.children || []) }))
+  return walk(chapters)
+}
+
 /** Depth-first traversal in reading order. */
 export function flattenOutline(nodes, depth = 0, path = []) {
   const result = []

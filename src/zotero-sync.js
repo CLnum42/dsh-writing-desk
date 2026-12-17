@@ -184,10 +184,12 @@ export function annotationToNote(item, annotation, index) {
   }
 }
 
-export async function importZoteroNotes(store, zotero, project, body) {
+export async function importZoteroNotes(store, zotero, project, body, hooks = {}) {
   const z = project.zotero || {}
   // Explicit budget: without it the MCP silently drops / cuts annotations to fit the user's default.
   const maxTokens = 100000
+  const onProgress = typeof hooks.onProgress === 'function' ? hooks.onProgress : () => {}
+  const isAborted = typeof hooks.isAborted === 'function' ? hooks.isAborted : () => false
   let items = store.getRefs(project.id)
   if (Array.isArray(body.itemKeys) && body.itemKeys.length) {
     const wanted = new Set(body.itemKeys)
@@ -195,7 +197,12 @@ export async function importZoteroNotes(store, zotero, project, body) {
   }
   const drafts = []
   const maxItems = 300
-  for (const item of items.slice(0, maxItems)) {
+  const list = items.slice(0, maxItems)
+  let cancelled = false
+  for (let i = 0; i < list.length; i++) {
+    if (isAborted()) { cancelled = true; break }
+    const item = list[i]
+    onProgress({ done: i, total: list.length, key: item.key, title: item.title || '' })
     let annotations = []
     try {
       annotations = await zotero.getAnnotations(item.key, { libraryID: z.libraryID, maxTokens })
@@ -203,6 +210,7 @@ export async function importZoteroNotes(store, zotero, project, body) {
       annotations = []
     }
     let idx = 0
+    // 取消粒度是「一条文献」：这条已经抓回来的批注照常处理完，只在下一条开始前检查
     for (const a of annotations || []) {
       if (!a || a.type === 'image' || a.type === 'ink') continue
       const draft = annotationToNote(item, a, idx++)
@@ -225,7 +233,9 @@ export async function importZoteroNotes(store, zotero, project, body) {
       }
       drafts.push(draft)
     }
+    if (cancelled) break
   }
+  if (!cancelled) onProgress({ done: list.length, total: list.length, key: '', title: '' })
   // Re-read the live notes under the project lock so notes created/edited during the slow MCP fetch survive.
   return store.withProject(project.id, async () => {
     const notes = store.getNotes(project.id)
@@ -270,7 +280,7 @@ export async function importZoteroNotes(store, zotero, project, body) {
     }
     store.saveNotes(project.id, notes)
     store.touchProject(project.id)
-    return { notes, added, updated, skipped }
+    return { notes, added, updated, skipped, cancelled, processed: cancelled ? drafts.length : undefined }
   })
 }
 

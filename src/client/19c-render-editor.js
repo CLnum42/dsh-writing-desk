@@ -156,7 +156,7 @@
       const isTop = hit.siblings === S.outline
       const pathEl = isTop ? null : h('div', { class: 'wd-chapter-path' }, flatten(S.outline).find(x => x.node.id === chapter.id)?.path.join(' / ') || chapter.title)
 
-      const titleInput = h('input', { class: 'wd-chapter-title', value: chapter.title, placeholder: '章节标题', 'data-focus-key': 'chapter-title' })
+      const titleInput = h('input', { class: 'wd-chapter-title', value: chapter.title, placeholder: '章节标题', 'aria-label': '章节标题', 'data-focus-key': 'chapter-title' })
       titleInput.addEventListener('input', () => {
         chapter.title = titleInput.value
         scheduleSave()
@@ -169,18 +169,18 @@
       })
       titleInput.addEventListener('blur', () => { if (!chapter.title.trim()) { chapter.title = '未命名章节'; render() } })
 
-      const reqArea = h('textarea', { class: 'wd-textarea wd-req', rows: 2, placeholder: '写作要求：这一节要写什么、论证什么、用什么材料、避免什么…', 'data-focus-key': 'requirement' })
+      const reqArea = h('textarea', { class: 'wd-textarea wd-req', rows: 2, placeholder: '写作要求：这一节要写什么、论证什么、用什么材料、避免什么…', 'aria-label': '写作要求', 'data-focus-key': 'requirement' })
       reqArea.value = chapter.requirement || ''
       reqArea.addEventListener('input', () => { chapter.requirement = reqArea.value; scheduleSave(); autoGrow(reqArea) })
 
-      const targetInput = h('input', { class: 'wd-input', type: 'number', min: '0', step: '100', value: String(chapter.targetWords || 0) })
+      const targetInput = h('input', { class: 'wd-input', type: 'number', min: '0', step: '100', value: String(chapter.targetWords || 0), 'aria-label': '目标字数' })
       targetInput.addEventListener('change', () => {
         chapter.targetWords = Math.max(0, Math.round(Number(targetInput.value) || 0))
         scheduleSave()
         refreshDraftMeta()
       })
 
-      const aiInput = h('input', { class: 'wd-input wd-ai-instruction', value: S.aiInstruction || '', placeholder: 'AI 指示（可选）：生成/续写时的补充要求；「修订选中」时作为修改要求', 'data-focus-key': 'ai-instruction' })
+      const aiInput = h('input', { class: 'wd-input wd-ai-instruction', value: S.aiInstruction || '', placeholder: 'AI 指示（可选）：生成/续写时的补充要求；「修订选中」时作为修改要求', 'aria-label': 'AI 指示', 'data-focus-key': 'ai-instruction' })
       aiInput.addEventListener('input', () => { S.aiInstruction = aiInput.value })
 
       const emptyHint = !String(chapter.draft || '').trim() && !String(chapter.requirement || '').trim()
@@ -194,7 +194,7 @@
 
       const draft = h('textarea', {
         class: 'wd-draft', placeholder: '在这里撰写本章正文（Markdown）…\n\n输入「[[」可搜索并插入文献引用；也可以用上方「生成初稿 / 续写」，或选中一段文字后「修订选中 / 润色选中」。',
-        'data-focus-key': 'draft', 'data-scroll-key': 'draft:' + chapter.id, spellcheck: 'false',
+        'data-focus-key': 'draft', 'data-scroll-key': 'draft:' + chapter.id, spellcheck: 'false', 'aria-label': '本章正文（Markdown）',
       })
       draft.value = chapter.draft || ''
       const trackCaret = () => { S.caret = { chapterId: chapter.id, start: draft.selectionStart, end: draft.selectionEnd } }

@@ -1,11 +1,12 @@
     /* ───────────────────────── actions: export ───────────────────────── */
 
-    function clientIssues() {
+    /** 引用检查：不传 chapters 时检查整书。 */
+    function clientIssues(chapters) {
       const pool = new Set(S.refs.map(r => r.key))
       let missing = 0, unassigned = 0
       const details = []
       const re = /\[\[cite:([^\]]+)\]\]/g
-      for (const { node } of flatten(S.outline)) {
+      for (const { node } of flatten(chapters || S.outline)) {
         const draft = String(node.draft || '')
         let m
         re.lastIndex = 0
@@ -30,6 +31,78 @@
       setTimeout(() => { a.remove(); URL.revokeObjectURL(url) }, 4000)
     }
 
+    function cloneNodes(nodes) {
+      return (nodes || []).map(n => ({ ...n, children: cloneNodes(n.children) }))
+    }
+
+    /** 导出范围：选中的章节连同其子章节，保持大纲顺序；ids 为空返回 null（整书）。与服务端 selectChapters 同构。 */
+    function scopeChapters(ids) {
+      if (!Array.isArray(ids) || !ids.length) return null
+      const wanted = new Set(ids)
+      return (S.outline || []).filter(n => wanted.has(n.id)).map(n => ({ ...n, children: cloneNodes(n.children) }))
+    }
+
+    function subtreeIds(node) {
+      const out = []
+      const walk = n => { out.push(n.id); (n.children || []).forEach(walk) }
+      walk(node)
+      return out
+    }
+
+    /** 调导出接口但不下载。返回 { blob, filename, markdown?, warnings, referenceCount }。 */
+    async function requestExport({ format = 'md', chapterIds = null, styleKey, signal } = {}) {
+      const payload = { format }
+      if (Array.isArray(chapterIds) && chapterIds.length) payload.chapterIds = chapterIds
+      if (styleKey) payload.styleKey = styleKey
+      const res = await fetch(BASE + `/projects/${S.project.id}/export`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+        credentials: 'same-origin',
+        signal,
+      })
+      if (!res.ok) {
+        let msg = ''
+        try { const j = await res.json(); msg = j.error || '' } catch { /* ignore */ }
+        throw new Error(msg || `导出失败（HTTP ${res.status}）`)
+      }
+      if (format === 'md') {
+        const r = await res.json()
+        return {
+          blob: new Blob([r.markdown], { type: 'text/markdown;charset=utf-8' }),
+          filename: r.filename || `${S.project.name}.md`,
+          markdown: r.markdown,
+          warnings: r.warnings || [],
+          referenceCount: r.referenceCount || 0,
+        }
+      }
+      const warnings = []
+      const warnRaw = res.headers.get('x-writing-desk-warnings')
+      if (warnRaw) { try { warnings.push(...JSON.parse(decodeURIComponent(warnRaw))) } catch { /* ignore */ } }
+      const fnRaw = res.headers.get('x-writing-desk-filename')
+      return { blob: await res.blob(), filename: fnRaw ? decodeURIComponent(fnRaw) : `${S.project.name}.docx`, warnings, referenceCount: 0 }
+    }
+
+    /** 导出并下载：带进度通知，可取消。成功返回 true。 */
+    async function runExport({ format = 'md', chapterIds = null, styleKey } = {}) {
+      if (!S.project) return false
+      try { await flushSave() } catch { /* ignore */ }
+      const ac = new AbortController()
+      const note = progressToast({ title: format === 'docx' ? '正在生成 Word 文档…' : '正在生成 Markdown…', onCancel: () => ac.abort() })
+      try {
+        const r = await requestExport({ format, chapterIds, styleKey, signal: ac.signal })
+        downloadBlob(r.blob, r.filename)
+        if (r.warnings.length) toast(r.warnings[0], 'warn')
+        const scoped = Array.isArray(chapterIds) && chapterIds.length ? '（所选章节）' : ''
+        note.finish(format === 'docx' ? `已导出 Word 文档${scoped}` : `已导出 Markdown${scoped}（${r.referenceCount || 0} 条参考文献）`)
+        return true
+      } catch (e) {
+        if (ac.signal.aborted || (e && e.name === 'AbortError')) note.finish('已取消导出', 'warn')
+        else note.finish('导出失败：' + e.message, 'err')
+        return false
+      }
+    }
+
     async function exportProject(format) {
       if (!S.project) return
       try { await flushSave() } catch { /* ignore */ }
@@ -42,34 +115,156 @@
         })
         if (!ok) return
       }
-      toast(format === 'docx' ? '正在生成 Word 文档…' : '正在生成 Markdown…')
-      try {
-        const res = await fetch(BASE + `/projects/${S.project.id}/export`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ format }),
-          credentials: 'same-origin',
+      await runExport({ format })
+    }
+
+    /**
+     * 导出弹窗：可选范围（整书 / 当前章节 / 所选章节）、本次引用样式，先看引用检查与 Markdown 预览，再导出。
+     * 范围导出时参考文献按导出范围重新编号。
+     */
+    function openExportModal({ scope = 'all' } = {}) {
+      if (!S.project) return
+      const hit = S.selectedChapterId ? findChapter(S.outline, S.selectedChapterId) : null
+      let mode = scope === 'current' && !hit ? 'all' : scope
+      let styleKey = S.project.citationStyle === 'apa' ? 'apa' : 'gb7714'
+      const selected = new Set(hit ? subtreeIds(hit.node) : [])
+      let focusId = null
+      let btnMd = null, btnDocx = null
+      const seg = h('div', { class: 'wd-seg', role: 'group', 'aria-label': '导出范围' })
+      const styleSeg = h('div', { class: 'wd-seg', role: 'group', 'aria-label': '引用样式' })
+      const list = h('div', { class: 'wd-pick-list', style: { maxHeight: '32vh', overflow: 'auto' } })
+      const summary = h('div', { class: 'wd-form-hint', style: { marginTop: '8px' } })
+      const issueBox = h('div', { class: 'wd-form-hint', style: { marginTop: '6px' } })
+      const previewBox = h('div', { style: { marginTop: '8px' } })
+      const idsFor = () => (mode === 'all' ? null : mode === 'current' ? (hit ? [hit.node.id] : null) : [...selected])
+      const emptyScope = () => { const ids = idsFor(); return ids !== null && !ids.length }
+
+      const refresh = () => {
+        seg.replaceChildren()
+        ;[['all', '整书'], ['current', '当前章节'], ['selected', '所选章节']].forEach(([k, label]) => {
+          seg.appendChild(h('button', {
+            class: 'wd-seg-btn' + (mode === k ? ' on' : ''),
+            type: 'button',
+            disabled: k === 'current' && !hit,
+            'aria-pressed': mode === k ? 'true' : 'false',
+            onClick: () => { mode = k; refresh() },
+          }, label))
         })
-        if (!res.ok) {
-          let msg = ''
-          try { const j = await res.json(); msg = j.error || '' } catch { /* ignore */ }
-          throw new Error(msg || `导出失败（HTTP ${res.status}）`)
+        styleSeg.replaceChildren()
+        ;[['gb7714', 'GB/T 7714-2015'], ['apa', 'APA 7']].forEach(([k, label]) => {
+          styleSeg.appendChild(h('button', {
+            class: 'wd-seg-btn' + (styleKey === k ? ' on' : ''),
+            type: 'button',
+            'aria-pressed': styleKey === k ? 'true' : 'false',
+            onClick: () => { styleKey = k; refresh() },
+          }, label))
+        })
+        const ids = idsFor()
+        const locked = mode !== 'selected'
+        const curIds = hit ? new Set(subtreeIds(hit.node)) : new Set()
+        list.replaceChildren()
+        flatten(S.outline).forEach(({ node, depth }) => {
+          const checked = ids === null ? true : mode === 'current' ? curIds.has(node.id) : selected.has(node.id)
+          const partial = mode === 'selected' && !checked && subtreeIds(node).some(id => selected.has(id))
+          const words = countWords(node.draft)
+          const cb = h('input', {
+            type: 'checkbox',
+            checked,
+            disabled: locked,
+            dataset: { id: node.id },
+            'aria-label': `导出「${node.title || '未命名章节'}」`,
+            ref: el => { el.indeterminate = partial },
+            onChange: e => {
+              const own = subtreeIds(node)
+              if (e.target.checked) own.forEach(id => selected.add(id))
+              else own.forEach(id => selected.delete(id))
+              focusId = node.id
+              refresh()
+            },
+          })
+          list.appendChild(h('label', { class: 'wd-pick-row', style: { paddingLeft: (6 + depth * 16) + 'px', cursor: locked ? 'default' : 'pointer' } },
+            cb,
+            h('span', { class: 'wd-pick-main' },
+              h('span', { class: 'wd-pick-title' }, node.title || '未命名章节'),
+              h('span', { class: 'wd-node-words', style: { marginLeft: '8px' } }, words ? `${words} 字` : '空白'),
+            ),
+          ))
+        })
+        if (focusId) {
+          const again = list.querySelector(`input[data-id="${CSS.escape(focusId)}"]`)
+          if (again) again.focus()
+          focusId = null
         }
-        if (format === 'md') {
-          const r = await res.json()
-          downloadBlob(new Blob([r.markdown], { type: 'text/markdown;charset=utf-8' }), r.filename || `${S.project.name}.md`)
-          if (r.warnings?.length) toast(r.warnings[0], 'warn')
-          toast(`已导出 Markdown（${r.referenceCount || 0} 条参考文献）`)
+        const nodes = scopeChapters(ids)
+        const flat = nodes ? flatten(nodes) : flatten(S.outline)
+        if (nodes && !nodes.length) {
+          summary.textContent = '请至少勾选一个章节。'
+          issueBox.replaceChildren()
         } else {
-          const blob = await res.blob()
-          const fnRaw = res.headers.get('x-writing-desk-filename')
-          const filename = fnRaw ? decodeURIComponent(fnRaw) : `${S.project.name}.docx`
-          downloadBlob(blob, filename)
-          const warnRaw = res.headers.get('x-writing-desk-warnings')
-          if (warnRaw) {
-            try { const w = JSON.parse(decodeURIComponent(warnRaw)); if (w.length) toast(w[0], 'warn') } catch { /* ignore */ }
+          const pool = new Set(S.refs.map(r => r.key))
+          const keys = new Set()
+          flat.forEach(({ node }) => {
+            for (const m of String(node.draft || '').matchAll(/\[\[cite:([^\]]+)\]\]/g)) splitCiteKeys(m[1]).forEach(k => keys.add(k))
+          })
+          const cited = [...keys].filter(k => pool.has(k)).length
+          const words = flat.reduce((sum, { node }) => sum + countWords(node.draft), 0)
+          summary.textContent = `将导出 ${flat.length} 个章节 · 约 ${words} 字 · 正文引用 ${cited} 篇文献（参考文献按导出范围重新编号）`
+          const issues = clientIssues(nodes || S.outline)
+          issueBox.replaceChildren()
+          if (!issues.total) {
+            issueBox.appendChild(h('div', null, '✓ 所选范围内没有发现引用问题'))
+          } else {
+            issueBox.appendChild(h('div', { style: { color: 'var(--wd-error)' } }, `⚠ 发现 ${issues.total} 处引用问题（缺失文献在正文中会显示为 [?缺失文献:键]）：`))
+            const ul = h('ul', { style: { margin: '4px 0 0', paddingLeft: '18px' } })
+            issues.details.slice(0, 12).forEach(d => ul.appendChild(h('li', null, d)))
+            if (issues.details.length > 12) ul.appendChild(h('li', null, `… 共 ${issues.details.length} 处`))
+            issueBox.appendChild(ul)
           }
-          toast('已导出 Word 文档')
         }
-      } catch (e) { toast('导出失败：' + e.message, 'err') }
+        if (btnMd) btnMd.disabled = emptyScope()
+        if (btnDocx) btnDocx.disabled = emptyScope()
+      }
+
+      const btnPreview = h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: async () => {
+        if (emptyScope()) return
+        btnPreview.disabled = true
+        previewBox.replaceChildren(h('div', { class: 'wd-form-hint' }, '正在生成预览…'))
+        try {
+          try { await flushSave() } catch { /* ignore */ }
+          const r = await requestExport({ format: 'md', chapterIds: idsFor(), styleKey })
+          previewBox.replaceChildren(
+            h('div', { class: 'wd-form-hint', style: { marginBottom: '4px' } }, `预览（未下载）· ${r.filename} · 参考文献 ${r.referenceCount} 条${r.warnings.length ? ' · ' + r.warnings[0] : ''}`),
+            h('pre', { class: 'wd-filepre', style: { maxHeight: '30vh' } }, r.markdown),
+          )
+        } catch (e) {
+          previewBox.replaceChildren(h('div', { class: 'wd-err-text' }, '预览失败：' + e.message))
+        } finally { btnPreview.disabled = false }
+      } }, '预览 Markdown')
+
+      const doExport = async format => {
+        if (emptyScope()) return
+        const ok = await runExport({ format, chapterIds: idsFor(), styleKey })
+        if (ok) closeModal()
+      }
+      const footer = [
+        h('span', { class: 'wd-form-hint', style: { marginRight: 'auto' } }, '引用样式只影响本次导出，不改动项目设置。'),
+        h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '取消'),
+        h('button', { class: 'wd-btn', type: 'button', ref: el => { btnDocx = el }, onClick: () => doExport('docx') }, ic('download', 13), '导出 Word'),
+        h('button', { class: 'wd-btn wd-btn-primary', type: 'button', ref: el => { btnMd = el }, onClick: () => doExport('md') }, ic('download', 13), '导出 Markdown'),
+      ]
+      refresh()
+      showModal({
+        title: '导出',
+        width: 720,
+        content: h('div', null,
+          h('div', { class: 'wd-form-row' }, h('label', null, '范围'), seg),
+          list,
+          h('div', { class: 'wd-form-row', style: { marginTop: '10px' } }, h('label', null, '引用样式'), styleSeg),
+          summary,
+          issueBox,
+          h('div', { style: { marginTop: '8px' } }, btnPreview),
+          previewBox,
+        ),
+        footer,
+      })
     }

@@ -84,6 +84,43 @@ const dx = await fetch(`${base}/projects/${pid}/export`, { method: 'POST', heade
 const buf = Buffer.from(await dx.arrayBuffer())
 fs.writeFileSync('/tmp/wd_export_test.docx', buf)
 console.log('docx bytes', buf.length, 'header file', decodeURIComponent(dx.headers.get('x-writing-desk-filename') || ''))
+// —— 第 4 期：范围导出（单章含子章节 / 多章节选 / 样式覆盖 / 无效 id / 去重） ——
+{
+  const cur = await J('GET', `/projects/${pid}/outline`)
+  const ch1 = cur.chapters[0] // 引言（含子章节）
+  const ch2 = cur.chapters[1] // 第二章（无草稿）
+  if (!ch1.children || !ch1.children.length) throw new Error('test outline should have a child chapter')
+  const one = await J('POST', `/projects/${pid}/export`, { format: 'md', chapterIds: [ch1.id] })
+  if (one.chapterCount !== 2) throw new Error('single-chapter export should include its child chapter, got ' + one.chapterCount)
+  if (!one.filename.includes(ch1.title)) throw new Error('single-chapter filename should contain the chapter title: ' + one.filename)
+  if (one.markdown.includes(ch2.title)) throw new Error('scoped export must not include other chapters')
+  if (!one.markdown.includes('# ' + ch1.title)) throw new Error('scoped export should start at heading level 1')
+  if (!one.issues.length) throw new Error('scoped export should still report the missing citation of that chapter')
+  const none = await J('POST', `/projects/${pid}/export`, { format: 'md', chapterIds: [ch2.id] })
+  if (none.chapterCount !== 1 || none.issues.length || none.referenceCount !== 0) throw new Error('empty chapter export mismatch: ' + JSON.stringify({ c: none.chapterCount, i: none.issues, r: none.referenceCount }))
+  const multi = await J('POST', `/projects/${pid}/export`, { format: 'md', chapterIds: [ch1.id, ch2.id] })
+  if (multi.chapterCount !== 3 || !multi.filename.endsWith('-节选.md')) throw new Error('multi-chapter export mismatch: ' + multi.filename + ' ' + multi.chapterCount)
+  const whole = await J('POST', `/projects/${pid}/export`, { format: 'md' })
+  if (whole.chapterCount !== 3 || whole.filename !== '测试项目.md') throw new Error('whole-book export mismatch: ' + whole.filename + ' ' + whole.chapterCount)
+  const apa = await J('POST', `/projects/${pid}/export`, { format: 'md', chapterIds: [ch1.id], styleKey: 'apa' })
+  if (apa.styleKey !== 'apa' || apa.markdown.includes('[1]')) throw new Error('styleKey override should switch to APA (author-date) for this export')
+  const bad = await fetch(`${base}/projects/${pid}/export`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ format: 'md', chapterIds: ['c_nope'] }) })
+  if (bad.status !== 400) throw new Error('export with unknown chapter id should 400, got ' + bad.status)
+  const dup = await J('POST', `/projects/${pid}/export`, { format: 'md', chapterIds: [ch1.id, ch1.id, ch1.children[0].id] })
+  if (dup.chapterCount !== 2) throw new Error('duplicate / descendant ids must not duplicate chapters: ' + dup.chapterCount)
+  const scopedDocx = await fetch(`${base}/projects/${pid}/export`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ format: 'docx', chapterIds: [ch2.id] }) })
+  const scopedName = decodeURIComponent(scopedDocx.headers.get('x-writing-desk-filename') || '')
+  if (scopedDocx.status !== 200 || !scopedName.includes(ch2.title)) throw new Error('scoped docx export mismatch: ' + scopedDocx.status + ' ' + scopedName)
+  // Zotero 批注导入的 SSE：逐条文献汇报进度，最后给出 done
+  const impStream = await fetch(`${base}/projects/${pid}/notes/import-zotero`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ stream: true, itemKeys: [created.refs[0].key] }) })
+  const impText = await impStream.text()
+  const progressEvt = impText.split('\n').find(l => l.includes('"type":"progress"'))
+  const impDone = JSON.parse((impText.split('\n').find(l => l.includes('"type":"done"')) || 'data: {}').slice(6))
+  if (!(impStream.headers.get('content-type') || '').includes('text/event-stream')) throw new Error('import stream should be SSE')
+  if (!progressEvt || !progressEvt.includes('"total":1')) throw new Error('import stream should report progress for one item: ' + impText.slice(0, 300))
+  if (typeof impDone.added !== 'number' || typeof impDone.updated !== 'number') throw new Error('import stream should finish with counts: ' + JSON.stringify(impDone))
+  console.log('scoped export ok', one.filename, one.chapterCount, none.chapterCount, multi.chapterCount, '| import stream added', impDone.added, 'updated', impDone.updated)
+}
 const up = await J('POST', `/projects/${pid}/files`, { name: '测试大纲.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', dataBase64: buf.toString('base64') })
 console.log('file', up.file.id, up.file.kind, 'text len', up.file.text.length, 'headings', up.file.headings.length)
 const raw = await fetch(`${base}/projects/${pid}/files/${up.file.id}/raw`); console.log('raw status', raw.status, (await raw.arrayBuffer()).byteLength)
@@ -389,6 +426,34 @@ unitStore.saveNotes('p_unit_zotero', imp1.notes)
 const imp2 = await importZoteroNotes(unitStore, fakeZotero, unitProject, {})
 if (imp2.skipped !== 1) throw new Error('edited note should be skipped, got ' + imp2.skipped)
 if (imp2.notes.find(n => n.source.annotationId === 'ANN_OK').content !== '我改过的内容') throw new Error('edited note was overwritten')
+// 第 4 期：导入进度与取消（isAborted 后停止抓取，已抓到的照常入库）
+unitStore.saveRefs('p_unit_zotero', [{ key: 'ITEM1', title: '条目一' }, { key: 'ITEM2', title: '条目二' }, { key: 'ITEM3', title: '条目三' }])
+const cancelZotero = {
+  calls: 0,
+  async getAnnotations() {
+    this.calls++
+    return [{ id: 'ANN_CANCEL_' + this.calls, type: 'highlight', content: '取消前抓到的内容 ' + this.calls, page: this.calls }]
+  },
+}
+let progressCalls = 0
+const impCancel = await importZoteroNotes(unitStore, cancelZotero, unitProject, { itemKeys: ['ITEM1', 'ITEM2', 'ITEM3'] }, {
+  onProgress: () => { progressCalls++ },
+  isAborted: () => progressCalls >= 1,
+})
+if (!impCancel.cancelled) throw new Error('aborted import should report cancelled')
+if (cancelZotero.calls !== 1) throw new Error('aborted import should stop before the second item, calls = ' + cancelZotero.calls)
+if (impCancel.added !== 1) throw new Error('aborted import should keep what was fetched, added = ' + impCancel.added)
+console.log('import cancel ok, calls', cancelZotero.calls, 'added', impCancel.added)
+// 第 4 期：导出范围选择（纯函数）
+const { selectChapters } = await import('../src/outline.js')
+const selTree = [{ id: 'a', title: 'A', draft: 'x', children: [{ id: 'a1', title: 'A1', children: [] }, { id: 'a2', title: 'A2', children: [] }] }, { id: 'b', title: 'B', children: [] }]
+if (selectChapters(selTree, null) !== null || selectChapters(selTree, []) !== null || selectChapters(selTree, ['']) !== null) throw new Error('selectChapters should return null for an empty scope')
+const selA = selectChapters(selTree, ['a'])
+if (selA.length !== 1 || selA[0].children.length !== 2) throw new Error('selectChapters should keep the selected chapter with its children')
+if (selA[0].children[0] === selTree[0].children[0]) throw new Error('selectChapters must not alias the original nodes')
+const selB = selectChapters(selTree, ['a1', 'b'])
+if (selB.length !== 1 || selB[0].id !== 'b') throw new Error('selectChapters must not promote a descendant id to the top level')
+console.log('selectChapters unit ok')
 fs.rmSync(unitDir, { recursive: true, force: true })
 console.log('zotero import unit ok')
 

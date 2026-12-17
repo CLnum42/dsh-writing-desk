@@ -80,6 +80,9 @@ export async function dispatch(handlers, req, res, timingLog) {
     } else if (hit.key === 'revise') {
       const body = await readJsonBody(req)
       result = await handlers.revise(req, res, ...hit.params, body)
+    } else if (hit.key === 'importZoteroNotes') {
+      const body = await readJsonBody(req)
+      result = await handlers.importZoteroNotes(req, res, ...hit.params, body)
     } else if (req.method === 'GET') {
       // GET handlers may read query parameters (e.g. notes?summary=1); extra args are ignored otherwise.
       result = await handlers[hit.key](...hit.params, url.searchParams)

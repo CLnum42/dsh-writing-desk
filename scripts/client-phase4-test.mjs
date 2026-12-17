@@ -1,0 +1,91 @@
+// 回归测试（纯 Node，无需浏览器）：第 4 期的纯函数——导出范围选择、范围内引用检查、历史版本的筛选与比对选择。
+//
+// 与 client-outline-test.mjs 同样的做法：直接加载 src/client 下的源码，注入最小桩件后调用真实函数。
+// 依赖 DOM 的部分（弹窗、通知、菜单、窄窗口）不在这里覆盖，需要在真实窗口里实测。
+//
+// 运行：node scripts/client-phase4-test.mjs
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const read = f => fs.readFileSync(path.join(root, 'src', 'client', f), 'utf8')
+
+const ch = (id, extra = {}) => ({ id, title: id, draft: '', requirement: '', targetWords: 0, noteIds: [], fileIds: [], refKeys: [], children: [], ...extra })
+
+let fails = 0
+let total = 0
+function check(name, cond, detail) {
+  total++
+  if (cond) { console.log('ok   ' + name); return }
+  fails++
+  console.error('FAIL ' + name + (detail !== undefined ? '\n     got: ' + JSON.stringify(detail) : ''))
+}
+
+/* ── 导出：范围内引用检查 / 范围选择 ── */
+{
+  const src = read('02-dom.js') + '\n' + read('17-actions-export.js') + `
+    return { clientIssues, scopeChapters, subtreeIds, cloneNodes }
+  `
+  const S = {
+    project: { id: 'p_test', name: '测试项目', citationStyle: 'gb7714' },
+    refs: [{ key: 'A' }, { key: 'B' }],
+    selectedChapterId: null,
+    outline: [
+      ch('a', { draft: '引 [[cite:A]] 与 [[cite:B, C]]，缺 [[cite:X]]' }),
+      ch('b', { draft: '[[cite:B]]', refKeys: ['A'] }),
+      ch('c', { children: [ch('c1', { draft: '[[cite:Y]]' })] }),
+    ],
+  }
+  const api = new Function('S', src)(S)
+
+  const all = api.clientIssues()
+  check('clientIssues 整书：缺失 3（C、X、Y）+ 未分配 1（B 不在 b 章的可引文献里）', all.missing === 3 && all.unassigned === 1 && all.total === 4, all)
+  const scoped = api.clientIssues([S.outline[0]])
+  check('clientIssues 范围：只统计所选章节', scoped.missing === 2 && scoped.unassigned === 0 && scoped.total === 2, scoped)
+  check('clientIssues 详情带章节名与键', scoped.details.length === 2 && scoped.details.every(d => d.includes('a') && /C|X/.test(d)), scoped.details)
+
+  check('scopeChapters 空范围返回 null（整书）', api.scopeChapters(null) === null && api.scopeChapters([]) === null && api.scopeChapters(undefined) === null)
+  const sel = api.scopeChapters(['c'])
+  check('scopeChapters 选中章节连同子章节', sel.length === 1 && sel[0].id === 'c' && sel[0].children.length === 1 && sel[0].children[0].id === 'c1', sel)
+  check('scopeChapters 返回副本而不是原节点', sel[0] !== S.outline[2] && sel[0].children[0] !== S.outline[2].children[0])
+  sel[0].children[0].draft = '改过了'
+  check('scopeChapters 副本改动不影响原大纲', S.outline[2].children[0].draft === '[[cite:Y]]')
+  check('scopeChapters 子章节 id 不会被提升为顶层', api.scopeChapters(['c1']).length === 0)
+  check('scopeChapters 多个顶层按大纲顺序', api.scopeChapters(['c', 'a']).map(n => n.id).join(',') === 'a,c')
+
+  check('subtreeIds 含自身与全部后代', api.subtreeIds(S.outline[2]).join(',') === 'c,c1')
+  const cloned = api.cloneNodes(S.outline)
+  cloned[0].title = '改了'
+  check('cloneNodes 深拷贝', S.outline[0].title === 'a' && cloned.length === 3 && cloned[2].children[0].id === 'c1')
+}
+
+/* ── 历史版本：自动/手动筛选、比对选择 ── */
+{
+  const src = read('19f-render-history.js') + `
+    return { isAutoVersion, toggleVersionPick }
+  `
+  const S = { versions: [{ id: 'v1' }, { id: 'v2' }, { id: 'v3' }], versionPicks: [] }
+  let renders = 0
+  const toasts = []
+  const api = new Function('S', 'render', 'toast', src)(S, () => { renders++ }, m => toasts.push(m))
+
+  check('isAutoVersion：before* 为自动，其余为手动', api.isAutoVersion({ reason: 'before-generate' }) === true && api.isAutoVersion({ reason: 'before-restore' }) === true && api.isAutoVersion({ reason: 'manual' }) === false && api.isAutoVersion({}) === false)
+
+  api.toggleVersionPick('v1', true)
+  api.toggleVersionPick('v2', true)
+  check('toggleVersionPick 可以选两个', S.versionPicks.join(',') === 'v1,v2', S.versionPicks)
+  api.toggleVersionPick('v3', true)
+  check('toggleVersionPick 第三个被拒绝并提示', S.versionPicks.join(',') === 'v1,v2' && toasts.length === 1, { picks: S.versionPicks, toasts })
+  api.toggleVersionPick('v1', false)
+  check('toggleVersionPick 取消选择', S.versionPicks.join(',') === 'v2', S.versionPicks)
+  api.toggleVersionPick('v2', false)
+  check('toggleVersionPick 取消不存在的 id 不报错', S.versionPicks.length === 0 && toasts.length === 1, S.versionPicks)
+  check('toggleVersionPick 每次改动后重绘', renders === 5, renders)
+}
+
+if (fails) {
+  console.error(`\n${fails} / ${total} 项失败`)
+  process.exit(1)
+}
+console.log(`\nclient phase4 ok（${total} 项）`)

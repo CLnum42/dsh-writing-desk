@@ -6,12 +6,29 @@
       return modalStack.length ? modalStack[modalStack.length - 1] : null
     }
 
+    let modalSeq = 0
+
+    /** 弹窗打开期间把应用主体和下层弹窗设为 inert：读屏与 Tab 都进不到背景里。 */
+    function syncModalInert() {
+      const top = topModal()
+      const root = rootEl || null
+      if (root) {
+        if (top) root.setAttribute('inert', '')
+        else root.removeAttribute('inert')
+      }
+      for (const m of modalStack) {
+        if (top && m !== top) m.overlay.setAttribute('inert', '')
+        else m.overlay.removeAttribute('inert')
+      }
+    }
+
     function popModal(m, silent = false) {
       const idx = modalStack.indexOf(m)
       if (idx < 0) return
       modalStack.splice(idx, 1)
       document.removeEventListener('keydown', m.keyHandler, true)
       m.overlay.remove()
+      syncModalInert()
       if (m.prevFocus && document.contains(m.prevFocus)) {
         try { m.prevFocus.focus({ preventScroll: true }) } catch { /* ignore */ }
       }
@@ -44,14 +61,15 @@
      * `guard: true` asks for confirmation before closing when the user has typed/changed something.
      */
     function showModal({ title, content, footer, width = 640, onClose, guard = false }) {
+      const titleId = 'wd-modal-title-' + (++modalSeq)
       const overlay = h('div', {
         class: 'wd-overlay',
         style: { zIndex: String(10050 + modalStack.length * 2) },
         onMousedown: e => { if (e.target === overlay) closeModal() },
       },
-        h('div', { class: 'wd-modal', role: 'dialog', 'aria-modal': 'true', style: { width: width + 'px' } },
+        h('div', { class: 'wd-modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId, tabindex: '-1', style: { width: width + 'px' } },
           h('div', { class: 'wd-modal-head' },
-            h('div', { class: 'wd-modal-title' }, title),
+            h('div', { class: 'wd-modal-title', id: titleId }, title),
             h('button', { class: 'wd-iconbtn', html: ICONS.close, title: '关闭', 'aria-label': '关闭', onClick: () => closeModal() }),
           ),
           h('div', { class: 'wd-modal-body' }, content),
@@ -91,6 +109,11 @@
       document.body.appendChild(overlay)
       modalStack.push(entry)
       document.addEventListener('keydown', entry.keyHandler, true)
+      syncModalInert()
+      // 初始焦点：正文里第一个可聚焦控件，其次是底部按钮，最后才是关闭按钮
+      const focusables = [...overlay.querySelectorAll(FOCUSABLE_SEL)].filter(el => el.offsetParent !== null)
+      const init = focusables.find(el => el.closest('.wd-modal-body')) || focusables.find(el => el.closest('.wd-modal-foot')) || focusables[0]
+      if (init) { try { init.focus({ preventScroll: true }) } catch { /* ignore */ } }
       return overlay
     }
 

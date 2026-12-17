@@ -107,4 +107,6 @@
       }
       restoreFocus(focus)
       if (S.selectedChapterId && S.sel) updateReviseBtn()
+      // 窄窗口自动收起/恢复面板：开关有变化时再重绘一次（第二次调用 level 不变，不会递归）
+      if (applyNarrowLayout()) queueMicrotask(render)
     }

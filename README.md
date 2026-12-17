@@ -6,15 +6,17 @@
 
 - **项目 ↔ Zotero 集合一一对应**：新建项目时自动在 Zotero 根目录「写作项目」下建立同名子集合（可选包含子集合中的文献），也可绑定已有集合；插件只在新建项目时创建集合，不改动 Zotero 中的文献内容。
 - **文献池**：从 Zotero 集合（含子集合）同步条目，随时手动重新同步；文献详情可一键「在 Zotero 中打开」（`zotero://select/library/items/<key>`）。
-- **笔记**：新建 Markdown 笔记；从 Zotero 导入阅读批注/笔记（记录 PDF 附件 key，可「在 Zotero 中打开」定位到对应页与批注）。Zotero 来源的笔记在 Zotero 中打开；本地笔记写入 Markdown 后用系统默认应用打开。
+- **笔记**：新建 Markdown 笔记；从 Zotero 导入阅读批注/笔记（记录 PDF 附件 key，可「在 Zotero 中打开」定位到对应页与批注）。Zotero 来源的笔记在 Zotero 中打开；本地笔记写入 Markdown 后用系统默认应用打开。导入过程按文献逐条汇报进度，可随时取消（已抓到的批注照常入库）。
 - **本地资料与数据来源**：支持「上传文件」（可多选）和「导入文件夹」（保留相对路径）；支持 Word（.docx/.doc）、PDF、纯文本/Markdown、图片、音频、视频及常见 office/数据文件（单文件上限 1GB，流式上传）。图片/音频/视频/PDF 可内置预览（音频视频支持拖动进度），其他文件可「用默认应用打开」；Word/文本/PDF 自动提取文字（PDF 提取依赖本机 `pdftotext`，不可用时仅保留原文件），文字可用于导入章节大纲，关联章节的已提取资料与文件清单都会进入 AI 写作文本。
 - **章节大纲**：手动新增/调整多级章节，设置写作要求与目标字数，关联笔记/资料/可引文献；支持导入 Markdown 标题、上传的 Word 标题大纲（替换或追加），以及 AI 建议大纲（预览确认后写入）。
 - **AI 初稿**：按章节流式生成，先生成预览，确认后才写入草稿，不覆盖已有内容。
 - **AI 修订选中**：只修改草稿中选中的文字，原文/修改后对比预览，应用或放弃；应用前自动保存历史版本。
-- **自动保存与版本**：草稿 700ms 防抖自动保存；手动保存版本；版本对比与恢复（恢复前自动备份，不删除任何历史版本）。
-- **导出**：Markdown 与 DOCX（Word），支持 GB/T 7714-2015（顺序编码制）与 APA 7 引用样式切换；正文中的 `[[cite:文献键]]` 会通过本机 Zotero 生成规范文内引用与参考文献，并校验引用是否在文献池内。
+- **自动保存与版本**：草稿 700ms 防抖自动保存；手动保存版本；版本对比与恢复（恢复前自动备份，不删除任何历史版本）。历史抽屉可按「全部 / 手动 / 自动」筛选，勾选任意两个版本互相比对（只列出有差异的章节），也可以点单个版本与当前内容对比。
+- **导出**：Markdown 与 DOCX（Word），支持 GB/T 7714-2015（顺序编码制）与 APA 7 引用样式切换；正文中的 `[[cite:文献键]]` 会通过本机 Zotero 生成规范文内引用与参考文献，并校验引用是否在文献池内。「导出 ▾」里可选**范围**（整书 / 当前章节 / 所选章节；父章节连同子章节一起导出，参考文献按导出范围重新编号）与本次导出的引用样式（不改动项目设置），并在导出前**预览** Markdown 与引用问题清单。
 - **本地存储与数据保护**：数据保存在 `~/.dsh/writing-desk`（可用环境变量 `WRITING_DESK_DATA_DIR` 覆盖）。项目内 `files.json` 只存资料元数据，提取文字放在 `filesText/<fid>.txt`（旧数据首次读取时自动迁移）；`project.json` 带 `schemaVersion` 与 `outlineRevision`，大纲保存采用乐观锁，冲突返回 409 并提示刷新。JSON 损坏时会改名备份为 `*.corrupt-*` 并明确报错，不再静默当空数据。删除项目/资料/笔记采用软删除或备份：项目移至 `~/.dsh/writing-desk/trash/projects`，笔记与资料备份到项目内 `.trash/notes` 与 `.trash/files`（资料备份含原件、提取文字与 `meta.json`）。用默认应用打开本地笔记时，若检测到外部修改会先回读同步到 `notes.json` 再打开。
 - **回收站**：首页与项目顶栏都有「回收站」入口，按项目 / 笔记 / 资料分组展示已删除内容，可单项「恢复」或「清空回收站」。恢复项目会连同其笔记、资料、大纲与版本一并还原；恢复笔记/资料会回到原项目（恢复后需在章节中重新关联，原关联在删除时已清理）。
+- **长任务通知**：资料上传、全文初稿、Zotero 批注导入、导出都会在底部弹出带进度条的通知，可随时取消；上传进度与取消在资料库列表里也有内嵌显示。
+- **可访问性与窄窗口**：弹窗带焦点陷阱、`aria-modal`、标题关联与焦点归还，打开期间背景不可聚焦；下拉菜单与历史抽屉支持键盘操作（Esc / ↑↓ / Tab）；按钮有键盘焦点样式；面板宽度 ≤1120 自动收起材料面板、≤900 再收起大纲面板（自动收起不覆盖保存的偏好）。
 - **测试**：`WRITING_DESK_DISABLE_OPEN=1` 可禁用调用系统应用打开，`WRITING_DESK_DISABLE_PDFTOTEXT=1` 可禁用 PDF 文字提取。
 
 ## 依赖
@@ -34,7 +36,9 @@ rsync -a --delete ./ ~/.dsh/profiles/desktop/node_modules/dsh-writing-desk/
 
 ```bash
 node scripts/build-client.mjs                            # 由 src/client/*.js 生成 client.js bundle
-WRITING_DESK_DISABLE_OPEN=1 node scripts/host-test.mjs   # 真实 Zotero MCP + 模拟 LLM 的 HTTP 全流程冒烟测试（含流式上传、Range、打开路由、回收站恢复）
+node scripts/client-outline-test.mjs                     # 章节树定位 / 重排的纯 Node 回归测试
+node scripts/client-phase4-test.mjs                      # 导出范围、范围内引用检查、历史版本筛选 / 比对选择的纯 Node 回归测试
+WRITING_DESK_DISABLE_OPEN=1 node scripts/host-test.mjs   # 真实 Zotero MCP + 模拟 LLM 的 HTTP 全流程冒烟测试（含流式上传、Range、打开路由、范围导出、批注导入进度与取消、回收站恢复）
 ```
 
 ## 开发约定（接手开发请先读）
@@ -55,5 +59,6 @@ WRITING_DESK_DISABLE_OPEN=1 node scripts/host-test.mjs   # 真实 Zotero MCP + �
 - `src/api/`：按领域拆分的接口处理器——`shared.js`、`meta.js`（健康检查/项目/文献同步）、`notes.js`、`files.js`、`outline.js`（大纲/生成/修订）、`versions.js`（版本/引用校验/导出）、`trash.js`。
 - `src/store.js`（本地存储与项目级写队列）、`src/util.js`、`src/http.js`、`src/open.js`（Zotero/默认应用打开与本地笔记同步）、`src/zotero-sync.js`、`src/versions.js`、`src/zotero.js`（MCP 客户端）、`src/outline.js`、`src/files.js`（docx/txt 解析）、`src/citations.js`、`src/docx.js`（DOCX 生成）、`src/llm.js`、`src/prompts.js`。
 - `src/client/`：客户端模块源码（01-常量与样式 … 18-回收站操作 … 22-插件入口）；`scripts/build-client.mjs` 按序号拼接为 `client.js`。请修改 `src/client/` 下的源文件后重新运行构建脚本，不要直接编辑生成的 `client.js`。
+- `scripts/`：`build-client.mjs`（拼接客户端模块）与测试脚本——`host-test.mjs`（HTTP 全流程）、`client-outline-test.mjs` 与 `client-phase4-test.mjs`（纯 Node 回归测试）。
 - `client.js`：由 `src/client/*.js` 自动生成的浏览器入口（`window.__ModuleLoader__`），注册 `sidebar.panellist` 与 `main` 槽位。
 - `cordis.patch.yml`：向 profile 注入宿主插件行。
