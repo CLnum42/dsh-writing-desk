@@ -12,11 +12,13 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { sharedSources } from './shared-source.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = f => fs.readFileSync(path.join(root, 'src', 'client', f), 'utf8')
+const shared = () => sharedSources(root).join('\n')
 
-const src = read('02-dom.js') + '\n' + read('13-actions-outline.js') + `
+const src = shared() + '\n' + read('02-dom.js') + '\n' + read('13-actions-outline.js') + `
   return {
     findChapter, flatten, newChapter, isDescendantOrSelf,
     addChapter, addSiblingChapter, moveChapter, moveChapterTo, deleteChapter,
@@ -25,7 +27,7 @@ const src = read('02-dom.js') + '\n' + read('13-actions-outline.js') + `
 `
 
 function load() {
-  const S = { project: { id: 'p_test' }, outline: [], selectedChapterId: null, collapsed: {}, preview: null }
+  const S = { data: { project: { id: 'p_test' }, outline: [] }, ui: { selectedChapterId: null, collapsed: {} }, transient: { preview: null } }
   const calls = { saves: 0, renders: 0, toasts: [] }
   const factory = new Function('S', 'render', 'scheduleSave', 'toast', 'confirmDialog', 'document', 'focusOutlineRow', 'focusSelectedChapter', src)
   const api = factory(
@@ -60,107 +62,107 @@ function check(name, cond, detail) {
 /* ── findChapter ── */
 {
   const { S, api } = load()
-  S.outline = tree()
-  const top = api.findChapter(S.outline, 'b')
-  check('findChapter 顶层 index', top.index === 1 && top.siblings === S.outline && top.parent === null, { index: top.index, same: top.siblings === S.outline, parent: top.parent })
-  const child = api.findChapter(S.outline, 'y')
-  check('findChapter 子章节 index / parent / siblings', child.index === 1 && child.parent.id === 'b' && child.siblings === S.outline[1].children, { index: child.index, parent: child.parent && child.parent.id, same: child.siblings === S.outline[1].children })
-  check('findChapter 找不到返回 null', api.findChapter(S.outline, 'zzz') === null)
+  S.data.outline = tree()
+  const top = api.findChapter(S.data.outline, 'b')
+  check('findChapter 顶层 index', top.index === 1 && top.siblings === S.data.outline && top.parent === null, { index: top.index, same: top.siblings === S.data.outline, parent: top.parent })
+  const child = api.findChapter(S.data.outline, 'y')
+  check('findChapter 子章节 index / parent / siblings', child.index === 1 && child.parent.id === 'b' && child.siblings === S.data.outline[1].children, { index: child.index, parent: child.parent && child.parent.id, same: child.siblings === S.data.outline[1].children })
+  check('findChapter 找不到返回 null', api.findChapter(S.data.outline, 'zzz') === null)
 }
 
 /* ── 新建同级 / 新建子章节 ── */
 {
   const { S, api } = load()
-  S.outline = tree()
+  S.data.outline = tree()
   api.addSiblingChapter('a')
-  check('新建同级：插在当前章节之后', eq(ids(S.outline), ['a', ids(S.outline)[1], 'b', 'c']) && S.outline[1].id !== 'a', ids(S.outline))
-  check('新建同级：选中新章节', S.selectedChapterId === S.outline[1].id)
-  check('新建同级：不产生空洞', noHoles(S.outline))
+  check('新建同级：插在当前章节之后', eq(ids(S.data.outline), ['a', ids(S.data.outline)[1], 'b', 'c']) && S.data.outline[1].id !== 'a', ids(S.data.outline))
+  check('新建同级：选中新章节', S.ui.selectedChapterId === S.data.outline[1].id)
+  check('新建同级：不产生空洞', noHoles(S.data.outline))
 }
 {
   const { S, api } = load()
-  S.outline = tree()
+  S.data.outline = tree()
   api.addSiblingChapter('x')
-  check('新建同级（子章节）：插在同级子章节之后', eq(ids(S.outline[1].children), ['x', ids(S.outline[1].children)[1], 'y']) && eq(ids(S.outline), ['a', 'b', 'c']), { top: ids(S.outline), kids: ids(S.outline[1].children) })
+  check('新建同级（子章节）：插在同级子章节之后', eq(ids(S.data.outline[1].children), ['x', ids(S.data.outline[1].children)[1], 'y']) && eq(ids(S.data.outline), ['a', 'b', 'c']), { top: ids(S.data.outline), kids: ids(S.data.outline[1].children) })
 }
 {
   const { S, api } = load()
-  S.outline = tree()
+  S.data.outline = tree()
   api.addChapter(null)
-  check('手动添加一级章节：追加到末尾', eq(ids(S.outline).slice(0, 3), ['a', 'b', 'c']) && S.outline.length === 4 && S.outline[3].id !== 'a', ids(S.outline))
+  check('手动添加一级章节：追加到末尾', eq(ids(S.data.outline).slice(0, 3), ['a', 'b', 'c']) && S.data.outline.length === 4 && S.data.outline[3].id !== 'a', ids(S.data.outline))
   api.addChapter('b')
-  check('添加子章节：进入 b 的 children 并展开', S.outline[1].children.length === 3 && S.collapsed.b === false, { kids: ids(S.outline[1].children), collapsed: S.collapsed })
+  check('添加子章节：进入 b 的 children 并展开', S.data.outline[1].children.length === 3 && S.ui.collapsed.b === false, { kids: ids(S.data.outline[1].children), collapsed: S.ui.collapsed })
 }
 
 /* ── 上移 / 下移 ── */
 {
   const { S, api } = load()
-  S.outline = tree()
+  S.data.outline = tree()
   api.moveChapter('a', 1)
-  check('下移：与下一个同级交换', eq(ids(S.outline), ['b', 'a', 'c']), ids(S.outline))
+  check('下移：与下一个同级交换', eq(ids(S.data.outline), ['b', 'a', 'c']), ids(S.data.outline))
   api.moveChapter('a', -1)
-  check('上移：与上一个同级交换', eq(ids(S.outline), ['a', 'b', 'c']), ids(S.outline))
+  check('上移：与上一个同级交换', eq(ids(S.data.outline), ['a', 'b', 'c']), ids(S.data.outline))
   api.moveChapter('a', -1)
-  check('上移：已在顶部时不动', eq(ids(S.outline), ['a', 'b', 'c']), ids(S.outline))
+  check('上移：已在顶部时不动', eq(ids(S.data.outline), ['a', 'b', 'c']), ids(S.data.outline))
   api.moveChapter('c', 1)
-  check('下移：已在底部时不动', eq(ids(S.outline), ['a', 'b', 'c']), ids(S.outline))
+  check('下移：已在底部时不动', eq(ids(S.data.outline), ['a', 'b', 'c']), ids(S.data.outline))
   api.moveChapter('c', -1)
-  check('上移：末尾章节上移一位', eq(ids(S.outline), ['a', 'c', 'b']), ids(S.outline))
-  check('上下移：不产生 undefined 空洞', noHoles(S.outline) && noHoles(S.outline[1].children))
+  check('上移：末尾章节上移一位', eq(ids(S.data.outline), ['a', 'c', 'b']), ids(S.data.outline))
+  check('上下移：不产生 undefined 空洞', noHoles(S.data.outline) && noHoles(S.data.outline[1].children))
 }
 {
   const { S, api } = load()
-  S.outline = tree()
+  S.data.outline = tree()
   api.moveChapter('y', -1)
-  check('子章节上移：只在同一层内交换', eq(ids(S.outline[1].children), ['y', 'x']) && eq(ids(S.outline), ['a', 'b', 'c']), { top: ids(S.outline), kids: ids(S.outline[1].children) })
+  check('子章节上移：只在同一层内交换', eq(ids(S.data.outline[1].children), ['y', 'x']) && eq(ids(S.data.outline), ['a', 'b', 'c']), { top: ids(S.data.outline), kids: ids(S.data.outline[1].children) })
   api.moveChapter('x', 1)
-  check('子章节下移：只在同一层内交换', eq(ids(S.outline[1].children), ['y', 'x']), ids(S.outline[1].children))
+  check('子章节下移：只在同一层内交换', eq(ids(S.data.outline[1].children), ['y', 'x']), ids(S.data.outline[1].children))
 }
 
 /* ── 拖拽（before / after / inside） ── */
 {
   const { S, api } = load()
-  S.outline = tree()
+  S.data.outline = tree()
   const r = api.moveChapterTo('c', 'a', 'before')
-  check('拖到上方：放到目标之前', r === true && eq(ids(S.outline), ['c', 'a', 'b']), ids(S.outline))
+  check('拖到上方：放到目标之前', r === true && eq(ids(S.data.outline), ['c', 'a', 'b']), ids(S.data.outline))
 }
 {
   const { S, api } = load()
-  S.outline = tree()
+  S.data.outline = tree()
   const r = api.moveChapterTo('a', 'c', 'after')
-  check('拖到下方：放到目标之后', r === true && eq(ids(S.outline), ['b', 'c', 'a']), ids(S.outline))
+  check('拖到下方：放到目标之后', r === true && eq(ids(S.data.outline), ['b', 'c', 'a']), ids(S.data.outline))
 }
 {
   const { S, api } = load()
-  S.outline = tree()
-  S.collapsed.b = true
+  S.data.outline = tree()
+  S.ui.collapsed.b = true
   const r = api.moveChapterTo('a', 'b', 'inside')
-  check('拖入中间：成为目标的子章节并展开', r === true && eq(ids(S.outline), ['b', 'c']) && eq(ids(S.outline[0].children), ['x', 'y', 'a']) && S.collapsed.b === false, { top: ids(S.outline), kids: ids(S.outline[0].children), collapsed: S.collapsed })
+  check('拖入中间：成为目标的子章节并展开', r === true && eq(ids(S.data.outline), ['b', 'c']) && eq(ids(S.data.outline[0].children), ['x', 'y', 'a']) && S.ui.collapsed.b === false, { top: ids(S.data.outline), kids: ids(S.data.outline[0].children), collapsed: S.ui.collapsed })
 }
 {
   const { S, api } = load()
-  S.outline = tree()
-  const before = JSON.stringify(S.outline)
-  check('拖到自身：拒绝', api.moveChapterTo('a', 'a', 'after') === false && JSON.stringify(S.outline) === before)
-  check('拖进自己的子章节：拒绝', api.moveChapterTo('b', 'x', 'inside') === false && JSON.stringify(S.outline) === before && api.isDescendantOrSelf('b', 'x') === true)
+  S.data.outline = tree()
+  const before = JSON.stringify(S.data.outline)
+  check('拖到自身：拒绝', api.moveChapterTo('a', 'a', 'after') === false && JSON.stringify(S.data.outline) === before)
+  check('拖进自己的子章节：拒绝', api.moveChapterTo('b', 'x', 'inside') === false && JSON.stringify(S.data.outline) === before && api.isDescendantOrSelf('b', 'x') === true)
 }
 {
   const { S, api } = load()
-  S.outline = tree()
+  S.data.outline = tree()
   const r = api.moveChapterTo('x', 'c', 'after')
-  check('跨层级：子章节拖到顶层', r === true && eq(ids(S.outline), ['a', 'b', 'c', 'x']) && eq(ids(S.outline[1].children), ['y']), { top: ids(S.outline), kids: ids(S.outline[1].children) })
+  check('跨层级：子章节拖到顶层', r === true && eq(ids(S.data.outline), ['a', 'b', 'c', 'x']) && eq(ids(S.data.outline[1].children), ['y']), { top: ids(S.data.outline), kids: ids(S.data.outline[1].children) })
 }
 {
   const { S, api } = load()
-  S.outline = tree()
+  S.data.outline = tree()
   const r = api.moveChapterTo('c', 'x', 'before')
-  check('跨层级：顶层拖到子章节之前', r === true && eq(ids(S.outline), ['a', 'b']) && eq(ids(S.outline[1].children), ['c', 'x', 'y']), { top: ids(S.outline), kids: ids(S.outline[1].children) })
+  check('跨层级：顶层拖到子章节之前', r === true && eq(ids(S.data.outline), ['a', 'b']) && eq(ids(S.data.outline[1].children), ['c', 'x', 'y']), { top: ids(S.data.outline), kids: ids(S.data.outline[1].children) })
 }
 {
   const { S, api } = load()
-  S.outline = tree()
+  S.data.outline = tree()
   const r = api.moveChapterTo('a', 'b', 'inside')
-  const flat = api.flatten(S.outline)
+  const flat = api.flatten(S.data.outline)
   const flatIds = flat.map(x => x.node.id).sort()
   check('拖拽后：节点不丢不重（a、b、c、x、y 都在）', r === true && flat.length === 5 && eq(flatIds, ['a', 'b', 'c', 'x', 'y']), flat.map(x => x.node.id))
 }
@@ -168,72 +170,72 @@ function check(name, cond, detail) {
 /* ── 删除 ── */
 {
   const { S, api, calls } = load()
-  S.outline = tree()
-  S.selectedChapterId = 'a'
+  S.data.outline = tree()
+  S.ui.selectedChapterId = 'a'
   api.deleteChapter('a')
   await tick()
-  check('删除：只删目标章节（顶层）', eq(ids(S.outline), ['b', 'c']), ids(S.outline))
-  check('删除：选中被删章节时改选第一章', S.selectedChapterId === 'b', S.selectedChapterId)
+  check('删除：只删目标章节（顶层）', eq(ids(S.data.outline), ['b', 'c']), ids(S.data.outline))
+  check('删除：选中被删章节时改选第一章', S.ui.selectedChapterId === 'b', S.ui.selectedChapterId)
   check('删除：触发保存与重绘', calls.saves === 1 && calls.renders === 1, calls)
 }
 {
   const { S, api } = load()
-  S.outline = tree()
+  S.data.outline = tree()
   api.deleteChapter('x')
   await tick()
-  check('删除：只删目标子章节', eq(ids(S.outline[1].children), ['y']) && eq(ids(S.outline), ['a', 'b', 'c']), { top: ids(S.outline), kids: ids(S.outline[1].children) })
+  check('删除：只删目标子章节', eq(ids(S.data.outline[1].children), ['y']) && eq(ids(S.data.outline), ['a', 'b', 'c']), { top: ids(S.data.outline), kids: ids(S.data.outline[1].children) })
 }
 {
   const { S, api } = load()
-  S.outline = [ch('only')]
-  S.selectedChapterId = 'only'
+  S.data.outline = [ch('only')]
+  S.ui.selectedChapterId = 'only'
   api.deleteChapter('only')
   await tick()
-  check('删除：最后一章删空后选中置空', S.outline.length === 0 && S.selectedChapterId === null, { n: S.outline.length, sel: S.selectedChapterId })
+  check('删除：最后一章删空后选中置空', S.data.outline.length === 0 && S.ui.selectedChapterId === null, { n: S.data.outline.length, sel: S.ui.selectedChapterId })
 }
 {
   const { S, api } = load()
-  S.outline = tree()
+  S.data.outline = tree()
   api.deleteChapter('c')
   await tick()
-  check('删除：删除末尾章节不影响其他章节', eq(ids(S.outline), ['a', 'b']) && eq(ids(S.outline[1].children), ['x', 'y']), { top: ids(S.outline), kids: ids(S.outline[1].children) })
+  check('删除：删除末尾章节不影响其他章节', eq(ids(S.data.outline), ['a', 'b']) && eq(ids(S.data.outline[1].children), ['x', 'y']), { top: ids(S.data.outline), kids: ids(S.data.outline[1].children) })
 }
 
 /* ── 拖进自身子树的提示 ── */
 {
   const { S, api, calls } = load()
-  S.outline = tree()
+  S.data.outline = tree()
   const r = api.moveChapterTo('b', 'y', 'after')
-  check('拖进自身子树：拒绝并给出提示', r === false && calls.toasts.some(t => /不能把章节移到它自己的子章节里/.test(t)) && eq(ids(S.outline), ['a', 'b', 'c']), { r, toasts: calls.toasts, top: ids(S.outline) })
+  check('拖进自身子树：拒绝并给出提示', r === false && calls.toasts.some(t => /不能把章节移到它自己的子章节里/.test(t)) && eq(ids(S.data.outline), ['a', 'b', 'c']), { r, toasts: calls.toasts, top: ids(S.data.outline) })
 }
 
 /* ── 键盘切换章节 ── */
 {
   const { S, api } = load()
-  S.outline = tree()
-  S.selectedChapterId = 'a'
+  S.data.outline = tree()
+  S.ui.selectedChapterId = 'a'
   const seq = []
-  for (const dir of [1, 1, 1, 1, -1]) { api.selectAdjacentChapter(dir, true); seq.push(S.selectedChapterId) }
+  for (const dir of [1, 1, 1, 1, -1]) { api.selectAdjacentChapter(dir, true); seq.push(S.ui.selectedChapterId) }
   check('↑↓：按大纲顺序切换并在两端停住', eq(seq, ['b', 'x', 'y', 'c', 'y']), seq)
-  check('↑↓：切换后大纲顺序不变', eq(ids(S.outline), ['a', 'b', 'c']) && eq(ids(S.outline[1].children), ['x', 'y']), ids(S.outline))
+  check('↑↓：切换后大纲顺序不变', eq(ids(S.data.outline), ['a', 'b', 'c']) && eq(ids(S.data.outline[1].children), ['x', 'y']), ids(S.data.outline))
 }
 {
   const { S, api } = load()
-  S.outline = tree()
-  S.selectedChapterId = 'c'
-  S.collapsed.b = true
+  S.data.outline = tree()
+  S.ui.selectedChapterId = 'c'
+  S.ui.collapsed.b = true
   api.selectAdjacentChapter(-1, true)
-  check('↑↓：切到被折叠祖先下的章节时自动展开', S.selectedChapterId === 'y' && S.collapsed.b === false, { sel: S.selectedChapterId, collapsed: S.collapsed })
+  check('↑↓：切到被折叠祖先下的章节时自动展开', S.ui.selectedChapterId === 'y' && S.ui.collapsed.b === false, { sel: S.ui.selectedChapterId, collapsed: S.ui.collapsed })
 }
 
 /* ── 定稿标记 ── */
 {
   const { S, api } = load()
-  S.outline = tree()
+  S.data.outline = tree()
   api.toggleChapterDone('a')
-  const on = S.outline[0].done === true
+  const on = S.data.outline[0].done === true
   api.toggleChapterDone('a')
-  check('定稿标记：可标记并取消', on && !('done' in S.outline[0]), S.outline[0])
+  check('定稿标记：可标记并取消', on && !('done' in S.data.outline[0]), S.data.outline[0])
 }
 
 if (fails) {

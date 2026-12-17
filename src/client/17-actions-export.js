@@ -2,11 +2,11 @@
 
     /** 引用检查：不传 chapters 时检查整书。 */
     function clientIssues(chapters) {
-      const pool = new Set(S.refs.map(r => r.key))
+      const pool = new Set(S.data.refs.map(r => r.key))
       let missing = 0, unassigned = 0
       const details = []
       const re = /\[\[cite:([^\]]+)\]\]/g
-      for (const { node } of flatten(chapters || S.outline)) {
+      for (const { node } of flatten(chapters || S.data.outline)) {
         const draft = String(node.draft || '')
         let m
         re.lastIndex = 0
@@ -44,7 +44,7 @@
         if (wanted.has(n.id)) return [{ ...n, children: cloneNodes(n.children) }]
         return walk(n.children)
       })
-      return walk(S.outline)
+      return walk(S.data.outline)
     }
 
     function subtreeIds(node) {
@@ -59,7 +59,7 @@
       const payload = { format }
       if (Array.isArray(chapterIds) && chapterIds.length) payload.chapterIds = chapterIds
       if (styleKey) payload.styleKey = styleKey
-      const res = await fetch(BASE + `/projects/${S.project.id}/export`, {
+      const res = await fetch(BASE + `/projects/${S.data.project.id}/export`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(payload),
@@ -75,7 +75,7 @@
         const r = await res.json()
         return {
           blob: new Blob([r.markdown], { type: 'text/markdown;charset=utf-8' }),
-          filename: r.filename || `${S.project.name}.md`,
+          filename: r.filename || `${S.data.project.name}.md`,
           markdown: r.markdown,
           warnings: r.warnings || [],
           referenceCount: r.referenceCount || 0,
@@ -85,12 +85,12 @@
       const warnRaw = res.headers.get('x-writing-desk-warnings')
       if (warnRaw) { try { warnings.push(...JSON.parse(decodeURIComponent(warnRaw))) } catch { /* ignore */ } }
       const fnRaw = res.headers.get('x-writing-desk-filename')
-      return { blob: await res.blob(), filename: fnRaw ? decodeURIComponent(fnRaw) : `${S.project.name}.docx`, warnings, referenceCount: 0 }
+      return { blob: await res.blob(), filename: fnRaw ? decodeURIComponent(fnRaw) : `${S.data.project.name}.docx`, warnings, referenceCount: 0 }
     }
 
     /** 导出并下载：带进度通知，可取消。成功返回 true。 */
     async function runExport({ format = 'md', chapterIds = null, styleKey } = {}) {
-      if (!S.project) return false
+      if (!S.data.project) return false
       try { await flushSave() } catch { /* ignore */ }
       const ac = new AbortController()
       const note = progressToast({ title: format === 'docx' ? '正在生成 Word 文档…' : '正在生成 Markdown…', onCancel: () => ac.abort() })
@@ -109,7 +109,7 @@
     }
 
     async function exportProject(format) {
-      if (!S.project) return
+      if (!S.data.project) return
       try { await flushSave() } catch { /* ignore */ }
       const issues = clientIssues()
       if (issues.total > 0) {
@@ -128,10 +128,10 @@
      * 范围导出时参考文献按导出范围重新编号。
      */
     function openExportModal({ scope = 'all' } = {}) {
-      if (!S.project) return
-      const hit = S.selectedChapterId ? findChapter(S.outline, S.selectedChapterId) : null
+      if (!S.data.project) return
+      const hit = S.ui.selectedChapterId ? findChapter(S.data.outline, S.ui.selectedChapterId) : null
       let mode = scope === 'current' && !hit ? 'all' : scope
-      let styleKey = S.project.citationStyle === 'apa' ? 'apa' : 'gb7714'
+      let styleKey = S.data.project.citationStyle === 'apa' ? 'apa' : 'gb7714'
       const selected = new Set(hit ? subtreeIds(hit.node) : [])
       let focusId = null
       let btnMd = null, btnDocx = null, btnPreview = null
@@ -171,7 +171,7 @@
         const locked = mode !== 'selected'
         const curIds = hit ? new Set(subtreeIds(hit.node)) : new Set()
         list.replaceChildren()
-        flatten(S.outline).forEach(({ node, depth }) => {
+        flatten(S.data.outline).forEach(({ node, depth }) => {
           const checked = ids === null ? true : mode === 'current' ? curIds.has(node.id) : selected.has(node.id)
           const partial = mode === 'selected' && !checked && subtreeIds(node).some(id => selected.has(id))
           const words = countWords(node.draft)
@@ -208,14 +208,14 @@
           focusId = null
         }
         const nodes = scopeChapters(ids)
-        const flat = nodes ? flatten(nodes) : flatten(S.outline)
+        const flat = nodes ? flatten(nodes) : flatten(S.data.outline)
         // 「所选章节」一个都没勾时 scopeChapters 返回 null（整书），但导出按钮是禁用的，
         // 这里不能显示整书摘要，必须明说「请至少勾选一个章节」。
         if (emptyScope() || (nodes && !nodes.length)) {
           summary.textContent = '请至少勾选一个章节。'
           issueBox.replaceChildren()
         } else {
-          const pool = new Set(S.refs.map(r => r.key))
+          const pool = new Set(S.data.refs.map(r => r.key))
           const keys = new Set()
           flat.forEach(({ node }) => {
             for (const m of String(node.draft || '').matchAll(/\[\[cite:([^\]]+)\]\]/g)) splitCiteKeys(m[1]).forEach(k => keys.add(k))
@@ -223,7 +223,7 @@
           const cited = [...keys].filter(k => pool.has(k)).length
           const words = flat.reduce((sum, { node }) => sum + countWords(node.draft), 0)
           summary.textContent = `将导出 ${flat.length} 个章节 · 约 ${words} 字 · 正文引用 ${cited} 篇文献（参考文献按导出范围重新编号）`
-          const issues = clientIssues(nodes || S.outline)
+          const issues = clientIssues(nodes || S.data.outline)
           issueBox.replaceChildren()
           if (!issues.total) {
             issueBox.appendChild(h('div', null, '✓ 所选范围内没有发现引用问题'))

@@ -3,68 +3,68 @@
     /* —— per-project UI prefs (localStorage only, never written into project data) —— */
     function uiPrefsKey(id) { return `writing-desk:ui:${id}` }
 
-    /* 用户显式的面板开关。窄窗口的自动收起只改 S.leftOpen / S.rightOpen，不改这里，
+    /* 用户显式的面板开关。窄窗口的自动收起只改 S.ui.leftOpen / S.ui.rightOpen，不改这里，
        所以切标签页、关引导条等任何 saveUiPrefs() 都不会把「自动收起」写进偏好。 */
     let panePrefs = { left: true, right: true }
 
     function saveUiPrefs() {
-      if (!S.project) return
+      if (!S.data.project) return
       try {
-        localStorage.setItem(uiPrefsKey(S.project.id), JSON.stringify({
-          mode: S.mode, libTab: S.libTab, leftOpen: panePrefs.left, rightOpen: panePrefs.right, focusMode: S.focusMode,
-          nextStepDismissed: S.nextStepDismissed === true,
+        localStorage.setItem(uiPrefsKey(S.data.project.id), JSON.stringify({
+          mode: S.ui.mode, libTab: S.ui.libTab, leftOpen: panePrefs.left, rightOpen: panePrefs.right, focusMode: S.ui.focusMode,
+          nextStepDismissed: S.ui.nextStepDismissed === true,
         }))
       } catch { /* ignore */ }
     }
 
     function loadUiPrefs() {
-      S.mode = 'write'
-      S.libTab = 'notes'
+      S.ui.mode = 'write'
+      S.ui.libTab = 'notes'
       panePrefs = { left: true, right: true }
-      S.focusMode = false
-      S.nextStepDismissed = false
-      if (S.project) {
+      S.ui.focusMode = false
+      S.ui.nextStepDismissed = false
+      if (S.data.project) {
         try {
-          const p = JSON.parse(localStorage.getItem(uiPrefsKey(S.project.id)) || 'null')
+          const p = JSON.parse(localStorage.getItem(uiPrefsKey(S.data.project.id)) || 'null')
           if (p && typeof p === 'object') {
-            if (p.mode === 'library') S.mode = 'library'
-            if (['notes', 'files', 'refs'].includes(p.libTab)) S.libTab = p.libTab
+            if (p.mode === 'library') S.ui.mode = 'library'
+            if (['notes', 'files', 'refs'].includes(p.libTab)) S.ui.libTab = p.libTab
             if (p.leftOpen === false) panePrefs.left = false
             if (p.rightOpen === false) panePrefs.right = false
-            if (p.focusMode === true) S.focusMode = true
-            if (p.nextStepDismissed === true) S.nextStepDismissed = true
+            if (p.focusMode === true) S.ui.focusMode = true
+            if (p.nextStepDismissed === true) S.ui.nextStepDismissed = true
           }
         } catch { /* ignore */ }
       }
-      S.leftOpen = panePrefs.left
-      S.rightOpen = panePrefs.right
+      S.ui.leftOpen = panePrefs.left
+      S.ui.rightOpen = panePrefs.right
       // 换了项目 / 重新读了偏好：让窄窗口布局按当前宽度重新判定一次（即使宽度档位没变）
       invalidateNarrowLayout()
     }
 
     function setMode(mode) {
-      if (S.mode === mode) return
-      S.mode = mode
+      if (S.ui.mode === mode) return
+      S.ui.mode = mode
       saveUiPrefs()
       render()
     }
 
     function togglePane(which) {
       if (which === 'focus') {
-        S.focusMode = !S.focusMode
-        if (!S.focusMode) { S.leftOpen = true; S.rightOpen = true; panePrefs = { left: true, right: true } }
-      } else if (S.focusMode) {
+        S.ui.focusMode = !S.ui.focusMode
+        if (!S.ui.focusMode) { S.ui.leftOpen = true; S.ui.rightOpen = true; panePrefs = { left: true, right: true } }
+      } else if (S.ui.focusMode) {
         // Clicking a rail while focused leaves focus mode and opens just that pane.
-        S.focusMode = false
-        S.leftOpen = which === 'left'
-        S.rightOpen = which === 'right'
-        panePrefs = { left: S.leftOpen, right: S.rightOpen }
+        S.ui.focusMode = false
+        S.ui.leftOpen = which === 'left'
+        S.ui.rightOpen = which === 'right'
+        panePrefs = { left: S.ui.leftOpen, right: S.ui.rightOpen }
       } else if (which === 'left') {
-        S.leftOpen = !S.leftOpen
-        panePrefs.left = S.leftOpen
+        S.ui.leftOpen = !S.ui.leftOpen
+        panePrefs.left = S.ui.leftOpen
       } else if (which === 'right') {
-        S.rightOpen = !S.rightOpen
-        panePrefs.right = S.rightOpen
+        S.ui.rightOpen = !S.ui.rightOpen
+        panePrefs.right = S.ui.rightOpen
       }
       saveUiPrefs()
       render()
@@ -136,26 +136,26 @@
 
     function buildModelSelect() {
       const modelSel = h('select', { class: 'wd-select wd-model-select', title: 'AI 模型（用于生成与修订）' },
-        h('option', { value: '' }, S.models.length ? '选择模型…' : '无可用模型'),
-        S.models.map(m => h('option', { value: modelValue(m) }, m.name === m.model ? m.model : `${m.name} · ${m.model}`)),
+        h('option', { value: '' }, S.data.models.length ? '选择模型…' : '无可用模型'),
+        S.data.models.map(m => h('option', { value: modelValue(m) }, m.name === m.model ? m.model : `${m.name} · ${m.model}`)),
       )
-      modelSel.value = modelValue(S.model)
+      modelSel.value = modelValue(S.ui.model)
       modelSel.addEventListener('change', () => {
-        const hit = S.models.find(m => modelValue(m) === modelSel.value)
-        S.model = hit ? { provider: hit.provider, model: hit.model } : null
-        try { localStorage.setItem(MODEL_KEY, JSON.stringify(S.model)) } catch { /* ignore */ }
-        if (S.project && S.model) {
-          api(`/projects/${S.project.id}`, { method: 'PATCH', body: { model: S.model } }).catch(() => {})
+        const hit = S.data.models.find(m => modelValue(m) === modelSel.value)
+        S.ui.model = hit ? { provider: hit.provider, model: hit.model } : null
+        try { localStorage.setItem(MODEL_KEY, JSON.stringify(S.ui.model)) } catch { /* ignore */ }
+        if (S.data.project && S.ui.model) {
+          api(`/projects/${S.data.project.id}`, { method: 'PATCH', body: { model: S.ui.model } }).catch(() => {})
         }
       })
       return modelSel
     }
 
     async function setCitationStyle(styleKey) {
-      if (!S.project || S.project.citationStyle === styleKey) return
+      if (!S.data.project || S.data.project.citationStyle === styleKey) return
       try {
-        const r = await api(`/projects/${S.project.id}`, { method: 'PATCH', body: { citationStyle: styleKey } })
-        S.project = r.project
+        const r = await api(`/projects/${S.data.project.id}`, { method: 'PATCH', body: { citationStyle: styleKey } })
+        S.data.project = r.project
         toast('引用样式已切换为 ' + (styleKey === 'apa' ? 'APA 7' : 'GB/T 7714-2015'))
         render()
       } catch (e) { toast(e.message, 'err') }
@@ -163,54 +163,54 @@
 
     function renderTopbar() {
       const projSel = h('select', { class: 'wd-select wd-proj-select', title: '切换项目' },
-        h('option', { value: '' }, S.projects.length ? '切换项目…' : '暂无项目'),
-        S.projects.map(p => h('option', { value: p.id }, p.name)),
+        h('option', { value: '' }, S.data.projects.length ? '切换项目…' : '暂无项目'),
+        S.data.projects.map(p => h('option', { value: p.id }, p.name)),
       )
-      projSel.value = S.project ? S.project.id : ''
+      projSel.value = S.data.project ? S.data.project.id : ''
       projSel.addEventListener('change', () => {
         const id = projSel.value
         if (!id) {
-          if (S.view === 'project') backHome()
+          if (S.ui.view === 'project') backHome()
           return
         }
-        if (S.project && id === S.project.id) return
+        if (S.data.project && id === S.data.project.id) return
         selectProject(id)
       })
 
-      const savedLbl = h('span', null, S.saveState === 'saving' ? '保存中…' : S.saveState === 'error' ? '保存失败' : `已保存 ${fmtTime(S.lastSavedAt)}`)
-      const savedot = h('span', { class: 'wd-savedot' + (S.saveState === 'saving' ? ' saving' : S.saveState === 'error' ? ' err' : '') }, h('i'), savedLbl)
-      if (!S.project) savedot.style.display = 'none'
+      const savedLbl = h('span', null, S.transient.saveState === 'saving' ? '保存中…' : S.transient.saveState === 'error' ? '保存失败' : `已保存 ${fmtTime(S.transient.lastSavedAt)}`)
+      const savedot = h('span', { class: 'wd-savedot' + (S.transient.saveState === 'saving' ? ' saving' : S.transient.saveState === 'error' ? ' err' : '') }, h('i'), savedLbl)
+      if (!S.data.project) savedot.style.display = 'none'
 
-      const modeSwitch = S.project
+      const modeSwitch = S.data.project
         ? h('div', { class: 'wd-seg', role: 'tablist', title: '写作 / 资料库' },
-            h('button', { class: 'wd-seg-btn' + (S.mode === 'write' ? ' on' : ''), role: 'tab', 'aria-selected': String(S.mode === 'write'), onClick: () => setMode('write') }, ic('pen', 13), '写作'),
-            h('button', { class: 'wd-seg-btn' + (S.mode === 'library' ? ' on' : ''), role: 'tab', 'aria-selected': String(S.mode === 'library'), onClick: () => setMode('library') }, ic('book', 13), '资料库'),
+            h('button', { class: 'wd-seg-btn' + (S.ui.mode === 'write' ? ' on' : ''), role: 'tab', 'aria-selected': String(S.ui.mode === 'write'), onClick: () => setMode('write') }, ic('pen', 13), '写作'),
+            h('button', { class: 'wd-seg-btn' + (S.ui.mode === 'library' ? ' on' : ''), role: 'tab', 'aria-selected': String(S.ui.mode === 'library'), onClick: () => setMode('library') }, ic('book', 13), '资料库'),
           )
         : null
 
-      const historyBtn = S.project
-        ? h('button', { class: 'wd-btn wd-btn-sm', title: '历史版本（对比 / 恢复）', 'aria-haspopup': 'dialog', 'aria-expanded': String(!!S.historyOpen), dataset: { historyBtn: '1' }, onClick: () => toggleHistory() }, ic('history', 14), '历史')
+      const historyBtn = S.data.project
+        ? h('button', { class: 'wd-btn wd-btn-sm', title: '历史版本（对比 / 恢复）', 'aria-haspopup': 'dialog', 'aria-expanded': String(!!S.ui.historyOpen), dataset: { historyBtn: '1' }, onClick: () => toggleHistory() }, ic('history', 14), '历史')
         : null
 
-      const exportBtn = S.project
+      const exportBtn = S.data.project
         ? h('button', { class: 'wd-btn wd-btn-sm', title: '导出', onClick: e => openMenu(e.currentTarget, [
             { label: '导出…（范围 / 预览）', icon: 'download', onClick: () => openExportModal({ scope: 'all' }) },
             { divider: true },
             { label: '导出整书 Markdown', icon: 'download', onClick: () => exportProject('md') },
             { label: '导出整书 Word 文档', icon: 'download', onClick: () => exportProject('docx') },
             { divider: true },
-            { label: '导出当前章节…', icon: 'download', disabled: !S.selectedChapterId, hint: S.selectedChapterId ? '' : '先选章节', onClick: () => openExportModal({ scope: 'current' }) },
+            { label: '导出当前章节…', icon: 'download', disabled: !S.ui.selectedChapterId, hint: S.ui.selectedChapterId ? '' : '先选章节', onClick: () => openExportModal({ scope: 'current' }) },
             { label: '导出所选章节…', icon: 'download', onClick: () => openExportModal({ scope: 'selected' }) },
           ]) }, ic('download', 14), '导出 ▾')
         : null
 
       const moreItems = []
-      if (S.project) {
+      if (S.data.project) {
         moreItems.push({ label: '项目设置…', icon: 'settings', onClick: openProjectSettings })
         moreItems.push({ label: '快捷键一览', icon: 'note', onClick: openShortcutsModal })
         moreItems.push({ divider: true })
-        moreItems.push({ label: '引用样式：GB/T 7714', checked: (S.project.citationStyle || 'gb7714') === 'gb7714', onClick: () => setCitationStyle('gb7714') })
-        moreItems.push({ label: '引用样式：APA 7', checked: S.project.citationStyle === 'apa', onClick: () => setCitationStyle('apa') })
+        moreItems.push({ label: '引用样式：GB/T 7714', checked: (S.data.project.citationStyle || 'gb7714') === 'gb7714', onClick: () => setCitationStyle('gb7714') })
+        moreItems.push({ label: '引用样式：APA 7', checked: S.data.project.citationStyle === 'apa', onClick: () => setCitationStyle('apa') })
         moreItems.push({ divider: true })
       }
       moreItems.push({ label: '回收站', icon: 'trash', onClick: openTrashModal })
@@ -218,7 +218,7 @@
 
       return h('header', { class: 'wd-topbar' },
         h('div', { class: 'wd-brand' }, h('span', { class: 'wd-brand-ic', html: ICONS.pen }), h('span', null, '写作台')),
-        S.project ? projSel : null,
+        S.data.project ? projSel : null,
         savedot,
         h('div', { class: 'wd-topbar-spacer' }),
         modeSwitch,
@@ -238,20 +238,20 @@
 
     /** The single most useful next action for the current project state. */
     function nextStep() {
-      if (!S.project) return null
-      const flat = flatten(S.outline)
-      const hit = findChapter(S.outline, S.selectedChapterId)
-      if (!S.refs.length) return { label: '同步 Zotero 文献', hint: '项目文献池还是空的', btn: '同步', run: syncRefsFromZotero }
-      if (!S.notes.length) return { label: '导入 Zotero 批注', hint: '还没有笔记，AI 生成会缺少材料', btn: '导入', run: importZoteroNotes }
+      if (!S.data.project) return null
+      const flat = flatten(S.data.outline)
+      const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
+      if (!S.data.refs.length) return { label: '同步 Zotero 文献', hint: '项目文献池还是空的', btn: '同步', run: syncRefsFromZotero }
+      if (!S.data.notes.length) return { label: '导入 Zotero 批注', hint: '还没有笔记，AI 生成会缺少材料', btn: '导入', run: importZoteroNotes }
       if (!flat.length) return { label: '建立章节大纲', hint: '还没有章节', btn: 'AI 建议大纲', run: aiSuggestOutline, alt: '导入大纲', altRun: openImportOutlineModal }
       if (hit && !(hit.node.noteIds || []).length && !(hit.node.fileIds || []).length) return { label: '为本章挂材料', hint: `「${hit.node.title}」还没有关联材料`, btn: '添加笔记', run: () => openLinksModal('note') }
-      if (hit && !String(hit.node.draft || '').trim()) return { label: '生成本节初稿', hint: `「${hit.node.title}」还没有正文`, btn: '生成初稿', run: () => startGenerate(hit.node.id, { mode: 'draft', instruction: S.aiInstruction }) }
+      if (hit && !String(hit.node.draft || '').trim()) return { label: '生成本节初稿', hint: `「${hit.node.title}」还没有正文`, btn: '生成初稿', run: () => startGenerate(hit.node.id, { mode: 'draft', instruction: S.transient.aiInstruction }) }
       if (flat.some(x => !String(x.node.draft || '').trim())) return { label: '继续写下一节', hint: '还有空白章节', btn: '生成全文初稿', run: runFullDraft }
       return { label: '导出', hint: '所有章节都有内容了', btn: '导出 Markdown', run: () => exportProject('md') }
     }
 
     function renderNextStepBar() {
-      if (S.nextStepDismissed) return null
+      if (S.ui.nextStepDismissed) return null
       const step = nextStep()
       if (!step) return null
       return h('div', { class: 'wd-nextstep' },
@@ -261,7 +261,7 @@
         h('span', { class: 'grow' }),
         step.alt ? h('button', { class: 'wd-btn wd-btn-sm', onClick: () => step.altRun() }, step.alt) : null,
         h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', onClick: () => step.run() }, step.btn),
-        h('button', { class: 'wd-iconbtn', title: '不再提示（可在大纲面板底部重新打开）', onClick: () => { S.nextStepDismissed = true; saveUiPrefs(); render() } }, ic('close', 12)),
+        h('button', { class: 'wd-iconbtn', title: '不再提示（可在大纲面板底部重新打开）', onClick: () => { S.ui.nextStepDismissed = true; saveUiPrefs(); render() } }, ic('close', 12)),
       )
     }
 
@@ -276,15 +276,15 @@
     }
 
     function renderWorkspace() {
-      if (S.loadingProject) {
+      if (S.transient.loadingProject) {
         return h('div', { class: 'wd-loading' }, '正在载入项目…')
       }
-      if (S.mode === 'library') {
+      if (S.ui.mode === 'library') {
         return h('div', { class: 'wd-ws lib' }, renderLibrary(), renderHistoryDrawer())
       }
-      const showLeft = S.leftOpen && !S.focusMode
-      const showRight = S.rightOpen && !S.focusMode
-      return h('div', { class: 'wd-ws' + (S.focusMode ? ' focus' : '') },
+      const showLeft = S.ui.leftOpen && !S.ui.focusMode
+      const showRight = S.ui.rightOpen && !S.ui.focusMode
+      return h('div', { class: 'wd-ws' + (S.ui.focusMode ? ' focus' : '') },
         showLeft ? renderOutlinePane() : renderRail('left'),
         h('div', { class: 'wd-center' }, renderNextStepBar(), renderRunBar(), renderEditorPane()),
         showRight ? renderMaterialsPane() : renderRail('right'),
@@ -293,8 +293,8 @@
     }
 
     function renderHome() {
-      const zOk = S.health && S.health.zotero
-      const zPending = !S.health && S.healthPending
+      const zOk = S.data.health && S.data.health.zotero
+      const zPending = !S.data.health && S.transient.healthPending
       return h('div', { class: 'wd-home wd-scroll', 'data-scroll-key': 'home' },
         h('div', { class: 'wd-home-inner' },
           h('h1', null, '写作台'),
@@ -305,16 +305,16 @@
               ? h('span', null, '正在检查本地 Zotero MCP 连接…')
               : zOk
                 ? h('span', null, '本地 Zotero MCP 已连接，可以创建项目并同步文献。')
-                : h('span', null, '未连接到本地 Zotero MCP 服务（http://127.0.0.1:23120/mcp）。请确认 Zotero 与 Zotero MCP 插件正在运行。', S.health?.error ? `（${S.health.error}）` : ''),
+                : h('span', null, '未连接到本地 Zotero MCP 服务（http://127.0.0.1:23120/mcp）。请确认 Zotero 与 Zotero MCP 插件正在运行。', S.data.health?.error ? `（${S.data.health.error}）` : ''),
           ),
           h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px' } },
             h('button', { class: 'wd-btn wd-btn-primary', onClick: openNewProjectModal }, ic('plus', 15), '新建写作项目'),
             h('button', { class: 'wd-btn', onClick: loadProjects }, ic('refresh', 14), '刷新'),
             h('button', { class: 'wd-btn', onClick: openTrashModal }, ic('trash', 14), '回收站'),
-            h('span', { class: 'wd-faint', style: { fontSize: '12px' } }, `数据保存在本机 ${S.dataDir || S.health?.dataDir || ''}`),
+            h('span', { class: 'wd-faint', style: { fontSize: '12px' } }, `数据保存在本机 ${S.data.dataDir || S.data.health?.dataDir || ''}`),
           ),
-          S.projects.length
-            ? h('div', { class: 'wd-cards' }, S.projects.map(p =>
+          S.data.projects.length
+            ? h('div', { class: 'wd-cards' }, S.data.projects.map(p =>
                 h('div', { class: 'wd-card', onClick: () => selectProject(p.id) },
                   h('div', { class: 'wd-card-title' }, p.name),
                   h('div', { class: 'wd-card-meta' },

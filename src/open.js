@@ -1,25 +1,31 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFile } from 'node:child_process'
+import { config } from './config.js'
 import { HttpError } from './http.js'
 import { hashText, renderNoteMarkdown, parseNoteMarkdown } from './util.js'
 
 export function runOpenCommand(target) {
   return new Promise((resolve, reject) => {
-    if (process.env.WRITING_DESK_DISABLE_OPEN === '1') return resolve()
+    if (config.disableOpen) return resolve()
     let cmd
     let args
+    let options = { timeout: 15000 }
     if (process.platform === 'darwin') {
       cmd = 'open'
       args = [target]
     } else if (process.platform === 'win32') {
-      cmd = 'cmd'
-      args = ['/c', 'start', '', target]
+      // cmd 的 start 会把第一个带引号的参数当成窗口标题，所以先给一个空标题；
+      // 目标路径自己加引号并原样交给 cmd（windowsVerbatimArguments），
+      // 否则路径里的 & | ( ) ^ 会被 cmd 当成命令分隔符（Node 只给含空格的参数加引号）。
+      cmd = 'cmd.exe'
+      args = ['/c', 'start', '""', `"${target}"`]
+      options = { timeout: 15000, windowsVerbatimArguments: true }
     } else {
       cmd = 'xdg-open'
       args = [target]
     }
-    execFile(cmd, args, { timeout: 15000 }, error => {
+    execFile(cmd, args, options, error => {
       if (error) reject(new HttpError(500, `无法调用系统打开：${error.message}`))
       else resolve()
     })

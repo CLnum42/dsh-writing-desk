@@ -1,12 +1,12 @@
     /* ───────────────────────── actions: open externally ───────────────────────── */
 
     async function openExternal(kind, id) {
-      if (!S.project) return
+      if (!S.data.project) return
       try {
-        const r = await api(`/projects/${S.project.id}/open`, { method: 'POST', body: { kind, id } })
+        const r = await api(`/projects/${S.data.project.id}/open`, { method: 'POST', body: { kind, id } })
         if (r && r.note) {
-          const idx = S.notes.findIndex(n => n.id === r.note.id)
-          if (idx >= 0) S.notes[idx] = r.note
+          const idx = S.data.notes.findIndex(n => n.id === r.note.id)
+          if (idx >= 0) S.data.notes[idx] = r.note
           closeModal(true)
           render()
           toast('已读取默认应用中的修改并同步到笔记，随后用默认应用打开')

@@ -1,53 +1,80 @@
     /* ───────────────────────── save queue ───────────────────────── */
 
+    /**
+     * 串行执行器：后一个任务排在前一个之后；前一个失败（reject）也不影响后一个。
+     * run() 返回任务自己的结果（失败会 reject）；idle() 永远 resolve，用来等队列排空。
+     */
+    function createSerialQueue() {
+      let tail = Promise.resolve()
+      return {
+        run(fn) {
+          const run = tail.then(fn)
+          tail = run.then(() => {}, () => {})
+          return run
+        },
+        idle() { return tail },
+      }
+    }
+
+    const saveQueue = createSerialQueue()
+    let lastSaveOk = true       // 最近一次保存是否成功
+
     function setSaveState(state) {
-      S.saveState = state
-      if (state === 'saved') S.lastSavedAt = new Date().toISOString()
+      S.transient.saveState = state
+      if (state === 'saved') S.transient.lastSavedAt = new Date().toISOString()
       updateSaveIndicator()
     }
 
     function updateSaveIndicator() {
       const el = document.querySelector('.wd-savedot')
       if (!el) return
-      el.classList.toggle('saving', S.saveState === 'saving')
-      el.classList.toggle('err', S.saveState === 'error')
+      el.classList.toggle('saving', S.transient.saveState === 'saving')
+      el.classList.toggle('err', S.transient.saveState === 'error')
       const lbl = el.querySelector('span')
-      if (lbl) lbl.textContent = S.saveState === 'saving' ? '保存中…' : S.saveState === 'error' ? '保存失败' : `已保存 ${fmtTime(S.lastSavedAt)}`
+      if (lbl) lbl.textContent = S.transient.saveState === 'saving' ? '保存中…' : S.transient.saveState === 'error' ? '保存失败' : `已保存 ${fmtTime(S.transient.lastSavedAt)}`
     }
 
     function scheduleSave() {
-      if (!S.project) return
+      if (!S.data.project) return
       saveDirty = true
       setSaveState('saving')
       clearTimeout(saveTimer)
       saveTimer = setTimeout(() => { saveTimer = null; flushSave() }, 700)
     }
 
-    async function saveOutlineNow() {
-      if (!S.project) return false
-      if (saveInFlight) {
-        saveDirty = true
-        while (saveInFlight) await new Promise(r => setTimeout(r, 20))
-        if (!saveDirty) return true
-        return saveOutlineNow()
-      }
-      saveInFlight = true
+    /**
+     * 立即保存一次（强制，不看有没有改动）。排队执行，body 在轮到时才取，所以总是存最新的 S.data.outline；
+     * 轮到时如果项目已经切走就跳过——排队期间新增的修改由它们自己排队的保存带上。
+     */
+    function saveOutlineNow() {
+      const projectId = S.data.project && S.data.project.id
+      if (!projectId) return Promise.resolve(false)
+      return saveQueue.run(() => {
+        if (!S.data.project || S.data.project.id !== projectId) return true
+        return saveOutlineOnce(projectId)
+      })
+    }
+
+    async function saveOutlineOnce(projectId) {
       saveDirty = false
+      setSaveState('saving')
       try {
-        const r = await api(`/projects/${S.project.id}/outline`, {
+        const r = await api(`/projects/${projectId}/outline`, {
           method: 'PUT',
-          body: { chapters: S.outline, baseRevision: S.outlineRevision },
+          body: { chapters: S.data.outline, baseRevision: S.data.outlineRevision },
         })
-        if (r && typeof r.revision === 'number') S.outlineRevision = r.revision
+        if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
+        lastSaveOk = true
         setSaveState('saved')
         return true
       } catch (e) {
-        saveDirty = false
         if (e && (e.code === 'OUTLINE_CONFLICT' || e.status === 409)) {
           let latest = null
           try {
-            latest = await api(`/projects/${S.project.id}/outline`)
+            latest = await api(`/projects/${projectId}/outline`)
           } catch (err) {
+            saveDirty = true
+            lastSaveOk = false
             setSaveState('error')
             toast('保存失败：' + (err.message || e.message), 'err')
             return false
@@ -60,50 +87,58 @@
           })
           if (keep) {
             try {
-              await api(`/projects/${S.project.id}/versions`, { method: 'POST', body: { label: '冲突前（其他窗口的版本）', reason: 'before-conflict-overwrite' } })
-              const r = await api(`/projects/${S.project.id}/outline`, { method: 'PUT', body: { chapters: S.outline, baseRevision: latest.revision } })
-              if (r && typeof r.revision === 'number') S.outlineRevision = r.revision
-              try { S.versions = (await api(`/projects/${S.project.id}/versions`)).versions || S.versions } catch { /* ignore */ }
+              await api(`/projects/${projectId}/versions`, { method: 'POST', body: { label: '冲突前（其他窗口的版本）', reason: 'before-conflict-overwrite' } })
+              const r = await api(`/projects/${projectId}/outline`, { method: 'PUT', body: { chapters: S.data.outline, baseRevision: latest.revision } })
+              if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
+              try { S.data.versions = (await api(`/projects/${projectId}/versions`)).versions || S.data.versions } catch { /* ignore */ }
+              lastSaveOk = true
               setSaveState('saved')
               render()
               toast('已保留你的修改（对方版本已存为历史版本）')
               return true
             } catch (err) {
+              saveDirty = true
+              lastSaveOk = false
               setSaveState('error')
               toast('保存失败：' + (err.message || String(err)), 'err')
               return false
             }
           }
-          S.outline = latest.chapters || []
-          S.outlineRevision = typeof latest.revision === 'number' ? latest.revision : S.outlineRevision
-          if (!findChapter(S.outline, S.selectedChapterId)) {
-            const flat = flatten(S.outline)
-            S.selectedChapterId = flat.length ? flat[0].node.id : null
+          S.data.outline = latest.chapters || []
+          S.data.outlineRevision = typeof latest.revision === 'number' ? latest.revision : S.data.outlineRevision
+          if (!findChapter(S.data.outline, S.ui.selectedChapterId)) {
+            const flat = flatten(S.data.outline)
+            S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
           }
+          saveDirty = false
+          lastSaveOk = true
           setSaveState('saved')
           render()
           toast('已刷新为最新版本，你刚才的修改未保存', 'warn')
           return false
         }
+        saveDirty = true
+        lastSaveOk = false
         setSaveState('error')
         toast('保存失败：' + (e.message || String(e)), 'err')
         return false
-      } finally {
-        saveInFlight = false
-        if (saveDirty) flushSave()
       }
     }
 
+    /**
+     * 确保当前大纲已落盘：有未保存的修改（或上次保存失败）就排一次保存，否则只等队列里已有的保存完成。
+     * 返回 false 表示大纲没有保存成功，调用方应中止后续操作。
+     */
     async function flushSave() {
       if (saveTimer) { clearTimeout(saveTimer); saveTimer = null }
-      if (!S.project) return true
-      while (saveInFlight) await new Promise(r => setTimeout(r, 20))
-      if (!saveDirty) return true
-      return saveOutlineNow()
+      if (!S.data.project) return true
+      if (saveDirty || !lastSaveOk) return saveOutlineNow()
+      await saveQueue.idle()
+      return lastSaveOk
     }
 
     function mutateChapter(chapterId, fn) {
-      const hit = findChapter(S.outline, chapterId)
+      const hit = findChapter(S.data.outline, chapterId)
       if (!hit) return null
       fn(hit.node, hit)
       scheduleSave()

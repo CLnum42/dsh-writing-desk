@@ -20,6 +20,9 @@ export function createStore(dataDir) {
   const filesTextPath = (id, fid) => path.join(filesTextDir(id), `${fid}.txt`)
 
   // Per-project in-process write queue: serializes async read-modify-write operations.
+  // 约定：凡是「读 → 改 → 写」的异步操作都必须放进 withProject，否则并发请求会互相覆盖
+  // （典型后果：project.json 丢改名、outlineRevision 回退引发假冲突、versions.json 丢条目）。
+  // 队列里只做读改写；耗时的外部调用（Zotero、LLM）放在队列外，拿到结果后再入队落盘。
   const projectQueues = new Map()
   function withProject(id, fn) {
     const prev = projectQueues.get(id) || Promise.resolve()
@@ -274,6 +277,13 @@ export function createStore(dataDir) {
   const getVersionSnapshot = (id, vid) =>
     readJson(path.join(versionsDir(id), `${vid}.json`), null)
 
+  const deleteVersionSnapshot = (id, vid) => {
+    const file = path.join(versionsDir(id), `${vid}.json`)
+    if (!fs.existsSync(file)) return false
+    fs.rmSync(file)
+    return true
+  }
+
   const filesDir = id => fileOf(id, 'files')
   const notesDir = id => fileOf(id, 'notes')
 
@@ -306,6 +316,7 @@ export function createStore(dataDir) {
     saveVersionIndex,
     saveVersionSnapshot,
     getVersionSnapshot,
+    deleteVersionSnapshot,
     filesDir,
     filesTextDir,
     notesDir,

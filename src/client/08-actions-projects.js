@@ -40,9 +40,9 @@
         createBtn.textContent = mode === 'new' ? '正在创建 Zotero 集合并同步文献…' : '正在创建项目并同步文献…'
         errBox.textContent = ''
         try {
-          const r = await api('/projects', { method: 'POST', body: { name, citationStyle: styleSel.value, zotero: zBody, model: S.model } })
+          const r = await api('/projects', { method: 'POST', body: { name, citationStyle: styleSel.value, zotero: zBody, model: S.ui.model } })
           closeModal(true)
-          S.projects = (await api('/projects')).projects || []
+          S.data.projects = (await api('/projects')).projects || []
           await selectProject(r.project.id)
           if (r.warning) toast(r.warning, 'warn')
           else toast(`已创建项目，并同步 ${r.refs?.length || 0} 条文献`)
@@ -84,10 +84,10 @@
     }
 
     async function ensureCollections(selectEl) {
-      if (!S.zoteroCollections) {
+      if (!S.data.zoteroCollections) {
         try {
           const r = await api('/zotero/collections')
-          S.zoteroCollections = r.collections || []
+          S.data.zoteroCollections = r.collections || []
         } catch (e) {
           if (selectEl) selectEl.innerHTML = `<option value="">加载失败：${escapeText(e.message)}</option>`
           return
@@ -96,7 +96,7 @@
       if (selectEl) {
         selectEl.innerHTML = ''
         selectEl.appendChild(h('option', { value: '' }, '请选择 Zotero 集合…'))
-        for (const c of S.zoteroCollections) {
+        for (const c of S.data.zoteroCollections) {
           selectEl.appendChild(h('option', { value: c.key }, c.path))
         }
       }
@@ -107,14 +107,14 @@
     }
 
     function openProjectSettings() {
-      if (!S.project) return
-      const nameInput = h('input', { class: 'wd-input', value: S.project.name, style: { width: '100%' } })
-      const includeChk = h('input', { type: 'checkbox', checked: !!S.project.zotero?.includeSubcollections })
+      if (!S.data.project) return
+      const nameInput = h('input', { class: 'wd-input', value: S.data.project.name, style: { width: '100%' } })
+      const includeChk = h('input', { type: 'checkbox', checked: !!S.data.project.zotero?.includeSubcollections })
       const styleSel = h('select', { class: 'wd-select' },
         h('option', { value: 'gb7714' }, 'GB/T 7714-2015（顺序编码制）'),
         h('option', { value: 'apa' }, 'APA 7'),
       )
-      styleSel.value = S.project.citationStyle || 'gb7714'
+      styleSel.value = S.data.project.citationStyle || 'gb7714'
       const status = h('div', { class: 'wd-form-hint' })
       showModal({
         title: '项目设置',
@@ -125,17 +125,18 @@
           h('div', { class: 'wd-form-row' }, h('label', null, '默认引用样式'), styleSel),
           h('div', { class: 'wd-form-row' },
             h('label', { class: 'wd-radio-row' }, includeChk, h('span', null, '同步时包含 Zotero 子集合中的文献')),
-            h('div', { class: 'wd-form-hint' }, `Zotero 集合键：${S.project.zotero?.collectionKey || '—'}（文库 ${S.project.zotero?.libraryID ?? '—'}）`),
+            h('div', { class: 'wd-form-hint' }, `Zotero 集合键：${S.data.project.zotero?.collectionKey || '—'}（文库 ${S.data.project.zotero?.libraryID ?? '—'}）`),
           ),
           status,
         ),
         footer: [
           h('button', { class: 'wd-btn wd-btn-danger', style: { marginRight: 'auto' }, onClick: async () => {
-            const ok = await confirmDialog({ title: '删除项目', message: `确定删除项目「${S.project.name}」吗？\n将删除本插件保存的本地数据（大纲、笔记、资料、版本），但不会删除 Zotero 中的集合。`, confirmText: '删除项目', danger: true })
+            const ok = await confirmDialog({ title: '删除项目', message: `确定删除项目「${S.data.project.name}」吗？\n将删除本插件保存的本地数据（大纲、笔记、资料、版本），但不会删除 Zotero 中的集合。`, confirmText: '删除项目', danger: true })
             if (!ok) return
             try {
-              await api(`/projects/${S.project.id}`, { method: 'DELETE' })
+              await api(`/projects/${S.data.project.id}`, { method: 'DELETE' })
               closeAllModals()
+              S.data.project = null   // 项目已删除：不要再为它排队保存
               backHome()
               toast('项目已删除')
             } catch (e) { status.textContent = e.message; status.className = 'wd-err-text' }
@@ -143,19 +144,19 @@
           h('button', { class: 'wd-btn', onClick: async () => {
             status.textContent = '正在同步 Zotero 文献…'; status.className = 'wd-form-hint'
             try {
-              const r = await api(`/projects/${S.project.id}/sync`, { method: 'POST', body: {} })
-              S.refs = r.refs || []
-              S.project.lastSyncAt = r.lastSyncAt
+              const r = await api(`/projects/${S.data.project.id}/sync`, { method: 'POST', body: {} })
+              S.data.refs = r.refs || []
+              S.data.project.lastSyncAt = r.lastSyncAt
               status.textContent = `已同步 ${r.count} 条文献`
               render()
             } catch (e) { status.textContent = '同步失败：' + e.message; status.className = 'wd-err-text' }
           } }, '立即同步文献'),
           h('button', { class: 'wd-btn wd-btn-primary', onClick: async () => {
             try {
-              const body = { name: nameInput.value.trim() || S.project.name, includeSubcollections: includeChk.checked, citationStyle: styleSel.value }
-              const r = await api(`/projects/${S.project.id}`, { method: 'PATCH', body })
-              S.project = r.project
-              S.stats = r.stats || S.stats
+              const body = { name: nameInput.value.trim() || S.data.project.name, includeSubcollections: includeChk.checked, citationStyle: styleSel.value }
+              const r = await api(`/projects/${S.data.project.id}`, { method: 'PATCH', body })
+              S.data.project = r.project
+              S.data.stats = r.stats || S.data.stats
               closeModal(true)
               render()
               toast('已保存项目设置')

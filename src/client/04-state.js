@@ -1,67 +1,85 @@
     /* ───────────────────────── App state ───────────────────────── */
 
+    /**
+     * 全部状态按归属分四组，新增字段必须放进其中一组（scripts/client-state-test.mjs 会检查）：
+     *   data      —— 服务端数据的本地副本，只在 API 返回后整体替换
+     *   ui        —— 视图与用户偏好（部分按项目存在 localStorage）
+     *   transient —— 一次交互期间的临时状态，离开项目 / 卸载时清空
+     *   cache     —— 懒加载的客户端缓存（笔记全文、文件文本），数据变更时失效
+     */
     const S = {
-      ready: false,
-      initError: '',
-      health: null,
-      healthPending: false,
-      dataDir: '',
-      models: [],
-      model: null,
-      zoteroCollections: null,
-      view: 'home',
-      projects: [],
-      project: null,
-      stats: null,
-      refs: [],
-      notes: [],
-      files: [],
-      versions: [],
-      outline: [],
-      outlineRevision: 0,
-      selectedChapterId: null,
-      collapsed: {},
-      mode: 'write',            // 'write' | 'library'
-      libTab: 'notes',          // library sub-tab: notes | files | refs
-      leftOpen: true,
-      rightOpen: true,
-      focusMode: false,
-      historyOpen: false,
-      matPreview: null,         // { kind: 'note' | 'file' | 'ref', id }
-      matOpen: { note: true, file: true, ref: true },
-      fileText: {},             // fileId -> extracted text (lazy)
-      noteFull: {},             // noteId -> full note (lazy; the list only carries 120-char previews)
-      caret: null,              // { chapterId, start, end } last known caret in the draft
-      picker: null,             // cite picker state while typing [[
-      aiInstruction: '',        // inline instruction shared by generate / continue / revise
-      nextStepDismissed: false,
-      noteFilter: '',
-      fileFilter: '',
-      refFilter: '',
-      noteKindFilter: 'all',     // 资料库·笔记：all | zotero-note | zotero-annotation | local | unused
-      noteSort: 'updated',       // 资料库·笔记：updated | title | page
-      noteGroup: true,           // 资料库·笔记：按来源文献分组
-      noteCollapsed: {},         // 资料库·笔记：分组折叠状态
-      noteSel: new Set(),        // 资料库·笔记：多选
-      fileSort: 'name',          // 资料库·资料：name | size | updated
-      fileSel: new Set(),        // 资料库·资料：多选
-      refSort: 'year',           // 资料库·文献：year | yearAsc | title
-      dragChapterId: null,       // 大纲拖拽中的章节 id
-      noteDraftTags: {},
-      preview: null,
-      sel: null,
-      run: null,
-      saveState: 'saved',
-      lastSavedAt: null,
-      loadingProject: false,
-      importProgress: null,
-      _importingFiles: false,
+      data: {
+        health: null,
+        dataDir: '',
+        models: [],
+        zoteroCollections: null,
+        projects: [],
+        project: null,
+        stats: null,
+        refs: [],
+        notes: [],
+        files: [],
+        versions: [],
+        outline: [],
+        outlineRevision: 0,
+      },
+      ui: {
+        model: null,
+        view: 'home',
+        mode: 'write',            // 'write' | 'library'
+        libTab: 'notes',          // 资料库子页签：notes | files | refs
+        leftOpen: true,
+        rightOpen: true,
+        focusMode: false,
+        historyOpen: false,
+        matOpen: { note: true, file: true, ref: true },
+        nextStepDismissed: false,
+        selectedChapterId: null,
+        collapsed: {},            // 大纲折叠状态：chapterId -> true
+        noteFilter: '',
+        fileFilter: '',
+        refFilter: '',
+        noteKindFilter: 'all',    // 资料库·笔记：all | zotero-note | zotero-annotation | local | unused
+        noteSort: 'updated',      // 资料库·笔记：updated | title | page
+        noteGroup: true,          // 资料库·笔记：按来源文献分组
+        noteCollapsed: {},        // 资料库·笔记：分组折叠状态
+        fileSort: 'name',         // 资料库·资料：name | size | updated
+        refSort: 'year',          // 资料库·文献：year | yearAsc | title
+        versionFilter: 'all',     // 历史版本筛选
+      },
+      transient: {
+        ready: false,
+        initError: '',
+        healthPending: false,
+        loadingProject: false,
+        matPreview: null,         // { kind: 'note' | 'file' | 'ref', id }
+        caret: null,              // { chapterId, start, end } 上次记录的光标位置
+        picker: null,             // 输入 [[ 时的引用选择器状态
+        aiInstruction: '',        // 生成 / 续写 / 修订共用的内联指令
+        noteSel: new Set(),       // 资料库·笔记：多选
+        fileSel: new Set(),       // 资料库·资料：多选
+        dragChapterId: null,      // 大纲拖拽中的章节 id
+        preview: null,            // AI 结果预览
+        sel: null,                // 正文选区
+        run: null,                // 全文生成进度
+        abort: null,              // 当前 AI 请求的 AbortController
+        saveState: 'saved',
+        lastSavedAt: null,
+        importProgress: null,
+        _importingFiles: false,
+        _importingNotes: false,
+        _syncingRefs: false,
+        versionPicks: [],
+      },
+      cache: {
+        fileText: {},             // fileId -> 提取出的文本（懒加载）
+        noteFull: {},             // noteId -> 笔记全文（列表里只有 120 字预览）
+      },
     }
 
     let rootEl = null
     let disposed = false
     let saveTimer = null
-    let saveInFlight = false
     let saveDirty = false
     let toastTimer = null
     const modalStack = []
@@ -72,16 +90,26 @@
     }
 
     function currentModel() {
-      return S.model
+      return S.ui.model
     }
 
     function requireModel() {
-      if (S.model && S.model.provider && S.model.model) return true
+      if (S.ui.model && S.ui.model.provider && S.ui.model.model) return true
       toast('请先在右上角选择一个模型（用于 AI 生成与修订）', 'warn')
       return false
     }
 
     const TOAST_MS = { err: 6500, warn: 5200 }
+
+    /** 通知容器（toast 与进度通知共用，不重复创建）。 */
+    function toastHost() {
+      let host = document.getElementById('wd-toasts')
+      if (!host) {
+        host = h('div', { id: 'wd-toasts', class: 'wd-toasts', role: 'status', 'aria-live': 'polite' })
+        document.body.appendChild(host)
+      }
+      return host
+    }
 
     /**
      * 通知。opts.action = { label, onClick } 时附带操作按钮（点击后默认收起提示，action.dismiss=false 可保留）；
@@ -89,11 +117,7 @@
      */
     function toast(message, kind = '', opts = {}) {
       const o = opts || {}
-      let host = document.getElementById('wd-toasts')
-      if (!host) {
-        host = h('div', { id: 'wd-toasts', class: 'wd-toasts', role: 'status', 'aria-live': 'polite' })
-        document.body.appendChild(host)
-      }
+      const host = toastHost()
       const action = o.action && typeof o.action.onClick === 'function' ? o.action : null
       const interactive = Boolean(action) || o.sticky === true
       const t = h('div', {
@@ -126,11 +150,7 @@
      * onCancel 给出时显示取消按钮。调用方在 finally 里用 dismiss() 兜底，避免异常时残留。
      */
     function progressToast({ title, onCancel, cancelLabel = '取消' } = {}) {
-      let host = document.getElementById('wd-toasts')
-      if (!host) {
-        host = h('div', { id: 'wd-toasts', class: 'wd-toasts', role: 'status', 'aria-live': 'polite' })
-        document.body.appendChild(host)
-      }
+      const host = toastHost()
       const msg = h('div', { class: 'wd-toast-msg' }, title || '处理中…')
       const fill = h('i')
       const track = h('div', { class: 'wd-toast-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0' }, fill)

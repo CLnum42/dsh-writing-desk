@@ -1,13 +1,13 @@
     /* ───────────────────────── actions: versions ───────────────────────── */
 
     async function createManualVersion() {
-      if (!S.project) return
+      if (!S.data.project) return
       const label = await promptDialog({ title: '保存历史版本', label: '版本说明（可选）', placeholder: '例如：完成第一章初稿', multiline: false, confirmText: '保存快照' })
       if (label === null) return
       try {
         await flushSave()
-        const r = await api(`/projects/${S.project.id}/versions`, { method: 'POST', body: { label, reason: 'manual' } })
-        S.versions = r.versions || S.versions
+        const r = await api(`/projects/${S.data.project.id}/versions`, { method: 'POST', body: { label, reason: 'manual' } })
+        S.data.versions = r.versions || S.data.versions
         render()
         toast('已保存历史版本')
       } catch (e) { toast('保存版本失败：' + e.message, 'err') }
@@ -43,7 +43,7 @@
     }
 
     async function loadVersion(versionId) {
-      const r = await api(`/projects/${S.project.id}/versions/${versionId}`)
+      const r = await api(`/projects/${S.data.project.id}/versions/${versionId}`)
       return r.version
     }
 
@@ -52,8 +52,8 @@
      * 只列出有差异的章节；底部可以把大纲与草稿恢复到基准版本。
      */
     function openVersionCompare(baseId, otherId = 'current') {
-      const baseMeta = S.versions.find(v => v.id === baseId)
-      const otherMeta = otherId === 'current' ? null : S.versions.find(v => v.id === otherId)
+      const baseMeta = S.data.versions.find(v => v.id === baseId)
+      const otherMeta = otherId === 'current' ? null : S.data.versions.find(v => v.id === otherId)
       if (!baseMeta || (otherId !== 'current' && !otherMeta)) return
       const state = { base: null, other: null, loading: true, error: null }
       const body = h('div', null, h('div', { class: 'wd-empty' }, '加载版本快照中…'))
@@ -62,7 +62,7 @@
         if (state.loading) { body.appendChild(h('div', { class: 'wd-empty' }, '加载中…')); return }
         if (state.error) { body.appendChild(h('div', { class: 'wd-err-text' }, state.error)); return }
         const baseChapters = state.base.chapters || []
-        const otherChapters = otherId === 'current' ? S.outline : (state.other.chapters || [])
+        const otherChapters = otherId === 'current' ? S.data.outline : (state.other.chapters || [])
         const otherMap = new Map(flatten(otherChapters).map(x => [x.node.id, x.node]))
         const baseMap = new Map(flatten(baseChapters).map(x => [x.node.id, x.node]))
         const ids = []
@@ -102,15 +102,15 @@
           if (!ok) return
           try {
             if (!(await flushSave())) { toast('当前大纲尚未保存成功，已取消恢复版本', 'err'); return }
-            const r = await api(`/projects/${S.project.id}/versions/${baseMeta.id}/restore`, { method: 'POST', body: {} })
-            S.outline = r.chapters
-            if (typeof r.revision === 'number') S.outlineRevision = r.revision
-            S.versions = r.versions || S.versions
-            S.versionPicks = []
+            const r = await api(`/projects/${S.data.project.id}/versions/${baseMeta.id}/restore`, { method: 'POST', body: {} })
+            S.data.outline = r.chapters
+            if (typeof r.revision === 'number') S.data.outlineRevision = r.revision
+            S.data.versions = r.versions || S.data.versions
+            S.transient.versionPicks = []
             setSaveState('saved')
-            S.preview = null
-            const flat = flatten(S.outline)
-            if (!S.selectedChapterId || !findChapter(S.outline, S.selectedChapterId)) S.selectedChapterId = flat.length ? flat[0].node.id : null
+            S.transient.preview = null
+            const flat = flatten(S.data.outline)
+            if (!S.ui.selectedChapterId || !findChapter(S.data.outline, S.ui.selectedChapterId)) S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
             closeAllModals()
             render()
             toast('已恢复到该版本（恢复前状态已自动备份）')

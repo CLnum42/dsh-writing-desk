@@ -21,21 +21,21 @@
       try {
         const cached = normalizeModels(JSON.parse(localStorage.getItem(MODELS_CACHE_KEY) || '[]'))
         if (cached.length) {
-          S.models = cached
-          S.model = chooseModel(cached)
+          S.data.models = cached
+          S.ui.model = chooseModel(cached)
         }
       } catch { /* ignore */ }
-      S.healthPending = true
+      S.transient.healthPending = true
 
       const healthPromise = api('/health', { timeout: 6000 })
-        .then(h => { if (!disposed) S.health = h })
+        .then(h => { if (!disposed) S.data.health = h })
         .catch(e => {
-          if (!disposed) S.health = { ok: false, zotero: false, error: e && e.name === 'TimeoutError' ? '连接超时' : (e && e.message) || '连接失败' }
+          if (!disposed) S.data.health = { ok: false, zotero: false, error: e && e.name === 'TimeoutError' ? '连接超时' : (e && e.message) || '连接失败' }
         })
         .finally(() => {
           if (disposed) return
-          S.healthPending = false
-          if (S.ready) render()
+          S.transient.healthPending = false
+          if (S.transient.ready) render()
         })
 
       const modelsPromise = api('/models', { timeout: 8000 })
@@ -43,10 +43,10 @@
           if (disposed) return
           const models = normalizeModels(r && r.models)
           if (!models.length) return
-          S.models = models
+          S.data.models = models
           try { localStorage.setItem(MODELS_CACHE_KEY, JSON.stringify(models)) } catch { /* ignore */ }
-          if (!S.model || !models.some(m => m.provider === S.model.provider && m.model === S.model.model)) S.model = chooseModel(models)
-          if (S.ready) render()
+          if (!S.ui.model || !models.some(m => m.provider === S.ui.model.provider && m.model === S.ui.model.model)) S.ui.model = chooseModel(models)
+          if (S.transient.ready) render()
         })
         .catch(() => { /* 模型列表读取失败不阻塞界面；保留缓存或显示无可用模型 */ })
 
@@ -54,14 +54,14 @@
       try {
         const r = await api('/projects', { timeout: 8000 })
         if (disposed) return
-        S.projects = (r && r.projects) || []
-        S.dataDir = (r && r.dataDir) || ''
-        S.ready = true
+        S.data.projects = (r && r.projects) || []
+        S.data.dataDir = (r && r.dataDir) || ''
+        S.transient.ready = true
         render()
       } catch (e) {
         if (disposed) return
-        S.initError = e && e.name === 'TimeoutError' ? '加载超时，请点击「刷新」重试' : (e && e.message) || '加载失败'
-        S.ready = true
+        S.transient.initError = e && e.name === 'TimeoutError' ? '加载超时，请点击「刷新」重试' : (e && e.message) || '加载失败'
+        S.transient.ready = true
         render()
       }
       await Promise.allSettled([healthPromise, modelsPromise])
@@ -70,18 +70,36 @@
     async function loadProjects() {
       try {
         const r = await api('/projects')
-        S.projects = r.projects || []
+        S.data.projects = r.projects || []
         render()
       } catch (e) { toast(e.message, 'err') }
     }
 
+    /**
+     * 离开当前项目前把大纲落盘；有未保存的修改且保存失败时，先问用户是否仍然离开。
+     * 返回 false 表示应当留在当前项目。
+     */
+    async function flushBeforeLeave() {
+      if (!S.data.project) return true
+      let ok = true
+      try { ok = await flushSave() } catch { ok = false }
+      if (ok || !saveDirty) return true
+      return confirmDialog({
+        title: '当前修改尚未保存',
+        message: '当前大纲保存失败，继续离开会丢失尚未保存的修改。',
+        confirmText: '仍然离开',
+        cancelText: '留在当前项目',
+      })
+    }
+
     async function selectProject(id) {
       if (!id) return
-      S.loadingProject = true
-      S.preview = null
-      S.run = null
-      S.sel = null
-      saveDirty = false
+      if (!(await flushBeforeLeave())) return
+      if (disposed) return
+      S.transient.loadingProject = true
+      S.transient.preview = null
+      S.transient.run = null
+      S.transient.sel = null
       render()
       try {
         const [pr, refs, notes, files, versions, outline] = await Promise.all([
@@ -93,65 +111,66 @@
           api(`/projects/${id}/outline`),
         ])
         if (disposed) return
-        S.project = pr.project
-        S.stats = pr.stats
-        S.refs = refs.refs || []
-        S.notes = notes.notes || []
-        S.files = files.files || []
-        S.versions = versions.versions || []
-        S.outline = outline.chapters || []
-        S.outlineRevision = typeof outline.revision === 'number' ? outline.revision : (typeof S.project.outlineRevision === 'number' ? S.project.outlineRevision : 0)
-        S.view = 'project'
-        S.loadingProject = false
-        S.collapsed = {}
-        S.preview = null
-        S.run = null
-        S.sel = null
-        S.saveState = 'saved'
-        S.lastSavedAt = S.project.updatedAt || null
-        if (S.project.model && S.project.model.provider && S.project.model.model) {
-          S.model = { ...S.project.model }
-          try { localStorage.setItem(MODEL_KEY, JSON.stringify(S.model)) } catch { /* ignore */ }
+        S.data.project = pr.project
+        S.data.stats = pr.stats
+        S.data.refs = refs.refs || []
+        S.data.notes = notes.notes || []
+        S.data.files = files.files || []
+        S.data.versions = versions.versions || []
+        S.data.outline = outline.chapters || []
+        S.data.outlineRevision = typeof outline.revision === 'number' ? outline.revision : (typeof S.data.project.outlineRevision === 'number' ? S.data.project.outlineRevision : 0)
+        S.ui.view = 'project'
+        S.transient.loadingProject = false
+        S.ui.collapsed = {}
+        S.transient.preview = null
+        S.transient.run = null
+        S.transient.sel = null
+        S.transient.saveState = 'saved'
+        lastSaveOk = true
+        S.transient.lastSavedAt = S.data.project.updatedAt || null
+        if (S.data.project.model && S.data.project.model.provider && S.data.project.model.model) {
+          S.ui.model = { ...S.project.model }
+          try { localStorage.setItem(MODEL_KEY, JSON.stringify(S.ui.model)) } catch { /* ignore */ }
         }
-        const flat = flatten(S.outline)
-        S.selectedChapterId = flat.length ? flat[0].node.id : null
-        S.historyOpen = false
-        S.matPreview = null
-        S.matOpen = { note: true, file: true, ref: true }
-        S.fileText = {}
-        S.noteFull = {}
-        S.caret = null
-        S.picker = null
-        S.aiInstruction = ''
-        S.noteFilter = ''
-        S.fileFilter = ''
-        S.refFilter = ''
-        S.noteKindFilter = 'all'
-        S.noteSort = 'updated'
-        S.noteGroup = true
-        S.noteCollapsed = {}
-        S.noteSel = new Set()
-        S.fileSort = 'name'
-        S.fileSel = new Set()
-        S.refSort = 'year'
-        S.dragChapterId = null
+        const flat = flatten(S.data.outline)
+        S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
+        S.ui.historyOpen = false
+        S.transient.matPreview = null
+        S.ui.matOpen = { note: true, file: true, ref: true }
+        S.cache.fileText = {}
+        S.cache.noteFull = {}
+        S.transient.caret = null
+        S.transient.picker = null
+        S.transient.aiInstruction = ''
+        S.ui.noteFilter = ''
+        S.ui.fileFilter = ''
+        S.ui.refFilter = ''
+        S.ui.noteKindFilter = 'all'
+        S.ui.noteSort = 'updated'
+        S.ui.noteGroup = true
+        S.ui.noteCollapsed = {}
+        S.transient.noteSel = new Set()
+        S.ui.fileSort = 'name'
+        S.transient.fileSel = new Set()
+        S.ui.refSort = 'year'
+        S.transient.dragChapterId = null
         loadUiPrefs()
         render()
       } catch (e) {
-        S.loadingProject = false
-        S.view = 'home'
+        S.transient.loadingProject = false
+        S.ui.view = 'home'
         render()
         toast('打开项目失败：' + e.message, 'err')
       }
     }
 
-    function backHome() {
-      flushSave()
-      S.view = 'home'
-      S.project = null
-      S.preview = null
-      S.run = null
-      S.sel = null
+    async function backHome() {
+      if (!(await flushBeforeLeave())) return
+      S.ui.view = 'home'
+      S.data.project = null
+      S.transient.preview = null
+      S.transient.run = null
+      S.transient.sel = null
       render()
       loadProjects()
     }

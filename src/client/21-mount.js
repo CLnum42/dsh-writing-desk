@@ -61,16 +61,16 @@
       const w = (rootEl && rootEl.clientWidth) || window.innerWidth || 0
       const level = w < 900 ? 2 : w < 1120 ? 1 : 0
       if (rootEl) { if (level) rootEl.setAttribute('data-narrow', String(level)); else rootEl.removeAttribute('data-narrow') }
-      if (!S.project) { narrowLevel = -1; return false }
+      if (!S.data.project) { narrowLevel = -1; return false }
       if (level === narrowLevel) return false
       narrowLevel = level
       let changed = false
       if (level === 0) {
-        if (S.leftOpen !== panePrefs.left) { S.leftOpen = panePrefs.left; changed = true }
-        if (S.rightOpen !== panePrefs.right) { S.rightOpen = panePrefs.right; changed = true }
+        if (S.ui.leftOpen !== panePrefs.left) { S.ui.leftOpen = panePrefs.left; changed = true }
+        if (S.ui.rightOpen !== panePrefs.right) { S.ui.rightOpen = panePrefs.right; changed = true }
       } else {
-        if (S.rightOpen) { S.rightOpen = false; changed = true }
-        if (level === 2 && S.leftOpen) { S.leftOpen = false; changed = true }
+        if (S.ui.rightOpen) { S.ui.rightOpen = false; changed = true }
+        if (level === 2 && S.ui.leftOpen) { S.ui.leftOpen = false; changed = true }
       }
       return changed
     }
@@ -104,7 +104,7 @@
           if (historyEsc) { document.removeEventListener('keydown', historyEsc, true); historyEsc = null }
           clearTimeout(saveTimer)
           clearTimeout(toastTimer)
-          if (S.abort) { try { S.abort.abort() } catch { /* ignore */ } }
+          if (S.transient.abort) { try { S.transient.abort.abort() } catch { /* ignore */ } }
           closeAllModals()
           const host = document.getElementById('wd-toasts')
           if (host) host.remove()

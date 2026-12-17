@@ -20,20 +20,20 @@
 
     /** Lazily fetch one note's full body (the project list only carries previews). */
     async function ensureNoteFull(noteId) {
-      if (!S.project || !noteId) return null
-      const idx = S.notes.findIndex(n => n.id === noteId)
-      const cur = idx >= 0 ? S.notes[idx] : null
+      if (!S.data.project || !noteId) return null
+      const idx = S.data.notes.findIndex(n => n.id === noteId)
+      const cur = idx >= 0 ? S.data.notes[idx] : null
       if (cur && cur.content !== undefined) return cur
-      if (S.noteFull[noteId]) {
-        if (idx >= 0) S.notes[idx] = { ...S.notes[idx], ...S.noteFull[noteId] }
-        return idx >= 0 ? S.notes[idx] : S.noteFull[noteId]
+      if (S.cache.noteFull[noteId]) {
+        if (idx >= 0) S.data.notes[idx] = { ...S.notes[idx], ...S.noteFull[noteId] }
+        return idx >= 0 ? S.data.notes[idx] : S.cache.noteFull[noteId]
       }
       try {
-        const r = await api(`/projects/${S.project.id}/notes/${noteId}`)
+        const r = await api(`/projects/${S.data.project.id}/notes/${noteId}`)
         if (r && r.note) {
-          S.noteFull[noteId] = r.note
-          const i = S.notes.findIndex(n => n.id === noteId)
-          if (i >= 0) S.notes[i] = { ...S.notes[i], ...r.note }
+          S.cache.noteFull[noteId] = r.note
+          const i = S.data.notes.findIndex(n => n.id === noteId)
+          if (i >= 0) S.data.notes[i] = { ...S.notes[i], ...r.note }
           return r.note
         }
       } catch (e) { toast('读取笔记全文失败：' + e.message, 'err') }
@@ -41,9 +41,9 @@
     }
 
     async function openNoteModal(noteId) {
-      if (!S.project) return
+      if (!S.data.project) return
       if (noteId && !(await ensureNoteFull(noteId))) return
-      const note = noteId ? S.notes.find(n => n.id === noteId) : null
+      const note = noteId ? S.data.notes.find(n => n.id === noteId) : null
       const titleInput = h('input', { class: 'wd-input', value: note ? note.title : '', placeholder: '笔记标题', style: { width: '100%' } })
       const tagsInput = h('input', { class: 'wd-input', value: note ? (note.tags || []).join(', ') : '', placeholder: '标签（用逗号分隔，可留空）', style: { width: '100%' } })
       const contentArea = h('textarea', { class: 'wd-textarea', rows: 16, placeholder: 'Markdown 笔记内容…', style: { width: '100%', minHeight: '38vh' } })
@@ -71,12 +71,12 @@
         saveBtn.disabled = true
         try {
           if (note) {
-            const r = await api(`/projects/${S.project.id}/notes/${note.id}`, { method: 'PUT', body: payload })
-            const idx = S.notes.findIndex(n => n.id === note.id)
-            if (idx >= 0) S.notes[idx] = r.note
+            const r = await api(`/projects/${S.data.project.id}/notes/${note.id}`, { method: 'PUT', body: payload })
+            const idx = S.data.notes.findIndex(n => n.id === note.id)
+            if (idx >= 0) S.data.notes[idx] = r.note
           } else {
-            const r = await api(`/projects/${S.project.id}/notes`, { method: 'POST', body: payload })
-            S.notes.push(r.note)
+            const r = await api(`/projects/${S.data.project.id}/notes`, { method: 'POST', body: payload })
+            S.data.notes.push(r.note)
           }
           closeModal(true)
           render()
@@ -89,10 +89,10 @@
           const ok = await confirmDialog({ title: '删除笔记', message: `确定删除笔记「${note.title}」吗？关联它的章节将自动解除关联。`, confirmText: '删除', danger: true })
           if (!ok) return
           try {
-            const r = await api(`/projects/${S.project.id}/notes/${note.id}`, { method: 'DELETE' })
-            S.notes = S.notes.filter(n => n.id !== note.id)
-            if (r && Array.isArray(r.chapters)) S.outline = r.chapters
-            if (r && typeof r.revision === 'number') S.outlineRevision = r.revision
+            const r = await api(`/projects/${S.data.project.id}/notes/${note.id}`, { method: 'DELETE' })
+            S.data.notes = S.data.notes.filter(n => n.id !== note.id)
+            if (r && Array.isArray(r.chapters)) S.data.outline = r.chapters
+            if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
             closeAllModals()
             render()
             toast('笔记已删除（原数据已备份到项目 .trash 目录）')
@@ -121,20 +121,20 @@
     }
 
     async function importZoteroNotes() {
-      if (!S.project) return
-      if (S._importingNotes) return
-      S._importingNotes = true
+      if (!S.data.project) return
+      if (S.transient._importingNotes) return
+      S.transient._importingNotes = true
       const ac = new AbortController()
       const note = progressToast({ title: '正在从 Zotero 导入阅读笔记与批注…', onCancel: () => ac.abort() })
       const refreshNotes = async () => {
-        try { S.notes = (await api(`/projects/${S.project.id}/notes?summary=1`)).notes || S.notes } catch { /* ignore */ }
-        S.noteFull = {}
-        S.libTab = 'notes'
+        try { S.data.notes = (await api(`/projects/${S.data.project.id}/notes?summary=1`)).notes || S.data.notes } catch { /* ignore */ }
+        S.cache.noteFull = {}
+        S.ui.libTab = 'notes'
         render()
       }
       let result = null
       try {
-        await postSse(`/projects/${S.project.id}/notes/import-zotero`, { stream: true }, ac.signal, evt => {
+        await postSse(`/projects/${S.data.project.id}/notes/import-zotero`, { stream: true }, ac.signal, evt => {
           if (evt.type === 'progress') {
             note.update(evt.done, evt.total, `正在从 Zotero 导入批注 ${Math.min(evt.done + 1, evt.total)}/${evt.total}${evt.title ? '\n' + evt.title : ''}`)
           } else if (evt.type === 'done') {
@@ -157,5 +157,5 @@
         } else {
           note.finish('导入失败：' + e.message, 'err')
         }
-      } finally { S._importingNotes = false }
+      } finally { S.transient._importingNotes = false }
     }

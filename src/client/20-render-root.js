@@ -87,11 +87,11 @@
         rootEl.innerHTML = ''
         const app = h('div', { class: 'wd-app' },
           renderTopbar(),
-          !S.ready
+          !S.transient.ready
             ? h('div', { class: 'wd-loading' }, '正在加载写作台…')
-            : S.initError
-              ? h('div', { class: 'wd-loading' }, `初始化失败：${S.initError}`)
-              : S.view === 'project' && S.project
+            : S.transient.initError
+              ? h('div', { class: 'wd-loading' }, `初始化失败：${S.transient.initError}`)
+              : S.ui.view === 'project' && S.data.project
                 ? renderWorkspace()
                 : renderHome(),
         )
@@ -101,12 +101,12 @@
         rootEl.appendChild(h('div', { class: 'wd-loading' }, '界面渲染出错：' + (e && e.message ? e.message : String(e))))
       }
       restoreScroll(scroll)
-      if (S.preview && S.preview.streaming && els.previewText) {
+      if (S.transient.preview && S.transient.preview.streaming && els.previewText) {
         const pb = els.previewText.parentElement
         if (pb) pb.scrollTop = pb.scrollHeight
       }
       restoreFocus(focus)
-      if (S.selectedChapterId && S.sel) updateReviseBtn()
+      if (S.ui.selectedChapterId && S.transient.sel) updateReviseBtn()
       // 窄窗口自动收起/恢复面板：开关有变化时再重绘一次（第二次调用 level 不变，不会递归）
       if (applyNarrowLayout()) queueMicrotask(render)
     }

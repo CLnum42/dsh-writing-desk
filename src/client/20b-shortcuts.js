@@ -13,7 +13,7 @@
     }
 
     async function handleShortcut(e) {
-      if (!S.ready || S.view !== 'project' || !S.project) return
+      if (!S.transient.ready || S.ui.view !== 'project' || !S.data.project) return
       if (modalStack.length) return
       if (e.defaultPrevented) return
       if (!shortcutInScope(e)) return
@@ -34,8 +34,8 @@
       }
       if (mod && !e.altKey && !e.shiftKey && key === 'j') {
         e.preventDefault()
-        if (!S.selectedChapterId) { toast('先在大纲选择一个章节', 'warn'); return }
-        startGenerate(S.selectedChapterId, { mode: 'draft', instruction: S.aiInstruction || '' })
+        if (!S.ui.selectedChapterId) { toast('先在大纲选择一个章节', 'warn'); return }
+        startGenerate(S.ui.selectedChapterId, { mode: 'draft', instruction: S.transient.aiInstruction || '' })
         return
       }
       // ⌘K 在 DSH 宿主里被「搜索会话」占用，文献选择改用 ⇧⌘K；⌘K 仍保留给不拦截它的宿主。

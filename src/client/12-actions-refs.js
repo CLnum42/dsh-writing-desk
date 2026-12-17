@@ -56,7 +56,7 @@
     }
 
     function openRefModal(refKey) {
-      const ref = S.refs.find(r => r.key === refKey)
+      const ref = S.data.refs.find(r => r.key === refKey)
       if (!ref) return
       const authors = (ref.creators || []).map(c => (c.lastName && c.firstName ? `${c.lastName} ${c.firstName}` : c.lastName || c.name || c.firstName || '')).filter(Boolean).join('; ')
       const row = (k, v) => (v ? h('div', { class: 'row' }, h('span', { class: 'k' }, k), String(v)) : null)
@@ -84,13 +84,13 @@
 
     /** Insert [[cite:KEY]] at the draft caret (falls back to the end of the chapter). */
     function insertCitation(key) {
-      const hit = findChapter(S.outline, S.selectedChapterId)
+      const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
       if (!hit) { toast('请先选择一个章节', 'warn'); return }
       const chapter = hit.node
       const ta = document.querySelector('.wd-draft')
       const cur = String(chapter.draft || '')
       const focused = ta && document.activeElement === ta
-      const pos = focused ? ta.selectionStart : (S.caret && S.caret.chapterId === chapter.id ? S.caret.start : cur.length)
+      const pos = focused ? ta.selectionStart : (S.transient.caret && S.transient.caret.chapterId === chapter.id ? S.transient.caret.start : cur.length)
       const marker = `[[cite:${key}]]`
       chapter.draft = cur.slice(0, pos) + marker + cur.slice(pos)
       let addedToPool = false
@@ -105,20 +105,20 @@
       if (ta2) {
         ta2.focus()
         ta2.setSelectionRange(caret, caret)
-        S.caret = { chapterId: chapter.id, start: caret, end: caret }
+        S.transient.caret = { chapterId: chapter.id, start: caret, end: caret }
       }
       toast(addedToPool ? '已插入引用，并加入本章可引文献' : '已插入引用')
     }
 
     async function syncRefsFromZotero() {
-      if (!S.project || S._syncingRefs) return
-      S._syncingRefs = true
+      if (!S.data.project || S.transient._syncingRefs) return
+      S.transient._syncingRefs = true
       toast('正在同步 Zotero 文献…')
       try {
-        const r = await api(`/projects/${S.project.id}/sync`, { method: 'POST', body: {} })
-        S.refs = r.refs || []
-        S.project.lastSyncAt = r.lastSyncAt
+        const r = await api(`/projects/${S.data.project.id}/sync`, { method: 'POST', body: {} })
+        S.data.refs = r.refs || []
+        S.data.project.lastSyncAt = r.lastSyncAt
         render()
         toast(`已同步 ${r.count} 条文献`)
-      } catch (e) { toast('同步失败：' + e.message, 'err') } finally { S._syncingRefs = false }
+      } catch (e) { toast('同步失败：' + e.message, 'err') } finally { S.transient._syncingRefs = false }
     }

@@ -5,7 +5,7 @@
       if (kind === 'file') return kindLabel(it.kind)
       const src = it.source
       if (src && src.itemKey) {
-        const ref = S.refs.find(r => r.key === src.itemKey)
+        const ref = S.data.refs.find(r => r.key === src.itemKey)
         return (ref && ref.title) || `条目 ${src.itemKey}`
       }
       return '本地笔记'
@@ -28,13 +28,13 @@
     }
 
     function openLinksModal(kind) {
-      const hit = findChapter(S.outline, S.selectedChapterId)
+      const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
       if (!hit) return
       const chapter = hit.node
       const isNote = kind === 'note'
       const key = isNote ? 'noteIds' : 'fileIds'
       const selected = new Set(chapter[key] || [])
-      const items = isNote ? S.notes : S.files
+      const items = isNote ? S.data.notes : S.data.files
       const expanded = new Set()
       let closed = false
 
@@ -134,7 +134,7 @@
     }
 
     function openRefPickerModal() {
-      const hit = findChapter(S.outline, S.selectedChapterId)
+      const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
       if (!hit) return
       const chapter = hit.node
       const selected = new Set(chapter.refKeys || [])
@@ -144,16 +144,16 @@
       const textOf = r => `${r.title || ''} ${(r.creators || []).map(c => `${c.lastName || ''} ${c.firstName || ''} ${c.name || ''}`).join(' ')} ${r.date || ''} ${r.publication || ''} ${r.key}`.toLowerCase()
       const shown = () => {
         const q = filter.value.trim().toLowerCase()
-        return S.refs.filter(r => !q || textOf(r).includes(q))
+        return S.data.refs.filter(r => !q || textOf(r).includes(q))
       }
-      const updateCount = () => { countEl.textContent = selected.size ? `已限定 ${selected.size} 篇` : `未限定（全部 ${S.refs.length} 篇）` }
+      const updateCount = () => { countEl.textContent = selected.size ? `已限定 ${selected.size} 篇` : `未限定（全部 ${S.data.refs.length} 篇）` }
       const cited = citedKeysOf(chapter)
       const renderList = () => {
         listEl.innerHTML = ''
         const list = shown()
         updateCount()
         if (!list.length) {
-          listEl.appendChild(h('div', { class: 'wd-empty' }, S.refs.length ? '没有匹配的文献' : '项目文献池为空。可在「资料库 · 文献」中点击「同步」。'))
+          listEl.appendChild(h('div', { class: 'wd-empty' }, S.data.refs.length ? '没有匹配的文献' : '项目文献池为空。可在「资料库 · 文献」中点击「同步」。'))
           return
         }
         for (const r of list) {
@@ -205,16 +205,16 @@
 
     /** 资料库批量操作：把选中的笔记 / 资料关联到章节（可多选章节，只增不删）。 */
     function openSendToChapterModal(kind) {
-      if (!S.project) return
+      if (!S.data.project) return
       const isNote = kind === 'note'
-      const ids = [...(isNote ? S.noteSel : S.fileSel)]
+      const ids = [...(isNote ? S.transient.noteSel : S.transient.fileSel)]
       if (!ids.length) return
       const key = isNote ? 'noteIds' : 'fileIds'
-      const flat = flatten(S.outline)
+      const flat = flatten(S.data.outline)
       if (!flat.length) { toast('还没有章节，先在大纲里建立章节', 'warn'); return }
       const selected = new Set()
       // 默认勾选当前章节：搜索 → 勾选 → 发送到章节… → 回车，四步就能挂上。
-      if (S.selectedChapterId && flat.some(x => x.node.id === S.selectedChapterId)) selected.add(S.selectedChapterId)
+      if (S.ui.selectedChapterId && flat.some(x => x.node.id === S.ui.selectedChapterId)) selected.add(S.ui.selectedChapterId)
       const countEl = h('span', { class: 'wd-faint', style: { fontSize: '11.5px', whiteSpace: 'nowrap' } })
       let okBtn = null
       const listEl = h('div', { class: 'wd-pick-list wd-scroll' })
@@ -262,7 +262,7 @@
               chapters++
             }
             if (!chapters) { toast('没有选择章节', 'warn'); return }
-            if (isNote) S.noteSel.clear(); else S.fileSel.clear()
+            if (isNote) S.transient.noteSel.clear(); else S.transient.fileSel.clear()
             scheduleSave()
             closeModal(true)
             render()
@@ -276,9 +276,9 @@
 
     /** 资料库批量删除：逐条走现有删除接口（服务端会把章节里的关联一并解除）。 */
     async function batchDeleteMaterials(kind) {
-      if (!S.project) return
+      if (!S.data.project) return
       const isNote = kind === 'note'
-      const ids = [...(isNote ? S.noteSel : S.fileSel)]
+      const ids = [...(isNote ? S.transient.noteSel : S.transient.fileSel)]
       if (!ids.length) return
       const label = isNote ? '笔记' : '资料'
       const ok = await confirmDialog({ title: `删除${label}`, message: `确定删除选中的 ${ids.length} 条${label}吗？关联它们的章节会自动解除关联。`, confirmText: '删除', danger: true })
@@ -289,21 +289,21 @@
       let lastError = ''
       for (const id of ids) {
         try {
-          const r = await api(`/projects/${S.project.id}/${isNote ? 'notes' : 'files'}/${id}`, { method: 'DELETE' })
+          const r = await api(`/projects/${S.data.project.id}/${isNote ? 'notes' : 'files'}/${id}`, { method: 'DELETE' })
           if (isNote) {
-            S.notes = S.notes.filter(n => n.id !== id)
-            delete S.noteFull[id]
+            S.data.notes = S.data.notes.filter(n => n.id !== id)
+            delete S.cache.noteFull[id]
           } else {
-            S.files = S.files.filter(f => f.id !== id)
-            delete S.fileText[id]
+            S.data.files = S.data.files.filter(f => f.id !== id)
+            delete S.cache.fileText[id]
           }
-          if (r && Array.isArray(r.chapters)) S.outline = r.chapters
-          if (r && typeof r.revision === 'number') S.outlineRevision = r.revision
+          if (r && Array.isArray(r.chapters)) S.data.outline = r.chapters
+          if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
           done++
         } catch (e) { failed++; lastError = e && e.message ? e.message : String(e) }
       }
-      if (isNote) S.noteSel.clear(); else S.fileSel.clear()
-      if (S.matPreview && ids.includes(S.matPreview.id)) S.matPreview = null
+      if (isNote) S.transient.noteSel.clear(); else S.transient.fileSel.clear()
+      if (S.transient.matPreview && ids.includes(S.transient.matPreview.id)) S.transient.matPreview = null
       render()
       if (failed) toast(`已删除 ${done} 条，${failed} 条失败（${lastError}）`, 'warn')
       else toast(`已删除 ${done} 条${label}（原数据已备份到项目 .trash 目录）`)

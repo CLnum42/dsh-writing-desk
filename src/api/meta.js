@@ -107,24 +107,28 @@ export function createMetaHandlers(shared) {
     },
 
     async patchProject(id, body) {
-      const project = mustProject(id)
-      if (typeof body.name === 'string' && body.name.trim()) project.name = body.name.trim()
-      if (body.citationStyle === 'apa' || body.citationStyle === 'gb7714') project.citationStyle = body.citationStyle
-      if (body.includeSubcollections !== undefined) {
-        project.zotero = { ...project.zotero, includeSubcollections: Boolean(body.includeSubcollections) }
-      }
-      if (body.model === null) project.model = null
-      else if (body.model && body.model.provider && body.model.model) {
-        project.model = { provider: String(body.model.provider), model: String(body.model.model) }
-      }
-      store.saveProject(project)
-      return { project, stats: projectStats(project) }
+      return store.withProject(id, async () => {
+        const project = mustProject(id)
+        if (typeof body.name === 'string' && body.name.trim()) project.name = body.name.trim()
+        if (body.citationStyle === 'apa' || body.citationStyle === 'gb7714') project.citationStyle = body.citationStyle
+        if (body.includeSubcollections !== undefined) {
+          project.zotero = { ...project.zotero, includeSubcollections: Boolean(body.includeSubcollections) }
+        }
+        if (body.model === null) project.model = null
+        else if (body.model && body.model.provider && body.model.model) {
+          project.model = { provider: String(body.model.provider), model: String(body.model.model) }
+        }
+        store.saveProject(project)
+        return { project, stats: projectStats(project) }
+      })
     },
 
     async deleteProject(id) {
-      mustProject(id)
-      store.deleteProject(id)
-      return { ok: true }
+      return store.withProject(id, async () => {
+        mustProject(id)
+        store.deleteProject(id)
+        return { ok: true }
+      })
     },
 
     async projectRefs(id) {

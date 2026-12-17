@@ -4,9 +4,9 @@
  *
  * Only tools needed by 写作台 are wrapped; raw `callTool` stays available.
  */
+import { config } from './config.js'
 
-export const DEFAULT_ZOTERO_MCP_URL =
-  process.env.WRITING_DESK_ZOTERO_MCP || 'http://127.0.0.1:23120/mcp'
+export const DEFAULT_ZOTERO_MCP_URL = config.zoteroMcpUrl
 
 const REQUEST_TIMEOUT_MS = 60000
 const PING_TIMEOUT_MS = 2500

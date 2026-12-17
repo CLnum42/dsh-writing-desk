@@ -35,32 +35,39 @@ rsync -a --delete ./ ~/.dsh/profiles/desktop/node_modules/dsh-writing-desk/
 ## 开发与测试
 
 ```bash
-node scripts/build-client.mjs                            # 由 src/client/*.js 生成 client.js bundle
+node scripts/build-client.mjs                            # 由 src/shared/*.js + src/client/*.js 生成 client.js bundle
+node scripts/client-state-test.mjs                       # 客户端状态 S 的分组约束（data / ui / transient / cache）
+node scripts/client-save-queue-test.mjs                  # 保存队列：串行、防抖、失败重试、409 冲突两条分支、切换项目
 node scripts/client-outline-test.mjs                     # 章节树定位 / 重排的纯 Node 回归测试
 node scripts/client-phase4-test.mjs                      # 导出范围、范围内引用检查、历史版本筛选 / 比对选择的纯 Node 回归测试
-WRITING_DESK_DISABLE_OPEN=1 node scripts/host-test.mjs   # 真实 Zotero MCP + 模拟 LLM 的 HTTP 全流程冒烟测试（含流式上传、Range、打开路由、范围导出、批注导入进度与取消、回收站恢复）
+WRITING_DESK_DISABLE_OPEN=1 node scripts/host-test.mjs   # 真实 Zotero MCP + 模拟 LLM 的 HTTP 全流程冒烟测试（含流式上传、Range、打开路由、范围导出、批注导入进度与取消、回收站恢复、快照去重与保留、写队列）
+npm test                                                 # 构建后依次运行以上全部测试
 ```
 
 ## 开发约定（接手开发请先读）
 
 - **仓库与分支**：远程 `https://github.com/CLnum42/dsh-writing-desk`（私有），主分支 `main`；改动完成并测试通过后提交推送。
-- **不要直接编辑 `client.js`**：它由 `src/client/*.js` 生成；改客户端请改 `src/client/` 下对应模块，再运行 `node scripts/build-client.mjs`。
+- **不要直接编辑 `client.js`**：它由 `src/shared/*.js` + `src/client/*.js` 生成；改客户端请改 `src/client/` 下对应模块，再运行 `node scripts/build-client.mjs`。
 - **客户端模块共用一个闭包**：`src/client/*.js` 拼接后同处一个函数作用域，模块级的 `const / let / function` 不要用全局对象的名字（`CSS`、`JSON`、`document`、`window`…），否则会遮蔽全局对象——曾因样式常量叫 `CSS` 遮蔽了 `CSS.escape`，导致导出弹窗勾选后刷新中断、摘要冻结。样式常量现名 `STYLE_SHEET`。
 - **面板偏好只记用户显式操作**：窄窗口的自动收起只改运行时状态，不写 localStorage；`saveUiPrefs()` 写的是 `panePrefs`（用户显式开关），所以切标签页、关引导条等任何保存都不会把自动收起固化。
-- **后端模块边界**：`index.js` 只做装配；新接口加到 `src/api/` 对应领域模块，并在 `src/router.js` 路由表登记；写项目数据一律走 `store.withProject(id, fn)` 串行队列并调用 `store` 的读写方法，不要绕过存储层直写 JSON。
+- **后端模块边界**：`index.js` 只做装配；新接口加到 `src/api/` 对应领域模块，并在 `src/router.js` 路由表登记（第 4 列写调用约定：`json` 缺省 / `raw` / `stream` / `export`，`dispatch` 只按约定分支）；写项目数据一律走 `store.withProject(id, fn)` 串行队列并调用 `store` 的读写方法，不要绕过存储层直写 JSON——**读改写必须入队**，耗时的外部调用（LLM、Zotero、导出）放在队列外。
+- **服务端与客户端共用的纯函数放 `src/shared/`**（如 `outline-core.js` 的 `countWords` / `flattenOutline` / `findChapter`）：服务端 `import`，构建脚本拼进 `client.js`；不要在两边各写一份。
+- **客户端状态分四组**：`S.data`（服务端数据）/ `S.ui`（视图与偏好）/ `S.transient`（临时状态）/ `S.cache`（懒加载缓存）。新增字段必须放进其中一组并在这里登记，`scripts/client-state-test.mjs` 会检查：状态字面量与分组表一致、没有扁平的 `S.<字段>`、没有 `S[...]` 动态下标、没有访问不存在的字段。
+- **环境变量开关集中在 `src/config.js`**（Zotero MCP 地址、pdftotext 路径、两个 `WRITING_DESK_DISABLE_*` 测试开关）；不要在模块里散着读 `process.env`。
 - **保护真实用户数据**：`~/.dsh/writing-desk` 保存着用户的真实项目，开发/调试不要修改、删除或清空其中的项目、笔记、资料和回收站。自动化测试使用独立临时数据目录（`host-test.mjs` 使用 `/tmp/wd-test-data` 并在开始时清理）；手工验证可设置 `WRITING_DESK_DATA_DIR=/tmp/wd-dev-data`，或只创建临时项目并在结束后清理。
-- **测试前先构建**：改动客户端后先 `node scripts/build-client.mjs`，再跑 `WRITING_DESK_DISABLE_OPEN=1 node scripts/host-test.mjs`，应输出 `ALL OK`。测试依赖本机 Zotero MCP 运行；如需新的后端功能覆盖，请同步在 `scripts/host-test.mjs` 增加断言。
+- **测试前先构建**：改动客户端后先 `node scripts/build-client.mjs`，再跑 `npm test`（含 `WRITING_DESK_DISABLE_OPEN=1 node scripts/host-test.mjs`，应输出 `ALL OK`）。测试依赖本机 Zotero MCP 运行；如需新的后端功能覆盖，请同步在 `scripts/host-test.mjs` 增加断言。
 - **安装生效**：测试通过后 `rsync -a --delete ./ ~/.dsh/profiles/desktop/node_modules/dsh-writing-desk/`，并完全退出（应用菜单「退出 DeepSeek Harness」）再重启 DSH 验证；仅刷新页面或关闭窗口不会加载新代码。
 - **兼容性**：改动持久化格式时保持对旧数据的兼容或自动迁移（参考 `src/store.js` 中的 `schemaVersion` 与迁移逻辑）；接口错误响应尽量保留 `code`、`currentRevision` 等字段，避免破坏客户端对 409 冲突等情况的处理。
 
 ## 目录结构
 
 - `index.js`：精简后的宿主 Cordis 插件入口，只负责装配存储、Zotero 客户端、路由与注册 `/api/writing-desk`。
-- `src/router.js`：路由表与统一分发/错误处理。
+- `src/router.js`：模块级路由表（方法、路径正则、处理器、调用约定）与统一分发/错误处理。
 - `src/trash.js`：回收站服务（备份、列表、恢复、清空）。
 - `src/api/`：按领域拆分的接口处理器——`shared.js`、`meta.js`（健康检查/项目/文献同步）、`notes.js`、`files.js`、`outline.js`（大纲/生成/修订）、`versions.js`（版本/引用校验/导出）、`trash.js`。
-- `src/store.js`（本地存储与项目级写队列）、`src/util.js`、`src/http.js`、`src/open.js`（Zotero/默认应用打开与本地笔记同步）、`src/zotero-sync.js`、`src/versions.js`、`src/zotero.js`（MCP 客户端）、`src/outline.js`、`src/files.js`（docx/txt 解析）、`src/citations.js`、`src/docx.js`（DOCX 生成）、`src/llm.js`、`src/prompts.js`。
-- `src/client/`：客户端模块源码（01-常量与样式 … 18-回收站操作 … 22-插件入口）；`scripts/build-client.mjs` 按序号拼接为 `client.js`。请修改 `src/client/` 下的源文件后重新运行构建脚本，不要直接编辑生成的 `client.js`。
-- `scripts/`：`build-client.mjs`（拼接客户端模块）与测试脚本——`host-test.mjs`（HTTP 全流程）、`client-outline-test.mjs` 与 `client-phase4-test.mjs`（纯 Node 回归测试）。
+- `src/store.js`（本地存储与项目级写队列）、`src/util.js`、`src/http.js`、`src/config.js`（环境变量开关）、`src/sse.js`（SSE 样板：`openSse`）、`src/open.js`（Zotero/默认应用打开与本地笔记同步）、`src/zotero-sync.js`、`src/versions.js`（快照：内容未变则跳过、自动快照只留最近 20 个）、`src/zotero.js`（MCP 客户端）、`src/outline.js`、`src/files.js`（docx/txt 解析）、`src/citations.js`、`src/docx.js`（DOCX 生成）、`src/llm.js`、`src/prompts.js`。
+- `src/shared/`：服务端与客户端共用的纯函数（`outline-core.js`）；服务端 `import`，构建脚本拼进 `client.js`。
+- `src/client/`：客户端模块源码（01-常量、01a-样式表、02-DOM 工具、04-状态、06-保存队列 … 18-回收站操作 … 22-插件入口）；`scripts/build-client.mjs` 按序号拼接 `src/shared/*.js` + `src/client/*.js` 为 `client.js`。请修改 `src/client/` 下的源文件后重新运行构建脚本，不要直接编辑生成的 `client.js`。
+- `scripts/`：`build-client.mjs`（拼接客户端模块）、`shared-source.mjs`（共用纯函数源码转换）与测试脚本——`host-test.mjs`（HTTP 全流程）、`client-state-test.mjs`（状态分组约束）、`client-save-queue-test.mjs`（保存队列）、`client-outline-test.mjs` 与 `client-phase4-test.mjs`（纯 Node 回归测试）。
 - `client.js`：由 `src/client/*.js` 自动生成的浏览器入口（`window.__ModuleLoader__`），注册 `sidebar.panellist` 与 `main` 槽位。
 - `cordis.patch.yml`：向 profile 注入宿主插件行。

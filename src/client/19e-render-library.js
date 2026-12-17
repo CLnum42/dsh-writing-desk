@@ -10,18 +10,18 @@
     }
 
     function buildLibraryInner() {
-      const tabs = [['notes', '笔记', S.notes.length], ['files', '资料', S.files.length], ['refs', '文献', S.refs.length]]
+      const tabs = [['notes', '笔记', S.data.notes.length], ['files', '资料', S.data.files.length], ['refs', '文献', S.data.refs.length]]
       return [
         h('div', { class: 'wd-lib-nav' },
           tabs.map(([k, label, n]) => h('button', {
-            class: 'wd-lib-tab' + (S.libTab === k ? ' active' : ''),
-            onClick: () => { S.libTab = k; saveUiPrefs(); refreshRegion('lib') },
+            class: 'wd-lib-tab' + (S.ui.libTab === k ? ' active' : ''),
+            onClick: () => { S.ui.libTab = k; saveUiPrefs(); refreshRegion('lib') },
           }, label, h('span', { class: 'wd-lib-count' }, String(n)))),
           h('span', { class: 'grow' }),
           h('span', { class: 'wd-faint' }, '在这里整理、导入和管理材料；写作时在右侧「本章材料」按章节取用。'),
         ),
         h('div', { class: 'wd-lib-body' },
-          S.libTab === 'notes' ? renderNotesTab() : S.libTab === 'files' ? renderFilesTab() : renderRefsTab(),
+          S.ui.libTab === 'notes' ? renderNotesTab() : S.ui.libTab === 'files' ? renderFilesTab() : renderRefsTab(),
         ),
       ]
     }
@@ -35,7 +35,7 @@
 
     /** 批量操作条：只在有选中项时出现。 */
     function buildBatchBar(kind, rebuild) {
-      const sel = kind === 'note' ? S.noteSel : S.fileSel
+      const sel = kind === 'note' ? S.transient.noteSel : S.transient.fileSel
       if (!sel.size) return null
       const label = kind === 'note' ? '笔记' : '资料'
       return h('div', { class: 'wd-batchbar' },
@@ -50,7 +50,7 @@
     function usageBadges(kind, id) {
       const usage = usageOf(kind, id)
       if (!usage.length) return null
-      const inCurrent = usage.some(x => x.node.id === S.selectedChapterId)
+      const inCurrent = usage.some(x => x.node.id === S.ui.selectedChapterId)
       return [
         inCurrent ? h('span', { class: 'wd-badge wd-badge-ok', title: '已关联到当前章节' }, '本章') : null,
         h('span', { class: 'wd-badge', title: '已关联：' + usage.map(x => x.node.title || '未命名章节').join('、') }, `已用于 ${usage.length} 章`),
@@ -60,7 +60,7 @@
     /* —— 笔记 —— */
 
     function notePassesFilter(n, q) {
-      const k = S.noteKindFilter
+      const k = S.ui.noteKindFilter
       if (k === 'zotero-note' && n.kind !== 'zotero-note') return false
       if (k === 'zotero-annotation' && n.kind !== 'zotero-annotation') return false
       if (k === 'local' && (n.kind === 'zotero-note' || n.kind === 'zotero-annotation')) return false
@@ -71,20 +71,20 @@
 
     function sortedNotes(list) {
       const arr = [...list]
-      if (S.noteSort === 'title') arr.sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'zh'))
-      else if (S.noteSort === 'page') arr.sort((a, b) => ((Number(a.source && a.source.page) || 0) - (Number(b.source && b.source.page) || 0)) || String(a.title || '').localeCompare(String(b.title || ''), 'zh'))
+      if (S.ui.noteSort === 'title') arr.sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'zh'))
+      else if (S.ui.noteSort === 'page') arr.sort((a, b) => ((Number(a.source && a.source.page) || 0) - (Number(b.source && b.source.page) || 0)) || String(a.title || '').localeCompare(String(b.title || ''), 'zh'))
       else arr.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
       return arr
     }
 
     function renderNotesTab() {
-      const search = h('input', { class: 'wd-input', placeholder: '筛选笔记（标题 / 内容 / 标签）…', style: { flex: 1, minWidth: '110px' }, value: S.noteFilter, 'data-focus-key': 'filter-notes' })
-      const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['zotero-annotation', 'Zotero 批注'], ['local', '本地笔记'], ['unused', '未挂到章节']], S.noteKindFilter, '按类型筛选', v => { S.noteKindFilter = v; renderList() })
-      const sortSel = libSelect([['updated', '最近更新'], ['title', '标题'], ['page', '页码']], S.noteSort, '排序', v => { S.noteSort = v; renderList() })
-      const groupBtn = h('button', { class: 'wd-btn wd-btn-sm' + (S.noteGroup ? ' wd-btn-primary' : ''), title: '按来源文献分组折叠', onClick: () => { S.noteGroup = !S.noteGroup; renderList() } }, ic('book', 12), '分组')
+      const search = h('input', { class: 'wd-input', placeholder: '筛选笔记（标题 / 内容 / 标签）…', style: { flex: 1, minWidth: '110px' }, value: S.ui.noteFilter, 'data-focus-key': 'filter-notes' })
+      const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['zotero-annotation', 'Zotero 批注'], ['local', '本地笔记'], ['unused', '未挂到章节']], S.ui.noteKindFilter, '按类型筛选', v => { S.ui.noteKindFilter = v; renderList() })
+      const sortSel = libSelect([['updated', '最近更新'], ['title', '标题'], ['page', '页码']], S.ui.noteSort, '排序', v => { S.ui.noteSort = v; renderList() })
+      const groupBtn = h('button', { class: 'wd-btn wd-btn-sm' + (S.ui.noteGroup ? ' wd-btn-primary' : ''), title: '按来源文献分组折叠', onClick: () => { S.ui.noteGroup = !S.ui.noteGroup; renderList() } }, ic('book', 12), '分组')
       const barHost = h('div', { class: 'wd-batch-host' })
       const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-notes' })
-      const shown = () => sortedNotes(S.notes.filter(n => notePassesFilter(n, S.noteFilter.trim().toLowerCase())))
+      const shown = () => sortedNotes(S.data.notes.filter(n => notePassesFilter(n, S.ui.noteFilter.trim().toLowerCase())))
       const renderList = () => {
         const top = listEl.scrollTop
         listEl.innerHTML = ''
@@ -101,7 +101,7 @@
       }
       libListRefresh = renderList
       libBarRefresh = updateBar
-      search.addEventListener('input', () => { S.noteFilter = search.value; renderList() })
+      search.addEventListener('input', () => { S.ui.noteFilter = search.value; renderList() })
       renderList()
       return h('div', { class: 'wd-left-col', style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', position: 'relative' } },
         h('div', { class: 'wd-left-tools' },
@@ -118,8 +118,8 @@
     }
 
     function buildNoteItems(list) {
-      if (!list.length) return h('div', { class: 'wd-empty' }, S.notes.length ? '没有匹配的笔记。' : '还没有笔记。\n可以新建 Markdown 笔记，或从 Zotero 导入阅读笔记/批注。')
-      if (!S.noteGroup) return h('div', null, list.map(n => noteRow(n)))
+      if (!list.length) return h('div', { class: 'wd-empty' }, S.data.notes.length ? '没有匹配的笔记。' : '还没有笔记。\n可以新建 Markdown 笔记，或从 Zotero 导入阅读笔记/批注。')
+      if (!S.ui.noteGroup) return h('div', null, list.map(n => noteRow(n)))
       const groups = new Map()
       for (const n of list) {
         const g = materialGroupLabel('note', n)
@@ -133,27 +133,27 @@
     function syncGroupCb(label) {
       const g = noteGroupEls.get(label)
       if (!g) return
-      const sel = g.ids.filter(id => S.noteSel.has(id)).length
+      const sel = g.ids.filter(id => S.transient.noteSel.has(id)).length
       g.cb.checked = sel === g.ids.length
       g.cb.indeterminate = sel > 0 && sel < g.ids.length
     }
 
     function noteGroup(label, arr) {
-      const collapsed = !!S.noteCollapsed[label]
+      const collapsed = !!S.ui.noteCollapsed[label]
       const ids = arr.map(n => n.id)
-      const cb = h('input', { type: 'checkbox', checked: ids.every(id => S.noteSel.has(id)), title: '全选本组' })
+      const cb = h('input', { type: 'checkbox', checked: ids.every(id => S.transient.noteSel.has(id)), title: '全选本组' })
       noteGroupEls.set(label, { cb, ids })
-      cb.indeterminate = ids.some(id => S.noteSel.has(id)) && !cb.checked
+      cb.indeterminate = ids.some(id => S.transient.noteSel.has(id)) && !cb.checked
       cb.addEventListener('change', () => {
         cb.indeterminate = false
         for (const id of ids) {
-          if (cb.checked) S.noteSel.add(id); else S.noteSel.delete(id)
+          if (cb.checked) S.transient.noteSel.add(id); else S.transient.noteSel.delete(id)
           const el = noteRowEls.get(id)
           if (el) { el.cb.checked = cb.checked; el.row.classList.toggle('selected', cb.checked) }
         }
         if (libBarRefresh) libBarRefresh()
       })
-      const toggle = () => { S.noteCollapsed[label] = !collapsed; if (libListRefresh) libListRefresh() }
+      const toggle = () => { S.ui.noteCollapsed[label] = !collapsed; if (libListRefresh) libListRefresh() }
       return h('div', { class: 'wd-lib-group' },
         h('div', { class: 'wd-lib-grouphead' },
           h('button', { class: 'wd-node-caret', title: collapsed ? '展开' : '折叠', onClick: toggle }, ic(collapsed ? 'right' : 'down', 12)),
@@ -166,7 +166,7 @@
     }
 
     function noteRow(n) {
-      const selected = S.noteSel.has(n.id)
+      const selected = S.transient.noteSel.has(n.id)
       const cb = h('input', { type: 'checkbox', checked: selected, title: '选择' })
       cb.addEventListener('click', e => e.stopPropagation())
       const row = h('div', { class: 'wd-listitem wd-li-sel' + (selected ? ' selected' : ''), dataset: { noteId: n.id } },
@@ -188,7 +188,7 @@
       )
       noteRowEls.set(n.id, { cb, row })
       cb.addEventListener('change', () => {
-        if (cb.checked) S.noteSel.add(n.id); else S.noteSel.delete(n.id)
+        if (cb.checked) S.transient.noteSel.add(n.id); else S.transient.noteSel.delete(n.id)
         row.classList.toggle('selected', cb.checked)
         syncGroupCb(materialGroupLabel('note', n))
         if (libBarRefresh) libBarRefresh()
@@ -205,20 +205,20 @@
 
     function sortedFiles(list) {
       const arr = [...list]
-      if (S.fileSort === 'size') arr.sort((a, b) => (Number(b.size) || 0) - (Number(a.size) || 0))
-      else if (S.fileSort === 'updated') arr.sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')))
+      if (S.ui.fileSort === 'size') arr.sort((a, b) => (Number(b.size) || 0) - (Number(a.size) || 0))
+      else if (S.ui.fileSort === 'updated') arr.sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')))
       else arr.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'zh'))
       return arr
     }
 
     function renderFilesTab() {
-      const search = h('input', { class: 'wd-input', placeholder: '筛选资料（文件名 / 路径）…', style: { flex: 1, minWidth: '90px' }, value: S.fileFilter, 'data-focus-key': 'filter-files' })
-      const sortSel = libSelect([['name', '按名称'], ['size', '按大小'], ['updated', '最近更新']], S.fileSort, '排序', v => { S.fileSort = v; renderList() })
+      const search = h('input', { class: 'wd-input', placeholder: '筛选资料（文件名 / 路径）…', style: { flex: 1, minWidth: '90px' }, value: S.ui.fileFilter, 'data-focus-key': 'filter-files' })
+      const sortSel = libSelect([['name', '按名称'], ['size', '按大小'], ['updated', '最近更新']], S.ui.fileSort, '排序', v => { S.ui.fileSort = v; renderList() })
       const barHost = h('div', { class: 'wd-batch-host' })
       const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-files' })
       const shown = () => {
-        const q = S.fileFilter.trim().toLowerCase()
-        return sortedFiles(S.files.filter(f => !q || `${f.name} ${f.relPath || ''}`.toLowerCase().includes(q)))
+        const q = S.ui.fileFilter.trim().toLowerCase()
+        return sortedFiles(S.data.files.filter(f => !q || `${f.name} ${f.relPath || ''}`.toLowerCase().includes(q)))
       }
       const renderList = () => {
         const top = listEl.scrollTop
@@ -234,9 +234,9 @@
       }
       libListRefresh = renderList
       libBarRefresh = updateBar
-      search.addEventListener('input', () => { S.fileFilter = search.value; renderList() })
+      search.addEventListener('input', () => { S.ui.fileFilter = search.value; renderList() })
       renderList()
-      const p = S.importProgress
+      const p = S.transient.importProgress
       const bar = p
         ? h('div', { class: 'wd-import-bar' },
             h('span', null, p.cancelling ? `正在取消…（已完成 ${p.done}/${p.total}）` : `正在导入 ${p.done}/${p.total}：${p.name || ''}`),
@@ -259,8 +259,8 @@
         h('div', { class: 'wd-left-tools', style: { flexWrap: 'wrap' } },
           search,
           sortSel,
-          h('button', { class: 'wd-btn wd-btn-sm', onClick: () => pickFiles(false), title: '上传一个或多个文件（Word/PDF/文本/图片/音频/视频）', disabled: S._importingFiles }, ic('upload', 13), '上传文件'),
-          h('button', { class: 'wd-btn wd-btn-sm', onClick: () => pickFiles(true), title: '导入整个文件夹（含子文件夹）作为资料/数据来源', disabled: S._importingFiles }, ic('folder', 13), '导入文件夹'),
+          h('button', { class: 'wd-btn wd-btn-sm', onClick: () => pickFiles(false), title: '上传一个或多个文件（Word/PDF/文本/图片/音频/视频）', disabled: S.transient._importingFiles }, ic('upload', 13), '上传文件'),
+          h('button', { class: 'wd-btn wd-btn-sm', onClick: () => pickFiles(true), title: '导入整个文件夹（含子文件夹）作为资料/数据来源', disabled: S.transient._importingFiles }, ic('folder', 13), '导入文件夹'),
         ),
         bar,
         barHost,
@@ -272,10 +272,10 @@
 
     function buildFileItems(list) {
       if (!list.length) {
-        return h('div', { class: 'wd-empty' }, S.files.length ? '没有匹配的资料。' : '还没有本地资料。\n支持 Word / PDF / 纯文本 / Markdown / 图片 / 音频 / 视频等本地文件和整个文件夹：\n可点击「上传文件」「导入文件夹」，或直接把文件拖到这里。')
+        return h('div', { class: 'wd-empty' }, S.data.files.length ? '没有匹配的资料。' : '还没有本地资料。\n支持 Word / PDF / 纯文本 / Markdown / 图片 / 音频 / 视频等本地文件和整个文件夹：\n可点击「上传文件」「导入文件夹」，或直接把文件拖到这里。')
       }
       return list.map(f => {
-        const selected = S.fileSel.has(f.id)
+        const selected = S.transient.fileSel.has(f.id)
         const cb = h('input', { type: 'checkbox', checked: selected, title: '选择' })
         cb.addEventListener('click', e => e.stopPropagation())
         const row = h('div', { class: 'wd-listitem wd-li-sel' + (selected ? ' selected' : ''), dataset: { fileId: f.id } },
@@ -293,7 +293,7 @@
           ),
         )
         cb.addEventListener('change', () => {
-          if (cb.checked) S.fileSel.add(f.id); else S.fileSel.delete(f.id)
+          if (cb.checked) S.transient.fileSel.add(f.id); else S.transient.fileSel.delete(f.id)
           row.classList.toggle('selected', cb.checked)
           if (libBarRefresh) libBarRefresh()
         })
@@ -304,9 +304,9 @@
     /* —— 文献 —— */
 
     function renderRefsTab() {
-      const search = h('input', { class: 'wd-input', placeholder: '筛选文献（标题 / 作者 / 年份 / 类型 / 键）…', style: { flex: 1, minWidth: '110px' }, value: S.refFilter, 'data-focus-key': 'filter-refs' })
-      const sortSel = libSelect([['year', '年份（新→旧）'], ['yearAsc', '年份（旧→新）'], ['title', '标题']], S.refSort, '排序', v => { S.refSort = v; renderList() })
-      const syncLbl = h('span', { class: 'wd-faint', style: { fontSize: '11.5px', whiteSpace: 'nowrap' } }, S.project && S.project.lastSyncAt ? `同步于 ${fmtTime(S.project.lastSyncAt)}` : '尚未同步')
+      const search = h('input', { class: 'wd-input', placeholder: '筛选文献（标题 / 作者 / 年份 / 类型 / 键）…', style: { flex: 1, minWidth: '110px' }, value: S.ui.refFilter, 'data-focus-key': 'filter-refs' })
+      const sortSel = libSelect([['year', '年份（新→旧）'], ['yearAsc', '年份（旧→新）'], ['title', '标题']], S.ui.refSort, '排序', v => { S.ui.refSort = v; renderList() })
+      const syncLbl = h('span', { class: 'wd-faint', style: { fontSize: '11.5px', whiteSpace: 'nowrap' } }, S.data.project && S.data.project.lastSyncAt ? `同步于 ${fmtTime(S.data.project.lastSyncAt)}` : '尚未同步')
       const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-refs' })
       const renderList = () => {
         const top = listEl.scrollTop
@@ -316,7 +316,7 @@
       }
       libListRefresh = renderList
       libBarRefresh = null
-      search.addEventListener('input', () => { S.refFilter = search.value; renderList() })
+      search.addEventListener('input', () => { S.ui.refFilter = search.value; renderList() })
       renderList()
       return h('div', { class: 'wd-left-col', style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } },
         h('div', { class: 'wd-left-tools' },
@@ -330,23 +330,23 @@
     }
 
     function buildRefItems() {
-      const q = S.refFilter.trim().toLowerCase()
+      const q = S.ui.refFilter.trim().toLowerCase()
       const workers = (r) => (r.creators || []).map(c => c.lastName || c.name || c.firstName || '').filter(Boolean)
-      const hit = findChapter(S.outline, S.selectedChapterId)
+      const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
       const chapterKeys = new Set(hit ? (hit.node.refKeys || []) : [])
       const cited = hit ? citedKeysOf(hit.node) : new Set()
-      const list = S.refs.filter(r => {
+      const list = S.data.refs.filter(r => {
         if (!q) return true
         return `${r.title} ${workers(r).join(' ')} ${r.date} ${r.publication} ${r.key} ${refTypeLabel(r.itemType)}`.toLowerCase().includes(q)
       })
       list.sort((a, b) => {
-        if (S.refSort === 'title') return String(a.title || '').localeCompare(String(b.title || ''), 'zh')
+        if (S.ui.refSort === 'title') return String(a.title || '').localeCompare(String(b.title || ''), 'zh')
         const ya = refYear(a), yb = refYear(b)
-        return S.refSort === 'yearAsc' ? ya - yb : yb - ya
+        return S.ui.refSort === 'yearAsc' ? ya - yb : yb - ya
       })
       if (!list.length) {
-        return h('div', { class: 'wd-empty' }, S.refs.length ? '没有匹配的文献。' : S.project && S.project.zotero?.collectionKey
-          ? `Zotero 集合中还没有文献。\n在 Zotero 中给集合「${S.project.name}」添加文献后，点击「同步」。`
+        return h('div', { class: 'wd-empty' }, S.data.refs.length ? '没有匹配的文献。' : S.data.project && S.data.project.zotero?.collectionKey
+          ? `Zotero 集合中还没有文献。\n在 Zotero 中给集合「${S.data.project.name}」添加文献后，点击「同步」。`
           : '暂无文献。')
       }
       return list.map(r => h('div', { class: 'wd-listitem', onClick: () => openRefModal(r.key) },

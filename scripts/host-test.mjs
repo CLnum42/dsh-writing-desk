@@ -464,5 +464,71 @@ console.log('selectChapters unit ok')
 fs.rmSync(unitDir, { recursive: true, force: true })
 console.log('zotero import unit ok')
 
+// 架构评审回归：共用纯函数、快照去重与保留、写队列
+{
+  const { createStore } = await import('../src/store.js')
+  const { createSnapshot, AUTO_SNAPSHOT_KEEP, isAutoSnapshot } = await import('../src/versions.js')
+  const { findChapter, flattenOutline, countWords } = await import('../src/outline.js')
+  const archDir = '/tmp/wd-test-data-arch'
+  fs.rmSync(archDir, { recursive: true, force: true })
+  const archStore = createStore(archDir)
+  const archPid = 'p_arch'
+  const archNow = new Date().toISOString()
+  archStore.createProject({ id: archPid, name: '架构回归', createdAt: archNow, updatedAt: archNow })
+  const mkChapters = (n, draft) => Array.from({ length: n }, (_, i) => ({ id: `c${i}`, title: `第 ${i} 章`, requirement: '', targetWords: 0, draft: `${draft} ${i}`, noteIds: [], fileIds: [], refKeys: [], children: [] }))
+
+  // 服务端与客户端共用的纯函数（src/shared/outline-core.js）
+  const tree = [{ id: 'a', title: 'A', draft: '汉字两个', children: [{ id: 'a1', title: 'A1', draft: '', children: [] }] }]
+  const hit = findChapter(tree, 'a1')
+  if (!hit || hit.depth !== 1 || hit.index !== 0 || hit.parent.id !== 'a' || hit.siblings !== tree[0].children) throw new Error('findChapter: 子章节应返回 depth=1 / index=0 / parent / siblings')
+  if (findChapter(tree, 'zzz') !== null) throw new Error('findChapter: 找不到应返回 null')
+  if (flattenOutline(tree).map(x => x.node.id).join(',') !== 'a,a1') throw new Error('flattenOutline 顺序错误')
+  if (flattenOutline(null).length !== 0) throw new Error('flattenOutline(null) 应返回空数组')
+  if (countWords('汉字两个 [[cite:X]] word') !== 5) throw new Error('countWords 结果不符：' + countWords('汉字两个 [[cite:X]] word'))
+  if (countWords(undefined) !== 0) throw new Error('countWords(undefined) 应为 0')
+
+  // 快照去重：自动快照内容未变则跳过，手动快照照建
+  archStore.saveOutline(archPid, mkChapters(2, '初稿'))
+  const s1 = createSnapshot(archStore, archPid, { reason: 'before-generate' })
+  const s2 = createSnapshot(archStore, archPid, { reason: 'before-revise' })
+  if (s2.skipped !== true || s2.id !== s1.id) throw new Error('内容未变时自动快照应跳过并复用最新快照')
+  if (archStore.getVersionIndex(archPid).length !== 1) throw new Error('被跳过的快照不应进索引')
+  const m1 = createSnapshot(archStore, archPid, { label: '手动', reason: 'manual' })
+  if (m1.skipped || m1.id === s1.id || archStore.getVersionIndex(archPid).length !== 2) throw new Error('手动快照内容没变也应新建')
+  archStore.saveOutline(archPid, mkChapters(2, '改稿'))
+  const s3 = createSnapshot(archStore, archPid, { reason: 'before-generate' })
+  if (s3.skipped || archStore.getVersionIndex(archPid).length !== 3) throw new Error('内容变化后自动快照应新建')
+
+  // 自动快照只留最近 N 个，快照文件同步删除；手动快照不动
+  for (let i = 0; i < AUTO_SNAPSHOT_KEEP + 5; i++) {
+    archStore.saveOutline(archPid, mkChapters(2, `第 ${i} 版`))
+    createSnapshot(archStore, archPid, { reason: 'before-generate' })
+  }
+  const archIndex = archStore.getVersionIndex(archPid)
+  const autos = archIndex.filter(isAutoSnapshot)
+  const manuals = archIndex.filter(v => !isAutoSnapshot(v))
+  if (autos.length !== AUTO_SNAPSHOT_KEEP) throw new Error(`自动快照应保留 ${AUTO_SNAPSHOT_KEEP} 个，实际 ${autos.length}`)
+  if (manuals.length !== 1) throw new Error('手动快照不应被裁剪')
+  const snapFiles = fs.readdirSync(`${archDir}/projects/${archPid}/versions`)
+  if (snapFiles.length !== archIndex.length) throw new Error(`快照文件数（${snapFiles.length}）应与索引条数（${archIndex.length}）一致`)
+  if (!archStore.getVersionSnapshot(archPid, archIndex[0].id).contentHash) throw new Error('快照应带 contentHash')
+  fs.rmSync(archDir, { recursive: true, force: true })
+  console.log('shared fns / snapshot dedupe / retention ok', autos.length, manuals.length)
+}
+
+// 写队列：并发的改名与保存大纲都要落盘（不能互相覆盖 project.json）
+{
+  const before = await J('GET', `/projects/${pid}/outline`)
+  const [, put] = await Promise.all([
+    J('PATCH', `/projects/${pid}`, { name: '并发改名' }),
+    J('PUT', `/projects/${pid}/outline`, { chapters: before.chapters, baseRevision: before.revision }),
+  ])
+  if (put.revision !== before.revision + 1) throw new Error('并发保存大纲应把 revision 加 1')
+  const after = await J('GET', `/projects/${pid}`)
+  if (after.project.name !== '并发改名') throw new Error('并发改名丢失：' + after.project.name)
+  if (after.project.outlineRevision !== before.revision + 1) throw new Error(`并发后 revision 应为 ${before.revision + 1}，实际 ${after.project.outlineRevision}`)
+  console.log('write queue ok', after.project.name, after.project.outlineRevision)
+}
+
 server.close()
 console.log('ALL OK')

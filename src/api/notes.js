@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { genId } from '../store.js'
 import { HttpError } from '../http.js'
+import { openSse } from '../sse.js'
 import { str, stripOutlineField } from '../util.js'
 import { importZoteroNotes, looksTruncated } from '../zotero-sync.js'
 import { prepareLocalNote, runOpenCommand, zoteroRefUrl } from '../open.js'
@@ -115,27 +116,13 @@ export function createNoteHandlers(shared) {
     async importZoteroNotes(req, res, id, body) {
       const project = mustProject(id)
       if (!body || body.stream !== true) return importZoteroNotes(store, zotero, project, body || {})
-      let aborted = false
-      // 注意：请求体读完后 req.destroyed 会变成 true，不能拿它当断开信号；只看响应端是否提前关闭
-      const markAborted = () => { if (!res.writableEnded) aborted = true }
-      req.on('aborted', markAborted)
-      res.on('close', markAborted)
-      res.writeHead(200, {
-        'content-type': 'text/event-stream; charset=utf-8',
-        'cache-control': 'no-cache, no-transform',
-        connection: 'keep-alive',
-        'x-accel-buffering': 'no',
-      })
-      const send = obj => {
-        if (res.writableEnded || res.destroyed) return
-        res.write(`data: ${JSON.stringify(obj)}\n\n`)
-      }
+      const sse = openSse(req, res)
       const result = await importZoteroNotes(store, zotero, project, body, {
-        onProgress: p => send({ type: 'progress', done: p.done, total: p.total, key: p.key, title: p.title }),
-        isAborted: () => aborted || res.destroyed,
+        onProgress: p => sse.send({ type: 'progress', done: p.done, total: p.total, key: p.key, title: p.title }),
+        isAborted: () => sse.isAborted(),
       })
-      send({ type: 'done', added: result.added, updated: result.updated, skipped: result.skipped, cancelled: result.cancelled === true })
-      if (!res.writableEnded && !res.destroyed) res.end()
+      sse.send({ type: 'done', added: result.added, updated: result.updated, skipped: result.skipped, cancelled: result.cancelled === true })
+      sse.close()
       return undefined
     },
 

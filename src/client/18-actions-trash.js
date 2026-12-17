@@ -33,14 +33,14 @@
           })
           const label = type === 'project' ? `项目「${item.name}」` : type === 'note' ? `笔记「${item.title}」` : `资料「${item.name}」`
           toast(`已恢复${label}`)
-          if (type !== 'project' && S.project && item.projectId === S.project.id) {
+          if (type !== 'project' && S.data.project && item.projectId === S.data.project.id) {
             if (type === 'note') {
               const r = await api(`/projects/${item.projectId}/notes?summary=1`)
-              S.notes = r.notes || []
-              S.noteFull = {}
+              S.data.notes = r.notes || []
+              S.cache.noteFull = {}
             } else if (type === 'file') {
               const r = await api(`/projects/${item.projectId}/files`)
-              S.files = r.files || []
+              S.data.files = r.files || []
             }
             render()
           }

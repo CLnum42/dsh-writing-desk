@@ -24,9 +24,11 @@ export function createVersionHandlers(shared) {
     },
 
     async createVersion(id, body) {
-      mustProject(id)
-      const entry = createSnapshot(store, id, { label: body.label, reason: body.reason || 'manual' })
-      return { version: entry, versions: store.getVersionIndex(id) }
+      return store.withProject(id, async () => {
+        mustProject(id)
+        const entry = createSnapshot(store, id, { label: body.label, reason: body.reason || 'manual' })
+        return { version: entry, versions: store.getVersionIndex(id) }
+      })
     },
 
     async getVersion(id, vid) {
@@ -60,7 +62,7 @@ export function createVersionHandlers(shared) {
       return { issues: collectIssues(chapters, refs), refCount: refs.length }
     },
 
-    async exportProject(req, res, id, body) {
+    async exportProject(id, body, res) {
       const project = mustProject(id)
       const allChapters = store.getOutline(id)
       const refs = store.getRefs(id)

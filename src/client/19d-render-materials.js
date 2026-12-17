@@ -1,10 +1,10 @@
     /* ───────────────────────── render: chapter materials (right pane) ───────────────────────── */
 
     function chapterMaterials(chapter) {
-      const notes = (chapter.noteIds || []).map(id => S.notes.find(n => n.id === id)).filter(Boolean)
-      const files = (chapter.fileIds || []).map(id => S.files.find(f => f.id === id)).filter(Boolean)
+      const notes = (chapter.noteIds || []).map(id => S.data.notes.find(n => n.id === id)).filter(Boolean)
+      const files = (chapter.fileIds || []).map(id => S.data.files.find(f => f.id === id)).filter(Boolean)
       const refKeys = chapter.refKeys || []
-      const refs = refKeys.map(k => S.refs.find(r => r.key === k)).filter(Boolean)
+      const refs = refKeys.map(k => S.data.refs.find(r => r.key === k)).filter(Boolean)
       return { notes, files, refs, refLimited: refKeys.length > 0 }
     }
 
@@ -22,24 +22,24 @@
       if (!hit) return
       const key = kind === 'note' ? 'noteIds' : kind === 'file' ? 'fileIds' : 'refKeys'
       hit.node[key] = (hit.node[key] || []).filter(x => x !== id)
-      if (S.matPreview && S.matPreview.id === id) S.matPreview = null
+      if (S.transient.matPreview && S.transient.matPreview.id === id) S.transient.matPreview = null
       scheduleSave()
       render()
     }
 
     function toggleMatPreview(kind, id) {
-      if (S.matPreview && S.matPreview.kind === kind && S.matPreview.id === id) {
-        S.matPreview = null
+      if (S.transient.matPreview && S.transient.matPreview.kind === kind && S.transient.matPreview.id === id) {
+        S.transient.matPreview = null
         refreshRegion('materials')
         return
       }
-      S.matPreview = { kind, id }
+      S.transient.matPreview = { kind, id }
       if (kind === 'file') loadFileText(id)
       if (kind === 'note') {
-        const n = S.notes.find(x => x.id === id)
+        const n = S.data.notes.find(x => x.id === id)
         if (n && n.content === undefined) {
           ensureNoteFull(id).then(note => {
-            if (note && S.matPreview && S.matPreview.kind === 'note' && S.matPreview.id === id) refreshRegion('materials')
+            if (note && S.transient.matPreview && S.transient.matPreview.kind === 'note' && S.transient.matPreview.id === id) refreshRegion('materials')
           })
         }
       }
@@ -47,13 +47,13 @@
     }
 
     async function loadFileText(fileId) {
-      if (!S.project || S.fileText[fileId] !== undefined) return
-      S.fileText[fileId] = null // loading
+      if (!S.data.project || S.cache.fileText[fileId] !== undefined) return
+      S.cache.fileText[fileId] = null // loading
       try {
-        const r = await api(`/projects/${S.project.id}/files/${fileId}/text`)
-        S.fileText[fileId] = r.text || ''
-      } catch { S.fileText[fileId] = '' }
-      if (S.matPreview && S.matPreview.kind === 'file' && S.matPreview.id === fileId) refreshRegion('materials')
+        const r = await api(`/projects/${S.data.project.id}/files/${fileId}/text`)
+        S.cache.fileText[fileId] = r.text || ''
+      } catch { S.cache.fileText[fileId] = '' }
+      if (S.transient.matPreview && S.transient.matPreview.kind === 'file' && S.transient.matPreview.id === fileId) refreshRegion('materials')
     }
 
     function matDetail(kind, it) {
@@ -65,7 +65,7 @@
         actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openNoteModal(it.id) }, '打开编辑'))
         if (it.source) actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openExternal('note', it.id) }, ic('external', 12), '在 Zotero 中打开'))
       } else if (kind === 'file') {
-        const t = S.fileText[id]
+        const t = S.cache.fileText[id]
         body = h('div', { class: 'wd-mat-text' }, t === null || t === undefined ? '正在读取…' : (t.trim() ? t.slice(0, 1200) : '（没有可提取的文字）'))
         actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openFileModal(it.id) }, '打开预览'))
         actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openExternal('file', it.id) }, ic('external', 12), '用默认应用打开'))
@@ -86,7 +86,7 @@
 
     function matItem(kind, it) {
       const id = kind === 'ref' ? it.key : it.id
-      const expanded = !!(S.matPreview && S.matPreview.kind === kind && S.matPreview.id === id)
+      const expanded = !!(S.transient.matPreview && S.transient.matPreview.kind === kind && S.transient.matPreview.id === id)
       const title = kind === 'note' ? (it.title || '未命名笔记') : kind === 'file' ? it.name : (it.title || it.key)
       const sub = kind === 'note' ? noteKindLabel(it) + (isNoteTruncated(it) ? ' · 内容异常' : '')
         : kind === 'file' ? `${kindLabel(it.kind)} · ${fmtSize(it.size)}`
@@ -108,9 +108,9 @@
     }
 
     function matGroup(title, count, items, kind, emptyNode) {
-      const open = S.matOpen[kind] !== false
+      const open = S.ui.matOpen[kind] !== false
       return h('div', { class: 'wd-mat-group' },
-        h('button', { class: 'wd-mat-grouphead', onClick: () => { S.matOpen[kind] = !open; refreshRegion('materials') } },
+        h('button', { class: 'wd-mat-grouphead', onClick: () => { S.ui.matOpen[kind] = !open; refreshRegion('materials') } },
           ic(open ? 'down' : 'right', 12),
           h('span', null, title),
           h('span', { class: 'wd-mat-count' }, String(count)),
@@ -132,11 +132,11 @@
         matGroup('资料', m.files.length, m.files, 'file',
           h('div', { class: 'wd-mat-empty' }, '这一节还没有关联资料。',
             h('button', { class: 'wd-linkbtn', onClick: () => openLinksModal('file') }, '添加资料'))),
-        matGroup('可引文献', m.refLimited ? m.refs.length : S.refs.length, m.refs, 'ref',
+        matGroup('可引文献', m.refLimited ? m.refs.length : S.data.refs.length, m.refs, 'ref',
           m.refLimited
             ? h('div', { class: 'wd-mat-empty' }, '已限定范围，但所选文献不在当前文献池中。',
                 h('button', { class: 'wd-linkbtn', onClick: () => openRefPickerModal() }, '重新选择'))
-            : h('div', { class: 'wd-mat-empty' }, `未限定：本章可引用文献池全部 ${S.refs.length} 篇。`,
+            : h('div', { class: 'wd-mat-empty' }, `未限定：本章可引用文献池全部 ${S.data.refs.length} 篇。`,
                 h('button', { class: 'wd-linkbtn', onClick: () => openRefPickerModal() }, '限定范围'))),
       ]
     }

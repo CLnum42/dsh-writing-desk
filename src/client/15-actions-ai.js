@@ -2,10 +2,10 @@
 
     function updatePreviewText() {
       const el = els.previewText
-      if (!el || !S.preview) return
-      el.textContent = S.preview.text || ''
+      if (!el || !S.transient.preview) return
+      el.textContent = S.transient.preview.text || ''
       el.parentElement.scrollTop = el.parentElement.scrollHeight
-      if (els.previewCount) els.previewCount.textContent = `${countWords(S.preview.text)} 字`
+      if (els.previewCount) els.previewCount.textContent = `${countWords(S.transient.preview.text)} 字`
     }
 
     function previewLabel(p) {
@@ -21,9 +21,9 @@
     }
 
     async function startGenerate(chapterId, opts = {}) {
-      if (!S.project || !requireModel()) return null
-      if (S.preview && S.preview.streaming) { toast('已有生成任务正在进行，请稍候或先停止', 'warn'); return null }
-      const hit = findChapter(S.outline, chapterId)
+      if (!S.data.project || !requireModel()) return null
+      if (S.transient.preview && S.transient.preview.streaming) { toast('已有生成任务正在进行，请稍候或先停止', 'warn'); return null }
+      const hit = findChapter(S.data.outline, chapterId)
       if (!hit) return null
       const mode = opts.mode === 'continue' ? 'continue' : 'draft'
       const hasDraft = String(hit.node.draft || '').trim().length > 0
@@ -32,127 +32,127 @@
         const ok = await confirmDialog({ title: 'AI 生成本节初稿', message: `本章已有 ${countWords(hit.node.draft)} 字草稿。\n生成的内容会先显示在预览区，不会直接覆盖现有草稿；确认后可以选择「替换本章 / 插入到光标 / 追加到末尾 / 另存为新章节」。`, confirmText: '开始生成' })
         if (!ok) return null
       }
-      const prev = opts.regenerate ? snapshotPrev(S.preview) : null
-      S.preview = { kind: 'generate', mode, chapterId, chapterTitle: hit.node.title, text: '', streaming: true, error: null, issues: [], wordCount: 0, instruction: opts.instruction || '', prev, showPrev: false, final: null }
-      S.abort = new AbortController()
+      const prev = opts.regenerate ? snapshotPrev(S.transient.preview) : null
+      S.transient.preview = { kind: 'generate', mode, chapterId, chapterTitle: hit.node.title, text: '', streaming: true, error: null, issues: [], wordCount: 0, instruction: opts.instruction || '', prev, showPrev: false, final: null }
+      S.transient.abort = new AbortController()
       render()
       try {
-        await postSse(`/projects/${S.project.id}/chapters/${chapterId}/generate`, {
-          provider: S.model.provider, model: S.model.model, mode, instruction: opts.instruction || '',
-        }, S.abort.signal, evt => {
-          if (!S.preview) return
+        await postSse(`/projects/${S.data.project.id}/chapters/${chapterId}/generate`, {
+          provider: S.ui.model.provider, model: S.ui.model.model, mode, instruction: opts.instruction || '',
+        }, S.transient.abort.signal, evt => {
+          if (!S.transient.preview) return
           if (evt.type === 'delta') {
-            S.preview.text += evt.text || ''
+            S.transient.preview.text += evt.text || ''
             updatePreviewText()
           } else if (evt.type === 'done') {
-            S.preview.final = evt
+            S.transient.preview.final = evt
           } else if (evt.type === 'error') {
             throw new Error(evt.message || '模型生成失败')
           }
         })
-        if (!S.preview) return null
-        S.preview.streaming = false
-        const final = S.preview.final
+        if (!S.transient.preview) return null
+        S.transient.preview.streaming = false
+        const final = S.transient.preview.final
         if (final) {
-          S.preview.text = final.text ?? S.preview.text
-          S.preview.issues = final.issues || []
-          S.preview.wordCount = final.wordCount ?? countWords(S.preview.text)
+          S.transient.preview.text = final.text ?? S.transient.preview.text
+          S.transient.preview.issues = final.issues || []
+          S.transient.preview.wordCount = final.wordCount ?? countWords(S.transient.preview.text)
         }
-        S.preview.final = null
+        S.transient.preview.final = null
         render()
-        return S.preview.text || ''
+        return S.transient.preview.text || ''
       } catch (e) {
-        if (!S.preview) return null
-        S.preview.streaming = false
-        S.preview.final = null
+        if (!S.transient.preview) return null
+        S.transient.preview.streaming = false
+        S.transient.preview.final = null
         if (e && e.name === 'AbortError') {
-          S.preview.aborted = true
+          S.transient.preview.aborted = true
           render()
-          return S.preview.text || ''
+          return S.transient.preview.text || ''
         }
-        S.preview.error = e?.message || String(e)
+        S.transient.preview.error = e?.message || String(e)
         render()
         return null
       } finally {
-        S.abort = null
+        S.transient.abort = null
       }
     }
 
     function stopGeneration() {
-      if (S.run) S.run.running = false
-      if (S.abort) {
-        try { S.abort.abort() } catch { /* ignore */ }
+      if (S.transient.run) S.transient.run.running = false
+      if (S.transient.abort) {
+        try { S.transient.abort.abort() } catch { /* ignore */ }
       }
     }
 
     /** mode: 'revise'（按「AI 指示」修改选段）| 'polish'（默认润色指令，不需要指示） */
     async function reviseSelection(mode = 'revise', opts = {}) {
-      if (!S.project || !requireModel()) return
-      if (S.preview && S.preview.streaming) { toast('请等待当前生成完成', 'warn'); return }
-      const sel = opts.sel || S.sel
-      if (!sel || sel.chapterId !== S.selectedChapterId || !sel.text || !sel.text.trim()) {
+      if (!S.data.project || !requireModel()) return
+      if (S.transient.preview && S.transient.preview.streaming) { toast('请等待当前生成完成', 'warn'); return }
+      const sel = opts.sel || S.transient.sel
+      if (!sel || sel.chapterId !== S.ui.selectedChapterId || !sel.text || !sel.text.trim()) {
         toast('请先在草稿中选中要修改的文字', 'warn')
         return
       }
-      const instruction = mode === 'polish' ? '' : String(S.aiInstruction || '').trim()
+      const instruction = mode === 'polish' ? '' : String(S.transient.aiInstruction || '').trim()
       if (mode !== 'polish' && !instruction) {
         toast('请在「AI 指示」里填写修改要求，或直接点「润色选中」', 'warn')
         const inp = document.querySelector('.wd-ai-instruction')
         if (inp) inp.focus()
         return
       }
-      const hit = findChapter(S.outline, sel.chapterId)
+      const hit = findChapter(S.data.outline, sel.chapterId)
       if (!hit) return
-      const prev = opts.regenerate ? snapshotPrev(S.preview) : null
-      S.preview = {
+      const prev = opts.regenerate ? snapshotPrev(S.transient.preview) : null
+      S.transient.preview = {
         kind: 'revise', mode, chapterId: sel.chapterId, chapterTitle: hit.node.title,
         streaming: true, error: null, text: '',
         selection: sel.text, start: sel.start, end: sel.end, draftAtRequest: sel.draft, instruction, prev, showPrev: false, final: null,
       }
       render()
-      S.abort = new AbortController()
+      S.transient.abort = new AbortController()
       try {
-        await postSse(`/projects/${S.project.id}/revise`, {
-          provider: S.model.provider, model: S.model.model,
+        await postSse(`/projects/${S.data.project.id}/revise`, {
+          provider: S.ui.model.provider, model: S.ui.model.model,
           selection: sel.text, instruction,
           chapterTitle: hit.node.title,
           contextBefore: sel.draft.slice(Math.max(0, sel.start - 400), sel.start),
           contextAfter: sel.draft.slice(sel.end, sel.end + 200),
           stream: true,
-        }, S.abort.signal, evt => {
-          if (!S.preview) return
+        }, S.transient.abort.signal, evt => {
+          if (!S.transient.preview) return
           if (evt.type === 'delta') {
-            S.preview.text += evt.text || ''
+            S.transient.preview.text += evt.text || ''
             updatePreviewText()
           } else if (evt.type === 'done') {
-            S.preview.final = evt
+            S.transient.preview.final = evt
           } else if (evt.type === 'error') {
             throw new Error(evt.message || '模型修订失败')
           }
         })
-        if (!S.preview) return
-        S.preview.streaming = false
-        if (S.preview.final && typeof S.preview.final.text === 'string') S.preview.text = S.preview.final.text
-        S.preview.final = null
+        if (!S.transient.preview) return
+        S.transient.preview.streaming = false
+        if (S.transient.preview.final && typeof S.transient.preview.final.text === 'string') S.transient.preview.text = S.transient.preview.final.text
+        S.transient.preview.final = null
         render()
       } catch (e) {
-        if (!S.preview) return
-        S.preview.streaming = false
-        S.preview.final = null
+        if (!S.transient.preview) return
+        S.transient.preview.streaming = false
+        S.transient.preview.final = null
         if (e && e.name === 'AbortError') {
-          S.preview.aborted = true
+          S.transient.preview.aborted = true
         } else {
-          S.preview.error = e?.message || String(e)
+          S.transient.preview.error = e?.message || String(e)
         }
         render()
       } finally {
-        S.abort = null
+        S.transient.abort = null
       }
     }
 
     /** Re-run the last request, keeping its result for comparison. */
     function regeneratePreview() {
-      const p = S.preview
+      const p = S.transient.preview
       if (!p || p.streaming) return
       if (p.kind === 'generate') {
         startGenerate(p.chapterId, { mode: p.mode, instruction: p.instruction, regenerate: true })
@@ -166,12 +166,12 @@
      * how: 'replace'（生成/续写＝替换本章；修订＝替换选段）| 'insert'（插入到光标）| 'append'（追加到末尾）| 'newChapter'（另存为新章节）
      */
     async function applyPreview(how = 'replace') {
-      const p = S.preview
+      const p = S.transient.preview
       if (!p || p.streaming || !p.text) return
       const text = p.showPrev && p.prev ? p.prev.text : p.text
       if (!text) return
-      const hit = findChapter(S.outline, p.chapterId)
-      if (!hit) { toast('章节已不存在', 'err'); S.preview = null; render(); return }
+      const hit = findChapter(S.data.outline, p.chapterId)
+      if (!hit) { toast('章节已不存在', 'err'); S.transient.preview = null; render(); return }
       const node = hit.node
       const isRevise = p.kind === 'revise'
       try { await flushSave() } catch { /* ignore */ }
@@ -183,9 +183,9 @@
           const created = newChapter(`${node.title}（${suffix}）`)
           created.draft = text
           hit.siblings.splice(hit.index + 1, 0, created)
-          S.selectedChapterId = created.id
-          S.preview = null
-          S.sel = null
+          S.ui.selectedChapterId = created.id
+          S.transient.preview = null
+          S.transient.sel = null
           await saveOutlineNow()
           render()
           toast(`已另存为新章节「${created.title}」`)
@@ -194,7 +194,7 @@
         if (how === 'append') {
           node.draft = cur.trimEnd() ? `${cur.trimEnd()}\n\n${text}` : text
         } else if (how === 'insert') {
-          const pos = S.caret && S.caret.chapterId === node.id ? S.caret.start : cur.length
+          const pos = S.transient.caret && S.transient.caret.chapterId === node.id ? S.transient.caret.start : cur.length
           const before = cur.slice(0, pos)
           const after = cur.slice(pos)
           const sep1 = before && !before.endsWith('\n') ? '\n\n' : ''
@@ -202,8 +202,8 @@
           node.draft = before + sep1 + text + sep2 + after
         } else {
           if (hadContent || isRevise) {
-            const r = await api(`/projects/${S.project.id}/versions`, { method: 'POST', body: { reason: isRevise ? 'before-revise' : 'before-generate' } })
-            S.versions = r.versions || S.versions
+            const r = await api(`/projects/${S.data.project.id}/versions`, { method: 'POST', body: { reason: isRevise ? 'before-revise' : 'before-generate' } })
+            S.data.versions = r.versions || S.data.versions
           }
           if (isRevise) {
             let next = null
@@ -219,8 +219,8 @@
             node.draft = text
           }
         }
-        S.preview = null
-        S.sel = null
+        S.transient.preview = null
+        S.transient.sel = null
         await saveOutlineNow()
         render()
         toast(how === 'append' ? '已追加到本章末尾'
@@ -233,9 +233,9 @@
     }
 
     async function runFullDraft() {
-      if (!S.project || !requireModel()) return
-      if (S.run && S.run.running) return
-      const flat = flatten(S.outline)
+      if (!S.data.project || !requireModel()) return
+      if (S.transient.run && S.transient.run.running) return
+      const flat = flatten(S.data.outline)
       if (!flat.length) { toast('请先建立章节大纲', 'warn'); return }
       const todo = flat.filter(x => !String(x.node.draft || '').trim())
       if (!todo.length) { toast('所有章节都已有内容，已跳过（不会覆盖已有草稿）'); return }
@@ -247,35 +247,35 @@
       if (!ok) return
       try {
         await flushSave()
-        await api(`/projects/${S.project.id}/versions`, { method: 'POST', body: { reason: 'before-full-generate' } })
-        S.versions = (await api(`/projects/${S.project.id}/versions`)).versions || S.versions
+        await api(`/projects/${S.data.project.id}/versions`, { method: 'POST', body: { reason: 'before-full-generate' } })
+        S.data.versions = (await api(`/projects/${S.data.project.id}/versions`)).versions || S.data.versions
       } catch (e) { toast('创建版本快照失败：' + e.message, 'err'); return }
-      S.run = { running: true, index: 0, total: todo.length, currentId: null, title: '' }
+      S.transient.run = { running: true, index: 0, total: todo.length, currentId: null, title: '' }
       const note = progressToast({ title: `正在生成全文初稿 0/${todo.length}`, cancelLabel: '停止', onCancel: () => stopGeneration() })
       let failed = false
       let thrown = null
       try {
         for (let i = 0; i < todo.length; i++) {
-          if (!S.run || !S.run.running) break
+          if (!S.transient.run || !S.transient.run.running) break
           const target = todo[i].node
-          if (!findChapter(S.outline, target.id)) continue
-          S.run.index = i + 1
-          S.run.currentId = target.id
-          S.run.title = target.title
+          if (!findChapter(S.data.outline, target.id)) continue
+          S.transient.run.index = i + 1
+          S.transient.run.currentId = target.id
+          S.transient.run.title = target.title
           note.update(i, todo.length, `正在生成全文初稿 ${i + 1}/${todo.length}\n${target.title || '未命名章节'}`)
-          S.selectedChapterId = target.id
-          if (S.preview) S.preview = null
+          S.ui.selectedChapterId = target.id
+          if (S.transient.preview) S.transient.preview = null
           render()
           const text = await startGenerate(target.id)
-          if (!S.run || !S.run.running) break
+          if (!S.transient.run || !S.transient.run.running) break
           if (text && String(text).trim()) {
-            const hit = findChapter(S.outline, target.id)
+            const hit = findChapter(S.data.outline, target.id)
             if (hit && !String(hit.node.draft || '').trim()) {
               hit.node.draft = String(text).trim()
-              S.preview = null
+              S.transient.preview = null
               await saveOutlineNow()
             }
-          } else if (S.preview && S.preview.error) {
+          } else if (S.transient.preview && S.transient.preview.error) {
             failed = true
             break
           }
@@ -284,11 +284,11 @@
       } catch (e) {
         thrown = e
       }
-      const stopped = S.run && !S.run.running && !failed
-      S.run = null
-      if (S.preview && !S.preview.error) S.preview = null
+      const stopped = S.transient.run && !S.transient.run.running && !failed
+      S.transient.run = null
+      if (S.transient.preview && !S.transient.preview.error) S.transient.preview = null
       render()
       if (thrown) note.finish('生成出错，已停止：' + (thrown.message || String(thrown)), 'err')
-      else if (failed) note.finish('生成出错，已停止：' + (S.preview?.error || '未知错误'), 'err')
+      else if (failed) note.finish('生成出错，已停止：' + (S.transient.preview?.error || '未知错误'), 'err')
       else note.finish(stopped ? '已停止生成' : '全文初稿已生成')
     }

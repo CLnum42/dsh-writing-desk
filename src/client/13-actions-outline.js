@@ -1,44 +1,44 @@
     /* ───────────────────────── actions: outline ───────────────────────── */
 
     function addChapter(parentId = null) {
-      if (!S.project) return
+      if (!S.data.project) return
       const node = newChapter('新章节')
       if (parentId) {
-        const hit = findChapter(S.outline, parentId)
+        const hit = findChapter(S.data.outline, parentId)
         if (!hit) return
         hit.node.children = hit.node.children || []
         hit.node.children.push(node)
-        S.collapsed[parentId] = false
+        S.ui.collapsed[parentId] = false
       } else {
-        S.outline.push(node)
+        S.data.outline.push(node)
       }
-      S.selectedChapterId = node.id
-      S.preview = null
+      S.ui.selectedChapterId = node.id
+      S.transient.preview = null
       scheduleSave()
       render()
       setTimeout(() => { const inp = document.querySelector('.wd-chapter-title'); if (inp) { inp.focus(); inp.select() } }, 40)
     }
 
     function deleteChapter(chapterId) {
-      const hit = findChapter(S.outline, chapterId)
+      const hit = findChapter(S.data.outline, chapterId)
       if (!hit) return
       confirmDialog({ title: '删除章节', message: `确定删除章节「${hit.node.title}」${hit.node.children?.length ? `及其 ${hit.node.children.length} 个子章节` : ''}吗？\n（该操作会随自动保存生效；需要找回时可从历史版本恢复）`, confirmText: '删除', danger: true }).then(ok => {
         if (!ok) return
-        const again = findChapter(S.outline, chapterId)
+        const again = findChapter(S.data.outline, chapterId)
         if (!again) return
         again.siblings.splice(again.index, 1)
-        if (S.selectedChapterId === chapterId) {
-          const flat = flatten(S.outline)
-          S.selectedChapterId = flat.length ? flat[0].node.id : null
+        if (S.ui.selectedChapterId === chapterId) {
+          const flat = flatten(S.data.outline)
+          S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
         }
-        if (S.preview && S.preview.chapterId === chapterId) S.preview = null
+        if (S.transient.preview && S.transient.preview.chapterId === chapterId) S.transient.preview = null
         scheduleSave()
         render()
       })
     }
 
     function moveChapter(chapterId, dir) {
-      const hit = findChapter(S.outline, chapterId)
+      const hit = findChapter(S.data.outline, chapterId)
       if (!hit) return
       const j = hit.index + dir
       if (j < 0 || j >= hit.siblings.length) return
@@ -51,7 +51,7 @@
 
     /** id 是否等于 maybeChildId，或它位于 id 的子树里。 */
     function isDescendantOrSelf(id, maybeChildId) {
-      const hit = findChapter(S.outline, id)
+      const hit = findChapter(S.data.outline, id)
       if (!hit) return false
       if (id === maybeChildId) return true
       return flatten(hit.node.children || []).some(x => x.node.id === maybeChildId)
@@ -59,18 +59,18 @@
 
     /** 拖拽落点：before / after 放到目标同级，inside 放进目标成为最后一个子章节。 */
     function moveChapterTo(id, targetId, position) {
-      if (!S.project || !id || !targetId || id === targetId) return false
+      if (!S.data.project || !id || !targetId || id === targetId) return false
       if (isDescendantOrSelf(id, targetId)) { toast('不能把章节移到它自己的子章节里', 'warn'); return false }
-      const src = findChapter(S.outline, id)
-      if (!src || !findChapter(S.outline, targetId)) return false
+      const src = findChapter(S.data.outline, id)
+      if (!src || !findChapter(S.data.outline, targetId)) return false
       const node = src.node
       src.siblings.splice(src.index, 1)
-      const tgt = findChapter(S.outline, targetId)
+      const tgt = findChapter(S.data.outline, targetId)
       if (!tgt) return false
       if (position === 'inside') {
         tgt.node.children = tgt.node.children || []
         tgt.node.children.push(node)
-        S.collapsed[targetId] = false
+        S.ui.collapsed[targetId] = false
       } else {
         tgt.siblings.splice(position === 'before' ? tgt.index : tgt.index + 1, 0, node)
       }
@@ -82,13 +82,13 @@
     }
 
     function addSiblingChapter(chapterId) {
-      if (!S.project) return
-      const hit = findChapter(S.outline, chapterId)
+      if (!S.data.project) return
+      const hit = findChapter(S.data.outline, chapterId)
       if (!hit) return
       const node = newChapter('新章节')
       hit.siblings.splice(hit.index + 1, 0, node)
-      S.selectedChapterId = node.id
-      S.preview = null
+      S.ui.selectedChapterId = node.id
+      S.transient.preview = null
       scheduleSave()
       render()
       setTimeout(() => { const inp = document.querySelector('.wd-chapter-title'); if (inp) { inp.focus(); inp.select() } }, 40)
@@ -98,41 +98,41 @@
     function expandAncestors(chapterId) {
       const walk = (nodes, chain) => {
         for (const n of nodes || []) {
-          if (n.id === chapterId) { for (const a of chain) S.collapsed[a.id] = false; return true }
+          if (n.id === chapterId) { for (const a of chain) S.ui.collapsed[a.id] = false; return true }
           if (n.children && n.children.length && walk(n.children, [...chain, n])) return true
         }
         return false
       }
-      walk(S.outline, [])
+      walk(S.data.outline, [])
     }
 
     function selectChapter(chapterId, keepFocusInOutline = false) {
-      if (S.selectedChapterId === chapterId) return
-      S.selectedChapterId = chapterId
-      S.sel = null
-      S.preview = S.preview && S.preview.streaming ? S.preview : null
+      if (S.ui.selectedChapterId === chapterId) return
+      S.ui.selectedChapterId = chapterId
+      S.transient.sel = null
+      S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
       render()
       setTimeout(keepFocusInOutline ? focusOutlineRow : focusSelectedChapter, 20)
     }
 
     /** ⌥↑ / ⌥↓：按大纲顺序切换到上一章 / 下一章。 */
     function selectAdjacentChapter(dir, keepFocusInOutline = false) {
-      const flat = flatten(S.outline)
+      const flat = flatten(S.data.outline)
       if (!flat.length) return
-      const i = flat.findIndex(x => x.node.id === S.selectedChapterId)
+      const i = flat.findIndex(x => x.node.id === S.ui.selectedChapterId)
       const j = i < 0 ? 0 : Math.min(flat.length - 1, Math.max(0, i + dir))
       const id = flat[j].node.id
-      if (id === S.selectedChapterId) { if (keepFocusInOutline) focusOutlineRow(); return }
+      if (id === S.ui.selectedChapterId) { if (keepFocusInOutline) focusOutlineRow(); return }
       expandAncestors(id)
-      S.selectedChapterId = id
-      S.sel = null
-      S.preview = S.preview && S.preview.streaming ? S.preview : null
+      S.ui.selectedChapterId = id
+      S.transient.sel = null
+      S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
       render()
       setTimeout(keepFocusInOutline ? focusOutlineRow : focusSelectedChapter, 20)
     }
 
     function toggleChapterDone(chapterId) {
-      const hit = findChapter(S.outline, chapterId)
+      const hit = findChapter(S.data.outline, chapterId)
       if (!hit) return
       if (hit.node.done === true) delete hit.node.done
       else hit.node.done = true
@@ -146,7 +146,7 @@
       const ta = h('textarea', { class: 'wd-textarea', rows: 10, placeholder: '# 一级标题\n## 1.1 二级标题\n# 下一章…', style: { width: '100%' } })
       const modeSel = h('select', { class: 'wd-select' }, h('option', { value: 'replace' }, '替换现有大纲'), h('option', { value: 'append' }, '追加到现有大纲末尾'))
       const fileSel = h('select', { class: 'wd-select' }, h('option', { value: '' }, '（或选择已上传的资料文件）'))
-      for (const f of S.files) {
+      for (const f of S.data.files) {
         if (f.kind === 'docx' || f.kind === 'markdown' || f.kind === 'txt') fileSel.appendChild(h('option', { value: f.id }, f.name))
       }
       const status = h('div', { class: 'wd-form-hint' })
@@ -161,15 +161,15 @@
         okBtn.disabled = true
         try {
           if (!(await flushSave())) { status.textContent = '当前大纲尚未保存成功，请先处理保存问题'; status.className = 'wd-err-text'; okBtn.disabled = false; return }
-          body.baseRevision = S.outlineRevision
-          const r = await api(`/projects/${S.project.id}/outline/import`, { method: 'POST', body })
-          S.outline = r.chapters
-          if (typeof r.revision === 'number') S.outlineRevision = r.revision
+          body.baseRevision = S.data.outlineRevision
+          const r = await api(`/projects/${S.data.project.id}/outline/import`, { method: 'POST', body })
+          S.data.outline = r.chapters
+          if (typeof r.revision === 'number') S.data.outlineRevision = r.revision
           setSaveState('saved')
           closeModal(true)
-          if (!S.selectedChapterId || !findChapter(S.outline, S.selectedChapterId)) {
-            const flat = flatten(S.outline)
-            S.selectedChapterId = flat.length ? flat[0].node.id : null
+          if (!S.ui.selectedChapterId || !findChapter(S.data.outline, S.ui.selectedChapterId)) {
+            const flat = flatten(S.data.outline)
+            S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
           }
           render()
           toast(`已导入 ${r.imported} 个章节（标题按 # 层级生成）`)
@@ -191,7 +191,7 @@
     }
 
     async function aiSuggestOutline() {
-      if (!S.project) return
+      if (!S.data.project) return
       if (!requireModel()) return
       const instruction = await promptDialog({
         title: 'AI 建议大纲',
@@ -203,7 +203,7 @@
       if (instruction === null) return
       toast('AI 正在生成大纲建议…')
       try {
-        const r = await api(`/projects/${S.project.id}/outline/suggest`, { method: 'POST', body: { provider: S.model.provider, model: S.model.model, instruction } })
+        const r = await api(`/projects/${S.data.project.id}/outline/suggest`, { method: 'POST', body: { provider: S.ui.model.provider, model: S.ui.model.model, instruction } })
         openSuggestPreview(r.chapters)
       } catch (e) { toast('生成大纲建议失败：' + e.message, 'err') }
     }
@@ -229,9 +229,9 @@
           h('button', { class: 'wd-btn', onClick: () => closeModal() }, '放弃'),
           h('button', { class: 'wd-btn wd-btn-primary', onClick: () => {
             const next = modeSel.value === 'append' ? [...S.outline, ...chapters] : chapters
-            S.outline = next
-            const flat = flatten(S.outline)
-            if (!S.selectedChapterId || !findChapter(S.outline, S.selectedChapterId)) S.selectedChapterId = flat.length ? flat[0].node.id : null
+            S.data.outline = next
+            const flat = flatten(S.data.outline)
+            if (!S.ui.selectedChapterId || !findChapter(S.data.outline, S.ui.selectedChapterId)) S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
             scheduleSave()
             closeModal(true)
             render()

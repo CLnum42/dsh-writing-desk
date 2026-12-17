@@ -6,12 +6,12 @@
     function closeCitePicker() {
       if (pickerBlurTimer) { clearTimeout(pickerBlurTimer); pickerBlurTimer = null }
       if (pickerEl) { pickerEl.remove(); pickerEl = null }
-      S.picker = null
+      S.transient.picker = null
     }
 
     function pickerMatches(query) {
       const q = String(query || '').trim().toLowerCase()
-      const list = S.refs.filter(r => {
+      const list = S.data.refs.filter(r => {
         if (!q) return true
         const authors = (r.creators || []).map(c => `${c.lastName || ''} ${c.firstName || ''} ${c.name || ''}`).join(' ')
         return `${r.title || ''} ${authors} ${r.date || ''} ${r.key} ${r.publication || ''}`.toLowerCase().includes(q)
@@ -45,7 +45,7 @@
     }
 
     function drawCitePicker(ta) {
-      const p = S.picker
+      const p = S.transient.picker
       if (!p || !ta) return
       if (!pickerEl) {
         pickerEl = h('div', { class: 'wd-citepicker', role: 'listbox' })
@@ -58,7 +58,7 @@
         h('span', { class: 'wd-faint' }, '↑↓ 选择 · Enter 插入 · Esc 关闭'),
       ))
       if (!p.items.length) {
-        pickerEl.appendChild(h('div', { class: 'wd-cp-empty' }, S.refs.length ? '没有匹配的文献' : '项目文献池为空，请先到「资料库 · 文献」同步'))
+        pickerEl.appendChild(h('div', { class: 'wd-cp-empty' }, S.data.refs.length ? '没有匹配的文献' : '项目文献池为空，请先到「资料库 · 文献」同步'))
       } else {
         p.items.forEach((r, i) => {
           const authors = (r.creators || []).map(c => c.lastName || c.name || c.firstName || '').filter(Boolean).slice(0, 2).join(', ')
@@ -85,8 +85,8 @@
 
     /** Re-evaluate the unclosed [[ token before the caret: open, update or close the picker. */
     function updateCitePicker(ta) {
-      const chapterId = S.selectedChapterId
-      if (!ta || !chapterId || !S.project) { closeCitePicker(); return }
+      const chapterId = S.ui.selectedChapterId
+      if (!ta || !chapterId || !S.data.project) { closeCitePicker(); return }
       if (ta.selectionStart !== ta.selectionEnd) { closeCitePicker(); return }
       const pos = ta.selectionStart
       const before = ta.value.slice(0, pos)
@@ -100,20 +100,20 @@
       // Keys already typed after `cite:` are kept; the new pick is appended to them.
       const existing = hasPrefix ? parts.slice(0, -1).map(s => s.trim()).filter(Boolean) : []
       const items = pickerMatches(query)
-      const keepIndex = S.picker && S.picker.query === query ? Math.min(S.picker.index, Math.max(0, items.length - 1)) : 0
-      S.picker = { chapterId, tokenStart: pos - m[0].length, query, existing, items, index: keepIndex }
+      const keepIndex = S.transient.picker && S.transient.picker.query === query ? Math.min(S.transient.picker.index, Math.max(0, items.length - 1)) : 0
+      S.transient.picker = { chapterId, tokenStart: pos - m[0].length, query, existing, items, index: keepIndex }
       drawCitePicker(ta)
     }
 
     function pickCite(ta, ref) {
-      const p = S.picker
+      const p = S.transient.picker
       if (!p || !ref) return
       const keys = [...new Set([...p.existing, ref.key])]
       const marker = `[[cite:${keys.join(',')}]]`
       const pos = ta.selectionStart
       const next = ta.value.slice(0, p.tokenStart) + marker + ta.value.slice(pos)
       ta.value = next
-      const hit = findChapter(S.outline, p.chapterId)
+      const hit = findChapter(S.data.outline, p.chapterId)
       if (hit) {
         hit.node.draft = next
         const pool = Array.isArray(hit.node.refKeys) ? hit.node.refKeys : []
@@ -124,13 +124,13 @@
       closeCitePicker()
       ta.focus()
       ta.setSelectionRange(caret, caret)
-      S.caret = { chapterId: p.chapterId, start: caret, end: caret }
+      S.transient.caret = { chapterId: p.chapterId, start: caret, end: caret }
       refreshDraftMeta()
     }
 
     /** Keyboard handling while the picker is open; returns true when the key was consumed. */
     function citePickerKey(e, ta) {
-      const p = S.picker
+      const p = S.transient.picker
       if (!p) return false
       if (e.key === 'Escape') { e.preventDefault(); closeCitePicker(); return true }
       const n = p.items.length
@@ -152,11 +152,11 @@
 
     /** ⌘K：在正文光标处插入「[[」并立即唤起文献选择器（有选区时替换选区）。 */
     function openCitePickerAtCaret() {
-      if (!S.project) return
+      if (!S.data.project) return
       const ta = rootEl ? rootEl.querySelector('.wd-draft') : document.querySelector('.wd-draft')
-      const chapterId = S.selectedChapterId
+      const chapterId = S.ui.selectedChapterId
       if (!ta || !chapterId) { toast('先在大纲选择一个章节，并在正文里点一下', 'warn'); return }
-      const hit = findChapter(S.outline, chapterId)
+      const hit = findChapter(S.data.outline, chapterId)
       if (!hit) return
       const start = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length
       const end = typeof ta.selectionEnd === 'number' ? ta.selectionEnd : start
@@ -167,8 +167,8 @@
       const caret = start + 2
       ta.focus()
       ta.setSelectionRange(caret, caret)
-      S.caret = { chapterId, start: caret, end: caret }
-      S.sel = null
+      S.transient.caret = { chapterId, start: caret, end: caret }
+      S.transient.sel = null
       refreshDraftMeta()
       updateReviseBtn()
       updateCitePicker(ta)

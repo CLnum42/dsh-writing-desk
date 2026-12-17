@@ -1,15 +1,10 @@
 import { normalizeOutline, findChapter, countWords, totalWords, totalTarget, parseMarkdownHeadings } from '../outline.js'
 import { HttpError } from '../http.js'
+import { openSse } from '../sse.js'
 import { str } from '../util.js'
 import { streamText } from '../llm.js'
 import { buildChapterPrompt, buildRevisePrompt, buildOutlinePrompt, parseOutlineSuggestion } from '../prompts.js'
 import { collectIssues } from '../citations.js'
-
-/** Write one SSE frame; silently skips when the client already went away (stop / tab close). */
-function sseSend(res, obj) {
-  if (res.writableEnded || res.destroyed) return
-  res.write(`data: ${JSON.stringify(obj)}\n\n`)
-}
 
 export function createOutlineHandlers(shared) {
   const { ctx, store, mustProject } = shared
@@ -137,33 +132,23 @@ export function createOutlineHandlers(shared) {
         mode,
       })
 
-      const ac = new AbortController()
-      res.on('close', () => {
-        if (!res.writableEnded) ac.abort()
-      })
-      res.writeHead(200, {
-        'content-type': 'text/event-stream; charset=utf-8',
-        'cache-control': 'no-cache, no-transform',
-        connection: 'keep-alive',
-        'x-accel-buffering': 'no',
-      })
-      const send = obj => sseSend(res, obj)
-      send({ type: 'start', chapterId: cid, model: body.model || '', mode })
+      const sse = openSse(req, res)
+      sse.send({ type: 'start', chapterId: cid, model: body.model || '', mode })
       try {
         const text = await streamText(ctx, {
           provider: body.provider,
           model: body.model,
           system,
           prompt,
-          signal: ac.signal,
-          onDelta: delta => send({ type: 'delta', text: delta }),
+          signal: sse.signal,
+          onDelta: delta => sse.send({ type: 'delta', text: delta }),
         })
         const issues = collectIssues([{ ...found.node, draft: text, children: [] }], refs)
-        send({ type: 'done', text, wordCount: countWords(text), issues })
+        sse.send({ type: 'done', text, wordCount: countWords(text), issues })
       } catch (error) {
-        send({ type: 'error', message: error?.message || String(error) })
+        sse.send({ type: 'error', message: error?.message || String(error) })
       }
-      if (!res.writableEnded) res.end()
+      sse.close()
     },
 
     async revise(req, res, id, body) {
@@ -190,32 +175,23 @@ export function createOutlineHandlers(shared) {
         })
         return { text: text.trim() }
       }
-      const ac = new AbortController()
-      res.on('close', () => {
-        if (!res.writableEnded) ac.abort()
-      })
-      res.writeHead(200, {
-        'content-type': 'text/event-stream; charset=utf-8',
-        'cache-control': 'no-cache, no-transform',
-        connection: 'keep-alive',
-        'x-accel-buffering': 'no',
-      })
-      sseSend(res, { type: 'start' })
+      const sse = openSse(req, res)
+      sse.send({ type: 'start' })
       try {
         const text = await streamText(ctx, {
           provider: body.provider,
           model: body.model,
           system,
           prompt,
-          signal: ac.signal,
-          onDelta: delta => sseSend(res, { type: 'delta', text: delta }),
+          signal: sse.signal,
+          onDelta: delta => sse.send({ type: 'delta', text: delta }),
         })
-        sseSend(res, { type: 'done', text: text.trim() })
+        sse.send({ type: 'done', text: text.trim() })
       } catch (error) {
-        if (ac.signal.aborted) sseSend(res, { type: 'aborted' })
-        else sseSend(res, { type: 'error', message: error?.message || String(error) })
+        if (sse.signal.aborted) sse.send({ type: 'aborted' })
+        else sse.send({ type: 'error', message: error?.message || String(error) })
       }
-      if (!res.writableEnded && !res.destroyed) res.end()
+      sse.close()
     },
 
   }

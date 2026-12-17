@@ -1,18 +1,8 @@
 import { genId } from './store.js'
+import { countWords, flattenOutline, findChapter } from './shared/outline-core.js'
 
-const CJK_RE = /[\u3400-\u9fff\uf900-\ufaff]/g
-
-/** Count CJK characters + Latin/number word tokens, ignoring markdown noise and citation markers. */
-export function countWords(text) {
-  if (!text) return 0
-  const plain = String(text)
-    .replace(/\[\[cite:[^\]]*\]\]/g, ' ')
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/[#>*_`~]/g, ' ')
-  const cjk = (plain.match(CJK_RE) || []).length
-  const latin = (plain.replace(CJK_RE, ' ').match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g) || []).length
-  return cjk + latin
-}
+// 章节树的纯函数与客户端共用同一份实现（src/shared/outline-core.js），这里只做再导出，调用方不变。
+export { countWords, flattenOutline, findChapter }
 
 export function makeChapter(partial = {}) {
   return {
@@ -68,33 +58,6 @@ export function selectChapters(chapters, ids) {
   return walk(chapters)
 }
 
-/** Depth-first traversal in reading order. */
-export function flattenOutline(nodes, depth = 0, path = []) {
-  const result = []
-  if (!Array.isArray(nodes)) return result
-  for (const node of nodes) {
-    const here = [...path, node.title]
-    result.push({ node, depth, path: here })
-    if (node.children?.length) {
-      result.push(...flattenOutline(node.children, depth + 1, here))
-    }
-  }
-  return result
-}
-
-export function findChapter(nodes, id, parent = null, depth = 0) {
-  if (!Array.isArray(nodes)) return null
-  for (let i = 0; i < nodes.length; i++) {
-    const node = nodes[i]
-    if (node.id === id) return { node, parent, siblings: nodes, index: i, depth }
-    if (node.children?.length) {
-      const hit = findChapter(node.children, id, node, depth + 1)
-      if (hit) return hit
-    }
-  }
-  return null
-}
-
 export function totalWords(outline) {
   return flattenOutline(outline).reduce((sum, { node }) => sum + countWords(node.draft), 0)
 }
@@ -128,10 +91,4 @@ export function parseMarkdownHeadings(markdown) {
     stack.push({ level, node })
   }
   return root
-}
-
-/** Merge structure: keeps existing drafts of matched chapters (by title path) when `append` is false. */
-export function outlineForImport(parsed, { mode = 'replace', existing = [] } = {}) {
-  if (mode !== 'append') return parsed
-  return [...existing.map(n => ({ ...n, children: [...n.children] })), ...parsed]
 }

@@ -3,16 +3,16 @@
     let historyEsc = null
 
     function toggleHistory(open) {
-      const next = open === undefined ? !S.historyOpen : !!open
-      if (next === !!S.historyOpen) return
-      S.historyOpen = next
-      if (!next) S.versionPicks = []
+      const next = open === undefined ? !S.ui.historyOpen : !!open
+      if (next === !!S.ui.historyOpen) return
+      S.ui.historyOpen = next
+      if (!next) S.transient.versionPicks = []
       render()
       if (next) {
         if (!historyEsc) {
           // Esc 关闭抽屉（上面有弹窗时交给弹窗自己处理）
           historyEsc = e => {
-            if (e.key !== 'Escape' || !S.historyOpen || document.querySelector('.wd-overlay')) return
+            if (e.key !== 'Escape' || !S.ui.historyOpen || document.querySelector('.wd-overlay')) return
             e.stopPropagation()
             toggleHistory(false)
           }
@@ -32,24 +32,24 @@
     }
 
     function toggleVersionPick(id, on) {
-      const picks = (S.versionPicks || []).filter(x => x !== id)
+      const picks = (S.transient.versionPicks || []).filter(x => x !== id)
       if (on) {
         if (picks.length >= 2) toast('最多选两个版本进行比对', 'warn')
         else picks.push(id)
       }
-      S.versionPicks = picks
+      S.transient.versionPicks = picks
       render()
     }
 
     function comparePickedVersions() {
-      const metas = (S.versionPicks || []).map(id => S.versions.find(v => v.id === id)).filter(Boolean)
+      const metas = (S.transient.versionPicks || []).map(id => S.data.versions.find(v => v.id === id)).filter(Boolean)
       if (metas.length !== 2) return
       metas.sort((x, y) => new Date(x.createdAt) - new Date(y.createdAt))
       openVersionCompare(metas[0].id, metas[1].id)
     }
 
     function renderHistoryDrawer() {
-      if (!S.historyOpen || !S.project) return null
+      if (!S.ui.historyOpen || !S.data.project) return null
       return h('div', { class: 'wd-drawer-wrap', onMousedown: e => { if (e.target === e.currentTarget) toggleHistory(false) } },
         h('aside', { class: 'wd-drawer', role: 'dialog', 'aria-modal': 'true', 'aria-label': '历史版本' },
           h('div', { class: 'wd-drawer-head' },
@@ -63,17 +63,17 @@
     }
 
     function renderVersionsTab() {
-      const all = S.versions || []
+      const all = S.data.versions || []
       const manual = all.filter(v => !isAutoVersion(v))
       const auto = all.filter(isAutoVersion)
-      const filter = S.versionFilter || 'all'
+      const filter = S.ui.versionFilter || 'all'
       const list = filter === 'manual' ? manual : filter === 'auto' ? auto : all
-      const picks = (S.versionPicks || []).filter(id => all.some(v => v.id === id))
+      const picks = (S.transient.versionPicks || []).filter(id => all.some(v => v.id === id))
       const chip = (key, label, n) => h('button', {
         class: 'wd-seg-btn' + (filter === key ? ' on' : ''),
         type: 'button',
         'aria-pressed': String(filter === key),
-        onClick: () => { S.versionFilter = key; render() },
+        onClick: () => { S.ui.versionFilter = key; render() },
       }, `${label} ${n}`)
       return h('div', { class: 'wd-left-col', style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } },
         h('div', { class: 'wd-left-tools' },
@@ -85,7 +85,7 @@
           ? h('div', { class: 'wd-import-bar', style: { display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 10px' } },
               h('span', { style: { flex: 1 } }, picks.length === 2 ? '已选 2 个版本' : '再选一个版本进行比对'),
               picks.length === 2 ? h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', onClick: comparePickedVersions }, '互相比对') : null,
-              h('button', { class: 'wd-btn wd-btn-sm', onClick: () => { S.versionPicks = []; render() } }, '清除'),
+              h('button', { class: 'wd-btn wd-btn-sm', onClick: () => { S.transient.versionPicks = []; render() } }, '清除'),
             )
           : null,
         h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-versions' },

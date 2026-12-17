@@ -4,8 +4,8 @@
  * All UI is rendered as plain DOM inside one React host element, styled with DSH theme tokens
  * (with light fallbacks so the page stays readable in any scheme).
  *
- * AUTO-GENERATED from src/client/*.js via `node scripts/build-client.mjs`.
- * Edit the source modules under src/client/ instead of this bundle.
+ * AUTO-GENERATED from src/shared/*.js + src/client/*.js via `node scripts/build-client.mjs`.
+ * Edit the source modules under src/client/ and src/shared/ instead of this bundle.
  */
 window.__ModuleLoader__.load({
   id: 'dsh-writing-desk',
@@ -16,6 +16,61 @@ window.__ModuleLoader__.load({
 
     const inject = ['slots']
 
+
+/* ── shared/outline-core.js（服务端与客户端共用，勿在客户端另写一份） ── */
+// 服务端与客户端共用的章节树纯函数（无依赖、无副作用）。
+//   · 服务端：src/outline.js 从这里 import 并再导出，调用方不变。
+//   · 客户端：scripts/build-client.mjs 把本文件去掉 export 后拼进 client.js 的同一个闭包，
+//     所以这里的函数名在客户端就是闭包内的普通函数（countWords / flattenOutline / findChapter）。
+// 约束：不要 import 任何模块，不要使用 DOM / Node API，不要读写全局状态。
+// 改这里等于同时改服务端和客户端——这正是建这个目录的目的：同一语义只保留一份实现。
+
+const CJK_RE = /[\u3400-\u9fff\uf900-\ufaff]/g
+
+/** Count CJK characters + Latin/number word tokens, ignoring markdown noise and citation markers. */
+function countWords(text) {
+  if (!text) return 0
+  const plain = String(text)
+    .replace(/\[\[cite:[^\]]*\]\]/g, ' ')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/[#>*_`~]/g, ' ')
+  const cjk = (plain.match(CJK_RE) || []).length
+  const latin = (plain.replace(CJK_RE, ' ').match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g) || []).length
+  return cjk + latin
+}
+
+/** Depth-first traversal in reading order. */
+function flattenOutline(nodes, depth = 0, path = []) {
+  const result = []
+  if (!Array.isArray(nodes)) return result
+  for (const node of nodes) {
+    const here = [...path, node.title]
+    result.push({ node, depth, path: here })
+    if (node.children?.length) {
+      result.push(...flattenOutline(node.children, depth + 1, here))
+    }
+  }
+  return result
+}
+
+/**
+ * 在章节树里按 id 找节点。返回 { node, parent, siblings, index, depth }：
+ * siblings 是节点所在的那一层数组，index 是节点在 siblings 里的下标，depth 是层数（顶层为 0）。
+ * （index 必须用本层循环的 i；早先误用了形参默认值 -1，导致
+ *   新建同级 / 上移下移 / 拖拽 / 删除都作用在错误的章节上。）
+ */
+function findChapter(nodes, id, parent = null, depth = 0) {
+  if (!Array.isArray(nodes)) return null
+  for (let i = 0; i < nodes.length; i++) {
+    const node = nodes[i]
+    if (node.id === id) return { node, parent, siblings: nodes, index: i, depth }
+    if (node.children?.length) {
+      const hit = findChapter(node.children, id, node, depth + 1)
+      if (hit) return hit
+    }
+  }
+  return null
+}
 
     /* ───────────────────────── 常量与工具 ───────────────────────── */
 
@@ -55,6 +110,10 @@ window.__ModuleLoader__.load({
       pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/></svg>',
       link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.5 1.5"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5"/></svg>',
     }
+
+    /* 样式表（STYLE_SHEET）在 01a-styles.js */
+
+    /* ───────────────────────── 样式表 ───────────────────────── */
 
     /* 注意：不要把这个常量叫 CSS——所有模块共用一个闭包，会遮蔽全局 CSS 对象（CSS.escape 等）。 */
     const STYLE_SHEET = `
@@ -530,42 +589,10 @@ window.__ModuleLoader__.load({
       return `${(n / 1024 / 1024).toFixed(1)} MB`
     }
 
-    const CJK_RE = /[\u3400-\u9fff\uf900-\ufaff]/g
-    function countWords(text) {
-      if (!text) return 0
-      const plain = String(text).replace(/\[\[cite:[^\]]*\]\]/g, ' ').replace(/```[\s\S]*?```/g, ' ').replace(/[#>*_`~]/g, ' ')
-      const cjk = (plain.match(CJK_RE) || []).length
-      const latin = (plain.replace(CJK_RE, ' ').match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g) || []).length
-      return cjk + latin
-    }
-
-    function flatten(nodes, depth = 0, path = []) {
-      const out = []
-      for (const node of nodes || []) {
-        const here = [...path, node.title]
-        out.push({ node, depth, path: here })
-        if (node.children?.length) out.push(...flatten(node.children, depth + 1, here))
-      }
-      return out
-    }
-
-    /**
-     * 在章节树里按 id 找节点。返回 { node, parent, siblings, index }：
-     * siblings 是节点所在的那一层数组，index 是节点在 siblings 里的下标。
-     * （index 必须用本层循环的 i；早先误用了形参默认值 -1，导致
-     *   新建同级 / 上移下移 / 拖拽 / 删除都作用在错误的章节上。）
-     */
-    function findChapter(nodes, id, parent = null) {
-      for (let i = 0; i < (nodes || []).length; i++) {
-        const node = nodes[i]
-        if (node.id === id) return { node, parent, siblings: nodes, index: i }
-        if (node.children?.length) {
-          const hit = findChapter(node.children, id, node)
-          if (hit) return hit
-        }
-      }
-      return null
-    }
+    /* 章节树的纯函数 countWords / flattenOutline / findChapter 来自 src/shared/outline-core.js
+       （由 scripts/build-client.mjs 拼进同一个闭包），服务端用的是同一份实现。
+       客户端历史沿用的短名 flatten 在这里做别名，不再另写一份。 */
+    const flatten = flattenOutline
 
     function newChapter(title = '新章节') {
       return { id: 'c_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), title, requirement: '', targetWords: 0, draft: '', noteIds: [], fileIds: [], refKeys: [], children: [] }
@@ -581,26 +608,6 @@ window.__ModuleLoader__.load({
       return { key: 'draft', label: '草稿', cls: 'wd-badge-warn' }
     }
 
-    function parseMarkdownHeadings(markdown) {
-      const lines = String(markdown || '').replace(/\r\n?/g, '\n').split('\n')
-      const root = []
-      const stack = []
-      let fence = false
-      for (const raw of lines) {
-        if (/^\s*(```|~~~)/.test(raw)) { fence = !fence; continue }
-        if (fence) continue
-        const m = raw.match(/^(#{1,6})\s+(.+?)\s*#*\s*$/)
-        if (!m) continue
-        const level = m[1].length
-        const node = newChapter(m[2].trim())
-        while (stack.length && stack[stack.length - 1].level >= level) stack.pop()
-        if (!stack.length) root.push(node)
-        else stack[stack.length - 1].node.children.push(node)
-        stack.push({ level, node })
-      }
-      return root
-    }
-
     function splitCiteKeys(raw) {
       return String(raw || '').split(/[,，;；\s]+/).map(s => s.trim()).filter(Boolean)
     }
@@ -609,7 +616,7 @@ window.__ModuleLoader__.load({
     function usageOf(kind, id) {
       const key = kind === 'note' ? 'noteIds' : 'fileIds'
       const out = []
-      for (const x of flatten(S.outline)) {
+      for (const x of flatten(S.data.outline)) {
         if ((x.node[key] || []).includes(id)) out.push(x)
       }
       return out
@@ -693,68 +700,86 @@ window.__ModuleLoader__.load({
 
     /* ───────────────────────── App state ───────────────────────── */
 
+    /**
+     * 全部状态按归属分四组，新增字段必须放进其中一组（scripts/client-state-test.mjs 会检查）：
+     *   data      —— 服务端数据的本地副本，只在 API 返回后整体替换
+     *   ui        —— 视图与用户偏好（部分按项目存在 localStorage）
+     *   transient —— 一次交互期间的临时状态，离开项目 / 卸载时清空
+     *   cache     —— 懒加载的客户端缓存（笔记全文、文件文本），数据变更时失效
+     */
     const S = {
-      ready: false,
-      initError: '',
-      health: null,
-      healthPending: false,
-      dataDir: '',
-      models: [],
-      model: null,
-      zoteroCollections: null,
-      view: 'home',
-      projects: [],
-      project: null,
-      stats: null,
-      refs: [],
-      notes: [],
-      files: [],
-      versions: [],
-      outline: [],
-      outlineRevision: 0,
-      selectedChapterId: null,
-      collapsed: {},
-      mode: 'write',            // 'write' | 'library'
-      libTab: 'notes',          // library sub-tab: notes | files | refs
-      leftOpen: true,
-      rightOpen: true,
-      focusMode: false,
-      historyOpen: false,
-      matPreview: null,         // { kind: 'note' | 'file' | 'ref', id }
-      matOpen: { note: true, file: true, ref: true },
-      fileText: {},             // fileId -> extracted text (lazy)
-      noteFull: {},             // noteId -> full note (lazy; the list only carries 120-char previews)
-      caret: null,              // { chapterId, start, end } last known caret in the draft
-      picker: null,             // cite picker state while typing [[
-      aiInstruction: '',        // inline instruction shared by generate / continue / revise
-      nextStepDismissed: false,
-      noteFilter: '',
-      fileFilter: '',
-      refFilter: '',
-      noteKindFilter: 'all',     // 资料库·笔记：all | zotero-note | zotero-annotation | local | unused
-      noteSort: 'updated',       // 资料库·笔记：updated | title | page
-      noteGroup: true,           // 资料库·笔记：按来源文献分组
-      noteCollapsed: {},         // 资料库·笔记：分组折叠状态
-      noteSel: new Set(),        // 资料库·笔记：多选
-      fileSort: 'name',          // 资料库·资料：name | size | updated
-      fileSel: new Set(),        // 资料库·资料：多选
-      refSort: 'year',           // 资料库·文献：year | yearAsc | title
-      dragChapterId: null,       // 大纲拖拽中的章节 id
-      noteDraftTags: {},
-      preview: null,
-      sel: null,
-      run: null,
-      saveState: 'saved',
-      lastSavedAt: null,
-      loadingProject: false,
-      importProgress: null,
-      _importingFiles: false,
+      data: {
+        health: null,
+        dataDir: '',
+        models: [],
+        zoteroCollections: null,
+        projects: [],
+        project: null,
+        stats: null,
+        refs: [],
+        notes: [],
+        files: [],
+        versions: [],
+        outline: [],
+        outlineRevision: 0,
+      },
+      ui: {
+        model: null,
+        view: 'home',
+        mode: 'write',            // 'write' | 'library'
+        libTab: 'notes',          // 资料库子页签：notes | files | refs
+        leftOpen: true,
+        rightOpen: true,
+        focusMode: false,
+        historyOpen: false,
+        matOpen: { note: true, file: true, ref: true },
+        nextStepDismissed: false,
+        selectedChapterId: null,
+        collapsed: {},            // 大纲折叠状态：chapterId -> true
+        noteFilter: '',
+        fileFilter: '',
+        refFilter: '',
+        noteKindFilter: 'all',    // 资料库·笔记：all | zotero-note | zotero-annotation | local | unused
+        noteSort: 'updated',      // 资料库·笔记：updated | title | page
+        noteGroup: true,          // 资料库·笔记：按来源文献分组
+        noteCollapsed: {},        // 资料库·笔记：分组折叠状态
+        fileSort: 'name',         // 资料库·资料：name | size | updated
+        refSort: 'year',          // 资料库·文献：year | yearAsc | title
+        versionFilter: 'all',     // 历史版本筛选
+      },
+      transient: {
+        ready: false,
+        initError: '',
+        healthPending: false,
+        loadingProject: false,
+        matPreview: null,         // { kind: 'note' | 'file' | 'ref', id }
+        caret: null,              // { chapterId, start, end } 上次记录的光标位置
+        picker: null,             // 输入 [[ 时的引用选择器状态
+        aiInstruction: '',        // 生成 / 续写 / 修订共用的内联指令
+        noteSel: new Set(),       // 资料库·笔记：多选
+        fileSel: new Set(),       // 资料库·资料：多选
+        dragChapterId: null,      // 大纲拖拽中的章节 id
+        preview: null,            // AI 结果预览
+        sel: null,                // 正文选区
+        run: null,                // 全文生成进度
+        abort: null,              // 当前 AI 请求的 AbortController
+        saveState: 'saved',
+        lastSavedAt: null,
+        importProgress: null,
+        _importingFiles: false,
+        _importingNotes: false,
+        _syncingRefs: false,
+        versionPicks: [],
+      },
+      cache: {
+        fileText: {},             // fileId -> 提取出的文本（懒加载）
+        noteFull: {},             // noteId -> 笔记全文（列表里只有 120 字预览）
+      },
     }
 
     let rootEl = null
     let disposed = false
     let saveTimer = null
-    let saveInFlight = false
     let saveDirty = false
     let toastTimer = null
     const modalStack = []
@@ -765,16 +790,26 @@ window.__ModuleLoader__.load({
     }
 
     function currentModel() {
-      return S.model
+      return S.ui.model
     }
 
     function requireModel() {
-      if (S.model && S.model.provider && S.model.model) return true
+      if (S.ui.model && S.ui.model.provider && S.ui.model.model) return true
       toast('请先在右上角选择一个模型（用于 AI 生成与修订）', 'warn')
       return false
     }
 
     const TOAST_MS = { err: 6500, warn: 5200 }
+
+    /** 通知容器（toast 与进度通知共用，不重复创建）。 */
+    function toastHost() {
+      let host = document.getElementById('wd-toasts')
+      if (!host) {
+        host = h('div', { id: 'wd-toasts', class: 'wd-toasts', role: 'status', 'aria-live': 'polite' })
+        document.body.appendChild(host)
+      }
+      return host
+    }
 
     /**
      * 通知。opts.action = { label, onClick } 时附带操作按钮（点击后默认收起提示，action.dismiss=false 可保留）；
@@ -782,11 +817,7 @@ window.__ModuleLoader__.load({
      */
     function toast(message, kind = '', opts = {}) {
       const o = opts || {}
-      let host = document.getElementById('wd-toasts')
-      if (!host) {
-        host = h('div', { id: 'wd-toasts', class: 'wd-toasts', role: 'status', 'aria-live': 'polite' })
-        document.body.appendChild(host)
-      }
+      const host = toastHost()
       const action = o.action && typeof o.action.onClick === 'function' ? o.action : null
       const interactive = Boolean(action) || o.sticky === true
       const t = h('div', {
@@ -819,11 +850,7 @@ window.__ModuleLoader__.load({
      * onCancel 给出时显示取消按钮。调用方在 finally 里用 dismiss() 兜底，避免异常时残留。
      */
     function progressToast({ title, onCancel, cancelLabel = '取消' } = {}) {
-      let host = document.getElementById('wd-toasts')
-      if (!host) {
-        host = h('div', { id: 'wd-toasts', class: 'wd-toasts', role: 'status', 'aria-live': 'polite' })
-        document.body.appendChild(host)
-      }
+      const host = toastHost()
       const msg = h('div', { class: 'wd-toast-msg' }, title || '处理中…')
       const fill = h('i')
       const track = h('div', { class: 'wd-toast-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0' }, fill)
@@ -1051,54 +1078,81 @@ window.__ModuleLoader__.load({
 
     /* ───────────────────────── save queue ───────────────────────── */
 
+    /**
+     * 串行执行器：后一个任务排在前一个之后；前一个失败（reject）也不影响后一个。
+     * run() 返回任务自己的结果（失败会 reject）；idle() 永远 resolve，用来等队列排空。
+     */
+    function createSerialQueue() {
+      let tail = Promise.resolve()
+      return {
+        run(fn) {
+          const run = tail.then(fn)
+          tail = run.then(() => {}, () => {})
+          return run
+        },
+        idle() { return tail },
+      }
+    }
+
+    const saveQueue = createSerialQueue()
+    let lastSaveOk = true       // 最近一次保存是否成功
+
     function setSaveState(state) {
-      S.saveState = state
-      if (state === 'saved') S.lastSavedAt = new Date().toISOString()
+      S.transient.saveState = state
+      if (state === 'saved') S.transient.lastSavedAt = new Date().toISOString()
       updateSaveIndicator()
     }
 
     function updateSaveIndicator() {
       const el = document.querySelector('.wd-savedot')
       if (!el) return
-      el.classList.toggle('saving', S.saveState === 'saving')
-      el.classList.toggle('err', S.saveState === 'error')
+      el.classList.toggle('saving', S.transient.saveState === 'saving')
+      el.classList.toggle('err', S.transient.saveState === 'error')
       const lbl = el.querySelector('span')
-      if (lbl) lbl.textContent = S.saveState === 'saving' ? '保存中…' : S.saveState === 'error' ? '保存失败' : `已保存 ${fmtTime(S.lastSavedAt)}`
+      if (lbl) lbl.textContent = S.transient.saveState === 'saving' ? '保存中…' : S.transient.saveState === 'error' ? '保存失败' : `已保存 ${fmtTime(S.transient.lastSavedAt)}`
     }
 
     function scheduleSave() {
-      if (!S.project) return
+      if (!S.data.project) return
       saveDirty = true
       setSaveState('saving')
       clearTimeout(saveTimer)
       saveTimer = setTimeout(() => { saveTimer = null; flushSave() }, 700)
     }
 
-    async function saveOutlineNow() {
-      if (!S.project) return false
-      if (saveInFlight) {
-        saveDirty = true
-        while (saveInFlight) await new Promise(r => setTimeout(r, 20))
-        if (!saveDirty) return true
-        return saveOutlineNow()
-      }
-      saveInFlight = true
+    /**
+     * 立即保存一次（强制，不看有没有改动）。排队执行，body 在轮到时才取，所以总是存最新的 S.data.outline；
+     * 轮到时如果项目已经切走就跳过——排队期间新增的修改由它们自己排队的保存带上。
+     */
+    function saveOutlineNow() {
+      const projectId = S.data.project && S.data.project.id
+      if (!projectId) return Promise.resolve(false)
+      return saveQueue.run(() => {
+        if (!S.data.project || S.data.project.id !== projectId) return true
+        return saveOutlineOnce(projectId)
+      })
+    }
+
+    async function saveOutlineOnce(projectId) {
       saveDirty = false
+      setSaveState('saving')
       try {
-        const r = await api(`/projects/${S.project.id}/outline`, {
+        const r = await api(`/projects/${projectId}/outline`, {
           method: 'PUT',
-          body: { chapters: S.outline, baseRevision: S.outlineRevision },
+          body: { chapters: S.data.outline, baseRevision: S.data.outlineRevision },
         })
-        if (r && typeof r.revision === 'number') S.outlineRevision = r.revision
+        if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
+        lastSaveOk = true
         setSaveState('saved')
         return true
       } catch (e) {
-        saveDirty = false
         if (e && (e.code === 'OUTLINE_CONFLICT' || e.status === 409)) {
           let latest = null
           try {
-            latest = await api(`/projects/${S.project.id}/outline`)
+            latest = await api(`/projects/${projectId}/outline`)
           } catch (err) {
+            saveDirty = true
+            lastSaveOk = false
             setSaveState('error')
             toast('保存失败：' + (err.message || e.message), 'err')
             return false
@@ -1111,50 +1165,58 @@ window.__ModuleLoader__.load({
           })
           if (keep) {
             try {
-              await api(`/projects/${S.project.id}/versions`, { method: 'POST', body: { label: '冲突前（其他窗口的版本）', reason: 'before-conflict-overwrite' } })
-              const r = await api(`/projects/${S.project.id}/outline`, { method: 'PUT', body: { chapters: S.outline, baseRevision: latest.revision } })
-              if (r && typeof r.revision === 'number') S.outlineRevision = r.revision
-              try { S.versions = (await api(`/projects/${S.project.id}/versions`)).versions || S.versions } catch { /* ignore */ }
+              await api(`/projects/${projectId}/versions`, { method: 'POST', body: { label: '冲突前（其他窗口的版本）', reason: 'before-conflict-overwrite' } })
+              const r = await api(`/projects/${projectId}/outline`, { method: 'PUT', body: { chapters: S.data.outline, baseRevision: latest.revision } })
+              if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
+              try { S.data.versions = (await api(`/projects/${projectId}/versions`)).versions || S.data.versions } catch { /* ignore */ }
+              lastSaveOk = true
               setSaveState('saved')
               render()
               toast('已保留你的修改（对方版本已存为历史版本）')
               return true
             } catch (err) {
+              saveDirty = true
+              lastSaveOk = false
               setSaveState('error')
               toast('保存失败：' + (err.message || String(err)), 'err')
               return false
             }
           }
-          S.outline = latest.chapters || []
-          S.outlineRevision = typeof latest.revision === 'number' ? latest.revision : S.outlineRevision
-          if (!findChapter(S.outline, S.selectedChapterId)) {
-            const flat = flatten(S.outline)
-            S.selectedChapterId = flat.length ? flat[0].node.id : null
+          S.data.outline = latest.chapters || []
+          S.data.outlineRevision = typeof latest.revision === 'number' ? latest.revision : S.data.outlineRevision
+          if (!findChapter(S.data.outline, S.ui.selectedChapterId)) {
+            const flat = flatten(S.data.outline)
+            S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
           }
+          saveDirty = false
+          lastSaveOk = true
           setSaveState('saved')
           render()
           toast('已刷新为最新版本，你刚才的修改未保存', 'warn')
           return false
         }
+        saveDirty = true
+        lastSaveOk = false
         setSaveState('error')
         toast('保存失败：' + (e.message || String(e)), 'err')
         return false
-      } finally {
-        saveInFlight = false
-        if (saveDirty) flushSave()
       }
     }
 
+    /**
+     * 确保当前大纲已落盘：有未保存的修改（或上次保存失败）就排一次保存，否则只等队列里已有的保存完成。
+     * 返回 false 表示大纲没有保存成功，调用方应中止后续操作。
+     */
     async function flushSave() {
       if (saveTimer) { clearTimeout(saveTimer); saveTimer = null }
-      if (!S.project) return true
-      while (saveInFlight) await new Promise(r => setTimeout(r, 20))
-      if (!saveDirty) return true
-      return saveOutlineNow()
+      if (!S.data.project) return true
+      if (saveDirty || !lastSaveOk) return saveOutlineNow()
+      await saveQueue.idle()
+      return lastSaveOk
     }
 
     function mutateChapter(chapterId, fn) {
-      const hit = findChapter(S.outline, chapterId)
+      const hit = findChapter(S.data.outline, chapterId)
       if (!hit) return null
       fn(hit.node, hit)
       scheduleSave()
@@ -1184,21 +1246,21 @@ window.__ModuleLoader__.load({
       try {
         const cached = normalizeModels(JSON.parse(localStorage.getItem(MODELS_CACHE_KEY) || '[]'))
         if (cached.length) {
-          S.models = cached
-          S.model = chooseModel(cached)
+          S.data.models = cached
+          S.ui.model = chooseModel(cached)
         }
       } catch { /* ignore */ }
-      S.healthPending = true
+      S.transient.healthPending = true
 
       const healthPromise = api('/health', { timeout: 6000 })
-        .then(h => { if (!disposed) S.health = h })
+        .then(h => { if (!disposed) S.data.health = h })
         .catch(e => {
-          if (!disposed) S.health = { ok: false, zotero: false, error: e && e.name === 'TimeoutError' ? '连接超时' : (e && e.message) || '连接失败' }
+          if (!disposed) S.data.health = { ok: false, zotero: false, error: e && e.name === 'TimeoutError' ? '连接超时' : (e && e.message) || '连接失败' }
         })
         .finally(() => {
           if (disposed) return
-          S.healthPending = false
-          if (S.ready) render()
+          S.transient.healthPending = false
+          if (S.transient.ready) render()
         })
 
       const modelsPromise = api('/models', { timeout: 8000 })
@@ -1206,10 +1268,10 @@ window.__ModuleLoader__.load({
           if (disposed) return
           const models = normalizeModels(r && r.models)
           if (!models.length) return
-          S.models = models
+          S.data.models = models
           try { localStorage.setItem(MODELS_CACHE_KEY, JSON.stringify(models)) } catch { /* ignore */ }
-          if (!S.model || !models.some(m => m.provider === S.model.provider && m.model === S.model.model)) S.model = chooseModel(models)
-          if (S.ready) render()
+          if (!S.ui.model || !models.some(m => m.provider === S.ui.model.provider && m.model === S.ui.model.model)) S.ui.model = chooseModel(models)
+          if (S.transient.ready) render()
         })
         .catch(() => { /* 模型列表读取失败不阻塞界面；保留缓存或显示无可用模型 */ })
 
@@ -1217,14 +1279,14 @@ window.__ModuleLoader__.load({
       try {
         const r = await api('/projects', { timeout: 8000 })
         if (disposed) return
-        S.projects = (r && r.projects) || []
-        S.dataDir = (r && r.dataDir) || ''
-        S.ready = true
+        S.data.projects = (r && r.projects) || []
+        S.data.dataDir = (r && r.dataDir) || ''
+        S.transient.ready = true
         render()
       } catch (e) {
         if (disposed) return
-        S.initError = e && e.name === 'TimeoutError' ? '加载超时，请点击「刷新」重试' : (e && e.message) || '加载失败'
-        S.ready = true
+        S.transient.initError = e && e.name === 'TimeoutError' ? '加载超时，请点击「刷新」重试' : (e && e.message) || '加载失败'
+        S.transient.ready = true
         render()
       }
       await Promise.allSettled([healthPromise, modelsPromise])
@@ -1233,18 +1295,36 @@ window.__ModuleLoader__.load({
     async function loadProjects() {
       try {
         const r = await api('/projects')
-        S.projects = r.projects || []
+        S.data.projects = r.projects || []
         render()
       } catch (e) { toast(e.message, 'err') }
     }
 
+    /**
+     * 离开当前项目前把大纲落盘；有未保存的修改且保存失败时，先问用户是否仍然离开。
+     * 返回 false 表示应当留在当前项目。
+     */
+    async function flushBeforeLeave() {
+      if (!S.data.project) return true
+      let ok = true
+      try { ok = await flushSave() } catch { ok = false }
+      if (ok || !saveDirty) return true
+      return confirmDialog({
+        title: '当前修改尚未保存',
+        message: '当前大纲保存失败，继续离开会丢失尚未保存的修改。',
+        confirmText: '仍然离开',
+        cancelText: '留在当前项目',
+      })
+    }
+
     async function selectProject(id) {
       if (!id) return
-      S.loadingProject = true
-      S.preview = null
-      S.run = null
-      S.sel = null
-      saveDirty = false
+      if (!(await flushBeforeLeave())) return
+      if (disposed) return
+      S.transient.loadingProject = true
+      S.transient.preview = null
+      S.transient.run = null
+      S.transient.sel = null
       render()
       try {
         const [pr, refs, notes, files, versions, outline] = await Promise.all([
@@ -1256,65 +1336,66 @@ window.__ModuleLoader__.load({
           api(`/projects/${id}/outline`),
         ])
         if (disposed) return
-        S.project = pr.project
-        S.stats = pr.stats
-        S.refs = refs.refs || []
-        S.notes = notes.notes || []
-        S.files = files.files || []
-        S.versions = versions.versions || []
-        S.outline = outline.chapters || []
-        S.outlineRevision = typeof outline.revision === 'number' ? outline.revision : (typeof S.project.outlineRevision === 'number' ? S.project.outlineRevision : 0)
-        S.view = 'project'
-        S.loadingProject = false
-        S.collapsed = {}
-        S.preview = null
-        S.run = null
-        S.sel = null
-        S.saveState = 'saved'
-        S.lastSavedAt = S.project.updatedAt || null
-        if (S.project.model && S.project.model.provider && S.project.model.model) {
-          S.model = { ...S.project.model }
-          try { localStorage.setItem(MODEL_KEY, JSON.stringify(S.model)) } catch { /* ignore */ }
+        S.data.project = pr.project
+        S.data.stats = pr.stats
+        S.data.refs = refs.refs || []
+        S.data.notes = notes.notes || []
+        S.data.files = files.files || []
+        S.data.versions = versions.versions || []
+        S.data.outline = outline.chapters || []
+        S.data.outlineRevision = typeof outline.revision === 'number' ? outline.revision : (typeof S.data.project.outlineRevision === 'number' ? S.data.project.outlineRevision : 0)
+        S.ui.view = 'project'
+        S.transient.loadingProject = false
+        S.ui.collapsed = {}
+        S.transient.preview = null
+        S.transient.run = null
+        S.transient.sel = null
+        S.transient.saveState = 'saved'
+        lastSaveOk = true
+        S.transient.lastSavedAt = S.data.project.updatedAt || null
+        if (S.data.project.model && S.data.project.model.provider && S.data.project.model.model) {
+          S.ui.model = { ...S.project.model }
+          try { localStorage.setItem(MODEL_KEY, JSON.stringify(S.ui.model)) } catch { /* ignore */ }
         }
-        const flat = flatten(S.outline)
-        S.selectedChapterId = flat.length ? flat[0].node.id : null
-        S.historyOpen = false
-        S.matPreview = null
-        S.matOpen = { note: true, file: true, ref: true }
-        S.fileText = {}
-        S.noteFull = {}
-        S.caret = null
-        S.picker = null
-        S.aiInstruction = ''
-        S.noteFilter = ''
-        S.fileFilter = ''
-        S.refFilter = ''
-        S.noteKindFilter = 'all'
-        S.noteSort = 'updated'
-        S.noteGroup = true
-        S.noteCollapsed = {}
-        S.noteSel = new Set()
-        S.fileSort = 'name'
-        S.fileSel = new Set()
-        S.refSort = 'year'
-        S.dragChapterId = null
+        const flat = flatten(S.data.outline)
+        S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
+        S.ui.historyOpen = false
+        S.transient.matPreview = null
+        S.ui.matOpen = { note: true, file: true, ref: true }
+        S.cache.fileText = {}
+        S.cache.noteFull = {}
+        S.transient.caret = null
+        S.transient.picker = null
+        S.transient.aiInstruction = ''
+        S.ui.noteFilter = ''
+        S.ui.fileFilter = ''
+        S.ui.refFilter = ''
+        S.ui.noteKindFilter = 'all'
+        S.ui.noteSort = 'updated'
+        S.ui.noteGroup = true
+        S.ui.noteCollapsed = {}
+        S.transient.noteSel = new Set()
+        S.ui.fileSort = 'name'
+        S.transient.fileSel = new Set()
+        S.ui.refSort = 'year'
+        S.transient.dragChapterId = null
         loadUiPrefs()
         render()
       } catch (e) {
-        S.loadingProject = false
-        S.view = 'home'
+        S.transient.loadingProject = false
+        S.ui.view = 'home'
         render()
         toast('打开项目失败：' + e.message, 'err')
       }
     }
 
-    function backHome() {
-      flushSave()
-      S.view = 'home'
-      S.project = null
-      S.preview = null
-      S.run = null
-      S.sel = null
+    async function backHome() {
+      if (!(await flushBeforeLeave())) return
+      S.ui.view = 'home'
+      S.data.project = null
+      S.transient.preview = null
+      S.transient.run = null
+      S.transient.sel = null
       render()
       loadProjects()
     }
@@ -1361,9 +1442,9 @@ window.__ModuleLoader__.load({
         createBtn.textContent = mode === 'new' ? '正在创建 Zotero 集合并同步文献…' : '正在创建项目并同步文献…'
         errBox.textContent = ''
         try {
-          const r = await api('/projects', { method: 'POST', body: { name, citationStyle: styleSel.value, zotero: zBody, model: S.model } })
+          const r = await api('/projects', { method: 'POST', body: { name, citationStyle: styleSel.value, zotero: zBody, model: S.ui.model } })
           closeModal(true)
-          S.projects = (await api('/projects')).projects || []
+          S.data.projects = (await api('/projects')).projects || []
           await selectProject(r.project.id)
           if (r.warning) toast(r.warning, 'warn')
           else toast(`已创建项目，并同步 ${r.refs?.length || 0} 条文献`)
@@ -1405,10 +1486,10 @@ window.__ModuleLoader__.load({
     }
 
     async function ensureCollections(selectEl) {
-      if (!S.zoteroCollections) {
+      if (!S.data.zoteroCollections) {
         try {
           const r = await api('/zotero/collections')
-          S.zoteroCollections = r.collections || []
+          S.data.zoteroCollections = r.collections || []
         } catch (e) {
           if (selectEl) selectEl.innerHTML = `<option value="">加载失败：${escapeText(e.message)}</option>`
           return
@@ -1417,7 +1498,7 @@ window.__ModuleLoader__.load({
       if (selectEl) {
         selectEl.innerHTML = ''
         selectEl.appendChild(h('option', { value: '' }, '请选择 Zotero 集合…'))
-        for (const c of S.zoteroCollections) {
+        for (const c of S.data.zoteroCollections) {
           selectEl.appendChild(h('option', { value: c.key }, c.path))
         }
       }
@@ -1428,14 +1509,14 @@ window.__ModuleLoader__.load({
     }
 
     function openProjectSettings() {
-      if (!S.project) return
-      const nameInput = h('input', { class: 'wd-input', value: S.project.name, style: { width: '100%' } })
-      const includeChk = h('input', { type: 'checkbox', checked: !!S.project.zotero?.includeSubcollections })
+      if (!S.data.project) return
+      const nameInput = h('input', { class: 'wd-input', value: S.data.project.name, style: { width: '100%' } })
+      const includeChk = h('input', { type: 'checkbox', checked: !!S.data.project.zotero?.includeSubcollections })
       const styleSel = h('select', { class: 'wd-select' },
         h('option', { value: 'gb7714' }, 'GB/T 7714-2015（顺序编码制）'),
         h('option', { value: 'apa' }, 'APA 7'),
       )
-      styleSel.value = S.project.citationStyle || 'gb7714'
+      styleSel.value = S.data.project.citationStyle || 'gb7714'
       const status = h('div', { class: 'wd-form-hint' })
       showModal({
         title: '项目设置',
@@ -1446,17 +1527,18 @@ window.__ModuleLoader__.load({
           h('div', { class: 'wd-form-row' }, h('label', null, '默认引用样式'), styleSel),
           h('div', { class: 'wd-form-row' },
             h('label', { class: 'wd-radio-row' }, includeChk, h('span', null, '同步时包含 Zotero 子集合中的文献')),
-            h('div', { class: 'wd-form-hint' }, `Zotero 集合键：${S.project.zotero?.collectionKey || '—'}（文库 ${S.project.zotero?.libraryID ?? '—'}）`),
+            h('div', { class: 'wd-form-hint' }, `Zotero 集合键：${S.data.project.zotero?.collectionKey || '—'}（文库 ${S.data.project.zotero?.libraryID ?? '—'}）`),
           ),
           status,
         ),
         footer: [
           h('button', { class: 'wd-btn wd-btn-danger', style: { marginRight: 'auto' }, onClick: async () => {
-            const ok = await confirmDialog({ title: '删除项目', message: `确定删除项目「${S.project.name}」吗？\n将删除本插件保存的本地数据（大纲、笔记、资料、版本），但不会删除 Zotero 中的集合。`, confirmText: '删除项目', danger: true })
+            const ok = await confirmDialog({ title: '删除项目', message: `确定删除项目「${S.data.project.name}」吗？\n将删除本插件保存的本地数据（大纲、笔记、资料、版本），但不会删除 Zotero 中的集合。`, confirmText: '删除项目', danger: true })
             if (!ok) return
             try {
-              await api(`/projects/${S.project.id}`, { method: 'DELETE' })
+              await api(`/projects/${S.data.project.id}`, { method: 'DELETE' })
               closeAllModals()
+              S.data.project = null   // 项目已删除：不要再为它排队保存
               backHome()
               toast('项目已删除')
             } catch (e) { status.textContent = e.message; status.className = 'wd-err-text' }
@@ -1464,19 +1546,19 @@ window.__ModuleLoader__.load({
           h('button', { class: 'wd-btn', onClick: async () => {
             status.textContent = '正在同步 Zotero 文献…'; status.className = 'wd-form-hint'
             try {
-              const r = await api(`/projects/${S.project.id}/sync`, { method: 'POST', body: {} })
-              S.refs = r.refs || []
-              S.project.lastSyncAt = r.lastSyncAt
+              const r = await api(`/projects/${S.data.project.id}/sync`, { method: 'POST', body: {} })
+              S.data.refs = r.refs || []
+              S.data.project.lastSyncAt = r.lastSyncAt
               status.textContent = `已同步 ${r.count} 条文献`
               render()
             } catch (e) { status.textContent = '同步失败：' + e.message; status.className = 'wd-err-text' }
           } }, '立即同步文献'),
           h('button', { class: 'wd-btn wd-btn-primary', onClick: async () => {
             try {
-              const body = { name: nameInput.value.trim() || S.project.name, includeSubcollections: includeChk.checked, citationStyle: styleSel.value }
-              const r = await api(`/projects/${S.project.id}`, { method: 'PATCH', body })
-              S.project = r.project
-              S.stats = r.stats || S.stats
+              const body = { name: nameInput.value.trim() || S.data.project.name, includeSubcollections: includeChk.checked, citationStyle: styleSel.value }
+              const r = await api(`/projects/${S.data.project.id}`, { method: 'PATCH', body })
+              S.data.project = r.project
+              S.data.stats = r.stats || S.data.stats
               closeModal(true)
               render()
               toast('已保存项目设置')
@@ -1508,20 +1590,20 @@ window.__ModuleLoader__.load({
 
     /** Lazily fetch one note's full body (the project list only carries previews). */
     async function ensureNoteFull(noteId) {
-      if (!S.project || !noteId) return null
-      const idx = S.notes.findIndex(n => n.id === noteId)
-      const cur = idx >= 0 ? S.notes[idx] : null
+      if (!S.data.project || !noteId) return null
+      const idx = S.data.notes.findIndex(n => n.id === noteId)
+      const cur = idx >= 0 ? S.data.notes[idx] : null
       if (cur && cur.content !== undefined) return cur
-      if (S.noteFull[noteId]) {
-        if (idx >= 0) S.notes[idx] = { ...S.notes[idx], ...S.noteFull[noteId] }
-        return idx >= 0 ? S.notes[idx] : S.noteFull[noteId]
+      if (S.cache.noteFull[noteId]) {
+        if (idx >= 0) S.data.notes[idx] = { ...S.notes[idx], ...S.noteFull[noteId] }
+        return idx >= 0 ? S.data.notes[idx] : S.cache.noteFull[noteId]
       }
       try {
-        const r = await api(`/projects/${S.project.id}/notes/${noteId}`)
+        const r = await api(`/projects/${S.data.project.id}/notes/${noteId}`)
         if (r && r.note) {
-          S.noteFull[noteId] = r.note
-          const i = S.notes.findIndex(n => n.id === noteId)
-          if (i >= 0) S.notes[i] = { ...S.notes[i], ...r.note }
+          S.cache.noteFull[noteId] = r.note
+          const i = S.data.notes.findIndex(n => n.id === noteId)
+          if (i >= 0) S.data.notes[i] = { ...S.notes[i], ...r.note }
           return r.note
         }
       } catch (e) { toast('读取笔记全文失败：' + e.message, 'err') }
@@ -1529,9 +1611,9 @@ window.__ModuleLoader__.load({
     }
 
     async function openNoteModal(noteId) {
-      if (!S.project) return
+      if (!S.data.project) return
       if (noteId && !(await ensureNoteFull(noteId))) return
-      const note = noteId ? S.notes.find(n => n.id === noteId) : null
+      const note = noteId ? S.data.notes.find(n => n.id === noteId) : null
       const titleInput = h('input', { class: 'wd-input', value: note ? note.title : '', placeholder: '笔记标题', style: { width: '100%' } })
       const tagsInput = h('input', { class: 'wd-input', value: note ? (note.tags || []).join(', ') : '', placeholder: '标签（用逗号分隔，可留空）', style: { width: '100%' } })
       const contentArea = h('textarea', { class: 'wd-textarea', rows: 16, placeholder: 'Markdown 笔记内容…', style: { width: '100%', minHeight: '38vh' } })
@@ -1559,12 +1641,12 @@ window.__ModuleLoader__.load({
         saveBtn.disabled = true
         try {
           if (note) {
-            const r = await api(`/projects/${S.project.id}/notes/${note.id}`, { method: 'PUT', body: payload })
-            const idx = S.notes.findIndex(n => n.id === note.id)
-            if (idx >= 0) S.notes[idx] = r.note
+            const r = await api(`/projects/${S.data.project.id}/notes/${note.id}`, { method: 'PUT', body: payload })
+            const idx = S.data.notes.findIndex(n => n.id === note.id)
+            if (idx >= 0) S.data.notes[idx] = r.note
           } else {
-            const r = await api(`/projects/${S.project.id}/notes`, { method: 'POST', body: payload })
-            S.notes.push(r.note)
+            const r = await api(`/projects/${S.data.project.id}/notes`, { method: 'POST', body: payload })
+            S.data.notes.push(r.note)
           }
           closeModal(true)
           render()
@@ -1577,10 +1659,10 @@ window.__ModuleLoader__.load({
           const ok = await confirmDialog({ title: '删除笔记', message: `确定删除笔记「${note.title}」吗？关联它的章节将自动解除关联。`, confirmText: '删除', danger: true })
           if (!ok) return
           try {
-            const r = await api(`/projects/${S.project.id}/notes/${note.id}`, { method: 'DELETE' })
-            S.notes = S.notes.filter(n => n.id !== note.id)
-            if (r && Array.isArray(r.chapters)) S.outline = r.chapters
-            if (r && typeof r.revision === 'number') S.outlineRevision = r.revision
+            const r = await api(`/projects/${S.data.project.id}/notes/${note.id}`, { method: 'DELETE' })
+            S.data.notes = S.data.notes.filter(n => n.id !== note.id)
+            if (r && Array.isArray(r.chapters)) S.data.outline = r.chapters
+            if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
             closeAllModals()
             render()
             toast('笔记已删除（原数据已备份到项目 .trash 目录）')
@@ -1609,20 +1691,20 @@ window.__ModuleLoader__.load({
     }
 
     async function importZoteroNotes() {
-      if (!S.project) return
-      if (S._importingNotes) return
-      S._importingNotes = true
+      if (!S.data.project) return
+      if (S.transient._importingNotes) return
+      S.transient._importingNotes = true
       const ac = new AbortController()
       const note = progressToast({ title: '正在从 Zotero 导入阅读笔记与批注…', onCancel: () => ac.abort() })
       const refreshNotes = async () => {
-        try { S.notes = (await api(`/projects/${S.project.id}/notes?summary=1`)).notes || S.notes } catch { /* ignore */ }
-        S.noteFull = {}
-        S.libTab = 'notes'
+        try { S.data.notes = (await api(`/projects/${S.data.project.id}/notes?summary=1`)).notes || S.data.notes } catch { /* ignore */ }
+        S.cache.noteFull = {}
+        S.ui.libTab = 'notes'
         render()
       }
       let result = null
       try {
-        await postSse(`/projects/${S.project.id}/notes/import-zotero`, { stream: true }, ac.signal, evt => {
+        await postSse(`/projects/${S.data.project.id}/notes/import-zotero`, { stream: true }, ac.signal, evt => {
           if (evt.type === 'progress') {
             note.update(evt.done, evt.total, `正在从 Zotero 导入批注 ${Math.min(evt.done + 1, evt.total)}/${evt.total}${evt.title ? '\n' + evt.title : ''}`)
           } else if (evt.type === 'done') {
@@ -1645,18 +1727,18 @@ window.__ModuleLoader__.load({
         } else {
           note.finish('导入失败：' + e.message, 'err')
         }
-      } finally { S._importingNotes = false }
+      } finally { S.transient._importingNotes = false }
     }
 
     /* ───────────────────────── actions: open externally ───────────────────────── */
 
     async function openExternal(kind, id) {
-      if (!S.project) return
+      if (!S.data.project) return
       try {
-        const r = await api(`/projects/${S.project.id}/open`, { method: 'POST', body: { kind, id } })
+        const r = await api(`/projects/${S.data.project.id}/open`, { method: 'POST', body: { kind, id } })
         if (r && r.note) {
-          const idx = S.notes.findIndex(n => n.id === r.note.id)
-          if (idx >= 0) S.notes[idx] = r.note
+          const idx = S.data.notes.findIndex(n => n.id === r.note.id)
+          if (idx >= 0) S.data.notes[idx] = r.note
           closeModal(true)
           render()
           toast('已读取默认应用中的修改并同步到笔记，随后用默认应用打开')
@@ -1692,7 +1774,7 @@ window.__ModuleLoader__.load({
     }
 
     function pickFiles(folder = false) {
-      if (!S.project || S._importingFiles) return
+      if (!S.data.project || S.transient._importingFiles) return
       const input = h('input', { type: 'file', multiple: true, style: { display: 'none' } })
       if (folder) {
         input.setAttribute('webkitdirectory', '')
@@ -1712,7 +1794,7 @@ window.__ModuleLoader__.load({
     const UPLOAD_CONCURRENCY = 3
 
     async function importFileList(fileList, fromFolder) {
-      if (!S.project || S._importingFiles) return
+      if (!S.data.project || S.transient._importingFiles) return
       const items = []
       for (const f of fileList) {
         if (isIgnoredLocalFile(f)) continue
@@ -1720,8 +1802,8 @@ window.__ModuleLoader__.load({
         items.push({ file: f, relPath: rel })
       }
       if (!items.length) { toast('没有可导入的文件', 'warn'); return }
-      S._importingFiles = true
-      const beforeIds = new Set((S.files || []).map(f => f.id))
+      S.transient._importingFiles = true
+      const beforeIds = new Set((S.data.files || []).map(f => f.id))
       let cancelled = false
       const controllers = new Set()
       const progress = { done: 0, total: items.length, name: items[0].relPath, cancelling: false, cancel: null }
@@ -1733,11 +1815,11 @@ window.__ModuleLoader__.load({
         for (const ac of controllers) { try { ac.abort() } catch { /* ignore */ } }
         refresh()
       }
-      S.importProgress = progress
+      S.transient.importProgress = progress
       const note = progressToast({ title: `正在上传资料 0/${items.length}`, onCancel: () => progress.cancel() })
       const refresh = () => {
         note.update(progress.done, progress.total, `正在上传资料 ${progress.done}/${progress.total}\n${progress.name}`)
-        if (S.mode === 'library' && S.libTab === 'files') refreshRegion('lib')
+        if (S.ui.mode === 'library' && S.ui.libTab === 'files') refreshRegion('lib')
       }
       refresh()
       let ok = 0
@@ -1767,18 +1849,18 @@ window.__ModuleLoader__.load({
         await Promise.all(Array.from({ length: Math.min(UPLOAD_CONCURRENCY, items.length) }, () => worker()))
         // 取消后给服务端一点时间把已断开的在途请求收尾；提示里的“已导入”数以最终列表为准。
         if (cancelled) await new Promise(r => setTimeout(r, 400))
-        const r = await api(`/projects/${S.project.id}/files`)
-        S.files = r.files || []
+        const r = await api(`/projects/${S.data.project.id}/files`)
+        S.data.files = r.files || []
       } catch (e) {
         toast('刷新资料列表失败：' + e.message, 'err')
       } finally {
-        S._importingFiles = false
-        S.importProgress = null
+        S.transient._importingFiles = false
+        S.transient.importProgress = null
         note.dismiss()
         render()
       }
       if (cancelled) {
-        const landed = Math.max(ok, (S.files || []).filter(f => !beforeIds.has(f.id)).length)
+        const landed = Math.max(ok, (S.data.files || []).filter(f => !beforeIds.has(f.id)).length)
         toast(landed ? `已取消：${landed} 个文件已导入，其余未导入` : '已取消导入', landed ? '' : 'warn')
       }
       else if (ok && !failures.length) toast(fromFolder ? `已导入文件夹中的 ${ok} 个文件` : `已导入 ${ok} 个文件`)
@@ -1787,9 +1869,9 @@ window.__ModuleLoader__.load({
     }
 
     async function uploadFileRaw(file, relPath, signal) {
-      if (!S.project) return
+      if (!S.data.project) return
       const qs = new URLSearchParams({ name: file.name, relPath: relPath || file.name, mime: file.type || '' })
-      const url = `${BASE}/projects/${S.project.id}/files/raw-upload?${qs.toString()}`
+      const url = `${BASE}/projects/${S.data.project.id}/files/raw-upload?${qs.toString()}`
       let res
       try {
         res = await fetch(url, { method: 'POST', body: file, credentials: 'same-origin', signal })
@@ -1809,18 +1891,18 @@ window.__ModuleLoader__.load({
     }
 
     function fileRawUrl(file) {
-      return `${BASE}/projects/${S.project.id}/files/${file.id}/raw`
+      return `${BASE}/projects/${S.data.project.id}/files/${file.id}/raw`
     }
 
     function openFileModal(fileId) {
-      const file = S.files.find(f => f.id === fileId)
+      const file = S.data.files.find(f => f.id === fileId)
       if (!file) return
       const body = h('div', null)
       const status = h('span', { class: 'wd-form-hint' })
       if (file.kind === 'image') {
         const wrap = h('div', { class: 'wd-mediawrap' }, '加载图片中…')
         body.appendChild(wrap)
-        api(`/projects/${S.project.id}/files/${file.id}/raw`, { raw: true })
+        api(`/projects/${S.data.project.id}/files/${file.id}/raw`, { raw: true })
           .then(res => res.blob())
           .then(blob => {
             const url = URL.createObjectURL(blob)
@@ -1849,7 +1931,7 @@ window.__ModuleLoader__.load({
         const pre = h('pre', { class: 'wd-filepre' }, file.text || (hasText ? '加载文字中…' : '（无文字内容）'))
         body.appendChild(pre)
         if (!file.text && file.id && hasText) {
-          api(`/projects/${S.project.id}/files/${file.id}/text`)
+          api(`/projects/${S.data.project.id}/files/${file.id}/text`)
             .then(r => { pre.textContent = r.text || '（无文字内容）' })
             .catch(e => { pre.textContent = '读取文字失败：' + e.message })
         }
@@ -1862,10 +1944,10 @@ window.__ModuleLoader__.load({
           const ok = await confirmDialog({ title: '删除资料', message: `确定删除资料「${file.name}」吗？`, confirmText: '删除', danger: true })
           if (!ok) return
           try {
-            const r = await api(`/projects/${S.project.id}/files/${file.id}`, { method: 'DELETE' })
-            S.files = S.files.filter(f => f.id !== file.id)
-            if (r && Array.isArray(r.chapters)) S.outline = r.chapters
-            if (r && typeof r.revision === 'number') S.outlineRevision = r.revision
+            const r = await api(`/projects/${S.data.project.id}/files/${file.id}`, { method: 'DELETE' })
+            S.data.files = S.data.files.filter(f => f.id !== file.id)
+            if (r && Array.isArray(r.chapters)) S.data.outline = r.chapters
+            if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
             closeAllModals()
             render()
             toast('资料已删除（原文件已备份到项目 .trash 目录）')
@@ -1875,9 +1957,9 @@ window.__ModuleLoader__.load({
         canOutline ? h('button', { class: 'wd-btn', onClick: async () => {
           try {
             if (!(await flushSave())) { status.textContent = '当前大纲尚未保存成功，请先处理保存问题'; status.className = 'wd-err-text'; return }
-            const r = await api(`/projects/${S.project.id}/outline/import`, { method: 'POST', body: { fileId: file.id, mode: S.outline.length ? 'append' : 'replace', baseRevision: S.outlineRevision } })
-            S.outline = r.chapters
-            if (typeof r.revision === 'number') S.outlineRevision = r.revision
+            const r = await api(`/projects/${S.data.project.id}/outline/import`, { method: 'POST', body: { fileId: file.id, mode: S.data.outline.length ? 'append' : 'replace', baseRevision: S.data.outlineRevision } })
+            S.data.outline = r.chapters
+            if (typeof r.revision === 'number') S.data.outlineRevision = r.revision
             setSaveState('saved')
             closeModal(true)
             render()
@@ -1885,7 +1967,7 @@ window.__ModuleLoader__.load({
           } catch (e) {
             status.textContent = e.message
             status.className = 'wd-err-text'
-            if (e && e.code === 'OUTLINE_CONFLICT') { try { const latest = await api(`/projects/${S.project.id}/outline`); S.outline = latest.chapters || []; S.outlineRevision = latest.revision || 0; render() } catch { /* ignore */ } }
+            if (e && e.code === 'OUTLINE_CONFLICT') { try { const latest = await api(`/projects/${S.data.project.id}/outline`); S.data.outline = latest.chapters || []; S.data.outlineRevision = latest.revision || 0; render() } catch { /* ignore */ } }
           }
         } }, '导入为章节大纲') : null,
         h('button', { class: 'wd-btn', onClick: () => openExternal('file', file.id) }, ic('external', 13), '用默认应用打开'),
@@ -1952,7 +2034,7 @@ window.__ModuleLoader__.load({
     }
 
     function openRefModal(refKey) {
-      const ref = S.refs.find(r => r.key === refKey)
+      const ref = S.data.refs.find(r => r.key === refKey)
       if (!ref) return
       const authors = (ref.creators || []).map(c => (c.lastName && c.firstName ? `${c.lastName} ${c.firstName}` : c.lastName || c.name || c.firstName || '')).filter(Boolean).join('; ')
       const row = (k, v) => (v ? h('div', { class: 'row' }, h('span', { class: 'k' }, k), String(v)) : null)
@@ -1980,13 +2062,13 @@ window.__ModuleLoader__.load({
 
     /** Insert [[cite:KEY]] at the draft caret (falls back to the end of the chapter). */
     function insertCitation(key) {
-      const hit = findChapter(S.outline, S.selectedChapterId)
+      const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
       if (!hit) { toast('请先选择一个章节', 'warn'); return }
       const chapter = hit.node
       const ta = document.querySelector('.wd-draft')
       const cur = String(chapter.draft || '')
       const focused = ta && document.activeElement === ta
-      const pos = focused ? ta.selectionStart : (S.caret && S.caret.chapterId === chapter.id ? S.caret.start : cur.length)
+      const pos = focused ? ta.selectionStart : (S.transient.caret && S.transient.caret.chapterId === chapter.id ? S.transient.caret.start : cur.length)
       const marker = `[[cite:${key}]]`
       chapter.draft = cur.slice(0, pos) + marker + cur.slice(pos)
       let addedToPool = false
@@ -2001,22 +2083,22 @@ window.__ModuleLoader__.load({
       if (ta2) {
         ta2.focus()
         ta2.setSelectionRange(caret, caret)
-        S.caret = { chapterId: chapter.id, start: caret, end: caret }
+        S.transient.caret = { chapterId: chapter.id, start: caret, end: caret }
       }
       toast(addedToPool ? '已插入引用，并加入本章可引文献' : '已插入引用')
     }
 
     async function syncRefsFromZotero() {
-      if (!S.project || S._syncingRefs) return
-      S._syncingRefs = true
+      if (!S.data.project || S.transient._syncingRefs) return
+      S.transient._syncingRefs = true
       toast('正在同步 Zotero 文献…')
       try {
-        const r = await api(`/projects/${S.project.id}/sync`, { method: 'POST', body: {} })
-        S.refs = r.refs || []
-        S.project.lastSyncAt = r.lastSyncAt
+        const r = await api(`/projects/${S.data.project.id}/sync`, { method: 'POST', body: {} })
+        S.data.refs = r.refs || []
+        S.data.project.lastSyncAt = r.lastSyncAt
         render()
         toast(`已同步 ${r.count} 条文献`)
-      } catch (e) { toast('同步失败：' + e.message, 'err') } finally { S._syncingRefs = false }
+      } catch (e) { toast('同步失败：' + e.message, 'err') } finally { S.transient._syncingRefs = false }
     }
 
     /* ───────────────────────── cite picker（正文输入 [[ 触发） ───────────────────────── */
@@ -2027,12 +2109,12 @@ window.__ModuleLoader__.load({
     function closeCitePicker() {
       if (pickerBlurTimer) { clearTimeout(pickerBlurTimer); pickerBlurTimer = null }
       if (pickerEl) { pickerEl.remove(); pickerEl = null }
-      S.picker = null
+      S.transient.picker = null
     }
 
     function pickerMatches(query) {
       const q = String(query || '').trim().toLowerCase()
-      const list = S.refs.filter(r => {
+      const list = S.data.refs.filter(r => {
         if (!q) return true
         const authors = (r.creators || []).map(c => `${c.lastName || ''} ${c.firstName || ''} ${c.name || ''}`).join(' ')
         return `${r.title || ''} ${authors} ${r.date || ''} ${r.key} ${r.publication || ''}`.toLowerCase().includes(q)
@@ -2066,7 +2148,7 @@ window.__ModuleLoader__.load({
     }
 
     function drawCitePicker(ta) {
-      const p = S.picker
+      const p = S.transient.picker
       if (!p || !ta) return
       if (!pickerEl) {
         pickerEl = h('div', { class: 'wd-citepicker', role: 'listbox' })
@@ -2079,7 +2161,7 @@ window.__ModuleLoader__.load({
         h('span', { class: 'wd-faint' }, '↑↓ 选择 · Enter 插入 · Esc 关闭'),
       ))
       if (!p.items.length) {
-        pickerEl.appendChild(h('div', { class: 'wd-cp-empty' }, S.refs.length ? '没有匹配的文献' : '项目文献池为空，请先到「资料库 · 文献」同步'))
+        pickerEl.appendChild(h('div', { class: 'wd-cp-empty' }, S.data.refs.length ? '没有匹配的文献' : '项目文献池为空，请先到「资料库 · 文献」同步'))
       } else {
         p.items.forEach((r, i) => {
           const authors = (r.creators || []).map(c => c.lastName || c.name || c.firstName || '').filter(Boolean).slice(0, 2).join(', ')
@@ -2106,8 +2188,8 @@ window.__ModuleLoader__.load({
 
     /** Re-evaluate the unclosed [[ token before the caret: open, update or close the picker. */
     function updateCitePicker(ta) {
-      const chapterId = S.selectedChapterId
-      if (!ta || !chapterId || !S.project) { closeCitePicker(); return }
+      const chapterId = S.ui.selectedChapterId
+      if (!ta || !chapterId || !S.data.project) { closeCitePicker(); return }
       if (ta.selectionStart !== ta.selectionEnd) { closeCitePicker(); return }
       const pos = ta.selectionStart
       const before = ta.value.slice(0, pos)
@@ -2121,20 +2203,20 @@ window.__ModuleLoader__.load({
       // Keys already typed after `cite:` are kept; the new pick is appended to them.
       const existing = hasPrefix ? parts.slice(0, -1).map(s => s.trim()).filter(Boolean) : []
       const items = pickerMatches(query)
-      const keepIndex = S.picker && S.picker.query === query ? Math.min(S.picker.index, Math.max(0, items.length - 1)) : 0
-      S.picker = { chapterId, tokenStart: pos - m[0].length, query, existing, items, index: keepIndex }
+      const keepIndex = S.transient.picker && S.transient.picker.query === query ? Math.min(S.transient.picker.index, Math.max(0, items.length - 1)) : 0
+      S.transient.picker = { chapterId, tokenStart: pos - m[0].length, query, existing, items, index: keepIndex }
       drawCitePicker(ta)
     }
 
     function pickCite(ta, ref) {
-      const p = S.picker
+      const p = S.transient.picker
       if (!p || !ref) return
       const keys = [...new Set([...p.existing, ref.key])]
       const marker = `[[cite:${keys.join(',')}]]`
       const pos = ta.selectionStart
       const next = ta.value.slice(0, p.tokenStart) + marker + ta.value.slice(pos)
       ta.value = next
-      const hit = findChapter(S.outline, p.chapterId)
+      const hit = findChapter(S.data.outline, p.chapterId)
       if (hit) {
         hit.node.draft = next
         const pool = Array.isArray(hit.node.refKeys) ? hit.node.refKeys : []
@@ -2145,13 +2227,13 @@ window.__ModuleLoader__.load({
       closeCitePicker()
       ta.focus()
       ta.setSelectionRange(caret, caret)
-      S.caret = { chapterId: p.chapterId, start: caret, end: caret }
+      S.transient.caret = { chapterId: p.chapterId, start: caret, end: caret }
       refreshDraftMeta()
     }
 
     /** Keyboard handling while the picker is open; returns true when the key was consumed. */
     function citePickerKey(e, ta) {
-      const p = S.picker
+      const p = S.transient.picker
       if (!p) return false
       if (e.key === 'Escape') { e.preventDefault(); closeCitePicker(); return true }
       const n = p.items.length
@@ -2173,11 +2255,11 @@ window.__ModuleLoader__.load({
 
     /** ⌘K：在正文光标处插入「[[」并立即唤起文献选择器（有选区时替换选区）。 */
     function openCitePickerAtCaret() {
-      if (!S.project) return
+      if (!S.data.project) return
       const ta = rootEl ? rootEl.querySelector('.wd-draft') : document.querySelector('.wd-draft')
-      const chapterId = S.selectedChapterId
+      const chapterId = S.ui.selectedChapterId
       if (!ta || !chapterId) { toast('先在大纲选择一个章节，并在正文里点一下', 'warn'); return }
-      const hit = findChapter(S.outline, chapterId)
+      const hit = findChapter(S.data.outline, chapterId)
       if (!hit) return
       const start = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length
       const end = typeof ta.selectionEnd === 'number' ? ta.selectionEnd : start
@@ -2188,8 +2270,8 @@ window.__ModuleLoader__.load({
       const caret = start + 2
       ta.focus()
       ta.setSelectionRange(caret, caret)
-      S.caret = { chapterId, start: caret, end: caret }
-      S.sel = null
+      S.transient.caret = { chapterId, start: caret, end: caret }
+      S.transient.sel = null
       refreshDraftMeta()
       updateReviseBtn()
       updateCitePicker(ta)
@@ -2198,44 +2280,44 @@ window.__ModuleLoader__.load({
     /* ───────────────────────── actions: outline ───────────────────────── */
 
     function addChapter(parentId = null) {
-      if (!S.project) return
+      if (!S.data.project) return
       const node = newChapter('新章节')
       if (parentId) {
-        const hit = findChapter(S.outline, parentId)
+        const hit = findChapter(S.data.outline, parentId)
         if (!hit) return
         hit.node.children = hit.node.children || []
         hit.node.children.push(node)
-        S.collapsed[parentId] = false
+        S.ui.collapsed[parentId] = false
       } else {
-        S.outline.push(node)
+        S.data.outline.push(node)
       }
-      S.selectedChapterId = node.id
-      S.preview = null
+      S.ui.selectedChapterId = node.id
+      S.transient.preview = null
       scheduleSave()
       render()
       setTimeout(() => { const inp = document.querySelector('.wd-chapter-title'); if (inp) { inp.focus(); inp.select() } }, 40)
     }
 
     function deleteChapter(chapterId) {
-      const hit = findChapter(S.outline, chapterId)
+      const hit = findChapter(S.data.outline, chapterId)
       if (!hit) return
       confirmDialog({ title: '删除章节', message: `确定删除章节「${hit.node.title}」${hit.node.children?.length ? `及其 ${hit.node.children.length} 个子章节` : ''}吗？\n（该操作会随自动保存生效；需要找回时可从历史版本恢复）`, confirmText: '删除', danger: true }).then(ok => {
         if (!ok) return
-        const again = findChapter(S.outline, chapterId)
+        const again = findChapter(S.data.outline, chapterId)
         if (!again) return
         again.siblings.splice(again.index, 1)
-        if (S.selectedChapterId === chapterId) {
-          const flat = flatten(S.outline)
-          S.selectedChapterId = flat.length ? flat[0].node.id : null
+        if (S.ui.selectedChapterId === chapterId) {
+          const flat = flatten(S.data.outline)
+          S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
         }
-        if (S.preview && S.preview.chapterId === chapterId) S.preview = null
+        if (S.transient.preview && S.transient.preview.chapterId === chapterId) S.transient.preview = null
         scheduleSave()
         render()
       })
     }
 
     function moveChapter(chapterId, dir) {
-      const hit = findChapter(S.outline, chapterId)
+      const hit = findChapter(S.data.outline, chapterId)
       if (!hit) return
       const j = hit.index + dir
       if (j < 0 || j >= hit.siblings.length) return
@@ -2248,7 +2330,7 @@ window.__ModuleLoader__.load({
 
     /** id 是否等于 maybeChildId，或它位于 id 的子树里。 */
     function isDescendantOrSelf(id, maybeChildId) {
-      const hit = findChapter(S.outline, id)
+      const hit = findChapter(S.data.outline, id)
       if (!hit) return false
       if (id === maybeChildId) return true
       return flatten(hit.node.children || []).some(x => x.node.id === maybeChildId)
@@ -2256,18 +2338,18 @@ window.__ModuleLoader__.load({
 
     /** 拖拽落点：before / after 放到目标同级，inside 放进目标成为最后一个子章节。 */
     function moveChapterTo(id, targetId, position) {
-      if (!S.project || !id || !targetId || id === targetId) return false
+      if (!S.data.project || !id || !targetId || id === targetId) return false
       if (isDescendantOrSelf(id, targetId)) { toast('不能把章节移到它自己的子章节里', 'warn'); return false }
-      const src = findChapter(S.outline, id)
-      if (!src || !findChapter(S.outline, targetId)) return false
+      const src = findChapter(S.data.outline, id)
+      if (!src || !findChapter(S.data.outline, targetId)) return false
       const node = src.node
       src.siblings.splice(src.index, 1)
-      const tgt = findChapter(S.outline, targetId)
+      const tgt = findChapter(S.data.outline, targetId)
       if (!tgt) return false
       if (position === 'inside') {
         tgt.node.children = tgt.node.children || []
         tgt.node.children.push(node)
-        S.collapsed[targetId] = false
+        S.ui.collapsed[targetId] = false
       } else {
         tgt.siblings.splice(position === 'before' ? tgt.index : tgt.index + 1, 0, node)
       }
@@ -2279,13 +2361,13 @@ window.__ModuleLoader__.load({
     }
 
     function addSiblingChapter(chapterId) {
-      if (!S.project) return
-      const hit = findChapter(S.outline, chapterId)
+      if (!S.data.project) return
+      const hit = findChapter(S.data.outline, chapterId)
       if (!hit) return
       const node = newChapter('新章节')
       hit.siblings.splice(hit.index + 1, 0, node)
-      S.selectedChapterId = node.id
-      S.preview = null
+      S.ui.selectedChapterId = node.id
+      S.transient.preview = null
       scheduleSave()
       render()
       setTimeout(() => { const inp = document.querySelector('.wd-chapter-title'); if (inp) { inp.focus(); inp.select() } }, 40)
@@ -2295,41 +2377,41 @@ window.__ModuleLoader__.load({
     function expandAncestors(chapterId) {
       const walk = (nodes, chain) => {
         for (const n of nodes || []) {
-          if (n.id === chapterId) { for (const a of chain) S.collapsed[a.id] = false; return true }
+          if (n.id === chapterId) { for (const a of chain) S.ui.collapsed[a.id] = false; return true }
           if (n.children && n.children.length && walk(n.children, [...chain, n])) return true
         }
         return false
       }
-      walk(S.outline, [])
+      walk(S.data.outline, [])
     }
 
     function selectChapter(chapterId, keepFocusInOutline = false) {
-      if (S.selectedChapterId === chapterId) return
-      S.selectedChapterId = chapterId
-      S.sel = null
-      S.preview = S.preview && S.preview.streaming ? S.preview : null
+      if (S.ui.selectedChapterId === chapterId) return
+      S.ui.selectedChapterId = chapterId
+      S.transient.sel = null
+      S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
       render()
       setTimeout(keepFocusInOutline ? focusOutlineRow : focusSelectedChapter, 20)
     }
 
     /** ⌥↑ / ⌥↓：按大纲顺序切换到上一章 / 下一章。 */
     function selectAdjacentChapter(dir, keepFocusInOutline = false) {
-      const flat = flatten(S.outline)
+      const flat = flatten(S.data.outline)
       if (!flat.length) return
-      const i = flat.findIndex(x => x.node.id === S.selectedChapterId)
+      const i = flat.findIndex(x => x.node.id === S.ui.selectedChapterId)
       const j = i < 0 ? 0 : Math.min(flat.length - 1, Math.max(0, i + dir))
       const id = flat[j].node.id
-      if (id === S.selectedChapterId) { if (keepFocusInOutline) focusOutlineRow(); return }
+      if (id === S.ui.selectedChapterId) { if (keepFocusInOutline) focusOutlineRow(); return }
       expandAncestors(id)
-      S.selectedChapterId = id
-      S.sel = null
-      S.preview = S.preview && S.preview.streaming ? S.preview : null
+      S.ui.selectedChapterId = id
+      S.transient.sel = null
+      S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
       render()
       setTimeout(keepFocusInOutline ? focusOutlineRow : focusSelectedChapter, 20)
     }
 
     function toggleChapterDone(chapterId) {
-      const hit = findChapter(S.outline, chapterId)
+      const hit = findChapter(S.data.outline, chapterId)
       if (!hit) return
       if (hit.node.done === true) delete hit.node.done
       else hit.node.done = true
@@ -2343,7 +2425,7 @@ window.__ModuleLoader__.load({
       const ta = h('textarea', { class: 'wd-textarea', rows: 10, placeholder: '# 一级标题\n## 1.1 二级标题\n# 下一章…', style: { width: '100%' } })
       const modeSel = h('select', { class: 'wd-select' }, h('option', { value: 'replace' }, '替换现有大纲'), h('option', { value: 'append' }, '追加到现有大纲末尾'))
       const fileSel = h('select', { class: 'wd-select' }, h('option', { value: '' }, '（或选择已上传的资料文件）'))
-      for (const f of S.files) {
+      for (const f of S.data.files) {
         if (f.kind === 'docx' || f.kind === 'markdown' || f.kind === 'txt') fileSel.appendChild(h('option', { value: f.id }, f.name))
       }
       const status = h('div', { class: 'wd-form-hint' })
@@ -2358,15 +2440,15 @@ window.__ModuleLoader__.load({
         okBtn.disabled = true
         try {
           if (!(await flushSave())) { status.textContent = '当前大纲尚未保存成功，请先处理保存问题'; status.className = 'wd-err-text'; okBtn.disabled = false; return }
-          body.baseRevision = S.outlineRevision
-          const r = await api(`/projects/${S.project.id}/outline/import`, { method: 'POST', body })
-          S.outline = r.chapters
-          if (typeof r.revision === 'number') S.outlineRevision = r.revision
+          body.baseRevision = S.data.outlineRevision
+          const r = await api(`/projects/${S.data.project.id}/outline/import`, { method: 'POST', body })
+          S.data.outline = r.chapters
+          if (typeof r.revision === 'number') S.data.outlineRevision = r.revision
           setSaveState('saved')
           closeModal(true)
-          if (!S.selectedChapterId || !findChapter(S.outline, S.selectedChapterId)) {
-            const flat = flatten(S.outline)
-            S.selectedChapterId = flat.length ? flat[0].node.id : null
+          if (!S.ui.selectedChapterId || !findChapter(S.data.outline, S.ui.selectedChapterId)) {
+            const flat = flatten(S.data.outline)
+            S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
           }
           render()
           toast(`已导入 ${r.imported} 个章节（标题按 # 层级生成）`)
@@ -2388,7 +2470,7 @@ window.__ModuleLoader__.load({
     }
 
     async function aiSuggestOutline() {
-      if (!S.project) return
+      if (!S.data.project) return
       if (!requireModel()) return
       const instruction = await promptDialog({
         title: 'AI 建议大纲',
@@ -2400,7 +2482,7 @@ window.__ModuleLoader__.load({
       if (instruction === null) return
       toast('AI 正在生成大纲建议…')
       try {
-        const r = await api(`/projects/${S.project.id}/outline/suggest`, { method: 'POST', body: { provider: S.model.provider, model: S.model.model, instruction } })
+        const r = await api(`/projects/${S.data.project.id}/outline/suggest`, { method: 'POST', body: { provider: S.ui.model.provider, model: S.ui.model.model, instruction } })
         openSuggestPreview(r.chapters)
       } catch (e) { toast('生成大纲建议失败：' + e.message, 'err') }
     }
@@ -2426,9 +2508,9 @@ window.__ModuleLoader__.load({
           h('button', { class: 'wd-btn', onClick: () => closeModal() }, '放弃'),
           h('button', { class: 'wd-btn wd-btn-primary', onClick: () => {
             const next = modeSel.value === 'append' ? [...S.outline, ...chapters] : chapters
-            S.outline = next
-            const flat = flatten(S.outline)
-            if (!S.selectedChapterId || !findChapter(S.outline, S.selectedChapterId)) S.selectedChapterId = flat.length ? flat[0].node.id : null
+            S.data.outline = next
+            const flat = flatten(S.data.outline)
+            if (!S.ui.selectedChapterId || !findChapter(S.data.outline, S.ui.selectedChapterId)) S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
             scheduleSave()
             closeModal(true)
             render()
@@ -2445,7 +2527,7 @@ window.__ModuleLoader__.load({
       if (kind === 'file') return kindLabel(it.kind)
       const src = it.source
       if (src && src.itemKey) {
-        const ref = S.refs.find(r => r.key === src.itemKey)
+        const ref = S.data.refs.find(r => r.key === src.itemKey)
         return (ref && ref.title) || `条目 ${src.itemKey}`
       }
       return '本地笔记'
@@ -2468,13 +2550,13 @@ window.__ModuleLoader__.load({
     }
 
     function openLinksModal(kind) {
-      const hit = findChapter(S.outline, S.selectedChapterId)
+      const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
       if (!hit) return
       const chapter = hit.node
       const isNote = kind === 'note'
       const key = isNote ? 'noteIds' : 'fileIds'
       const selected = new Set(chapter[key] || [])
-      const items = isNote ? S.notes : S.files
+      const items = isNote ? S.data.notes : S.data.files
       const expanded = new Set()
       let closed = false
 
@@ -2574,7 +2656,7 @@ window.__ModuleLoader__.load({
     }
 
     function openRefPickerModal() {
-      const hit = findChapter(S.outline, S.selectedChapterId)
+      const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
       if (!hit) return
       const chapter = hit.node
       const selected = new Set(chapter.refKeys || [])
@@ -2584,16 +2666,16 @@ window.__ModuleLoader__.load({
       const textOf = r => `${r.title || ''} ${(r.creators || []).map(c => `${c.lastName || ''} ${c.firstName || ''} ${c.name || ''}`).join(' ')} ${r.date || ''} ${r.publication || ''} ${r.key}`.toLowerCase()
       const shown = () => {
         const q = filter.value.trim().toLowerCase()
-        return S.refs.filter(r => !q || textOf(r).includes(q))
+        return S.data.refs.filter(r => !q || textOf(r).includes(q))
       }
-      const updateCount = () => { countEl.textContent = selected.size ? `已限定 ${selected.size} 篇` : `未限定（全部 ${S.refs.length} 篇）` }
+      const updateCount = () => { countEl.textContent = selected.size ? `已限定 ${selected.size} 篇` : `未限定（全部 ${S.data.refs.length} 篇）` }
       const cited = citedKeysOf(chapter)
       const renderList = () => {
         listEl.innerHTML = ''
         const list = shown()
         updateCount()
         if (!list.length) {
-          listEl.appendChild(h('div', { class: 'wd-empty' }, S.refs.length ? '没有匹配的文献' : '项目文献池为空。可在「资料库 · 文献」中点击「同步」。'))
+          listEl.appendChild(h('div', { class: 'wd-empty' }, S.data.refs.length ? '没有匹配的文献' : '项目文献池为空。可在「资料库 · 文献」中点击「同步」。'))
           return
         }
         for (const r of list) {
@@ -2645,16 +2727,16 @@ window.__ModuleLoader__.load({
 
     /** 资料库批量操作：把选中的笔记 / 资料关联到章节（可多选章节，只增不删）。 */
     function openSendToChapterModal(kind) {
-      if (!S.project) return
+      if (!S.data.project) return
       const isNote = kind === 'note'
-      const ids = [...(isNote ? S.noteSel : S.fileSel)]
+      const ids = [...(isNote ? S.transient.noteSel : S.transient.fileSel)]
       if (!ids.length) return
       const key = isNote ? 'noteIds' : 'fileIds'
-      const flat = flatten(S.outline)
+      const flat = flatten(S.data.outline)
       if (!flat.length) { toast('还没有章节，先在大纲里建立章节', 'warn'); return }
       const selected = new Set()
       // 默认勾选当前章节：搜索 → 勾选 → 发送到章节… → 回车，四步就能挂上。
-      if (S.selectedChapterId && flat.some(x => x.node.id === S.selectedChapterId)) selected.add(S.selectedChapterId)
+      if (S.ui.selectedChapterId && flat.some(x => x.node.id === S.ui.selectedChapterId)) selected.add(S.ui.selectedChapterId)
       const countEl = h('span', { class: 'wd-faint', style: { fontSize: '11.5px', whiteSpace: 'nowrap' } })
       let okBtn = null
       const listEl = h('div', { class: 'wd-pick-list wd-scroll' })
@@ -2702,7 +2784,7 @@ window.__ModuleLoader__.load({
               chapters++
             }
             if (!chapters) { toast('没有选择章节', 'warn'); return }
-            if (isNote) S.noteSel.clear(); else S.fileSel.clear()
+            if (isNote) S.transient.noteSel.clear(); else S.transient.fileSel.clear()
             scheduleSave()
             closeModal(true)
             render()
@@ -2716,9 +2798,9 @@ window.__ModuleLoader__.load({
 
     /** 资料库批量删除：逐条走现有删除接口（服务端会把章节里的关联一并解除）。 */
     async function batchDeleteMaterials(kind) {
-      if (!S.project) return
+      if (!S.data.project) return
       const isNote = kind === 'note'
-      const ids = [...(isNote ? S.noteSel : S.fileSel)]
+      const ids = [...(isNote ? S.transient.noteSel : S.transient.fileSel)]
       if (!ids.length) return
       const label = isNote ? '笔记' : '资料'
       const ok = await confirmDialog({ title: `删除${label}`, message: `确定删除选中的 ${ids.length} 条${label}吗？关联它们的章节会自动解除关联。`, confirmText: '删除', danger: true })
@@ -2729,21 +2811,21 @@ window.__ModuleLoader__.load({
       let lastError = ''
       for (const id of ids) {
         try {
-          const r = await api(`/projects/${S.project.id}/${isNote ? 'notes' : 'files'}/${id}`, { method: 'DELETE' })
+          const r = await api(`/projects/${S.data.project.id}/${isNote ? 'notes' : 'files'}/${id}`, { method: 'DELETE' })
           if (isNote) {
-            S.notes = S.notes.filter(n => n.id !== id)
-            delete S.noteFull[id]
+            S.data.notes = S.data.notes.filter(n => n.id !== id)
+            delete S.cache.noteFull[id]
           } else {
-            S.files = S.files.filter(f => f.id !== id)
-            delete S.fileText[id]
+            S.data.files = S.data.files.filter(f => f.id !== id)
+            delete S.cache.fileText[id]
           }
-          if (r && Array.isArray(r.chapters)) S.outline = r.chapters
-          if (r && typeof r.revision === 'number') S.outlineRevision = r.revision
+          if (r && Array.isArray(r.chapters)) S.data.outline = r.chapters
+          if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
           done++
         } catch (e) { failed++; lastError = e && e.message ? e.message : String(e) }
       }
-      if (isNote) S.noteSel.clear(); else S.fileSel.clear()
-      if (S.matPreview && ids.includes(S.matPreview.id)) S.matPreview = null
+      if (isNote) S.transient.noteSel.clear(); else S.transient.fileSel.clear()
+      if (S.transient.matPreview && ids.includes(S.transient.matPreview.id)) S.transient.matPreview = null
       render()
       if (failed) toast(`已删除 ${done} 条，${failed} 条失败（${lastError}）`, 'warn')
       else toast(`已删除 ${done} 条${label}（原数据已备份到项目 .trash 目录）`)
@@ -2753,10 +2835,10 @@ window.__ModuleLoader__.load({
 
     function updatePreviewText() {
       const el = els.previewText
-      if (!el || !S.preview) return
-      el.textContent = S.preview.text || ''
+      if (!el || !S.transient.preview) return
+      el.textContent = S.transient.preview.text || ''
       el.parentElement.scrollTop = el.parentElement.scrollHeight
-      if (els.previewCount) els.previewCount.textContent = `${countWords(S.preview.text)} 字`
+      if (els.previewCount) els.previewCount.textContent = `${countWords(S.transient.preview.text)} 字`
     }
 
     function previewLabel(p) {
@@ -2772,9 +2854,9 @@ window.__ModuleLoader__.load({
     }
 
     async function startGenerate(chapterId, opts = {}) {
-      if (!S.project || !requireModel()) return null
-      if (S.preview && S.preview.streaming) { toast('已有生成任务正在进行，请稍候或先停止', 'warn'); return null }
-      const hit = findChapter(S.outline, chapterId)
+      if (!S.data.project || !requireModel()) return null
+      if (S.transient.preview && S.transient.preview.streaming) { toast('已有生成任务正在进行，请稍候或先停止', 'warn'); return null }
+      const hit = findChapter(S.data.outline, chapterId)
       if (!hit) return null
       const mode = opts.mode === 'continue' ? 'continue' : 'draft'
       const hasDraft = String(hit.node.draft || '').trim().length > 0
@@ -2783,127 +2865,127 @@ window.__ModuleLoader__.load({
         const ok = await confirmDialog({ title: 'AI 生成本节初稿', message: `本章已有 ${countWords(hit.node.draft)} 字草稿。\n生成的内容会先显示在预览区，不会直接覆盖现有草稿；确认后可以选择「替换本章 / 插入到光标 / 追加到末尾 / 另存为新章节」。`, confirmText: '开始生成' })
         if (!ok) return null
       }
-      const prev = opts.regenerate ? snapshotPrev(S.preview) : null
-      S.preview = { kind: 'generate', mode, chapterId, chapterTitle: hit.node.title, text: '', streaming: true, error: null, issues: [], wordCount: 0, instruction: opts.instruction || '', prev, showPrev: false, final: null }
-      S.abort = new AbortController()
+      const prev = opts.regenerate ? snapshotPrev(S.transient.preview) : null
+      S.transient.preview = { kind: 'generate', mode, chapterId, chapterTitle: hit.node.title, text: '', streaming: true, error: null, issues: [], wordCount: 0, instruction: opts.instruction || '', prev, showPrev: false, final: null }
+      S.transient.abort = new AbortController()
       render()
       try {
-        await postSse(`/projects/${S.project.id}/chapters/${chapterId}/generate`, {
-          provider: S.model.provider, model: S.model.model, mode, instruction: opts.instruction || '',
-        }, S.abort.signal, evt => {
-          if (!S.preview) return
+        await postSse(`/projects/${S.data.project.id}/chapters/${chapterId}/generate`, {
+          provider: S.ui.model.provider, model: S.ui.model.model, mode, instruction: opts.instruction || '',
+        }, S.transient.abort.signal, evt => {
+          if (!S.transient.preview) return
           if (evt.type === 'delta') {
-            S.preview.text += evt.text || ''
+            S.transient.preview.text += evt.text || ''
             updatePreviewText()
           } else if (evt.type === 'done') {
-            S.preview.final = evt
+            S.transient.preview.final = evt
           } else if (evt.type === 'error') {
             throw new Error(evt.message || '模型生成失败')
           }
         })
-        if (!S.preview) return null
-        S.preview.streaming = false
-        const final = S.preview.final
+        if (!S.transient.preview) return null
+        S.transient.preview.streaming = false
+        const final = S.transient.preview.final
         if (final) {
-          S.preview.text = final.text ?? S.preview.text
-          S.preview.issues = final.issues || []
-          S.preview.wordCount = final.wordCount ?? countWords(S.preview.text)
+          S.transient.preview.text = final.text ?? S.transient.preview.text
+          S.transient.preview.issues = final.issues || []
+          S.transient.preview.wordCount = final.wordCount ?? countWords(S.transient.preview.text)
         }
-        S.preview.final = null
+        S.transient.preview.final = null
         render()
-        return S.preview.text || ''
+        return S.transient.preview.text || ''
       } catch (e) {
-        if (!S.preview) return null
-        S.preview.streaming = false
-        S.preview.final = null
+        if (!S.transient.preview) return null
+        S.transient.preview.streaming = false
+        S.transient.preview.final = null
         if (e && e.name === 'AbortError') {
-          S.preview.aborted = true
+          S.transient.preview.aborted = true
           render()
-          return S.preview.text || ''
+          return S.transient.preview.text || ''
         }
-        S.preview.error = e?.message || String(e)
+        S.transient.preview.error = e?.message || String(e)
         render()
         return null
       } finally {
-        S.abort = null
+        S.transient.abort = null
       }
     }
 
     function stopGeneration() {
-      if (S.run) S.run.running = false
-      if (S.abort) {
-        try { S.abort.abort() } catch { /* ignore */ }
+      if (S.transient.run) S.transient.run.running = false
+      if (S.transient.abort) {
+        try { S.transient.abort.abort() } catch { /* ignore */ }
       }
     }
 
     /** mode: 'revise'（按「AI 指示」修改选段）| 'polish'（默认润色指令，不需要指示） */
     async function reviseSelection(mode = 'revise', opts = {}) {
-      if (!S.project || !requireModel()) return
-      if (S.preview && S.preview.streaming) { toast('请等待当前生成完成', 'warn'); return }
-      const sel = opts.sel || S.sel
-      if (!sel || sel.chapterId !== S.selectedChapterId || !sel.text || !sel.text.trim()) {
+      if (!S.data.project || !requireModel()) return
+      if (S.transient.preview && S.transient.preview.streaming) { toast('请等待当前生成完成', 'warn'); return }
+      const sel = opts.sel || S.transient.sel
+      if (!sel || sel.chapterId !== S.ui.selectedChapterId || !sel.text || !sel.text.trim()) {
         toast('请先在草稿中选中要修改的文字', 'warn')
         return
       }
-      const instruction = mode === 'polish' ? '' : String(S.aiInstruction || '').trim()
+      const instruction = mode === 'polish' ? '' : String(S.transient.aiInstruction || '').trim()
       if (mode !== 'polish' && !instruction) {
         toast('请在「AI 指示」里填写修改要求，或直接点「润色选中」', 'warn')
         const inp = document.querySelector('.wd-ai-instruction')
         if (inp) inp.focus()
         return
       }
-      const hit = findChapter(S.outline, sel.chapterId)
+      const hit = findChapter(S.data.outline, sel.chapterId)
       if (!hit) return
-      const prev = opts.regenerate ? snapshotPrev(S.preview) : null
-      S.preview = {
+      const prev = opts.regenerate ? snapshotPrev(S.transient.preview) : null
+      S.transient.preview = {
         kind: 'revise', mode, chapterId: sel.chapterId, chapterTitle: hit.node.title,
         streaming: true, error: null, text: '',
         selection: sel.text, start: sel.start, end: sel.end, draftAtRequest: sel.draft, instruction, prev, showPrev: false, final: null,
       }
       render()
-      S.abort = new AbortController()
+      S.transient.abort = new AbortController()
       try {
-        await postSse(`/projects/${S.project.id}/revise`, {
-          provider: S.model.provider, model: S.model.model,
+        await postSse(`/projects/${S.data.project.id}/revise`, {
+          provider: S.ui.model.provider, model: S.ui.model.model,
           selection: sel.text, instruction,
           chapterTitle: hit.node.title,
           contextBefore: sel.draft.slice(Math.max(0, sel.start - 400), sel.start),
           contextAfter: sel.draft.slice(sel.end, sel.end + 200),
           stream: true,
-        }, S.abort.signal, evt => {
-          if (!S.preview) return
+        }, S.transient.abort.signal, evt => {
+          if (!S.transient.preview) return
           if (evt.type === 'delta') {
-            S.preview.text += evt.text || ''
+            S.transient.preview.text += evt.text || ''
             updatePreviewText()
           } else if (evt.type === 'done') {
-            S.preview.final = evt
+            S.transient.preview.final = evt
           } else if (evt.type === 'error') {
             throw new Error(evt.message || '模型修订失败')
           }
         })
-        if (!S.preview) return
-        S.preview.streaming = false
-        if (S.preview.final && typeof S.preview.final.text === 'string') S.preview.text = S.preview.final.text
-        S.preview.final = null
+        if (!S.transient.preview) return
+        S.transient.preview.streaming = false
+        if (S.transient.preview.final && typeof S.transient.preview.final.text === 'string') S.transient.preview.text = S.transient.preview.final.text
+        S.transient.preview.final = null
         render()
       } catch (e) {
-        if (!S.preview) return
-        S.preview.streaming = false
-        S.preview.final = null
+        if (!S.transient.preview) return
+        S.transient.preview.streaming = false
+        S.transient.preview.final = null
         if (e && e.name === 'AbortError') {
-          S.preview.aborted = true
+          S.transient.preview.aborted = true
         } else {
-          S.preview.error = e?.message || String(e)
+          S.transient.preview.error = e?.message || String(e)
         }
         render()
       } finally {
-        S.abort = null
+        S.transient.abort = null
       }
     }
 
     /** Re-run the last request, keeping its result for comparison. */
     function regeneratePreview() {
-      const p = S.preview
+      const p = S.transient.preview
       if (!p || p.streaming) return
       if (p.kind === 'generate') {
         startGenerate(p.chapterId, { mode: p.mode, instruction: p.instruction, regenerate: true })
@@ -2917,12 +2999,12 @@ window.__ModuleLoader__.load({
      * how: 'replace'（生成/续写＝替换本章；修订＝替换选段）| 'insert'（插入到光标）| 'append'（追加到末尾）| 'newChapter'（另存为新章节）
      */
     async function applyPreview(how = 'replace') {
-      const p = S.preview
+      const p = S.transient.preview
       if (!p || p.streaming || !p.text) return
       const text = p.showPrev && p.prev ? p.prev.text : p.text
       if (!text) return
-      const hit = findChapter(S.outline, p.chapterId)
-      if (!hit) { toast('章节已不存在', 'err'); S.preview = null; render(); return }
+      const hit = findChapter(S.data.outline, p.chapterId)
+      if (!hit) { toast('章节已不存在', 'err'); S.transient.preview = null; render(); return }
       const node = hit.node
       const isRevise = p.kind === 'revise'
       try { await flushSave() } catch { /* ignore */ }
@@ -2934,9 +3016,9 @@ window.__ModuleLoader__.load({
           const created = newChapter(`${node.title}（${suffix}）`)
           created.draft = text
           hit.siblings.splice(hit.index + 1, 0, created)
-          S.selectedChapterId = created.id
-          S.preview = null
-          S.sel = null
+          S.ui.selectedChapterId = created.id
+          S.transient.preview = null
+          S.transient.sel = null
           await saveOutlineNow()
           render()
           toast(`已另存为新章节「${created.title}」`)
@@ -2945,7 +3027,7 @@ window.__ModuleLoader__.load({
         if (how === 'append') {
           node.draft = cur.trimEnd() ? `${cur.trimEnd()}\n\n${text}` : text
         } else if (how === 'insert') {
-          const pos = S.caret && S.caret.chapterId === node.id ? S.caret.start : cur.length
+          const pos = S.transient.caret && S.transient.caret.chapterId === node.id ? S.transient.caret.start : cur.length
           const before = cur.slice(0, pos)
           const after = cur.slice(pos)
           const sep1 = before && !before.endsWith('\n') ? '\n\n' : ''
@@ -2953,8 +3035,8 @@ window.__ModuleLoader__.load({
           node.draft = before + sep1 + text + sep2 + after
         } else {
           if (hadContent || isRevise) {
-            const r = await api(`/projects/${S.project.id}/versions`, { method: 'POST', body: { reason: isRevise ? 'before-revise' : 'before-generate' } })
-            S.versions = r.versions || S.versions
+            const r = await api(`/projects/${S.data.project.id}/versions`, { method: 'POST', body: { reason: isRevise ? 'before-revise' : 'before-generate' } })
+            S.data.versions = r.versions || S.data.versions
           }
           if (isRevise) {
             let next = null
@@ -2970,8 +3052,8 @@ window.__ModuleLoader__.load({
             node.draft = text
           }
         }
-        S.preview = null
-        S.sel = null
+        S.transient.preview = null
+        S.transient.sel = null
         await saveOutlineNow()
         render()
         toast(how === 'append' ? '已追加到本章末尾'
@@ -2984,9 +3066,9 @@ window.__ModuleLoader__.load({
     }
 
     async function runFullDraft() {
-      if (!S.project || !requireModel()) return
-      if (S.run && S.run.running) return
-      const flat = flatten(S.outline)
+      if (!S.data.project || !requireModel()) return
+      if (S.transient.run && S.transient.run.running) return
+      const flat = flatten(S.data.outline)
       if (!flat.length) { toast('请先建立章节大纲', 'warn'); return }
       const todo = flat.filter(x => !String(x.node.draft || '').trim())
       if (!todo.length) { toast('所有章节都已有内容，已跳过（不会覆盖已有草稿）'); return }
@@ -2998,35 +3080,35 @@ window.__ModuleLoader__.load({
       if (!ok) return
       try {
         await flushSave()
-        await api(`/projects/${S.project.id}/versions`, { method: 'POST', body: { reason: 'before-full-generate' } })
-        S.versions = (await api(`/projects/${S.project.id}/versions`)).versions || S.versions
+        await api(`/projects/${S.data.project.id}/versions`, { method: 'POST', body: { reason: 'before-full-generate' } })
+        S.data.versions = (await api(`/projects/${S.data.project.id}/versions`)).versions || S.data.versions
       } catch (e) { toast('创建版本快照失败：' + e.message, 'err'); return }
-      S.run = { running: true, index: 0, total: todo.length, currentId: null, title: '' }
+      S.transient.run = { running: true, index: 0, total: todo.length, currentId: null, title: '' }
       const note = progressToast({ title: `正在生成全文初稿 0/${todo.length}`, cancelLabel: '停止', onCancel: () => stopGeneration() })
       let failed = false
       let thrown = null
       try {
         for (let i = 0; i < todo.length; i++) {
-          if (!S.run || !S.run.running) break
+          if (!S.transient.run || !S.transient.run.running) break
           const target = todo[i].node
-          if (!findChapter(S.outline, target.id)) continue
-          S.run.index = i + 1
-          S.run.currentId = target.id
-          S.run.title = target.title
+          if (!findChapter(S.data.outline, target.id)) continue
+          S.transient.run.index = i + 1
+          S.transient.run.currentId = target.id
+          S.transient.run.title = target.title
           note.update(i, todo.length, `正在生成全文初稿 ${i + 1}/${todo.length}\n${target.title || '未命名章节'}`)
-          S.selectedChapterId = target.id
-          if (S.preview) S.preview = null
+          S.ui.selectedChapterId = target.id
+          if (S.transient.preview) S.transient.preview = null
           render()
           const text = await startGenerate(target.id)
-          if (!S.run || !S.run.running) break
+          if (!S.transient.run || !S.transient.run.running) break
           if (text && String(text).trim()) {
-            const hit = findChapter(S.outline, target.id)
+            const hit = findChapter(S.data.outline, target.id)
             if (hit && !String(hit.node.draft || '').trim()) {
               hit.node.draft = String(text).trim()
-              S.preview = null
+              S.transient.preview = null
               await saveOutlineNow()
             }
-          } else if (S.preview && S.preview.error) {
+          } else if (S.transient.preview && S.transient.preview.error) {
             failed = true
             break
           }
@@ -3035,25 +3117,25 @@ window.__ModuleLoader__.load({
       } catch (e) {
         thrown = e
       }
-      const stopped = S.run && !S.run.running && !failed
-      S.run = null
-      if (S.preview && !S.preview.error) S.preview = null
+      const stopped = S.transient.run && !S.transient.run.running && !failed
+      S.transient.run = null
+      if (S.transient.preview && !S.transient.preview.error) S.transient.preview = null
       render()
       if (thrown) note.finish('生成出错，已停止：' + (thrown.message || String(thrown)), 'err')
-      else if (failed) note.finish('生成出错，已停止：' + (S.preview?.error || '未知错误'), 'err')
+      else if (failed) note.finish('生成出错，已停止：' + (S.transient.preview?.error || '未知错误'), 'err')
       else note.finish(stopped ? '已停止生成' : '全文初稿已生成')
     }
 
     /* ───────────────────────── actions: versions ───────────────────────── */
 
     async function createManualVersion() {
-      if (!S.project) return
+      if (!S.data.project) return
       const label = await promptDialog({ title: '保存历史版本', label: '版本说明（可选）', placeholder: '例如：完成第一章初稿', multiline: false, confirmText: '保存快照' })
       if (label === null) return
       try {
         await flushSave()
-        const r = await api(`/projects/${S.project.id}/versions`, { method: 'POST', body: { label, reason: 'manual' } })
-        S.versions = r.versions || S.versions
+        const r = await api(`/projects/${S.data.project.id}/versions`, { method: 'POST', body: { label, reason: 'manual' } })
+        S.data.versions = r.versions || S.data.versions
         render()
         toast('已保存历史版本')
       } catch (e) { toast('保存版本失败：' + e.message, 'err') }
@@ -3089,7 +3171,7 @@ window.__ModuleLoader__.load({
     }
 
     async function loadVersion(versionId) {
-      const r = await api(`/projects/${S.project.id}/versions/${versionId}`)
+      const r = await api(`/projects/${S.data.project.id}/versions/${versionId}`)
       return r.version
     }
 
@@ -3098,8 +3180,8 @@ window.__ModuleLoader__.load({
      * 只列出有差异的章节；底部可以把大纲与草稿恢复到基准版本。
      */
     function openVersionCompare(baseId, otherId = 'current') {
-      const baseMeta = S.versions.find(v => v.id === baseId)
-      const otherMeta = otherId === 'current' ? null : S.versions.find(v => v.id === otherId)
+      const baseMeta = S.data.versions.find(v => v.id === baseId)
+      const otherMeta = otherId === 'current' ? null : S.data.versions.find(v => v.id === otherId)
       if (!baseMeta || (otherId !== 'current' && !otherMeta)) return
       const state = { base: null, other: null, loading: true, error: null }
       const body = h('div', null, h('div', { class: 'wd-empty' }, '加载版本快照中…'))
@@ -3108,7 +3190,7 @@ window.__ModuleLoader__.load({
         if (state.loading) { body.appendChild(h('div', { class: 'wd-empty' }, '加载中…')); return }
         if (state.error) { body.appendChild(h('div', { class: 'wd-err-text' }, state.error)); return }
         const baseChapters = state.base.chapters || []
-        const otherChapters = otherId === 'current' ? S.outline : (state.other.chapters || [])
+        const otherChapters = otherId === 'current' ? S.data.outline : (state.other.chapters || [])
         const otherMap = new Map(flatten(otherChapters).map(x => [x.node.id, x.node]))
         const baseMap = new Map(flatten(baseChapters).map(x => [x.node.id, x.node]))
         const ids = []
@@ -3148,15 +3230,15 @@ window.__ModuleLoader__.load({
           if (!ok) return
           try {
             if (!(await flushSave())) { toast('当前大纲尚未保存成功，已取消恢复版本', 'err'); return }
-            const r = await api(`/projects/${S.project.id}/versions/${baseMeta.id}/restore`, { method: 'POST', body: {} })
-            S.outline = r.chapters
-            if (typeof r.revision === 'number') S.outlineRevision = r.revision
-            S.versions = r.versions || S.versions
-            S.versionPicks = []
+            const r = await api(`/projects/${S.data.project.id}/versions/${baseMeta.id}/restore`, { method: 'POST', body: {} })
+            S.data.outline = r.chapters
+            if (typeof r.revision === 'number') S.data.outlineRevision = r.revision
+            S.data.versions = r.versions || S.data.versions
+            S.transient.versionPicks = []
             setSaveState('saved')
-            S.preview = null
-            const flat = flatten(S.outline)
-            if (!S.selectedChapterId || !findChapter(S.outline, S.selectedChapterId)) S.selectedChapterId = flat.length ? flat[0].node.id : null
+            S.transient.preview = null
+            const flat = flatten(S.data.outline)
+            if (!S.ui.selectedChapterId || !findChapter(S.data.outline, S.ui.selectedChapterId)) S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
             closeAllModals()
             render()
             toast('已恢复到该版本（恢复前状态已自动备份）')
@@ -3182,11 +3264,11 @@ window.__ModuleLoader__.load({
 
     /** 引用检查：不传 chapters 时检查整书。 */
     function clientIssues(chapters) {
-      const pool = new Set(S.refs.map(r => r.key))
+      const pool = new Set(S.data.refs.map(r => r.key))
       let missing = 0, unassigned = 0
       const details = []
       const re = /\[\[cite:([^\]]+)\]\]/g
-      for (const { node } of flatten(chapters || S.outline)) {
+      for (const { node } of flatten(chapters || S.data.outline)) {
         const draft = String(node.draft || '')
         let m
         re.lastIndex = 0
@@ -3224,7 +3306,7 @@ window.__ModuleLoader__.load({
         if (wanted.has(n.id)) return [{ ...n, children: cloneNodes(n.children) }]
         return walk(n.children)
       })
-      return walk(S.outline)
+      return walk(S.data.outline)
     }
 
     function subtreeIds(node) {
@@ -3239,7 +3321,7 @@ window.__ModuleLoader__.load({
       const payload = { format }
       if (Array.isArray(chapterIds) && chapterIds.length) payload.chapterIds = chapterIds
       if (styleKey) payload.styleKey = styleKey
-      const res = await fetch(BASE + `/projects/${S.project.id}/export`, {
+      const res = await fetch(BASE + `/projects/${S.data.project.id}/export`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(payload),
@@ -3255,7 +3337,7 @@ window.__ModuleLoader__.load({
         const r = await res.json()
         return {
           blob: new Blob([r.markdown], { type: 'text/markdown;charset=utf-8' }),
-          filename: r.filename || `${S.project.name}.md`,
+          filename: r.filename || `${S.data.project.name}.md`,
           markdown: r.markdown,
           warnings: r.warnings || [],
           referenceCount: r.referenceCount || 0,
@@ -3265,12 +3347,12 @@ window.__ModuleLoader__.load({
       const warnRaw = res.headers.get('x-writing-desk-warnings')
       if (warnRaw) { try { warnings.push(...JSON.parse(decodeURIComponent(warnRaw))) } catch { /* ignore */ } }
       const fnRaw = res.headers.get('x-writing-desk-filename')
-      return { blob: await res.blob(), filename: fnRaw ? decodeURIComponent(fnRaw) : `${S.project.name}.docx`, warnings, referenceCount: 0 }
+      return { blob: await res.blob(), filename: fnRaw ? decodeURIComponent(fnRaw) : `${S.data.project.name}.docx`, warnings, referenceCount: 0 }
     }
 
     /** 导出并下载：带进度通知，可取消。成功返回 true。 */
     async function runExport({ format = 'md', chapterIds = null, styleKey } = {}) {
-      if (!S.project) return false
+      if (!S.data.project) return false
       try { await flushSave() } catch { /* ignore */ }
       const ac = new AbortController()
       const note = progressToast({ title: format === 'docx' ? '正在生成 Word 文档…' : '正在生成 Markdown…', onCancel: () => ac.abort() })
@@ -3289,7 +3371,7 @@ window.__ModuleLoader__.load({
     }
 
     async function exportProject(format) {
-      if (!S.project) return
+      if (!S.data.project) return
       try { await flushSave() } catch { /* ignore */ }
       const issues = clientIssues()
       if (issues.total > 0) {
@@ -3308,10 +3390,10 @@ window.__ModuleLoader__.load({
      * 范围导出时参考文献按导出范围重新编号。
      */
     function openExportModal({ scope = 'all' } = {}) {
-      if (!S.project) return
-      const hit = S.selectedChapterId ? findChapter(S.outline, S.selectedChapterId) : null
+      if (!S.data.project) return
+      const hit = S.ui.selectedChapterId ? findChapter(S.data.outline, S.ui.selectedChapterId) : null
       let mode = scope === 'current' && !hit ? 'all' : scope
-      let styleKey = S.project.citationStyle === 'apa' ? 'apa' : 'gb7714'
+      let styleKey = S.data.project.citationStyle === 'apa' ? 'apa' : 'gb7714'
       const selected = new Set(hit ? subtreeIds(hit.node) : [])
       let focusId = null
       let btnMd = null, btnDocx = null, btnPreview = null
@@ -3351,7 +3433,7 @@ window.__ModuleLoader__.load({
         const locked = mode !== 'selected'
         const curIds = hit ? new Set(subtreeIds(hit.node)) : new Set()
         list.replaceChildren()
-        flatten(S.outline).forEach(({ node, depth }) => {
+        flatten(S.data.outline).forEach(({ node, depth }) => {
           const checked = ids === null ? true : mode === 'current' ? curIds.has(node.id) : selected.has(node.id)
           const partial = mode === 'selected' && !checked && subtreeIds(node).some(id => selected.has(id))
           const words = countWords(node.draft)
@@ -3388,14 +3470,14 @@ window.__ModuleLoader__.load({
           focusId = null
         }
         const nodes = scopeChapters(ids)
-        const flat = nodes ? flatten(nodes) : flatten(S.outline)
+        const flat = nodes ? flatten(nodes) : flatten(S.data.outline)
         // 「所选章节」一个都没勾时 scopeChapters 返回 null（整书），但导出按钮是禁用的，
         // 这里不能显示整书摘要，必须明说「请至少勾选一个章节」。
         if (emptyScope() || (nodes && !nodes.length)) {
           summary.textContent = '请至少勾选一个章节。'
           issueBox.replaceChildren()
         } else {
-          const pool = new Set(S.refs.map(r => r.key))
+          const pool = new Set(S.data.refs.map(r => r.key))
           const keys = new Set()
           flat.forEach(({ node }) => {
             for (const m of String(node.draft || '').matchAll(/\[\[cite:([^\]]+)\]\]/g)) splitCiteKeys(m[1]).forEach(k => keys.add(k))
@@ -3403,7 +3485,7 @@ window.__ModuleLoader__.load({
           const cited = [...keys].filter(k => pool.has(k)).length
           const words = flat.reduce((sum, { node }) => sum + countWords(node.draft), 0)
           summary.textContent = `将导出 ${flat.length} 个章节 · 约 ${words} 字 · 正文引用 ${cited} 篇文献（参考文献按导出范围重新编号）`
-          const issues = clientIssues(nodes || S.outline)
+          const issues = clientIssues(nodes || S.data.outline)
           issueBox.replaceChildren()
           if (!issues.total) {
             issueBox.appendChild(h('div', null, '✓ 所选范围内没有发现引用问题'))
@@ -3513,14 +3595,14 @@ window.__ModuleLoader__.load({
           })
           const label = type === 'project' ? `项目「${item.name}」` : type === 'note' ? `笔记「${item.title}」` : `资料「${item.name}」`
           toast(`已恢复${label}`)
-          if (type !== 'project' && S.project && item.projectId === S.project.id) {
+          if (type !== 'project' && S.data.project && item.projectId === S.data.project.id) {
             if (type === 'note') {
               const r = await api(`/projects/${item.projectId}/notes?summary=1`)
-              S.notes = r.notes || []
-              S.noteFull = {}
+              S.data.notes = r.notes || []
+              S.cache.noteFull = {}
             } else if (type === 'file') {
               const r = await api(`/projects/${item.projectId}/files`)
-              S.files = r.files || []
+              S.data.files = r.files || []
             }
             render()
           }
@@ -3611,68 +3693,68 @@ window.__ModuleLoader__.load({
     /* —— per-project UI prefs (localStorage only, never written into project data) —— */
     function uiPrefsKey(id) { return `writing-desk:ui:${id}` }
 
-    /* 用户显式的面板开关。窄窗口的自动收起只改 S.leftOpen / S.rightOpen，不改这里，
+    /* 用户显式的面板开关。窄窗口的自动收起只改 S.ui.leftOpen / S.ui.rightOpen，不改这里，
        所以切标签页、关引导条等任何 saveUiPrefs() 都不会把「自动收起」写进偏好。 */
     let panePrefs = { left: true, right: true }
 
     function saveUiPrefs() {
-      if (!S.project) return
+      if (!S.data.project) return
       try {
-        localStorage.setItem(uiPrefsKey(S.project.id), JSON.stringify({
-          mode: S.mode, libTab: S.libTab, leftOpen: panePrefs.left, rightOpen: panePrefs.right, focusMode: S.focusMode,
-          nextStepDismissed: S.nextStepDismissed === true,
+        localStorage.setItem(uiPrefsKey(S.data.project.id), JSON.stringify({
+          mode: S.ui.mode, libTab: S.ui.libTab, leftOpen: panePrefs.left, rightOpen: panePrefs.right, focusMode: S.ui.focusMode,
+          nextStepDismissed: S.ui.nextStepDismissed === true,
         }))
       } catch { /* ignore */ }
     }
 
     function loadUiPrefs() {
-      S.mode = 'write'
-      S.libTab = 'notes'
+      S.ui.mode = 'write'
+      S.ui.libTab = 'notes'
       panePrefs = { left: true, right: true }
-      S.focusMode = false
-      S.nextStepDismissed = false
-      if (S.project) {
+      S.ui.focusMode = false
+      S.ui.nextStepDismissed = false
+      if (S.data.project) {
         try {
-          const p = JSON.parse(localStorage.getItem(uiPrefsKey(S.project.id)) || 'null')
+          const p = JSON.parse(localStorage.getItem(uiPrefsKey(S.data.project.id)) || 'null')
           if (p && typeof p === 'object') {
-            if (p.mode === 'library') S.mode = 'library'
-            if (['notes', 'files', 'refs'].includes(p.libTab)) S.libTab = p.libTab
+            if (p.mode === 'library') S.ui.mode = 'library'
+            if (['notes', 'files', 'refs'].includes(p.libTab)) S.ui.libTab = p.libTab
             if (p.leftOpen === false) panePrefs.left = false
             if (p.rightOpen === false) panePrefs.right = false
-            if (p.focusMode === true) S.focusMode = true
-            if (p.nextStepDismissed === true) S.nextStepDismissed = true
+            if (p.focusMode === true) S.ui.focusMode = true
+            if (p.nextStepDismissed === true) S.ui.nextStepDismissed = true
           }
         } catch { /* ignore */ }
       }
-      S.leftOpen = panePrefs.left
-      S.rightOpen = panePrefs.right
+      S.ui.leftOpen = panePrefs.left
+      S.ui.rightOpen = panePrefs.right
       // 换了项目 / 重新读了偏好：让窄窗口布局按当前宽度重新判定一次（即使宽度档位没变）
       invalidateNarrowLayout()
     }
 
     function setMode(mode) {
-      if (S.mode === mode) return
-      S.mode = mode
+      if (S.ui.mode === mode) return
+      S.ui.mode = mode
       saveUiPrefs()
       render()
     }
 
     function togglePane(which) {
       if (which === 'focus') {
-        S.focusMode = !S.focusMode
-        if (!S.focusMode) { S.leftOpen = true; S.rightOpen = true; panePrefs = { left: true, right: true } }
-      } else if (S.focusMode) {
+        S.ui.focusMode = !S.ui.focusMode
+        if (!S.ui.focusMode) { S.ui.leftOpen = true; S.ui.rightOpen = true; panePrefs = { left: true, right: true } }
+      } else if (S.ui.focusMode) {
         // Clicking a rail while focused leaves focus mode and opens just that pane.
-        S.focusMode = false
-        S.leftOpen = which === 'left'
-        S.rightOpen = which === 'right'
-        panePrefs = { left: S.leftOpen, right: S.rightOpen }
+        S.ui.focusMode = false
+        S.ui.leftOpen = which === 'left'
+        S.ui.rightOpen = which === 'right'
+        panePrefs = { left: S.ui.leftOpen, right: S.ui.rightOpen }
       } else if (which === 'left') {
-        S.leftOpen = !S.leftOpen
-        panePrefs.left = S.leftOpen
+        S.ui.leftOpen = !S.ui.leftOpen
+        panePrefs.left = S.ui.leftOpen
       } else if (which === 'right') {
-        S.rightOpen = !S.rightOpen
-        panePrefs.right = S.rightOpen
+        S.ui.rightOpen = !S.ui.rightOpen
+        panePrefs.right = S.ui.rightOpen
       }
       saveUiPrefs()
       render()
@@ -3744,26 +3826,26 @@ window.__ModuleLoader__.load({
 
     function buildModelSelect() {
       const modelSel = h('select', { class: 'wd-select wd-model-select', title: 'AI 模型（用于生成与修订）' },
-        h('option', { value: '' }, S.models.length ? '选择模型…' : '无可用模型'),
-        S.models.map(m => h('option', { value: modelValue(m) }, m.name === m.model ? m.model : `${m.name} · ${m.model}`)),
+        h('option', { value: '' }, S.data.models.length ? '选择模型…' : '无可用模型'),
+        S.data.models.map(m => h('option', { value: modelValue(m) }, m.name === m.model ? m.model : `${m.name} · ${m.model}`)),
       )
-      modelSel.value = modelValue(S.model)
+      modelSel.value = modelValue(S.ui.model)
       modelSel.addEventListener('change', () => {
-        const hit = S.models.find(m => modelValue(m) === modelSel.value)
-        S.model = hit ? { provider: hit.provider, model: hit.model } : null
-        try { localStorage.setItem(MODEL_KEY, JSON.stringify(S.model)) } catch { /* ignore */ }
-        if (S.project && S.model) {
-          api(`/projects/${S.project.id}`, { method: 'PATCH', body: { model: S.model } }).catch(() => {})
+        const hit = S.data.models.find(m => modelValue(m) === modelSel.value)
+        S.ui.model = hit ? { provider: hit.provider, model: hit.model } : null
+        try { localStorage.setItem(MODEL_KEY, JSON.stringify(S.ui.model)) } catch { /* ignore */ }
+        if (S.data.project && S.ui.model) {
+          api(`/projects/${S.data.project.id}`, { method: 'PATCH', body: { model: S.ui.model } }).catch(() => {})
         }
       })
       return modelSel
     }
 
     async function setCitationStyle(styleKey) {
-      if (!S.project || S.project.citationStyle === styleKey) return
+      if (!S.data.project || S.data.project.citationStyle === styleKey) return
       try {
-        const r = await api(`/projects/${S.project.id}`, { method: 'PATCH', body: { citationStyle: styleKey } })
-        S.project = r.project
+        const r = await api(`/projects/${S.data.project.id}`, { method: 'PATCH', body: { citationStyle: styleKey } })
+        S.data.project = r.project
         toast('引用样式已切换为 ' + (styleKey === 'apa' ? 'APA 7' : 'GB/T 7714-2015'))
         render()
       } catch (e) { toast(e.message, 'err') }
@@ -3771,54 +3853,54 @@ window.__ModuleLoader__.load({
 
     function renderTopbar() {
       const projSel = h('select', { class: 'wd-select wd-proj-select', title: '切换项目' },
-        h('option', { value: '' }, S.projects.length ? '切换项目…' : '暂无项目'),
-        S.projects.map(p => h('option', { value: p.id }, p.name)),
+        h('option', { value: '' }, S.data.projects.length ? '切换项目…' : '暂无项目'),
+        S.data.projects.map(p => h('option', { value: p.id }, p.name)),
       )
-      projSel.value = S.project ? S.project.id : ''
+      projSel.value = S.data.project ? S.data.project.id : ''
       projSel.addEventListener('change', () => {
         const id = projSel.value
         if (!id) {
-          if (S.view === 'project') backHome()
+          if (S.ui.view === 'project') backHome()
           return
         }
-        if (S.project && id === S.project.id) return
+        if (S.data.project && id === S.data.project.id) return
         selectProject(id)
       })
 
-      const savedLbl = h('span', null, S.saveState === 'saving' ? '保存中…' : S.saveState === 'error' ? '保存失败' : `已保存 ${fmtTime(S.lastSavedAt)}`)
-      const savedot = h('span', { class: 'wd-savedot' + (S.saveState === 'saving' ? ' saving' : S.saveState === 'error' ? ' err' : '') }, h('i'), savedLbl)
-      if (!S.project) savedot.style.display = 'none'
+      const savedLbl = h('span', null, S.transient.saveState === 'saving' ? '保存中…' : S.transient.saveState === 'error' ? '保存失败' : `已保存 ${fmtTime(S.transient.lastSavedAt)}`)
+      const savedot = h('span', { class: 'wd-savedot' + (S.transient.saveState === 'saving' ? ' saving' : S.transient.saveState === 'error' ? ' err' : '') }, h('i'), savedLbl)
+      if (!S.data.project) savedot.style.display = 'none'
 
-      const modeSwitch = S.project
+      const modeSwitch = S.data.project
         ? h('div', { class: 'wd-seg', role: 'tablist', title: '写作 / 资料库' },
-            h('button', { class: 'wd-seg-btn' + (S.mode === 'write' ? ' on' : ''), role: 'tab', 'aria-selected': String(S.mode === 'write'), onClick: () => setMode('write') }, ic('pen', 13), '写作'),
-            h('button', { class: 'wd-seg-btn' + (S.mode === 'library' ? ' on' : ''), role: 'tab', 'aria-selected': String(S.mode === 'library'), onClick: () => setMode('library') }, ic('book', 13), '资料库'),
+            h('button', { class: 'wd-seg-btn' + (S.ui.mode === 'write' ? ' on' : ''), role: 'tab', 'aria-selected': String(S.ui.mode === 'write'), onClick: () => setMode('write') }, ic('pen', 13), '写作'),
+            h('button', { class: 'wd-seg-btn' + (S.ui.mode === 'library' ? ' on' : ''), role: 'tab', 'aria-selected': String(S.ui.mode === 'library'), onClick: () => setMode('library') }, ic('book', 13), '资料库'),
           )
         : null
 
-      const historyBtn = S.project
-        ? h('button', { class: 'wd-btn wd-btn-sm', title: '历史版本（对比 / 恢复）', 'aria-haspopup': 'dialog', 'aria-expanded': String(!!S.historyOpen), dataset: { historyBtn: '1' }, onClick: () => toggleHistory() }, ic('history', 14), '历史')
+      const historyBtn = S.data.project
+        ? h('button', { class: 'wd-btn wd-btn-sm', title: '历史版本（对比 / 恢复）', 'aria-haspopup': 'dialog', 'aria-expanded': String(!!S.ui.historyOpen), dataset: { historyBtn: '1' }, onClick: () => toggleHistory() }, ic('history', 14), '历史')
         : null
 
-      const exportBtn = S.project
+      const exportBtn = S.data.project
         ? h('button', { class: 'wd-btn wd-btn-sm', title: '导出', onClick: e => openMenu(e.currentTarget, [
             { label: '导出…（范围 / 预览）', icon: 'download', onClick: () => openExportModal({ scope: 'all' }) },
             { divider: true },
             { label: '导出整书 Markdown', icon: 'download', onClick: () => exportProject('md') },
             { label: '导出整书 Word 文档', icon: 'download', onClick: () => exportProject('docx') },
             { divider: true },
-            { label: '导出当前章节…', icon: 'download', disabled: !S.selectedChapterId, hint: S.selectedChapterId ? '' : '先选章节', onClick: () => openExportModal({ scope: 'current' }) },
+            { label: '导出当前章节…', icon: 'download', disabled: !S.ui.selectedChapterId, hint: S.ui.selectedChapterId ? '' : '先选章节', onClick: () => openExportModal({ scope: 'current' }) },
             { label: '导出所选章节…', icon: 'download', onClick: () => openExportModal({ scope: 'selected' }) },
           ]) }, ic('download', 14), '导出 ▾')
         : null
 
       const moreItems = []
-      if (S.project) {
+      if (S.data.project) {
         moreItems.push({ label: '项目设置…', icon: 'settings', onClick: openProjectSettings })
         moreItems.push({ label: '快捷键一览', icon: 'note', onClick: openShortcutsModal })
         moreItems.push({ divider: true })
-        moreItems.push({ label: '引用样式：GB/T 7714', checked: (S.project.citationStyle || 'gb7714') === 'gb7714', onClick: () => setCitationStyle('gb7714') })
-        moreItems.push({ label: '引用样式：APA 7', checked: S.project.citationStyle === 'apa', onClick: () => setCitationStyle('apa') })
+        moreItems.push({ label: '引用样式：GB/T 7714', checked: (S.data.project.citationStyle || 'gb7714') === 'gb7714', onClick: () => setCitationStyle('gb7714') })
+        moreItems.push({ label: '引用样式：APA 7', checked: S.data.project.citationStyle === 'apa', onClick: () => setCitationStyle('apa') })
         moreItems.push({ divider: true })
       }
       moreItems.push({ label: '回收站', icon: 'trash', onClick: openTrashModal })
@@ -3826,7 +3908,7 @@ window.__ModuleLoader__.load({
 
       return h('header', { class: 'wd-topbar' },
         h('div', { class: 'wd-brand' }, h('span', { class: 'wd-brand-ic', html: ICONS.pen }), h('span', null, '写作台')),
-        S.project ? projSel : null,
+        S.data.project ? projSel : null,
         savedot,
         h('div', { class: 'wd-topbar-spacer' }),
         modeSwitch,
@@ -3846,20 +3928,20 @@ window.__ModuleLoader__.load({
 
     /** The single most useful next action for the current project state. */
     function nextStep() {
-      if (!S.project) return null
-      const flat = flatten(S.outline)
-      const hit = findChapter(S.outline, S.selectedChapterId)
-      if (!S.refs.length) return { label: '同步 Zotero 文献', hint: '项目文献池还是空的', btn: '同步', run: syncRefsFromZotero }
-      if (!S.notes.length) return { label: '导入 Zotero 批注', hint: '还没有笔记，AI 生成会缺少材料', btn: '导入', run: importZoteroNotes }
+      if (!S.data.project) return null
+      const flat = flatten(S.data.outline)
+      const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
+      if (!S.data.refs.length) return { label: '同步 Zotero 文献', hint: '项目文献池还是空的', btn: '同步', run: syncRefsFromZotero }
+      if (!S.data.notes.length) return { label: '导入 Zotero 批注', hint: '还没有笔记，AI 生成会缺少材料', btn: '导入', run: importZoteroNotes }
       if (!flat.length) return { label: '建立章节大纲', hint: '还没有章节', btn: 'AI 建议大纲', run: aiSuggestOutline, alt: '导入大纲', altRun: openImportOutlineModal }
       if (hit && !(hit.node.noteIds || []).length && !(hit.node.fileIds || []).length) return { label: '为本章挂材料', hint: `「${hit.node.title}」还没有关联材料`, btn: '添加笔记', run: () => openLinksModal('note') }
-      if (hit && !String(hit.node.draft || '').trim()) return { label: '生成本节初稿', hint: `「${hit.node.title}」还没有正文`, btn: '生成初稿', run: () => startGenerate(hit.node.id, { mode: 'draft', instruction: S.aiInstruction }) }
+      if (hit && !String(hit.node.draft || '').trim()) return { label: '生成本节初稿', hint: `「${hit.node.title}」还没有正文`, btn: '生成初稿', run: () => startGenerate(hit.node.id, { mode: 'draft', instruction: S.transient.aiInstruction }) }
       if (flat.some(x => !String(x.node.draft || '').trim())) return { label: '继续写下一节', hint: '还有空白章节', btn: '生成全文初稿', run: runFullDraft }
       return { label: '导出', hint: '所有章节都有内容了', btn: '导出 Markdown', run: () => exportProject('md') }
     }
 
     function renderNextStepBar() {
-      if (S.nextStepDismissed) return null
+      if (S.ui.nextStepDismissed) return null
       const step = nextStep()
       if (!step) return null
       return h('div', { class: 'wd-nextstep' },
@@ -3869,7 +3951,7 @@ window.__ModuleLoader__.load({
         h('span', { class: 'grow' }),
         step.alt ? h('button', { class: 'wd-btn wd-btn-sm', onClick: () => step.altRun() }, step.alt) : null,
         h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', onClick: () => step.run() }, step.btn),
-        h('button', { class: 'wd-iconbtn', title: '不再提示（可在大纲面板底部重新打开）', onClick: () => { S.nextStepDismissed = true; saveUiPrefs(); render() } }, ic('close', 12)),
+        h('button', { class: 'wd-iconbtn', title: '不再提示（可在大纲面板底部重新打开）', onClick: () => { S.ui.nextStepDismissed = true; saveUiPrefs(); render() } }, ic('close', 12)),
       )
     }
 
@@ -3884,15 +3966,15 @@ window.__ModuleLoader__.load({
     }
 
     function renderWorkspace() {
-      if (S.loadingProject) {
+      if (S.transient.loadingProject) {
         return h('div', { class: 'wd-loading' }, '正在载入项目…')
       }
-      if (S.mode === 'library') {
+      if (S.ui.mode === 'library') {
         return h('div', { class: 'wd-ws lib' }, renderLibrary(), renderHistoryDrawer())
       }
-      const showLeft = S.leftOpen && !S.focusMode
-      const showRight = S.rightOpen && !S.focusMode
-      return h('div', { class: 'wd-ws' + (S.focusMode ? ' focus' : '') },
+      const showLeft = S.ui.leftOpen && !S.ui.focusMode
+      const showRight = S.ui.rightOpen && !S.ui.focusMode
+      return h('div', { class: 'wd-ws' + (S.ui.focusMode ? ' focus' : '') },
         showLeft ? renderOutlinePane() : renderRail('left'),
         h('div', { class: 'wd-center' }, renderNextStepBar(), renderRunBar(), renderEditorPane()),
         showRight ? renderMaterialsPane() : renderRail('right'),
@@ -3901,8 +3983,8 @@ window.__ModuleLoader__.load({
     }
 
     function renderHome() {
-      const zOk = S.health && S.health.zotero
-      const zPending = !S.health && S.healthPending
+      const zOk = S.data.health && S.data.health.zotero
+      const zPending = !S.data.health && S.transient.healthPending
       return h('div', { class: 'wd-home wd-scroll', 'data-scroll-key': 'home' },
         h('div', { class: 'wd-home-inner' },
           h('h1', null, '写作台'),
@@ -3913,16 +3995,16 @@ window.__ModuleLoader__.load({
               ? h('span', null, '正在检查本地 Zotero MCP 连接…')
               : zOk
                 ? h('span', null, '本地 Zotero MCP 已连接，可以创建项目并同步文献。')
-                : h('span', null, '未连接到本地 Zotero MCP 服务（http://127.0.0.1:23120/mcp）。请确认 Zotero 与 Zotero MCP 插件正在运行。', S.health?.error ? `（${S.health.error}）` : ''),
+                : h('span', null, '未连接到本地 Zotero MCP 服务（http://127.0.0.1:23120/mcp）。请确认 Zotero 与 Zotero MCP 插件正在运行。', S.data.health?.error ? `（${S.data.health.error}）` : ''),
           ),
           h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px' } },
             h('button', { class: 'wd-btn wd-btn-primary', onClick: openNewProjectModal }, ic('plus', 15), '新建写作项目'),
             h('button', { class: 'wd-btn', onClick: loadProjects }, ic('refresh', 14), '刷新'),
             h('button', { class: 'wd-btn', onClick: openTrashModal }, ic('trash', 14), '回收站'),
-            h('span', { class: 'wd-faint', style: { fontSize: '12px' } }, `数据保存在本机 ${S.dataDir || S.health?.dataDir || ''}`),
+            h('span', { class: 'wd-faint', style: { fontSize: '12px' } }, `数据保存在本机 ${S.data.dataDir || S.data.health?.dataDir || ''}`),
           ),
-          S.projects.length
-            ? h('div', { class: 'wd-cards' }, S.projects.map(p =>
+          S.data.projects.length
+            ? h('div', { class: 'wd-cards' }, S.data.projects.map(p =>
                 h('div', { class: 'wd-card', onClick: () => selectProject(p.id) },
                   h('div', { class: 'wd-card-title' }, p.name),
                   h('div', { class: 'wd-card-meta' },
@@ -3945,17 +4027,17 @@ window.__ModuleLoader__.load({
 
     function renderOutlineTree(nodes, depth = 0) {
       return h('div', { class: depth ? 'wd-node-children' : null }, (nodes || []).map(node => {
-        const flatIdx = flatten(S.outline).findIndex(x => x.node.id === node.id)
+        const flatIdx = flatten(S.data.outline).findIndex(x => x.node.id === node.id)
         const words = countWords(node.draft)
-        const active = S.selectedChapterId === node.id
+        const active = S.ui.selectedChapterId === node.id
         const hasKids = node.children && node.children.length > 0
-        const collapsed = !!S.collapsed[node.id]
+        const collapsed = !!S.ui.collapsed[node.id]
         const st = chapterStatus(node)
         const matCount = (node.noteIds?.length || 0) + (node.fileIds?.length || 0)
         const caret = h('button', {
           class: 'wd-node-caret' + (hasKids ? '' : ' leaf'),
           title: collapsed ? '展开' : '折叠',
-          onClick: e => { e.stopPropagation(); S.collapsed[node.id] = !collapsed; refreshRegion('outline') },
+          onClick: e => { e.stopPropagation(); S.ui.collapsed[node.id] = !collapsed; refreshRegion('outline') },
         }, ic(collapsed ? 'right' : 'down', 12))
         const row = h('div', {
           class: 'wd-node-row' + (active ? ' active' : ''),
@@ -3964,7 +4046,7 @@ window.__ModuleLoader__.load({
           draggable: 'true',
           dataset: { chapterId: node.id },
           title: '点击选中（焦点进入正文）；再点一次本行即可用键盘：↑↓ 切换章节、Enter 新建同级、⌥↑/⌥↓ 上下移动；拖拽可调整顺序和层级',
-          onClick: () => { if (S.selectedChapterId !== node.id) selectChapter(node.id) },
+          onClick: () => { if (S.ui.selectedChapterId !== node.id) selectChapter(node.id) },
           onKeydown: e => {
             if (e.target !== row) return
             if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); addSiblingChapter(node.id) }
@@ -3987,7 +4069,7 @@ window.__ModuleLoader__.load({
           h('span', { class: 'wd-node-actions' },
             h('button', { class: 'wd-iconbtn', title: node.done ? '取消定稿标记' : '标记为定稿', onClick: e => { e.stopPropagation(); toggleChapterDone(node.id) } }, ic('check', 12)),
             h('button', { class: 'wd-iconbtn', title: '上移', disabled: flatIdx <= 0, onClick: e => { e.stopPropagation(); moveChapter(node.id, -1) } }, ic('up', 12)),
-            h('button', { class: 'wd-iconbtn', title: '下移', disabled: flatIdx < 0 || flatIdx >= flatten(S.outline).length - 1, onClick: e => { e.stopPropagation(); moveChapter(node.id, 1) } }, ic('down', 12)),
+            h('button', { class: 'wd-iconbtn', title: '下移', disabled: flatIdx < 0 || flatIdx >= flatten(S.data.outline).length - 1, onClick: e => { e.stopPropagation(); moveChapter(node.id, 1) } }, ic('down', 12)),
             h('button', { class: 'wd-iconbtn wd-danger', title: '删除章节', onClick: e => { e.stopPropagation(); deleteChapter(node.id) } }, ic('trash', 12)),
           ),
         )
@@ -3997,13 +4079,13 @@ window.__ModuleLoader__.load({
 
     /** 大纲树主体（可由 refreshRegion('outline') 就地重绘）。 */
     function buildOutlineTreeRegion() {
-      return S.outline.length
-        ? renderOutlineTree(S.outline)
+      return S.data.outline.length
+        ? renderOutlineTree(S.data.outline)
         : h('div', { class: 'wd-empty' }, '还没有章节。\n点右上角「＋ 章节」手动添加、粘贴 Markdown 大纲导入，或让 AI 先给一份大纲建议。')
     }
 
     function renderOutlinePane() {
-      const flat = flatten(S.outline)
+      const flat = flatten(S.data.outline)
       const totalW = flat.reduce((s, x) => s + countWords(x.node.draft), 0)
       const totalT = flat.reduce((s, x) => s + (Number(x.node.targetWords) || 0), 0)
       const pct = totalT > 0 ? Math.min(100, Math.round(totalW / totalT * 100)) : 0
@@ -4019,7 +4101,7 @@ window.__ModuleLoader__.load({
             onClick: e => openMenu(e.currentTarget, [
               { icon: 'plus', label: '手动添加一级章节', onClick: () => addChapter(null) },
               { icon: 'upload', label: '导入大纲（Markdown）', onClick: openImportOutlineModal },
-              { icon: 'spark', label: 'AI 建议大纲', disabled: !S.model, hint: S.model ? '' : '未选模型', onClick: aiSuggestOutline },
+              { icon: 'spark', label: 'AI 建议大纲', disabled: !S.ui.model, hint: S.ui.model ? '' : '未选模型', onClick: aiSuggestOutline },
             ], 'left'),
           }, ic('plus', 13), '章节 ▾'),
           h('button', { class: 'wd-iconbtn', title: '收起大纲', onClick: () => togglePane('left') }, ic('close', 13)),
@@ -4031,11 +4113,11 @@ window.__ModuleLoader__.load({
         h('div', { class: 'wd-outline-foot' },
           h('span', { class: 'wd-faint' }, totalT > 0 ? `进度 ${pct}%` : `${flat.length} 节`),
           h('span', { class: 'grow' }),
-          S.nextStepDismissed ? h('button', { class: 'wd-linkbtn', title: '重新显示「下一步」引导条', onClick: () => { S.nextStepDismissed = false; saveUiPrefs(); render() } }, '显示引导') : null,
+          S.ui.nextStepDismissed ? h('button', { class: 'wd-linkbtn', title: '重新显示「下一步」引导条', onClick: () => { S.ui.nextStepDismissed = false; saveUiPrefs(); render() } }, '显示引导') : null,
           issues.total ? h('button', { class: 'wd-linkbtn wd-issue-link', title: '查看引用检查', onClick: checkIssuesDialog }, `⚠ ${issues.total} 处引用`) : null,
           h('button', {
             class: 'wd-btn wd-btn-sm',
-            disabled: !S.model || !flat.length || !!(S.run && S.run.running),
+            disabled: !S.ui.model || !flat.length || !!(S.transient.run && S.transient.run.running),
             title: '按大纲顺序为空白章节逐节生成初稿（不会覆盖已有内容）',
             onClick: runFullDraft,
           }, ic('spark', 12), '全文初稿'),
@@ -4045,7 +4127,7 @@ window.__ModuleLoader__.load({
 
     function focusSelectedChapter() {
       const ta = document.querySelector('.wd-draft')
-      if (ta && S.selectedChapterId) ta.focus()
+      if (ta && S.ui.selectedChapterId) ta.focus()
     }
 
     function focusOutlineRow() {
@@ -4057,7 +4139,7 @@ window.__ModuleLoader__.load({
     /* —— 拖拽排序 —— */
 
     function startChapterDrag(e, chapterId) {
-      S.dragChapterId = chapterId
+      S.transient.dragChapterId = chapterId
       if (e.dataTransfer) {
         e.dataTransfer.effectAllowed = 'move'
         try { e.dataTransfer.setData('text/plain', chapterId) } catch { /* ignore */ }
@@ -4067,7 +4149,7 @@ window.__ModuleLoader__.load({
     }
 
     function overChapterDrag(e, row, targetId) {
-      const id = S.dragChapterId
+      const id = S.transient.dragChapterId
       if (!id || id === targetId) return
       if (isDescendantOrSelf(id, targetId)) { delete row.dataset.dropPos; return }
       e.preventDefault()
@@ -4078,18 +4160,18 @@ window.__ModuleLoader__.load({
     }
 
     function dropChapterDrag(e, row, targetId) {
-      const id = S.dragChapterId
+      const id = S.transient.dragChapterId
       const pos = row.dataset.dropPos
       delete row.dataset.dropPos
       if (!id || !pos || id === targetId) return
       e.preventDefault()
       e.stopPropagation()
-      S.dragChapterId = null
+      S.transient.dragChapterId = null
       moveChapterTo(id, targetId, pos)
     }
 
     function endChapterDrag() {
-      S.dragChapterId = null
+      S.transient.dragChapterId = null
       if (!rootEl) return
       for (const el of rootEl.querySelectorAll('.wd-node-row[data-drop-pos]')) delete el.dataset.dropPos
       for (const el of rootEl.querySelectorAll('.wd-node-row.dragging')) el.classList.remove('dragging')
@@ -4098,7 +4180,7 @@ window.__ModuleLoader__.load({
     /* ───────────────────────── render: editor / preview / run bar ───────────────────────── */
 
     function currentDraftRoot() {
-      const hit = findChapter(S.outline, S.selectedChapterId)
+      const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
       if (!hit) return null
       return hit
     }
@@ -4115,7 +4197,7 @@ window.__ModuleLoader__.load({
         iss.textContent = s.total ? `⚠ ${s.total} 处引用需检查` : '✓ 引用均在文献池内'
         iss.className = 'wd-draft-issues ' + (s.total ? 'wd-issue-link' : 'wd-faint')
       }
-      const flat = flatten(S.outline)
+      const flat = flatten(S.data.outline)
       const total = flat.reduce((sum, x) => sum + countWords(x.node.draft), 0)
       const totalT = flat.reduce((sum, x) => sum + (Number(x.node.targetWords) || 0), 0)
       const totEl = document.querySelector('.wd-outline-total')
@@ -4131,7 +4213,7 @@ window.__ModuleLoader__.load({
     }
 
     function renderPreview() {
-      const p = S.preview
+      const p = S.transient.preview
       if (!p) return null
       const isGen = p.kind === 'generate'
       const label = previewLabel(p)
@@ -4149,7 +4231,7 @@ window.__ModuleLoader__.load({
         p.prev && !p.streaming
           ? h('button', { class: 'wd-btn wd-btn-sm' + (showingPrev ? ' wd-btn-primary' : ''), title: '在「本次结果」和「上次结果」之间切换', onClick: () => { p.showPrev = !p.showPrev; render() } }, showingPrev ? '看本次结果' : '看上次结果')
           : null,
-        h('button', { class: 'wd-iconbtn', title: '放弃预览', onClick: () => { if (p.streaming) stopGeneration(); S.preview = null; render() } }, ic('close', 13)),
+        h('button', { class: 'wd-iconbtn', title: '放弃预览', onClick: () => { if (p.streaming) stopGeneration(); S.transient.preview = null; render() } }, ic('close', 13)),
       )
       const body = h('div', { class: 'wd-preview-body wd-scroll', 'data-scroll-key': 'preview' })
       if (p.aborted && !p.text && !showingPrev) {
@@ -4175,7 +4257,7 @@ window.__ModuleLoader__.load({
         const pre = h('pre', { class: 'wd-preview-text', ref: el => { els.previewText = el } }, (p.streaming ? p.text : shownText) || '')
         body.appendChild(pre)
       }
-      const hit = findChapter(S.outline, p.chapterId)
+      const hit = findChapter(S.data.outline, p.chapterId)
       const hadContent = !!(hit && String(hit.node.draft || '').trim())
       const canApply = !p.streaming && !p.error && !!shownText
       const primaryHow = isGen ? (hadContent ? 'append' : 'replace') : 'replace'
@@ -4196,7 +4278,7 @@ window.__ModuleLoader__.load({
       const foot = h('div', { class: 'wd-preview-foot' },
         h('span', { class: p.error || (isGen && p.issues && p.issues.length) ? 'wd-err-text' : 'wd-faint' }, footText),
         h('span', { class: 'grow' }),
-        h('button', { class: 'wd-btn wd-btn-sm', disabled: p.streaming, onClick: () => { S.preview = null; render() } }, '放弃'),
+        h('button', { class: 'wd-btn wd-btn-sm', disabled: p.streaming, onClick: () => { S.transient.preview = null; render() } }, '放弃'),
         applyBtn('newChapter', '另存为新章节', '不动本章，新建一个章节保存这段结果'),
         applyBtn('insert', '插入到光标', '插到正文光标所在位置'),
         applyBtn('append', '追加到末尾', '接在本章正文末尾'),
@@ -4207,14 +4289,14 @@ window.__ModuleLoader__.load({
 
     /** No chapter selected: guide the first step (empty outline) or list the chapters to pick from. */
     function renderEditorEmpty() {
-      if (!S.outline.length) {
+      if (!S.data.outline.length) {
         return h('div', { class: 'wd-editor-wrap' },
           h('div', { class: 'wd-editor-empty' },
             h('div', { class: 'wd-empty-cards' },
               h('div', { class: 'wd-empty-card' },
                 h('div', { class: 't' }, 'AI 建议大纲'),
                 h('div', { class: 's' }, '根据项目里的笔记自动给一份章节框架'),
-                h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', disabled: !S.model, title: S.model ? '' : '未选择模型', onClick: aiSuggestOutline }, '生成建议'),
+                h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', disabled: !S.ui.model, title: S.ui.model ? '' : '未选择模型', onClick: aiSuggestOutline }, '生成建议'),
               ),
               h('div', { class: 'wd-empty-card' },
                 h('div', { class: 't' }, '导入大纲'),
@@ -4229,14 +4311,14 @@ window.__ModuleLoader__.load({
             ),
           ))
       }
-      const flat = flatten(S.outline)
+      const flat = flatten(S.data.outline)
       return h('div', { class: 'wd-editor-wrap' },
         h('div', { class: 'wd-editor-empty' },
           h('div', { class: 'wd-chapter-cards' },
             h('div', { class: 'wd-faint', style: { marginBottom: '4px' } }, '选择一个章节开始写作：'),
             flat.map(x => {
               const st = chapterStatus(x.node)
-              return h('button', { class: 'wd-chapter-card', onClick: () => { S.selectedChapterId = x.node.id; S.sel = null; render(); setTimeout(focusSelectedChapter, 20) } },
+              return h('button', { class: 'wd-chapter-card', onClick: () => { S.ui.selectedChapterId = x.node.id; S.transient.sel = null; render(); setTimeout(focusSelectedChapter, 20) } },
                 h('span', { class: 't' }, x.node.title || '未命名章节'),
                 h('span', { class: 'wd-badge ' + st.cls }, st.label),
                 h('span', { class: 'wd-faint' }, `${countWords(x.node.draft)} 字`),
@@ -4250,8 +4332,8 @@ window.__ModuleLoader__.load({
       const hit = currentDraftRoot()
       if (!hit) return renderEditorEmpty()
       const chapter = hit.node
-      const isTop = hit.siblings === S.outline
-      const pathEl = isTop ? null : h('div', { class: 'wd-chapter-path' }, flatten(S.outline).find(x => x.node.id === chapter.id)?.path.join(' / ') || chapter.title)
+      const isTop = hit.siblings === S.data.outline
+      const pathEl = isTop ? null : h('div', { class: 'wd-chapter-path' }, flatten(S.data.outline).find(x => x.node.id === chapter.id)?.path.join(' / ') || chapter.title)
 
       const titleInput = h('input', { class: 'wd-chapter-title', value: chapter.title, placeholder: '章节标题', 'aria-label': '章节标题', 'data-focus-key': 'chapter-title' })
       titleInput.addEventListener('input', () => {
@@ -4260,7 +4342,7 @@ window.__ModuleLoader__.load({
         const t = document.querySelector('.wd-node-row.active .wd-node-title')
         if (t) t.textContent = titleInput.value || '未命名章节'
         if (pathEl) {
-          const p = flatten(S.outline).find(x => x.node.id === chapter.id)
+          const p = flatten(S.data.outline).find(x => x.node.id === chapter.id)
           if (p) pathEl.textContent = p.path.join(' / ')
         }
         refreshNextStepBar()
@@ -4278,15 +4360,15 @@ window.__ModuleLoader__.load({
         refreshDraftMeta()
       })
 
-      const aiInput = h('input', { class: 'wd-input wd-ai-instruction', value: S.aiInstruction || '', placeholder: 'AI 指示（可选）：生成/续写时的补充要求；「修订选中」时作为修改要求', 'aria-label': 'AI 指示', 'data-focus-key': 'ai-instruction' })
-      aiInput.addEventListener('input', () => { S.aiInstruction = aiInput.value })
+      const aiInput = h('input', { class: 'wd-input wd-ai-instruction', value: S.transient.aiInstruction || '', placeholder: 'AI 指示（可选）：生成/续写时的补充要求；「修订选中」时作为修改要求', 'aria-label': 'AI 指示', 'data-focus-key': 'ai-instruction' })
+      aiInput.addEventListener('input', () => { S.transient.aiInstruction = aiInput.value })
 
       const emptyHint = !String(chapter.draft || '').trim() && !String(chapter.requirement || '').trim()
         ? h('div', { class: 'wd-empty-hints' },
             h('span', { class: 'wd-faint' }, '这一节还是空的：'),
             h('button', { class: 'wd-chip', onClick: () => reqArea.focus() }, '① 写写作要求'),
             h('button', { class: 'wd-chip', onClick: () => openLinksModal('note') }, '② 挂材料'),
-            h('button', { class: 'wd-chip', onClick: () => startGenerate(chapter.id, { mode: 'draft', instruction: S.aiInstruction }) }, '③ 生成初稿'),
+            h('button', { class: 'wd-chip', onClick: () => startGenerate(chapter.id, { mode: 'draft', instruction: S.transient.aiInstruction }) }, '③ 生成初稿'),
           )
         : null
 
@@ -4295,7 +4377,7 @@ window.__ModuleLoader__.load({
         'data-focus-key': 'draft', 'data-scroll-key': 'draft:' + chapter.id, spellcheck: 'false', 'aria-label': '本章正文（Markdown）',
       })
       draft.value = chapter.draft || ''
-      const trackCaret = () => { S.caret = { chapterId: chapter.id, start: draft.selectionStart, end: draft.selectionEnd } }
+      const trackCaret = () => { S.transient.caret = { chapterId: chapter.id, start: draft.selectionStart, end: draft.selectionEnd } }
       draft.addEventListener('input', () => {
         chapter.draft = draft.value
         scheduleSave()
@@ -4307,8 +4389,8 @@ window.__ModuleLoader__.load({
       })
       const onSel = () => {
         const s = draft.selectionStart, e = draft.selectionEnd
-        if (e > s) S.sel = { chapterId: chapter.id, start: s, end: e, text: draft.value.slice(s, e), draft: draft.value }
-        else S.sel = null
+        if (e > s) S.transient.sel = { chapterId: chapter.id, start: s, end: e, text: draft.value.slice(s, e), draft: draft.value }
+        else S.transient.sel = null
         updateReviseBtn()
         trackCaret()
         updateCitePicker(draft)
@@ -4321,9 +4403,9 @@ window.__ModuleLoader__.load({
       draft.addEventListener('blur', blurCitePicker)
       draft.addEventListener('focus', () => setTimeout(autoGrow, 0))
 
-      const busy = !!(S.preview && S.preview.streaming) || !!(S.run && S.run.running)
-      const genBtn = h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', disabled: !S.model || busy, title: '按写作要求与关联材料生成本节初稿', onClick: () => startGenerate(chapter.id, { mode: 'draft', instruction: S.aiInstruction }) }, ic('spark', 13), '生成初稿')
-      const contBtn = h('button', { class: 'wd-btn wd-btn-sm', disabled: !S.model || busy || !String(chapter.draft || '').trim(), title: '以正文结尾为上下文继续往下写', onClick: () => startGenerate(chapter.id, { mode: 'continue', instruction: S.aiInstruction }) }, ic('plus', 13), '续写')
+      const busy = !!(S.transient.preview && S.transient.preview.streaming) || !!(S.transient.run && S.transient.run.running)
+      const genBtn = h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', disabled: !S.ui.model || busy, title: '按写作要求与关联材料生成本节初稿', onClick: () => startGenerate(chapter.id, { mode: 'draft', instruction: S.transient.aiInstruction }) }, ic('spark', 13), '生成初稿')
+      const contBtn = h('button', { class: 'wd-btn wd-btn-sm', disabled: !S.ui.model || busy || !String(chapter.draft || '').trim(), title: '以正文结尾为上下文继续往下写', onClick: () => startGenerate(chapter.id, { mode: 'continue', instruction: S.transient.aiInstruction }) }, ic('plus', 13), '续写')
       const reviseBtn = h('button', { class: 'wd-btn wd-btn-sm wd-revise-btn', dataset: { label: '修订选中' }, title: '选中草稿中的文字后点击，按「AI 指示」修改选段', onClick: () => reviseSelection('revise') }, ic('pen', 13), h('span', { class: 'wd-btn-label' }, '修订选中'))
       const polishBtn = h('button', { class: 'wd-btn wd-btn-sm wd-revise-btn', dataset: { label: '润色选中' }, title: '选中草稿中的文字后点击，只做润色（不需要填写指示）', onClick: () => reviseSelection('polish') }, ic('spark', 13), h('span', { class: 'wd-btn-label' }, '润色选中'))
 
@@ -4340,7 +4422,7 @@ window.__ModuleLoader__.load({
           titleInput,
           h('div', { class: 'wd-chapter-actions' },
             h('button', { class: 'wd-btn wd-btn-sm' + (chapter.done ? ' wd-btn-primary' : ''), title: chapter.done ? '已定稿：点击取消定稿标记' : '标记本节为定稿', onClick: () => toggleChapterDone(chapter.id) }, chapter.done ? ic('check', 12) : null, chapter.done ? '已定稿' : '标记定稿'),
-            h('button', { class: 'wd-btn wd-btn-sm', title: S.focusMode ? '退出专注模式' : '专注模式（收起两侧面板）', onClick: () => togglePane('focus') }, S.focusMode ? '退出专注' : '专注'),
+            h('button', { class: 'wd-btn wd-btn-sm', title: S.ui.focusMode ? '退出专注模式' : '专注模式（收起两侧面板）', onClick: () => togglePane('focus') }, S.ui.focusMode ? '退出专注' : '专注'),
             buildModelSelect(),
           ),
         ),
@@ -4370,17 +4452,17 @@ window.__ModuleLoader__.load({
     }
 
     function updateReviseBtn() {
-      const ok = !!(S.sel && S.sel.chapterId === S.selectedChapterId) && !(S.preview && S.preview.streaming) && !(S.run && S.run.running)
+      const ok = !!(S.transient.sel && S.transient.sel.chapterId === S.ui.selectedChapterId) && !(S.transient.preview && S.transient.preview.streaming) && !(S.transient.run && S.transient.run.running)
       for (const btn of document.querySelectorAll('.wd-revise-btn')) {
         btn.disabled = !ok
         const lbl = btn.querySelector('.wd-btn-label')
-        if (lbl) lbl.textContent = `${btn.dataset.label || '修订选中'}${ok ? `（${S.sel.text.length} 字）` : ''}`
+        if (lbl) lbl.textContent = `${btn.dataset.label || '修订选中'}${ok ? `（${S.transient.sel.text.length} 字）` : ''}`
       }
     }
 
     async function checkIssuesDialog() {
       try {
-        const r = await api(`/projects/${S.project.id}/citations/check`)
+        const r = await api(`/projects/${S.data.project.id}/citations/check`)
         const issues = r.issues || []
         const lines = issues.map(i => `「${i.chapterTitle}」${i.reason === 'missing' ? '引用了不在 Zotero 文献池中的键' : '引用了未分配给本章的文献'}：${i.key}`)
         showModal({
@@ -4395,10 +4477,10 @@ window.__ModuleLoader__.load({
     }
 
     function renderRunBar() {
-      if (!S.run) return null
+      if (!S.transient.run) return null
       return h('div', { class: 'wd-runbar' },
         ic('spark', 14),
-        h('span', { class: 'grow' }, `正在生成全文初稿：第 ${S.run.index}/${S.run.total} 节「${S.run.title || ''}」…（已有内容的章节会跳过，不会覆盖）`),
+        h('span', { class: 'grow' }, `正在生成全文初稿：第 ${S.transient.run.index}/${S.transient.run.total} 节「${S.transient.run.title || ''}」…（已有内容的章节会跳过，不会覆盖）`),
         h('button', { class: 'wd-btn wd-btn-sm', onClick: stopGeneration }, ic('stop', 11), '停止'),
       )
     }
@@ -4406,10 +4488,10 @@ window.__ModuleLoader__.load({
     /* ───────────────────────── render: chapter materials (right pane) ───────────────────────── */
 
     function chapterMaterials(chapter) {
-      const notes = (chapter.noteIds || []).map(id => S.notes.find(n => n.id === id)).filter(Boolean)
-      const files = (chapter.fileIds || []).map(id => S.files.find(f => f.id === id)).filter(Boolean)
+      const notes = (chapter.noteIds || []).map(id => S.data.notes.find(n => n.id === id)).filter(Boolean)
+      const files = (chapter.fileIds || []).map(id => S.data.files.find(f => f.id === id)).filter(Boolean)
       const refKeys = chapter.refKeys || []
-      const refs = refKeys.map(k => S.refs.find(r => r.key === k)).filter(Boolean)
+      const refs = refKeys.map(k => S.data.refs.find(r => r.key === k)).filter(Boolean)
       return { notes, files, refs, refLimited: refKeys.length > 0 }
     }
 
@@ -4427,24 +4509,24 @@ window.__ModuleLoader__.load({
       if (!hit) return
       const key = kind === 'note' ? 'noteIds' : kind === 'file' ? 'fileIds' : 'refKeys'
       hit.node[key] = (hit.node[key] || []).filter(x => x !== id)
-      if (S.matPreview && S.matPreview.id === id) S.matPreview = null
+      if (S.transient.matPreview && S.transient.matPreview.id === id) S.transient.matPreview = null
       scheduleSave()
       render()
     }
 
     function toggleMatPreview(kind, id) {
-      if (S.matPreview && S.matPreview.kind === kind && S.matPreview.id === id) {
-        S.matPreview = null
+      if (S.transient.matPreview && S.transient.matPreview.kind === kind && S.transient.matPreview.id === id) {
+        S.transient.matPreview = null
         refreshRegion('materials')
         return
       }
-      S.matPreview = { kind, id }
+      S.transient.matPreview = { kind, id }
       if (kind === 'file') loadFileText(id)
       if (kind === 'note') {
-        const n = S.notes.find(x => x.id === id)
+        const n = S.data.notes.find(x => x.id === id)
         if (n && n.content === undefined) {
           ensureNoteFull(id).then(note => {
-            if (note && S.matPreview && S.matPreview.kind === 'note' && S.matPreview.id === id) refreshRegion('materials')
+            if (note && S.transient.matPreview && S.transient.matPreview.kind === 'note' && S.transient.matPreview.id === id) refreshRegion('materials')
           })
         }
       }
@@ -4452,13 +4534,13 @@ window.__ModuleLoader__.load({
     }
 
     async function loadFileText(fileId) {
-      if (!S.project || S.fileText[fileId] !== undefined) return
-      S.fileText[fileId] = null // loading
+      if (!S.data.project || S.cache.fileText[fileId] !== undefined) return
+      S.cache.fileText[fileId] = null // loading
       try {
-        const r = await api(`/projects/${S.project.id}/files/${fileId}/text`)
-        S.fileText[fileId] = r.text || ''
-      } catch { S.fileText[fileId] = '' }
-      if (S.matPreview && S.matPreview.kind === 'file' && S.matPreview.id === fileId) refreshRegion('materials')
+        const r = await api(`/projects/${S.data.project.id}/files/${fileId}/text`)
+        S.cache.fileText[fileId] = r.text || ''
+      } catch { S.cache.fileText[fileId] = '' }
+      if (S.transient.matPreview && S.transient.matPreview.kind === 'file' && S.transient.matPreview.id === fileId) refreshRegion('materials')
     }
 
     function matDetail(kind, it) {
@@ -4470,7 +4552,7 @@ window.__ModuleLoader__.load({
         actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openNoteModal(it.id) }, '打开编辑'))
         if (it.source) actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openExternal('note', it.id) }, ic('external', 12), '在 Zotero 中打开'))
       } else if (kind === 'file') {
-        const t = S.fileText[id]
+        const t = S.cache.fileText[id]
         body = h('div', { class: 'wd-mat-text' }, t === null || t === undefined ? '正在读取…' : (t.trim() ? t.slice(0, 1200) : '（没有可提取的文字）'))
         actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openFileModal(it.id) }, '打开预览'))
         actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openExternal('file', it.id) }, ic('external', 12), '用默认应用打开'))
@@ -4491,7 +4573,7 @@ window.__ModuleLoader__.load({
 
     function matItem(kind, it) {
       const id = kind === 'ref' ? it.key : it.id
-      const expanded = !!(S.matPreview && S.matPreview.kind === kind && S.matPreview.id === id)
+      const expanded = !!(S.transient.matPreview && S.transient.matPreview.kind === kind && S.transient.matPreview.id === id)
       const title = kind === 'note' ? (it.title || '未命名笔记') : kind === 'file' ? it.name : (it.title || it.key)
       const sub = kind === 'note' ? noteKindLabel(it) + (isNoteTruncated(it) ? ' · 内容异常' : '')
         : kind === 'file' ? `${kindLabel(it.kind)} · ${fmtSize(it.size)}`
@@ -4513,9 +4595,9 @@ window.__ModuleLoader__.load({
     }
 
     function matGroup(title, count, items, kind, emptyNode) {
-      const open = S.matOpen[kind] !== false
+      const open = S.ui.matOpen[kind] !== false
       return h('div', { class: 'wd-mat-group' },
-        h('button', { class: 'wd-mat-grouphead', onClick: () => { S.matOpen[kind] = !open; refreshRegion('materials') } },
+        h('button', { class: 'wd-mat-grouphead', onClick: () => { S.ui.matOpen[kind] = !open; refreshRegion('materials') } },
           ic(open ? 'down' : 'right', 12),
           h('span', null, title),
           h('span', { class: 'wd-mat-count' }, String(count)),
@@ -4537,11 +4619,11 @@ window.__ModuleLoader__.load({
         matGroup('资料', m.files.length, m.files, 'file',
           h('div', { class: 'wd-mat-empty' }, '这一节还没有关联资料。',
             h('button', { class: 'wd-linkbtn', onClick: () => openLinksModal('file') }, '添加资料'))),
-        matGroup('可引文献', m.refLimited ? m.refs.length : S.refs.length, m.refs, 'ref',
+        matGroup('可引文献', m.refLimited ? m.refs.length : S.data.refs.length, m.refs, 'ref',
           m.refLimited
             ? h('div', { class: 'wd-mat-empty' }, '已限定范围，但所选文献不在当前文献池中。',
                 h('button', { class: 'wd-linkbtn', onClick: () => openRefPickerModal() }, '重新选择'))
-            : h('div', { class: 'wd-mat-empty' }, `未限定：本章可引用文献池全部 ${S.refs.length} 篇。`,
+            : h('div', { class: 'wd-mat-empty' }, `未限定：本章可引用文献池全部 ${S.data.refs.length} 篇。`,
                 h('button', { class: 'wd-linkbtn', onClick: () => openRefPickerModal() }, '限定范围'))),
       ]
     }
@@ -4579,18 +4661,18 @@ window.__ModuleLoader__.load({
     }
 
     function buildLibraryInner() {
-      const tabs = [['notes', '笔记', S.notes.length], ['files', '资料', S.files.length], ['refs', '文献', S.refs.length]]
+      const tabs = [['notes', '笔记', S.data.notes.length], ['files', '资料', S.data.files.length], ['refs', '文献', S.data.refs.length]]
       return [
         h('div', { class: 'wd-lib-nav' },
           tabs.map(([k, label, n]) => h('button', {
-            class: 'wd-lib-tab' + (S.libTab === k ? ' active' : ''),
-            onClick: () => { S.libTab = k; saveUiPrefs(); refreshRegion('lib') },
+            class: 'wd-lib-tab' + (S.ui.libTab === k ? ' active' : ''),
+            onClick: () => { S.ui.libTab = k; saveUiPrefs(); refreshRegion('lib') },
           }, label, h('span', { class: 'wd-lib-count' }, String(n)))),
           h('span', { class: 'grow' }),
           h('span', { class: 'wd-faint' }, '在这里整理、导入和管理材料；写作时在右侧「本章材料」按章节取用。'),
         ),
         h('div', { class: 'wd-lib-body' },
-          S.libTab === 'notes' ? renderNotesTab() : S.libTab === 'files' ? renderFilesTab() : renderRefsTab(),
+          S.ui.libTab === 'notes' ? renderNotesTab() : S.ui.libTab === 'files' ? renderFilesTab() : renderRefsTab(),
         ),
       ]
     }
@@ -4604,7 +4686,7 @@ window.__ModuleLoader__.load({
 
     /** 批量操作条：只在有选中项时出现。 */
     function buildBatchBar(kind, rebuild) {
-      const sel = kind === 'note' ? S.noteSel : S.fileSel
+      const sel = kind === 'note' ? S.transient.noteSel : S.transient.fileSel
       if (!sel.size) return null
       const label = kind === 'note' ? '笔记' : '资料'
       return h('div', { class: 'wd-batchbar' },
@@ -4619,7 +4701,7 @@ window.__ModuleLoader__.load({
     function usageBadges(kind, id) {
       const usage = usageOf(kind, id)
       if (!usage.length) return null
-      const inCurrent = usage.some(x => x.node.id === S.selectedChapterId)
+      const inCurrent = usage.some(x => x.node.id === S.ui.selectedChapterId)
       return [
         inCurrent ? h('span', { class: 'wd-badge wd-badge-ok', title: '已关联到当前章节' }, '本章') : null,
         h('span', { class: 'wd-badge', title: '已关联：' + usage.map(x => x.node.title || '未命名章节').join('、') }, `已用于 ${usage.length} 章`),
@@ -4629,7 +4711,7 @@ window.__ModuleLoader__.load({
     /* —— 笔记 —— */
 
     function notePassesFilter(n, q) {
-      const k = S.noteKindFilter
+      const k = S.ui.noteKindFilter
       if (k === 'zotero-note' && n.kind !== 'zotero-note') return false
       if (k === 'zotero-annotation' && n.kind !== 'zotero-annotation') return false
       if (k === 'local' && (n.kind === 'zotero-note' || n.kind === 'zotero-annotation')) return false
@@ -4640,20 +4722,20 @@ window.__ModuleLoader__.load({
 
     function sortedNotes(list) {
       const arr = [...list]
-      if (S.noteSort === 'title') arr.sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'zh'))
-      else if (S.noteSort === 'page') arr.sort((a, b) => ((Number(a.source && a.source.page) || 0) - (Number(b.source && b.source.page) || 0)) || String(a.title || '').localeCompare(String(b.title || ''), 'zh'))
+      if (S.ui.noteSort === 'title') arr.sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'zh'))
+      else if (S.ui.noteSort === 'page') arr.sort((a, b) => ((Number(a.source && a.source.page) || 0) - (Number(b.source && b.source.page) || 0)) || String(a.title || '').localeCompare(String(b.title || ''), 'zh'))
       else arr.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
       return arr
     }
 
     function renderNotesTab() {
-      const search = h('input', { class: 'wd-input', placeholder: '筛选笔记（标题 / 内容 / 标签）…', style: { flex: 1, minWidth: '110px' }, value: S.noteFilter, 'data-focus-key': 'filter-notes' })
-      const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['zotero-annotation', 'Zotero 批注'], ['local', '本地笔记'], ['unused', '未挂到章节']], S.noteKindFilter, '按类型筛选', v => { S.noteKindFilter = v; renderList() })
-      const sortSel = libSelect([['updated', '最近更新'], ['title', '标题'], ['page', '页码']], S.noteSort, '排序', v => { S.noteSort = v; renderList() })
-      const groupBtn = h('button', { class: 'wd-btn wd-btn-sm' + (S.noteGroup ? ' wd-btn-primary' : ''), title: '按来源文献分组折叠', onClick: () => { S.noteGroup = !S.noteGroup; renderList() } }, ic('book', 12), '分组')
+      const search = h('input', { class: 'wd-input', placeholder: '筛选笔记（标题 / 内容 / 标签）…', style: { flex: 1, minWidth: '110px' }, value: S.ui.noteFilter, 'data-focus-key': 'filter-notes' })
+      const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['zotero-annotation', 'Zotero 批注'], ['local', '本地笔记'], ['unused', '未挂到章节']], S.ui.noteKindFilter, '按类型筛选', v => { S.ui.noteKindFilter = v; renderList() })
+      const sortSel = libSelect([['updated', '最近更新'], ['title', '标题'], ['page', '页码']], S.ui.noteSort, '排序', v => { S.ui.noteSort = v; renderList() })
+      const groupBtn = h('button', { class: 'wd-btn wd-btn-sm' + (S.ui.noteGroup ? ' wd-btn-primary' : ''), title: '按来源文献分组折叠', onClick: () => { S.ui.noteGroup = !S.ui.noteGroup; renderList() } }, ic('book', 12), '分组')
       const barHost = h('div', { class: 'wd-batch-host' })
       const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-notes' })
-      const shown = () => sortedNotes(S.notes.filter(n => notePassesFilter(n, S.noteFilter.trim().toLowerCase())))
+      const shown = () => sortedNotes(S.data.notes.filter(n => notePassesFilter(n, S.ui.noteFilter.trim().toLowerCase())))
       const renderList = () => {
         const top = listEl.scrollTop
         listEl.innerHTML = ''
@@ -4670,7 +4752,7 @@ window.__ModuleLoader__.load({
       }
       libListRefresh = renderList
       libBarRefresh = updateBar
-      search.addEventListener('input', () => { S.noteFilter = search.value; renderList() })
+      search.addEventListener('input', () => { S.ui.noteFilter = search.value; renderList() })
       renderList()
       return h('div', { class: 'wd-left-col', style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', position: 'relative' } },
         h('div', { class: 'wd-left-tools' },
@@ -4687,8 +4769,8 @@ window.__ModuleLoader__.load({
     }
 
     function buildNoteItems(list) {
-      if (!list.length) return h('div', { class: 'wd-empty' }, S.notes.length ? '没有匹配的笔记。' : '还没有笔记。\n可以新建 Markdown 笔记，或从 Zotero 导入阅读笔记/批注。')
-      if (!S.noteGroup) return h('div', null, list.map(n => noteRow(n)))
+      if (!list.length) return h('div', { class: 'wd-empty' }, S.data.notes.length ? '没有匹配的笔记。' : '还没有笔记。\n可以新建 Markdown 笔记，或从 Zotero 导入阅读笔记/批注。')
+      if (!S.ui.noteGroup) return h('div', null, list.map(n => noteRow(n)))
       const groups = new Map()
       for (const n of list) {
         const g = materialGroupLabel('note', n)
@@ -4702,27 +4784,27 @@ window.__ModuleLoader__.load({
     function syncGroupCb(label) {
       const g = noteGroupEls.get(label)
       if (!g) return
-      const sel = g.ids.filter(id => S.noteSel.has(id)).length
+      const sel = g.ids.filter(id => S.transient.noteSel.has(id)).length
       g.cb.checked = sel === g.ids.length
       g.cb.indeterminate = sel > 0 && sel < g.ids.length
     }
 
     function noteGroup(label, arr) {
-      const collapsed = !!S.noteCollapsed[label]
+      const collapsed = !!S.ui.noteCollapsed[label]
       const ids = arr.map(n => n.id)
-      const cb = h('input', { type: 'checkbox', checked: ids.every(id => S.noteSel.has(id)), title: '全选本组' })
+      const cb = h('input', { type: 'checkbox', checked: ids.every(id => S.transient.noteSel.has(id)), title: '全选本组' })
       noteGroupEls.set(label, { cb, ids })
-      cb.indeterminate = ids.some(id => S.noteSel.has(id)) && !cb.checked
+      cb.indeterminate = ids.some(id => S.transient.noteSel.has(id)) && !cb.checked
       cb.addEventListener('change', () => {
         cb.indeterminate = false
         for (const id of ids) {
-          if (cb.checked) S.noteSel.add(id); else S.noteSel.delete(id)
+          if (cb.checked) S.transient.noteSel.add(id); else S.transient.noteSel.delete(id)
           const el = noteRowEls.get(id)
           if (el) { el.cb.checked = cb.checked; el.row.classList.toggle('selected', cb.checked) }
         }
         if (libBarRefresh) libBarRefresh()
       })
-      const toggle = () => { S.noteCollapsed[label] = !collapsed; if (libListRefresh) libListRefresh() }
+      const toggle = () => { S.ui.noteCollapsed[label] = !collapsed; if (libListRefresh) libListRefresh() }
       return h('div', { class: 'wd-lib-group' },
         h('div', { class: 'wd-lib-grouphead' },
           h('button', { class: 'wd-node-caret', title: collapsed ? '展开' : '折叠', onClick: toggle }, ic(collapsed ? 'right' : 'down', 12)),
@@ -4735,7 +4817,7 @@ window.__ModuleLoader__.load({
     }
 
     function noteRow(n) {
-      const selected = S.noteSel.has(n.id)
+      const selected = S.transient.noteSel.has(n.id)
       const cb = h('input', { type: 'checkbox', checked: selected, title: '选择' })
       cb.addEventListener('click', e => e.stopPropagation())
       const row = h('div', { class: 'wd-listitem wd-li-sel' + (selected ? ' selected' : ''), dataset: { noteId: n.id } },
@@ -4757,7 +4839,7 @@ window.__ModuleLoader__.load({
       )
       noteRowEls.set(n.id, { cb, row })
       cb.addEventListener('change', () => {
-        if (cb.checked) S.noteSel.add(n.id); else S.noteSel.delete(n.id)
+        if (cb.checked) S.transient.noteSel.add(n.id); else S.transient.noteSel.delete(n.id)
         row.classList.toggle('selected', cb.checked)
         syncGroupCb(materialGroupLabel('note', n))
         if (libBarRefresh) libBarRefresh()
@@ -4774,20 +4856,20 @@ window.__ModuleLoader__.load({
 
     function sortedFiles(list) {
       const arr = [...list]
-      if (S.fileSort === 'size') arr.sort((a, b) => (Number(b.size) || 0) - (Number(a.size) || 0))
-      else if (S.fileSort === 'updated') arr.sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')))
+      if (S.ui.fileSort === 'size') arr.sort((a, b) => (Number(b.size) || 0) - (Number(a.size) || 0))
+      else if (S.ui.fileSort === 'updated') arr.sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')))
       else arr.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'zh'))
       return arr
     }
 
     function renderFilesTab() {
-      const search = h('input', { class: 'wd-input', placeholder: '筛选资料（文件名 / 路径）…', style: { flex: 1, minWidth: '90px' }, value: S.fileFilter, 'data-focus-key': 'filter-files' })
-      const sortSel = libSelect([['name', '按名称'], ['size', '按大小'], ['updated', '最近更新']], S.fileSort, '排序', v => { S.fileSort = v; renderList() })
+      const search = h('input', { class: 'wd-input', placeholder: '筛选资料（文件名 / 路径）…', style: { flex: 1, minWidth: '90px' }, value: S.ui.fileFilter, 'data-focus-key': 'filter-files' })
+      const sortSel = libSelect([['name', '按名称'], ['size', '按大小'], ['updated', '最近更新']], S.ui.fileSort, '排序', v => { S.ui.fileSort = v; renderList() })
       const barHost = h('div', { class: 'wd-batch-host' })
       const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-files' })
       const shown = () => {
-        const q = S.fileFilter.trim().toLowerCase()
-        return sortedFiles(S.files.filter(f => !q || `${f.name} ${f.relPath || ''}`.toLowerCase().includes(q)))
+        const q = S.ui.fileFilter.trim().toLowerCase()
+        return sortedFiles(S.data.files.filter(f => !q || `${f.name} ${f.relPath || ''}`.toLowerCase().includes(q)))
       }
       const renderList = () => {
         const top = listEl.scrollTop
@@ -4803,9 +4885,9 @@ window.__ModuleLoader__.load({
       }
       libListRefresh = renderList
       libBarRefresh = updateBar
-      search.addEventListener('input', () => { S.fileFilter = search.value; renderList() })
+      search.addEventListener('input', () => { S.ui.fileFilter = search.value; renderList() })
       renderList()
-      const p = S.importProgress
+      const p = S.transient.importProgress
       const bar = p
         ? h('div', { class: 'wd-import-bar' },
             h('span', null, p.cancelling ? `正在取消…（已完成 ${p.done}/${p.total}）` : `正在导入 ${p.done}/${p.total}：${p.name || ''}`),
@@ -4828,8 +4910,8 @@ window.__ModuleLoader__.load({
         h('div', { class: 'wd-left-tools', style: { flexWrap: 'wrap' } },
           search,
           sortSel,
-          h('button', { class: 'wd-btn wd-btn-sm', onClick: () => pickFiles(false), title: '上传一个或多个文件（Word/PDF/文本/图片/音频/视频）', disabled: S._importingFiles }, ic('upload', 13), '上传文件'),
-          h('button', { class: 'wd-btn wd-btn-sm', onClick: () => pickFiles(true), title: '导入整个文件夹（含子文件夹）作为资料/数据来源', disabled: S._importingFiles }, ic('folder', 13), '导入文件夹'),
+          h('button', { class: 'wd-btn wd-btn-sm', onClick: () => pickFiles(false), title: '上传一个或多个文件（Word/PDF/文本/图片/音频/视频）', disabled: S.transient._importingFiles }, ic('upload', 13), '上传文件'),
+          h('button', { class: 'wd-btn wd-btn-sm', onClick: () => pickFiles(true), title: '导入整个文件夹（含子文件夹）作为资料/数据来源', disabled: S.transient._importingFiles }, ic('folder', 13), '导入文件夹'),
         ),
         bar,
         barHost,
@@ -4841,10 +4923,10 @@ window.__ModuleLoader__.load({
 
     function buildFileItems(list) {
       if (!list.length) {
-        return h('div', { class: 'wd-empty' }, S.files.length ? '没有匹配的资料。' : '还没有本地资料。\n支持 Word / PDF / 纯文本 / Markdown / 图片 / 音频 / 视频等本地文件和整个文件夹：\n可点击「上传文件」「导入文件夹」，或直接把文件拖到这里。')
+        return h('div', { class: 'wd-empty' }, S.data.files.length ? '没有匹配的资料。' : '还没有本地资料。\n支持 Word / PDF / 纯文本 / Markdown / 图片 / 音频 / 视频等本地文件和整个文件夹：\n可点击「上传文件」「导入文件夹」，或直接把文件拖到这里。')
       }
       return list.map(f => {
-        const selected = S.fileSel.has(f.id)
+        const selected = S.transient.fileSel.has(f.id)
         const cb = h('input', { type: 'checkbox', checked: selected, title: '选择' })
         cb.addEventListener('click', e => e.stopPropagation())
         const row = h('div', { class: 'wd-listitem wd-li-sel' + (selected ? ' selected' : ''), dataset: { fileId: f.id } },
@@ -4862,7 +4944,7 @@ window.__ModuleLoader__.load({
           ),
         )
         cb.addEventListener('change', () => {
-          if (cb.checked) S.fileSel.add(f.id); else S.fileSel.delete(f.id)
+          if (cb.checked) S.transient.fileSel.add(f.id); else S.transient.fileSel.delete(f.id)
           row.classList.toggle('selected', cb.checked)
           if (libBarRefresh) libBarRefresh()
         })
@@ -4873,9 +4955,9 @@ window.__ModuleLoader__.load({
     /* —— 文献 —— */
 
     function renderRefsTab() {
-      const search = h('input', { class: 'wd-input', placeholder: '筛选文献（标题 / 作者 / 年份 / 类型 / 键）…', style: { flex: 1, minWidth: '110px' }, value: S.refFilter, 'data-focus-key': 'filter-refs' })
-      const sortSel = libSelect([['year', '年份（新→旧）'], ['yearAsc', '年份（旧→新）'], ['title', '标题']], S.refSort, '排序', v => { S.refSort = v; renderList() })
-      const syncLbl = h('span', { class: 'wd-faint', style: { fontSize: '11.5px', whiteSpace: 'nowrap' } }, S.project && S.project.lastSyncAt ? `同步于 ${fmtTime(S.project.lastSyncAt)}` : '尚未同步')
+      const search = h('input', { class: 'wd-input', placeholder: '筛选文献（标题 / 作者 / 年份 / 类型 / 键）…', style: { flex: 1, minWidth: '110px' }, value: S.ui.refFilter, 'data-focus-key': 'filter-refs' })
+      const sortSel = libSelect([['year', '年份（新→旧）'], ['yearAsc', '年份（旧→新）'], ['title', '标题']], S.ui.refSort, '排序', v => { S.ui.refSort = v; renderList() })
+      const syncLbl = h('span', { class: 'wd-faint', style: { fontSize: '11.5px', whiteSpace: 'nowrap' } }, S.data.project && S.data.project.lastSyncAt ? `同步于 ${fmtTime(S.data.project.lastSyncAt)}` : '尚未同步')
       const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-refs' })
       const renderList = () => {
         const top = listEl.scrollTop
@@ -4885,7 +4967,7 @@ window.__ModuleLoader__.load({
       }
       libListRefresh = renderList
       libBarRefresh = null
-      search.addEventListener('input', () => { S.refFilter = search.value; renderList() })
+      search.addEventListener('input', () => { S.ui.refFilter = search.value; renderList() })
       renderList()
       return h('div', { class: 'wd-left-col', style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } },
         h('div', { class: 'wd-left-tools' },
@@ -4899,23 +4981,23 @@ window.__ModuleLoader__.load({
     }
 
     function buildRefItems() {
-      const q = S.refFilter.trim().toLowerCase()
+      const q = S.ui.refFilter.trim().toLowerCase()
       const workers = (r) => (r.creators || []).map(c => c.lastName || c.name || c.firstName || '').filter(Boolean)
-      const hit = findChapter(S.outline, S.selectedChapterId)
+      const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
       const chapterKeys = new Set(hit ? (hit.node.refKeys || []) : [])
       const cited = hit ? citedKeysOf(hit.node) : new Set()
-      const list = S.refs.filter(r => {
+      const list = S.data.refs.filter(r => {
         if (!q) return true
         return `${r.title} ${workers(r).join(' ')} ${r.date} ${r.publication} ${r.key} ${refTypeLabel(r.itemType)}`.toLowerCase().includes(q)
       })
       list.sort((a, b) => {
-        if (S.refSort === 'title') return String(a.title || '').localeCompare(String(b.title || ''), 'zh')
+        if (S.ui.refSort === 'title') return String(a.title || '').localeCompare(String(b.title || ''), 'zh')
         const ya = refYear(a), yb = refYear(b)
-        return S.refSort === 'yearAsc' ? ya - yb : yb - ya
+        return S.ui.refSort === 'yearAsc' ? ya - yb : yb - ya
       })
       if (!list.length) {
-        return h('div', { class: 'wd-empty' }, S.refs.length ? '没有匹配的文献。' : S.project && S.project.zotero?.collectionKey
-          ? `Zotero 集合中还没有文献。\n在 Zotero 中给集合「${S.project.name}」添加文献后，点击「同步」。`
+        return h('div', { class: 'wd-empty' }, S.data.refs.length ? '没有匹配的文献。' : S.data.project && S.data.project.zotero?.collectionKey
+          ? `Zotero 集合中还没有文献。\n在 Zotero 中给集合「${S.data.project.name}」添加文献后，点击「同步」。`
           : '暂无文献。')
       }
       return list.map(r => h('div', { class: 'wd-listitem', onClick: () => openRefModal(r.key) },
@@ -4934,16 +5016,16 @@ window.__ModuleLoader__.load({
     let historyEsc = null
 
     function toggleHistory(open) {
-      const next = open === undefined ? !S.historyOpen : !!open
-      if (next === !!S.historyOpen) return
-      S.historyOpen = next
-      if (!next) S.versionPicks = []
+      const next = open === undefined ? !S.ui.historyOpen : !!open
+      if (next === !!S.ui.historyOpen) return
+      S.ui.historyOpen = next
+      if (!next) S.transient.versionPicks = []
       render()
       if (next) {
         if (!historyEsc) {
           // Esc 关闭抽屉（上面有弹窗时交给弹窗自己处理）
           historyEsc = e => {
-            if (e.key !== 'Escape' || !S.historyOpen || document.querySelector('.wd-overlay')) return
+            if (e.key !== 'Escape' || !S.ui.historyOpen || document.querySelector('.wd-overlay')) return
             e.stopPropagation()
             toggleHistory(false)
           }
@@ -4963,24 +5045,24 @@ window.__ModuleLoader__.load({
     }
 
     function toggleVersionPick(id, on) {
-      const picks = (S.versionPicks || []).filter(x => x !== id)
+      const picks = (S.transient.versionPicks || []).filter(x => x !== id)
       if (on) {
         if (picks.length >= 2) toast('最多选两个版本进行比对', 'warn')
         else picks.push(id)
       }
-      S.versionPicks = picks
+      S.transient.versionPicks = picks
       render()
     }
 
     function comparePickedVersions() {
-      const metas = (S.versionPicks || []).map(id => S.versions.find(v => v.id === id)).filter(Boolean)
+      const metas = (S.transient.versionPicks || []).map(id => S.data.versions.find(v => v.id === id)).filter(Boolean)
       if (metas.length !== 2) return
       metas.sort((x, y) => new Date(x.createdAt) - new Date(y.createdAt))
       openVersionCompare(metas[0].id, metas[1].id)
     }
 
     function renderHistoryDrawer() {
-      if (!S.historyOpen || !S.project) return null
+      if (!S.ui.historyOpen || !S.data.project) return null
       return h('div', { class: 'wd-drawer-wrap', onMousedown: e => { if (e.target === e.currentTarget) toggleHistory(false) } },
         h('aside', { class: 'wd-drawer', role: 'dialog', 'aria-modal': 'true', 'aria-label': '历史版本' },
           h('div', { class: 'wd-drawer-head' },
@@ -4994,17 +5076,17 @@ window.__ModuleLoader__.load({
     }
 
     function renderVersionsTab() {
-      const all = S.versions || []
+      const all = S.data.versions || []
       const manual = all.filter(v => !isAutoVersion(v))
       const auto = all.filter(isAutoVersion)
-      const filter = S.versionFilter || 'all'
+      const filter = S.ui.versionFilter || 'all'
       const list = filter === 'manual' ? manual : filter === 'auto' ? auto : all
-      const picks = (S.versionPicks || []).filter(id => all.some(v => v.id === id))
+      const picks = (S.transient.versionPicks || []).filter(id => all.some(v => v.id === id))
       const chip = (key, label, n) => h('button', {
         class: 'wd-seg-btn' + (filter === key ? ' on' : ''),
         type: 'button',
         'aria-pressed': String(filter === key),
-        onClick: () => { S.versionFilter = key; render() },
+        onClick: () => { S.ui.versionFilter = key; render() },
       }, `${label} ${n}`)
       return h('div', { class: 'wd-left-col', style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } },
         h('div', { class: 'wd-left-tools' },
@@ -5016,7 +5098,7 @@ window.__ModuleLoader__.load({
           ? h('div', { class: 'wd-import-bar', style: { display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 10px' } },
               h('span', { style: { flex: 1 } }, picks.length === 2 ? '已选 2 个版本' : '再选一个版本进行比对'),
               picks.length === 2 ? h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', onClick: comparePickedVersions }, '互相比对') : null,
-              h('button', { class: 'wd-btn wd-btn-sm', onClick: () => { S.versionPicks = []; render() } }, '清除'),
+              h('button', { class: 'wd-btn wd-btn-sm', onClick: () => { S.transient.versionPicks = []; render() } }, '清除'),
             )
           : null,
         h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-versions' },
@@ -5134,11 +5216,11 @@ window.__ModuleLoader__.load({
         rootEl.innerHTML = ''
         const app = h('div', { class: 'wd-app' },
           renderTopbar(),
-          !S.ready
+          !S.transient.ready
             ? h('div', { class: 'wd-loading' }, '正在加载写作台…')
-            : S.initError
-              ? h('div', { class: 'wd-loading' }, `初始化失败：${S.initError}`)
-              : S.view === 'project' && S.project
+            : S.transient.initError
+              ? h('div', { class: 'wd-loading' }, `初始化失败：${S.transient.initError}`)
+              : S.ui.view === 'project' && S.data.project
                 ? renderWorkspace()
                 : renderHome(),
         )
@@ -5148,12 +5230,12 @@ window.__ModuleLoader__.load({
         rootEl.appendChild(h('div', { class: 'wd-loading' }, '界面渲染出错：' + (e && e.message ? e.message : String(e))))
       }
       restoreScroll(scroll)
-      if (S.preview && S.preview.streaming && els.previewText) {
+      if (S.transient.preview && S.transient.preview.streaming && els.previewText) {
         const pb = els.previewText.parentElement
         if (pb) pb.scrollTop = pb.scrollHeight
       }
       restoreFocus(focus)
-      if (S.selectedChapterId && S.sel) updateReviseBtn()
+      if (S.ui.selectedChapterId && S.transient.sel) updateReviseBtn()
       // 窄窗口自动收起/恢复面板：开关有变化时再重绘一次（第二次调用 level 不变，不会递归）
       if (applyNarrowLayout()) queueMicrotask(render)
     }
@@ -5173,7 +5255,7 @@ window.__ModuleLoader__.load({
     }
 
     async function handleShortcut(e) {
-      if (!S.ready || S.view !== 'project' || !S.project) return
+      if (!S.transient.ready || S.ui.view !== 'project' || !S.data.project) return
       if (modalStack.length) return
       if (e.defaultPrevented) return
       if (!shortcutInScope(e)) return
@@ -5194,8 +5276,8 @@ window.__ModuleLoader__.load({
       }
       if (mod && !e.altKey && !e.shiftKey && key === 'j') {
         e.preventDefault()
-        if (!S.selectedChapterId) { toast('先在大纲选择一个章节', 'warn'); return }
-        startGenerate(S.selectedChapterId, { mode: 'draft', instruction: S.aiInstruction || '' })
+        if (!S.ui.selectedChapterId) { toast('先在大纲选择一个章节', 'warn'); return }
+        startGenerate(S.ui.selectedChapterId, { mode: 'draft', instruction: S.transient.aiInstruction || '' })
         return
       }
       // ⌘K 在 DSH 宿主里被「搜索会话」占用，文献选择改用 ⇧⌘K；⌘K 仍保留给不拦截它的宿主。
@@ -5316,16 +5398,16 @@ window.__ModuleLoader__.load({
       const w = (rootEl && rootEl.clientWidth) || window.innerWidth || 0
       const level = w < 900 ? 2 : w < 1120 ? 1 : 0
       if (rootEl) { if (level) rootEl.setAttribute('data-narrow', String(level)); else rootEl.removeAttribute('data-narrow') }
-      if (!S.project) { narrowLevel = -1; return false }
+      if (!S.data.project) { narrowLevel = -1; return false }
       if (level === narrowLevel) return false
       narrowLevel = level
       let changed = false
       if (level === 0) {
-        if (S.leftOpen !== panePrefs.left) { S.leftOpen = panePrefs.left; changed = true }
-        if (S.rightOpen !== panePrefs.right) { S.rightOpen = panePrefs.right; changed = true }
+        if (S.ui.leftOpen !== panePrefs.left) { S.ui.leftOpen = panePrefs.left; changed = true }
+        if (S.ui.rightOpen !== panePrefs.right) { S.ui.rightOpen = panePrefs.right; changed = true }
       } else {
-        if (S.rightOpen) { S.rightOpen = false; changed = true }
-        if (level === 2 && S.leftOpen) { S.leftOpen = false; changed = true }
+        if (S.ui.rightOpen) { S.ui.rightOpen = false; changed = true }
+        if (level === 2 && S.ui.leftOpen) { S.ui.leftOpen = false; changed = true }
       }
       return changed
     }
@@ -5359,7 +5441,7 @@ window.__ModuleLoader__.load({
           if (historyEsc) { document.removeEventListener('keydown', historyEsc, true); historyEsc = null }
           clearTimeout(saveTimer)
           clearTimeout(toastTimer)
-          if (S.abort) { try { S.abort.abort() } catch { /* ignore */ } }
+          if (S.transient.abort) { try { S.transient.abort.abort() } catch { /* ignore */ } }
           closeAllModals()
           const host = document.getElementById('wd-toasts')
           if (host) host.remove()

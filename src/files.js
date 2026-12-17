@@ -2,6 +2,7 @@ import zlib from 'node:zlib'
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFile } from 'node:child_process'
+import { config } from './config.js'
 
 /** Minimal ZIP reader (stored + deflate) — enough for .docx (OOXML) packages. */
 export function readZip(buffer) {
@@ -148,7 +149,7 @@ export function isTextExtractable(kind) {
 
 function findPdftotext() {
   const candidates = [
-    process.env.PDFTOTEXT_PATH,
+    config.pdftotextPath,
     '/opt/homebrew/bin/pdftotext',
     '/usr/local/bin/pdftotext',
     '/usr/bin/pdftotext',
@@ -164,7 +165,7 @@ function findPdftotext() {
 /** Extract text from a PDF on disk using poppler's pdftotext (when available). */
 export function extractPdfText(filePath, { timeoutMs = 30000, maxBuffer = 64 * 1024 * 1024 } = {}) {
   return new Promise(resolve => {
-    if (process.env.WRITING_DESK_DISABLE_PDFTOTEXT === '1') return resolve('')
+    if (config.disablePdftotext) return resolve('')
     const bin = findPdftotext()
     execFile(
       bin,

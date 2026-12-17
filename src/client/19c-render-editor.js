@@ -1,7 +1,7 @@
     /* ───────────────────────── render: editor / preview / run bar ───────────────────────── */
 
     function currentDraftRoot() {
-      const hit = findChapter(S.outline, S.selectedChapterId)
+      const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
       if (!hit) return null
       return hit
     }
@@ -18,7 +18,7 @@
         iss.textContent = s.total ? `⚠ ${s.total} 处引用需检查` : '✓ 引用均在文献池内'
         iss.className = 'wd-draft-issues ' + (s.total ? 'wd-issue-link' : 'wd-faint')
       }
-      const flat = flatten(S.outline)
+      const flat = flatten(S.data.outline)
       const total = flat.reduce((sum, x) => sum + countWords(x.node.draft), 0)
       const totalT = flat.reduce((sum, x) => sum + (Number(x.node.targetWords) || 0), 0)
       const totEl = document.querySelector('.wd-outline-total')
@@ -34,7 +34,7 @@
     }
 
     function renderPreview() {
-      const p = S.preview
+      const p = S.transient.preview
       if (!p) return null
       const isGen = p.kind === 'generate'
       const label = previewLabel(p)
@@ -52,7 +52,7 @@
         p.prev && !p.streaming
           ? h('button', { class: 'wd-btn wd-btn-sm' + (showingPrev ? ' wd-btn-primary' : ''), title: '在「本次结果」和「上次结果」之间切换', onClick: () => { p.showPrev = !p.showPrev; render() } }, showingPrev ? '看本次结果' : '看上次结果')
           : null,
-        h('button', { class: 'wd-iconbtn', title: '放弃预览', onClick: () => { if (p.streaming) stopGeneration(); S.preview = null; render() } }, ic('close', 13)),
+        h('button', { class: 'wd-iconbtn', title: '放弃预览', onClick: () => { if (p.streaming) stopGeneration(); S.transient.preview = null; render() } }, ic('close', 13)),
       )
       const body = h('div', { class: 'wd-preview-body wd-scroll', 'data-scroll-key': 'preview' })
       if (p.aborted && !p.text && !showingPrev) {
@@ -78,7 +78,7 @@
         const pre = h('pre', { class: 'wd-preview-text', ref: el => { els.previewText = el } }, (p.streaming ? p.text : shownText) || '')
         body.appendChild(pre)
       }
-      const hit = findChapter(S.outline, p.chapterId)
+      const hit = findChapter(S.data.outline, p.chapterId)
       const hadContent = !!(hit && String(hit.node.draft || '').trim())
       const canApply = !p.streaming && !p.error && !!shownText
       const primaryHow = isGen ? (hadContent ? 'append' : 'replace') : 'replace'
@@ -99,7 +99,7 @@
       const foot = h('div', { class: 'wd-preview-foot' },
         h('span', { class: p.error || (isGen && p.issues && p.issues.length) ? 'wd-err-text' : 'wd-faint' }, footText),
         h('span', { class: 'grow' }),
-        h('button', { class: 'wd-btn wd-btn-sm', disabled: p.streaming, onClick: () => { S.preview = null; render() } }, '放弃'),
+        h('button', { class: 'wd-btn wd-btn-sm', disabled: p.streaming, onClick: () => { S.transient.preview = null; render() } }, '放弃'),
         applyBtn('newChapter', '另存为新章节', '不动本章，新建一个章节保存这段结果'),
         applyBtn('insert', '插入到光标', '插到正文光标所在位置'),
         applyBtn('append', '追加到末尾', '接在本章正文末尾'),
@@ -110,14 +110,14 @@
 
     /** No chapter selected: guide the first step (empty outline) or list the chapters to pick from. */
     function renderEditorEmpty() {
-      if (!S.outline.length) {
+      if (!S.data.outline.length) {
         return h('div', { class: 'wd-editor-wrap' },
           h('div', { class: 'wd-editor-empty' },
             h('div', { class: 'wd-empty-cards' },
               h('div', { class: 'wd-empty-card' },
                 h('div', { class: 't' }, 'AI 建议大纲'),
                 h('div', { class: 's' }, '根据项目里的笔记自动给一份章节框架'),
-                h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', disabled: !S.model, title: S.model ? '' : '未选择模型', onClick: aiSuggestOutline }, '生成建议'),
+                h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', disabled: !S.ui.model, title: S.ui.model ? '' : '未选择模型', onClick: aiSuggestOutline }, '生成建议'),
               ),
               h('div', { class: 'wd-empty-card' },
                 h('div', { class: 't' }, '导入大纲'),
@@ -132,14 +132,14 @@
             ),
           ))
       }
-      const flat = flatten(S.outline)
+      const flat = flatten(S.data.outline)
       return h('div', { class: 'wd-editor-wrap' },
         h('div', { class: 'wd-editor-empty' },
           h('div', { class: 'wd-chapter-cards' },
             h('div', { class: 'wd-faint', style: { marginBottom: '4px' } }, '选择一个章节开始写作：'),
             flat.map(x => {
               const st = chapterStatus(x.node)
-              return h('button', { class: 'wd-chapter-card', onClick: () => { S.selectedChapterId = x.node.id; S.sel = null; render(); setTimeout(focusSelectedChapter, 20) } },
+              return h('button', { class: 'wd-chapter-card', onClick: () => { S.ui.selectedChapterId = x.node.id; S.transient.sel = null; render(); setTimeout(focusSelectedChapter, 20) } },
                 h('span', { class: 't' }, x.node.title || '未命名章节'),
                 h('span', { class: 'wd-badge ' + st.cls }, st.label),
                 h('span', { class: 'wd-faint' }, `${countWords(x.node.draft)} 字`),
@@ -153,8 +153,8 @@
       const hit = currentDraftRoot()
       if (!hit) return renderEditorEmpty()
       const chapter = hit.node
-      const isTop = hit.siblings === S.outline
-      const pathEl = isTop ? null : h('div', { class: 'wd-chapter-path' }, flatten(S.outline).find(x => x.node.id === chapter.id)?.path.join(' / ') || chapter.title)
+      const isTop = hit.siblings === S.data.outline
+      const pathEl = isTop ? null : h('div', { class: 'wd-chapter-path' }, flatten(S.data.outline).find(x => x.node.id === chapter.id)?.path.join(' / ') || chapter.title)
 
       const titleInput = h('input', { class: 'wd-chapter-title', value: chapter.title, placeholder: '章节标题', 'aria-label': '章节标题', 'data-focus-key': 'chapter-title' })
       titleInput.addEventListener('input', () => {
@@ -163,7 +163,7 @@
         const t = document.querySelector('.wd-node-row.active .wd-node-title')
         if (t) t.textContent = titleInput.value || '未命名章节'
         if (pathEl) {
-          const p = flatten(S.outline).find(x => x.node.id === chapter.id)
+          const p = flatten(S.data.outline).find(x => x.node.id === chapter.id)
           if (p) pathEl.textContent = p.path.join(' / ')
         }
         refreshNextStepBar()
@@ -181,15 +181,15 @@
         refreshDraftMeta()
       })
 
-      const aiInput = h('input', { class: 'wd-input wd-ai-instruction', value: S.aiInstruction || '', placeholder: 'AI 指示（可选）：生成/续写时的补充要求；「修订选中」时作为修改要求', 'aria-label': 'AI 指示', 'data-focus-key': 'ai-instruction' })
-      aiInput.addEventListener('input', () => { S.aiInstruction = aiInput.value })
+      const aiInput = h('input', { class: 'wd-input wd-ai-instruction', value: S.transient.aiInstruction || '', placeholder: 'AI 指示（可选）：生成/续写时的补充要求；「修订选中」时作为修改要求', 'aria-label': 'AI 指示', 'data-focus-key': 'ai-instruction' })
+      aiInput.addEventListener('input', () => { S.transient.aiInstruction = aiInput.value })
 
       const emptyHint = !String(chapter.draft || '').trim() && !String(chapter.requirement || '').trim()
         ? h('div', { class: 'wd-empty-hints' },
             h('span', { class: 'wd-faint' }, '这一节还是空的：'),
             h('button', { class: 'wd-chip', onClick: () => reqArea.focus() }, '① 写写作要求'),
             h('button', { class: 'wd-chip', onClick: () => openLinksModal('note') }, '② 挂材料'),
-            h('button', { class: 'wd-chip', onClick: () => startGenerate(chapter.id, { mode: 'draft', instruction: S.aiInstruction }) }, '③ 生成初稿'),
+            h('button', { class: 'wd-chip', onClick: () => startGenerate(chapter.id, { mode: 'draft', instruction: S.transient.aiInstruction }) }, '③ 生成初稿'),
           )
         : null
 
@@ -198,7 +198,7 @@
         'data-focus-key': 'draft', 'data-scroll-key': 'draft:' + chapter.id, spellcheck: 'false', 'aria-label': '本章正文（Markdown）',
       })
       draft.value = chapter.draft || ''
-      const trackCaret = () => { S.caret = { chapterId: chapter.id, start: draft.selectionStart, end: draft.selectionEnd } }
+      const trackCaret = () => { S.transient.caret = { chapterId: chapter.id, start: draft.selectionStart, end: draft.selectionEnd } }
       draft.addEventListener('input', () => {
         chapter.draft = draft.value
         scheduleSave()
@@ -210,8 +210,8 @@
       })
       const onSel = () => {
         const s = draft.selectionStart, e = draft.selectionEnd
-        if (e > s) S.sel = { chapterId: chapter.id, start: s, end: e, text: draft.value.slice(s, e), draft: draft.value }
-        else S.sel = null
+        if (e > s) S.transient.sel = { chapterId: chapter.id, start: s, end: e, text: draft.value.slice(s, e), draft: draft.value }
+        else S.transient.sel = null
         updateReviseBtn()
         trackCaret()
         updateCitePicker(draft)
@@ -224,9 +224,9 @@
       draft.addEventListener('blur', blurCitePicker)
       draft.addEventListener('focus', () => setTimeout(autoGrow, 0))
 
-      const busy = !!(S.preview && S.preview.streaming) || !!(S.run && S.run.running)
-      const genBtn = h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', disabled: !S.model || busy, title: '按写作要求与关联材料生成本节初稿', onClick: () => startGenerate(chapter.id, { mode: 'draft', instruction: S.aiInstruction }) }, ic('spark', 13), '生成初稿')
-      const contBtn = h('button', { class: 'wd-btn wd-btn-sm', disabled: !S.model || busy || !String(chapter.draft || '').trim(), title: '以正文结尾为上下文继续往下写', onClick: () => startGenerate(chapter.id, { mode: 'continue', instruction: S.aiInstruction }) }, ic('plus', 13), '续写')
+      const busy = !!(S.transient.preview && S.transient.preview.streaming) || !!(S.transient.run && S.transient.run.running)
+      const genBtn = h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', disabled: !S.ui.model || busy, title: '按写作要求与关联材料生成本节初稿', onClick: () => startGenerate(chapter.id, { mode: 'draft', instruction: S.transient.aiInstruction }) }, ic('spark', 13), '生成初稿')
+      const contBtn = h('button', { class: 'wd-btn wd-btn-sm', disabled: !S.ui.model || busy || !String(chapter.draft || '').trim(), title: '以正文结尾为上下文继续往下写', onClick: () => startGenerate(chapter.id, { mode: 'continue', instruction: S.transient.aiInstruction }) }, ic('plus', 13), '续写')
       const reviseBtn = h('button', { class: 'wd-btn wd-btn-sm wd-revise-btn', dataset: { label: '修订选中' }, title: '选中草稿中的文字后点击，按「AI 指示」修改选段', onClick: () => reviseSelection('revise') }, ic('pen', 13), h('span', { class: 'wd-btn-label' }, '修订选中'))
       const polishBtn = h('button', { class: 'wd-btn wd-btn-sm wd-revise-btn', dataset: { label: '润色选中' }, title: '选中草稿中的文字后点击，只做润色（不需要填写指示）', onClick: () => reviseSelection('polish') }, ic('spark', 13), h('span', { class: 'wd-btn-label' }, '润色选中'))
 
@@ -243,7 +243,7 @@
           titleInput,
           h('div', { class: 'wd-chapter-actions' },
             h('button', { class: 'wd-btn wd-btn-sm' + (chapter.done ? ' wd-btn-primary' : ''), title: chapter.done ? '已定稿：点击取消定稿标记' : '标记本节为定稿', onClick: () => toggleChapterDone(chapter.id) }, chapter.done ? ic('check', 12) : null, chapter.done ? '已定稿' : '标记定稿'),
-            h('button', { class: 'wd-btn wd-btn-sm', title: S.focusMode ? '退出专注模式' : '专注模式（收起两侧面板）', onClick: () => togglePane('focus') }, S.focusMode ? '退出专注' : '专注'),
+            h('button', { class: 'wd-btn wd-btn-sm', title: S.ui.focusMode ? '退出专注模式' : '专注模式（收起两侧面板）', onClick: () => togglePane('focus') }, S.ui.focusMode ? '退出专注' : '专注'),
             buildModelSelect(),
           ),
         ),
@@ -273,17 +273,17 @@
     }
 
     function updateReviseBtn() {
-      const ok = !!(S.sel && S.sel.chapterId === S.selectedChapterId) && !(S.preview && S.preview.streaming) && !(S.run && S.run.running)
+      const ok = !!(S.transient.sel && S.transient.sel.chapterId === S.ui.selectedChapterId) && !(S.transient.preview && S.transient.preview.streaming) && !(S.transient.run && S.transient.run.running)
       for (const btn of document.querySelectorAll('.wd-revise-btn')) {
         btn.disabled = !ok
         const lbl = btn.querySelector('.wd-btn-label')
-        if (lbl) lbl.textContent = `${btn.dataset.label || '修订选中'}${ok ? `（${S.sel.text.length} 字）` : ''}`
+        if (lbl) lbl.textContent = `${btn.dataset.label || '修订选中'}${ok ? `（${S.transient.sel.text.length} 字）` : ''}`
       }
     }
 
     async function checkIssuesDialog() {
       try {
-        const r = await api(`/projects/${S.project.id}/citations/check`)
+        const r = await api(`/projects/${S.data.project.id}/citations/check`)
         const issues = r.issues || []
         const lines = issues.map(i => `「${i.chapterTitle}」${i.reason === 'missing' ? '引用了不在 Zotero 文献池中的键' : '引用了未分配给本章的文献'}：${i.key}`)
         showModal({
@@ -298,10 +298,10 @@
     }
 
     function renderRunBar() {
-      if (!S.run) return null
+      if (!S.transient.run) return null
       return h('div', { class: 'wd-runbar' },
         ic('spark', 14),
-        h('span', { class: 'grow' }, `正在生成全文初稿：第 ${S.run.index}/${S.run.total} 节「${S.run.title || ''}」…（已有内容的章节会跳过，不会覆盖）`),
+        h('span', { class: 'grow' }, `正在生成全文初稿：第 ${S.transient.run.index}/${S.transient.run.total} 节「${S.transient.run.title || ''}」…（已有内容的章节会跳过，不会覆盖）`),
         h('button', { class: 'wd-btn wd-btn-sm', onClick: stopGeneration }, ic('stop', 11), '停止'),
       )
     }

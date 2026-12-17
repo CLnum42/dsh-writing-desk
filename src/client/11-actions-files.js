@@ -25,7 +25,7 @@
     }
 
     function pickFiles(folder = false) {
-      if (!S.project || S._importingFiles) return
+      if (!S.data.project || S.transient._importingFiles) return
       const input = h('input', { type: 'file', multiple: true, style: { display: 'none' } })
       if (folder) {
         input.setAttribute('webkitdirectory', '')
@@ -45,7 +45,7 @@
     const UPLOAD_CONCURRENCY = 3
 
     async function importFileList(fileList, fromFolder) {
-      if (!S.project || S._importingFiles) return
+      if (!S.data.project || S.transient._importingFiles) return
       const items = []
       for (const f of fileList) {
         if (isIgnoredLocalFile(f)) continue
@@ -53,8 +53,8 @@
         items.push({ file: f, relPath: rel })
       }
       if (!items.length) { toast('没有可导入的文件', 'warn'); return }
-      S._importingFiles = true
-      const beforeIds = new Set((S.files || []).map(f => f.id))
+      S.transient._importingFiles = true
+      const beforeIds = new Set((S.data.files || []).map(f => f.id))
       let cancelled = false
       const controllers = new Set()
       const progress = { done: 0, total: items.length, name: items[0].relPath, cancelling: false, cancel: null }
@@ -66,11 +66,11 @@
         for (const ac of controllers) { try { ac.abort() } catch { /* ignore */ } }
         refresh()
       }
-      S.importProgress = progress
+      S.transient.importProgress = progress
       const note = progressToast({ title: `正在上传资料 0/${items.length}`, onCancel: () => progress.cancel() })
       const refresh = () => {
         note.update(progress.done, progress.total, `正在上传资料 ${progress.done}/${progress.total}\n${progress.name}`)
-        if (S.mode === 'library' && S.libTab === 'files') refreshRegion('lib')
+        if (S.ui.mode === 'library' && S.ui.libTab === 'files') refreshRegion('lib')
       }
       refresh()
       let ok = 0
@@ -100,18 +100,18 @@
         await Promise.all(Array.from({ length: Math.min(UPLOAD_CONCURRENCY, items.length) }, () => worker()))
         // 取消后给服务端一点时间把已断开的在途请求收尾；提示里的“已导入”数以最终列表为准。
         if (cancelled) await new Promise(r => setTimeout(r, 400))
-        const r = await api(`/projects/${S.project.id}/files`)
-        S.files = r.files || []
+        const r = await api(`/projects/${S.data.project.id}/files`)
+        S.data.files = r.files || []
       } catch (e) {
         toast('刷新资料列表失败：' + e.message, 'err')
       } finally {
-        S._importingFiles = false
-        S.importProgress = null
+        S.transient._importingFiles = false
+        S.transient.importProgress = null
         note.dismiss()
         render()
       }
       if (cancelled) {
-        const landed = Math.max(ok, (S.files || []).filter(f => !beforeIds.has(f.id)).length)
+        const landed = Math.max(ok, (S.data.files || []).filter(f => !beforeIds.has(f.id)).length)
         toast(landed ? `已取消：${landed} 个文件已导入，其余未导入` : '已取消导入', landed ? '' : 'warn')
       }
       else if (ok && !failures.length) toast(fromFolder ? `已导入文件夹中的 ${ok} 个文件` : `已导入 ${ok} 个文件`)
@@ -120,9 +120,9 @@
     }
 
     async function uploadFileRaw(file, relPath, signal) {
-      if (!S.project) return
+      if (!S.data.project) return
       const qs = new URLSearchParams({ name: file.name, relPath: relPath || file.name, mime: file.type || '' })
-      const url = `${BASE}/projects/${S.project.id}/files/raw-upload?${qs.toString()}`
+      const url = `${BASE}/projects/${S.data.project.id}/files/raw-upload?${qs.toString()}`
       let res
       try {
         res = await fetch(url, { method: 'POST', body: file, credentials: 'same-origin', signal })
@@ -142,18 +142,18 @@
     }
 
     function fileRawUrl(file) {
-      return `${BASE}/projects/${S.project.id}/files/${file.id}/raw`
+      return `${BASE}/projects/${S.data.project.id}/files/${file.id}/raw`
     }
 
     function openFileModal(fileId) {
-      const file = S.files.find(f => f.id === fileId)
+      const file = S.data.files.find(f => f.id === fileId)
       if (!file) return
       const body = h('div', null)
       const status = h('span', { class: 'wd-form-hint' })
       if (file.kind === 'image') {
         const wrap = h('div', { class: 'wd-mediawrap' }, '加载图片中…')
         body.appendChild(wrap)
-        api(`/projects/${S.project.id}/files/${file.id}/raw`, { raw: true })
+        api(`/projects/${S.data.project.id}/files/${file.id}/raw`, { raw: true })
           .then(res => res.blob())
           .then(blob => {
             const url = URL.createObjectURL(blob)
@@ -182,7 +182,7 @@
         const pre = h('pre', { class: 'wd-filepre' }, file.text || (hasText ? '加载文字中…' : '（无文字内容）'))
         body.appendChild(pre)
         if (!file.text && file.id && hasText) {
-          api(`/projects/${S.project.id}/files/${file.id}/text`)
+          api(`/projects/${S.data.project.id}/files/${file.id}/text`)
             .then(r => { pre.textContent = r.text || '（无文字内容）' })
             .catch(e => { pre.textContent = '读取文字失败：' + e.message })
         }
@@ -195,10 +195,10 @@
           const ok = await confirmDialog({ title: '删除资料', message: `确定删除资料「${file.name}」吗？`, confirmText: '删除', danger: true })
           if (!ok) return
           try {
-            const r = await api(`/projects/${S.project.id}/files/${file.id}`, { method: 'DELETE' })
-            S.files = S.files.filter(f => f.id !== file.id)
-            if (r && Array.isArray(r.chapters)) S.outline = r.chapters
-            if (r && typeof r.revision === 'number') S.outlineRevision = r.revision
+            const r = await api(`/projects/${S.data.project.id}/files/${file.id}`, { method: 'DELETE' })
+            S.data.files = S.data.files.filter(f => f.id !== file.id)
+            if (r && Array.isArray(r.chapters)) S.data.outline = r.chapters
+            if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
             closeAllModals()
             render()
             toast('资料已删除（原文件已备份到项目 .trash 目录）')
@@ -208,9 +208,9 @@
         canOutline ? h('button', { class: 'wd-btn', onClick: async () => {
           try {
             if (!(await flushSave())) { status.textContent = '当前大纲尚未保存成功，请先处理保存问题'; status.className = 'wd-err-text'; return }
-            const r = await api(`/projects/${S.project.id}/outline/import`, { method: 'POST', body: { fileId: file.id, mode: S.outline.length ? 'append' : 'replace', baseRevision: S.outlineRevision } })
-            S.outline = r.chapters
-            if (typeof r.revision === 'number') S.outlineRevision = r.revision
+            const r = await api(`/projects/${S.data.project.id}/outline/import`, { method: 'POST', body: { fileId: file.id, mode: S.data.outline.length ? 'append' : 'replace', baseRevision: S.data.outlineRevision } })
+            S.data.outline = r.chapters
+            if (typeof r.revision === 'number') S.data.outlineRevision = r.revision
             setSaveState('saved')
             closeModal(true)
             render()
@@ -218,7 +218,7 @@
           } catch (e) {
             status.textContent = e.message
             status.className = 'wd-err-text'
-            if (e && e.code === 'OUTLINE_CONFLICT') { try { const latest = await api(`/projects/${S.project.id}/outline`); S.outline = latest.chapters || []; S.outlineRevision = latest.revision || 0; render() } catch { /* ignore */ } }
+            if (e && e.code === 'OUTLINE_CONFLICT') { try { const latest = await api(`/projects/${S.data.project.id}/outline`); S.data.outline = latest.chapters || []; S.data.outlineRevision = latest.revision || 0; render() } catch { /* ignore */ } }
           }
         } }, '导入为章节大纲') : null,
         h('button', { class: 'wd-btn', onClick: () => openExternal('file', file.id) }, ic('external', 13), '用默认应用打开'),

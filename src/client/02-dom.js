@@ -57,42 +57,10 @@
       return `${(n / 1024 / 1024).toFixed(1)} MB`
     }
 
-    const CJK_RE = /[\u3400-\u9fff\uf900-\ufaff]/g
-    function countWords(text) {
-      if (!text) return 0
-      const plain = String(text).replace(/\[\[cite:[^\]]*\]\]/g, ' ').replace(/```[\s\S]*?```/g, ' ').replace(/[#>*_`~]/g, ' ')
-      const cjk = (plain.match(CJK_RE) || []).length
-      const latin = (plain.replace(CJK_RE, ' ').match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g) || []).length
-      return cjk + latin
-    }
-
-    function flatten(nodes, depth = 0, path = []) {
-      const out = []
-      for (const node of nodes || []) {
-        const here = [...path, node.title]
-        out.push({ node, depth, path: here })
-        if (node.children?.length) out.push(...flatten(node.children, depth + 1, here))
-      }
-      return out
-    }
-
-    /**
-     * 在章节树里按 id 找节点。返回 { node, parent, siblings, index }：
-     * siblings 是节点所在的那一层数组，index 是节点在 siblings 里的下标。
-     * （index 必须用本层循环的 i；早先误用了形参默认值 -1，导致
-     *   新建同级 / 上移下移 / 拖拽 / 删除都作用在错误的章节上。）
-     */
-    function findChapter(nodes, id, parent = null) {
-      for (let i = 0; i < (nodes || []).length; i++) {
-        const node = nodes[i]
-        if (node.id === id) return { node, parent, siblings: nodes, index: i }
-        if (node.children?.length) {
-          const hit = findChapter(node.children, id, node)
-          if (hit) return hit
-        }
-      }
-      return null
-    }
+    /* 章节树的纯函数 countWords / flattenOutline / findChapter 来自 src/shared/outline-core.js
+       （由 scripts/build-client.mjs 拼进同一个闭包），服务端用的是同一份实现。
+       客户端历史沿用的短名 flatten 在这里做别名，不再另写一份。 */
+    const flatten = flattenOutline
 
     function newChapter(title = '新章节') {
       return { id: 'c_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), title, requirement: '', targetWords: 0, draft: '', noteIds: [], fileIds: [], refKeys: [], children: [] }
@@ -108,26 +76,6 @@
       return { key: 'draft', label: '草稿', cls: 'wd-badge-warn' }
     }
 
-    function parseMarkdownHeadings(markdown) {
-      const lines = String(markdown || '').replace(/\r\n?/g, '\n').split('\n')
-      const root = []
-      const stack = []
-      let fence = false
-      for (const raw of lines) {
-        if (/^\s*(```|~~~)/.test(raw)) { fence = !fence; continue }
-        if (fence) continue
-        const m = raw.match(/^(#{1,6})\s+(.+?)\s*#*\s*$/)
-        if (!m) continue
-        const level = m[1].length
-        const node = newChapter(m[2].trim())
-        while (stack.length && stack[stack.length - 1].level >= level) stack.pop()
-        if (!stack.length) root.push(node)
-        else stack[stack.length - 1].node.children.push(node)
-        stack.push({ level, node })
-      }
-      return root
-    }
-
     function splitCiteKeys(raw) {
       return String(raw || '').split(/[,，;；\s]+/).map(s => s.trim()).filter(Boolean)
     }
@@ -136,7 +84,7 @@
     function usageOf(kind, id) {
       const key = kind === 'note' ? 'noteIds' : 'fileIds'
       const out = []
-      for (const x of flatten(S.outline)) {
+      for (const x of flatten(S.data.outline)) {
         if ((x.node[key] || []).includes(id)) out.push(x)
       }
       return out
