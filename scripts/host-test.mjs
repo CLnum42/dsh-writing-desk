@@ -322,8 +322,17 @@ for (const piece of [
   if (!converted.includes(piece)) throw new Error('zotero html conversion missing: ' + piece + '\n---\n' + converted)
 }
 if (/<[a-zA-Z/!]|data-citation|zotero:\/\//.test(converted)) throw new Error('zotero html conversion left markup behind')
+// 标题里的 <strong> 不能把后面一段吞进标题行（清理粗体空格时误用 \s 会吃掉换行）
+const headingHtml = zoteroHtmlToText('<h3>1. <strong>标题</strong></h3><p>正文段落</p>')
+if (headingHtml !== '### 1. **标题**\n\n正文段落') throw new Error('bold heading must not swallow the next paragraph: ' + JSON.stringify(headingHtml))
 if (zoteroHtmlToText('普通文本高亮') !== '普通文本高亮') throw new Error('plain text must pass through unchanged')
 if (zoteroHtmlToText('') !== '') throw new Error('empty content must pass through unchanged')
+// 笔记摘要纯文本：HTML 去标签 + 解码实体 + 去轻 Markdown 记号
+const { notePreviewText } = await import('../src/util.js')
+const pvHtml = notePreviewText('<p>A &amp; B</p>\n<h3>C</h3><p>D &lt;E&gt;</p>')
+if (/<\/?(p|h[1-6]|strong|div|span)\b/i.test(pvHtml) || pvHtml.includes('&amp;') || !pvHtml.includes('A & B') || !pvHtml.includes('D <E>')) throw new Error('notePreviewText html: ' + JSON.stringify(pvHtml))
+const pvMd = notePreviewText('### 标题\n- 项 **粗** 与 [链接](https://example.com/x)')
+if (pvMd !== '标题 项 粗 与 链接') throw new Error('notePreviewText markdown: ' + JSON.stringify(pvMd))
 // PDF 文本层规整：汉字之间的空格去掉，拉丁词内的空格保留，私用区字符换成 □，引文片段不动
 const tidyCases = [
   ['教 授 获 涵 籠 译奖', '教授获涵籠译奖'],

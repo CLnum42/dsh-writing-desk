@@ -211,10 +211,10 @@ export function zoteroHtmlToText(html) {
   let out = ''
   for (const line of lines) out += line.text + (line.gap ? '\n\n' : '\n')
   return out
-    .replace(/\*\*\*\*/g, '')
-    .replace(/`\s*`/g, '')
-    .replace(/\*\*\s+/g, '**')
-    .replace(/\s+\*\*/g, '**')
+    .replace(/`[ \t]*`/g, '')
+    // 只收掉粗体标记「内侧」的空格（** 文本 ** → **文本**），不能动标记外侧的空格或换行：
+    // 之前用 \s+ 会把换行也吞掉，标题里的粗体和下一段会被拼成同一行。
+    .replace(/\*\*[ \t]*([^*\n]*?)[ \t]*\*\*/g, (m, t) => (t ? '**' + t + '**' : ''))
     .replace(/[ \t]+$/gm, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim()

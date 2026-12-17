@@ -61,7 +61,7 @@
       let body = null
       const actions = []
       if (kind === 'note') {
-        body = h('div', { class: 'wd-mat-text' }, it.content === undefined ? '正在读取全文…' : (noteText(it).replace(/<[^>]+>/g, '').trim() || '（空）'))
+        body = h('div', { class: 'wd-mat-text' }, it.content === undefined ? '正在读取全文…' : (noteReadableText(noteText(it)) || '（空）'))
         actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openNoteModal(it.id) }, '打开编辑'))
         if (it.source) actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openExternal('note', it.id) }, ic('external', 12), '在 Zotero 中打开'))
       } else if (kind === 'file') {
@@ -91,7 +91,7 @@
       const sub = kind === 'note' ? noteKindLabel(it) + (isNoteTruncated(it) ? ' · 内容异常' : '')
         : kind === 'file' ? `${kindLabel(it.kind)} · ${fmtSize(it.size)}`
           : refAuthorsLine(it)
-      const preview = kind === 'note' ? noteText(it).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').slice(0, 80)
+      const preview = kind === 'note' ? notePlainText(noteText(it)).slice(0, 80)
         : kind === 'ref' ? (it.publication || '') : ''
       return h('div', { class: 'wd-mat-item' + (expanded ? ' open' : '') },
         h('div', {

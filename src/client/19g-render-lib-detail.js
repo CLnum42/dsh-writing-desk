@@ -47,6 +47,7 @@
         tags: n ? (n.tags || []).join(', ') : '',
         // 列表摘要里的 note.preview 是截断过的，没有全文时宁可留空也不拿它冒充全文。
         content: n && n.content !== undefined ? n.content : '',
+        mode: d.id ? 'read' : 'edit',   // 已有笔记先看渲染后的阅读视图；新建笔记直接进编辑
         dirty: false,
         error: '',
         saving: false,
@@ -91,6 +92,9 @@
         }
         S.cache.noteFull = S.cache.noteFull || {}
         S.cache.noteFull[st.id] = note
+        st.title = note.title || ''
+        st.tags = (note.tags || []).join(', ')
+        st.content = note.content !== undefined ? note.content : st.content
         st.dirty = false
         if (!silent) toast(created ? '笔记已创建' : '笔记已保存')
         return true
@@ -135,7 +139,7 @@
       S.ui.libTab = libDetailTabOf(kind)
       syncLibDetailState()
       refreshRegion('lib')
-      if (kind === 'note') focusLibDetailNote(!targetId)
+      if (kind === 'note' && libDetailState && libDetailState.mode === 'edit') focusLibDetailNote(!targetId)
     }
 
     async function closeLibDetail() {
@@ -175,24 +179,118 @@
       return renderRefDetail(d.id)
     }
 
-    /* —— 笔记：右侧编辑区 —— */
+    /* —— 笔记：右侧阅读 / 编辑区 —— */
+
+    function noteSourceHint(note) {
+      if (!note || !note.source) return ''
+      const desc = note.source.kind === 'zotero-annotation'
+        ? `来自 Zotero 批注（条目 ${note.source.itemKey}${note.source.page ? '，第 ' + note.source.page + ' 页' : ''}）`
+        : note.source.kind === 'zotero-note' ? `来自 Zotero 笔记（条目 ${note.source.itemKey}）` : ''
+      return desc + (note.edited
+        ? '；你已手动修改过这条笔记，重新导入 Zotero 时会保留你的修改。'
+        : '；手动修改后，重新导入 Zotero 时会保留你的修改。')
+    }
+
+    function noteReadMeta(note) {
+      const bits = []
+      bits.push(note && note.kind === 'zotero-annotation' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 批注')
+        : note && note.kind === 'zotero-note' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 笔记')
+          : h('span', { class: 'wd-badge' }, '笔记'))
+      if (isNoteTruncated(note)) bits.push(h('span', { class: 'wd-badge wd-badge-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常'))
+      if (note && note.edited) bits.push(h('span', { class: 'wd-badge wd-badge-warn', title: '你手动修改过，重新导入 Zotero 时会保留你的修改' }, '已修改'))
+      for (const t of (note && note.tags) || []) bits.push(h('span', { class: 'wd-note-tag' }, '#' + t))
+      if (note && note.updatedAt) bits.push(h('span', { class: 'wd-note-time' }, '更新于 ' + fmtTime(note.updatedAt)))
+      return h('div', { class: 'wd-note-meta' }, bits)
+    }
+
+    function setNoteDetailMode(mode) {
+      const st = libDetailState
+      if (!st || st.kind !== 'note') return
+      st.mode = mode
+      refreshRegion('lib')
+      if (mode === 'edit') focusLibDetailNote(!st.title.trim())
+    }
+
+    async function cancelNoteEdit() {
+      const st = libDetailState
+      if (!st || st.kind !== 'note') return
+      if (st.dirty) {
+        const ok = await confirmDialog({ title: '放弃修改？', message: '当前修改尚未保存，放弃后会恢复为上次保存的内容。', confirmText: '放弃修改', cancelText: '继续编辑', danger: true })
+        if (!ok) return
+      }
+      if (st.isNew) {
+        resetLibDetail()
+        S.ui.libDetail = null
+        refreshRegion('lib')
+        return
+      }
+      const id = st.id
+      libDetailState = null
+      S.ui.libDetail = { kind: 'note', id }
+      syncLibDetailState()
+      refreshRegion('lib')
+    }
+
+    async function deleteNoteFromDetail() {
+      const st = libDetailState
+      if (!st || !st.id || !S.data.project) return
+      const cur = S.data.notes.find(x => x.id === st.id)
+      if (!cur) return
+      const ok = await confirmDialog({ title: '删除笔记', message: `确定删除笔记「${cur.title}」吗？关联它的章节将自动解除关联。`, confirmText: '删除', danger: true })
+      if (!ok) return
+      try {
+        const r = await api(`/projects/${S.data.project.id}/notes/${st.id}`, { method: 'DELETE' })
+        S.data.notes = S.data.notes.filter(x => x.id !== st.id)
+        if (r && Array.isArray(r.chapters)) { S.data.outline = r.chapters; markOutlineSynced() }
+        if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
+        S.transient.noteSel.delete(st.id)
+        resetLibDetail()
+        S.ui.libDetail = null
+        refreshChapterView()
+        toast('笔记已删除（原数据已备份到项目 .trash 目录）')
+      } catch (e) {
+        st.error = e && e.message ? e.message : String(e)
+        toast('删除失败：' + st.error, 'err')
+      }
+    }
 
     function renderNoteDetail() {
       const st = libDetailState
       const note = st.id ? S.data.notes.find(n => n.id === st.id) : null
+      return st.mode === 'edit' ? renderNoteEdit(st, note) : renderNoteRead(st, note)
+    }
+
+    function renderNoteRead(st, note) {
+      const zoteroSourced = note && note.source && (note.source.kind === 'zotero-annotation' || note.source.kind === 'zotero-note')
+      const srcHint = noteSourceHint(note)
+      return h('div', { class: 'wd-lib-detail', 'data-detail-kind': 'note', 'data-mode': 'read' },
+        h('div', { class: 'wd-lib-detail-head' },
+          h('button', { class: 'wd-btn wd-btn-sm wd-lib-detail-back', onClick: () => closeLibDetail() }, ic('right', 12), '列表'),
+          h('div', { class: 'wd-lib-detail-title' }, (note && note.title) || '未命名笔记'),
+          h('button', { class: 'wd-iconbtn', title: '关闭', 'aria-label': '关闭笔记阅读', onClick: () => closeLibDetail() }, ic('close', 14)),
+        ),
+        h('div', { class: 'wd-lib-detail-body wd-scroll', 'data-scroll-key': 'lib-note-read' },
+          noteReadMeta(note),
+          isNoteTruncated(note) ? h('div', { class: 'wd-err-text', style: { margin: '0 0 10px' } }, '这条笔记在导入时只拿到一小段内容（可能被截断），内容不完整。可点击「在 Zotero 中打开」查看原文，或重新导入。') : null,
+          buildNoteRendered(st.content),
+          srcHint ? h('div', { class: 'wd-form-hint', style: { marginTop: '14px' } }, srcHint) : null,
+        ),
+        h('div', { class: 'wd-lib-detail-foot' },
+          st.id ? h('button', { class: 'wd-btn wd-btn-danger', onClick: deleteNoteFromDetail }, '删除') : null,
+          st.id ? h('button', { class: 'wd-btn', onClick: () => openExternal('note', st.id) }, ic('external', 13), zoteroSourced ? '在 Zotero 中打开' : '用默认应用打开') : null,
+          h('span', { class: 'grow' }),
+          h('button', { class: 'wd-btn wd-btn-primary', onClick: () => setNoteDetailMode('edit') }, ic('pen', 13), '编辑'),
+        ),
+      )
+    }
+
+    function renderNoteEdit(st, note) {
       const titleInput = h('input', { class: 'wd-input', value: st.title, placeholder: '笔记标题', 'data-focus-key': 'lib-detail-title' })
       const tagsInput = h('input', { class: 'wd-input', value: st.tags, placeholder: '标签（用逗号分隔，可留空）', 'data-focus-key': 'lib-detail-tags' })
       const contentArea = h('textarea', { class: 'wd-textarea wd-lib-detail-text', placeholder: 'Markdown 笔记内容…', 'data-focus-key': 'lib-detail-content' })
       contentArea.value = st.content
       const sourceHint = h('div', { class: 'wd-form-hint' })
-      if (note && note.source) {
-        const desc = note.source.kind === 'zotero-annotation'
-          ? `来自 Zotero 批注（条目 ${note.source.itemKey}${note.source.page ? '，第 ' + note.source.page + ' 页' : ''}）`
-          : note.source.kind === 'zotero-note' ? `来自 Zotero 笔记（条目 ${note.source.itemKey}）` : ''
-        sourceHint.textContent = desc + (note.edited
-          ? '；你已手动修改过这条笔记，重新导入 Zotero 时会保留你的修改。'
-          : '；手动修改后，重新导入 Zotero 时会保留你的修改。')
-      }
+      sourceHint.textContent = noteSourceHint(note)
       const warn = h('div', { class: 'wd-err-text' })
       if (isNoteTruncated(note)) {
         warn.textContent = '这条笔记在导入时只拿到一小段内容（可能被截断），内容不完整。可点击「在 Zotero 中打开」查看原文，或重新导入。'
@@ -216,18 +314,21 @@
 
       const saveNow = async () => {
         const ok = await saveLibDetailNote()
-        if (!ok) {
-          paintState()
-          return
-        }
+        if (!ok) { paintState(); return }
+        if (libDetailState) { libDetailState.mode = 'read'; libDetailState.dirty = false }
         refreshRegion('lib')
-        focusLibDetailNote(false)
       }
       const onKey = e => {
-        if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && String(e.key || '').toLowerCase() === 's') {
+        const mod = e.metaKey || e.ctrlKey
+        const key = String(e.key || '').toLowerCase()
+        if (mod && !e.altKey && !e.shiftKey && key === 's') {
           e.preventDefault()
           e.stopPropagation()
           saveNow()
+        } else if (e.key === 'Escape') {
+          e.preventDefault()
+          e.stopPropagation()
+          cancelNoteEdit()
         }
       }
       titleInput.addEventListener('keydown', onKey)
@@ -236,44 +337,28 @@
 
       const saveBtn = h('button', { class: 'wd-btn wd-btn-primary' }, st.isNew ? '创建笔记' : '保存')
       saveBtn.addEventListener('click', saveNow)
+      const zoteroSourced = note && note.source && (note.source.kind === 'zotero-annotation' || note.source.kind === 'zotero-note')
 
-      const footer = []
-      if (st.id) {
-        footer.push(h('button', { class: 'wd-btn wd-btn-danger', onClick: async () => {
-          const cur = S.data.notes.find(x => x.id === st.id)
-          if (!cur) return
-          const ok = await confirmDialog({ title: '删除笔记', message: `确定删除笔记「${cur.title}」吗？关联它的章节将自动解除关联。`, confirmText: '删除', danger: true })
-          if (!ok) return
-          try {
-            const r = await api(`/projects/${S.data.project.id}/notes/${st.id}`, { method: 'DELETE' })
-            S.data.notes = S.data.notes.filter(x => x.id !== st.id)
-            if (r && Array.isArray(r.chapters)) { S.data.outline = r.chapters; markOutlineSynced() }
-            if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
-            S.transient.noteSel.delete(st.id)
-            resetLibDetail()
-            S.ui.libDetail = null
-            refreshChapterView()
-            toast('笔记已删除（原数据已备份到项目 .trash 目录）')
-          } catch (e) {
-            st.error = e && e.message ? e.message : String(e)
-            paintState()
-          }
-        } }, '删除'))
-        const zoteroSourced = note && note.source && (note.source.kind === 'zotero-annotation' || note.source.kind === 'zotero-note')
-        footer.push(h('button', { class: 'wd-btn', onClick: () => openExternal('note', st.id) }, ic('external', 13), zoteroSourced ? '在 Zotero 中打开' : '用默认应用打开'))
-      }
-      footer.push(h('span', { class: 'grow' }), stateHint, saveBtn)
+      const footer = [
+        st.id ? h('button', { class: 'wd-btn wd-btn-danger', onClick: deleteNoteFromDetail }, '删除') : null,
+        st.id ? h('button', { class: 'wd-btn', onClick: () => openExternal('note', st.id) }, ic('external', 13), zoteroSourced ? '在 Zotero 中打开' : '用默认应用打开') : null,
+        h('span', { class: 'grow' }),
+        stateHint,
+        h('button', { class: 'wd-btn', onClick: cancelNoteEdit }, st.isNew ? '取消' : '完成'),
+        saveBtn,
+      ]
 
-      return h('div', { class: 'wd-lib-detail', 'data-detail-kind': 'note' },
+      return h('div', { class: 'wd-lib-detail', 'data-detail-kind': 'note', 'data-mode': 'edit' },
         h('div', { class: 'wd-lib-detail-head' },
           h('button', { class: 'wd-btn wd-btn-sm wd-lib-detail-back', onClick: () => closeLibDetail() }, ic('right', 12), '列表'),
           h('div', { class: 'wd-lib-detail-title' }, st.isNew ? '新建笔记' : '编辑笔记'),
-          h('button', { class: 'wd-iconbtn', title: '关闭（Esc）', 'aria-label': '关闭笔记编辑', onClick: () => closeLibDetail() }, ic('close', 14)),
+          h('button', { class: 'wd-iconbtn', title: '关闭', 'aria-label': '关闭笔记编辑', onClick: () => closeLibDetail() }, ic('close', 14)),
         ),
         h('div', { class: 'wd-lib-detail-body col' },
           h('div', { class: 'wd-form-row' }, h('label', null, '标题'), titleInput),
           h('div', { class: 'wd-form-row' }, h('label', null, '标签'), tagsInput),
-          h('div', { class: 'wd-form-row wd-lib-detail-grow' }, h('label', null, '内容（Markdown）'), contentArea),
+          h('div', { class: 'wd-form-row wd-lib-detail-grow' }, h('label', null, noteLooksHtml(st.content) ? '内容（Zotero HTML 原文）' : '内容（Markdown）'), contentArea),
+          noteLooksHtml(st.content) ? h('div', { class: 'wd-form-hint' }, '这条笔记存的是 Zotero 的 HTML 原文（旧版导入）；保存后回到阅读视图会按排版显示。重新从 Zotero 导入一次，正文会规范成轻 Markdown。') : null,
           warn, sourceHint,
         ),
         h('div', { class: 'wd-lib-detail-foot' }, footer),

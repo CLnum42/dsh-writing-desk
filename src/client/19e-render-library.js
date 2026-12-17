@@ -69,7 +69,7 @@
       if (k === 'local' && (n.kind === 'zotero-note' || n.kind === 'zotero-annotation')) return false
       if (k === 'unused' && usageOf('note', n.id).length) return false
       if (!q) return true
-      return `${n.title || ''} ${noteText(n)} ${(n.tags || []).join(' ')}`.toLowerCase().includes(q)
+      return `${n.title || ''} ${notePlainText(noteText(n))} ${(n.tags || []).join(' ')}`.toLowerCase().includes(q)
     }
 
     function sortedNotes(list) {
@@ -187,7 +187,7 @@
             (n.tags || []).slice(0, 2).map(t => h('span', null, '#' + t)),
             h('span', null, fmtTime(n.updatedAt)),
           ),
-          h('div', { class: 'x' }, noteText(n).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').slice(0, 90)),
+          h('div', { class: 'x' }, notePlainText(noteText(n)).slice(0, 90)),
         ),
       )
       noteRowEls.set(n.id, { cb, row })

@@ -3,15 +3,14 @@ import path from 'node:path'
 import { genId } from '../store.js'
 import { HttpError } from '../http.js'
 import { openSse } from '../sse.js'
-import { str, stripOutlineField } from '../util.js'
+import { str, stripOutlineField, notePreviewText } from '../util.js'
 import { importZoteroNotes, looksTruncated } from '../zotero-sync.js'
 import { prepareLocalNote, runOpenCommand, zoteroRefUrl } from '../open.js'
 
 const PREVIEW_LEN = 120
 
 function notePreview(content) {
-  const text = String(content || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
-  return text.length > PREVIEW_LEN ? text.slice(0, PREVIEW_LEN) : text
+  return notePreviewText(content, PREVIEW_LEN)
 }
 
 /** List payload without the full body: keeps big note libraries (100+ notes) cheap to load. */

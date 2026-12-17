@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { HttpError } from './http.js'
-import { str } from './util.js'
+import { str, notePreviewText } from './util.js'
 
 const SAFE_NAME = /^[\w.-]+$/
 
@@ -126,7 +126,7 @@ export function createTrashService(store) {
           id: note.id,
           title: note.title || '未命名笔记',
           kind: note.kind || 'markdown',
-          preview: String(note.content || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').slice(0, 80),
+          preview: notePreviewText(note.content, 80),
           deletedAt: data.deletedAt || timestampFromName(backupId) || null,
         })
       }

@@ -356,6 +356,35 @@
 .wd-lib-detail-fixed { flex: none; margin-bottom: 6px; }
 .wd-lib-detail-body.col .wd-filepre-full { flex: 1 1 0; min-height: 0; max-height: none; }
 
+/* 笔记阅读视图：渲染后的正文（轻 Markdown / 净化后的 Zotero HTML 共用一套排版） */
+.wd-note-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; }
+.wd-note-tag { font-size: 11.5px; color: var(--wd-text3); }
+.wd-note-time { font-size: 11.5px; color: var(--wd-text3); margin-left: auto; }
+.wd-note-empty { color: var(--wd-text3); font-size: 13px; }
+.wd-note-rich { font-size: 13.5px; line-height: 1.85; color: var(--wd-text); word-break: break-word; }
+.wd-note-rich > :first-child { margin-top: 0; }
+.wd-note-rich p { margin: 0 0 0.75em; }
+.wd-note-rich h1, .wd-note-rich h2, .wd-note-rich h3, .wd-note-rich h4, .wd-note-rich h5, .wd-note-rich h6 { margin: 1.1em 0 0.5em; line-height: 1.45; font-weight: 600; }
+.wd-note-rich h1 { font-size: 1.3em; }
+.wd-note-rich h2 { font-size: 1.18em; }
+.wd-note-rich h3 { font-size: 1.08em; }
+.wd-note-rich h4, .wd-note-rich h5, .wd-note-rich h6 { font-size: 1em; }
+.wd-note-rich ul, .wd-note-rich ol { margin: 0 0 0.75em; padding-left: 1.5em; }
+.wd-note-rich ul { list-style: disc; }
+.wd-note-rich ol { list-style: decimal; }
+.wd-note-rich li { margin: 0.25em 0; }
+.wd-note-rich li > p { margin: 0; }
+.wd-note-rich blockquote { margin: 0 0 0.75em; padding: 4px 0 4px 12px; border-left: 3px solid var(--wd-border); color: var(--wd-text2); }
+.wd-note-rich code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92em; background: var(--wd-bg2); border-radius: 4px; padding: 1px 4px; }
+.wd-note-rich pre { margin: 0 0 0.75em; padding: 10px 12px; background: var(--wd-bg1); border-radius: 8px; overflow: auto; }
+.wd-note-rich pre code { background: transparent; padding: 0; }
+.wd-note-rich a { color: var(--wd-accent); text-decoration: underline; text-underline-offset: 2px; }
+.wd-note-rich hr { border: 0; border-top: 1px solid var(--wd-border-soft); margin: 1em 0; }
+.wd-note-rich table { border-collapse: collapse; margin: 0 0 0.75em; font-size: 0.95em; }
+.wd-note-rich td, .wd-note-rich th { border: 1px solid var(--wd-border); padding: 4px 8px; vertical-align: top; }
+.wd-note-rich th { background: var(--wd-bg1); font-weight: 600; }
+.wd-note-rich mark { background: #fff3b0; color: inherit; }
+
 /* history drawer */
 .wd-drawer-wrap { position: fixed; inset: 0; z-index: 10040; display: flex; justify-content: flex-end; background: rgba(0,0,0,.18); }
 .wd-drawer { width: 360px; max-width: 86vw; height: 100%; display: flex; flex-direction: column; background: var(--wd-panel); border-left: 1px solid var(--wd-border); box-shadow: -8px 0 28px rgba(0,0,0,.16); }

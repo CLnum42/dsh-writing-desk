@@ -18,7 +18,7 @@
       if (kind === 'ref') {
         text = `[[cite:${it.key}]]`
       } else if (kind === 'note') {
-        const body = noteText(it).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().slice(0, 200)
+        const body = notePlainText(noteText(it)).slice(0, 200)
         text = `\n> 【摘录 · ${it.title || '笔记'}】\n> ${body || '（空）'}\n\n`
       } else {
         text = `\n> 【资料 · ${it.name}】\n> （请在此改写为正文引述）\n\n`
@@ -39,7 +39,7 @@
       let closed = false
 
       const titleOf = it => (isNote ? it.title || '未命名笔记' : it.name) || ''
-      const textOf = it => (isNote ? `${it.title || ''} ${noteText(it)}` : `${it.name || ''} ${it.relPath || ''}`).toLowerCase()
+      const textOf = it => (isNote ? `${it.title || ''} ${notePlainText(noteText(it))}` : `${it.name || ''} ${it.relPath || ''}`).toLowerCase()
       const filter = h('input', { class: 'wd-input', placeholder: isNote ? '搜索标题或内容…' : '搜索文件名或路径…', style: { flex: 1, minWidth: 0 } })
       const countEl = h('span', { class: 'wd-faint', style: { fontSize: '11.5px', whiteSpace: 'nowrap' } })
       const listEl = h('div', { class: 'wd-pick-list wd-scroll' })
@@ -74,7 +74,7 @@
             const isOpen = expanded.has(id)
             const usage = usageOf(kind, id)
             const previewText = isNote
-              ? noteText(it).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').slice(0, 140)
+              ? notePlainText(noteText(it)).slice(0, 140)
               : `${kindLabel(it.kind)} · ${fmtSize(it.size)}${it.relPath && it.relPath.includes('/') ? ' · ' + it.relPath : ''}`
             listEl.appendChild(h('div', { class: 'wd-pick-row' },
               cb,
@@ -87,7 +87,7 @@
                 ),
                 h('div', { class: 'wd-pick-x' }, previewText),
                 isOpen ? h('div', { class: 'wd-pick-full' }, isNote
-                  ? (it.content !== undefined ? noteText(it).replace(/<[^>]+>/g, '').trim() || '（空）' : '正在读取全文…')
+                  ? (it.content !== undefined ? noteReadableText(noteText(it)) || '（空）' : '正在读取全文…')
                   : (it.text ? String(it.text).slice(0, 1200) : '（未提取文字）')) : null,
               ),
               isNote ? h('button', { class: 'wd-linkbtn', onClick: () => {

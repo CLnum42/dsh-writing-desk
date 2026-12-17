@@ -1,3 +1,4 @@
+import { decodeEntities } from './zotero-html.js'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 
@@ -81,3 +82,22 @@ export function stripOutlineField(chapters, field, targetId) {
   return { chapters: walk(chapters), changed }
 }
 
+
+/** 列表 / 回收站里的一行笔记摘要：HTML 去标签、解码实体、去掉轻 Markdown 记号，再按长度截断。 */
+export function notePreviewText(content, maxLen = 120) {
+  let s = String(content || '')
+  if (/^\s*</.test(s.trim())) {
+    s = s
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+      .replace(/<img\b[^>]*>/gi, ' [图片] ')
+      .replace(/<\/?(?:p|div|section|article|h[1-6]|li|ul|ol|blockquote|pre|tr|td|th|table|figure|figcaption|dl|dt|dd|header|footer|main|aside)\b[^>]*>/gi, ' ')
+      .replace(/<[^>]+>/g, '')
+  }
+  s = decodeEntities(s)
+    .replace(/^[ \t]*(#{1,6}|>+|[-*+]|\d+[.)])[ \t]+/gm, '')
+    .replace(/\[([^\]\n]+)\]\((?:https?:\/\/|mailto:)[^)\s]+\)/g, '$1')
+    .replace(/[*_`~]{1,3}/g, '')
+    .replace(/\s+/g, ' ').trim()
+  return s.length > maxLen ? s.slice(0, maxLen) : s
+}
