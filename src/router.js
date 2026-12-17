@@ -19,6 +19,7 @@ function matchRoute(method, sub) {
     ['GET', /^\/projects\/([\w-]+)\/notes$/, 'listNotes'],
     ['POST', /^\/projects\/([\w-]+)\/notes$/, 'createNote'],
     ['POST', /^\/projects\/([\w-]+)\/notes\/import-zotero$/, 'importZoteroNotes'],
+    ['GET', /^\/projects\/([\w-]+)\/notes\/([\w-]+)$/, 'getNote'],
     ['PUT', /^\/projects\/([\w-]+)\/notes\/([\w-]+)$/, 'updateNote'],
     ['DELETE', /^\/projects\/([\w-]+)\/notes\/([\w-]+)$/, 'deleteNote'],
     ['GET', /^\/projects\/([\w-]+)\/files$/, 'listFiles'],
@@ -76,8 +77,12 @@ export async function dispatch(handlers, req, res, timingLog) {
     } else if (hit.key === 'generateChapter') {
       const body = await readJsonBody(req)
       result = await handlers.generateChapter(req, res, ...hit.params, body)
+    } else if (hit.key === 'revise') {
+      const body = await readJsonBody(req)
+      result = await handlers.revise(req, res, ...hit.params, body)
     } else if (req.method === 'GET') {
-      result = await handlers[hit.key](...hit.params)
+      // GET handlers may read query parameters (e.g. notes?summary=1); extra args are ignored otherwise.
+      result = await handlers[hit.key](...hit.params, url.searchParams)
     } else {
       const body = await readJsonBody(req)
       result = await handlers[hit.key](...hit.params, body)

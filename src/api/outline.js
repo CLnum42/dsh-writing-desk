@@ -5,6 +5,12 @@ import { streamText } from '../llm.js'
 import { buildChapterPrompt, buildRevisePrompt, buildOutlinePrompt, parseOutlineSuggestion } from '../prompts.js'
 import { collectIssues } from '../citations.js'
 
+/** Write one SSE frame; silently skips when the client already went away (stop / tab close). */
+function sseSend(res, obj) {
+  if (res.writableEnded || res.destroyed) return
+  res.write(`data: ${JSON.stringify(obj)}\n\n`)
+}
+
 export function createOutlineHandlers(shared) {
   const { ctx, store, mustProject } = shared
   return {
@@ -119,6 +125,7 @@ export function createOutlineHandlers(shared) {
         const set = new Set(assigned)
         allowedRefs = refs.filter(r => set.has(r.key))
       }
+      const mode = body.mode === 'continue' ? 'continue' : 'draft'
       const { system, prompt } = buildChapterPrompt({
         project,
         chapters,
@@ -127,6 +134,7 @@ export function createOutlineHandlers(shared) {
         files,
         allowedRefs,
         instruction: str(body.instruction),
+        mode,
       })
 
       const ac = new AbortController()
@@ -139,10 +147,8 @@ export function createOutlineHandlers(shared) {
         connection: 'keep-alive',
         'x-accel-buffering': 'no',
       })
-      const send = obj => {
-        if (!res.writableEnded) res.write(`data: ${JSON.stringify(obj)}\n\n`)
-      }
-      send({ type: 'start', chapterId: cid, model: body.model || '' })
+      const send = obj => sseSend(res, obj)
+      send({ type: 'start', chapterId: cid, model: body.model || '', mode })
       try {
         const text = await streamText(ctx, {
           provider: body.provider,
@@ -160,12 +166,12 @@ export function createOutlineHandlers(shared) {
       if (!res.writableEnded) res.end()
     },
 
-    async revise(id, body) {
+    async revise(req, res, id, body) {
       mustProject(id)
       const selection = str(body.selection)
       if (!selection.trim()) throw new HttpError(400, '请先选中要修改的文字')
+      // 指示可以留空：留空时按「润色」处理（默认指令见 buildRevisePrompt）
       const instruction = str(body.instruction).trim()
-      if (!instruction) throw new HttpError(400, '请填写修改要求')
       const { system, prompt } = buildRevisePrompt({
         chapterTitle: str(body.chapterTitle),
         selection,
@@ -173,13 +179,43 @@ export function createOutlineHandlers(shared) {
         contextBefore: str(body.contextBefore),
         contextAfter: str(body.contextAfter),
       })
-      const text = await streamText(ctx, {
-        provider: body.provider,
-        model: body.model,
-        system,
-        prompt,
+      const wantsStream = body.stream === true || String(req.headers?.accept || '').includes('text/event-stream')
+      if (!wantsStream) {
+        // 旧客户端：一次性 JSON 响应
+        const text = await streamText(ctx, {
+          provider: body.provider,
+          model: body.model,
+          system,
+          prompt,
+        })
+        return { text: text.trim() }
+      }
+      const ac = new AbortController()
+      res.on('close', () => {
+        if (!res.writableEnded) ac.abort()
       })
-      return { text: text.trim() }
+      res.writeHead(200, {
+        'content-type': 'text/event-stream; charset=utf-8',
+        'cache-control': 'no-cache, no-transform',
+        connection: 'keep-alive',
+        'x-accel-buffering': 'no',
+      })
+      sseSend(res, { type: 'start' })
+      try {
+        const text = await streamText(ctx, {
+          provider: body.provider,
+          model: body.model,
+          system,
+          prompt,
+          signal: ac.signal,
+          onDelta: delta => sseSend(res, { type: 'delta', text: delta }),
+        })
+        sseSend(res, { type: 'done', text: text.trim() })
+      } catch (error) {
+        if (ac.signal.aborted) sseSend(res, { type: 'aborted' })
+        else sseSend(res, { type: 'error', message: error?.message || String(error) })
+      }
+      if (!res.writableEnded && !res.destroyed) res.end()
     },
 
   }

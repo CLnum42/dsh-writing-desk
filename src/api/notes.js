@@ -3,16 +3,44 @@ import path from 'node:path'
 import { genId } from '../store.js'
 import { HttpError } from '../http.js'
 import { str, stripOutlineField } from '../util.js'
-import { importZoteroNotes } from '../zotero-sync.js'
+import { importZoteroNotes, looksTruncated } from '../zotero-sync.js'
 import { prepareLocalNote, runOpenCommand, zoteroRefUrl } from '../open.js'
+
+const PREVIEW_LEN = 120
+
+function notePreview(content) {
+  const text = String(content || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+  return text.length > PREVIEW_LEN ? text.slice(0, PREVIEW_LEN) : text
+}
+
+/** List payload without the full body: keeps big note libraries (100+ notes) cheap to load. */
+function summarizeNote(note) {
+  const content = String(note.content || '')
+  const { content: _dropped, ...rest } = note
+  return {
+    ...rest,
+    preview: notePreview(content),
+    contentLength: content.length,
+    truncated: note.truncated === true || looksTruncated(content),
+  }
+}
 
 export function createNoteHandlers(shared) {
   const { store, trash, mustProject } = shared
   return {
     /* ── notes ── */
-    async listNotes(id) {
+    async listNotes(id, query) {
       mustProject(id)
-      return { notes: store.getNotes(id) }
+      const notes = store.getNotes(id)
+      const raw = query && (typeof query.get === 'function' ? query.get('summary') : query.summary)
+      return { notes: raw === '1' ? notes.map(summarizeNote) : notes }
+    },
+
+    async getNote(id, nid) {
+      mustProject(id)
+      const note = store.getNotes(id).find(n => n.id === nid)
+      if (!note) throw new HttpError(404, '笔记不存在')
+      return { note }
     },
 
     async createNote(id, body) {

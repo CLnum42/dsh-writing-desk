@@ -24,6 +24,8 @@ export function makeChapter(partial = {}) {
     noteIds: Array.isArray(partial.noteIds) ? partial.noteIds.filter(x => typeof x === 'string') : [],
     fileIds: Array.isArray(partial.fileIds) ? partial.fileIds.filter(x => typeof x === 'string') : [],
     refKeys: Array.isArray(partial.refKeys) ? partial.refKeys.filter(x => typeof x === 'string') : [],
+    // 定稿标记：只在为 true 时写出，避免给旧数据平白增加字段
+    ...(partial.done === true ? { done: true } : {}),
     children: Array.isArray(partial.children) ? partial.children.map(makeChapter) : [],
   }
 }

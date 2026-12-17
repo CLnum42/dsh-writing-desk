@@ -23,7 +23,14 @@ const CHAPTER_SYSTEM = `你是一位严谨、专业的中文学术写作助手�
 4. 使用学术、准确、凝练的中文（除非写作要求明确要求其他语言）。避免“本文将……”“承接上文”等空话套话；不要重复其他章节已写的内容。
 5. 篇幅尽量接近本章目标字数（上下浮动不超过 15%）。若目标字数为 0，则以完整说清写作要求为准（约 800–1500 字）。`
 
-export function buildChapterPrompt({ project, chapters, chapterId, notes, files, allowedRefs, instruction }) {
+const CHAPTER_CONTINUE_SYSTEM = `你是一位严谨、专业的中文学术写作助手，受雇于一位高校教师，为其正在撰写的学术论著/书稿续写当前章节。必须遵守以下规范：
+1. 只输出续写的新增正文（Markdown）：自然段之间空一行；可使用加粗、斜体、引用块、列表。不要输出章节标题，不要写“参考文献”列表，不要复述写作要求，不要输出任何解释或前言。
+2. 紧接「已写正文」的结尾继续写：不要重复、不要改写、不要总结已有内容；第一句要能与上文自然衔接。
+3. 引用文献：只能引用下方「可用文献」中列出的文献，并且必须使用内联标记 [[cite:文献键]]（同一处引多篇写作 [[cite:键1,键2]]）。严禁编造文献、作者、年份、页码或数据；「可用文献」中没有依据的论断不要添加引用标记。
+4. 引用标记紧跟在被引观点或数据所在的句子之后（通常放在句末标点前）。
+5. 使用学术、准确、凝练的中文（除非写作要求明确要求其他语言）。避免“本文将……”“承接上文”等空话套话。`
+
+export function buildChapterPrompt({ project, chapters, chapterId, notes, files, allowedRefs, instruction, mode = 'draft' }) {
   const flat = flattenOutline(chapters || [])
   const curIndex = flat.findIndex(x => x.node.id === chapterId)
   const cur = curIndex >= 0 ? flat[curIndex] : null
@@ -82,20 +89,26 @@ export function buildChapterPrompt({ project, chapters, chapterId, notes, files,
     ? refs.map(r => briefRef(r)).join('\n')
     : '（无可用文献：本章不得出现任何 [[cite:...]] 引用标记）'
 
+  const isContinue = mode === 'continue'
+  const draftTail = isContinue ? clip(String(chapter.draft || '').trim().slice(-800), 800) : ''
+
   const prompt = [
     `【项目名称】${project?.name || ''}`,
     `【全书大纲】\n${outlineLines}`,
     `【当前章节】${cur.path.join(' / ')}\n写作要求：${chapter.requirement || '（未填写）'}\n目标字数：${chapter.targetWords || 0} 字`,
     instruction ? `【补充指示】${instruction}` : '',
     prevTail ? `【上一部分结尾（仅供衔接参考，勿重复）】\n${clip(prevTail, 500)}` : '',
+    isContinue ? `【本章已写正文（结尾部分，仅供衔接，不要重复或改写）】\n${draftTail || '（本章暂无正文，请直接开始撰写）'}` : '',
     `【关联笔记与资料】\n${noteBlocks.length ? noteBlocks.join('\n\n') : '（无）'}`,
     `【可用文献】（[[cite:键]] 中「键」即下一行标注的文献键）\n${refBlock}`,
-    `【输出要求】只输出「${chapter.title}」一节的正文 Markdown，不要输出标题、参考文献列表或任何解释。`,
+    isContinue
+      ? `【输出要求】只输出紧接在「已写正文」之后的新增正文 Markdown，不要输出标题、参考文献列表或任何解释，也不要重复已有内容。`
+      : `【输出要求】只输出「${chapter.title}」一节的正文 Markdown，不要输出标题、参考文献列表或任何解释。`,
   ]
     .filter(Boolean)
     .join('\n\n')
 
-  return { system: CHAPTER_SYSTEM, prompt }
+  return { system: isContinue ? CHAPTER_CONTINUE_SYSTEM : CHAPTER_SYSTEM, prompt }
 }
 
 const REVISE_SYSTEM = `你是一位严谨的中文学术写作编辑。只按用户的「修改要求」改写「待修改文本」，保持其原意、事实与引用标记不变。
