@@ -3232,9 +3232,9 @@ window.__ModuleLoader__.load({
       const shownText = showingPrev ? p.prev.text : p.text
       const head = h('div', { class: 'wd-preview-head' },
         ic('spark', 14),
-        h('span', { class: p.streaming ? 'wd-dots' : null }, headText),
+        h('span', { class: p.streaming ? 'wd-dots' : null }, headText + (showingPrev ? '（上次结果）' : '')),
         h('span', { class: 'grow' }),
-        h('span', { class: 'wd-faint', style: { fontWeight: 400 }, ref: el => { els.previewCount = el } }, `${countWords(p.text)} 字`),
+        h('span', { class: 'wd-faint', style: { fontWeight: 400 }, ref: el => { els.previewCount = el } }, `${countWords(shownText)} 字`),
         p.streaming
           ? h('button', { class: 'wd-btn wd-btn-sm', onClick: stopGeneration }, ic('stop', 11), '停止')
           : h('button', { class: 'wd-btn wd-btn-sm', title: '保留这次结果，再生成一次用于对比', onClick: regeneratePreview }, ic('refresh', 12), '重新生成'),
@@ -3244,7 +3244,7 @@ window.__ModuleLoader__.load({
         h('button', { class: 'wd-iconbtn', title: '放弃预览', onClick: () => { if (p.streaming) stopGeneration(); S.preview = null; render() } }, ic('close', 13)),
       )
       const body = h('div', { class: 'wd-preview-body wd-scroll', 'data-scroll-key': 'preview' })
-      if (p.aborted && !p.text) {
+      if (p.aborted && !p.text && !showingPrev) {
         body.appendChild(h('div', { class: 'wd-faint', style: { padding: '6px 2px' } }, '已停止，本次没有产生结果。可以调整「AI 指示」后重试。'))
       } else if (!isGen && !p.streaming && !p.error) {
         body.appendChild(h('div', { class: 'wd-preview-diff' },
@@ -3258,13 +3258,13 @@ window.__ModuleLoader__.load({
           ),
         ))
       } else if (p.error) {
-        if (p.text) {
-          const pre = h('pre', { class: 'wd-preview-text wd-preview-text-er' }, p.text)
+        if (shownText) {
+          const pre = h('pre', { class: 'wd-preview-text wd-preview-text-er' }, shownText)
           body.appendChild(pre)
         }
         body.appendChild(h('div', { class: 'wd-preview-err', style: { marginTop: '8px' } }, `错误：${p.error}`))
       } else {
-        const pre = h('pre', { class: 'wd-preview-text', ref: el => { els.previewText = el } }, p.text || '')
+        const pre = h('pre', { class: 'wd-preview-text', ref: el => { els.previewText = el } }, (p.streaming ? p.text : shownText) || '')
         body.appendChild(pre)
       }
       const hit = findChapter(S.outline, p.chapterId)
@@ -3279,11 +3279,12 @@ window.__ModuleLoader__.load({
       }, text)
       const footText = showingPrev ? '当前显示的是上次结果。'
         : p.error ? '生成失败，可调整后「重新生成」。'
-          : isGen
-            ? (p.issues && p.issues.length
-              ? `⚠ ${p.issues.length} 处引用问题：${p.issues.slice(0, 2).map(i => i.key).join(', ')}${p.issues.length > 2 ? '…' : ''}`
-              : p.streaming ? '生成中…' : hadContent ? '本章已有内容：默认「追加到末尾」，不会覆盖。' : '预览内容尚未写入草稿。')
-            : (p.streaming ? '正在修订…' : '确认后才会修改草稿中的选段。')
+          : p.aborted ? (shownText ? '已停止：保留的是停止前生成的部分，可直接应用或「重新生成」。' : '已停止，本次没有产生结果。')
+            : isGen
+              ? (p.issues && p.issues.length
+                ? `⚠ ${p.issues.length} 处引用问题：${p.issues.slice(0, 2).map(i => i.key).join(', ')}${p.issues.length > 2 ? '…' : ''}`
+                : p.streaming ? '生成中…' : hadContent ? '本章已有内容：默认「追加到末尾」，不会覆盖。' : '预览内容尚未写入草稿。')
+              : (p.streaming ? '正在修订…' : '确认后才会修改草稿中的选段。')
       const foot = h('div', { class: 'wd-preview-foot' },
         h('span', { class: p.error || (isGen && p.issues && p.issues.length) ? 'wd-err-text' : 'wd-faint' }, footText),
         h('span', { class: 'grow' }),
