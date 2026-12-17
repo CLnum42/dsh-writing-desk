@@ -52,7 +52,7 @@ window.__ModuleLoader__.load({
 
     const CSS = `
 .wd-root { height: 100%; width: 100%; min-height: 0; display: flex; overflow: hidden; }
-.wd-root, .wd-app {
+.wd-root, .wd-app, .wd-overlay, .wd-toasts {
   --wd-bg: var(--dsw-alias-bg-base, #ffffff);
   --wd-bg1: var(--dsw-alias-bg-layer-1, #f7f8fa);
   --wd-bg2: var(--dsw-alias-bg-layer-2, #f0f2f5);
@@ -787,9 +787,10 @@ window.__ModuleLoader__.load({
       const radioOld = h('input', { type: 'radio', name: 'wd-zmode' })
       const existingSelect = h('select', { class: 'wd-select', style: { width: '100%' } },
         h('option', { value: '' }, '加载 Zotero 集合中…'))
-      const existingWrap = h('div', { style: { display: 'none', marginTop: '6px' } },
+      const existingWrap = h('div', { style: { display: 'none', marginTop: '2px' } },
         h('div', { class: 'wd-form-hint', style: { marginBottom: '4px' } }, '绑定 Zotero 中已有的集合（不新建集合）'),
         existingSelect,
+        h('label', { class: 'wd-radio-row' }, subChk, h('span', null, '包含子集合中的文献')),
       )
       radioNew.addEventListener('change', () => { if (radioNew.checked) { mode = 'new'; existingWrap.style.display = 'none' } })
       radioOld.addEventListener('change', () => {
@@ -837,9 +838,8 @@ window.__ModuleLoader__.load({
           h('div', { class: 'wd-form-row' },
             h('label', null, 'Zotero 文献集合'),
             h('label', { class: 'wd-radio-row' }, radioNew, h('span', null, '自动新建集合：在 Zotero 的「写作项目」下新建同名文件夹')),
-            existingWrap,
             h('label', { class: 'wd-radio-row' }, radioOld, h('span', null, '绑定已有的 Zotero 集合')),
-            h('label', { class: 'wd-radio-row' }, subChk, h('span', null, '包含子集合中的文献')),
+            existingWrap,
             h('div', { class: 'wd-form-hint' }, '项目与 Zotero 集合一一对应；文献池来自该集合，插件不会改动 Zotero 中的文献内容。'),
           ),
           h('div', { class: 'wd-form-row' },
