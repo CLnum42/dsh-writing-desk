@@ -252,6 +252,16 @@
       )
     }
 
+    /** 重命名章节等「就地更新」之后只重绘引导条，不触发整页重绘（避免打断正在输入的标题框）。 */
+    function refreshNextStepBar() {
+      if (!rootEl) return
+      const old = rootEl.querySelector('.wd-nextstep')
+      if (!old) return
+      const next = renderNextStepBar()
+      if (next) old.replaceWith(next)
+      else old.remove()
+    }
+
     function renderWorkspace() {
       if (S.loadingProject) {
         return h('div', { class: 'wd-loading' }, '正在载入项目…')

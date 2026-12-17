@@ -166,6 +166,7 @@
           const p = flatten(S.outline).find(x => x.node.id === chapter.id)
           if (p) pathEl.textContent = p.path.join(' / ')
         }
+        refreshNextStepBar()
       })
       titleInput.addEventListener('blur', () => { if (!chapter.title.trim()) { chapter.title = '未命名章节'; render() } })
 
