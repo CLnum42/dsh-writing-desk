@@ -59,13 +59,14 @@
         : h('div', { class: 'wd-empty' }, '还没有章节。\n点右上角「＋ 章节」手动添加、粘贴 Markdown 大纲导入，或让 AI 先给一份大纲建议。')
     }
 
-    function renderOutlinePane() {
+    /** 大纲面板主体（可由 refreshRegion('outline') 就地重绘）：标题栏、进度条、章节树、页脚。 */
+    function buildOutlineRegion() {
       const flat = flatten(S.data.outline)
       const totalW = flat.reduce((s, x) => s + countWords(x.node.draft), 0)
       const totalT = flat.reduce((s, x) => s + (Number(x.node.targetWords) || 0), 0)
       const pct = totalT > 0 ? Math.min(100, Math.round(totalW / totalT * 100)) : 0
       const issues = clientIssues()
-      return h('div', { class: 'wd-outline' },
+      return [
         h('div', { class: 'wd-pane-head' },
           h('span', { class: 'wd-pane-title' }, '章节大纲'),
           h('span', { class: 'wd-faint wd-outline-total', style: { fontSize: '11.5px' }, title: '已写字数 / 目标字数' }, `${totalW}${totalT ? ' / ' + totalT : ''} 字`),
@@ -84,11 +85,11 @@
         totalT > 0 ? h('div', { style: { padding: '0 10px 8px' } },
           h('div', { style: { height: '5px', borderRadius: '3px', background: 'var(--wd-bg2)', overflow: 'hidden' } },
             h('div', { style: { width: pct + '%', height: '100%', background: 'var(--wd-accent)', opacity: .75 } }))) : null,
-        h('div', { class: 'wd-tree wd-scroll', 'data-scroll-key': 'outline-tree', 'data-region': 'outline' }, buildOutlineTreeRegion()),
+        h('div', { class: 'wd-tree wd-scroll', 'data-scroll-key': 'outline-tree' }, buildOutlineTreeRegion()),
         h('div', { class: 'wd-outline-foot' },
           h('span', { class: 'wd-faint' }, totalT > 0 ? `进度 ${pct}%` : `${flat.length} 节`),
           h('span', { class: 'grow' }),
-          S.ui.nextStepDismissed ? h('button', { class: 'wd-linkbtn', title: '重新显示「下一步」引导条', onClick: () => { S.ui.nextStepDismissed = false; saveUiPrefs(); render() } }, '显示引导') : null,
+          S.ui.nextStepDismissed ? h('button', { class: 'wd-linkbtn', title: '重新显示「下一步」引导条', onClick: () => { S.ui.nextStepDismissed = false; saveUiPrefs(); refreshRegions(['outline', 'center']) } }, '显示引导') : null,
           issues.total ? h('button', { class: 'wd-linkbtn wd-issue-link', title: '查看引用检查', onClick: checkIssuesDialog }, `⚠ ${issues.total} 处引用`) : null,
           h('button', {
             class: 'wd-btn wd-btn-sm',
@@ -97,7 +98,11 @@
             onClick: runFullDraft,
           }, ic('spark', 12), '全文初稿'),
         ),
-      )
+      ]
+    }
+
+    function renderOutlinePane() {
+      return h('div', { class: 'wd-outline', 'data-region': 'outline' }, buildOutlineRegion())
     }
 
     function focusSelectedChapter() {

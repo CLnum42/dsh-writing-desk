@@ -15,7 +15,7 @@
       S.ui.selectedChapterId = node.id
       S.transient.preview = null
       scheduleSave()
-      render()
+      refreshChapterView()
       setTimeout(() => { const inp = document.querySelector('.wd-chapter-title'); if (inp) { inp.focus(); inp.select() } }, 40)
     }
 
@@ -33,7 +33,7 @@
         }
         if (S.transient.preview && S.transient.preview.chapterId === chapterId) S.transient.preview = null
         scheduleSave()
-        render()
+        refreshChapterView()
       })
     }
 
@@ -45,7 +45,7 @@
       const arr = hit.siblings
       ;[arr[hit.index], arr[j]] = [arr[j], arr[hit.index]]
       scheduleSave()
-      render()
+      refreshChapterView()
       setTimeout(focusOutlineRow, 20)
     }
 
@@ -75,7 +75,7 @@
         tgt.siblings.splice(position === 'before' ? tgt.index : tgt.index + 1, 0, node)
       }
       scheduleSave()
-      render()
+      refreshChapterView()
       const verb = position === 'inside' ? '移入' : position === 'before' ? '移到上方' : '移到下方'
       toast(`「${node.title || '未命名章节'}」已${verb}「${tgt.node.title || '未命名章节'}」`)
       return true
@@ -90,7 +90,7 @@
       S.ui.selectedChapterId = node.id
       S.transient.preview = null
       scheduleSave()
-      render()
+      refreshChapterView()
       setTimeout(() => { const inp = document.querySelector('.wd-chapter-title'); if (inp) { inp.focus(); inp.select() } }, 40)
     }
 
@@ -111,7 +111,7 @@
       S.ui.selectedChapterId = chapterId
       S.transient.sel = null
       S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
-      render()
+      refreshChapterView()
       setTimeout(keepFocusInOutline ? focusOutlineRow : focusSelectedChapter, 20)
     }
 
@@ -127,7 +127,7 @@
       S.ui.selectedChapterId = id
       S.transient.sel = null
       S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
-      render()
+      refreshChapterView()
       setTimeout(keepFocusInOutline ? focusOutlineRow : focusSelectedChapter, 20)
     }
 
@@ -138,7 +138,7 @@
       else hit.node.done = true
       const marked = hit.node.done === true
       scheduleSave()
-      render()
+      refreshChapterView()
       toast(marked ? `「${hit.node.title}」已标记为定稿` : `「${hit.node.title}」已取消定稿标记`)
     }
 
@@ -171,7 +171,7 @@
             const flat = flatten(S.data.outline)
             S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
           }
-          render()
+          refreshChapterView()
           toast(`已导入 ${r.imported} 个章节（标题按 # 层级生成）`)
         } catch (e) { status.textContent = e.message; status.className = 'wd-err-text'; okBtn.disabled = false }
       })
@@ -234,7 +234,7 @@
             if (!S.ui.selectedChapterId || !findChapter(S.data.outline, S.ui.selectedChapterId)) S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
             scheduleSave()
             closeModal(true)
-            render()
+            refreshChapterView()
             toast('已应用 AI 大纲')
           } }, '应用为我的大纲'),
         ],

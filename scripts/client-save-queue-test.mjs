@@ -43,7 +43,7 @@ function load({ api, confirm } = {}) {
   const timers = new Map()
   let seq = 0
   const fakeApi = api || (async (p, o = {}) => ({ revision: (o.body && o.body.baseRevision) + 1 }))
-  const factory = new Function('S', 'api', 'toast', 'confirmDialog', 'render', 'document', 'fmtTime', 'saveTimer', 'saveDirty', 'setTimeout', 'clearTimeout', src)
+  const factory = new Function('S', 'api', 'toast', 'confirmDialog', 'refreshChapterView', 'document', 'fmtTime', 'saveTimer', 'saveDirty', 'setTimeout', 'clearTimeout', src)
   const q = factory(
     S,
     (p, o = {}) => { calls.push({ p, method: o.method || 'GET', body: o.body }); return fakeApi(p, o) },

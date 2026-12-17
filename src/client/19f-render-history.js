@@ -38,7 +38,7 @@
         else picks.push(id)
       }
       S.transient.versionPicks = picks
-      render()
+      refreshRegions(['history'])
     }
 
     function comparePickedVersions() {
@@ -57,7 +57,7 @@
             h('span', { class: 'grow' }),
             h('button', { class: 'wd-iconbtn', title: '关闭', 'aria-label': '关闭历史版本', onClick: () => toggleHistory(false) }, ic('close', 13)),
           ),
-          h('div', { class: 'wd-drawer-body' }, renderVersionsTab()),
+          h('div', { class: 'wd-drawer-body', 'data-region': 'history' }, renderVersionsTab()),
         ),
       )
     }
@@ -73,7 +73,7 @@
         class: 'wd-seg-btn' + (filter === key ? ' on' : ''),
         type: 'button',
         'aria-pressed': String(filter === key),
-        onClick: () => { S.ui.versionFilter = key; render() },
+        onClick: () => { S.ui.versionFilter = key; refreshRegions(['history']) },
       }, `${label} ${n}`)
       return h('div', { class: 'wd-left-col', style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } },
         h('div', { class: 'wd-left-tools' },
@@ -85,7 +85,7 @@
           ? h('div', { class: 'wd-import-bar', style: { display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 10px' } },
               h('span', { style: { flex: 1 } }, picks.length === 2 ? '已选 2 个版本' : '再选一个版本进行比对'),
               picks.length === 2 ? h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', onClick: comparePickedVersions }, '互相比对') : null,
-              h('button', { class: 'wd-btn wd-btn-sm', onClick: () => { S.transient.versionPicks = []; render() } }, '清除'),
+              h('button', { class: 'wd-btn wd-btn-sm', onClick: () => { S.transient.versionPicks = []; refreshRegions(['history']) } }, '清除'),
             )
           : null,
         h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-versions' },

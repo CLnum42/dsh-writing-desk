@@ -24,7 +24,7 @@
       hit.node[key] = (hit.node[key] || []).filter(x => x !== id)
       if (S.transient.matPreview && S.transient.matPreview.id === id) S.transient.matPreview = null
       scheduleSave()
-      render()
+      refreshChapterView()
     }
 
     function toggleMatPreview(kind, id) {

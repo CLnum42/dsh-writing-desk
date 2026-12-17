@@ -1171,7 +1171,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
               try { S.data.versions = (await api(`/projects/${projectId}/versions`)).versions || S.data.versions } catch { /* ignore */ }
               lastSaveOk = true
               setSaveState('saved')
-              render()
+              refreshChapterView()
               toast('已保留你的修改（对方版本已存为历史版本）')
               return true
             } catch (err) {
@@ -1191,7 +1191,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
           saveDirty = false
           lastSaveOk = true
           setSaveState('saved')
-          render()
+          refreshChapterView()
           toast('已刷新为最新版本，你刚才的修改未保存', 'warn')
           return false
         }
@@ -1649,7 +1649,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
             S.data.notes.push(r.note)
           }
           closeModal(true)
-          render()
+          refreshChapterView()
           toast(note ? '笔记已保存' : '笔记已创建')
         } catch (e) { status.textContent = e.message; status.className = 'wd-err-text'; saveBtn.disabled = false }
       })
@@ -1664,7 +1664,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
             if (r && Array.isArray(r.chapters)) S.data.outline = r.chapters
             if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
             closeAllModals()
-            render()
+            refreshChapterView()
             toast('笔记已删除（原数据已备份到项目 .trash 目录）')
           } catch (e) { status.textContent = e.message; status.className = 'wd-err-text' }
         } }, '删除'))
@@ -1700,7 +1700,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
         try { S.data.notes = (await api(`/projects/${S.data.project.id}/notes?summary=1`)).notes || S.data.notes } catch { /* ignore */ }
         S.cache.noteFull = {}
         S.ui.libTab = 'notes'
-        render()
+        refreshChapterView()
       }
       let result = null
       try {
@@ -1857,7 +1857,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
         S.transient._importingFiles = false
         S.transient.importProgress = null
         note.dismiss()
-        render()
+        refreshChapterView()
       }
       if (cancelled) {
         const landed = Math.max(ok, (S.data.files || []).filter(f => !beforeIds.has(f.id)).length)
@@ -1949,7 +1949,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
             if (r && Array.isArray(r.chapters)) S.data.outline = r.chapters
             if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
             closeAllModals()
-            render()
+            refreshChapterView()
             toast('资料已删除（原文件已备份到项目 .trash 目录）')
           } catch (e) { status.textContent = e.message; status.className = 'wd-err-text' }
         } }, '删除'),
@@ -1962,12 +1962,12 @@ function findChapter(nodes, id, parent = null, depth = 0) {
             if (typeof r.revision === 'number') S.data.outlineRevision = r.revision
             setSaveState('saved')
             closeModal(true)
-            render()
+            refreshChapterView()
             toast(`已从资料导入 ${r.imported} 个章节`)
           } catch (e) {
             status.textContent = e.message
             status.className = 'wd-err-text'
-            if (e && e.code === 'OUTLINE_CONFLICT') { try { const latest = await api(`/projects/${S.data.project.id}/outline`); S.data.outline = latest.chapters || []; S.data.outlineRevision = latest.revision || 0; render() } catch { /* ignore */ } }
+            if (e && e.code === 'OUTLINE_CONFLICT') { try { const latest = await api(`/projects/${S.data.project.id}/outline`); S.data.outline = latest.chapters || []; S.data.outlineRevision = latest.revision || 0; refreshChapterView() } catch { /* ignore */ } }
           }
         } }, '导入为章节大纲') : null,
         h('button', { class: 'wd-btn', onClick: () => openExternal('file', file.id) }, ic('external', 13), '用默认应用打开'),
@@ -2077,7 +2077,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
         addedToPool = true
       }
       scheduleSave()
-      render()
+      refreshChapterView()
       const ta2 = document.querySelector('.wd-draft')
       const caret = pos + marker.length
       if (ta2) {
@@ -2096,7 +2096,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
         const r = await api(`/projects/${S.data.project.id}/sync`, { method: 'POST', body: {} })
         S.data.refs = r.refs || []
         S.data.project.lastSyncAt = r.lastSyncAt
-        render()
+        refreshChapterView()
         toast(`已同步 ${r.count} 条文献`)
       } catch (e) { toast('同步失败：' + e.message, 'err') } finally { S.transient._syncingRefs = false }
     }
@@ -2294,7 +2294,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
       S.ui.selectedChapterId = node.id
       S.transient.preview = null
       scheduleSave()
-      render()
+      refreshChapterView()
       setTimeout(() => { const inp = document.querySelector('.wd-chapter-title'); if (inp) { inp.focus(); inp.select() } }, 40)
     }
 
@@ -2312,7 +2312,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
         }
         if (S.transient.preview && S.transient.preview.chapterId === chapterId) S.transient.preview = null
         scheduleSave()
-        render()
+        refreshChapterView()
       })
     }
 
@@ -2324,7 +2324,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
       const arr = hit.siblings
       ;[arr[hit.index], arr[j]] = [arr[j], arr[hit.index]]
       scheduleSave()
-      render()
+      refreshChapterView()
       setTimeout(focusOutlineRow, 20)
     }
 
@@ -2354,7 +2354,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
         tgt.siblings.splice(position === 'before' ? tgt.index : tgt.index + 1, 0, node)
       }
       scheduleSave()
-      render()
+      refreshChapterView()
       const verb = position === 'inside' ? '移入' : position === 'before' ? '移到上方' : '移到下方'
       toast(`「${node.title || '未命名章节'}」已${verb}「${tgt.node.title || '未命名章节'}」`)
       return true
@@ -2369,7 +2369,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
       S.ui.selectedChapterId = node.id
       S.transient.preview = null
       scheduleSave()
-      render()
+      refreshChapterView()
       setTimeout(() => { const inp = document.querySelector('.wd-chapter-title'); if (inp) { inp.focus(); inp.select() } }, 40)
     }
 
@@ -2390,7 +2390,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
       S.ui.selectedChapterId = chapterId
       S.transient.sel = null
       S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
-      render()
+      refreshChapterView()
       setTimeout(keepFocusInOutline ? focusOutlineRow : focusSelectedChapter, 20)
     }
 
@@ -2406,7 +2406,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
       S.ui.selectedChapterId = id
       S.transient.sel = null
       S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
-      render()
+      refreshChapterView()
       setTimeout(keepFocusInOutline ? focusOutlineRow : focusSelectedChapter, 20)
     }
 
@@ -2417,7 +2417,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
       else hit.node.done = true
       const marked = hit.node.done === true
       scheduleSave()
-      render()
+      refreshChapterView()
       toast(marked ? `「${hit.node.title}」已标记为定稿` : `「${hit.node.title}」已取消定稿标记`)
     }
 
@@ -2450,7 +2450,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
             const flat = flatten(S.data.outline)
             S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
           }
-          render()
+          refreshChapterView()
           toast(`已导入 ${r.imported} 个章节（标题按 # 层级生成）`)
         } catch (e) { status.textContent = e.message; status.className = 'wd-err-text'; okBtn.disabled = false }
       })
@@ -2513,7 +2513,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
             if (!S.ui.selectedChapterId || !findChapter(S.data.outline, S.ui.selectedChapterId)) S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
             scheduleSave()
             closeModal(true)
-            render()
+            refreshChapterView()
             toast('已应用 AI 大纲')
           } }, '应用为我的大纲'),
         ],
@@ -2647,7 +2647,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
             chapter[key] = [...selected]
             scheduleSave()
             closeModal(true)
-            render()
+            refreshChapterView()
           } }, '确定'),
         ],
       })
@@ -2717,7 +2717,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
             chapter.refKeys = [...selected]
             scheduleSave()
             closeModal(true)
-            render()
+            refreshChapterView()
           } }, '确定'),
         ],
       })
@@ -2787,7 +2787,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
             if (isNote) S.transient.noteSel.clear(); else S.transient.fileSel.clear()
             scheduleSave()
             closeModal(true)
-            render()
+            refreshChapterView()
             toast(`已把 ${ids.length} 条${isNote ? '笔记' : '资料'}发送到 ${chapters} 个章节（新增关联 ${linked} 处）`)
           } }, '确定'),
         ],
@@ -2826,7 +2826,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
       }
       if (isNote) S.transient.noteSel.clear(); else S.transient.fileSel.clear()
       if (S.transient.matPreview && ids.includes(S.transient.matPreview.id)) S.transient.matPreview = null
-      render()
+      refreshChapterView()
       if (failed) toast(`已删除 ${done} 条，${failed} 条失败（${lastError}）`, 'warn')
       else toast(`已删除 ${done} 条${label}（原数据已备份到项目 .trash 目录）`)
     }
@@ -2868,7 +2868,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
       const prev = opts.regenerate ? snapshotPrev(S.transient.preview) : null
       S.transient.preview = { kind: 'generate', mode, chapterId, chapterTitle: hit.node.title, text: '', streaming: true, error: null, issues: [], wordCount: 0, instruction: opts.instruction || '', prev, showPrev: false, final: null }
       S.transient.abort = new AbortController()
-      render()
+      refreshRegions(['center'])
       try {
         await postSse(`/projects/${S.data.project.id}/chapters/${chapterId}/generate`, {
           provider: S.ui.model.provider, model: S.ui.model.model, mode, instruction: opts.instruction || '',
@@ -2892,7 +2892,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
           S.transient.preview.wordCount = final.wordCount ?? countWords(S.transient.preview.text)
         }
         S.transient.preview.final = null
-        render()
+        refreshRegions(['center'])
         return S.transient.preview.text || ''
       } catch (e) {
         if (!S.transient.preview) return null
@@ -2900,11 +2900,11 @@ function findChapter(nodes, id, parent = null, depth = 0) {
         S.transient.preview.final = null
         if (e && e.name === 'AbortError') {
           S.transient.preview.aborted = true
-          render()
+          refreshRegions(['center'])
           return S.transient.preview.text || ''
         }
         S.transient.preview.error = e?.message || String(e)
-        render()
+        refreshRegions(['center'])
         return null
       } finally {
         S.transient.abort = null
@@ -2942,7 +2942,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
         streaming: true, error: null, text: '',
         selection: sel.text, start: sel.start, end: sel.end, draftAtRequest: sel.draft, instruction, prev, showPrev: false, final: null,
       }
-      render()
+      refreshRegions(['center'])
       S.transient.abort = new AbortController()
       try {
         await postSse(`/projects/${S.data.project.id}/revise`, {
@@ -2967,7 +2967,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
         S.transient.preview.streaming = false
         if (S.transient.preview.final && typeof S.transient.preview.final.text === 'string') S.transient.preview.text = S.transient.preview.final.text
         S.transient.preview.final = null
-        render()
+        refreshRegions(['center'])
       } catch (e) {
         if (!S.transient.preview) return
         S.transient.preview.streaming = false
@@ -2977,7 +2977,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
         } else {
           S.transient.preview.error = e?.message || String(e)
         }
-        render()
+        refreshRegions(['center'])
       } finally {
         S.transient.abort = null
       }
@@ -3004,7 +3004,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
       const text = p.showPrev && p.prev ? p.prev.text : p.text
       if (!text) return
       const hit = findChapter(S.data.outline, p.chapterId)
-      if (!hit) { toast('章节已不存在', 'err'); S.transient.preview = null; render(); return }
+      if (!hit) { toast('章节已不存在', 'err'); S.transient.preview = null; refreshRegions(['center']); return }
       const node = hit.node
       const isRevise = p.kind === 'revise'
       try { await flushSave() } catch { /* ignore */ }
@@ -3020,7 +3020,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
           S.transient.preview = null
           S.transient.sel = null
           await saveOutlineNow()
-          render()
+          refreshChapterView()
           toast(`已另存为新章节「${created.title}」`)
           return
         }
@@ -3055,7 +3055,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
         S.transient.preview = null
         S.transient.sel = null
         await saveOutlineNow()
-        render()
+        refreshChapterView()
         toast(how === 'append' ? '已追加到本章末尾'
           : how === 'insert' ? '已插入到光标处'
             : isRevise ? '已应用修订（修订前状态已保存为历史版本）'
@@ -3098,7 +3098,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
           note.update(i, todo.length, `正在生成全文初稿 ${i + 1}/${todo.length}\n${target.title || '未命名章节'}`)
           S.ui.selectedChapterId = target.id
           if (S.transient.preview) S.transient.preview = null
-          render()
+          refreshChapterView()
           const text = await startGenerate(target.id)
           if (!S.transient.run || !S.transient.run.running) break
           if (text && String(text).trim()) {
@@ -3112,7 +3112,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
             failed = true
             break
           }
-          render()
+          refreshChapterView()
         }
       } catch (e) {
         thrown = e
@@ -3120,7 +3120,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
       const stopped = S.transient.run && !S.transient.run.running && !failed
       S.transient.run = null
       if (S.transient.preview && !S.transient.preview.error) S.transient.preview = null
-      render()
+      refreshChapterView()
       if (thrown) note.finish('生成出错，已停止：' + (thrown.message || String(thrown)), 'err')
       else if (failed) note.finish('生成出错，已停止：' + (S.transient.preview?.error || '未知错误'), 'err')
       else note.finish(stopped ? '已停止生成' : '全文初稿已生成')
@@ -3136,7 +3136,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
         await flushSave()
         const r = await api(`/projects/${S.data.project.id}/versions`, { method: 'POST', body: { label, reason: 'manual' } })
         S.data.versions = r.versions || S.data.versions
-        render()
+        refreshRegions(['history'])
         toast('已保存历史版本')
       } catch (e) { toast('保存版本失败：' + e.message, 'err') }
     }
@@ -3240,7 +3240,8 @@ function findChapter(nodes, id, parent = null, depth = 0) {
             const flat = flatten(S.data.outline)
             if (!S.ui.selectedChapterId || !findChapter(S.data.outline, S.ui.selectedChapterId)) S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
             closeAllModals()
-            render()
+            refreshChapterView()
+            refreshRegions(['history'])
             toast('已恢复到该版本（恢复前状态已自动备份）')
           } catch (e) { toast('恢复失败：' + e.message, 'err') }
         } }, otherMeta ? '恢复基准版本' : '恢复此版本'),
@@ -3951,7 +3952,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
         h('span', { class: 'grow' }),
         step.alt ? h('button', { class: 'wd-btn wd-btn-sm', onClick: () => step.altRun() }, step.alt) : null,
         h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', onClick: () => step.run() }, step.btn),
-        h('button', { class: 'wd-iconbtn', title: '不再提示（可在大纲面板底部重新打开）', onClick: () => { S.ui.nextStepDismissed = true; saveUiPrefs(); render() } }, ic('close', 12)),
+        h('button', { class: 'wd-iconbtn', title: '不再提示（可在大纲面板底部重新打开）', onClick: () => { S.ui.nextStepDismissed = true; saveUiPrefs(); refreshRegions(['center', 'outline']) } }, ic('close', 12)),
       )
     }
 
@@ -3976,7 +3977,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
       const showRight = S.ui.rightOpen && !S.ui.focusMode
       return h('div', { class: 'wd-ws' + (S.ui.focusMode ? ' focus' : '') },
         showLeft ? renderOutlinePane() : renderRail('left'),
-        h('div', { class: 'wd-center' }, renderNextStepBar(), renderRunBar(), renderEditorPane()),
+        h('div', { class: 'wd-center', 'data-region': 'center' }, renderNextStepBar(), renderRunBar(), renderEditorPane()),
         showRight ? renderMaterialsPane() : renderRail('right'),
         renderHistoryDrawer(),
       )
@@ -4084,13 +4085,14 @@ function findChapter(nodes, id, parent = null, depth = 0) {
         : h('div', { class: 'wd-empty' }, '还没有章节。\n点右上角「＋ 章节」手动添加、粘贴 Markdown 大纲导入，或让 AI 先给一份大纲建议。')
     }
 
-    function renderOutlinePane() {
+    /** 大纲面板主体（可由 refreshRegion('outline') 就地重绘）：标题栏、进度条、章节树、页脚。 */
+    function buildOutlineRegion() {
       const flat = flatten(S.data.outline)
       const totalW = flat.reduce((s, x) => s + countWords(x.node.draft), 0)
       const totalT = flat.reduce((s, x) => s + (Number(x.node.targetWords) || 0), 0)
       const pct = totalT > 0 ? Math.min(100, Math.round(totalW / totalT * 100)) : 0
       const issues = clientIssues()
-      return h('div', { class: 'wd-outline' },
+      return [
         h('div', { class: 'wd-pane-head' },
           h('span', { class: 'wd-pane-title' }, '章节大纲'),
           h('span', { class: 'wd-faint wd-outline-total', style: { fontSize: '11.5px' }, title: '已写字数 / 目标字数' }, `${totalW}${totalT ? ' / ' + totalT : ''} 字`),
@@ -4109,11 +4111,11 @@ function findChapter(nodes, id, parent = null, depth = 0) {
         totalT > 0 ? h('div', { style: { padding: '0 10px 8px' } },
           h('div', { style: { height: '5px', borderRadius: '3px', background: 'var(--wd-bg2)', overflow: 'hidden' } },
             h('div', { style: { width: pct + '%', height: '100%', background: 'var(--wd-accent)', opacity: .75 } }))) : null,
-        h('div', { class: 'wd-tree wd-scroll', 'data-scroll-key': 'outline-tree', 'data-region': 'outline' }, buildOutlineTreeRegion()),
+        h('div', { class: 'wd-tree wd-scroll', 'data-scroll-key': 'outline-tree' }, buildOutlineTreeRegion()),
         h('div', { class: 'wd-outline-foot' },
           h('span', { class: 'wd-faint' }, totalT > 0 ? `进度 ${pct}%` : `${flat.length} 节`),
           h('span', { class: 'grow' }),
-          S.ui.nextStepDismissed ? h('button', { class: 'wd-linkbtn', title: '重新显示「下一步」引导条', onClick: () => { S.ui.nextStepDismissed = false; saveUiPrefs(); render() } }, '显示引导') : null,
+          S.ui.nextStepDismissed ? h('button', { class: 'wd-linkbtn', title: '重新显示「下一步」引导条', onClick: () => { S.ui.nextStepDismissed = false; saveUiPrefs(); refreshRegions(['outline', 'center']) } }, '显示引导') : null,
           issues.total ? h('button', { class: 'wd-linkbtn wd-issue-link', title: '查看引用检查', onClick: checkIssuesDialog }, `⚠ ${issues.total} 处引用`) : null,
           h('button', {
             class: 'wd-btn wd-btn-sm',
@@ -4122,7 +4124,11 @@ function findChapter(nodes, id, parent = null, depth = 0) {
             onClick: runFullDraft,
           }, ic('spark', 12), '全文初稿'),
         ),
-      )
+      ]
+    }
+
+    function renderOutlinePane() {
+      return h('div', { class: 'wd-outline', 'data-region': 'outline' }, buildOutlineRegion())
     }
 
     function focusSelectedChapter() {
@@ -4229,9 +4235,9 @@ function findChapter(nodes, id, parent = null, depth = 0) {
           ? h('button', { class: 'wd-btn wd-btn-sm', onClick: stopGeneration }, ic('stop', 11), '停止')
           : h('button', { class: 'wd-btn wd-btn-sm', title: '保留这次结果，再生成一次用于对比', onClick: regeneratePreview }, ic('refresh', 12), '重新生成'),
         p.prev && !p.streaming
-          ? h('button', { class: 'wd-btn wd-btn-sm' + (showingPrev ? ' wd-btn-primary' : ''), title: '在「本次结果」和「上次结果」之间切换', onClick: () => { p.showPrev = !p.showPrev; render() } }, showingPrev ? '看本次结果' : '看上次结果')
+          ? h('button', { class: 'wd-btn wd-btn-sm' + (showingPrev ? ' wd-btn-primary' : ''), title: '在「本次结果」和「上次结果」之间切换', onClick: () => { p.showPrev = !p.showPrev; refreshRegions(['center']) } }, showingPrev ? '看本次结果' : '看上次结果')
           : null,
-        h('button', { class: 'wd-iconbtn', title: '放弃预览', onClick: () => { if (p.streaming) stopGeneration(); S.transient.preview = null; render() } }, ic('close', 13)),
+        h('button', { class: 'wd-iconbtn', title: '放弃预览', onClick: () => { if (p.streaming) stopGeneration(); S.transient.preview = null; refreshRegions(['center']) } }, ic('close', 13)),
       )
       const body = h('div', { class: 'wd-preview-body wd-scroll', 'data-scroll-key': 'preview' })
       if (p.aborted && !p.text && !showingPrev) {
@@ -4278,7 +4284,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
       const foot = h('div', { class: 'wd-preview-foot' },
         h('span', { class: p.error || (isGen && p.issues && p.issues.length) ? 'wd-err-text' : 'wd-faint' }, footText),
         h('span', { class: 'grow' }),
-        h('button', { class: 'wd-btn wd-btn-sm', disabled: p.streaming, onClick: () => { S.transient.preview = null; render() } }, '放弃'),
+        h('button', { class: 'wd-btn wd-btn-sm', disabled: p.streaming, onClick: () => { S.transient.preview = null; refreshRegions(['center']) } }, '放弃'),
         applyBtn('newChapter', '另存为新章节', '不动本章，新建一个章节保存这段结果'),
         applyBtn('insert', '插入到光标', '插到正文光标所在位置'),
         applyBtn('append', '追加到末尾', '接在本章正文末尾'),
@@ -4318,7 +4324,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
             h('div', { class: 'wd-faint', style: { marginBottom: '4px' } }, '选择一个章节开始写作：'),
             flat.map(x => {
               const st = chapterStatus(x.node)
-              return h('button', { class: 'wd-chapter-card', onClick: () => { S.ui.selectedChapterId = x.node.id; S.transient.sel = null; render(); setTimeout(focusSelectedChapter, 20) } },
+              return h('button', { class: 'wd-chapter-card', onClick: () => { S.ui.selectedChapterId = x.node.id; S.transient.sel = null; refreshChapterView(); setTimeout(focusSelectedChapter, 20) } },
                 h('span', { class: 't' }, x.node.title || '未命名章节'),
                 h('span', { class: 'wd-badge ' + st.cls }, st.label),
                 h('span', { class: 'wd-faint' }, `${countWords(x.node.draft)} 字`),
@@ -4347,7 +4353,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
         }
         refreshNextStepBar()
       })
-      titleInput.addEventListener('blur', () => { if (!chapter.title.trim()) { chapter.title = '未命名章节'; render() } })
+      titleInput.addEventListener('blur', () => { if (!chapter.title.trim()) { chapter.title = '未命名章节'; refreshRegions(['center', 'outline']) } })
 
       const reqArea = h('textarea', { class: 'wd-textarea wd-req', rows: 2, placeholder: '写作要求：这一节要写什么、论证什么、用什么材料、避免什么…', 'aria-label': '写作要求', 'data-focus-key': 'requirement' })
       reqArea.value = chapter.requirement || ''
@@ -4511,7 +4517,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
       hit.node[key] = (hit.node[key] || []).filter(x => x !== id)
       if (S.transient.matPreview && S.transient.matPreview.id === id) S.transient.matPreview = null
       scheduleSave()
-      render()
+      refreshChapterView()
     }
 
     function toggleMatPreview(kind, id) {
@@ -5051,7 +5057,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
         else picks.push(id)
       }
       S.transient.versionPicks = picks
-      render()
+      refreshRegions(['history'])
     }
 
     function comparePickedVersions() {
@@ -5070,7 +5076,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
             h('span', { class: 'grow' }),
             h('button', { class: 'wd-iconbtn', title: '关闭', 'aria-label': '关闭历史版本', onClick: () => toggleHistory(false) }, ic('close', 13)),
           ),
-          h('div', { class: 'wd-drawer-body' }, renderVersionsTab()),
+          h('div', { class: 'wd-drawer-body', 'data-region': 'history' }, renderVersionsTab()),
         ),
       )
     }
@@ -5086,7 +5092,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
         class: 'wd-seg-btn' + (filter === key ? ' on' : ''),
         type: 'button',
         'aria-pressed': String(filter === key),
-        onClick: () => { S.ui.versionFilter = key; render() },
+        onClick: () => { S.ui.versionFilter = key; refreshRegions(['history']) },
       }, `${label} ${n}`)
       return h('div', { class: 'wd-left-col', style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } },
         h('div', { class: 'wd-left-tools' },
@@ -5098,7 +5104,7 @@ function findChapter(nodes, id, parent = null, depth = 0) {
           ? h('div', { class: 'wd-import-bar', style: { display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 10px' } },
               h('span', { style: { flex: 1 } }, picks.length === 2 ? '已选 2 个版本' : '再选一个版本进行比对'),
               picks.length === 2 ? h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', onClick: comparePickedVersions }, '互相比对') : null,
-              h('button', { class: 'wd-btn wd-btn-sm', onClick: () => { S.transient.versionPicks = []; render() } }, '清除'),
+              h('button', { class: 'wd-btn wd-btn-sm', onClick: () => { S.transient.versionPicks = []; refreshRegions(['history']) } }, '清除'),
             )
           : null,
         h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-versions' },
@@ -5172,22 +5178,35 @@ function findChapter(nodes, id, parent = null, depth = 0) {
 
     const REGION_BUILDERS = {
       lib: () => buildLibraryInner(),
-      outline: () => buildOutlineTreeRegion(),
+      outline: () => buildOutlineRegion(),
       materials: () => buildMaterialsBody(),
+      center: () => [renderNextStepBar(), renderRunBar(), renderEditorPane()],
+      history: () => renderVersionsTab(),
     }
 
-    /** 就地重绘某个带 data-region 的分区，保留该分区内的滚动位置与焦点；找不到宿主时回退整树 render()。 */
-    function refreshRegion(name) {
+    /** 分区重绘前清掉指向旧节点的缓存（如 AI 预览的流式输出节点、引用选择器）。 */
+    const REGION_RESET = {
+      center: () => { els.previewText = null; els.previewCount = null; closeCitePicker() },
+    }
+
+    /**
+     * 就地重绘某个带 data-region 的分区，保留该分区内的滚动位置与焦点；找不到宿主时回退整树 render()。
+     * focusState 省略时自己捕获并还原焦点；refreshRegions() 会先捕获一次、统一在最后还原。
+     */
+    function refreshRegion(name, focusState) {
       if (!rootEl || disposed) return
       const host = rootEl.querySelector(`[data-region="${name}"]`)
       const build = REGION_BUILDERS[name]
       if (!host || !build) { render(); return }
       closeMenus()
-      const focus = captureFocus()
+      const ownFocus = focusState === undefined
+      const focus = ownFocus ? captureFocus() : focusState
       const scroll = {}
       for (const el of host.querySelectorAll('[data-scroll-key]')) {
         scroll[el.dataset.scrollKey] = { top: el.scrollTop, left: el.scrollLeft }
       }
+      const reset = REGION_RESET[name]
+      if (reset) reset()
       try {
         host.innerHTML = ''
         appendChildren(host, [build()])
@@ -5201,7 +5220,22 @@ function findChapter(nodes, id, parent = null, depth = 0) {
         if (v.top) el.scrollTop = v.top
         if (v.left) el.scrollLeft = v.left
       }
+      if (ownFocus) restoreFocus(focus)
+    }
+
+    /** 依次就地重绘若干分区：只重绘当前存在的分区（宿主不在就跳过），一个都没有才整树 render()。 */
+    function refreshRegions(names) {
+      if (!rootEl || disposed) return
+      const present = names.filter(n => REGION_BUILDERS[n] && rootEl.querySelector(`[data-region="${n}"]`))
+      if (!present.length) { render(); return }
+      const focus = captureFocus()
+      for (const n of present) refreshRegion(n, focus)
       restoreFocus(focus)
+    }
+
+    /** 章节相关的变化（选中、增删、移动、定稿、导入、恢复、挂接材料）会波及的分区。 */
+    function refreshChapterView() {
+      refreshRegions(['outline', 'center', 'materials', 'lib'])
     }
 
     function render() {

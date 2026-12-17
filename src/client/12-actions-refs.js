@@ -99,7 +99,7 @@
         addedToPool = true
       }
       scheduleSave()
-      render()
+      refreshChapterView()
       const ta2 = document.querySelector('.wd-draft')
       const caret = pos + marker.length
       if (ta2) {
@@ -118,7 +118,7 @@
         const r = await api(`/projects/${S.data.project.id}/sync`, { method: 'POST', body: {} })
         S.data.refs = r.refs || []
         S.data.project.lastSyncAt = r.lastSyncAt
-        render()
+        refreshChapterView()
         toast(`已同步 ${r.count} 条文献`)
       } catch (e) { toast('同步失败：' + e.message, 'err') } finally { S.transient._syncingRefs = false }
     }

@@ -125,7 +125,7 @@
             chapter[key] = [...selected]
             scheduleSave()
             closeModal(true)
-            render()
+            refreshChapterView()
           } }, '确定'),
         ],
       })
@@ -195,7 +195,7 @@
             chapter.refKeys = [...selected]
             scheduleSave()
             closeModal(true)
-            render()
+            refreshChapterView()
           } }, '确定'),
         ],
       })
@@ -265,7 +265,7 @@
             if (isNote) S.transient.noteSel.clear(); else S.transient.fileSel.clear()
             scheduleSave()
             closeModal(true)
-            render()
+            refreshChapterView()
             toast(`已把 ${ids.length} 条${isNote ? '笔记' : '资料'}发送到 ${chapters} 个章节（新增关联 ${linked} 处）`)
           } }, '确定'),
         ],
@@ -304,7 +304,7 @@
       }
       if (isNote) S.transient.noteSel.clear(); else S.transient.fileSel.clear()
       if (S.transient.matPreview && ids.includes(S.transient.matPreview.id)) S.transient.matPreview = null
-      render()
+      refreshChapterView()
       if (failed) toast(`已删除 ${done} 条，${failed} 条失败（${lastError}）`, 'warn')
       else toast(`已删除 ${done} 条${label}（原数据已备份到项目 .trash 目录）`)
     }

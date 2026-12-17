@@ -29,7 +29,7 @@ const src = shared() + '\n' + read('02-dom.js') + '\n' + read('13-actions-outlin
 function load() {
   const S = { data: { project: { id: 'p_test' }, outline: [] }, ui: { selectedChapterId: null, collapsed: {} }, transient: { preview: null } }
   const calls = { saves: 0, renders: 0, toasts: [] }
-  const factory = new Function('S', 'render', 'scheduleSave', 'toast', 'confirmDialog', 'document', 'focusOutlineRow', 'focusSelectedChapter', src)
+  const factory = new Function('S', 'refreshChapterView', 'scheduleSave', 'toast', 'confirmDialog', 'document', 'focusOutlineRow', 'focusSelectedChapter', src)
   const api = factory(
     S,
     () => { calls.renders++ },

@@ -73,8 +73,9 @@ function check(name, cond, detail) {
   `
   const S = { data: { versions: [{ id: 'v1' }, { id: 'v2' }, { id: 'v3' }] }, transient: { versionPicks: [] } }
   let renders = 0
+  const regions = []
   const toasts = []
-  const api = new Function('S', 'render', 'toast', src)(S, () => { renders++ }, m => toasts.push(m))
+  const api = new Function('S', 'render', 'refreshRegions', 'toast', src)(S, () => { renders++ }, names => { renders++; regions.push(names) }, m => toasts.push(m))
 
   check('isAutoVersion：before* 为自动，其余为手动', api.isAutoVersion({ reason: 'before-generate' }) === true && api.isAutoVersion({ reason: 'before-restore' }) === true && api.isAutoVersion({ reason: 'manual' }) === false && api.isAutoVersion({}) === false)
 
@@ -87,7 +88,7 @@ function check(name, cond, detail) {
   check('toggleVersionPick 取消选择', S.transient.versionPicks.join(',') === 'v2', S.transient.versionPicks)
   api.toggleVersionPick('v2', false)
   check('toggleVersionPick 取消不存在的 id 不报错', S.transient.versionPicks.length === 0 && toasts.length === 1, S.transient.versionPicks)
-  check('toggleVersionPick 每次改动后重绘', renders === 5, renders)
+  check('toggleVersionPick 每次改动后只重绘历史分区', renders === 5 && regions.length === 5 && regions.every(n => n.join() === 'history'), { renders, regions })
 }
 
 if (fails) {

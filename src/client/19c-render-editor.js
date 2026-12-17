@@ -50,9 +50,9 @@
           ? h('button', { class: 'wd-btn wd-btn-sm', onClick: stopGeneration }, ic('stop', 11), '停止')
           : h('button', { class: 'wd-btn wd-btn-sm', title: '保留这次结果，再生成一次用于对比', onClick: regeneratePreview }, ic('refresh', 12), '重新生成'),
         p.prev && !p.streaming
-          ? h('button', { class: 'wd-btn wd-btn-sm' + (showingPrev ? ' wd-btn-primary' : ''), title: '在「本次结果」和「上次结果」之间切换', onClick: () => { p.showPrev = !p.showPrev; render() } }, showingPrev ? '看本次结果' : '看上次结果')
+          ? h('button', { class: 'wd-btn wd-btn-sm' + (showingPrev ? ' wd-btn-primary' : ''), title: '在「本次结果」和「上次结果」之间切换', onClick: () => { p.showPrev = !p.showPrev; refreshRegions(['center']) } }, showingPrev ? '看本次结果' : '看上次结果')
           : null,
-        h('button', { class: 'wd-iconbtn', title: '放弃预览', onClick: () => { if (p.streaming) stopGeneration(); S.transient.preview = null; render() } }, ic('close', 13)),
+        h('button', { class: 'wd-iconbtn', title: '放弃预览', onClick: () => { if (p.streaming) stopGeneration(); S.transient.preview = null; refreshRegions(['center']) } }, ic('close', 13)),
       )
       const body = h('div', { class: 'wd-preview-body wd-scroll', 'data-scroll-key': 'preview' })
       if (p.aborted && !p.text && !showingPrev) {
@@ -99,7 +99,7 @@
       const foot = h('div', { class: 'wd-preview-foot' },
         h('span', { class: p.error || (isGen && p.issues && p.issues.length) ? 'wd-err-text' : 'wd-faint' }, footText),
         h('span', { class: 'grow' }),
-        h('button', { class: 'wd-btn wd-btn-sm', disabled: p.streaming, onClick: () => { S.transient.preview = null; render() } }, '放弃'),
+        h('button', { class: 'wd-btn wd-btn-sm', disabled: p.streaming, onClick: () => { S.transient.preview = null; refreshRegions(['center']) } }, '放弃'),
         applyBtn('newChapter', '另存为新章节', '不动本章，新建一个章节保存这段结果'),
         applyBtn('insert', '插入到光标', '插到正文光标所在位置'),
         applyBtn('append', '追加到末尾', '接在本章正文末尾'),
@@ -139,7 +139,7 @@
             h('div', { class: 'wd-faint', style: { marginBottom: '4px' } }, '选择一个章节开始写作：'),
             flat.map(x => {
               const st = chapterStatus(x.node)
-              return h('button', { class: 'wd-chapter-card', onClick: () => { S.ui.selectedChapterId = x.node.id; S.transient.sel = null; render(); setTimeout(focusSelectedChapter, 20) } },
+              return h('button', { class: 'wd-chapter-card', onClick: () => { S.ui.selectedChapterId = x.node.id; S.transient.sel = null; refreshChapterView(); setTimeout(focusSelectedChapter, 20) } },
                 h('span', { class: 't' }, x.node.title || '未命名章节'),
                 h('span', { class: 'wd-badge ' + st.cls }, st.label),
                 h('span', { class: 'wd-faint' }, `${countWords(x.node.draft)} 字`),
@@ -168,7 +168,7 @@
         }
         refreshNextStepBar()
       })
-      titleInput.addEventListener('blur', () => { if (!chapter.title.trim()) { chapter.title = '未命名章节'; render() } })
+      titleInput.addEventListener('blur', () => { if (!chapter.title.trim()) { chapter.title = '未命名章节'; refreshRegions(['center', 'outline']) } })
 
       const reqArea = h('textarea', { class: 'wd-textarea wd-req', rows: 2, placeholder: '写作要求：这一节要写什么、论证什么、用什么材料、避免什么…', 'aria-label': '写作要求', 'data-focus-key': 'requirement' })
       reqArea.value = chapter.requirement || ''

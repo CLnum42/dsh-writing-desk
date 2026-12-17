@@ -108,7 +108,7 @@
         S.transient._importingFiles = false
         S.transient.importProgress = null
         note.dismiss()
-        render()
+        refreshChapterView()
       }
       if (cancelled) {
         const landed = Math.max(ok, (S.data.files || []).filter(f => !beforeIds.has(f.id)).length)
@@ -200,7 +200,7 @@
             if (r && Array.isArray(r.chapters)) S.data.outline = r.chapters
             if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
             closeAllModals()
-            render()
+            refreshChapterView()
             toast('资料已删除（原文件已备份到项目 .trash 目录）')
           } catch (e) { status.textContent = e.message; status.className = 'wd-err-text' }
         } }, '删除'),
@@ -213,12 +213,12 @@
             if (typeof r.revision === 'number') S.data.outlineRevision = r.revision
             setSaveState('saved')
             closeModal(true)
-            render()
+            refreshChapterView()
             toast(`已从资料导入 ${r.imported} 个章节`)
           } catch (e) {
             status.textContent = e.message
             status.className = 'wd-err-text'
-            if (e && e.code === 'OUTLINE_CONFLICT') { try { const latest = await api(`/projects/${S.data.project.id}/outline`); S.data.outline = latest.chapters || []; S.data.outlineRevision = latest.revision || 0; render() } catch { /* ignore */ } }
+            if (e && e.code === 'OUTLINE_CONFLICT') { try { const latest = await api(`/projects/${S.data.project.id}/outline`); S.data.outline = latest.chapters || []; S.data.outlineRevision = latest.revision || 0; refreshChapterView() } catch { /* ignore */ } }
           }
         } }, '导入为章节大纲') : null,
         h('button', { class: 'wd-btn', onClick: () => openExternal('file', file.id) }, ic('external', 13), '用默认应用打开'),

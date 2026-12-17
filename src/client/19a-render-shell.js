@@ -261,7 +261,7 @@
         h('span', { class: 'grow' }),
         step.alt ? h('button', { class: 'wd-btn wd-btn-sm', onClick: () => step.altRun() }, step.alt) : null,
         h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', onClick: () => step.run() }, step.btn),
-        h('button', { class: 'wd-iconbtn', title: '不再提示（可在大纲面板底部重新打开）', onClick: () => { S.ui.nextStepDismissed = true; saveUiPrefs(); render() } }, ic('close', 12)),
+        h('button', { class: 'wd-iconbtn', title: '不再提示（可在大纲面板底部重新打开）', onClick: () => { S.ui.nextStepDismissed = true; saveUiPrefs(); refreshRegions(['center', 'outline']) } }, ic('close', 12)),
       )
     }
 
@@ -286,7 +286,7 @@
       const showRight = S.ui.rightOpen && !S.ui.focusMode
       return h('div', { class: 'wd-ws' + (S.ui.focusMode ? ' focus' : '') },
         showLeft ? renderOutlinePane() : renderRail('left'),
-        h('div', { class: 'wd-center' }, renderNextStepBar(), renderRunBar(), renderEditorPane()),
+        h('div', { class: 'wd-center', 'data-region': 'center' }, renderNextStepBar(), renderRunBar(), renderEditorPane()),
         showRight ? renderMaterialsPane() : renderRail('right'),
         renderHistoryDrawer(),
       )

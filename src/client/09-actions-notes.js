@@ -79,7 +79,7 @@
             S.data.notes.push(r.note)
           }
           closeModal(true)
-          render()
+          refreshChapterView()
           toast(note ? '笔记已保存' : '笔记已创建')
         } catch (e) { status.textContent = e.message; status.className = 'wd-err-text'; saveBtn.disabled = false }
       })
@@ -94,7 +94,7 @@
             if (r && Array.isArray(r.chapters)) S.data.outline = r.chapters
             if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
             closeAllModals()
-            render()
+            refreshChapterView()
             toast('笔记已删除（原数据已备份到项目 .trash 目录）')
           } catch (e) { status.textContent = e.message; status.className = 'wd-err-text' }
         } }, '删除'))
@@ -130,7 +130,7 @@
         try { S.data.notes = (await api(`/projects/${S.data.project.id}/notes?summary=1`)).notes || S.data.notes } catch { /* ignore */ }
         S.cache.noteFull = {}
         S.ui.libTab = 'notes'
-        render()
+        refreshChapterView()
       }
       let result = null
       try {

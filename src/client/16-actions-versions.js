@@ -8,7 +8,7 @@
         await flushSave()
         const r = await api(`/projects/${S.data.project.id}/versions`, { method: 'POST', body: { label, reason: 'manual' } })
         S.data.versions = r.versions || S.data.versions
-        render()
+        refreshRegions(['history'])
         toast('已保存历史版本')
       } catch (e) { toast('保存版本失败：' + e.message, 'err') }
     }
@@ -112,7 +112,8 @@
             const flat = flatten(S.data.outline)
             if (!S.ui.selectedChapterId || !findChapter(S.data.outline, S.ui.selectedChapterId)) S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
             closeAllModals()
-            render()
+            refreshChapterView()
+            refreshRegions(['history'])
             toast('已恢复到该版本（恢复前状态已自动备份）')
           } catch (e) { toast('恢复失败：' + e.message, 'err') }
         } }, otherMeta ? '恢复基准版本' : '恢复此版本'),

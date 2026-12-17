@@ -35,7 +35,7 @@
       const prev = opts.regenerate ? snapshotPrev(S.transient.preview) : null
       S.transient.preview = { kind: 'generate', mode, chapterId, chapterTitle: hit.node.title, text: '', streaming: true, error: null, issues: [], wordCount: 0, instruction: opts.instruction || '', prev, showPrev: false, final: null }
       S.transient.abort = new AbortController()
-      render()
+      refreshRegions(['center'])
       try {
         await postSse(`/projects/${S.data.project.id}/chapters/${chapterId}/generate`, {
           provider: S.ui.model.provider, model: S.ui.model.model, mode, instruction: opts.instruction || '',
@@ -59,7 +59,7 @@
           S.transient.preview.wordCount = final.wordCount ?? countWords(S.transient.preview.text)
         }
         S.transient.preview.final = null
-        render()
+        refreshRegions(['center'])
         return S.transient.preview.text || ''
       } catch (e) {
         if (!S.transient.preview) return null
@@ -67,11 +67,11 @@
         S.transient.preview.final = null
         if (e && e.name === 'AbortError') {
           S.transient.preview.aborted = true
-          render()
+          refreshRegions(['center'])
           return S.transient.preview.text || ''
         }
         S.transient.preview.error = e?.message || String(e)
-        render()
+        refreshRegions(['center'])
         return null
       } finally {
         S.transient.abort = null
@@ -109,7 +109,7 @@
         streaming: true, error: null, text: '',
         selection: sel.text, start: sel.start, end: sel.end, draftAtRequest: sel.draft, instruction, prev, showPrev: false, final: null,
       }
-      render()
+      refreshRegions(['center'])
       S.transient.abort = new AbortController()
       try {
         await postSse(`/projects/${S.data.project.id}/revise`, {
@@ -134,7 +134,7 @@
         S.transient.preview.streaming = false
         if (S.transient.preview.final && typeof S.transient.preview.final.text === 'string') S.transient.preview.text = S.transient.preview.final.text
         S.transient.preview.final = null
-        render()
+        refreshRegions(['center'])
       } catch (e) {
         if (!S.transient.preview) return
         S.transient.preview.streaming = false
@@ -144,7 +144,7 @@
         } else {
           S.transient.preview.error = e?.message || String(e)
         }
-        render()
+        refreshRegions(['center'])
       } finally {
         S.transient.abort = null
       }
@@ -171,7 +171,7 @@
       const text = p.showPrev && p.prev ? p.prev.text : p.text
       if (!text) return
       const hit = findChapter(S.data.outline, p.chapterId)
-      if (!hit) { toast('章节已不存在', 'err'); S.transient.preview = null; render(); return }
+      if (!hit) { toast('章节已不存在', 'err'); S.transient.preview = null; refreshRegions(['center']); return }
       const node = hit.node
       const isRevise = p.kind === 'revise'
       try { await flushSave() } catch { /* ignore */ }
@@ -187,7 +187,7 @@
           S.transient.preview = null
           S.transient.sel = null
           await saveOutlineNow()
-          render()
+          refreshChapterView()
           toast(`已另存为新章节「${created.title}」`)
           return
         }
@@ -222,7 +222,7 @@
         S.transient.preview = null
         S.transient.sel = null
         await saveOutlineNow()
-        render()
+        refreshChapterView()
         toast(how === 'append' ? '已追加到本章末尾'
           : how === 'insert' ? '已插入到光标处'
             : isRevise ? '已应用修订（修订前状态已保存为历史版本）'
@@ -265,7 +265,7 @@
           note.update(i, todo.length, `正在生成全文初稿 ${i + 1}/${todo.length}\n${target.title || '未命名章节'}`)
           S.ui.selectedChapterId = target.id
           if (S.transient.preview) S.transient.preview = null
-          render()
+          refreshChapterView()
           const text = await startGenerate(target.id)
           if (!S.transient.run || !S.transient.run.running) break
           if (text && String(text).trim()) {
@@ -279,7 +279,7 @@
             failed = true
             break
           }
-          render()
+          refreshChapterView()
         }
       } catch (e) {
         thrown = e
@@ -287,7 +287,7 @@
       const stopped = S.transient.run && !S.transient.run.running && !failed
       S.transient.run = null
       if (S.transient.preview && !S.transient.preview.error) S.transient.preview = null
-      render()
+      refreshChapterView()
       if (thrown) note.finish('生成出错，已停止：' + (thrown.message || String(thrown)), 'err')
       else if (failed) note.finish('生成出错，已停止：' + (S.transient.preview?.error || '未知错误'), 'err')
       else note.finish(stopped ? '已停止生成' : '全文初稿已生成')

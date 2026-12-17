@@ -54,6 +54,7 @@ npm test                                                 # 构建后依次运行
 - **服务端与客户端共用的纯函数放 `src/shared/`**（如 `outline-core.js` 的 `countWords` / `flattenOutline` / `findChapter`）：服务端 `import`，构建脚本拼进 `client.js`；不要在两边各写一份。
 - **客户端状态分四组**：`S.data`（服务端数据）/ `S.ui`（视图与偏好）/ `S.transient`（临时状态）/ `S.cache`（懒加载缓存）。新增字段必须放进其中一组并在这里登记，`scripts/client-state-test.mjs` 会检查：状态字面量与分组表一致、没有扁平的 `S.<字段>`、没有 `S[...]` 动态下标、没有访问不存在的字段。
 - **环境变量开关集中在 `src/config.js`**（Zotero MCP 地址、pdftotext 路径、两个 `WRITING_DESK_DISABLE_*` 测试开关）；不要在模块里散着读 `process.env`。
+- **重绘优先走分区局部更新**：带 `data-region` 的分区（`outline` 大纲面板 / `center` 中栏 / `materials` 材料面板 / `lib` 资料库 / `history` 历史抽屉）由 `refreshRegion(name)`、`refreshRegions(names)` 就地重绘，保留分区内的滚动位置与焦点；宿主不在就跳过，一个都没有才回退整树 `render()`。章节相关的变化（选中、增删、移动、定稿、导入、恢复、挂接材料）统一用 `refreshChapterView()`。整树 `render()` 只留给结构性变化（模式与面板切换、打开项目、回首页、历史抽屉开关、窄窗口等级变化）。新功能默认走局部更新。
 - **保护真实用户数据**：`~/.dsh/writing-desk` 保存着用户的真实项目，开发/调试不要修改、删除或清空其中的项目、笔记、资料和回收站。自动化测试使用独立临时数据目录（`host-test.mjs` 使用 `/tmp/wd-test-data` 并在开始时清理）；手工验证可设置 `WRITING_DESK_DATA_DIR=/tmp/wd-dev-data`，或只创建临时项目并在结束后清理。
 - **测试前先构建**：改动客户端后先 `node scripts/build-client.mjs`，再跑 `npm test`（含 `WRITING_DESK_DISABLE_OPEN=1 node scripts/host-test.mjs`，应输出 `ALL OK`）。测试依赖本机 Zotero MCP 运行；如需新的后端功能覆盖，请同步在 `scripts/host-test.mjs` 增加断言。
 - **安装生效**：测试通过后 `rsync -a --delete ./ ~/.dsh/profiles/desktop/node_modules/dsh-writing-desk/`，并完全退出（应用菜单「退出 DeepSeek Harness」）再重启 DSH 验证；仅刷新页面或关闭窗口不会加载新代码。

@@ -93,7 +93,7 @@
               try { S.data.versions = (await api(`/projects/${projectId}/versions`)).versions || S.data.versions } catch { /* ignore */ }
               lastSaveOk = true
               setSaveState('saved')
-              render()
+              refreshChapterView()
               toast('已保留你的修改（对方版本已存为历史版本）')
               return true
             } catch (err) {
@@ -113,7 +113,7 @@
           saveDirty = false
           lastSaveOk = true
           setSaveState('saved')
-          render()
+          refreshChapterView()
           toast('已刷新为最新版本，你刚才的修改未保存', 'warn')
           return false
         }

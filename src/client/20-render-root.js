@@ -43,22 +43,35 @@
 
     const REGION_BUILDERS = {
       lib: () => buildLibraryInner(),
-      outline: () => buildOutlineTreeRegion(),
+      outline: () => buildOutlineRegion(),
       materials: () => buildMaterialsBody(),
+      center: () => [renderNextStepBar(), renderRunBar(), renderEditorPane()],
+      history: () => renderVersionsTab(),
     }
 
-    /** 就地重绘某个带 data-region 的分区，保留该分区内的滚动位置与焦点；找不到宿主时回退整树 render()。 */
-    function refreshRegion(name) {
+    /** 分区重绘前清掉指向旧节点的缓存（如 AI 预览的流式输出节点、引用选择器）。 */
+    const REGION_RESET = {
+      center: () => { els.previewText = null; els.previewCount = null; closeCitePicker() },
+    }
+
+    /**
+     * 就地重绘某个带 data-region 的分区，保留该分区内的滚动位置与焦点；找不到宿主时回退整树 render()。
+     * focusState 省略时自己捕获并还原焦点；refreshRegions() 会先捕获一次、统一在最后还原。
+     */
+    function refreshRegion(name, focusState) {
       if (!rootEl || disposed) return
       const host = rootEl.querySelector(`[data-region="${name}"]`)
       const build = REGION_BUILDERS[name]
       if (!host || !build) { render(); return }
       closeMenus()
-      const focus = captureFocus()
+      const ownFocus = focusState === undefined
+      const focus = ownFocus ? captureFocus() : focusState
       const scroll = {}
       for (const el of host.querySelectorAll('[data-scroll-key]')) {
         scroll[el.dataset.scrollKey] = { top: el.scrollTop, left: el.scrollLeft }
       }
+      const reset = REGION_RESET[name]
+      if (reset) reset()
       try {
         host.innerHTML = ''
         appendChildren(host, [build()])
@@ -72,7 +85,22 @@
         if (v.top) el.scrollTop = v.top
         if (v.left) el.scrollLeft = v.left
       }
+      if (ownFocus) restoreFocus(focus)
+    }
+
+    /** 依次就地重绘若干分区：只重绘当前存在的分区（宿主不在就跳过），一个都没有才整树 render()。 */
+    function refreshRegions(names) {
+      if (!rootEl || disposed) return
+      const present = names.filter(n => REGION_BUILDERS[n] && rootEl.querySelector(`[data-region="${n}"]`))
+      if (!present.length) { render(); return }
+      const focus = captureFocus()
+      for (const n of present) refreshRegion(n, focus)
       restoreFocus(focus)
+    }
+
+    /** 章节相关的变化（选中、增删、移动、定稿、导入、恢复、挂接材料）会波及的分区。 */
+    function refreshChapterView() {
+      refreshRegions(['outline', 'center', 'materials', 'lib'])
     }
 
     function render() {
