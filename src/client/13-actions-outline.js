@@ -1,13 +1,25 @@
     /* ───────────────────────── actions: outline ───────────────────────── */
 
+    /** 层级上限提示（章 / 节 / 小节，见《四段工作流改版设计稿》§8.1）。 */
+    const DEPTH_LIMIT_TIP = `最多三级大纲（章 / 节 / 小节）`
+
     function addChapter(parentId = null) {
-      if (!S.data.project) return
-      const node = newChapter('新章节')
+      if (!S.data.project) return null
+      let depth = 0
+      let parentHit = null
       if (parentId) {
-        const hit = findChapter(S.data.outline, parentId)
-        if (!hit) return
-        hit.node.children = hit.node.children || []
-        hit.node.children.push(node)
+        parentHit = findChapter(S.data.outline, parentId)
+        if (!parentHit) return null
+        if (parentHit.depth + 1 >= OUTLINE_MAX_DEPTH) {
+          toast(`${DEPTH_LIMIT_TIP}：「${nodeTitle(parentHit.node, parentHit.depth)}」下面不能再建层级`, 'warn')
+          return null
+        }
+        depth = parentHit.depth + 1
+      }
+      const node = newChapter(`新${levelName(depth)}`)
+      if (parentHit) {
+        parentHit.node.children = parentHit.node.children || []
+        parentHit.node.children.push(node)
         S.ui.collapsed[parentId] = false
       } else {
         S.data.outline.push(node)
@@ -17,6 +29,7 @@
       scheduleSave()
       refreshChapterView()
       setTimeout(() => { const inp = document.querySelector('.wd-chapter-title'); if (inp) { inp.focus(); inp.select() } }, 40)
+      return node.id
     }
 
     function deleteChapter(chapterId) {
@@ -62,17 +75,24 @@
       if (!S.data.project || !id || !targetId || id === targetId) return false
       if (isDescendantOrSelf(id, targetId)) { toast('不能把章节移到它自己的子章节里', 'warn'); return false }
       const src = findChapter(S.data.outline, id)
-      if (!src || !findChapter(S.data.outline, targetId)) return false
+      const tgt = findChapter(S.data.outline, targetId)
+      if (!src || !tgt) return false
+      // 层级上限：落点深度 + 被拖子树高度不能超过三级（先判再改，避免改了一半被拒）
+      const placeDepth = position === 'inside' ? tgt.depth + 1 : tgt.depth
+      if (placeDepth + subtreeHeight(src.node) > OUTLINE_MAX_DEPTH) {
+        toast(`${DEPTH_LIMIT_TIP}：这样放会超出层级上限`, 'warn')
+        return false
+      }
       const node = src.node
       src.siblings.splice(src.index, 1)
-      const tgt = findChapter(S.data.outline, targetId)
-      if (!tgt) return false
+      const again = findChapter(S.data.outline, targetId)
+      if (!again) return false
       if (position === 'inside') {
-        tgt.node.children = tgt.node.children || []
-        tgt.node.children.push(node)
+        again.node.children = again.node.children || []
+        again.node.children.push(node)
         S.ui.collapsed[targetId] = false
       } else {
-        tgt.siblings.splice(position === 'before' ? tgt.index : tgt.index + 1, 0, node)
+        again.siblings.splice(position === 'before' ? again.index : again.index + 1, 0, node)
       }
       scheduleSave()
       refreshChapterView()
@@ -82,16 +102,17 @@
     }
 
     function addSiblingChapter(chapterId) {
-      if (!S.data.project) return
+      if (!S.data.project) return null
       const hit = findChapter(S.data.outline, chapterId)
-      if (!hit) return
-      const node = newChapter('新章节')
+      if (!hit) return null
+      const node = newChapter(`新${levelName(hit.depth)}`)
       hit.siblings.splice(hit.index + 1, 0, node)
       S.ui.selectedChapterId = node.id
       S.transient.preview = null
       scheduleSave()
       refreshChapterView()
       setTimeout(() => { const inp = document.querySelector('.wd-chapter-title'); if (inp) { inp.focus(); inp.select() } }, 40)
+      return node.id
     }
 
     /** 展开某个章节的所有祖先（键盘切换章节时保证目标行可见）。 */
@@ -165,7 +186,9 @@
           if (!(await flushSave())) { status.textContent = '当前大纲尚未保存成功，请先处理保存问题'; status.className = 'wd-err-text'; okBtn.disabled = false; return }
           body.baseRevision = S.data.outlineRevision
           const r = await api(`/projects/${S.data.project.id}/outline/import`, { method: 'POST', body })
-          S.data.outline = r.chapters
+          // 层级上限：超过三级的部分拍平到第三层（不丢节点），拍平后的结构要再存一次
+          const clamped = clampOutlineDepth(r.chapters)
+          S.data.outline = clamped.nodes
           markOutlineSynced()
           if (typeof r.revision === 'number') S.data.outlineRevision = r.revision
           setSaveState('saved')
@@ -174,8 +197,11 @@
             const flat = flatten(S.data.outline)
             S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
           }
+          if (clamped.flattened) scheduleSave()
           refreshChapterView()
-          toast(`已导入 ${r.imported} 个章节（标题按 # 层级生成）`)
+          toast(clamped.flattened
+            ? `已导入 ${r.imported} 个章节（标题按 # 层级生成）；其中 ${clamped.flattened} 个超过三级的章节已拍平到第三层`
+            : `已导入 ${r.imported} 个章节（标题按 # 层级生成）`)
         } catch (e) { status.textContent = e.message; status.className = 'wd-err-text'; okBtn.disabled = false }
       })
       showModal({
@@ -212,6 +238,9 @@
     }
 
     function openSuggestPreview(chapters) {
+      // 层级上限：预览就按拍平后的结构显示，免得「看到的」和「应用的」不是同一棵树
+      const clamped = clampOutlineDepth(chapters)
+      const shown = clamped.nodes
       const renderTree = (nodes, depth = 0) => h('div', { style: { marginLeft: depth * 14 + 'px' } }, nodes.map(n =>
         h('div', { style: { padding: '3px 0' } },
           h('div', { style: { fontWeight: depth === 0 ? 600 : 500 } }, `${'· '.repeat(Math.min(depth, 2))}${n.title}`, n.targetWords ? h('span', { class: 'wd-badge', style: { marginLeft: '6px' } }, `目标 ${n.targetWords} 字`) : null),
@@ -221,7 +250,8 @@
       const modeSel = h('select', { class: 'wd-select' }, h('option', { value: 'replace' }, '替换现有大纲'), h('option', { value: 'append' }, '追加到现有大纲末尾'))
       const body = h('div', null,
         h('div', { class: 'wd-form-hint', style: { marginBottom: '6px' } }, '这是 AI 建议的大纲，尚未应用。确认后才会写入你的大纲：'),
-        h('div', { style: { border: '1px solid var(--wd-border-soft)', borderRadius: '8px', padding: '8px 10px', maxHeight: '46vh', overflow: 'auto' } }, renderTree(chapters)),
+        clamped.flattened ? h('div', { class: 'wd-form-hint', style: { marginBottom: '6px' } }, `其中 ${clamped.flattened} 个章节超过三级，应用时会拍平到第三层（章 / 节 / 小节），不会丢节点。`) : null,
+        h('div', { style: { border: '1px solid var(--wd-border-soft)', borderRadius: '8px', padding: '8px 10px', maxHeight: '46vh', overflow: 'auto' } }, renderTree(shown)),
         h('div', { class: 'wd-form-row', style: { marginTop: '10px' } }, h('label', null, '应用方式'), modeSel),
       )
       showModal({
@@ -231,14 +261,14 @@
         footer: [
           h('button', { class: 'wd-btn', onClick: () => closeModal() }, '放弃'),
           h('button', { class: 'wd-btn wd-btn-primary', onClick: () => {
-            const next = modeSel.value === 'append' ? [...S.data.outline, ...chapters] : chapters
+            const next = modeSel.value === 'append' ? [...S.data.outline, ...shown] : shown
             S.data.outline = next
             const flat = flatten(S.data.outline)
             if (!S.ui.selectedChapterId || !findChapter(S.data.outline, S.ui.selectedChapterId)) S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
             scheduleSave()
             closeModal(true)
             refreshChapterView()
-            toast('已应用 AI 大纲')
+            toast(clamped.flattened ? `已应用 AI 大纲（${clamped.flattened} 个超过三级的章节已拍平到第三层）` : '已应用 AI 大纲')
           } }, '应用为我的大纲'),
         ],
       })

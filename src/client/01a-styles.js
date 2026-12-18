@@ -173,6 +173,9 @@
 .wd-node-caret { flex: none; width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; border: none; background: transparent; color: var(--wd-text3); cursor: pointer; padding: 0; border-radius: 4px; }
 .wd-node-caret:hover { background: var(--wd-hover); }
 .wd-node-caret.leaf { visibility: hidden; }
+/* 派生编号（章 / 节 / 小节，实时算、不落盘）：弱化显示，标题仍是主角。 */
+.wd-node-num { flex: none; font-size: 11px; line-height: 1.4; color: var(--wd-text3); font-variant-numeric: tabular-nums; margin-right: 2px; }
+.wd-node-row.active .wd-node-num { color: var(--wd-accent); }
 /* 标题最多两行：长标题不必靠悬停提示才看得到全。 */
 .wd-node-title { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
 .wd-node-words { flex: none; font-size: 11px; color: var(--wd-text3); margin-right: 2px; font-variant-numeric: tabular-nums; }
@@ -828,6 +831,12 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-org-ch.on { background: var(--wd-accent-soft); border-color: var(--wd-accent-soft); }
 .wd-org-ch-t { flex: 1; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
 .wd-org-ch .wd-mat-count { flex: none; margin-top: 1px; }
+/* 左栏是三级树：行内折叠箭头 + 派生编号（实时算、不落盘） */
+.wd-org-ch .wd-node-caret { margin: 1px -2px 0 -4px; }
+.wd-org-ch-n { flex: none; margin-top: 1px; font-size: 11px; line-height: 1.45; color: var(--wd-text3); font-variant-numeric: tabular-nums; }
+.wd-org-ch.on .wd-org-ch-n { color: var(--wd-accent); }
+.wd-org-newrow { display: flex; align-items: center; gap: 10px; padding: 0 2px 6px; font-size: 11.5px; }
+.wd-org-newrow .wd-linkbtn:disabled { color: var(--wd-text3); cursor: not-allowed; opacity: .7; }
 .wd-org-ch.none { margin-top: 4px; border-style: dashed; border-color: var(--wd-border-soft); color: var(--wd-text2); }
 .wd-org-ch.drop-into, .wd-org-board.drop-into { border-color: var(--wd-accent); box-shadow: 0 0 0 2px var(--wd-accent-soft); }
 .wd-org-empty { padding: 10px 10px 12px; font-size: 12px; color: var(--wd-text3); }

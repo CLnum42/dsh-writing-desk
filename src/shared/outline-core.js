@@ -71,3 +71,76 @@ export function draftFingerprint(text) {
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909)
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36)
 }
+
+/* ── 三级大纲语义（《四段工作流改版设计稿》§8.1） ──
+   层级上限与编号都是**派生**的：不落盘、不迁移，所以拖拽重排后编号自动重算，
+   深度超过上限的旧数据原样保留、照常显示。服务端不强制上限（兼容旧数据），
+   由客户端在新建 / 拖拽 / 导入 / AI 建议处强制。 */
+
+/** 大纲层级上限：章 / 节 / 小节。 */
+export const OUTLINE_MAX_DEPTH = 3
+
+const LEVEL_NAMES = ['章', '节', '小节']
+
+/** 层级名（depth 从 0 起）：0 章 / 1 节 / 2 小节；超过上限的旧数据按「小节」显示。 */
+export function levelName(depth) {
+  const d = Number.isFinite(depth) ? Math.max(0, Math.floor(depth)) : 0
+  return LEVEL_NAMES[Math.min(d, LEVEL_NAMES.length - 1)]
+}
+
+/** 节点的显示标题：空标题按层级给「未命名章 / 节 / 小节」。 */
+export function nodeTitle(node, depth = 0) {
+  const t = String((node && node.title) || '').trim()
+  return t || `未命名${levelName(depth)}`
+}
+
+/** 派生编号（不落盘）：按大纲顺序给每个节点 1 / 1.1 / 1.1.1。返回 Map(节点 id → { number, depth })。 */
+export function numberingOf(nodes) {
+  const out = new Map()
+  const walk = (list, prefix, depth) => {
+    ;(Array.isArray(list) ? list : []).forEach((n, i) => {
+      if (!n || typeof n !== 'object') return
+      const number = prefix ? `${prefix}.${i + 1}` : String(i + 1)
+      if (typeof n.id === 'string') out.set(n.id, { number, depth })
+      if (n.children && n.children.length) walk(n.children, number, depth + 1)
+    })
+  }
+  walk(nodes, '', 0)
+  return out
+}
+
+/** 节点子树的高度（自身算 1）。 */
+export function subtreeHeight(node) {
+  const kids = node && Array.isArray(node.children) ? node.children : []
+  let height = 1
+  for (const k of kids) height = Math.max(height, 1 + subtreeHeight(k))
+  return height
+}
+
+/**
+ * 把超过 maxDepth 的层级拍平到允许的最深一层：超深的节点整体提到父节点之后、与父节点同级，
+ * 不丢节点、不改相对顺序。返回 { nodes, flattened }（flattened = 被提上来的节点数）。
+ * 输入不会被修改（返回新对象）。
+ */
+export function clampOutlineDepth(nodes, maxDepth = OUTLINE_MAX_DEPTH) {
+  let flattened = 0
+  const walk = (list, depth) => {
+    const out = []
+    for (const n of Array.isArray(list) ? list : []) {
+      if (!n || typeof n !== 'object') continue
+      const node = { ...n, children: [] }
+      out.push(node)
+      const kids = Array.isArray(n.children) ? n.children : []
+      if (!kids.length) continue
+      if (depth + 1 >= maxDepth) {
+        const lifted = walk(kids, depth)
+        flattened += lifted.length
+        out.push(...lifted)
+      } else {
+        node.children = walk(kids, depth + 1)
+      }
+    }
+    return out
+  }
+  return { nodes: walk(nodes, 0), flattened }
+}

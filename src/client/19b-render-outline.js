@@ -1,13 +1,16 @@
     /* ───────────────────────── render: outline pane ───────────────────────── */
 
-    function renderOutlineTree(nodes, depth = 0) {
+    function renderOutlineTree(nodes, depth = 0, numMap = null) {
       const flatAll = flatten(S.data.outline)
+      const nums = numMap || numberingOf(S.data.outline)
       return h('div', { class: depth ? 'wd-node-children' : null }, (nodes || []).map(node => {
         const flatIdx = flatAll.findIndex(x => x.node.id === node.id)
         const words = countWords(node.draft)
         const active = S.ui.selectedChapterId === node.id
         const hasKids = node.children && node.children.length > 0
         const collapsed = !!S.ui.collapsed[node.id]
+        const num = nums.get(node.id)
+        const canAddChild = depth + 1 < OUTLINE_MAX_DEPTH
         const matCount = (node.noteIds?.length || 0) + (node.fileIds?.length || 0)
         // 一行计划表：几条笔记 / 几条计划 / 几段已写。扫大纲就知道哪一章还没排、哪一章排了没写。
         const planCount = Array.isArray(node.storyboard) ? node.storyboard.length : 0
@@ -54,7 +57,8 @@
           h('span', { class: 'wd-node-grip', 'aria-hidden': 'true' }, ic('grip', 10)),
           caret,
           statusDot(node, 'wd-node-dot'),
-          h('span', { class: 'wd-node-title', title: node.title }, node.title || '未命名章节'),
+          num ? h('span', { class: 'wd-node-num', title: `第 ${num.number} ${levelName(depth)}` }, num.number) : null,
+          h('span', { class: 'wd-node-title', title: nodeTitle(node, depth) }, nodeTitle(node, depth)),
           h('span', { class: 'wd-node-words', title: matCount ? `已关联 ${matCount} 项材料` : '' }, words ? `${words}字` : (node.targetWords ? `/ ${node.targetWords}` : '')),
           h('button', {
             class: 'wd-iconbtn wd-node-more',
@@ -64,7 +68,7 @@
               e.stopPropagation()
               openMenu(e.currentTarget, [
                 { icon: 'plus', label: '新建同级章节', hint: '⇧Enter', onClick: () => addSiblingChapter(node.id) },
-                { icon: 'plus', label: '新建子章节', onClick: () => addChapter(node.id) },
+                { icon: 'plus', label: canAddChild ? '新建子章节' : '新建子章节（已是第三级）', disabled: !canAddChild, onClick: () => addChapter(node.id) },
                 { divider: true },
                 { icon: 'check', label: node.done ? '取消定稿标记' : '标记为定稿', onClick: () => toggleChapterDone(node.id) },
                 { icon: 'up', label: '上移', hint: '⌥↑', disabled: flatIdx <= 0, onClick: () => moveChapter(node.id, -1) },
@@ -76,7 +80,7 @@
           }, ic('more', 13)),
           metaText ? h('span', { class: 'wd-node-meta', title: `笔记 ${matCount} · 计划 ${planCount} 条 · 正文 ${paraCount} 段` }, metaText) : null,
         )
-        return h('div', null, row, hasKids && !collapsed ? renderOutlineTree(node.children, depth + 1) : null)
+        return h('div', null, row, hasKids && !collapsed ? renderOutlineTree(node.children, depth + 1, nums) : null)
       }))
     }
 

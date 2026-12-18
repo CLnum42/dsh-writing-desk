@@ -1,5 +1,5 @@
 import { creatorNames, refYear } from './citations.js'
-import { flattenOutline } from './outline.js'
+import { flattenOutline, numberingOf, nodeTitle } from './outline.js'
 
 const clip = (text, max) => {
   const s = String(text || '').trim()
@@ -37,11 +37,13 @@ export function buildChapterPrompt({ project, chapters, chapterId, notes, files,
   if (!cur) throw new Error('未找到章节')
   const chapter = cur.node
 
+  const nums = numberingOf(chapters || [])
   const outlineLines = flat
     .map(({ node, depth }) => {
       const mark = node.id === chapterId ? '▶ ' : '- '
       const target = node.targetWords ? `（目标 ${node.targetWords} 字）` : ''
-      return `${'  '.repeat(depth)}${mark}${node.title}${target}`
+      const num = nums.get(node.id)
+      return `${'  '.repeat(depth)}${mark}${num ? num.number + ' ' : ''}${nodeTitle(node, depth)}${target}`
     })
     .join('\n')
 
@@ -181,11 +183,13 @@ const RANK_SYSTEM = `你是学术写作的资料整理助手。你会拿到一�
 /** 整理视图某列（章节）「AI 相关性排序」的提示词；只排序 + 解释，不改章节关联、不改内容。 */
 export function buildRankPrompt({ project, chapters, chapter, notes }) {
   const flat = flattenOutline(chapters || [])
+  const nums = numberingOf(chapters || [])
   const outlineLines = flat
     .map(({ node, depth }) => {
       const req = node.requirement ? `：${clip(node.requirement, 80)}` : ''
       const target = node.targetWords ? `（目标 ${node.targetWords} 字）` : ''
-      return `${'  '.repeat(depth)}- ${node.title || '未命名章节'}${req}${target}`
+      const num = nums.get(node.id)
+      return `${'  '.repeat(depth)}- ${num ? num.number + ' ' : ''}${nodeTitle(node, depth)}${req}${target}`
     })
     .join('\n')
   let budget = 12000

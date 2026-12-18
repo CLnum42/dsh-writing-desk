@@ -92,6 +92,79 @@ function draftFingerprint(text) {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36)
 }
 
+/* ── 三级大纲语义（《四段工作流改版设计稿》§8.1） ──
+   层级上限与编号都是**派生**的：不落盘、不迁移，所以拖拽重排后编号自动重算，
+   深度超过上限的旧数据原样保留、照常显示。服务端不强制上限（兼容旧数据），
+   由客户端在新建 / 拖拽 / 导入 / AI 建议处强制。 */
+
+/** 大纲层级上限：章 / 节 / 小节。 */
+const OUTLINE_MAX_DEPTH = 3
+
+const LEVEL_NAMES = ['章', '节', '小节']
+
+/** 层级名（depth 从 0 起）：0 章 / 1 节 / 2 小节；超过上限的旧数据按「小节」显示。 */
+function levelName(depth) {
+  const d = Number.isFinite(depth) ? Math.max(0, Math.floor(depth)) : 0
+  return LEVEL_NAMES[Math.min(d, LEVEL_NAMES.length - 1)]
+}
+
+/** 节点的显示标题：空标题按层级给「未命名章 / 节 / 小节」。 */
+function nodeTitle(node, depth = 0) {
+  const t = String((node && node.title) || '').trim()
+  return t || `未命名${levelName(depth)}`
+}
+
+/** 派生编号（不落盘）：按大纲顺序给每个节点 1 / 1.1 / 1.1.1。返回 Map(节点 id → { number, depth })。 */
+function numberingOf(nodes) {
+  const out = new Map()
+  const walk = (list, prefix, depth) => {
+    ;(Array.isArray(list) ? list : []).forEach((n, i) => {
+      if (!n || typeof n !== 'object') return
+      const number = prefix ? `${prefix}.${i + 1}` : String(i + 1)
+      if (typeof n.id === 'string') out.set(n.id, { number, depth })
+      if (n.children && n.children.length) walk(n.children, number, depth + 1)
+    })
+  }
+  walk(nodes, '', 0)
+  return out
+}
+
+/** 节点子树的高度（自身算 1）。 */
+function subtreeHeight(node) {
+  const kids = node && Array.isArray(node.children) ? node.children : []
+  let height = 1
+  for (const k of kids) height = Math.max(height, 1 + subtreeHeight(k))
+  return height
+}
+
+/**
+ * 把超过 maxDepth 的层级拍平到允许的最深一层：超深的节点整体提到父节点之后、与父节点同级，
+ * 不丢节点、不改相对顺序。返回 { nodes, flattened }（flattened = 被提上来的节点数）。
+ * 输入不会被修改（返回新对象）。
+ */
+function clampOutlineDepth(nodes, maxDepth = OUTLINE_MAX_DEPTH) {
+  let flattened = 0
+  const walk = (list, depth) => {
+    const out = []
+    for (const n of Array.isArray(list) ? list : []) {
+      if (!n || typeof n !== 'object') continue
+      const node = { ...n, children: [] }
+      out.push(node)
+      const kids = Array.isArray(n.children) ? n.children : []
+      if (!kids.length) continue
+      if (depth + 1 >= maxDepth) {
+        const lifted = walk(kids, depth)
+        flattened += lifted.length
+        out.push(...lifted)
+      } else {
+        node.children = walk(kids, depth + 1)
+      }
+    }
+    return out
+  }
+  return { nodes: walk(nodes, 0), flattened }
+}
+
     /* ───────────────────────── 常量与工具 ───────────────────────── */
 
     const BASE = (() => {
@@ -318,6 +391,9 @@ function draftFingerprint(text) {
 .wd-node-caret { flex: none; width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; border: none; background: transparent; color: var(--wd-text3); cursor: pointer; padding: 0; border-radius: 4px; }
 .wd-node-caret:hover { background: var(--wd-hover); }
 .wd-node-caret.leaf { visibility: hidden; }
+/* 派生编号（章 / 节 / 小节，实时算、不落盘）：弱化显示，标题仍是主角。 */
+.wd-node-num { flex: none; font-size: 11px; line-height: 1.4; color: var(--wd-text3); font-variant-numeric: tabular-nums; margin-right: 2px; }
+.wd-node-row.active .wd-node-num { color: var(--wd-accent); }
 /* 标题最多两行：长标题不必靠悬停提示才看得到全。 */
 .wd-node-title { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
 .wd-node-words { flex: none; font-size: 11px; color: var(--wd-text3); margin-right: 2px; font-variant-numeric: tabular-nums; }
@@ -973,6 +1049,12 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-org-ch.on { background: var(--wd-accent-soft); border-color: var(--wd-accent-soft); }
 .wd-org-ch-t { flex: 1; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
 .wd-org-ch .wd-mat-count { flex: none; margin-top: 1px; }
+/* 左栏是三级树：行内折叠箭头 + 派生编号（实时算、不落盘） */
+.wd-org-ch .wd-node-caret { margin: 1px -2px 0 -4px; }
+.wd-org-ch-n { flex: none; margin-top: 1px; font-size: 11px; line-height: 1.45; color: var(--wd-text3); font-variant-numeric: tabular-nums; }
+.wd-org-ch.on .wd-org-ch-n { color: var(--wd-accent); }
+.wd-org-newrow { display: flex; align-items: center; gap: 10px; padding: 0 2px 6px; font-size: 11.5px; }
+.wd-org-newrow .wd-linkbtn:disabled { color: var(--wd-text3); cursor: not-allowed; opacity: .7; }
 .wd-org-ch.none { margin-top: 4px; border-style: dashed; border-color: var(--wd-border-soft); color: var(--wd-text2); }
 .wd-org-ch.drop-into, .wd-org-board.drop-into { border-color: var(--wd-accent); box-shadow: 0 0 0 2px var(--wd-accent-soft); }
 .wd-org-empty { padding: 10px 10px 12px; font-size: 12px; color: var(--wd-text3); }
@@ -3328,14 +3410,26 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 
     /* ───────────────────────── actions: outline ───────────────────────── */
 
+    /** 层级上限提示（章 / 节 / 小节，见《四段工作流改版设计稿》§8.1）。 */
+    const DEPTH_LIMIT_TIP = `最多三级大纲（章 / 节 / 小节）`
+
     function addChapter(parentId = null) {
-      if (!S.data.project) return
-      const node = newChapter('新章节')
+      if (!S.data.project) return null
+      let depth = 0
+      let parentHit = null
       if (parentId) {
-        const hit = findChapter(S.data.outline, parentId)
-        if (!hit) return
-        hit.node.children = hit.node.children || []
-        hit.node.children.push(node)
+        parentHit = findChapter(S.data.outline, parentId)
+        if (!parentHit) return null
+        if (parentHit.depth + 1 >= OUTLINE_MAX_DEPTH) {
+          toast(`${DEPTH_LIMIT_TIP}：「${nodeTitle(parentHit.node, parentHit.depth)}」下面不能再建层级`, 'warn')
+          return null
+        }
+        depth = parentHit.depth + 1
+      }
+      const node = newChapter(`新${levelName(depth)}`)
+      if (parentHit) {
+        parentHit.node.children = parentHit.node.children || []
+        parentHit.node.children.push(node)
         S.ui.collapsed[parentId] = false
       } else {
         S.data.outline.push(node)
@@ -3345,6 +3439,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       scheduleSave()
       refreshChapterView()
       setTimeout(() => { const inp = document.querySelector('.wd-chapter-title'); if (inp) { inp.focus(); inp.select() } }, 40)
+      return node.id
     }
 
     function deleteChapter(chapterId) {
@@ -3390,17 +3485,24 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       if (!S.data.project || !id || !targetId || id === targetId) return false
       if (isDescendantOrSelf(id, targetId)) { toast('不能把章节移到它自己的子章节里', 'warn'); return false }
       const src = findChapter(S.data.outline, id)
-      if (!src || !findChapter(S.data.outline, targetId)) return false
+      const tgt = findChapter(S.data.outline, targetId)
+      if (!src || !tgt) return false
+      // 层级上限：落点深度 + 被拖子树高度不能超过三级（先判再改，避免改了一半被拒）
+      const placeDepth = position === 'inside' ? tgt.depth + 1 : tgt.depth
+      if (placeDepth + subtreeHeight(src.node) > OUTLINE_MAX_DEPTH) {
+        toast(`${DEPTH_LIMIT_TIP}：这样放会超出层级上限`, 'warn')
+        return false
+      }
       const node = src.node
       src.siblings.splice(src.index, 1)
-      const tgt = findChapter(S.data.outline, targetId)
-      if (!tgt) return false
+      const again = findChapter(S.data.outline, targetId)
+      if (!again) return false
       if (position === 'inside') {
-        tgt.node.children = tgt.node.children || []
-        tgt.node.children.push(node)
+        again.node.children = again.node.children || []
+        again.node.children.push(node)
         S.ui.collapsed[targetId] = false
       } else {
-        tgt.siblings.splice(position === 'before' ? tgt.index : tgt.index + 1, 0, node)
+        again.siblings.splice(position === 'before' ? again.index : again.index + 1, 0, node)
       }
       scheduleSave()
       refreshChapterView()
@@ -3410,16 +3512,17 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
     }
 
     function addSiblingChapter(chapterId) {
-      if (!S.data.project) return
+      if (!S.data.project) return null
       const hit = findChapter(S.data.outline, chapterId)
-      if (!hit) return
-      const node = newChapter('新章节')
+      if (!hit) return null
+      const node = newChapter(`新${levelName(hit.depth)}`)
       hit.siblings.splice(hit.index + 1, 0, node)
       S.ui.selectedChapterId = node.id
       S.transient.preview = null
       scheduleSave()
       refreshChapterView()
       setTimeout(() => { const inp = document.querySelector('.wd-chapter-title'); if (inp) { inp.focus(); inp.select() } }, 40)
+      return node.id
     }
 
     /** 展开某个章节的所有祖先（键盘切换章节时保证目标行可见）。 */
@@ -3493,7 +3596,9 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
           if (!(await flushSave())) { status.textContent = '当前大纲尚未保存成功，请先处理保存问题'; status.className = 'wd-err-text'; okBtn.disabled = false; return }
           body.baseRevision = S.data.outlineRevision
           const r = await api(`/projects/${S.data.project.id}/outline/import`, { method: 'POST', body })
-          S.data.outline = r.chapters
+          // 层级上限：超过三级的部分拍平到第三层（不丢节点），拍平后的结构要再存一次
+          const clamped = clampOutlineDepth(r.chapters)
+          S.data.outline = clamped.nodes
           markOutlineSynced()
           if (typeof r.revision === 'number') S.data.outlineRevision = r.revision
           setSaveState('saved')
@@ -3502,8 +3607,11 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
             const flat = flatten(S.data.outline)
             S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
           }
+          if (clamped.flattened) scheduleSave()
           refreshChapterView()
-          toast(`已导入 ${r.imported} 个章节（标题按 # 层级生成）`)
+          toast(clamped.flattened
+            ? `已导入 ${r.imported} 个章节（标题按 # 层级生成）；其中 ${clamped.flattened} 个超过三级的章节已拍平到第三层`
+            : `已导入 ${r.imported} 个章节（标题按 # 层级生成）`)
         } catch (e) { status.textContent = e.message; status.className = 'wd-err-text'; okBtn.disabled = false }
       })
       showModal({
@@ -3540,6 +3648,9 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
     }
 
     function openSuggestPreview(chapters) {
+      // 层级上限：预览就按拍平后的结构显示，免得「看到的」和「应用的」不是同一棵树
+      const clamped = clampOutlineDepth(chapters)
+      const shown = clamped.nodes
       const renderTree = (nodes, depth = 0) => h('div', { style: { marginLeft: depth * 14 + 'px' } }, nodes.map(n =>
         h('div', { style: { padding: '3px 0' } },
           h('div', { style: { fontWeight: depth === 0 ? 600 : 500 } }, `${'· '.repeat(Math.min(depth, 2))}${n.title}`, n.targetWords ? h('span', { class: 'wd-badge', style: { marginLeft: '6px' } }, `目标 ${n.targetWords} 字`) : null),
@@ -3549,7 +3660,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       const modeSel = h('select', { class: 'wd-select' }, h('option', { value: 'replace' }, '替换现有大纲'), h('option', { value: 'append' }, '追加到现有大纲末尾'))
       const body = h('div', null,
         h('div', { class: 'wd-form-hint', style: { marginBottom: '6px' } }, '这是 AI 建议的大纲，尚未应用。确认后才会写入你的大纲：'),
-        h('div', { style: { border: '1px solid var(--wd-border-soft)', borderRadius: '8px', padding: '8px 10px', maxHeight: '46vh', overflow: 'auto' } }, renderTree(chapters)),
+        clamped.flattened ? h('div', { class: 'wd-form-hint', style: { marginBottom: '6px' } }, `其中 ${clamped.flattened} 个章节超过三级，应用时会拍平到第三层（章 / 节 / 小节），不会丢节点。`) : null,
+        h('div', { style: { border: '1px solid var(--wd-border-soft)', borderRadius: '8px', padding: '8px 10px', maxHeight: '46vh', overflow: 'auto' } }, renderTree(shown)),
         h('div', { class: 'wd-form-row', style: { marginTop: '10px' } }, h('label', null, '应用方式'), modeSel),
       )
       showModal({
@@ -3559,14 +3671,14 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         footer: [
           h('button', { class: 'wd-btn', onClick: () => closeModal() }, '放弃'),
           h('button', { class: 'wd-btn wd-btn-primary', onClick: () => {
-            const next = modeSel.value === 'append' ? [...S.data.outline, ...chapters] : chapters
+            const next = modeSel.value === 'append' ? [...S.data.outline, ...shown] : shown
             S.data.outline = next
             const flat = flatten(S.data.outline)
             if (!S.ui.selectedChapterId || !findChapter(S.data.outline, S.ui.selectedChapterId)) S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
             scheduleSave()
             closeModal(true)
             refreshChapterView()
-            toast('已应用 AI 大纲')
+            toast(clamped.flattened ? `已应用 AI 大纲（${clamped.flattened} 个超过三级的章节已拍平到第三层）` : '已应用 AI 大纲')
           } }, '应用为我的大纲'),
         ],
       })
@@ -5645,14 +5757,17 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 
     /* ───────────────────────── render: outline pane ───────────────────────── */
 
-    function renderOutlineTree(nodes, depth = 0) {
+    function renderOutlineTree(nodes, depth = 0, numMap = null) {
       const flatAll = flatten(S.data.outline)
+      const nums = numMap || numberingOf(S.data.outline)
       return h('div', { class: depth ? 'wd-node-children' : null }, (nodes || []).map(node => {
         const flatIdx = flatAll.findIndex(x => x.node.id === node.id)
         const words = countWords(node.draft)
         const active = S.ui.selectedChapterId === node.id
         const hasKids = node.children && node.children.length > 0
         const collapsed = !!S.ui.collapsed[node.id]
+        const num = nums.get(node.id)
+        const canAddChild = depth + 1 < OUTLINE_MAX_DEPTH
         const matCount = (node.noteIds?.length || 0) + (node.fileIds?.length || 0)
         // 一行计划表：几条笔记 / 几条计划 / 几段已写。扫大纲就知道哪一章还没排、哪一章排了没写。
         const planCount = Array.isArray(node.storyboard) ? node.storyboard.length : 0
@@ -5699,7 +5814,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
           h('span', { class: 'wd-node-grip', 'aria-hidden': 'true' }, ic('grip', 10)),
           caret,
           statusDot(node, 'wd-node-dot'),
-          h('span', { class: 'wd-node-title', title: node.title }, node.title || '未命名章节'),
+          num ? h('span', { class: 'wd-node-num', title: `第 ${num.number} ${levelName(depth)}` }, num.number) : null,
+          h('span', { class: 'wd-node-title', title: nodeTitle(node, depth) }, nodeTitle(node, depth)),
           h('span', { class: 'wd-node-words', title: matCount ? `已关联 ${matCount} 项材料` : '' }, words ? `${words}字` : (node.targetWords ? `/ ${node.targetWords}` : '')),
           h('button', {
             class: 'wd-iconbtn wd-node-more',
@@ -5709,7 +5825,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
               e.stopPropagation()
               openMenu(e.currentTarget, [
                 { icon: 'plus', label: '新建同级章节', hint: '⇧Enter', onClick: () => addSiblingChapter(node.id) },
-                { icon: 'plus', label: '新建子章节', onClick: () => addChapter(node.id) },
+                { icon: 'plus', label: canAddChild ? '新建子章节' : '新建子章节（已是第三级）', disabled: !canAddChild, onClick: () => addChapter(node.id) },
                 { divider: true },
                 { icon: 'check', label: node.done ? '取消定稿标记' : '标记为定稿', onClick: () => toggleChapterDone(node.id) },
                 { icon: 'up', label: '上移', hint: '⌥↑', disabled: flatIdx <= 0, onClick: () => moveChapter(node.id, -1) },
@@ -5721,7 +5837,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
           }, ic('more', 13)),
           metaText ? h('span', { class: 'wd-node-meta', title: `笔记 ${matCount} · 计划 ${planCount} 条 · 正文 ${paraCount} 段` }, metaText) : null,
         )
-        return h('div', null, row, hasKids && !collapsed ? renderOutlineTree(node.children, depth + 1) : null)
+        return h('div', null, row, hasKids && !collapsed ? renderOutlineTree(node.children, depth + 1, nums) : null)
       }))
     }
 
@@ -9158,7 +9274,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
     function boardColumns() {
       return flatten(S.data.outline || []).map(({ node, depth }) => ({
         key: node.id,
-        title: String(node.title || '').trim() || '未命名章节',
+        title: nodeTitle(node, depth || 0),
         node,
         depth: depth || 0,
       }))
@@ -9167,7 +9283,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
     function boardColTitle(key) {
       if (key === BOARD_NONE) return '未归类'
       const hit = findChapter(S.data.outline || [], key)
-      return hit ? (String(hit.node.title || '').trim() || '未命名章节') : '未归类'
+      return hit ? nodeTitle(hit.node, hit.depth) : '未归类'
     }
 
     /** 某一章挂着的笔记 id（按章节材料原样）。 */
@@ -9379,8 +9495,9 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
     /** 「移到…」：不靠拖拽也能换章节（键盘可达）。curKey = 它现在所在的章节（从右栏打开时为空）。 */
     function openBoardMoveMenu(anchor, n, curKey) {
       const cur = curKey && curKey !== BOARD_NONE ? curKey : null
+      const nums = numberingOf(S.data.outline || [])
       const items = boardColumns().map(col => ({
-        label: '　'.repeat(Math.max(0, col.depth || 0)) + col.title,
+        label: `${nums.get(col.key) ? nums.get(col.key).number + ' ' : ''}${col.title}`,
         icon: 'link',
         checked: col.key === cur,
         disabled: col.key === cur,
@@ -9672,24 +9789,55 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
     function boardOutlineCol() {
       const cols = boardColumns()
       const sel = orgChapterId()
+      const nums = numberingOf(S.data.outline || [])
       const list = h('div', { class: 'wd-org-chapters wd-scroll', 'data-scroll-key': 'org-outline' })
-      for (const col of cols) {
-        const count = boardColumnAll(col.key).length
-        const row = h('button', {
-          class: 'wd-org-ch' + (col.key === sel ? ' on' : ''),
-          type: 'button',
-          dataset: { chapterId: col.key },
-          style: col.depth ? { paddingLeft: `${10 + Math.min(col.depth, 4) * 12}px` } : null,
-          title: `${col.title}：${count} 条笔记。点一下看这一章；把笔记拖到这里 = 挂到这一章（从中栏拖来 = 从当前章改挂）`,
-          'aria-current': col.key === sel ? 'true' : null,
-          onClick: () => boardSelectChapter(col.key),
+      // 左栏是三级树（章 / 节 / 小节）：可折叠、带派生编号；折叠状态与写作页大纲栏共用 S.ui.collapsed
+      const rowOf = (node, depth) => {
+        const key = node.id
+        const count = boardColumnAll(key).length
+        const hasKids = !!(node.children && node.children.length)
+        const collapsed = !!S.ui.collapsed[key]
+        const num = nums.get(key)
+        const lvl = levelName(depth)
+        const row = h('div', {
+          class: 'wd-org-ch' + (key === sel ? ' on' : ''),
+          role: 'button',
+          tabindex: '0',
+          dataset: { chapterId: key },
+          style: { paddingLeft: `${10 + Math.min(depth, 4) * 12}px` },
+          title: `${num ? num.number + ' ' : ''}${nodeTitle(node, depth)}：${count} 条笔记。点一下看这一${lvl}；把笔记拖到这里 = 挂到这一${lvl}（从中栏拖来 = 从当前${lvl}改挂）`,
+          'aria-current': key === sel ? 'true' : null,
+          onClick: () => boardSelectChapter(key),
+          onKeydown: e => {
+            if (e.target !== row) return
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); boardSelectChapter(key) }
+          },
         },
-          h('span', { class: 'wd-org-ch-t' }, col.title),
+          h('button', {
+            class: 'wd-node-caret' + (hasKids ? '' : ' leaf'),
+            type: 'button',
+            title: collapsed ? '展开' : '折叠',
+            'aria-label': collapsed ? '展开' : '折叠',
+            onClick: e => {
+              e.stopPropagation()
+              S.ui.collapsed[key] = !collapsed
+              if (libListRefresh) libListRefresh()
+            },
+          }, ic(collapsed ? 'right' : 'down', 12)),
+          num ? h('span', { class: 'wd-org-ch-n' }, num.number) : null,
+          h('span', { class: 'wd-org-ch-t' }, nodeTitle(node, depth)),
           h('span', { class: 'wd-mat-count' }, String(count)),
         )
-        boardDropTarget(row, col.key)
-        list.appendChild(row)
+        boardDropTarget(row, key)
+        return row
       }
+      const walk = (nodes, depth) => {
+        for (const node of nodes || []) {
+          list.appendChild(rowOf(node, depth))
+          if (node.children && node.children.length && !S.ui.collapsed[node.id]) walk(node.children, depth + 1)
+        }
+      }
+      walk(S.data.outline || [], 0)
       if (cols.length) {
         // 「未归类」：投放目标（解除全部章节关联）；点一下 = 右栏只看未归类
         const noneCount = S.data.notes.filter(n => !usageOf('note', n.id).length).length
@@ -9710,21 +9858,50 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         boardDropTarget(noneRow, BOARD_NONE)
         list.appendChild(noneRow)
       }
+      // 计数按层级分：N 章 · N 节 · N 小节（超过三级的旧数据并入「小节」）
+      const levels = [0, 0, 0]
+      for (const col of cols) levels[Math.min(col.depth || 0, 2)]++
+      const countText = [`${levels[0]} 章`, levels[1] ? `${levels[1]} 节` : '', levels[2] ? `${levels[2]} 小节` : ''].filter(Boolean).join(' · ')
       const addBtn = h('button', {
         class: 'wd-board-addcol',
         type: 'button',
         title: '在大纲末尾新建一章',
         onClick: () => { try { addBtn.replaceWith(boardAddChapter()) } catch { addChapter(null) } },
       }, ic('plus', 13), '新建章节')
+      // 选中节点时给「新建同级 / 新建子级」；第三级禁用「子级」（最多三级大纲）
+      const selHit = sel ? findChapter(S.data.outline || [], sel) : null
+      const canChild = !!selHit && selHit.depth + 1 < OUTLINE_MAX_DEPTH
+      const selTitle = selHit ? nodeTitle(selHit.node, selHit.depth) : ''
+      const pickNew = id => {
+        if (!id) return
+        S.ui.boardChapterId = id
+        saveUiPrefs()
+        if (libListRefresh) libListRefresh()
+      }
+      const quickRow = selHit ? h('div', { class: 'wd-org-newrow' },
+        h('button', {
+          class: 'wd-linkbtn',
+          type: 'button',
+          title: `在「${selTitle}」后面新建同级`,
+          onClick: () => pickNew(addSiblingChapter(sel)),
+        }, `＋ 同级${levelName(selHit.depth)}`),
+        h('button', {
+          class: 'wd-linkbtn',
+          type: 'button',
+          disabled: !canChild,
+          title: canChild ? `在「${selTitle}」下面新建子级` : '最多三级大纲（章 / 节 / 小节）',
+          onClick: () => pickNew(addChapter(sel)),
+        }, '＋ 子级'),
+      ) : null
       return h('aside', { class: 'wd-org-outline', 'aria-label': '大纲' },
         h('header', { class: 'wd-org-head' },
           h('span', { class: 'wd-org-head-t' }, '大纲'),
-          h('span', { class: 'wd-mat-count' }, `${cols.length} 章`),
+          h('span', { class: 'wd-mat-count' }, countText),
           h('span', { class: 'grow' }),
         ),
         list,
         cols.length ? null : h('div', { class: 'wd-org-empty' }, '还没有章节。'),
-        cols.length ? h('div', { class: 'wd-org-foot' }, addBtn) : null,
+        cols.length ? h('div', { class: 'wd-org-foot' }, quickRow, addBtn) : null,
       )
     }
 

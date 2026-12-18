@@ -61,7 +61,7 @@
     function boardColumns() {
       return flatten(S.data.outline || []).map(({ node, depth }) => ({
         key: node.id,
-        title: String(node.title || '').trim() || '未命名章节',
+        title: nodeTitle(node, depth || 0),
         node,
         depth: depth || 0,
       }))
@@ -70,7 +70,7 @@
     function boardColTitle(key) {
       if (key === BOARD_NONE) return '未归类'
       const hit = findChapter(S.data.outline || [], key)
-      return hit ? (String(hit.node.title || '').trim() || '未命名章节') : '未归类'
+      return hit ? nodeTitle(hit.node, hit.depth) : '未归类'
     }
 
     /** 某一章挂着的笔记 id（按章节材料原样）。 */
@@ -282,8 +282,9 @@
     /** 「移到…」：不靠拖拽也能换章节（键盘可达）。curKey = 它现在所在的章节（从右栏打开时为空）。 */
     function openBoardMoveMenu(anchor, n, curKey) {
       const cur = curKey && curKey !== BOARD_NONE ? curKey : null
+      const nums = numberingOf(S.data.outline || [])
       const items = boardColumns().map(col => ({
-        label: '　'.repeat(Math.max(0, col.depth || 0)) + col.title,
+        label: `${nums.get(col.key) ? nums.get(col.key).number + ' ' : ''}${col.title}`,
         icon: 'link',
         checked: col.key === cur,
         disabled: col.key === cur,
@@ -575,24 +576,55 @@
     function boardOutlineCol() {
       const cols = boardColumns()
       const sel = orgChapterId()
+      const nums = numberingOf(S.data.outline || [])
       const list = h('div', { class: 'wd-org-chapters wd-scroll', 'data-scroll-key': 'org-outline' })
-      for (const col of cols) {
-        const count = boardColumnAll(col.key).length
-        const row = h('button', {
-          class: 'wd-org-ch' + (col.key === sel ? ' on' : ''),
-          type: 'button',
-          dataset: { chapterId: col.key },
-          style: col.depth ? { paddingLeft: `${10 + Math.min(col.depth, 4) * 12}px` } : null,
-          title: `${col.title}：${count} 条笔记。点一下看这一章；把笔记拖到这里 = 挂到这一章（从中栏拖来 = 从当前章改挂）`,
-          'aria-current': col.key === sel ? 'true' : null,
-          onClick: () => boardSelectChapter(col.key),
+      // 左栏是三级树（章 / 节 / 小节）：可折叠、带派生编号；折叠状态与写作页大纲栏共用 S.ui.collapsed
+      const rowOf = (node, depth) => {
+        const key = node.id
+        const count = boardColumnAll(key).length
+        const hasKids = !!(node.children && node.children.length)
+        const collapsed = !!S.ui.collapsed[key]
+        const num = nums.get(key)
+        const lvl = levelName(depth)
+        const row = h('div', {
+          class: 'wd-org-ch' + (key === sel ? ' on' : ''),
+          role: 'button',
+          tabindex: '0',
+          dataset: { chapterId: key },
+          style: { paddingLeft: `${10 + Math.min(depth, 4) * 12}px` },
+          title: `${num ? num.number + ' ' : ''}${nodeTitle(node, depth)}：${count} 条笔记。点一下看这一${lvl}；把笔记拖到这里 = 挂到这一${lvl}（从中栏拖来 = 从当前${lvl}改挂）`,
+          'aria-current': key === sel ? 'true' : null,
+          onClick: () => boardSelectChapter(key),
+          onKeydown: e => {
+            if (e.target !== row) return
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); boardSelectChapter(key) }
+          },
         },
-          h('span', { class: 'wd-org-ch-t' }, col.title),
+          h('button', {
+            class: 'wd-node-caret' + (hasKids ? '' : ' leaf'),
+            type: 'button',
+            title: collapsed ? '展开' : '折叠',
+            'aria-label': collapsed ? '展开' : '折叠',
+            onClick: e => {
+              e.stopPropagation()
+              S.ui.collapsed[key] = !collapsed
+              if (libListRefresh) libListRefresh()
+            },
+          }, ic(collapsed ? 'right' : 'down', 12)),
+          num ? h('span', { class: 'wd-org-ch-n' }, num.number) : null,
+          h('span', { class: 'wd-org-ch-t' }, nodeTitle(node, depth)),
           h('span', { class: 'wd-mat-count' }, String(count)),
         )
-        boardDropTarget(row, col.key)
-        list.appendChild(row)
+        boardDropTarget(row, key)
+        return row
       }
+      const walk = (nodes, depth) => {
+        for (const node of nodes || []) {
+          list.appendChild(rowOf(node, depth))
+          if (node.children && node.children.length && !S.ui.collapsed[node.id]) walk(node.children, depth + 1)
+        }
+      }
+      walk(S.data.outline || [], 0)
       if (cols.length) {
         // 「未归类」：投放目标（解除全部章节关联）；点一下 = 右栏只看未归类
         const noneCount = S.data.notes.filter(n => !usageOf('note', n.id).length).length
@@ -613,21 +645,50 @@
         boardDropTarget(noneRow, BOARD_NONE)
         list.appendChild(noneRow)
       }
+      // 计数按层级分：N 章 · N 节 · N 小节（超过三级的旧数据并入「小节」）
+      const levels = [0, 0, 0]
+      for (const col of cols) levels[Math.min(col.depth || 0, 2)]++
+      const countText = [`${levels[0]} 章`, levels[1] ? `${levels[1]} 节` : '', levels[2] ? `${levels[2]} 小节` : ''].filter(Boolean).join(' · ')
       const addBtn = h('button', {
         class: 'wd-board-addcol',
         type: 'button',
         title: '在大纲末尾新建一章',
         onClick: () => { try { addBtn.replaceWith(boardAddChapter()) } catch { addChapter(null) } },
       }, ic('plus', 13), '新建章节')
+      // 选中节点时给「新建同级 / 新建子级」；第三级禁用「子级」（最多三级大纲）
+      const selHit = sel ? findChapter(S.data.outline || [], sel) : null
+      const canChild = !!selHit && selHit.depth + 1 < OUTLINE_MAX_DEPTH
+      const selTitle = selHit ? nodeTitle(selHit.node, selHit.depth) : ''
+      const pickNew = id => {
+        if (!id) return
+        S.ui.boardChapterId = id
+        saveUiPrefs()
+        if (libListRefresh) libListRefresh()
+      }
+      const quickRow = selHit ? h('div', { class: 'wd-org-newrow' },
+        h('button', {
+          class: 'wd-linkbtn',
+          type: 'button',
+          title: `在「${selTitle}」后面新建同级`,
+          onClick: () => pickNew(addSiblingChapter(sel)),
+        }, `＋ 同级${levelName(selHit.depth)}`),
+        h('button', {
+          class: 'wd-linkbtn',
+          type: 'button',
+          disabled: !canChild,
+          title: canChild ? `在「${selTitle}」下面新建子级` : '最多三级大纲（章 / 节 / 小节）',
+          onClick: () => pickNew(addChapter(sel)),
+        }, '＋ 子级'),
+      ) : null
       return h('aside', { class: 'wd-org-outline', 'aria-label': '大纲' },
         h('header', { class: 'wd-org-head' },
           h('span', { class: 'wd-org-head-t' }, '大纲'),
-          h('span', { class: 'wd-mat-count' }, `${cols.length} 章`),
+          h('span', { class: 'wd-mat-count' }, countText),
           h('span', { class: 'grow' }),
         ),
         list,
         cols.length ? null : h('div', { class: 'wd-org-empty' }, '还没有章节。'),
-        cols.length ? h('div', { class: 'wd-org-foot' }, addBtn) : null,
+        cols.length ? h('div', { class: 'wd-org-foot' }, quickRow, addBtn) : null,
       )
     }
 

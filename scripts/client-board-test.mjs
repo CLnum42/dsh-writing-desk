@@ -911,6 +911,72 @@ function selectChapter(key) {
   S.ui.libDetail = null
 }
 
+/* ── 22) 左栏是三级树：派生编号、折叠、层级计数、按层级新建（设计稿 §5 / §8.1） ── */
+{
+  const node = (id, title, noteIds = [], children = []) => ({ id, title, requirement: '', targetWords: 0, draft: '', noteIds, fileIds: [], refKeys: [], storyboard: [], children })
+  S.data.outline = [
+    node('c1', '第一章', ['n1'], [node('c11', '研究背景', ['n2'], [node('c111', '', [])])]),
+    node('c2', '第二章', []),
+  ]
+  S.data.notes = JSON.parse(JSON.stringify(notes))
+  server.notes = JSON.parse(JSON.stringify(notes))
+  S.ui.mode = 'library'
+  S.ui.libTab = 'notes'
+  S.ui.noteView = 'board'
+  S.ui.libDetail = null
+  S.ui.boardChapterId = 'c1'
+  S.ui.boardHideUsed = false
+  S.ui.collapsed = {}
+  rebuild()
+  const rows = libRegion().querySelectorAll('.wd-org-ch')
+  check('左栏按树顺序列出三级 + 未归类', rows.map(r => r.getAttribute('data-chapter-id')).join(',') === 'c1,c11,c111,c2,none', rows.map(r => r.getAttribute('data-chapter-id')))
+  check('行内显示派生编号（1.1 / 1.1.1）', textOf(outlineRow('c11')).includes('1.1') && textOf(outlineRow('c111')).includes('1.1.1'), [textOf(outlineRow('c11')), textOf(outlineRow('c111'))])
+  check('空标题按层级显示占位名', textOf(outlineRow('c111')).includes('未命名小节'), textOf(outlineRow('c111')))
+  check('头部计数分「N 章 · N 节 · N 小节」', (() => {
+    const head = textOf(libRegion().querySelector('.wd-org-outline .wd-org-head'))
+    return head.includes('2 章') && head.includes('1 节') && head.includes('1 小节')
+  })(), textOf(libRegion().querySelector('.wd-org-outline .wd-org-head')))
+  check('每一行仍是投放目标（可拖入）', !!outlineRow('c11') && outlineRow('c11').getAttribute('data-chapter-id') === 'c11')
+
+  // 折叠 / 展开（与写作页大纲栏共用 S.ui.collapsed）
+  const caret = outlineRow('c11').querySelector('.wd-node-caret')
+  fire(caret, 'click', { target: caret })
+  rebuild()
+  check('折叠后子节点不再显示', !outlineRow('c111') && !!outlineRow('c11'), libRegion().querySelectorAll('.wd-org-ch').map(r => r.getAttribute('data-chapter-id')))
+  const caret2 = outlineRow('c11').querySelector('.wd-node-caret')
+  fire(caret2, 'click', { target: caret2 })
+  rebuild()
+  check('再点一次展开', !!outlineRow('c111'))
+
+  // 选中节点时给「新建同级 / 新建子级」；第三级禁用「子级」
+  selectChapter('c11')
+  rebuild()
+  const newRow = libRegion().querySelector('.wd-org-newrow')
+  check('选中节时出现「＋ 同级节 / ＋ 子级」', !!newRow && textOf(newRow).includes('＋ 同级节') && textOf(newRow).includes('＋ 子级'), newRow && textOf(newRow))
+  const childBtn = newRow && newRow.querySelectorAll('.wd-linkbtn')[1]
+  check('第二级可以建子级（按钮可用）', !!childBtn && childBtn.disabled === false, childBtn && childBtn.disabled)
+  selectChapter('c111')
+  rebuild()
+  const lv3 = libRegion().querySelector('.wd-org-newrow')
+  const lv3Btns = lv3 ? lv3.querySelectorAll('.wd-linkbtn') : []
+  check('第三级禁用「＋ 子级」并说明原因', lv3Btns.length === 2 && lv3Btns[1].disabled === true && String(lv3Btns[1].title || '').includes('最多三级大纲'), lv3Btns.map(b => ({ t: textOf(b), d: b.disabled, tip: b.title })))
+
+  // 点「＋ 同级」：在选中节点后新建同级，整理页跟着选中新节点
+  const siblingBtn = lv3Btns[0]
+  fire(siblingBtn, 'click', { target: siblingBtn })
+  await sleep(20)
+  const kids = S.data.outline[0].children[0].children
+  check('「＋ 同级」在选中节点后新建同级（标题按层级）', kids.length === 2 && kids[1].title === '新小节' && S.ui.boardChapterId === kids[1].id, { kids: kids.map(c => c.title), sel: S.ui.boardChapterId })
+  rebuild()
+  check('新建的节点出现在左栏并带编号', !!outlineRow(kids[1].id) && textOf(outlineRow(kids[1].id)).includes('1.1.2'), textOf(outlineRow(kids[1].id) || { textContent: '' }))
+
+  // 还原，避免影响后续（这里是最后一节，仍保持干净）
+  S.data.outline = JSON.parse(JSON.stringify(outline))
+  S.ui.boardChapterId = 'c1'
+  S.ui.collapsed = {}
+  rebuild()
+}
+
 client.closeAllModals()
 console.log(fails ? `\n${fails} / ${total} 项失败` : `\nboard ok（${total} 项）`)
 process.exit(fails ? 1 : 0)

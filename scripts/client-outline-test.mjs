@@ -23,6 +23,7 @@ const src = shared() + '\n' + read('02-dom.js') + '\n' + read('13-actions-outlin
     findChapter, flatten, newChapter, isDescendantOrSelf,
     addChapter, addSiblingChapter, moveChapter, moveChapterTo, deleteChapter,
     selectAdjacentChapter, toggleChapterDone,
+    OUTLINE_MAX_DEPTH, levelName, nodeTitle, numberingOf, subtreeHeight, clampOutlineDepth,
   }
 `
 
@@ -236,6 +237,61 @@ function check(name, cond, detail) {
   const on = S.data.outline[0].done === true
   api.toggleChapterDone('a')
   check('定稿标记：可标记并取消', on && !('done' in S.data.outline[0]), S.data.outline[0])
+}
+
+/* ── 三级大纲语义（设计稿 §8.1）：编号派生、层级名、层级上限、拍平 ── */
+{
+  const { api } = load()
+  check('层级上限是 3（章 / 节 / 小节）', api.OUTLINE_MAX_DEPTH === 3, api.OUTLINE_MAX_DEPTH)
+  check('层级名：0 章 / 1 节 / 2 小节，超过上限按小节', eq([0, 1, 2, 5].map(api.levelName), ['章', '节', '小节', '小节']), [0, 1, 2, 5].map(api.levelName))
+  check('空标题按层级给占位名', api.nodeTitle({ title: '' }, 0) === '未命名章' && api.nodeTitle({ title: '  ' }, 1) === '未命名节' && api.nodeTitle({ title: '引言' }, 2) === '引言', [api.nodeTitle({ title: '' }, 0), api.nodeTitle({ title: '  ' }, 1)])
+}
+{
+  const { api } = load()
+  const nums = api.numberingOf(tree())
+  check('派生编号：1 / 2 / 2.1 / 2.2 / 3', eq([nums.get('a').number, nums.get('b').number, nums.get('x').number, nums.get('y').number, nums.get('c').number], ['1', '2', '2.1', '2.2', '3']), [...nums.entries()].map(([k, v]) => [k, v.number]))
+  check('编号带层级深度', nums.get('x').depth === 1 && nums.get('a').depth === 0, { x: nums.get('x'), a: nums.get('a') })
+  const moved = [ch('b', [ch('x'), ch('y')]), ch('a'), ch('c')]
+  check('重排后编号自动重算（不落盘）', api.numberingOf(moved).get('a').number === '2', api.numberingOf(moved).get('a'))
+  check('子树高度：叶子 1、b（两个叶子）2', api.subtreeHeight(ch('a')) === 1 && api.subtreeHeight(ch('b', [ch('x'), ch('y')])) === 2, [api.subtreeHeight(ch('a')), api.subtreeHeight(ch('b', [ch('x'), ch('y')]))])
+}
+{
+  const { S, api, calls } = load()
+  S.data.outline = [ch('p', [ch('q', [ch('r')])])]
+  const before = JSON.stringify(S.data.outline)
+  const r = api.addChapter('r')
+  check('第三级下面不能再建子章节：拒绝且结构不变', r === null && JSON.stringify(S.data.outline) === before && calls.saves === 0, { r, same: JSON.stringify(S.data.outline) === before })
+  check('拒绝时给出层级上限提示', calls.toasts.some(t => /最多三级大纲/.test(t)), calls.toasts)
+  const id = api.addChapter('q')
+  const q = S.data.outline[0].children[0]
+  check('第二级下面可以建小节，标题按层级', !!id && q.children.length === 2 && q.children[1].title === '新小节', { id, kids: q.children.map(c => c.title) })
+  const sib = api.addSiblingChapter('r')
+  check('新建同级不加深层级，标题按层级', !!sib && S.data.outline[0].children[0].children.length === 3 && S.data.outline[0].children[0].children[2].title === '新小节', S.data.outline[0].children[0].children.map(c => c.title))
+  const top = api.addChapter(null)
+  check('顶层新建是章', !!top && S.data.outline[1].title === '新章', S.data.outline.map(c => c.title))
+}
+{
+  const { S, api, calls } = load()
+  S.data.outline = [ch('p', [ch('q', [ch('r')])]), ch('b', [ch('x'), ch('y')])]
+  const before = JSON.stringify(S.data.outline)
+  const r1 = api.moveChapterTo('b', 'r', 'inside')
+  check('拖拽超出三级：拒绝且结构不变', r1 === false && JSON.stringify(S.data.outline) === before && calls.toasts.some(t => /最多三级大纲/.test(t)), { r1, same: JSON.stringify(S.data.outline) === before, toasts: calls.toasts })
+  const r2 = api.moveChapterTo('x', 'q', 'inside')
+  check('叶子拖进第二级（落在第三级）允许', r2 === true && S.data.outline[0].children[0].children.map(c => c.id).join(',') === 'r,x' && S.data.outline[1].children.map(c => c.id).join(',') === 'y', { r2, kids: S.data.outline[0].children[0].children.map(c => c.id), b: S.data.outline[1].children.map(c => c.id) })
+  const r3 = api.moveChapterTo('p', 'r', 'before')
+  check('把带子章节的节点拖到第三级：拒绝', r3 === false, r3)
+}
+{
+  const { api } = load()
+  const deep = [ch('a', [ch('b', [ch('c', [ch('d')])])])]
+  const snapshot = JSON.stringify(deep)
+  const out = api.clampOutlineDepth(deep)
+  const flat = api.flatten(out.nodes)
+  check('拍平：超过三级的节点提到第三层、不丢节点', flat.length === 4 && flat.every(x => x.depth <= 2) && out.flattened === 1, { depths: flat.map(x => [x.node.id, x.depth]), flattened: out.flattened })
+  check('拍平后编号连续（1 / 1.1 / 1.1.1 / 1.1.2）', eq(api.numberingOf(out.nodes).get('d').number, '1.1.2'), [...api.numberingOf(out.nodes).entries()].map(([k, v]) => [k, v.number]))
+  check('拍平不修改输入', JSON.stringify(deep) === snapshot)
+  const ok = api.clampOutlineDepth(tree())
+  check('不超限的树拍平后不变', ok.flattened === 0 && eq(ok.nodes.map(n => n.id), ['a', 'b', 'c']) && eq(ok.nodes[1].children.map(n => n.id), ['x', 'y']), ok.nodes)
 }
 
 if (fails) {

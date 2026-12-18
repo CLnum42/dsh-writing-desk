@@ -534,7 +534,7 @@ if (cancelZotero.calls !== 1) throw new Error('aborted import should stop before
 if (impCancel.added !== 1) throw new Error('aborted import should keep what was fetched, added = ' + impCancel.added)
 console.log('import cancel ok, calls', cancelZotero.calls, 'added', impCancel.added)
 // 第 4 期：导出范围选择（纯函数）
-const { selectChapters } = await import('../src/outline.js')
+const { selectChapters, numberingOf, clampOutlineDepth, levelName, nodeTitle, OUTLINE_MAX_DEPTH } = await import('../src/outline.js')
 const selTree = [{ id: 'a', title: 'A', draft: 'x', children: [{ id: 'a1', title: 'A1', children: [{ id: 'a1x', title: 'A1x', children: [] }] }, { id: 'a2', title: 'A2', children: [] }] }, { id: 'b', title: 'B', children: [] }]
 if (selectChapters(selTree, null) !== null || selectChapters(selTree, []) !== null || selectChapters(selTree, ['']) !== null) throw new Error('selectChapters should return null for an empty scope')
 const selA = selectChapters(selTree, ['a'])
@@ -547,6 +547,24 @@ if (selB[0] === selTree[0].children[0] || selB[0].children[0] === selTree[0].chi
 const selNone = selectChapters(selTree, ['nope'])
 if (!Array.isArray(selNone) || selNone.length !== 0) throw new Error('selectChapters should return an empty array for unknown ids')
 console.log('selectChapters unit ok')
+
+// 三级大纲语义（纯函数，设计稿 §8.1）：编号派生、层级名、层级上限、拍平
+{
+  if (OUTLINE_MAX_DEPTH !== 3) throw new Error('OUTLINE_MAX_DEPTH should be 3')
+  if ([0, 1, 2, 4].map(levelName).join(',') !== '章,节,小节,小节') throw new Error('levelName mismatch')
+  if (nodeTitle({ title: '' }, 1) !== '未命名节') throw new Error('nodeTitle placeholder mismatch')
+  const tree = [{ id: 'a', title: 'A', children: [{ id: 'a1', title: 'A1', children: [{ id: 'a1x', title: 'A1x', children: [{ id: 'deep', title: 'D', children: [] }] }] }] }, { id: 'b', title: 'B', children: [] }]
+  const nums = numberingOf(tree)
+  if (nums.get('a').number !== '1' || nums.get('a1').number !== '1.1' || nums.get('a1x').number !== '1.1.1' || nums.get('deep').number !== '1.1.1.1' || nums.get('b').number !== '2') throw new Error('numberingOf mismatch')
+  const snapshot = JSON.stringify(tree)
+  const clamped = clampOutlineDepth(tree)
+  const flatIds = []
+  const walk = (nodes, depth) => { for (const n of nodes) { flatIds.push(n.id + '@' + depth); walk(n.children || [], depth + 1) } }
+  walk(clamped.nodes, 0)
+  if (clamped.flattened !== 1 || flatIds.join(',') !== 'a@0,a1@1,a1x@2,deep@2,b@0') throw new Error('clampOutlineDepth mismatch: ' + flatIds.join(',') + ' / ' + clamped.flattened)
+  if (JSON.stringify(tree) !== snapshot) throw new Error('clampOutlineDepth must not modify its input')
+  console.log('outline depth unit ok')
+}
 fs.rmSync(unitDir, { recursive: true, force: true })
 console.log('zotero import unit ok')
 
@@ -732,7 +750,7 @@ console.log('zotero import unit ok')
     chapter: { id: 'c1', title: '第一章', requirement: '交代背景', storyboard: [{ claim: '霍译本的处理策略' }] },
     notes: [{ title: '笔记一', content: '内容一', kind: 'file-block', source: { page: 2 } }],
   })
-  if (!built.system.includes('只输出 JSON') || !built.prompt.includes('【本章节】第一章') || !built.prompt.includes('【本章写作要求】交代背景') || !built.prompt.includes('1. 霍译本的处理策略') || !built.prompt.includes('- 第一章：交代背景') || !built.prompt.includes('[1] 笔记一（p.2，文件段落）')) throw new Error('排序提示词结构不符：' + built.prompt.slice(0, 400))
+  if (!built.system.includes('只输出 JSON') || !built.prompt.includes('【本章节】第一章') || !built.prompt.includes('【本章写作要求】交代背景') || !built.prompt.includes('1. 霍译本的处理策略') || !built.prompt.includes('- 1 第一章：交代背景') || !built.prompt.includes('[1] 笔记一（p.2，文件段落）')) throw new Error('排序提示词结构不符：' + built.prompt.slice(0, 400))
   const tr = sanitizeNoteRank({ ch1: { at: t0, reasons: { m1: ' 好  理由 ', gone: 'x' } }, none: { reasons: { m1: 'x' } }, ch_gone: { reasons: { m1: 'x' } } }, { chapterIds: ['ch1'], noteIds: ['m1'] })
   if (JSON.stringify(Object.keys(tr)) !== JSON.stringify(['ch1']) || tr.ch1.reasons.m1 !== '好 理由' || tr.ch1.reasons.gone) throw new Error('排序理由清洗不符：' + JSON.stringify(tr))
   fs.rmSync(p1deDir, { recursive: true, force: true })
