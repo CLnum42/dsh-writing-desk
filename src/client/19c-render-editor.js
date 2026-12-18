@@ -269,48 +269,6 @@
           )
         : null
 
-      // 空白章节：把段落板当前这张卡的主旨/内容作为写作提示摆在正文上方（只提示，不写入正文）。
-      const hintCards = storyboardOf(chapter)
-      let sbHint = null
-      if (!String(chapter.draft || '').trim() && hintCards.length) {
-        let hintIdx = hintCards.findIndex(c => !c.done)
-        if (hintIdx < 0) hintIdx = 0
-        const openHintCard = (card) => {
-          S.transient.sbPaneOpen = true
-          S.transient.sbPinnedChapterId = chapter.id
-          S.transient.sbCardId = card.id
-          refreshRegion('center')
-        }
-        const paintHint = () => {
-          sbHint.textContent = ''
-          const card = hintCards[Math.min(hintIdx, hintCards.length - 1)]
-          if (!card) return
-          const evN = Array.isArray(card.evidence) ? card.evidence.length : 0
-          const claim = String(card.claim || '').trim()
-          const note = String(card.note || '').trim()
-          sbHint.appendChild(h('div', { class: 'wd-sb-hint-head' },
-            h('span', { class: 'wd-sb-hint-badge' }, '段落板提示'),
-            hintCards.length > 1
-              ? h('span', { class: 'wd-sb-hint-pos' },
-                  h('button', { class: 'wd-sb-hint-nav', type: 'button', title: '上一张', 'aria-label': '上一张段落卡', onClick: () => { hintIdx = (hintIdx - 1 + hintCards.length) % hintCards.length; paintHint() } }, '‹'),
-                  `第 ${hintIdx + 1} / ${hintCards.length} 段`,
-                  h('button', { class: 'wd-sb-hint-nav', type: 'button', title: '下一张', 'aria-label': '下一张段落卡', onClick: () => { hintIdx = (hintIdx + 1) % hintCards.length; paintHint() } }, '›'),
-                )
-              : h('span', { class: 'wd-sb-hint-pos' }, '第 1 段'),
-            h('span', { class: 'grow' }),
-            h('button', { class: 'wd-sb-hint-edit', type: 'button', title: '在段落板中展开这张卡', onClick: () => openHintCard(card) }, '编辑这张卡'),
-          ))
-          sbHint.appendChild(h('div', { class: 'wd-sb-hint-claim' + (claim ? '' : ' is-empty') }, claim || '（还没写主旨）'))
-          sbHint.appendChild(h('div', { class: 'wd-sb-hint-note' + (note ? '' : ' is-empty') }, note || '（还没写内容）'))
-          sbHint.appendChild(h('div', { class: 'wd-sb-hint-foot' },
-            h('span', null, evN ? `材料 ${evN} 条` : '还没有挂材料'),
-            h('span', { class: 'wd-sb-hint-tip' }, '写正文时提示会自动收起，不会写入正文'),
-          ))
-        }
-        sbHint = h('div', { class: 'wd-sb-hint', 'aria-label': '段落板提示' })
-        paintHint()
-      }
-
       const draft = h('textarea', {
         class: 'wd-draft', placeholder: '在这里撰写本章正文（Markdown）…\n\n输入「[[」可搜索并插入文献引用。',
         'data-focus-key': 'draft', 'data-scroll-key': 'draft:' + chapter.id, spellcheck: 'false', 'aria-label': '本章正文（Markdown）',
@@ -325,7 +283,6 @@
         trackCaret()
         updateCitePicker(draft)
         if (emptyHint && emptyHint.parentNode) emptyHint.remove()
-        if (sbHint && sbHint.parentNode && draft.value.trim()) sbHint.remove()
       })
       const onSel = () => {
         const s = draft.selectionStart, e = draft.selectionEnd
@@ -407,7 +364,6 @@
             renderPreview(),
             sbOpen ? renderStoryboardBar(chapter) : null,
             emptyHint,
-            sbHint,
             h('div', { class: 'wd-draft-wrap' },
               h('div', { class: 'wd-draft-tools' },
                 reviseBtn,
