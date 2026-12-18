@@ -6885,7 +6885,7 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
           class: 'wd-sb-chip' + (c.done ? ' done' : '') + (active ? ' active' : ''),
           type: 'button',
           title: (c.claim || '（未写主旨）') + '｜点击展开编辑这张卡',
-          onClick: () => { S.transient.sbCardId = active ? null : c.id; refreshRegion('center') },
+          onClick: () => { S.transient.sbCardId = c.id; refreshRegion('center') },
         },
           h('span', { class: 'wd-sb-num' }, c.done ? '✓' : String(i + 1)),
           h('span', { class: 'wd-sb-claim' }, c.claim || '（未写主旨）'),
@@ -6893,7 +6893,8 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
         )
       })) : null
 
-      const idx = cards.findIndex(c => c.id === S.transient.sbCardId)
+      let idx = cards.findIndex(c => c.id === S.transient.sbCardId)
+      if (open && idx < 0 && cards.length) idx = 0
       const detail = open && idx >= 0
         ? renderStoryboardCard(chapter, cards[idx], idx, cards.length)
         : (open && !cards.length
