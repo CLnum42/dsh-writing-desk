@@ -259,7 +259,7 @@ const factorySrc = `
   ${body}
   return {
     S, h, ic, appendChildren,
-    buildLibraryInner, buildNoteOrganize, setNoteView, boardDrop, boardMove, boardFullOrder, boardColumns, boardColumnAll, orgChapterId, noteGist,
+    buildLibraryInner, buildNoteOrganize, boardDrop, boardMove, boardFullOrder, boardColumns, boardColumnAll, orgChapterId, noteGist,
     openPlanFromColumnModal, openBoardMoveMenu, closeAllModals, refreshRegion, openLibDetail,
     batchMergeSamePage, mergeGroupsForSelection, batchRank: boardRankColumn, undoRank: boardUndoRank,
     generateInsights: boardGenerateInsights, openInsightPreviewModal, undoInsights: boardUndoInsights,
@@ -366,7 +366,7 @@ function selectChapter(key) {
   check('右栏里已在本章的笔记带「在本章」标记', textOf(poolRow('n4')).includes('在本章') && textOf(poolRow('n2')).includes('已用于 1 章'), [textOf(poolRow('n4')), textOf(poolRow('n2'))])
   check('右栏行可拖动', poolRow('n3').getAttribute('draggable') === 'true')
   check('右栏不做批量勾选（行里没有勾选框，只有「只看未归类」一个开关）', libRegion().querySelectorAll('.wd-org-pool .wd-org-row input').length === 0 && libRegion().querySelectorAll('.wd-org-pool .wd-picker-check input').length === 1 && !!middleEl().querySelector('.wd-board-head input'), { rowCbs: libRegion().querySelectorAll('.wd-org-pool .wd-org-row input').length, toggles: libRegion().querySelectorAll('.wd-org-pool .wd-picker-check input').length })
-  check('导航里有「清单｜整理」开关且当前在整理', !!findByText(libRegion(), '.wd-seg-btn', '整理') && findByText(libRegion(), '.wd-seg-btn', '整理').classList.contains('on'))
+  check('清单 / 整理改由顶栏四段导航驱动（导航里不再有「清单｜整理」开关）', !findByText(libRegion(), '.wd-seg-btn', '整理') && !findByText(libRegion(), '.wd-seg-btn', '清单'))
   check('没有主题相关的入口', !findByText(libRegion(), '.wd-linkbtn', '管理主题') && !findByText(libRegion(), '.wd-btn', '打主题'))
   const c1 = card('n1')
   check('卡片带标题 / 摘录 / 来源 / 色块', textOf(c1).includes('访谈笔记') && textOf(c1).includes('霍克思是闵福德唯一的老师') && textOf(c1).includes('访谈闵福德') && textOf(c1).includes('p.12') && !!c1.querySelector('.wd-swatch'), textOf(c1))
@@ -723,7 +723,7 @@ function selectChapter(key) {
   const tabs = libRegion().querySelectorAll('.wd-lib-tab')
   check('资料库页签只剩「笔记」与次级「引用」，不再有「资料」页签', tabs.length === 2 && textOf(tabs[0]).startsWith('笔记') && textOf(tabs[1]).includes('引用') && !tabs.some(t => textOf(t).includes('资料')), tabs.map(textOf))
   check('「引用」是次级入口（带分隔线样式），计数是文献池条数', tabs[1].classList.contains('wd-lib-tab-ref') && textOf(tabs[1]).includes(String(S.data.refs.length)), textOf(tabs[1]))
-  check('笔记页保留「清单｜整理」切换与笔记计数', textOf(tabs[0]).includes(String(S.data.notes.length)) && !!findByText(libRegion(), '.wd-seg-btn', '整理'))
+  check('笔记页保留笔记计数，且不再有「清单｜整理」切换（改由顶栏四段驱动）', textOf(tabs[0]).includes(String(S.data.notes.length)) && !findByText(libRegion(), '.wd-seg-btn', '整理'))
 
   // 旧的「资料」页上那两个上传按钮不再作为主按钮出现在笔记工具条里
   check('笔记工具条里不再有「上传文件」「导入文件夹」主按钮（收进「更多」）', !findByText(libRegion(), '.wd-left-tools .wd-btn', '上传文件') && !findByText(libRegion(), '.wd-left-tools .wd-btn', '导入文件夹'))

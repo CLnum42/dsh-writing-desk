@@ -65,11 +65,11 @@
         reviseSelection(key === 'p' ? 'polish' : 'revise')
         return
       }
-      // ⌘1 / ⌘2：写作模式 / 资料库（改造方案 §4.9）。宿主如果占用了这两个键（例如切换会话），这里收不到事件。
-      const digit = e.code === 'Digit1' || key === '1' ? 1 : e.code === 'Digit2' || key === '2' ? 2 : 0
+      // ⌘1–⌘4：四段流程（① 资料库 / ② 整理 / ③ 整合 / ④ 正文，设计稿 §3）。宿主如果占用了这几个键（例如切换会话），这里收不到事件。
+      const digit = [1, 2, 3, 4].find(d => e.code === 'Digit' + d || key === String(d)) || 0
       if (mod && !e.altKey && !e.shiftKey && digit) {
         e.preventDefault()
-        setMode(digit === 1 ? 'write' : 'library')
+        setSeg(WORKFLOW_SEGS[digit - 1].key)
         return
       }
       // ⌘K 在 DSH 宿主里被「搜索会话」占用，文献选择改用 ⇧⌘K；⌘K 仍保留给不拦截它的宿主。
@@ -107,7 +107,7 @@
       ['⇧⌘S', '保存历史版本'],
       ['⌘E', '导出 Markdown'],
       ['⌘J', '为本章生成初稿'],
-      ['⌘1 / ⌘2', '写作模式 / 资料库'],
+      ['⌘1 – ⌘4', '① 资料库 / ② 整理 / ③ 整合 / ④ 正文'],
       ['⇧⌘K', '在光标处插入 [[ 并选择文献'],
       ['⌘B / ⇧⌘B', '展开 / 收起大纲栏、材料栏'],
       ['⌘\\', '专注模式'],
@@ -127,7 +127,7 @@
         title: '快捷键',
         width: 460,
         content: h('div', { class: 'wd-shortcut-list' },
-          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '快捷键只在焦点位于写作台内、且没有打开弹窗时生效。⌘K 被宿主「搜索会话」占用，插入文献请用 ⇧⌘K；⌘1 / ⌘2 如果被宿主占用（切换会话）不会生效，可改用顶栏的「写作 / 资料库」按钮。⌘B / ⇧⌘B 与 ⇧⌘P / ⇧⌘R 同理：被宿主拦截时改用界面上的按钮（大纲 / 材料栏的折叠按钮、选中文字后的浮动工具条）。'),
+          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '快捷键只在焦点位于写作台内、且没有打开弹窗时生效。⌘K 被宿主「搜索会话」占用，插入文献请用 ⇧⌘K；⌘1–⌘4 如果被宿主占用（切换会话）不会生效，可改用顶栏的四段导航按钮。⌘B / ⇧⌘B 与 ⇧⌘P / ⇧⌘R 同理：被宿主拦截时改用界面上的按钮（大纲 / 材料栏的折叠按钮、选中文字后的浮动工具条）。'),
           SHORTCUT_HELP.map(([k, label]) => h('div', { class: 'wd-shortcut-row' }, h('kbd', null, k), h('span', null, label)))),
         footer: [h('button', { class: 'wd-btn wd-btn-primary', onClick: () => closeModal() }, '知道了')],
       })

@@ -21,11 +21,10 @@
             class: 'wd-lib-tab' + (S.ui.libTab === 'notes' ? ' active' : ''),
             onClick: () => switchLibTab('notes'),
           }, '笔记', h('span', { class: 'wd-lib-count' }, String(S.data.notes.length))),
-          S.ui.libTab === 'notes' ? noteViewSwitch() : null,
           h('span', { class: 'grow' }),
           h('span', { class: 'wd-faint' }, board
-            ? '整理：左选章节 · 中看本节资料板 · 右拖入资料板。'
-            : '笔记是唯一的工作对象：导入 → 挑选 → 挂到章节；写作时在右侧「本节资料板」取用。'),
+            ? '② 整理：左选章节 · 中看本节资料板 · 右拖入资料板；双击章节去 ③ 整合。'
+            : '① 资料库：导入 → 挑选 → 挂到章节；写作时在右侧「本节资料板」取用。'),
           h('button', {
             class: 'wd-lib-tab wd-lib-tab-ref' + (S.ui.libTab === 'refs' ? ' active' : ''),
             title: '引用：项目文献池——Zotero 同步、本章可引范围、引用检查与导出参考文献。只做引用，不做整理。',
@@ -48,23 +47,6 @@
         { label: '同步 Zotero 改动…', icon: 'refresh', hint: '先看后更新', onClick: openZoteroSyncModal },
         { label: '全部导入 Zotero 批注', icon: 'book', hint: '不挑选', onClick: importZoteroNotes },
       ]
-    }
-
-    /** 笔记页的呈现方式：清单（列表）/ 整理（左大纲 · 中本章资料板 · 右全部笔记，见 19n-organize-board.js）。 */
-    function noteViewSwitch() {
-      const board = S.ui.noteView === 'board'
-      return h('div', { class: 'wd-seg wd-lib-viewseg', role: 'group', 'aria-label': '笔记呈现方式' },
-        h('button', { class: 'wd-seg-btn' + (board ? '' : ' on'), title: '清单：按文献 / 颜色分组的列表', onClick: () => setNoteView('list') }, ic('rows', 13), '清单'),
-        h('button', { class: 'wd-seg-btn' + (board ? ' on' : ''), title: '整理：左栏大纲、中栏本章资料板、右栏全部笔记；可拖动挂接、调序，再生成计划条目', onClick: () => setNoteView('board') }, ic('board', 13), '整理'),
-      )
-    }
-
-    function setNoteView(v) {
-      const next = v === 'board' ? 'board' : 'list'
-      if (S.ui.noteView === next) return
-      S.ui.noteView = next
-      saveUiPrefs()
-      refreshRegion('lib')
     }
 
     function libSelect(options, value, title, onChange) {
@@ -130,6 +112,7 @@
       if (k === 'image' && n.kind !== 'image-note') return false
       if (k === 'local' && (n.kind === 'zotero-note' || n.kind === 'zotero-annotation' || n.kind === 'file-block' || n.kind === 'image-note')) return false
       if (k === 'unused' && usageOf('note', n.id).length) return false
+      if (k === 'linked' && !usageOf('note', n.id).length) return false
       const cf = S.ui.noteColorFilter
       if (cf && noteColorKeyOf(n) !== cf) return false
       if (!q) return true
@@ -182,7 +165,7 @@
       if (S.ui.noteView === 'board') return buildNoteOrganize()
       boardResetHosts()
       const search = h('input', { class: 'wd-input', placeholder: '筛选笔记（标题 / 内容 / 标签）…', style: { flex: 1, minWidth: '110px' }, value: S.ui.noteFilter, 'data-focus-key': 'filter-notes' })
-      const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['zotero-annotation', 'Zotero 批注'], ['file', '文件段落'], ['image', '图片笔记'], ['local', '本地笔记'], ['unused', '未挂到章节']], S.ui.noteKindFilter, '按类型筛选', v => { S.ui.noteKindFilter = v; renderList() })
+      const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['zotero-annotation', 'Zotero 批注'], ['file', '文件段落'], ['image', '图片笔记'], ['local', '本地笔记'], ['unused', '未挂到章节'], ['linked', '已挂到章节']], S.ui.noteKindFilter, '按类型筛选', v => { S.ui.noteKindFilter = v; renderList(); paintTriad() })
       const sortSel = libSelect([['updated', '最近更新'], ['title', '标题'], ['page', '页码']], S.ui.noteSort, '排序', v => { S.ui.noteSort = v; renderList() })
       const groupSel = libSelect([['source', '按文献分组'], ['color', '按颜色分组'], ['none', '不分组']], S.ui.noteGroupBy === 'topic' ? 'source' : S.ui.noteGroupBy, '分组方式', v => { S.ui.noteGroupBy = v; S.ui.noteCollapsed = {}; renderList() })
       const colorHost = h('div', { class: 'wd-colorbar-host' })
@@ -211,9 +194,13 @@
       }
       libListRefresh = renderList
       libBarRefresh = updateBar
+      // inbox 三态（候选池 / 未归类 / 已挂章节）：点一下就按这一态过滤清单
+      const triad = renderInboxTriad(v => { S.ui.noteKindFilter = v; kindSel.value = v; renderList() })
+      const paintTriad = () => { const fresh = renderInboxTriad(v => { S.ui.noteKindFilter = v; kindSel.value = v; renderList() }); triad.replaceWith(fresh) }
       search.addEventListener('input', () => { S.ui.noteFilter = search.value; renderList() })
       renderList()
       return h('div', { class: 'wd-left-col' },
+        triad,
         h('div', { class: 'wd-left-tools' },
           search,
           kindSel,

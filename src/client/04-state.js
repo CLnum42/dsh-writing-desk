@@ -95,6 +95,7 @@
       cache: {
         fileText: {},             // fileId -> 提取出的文本（懒加载）
         noteFull: {},             // noteId -> 笔记全文（列表里只有 120 字预览）
+        candidateCount: null,     // 「挑选批注…」里还没采纳的候选数（候选池不落盘，打开面板时现算并写进这里；null = 还没算过）
       },
     }
 

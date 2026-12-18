@@ -129,6 +129,8 @@
           if (!st.scope) st.allItems = st.items
           st.fetchedAt = r.fetchedAt || ''
         }
+        // 候选池不落盘：把「还没采纳的候选数」记进缓存，顶栏与 inbox 三态直接读它（只在 Zotero 口径下算）
+        if (st.source !== 'file') S.cache.candidateCount = st.candidates.filter(c => !pickerImported(c)).length
         const alive = new Set(st.candidates.filter(c => !pickerImported(c)).map(c => c.key))
         st.sel = new Set([...st.sel].filter(k => alive.has(k)))
         if (!st.candidates.some(c => c.key === st.focusKey)) st.focusKey = null
@@ -156,6 +158,7 @@
         if (S.transient.notePicker !== st) return
         const picked = new Set(keys)
         for (const c of st.candidates) if (picked.has(c.key)) c.adopted = true
+        if (st.source !== 'file') S.cache.candidateCount = st.candidates.filter(c => !pickerImported(c)).length
         st.sel = new Set()
         try {
           S.data.notes = (await api(`/projects/${pid}/notes?summary=1`)).notes || S.data.notes

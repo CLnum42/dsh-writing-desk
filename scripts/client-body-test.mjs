@@ -438,9 +438,11 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
 
 /* ── 8) 顶栏入口 ── */
 {
-  const segs = host.querySelectorAll('.wd-seg-btn').map(textOf)
-  check('顶栏有「写作 / 资料库 / 正文」三段', segs.some(t => t.includes('写作')) && segs.some(t => t.includes('资料库')) && segs.some(t => t.includes('正文')), segs)
-  check('当前停在「正文」', host.querySelectorAll('.wd-seg-btn').find(b => textOf(b).includes('正文')).classList.contains('on'))
+  const segs = host.querySelectorAll('.wd-flowseg-btn').map(textOf)
+  check('顶栏是四段流程导航（① 资料库 → ② 整理 → ③ 整合 → ④ 正文）',
+    segs.length === 4 && segs[0].includes('资料库') && segs[1].includes('整理') && segs[2].includes('整合') && segs[3].includes('正文'), segs)
+  check('当前停在 ④ 正文', host.querySelectorAll('.wd-flowseg-btn')[3].classList.contains('on'))
+  check('段与段之间有箭头（流程方向）', host.querySelectorAll('.wd-flowseg-arrow').length === 3)
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient body ok（${total} 项）`)

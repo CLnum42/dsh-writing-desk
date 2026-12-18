@@ -238,13 +238,8 @@
       const savedot = h('span', { class: 'wd-savedot' + (S.transient.saveState === 'saving' ? ' saving' : S.transient.saveState === 'error' ? ' err' : '') }, h('i'), savedLbl)
       if (!S.data.project) savedot.style.display = 'none'
 
-      const modeSwitch = S.data.project
-        ? h('div', { class: 'wd-seg', role: 'tablist', title: '写作 / 资料库' },
-            h('button', { class: 'wd-seg-btn' + (S.ui.mode === 'write' ? ' on' : ''), role: 'tab', 'aria-selected': String(S.ui.mode === 'write'), onClick: () => setMode('write') }, ic('pen', 13), '写作'),
-            h('button', { class: 'wd-seg-btn' + (S.ui.mode === 'library' ? ' on' : ''), role: 'tab', 'aria-selected': String(S.ui.mode === 'library'), onClick: () => setMode('library') }, ic('book', 13), '资料库'),
-            h('button', { class: 'wd-seg-btn' + (S.ui.mode === 'body' ? ' on' : ''), role: 'tab', 'aria-selected': String(S.ui.mode === 'body'), title: '正文：各节草稿按大纲顺序连成一张连续纸面', onClick: () => setMode('body') }, ic('rows', 13), '正文'),
-          )
-        : null
+      // 四段流程导航（设计稿 §3）：① 资料库 → ② 整理 → ③ 整合 → ④ 正文，带派生待办计数
+      const modeSwitch = renderSegNav()
 
       const historyBtn = S.data.project
         ? h('button', { class: 'wd-btn wd-btn-sm', title: '历史版本（对比 / 恢复）', 'aria-haspopup': 'dialog', 'aria-expanded': String(!!S.ui.historyOpen), dataset: { historyBtn: '1' }, onClick: () => toggleHistory() }, ic('history', 14), '历史')

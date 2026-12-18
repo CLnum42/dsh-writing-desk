@@ -1347,6 +1347,18 @@ h3.wd-body-h { font-size: 1.06em; }
 .wd-body-stat-row:hover { background: var(--wd-bg3); }
 .wd-body-stat-w { flex: none; font-size: 11px; color: var(--wd-text3); font-variant-numeric: tabular-nums; }
 .wd-body-stat-s { flex: none; min-width: 3.4em; text-align: right; font-size: 11px; }
+
+/* —— 四段流程导航 + inbox 三态（设计稿 §3 / §4） —— */
+.wd-flowseg { gap: 2px; }
+.wd-flowseg-btn { display: inline-flex; align-items: center; gap: 5px; }
+.wd-flowseg-no { color: var(--wd-text3); font-size: 12px; }
+.wd-flowseg-btn.on .wd-flowseg-no { color: var(--wd-accent); }
+.wd-flowseg-arrow { flex: none; color: var(--wd-text3); font-size: 11px; padding: 0 1px; user-select: none; }
+.wd-flowseg-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--wd-bg3); color: var(--wd-text2); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.wd-flowseg-btn.on .wd-flowseg-badge { background: var(--wd-accent-soft); color: var(--wd-accent); }
+.wd-triad-host { flex: none; padding: 8px 12px 0; }
+.wd-triad { width: 100%; }
+.wd-triad-btn { flex: 1; justify-content: center; gap: 6px; }
 `
 
     /* ───────────────────────── DOM 工具 ───────────────────────── */
@@ -1645,6 +1657,7 @@ h3.wd-body-h { font-size: 1.06em; }
       cache: {
         fileText: {},             // fileId -> 提取出的文本（懒加载）
         noteFull: {},             // noteId -> 笔记全文（列表里只有 120 字预览）
+        candidateCount: null,     // 「挑选批注…」里还没采纳的候选数（候选池不落盘，打开面板时现算并写进这里；null = 还没算过）
       },
     }
 
@@ -5762,13 +5775,8 @@ h3.wd-body-h { font-size: 1.06em; }
       const savedot = h('span', { class: 'wd-savedot' + (S.transient.saveState === 'saving' ? ' saving' : S.transient.saveState === 'error' ? ' err' : '') }, h('i'), savedLbl)
       if (!S.data.project) savedot.style.display = 'none'
 
-      const modeSwitch = S.data.project
-        ? h('div', { class: 'wd-seg', role: 'tablist', title: '写作 / 资料库' },
-            h('button', { class: 'wd-seg-btn' + (S.ui.mode === 'write' ? ' on' : ''), role: 'tab', 'aria-selected': String(S.ui.mode === 'write'), onClick: () => setMode('write') }, ic('pen', 13), '写作'),
-            h('button', { class: 'wd-seg-btn' + (S.ui.mode === 'library' ? ' on' : ''), role: 'tab', 'aria-selected': String(S.ui.mode === 'library'), onClick: () => setMode('library') }, ic('book', 13), '资料库'),
-            h('button', { class: 'wd-seg-btn' + (S.ui.mode === 'body' ? ' on' : ''), role: 'tab', 'aria-selected': String(S.ui.mode === 'body'), title: '正文：各节草稿按大纲顺序连成一张连续纸面', onClick: () => setMode('body') }, ic('rows', 13), '正文'),
-          )
-        : null
+      // 四段流程导航（设计稿 §3）：① 资料库 → ② 整理 → ③ 整合 → ④ 正文，带派生待办计数
+      const modeSwitch = renderSegNav()
 
       const historyBtn = S.data.project
         ? h('button', { class: 'wd-btn wd-btn-sm', title: '历史版本（对比 / 恢复）', 'aria-haspopup': 'dialog', 'aria-expanded': String(!!S.ui.historyOpen), dataset: { historyBtn: '1' }, onClick: () => toggleHistory() }, ic('history', 14), '历史')
@@ -7060,11 +7068,10 @@ h3.wd-body-h { font-size: 1.06em; }
             class: 'wd-lib-tab' + (S.ui.libTab === 'notes' ? ' active' : ''),
             onClick: () => switchLibTab('notes'),
           }, '笔记', h('span', { class: 'wd-lib-count' }, String(S.data.notes.length))),
-          S.ui.libTab === 'notes' ? noteViewSwitch() : null,
           h('span', { class: 'grow' }),
           h('span', { class: 'wd-faint' }, board
-            ? '整理：左选章节 · 中看本节资料板 · 右拖入资料板。'
-            : '笔记是唯一的工作对象：导入 → 挑选 → 挂到章节；写作时在右侧「本节资料板」取用。'),
+            ? '② 整理：左选章节 · 中看本节资料板 · 右拖入资料板；双击章节去 ③ 整合。'
+            : '① 资料库：导入 → 挑选 → 挂到章节；写作时在右侧「本节资料板」取用。'),
           h('button', {
             class: 'wd-lib-tab wd-lib-tab-ref' + (S.ui.libTab === 'refs' ? ' active' : ''),
             title: '引用：项目文献池——Zotero 同步、本章可引范围、引用检查与导出参考文献。只做引用，不做整理。',
@@ -7087,23 +7094,6 @@ h3.wd-body-h { font-size: 1.06em; }
         { label: '同步 Zotero 改动…', icon: 'refresh', hint: '先看后更新', onClick: openZoteroSyncModal },
         { label: '全部导入 Zotero 批注', icon: 'book', hint: '不挑选', onClick: importZoteroNotes },
       ]
-    }
-
-    /** 笔记页的呈现方式：清单（列表）/ 整理（左大纲 · 中本章资料板 · 右全部笔记，见 19n-organize-board.js）。 */
-    function noteViewSwitch() {
-      const board = S.ui.noteView === 'board'
-      return h('div', { class: 'wd-seg wd-lib-viewseg', role: 'group', 'aria-label': '笔记呈现方式' },
-        h('button', { class: 'wd-seg-btn' + (board ? '' : ' on'), title: '清单：按文献 / 颜色分组的列表', onClick: () => setNoteView('list') }, ic('rows', 13), '清单'),
-        h('button', { class: 'wd-seg-btn' + (board ? ' on' : ''), title: '整理：左栏大纲、中栏本章资料板、右栏全部笔记；可拖动挂接、调序，再生成计划条目', onClick: () => setNoteView('board') }, ic('board', 13), '整理'),
-      )
-    }
-
-    function setNoteView(v) {
-      const next = v === 'board' ? 'board' : 'list'
-      if (S.ui.noteView === next) return
-      S.ui.noteView = next
-      saveUiPrefs()
-      refreshRegion('lib')
     }
 
     function libSelect(options, value, title, onChange) {
@@ -7169,6 +7159,7 @@ h3.wd-body-h { font-size: 1.06em; }
       if (k === 'image' && n.kind !== 'image-note') return false
       if (k === 'local' && (n.kind === 'zotero-note' || n.kind === 'zotero-annotation' || n.kind === 'file-block' || n.kind === 'image-note')) return false
       if (k === 'unused' && usageOf('note', n.id).length) return false
+      if (k === 'linked' && !usageOf('note', n.id).length) return false
       const cf = S.ui.noteColorFilter
       if (cf && noteColorKeyOf(n) !== cf) return false
       if (!q) return true
@@ -7221,7 +7212,7 @@ h3.wd-body-h { font-size: 1.06em; }
       if (S.ui.noteView === 'board') return buildNoteOrganize()
       boardResetHosts()
       const search = h('input', { class: 'wd-input', placeholder: '筛选笔记（标题 / 内容 / 标签）…', style: { flex: 1, minWidth: '110px' }, value: S.ui.noteFilter, 'data-focus-key': 'filter-notes' })
-      const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['zotero-annotation', 'Zotero 批注'], ['file', '文件段落'], ['image', '图片笔记'], ['local', '本地笔记'], ['unused', '未挂到章节']], S.ui.noteKindFilter, '按类型筛选', v => { S.ui.noteKindFilter = v; renderList() })
+      const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['zotero-annotation', 'Zotero 批注'], ['file', '文件段落'], ['image', '图片笔记'], ['local', '本地笔记'], ['unused', '未挂到章节'], ['linked', '已挂到章节']], S.ui.noteKindFilter, '按类型筛选', v => { S.ui.noteKindFilter = v; renderList(); paintTriad() })
       const sortSel = libSelect([['updated', '最近更新'], ['title', '标题'], ['page', '页码']], S.ui.noteSort, '排序', v => { S.ui.noteSort = v; renderList() })
       const groupSel = libSelect([['source', '按文献分组'], ['color', '按颜色分组'], ['none', '不分组']], S.ui.noteGroupBy === 'topic' ? 'source' : S.ui.noteGroupBy, '分组方式', v => { S.ui.noteGroupBy = v; S.ui.noteCollapsed = {}; renderList() })
       const colorHost = h('div', { class: 'wd-colorbar-host' })
@@ -7250,9 +7241,13 @@ h3.wd-body-h { font-size: 1.06em; }
       }
       libListRefresh = renderList
       libBarRefresh = updateBar
+      // inbox 三态（候选池 / 未归类 / 已挂章节）：点一下就按这一态过滤清单
+      const triad = renderInboxTriad(v => { S.ui.noteKindFilter = v; kindSel.value = v; renderList() })
+      const paintTriad = () => { const fresh = renderInboxTriad(v => { S.ui.noteKindFilter = v; kindSel.value = v; renderList() }); triad.replaceWith(fresh) }
       search.addEventListener('input', () => { S.ui.noteFilter = search.value; renderList() })
       renderList()
       return h('div', { class: 'wd-left-col' },
+        triad,
         h('div', { class: 'wd-left-tools' },
           search,
           kindSel,
@@ -9067,6 +9062,8 @@ h3.wd-body-h { font-size: 1.06em; }
           if (!st.scope) st.allItems = st.items
           st.fetchedAt = r.fetchedAt || ''
         }
+        // 候选池不落盘：把「还没采纳的候选数」记进缓存，顶栏与 inbox 三态直接读它（只在 Zotero 口径下算）
+        if (st.source !== 'file') S.cache.candidateCount = st.candidates.filter(c => !pickerImported(c)).length
         const alive = new Set(st.candidates.filter(c => !pickerImported(c)).map(c => c.key))
         st.sel = new Set([...st.sel].filter(k => alive.has(k)))
         if (!st.candidates.some(c => c.key === st.focusKey)) st.focusKey = null
@@ -9094,6 +9091,7 @@ h3.wd-body-h { font-size: 1.06em; }
         if (S.transient.notePicker !== st) return
         const picked = new Set(keys)
         for (const c of st.candidates) if (picked.has(c.key)) c.adopted = true
+        if (st.source !== 'file') S.cache.candidateCount = st.candidates.filter(c => !pickerImported(c)).length
         st.sel = new Set()
         try {
           S.data.notes = (await api(`/projects/${pid}/notes?summary=1`)).notes || S.data.notes
@@ -10654,7 +10652,7 @@ h3.wd-body-h { font-size: 1.06em; }
       const key = orgChapterId()
       const canDrop = !!key
       const search = h('input', { class: 'wd-input', placeholder: '筛选笔记（标题 / 内容 / 标签）…', value: S.ui.noteFilter, 'data-focus-key': 'filter-notes' })
-      const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['zotero-annotation', 'Zotero 批注'], ['file', '文件段落'], ['image', '图片笔记'], ['local', '本地笔记'], ['unused', '未挂到章节']], S.ui.noteKindFilter, '按类型筛选', v => { S.ui.noteKindFilter = v; boardPaintPool() })
+      const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['zotero-annotation', 'Zotero 批注'], ['file', '文件段落'], ['image', '图片笔记'], ['local', '本地笔记'], ['unused', '未挂到章节'], ['linked', '已挂到章节']], S.ui.noteKindFilter, '按类型筛选', v => { S.ui.noteKindFilter = v; boardPaintPool() })
       const sortSel = libSelect([['updated', '最近更新'], ['title', '标题'], ['page', '页码']], S.ui.noteSort, '排序', v => { S.ui.noteSort = v; boardPaintPool() })
       const colorHost = h('div', { class: 'wd-colorbar-host' })
       const countEl = h('span', { class: 'wd-mat-count' })
@@ -12111,6 +12109,151 @@ h3.wd-body-h { font-size: 1.06em; }
       for (const x of bodyFlat()) if (bodyMounted.has(x.node.id)) refreshPaperMirror(x.node.id)
     }
 
+    /* ───────────────────────── 四段流程导航（设计稿 §3）+ inbox 三态（§4） ─────────────────────────
+     *
+     * 四段之间不做门禁：只做提示与计数，全部派生、不落盘。
+     * 段位本身也是派生的——由既有的 S.ui.mode + S.ui.noteView 推出来，不新增第四个状态字段：
+     *   ① 资料库 = library + 清单      ② 整理 = library + 整理
+     *   ③ 整合   = write（看着笔记写本节草稿）   ④ 正文 = body（连续纸面）
+     */
+
+    const WORKFLOW_SEGS = [
+      { key: 'inbox', no: '①', label: '资料库', hint: '笔记 inbox：候选池 → 未归类 → 已挂章节' },
+      { key: 'organize', no: '②', label: '整理', hint: '三级大纲树 + 本节资料板 + 生成核心观点' },
+      { key: 'draft', no: '③', label: '整合', hint: '看着本节的笔记写这一节的草稿' },
+      { key: 'body', no: '④', label: '正文', hint: '各节草稿按大纲顺序连成连续正文' },
+    ]
+
+    /** 当前停在第几段（由既有状态派生，所以旧偏好、旧入口都不用迁移）。 */
+    function currentSeg() {
+      if (S.ui.mode === 'body') return 'body'
+      if (S.ui.mode === 'write') return 'draft'
+      return S.ui.noteView === 'board' ? 'organize' : 'inbox'
+    }
+
+    function segTarget(seg) {
+      if (seg === 'inbox') return { mode: 'library', libTab: 'notes', noteView: 'list' }
+      if (seg === 'organize') return { mode: 'library', libTab: 'notes', noteView: 'board' }
+      if (seg === 'draft') return { mode: 'write' }
+      if (seg === 'body') return { mode: 'body' }
+      return null
+    }
+
+    /** 切到第几段：等价于「设好 mode / libTab / noteView 再整页重绘」，四段之间不设门禁。 */
+    function setSeg(seg) {
+      const target = segTarget(seg)
+      if (!target || currentSeg() === seg) return
+      S.transient.peek = null
+      // 离开资料库前把右栏未保存的笔记草稿存掉
+      if (S.ui.mode === 'library') flushLibDetailNote()
+      const wasLib = S.ui.mode === 'library'
+      const willLib = target.mode === 'library'
+      S.ui.mode = target.mode
+      if (target.libTab) S.ui.libTab = target.libTab
+      if (target.noteView) S.ui.noteView = target.noteView
+      // 跨出 / 跨进资料库：换一套三栏，浮层与预览都按新视图重算
+      if (wasLib !== willLib) {
+        S.transient.sel = null
+        S.transient.preview = null
+        closeCitePicker()
+        closeSelToolbar()
+      }
+      saveUiPrefs()
+      render()
+    }
+
+    /* —— 待办计数（全部派生） —— */
+
+    /** 叶子节点（没有子节点的那些）——「待写 / 草稿」只数叶子，章自己不写正文。 */
+    function outlineLeaves() {
+      return flatten(S.data.outline || []).filter(x => !(x.node.children && x.node.children.length))
+    }
+
+    function inboxCounts() {
+      const notes = S.data.notes || []
+      let unclassified = 0
+      for (const n of notes) if (!usageOf('note', n.id).length) unclassified++
+      return {
+        candidate: S.cache.candidateCount == null ? null : S.cache.candidateCount,
+        unclassified,
+        linked: notes.length - unclassified,
+      }
+    }
+
+    function segCounts() {
+      const leaves = outlineLeaves()
+      const c = inboxCounts()
+      return {
+        candidate: c.candidate,
+        unclassified: c.unclassified,
+        linked: c.linked,
+        todo: leaves.filter(x => !String(x.node.draft || '').trim()).length,
+        drafting: leaves.filter(x => x.node.done !== true).length,
+        issues: clientIssues().total,
+      }
+    }
+
+    /* —— 顶栏：四段导航 —— */
+
+    function renderSegNav() {
+      if (!S.data.project) return null
+      const cur = currentSeg()
+      const c = segCounts()
+      const meta = {
+        inbox: { badge: c.unclassified, tip: `候选池 ${c.candidate == null ? '（打开「挑选批注…」后现算）' : c.candidate} · 未归类 ${c.unclassified} · 已挂章节 ${c.linked}` },
+        organize: { badge: c.unclassified, tip: `未归类 ${c.unclassified} 条笔记还没挂到任何节点` },
+        draft: { badge: c.todo, tip: `${c.todo} 节还没写` },
+        body: { badge: c.drafting, tip: `${c.drafting} 节还是草稿 · 引用问题 ${c.issues}` },
+      }
+      const btn = (s, i) => h('button', {
+        class: 'wd-seg-btn wd-flowseg-btn' + (cur === s.key ? ' on' : ''),
+        type: 'button',
+        role: 'tab',
+        'aria-selected': String(cur === s.key),
+        title: `${s.no} ${s.label}：${s.hint}\n${meta[s.key].tip}\n快捷键 ⌘${i + 1}`,
+        onClick: () => setSeg(s.key),
+      },
+        h('span', { class: 'wd-flowseg-no' }, s.no),
+        h('span', { class: 'wd-flowseg-label' }, s.label),
+        meta[s.key].badge ? h('span', { class: 'wd-flowseg-badge', 'aria-label': `${meta[s.key].badge} 项待办` }, String(meta[s.key].badge)) : null,
+      )
+      const kids = []
+      WORKFLOW_SEGS.forEach((s, i) => {
+        if (i) kids.push(h('span', { class: 'wd-flowseg-arrow', 'aria-hidden': 'true' }, '→'))
+        kids.push(btn(s, i))
+      })
+      return h('div', { class: 'wd-seg wd-flowseg', role: 'tablist', 'aria-label': '写作流程：资料库 → 整理 → 整合 → 正文' }, kids)
+    }
+
+    /* —— ① 资料库：inbox 三态分段 —— */
+
+    /**
+     * 清单视图顶部的三态分段（候选池 / 未归类 / 已挂章节）。
+     * onPick(kindFilter) 由调用方负责刷新清单；这里自己重绘分段本身，保证高亮跟上。
+     */
+    function renderInboxTriad(onPick) {
+      const host = h('div', { class: 'wd-triad-host' })
+      const paint = () => {
+        const c = inboxCounts()
+        const k = S.ui.noteKindFilter
+        const item = (label, n, tip, on, onClick) => h('button', {
+          class: 'wd-seg-btn wd-triad-btn' + (on ? ' on' : ''),
+          type: 'button',
+          title: tip,
+          'aria-pressed': String(!!on),
+          onClick,
+        }, h('span', { class: 'wd-triad-label' }, label), h('span', { class: 'wd-flowseg-badge' }, n == null ? '…' : String(n)))
+        host.innerHTML = ''
+        appendChildren(host, [h('div', { class: 'wd-seg wd-triad', role: 'group', 'aria-label': '笔记收件箱：候选池 / 未归类 / 已挂章节' },
+          item('候选池', c.candidate, '还没采纳的 Zotero 批注 / 文件切块（不落盘）：点一下打开「挑选批注…」，数量现算', false, () => openZoteroPicker()),
+          item('未归类', c.unclassified, '已采纳、没挂任何节点：点一下只看这些，再点一下取消', k === 'unused', () => { onPick(k === 'unused' ? 'all' : 'unused'); paint() }),
+          item('已挂章节', c.linked, '已挂到至少一个节点：点一下只看这些，再点一下取消', k === 'linked', () => { onPick(k === 'linked' ? 'all' : 'linked'); paint() }),
+        )])
+      }
+      paint()
+      return host
+    }
+
     /* ───────────────────────── render root ───────────────────────── */
 
     function captureFocus() {
@@ -12334,11 +12477,11 @@ h3.wd-body-h { font-size: 1.06em; }
         reviseSelection(key === 'p' ? 'polish' : 'revise')
         return
       }
-      // ⌘1 / ⌘2：写作模式 / 资料库（改造方案 §4.9）。宿主如果占用了这两个键（例如切换会话），这里收不到事件。
-      const digit = e.code === 'Digit1' || key === '1' ? 1 : e.code === 'Digit2' || key === '2' ? 2 : 0
+      // ⌘1–⌘4：四段流程（① 资料库 / ② 整理 / ③ 整合 / ④ 正文，设计稿 §3）。宿主如果占用了这几个键（例如切换会话），这里收不到事件。
+      const digit = [1, 2, 3, 4].find(d => e.code === 'Digit' + d || key === String(d)) || 0
       if (mod && !e.altKey && !e.shiftKey && digit) {
         e.preventDefault()
-        setMode(digit === 1 ? 'write' : 'library')
+        setSeg(WORKFLOW_SEGS[digit - 1].key)
         return
       }
       // ⌘K 在 DSH 宿主里被「搜索会话」占用，文献选择改用 ⇧⌘K；⌘K 仍保留给不拦截它的宿主。
@@ -12376,7 +12519,7 @@ h3.wd-body-h { font-size: 1.06em; }
       ['⇧⌘S', '保存历史版本'],
       ['⌘E', '导出 Markdown'],
       ['⌘J', '为本章生成初稿'],
-      ['⌘1 / ⌘2', '写作模式 / 资料库'],
+      ['⌘1 – ⌘4', '① 资料库 / ② 整理 / ③ 整合 / ④ 正文'],
       ['⇧⌘K', '在光标处插入 [[ 并选择文献'],
       ['⌘B / ⇧⌘B', '展开 / 收起大纲栏、材料栏'],
       ['⌘\\', '专注模式'],
@@ -12396,7 +12539,7 @@ h3.wd-body-h { font-size: 1.06em; }
         title: '快捷键',
         width: 460,
         content: h('div', { class: 'wd-shortcut-list' },
-          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '快捷键只在焦点位于写作台内、且没有打开弹窗时生效。⌘K 被宿主「搜索会话」占用，插入文献请用 ⇧⌘K；⌘1 / ⌘2 如果被宿主占用（切换会话）不会生效，可改用顶栏的「写作 / 资料库」按钮。⌘B / ⇧⌘B 与 ⇧⌘P / ⇧⌘R 同理：被宿主拦截时改用界面上的按钮（大纲 / 材料栏的折叠按钮、选中文字后的浮动工具条）。'),
+          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '快捷键只在焦点位于写作台内、且没有打开弹窗时生效。⌘K 被宿主「搜索会话」占用，插入文献请用 ⇧⌘K；⌘1–⌘4 如果被宿主占用（切换会话）不会生效，可改用顶栏的四段导航按钮。⌘B / ⇧⌘B 与 ⇧⌘P / ⇧⌘R 同理：被宿主拦截时改用界面上的按钮（大纲 / 材料栏的折叠按钮、选中文字后的浮动工具条）。'),
           SHORTCUT_HELP.map(([k, label]) => h('div', { class: 'wd-shortcut-row' }, h('kbd', null, k), h('span', null, label)))),
         footer: [h('button', { class: 'wd-btn wd-btn-primary', onClick: () => closeModal() }, '知道了')],
       })

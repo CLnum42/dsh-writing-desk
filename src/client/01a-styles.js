@@ -1029,4 +1029,16 @@ h3.wd-body-h { font-size: 1.06em; }
 .wd-body-stat-row:hover { background: var(--wd-bg3); }
 .wd-body-stat-w { flex: none; font-size: 11px; color: var(--wd-text3); font-variant-numeric: tabular-nums; }
 .wd-body-stat-s { flex: none; min-width: 3.4em; text-align: right; font-size: 11px; }
+
+/* —— 四段流程导航 + inbox 三态（设计稿 §3 / §4） —— */
+.wd-flowseg { gap: 2px; }
+.wd-flowseg-btn { display: inline-flex; align-items: center; gap: 5px; }
+.wd-flowseg-no { color: var(--wd-text3); font-size: 12px; }
+.wd-flowseg-btn.on .wd-flowseg-no { color: var(--wd-accent); }
+.wd-flowseg-arrow { flex: none; color: var(--wd-text3); font-size: 11px; padding: 0 1px; user-select: none; }
+.wd-flowseg-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--wd-bg3); color: var(--wd-text2); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.wd-flowseg-btn.on .wd-flowseg-badge { background: var(--wd-accent-soft); color: var(--wd-accent); }
+.wd-triad-host { flex: none; padding: 8px 12px 0; }
+.wd-triad { width: 100%; }
+.wd-triad-btn { flex: 1; justify-content: center; gap: 6px; }
 `
