@@ -19,10 +19,71 @@
       return 'sb_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7)
     }
 
+    function chapterHasDraft(chapter) {
+      return !!(chapter && String(chapter.draft || '').trim())
+    }
+
+    /** 切入某章时决定段落板初始展开：手动钉住优先；否则空章节展开（规划），有正文收起（写作）。 */
+    function syncSbPaneForChapter(chapter) {
+      const pinned = S.ui.sbPanePinned
+      if (pinned === true || pinned === false) { S.transient.sbPaneOpen = pinned; return }
+      S.transient.sbPaneOpen = !chapterHasDraft(chapter)
+    }
+
+    /** 手动切换：记住用户的选择（钉住）；未手动切换时按正文有无自动决定。 */
     function setSbPaneOpen(open) {
-      S.ui.sbPaneOpen = !!open
+      S.transient.sbPaneOpen = !!open
+      S.ui.sbPanePinned = !!open
       saveUiPrefs()
       refreshRegion('center')
+    }
+
+    /** 正文段落（按空行切分，返回 { start, end, text }，下标即卡片 anchor）。 */
+    function draftParagraphs(chapter) {
+      const text = String(chapter && chapter.draft || '')
+      const out = []
+      let pos = 0
+      for (const part of text.split(/\n\s*\n/)) {
+        const at = text.indexOf(part, pos)
+        const start = at < 0 ? pos : at
+        const end = start + part.length
+        pos = end
+        if (part.trim()) out.push({ start, end, text: part })
+      }
+      return out
+    }
+
+    /** 软锚点：把段落卡对应到正文里光标所在的那一段（不强制一一对应，可随时解除）。 */
+    function bindCardToCaret(chapter, card) {
+      const paras = draftParagraphs(chapter)
+      if (!paras.length) { toast('正文里还没有段落：先写一段，再回来关联'); return }
+      const ta = rootEl && rootEl.querySelector('.wd-draft')
+      let caret = ta ? ta.selectionStart : (S.transient.caret && S.transient.caret.chapterId === chapter.id ? S.transient.caret.start : null)
+      if (caret == null) caret = 0
+      let idx = paras.findIndex(p => caret >= p.start && caret <= p.end)
+      if (idx < 0) {
+        for (let k = paras.length - 1; k >= 0; k--) { if (paras[k].start <= caret) { idx = k; break } }
+      }
+      if (idx < 0) idx = 0
+      card.anchor = idx
+      scheduleSave()
+      refreshRegion('center')
+      toast(`已对应到正文第 ${idx + 1} 段（${paras[idx].text.trim().length} 字）`)
+    }
+
+    /** 从段落卡跳到正文对应段落（光标落到段首并滚到可视区）。 */
+    function focusDraftParagraph(chapter, idx) {
+      const paras = draftParagraphs(chapter)
+      const p = paras[idx]
+      if (!p) { toast(`正文里已没有第 ${idx + 1} 段（正文改动过，可重新关联）`); return }
+      const ta = rootEl && rootEl.querySelector('.wd-draft')
+      if (!ta) return
+      try {
+        ta.focus()
+        ta.setSelectionRange(p.start, p.start)
+        ta.scrollTop = Math.max(0, Math.round((p.start / Math.max(1, ta.value.length)) * ta.scrollHeight) - 30)
+      } catch { /* ignore */ }
+      S.transient.caret = { chapterId: chapter.id, start: p.start, end: p.start }
     }
 
     function addStoryboardCard(chapterId) {
@@ -31,8 +92,9 @@
       const list = ensureStoryboard(hit.node)
       const card = { id: newSbCardId(), claim: '', note: '', evidence: [] }
       list.push(card)
+      S.transient.sbCardId = card.id
       scheduleSave()
-      if (S.ui.sbPaneOpen === false) { S.ui.sbPaneOpen = true; saveUiPrefs() }
+      if (!S.transient.sbPaneOpen) { S.transient.sbPaneOpen = true; S.ui.sbPanePinned = true; saveUiPrefs() }
       refreshRegions(['center', 'materials'])
       setTimeout(() => {
         const el = rootEl && rootEl.querySelector(`[data-sb-card="${card.id}"] [data-sb-field="claim"]`)
@@ -199,9 +261,33 @@
       )
     }
 
-    /* —— 单张段落卡（左栏与窄窗口顶部条共用） —— */
+    /* —— 单张段落卡（默认折叠只露主旨；点开展开 主旨 / 内容 / 材料 / 正文对应） —— */
 
-    function renderStoryboardCard(chapter, card, i, total) {
+    function renderStoryboardCard(chapter, card, i, total, forceOpen) {
+      const isOpen = !!forceOpen || S.transient.sbCardId === card.id
+      const doneBtn = (cls) => h('button', { class: 'wd-iconbtn wd-sb-donebtn' + (card.done ? ' on' : '') + (cls ? ' ' + cls : ''), type: 'button', title: card.done ? '取消「已写」标记' : '标记这一段已经写进正文', 'aria-label': card.done ? '取消已写' : '标记已写', onClick: e => { e.stopPropagation(); toggleStoryboardDone(chapter.id, card.id) } }, ic('check', 12))
+
+      if (!isOpen) {
+        const claimText = String(card.claim || '').trim()
+        const evN = (card.evidence || []).length
+        const anchored = Number.isInteger(card.anchor) && card.anchor >= 0
+        return h('div', { class: 'wd-sb-card collapsed' + (card.done ? ' done' : ''), dataset: { sbCard: card.id } },
+          h('div', { class: 'wd-sb-cardrow' },
+            h('button', {
+              class: 'wd-sb-summary', type: 'button', 'aria-expanded': 'false',
+              title: (claimText || '（还没写主旨）') + '｜点击展开编辑这张卡',
+              onClick: () => { S.transient.sbCardId = card.id; refreshRegion('center') },
+            },
+              h('span', { class: 'wd-sb-num' }, card.done ? '✓' : String(i + 1)),
+              h('span', { class: 'wd-sb-summaryclaim' + (claimText ? '' : ' empty') }, claimText || '（还没写主旨）'),
+              anchored ? h('span', { class: 'wd-sb-anchorchip', title: `已对应正文第 ${card.anchor + 1} 段` }, '¶' + (card.anchor + 1)) : null,
+              evN ? h('span', { class: 'wd-sb-evcount', title: `材料 ${evN} 条` }, '材 ' + evN) : null,
+            ),
+            doneBtn(),
+          ),
+        )
+      }
+
       const claimArea = h('textarea', { class: 'wd-textarea wd-sb-claiminput', rows: 1, placeholder: '主旨：这一段用一句话说什么', 'data-sb-field': 'claim', 'aria-label': '本段主旨' })
       claimArea.value = card.claim || ''
       claimArea.addEventListener('input', () => { card.claim = claimArea.value; scheduleSave(); autoGrow(claimArea) })
@@ -219,17 +305,34 @@
       )
       bindEvidenceDrop(evzone, chapter.id, card.id)
 
-      return h('div', { class: 'wd-sb-card' + (card.done ? ' done' : ''), dataset: { sbCard: card.id } },
+      const anchored = Number.isInteger(card.anchor) && card.anchor >= 0
+      const par = anchored ? draftParagraphs(chapter)[card.anchor] : null
+      const anchorRow = h('div', { class: 'wd-sb-anchor' },
+        anchored
+          ? [
+              h('button', { class: 'wd-sb-anchorbtn', type: 'button', title: '跳到正文对应段落', onClick: () => focusDraftParagraph(chapter, card.anchor) },
+                '对应正文第 ' + (card.anchor + 1) + ' 段' + (par ? `（${par.text.trim().length} 字）` : '（正文里暂缺）')),
+              h('button', { class: 'wd-iconbtn', type: 'button', title: '解除与正文的对应', 'aria-label': '解除对应', onClick: () => { delete card.anchor; scheduleSave(); refreshRegion('center') } }, ic('close', 10)),
+            ]
+          : [
+              h('span', { class: 'wd-faint wd-sb-anchortip' }, '还没对应到正文'),
+              h('button', { class: 'wd-btn wd-btn-sm wd-sb-addbtn', type: 'button', title: '把这张卡对应到光标所在的那一段正文', onClick: () => bindCardToCaret(chapter, card) }, '关联光标所在段'),
+            ],
+      )
+
+      return h('div', { class: 'wd-sb-card open' + (card.done ? ' done' : ''), dataset: { sbCard: card.id } },
         h('div', { class: 'wd-sb-cardhead' },
           h('span', { class: 'wd-sb-num' }, card.done ? '✓' : String(i + 1)),
           h('span', { class: 'grow' }),
-          h('button', { class: 'wd-iconbtn wd-sb-donebtn' + (card.done ? ' on' : ''), type: 'button', title: card.done ? '取消「已写」标记' : '标记这一段已经写进正文', 'aria-label': card.done ? '取消已写' : '标记已写', onClick: () => toggleStoryboardDone(chapter.id, card.id) }, ic('check', 12)),
+          forceOpen ? null : h('button', { class: 'wd-iconbtn', type: 'button', title: '收起这张卡', 'aria-label': '收起卡片', onClick: () => { S.transient.sbCardId = null; refreshRegion('center') } }, ic('right', 12)),
+          doneBtn(),
           h('button', { class: 'wd-iconbtn', type: 'button', title: '上移一段', disabled: i === 0, 'aria-label': '上移', onClick: () => moveStoryboardCard(chapter.id, card.id, -1) }, ic('up', 12)),
           h('button', { class: 'wd-iconbtn', type: 'button', title: '下移一段', disabled: i === total - 1, 'aria-label': '下移', onClick: () => moveStoryboardCard(chapter.id, card.id, 1) }, ic('down', 12)),
           h('button', { class: 'wd-iconbtn', type: 'button', title: '删除这张段落卡', 'aria-label': '删除段落卡', onClick: () => removeStoryboardCard(chapter.id, card.id) }, ic('trash', 12)),
         ),
         claimArea,
         contentArea,
+        anchorRow,
         evzone,
       )
     }
@@ -287,7 +390,7 @@
       let idx = cards.findIndex(c => c.id === S.transient.sbCardId)
       if (open && idx < 0 && cards.length) idx = 0
       const detail = open && idx >= 0
-        ? renderStoryboardCard(chapter, cards[idx], idx, cards.length)
+        ? renderStoryboardCard(chapter, cards[idx], idx, cards.length, true)
         : (open && !cards.length
             ? h('div', { class: 'wd-sb-bar-empty' },
                 h('span', null, '这一节还没排段：每张卡是一段，写主旨、内容和材料。'),

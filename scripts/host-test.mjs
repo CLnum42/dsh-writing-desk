@@ -57,10 +57,11 @@ if (donePut.chapters[0].done !== true) throw new Error('done flag should survive
 const doneGet = await J('GET', `/projects/${pid}/outline`)
 if (doneGet.chapters[0].done !== true) throw new Error('done flag should persist')
 // —— 段落板（storyboard）：结构随大纲保存，字段被规整，依据去重 ——
-const sbPut = await J('PUT', `/projects/${pid}/outline`, { chapters: [{ ...donePut.chapters[0], storyboard: [{ id: 'sb1', role: 'claim', claim: '本节主张一句话', note: '提醒引访谈', evidence: [{ kind: 'note', id: n1.note.id }, { kind: 'note', id: n1.note.id }, { kind: 'bogus', id: 'x' }] }, { role: 'bogus' }] }, donePut.chapters[1]] })
+const sbPut = await J('PUT', `/projects/${pid}/outline`, { chapters: [{ ...donePut.chapters[0], storyboard: [{ id: 'sb1', role: 'claim', claim: '本节主张一句话', anchor: 2, note: '提醒引访谈', evidence: [{ kind: 'note', id: n1.note.id }, { kind: 'note', id: n1.note.id }, { kind: 'bogus', id: 'x' }] }, { role: 'bogus' }] }, donePut.chapters[1]] })
 const sb0 = sbPut.chapters[0].storyboard
 if (!Array.isArray(sb0) || sb0.length !== 2) throw new Error('storyboard cards should survive PUT /outline: ' + JSON.stringify(sb0))
 if (sb0[0].id !== 'sb1' || sb0[0].role !== 'claim' || sb0[0].claim !== '本节主张一句话' || sb0[0].note !== '提醒引访谈') throw new Error('storyboard card fields mismatch: ' + JSON.stringify(sb0[0]))
+if (sb0[0].anchor !== 2) throw new Error('storyboard card anchor should persist: ' + JSON.stringify(sb0[0]))
 if (sb0[0].evidence.length !== 1 || sb0[0].evidence[0].id !== n1.note.id) throw new Error('storyboard evidence should be deduped and sanitized: ' + JSON.stringify(sb0[0].evidence))
 if (sb0[1].role !== 'other' || !sb0[1].id) throw new Error('unknown storyboard role should fall back to other with an id: ' + JSON.stringify(sb0[1]))
 const summaryList = await J('GET', `/projects/${pid}/notes?summary=1`)

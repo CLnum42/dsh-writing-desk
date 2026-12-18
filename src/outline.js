@@ -33,6 +33,7 @@ function normalizeStoryboard(input) {
       claim: typeof raw.claim === 'string' ? raw.claim : '',
       note: typeof raw.note === 'string' ? raw.note : '',
       evidence,
+      ...(Number.isInteger(raw.anchor) && raw.anchor >= 0 ? { anchor: raw.anchor } : {}),
       ...(raw.done === true ? { done: true } : {}),
     })
   }

@@ -138,6 +138,7 @@
         S.ui.historyOpen = false
         S.transient.matPreview = null
         S.transient.peek = null
+        S.transient.sbPaneOpen = false
         S.transient.sbBarOpen = true
         S.transient.sbCardId = null
         S.ui.matOpen = { note: true, file: true, ref: true }
@@ -161,6 +162,7 @@
         resetLibDetail()
         S.transient.dragChapterId = null
         loadUiPrefs()
+        syncSbPaneForChapter(findChapter(S.data.outline, S.ui.selectedChapterId)?.node || null)
         render()
       } catch (e) {
         S.transient.loadingProject = false

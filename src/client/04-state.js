@@ -50,7 +50,7 @@
         helperOpen: false,        // 写作模式「写作设定 / AI 辅助」折叠区：默认收起，按项目记住
         dockNote: null,           // 停靠在右栏的笔记 id（边读边写）；null 时右栏显示「本章材料」
         rightWidth: 360,          // 右栏停靠阅读时的宽度（px，可拖动分隔条调整，按项目记住）
-        sbPaneOpen: true,         // 编辑区左栏「段落板」是否展开（窄窗口下收起为正文上方的段落条，同一开关，按项目记住）
+        sbPanePinned: null,       // 段落板开关：null 自动（空章节展开规划、有正文收起）| true 手动展开 | false 手动收起
       },
       transient: {
         ready: false,
@@ -59,6 +59,7 @@
         loadingProject: false,
         matPreview: null,         // { kind: 'note' | 'file' | 'ref', id }
         peek: null,               // 写作模式速读抽屉：{ kind: 'note', id, list: [noteId] }（只读查阅，不改稿）
+        sbPaneOpen: false,        // 当前章节段落板实际展开状态（按 sbPanePinned 或正文有无自动判定；切章时重算）
         sbBarOpen: true,          // 窄窗口段落条是否展开
         sbCardId: null,           // 正文视图里当前选中的段落卡 id（显示要点与依据详情）
         caret: null,              // { chapterId, start, end } 上次记录的光标位置

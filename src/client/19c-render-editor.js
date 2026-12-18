@@ -309,7 +309,7 @@
 
       const sbCards = storyboardOf(chapter)
       const sbDoneN = sbCards.filter(c => c.done).length
-      const sbOpen = S.ui.sbPaneOpen !== false
+      const sbOpen = S.transient.sbPaneOpen === true
       const sbToggle = h('button', {
         class: 'wd-btn wd-btn-sm' + (sbOpen ? ' wd-btn-primary' : ''),
         type: 'button', 'aria-pressed': String(sbOpen),
