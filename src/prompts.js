@@ -91,6 +91,11 @@ export function buildChapterPrompt({ project, chapters, chapterId, notes, files,
 
   const isContinue = mode === 'continue'
   const draftTail = isContinue ? clip(String(chapter.draft || '').trim().slice(-800), 800) : ''
+  const SB_ROLE_LABELS = { claim: '论点', reason: '理由', evidence: '证据', rebuttal: '回应与反驳', transition: '过渡', summary: '小结', other: '其他' }
+  const sbCards = Array.isArray(chapter.storyboard) ? chapter.storyboard.filter(c => c && (c.claim || c.note)) : []
+  const sbBlock = sbCards.length
+    ? sbCards.map((c, i) => `${i + 1}. [${SB_ROLE_LABELS[c.role] || '其他'}] ${c.claim || '（未写要点）'}${c.note ? `（提醒：${c.note}）` : ''}`).join('\n')
+    : ''
 
   const prompt = [
     `【项目名称】${project?.name || ''}`,
@@ -99,6 +104,7 @@ export function buildChapterPrompt({ project, chapters, chapterId, notes, files,
     instruction ? `【补充指示】${instruction}` : '',
     prevTail ? `【上一部分结尾（仅供衔接参考，勿重复）】\n${clip(prevTail, 500)}` : '',
     isContinue ? `【本章已写正文（结尾部分，仅供衔接，不要重复或改写）】\n${draftTail || '（本章暂无正文，请直接开始撰写）'}` : '',
+    sbBlock ? `【本节段落板（写作顺序，请按此段落结构组织正文）】\n${sbBlock}` : '',
     `【关联笔记与资料】\n${noteBlocks.length ? noteBlocks.join('\n\n') : '（无）'}`,
     `【可用文献】（[[cite:键]] 中「键」即下一行标注的文献键）\n${refBlock}`,
     isContinue

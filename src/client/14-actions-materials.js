@@ -25,6 +25,7 @@
       }
       e.dataTransfer.effectAllowed = 'copy'
       e.dataTransfer.setData('text/plain', text)
+      try { e.dataTransfer.setData('application/x-wd-material', JSON.stringify({ kind, id: kind === 'ref' ? it.key : it.id })) } catch { /* ignore */ }
     }
 
     function openLinksModal(kind) {

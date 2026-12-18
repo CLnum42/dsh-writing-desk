@@ -48,7 +48,7 @@
 
     function structureKey(nodes) {
       return JSON.stringify((Array.isArray(nodes) ? nodes : []).map(n => [
-        n.id, n.title, n.requirement, n.targetWords, n.noteIds || [], n.fileIds || [], n.refKeys || [], !!n.done, structureKey(n.children),
+        n.id, n.title, n.requirement, n.targetWords, n.noteIds || [], n.fileIds || [], n.refKeys || [], JSON.stringify(n.storyboard || []), !!n.done, structureKey(n.children),
       ]))
     }
 

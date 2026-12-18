@@ -58,6 +58,9 @@
         loadingProject: false,
         matPreview: null,         // { kind: 'note' | 'file' | 'ref', id }
         peek: null,               // 写作模式速读抽屉：{ kind: 'note', id, list: [noteId] }（只读查阅，不改稿）
+        sbView: 'draft',          // 章节编辑区视图：'draft' 正文 | 'board' 段落板（storyboard）
+        sbBarOpen: true,          // 正文视图里上方的段落条是否展开
+        sbCardId: null,           // 正文视图里当前选中的段落卡 id（显示要点与依据详情）
         caret: null,              // { chapterId, start, end } 上次记录的光标位置
         picker: null,             // 输入 [[ 时的引用选择器状态
         aiInstruction: '',        // 生成 / 续写 / 修订共用的内联指令

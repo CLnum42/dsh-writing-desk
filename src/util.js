@@ -76,6 +76,18 @@ export function stripOutlineField(chapters, field, targetId) {
         next[field] = next[field].filter(x => x !== targetId)
         changed = true
       }
+      const evKind = field === 'noteIds' ? 'note' : field === 'fileIds' ? 'file' : ''
+      if (evKind && Array.isArray(next.storyboard)) {
+        let sbChanged = false
+        const cards = next.storyboard.map(card => {
+          if (!card || typeof card !== 'object' || !Array.isArray(card.evidence)) return card
+          const kept = card.evidence.filter(e => !(e && e.kind === evKind && e.id === targetId))
+          if (kept.length === card.evidence.length) return card
+          sbChanged = true
+          return { ...card, evidence: kept }
+        })
+        if (sbChanged) { next.storyboard = cards; changed = true }
+      }
       if (Array.isArray(next.children)) next.children = walk(next.children)
       return next
     })

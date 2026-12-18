@@ -4,6 +4,41 @@ import { countWords, flattenOutline, findChapter, draftFingerprint } from './sha
 // 章节树的纯函数与客户端共用同一份实现（src/shared/outline-core.js），这里只做再导出，调用方不变。
 export { countWords, flattenOutline, findChapter, draftFingerprint }
 
+const STORYBOARD_ROLES = new Set(['claim', 'reason', 'evidence', 'rebuttal', 'transition', 'summary', 'other'])
+
+/** 段落板（storyboard）：每张卡是一段的写作计划——功能、一句话要点、提醒、挂为依据的笔记/资料。 */
+function normalizeStoryboard(input) {
+  if (!Array.isArray(input)) return []
+  const seen = new Set()
+  const cards = []
+  for (const raw of input) {
+    if (!raw || typeof raw !== 'object') continue
+    let id = typeof raw.id === 'string' && raw.id ? raw.id : ''
+    if (!id || seen.has(id)) id = genId('sb')
+    seen.add(id)
+    const evidence = []
+    const evSeen = new Set()
+    for (const e of Array.isArray(raw.evidence) ? raw.evidence : []) {
+      if (!e || typeof e !== 'object') continue
+      const kind = e.kind === 'note' ? 'note' : e.kind === 'file' ? 'file' : ''
+      if (!kind || typeof e.id !== 'string' || !e.id) continue
+      const k = kind + ':' + e.id
+      if (evSeen.has(k)) continue
+      evSeen.add(k)
+      evidence.push({ kind, id: e.id })
+    }
+    cards.push({
+      id,
+      role: STORYBOARD_ROLES.has(raw.role) ? raw.role : 'other',
+      claim: typeof raw.claim === 'string' ? raw.claim : '',
+      note: typeof raw.note === 'string' ? raw.note : '',
+      evidence,
+      ...(raw.done === true ? { done: true } : {}),
+    })
+  }
+  return cards
+}
+
 export function makeChapter(partial = {}) {
   return {
     id: typeof partial.id === 'string' && partial.id ? partial.id : genId('c'),
@@ -14,6 +49,7 @@ export function makeChapter(partial = {}) {
     noteIds: Array.isArray(partial.noteIds) ? partial.noteIds.filter(x => typeof x === 'string') : [],
     fileIds: Array.isArray(partial.fileIds) ? partial.fileIds.filter(x => typeof x === 'string') : [],
     refKeys: Array.isArray(partial.refKeys) ? partial.refKeys.filter(x => typeof x === 'string') : [],
+    storyboard: normalizeStoryboard(partial.storyboard),
     // 定稿标记：只在为 true 时写出，避免给旧数据平白增加字段
     ...(partial.done === true ? { done: true } : {}),
     children: Array.isArray(partial.children) ? partial.children.map(makeChapter) : [],

@@ -96,6 +96,7 @@
       const isNote = kind === 'note'
       const ch = currentChapterForLink()
       const noteList = ch ? (ch.noteIds || []).filter(x => S.data.notes.some(n => n.id === x)) : []
+      const usedIn = ch && (kind === 'note' || kind === 'file') ? storyboardCardRefs(ch, kind, id) : []
       return h('div', { class: 'wd-mat-item' + (expanded ? ' open' : '') },
         h('div', {
           class: 'wd-mat-row' + (isNote ? ' wd-mat-note' : ''), draggable: 'true',
@@ -105,7 +106,8 @@
           onDragstart: e => startMaterialDrag(e, kind, it),
         },
           h('div', { class: 't' }, title),
-          h('div', { class: 's' }, sub),
+          h('div', { class: 's' }, sub,
+            usedIn.length ? h('span', { class: 'wd-sb-used', title: '挂在段落板的这些段落卡上作为依据' }, usedIn.map(n => '段' + n).join(' ')) : null),
           preview ? h('div', { class: 'x' }, preview) : null,
           isNote ? h('button', { class: 'wd-iconbtn wd-mat-unlink', title: '从本章材料中移除', 'aria-label': '从本章材料中移除这条笔记', onClick: e => { e.stopPropagation(); unlinkMaterial('note', id) } }, ic('close', 11)) : null,
         ),
