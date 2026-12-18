@@ -2,11 +2,14 @@
 
 面向学术写作的 DSH 插件：把 Zotero 文献、笔记资料、章节大纲和 AI 初稿放在同一张桌面上。入口在左栏「写作台」。
 
+> **当前状态（2026-12-18）**：写作界面改版 P0–P3 与「笔记采纳与整理」P0–P3（主题层 / 挑选候选池 / 整理卡片墙 / 文件来源 / 回源 / Zotero 改动同步 / 退回候选池）均已落地。UI 与交互以 `docs/写作界面改版设计稿.md` 为准（含验收标准、实施记录与已知限制）；`docs/章节为中心改造方案.md` 是已实施的历史设计文档。设计稿里明确延后未做的只有两项：P1d 同页高亮合并、P1e AI 相关性排序。
+
 ## 功能
 
 - **项目 ↔ Zotero 集合一一对应**：新建项目时自动在 Zotero 根目录「写作项目」下建立同名子集合（可选包含子集合中的文献），也可绑定已有集合；插件只在新建项目时创建集合，不改动 Zotero 中的文献内容。
 - **文献池**：从 Zotero 集合（含子集合）同步条目，随时手动重新同步；文献详情可一键「在 Zotero 中打开」（`zotero://select/library/items/<key>`）。
-- **笔记**：新建 Markdown 笔记；从 Zotero 导入阅读批注/笔记（记录 PDF 附件 key，可「在 Zotero 中打开」定位到对应页与批注）。Zotero 来源的笔记在 Zotero 中打开；本地笔记写入 Markdown 后用系统默认应用打开。导入过程按文献逐条汇报进度，可随时取消（已抓到的批注照常入库）。
+- **笔记与候选池**：笔记分两层——**候选池**（Zotero 批注 / 独立笔记、上传的 Word / Markdown / 纯文本切块，只在挑选时现抓现切、不落盘）与**项目笔记**（采纳进来、可打主题）。资料库·笔记页可按「按文献 / 按主题 / 按颜色 / 不分组」查看，支持主题筛选、颜色筛选、关键词、批量打主题与「退回候选池」（Zotero / 文件来源笔记移出项目并解除章节关联，以后可重新采纳；本地笔记跳过并说明）。「挑选批注…」面板可按范围 / 颜色 / 类型 / 关键词筛选，整组或单条勾选、右侧预览，采纳时顺手打主题、已导入默认隐藏；文件来源（资料库·资料里「挑选笔记…」）支持 Word（.docx）批注与段落、Markdown、纯文本，候选带小节路径与「重点 / 加粗 / 引用」标记。应用内新建 Markdown 本地笔记；Zotero 来源的笔记可在 Zotero 中打开（批注带深链定位到页码与批注），本地笔记用系统默认应用打开；文件段落笔记可「回到原文」（只读原文弹窗里黄色高亮这一段并滚到视口）。「更多操作 → 同步 Zotero 改动…」先看后更新：对照 Zotero 现内容分「有改动 / 你手动改过（保留你的版本）/ 在 Zotero 里已找不到 / 一致」，只更新勾选的有改动项，手动改过的永不覆盖、已找不到的不自动删。旧的全量导入保留为菜单项（候选都已导入时置灰）。
+- **整理视图（卡片墙）**：资料库·笔记页「清单｜整理」切换；整理视图按主题分列（列 = 项目主题 + 「未归类」），列内拖拽调序（`project.topicOrder` 落盘）、跨列拖动改主主题、拖到「未归类」清空主题，列头可全选 / 改名 / 管理主题，末尾可内联新建主题；「提升为大纲骨架」把一列主题变成章节（新建章节 / 子章节 / 并入已有章节，可同时挂入该章材料），每条笔记生成一张段落卡。主题骨架可一键初始化（研究对象 / 研究方法 / 理论视角 / 文献综述 / 案例与数据 / 局限与展望）。
 - **本地资料与数据来源**：支持「上传文件」（可多选）和「导入文件夹」（保留相对路径）；支持 Word（.docx/.doc）、PDF、纯文本/Markdown、图片、音频、视频及常见 office/数据文件（单文件上限 1GB，流式上传）。图片/音频/视频/PDF 可内置预览（音频视频支持拖动进度），其他文件可「用默认应用打开」；Word/文本/PDF 自动提取文字（PDF 提取依赖本机 `pdftotext`，不可用时仅保留原文件），文字可用于导入章节大纲，关联章节的已提取资料与文件清单都会进入 AI 写作文本。
 - **章节大纲**：手动新增/调整多级章节，设置写作要求与目标字数，关联笔记/资料/可引文献；支持导入 Markdown 标题、上传的 Word 标题大纲（替换或追加），以及 AI 建议大纲（预览确认后写入）。
 - **AI 初稿**：按章节流式生成，先生成预览，确认后才写入草稿，不覆盖已有内容。
@@ -16,7 +19,7 @@
 - **本地存储与数据保护**：数据保存在 `~/.dsh/writing-desk`（可用环境变量 `WRITING_DESK_DATA_DIR` 覆盖）。项目内 `files.json` 只存资料元数据，提取文字放在 `filesText/<fid>.txt`（旧数据首次读取时自动迁移）；`outline.json` 只存章节结构（标题、写作要求、目标字数、关联材料、定稿标记、子章节），每章草稿单独存为 `chapters/<章节ID>.md`（旧格式首次读取时自动拆分，原文件备份为 `outline.json.pre-split-<时间戳>`；被删除或清空的草稿移入 `.trash/chapters`；章节文件缺失时告警并按空草稿处理，不阻塞打开项目）。`project.json` 带 `schemaVersion` 与 `outlineRevision`，大纲保存采用乐观锁，冲突返回 409 并提示刷新。JSON 损坏时会改名备份为 `*.corrupt-*` 并明确报错，不再静默当空数据。删除项目/资料/笔记采用软删除或备份：项目移至 `~/.dsh/writing-desk/trash/projects`，笔记与资料备份到项目内 `.trash/notes` 与 `.trash/files`（资料备份含原件、提取文字与 `meta.json`）。用默认应用打开本地笔记时，若检测到外部修改会先回读同步到 `notes.json` 再打开。
 - **回收站**：首页与项目顶栏都有「回收站」入口，按项目 / 笔记 / 资料分组展示已删除内容，可单项「恢复」或「清空回收站」。恢复项目会连同其笔记、资料、大纲与版本一并还原；恢复笔记/资料会回到原项目（恢复后需在章节中重新关联，原关联在删除时已清理）。
 - **长任务通知**：资料上传、全文初稿、Zotero 批注导入、导出都会在底部弹出带进度条的通知，可随时取消；上传进度与取消在资料库列表里也有内嵌显示。
-- **可访问性与窄窗口**：弹窗带焦点陷阱、`aria-modal`、标题关联与焦点归还，打开期间背景不可聚焦；下拉菜单与历史抽屉支持键盘操作（Esc / ↑↓ / Tab）；按钮有键盘焦点样式；面板宽度 ≤1120 自动收起材料面板、≤900 再收起大纲面板（自动收起不覆盖保存的偏好）。
+- **可访问性与宽度预算**：弹窗带焦点陷阱、`aria-modal`、标题关联与焦点归还，打开期间背景不可聚焦；下拉菜单与历史抽屉支持键盘操作（Esc / ↑↓ / Tab）；按钮有键盘焦点样式。宽度按「正文纸面优先」求解（`src/client/19i-pane-resize.js`，规则见设计稿 §2.2 v2）：纸面有正文时 ≥ 480px、规划态 ≥ 320px，不够时按「临时压窄两侧栏（材料→大纲，只到 230 / 200）→ 段落板降级为正文上方段落条 → 收材料栏 → 收大纲栏」自动让位，宽度回来后恢复偏好；自动收起只改运行时状态不写偏好，用户手动关掉的栏不会被预算重新打开。`data-narrow` 断点（<940 / <760）只做 CSS 收紧，不再自动收栏。大纲 / 材料 / 段落板宽度可拖拽、双击复位并写入 `panePrefs`。
 - **测试**：`WRITING_DESK_DISABLE_OPEN=1` 可禁用调用系统应用打开，`WRITING_DESK_DISABLE_PDFTOTEXT=1` 可禁用 PDF 文字提取。
 
 ## 依赖
@@ -40,7 +43,12 @@ node scripts/client-state-test.mjs                       # 客户端状态 S 的
 node scripts/client-save-queue-test.mjs                  # 保存队列：串行、防抖、失败重试、按章保存（只有草稿变了走 PUT /chapters/:id/draft）、409 冲突两条分支、切换项目
 node scripts/client-outline-test.mjs                     # 章节树定位 / 重排的纯 Node 回归测试
 node scripts/client-phase4-test.mjs                      # 导出范围、范围内引用检查、历史版本筛选 / 比对选择的纯 Node 回归测试
-WRITING_DESK_DISABLE_OPEN=1 node scripts/host-test.mjs   # 真实 Zotero MCP + 模拟 LLM 的 HTTP 全流程冒烟测试（含流式上传、Range、打开路由、范围导出、批注导入进度与取消、回收站恢复、快照去重与保留、写队列、草稿拆分与按章保存）
+node scripts/client-board-test.mjs                       # 整理视图（卡片墙）拖放 / 调序 / 隐藏已用 / 提升为大纲骨架
+node scripts/client-budget-test.mjs                      # 宽度预算 v2（压窄 → 段落条 → 收材料 → 收大纲）
+node scripts/client-source-locate-test.mjs               # 文件段落「回到原文」的文本定位与高亮
+node scripts/file-sources-test.mjs                       # Word / Markdown 切块候选与采纳
+node scripts/zotero-adopt-test.mjs                       # 主题规则、整理视图列顺序、Zotero 挑选采纳
+WRITING_DESK_DISABLE_OPEN=1 node scripts/host-test.mjs   # 真实 Zotero MCP + 模拟 LLM 的 HTTP 全流程冒烟测试（含流式上传、Range、打开路由、范围导出、批注挑选 / 采纳、主题与列顺序、文件来源候选与采纳、Zotero 改动检查 / 同步、回收站恢复、快照去重与保留、写队列、草稿拆分与按章保存）
 npm test                                                 # 构建后依次运行以上全部测试
 ```
 
@@ -49,7 +57,7 @@ npm test                                                 # 构建后依次运行
 - **仓库与分支**：远程 `https://github.com/CLnum42/dsh-writing-desk`（私有），主分支 `main`；改动完成并测试通过后提交推送。
 - **不要直接编辑 `client.js`**：它由 `src/shared/*.js` + `src/client/*.js` 生成；改客户端请改 `src/client/` 下对应模块，再运行 `node scripts/build-client.mjs`。
 - **客户端模块共用一个闭包**：`src/client/*.js` 拼接后同处一个函数作用域，模块级的 `const / let / function` 不要用全局对象的名字（`CSS`、`JSON`、`document`、`window`…），否则会遮蔽全局对象——曾因样式常量叫 `CSS` 遮蔽了 `CSS.escape`，导致导出弹窗勾选后刷新中断、摘要冻结。样式常量现名 `STYLE_SHEET`。
-- **面板偏好只记用户显式操作**：窄窗口的自动收起只改运行时状态，不写 localStorage；`saveUiPrefs()` 写的是 `panePrefs`（用户显式开关），所以切标签页、关引导条等任何保存都不会把自动收起固化。
+- **面板偏好只记用户显式操作**：窄窗口 / 宽度预算的自动收起只改运行时状态，不写 localStorage；`saveUiPrefs()` 写的是 `panePrefs`（用户显式开关与拖拽宽度），所以切标签页、关引导条等任何保存都不会把自动收起固化。界面偏好（`noteView` / `boardHideUsed` / `bodyFont` 等）按项目保存。
 - **后端模块边界**：`index.js` 只做装配；新接口加到 `src/api/` 对应领域模块，并在 `src/router.js` 路由表登记（第 4 列写调用约定：`json` 缺省 / `raw` / `stream` / `export`，`dispatch` 只按约定分支）；写项目数据一律走 `store.withProject(id, fn)` 串行队列并调用 `store` 的读写方法，不要绕过存储层直写 JSON——**读改写必须入队**，耗时的外部调用（LLM、Zotero、导出）放在队列外。
 - **服务端与客户端共用的纯函数放 `src/shared/`**（如 `outline-core.js` 的 `countWords` / `flattenOutline` / `findChapter`）：服务端 `import`，构建脚本拼进 `client.js`；不要在两边各写一份。
 - **客户端状态分四组**：`S.data`（服务端数据）/ `S.ui`（视图与偏好）/ `S.transient`（临时状态）/ `S.cache`（懒加载缓存）。新增字段必须放进其中一组并在这里登记，`scripts/client-state-test.mjs` 会检查：状态字面量与分组表一致、没有扁平的 `S.<字段>`、没有 `S[...]` 动态下标、没有访问不存在的字段。
@@ -67,9 +75,10 @@ npm test                                                 # 构建后依次运行
 - `src/router.js`：模块级路由表（方法、路径正则、处理器、调用约定）与统一分发/错误处理。
 - `src/trash.js`：回收站服务（备份、列表、恢复、清空）。
 - `src/api/`：按领域拆分的接口处理器——`shared.js`、`meta.js`（健康检查/项目/文献同步）、`notes.js`、`files.js`、`outline.js`（大纲/生成/修订）、`versions.js`（版本/引用校验/导出）、`trash.js`。
-- `src/store.js`（本地存储与项目级写队列；`outline.json` 只存结构、每章草稿在 `chapters/<id>.md`，读取时自动拆分旧格式并水合）、`src/util.js`、`src/http.js`、`src/config.js`（环境变量开关）、`src/sse.js`（SSE 样板：`openSse`）、`src/open.js`（Zotero/默认应用打开与本地笔记同步）、`src/zotero-sync.js`、`src/versions.js`（快照：内容未变则跳过、自动快照只留最近 20 个）、`src/zotero.js`（MCP 客户端）、`src/outline.js`、`src/files.js`（docx/txt 解析）、`src/citations.js`、`src/docx.js`（DOCX 生成）、`src/llm.js`、`src/prompts.js`。
+- `src/store.js`（本地存储与项目级写队列；`outline.json` 只存结构、每章草稿在 `chapters/<id>.md`，读取时自动拆分旧格式并水合）、`src/util.js`、`src/http.js`、`src/config.js`（环境变量开关）、`src/sse.js`（SSE 样板：`openSse`）、`src/open.js`（Zotero/默认应用打开与本地笔记同步）、`src/zotero-sync.js`（Zotero 抓取 / 候选 / 采纳 / 改动检查与同步）、`src/zotero-html.js`（Zotero 笔记 HTML → Markdown）、`src/topics.js`（主题与列顺序规则）、`src/file-sources.js`（Word / Markdown / 纯文本切块候选与采纳）、`src/versions.js`（快照：内容未变则跳过、自动快照只留最近 20 个）、`src/zotero.js`（MCP 客户端）、`src/outline.js`、`src/files.js`（docx/txt 解析）、`src/citations.js`、`src/docx.js`（DOCX 生成）、`src/llm.js`、`src/prompts.js`。
 - `src/shared/`：服务端与客户端共用的纯函数（`outline-core.js`：`countWords` / `flattenOutline` / `findChapter` / `draftFingerprint`）；服务端 `import`，构建脚本拼进 `client.js`。
-- `src/client/`：客户端模块源码（01-常量、01a-样式表、02-DOM 工具、04-状态、06-保存队列 … 18-回收站操作 … 22-插件入口）；`scripts/build-client.mjs` 按序号拼接 `src/shared/*.js` + `src/client/*.js` 为 `client.js`。请修改 `src/client/` 下的源文件后重新运行构建脚本，不要直接编辑生成的 `client.js`。
-- `scripts/`：`build-client.mjs`（拼接客户端模块）、`shared-source.mjs`（共用纯函数源码转换）与测试脚本——`host-test.mjs`（HTTP 全流程）、`client-state-test.mjs`（状态分组约束）、`client-save-queue-test.mjs`（保存队列）、`client-outline-test.mjs` 与 `client-phase4-test.mjs`（纯 Node 回归测试）。
+- `src/client/`：客户端模块源码（`01-常量`、`01a-样式表`、`04-状态`、`06-保存队列` … `19b-大纲` / `19c-编辑框` / `19d-材料` / `19e-资料库` / `19g-库详情` / `19h-段落板` / `19i-面板宽度与预算` / `19j-选区工具条` / `19k-AI 浮层` / `19l-纸面镜像` / `19m-Zotero 挑选` / `19n-整理卡片墙` / `19o-回到原文` / `19p-Zotero 改动同步` … `22-插件入口`）；`scripts/build-client.mjs` 按序号拼接 `src/shared/*.js` + `src/client/*.js` 为 `client.js`。请修改 `src/client/` 下的源文件后重新运行构建脚本，不要直接编辑生成的 `client.js`。
+- `scripts/`：`build-client.mjs`（拼接客户端模块）、`shared-source.mjs`（共用纯函数源码转换）与测试脚本（清单见「开发与测试」）；`repair-truncated-notes.mjs` 为一次性数据修复脚本。
+- `docs/`：`写作界面改版设计稿.md`（**当前 UI / 交互的唯一现行设计文档**，含写作界面改版 P0–P3 与笔记采纳与整理 P0–P3 的实施记录、验收标准与已知限制）；`章节为中心改造方案.md`（已实施的历史设计文档，分层模型与原则仍有效，呈现细节以设计稿为准）。
 - `client.js`：由 `src/client/*.js` 自动生成的浏览器入口（`window.__ModuleLoader__`），注册 `sidebar.panellist` 与 `main` 槽位。
 - `cordis.patch.yml`：向 profile 注入宿主插件行。
