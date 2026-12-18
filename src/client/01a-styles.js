@@ -852,5 +852,10 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-promote-row { display: flex; align-items: flex-start; gap: 6px; font-size: 12px; line-height: 1.5; color: var(--wd-text2); }
 .wd-promote-row .t { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .wd-bcard:focus-visible, .wd-board-addcol:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 1px; }
+/* AI 相关性排序：列头按钮的已排序态 + 卡片上的一句理由 */
+.wd-board-head .wd-board-ai.is-on { color: var(--wd-accent); }
+.wd-bcard-why { display: flex; align-items: flex-start; gap: 4px; margin-top: 4px; font-size: 11px; line-height: 1.45; color: var(--wd-text2); }
+.wd-bcard-why .wd-ic { flex: none; margin-top: 2px; color: var(--wd-accent); }
+.wd-bcard-why-t { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
 @media (prefers-reduced-motion: reduce) { .wd-bcard-acts { transition: none; } }
 `

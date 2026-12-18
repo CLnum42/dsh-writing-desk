@@ -113,6 +113,7 @@ function draftFingerprint(text) {
       down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
       right: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
       spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>',
+      merge: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="11" height="11" rx="2"/><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M8 11h4M11 8v4"/></svg>',
       note: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14v13l-4 4H5z"/><path d="M15 21v-4h4M8 9h8M8 13h5"/></svg>',
       file: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>',
       image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M5 17l4-4 3 3 3-4 4 5"/></svg>',
@@ -996,6 +997,11 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-promote-row { display: flex; align-items: flex-start; gap: 6px; font-size: 12px; line-height: 1.5; color: var(--wd-text2); }
 .wd-promote-row .t { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .wd-bcard:focus-visible, .wd-board-addcol:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 1px; }
+/* AI 相关性排序：列头按钮的已排序态 + 卡片上的一句理由 */
+.wd-board-head .wd-board-ai.is-on { color: var(--wd-accent); }
+.wd-bcard-why { display: flex; align-items: flex-start; gap: 4px; margin-top: 4px; font-size: 11px; line-height: 1.45; color: var(--wd-text2); }
+.wd-bcard-why .wd-ic { flex: none; margin-top: 2px; color: var(--wd-accent); }
+.wd-bcard-why-t { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
 @media (prefers-reduced-motion: reduce) { .wd-bcard-acts { transition: none; } }
 `
 
@@ -4007,6 +4013,96 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       else toast(`已把 ${r.done} 条笔记退回候选池${skip ? `（跳过 ${skip} 条本地笔记）` : ''}，可在「挑选批注…」里重新采纳`)
     }
 
+    /* ── P1d：同页高亮合并 ── */
+
+    /**
+     * 同页合并键：同一篇文献（itemKey）+ 同一附件 + 同一页的 Zotero 高亮批注；其余笔记返回 ''（不参与合并）。
+     * 与服务端 note-merge.js 的 mergeKeyOf 保持一致。
+     */
+    function noteMergeKeyOf(n) {
+      if (!n || n.kind !== 'zotero-annotation') return ''
+      const src = n.source || {}
+      if (src.kind !== 'zotero-annotation' || !src.itemKey) return ''
+      const page = src.page
+      if (page === null || page === undefined || page === '') return ''
+      return `${src.itemKey}::${src.attachmentKey || ''}::${page}`
+    }
+
+    /** 从一组笔记里挑出可合并的同页分组（每组 ≥2 条，按首次出现顺序）。 */
+    function mergeGroupsForNotes(notes) {
+      const groups = new Map()
+      for (const n of notes || []) {
+        const key = noteMergeKeyOf(n)
+        if (!key) continue
+        if (!groups.has(key)) groups.set(key, [])
+        groups.get(key).push(n)
+      }
+      return [...groups.values()].filter(g => g.length >= 2)
+    }
+
+    /** 当前选中的笔记里可合并的同页分组（批操作条用）。 */
+    function mergeGroupsForSelection() {
+      if (!S.data.notes || !S.transient.noteSel || !S.transient.noteSel.size) return []
+      const sel = S.transient.noteSel
+      return mergeGroupsForNotes(S.data.notes.filter(n => sel.has(n.id)))
+    }
+
+    /**
+     * 批量「合并同页」：把选中笔记里每一组「同一页 ≥2 条 Zotero 高亮批注」各合并成一条（保留最早的那条）。
+     * 其余笔记不动；确认框里逐组列出。合并后章节材料 / 段落卡引用由服务端改指保留的笔记。
+     */
+    async function batchMergeSamePage() {
+      if (!S.data.project) return
+      const ids = [...S.transient.noteSel]
+      if (!ids.length) return
+      const groups = mergeGroupsForNotes(ids.map(id => S.data.notes.find(n => n.id === id)).filter(Boolean))
+      if (!groups.length) { toast('选中的笔记里没有同一页的 2 条以上 Zotero 高亮批注', 'warn'); return }
+      const lines = groups.map(g => {
+        const src = g[0].source || {}
+        const page = src.page !== null && src.page !== undefined && src.page !== '' ? ` p.${src.page}` : ''
+        return `· ${materialGroupLabel('note', g[0])}${page}：${g.length} 条 → 1 条`
+      })
+      const ok = await confirmDialog({
+        title: '合并同页批注',
+        message: `把同一页的批注合并成一条笔记？\n\n${lines.join('\n')}\n\n合并后：正文按顺序拼接，标签与主题取并集；保留最早的那条笔记（章节材料、段落卡里的关联会自动跟过去），被合并的原笔记进回收站备份。合并后的笔记在「同步 Zotero 改动」里只对照、不会被自动覆盖。`,
+        confirmText: `合并 ${groups.length} 组`,
+      })
+      if (!ok) return
+      if (!(await flushSave())) { toast('当前大纲尚未保存成功，请先处理保存问题', 'err'); return }
+      try {
+        const r = await api(`/projects/${S.data.project.id}/notes/merge`, { method: 'POST', body: { noteIds: ids } })
+        const merged = (r && Array.isArray(r.merged)) ? r.merged : []
+        const removed = new Set()
+        const keepIds = new Set()
+        for (const m of merged) {
+          keepIds.add(m.keepId)
+          for (const id of m.removedIds || []) removed.add(id)
+        }
+        if (r && r.project) S.data.project = r.project
+        if (r && Array.isArray(r.chapters)) { S.data.outline = r.chapters; markOutlineSynced() }
+        if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
+        // 刷新笔记清单（合并后的笔记字段与顺序以服务端为准）
+        try {
+          const sum = await api(`/projects/${S.data.project.id}/notes?summary=1`)
+          if (sum && Array.isArray(sum.notes)) S.data.notes = sum.notes
+        } catch { /* 拉清单失败时保留旧清单，下次刷新会补齐 */ }
+        for (const id of [...removed, ...keepIds]) delete S.cache.noteFull[id]
+        S.transient.noteSel.clear()
+        if (S.transient.matPreview && (removed.has(S.transient.matPreview.id) || keepIds.has(S.transient.matPreview.id))) S.transient.matPreview = null
+        const d = S.ui.libDetail
+        if (d && d.kind === 'note' && (removed.has(d.id) || keepIds.has(d.id))) {
+          const m = merged.find(x => x.keepId === d.id || (x.removedIds || []).includes(d.id))
+          S.ui.libDetail = m ? { kind: 'note', id: m.keepId } : null
+          if (typeof resetLibDetail === 'function') resetLibDetail()
+        }
+        refreshChapterView()
+        const fromCount = merged.reduce((s, m) => s + (m.count || 0), 0)
+        toast(`已合并 ${merged.length} 组同页批注（${fromCount} 条 → ${merged.length} 条），原笔记已备份到回收站`)
+      } catch (e) {
+        toast('合并失败：' + (e && e.message ? e.message : String(e)), 'err')
+      }
+    }
+
 /* ───────────────────────── 速读抽屉：在写作窗口里查阅笔记（不关联、不改稿） ───────────────────────── */
 
     /*
@@ -6607,12 +6703,20 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       if (!sel.size) return null
       const label = kind === 'note' ? '笔记' : '资料'
       const poolCount = kind === 'note' ? [...sel].filter(id => noteHasSourcePool(S.data.notes.find(n => n.id === id))).length : 0
+      const mergeGroups = kind === 'note' ? mergeGroupsForSelection() : []
+      const mergeCount = mergeGroups.length
       const moreShown = kind === 'note' && noteShownIds.length > sel.size
       return h('div', { class: 'wd-batchbar' },
         h('span', { class: 'wd-batch-count' }, `已选 ${sel.size} 条${label}`),
         moreShown ? h('button', { class: 'wd-linkbtn', title: '把当前筛选 / 搜索结果里的笔记全部勾上', onClick: () => { for (const id of noteShownIds) sel.add(id); rebuild() } }, `全选当前 ${noteShownIds.length} 条`) : null,
         h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', title: '把选中的项目关联到章节（可多选章节）', onClick: () => openSendToChapterModal(kind) }, ic('link', 12), '发送到章节…'),
         kind === 'note' ? h('button', { class: 'wd-btn wd-btn-sm', title: '给选中的笔记打 / 取消主题（可多选）', onClick: () => openTopicAssignModal([...sel]) }, ic('tag', 12), '打主题…') : null,
+        kind === 'note' ? h('button', {
+          class: 'wd-btn wd-btn-sm',
+          disabled: !mergeCount,
+          title: mergeCount ? `把同一页的 Zotero 高亮批注合并成一条笔记（${mergeCount} 组：${mergeGroups.map(g => g.length).join(' + ')} 条）` : '选中的笔记里没有同一页的 2 条以上 Zotero 高亮批注',
+          onClick: () => batchMergeSamePage(),
+        }, ic('merge', 12), mergeCount ? `合并同页（${mergeCount} 组）` : '合并同页') : null,
         kind === 'note' ? h('button', {
           class: 'wd-btn wd-btn-sm',
           disabled: !poolCount,
@@ -9658,6 +9762,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
     let boardMarkEl = null             // 当前显示落点指示的元素
     let boardMarkCls = ''
     let boardColEls = new Map()        // 列键 -> { cb, ids }（当前卡片墙里的列头复选框）
+    let boardRankBusy = null           // 正在让 AI 排序的列键（排序中禁用该列按钮）
+    let boardRankUndo = null           // 最近一次 AI 排序前的状态：{ colKey, order: [...], rank: 旧理由|null }（供「撤销 AI 排序」）
 
     function boardErr(e) {
       return e && e.message ? e.message : String(e)
@@ -9891,6 +9997,88 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       setTimeout(() => { try { input.focus(); input.select() } catch { /* ignore */ } }, 30)
     }
 
+    /* —— P1e：AI 相关性排序（只排序并解释，不改主题、不改内容） —— */
+
+    function boardRankOf(key) {
+      const tr = S.data.project && S.data.project.topicRank
+      const v = tr && typeof tr === 'object' ? tr[key] : null
+      return v && typeof v === 'object' ? v : null
+    }
+
+    function boardRankReason(key, noteId) {
+      const r = boardRankOf(key)
+      return (r && r.reasons && r.reasons[noteId]) || ''
+    }
+
+    function boardRankWhen(iso) {
+      try {
+        const d = new Date(iso)
+        if (isNaN(d.getTime())) return ''
+        const pad = n => String(n).padStart(2, '0')
+        return `${d.getMonth() + 1}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+      } catch { return '' }
+    }
+
+    function openBoardRankConfirm(colKey, count) {
+      if (!S.data.project || boardRankBusy) return
+      if (!requireModel()) return
+      const title = boardColTitle(colKey)
+      confirmDialog({
+        title: 'AI 相关性排序',
+        message: `让 AI 按主题「${title}」和项目大纲，给这一列的 ${count} 条笔记排一个相关性顺序，并给每条一句理由。\n\n只调整这一列里的顺序和解释：不会改主题、不会改笔记内容、不会删笔记。排完仍可拖动调整，也可以点「撤销 AI 排序」恢复原来的顺序与理由。`,
+        confirmText: '开始排序',
+      }).then(ok => { if (ok) boardRankColumn(colKey) })
+    }
+
+    async function boardRankColumn(colKey) {
+      if (!S.data.project || boardRankBusy) return
+      if (!requireModel()) return
+      const pid = S.data.project.id
+      const prevIds = boardColumnAll(colKey).map(n => n.id)
+      const prevRank = boardRankOf(colKey)
+      boardRankBusy = colKey
+      if (libListRefresh) libListRefresh()
+      try {
+        const r = await api(`/projects/${pid}/notes/rank`, {
+          method: 'POST',
+          body: { column: colKey, provider: S.ui.model.provider, model: S.ui.model.model },
+        })
+        if (r && r.project) S.data.project = r.project
+        boardRankUndo = { colKey, order: prevIds, rank: prevRank }
+        const n = r && Array.isArray(r.order) ? r.order.length : 0
+        toast(`已按相关性重排「${boardColTitle(colKey)}」的 ${n} 条笔记（只调整了顺序，可继续拖动，或点「撤销 AI 排序」恢复）`)
+      } catch (e) {
+        toast('AI 排序失败：' + boardErr(e), 'err')
+      } finally {
+        boardRankBusy = null
+        if (libListRefresh) libListRefresh()
+      }
+    }
+
+    async function boardUndoRank() {
+      if (!boardRankUndo || !S.data.project || boardRankBusy) return
+      const { colKey, order, rank } = boardRankUndo
+      const pid = S.data.project.id
+      boardRankBusy = colKey
+      try {
+        // 只恢复这一列：排序期间新拖进这一列的笔记接在旧顺序后面；其他列不动
+        const curIds = boardColumnAll(colKey).map(n => n.id)
+        const restored = [...order.filter(id => curIds.includes(id)), ...curIds.filter(id => !order.includes(id))]
+        const nextOrder = { ...boardFullOrder(), [colKey]: restored }
+        const nextRank = { ...(S.data.project.topicRank || {}) }
+        if (rank) nextRank[colKey] = rank; else delete nextRank[colKey]
+        const r = await api(`/projects/${pid}`, { method: 'PATCH', body: { topicOrder: nextOrder, topicRank: nextRank } })
+        if (r && r.project) S.data.project = r.project
+        boardRankUndo = null
+        toast(`已撤销「${boardColTitle(colKey)}」的 AI 排序，恢复原来的顺序`)
+      } catch (e) {
+        toast('撤销失败：' + boardErr(e), 'err')
+      } finally {
+        boardRankBusy = null
+        if (libListRefresh) libListRefresh()
+      }
+    }
+
     /* —— 卡片 —— */
 
     function boardCard(n, colKey, siblingIds) {
@@ -9913,6 +10101,10 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
           h('button', { class: 'wd-bcard-title', type: 'button', title: n.title || '未命名笔记', onClick: () => openLibDetail('note', n.id) }, n.title || '未命名笔记'),
         ),
         h('div', { class: 'wd-bcard-x', title: '点击阅读 / 编辑', onClick: () => openLibDetail('note', n.id) }, noteGist(n, 90) || '（空笔记）'),
+        (() => {
+          const why = colKey === BOARD_NONE ? '' : boardRankReason(colKey, n.id)
+          return why ? h('div', { class: 'wd-bcard-why', title: 'AI 排序理由：' + why }, ic('spark', 10), h('span', { class: 'wd-bcard-why-t' }, why)) : null
+        })(),
         h('div', { class: 'wd-bcard-meta' },
           color ? colorSwatch(color, 9) : null,
           h('span', { class: 'wd-bcard-src', title: boardSourceLabel(n) }, boardSourceLabel(n)),
@@ -10043,6 +10235,25 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
             h('span', { class: 'wd-board-title', title: col.title }, col.title),
             h('span', { class: 'wd-mat-count' }, String(colNotes.length)),
             h('span', { class: 'grow' }),
+            col.topic ? (() => {
+              const busy = boardRankBusy === col.key
+              const ranked = boardRankOf(col.key)
+              const hasModel = !!(S.ui.model && S.ui.model.provider && S.ui.model.model)
+              const ttl = busy ? 'AI 正在排序…'
+                : colNotes.length < 2 ? '这一列至少要有 2 条笔记才能用 AI 排序'
+                : !hasModel ? 'AI 排序：请先在右上角选择一个模型'
+                : ranked ? `AI 已排序${boardRankWhen(ranked.at) ? `（${boardRankWhen(ranked.at)}）` : ''} · 点击重新按相关性排序（只排序并给理由，不改主题）`
+                : 'AI 排序：按主题和大纲给这一列排相关性顺序并给理由（只排序，不改主题）'
+              return h('button', {
+                class: 'wd-iconbtn wd-board-ai' + (ranked ? ' is-on' : ''),
+                type: 'button',
+                title: ttl,
+                'aria-label': 'AI 相关性排序',
+                'aria-pressed': ranked ? 'true' : 'false',
+                disabled: busy || colNotes.length < 2,
+                onClick: () => openBoardRankConfirm(col.key, colNotes.length),
+              }, ic('spark', 13))
+            })() : null,
             h('button', {
               class: 'wd-iconbtn',
               type: 'button',
@@ -10096,7 +10307,10 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       })
       return h('div', { class: 'wd-board-wrap' },
         h('div', { class: 'wd-board-bar' },
-          h('span', { class: 'wd-faint' }, `共 ${notes.length} 条 · 拖动卡片归类或排序；Alt+↑/↓ 也能调序。`),
+          h('span', { class: 'wd-faint' }, `共 ${notes.length} 条 · 拖动卡片归类或排序；Alt+↑/↓ 也能调序；列头 ✦ 让 AI 排相关性。`),
+          boardRankUndo && boardRankOf(boardRankUndo.colKey)
+            ? h('button', { class: 'wd-linkbtn', title: '恢复 AI 排序前的列内顺序与理由', onClick: () => boardUndoRank() }, `撤销 AI 排序（${boardColTitle(boardRankUndo.colKey)}）`)
+            : null,
           h('span', { class: 'grow' }),
           h('label', { class: 'wd-picker-check' }, hideUsed, '隐藏已用'),
           h('button', { class: 'wd-linkbtn', onClick: () => openTopicManager() }, '管理主题…'),

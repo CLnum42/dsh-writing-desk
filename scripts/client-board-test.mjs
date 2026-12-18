@@ -184,7 +184,51 @@ function makeFetch() {
           .filter(t => t.name)
       }
       if (body.topicOrder) server.project.topicOrder = sanitizeOrder(body.topicOrder, server.project.topics.map(t => t.id), server.notes.map(n => n.id))
+      if (body.topicRank && typeof body.topicRank === 'object') {
+        const topicIds = server.project.topics.map(t => t.id)
+        const noteIds = server.notes.map(n => n.id)
+        const rank = {}
+        for (const k of Object.keys(body.topicRank)) {
+          const v = body.topicRank[k]
+          if (!topicIds.includes(k) || !v || typeof v !== 'object') continue
+          const reasons = {}
+          for (const id of Object.keys(v.reasons || {})) if (noteIds.includes(id) && String(v.reasons[id] || '').trim()) reasons[id] = String(v.reasons[id]).trim()
+          if (Object.keys(reasons).length) rank[k] = { at: v.at || '', reasons }
+        }
+        server.project.topicRank = rank
+      }
       return json({ project: JSON.parse(JSON.stringify(server.project)), stats: {} })
+    }
+    if (method === 'GET' && p === '/projects/p1/notes?summary=1') return json({ notes: JSON.parse(JSON.stringify(server.notes)) })
+    if (method === 'POST' && p === '/projects/p1/notes/rank') {
+      const reply = server.rankReply || { order: [], reasons: {} }
+      server.project.topicOrder = { ...(server.project.topicOrder || {}), [body.column]: reply.order.slice() }
+      server.project.topicRank = { ...(server.project.topicRank || {}), [body.column]: { at: '2026-12-18T10:00:00.000Z', reasons: reply.reasons } }
+      return json({ column: body.column, order: reply.order.slice(), rank: server.project.topicRank[body.column], project: JSON.parse(JSON.stringify(server.project)) })
+    }
+    if (method === 'POST' && p === '/projects/p1/notes/merge') {
+      const wanted = new Set(body.noteIds)
+      const groups = new Map()
+      for (const n of server.notes) {
+        if (!wanted.has(n.id) || n.kind !== 'zotero-annotation' || !n.source || n.source.page === undefined) continue
+        const key = `${n.source.itemKey}::${n.source.attachmentKey || ''}::${n.source.page}`
+        if (!groups.has(key)) groups.set(key, [])
+        groups.get(key).push(n)
+      }
+      const merged = []
+      const removeIds = new Set()
+      for (const g of groups.values()) {
+        if (g.length < 2) continue
+        const keep = g[0]
+        const ids = g.flatMap(m => (m.source.annotationIds || [m.source.annotationId || '']))
+        keep.source = { ...keep.source, annotationIds: ids, merged: true, annotationId: ids[0] }
+        keep.title = `${String(keep.title || '').replace(/ \/ (合并批注（\d+ 条）|批注)$/, '')} · 合并批注（${ids.length} 条）`
+        keep.content = g.map(m => m.content).join('\n\n')
+        merged.push({ keepId: keep.id, removedIds: g.slice(1).map(m => m.id), title: keep.title, count: g.length })
+        for (const m of g.slice(1)) removeIds.add(m.id)
+      }
+      server.notes = server.notes.filter(n => !removeIds.has(n.id))
+      return json({ ok: true, merged, chapters: [], revision: 2, project: JSON.parse(JSON.stringify(server.project)) })
     }
     if (method === 'PUT' && /^\/projects\/p1\/notes\/[\w-]+$/.test(p)) {
       const id = p.split('/').pop()
@@ -208,6 +252,7 @@ const factorySrc = `
     S, h, ic, appendChildren,
     buildLibraryInner, buildNoteBoard, setNoteView, boardDrop, boardMove, boardKeyOf, boardFullOrder, boardColumns, noteGist,
     openPromoteModal, openBoardMoveMenu, projectTopics, createTopic, closeAllModals, refreshRegion,
+    batchMergeSamePage, mergeGroupsForSelection, batchRank: boardRankColumn, undoRank: boardUndoRank,
     get libListRefresh() { return libListRefresh },
     get noteRowEls() { return noteRowEls },
     setRoot(el) { rootEl = el },
@@ -235,7 +280,7 @@ function findByText(rootEl, sel, text) {
 
 /* ── 数据 ── */
 const notes = [
-  { id: 'n1', title: '访谈笔记', content: '霍克思是闵福德唯一的老师。这句是第二句。', kind: 'zotero-annotation', source: { itemKey: 'ITEM1', color: '#ffd400', page: 12 }, topics: ['tp_1'], updatedAt: '2026-12-01T10:00:00Z' },
+  { id: 'n1', title: '访谈笔记', content: '霍克思是闵福德唯一的老师。这句是第二句。', kind: 'zotero-annotation', source: { kind: 'zotero-annotation', itemKey: 'ITEM1', annotationId: 'ANN_1', attachmentKey: '', color: '#ffd400', page: 12 }, topics: ['tp_1'], updatedAt: '2026-12-01T10:00:00Z' },
   { id: 'n2', title: '方法笔记', content: '语料库方法可以量化风格。', kind: 'zotero-annotation', source: { itemKey: 'ITEM1', color: '#2ea8e5', page: 3 }, topics: ['tp_2'], updatedAt: '2026-12-02T10:00:00Z' },
   { id: 'n3', title: '未归类笔记', content: '还没想好放哪。', kind: 'local', source: {}, topics: [], updatedAt: '2026-12-03T10:00:00Z' },
   { id: 'n4', title: '第二主题', content: '它同时属于两个主题，但只出现在第一个主题列。', kind: 'zotero-note', source: { itemKey: 'ITEM2', color: '#ff6666' }, topics: ['tp_1', 'tp_2'], updatedAt: '2026-12-04T10:00:00Z' },
@@ -363,7 +408,7 @@ client.appendChildren(region, [client.buildLibraryInner()])
 /* ── 7) 提升为大纲骨架（新建一章） ── */
 {
   const col = region.querySelector('.wd-board-col[data-col-key="tp_1"]')
-  const btn = col.querySelectorAll('.wd-board-head .wd-iconbtn')[0]
+  const btn = col.querySelectorAll('.wd-board-head .wd-iconbtn').find(b => String(b.title || '').includes('提升'))
   fire(btn, 'click', { target: btn })
   const modal = doc.body.querySelector('.wd-modal')
   check('提升弹窗打开', !!modal && textOf(modal).includes('提升为大纲骨架'))
@@ -384,7 +429,7 @@ client.appendChildren(region, [client.buildLibraryInner()])
 /* ── 8) 并入已有章节：同一批笔记不重复建卡 ── */
 {
   const col = region.querySelector('.wd-board-col[data-col-key="tp_1"]')
-  const btn = col.querySelectorAll('.wd-board-head .wd-iconbtn')[0]
+  const btn = col.querySelectorAll('.wd-board-head .wd-iconbtn').find(b => String(b.title || '').includes('提升'))
   fire(btn, 'click', { target: btn })
   const modal = doc.body.querySelectorAll('.wd-modal').pop()
   check('第二次打开提升弹窗', !!modal)
@@ -407,7 +452,7 @@ client.appendChildren(region, [client.buildLibraryInner()])
 /* ── 9) 新建子章节 ── */
 {
   const col = region.querySelector('.wd-board-col[data-col-key="tp_1"]')
-  const btn = col.querySelectorAll('.wd-board-head .wd-iconbtn')[0]
+  const btn = col.querySelectorAll('.wd-board-head .wd-iconbtn').find(b => String(b.title || '').includes('提升'))
   fire(btn, 'click', { target: btn })
   const modal = doc.body.querySelectorAll('.wd-modal').pop()
   const sel = modal.querySelector('select')
@@ -458,6 +503,65 @@ client.appendChildren(region, [client.buildLibraryInner()])
   check('顺序写进未归类列', patch && JSON.stringify(patch.body.topicOrder.none) === JSON.stringify(['n4']), patch && patch.body.topicOrder)
   const noneIds = region.querySelectorAll('.wd-board-col[data-col-key="none"] .wd-bcard').map(x => x.getAttribute('data-note-id'))
   check('重绘后卡片落在未归类列、不再出现在主题列', noneIds.includes('n4') && !region.querySelector('.wd-board-col[data-col-key="tp_1"] .wd-bcard[data-note-id="n4"]'), noneIds)
+}
+
+/* ── 12) AI 相关性排序（只排序 + 理由，可撤销） ── */
+{
+  S.ui.model = { provider: 'mock', model: 'mock-fast' }
+  server.rankReply = { order: ['n2', 'n3', 'n1'], reasons: { n2: '提供了可统计的方法', n3: '尚未归类但切题', n1: '访谈佐证' } }
+  region.innerHTML = ''
+  client.appendChildren(region, [client.buildLibraryInner()])
+  const col = region.querySelector('.wd-board-col[data-col-key="tp_1"]')
+  const beforeIds = col.querySelectorAll('.wd-bcard').map(x => x.getAttribute('data-note-id'))
+  const ai = col.querySelector('.wd-board-head .wd-board-ai')
+  check('列头有 AI 相关性排序按钮（未归类列没有）', !!ai && !region.querySelector('.wd-board-col[data-col-key="none"] .wd-board-ai'))
+  check('未排序时不带已排序标记', !!ai && !ai.classList.contains('is-on'))
+  fire(ai, 'click', { target: ai })
+  await sleep(10)
+  const modal = doc.body.querySelectorAll('.wd-modal').pop()
+  check('点 AI 排序先弹确认框，说明只排序不改主题', !!modal && textOf(modal).includes('只调整这一列里的顺序') && textOf(modal).includes('不会改主题'), modal && textOf(modal).slice(0, 120))
+  const ok = findByText(modal, '.wd-btn-primary', '开始排序')
+  fire(ok, 'click', { target: ok })
+  await sleep(60)
+  const post = calls.filter(c => c.method === 'POST' && c.path === '/projects/p1/notes/rank').pop()
+  check('排序请求带上列与模型', !!post && post.body.column === 'tp_1' && post.body.provider === 'mock' && post.body.model === 'mock-fast', post && post.body)
+  const colAfter = region.querySelector('.wd-board-col[data-col-key="tp_1"]')
+  const orderAfter = colAfter.querySelectorAll('.wd-bcard').map(x => x.getAttribute('data-note-id'))
+  check('卡片按 AI 顺序重排', JSON.stringify(orderAfter) === JSON.stringify(['n2', 'n3', 'n1']), orderAfter)
+  const why2 = colAfter.querySelector('.wd-bcard[data-note-id="n2"] .wd-bcard-why')
+  check('卡片显示 AI 排序理由', !!why2 && textOf(why2).includes('提供了可统计的方法'), why2 && textOf(why2))
+  check('列头按钮显示已排序态', colAfter.querySelector('.wd-board-ai').classList.contains('is-on'))
+  const undo = findByText(region, '.wd-linkbtn', '撤销 AI 排序')
+  check('卡片墙工具条出现「撤销 AI 排序」', !!undo)
+  fire(undo, 'click', { target: undo })
+  await sleep(60)
+  const patch = calls.filter(c => c.method === 'PATCH' && c.path === '/projects/p1').pop()
+  check('撤销：把列顺序恢复成排序前并清掉理由', !!patch && JSON.stringify(patch.body.topicOrder.tp_1) === JSON.stringify(beforeIds) && !patch.body.topicRank.tp_1 && !!patch.body.topicRank, patch && { o: patch.body.topicOrder, beforeIds, r: patch.body.topicRank })
+  const colUndo = region.querySelector('.wd-board-col[data-col-key="tp_1"]')
+  check('撤销后卡片恢复原顺序、理由消失', JSON.stringify(colUndo.querySelectorAll('.wd-bcard').map(x => x.getAttribute('data-note-id'))) === JSON.stringify(beforeIds) && !colUndo.querySelector('.wd-bcard-why'))
+}
+
+/* ── 13) 同页高亮合并（批操作条 + 确认框 + 合并后刷新） ── */
+{
+  const extra = { id: 'n1b', title: '访谈笔记', content: '同一页的第二条高亮：闵福德在序言里回忆。', kind: 'zotero-annotation', source: { kind: 'zotero-annotation', itemKey: 'ITEM1', attachmentKey: '', annotationId: 'ANN_2', page: 12, color: '#ffd400' }, topics: ['tp_1'], updatedAt: '2026-12-05T10:00:00Z' }
+  S.data.notes.push(extra); server.notes.push(JSON.parse(JSON.stringify(extra)))
+  S.transient.noteSel = new Set(['n1', 'n1b', 'n3'])
+  const groups = client.mergeGroupsForSelection()
+  check('选中里只把同一页的两条高亮算作一组（本地笔记不算）', groups.length === 1 && groups[0].length === 2, groups.map(g => g.map(n => n.id)))
+  const p = client.batchMergeSamePage()
+  await sleep(10)
+  const modal = doc.body.querySelectorAll('.wd-modal').pop()
+  check('合并前弹确认框，逐组列出并写明保留规则', !!modal && textOf(modal).includes('p.12：2 条 → 1 条') && textOf(modal).includes('保留最早的那条笔记') && textOf(modal).includes('不会被自动覆盖'), modal && textOf(modal).slice(0, 160))
+  const ok = findByText(modal, '.wd-btn-primary', '合并 1 组')
+  fire(ok, 'click', { target: ok })
+  await p
+  await sleep(80)
+  const post = calls.filter(c => c.method === 'POST' && c.path === '/projects/p1/notes/merge').pop()
+  check('合并请求带上全部选中 id（服务端按组自己算）', !!post && JSON.stringify(post.body.noteIds.sort()) === JSON.stringify(['n1', 'n1b', 'n3']), post && post.body)
+  const merged = S.data.notes.find(n => n.id === 'n1')
+  check('合并后保留最早的笔记、移除另一条，本地笔记不动', !!merged && !S.data.notes.some(n => n.id === 'n1b') && S.data.notes.some(n => n.id === 'n3'), S.data.notes.map(n => n.id))
+  check('合并后的笔记来源记着全部批注 id 并标记合并', merged && merged.source && merged.source.merged === true && JSON.stringify(merged.source.annotationIds) === JSON.stringify(['ANN_1', 'ANN_2']), merged && merged.source)
+  check('合并后选中清空并提示结果', S.transient.noteSel.size === 0 && doc.body.querySelectorAll('.wd-toast-msg').map(textOf).join(' | ').includes('已合并 1 组同页批注'), doc.body.querySelectorAll('.wd-toast-msg').map(textOf).join(' | '))
 }
 
 client.closeAllModals()

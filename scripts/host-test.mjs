@@ -6,11 +6,26 @@ const dataDir = '/tmp/wd-test-data'
 fs.rmSync(dataDir, { recursive: true, force: true })
 
 let route = null
+let lastLlmPrompt = ''
 const fakeCtx = {
   llm: {
     listProviders: () => [{ id: 'mock', name: 'Mock' }],
     listModels: () => [{ id: 'mock-fast', name: 'Mock Fast' }],
-    async *stream() {
+    async *stream(options) {
+      const userText = options && Array.isArray(options.messages) && options.messages[0] && Array.isArray(options.messages[0].content)
+        ? String(options.messages[0].content[0].text || '') : ''
+      lastLlmPrompt = userText
+      // P1e AI 相关性排序：按提示词里给出的笔记编号倒序排，每条带「理由i」
+      if (userText.includes('【待排序笔记】')) {
+        const m = userText.match(/【待排序笔记】（共 (\d+) 条）/)
+        const n = m ? Number(m[1]) : 0
+        const order = []
+        for (let i = n; i >= 1; i--) order.push({ i, reason: '理由' + i })
+        const ranked = JSON.stringify({ order })
+        for (const ch of ranked.match(/[\s\S]{1,16}/g) || []) { await new Promise(r => setTimeout(r, 1)); yield { type: 'text-delta', text: ch } }
+        yield { type: 'finish', finish: { reason: { kind: 'stop' } } }
+        return
+      }
       const text = '这是模拟生成的章节内容，引用一处文献 [[cite:67VZPMAM]]，再引一处 [[cite:NOTEXIST]]。\n\n第二段内容。'
       for (const ch of text.match(/[\s\S]{1,8}/g)) {
         await new Promise(r => setTimeout(r, 5))
@@ -562,6 +577,115 @@ console.log('zotero import unit ok')
   console.log('zotero sync unit ok')
 }
 
+// —— P1d/P1e：同页高亮合并 + AI 相关性排序（纯函数与处理器单测） ——
+{
+  const { createStore } = await import('../src/store.js')
+  const { mergeSamePageNotes, groupMergeableNotes, isMergedNote, annotationIdsOf } = await import('../src/note-merge.js')
+  const { parseRankSuggestion, buildRankPrompt } = await import('../src/prompts.js')
+  const { sanitizeTopicRank } = await import('../src/topics.js')
+  const { checkZoteroSync, applyZoteroSync } = await import('../src/zotero-sync.js')
+  const p1deDir = '/tmp/wd-test-data-p1de'
+  fs.rmSync(p1deDir, { recursive: true, force: true })
+  const st = createStore(p1deDir)
+  const pid = 'p_unit_p1de'
+  const t0 = '2026-01-01T00:00:00.000Z'
+  st.createProject({ id: pid, name: 'P1 单元测试', createdAt: t0, updatedAt: t0, topics: [{ id: 'tp_a', name: '主题甲' }, { id: 'tp_b', name: '主题乙' }] })
+  const znote = (id, ann, page, content, o = {}) => ({
+    id, title: `条目一 · p.${page} · 批注`, content, kind: 'zotero-annotation', tags: o.tags || [], topics: o.topics || [],
+    source: { kind: 'zotero-annotation', itemKey: o.itemKey || 'IT1', attachmentKey: '', annotationId: ann, annotationType: 'highlight', page, color: o.color || '#ffd400' },
+    createdAt: o.createdAt || t0, updatedAt: o.createdAt || t0,
+  })
+  const notes = [
+    znote('m1', 'B1', 12, '第一条高亮', { createdAt: '2026-01-01T00:00:01.000Z', tags: ['甲'], topics: ['tp_a'] }),
+    znote('m2', 'B2', 12, '第二条高亮', { createdAt: '2026-01-01T00:00:02.000Z', tags: ['乙'], topics: ['tp_b'] }),
+    znote('m3', 'B3', 12, '第三条高亮', { createdAt: '2026-01-01T00:00:03.000Z', color: '#5fb236' }),
+    znote('m4', 'B4', 13, '另一页的高亮', { createdAt: '2026-01-06T00:00:00.000Z' }),
+    { id: 'ml', title: '本地笔记', content: '不参与', kind: 'local', tags: [], topics: [], createdAt: '2026-01-01T00:00:05.000Z', updatedAt: t0 },
+  ]
+  st.saveNotes(pid, notes)
+  const proj = st.getProject(pid)
+  st.saveProject({ ...proj, topicOrder: { tp_a: ['m1', 'm2', 'm4'], tp_b: ['m2'] }, topicRank: { tp_a: { at: t0, reasons: { m1: '理由一', m2: '理由二' } } } })
+  st.saveOutline(pid, [{ id: 'ch1', title: '第一章', draft: '', noteIds: ['m1', 'm2', 'ml'], fileIds: [], refKeys: [], children: [
+    { id: 'ch1a', title: '1.1 小节', draft: '', noteIds: ['m2'], fileIds: [], refKeys: [], children: [], storyboard: [] },
+  ], storyboard: [{ id: 'sb1', role: 'claim', claim: '主张', evidence: [{ kind: 'note', id: 'm2' }, { kind: 'note', id: 'm1' }, { kind: 'note', id: 'ml' }] }] }])
+  const groups0 = groupMergeableNotes(notes)
+  if (groups0.length !== 1 || groups0[0].length !== 3) throw new Error('同页可合并分组应只有 1 组 3 条：' + JSON.stringify(groups0.map(g => g.map(n => n.id))))
+  const backed = []
+  const fakeTrash = { backupNote: (projectId, note) => { backed.push(note.id); return 'bk' } }
+  const res = await mergeSamePageNotes(st, fakeTrash, st.getProject(pid), { noteIds: ['m1', 'm2', 'm3', 'm4', 'ml'] })
+  if (res.merged.length !== 1 || res.merged[0].keepId !== 'm1' || JSON.stringify(res.merged[0].removedIds) !== JSON.stringify(['m2', 'm3']) || res.merged[0].count !== 3) throw new Error('合并结果分组不符：' + JSON.stringify(res.merged))
+  if (JSON.stringify(backed.sort()) !== JSON.stringify(['m2', 'm3'])) throw new Error('被合并的原笔记应逐条备份到回收站：' + JSON.stringify(backed))
+  const after = st.getNotes(pid)
+  if (after.length !== 3 || !after.some(n => n.id === 'm1') || after.some(n => n.id === 'm2' || n.id === 'm3')) throw new Error('合并后应只剩保留的笔记 + 不同页 / 本地笔记：' + JSON.stringify(after.map(n => n.id)))
+  const kept = after.find(n => n.id === 'm1')
+  if (kept.title !== '条目一 · p.12 · 合并批注（3 条）') throw new Error('合并标题不符：' + kept.title)
+  if (kept.content !== '第一条高亮\n\n第二条高亮\n\n第三条高亮') throw new Error('合并正文应按创建顺序空行拼接：' + JSON.stringify(kept.content))
+  if (JSON.stringify(kept.tags) !== JSON.stringify(['甲', '乙'])) throw new Error('标签应取并集：' + JSON.stringify(kept.tags))
+  if (JSON.stringify(kept.topics) !== JSON.stringify(['tp_a', 'tp_b'])) throw new Error('主题应取并集：' + JSON.stringify(kept.topics))
+  if (!isMergedNote(kept) || kept.edited !== true || JSON.stringify(annotationIdsOf(kept)) !== JSON.stringify(['B1', 'B2', 'B3']) || kept.source.annotationId !== 'B1' || kept.source.merged !== true || kept.source.color !== '#ffd400') {
+    throw new Error('合并后的来源字段不符：' + JSON.stringify(kept.source))
+  }
+  if (kept.createdAt !== '2026-01-01T00:00:01.000Z' || !kept.mergedAt || kept.mergedAt === t0) throw new Error('应保留原创建时间并记下 mergedAt')
+  const outl = st.getOutline(pid)
+  if (JSON.stringify(outl[0].noteIds) !== JSON.stringify(['m1', 'ml'])) throw new Error('章节 noteIds 应改指保留的笔记并去重：' + JSON.stringify(outl[0].noteIds))
+  if (JSON.stringify(outl[0].storyboard[0].evidence.map(e => e.id)) !== JSON.stringify(['m1', 'ml'])) throw new Error('段落卡依据应改指保留的笔记并去重：' + JSON.stringify(outl[0].storyboard[0].evidence))
+  if (JSON.stringify(outl[0].children[0].noteIds) !== JSON.stringify(['m1'])) throw new Error('子章节引用也应跟着改：' + JSON.stringify(outl[0].children[0].noteIds))
+  const pnow = st.getProject(pid)
+  if (JSON.stringify(pnow.topicOrder.tp_a) !== JSON.stringify(['m1', 'm4']) || pnow.topicOrder.tp_b) throw new Error('列顺序应剪掉被合并的 id 且保留保留的笔记：' + JSON.stringify(pnow.topicOrder))
+  if (!pnow.topicRank.tp_a || pnow.topicRank.tp_a.reasons.m1 !== '理由一' || pnow.topicRank.tp_a.reasons.m2) throw new Error('AI 理由应剪掉被合并的笔记：' + JSON.stringify(pnow.topicRank))
+  if (res.revision < 1 || res.revision !== pnow.outlineRevision) throw new Error('大纲引用有改动时 revision 应 +1：' + JSON.stringify({ r: res.revision, pr: pnow.outlineRevision }))
+  let err = null
+  try { await mergeSamePageNotes(st, fakeTrash, st.getProject(pid), { noteIds: [] }) } catch (e) { err = e }
+  if (!err || err.status !== 400) throw new Error('空选择应 400')
+  err = null
+  try { await mergeSamePageNotes(st, fakeTrash, st.getProject(pid), { noteIds: ['m4', 'ml', 'm1'] }) } catch (e) { err = e }
+  if (!err || err.status !== 400 || !String(err.message).includes('没有同一页')) throw new Error('没有同页 ≥2 条应 400：' + (err && err.message))
+  // 再次合并：已有的合并笔记 + 同页新批注 → annotationIds 顺延
+  const withNew = st.getNotes(pid)
+  withNew.push(znote('m5', 'B5', 12, '后来才读到的第四条', { createdAt: '2026-01-02T00:00:00.000Z' }))
+  st.saveNotes(pid, withNew)
+  const res2 = await mergeSamePageNotes(st, fakeTrash, st.getProject(pid), { noteIds: ['m1', 'm5'] })
+  const kept2 = st.getNotes(pid).find(n => n.id === 'm1')
+  if (res2.merged.length !== 1 || JSON.stringify(annotationIdsOf(kept2)) !== JSON.stringify(['B1', 'B2', 'B3', 'B5']) || kept2.title !== '条目一 · p.12 · 合并批注（4 条）' || !kept2.content.endsWith('第四条')) {
+    throw new Error('再次合并应顺延批注 id 并更新标题：' + JSON.stringify({ ids: annotationIdsOf(kept2), t: kept2.title }))
+  }
+  // 合并笔记与 Zotero 改动同步：一致算 unchanged；成员变了算 edited（不覆盖）；成员被删不算自动删
+  const sp = 'p_unit_merge_sync'
+  st.createProject({ id: sp, name: '合并同步', createdAt: t0, updatedAt: t0 })
+  st.saveRefs(sp, [{ key: 'IT1', title: '条目一' }])
+  st.saveNotes(sp, [{
+    id: 'nm', title: '条目一 · p.3 · 合并批注（2 条）', content: '第一条\n\n第二条', kind: 'zotero-annotation', tags: [], topics: [],
+    source: { kind: 'zotero-annotation', itemKey: 'IT1', attachmentKey: '', annotationId: 'A1', annotationIds: ['A1', 'A2'], annotationType: 'highlight', page: 3, color: '#ffd400', merged: true },
+    edited: true, createdAt: t0, updatedAt: t0,
+  }])
+  const zmap = { A1: { type: 'highlight', content: '第一条', page: 3, color: '#ffd400' }, A2: { type: 'highlight', content: '第二条', page: 3, color: '#ffd400' } }
+  const zmock = { async getAnnotations() { return Object.keys(zmap).map(id => ({ id, ...zmap[id] })) } }
+  const c1 = await checkZoteroSync(st, zmock, st.getProject(sp))
+  if (c1.checked !== 1 || c1.unchanged !== 1 || c1.changed.length || c1.edited.length || c1.deleted.length) throw new Error('合并笔记与 Zotero 一致时应算 unchanged：' + JSON.stringify({ ck: c1.checked, u: c1.unchanged, ch: c1.changed, ed: c1.edited, de: c1.deleted }))
+  zmap.A2.content = '第二条（Zotero 里改过）'
+  const c2 = await checkZoteroSync(st, zmock, st.getProject(sp))
+  if (c2.edited.length !== 1 || c2.edited[0].noteId !== 'nm' || c2.edited[0].changes[0] !== 'content') throw new Error('成员内容变了：合并笔记只对照、归入「手动改过」保护：' + JSON.stringify(c2.edited))
+  const ap = await applyZoteroSync(st, zmock, st.getProject(sp), { noteIds: ['nm'] })
+  if (ap.updated !== 0 || ap.skipped !== 1 || st.getNotes(sp).find(n => n.id === 'nm').content !== '第一条\n\n第二条') throw new Error('合并笔记不能被同步覆盖：' + JSON.stringify(ap))
+  delete zmap.A2
+  const c3 = await checkZoteroSync(st, zmock, st.getProject(sp))
+  if (c3.deleted.length !== 1 || c3.deleted[0].noteId !== 'nm' || !st.getNotes(sp).some(n => n.id === 'nm')) throw new Error('某个成员批注在 Zotero 里找不到：应列入已找不到、不自动删：' + JSON.stringify(c3.deleted))
+  // AI 排序解析 / 提示词 / 理由清洗
+  const parsed = parseRankSuggestion('```json\n{"order":[{"i":2,"reason":"更贴题"},{"i":1,"reason":"次之"}]}\n```', 3)
+  if (parsed.length !== 3 || parsed[0].i !== 2 || parsed[0].reason !== '更贴题' || parsed[1].i !== 1 || parsed[2].i !== 3 || parsed[2].reason !== '') throw new Error('排序解析不符：' + JSON.stringify(parsed))
+  const parsed2 = parseRankSuggestion('{"order":[{"i":1},{"i":1},{"i":9}]}', 2)
+  if (parsed2.length !== 2 || parsed2[0].i !== 1 || parsed2[1].i !== 2) throw new Error('重复 / 越界编号应被忽略并补齐：' + JSON.stringify(parsed2))
+  let perr = null
+  try { parseRankSuggestion('不是 JSON', 2) } catch (e) { perr = e }
+  if (!perr) throw new Error('非 JSON 排序应抛错')
+  const built = buildRankPrompt({ project: { name: '测试' }, chapters: [{ title: '第一章', requirement: '交代背景', children: [] }], topic: { name: '主题甲' }, notes: [{ title: '笔记一', content: '内容一', kind: 'file-block', source: { page: 2 } }] })
+  if (!built.system.includes('只输出 JSON') || !built.prompt.includes('【主题】主题甲') || !built.prompt.includes('- 第一章：交代背景') || !built.prompt.includes('[1] 笔记一（p.2，文件段落）')) throw new Error('排序提示词结构不符：' + built.prompt.slice(0, 400))
+  const tr = sanitizeTopicRank({ tp_a: { at: t0, reasons: { m1: ' 好  理由 ', gone: 'x' } }, none: { reasons: { m1: 'x' } }, tp_gone: { reasons: { m1: 'x' } } }, { topicIds: ['tp_a'], noteIds: ['m1'] })
+  if (JSON.stringify(Object.keys(tr)) !== JSON.stringify(['tp_a']) || tr.tp_a.reasons.m1 !== '好 理由' || tr.tp_a.reasons.gone) throw new Error('排序理由清洗不符：' + JSON.stringify(tr))
+  fs.rmSync(p1deDir, { recursive: true, force: true })
+  console.log('note merge & rank unit ok')
+}
+
 // 架构评审回归：共用纯函数、快照去重与保留、写队列
 {
   const { createStore } = await import('../src/store.js')
@@ -810,6 +934,47 @@ console.log('zotero import unit ok')
   const afterReturn = await J('POST', `/projects/${pid}/notes/file-candidates`, { fileId })
   if (afterReturn.candidates.some(c => c.noteId)) throw new Error('退回候选池后候选应重新出现且 noteId 为空：' + JSON.stringify(afterReturn.candidates.map(c => c.noteId)))
   console.log('file candidates & adopt ok')
+}
+
+// —— P1d / P1e：同页合并与 AI 相关性排序接口冒烟 ——
+{
+  const t0 = '2026-01-01T00:00:00.000Z'
+  await J('PATCH', `/projects/${pid}`, { topics: [{ id: 'tp_abcdef01', name: '待排序主题' }, { id: 'tp_abcdef02', name: '单条主题' }] })
+  const seed = createStore('/tmp/wd-test-data')
+  const nowNotes = seed.getNotes(pid)
+  const mk = (id, ann, content, topics, page) => ({ id, title: `合并测试条目 · p.${page} · 批注`, content, kind: 'zotero-annotation', tags: [], topics, source: { kind: 'zotero-annotation', itemKey: 'ITEM_H', attachmentKey: '', annotationId: ann, annotationType: 'highlight', page, color: '#ffd400' }, createdAt: t0, updatedAt: t0 })
+  seed.saveNotes(pid, [...nowNotes,
+    mk('h_m1', 'H1', '同页高亮一', ['tp_abcdef01'], 20),
+    mk('h_m2', 'H2', '同页高亮二', ['tp_abcdef01'], 20),
+    mk('h_m3', 'H3', '同页高亮三', ['tp_abcdef01'], 20),
+    mk('h_m4', 'H4', '单条主题的笔记', ['tp_abcdef02'], 21),
+  ])
+  const badCol = await fetch(`${base}/projects/${pid}/notes/rank`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ column: 'none', provider: 'mock', model: 'mock-fast' }) })
+  if (badCol.status !== 400) throw new Error('未归类列不应能 AI 排序：' + badCol.status)
+  const badSmall = await fetch(`${base}/projects/${pid}/notes/rank`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ column: 'tp_abcdef02', provider: 'mock', model: 'mock-fast' }) })
+  if (badSmall.status !== 400) throw new Error('一列不足 2 条应返回 400：' + badSmall.status)
+  const badTopic = await fetch(`${base}/projects/${pid}/notes/rank`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ column: 'tp_abcdef03', provider: 'mock', model: 'mock-fast' }) })
+  if (badTopic.status !== 400) throw new Error('不存在的主题应返回 400：' + badTopic.status)
+  const rankRes = await J('POST', `/projects/${pid}/notes/rank`, { column: 'tp_abcdef01', provider: 'mock', model: 'mock-fast' })
+  if (!lastLlmPrompt.includes('【主题】待排序主题') || !lastLlmPrompt.includes('[1] 合并测试条目 · p.20 · 批注')) throw new Error('排序提示词没带上主题 / 笔记：' + lastLlmPrompt.slice(0, 300))
+  if (JSON.stringify(rankRes.order) !== JSON.stringify(['h_m3', 'h_m2', 'h_m1'])) throw new Error('AI 排序结果应倒序落盘：' + JSON.stringify(rankRes.order))
+  if (!rankRes.rank || rankRes.rank.reasons.h_m3 !== '理由3' || rankRes.rank.reasons.h_m1 !== '理由1') throw new Error('理由未写入：' + JSON.stringify(rankRes.rank))
+  if (JSON.stringify(rankRes.project.topicOrder.tp_abcdef01) !== JSON.stringify(['h_m3', 'h_m2', 'h_m1'])) throw new Error('topicOrder 未更新：' + JSON.stringify(rankRes.project.topicOrder))
+  const rankNote = (await J('GET', `/projects/${pid}/notes/h_m1`)).note
+  if (rankNote.content !== '同页高亮一' || JSON.stringify(rankNote.topics) !== JSON.stringify(['tp_abcdef01'])) throw new Error('AI 排序不应改笔记内容或主题')
+  const undo = await J('PATCH', `/projects/${pid}`, { topicRank: {} })
+  if (Object.keys(undo.project.topicRank || {}).length !== 0) throw new Error('撤销应清空 topicRank：' + JSON.stringify(undo.project.topicRank))
+  const mergedRes = await J('POST', `/projects/${pid}/notes/merge`, { noteIds: ['h_m1', 'h_m2', 'h_m3', 'h_m4'] })
+  if (mergedRes.merged.length !== 1 || mergedRes.merged[0].keepId !== 'h_m1' || JSON.stringify(mergedRes.merged[0].removedIds) !== JSON.stringify(['h_m2', 'h_m3']) || mergedRes.merged[0].count !== 3) throw new Error('合并接口结果不符：' + JSON.stringify(mergedRes.merged))
+  const keptNote = (await J('GET', `/projects/${pid}/notes/h_m1`)).note
+  if (keptNote.kind !== 'zotero-annotation' || !keptNote.source.merged || JSON.stringify(keptNote.source.annotationIds) !== JSON.stringify(['H1', 'H2', 'H3']) || keptNote.content !== '同页高亮一\n\n同页高亮二\n\n同页高亮三' || keptNote.title !== '合并测试条目 · p.20 · 合并批注（3 条）') throw new Error('合并后的笔记不符：' + JSON.stringify(keptNote).slice(0, 300))
+  const afterMergeNotes = (await J('GET', `/projects/${pid}/notes?summary=1`)).notes
+  if (afterMergeNotes.some(n => n.id === 'h_m2' || n.id === 'h_m3') || !afterMergeNotes.some(n => n.id === 'h_m4')) throw new Error('合并后应只剩保留的笔记与未参与的笔记')
+  const noGroup = await fetch(`${base}/projects/${pid}/notes/merge`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ noteIds: ['h_m1', 'h_m4'] }) })
+  if (noGroup.status !== 400) throw new Error('没有同页 ≥2 条应返回 400：' + noGroup.status)
+  const emptyMerge = await fetch(`${base}/projects/${pid}/notes/merge`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ noteIds: [] }) })
+  if (emptyMerge.status !== 400) throw new Error('空选择合并应返回 400：' + emptyMerge.status)
+  console.log('note merge & rank api ok')
 }
 
 server.close()

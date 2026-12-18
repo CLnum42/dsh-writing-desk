@@ -1,6 +1,7 @@
 import { genId } from './store.js'
 import { str } from './util.js'
 import { zoteroHtmlToText, tidyExtractedText } from './zotero-html.js'
+import { annotationIdsOf, isMergedNote, buildMergedFields } from './note-merge.js'
 
 export function flattenCollections(nodes, parents = [], out = []) {
   for (const c of nodes || []) {
@@ -300,7 +301,9 @@ export function writeDrafts(store, projectId, drafts, opts = {}) {
     const notes = store.getNotes(projectId)
     const bySource = new Map()
     notes.forEach(n => {
-      if (isZoteroSource(n)) bySource.set(`${n.source.itemKey}::${n.source.annotationId}`, n)
+      if (!isZoteroSource(n)) return
+      // 合并过的笔记挂着多条批注 id：成员候选都算「已在项目里」，不会重复采纳
+      for (const id of annotationIdsOf(n)) bySource.set(`${n.source.itemKey}::${id}`, n)
     })
     const now = () => new Date().toISOString()
     let added = 0
@@ -360,7 +363,8 @@ export async function listZoteroCandidates(store, zotero, project, body = {}) {
   const { drafts, errors, itemTitles } = await collectAnnotationDrafts(zotero, project, items)
   const bySource = new Map()
   for (const n of store.getNotes(project.id)) {
-    if (isZoteroSource(n)) bySource.set(`${n.source.itemKey}::${n.source.annotationId}`, n.id)
+    if (!isZoteroSource(n)) continue
+    for (const id of annotationIdsOf(n)) bySource.set(`${n.source.itemKey}::${id}`, n.id)
   }
   const countByItem = new Map()
   const candidates = drafts.map(d => {
@@ -425,8 +429,17 @@ export async function checkZoteroSync(store, zotero, project) {
     if (!refByKey.has(n.source.itemKey)) continue
     if (errKeys.has(n.source.itemKey)) { out.failed++; continue }
     out.checked++
-    const d = byKey.get(`${n.source.itemKey}::${n.source.annotationId}`)
     const src = n.source || {}
+    let d
+    if (isMergedNote(n)) {
+      // 同页合并的笔记：把成员的现内容按 annotationIds 顺序拼回「合并后的样子」再对照
+      const ids = annotationIdsOf(n)
+      const parts = ids.map(id => byKey.get(`${src.itemKey}::${id}`))
+      if (!parts.some(p => !p)) d = buildMergedFields(parts, '')
+      else d = null
+    } else {
+      d = byKey.get(`${src.itemKey}::${src.annotationId}`)
+    }
     if (!d) {
       out.deleted.push({ noteId: n.id, title: n.title || '', page: src.page ?? null, itemKey: src.itemKey, annotationType: src.annotationType || '' })
       continue
@@ -469,6 +482,8 @@ export async function applyZoteroSync(store, zotero, project, body = {}) {
     let skipped = 0
     for (const n of cur) {
       if (!wanted.has(n.id) || !isZoteroSource(n)) continue
+      // 合并过的笔记由用户主持拼合，同步只检查、不覆盖
+      if (isMergedNote(n)) { skipped++; continue }
       const d = byKey.get(`${n.source.itemKey}::${n.source.annotationId}`)
       if (!d || n.edited) { skipped++; continue }
       if (applyDraftToExisting(n, d, now)) updated++

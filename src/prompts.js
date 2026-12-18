@@ -172,3 +172,77 @@ export function parseOutlineSuggestion(text) {
   if (!Array.isArray(list) || list.length === 0) throw new Error('模型返回的大纲为空')
   return list
 }
+const RANK_SYSTEM = `你是学术写作的资料整理助手。你会拿到一个主题、项目大纲和这一列里的若干条笔记。请判断每条笔记对「用这个主题写作」的相关程度，从最相关到最不相关排序，并为每条给一句简短理由。
+规则：
+1. 只能调整顺序，不能新增、删除或改写笔记；每条编号必须恰好出现一次。
+2. 理由不超过 25 个汉字，要具体指向这条笔记的内容与主题 / 大纲的关系（例如「提供了霍译本双关处理的具体例证」），不要空话（避免只说"相关""有用"）。
+3. 只输出 JSON，不要解释，不要代码块标记。格式：{"order":[{"i":1,"reason":"…"},…]}`
+
+/** 整理视图某列「AI 相关性排序」的提示词；只排序 + 解释，不改主题、不改内容。 */
+export function buildRankPrompt({ project, chapters, topic, notes }) {
+  const flat = flattenOutline(chapters || [])
+  const outlineLines = flat
+    .map(({ node, depth }) => {
+      const req = node.requirement ? `：${clip(node.requirement, 80)}` : ''
+      const target = node.targetWords ? `（目标 ${node.targetWords} 字）` : ''
+      return `${'  '.repeat(depth)}- ${node.title || '未命名章节'}${req}${target}`
+    })
+    .join('\n')
+  let budget = 12000
+  const blocks = []
+  for (let i = 0; i < (notes || []).length; i++) {
+    const n = notes[i]
+    const src = n.source || {}
+    const sourceBits = []
+    if (src.page) sourceBits.push(`p.${src.page}`)
+    if (n.kind === 'zotero-annotation') sourceBits.push('Zotero 批注')
+    else if (n.kind === 'zotero-note') sourceBits.push('Zotero 笔记')
+    else if (n.kind === 'file-block') sourceBits.push('文件段落')
+    const head = `[${i + 1}] ${n.title || '未命名笔记'}${sourceBits.length ? `（${sourceBits.join('，')}）` : ''}`
+    if (budget <= 0) { blocks.push(`${head}\n（超出篇幅预算，未附正文）`); continue }
+    const body = clip(n.content, Math.min(500, budget))
+    budget -= body.length
+    blocks.push(`${head}\n${body}`)
+  }
+  const prompt = [
+    `【项目名称】${project?.name || ''}`,
+    `【主题】${topic?.name || ''}`,
+    outlineLines ? `【全书大纲】\n${outlineLines}` : '【全书大纲】（还没有大纲，仅按主题判断）',
+    `【待排序笔记】（共 ${(notes || []).length} 条）\n${blocks.join('\n\n')}`,
+    `【输出】只输出 JSON。`,
+  ].join('\n\n')
+  return { system: RANK_SYSTEM, prompt }
+}
+
+/** 解析 AI 排序：返回 [{ i, reason }]，i 为 1 起的笔记编号；没排到的按原顺序补在末尾。 */
+export function parseRankSuggestion(text, count) {
+  const n = Number(count) || 0
+  if (n <= 0) return []
+  let raw = String(text || '').trim()
+  raw = raw.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim()
+  const start = raw.indexOf('{')
+  const end = raw.lastIndexOf('}')
+  if (start < 0 || end <= start) throw new Error('模型返回的不是有效的 JSON 排序')
+  let json
+  try { json = JSON.parse(raw.slice(start, end + 1)) } catch { throw new Error('模型返回的排序不是有效的 JSON') }
+  const arr = Array.isArray(json.order) ? json.order : Array.isArray(json.items) ? json.items : Array.isArray(json.ranking) ? json.ranking : null
+  if (!arr) throw new Error('模型返回的排序缺少 order 列表')
+  const out = []
+  const seen = new Set()
+  for (const item of arr) {
+    let i = NaN
+    let reason = ''
+    if (typeof item === 'number') i = item
+    else if (typeof item === 'string' && /^\d+$/.test(item.trim())) i = Number(item.trim())
+    else if (item && typeof item === 'object') {
+      i = Number(item.i ?? item.index ?? item.id)
+      reason = String(item.reason ?? item.why ?? item.reasonText ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
+    }
+    if (!Number.isInteger(i) || i < 1 || i > n || seen.has(i)) continue
+    seen.add(i)
+    out.push({ i, reason })
+  }
+  if (!out.length) throw new Error('模型返回的排序无法解析（编号都不在范围内）')
+  for (let i = 1; i <= n; i++) if (!seen.has(i)) out.push({ i, reason: '' })
+  return out
+}

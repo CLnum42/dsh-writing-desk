@@ -12,9 +12,11 @@ import {
   applyZoteroSync as applyZoteroChanges,
   looksTruncated,
 } from '../zotero-sync.js'
-import { validTopicIds, noteTopics } from '../topics.js'
+import { validTopicIds, noteTopics, projectTopics, pruneTopicRank } from '../topics.js'
 import { listFileCandidates, adoptFileNotes as adoptFileBlocks } from '../file-sources.js'
 import { prepareLocalNote, runOpenCommand, zoteroRefUrl } from '../open.js'
+import { mergeSamePageNotes } from '../note-merge.js'
+import { rankTopicNotes } from '../note-rank.js'
 
 const PREVIEW_LEN = 120
 
@@ -35,7 +37,7 @@ function summarizeNote(note) {
 }
 
 export function createNoteHandlers(shared) {
-  const { store, trash, zotero, mustProject } = shared
+  const { ctx, store, trash, zotero, mustProject } = shared
   return {
     /* ── notes ── */
     async listNotes(id, query) {
@@ -152,6 +154,12 @@ export function createNoteHandlers(shared) {
           store.saveOutline(id, chapters)
           project.outlineRevision = (project.outlineRevision || 0) + 1
         }
+        if (project.topicRank) {
+          project.topicRank = pruneTopicRank(project.topicRank, {
+            topicIds: projectTopics(project).map(t => t.id),
+            noteIds: next.map(n => n.id),
+          })
+        }
         project.updatedAt = new Date().toISOString()
         store.saveProject(project)
         return { ok: true, chapters, revision: project.outlineRevision || 0 }
@@ -230,6 +238,26 @@ export function createNoteHandlers(shared) {
       const noteIds = (Array.isArray(body && body.noteIds) ? body.noteIds : []).filter(x => typeof x === 'string')
       if (!noteIds.length) throw new HttpError(400, '没有选择要更新的笔记')
       return applyZoteroChanges(store, zotero, project, { noteIds })
+    },
+
+    /**
+     * 同页高亮合并（设计稿 §15.12 P1d）：把选中的笔记里所有「同一文献同一页 ≥2 条」的 Zotero 高亮批注合成一条。
+     * body { noteIds }；保留最早创建的那条（id 不变），其余备份进回收站；章节材料 / 段落卡引用改指保留的那条。
+     */
+    async mergeNotes(id, body) {
+      const project = mustProject(id)
+      const noteIds = (Array.isArray(body && body.noteIds) ? body.noteIds : []).filter(x => typeof x === 'string')
+      if (!noteIds.length) throw new HttpError(400, '没有选择要合并的笔记')
+      return mergeSamePageNotes(store, trash, project, { noteIds })
+    },
+
+    /**
+     * 整理视图某列的「AI 相关性排序」（设计稿 §15.12 P1e）：只排序与解释，不改主题与内容。
+     * body { column: topicId, provider, model }；结果写进 topicOrder[column] 与 topicRank[column]。
+     */
+    async rankNotes(id, body) {
+      const project = mustProject(id)
+      return rankTopicNotes({ ctx, store, project, body: body || {} })
     },
 
     async openTarget(id, body) {

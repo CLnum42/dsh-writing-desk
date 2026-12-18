@@ -405,3 +405,93 @@
       if (r.failed) toast(`已退回 ${r.done} 条，${r.failed} 条失败（${r.lastError}）`, 'warn')
       else toast(`已把 ${r.done} 条笔记退回候选池${skip ? `（跳过 ${skip} 条本地笔记）` : ''}，可在「挑选批注…」里重新采纳`)
     }
+
+    /* ── P1d：同页高亮合并 ── */
+
+    /**
+     * 同页合并键：同一篇文献（itemKey）+ 同一附件 + 同一页的 Zotero 高亮批注；其余笔记返回 ''（不参与合并）。
+     * 与服务端 note-merge.js 的 mergeKeyOf 保持一致。
+     */
+    function noteMergeKeyOf(n) {
+      if (!n || n.kind !== 'zotero-annotation') return ''
+      const src = n.source || {}
+      if (src.kind !== 'zotero-annotation' || !src.itemKey) return ''
+      const page = src.page
+      if (page === null || page === undefined || page === '') return ''
+      return `${src.itemKey}::${src.attachmentKey || ''}::${page}`
+    }
+
+    /** 从一组笔记里挑出可合并的同页分组（每组 ≥2 条，按首次出现顺序）。 */
+    function mergeGroupsForNotes(notes) {
+      const groups = new Map()
+      for (const n of notes || []) {
+        const key = noteMergeKeyOf(n)
+        if (!key) continue
+        if (!groups.has(key)) groups.set(key, [])
+        groups.get(key).push(n)
+      }
+      return [...groups.values()].filter(g => g.length >= 2)
+    }
+
+    /** 当前选中的笔记里可合并的同页分组（批操作条用）。 */
+    function mergeGroupsForSelection() {
+      if (!S.data.notes || !S.transient.noteSel || !S.transient.noteSel.size) return []
+      const sel = S.transient.noteSel
+      return mergeGroupsForNotes(S.data.notes.filter(n => sel.has(n.id)))
+    }
+
+    /**
+     * 批量「合并同页」：把选中笔记里每一组「同一页 ≥2 条 Zotero 高亮批注」各合并成一条（保留最早的那条）。
+     * 其余笔记不动；确认框里逐组列出。合并后章节材料 / 段落卡引用由服务端改指保留的笔记。
+     */
+    async function batchMergeSamePage() {
+      if (!S.data.project) return
+      const ids = [...S.transient.noteSel]
+      if (!ids.length) return
+      const groups = mergeGroupsForNotes(ids.map(id => S.data.notes.find(n => n.id === id)).filter(Boolean))
+      if (!groups.length) { toast('选中的笔记里没有同一页的 2 条以上 Zotero 高亮批注', 'warn'); return }
+      const lines = groups.map(g => {
+        const src = g[0].source || {}
+        const page = src.page !== null && src.page !== undefined && src.page !== '' ? ` p.${src.page}` : ''
+        return `· ${materialGroupLabel('note', g[0])}${page}：${g.length} 条 → 1 条`
+      })
+      const ok = await confirmDialog({
+        title: '合并同页批注',
+        message: `把同一页的批注合并成一条笔记？\n\n${lines.join('\n')}\n\n合并后：正文按顺序拼接，标签与主题取并集；保留最早的那条笔记（章节材料、段落卡里的关联会自动跟过去），被合并的原笔记进回收站备份。合并后的笔记在「同步 Zotero 改动」里只对照、不会被自动覆盖。`,
+        confirmText: `合并 ${groups.length} 组`,
+      })
+      if (!ok) return
+      if (!(await flushSave())) { toast('当前大纲尚未保存成功，请先处理保存问题', 'err'); return }
+      try {
+        const r = await api(`/projects/${S.data.project.id}/notes/merge`, { method: 'POST', body: { noteIds: ids } })
+        const merged = (r && Array.isArray(r.merged)) ? r.merged : []
+        const removed = new Set()
+        const keepIds = new Set()
+        for (const m of merged) {
+          keepIds.add(m.keepId)
+          for (const id of m.removedIds || []) removed.add(id)
+        }
+        if (r && r.project) S.data.project = r.project
+        if (r && Array.isArray(r.chapters)) { S.data.outline = r.chapters; markOutlineSynced() }
+        if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
+        // 刷新笔记清单（合并后的笔记字段与顺序以服务端为准）
+        try {
+          const sum = await api(`/projects/${S.data.project.id}/notes?summary=1`)
+          if (sum && Array.isArray(sum.notes)) S.data.notes = sum.notes
+        } catch { /* 拉清单失败时保留旧清单，下次刷新会补齐 */ }
+        for (const id of [...removed, ...keepIds]) delete S.cache.noteFull[id]
+        S.transient.noteSel.clear()
+        if (S.transient.matPreview && (removed.has(S.transient.matPreview.id) || keepIds.has(S.transient.matPreview.id))) S.transient.matPreview = null
+        const d = S.ui.libDetail
+        if (d && d.kind === 'note' && (removed.has(d.id) || keepIds.has(d.id))) {
+          const m = merged.find(x => x.keepId === d.id || (x.removedIds || []).includes(d.id))
+          S.ui.libDetail = m ? { kind: 'note', id: m.keepId } : null
+          if (typeof resetLibDetail === 'function') resetLibDetail()
+        }
+        refreshChapterView()
+        const fromCount = merged.reduce((s, m) => s + (m.count || 0), 0)
+        toast(`已合并 ${merged.length} 组同页批注（${fromCount} 条 → ${merged.length} 条），原笔记已备份到回收站`)
+      } catch (e) {
+        toast('合并失败：' + (e && e.message ? e.message : String(e)), 'err')
+      }
+    }

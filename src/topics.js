@@ -126,3 +126,39 @@ export function pruneTopicOrder(order, validTopicIds) {
   }
   return out
 }
+
+/**
+ * 整理视图里「AI 相关性排序」的结果（每列一份）：
+ *   project.topicRank = { [主题 id]: { at, reasons: { [noteId]: '一句理由' } } }
+ * 「未归类」不参与 AI 排序；只保留真实存在的主题与笔记，理由限 160 字；没有理由的列直接丢掉。
+ */
+export const TOPIC_RANK_REASON_MAX = 160
+
+export function sanitizeTopicRank(raw, { topicIds, noteIds }) {
+  const knownTopics = new Set(Array.isArray(topicIds) ? topicIds : [])
+  const knownNotes = new Set(Array.isArray(noteIds) ? noteIds : [])
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
+  const out = {}
+  for (const key of Object.keys(src)) {
+    const col = String(key)
+    if (col === UNCLASSIFIED_KEY || !knownTopics.has(col)) continue
+    const v = src[col]
+    if (!v || typeof v !== 'object' || Array.isArray(v)) continue
+    const rr = v.reasons && typeof v.reasons === 'object' && !Array.isArray(v.reasons) ? v.reasons : {}
+    const reasons = {}
+    for (const id of Object.keys(rr)) {
+      if (!knownNotes.has(id)) continue
+      const text = String(rr[id] ?? '').replace(/\s+/g, ' ').trim().slice(0, TOPIC_RANK_REASON_MAX)
+      if (text) reasons[id] = text
+    }
+    if (!Object.keys(reasons).length) continue
+    out[col] = { at: typeof v.at === 'string' ? v.at : '', reasons }
+  }
+  return out
+}
+
+/** 剪掉指向已删除主题 / 已移出笔记的 AI 排序结果。 */
+export function pruneTopicRank(rank, { topicIds, noteIds }) {
+  if (!rank || typeof rank !== 'object' || Array.isArray(rank)) return {}
+  return sanitizeTopicRank(rank, { topicIds, noteIds })
+}

@@ -16,6 +16,8 @@
     let boardMarkEl = null             // 当前显示落点指示的元素
     let boardMarkCls = ''
     let boardColEls = new Map()        // 列键 -> { cb, ids }（当前卡片墙里的列头复选框）
+    let boardRankBusy = null           // 正在让 AI 排序的列键（排序中禁用该列按钮）
+    let boardRankUndo = null           // 最近一次 AI 排序前的状态：{ colKey, order: [...], rank: 旧理由|null }（供「撤销 AI 排序」）
 
     function boardErr(e) {
       return e && e.message ? e.message : String(e)
@@ -249,6 +251,88 @@
       setTimeout(() => { try { input.focus(); input.select() } catch { /* ignore */ } }, 30)
     }
 
+    /* —— P1e：AI 相关性排序（只排序并解释，不改主题、不改内容） —— */
+
+    function boardRankOf(key) {
+      const tr = S.data.project && S.data.project.topicRank
+      const v = tr && typeof tr === 'object' ? tr[key] : null
+      return v && typeof v === 'object' ? v : null
+    }
+
+    function boardRankReason(key, noteId) {
+      const r = boardRankOf(key)
+      return (r && r.reasons && r.reasons[noteId]) || ''
+    }
+
+    function boardRankWhen(iso) {
+      try {
+        const d = new Date(iso)
+        if (isNaN(d.getTime())) return ''
+        const pad = n => String(n).padStart(2, '0')
+        return `${d.getMonth() + 1}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+      } catch { return '' }
+    }
+
+    function openBoardRankConfirm(colKey, count) {
+      if (!S.data.project || boardRankBusy) return
+      if (!requireModel()) return
+      const title = boardColTitle(colKey)
+      confirmDialog({
+        title: 'AI 相关性排序',
+        message: `让 AI 按主题「${title}」和项目大纲，给这一列的 ${count} 条笔记排一个相关性顺序，并给每条一句理由。\n\n只调整这一列里的顺序和解释：不会改主题、不会改笔记内容、不会删笔记。排完仍可拖动调整，也可以点「撤销 AI 排序」恢复原来的顺序与理由。`,
+        confirmText: '开始排序',
+      }).then(ok => { if (ok) boardRankColumn(colKey) })
+    }
+
+    async function boardRankColumn(colKey) {
+      if (!S.data.project || boardRankBusy) return
+      if (!requireModel()) return
+      const pid = S.data.project.id
+      const prevIds = boardColumnAll(colKey).map(n => n.id)
+      const prevRank = boardRankOf(colKey)
+      boardRankBusy = colKey
+      if (libListRefresh) libListRefresh()
+      try {
+        const r = await api(`/projects/${pid}/notes/rank`, {
+          method: 'POST',
+          body: { column: colKey, provider: S.ui.model.provider, model: S.ui.model.model },
+        })
+        if (r && r.project) S.data.project = r.project
+        boardRankUndo = { colKey, order: prevIds, rank: prevRank }
+        const n = r && Array.isArray(r.order) ? r.order.length : 0
+        toast(`已按相关性重排「${boardColTitle(colKey)}」的 ${n} 条笔记（只调整了顺序，可继续拖动，或点「撤销 AI 排序」恢复）`)
+      } catch (e) {
+        toast('AI 排序失败：' + boardErr(e), 'err')
+      } finally {
+        boardRankBusy = null
+        if (libListRefresh) libListRefresh()
+      }
+    }
+
+    async function boardUndoRank() {
+      if (!boardRankUndo || !S.data.project || boardRankBusy) return
+      const { colKey, order, rank } = boardRankUndo
+      const pid = S.data.project.id
+      boardRankBusy = colKey
+      try {
+        // 只恢复这一列：排序期间新拖进这一列的笔记接在旧顺序后面；其他列不动
+        const curIds = boardColumnAll(colKey).map(n => n.id)
+        const restored = [...order.filter(id => curIds.includes(id)), ...curIds.filter(id => !order.includes(id))]
+        const nextOrder = { ...boardFullOrder(), [colKey]: restored }
+        const nextRank = { ...(S.data.project.topicRank || {}) }
+        if (rank) nextRank[colKey] = rank; else delete nextRank[colKey]
+        const r = await api(`/projects/${pid}`, { method: 'PATCH', body: { topicOrder: nextOrder, topicRank: nextRank } })
+        if (r && r.project) S.data.project = r.project
+        boardRankUndo = null
+        toast(`已撤销「${boardColTitle(colKey)}」的 AI 排序，恢复原来的顺序`)
+      } catch (e) {
+        toast('撤销失败：' + boardErr(e), 'err')
+      } finally {
+        boardRankBusy = null
+        if (libListRefresh) libListRefresh()
+      }
+    }
+
     /* —— 卡片 —— */
 
     function boardCard(n, colKey, siblingIds) {
@@ -271,6 +355,10 @@
           h('button', { class: 'wd-bcard-title', type: 'button', title: n.title || '未命名笔记', onClick: () => openLibDetail('note', n.id) }, n.title || '未命名笔记'),
         ),
         h('div', { class: 'wd-bcard-x', title: '点击阅读 / 编辑', onClick: () => openLibDetail('note', n.id) }, noteGist(n, 90) || '（空笔记）'),
+        (() => {
+          const why = colKey === BOARD_NONE ? '' : boardRankReason(colKey, n.id)
+          return why ? h('div', { class: 'wd-bcard-why', title: 'AI 排序理由：' + why }, ic('spark', 10), h('span', { class: 'wd-bcard-why-t' }, why)) : null
+        })(),
         h('div', { class: 'wd-bcard-meta' },
           color ? colorSwatch(color, 9) : null,
           h('span', { class: 'wd-bcard-src', title: boardSourceLabel(n) }, boardSourceLabel(n)),
@@ -401,6 +489,25 @@
             h('span', { class: 'wd-board-title', title: col.title }, col.title),
             h('span', { class: 'wd-mat-count' }, String(colNotes.length)),
             h('span', { class: 'grow' }),
+            col.topic ? (() => {
+              const busy = boardRankBusy === col.key
+              const ranked = boardRankOf(col.key)
+              const hasModel = !!(S.ui.model && S.ui.model.provider && S.ui.model.model)
+              const ttl = busy ? 'AI 正在排序…'
+                : colNotes.length < 2 ? '这一列至少要有 2 条笔记才能用 AI 排序'
+                : !hasModel ? 'AI 排序：请先在右上角选择一个模型'
+                : ranked ? `AI 已排序${boardRankWhen(ranked.at) ? `（${boardRankWhen(ranked.at)}）` : ''} · 点击重新按相关性排序（只排序并给理由，不改主题）`
+                : 'AI 排序：按主题和大纲给这一列排相关性顺序并给理由（只排序，不改主题）'
+              return h('button', {
+                class: 'wd-iconbtn wd-board-ai' + (ranked ? ' is-on' : ''),
+                type: 'button',
+                title: ttl,
+                'aria-label': 'AI 相关性排序',
+                'aria-pressed': ranked ? 'true' : 'false',
+                disabled: busy || colNotes.length < 2,
+                onClick: () => openBoardRankConfirm(col.key, colNotes.length),
+              }, ic('spark', 13))
+            })() : null,
             h('button', {
               class: 'wd-iconbtn',
               type: 'button',
@@ -454,7 +561,10 @@
       })
       return h('div', { class: 'wd-board-wrap' },
         h('div', { class: 'wd-board-bar' },
-          h('span', { class: 'wd-faint' }, `共 ${notes.length} 条 · 拖动卡片归类或排序；Alt+↑/↓ 也能调序。`),
+          h('span', { class: 'wd-faint' }, `共 ${notes.length} 条 · 拖动卡片归类或排序；Alt+↑/↓ 也能调序；列头 ✦ 让 AI 排相关性。`),
+          boardRankUndo && boardRankOf(boardRankUndo.colKey)
+            ? h('button', { class: 'wd-linkbtn', title: '恢复 AI 排序前的列内顺序与理由', onClick: () => boardUndoRank() }, `撤销 AI 排序（${boardColTitle(boardRankUndo.colKey)}）`)
+            : null,
           h('span', { class: 'grow' }),
           h('label', { class: 'wd-picker-check' }, hideUsed, '隐藏已用'),
           h('button', { class: 'wd-linkbtn', onClick: () => openTopicManager() }, '管理主题…'),

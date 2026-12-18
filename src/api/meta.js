@@ -3,7 +3,7 @@ import { HttpError } from '../http.js'
 import { str } from '../util.js'
 import { listModelChoices } from '../llm.js'
 import { flattenCollections, findCollection, syncRefs } from '../zotero-sync.js'
-import { sanitizeTopicList, stripUnknownTopics, projectTopics, sanitizeTopicOrder, pruneTopicOrder } from '../topics.js'
+import { sanitizeTopicList, stripUnknownTopics, projectTopics, sanitizeTopicOrder, pruneTopicOrder, sanitizeTopicRank, pruneTopicRank } from '../topics.js'
 
 const ROOT_COLLECTION_NAME = '写作项目'
 
@@ -131,11 +131,20 @@ export function createMetaHandlers(shared) {
           if (stripUnknownTopics(notes, valid)) store.saveNotes(id, notes)
           // 整理视图的列顺序里，指向已删主题的列一并剪掉（笔记不动）
           if (project.topicOrder) project.topicOrder = pruneTopicOrder(project.topicOrder, [...valid])
+          if (project.topicRank) project.topicRank = pruneTopicRank(project.topicRank, { topicIds: [...valid], noteIds: notes.map(n => n.id) })
         }
         // 整理视图（卡片墙）里每列的笔记顺序：只保留真实存在的主题与笔记。
         if (body.topicOrder && typeof body.topicOrder === 'object' && !Array.isArray(body.topicOrder)) {
           const notes = store.getNotes(id)
           project.topicOrder = sanitizeTopicOrder(body.topicOrder, {
+            topicIds: projectTopics(project).map(t => t.id),
+            noteIds: notes.map(n => n.id),
+          })
+        }
+        // AI 相关性排序结果（按列的理由）：整体替换；传 null / 空对象表示清掉对应列。
+        if (body.topicRank && typeof body.topicRank === 'object' && !Array.isArray(body.topicRank)) {
+          const notes = store.getNotes(id)
+          project.topicRank = sanitizeTopicRank(body.topicRank, {
             topicIds: projectTopics(project).map(t => t.id),
             noteIds: notes.map(n => n.id),
           })

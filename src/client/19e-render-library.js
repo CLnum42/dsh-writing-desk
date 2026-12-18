@@ -64,12 +64,20 @@
       if (!sel.size) return null
       const label = kind === 'note' ? '笔记' : '资料'
       const poolCount = kind === 'note' ? [...sel].filter(id => noteHasSourcePool(S.data.notes.find(n => n.id === id))).length : 0
+      const mergeGroups = kind === 'note' ? mergeGroupsForSelection() : []
+      const mergeCount = mergeGroups.length
       const moreShown = kind === 'note' && noteShownIds.length > sel.size
       return h('div', { class: 'wd-batchbar' },
         h('span', { class: 'wd-batch-count' }, `已选 ${sel.size} 条${label}`),
         moreShown ? h('button', { class: 'wd-linkbtn', title: '把当前筛选 / 搜索结果里的笔记全部勾上', onClick: () => { for (const id of noteShownIds) sel.add(id); rebuild() } }, `全选当前 ${noteShownIds.length} 条`) : null,
         h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', title: '把选中的项目关联到章节（可多选章节）', onClick: () => openSendToChapterModal(kind) }, ic('link', 12), '发送到章节…'),
         kind === 'note' ? h('button', { class: 'wd-btn wd-btn-sm', title: '给选中的笔记打 / 取消主题（可多选）', onClick: () => openTopicAssignModal([...sel]) }, ic('tag', 12), '打主题…') : null,
+        kind === 'note' ? h('button', {
+          class: 'wd-btn wd-btn-sm',
+          disabled: !mergeCount,
+          title: mergeCount ? `把同一页的 Zotero 高亮批注合并成一条笔记（${mergeCount} 组：${mergeGroups.map(g => g.length).join(' + ')} 条）` : '选中的笔记里没有同一页的 2 条以上 Zotero 高亮批注',
+          onClick: () => batchMergeSamePage(),
+        }, ic('merge', 12), mergeCount ? `合并同页（${mergeCount} 组）` : '合并同页') : null,
         kind === 'note' ? h('button', {
           class: 'wd-btn wd-btn-sm',
           disabled: !poolCount,
