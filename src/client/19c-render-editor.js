@@ -377,7 +377,11 @@
         ),
         foot,
       )
-      setTimeout(() => { autoGrow(reqArea); updateReviseBtn() }, 0)
+      setTimeout(() => {
+        autoGrow(reqArea)
+        if (rootEl) rootEl.querySelectorAll('.wd-sb-claiminput, .wd-sb-contentinput').forEach(autoGrow)
+        updateReviseBtn()
+      }, 0)
       return editor
     }
 
