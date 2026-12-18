@@ -21,7 +21,7 @@
           bodyFont: S.ui.bodyFont === 'serif' ? 'serif' : 'sans',
           noteView: S.ui.noteView === 'board' ? 'board' : 'list',
           boardHideUsed: S.ui.boardHideUsed === true,
-          boardChapterId: S.ui.boardChapterId || null,
+          orgPicked: S.ui.orgPicked === true,
           planReviewDismissed: S.ui.planReviewDismissed && typeof S.ui.planReviewDismissed === 'object' ? S.ui.planReviewDismissed : {},
         }))
       } catch { /* ignore */ }
@@ -42,7 +42,7 @@
       S.ui.bodyFont = 'sans'
       S.ui.noteView = 'list'
       S.ui.boardHideUsed = false
-      S.ui.boardChapterId = null
+      S.ui.orgPicked = false
       S.ui.planReviewDismissed = {}
       if (S.data.project) {
         try {
@@ -62,7 +62,12 @@
             if (p.bodyFont === 'serif' || p.bodyFont === 'sans') S.ui.bodyFont = p.bodyFont
             if (p.noteView === 'board' || p.noteView === 'list') S.ui.noteView = p.noteView
             if (p.boardHideUsed === true) S.ui.boardHideUsed = true
-            if (typeof p.boardChapterId === 'string' && p.boardChapterId) S.ui.boardChapterId = p.boardChapterId
+            if (p.orgPicked === true) S.ui.orgPicked = true
+            // 旧偏好里的整理页选中项（boardChapterId）并入共享选中项：节点还在就沿用，并视为已显式点选过
+            if (typeof p.boardChapterId === 'string' && p.boardChapterId && findChapter(S.data.outline || [], p.boardChapterId)) {
+              S.ui.selectedChapterId = p.boardChapterId
+              S.ui.orgPicked = true
+            }
             if (p.planReviewDismissed && typeof p.planReviewDismissed === 'object' && !Array.isArray(p.planReviewDismissed)) {
               const d = {}
               for (const k of Object.keys(p.planReviewDismissed)) if (typeof k === 'string' && p.planReviewDismissed[k] === true) d[k] = true
@@ -295,7 +300,7 @@
     function renderRail(side) {
       return h('button', {
         class: 'wd-rail',
-        title: side === 'left' ? '展开章节大纲' : '展开本章材料',
+        title: side === 'left' ? '展开章节大纲' : '展开本节资料板',
         onClick: () => togglePane(side),
       }, side === 'left' ? '大纲' : '材料')
     }

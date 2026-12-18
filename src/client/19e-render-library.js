@@ -24,8 +24,8 @@
           S.ui.libTab === 'notes' ? noteViewSwitch() : null,
           h('span', { class: 'grow' }),
           h('span', { class: 'wd-faint' }, board
-            ? '整理：左选章节 · 中看本章资料 · 右拖入资料板。'
-            : '笔记是唯一的工作对象：导入 → 挑选 → 挂到章节；写作时在右侧「本章材料」取用。'),
+            ? '整理：左选章节 · 中看本节资料板 · 右拖入资料板。'
+            : '笔记是唯一的工作对象：导入 → 挑选 → 挂到章节；写作时在右侧「本节资料板」取用。'),
           h('button', {
             class: 'wd-lib-tab wd-lib-tab-ref' + (S.ui.libTab === 'refs' ? ' active' : ''),
             title: '引用：项目文献池——Zotero 同步、本章可引范围、引用检查与导出参考文献。只做引用，不做整理。',

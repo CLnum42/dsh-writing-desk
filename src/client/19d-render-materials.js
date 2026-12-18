@@ -188,7 +188,7 @@
             }, ic('link', 13)),
             canUnlink ? h('button', {
               class: 'wd-iconbtn wd-danger',
-              title: kind === 'ref' ? '从本章可引文献中移除' : '从本章材料中移除（正文不动）',
+              title: kind === 'ref' ? '从本节可引文献中移除' : '从本节材料中移除（正文不动）',
               'aria-label': '解除关联',
               onClick: e => { e.stopPropagation(); unlinkMaterial(kind, id) },
             }, ic('close', 12)) : null,
@@ -272,7 +272,7 @@
       ]
     }
 
-    /** 本章材料面板主体（可由 refreshRegion('materials') 就地重绘）。 */
+    /** 本节资料板主体（可由 refreshRegion('materials') 就地重绘）。 */
     function buildMaterialsBody() {
       const hit = currentDraftRoot()
       const chapter = hit ? hit.node : null
@@ -293,31 +293,97 @@
         : h('div', { class: 'wd-mat-empty' }, '项目文献池还是空的。可在「资料库 · 引用」同步 Zotero 文献。')
       const refHeadExtra = h('button', {
         class: 'wd-linkbtn',
-        title: m.refLimited ? '修改本章可引用的文献范围' : `本章默认可用文献池全部 ${S.data.refs.length} 篇；可以限定为其中一部分`,
+        title: m.refLimited ? '修改本节可引用的文献范围' : `本节默认可用文献池全部 ${S.data.refs.length} 篇；可以限定为其中一部分`,
         onClick: () => openRefPickerModal(),
       }, m.refLimited ? '已限定 · 修改' : '限定范围')
-      // 组头报「用了几成」：这一章挂了几条笔记、其中几条已经写进正文（由正文派生，不是手工标记）
-      const citedNotes = m.notes.filter(n => noteCitedInDraft(chapter, n)).length
+      const lvl = levelName(hit.depth)
+      // 笔记组 = 与整理页中栏共用的资料板卡片（设计稿 §6）：拖拽调序（写 noteOrder[节点 id]）、↑↓、
+      // ✦ AI 按本节排序、单击停靠速读、拖到正文插摘录、拖到计划条目挂材料。
+      const boardNotes = boardColumnAll(chapter.id)
+      const boardIds = boardNotes.map(n => n.id)
+      const citedNotes = boardNotes.filter(n => noteCitedInDraft(chapter, n)).length
       const inherited = inheritedMaterials(chapter)
-      const noteHeadExtra = m.notes.length
-        ? h('span', {
-            class: 'wd-mat-cited',
-            title: `这一章挂了 ${m.notes.length} 条笔记，其中 ${citedNotes} 条的摘录或引用已经写进正文；剩下 ${m.notes.length - citedNotes} 条还没用上`,
-          }, `已用 ${citedNotes}`)
-        : null
-      return [
-        matGroup('笔记', m.notes.length, m.notes, 'note',
-          h('div', { class: 'wd-mat-empty' }, '这一章还没有关联笔记。',
+      const ranked = boardRankOf(chapter.id)
+      const busy = boardRankBusy === chapter.id
+      const hasModel = !!(S.ui.model && S.ui.model.provider && S.ui.model.model)
+      const rankBtn = h('button', {
+        class: 'wd-iconbtn wd-board-ai' + (ranked ? ' is-on' : ''),
+        type: 'button',
+        title: busy ? 'AI 正在排序…'
+          : boardIds.length < 2 ? `本${lvl}至少要挂 2 条笔记才能用 AI 排序`
+            : !hasModel ? 'AI 排序：请先在右上角选择一个模型'
+              : ranked ? `AI 已排序${boardRankWhen(ranked.at) ? `（${boardRankWhen(ranked.at)}）` : ''} · 点击重新按相关性排序（只排序并给理由，不改章节关联）`
+                : `AI 排序：按本${lvl}的写作要求、计划条目和大纲排相关性顺序并给理由（只排序，不改章节关联）`,
+        'aria-label': 'AI 相关性排序',
+        'aria-pressed': ranked ? 'true' : 'false',
+        disabled: busy || boardIds.length < 2,
+        onClick: () => openBoardRankConfirm(chapter.id, boardIds.length),
+      }, ic('spark', 13))
+      const noteHeadExtra = h('span', { class: 'wd-mat-headextras' },
+        boardNotes.length
+          ? h('span', {
+              class: 'wd-mat-cited',
+              title: `本${lvl}挂了 ${boardNotes.length} 条笔记，其中 ${citedNotes} 条的摘录或引用已经写进正文；剩下 ${boardNotes.length - citedNotes} 条还没用上`,
+            }, `已用 ${citedNotes}`)
+          : null,
+        boardRankUndo && boardRankOf(boardRankUndo.colKey)
+          ? h('button', { class: 'wd-linkbtn', title: '恢复 AI 排序前的顺序与理由', onClick: () => boardUndoRank() }, '撤销 AI 排序')
+          : null,
+        rankBtn,
+      )
+      const noteCtx = n => ({
+        selectable: false,          // 写作页右栏没有批量条，不显示勾选框
+        materialDrag: true,         // 拖到正文 = 插摘录；拖到计划条目 = 挂材料；落在另一张卡片上 = 调序
+        onOpen: x => readNote(x.id, boardIds),
+        cited: noteCitedInDraft(chapter, n),
+        usedIn: storyboardCardRefs(chapter, 'note', n.id),
+        title: '单击在右栏阅读（边读边写）· 拖动调序 · 拖到正文插入摘录',
+        ariaHint: '单击在右栏阅读',
+        extraActions: [
+          h('button', {
+            class: 'wd-iconbtn', type: 'button',
+            title: '在正文光标处插入摘录块（改写后作为正文引述）', 'aria-label': '插入摘录',
+            onClick: e => { e.stopPropagation(); insertMaterial('note', n) },
+          }, ic('link', 12)),
+          h('button', {
+            class: 'wd-iconbtn wd-danger', type: 'button',
+            title: `从本${lvl}材料中移除（正文不动）`, 'aria-label': '解除关联',
+            onClick: e => { e.stopPropagation(); unlinkMaterial('note', n.id) },
+          }, ic('close', 12)),
+        ],
+      })
+      const noteBoard = h('div', { class: 'wd-mat-board' },
+        matGroup('笔记', boardNotes.length, boardNotes, 'note',
+          h('div', { class: 'wd-mat-empty' }, `本${lvl}还没有关联笔记。`,
             h('button', { class: 'wd-linkbtn', onClick: () => openLinksModal('note') }, '添加笔记')),
-          noteHeadExtra),
+          noteHeadExtra, null,
+          n => boardCard(n, chapter.id, boardIds, noteCtx(n))),
+      )
+      // 拖到笔记组的空白处 = 放到本节末尾（卡片之间的落点由卡片自己处理）
+      noteBoard.addEventListener('dragover', e => {
+        if (!boardDrag) return
+        e.preventDefault()
+        boardSetMark(noteBoard, 'drop-into')
+      })
+      noteBoard.addEventListener('drop', e => {
+        if (!boardDrag) return
+        e.preventDefault()
+        const dragged = boardDrag.noteId
+        const fromKey = boardDrag.fromKey
+        boardDrag = null
+        boardClearMark()
+        boardDrop(dragged, chapter.id, null, 'after', fromKey)
+      })
+      return [
+        noteBoard,
         matGroup('资料', m.files.length, m.files, 'file',
-          h('div', { class: 'wd-mat-empty' }, '这一章还没有关联资料。',
+          h('div', { class: 'wd-mat-empty' }, `本${lvl}还没有关联资料。`,
             h('button', { class: 'wd-linkbtn', onClick: () => openLinksModal('file') }, '添加资料'))),
         matGroup('可引文献', refPool.length, refShown, 'ref', refEmpty, refHeadExtra, refMore),
         // 继承自上级节点的材料：写作时可见、只读（解除关联要去原节点）
         inherited.length
           ? matGroup('继承自上级', inherited.length, inherited, 'inh', null,
-              h('span', { class: 'wd-mat-cited', title: '上级节点挂的材料，这一节只读可用；解除关联要去原节点' }, '只读'),
+              h('span', { class: 'wd-mat-cited', title: '上级节点挂的材料，本节只读可用；解除关联要去原节点' }, '只读'),
               null,
               x => matItem(x.kind, x.it, { readOnly: true, from: x.from }))
           : null,
@@ -328,7 +394,7 @@
       const hit = currentDraftRoot()
       const chapter = hit ? hit.node : null
       const head = h('div', { class: 'wd-mat-head' },
-        h('span', { class: 'wd-mat-title' }, '本章材料'),
+        h('span', { class: 'wd-mat-title', title: '与「整理」页中栏是同一个资料板：拖拽调序、✦ AI 排序、单击速读都在这里做' }, '本节资料板'),
         h('span', { class: 'grow' }),
         chapter
           ? h('button', { class: 'wd-btn wd-btn-sm', title: '批量添加笔记 / 资料，或限定可引文献（搜索框也能直接添加）', onClick: e => openMenu(e.currentTarget, [
@@ -342,7 +408,7 @@
       // 搜索即添加：输入即筛选；「可添加」的结果点一下就关联到本章（搜索框在分区之外，重绘材料区不会丢焦点）
       const searchInput = h('input', {
         class: 'wd-input wd-mat-search', type: 'search', value: S.transient.matQuery || '',
-        placeholder: '搜索本章材料，或从资料库添加…', 'aria-label': '搜索本章材料或从资料库添加',
+        placeholder: '搜索本节资料板，或从资料库添加…', 'aria-label': '搜索本节资料板或从资料库添加',
         'data-focus-key': 'mat-search',
       })
       searchInput.addEventListener('input', () => { S.transient.matQuery = searchInput.value; refreshRegion('materials') })

@@ -436,7 +436,7 @@
           onClick: forceOpen ? null : () => setPlanBarOpen(!open),
         },
           ic(open ? 'up' : 'down', 11),
-          h('span', { class: 'wd-planbar-title' }, '本章计划'),
+          h('span', { class: 'wd-planbar-title' }, '本节计划'),
           h('span', { class: 'wd-planbar-sum' },
             total ? `${written} 条已写 · ${total - written} 条待写` : '还没排'),
         ),

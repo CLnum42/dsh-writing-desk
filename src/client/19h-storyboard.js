@@ -218,7 +218,7 @@
         })
       }
       if (!items.length) {
-        items.push({ label: '本章还没有挂笔记或资料：先在右侧「本章材料」添加', disabled: true, onClick: () => {} })
+        items.push({ label: '本节还没有挂笔记或资料：先在右侧「本节资料板」添加', disabled: true, onClick: () => {} })
       }
       openMenu(anchor, items)
     }

@@ -45,7 +45,7 @@
         noteColorFilter: '',       // 资料库·笔记：只看某个颜色（hex）或 'none'（无颜色）；'' = 全部
         noteView: 'list',         // 资料库·笔记呈现：list（清单）| board（整理：左大纲 / 中本章资料板 / 右全部笔记）
         boardHideUsed: false,     // 整理视图右栏：隐藏已经挂到章节的笔记（只看未归类）
-        boardChapterId: null,     // 整理视图左栏选中的章节 id（独立于写作页的当前章节，按项目记住）
+        orgPicked: false,         // 整理页是否已在左栏显式点选过章节（§17.6.6：没点过就不预设投放目标；选中项与写作页共用 selectedChapterId）
         planReviewDismissed: {},  // 规划态「计划顺序请确认」提示：已关掉的章节 id -> true
         noteCollapsed: {},        // 资料库·笔记：分组折叠状态
         fileSort: 'name',         // 资料库·资料：name | size | updated
@@ -53,12 +53,12 @@
         versionFilter: 'all',     // 历史版本筛选
         libDetail: null,          // 资料库右栏正在阅读/编辑的条目：{ kind: 'note'|'file'|'ref', id }
         helperOpen: false,        // 写作模式「写作设定 / AI 辅助」折叠区：默认收起，按项目记住
-        dockNote: null,           // 停靠在右栏的笔记 id（边读边写）；null 时右栏显示「本章材料」
+        dockNote: null,           // 停靠在右栏的笔记 id（边读边写）；null 时右栏显示「本节资料板」
         rightWidth: 320,          // 右栏宽度（px，材料面板与停靠阅读共用，可拖动分隔条调整，按项目记住）
         outlineWidth: 260,        // 大纲栏宽度（px，可拖动分隔条调整，按项目记住）
         refsShowAll: false,       // 材料区「可引文献」是否已展开全部（默认只列前 10 条）
         bodyFont: 'sans',         // 正文字体偏好：'sans'（黑体，默认）| 'serif'（宋体）
-        planBarOpen: true,        // 纸面「本章计划」计划条是否展开（正文永远在场，计划是它上方的一条）；按项目记住
+        planBarOpen: true,        // 纸面「本节计划」计划条是否展开（正文永远在场，计划是它上方的一条）；按项目记住
       },
       transient: {
         ready: false,

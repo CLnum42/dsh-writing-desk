@@ -309,8 +309,8 @@ S.data.outlineRevision = 1
 S.ui.mode = 'library'
 S.ui.libTab = 'notes'
 S.ui.noteView = 'board'
-S.ui.boardChapterId = 'c1'
 S.ui.selectedChapterId = 'c1'
+S.ui.orgPicked = true
 S.transient.ready = true
 
 const host = new El('div')
@@ -417,12 +417,12 @@ function selectChapter(key) {
   rebuild()
 }
 
-/* ── 2) 换章节：中栏换成那一章的全部材料，不动写作页的当前章节 ── */
+/* ── 2) 换章节：中栏换成那一章的全部材料（选中项与写作页共用，design §6） ── */
 {
   selectChapter('c2')
   check('点左栏第二章：中栏换成第二章的全部笔记（含同时挂在第一章的）', JSON.stringify(boardCards()) === JSON.stringify(['n2', 'n4']), boardCards())
   check('左栏选中态跟着换', outlineRow('c2').classList.contains('on') && !outlineRow('c1').classList.contains('on'))
-  check('整理页选章节不联动写作页当前章节', S.ui.selectedChapterId === 'c1' && S.ui.boardChapterId === 'c2', { sel: S.ui.selectedChapterId, board: S.ui.boardChapterId })
+  check('整理页与写作页共用同一个选中项（点第二章后写作页也跟着到第二章）', S.ui.selectedChapterId === 'c2' && S.ui.orgPicked === true, { sel: S.ui.selectedChapterId, picked: S.ui.orgPicked })
   check('右栏不变（仍是全部笔记）', poolRows().length === 4)
 }
 
@@ -569,7 +569,7 @@ function selectChapter(key) {
   fire(input, 'keydown', { target: input, key: 'Enter' })
   await sleep(30)
   check('回车在大纲末尾新建一章', S.data.outline.length === 3 && S.data.outline[2].title === '第三章', S.data.outline.map(c => c.title))
-  check('新章节被整理页选中，但不改写作页当前章节', S.ui.boardChapterId === S.data.outline[2].id && S.ui.selectedChapterId === 'c1', { board: S.ui.boardChapterId, sel: S.ui.selectedChapterId })
+  check('新章节成为共享选中项（整理页与写作页一致）', S.ui.selectedChapterId === S.data.outline[2].id && S.ui.orgPicked === true, { sel: S.ui.selectedChapterId, picked: S.ui.orgPicked })
   check('左栏多出第三章，中栏是空资料板', !!outlineRow(S.data.outline[2].id) && boardCards().length === 0 && textOf(middleEl()).includes('把右栏的笔记拖到这里'), boardCards())
 }
 
@@ -620,7 +620,7 @@ function selectChapter(key) {
   fire(ai, 'click', { target: ai })
   await sleep(10)
   const modal = doc.body.querySelectorAll('.wd-modal').pop()
-  check('点 AI 排序先弹确认框，说明只排序不改章节关联', !!modal && textOf(modal).includes('只调整这一章资料板里的顺序') && textOf(modal).includes('不会改章节关联'), modal && textOf(modal).slice(0, 140))
+  check('点 AI 排序先弹确认框，说明只排序不改章节关联', !!modal && textOf(modal).includes('只调整本章资料板里的顺序') && textOf(modal).includes('不会改章节关联'), modal && textOf(modal).slice(0, 140))
   const ok = findByText(modal, '.wd-btn-primary', '开始排序')
   fire(ok, 'click', { target: ok })
   await sleep(60)
@@ -735,7 +735,8 @@ function selectChapter(key) {
 
   // 整理视图右栏工具条同样有「新建笔记」「导入笔记」，并共用同一份「更多」菜单
   S.ui.noteView = 'board'
-  S.ui.boardChapterId = 'c1'
+  S.ui.selectedChapterId = 'c1'
+  S.ui.orgPicked = true
   rebuild()
   const boardTools = libRegion().querySelector('.wd-org-pool .wd-left-tools')
   check('整理页右栏工具条也有「新建笔记」与「导入笔记」', !!findByText(boardTools, '.wd-btn', '新建笔记') && !!findByText(boardTools, '.wd-btn', '导入笔记'))
@@ -795,8 +796,8 @@ function selectChapter(key) {
   S.ui.mode = 'library'
   S.ui.libTab = 'notes'
   S.ui.noteView = 'board'
-  S.ui.boardChapterId = null
-  S.ui.selectedChapterId = 'c1'      // 写作页当前章节停在第一章，整理页也不应擅自把它当投放目标
+  S.ui.orgPicked = false
+  S.ui.selectedChapterId = 'c1'      // 写作页当前章节停在第一章，但整理页还没显式点选过，不应擅自把它当投放目标
   S.ui.noteFilter = ''
   S.ui.noteKindFilter = 'all'
   S.ui.noteSort = 'updated'
@@ -822,7 +823,7 @@ function selectChapter(key) {
   rebuild()
   selectChapter('c1')
   rebuild()
-  check('左栏显式点「第一章」后中栏显示资料板、右栏行可拖动', S.ui.boardChapterId === 'c1' && !!middleEl() && !middleEl().classList.contains('gate') && poolRow('n3').getAttribute('draggable') === 'true', { mid: S.ui.boardChapterId, cls: middleEl() && middleEl().className })
+  check('左栏显式点「第一章」后中栏显示资料板、右栏行可拖动', S.ui.selectedChapterId === 'c1' && S.ui.orgPicked === true && !!middleEl() && !middleEl().classList.contains('gate') && poolRow('n3').getAttribute('draggable') === 'true', { mid: S.ui.selectedChapterId, picked: S.ui.orgPicked, cls: middleEl() && middleEl().className })
 
   // 详情页脚：显示「挂到章节…」菜单（已挂 1 章），不再有含糊的「挂到本章 / 已在本章」
   S.ui.noteView = 'list'
@@ -876,7 +877,7 @@ function selectChapter(key) {
   S.ui.libTab = 'notes'
   S.ui.noteView = 'list'
   S.ui.selectedChapterId = 'c1'
-  S.ui.boardChapterId = null
+  S.ui.orgPicked = false
   S.ui.noteFilter = ''
   S.ui.noteKindFilter = 'all'
   S.ui.libDetail = null
@@ -925,7 +926,8 @@ function selectChapter(key) {
   S.ui.libTab = 'notes'
   S.ui.noteView = 'board'
   S.ui.libDetail = null
-  S.ui.boardChapterId = 'c1'
+  S.ui.selectedChapterId = 'c1'
+  S.ui.orgPicked = true
   S.ui.boardHideUsed = false
   S.ui.collapsed = {}
   rebuild()
@@ -967,13 +969,14 @@ function selectChapter(key) {
   fire(siblingBtn, 'click', { target: siblingBtn })
   await sleep(20)
   const kids = S.data.outline[0].children[0].children
-  check('「＋ 同级」在选中节点后新建同级（标题按层级）', kids.length === 2 && kids[1].title === '新小节' && S.ui.boardChapterId === kids[1].id, { kids: kids.map(c => c.title), sel: S.ui.boardChapterId })
+  check('「＋ 同级」在选中节点后新建同级（标题按层级）', kids.length === 2 && kids[1].title === '新小节' && S.ui.selectedChapterId === kids[1].id, { kids: kids.map(c => c.title), sel: S.ui.selectedChapterId })
   rebuild()
   check('新建的节点出现在左栏并带编号', !!outlineRow(kids[1].id) && textOf(outlineRow(kids[1].id)).includes('1.1.2'), textOf(outlineRow(kids[1].id) || { textContent: '' }))
 
   // 还原，避免影响后续（这里是最后一节，仍保持干净）
   S.data.outline = JSON.parse(JSON.stringify(outline))
-  S.ui.boardChapterId = 'c1'
+  S.ui.selectedChapterId = 'c1'
+  S.ui.orgPicked = true
   S.ui.collapsed = {}
   rebuild()
 }
@@ -1002,7 +1005,71 @@ function selectChapter(key) {
   S.data.outline = JSON.parse(JSON.stringify(outline))
   S.ui.mode = 'library'
   S.ui.selectedChapterId = 'c1'
-  S.ui.boardChapterId = 'c1'
+  S.ui.orgPicked = true
+  rebuild()
+}
+
+/* ── 24) 写作页右栏「本节资料板」：与整理页中栏共用卡片（设计稿 §6） ── */
+{
+  const node = (id, title, noteIds = [], children = []) => ({ id, title, requirement: '', targetWords: 0, draft: '', noteIds, fileIds: [], refKeys: [], storyboard: [], children })
+  S.data.outline = [node('c1', '第一章', ['n1', 'n2'], [node('c11', '研究背景', ['n4'])])]
+  S.data.notes = JSON.parse(JSON.stringify(notes))
+  server.notes = JSON.parse(JSON.stringify(notes))
+  server.outline = JSON.parse(JSON.stringify(S.data.outline))
+  server.project.noteOrder = {}
+  S.data.project = JSON.parse(JSON.stringify(server.project))
+  S.ui.mode = 'write'
+  S.ui.selectedChapterId = 'c1'
+  S.transient.matQuery = ''
+  // 让 refreshRegion('materials') 有宿主可重绘；clientWidth 置 0 让宽度预算直接返回（不触发整树 render）
+  const matRegion = new El('div')
+  matRegion.setAttribute('data-region', 'materials')
+  host.appendChild(matRegion)
+  const prevW = host.clientWidth
+  host.clientWidth = 0
+
+  const body = client.buildMaterialsBody().filter(Boolean)
+  const board = body.find(g => g.classList.contains('wd-mat-board'))
+  const cards = board ? board.querySelectorAll('.wd-bcard') : []
+  check('写作页笔记组渲染成资料板卡片（与整理页同一组件）', cards.length === 2 && cards.map(c => c.getAttribute('data-note-id')).join(',') === 'n1,n2', cards.map(c => c.getAttribute('data-note-id')))
+  check('写作页卡片不显示批量勾选框', cards.length === 2 && cards.every(c => c.querySelectorAll('input[type=checkbox]').length === 0))
+  check('卡片带 上移 / 下移 / 移到… / 插入摘录 / 解除关联 五个动作', cards.length === 2 && cards.every(c => c.querySelectorAll('.wd-bcard-acts .wd-iconbtn').length === 5), cards.map(c => c.querySelectorAll('.wd-bcard-acts .wd-iconbtn').length))
+  check('笔记组头有 ✦ AI 排序按钮', !!board && !!board.querySelector('.wd-board-ai'))
+
+  // 调序：点第一张卡片的「下移」→ 写 noteOrder[节点 id]（与整理页同一套顺序）
+  const down = cards[0].querySelectorAll('.wd-bcard-acts .wd-iconbtn')[1]
+  fire(down, 'click', { target: down })
+  await sleep(40)
+  check('写作页调序写 noteOrder[节点 id]', JSON.stringify((server.project.noteOrder || {}).c1) === JSON.stringify(['n2', 'n1']), server.project.noteOrder)
+  const after = matRegion.querySelectorAll('.wd-bcard').map(c => c.getAttribute('data-note-id'))
+  check('调序后右栏就地重绘（分区重绘，不整树重建）', after.join(',') === 'n2,n1', after)
+
+  // 拖出卡片：带「插入正文」的载荷（拖到正文插摘录、拖到计划条目挂材料）
+  const setDataCalls = []
+  const card2 = matRegion.querySelectorAll('.wd-bcard')[0]
+  fire(card2, 'dragstart', { target: card2, dataTransfer: { effectAllowed: '', types: [], setData(k, v) { setDataCalls.push([k, String(v)]) } } })
+  check('拖出卡片带材料载荷（拖到正文 = 插入摘录）', setDataCalls.some(([k]) => k === 'application/x-wd-material') && setDataCalls.some(([k, v]) => k === 'text/plain' && v.includes('【摘录 · ')), setDataCalls.map(x => x[0]))
+
+  // 少于 2 条笔记时禁用 AI 排序
+  S.ui.selectedChapterId = 'c11'
+  const secBody = client.buildMaterialsBody().filter(Boolean)
+  const secBoard = secBody.find(g => g.classList.contains('wd-mat-board'))
+  const secRank = secBoard && secBoard.querySelector('.wd-board-ai')
+  check('只有 1 条笔记时 ✦ AI 排序禁用', !!secRank && secRank.disabled === true, secRank && secRank.disabled)
+
+  // 还原
+  host.removeChild(matRegion)
+  host.clientWidth = prevW
+  S.data.outline = JSON.parse(JSON.stringify(outline))
+  S.data.notes = JSON.parse(JSON.stringify(notes))
+  server.notes = JSON.parse(JSON.stringify(notes))
+  server.outline = JSON.parse(JSON.stringify(outline))
+  server.project.noteOrder = {}
+  S.data.project = JSON.parse(JSON.stringify(server.project))
+  S.ui.mode = 'library'
+  S.ui.selectedChapterId = 'c1'
+  S.ui.orgPicked = true
+  S.transient.noteSel.clear()
   rebuild()
 }
 

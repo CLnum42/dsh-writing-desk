@@ -566,6 +566,11 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-mat-head .grow { flex: 1; }
 .wd-mat-body { flex: 1; min-height: 0; padding: 6px 8px 14px; }
 .wd-mat-group { margin-top: 6px; }
+/* 笔记组 = 与整理页中栏共用的资料板（设计稿 §6）：卡片直接排在分组头下面。 */
+.wd-mat-board { border-radius: 8px; }
+.wd-mat-board .wd-mat-group { margin-top: 0; }
+.wd-mat-board .wd-bcard { margin-top: 6px; }
+.wd-mat-headextras { flex: none; display: inline-flex; align-items: center; gap: 6px; }
 /* 分组头：左侧是折叠按钮，右侧可放一个次要动作（如「限定范围」）。 */
 .wd-mat-grouphead { display: flex; align-items: center; gap: 4px; width: 100%; padding-right: 4px; }
 .wd-mat-grouptoggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 5px 6px; border: 0; background: transparent; color: var(--wd-text2); font-size: 12px; font-weight: 600; border-radius: 7px; cursor: pointer; text-align: left; }
@@ -842,7 +847,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-org-newrow { display: flex; align-items: center; gap: 10px; padding: 0 2px 6px; font-size: 11.5px; }
 .wd-org-newrow .wd-linkbtn:disabled { color: var(--wd-text3); cursor: not-allowed; opacity: .7; }
 .wd-org-ch.none { margin-top: 4px; border-style: dashed; border-color: var(--wd-border-soft); color: var(--wd-text2); }
-.wd-org-ch.drop-into, .wd-org-board.drop-into { border-color: var(--wd-accent); box-shadow: 0 0 0 2px var(--wd-accent-soft); }
+.wd-org-ch.drop-into, .wd-org-board.drop-into, .wd-mat-board.drop-into { border-color: var(--wd-accent); box-shadow: 0 0 0 2px var(--wd-accent-soft); }
 .wd-org-empty { padding: 10px 10px 12px; font-size: 12px; color: var(--wd-text3); }
 .wd-org-foot { flex: none; padding: 6px 8px 8px; }
 /* 中栏：本章资料板 */

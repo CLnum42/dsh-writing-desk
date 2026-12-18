@@ -12,7 +12,7 @@
       return hit ? hit.node : null
     }
 
-    /** 停靠到右栏：右栏「本章材料」临时换成这条笔记的阅读视图，编辑区不被遮挡（边读边写）。 */
+    /** 停靠到右栏：右栏「本节资料板」临时换成这条笔记的阅读视图，编辑区不被遮挡（边读边写）。 */
     function pinNoteToDock(noteId) {
       const n = S.data.notes.find(x => x.id === noteId)
       if (!n) { toast('笔记不存在或已被删除', 'warn'); return }
@@ -21,12 +21,12 @@
       if (S.ui.focusMode) { S.ui.focusMode = false; S.ui.leftOpen = true; S.ui.rightOpen = true; panePrefs = { left: true, right: true } }
       if (!S.ui.rightOpen) { S.ui.rightOpen = true; panePrefs.right = true }
       saveUiPrefs()
-      // 右栏要从「本章材料」整块换成阅读视图（或反过来）：这是结构变化，分区重绘碰不到还没出现的 dock 区，必须整树重绘
+      // 右栏要从「本节资料板」整块换成阅读视图（或反过来）：这是结构变化，分区重绘碰不到还没出现的 dock 区，必须整树重绘
       render()
       if (n.content === undefined) ensureNoteFull(noteId).then(() => { if (S.ui.dockNote === noteId) refreshRegion('dock') })
     }
 
-    /** 取消停靠：右栏回到「本章材料」。 */
+    /** 取消停靠：右栏回到「本节资料板」。 */
     function unpinNoteDock() {
       if (!S.ui.dockNote) return
       S.ui.dockNote = null
@@ -232,7 +232,7 @@
       const linked = !!(ch && (ch.noteIds || []).includes(note.id))
 
       const head = h('div', { class: 'wd-peek-head' },
-        h('button', { class: 'wd-btn wd-btn-sm', title: '取消停靠，回到本章材料列表', onClick: unpinNoteDock }, '‹ 材料'),
+        h('button', { class: 'wd-btn wd-btn-sm', title: '取消停靠，回到本节资料板', onClick: unpinNoteDock }, '‹ 材料'),
         h('div', { class: 'wd-peek-headmain' },
           h('span', { class: 'wd-peek-kicker' }, '停靠阅读'),
           h('div', { class: 'wd-peek-title', title: note.title || '未命名笔记' }, note.title || '未命名笔记'),
@@ -241,7 +241,7 @@
           multi ? h('button', { class: 'wd-iconbtn', title: '上一条（↑ / ←）', 'aria-label': '上一条笔记', onClick: () => peekStep(-1) }, ic('up', 13)) : null,
           multi ? h('span', { class: 'wd-peek-pos' }, `${idx < 0 ? 1 : idx + 1} / ${list.length}`) : null,
           multi ? h('button', { class: 'wd-iconbtn', title: '下一条（↓ / →）', 'aria-label': '下一条笔记', onClick: () => peekStep(1) }, ic('down', 13)) : null,
-          h('button', { class: 'wd-iconbtn wd-dock-unpin', title: '取消停靠（回到本章材料）', 'aria-label': '取消停靠', onClick: unpinNoteDock }, ic('pin', 13)),
+          h('button', { class: 'wd-iconbtn wd-dock-unpin', title: '取消停靠（回到本节资料板）', 'aria-label': '取消停靠', onClick: unpinNoteDock }, ic('pin', 13)),
         ),
       )
 
