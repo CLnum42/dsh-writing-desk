@@ -38,7 +38,7 @@
       refreshRegion('center')
     }
 
-    /** 正文段落（按空行切分，返回 { start, end, text }，下标即卡片 anchor）。 */
+    /** 正文段落（按空行切分，返回 { start, end, text }）。 */
     function draftParagraphs(chapter) {
       const text = String(chapter && chapter.draft || '')
       const out = []
@@ -53,7 +53,63 @@
       return out
     }
 
-    /** 软锚点：把段落卡对应到正文里光标所在的那一段（不强制一一对应，可随时解除）。 */
+    function normParaText(text) {
+      return String(text || '').replace(/\s+/g, ' ').trim()
+    }
+
+    /** 卡片对应的正文锚点列表（兼容旧的单 anchor 数字 / 对象写法）。 */
+    function cardAnchors(card) {
+      if (!card) return []
+      if (Array.isArray(card.anchors)) return card.anchors.filter(a => a && typeof a === 'object')
+      if (card.anchor != null) {
+        if (Number.isInteger(card.anchor) && card.anchor >= 0) return [{ index: card.anchor }]
+        if (typeof card.anchor === 'object') return [card.anchor]
+      }
+      return []
+    }
+
+    function ensureCardAnchors(card) {
+      if (!Array.isArray(card.anchors)) {
+        const old = cardAnchors(card)
+        card.anchors = old
+      }
+      delete card.anchor
+      return card.anchors
+    }
+
+    /** 用段落开头文字做内容身份（不像段号那样会被前后插入 / 删除带偏）。 */
+    function makeAnchor(paragraph, idx) {
+      const norm = normParaText(paragraph && paragraph.text)
+      const out = { index: idx }
+      if (norm) out.lead = norm.slice(0, 40)
+      return out
+    }
+
+    /** 把锚点解析到当前正文段落：先按开头文字找，找不到再按旧段号兜底；找不到即返回失联。 */
+    function resolveAnchor(paras, anchor) {
+      if (!anchor || typeof anchor !== 'object') return null
+      const idx = Number.isInteger(anchor.index) && anchor.index >= 0 ? anchor.index : -1
+      const lead = typeof anchor.lead === 'string' ? normParaText(anchor.lead) : ''
+      const norms = paras.map(p => normParaText(p.text))
+      if (lead) {
+        let hits = []
+        for (let i = 0; i < norms.length; i++) if (norms[i].startsWith(lead)) hits.push(i)
+        if (!hits.length && lead.length >= 6) {
+          const short = lead.slice(0, Math.min(14, Math.max(8, Math.floor(lead.length * 0.5))))
+          for (let i = 0; i < norms.length; i++) if (norms[i].startsWith(short)) hits.push(i)
+        }
+        if (hits.length) {
+          let pick = hits[0], best = Infinity
+          for (const i of hits) { const d = Math.abs(i - idx); if (d < best) { best = d; pick = i } }
+          return { ok: true, idx: pick, p: paras[pick] }
+        }
+        return { ok: false, idx, lost: true }
+      }
+      if (idx >= 0 && idx < paras.length) return { ok: true, idx, p: paras[idx] }
+      return { ok: false, idx, lost: true }
+    }
+
+    /** 软锚点：把当前光标所在的正文段落挂到这张卡上（一张卡可对应多段）。 */
     function bindCardToCaret(chapter, card) {
       const paras = draftParagraphs(chapter)
       if (!paras.length) { toast('正文里还没有段落：先写一段，再回来关联'); return }
@@ -65,7 +121,11 @@
         for (let k = paras.length - 1; k >= 0; k--) { if (paras[k].start <= caret) { idx = k; break } }
       }
       if (idx < 0) idx = 0
-      card.anchor = idx
+      const list = ensureCardAnchors(card)
+      if (list.some(a => resolveAnchor(paras, a)?.ok && resolveAnchor(paras, a).idx === idx)) {
+        toast('这张卡已经对应正文这一段了'); return
+      }
+      list.push(makeAnchor(paras[idx], idx))
       scheduleSave()
       refreshRegion('center')
       toast(`已对应到正文第 ${idx + 1} 段（${paras[idx].text.trim().length} 字）`)
@@ -84,6 +144,156 @@
         ta.scrollTop = Math.max(0, Math.round((p.start / Math.max(1, ta.value.length)) * ta.scrollHeight) - 30)
       } catch { /* ignore */ }
       S.transient.caret = { chapterId: chapter.id, start: p.start, end: p.start }
+    }
+
+    /** 从段落开头取一句当作新卡的主旨。 */
+    function claimFromParagraph(text) {
+      const one = normParaText(text).replace(/^[#>*\-\s]+/, '')
+      const m = one.match(/^.*?[。！？!?；;]/)
+      const cut = (m ? m[0] : one).replace(/[。！？!?；;]$/, '')
+      return cut.length > 44 ? cut.slice(0, 44) + '…' : cut
+    }
+
+    function cardAnchorSummary(chapter, card) {
+      const paras = draftParagraphs(chapter)
+      const anchors = cardAnchors(card)
+      const rs = anchors.map(a => ({ a, r: resolveAnchor(paras, a) })).filter(x => x.r)
+      const oks = rs.filter(x => x.r.ok).map(x => x.r.idx)
+      const lost = rs.some(x => x.r.lost)
+      return { oks, lost }
+    }
+
+    /* —— 对照正文：计划（段落板）与正文实际的差异清单 —— */
+
+    function openStoryboardCompare(chapterId) {
+      const box = h('div', { class: 'wd-cmp' })
+      const rerender = () => {
+        const hit = findChapter(S.data.outline, chapterId)
+        if (!hit) { closeModal(true); return }
+        while (box.firstChild) box.removeChild(box.firstChild)
+        box.appendChild(renderCompareBody(hit.node, rerender))
+      }
+      showModal({
+        title: '对照正文',
+        width: 680,
+        content: box,
+        footer: h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭'),
+      })
+      rerender()
+    }
+
+    function renderCompareBody(chapter, rerender) {
+      const paras = draftParagraphs(chapter)
+      const cards = storyboardOf(chapter)
+      const judged = cards.map((c, i) => {
+        const anchors = cardAnchors(c)
+        const rs = anchors.map(a => resolveAnchor(paras, a)).filter(Boolean)
+        const oks = rs.filter(r => r.ok)
+        const lostN = rs.filter(r => r.lost).length
+        return { c, i, total: cards.length, anchors, oks, lostN }
+      })
+      const okSet = new Set()
+      for (const j of judged) for (const r of j.oks) okSet.add(r.idx)
+      const unbound = judged.filter(j => j.anchors.length === 0)
+      const lost = judged.filter(j => j.anchors.length > 0 && j.oks.length === 0)
+      const linked = judged.filter(j => j.oks.length > 0)
+      const orphanParas = paras.map((p, idx) => ({ p, idx })).filter(x => !okSet.has(x.idx))
+
+      const jump = idx => { closeModal(true); focusDraftParagraph(chapter, idx) }
+      const afterChange = (msg) => {
+        scheduleSave()
+        refreshRegions(['center', 'materials'])
+        rerender()
+        if (msg) toast(msg)
+      }
+      const section = (title, count, rows, emptyText) => h('div', { class: 'wd-cmp-sec' },
+        h('div', { class: 'wd-cmp-sechead' }, h('span', { class: 'wd-cmp-sectitle' }, title), h('span', { class: 'wd-cmp-count' }, String(count))),
+        rows.length ? h('div', { class: 'wd-cmp-rows' }, rows) : h('div', { class: 'wd-cmp-empty' }, emptyText),
+      )
+
+      const cardRow = (j, extra) => h('div', { class: 'wd-cmp-row' },
+        h('div', { class: 'wd-cmp-main' },
+          h('span', { class: 'wd-sb-num' }, j.c.done ? '✓' : String(j.i + 1)),
+          h('div', { class: 'wd-cmp-cardtext' },
+            h('div', { class: 'wd-cmp-title' }, String(j.c.claim || '').trim() || h('span', { class: 'wd-faint' }, '（还没写主旨）')),
+            extra || null,
+          ),
+        ),
+      )
+
+      const linkedRows = linked.map(j => {
+        const parts = j.oks.map(r => {
+          const p = r.p
+          const link = h('button', { class: 'wd-cmp-link', type: 'button', title: '跳到正文这一段', onClick: () => jump(r.idx) }, `正文第 ${r.idx + 1} 段（${p ? normParaText(p.text).length : 0} 字）`)
+          return link
+        })
+        return cardRow(j, h('div', { class: 'wd-cmp-sub' },
+          parts,
+          j.lostN ? h('span', { class: 'wd-cmp-warn' }, `另有 ${j.lostN} 段对应已失联`) : null,
+        ))
+      })
+
+      const lostRows = lost.map(j => cardRow(j, h('div', { class: 'wd-cmp-sub' },
+        h('span', { class: 'wd-cmp-warn' }, `对应段落已找不到（可能被删或改写）`),
+        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '关联到正文中最后一次的光标位置', onClick: () => { const before = cardAnchors(j.c).length; bindCardToCaret(chapter, j.c); const now = cardAnchors(j.c).length; if (now > before) { rerender() } } }, '重新关联光标段'),
+        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '清掉失联的对应关系，卡片保留为“未落位”', onClick: () => {
+          j.c.anchors = cardAnchors(j.c).filter(a => { const r = resolveAnchor(paras, a); return r && r.ok })
+          afterChange('已清除失联关系')
+        } }, '清除失联'),
+        h('button', { class: 'wd-btn wd-btn-sm wd-btn-danger', type: 'button', title: '删除这张段落卡', onClick: () => {
+          removeStoryboardCard(chapter.id, j.c.id); rerender()
+        } }, '删除卡片'),
+      )))
+
+      const unboundRows = unbound.map(j => cardRow(j, h('div', { class: 'wd-cmp-sub' },
+        h('span', { class: 'wd-faint' }, '还没对应到正文'),
+        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '关联到正文中最后一次的光标位置', onClick: () => { const before = cardAnchors(j.c).length; bindCardToCaret(chapter, j.c); if (cardAnchors(j.c).length > before) rerender() } }, '关联光标段'),
+      )))
+
+      const orphanRows = orphanParas.map(({ p, idx }) => {
+        const txt = normParaText(p.text)
+        const excerpt = txt.length > 80 ? txt.slice(0, 80) + '…' : txt
+        const sel = h('select', { class: 'wd-select wd-cmp-select', 'aria-label': '选择要并入的段落卡' },
+          cards.map((c, i) => h('option', { value: c.id }, `${i + 1}. ${(String(c.claim || '').trim() || '（还没写主旨）').slice(0, 16)}`)),
+        )
+        return h('div', { class: 'wd-cmp-row' },
+          h('div', { class: 'wd-cmp-main' },
+            h('div', { class: 'wd-cmp-parahead' },
+              h('span', { class: 'wd-cmp-paraidx' }, `正文第 ${idx + 1} 段 · ${txt.length} 字`),
+              h('button', { class: 'wd-cmp-link', type: 'button', onClick: () => jump(idx) }, '查看'),
+            ),
+            h('div', { class: 'wd-cmp-excerpt' }, excerpt),
+            h('div', { class: 'wd-cmp-sub' },
+              h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '为这一段新建一张段落卡并自动对应', onClick: () => {
+                const list = ensureStoryboard(chapter)
+                const card = { id: newSbCardId(), claim: claimFromParagraph(p.text), note: '', evidence: [], anchors: [makeAnchor(p, idx)] }
+                list.push(card)
+                afterChange('已新建段落卡并对应到这一段')
+              } }, '设为新卡'),
+              cards.length ? h('span', { class: 'wd-cmp-merge' }, '并入', sel, h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => {
+                const card = cards.find(c => c.id === sel.value)
+                if (!card) return
+                const list = ensureCardAnchors(card)
+                list.push(makeAnchor(p, idx))
+                afterChange('已并入所选段落卡')
+              } }, '并入')) : null,
+            ),
+          ),
+        )
+      })
+
+      const allGood = !orphanParas.length && !unbound.length && !lost.length && judged.every(j => !j.lostN)
+      return h('div', { class: 'wd-cmp-body' },
+        h('div', { class: 'wd-cmp-summary' },
+          cards.length
+            ? `${cards.length} 张段落卡 · ${paras.length} 段正文 · ${okSet.size} 段已对应${orphanParas.length ? ` · ${orphanParas.length} 段未归属` : ''}${lost.length ? ` · ${lost.length} 张卡失联` : ''}`
+            : '这一节还没有段落卡；可以直接把正文段落设为新卡。',
+        ),
+        allGood && cards.length && paras.length ? h('div', { class: 'wd-cmp-ok' }, '✓ 段落板与正文完全对应') : null,
+        section('正文新增 · 未归属段落', orphanParas.length, orphanRows, '没有新增的未归属段落。'),
+        section('计划中未落位', lost.length + unbound.length, [...lostRows, ...unboundRows], '所有段落卡都已对应到正文。'),
+        section('已对应', linked.length, linkedRows, '还没有段落卡对应到正文。'),
+      )
     }
 
     function addStoryboardCard(chapterId) {
@@ -270,7 +480,10 @@
       if (!isOpen) {
         const claimText = String(card.claim || '').trim()
         const evN = (card.evidence || []).length
-        const anchored = Number.isInteger(card.anchor) && card.anchor >= 0
+        const asum = cardAnchorSummary(chapter, card)
+        const anchorChip = asum.oks.length
+          ? h('span', { class: 'wd-sb-anchorchip', title: '已对应正文第 ' + asum.oks.map(n => n + 1).join('、') + ' 段' }, '¶' + asum.oks.map(n => n + 1).join(','))
+          : (asum.lost ? h('span', { class: 'wd-sb-anchorchip lost', title: '对应段落已找不到（可能被删或改写）' }, '失联') : null)
         return h('div', { class: 'wd-sb-card collapsed' + (card.done ? ' done' : ''), dataset: { sbCard: card.id } },
           h('div', { class: 'wd-sb-cardrow' },
             h('button', {
@@ -280,7 +493,7 @@
             },
               h('span', { class: 'wd-sb-num' }, card.done ? '✓' : String(i + 1)),
               h('span', { class: 'wd-sb-summaryclaim' + (claimText ? '' : ' empty') }, claimText || '（还没写主旨）'),
-              anchored ? h('span', { class: 'wd-sb-anchorchip', title: `已对应正文第 ${card.anchor + 1} 段` }, '¶' + (card.anchor + 1)) : null,
+              anchorChip,
               evN ? h('span', { class: 'wd-sb-evcount', title: `材料 ${evN} 条` }, '材 ' + evN) : null,
             ),
             doneBtn(),
@@ -305,19 +518,22 @@
       )
       bindEvidenceDrop(evzone, chapter.id, card.id)
 
-      const anchored = Number.isInteger(card.anchor) && card.anchor >= 0
-      const par = anchored ? draftParagraphs(chapter)[card.anchor] : null
+      const parasNow = draftParagraphs(chapter)
+      const anchorItems = cardAnchors(card).map((a, ai) => ({ a, ai, r: resolveAnchor(parasNow, a) })).filter(x => x.r)
       const anchorRow = h('div', { class: 'wd-sb-anchor' },
-        anchored
-          ? [
-              h('button', { class: 'wd-sb-anchorbtn', type: 'button', title: '跳到正文对应段落', onClick: () => focusDraftParagraph(chapter, card.anchor) },
-                '对应正文第 ' + (card.anchor + 1) + ' 段' + (par ? `（${par.text.trim().length} 字）` : '（正文里暂缺）')),
-              h('button', { class: 'wd-iconbtn', type: 'button', title: '解除与正文的对应', 'aria-label': '解除对应', onClick: () => { delete card.anchor; scheduleSave(); refreshRegion('center') } }, ic('close', 10)),
-            ]
-          : [
-              h('span', { class: 'wd-faint wd-sb-anchortip' }, '还没对应到正文'),
-              h('button', { class: 'wd-btn wd-btn-sm wd-sb-addbtn', type: 'button', title: '把这张卡对应到光标所在的那一段正文', onClick: () => bindCardToCaret(chapter, card) }, '关联光标所在段'),
-            ],
+        anchorItems.length
+          ? anchorItems.map(({ a, ai, r }) => r.ok
+              ? h('span', { class: 'wd-sb-anchoritem', key: 'a' + ai },
+                  h('button', { class: 'wd-sb-anchorbtn', type: 'button', title: '跳到正文这一段', onClick: () => focusDraftParagraph(chapter, r.idx) },
+                    '正文第 ' + (r.idx + 1) + ' 段（' + normParaText(r.p.text).length + ' 字）'),
+                  h('button', { class: 'wd-iconbtn', type: 'button', title: '解除对应', 'aria-label': '解除对应', onClick: () => { const list = ensureCardAnchors(card); const target = list.indexOf(a) >= 0 ? list.indexOf(a) : ai; if (target >= 0 && target < list.length) list.splice(target, 1); scheduleSave(); refreshRegion('center') } }, ic('close', 10)),
+                )
+              : h('span', { class: 'wd-sb-anchoritem lost', key: 'a' + ai },
+                  h('span', { class: 'wd-sb-losttag', title: '原段落可能被删或改写' }, '对应段落已找不到'),
+                  h('button', { class: 'wd-iconbtn', type: 'button', title: '清除这条失联对应', 'aria-label': '清除失联对应', onClick: () => { const list = ensureCardAnchors(card); const target = list.indexOf(a) >= 0 ? list.indexOf(a) : ai; if (target >= 0 && target < list.length) list.splice(target, 1); scheduleSave(); refreshRegion('center') } }, ic('close', 10)),
+                ))
+          : [h('span', { class: 'wd-faint wd-sb-anchortip' }, '还没对应到正文')],
+        h('button', { class: 'wd-btn wd-btn-sm wd-sb-addbtn', type: 'button', title: '把当前光标所在的正文段落挂到这张卡上', onClick: () => bindCardToCaret(chapter, card) }, anchorItems.length ? '＋关联光标段' : '关联光标所在段'),
       )
 
       return h('div', { class: 'wd-sb-card open' + (card.done ? ' done' : ''), dataset: { sbCard: card.id } },
@@ -346,7 +562,8 @@
         h('span', { class: 'wd-sb-bartitle' }, '段落板'),
         h('span', { class: 'wd-faint', style: { fontSize: '11px' } }, cards.length ? `${cards.length} 段 · 已写 ${doneN}` : '先定段，再写'),
         h('span', { class: 'grow' }),
-        h('button', { class: 'wd-btn wd-btn-sm wd-sb-addbtn', type: 'button', title: '给这一节加一张段落卡', onClick: () => addStoryboardCard(chapter.id) }, ic('plus', 12), '新增段落'),
+        h('button', { class: 'wd-btn wd-btn-sm wd-sb-addbtn', type: 'button', title: '对照正文：看哪些卡还没落位、哪些段落是正文新增的', onClick: () => openStoryboardCompare(chapter.id) }, '对照正文'),
+        h('button', { class: 'wd-btn wd-btn-sm wd-sb-addbtn', type: 'button', title: '给这一节加一张段落卡', onClick: () => addStoryboardCard(chapter.id) }, ic('plus', 12), '新增'),
       )
       const list = cards.length
         ? h('div', { class: 'wd-sb-pane-list wd-scroll', 'data-scroll-key': 'sb-pane:' + chapter.id },
@@ -372,6 +589,9 @@
         onClick: () => { S.transient.sbBarOpen = !open; refreshRegion('center') },
       }, ic(open ? 'down' : 'right', 12), h('span', { class: 'wd-sb-bartitle' }, '段落板'),
         h('span', { class: 'wd-faint' }, cards.length ? `${cards.length} 段 · 已写 ${doneN} 段` : '先定段，再写'))
+      const headRow = h('div', { class: 'wd-sb-barheadrow' }, headBtn,
+        h('span', { class: 'grow' }),
+        h('button', { class: 'wd-btn wd-btn-sm wd-sb-addbtn', type: 'button', title: '对照正文：看哪些卡还没落位、哪些段落是正文新增的', onClick: () => openStoryboardCompare(chapter.id) }, '对照正文'))
 
       const chips = open && cards.length ? h('div', { class: 'wd-sb-chips' }, cards.map((c, i) => {
         const active = S.transient.sbCardId === c.id
@@ -397,5 +617,5 @@
                 h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => addStoryboardCard(chapter.id) }, ic('plus', 12), '新增第一段'),
               )
             : null)
-      return h('div', { class: 'wd-sb-bar wd-sb-mobile' }, headBtn, chips, detail)
+      return h('div', { class: 'wd-sb-bar wd-sb-mobile' }, headRow, chips, detail)
     }

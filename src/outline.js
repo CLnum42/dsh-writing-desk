@@ -27,13 +27,29 @@ function normalizeStoryboard(input) {
       evSeen.add(k)
       evidence.push({ kind, id: e.id })
     }
+    const anchors = []
+    const anchorSeen = new Set()
+    const rawAnchors = Array.isArray(raw.anchors) ? raw.anchors : (raw.anchor != null ? [raw.anchor] : [])
+    for (const a of rawAnchors) {
+      let item = null
+      if (Number.isInteger(a) && a >= 0) item = { index: a }
+      else if (a && typeof a === 'object' && Number.isInteger(a.index) && a.index >= 0) {
+        item = { index: a.index }
+        if (typeof a.lead === 'string' && a.lead.trim()) item.lead = a.lead.trim().slice(0, 80)
+      }
+      if (!item) continue
+      const k = item.index + '|' + (item.lead || '')
+      if (anchorSeen.has(k)) continue
+      anchorSeen.add(k)
+      if (anchors.length < 60) anchors.push(item)
+    }
     cards.push({
       id,
       role: STORYBOARD_ROLES.has(raw.role) ? raw.role : 'other',
       claim: typeof raw.claim === 'string' ? raw.claim : '',
       note: typeof raw.note === 'string' ? raw.note : '',
       evidence,
-      ...(Number.isInteger(raw.anchor) && raw.anchor >= 0 ? { anchor: raw.anchor } : {}),
+      ...(anchors.length ? { anchors } : {}),
       ...(raw.done === true ? { done: true } : {}),
     })
   }
