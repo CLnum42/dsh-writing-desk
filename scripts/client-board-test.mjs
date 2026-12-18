@@ -439,6 +439,27 @@ client.appendChildren(region, [client.buildLibraryInner()])
   check('新主题出现为一列（空列）', cols.length === 4 && !!region.querySelector('.wd-board-col[data-col-key="none"]'), cols.map(c => c.getAttribute('data-col-key')))
 }
 
+/* ── 11) 拖进「未归类」= 清空主题 ── */
+{
+  const src = region.querySelector('.wd-bcard[data-note-id="n4"]')      // n4 挂着两个主题
+  const colNone = region.querySelector('.wd-board-col[data-col-key="none"]')
+  check('未归类列此刻是空的', !!colNone && colNone.querySelectorAll('.wd-bcard').length === 0, colNone && colNone.querySelectorAll('.wd-bcard').length)
+  fire(src, 'mousedown', { target: src })
+  fire(src, 'dragstart', { target: src })
+  fire(colNone, 'dragover', { target: colNone })
+  check('拖到列空白处：整列显示 drop-into 指示', colNone.classList.contains('drop-into'))
+  fire(colNone, 'drop', { target: colNone })
+  fire(src, 'dragend', { target: src })
+  await sleep(30)
+  const put = calls.filter(c => c.method === 'PUT' && c.path === '/projects/p1/notes/n4').pop()
+  check('拖进未归类：主题整列清空（不是原样发回去）', put && Array.isArray(put.body.topics) && put.body.topics.length === 0, put && put.body)
+  check('本地状态同步为空主题', JSON.stringify(S.data.notes.find(n => n.id === 'n4').topics) === '[]', S.data.notes.find(n => n.id === 'n4').topics)
+  const patch = calls.filter(c => c.method === 'PATCH' && c.path === '/projects/p1').pop()
+  check('顺序写进未归类列', patch && JSON.stringify(patch.body.topicOrder.none) === JSON.stringify(['n4']), patch && patch.body.topicOrder)
+  const noneIds = region.querySelectorAll('.wd-board-col[data-col-key="none"] .wd-bcard').map(x => x.getAttribute('data-note-id'))
+  check('重绘后卡片落在未归类列、不再出现在主题列', noneIds.includes('n4') && !region.querySelector('.wd-board-col[data-col-key="tp_1"] .wd-bcard[data-note-id="n4"]'), noneIds)
+}
+
 client.closeAllModals()
 console.log(fails ? `\n${fails} / ${total} 项失败` : `\nboard ok（${total} 项）`)
 process.exit(fails ? 1 : 0)

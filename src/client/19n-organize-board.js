@@ -96,17 +96,19 @@
       if (r && r.project) S.data.project = r.project
     }
 
-    /** 改主主题：目标主题排到最前（其余主题保留在后面）；拖到「未归类」= 清空主题。 */
+    /** 改主主题：目标主题排到最前（其余主题保留在后面）；拖到「未归类」= 清空主题。返回落库后的主题。 */
     async function boardSetPrimaryTopic(noteId, toKey) {
       const n = S.data.notes.find(x => x.id === noteId)
-      if (!n || !S.data.project) return
+      if (!n || !S.data.project) return null
       const rest = noteTopicIds(n).filter(id => id !== toKey && topicById(id))
-      const topics = toKey === BOARD_NONE ? rest : [toKey, ...rest]
+      // 「未归类」不是真实主题 id，filter 掉它等于没滤：这里必须整列清空，否则会把原主题原样发回去。
+      const topics = toKey === BOARD_NONE ? [] : [toKey, ...rest]
       const r = await api(`/projects/${S.data.project.id}/notes/${noteId}`, { method: 'PUT', body: { topics } })
       const got = (r && r.note && r.note.topics) || topics
       const idx = S.data.notes.findIndex(x => x.id === noteId)
       if (idx >= 0) S.data.notes[idx] = { ...S.data.notes[idx], topics: got }
       if (S.cache.noteFull && S.cache.noteFull[noteId]) S.cache.noteFull[noteId] = { ...S.cache.noteFull[noteId], topics: got }
+      return got
     }
 
     /* —— 落点指示 —— */
@@ -152,7 +154,13 @@
       if (targetId && targetId === noteId) return
       let moved = false
       try {
-        if (fromKey !== toKey) { await boardSetPrimaryTopic(noteId, toKey); moved = true }
+        if (fromKey !== toKey) {
+          await boardSetPrimaryTopic(noteId, toKey)
+          // 主题没真的改成（比如被服务端过滤掉）就别接着写顺序、也别报成功。
+          const after = S.data.notes.find(x => x.id === noteId)
+          if (!after || boardKeyOf(after) !== toKey) throw new Error(`主题没有改成「${boardColTitle(toKey)}」`)
+          moved = true
+        }
         const next = boardFullOrder()
         const ids = (next[toKey] || []).filter(id => id !== noteId)
         const at = targetId ? ids.indexOf(targetId) : -1
