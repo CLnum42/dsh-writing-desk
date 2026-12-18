@@ -256,6 +256,21 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
 .wd-sb-anchorchip.lost { color: var(--wd-error, #b42318); background: rgba(180, 35, 24, .07); }
 .wd-sb-barheadrow { display: flex; align-items: center; gap: 6px; }
 .wd-sb-barheadrow .grow { flex: 1; }
+/* 空白章节的段落板写作提示 */
+.wd-sb-hint { flex: none; display: flex; flex-direction: column; gap: 3px; margin: 0 0 8px; padding: 9px 11px 8px; border: 1px solid var(--wd-accent-border, rgba(47, 111, 235, .28)); border-left: 3px solid var(--wd-accent); border-radius: 10px; background: var(--wd-accent-soft); }
+.wd-sb-hint-head { display: flex; align-items: center; gap: 6px; margin-bottom: 1px; }
+.wd-sb-hint-badge { font-size: 11px; font-weight: 600; color: var(--wd-accent); letter-spacing: .02em; }
+.wd-sb-hint-pos { display: inline-flex; align-items: center; gap: 2px; font-size: 11px; color: var(--wd-text2); }
+.wd-sb-hint-nav { border: none; background: transparent; cursor: pointer; color: var(--wd-text2); font-size: 14px; line-height: 1; padding: 0 4px; border-radius: 5px; }
+.wd-sb-hint-nav:hover { background: var(--wd-accent-soft); color: var(--wd-text); }
+.wd-sb-hint-head .grow { flex: 1; }
+.wd-sb-hint-edit { border: 1px solid var(--wd-border); background: var(--wd-bg); color: var(--wd-text2); font: inherit; font-size: 11px; line-height: 1.4; padding: 2px 7px; border-radius: 6px; cursor: pointer; }
+.wd-sb-hint-edit:hover { color: var(--wd-text); border-color: var(--wd-border-strong, var(--wd-border)); }
+.wd-sb-hint-claim { font-size: 14px; font-weight: 600; color: var(--wd-text); line-height: 1.55; word-break: break-word; }
+.wd-sb-hint-note { font-size: 12.5px; color: var(--wd-text2); line-height: 1.65; white-space: pre-wrap; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.wd-sb-hint-claim.is-empty, .wd-sb-hint-note.is-empty { color: var(--wd-text3); font-weight: 400; font-style: italic; }
+.wd-sb-hint-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 2px; font-size: 11px; color: var(--wd-text3); }
+.wd-sb-hint-tip { opacity: .85; }
 /* 对照正文弹窗 */
 .wd-cmp-body { display: flex; flex-direction: column; gap: 12px; }
 .wd-cmp-summary { font-size: 12px; color: var(--wd-text2); line-height: 1.5; }
