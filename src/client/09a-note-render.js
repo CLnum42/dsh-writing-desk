@@ -209,3 +209,21 @@
       renderNoteInto(box, content)
       return box
     }
+
+    /** 图片笔记的图片容器：原图要带鉴权取，所以走 api raw → blob URL。 */
+    function buildNoteImage(note, extraClass) {
+      const src = (note && note.source) || {}
+      const wrap = h('div', { class: 'wd-mediawrap wd-note-image' + (extraClass ? ' ' + extraClass : '') }, '加载图片中…')
+      if (!S.data.project || !src.fileId) { wrap.textContent = '这条图片笔记的图片找不到了'; return wrap }
+      api(`/projects/${S.data.project.id}/files/${src.fileId}/raw`, { raw: true })
+        .then(res => res.blob())
+        .then(blob => {
+          const url = URL.createObjectURL(blob)
+          wrap.innerHTML = ''
+          wrap.appendChild(h('img', { src: url, alt: src.fileName || '图片' }))
+        })
+        .catch(e => { wrap.textContent = '图片加载失败：' + (e && e.message ? e.message : e) })
+      return wrap
+    }
+
+    const isImageNote = note => !!(note && ((note.source && note.source.kind === 'image-file') || note.kind === 'image-note'))

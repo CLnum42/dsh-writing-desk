@@ -49,7 +49,7 @@
           const p = JSON.parse(localStorage.getItem(uiPrefsKey(S.data.project.id)) || 'null')
           if (p && typeof p === 'object') {
             if (p.mode === 'library') S.ui.mode = 'library'
-            if (['notes', 'files', 'refs'].includes(p.libTab)) S.ui.libTab = p.libTab
+            if (['notes', 'refs'].includes(p.libTab)) S.ui.libTab = p.libTab   // 旧偏好里的 'files' 落回「笔记」
             if (p.leftOpen === false) panePrefs.left = false
             if (p.rightOpen === false) panePrefs.right = false
             if (p.focusMode === true) S.ui.focusMode = true

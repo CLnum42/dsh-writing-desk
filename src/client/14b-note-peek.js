@@ -160,6 +160,7 @@
       if (isNoteTruncated(note)) {
         bodyBox.appendChild(h('div', { class: 'wd-err-text', style: { margin: '0 0 10px' } }, '这条笔记在导入时只拿到一小段内容（可能被截断），内容不完整。可点「在 Zotero 中打开」查看原文，或重新导入。'))
       }
+      if (isImageNote(note)) bodyBox.appendChild(buildNoteImage(note))
       if (note.content === undefined) bodyBox.appendChild(h('div', { class: 'wd-empty' }, '正在读取全文…'))
       else bodyBox.appendChild(buildNoteRendered(note.content))
       const srcHint = noteSourceHint(note)
@@ -249,6 +250,7 @@
       if (isNoteTruncated(note)) {
         bodyBox.appendChild(h('div', { class: 'wd-err-text', style: { margin: '0 0 10px' } }, '这条笔记在导入时只拿到一小段内容（可能被截断），内容不完整。可点「在 Zotero 中打开」查看原文，或重新导入。'))
       }
+      if (isImageNote(note)) bodyBox.appendChild(buildNoteImage(note))
       if (note.content === undefined) bodyBox.appendChild(h('div', { class: 'wd-empty' }, '正在读取全文…'))
       else bodyBox.appendChild(buildNoteRendered(note.content))
       const srcHint = noteSourceHint(note)

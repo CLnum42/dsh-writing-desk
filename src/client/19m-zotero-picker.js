@@ -194,7 +194,7 @@
 
     /**
      * 打开挑选面板。
-     * opts 省略 = 从 Zotero 文献挑；opts { fileId } = 从这份文件挑（资料库·文件 tab 的「挑选笔记…」）。
+     * opts 省略 = 从 Zotero 文献挑；opts { fileId } = 从这份文件挑（「导入笔记」上传 Word / Markdown / 文本后自动进这里）。
      */
     function openZoteroPicker(opts) {
       if (!S.data.project) return
@@ -272,7 +272,7 @@
           }, files.map(f => h('option', { value: f.id }, `${f.name}${f.kind === 'docx' ? '（Word）' : f.kind === 'markdown' ? '（Markdown）' : '（文本）'}`)))
           scopeSel.value = st.fileId
         } else {
-          scopeSel = h('span', { class: 'wd-faint' }, '项目资料里还没有 Word / Markdown 文件')
+          scopeSel = h('span', { class: 'wd-faint' }, '项目里还没有 Word / Markdown / 文本文件')
         }
       } else {
         const optionItems = st.allItems && st.allItems.length
@@ -374,7 +374,7 @@
         const allImported = matching.length > 0 && matching.every(pickerImported)
         const msg = isFile
           ? !st.fileId
-            ? '项目资料里还没有能切块的文件。\n先到「资料库 · 文件」上传 Word（.docx）或 Markdown 文件，再回来挑选。'
+            ? '项目里还没有能切成段落的本机文件。\n先用笔记页的「导入笔记」上传 Word（.docx）/ Markdown / 纯文本，再回来挑选。'
             : !pool.length
               ? '这份文件没有切出可挑选的段落（标题之外的正文可能是表格、代码块，或文件还没读出文本）。'
               : !matching.length

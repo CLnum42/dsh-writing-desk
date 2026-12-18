@@ -263,7 +263,7 @@
       const refEmpty = m.refLimited
         ? h('div', { class: 'wd-mat-empty' }, '已限定范围，但所选文献不在当前文献池中。',
             h('button', { class: 'wd-linkbtn', onClick: () => openRefPickerModal() }, '重新选择'))
-        : h('div', { class: 'wd-mat-empty' }, '项目文献池还是空的。可在「资料库 · 文献」同步 Zotero 文献。')
+        : h('div', { class: 'wd-mat-empty' }, '项目文献池还是空的。可在「资料库 · 引用」同步 Zotero 文献。')
       const refHeadExtra = h('button', {
         class: 'wd-linkbtn',
         title: m.refLimited ? '修改本章可引用的文献范围' : `本章默认可用文献池全部 ${S.data.refs.length} 篇；可以限定为其中一部分`,

@@ -15,7 +15,7 @@
     function materialInsertText(kind, it) {
       if (kind === 'ref') return `[[cite:${it.key}]]`
       if (kind === 'note') {
-        const body = notePlainText(noteText(it)).slice(0, 200)
+        const body = noteListPreview(it, 200)
         return `\n> 【摘录 · ${it.title || '笔记'}】\n> ${body || '（空）'}\n\n`
       }
       return `\n> 【资料 · ${it.name}】\n> （请在此改写为正文引述）\n\n`
@@ -86,7 +86,7 @@
         if (!list.length) {
           listEl.appendChild(h('div', { class: 'wd-empty' }, items.length
             ? '没有匹配的项目。'
-            : isNote ? '还没有笔记。可在「资料库 · 笔记」中新建或从 Zotero 导入。' : '还没有资料。可在「资料库 · 资料」中上传文件或导入文件夹。'))
+            : isNote ? '还没有笔记。可在「资料库 · 笔记」中新建或从 Zotero 导入。' : '还没有资料。可在「资料库 · 笔记」的「更多」里上传文件或导入文件夹。'))
           return
         }
         const groups = new Map()
@@ -183,7 +183,7 @@
         const list = shown()
         updateCount()
         if (!list.length) {
-          listEl.appendChild(h('div', { class: 'wd-empty' }, S.data.refs.length ? '没有匹配的文献' : '项目文献池为空。可在「资料库 · 文献」中点击「同步」。'))
+          listEl.appendChild(h('div', { class: 'wd-empty' }, S.data.refs.length ? '没有匹配的文献' : '项目文献池为空。可在「资料库 · 引用」中点击「同步」。'))
           return
         }
         for (const r of list) {

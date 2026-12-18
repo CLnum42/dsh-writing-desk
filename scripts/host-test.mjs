@@ -178,6 +178,52 @@ const upDocxRes = await fetch(`${base}/projects/${pid}/files/raw-upload?name=${e
 const upDocx = await upDocxRes.json()
 if (upDocxRes.status !== 200 || upDocx.file.kind !== 'docx' || !upDocx.file.hasText) throw new Error('raw docx upload failed: ' + JSON.stringify(upDocx))
 console.log('raw-upload docx', upDocxRes.status, upDocx.file.kind, 'hasText', upDocx.file.hasText)
+// —— 文档笔记：本机 Word / 文本 → /notes/from-file 生成完整 Markdown 独立笔记（不再切段挑选） ——
+{
+  const beforeNotes = (await J('GET', `/projects/${pid}/notes?summary=1`)).notes.length
+  const madeDoc = await J('POST', `/projects/${pid}/notes/from-file`, { fileId: upDocx.file.id })
+  const docNote = madeDoc.note
+  if (!docNote || docNote.kind !== 'markdown' || docNote.title !== '原始流大纲') throw new Error('from-file docx note wrong: ' + JSON.stringify(docNote).slice(0, 300))
+  if (!docNote.content.includes('# 引言') || !docNote.content.includes('## 1.1 背景') || !docNote.content.includes('第二段内容')) throw new Error('from-file docx should be full markdown: ' + JSON.stringify(docNote.content).slice(0, 300))
+  if (!docNote.source || docNote.source.kind !== 'local-file' || docNote.source.fileId !== upDocx.file.id || docNote.source.fileKind !== 'docx') throw new Error('from-file docx source wrong: ' + JSON.stringify(docNote.source))
+  const afterNotes = (await J('GET', `/projects/${pid}/notes?summary=1`)).notes
+  if (afterNotes.length !== beforeNotes + 1) throw new Error('from-file should create exactly one standalone note, got ' + (afterNotes.length - beforeNotes))
+  const madeTxt = await J('POST', `/projects/${pid}/notes/from-file`, { fileId: upTxt.file.id })
+  const txtNote = madeTxt.note
+  if (!txtNote || txtNote.title !== '草稿' || !txtNote.content.includes('第一行') || !txtNote.content.includes('第二行：测试文本内容') || txtNote.source.kind !== 'local-file' || txtNote.source.fileKind !== 'txt') throw new Error('from-file txt note wrong: ' + JSON.stringify(txtNote).slice(0, 300))
+  // 文档笔记可以改标题 / 正文，来源保留
+  const editedDoc = await J('PUT', `/projects/${pid}/notes/${docNote.id}`, { title: '副词从句压缩讲义', content: '# 改过的标题\n\n正文' })
+  if (editedDoc.note.title !== '副词从句压缩讲义' || !editedDoc.note.source || editedDoc.note.source.fileId !== upDocx.file.id) throw new Error('from-file note update lost source')
+  console.log('from-file notes ok', docNote.id, docNote.title, 'md len', docNote.content.length, '|', txtNote.id, txtNote.title)
+}
+// —— 图片笔记：图片资料 → /notes/from-image 生成图片笔记 ——
+{
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
+  const upImgRes = await fetch(`${base}/projects/${pid}/files/raw-upload?name=${encodeURIComponent('扫描的手写提纲.png')}&mime=${encodeURIComponent('image/png')}`, { method: 'POST', body: png })
+  const upImg = await upImgRes.json()
+  if (upImgRes.status !== 200 || upImg.file.kind !== 'image') throw new Error('raw image upload failed: ' + JSON.stringify(upImg))
+  const made = await J('POST', `/projects/${pid}/notes/from-image`, { fileId: upImg.file.id })
+  const imgNote = made.note
+  if (!imgNote || imgNote.kind !== 'image-note' || imgNote.title !== '扫描的手写提纲' || imgNote.content !== '' || !imgNote.source || imgNote.source.kind !== 'image-file' || imgNote.source.fileId !== upImg.file.id) throw new Error('from-image note wrong: ' + JSON.stringify(imgNote))
+  const notesWithImg = await J('GET', `/projects/${pid}/notes?summary=1`)
+  if (!notesWithImg.notes.some(n => n.id === imgNote.id && n.kind === 'image-note')) throw new Error('image note should be listed')
+  // 给图片笔记补说明，保存后应保留图片来源
+  const edited = await J('PUT', `/projects/${pid}/notes/${imgNote.id}`, { title: '扫描的手写提纲', content: '这是手写提纲的说明' })
+  if (edited.note.content !== '这是手写提纲的说明' || !edited.note.source || edited.note.source.fileId !== upImg.file.id) throw new Error('image note update lost source')
+  // 非图片文件不能走 from-image
+  const badImg = await fetch(`${base}/projects/${pid}/notes/from-image`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fileId: upTxt.file.id }) })
+  if (badImg.status !== 400) throw new Error('from-image should reject non-image file, got ' + badImg.status)
+  const missImg = await fetch(`${base}/projects/${pid}/notes/from-image`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fileId: 'f_missing' }) })
+  if (missImg.status !== 404) throw new Error('from-image should 404 missing file, got ' + missImg.status)
+  // 图片文件也不能走 from-file；缺 fileId 400
+  const badDoc = await fetch(`${base}/projects/${pid}/notes/from-file`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fileId: upImg.file.id }) })
+  if (badDoc.status !== 400) throw new Error('from-file should reject image file, got ' + badDoc.status)
+  const missDoc = await fetch(`${base}/projects/${pid}/notes/from-file`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fileId: 'f_missing' }) })
+  if (missDoc.status !== 404) throw new Error('from-file should 404 missing file, got ' + missDoc.status)
+  const noDocId = await fetch(`${base}/projects/${pid}/notes/from-file`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+  if (noDocId.status !== 400) throw new Error('from-file should 400 without fileId, got ' + noDocId.status)
+  console.log('image note ok', imgNote.id, imgNote.kind, imgNote.source.kind, 'rejects non-image =', badImg.status)
+}
 // —— 取消上传：客户端 abort 后服务端不得落盘成“幽灵”资料 ——
 {
   const filesDir = `${dataDir}/projects/${pid}/files`

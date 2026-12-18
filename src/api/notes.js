@@ -164,6 +164,71 @@ export function createNoteHandlers(shared) {
     },
 
     /**
+     * 图片文件 → 图片笔记：把已上传的图片资料变成一条笔记（正文用图片本身，标题默认取文件名）。
+     * body: { fileId }
+     */
+    async createImageNote(id, body) {
+      return store.withProject(id, async () => {
+        mustProject(id)
+        const fid = str(body && body.fileId)
+        if (!fid) throw new HttpError(400, '缺少 fileId')
+        const file = store.getFiles(id).find(f => f.id === fid)
+        if (!file) throw new HttpError(404, '资料不存在')
+        if (file.kind !== 'image') throw new HttpError(400, '只能把图片文件导入为图片笔记')
+        const now = new Date().toISOString()
+        const baseName = String(file.name || '图片').replace(/\.[^.]+$/, '').trim() || '图片'
+        const note = {
+          id: genId('n'),
+          title: baseName,
+          content: '',
+          kind: 'image-note',
+          tags: [],
+          source: { kind: 'image-file', fileId: file.id, fileName: file.name },
+          createdAt: now,
+          updatedAt: now,
+        }
+        const notes = store.getNotes(id)
+        notes.push(note)
+        store.saveNotes(id, notes)
+        store.touchProject(id)
+        return { note }
+      })
+    },
+
+    /**
+     * 本机 Word / Markdown / 纯文本 → 一条完整的独立 Markdown 笔记（不切块、不挑选）。
+     * DOCX 的转换在上传提取文字时已完成（parseDocx → Markdown），这里直接取转换后的全文。
+     */
+    async createFileNote(id, body) {
+      return store.withProject(id, async () => {
+        mustProject(id)
+        const fid = str(body && body.fileId)
+        if (!fid) throw new HttpError(400, '缺少 fileId')
+        const file = store.getFiles(id).find(f => f.id === fid)
+        if (!file) throw new HttpError(404, '资料不存在')
+        if (!['docx', 'markdown', 'txt'].includes(file.kind)) throw new HttpError(400, '只能把 Word / Markdown / 文本文件导入为笔记')
+        const content = String(store.getFileText(id, fid) || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim()
+        const now = new Date().toISOString()
+        const baseName = String(file.name || '').replace(/\.[^.]+$/, '').trim() || '未命名笔记'
+        const note = {
+          id: genId('n'),
+          title: baseName,
+          content,
+          kind: 'markdown',
+          tags: [],
+          source: { kind: 'local-file', fileId: file.id, fileName: file.name, fileKind: file.kind },
+          createdAt: now,
+          updatedAt: now,
+        }
+        const notes = store.getNotes(id)
+        notes.push(note)
+        store.saveNotes(id, notes)
+        store.touchProject(id)
+        return { note }
+      })
+    },
+
+    /**
      * 文件来源候选池：把一份 Word / Markdown / 纯文本切块（不落盘），供挑选面板筛选。
      * body: { fileId }
      */

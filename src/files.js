@@ -73,6 +73,239 @@ function headingLevelOf(pXml) {
   return 0
 }
 
+/* ───────────────────────── DOCX → Markdown ───────────────────────── */
+
+const DOCX_HIGHLIGHT = {} // kept for compatibility with older callers (not used here)
+
+function parseDocxStyles(stylesXml) {
+  const map = new Map()
+  const re = /<w:style\b([^>]*)>([\s\S]*?)<\/w:style>/g
+  let m
+  while ((m = re.exec(String(stylesXml || '')))) {
+    const id = (m[1].match(/w:styleId="([^"]+)"/) || [])[1]
+    if (!id) continue
+    const body = m[2]
+    const name = (body.match(/<w:name\s+w:val="([^"]*)"/) || [])[1] || ''
+    const basedOn = (body.match(/<w:basedOn\s+w:val="([^"]*)"/) || [])[1] || ''
+    const pPr = (body.match(/<w:pPr\b[^>]*>[\s\S]*?<\/w:pPr>/) || [''])[0]
+    const outline = pPr.match(/<w:outlineLvl\s+w:val="(\d+)"/)
+    const numPr = pPr.match(/<w:numPr\b[^>]*>[\s\S]*?<\/w:numPr>/)
+    const numId = numPr ? (numPr[0].match(/<w:numId\s+w:val="(\d+)"/) || [])[1] : null
+    const ilvl = numPr ? (numPr[0].match(/<w:ilvl\s+w:val="(\d+)"/) || [])[1] : null
+    const rPr = (body.match(/<w:rPr\b[^>]*>[\s\S]*?<\/w:rPr>/) || [''])[0]
+    const sz = Number((rPr.match(/<w:sz\s+w:val="(\d+)"/) || [])[1] || 0)
+    map.set(id, {
+      id,
+      name,
+      basedOn,
+      outlineLvl: outline ? Number(outline[1]) : null,
+      numPr: numId !== null ? { numId: Number(numId), ilvl: Number(ilvl || 0) } : null,
+      sz,
+    })
+  }
+  return map
+}
+
+function resolveDocxStyle(id, styles) {
+  const chain = []
+  let cur = id ? styles.get(id) : null
+  let guard = 0
+  while (cur && guard++ < 8) {
+    chain.push(cur)
+    cur = cur.basedOn ? styles.get(cur.basedOn) : null
+  }
+  const direct = chain[0] || null
+  const own = chain.map(c => c.name).filter(Boolean)
+  const names = own.length ? own : []
+  let numPr = null
+  for (const c of chain) { if (c.numPr) { numPr = c.numPr; break } }
+  let outlineLvl = null
+  for (const c of chain) { if (c.outlineLvl !== null && c.outlineLvl !== undefined) { outlineLvl = c.outlineLvl; break } }
+  const sz = chain.reduce((acc, c) => acc || c.sz || 0, 0)
+  return { id: id || '', name: direct ? direct.name : '', names, numPr, outlineLvl, sz }
+}
+
+function parseDocxNumbering(numberingXml) {
+  const abstractFmts = new Map()
+  const numToAbstract = new Map()
+  const absRe = /<w:abstractNum\b[^>]*w:abstractNumId="(\d+)"[^>]*>([\s\S]*?)<\/w:abstractNum>/g
+  let m
+  while ((m = absRe.exec(String(numberingXml || '')))) {
+    const levels = new Map()
+    const lvlRe = /<w:lvl\b[^>]*w:ilvl="(\d+)"[^>]*>([\s\S]*?)<\/w:lvl>/g
+    let lm
+    while ((lm = lvlRe.exec(m[2]))) {
+      const fmt = (lm[2].match(/<w:numFmt\s+w:val="([^"]+)"/) || [])[1] || ''
+      levels.set(Number(lm[1]), fmt)
+    }
+    abstractFmts.set(m[1], levels)
+  }
+  const numRe = /<w:num\b[^>]*w:numId="(\d+)"[^>]*>([\s\S]*?)<\/w:num>/g
+  while ((m = numRe.exec(String(numberingXml || '')))) {
+    const abs = (m[2].match(/<w:abstractNumId\s+w:val="(\d+)"/) || [])[1]
+    if (abs !== undefined) numToAbstract.set(m[1], abs)
+  }
+  return (numId, ilvl = 0) => {
+    const abs = numToAbstract.get(String(numId))
+    const levels = abs !== undefined ? abstractFmts.get(abs) : null
+    if (!levels) return ''
+    return levels.get(Number(ilvl)) || levels.get(0) || ''
+  }
+}
+
+function docxBoolProp(rPr, tag) {
+  const re = new RegExp(`<w:${tag}(?:\\s+w:val="([^"]*)")?\\s*\\/>`)
+  const m = String(rPr || '').match(re)
+  if (!m) return false
+  const v = (m[1] || '').toLowerCase()
+  return !(v === '0' || v === 'false' || v === 'off')
+}
+
+function wrapMarkdownRun(text, { bold, italic, strike }) {
+  if (!text) return ''
+  const lead = (text.match(/^\s*/) || [''])[0]
+  const trail = (text.match(/\s*$/) || [''])[0]
+  let core = text.slice(lead.length, text.length - trail.length)
+  if (!core) return text
+  if (italic) core = '*' + core + '*'
+  if (strike) core = '~~' + core + '~~'
+  if (bold) core = '**' + core + '**'
+  return lead + core + trail
+}
+
+function docxRuns(pXml) {
+  const runs = (pXml.match(/<w:r\b[^>]*>[\s\S]*?<\/w:r>/g) || []).map(run => {
+    const rPr = (run.match(/<w:rPr\b[^>]*>[\s\S]*?<\/w:rPr>/) || [''])[0]
+    const flags = {
+      bold: docxBoolProp(rPr, 'b'),
+      italic: docxBoolProp(rPr, 'i'),
+      strike: docxBoolProp(rPr, 'strike'),
+    }
+    const sizeMatch = rPr.match(/<w:sz\s+w:val="(\d+)"/)
+    const size = sizeMatch ? Number(sizeMatch[1]) : 0
+    let text = ''
+    const tRe = /<w:t\b[^>]*>([\s\S]*?)<\/w:t>|<w:tab\s*\/>|<w:br\b[^>]*\/>|<w:cr\s*\/>/g
+    let tm
+    while ((tm = tRe.exec(run))) {
+      if (tm[1] !== undefined) text += decodeXmlEntities(tm[1])
+      else if (/^<w:tab/.test(tm[0])) text += ' '
+      else text += '\n'
+    }
+    return { text, flags, size }
+  }).filter(r => r.text)
+  const md = runs.map(r => wrapMarkdownRun(r.text, r.flags)).join('')
+  const plain = runs.map(r => r.text).join('')
+  let boldChars = 0
+  let totalChars = 0
+  let maxSize = 0
+  for (const r of runs) {
+    const n = r.text.replace(/\s+/g, '').length
+    totalChars += n
+    if (r.flags.bold) boldChars += n
+    if (r.size > maxSize) maxSize = r.size
+  }
+  return { md, plain, maxSize, allBold: totalChars > 0 && boldChars / totalChars >= 0.85 }
+}
+
+function parseDocxParagraph(pXml, ctx, opts = {}) {
+  const pPr = (pXml.match(/<w:pPr\b[^>]*>[\s\S]*?<\/w:pPr>/) || [''])[0]
+  const pStyleId = pPr ? ((pPr.match(/<w:pStyle\s+w:val="([^"]+)"/) || [])[1] || '') : ''
+  const style = resolveDocxStyle(pStyleId, ctx.styles)
+  const runs = docxRuns(pXml)
+  const plain = runs.plain.replace(/\u00a0/g, ' ').replace(/[ \t]+$/g, '').trim()
+  if (!plain) return { type: 'empty', md: '' }
+
+  const names = style.names.join(' | ').toLowerCase()
+  const isToc = /toc\s*\d/.test(names) || /<w:instrText[^>]*>\s*TOC\b/i.test(pXml)
+  if (isToc) return { type: 'empty', md: '' }
+
+  // 列表：pPr 直接 numPr 优先，其次样式继承的 numPr
+  const numPrXml = pPr.match(/<w:numPr\b[^>]*>[\s\S]*?<\/w:numPr>/)
+  let numId = style.numPr ? style.numPr.numId : null
+  let ilvl = style.numPr ? style.numPr.ilvl : 0
+  if (numPrXml) {
+    const nid = numPrXml[0].match(/<w:numId\s+w:val="(\d+)"/)
+    const ilv = numPrXml[0].match(/<w:ilvl\s+w:val="(\d+)"/)
+    if (nid) numId = Number(nid[1])
+    if (ilv) ilvl = Number(ilv[1])
+  }
+  const fmt = numId ? ctx.numbering(numId, ilvl) : ''
+  let listKind = ''
+  if (numId && numId !== 0) {
+    if (/list bullet|项目符号/.test(names)) listKind = 'bullet'
+    else if (/list number|编号/.test(names)) listKind = 'ordered'
+    else if (/bullet|none/.test(String(fmt).toLowerCase())) listKind = 'bullet'
+    else if (/decimal|number|letter|roman|chinese|legal/i.test(String(fmt))) listKind = 'ordered'
+    else if (numPrXml) listKind = 'bullet'
+  }
+  const isList = !!listKind && !opts.noList
+
+  // 标题：显式样式 / 大纲级别优先；没有样式时按加粗、字号、段底边线推断（很多讲义是手工排版）
+  let level = 0
+  if (!opts.noHeading) {
+    for (const nm of style.names) {
+      const hm = String(nm).match(/^(?:heading|标题)\s*(\d)/i)
+      if (hm) { level = Math.min(6, Number(hm[1])); break }
+      if (/^title$/i.test(String(nm)) || /^标题$/.test(String(nm))) { level = 1; break }
+    }
+    if (!level) {
+      const ol = pPr.match(/<w:outlineLvl\s+w:val="(\d+)"/)
+      const ov = ol ? Number(ol[1]) : style.outlineLvl
+      if (ov !== null && ov !== undefined && ov >= 0 && ov < 9) level = Math.min(6, ov + 1)
+    }
+    if (!level && !isList) {
+      const keepNext = /<w:keepNext(?:\s+w:val="(?:1|true|on)")?\s*\/>/.test(pPr)
+      const hasBottomBorder = /<w:pBdr\b[^>]*>[\s\S]*?<w:bottom\b/.test(pPr)
+      if (runs.maxSize >= 32) level = 1
+      else if (hasBottomBorder && runs.allBold) level = 2
+      else if (keepNext && runs.allBold && runs.maxSize >= 22) level = 3
+      else if (ctx.firstContent && runs.allBold && runs.maxSize >= 24 && plain.length <= 80) level = 1
+    }
+  }
+
+  if (level > 0 && !opts.noHeading) {
+    return { type: 'h', level, md: `${'#'.repeat(level)} ${plain}`, plain }
+  }
+  if (isList) {
+    const indent = '  '.repeat(Math.max(0, Math.min(ilvl, 4)))
+    let prefix = '-'
+    if (listKind === 'ordered') {
+      const key = `${numId}:${ilvl}`
+      const n = (ctx.listCounters.get(key) || 0) + 1
+      ctx.listCounters.set(key, n)
+      prefix = `${n}.`
+    }
+    return { type: 'list', md: `${indent}${prefix} ${runs.md.trim()}`, plain }
+  }
+  return { type: 'p', md: runs.md.trim(), plain }
+}
+
+function docxTableToMarkdown(tblXml, ctx) {
+  const CELL_SEP = '\u2029'
+  const rows = (tblXml.match(/<w:tr\b[^>]*>[\s\S]*?<\/w:tr>/g) || []).map(tr =>
+    (tr.match(/<w:tc\b[^>]*>[\s\S]*?<\/w:tc>/g) || []).map(tc => {
+      const paras = (tc.match(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g) || [])
+        .map(pp => parseDocxParagraph(pp, ctx, { noHeading: true, noList: true }).md.trim())
+        .filter(Boolean)
+      return paras.join(CELL_SEP).replace(/\|/g, '\\|').replace(/\r?\n+/g, ' ')
+    })
+  ).filter(r => r.length)
+  if (!rows.length) return ''
+  const cols = Math.max(...rows.map(r => r.length))
+  // 单格 / 单列 / 单行的表格通常是排版用的提示框或双栏布局，还原成普通段落，不硬转成表
+  if (rows.length < 2 || cols < 2) {
+    return rows.flat().map(c => c.split(CELL_SEP).filter(Boolean).join('\n\n')).filter(Boolean).join('\n\n')
+  }
+  const norm = r => [...r, ...Array(Math.max(0, cols - r.length)).fill('')]
+  const cellText = c => c.split(CELL_SEP).filter(Boolean).join('<br>')
+  const lines = [
+    `| ${norm(rows[0]).map(cellText).join(' | ')} |`,
+    `| ${Array(cols).fill('---').join(' | ')} |`,
+    ...rows.slice(1).map(r => `| ${norm(r).map(cellText).join(' | ')} |`),
+  ]
+  return lines.join('\n')
+}
+
 /**
  * Extract editable text from a .docx buffer.
  * @returns {{ markdown: string, headings: {level:number,text:string}[] }}
@@ -82,27 +315,53 @@ export function parseDocx(buffer) {
   const xmlBuf = zip.read('word/document.xml')
   if (!xmlBuf) throw new Error('DOCX 缺少 word/document.xml')
   const xml = xmlBuf.toString('utf8')
-  const paragraphs = xml.match(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g) || []
+  const stylesXml = zip.has('word/styles.xml') ? zip.read('word/styles.xml').toString('utf8') : ''
+  const numberingXml = zip.has('word/numbering.xml') ? zip.read('word/numbering.xml').toString('utf8') : ''
+  const styles = parseDocxStyles(stylesXml)
+  const numbering = parseDocxNumbering(numberingXml)
+  const bodyMatch = xml.match(/<w:body\b[^>]*>([\s\S]*)<\/w:body>/)
+  const body = bodyMatch ? bodyMatch[1] : xml
+  // 修订：去掉被删除的内容（保留 <w:ins> = 接受修订后的结果）
+  const cleaned = body.replace(/<w:del\b[^>]*>[\s\S]*?<\/w:del>/g, '')
+  const ctx = { styles, numbering, firstContent: true, listCounters: new Map() }
   const blocks = []
   const headings = []
-  for (const p of paragraphs) {
-    const texts = []
-    const tRe = /<w:t\b[^>]*>([\s\S]*?)<\/w:t>/g
-    let m
-    while ((m = tRe.exec(p))) texts.push(decodeXmlEntities(m[1]))
-    const isTab = /<w:tab\/>/.test(p)
-    let line = texts.join('')
-    if (isTab &&!line) line = '\t'
-    if (!line.trim()) continue
-    const level = headingLevelOf(p)
-    if (level > 0) {
-      headings.push({ level, text: line.trim() })
-      blocks.push(`${'#'.repeat(level)} ${line.trim()}`)
+  const tokenRe = /<w:tbl\b[^>]*>[\s\S]*?<\/w:tbl>|<w:p\b[^>]*>[\s\S]*?<\/w:p>/g
+  let m
+  while ((m = tokenRe.exec(cleaned))) {
+    const token = m[0]
+    if (/^<w:tbl\b/.test(token)) {
+      const md = docxTableToMarkdown(token, ctx)
+      if (md) {
+        ctx.listCounters = new Map()
+        ctx.firstContent = false
+        blocks.push({ type: 'table', md })
+      }
+      continue
+    }
+    const item = parseDocxParagraph(token, ctx)
+    if (item.type === 'empty') continue
+    ctx.firstContent = false
+    if (item.type === 'h') {
+      const clean = item.md.replace(/^#+\s*/, '').trim()
+      if (clean) {
+        headings.push({ level: item.level, text: clean })
+        ctx.listCounters = new Map()
+        blocks.push({ type: 'h', md: item.md })
+      }
+    } else if (item.type === 'list') {
+      if (blocks.length && blocks[blocks.length - 1].type === 'list') {
+        blocks[blocks.length - 1].md += '\n' + item.md
+      } else {
+        blocks.push({ type: 'list', md: item.md })
+      }
     } else {
-      blocks.push(line.trim())
+      ctx.listCounters = new Map()
+      blocks.push({ type: 'p', md: item.md })
     }
   }
-  return { markdown: blocks.join('\n\n'), headings }
+  const markdown = blocks.map(b => b.md).filter(Boolean).join('\n\n').replace(/\n{3,}/g, '\n\n').trim()
+  return { markdown: markdown ? markdown + '\n' : '', headings }
 }
 
 export function inferKind(name = '', mime = '') {

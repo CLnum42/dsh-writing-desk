@@ -11,36 +11,51 @@
     }
 
     function buildLibraryInner() {
-      const tabs = [['notes', '笔记', S.data.notes.length], ['files', '资料', S.data.files.length], ['refs', '文献', S.data.refs.length]]
-      // 右栏：当前条目的阅读 / 编辑区（点列表条目只换右栏，不再弹窗，方便连续切换）
-      // 整理视图的三栏自带右栏（全部资料清单 ↔ 阅读 / 编辑），详情由 19n 放进那一栏，不再在这里并排。
+      // 资料库只留两层：笔记（唯一的工作对象）+ 次级入口「引用」（文献池：同步 / 可引范围 / 引用检查 / 导出参考文献）。
+      // 「资料」（上传的本地文件）不再单独成页：上传入口收进笔记页「更多」，文件只作来源被「挑选笔记」和「回到原文」引用。
       const board = S.ui.libTab === 'notes' && S.ui.noteView === 'board'
       const detail = !board && S.ui.libDetail ? renderLibDetail() : null
       return [
         h('div', { class: 'wd-lib-nav' },
-          tabs.map(([k, label, n]) => h('button', {
-            class: 'wd-lib-tab' + (S.ui.libTab === k ? ' active' : ''),
-            onClick: () => switchLibTab(k),
-          }, label, h('span', { class: 'wd-lib-count' }, String(n)))),
+          h('button', {
+            class: 'wd-lib-tab' + (S.ui.libTab === 'notes' ? ' active' : ''),
+            onClick: () => switchLibTab('notes'),
+          }, '笔记', h('span', { class: 'wd-lib-count' }, String(S.data.notes.length))),
           S.ui.libTab === 'notes' ? noteViewSwitch() : null,
           h('span', { class: 'grow' }),
           h('span', { class: 'wd-faint' }, board
             ? '整理：左选章节 · 中看本章资料 · 右拖入资料板。'
-            : '在这里整理、导入和管理材料；写作时在右侧「本章材料」按章节取用。'),
+            : '笔记是唯一的工作对象：导入 → 挑选 → 挂到章节；写作时在右侧「本章材料」取用。'),
+          h('button', {
+            class: 'wd-lib-tab wd-lib-tab-ref' + (S.ui.libTab === 'refs' ? ' active' : ''),
+            title: '引用：项目文献池——Zotero 同步、本章可引范围、引用检查与导出参考文献。只做引用，不做整理。',
+            onClick: () => switchLibTab('refs'),
+          }, ic('book', 13), '引用', h('span', { class: 'wd-lib-count' }, String(S.data.refs.length))),
         ),
         h('div', { class: 'wd-lib-body' + (detail ? ' has-detail' : '') + (board ? ' board' : '') },
-          S.ui.libTab === 'notes' ? renderNotesTab() : S.ui.libTab === 'files' ? renderFilesTab() : renderRefsTab(),
+          S.ui.libTab === 'refs' ? renderRefsTab() : renderNotesTab(),
           detail,
         ),
       ]
     }
 
-    /** 笔记页的呈现方式：清单（列表）/ 整理（左大纲 · 中本章资料板 · 右全部资料，见 19n-organize-board.js）。 */
+    /** 笔记页（清单 / 整理共用）「更多」菜单：存档文件 / 文件夹（资料），以及 Zotero 同步 / 全部导入。 */
+    function noteMoreMenuItems() {
+      return [
+        { label: '上传文件…', icon: 'upload', hint: '存档到资料（PDF / 音视频等）', onClick: () => pickFiles(false) },
+        { label: '导入文件夹…', icon: 'folder', hint: '整个文件夹存档到资料', onClick: () => pickFiles(true) },
+        { divider: true },
+        { label: '同步 Zotero 改动…', icon: 'refresh', hint: '先看后更新', onClick: openZoteroSyncModal },
+        { label: '全部导入 Zotero 批注', icon: 'book', hint: '不挑选', onClick: importZoteroNotes },
+      ]
+    }
+
+    /** 笔记页的呈现方式：清单（列表）/ 整理（左大纲 · 中本章资料板 · 右全部笔记，见 19n-organize-board.js）。 */
     function noteViewSwitch() {
       const board = S.ui.noteView === 'board'
       return h('div', { class: 'wd-seg wd-lib-viewseg', role: 'group', 'aria-label': '笔记呈现方式' },
         h('button', { class: 'wd-seg-btn' + (board ? '' : ' on'), title: '清单：按文献 / 颜色分组的列表', onClick: () => setNoteView('list') }, ic('rows', 13), '清单'),
-        h('button', { class: 'wd-seg-btn' + (board ? ' on' : ''), title: '整理：左栏大纲、中栏本章资料板、右栏全部资料；可拖动挂接、调序，再生成计划条目', onClick: () => setNoteView('board') }, ic('board', 13), '整理'),
+        h('button', { class: 'wd-seg-btn' + (board ? ' on' : ''), title: '整理：左栏大纲、中栏本章资料板、右栏全部笔记；可拖动挂接、调序，再生成计划条目', onClick: () => setNoteView('board') }, ic('board', 13), '整理'),
       )
     }
 
@@ -112,7 +127,8 @@
       if (k === 'zotero-note' && n.kind !== 'zotero-note') return false
       if (k === 'zotero-annotation' && n.kind !== 'zotero-annotation') return false
       if (k === 'file' && n.kind !== 'file-block') return false
-      if (k === 'local' && (n.kind === 'zotero-note' || n.kind === 'zotero-annotation' || n.kind === 'file-block')) return false
+      if (k === 'image' && n.kind !== 'image-note') return false
+      if (k === 'local' && (n.kind === 'zotero-note' || n.kind === 'zotero-annotation' || n.kind === 'file-block' || n.kind === 'image-note')) return false
       if (k === 'unused' && usageOf('note', n.id).length) return false
       const cf = S.ui.noteColorFilter
       if (cf && noteColorKeyOf(n) !== cf) return false
@@ -162,11 +178,11 @@
     }
 
     function renderNotesTab() {
-      // 整理视图：左大纲 / 中本章资料板 / 右全部资料（19n-organize-board.js），自己登记局部重绘
+      // 整理视图：左大纲 / 中本章资料板 / 右全部笔记（19n-organize-board.js），自己登记局部重绘
       if (S.ui.noteView === 'board') return buildNoteOrganize()
       boardResetHosts()
       const search = h('input', { class: 'wd-input', placeholder: '筛选笔记（标题 / 内容 / 标签）…', style: { flex: 1, minWidth: '110px' }, value: S.ui.noteFilter, 'data-focus-key': 'filter-notes' })
-      const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['zotero-annotation', 'Zotero 批注'], ['file', '文件段落'], ['local', '本地笔记'], ['unused', '未挂到章节']], S.ui.noteKindFilter, '按类型筛选', v => { S.ui.noteKindFilter = v; renderList() })
+      const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['zotero-annotation', 'Zotero 批注'], ['file', '文件段落'], ['image', '图片笔记'], ['local', '本地笔记'], ['unused', '未挂到章节']], S.ui.noteKindFilter, '按类型筛选', v => { S.ui.noteKindFilter = v; renderList() })
       const sortSel = libSelect([['updated', '最近更新'], ['title', '标题'], ['page', '页码']], S.ui.noteSort, '排序', v => { S.ui.noteSort = v; renderList() })
       const groupSel = libSelect([['source', '按文献分组'], ['color', '按颜色分组'], ['none', '不分组']], S.ui.noteGroupBy === 'topic' ? 'source' : S.ui.noteGroupBy, '分组方式', v => { S.ui.noteGroupBy = v; S.ui.noteCollapsed = {}; renderList() })
       const colorHost = h('div', { class: 'wd-colorbar-host' })
@@ -203,20 +219,22 @@
           kindSel,
           sortSel,
           groupSel,
-          h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openLibDetail('note', null) }, ic('plus', 13), '新建'),
+          h('button', { class: 'wd-btn wd-btn-sm', title: '新建一条空白笔记，直接开始写', onClick: () => openLibDetail('note', null) }, ic('plus', 13), '新建笔记'),
           h('button', {
             class: 'wd-btn wd-btn-sm wd-btn-primary',
-            title: '按颜色 / 类型 / 关键词挑选要导入的 Zotero 批注',
+            title: '从本机导入为笔记：Word / Markdown / 文本（各成一条独立笔记，Word 转为完整 Markdown），图片（每张生成一条图片笔记，可改标题和说明）',
+            onClick: importNotesFromLocal,
+          }, ic('download', 13), '导入笔记'),
+          h('button', {
+            class: 'wd-btn wd-btn-sm',
+            title: '从 Zotero 项目文献池里按颜色 / 类型 / 关键词挑选要导入的批注',
             onClick: openZoteroPicker,
           }, ic('book', 13), '挑选批注…'),
           h('button', {
             class: 'wd-iconbtn',
-            title: '更多：同步 Zotero 改动 / 全部导入',
+            title: '更多：上传文件 / 导入文件夹（存档到资料） / 同步 Zotero 改动 / 全部导入',
             'aria-label': '更多操作',
-            onClick: e => openMenu(e.currentTarget, [
-              { label: '同步 Zotero 改动…', icon: 'refresh', hint: '先看后更新', onClick: openZoteroSyncModal },
-              { label: '全部导入 Zotero 批注', icon: 'book', hint: '不挑选', onClick: importZoteroNotes },
-            ], 'left'),
+            onClick: e => openMenu(e.currentTarget, noteMoreMenuItems(), 'left'),
           }, ic('more', 14)),
         ),
         colorHost,
@@ -226,7 +244,7 @@
     }
 
     function buildNoteItems(list) {
-      if (!list.length) return h('div', { class: 'wd-empty' }, S.data.notes.length ? '没有匹配的笔记。' : '还没有笔记。\n可以新建 Markdown 笔记，或点「挑选批注…」从 Zotero 只导入有用的那几条。')
+      if (!list.length) return h('div', { class: 'wd-empty' }, S.data.notes.length ? '没有匹配的笔记。' : '还没有笔记。\n可以点「新建笔记」从零写一条，点「导入笔记」从本机导入 Word / Markdown / 文本 / 图片，或点「挑选批注…」从 Zotero 只导入有用的那几条。')
       if (S.ui.noteGroupBy === 'none') return h('div', null, list.map(n => noteRow(n)))
       const groups = new Map()
       for (const n of list) {
@@ -284,15 +302,14 @@
       const cb = h('input', { type: 'checkbox', checked: selected, title: '选择' })
       cb.addEventListener('click', e => e.stopPropagation())
       const active = isActiveLibDetail('note', n.id)
-      const linkCh = currentChapterForLink()
-      const linkedHere = !!(linkCh && (linkCh.noteIds || []).includes(n.id))
+      const linkTitles = linkedChapterTitles(n.id)
       const linkBtn = h('button', {
-        class: 'wd-iconbtn wd-li-link' + (linkedHere ? ' linked' : ''),
-        title: !linkCh ? '先在写作模式选择一个章节' : linkedHere ? `已关联到「${linkCh.title}」（点击取消）` : `加入「${linkCh.title}」的材料（不写入正文）`,
-        'aria-label': linkedHere ? '取消关联当前章节' : '加入当前章节材料',
-        disabled: !linkCh,
-        onClick: e => { e.stopPropagation(); toggleChapterLinkNote(n.id) },
-      }, ic(linkedHere ? 'check' : 'plus', 13))
+        class: 'wd-iconbtn wd-li-link' + (linkTitles.length ? ' linked' : ''),
+        title: linkTitles.length ? `已挂在：${linkTitles.join('、')}。点击勾选 / 取消要挂的章节（不写入正文）` : '挂到章节…（不写入正文）',
+        'aria-label': linkTitles.length ? '管理挂接章节' : '挂到章节…',
+        'aria-haspopup': 'menu',
+        onClick: e => { e.stopPropagation(); openMenu(e.currentTarget, noteChapterMenuItems(n.id), 'right') },
+      }, ic(linkTitles.length ? 'check' : 'plus', 13))
       const color = noteColorOf(n)
       const row = h('div', { class: 'wd-listitem wd-li-sel' + (selected ? ' selected' : '') + (active ? ' active' : ''), dataset: { noteId: n.id } },
         cb,
@@ -303,14 +320,16 @@
             n.kind === 'zotero-annotation' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 批注')
               : n.kind === 'zotero-note' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 笔记')
                 : n.kind === 'file-block' ? h('span', { class: 'wd-badge wd-badge-accent', title: (n.source && n.source.fileName) || '' }, '文件段落')
-                  : h('span', { class: 'wd-badge' }, '笔记'),
+                  : n.kind === 'image-note' ? h('span', { class: 'wd-badge wd-badge-accent', title: (n.source && n.source.fileName) || '' }, '图片')
+                    : n.source && n.source.kind === 'local-file' ? h('span', { class: 'wd-badge wd-badge-accent', title: n.source.fileName || '' }, '导入文档')
+                      : h('span', { class: 'wd-badge' }, '笔记'),
             isNoteTruncated(n) ? h('span', { class: 'wd-badge wd-badge-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常') : null,
             n.edited ? h('span', { class: 'wd-badge wd-badge-warn', title: '你手动修改过，重新导入 Zotero 时会保留你的修改' }, '已修改') : null,
             usageBadges('note', n.id),
             (n.tags || []).slice(0, 2).map(t => h('span', null, '#' + t)),
             h('span', null, fmtTime(n.updatedAt)),
           ),
-          h('div', { class: 'x' }, notePlainText(noteText(n)).slice(0, 90)),
+          h('div', { class: 'x' }, noteListPreview(n, 90)),
         ),
         linkBtn,
       )
@@ -322,118 +341,6 @@
         if (libBarRefresh) libBarRefresh()
       })
       return row
-    }
-
-    /* —— 资料 —— */
-
-    function dragHasFiles(e) {
-      const t = e.dataTransfer && e.dataTransfer.types
-      return !!t && Array.prototype.includes.call(t, 'Files')
-    }
-
-    function sortedFiles(list) {
-      const arr = [...list]
-      if (S.ui.fileSort === 'size') arr.sort((a, b) => (Number(b.size) || 0) - (Number(a.size) || 0))
-      else if (S.ui.fileSort === 'updated') arr.sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')))
-      else arr.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'zh'))
-      return arr
-    }
-
-    function renderFilesTab() {
-      const search = h('input', { class: 'wd-input', placeholder: '筛选资料（文件名 / 路径）…', style: { flex: 1, minWidth: '90px' }, value: S.ui.fileFilter, 'data-focus-key': 'filter-files' })
-      const sortSel = libSelect([['name', '按名称'], ['size', '按大小'], ['updated', '最近更新']], S.ui.fileSort, '排序', v => { S.ui.fileSort = v; renderList() })
-      const barHost = h('div', { class: 'wd-batch-host' })
-      const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-files' })
-      const shown = () => {
-        const q = S.ui.fileFilter.trim().toLowerCase()
-        return sortedFiles(S.data.files.filter(f => !q || `${f.name} ${f.relPath || ''}`.toLowerCase().includes(q)))
-      }
-      const renderList = () => {
-        const top = listEl.scrollTop
-        listEl.innerHTML = ''
-        appendChildren(listEl, [buildFileItems(shown())])
-        listEl.scrollTop = top
-        if (libBarRefresh) libBarRefresh()
-      }
-      const updateBar = () => {
-        barHost.innerHTML = ''
-        const b = buildBatchBar('file', renderList)
-        if (b) barHost.appendChild(b)
-      }
-      libListRefresh = renderList
-      libBarRefresh = updateBar
-      search.addEventListener('input', () => { S.ui.fileFilter = search.value; renderList() })
-      renderList()
-      const p = S.transient.importProgress
-      const bar = p
-        ? h('div', { class: 'wd-import-bar' },
-            h('span', null, p.cancelling ? `正在取消…（已完成 ${p.done}/${p.total}）` : `正在导入 ${p.done}/${p.total}：${p.name || ''}`),
-            h('span', { class: 'grow' }),
-            h('button', { class: 'wd-linkbtn', disabled: !!p.cancelling, onClick: () => { if (p.cancel) p.cancel() } }, '取消'))
-        : null
-      const wrap = h('div', {
-        class: 'wd-left-col wd-dropzone',
-        onDragover: e => { if (dragHasFiles(e)) { e.preventDefault(); wrap.classList.add('over') } },
-        onDragleave: e => { if (!wrap.contains(e.relatedTarget)) wrap.classList.remove('over') },
-        onDrop: e => {
-          if (!dragHasFiles(e)) return
-          e.preventDefault()
-          wrap.classList.remove('over')
-          const list = [...(e.dataTransfer.files || [])]
-          if (list.length) importFileList(list, false)
-        },
-      },
-        h('div', { class: 'wd-left-tools', style: { flexWrap: 'wrap' } },
-          search,
-          sortSel,
-          h('button', { class: 'wd-btn wd-btn-sm', onClick: () => pickFiles(false), title: '上传一个或多个文件（Word/PDF/文本/图片/音频/视频）', disabled: S.transient._importingFiles }, ic('upload', 13), '上传文件'),
-          h('button', { class: 'wd-btn wd-btn-sm', onClick: () => pickFiles(true), title: '导入整个文件夹（含子文件夹）作为资料/数据来源', disabled: S.transient._importingFiles }, ic('folder', 13), '导入文件夹'),
-        ),
-        bar,
-        barHost,
-        listEl,
-        h('div', { class: 'wd-drop-hint' }, '松开鼠标，把文件上传到资料库'),
-      )
-      return wrap
-    }
-
-    function buildFileItems(list) {
-      if (!list.length) {
-        return h('div', { class: 'wd-empty' }, S.data.files.length ? '没有匹配的资料。' : '还没有本地资料。\n支持 Word / PDF / 纯文本 / Markdown / 图片 / 音频 / 视频等本地文件和整个文件夹：\n可点击「上传文件」「导入文件夹」，或直接把文件拖到这里。')
-      }
-      return list.map(f => {
-        const selected = S.transient.fileSel.has(f.id)
-        const cb = h('input', { type: 'checkbox', checked: selected, title: '选择' })
-        cb.addEventListener('click', e => e.stopPropagation())
-        const active = isActiveLibDetail('file', f.id)
-        const row = h('div', { class: 'wd-listitem wd-li-sel' + (selected ? ' selected' : '') + (active ? ' active' : ''), dataset: { fileId: f.id } },
-          cb,
-          h('div', { class: 'wd-li-main', onClick: () => openLibDetail('file', f.id) },
-            h('div', { class: 't', title: f.relPath || f.name }, f.name),
-            f.relPath && f.relPath.includes('/') ? h('div', { class: 'wd-faint', style: { fontSize: '11px', marginTop: '1px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: f.relPath }, f.relPath) : null,
-            h('div', { class: 's' },
-              h('span', { class: 'wd-badge' }, kindLabel(f.kind)),
-              h('span', null, fmtSize(f.size)),
-              f.hasText || f.text ? h('span', { class: 'wd-badge wd-badge-accent' }, '已提取文字') : null,
-              usageBadges('file', f.id),
-              PICKER_FILE_KINDS.includes(f.kind)
-                ? h('button', {
-                    class: 'wd-linkbtn',
-                    title: '把这份文件切成段落，只挑有用的导入为笔记',
-                    onClick: e => { e.stopPropagation(); openZoteroPicker({ fileId: f.id }) },
-                  }, '挑选笔记…')
-                : null,
-            ),
-            f.text ? h('div', { class: 'x' }, f.text.replace(/\s+/g, ' ').slice(0, 80)) : null,
-          ),
-        )
-        cb.addEventListener('change', () => {
-          if (cb.checked) S.transient.fileSel.add(f.id); else S.transient.fileSel.delete(f.id)
-          row.classList.toggle('selected', cb.checked)
-          if (libBarRefresh) libBarRefresh()
-        })
-        return row
-      })
     }
 
     /* —— 文献 —— */

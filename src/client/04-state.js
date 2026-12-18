@@ -27,7 +27,7 @@
         model: null,
         view: 'home',
         mode: 'write',            // 'write' | 'library'
-        libTab: 'notes',          // 资料库子页签：notes | files | refs
+        libTab: 'notes',          // 资料库页签：notes（唯一工作台）| refs（次级入口「引用」）
         leftOpen: true,
         rightOpen: true,
         focusMode: false,
@@ -43,13 +43,13 @@
         noteSort: 'updated',      // 资料库·笔记：updated | title | page
         noteGroupBy: 'source',     // 资料库·笔记分组：none | source（按来源文献）| color（按颜色）
         noteColorFilter: '',       // 资料库·笔记：只看某个颜色（hex）或 'none'（无颜色）；'' = 全部
-        noteView: 'list',         // 资料库·笔记呈现：list（清单）| board（整理：左大纲 / 中本章资料板 / 右全部资料）
+        noteView: 'list',         // 资料库·笔记呈现：list（清单）| board（整理：左大纲 / 中本章资料板 / 右全部笔记）
         boardHideUsed: false,     // 整理视图右栏：隐藏已经挂到章节的笔记（只看未归类）
         boardChapterId: null,     // 整理视图左栏选中的章节 id（独立于写作页的当前章节，按项目记住）
         planReviewDismissed: {},  // 规划态「计划顺序请确认」提示：已关掉的章节 id -> true
         noteCollapsed: {},        // 资料库·笔记：分组折叠状态
         fileSort: 'name',         // 资料库·资料：name | size | updated
-        refSort: 'year',          // 资料库·文献：year | yearAsc | title
+        refSort: 'year',          // 资料库·引用：year | yearAsc | title
         versionFilter: 'all',     // 历史版本筛选
         libDetail: null,          // 资料库右栏正在阅读/编辑的条目：{ kind: 'note'|'file'|'ref', id }
         helperOpen: false,        // 写作模式「写作设定 / AI 辅助」折叠区：默认收起，按项目记住

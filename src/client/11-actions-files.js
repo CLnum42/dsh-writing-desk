@@ -67,10 +67,9 @@
         refresh()
       }
       S.transient.importProgress = progress
-      const note = progressToast({ title: `正在上传资料 0/${items.length}`, onCancel: () => progress.cancel() })
+      const note = progressToast({ title: `正在上传文件 0/${items.length}`, onCancel: () => progress.cancel() })
       const refresh = () => {
-        note.update(progress.done, progress.total, `正在上传资料 ${progress.done}/${progress.total}\n${progress.name}`)
-        if (S.ui.mode === 'library' && S.ui.libTab === 'files') refreshRegion('lib')
+        note.update(progress.done, progress.total, `正在上传文件 ${progress.done}/${progress.total}\n${progress.name}`)
       }
       refresh()
       let ok = 0
@@ -110,13 +109,142 @@
         note.dismiss()
         refreshChapterView()
       }
+      const landedNew = (S.data.files || []).filter(f => !beforeIds.has(f.id))
       if (cancelled) {
-        const landed = Math.max(ok, (S.data.files || []).filter(f => !beforeIds.has(f.id)).length)
+        const landed = Math.max(ok, landedNew.length)
         toast(landed ? `已取消：${landed} 个文件已导入，其余未导入` : '已取消导入', landed ? '' : 'warn')
       }
       else if (ok && !failures.length) toast(fromFolder ? `已导入文件夹中的 ${ok} 个文件` : `已导入 ${ok} 个文件`)
       else if (ok && failures.length) toast(`已导入 ${ok} 个文件，${failures.length} 个失败（${failures[0]}）`, 'warn')
       else if (failures.length) toast(`导入失败：${failures[0]}`, 'err')
+      // 上传完直接进「挑选笔记」：从刚上传的第一份可切块文件里挑段落，采纳成笔记（不挑选也可以关掉，文件留在来源里）
+      const chunkableNew = cancelled ? [] : landedNew.filter(f => f && PICKER_FILE_KINDS.includes(f.kind))
+      if (chunkableNew.length) openZoteroPicker({ fileId: chunkableNew[0].id })
+    }
+
+    /* —— 导入笔记：只针对本机文件（Word / Markdown / 文本 → 各成一条完整笔记；图片 → 一条图片笔记，可改标题和说明） —— */
+
+    const NOTE_IMPORT_TEXT_EXTS = /\.(docx|md|markdown|txt)$/i
+    const NOTE_IMPORT_IMAGE_EXTS = /\.(png|jpe?g|gif|webp|bmp|svg|heic|tiff?)$/i
+
+    function classifyLocalNoteFile(f) {
+      const name = String((f && f.name) || '')
+      if (NOTE_IMPORT_IMAGE_EXTS.test(name) || /^image\//i.test(String((f && f.type) || ''))) return 'image'
+      if (NOTE_IMPORT_TEXT_EXTS.test(name)) return 'text'
+      return ''
+    }
+
+    /** 工具条「导入笔记」：打开本机文件选择框（Word / Markdown / 文本 / 图片）。 */
+    function importNotesFromLocal() {
+      if (!S.data.project || S.transient._importingFiles) return
+      const input = h('input', { type: 'file', multiple: true, accept: '.docx,.md,.markdown,.txt,image/*', style: { display: 'none' } })
+      document.body.appendChild(input)
+      input.addEventListener('change', async () => {
+        const list = [...input.files]
+        input.remove()
+        if (!list.length) return
+        await importLocalNoteFiles(list)
+      })
+      input.click()
+    }
+
+    /**
+     * 把选中的本机文件导入为笔记：
+     *   · Word（.docx）：上传后转成完整的 Markdown 文档，单独成一条笔记；
+     *   · Markdown / 纯文本：全文单独成一条笔记；
+     *   · 图片：上传后每张生成一条图片笔记，并直接进入编辑态（可改标题、补充说明）。
+     */
+    async function importLocalNoteFiles(fileList) {
+      if (!S.data.project || S.transient._importingFiles) return
+      const items = []
+      const skipped = []
+      for (const f of fileList) {
+        if (isIgnoredLocalFile(f)) continue
+        const role = classifyLocalNoteFile(f)
+        if (role) items.push({ file: f, role })
+        else skipped.push(f.name)
+      }
+      if (skipped.length) toast(`「导入笔记」只支持 Word / Markdown / 文本和图片，已忽略 ${skipped.length} 个文件：${skipped.slice(0, 3).join('、')}`, 'warn')
+      if (!items.length) return
+      S.transient._importingFiles = true
+      let cancelled = false
+      const controllers = new Set()
+      const progress = { done: 0, total: items.length, name: items[0].file.name, cancelling: false, cancel: null }
+      const note = progressToast({ title: `正在导入笔记 0/${items.length}`, onCancel: () => progress.cancel() })
+      let refresh = () => {}
+      progress.cancel = () => {
+        if (cancelled) return
+        cancelled = true
+        progress.cancelling = true
+        progress.name = '正在取消…'
+        for (const ac of controllers) { try { ac.abort() } catch { /* ignore */ } }
+        refresh()
+      }
+      S.transient.importProgress = progress
+      refresh = () => note.update(progress.done, progress.total, `正在导入笔记 ${progress.done}/${progress.total}\n${progress.name}`)
+      refresh()
+      const landed = []   // { file, role }
+      const failures = []
+      try {
+        for (const it of items) {
+          if (cancelled) break
+          progress.name = it.file.name
+          refresh()
+          const ac = new AbortController()
+          controllers.add(ac)
+          try {
+            const r = await uploadFileRaw(it.file, it.file.name, ac.signal)
+            if (r && r.file) landed.push({ file: r.file, role: it.role })
+          } catch (e) {
+            if (!cancelled && !(e && e.name === 'AbortError')) failures.push(`${it.file.name}：${e.message}`)
+          } finally {
+            controllers.delete(ac)
+            progress.done++
+            refresh()
+          }
+        }
+        try {
+          const r = await api(`/projects/${S.data.project.id}/files`)
+          S.data.files = r.files || []
+        } catch { /* 列表刷新失败不影响已上传的文件；下面用 landed 继续 */ }
+      } finally {
+        S.transient._importingFiles = false
+        S.transient.importProgress = null
+        note.dismiss()
+      }
+      if (cancelled) { toast('已取消导入笔记', 'warn'); refreshChapterView(); return }
+      // 文本文件 / 图片 → 各自生成一条独立笔记
+      const created = []
+      for (const it of landed) {
+        const f = it.file
+        try {
+          const endpoint = it.role === 'image' ? 'from-image' : 'from-file'
+          const r = await api(`/projects/${S.data.project.id}/notes/${endpoint}`, { method: 'POST', body: { fileId: f.id } })
+          if (r && r.note) created.push({ note: r.note, role: it.role })
+        } catch (e) { failures.push(`${f.name}：${e.message}`) }
+      }
+      if (created.length) {
+        try {
+          S.data.notes = (await api(`/projects/${S.data.project.id}/notes?summary=1`)).notes || S.data.notes
+        } catch { /* 列表刷新失败也能凭响应里的 note 打开 */ }
+        S.cache.noteFull = {}
+      }
+      refreshChapterView()
+      const docNotes = created.filter(x => x.role === 'text').map(x => x.note)
+      const imageNotes = created.filter(x => x.role === 'image').map(x => x.note)
+      if (docNotes.length || imageNotes.length) {
+        const parts = []
+        if (docNotes.length) parts.push(`已导入 ${docNotes.length} 条文档笔记（Word 已转为 Markdown）`)
+        if (imageNotes.length) parts.push(`已导入 ${imageNotes.length} 条图片笔记`)
+        if (failures.length) parts.push(`${failures.length} 个失败（${failures[0]}）`)
+        toast(parts.join('，') + (imageNotes.length ? '；图片笔记可在右侧直接改标题、补充说明' : ''), failures.length ? 'warn' : '')
+      } else if (failures.length) {
+        toast(`导入笔记失败：${failures[0]}`, 'err')
+      }
+      if (created.length) {
+        const first = created[0]
+        openLibDetail('note', first.note.id, first.role === 'image' ? { edit: true } : {})
+      }
     }
 
     async function uploadFileRaw(file, relPath, signal) {

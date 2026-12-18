@@ -3,7 +3,7 @@
 // 背景：整理视图是笔记「归到章节 → 生成计划条目」的第二步，交互全在 DOM 上（拖放、调序、生成计划条目），
 // 没有浏览器就测不到。这里把 src/client/*.js 整个拼进一个闭包，配一个最小假 DOM 与假服务端，
 // 直接调用真实的渲染与动作函数，覆盖：
-//   1) 三栏渲染：左栏大纲（选择器 + 投放目标）、中栏选中章节的资料板、右栏全部资料清单；
+//   1) 三栏渲染：左栏大纲（选择器 + 投放目标）、中栏选中章节的资料板、右栏全部笔记清单；
 //      中栏显示「本章挂着的全部笔记」（一条笔记可以同时挂在多章），顺序 = 显式 noteOrder 优先、
 //      没排过的按章节材料顺序（noteIds = 挂接先后，新挂的落在末尾），不跟右栏筛选 / 排序变；清单视图不受影响；
 //   2) 右栏 → 中栏拖放 = 挂到本章（保留其它章节的关联）并写本章顺序；中栏 → 左栏章节行 = 改挂；
@@ -73,6 +73,7 @@ class El {
     this.indeterminate = false
     this.disabled = false
     this.value = ''
+    if (String(tag).toLowerCase() === 'template') this.content = new El('div')
     const self = this
     this.classList = {
       add(...c) { for (const x of c) if (!self._cls().includes(x)) self.className = (self.className + ' ' + x).trim() },
@@ -200,6 +201,11 @@ function makeFetch() {
       return json({ project: JSON.parse(JSON.stringify(server.project)), stats: {} })
     }
     if (method === 'GET' && p === '/projects/p1/notes?summary=1') return json({ notes: JSON.parse(JSON.stringify(server.notes)) })
+    if (method === 'POST' && p === '/projects/p1/notes') {
+      const note = { id: 'n_new1', title: body.title || '未命名笔记', content: body.content || '', kind: 'markdown', tags: body.tags || [], source: null, createdAt: '2026-12-18T12:00:00.000Z', updatedAt: '2026-12-18T12:00:00.000Z' }
+      server.notes.push(note)
+      return json({ note })
+    }
     if (method === 'POST' && p === '/projects/p1/notes/rank') {
       const reply = server.rankReply || { order: [], reasons: {} }
       const col = body.chapterId
@@ -249,8 +255,9 @@ const factorySrc = `
   return {
     S, h, ic, appendChildren,
     buildLibraryInner, buildNoteOrganize, setNoteView, boardDrop, boardMove, boardFullOrder, boardColumns, boardColumnAll, orgChapterId, noteGist,
-    openPlanFromColumnModal, openBoardMoveMenu, closeAllModals, refreshRegion,
+    openPlanFromColumnModal, openBoardMoveMenu, closeAllModals, refreshRegion, openLibDetail,
     batchMergeSamePage, mergeGroupsForSelection, batchRank: boardRankColumn, undoRank: boardUndoRank,
+    closeMenus, switchLibTab, noteMoreMenuItems,
     get libListRefresh() { return libListRefresh },
     get noteRowEls() { return noteRowEls },
     setRoot(el) { rootEl = el },
@@ -338,7 +345,7 @@ function selectChapter(key) {
 {
   const org = libRegion().querySelector('.wd-org')
   check('整理视图是左中右三栏', !!org && org.children.length === 3, org && org.children.map(c => c.className))
-  check('左栏是大纲、中栏是资料板、右栏是全部资料', !!libRegion().querySelector('.wd-org-outline') && !!middleEl() && !!libRegion().querySelector('.wd-org-pool'))
+  check('左栏是大纲、中栏是资料板、右栏是全部笔记', !!libRegion().querySelector('.wd-org-outline') && !!middleEl() && !!libRegion().querySelector('.wd-org-pool'))
   check('不再有横向分列的卡片墙', libRegion().querySelectorAll('.wd-board-col').length === 0 && !libRegion().querySelector('.wd-board'))
   check('资料库主体带上 board 修饰类', !!libRegion().querySelector('.wd-lib-body.board'))
   const rows = libRegion().querySelectorAll('.wd-org-ch')
@@ -415,7 +422,7 @@ function selectChapter(key) {
   check('点左栏第二章：中栏换成第二章的全部笔记（含同时挂在第一章的）', JSON.stringify(boardCards()) === JSON.stringify(['n2', 'n4']), boardCards())
   check('左栏选中态跟着换', outlineRow('c2').classList.contains('on') && !outlineRow('c1').classList.contains('on'))
   check('整理页选章节不联动写作页当前章节', S.ui.selectedChapterId === 'c1' && S.ui.boardChapterId === 'c2', { sel: S.ui.selectedChapterId, board: S.ui.boardChapterId })
-  check('右栏不变（仍是全部资料）', poolRows().length === 4)
+  check('右栏不变（仍是全部笔记）', poolRows().length === 4)
 }
 
 /* ── 3) 清单视图不受影响 ── */
@@ -659,7 +666,7 @@ function selectChapter(key) {
   rebuild()
   check('没有大纲时中栏显示提示与「去编辑大纲」', !!libRegion().querySelector('.wd-org-board.gate') && !!findByText(libRegion(), '.wd-org-gate .wd-btn', '去编辑大纲') && textOf(libRegion().querySelector('.wd-org-gate')).includes('先在大纲里搭出章节'))
   check('没有大纲时左栏没有章节行，也没有「新建章节」（只引导去大纲里搭）', libRegion().querySelectorAll('.wd-org-ch').length === 0 && !libRegion().querySelector('.wd-org-foot'))
-  check('没有大纲时右栏仍列出全部资料', poolRows().length === 4, poolRows())
+  check('没有大纲时右栏仍列出全部笔记', poolRows().length === 4, poolRows())
   check('没有大纲时右栏行不可拖动（没有投放目标）', poolRow('n3').getAttribute('draggable') === null && !poolRow('n3').querySelector('.wd-li-link'))
   const go = findByText(libRegion(), '.wd-org-gate .wd-btn', '去编辑大纲')
   try { fire(go, 'click', { target: go }) } catch { /* 假 DOM 里写作页整树重绘可能缺浏览器 API：这里只验证入口把状态切对 */ }
@@ -690,6 +697,218 @@ function selectChapter(key) {
   check('合并后保留最早的笔记、移除另一条，本地笔记不动', !!merged && !S.data.notes.some(n => n.id === 'n1b') && S.data.notes.some(n => n.id === 'n3'), S.data.notes.map(n => n.id))
   check('合并后的笔记来源记着全部批注 id 并标记合并', merged && merged.source && merged.source.merged === true && JSON.stringify(merged.source.annotationIds) === JSON.stringify(['ANN_1', 'ANN_2']), merged && merged.source)
   check('合并后选中清空并提示结果', S.transient.noteSel.size === 0 && doc.body.querySelectorAll('.wd-toast-msg').map(textOf).join(' | ').includes('已合并 1 组同页批注'), doc.body.querySelectorAll('.wd-toast-msg').map(textOf).join(' | '))
+}
+
+/* ── 18) 资料库导航：只留「笔记」+ 次级「引用」；「资料」撤出页签，上传入口收进「更多」 ── */
+{
+  S.ui.mode = 'library'
+  S.ui.libTab = 'notes'
+  S.ui.noteView = 'list'
+  S.ui.libDetail = null
+  client.closeMenus()
+  rebuild()
+  const tabs = libRegion().querySelectorAll('.wd-lib-tab')
+  check('资料库页签只剩「笔记」与次级「引用」，不再有「资料」页签', tabs.length === 2 && textOf(tabs[0]).startsWith('笔记') && textOf(tabs[1]).includes('引用') && !tabs.some(t => textOf(t).includes('资料')), tabs.map(textOf))
+  check('「引用」是次级入口（带分隔线样式），计数是文献池条数', tabs[1].classList.contains('wd-lib-tab-ref') && textOf(tabs[1]).includes(String(S.data.refs.length)), textOf(tabs[1]))
+  check('笔记页保留「清单｜整理」切换与笔记计数', textOf(tabs[0]).includes(String(S.data.notes.length)) && !!findByText(libRegion(), '.wd-seg-btn', '整理'))
+
+  // 旧的「资料」页上那两个上传按钮不再作为主按钮出现在笔记工具条里
+  check('笔记工具条里不再有「上传文件」「导入文件夹」主按钮（收进「更多」）', !findByText(libRegion(), '.wd-left-tools .wd-btn', '上传文件') && !findByText(libRegion(), '.wd-left-tools .wd-btn', '导入文件夹'))
+
+  // 清单工具条：新建笔记 / 导入笔记
+  const listTools = libRegion().querySelector('.wd-left-tools')
+  const newBtn = findByText(listTools, '.wd-btn', '新建笔记')
+  const importBtn = findByText(listTools, '.wd-btn', '导入笔记')
+  check('笔记清单工具条有「新建笔记」与「导入笔记」按钮', !!newBtn && !!importBtn && !!findByText(listTools, '.wd-btn', '挑选批注…'), listTools ? textOf(listTools) : '')
+  check('「导入笔记」只针对本机文件（Word / Markdown / 文本 / 图片），不是 Zotero', !!importBtn && /本机/.test(importBtn.title || '') && /Word \/ Markdown \/ 文本/.test(importBtn.title || '') && /图片/.test(importBtn.title || '') && !/Zotero/i.test(importBtn.title || ''), importBtn && importBtn.title)
+  check('「新建笔记」按钮的提示是从零开始写', !!newBtn && /从零|空白/.test(newBtn.title || ''), newBtn && newBtn.title)
+  check('类型筛选里有「图片笔记」', !!Array.from(libRegion().querySelectorAll('select option')).find(o => textOf(o) === '图片笔记'))
+
+  const moreBtn = libRegion().querySelector('.wd-iconbtn[aria-label="更多操作"]')
+  fire(moreBtn, 'click', { target: moreBtn })
+  const menu = doc.body.querySelector('.wd-menu')
+  const labels = menu ? menu.querySelectorAll('.wd-menu-label').map(textOf) : []
+  check('「更多」菜单里有上传文件 / 导入文件夹（存档到资料）', ['上传文件…', '导入文件夹…'].every(l => labels.includes(l)) && !labels.includes('从文件挑选笔记…'), labels)
+  check('「更多」里保留同步 Zotero 改动与全部导入', labels.includes('同步 Zotero 改动…') && labels.includes('全部导入 Zotero 批注'), labels)
+  client.closeMenus()
+
+  // 整理视图右栏工具条同样有「新建笔记」「导入笔记」，并共用同一份「更多」菜单
+  S.ui.noteView = 'board'
+  S.ui.boardChapterId = 'c1'
+  rebuild()
+  const boardTools = libRegion().querySelector('.wd-org-pool .wd-left-tools')
+  check('整理页右栏工具条也有「新建笔记」与「导入笔记」', !!findByText(boardTools, '.wd-btn', '新建笔记') && !!findByText(boardTools, '.wd-btn', '导入笔记'))
+  const moreBoard = libRegion().querySelector('.wd-org-pool .wd-iconbtn[aria-label="更多操作"]')
+  fire(moreBoard, 'click', { target: moreBoard })
+  const menuBoard = doc.body.querySelector('.wd-menu')
+  check('整理页右栏「更多」同样有上传文件入口且不再有「从文件挑选笔记」', !!menuBoard && !!findByText(menuBoard, '.wd-menu-item', '上传文件…') && !findByText(menuBoard, '.wd-menu-item', '从文件挑选笔记…'))
+  client.closeMenus()
+  // 整理页右栏标题已改为「全部笔记」
+  check('整理页右栏标题是「全部笔记」', textOf(libRegion().querySelector('.wd-org-pool .wd-org-head-t')) === '全部笔记' && libRegion().querySelector('.wd-org-pool').getAttribute('aria-label') === '全部笔记')
+  S.ui.noteView = 'list'
+  rebuild()
+
+  // 切到「引用」
+  await client.switchLibTab('refs')
+  check('切到「引用」页签', S.ui.libTab === 'refs', S.ui.libTab)
+  rebuild()
+  check('引用页列出文献池全部条目，提供「同步」，不再显示笔记的清单 / 整理开关', libRegion().querySelectorAll('.wd-listitem').length === S.data.refs.length && !libRegion().querySelector('.wd-lib-viewseg') && !!findByText(libRegion(), '.wd-left-tools .wd-btn', '同步'), libRegion().querySelectorAll('.wd-listitem').length)
+  check('引用页只有「引用」高亮，笔记不高亮', libRegion().querySelector('.wd-lib-tab.active').classList.contains('wd-lib-tab-ref'))
+  // 文件不再有独立页签：旧的 files 偏好 / 状态一律落回笔记页
+  await client.switchLibTab('files')
+  check('旧的 files 页签落回笔记页', S.ui.libTab === 'notes', S.ui.libTab)
+  rebuild()
+  check('落回后显示笔记清单', libRegion().querySelectorAll('.wd-listitem').length === S.data.notes.length, libRegion().querySelectorAll('.wd-listitem').length)
+}
+
+/* ── 19) 图片笔记：列表预览 / 徽标 / 类型筛选 ── */
+{
+  S.ui.mode = 'library'
+  S.ui.libTab = 'notes'
+  S.ui.noteView = 'list'
+  S.ui.libDetail = null
+  S.ui.noteFilter = ''
+  S.ui.noteKindFilter = 'all'
+  const imgNote = { id: 'n_img1', title: '扫描的手写提纲', content: '', preview: '', kind: 'image-note', tags: [], source: { kind: 'image-file', fileId: 'f_img1', fileName: '扫描的手写提纲.png' }, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }
+  S.data.notes.push(imgNote)
+  rebuild()
+  const row = libRegion().querySelector('.wd-listitem[data-note-id="n_img1"]')
+  check('图片笔记在清单里显示「图片」徽标与「［图片］」预览', !!row && textOf(row).includes('图片') && textOf(row).includes('［图片］'), row && textOf(row))
+  S.ui.noteKindFilter = 'image'
+  rebuild()
+  check('类型筛选「图片笔记」只留下图片笔记', libRegion().querySelectorAll('.wd-listitem').length === 1 && textOf(libRegion().querySelector('.wd-listitem')).includes('扫描的手写提纲'))
+  S.ui.noteKindFilter = 'local'
+  rebuild()
+  check('「本地笔记」筛选不把图片笔记算进去', !libRegion().querySelector('.wd-listitem[data-note-id="n_img1"]'))
+  S.ui.noteKindFilter = 'all'
+  S.data.notes = S.data.notes.filter(n => n.id !== 'n_img1')
+  rebuild()
+}
+
+/* ── 20) 章节挂接必须显式选择：不再隐式回退到「当前章节 / 第一章」 ── */
+{
+  S.data.outline = JSON.parse(JSON.stringify(outline))
+  S.data.notes = JSON.parse(JSON.stringify(notes))
+  server.notes = JSON.parse(JSON.stringify(notes))
+  server.outline = JSON.parse(JSON.stringify(outline))
+  S.ui.mode = 'library'
+  S.ui.libTab = 'notes'
+  S.ui.noteView = 'board'
+  S.ui.boardChapterId = null
+  S.ui.selectedChapterId = 'c1'      // 写作页当前章节停在第一章，整理页也不应擅自把它当投放目标
+  S.ui.noteFilter = ''
+  S.ui.noteKindFilter = 'all'
+  S.ui.noteSort = 'updated'
+  S.ui.libDetail = null
+  rebuild()
+
+  check('整理页没选章节时不默认回退到第一章 / 写作页当前章节', client.orgChapterId() === null, client.orgChapterId())
+  check('没选章节时中栏提示「先在左侧选择一个章节」，不显示资料板', !!middleEl() && middleEl().classList.contains('gate') && textOf(middleEl()).includes('先在左侧选择一个章节') && boardCards().length === 0, middleEl() && textOf(middleEl()))
+  check('没选章节时右栏行不可拖动，但行尾按钮改成「挂到章节…」菜单', poolRow('n3').getAttribute('draggable') === null && !!poolRow('n3').querySelector('.wd-li-link'))
+
+  // 点右栏行尾 ＋：弹出章节菜单，不直接挂接任何章节
+  const menuBtn = poolRow('n3').querySelector('.wd-li-link')
+  fire(menuBtn, 'click', { target: menuBtn })
+  const chMenu = doc.body.querySelector('.wd-menu')
+  const chLabels = chMenu ? chMenu.querySelectorAll('.wd-menu-label').map(textOf) : []
+  check('「挂到章节…」菜单列出全部章节（第一章 / 第二章），且还没挂任何章', chLabels.includes('第一章') && chLabels.includes('第二章') && !chapterNode('c1').noteIds.includes('n3') && !chapterNode('c2').noteIds.includes('n3'), { chLabels, c1: chapterNode('c1').noteIds, c2: chapterNode('c2').noteIds })
+  const c2Item = chMenu && findByText(chMenu, '.wd-menu-item', '第二章')
+  fire(c2Item, 'click', { target: c2Item })
+  await sleep(10)
+  check('在菜单里明确点「第二章」才挂到第二章，不会顺手挂到写作页当前章节（第一章）', chapterNode('c2').noteIds.includes('n3') && !chapterNode('c1').noteIds.includes('n3'), { c1: chapterNode('c1').noteIds, c2: chapterNode('c2').noteIds })
+
+  // 左栏显式点章节后，中栏才出现该章资料板
+  rebuild()
+  selectChapter('c1')
+  rebuild()
+  check('左栏显式点「第一章」后中栏显示资料板、右栏行可拖动', S.ui.boardChapterId === 'c1' && !!middleEl() && !middleEl().classList.contains('gate') && poolRow('n3').getAttribute('draggable') === 'true', { mid: S.ui.boardChapterId, cls: middleEl() && middleEl().className })
+
+  // 详情页脚：显示「挂到章节…」菜单（已挂 1 章），不再有含糊的「挂到本章 / 已在本章」
+  S.ui.noteView = 'list'
+  S.ui.libDetail = { kind: 'note', id: 'n3' }
+  rebuild()
+  const foot = libRegion().querySelector('.wd-lib-detail-foot')
+  const footText = foot ? textOf(foot) : ''
+  check('笔记详情页脚改成「挂到章节…」菜单按钮，不再显示含糊的「挂到本章 / 已在本章」', !!foot && !/挂到本章|已在本章/.test(footText) && footText.includes('已挂 1 章'), footText)
+  const chBtn = findByText(foot, '.wd-btn', '已挂 1 章')
+  fire(chBtn, 'click', { target: chBtn })
+  const footMenu = doc.body.querySelector('.wd-menu')
+  const items = footMenu ? footMenu.querySelectorAll('.wd-menu-item') : []
+  const ch1Item = items.find(x => textOf(x).includes('第一章'))
+  const ch2Item2 = items.find(x => textOf(x).includes('第二章'))
+  check('页脚章节菜单：第二章已勾选，第一章未勾选', !!ch1Item && !!ch2Item2 && ch2Item2.classList.contains('checked') && !ch1Item.classList.contains('checked'), items.map(x => ({ t: textOf(x), c: x.className })))
+  fire(ch1Item, 'click', { target: ch1Item })
+  await sleep(10)
+  check('在页脚菜单点「第一章」后 n3 挂到两章（仍保留第二章）', chapterNode('c1').noteIds.includes('n3') && chapterNode('c2').noteIds.includes('n3'), { c1: chapterNode('c1').noteIds, c2: chapterNode('c2').noteIds })
+  S.ui.libDetail = null
+
+  // 清单行尾 ＋ 同样是章节菜单，不会直接挂到写作页当前章节
+  S.ui.libTab = 'notes'
+  S.ui.noteView = 'list'
+  S.data.outline = JSON.parse(JSON.stringify(outline))
+  S.data.notes = JSON.parse(JSON.stringify(notes))
+  rebuild()
+  const listBtn = libRegion().querySelector('.wd-listitem[data-note-id="n3"] .wd-li-link')
+  fire(listBtn, 'click', { target: listBtn })
+  const listMenu = doc.body.querySelector('.wd-menu')
+  check('清单行尾 ＋ 打开章节菜单，且在选章节前不改动任何章节关联', !!listMenu && listMenu.querySelectorAll('.wd-menu-item').length === 2 && !chapterNode('c1').noteIds.includes('n3') && !chapterNode('c2').noteIds.includes('n3'), chapterNode('c1').noteIds)
+  const c1Item = findByText(listMenu, '.wd-menu-item', '第一章')
+  fire(c1Item, 'click', { target: c1Item })
+  await sleep(10)
+  check('清单菜单里明确选「第一章」才挂到第一章（仅此一章）', chapterNode('c1').noteIds.includes('n3') && !chapterNode('c2').noteIds.includes('n3'), { c1: chapterNode('c1').noteIds, c2: chapterNode('c2').noteIds })
+
+  check('「导入文档」来源的笔记在清单里带徽标、来源提示写入本地文件名', (() => {
+    S.data.notes.push({ id: 'n_doc1', title: '副词从句讲义', content: '# 一、引言', kind: 'markdown', tags: [], source: { kind: 'local-file', fileId: 'f_doc1', fileName: '副词从句讲义.docx', fileKind: 'docx' }, updatedAt: '2026-12-18T12:00:00Z' })
+    rebuild()
+    const row = libRegion().querySelector('.wd-listitem[data-note-id="n_doc1"]')
+    return !!row && textOf(row).includes('导入文档') && textOf(row).includes('副词从句讲义')
+  })())
+  S.data.notes = S.data.notes.filter(n => n.id !== 'n_doc1')
+}
+
+/* ── 21) 新建笔记不自动挂到任何章节；图片笔记可直接进编辑态改标题与说明 ── */
+{
+  S.data.outline = JSON.parse(JSON.stringify(outline))
+  S.data.notes = JSON.parse(JSON.stringify(notes))
+  server.notes = JSON.parse(JSON.stringify(notes))
+  S.ui.mode = 'library'
+  S.ui.libTab = 'notes'
+  S.ui.noteView = 'list'
+  S.ui.selectedChapterId = 'c1'
+  S.ui.boardChapterId = null
+  S.ui.noteFilter = ''
+  S.ui.noteKindFilter = 'all'
+  S.ui.libDetail = null
+  rebuild()
+  const newBtn = findByText(libRegion(), '.wd-left-tools .wd-btn', '新建笔记')
+  fire(newBtn, 'click', { target: newBtn })
+  await sleep(20)
+  rebuild()
+  const titleInput = libRegion().querySelector('[data-focus-key="lib-detail-title"]')
+  check('点「新建笔记」打开空白笔记编辑区', !!titleInput && !!libRegion().querySelector('[data-focus-key="lib-detail-content"]'), !!titleInput)
+  titleInput.value = '新建的测试笔记'
+  fire(titleInput, 'input', { target: titleInput })
+  const contentArea = libRegion().querySelector('[data-focus-key="lib-detail-content"]')
+  contentArea.value = '这是一条新建笔记的正文。'
+  fire(contentArea, 'input', { target: contentArea })
+  const createBtn = findByText(libRegion().querySelector('.wd-lib-detail-foot'), '.wd-btn', '创建笔记')
+  fire(createBtn, 'click', { target: createBtn })
+  await sleep(30)
+  const created = S.data.notes.find(n => n.title === '新建的测试笔记')
+  check('新建笔记已创建成功', !!created, S.data.notes.map(n => n.title))
+  check('新建笔记没有自动挂到引言 / 任何章节', !!created && !S.data.outline.some(c => (c.noteIds || []).includes(created.id)), S.data.outline.map(c => ({ t: c.title, ids: c.noteIds })))
+
+  // 图片笔记带 edit 选项打开：直接进编辑态，标题 / 说明可改
+  const imgNote = { id: 'n_img_edit', title: 'IMG_1234', content: '', kind: 'image-note', tags: [], source: { kind: 'image-file', fileId: 'f_img_edit', fileName: 'IMG_1234.png' }, updatedAt: '2026-12-18T12:00:00Z' }
+  S.data.notes.push(imgNote)
+  await client.openLibDetail('note', 'n_img_edit', { edit: true })
+  rebuild()
+  const detail = libRegion().querySelector('.wd-lib-detail')
+  const imgTitle = libRegion().querySelector('[data-focus-key="lib-detail-title"]')
+  const imgDesc = libRegion().querySelector('[data-focus-key="lib-detail-content"]')
+  check('图片笔记可带着编辑态打开，标题与说明输入框都在', !!detail && detail.getAttribute('data-mode') === 'edit' && !!imgTitle && imgTitle.value === 'IMG_1234' && !!imgDesc, detail && { mode: detail.getAttribute('data-mode'), title: imgTitle && imgTitle.value })
+  check('图片笔记编辑区显示图片预览与「说明（Markdown，可留空）」标签', !!detail.querySelector('.wd-note-image-edit') && textOf(detail).includes('说明（Markdown，可留空）'), detail && textOf(detail).slice(0, 200))
+  S.ui.libDetail = null
 }
 
 client.closeAllModals()

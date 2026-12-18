@@ -11,8 +11,9 @@
     let libDetailObjUrl = null  // 图片预览的 blob URL（切走 / 关闭时 revoke）
     let libDetailReqSeq = 0     // 异步加载序号：慢响应回来时若已切到别的条目就丢弃
 
+    /** 详情对应的页签：文件不再是独立页签（只作来源），落回「笔记」；文献落「引用」。 */
     function libDetailTabOf(kind) {
-      return kind === 'note' ? 'notes' : kind === 'file' ? 'files' : 'refs'
+      return kind === 'ref' ? 'refs' : 'notes'
     }
 
     function isActiveLibDetail(kind, id) {
@@ -116,7 +117,7 @@
       return ok
     }
 
-    async function openLibDetail(kind, id) {
+    async function openLibDetail(kind, id, opts = {}) {
       if (!S.data.project) return
       const targetId = kind === 'note' ? (id || null) : id
       const cur = S.ui.libDetail
@@ -138,6 +139,7 @@
       S.ui.libDetail = { kind, id: targetId }
       S.ui.libTab = libDetailTabOf(kind)
       syncLibDetailState()
+      if (kind === 'note' && opts.edit && libDetailState) libDetailState.mode = 'edit'
       refreshRegion('lib')
       if (kind === 'note' && libDetailState && libDetailState.mode === 'edit') focusLibDetailNote(!targetId)
     }
@@ -150,11 +152,12 @@
     }
 
     async function switchLibTab(k) {
-      if (S.ui.libTab === k) return
+      const nextTab = k === 'refs' ? 'refs' : 'notes'   // 只认「笔记」「引用」两个页签（旧的 files 偏好落回笔记）
+      if (S.ui.libTab === nextTab) return
       if (!(await flushLibDetailNote())) return
       resetLibDetail()
       S.ui.libDetail = null
-      S.ui.libTab = k
+      S.ui.libTab = nextTab
       saveUiPrefs()
       refreshRegion('lib')
     }
@@ -180,27 +183,44 @@
       return renderRefDetail(d.id, backLabel)
     }
 
-    /** 整理视图（资料库·笔记 → 整理）：详情在右栏里，右栏原本是「全部资料」清单。 */
+    /** 整理视图（资料库·笔记 → 整理）：详情在右栏里，右栏原本是「全部笔记」清单。 */
     function inOrganizeView() {
       return S.ui.mode === 'library' && S.ui.noteView === 'board'
     }
 
-    /** 详情页脚「挂到本章」针对哪一章：整理视图用左栏选中的章节，其它地方用写作页当前章节。 */
-    function detailLinkChapter() {
-      if (inOrganizeView()) {
-        const hit = findChapter(S.data.outline || [], orgChapterId())
-        return hit ? hit.node : null
-      }
-      return currentChapterForLink()
+    /** 笔记已挂接的章节列表（标题用于页脚 / 行尾按钮的提示）。 */
+    function linkedChapterTitles(noteId) {
+      return flatten(S.data.outline || [])
+        .filter(({ node }) => (node.noteIds || []).includes(noteId))
+        .map(({ node }) => String(node.title || '').trim() || '未命名章节')
     }
 
-    function detailToggleLink(noteId) {
-      if (inOrganizeView()) {
-        const key = orgChapterId()
-        if (key) boardToggleChapter(noteId, key)
-        return
-      }
-      toggleChapterLinkNote(noteId)
+    /** 把笔记挂到 / 移出指定章节（显式选择章节时调用；不依赖任何隐式的「当前章」）。 */
+    function toggleNoteChapterById(noteId, chapterId) {
+      const hit = findChapter(S.data.outline || [], chapterId)
+      if (!hit) return
+      const title = String(hit.node.title || '').trim() || '未命名章节'
+      const ids = hit.node.noteIds || []
+      const had = ids.includes(noteId)
+      hit.node.noteIds = had ? ids.filter(x => x !== noteId) : [...ids, noteId]
+      scheduleSave()
+      refreshChapterView()
+      toast(had ? `已从「${title}」移出（笔记保留）` : `已挂到「${title}」（不写入正文）`)
+    }
+
+    /** 「挂到章节…」菜单：列出大纲里的全部章节，已挂的带勾；点击切换挂接（可挂多章）。 */
+    function noteChapterMenuItems(noteId) {
+      const flat = flatten(S.data.outline || [])
+      if (!flat.length) return [{ label: '还没有章节，先在大纲里新建章节', disabled: true }]
+      return flat.map(({ node, depth }) => {
+        const linked = (node.noteIds || []).includes(noteId)
+        return {
+          label: (depth ? '　'.repeat(Math.min(depth, 4)) + '↳ ' : '') + (String(node.title || '').trim() || '未命名章节'),
+          checked: linked,
+          icon: linked ? null : 'plus',
+          onClick: () => toggleNoteChapterById(noteId, node.id),
+        }
+      })
     }
 
     /* —— 笔记：右侧阅读 / 编辑区 —— */
@@ -210,8 +230,13 @@
       const desc = note.source.kind === 'zotero-annotation'
         ? `来自 Zotero 批注（条目 ${note.source.itemKey}${note.source.page ? '，第 ' + note.source.page + ' 页' : ''}）`
         : note.source.kind === 'zotero-note' ? `来自 Zotero 笔记（条目 ${note.source.itemKey}）`
-          : note.source.kind === 'file-block' ? `来自文件 ${note.source.fileName || ''}${note.source.heading ? ' · ' + note.source.heading : ''}` : ''
-      const keep = note.source.kind === 'file-block' ? '再次从这份文件导入时会跳过已导入的段落，保留你的修改。' : '重新导入 Zotero 时会保留你的修改。'
+          : note.source.kind === 'file-block' ? `来自文件 ${note.source.fileName || ''}${note.source.heading ? ' · ' + note.source.heading : ''}`
+            : note.source.kind === 'image-file' ? `来自本机图片 ${note.source.fileName || ''}（图片本身 + 你写的说明）`
+              : note.source.kind === 'local-file' ? `来自本机文件 ${note.source.fileName || ''}（${note.source.fileKind === 'docx' ? 'Word 已转为 Markdown' : '全文导入'}）` : ''
+      const keep = note.source.kind === 'file-block' ? '再次从这份文件导入时会跳过已导入的段落，保留你的修改。'
+        : note.source.kind === 'image-file' ? '图片笔记的图片和说明由你掌握，不会被覆盖。'
+          : note.source.kind === 'local-file' ? '这是独立笔记，内容由你掌握，不会被覆盖。'
+          : '重新导入 Zotero 时会保留你的修改。'
       return desc + (note.edited
         ? '；你已手动修改过这条笔记，' + keep
         : '；手动修改后，' + keep)
@@ -222,7 +247,9 @@
       bits.push(note && note.kind === 'zotero-annotation' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 批注')
         : note && note.kind === 'zotero-note' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 笔记')
           : note && note.kind === 'file-block' ? h('span', { class: 'wd-badge wd-badge-accent', title: (note.source && note.source.fileName) || '' }, '文件段落')
-            : h('span', { class: 'wd-badge' }, '笔记'))
+            : note && note.kind === 'image-note' ? h('span', { class: 'wd-badge wd-badge-accent', title: (note.source && note.source.fileName) || '' }, '图片')
+              : note && note.source && note.source.kind === 'local-file' ? h('span', { class: 'wd-badge wd-badge-accent', title: (note.source && note.source.fileName) || '' }, '导入文档')
+                : h('span', { class: 'wd-badge' }, '笔记'))
       if (isNoteTruncated(note)) bits.push(h('span', { class: 'wd-badge wd-badge-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常'))
       if (note && note.edited) bits.push(h('span', { class: 'wd-badge wd-badge-warn', title: note.source && note.source.kind === 'file-block' ? '你手动修改过，再次从这份文件导入时会保留你的修改' : '你手动修改过，重新导入 Zotero 时会保留你的修改' }, '已修改'))
       for (const t of (note && note.tags) || []) bits.push(h('span', { class: 'wd-note-tag' }, '#' + t))
@@ -299,6 +326,7 @@
         h('div', { class: 'wd-lib-detail-body wd-scroll', 'data-scroll-key': 'lib-note-read' },
           noteReadMeta(note),
           isNoteTruncated(note) ? h('div', { class: 'wd-err-text', style: { margin: '0 0 10px' } }, '这条笔记在导入时只拿到一小段内容（可能被截断），内容不完整。可点击「在 Zotero 中打开」查看原文，或重新导入。') : null,
+          isImageNote(note) ? buildNoteImage(note) : null,
           buildNoteRendered(st.content),
           srcHint ? h('div', { class: 'wd-form-hint', style: { marginTop: '14px' } }, srcHint) : null,
         ),
@@ -306,16 +334,18 @@
           st.id ? h('button', { class: 'wd-btn wd-btn-danger', onClick: deleteNoteFromDetail }, '删除') : null,
           st.id ? (note && note.source && note.source.kind === 'file-block'
             ? h('button', { class: 'wd-btn', title: '在原文里定位这一段（黄色标记）', onClick: () => openSourceLocateModal(note) }, ic('file', 13), '回到原文')
-            : h('button', { class: 'wd-btn', onClick: () => openExternal('note', st.id) }, ic('external', 13), zoteroSourced ? '在 Zotero 中打开' : '用默认应用打开')) : null,
+            : note && note.source && note.source.kind === 'image-file'
+              ? h('button', { class: 'wd-btn', title: '用系统默认程序打开原图', onClick: () => openExternal('file', note.source.fileId) }, ic('external', 13), '打开原图')
+              : h('button', { class: 'wd-btn', onClick: () => openExternal('note', st.id) }, ic('external', 13), zoteroSourced ? '在 Zotero 中打开' : '用默认应用打开')) : null,
           h('span', { class: 'grow' }),
           st.id ? (() => {
-            const ch = detailLinkChapter()
-            const linked = !!(ch && (ch.noteIds || []).includes(st.id))
+            const titles = linkedChapterTitles(st.id)
             return h('button', {
-              class: 'wd-btn', disabled: !ch,
-              title: !ch ? '先选择一个章节' : linked ? `已挂在「${ch.title}」，点击从本章材料移除` : `挂到「${ch.title}」的材料（不写入正文）`,
-              onClick: () => { detailToggleLink(st.id) },
-            }, ic(linked ? 'check' : 'plus', 13), linked ? '已在本章' : '挂到本章')
+              class: 'wd-btn',
+              title: titles.length ? `已挂在：${titles.join('、')}。点击勾选 / 取消要挂的章节（不写入正文）` : '选择要挂的章节（不写入正文）',
+              'aria-haspopup': 'menu',
+              onClick: e => openMenu(e.currentTarget, noteChapterMenuItems(st.id), 'right'),
+            }, ic(titles.length ? 'check' : 'plus', 13), titles.length ? `已挂 ${titles.length} 章 ▾` : '挂到章节…')
           })() : null,
           // 整理页只管挂接与顺序，不往正文里写东西
           st.id && !inOrganizeView() ? h('button', { class: 'wd-btn', title: '把摘录插入当前章节正文的光标处（光标不在正文时插到末尾）', onClick: () => insertNoteExcerpt(note || st, undefined) }, ic('note', 13), '插入摘录') : null,
@@ -383,7 +413,9 @@
         st.id ? h('button', { class: 'wd-btn wd-btn-danger', onClick: deleteNoteFromDetail }, '删除') : null,
         st.id ? (note && note.source && note.source.kind === 'file-block'
           ? h('button', { class: 'wd-btn', title: '在原文里定位这一段（黄色标记）', onClick: () => openSourceLocateModal(note) }, ic('file', 13), '回到原文')
-          : h('button', { class: 'wd-btn', onClick: () => openExternal('note', st.id) }, ic('external', 13), zoteroSourced ? '在 Zotero 中打开' : '用默认应用打开')) : null,
+          : note && note.source && note.source.kind === 'image-file'
+            ? h('button', { class: 'wd-btn', title: '用系统默认程序打开原图', onClick: () => openExternal('file', note.source.fileId) }, ic('external', 13), '打开原图')
+            : h('button', { class: 'wd-btn', onClick: () => openExternal('note', st.id) }, ic('external', 13), zoteroSourced ? '在 Zotero 中打开' : '用默认应用打开')) : null,
         h('span', { class: 'grow' }),
         stateHint,
         h('button', { class: 'wd-btn', onClick: cancelNoteEdit }, st.isNew ? '取消' : '完成'),
@@ -397,9 +429,10 @@
           h('button', { class: 'wd-iconbtn', title: '关闭', 'aria-label': '关闭笔记编辑', onClick: () => closeLibDetail() }, ic('close', 14)),
         ),
         h('div', { class: 'wd-lib-detail-body col' },
+          isImageNote(note) ? h('div', { class: 'wd-form-row' }, h('label', null, '图片'), buildNoteImage(note, 'wd-note-image-edit')) : null,
           h('div', { class: 'wd-form-row' }, h('label', null, '标题'), titleInput),
           h('div', { class: 'wd-form-row' }, h('label', null, '标签'), tagsInput),
-          h('div', { class: 'wd-form-row wd-lib-detail-grow' }, h('label', null, noteLooksHtml(st.content) ? '内容（Zotero HTML 原文）' : '内容（Markdown）'), contentArea),
+          h('div', { class: 'wd-form-row wd-lib-detail-grow' }, h('label', null, isImageNote(note) ? '说明（Markdown，可留空）' : noteLooksHtml(st.content) ? '内容（Zotero HTML 原文）' : '内容（Markdown）'), contentArea),
           noteLooksHtml(st.content) ? h('div', { class: 'wd-form-hint' }, '这条笔记存的是 Zotero 的 HTML 原文（旧版导入）；保存后回到阅读视图会按排版显示。重新从 Zotero 导入一次，正文会规范成轻 Markdown。') : null,
           warn, sourceHint,
         ),

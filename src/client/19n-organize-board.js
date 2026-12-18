@@ -1,4 +1,4 @@
-    /* ───────────────────────── render: 整理视图（左大纲 / 中本章资料板 / 右全部资料） ───────────────────────── */
+    /* ───────────────────────── render: 整理视图（左大纲 / 中本章资料板 / 右全部笔记） ───────────────────────── */
 
     /*
      * 资料库·笔记的「整理」子视图（设计稿 §17.7）：三栏。
@@ -6,7 +6,7 @@
      *           （拖到章节行 = 挂到这一章；从中栏拖来 = 从当前章改挂过去；拖到「未归类」= 解除全部章节关联）；
      *   · 中栏 = 选中章节的资料板（卡片）：本章挂着的全部笔记，列内拖动 / ↑↓ 调序；
      *           ✦ 让 AI 按本章排相关性并给理由；「生成计划条目」把本章笔记按当前顺序写成这一章的计划条目；
-     *   · 右栏 = 全部资料清单：搜索 / 类型 / 颜色 / 排序 / 只看未归类，拖到中栏 = 挂到本章；
+     *   · 右栏 = 全部笔记清单：搜索 / 类型 / 颜色 / 排序 / 只看未归类，拖到中栏 = 挂到本章；
      *           点开某条笔记时右栏换成阅读 / 编辑区（关掉回到清单）。
      * 还没有大纲时：中栏提示先在大纲里搭章节，右栏仍可浏览，但不提供投放目标。
      * 一条笔记可以同时挂在多章（chapter.noteIds）：中栏显示的是「本章挂着的全部笔记」，
@@ -79,13 +79,15 @@
       return hit ? (hit.node.noteIds || []) : []
     }
 
-    /** 整理页当前选中的章节：整理页选过的 → 写作页当前章节 → 第一章；没有大纲时为 null。 */
+    /**
+     * 整理页当前选中的章节：只认用户在左栏显式点过的章节（boardChapterId）。
+     * 不再回退到写作页当前章节或第一章——没选章节时不预设投放目标，免得新建 / 导入的笔记被误挂到「引言」。
+     */
     function orgChapterId() {
       const cols = boardColumns()
       if (!cols.length) return null
       if (S.ui.boardChapterId && cols.some(c => c.key === S.ui.boardChapterId)) return S.ui.boardChapterId
-      if (S.ui.selectedChapterId && cols.some(c => c.key === S.ui.selectedChapterId)) return S.ui.selectedChapterId
-      return cols[0].key
+      return null
     }
 
     /** 左栏选章节：只改整理页自己的选中项，不动写作页的当前章节。 */
@@ -635,15 +637,24 @@
       return h('section', { class: 'wd-org-board gate', 'aria-label': '资料板' },
         h('div', { class: 'wd-org-gate' },
           h('div', { class: 'wd-org-gate-t' }, '先在大纲里搭出章节，再把资料挂进来'),
-          h('div', { class: 'wd-org-gate-s' }, '整理页按章节收资料：左栏选章节，中栏是这一章的资料板，右栏是全部资料。现在还没有章节，右栏可以先浏览。'),
+          h('div', { class: 'wd-org-gate-s' }, '整理页按章节收资料：左栏选章节，中栏是这一章的资料板，右栏是全部笔记。现在还没有章节，右栏可以先浏览。'),
           h('button', { class: 'wd-btn wd-btn-primary', type: 'button', onClick: orgGoEditOutline }, ic('pen', 13), '去编辑大纲'),
+        ))
+    }
+
+    function boardPickGate() {
+      return h('section', { class: 'wd-org-board gate', 'aria-label': '资料板' },
+        h('div', { class: 'wd-org-gate' },
+          h('div', { class: 'wd-org-gate-t' }, '先在左侧选择一个章节'),
+          h('div', { class: 'wd-org-gate-s' }, '点左栏的章节，中间就显示这一章的资料板。新建或导入的笔记不会自动挂到任何章节——看中哪条笔记，再拖进来或点它右侧的 ＋，或者点右栏「挂到章节…」勾选。'),
         ))
     }
 
     function boardMiddleCol() {
       const key = orgChapterId()
-      const hit = key ? findChapter(S.data.outline || [], key) : null
-      if (!hit) return boardGate()
+      if (!key) return boardColumns().length ? boardPickGate() : boardGate()
+      const hit = findChapter(S.data.outline || [], key)
+      if (!hit) return boardPickGate()
       const notes = boardColumnAll(key)
       const ids = notes.map(n => n.id)
       const title = boardColTitle(key)
@@ -737,7 +748,7 @@
       if (bar) boardBarHost.appendChild(bar)
     }
 
-    /* —— 右栏：全部资料清单（或正在阅读 / 编辑的那一条） —— */
+    /* —— 右栏：全部笔记清单（或正在阅读 / 编辑的那一条） —— */
 
     function boardPoolNotes() {
       const q = S.ui.noteFilter.trim().toLowerCase()
@@ -746,7 +757,7 @@
     }
 
     function boardPoolItems(list, key, canDrop) {
-      if (!S.data.notes.length) return h('div', { class: 'wd-empty' }, '还没有笔记。\n可以新建 Markdown 笔记，或点「挑选批注…」从 Zotero 只导入有用的那几条。')
+      if (!S.data.notes.length) return h('div', { class: 'wd-empty' }, '还没有笔记。\n可以点「新建笔记」从零写一条，点「导入笔记」从本机导入 Word / Markdown / 文本 / 图片，或点「挑选批注…」从 Zotero 只导入有用的那几条。')
       if (!list.length) return h('div', { class: 'wd-empty' }, S.ui.boardHideUsed ? '没有未归类的笔记。' : '没有匹配的笔记。')
       return list.map(n => boardPoolRow(n, key, canDrop))
     }
@@ -769,7 +780,9 @@
             n.kind === 'zotero-annotation' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 批注')
               : n.kind === 'zotero-note' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 笔记')
                 : n.kind === 'file-block' ? h('span', { class: 'wd-badge wd-badge-accent', title: (n.source && n.source.fileName) || '' }, '文件段落')
-                  : h('span', { class: 'wd-badge' }, '笔记'),
+                  : n.kind === 'image-note' ? h('span', { class: 'wd-badge wd-badge-accent', title: (n.source && n.source.fileName) || '' }, '图片')
+                    : n.source && n.source.kind === 'local-file' ? h('span', { class: 'wd-badge wd-badge-accent', title: n.source.fileName || '' }, '导入文档')
+                      : h('span', { class: 'wd-badge' }, '笔记'),
             isNoteTruncated(n) ? h('span', { class: 'wd-badge wd-badge-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常') : null,
             n.edited ? h('span', { class: 'wd-badge wd-badge-warn', title: '你手动修改过，重新导入 Zotero 时会保留你的修改' }, '已修改') : null,
             inChapter ? h('span', { class: 'wd-badge wd-badge-ok', title: `已经挂在「${boardColTitle(key)}」` }, '在本章') : null,
@@ -777,7 +790,7 @@
             (n.tags || []).slice(0, 2).map(t => h('span', null, '#' + t)),
             h('span', null, fmtTime(n.updatedAt)),
           ),
-          h('div', { class: 'x' }, notePlainText(noteText(n)).slice(0, 90)),
+          h('div', { class: 'x' }, noteListPreview(n, 90)),
         ),
         key ? h('button', {
           class: 'wd-iconbtn wd-li-link' + (inChapter ? ' linked' : ''),
@@ -785,7 +798,17 @@
           title: inChapter ? `已挂在「${boardColTitle(key)}」，点击移出` : `挂到「${boardColTitle(key)}」（不写入正文）`,
           'aria-label': inChapter ? '从本章材料移出' : '挂到本章材料',
           onClick: e => { e.stopPropagation(); boardToggleChapter(n.id, key) },
-        }, ic(inChapter ? 'check' : 'plus', 13)) : null,
+        }, ic(inChapter ? 'check' : 'plus', 13)) : (boardColumns().length ? (() => {
+          const titles = linkedChapterTitles(n.id)
+          return h('button', {
+            class: 'wd-iconbtn wd-li-link' + (titles.length ? ' linked' : ''),
+            type: 'button',
+            title: titles.length ? `已挂在：${titles.join('、')}。点击选择要挂的章节` : '挂到章节…（不写入正文）',
+            'aria-label': '挂到章节…',
+            'aria-haspopup': 'menu',
+            onClick: e => { e.stopPropagation(); openMenu(e.currentTarget, noteChapterMenuItems(n.id), 'right') },
+          }, ic(titles.length ? 'check' : 'plus', 13))
+        })() : null),
       )
       row.addEventListener('click', e => {
         const t = e.target
@@ -825,12 +848,12 @@
 
     function boardPoolCol() {
       if (S.ui.libDetail) {
-        return h('section', { class: 'wd-org-pool detail', 'aria-label': '阅读 / 编辑' }, renderLibDetail({ backLabel: '全部资料' }))
+        return h('section', { class: 'wd-org-pool detail', 'aria-label': '阅读 / 编辑' }, renderLibDetail({ backLabel: '全部笔记' }))
       }
       const key = orgChapterId()
       const canDrop = !!key
       const search = h('input', { class: 'wd-input', placeholder: '筛选笔记（标题 / 内容 / 标签）…', value: S.ui.noteFilter, 'data-focus-key': 'filter-notes' })
-      const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['zotero-annotation', 'Zotero 批注'], ['file', '文件段落'], ['local', '本地笔记'], ['unused', '未挂到章节']], S.ui.noteKindFilter, '按类型筛选', v => { S.ui.noteKindFilter = v; boardPaintPool() })
+      const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['zotero-annotation', 'Zotero 批注'], ['file', '文件段落'], ['image', '图片笔记'], ['local', '本地笔记'], ['unused', '未挂到章节']], S.ui.noteKindFilter, '按类型筛选', v => { S.ui.noteKindFilter = v; boardPaintPool() })
       const sortSel = libSelect([['updated', '最近更新'], ['title', '标题'], ['page', '页码']], S.ui.noteSort, '排序', v => { S.ui.noteSort = v; boardPaintPool() })
       const colorHost = h('div', { class: 'wd-colorbar-host' })
       const countEl = h('span', { class: 'wd-mat-count' })
@@ -843,9 +866,9 @@
         saveUiPrefs()
         if (libListRefresh) libListRefresh()
       })
-      const col = h('section', { class: 'wd-org-pool', 'aria-label': '全部资料' },
+      const col = h('section', { class: 'wd-org-pool', 'aria-label': '全部笔记' },
         h('header', { class: 'wd-org-head' },
-          h('span', { class: 'wd-org-head-t' }, '全部资料'),
+          h('span', { class: 'wd-org-head-t' }, '全部笔记'),
           countEl,
           h('span', { class: 'grow' }),
           h('label', { class: 'wd-picker-check' }, hideUsed, '只看未归类'),
@@ -854,20 +877,22 @@
           search,
           kindSel,
           sortSel,
-          h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openLibDetail('note', null) }, ic('plus', 13), '新建'),
+          h('button', { class: 'wd-btn wd-btn-sm', title: '新建一条空白笔记，直接开始写', onClick: () => openLibDetail('note', null) }, ic('plus', 13), '新建笔记'),
           h('button', {
             class: 'wd-btn wd-btn-sm wd-btn-primary',
-            title: '按颜色 / 类型 / 关键词挑选要导入的 Zotero 批注',
+            title: '从本机导入为笔记：Word / Markdown / 文本（各成一条独立笔记，Word 转为完整 Markdown），图片（每张生成一条图片笔记，可改标题和说明）',
+            onClick: importNotesFromLocal,
+          }, ic('download', 13), '导入笔记'),
+          h('button', {
+            class: 'wd-btn wd-btn-sm',
+            title: '从 Zotero 项目文献池里按颜色 / 类型 / 关键词挑选要导入的批注',
             onClick: openZoteroPicker,
           }, ic('book', 13), '挑选批注…'),
           h('button', {
             class: 'wd-iconbtn',
-            title: '更多：同步 Zotero 改动 / 全部导入',
+            title: '更多：上传文件 / 导入文件夹（存档到资料） / 同步 Zotero 改动 / 全部导入',
             'aria-label': '更多操作',
-            onClick: e => openMenu(e.currentTarget, [
-              { label: '同步 Zotero 改动…', icon: 'refresh', hint: '先看后更新', onClick: openZoteroSyncModal },
-              { label: '全部导入 Zotero 批注', icon: 'book', hint: '不挑选', onClick: importZoteroNotes },
-            ], 'left'),
+            onClick: e => openMenu(e.currentTarget, noteMoreMenuItems(), 'left'),
           }, ic('more', 14)),
         ),
         colorHost,
