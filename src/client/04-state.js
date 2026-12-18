@@ -44,6 +44,8 @@
         noteGroupBy: 'source',     // 资料库·笔记分组：none | source（按来源文献）| topic（按主题）| color（按颜色）
         noteColorFilter: '',       // 资料库·笔记：只看某个颜色（hex）或 'none'（无颜色）；'' = 全部
         noteTopicFilter: '',       // 资料库·笔记：只看某个主题（topicId）或 'none'（未归类）；'' = 全部
+        noteView: 'list',         // 资料库·笔记呈现：list（清单）| board（整理：按主题分列的卡片墙）
+        boardHideUsed: false,     // 整理视图：隐藏已经用进大纲/章节的笔记
         noteCollapsed: {},        // 资料库·笔记：分组折叠状态
         fileSort: 'name',         // 资料库·资料：name | size | updated
         refSort: 'year',          // 资料库·文献：year | yearAsc | title

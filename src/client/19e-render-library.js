@@ -13,20 +13,41 @@
       const tabs = [['notes', '笔记', S.data.notes.length], ['files', '资料', S.data.files.length], ['refs', '文献', S.data.refs.length]]
       // 右栏：当前条目的阅读 / 编辑区（点列表条目只换右栏，不再弹窗，方便连续切换）
       const detail = S.ui.libDetail ? renderLibDetail() : null
+      const board = S.ui.libTab === 'notes' && S.ui.noteView === 'board'
       return [
         h('div', { class: 'wd-lib-nav' },
           tabs.map(([k, label, n]) => h('button', {
             class: 'wd-lib-tab' + (S.ui.libTab === k ? ' active' : ''),
             onClick: () => switchLibTab(k),
           }, label, h('span', { class: 'wd-lib-count' }, String(n)))),
+          S.ui.libTab === 'notes' ? noteViewSwitch() : null,
           h('span', { class: 'grow' }),
-          h('span', { class: 'wd-faint' }, '在这里整理、导入和管理材料；写作时在右侧「本章材料」按章节取用。'),
+          h('span', { class: 'wd-faint' }, board
+            ? '整理：按主题分列，拖动归类与排序；一列理顺了，点列头图标提升为大纲骨架。'
+            : '在这里整理、导入和管理材料；写作时在右侧「本章材料」按章节取用。'),
         ),
-        h('div', { class: 'wd-lib-body' + (detail ? ' has-detail' : '') },
+        h('div', { class: 'wd-lib-body' + (detail ? ' has-detail' : '') + (board ? ' board' : '') },
           S.ui.libTab === 'notes' ? renderNotesTab() : S.ui.libTab === 'files' ? renderFilesTab() : renderRefsTab(),
           detail,
         ),
       ]
+    }
+
+    /** 笔记页的呈现方式：清单（列表）/ 整理（按主题分列的卡片墙，见 19n-organize-board.js）。 */
+    function noteViewSwitch() {
+      const board = S.ui.noteView === 'board'
+      return h('div', { class: 'wd-seg wd-lib-viewseg', role: 'group', 'aria-label': '笔记呈现方式' },
+        h('button', { class: 'wd-seg-btn' + (board ? '' : ' on'), title: '清单：按文献 / 主题 / 颜色分组的列表', onClick: () => setNoteView('list') }, ic('rows', 13), '清单'),
+        h('button', { class: 'wd-seg-btn' + (board ? ' on' : ''), title: '整理：按主题分列的卡片墙，可拖动归类、排序，再提升为大纲骨架', onClick: () => setNoteView('board') }, ic('board', 13), '整理'),
+      )
+    }
+
+    function setNoteView(v) {
+      const next = v === 'board' ? 'board' : 'list'
+      if (S.ui.noteView === next) return
+      S.ui.noteView = next
+      saveUiPrefs()
+      refreshRegion('lib')
     }
 
     function libSelect(options, value, title, onChange) {
@@ -111,7 +132,10 @@
     }
 
     function renderNotesTab() {
+      const board = S.ui.noteView === 'board'
       if (S.ui.noteTopicFilter && S.ui.noteTopicFilter !== 'none' && !topicById(S.ui.noteTopicFilter)) S.ui.noteTopicFilter = ''
+      // 整理视图里列就是主题，主题筛选没有意义（也无处可清），进去时直接归零
+      if (board) S.ui.noteTopicFilter = ''
       const search = h('input', { class: 'wd-input', placeholder: '筛选笔记（标题 / 内容 / 标签 / 主题）…', style: { flex: 1, minWidth: '110px' }, value: S.ui.noteFilter, 'data-focus-key': 'filter-notes' })
       const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['zotero-annotation', 'Zotero 批注'], ['local', '本地笔记'], ['unused', '未挂到章节']], S.ui.noteKindFilter, '按类型筛选', v => { S.ui.noteKindFilter = v; renderList() })
       const sortSel = libSelect([['updated', '最近更新'], ['title', '标题'], ['page', '页码']], S.ui.noteSort, '排序', v => { S.ui.noteSort = v; renderList() })
@@ -121,7 +145,7 @@
         : null
       const colorHost = h('div', { class: 'wd-colorbar-host' })
       const barHost = h('div', { class: 'wd-batch-host' })
-      const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-notes' })
+      const listEl = h('div', { class: 'wd-left-list wd-scroll' + (board ? ' wd-board-host' : ''), 'data-scroll-key': 'list-notes' })
       const shown = () => sortedNotes(S.data.notes.filter(n => notePassesFilter(n, S.ui.noteFilter.trim().toLowerCase())))
       const paintColors = () => {
         colorHost.innerHTML = ''
@@ -143,11 +167,13 @@
       }
       const renderList = () => {
         const top = listEl.scrollTop
+        const left = listEl.scrollLeft
         listEl.innerHTML = ''
         noteRowEls = new Map()
         noteGroupEls = new Map()
-        appendChildren(listEl, [buildNoteItems(shown())])
+        appendChildren(listEl, [board ? buildNoteBoard(shown()) : buildNoteItems(shown())])
         listEl.scrollTop = top
+        listEl.scrollLeft = left
         paintColors()
         if (libBarRefresh) libBarRefresh()
       }
@@ -164,9 +190,9 @@
         h('div', { class: 'wd-left-tools' },
           search,
           kindSel,
-          sortSel,
-          groupSel,
-          topicSel,
+          board ? null : sortSel,
+          board ? null : groupSel,
+          board ? null : topicSel,
           h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openLibDetail('note', null) }, ic('plus', 13), '新建'),
           h('button', {
             class: 'wd-btn wd-btn-sm wd-btn-primary',

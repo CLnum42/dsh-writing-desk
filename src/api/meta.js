@@ -3,7 +3,7 @@ import { HttpError } from '../http.js'
 import { str } from '../util.js'
 import { listModelChoices } from '../llm.js'
 import { flattenCollections, findCollection, syncRefs } from '../zotero-sync.js'
-import { sanitizeTopicList, stripUnknownTopics } from '../topics.js'
+import { sanitizeTopicList, stripUnknownTopics, projectTopics, sanitizeTopicOrder, pruneTopicOrder } from '../topics.js'
 
 const ROOT_COLLECTION_NAME = '写作项目'
 
@@ -129,6 +129,16 @@ export function createMetaHandlers(shared) {
           const valid = new Set(next.map(t => t.id))
           const notes = store.getNotes(id)
           if (stripUnknownTopics(notes, valid)) store.saveNotes(id, notes)
+          // 整理视图的列顺序里，指向已删主题的列一并剪掉（笔记不动）
+          if (project.topicOrder) project.topicOrder = pruneTopicOrder(project.topicOrder, [...valid])
+        }
+        // 整理视图（卡片墙）里每列的笔记顺序：只保留真实存在的主题与笔记。
+        if (body.topicOrder && typeof body.topicOrder === 'object' && !Array.isArray(body.topicOrder)) {
+          const notes = store.getNotes(id)
+          project.topicOrder = sanitizeTopicOrder(body.topicOrder, {
+            topicIds: projectTopics(project).map(t => t.id),
+            noteIds: notes.map(n => n.id),
+          })
         }
         store.saveProject(project)
         return { project, stats: projectStats(project) }

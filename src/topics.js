@@ -1,17 +1,23 @@
 /**
  * 项目主题（扁平标签层）。
  *
- *   project.topics = [{ id, name }]   项目级主题清单，扁平、可增删改名
- *   note.topics    = [topicId]        一条笔记可属多个主题
+ *   project.topics      = [{ id, name }]            项目级主题清单，扁平、可增删改名
+ *   note.topics         = [topicId]                 一条笔记可属多个主题
+ *   project.topicOrder  = { [列键]: [noteId, ...] } 整理视图（卡片墙）里每列的笔记顺序
  *
  * 主题只回答「这条笔记写到哪去」，层级留给大纲（主题 → 章节）。删除主题时只从笔记上剥离 id，不删笔记。
- * 旧数据没有这两个字段时一律按空处理，不迁移、不报错。
+ * 旧数据没有这些字段时一律按空处理，不迁移、不报错。
  */
 import { randomBytes } from 'node:crypto'
 
 export const TOPIC_ID_RE = /^tp_[0-9a-f]{8,32}$/i
 export const TOPIC_NAME_MAX = 40
 export const TOPIC_LIST_MAX = 60
+
+/** 整理视图里「未归类」列的键。不是合法主题 id，不会和真实主题撞名。 */
+export const UNCLASSIFIED_KEY = 'none'
+export const TOPIC_ORDER_COLUMNS_MAX = 80
+export const TOPIC_ORDER_ITEMS_MAX = 2000
 
 export function genTopicId() {
   return `tp_${randomBytes(6).toString('hex')}`
@@ -78,4 +84,45 @@ export function stripUnknownTopics(notes, validIds) {
     }
   }
   return changed
+}
+
+/**
+ * 整理视图里每列的笔记顺序：project.topicOrder = { [topicId | 'none']: [noteId, ...] }。
+ * 只保留项目里真实存在的主题与笔记，去重、限长；空列直接丢掉。
+ * 顺序里没有的笔记由客户端按默认顺序补在后面，所以这里不做「必须覆盖全部笔记」的校验。
+ */
+export function sanitizeTopicOrder(raw, { topicIds, noteIds }) {
+  const knownTopics = new Set(Array.isArray(topicIds) ? topicIds : [])
+  const knownNotes = new Set(Array.isArray(noteIds) ? noteIds : [])
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
+  const out = {}
+  let columns = 0
+  for (const key of Object.keys(src)) {
+    if (columns >= TOPIC_ORDER_COLUMNS_MAX) break
+    const col = String(key)
+    if (col !== UNCLASSIFIED_KEY && !knownTopics.has(col)) continue
+    const list = []
+    const seen = new Set()
+    for (const id of Array.isArray(src[col]) ? src[col] : []) {
+      if (typeof id !== 'string' || !knownNotes.has(id) || seen.has(id)) continue
+      seen.add(id)
+      list.push(id)
+      if (list.length >= TOPIC_ORDER_ITEMS_MAX) break
+    }
+    if (!list.length) continue
+    out[col] = list
+    columns++
+  }
+  return out
+}
+
+/** 主题清单被替换后，剪掉 topicOrder 里已经不存在的主题列（笔记列不动）。 */
+export function pruneTopicOrder(order, validTopicIds) {
+  if (!order || typeof order !== 'object' || Array.isArray(order)) return {}
+  const keep = new Set([...(validTopicIds || []), UNCLASSIFIED_KEY])
+  const out = {}
+  for (const key of Object.keys(order)) {
+    if (keep.has(String(key))) out[key] = order[key]
+  }
+  return out
 }

@@ -660,14 +660,22 @@ console.log('zotero import unit ok')
   if (!Array.isArray(topics) || topics.length !== 2) throw new Error('主题清单应去重、丢空：' + JSON.stringify(topics))
   if (topics[0].name !== '研究对象' || topics[1].id !== 'tp_abcdef12') throw new Error('主题应压空白并保留合法 id：' + JSON.stringify(topics))
   const tpA = topics[0].id
+  const updatedBeforeTopics = (await J('GET', `/projects/${pid}/notes/${topicNote.id}`)).note.updatedAt
   const putTopics = await J('PUT', `/projects/${pid}/notes/${topicNote.id}`, { topics: [tpA, 'tp_unknown'] })
   if (JSON.stringify(putTopics.note.topics) !== JSON.stringify([tpA])) throw new Error('未知主题 id 应被丢弃：' + JSON.stringify(putTopics.note.topics))
+  if (putTopics.note.updatedAt !== updatedBeforeTopics) throw new Error('只改主题不应改动 updatedAt（否则「最近更新」排序会被打乱）：' + updatedBeforeTopics + ' → ' + putTopics.note.updatedAt)
   const batch = await J('POST', `/projects/${pid}/notes/topics`, { noteIds: [topicNote.id], add: ['tp_abcdef12'], remove: [tpA] })
   if (batch.changed !== 1 || JSON.stringify(batch.notes[0].topics) !== JSON.stringify(['tp_abcdef12'])) throw new Error('批量打主题应生效：' + JSON.stringify(batch))
   const afterBatch = await J('GET', `/projects/${pid}/notes/${topicNote.id}`)
   if (JSON.stringify(afterBatch.note.topics) !== JSON.stringify(['tp_abcdef12'])) throw new Error('批量打主题应落盘：' + JSON.stringify(afterBatch.note.topics))
+  // 整理视图列顺序：只保留真实存在的主题与笔记；替换主题清单时剪掉失效列
+  const orderRes = await J('PATCH', `/projects/${pid}`, { topicOrder: { [tpA]: [topicNote.id, topicNote.id, 'nope'], tp_abcdef12: ['nope'], tp_gone: [topicNote.id], none: [] } })
+  if (JSON.stringify(orderRes.project.topicOrder) !== JSON.stringify({ [tpA]: [topicNote.id] })) throw new Error('列顺序应只保留真实主题与笔记并去重：' + JSON.stringify(orderRes.project.topicOrder))
+  const orderRead = await J('GET', `/projects/${pid}`)
+  if (JSON.stringify(orderRead.project.topicOrder) !== JSON.stringify({ [tpA]: [topicNote.id] })) throw new Error('列顺序应落盘：' + JSON.stringify(orderRead.project.topicOrder))
   const delTopic = await J('PATCH', `/projects/${pid}`, { topics: [] })
   if (delTopic.project.topics.length !== 0) throw new Error('删除主题应生效')
+  if (Object.keys(delTopic.project.topicOrder || {}).length !== 0) throw new Error('主题被清空后，列顺序里的失效列应被剪掉：' + JSON.stringify(delTopic.project.topicOrder))
   const afterDel = await J('GET', `/projects/${pid}/notes/${topicNote.id}`)
   if (!Array.isArray(afterDel.note.topics) || afterDel.note.topics.length !== 0) throw new Error('被删除的主题应从笔记上剥离：' + JSON.stringify(afterDel.note.topics))
   // 候选池 / 采纳：用不存在的条目，避免依赖真实 Zotero 数据（不写库）

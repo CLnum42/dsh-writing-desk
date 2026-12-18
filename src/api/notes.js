@@ -89,8 +89,10 @@ export function createNoteHandlers(shared) {
         note.content = nextContent
         if (Array.isArray(body.tags)) note.tags = body.tags.filter(t => typeof t === 'string')
         // 主题是元数据：只改主题不算「手动编辑过」，也不会顶掉 Zotero 的重新导入。
+        const topicsOnly = Array.isArray(body.topics) && typeof body.title !== 'string' && typeof body.content !== 'string' && !Array.isArray(body.tags)
         if (Array.isArray(body.topics)) note.topics = validTopicIds(project, body.topics)
-        note.updatedAt = new Date().toISOString()
+        // 整理视图里拖动归类只改主题：不动 updatedAt，否则「最近更新」排序会被打乱（与批量打主题一致）
+        if (!topicsOnly) note.updatedAt = new Date().toISOString()
         store.saveNotes(id, notes)
         store.touchProject(id)
         return { note }

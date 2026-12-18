@@ -18,6 +18,8 @@
           rightWidth: S.ui.rightWidth,
           outlineWidth: S.ui.outlineWidth,
           bodyFont: S.ui.bodyFont === 'serif' ? 'serif' : 'sans',
+          noteView: S.ui.noteView === 'board' ? 'board' : 'list',
+          boardHideUsed: S.ui.boardHideUsed === true,
         }))
       } catch { /* ignore */ }
     }
@@ -34,6 +36,8 @@
       S.ui.outlineWidth = PANE_LIMITS.left.def
       S.ui.refsShowAll = false
       S.ui.bodyFont = 'sans'
+      S.ui.noteView = 'list'
+      S.ui.boardHideUsed = false
       if (S.data.project) {
         try {
           const p = JSON.parse(localStorage.getItem(uiPrefsKey(S.data.project.id)) || 'null')
@@ -49,6 +53,8 @@
             if (typeof p.rightWidth === 'number' && isFinite(p.rightWidth)) S.ui.rightWidth = clampPaneWidth('right', p.rightWidth)
             if (typeof p.outlineWidth === 'number' && isFinite(p.outlineWidth)) S.ui.outlineWidth = clampPaneWidth('left', p.outlineWidth)
             if (p.bodyFont === 'serif' || p.bodyFont === 'sans') S.ui.bodyFont = p.bodyFont
+            if (p.noteView === 'board' || p.noteView === 'list') S.ui.noteView = p.noteView
+            if (p.boardHideUsed === true) S.ui.boardHideUsed = true
           }
         } catch { /* ignore */ }
       }

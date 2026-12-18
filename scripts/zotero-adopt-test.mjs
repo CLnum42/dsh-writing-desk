@@ -14,7 +14,7 @@ import {
   adoptZoteroNotes,
   importZoteroNotes,
 } from '../src/zotero-sync.js'
-import { sanitizeTopicList, validTopicIds, stripUnknownTopics, noteTopics } from '../src/topics.js'
+import { sanitizeTopicList, validTopicIds, stripUnknownTopics, noteTopics, sanitizeTopicOrder, pruneTopicOrder, UNCLASSIFIED_KEY } from '../src/topics.js'
 
 let fails = 0
 let total = 0
@@ -157,6 +157,25 @@ const project = { id: 'p_test', zotero: { libraryID: 1 } }
   check('删除主题后从笔记上剥离', changed === 1 && JSON.stringify(notes[0].topics) === JSON.stringify(['tp_1']), notes[0])
   check('没有 topics 字段的旧笔记不被补空数组', !('topics' in notes[2]))
   check('noteTopics 对旧数据返回空数组', noteTopics({}).length === 0 && noteTopics(null).length === 0)
+}
+
+/* ── 6) 整理视图的列顺序 topicOrder ── */
+{
+  const topicIds = ['tp_1', 'tp_2']
+  const noteIds = ['n1', 'n2', 'n3']
+  const order = sanitizeTopicOrder({
+    tp_1: ['n2', 'n1', 'n2', 'nope'],
+    tp_gone: ['n1'],
+    [UNCLASSIFIED_KEY]: ['n3'],
+    tp_2: [],
+    bad: 'x',
+  }, { topicIds, noteIds })
+  check('列顺序只保留真实存在的主题与笔记并去重', JSON.stringify(order) === JSON.stringify({ tp_1: ['n2', 'n1'], [UNCLASSIFIED_KEY]: ['n3'] }), order)
+  check('空列、未知主题列与坏数据被丢掉', !('tp_2' in order) && !('bad' in order) && !('tp_gone' in order), order)
+  check('非对象输入得到空表', Object.keys(sanitizeTopicOrder(null, { topicIds, noteIds })).length === 0 && Object.keys(sanitizeTopicOrder([], { topicIds, noteIds })).length === 0)
+  const pruned = pruneTopicOrder({ tp_1: ['n1'], tp_gone: ['n2'], [UNCLASSIFIED_KEY]: ['n3'] }, ['tp_1'])
+  check('主题清单替换后剪掉失效列', JSON.stringify(pruned) === JSON.stringify({ tp_1: ['n1'], [UNCLASSIFIED_KEY]: ['n3'] }), pruned)
+  check('pruneTopicOrder 对坏数据返回空表', Object.keys(pruneTopicOrder(null, [])).length === 0 && Object.keys(pruneTopicOrder('x', [])).length === 0)
 }
 
 if (fails) {

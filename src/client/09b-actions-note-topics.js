@@ -219,7 +219,15 @@
           return h('div', { class: 'wd-topic-row' },
             input,
             h('span', { class: 'wd-faint wd-topic-n' }, `${count} 条`),
-            h('button', { class: 'wd-btn wd-btn-sm', onClick: () => run(() => renameTopic(t.id, input.value), '已改名') }, '改名'),
+            h('button', {
+              class: 'wd-btn wd-btn-sm',
+              onClick: () => {
+                const next = input.value.replace(/\s+/g, ' ').trim()
+                if (!next) { status.textContent = '名称不能为空'; return }
+                if (next === t.name) { status.textContent = '名称没有变化'; return }
+                run(() => renameTopic(t.id, next), `已改名为「${next}」`)
+              },
+            }, '改名'),
             h('button', {
               class: 'wd-btn wd-btn-sm wd-btn-danger',
               title: '只删除主题本身：笔记不会删，只是失去这个主题',
