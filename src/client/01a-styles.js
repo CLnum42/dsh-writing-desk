@@ -912,6 +912,19 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-bcard:focus-visible, .wd-board-addcol:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 1px; }
 /* AI 相关性排序：列头按钮的已排序态 + 卡片上的一句理由 */
 .wd-board-head .wd-board-ai.is-on { color: var(--wd-accent); }
+.wd-board-head .wd-board-insight.is-busy { color: var(--wd-accent); opacity: .6; }
+/* 「生成核心观点」预览弹窗 */
+.wd-insight { display: flex; flex-direction: column; gap: 10px; }
+.wd-insight-row { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1px solid var(--wd-border-soft); border-radius: 8px; background: var(--wd-bg2); }
+.wd-insight-row.is-off { opacity: .55; }
+.wd-insight-pick { display: flex; align-items: center; gap: 4px; padding-top: 4px; font-size: 12px; color: var(--wd-text2); }
+.wd-insight-idx { min-width: 14px; text-align: right; }
+.wd-insight-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.wd-insight-claim { width: 100%; box-sizing: border-box; resize: vertical; font-size: 13px; line-height: 1.55; }
+.wd-insight-notes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 12px; color: var(--wd-text2); }
+.wd-insight-note { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 1px 7px; border: 1px solid var(--wd-border-soft); border-radius: 999px; }
+.wd-insight-note .t { min-width: 0; max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-insight-reason { font-size: 12px; line-height: 1.55; color: var(--wd-text2); }
 .wd-bcard-why { display: flex; align-items: flex-start; gap: 4px; margin-top: 4px; font-size: 11px; line-height: 1.45; color: var(--wd-text2); }
 .wd-bcard-why .wd-ic { flex: none; margin-top: 2px; color: var(--wd-accent); }
 .wd-bcard-why-t { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }

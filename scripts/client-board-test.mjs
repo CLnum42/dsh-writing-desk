@@ -237,6 +237,11 @@ function makeFetch() {
       server.notes = server.notes.filter(n => !removeIds.has(n.id))
       return json({ ok: true, merged, chapters: [], revision: 2, project: JSON.parse(JSON.stringify(server.project)) })
     }
+    const insightHit = p.match(/^\/projects\/p1\/chapters\/([\w-]+)\/insights$/)
+    if (method === 'POST' && insightHit) {
+      const reply = server.insightReply || { chapterId: insightHit[1], notesTotal: 0, insights: [] }
+      return json(JSON.parse(JSON.stringify(reply)))
+    }
     if (method === 'PUT' && p === '/projects/p1/outline') {
       server.outline = JSON.parse(JSON.stringify(body.chapters || []))
       return json({ ok: true, revision: ++revision })
@@ -257,6 +262,8 @@ const factorySrc = `
     buildLibraryInner, buildNoteOrganize, setNoteView, boardDrop, boardMove, boardFullOrder, boardColumns, boardColumnAll, orgChapterId, noteGist,
     openPlanFromColumnModal, openBoardMoveMenu, closeAllModals, refreshRegion, openLibDetail,
     batchMergeSamePage, mergeGroupsForSelection, batchRank: boardRankColumn, undoRank: boardUndoRank,
+    generateInsights: boardGenerateInsights, openInsightPreviewModal, undoInsights: boardUndoInsights,
+    get insightUndoState() { return insightUndo },
     closeMenus, switchLibTab, noteMoreMenuItems,
     buildMaterialsBody, inheritedMaterials,
     get libListRefresh() { return libListRefresh },
@@ -528,8 +535,11 @@ function selectChapter(key) {
   selectChapter('c1')
   const ids = boardCards()
   const head = middleEl().querySelector('.wd-board-head')
-  const btn = head.querySelectorAll('.wd-iconbtn').find(b => String(b.title || '').includes('生成计划条目'))
-  fire(btn, 'click', { target: btn })
+  const more = head.querySelectorAll('.wd-iconbtn').find(b => b.getAttribute('aria-label') === '章节操作')
+  fire(more, 'click', { target: more, currentTarget: more })
+  const item = findByText(doc.body, '.wd-menu-item', '按顺序逐条生成计划条目')
+  check('「按顺序逐条生成计划条目」退到 ⋯ 菜单里（机械版）', !!item, doc.body.querySelectorAll('.wd-menu-item').map(textOf))
+  fire(item, 'click', { target: item })
   const modal = doc.body.querySelector('.wd-modal')
   check('生成弹窗打开', !!modal && textOf(modal).includes('生成计划条目'), modal && textOf(modal).slice(0, 80))
   const before = calls.length
@@ -548,8 +558,10 @@ function selectChapter(key) {
 /* ── 10) 再生成一次：已在计划里的笔记不重复建条目 ── */
 {
   const head = middleEl().querySelector('.wd-board-head')
-  const btn = head.querySelectorAll('.wd-iconbtn').find(b => String(b.title || '').includes('生成计划条目'))
-  fire(btn, 'click', { target: btn })
+  const more = head.querySelectorAll('.wd-iconbtn').find(b => b.getAttribute('aria-label') === '章节操作')
+  fire(more, 'click', { target: more, currentTarget: more })
+  const item = findByText(doc.body, '.wd-menu-item', '按顺序逐条生成计划条目')
+  fire(item, 'click', { target: item })
   await sleep(10)
   const modal = doc.body.querySelectorAll('.wd-modal').pop()
   check('全部已在计划里时不弹窗、只提示', !modal || !textOf(modal).includes('生成计划条目'), modal && textOf(modal).slice(0, 60))
@@ -1070,6 +1082,124 @@ function selectChapter(key) {
   S.ui.selectedChapterId = 'c1'
   S.ui.orgPicked = true
   S.transient.noteSel.clear()
+  rebuild()
+}
+
+/* ── 25) 「生成核心观点」：只读预览 → 勾选 / 改主张 → 写进计划条目 → 可撤销（设计稿 §5） ── */
+{
+  const node = (id, title, noteIds = [], children = []) => ({ id, title, requirement: '', targetWords: 0, draft: '', noteIds, fileIds: [], refKeys: [], storyboard: [], children })
+  S.data.outline = [
+    node('c1', '第一章', ['n1'], [node('c11', '研究背景', ['n2'], [node('c111', '小节', ['n3'])])]),
+    node('c2', '第二章', []),
+  ]
+  S.data.notes = JSON.parse(JSON.stringify(notes))
+  server.notes = JSON.parse(JSON.stringify(notes))
+  S.ui.model = { provider: 'mock', model: 'mock-fast' }
+  S.ui.mode = 'library'
+  S.ui.libTab = 'notes'
+  S.ui.noteView = 'board'
+  S.ui.libDetail = null
+  S.ui.selectedChapterId = 'c1'
+  S.ui.orgPicked = true
+  S.ui.collapsed = {}
+  S.ui.boardHideUsed = false
+  S.transient.noteSel.clear()
+  rebuild()
+
+  const bulb = middleEl().querySelector('.wd-board-insight')
+  check('中栏列头有「生成核心观点」按钮', !!bulb && bulb.getAttribute('aria-label') === '生成核心观点', bulb && bulb.getAttribute('aria-label'))
+  check('汇总范围（自身 + 下级）够 2 条时可用，提示写明范围', !!bulb && bulb.disabled === false && String(bulb.title || '').includes('3 条'), bulb && { d: bulb.disabled, t: bulb.title })
+  check('列头不再有 ▤ 主按钮（机械版进了 ⋯ 菜单）', !!middleEl() && middleEl().querySelectorAll('.wd-board-head .wd-iconbtn').every(b => b.getAttribute('aria-label') !== '生成计划条目'))
+
+  // 汇总范围不足 2 条：禁用并说明原因
+  selectChapter('c111')
+  rebuild()
+  const bulb3 = middleEl().querySelector('.wd-board-insight')
+  check('汇总范围不足 2 条时禁用并说明原因', !!bulb3 && bulb3.disabled === true && String(bulb3.title || '').includes('至少要挂 2 条'), bulb3 && { d: bulb3.disabled, t: bulb3.title })
+  selectChapter('c1')
+  rebuild()
+
+  server.insightReply = {
+    chapterId: 'c1',
+    notesTotal: 3,
+    insights: [
+      { claim: '霍克思与闵福德是师生关系', noteIds: ['n1', 'n2'], reason: '两条笔记互相印证' },
+      { claim: '语料库方法可以量化风格', noteIds: ['n3'], reason: '方法论支撑' },
+      { claim: '   ', noteIds: ['n4'], reason: '空主张应被丢掉' },
+    ],
+  }
+  const before = calls.length
+  const btn = middleEl().querySelector('.wd-board-insight')
+  fire(btn, 'click', { target: btn })
+  await sleep(60)
+  const post = calls.slice(before).find(c => c.method === 'POST' && c.path === '/projects/p1/chapters/c1/insights')
+  check('请求带上模型（章节 id 在路径里）', !!post && post.body.provider === 'mock' && post.body.model === 'mock-fast', post && post.body)
+  const modal = doc.body.querySelectorAll('.wd-modal').pop()
+  const rows = modal ? modal.querySelectorAll('.wd-insight-row') : []
+  const ta0 = rows[0] ? rows[0].querySelector('textarea') : null
+  check('预览弹窗逐条列出 主张 + 挂的笔记 + 理由',
+    rows.length === 2 && !!ta0 && ta0.value === '霍克思与闵福德是师生关系' && textOf(modal).includes('访谈笔记') && textOf(modal).includes('方法笔记') && textOf(modal).includes('两条笔记互相印证'),
+    { rows: rows.length, claim: ta0 && ta0.value, text: modal && textOf(modal).slice(0, 160) })
+  check('空主张的条目在客户端被丢掉', !!modal && !textOf(modal).includes('空主张应被丢掉'))
+  check('预览状态登记在 S.transient.insightPreview', !!S.transient.insightPreview && S.transient.insightPreview.chapterId === 'c1' && S.transient.insightPreview.items.length === 2, S.transient.insightPreview)
+  check('确认前不落盘：计划条目还是空的', chapterNode('c1').storyboard.length === 0, chapterNode('c1').storyboard)
+
+  // 取消勾选第 2 条 → 计数跟着变
+  const cb2 = rows[1].querySelector('input')
+  cb2.checked = false
+  fire(cb2, 'change', { target: cb2 })
+  const okBtn = findByText(modal, '.wd-btn-primary', '写入计划条目')
+  check('取消勾选后按钮计数跟着变', !!okBtn && textOf(okBtn).includes('（1）'), okBtn && textOf(okBtn))
+
+  // 就地改主张
+  const ta = rows[0].querySelector('textarea')
+  ta.value = '霍克思是闵福德唯一的老师'
+  fire(ta, 'input', { target: ta })
+  fire(okBtn, 'click', { target: okBtn })
+  const ch = chapterNode('c1')
+  const card1 = ch.storyboard[0]
+  check('写入「主张」型计划条目：主张 = 改过的文本，材料 = 多条笔记，备注 = 理由',
+    ch.storyboard.length === 1 && card1.role === 'claim' && card1.claim === '霍克思是闵福德唯一的老师'
+    && JSON.stringify(card1.evidence) === JSON.stringify([{ kind: 'note', id: 'n1' }, { kind: 'note', id: 'n2' }]) && card1.note === '两条笔记互相印证', ch.storyboard)
+  check('不改笔记、不改章节材料、不改大纲结构',
+    S.data.outline.length === 2 && JSON.stringify(ch.noteIds) === JSON.stringify(['n1']) && S.data.notes.length === notes.length,
+    { n: S.data.outline.length, noteIds: ch.noteIds, notes: S.data.notes.length })
+  check('弹窗关闭、预览状态清空', S.transient.insightPreview === null)
+  const toastText0 = doc.body.querySelectorAll('.wd-toast-msg').map(textOf).join(' | ')
+  check('结果提示说明写入了几条核心观点', /已给「第一章」写入 1 条核心观点/.test(toastText0), toastText0)
+  const undoState = client.insightUndoState
+  check('写入前记了内存快照（可撤销）', !!undoState && undoState.chapterId === 'c1' && undoState.addedIds.length === 1 && Array.isArray(undoState.before) && undoState.before.length === 0, undoState && { c: undoState.chapterId, n: undoState.addedIds.length })
+  await sleep(900)
+  const put = calls.slice(before).find(c => c.method === 'PUT' && c.path === '/projects/p1/outline')
+  check('计划条目变化已排队保存', !!put && put.body.chapters[0].storyboard.length === 1, !!put)
+
+  // 撤销：入口画在中栏工具条上（写入后由 boardRefresh 重绘；这里用测试自己的重绘入口，避开假 DOM 下整树 render 的回退）
+  rebuild()
+  const undo = findByText(libRegion(), '.wd-linkbtn', '撤销核心观点')
+  check('资料板工具条出现「撤销核心观点」', !!undo && textOf(undo).includes('1 条'), libRegion().querySelectorAll('.wd-linkbtn').map(textOf))
+  fire(undo, 'click', { target: undo })
+  check('撤销后计划条目回到写入前', chapterNode('c1').storyboard.length === 0, chapterNode('c1').storyboard)
+  check('撤销后快照清空', client.insightUndoState === null)
+  rebuild()
+  check('撤销后入口消失', !findByText(libRegion(), '.wd-linkbtn', '撤销核心观点'), libRegion().querySelectorAll('.wd-linkbtn').map(textOf))
+
+  // 没有有效观点：只提示，不弹窗
+  server.insightReply = { chapterId: 'c1', notesTotal: 3, insights: [] }
+  rebuild()
+  const btn2 = middleEl().querySelector('.wd-board-insight')
+  fire(btn2, 'click', { target: btn2 })
+  await sleep(60)
+  const toastText = doc.body.querySelectorAll('.wd-toast-msg').map(textOf).join(' | ')
+  check('没有有效观点时只提示、不弹窗', S.transient.insightPreview === null && /没有生成新的核心观点/.test(toastText), toastText)
+
+  // 还原
+  server.insightReply = null
+  S.data.outline = JSON.parse(JSON.stringify(outline))
+  S.data.notes = JSON.parse(JSON.stringify(notes))
+  server.notes = JSON.parse(JSON.stringify(notes))
+  S.ui.selectedChapterId = 'c1'
+  S.ui.orgPicked = true
+  S.ui.collapsed = {}
   rebuild()
 }
 

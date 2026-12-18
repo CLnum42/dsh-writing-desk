@@ -76,6 +76,7 @@
         fileSel: new Set(),       // 资料库·资料：多选
         dragChapterId: null,      // 大纲拖拽中的章节 id
         preview: null,            // AI 结果预览
+        insightPreview: null,     // 「生成核心观点」预览弹窗：{ chapterId, items: [{ claim, noteIds, reason, on }] }（确认前不落盘）
         previewH: 0.38,           // 预览底部面板高度（占编辑区比例，0.2–0.6）
         previewMin: false,        // 预览是否折叠成一行状态条
         sel: null,                // 正文选区

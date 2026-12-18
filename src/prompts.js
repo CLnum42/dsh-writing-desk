@@ -298,3 +298,122 @@ export function parseRankSuggestion(text, count) {
   for (let i = 1; i <= n; i++) if (!seen.has(i)) out.push({ i, reason: '' })
   return out
 }
+
+/* ── 核心观点聚类（设计稿 §5：整理页「✦ 生成核心观点」） ── */
+
+const INSIGHT_SYSTEM = `你是学术写作的资料整合助手。你会拿到一个章节（标题、写作要求、已有计划条目）、项目大纲和挂在这一节的若干条笔记。
+请把这些笔记整合成 K 条「核心观点」：每条观点用一句完整的话写出这一节要论证的判断，挂上支撑它的 2–4 条笔记（给笔记编号），再给一句理由说明这些笔记为什么支撑这条观点。
+规则：
+1. 只能使用给出的笔记：不能新增、编造笔记，也不能写出笔记里没有的事实；每条观点挂的笔记编号必须落在给定范围内。
+2. 观点之间不要重复；按写作顺序排列（先背景 / 概念，再论点 / 证据，最后推进 / 转折）。
+3. 「已有计划条目」里已经用过的笔记不要再单独成一条观点（可以顺带引用，但不要重复生成同一条观点）。
+4. 观点不超过 60 个汉字，理由不超过 30 个汉字，要具体指向笔记内容，不要空话（避免只说"相关""有用"）。
+5. 只输出 JSON，不要解释、不要代码块标记。格式：{"insights":[{"claim":"…","notes":[1,3],"reason":"…"},…]}`
+
+/**
+ * 「✦ 生成核心观点」的提示词：输入 = 本节点**汇总范围**的笔记（自身 + 后代，设计稿 §8.2）
+ * + 本节点写作要求（自身没写就继承上级）+ 全书大纲标题 + 已有计划条目。
+ * 输出由 parseInsightSuggestion 解析成 [{ claim, noteIdx, reason }]。
+ */
+export function buildInsightPrompt({ project, chapters, chapterId, notes, usedNoteIds }) {
+  const list = notes || []
+  const hit = (chapters || []).length ? findChapterIn(chapters, chapterId) : null
+  const flat = flattenOutline(chapters || [])
+  const nums = numberingOf(chapters || [])
+  const outlineLines = flat
+    .map(({ node, depth }) => {
+      const req = node.requirement ? `：${clip(node.requirement, 80)}` : ''
+      const num = nums.get(node.id)
+      return `${'  '.repeat(depth)}- ${num ? num.number + ' ' : ''}${nodeTitle(node, depth)}${req}`
+    })
+    .join('\n')
+  const used = usedNoteIds instanceof Set ? usedNoteIds : new Set(usedNoteIds || [])
+  let budget = 12000
+  const blocks = []
+  for (let i = 0; i < list.length; i++) {
+    const n = list[i]
+    const src = n.source || {}
+    const bits = []
+    if (src.page) bits.push(`p.${src.page}`)
+    if (n.kind === 'zotero-annotation') bits.push('Zotero 批注')
+    else if (n.kind === 'zotero-note') bits.push('Zotero 笔记')
+    else if (n.kind === 'file-block') bits.push('文件段落')
+    if (used.has(n.id)) bits.push('已在计划条目里用过')
+    const head = `[${i + 1}] ${n.title || '未命名笔记'}${bits.length ? `（${bits.join('，')}）` : ''}`
+    if (budget <= 0) { blocks.push(`${head}\n（超出篇幅预算，未附正文）`); continue }
+    const body = clip(n.content, Math.min(500, budget))
+    budget -= body.length
+    blocks.push(`${head}\n${body}`)
+  }
+  const eff = effectiveRequirement(chapters || [], chapterId)
+  const chapterLines = [`【本章节】${(hit && hit.node.title) || '未命名章节'}`]
+  chapterLines.push(eff.requirement
+    ? `【本节写作要求】${eff.inheritedFrom ? `（继承自「${eff.inheritedFrom.title || '未命名章节'}」）` : ''}${clip(String(eff.requirement).replace(/\s+/g, ' ').trim(), 200)}`
+    : '【本节写作要求】（未填写）')
+  const plan = hit && Array.isArray(hit.node.storyboard) ? hit.node.storyboard : []
+  const planLines = plan.slice(0, 20)
+    .map((it, i) => `${i + 1}. ${clip(String((it && it.claim) || '').replace(/\s+/g, ' ').trim() || '（还没写主旨）', 60)}`)
+    .join('\n')
+  const k = list.length < 4 ? '2–3' : list.length < 8 ? '3–4' : '4–6'
+  const prompt = [
+    `【项目名称】${project?.name || ''}`,
+    chapterLines.join('\n'),
+    planLines ? `【已有计划条目】\n${planLines}` : '【已有计划条目】（这一节还没有计划条目）',
+    outlineLines ? `【全书大纲】\n${outlineLines}` : '【全书大纲】（还没有大纲）',
+    `【待聚类笔记】（共 ${list.length} 条）\n${blocks.join('\n\n')}`,
+    `【输出】生成 ${k} 条核心观点，只输出 JSON。`,
+  ].join('\n\n')
+  return { system: INSIGHT_SYSTEM, prompt }
+}
+
+/** 在大纲树里找节点（提示词只需要 node 与 depth；找不到时返回 null）。 */
+function findChapterIn(chapters, id) {
+  const walk = (nodes, depth) => {
+    for (const node of nodes || []) {
+      if (!node) continue
+      if (node.id === id) return { node, depth }
+      const hit = walk(node.children, depth + 1)
+      if (hit) return hit
+    }
+    return null
+  }
+  return walk(chapters, 0)
+}
+
+/**
+ * 解析 AI 返回的核心观点：[{ claim, noteIdx: [1 起的笔记编号…], reason }]。
+ * 编号越界 / 重复 / 没挂上任何有效笔记的观点直接丢掉；每条最多挂 4 条笔记，最多保留 6 条观点。
+ */
+export function parseInsightSuggestion(text, count) {
+  const n = Number(count) || 0
+  if (n <= 0) return []
+  let raw = String(text || '').trim()
+  raw = raw.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim()
+  const start = raw.indexOf('{')
+  const end = raw.lastIndexOf('}')
+  if (start < 0 || end <= start) throw new Error('模型返回的不是有效的 JSON 核心观点')
+  let json
+  try { json = JSON.parse(raw.slice(start, end + 1)) } catch { throw new Error('模型返回的核心观点不是有效的 JSON') }
+  const arr = Array.isArray(json.insights) ? json.insights : Array.isArray(json.items) ? json.items : Array.isArray(json.claims) ? json.claims : null
+  if (!arr) throw new Error('模型返回的核心观点缺少 insights 列表')
+  const out = []
+  for (const item of arr) {
+    if (!item || typeof item !== 'object') continue
+    const claim = String(item.claim ?? item.point ?? item.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 120)
+    if (!claim || out.some(o => o.claim === claim)) continue
+    const rawNotes = Array.isArray(item.notes) ? item.notes : Array.isArray(item.noteIds) ? item.noteIds : item.note != null ? [item.note] : []
+    const idx = []
+    for (const v of rawNotes) {
+      const i = typeof v === 'number' ? v : Number(String(v).trim())
+      if (!Number.isInteger(i) || i < 1 || i > n || idx.includes(i)) continue
+      idx.push(i)
+      if (idx.length >= 4) break
+    }
+    if (!idx.length) continue
+    const reason = String(item.reason ?? item.why ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
+    out.push({ claim, noteIdx: idx, reason })
+    if (out.length >= 6) break
+  }
+  if (!out.length) throw new Error('模型返回的核心观点无法解析（没有一条挂上有效笔记）')
+  return out
+}

@@ -15,6 +15,20 @@ const fakeCtx = {
       const userText = options && Array.isArray(options.messages) && options.messages[0] && Array.isArray(options.messages[0].content)
         ? String(options.messages[0].content[0].text || '') : ''
       lastLlmPrompt = userText
+      // P3 核心观点：固定回 3 条（第 2 条带一个越界编号，第 3 条不挂笔记），用来验证服务端清洗
+      if (userText.includes('【待聚类笔记】')) {
+        const m = userText.match(/【待聚类笔记】（共 (\d+) 条）/)
+        const n = m ? Number(m[1]) : 0
+        const insights = [
+          { claim: '观点一', notes: [1, 2], reason: '理由一' },
+          { claim: '观点二', notes: [n, 999], reason: '理由二' },
+          { claim: '观点三', notes: [], reason: '没挂笔记' },
+        ]
+        const text = JSON.stringify({ insights })
+        for (const ch of text.match(/[\s\S]{1,16}/g) || []) { await new Promise(r => setTimeout(r, 1)); yield { type: 'text-delta', text: ch } }
+        yield { type: 'finish', finish: { reason: { kind: 'stop' } } }
+        return
+      }
       // P1e AI 相关性排序：按提示词里给出的笔记编号倒序排，每条带「理由i」
       if (userText.includes('【待排序笔记】')) {
         const m = userText.match(/【待排序笔记】（共 (\d+) 条）/)
@@ -1117,6 +1131,40 @@ console.log('zotero import unit ok')
   const emptyMerge = await fetch(`${base}/projects/${pid}/notes/merge`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ noteIds: [] }) })
   if (emptyMerge.status !== 400) throw new Error('空选择合并应返回 400：' + emptyMerge.status)
   console.log('note merge & rank api ok')
+}
+
+// —— P3：核心观点（只读接口，不落盘）——
+{
+  const t0 = '2026-01-01T00:00:00.000Z'
+  const seed = createStore('/tmp/wd-test-data')
+  const mk = (id, title, content) => ({ id, title, content, kind: 'zotero-note', tags: [], source: { itemKey: 'ITEM_I' }, createdAt: t0, updatedAt: t0 })
+  seed.saveNotes(pid, [...seed.getNotes(pid), mk('i_1', '观点笔记一', '霍译本更贴近原文的叙事节奏。'), mk('i_2', '观点笔记二', '闵福德在注释里保留了双关。'), mk('i_3', '观点笔记三', '两人对俗语的处理策略不同。')])
+  seed.saveOutline(pid, [...seed.getOutline(pid),
+    { id: 'ch_ins', title: '核心观点章', requirement: '比较两位译者的处理策略', targetWords: 0, draft: '', noteIds: ['i_1'], fileIds: [], refKeys: [], storyboard: [{ id: 'sb_i', role: 'claim', claim: '已有观点', evidence: [{ kind: 'note', id: 'i_1' }] }], children: [
+      { id: 'ch_ins_sub', title: '核心观点节', requirement: '', targetWords: 0, draft: '', noteIds: ['i_2', 'i_3'], fileIds: [], refKeys: [], storyboard: [], children: [] },
+    ] },
+  ])
+  const badSmall = await fetch(`${base}/projects/${pid}/chapters/ch_rank_b/insights`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'mock', model: 'mock-fast' }) })
+  if (badSmall.status !== 400) throw new Error('不足 2 条笔记应返回 400：' + badSmall.status)
+  const badChapter = await fetch(`${base}/projects/${pid}/chapters/ch_gone/insights`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'mock', model: 'mock-fast' }) })
+  if (badChapter.status !== 404) throw new Error('不存在的章节应返回 404：' + badChapter.status)
+  const before = (await J('GET', `/projects/${pid}/outline`)).chapters
+  const insRes = await J('POST', `/projects/${pid}/chapters/ch_ins/insights`, { provider: 'mock', model: 'mock-fast' })
+  if (!lastLlmPrompt.includes('【待聚类笔记】（共 3 条）')) throw new Error('核心观点应吃汇总范围（自身 + 后代）的笔记：' + lastLlmPrompt.slice(0, 400))
+  if (!lastLlmPrompt.includes('【本章节】核心观点章') || !lastLlmPrompt.includes('比较两位译者的处理策略') || !lastLlmPrompt.includes('1. 已有观点')) throw new Error('核心观点提示词应带上本节标题 / 写作要求 / 已有计划条目：' + lastLlmPrompt.slice(0, 400))
+  if (!lastLlmPrompt.includes('已在计划条目里用过')) throw new Error('已在计划里用过的笔记应在提示词里标出来')
+  if (insRes.insights.length !== 2) throw new Error('越界编号与没挂笔记的观点应被丢掉，剩 2 条：' + JSON.stringify(insRes.insights))
+  if (JSON.stringify(insRes.insights[0].noteIds) !== JSON.stringify(['i_1', 'i_2']) || insRes.insights[0].claim !== '观点一' || insRes.insights[0].reason !== '理由一') throw new Error('第一条观点应挂前两条笔记：' + JSON.stringify(insRes.insights[0]))
+  if (JSON.stringify(insRes.insights[1].noteIds) !== JSON.stringify(['i_3'])) throw new Error('越界编号应被丢掉，只留范围内那条：' + JSON.stringify(insRes.insights[1]))
+  if (insRes.notesTotal !== 3) throw new Error('notesTotal 应是汇总范围的条数：' + insRes.notesTotal)
+  const after = (await J('GET', `/projects/${pid}/outline`)).chapters
+  if (JSON.stringify(before) !== JSON.stringify(after)) throw new Error('核心观点接口是只读的，不应改动大纲')
+  // 子节：只有自己的 2 条笔记；写作要求从上级继承
+  const subRes = await J('POST', `/projects/${pid}/chapters/ch_ins_sub/insights`, { provider: 'mock', model: 'mock-fast' })
+  if (!lastLlmPrompt.includes('【待聚类笔记】（共 2 条）')) throw new Error('子节应只吃自己的笔记：' + lastLlmPrompt.slice(0, 400))
+  if (!lastLlmPrompt.includes('继承自「核心观点章」')) throw new Error('子节应继承上级写作要求：' + lastLlmPrompt.slice(0, 400))
+  if (subRes.insights.length !== 2 || JSON.stringify(subRes.insights[0].noteIds) !== JSON.stringify(['i_2', 'i_3']) || JSON.stringify(subRes.insights[1].noteIds) !== JSON.stringify(['i_3'])) throw new Error('子节观点清洗结果不符：' + JSON.stringify(subRes.insights))
+  console.log('chapter insights api ok')
 }
 
 server.close()

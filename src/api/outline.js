@@ -1,9 +1,9 @@
-import { normalizeOutline, findChapter, countWords, totalWords, totalTarget, parseMarkdownHeadings, draftFingerprint, scopeFileIds } from '../outline.js'
+import { normalizeOutline, findChapter, countWords, totalWords, totalTarget, parseMarkdownHeadings, draftFingerprint, scopeFileIds, scopeNoteIds } from '../outline.js'
 import { HttpError } from '../http.js'
 import { openSse } from '../sse.js'
 import { str } from '../util.js'
 import { streamText } from '../llm.js'
-import { buildChapterPrompt, buildRevisePrompt, buildOutlinePrompt, parseOutlineSuggestion } from '../prompts.js'
+import { buildChapterPrompt, buildRevisePrompt, buildOutlinePrompt, parseOutlineSuggestion, buildInsightPrompt, parseInsightSuggestion } from '../prompts.js'
 import { collectIssues } from '../citations.js'
 
 export function createOutlineHandlers(shared) {
@@ -125,6 +125,48 @@ export function createOutlineHandlers(shared) {
         })),
       )
       return { chapters, rawText: text }
+    },
+
+    /**
+     * 「✦ 生成核心观点」（设计稿 §5）：**只读，不落盘**。
+     * 把本节点汇总范围（自身 + 后代）的笔记聚成 K 条 { claim, noteIds[2–4], reason } 交给客户端预览；
+     * 用户确认后由客户端写进 chapter.storyboard（走现有 PUT /outline）。
+     * 已经在计划条目 evidence 里的笔记不会再单独成一条观点。
+     */
+    async chapterInsights(id, cid, body) {
+      const project = mustProject(id)
+      const chapters = store.getOutline(id)
+      const hit = findChapter(chapters, cid)
+      if (!hit) throw new HttpError(404, '章节不存在')
+      const byId = new Map(store.getNotes(id).map(n => [n.id, n]))
+      const scoped = scopeNoteIds(chapters, cid, 'down').map(nid => byId.get(nid)).filter(Boolean)
+      if (scoped.length < 2) throw new HttpError(400, '这一节（连同下级）至少要挂 2 条笔记才能生成核心观点')
+      const used = new Set()
+      for (const c of (hit.node.storyboard || [])) {
+        for (const e of (c && c.evidence) || []) if (e && e.kind === 'note') used.add(e.id)
+      }
+      const { system, prompt } = buildInsightPrompt({ project, chapters, chapterId: cid, notes: scoped, usedNoteIds: used })
+      const text = await streamText(ctx, {
+        provider: body && body.provider,
+        model: body && body.model,
+        system,
+        prompt,
+      })
+      const parsed = parseInsightSuggestion(text, scoped.length)
+      const insights = parsed
+        .map(p => ({
+          claim: p.claim,
+          noteIds: p.noteIdx.map(i => scoped[i - 1].id),
+          reason: p.reason,
+        }))
+        // 挂的笔记全都已经在计划条目里了：这条观点没有新意，不重复生成
+        .filter(x => x.noteIds.some(nid => !used.has(nid)))
+      return {
+        chapterId: cid,
+        insights,
+        notesTotal: scoped.length,
+        notesUsed: insights.reduce((sum, x) => sum + x.noteIds.length, 0),
+      }
     },
 
     /* ── AI generation (SSE) ── */

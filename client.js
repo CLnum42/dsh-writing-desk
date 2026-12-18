@@ -285,6 +285,7 @@ function effectiveRequirement(nodes, id) {
       down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
       right: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
       spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>',
+      bulb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/></svg>',
       merge: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="11" height="11" rx="2"/><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M8 11h4M11 8v4"/></svg>',
       note: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14v13l-4 4H5z"/><path d="M15 21v-4h4M8 9h8M8 13h5"/></svg>',
       file: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>',
@@ -1229,6 +1230,19 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-bcard:focus-visible, .wd-board-addcol:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 1px; }
 /* AI 相关性排序：列头按钮的已排序态 + 卡片上的一句理由 */
 .wd-board-head .wd-board-ai.is-on { color: var(--wd-accent); }
+.wd-board-head .wd-board-insight.is-busy { color: var(--wd-accent); opacity: .6; }
+/* 「生成核心观点」预览弹窗 */
+.wd-insight { display: flex; flex-direction: column; gap: 10px; }
+.wd-insight-row { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1px solid var(--wd-border-soft); border-radius: 8px; background: var(--wd-bg2); }
+.wd-insight-row.is-off { opacity: .55; }
+.wd-insight-pick { display: flex; align-items: center; gap: 4px; padding-top: 4px; font-size: 12px; color: var(--wd-text2); }
+.wd-insight-idx { min-width: 14px; text-align: right; }
+.wd-insight-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.wd-insight-claim { width: 100%; box-sizing: border-box; resize: vertical; font-size: 13px; line-height: 1.55; }
+.wd-insight-notes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 12px; color: var(--wd-text2); }
+.wd-insight-note { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 1px 7px; border: 1px solid var(--wd-border-soft); border-radius: 999px; }
+.wd-insight-note .t { min-width: 0; max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-insight-reason { font-size: 12px; line-height: 1.55; color: var(--wd-text2); }
 .wd-bcard-why { display: flex; align-items: flex-start; gap: 4px; margin-top: 4px; font-size: 11px; line-height: 1.45; color: var(--wd-text2); }
 .wd-bcard-why .wd-ic { flex: none; margin-top: 2px; color: var(--wd-accent); }
 .wd-bcard-why-t { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
@@ -1576,6 +1590,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         fileSel: new Set(),       // 资料库·资料：多选
         dragChapterId: null,      // 大纲拖拽中的章节 id
         preview: null,            // AI 结果预览
+        insightPreview: null,     // 「生成核心观点」预览弹窗：{ chapterId, items: [{ claim, noteIds, reason, on }] }（确认前不落盘）
         previewH: 0.38,           // 预览底部面板高度（占编辑区比例，0.2–0.6）
         previewMin: false,        // 预览是否折叠成一行状态条
         sel: null,                // 正文选区
@@ -9462,7 +9477,9 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
      *           （拖到章节行 = 挂到这一章；从中栏拖来 = 从当前章改挂过去；拖到「未归类」= 解除全部章节关联）；
      *   · 中栏 = 选中章节的资料板（卡片）：本节挂着的全部笔记，列内拖动 / ↑↓ 调序；
      *           与写作页右栏「本节资料板」是同一个组件（boardCard + 同一套顺序 / AI 排序）；
-     *           ✦ 让 AI 按本章排相关性并给理由；「生成计划条目」把本章笔记按当前顺序写成这一章的计划条目；
+     *           ✦ 让 AI 按本章排相关性并给理由；「生成核心观点」把本节（连同下级）的笔记聚成几条主张，
+     *           勾选后写进本节计划条目（设计稿 §5，只读预览 + 写入前快照可撤销）；
+     *           「按顺序逐条生成计划条目」退到「⋯」菜单里（每条笔记一条，机械版）；
      *   · 右栏 = 全部笔记清单：搜索 / 类型 / 颜色 / 排序 / 只看未归类，拖到中栏 = 挂到本章；
      *           点开某条笔记时右栏换成阅读 / 编辑区（关掉回到清单）。
      * 还没有大纲时：中栏提示先在大纲里搭章节，右栏仍可浏览，但不提供投放目标。
@@ -9481,6 +9498,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
     let boardColEls = new Map()        // 中栏列头复选框：章节 id -> { cb, ids }
     let boardRankBusy = null           // 正在让 AI 排序的章节 id（排序中禁用按钮）
     let boardRankUndo = null           // 最近一次 AI 排序前的状态：{ colKey, order, rank }（供「撤销 AI 排序」）
+    let insightBusy = null             // 正在生成核心观点的章节 id（生成中禁用按钮）
+    let insightUndo = null             // 最近一次写入核心观点前的计划条目快照：{ chapterId, before, addedIds }（供「撤销核心观点」）
     let boardBarHost = null            // 中栏批量操作条的宿主（局部重绘用）
     let boardPoolEls = null            // 右栏清单的局部重绘入口：{ list, count, colorHost, key, canDrop }
 
@@ -9887,6 +9906,157 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       }
     }
 
+    /* —— 「生成核心观点」（设计稿 §5）：只看笔记，只写计划条目 —— */
+
+    function insightNormClaim(text) {
+      return String(text || '').replace(/\s+/g, ' ').trim()
+    }
+
+    /**
+     * 让 AI 把本节点汇总范围（自身 + 后代）的笔记聚成几条核心观点。
+     * 接口是只读的（不落盘）：结果先进预览弹窗，用户勾选 / 改写后才写进 chapter.storyboard。
+     */
+    async function boardGenerateInsights(colKey) {
+      if (!S.data.project || insightBusy) return
+      const hit = findChapter(S.data.outline || [], colKey)
+      if (!hit) return
+      if (!requireModel()) return
+      insightBusy = colKey
+      boardRefresh()
+      try {
+        const r = await api(`/projects/${S.data.project.id}/chapters/${colKey}/insights`, {
+          method: 'POST',
+          body: { provider: S.ui.model.provider, model: S.ui.model.model },
+          timeout: 180000,
+        })
+        const list = (r && Array.isArray(r.insights) ? r.insights : [])
+          .filter(x => x && insightNormClaim(x.claim) && Array.isArray(x.noteIds) && x.noteIds.length)
+          .map(x => ({ claim: insightNormClaim(x.claim), noteIds: x.noteIds.slice(0, 6).map(String), reason: String(x.reason || '').trim() }))
+        if (!list.length) {
+          toast('没有生成新的核心观点：这批笔记可能都已经在计划条目里了，或者模型没给出有效结果', 'warn')
+          return
+        }
+        openInsightPreviewModal(colKey, { notesTotal: Number(r && r.notesTotal) || 0, items: list })
+      } catch (e) {
+        toast('生成核心观点失败：' + boardErr(e), 'err')
+      } finally {
+        insightBusy = null
+        boardRefresh()
+      }
+    }
+
+    /** 预览弹窗：逐条列出「主张 + 挂的笔记 + 一句理由」，可逐条勾选、可就地改主张；确认才写进计划条目。 */
+    function openInsightPreviewModal(colKey, payload) {
+      if (!S.data.project) return
+      const hit = findChapter(S.data.outline || [], colKey)
+      if (!hit) return
+      const lvl = levelName(hit.depth)
+      const title = hit.node.title || `未命名${lvl}`
+      const byId = new Map((S.data.notes || []).map(n => [n.id, n]))
+      const items = payload.items.map(x => ({ claim: x.claim, noteIds: x.noteIds, reason: x.reason, on: true }))
+      S.transient.insightPreview = { chapterId: colKey, items }
+      const status = h('div', { class: 'wd-form-hint' })
+      let okBtn = null
+      const sync = () => {
+        if (!okBtn) return
+        const n = items.filter(x => x.on).length
+        okBtn.textContent = `写入计划条目（${n}）`
+        okBtn.disabled = !n
+      }
+      const rows = items.map((it, i) => {
+        const cb = h('input', { type: 'checkbox', checked: true, title: '写入这一条核心观点' })
+        const ta = h('textarea', { class: 'wd-input wd-insight-claim', rows: 2, value: it.claim, title: '可以直接改这条主张', 'aria-label': `核心观点 ${i + 1} 的主张` })
+        const row = h('div', { class: 'wd-insight-row' },
+          h('label', { class: 'wd-insight-pick' }, cb, h('span', { class: 'wd-insight-idx' }, String(i + 1))),
+          h('div', { class: 'wd-insight-main' },
+            ta,
+            h('div', { class: 'wd-insight-notes' },
+              h('span', { class: 'wd-faint' }, '挂的笔记：'),
+              it.noteIds.map(id => {
+                const n = byId.get(id)
+                return h('span', { class: 'wd-insight-note', title: n ? (n.title || '') : '这条笔记已经不在资料库里' },
+                  n ? colorSwatch(noteColorOf(n), 9) : null,
+                  h('span', { class: 't' }, n ? (n.title || noteGist(n, 40) || '未命名笔记') : '（已删除的笔记）'),
+                )
+              }),
+            ),
+            it.reason ? h('div', { class: 'wd-insight-reason' }, '理由：' + it.reason) : null,
+          ),
+        )
+        cb.addEventListener('change', () => { it.on = cb.checked; row.classList.toggle('is-off', !cb.checked); sync() })
+        ta.addEventListener('input', () => { it.claim = ta.value; sync() })
+        return row
+      })
+      const apply = () => {
+        const cur = findChapter(S.data.outline || [], colKey)
+        if (!cur) { status.textContent = `这一${lvl}已经被删除`; return }
+        const target = ensureStoryboard(cur.node)
+        const have = new Set(target.map(c => insightNormClaim(c && c.claim)).filter(Boolean))
+        const picked = items.filter(x => x.on)
+        const blank = picked.find(x => !insightNormClaim(x.claim))
+        if (blank) { status.textContent = '有勾选的条目主张是空的：补上它，或取消勾选'; return }
+        const fresh = picked.filter(x => !have.has(insightNormClaim(x.claim)))
+        if (!fresh.length) { status.textContent = '这些主张都已经在本节的计划条目里了'; return }
+        // 写入前记一份内存快照：写完可以整体撤销（设计稿 §5）
+        const before = JSON.parse(JSON.stringify(target))
+        const addedIds = []
+        for (const it of fresh) {
+          const claim = insightNormClaim(it.claim)
+          have.add(claim)
+          const evidence = it.noteIds.filter(id => byId.has(id)).map(id => ({ kind: 'note', id }))
+          const card = { id: newSbCardId(), role: 'claim', claim, note: it.reason || '', evidence }
+          target.push(card)
+          addedIds.push(card.id)
+        }
+        insightUndo = { chapterId: colKey, before, addedIds }
+        S.ui.selectedChapterId = cur.node.id
+        S.ui.collapsed[cur.node.id] = false
+        S.transient.insightPreview = null
+        scheduleSave()
+        closeModal()
+        refreshChapterView()
+        boardRefresh()
+        toast(`已给「${cur.node.title || `未命名${lvl}`}」写入 ${addedIds.length} 条核心观点（计划条目）`, '', {
+          duration: 9000,
+          action: { label: '撤销', onClick: () => boardUndoInsights() },
+        })
+      }
+      okBtn = h('button', { class: 'wd-btn wd-btn-primary', type: 'button', onClick: apply }, '')
+      sync()
+      showModal({
+        title: `生成核心观点：${title}`,
+        width: 660,
+        content: h('div', { class: 'wd-insight' },
+          h('div', { class: 'wd-form-hint' }, `AI 把本${lvl}（连同下级）挂着的 ${payload.notesTotal || items.reduce((sum, x) => sum + x.noteIds.length, 0)} 条笔记聚成 ${items.length} 条核心观点。勾选要写入的，可以直接改「主张」；确认后作为「主张」型计划条目写进本${lvl}的计划里，材料指向它挂的那几条笔记。不会新增笔记，也不改章节关联和大纲结构。`),
+          rows,
+          status,
+        ),
+        footer: [
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => { S.transient.insightPreview = null; closeModal() } }, '取消'),
+          okBtn,
+        ],
+        onClose: () => { S.transient.insightPreview = null },
+      })
+    }
+
+    /** 撤销上一次写入的核心观点：整批回滚；期间手动改过计划就只删掉这批卡片。 */
+    function boardUndoInsights() {
+      if (!insightUndo || !S.data.project) return
+      const { chapterId, before, addedIds } = insightUndo
+      const hit = findChapter(S.data.outline || [], chapterId)
+      insightUndo = null
+      if (!hit) return
+      const target = ensureStoryboard(hit.node)
+      const intact = addedIds.every(id => target.some(c => c && c.id === id))
+      hit.node.storyboard = intact ? before : target.filter(c => !addedIds.includes(c && c.id))
+      scheduleSave()
+      refreshChapterView()
+      boardRefresh()
+      toast(intact
+        ? `已撤销「${hit.node.title || '未命名章节'}」的 ${addedIds.length} 条核心观点`
+        : `已移除这 ${addedIds.length} 条核心观点（你之后手动改过计划，没有整体回滚）`)
+    }
+
     /* —— 卡片（中栏） —— */
 
     /**
@@ -10235,6 +10405,14 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       const busy = boardRankBusy === key
       const ranked = boardRankOf(key)
       const hasModel = !!(S.ui.model && S.ui.model.provider && S.ui.model.model)
+      // 核心观点吃的是汇总范围（自身 + 后代），不是中栏这一列（设计稿 §5 / §7）
+      const scopedIds = scopeNoteIds(S.data.outline || [], key, 'down')
+      const extraIds = Math.max(0, scopedIds.length - ids.length)
+      const insightBusyNow = insightBusy === key
+      const insightTtl = insightBusyNow ? 'AI 正在聚类本节笔记…'
+        : scopedIds.length < 2 ? `本${lvl}（连同下级）至少要挂 2 条笔记才能生成核心观点`
+          : !hasModel ? '生成核心观点：请先在右上角选择一个模型'
+            : `生成核心观点：把本${lvl}（连同下级）挂着的 ${scopedIds.length} 条笔记聚成几条主张，勾选后写进本${lvl}的计划条目（不改笔记、不改章节关联）`
       const ttl = busy ? 'AI 正在排序…'
         : ids.length < 2 ? `本${lvl}至少要挂 2 条笔记才能用 AI 排序`
           : !hasModel ? 'AI 排序：请先在右上角选择一个模型'
@@ -10257,13 +10435,13 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
             onClick: () => openBoardRankConfirm(key, ids.length),
           }, ic('spark', 13)),
           h('button', {
-            class: 'wd-iconbtn',
+            class: 'wd-iconbtn wd-board-insight' + (insightBusyNow ? ' is-busy' : ''),
             type: 'button',
-            title: `把本${lvl}的笔记按当前顺序生成计划条目…`,
-            'aria-label': '生成计划条目',
-            disabled: !ids.length,
-            onClick: () => openPlanFromColumnModal(key, ids),
-          }, ic('rows', 13)),
+            title: insightTtl,
+            'aria-label': '生成核心观点',
+            disabled: insightBusyNow || scopedIds.length < 2,
+            onClick: () => boardGenerateInsights(key),
+          }, ic('bulb', 13)),
           h('button', {
             class: 'wd-iconbtn',
             type: 'button',
@@ -10272,13 +10450,18 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
             onClick: e => openMenu(e.currentTarget, [
               { label: `打开这一${lvl}`, icon: 'pen', onClick: () => boardOpenChapter(hit.node) },
               { label: '重命名…', icon: 'note', onClick: () => boardRenameChapter(hit.node) },
+              { divider: true },
+              { label: '按顺序逐条生成计划条目…', icon: 'rows', hint: `${ids.length} 条`, disabled: !ids.length, onClick: () => openPlanFromColumnModal(key, ids) },
             ], 'right'),
           }, ic('more', 13)),
         ),
         h('div', { class: 'wd-org-bar' },
-          h('span', { class: 'wd-faint' }, `本${lvl}挂着的全部笔记。单击卡片在右侧打开；勾选复选框可批量操作；拖动调序（Alt+↑/↓ 也可以）；✦ 按本${lvl}排相关性；▤ 按当前顺序生成计划条目。`),
+          h('span', { class: 'wd-faint' }, `本${lvl}挂着的全部笔记。单击卡片在右侧打开；勾选复选框可批量操作；拖动调序（Alt+↑/↓ 也可以）；✦ 按本${lvl}排相关性；「生成核心观点」把本${lvl}${extraIds ? '（含下级）' : ''}的 ${scopedIds.length} 条笔记聚成几条主张写进计划条目；逐条生成计划条目在「⋯」里。`),
           boardRankUndo && boardRankOf(boardRankUndo.colKey)
             ? h('button', { class: 'wd-linkbtn', title: `恢复 AI 排序前的本${lvl}顺序与理由`, onClick: () => boardUndoRank() }, `撤销 AI 排序（${boardColTitle(boardRankUndo.colKey)}）`)
+            : null,
+          insightUndo && insightUndo.chapterId === key
+            ? h('button', { class: 'wd-linkbtn', title: '把刚写进计划的核心观点撤掉', onClick: () => boardUndoInsights() }, `撤销核心观点（${insightUndo.addedIds.length} 条）`)
             : null,
         ),
         boardBarHost,

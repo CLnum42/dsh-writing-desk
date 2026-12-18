@@ -16,7 +16,7 @@ const dir = path.join(root, 'src', 'client')
 const EXPECTED = {
   data: ['health', 'dataDir', 'models', 'zoteroCollections', 'projects', 'project', 'stats', 'refs', 'notes', 'files', 'versions', 'outline', 'outlineRevision'],
   ui: ['model', 'view', 'mode', 'libTab', 'leftOpen', 'rightOpen', 'focusMode', 'historyOpen', 'matOpen', 'nextStepDismissed', 'selectedChapterId', 'collapsed', 'noteFilter', 'fileFilter', 'refFilter', 'noteKindFilter', 'noteSort', 'noteGroupBy', 'noteColorFilter', 'noteView', 'boardHideUsed', 'orgPicked', 'planReviewDismissed', 'noteCollapsed', 'fileSort', 'refSort', 'versionFilter', 'libDetail', 'helperOpen', 'dockNote', 'rightWidth', 'outlineWidth', 'refsShowAll', 'bodyFont', 'planBarOpen'],
-  transient: ['ready', 'initError', 'healthPending', 'loadingProject', 'matPreview', 'matQuery', 'peek', 'caret', 'picker', 'notePicker', 'aiInstruction', 'noteSel', 'fileSel', 'dragChapterId', 'preview', 'previewH', 'previewMin', 'sel', 'run', 'abort', 'saveState', 'lastSavedAt', 'importProgress', '_importingFiles', '_importingNotes', '_syncingRefs', 'versionPicks'],
+  transient: ['ready', 'initError', 'healthPending', 'loadingProject', 'matPreview', 'matQuery', 'peek', 'caret', 'picker', 'notePicker', 'aiInstruction', 'noteSel', 'fileSel', 'dragChapterId', 'preview', 'insightPreview', 'previewH', 'previewMin', 'sel', 'run', 'abort', 'saveState', 'lastSavedAt', 'importProgress', '_importingFiles', '_importingNotes', '_syncingRefs', 'versionPicks'],
   cache: ['fileText', 'noteFull'],
 }
 
