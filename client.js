@@ -951,7 +951,6 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
         helperOpen: false,        // 写作模式「写作设定 / AI 辅助」折叠区：默认收起，按项目记住
         dockNote: null,           // 停靠在右栏的笔记 id（边读边写）；null 时右栏显示「本章材料」
         rightWidth: 360,          // 右栏停靠阅读时的宽度（px，可拖动分隔条调整，按项目记住）
-        sbPanePinned: null,       // 段落板开关：null 自动（空章节展开规划、有正文收起）| true 手动展开 | false 手动收起
       },
       transient: {
         ready: false,
@@ -960,7 +959,8 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
         loadingProject: false,
         matPreview: null,         // { kind: 'note' | 'file' | 'ref', id }
         peek: null,               // 写作模式速读抽屉：{ kind: 'note', id, list: [noteId] }（只读查阅，不改稿）
-        sbPaneOpen: false,        // 当前章节段落板实际展开状态（按 sbPanePinned 或正文有无自动判定；切章时重算）
+        sbPaneOpen: false,        // 当前章节段落板实际展开状态（空章节展开规划、有正文收起；切章时重算）
+        sbPinnedChapterId: null,  // 用户在本章手动开关过段落板：本章保持手动状态，切章后恢复自动
         sbBarOpen: true,          // 窄窗口段落条是否展开
         sbCardId: null,           // 正文视图里当前选中的段落卡 id（显示要点与依据详情）
         caret: null,              // { chapterId, start, end } 上次记录的光标位置
@@ -1643,6 +1643,7 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
         S.transient.matPreview = null
         S.transient.peek = null
         S.transient.sbPaneOpen = false
+        S.transient.sbPinnedChapterId = null
         S.transient.sbBarOpen = true
         S.transient.sbCardId = null
         S.ui.matOpen = { note: true, file: true, ref: true }
@@ -4522,7 +4523,6 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
           helperOpen: S.ui.helperOpen === true,
           dockNote: S.ui.dockNote || null,
           rightWidth: S.ui.rightWidth || 360,
-          sbPanePinned: S.ui.sbPanePinned === true ? true : S.ui.sbPanePinned === false ? false : null,
         }))
       } catch { /* ignore */ }
     }
@@ -4536,7 +4536,6 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
       S.ui.helperOpen = false
       S.ui.dockNote = null
       S.ui.rightWidth = 360
-      S.ui.sbPanePinned = null
       if (S.data.project) {
         try {
           const p = JSON.parse(localStorage.getItem(uiPrefsKey(S.data.project.id)) || 'null')
@@ -4550,7 +4549,6 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
             if (p.helperOpen === true) S.ui.helperOpen = true
             if (typeof p.dockNote === 'string' && p.dockNote) S.ui.dockNote = p.dockNote
             if (typeof p.rightWidth === 'number' && isFinite(p.rightWidth)) S.ui.rightWidth = Math.round(Math.min(720, Math.max(260, p.rightWidth)))
-            if (p.sbPanePinned === true || p.sbPanePinned === false) S.ui.sbPanePinned = p.sbPanePinned
           }
         } catch { /* ignore */ }
       }
@@ -6661,16 +6659,16 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
 
     /** 切入某章时决定段落板初始展开：手动钉住优先；否则空章节展开（规划），有正文收起（写作）。 */
     function syncSbPaneForChapter(chapter) {
-      const pinned = S.ui.sbPanePinned
-      if (pinned === true || pinned === false) { S.transient.sbPaneOpen = pinned; return }
+      const id = chapter && chapter.id ? chapter.id : null
+      if (id && S.transient.sbPinnedChapterId === id) return
+      S.transient.sbPinnedChapterId = null
       S.transient.sbPaneOpen = !chapterHasDraft(chapter)
     }
 
-    /** 手动切换：记住用户的选择（钉住）；未手动切换时按正文有无自动决定。 */
+    /** 手动切换：只看当前章（钉住本章）；切到别的章后按「空章规划、有正文写作」自动决定。 */
     function setSbPaneOpen(open) {
       S.transient.sbPaneOpen = !!open
-      S.ui.sbPanePinned = !!open
-      saveUiPrefs()
+      S.transient.sbPinnedChapterId = S.ui.selectedChapterId || null
       refreshRegion('center')
     }
 
@@ -6730,7 +6728,7 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
       list.push(card)
       S.transient.sbCardId = card.id
       scheduleSave()
-      if (!S.transient.sbPaneOpen) { S.transient.sbPaneOpen = true; S.ui.sbPanePinned = true; saveUiPrefs() }
+      if (!S.transient.sbPaneOpen) { S.transient.sbPaneOpen = true; S.transient.sbPinnedChapterId = hit.node.id }
       refreshRegions(['center', 'materials'])
       setTimeout(() => {
         const el = rootEl && rootEl.querySelector(`[data-sb-card="${card.id}"] [data-sb-field="claim"]`)

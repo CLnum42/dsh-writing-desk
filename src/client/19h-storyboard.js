@@ -25,16 +25,16 @@
 
     /** 切入某章时决定段落板初始展开：手动钉住优先；否则空章节展开（规划），有正文收起（写作）。 */
     function syncSbPaneForChapter(chapter) {
-      const pinned = S.ui.sbPanePinned
-      if (pinned === true || pinned === false) { S.transient.sbPaneOpen = pinned; return }
+      const id = chapter && chapter.id ? chapter.id : null
+      if (id && S.transient.sbPinnedChapterId === id) return
+      S.transient.sbPinnedChapterId = null
       S.transient.sbPaneOpen = !chapterHasDraft(chapter)
     }
 
-    /** 手动切换：记住用户的选择（钉住）；未手动切换时按正文有无自动决定。 */
+    /** 手动切换：只看当前章（钉住本章）；切到别的章后按「空章规划、有正文写作」自动决定。 */
     function setSbPaneOpen(open) {
       S.transient.sbPaneOpen = !!open
-      S.ui.sbPanePinned = !!open
-      saveUiPrefs()
+      S.transient.sbPinnedChapterId = S.ui.selectedChapterId || null
       refreshRegion('center')
     }
 
@@ -94,7 +94,7 @@
       list.push(card)
       S.transient.sbCardId = card.id
       scheduleSave()
-      if (!S.transient.sbPaneOpen) { S.transient.sbPaneOpen = true; S.ui.sbPanePinned = true; saveUiPrefs() }
+      if (!S.transient.sbPaneOpen) { S.transient.sbPaneOpen = true; S.transient.sbPinnedChapterId = hit.node.id }
       refreshRegions(['center', 'materials'])
       setTimeout(() => {
         const el = rootEl && rootEl.querySelector(`[data-sb-card="${card.id}"] [data-sb-field="claim"]`)

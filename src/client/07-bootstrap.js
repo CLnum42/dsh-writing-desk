@@ -139,6 +139,7 @@
         S.transient.matPreview = null
         S.transient.peek = null
         S.transient.sbPaneOpen = false
+        S.transient.sbPinnedChapterId = null
         S.transient.sbBarOpen = true
         S.transient.sbCardId = null
         S.ui.matOpen = { note: true, file: true, ref: true }
