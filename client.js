@@ -371,6 +371,8 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
 .wd-sb-evchip .wd-iconbtn { width: 16px; height: 16px; }
 .wd-sb-addbtn { padding: 0 6px; height: 22px; font-size: 11px; gap: 3px; }
 .wd-sb-bar .wd-sb-card { margin-top: 2px; }
+.wd-sb-bar-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; color: var(--wd-text2); padding: 4px 2px 2px; line-height: 1.5; }
+.wd-sb-bar-empty .wd-btn { flex: none; }
 .wd-editor-wrap { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .wd-editor-empty { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--wd-text3); font-size: 13px; padding: 30px; text-align: center; }
 .wd-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 10px 14px 0; gap: 8px; }
@@ -6868,16 +6870,16 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
 
     function renderStoryboardBar(chapter) {
       const cards = storyboardOf(chapter)
-      if (!cards.length) return null
       const doneN = cards.filter(c => c.done).length
       const open = S.transient.sbBarOpen !== false
       const headBtn = h('button', {
         class: 'wd-sb-barhead', type: 'button', 'aria-expanded': String(open),
         title: open ? '收起段落板' : '展开段落板',
         onClick: () => { S.transient.sbBarOpen = !open; refreshRegion('center') },
-      }, ic(open ? 'down' : 'right', 12), h('span', { class: 'wd-sb-bartitle' }, '段落板'), h('span', { class: 'wd-faint' }, `${cards.length} 段 · 已写 ${doneN} 段`))
+      }, ic(open ? 'down' : 'right', 12), h('span', { class: 'wd-sb-bartitle' }, '段落板'),
+        h('span', { class: 'wd-faint' }, cards.length ? `${cards.length} 段 · 已写 ${doneN} 段` : '先定段，再写'))
 
-      const chips = open ? h('div', { class: 'wd-sb-chips' }, cards.map((c, i) => {
+      const chips = open && cards.length ? h('div', { class: 'wd-sb-chips' }, cards.map((c, i) => {
         const active = S.transient.sbCardId === c.id
         return h('button', {
           class: 'wd-sb-chip' + (c.done ? ' done' : '') + (active ? ' active' : ''),
@@ -6892,7 +6894,14 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
       })) : null
 
       const idx = cards.findIndex(c => c.id === S.transient.sbCardId)
-      const detail = open && idx >= 0 ? renderStoryboardCard(chapter, cards[idx], idx, cards.length) : null
+      const detail = open && idx >= 0
+        ? renderStoryboardCard(chapter, cards[idx], idx, cards.length)
+        : (open && !cards.length
+            ? h('div', { class: 'wd-sb-bar-empty' },
+                h('span', null, '这一节还没排段：每张卡是一段，写主旨、内容和材料。'),
+                h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => addStoryboardCard(chapter.id) }, ic('plus', 12), '新增第一段'),
+              )
+            : null)
       return h('div', { class: 'wd-sb-bar wd-sb-mobile' }, headBtn, chips, detail)
     }
 

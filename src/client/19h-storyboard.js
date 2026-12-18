@@ -261,16 +261,16 @@
 
     function renderStoryboardBar(chapter) {
       const cards = storyboardOf(chapter)
-      if (!cards.length) return null
       const doneN = cards.filter(c => c.done).length
       const open = S.transient.sbBarOpen !== false
       const headBtn = h('button', {
         class: 'wd-sb-barhead', type: 'button', 'aria-expanded': String(open),
         title: open ? '收起段落板' : '展开段落板',
         onClick: () => { S.transient.sbBarOpen = !open; refreshRegion('center') },
-      }, ic(open ? 'down' : 'right', 12), h('span', { class: 'wd-sb-bartitle' }, '段落板'), h('span', { class: 'wd-faint' }, `${cards.length} 段 · 已写 ${doneN} 段`))
+      }, ic(open ? 'down' : 'right', 12), h('span', { class: 'wd-sb-bartitle' }, '段落板'),
+        h('span', { class: 'wd-faint' }, cards.length ? `${cards.length} 段 · 已写 ${doneN} 段` : '先定段，再写'))
 
-      const chips = open ? h('div', { class: 'wd-sb-chips' }, cards.map((c, i) => {
+      const chips = open && cards.length ? h('div', { class: 'wd-sb-chips' }, cards.map((c, i) => {
         const active = S.transient.sbCardId === c.id
         return h('button', {
           class: 'wd-sb-chip' + (c.done ? ' done' : '') + (active ? ' active' : ''),
@@ -285,6 +285,13 @@
       })) : null
 
       const idx = cards.findIndex(c => c.id === S.transient.sbCardId)
-      const detail = open && idx >= 0 ? renderStoryboardCard(chapter, cards[idx], idx, cards.length) : null
+      const detail = open && idx >= 0
+        ? renderStoryboardCard(chapter, cards[idx], idx, cards.length)
+        : (open && !cards.length
+            ? h('div', { class: 'wd-sb-bar-empty' },
+                h('span', null, '这一节还没排段：每张卡是一段，写主旨、内容和材料。'),
+                h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => addStoryboardCard(chapter.id) }, ic('plus', 12), '新增第一段'),
+              )
+            : null)
       return h('div', { class: 'wd-sb-bar wd-sb-mobile' }, headBtn, chips, detail)
     }
