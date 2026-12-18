@@ -23,8 +23,7 @@
     /** 选区所在的正文编辑面（写作态才有；规划态或换了章节返回 null）。 */
     function selTextarea(sel) {
       if (!sel || !rootEl) return null
-      const ta = rootEl.querySelector('.wd-draft')
-      return ta && currentPaper.chapterId === sel.chapterId ? ta : null
+      return draftTextareaOf(sel.chapterId)
     }
 
     function selToolbarOk() {

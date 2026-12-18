@@ -45,9 +45,16 @@
       lib: () => buildLibraryInner(),
       outline: () => buildOutlineRegion(),
       materials: () => buildMaterialsBody(),
-      center: () => [renderRunBar(), renderEditorPane(), renderNotePeekDrawer()],
+      center: () => (S.ui.mode === 'body' ? renderBodyCenter() : [renderRunBar(), renderEditorPane(), renderNotePeekDrawer()]),
       history: () => renderVersionsTab(),
       dock: () => (S.ui.dockNote ? buildDockParts(S.data.notes.find(x => x.id === S.ui.dockNote)) : null),
+    }
+
+    /** 正文视图里的动态分区：body:<节点 id>（单节）与 body-checks（右栏全书检查）。 */
+    function regionBuilder(name) {
+      if (REGION_BUILDERS[name]) return REGION_BUILDERS[name]
+      if (typeof name === 'string' && name.startsWith('body')) return () => renderBodyRegion(name)
+      return null
     }
 
     /** 分区重绘前清掉指向旧节点的缓存（如 AI 预览的流式输出节点、引用选择器）。 */
@@ -62,7 +69,7 @@
     function refreshRegion(name, focusState) {
       if (!rootEl || disposed) return
       const host = rootEl.querySelector(`[data-region="${name}"]`)
-      const build = REGION_BUILDERS[name]
+      const build = regionBuilder(name)
       if (!host || !build) { render(); return }
       closeMenus()
       const ownFocus = focusState === undefined
@@ -94,7 +101,7 @@
     /** 依次就地重绘若干分区：只重绘当前存在的分区（宿主不在就跳过），一个都没有才整树 render()。 */
     function refreshRegions(names) {
       if (!rootEl || disposed) return
-      const present = names.filter(n => REGION_BUILDERS[n] && rootEl.querySelector(`[data-region="${n}"]`))
+      const present = names.filter(n => regionBuilder(n) && rootEl.querySelector(`[data-region="${n}"]`))
       if (!present.length) { render(); return }
       const focus = captureFocus()
       for (const n of present) refreshRegion(n, focus)

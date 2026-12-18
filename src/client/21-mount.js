@@ -78,6 +78,7 @@
         applyNarrowLayout()
         if (applyWidthBudget()) render()
         // 宽度变化会改变正文折行：镜像层（引用胶囊 / 段落槽标记）需要重新对齐
+        else if (S.ui.mode === 'body' && typeof refreshBodyMirrors === 'function') refreshBodyMirrors()
         else if (typeof scheduleMirrorRefresh === 'function') scheduleMirrorRefresh()
       }, 150)
     }

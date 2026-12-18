@@ -993,4 +993,40 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-pf-matcard { font-size: 11px; color: var(--wd-accent); white-space: nowrap; }
 .wd-root[data-narrow] .wd-planbar-legend { display: none; }
 .wd-root[data-narrow="2"] .wd-planbar-body { padding-left: 4px; padding-right: 4px; }
+
+/* —— ④ 正文：连续纸面（设计稿 §7） —— */
+.wd-body-main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.wd-body-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 0 120px; }
+.wd-body-paper { width: 100%; max-width: var(--wd-paper-max); margin: 0 auto; padding: 0 24px; }
+.wd-root[data-narrow] .wd-body-paper { padding: 0 18px; }
+.wd-body-sec { padding: 4px 0 16px; }
+.wd-body-h { display: flex; align-items: baseline; gap: 8px; margin: 20px 0 6px; font-family: var(--wd-font-body); font-weight: 600; color: var(--wd-text); line-height: 1.35; }
+.wd-body-sec:first-of-type .wd-body-h { margin-top: 6px; }
+h1.wd-body-h { font-size: 1.42em; }
+h2.wd-body-h { font-size: 1.2em; }
+h3.wd-body-h { font-size: 1.06em; }
+.wd-body-num { flex: none; color: var(--wd-text3); font-variant-numeric: tabular-nums; font-weight: 500; }
+.wd-body-title { min-width: 0; overflow-wrap: anywhere; }
+.wd-body-hmeta { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 400; color: var(--wd-text3); }
+.wd-body-lazy { display: flex; align-items: center; justify-content: center; color: var(--wd-text3); font-size: 12px; border: 1px dashed var(--wd-border-soft); border-radius: 8px; }
+.wd-body-write { max-width: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent; overflow: visible; min-height: 0; display: block; }
+.wd-body-write:focus-within { box-shadow: inset 0 0 0 1px var(--wd-accent-soft); border-radius: 8px; }
+.wd-body-write .wd-draft { display: block; overflow: hidden; resize: none; padding: 4px 8px; min-height: 132px; }
+.wd-body-write .wd-paper-mirror { padding: 4px 8px; }
+.wd-body-nav-body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 6px 14px; }
+.wd-body-nav-row { display: flex; align-items: center; gap: 6px; width: 100%; padding: 5px 8px; border: 0; background: transparent; border-radius: 7px; font: inherit; font-size: 12.5px; color: var(--wd-text2); text-align: left; cursor: pointer; }
+.wd-body-nav-row:hover { background: var(--wd-bg3); }
+.wd-body-nav-row.active { background: var(--wd-accent-soft); color: var(--wd-text); }
+.wd-body-nav-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-body-nav-w { flex: none; font-size: 11px; color: var(--wd-text3); font-variant-numeric: tabular-nums; }
+.wd-body-checks > .wd-pane-body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 10px 18px; display: flex; flex-direction: column; gap: 10px; }
+.wd-body-card { border: 1px solid var(--wd-border-soft); border-radius: 10px; padding: 9px 10px; background: var(--wd-bg); display: flex; flex-direction: column; gap: 6px; }
+.wd-body-card-h { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--wd-text2); }
+.wd-body-issues { display: flex; flex-direction: column; gap: 4px; }
+.wd-body-issue { font-size: 11.5px; line-height: 1.5; color: var(--wd-text2); overflow-wrap: anywhere; }
+.wd-body-stats { display: flex; flex-direction: column; gap: 1px; }
+.wd-body-stat-row { display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 6px; border: 0; background: transparent; border-radius: 6px; font: inherit; font-size: 12px; color: var(--wd-text2); text-align: left; cursor: pointer; }
+.wd-body-stat-row:hover { background: var(--wd-bg3); }
+.wd-body-stat-w { flex: none; font-size: 11px; color: var(--wd-text3); font-variant-numeric: tabular-nums; }
+.wd-body-stat-s { flex: none; min-width: 3.4em; text-align: right; font-size: 11px; }
 `

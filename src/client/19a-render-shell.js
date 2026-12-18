@@ -11,7 +11,7 @@
       if (!S.data.project) return
       try {
         localStorage.setItem(uiPrefsKey(S.data.project.id), JSON.stringify({
-          mode: S.ui.mode, libTab: S.ui.libTab, leftOpen: panePrefs.left, rightOpen: panePrefs.right, focusMode: S.ui.focusMode,
+          mode: S.ui.mode, libTab: S.ui.libTab, bodyPane: S.ui.bodyPane !== false, leftOpen: panePrefs.left, rightOpen: panePrefs.right, focusMode: S.ui.focusMode,
           nextStepDismissed: S.ui.nextStepDismissed === true,
           helperOpen: S.ui.helperOpen === true,
           planBarOpen: S.ui.planBarOpen !== false,
@@ -48,7 +48,8 @@
         try {
           const p = JSON.parse(localStorage.getItem(uiPrefsKey(S.data.project.id)) || 'null')
           if (p && typeof p === 'object') {
-            if (p.mode === 'library') S.ui.mode = 'library'
+            if (p.mode === 'library' || p.mode === 'body') S.ui.mode = p.mode
+            if (p.bodyPane === false) S.ui.bodyPane = false
             if (['notes', 'refs'].includes(p.libTab)) S.ui.libTab = p.libTab   // 旧偏好里的 'files' 落回「笔记」
             if (p.leftOpen === false) panePrefs.left = false
             if (p.rightOpen === false) panePrefs.right = false
@@ -90,6 +91,13 @@
       S.transient.peek = null
       // 离开资料库前把右栏未保存的笔记草稿存掉（失败会 toast，草稿仍留在内存里，切回来还在）
       if (S.ui.mode === 'library') flushLibDetailNote()
+      // 进出正文视图：换一套三栏，浮层与预览都按新视图重算
+      if (mode === 'body' || S.ui.mode === 'body') {
+        S.transient.sel = null
+        S.transient.preview = null
+        closeCitePicker()
+        closeSelToolbar()
+      }
       S.ui.mode = mode
       saveUiPrefs()
       render()
@@ -234,6 +242,7 @@
         ? h('div', { class: 'wd-seg', role: 'tablist', title: '写作 / 资料库' },
             h('button', { class: 'wd-seg-btn' + (S.ui.mode === 'write' ? ' on' : ''), role: 'tab', 'aria-selected': String(S.ui.mode === 'write'), onClick: () => setMode('write') }, ic('pen', 13), '写作'),
             h('button', { class: 'wd-seg-btn' + (S.ui.mode === 'library' ? ' on' : ''), role: 'tab', 'aria-selected': String(S.ui.mode === 'library'), onClick: () => setMode('library') }, ic('book', 13), '资料库'),
+            h('button', { class: 'wd-seg-btn' + (S.ui.mode === 'body' ? ' on' : ''), role: 'tab', 'aria-selected': String(S.ui.mode === 'body'), title: '正文：各节草稿按大纲顺序连成一张连续纸面', onClick: () => setMode('body') }, ic('rows', 13), '正文'),
           )
         : null
 
@@ -297,12 +306,13 @@
       toast(next === 'serif' ? '正文字体：宋体' : '正文字体：黑体')
     }
 
-    function renderRail(side) {
+    function renderRail(side, label) {
+      const txt = label || (side === 'left' ? '大纲' : '材料')
       return h('button', {
         class: 'wd-rail',
-        title: side === 'left' ? '展开章节大纲' : '展开本节资料板',
+        title: '展开' + (side === 'left' ? '章节大纲' : (label ? '全书检查' : '本节资料板')),
         onClick: () => togglePane(side),
-      }, side === 'left' ? '大纲' : '材料')
+      }, txt)
     }
 
     /** The single most useful next action for the current project state. */
@@ -353,6 +363,7 @@
       if (S.ui.mode === 'library') {
         return h('div', { class: 'wd-ws lib' }, renderLibrary(), renderHistoryDrawer())
       }
+      if (S.ui.mode === 'body') return renderBodyWorkspace()
       const showLeft = S.ui.leftOpen && !S.ui.focusMode
       const showRight = S.ui.rightOpen && !S.ui.focusMode
       return h('div', { class: 'wd-ws' + (S.ui.focusMode ? ' focus' : '') },

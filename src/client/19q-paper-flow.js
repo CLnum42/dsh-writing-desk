@@ -133,15 +133,30 @@
       return idx
     }
 
-    /** 正文编辑面（整章一个 textarea，永远在场；计划条只是它上方的一条）。 */
+    /**
+     * 正文编辑面：写作页只有一章一个 textarea；正文连续视图里每节一个（设计稿 §7）。
+     * 每个编辑面都带 data-chapter-id，按 id 精确取；取不到再退回第一个（兼容只挂了一个编辑面的旧场景）。
+     */
+    function draftTextareaOf(chapterId) {
+      if (!rootEl || !chapterId) return null
+      return rootEl.querySelector(`.wd-draft[data-chapter-id="${chapterId}"]`)
+    }
+
+    /** 这一节的编辑面是否挂着（正文视图里离开视口会卸载）。 */
+    function paperMounted(chapterId) {
+      return !!draftTextareaOf(chapterId)
+    }
+
+    /** 当前正文编辑面：优先「当前选中章节」那一个，否则任意一个。 */
     function draftTextarea() {
-      return rootEl ? rootEl.querySelector('.wd-draft') : null
+      if (!rootEl) return null
+      return draftTextareaOf(S.ui.selectedChapterId) || rootEl.querySelector('.wd-draft')
     }
 
     /** 光标在正文里的全局偏移：正文聚焦时取实时位置，否则用上次记下的位置；都没有返回 null。 */
     function caretOffset(chapter) {
-      const ta = draftTextarea()
-      if (ta && document.activeElement === ta && currentPaper.chapterId === chapter.id) return ta.selectionStart
+      const ta = draftTextareaOf(chapter.id)
+      if (ta && document.activeElement === ta) return ta.selectionStart
       if (S.transient.caret && S.transient.caret.chapterId === chapter.id) {
         return Math.min(S.transient.caret.start, String(chapter.draft || '').length)
       }
@@ -167,14 +182,14 @@
     /* —— 正文编辑面助手 —— */
 
     /** 正文在 textarea 之外被改了（插入材料 / AI 应用）：把值同步回编辑面与镜像层。 */
-    function syncDraftTextarea() {
-      const ta = draftTextarea()
+    function syncDraftTextarea(chapterId) {
+      const chapter = chapterId ? (findChapter(S.data.outline || [], chapterId) || {}).node : selectedChapterNode()
+      if (!chapter) return
+      const ta = draftTextareaOf(chapter.id)
       if (!ta) return
-      const chapter = selectedChapterNode()
-      if (!chapter || currentPaper.chapterId !== chapter.id) return
       const cur = String(chapter.draft || '')
       if (ta.value !== cur) ta.value = cur
-      refreshPaperMirror()
+      refreshPaperMirror(chapter.id)
     }
 
     /** 把光标放到正文的某个全局位置并滚进可视区。 */
@@ -183,7 +198,7 @@
       const p = Math.max(0, Math.min(cur.length, Number(pos) || 0))
       S.transient.caret = { chapterId: chapter.id, start: p, end: p }
       S.transient.sel = null
-      const ta = draftTextarea()
+      const ta = draftTextareaOf(chapter.id)
       if (!ta) return p
       try {
         ta.focus()
@@ -201,9 +216,9 @@
     /** 把一段文本插到正文当前光标处（不在正文聚焦时用上次记下的光标，否则追加到末尾）。 */
     function insertDraftText(chapter, text) {
       const cur = String(chapter.draft || '')
-      const ta = draftTextarea()
+      const ta = draftTextareaOf(chapter.id)
       let pos
-      if (ta && document.activeElement === ta && currentPaper.chapterId === chapter.id) pos = ta.selectionStart
+      if (ta && document.activeElement === ta) pos = ta.selectionStart
       else if (S.transient.caret && S.transient.caret.chapterId === chapter.id) pos = Math.min(S.transient.caret.start, cur.length)
       else pos = cur.length
       const caret = pos + String(text || '').length
@@ -294,7 +309,9 @@
         'aria-label': '本章正文',
         'data-focus-key': 'draft',
         'data-scroll-key': 'draft:' + chapter.id,
+        dataset: { chapterId: chapter.id },
       })
+      mirror.dataset.chapterId = chapter.id
       ta.value = String(chapter.draft || '')
       buildPaperMirror(mirror, ta.value)
 
@@ -311,7 +328,7 @@
         chapter.draft = ta.value
         scheduleSave()
         refreshDraftMeta()
-        scheduleMirrorRefresh()
+        scheduleMirrorRefresh(chapter.id)
         track()
         updateCitePicker(ta)
         // 写作态不重绘中栏，所以「这一节还是空的」那排提示要自己跟上：一旦开始写就收起，清空再回来

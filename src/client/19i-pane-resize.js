@@ -124,7 +124,7 @@
      * 纸面预算判定。返回是否改动了布局（调用方据此重绘）。
      */
     function applyWidthBudget() {
-      if (!rootEl || disposed || !S.data.project || S.ui.mode !== 'write') { budgetKey = ''; return false }
+      if (!rootEl || disposed || !S.data.project || (S.ui.mode !== 'write' && S.ui.mode !== 'body')) { budgetKey = ''; return false }
       const W = rootEl.clientWidth || 0
       if (!W) return false
       const key = [W, S.ui.outlineWidth, S.ui.rightWidth, paperFloor(), S.ui.focusMode ? 1 : 0, S.ui.selectedChapterId || ''].join('|')

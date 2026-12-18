@@ -59,6 +59,7 @@
         refsShowAll: false,       // 材料区「可引文献」是否已展开全部（默认只列前 10 条）
         bodyFont: 'sans',         // 正文字体偏好：'sans'（黑体，默认）| 'serif'（宋体）
         planBarOpen: true,        // 纸面「本节计划」计划条是否展开（正文永远在场，计划是它上方的一条）；按项目记住
+        bodyPane: true,            // 正文视图右栏「全书检查」是否展开（按项目记住）
       },
       transient: {
         ready: false,
@@ -77,6 +78,7 @@
         dragChapterId: null,      // 大纲拖拽中的章节 id
         preview: null,            // AI 结果预览
         insightPreview: null,     // 「生成核心观点」预览弹窗：{ chapterId, items: [{ claim, noteIds, reason, on }] }（确认前不落盘）
+        bodyFocusId: null,        // 正文视图里当前聚焦的那一节（与 selectedChapterId 同步，渲染时用）
         previewH: 0.38,           // 预览底部面板高度（占编辑区比例，0.2–0.6）
         previewMin: false,        // 预览是否折叠成一行状态条
         sel: null,                // 正文选区

@@ -50,31 +50,37 @@
       if (mirror) mirror.scrollTop = ta.scrollTop
     }
 
-    /** 按当前正文重建一次镜像层（重绘后、窗口变宽后、AI 应用后）。 */
-    function refreshPaperMirror() {
+    /**
+     * 按当前正文重建一次镜像层（重绘后、窗口变宽后、AI 应用后）。
+     * chapterId 省略时取当前选中章节；正文连续视图里每节有自己的 textarea + 镜像层，必须按 id 配对。
+     */
+    function refreshPaperMirror(chapterId) {
       if (!rootEl) return
-      const ta = rootEl.querySelector('.wd-draft')
-      const mirror = rootEl.querySelector('.wd-paper-mirror')
+      const id = chapterId || S.ui.selectedChapterId
+      const ta = (id && rootEl.querySelector(`.wd-draft[data-chapter-id="${id}"]`)) || rootEl.querySelector('.wd-draft')
+      const mirror = (id && rootEl.querySelector(`.wd-paper-mirror[data-chapter-id="${id}"]`)) || rootEl.querySelector('.wd-paper-mirror')
       if (!ta || !mirror) return
       buildPaperMirror(mirror, ta.value)
       mirror.scrollTop = ta.scrollTop
     }
 
-    let mirrorTimer = null
+    const mirrorTimers = new Map()
 
-    /** 输入时防抖重建镜像层（长章节不必每键重排一次装饰层）。 */
-    function scheduleMirrorRefresh() {
-      if (mirrorTimer) clearTimeout(mirrorTimer)
-      mirrorTimer = setTimeout(() => { mirrorTimer = null; refreshPaperMirror() }, 120)
+    /** 输入时防抖重建镜像层（长章节不必每键重排一次装饰层）；每节各自计时，互不吞掉。 */
+    function scheduleMirrorRefresh(chapterId) {
+      const key = chapterId || '__current__'
+      const prev = mirrorTimers.get(key)
+      if (prev) clearTimeout(prev)
+      mirrorTimers.set(key, setTimeout(() => { mirrorTimers.delete(key); refreshPaperMirror(chapterId) }, 120))
     }
 
     /** 从计划条目 / 大纲跳到正文某一块时高亮 1.5s，并把这一块滚进可视区。 */
     let mirrorHlTimer = null
 
     function highlightDraftParagraph(chapter, idx) {
-      if (!rootEl) return
-      const mirror = rootEl.querySelector('.wd-paper-mirror')
-      const ta = rootEl.querySelector('.wd-draft')
+      if (!rootEl || !chapter) return
+      const mirror = rootEl.querySelector(`.wd-paper-mirror[data-chapter-id="${chapter.id}"]`) || rootEl.querySelector('.wd-paper-mirror')
+      const ta = rootEl.querySelector(`.wd-draft[data-chapter-id="${chapter.id}"]`) || rootEl.querySelector('.wd-draft')
       const el = mirror ? mirror.querySelector(`.wd-bd-para[data-block-idx="${idx}"]`) : null
       if (!el) return
       mirror.querySelectorAll('.wd-bd-para.hl').forEach(x => x.classList.remove('hl'))

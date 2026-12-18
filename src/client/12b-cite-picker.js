@@ -85,7 +85,8 @@
 
     /** Re-evaluate the unclosed [[ token before the caret: open, update or close the picker. */
     function updateCitePicker(ta) {
-      const chapterId = S.ui.selectedChapterId
+      // 正文连续视图里每节一个编辑面：优先认这个编辑面自己的章节，其次才是当前选中章节
+      const chapterId = (ta && ta.dataset && ta.dataset.chapterId) || S.ui.selectedChapterId
       if (!ta || !chapterId || !S.data.project) { closeCitePicker(); return }
       if (ta.selectionStart !== ta.selectionEnd) { closeCitePicker(); return }
       const pos = ta.selectionStart
@@ -126,7 +127,7 @@
       ta.setSelectionRange(caret, caret)
       S.transient.caret = { chapterId: p.chapterId, start: caret, end: caret }
       refreshDraftMeta()
-      refreshPaperMirror()
+      refreshPaperMirror(p.chapterId)
     }
 
     /** Keyboard handling while the picker is open; returns true when the key was consumed. */
@@ -156,8 +157,8 @@
       if (!S.data.project) return
       const chapterId = S.ui.selectedChapterId
       const hit = chapterId ? findChapter(S.data.outline, chapterId) : null
-      const ta = typeof draftTextarea === 'function' ? draftTextarea() : null
-      if (!ta || !hit || currentPaper.chapterId !== chapterId) { toast('先在大纲选择一个章节，并切到纸面的「写作」态', 'warn'); return }
+      const ta = typeof draftTextareaOf === 'function' ? draftTextareaOf(chapterId) : null
+      if (!ta || !hit) { toast('先在大纲选择一个章节，并把光标放到这一节的正文里', 'warn'); return }
       const start = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length
       const end = typeof ta.selectionEnd === 'number' ? ta.selectionEnd : start
       const next = ta.value.slice(0, start) + '[[' + ta.value.slice(end)
@@ -170,7 +171,7 @@
       S.transient.caret = { chapterId, start: caret, end: caret }
       S.transient.sel = null
       refreshDraftMeta()
-      refreshPaperMirror()
+      refreshPaperMirror(chapterId)
       updateReviseBtn()
       updateCitePicker(ta)
     }

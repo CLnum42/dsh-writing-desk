@@ -7,6 +7,7 @@
     }
 
     function refreshDraftMeta() {
+      if (S.ui.mode === 'body') { refreshBodyMeta(); return }
       const hit = currentDraftRoot()
       if (!hit) return
       const words = countWords(hit.node.draft)

@@ -1311,6 +1311,42 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-pf-matcard { font-size: 11px; color: var(--wd-accent); white-space: nowrap; }
 .wd-root[data-narrow] .wd-planbar-legend { display: none; }
 .wd-root[data-narrow="2"] .wd-planbar-body { padding-left: 4px; padding-right: 4px; }
+
+/* —— ④ 正文：连续纸面（设计稿 §7） —— */
+.wd-body-main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.wd-body-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 0 120px; }
+.wd-body-paper { width: 100%; max-width: var(--wd-paper-max); margin: 0 auto; padding: 0 24px; }
+.wd-root[data-narrow] .wd-body-paper { padding: 0 18px; }
+.wd-body-sec { padding: 4px 0 16px; }
+.wd-body-h { display: flex; align-items: baseline; gap: 8px; margin: 20px 0 6px; font-family: var(--wd-font-body); font-weight: 600; color: var(--wd-text); line-height: 1.35; }
+.wd-body-sec:first-of-type .wd-body-h { margin-top: 6px; }
+h1.wd-body-h { font-size: 1.42em; }
+h2.wd-body-h { font-size: 1.2em; }
+h3.wd-body-h { font-size: 1.06em; }
+.wd-body-num { flex: none; color: var(--wd-text3); font-variant-numeric: tabular-nums; font-weight: 500; }
+.wd-body-title { min-width: 0; overflow-wrap: anywhere; }
+.wd-body-hmeta { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 400; color: var(--wd-text3); }
+.wd-body-lazy { display: flex; align-items: center; justify-content: center; color: var(--wd-text3); font-size: 12px; border: 1px dashed var(--wd-border-soft); border-radius: 8px; }
+.wd-body-write { max-width: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent; overflow: visible; min-height: 0; display: block; }
+.wd-body-write:focus-within { box-shadow: inset 0 0 0 1px var(--wd-accent-soft); border-radius: 8px; }
+.wd-body-write .wd-draft { display: block; overflow: hidden; resize: none; padding: 4px 8px; min-height: 132px; }
+.wd-body-write .wd-paper-mirror { padding: 4px 8px; }
+.wd-body-nav-body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 6px 14px; }
+.wd-body-nav-row { display: flex; align-items: center; gap: 6px; width: 100%; padding: 5px 8px; border: 0; background: transparent; border-radius: 7px; font: inherit; font-size: 12.5px; color: var(--wd-text2); text-align: left; cursor: pointer; }
+.wd-body-nav-row:hover { background: var(--wd-bg3); }
+.wd-body-nav-row.active { background: var(--wd-accent-soft); color: var(--wd-text); }
+.wd-body-nav-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-body-nav-w { flex: none; font-size: 11px; color: var(--wd-text3); font-variant-numeric: tabular-nums; }
+.wd-body-checks > .wd-pane-body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 10px 18px; display: flex; flex-direction: column; gap: 10px; }
+.wd-body-card { border: 1px solid var(--wd-border-soft); border-radius: 10px; padding: 9px 10px; background: var(--wd-bg); display: flex; flex-direction: column; gap: 6px; }
+.wd-body-card-h { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--wd-text2); }
+.wd-body-issues { display: flex; flex-direction: column; gap: 4px; }
+.wd-body-issue { font-size: 11.5px; line-height: 1.5; color: var(--wd-text2); overflow-wrap: anywhere; }
+.wd-body-stats { display: flex; flex-direction: column; gap: 1px; }
+.wd-body-stat-row { display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 6px; border: 0; background: transparent; border-radius: 6px; font: inherit; font-size: 12px; color: var(--wd-text2); text-align: left; cursor: pointer; }
+.wd-body-stat-row:hover { background: var(--wd-bg3); }
+.wd-body-stat-w { flex: none; font-size: 11px; color: var(--wd-text3); font-variant-numeric: tabular-nums; }
+.wd-body-stat-s { flex: none; min-width: 3.4em; text-align: right; font-size: 11px; }
 `
 
     /* ───────────────────────── DOM 工具 ───────────────────────── */
@@ -1573,6 +1609,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         refsShowAll: false,       // 材料区「可引文献」是否已展开全部（默认只列前 10 条）
         bodyFont: 'sans',         // 正文字体偏好：'sans'（黑体，默认）| 'serif'（宋体）
         planBarOpen: true,        // 纸面「本节计划」计划条是否展开（正文永远在场，计划是它上方的一条）；按项目记住
+        bodyPane: true,            // 正文视图右栏「全书检查」是否展开（按项目记住）
       },
       transient: {
         ready: false,
@@ -1591,6 +1628,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         dragChapterId: null,      // 大纲拖拽中的章节 id
         preview: null,            // AI 结果预览
         insightPreview: null,     // 「生成核心观点」预览弹窗：{ chapterId, items: [{ claim, noteIds, reason, on }] }（确认前不落盘）
+        bodyFocusId: null,        // 正文视图里当前聚焦的那一节（与 selectedChapterId 同步，渲染时用）
         previewH: 0.38,           // 预览底部面板高度（占编辑区比例，0.2–0.6）
         previewMin: false,        // 预览是否折叠成一行状态条
         sel: null,                // 正文选区
@@ -3441,7 +3479,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 
     /** Re-evaluate the unclosed [[ token before the caret: open, update or close the picker. */
     function updateCitePicker(ta) {
-      const chapterId = S.ui.selectedChapterId
+      // 正文连续视图里每节一个编辑面：优先认这个编辑面自己的章节，其次才是当前选中章节
+      const chapterId = (ta && ta.dataset && ta.dataset.chapterId) || S.ui.selectedChapterId
       if (!ta || !chapterId || !S.data.project) { closeCitePicker(); return }
       if (ta.selectionStart !== ta.selectionEnd) { closeCitePicker(); return }
       const pos = ta.selectionStart
@@ -3482,7 +3521,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       ta.setSelectionRange(caret, caret)
       S.transient.caret = { chapterId: p.chapterId, start: caret, end: caret }
       refreshDraftMeta()
-      refreshPaperMirror()
+      refreshPaperMirror(p.chapterId)
     }
 
     /** Keyboard handling while the picker is open; returns true when the key was consumed. */
@@ -3512,8 +3551,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       if (!S.data.project) return
       const chapterId = S.ui.selectedChapterId
       const hit = chapterId ? findChapter(S.data.outline, chapterId) : null
-      const ta = typeof draftTextarea === 'function' ? draftTextarea() : null
-      if (!ta || !hit || currentPaper.chapterId !== chapterId) { toast('先在大纲选择一个章节，并切到纸面的「写作」态', 'warn'); return }
+      const ta = typeof draftTextareaOf === 'function' ? draftTextareaOf(chapterId) : null
+      if (!ta || !hit) { toast('先在大纲选择一个章节，并把光标放到这一节的正文里', 'warn'); return }
       const start = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length
       const end = typeof ta.selectionEnd === 'number' ? ta.selectionEnd : start
       const next = ta.value.slice(0, start) + '[[' + ta.value.slice(end)
@@ -3526,7 +3565,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       S.transient.caret = { chapterId, start: caret, end: caret }
       S.transient.sel = null
       refreshDraftMeta()
-      refreshPaperMirror()
+      refreshPaperMirror(chapterId)
       updateReviseBtn()
       updateCitePicker(ta)
     }
@@ -5496,7 +5535,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       if (!S.data.project) return
       try {
         localStorage.setItem(uiPrefsKey(S.data.project.id), JSON.stringify({
-          mode: S.ui.mode, libTab: S.ui.libTab, leftOpen: panePrefs.left, rightOpen: panePrefs.right, focusMode: S.ui.focusMode,
+          mode: S.ui.mode, libTab: S.ui.libTab, bodyPane: S.ui.bodyPane !== false, leftOpen: panePrefs.left, rightOpen: panePrefs.right, focusMode: S.ui.focusMode,
           nextStepDismissed: S.ui.nextStepDismissed === true,
           helperOpen: S.ui.helperOpen === true,
           planBarOpen: S.ui.planBarOpen !== false,
@@ -5533,7 +5572,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         try {
           const p = JSON.parse(localStorage.getItem(uiPrefsKey(S.data.project.id)) || 'null')
           if (p && typeof p === 'object') {
-            if (p.mode === 'library') S.ui.mode = 'library'
+            if (p.mode === 'library' || p.mode === 'body') S.ui.mode = p.mode
+            if (p.bodyPane === false) S.ui.bodyPane = false
             if (['notes', 'refs'].includes(p.libTab)) S.ui.libTab = p.libTab   // 旧偏好里的 'files' 落回「笔记」
             if (p.leftOpen === false) panePrefs.left = false
             if (p.rightOpen === false) panePrefs.right = false
@@ -5575,6 +5615,13 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       S.transient.peek = null
       // 离开资料库前把右栏未保存的笔记草稿存掉（失败会 toast，草稿仍留在内存里，切回来还在）
       if (S.ui.mode === 'library') flushLibDetailNote()
+      // 进出正文视图：换一套三栏，浮层与预览都按新视图重算
+      if (mode === 'body' || S.ui.mode === 'body') {
+        S.transient.sel = null
+        S.transient.preview = null
+        closeCitePicker()
+        closeSelToolbar()
+      }
       S.ui.mode = mode
       saveUiPrefs()
       render()
@@ -5719,6 +5766,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         ? h('div', { class: 'wd-seg', role: 'tablist', title: '写作 / 资料库' },
             h('button', { class: 'wd-seg-btn' + (S.ui.mode === 'write' ? ' on' : ''), role: 'tab', 'aria-selected': String(S.ui.mode === 'write'), onClick: () => setMode('write') }, ic('pen', 13), '写作'),
             h('button', { class: 'wd-seg-btn' + (S.ui.mode === 'library' ? ' on' : ''), role: 'tab', 'aria-selected': String(S.ui.mode === 'library'), onClick: () => setMode('library') }, ic('book', 13), '资料库'),
+            h('button', { class: 'wd-seg-btn' + (S.ui.mode === 'body' ? ' on' : ''), role: 'tab', 'aria-selected': String(S.ui.mode === 'body'), title: '正文：各节草稿按大纲顺序连成一张连续纸面', onClick: () => setMode('body') }, ic('rows', 13), '正文'),
           )
         : null
 
@@ -5782,12 +5830,13 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       toast(next === 'serif' ? '正文字体：宋体' : '正文字体：黑体')
     }
 
-    function renderRail(side) {
+    function renderRail(side, label) {
+      const txt = label || (side === 'left' ? '大纲' : '材料')
       return h('button', {
         class: 'wd-rail',
-        title: side === 'left' ? '展开章节大纲' : '展开本节资料板',
+        title: '展开' + (side === 'left' ? '章节大纲' : (label ? '全书检查' : '本节资料板')),
         onClick: () => togglePane(side),
-      }, side === 'left' ? '大纲' : '材料')
+      }, txt)
     }
 
     /** The single most useful next action for the current project state. */
@@ -5838,6 +5887,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       if (S.ui.mode === 'library') {
         return h('div', { class: 'wd-ws lib' }, renderLibrary(), renderHistoryDrawer())
       }
+      if (S.ui.mode === 'body') return renderBodyWorkspace()
       const showLeft = S.ui.leftOpen && !S.ui.focusMode
       const showRight = S.ui.rightOpen && !S.ui.focusMode
       return h('div', { class: 'wd-ws' + (S.ui.focusMode ? ' focus' : '') },
@@ -6102,6 +6152,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
     }
 
     function refreshDraftMeta() {
+      if (S.ui.mode === 'body') { refreshBodyMeta(); return }
       const hit = currentDraftRoot()
       if (!hit) return
       const words = countWords(hit.node.draft)
@@ -8469,7 +8520,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
      * 纸面预算判定。返回是否改动了布局（调用方据此重绘）。
      */
     function applyWidthBudget() {
-      if (!rootEl || disposed || !S.data.project || S.ui.mode !== 'write') { budgetKey = ''; return false }
+      if (!rootEl || disposed || !S.data.project || (S.ui.mode !== 'write' && S.ui.mode !== 'body')) { budgetKey = ''; return false }
       const W = rootEl.clientWidth || 0
       if (!W) return false
       const key = [W, S.ui.outlineWidth, S.ui.rightWidth, paperFloor(), S.ui.focusMode ? 1 : 0, S.ui.selectedChapterId || ''].join('|')
@@ -8568,8 +8619,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
     /** 选区所在的正文编辑面（写作态才有；规划态或换了章节返回 null）。 */
     function selTextarea(sel) {
       if (!sel || !rootEl) return null
-      const ta = rootEl.querySelector('.wd-draft')
-      return ta && currentPaper.chapterId === sel.chapterId ? ta : null
+      return draftTextareaOf(sel.chapterId)
     }
 
     function selToolbarOk() {
@@ -8843,31 +8893,37 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       if (mirror) mirror.scrollTop = ta.scrollTop
     }
 
-    /** 按当前正文重建一次镜像层（重绘后、窗口变宽后、AI 应用后）。 */
-    function refreshPaperMirror() {
+    /**
+     * 按当前正文重建一次镜像层（重绘后、窗口变宽后、AI 应用后）。
+     * chapterId 省略时取当前选中章节；正文连续视图里每节有自己的 textarea + 镜像层，必须按 id 配对。
+     */
+    function refreshPaperMirror(chapterId) {
       if (!rootEl) return
-      const ta = rootEl.querySelector('.wd-draft')
-      const mirror = rootEl.querySelector('.wd-paper-mirror')
+      const id = chapterId || S.ui.selectedChapterId
+      const ta = (id && rootEl.querySelector(`.wd-draft[data-chapter-id="${id}"]`)) || rootEl.querySelector('.wd-draft')
+      const mirror = (id && rootEl.querySelector(`.wd-paper-mirror[data-chapter-id="${id}"]`)) || rootEl.querySelector('.wd-paper-mirror')
       if (!ta || !mirror) return
       buildPaperMirror(mirror, ta.value)
       mirror.scrollTop = ta.scrollTop
     }
 
-    let mirrorTimer = null
+    const mirrorTimers = new Map()
 
-    /** 输入时防抖重建镜像层（长章节不必每键重排一次装饰层）。 */
-    function scheduleMirrorRefresh() {
-      if (mirrorTimer) clearTimeout(mirrorTimer)
-      mirrorTimer = setTimeout(() => { mirrorTimer = null; refreshPaperMirror() }, 120)
+    /** 输入时防抖重建镜像层（长章节不必每键重排一次装饰层）；每节各自计时，互不吞掉。 */
+    function scheduleMirrorRefresh(chapterId) {
+      const key = chapterId || '__current__'
+      const prev = mirrorTimers.get(key)
+      if (prev) clearTimeout(prev)
+      mirrorTimers.set(key, setTimeout(() => { mirrorTimers.delete(key); refreshPaperMirror(chapterId) }, 120))
     }
 
     /** 从计划条目 / 大纲跳到正文某一块时高亮 1.5s，并把这一块滚进可视区。 */
     let mirrorHlTimer = null
 
     function highlightDraftParagraph(chapter, idx) {
-      if (!rootEl) return
-      const mirror = rootEl.querySelector('.wd-paper-mirror')
-      const ta = rootEl.querySelector('.wd-draft')
+      if (!rootEl || !chapter) return
+      const mirror = rootEl.querySelector(`.wd-paper-mirror[data-chapter-id="${chapter.id}"]`) || rootEl.querySelector('.wd-paper-mirror')
+      const ta = rootEl.querySelector(`.wd-draft[data-chapter-id="${chapter.id}"]`) || rootEl.querySelector('.wd-draft')
       const el = mirror ? mirror.querySelector(`.wd-bd-para[data-block-idx="${idx}"]`) : null
       if (!el) return
       mirror.querySelectorAll('.wd-bd-para.hl').forEach(x => x.classList.remove('hl'))
@@ -11212,15 +11268,30 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       return idx
     }
 
-    /** 正文编辑面（整章一个 textarea，永远在场；计划条只是它上方的一条）。 */
+    /**
+     * 正文编辑面：写作页只有一章一个 textarea；正文连续视图里每节一个（设计稿 §7）。
+     * 每个编辑面都带 data-chapter-id，按 id 精确取；取不到再退回第一个（兼容只挂了一个编辑面的旧场景）。
+     */
+    function draftTextareaOf(chapterId) {
+      if (!rootEl || !chapterId) return null
+      return rootEl.querySelector(`.wd-draft[data-chapter-id="${chapterId}"]`)
+    }
+
+    /** 这一节的编辑面是否挂着（正文视图里离开视口会卸载）。 */
+    function paperMounted(chapterId) {
+      return !!draftTextareaOf(chapterId)
+    }
+
+    /** 当前正文编辑面：优先「当前选中章节」那一个，否则任意一个。 */
     function draftTextarea() {
-      return rootEl ? rootEl.querySelector('.wd-draft') : null
+      if (!rootEl) return null
+      return draftTextareaOf(S.ui.selectedChapterId) || rootEl.querySelector('.wd-draft')
     }
 
     /** 光标在正文里的全局偏移：正文聚焦时取实时位置，否则用上次记下的位置；都没有返回 null。 */
     function caretOffset(chapter) {
-      const ta = draftTextarea()
-      if (ta && document.activeElement === ta && currentPaper.chapterId === chapter.id) return ta.selectionStart
+      const ta = draftTextareaOf(chapter.id)
+      if (ta && document.activeElement === ta) return ta.selectionStart
       if (S.transient.caret && S.transient.caret.chapterId === chapter.id) {
         return Math.min(S.transient.caret.start, String(chapter.draft || '').length)
       }
@@ -11246,14 +11317,14 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
     /* —— 正文编辑面助手 —— */
 
     /** 正文在 textarea 之外被改了（插入材料 / AI 应用）：把值同步回编辑面与镜像层。 */
-    function syncDraftTextarea() {
-      const ta = draftTextarea()
+    function syncDraftTextarea(chapterId) {
+      const chapter = chapterId ? (findChapter(S.data.outline || [], chapterId) || {}).node : selectedChapterNode()
+      if (!chapter) return
+      const ta = draftTextareaOf(chapter.id)
       if (!ta) return
-      const chapter = selectedChapterNode()
-      if (!chapter || currentPaper.chapterId !== chapter.id) return
       const cur = String(chapter.draft || '')
       if (ta.value !== cur) ta.value = cur
-      refreshPaperMirror()
+      refreshPaperMirror(chapter.id)
     }
 
     /** 把光标放到正文的某个全局位置并滚进可视区。 */
@@ -11262,7 +11333,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       const p = Math.max(0, Math.min(cur.length, Number(pos) || 0))
       S.transient.caret = { chapterId: chapter.id, start: p, end: p }
       S.transient.sel = null
-      const ta = draftTextarea()
+      const ta = draftTextareaOf(chapter.id)
       if (!ta) return p
       try {
         ta.focus()
@@ -11280,9 +11351,9 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
     /** 把一段文本插到正文当前光标处（不在正文聚焦时用上次记下的光标，否则追加到末尾）。 */
     function insertDraftText(chapter, text) {
       const cur = String(chapter.draft || '')
-      const ta = draftTextarea()
+      const ta = draftTextareaOf(chapter.id)
       let pos
-      if (ta && document.activeElement === ta && currentPaper.chapterId === chapter.id) pos = ta.selectionStart
+      if (ta && document.activeElement === ta) pos = ta.selectionStart
       else if (S.transient.caret && S.transient.caret.chapterId === chapter.id) pos = Math.min(S.transient.caret.start, cur.length)
       else pos = cur.length
       const caret = pos + String(text || '').length
@@ -11373,7 +11444,9 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         'aria-label': '本章正文',
         'data-focus-key': 'draft',
         'data-scroll-key': 'draft:' + chapter.id,
+        dataset: { chapterId: chapter.id },
       })
+      mirror.dataset.chapterId = chapter.id
       ta.value = String(chapter.draft || '')
       buildPaperMirror(mirror, ta.value)
 
@@ -11390,7 +11463,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         chapter.draft = ta.value
         scheduleSave()
         refreshDraftMeta()
-        scheduleMirrorRefresh()
+        scheduleMirrorRefresh(chapter.id)
         track()
         updateCitePicker(ta)
         // 写作态不重绘中栏，所以「这一节还是空的」那排提示要自己跟上：一旦开始写就收起，清空再回来
@@ -11650,6 +11723,394 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       return row
     }
 
+    /* ───────────────────────── ④ 正文：连续纸面（设计稿 §7） ─────────────────────────
+     *
+     * 草稿与正文是同一份文本的两种视图：这里不改数据模型，只换呈现——按大纲顺序把每一节的
+     * draft 竖排在一张连续纸面上，标题由大纲渲染（只读），正文仍是「每节一个自己的编辑面」
+     * （撤销 / 选择 / 查找都不跨节）。离开视口的节卸载编辑面、只留高度占位，滚回来再挂上。
+     */
+
+    /** 视口上下各留这么远：离开这个范围就卸载编辑面（保留占位高度），滚回来时重新挂载。 */
+    const BODY_MOUNT_MARGIN = 1400
+    const BODY_MIN_HEIGHT = 132            // 空节的编辑面最小高度
+
+    const bodyMounted = new Set()          // 已挂载编辑面的节点 id
+    const bodyHeights = new Map()          // 节点 id -> 上次测到的编辑面高度（卸载后占位用）
+    let bodyObserver = null                // IntersectionObserver（没有就退化为全部挂载）
+    let bodyChecksTimer = null
+
+    function bodyMode() { return S.ui.mode === 'body' }
+
+    function bodyFlat() { return flatten(S.data.outline || []) }
+
+    function bodyNums() { return numberingOf(S.data.outline || []) }
+
+    /** 正文视图里「当前聚焦的那一节」：优先 bodyFocusId，其次沿用写作页的选中章节。 */
+    function bodyActiveId() {
+      return S.transient.bodyFocusId || S.ui.selectedChapterId || null
+    }
+
+    /* —— 左栏：大纲只读导航 —— */
+
+    function renderBodyOutlineNav() {
+      const flat = bodyFlat()
+      const nums = bodyNums()
+      const active = bodyActiveId()
+      const rows = flat.map(x => {
+        const num = nums.get(x.node.id)
+        const words = countWords(x.node.draft)
+        return h('button', {
+          class: 'wd-node-row wd-body-nav-row' + (active === x.node.id ? ' active' : ''),
+          type: 'button',
+          dataset: { chapterId: x.node.id },
+          style: { paddingLeft: (10 + x.depth * 14) + 'px' },
+          title: `跳到「${nodeTitle(x.node, x.depth)}」`,
+          onClick: () => bodyJumpTo(x.node.id),
+        },
+          h('span', { class: 'wd-node-num' }, num ? num.number : ''),
+          h('span', { class: 'wd-body-nav-t' }, nodeTitle(x.node, x.depth)),
+          h('span', { class: 'grow' }),
+          h('span', { class: 'wd-body-nav-w' }, words ? `${words} 字` : ''),
+          statusDot(x.node, 'wd-node-dot'),
+        )
+      })
+      return h('div', { class: 'wd-outline wd-body-nav', style: { width: paneWidthPx('left') + 'px' } },
+        h('div', { class: 'wd-pane-head' },
+          h('span', { class: 'wd-pane-title' }, '大纲'),
+          h('span', { class: 'wd-faint' }, '只读导航'),
+        ),
+        h('div', { class: 'wd-body-nav-body wd-scroll', 'data-scroll-key': 'body-nav' },
+          rows.length ? rows : h('div', { class: 'wd-empty' }, '还没有章节：先到「整理」里搭出章节，正文会按大纲顺序连起来。'),
+        ),
+      )
+    }
+
+    /* —— 中栏：连续纸面 —— */
+
+    function renderBodyHeading(node, depth, num) {
+      const words = countWords(node.draft)
+      const tag = 'h' + Math.min(3, (depth || 0) + 1)
+      return h(tag, { class: 'wd-body-h', dataset: { chapterId: node.id } },
+        h('span', { class: 'wd-body-num' }, num ? num.number : ''),
+        h('span', { class: 'wd-body-title' }, nodeTitle(node, depth)),
+        h('span', { class: 'wd-body-hmeta' }, statusDot(node), h('span', { class: 'wd-body-words' }, `${words} 字`)),
+      )
+    }
+
+    /**
+     * 一节的内容 = 只读标题（来自大纲）+ 这一节自己的编辑面。
+     * 分区宿主（data-region="body:<id>"）挂在内层：分区重绘只换这一节的内容，外层 <section> 保持不动。
+     */
+    function renderBodySectionInner(chapterId) {
+      const hit = findChapter(S.data.outline || [], chapterId)
+      if (!hit) return h('div', { class: 'wd-faint' }, '这一节已被删除')
+      const node = hit.node
+      const num = bodyNums().get(node.id)
+      const mounted = bodyMounted.has(node.id)
+      return [
+        renderBodyHeading(node, hit.depth, num),
+        mounted
+          ? renderBodySurface(node)
+          : h('div', {
+              class: 'wd-body-lazy',
+              style: { height: (bodyHeights.get(node.id) || BODY_MIN_HEIGHT) + 'px' },
+            }, '（滚到这里时载入这一节的正文）'),
+      ]
+    }
+
+    function renderBodySection(chapterId) {
+      const hit = findChapter(S.data.outline || [], chapterId)
+      const mounted = bodyMounted.has(chapterId)
+      return h('section', {
+        class: 'wd-body-sec' + (!hit ? ' is-gone' : mounted ? ' is-mounted' : ' is-lazy'),
+        dataset: { chapterId },
+      }, h('div', { class: 'wd-body-sec-in', 'data-region': 'body:' + chapterId }, renderBodySectionInner(chapterId)))
+    }
+
+    function renderBodySurface(node) {
+      const mirror = h('div', { class: 'wd-paper-mirror', 'aria-hidden': 'true' })
+      const ta = h('textarea', {
+        class: 'wd-draft wd-body-draft', spellcheck: 'false',
+        placeholder: '在这里写这一节的正文（Markdown）…输入 [[ 可插入文献引用',
+        'aria-label': `${nodeTitle(node, 0)} 正文`,
+        'data-focus-key': 'draft:' + node.id,
+        dataset: { chapterId: node.id },
+      })
+      mirror.dataset.chapterId = node.id
+      ta.value = String(node.draft || '')
+      buildPaperMirror(mirror, ta.value)
+
+      const track = () => {
+        const s = ta.selectionStart
+        const e = ta.selectionEnd
+        S.transient.caret = { chapterId: node.id, start: s, end: e }
+        if (e > s) S.transient.sel = { chapterId: node.id, start: s, end: e, text: ta.value.slice(s, e), draft: ta.value }
+        else S.transient.sel = null
+        updateReviseBtn()
+      }
+      // 连续纸面不靠内滚：编辑面随内容自动撑高，整个纸面由外层滚动容器滚动
+      const grow = () => {
+        ta.style.height = 'auto'
+        const hgt = Math.max(BODY_MIN_HEIGHT, (ta.scrollHeight || 0) + 2)
+        ta.style.height = hgt + 'px'
+        bodyHeights.set(node.id, hgt)
+      }
+      ta.addEventListener('input', () => {
+        node.draft = ta.value
+        scheduleSave()
+        refreshBodyMeta(node.id)
+        scheduleMirrorRefresh(node.id)
+        track()
+        updateCitePicker(ta)
+        grow()
+      })
+      const onSel = () => { track(); updateCitePicker(ta) }
+      ta.addEventListener('select', onSel)
+      ta.addEventListener('keyup', onSel)
+      ta.addEventListener('mouseup', onSel)
+      ta.addEventListener('click', onSel)
+      ta.addEventListener('focus', () => { bodyActivate(node.id); track() })
+      ta.addEventListener('keydown', e => { if (citePickerKey(e, ta)) return })
+      ta.addEventListener('blur', () => { blurCitePicker() })
+
+      const wrap = h('div', { class: 'wd-draft-wrap wd-body-write' }, mirror, ta)
+      setTimeout(grow, 0)
+      return wrap
+    }
+
+    function renderBodyCenter() {
+      const flat = bodyFlat()
+      const scroller = h('div', { class: 'wd-body-scroll wd-scroll', 'data-scroll-key': 'body' },
+        h('div', { class: 'wd-body-paper' },
+          renderDocTitleBlock(),
+          flat.length
+            ? flat.map(x => renderBodySection(x.node.id))
+            : h('div', { class: 'wd-empty' }, '还没有章节：先到「整理」里搭出章节，正文会按大纲顺序连起来。'),
+        ),
+      )
+      setTimeout(() => bodyObserve(scroller), 0)
+      return [renderRunBar(), h('div', { class: 'wd-body-main' }, scroller, renderPreview())]
+    }
+
+    /* —— 右栏：全书检查 —— */
+
+    /** 右栏内容（分区重绘只换内容，外层宿主保持不动）。 */
+    function renderBodyChecksInner() {
+      const flat = bodyFlat()
+      const nums = bodyNums()
+      const total = flat.reduce((s, x) => s + countWords(x.node.draft), 0)
+      const target = flat.reduce((s, x) => s + (Number(x.node.targetWords) || 0), 0)
+      const iss = clientIssues()
+      const leaves = flat.filter(x => !(x.node.children && x.node.children.length))
+      const blank = leaves.filter(x => !String(x.node.draft || '').trim()).length
+      const rows = flat.map(x => {
+        const st = chapterStatus(x.node)
+        const words = countWords(x.node.draft)
+        return h('button', {
+          class: 'wd-body-stat-row', type: 'button',
+          dataset: { chapterId: x.node.id },
+          style: { paddingLeft: (8 + x.depth * 12) + 'px' },
+          title: `跳到「${nodeTitle(x.node, x.depth)}」`,
+          onClick: () => bodyJumpTo(x.node.id),
+        },
+          h('span', { class: 'wd-node-num' }, nums.get(x.node.id)?.number || ''),
+          h('span', { class: 'wd-body-nav-t' }, nodeTitle(x.node, x.depth)),
+          h('span', { class: 'grow' }),
+          h('span', { class: 'wd-body-stat-w' }, words ? `${words} 字` : '—'),
+          statusDot(x.node),
+          h('span', { class: 'wd-faint wd-body-stat-s' }, st.label),
+        )
+      })
+      return [
+        h('div', { class: 'wd-pane-head' },
+          h('span', { class: 'wd-pane-title' }, '全书检查'),
+          h('span', { class: 'wd-faint' }, `${flat.length} 节`),
+        ),
+        h('div', { class: 'wd-pane-body wd-scroll', 'data-scroll-key': 'body-checks' },
+          h('div', { class: 'wd-body-card' },
+            h('div', { class: 'wd-body-card-h' }, ic(iss.total ? 'warn' : 'check', 13), iss.total ? `引用有 ${iss.total} 处要处理` : '引用都对得上'),
+            iss.total
+              ? h('div', { class: 'wd-body-issues' }, iss.details.slice(0, 6).map(d => h('div', { class: 'wd-body-issue' }, d)),
+                  iss.details.length > 6 ? h('div', { class: 'wd-faint' }, `…还有 ${iss.details.length - 6} 条`) : null,
+                  h('button', { class: 'wd-btn sm', onClick: () => checkIssuesDialog() }, '查看全部'))
+              : h('div', { class: 'wd-faint' }, '正文里的 [[cite:…]] 都在文献池里，也都分配给了所在章节。'),
+          ),
+          h('div', { class: 'wd-body-card' },
+            h('div', { class: 'wd-body-card-h' }, ic('rows', 13), `字数 ${total}${target ? ' / ' + target : ''}`),
+            target
+              ? h('div', { class: 'wd-draft-progress', style: { width: '100%' } }, h('i', { style: { width: Math.min(100, Math.round(total / target * 100)) + '%' } }))
+              : null,
+            h('div', { class: 'wd-faint' }, blank ? `还有 ${blank} 节是空的` : (leaves.length ? '每一节都有正文了' : '还没有章节')),
+          ),
+          h('div', { class: 'wd-body-card' },
+            h('div', { class: 'wd-body-card-h' }, ic('board', 13), '各节状态'),
+            h('div', { class: 'wd-body-stats' }, rows.length ? rows : h('div', { class: 'wd-faint' }, '还没有章节')),
+          ),
+          h('div', { class: 'wd-body-card' },
+            h('button', {
+              class: 'wd-btn primary',
+              title: '按大纲顺序给每一节生成初稿（只填空节，不覆盖已有正文）',
+              onClick: () => runFullDraft(),
+            }, ic('spark', 13), '✦ 全文初稿'),
+            h('div', { class: 'wd-faint' }, '逐节生成；已经有正文的节会跳过。'),
+          ),
+        ),
+      ]
+    }
+
+    function renderBodyChecks() {
+      return h('div', {
+        class: 'wd-materials wd-body-checks',
+        'data-region': 'body-checks',
+        style: { width: paneWidthPx('right') + 'px' },
+      }, renderBodyChecksInner())
+    }
+
+    /* —— 分区重绘入口（20-render-root 的动态分区） —— */
+
+    function renderBodyRegion(name) {
+      if (name === 'body-checks') return renderBodyChecksInner()
+      if (name.startsWith('body:')) return renderBodySectionInner(name.slice(5))
+      return null
+    }
+
+    function renderBodyWorkspace() {
+      const showLeft = S.ui.leftOpen && !S.ui.focusMode
+      const showRight = S.ui.bodyPane !== false && S.ui.rightOpen && !S.ui.focusMode
+      return h('div', { class: 'wd-ws body' + (S.ui.focusMode ? ' focus' : '') },
+        showLeft ? renderBodyOutlineNav() : renderRail('left', '大纲'),
+        h('div', { class: 'wd-center wd-body-center', 'data-region': 'center' }, renderBodyCenter()),
+        showRight ? renderBodyChecks() : renderRail('right', '检查'),
+        renderHistoryDrawer(),
+      )
+    }
+
+    /* —— 聚焦 / 跳转 —— */
+
+    /** 聚焦某一节：把它设为活动节点，选区工具条 / 引用选择器 / AI 修订继续按章节工作。 */
+    function bodyActivate(id) {
+      if (!id) return
+      if (S.ui.selectedChapterId !== id) {
+        S.ui.selectedChapterId = id
+        expandAncestors(id)
+      }
+      S.transient.bodyFocusId = id
+      bodyMarkActive()
+    }
+
+    /** 只切换左栏高亮，不重绘（输入时不能重建 DOM）。 */
+    function bodyMarkActive() {
+      if (!rootEl) return
+      const id = bodyActiveId()
+      for (const row of rootEl.querySelectorAll('.wd-body-nav-row')) {
+        row.classList.toggle('active', row.getAttribute('data-chapter-id') === id)
+      }
+    }
+
+    function bodyJumpTo(id) {
+      if (!rootEl || !id) return
+      if (!bodyMounted.has(id)) { bodyMounted.add(id); bodyRemountSection(id) }
+      bodyActivate(id)
+      const sec = rootEl.querySelector(`.wd-body-sec[data-chapter-id="${id}"]`)
+      if (sec) {
+        if (typeof sec.scrollIntoView === 'function') sec.scrollIntoView({ block: 'start' })
+        else { const sc = rootEl.querySelector('.wd-body-scroll'); if (sc) sc.scrollTop = sec.offsetTop || 0 }
+      }
+      const ta = draftTextareaOf(id)
+      if (ta) { try { ta.focus({ preventScroll: true }) } catch { /* ignore */ } }
+    }
+
+    /* —— 懒挂载 —— */
+
+    function bodyRemountSection(id) {
+      if (!rootEl) return
+      const old = rootEl.querySelector(`.wd-body-sec[data-chapter-id="${id}"]`)
+      if (!old || !old.parentElement) return
+      const fresh = renderBodySection(id)
+      old.replaceWith(fresh)
+      if (bodyObserver) { try { bodyObserver.observe(fresh) } catch { /* ignore */ } }
+    }
+
+    function bodyMount(id) {
+      if (bodyMounted.has(id)) return
+      bodyMounted.add(id)
+      bodyRemountSection(id)
+    }
+
+    function bodyUnmount(id) {
+      if (!bodyMounted.has(id) || !rootEl) return
+      const sec = rootEl.querySelector(`.wd-body-sec[data-chapter-id="${id}"]`)
+      // 正在这一节里打字：宁可多留一会儿，也不要把光标所在的面拆掉
+      if (sec && document.activeElement && sec.contains(document.activeElement)) return
+      const write = sec ? sec.querySelector('.wd-body-write') : null
+      if (write && write.offsetHeight) bodyHeights.set(id, write.offsetHeight)
+      bodyMounted.delete(id)
+      bodyRemountSection(id)
+    }
+
+    function bodyMountAll() {
+      let changed = false
+      for (const x of bodyFlat()) if (!bodyMounted.has(x.node.id)) { bodyMounted.add(x.node.id); changed = true }
+      if (!changed || !rootEl) return
+      for (const x of bodyFlat()) bodyRemountSection(x.node.id)
+    }
+
+    function bodyObserve(scroller) {
+      if (!rootEl || disposed || !bodyMode()) return
+      if (typeof IntersectionObserver !== 'function') { bodyMountAll(); return }
+      if (bodyObserver) { try { bodyObserver.disconnect() } catch { /* ignore */ } bodyObserver = null }
+      bodyObserver = new IntersectionObserver(entries => {
+        for (const en of entries) {
+          const id = en.target && en.target.getAttribute ? en.target.getAttribute('data-chapter-id') : null
+          if (!id) continue
+          if (en.isIntersecting) bodyMount(id)
+          else bodyUnmount(id)
+        }
+      }, { root: scroller, rootMargin: `${BODY_MOUNT_MARGIN}px 0px` })
+      for (const sec of scroller.querySelectorAll('.wd-body-sec')) {
+        try { bodyObserver.observe(sec) } catch { /* ignore */ }
+      }
+    }
+
+    /* —— 就地刷新（不重建编辑面，不打断输入） —— */
+
+    function refreshBodyMeta(chapterId) {
+      if (!rootEl || !bodyMode()) return
+      const id = chapterId || bodyActiveId()
+      const hit = id ? findChapter(S.data.outline || [], id) : null
+      if (hit) {
+        const words = countWords(hit.node.draft)
+        const sec = rootEl.querySelector(`.wd-body-sec[data-chapter-id="${id}"]`)
+        if (sec) {
+          const w = sec.querySelector('.wd-body-words')
+          if (w) w.textContent = `${words} 字`
+          const dot = sec.querySelector('.wd-body-h .wd-dot')
+          if (dot) setStatusDot(dot, hit.node)
+        }
+        const row = rootEl.querySelector(`.wd-body-nav-row[data-chapter-id="${id}"]`)
+        if (row) {
+          const rw = row.querySelector('.wd-body-nav-w')
+          if (rw) rw.textContent = words ? `${words} 字` : ''
+          const rd = row.querySelector('.wd-dot')
+          if (rd) setStatusDot(rd, hit.node)
+        }
+      }
+      // 引用检查 / 全书字数要扫全部章节：防抖后整块重绘右栏
+      if (bodyChecksTimer) clearTimeout(bodyChecksTimer)
+      bodyChecksTimer = setTimeout(() => {
+        bodyChecksTimer = null
+        if (!rootEl || disposed || !bodyMode()) return
+        if (!rootEl.querySelector('[data-region="body-checks"]')) return
+        refreshRegion('body-checks')
+      }, 400)
+    }
+
+    /** 宽度变化后把所有已挂载的镜像层重新对齐一次。 */
+    function refreshBodyMirrors() {
+      if (!rootEl || !bodyMode()) return
+      for (const x of bodyFlat()) if (bodyMounted.has(x.node.id)) refreshPaperMirror(x.node.id)
+    }
+
     /* ───────────────────────── render root ───────────────────────── */
 
     function captureFocus() {
@@ -11697,9 +12158,16 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       lib: () => buildLibraryInner(),
       outline: () => buildOutlineRegion(),
       materials: () => buildMaterialsBody(),
-      center: () => [renderRunBar(), renderEditorPane(), renderNotePeekDrawer()],
+      center: () => (S.ui.mode === 'body' ? renderBodyCenter() : [renderRunBar(), renderEditorPane(), renderNotePeekDrawer()]),
       history: () => renderVersionsTab(),
       dock: () => (S.ui.dockNote ? buildDockParts(S.data.notes.find(x => x.id === S.ui.dockNote)) : null),
+    }
+
+    /** 正文视图里的动态分区：body:<节点 id>（单节）与 body-checks（右栏全书检查）。 */
+    function regionBuilder(name) {
+      if (REGION_BUILDERS[name]) return REGION_BUILDERS[name]
+      if (typeof name === 'string' && name.startsWith('body')) return () => renderBodyRegion(name)
+      return null
     }
 
     /** 分区重绘前清掉指向旧节点的缓存（如 AI 预览的流式输出节点、引用选择器）。 */
@@ -11714,7 +12182,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
     function refreshRegion(name, focusState) {
       if (!rootEl || disposed) return
       const host = rootEl.querySelector(`[data-region="${name}"]`)
-      const build = REGION_BUILDERS[name]
+      const build = regionBuilder(name)
       if (!host || !build) { render(); return }
       closeMenus()
       const ownFocus = focusState === undefined
@@ -11746,7 +12214,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
     /** 依次就地重绘若干分区：只重绘当前存在的分区（宿主不在就跳过），一个都没有才整树 render()。 */
     function refreshRegions(names) {
       if (!rootEl || disposed) return
-      const present = names.filter(n => REGION_BUILDERS[n] && rootEl.querySelector(`[data-region="${n}"]`))
+      const present = names.filter(n => regionBuilder(n) && rootEl.querySelector(`[data-region="${n}"]`))
       if (!present.length) { render(); return }
       const focus = captureFocus()
       for (const n of present) refreshRegion(n, focus)
@@ -12014,6 +12482,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         applyNarrowLayout()
         if (applyWidthBudget()) render()
         // 宽度变化会改变正文折行：镜像层（引用胶囊 / 段落槽标记）需要重新对齐
+        else if (S.ui.mode === 'body' && typeof refreshBodyMirrors === 'function') refreshBodyMirrors()
         else if (typeof scheduleMirrorRefresh === 'function') scheduleMirrorRefresh()
       }, 150)
     }

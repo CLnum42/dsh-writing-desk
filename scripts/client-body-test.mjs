@@ -1,0 +1,447 @@
+// 回归测试（纯 Node，无需浏览器）：④ 正文连续视图（设计稿 §7）。
+//
+// 背景：草稿与正文是同一份文本的两种视图——正文视图按大纲顺序把每一节的 draft 竖排在一张连续纸面上，
+// 标题由大纲渲染（只读），每节仍是自己的编辑面（撤销 / 选择 / 查找不跨节），离开视口的节卸载编辑面只留占位。
+// 这里把 src/client/*.js 整个拼进一个闭包，配一个最小假 DOM 与假服务端，直接调用真实的渲染与动作函数，覆盖：
+//   1) 三栏结构：左栏大纲只读导航、中栏连续纸面、右栏全书检查；
+//   2) 纸面顺序 = 大纲顺序（含三级：章 / 节 / 小节），标题与编号由大纲派生且不可编辑；
+//   3) 每节一个编辑面：带 data-chapter-id、值 = node.draft、镜像层按 id 配对；输入只改自己那一节并排队保存；
+//   4) 聚焦某节 = 设为活动节点（选区工具条 / 引用选择器 / AI 修订继续按章节工作），左栏高亮就地切换；
+//   5) 懒挂载：卸载保留高度占位、挂回恢复、正在输入的节不卸载；
+//   6) 分区重绘：body:<id> 只重建这一节，body-checks 只重建右栏；
+//   7) 右栏数字：全书字数、空白节数、引用问题。
+//
+// 运行：node scripts/client-body-test.mjs
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { sharedSources } from './shared-source.mjs'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const dir = path.join(root, 'src/client')
+const parts = fs.readdirSync(dir).filter(n => /^\d.*\.js$/.test(n)).sort().map(n => fs.readFileSync(path.join(dir, n), 'utf8').trimEnd() + '\n')
+const body = [...sharedSources(root), ...parts].join('\n')
+
+/* ── 假 DOM ── */
+function matchesSimple(el, part) {
+  if (!el || el.nodeType !== 1) return false
+  let rest = part
+  const tagM = rest.match(/^[a-zA-Z][\w-]*/)
+  if (tagM) { if (el.tagName !== tagM[0].toUpperCase()) return false; rest = rest.slice(tagM[0].length) }
+  const re = /(\.[\w-]+)|(\[[^\]]+\])/g
+  let m
+  while ((m = re.exec(rest))) {
+    if (m[1]) { if (!el.classList.contains(m[1].slice(1))) return false; continue }
+    const inner = m[2].slice(1, -1)
+    const eq = inner.match(/^([\w-]+)\s*=\s*"?([^"]*)"?$/)
+    if (eq) { if (el.getAttribute(eq[1]) !== eq[2]) return false } else if (!el.hasAttribute(inner)) return false
+  }
+  return true
+}
+function matches(el, sel) {
+  if (!el || el.nodeType !== 1) return false
+  return String(sel).split(',').map(s => s.trim()).filter(Boolean).some(part => {
+    const chain = part.split(/\s+/).filter(Boolean)
+    if (!matchesSimple(el, chain[chain.length - 1])) return false
+    let node = el.parentElement
+    for (let i = chain.length - 2; i >= 0; i--) {
+      while (node && !matchesSimple(node, chain[i])) node = node.parentElement
+      if (!node) return false
+      node = node.parentElement
+    }
+    return true
+  })
+}
+
+class El {
+  constructor(tag) {
+    this.tagName = String(tag).toUpperCase()
+    this.nodeType = 1
+    this.children = []
+    this.parentElement = null
+    this.attributes = {}
+    this.style = {}
+    this._listeners = {}
+    this._text = ''
+    this.className = ''
+    this.scrollTop = 0
+    this.scrollLeft = 0
+    this.clientWidth = 1400
+    this.offsetWidth = 220
+    this.checked = false
+    this.indeterminate = false
+    this.disabled = false
+    this.value = ''
+    if (String(tag).toLowerCase() === 'template') this.content = new El('div')
+    const self = this
+    this.classList = {
+      add(...c) { for (const x of c) if (!self._cls().includes(x)) self.className = (self.className + ' ' + x).trim() },
+      remove(...c) { self.className = self._cls().filter(x => !c.includes(x)).join(' ') },
+      toggle(x, on) { const has = self._cls().includes(x); const want = on === undefined ? !has : !!on; if (want) this.add(x); else this.remove(x); return want },
+      contains(x) { return self._cls().includes(x) },
+    }
+    this.dataset = new Proxy({}, {
+      set(t, k, v) { t[k] = v; self.attributes['data-' + String(k).replace(/[A-Z]/g, c => '-' + c.toLowerCase())] = String(v); return true },
+      get(t, k) { return t[k] },
+    })
+  }
+  _cls() { return String(this.className || '').split(/\s+/).filter(Boolean) }
+  setAttribute(k, v) { this.attributes[k] = String(v); if (k === 'id') this.id = String(v); if (k === 'class') this.className = String(v) }
+  getAttribute(k) { return k in this.attributes ? this.attributes[k] : null }
+  removeAttribute(k) { delete this.attributes[k] }
+  hasAttribute(k) { return k in this.attributes }
+  appendChild(c) { if (c.parentElement) c.parentElement.removeChild(c); c.parentElement = this; this.children.push(c); return c }
+  removeChild(c) { const i = this.children.indexOf(c); if (i >= 0) { this.children.splice(i, 1); c.parentElement = null } return c }
+  remove() { if (this.parentElement) this.parentElement.removeChild(this) }
+  replaceWith(n) { const p = this.parentElement; if (!p) return; const i = p.children.indexOf(this); if (i >= 0) { p.children[i] = n; n.parentElement = p; this.parentElement = null } }
+  get textContent() { return this.children.length ? this.children.map(c => c.textContent).join('') : this._text }
+  set textContent(v) { this.children = []; this._text = String(v) }
+  get innerHTML() { return '' }
+  set innerHTML(v) { this.children = []; this._text = '' }
+  addEventListener(t, fn) { (this._listeners[t] = this._listeners[t] || []).push(fn) }
+  removeEventListener(t, fn) { const a = this._listeners[t] || []; const i = a.indexOf(fn); if (i >= 0) a.splice(i, 1) }
+  contains(n) { let p = n; while (p) { if (p === this) return true; p = p.parentElement } return false }
+  closest(sel) { let p = this; while (p) { if (matches(p, sel)) return p; p = p.parentElement } return null }
+  querySelector(sel) { return this.querySelectorAll(sel)[0] || null }
+  querySelectorAll(sel) {
+    const out = []
+    const walk = n => { for (const c of (Array.isArray(n.children) ? n.children : [])) { if (matches(c, sel)) out.push(c); walk(c) } }
+    walk(this)
+    return out
+  }
+  get firstElementChild() { return this.children.find(c => c.nodeType === 1) || null }
+  get lastElementChild() { const a = this.children.filter(c => c.nodeType === 1); return a[a.length - 1] || null }
+  focus() { doc.activeElement = this }
+  blur() {}
+  select() {}
+  setSelectionRange() {}
+  getBoundingClientRect() { return { top: 0, left: 0, bottom: 40, right: 220, width: 220, height: 40 } }
+  click() { fire(this, 'click', { target: this, currentTarget: this }) }
+}
+
+const doc = {
+  baseURI: 'http://localhost/',
+  body: new El('body'),
+  head: new El('head'),
+  documentElement: new El('html'),
+  activeElement: null,
+  createElement: t => new El(t),
+  createTextNode: s => ({ nodeType: 3, _text: String(s), parentElement: null, get textContent() { return this._text }, set textContent(v) { this._text = String(v) } }),
+  getElementById(id) {
+    let found = null
+    const walk = n => { for (const c of n.children) { if (c.id === id) { found = c; return } walk(c); if (found) return } }
+    walk(doc.body); if (!found) walk(doc.head)
+    return found
+  },
+  querySelector: sel => doc.body.querySelector(sel),
+  querySelectorAll: sel => doc.body.querySelectorAll(sel),
+  addEventListener() {},
+  removeEventListener() {},
+  contains: () => true,
+}
+const win = { innerWidth: 1440, innerHeight: 900, addEventListener() {}, removeEventListener() {}, matchMedia: null, getComputedStyle: () => ({ color: 'rgb(0,0,0)' }), location: { href: 'http://localhost/' } }
+const store = new Map()
+const localStorage = {
+  getItem: k => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: k => store.delete(k),
+}
+
+function fire(el, type, ev = {}) {
+  const e = Object.assign({
+    type, target: el, currentTarget: el, clientY: 0, clientX: 0, key: '',
+    stopPropagation() {}, preventDefault() {}, dataTransfer: { effectAllowed: '', setData() {}, types: [] },
+  }, ev)
+  for (const fn of (el._listeners[type] || []).slice()) fn(e)
+  return e
+}
+
+/* ── 假服务端 ── */
+const calls = []
+let revision = 1
+// 列键：'none'（未归类）或测试里的章节 id（c 开头）；笔记 id 必须真实存在。
+function isColumnKey(k) { return k === 'none' || /^c[\w-]*$/.test(k) }
+function sanitizeOrder(raw, noteIds) {
+  const out = {}
+  for (const k of Object.keys(raw || {})) {
+    if (!isColumnKey(k)) continue
+    const list = []
+    for (const id of Array.isArray(raw[k]) ? raw[k] : []) {
+      if (!noteIds.includes(id) || list.includes(id)) continue
+      list.push(id)
+    }
+    if (list.length) out[k] = list
+  }
+  return out
+}
+function sanitizeRank(raw, noteIds) {
+  const out = {}
+  for (const k of Object.keys(raw || {})) {
+    const v = raw[k]
+    if (!isColumnKey(k) || k === 'none' || !v || typeof v !== 'object') continue
+    const reasons = {}
+    for (const id of Object.keys(v.reasons || {})) if (noteIds.includes(id) && String(v.reasons[id] || '').trim()) reasons[id] = String(v.reasons[id]).trim()
+    if (Object.keys(reasons).length) out[k] = { at: v.at || '', reasons }
+  }
+  return out
+}
+let server = null   // { project, notes, outline }
+function makeFetch() {
+  return async (url, opts = {}) => {
+    const method = opts.method || 'GET'
+    const body = opts.body ? JSON.parse(opts.body) : undefined
+    const p = String(url).replace(/^.*\/api\/writing-desk/, '')
+    calls.push({ method, path: p, body })
+    const json = data => ({ ok: true, status: 200, json: async () => data, text: async () => JSON.stringify(data) })
+    const noteIds = server.notes.map(n => n.id)
+    if (method === 'PATCH' && p === '/projects/p1') {
+      if (body.noteOrder) server.project.noteOrder = sanitizeOrder(body.noteOrder, noteIds)
+      if (body.noteRank && typeof body.noteRank === 'object') server.project.noteRank = sanitizeRank(body.noteRank, noteIds)
+      return json({ project: JSON.parse(JSON.stringify(server.project)), stats: {} })
+    }
+    if (method === 'GET' && p === '/projects/p1/notes?summary=1') return json({ notes: JSON.parse(JSON.stringify(server.notes)) })
+    if (method === 'POST' && p === '/projects/p1/notes') {
+      const note = { id: 'n_new1', title: body.title || '未命名笔记', content: body.content || '', kind: 'markdown', tags: body.tags || [], source: null, createdAt: '2026-12-18T12:00:00.000Z', updatedAt: '2026-12-18T12:00:00.000Z' }
+      server.notes.push(note)
+      return json({ note })
+    }
+    if (method === 'POST' && p === '/projects/p1/notes/rank') {
+      const reply = server.rankReply || { order: [], reasons: {} }
+      const col = body.chapterId
+      server.project.noteOrder = { ...(server.project.noteOrder || {}), [col]: reply.order.slice() }
+      server.project.noteRank = { ...(server.project.noteRank || {}), [col]: { at: '2026-12-18T10:00:00.000Z', reasons: reply.reasons } }
+      return json({ chapterId: col, order: reply.order.slice(), rank: server.project.noteRank[col], project: JSON.parse(JSON.stringify(server.project)) })
+    }
+    if (method === 'POST' && p === '/projects/p1/notes/merge') {
+      const wanted = new Set(body.noteIds)
+      const groups = new Map()
+      for (const n of server.notes) {
+        if (!wanted.has(n.id) || n.kind !== 'zotero-annotation' || !n.source || n.source.page === undefined) continue
+        const key = `${n.source.itemKey}::${n.source.attachmentKey || ''}::${n.source.page}`
+        if (!groups.has(key)) groups.set(key, [])
+        groups.get(key).push(n)
+      }
+      const merged = []
+      const removeIds = new Set()
+      for (const g of groups.values()) {
+        if (g.length < 2) continue
+        const keep = g[0]
+        const ids = g.flatMap(m => (m.source.annotationIds || [m.source.annotationId || '']))
+        keep.source = { ...keep.source, annotationIds: ids, merged: true, annotationId: ids[0] }
+        keep.title = `${String(keep.title || '').replace(/ \/ (合并批注（\d+ 条）|批注)$/, '')} · 合并批注（${ids.length} 条）`
+        keep.content = g.map(m => m.content).join('\n\n')
+        merged.push({ keepId: keep.id, removedIds: g.slice(1).map(m => m.id), title: keep.title, count: g.length })
+        for (const m of g.slice(1)) removeIds.add(m.id)
+      }
+      server.notes = server.notes.filter(n => !removeIds.has(n.id))
+      return json({ ok: true, merged, chapters: [], revision: 2, project: JSON.parse(JSON.stringify(server.project)) })
+    }
+    const insightHit = p.match(/^\/projects\/p1\/chapters\/([\w-]+)\/insights$/)
+    if (method === 'POST' && insightHit) {
+      const reply = server.insightReply || { chapterId: insightHit[1], notesTotal: 0, insights: [] }
+      return json(JSON.parse(JSON.stringify(reply)))
+    }
+    if (method === 'PUT' && p === '/projects/p1/outline') {
+      server.outline = JSON.parse(JSON.stringify(body.chapters || []))
+      return json({ ok: true, revision: ++revision })
+    }
+    return json({ ok: true })
+  }
+}
+
+/* ── 装载客户端源码 ── */
+const factorySrc = `
+  const module = { exports: {} }
+  const exports = module.exports
+  const React = { createElement: () => ({}), useRef: () => ({ current: null }), useEffect: () => {} }
+  const inject = ['slots']
+  ${body}
+  return {
+    S, h, ic, appendChildren,
+    setRoot(el) { rootEl = el },
+    render, setMode, refreshRegion, refreshRegions,
+    renderBodyWorkspace, renderBodyCenter, renderBodySection, renderBodyRegion, renderBodyChecks,
+    bodyMount, bodyUnmount, bodyMountAll, bodyActivate, bodyJumpTo, bodyMarkActive, refreshBodyMeta,
+    draftTextareaOf, paperMounted, refreshPaperMirror, buildPaperMirror, clientIssues,
+    get bodyMountedSet() { return bodyMounted },
+    get bodyHeights() { return bodyHeights },
+  }
+`
+const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
+  () => ({ createElement: () => ({}), useRef: () => ({ current: null }), useEffect: () => {} }),
+  win, doc, localStorage, makeFetch(), console,
+)
+const { S } = client
+
+let fails = 0
+let total = 0
+function check(name, cond, detail) {
+  total++
+  if (cond) { console.log('ok   ' + name); return }
+  fails++
+  console.error('FAIL ' + name + (detail !== undefined ? '\n     got: ' + JSON.stringify(detail) : ''))
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+function textOf(el) { return String(el.textContent || '').replace(/\s+/g, ' ').trim() }
+
+/* ── 数据：三级大纲（章 / 节 / 小节） ── */
+const ch = (id, title, draft, extra = {}) => ({ id, title, requirement: '', targetWords: 0, draft, noteIds: [], fileIds: [], refKeys: [], storyboard: [], children: [], ...extra })
+const outline = [
+  ch('c1', '第一章 绪论', '第一章的正文。', {
+    refKeys: ['ITEM1'],
+    children: [
+      ch('c1a', '研究背景', ''),
+      ch('c1b', '研究问题', '这里引用了 [[cite:ITEM1]]。', { refKeys: ['ITEM1'], children: [ch('c1b1', '子问题', '')] }),
+    ],
+  }),
+  ch('c2', '第二章 方法', '引用了不存在的键 [[cite:NOPE]]。'),
+]
+server = { project: { id: 'p1', name: '正文视图冒烟' }, notes: [], outline: JSON.parse(JSON.stringify(outline)) }
+S.data.project = JSON.parse(JSON.stringify(server.project))
+S.data.notes = []
+S.data.files = []
+S.data.refs = [{ key: 'ITEM1', title: '访谈闵福德' }]
+S.data.outline = JSON.parse(JSON.stringify(outline))
+S.data.outlineRevision = 1
+S.ui.view = 'project'
+S.ui.mode = 'body'
+S.ui.selectedChapterId = 'c1'
+S.ui.leftOpen = true
+S.ui.rightOpen = true
+S.ui.focusMode = false
+S.ui.bodyPane = true
+S.transient.ready = true
+S.transient.bodyFocusId = null
+
+const host = new El('div')
+client.setRoot(host)
+client.render()
+await sleep(20)   // 没有 IntersectionObserver：bodyObserve 会退化成全部挂载
+
+const sec = id => host.querySelector(`.wd-body-sec[data-chapter-id="${id}"]`)
+const taOf = id => client.draftTextareaOf(id)
+const navRow = id => host.querySelector(`.wd-body-nav-row[data-chapter-id="${id}"]`)
+const checksEl = () => host.querySelector('[data-region="body-checks"]')
+
+/* ── 1) 三栏结构 ── */
+{
+  check('正文视图是三栏（左栏导航 / 中栏纸面 / 右栏检查）',
+    !!host.querySelector('.wd-body-nav') && !!host.querySelector('.wd-body-center') && !!checksEl(),
+    [!!host.querySelector('.wd-body-nav'), !!host.querySelector('.wd-body-center'), !!checksEl()])
+  check('中栏挂 data-region="center"，沿用既有分区重绘入口', !!host.querySelector('[data-region="center"].wd-body-center'))
+  check('左栏是大纲只读导航（没有拖拽手柄 / 没有增删按钮）',
+    host.querySelectorAll('.wd-body-nav .wd-grip').length === 0 && host.querySelectorAll('.wd-body-nav input').length === 0)
+  check('左栏标注「只读导航」', textOf(host.querySelector('.wd-body-nav')).includes('只读导航'))
+  check('右栏标题是「全书检查」', textOf(checksEl()).includes('全书检查'))
+}
+
+/* ── 2) 纸面顺序 = 大纲顺序，标题与编号只读 ── */
+{
+  const secs = host.querySelectorAll('.wd-body-sec')
+  check('纸面按大纲顺序竖排全部节点（含三级）',
+    secs.map(s => s.getAttribute('data-chapter-id')).join(',') === 'c1,c1a,c1b,c1b1,c2',
+    secs.map(s => s.getAttribute('data-chapter-id')))
+  const heads = host.querySelectorAll('.wd-body-h')
+  check('每节一个标题，标题文本来自大纲', heads.length === 5 && textOf(heads[0]).includes('第一章 绪论') && textOf(heads[3]).includes('子问题'), heads.map(textOf))
+  check('编号由大纲派生（1 / 1.1 / 1.2 / 1.2.1 / 2）',
+    heads.map(x => textOf(x.querySelector('.wd-body-num'))).join(',') === '1,1.1,1.2,1.2.1,2',
+    heads.map(x => textOf(x.querySelector('.wd-body-num'))))
+  check('标题层级按深度降级（章 h1 / 节 h2 / 小节 h3）',
+    heads.map(x => x.tagName).join(',') === 'H1,H2,H2,H3,H1', heads.map(x => x.tagName))
+  check('标题在正文里不可编辑（标题里没有输入框 / 文本域）',
+    host.querySelectorAll('.wd-body-h input, .wd-body-h textarea').length === 0)
+  check('每节有自己的分区宿主 data-region="body:<id>"（挂在内层，重绘只换内容）',
+    secs.every(s => !!s.querySelector('[data-region="body:' + s.getAttribute('data-chapter-id') + '"]')))
+}
+
+/* ── 3) 每节一个编辑面 ── */
+{
+  const ids = ['c1', 'c1a', 'c1b', 'c1b1', 'c2']
+  check('每节一个编辑面，且都带 data-chapter-id',
+    ids.every(id => !!taOf(id) && taOf(id).getAttribute('data-chapter-id') === id))
+  check('编辑面的值 = 该节 draft', taOf('c1').value === '第一章的正文。' && taOf('c1b').value.includes('[[cite:ITEM1]]') && taOf('c1a').value === '')
+  check('镜像层按 id 配对（引用胶囊 / 段落槽标记不串节）',
+    ids.every(id => !!host.querySelector(`.wd-paper-mirror[data-chapter-id="${id}"]`)))
+  check('纸面没有把整篇塞进一个文本域', host.querySelectorAll('.wd-body-sec textarea').length === 5)
+
+  // 输入只改自己那一节，并排队保存
+  const ta = taOf('c1a')
+  ta.value = '新写的背景段落。'
+  fire(ta, 'input', { target: ta })
+  const node = S.data.outline[0].children[0]
+  check('输入写回该节 draft', node.draft === '新写的背景段落。')
+  check('其它节不受影响', S.data.outline[0].draft === '第一章的正文。' && S.data.outline[1].draft.includes('NOPE'))
+  check('输入触发保存排队', S.transient.saveState === 'saving', S.transient.saveState)
+}
+
+/* ── 4) 聚焦某节 = 设为活动节点 ── */
+{
+  const ta = taOf('c1b')
+  fire(ta, 'focus', { target: ta })
+  check('聚焦某节：selectedChapterId 跟到这一节', S.ui.selectedChapterId === 'c1b', S.ui.selectedChapterId)
+  check('聚焦某节：bodyFocusId 同步', S.transient.bodyFocusId === 'c1b', S.transient.bodyFocusId)
+  check('左栏高亮就地切换（不重建 DOM）', navRow('c1b').classList.contains('active') && !navRow('c1').classList.contains('active'))
+  check('聚焦不丢内容（编辑面仍在）', !!taOf('c1b') && taOf('c1b').value.includes('[[cite:ITEM1]]'))
+}
+
+/* ── 5) 懒挂载 ── */
+{
+  check('没有 IntersectionObserver 时退化为全部挂载', client.bodyMountedSet.size === 5, [...client.bodyMountedSet])
+  client.bodyHeights.set('c1a', 260)
+  const before = taOf('c1a')
+  client.bodyUnmount('c1a')
+  check('卸载后编辑面消失、留高度占位',
+    !client.paperMounted('c1a') && !!sec('c1a').querySelector('.wd-body-lazy')
+      && sec('c1a').querySelector('.wd-body-lazy').style.height === '260px',
+    { mounted: client.paperMounted('c1a'), lazy: !!sec('c1a').querySelector('.wd-body-lazy') })
+  check('卸载不影响其它节', !!taOf('c1') && !!taOf('c1b'))
+  client.bodyMount('c1a')
+  const after = taOf('c1a')
+  check('挂回后编辑面恢复，且是新建的面（不残留旧节点）', !!after && after !== before && after.value === '新写的背景段落。')
+
+  // 正在输入的节不卸载
+  doc.activeElement = taOf('c1b')
+  client.bodyUnmount('c1b')
+  check('光标所在的节不会被卸载', client.paperMounted('c1b'))
+  doc.activeElement = null
+}
+
+/* ── 6) 分区重绘 ── */
+{
+  // 纸面宽度预算在几何签名变化时会整树重绘（既有行为）；这里只验证「分区重绘本身只动那一块」，所以先关掉预算
+  S.ui.focusMode = true
+  const keep = taOf('c1')
+  const secC2 = sec('c2')
+  const taC2 = taOf('c2')
+  client.refreshRegion('body:c2')
+  check('body:<id> 只重建这一节（外层 section 不动，其它节的编辑面原样保留）',
+    !!taOf('c2') && taOf('c2') !== taC2 && taOf('c1') === keep && sec('c2') === secC2 && host.querySelectorAll('.wd-body-sec').length === 5)
+  const hostBefore = checksEl()
+  const cardBefore = checksEl().querySelector('.wd-body-card')
+  client.refreshRegion('body-checks')
+  check('body-checks 只重建右栏内容（外层宿主不动，正文编辑面不受影响）',
+    checksEl() === hostBefore && checksEl().querySelector('.wd-body-card') !== cardBefore && !!taOf('c1'))
+  S.ui.focusMode = false
+}
+
+/* ── 7) 右栏：全书检查 ── */
+{
+  const txt = textOf(checksEl())
+  check('右栏报出引用问题（不存在的键）', txt.includes('引用有 1 处要处理') && txt.includes('NOPE'), txt.slice(0, 200))
+  check('右栏给出全书字数', txt.includes('字数'), txt.slice(0, 300))
+  check('右栏统计空白节数（只剩小节还是空的）', txt.includes('还有 1 节是空的'), txt)
+  check('右栏列出各节状态（按大纲顺序）',
+    checksEl().querySelectorAll('.wd-body-stat-row').map(r => r.getAttribute('data-chapter-id')).join(',') === 'c1,c1a,c1b,c1b1,c2')
+  check('右栏有「✦ 全文初稿」入口', !!checksEl().querySelector('.wd-btn.primary') && textOf(checksEl().querySelector('.wd-btn.primary')).includes('全文初稿'))
+  check('右栏各节状态行可点击跳转', !!checksEl().querySelector('.wd-body-stat-row'))
+}
+
+/* ── 8) 顶栏入口 ── */
+{
+  const segs = host.querySelectorAll('.wd-seg-btn').map(textOf)
+  check('顶栏有「写作 / 资料库 / 正文」三段', segs.some(t => t.includes('写作')) && segs.some(t => t.includes('资料库')) && segs.some(t => t.includes('正文')), segs)
+  check('当前停在「正文」', host.querySelectorAll('.wd-seg-btn').find(b => textOf(b).includes('正文')).classList.contains('on'))
+}
+
+console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient body ok（${total} 项）`)
+process.exit(fails ? 1 : 0)
