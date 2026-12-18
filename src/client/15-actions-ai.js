@@ -42,7 +42,13 @@
           provider: S.ui.model.provider, model: S.ui.model.model, mode, instruction: opts.instruction || '',
         }, S.transient.abort.signal, evt => {
           if (!S.transient.preview) return
-          if (evt.type === 'delta') {
+          if (evt.type === 'start') {
+            // 材料范围提示：本节 + 下级小节共 N 条，篇幅预算内只送入 M 条（设计稿 §8.2）
+            const sc = evt.scope
+            if (sc && sc.notesTotal > 0 && sc.notesSent < sc.notesTotal) {
+              toast(`本节及下级共 ${sc.notesTotal} 条笔记，篇幅预算内送入 ${sc.notesSent} 条${sc.notesTitledOnly ? `，另 ${sc.notesTitledOnly} 条仅列标题` : ''}`)
+            }
+          } else if (evt.type === 'delta') {
             S.transient.preview.text += evt.text || ''
             updatePreviewText()
           } else if (evt.type === 'done') {

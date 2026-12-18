@@ -323,6 +323,20 @@
       reqArea.value = chapter.requirement || ''
       reqArea.addEventListener('input', () => { chapter.requirement = reqArea.value; scheduleSave(); autoGrow(reqArea) })
 
+      // 写作要求继承（设计稿 §8.2）：本节没写时继承最近的上级要求；在这里输入即覆盖
+      const effReq = effectiveRequirement(S.data.outline || [], chapter.id)
+      const effNum = effReq.inheritedFrom ? numberingOf(S.data.outline || []).get(effReq.inheritedFrom.id) : null
+      const reqInherit = effReq.inheritedFrom
+        ? h('div', {
+            class: 'wd-faint wd-req-inherit',
+            title: '上级节点的写作要求：本节没写时自动继承（AI 生成也按它来）；在这里输入即覆盖',
+          }, `继承自「${effNum ? effNum.number + ' ' : ''}${nodeTitle(effReq.inheritedFrom, effNum ? effNum.depth : 0)}」：${effReq.requirement}`)
+        : null
+      if (reqInherit) {
+        reqArea.addEventListener('input', () => { reqInherit.style.display = reqArea.value.trim() ? 'none' : '' })
+        if (String(chapter.requirement || '').trim()) reqInherit.style.display = 'none'
+      }
+
       const targetInput = h('input', { class: 'wd-input', type: 'number', min: '0', step: '100', value: String(chapter.targetWords || 0), 'aria-label': '目标字数' })
       targetInput.addEventListener('change', () => {
         chapter.targetWords = Math.max(0, Math.round(Number(targetInput.value) || 0))
@@ -369,6 +383,7 @@
             h('div', { class: 'wd-helper-group' },
               h('div', { class: 'wd-helper-title' }, '本节设定', h('span', { class: 'wd-faint' }, '给自己看：这一节写什么、论证什么、写多长')),
               h('div', { class: 'wd-reqrow' }, reqArea, h('div', { class: 'wd-target' }, '目标', targetInput, '字')),
+              reqInherit,
             ),
           )
         : null

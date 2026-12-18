@@ -1,8 +1,8 @@
 import { genId } from './store.js'
-import { countWords, flattenOutline, findChapter, draftFingerprint, OUTLINE_MAX_DEPTH, levelName, nodeTitle, numberingOf, subtreeHeight, clampOutlineDepth } from './shared/outline-core.js'
+import { countWords, flattenOutline, findChapter, draftFingerprint, OUTLINE_MAX_DEPTH, levelName, nodeTitle, numberingOf, subtreeHeight, clampOutlineDepth, ancestorNodes, ancestorIds, descendantIds, scopeNodes, scopeNoteIds, scopeFileIds, effectiveRequirement } from './shared/outline-core.js'
 
 // 章节树的纯函数与客户端共用同一份实现（src/shared/outline-core.js），这里只做再导出，调用方不变。
-export { countWords, flattenOutline, findChapter, draftFingerprint, OUTLINE_MAX_DEPTH, levelName, nodeTitle, numberingOf, subtreeHeight, clampOutlineDepth }
+export { countWords, flattenOutline, findChapter, draftFingerprint, OUTLINE_MAX_DEPTH, levelName, nodeTitle, numberingOf, subtreeHeight, clampOutlineDepth, ancestorNodes, ancestorIds, descendantIds, scopeNodes, scopeNoteIds, scopeFileIds, effectiveRequirement }
 
 const STORYBOARD_ROLES = new Set(['claim', 'reason', 'evidence', 'rebuttal', 'transition', 'summary', 'other'])
 

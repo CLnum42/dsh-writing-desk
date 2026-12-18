@@ -11,6 +11,38 @@
       return { notes, files, refs, refLimited: refKeys.length > 0 }
     }
 
+    /**
+     * 继承自上级节点的材料（设计稿 §8.2）：写作时可见，但**只读**——解除关联要去原节点，
+     * 免得同一条关系在两处都能改。顺序：由近及远（父、祖父…），自身已挂的不重复出现。
+     */
+    function inheritedMaterials(chapter) {
+      const out = []
+      if (!chapter) return out
+      const ownNotes = new Set(chapter.noteIds || [])
+      const ownFiles = new Set(chapter.fileIds || [])
+      const seen = new Set()
+      const nums = numberingOf(S.data.outline || [])
+      for (const anc of ancestorNodes(S.data.outline || [], chapter.id)) {
+        const num = nums.get(anc.id)
+        const from = `${num ? num.number + ' ' : ''}${nodeTitle(anc, num ? num.depth : 0)}`
+        for (const id of anc.noteIds || []) {
+          if (ownNotes.has(id) || seen.has('note:' + id)) continue
+          const n = S.data.notes.find(x => x.id === id)
+          if (!n) continue
+          seen.add('note:' + id)
+          out.push({ kind: 'note', it: n, from })
+        }
+        for (const id of anc.fileIds || []) {
+          if (ownFiles.has(id) || seen.has('file:' + id)) continue
+          const f = S.data.files.find(x => x.id === id)
+          if (!f) continue
+          seen.add('file:' + id)
+          out.push({ kind: 'file', it: f, from })
+        }
+      }
+      return out
+    }
+
     function refAuthorsLine(r) {
       const names = (r.creators || []).map(c => c.lastName || c.name || c.firstName || '').filter(Boolean)
       return `${names.slice(0, 2).join(', ') || '佚名'} · ${r.date || 'n.d.'}`
@@ -59,7 +91,7 @@
       if (S.transient.matPreview && S.transient.matPreview.kind === 'file' && S.transient.matPreview.id === fileId) refreshRegion('materials')
     }
 
-    function matDetail(kind, it) {
+    function matDetail(kind, it, opts = {}) {
       const id = kind === 'ref' ? it.key : it.id
       let body = null
       const actions = []
@@ -84,7 +116,8 @@
         actions.push(h('button', { class: 'wd-btn wd-btn-sm', title: '在正文光标处插入 [[cite:键]]', onClick: () => insertCitation(it.key) }, ic('link', 12), '插入引用'))
         actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openExternal('ref', it.key) }, ic('external', 12), '在 Zotero 中打开'))
       }
-      actions.push(h('button', { class: 'wd-btn wd-btn-sm wd-btn-danger', onClick: () => unlinkMaterial(kind, id) }, '解除关联'))
+      actions.push(opts.readOnly ? null : h('button', { class: 'wd-btn wd-btn-sm wd-btn-danger', onClick: () => unlinkMaterial(kind, id) }, '解除关联'))
+      if (opts.readOnly && opts.from) actions.push(h('span', { class: 'wd-faint', title: '继承自上级节点；解除关联要去原节点' }, `来自 ${opts.from}（只读）`))
       return h('div', { class: 'wd-mat-detail' }, body, h('div', { class: 'wd-mat-actions' }, actions))
     }
 
@@ -104,8 +137,9 @@
       return !!(key && citedKeysOf(chapter).has(key))
     }
 
-    function matItem(kind, it) {
+    function matItem(kind, it, opts = {}) {
       const id = kind === 'ref' ? it.key : it.id
+      const readOnly = !!opts.readOnly
       const expanded = !!(S.transient.matPreview && S.transient.matPreview.kind === kind && S.transient.matPreview.id === id)
       const title = kind === 'note' ? (it.title || '未命名笔记') : kind === 'file' ? it.name : (it.title || it.key)
       const sub = kind === 'note' ? noteKindLabel(it) + (isNoteTruncated(it) ? ' · 内容异常' : '')
@@ -123,9 +157,9 @@
         : kind === 'note'
           ? noteCitedInDraft(ch, it)
           : false)
-      // 未限定可引文献时，文献池里的条目本来就能用，没有「解除关联」可言
-      const canUnlink = kind !== 'ref' || !!(ch && (ch.refKeys || []).length)
-      return h('div', { class: 'wd-mat-item' + (expanded ? ' open' : '') },
+      // 未限定可引文献时，文献池里的条目本来就能用，没有「解除关联」可言；继承来的材料只读
+      const canUnlink = !readOnly && (kind !== 'ref' || !!(ch && (ch.refKeys || []).length))
+      return h('div', { class: 'wd-mat-item' + (expanded ? ' open' : '') + (readOnly ? ' inherited' : '') },
         h('div', {
           class: 'wd-mat-row' + (isNote ? ' wd-mat-note' : ''), draggable: 'true',
           title: isNote ? '点击在右栏阅读（边读边写）；拖到正文里可插入摘录' : '点击展开预览；也可以拖到正文里插入引用/摘录',
@@ -134,6 +168,7 @@
         },
           h('div', { class: 't' }, title),
           h('div', { class: 's' }, sub,
+            opts.from ? h('span', { class: 'wd-mat-tag', title: '继承自上级节点；解除关联要去原节点' }, `来自 ${opts.from}`) : null,
             citedHere ? h('span', { class: 'wd-mat-tag', title: '这一项的摘录或引用已经写进本章正文' }, '已引') : null,
             usedIn.length ? h('span', { class: 'wd-sb-used', title: '挂在这些计划条目上作为材料' }, usedIn.map(n => '段' + n).join(' ')) : null),
           preview ? h('div', { class: 'x' }, preview) : null,
@@ -159,7 +194,7 @@
             }, ic('close', 12)) : null,
           ),
         ),
-        expanded ? matDetail(kind, it) : null,
+        expanded ? matDetail(kind, it, opts) : null,
       )
     }
 
@@ -263,6 +298,7 @@
       }, m.refLimited ? '已限定 · 修改' : '限定范围')
       // 组头报「用了几成」：这一章挂了几条笔记、其中几条已经写进正文（由正文派生，不是手工标记）
       const citedNotes = m.notes.filter(n => noteCitedInDraft(chapter, n)).length
+      const inherited = inheritedMaterials(chapter)
       const noteHeadExtra = m.notes.length
         ? h('span', {
             class: 'wd-mat-cited',
@@ -278,6 +314,13 @@
           h('div', { class: 'wd-mat-empty' }, '这一章还没有关联资料。',
             h('button', { class: 'wd-linkbtn', onClick: () => openLinksModal('file') }, '添加资料'))),
         matGroup('可引文献', refPool.length, refShown, 'ref', refEmpty, refHeadExtra, refMore),
+        // 继承自上级节点的材料：写作时可见、只读（解除关联要去原节点）
+        inherited.length
+          ? matGroup('继承自上级', inherited.length, inherited, 'inh', null,
+              h('span', { class: 'wd-mat-cited', title: '上级节点挂的材料，这一节只读可用；解除关联要去原节点' }, '只读'),
+              null,
+              x => matItem(x.kind, x.it, { readOnly: true, from: x.from }))
+          : null,
       ]
     }
 

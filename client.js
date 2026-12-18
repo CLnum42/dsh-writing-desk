@@ -165,6 +165,105 @@ function clampOutlineDepth(nodes, maxDepth = OUTLINE_MAX_DEPTH) {
   return { nodes: walk(nodes, 0), flattened }
 }
 
+/* ── 材料可见范围（《四段工作流改版设计稿》§8.2） ──
+   · 继承（写作时可见）：自身 + 所有祖先（上级章挂的材料、写的写作要求，这一节都看得到）
+   · 汇总（生成与统计时）：自身 + 所有后代（章级生成吃得到小节里挂的材料）
+   挂接本身不限层级（兼容旧数据），这里只决定「看得见什么」。 */
+
+/** 祖先节点（由近及远：父、祖父…）。找不到返回 []。 */
+function ancestorNodes(nodes, id) {
+  let found = null
+  const walk = (list, chain) => {
+    for (const n of Array.isArray(list) ? list : []) {
+      if (!n || typeof n !== 'object') continue
+      if (n.id === id) { found = chain; return true }
+      if (n.children && n.children.length && walk(n.children, [...chain, n])) return true
+    }
+    return false
+  }
+  walk(nodes, [])
+  return found ? [...found].reverse() : []
+}
+
+/** 祖先节点 id（由近及远）。 */
+function ancestorIds(nodes, id) {
+  return ancestorNodes(nodes, id).map(n => n.id)
+}
+
+/** 后代节点 id（先序，不含自身）。 */
+function descendantIds(node) {
+  const out = []
+  const walk = list => {
+    for (const n of Array.isArray(list) ? list : []) {
+      if (!n || typeof n !== 'object') continue
+      out.push(n.id)
+      walk(n.children)
+    }
+  }
+  walk(node && node.children)
+  return out
+}
+
+/**
+ * 可见范围里的节点，顺序固定为「自身 → 其余」：
+ *   'self' 只有自身；'down' 自身 + 后代（汇总）；'up' 自身 + 祖先（继承）。
+ */
+function scopeNodes(nodes, id, mode = 'down') {
+  const hit = findChapter(nodes, id)
+  if (!hit) return []
+  if (mode === 'self') return [hit.node]
+  if (mode === 'up') return [hit.node, ...ancestorNodes(nodes, id)]
+  const out = [hit.node]
+  const walk = list => {
+    for (const n of Array.isArray(list) ? list : []) {
+      if (!n || typeof n !== 'object') continue
+      out.push(n)
+      walk(n.children)
+    }
+  }
+  walk(hit.node.children)
+  return out
+}
+
+function collectScopeIds(nodes, id, mode, key) {
+  const out = []
+  const seen = new Set()
+  for (const n of scopeNodes(nodes, id, mode)) {
+    for (const x of Array.isArray(n[key]) ? n[key] : []) {
+      if (typeof x !== 'string' || seen.has(x)) continue
+      seen.add(x)
+      out.push(x)
+    }
+  }
+  return out
+}
+
+/** 可见范围里的笔记 id（去重、保序：自身在前）。 */
+function scopeNoteIds(nodes, id, mode = 'down') {
+  return collectScopeIds(nodes, id, mode, 'noteIds')
+}
+
+/** 可见范围里的资料 id（去重、保序：自身在前）。 */
+function scopeFileIds(nodes, id, mode = 'down') {
+  return collectScopeIds(nodes, id, mode, 'fileIds')
+}
+
+/**
+ * 生效的写作要求：自身写了就用自身的；否则向上继承最近的一条。
+ * 返回 { requirement, inheritedFrom }（inheritedFrom = 提供要求的那个祖先节点，没有则 null）。
+ */
+function effectiveRequirement(nodes, id) {
+  const hit = findChapter(nodes, id)
+  if (!hit) return { requirement: '', inheritedFrom: null }
+  const own = String(hit.node.requirement || '').trim()
+  if (own) return { requirement: own, inheritedFrom: null }
+  for (const a of ancestorNodes(nodes, id)) {
+    const r = String(a.requirement || '').trim()
+    if (r) return { requirement: r, inheritedFrom: a }
+  }
+  return { requirement: '', inheritedFrom: null }
+}
+
     /* ───────────────────────── 常量与工具 ───────────────────────── */
 
     const BASE = (() => {
@@ -568,6 +667,8 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
 .wd-reqrow { flex: none; display: flex; gap: 8px; align-items: flex-start; }
 .wd-reqrow .wd-req { flex: 1; min-width: 0; min-height: 34px; max-height: 120px; font-size: 12.5px; padding: 6px 8px; }
 .wd-target { flex: none; display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--wd-text2); padding-top: 4px; }
+/* 写作要求继承提示（设计稿 §8.2）：本节没写要求时显示上级要求，输入即覆盖 */
+.wd-req-inherit { flex: none; margin-top: 4px; font-size: 11.5px; line-height: 1.5; padding-left: 8px; border-left: 2px solid var(--wd-border); }
 .wd-target .wd-input { width: 68px; text-align: right; padding: 4px 6px; }
 .wd-chips { flex: none; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .wd-chip { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: 12px; border: 1px solid var(--wd-border); background: var(--wd-bg); color: var(--wd-text2); font-size: 12px; cursor: pointer; }
@@ -792,6 +893,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-mat-more:hover { background: var(--wd-hover); }
 /* 行内小标记：「已引」「段 N」等。 */
 .wd-mat-tag { display: inline-flex; align-items: center; height: 15px; padding: 0 4px; margin-left: 6px; border-radius: 4px; background: var(--wd-ok-soft); color: var(--wd-ok); font-size: 10.5px; vertical-align: 1px; }
+/* 继承自上级节点的材料（设计稿 §8.2）：写作时可见、只读（不能在这里解除关联），仍可点开阅读与拖入正文。 */
+.wd-mat-item.inherited .wd-mat-row .t { color: var(--wd-text2); }
 .wd-mat-count { margin-left: auto; min-width: 18px; padding: 0 6px; height: 17px; line-height: 17px; border-radius: 9px; background: var(--wd-bg2); color: var(--wd-text3); font-size: 11px; text-align: center; }
 /* 组头右端的汇总：「已用 5 / 8」——这一章挂了几条笔记、其中几条已经写进正文。 */
 .wd-mat-cited { flex: none; margin-left: 8px; font-size: 11px; color: var(--wd-text3); white-space: nowrap; }
@@ -4518,7 +4621,13 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
           provider: S.ui.model.provider, model: S.ui.model.model, mode, instruction: opts.instruction || '',
         }, S.transient.abort.signal, evt => {
           if (!S.transient.preview) return
-          if (evt.type === 'delta') {
+          if (evt.type === 'start') {
+            // 材料范围提示：本节 + 下级小节共 N 条，篇幅预算内只送入 M 条（设计稿 §8.2）
+            const sc = evt.scope
+            if (sc && sc.notesTotal > 0 && sc.notesSent < sc.notesTotal) {
+              toast(`本节及下级共 ${sc.notesTotal} 条笔记，篇幅预算内送入 ${sc.notesSent} 条${sc.notesTitledOnly ? `，另 ${sc.notesTitledOnly} 条仅列标题` : ''}`)
+            }
+          } else if (evt.type === 'delta') {
             S.transient.preview.text += evt.text || ''
             updatePreviewText()
           } else if (evt.type === 'done') {
@@ -6284,6 +6393,20 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       reqArea.value = chapter.requirement || ''
       reqArea.addEventListener('input', () => { chapter.requirement = reqArea.value; scheduleSave(); autoGrow(reqArea) })
 
+      // 写作要求继承（设计稿 §8.2）：本节没写时继承最近的上级要求；在这里输入即覆盖
+      const effReq = effectiveRequirement(S.data.outline || [], chapter.id)
+      const effNum = effReq.inheritedFrom ? numberingOf(S.data.outline || []).get(effReq.inheritedFrom.id) : null
+      const reqInherit = effReq.inheritedFrom
+        ? h('div', {
+            class: 'wd-faint wd-req-inherit',
+            title: '上级节点的写作要求：本节没写时自动继承（AI 生成也按它来）；在这里输入即覆盖',
+          }, `继承自「${effNum ? effNum.number + ' ' : ''}${nodeTitle(effReq.inheritedFrom, effNum ? effNum.depth : 0)}」：${effReq.requirement}`)
+        : null
+      if (reqInherit) {
+        reqArea.addEventListener('input', () => { reqInherit.style.display = reqArea.value.trim() ? 'none' : '' })
+        if (String(chapter.requirement || '').trim()) reqInherit.style.display = 'none'
+      }
+
       const targetInput = h('input', { class: 'wd-input', type: 'number', min: '0', step: '100', value: String(chapter.targetWords || 0), 'aria-label': '目标字数' })
       targetInput.addEventListener('change', () => {
         chapter.targetWords = Math.max(0, Math.round(Number(targetInput.value) || 0))
@@ -6330,6 +6453,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
             h('div', { class: 'wd-helper-group' },
               h('div', { class: 'wd-helper-title' }, '本节设定', h('span', { class: 'wd-faint' }, '给自己看：这一节写什么、论证什么、写多长')),
               h('div', { class: 'wd-reqrow' }, reqArea, h('div', { class: 'wd-target' }, '目标', targetInput, '字')),
+              reqInherit,
             ),
           )
         : null
@@ -6417,6 +6541,38 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       return { notes, files, refs, refLimited: refKeys.length > 0 }
     }
 
+    /**
+     * 继承自上级节点的材料（设计稿 §8.2）：写作时可见，但**只读**——解除关联要去原节点，
+     * 免得同一条关系在两处都能改。顺序：由近及远（父、祖父…），自身已挂的不重复出现。
+     */
+    function inheritedMaterials(chapter) {
+      const out = []
+      if (!chapter) return out
+      const ownNotes = new Set(chapter.noteIds || [])
+      const ownFiles = new Set(chapter.fileIds || [])
+      const seen = new Set()
+      const nums = numberingOf(S.data.outline || [])
+      for (const anc of ancestorNodes(S.data.outline || [], chapter.id)) {
+        const num = nums.get(anc.id)
+        const from = `${num ? num.number + ' ' : ''}${nodeTitle(anc, num ? num.depth : 0)}`
+        for (const id of anc.noteIds || []) {
+          if (ownNotes.has(id) || seen.has('note:' + id)) continue
+          const n = S.data.notes.find(x => x.id === id)
+          if (!n) continue
+          seen.add('note:' + id)
+          out.push({ kind: 'note', it: n, from })
+        }
+        for (const id of anc.fileIds || []) {
+          if (ownFiles.has(id) || seen.has('file:' + id)) continue
+          const f = S.data.files.find(x => x.id === id)
+          if (!f) continue
+          seen.add('file:' + id)
+          out.push({ kind: 'file', it: f, from })
+        }
+      }
+      return out
+    }
+
     function refAuthorsLine(r) {
       const names = (r.creators || []).map(c => c.lastName || c.name || c.firstName || '').filter(Boolean)
       return `${names.slice(0, 2).join(', ') || '佚名'} · ${r.date || 'n.d.'}`
@@ -6465,7 +6621,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       if (S.transient.matPreview && S.transient.matPreview.kind === 'file' && S.transient.matPreview.id === fileId) refreshRegion('materials')
     }
 
-    function matDetail(kind, it) {
+    function matDetail(kind, it, opts = {}) {
       const id = kind === 'ref' ? it.key : it.id
       let body = null
       const actions = []
@@ -6490,7 +6646,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         actions.push(h('button', { class: 'wd-btn wd-btn-sm', title: '在正文光标处插入 [[cite:键]]', onClick: () => insertCitation(it.key) }, ic('link', 12), '插入引用'))
         actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openExternal('ref', it.key) }, ic('external', 12), '在 Zotero 中打开'))
       }
-      actions.push(h('button', { class: 'wd-btn wd-btn-sm wd-btn-danger', onClick: () => unlinkMaterial(kind, id) }, '解除关联'))
+      actions.push(opts.readOnly ? null : h('button', { class: 'wd-btn wd-btn-sm wd-btn-danger', onClick: () => unlinkMaterial(kind, id) }, '解除关联'))
+      if (opts.readOnly && opts.from) actions.push(h('span', { class: 'wd-faint', title: '继承自上级节点；解除关联要去原节点' }, `来自 ${opts.from}（只读）`))
       return h('div', { class: 'wd-mat-detail' }, body, h('div', { class: 'wd-mat-actions' }, actions))
     }
 
@@ -6510,8 +6667,9 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       return !!(key && citedKeysOf(chapter).has(key))
     }
 
-    function matItem(kind, it) {
+    function matItem(kind, it, opts = {}) {
       const id = kind === 'ref' ? it.key : it.id
+      const readOnly = !!opts.readOnly
       const expanded = !!(S.transient.matPreview && S.transient.matPreview.kind === kind && S.transient.matPreview.id === id)
       const title = kind === 'note' ? (it.title || '未命名笔记') : kind === 'file' ? it.name : (it.title || it.key)
       const sub = kind === 'note' ? noteKindLabel(it) + (isNoteTruncated(it) ? ' · 内容异常' : '')
@@ -6529,9 +6687,9 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         : kind === 'note'
           ? noteCitedInDraft(ch, it)
           : false)
-      // 未限定可引文献时，文献池里的条目本来就能用，没有「解除关联」可言
-      const canUnlink = kind !== 'ref' || !!(ch && (ch.refKeys || []).length)
-      return h('div', { class: 'wd-mat-item' + (expanded ? ' open' : '') },
+      // 未限定可引文献时，文献池里的条目本来就能用，没有「解除关联」可言；继承来的材料只读
+      const canUnlink = !readOnly && (kind !== 'ref' || !!(ch && (ch.refKeys || []).length))
+      return h('div', { class: 'wd-mat-item' + (expanded ? ' open' : '') + (readOnly ? ' inherited' : '') },
         h('div', {
           class: 'wd-mat-row' + (isNote ? ' wd-mat-note' : ''), draggable: 'true',
           title: isNote ? '点击在右栏阅读（边读边写）；拖到正文里可插入摘录' : '点击展开预览；也可以拖到正文里插入引用/摘录',
@@ -6540,6 +6698,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         },
           h('div', { class: 't' }, title),
           h('div', { class: 's' }, sub,
+            opts.from ? h('span', { class: 'wd-mat-tag', title: '继承自上级节点；解除关联要去原节点' }, `来自 ${opts.from}`) : null,
             citedHere ? h('span', { class: 'wd-mat-tag', title: '这一项的摘录或引用已经写进本章正文' }, '已引') : null,
             usedIn.length ? h('span', { class: 'wd-sb-used', title: '挂在这些计划条目上作为材料' }, usedIn.map(n => '段' + n).join(' ')) : null),
           preview ? h('div', { class: 'x' }, preview) : null,
@@ -6565,7 +6724,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
             }, ic('close', 12)) : null,
           ),
         ),
-        expanded ? matDetail(kind, it) : null,
+        expanded ? matDetail(kind, it, opts) : null,
       )
     }
 
@@ -6669,6 +6828,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       }, m.refLimited ? '已限定 · 修改' : '限定范围')
       // 组头报「用了几成」：这一章挂了几条笔记、其中几条已经写进正文（由正文派生，不是手工标记）
       const citedNotes = m.notes.filter(n => noteCitedInDraft(chapter, n)).length
+      const inherited = inheritedMaterials(chapter)
       const noteHeadExtra = m.notes.length
         ? h('span', {
             class: 'wd-mat-cited',
@@ -6684,6 +6844,13 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
           h('div', { class: 'wd-mat-empty' }, '这一章还没有关联资料。',
             h('button', { class: 'wd-linkbtn', onClick: () => openLinksModal('file') }, '添加资料'))),
         matGroup('可引文献', refPool.length, refShown, 'ref', refEmpty, refHeadExtra, refMore),
+        // 继承自上级节点的材料：写作时可见、只读（解除关联要去原节点）
+        inherited.length
+          ? matGroup('继承自上级', inherited.length, inherited, 'inh', null,
+              h('span', { class: 'wd-mat-cited', title: '上级节点挂的材料，这一节只读可用；解除关联要去原节点' }, '只读'),
+              null,
+              x => matItem(x.kind, x.it, { readOnly: true, from: x.from }))
+          : null,
       ]
     }
 

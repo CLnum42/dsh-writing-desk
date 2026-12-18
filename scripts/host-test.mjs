@@ -755,6 +755,55 @@ console.log('zotero import unit ok')
   if (JSON.stringify(Object.keys(tr)) !== JSON.stringify(['ch1']) || tr.ch1.reasons.m1 !== '好 理由' || tr.ch1.reasons.gone) throw new Error('排序理由清洗不符：' + JSON.stringify(tr))
   fs.rmSync(p1deDir, { recursive: true, force: true })
   console.log('note merge & rank unit ok')
+
+// 材料可见范围（设计稿 §8.2）：继承（自身 + 祖先）/ 汇总（自身 + 后代）/ 写作要求继承 / 提示词按汇总范围取材料
+{
+  const { scopeNodes, scopeNoteIds, scopeFileIds, ancestorIds, descendantIds, effectiveRequirement } = await import('../src/outline.js')
+  const { buildChapterPrompt } = await import('../src/prompts.js')
+  const chapters = [{
+    id: 'ch1', title: '第一章', requirement: '交代背景', noteIds: ['n1'], fileIds: ['f1'], draft: '', storyboard: [], children: [
+      { id: 'ch1a', title: '研究背景', requirement: '', noteIds: ['n2'], fileIds: [], draft: '', storyboard: [], children: [
+        { id: 'ch1a1', title: '小节', requirement: '', noteIds: ['n3'], fileIds: [], draft: '', storyboard: [], children: [] },
+      ] },
+    ],
+  }]
+  if (ancestorIds(chapters, 'ch1a1').join(',') !== 'ch1a,ch1') throw new Error('ancestorIds should be nearest-first: ' + ancestorIds(chapters, 'ch1a1').join(','))
+  if (descendantIds(chapters[0]).join(',') !== 'ch1a,ch1a1') throw new Error('descendantIds mismatch: ' + descendantIds(chapters[0]).join(','))
+  if (scopeNodes(chapters, 'ch1', 'down').map(n => n.id).join(',') !== 'ch1,ch1a,ch1a1') throw new Error('scopeNodes down mismatch')
+  if (scopeNodes(chapters, 'ch1a1', 'up').map(n => n.id).join(',') !== 'ch1a1,ch1a,ch1') throw new Error('scopeNodes up mismatch')
+  if (scopeNoteIds(chapters, 'ch1', 'down').join(',') !== 'n1,n2,n3') throw new Error('scopeNoteIds down mismatch: ' + scopeNoteIds(chapters, 'ch1', 'down').join(','))
+  if (scopeNoteIds(chapters, 'ch1a1', 'up').join(',') !== 'n3,n2,n1') throw new Error('scopeNoteIds up mismatch: ' + scopeNoteIds(chapters, 'ch1a1', 'up').join(','))
+  if (scopeFileIds(chapters, 'ch1', 'down').join(',') !== 'f1') throw new Error('scopeFileIds mismatch')
+  if (scopeFileIds(chapters, 'ch1a', 'down').length) throw new Error('节级汇总不应含上级章挂的资料：' + scopeFileIds(chapters, 'ch1a', 'down').join(','))
+  const eff = effectiveRequirement(chapters, 'ch1a')
+  if (eff.requirement !== '交代背景' || !eff.inheritedFrom || eff.inheritedFrom.id !== 'ch1') throw new Error('effectiveRequirement should inherit from ch1: ' + JSON.stringify(eff))
+  chapters[0].children[0].requirement = '本节自己的要求'
+  const effOwn = effectiveRequirement(chapters, 'ch1a')
+  if (effOwn.requirement !== '本节自己的要求' || effOwn.inheritedFrom) throw new Error('own requirement must override inherited: ' + JSON.stringify(effOwn))
+  chapters[0].children[0].requirement = ''
+
+  const notes = [
+    { id: 'n1', title: '章级笔记', content: '章级内容', kind: 'zotero-note', source: {} },
+    { id: 'n2', title: '节级笔记', content: '节级内容', kind: 'zotero-note', source: {} },
+    { id: 'n3', title: '小节笔记', content: '小节内容', kind: 'zotero-note', source: {} },
+  ]
+  const builtCh = buildChapterPrompt({ project: { name: '测试' }, chapters, chapterId: 'ch1', notes, files: [], allowedRefs: [], instruction: '', mode: 'draft' })
+  if (!builtCh.prompt.includes('【笔记：章级笔记') || !builtCh.prompt.includes('【笔记：节级笔记') || !builtCh.prompt.includes('【笔记：小节笔记')) throw new Error('章级生成应吃到小节里挂的笔记：' + builtCh.prompt.slice(0, 600))
+  if (builtCh.stats.notesTotal !== 3 || builtCh.stats.notesSent !== 3 || builtCh.stats.scopeNodes !== 3) throw new Error('提示词范围统计不符：' + JSON.stringify(builtCh.stats))
+  const builtSec = buildChapterPrompt({ project: { name: '测试' }, chapters, chapterId: 'ch1a', notes, files: [], allowedRefs: [], instruction: '', mode: 'draft' })
+  if (builtSec.prompt.includes('【笔记：章级笔记')) throw new Error('节级生成不应吃到上级章的笔记（那是继承，只在界面上可见）')
+  if (!builtSec.prompt.includes('写作要求（继承自「第一章」，本节可覆盖）：交代背景')) throw new Error('节级提示词应继承上级写作要求：' + builtSec.prompt.slice(0, 400))
+  if (builtSec.stats.notesTotal !== 2) throw new Error('节级汇总范围应是自身 + 后代（2 条）：' + JSON.stringify(builtSec.stats))
+
+  // 预算裁剪：超出 24000 字的笔记不整条丢弃，只列标题（设计稿 §8.2）
+  const fat = Array.from({ length: 9 }, (_, i) => ({ id: 'fat' + i, title: `长笔记${i + 1}`, content: '字'.repeat(4000), kind: 'zotero-note', source: {} }))
+  const fatChapters = [{ id: 'c1', title: '第一章', requirement: '', noteIds: fat.map(n => n.id), fileIds: [], draft: '', storyboard: [], children: [] }]
+  const fatBuilt = buildChapterPrompt({ project: { name: '测试' }, chapters: fatChapters, chapterId: 'c1', notes: fat, files: [], allowedRefs: [], instruction: '', mode: 'draft' })
+  if (fatBuilt.stats.notesTotal !== 9 || fatBuilt.stats.notesSent !== 6 || fatBuilt.stats.notesTitledOnly !== 3) throw new Error('预算裁剪统计不符：' + JSON.stringify(fatBuilt.stats))
+  if (!fatBuilt.prompt.includes('【未送入正文的笔记') || !fatBuilt.prompt.includes('- 长笔记7') || !fatBuilt.prompt.includes('- 长笔记9')) throw new Error('超出预算的笔记应只列标题：' + fatBuilt.prompt.slice(-600))
+  if (fatBuilt.prompt.includes('【笔记：长笔记7')) throw new Error('超出预算的笔记不应带正文')
+  console.log('material scope unit ok')
+}
 }
 
 // 架构评审回归：共用纯函数、快照去重与保留、写队列

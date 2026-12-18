@@ -1,4 +1,4 @@
-import { normalizeOutline, findChapter, countWords, totalWords, totalTarget, parseMarkdownHeadings, draftFingerprint } from '../outline.js'
+import { normalizeOutline, findChapter, countWords, totalWords, totalTarget, parseMarkdownHeadings, draftFingerprint, scopeFileIds } from '../outline.js'
 import { HttpError } from '../http.js'
 import { openSse } from '../sse.js'
 import { str } from '../util.js'
@@ -135,7 +135,8 @@ export function createOutlineHandlers(shared) {
       if (!found) throw new HttpError(404, '章节不存在')
       const refs = store.getRefs(id)
       const notes = store.getNotes(id)
-      const wantedFileIds = new Set(Array.isArray(found.node.fileIds) ? found.node.fileIds : [])
+      // 资料文本按汇总范围（自身 + 后代）取，提示词里的资料范围与这里一致（设计稿 §8.2）
+      const wantedFileIds = new Set(scopeFileIds(chapters, cid, 'down'))
       const files = store.getFiles(id).map(f => {
         if (!wantedFileIds.has(f.id) || !f.hasText) return f
         try { return { ...f, text: store.getFileText(id, f.id) } } catch { return f }
@@ -147,7 +148,7 @@ export function createOutlineHandlers(shared) {
         allowedRefs = refs.filter(r => set.has(r.key))
       }
       const mode = body.mode === 'continue' ? 'continue' : 'draft'
-      const { system, prompt } = buildChapterPrompt({
+      const { system, prompt, stats } = buildChapterPrompt({
         project,
         chapters,
         chapterId: cid,
@@ -159,7 +160,7 @@ export function createOutlineHandlers(shared) {
       })
 
       const sse = openSse(req, res)
-      sse.send({ type: 'start', chapterId: cid, model: body.model || '', mode })
+      sse.send({ type: 'start', chapterId: cid, model: body.model || '', mode, scope: stats || null })
       try {
         const text = await streamText(ctx, {
           provider: body.provider,

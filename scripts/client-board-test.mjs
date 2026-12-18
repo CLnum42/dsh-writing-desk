@@ -258,6 +258,7 @@ const factorySrc = `
     openPlanFromColumnModal, openBoardMoveMenu, closeAllModals, refreshRegion, openLibDetail,
     batchMergeSamePage, mergeGroupsForSelection, batchRank: boardRankColumn, undoRank: boardUndoRank,
     closeMenus, switchLibTab, noteMoreMenuItems,
+    buildMaterialsBody, inheritedMaterials,
     get libListRefresh() { return libListRefresh },
     get noteRowEls() { return noteRowEls },
     setRoot(el) { rootEl = el },
@@ -974,6 +975,34 @@ function selectChapter(key) {
   S.data.outline = JSON.parse(JSON.stringify(outline))
   S.ui.boardChapterId = 'c1'
   S.ui.collapsed = {}
+  rebuild()
+}
+
+/* ── 23) 写作页右栏：继承自上级的材料只读（设计稿 §8.2） ── */
+{
+  const node = (id, title, noteIds = [], children = [], requirement = '') => ({ id, title, requirement, targetWords: 0, draft: '', noteIds, fileIds: [], refKeys: [], storyboard: [], children })
+  S.data.outline = [node('c1', '第一章', ['n1'], [node('c11', '研究背景', ['n2'])], '交代背景')]
+  S.data.notes = JSON.parse(JSON.stringify(notes))
+  S.ui.mode = 'write'
+  S.ui.selectedChapterId = 'c11'
+  S.transient.matQuery = ''
+  const groups = client.buildMaterialsBody().filter(Boolean)
+  const inhGroup = groups.find(g => textOf(g).includes('继承自上级'))
+  check('材料面板出现「继承自上级」分组', !!inhGroup, groups.map(g => textOf(g).slice(0, 20)))
+  check('继承分组列出上级笔记并标「来自 1 第一章」', !!inhGroup && textOf(inhGroup).includes('访谈笔记') && textOf(inhGroup).includes('来自 1 第一章'), inhGroup && textOf(inhGroup))
+  check('继承项只读：没有「解除关联」按钮', !!inhGroup && inhGroup.querySelectorAll('.wd-mat-rowacts .wd-danger').length === 0, inhGroup && inhGroup.querySelectorAll('.wd-mat-rowacts .wd-danger').length)
+  check('本节自己的笔记在「笔记」组、不在继承组', !!inhGroup && !textOf(inhGroup).includes('方法笔记') && groups.some(g => textOf(g).includes('方法笔记')), inhGroup && textOf(inhGroup))
+  const own = client.inheritedMaterials(S.data.outline[0].children[0])
+  check('inheritedMaterials：只给上级挂的、自身已挂的不重复', own.length === 1 && own[0].it.id === 'n1' && own[0].from === '1 第一章', own.map(x => [x.it.id, x.from]))
+  S.ui.selectedChapterId = 'c1'
+  const topGroups = client.buildMaterialsBody().filter(Boolean)
+  check('顶层章节没有继承分组', !topGroups.some(g => textOf(g).includes('继承自上级')), topGroups.map(g => textOf(g).slice(0, 20)))
+
+  // 还原
+  S.data.outline = JSON.parse(JSON.stringify(outline))
+  S.ui.mode = 'library'
+  S.ui.selectedChapterId = 'c1'
+  S.ui.boardChapterId = 'c1'
   rebuild()
 }
 

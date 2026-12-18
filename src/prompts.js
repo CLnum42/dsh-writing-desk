@@ -1,5 +1,5 @@
 import { creatorNames, refYear } from './citations.js'
-import { flattenOutline, numberingOf, nodeTitle } from './outline.js'
+import { flattenOutline, numberingOf, nodeTitle, scopeNodes, effectiveRequirement } from './outline.js'
 
 const clip = (text, max) => {
   const s = String(text || '').trim()
@@ -58,17 +58,44 @@ export function buildChapterPrompt({ project, chapters, chapterId, notes, files,
   }
 
   const notesById = new Map((notes || []).map(n => [n.id, n]))
-  const linkedNotes = (chapter.noteIds || []).map(id => notesById.get(id)).filter(Boolean)
   const filesById = new Map((files || []).map(f => [f.id, f]))
-  const linkedFiles = (chapter.fileIds || []).map(id => filesById.get(id)).filter(Boolean)
+  // 材料范围 = 汇总（自身 + 后代）：章级生成吃得到小节里挂的材料（设计稿 §8.2）。
+  // 顺序：自身在前；每个节点内先按 project.noteOrder 显式排过的，再按挂接先后。
+  const scope = scopeNodes(chapters || [], chapterId, 'down')
+  const noteOrder = (project && project.noteOrder) || {}
+  const pickScoped = key => {
+    const out = []
+    const seen = new Set()
+    for (const node of scope) {
+      const rank = new Map((noteOrder[node.id] || []).map((id, i) => [id, i]))
+      const ids = [...(Array.isArray(node[key]) ? node[key] : [])]
+        .sort((a, b) => (rank.has(a) ? rank.get(a) : 1e9) - (rank.has(b) ? rank.get(b) : 1e9))
+      for (const id of ids) {
+        if (typeof id !== 'string' || seen.has(id)) continue
+        seen.add(id)
+        out.push(id)
+      }
+    }
+    return out
+  }
+  const linkedNotes = pickScoped('noteIds').map(id => notesById.get(id)).filter(Boolean)
+  const linkedFiles = pickScoped('fileIds').map(id => filesById.get(id)).filter(Boolean)
 
   let noteBudget = 24000
+  let notesSent = 0
+  let filesSent = 0
   const noteBlocks = []
   for (const n of linkedNotes) {
     if (noteBudget <= 0) break
     const body = clip(n.content, Math.min(4000, noteBudget))
     noteBudget -= body.length
+    notesSent++
     noteBlocks.push(`【笔记：${n.title || '未命名'}${n.kind === 'zotero-annotation' ? '（Zotero 批注）' : n.kind === 'zotero-note' ? '（Zotero 笔记）' : ''}】\n${body}`)
+  }
+  // 预算用完后剩下的笔记不整条丢弃，只给标题（设计稿 §8.2），让模型知道还有哪些材料可用
+  const titleOnlyNotes = linkedNotes.slice(notesSent)
+  if (titleOnlyNotes.length) {
+    noteBlocks.push(`【未送入正文的笔记（仅标题，供判断是否需要；不要臆造其内容）】\n${titleOnlyNotes.map(n => `- ${n.title || '未命名'}`).join('\n')}`)
   }
   const otherFiles = []
   for (const f of linkedFiles) {
@@ -80,11 +107,13 @@ export function buildChapterPrompt({ project, chapters, chapterId, notes, files,
     if (noteBudget <= 0) break
     const body = clip(f.text, Math.min(4000, noteBudget))
     noteBudget -= body.length
+    filesSent++
     noteBlocks.push(`【资料：${f.name}】\n${body}`)
   }
   if (otherFiles.length) {
     noteBlocks.push(`【其他关联资料（仅登记为资料/数据来源，未提取文字内容）】\n${otherFiles.join('\n')}`)
   }
+  const scopeLine = `（本节及下级小节共 ${linkedNotes.length} 条笔记 / ${linkedFiles.length} 份资料；受篇幅预算限制，已送入 ${notesSent} 条笔记${filesSent ? `、${filesSent} 份资料` : ''}${titleOnlyNotes.length ? `，另有 ${titleOnlyNotes.length} 条仅列标题` : ''}）`
 
   const refs = allowedRefs || []
   const refBlock = refs.length
@@ -98,15 +127,21 @@ export function buildChapterPrompt({ project, chapters, chapterId, notes, files,
     ? sbCards.map((c, i) => `${i + 1}. 主旨：${c.claim || '（未写）'}${c.note ? `\n   内容：${String(c.note).replace(/\n/g, '；')}` : ''}`).join('\n')
     : ''
 
+  // 写作要求：自身没写就继承最近的上级要求（设计稿 §8.2），并说明是继承来的
+  const eff = effectiveRequirement(chapters || [], chapterId)
+  const reqLine = eff.requirement
+    ? `写作要求${eff.inheritedFrom ? `（继承自「${eff.inheritedFrom.title || '未命名章节'}」，本节可覆盖）` : ''}：${eff.requirement}`
+    : '写作要求：（未填写）'
+
   const prompt = [
     `【项目名称】${project?.name || ''}`,
     `【全书大纲】\n${outlineLines}`,
-    `【当前章节】${cur.path.join(' / ')}\n写作要求：${chapter.requirement || '（未填写）'}\n目标字数：${chapter.targetWords || 0} 字`,
+    `【当前章节】${cur.path.join(' / ')}\n${reqLine}\n目标字数：${chapter.targetWords || 0} 字`,
     instruction ? `【补充指示】${instruction}` : '',
     prevTail ? `【上一部分结尾（仅供衔接参考，勿重复）】\n${clip(prevTail, 500)}` : '',
     isContinue ? `【本章已写正文（结尾部分，仅供衔接，不要重复或改写）】\n${draftTail || '（本章暂无正文，请直接开始撰写）'}` : '',
     sbBlock ? `【本节段落板（写作顺序，请按此段落结构组织正文）】\n${sbBlock}` : '',
-    `【关联笔记与资料】\n${noteBlocks.length ? noteBlocks.join('\n\n') : '（无）'}`,
+    `【关联笔记与资料】${scopeLine}\n${noteBlocks.length ? noteBlocks.join('\n\n') : '（无）'}`,
     `【可用文献】（[[cite:键]] 中「键」即下一行标注的文献键）\n${refBlock}`,
     isContinue
       ? `【输出要求】只输出紧接在「已写正文」之后的新增正文 Markdown，不要输出标题、参考文献列表或任何解释，也不要重复已有内容。`
@@ -115,7 +150,11 @@ export function buildChapterPrompt({ project, chapters, chapterId, notes, files,
     .filter(Boolean)
     .join('\n\n')
 
-  return { system: isContinue ? CHAPTER_CONTINUE_SYSTEM : CHAPTER_SYSTEM, prompt }
+  return {
+    system: isContinue ? CHAPTER_CONTINUE_SYSTEM : CHAPTER_SYSTEM,
+    prompt,
+    stats: { notesTotal: linkedNotes.length, notesSent, notesTitledOnly: titleOnlyNotes.length, filesTotal: linkedFiles.length, filesSent, scopeNodes: scope.length, inheritedRequirement: !!eff.inheritedFrom },
+  }
 }
 
 const REVISE_SYSTEM = `你是一位严谨的中文学术写作编辑。只按用户的「修改要求」改写「待修改文本」，保持其原意、事实与引用标记不变。

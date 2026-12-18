@@ -144,3 +144,102 @@ export function clampOutlineDepth(nodes, maxDepth = OUTLINE_MAX_DEPTH) {
   }
   return { nodes: walk(nodes, 0), flattened }
 }
+
+/* ── 材料可见范围（《四段工作流改版设计稿》§8.2） ──
+   · 继承（写作时可见）：自身 + 所有祖先（上级章挂的材料、写的写作要求，这一节都看得到）
+   · 汇总（生成与统计时）：自身 + 所有后代（章级生成吃得到小节里挂的材料）
+   挂接本身不限层级（兼容旧数据），这里只决定「看得见什么」。 */
+
+/** 祖先节点（由近及远：父、祖父…）。找不到返回 []。 */
+export function ancestorNodes(nodes, id) {
+  let found = null
+  const walk = (list, chain) => {
+    for (const n of Array.isArray(list) ? list : []) {
+      if (!n || typeof n !== 'object') continue
+      if (n.id === id) { found = chain; return true }
+      if (n.children && n.children.length && walk(n.children, [...chain, n])) return true
+    }
+    return false
+  }
+  walk(nodes, [])
+  return found ? [...found].reverse() : []
+}
+
+/** 祖先节点 id（由近及远）。 */
+export function ancestorIds(nodes, id) {
+  return ancestorNodes(nodes, id).map(n => n.id)
+}
+
+/** 后代节点 id（先序，不含自身）。 */
+export function descendantIds(node) {
+  const out = []
+  const walk = list => {
+    for (const n of Array.isArray(list) ? list : []) {
+      if (!n || typeof n !== 'object') continue
+      out.push(n.id)
+      walk(n.children)
+    }
+  }
+  walk(node && node.children)
+  return out
+}
+
+/**
+ * 可见范围里的节点，顺序固定为「自身 → 其余」：
+ *   'self' 只有自身；'down' 自身 + 后代（汇总）；'up' 自身 + 祖先（继承）。
+ */
+export function scopeNodes(nodes, id, mode = 'down') {
+  const hit = findChapter(nodes, id)
+  if (!hit) return []
+  if (mode === 'self') return [hit.node]
+  if (mode === 'up') return [hit.node, ...ancestorNodes(nodes, id)]
+  const out = [hit.node]
+  const walk = list => {
+    for (const n of Array.isArray(list) ? list : []) {
+      if (!n || typeof n !== 'object') continue
+      out.push(n)
+      walk(n.children)
+    }
+  }
+  walk(hit.node.children)
+  return out
+}
+
+function collectScopeIds(nodes, id, mode, key) {
+  const out = []
+  const seen = new Set()
+  for (const n of scopeNodes(nodes, id, mode)) {
+    for (const x of Array.isArray(n[key]) ? n[key] : []) {
+      if (typeof x !== 'string' || seen.has(x)) continue
+      seen.add(x)
+      out.push(x)
+    }
+  }
+  return out
+}
+
+/** 可见范围里的笔记 id（去重、保序：自身在前）。 */
+export function scopeNoteIds(nodes, id, mode = 'down') {
+  return collectScopeIds(nodes, id, mode, 'noteIds')
+}
+
+/** 可见范围里的资料 id（去重、保序：自身在前）。 */
+export function scopeFileIds(nodes, id, mode = 'down') {
+  return collectScopeIds(nodes, id, mode, 'fileIds')
+}
+
+/**
+ * 生效的写作要求：自身写了就用自身的；否则向上继承最近的一条。
+ * 返回 { requirement, inheritedFrom }（inheritedFrom = 提供要求的那个祖先节点，没有则 null）。
+ */
+export function effectiveRequirement(nodes, id) {
+  const hit = findChapter(nodes, id)
+  if (!hit) return { requirement: '', inheritedFrom: null }
+  const own = String(hit.node.requirement || '').trim()
+  if (own) return { requirement: own, inheritedFrom: null }
+  for (const a of ancestorNodes(nodes, id)) {
+    const r = String(a.requirement || '').trim()
+    if (r) return { requirement: r, inheritedFrom: a }
+  }
+  return { requirement: '', inheritedFrom: null }
+}
