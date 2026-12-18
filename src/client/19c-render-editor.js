@@ -202,13 +202,6 @@
     /** 把焦点放到正文编辑框末尾（「开始写 / 写下一节」和空章节引导用）。 */
     function focusDraftInput() {
       if (!rootEl) return
-      if (S.transient.sbView === 'board') {
-        S.transient.sbView = 'draft'
-        S.transient.sbCardId = null
-        refreshRegion('center')
-        setTimeout(() => focusDraftInput(), 30)
-        return
-      }
       const ta = rootEl.querySelector('.wd-draft')
       if (!ta) return
       try {
@@ -271,7 +264,7 @@
             h('span', { class: 'wd-faint' }, '这一节还是空的：'),
             h('button', { class: 'wd-chip', onClick: openHelperAtReq }, '① 写写作要求'),
             h('button', { class: 'wd-chip', onClick: () => openLinksModal('note') }, '② 挂材料'),
-            h('button', { class: 'wd-chip', onClick: () => setSbView('board') }, '③ 摆段落板'),
+            h('button', { class: 'wd-chip', onClick: () => addStoryboardCard(chapter.id) }, '③ 摆段落板'),
             h('button', { class: 'wd-chip', onClick: focusDraftInput }, '④ 从正文开始写'),
           )
         : null
@@ -316,11 +309,13 @@
 
       const sbCards = storyboardOf(chapter)
       const sbDoneN = sbCards.filter(c => c.done).length
-      const sbView = S.transient.sbView === 'board' ? 'board' : 'draft'
-      const viewSeg = h('div', { class: 'wd-seg wd-sb-viewseg', role: 'tablist', title: '正文 / 段落板（storyboard）' },
-        h('button', { class: 'wd-seg-btn' + (sbView === 'draft' ? ' on' : ''), role: 'tab', type: 'button', 'aria-selected': String(sbView === 'draft'), onClick: () => setSbView('draft') }, '正文'),
-        h('button', { class: 'wd-seg-btn' + (sbView === 'board' ? ' on' : ''), role: 'tab', type: 'button', 'aria-selected': String(sbView === 'board'), title: '段落板：按段排逻辑（storyboard）', onClick: () => setSbView('board') }, '段落板' + (sbCards.length ? ` ${sbDoneN}/${sbCards.length}` : '')),
-      )
+      const sbOpen = S.ui.sbPaneOpen !== false
+      const sbToggle = h('button', {
+        class: 'wd-btn wd-btn-sm' + (sbOpen ? ' wd-btn-primary' : ''),
+        type: 'button', 'aria-pressed': String(sbOpen),
+        title: sbOpen ? '收起段落板（左栏：主旨 / 内容 / 材料）' : '展开段落板：先定段（主旨 / 内容 / 材料），再写正文',
+        onClick: () => setSbPaneOpen(!sbOpen),
+      }, ic('note', 12), '段落板' + (sbCards.length ? ` ${sbDoneN}/${sbCards.length}` : ''))
 
       const helperToggle = h('button', {
         class: 'wd-btn wd-btn-sm' + (helperOpen ? ' wd-btn-primary' : ''),
@@ -355,7 +350,7 @@
         h('div', { class: 'wd-chapter-head' },
           titleInput,
           h('div', { class: 'wd-chapter-actions' },
-            viewSeg,
+            sbToggle,
             helperToggle,
             h('button', { class: 'wd-btn wd-btn-sm' + (chapter.done ? ' wd-btn-primary' : ''), title: chapter.done ? '已定稿：点击取消定稿标记' : '标记本节为定稿', onClick: () => toggleChapterDone(chapter.id) }, chapter.done ? ic('check', 12) : null, chapter.done ? '已定稿' : '标记定稿'),
             h('button', { class: 'wd-btn wd-btn-sm', title: S.ui.focusMode ? '退出专注模式' : '专注模式（收起两侧面板）', onClick: () => togglePane('focus') }, S.ui.focusMode ? '退出专注' : '专注'),
@@ -363,22 +358,23 @@
         ),
         pathEl,
         helperPanel,
-        sbView === 'board'
-          ? renderStoryboardBoard(chapter)
-          : [
-              renderPreview(),
-              renderStoryboardBar(chapter),
-              emptyHint,
-              h('div', { class: 'wd-draft-wrap' },
-                h('div', { class: 'wd-draft-tools' },
-                  reviseBtn,
-                  polishBtn,
-                  h('span', { class: 'grow' }),
-                  h('span', { class: 'wd-faint', style: { fontSize: '11.5px' } }, '草稿编辑区（Markdown）'),
-                ),
-                draft,
+        h('div', { class: 'wd-editor-split' },
+          sbOpen ? renderStoryboardPane(chapter) : null,
+          h('div', { class: 'wd-editor-main' },
+            renderPreview(),
+            sbOpen ? renderStoryboardBar(chapter) : null,
+            emptyHint,
+            h('div', { class: 'wd-draft-wrap' },
+              h('div', { class: 'wd-draft-tools' },
+                reviseBtn,
+                polishBtn,
+                h('span', { class: 'grow' }),
+                h('span', { class: 'wd-faint', style: { fontSize: '11.5px' } }, '草稿编辑区（Markdown）'),
               ),
-            ],
+              draft,
+            ),
+          ),
+        ),
         foot,
       )
       setTimeout(() => { autoGrow(reqArea); updateReviseBtn() }, 0)

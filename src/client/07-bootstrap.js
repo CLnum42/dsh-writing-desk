@@ -138,7 +138,6 @@
         S.ui.historyOpen = false
         S.transient.matPreview = null
         S.transient.peek = null
-        S.transient.sbView = 'draft'
         S.transient.sbBarOpen = true
         S.transient.sbCardId = null
         S.ui.matOpen = { note: true, file: true, ref: true }
@@ -177,7 +176,6 @@
       S.ui.libDetail = null
       resetLibDetail()
       S.transient.peek = null
-      S.transient.sbView = 'draft'
       S.transient.sbBarOpen = true
       S.transient.sbCardId = null
       S.data.project = null

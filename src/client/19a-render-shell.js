@@ -16,6 +16,7 @@
           helperOpen: S.ui.helperOpen === true,
           dockNote: S.ui.dockNote || null,
           rightWidth: S.ui.rightWidth || 360,
+          sbPaneOpen: S.ui.sbPaneOpen !== false,
         }))
       } catch { /* ignore */ }
     }
@@ -29,6 +30,7 @@
       S.ui.helperOpen = false
       S.ui.dockNote = null
       S.ui.rightWidth = 360
+      S.ui.sbPaneOpen = true
       if (S.data.project) {
         try {
           const p = JSON.parse(localStorage.getItem(uiPrefsKey(S.data.project.id)) || 'null')
@@ -42,6 +44,7 @@
             if (p.helperOpen === true) S.ui.helperOpen = true
             if (typeof p.dockNote === 'string' && p.dockNote) S.ui.dockNote = p.dockNote
             if (typeof p.rightWidth === 'number' && isFinite(p.rightWidth)) S.ui.rightWidth = Math.round(Math.min(720, Math.max(260, p.rightWidth)))
+            if (p.sbPaneOpen === false) S.ui.sbPaneOpen = false
           }
         } catch { /* ignore */ }
       }

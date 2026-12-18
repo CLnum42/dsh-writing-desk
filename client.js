@@ -327,9 +327,18 @@ function draftFingerprint(text) {
 body.wd-col-resizing { cursor: col-resize; user-select: none; -webkit-user-select: none; }
 body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: none; }
 /* 段落板 storyboard：正文视图上方的段落条 + 整页卡片编辑 */
-.wd-sb-viewseg { flex: none; }
-.wd-sb-viewseg .wd-seg-btn { padding: 0 8px; font-size: 11.5px; height: 26px; }
+/* —— 段落板（storyboard）：编辑区左栏「段落板」+ 右正文并排；窄窗口收成正文上方段落条 —— */
+.wd-editor-split { flex: 1; min-height: 0; display: flex; gap: 12px; }
+.wd-editor-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.wd-sb-pane { flex: none; width: 256px; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding-right: 12px; border-right: 1px solid var(--wd-border-soft); }
+.wd-sb-pane-head { flex: none; display: flex; align-items: center; gap: 6px; min-height: 26px; }
+.wd-sb-pane-head .grow { flex: 1; }
+.wd-sb-pane-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 1px 2px 14px 1px; }
+.wd-sb-pane-empty { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--wd-text2); padding: 10px; border: 1px dashed var(--wd-border-soft); border-radius: 10px; line-height: 1.55; }
 .wd-sb-bar { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 6px 8px; border: 1px solid var(--wd-border-soft); border-radius: 10px; background: var(--wd-bg1); }
+.wd-sb-bar.wd-sb-mobile { display: none; }
+.wd-root[data-narrow] .wd-sb-pane { display: none; }
+.wd-root[data-narrow] .wd-sb-bar.wd-sb-mobile { display: flex; }
 .wd-sb-barhead { display: inline-flex; align-items: center; gap: 6px; border: none; background: transparent; cursor: pointer; padding: 2px; font: inherit; color: inherit; width: fit-content; max-width: 100%; }
 .wd-sb-barhead .wd-faint { font-size: 11px; }
 .wd-sb-bartitle { font-size: 12px; font-weight: 600; color: var(--wd-text); }
@@ -340,48 +349,28 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
 .wd-sb-chip.done { opacity: .72; }
 .wd-sb-chip.done .wd-sb-num { background: var(--wd-accent); color: var(--wd-on-accent); border-color: var(--wd-accent); }
 .wd-sb-num { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px; border: 1px solid var(--wd-border); font-size: 10.5px; font-weight: 600; color: var(--wd-text2); background: var(--wd-bg2); }
-.wd-sb-role { flex: none; font-weight: 600; color: var(--wd-text); }
 .wd-sb-claim { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-sb-evcount { flex: none; font-size: 10.5px; color: var(--wd-text3); }
-.wd-sb-detail { border-top: 1px dashed var(--wd-border-soft); padding-top: 6px; display: flex; flex-direction: column; gap: 6px; }
-.wd-sb-detail-head { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--wd-text2); }
-.wd-sb-detail-head .grow { flex: 1; }
-.wd-sb-detail-claim { font-size: 13px; font-weight: 600; color: var(--wd-text); line-height: 1.55; }
-.wd-sb-detail-note { font-size: 12px; color: var(--wd-text2); line-height: 1.5; }
-.wd-sb-evlist { display: flex; flex-direction: column; gap: 6px; }
-.wd-sb-evitem { border: 1px solid var(--wd-border-soft); border-radius: 8px; padding: 6px 8px; background: var(--wd-bg); display: flex; flex-direction: column; gap: 4px; }
-.wd-sb-evitem-head { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--wd-text); }
-.wd-sb-evitem-head .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wd-sb-evtext { font-size: 12px; line-height: 1.65; color: var(--wd-text2); white-space: pre-wrap; word-break: break-word; max-height: 150px; overflow-y: auto; padding: 4px 6px; border-radius: 6px; background: var(--wd-bg2); user-select: text; -webkit-user-select: text; outline: none; }
-.wd-sb-evtext::selection { background: var(--wd-accent-soft); }
-.wd-sb-evacts { display: flex; gap: 5px; flex-wrap: wrap; }
-.wd-sb-board { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 2px 2px 18px; }
-.wd-sb-boardtool { display: flex; align-items: flex-start; gap: 10px; }
-.wd-sb-boardtool .grow { flex: 1; }
-.wd-sb-boardtitle { font-size: 13px; font-weight: 600; }
-.wd-sb-cards { display: flex; flex-direction: column; gap: 8px; }
-.wd-sb-card { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--wd-border-soft); border-left: 3px solid var(--wd-border); border-radius: 10px; background: var(--wd-bg); }
-.wd-sb-card.done { opacity: .8; }
-.wd-sb-cardhead { display: flex; align-items: center; gap: 6px; }
+.wd-sb-card { display: flex; flex-direction: column; gap: 5px; padding: 6px 8px 8px; border: 1px solid var(--wd-border-soft); border-radius: 10px; background: var(--wd-bg); }
+.wd-sb-card:focus-within { border-color: var(--wd-accent); }
+.wd-sb-card.done { background: var(--wd-bg1); }
+.wd-sb-card.done .wd-sb-claiminput { color: var(--wd-text2); }
+.wd-sb-cardhead { display: flex; align-items: center; gap: 2px; }
 .wd-sb-cardhead .grow { flex: 1; }
-.wd-sb-rolesel { flex: none; padding: 2px 6px; font-size: 12px; height: 26px; }
-.wd-sb-claiminput { resize: none; min-height: 44px; font-size: 12.5px; line-height: 1.55; }
-.wd-sb-noteinput { font-size: 12px; }
-.wd-sb-evzone { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 5px 6px; border: 1px dashed var(--wd-border-soft); border-radius: 8px; min-height: 32px; }
+.wd-sb-cardhead .wd-iconbtn { width: 20px; height: 20px; }
+.wd-sb-donebtn.on { color: var(--wd-accent); }
+.wd-sb-claiminput { resize: none; min-height: 32px; padding: 4px 6px; font-size: 12.5px; line-height: 1.5; font-weight: 600; }
+.wd-sb-contentinput { resize: none; min-height: 36px; padding: 4px 6px; font-size: 11.5px; line-height: 1.55; background: var(--wd-bg2); }
+.wd-sb-evzone { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 5px; border: 1px dashed var(--wd-border-soft); border-radius: 8px; min-height: 28px; }
 .wd-sb-evzone.over { border-color: var(--wd-accent); background: var(--wd-accent-soft); }
-.wd-sb-evlabel { font-size: 11.5px; color: var(--wd-text2); font-weight: 600; }
-.wd-sb-evchip { display: inline-flex; align-items: center; gap: 3px; padding: 2px 4px 2px 6px; border-radius: 999px; background: var(--wd-bg2); font-size: 11.5px; color: var(--wd-text); max-width: 220px; }
+.wd-sb-evlabel { font-size: 11px; color: var(--wd-text3); font-weight: 600; margin-right: 1px; }
+.wd-sb-evchip { display: inline-flex; align-items: center; gap: 1px; padding: 1px 2px 1px 2px; border-radius: 999px; background: var(--wd-bg2); font-size: 11px; color: var(--wd-text); max-width: 200px; }
+.wd-sb-evopen { display: inline-flex; align-items: center; gap: 3px; min-width: 0; border: none; background: transparent; padding: 2px 3px; font: inherit; font-size: 11px; color: var(--wd-text); cursor: pointer; }
+.wd-sb-evopen:hover .t { text-decoration: underline; }
 .wd-sb-evchip .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .wd-sb-evchip .wd-iconbtn { width: 16px; height: 16px; }
-.wd-sb-used { font-size: 10.5px; color: var(--wd-accent); background: var(--wd-accent-soft); border-radius: 999px; padding: 1px 6px; white-space: nowrap; }
-.wd-mat-row .s { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-.wd-sb-tone-claim { border-left-color: #3b82f6; }
-.wd-sb-tone-reason { border-left-color: #8b5cf6; }
-.wd-sb-tone-evidence { border-left-color: #10b981; }
-.wd-sb-tone-rebuttal { border-left-color: #f59e0b; }
-.wd-sb-tone-transition { border-left-color: #94a3b8; }
-.wd-sb-tone-summary { border-left-color: #0ea5e9; }
-.wd-sb-tone-other { border-left-color: var(--wd-border); }
+.wd-sb-addbtn { padding: 0 6px; height: 22px; font-size: 11px; gap: 3px; }
+.wd-sb-bar .wd-sb-card { margin-top: 2px; }
 .wd-editor-wrap { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .wd-editor-empty { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--wd-text3); font-size: 13px; padding: 30px; text-align: center; }
 .wd-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 10px 14px 0; gap: 8px; }
@@ -945,6 +934,7 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
         helperOpen: false,        // 写作模式「写作设定 / AI 辅助」折叠区：默认收起，按项目记住
         dockNote: null,           // 停靠在右栏的笔记 id（边读边写）；null 时右栏显示「本章材料」
         rightWidth: 360,          // 右栏停靠阅读时的宽度（px，可拖动分隔条调整，按项目记住）
+        sbPaneOpen: true,         // 编辑区左栏「段落板」是否展开（窄窗口下收起为正文上方的段落条，同一开关，按项目记住）
       },
       transient: {
         ready: false,
@@ -953,8 +943,7 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
         loadingProject: false,
         matPreview: null,         // { kind: 'note' | 'file' | 'ref', id }
         peek: null,               // 写作模式速读抽屉：{ kind: 'note', id, list: [noteId] }（只读查阅，不改稿）
-        sbView: 'draft',          // 章节编辑区视图：'draft' 正文 | 'board' 段落板（storyboard）
-        sbBarOpen: true,          // 正文视图里上方的段落条是否展开
+        sbBarOpen: true,          // 窄窗口段落条是否展开
         sbCardId: null,           // 正文视图里当前选中的段落卡 id（显示要点与依据详情）
         caret: null,              // { chapterId, start, end } 上次记录的光标位置
         picker: null,             // 输入 [[ 时的引用选择器状态
@@ -1635,7 +1624,6 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
         S.ui.historyOpen = false
         S.transient.matPreview = null
         S.transient.peek = null
-        S.transient.sbView = 'draft'
         S.transient.sbBarOpen = true
         S.transient.sbCardId = null
         S.ui.matOpen = { note: true, file: true, ref: true }
@@ -1674,7 +1662,6 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
       S.ui.libDetail = null
       resetLibDetail()
       S.transient.peek = null
-      S.transient.sbView = 'draft'
       S.transient.sbBarOpen = true
       S.transient.sbCardId = null
       S.data.project = null
@@ -2837,7 +2824,6 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
       if (S.ui.selectedChapterId === chapterId) return
       S.ui.selectedChapterId = chapterId
       S.transient.peek = null
-      S.transient.sbView = 'draft'
       S.transient.sbCardId = null
       S.transient.sel = null
       S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
@@ -2856,7 +2842,6 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
       expandAncestors(id)
       S.ui.selectedChapterId = id
       S.transient.peek = null
-      S.transient.sbView = 'draft'
       S.transient.sbCardId = null
       S.transient.sel = null
       S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
@@ -4512,6 +4497,7 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
           helperOpen: S.ui.helperOpen === true,
           dockNote: S.ui.dockNote || null,
           rightWidth: S.ui.rightWidth || 360,
+          sbPaneOpen: S.ui.sbPaneOpen !== false,
         }))
       } catch { /* ignore */ }
     }
@@ -4525,6 +4511,7 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
       S.ui.helperOpen = false
       S.ui.dockNote = null
       S.ui.rightWidth = 360
+      S.ui.sbPaneOpen = true
       if (S.data.project) {
         try {
           const p = JSON.parse(localStorage.getItem(uiPrefsKey(S.data.project.id)) || 'null')
@@ -4538,6 +4525,7 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
             if (p.helperOpen === true) S.ui.helperOpen = true
             if (typeof p.dockNote === 'string' && p.dockNote) S.ui.dockNote = p.dockNote
             if (typeof p.rightWidth === 'number' && isFinite(p.rightWidth)) S.ui.rightWidth = Math.round(Math.min(720, Math.max(260, p.rightWidth)))
+            if (p.sbPaneOpen === false) S.ui.sbPaneOpen = false
           }
         } catch { /* ignore */ }
       }
@@ -5205,13 +5193,6 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
     /** 把焦点放到正文编辑框末尾（「开始写 / 写下一节」和空章节引导用）。 */
     function focusDraftInput() {
       if (!rootEl) return
-      if (S.transient.sbView === 'board') {
-        S.transient.sbView = 'draft'
-        S.transient.sbCardId = null
-        refreshRegion('center')
-        setTimeout(() => focusDraftInput(), 30)
-        return
-      }
       const ta = rootEl.querySelector('.wd-draft')
       if (!ta) return
       try {
@@ -5274,7 +5255,7 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
             h('span', { class: 'wd-faint' }, '这一节还是空的：'),
             h('button', { class: 'wd-chip', onClick: openHelperAtReq }, '① 写写作要求'),
             h('button', { class: 'wd-chip', onClick: () => openLinksModal('note') }, '② 挂材料'),
-            h('button', { class: 'wd-chip', onClick: () => setSbView('board') }, '③ 摆段落板'),
+            h('button', { class: 'wd-chip', onClick: () => addStoryboardCard(chapter.id) }, '③ 摆段落板'),
             h('button', { class: 'wd-chip', onClick: focusDraftInput }, '④ 从正文开始写'),
           )
         : null
@@ -5319,11 +5300,13 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
 
       const sbCards = storyboardOf(chapter)
       const sbDoneN = sbCards.filter(c => c.done).length
-      const sbView = S.transient.sbView === 'board' ? 'board' : 'draft'
-      const viewSeg = h('div', { class: 'wd-seg wd-sb-viewseg', role: 'tablist', title: '正文 / 段落板（storyboard）' },
-        h('button', { class: 'wd-seg-btn' + (sbView === 'draft' ? ' on' : ''), role: 'tab', type: 'button', 'aria-selected': String(sbView === 'draft'), onClick: () => setSbView('draft') }, '正文'),
-        h('button', { class: 'wd-seg-btn' + (sbView === 'board' ? ' on' : ''), role: 'tab', type: 'button', 'aria-selected': String(sbView === 'board'), title: '段落板：按段排逻辑（storyboard）', onClick: () => setSbView('board') }, '段落板' + (sbCards.length ? ` ${sbDoneN}/${sbCards.length}` : '')),
-      )
+      const sbOpen = S.ui.sbPaneOpen !== false
+      const sbToggle = h('button', {
+        class: 'wd-btn wd-btn-sm' + (sbOpen ? ' wd-btn-primary' : ''),
+        type: 'button', 'aria-pressed': String(sbOpen),
+        title: sbOpen ? '收起段落板（左栏：主旨 / 内容 / 材料）' : '展开段落板：先定段（主旨 / 内容 / 材料），再写正文',
+        onClick: () => setSbPaneOpen(!sbOpen),
+      }, ic('note', 12), '段落板' + (sbCards.length ? ` ${sbDoneN}/${sbCards.length}` : ''))
 
       const helperToggle = h('button', {
         class: 'wd-btn wd-btn-sm' + (helperOpen ? ' wd-btn-primary' : ''),
@@ -5358,7 +5341,7 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
         h('div', { class: 'wd-chapter-head' },
           titleInput,
           h('div', { class: 'wd-chapter-actions' },
-            viewSeg,
+            sbToggle,
             helperToggle,
             h('button', { class: 'wd-btn wd-btn-sm' + (chapter.done ? ' wd-btn-primary' : ''), title: chapter.done ? '已定稿：点击取消定稿标记' : '标记本节为定稿', onClick: () => toggleChapterDone(chapter.id) }, chapter.done ? ic('check', 12) : null, chapter.done ? '已定稿' : '标记定稿'),
             h('button', { class: 'wd-btn wd-btn-sm', title: S.ui.focusMode ? '退出专注模式' : '专注模式（收起两侧面板）', onClick: () => togglePane('focus') }, S.ui.focusMode ? '退出专注' : '专注'),
@@ -5366,22 +5349,23 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
         ),
         pathEl,
         helperPanel,
-        sbView === 'board'
-          ? renderStoryboardBoard(chapter)
-          : [
-              renderPreview(),
-              renderStoryboardBar(chapter),
-              emptyHint,
-              h('div', { class: 'wd-draft-wrap' },
-                h('div', { class: 'wd-draft-tools' },
-                  reviseBtn,
-                  polishBtn,
-                  h('span', { class: 'grow' }),
-                  h('span', { class: 'wd-faint', style: { fontSize: '11.5px' } }, '草稿编辑区（Markdown）'),
-                ),
-                draft,
+        h('div', { class: 'wd-editor-split' },
+          sbOpen ? renderStoryboardPane(chapter) : null,
+          h('div', { class: 'wd-editor-main' },
+            renderPreview(),
+            sbOpen ? renderStoryboardBar(chapter) : null,
+            emptyHint,
+            h('div', { class: 'wd-draft-wrap' },
+              h('div', { class: 'wd-draft-tools' },
+                reviseBtn,
+                polishBtn,
+                h('span', { class: 'grow' }),
+                h('span', { class: 'wd-faint', style: { fontSize: '11.5px' } }, '草稿编辑区（Markdown）'),
               ),
-            ],
+              draft,
+            ),
+          ),
+        ),
         foot,
       )
       setTimeout(() => { autoGrow(reqArea); updateReviseBtn() }, 0)
@@ -6621,29 +6605,13 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
       )
     }
 
-/* ───────────────────────── storyboard 段落板（每张卡 = 计划中的一段） ───────────────────────── */
+/* ───────────────────────── storyboard 段落板（左栏：每张卡 = 计划中的一段） ───────────────────────── */
 
     /*
-     * 大纲（章）→ 段落板（段：功能 / 一句话要点 / 依据）→ 正文（自由写的 Markdown）。
-     * 卡片只是写作计划：不是分段编辑器，不校验正文结构；依据只挂素材（笔记/资料）不改稿，
-     * 入稿仍走「插入摘录」（整条或选中文字）。数据存在章节节点的 storyboard 字段，随大纲保存。
+     * 大纲（章）→ 段落板（段：主旨 / 内容 / 材料）→ 正文（自由写的 Markdown）。
+     * 卡片只是写作计划：不分类“论点/理由”，不校验正文结构；材料只挂素材（笔记/资料），
+     * 点材料标签去速读/停靠阅读并选段插入，或直接拖进正文。数据存在章节节点的 storyboard 字段，随大纲保存。
      */
-
-    const SB_ROLES = [
-      ['claim', '论点', '论点'],
-      ['reason', '理由', '理由'],
-      ['evidence', '证据', '证据'],
-      ['rebuttal', '回应与反驳', '回应'],
-      ['transition', '过渡', '过渡'],
-      ['summary', '小结', '小结'],
-      ['other', '其他', '其他'],
-    ]
-
-    function sbRoleLabel(role, short) {
-      const hit = SB_ROLES.find(r => r[0] === role)
-      if (!hit) return '其他'
-      return short ? hit[2] : hit[1]
-    }
 
     function storyboardOf(chapter) {
       return chapter && Array.isArray(chapter.storyboard) ? chapter.storyboard : []
@@ -6658,12 +6626,9 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
       return 'sb_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7)
     }
 
-    /** 「段落板 / 正文」视图切换。 */
-    function setSbView(view) {
-      const next = view === 'board' ? 'board' : 'draft'
-      if ((S.transient.sbView === 'board' ? 'board' : 'draft') === next) return
-      S.transient.sbView = next
-      S.transient.sbCardId = null
+    function setSbPaneOpen(open) {
+      S.ui.sbPaneOpen = !!open
+      saveUiPrefs()
       refreshRegion('center')
     }
 
@@ -6671,11 +6636,10 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
       const hit = findChapter(S.data.outline, chapterId)
       if (!hit) return
       const list = ensureStoryboard(hit.node)
-      const card = { id: newSbCardId(), role: list.length === 0 ? 'claim' : 'reason', claim: '', note: '', evidence: [] }
+      const card = { id: newSbCardId(), claim: '', note: '', evidence: [] }
       list.push(card)
       scheduleSave()
-      S.transient.sbView = 'board'
-      S.transient.sbCardId = card.id
+      if (S.ui.sbPaneOpen === false) { S.ui.sbPaneOpen = true; saveUiPrefs() }
       refreshRegions(['center', 'materials'])
       setTimeout(() => {
         const el = rootEl && rootEl.querySelector(`[data-sb-card="${card.id}"] [data-sb-field="claim"]`)
@@ -6716,17 +6680,7 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
       refreshRegions(['center', 'materials'])
     }
 
-    function setStoryboardRole(chapterId, cardId, role) {
-      const hit = findChapter(S.data.outline, chapterId)
-      if (!hit) return
-      const card = storyboardOf(hit.node).find(c => c.id === cardId)
-      if (!card) return
-      card.role = SB_ROLES.some(r => r[0] === role) ? role : 'other'
-      scheduleSave()
-      refreshRegion('center')
-    }
-
-    /** 某条笔记 / 资料被本节哪些段落卡挂为依据（返回 1 起的段号数组）。 */
+    /** 某条笔记 / 资料被本节哪些段落卡挂为「材料」（返回 1 起的段号数组）。 */
     function storyboardCardRefs(chapter, kind, id) {
       const out = []
       storyboardOf(chapter).forEach((c, i) => {
@@ -6748,19 +6702,19 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
       return (card.evidence || []).some(e => e && e.kind === kind && e.id === id)
     }
 
-    /** 把笔记 / 资料挂到某张段落卡的「依据」里——只挂素材，不写入正文。 */
+    /** 把笔记 / 资料挂到某张段落卡的「材料」里——只挂素材，不写入正文。 */
     function addCardEvidence(chapterId, cardId, kind, id) {
       if (kind !== 'note' && kind !== 'file') return
       const hit = findChapter(S.data.outline, chapterId)
       if (!hit) return
       const card = storyboardOf(hit.node).find(c => c.id === cardId)
       if (!card) return
-      if (cardHasEvidence(card, kind, id)) { toast('这条依据已经挂在这张段落卡上了'); return }
+      if (cardHasEvidence(card, kind, id)) { toast('这条材料已经挂在这段上了'); return }
       if (!Array.isArray(card.evidence)) card.evidence = []
       card.evidence.push({ kind, id })
       scheduleSave()
       refreshRegions(['center', 'materials'])
-      toast('已挂为这一段的依据（不写入正文）')
+      toast('已挂为这一段的材料（不写入正文）')
     }
 
     function removeCardEvidence(chapterId, cardId, kind, id) {
@@ -6788,7 +6742,7 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
       return null
     }
 
-    /** 依据槽的拖放绑定：把右侧「本章材料」的笔记 / 资料拖进来即挂为依据（不写正文）。 */
+    /** 材料槽的拖放绑定：把右侧「本章材料」的笔记 / 资料拖进来即挂为这段的材料（不写正文）。 */
     function bindEvidenceDrop(el, chapterId, cardId) {
       el.addEventListener('dragover', e => {
         if (!dragHasMaterial(e)) return
@@ -6807,7 +6761,7 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
       return el
     }
 
-    /** 「＋ 依据」菜单：列出本章已挂的笔记与资料（还没挂到本章的先去右侧「添加」）。 */
+    /** 「＋ 材料」菜单：列出本章已挂的笔记与资料（还没挂到本章的先去右侧「添加」）。 */
     function openSbEvidenceMenu(anchor, chapter, card) {
       const notes = (chapter.noteIds || []).map(id => S.data.notes.find(n => n.id === id)).filter(Boolean)
       const files = (chapter.fileIds || []).map(id => S.data.files.find(f => f.id === id)).filter(Boolean)
@@ -6834,31 +6788,83 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
       openMenu(anchor, items)
     }
 
-    function selectionTextIn(el) {
-      const sel = window.getSelection && window.getSelection()
-      if (!sel || sel.isCollapsed || !sel.rangeCount) return ''
-      const range = sel.getRangeAt(0)
-      if (!el.contains(range.commonAncestorContainer)) return ''
-      return String(sel.toString() || '').trim()
+    /** 材料标签：笔记点开速读/停靠（可读全文、选段插入）；资料打开预览；× 移出。 */
+    function renderSbEvChip(chapter, card, ev) {
+      const label = evidenceLabel(ev.kind, ev.id)
+      const openIt = () => {
+        if (ev.kind === 'note') {
+          const list = (chapter.noteIds || []).filter(id => S.data.notes.some(n => n.id === id))
+          openNotePeek(ev.id, list.includes(ev.id) ? list : [ev.id, ...list])
+        } else {
+          const f = S.data.files.find(x => x.id === ev.id)
+          if (f) openFileModal(f.id)
+        }
+      }
+      return h('span', { class: 'wd-sb-evchip', title: ev.kind === 'note' ? '点击速读全文（可选中文字插入正文）；× 移出材料' : '点击查看资料；× 移出材料' },
+        h('button', { class: 'wd-sb-evopen', type: 'button', onClick: openIt }, ic(ev.kind === 'note' ? 'note' : 'file', 11), h('span', { class: 't' }, label)),
+        h('button', { class: 'wd-iconbtn', type: 'button', title: '移出材料', 'aria-label': '移出材料', onClick: e => { e.stopPropagation(); removeCardEvidence(chapter.id, card.id, ev.kind, ev.id) } }, ic('close', 10)),
+      )
     }
 
-    /** 选中某张卡时把它的依据笔记全文拉下来（详情里可读全文、选段插入）。 */
-    function selectSbCard(chapter, cardId) {
-      const active = S.transient.sbCardId === cardId
-      S.transient.sbCardId = active ? null : cardId
-      refreshRegion('center')
-      if (active) return
-      const card = storyboardOf(chapter).find(c => c.id === cardId)
-      if (!card) return
-      const pending = (card.evidence || []).filter(e => e.kind === 'note')
-        .map(e => S.data.notes.find(n => n.id === e.id)).filter(n => n && n.content === undefined)
-      if (!pending.length) return
-      Promise.all(pending.map(n => ensureNoteFull(n.id).catch(() => null))).then(() => {
-        if (S.transient.sbCardId === cardId) refreshRegion('center')
-      })
+    /* —— 单张段落卡（左栏与窄窗口顶部条共用） —— */
+
+    function renderStoryboardCard(chapter, card, i, total) {
+      const claimArea = h('textarea', { class: 'wd-textarea wd-sb-claiminput', rows: 1, placeholder: '主旨：这一段用一句话说什么', 'data-sb-field': 'claim', 'aria-label': '本段主旨' })
+      claimArea.value = card.claim || ''
+      claimArea.addEventListener('input', () => { card.claim = claimArea.value; scheduleSave(); autoGrow(claimArea) })
+
+      const contentArea = h('textarea', { class: 'wd-textarea wd-sb-contentinput', rows: 2, placeholder: '内容：准备怎么展开（分点 / 例子 / 过渡；可留空）', 'data-sb-field': 'content', 'aria-label': '本段内容' })
+      contentArea.value = card.note || ''
+      contentArea.addEventListener('input', () => { card.note = contentArea.value; scheduleSave(); autoGrow(contentArea) })
+
+      const evzone = h('div', { class: 'wd-sb-evzone' },
+        h('span', { class: 'wd-sb-evlabel' }, '材料'),
+        (card.evidence || []).length
+          ? card.evidence.map(ev => renderSbEvChip(chapter, card, ev))
+          : h('span', { class: 'wd-faint', style: { fontSize: '11px' } }, '还没有材料：把右侧笔记拖到这里'),
+        h('button', { class: 'wd-btn wd-btn-sm wd-sb-addbtn', type: 'button', title: '从本章已挂的笔记 / 资料里选一条', onClick: e => openSbEvidenceMenu(e.currentTarget, chapter, card) }, ic('plus', 11), '材料'),
+      )
+      bindEvidenceDrop(evzone, chapter.id, card.id)
+
+      return h('div', { class: 'wd-sb-card' + (card.done ? ' done' : ''), dataset: { sbCard: card.id } },
+        h('div', { class: 'wd-sb-cardhead' },
+          h('span', { class: 'wd-sb-num' }, card.done ? '✓' : String(i + 1)),
+          h('span', { class: 'grow' }),
+          h('button', { class: 'wd-iconbtn wd-sb-donebtn' + (card.done ? ' on' : ''), type: 'button', title: card.done ? '取消「已写」标记' : '标记这一段已经写进正文', 'aria-label': card.done ? '取消已写' : '标记已写', onClick: () => toggleStoryboardDone(chapter.id, card.id) }, ic('check', 12)),
+          h('button', { class: 'wd-iconbtn', type: 'button', title: '上移一段', disabled: i === 0, 'aria-label': '上移', onClick: () => moveStoryboardCard(chapter.id, card.id, -1) }, ic('up', 12)),
+          h('button', { class: 'wd-iconbtn', type: 'button', title: '下移一段', disabled: i === total - 1, 'aria-label': '下移', onClick: () => moveStoryboardCard(chapter.id, card.id, 1) }, ic('down', 12)),
+          h('button', { class: 'wd-iconbtn', type: 'button', title: '删除这张段落卡', 'aria-label': '删除段落卡', onClick: () => removeStoryboardCard(chapter.id, card.id) }, ic('trash', 12)),
+        ),
+        claimArea,
+        contentArea,
+        evzone,
+      )
     }
 
-    /* —— 正文视图：可收起的段落条 + 选中卡的要点/依据详情 —— */
+    /* —— 宽窗口：编辑区左栏「段落板」 —— */
+
+    function renderStoryboardPane(chapter) {
+      const cards = storyboardOf(chapter)
+      const doneN = cards.filter(c => c.done).length
+      const head = h('div', { class: 'wd-sb-pane-head' },
+        h('span', { class: 'wd-sb-bartitle' }, '段落板'),
+        h('span', { class: 'wd-faint', style: { fontSize: '11px' } }, cards.length ? `${cards.length} 段 · 已写 ${doneN}` : '先定段，再写'),
+        h('span', { class: 'grow' }),
+        h('button', { class: 'wd-btn wd-btn-sm wd-sb-addbtn', type: 'button', title: '给这一节加一张段落卡', onClick: () => addStoryboardCard(chapter.id) }, ic('plus', 12), '新增段落'),
+      )
+      const list = cards.length
+        ? h('div', { class: 'wd-sb-pane-list wd-scroll', 'data-scroll-key': 'sb-pane:' + chapter.id },
+            cards.map((c, i) => renderStoryboardCard(chapter, c, i, cards.length)))
+        : h('div', { class: 'wd-sb-pane-list wd-scroll' },
+            h('div', { class: 'wd-sb-pane-empty' },
+              h('div', null, '这一节还没排段。'),
+              h('div', { class: 'wd-faint' }, '每张卡是一段：写主旨、怎么展开（内容），再把要用的笔记拖进材料。'),
+              h('button', { class: 'wd-btn wd-btn-sm', type: 'button', style: { marginTop: '8px' }, onClick: () => addStoryboardCard(chapter.id) }, ic('plus', 12), '新增第一段'),
+            ))
+      return h('div', { class: 'wd-sb-pane' }, head, list)
+    }
+
+    /* —— 窄窗口：收成正文上方的可收起段落条（点开卡片即可就地编辑） —— */
 
     function renderStoryboardBar(chapter) {
       const cards = storyboardOf(chapter)
@@ -6867,149 +6873,27 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
       const open = S.transient.sbBarOpen !== false
       const headBtn = h('button', {
         class: 'wd-sb-barhead', type: 'button', 'aria-expanded': String(open),
-        title: open ? '收起段落板' : '展开段落板（写这一段时可以对照要点和依据）',
+        title: open ? '收起段落板' : '展开段落板',
         onClick: () => { S.transient.sbBarOpen = !open; refreshRegion('center') },
       }, ic(open ? 'down' : 'right', 12), h('span', { class: 'wd-sb-bartitle' }, '段落板'), h('span', { class: 'wd-faint' }, `${cards.length} 段 · 已写 ${doneN} 段`))
 
       const chips = open ? h('div', { class: 'wd-sb-chips' }, cards.map((c, i) => {
         const active = S.transient.sbCardId === c.id
         return h('button', {
-          class: 'wd-sb-chip wd-sb-tone-' + c.role + (c.done ? ' done' : '') + (active ? ' active' : ''),
+          class: 'wd-sb-chip' + (c.done ? ' done' : '') + (active ? ' active' : ''),
           type: 'button',
-          title: (c.claim || '（未写要点）') + '｜点击查看要点与依据',
-          onClick: () => selectSbCard(chapter, c.id),
+          title: (c.claim || '（未写主旨）') + '｜点击展开编辑这张卡',
+          onClick: () => { S.transient.sbCardId = active ? null : c.id; refreshRegion('center') },
         },
           h('span', { class: 'wd-sb-num' }, c.done ? '✓' : String(i + 1)),
-          h('span', { class: 'wd-sb-role' }, sbRoleLabel(c.role, true)),
-          h('span', { class: 'wd-sb-claim' }, c.claim || '（未写要点）'),
-          (c.evidence && c.evidence.length) ? h('span', { class: 'wd-sb-evcount', title: `依据 ${c.evidence.length} 条` }, '依据 ' + c.evidence.length) : null,
+          h('span', { class: 'wd-sb-claim' }, c.claim || '（未写主旨）'),
+          (c.evidence && c.evidence.length) ? h('span', { class: 'wd-sb-evcount', title: `材料 ${c.evidence.length} 条` }, '材 ' + c.evidence.length) : null,
         )
       })) : null
 
       const idx = cards.findIndex(c => c.id === S.transient.sbCardId)
-      const detail = open && idx >= 0 ? renderSbCardDetail(chapter, cards[idx], idx) : null
-      return h('div', { class: 'wd-sb-bar' }, headBtn, chips, detail)
-    }
-
-    function renderSbEvidenceRead(chapter, card) {
-      const evs = card.evidence || []
-      if (!evs.length) return h('div', { class: 'wd-faint', style: { fontSize: '11.5px' } }, '这一段还没有挂依据。可在「段落板」里把右侧笔记拖到依据槽，或点「＋ 依据」。')
-      return h('div', { class: 'wd-sb-evlist' }, evs.map(ev => {
-        if (ev.kind === 'note') {
-          const n = S.data.notes.find(x => x.id === ev.id)
-          if (!n) return h('div', { class: 'wd-sb-evitem' }, h('div', { class: 'wd-sb-evitem-head' }, '（笔记已删除）'))
-          const text = noteReadableText(noteText(n)) || '（空）'
-          const textBox = h('div', { class: 'wd-sb-evtext', tabindex: '0' }, text)
-          const insBtn = h('button', {
-            class: 'wd-btn wd-btn-sm', type: 'button',
-            title: '插入到正文光标处（光标不在正文时插到末尾）；在下面文字里选中一段后只插入选中的那段',
-            onClick: () => {
-              const picked = selectionTextIn(textBox)
-              insertNoteExcerpt(n, picked || undefined)
-            },
-          }, ic('note', 12), '插入摘录')
-          insBtn.addEventListener('mousedown', e => e.preventDefault())
-          textBox.addEventListener('mouseup', () => { const picked = selectionTextIn(textBox); insBtn.lastChild.textContent = picked ? '插入选中的文字' : '插入摘录'; insBtn.classList.toggle('wd-btn-primary', !!picked) })
-          return h('div', { class: 'wd-sb-evitem' },
-            h('div', { class: 'wd-sb-evitem-head' },
-              ic('note', 12),
-              h('span', { class: 't', title: n.title || '未命名笔记' }, n.title || '未命名笔记'),
-              h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '速读全文（不改稿）', onClick: () => openNotePeek(n.id, chapter.noteIds || []) }, '读全文'),
-              h('button', { class: 'wd-iconbtn', type: 'button', title: '从这一段的依据中移除', onClick: () => removeCardEvidence(chapter.id, card.id, 'note', n.id) }, ic('close', 11)),
-            ),
-            textBox,
-            h('div', { class: 'wd-sb-evacts' }, insBtn),
-          )
-        }
-        const f = S.data.files.find(x => x.id === ev.id)
-        return h('div', { class: 'wd-sb-evitem' },
-          h('div', { class: 'wd-sb-evitem-head' },
-            ic('file', 12),
-            h('span', { class: 't', title: f ? f.name : '' }, f ? f.name : '（资料已删除）'),
-            f ? h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => openFileModal(f.id) }, '查看') : null,
-            h('button', { class: 'wd-iconbtn', type: 'button', title: '从这一段的依据中移除', onClick: () => removeCardEvidence(chapter.id, card.id, 'file', f ? f.id : ev.id) }, ic('close', 11)),
-          ),
-        )
-      }))
-    }
-
-    function renderSbCardDetail(chapter, card, idx) {
-      return h('div', { class: 'wd-sb-detail' },
-        h('div', { class: 'wd-sb-detail-head' },
-          h('span', { class: 'wd-sb-num' }, card.done ? '✓' : String(idx + 1)),
-          h('span', { class: 'wd-sb-role' }, sbRoleLabel(card.role)),
-          h('span', { class: 'grow' }),
-          h('button', { class: 'wd-btn wd-btn-sm' + (card.done ? ' wd-btn-primary' : ''), type: 'button', onClick: () => toggleStoryboardDone(chapter.id, card.id) }, card.done ? ic('check', 12) : null, card.done ? '已写完' : '标记已写完'),
-          h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '到段落板里修改这张卡', onClick: () => setSbView('board') }, ic('pen', 12), '在段落板中编辑'),
-          h('button', { class: 'wd-iconbtn', type: 'button', title: '收起', 'aria-label': '收起卡片详情', onClick: () => { S.transient.sbCardId = null; refreshRegion('center') } }, ic('close', 12)),
-        ),
-        h('div', { class: 'wd-sb-detail-claim' }, card.claim || '（这一段的要点还没写）'),
-        card.note ? h('div', { class: 'wd-sb-detail-note' }, '提醒：' + card.note) : null,
-        renderSbEvidenceRead(chapter, card),
-      )
-    }
-
-    /* —— 段落板视图：整页卡片编辑 —— */
-
-    function renderStoryboardBoard(chapter) {
-      const cards = storyboardOf(chapter)
-      const tool = h('div', { class: 'wd-sb-boardtool' },
-        h('div', { style: { minWidth: 0 } },
-          h('div', { class: 'wd-sb-boardtitle' }, '段落板'),
-          h('div', { class: 'wd-form-hint' }, '按写作顺序给本节排段：一张卡 = 一段。选功能、写一句话要点，再把右侧「本章材料」里的笔记拖进依据槽。卡片只是提纲，不写入正文。'),
-        ),
-        h('span', { class: 'grow' }),
-        h('button', { class: 'wd-btn wd-btn-primary wd-btn-sm', type: 'button', onClick: () => addStoryboardCard(chapter.id) }, ic('plus', 13), '新增段落'),
-      )
-      const list = cards.length
-        ? h('div', { class: 'wd-sb-cards' }, cards.map((c, i) => renderStoryboardCard(chapter, c, i, cards.length)))
-        : h('div', { class: 'wd-empty', style: { padding: '34px 20px' } }, '这一节还没有段落卡。\n点右上角「新增段落」开始摆段落板：先想清楚这一节分几段、每段做什么、靠哪条笔记撑。')
-      return h('div', { class: 'wd-sb-board wd-scroll', 'data-scroll-key': 'sb-board:' + chapter.id }, tool, list)
-    }
-
-    function renderStoryboardCard(chapter, card, i, total) {
-      const claimArea = h('textarea', { class: 'wd-textarea wd-sb-claiminput', rows: 2, placeholder: '一句话要点：这一段要说的核心话（一两句，不是正文）', 'data-sb-field': 'claim', 'aria-label': '本段要点' })
-      claimArea.value = card.claim || ''
-      claimArea.addEventListener('input', () => { card.claim = claimArea.value; scheduleSave(); autoGrow(claimArea) })
-
-      const noteInput = h('input', { class: 'wd-input wd-sb-noteinput', value: card.note || '', placeholder: '写作提醒（可选）：例如「这里要引闵福德 2004 的访谈」', 'data-sb-field': 'note', 'aria-label': '写作提醒' })
-      noteInput.addEventListener('input', () => { card.note = noteInput.value; scheduleSave() })
-
-      const roleSel = h('select', { class: 'wd-select wd-sb-rolesel', title: '这一段在论证里承担什么', 'aria-label': '段落功能' },
-        SB_ROLES.map(([key, label]) => {
-          const o = h('option', { value: key }, label)
-          if (key === card.role) o.selected = true
-          return o
-        }))
-      roleSel.addEventListener('change', () => setStoryboardRole(chapter.id, card.id, roleSel.value))
-
-      const evzone = h('div', { class: 'wd-sb-evzone' },
-        h('span', { class: 'wd-sb-evlabel' }, '依据'),
-        (card.evidence || []).length
-          ? card.evidence.map(ev => h('span', { class: 'wd-sb-evchip' },
-              ic(ev.kind === 'note' ? 'note' : 'file', 11),
-              h('span', { class: 't', title: evidenceLabel(ev.kind, ev.id) }, evidenceLabel(ev.kind, ev.id)),
-              h('button', { class: 'wd-iconbtn', type: 'button', title: '移出依据', 'aria-label': '移出依据', onClick: e => { e.stopPropagation(); removeCardEvidence(chapter.id, card.id, ev.kind, ev.id) } }, ic('close', 10)),
-            ))
-          : h('span', { class: 'wd-faint', style: { fontSize: '11.5px' } }, '还没有依据：把右侧的笔记拖到这里，或点「依据」'),
-        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '从本章已挂的笔记 / 资料里选一条', onClick: e => openSbEvidenceMenu(e.currentTarget, chapter, card) }, ic('plus', 12), '依据'),
-      )
-      bindEvidenceDrop(evzone, chapter.id, card.id)
-
-      return h('div', { class: 'wd-sb-card wd-sb-tone-' + card.role + (card.done ? ' done' : ''), dataset: { sbCard: card.id } },
-        h('div', { class: 'wd-sb-cardhead' },
-          h('span', { class: 'wd-sb-num' }, card.done ? '✓' : String(i + 1)),
-          roleSel,
-          h('span', { class: 'grow' }),
-          h('button', { class: 'wd-btn wd-btn-sm' + (card.done ? ' wd-btn-primary' : ''), type: 'button', title: card.done ? '取消「已写」标记' : '标记这一段已经写进正文', onClick: () => toggleStoryboardDone(chapter.id, card.id) }, card.done ? ic('check', 12) : null, card.done ? '已写' : '标记已写'),
-          h('button', { class: 'wd-iconbtn', type: 'button', title: '上移一段', disabled: i === 0, 'aria-label': '上移', onClick: () => moveStoryboardCard(chapter.id, card.id, -1) }, ic('up', 13)),
-          h('button', { class: 'wd-iconbtn', type: 'button', title: '下移一段', disabled: i === total - 1, 'aria-label': '下移', onClick: () => moveStoryboardCard(chapter.id, card.id, 1) }, ic('down', 13)),
-          h('button', { class: 'wd-iconbtn', type: 'button', title: '删除这张段落卡', 'aria-label': '删除段落卡', onClick: () => removeStoryboardCard(chapter.id, card.id) }, ic('trash', 13)),
-        ),
-        claimArea,
-        noteInput,
-        evzone,
-      )
+      const detail = open && idx >= 0 ? renderStoryboardCard(chapter, cards[idx], idx, cards.length) : null
+      return h('div', { class: 'wd-sb-bar wd-sb-mobile' }, headBtn, chips, detail)
     }
 
     /* ───────────────────────── render root ───────────────────────── */

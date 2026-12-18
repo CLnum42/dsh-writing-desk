@@ -91,10 +91,9 @@ export function buildChapterPrompt({ project, chapters, chapterId, notes, files,
 
   const isContinue = mode === 'continue'
   const draftTail = isContinue ? clip(String(chapter.draft || '').trim().slice(-800), 800) : ''
-  const SB_ROLE_LABELS = { claim: '论点', reason: '理由', evidence: '证据', rebuttal: '回应与反驳', transition: '过渡', summary: '小结', other: '其他' }
   const sbCards = Array.isArray(chapter.storyboard) ? chapter.storyboard.filter(c => c && (c.claim || c.note)) : []
   const sbBlock = sbCards.length
-    ? sbCards.map((c, i) => `${i + 1}. [${SB_ROLE_LABELS[c.role] || '其他'}] ${c.claim || '（未写要点）'}${c.note ? `（提醒：${c.note}）` : ''}`).join('\n')
+    ? sbCards.map((c, i) => `${i + 1}. 主旨：${c.claim || '（未写）'}${c.note ? `\n   内容：${String(c.note).replace(/\n/g, '；')}` : ''}`).join('\n')
     : ''
 
   const prompt = [

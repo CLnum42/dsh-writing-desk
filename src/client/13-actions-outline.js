@@ -110,7 +110,6 @@
       if (S.ui.selectedChapterId === chapterId) return
       S.ui.selectedChapterId = chapterId
       S.transient.peek = null
-      S.transient.sbView = 'draft'
       S.transient.sbCardId = null
       S.transient.sel = null
       S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
@@ -129,7 +128,6 @@
       expandAncestors(id)
       S.ui.selectedChapterId = id
       S.transient.peek = null
-      S.transient.sbView = 'draft'
       S.transient.sbCardId = null
       S.transient.sel = null
       S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
