@@ -426,13 +426,14 @@
         draggable: 'true',
         tabIndex: 0,
         dataset: { noteId: n.id },
-        'aria-label': `笔记：${n.title || '未命名笔记'}`,
+        title: '单击在右侧打开 · 拖动调序',
+        'aria-label': `笔记：${n.title || '未命名笔记'}（单击在右侧打开）`,
       },
         h('div', { class: 'wd-bcard-top' },
           cb,
-          h('button', { class: 'wd-bcard-title', type: 'button', title: n.title || '未命名笔记', onClick: () => openLibDetail('note', n.id) }, n.title || '未命名笔记'),
+          h('div', { class: 'wd-bcard-title' }, n.title || '未命名笔记'),
         ),
-        h('div', { class: 'wd-bcard-x', title: '点击阅读 / 编辑', onClick: () => openLibDetail('note', n.id) }, noteGist(n, 90) || '（空笔记）'),
+        h('div', { class: 'wd-bcard-x' }, noteGist(n, 90) || '（空笔记）'),
         (() => {
           const why = boardRankReason(colKey, n.id)
           return why ? h('div', { class: 'wd-bcard-why', title: 'AI 排序理由：' + why }, ic('spark', 10), h('span', { class: 'wd-bcard-why-t' }, why)) : null
@@ -455,6 +456,12 @@
         card.classList.toggle('selected', cb.checked)
         boardSyncColCb(colKey)
         if (libBarRefresh) libBarRefresh()
+      })
+      // 卡片本体：单击（除复选框和右上角按钮外任意处）= 在右栏打开阅读 / 编辑
+      card.addEventListener('click', e => {
+        const t = e.target
+        if (t && t.closest && t.closest('input, .wd-bcard-acts')) return
+        openLibDetail('note', n.id)
       })
       // 复选框与右上角按钮上按下鼠标不该开始拖卡片
       let noDrag = false
@@ -696,7 +703,7 @@
           }, ic('more', 13)),
         ),
         h('div', { class: 'wd-org-bar' },
-          h('span', { class: 'wd-faint' }, '本章挂着的全部笔记。拖动卡片调序（Alt+↑/↓ 也可以）；✦ 按本章排相关性；▤ 按当前顺序生成计划条目。'),
+          h('span', { class: 'wd-faint' }, '本章挂着的全部笔记。单击卡片在右侧打开；勾选复选框可批量操作；拖动调序（Alt+↑/↓ 也可以）；✦ 按本章排相关性；▤ 按当前顺序生成计划条目。'),
           boardRankUndo && boardRankOf(boardRankUndo.colKey)
             ? h('button', { class: 'wd-linkbtn', title: '恢复 AI 排序前的本章顺序与理由', onClick: () => boardUndoRank() }, `撤销 AI 排序（${boardColTitle(boardRankUndo.colKey)}）`)
             : null,
@@ -753,9 +760,9 @@
         class: 'wd-org-row' + (isActiveLibDetail('note', n.id) ? ' active' : '') + (inChapter ? ' in-chapter' : ''),
         draggable: canDrop ? 'true' : null,
         dataset: { noteId: n.id },
-        title: canDrop ? `拖到中间的资料板 = 挂到「${boardColTitle(key)}」` : null,
+        title: canDrop ? `单击打开；拖到中间的资料板 = 挂到「${boardColTitle(key)}」` : '单击打开',
       },
-        h('div', { class: 'wd-li-main', onClick: () => openLibDetail('note', n.id) },
+        h('div', { class: 'wd-li-main' },
           h('div', { class: 't' }, n.title || '未命名笔记'),
           h('div', { class: 's' },
             color ? colorSwatch(color, 9) : null,
@@ -780,6 +787,11 @@
           onClick: e => { e.stopPropagation(); boardToggleChapter(n.id, key) },
         }, ic(inChapter ? 'check' : 'plus', 13)) : null,
       )
+      row.addEventListener('click', e => {
+        const t = e.target
+        if (t && t.closest && t.closest('.wd-li-link')) return
+        openLibDetail('note', n.id)
+      })
       if (canDrop) {
         row.addEventListener('dragstart', e => {
           boardDrag = { noteId: n.id, fromKey: null }

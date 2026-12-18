@@ -363,6 +363,52 @@ function selectChapter(key) {
   check('中栏末卡的下移按钮置灰', cardsEls[cardsEls.length - 1].querySelectorAll('.wd-bcard-acts .wd-iconbtn')[1].disabled === true)
 }
 
+/* ── 1b) 卡片与右栏行的点击：单击卡片 / 整行 = 在右栏打开；勾选仍走复选框；操作按钮不触发打开 ── */
+{
+  const c = card('n1')
+  check('标题 / 摘录不再是各自单独的打开按钮（整张卡片同一处处理）', c.querySelector('.wd-bcard-title').tagName !== 'BUTTON' && !(c.querySelector('.wd-bcard-x')._listeners || {}).click)
+  fire(c, 'click', { target: c })
+  await sleep(30)
+  check('单击中栏卡片 = 在右栏打开这条笔记', !!S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === 'n1', S.ui.libDetail)
+  check('单击卡片不会顺手勾选复选框（选择只走复选框 / 列头全选）', !S.transient.noteSel.has('n1'), [...S.transient.noteSel])
+  S.ui.libDetail = null
+  rebuild()
+
+  // 卡片上的操作按钮（上移 / 下移 / 移到…）与复选框不会触发打开
+  const moreBtn = card('n1').querySelectorAll('.wd-bcard-acts .wd-iconbtn')[2]
+  fire(card('n1'), 'click', { target: moreBtn })
+  await sleep(10)
+  check('点卡片右上角的操作按钮不会触发打开', S.ui.libDetail === null, S.ui.libDetail)
+  const cb1 = card('n1').querySelector('.wd-bcard-top input')
+  cb1.checked = true
+  fire(cb1, 'change', { target: cb1 })
+  check('复选框仍可勾选（进批操作条）', S.transient.noteSel.has('n1') && card('n1').classList.contains('selected') && !!middleEl().querySelector('.wd-batchbar'))
+  const headCb = middleEl().querySelector('.wd-board-head input')
+  check('列头复选框变成半选', headCb.indeterminate === true && headCb.checked === false)
+  S.transient.noteSel.clear()
+  rebuild()
+
+  // 键盘：回车 / 空格 = 打开
+  fire(card('n1'), 'keydown', { target: card('n1'), key: 'Enter' })
+  await sleep(30)
+  check('回车键 = 在右栏打开', !!S.ui.libDetail && S.ui.libDetail.id === 'n1', S.ui.libDetail)
+  S.ui.libDetail = null
+  rebuild()
+  fire(card('n1'), 'keydown', { target: card('n1'), key: ' ' })
+  await sleep(30)
+  check('空格键 = 在右栏打开', !!S.ui.libDetail && S.ui.libDetail.id === 'n1', S.ui.libDetail)
+  S.ui.libDetail = null
+  rebuild()
+
+  // 右栏整行（不只是正文区）点一下也打开
+  fire(poolRow('n2'), 'click', { target: poolRow('n2') })
+  await sleep(30)
+  check('单击右栏整行（含空白 / 标题）都能打开这条笔记', !!S.ui.libDetail && S.ui.libDetail.id === 'n2', S.ui.libDetail)
+  S.ui.libDetail = null
+  S.transient.noteSel.clear()
+  rebuild()
+}
+
 /* ── 2) 换章节：中栏换成那一章的全部材料，不动写作页的当前章节 ── */
 {
   selectChapter('c2')

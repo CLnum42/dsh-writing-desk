@@ -982,7 +982,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-org-pool .wd-left-tools { padding: 0 8px 6px; }
 .wd-org-pool .wd-left-tools .wd-input { flex: 1 1 100%; min-width: 0; }
 .wd-org-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 6px 10px; }
-.wd-org-row { display: flex; align-items: flex-start; gap: 8px; padding: 7px 8px; border: 1px solid transparent; border-radius: 8px; cursor: grab; }
+.wd-org-row { display: flex; align-items: flex-start; gap: 8px; padding: 7px 8px; border: 1px solid transparent; border-radius: 8px; cursor: pointer; }
 .wd-org-row:hover { background: var(--wd-hover); }
 .wd-org-row.in-chapter { box-shadow: inset 2px 0 0 var(--wd-accent-soft); }
 .wd-org-row.active { background: var(--wd-accent-soft); box-shadow: inset 2px 0 0 var(--wd-accent); }
@@ -999,7 +999,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-board-head .grow { flex: 1; min-width: 0; }
 .wd-board-cards { flex: 1 1 auto; min-height: 36px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 0 8px 8px; }
 .wd-board-empty { flex: none; padding: 10px 10px 12px; text-align: center; font-size: 11.5px; color: var(--wd-text3); }
-.wd-bcard { position: relative; flex: none; padding: 8px 9px 7px; border: 1px solid var(--wd-border-soft); border-radius: 10px; background: var(--wd-panel); cursor: grab; }
+.wd-bcard { position: relative; flex: none; padding: 8px 9px 7px; border: 1px solid var(--wd-border-soft); border-radius: 10px; background: var(--wd-panel); cursor: pointer; }
 .wd-bcard:hover { border-color: var(--wd-border); }
 .wd-bcard.active { border-color: var(--wd-accent); }
 .wd-bcard.selected { background: var(--wd-accent-soft); border-color: var(--wd-accent); }
@@ -1009,9 +1009,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-bcard.drop-after::after { bottom: -4px; }
 .wd-bcard-top { display: flex; align-items: flex-start; gap: 6px; }
 .wd-bcard-top > input[type=checkbox] { flex: none; margin: 2px 0 0; cursor: pointer; }
-.wd-bcard-title { flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--wd-text); font: inherit; font-size: 12.5px; font-weight: 600; line-height: 1.45; text-align: left; cursor: pointer; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
-.wd-bcard-title:hover { color: var(--wd-accent); }
-.wd-bcard-x { margin: 3px 0 0; font-size: 12px; line-height: 1.55; color: var(--wd-text2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; cursor: pointer; }
+.wd-bcard-title { flex: 1; min-width: 0; padding: 0; color: var(--wd-text); font-size: 12.5px; font-weight: 600; line-height: 1.45; text-align: left; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+.wd-bcard-x { margin: 3px 0 0; font-size: 12px; line-height: 1.55; color: var(--wd-text2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
 .wd-bcard-meta { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-top: 5px; font-size: 11px; color: var(--wd-text3); }
 .wd-bcard-src { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-bcard-acts { position: absolute; top: 4px; right: 4px; display: flex; gap: 1px; padding: 2px; border-radius: 8px; background: var(--wd-panel); box-shadow: var(--wd-shadow-pop); opacity: 0; pointer-events: none; transition: opacity .12s; }
@@ -9402,13 +9401,14 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         draggable: 'true',
         tabIndex: 0,
         dataset: { noteId: n.id },
-        'aria-label': `笔记：${n.title || '未命名笔记'}`,
+        title: '单击在右侧打开 · 拖动调序',
+        'aria-label': `笔记：${n.title || '未命名笔记'}（单击在右侧打开）`,
       },
         h('div', { class: 'wd-bcard-top' },
           cb,
-          h('button', { class: 'wd-bcard-title', type: 'button', title: n.title || '未命名笔记', onClick: () => openLibDetail('note', n.id) }, n.title || '未命名笔记'),
+          h('div', { class: 'wd-bcard-title' }, n.title || '未命名笔记'),
         ),
-        h('div', { class: 'wd-bcard-x', title: '点击阅读 / 编辑', onClick: () => openLibDetail('note', n.id) }, noteGist(n, 90) || '（空笔记）'),
+        h('div', { class: 'wd-bcard-x' }, noteGist(n, 90) || '（空笔记）'),
         (() => {
           const why = boardRankReason(colKey, n.id)
           return why ? h('div', { class: 'wd-bcard-why', title: 'AI 排序理由：' + why }, ic('spark', 10), h('span', { class: 'wd-bcard-why-t' }, why)) : null
@@ -9431,6 +9431,12 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         card.classList.toggle('selected', cb.checked)
         boardSyncColCb(colKey)
         if (libBarRefresh) libBarRefresh()
+      })
+      // 卡片本体：单击（除复选框和右上角按钮外任意处）= 在右栏打开阅读 / 编辑
+      card.addEventListener('click', e => {
+        const t = e.target
+        if (t && t.closest && t.closest('input, .wd-bcard-acts')) return
+        openLibDetail('note', n.id)
       })
       // 复选框与右上角按钮上按下鼠标不该开始拖卡片
       let noDrag = false
@@ -9672,7 +9678,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
           }, ic('more', 13)),
         ),
         h('div', { class: 'wd-org-bar' },
-          h('span', { class: 'wd-faint' }, '本章挂着的全部笔记。拖动卡片调序（Alt+↑/↓ 也可以）；✦ 按本章排相关性；▤ 按当前顺序生成计划条目。'),
+          h('span', { class: 'wd-faint' }, '本章挂着的全部笔记。单击卡片在右侧打开；勾选复选框可批量操作；拖动调序（Alt+↑/↓ 也可以）；✦ 按本章排相关性；▤ 按当前顺序生成计划条目。'),
           boardRankUndo && boardRankOf(boardRankUndo.colKey)
             ? h('button', { class: 'wd-linkbtn', title: '恢复 AI 排序前的本章顺序与理由', onClick: () => boardUndoRank() }, `撤销 AI 排序（${boardColTitle(boardRankUndo.colKey)}）`)
             : null,
@@ -9729,9 +9735,9 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         class: 'wd-org-row' + (isActiveLibDetail('note', n.id) ? ' active' : '') + (inChapter ? ' in-chapter' : ''),
         draggable: canDrop ? 'true' : null,
         dataset: { noteId: n.id },
-        title: canDrop ? `拖到中间的资料板 = 挂到「${boardColTitle(key)}」` : null,
+        title: canDrop ? `单击打开；拖到中间的资料板 = 挂到「${boardColTitle(key)}」` : '单击打开',
       },
-        h('div', { class: 'wd-li-main', onClick: () => openLibDetail('note', n.id) },
+        h('div', { class: 'wd-li-main' },
           h('div', { class: 't' }, n.title || '未命名笔记'),
           h('div', { class: 's' },
             color ? colorSwatch(color, 9) : null,
@@ -9756,6 +9762,11 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
           onClick: e => { e.stopPropagation(); boardToggleChapter(n.id, key) },
         }, ic(inChapter ? 'check' : 'plus', 13)) : null,
       )
+      row.addEventListener('click', e => {
+        const t = e.target
+        if (t && t.closest && t.closest('.wd-li-link')) return
+        openLibDetail('note', n.id)
+      })
       if (canDrop) {
         row.addEventListener('dragstart', e => {
           boardDrag = { noteId: n.id, fromKey: null }
