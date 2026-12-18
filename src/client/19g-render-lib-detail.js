@@ -187,9 +187,10 @@
         ? `来自 Zotero 批注（条目 ${note.source.itemKey}${note.source.page ? '，第 ' + note.source.page + ' 页' : ''}）`
         : note.source.kind === 'zotero-note' ? `来自 Zotero 笔记（条目 ${note.source.itemKey}）`
           : note.source.kind === 'file-block' ? `来自文件 ${note.source.fileName || ''}${note.source.heading ? ' · ' + note.source.heading : ''}` : ''
+      const keep = note.source.kind === 'file-block' ? '再次从这份文件导入时会跳过已导入的段落，保留你的修改。' : '重新导入 Zotero 时会保留你的修改。'
       return desc + (note.edited
-        ? '；你已手动修改过这条笔记，重新导入 Zotero 时会保留你的修改。'
-        : '；手动修改后，重新导入 Zotero 时会保留你的修改。')
+        ? '；你已手动修改过这条笔记，' + keep
+        : '；手动修改后，' + keep)
     }
 
     function noteReadMeta(note) {
@@ -199,7 +200,7 @@
           : note && note.kind === 'file-block' ? h('span', { class: 'wd-badge wd-badge-accent', title: (note.source && note.source.fileName) || '' }, '文件段落')
             : h('span', { class: 'wd-badge' }, '笔记'))
       if (isNoteTruncated(note)) bits.push(h('span', { class: 'wd-badge wd-badge-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常'))
-      if (note && note.edited) bits.push(h('span', { class: 'wd-badge wd-badge-warn', title: '你手动修改过，重新导入 Zotero 时会保留你的修改' }, '已修改'))
+      if (note && note.edited) bits.push(h('span', { class: 'wd-badge wd-badge-warn', title: note.source && note.source.kind === 'file-block' ? '你手动修改过，再次从这份文件导入时会保留你的修改' : '你手动修改过，重新导入 Zotero 时会保留你的修改' }, '已修改'))
       for (const chip of noteTopicChips(note, 8)) bits.push(chip)
       for (const t of (note && note.tags) || []) bits.push(h('span', { class: 'wd-note-tag' }, '#' + t))
       if (note && note.updatedAt) bits.push(h('span', { class: 'wd-note-time' }, '更新于 ' + fmtTime(note.updatedAt)))
@@ -280,7 +281,9 @@
         ),
         h('div', { class: 'wd-lib-detail-foot' },
           st.id ? h('button', { class: 'wd-btn wd-btn-danger', onClick: deleteNoteFromDetail }, '删除') : null,
-          st.id ? h('button', { class: 'wd-btn', onClick: () => openExternal('note', st.id) }, ic('external', 13), zoteroSourced ? '在 Zotero 中打开' : '用默认应用打开') : null,
+          st.id ? (note && note.source && note.source.kind === 'file-block'
+            ? h('button', { class: 'wd-btn', title: '在原文里定位这一段（黄色标记）', onClick: () => openSourceLocateModal(note) }, ic('file', 13), '回到原文')
+            : h('button', { class: 'wd-btn', onClick: () => openExternal('note', st.id) }, ic('external', 13), zoteroSourced ? '在 Zotero 中打开' : '用默认应用打开')) : null,
           st.id ? h('button', { class: 'wd-btn', title: '给这条笔记打 / 取消主题', onClick: () => openTopicAssignModal([st.id], { title: '打主题（1 条笔记）' }) }, ic('tag', 13), '主题…') : null,
           h('span', { class: 'grow' }),
           st.id ? (() => {
@@ -355,7 +358,9 @@
 
       const footer = [
         st.id ? h('button', { class: 'wd-btn wd-btn-danger', onClick: deleteNoteFromDetail }, '删除') : null,
-        st.id ? h('button', { class: 'wd-btn', onClick: () => openExternal('note', st.id) }, ic('external', 13), zoteroSourced ? '在 Zotero 中打开' : '用默认应用打开') : null,
+        st.id ? (note && note.source && note.source.kind === 'file-block'
+          ? h('button', { class: 'wd-btn', title: '在原文里定位这一段（黄色标记）', onClick: () => openSourceLocateModal(note) }, ic('file', 13), '回到原文')
+          : h('button', { class: 'wd-btn', onClick: () => openExternal('note', st.id) }, ic('external', 13), zoteroSourced ? '在 Zotero 中打开' : '用默认应用打开')) : null,
         h('span', { class: 'grow' }),
         stateHint,
         h('button', { class: 'wd-btn', onClick: cancelNoteEdit }, st.isNew ? '取消' : '完成'),

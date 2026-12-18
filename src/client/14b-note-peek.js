@@ -224,7 +224,9 @@
         linkBtn,
         insBtn,
         h('span', { class: 'grow' }),
-        note.source ? h('button', { class: 'wd-btn wd-btn-sm', title: '在 Zotero 中打开这条笔记的来源', onClick: () => openExternal('note', note.id) }, ic('external', 12)) : null,
+        note.source && note.source.kind === 'file-block'
+          ? h('button', { class: 'wd-btn wd-btn-sm', title: '回到原文：在文件里定位这一段（黄色标记）', onClick: () => openSourceLocateModal(note) }, ic('file', 12), '回到原文')
+          : note.source ? h('button', { class: 'wd-btn wd-btn-sm', title: '在 Zotero 中打开这条笔记的来源', onClick: () => openExternal('note', note.id) }, ic('external', 12)) : null,
         h('button', { class: 'wd-btn wd-btn-sm', title: '切到资料库阅读 / 编辑这条笔记', onClick: () => { closeNotePeek(); openNoteModal(note.id) } }, ic('pen', 12), '编辑'),
       )
 
@@ -294,7 +296,9 @@
         }, ic(linked ? 'check' : 'plus', 12), linked ? '已在本章' : '加入本章'),
         insBtn,
         h('span', { class: 'grow' }),
-        note.source ? h('button', { class: 'wd-btn wd-btn-sm', title: '在 Zotero 中打开这条笔记的来源', onClick: () => openExternal('note', note.id) }, ic('external', 12)) : null,
+        note.source && note.source.kind === 'file-block'
+          ? h('button', { class: 'wd-btn wd-btn-sm', title: '回到原文：在文件里定位这一段（黄色标记）', onClick: () => openSourceLocateModal(note) }, ic('file', 12), '回到原文')
+          : note.source ? h('button', { class: 'wd-btn wd-btn-sm', title: '在 Zotero 中打开这条笔记的来源', onClick: () => openExternal('note', note.id) }, ic('external', 12)) : null,
         h('button', { class: 'wd-btn wd-btn-sm', title: '切到资料库阅读 / 编辑这条笔记', onClick: () => openNoteModal(note.id) }, ic('pen', 12), '编辑'),
       )
       return [head, bodyBox, foot]

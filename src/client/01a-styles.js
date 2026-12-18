@@ -450,6 +450,12 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-check-row:hover { background: var(--wd-hover); }
 .wd-check-row input { margin-top: 2px; }
 .wd-filepre { white-space: pre-wrap; word-break: break-word; font-family: inherit; font-size: 13px; line-height: 1.8; background: var(--wd-bg1); border-radius: 8px; padding: 10px 12px; max-height: 52vh; overflow: auto; margin: 0; }
+.wd-filepre-locate { max-height: 58vh; }
+.wd-filemark { background: #ffe873; color: inherit; border-radius: 3px; padding: 1px 0; box-shadow: 0 0 0 2px #ffe873; scroll-margin: 80px; }
+.wd-fileloc { display: flex; flex-direction: column; gap: 8px; }
+.wd-fileloc-hint { margin: 0; }
+.wd-fileloc-miss { color: var(--wd-warn, #9a6700); }
+.wd-pk-pv-actions { display: inline-flex; align-items: center; gap: 6px; }
 .wd-mediawrap { display: flex; justify-content: center; align-items: center; background: var(--wd-bg1); border-radius: 8px; padding: 10px; min-height: 80px; }
 .wd-mediawrap img { max-width: 100%; max-height: 58vh; border-radius: 4px; display: block; }
 .wd-mediawrap video { max-width: 100%; max-height: 58vh; border-radius: 4px; background: #000; }

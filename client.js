@@ -594,6 +594,12 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-check-row:hover { background: var(--wd-hover); }
 .wd-check-row input { margin-top: 2px; }
 .wd-filepre { white-space: pre-wrap; word-break: break-word; font-family: inherit; font-size: 13px; line-height: 1.8; background: var(--wd-bg1); border-radius: 8px; padding: 10px 12px; max-height: 52vh; overflow: auto; margin: 0; }
+.wd-filepre-locate { max-height: 58vh; }
+.wd-filemark { background: #ffe873; color: inherit; border-radius: 3px; padding: 1px 0; box-shadow: 0 0 0 2px #ffe873; scroll-margin: 80px; }
+.wd-fileloc { display: flex; flex-direction: column; gap: 8px; }
+.wd-fileloc-hint { margin: 0; }
+.wd-fileloc-miss { color: var(--wd-warn, #9a6700); }
+.wd-pk-pv-actions { display: inline-flex; align-items: center; gap: 6px; }
 .wd-mediawrap { display: flex; justify-content: center; align-items: center; background: var(--wd-bg1); border-radius: 8px; padding: 10px; min-height: 80px; }
 .wd-mediawrap img { max-width: 100%; max-height: 58vh; border-radius: 4px; display: block; }
 .wd-mediawrap video { max-width: 100%; max-height: 58vh; border-radius: 4px; background: #000; }
@@ -4147,7 +4153,9 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         linkBtn,
         insBtn,
         h('span', { class: 'grow' }),
-        note.source ? h('button', { class: 'wd-btn wd-btn-sm', title: '在 Zotero 中打开这条笔记的来源', onClick: () => openExternal('note', note.id) }, ic('external', 12)) : null,
+        note.source && note.source.kind === 'file-block'
+          ? h('button', { class: 'wd-btn wd-btn-sm', title: '回到原文：在文件里定位这一段（黄色标记）', onClick: () => openSourceLocateModal(note) }, ic('file', 12), '回到原文')
+          : note.source ? h('button', { class: 'wd-btn wd-btn-sm', title: '在 Zotero 中打开这条笔记的来源', onClick: () => openExternal('note', note.id) }, ic('external', 12)) : null,
         h('button', { class: 'wd-btn wd-btn-sm', title: '切到资料库阅读 / 编辑这条笔记', onClick: () => { closeNotePeek(); openNoteModal(note.id) } }, ic('pen', 12), '编辑'),
       )
 
@@ -4217,7 +4225,9 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         }, ic(linked ? 'check' : 'plus', 12), linked ? '已在本章' : '加入本章'),
         insBtn,
         h('span', { class: 'grow' }),
-        note.source ? h('button', { class: 'wd-btn wd-btn-sm', title: '在 Zotero 中打开这条笔记的来源', onClick: () => openExternal('note', note.id) }, ic('external', 12)) : null,
+        note.source && note.source.kind === 'file-block'
+          ? h('button', { class: 'wd-btn wd-btn-sm', title: '回到原文：在文件里定位这一段（黄色标记）', onClick: () => openSourceLocateModal(note) }, ic('file', 12), '回到原文')
+          : note.source ? h('button', { class: 'wd-btn wd-btn-sm', title: '在 Zotero 中打开这条笔记的来源', onClick: () => openExternal('note', note.id) }, ic('external', 12)) : null,
         h('button', { class: 'wd-btn wd-btn-sm', title: '切到资料库阅读 / 编辑这条笔记', onClick: () => openNoteModal(note.id) }, ic('pen', 12), '编辑'),
       )
       return [head, bodyBox, foot]
@@ -6219,7 +6229,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       if (kind === 'note') {
         body = h('div', { class: 'wd-mat-text' }, it.content === undefined ? '正在读取全文…' : (noteReadableText(noteText(it)) || '（空）'))
         actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openNoteModal(it.id) }, '打开编辑'))
-        if (it.source) actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openExternal('note', it.id) }, ic('external', 12), '在 Zotero 中打开'))
+        if (it.source && it.source.kind === 'file-block') actions.push(h('button', { class: 'wd-btn wd-btn-sm', title: '在原文里定位这一段（黄色标记）', onClick: () => openSourceLocateModal(it) }, ic('file', 12), '回到原文'))
+        else if (it.source) actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openExternal('note', it.id) }, ic('external', 12), '在 Zotero 中打开'))
       } else if (kind === 'file') {
         const t = S.cache.fileText[id]
         body = h('div', { class: 'wd-mat-text' }, t === null || t === undefined ? '正在读取…' : (t.trim() ? t.slice(0, 1200) : '（没有可提取的文字）'))
@@ -7248,9 +7259,10 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         ? `来自 Zotero 批注（条目 ${note.source.itemKey}${note.source.page ? '，第 ' + note.source.page + ' 页' : ''}）`
         : note.source.kind === 'zotero-note' ? `来自 Zotero 笔记（条目 ${note.source.itemKey}）`
           : note.source.kind === 'file-block' ? `来自文件 ${note.source.fileName || ''}${note.source.heading ? ' · ' + note.source.heading : ''}` : ''
+      const keep = note.source.kind === 'file-block' ? '再次从这份文件导入时会跳过已导入的段落，保留你的修改。' : '重新导入 Zotero 时会保留你的修改。'
       return desc + (note.edited
-        ? '；你已手动修改过这条笔记，重新导入 Zotero 时会保留你的修改。'
-        : '；手动修改后，重新导入 Zotero 时会保留你的修改。')
+        ? '；你已手动修改过这条笔记，' + keep
+        : '；手动修改后，' + keep)
     }
 
     function noteReadMeta(note) {
@@ -7260,7 +7272,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
           : note && note.kind === 'file-block' ? h('span', { class: 'wd-badge wd-badge-accent', title: (note.source && note.source.fileName) || '' }, '文件段落')
             : h('span', { class: 'wd-badge' }, '笔记'))
       if (isNoteTruncated(note)) bits.push(h('span', { class: 'wd-badge wd-badge-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常'))
-      if (note && note.edited) bits.push(h('span', { class: 'wd-badge wd-badge-warn', title: '你手动修改过，重新导入 Zotero 时会保留你的修改' }, '已修改'))
+      if (note && note.edited) bits.push(h('span', { class: 'wd-badge wd-badge-warn', title: note.source && note.source.kind === 'file-block' ? '你手动修改过，再次从这份文件导入时会保留你的修改' : '你手动修改过，重新导入 Zotero 时会保留你的修改' }, '已修改'))
       for (const chip of noteTopicChips(note, 8)) bits.push(chip)
       for (const t of (note && note.tags) || []) bits.push(h('span', { class: 'wd-note-tag' }, '#' + t))
       if (note && note.updatedAt) bits.push(h('span', { class: 'wd-note-time' }, '更新于 ' + fmtTime(note.updatedAt)))
@@ -7341,7 +7353,9 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         ),
         h('div', { class: 'wd-lib-detail-foot' },
           st.id ? h('button', { class: 'wd-btn wd-btn-danger', onClick: deleteNoteFromDetail }, '删除') : null,
-          st.id ? h('button', { class: 'wd-btn', onClick: () => openExternal('note', st.id) }, ic('external', 13), zoteroSourced ? '在 Zotero 中打开' : '用默认应用打开') : null,
+          st.id ? (note && note.source && note.source.kind === 'file-block'
+            ? h('button', { class: 'wd-btn', title: '在原文里定位这一段（黄色标记）', onClick: () => openSourceLocateModal(note) }, ic('file', 13), '回到原文')
+            : h('button', { class: 'wd-btn', onClick: () => openExternal('note', st.id) }, ic('external', 13), zoteroSourced ? '在 Zotero 中打开' : '用默认应用打开')) : null,
           st.id ? h('button', { class: 'wd-btn', title: '给这条笔记打 / 取消主题', onClick: () => openTopicAssignModal([st.id], { title: '打主题（1 条笔记）' }) }, ic('tag', 13), '主题…') : null,
           h('span', { class: 'grow' }),
           st.id ? (() => {
@@ -7416,7 +7430,9 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 
       const footer = [
         st.id ? h('button', { class: 'wd-btn wd-btn-danger', onClick: deleteNoteFromDetail }, '删除') : null,
-        st.id ? h('button', { class: 'wd-btn', onClick: () => openExternal('note', st.id) }, ic('external', 13), zoteroSourced ? '在 Zotero 中打开' : '用默认应用打开') : null,
+        st.id ? (note && note.source && note.source.kind === 'file-block'
+          ? h('button', { class: 'wd-btn', title: '在原文里定位这一段（黄色标记）', onClick: () => openSourceLocateModal(note) }, ic('file', 13), '回到原文')
+          : h('button', { class: 'wd-btn', onClick: () => openExternal('note', st.id) }, ic('external', 13), zoteroSourced ? '在 Zotero 中打开' : '用默认应用打开')) : null,
         h('span', { class: 'grow' }),
         stateHint,
         h('button', { class: 'wd-btn', onClick: cancelNoteEdit }, st.isNew ? '取消' : '完成'),
@@ -9409,7 +9425,9 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         h('div', { class: 'wd-pk-pv-body wd-scroll' }, buildNoteRendered(c.content || '')),
         h('div', { class: 'wd-pk-pv-foot' },
           isFile
-            ? h('button', { class: 'wd-btn wd-btn-sm', title: '用系统默认程序打开这份文件', onClick: () => openExternal('file', c.fileId) }, ic('external', 12), '打开原文件')
+            ? h('span', { class: 'wd-pk-pv-actions' },
+                h('button', { class: 'wd-btn wd-btn-sm', title: '在原文里定位这一段（黄色标记）', onClick: () => openSourceLocateModal({ source: { kind: 'file-block', fileId: c.fileId, blockId: c.blockId, heading: c.heading }, content: c.content }) }, ic('search', 12), '定位原文'),
+                h('button', { class: 'wd-btn wd-btn-sm', title: '用系统默认程序打开这份文件', onClick: () => openExternal('file', c.fileId) }, ic('external', 12), '打开原文件'))
             : h('button', { class: 'wd-btn wd-btn-sm', title: '在 Zotero 中打开这篇文献（批注级跳转待后续支持）', onClick: () => openExternal('ref', c.itemKey) }, ic('external', 12), '在 Zotero 中打开'),
           h('span', { class: 'grow' }),
           imported
@@ -10100,6 +10118,170 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
           h('button', { class: 'wd-btn wd-btn-primary', onClick: apply }, '提升'),
         ],
       })
+    }
+
+/* ───────────────────────── 回源：在原文里定位一个文件段落 ───────────────────────── */
+
+    /*
+     * 文件段落笔记（kind: 'file-block'）来自项目资料里的 Word / Markdown / 纯文本的某一块。
+     * 「回到原文」= 打开原文预览，把这一块在原文里用黄色标记标出来并滚到视野中间。
+     *
+     * 定位是纯客户端做的：把原文与块正文都做同一套归一化（去掉空白、Markdown 记号与括号类标点），
+     * 在归一化后的原文里找块正文（先整段，找不到就退到前缀），再用索引映射还原回原文区间。
+     * 不依赖服务端存偏移量，因此文件被改写过也不会错位——找不到就老实说找不到。
+     * 块正文取「服务端现切出来的原文段落」优先（笔记正文被用户改过时仍能定位到原文位置），
+     * 备选才是笔记自己的正文（文件可能在导入后改过）。
+     */
+
+    /** 归一化时跳过的字符：空白、Markdown 记号、列表符号、括号类标点。两端同一套规则，所以不会错位。 */
+    const SOURCE_SKIP_RE = /[\s\u3000\u00a0*_`~=#>|\[\]()（）【】「」『』!•·\-]/
+
+    function sourceNormalizeWithMap(text) {
+      const raw = String(text == null ? '' : text)
+      let norm = ''
+      const map = []
+      for (let i = 0; i < raw.length; i++) {
+        const ch = raw[i]
+        if (SOURCE_SKIP_RE.test(ch)) continue
+        norm += ch
+        map.push(i)
+      }
+      return { norm, map }
+    }
+
+    function sourceNormalize(text) {
+      return sourceNormalizeWithMap(text).norm
+    }
+
+    /**
+     * 在原文里找块正文。needles 按优先级排列（原文段落 → 笔记正文）。
+     * @returns {{ start: number, end: number, exact: boolean } | null} start/end 是原文里的字符下标（end 不含）
+     */
+    function locateInSource(rawText, needles) {
+      const raw = String(rawText == null ? '' : rawText)
+      const { norm, map } = sourceNormalizeWithMap(raw)
+      if (!norm) return null
+      const span = (idx, len, exact) => {
+        let start = map[idx]
+        let end = map[idx + len - 1] + 1
+        // 把紧贴两端的 Markdown 记号（** == ` 等）一并纳入标记，免得标记外残留半截记号
+        while (start > 0 && /[*_=~`]/.test(raw[start - 1])) start--
+        while (end < raw.length && /[*_=~`]/.test(raw[end])) end++
+        // 行首是列表 / 引用记号（- • > 1.）时从记号处开始标，整行看起来是一整块
+        const lineStart = raw.lastIndexOf('\n', start - 1) + 1
+        const prefix = raw.slice(lineStart, start)
+        if (/^[ \t]{0,6}(?:[-*+•]|>|\d+[.)])[ \t]+$/.test(prefix)) start = lineStart + (/^[ \t]*/.exec(prefix)[0].length)
+        return { start, end, exact }
+      }
+      const list = Array.isArray(needles) ? needles : [needles]
+      for (const rawNeedle of list) {
+        const needle = sourceNormalize(rawNeedle)
+        if (needle.length < 4) continue
+        // ① 整段命中：直接把整块标出来
+        if (needle.length >= 10) {
+          const idx = norm.indexOf(needle)
+          if (idx >= 0) return span(idx, needle.length, true)
+        }
+        // ② 退到前缀（笔记被改过 / 原文中间有出入时，仍能落到这一块的开头）
+        for (const len of [48, 28, 16, 10]) {
+          if (needle.length <= len) continue
+          const idx = norm.indexOf(needle.slice(0, len))
+          if (idx >= 0) return span(idx, len, false)
+        }
+        // ③ 短正文（4–9 字）整段找
+        if (needle.length < 10) {
+          const idx = norm.indexOf(needle)
+          if (idx >= 0) return span(idx, needle.length, true)
+        }
+      }
+      return null
+    }
+
+    /** 把原文填进 <pre>：命中就用 <mark class="wd-filemark"> 包住。返回 { found, exact, mark }。 */
+    function paintFilePre(pre, text, needles) {
+      const raw = String(text == null ? '' : text)
+      pre.textContent = ''
+      if (!raw) {
+        pre.textContent = '（无文字内容）'
+        return { found: false, exact: false, mark: null }
+      }
+      const hit = locateInSource(raw, needles)
+      if (!hit) {
+        pre.textContent = raw
+        return { found: false, exact: false, mark: null }
+      }
+      pre.appendChild(document.createTextNode(raw.slice(0, hit.start)))
+      const mark = h('mark', { class: 'wd-filemark', id: 'wd-filemark' }, raw.slice(hit.start, hit.end))
+      pre.appendChild(mark)
+      pre.appendChild(document.createTextNode(raw.slice(hit.end)))
+      return { found: true, exact: hit.exact, mark }
+    }
+
+    /** 等一帧布局稳定后再把标记滚到视野中间（弹窗刚插入 DOM 时 offsetTop 还没算出来）。 */
+    function scrollMarkIntoView(mark) {
+      if (!mark) return
+      setTimeout(() => { try { mark.scrollIntoView({ block: 'center' }) } catch { /* ignore */ } }, 30)
+    }
+
+    /**
+     * 「回到原文」弹窗。thing 可以是笔记（{ source, content }）或挑选面板里的候选（同形）。
+     * 只读：不改任何数据。
+     */
+    function openSourceLocateModal(thing) {
+      const s = thing && thing.source
+      if (!s || s.kind !== 'file-block' || !s.fileId) return
+      const file = (S.data.files || []).find(f => f.id === s.fileId)
+      if (!file) { toast('原始文件已经不在项目资料里了（可能被删除）', 'err'); return }
+      const pid = S.data.project.id
+      const banner = h('div', { class: 'wd-form-hint wd-fileloc-hint' }, '正在读取原文…')
+      const pre = h('pre', { class: 'wd-filepre wd-filepre-locate' })
+      const body = h('div', { class: 'wd-fileloc' }, banner, pre)
+      showModal({
+        title: `回到原文 · ${file.name}`,
+        width: 860,
+        content: body,
+        footer: [
+          h('span', { class: 'grow' }),
+          h('button', { class: 'wd-btn', title: '用系统默认程序打开这份原文件', onClick: () => openExternal('file', file.id) }, ic('external', 13), '用默认应用打开原文件'),
+          h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭'),
+        ],
+      })
+      const render = (text, origContent) => {
+        const needles = []
+        if (origContent) needles.push(origContent)
+        needles.push(thing.content || '')
+        const r = paintFilePre(pre, text, needles)
+        if (r.found) {
+          banner.className = 'wd-form-hint wd-fileloc-hint'
+          banner.textContent = `黄色标记处即这一段（${s.heading || '原文'}）` + (r.exact ? '' : '：笔记与原文略有出入，只标到了开头')
+          scrollMarkIntoView(r.mark)
+        } else {
+          banner.className = 'wd-form-hint wd-fileloc-hint wd-fileloc-miss'
+          banner.textContent = '在原文里没有找到这一段（文件可能已被改写过）。可以自己翻看，或用默认应用打开原文件对照。'
+        }
+      }
+      const cachedText = S.cache.fileText ? S.cache.fileText[file.id] : undefined
+      const textReq = typeof cachedText === 'string'
+        ? Promise.resolve(cachedText)
+        : api(`/projects/${pid}/files/${file.id}/text`).then(r => {
+            const txt = (r && r.text) || ''
+            S.cache.fileText = S.cache.fileText || {}
+            S.cache.fileText[file.id] = txt
+            return txt
+          })
+      // 现切一块原文段落作定位锚：笔记正文被改过时，原始段落仍能把位置找回来
+      const candReq = api(`/projects/${pid}/notes/file-candidates`, { method: 'POST', body: { fileId: file.id } })
+        .then(r => {
+          const c = (r && Array.isArray(r.candidates) ? r.candidates : []).find(x => x.blockId === s.blockId)
+          return c && c.content ? c.content : ''
+        })
+        .catch(() => '')
+      Promise.all([textReq, candReq])
+        .then(([text, orig]) => render(text, orig))
+        .catch(e => {
+          banner.className = 'wd-err-text'
+          banner.textContent = '读取原文失败：' + (e && e.message ? e.message : String(e))
+        })
     }
 
     /* ───────────────────────── render root ───────────────────────── */
