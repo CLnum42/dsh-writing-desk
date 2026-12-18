@@ -489,6 +489,79 @@ console.log('selectChapters unit ok')
 fs.rmSync(unitDir, { recursive: true, force: true })
 console.log('zotero import unit ok')
 
+// —— P3：Zotero 改动重新同步（检查改动分组 + 按勾选更新；手动改过的保留、已找不到的不自动删） ——
+{
+  const { checkZoteroSync, applyZoteroSync } = await import('../src/zotero-sync.js')
+  const syncDir = '/tmp/wd-test-data-sync'
+  fs.rmSync(syncDir, { recursive: true, force: true })
+  const syncStore = createStore(syncDir)
+  const sp = 'p_unit_sync'
+  const t0 = '2026-01-01T00:00:00.000Z'
+  syncStore.createProject({ id: sp, name: '同步测试', createdAt: t0, updatedAt: t0 })
+  syncStore.saveRefs(sp, [{ key: 'IT1', title: '条目一' }, { key: 'IT2', title: '条目二' }])
+  const mk = (nid, ann, content, o = {}) => ({
+    id: nid,
+    title: `条目一 · p.${o.page ?? 3} · 批注`,
+    content,
+    kind: 'zotero-annotation',
+    tags: [],
+    source: { kind: 'zotero-annotation', itemKey: o.itemKey || 'IT1', attachmentKey: '', annotationId: ann, annotationType: 'highlight', page: o.page ?? 3, color: o.color || '#ffd400' },
+    createdAt: t0, updatedAt: t0,
+    ...(o.edited ? { edited: true } : {}),
+  })
+  syncStore.saveNotes(sp, [
+    mk('n_same', 'A1', '保持不变的高亮'),
+    mk('n_chg', 'A2', '旧的高亮内容'),
+    mk('n_meta', 'A3', '换个颜色的高亮', { page: 3, color: '#ffd400' }),
+    mk('n_edit', 'A4', '我手动改过的内容', { edited: true }),
+    mk('n_gone', 'A9', 'Zotero 里已被删除的高亮'),
+    mk('n_orphan', 'A1', '所属文献不在项目里的高亮', { itemKey: 'ITX' }),
+    mk('n_failed', 'B1', '抓取失败文献下的高亮', { itemKey: 'IT2' }),
+    { id: 'n_local', title: '本地笔记', content: '不参与同步', kind: 'local', tags: [], createdAt: t0, updatedAt: t0 },
+  ])
+  const syncZot = {
+    async getAnnotations(itemKey) {
+      if (itemKey === 'IT2') throw new Error('抓取失败')
+      return [
+        { id: 'A1', type: 'highlight', content: '保持不变的高亮', page: 3, color: '#ffd400' },
+        { id: 'A2', type: 'highlight', content: '新的高亮内容', page: 3, color: '#ffd400' },
+        { id: 'A3', type: 'highlight', content: '换个颜色的高亮', page: 5, color: '#5fb236' },
+        { id: 'A4', type: 'highlight', content: 'Zotero 里改过但我手动改过', page: 3, color: '#ffd400' },
+      ]
+    },
+  }
+  const proj = syncStore.getProject(sp)
+  const chk = await checkZoteroSync(syncStore, syncZot, proj)
+  if (chk.checked !== 5 || chk.unchanged !== 1 || chk.orphaned !== 1 || chk.failed !== 1 || chk.errors.length !== 1) {
+    throw new Error('同步检查计数不符：' + JSON.stringify({ checked: chk.checked, unchanged: chk.unchanged, orphaned: chk.orphaned, failed: chk.failed }))
+  }
+  if (chk.changed.length !== 2) throw new Error('应有 2 条可直接更新：' + JSON.stringify(chk.changed.map(r => [r.noteId, r.changes])))
+  const rowChg = chk.changed.find(r => r.noteId === 'n_chg')
+  const rowMeta = chk.changed.find(r => r.noteId === 'n_meta')
+  if (!rowChg || JSON.stringify(rowChg.changes) !== JSON.stringify(['content']) || rowChg.from.content !== '旧的高亮内容' || rowChg.to.content !== '新的高亮内容') throw new Error('内容改动行不符：' + JSON.stringify(rowChg))
+  if (!rowMeta || JSON.stringify(rowMeta.changes) !== JSON.stringify(['title', 'color', 'page']) || rowMeta.from.color !== '#ffd400' || rowMeta.to.color !== '#5fb236' || rowMeta.to.page !== 5 || rowMeta.to.title !== '条目一 · p.5 · 批注') throw new Error('标题+颜色+页码改动行不符：' + JSON.stringify(rowMeta))
+  if (chk.edited.length !== 1 || chk.edited[0].noteId !== 'n_edit' || chk.edited[0].changes[0] !== 'content') throw new Error('手动改过的应单列：' + JSON.stringify(chk.edited))
+  if (chk.deleted.length !== 1 || chk.deleted[0].noteId !== 'n_gone') throw new Error('Zotero 里已找不到的应单列（抓取失败的文献不能算进去）：' + JSON.stringify(chk.deleted))
+  // 应用：只更新勾选的、没手动改过的
+  const ap1 = await applyZoteroSync(syncStore, syncZot, proj, { noteIds: ['n_chg', 'n_edit', 'n_gone', 'n_local', 'n_orphan'] })
+  if (ap1.updated !== 1 || ap1.skipped !== 3) throw new Error('应用计数不符：' + JSON.stringify(ap1))
+  let aft = syncStore.getNotes(sp)
+  const byId = id => aft.find(n => n.id === id)
+  if (byId('n_chg').content !== '新的高亮内容' || byId('n_chg').updatedAt === t0) throw new Error('勾选的内容改动应更新')
+  if (byId('n_edit').content !== '我手动改过的内容' || !byId('n_edit').edited) throw new Error('手动改过的不能被覆盖')
+  if (!byId('n_gone')) throw new Error('Zotero 里已找不到的笔记不能被自动删')
+  if (byId('n_meta').source.color !== '#ffd400') throw new Error('没勾选的笔记不能被改')
+  const ap2 = await applyZoteroSync(syncStore, syncZot, proj, { noteIds: ['n_meta'] })
+  if (ap2.updated !== 1) throw new Error('标题/颜色/页码改动应更新：' + JSON.stringify(ap2))
+  aft = syncStore.getNotes(sp)
+  const meta2 = aft.find(n => n.id === 'n_meta')
+  if (meta2.source.color !== '#5fb236' || meta2.source.page !== 5 || meta2.title !== '条目一 · p.5 · 批注') throw new Error('来源元数据未更新：' + JSON.stringify(meta2).slice(0, 200))
+  const ap3 = await applyZoteroSync(syncStore, syncZot, proj, { noteIds: ['n_meta'] })
+  if (ap3.updated !== 0 || ap3.skipped !== 1) throw new Error('已一致的笔记再同步应 skipped：' + JSON.stringify(ap3))
+  fs.rmSync(syncDir, { recursive: true, force: true })
+  console.log('zotero sync unit ok')
+}
+
 // 架构评审回归：共用纯函数、快照去重与保留、写队列
 {
   const { createStore } = await import('../src/store.js')
@@ -690,6 +763,22 @@ console.log('zotero import unit ok')
   console.log('note topics & adopt ok')
 }
 
+// —— P3：Zotero 改动同步接口（只读检查 + 空选择 400 + 应用后不再报改动） ——
+{
+  const syncCheck = await J('POST', `/projects/${pid}/notes/zotero-sync/check`, {})
+  if (!syncCheck || !Array.isArray(syncCheck.changed) || !Array.isArray(syncCheck.edited) || !Array.isArray(syncCheck.deleted)) throw new Error('同步检查返回结构不符：' + JSON.stringify(syncCheck).slice(0, 200))
+  const syncEmpty = await fetch(`${base}/projects/${pid}/notes/zotero-sync/apply`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ noteIds: [] }) })
+  if (syncEmpty.status !== 400) throw new Error('同步空选择应返回 400，实际 ' + syncEmpty.status)
+  if (syncCheck.changed.length) {
+    const target = syncCheck.changed[0]
+    const ap = await J('POST', `/projects/${pid}/notes/zotero-sync/apply`, { noteIds: [target.noteId] })
+    if (typeof ap.updated !== 'number' || ap.updated !== 1) throw new Error('同步应用应更新 1 条：' + JSON.stringify(ap).slice(0, 200))
+    const recheck = await J('POST', `/projects/${pid}/notes/zotero-sync/check`, {})
+    if (recheck.changed.some(r => r.noteId === target.noteId)) throw new Error('应用后该笔记不应再报改动')
+  }
+  console.log('zotero sync check/apply ok', 'changed', syncCheck.changed.length, 'edited', syncCheck.edited.length, 'deleted', syncCheck.deleted.length, 'unchanged', syncCheck.unchanged)
+}
+
 // —— 文件来源（Markdown 切块）候选与采纳 ——
 {
   const mdText = '# 一、引言\n\n翻译风格研究长期存在两种路径。==本研究主张把译者声音放在首位==，理由是：\n\n- 第一条理由\n- 第二条理由\n\n## 1.1 问题\n\n普通段落。\n'
@@ -717,6 +806,9 @@ console.log('zotero import unit ok')
     const nid = (afterAdopt.candidates.find(c => c.key === k) || {}).noteId
     if (nid) await J('DELETE', `/projects/${pid}/notes/${nid}`)
   }
+  // 退回候选池（移出项目笔记）后，这几段应重新出现在候选里且 noteId 为空
+  const afterReturn = await J('POST', `/projects/${pid}/notes/file-candidates`, { fileId })
+  if (afterReturn.candidates.some(c => c.noteId)) throw new Error('退回候选池后候选应重新出现且 noteId 为空：' + JSON.stringify(afterReturn.candidates.map(c => c.noteId)))
   console.log('file candidates & adopt ok')
 }
 

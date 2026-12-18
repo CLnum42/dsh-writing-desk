@@ -4,6 +4,7 @@
     let libBarRefresh = null    // 当前批量操作条的局部重绘
     let noteRowEls = new Map()  // noteId -> { cb, row }（当前笔记列表里已渲染的行，用于就地更新勾选状态）
     let noteGroupEls = new Map() // 分组名 -> { cb, ids }（当前列表里的分组头复选框）
+    let noteShownIds = []        // 当前清单里可见（已过筛选 / 搜索 / 主题）的笔记 id，供「全选当前」用
 
     function renderLibrary() {
       return h('div', { class: 'wd-lib', 'data-region': 'lib' }, buildLibraryInner())
@@ -62,10 +63,19 @@
       const sel = kind === 'note' ? S.transient.noteSel : S.transient.fileSel
       if (!sel.size) return null
       const label = kind === 'note' ? '笔记' : '资料'
+      const poolCount = kind === 'note' ? [...sel].filter(id => noteHasSourcePool(S.data.notes.find(n => n.id === id))).length : 0
+      const moreShown = kind === 'note' && noteShownIds.length > sel.size
       return h('div', { class: 'wd-batchbar' },
         h('span', { class: 'wd-batch-count' }, `已选 ${sel.size} 条${label}`),
+        moreShown ? h('button', { class: 'wd-linkbtn', title: '把当前筛选 / 搜索结果里的笔记全部勾上', onClick: () => { for (const id of noteShownIds) sel.add(id); rebuild() } }, `全选当前 ${noteShownIds.length} 条`) : null,
         h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', title: '把选中的项目关联到章节（可多选章节）', onClick: () => openSendToChapterModal(kind) }, ic('link', 12), '发送到章节…'),
         kind === 'note' ? h('button', { class: 'wd-btn wd-btn-sm', title: '给选中的笔记打 / 取消主题（可多选）', onClick: () => openTopicAssignModal([...sel]) }, ic('tag', 12), '打主题…') : null,
+        kind === 'note' ? h('button', {
+          class: 'wd-btn wd-btn-sm',
+          disabled: !poolCount,
+          title: poolCount ? `把选中的 ${poolCount} 条来自 Zotero / 资料文件的笔记移出项目，退回候选池（以后在「挑选批注…」里还能重新采纳）` : '选中的都是本地笔记，没有候选池可退',
+          onClick: () => batchReturnToPool(),
+        }, ic('up', 12), '退回候选池') : null,
         h('button', { class: 'wd-btn wd-btn-sm wd-btn-danger', onClick: () => batchDeleteMaterials(kind) }, ic('trash', 12), '删除'),
         h('span', { class: 'grow' }),
         h('button', { class: 'wd-linkbtn', onClick: () => { sel.clear(); rebuild() } }, '取消选择'),
@@ -172,7 +182,9 @@
         listEl.innerHTML = ''
         noteRowEls = new Map()
         noteGroupEls = new Map()
-        appendChildren(listEl, [board ? buildNoteBoard(shown()) : buildNoteItems(shown())])
+        const visible = shown()
+        noteShownIds = visible.map(n => n.id)
+        appendChildren(listEl, [board ? buildNoteBoard(visible) : buildNoteItems(visible)])
         listEl.scrollTop = top
         listEl.scrollLeft = left
         paintColors()
@@ -202,9 +214,10 @@
           }, ic('book', 13), '挑选批注…'),
           h('button', {
             class: 'wd-iconbtn',
-            title: '更多：全部导入 / 管理主题',
+            title: '更多：同步 Zotero 改动 / 全部导入 / 管理主题',
             'aria-label': '更多操作',
             onClick: e => openMenu(e.currentTarget, [
+              { label: '同步 Zotero 改动…', icon: 'refresh', hint: '先看后更新', onClick: openZoteroSyncModal },
               { label: '全部导入 Zotero 批注', icon: 'book', hint: '不挑选', onClick: importZoteroNotes },
               { label: '管理主题…', icon: 'tag', onClick: () => openTopicManager() },
             ], 'left'),

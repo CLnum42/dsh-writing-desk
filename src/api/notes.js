@@ -8,6 +8,8 @@ import {
   importZoteroNotes,
   listZoteroCandidates as collectZoteroCandidates,
   adoptZoteroNotes as adoptZoteroDrafts,
+  checkZoteroSync as checkZoteroChanges,
+  applyZoteroSync as applyZoteroChanges,
   looksTruncated,
 } from '../zotero-sync.js'
 import { validTopicIds, noteTopics } from '../topics.js'
@@ -214,6 +216,20 @@ export function createNoteHandlers(shared) {
       const topics = validTopicIds(project, body && body.topics)
       const result = await adoptFileBlocks(store, project, { fileId, keys, topics })
       return { added: result.added, skipped: result.skipped, ignored: result.ignored }
+    },
+
+    /** 再同步第 1 步：对照 Zotero 检查项目里来自 Zotero 的笔记有哪些改动（只读）。 */
+    async checkZoteroSync(id) {
+      const project = mustProject(id)
+      return checkZoteroChanges(store, zotero, project)
+    },
+
+    /** 再同步第 2 步：按勾选的笔记更新（服务端重新抓取；手动改过 / Zotero 里已找不到的跳过）。body { noteIds } */
+    async applyZoteroSync(id, body) {
+      const project = mustProject(id)
+      const noteIds = (Array.isArray(body && body.noteIds) ? body.noteIds : []).filter(x => typeof x === 'string')
+      if (!noteIds.length) throw new HttpError(400, '没有选择要更新的笔记')
+      return applyZoteroChanges(store, zotero, project, { noteIds })
     },
 
     async openTarget(id, body) {

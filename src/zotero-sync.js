@@ -245,6 +245,44 @@ export async function collectAnnotationDrafts(zotero, project, items, hooks = {}
 }
 
 /**
+ * 把一条草稿的字段写到已有笔记上（不改 id / 主题 / createdAt）。
+ * 内容、标题、标签、截断标记、来源（附件键 / 批注类型 / 颜色 / 页码）任一有变化就落并刷新 updatedAt。
+ * 返回是否真的改了。
+ */
+function applyDraftToExisting(existing, draft, now) {
+  const prevSrc = existing.source || {}
+  const nextSrc = draft.source || {}
+  const src = existing.source || {}
+  const sourceChanged = src.attachmentKey !== nextSrc.attachmentKey || src.annotationType !== nextSrc.annotationType
+  const colorChanged = (src.color || '') !== (nextSrc.color || '')
+  const pageChanged = (src.page ?? null) !== (nextSrc.page ?? null)
+  if (existing.content !== draft.content || existing.title !== draft.title || sourceChanged || colorChanged || pageChanged || existing.truncated !== draft.truncated) {
+    existing.content = draft.content
+    existing.title = draft.title
+    existing.tags = draft.tags
+    existing.kind = draft.kind
+    existing.truncated = draft.truncated
+    existing.source = { ...prevSrc, ...nextSrc }
+    existing.updatedAt = now
+    return true
+  }
+  return false
+}
+
+/** 一条项目笔记和 Zotero 现在的内容差在哪些字段上（只列同步会改的字段）。 */
+export function diffDraftAgainstNote(note, draft) {
+  const changes = []
+  if (note.content !== draft.content) changes.push('content')
+  if (note.title !== draft.title) changes.push('title')
+  if ((note.tags || []).join('\u0000') !== (draft.tags || []).join('\u0000')) changes.push('tags')
+  const src = note.source || {}
+  if ((src.color || '') !== ((draft.source && draft.source.color) || '')) changes.push('color')
+  if ((src.page ?? null) !== ((draft.source && draft.source.page) ?? null)) changes.push('page')
+  if ((src.annotationType || '') !== ((draft.source && draft.source.annotationType) || '')) changes.push('type')
+  return changes
+}
+
+/**
  * 把草稿合并进项目笔记。读 → 改 → 写整个过程在 withProject 锁内完成，
  * 抓取期间用户新建 / 改过的笔记不会被覆盖。
  *
@@ -277,17 +315,7 @@ export function writeDrafts(store, projectId, drafts, opts = {}) {
         if (!updateExisting) { skipped++; continue }
         // Manual edits win: never overwrite a note the user changed in the writing desk.
         if (existing.edited) { skipped++; continue }
-        const sourceChanged = existing.source?.attachmentKey !== draft.source.attachmentKey || existing.source?.annotationType !== draft.source.annotationType
-        if (existing.content !== draft.content || existing.title !== draft.title || sourceChanged || existing.truncated !== draft.truncated) {
-          existing.content = draft.content
-          existing.title = draft.title
-          existing.tags = draft.tags
-          existing.kind = draft.kind
-          existing.truncated = draft.truncated
-          existing.source = { ...existing.source, ...draft.source }
-          existing.updatedAt = now()
-          updated++
-        }
+        if (applyDraftToExisting(existing, draft, now())) updated++
       } else {
         const note = {
           ...draft,
@@ -365,6 +393,95 @@ export async function listZoteroCandidates(store, zotero, project, body = {}) {
     })),
     fetchedAt: new Date().toISOString(),
   }
+}
+
+/**
+ * 再同步第 1 步：对照 Zotero 现在的内容，检查项目里来自 Zotero 的笔记有哪些飘了。不落盘。
+ * 分组：
+ *   changed  — 有改动且可以直接更新（没手动改过）
+ *   edited   — 有改动但你手动改过：同步不会覆盖，交给你决定
+ *   deleted  — Zotero 里已经找不到这条批注（删了 / 移出集合）；不自动删笔记
+ *   orphaned — 所属文献条目已经不在项目文献列表里，没法对照
+ *   failed   — 所属文献这次抓取失败（不计入 deleted）
+ * 返回 { checkedAt, checked, unchanged, changed, edited, deleted, orphaned, failed, errors }
+ */
+export async function checkZoteroSync(store, zotero, project) {
+  const znotes = store.getNotes(project.id).filter(isZoteroSource)
+  const out = { checkedAt: new Date().toISOString(), checked: 0, unchanged: 0, changed: [], edited: [], deleted: [], orphaned: 0, failed: 0, errors: [] }
+  if (!znotes.length) return out
+  const refs = store.getRefs(project.id)
+  const refByKey = new Map(refs.map(r => [r.key, r]))
+  const itemKeys = new Set()
+  for (const n of znotes) {
+    if (refByKey.has(n.source.itemKey)) itemKeys.add(n.source.itemKey)
+    else out.orphaned++
+  }
+  const items = refs.filter(r => itemKeys.has(r.key))
+  const { drafts, errors } = await collectAnnotationDrafts(zotero, project, items)
+  const errKeys = new Set(errors.map(e => e.key))
+  const byKey = new Map(drafts.map(d => [sourceKeyOf(d), d]))
+  out.errors = errors.map(e => ({ key: e.key, title: e.title || '', message: e.message }))
+  for (const n of znotes) {
+    if (!refByKey.has(n.source.itemKey)) continue
+    if (errKeys.has(n.source.itemKey)) { out.failed++; continue }
+    out.checked++
+    const d = byKey.get(`${n.source.itemKey}::${n.source.annotationId}`)
+    const src = n.source || {}
+    if (!d) {
+      out.deleted.push({ noteId: n.id, title: n.title || '', page: src.page ?? null, itemKey: src.itemKey, annotationType: src.annotationType || '' })
+      continue
+    }
+    const changes = diffDraftAgainstNote(n, d)
+    if (!changes.length) { out.unchanged++; continue }
+    const row = {
+      noteId: n.id,
+      title: n.title || '',
+      changes,
+      from: { title: n.title || '', content: String(n.content || ''), color: src.color || '', page: src.page ?? null, tags: n.tags || [] },
+      to: { title: d.title || '', content: String(d.content || ''), color: (d.source && d.source.color) || '', page: (d.source && d.source.page) ?? null, tags: d.tags || [] },
+    }
+    if (n.edited) out.edited.push(row)
+    else out.changed.push(row)
+  }
+  return out
+}
+
+/**
+ * 再同步第 2 步：按勾选的笔记更新。服务端重新抓取（不信任客户端）；手动改过的、Zotero 里已经没有的一律跳过。
+ * 返回 { updated, skipped, errors }。
+ */
+export async function applyZoteroSync(store, zotero, project, body = {}) {
+  const wanted = new Set((Array.isArray(body.noteIds) ? body.noteIds : []).filter(x => typeof x === 'string'))
+  if (!wanted.size) return { updated: 0, skipped: 0, errors: [] }
+  const notes = store.getNotes(project.id)
+  const targets = notes.filter(n => wanted.has(n.id) && isZoteroSource(n))
+  if (!targets.length) return { updated: 0, skipped: 0, errors: [] }
+  const refs = store.getRefs(project.id)
+  const refKeys = new Set(refs.map(r => r.key))
+  const itemKeys = new Set(targets.map(n => n.source.itemKey).filter(k => refKeys.has(k)))
+  const items = refs.filter(r => itemKeys.has(r.key))
+  const { drafts, errors } = await collectAnnotationDrafts(zotero, project, items)
+  const byKey = new Map(drafts.map(d => [sourceKeyOf(d), d]))
+  const res = await store.withProject(project.id, async () => {
+    const cur = store.getNotes(project.id)
+    const now = new Date().toISOString()
+    let updated = 0
+    let skipped = 0
+    for (const n of cur) {
+      if (!wanted.has(n.id) || !isZoteroSource(n)) continue
+      const d = byKey.get(`${n.source.itemKey}::${n.source.annotationId}`)
+      if (!d || n.edited) { skipped++; continue }
+      if (applyDraftToExisting(n, d, now)) updated++
+      else skipped++
+    }
+    if (updated) {
+      store.saveNotes(project.id, cur)
+      store.touchProject(project.id)
+    }
+    return { updated, skipped }
+  })
+  res.errors = errors.map(e => ({ key: e.key, title: e.title || '', message: e.message }))
+  return res
 }
 
 /**

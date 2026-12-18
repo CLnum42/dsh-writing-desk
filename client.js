@@ -599,6 +599,32 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-fileloc { display: flex; flex-direction: column; gap: 8px; }
 .wd-fileloc-hint { margin: 0; }
 .wd-fileloc-miss { color: var(--wd-warn, #9a6700); }
+/* Zotero 改动同步弹窗 */
+.wd-sync { display: flex; flex-direction: column; gap: 10px; min-height: 120px; }
+.wd-sync-stats { display: flex; flex-wrap: wrap; gap: 6px; }
+.wd-sync-stat { display: inline-flex; align-items: baseline; gap: 4px; font-size: 12px; padding: 3px 10px; border-radius: 999px; background: var(--wd-bg1); border: 1px solid var(--wd-border-soft); color: var(--wd-text2); }
+.wd-sync-stat b { font-weight: 600; font-size: 13px; }
+.wd-sync-stat.accent { color: var(--wd-accent); background: var(--wd-accent-soft); border-color: transparent; }
+.wd-sync-stat.warn { color: var(--wd-warn); background: var(--wd-warn-soft); border-color: transparent; }
+.wd-sync-stat.err { color: var(--wd-error); background: var(--wd-error-soft); border-color: transparent; }
+.wd-sync-sec { display: flex; align-items: baseline; gap: 8px; margin-top: 4px; }
+.wd-sync-sec-title { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.wd-sync-sec .wd-faint { flex: 1 1 auto; font-size: 12px; }
+.wd-sync-list { display: flex; flex-direction: column; gap: 6px; max-height: 44vh; overflow: auto; padding-right: 2px; }
+.wd-sync-row { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1px solid var(--wd-border-soft); border-radius: 8px; background: var(--wd-bg); cursor: pointer; }
+.wd-sync-row.on { border-color: var(--wd-accent); background: var(--wd-accent-soft); }
+.wd-sync-row.locked { cursor: default; background: var(--wd-bg1); }
+.wd-sync-row input { margin: 3px 0 0; flex: none; }
+.wd-sync-lock { width: 16px; height: 16px; flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--wd-text3); margin-top: 1px; }
+.wd-sync-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.wd-sync-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.wd-sync-title { font-size: 13px; font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.wd-sync-diff { display: flex; flex-direction: column; gap: 2px; font-size: 12px; line-height: 1.6; }
+.wd-sync-old { color: var(--wd-text3); padding-left: 7px; border-left: 2px solid var(--wd-border); }
+.wd-sync-new { color: var(--wd-text); padding-left: 7px; border-left: 2px solid var(--wd-accent); }
+.wd-sync-inline { font-size: 12px; color: var(--wd-text2); display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.wd-sync-inline .wd-sync-old, .wd-sync-inline .wd-sync-new { padding: 0; border: 0; }
+.wd-sync-foot { display: flex; align-items: center; gap: 8px; width: 100%; }
 .wd-pk-pv-actions { display: inline-flex; align-items: center; gap: 6px; }
 .wd-mediawrap { display: flex; justify-content: center; align-items: center; background: var(--wd-bg1); border-radius: 8px; padding: 10px; min-height: 80px; }
 .wd-mediawrap img { max-width: 100%; max-height: 58vh; border-radius: 4px; display: block; }
@@ -3892,6 +3918,29 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       setTimeout(() => { if (okBtn) okBtn.focus() }, 30)
     }
 
+    /** 逐条移出笔记（服务端会把章节里的关联一并解除），返回 { done, failed, lastError }。 */
+    async function removeNotesByIds(ids) {
+      if (!S.data.project) return { done: 0, failed: 0, lastError: '' }
+      if (!(await flushSave())) return { done: 0, failed: ids.length, lastError: '当前大纲尚未保存成功，请先处理保存问题' }
+      let done = 0
+      let failed = 0
+      let lastError = ''
+      for (const id of ids) {
+        try {
+          const r = await api(`/projects/${S.data.project.id}/notes/${id}`, { method: 'DELETE' })
+          S.data.notes = S.data.notes.filter(n => n.id !== id)
+          delete S.cache.noteFull[id]
+          if (r && Array.isArray(r.chapters)) { S.data.outline = r.chapters; markOutlineSynced() }
+          if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
+          done++
+        } catch (e) { failed++; lastError = e && e.message ? e.message : String(e) }
+      }
+      S.transient.noteSel.clear()
+      if (S.transient.matPreview && ids.includes(S.transient.matPreview.id)) S.transient.matPreview = null
+      refreshChapterView()
+      return { done, failed, lastError }
+    }
+
     /** 资料库批量删除：逐条走现有删除接口（服务端会把章节里的关联一并解除）。 */
     async function batchDeleteMaterials(kind) {
       if (!S.data.project) return
@@ -3901,30 +3950,61 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       const label = isNote ? '笔记' : '资料'
       const ok = await confirmDialog({ title: `删除${label}`, message: `确定删除选中的 ${ids.length} 条${label}吗？关联它们的章节会自动解除关联。`, confirmText: '删除', danger: true })
       if (!ok) return
+      if (isNote) {
+        const r = await removeNotesByIds(ids)
+        if (r.failed) toast(`已删除 ${r.done} 条，${r.failed} 条失败（${r.lastError}）`, 'warn')
+        else toast(`已删除 ${r.done} 条笔记（原数据已备份到项目 .trash 目录）`)
+        return
+      }
       if (!(await flushSave())) { toast('当前大纲尚未保存成功，请先处理保存问题', 'err'); return }
       let done = 0
       let failed = 0
       let lastError = ''
       for (const id of ids) {
         try {
-          const r = await api(`/projects/${S.data.project.id}/${isNote ? 'notes' : 'files'}/${id}`, { method: 'DELETE' })
-          if (isNote) {
-            S.data.notes = S.data.notes.filter(n => n.id !== id)
-            delete S.cache.noteFull[id]
-          } else {
-            S.data.files = S.data.files.filter(f => f.id !== id)
-            delete S.cache.fileText[id]
-          }
+          const r = await api(`/projects/${S.data.project.id}/files/${id}`, { method: 'DELETE' })
+          S.data.files = S.data.files.filter(f => f.id !== id)
+          delete S.cache.fileText[id]
           if (r && Array.isArray(r.chapters)) { S.data.outline = r.chapters; markOutlineSynced() }
           if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
           done++
         } catch (e) { failed++; lastError = e && e.message ? e.message : String(e) }
       }
-      if (isNote) S.transient.noteSel.clear(); else S.transient.fileSel.clear()
+      S.transient.fileSel.clear()
       if (S.transient.matPreview && ids.includes(S.transient.matPreview.id)) S.transient.matPreview = null
       refreshChapterView()
       if (failed) toast(`已删除 ${done} 条，${failed} 条失败（${lastError}）`, 'warn')
-      else toast(`已删除 ${done} 条${label}（原数据已备份到项目 .trash 目录）`)
+      else toast(`已删除 ${done} 条资料（原数据已备份到项目 .trash 目录）`)
+    }
+
+    /** 这条笔记来自候选池（Zotero 批注 / 笔记，或资料文件的某个段落）——移出项目后会回到候选池，可再次被采纳。 */
+    function noteHasSourcePool(n) {
+      const k = n && n.source && n.source.kind
+      return k === 'zotero-annotation' || k === 'zotero-note' || k === 'file-block'
+    }
+
+    /**
+     * 批量「退回候选池」：把来自 Zotero / 资料文件的笔记移出项目，它们重新出现在「挑选批注…」的候选里。
+     * 本地笔记没有候选池，跳过并说明。章节里的关联一并解除（与删除同一条接口，服务端仍留 .trash 备份）。
+     */
+    async function batchReturnToPool() {
+      if (!S.data.project) return
+      const ids = [...S.transient.noteSel]
+      if (!ids.length) return
+      const notes = ids.map(id => S.data.notes.find(n => n.id === id)).filter(Boolean)
+      const pool = notes.filter(noteHasSourcePool)
+      const skip = notes.length - pool.length
+      if (!pool.length) { toast('选中的都是本地笔记，没有候选池可退', 'warn'); return }
+      const ok = await confirmDialog({
+        title: '退回候选池',
+        message: `把选中的 ${pool.length} 条笔记退回候选池？\n\n它们会从项目笔记里移出（章节里的关联一并解除），回到 Zotero / 资料的候选池：以后在「挑选批注…」里还能重新采纳，但这次打的主题不会保留。${skip ? `\n另有 ${skip} 条本地笔记没有候选池，会跳过不动。` : ''}`,
+        confirmText: `退回 ${pool.length} 条`,
+      })
+      if (!ok) return
+      const r = await removeNotesByIds(pool.map(n => n.id))
+      if (r.failed && !r.done) { toast(`退回失败：${r.lastError}`, 'err'); return }
+      if (r.failed) toast(`已退回 ${r.done} 条，${r.failed} 条失败（${r.lastError}）`, 'warn')
+      else toast(`已把 ${r.done} 条笔记退回候选池${skip ? `（跳过 ${skip} 条本地笔记）` : ''}，可在「挑选批注…」里重新采纳`)
     }
 
 /* ───────────────────────── 速读抽屉：在写作窗口里查阅笔记（不关联、不改稿） ───────────────────────── */
@@ -6467,6 +6547,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
     let libBarRefresh = null    // 当前批量操作条的局部重绘
     let noteRowEls = new Map()  // noteId -> { cb, row }（当前笔记列表里已渲染的行，用于就地更新勾选状态）
     let noteGroupEls = new Map() // 分组名 -> { cb, ids }（当前列表里的分组头复选框）
+    let noteShownIds = []        // 当前清单里可见（已过筛选 / 搜索 / 主题）的笔记 id，供「全选当前」用
 
     function renderLibrary() {
       return h('div', { class: 'wd-lib', 'data-region': 'lib' }, buildLibraryInner())
@@ -6525,10 +6606,19 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       const sel = kind === 'note' ? S.transient.noteSel : S.transient.fileSel
       if (!sel.size) return null
       const label = kind === 'note' ? '笔记' : '资料'
+      const poolCount = kind === 'note' ? [...sel].filter(id => noteHasSourcePool(S.data.notes.find(n => n.id === id))).length : 0
+      const moreShown = kind === 'note' && noteShownIds.length > sel.size
       return h('div', { class: 'wd-batchbar' },
         h('span', { class: 'wd-batch-count' }, `已选 ${sel.size} 条${label}`),
+        moreShown ? h('button', { class: 'wd-linkbtn', title: '把当前筛选 / 搜索结果里的笔记全部勾上', onClick: () => { for (const id of noteShownIds) sel.add(id); rebuild() } }, `全选当前 ${noteShownIds.length} 条`) : null,
         h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', title: '把选中的项目关联到章节（可多选章节）', onClick: () => openSendToChapterModal(kind) }, ic('link', 12), '发送到章节…'),
         kind === 'note' ? h('button', { class: 'wd-btn wd-btn-sm', title: '给选中的笔记打 / 取消主题（可多选）', onClick: () => openTopicAssignModal([...sel]) }, ic('tag', 12), '打主题…') : null,
+        kind === 'note' ? h('button', {
+          class: 'wd-btn wd-btn-sm',
+          disabled: !poolCount,
+          title: poolCount ? `把选中的 ${poolCount} 条来自 Zotero / 资料文件的笔记移出项目，退回候选池（以后在「挑选批注…」里还能重新采纳）` : '选中的都是本地笔记，没有候选池可退',
+          onClick: () => batchReturnToPool(),
+        }, ic('up', 12), '退回候选池') : null,
         h('button', { class: 'wd-btn wd-btn-sm wd-btn-danger', onClick: () => batchDeleteMaterials(kind) }, ic('trash', 12), '删除'),
         h('span', { class: 'grow' }),
         h('button', { class: 'wd-linkbtn', onClick: () => { sel.clear(); rebuild() } }, '取消选择'),
@@ -6635,7 +6725,9 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         listEl.innerHTML = ''
         noteRowEls = new Map()
         noteGroupEls = new Map()
-        appendChildren(listEl, [board ? buildNoteBoard(shown()) : buildNoteItems(shown())])
+        const visible = shown()
+        noteShownIds = visible.map(n => n.id)
+        appendChildren(listEl, [board ? buildNoteBoard(visible) : buildNoteItems(visible)])
         listEl.scrollTop = top
         listEl.scrollLeft = left
         paintColors()
@@ -6665,9 +6757,10 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
           }, ic('book', 13), '挑选批注…'),
           h('button', {
             class: 'wd-iconbtn',
-            title: '更多：全部导入 / 管理主题',
+            title: '更多：同步 Zotero 改动 / 全部导入 / 管理主题',
             'aria-label': '更多操作',
             onClick: e => openMenu(e.currentTarget, [
+              { label: '同步 Zotero 改动…', icon: 'refresh', hint: '先看后更新', onClick: openZoteroSyncModal },
               { label: '全部导入 Zotero 批注', icon: 'book', hint: '不挑选', onClick: importZoteroNotes },
               { label: '管理主题…', icon: 'tag', onClick: () => openTopicManager() },
             ], 'left'),
@@ -10281,6 +10374,196 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         .catch(e => {
           banner.className = 'wd-err-text'
           banner.textContent = '读取原文失败：' + (e && e.message ? e.message : String(e))
+        })
+    }
+
+/* ───────────────────────── Zotero 改动同步（再同步） ───────────────────────── */
+
+    /*
+     * 采纳过来的批注是「当时那一刻」的快照。之后在 Zotero 里改了批注内容 / 颜色 / 页码 / 标签，
+     * 或者把批注删了，项目这边并不知道。这里给出一个可先看后更新的入口：
+     *   check → 分成「有改动（可直接更新）」「你手动改过（保留你的版本）」「Zotero 里已找不到（不自动删）」三组
+     *   apply → 只更新勾选的那些；服务端重新抓取，手动改过的、已经找不到的一律跳过
+     * 只读 Zotero，不写 Zotero。
+     */
+
+    const SYNC_CHANGE_LABEL = { content: '内容', title: '标题', tags: '标签', color: '颜色', page: '页码', type: '类型' }
+
+    function syncClip(text, n) {
+      const s = String(text == null ? '' : text)
+      return s.length > n ? s.slice(0, n) + '…' : s
+    }
+
+    function openZoteroSyncModal() {
+      if (!S.data.project) return
+      const pid = S.data.project.id
+      const st = { loading: true, error: '', data: null, sel: new Set(), applying: false }
+      const body = h('div', { class: 'wd-sync' })
+      const foot = h('div', { class: 'wd-sync-foot' })
+
+      const chip = (n, text, cls) => h('span', { class: 'wd-sync-stat' + (cls ? ' ' + cls : '') },
+        h('b', null, String(n)), ' ', text)
+
+      const diffBlock = (oldText, newText) => h('div', { class: 'wd-sync-diff' },
+        h('div', { class: 'wd-sync-old', title: '项目里现在的（旧）' }, syncClip(oldText, 240) || '（空）'),
+        h('div', { class: 'wd-sync-new', title: 'Zotero 里的（新）' }, syncClip(newText, 360) || '（空）'),
+      )
+
+      const changeDetail = row => {
+        const out = []
+        if (row.changes.includes('content')) out.push(diffBlock(row.from.content, row.to.content))
+        if (row.changes.includes('title')) out.push(h('div', { class: 'wd-sync-inline' }, h('span', { class: 'wd-sync-old' }, syncClip(row.from.title, 90)), ' → ', h('span', { class: 'wd-sync-new' }, syncClip(row.to.title, 90))))
+        if (row.changes.includes('color')) out.push(h('div', { class: 'wd-sync-inline' }, '颜色：', colorSwatch(row.from.color, 11), ' ', h('span', { class: 'wd-faint' }, colorLabel(row.from.color)), ' → ', colorSwatch(row.to.color, 11), ' ', h('span', null, colorLabel(row.to.color))))
+        if (row.changes.includes('page')) out.push(h('div', { class: 'wd-sync-inline' }, `页码：${row.from.page === null || row.from.page === undefined ? '无' : 'p.' + row.from.page} → ${row.to.page === null || row.to.page === undefined ? '无' : 'p.' + row.to.page}`))
+        if (row.changes.includes('tags')) out.push(h('div', { class: 'wd-sync-inline' }, `标签：${(row.from.tags || []).join('、') || '无'} → ${(row.to.tags || []).join('、') || '无'}`))
+        if (row.changes.includes('type')) out.push(h('div', { class: 'wd-sync-inline' }, '类型（批注 / 笔记）有变化'))
+        return out
+      }
+
+      const badges = row => (row.changes || []).map(c => h('span', { class: 'wd-badge' + (c === 'content' ? ' wd-badge-accent' : '') }, SYNC_CHANGE_LABEL[c] || c))
+
+      const changedRow = row => {
+        const on = st.sel.has(row.noteId)
+        const cb = h('input', { type: 'checkbox', checked: on, 'aria-label': `更新「${row.title || '未命名笔记'}」` })
+        cb.addEventListener('change', () => {
+          if (cb.checked) st.sel.add(row.noteId); else st.sel.delete(row.noteId)
+          rowWrap.classList.toggle('on', cb.checked)
+          paintFoot()
+        })
+        const rowWrap = h('label', { class: 'wd-sync-row' + (on ? ' on' : '') },
+          cb,
+          h('div', { class: 'wd-sync-main' },
+            h('div', { class: 'wd-sync-head' }, h('span', { class: 'wd-sync-title' }, row.title || '未命名笔记'), ...badges(row)),
+            ...changeDetail(row),
+          ),
+        )
+        return rowWrap
+      }
+
+      const sectionHead = (title, hint, action) => h('div', { class: 'wd-sync-sec' },
+        h('span', { class: 'wd-sync-sec-title' }, title),
+        hint ? h('span', { class: 'wd-faint' }, hint) : null,
+        action || null,
+      )
+
+      const paintFoot = () => {
+        foot.innerHTML = ''
+        if (st.loading || st.error || !st.data) {
+          foot.appendChild(h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭'))
+          return
+        }
+        const n = st.sel.size
+        const total = (st.data.changed || []).length
+        foot.appendChild(h('span', { class: 'wd-faint', style: { marginRight: 'auto' } }, total ? `已选 ${n} / ${total} 条可更新` : ''))
+        foot.appendChild(h('button', {
+          class: 'wd-btn wd-btn-primary',
+          disabled: !n || st.applying,
+          title: !n ? '先勾选要更新的笔记' : '把勾选的笔记更新为 Zotero 现在的内容（你手动改过的不会动）',
+          onClick: applySync,
+        }, st.applying ? '正在更新…' : (n ? `更新所选（${n}）` : '更新所选')))
+        foot.appendChild(h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭'))
+      }
+
+      const paint = () => {
+        body.innerHTML = ''
+        if (st.loading) {
+          body.appendChild(h('div', { class: 'wd-empty' }, '正在对照 Zotero 检查项目里的笔记……'))
+          paintFoot()
+          return
+        }
+        if (st.error) {
+          body.appendChild(h('div', { class: 'wd-err-text' }, st.error))
+          paintFoot()
+          return
+        }
+        const d = st.data
+        const hasAny = d.changed.length || d.edited.length || d.deleted.length
+        body.appendChild(h('div', { class: 'wd-sync-stats' },
+          d.changed.length ? chip(d.changed.length, '条有改动', 'accent') : null,
+          d.edited.length ? chip(d.edited.length, '条你手动改过（保留你的版本）', 'warn') : null,
+          d.deleted.length ? chip(d.deleted.length, '条在 Zotero 里已找不到', 'err') : null,
+          d.unchanged ? chip(d.unchanged, '条一致') : null,
+          d.failed ? chip(d.failed, '条所属文献抓取失败') : null,
+          d.orphaned ? chip(d.orphaned, '条所属文献不在项目里') : null,
+        ))
+        if (d.errors && d.errors.length) {
+          body.appendChild(h('div', { class: 'wd-form-hint' }, `${d.errors.length} 篇文献这次没抓到：${d.errors.slice(0, 3).map(e => e.title || e.key).join('、')}${d.errors.length > 3 ? ' 等' : ''}（这些文献下的笔记没有参与检查）`))
+        }
+        if (!d.checked && !d.edited.length && !d.deleted.length) {
+          body.appendChild(h('div', { class: 'wd-empty' }, d.orphaned ? '项目里来自 Zotero 的笔记所属的文献条目都已经不在项目文献列表里了，没法对照。' : '项目里还没有从 Zotero 采纳的笔记。'))
+        } else if (!hasAny) {
+          body.appendChild(h('div', { class: 'wd-empty' }, `对照了 ${d.checked} 条来自 Zotero 的笔记，和 Zotero 现在的内容一致，没有需要同步的改动。`))
+        }
+        if (d.changed.length) {
+          const allOn = d.changed.every(r => st.sel.has(r.noteId))
+          const toggle = h('button', {
+            class: 'wd-linkbtn',
+            onClick: () => {
+              if (allOn) st.sel.clear()
+              else for (const r of d.changed) st.sel.add(r.noteId)
+              paint()
+            },
+          }, allOn ? '取消全选' : '全选')
+          body.appendChild(sectionHead(`有改动（${d.changed.length}）`, '勾选后点右下「更新所选」；更新后内容、标题、标签、颜色、页码都会对齐 Zotero', toggle))
+          const list = h('div', { class: 'wd-sync-list' }, d.changed.map(changedRow))
+          body.appendChild(list)
+        }
+        if (d.edited.length) {
+          body.appendChild(sectionHead(`你手动改过（${d.edited.length}）`, '这些笔记你在写作台里改过，同步不会覆盖它们；想更新可以在笔记里取消手动修改标记，或直接编辑'))
+          body.appendChild(h('div', { class: 'wd-sync-list locked' }, d.edited.map(row => h('div', { class: 'wd-sync-row locked' },
+            h('span', { class: 'wd-sync-lock', title: '你手动改过，保留你的版本' }, ic('pen', 12)),
+            h('div', { class: 'wd-sync-main' },
+              h('div', { class: 'wd-sync-head' }, h('span', { class: 'wd-sync-title' }, row.title || '未命名笔记'), ...badges(row)),
+              ...changeDetail(row),
+            ),
+          ))))
+        }
+        if (d.deleted.length) {
+          body.appendChild(sectionHead(`在 Zotero 里已找不到（${d.deleted.length}）`, '批注可能被删了或移出了集合。不会自动删除；不需要的话可在笔记清单里勾选它们，点「退回候选池」或删除'))
+          body.appendChild(h('div', { class: 'wd-sync-list locked' }, d.deleted.map(row => h('div', { class: 'wd-sync-row locked' },
+            h('span', { class: 'wd-sync-lock' }, ic('warn', 12)),
+            h('div', { class: 'wd-sync-main' },
+              h('div', { class: 'wd-sync-head' }, h('span', { class: 'wd-sync-title' }, row.title || '未命名笔记'), row.page !== null && row.page !== undefined ? h('span', { class: 'wd-badge' }, 'p.' + row.page) : null),
+            ),
+          ))))
+        }
+        paintFoot()
+      }
+
+      const applySync = async () => {
+        if (st.applying || !st.sel.size) return
+        st.applying = true
+        paintFoot()
+        try {
+          const r = await api(`/projects/${pid}/notes/zotero-sync/apply`, { method: 'POST', body: { noteIds: [...st.sel] } })
+          try { S.data.notes = (await api(`/projects/${pid}/notes?summary=1`)).notes || S.data.notes } catch { /* ignore */ }
+          S.cache.noteFull = {}
+          refreshChapterView()
+          closeModal(true)
+          const parts = [`已更新 ${r.updated} 条笔记`]
+          if (r.skipped) parts.push(`跳过 ${r.skipped} 条（你手动改过，或 Zotero 里已找不到）`)
+          if (r.errors && r.errors.length) parts.push(`${r.errors.length} 篇文献抓取失败`)
+          toast(parts.join('，'))
+        } catch (e) {
+          st.applying = false
+          st.error = '更新失败：' + (e && e.message ? e.message : String(e))
+          paint()
+        }
+      }
+
+      showModal({ title: '同步 Zotero 改动', width: 820, content: body, footer: foot })
+      paint()
+      api(`/projects/${pid}/notes/zotero-sync/check`, { method: 'POST' })
+        .then(d => {
+          st.loading = false
+          st.data = d
+          st.sel = new Set((d.changed || []).map(r => r.noteId))
+          paint()
+        })
+        .catch(e => {
+          st.loading = false
+          st.error = '检查失败：' + (e && e.message ? e.message : String(e))
+          paint()
         })
     }
 
