@@ -43,8 +43,9 @@
         noteSort: 'updated',      // 资料库·笔记：updated | title | page
         noteGroupBy: 'source',     // 资料库·笔记分组：none | source（按来源文献）| color（按颜色）
         noteColorFilter: '',       // 资料库·笔记：只看某个颜色（hex）或 'none'（无颜色）；'' = 全部
-        noteView: 'list',         // 资料库·笔记呈现：list（清单）| board（整理：按章节分列的卡片墙）
-        boardHideUsed: false,     // 整理视图：隐藏已经挂到章节的笔记（只看未归类）
+        noteView: 'list',         // 资料库·笔记呈现：list（清单）| board（整理：左大纲 / 中本章资料板 / 右全部资料）
+        boardHideUsed: false,     // 整理视图右栏：隐藏已经挂到章节的笔记（只看未归类）
+        boardChapterId: null,     // 整理视图左栏选中的章节 id（独立于写作页的当前章节，按项目记住）
         planReviewDismissed: {},  // 规划态「计划顺序请确认」提示：已关掉的章节 id -> true
         noteCollapsed: {},        // 资料库·笔记：分组折叠状态
         fileSort: 'name',         // 资料库·资料：name | size | updated

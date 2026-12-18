@@ -13,8 +13,9 @@
     function buildLibraryInner() {
       const tabs = [['notes', '笔记', S.data.notes.length], ['files', '资料', S.data.files.length], ['refs', '文献', S.data.refs.length]]
       // 右栏：当前条目的阅读 / 编辑区（点列表条目只换右栏，不再弹窗，方便连续切换）
-      const detail = S.ui.libDetail ? renderLibDetail() : null
+      // 整理视图的三栏自带右栏（全部资料清单 ↔ 阅读 / 编辑），详情由 19n 放进那一栏，不再在这里并排。
       const board = S.ui.libTab === 'notes' && S.ui.noteView === 'board'
+      const detail = !board && S.ui.libDetail ? renderLibDetail() : null
       return [
         h('div', { class: 'wd-lib-nav' },
           tabs.map(([k, label, n]) => h('button', {
@@ -24,7 +25,7 @@
           S.ui.libTab === 'notes' ? noteViewSwitch() : null,
           h('span', { class: 'grow' }),
           h('span', { class: 'wd-faint' }, board
-            ? '整理：列 = 大纲章节；拖动卡片改挂章节或调序。'
+            ? '整理：左选章节 · 中看本章资料 · 右拖入资料板。'
             : '在这里整理、导入和管理材料；写作时在右侧「本章材料」按章节取用。'),
         ),
         h('div', { class: 'wd-lib-body' + (detail ? ' has-detail' : '') + (board ? ' board' : '') },
@@ -34,12 +35,12 @@
       ]
     }
 
-    /** 笔记页的呈现方式：清单（列表）/ 整理（按章节分列的卡片墙，见 19n-organize-board.js）。 */
+    /** 笔记页的呈现方式：清单（列表）/ 整理（左大纲 · 中本章资料板 · 右全部资料，见 19n-organize-board.js）。 */
     function noteViewSwitch() {
       const board = S.ui.noteView === 'board'
       return h('div', { class: 'wd-seg wd-lib-viewseg', role: 'group', 'aria-label': '笔记呈现方式' },
         h('button', { class: 'wd-seg-btn' + (board ? '' : ' on'), title: '清单：按文献 / 颜色分组的列表', onClick: () => setNoteView('list') }, ic('rows', 13), '清单'),
-        h('button', { class: 'wd-seg-btn' + (board ? ' on' : ''), title: '整理：按章节分列的卡片墙，可拖动改挂章节、排序，再生成计划条目', onClick: () => setNoteView('board') }, ic('board', 13), '整理'),
+        h('button', { class: 'wd-seg-btn' + (board ? ' on' : ''), title: '整理：左栏大纲、中栏本章资料板、右栏全部资料；可拖动挂接、调序，再生成计划条目', onClick: () => setNoteView('board') }, ic('board', 13), '整理'),
       )
     }
 
@@ -140,34 +141,39 @@
       return key
     }
 
+    /** 颜色筛选条（清单视图与整理页右栏共用）。onPick：选完颜色后重绘列表。 */
+    function noteColorBar(host, onPick) {
+      host.innerHTML = ''
+      const counts = new Map()
+      for (const n of S.data.notes) {
+        const key = noteColorKeyOf(n)
+        counts.set(key, (counts.get(key) || 0) + 1)
+      }
+      if (counts.size < 2) return
+      const cur = S.ui.noteColorFilter
+      host.appendChild(h('div', { class: 'wd-colorbar' },
+        h('button', { class: 'wd-colorpick' + (cur ? '' : ' on'), title: '看全部颜色', onClick: () => { S.ui.noteColorFilter = ''; onPick() } }, '全部'),
+        [...counts].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]))).map(([key, n]) => h('button', {
+          class: 'wd-colorpick' + (cur === key ? ' on' : ''),
+          title: `${colorLabel(key === 'none' ? '' : key)}：${n} 条（点击只看这个颜色）`,
+          onClick: () => { S.ui.noteColorFilter = cur === key ? '' : key; onPick() },
+        }, colorSwatch(key === 'none' ? '' : key, 11), h('span', { class: 'wd-colorpick-n' }, String(n)))),
+      ))
+    }
+
     function renderNotesTab() {
-      const board = S.ui.noteView === 'board'
+      // 整理视图：左大纲 / 中本章资料板 / 右全部资料（19n-organize-board.js），自己登记局部重绘
+      if (S.ui.noteView === 'board') return buildNoteOrganize()
+      boardResetHosts()
       const search = h('input', { class: 'wd-input', placeholder: '筛选笔记（标题 / 内容 / 标签）…', style: { flex: 1, minWidth: '110px' }, value: S.ui.noteFilter, 'data-focus-key': 'filter-notes' })
       const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['zotero-annotation', 'Zotero 批注'], ['file', '文件段落'], ['local', '本地笔记'], ['unused', '未挂到章节']], S.ui.noteKindFilter, '按类型筛选', v => { S.ui.noteKindFilter = v; renderList() })
       const sortSel = libSelect([['updated', '最近更新'], ['title', '标题'], ['page', '页码']], S.ui.noteSort, '排序', v => { S.ui.noteSort = v; renderList() })
       const groupSel = libSelect([['source', '按文献分组'], ['color', '按颜色分组'], ['none', '不分组']], S.ui.noteGroupBy === 'topic' ? 'source' : S.ui.noteGroupBy, '分组方式', v => { S.ui.noteGroupBy = v; S.ui.noteCollapsed = {}; renderList() })
       const colorHost = h('div', { class: 'wd-colorbar-host' })
       const barHost = h('div', { class: 'wd-batch-host' })
-      const listEl = h('div', { class: 'wd-left-list wd-scroll' + (board ? ' wd-board-host' : ''), 'data-scroll-key': 'list-notes' })
+      const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-notes' })
       const shown = () => sortedNotes(S.data.notes.filter(n => notePassesFilter(n, S.ui.noteFilter.trim().toLowerCase())))
-      const paintColors = () => {
-        colorHost.innerHTML = ''
-        const counts = new Map()
-        for (const n of S.data.notes) {
-          const key = noteColorKeyOf(n)
-          counts.set(key, (counts.get(key) || 0) + 1)
-        }
-        if (counts.size < 2) return
-        const cur = S.ui.noteColorFilter
-        colorHost.appendChild(h('div', { class: 'wd-colorbar' },
-          h('button', { class: 'wd-colorpick' + (cur ? '' : ' on'), title: '看全部颜色', onClick: () => { S.ui.noteColorFilter = ''; renderList() } }, '全部'),
-          [...counts].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]))).map(([key, n]) => h('button', {
-            class: 'wd-colorpick' + (cur === key ? ' on' : ''),
-            title: `${colorLabel(key === 'none' ? '' : key)}：${n} 条（点击只看这个颜色）`,
-            onClick: () => { S.ui.noteColorFilter = cur === key ? '' : key; renderList() },
-          }, colorSwatch(key === 'none' ? '' : key, 11), h('span', { class: 'wd-colorpick-n' }, String(n)))),
-        ))
-      }
+      const paintColors = () => noteColorBar(colorHost, renderList)
       const renderList = () => {
         const top = listEl.scrollTop
         const left = listEl.scrollLeft
@@ -176,7 +182,7 @@
         noteGroupEls = new Map()
         const visible = shown()
         noteShownIds = visible.map(n => n.id)
-        appendChildren(listEl, [board ? buildNoteBoard(visible) : buildNoteItems(visible)])
+        appendChildren(listEl, [buildNoteItems(visible)])
         listEl.scrollTop = top
         listEl.scrollLeft = left
         paintColors()
@@ -195,8 +201,8 @@
         h('div', { class: 'wd-left-tools' },
           search,
           kindSel,
-          board ? null : sortSel,
-          board ? null : groupSel,
+          sortSel,
+          groupSel,
           h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openLibDetail('note', null) }, ic('plus', 13), '新建'),
           h('button', {
             class: 'wd-btn wd-btn-sm wd-btn-primary',

@@ -875,6 +875,14 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-root[data-narrow="2"] .wd-lib-body.has-detail { padding: 8px 8px 10px; }
 .wd-root[data-narrow="2"] .wd-lib-body.has-detail > .wd-left-col { display: none; }
 .wd-root[data-narrow="2"] .wd-lib-detail-back { display: inline-flex; }
+/* 整理视图三栏在窄窗口下只收紧宽度，不收栏：右 → 中拖动是这套布局的核心动作 */
+.wd-root[data-narrow="1"] .wd-org-outline { flex-basis: 180px; min-width: 150px; }
+.wd-root[data-narrow="1"] .wd-org-pool { flex-basis: 280px; min-width: 240px; }
+.wd-root[data-narrow="2"] .wd-lib-body.board { padding: 8px 8px 10px; }
+.wd-root[data-narrow="2"] .wd-org-outline { flex-basis: 148px; min-width: 132px; }
+.wd-root[data-narrow="2"] .wd-org-board { min-width: 300px; }
+.wd-root[data-narrow="2"] .wd-org-pool { flex-basis: 236px; min-width: 220px; }
+.wd-root[data-narrow="2"] .wd-org-bar .wd-faint { display: none; }
 .wd-root[data-narrow="2"] .wd-modal { max-width: calc(100vw - 24px); }
 /* 宿主侧栏收起时面板贴到窗口左缘：左上角是宿主的红绿灯与侧栏/新建会话按钮，顶栏整体下移让位 */
 .wd-root[data-flush] .wd-topbar { padding-top: 54px; }
@@ -940,20 +948,50 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-picker-selcount { font-weight: 600; }
 .wd-picker-list:focus-visible, .wd-colorpick:focus-visible, .wd-pk-row:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 1px; }
 
-/* ── 整理视图：按章节分列的卡片墙（资料库·笔记 → 整理） ── */
+/* ── 整理视图：左大纲 / 中本章资料板 / 右全部资料（资料库·笔记 → 整理） ── */
 .wd-lib-viewseg { margin: 0 0 6px 10px; }
-.wd-lib-body.board { max-width: none; }
-.wd-lib-body.board > .wd-left-col { flex: 1 1 auto; min-width: 0; max-width: none; }
-.wd-lib-body.board.has-detail > .wd-left-col { flex: 1 1 0; min-width: 0; max-width: none; }
-.wd-lib-body.board .wd-lib-detail { flex: 0 1 420px; min-width: 320px; }
-.wd-board-host { display: flex; flex-direction: column; overflow: auto; padding: 0 10px 12px; }
-.wd-board-wrap { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.wd-board-bar { flex: none; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 2px 2px 8px; font-size: 11.5px; }
-.wd-board-bar .grow { flex: 1; min-width: 8px; }
-.wd-board { flex: 1 1 auto; min-height: 220px; display: flex; align-items: stretch; gap: 10px; }
-.wd-board-col { flex: 0 0 264px; width: 264px; max-height: 100%; display: flex; flex-direction: column; background: var(--wd-bg2); border: 1px solid var(--wd-border-soft); border-radius: 12px; }
-.wd-board-col.none { background: transparent; border-style: dashed; }
-.wd-board-col.drop-into { border-color: var(--wd-accent); box-shadow: 0 0 0 2px var(--wd-accent-soft); }
+.wd-lib-body.board { max-width: none; flex-direction: row; align-items: stretch; padding: 8px 12px 12px; }
+.wd-org { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; align-items: stretch; gap: 10px; overflow-x: auto; }
+.wd-org-head { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 10px 6px; font-size: 12px; color: var(--wd-text2); }
+.wd-org-head-t { font-weight: 600; color: var(--wd-text); white-space: nowrap; }
+.wd-org-head .wd-mat-count { flex: none; }
+.wd-org-head .grow { flex: 1; min-width: 4px; }
+/* 左栏：大纲（选择器 + 投放目标） */
+.wd-org-outline { flex: 0 0 216px; min-width: 176px; min-height: 0; display: flex; flex-direction: column; background: var(--wd-bg2); border: 1px solid var(--wd-border-soft); border-radius: 12px; }
+.wd-org-chapters { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 6px 6px; display: flex; flex-direction: column; gap: 1px; }
+.wd-org-ch { display: flex; align-items: flex-start; gap: 6px; width: 100%; padding: 6px 8px 6px 10px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--wd-text); font: inherit; font-size: 12.5px; line-height: 1.45; text-align: left; cursor: pointer; }
+.wd-org-ch:hover { background: var(--wd-hover); }
+.wd-org-ch.on { background: var(--wd-accent-soft); border-color: var(--wd-accent-soft); }
+.wd-org-ch-t { flex: 1; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+.wd-org-ch .wd-mat-count { flex: none; margin-top: 1px; }
+.wd-org-ch.none { margin-top: 4px; border-style: dashed; border-color: var(--wd-border-soft); color: var(--wd-text2); }
+.wd-org-ch.drop-into, .wd-org-board.drop-into { border-color: var(--wd-accent); box-shadow: 0 0 0 2px var(--wd-accent-soft); }
+.wd-org-empty { padding: 10px 10px 12px; font-size: 12px; color: var(--wd-text3); }
+.wd-org-foot { flex: none; padding: 6px 8px 8px; }
+/* 中栏：本章资料板 */
+.wd-org-board { flex: 1 1 0; min-width: 340px; min-height: 0; display: flex; flex-direction: column; background: var(--wd-bg2); border: 1px solid var(--wd-border-soft); border-radius: 12px; }
+.wd-org-bar { flex: none; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 0 10px 6px; font-size: 11.5px; }
+.wd-org-bar .wd-faint { min-width: 0; }
+.wd-org-board .wd-batch-host { flex: none; padding: 0 8px 6px; }
+.wd-org-board.gate { align-items: center; justify-content: center; }
+.wd-org-gate { max-width: 420px; padding: 24px 20px; text-align: center; }
+.wd-org-gate-t { font-size: 14px; font-weight: 600; color: var(--wd-text); }
+.wd-org-gate-s { margin: 8px 0 14px; font-size: 12.5px; line-height: 1.7; color: var(--wd-text2); }
+/* 右栏：全部资料清单（或正在阅读 / 编辑的那一条） */
+.wd-org-pool { flex: 0 0 340px; min-width: 280px; min-height: 0; display: flex; flex-direction: column; background: var(--wd-bg); border: 1px solid var(--wd-border-soft); border-radius: 12px; overflow: hidden; }
+.wd-org-pool .wd-left-tools { padding: 0 8px 6px; }
+.wd-org-pool .wd-left-tools .wd-input { flex: 1 1 100%; min-width: 0; }
+.wd-org-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 6px 10px; }
+.wd-org-row { display: flex; align-items: flex-start; gap: 8px; padding: 7px 8px; border: 1px solid transparent; border-radius: 8px; cursor: grab; }
+.wd-org-row:hover { background: var(--wd-hover); }
+.wd-org-row.in-chapter { box-shadow: inset 2px 0 0 var(--wd-accent-soft); }
+.wd-org-row.active { background: var(--wd-accent-soft); box-shadow: inset 2px 0 0 var(--wd-accent); }
+.wd-org-row.dragging { opacity: .45; cursor: grabbing; }
+.wd-org-row .t { font-size: 12.5px; font-weight: 500; line-height: 1.45; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.wd-org-row .s { font-size: 11.5px; color: var(--wd-text3); margin-top: 2px; display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+.wd-org-row .x { font-size: 11.5px; color: var(--wd-text2); margin-top: 3px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+.wd-org-pool.detail .wd-lib-detail { flex: 1 1 auto; border: 0; border-radius: 0; }
+.wd-org-pool.detail .wd-lib-detail-back { display: inline-flex; }
 .wd-board-head { flex: none; display: flex; align-items: center; gap: 6px; padding: 7px 6px 6px 10px; }
 .wd-board-head > input[type=checkbox] { flex: none; margin: 0; cursor: pointer; }
 .wd-board-title { flex: 0 1 auto; min-width: 0; font-size: 12.5px; font-weight: 600; color: var(--wd-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -978,7 +1016,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-bcard-src { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-bcard-acts { position: absolute; top: 4px; right: 4px; display: flex; gap: 1px; padding: 2px; border-radius: 8px; background: var(--wd-panel); box-shadow: var(--wd-shadow-pop); opacity: 0; pointer-events: none; transition: opacity .12s; }
 .wd-bcard:hover .wd-bcard-acts, .wd-bcard:focus-within .wd-bcard-acts { opacity: 1; pointer-events: auto; }
-.wd-board-addcol { flex: 0 0 168px; display: flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 10px; border: 1px dashed var(--wd-border); border-radius: 10px; background: transparent; color: var(--wd-text3); font-size: 12px; cursor: pointer; }
+.wd-board-addcol { flex: none; width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px dashed var(--wd-border); border-radius: 10px; background: transparent; color: var(--wd-text3); font-size: 12px; cursor: pointer; }
 .wd-board-addcol:hover { color: var(--wd-accent); border-color: var(--wd-accent); }
 .wd-board-addcol.editing { height: auto; padding: 4px; border-style: solid; cursor: default; }
 .wd-board-addcol.editing:hover { color: var(--wd-text3); border-color: var(--wd-border); }
@@ -1295,8 +1333,9 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         noteSort: 'updated',      // 资料库·笔记：updated | title | page
         noteGroupBy: 'source',     // 资料库·笔记分组：none | source（按来源文献）| color（按颜色）
         noteColorFilter: '',       // 资料库·笔记：只看某个颜色（hex）或 'none'（无颜色）；'' = 全部
-        noteView: 'list',         // 资料库·笔记呈现：list（清单）| board（整理：按章节分列的卡片墙）
-        boardHideUsed: false,     // 整理视图：隐藏已经挂到章节的笔记（只看未归类）
+        noteView: 'list',         // 资料库·笔记呈现：list（清单）| board（整理：左大纲 / 中本章资料板 / 右全部资料）
+        boardHideUsed: false,     // 整理视图右栏：隐藏已经挂到章节的笔记（只看未归类）
+        boardChapterId: null,     // 整理视图左栏选中的章节 id（独立于写作页的当前章节，按项目记住）
         planReviewDismissed: {},  // 规划态「计划顺序请确认」提示：已关掉的章节 id -> true
         noteCollapsed: {},        // 资料库·笔记：分组折叠状态
         fileSort: 'name',         // 资料库·资料：name | size | updated
@@ -5051,6 +5090,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
           bodyFont: S.ui.bodyFont === 'serif' ? 'serif' : 'sans',
           noteView: S.ui.noteView === 'board' ? 'board' : 'list',
           boardHideUsed: S.ui.boardHideUsed === true,
+          boardChapterId: S.ui.boardChapterId || null,
           planReviewDismissed: S.ui.planReviewDismissed && typeof S.ui.planReviewDismissed === 'object' ? S.ui.planReviewDismissed : {},
         }))
       } catch { /* ignore */ }
@@ -5071,6 +5111,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       S.ui.bodyFont = 'sans'
       S.ui.noteView = 'list'
       S.ui.boardHideUsed = false
+      S.ui.boardChapterId = null
       S.ui.planReviewDismissed = {}
       if (S.data.project) {
         try {
@@ -5090,6 +5131,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
             if (p.bodyFont === 'serif' || p.bodyFont === 'sans') S.ui.bodyFont = p.bodyFont
             if (p.noteView === 'board' || p.noteView === 'list') S.ui.noteView = p.noteView
             if (p.boardHideUsed === true) S.ui.boardHideUsed = true
+            if (typeof p.boardChapterId === 'string' && p.boardChapterId) S.ui.boardChapterId = p.boardChapterId
             if (p.planReviewDismissed && typeof p.planReviewDismissed === 'object' && !Array.isArray(p.planReviewDismissed)) {
               const d = {}
               for (const k of Object.keys(p.planReviewDismissed)) if (typeof k === 'string' && p.planReviewDismissed[k] === true) d[k] = true
@@ -6404,8 +6446,9 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
     function buildLibraryInner() {
       const tabs = [['notes', '笔记', S.data.notes.length], ['files', '资料', S.data.files.length], ['refs', '文献', S.data.refs.length]]
       // 右栏：当前条目的阅读 / 编辑区（点列表条目只换右栏，不再弹窗，方便连续切换）
-      const detail = S.ui.libDetail ? renderLibDetail() : null
+      // 整理视图的三栏自带右栏（全部资料清单 ↔ 阅读 / 编辑），详情由 19n 放进那一栏，不再在这里并排。
       const board = S.ui.libTab === 'notes' && S.ui.noteView === 'board'
+      const detail = !board && S.ui.libDetail ? renderLibDetail() : null
       return [
         h('div', { class: 'wd-lib-nav' },
           tabs.map(([k, label, n]) => h('button', {
@@ -6415,7 +6458,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
           S.ui.libTab === 'notes' ? noteViewSwitch() : null,
           h('span', { class: 'grow' }),
           h('span', { class: 'wd-faint' }, board
-            ? '整理：列 = 大纲章节；拖动卡片改挂章节或调序。'
+            ? '整理：左选章节 · 中看本章资料 · 右拖入资料板。'
             : '在这里整理、导入和管理材料；写作时在右侧「本章材料」按章节取用。'),
         ),
         h('div', { class: 'wd-lib-body' + (detail ? ' has-detail' : '') + (board ? ' board' : '') },
@@ -6425,12 +6468,12 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       ]
     }
 
-    /** 笔记页的呈现方式：清单（列表）/ 整理（按章节分列的卡片墙，见 19n-organize-board.js）。 */
+    /** 笔记页的呈现方式：清单（列表）/ 整理（左大纲 · 中本章资料板 · 右全部资料，见 19n-organize-board.js）。 */
     function noteViewSwitch() {
       const board = S.ui.noteView === 'board'
       return h('div', { class: 'wd-seg wd-lib-viewseg', role: 'group', 'aria-label': '笔记呈现方式' },
         h('button', { class: 'wd-seg-btn' + (board ? '' : ' on'), title: '清单：按文献 / 颜色分组的列表', onClick: () => setNoteView('list') }, ic('rows', 13), '清单'),
-        h('button', { class: 'wd-seg-btn' + (board ? ' on' : ''), title: '整理：按章节分列的卡片墙，可拖动改挂章节、排序，再生成计划条目', onClick: () => setNoteView('board') }, ic('board', 13), '整理'),
+        h('button', { class: 'wd-seg-btn' + (board ? ' on' : ''), title: '整理：左栏大纲、中栏本章资料板、右栏全部资料；可拖动挂接、调序，再生成计划条目', onClick: () => setNoteView('board') }, ic('board', 13), '整理'),
       )
     }
 
@@ -6531,34 +6574,39 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       return key
     }
 
+    /** 颜色筛选条（清单视图与整理页右栏共用）。onPick：选完颜色后重绘列表。 */
+    function noteColorBar(host, onPick) {
+      host.innerHTML = ''
+      const counts = new Map()
+      for (const n of S.data.notes) {
+        const key = noteColorKeyOf(n)
+        counts.set(key, (counts.get(key) || 0) + 1)
+      }
+      if (counts.size < 2) return
+      const cur = S.ui.noteColorFilter
+      host.appendChild(h('div', { class: 'wd-colorbar' },
+        h('button', { class: 'wd-colorpick' + (cur ? '' : ' on'), title: '看全部颜色', onClick: () => { S.ui.noteColorFilter = ''; onPick() } }, '全部'),
+        [...counts].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]))).map(([key, n]) => h('button', {
+          class: 'wd-colorpick' + (cur === key ? ' on' : ''),
+          title: `${colorLabel(key === 'none' ? '' : key)}：${n} 条（点击只看这个颜色）`,
+          onClick: () => { S.ui.noteColorFilter = cur === key ? '' : key; onPick() },
+        }, colorSwatch(key === 'none' ? '' : key, 11), h('span', { class: 'wd-colorpick-n' }, String(n)))),
+      ))
+    }
+
     function renderNotesTab() {
-      const board = S.ui.noteView === 'board'
+      // 整理视图：左大纲 / 中本章资料板 / 右全部资料（19n-organize-board.js），自己登记局部重绘
+      if (S.ui.noteView === 'board') return buildNoteOrganize()
+      boardResetHosts()
       const search = h('input', { class: 'wd-input', placeholder: '筛选笔记（标题 / 内容 / 标签）…', style: { flex: 1, minWidth: '110px' }, value: S.ui.noteFilter, 'data-focus-key': 'filter-notes' })
       const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['zotero-annotation', 'Zotero 批注'], ['file', '文件段落'], ['local', '本地笔记'], ['unused', '未挂到章节']], S.ui.noteKindFilter, '按类型筛选', v => { S.ui.noteKindFilter = v; renderList() })
       const sortSel = libSelect([['updated', '最近更新'], ['title', '标题'], ['page', '页码']], S.ui.noteSort, '排序', v => { S.ui.noteSort = v; renderList() })
       const groupSel = libSelect([['source', '按文献分组'], ['color', '按颜色分组'], ['none', '不分组']], S.ui.noteGroupBy === 'topic' ? 'source' : S.ui.noteGroupBy, '分组方式', v => { S.ui.noteGroupBy = v; S.ui.noteCollapsed = {}; renderList() })
       const colorHost = h('div', { class: 'wd-colorbar-host' })
       const barHost = h('div', { class: 'wd-batch-host' })
-      const listEl = h('div', { class: 'wd-left-list wd-scroll' + (board ? ' wd-board-host' : ''), 'data-scroll-key': 'list-notes' })
+      const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-notes' })
       const shown = () => sortedNotes(S.data.notes.filter(n => notePassesFilter(n, S.ui.noteFilter.trim().toLowerCase())))
-      const paintColors = () => {
-        colorHost.innerHTML = ''
-        const counts = new Map()
-        for (const n of S.data.notes) {
-          const key = noteColorKeyOf(n)
-          counts.set(key, (counts.get(key) || 0) + 1)
-        }
-        if (counts.size < 2) return
-        const cur = S.ui.noteColorFilter
-        colorHost.appendChild(h('div', { class: 'wd-colorbar' },
-          h('button', { class: 'wd-colorpick' + (cur ? '' : ' on'), title: '看全部颜色', onClick: () => { S.ui.noteColorFilter = ''; renderList() } }, '全部'),
-          [...counts].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]))).map(([key, n]) => h('button', {
-            class: 'wd-colorpick' + (cur === key ? ' on' : ''),
-            title: `${colorLabel(key === 'none' ? '' : key)}：${n} 条（点击只看这个颜色）`,
-            onClick: () => { S.ui.noteColorFilter = cur === key ? '' : key; renderList() },
-          }, colorSwatch(key === 'none' ? '' : key, 11), h('span', { class: 'wd-colorpick-n' }, String(n)))),
-        ))
-      }
+      const paintColors = () => noteColorBar(colorHost, renderList)
       const renderList = () => {
         const top = listEl.scrollTop
         const left = listEl.scrollLeft
@@ -6567,7 +6615,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         noteGroupEls = new Map()
         const visible = shown()
         noteShownIds = visible.map(n => n.id)
-        appendChildren(listEl, [board ? buildNoteBoard(visible) : buildNoteItems(visible)])
+        appendChildren(listEl, [buildNoteItems(visible)])
         listEl.scrollTop = top
         listEl.scrollLeft = left
         paintColors()
@@ -6586,8 +6634,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         h('div', { class: 'wd-left-tools' },
           search,
           kindSel,
-          board ? null : sortSel,
-          board ? null : groupSel,
+          sortSel,
+          groupSel,
           h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openLibDetail('note', null) }, ic('plus', 13), '新建'),
           h('button', {
             class: 'wd-btn wd-btn-sm wd-btn-primary',
@@ -7168,13 +7216,37 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       } catch { /* ignore */ }
     }
 
-    function renderLibDetail() {
+    function renderLibDetail(opts = {}) {
       if (!syncLibDetailState()) return null
       const d = S.ui.libDetail
       if (!d) return null
-      if (d.kind === 'note') return renderNoteDetail()
-      if (d.kind === 'file') return renderFileDetail(d.id)
-      return renderRefDetail(d.id)
+      const backLabel = opts.backLabel || '列表'
+      if (d.kind === 'note') return renderNoteDetail(backLabel)
+      if (d.kind === 'file') return renderFileDetail(d.id, backLabel)
+      return renderRefDetail(d.id, backLabel)
+    }
+
+    /** 整理视图（资料库·笔记 → 整理）：详情在右栏里，右栏原本是「全部资料」清单。 */
+    function inOrganizeView() {
+      return S.ui.mode === 'library' && S.ui.noteView === 'board'
+    }
+
+    /** 详情页脚「挂到本章」针对哪一章：整理视图用左栏选中的章节，其它地方用写作页当前章节。 */
+    function detailLinkChapter() {
+      if (inOrganizeView()) {
+        const hit = findChapter(S.data.outline || [], orgChapterId())
+        return hit ? hit.node : null
+      }
+      return currentChapterForLink()
+    }
+
+    function detailToggleLink(noteId) {
+      if (inOrganizeView()) {
+        const key = orgChapterId()
+        if (key) boardToggleChapter(noteId, key)
+        return
+      }
+      toggleChapterLinkNote(noteId)
     }
 
     /* —— 笔记：右侧阅读 / 编辑区 —— */
@@ -7255,18 +7327,18 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       }
     }
 
-    function renderNoteDetail() {
+    function renderNoteDetail(backLabel = '列表') {
       const st = libDetailState
       const note = st.id ? S.data.notes.find(n => n.id === st.id) : null
-      return st.mode === 'edit' ? renderNoteEdit(st, note) : renderNoteRead(st, note)
+      return st.mode === 'edit' ? renderNoteEdit(st, note, backLabel) : renderNoteRead(st, note, backLabel)
     }
 
-    function renderNoteRead(st, note) {
+    function renderNoteRead(st, note, backLabel = '列表') {
       const zoteroSourced = note && note.source && (note.source.kind === 'zotero-annotation' || note.source.kind === 'zotero-note')
       const srcHint = noteSourceHint(note)
       return h('div', { class: 'wd-lib-detail', 'data-detail-kind': 'note', 'data-mode': 'read' },
         h('div', { class: 'wd-lib-detail-head' },
-          h('button', { class: 'wd-btn wd-btn-sm wd-lib-detail-back', onClick: () => closeLibDetail() }, ic('right', 12), '列表'),
+          h('button', { class: 'wd-btn wd-btn-sm wd-lib-detail-back', onClick: () => closeLibDetail() }, ic('right', 12), backLabel),
           h('div', { class: 'wd-lib-detail-title' }, (note && note.title) || '未命名笔记'),
           h('button', { class: 'wd-iconbtn', title: '关闭', 'aria-label': '关闭笔记阅读', onClick: () => closeLibDetail() }, ic('close', 14)),
         ),
@@ -7283,21 +7355,22 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
             : h('button', { class: 'wd-btn', onClick: () => openExternal('note', st.id) }, ic('external', 13), zoteroSourced ? '在 Zotero 中打开' : '用默认应用打开')) : null,
           h('span', { class: 'grow' }),
           st.id ? (() => {
-            const ch = currentChapterForLink()
+            const ch = detailLinkChapter()
             const linked = !!(ch && (ch.noteIds || []).includes(st.id))
             return h('button', {
               class: 'wd-btn', disabled: !ch,
-              title: !ch ? '先在写作模式选择一个章节' : linked ? `已关联到「${ch.title}」，点击从本章材料移除` : `加入「${ch.title}」的材料（不写入正文）`,
-              onClick: () => { toggleChapterLinkNote(st.id) },
-            }, ic(linked ? 'check' : 'plus', 13), linked ? '已在本章' : '加入本章')
+              title: !ch ? '先选择一个章节' : linked ? `已挂在「${ch.title}」，点击从本章材料移除` : `挂到「${ch.title}」的材料（不写入正文）`,
+              onClick: () => { detailToggleLink(st.id) },
+            }, ic(linked ? 'check' : 'plus', 13), linked ? '已在本章' : '挂到本章')
           })() : null,
-          st.id ? h('button', { class: 'wd-btn', title: '把摘录插入当前章节正文的光标处（光标不在正文时插到末尾）', onClick: () => insertNoteExcerpt(note || st, undefined) }, ic('note', 13), '插入摘录') : null,
+          // 整理页只管挂接与顺序，不往正文里写东西
+          st.id && !inOrganizeView() ? h('button', { class: 'wd-btn', title: '把摘录插入当前章节正文的光标处（光标不在正文时插到末尾）', onClick: () => insertNoteExcerpt(note || st, undefined) }, ic('note', 13), '插入摘录') : null,
           h('button', { class: 'wd-btn wd-btn-primary', onClick: () => setNoteDetailMode('edit') }, ic('pen', 13), '编辑'),
         ),
       )
     }
 
-    function renderNoteEdit(st, note) {
+    function renderNoteEdit(st, note, backLabel = '列表') {
       const titleInput = h('input', { class: 'wd-input', value: st.title, placeholder: '笔记标题', 'data-focus-key': 'lib-detail-title' })
       const tagsInput = h('input', { class: 'wd-input', value: st.tags, placeholder: '标签（用逗号分隔，可留空）', 'data-focus-key': 'lib-detail-tags' })
       const contentArea = h('textarea', { class: 'wd-textarea wd-lib-detail-text', placeholder: 'Markdown 笔记内容…', 'data-focus-key': 'lib-detail-content' })
@@ -7365,7 +7438,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 
       return h('div', { class: 'wd-lib-detail', 'data-detail-kind': 'note', 'data-mode': 'edit' },
         h('div', { class: 'wd-lib-detail-head' },
-          h('button', { class: 'wd-btn wd-btn-sm wd-lib-detail-back', onClick: () => closeLibDetail() }, ic('right', 12), '列表'),
+          h('button', { class: 'wd-btn wd-btn-sm wd-lib-detail-back', onClick: () => closeLibDetail() }, ic('right', 12), backLabel),
           h('div', { class: 'wd-lib-detail-title' }, st.isNew ? '新建笔记' : '编辑笔记'),
           h('button', { class: 'wd-iconbtn', title: '关闭', 'aria-label': '关闭笔记编辑', onClick: () => closeLibDetail() }, ic('close', 14)),
         ),
@@ -7382,7 +7455,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 
     /* —— 资料：右侧预览 —— */
 
-    function renderFileDetail(fileId) {
+    function renderFileDetail(fileId, backLabel = '列表') {
       const file = S.data.files.find(f => f.id === fileId)
       if (!file) { S.ui.libDetail = null; return null }
       const body = h('div', { class: 'wd-lib-detail-body col' })
@@ -7491,7 +7564,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 
       return h('div', { class: 'wd-lib-detail', 'data-detail-kind': 'file' },
         h('div', { class: 'wd-lib-detail-head' },
-          h('button', { class: 'wd-btn wd-btn-sm wd-lib-detail-back', onClick: () => closeLibDetail() }, ic('right', 12), '列表'),
+          h('button', { class: 'wd-btn wd-btn-sm wd-lib-detail-back', onClick: () => closeLibDetail() }, ic('right', 12), backLabel),
           h('div', { class: 'wd-lib-detail-title', title: file.relPath || file.name }, file.name),
           h('button', { class: 'wd-iconbtn', title: '关闭（Esc）', 'aria-label': '关闭资料预览', onClick: () => closeLibDetail() }, ic('close', 14)),
         ),
@@ -7502,14 +7575,14 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 
     /* —— 文献：右侧详情 —— */
 
-    function renderRefDetail(refKey) {
+    function renderRefDetail(refKey, backLabel = '列表') {
       const ref = S.data.refs.find(r => r.key === refKey)
       if (!ref) { S.ui.libDetail = null; return null }
       const authors = (ref.creators || []).map(c => (c.lastName && c.firstName ? `${c.lastName} ${c.firstName}` : c.lastName || c.name || c.firstName || '')).filter(Boolean).join('; ')
       const row = (k, v) => (v ? h('div', { class: 'row' }, h('span', { class: 'k' }, k), String(v)) : null)
       return h('div', { class: 'wd-lib-detail', 'data-detail-kind': 'ref' },
         h('div', { class: 'wd-lib-detail-head' },
-          h('button', { class: 'wd-btn wd-btn-sm wd-lib-detail-back', onClick: () => closeLibDetail() }, ic('right', 12), '列表'),
+          h('button', { class: 'wd-btn wd-btn-sm wd-lib-detail-back', onClick: () => closeLibDetail() }, ic('right', 12), backLabel),
           h('div', { class: 'wd-lib-detail-title' }, '文献详情'),
           h('button', { class: 'wd-iconbtn', title: '关闭（Esc）', 'aria-label': '关闭文献详情', onClick: () => closeLibDetail() }, ic('close', 14)),
         ),
@@ -8901,29 +8974,46 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       if (pickerPaint) pickerPaint()
     }
 
-    /* ───────────────────────── render: 整理视图（按章节分列的卡片墙） ───────────────────────── */
+    /* ───────────────────────── render: 整理视图（左大纲 / 中本章资料板 / 右全部资料） ───────────────────────── */
 
     /*
-     * 资料库·笔记的「整理」子视图（设计稿 §17.5：主题层并入大纲）：列 = 大纲章节（+ 未归类），卡片 = 笔记。
-     *   · 一条笔记只出现在「大纲顺序里第一个把它挂进材料的章节」那一列（一条笔记一行，避免重复卡片）；
-     *   · 列内拖动 = 调序，跨列拖动 = 改挂章节（从来源章移除、加入目标章）；顺序写进 project.noteOrder；
-     *   · 列头「生成计划条目」把这一列的笔记按当前顺序写成这一章的计划条目。
+     * 资料库·笔记的「整理」子视图（设计稿 §17.7）：三栏。
+     *   · 左栏 = 大纲章节：既是「看哪一章」的选择器，也是投放目标
+     *           （拖到章节行 = 挂到这一章；从中栏拖来 = 从当前章改挂过去；拖到「未归类」= 解除全部章节关联）；
+     *   · 中栏 = 选中章节的资料板（卡片）：本章挂着的全部笔记，列内拖动 / ↑↓ 调序；
+     *           ✦ 让 AI 按本章排相关性并给理由；「生成计划条目」把本章笔记按当前顺序写成这一章的计划条目；
+     *   · 右栏 = 全部资料清单：搜索 / 类型 / 颜色 / 排序 / 只看未归类，拖到中栏 = 挂到本章；
+     *           点开某条笔记时右栏换成阅读 / 编辑区（关掉回到清单）。
+     * 还没有大纲时：中栏提示先在大纲里搭章节，右栏仍可浏览，但不提供投放目标。
+     * 一条笔记可以同时挂在多章（chapter.noteIds）：中栏显示的是「本章挂着的全部笔记」，
+     * 顺序按 project.noteOrder[章节 id]，AI 理由按 project.noteRank[章节 id]。
      * 颜色仍然只是色块：卡片上带一个色块方便认人，不映射章节、没有固定含义。
-     * 拖拽之外，↑/↓ 与「移到…」菜单提供键盘可达的同一套操作。
+     * 拖拽之外，↑/↓、「移到…」菜单和右栏行尾的 ＋ 提供键盘可达的同一套操作。
      */
 
-    const BOARD_NONE = 'none'          // 「未归类」列键（与服务端 note-order.js 的 UNCLASSIFIED_KEY 一致）
+    const BOARD_NONE = 'none'          // 「未归类」投放目标的键（与服务端 note-order.js 的 UNCLASSIFIED_KEY 一致）
     const BOARD_GIST_MAX = 60          // 计划条目主旨 / 卡片摘录的截断长度
 
-    let boardDrag = null               // 正在拖动的卡片：{ noteId }
+    let boardDrag = null               // 正在拖动的笔记：{ noteId, fromKey }（fromKey = 中栏章节 id；从右栏拖出时为 null）
     let boardMarkEl = null             // 当前显示落点指示的元素
     let boardMarkCls = ''
-    let boardColEls = new Map()        // 列键 -> { cb, ids }（当前卡片墙里的列头复选框）
-    let boardRankBusy = null           // 正在让 AI 排序的列键（排序中禁用该列按钮）
-    let boardRankUndo = null           // 最近一次 AI 排序前的状态：{ colKey, order: [...], rank: 旧理由|null }（供「撤销 AI 排序」）
+    let boardColEls = new Map()        // 中栏列头复选框：章节 id -> { cb, ids }
+    let boardRankBusy = null           // 正在让 AI 排序的章节 id（排序中禁用按钮）
+    let boardRankUndo = null           // 最近一次 AI 排序前的状态：{ colKey, order, rank }（供「撤销 AI 排序」）
+    let boardBarHost = null            // 中栏批量操作条的宿主（局部重绘用）
+    let boardPoolEls = null            // 右栏清单的局部重绘入口：{ list, count, colorHost, key, canDrop }
 
     function boardErr(e) {
       return e && e.message ? e.message : String(e)
+    }
+
+    /** 整理视图的局部宿主（切回清单视图时清掉，免得旧引用被误用）。 */
+    function boardResetHosts() {
+      boardColEls = new Map()
+      boardPoolEls = null
+      boardBarHost = null
+      boardDrag = null
+      boardClearMark()
     }
 
     /** 卡片 / 计划条目上的一句话：取正文首句，超长截断。 */
@@ -8943,31 +9033,43 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       return Number.isFinite(page) && page > 0 ? `${base} · p.${page}` : base
     }
 
-    /** 一条笔记落在哪一列：大纲顺序里第一个把它挂进材料的章节；没有就是「未归类」。 */
-    function boardKeyOf(n) {
-      const id = n && n.id
-      if (!id) return BOARD_NONE
-      for (const { node } of flatten(S.data.outline || [])) {
-        if ((node.noteIds || []).includes(id)) return node.id
-      }
-      return BOARD_NONE
-    }
-
+    /** 大纲顺序里的全部章节（带层级）。 */
     function boardColumns() {
-      const cols = flatten(S.data.outline || []).map(({ node, depth }) => ({
+      return flatten(S.data.outline || []).map(({ node, depth }) => ({
         key: node.id,
         title: String(node.title || '').trim() || '未命名章节',
         node,
         depth: depth || 0,
       }))
-      cols.push({ key: BOARD_NONE, title: '未归类', node: null, depth: 0 })
-      return cols
     }
 
     function boardColTitle(key) {
       if (key === BOARD_NONE) return '未归类'
       const hit = findChapter(S.data.outline || [], key)
       return hit ? (String(hit.node.title || '').trim() || '未命名章节') : '未归类'
+    }
+
+    /** 某一章挂着的笔记 id（按章节材料原样）。 */
+    function boardChapterNoteIds(key) {
+      const hit = findChapter(S.data.outline || [], key)
+      return hit ? (hit.node.noteIds || []) : []
+    }
+
+    /** 整理页当前选中的章节：整理页选过的 → 写作页当前章节 → 第一章；没有大纲时为 null。 */
+    function orgChapterId() {
+      const cols = boardColumns()
+      if (!cols.length) return null
+      if (S.ui.boardChapterId && cols.some(c => c.key === S.ui.boardChapterId)) return S.ui.boardChapterId
+      if (S.ui.selectedChapterId && cols.some(c => c.key === S.ui.selectedChapterId)) return S.ui.selectedChapterId
+      return cols[0].key
+    }
+
+    /** 左栏选章节：只改整理页自己的选中项，不动写作页的当前章节。 */
+    function boardSelectChapter(key) {
+      if (!key || key === BOARD_NONE || S.ui.boardChapterId === key) return
+      S.ui.boardChapterId = key
+      saveUiPrefs()
+      if (libListRefresh) libListRefresh()
     }
 
     /* —— 顺序：project.noteOrder 里显式排过的在前，没排过的按当前清单顺序跟在后面 —— */
@@ -8986,17 +9088,16 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       return [...list].sort((a, b) => (rank.has(a.id) ? rank.get(a.id) : 1e9) - (rank.has(b.id) ? rank.get(b.id) : 1e9))
     }
 
-    /** 某一列里当前可见（已筛选）的笔记，按列顺序。 */
-    function boardColumnNotes(list, key) {
-      return boardSortByOrder(list.filter(n => boardKeyOf(n) === key), key)
-    }
-
-    /** 某一列里全部笔记（不受筛选影响），按列顺序。写顺序时用它，隐藏的笔记不会被丢掉。 */
+    /** 中栏：这一章当前挂着的全部笔记，按本章顺序（不受右栏筛选 / 排序影响）。 */
     function boardColumnAll(key) {
-      return boardSortByOrder(sortedNotes(S.data.notes).filter(n => boardKeyOf(n) === key), key)
+      const ids = boardChapterNoteIds(key)
+      if (!ids.length) return []
+      const byId = new Map(S.data.notes.map(n => [n.id, n]))
+      // 没显式排过的按章节材料顺序（noteIds = 挂接先后，新挂的自然落在最后），不跟着右栏排序变
+      return boardSortByOrder(ids.map(id => byId.get(id)).filter(Boolean), key)
     }
 
-    /** 整张卡片墙的顺序（每列都覆盖）。服务端是整体替换，所以每次都发全量。 */
+    /** 全部章节的顺序（服务端是整体替换，所以每次都发全量；隐藏的笔记不会被丢掉）。 */
     function boardFullOrder() {
       const out = {}
       for (const col of boardColumns()) {
@@ -9013,29 +9114,45 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
     }
 
     /**
-     * 改挂章节：从来源章的材料里移除、加入目标章的材料；拖到「未归类」= 解除全部章节关联。
-     * 只改大纲（章节材料），随自动保存落盘；返回这次是否真的改了。其它章节的关联不动。
+     * 挂接 / 改挂：把 noteId 挂到 toKey 这一章；fromKey 是章节时同时从那一章移走（改挂），
+     * fromKey 为空（从右栏拖来）时保留它在其它章节的关联。只改大纲（章节材料），随自动保存落盘。
      */
     function boardAttachNote(noteId, fromKey, toKey) {
       let changed = false
-      if (toKey === BOARD_NONE) {
-        for (const { node } of flatten(S.data.outline || [])) {
-          const ids = node.noteIds || []
-          if (ids.includes(noteId)) { node.noteIds = ids.filter(x => x !== noteId); changed = true }
-        }
-      } else {
-        const target = findChapter(S.data.outline || [], toKey)
-        if (!target) throw new Error('目标章节已不存在')
-        const ids = target.node.noteIds || []
-        if (!ids.includes(noteId)) { target.node.noteIds = [...ids, noteId]; changed = true }
-        if (fromKey && fromKey !== BOARD_NONE && fromKey !== toKey) {
-          const from = findChapter(S.data.outline || [], fromKey)
-          const fids = (from && from.node.noteIds) || []
-          if (fids.includes(noteId)) { from.node.noteIds = fids.filter(x => x !== noteId); changed = true }
-        }
+      const target = findChapter(S.data.outline || [], toKey)
+      if (!target) throw new Error('目标章节已不存在')
+      const ids = target.node.noteIds || []
+      if (!ids.includes(noteId)) { target.node.noteIds = [...ids, noteId]; changed = true }
+      if (fromKey && fromKey !== toKey) {
+        const from = findChapter(S.data.outline || [], fromKey)
+        const fids = (from && from.node.noteIds) || []
+        if (fids.includes(noteId)) { from.node.noteIds = fids.filter(x => x !== noteId); changed = true }
       }
       if (changed) scheduleSave()
       return changed
+    }
+
+    /** 解除全部章节关联（拖到「未归类」）。 */
+    function boardDetachAll(noteId) {
+      let changed = false
+      for (const { node } of flatten(S.data.outline || [])) {
+        const ids = node.noteIds || []
+        if (ids.includes(noteId)) { node.noteIds = ids.filter(x => x !== noteId); changed = true }
+      }
+      if (changed) scheduleSave()
+      return changed
+    }
+
+    /** 整理页里的「挂到本章 / 移出本章」开关（右栏行尾的 ＋ / ✓，也是键盘可达路径）。 */
+    function boardToggleChapter(noteId, key) {
+      const hit = findChapter(S.data.outline || [], key)
+      if (!hit) return
+      const ids = hit.node.noteIds || []
+      const had = ids.includes(noteId)
+      hit.node.noteIds = had ? ids.filter(x => x !== noteId) : [...ids, noteId]
+      scheduleSave()
+      refreshChapterView()
+      toast(had ? `已从「${boardColTitle(key)}」的材料里移出` : `已挂到「${boardColTitle(key)}」的材料（不写入正文）`)
     }
 
     /* —— 落点指示 —— */
@@ -9058,7 +9175,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       if (el) { try { el.focus({ preventScroll: true }) } catch { /* ignore */ } }
     }
 
-    /** 列头复选框跟随列内勾选情况（全选 / 部分 / 未选）。 */
+    /** 中栏列头复选框跟随本章勾选情况（全选 / 部分 / 未选）。 */
     function boardSyncColCb(key) {
       const g = boardColEls.get(key)
       if (!g) return
@@ -9070,34 +9187,41 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
     /* —— 移动：拖放 / ↑↓ / 「移到…」共用 —— */
 
     /**
-     * 把一条笔记放到某列的某个位置。targetId 为空 = 放到该列末尾；where = 'before' | 'after'。
-     * 跨列时先改挂章节再写顺序（改完后它自然不在原列的顺序里）。
+     * 把一条笔记放到某一章的某个位置。targetId 为空 = 放到这一章末尾；where = 'before' | 'after'。
+     * fromKey 省略 / 为空 = 从右栏拖来（只挂接，不动其它章节）；fromKey 是章节 = 从那一章改挂过来。
+     * toKey 为「未归类」= 解除全部章节关联（不写顺序）。
      */
-    async function boardDrop(noteId, toKey, targetId, where) {
+    async function boardDrop(noteId, toKey, targetId, where, fromKey) {
       const n = S.data.notes.find(x => x.id === noteId)
       if (!n) return
-      const fromKey = boardKeyOf(n)
-      // 拖回自己身上不算数；拖到本列空白处 = 移到本列末尾
+      const src = fromKey && fromKey !== BOARD_NONE ? fromKey : null
+      // 拖回自己身上不算数
       if (targetId && targetId === noteId) return
+
+      if (toKey === BOARD_NONE) {
+        if (boardDetachAll(noteId)) {
+          toast('已解除全部章节关联（未归类）')
+          refreshChapterView()
+        }
+        boardRefocus(noteId)
+        return
+      }
+      if (!findChapter(S.data.outline || [], toKey)) return
+      // 从中栏拖到它自己那一章的大纲行：没有落点可言，什么都不做
+      if (src === toKey && !targetId) return
+
+      const elsewhere = usageOf('note', noteId).filter(x => x.node.id !== toKey).length
       let moved = false
-      let landed = toKey
       try {
-        if (fromKey !== toKey) {
-          boardAttachNote(noteId, fromKey, toKey)
-          const after = S.data.notes.find(x => x.id === noteId)
-          landed = after ? boardKeyOf(after) : toKey
-          moved = true
-        }
+        moved = boardAttachNote(noteId, src, toKey)
         const next = boardFullOrder()
-        const ids = (next[landed] || []).filter(id => id !== noteId)
-        const at = targetId && landed === toKey ? ids.indexOf(targetId) : -1
+        const ids = (next[toKey] || []).filter(id => id !== noteId)
+        const at = targetId ? ids.indexOf(targetId) : -1
         ids.splice(at < 0 ? ids.length : where === 'before' ? at : at + 1, 0, noteId)
-        next[landed] = ids
+        next[toKey] = ids
         await boardSaveOrder(next)
-        if (moved) {
-          if (landed === toKey) toast(toKey === BOARD_NONE ? '已解除章节关联（未归类）' : `已挂到「${boardColTitle(toKey)}」`)
-          else toast(`已挂到「${boardColTitle(toKey)}」，但它还挂在「${boardColTitle(landed)}」，卡片显示在后者`)
-        }
+        if (src && src !== toKey) toast(`已从「${boardColTitle(src)}」改挂到「${boardColTitle(toKey)}」`)
+        else if (moved) toast(`已挂到「${boardColTitle(toKey)}」${elsewhere ? `（它在其它 ${elsewhere} 章的关联保留）` : ''}`)
       } catch (e) {
         toast(moved ? '已改挂章节，但顺序没保存成功：' + boardErr(e) : '移动失败：' + boardErr(e), 'err')
       }
@@ -9106,7 +9230,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       boardRefocus(noteId)
     }
 
-    /** 列内上移 / 下移一格：相邻的那张按「当前可见顺序」算，筛选时也符合直觉。 */
+    /** 中栏上移 / 下移一格：相邻的那张按「当前可见顺序」算。 */
     async function boardMove(noteId, key, dir, visibleIds) {
       const full = boardColumnAll(key).map(x => x.id)
       const vis = visibleIds && visibleIds.length ? visibleIds : full
@@ -9129,20 +9253,27 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       boardRefocus(noteId)
     }
 
-    /** 「移到…」：不靠拖拽也能换列（键盘可达）。 */
-    function openBoardMoveMenu(anchor, n) {
-      const cur = boardKeyOf(n)
+    /** 「移到…」：不靠拖拽也能换章节（键盘可达）。curKey = 它现在所在的章节（从右栏打开时为空）。 */
+    function openBoardMoveMenu(anchor, n, curKey) {
+      const cur = curKey && curKey !== BOARD_NONE ? curKey : null
       const items = boardColumns().map(col => ({
-        label: col.key === BOARD_NONE ? '未归类（解除全部章节关联）' : '　'.repeat(Math.max(0, col.depth || 0)) + col.title,
-        icon: col.key === BOARD_NONE ? 'note' : 'link',
+        label: '　'.repeat(Math.max(0, col.depth || 0)) + col.title,
+        icon: 'link',
         checked: col.key === cur,
         disabled: col.key === cur,
-        onClick: () => boardDrop(n.id, col.key, null, 'after'),
+        onClick: () => boardDrop(n.id, col.key, null, 'after', cur),
       }))
+      items.push({ divider: true })
+      items.push({
+        label: '未归类（解除全部章节关联）',
+        icon: 'note',
+        disabled: !usageOf('note', n.id).length,
+        onClick: () => boardDrop(n.id, BOARD_NONE, null, 'after', cur),
+      })
       openMenu(anchor, items, 'right')
     }
 
-    /** 列头 ⋯ → 打开这一章（回到写作模式并选中）。 */
+    /** 中栏 ⋯ → 打开这一章（回到写作模式并选中）。 */
     function boardOpenChapter(node) {
       if (!node) return
       expandAncestors(node.id)
@@ -9152,7 +9283,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       refreshChapterView()
     }
 
-    /** 列头 ⋯ → 重命名章节（就地改大纲里的标题，随自动保存落盘）。 */
+    /** 中栏 ⋯ → 重命名章节（就地改大纲里的标题，随自动保存落盘）。 */
     async function boardRenameChapter(node) {
       if (!node) return
       const name = await promptDialog({ title: '重命名章节', label: '章节标题', defaultValue: node.title || '', multiline: false, confirmText: '保存' })
@@ -9163,6 +9294,15 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       scheduleSave()
       refreshChapterView()
       toast(`已改名为「${clean}」`)
+    }
+
+    /** 「去编辑大纲」：回到写作模式并确保大纲栏打开。 */
+    function orgGoEditOutline() {
+      if (S.ui.focusMode) S.ui.focusMode = false
+      S.ui.leftOpen = true
+      panePrefs.left = true
+      setMode('write')
+      toast('在大纲栏点「章节 ▾」可以添加章节、导入大纲或让 AI 建议大纲')
     }
 
     /* —— AI 相关性排序（只排序并解释，不改章节关联、不改内容） —— */
@@ -9193,7 +9333,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       const title = boardColTitle(colKey)
       confirmDialog({
         title: 'AI 相关性排序',
-        message: `让 AI 按章节「${title}」的写作要求、计划条目和项目大纲，给挂在这一章的 ${count} 条笔记排一个相关性顺序，并给每条一句理由。\n\n只调整这一列里的顺序和解释：不会改章节关联、不会改笔记内容、不会删笔记。排完仍可拖动调整，也可以点「撤销 AI 排序」恢复原来的顺序与理由。`,
+        message: `让 AI 按章节「${title}」的写作要求、计划条目和项目大纲，给挂在这一章的 ${count} 条笔记排一个相关性顺序，并给每条一句理由。\n\n只调整这一章资料板里的顺序和解释：不会改章节关联、不会改笔记内容、不会删笔记。排完仍可拖动调整，也可以点「撤销 AI 排序」恢复原来的顺序与理由。`,
         confirmText: '开始排序',
       }).then(ok => { if (ok) boardRankColumn(colKey) })
     }
@@ -9229,7 +9369,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       const pid = S.data.project.id
       boardRankBusy = colKey
       try {
-        // 只恢复这一列：排序期间新拖进这一列的笔记接在旧顺序后面；其他列不动
+        // 只恢复这一章：排序期间新挂进这一章的笔记接在旧顺序后面；其它章节不动
         const curIds = boardColumnAll(colKey).map(n => n.id)
         const restored = [...order.filter(id => curIds.includes(id)), ...curIds.filter(id => !order.includes(id))]
         const nextOrder = { ...boardFullOrder(), [colKey]: restored }
@@ -9247,7 +9387,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       }
     }
 
-    /* —— 卡片 —— */
+    /* —— 卡片（中栏） —— */
 
     function boardCard(n, colKey, siblingIds) {
       const selected = S.transient.noteSel.has(n.id)
@@ -9270,7 +9410,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         ),
         h('div', { class: 'wd-bcard-x', title: '点击阅读 / 编辑', onClick: () => openLibDetail('note', n.id) }, noteGist(n, 90) || '（空笔记）'),
         (() => {
-          const why = colKey === BOARD_NONE ? '' : boardRankReason(colKey, n.id)
+          const why = boardRankReason(colKey, n.id)
           return why ? h('div', { class: 'wd-bcard-why', title: 'AI 排序理由：' + why }, ic('spark', 10), h('span', { class: 'wd-bcard-why-t' }, why)) : null
         })(),
         h('div', { class: 'wd-bcard-meta' },
@@ -9282,7 +9422,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         h('div', { class: 'wd-bcard-acts' },
           h('button', { class: 'wd-iconbtn', type: 'button', title: '上移', 'aria-label': '上移', disabled: first, onClick: () => boardMove(n.id, colKey, -1, siblingIds) }, ic('up', 12)),
           h('button', { class: 'wd-iconbtn', type: 'button', title: '下移', 'aria-label': '下移', disabled: last, onClick: () => boardMove(n.id, colKey, 1, siblingIds) }, ic('down', 12)),
-          h('button', { class: 'wd-iconbtn', type: 'button', title: '移到…', 'aria-label': '移到其他章节', onClick: e => openBoardMoveMenu(e.currentTarget, n) }, ic('more', 12)),
+          h('button', { class: 'wd-iconbtn', type: 'button', title: '移到…', 'aria-label': '移到其他章节', onClick: e => openBoardMoveMenu(e.currentTarget, n, colKey) }, ic('more', 12)),
         ),
       )
       noteRowEls.set(n.id, { cb, row: card })
@@ -9300,7 +9440,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       }, true)
       card.addEventListener('dragstart', e => {
         if (noDrag) { e.preventDefault(); noDrag = false; return }
-        boardDrag = { noteId: n.id }
+        boardDrag = { noteId: n.id, fromKey: colKey }
         card.classList.add('dragging')
         try {
           e.dataTransfer.effectAllowed = 'move'
@@ -9327,9 +9467,10 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         const r = card.getBoundingClientRect()
         const before = e.clientY < r.top + r.height / 2
         const dragged = boardDrag.noteId
+        const fromKey = boardDrag.fromKey
         boardDrag = null
         boardClearMark()
-        boardDrop(dragged, colKey, n.id, before ? 'before' : 'after')
+        boardDrop(dragged, colKey, n.id, before ? 'before' : 'after', fromKey)
       })
       card.addEventListener('keydown', e => {
         if (e.target !== card) return
@@ -9340,10 +9481,31 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       return card
     }
 
-    /* —— 卡片墙 —— */
+    /* —— 左栏：大纲（选择器 + 投放目标） —— */
 
-    /** 末尾的「新建章节」：点一下变成输入框，回车创建（列就是章节，所以直接在大纲末尾加一章）。 */
-    function boardAddCol() {
+    /** 把一个元素变成投放目标：拖到它上面 = boardDrop 到 key。 */
+    function boardDropTarget(el, key) {
+      el.addEventListener('dragover', e => {
+        if (!boardDrag) return
+        e.preventDefault()
+        boardSetMark(el, 'drop-into')
+      })
+      el.addEventListener('dragleave', e => {
+        if (boardMarkEl === el && !(e.relatedTarget && el.contains(e.relatedTarget))) boardClearMark()
+      })
+      el.addEventListener('drop', e => {
+        if (!boardDrag) return
+        e.preventDefault()
+        const dragged = boardDrag.noteId
+        const fromKey = boardDrag.fromKey
+        boardDrag = null
+        boardClearMark()
+        boardDrop(dragged, key, null, 'after', fromKey)
+      })
+    }
+
+    /** 左栏底部的「新建章节」：点一下变成输入框，回车创建（直接在大纲末尾加一章，并选中它）。 */
+    function boardAddChapter() {
       const input = h('input', { class: 'wd-input wd-input-sm', placeholder: '章节标题，回车创建', 'data-focus-key': 'board-new-chapter' })
       let done = false
       const finish = ok => {
@@ -9355,10 +9517,11 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
           try {
             const node = newChapter(name)
             S.data.outline.push(node)
-            S.ui.selectedChapterId = node.id
+            S.ui.boardChapterId = node.id
             S.ui.collapsed[node.id] = false
             S.transient.preview = null
             scheduleSave()
+            saveUiPrefs()
             toast(`已新建章节「${name}」`)
           } catch (e) {
             toast('新建章节失败：' + boardErr(e), 'err')
@@ -9376,126 +9539,326 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       return el
     }
 
-    function buildNoteBoard(list) {
-      boardColEls = new Map()
-      boardDrag = null
-      boardClearMark()
-      if (!S.data.notes.length) {
-        return h('div', { class: 'wd-empty' }, '还没有笔记。\n可以新建 Markdown 笔记，或点「挑选批注…」从 Zotero 只导入有用的那几条。')
-      }
-      if (!list.length) return h('div', { class: 'wd-empty' }, '没有匹配的笔记。')
-      let notes = list
-      if (S.ui.boardHideUsed) notes = list.filter(n => !usageOf('note', n.id).length)
-      const wrap = h('div', { class: 'wd-board' })
-      for (const col of boardColumns()) {
-        const colNotes = boardColumnNotes(notes, col.key)
-        const ids = colNotes.map(n => n.id)
-        const cb = h('input', { type: 'checkbox', checked: ids.length > 0 && ids.every(id => S.transient.noteSel.has(id)), title: '全选本列' })
-        cb.indeterminate = ids.some(id => S.transient.noteSel.has(id)) && !cb.checked
-        cb.addEventListener('change', () => {
-          cb.indeterminate = false
-          for (const id of ids) {
-            if (cb.checked) S.transient.noteSel.add(id); else S.transient.noteSel.delete(id)
-            const el = noteRowEls.get(id)
-            if (el) { el.cb.checked = cb.checked; el.row.classList.toggle('selected', cb.checked) }
-          }
-          if (libBarRefresh) libBarRefresh()
-        })
-        boardColEls.set(col.key, { cb, ids })
-        const colEl = h('section', { class: 'wd-board-col' + (col.node ? '' : ' none'), dataset: { colKey: col.key }, 'aria-label': `章节列：${col.title}` },
-          h('header', { class: 'wd-board-head' },
-            cb,
-            h('span', { class: 'wd-board-title', title: col.title, style: col.depth ? { paddingLeft: `${Math.min(col.depth, 4) * 10}px` } : null }, col.title),
-            h('span', { class: 'wd-mat-count' }, String(colNotes.length)),
-            h('span', { class: 'grow' }),
-            col.node ? (() => {
-              const busy = boardRankBusy === col.key
-              const ranked = boardRankOf(col.key)
-              const hasModel = !!(S.ui.model && S.ui.model.provider && S.ui.model.model)
-              const ttl = busy ? 'AI 正在排序…'
-                : colNotes.length < 2 ? '这一列至少要有 2 条笔记才能用 AI 排序'
-                : !hasModel ? 'AI 排序：请先在右上角选择一个模型'
-                : ranked ? `AI 已排序${boardRankWhen(ranked.at) ? `（${boardRankWhen(ranked.at)}）` : ''} · 点击重新按相关性排序（只排序并给理由，不改章节关联）`
-                : 'AI 排序：按本章的写作要求、计划条目和大纲排相关性顺序并给理由（只排序，不改章节关联）'
-              return h('button', {
-                class: 'wd-iconbtn wd-board-ai' + (ranked ? ' is-on' : ''),
-                type: 'button',
-                title: ttl,
-                'aria-label': 'AI 相关性排序',
-                'aria-pressed': ranked ? 'true' : 'false',
-                disabled: busy || colNotes.length < 2,
-                onClick: () => openBoardRankConfirm(col.key, colNotes.length),
-              }, ic('spark', 13))
-            })() : null,
-            col.node ? h('button', {
-              class: 'wd-iconbtn',
-              type: 'button',
-              title: '把这一列的笔记按当前顺序生成计划条目…',
-              'aria-label': '生成计划条目',
-              disabled: !colNotes.length,
-              onClick: () => openPlanFromColumnModal(col.key, ids),
-            }, ic('rows', 13)) : null,
-            col.node ? h('button', {
-              class: 'wd-iconbtn',
-              type: 'button',
-              title: '章节操作',
-              'aria-label': '章节操作',
-              onClick: e => openMenu(e.currentTarget, [
-                { label: '打开这一章', icon: 'pen', onClick: () => boardOpenChapter(col.node) },
-                { label: '重命名…', icon: 'note', onClick: () => boardRenameChapter(col.node) },
-              ], 'right'),
-            }, ic('more', 13)) : null,
-          ),
-          h('div', { class: 'wd-board-cards' }, colNotes.map(n => boardCard(n, col.key, ids))),
-          colNotes.length ? null : h('div', { class: 'wd-board-empty' }, col.node ? '把笔记拖到这里（挂到这一章）' : '没有未归类的笔记'),
+    function boardOutlineCol() {
+      const cols = boardColumns()
+      const sel = orgChapterId()
+      const list = h('div', { class: 'wd-org-chapters wd-scroll', 'data-scroll-key': 'org-outline' })
+      for (const col of cols) {
+        const count = boardColumnAll(col.key).length
+        const row = h('button', {
+          class: 'wd-org-ch' + (col.key === sel ? ' on' : ''),
+          type: 'button',
+          dataset: { chapterId: col.key },
+          style: col.depth ? { paddingLeft: `${10 + Math.min(col.depth, 4) * 12}px` } : null,
+          title: `${col.title}：${count} 条笔记。点一下看这一章；把笔记拖到这里 = 挂到这一章（从中栏拖来 = 从当前章改挂）`,
+          'aria-current': col.key === sel ? 'true' : null,
+          onClick: () => boardSelectChapter(col.key),
+        },
+          h('span', { class: 'wd-org-ch-t' }, col.title),
+          h('span', { class: 'wd-mat-count' }, String(count)),
         )
-        // 拖到列的空白处 = 挂到这一列（卡片之间的落点由卡片自己处理）
-        colEl.addEventListener('dragover', e => {
-          if (!boardDrag) return
-          e.preventDefault()
-          boardSetMark(colEl, 'drop-into')
-        })
-        colEl.addEventListener('drop', e => {
-          if (!boardDrag) return
-          e.preventDefault()
-          const dragged = boardDrag.noteId
-          boardDrag = null
-          boardClearMark()
-          boardDrop(dragged, col.key, null, 'after')
-        })
-        wrap.appendChild(colEl)
+        boardDropTarget(row, col.key)
+        list.appendChild(row)
+      }
+      if (cols.length) {
+        // 「未归类」：投放目标（解除全部章节关联）；点一下 = 右栏只看未归类
+        const noneCount = S.data.notes.filter(n => !usageOf('note', n.id).length).length
+        const noneRow = h('button', {
+          class: 'wd-org-ch none' + (S.ui.boardHideUsed ? ' on' : ''),
+          type: 'button',
+          dataset: { chapterId: BOARD_NONE },
+          title: '把笔记拖到这里 = 解除全部章节关联；点一下 = 右栏只看未归类',
+          onClick: () => {
+            S.ui.boardHideUsed = !S.ui.boardHideUsed
+            saveUiPrefs()
+            if (libListRefresh) libListRefresh()
+          },
+        },
+          h('span', { class: 'wd-org-ch-t' }, '未归类'),
+          h('span', { class: 'wd-mat-count' }, String(noneCount)),
+        )
+        boardDropTarget(noneRow, BOARD_NONE)
+        list.appendChild(noneRow)
       }
       const addBtn = h('button', {
         class: 'wd-board-addcol',
         type: 'button',
-        title: '在大纲末尾新建一章（列就是章节）',
-        onClick: () => { try { addBtn.replaceWith(boardAddCol()) } catch { addChapter(null) } },
+        title: '在大纲末尾新建一章',
+        onClick: () => { try { addBtn.replaceWith(boardAddChapter()) } catch { addChapter(null) } },
       }, ic('plus', 13), '新建章节')
-      wrap.appendChild(addBtn)
+      return h('aside', { class: 'wd-org-outline', 'aria-label': '大纲' },
+        h('header', { class: 'wd-org-head' },
+          h('span', { class: 'wd-org-head-t' }, '大纲'),
+          h('span', { class: 'wd-mat-count' }, `${cols.length} 章`),
+          h('span', { class: 'grow' }),
+        ),
+        list,
+        cols.length ? null : h('div', { class: 'wd-org-empty' }, '还没有章节。'),
+        cols.length ? h('div', { class: 'wd-org-foot' }, addBtn) : null,
+      )
+    }
+
+    /* —— 中栏：选中章节的资料板 —— */
+
+    function boardGate() {
+      return h('section', { class: 'wd-org-board gate', 'aria-label': '资料板' },
+        h('div', { class: 'wd-org-gate' },
+          h('div', { class: 'wd-org-gate-t' }, '先在大纲里搭出章节，再把资料挂进来'),
+          h('div', { class: 'wd-org-gate-s' }, '整理页按章节收资料：左栏选章节，中栏是这一章的资料板，右栏是全部资料。现在还没有章节，右栏可以先浏览。'),
+          h('button', { class: 'wd-btn wd-btn-primary', type: 'button', onClick: orgGoEditOutline }, ic('pen', 13), '去编辑大纲'),
+        ))
+    }
+
+    function boardMiddleCol() {
+      const key = orgChapterId()
+      const hit = key ? findChapter(S.data.outline || [], key) : null
+      if (!hit) return boardGate()
+      const notes = boardColumnAll(key)
+      const ids = notes.map(n => n.id)
+      const title = boardColTitle(key)
+      const cb = h('input', { type: 'checkbox', checked: ids.length > 0 && ids.every(id => S.transient.noteSel.has(id)), title: '全选本章' })
+      cb.indeterminate = ids.some(id => S.transient.noteSel.has(id)) && !cb.checked
+      cb.addEventListener('change', () => {
+        cb.indeterminate = false
+        for (const id of ids) {
+          if (cb.checked) S.transient.noteSel.add(id); else S.transient.noteSel.delete(id)
+          const el = noteRowEls.get(id)
+          if (el) { el.cb.checked = cb.checked; el.row.classList.toggle('selected', cb.checked) }
+        }
+        if (libBarRefresh) libBarRefresh()
+      })
+      boardColEls = new Map([[key, { cb, ids }]])
+      const busy = boardRankBusy === key
+      const ranked = boardRankOf(key)
+      const hasModel = !!(S.ui.model && S.ui.model.provider && S.ui.model.model)
+      const ttl = busy ? 'AI 正在排序…'
+        : ids.length < 2 ? '这一章至少要挂 2 条笔记才能用 AI 排序'
+          : !hasModel ? 'AI 排序：请先在右上角选择一个模型'
+            : ranked ? `AI 已排序${boardRankWhen(ranked.at) ? `（${boardRankWhen(ranked.at)}）` : ''} · 点击重新按相关性排序（只排序并给理由，不改章节关联）`
+              : 'AI 排序：按本章的写作要求、计划条目和大纲排相关性顺序并给理由（只排序，不改章节关联）'
+      boardBarHost = h('div', { class: 'wd-batch-host' })
+      const el = h('section', { class: 'wd-org-board', dataset: { chapterId: key }, 'aria-label': `本章资料板：${title}` },
+        h('header', { class: 'wd-board-head' },
+          cb,
+          h('span', { class: 'wd-board-title', title }, title),
+          h('span', { class: 'wd-mat-count' }, String(ids.length)),
+          h('span', { class: 'grow' }),
+          h('button', {
+            class: 'wd-iconbtn wd-board-ai' + (ranked ? ' is-on' : ''),
+            type: 'button',
+            title: ttl,
+            'aria-label': 'AI 相关性排序',
+            'aria-pressed': ranked ? 'true' : 'false',
+            disabled: busy || ids.length < 2,
+            onClick: () => openBoardRankConfirm(key, ids.length),
+          }, ic('spark', 13)),
+          h('button', {
+            class: 'wd-iconbtn',
+            type: 'button',
+            title: '把本章的笔记按当前顺序生成计划条目…',
+            'aria-label': '生成计划条目',
+            disabled: !ids.length,
+            onClick: () => openPlanFromColumnModal(key, ids),
+          }, ic('rows', 13)),
+          h('button', {
+            class: 'wd-iconbtn',
+            type: 'button',
+            title: '章节操作',
+            'aria-label': '章节操作',
+            onClick: e => openMenu(e.currentTarget, [
+              { label: '打开这一章', icon: 'pen', onClick: () => boardOpenChapter(hit.node) },
+              { label: '重命名…', icon: 'note', onClick: () => boardRenameChapter(hit.node) },
+            ], 'right'),
+          }, ic('more', 13)),
+        ),
+        h('div', { class: 'wd-org-bar' },
+          h('span', { class: 'wd-faint' }, '本章挂着的全部笔记。拖动卡片调序（Alt+↑/↓ 也可以）；✦ 按本章排相关性；▤ 按当前顺序生成计划条目。'),
+          boardRankUndo && boardRankOf(boardRankUndo.colKey)
+            ? h('button', { class: 'wd-linkbtn', title: '恢复 AI 排序前的本章顺序与理由', onClick: () => boardUndoRank() }, `撤销 AI 排序（${boardColTitle(boardRankUndo.colKey)}）`)
+            : null,
+        ),
+        boardBarHost,
+        h('div', { class: 'wd-board-cards wd-scroll', 'data-scroll-key': 'org-board' }, notes.map(n => boardCard(n, key, ids))),
+        notes.length ? null : h('div', { class: 'wd-board-empty' }, '把右栏的笔记拖到这里（挂到这一章）；也可以点右栏笔记右侧的 ＋'),
+      )
+      // 拖到资料板的空白处 = 挂到这一章末尾（卡片之间的落点由卡片自己处理）
+      el.addEventListener('dragover', e => {
+        if (!boardDrag) return
+        e.preventDefault()
+        boardSetMark(el, 'drop-into')
+      })
+      el.addEventListener('drop', e => {
+        if (!boardDrag) return
+        e.preventDefault()
+        const dragged = boardDrag.noteId
+        const fromKey = boardDrag.fromKey
+        boardDrag = null
+        boardClearMark()
+        boardDrop(dragged, key, null, 'after', fromKey)
+      })
+      return el
+    }
+
+    function boardPaintBar() {
+      if (!boardBarHost) return
+      boardBarHost.innerHTML = ''
+      const bar = buildBatchBar('note', () => { if (libListRefresh) libListRefresh() })
+      if (bar) boardBarHost.appendChild(bar)
+    }
+
+    /* —— 右栏：全部资料清单（或正在阅读 / 编辑的那一条） —— */
+
+    function boardPoolNotes() {
+      const q = S.ui.noteFilter.trim().toLowerCase()
+      const list = sortedNotes(S.data.notes.filter(n => notePassesFilter(n, q)))
+      return S.ui.boardHideUsed ? list.filter(n => !usageOf('note', n.id).length) : list
+    }
+
+    function boardPoolItems(list, key, canDrop) {
+      if (!S.data.notes.length) return h('div', { class: 'wd-empty' }, '还没有笔记。\n可以新建 Markdown 笔记，或点「挑选批注…」从 Zotero 只导入有用的那几条。')
+      if (!list.length) return h('div', { class: 'wd-empty' }, S.ui.boardHideUsed ? '没有未归类的笔记。' : '没有匹配的笔记。')
+      return list.map(n => boardPoolRow(n, key, canDrop))
+    }
+
+    /** 右栏的一行：可拖到中栏（= 挂到本章），行尾 ＋ / ✓ 是键盘可达的同一动作。 */
+    function boardPoolRow(n, key, canDrop) {
+      const color = noteColorOf(n)
+      const inChapter = !!key && boardChapterNoteIds(key).includes(n.id)
+      const others = usageOf('note', n.id).filter(x => x.node.id !== key)
+      const row = h('div', {
+        class: 'wd-org-row' + (isActiveLibDetail('note', n.id) ? ' active' : '') + (inChapter ? ' in-chapter' : ''),
+        draggable: canDrop ? 'true' : null,
+        dataset: { noteId: n.id },
+        title: canDrop ? `拖到中间的资料板 = 挂到「${boardColTitle(key)}」` : null,
+      },
+        h('div', { class: 'wd-li-main', onClick: () => openLibDetail('note', n.id) },
+          h('div', { class: 't' }, n.title || '未命名笔记'),
+          h('div', { class: 's' },
+            color ? colorSwatch(color, 9) : null,
+            n.kind === 'zotero-annotation' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 批注')
+              : n.kind === 'zotero-note' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 笔记')
+                : n.kind === 'file-block' ? h('span', { class: 'wd-badge wd-badge-accent', title: (n.source && n.source.fileName) || '' }, '文件段落')
+                  : h('span', { class: 'wd-badge' }, '笔记'),
+            isNoteTruncated(n) ? h('span', { class: 'wd-badge wd-badge-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常') : null,
+            n.edited ? h('span', { class: 'wd-badge wd-badge-warn', title: '你手动修改过，重新导入 Zotero 时会保留你的修改' }, '已修改') : null,
+            inChapter ? h('span', { class: 'wd-badge wd-badge-ok', title: `已经挂在「${boardColTitle(key)}」` }, '在本章') : null,
+            others.length ? h('span', { class: 'wd-badge', title: '已挂在：' + others.map(x => x.node.title || '未命名章节').join('、') }, `已用于 ${others.length} 章`) : null,
+            (n.tags || []).slice(0, 2).map(t => h('span', null, '#' + t)),
+            h('span', null, fmtTime(n.updatedAt)),
+          ),
+          h('div', { class: 'x' }, notePlainText(noteText(n)).slice(0, 90)),
+        ),
+        key ? h('button', {
+          class: 'wd-iconbtn wd-li-link' + (inChapter ? ' linked' : ''),
+          type: 'button',
+          title: inChapter ? `已挂在「${boardColTitle(key)}」，点击移出` : `挂到「${boardColTitle(key)}」（不写入正文）`,
+          'aria-label': inChapter ? '从本章材料移出' : '挂到本章材料',
+          onClick: e => { e.stopPropagation(); boardToggleChapter(n.id, key) },
+        }, ic(inChapter ? 'check' : 'plus', 13)) : null,
+      )
+      if (canDrop) {
+        row.addEventListener('dragstart', e => {
+          boardDrag = { noteId: n.id, fromKey: null }
+          row.classList.add('dragging')
+          try {
+            e.dataTransfer.effectAllowed = 'copyMove'
+            e.dataTransfer.setData('text/plain', n.id)
+          } catch { /* ignore */ }
+        })
+        row.addEventListener('dragend', () => {
+          boardDrag = null
+          row.classList.remove('dragging')
+          boardClearMark()
+        })
+      }
+      return row
+    }
+
+    /** 右栏清单的局部重绘（搜索 / 筛选 / 排序 / 颜色只影响右栏，中栏与左栏不动）。 */
+    function boardPaintPool() {
+      const els = boardPoolEls
+      if (!els || !els.list) return
+      const list = boardPoolNotes()
+      const top = els.list.scrollTop
+      els.list.innerHTML = ''
+      els.count.textContent = String(list.length)
+      appendChildren(els.list, [boardPoolItems(list, els.key, els.canDrop)])
+      els.list.scrollTop = top
+      noteColorBar(els.colorHost, boardPaintPool)
+    }
+
+    function boardPoolCol() {
+      if (S.ui.libDetail) {
+        return h('section', { class: 'wd-org-pool detail', 'aria-label': '阅读 / 编辑' }, renderLibDetail({ backLabel: '全部资料' }))
+      }
+      const key = orgChapterId()
+      const canDrop = !!key
+      const search = h('input', { class: 'wd-input', placeholder: '筛选笔记（标题 / 内容 / 标签）…', value: S.ui.noteFilter, 'data-focus-key': 'filter-notes' })
+      const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['zotero-annotation', 'Zotero 批注'], ['file', '文件段落'], ['local', '本地笔记'], ['unused', '未挂到章节']], S.ui.noteKindFilter, '按类型筛选', v => { S.ui.noteKindFilter = v; boardPaintPool() })
+      const sortSel = libSelect([['updated', '最近更新'], ['title', '标题'], ['page', '页码']], S.ui.noteSort, '排序', v => { S.ui.noteSort = v; boardPaintPool() })
+      const colorHost = h('div', { class: 'wd-colorbar-host' })
+      const countEl = h('span', { class: 'wd-mat-count' })
+      const listEl = h('div', { class: 'wd-org-list wd-scroll', 'data-scroll-key': 'org-pool' })
+      boardPoolEls = { list: listEl, count: countEl, colorHost, key, canDrop }
+      search.addEventListener('input', () => { S.ui.noteFilter = search.value; boardPaintPool() })
       const hideUsed = h('input', { type: 'checkbox', checked: S.ui.boardHideUsed, title: '隐藏已经挂到章节的笔记（只看未归类）' })
       hideUsed.addEventListener('change', () => {
         S.ui.boardHideUsed = hideUsed.checked
         saveUiPrefs()
         if (libListRefresh) libListRefresh()
       })
-      return h('div', { class: 'wd-board-wrap' },
-        h('div', { class: 'wd-board-bar' },
-          h('span', { class: 'wd-faint' }, `共 ${notes.length} 条 · 列 = 大纲章节；拖动卡片改挂章节或调序；Alt+↑/↓ 也能调序；列头 ✦ 让 AI 按本章排相关性，列头「生成计划条目」把这一列的笔记按顺序写成计划。`),
-          boardRankUndo && boardRankOf(boardRankUndo.colKey)
-            ? h('button', { class: 'wd-linkbtn', title: '恢复 AI 排序前的列内顺序与理由', onClick: () => boardUndoRank() }, `撤销 AI 排序（${boardColTitle(boardRankUndo.colKey)}）`)
-            : null,
+      const col = h('section', { class: 'wd-org-pool', 'aria-label': '全部资料' },
+        h('header', { class: 'wd-org-head' },
+          h('span', { class: 'wd-org-head-t' }, '全部资料'),
+          countEl,
           h('span', { class: 'grow' }),
           h('label', { class: 'wd-picker-check' }, hideUsed, '只看未归类'),
         ),
-        wrap,
+        h('div', { class: 'wd-left-tools' },
+          search,
+          kindSel,
+          sortSel,
+          h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openLibDetail('note', null) }, ic('plus', 13), '新建'),
+          h('button', {
+            class: 'wd-btn wd-btn-sm wd-btn-primary',
+            title: '按颜色 / 类型 / 关键词挑选要导入的 Zotero 批注',
+            onClick: openZoteroPicker,
+          }, ic('book', 13), '挑选批注…'),
+          h('button', {
+            class: 'wd-iconbtn',
+            title: '更多：同步 Zotero 改动 / 全部导入',
+            'aria-label': '更多操作',
+            onClick: e => openMenu(e.currentTarget, [
+              { label: '同步 Zotero 改动…', icon: 'refresh', hint: '先看后更新', onClick: openZoteroSyncModal },
+              { label: '全部导入 Zotero 批注', icon: 'book', hint: '不挑选', onClick: importZoteroNotes },
+            ], 'left'),
+          }, ic('more', 14)),
+        ),
+        colorHost,
+        listEl,
       )
+      boardPaintPool()
+      return col
+    }
+
+    /* —— 三栏 —— */
+
+    function buildNoteOrganize() {
+      boardResetHosts()
+      const org = h('div', { class: 'wd-org' }, boardOutlineCol(), boardMiddleCol(), boardPoolCol())
+      // 右栏不做批量勾选：选中只来自中栏卡片，「全选当前」不出现
+      noteShownIds = []
+      libListRefresh = () => refreshRegion('lib')
+      libBarRefresh = boardPaintBar
+      boardPaintBar()
+      return org
     }
 
     /* —— 生成计划条目 —— */
 
     /**
-     * 把一列（章节）里的笔记按当前顺序写成这一章的计划条目：每条笔记一条
-     * （主旨 = 笔记首句，材料 = 这条笔记）。列本身就是章节，所以不再新建章节、也不再改章节材料。
+     * 把一章里的笔记按当前顺序写成这一章的计划条目：每条笔记一条
+     * （主旨 = 笔记首句，材料 = 这条笔记）。不新建章节、也不改章节材料。
      */
     function openPlanFromColumnModal(colKey, noteIds) {
       if (!S.data.project) return
@@ -9541,7 +9904,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         title: '生成计划条目',
         width: 560,
         content: h('div', { class: 'wd-promote' },
-          h('div', { class: 'wd-form-hint' }, `把「${col.title}」这一列的 ${notes.length} 条笔记按当前顺序写成计划条目：每条笔记一条（主旨 = 笔记首句，材料 = 这条笔记）。${skipped ? `其中 ${skipped} 条已经在计划里，会跳过。` : ''}`),
+          h('div', { class: 'wd-form-hint' }, `把「${col.title}」这一章的 ${notes.length} 条笔记按当前顺序写成计划条目：每条笔记一条（主旨 = 笔记首句，材料 = 这条笔记）。${skipped ? `其中 ${skipped} 条已经在计划里，会跳过。` : ''}`),
           h('div', { class: 'wd-form-label', style: { marginTop: '8px' } }, `预览（前 ${Math.min(5, fresh.length)} 条）`),
           preview,
           fresh.length > 5 ? h('div', { class: 'wd-faint' }, `… 另有 ${fresh.length - 5} 条`) : null,

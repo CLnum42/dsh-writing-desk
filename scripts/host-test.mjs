@@ -967,10 +967,11 @@ console.log('zotero import unit ok')
     mk('h_m3', 'H3', '同页高亮三', 20),
     mk('h_m4', 'H4', '单条章节的笔记', 21),
   ])
-  // 两列：待排序章节挂 3 条、单条章节挂 1 条（整理视图的列 = 大纲章节）
+  // 三列：待排序章节挂 3 条、单条章节挂 1 条、跨章章节挂 2 条（其中 h_m1 同时挂在待排序章节）
   seed.saveOutline(pid, [...seed.getOutline(pid),
     { id: 'ch_rank_a', title: '待排序章节', requirement: '比较两位译者的处理', targetWords: 0, draft: '', noteIds: ['h_m1', 'h_m2', 'h_m3'], fileIds: [], refKeys: [], storyboard: [{ id: 'sb_r1', role: 'claim', claim: '霍译本更接近原文', evidence: [] }], children: [] },
     { id: 'ch_rank_b', title: '单条章节', requirement: '', targetWords: 0, draft: '', noteIds: ['h_m4'], fileIds: [], refKeys: [], storyboard: [], children: [] },
+    { id: 'ch_rank_c', title: '跨章章节', requirement: '', targetWords: 0, draft: '', noteIds: ['h_m1', 'h_m4'], fileIds: [], refKeys: [], storyboard: [], children: [] },
   ])
   const badCol = await fetch(`${base}/projects/${pid}/notes/rank`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chapterId: 'none', provider: 'mock', model: 'mock-fast' }) })
   if (badCol.status !== 400) throw new Error('未归类列不应能 AI 排序：' + badCol.status)
@@ -985,6 +986,11 @@ console.log('zotero import unit ok')
   if (JSON.stringify(rankRes.project.noteOrder.ch_rank_a) !== JSON.stringify(['h_m3', 'h_m2', 'h_m1'])) throw new Error('noteOrder 未更新：' + JSON.stringify(rankRes.project.noteOrder))
   const rankNote = (await J('GET', `/projects/${pid}/notes/h_m1`)).note
   if (rankNote.content !== '同页高亮一' || 'topics' in rankNote) throw new Error('AI 排序不应改笔记内容')
+  // 跨章章节：取「这一章挂着的全部笔记」，而不是大纲顺序里第一个挂它的章节（h_m1 的第一个章节是 ch_rank_a）
+  const crossRes = await J('POST', `/projects/${pid}/notes/rank`, { chapterId: 'ch_rank_c', provider: 'mock', model: 'mock-fast' })
+  if (!lastLlmPrompt.includes('【本章节】跨章章节') || !lastLlmPrompt.includes('同页高亮一') || !lastLlmPrompt.includes('单条章节的笔记')) throw new Error('跨章章节的排序提示词应带上本章挂着的全部笔记：' + lastLlmPrompt.slice(0, 300))
+  if (JSON.stringify(crossRes.order) !== JSON.stringify(['h_m4', 'h_m1'])) throw new Error('跨章章节的排序结果应按提示词倒序：' + JSON.stringify(crossRes.order))
+  if (JSON.stringify((await J('GET', `/projects/${pid}`)).project.noteOrder.ch_rank_a) !== JSON.stringify(['h_m3', 'h_m2', 'h_m1'])) throw new Error('排另一章不应改动别的章节顺序')
   const undo = await J('PATCH', `/projects/${pid}`, { noteRank: {} })
   if (Object.keys(undo.project.noteRank || {}).length !== 0) throw new Error('撤销应清空 noteRank：' + JSON.stringify(undo.project.noteRank))
   const mergedRes = await J('POST', `/projects/${pid}/notes/merge`, { noteIds: ['h_m1', 'h_m2', 'h_m3', 'h_m4'] })

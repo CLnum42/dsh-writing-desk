@@ -2,14 +2,14 @@
 
 面向学术写作的 DSH 插件：把 Zotero 文献、笔记资料、章节大纲和 AI 初稿放在同一张桌面上。入口在左栏「写作台」。
 
-> **当前状态（2026-12-18）**：写作界面改版 P0–P3 与「笔记采纳与整理」P0–P3（挑选候选池 / 整理卡片墙（列 = 章节）/ 文件来源 / 回源 / Zotero 改动同步 / 退回候选池 / 同页高亮合并 / AI 相关性排序）均已落地；主题层已并入大纲（整理视图的列 = 大纲章节，旧主题名在打开项目时幂等地落成笔记标签）。UI 与交互以 `docs/写作界面改版设计稿.md` 为准（含验收标准、实施记录与已知限制）；`docs/章节为中心改造方案.md` 是已实施的历史设计文档。设计稿里的分期项已全部落地。
+> **当前状态（2026-12-18）**：写作界面改版 P0–P3 与「笔记采纳与整理」P0–P3（挑选候选池 / 整理页（左大纲 · 中本章资料板 · 右全部资料）/ 文件来源 / 回源 / Zotero 改动同步 / 退回候选池 / 同页高亮合并 / AI 相关性排序）均已落地；主题层已并入大纲（旧主题名在打开项目时幂等地落成笔记标签），整理页已从「按章节分列的卡片墙」改为左中右三栏。UI 与交互以 `docs/写作界面改版设计稿.md` 为准（含验收标准、实施记录与已知限制）；`docs/章节为中心改造方案.md` 是已实施的历史设计文档。设计稿里的分期项已全部落地。
 
 ## 功能
 
 - **项目 ↔ Zotero 集合一一对应**：新建项目时自动在 Zotero 根目录「写作项目」下建立同名子集合（可选包含子集合中的文献），也可绑定已有集合；插件只在新建项目时创建集合，不改动 Zotero 中的文献内容。
 - **文献池**：从 Zotero 集合（含子集合）同步条目，随时手动重新同步；文献详情可一键「在 Zotero 中打开」（`zotero://select/library/items/<key>`）。
 - **笔记与候选池**：笔记分两层——**候选池**（Zotero 批注 / 独立笔记、上传的 Word / Markdown / 纯文本切块，只在挑选时现抓现切、不落盘）与**项目笔记**（采纳进来、可挂到章节作材料）。资料库·笔记页可按「按文献 / 按颜色 / 不分组」查看，支持颜色筛选、关键词与「退回候选池」（Zotero / 文件来源笔记移出项目并解除章节关联，以后可重新采纳；本地笔记跳过并说明）。「挑选批注…」面板可按范围 / 颜色 / 类型 / 关键词筛选，整组或单条勾选、右侧预览、已导入默认隐藏；文件来源（资料库·资料里「挑选笔记…」）支持 Word（.docx）批注与段落、Markdown、纯文本，候选带小节路径与「重点 / 加粗 / 引用」标记。应用内新建 Markdown 本地笔记；Zotero 来源的笔记可在 Zotero 中打开（批注带深链定位到页码与批注），本地笔记用系统默认应用打开；文件段落笔记可「回到原文」（只读原文弹窗里黄色高亮这一段并滚到视口）。「更多操作 → 同步 Zotero 改动…」先看后更新：对照 Zotero 现内容分「有改动 / 你手动改过（保留你的版本）/ 在 Zotero 里已找不到 / 一致」，只更新勾选的有改动项，手动改过的永不覆盖、已找不到的不自动删。旧的全量导入保留为菜单项（候选都已导入时置灰）。
-- **整理视图（卡片墙）**：资料库·笔记页「清单｜整理」切换；整理视图**按章节分列**（列 = 大纲章节 + 「未归类」，列顺序 = 章节顺序），跨列拖动 = 把笔记挂到该章材料（`chapter.noteIds`）、拖到「未归类」= 解除全部章节关联，列内拖拽或 Alt+↑/↓ 调序（`project.noteOrder` 落盘），列头可全选 / 「生成计划条目」（按列内顺序给这一章追加计划条目，不新建章节、不改章节材料）/ 章节操作，末尾可「新建章节」；列头 ✦ 可让 AI 按**本章的写作要求、计划条目和大纲**给这一列排相关性顺序并给每条一句理由（只排序不改章节关联，可拖动微调、可「撤销 AI 排序」，理由存 `project.noteRank`）；批操作条「合并同页」把同一文献同一页的多条 Zotero 高亮批注合成一条（保留最早的那条，其余进回收站，章节材料与计划条目里的引用自动跟过去，同步 Zotero 改动时只对照不覆盖）。
+- **整理页（左中右三栏）**：资料库·笔记页「清单｜整理」切换；整理页**左栏 = 大纲**（每章一行带笔记数，既是章节选择器也是投放目标：拖到章节行 = 挂到这一章，从中栏拖来 = 从当前章改挂；底部「未归类」= 解除全部章节关联，点它 = 右栏只看未归类；有章节时左下角可「新建章节」）、**中栏 = 选中章节的资料板**（本章挂着的全部笔记，一条笔记可以同时挂在多章；列内拖拽 / ↑↓ / Alt+↑↓ 调序，顺序存 `project.noteOrder`；列头可全选、「生成计划条目」（按当前顺序给这一章追加计划条目，不新建章节、不改章节材料）、章节操作；✦ 可让 AI 按**本章的写作要求、计划条目和大纲**排相关性顺序并给每条一句理由，只排序不改章节关联，可拖动微调、可「撤销 AI 排序」，理由存 `project.noteRank`）、**右栏 = 全部资料清单**（搜索 / 类型 / 颜色 / 排序 / 只看未归类；拖到中栏 = 挂到本章并保留其它章节的关联，行尾 ＋ / ✓ 是键盘可达的同一动作；点开某条笔记时右栏换成阅读 / 编辑区）。还没有大纲时中栏提示「先在大纲里搭出章节」并给出「去编辑大纲」，右栏仍可浏览但没有投放目标。整理页选章节只改整理页自己的选中项，不动写作页的当前章节。批操作条「合并同页」把同一文献同一页的多条 Zotero 高亮批注合成一条（保留最早的那条，其余进回收站，章节材料与计划条目里的引用自动跟过去，同步 Zotero 改动时只对照不覆盖）。
 - **本地资料与数据来源**：支持「上传文件」（可多选）和「导入文件夹」（保留相对路径）；支持 Word（.docx/.doc）、PDF、纯文本/Markdown、图片、音频、视频及常见 office/数据文件（单文件上限 1GB，流式上传）。图片/音频/视频/PDF 可内置预览（音频视频支持拖动进度），其他文件可「用默认应用打开」；Word/文本/PDF 自动提取文字（PDF 提取依赖本机 `pdftotext`，不可用时仅保留原文件），文字可用于导入章节大纲，关联章节的已提取资料与文件清单都会进入 AI 写作文本。
 - **章节大纲**：手动新增/调整多级章节，设置写作要求与目标字数，关联笔记/资料/可引文献；支持导入 Markdown 标题、上传的 Word 标题大纲（替换或追加），以及 AI 建议大纲（预览确认后写入）。
 - **AI 初稿**：按章节流式生成，先生成预览，确认后才写入草稿，不覆盖已有内容。
@@ -43,7 +43,7 @@ node scripts/client-state-test.mjs                       # 客户端状态 S 的
 node scripts/client-save-queue-test.mjs                  # 保存队列：串行、防抖、失败重试、按章保存（只有草稿变了走 PUT /chapters/:id/draft）、409 冲突两条分支、切换项目
 node scripts/client-outline-test.mjs                     # 章节树定位 / 重排的纯 Node 回归测试
 node scripts/client-phase4-test.mjs                      # 导出范围、范围内引用检查、历史版本筛选 / 比对选择的纯 Node 回归测试
-node scripts/client-board-test.mjs                       # 整理视图（卡片墙）拖放 / 调序 / 隐藏已用 / 提升为大纲骨架
+node scripts/client-board-test.mjs                       # 整理页三栏：右→中挂接 / 中→左改挂 / 调序 / 未归类 / 生成计划条目 / AI 排序 / 无大纲提示
 node scripts/client-budget-test.mjs                      # 宽度预算 v2（压窄 → 段落条 → 收材料 → 收大纲）
 node scripts/client-source-locate-test.mjs               # 文件段落「回到原文」的文本定位与高亮
 node scripts/file-sources-test.mjs                       # Word / Markdown 切块候选与采纳
@@ -57,7 +57,7 @@ npm test                                                 # 构建后依次运行
 - **仓库与分支**：远程 `https://github.com/CLnum42/dsh-writing-desk`（私有），主分支 `main`；改动完成并测试通过后提交推送。
 - **不要直接编辑 `client.js`**：它由 `src/shared/*.js` + `src/client/*.js` 生成；改客户端请改 `src/client/` 下对应模块，再运行 `node scripts/build-client.mjs`。
 - **客户端模块共用一个闭包**：`src/client/*.js` 拼接后同处一个函数作用域，模块级的 `const / let / function` 不要用全局对象的名字（`CSS`、`JSON`、`document`、`window`…），否则会遮蔽全局对象——曾因样式常量叫 `CSS` 遮蔽了 `CSS.escape`，导致导出弹窗勾选后刷新中断、摘要冻结。样式常量现名 `STYLE_SHEET`。
-- **面板偏好只记用户显式操作**：窄窗口 / 宽度预算的自动收起只改运行时状态，不写 localStorage；`saveUiPrefs()` 写的是 `panePrefs`（用户显式开关与拖拽宽度），所以切标签页、关引导条等任何保存都不会把自动收起固化。界面偏好（`noteView` / `boardHideUsed` / `bodyFont` 等）按项目保存。
+- **面板偏好只记用户显式操作**：窄窗口 / 宽度预算的自动收起只改运行时状态，不写 localStorage；`saveUiPrefs()` 写的是 `panePrefs`（用户显式开关与拖拽宽度），所以切标签页、关引导条等任何保存都不会把自动收起固化。界面偏好（`noteView` / `boardHideUsed` / `boardChapterId` / `bodyFont` 等）按项目保存。
 - **后端模块边界**：`index.js` 只做装配；新接口加到 `src/api/` 对应领域模块，并在 `src/router.js` 路由表登记（第 4 列写调用约定：`json` 缺省 / `raw` / `stream` / `export`，`dispatch` 只按约定分支）；写项目数据一律走 `store.withProject(id, fn)` 串行队列并调用 `store` 的读写方法，不要绕过存储层直写 JSON——**读改写必须入队**，耗时的外部调用（LLM、Zotero、导出）放在队列外。
 - **服务端与客户端共用的纯函数放 `src/shared/`**（如 `outline-core.js` 的 `countWords` / `flattenOutline` / `findChapter`）：服务端 `import`，构建脚本拼进 `client.js`；不要在两边各写一份。
 - **客户端状态分四组**：`S.data`（服务端数据）/ `S.ui`（视图与偏好）/ `S.transient`（临时状态）/ `S.cache`（懒加载缓存）。新增字段必须放进其中一组并在这里登记，`scripts/client-state-test.mjs` 会检查：状态字面量与分组表一致、没有扁平的 `S.<字段>`、没有 `S[...]` 动态下标、没有访问不存在的字段。
@@ -75,9 +75,9 @@ npm test                                                 # 构建后依次运行
 - `src/router.js`：模块级路由表（方法、路径正则、处理器、调用约定）与统一分发/错误处理。
 - `src/trash.js`：回收站服务（备份、列表、恢复、清空）。
 - `src/api/`：按领域拆分的接口处理器——`shared.js`、`meta.js`（健康检查/项目/文献同步）、`notes.js`、`files.js`、`outline.js`（大纲/生成/修订）、`versions.js`（版本/引用校验/导出）、`trash.js`。
-- `src/store.js`（本地存储与项目级写队列；`outline.json` 只存结构、每章草稿在 `chapters/<id>.md`，读取时自动拆分旧格式并水合）、`src/util.js`、`src/http.js`、`src/config.js`（环境变量开关）、`src/sse.js`（SSE 样板：`openSse`）、`src/open.js`（Zotero/默认应用打开与本地笔记同步）、`src/zotero-sync.js`（Zotero 抓取 / 候选 / 采纳 / 改动检查与同步）、`src/zotero-html.js`（Zotero 笔记 HTML → Markdown）、`src/note-order.js`（整理视图列顺序与 AI 排序理由）、`src/legacy-topics.js`（旧主题层一次性迁移）、`src/file-sources.js`（Word / Markdown / 纯文本切块候选与采纳）、`src/versions.js`（快照：内容未变则跳过、自动快照只留最近 20 个）、`src/zotero.js`（MCP 客户端）、`src/outline.js`、`src/files.js`（docx/txt 解析）、`src/citations.js`、`src/docx.js`（DOCX 生成）、`src/llm.js`、`src/prompts.js`。
+- `src/store.js`（本地存储与项目级写队列；`outline.json` 只存结构、每章草稿在 `chapters/<id>.md`，读取时自动拆分旧格式并水合）、`src/util.js`、`src/http.js`、`src/config.js`（环境变量开关）、`src/sse.js`（SSE 样板：`openSse`）、`src/open.js`（Zotero/默认应用打开与本地笔记同步）、`src/zotero-sync.js`（Zotero 抓取 / 候选 / 采纳 / 改动检查与同步）、`src/zotero-html.js`（Zotero 笔记 HTML → Markdown）、`src/note-order.js`（整理页各章顺序与 AI 排序理由）、`src/legacy-topics.js`（旧主题层一次性迁移）、`src/file-sources.js`（Word / Markdown / 纯文本切块候选与采纳）、`src/versions.js`（快照：内容未变则跳过、自动快照只留最近 20 个）、`src/zotero.js`（MCP 客户端）、`src/outline.js`、`src/files.js`（docx/txt 解析）、`src/citations.js`、`src/docx.js`（DOCX 生成）、`src/llm.js`、`src/prompts.js`。
 - `src/shared/`：服务端与客户端共用的纯函数（`outline-core.js`：`countWords` / `flattenOutline` / `findChapter` / `draftFingerprint`）；服务端 `import`，构建脚本拼进 `client.js`。
-- `src/client/`：客户端模块源码（`01-常量`、`01a-样式表`、`04-状态`、`06-保存队列` … `19b-大纲` / `19c-编辑框` / `19d-材料` / `19e-资料库` / `19g-库详情` / `19h-段落板` / `19i-面板宽度与预算` / `19j-选区工具条` / `19k-AI 浮层` / `19l-纸面镜像` / `19m-Zotero 挑选` / `19n-整理卡片墙` / `19o-回到原文` / `19p-Zotero 改动同步` … `22-插件入口`）；`scripts/build-client.mjs` 按序号拼接 `src/shared/*.js` + `src/client/*.js` 为 `client.js`。请修改 `src/client/` 下的源文件后重新运行构建脚本，不要直接编辑生成的 `client.js`。
+- `src/client/`：客户端模块源码（`01-常量`、`01a-样式表`、`04-状态`、`06-保存队列` … `19b-大纲` / `19c-编辑框` / `19d-材料` / `19e-资料库` / `19g-库详情` / `19h-段落板` / `19i-面板宽度与预算` / `19j-选区工具条` / `19k-AI 浮层` / `19l-纸面镜像` / `19m-Zotero 挑选` / `19n-整理页三栏` / `19o-回到原文` / `19p-Zotero 改动同步` … `22-插件入口`）；`scripts/build-client.mjs` 按序号拼接 `src/shared/*.js` + `src/client/*.js` 为 `client.js`。请修改 `src/client/` 下的源文件后重新运行构建脚本，不要直接编辑生成的 `client.js`。
 - `scripts/`：`build-client.mjs`（拼接客户端模块）、`shared-source.mjs`（共用纯函数源码转换）与测试脚本（清单见「开发与测试」）；`repair-truncated-notes.mjs` 为一次性数据修复脚本。
 - `docs/`：`写作界面改版设计稿.md`（**当前 UI / 交互的唯一现行设计文档**，含写作界面改版 P0–P3 与笔记采纳与整理 P0–P3 的实施记录、验收标准与已知限制）；`章节为中心改造方案.md`（已实施的历史设计文档，分层模型与原则仍有效，呈现细节以设计稿为准）。
 - `client.js`：由 `src/client/*.js` 自动生成的浏览器入口（`window.__ModuleLoader__`），注册 `sidebar.panellist` 与 `main` 槽位。

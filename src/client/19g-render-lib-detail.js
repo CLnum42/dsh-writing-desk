@@ -170,13 +170,37 @@
       } catch { /* ignore */ }
     }
 
-    function renderLibDetail() {
+    function renderLibDetail(opts = {}) {
       if (!syncLibDetailState()) return null
       const d = S.ui.libDetail
       if (!d) return null
-      if (d.kind === 'note') return renderNoteDetail()
-      if (d.kind === 'file') return renderFileDetail(d.id)
-      return renderRefDetail(d.id)
+      const backLabel = opts.backLabel || '列表'
+      if (d.kind === 'note') return renderNoteDetail(backLabel)
+      if (d.kind === 'file') return renderFileDetail(d.id, backLabel)
+      return renderRefDetail(d.id, backLabel)
+    }
+
+    /** 整理视图（资料库·笔记 → 整理）：详情在右栏里，右栏原本是「全部资料」清单。 */
+    function inOrganizeView() {
+      return S.ui.mode === 'library' && S.ui.noteView === 'board'
+    }
+
+    /** 详情页脚「挂到本章」针对哪一章：整理视图用左栏选中的章节，其它地方用写作页当前章节。 */
+    function detailLinkChapter() {
+      if (inOrganizeView()) {
+        const hit = findChapter(S.data.outline || [], orgChapterId())
+        return hit ? hit.node : null
+      }
+      return currentChapterForLink()
+    }
+
+    function detailToggleLink(noteId) {
+      if (inOrganizeView()) {
+        const key = orgChapterId()
+        if (key) boardToggleChapter(noteId, key)
+        return
+      }
+      toggleChapterLinkNote(noteId)
     }
 
     /* —— 笔记：右侧阅读 / 编辑区 —— */
@@ -257,18 +281,18 @@
       }
     }
 
-    function renderNoteDetail() {
+    function renderNoteDetail(backLabel = '列表') {
       const st = libDetailState
       const note = st.id ? S.data.notes.find(n => n.id === st.id) : null
-      return st.mode === 'edit' ? renderNoteEdit(st, note) : renderNoteRead(st, note)
+      return st.mode === 'edit' ? renderNoteEdit(st, note, backLabel) : renderNoteRead(st, note, backLabel)
     }
 
-    function renderNoteRead(st, note) {
+    function renderNoteRead(st, note, backLabel = '列表') {
       const zoteroSourced = note && note.source && (note.source.kind === 'zotero-annotation' || note.source.kind === 'zotero-note')
       const srcHint = noteSourceHint(note)
       return h('div', { class: 'wd-lib-detail', 'data-detail-kind': 'note', 'data-mode': 'read' },
         h('div', { class: 'wd-lib-detail-head' },
-          h('button', { class: 'wd-btn wd-btn-sm wd-lib-detail-back', onClick: () => closeLibDetail() }, ic('right', 12), '列表'),
+          h('button', { class: 'wd-btn wd-btn-sm wd-lib-detail-back', onClick: () => closeLibDetail() }, ic('right', 12), backLabel),
           h('div', { class: 'wd-lib-detail-title' }, (note && note.title) || '未命名笔记'),
           h('button', { class: 'wd-iconbtn', title: '关闭', 'aria-label': '关闭笔记阅读', onClick: () => closeLibDetail() }, ic('close', 14)),
         ),
@@ -285,21 +309,22 @@
             : h('button', { class: 'wd-btn', onClick: () => openExternal('note', st.id) }, ic('external', 13), zoteroSourced ? '在 Zotero 中打开' : '用默认应用打开')) : null,
           h('span', { class: 'grow' }),
           st.id ? (() => {
-            const ch = currentChapterForLink()
+            const ch = detailLinkChapter()
             const linked = !!(ch && (ch.noteIds || []).includes(st.id))
             return h('button', {
               class: 'wd-btn', disabled: !ch,
-              title: !ch ? '先在写作模式选择一个章节' : linked ? `已关联到「${ch.title}」，点击从本章材料移除` : `加入「${ch.title}」的材料（不写入正文）`,
-              onClick: () => { toggleChapterLinkNote(st.id) },
-            }, ic(linked ? 'check' : 'plus', 13), linked ? '已在本章' : '加入本章')
+              title: !ch ? '先选择一个章节' : linked ? `已挂在「${ch.title}」，点击从本章材料移除` : `挂到「${ch.title}」的材料（不写入正文）`,
+              onClick: () => { detailToggleLink(st.id) },
+            }, ic(linked ? 'check' : 'plus', 13), linked ? '已在本章' : '挂到本章')
           })() : null,
-          st.id ? h('button', { class: 'wd-btn', title: '把摘录插入当前章节正文的光标处（光标不在正文时插到末尾）', onClick: () => insertNoteExcerpt(note || st, undefined) }, ic('note', 13), '插入摘录') : null,
+          // 整理页只管挂接与顺序，不往正文里写东西
+          st.id && !inOrganizeView() ? h('button', { class: 'wd-btn', title: '把摘录插入当前章节正文的光标处（光标不在正文时插到末尾）', onClick: () => insertNoteExcerpt(note || st, undefined) }, ic('note', 13), '插入摘录') : null,
           h('button', { class: 'wd-btn wd-btn-primary', onClick: () => setNoteDetailMode('edit') }, ic('pen', 13), '编辑'),
         ),
       )
     }
 
-    function renderNoteEdit(st, note) {
+    function renderNoteEdit(st, note, backLabel = '列表') {
       const titleInput = h('input', { class: 'wd-input', value: st.title, placeholder: '笔记标题', 'data-focus-key': 'lib-detail-title' })
       const tagsInput = h('input', { class: 'wd-input', value: st.tags, placeholder: '标签（用逗号分隔，可留空）', 'data-focus-key': 'lib-detail-tags' })
       const contentArea = h('textarea', { class: 'wd-textarea wd-lib-detail-text', placeholder: 'Markdown 笔记内容…', 'data-focus-key': 'lib-detail-content' })
@@ -367,7 +392,7 @@
 
       return h('div', { class: 'wd-lib-detail', 'data-detail-kind': 'note', 'data-mode': 'edit' },
         h('div', { class: 'wd-lib-detail-head' },
-          h('button', { class: 'wd-btn wd-btn-sm wd-lib-detail-back', onClick: () => closeLibDetail() }, ic('right', 12), '列表'),
+          h('button', { class: 'wd-btn wd-btn-sm wd-lib-detail-back', onClick: () => closeLibDetail() }, ic('right', 12), backLabel),
           h('div', { class: 'wd-lib-detail-title' }, st.isNew ? '新建笔记' : '编辑笔记'),
           h('button', { class: 'wd-iconbtn', title: '关闭', 'aria-label': '关闭笔记编辑', onClick: () => closeLibDetail() }, ic('close', 14)),
         ),
@@ -384,7 +409,7 @@
 
     /* —— 资料：右侧预览 —— */
 
-    function renderFileDetail(fileId) {
+    function renderFileDetail(fileId, backLabel = '列表') {
       const file = S.data.files.find(f => f.id === fileId)
       if (!file) { S.ui.libDetail = null; return null }
       const body = h('div', { class: 'wd-lib-detail-body col' })
@@ -493,7 +518,7 @@
 
       return h('div', { class: 'wd-lib-detail', 'data-detail-kind': 'file' },
         h('div', { class: 'wd-lib-detail-head' },
-          h('button', { class: 'wd-btn wd-btn-sm wd-lib-detail-back', onClick: () => closeLibDetail() }, ic('right', 12), '列表'),
+          h('button', { class: 'wd-btn wd-btn-sm wd-lib-detail-back', onClick: () => closeLibDetail() }, ic('right', 12), backLabel),
           h('div', { class: 'wd-lib-detail-title', title: file.relPath || file.name }, file.name),
           h('button', { class: 'wd-iconbtn', title: '关闭（Esc）', 'aria-label': '关闭资料预览', onClick: () => closeLibDetail() }, ic('close', 14)),
         ),
@@ -504,14 +529,14 @@
 
     /* —— 文献：右侧详情 —— */
 
-    function renderRefDetail(refKey) {
+    function renderRefDetail(refKey, backLabel = '列表') {
       const ref = S.data.refs.find(r => r.key === refKey)
       if (!ref) { S.ui.libDetail = null; return null }
       const authors = (ref.creators || []).map(c => (c.lastName && c.firstName ? `${c.lastName} ${c.firstName}` : c.lastName || c.name || c.firstName || '')).filter(Boolean).join('; ')
       const row = (k, v) => (v ? h('div', { class: 'row' }, h('span', { class: 'k' }, k), String(v)) : null)
       return h('div', { class: 'wd-lib-detail', 'data-detail-kind': 'ref' },
         h('div', { class: 'wd-lib-detail-head' },
-          h('button', { class: 'wd-btn wd-btn-sm wd-lib-detail-back', onClick: () => closeLibDetail() }, ic('right', 12), '列表'),
+          h('button', { class: 'wd-btn wd-btn-sm wd-lib-detail-back', onClick: () => closeLibDetail() }, ic('right', 12), backLabel),
           h('div', { class: 'wd-lib-detail-title' }, '文献详情'),
           h('button', { class: 'wd-iconbtn', title: '关闭（Esc）', 'aria-label': '关闭文献详情', onClick: () => closeLibDetail() }, ic('close', 14)),
         ),

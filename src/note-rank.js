@@ -1,28 +1,26 @@
 /**
- * 整理视图（卡片墙）的「AI 相关性排序」（设计稿 §17.5：列 = 大纲章节）。
+ * 整理视图（资料库·笔记 → 整理）的「AI 相关性排序」（设计稿 §17.7：左大纲 / 中本章资料板 / 右全部资料）。
  *
  * 对挂在某一章材料里的笔记，让模型按「这一章的标题 / 写作要求 / 计划条目 + 全书大纲」排相关性顺序，
  * 并给每条一句理由。只做排序与解释：不改章节关联、不改笔记内容、不删笔记；
  * 结果写进 project.noteOrder[章节 id]（用户仍可拖动调整），理由写进 project.noteRank[章节 id].reasons
  * （卡片上显示，可被下一次排序覆盖或撤销）。
+ *
+ * 一条笔记可以同时挂在多章：这里取「这一章挂着的全部笔记」（与客户端中栏一致），
+ * 而不是大纲顺序里第一个挂它的章节。
  */
 import { HttpError } from './http.js'
 import { streamText } from './llm.js'
 import { buildRankPrompt, parseRankSuggestion } from './prompts.js'
-import { flattenOutline, findChapter } from './outline.js'
+import { findChapter } from './outline.js'
 import { UNCLASSIFIED_KEY } from './note-order.js'
 
-/** 一条笔记落在哪一列：大纲顺序里第一个把它挂进材料的章节；没有就是「未归类」。与客户端一致。 */
-export function boardColumnKeyOf(noteId, chapters) {
-  for (const { node } of flattenOutline(chapters || [])) {
-    if ((node.noteIds || []).includes(noteId)) return node.id
-  }
-  return UNCLASSIFIED_KEY
-}
-
-/** 某一列（章节）当前的全部笔记（按项目里的笔记顺序）。 */
+/** 某一章当前挂着的全部笔记（按项目里的笔记顺序）。章节不存在时返回空。 */
 export function columnNotesOf(notes, chapters, column) {
-  return (notes || []).filter(n => boardColumnKeyOf(n.id, chapters) === column)
+  const hit = findChapter(chapters, column)
+  if (!hit) return []
+  const ids = new Set(hit.node.noteIds || [])
+  return (notes || []).filter(n => ids.has(n.id))
 }
 
 export async function rankChapterNotes({ ctx, store, project, body = {} }) {
@@ -31,11 +29,11 @@ export async function rankChapterNotes({ ctx, store, project, body = {} }) {
   const hit = findChapter(chapters, chapterId)
   if (!hit) {
     throw new HttpError(400, chapterId === UNCLASSIFIED_KEY
-      ? '未归类列不参与 AI 排序，先把笔记拖到某一章再排序'
+      ? '未归类不参与 AI 排序，先把笔记挂到某一章再排序'
       : '章节不存在')
   }
   const colNotes = columnNotesOf(store.getNotes(project.id), chapters, chapterId)
-  if (colNotes.length < 2) throw new HttpError(400, '这一列至少要有 2 条笔记才能用 AI 排序')
+  if (colNotes.length < 2) throw new HttpError(400, '这一章至少要挂 2 条笔记才能用 AI 排序')
   const { system, prompt } = buildRankPrompt({ project, chapters, chapter: hit.node, notes: colNotes })
   const text = await streamText(ctx, { provider: body.provider, model: body.model, system, prompt })
   const parsed = parseRankSuggestion(text, colNotes.length)
@@ -44,7 +42,7 @@ export async function rankChapterNotes({ ctx, store, project, body = {} }) {
     const freshChapters = store.getOutline(project.id)
     if (!findChapter(freshChapters, chapterId)) throw new HttpError(409, '章节已被删除，无法写入排序结果')
     const colNow = columnNotesOf(store.getNotes(project.id), freshChapters, chapterId)
-    if (colNow.length < 2) throw new HttpError(409, '这一列的笔记已经变了，请重新排序')
+    if (colNow.length < 2) throw new HttpError(409, '这一章的笔记已经变了，请重新排序')
     const nowIds = new Set(colNow.map(n => n.id))
     const ordered = []
     const reasons = {}
