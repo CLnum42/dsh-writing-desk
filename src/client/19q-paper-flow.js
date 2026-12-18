@@ -1,14 +1,14 @@
-/* ───────────────────────── 纸面：块级切分 + 位置投影 + 两态（写作 / 规划） ───────────────────────── */
+/* ───────────────────────── 纸面：块级切分 + 位置投影 + 计划条 ───────────────────────── */
 
 /*
- * 第 17 章「收敛」：
- *   - 正文是内容的唯一事实源：写作态里它是一个连续 textarea（撤销、跨段选择、回车分段、查找都是浏览器原生行为）；
+ * 第 18 章「合一」：
+ *   - 正文是内容的唯一事实源：整章一个连续 textarea（撤销、跨段选择、回车分段、查找都是浏览器原生行为）；
  *   - 计划条目（storyboard）与正文段落之间没有持久绑定：第 i 条对第 i 块是渲染时的位置投影；
- *   - 纸面只有两态：写作（正文 + 上方「本段提示」）与规划（本章计划清单）；不做三级折叠；
+ *   - 计划不再是「另一个页面」：它是正文上方一条可折叠的「本章计划」。折叠时一行摘要
+ *     （几条 · 已写几条），展开时一行一条（这条写什么 / 有没有写 / 挂了几条材料），
+ *     正文始终在下半屏，排计划时看得见自己排的位置——不需要在两屏之间来回。
  *   - 引用胶囊 / 段落高亮在镜像层（19l-paper-mirror.js），不改 draft。
  */
-
-    const PAPER_MODE_LABEL = { write: '写作', plan: '规划' }
 
     /**
      * 块级切分：返回按位置排序的块 [{ kind, start, end, text }]，每块是原文的精确切片。
@@ -95,16 +95,17 @@
       }
     }
 
-    /* —— 两态 —— */
+    /* —— 计划条的开合（按项目记住；默认展开：计划与正文同屏才算「一层」） —— */
 
-    function paperMode() {
-      return S.ui.paperMode === 'plan' ? 'plan' : 'write'
+    function planBarOpen() {
+      return S.ui.planBarOpen !== false
     }
 
-    function setPaperMode(mode) {
-      if (mode !== 'write' && mode !== 'plan') return
-      if (paperMode() === mode) return
-      S.ui.paperMode = mode
+    /** 只改开合状态、就地重建中心区；不在这里抢光标（调用方需要时自己 focus）。 */
+    function setPlanBarOpen(open) {
+      const next = !!open
+      if (planBarOpen() === next) return
+      S.ui.planBarOpen = next
       saveUiPrefs()
       refreshRegion('center')
     }
@@ -132,7 +133,7 @@
       return idx
     }
 
-    /** 正文编辑面（写作态的整章 textarea）；规划态下没有。 */
+    /** 正文编辑面（整章一个 textarea，永远在场；计划条只是它上方的一条）。 */
     function draftTextarea() {
       return rootEl ? rootEl.querySelector('.wd-draft') : null
     }
@@ -147,7 +148,10 @@
       return null
     }
 
-    /** 光标所在块按位置投影到的那条计划：{ item, i, idx } | { item: null, i: -1, idx } | null（没有正文 / 没有光标）。 */
+    /**
+     * 光标所在块按位置投影到的那条计划：{ item, i, idx } | { item: null, i: -1, idx } | null（没有正文 / 没有光标）。
+     * 右栏不再按段显示材料（材料只挂在章上），这里保留给「这一段属于哪条计划」的查询与回归测试。
+     */
     function activePlanItem(chapter) {
       if (!chapter) return null
       const blocks = parseDraftBlocks(String(chapter.draft || ''))
@@ -158,16 +162,6 @@
       if (idx < 0) return null
       const item = storyboardOf(chapter)[idx] || null
       return item ? { item, i: idx, idx } : { item: null, i: -1, idx }
-    }
-
-    /** 光标换到别的段后：右栏顶部「当前段的材料」跟着换（只在换了位置时重绘右栏）。 */
-    function maybeRefreshParaMaterials(chapter) {
-      if (!chapter || !S.ui.rightOpen || S.ui.dockNote) return
-      const cur = activePlanItem(chapter)
-      const key = cur ? (cur.item ? 'i:' + cur.idx : 'b:' + cur.idx) : null
-      if (S.transient.paraMatKey === key) return
-      S.transient.paraMatKey = key
-      refreshRegion('materials')
     }
 
     /* —— 正文编辑面助手 —— */
@@ -201,7 +195,6 @@
         syncMirrorScroll(ta)
       } catch { /* ignore */ }
       updatePaperHint()
-      maybeRefreshParaMaterials(chapter)
       return p
     }
 
@@ -214,12 +207,6 @@
       else if (S.transient.caret && S.transient.caret.chapterId === chapter.id) pos = Math.min(S.transient.caret.start, cur.length)
       else pos = cur.length
       const caret = pos + String(text || '').length
-      if (paperMode() !== 'write') {
-        // 规划态下没有编辑面：切回写作态再插入
-        S.ui.paperMode = 'write'
-        saveUiPrefs()
-        refreshRegion('center')
-      }
       chapter.draft = cur.slice(0, pos) + text + cur.slice(pos)
       scheduleSave()
       refreshDraftMeta()
@@ -233,7 +220,6 @@
       if (!rootEl) return
       const node = selectedChapterNode()
       if (!node) return
-      if (paperMode() !== 'write') { setPaperMode('write'); setTimeout(focusPaperInput, 30); return }
       focusPaperAt(node, String(node.draft || '').length)
     }
 
@@ -262,7 +248,6 @@
       addStoryboardCard(chapter.id, { at: idx, claim: claimFromParagraph(b.text) })
       toast(`已把第 ${idx + 1} 段提炼为第 ${idx + 1} 条计划条目（后面的条目顺延）`)
       updatePaperHint()
-      maybeRefreshParaMaterials(chapter)
     }
 
     /** 从计划条目跳到正文对应段：切回写作态、光标落到段首、高亮 1.5s。 */
@@ -270,51 +255,34 @@
       const blocks = parseDraftBlocks(String(chapter.draft || ''))
       const b = blocks[idx]
       if (!b) { toast(`正文里没有第 ${idx + 1} 段`, 'warn'); return }
-      if (paperMode() !== 'write') {
-        S.ui.paperMode = 'write'
-        saveUiPrefs()
-        refreshRegion('center')
-      }
-      setTimeout(() => {
-        focusPaperAt(chapter, b.start)
-        highlightDraftParagraph(chapter, idx)
-      }, 40)
+      focusPaperAt(chapter, b.start)
+      highlightDraftParagraph(chapter, idx)
     }
 
-    /* —— 渲染：纸面（工具栏 + 写作态 / 规划态） —— */
+    /* —— 渲染：纸面（工具栏 + 计划条 + 连续编辑面） —— */
 
     function renderPaperToolbar(chapter, proj) {
-      const mode = paperMode()
-      const seg = h('div', { class: 'wd-pf-seg', role: 'group', 'aria-label': '纸面模式' },
-        ['write', 'plan'].map(m => h('button', {
-          class: 'wd-pf-segbtn' + (m === mode ? ' active' : ''),
-          type: 'button', 'aria-pressed': String(m === mode),
-          title: m === 'write' ? '写作：整章一个连续编辑面，上方提示光标所在段计划写什么' : '规划：本章计划清单（主旨 / 要点 / 材料 / 顺序），不改正文',
-          onClick: () => setPaperMode(m),
-        }, PAPER_MODE_LABEL[m])),
-      )
       const words = countWords(chapter.draft)
+      // 计划条的开关就在计划条自己的头一行（折叠时也在），工具条只报这一章的规模，不再放第二个开关
       return h('div', { class: 'wd-pf-bar' },
         h('span', { class: 'wd-pf-bartitle' }, '纸面'),
-        seg,
-        h('span', { class: 'wd-pf-barnote wd-faint' },
-          mode === 'write' ? '计划与正文按位置对应：第 i 条对第 i 段' : '在这里排这一章要写几段、每段说什么'),
+        h('span', { class: 'wd-pf-progress wd-faint' }, `正文 ${proj.blocks.length} 段 · ${words} 字`),
         h('span', { class: 'grow' }),
-        h('span', { class: 'wd-pf-progress wd-faint' }, `正文 ${proj.blocks.length} 段 · 计划 ${proj.items.length} 条 · ${words} 字`),
+        proj.items.length ? h('span', { class: 'wd-pf-progress wd-faint' }, `计划 ${proj.items.length} 条`) : null,
       )
     }
 
     function renderPaperFlow(chapter) {
       const proj = paperProjection(chapter)
       currentPaper = { chapterId: chapter.id, blocks: proj.blocks }
-      if (S.transient.paraMatKey === undefined) S.transient.paraMatKey = null
-      return h('div', { class: 'wd-paper', dataset: { mode: paperMode() } },
+      return h('div', { class: 'wd-paper' },
         renderPaperToolbar(chapter, proj),
-        paperMode() === 'plan' ? renderPlanPaper(chapter, proj) : renderWritePaper(chapter, proj),
+        renderPlanBar(chapter, proj),
+        renderWritePaper(chapter, proj),
       )
     }
 
-    /* —— 写作态 —— */
+    /* —— 编辑面 —— */
 
     let paperHint = null
 
@@ -338,7 +306,6 @@
         else S.transient.sel = null
         updateReviseBtn()
         updatePaperHint()
-        maybeRefreshParaMaterials(chapter)
       }
       ta.addEventListener('input', () => {
         chapter.draft = ta.value
@@ -378,23 +345,25 @@
       el.textContent = ''
       const blocks = parseDraftBlocks(String(chapter.draft || ''))
       const items = storyboardOf(chapter)
-      const total = Math.max(blocks.length, items.length)
       const pos = caretOffset(chapter)
       const idx = pos == null ? -1 : blockIdxAtPos(blocks, pos)
-      const toPlan = h('button', { class: 'wd-linkbtn', type: 'button', onClick: () => setPaperMode('plan') }, '排计划')
-      if (!total) {
+      const anyBlock = blocks.length > 0
+      const total = Math.max(blocks.length, items.length)
+      if (!anyBlock && !items.length) {
         appendChildren(el, [
-          h('span', { class: 'wd-faint' }, '这一章还没有正文，也没有计划条目：可以直接写，也可以先排计划。'),
-          h('span', { class: 'grow' }),
-          toPlan,
+          h('span', { class: 'wd-faint' }, '这一章还空着：直接写第 1 段，或先在上方计划条里写下这一段准备说什么。'),
+        ])
+        return
+      }
+      if (!anyBlock) {
+        appendChildren(el, [
+          h('span', { class: 'wd-faint' }, `计划里已经有 ${items.length} 条，正文还空着：从第一条开始写。`),
         ])
         return
       }
       if (idx < 0) {
         appendChildren(el, [
           h('span', { class: 'wd-faint' }, '把光标放到正文某一段里，这里显示这一段计划写什么。'),
-          h('span', { class: 'grow' }),
-          toPlan,
         ])
         return
       }
@@ -403,10 +372,9 @@
       if (!item) {
         appendChildren(el, [
           pos_,
-          h('span', { class: 'wd-pf-hintclaim empty' }, '这一段不在计划里'),
+          h('span', { class: 'wd-pf-hintclaim empty' }, '这一段还没排进计划'),
           h('span', { class: 'grow' }),
-          h('button', { class: 'wd-linkbtn', type: 'button', title: '用这一段的首句作主旨，在同一位置插入一条计划条目', onClick: () => addPlanItemFromBlock(chapter, idx) }, '提炼为计划条目'),
-          toPlan,
+          h('button', { class: 'wd-linkbtn', type: 'button', title: '用这一段的首句作主旨，在同一位置插入一条计划', onClick: () => addPlanItemFromBlock(chapter, idx) }, '用首句补一条计划'),
         ])
         return
       }
@@ -414,25 +382,21 @@
         pos_,
         h('span', { class: 'wd-pf-hintclaim' + (item.claim ? '' : ' empty') }, item.claim || '（这一条还没写主旨）'),
         item.note ? h('span', { class: 'wd-pf-hintnote' }, item.note) : null,
-        h('span', { class: 'grow' }),
-        toPlan,
       ])
     }
 
-    /* —— 规划态：本章计划清单 —— */
+    /* —— 计划条：本章计划，一行一条 —— */
 
     /**
-     * 计划顺序是否需要用户确认（一次性提示，不自动推断、不改数据）：
-     *   · 章节里还留着旧版的 anchors 字段（那时按锚点对应段落）；或
-     *   · 已经有正文，却没有任何一条计划被标成「已写」——位置投影很可能把「还没写」的条目对到了已有段落上。
-     * 用户点「知道了」之后，这一章不再提示。
+     * 计划顺序是否需要用户看一眼（一次性提示，不自动推断、不改数据）。
+     * 只有一种情况：这一章还留着旧版的 anchors 字段（那时按锚点绑定段落）；
+     * 现在读的是「第 i 条对第 i 段」，旧顺序可能已经对不上。点「知道了」后这一章不再提示。
+     * 注：旧数据不搬、不删——计划条与正文同屏，「待写」是正常状态，不需要再把 claim 灌进正文当占位。
      */
     function planNeedsReview(chapter, proj) {
       if (!chapter) return false
       if (S.ui.planReviewDismissed && S.ui.planReviewDismissed[chapter.id]) return false
-      if (proj.items.some(it => it && (Array.isArray(it.anchors) || it.anchor))) return true
-      if (!proj.blocks.length || !proj.items.length) return false
-      return !proj.items.some(it => it && it.done === true)
+      return proj.items.some(it => it && (Array.isArray(it.anchors) || it.anchor))
     }
 
     function dismissPlanReview(chapterId) {
@@ -444,114 +408,165 @@
 
     function renderPlanReview(chapter, proj) {
       if (!planNeedsReview(chapter, proj)) return null
-      const legacy = proj.items.some(it => it && (Array.isArray(it.anchors) || it.anchor))
-      const text = legacy
-        ? '这一章的计划条目来自旧版（那时按锚点对应段落）。现在按位置对应（第 i 条对第 i 段），请确认顺序是否仍然合适。'
-        : '这一章已经有正文，但没有任何一条计划标成「已写」。位置投影按「第 i 条对第 i 段」显示，原先打算另起一段的条目会落到已有段落上。核对后可以上下移动、删除，或把对上的那条标成已写。'
       return h('div', { class: 'wd-plan-review', role: 'note' },
-        h('span', { class: 'wd-plan-review-t' }, '计划顺序请确认'),
-        h('span', { class: 'wd-plan-review-x' }, text),
+        h('span', { class: 'wd-plan-review-t' }, '旧版顺序请核对'),
+        h('span', { class: 'wd-plan-review-x' }, '这一章的计划是旧版留下的（那时按锚点绑定段落）。现在按顺序对应：第 i 条对正文第 i 段，请看一眼顺序还合不合适。'),
         h('button', { class: 'wd-linkbtn', type: 'button', onClick: () => dismissPlanReview(chapter.id) }, '知道了'),
       )
     }
 
-    function autoGrowLine(ta) {
-      ta.style.height = 'auto'
-      ta.style.height = Math.max(26, Math.min(200, (ta.scrollHeight || 0) + 2)) + 'px'
-    }
-
-    function renderPlanPaper(chapter, proj) {
-      paperHint = null
-      const head = h('div', { class: 'wd-plan-head' },
-        h('span', null, `本章正文 ${proj.blocks.length} 段 · 计划 ${proj.items.length} 条`),
-        h('span', { class: 'wd-faint' }, '按位置对应：第 i 条对第 i 段。不记录绑定关系，所以不会「失联」，也不需要维护对应。'),
+    /**
+     * 计划条：本章计划，一行一条。
+     *   · 折叠：一行摘要（几条已写 / 几条待写），占 30px，写着人的时候不挡正文；
+     *   · 展开：一条一行（这一段写什么、写了没有、挂了几条材料），正文仍在下半屏——
+     *     排计划时看得见自己排到第几段，不需要在两屏之间来回。
+     * 「写了没有」由正文派生（第 i 条对第 i 块），不再有手工的「已写」开关。
+     */
+    function renderPlanBar(chapter, proj) {
+      // 正文还空着的时候折叠没有意义：计划条就是这一章唯一的内容，直接摊开
+      const forceOpen = !String(chapter.draft || '').trim()
+      const open = planBarOpen() || forceOpen
+      const total = proj.items.length
+      const written = proj.rows.filter(r => r.item && r.block).length
+      const head = h('div', { class: 'wd-planbar-head' },
+        h('button', {
+          class: 'wd-planbar-toggle', type: 'button',
+          'aria-expanded': String(open),
+          title: forceOpen ? '这一章还没有正文：计划条先摊开着' : (open ? '收起计划条（正文不受影响）' : '展开计划条：一条一段，写着这一段准备说什么'),
+          onClick: forceOpen ? null : () => setPlanBarOpen(!open),
+        },
+          ic(open ? 'up' : 'down', 11),
+          h('span', { class: 'wd-planbar-title' }, '本章计划'),
+          h('span', { class: 'wd-planbar-sum' },
+            total ? `${written} 条已写 · ${total - written} 条待写` : '还没排'),
+        ),
+        h('span', { class: 'grow' }),
+        h('button', {
+          class: 'wd-btn wd-btn-sm wd-btn-ghost wd-planbar-add', type: 'button',
+          title: '在末尾加一条：这一段准备写什么',
+          onClick: () => addPlanBarRow(chapter),
+        }, ic('plus', 11), '加一条'),
       )
-      const rows = proj.rows.length
-        ? proj.rows.map(row => renderPlanRow(chapter, row, proj))
-        : h('div', { class: 'wd-plan-empty' },
-            h('div', { class: 'wd-plan-empty-t' }, '这一章还没有计划条目。'),
-            h('div', { class: 'wd-faint' }, '每一条是一段：写主旨（这一段说什么）、要点（准备怎么展开）、把要用的笔记拖进材料。'),
+      if (!open) return h('div', { class: 'wd-planbar', dataset: { open: '0' } }, head)
+
+      const body = total
+        ? h('div', { class: 'wd-planbar-rows' }, proj.items.map((item, i) => renderPlanBarRow(chapter, i, item, proj)))
+        : h('div', { class: 'wd-planbar-empty' },
+            h('span', null, '这一章还没排计划。'),
+            h('span', { class: 'wd-faint' }, '一条就是一段：写下这一段准备说什么，再按顺序往下写。也可以什么都不排，直接从正文开始——想清楚了再补一条也不迟。'),
           )
-      return h('div', { class: 'wd-plan wd-scroll', 'data-scroll-key': 'plan:' + chapter.id },
+
+      return h('div', { class: 'wd-planbar', dataset: { open: '1' } },
         head,
-        renderPlanReview(chapter, proj),
-        rows,
-        h('div', { class: 'wd-plan-foot' },
-          h('button', {
-            class: 'wd-btn wd-btn-sm', type: 'button',
-            onClick: () => { addStoryboardCard(chapter.id) },
-          }, ic('plus', 12), '新增计划条目'),
-          h('span', { class: 'grow' }),
-          h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', onClick: () => setPaperMode('write') }, ic('pen', 12), '回去写正文'),
+        h('div', { class: 'wd-planbar-body' },
+          renderPlanReview(chapter, proj),
+          body,
+          h('div', { class: 'wd-planbar-foot' },
+            h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => addPlanBarRow(chapter) }, ic('plus', 11), '再加一段'),
+            h('span', { class: 'grow' }),
+            h('span', {
+              class: 'wd-planbar-legend',
+              title: '计划与正文按位置对应：第 i 条对正文第 i 段。这只是一种看法，不写进数据，所以不会「失联」，也不需要维护对应关系。',
+            }, '第 i 条 ↔ 正文第 i 段'),
+          ),
         ),
       )
     }
 
-    function renderPlanRow(chapter, row, proj) {
-      const { i, item, block } = row
-      const num = h('span', { class: 'wd-plan-num' + (item && item.done ? ' done' : '') }, item && item.done ? '✓' : String(i + 1))
-      const blockInfo = block
-        ? h('button', { class: 'wd-linkbtn', type: 'button', title: '切回写作态，把光标放到这一段开头', onClick: () => jumpToBlock(chapter, i) }, `正文第 ${i + 1} 段 · ${countWords(block.text)} 字`)
-        : h('span', { class: 'wd-plan-tag off' }, '还没写这一段')
-
-      if (!item) {
-        return h('div', { class: 'wd-plan-row ghost', dataset: { row: String(i) } },
-          num,
-          h('span', { class: 'wd-plan-ghosttext' }, `正文第 ${i + 1} 段（${countWords(block.text)} 字）不在计划里`),
-          h('span', { class: 'grow' }),
-          h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '用这一段的首句作主旨，在同一位置插入一条计划条目', onClick: () => addPlanItemFromBlock(chapter, i) }, ic('plus', 11), '提炼为计划条目'),
-        )
-      }
-
-      const claimArea = h('textarea', {
-        class: 'wd-textarea wd-plan-claim', rows: 1,
-        placeholder: '主旨：这一段用一句话说什么', 'aria-label': `第 ${i + 1} 条主旨`,
-      })
-      claimArea.value = item.claim || ''
-      claimArea.addEventListener('input', () => { item.claim = claimArea.value; scheduleSave(); autoGrowLine(claimArea) })
-
-      const noteArea = h('textarea', {
-        class: 'wd-textarea wd-plan-note', rows: 1,
-        placeholder: '要点：准备怎么展开（分点 / 例子 / 过渡；可留空）', 'aria-label': `第 ${i + 1} 条要点`,
-      })
-      noteArea.value = item.note || ''
-      noteArea.addEventListener('input', () => { item.note = noteArea.value; scheduleSave(); autoGrowLine(noteArea) })
-
-      const evzone = h('div', { class: 'wd-sb-evzone wd-plan-evzone' },
-        h('span', { class: 'wd-sb-evlabel' }, '材料'),
-        (item.evidence || []).length
-          ? item.evidence.map(ev => renderSbEvChip(chapter, item, ev))
-          : h('span', { class: 'wd-faint', style: { fontSize: '11px' } }, '还没有材料：把右侧笔记拖到这里'),
-        h('button', { class: 'wd-btn wd-btn-sm wd-sb-addbtn', type: 'button', title: '从本章已挂的笔记 / 资料里选一条', onClick: e => openSbEvidenceMenu(e.currentTarget, chapter, item) }, ic('plus', 11), '材料'),
-      )
-      bindEvidenceDrop(evzone, chapter.id, item.id)
-
-      const roleSel = h('select', { class: 'wd-select wd-plan-role', title: '这一条在论证里扮演的角色（只作标注，不影响正文）', 'aria-label': '角色', ref: el => { el.value = SB_ROLE_KEYS.includes(item.role) ? item.role : 'other' } },
-        SB_ROLE_KEYS.map(k => h('option', { value: k }, SB_ROLE_LABEL[k])),
-      )
-      roleSel.addEventListener('change', () => setCardRole(chapter.id, item.id, roleSel.value))
-
-      const meta = h('div', { class: 'wd-plan-meta' },
-        roleSel,
-        h('span', { class: 'grow' }),
-        block ? h('button', { class: 'wd-linkbtn', type: 'button', title: '用这一段正文的首句作为主旨（覆盖当前主旨）', onClick: () => extractClaimFromBlock(chapter, i) }, '用正文首句作主旨') : null,
-        h('button', { class: 'wd-iconbtn', type: 'button', title: '上移一条', disabled: i === 0, 'aria-label': '上移', onClick: () => moveStoryboardCard(chapter.id, item.id, -1) }, ic('up', 12)),
-        h('button', { class: 'wd-iconbtn', type: 'button', title: '下移一条', disabled: i >= proj.items.length - 1, 'aria-label': '下移', onClick: () => moveStoryboardCard(chapter.id, item.id, 1) }, ic('down', 12)),
-        h('button', { class: 'wd-iconbtn wd-sb-donebtn' + (item.done ? ' on' : ''), type: 'button', title: item.done ? '取消「已写」标记' : '标记这一条已经写进正文', 'aria-label': item.done ? '取消已写' : '标记已写', onClick: () => toggleStoryboardDone(chapter.id, item.id) }, ic('check', 12)),
-        h('button', { class: 'wd-iconbtn', type: 'button', title: '删除这一条（不删正文）', 'aria-label': '删除这一条', onClick: () => { removeStoryboardCard(chapter.id, item.id); toast('已删除这一条计划条目（正文未改动）') } }, ic('trash', 12)),
-      )
-
-      return h('div', { class: 'wd-plan-row' + (item.done ? ' done' : ''), dataset: { row: String(i) } },
-        h('div', { class: 'wd-plan-line' }, num, blockInfo, h('span', { class: 'grow' })),
-        claimArea,
-        noteArea,
-        evzone,
-        meta,
-      )
+    /** 追加一条计划，并把它展开好的输入框焦点给出去。 */
+    function addPlanBarRow(chapter) {
+      const at = storyboardOf(chapter).length
+      if (!planBarOpen()) { S.ui.planBarOpen = true; saveUiPrefs() }
+      // addStoryboardCard → afterPlanChange()：计划条开着，中栏会就地重画
+      addStoryboardCard(chapter.id, { at })
+      setTimeout(() => {
+        const el = rootEl && rootEl.querySelector(`.wd-planbar-row[data-plan-row="${at}"] .wd-planbar-claim`)
+        if (el) el.focus()
+      }, 40)
     }
 
-    /** 重绘后把规划态里被裁切的主旨 / 要点框长高。 */
-    function growPlanInputs() {
-      if (!rootEl) return
-      rootEl.querySelectorAll('.wd-plan-claim, .wd-plan-note').forEach(autoGrowLine)
+    /** 一条计划 = 一行：序号（点了跳正文）+ 这一段说什么 + 要点/材料 + 更多。 */
+    function renderPlanBarRow(chapter, i, item, proj) {
+      const block = proj.blocks[i] || null
+      const words = block ? countWords(block.text) : 0
+      const written = !!block
+
+      const jump = () => { if (block) jumpToBlock(chapter, i) }
+
+      const claimInput = h('input', {
+        class: 'wd-planbar-claim', type: 'text',
+        placeholder: written ? '这一段用一句话说什么' : (i === 0 ? '第一段准备说什么' : '这一段准备说什么'),
+        'aria-label': `第 ${i + 1} 条：这一段写什么`,
+        'data-focus-key': `plan-claim-${i}`,
+      })
+      claimInput.value = item.claim || ''
+      claimInput.addEventListener('input', () => { item.claim = claimInput.value; scheduleSave() })
+      claimInput.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); addPlanBarRow(chapter) }
+      })
+
+      const noteInput = h('input', {
+        class: 'wd-planbar-note', type: 'text',
+        placeholder: '要点：怎么展开（可留空）',
+        'aria-label': `第 ${i + 1} 条：怎么展开`,
+      })
+      noteInput.value = item.note || ''
+      noteInput.addEventListener('input', () => { item.note = noteInput.value; scheduleSave() })
+
+      const evCount = (item.evidence || []).length
+      const evAddBtn = h('button', {
+        class: 'wd-planbar-evadd', type: 'button',
+        title: evCount ? '再加一条笔记' : '从本章挂着的笔记里选一条，或把右侧笔记拖到这一行',
+        onClick: e => { e.stopPropagation(); openSbEvidenceMenu(e.currentTarget, chapter, item) },
+      }, ic('plus', 10), evCount ? `材料 ${evCount}` : '材料')
+      // 材料 chips 独占一行：与「要点」混排会把两样都挤得看不清
+      const evRow = evCount
+        ? h('div', { class: 'wd-planbar-ev' }, (item.evidence || []).map(ev => renderSbEvChip(chapter, item, ev)))
+        : null
+
+      const state = written
+        ? h('button', {
+            class: 'wd-planbar-state on', type: 'button',
+            title: `正文第 ${i + 1} 段 · ${words} 字，点击跳过去`,
+            onClick: e => { e.stopPropagation(); jump() },
+          }, `${words} 字`)
+        : h('span', { class: 'wd-planbar-state off', title: '正文里还没有这一段：写到这一段时它会自己变成「已写」' }, '待写')
+
+      const row = h('div', {
+        class: 'wd-planbar-row' + (written ? '' : ' pending'),
+        dataset: { planRow: String(i) },
+        // 点行的空白处 = 跳到正文这一段；输入框和按钮自己处理
+        onClick: e => { if (!e.target.closest('input, button, select, textarea, a')) jump() },
+      },
+        h('button', {
+          class: 'wd-planbar-num', type: 'button',
+          title: written ? `跳到正文第 ${i + 1} 段` : '正文里还没有这一段',
+          onClick: e => { e.stopPropagation(); jump() },
+        }, String(i + 1)),
+        h('div', { class: 'wd-planbar-main' },
+          claimInput,
+          h('div', { class: 'wd-planbar-sub' }, noteInput, evAddBtn),
+          evRow,
+        ),
+        state,
+        h('button', {
+          class: 'wd-iconbtn wd-planbar-more', type: 'button',
+          title: '这一条的更多操作', 'aria-label': '更多操作',
+          onClick: e => {
+            e.stopPropagation()
+            const anchor = e.currentTarget
+            openMenu(anchor, [
+              { icon: 'plus', label: '加材料…', onClick: () => openSbEvidenceMenu(anchor, chapter, item) },
+              written ? { icon: 'pen', label: '用这一段首句作主旨', onClick: () => extractClaimFromBlock(chapter, i) } : null,
+              { divider: true },
+              { icon: 'up', label: '上移一条', disabled: i === 0, onClick: () => moveStoryboardCard(chapter.id, item.id, -1) },
+              { icon: 'down', label: '下移一条', disabled: i >= proj.items.length - 1, onClick: () => moveStoryboardCard(chapter.id, item.id, 1) },
+              { divider: true },
+              { icon: 'trash', label: '删除这一条（正文不动）', onClick: () => { removeStoryboardCard(chapter.id, item.id); afterPlanChange() } },
+            ].filter(Boolean))
+          },
+        }, ic('more', 13)),
+      )
+      bindEvidenceDrop(row, chapter.id, item.id)
+      return row
     }

@@ -9,6 +9,14 @@
         const hasKids = node.children && node.children.length > 0
         const collapsed = !!S.ui.collapsed[node.id]
         const matCount = (node.noteIds?.length || 0) + (node.fileIds?.length || 0)
+        // 一行计划表：几条笔记 / 几条计划 / 几段已写。扫大纲就知道哪一章还没排、哪一章排了没写。
+        const planCount = Array.isArray(node.storyboard) ? node.storyboard.length : 0
+        const paraCount = String(node.draft || '').trim() ? parseDraftBlocks(String(node.draft || '')).length : 0
+        const metaText = [
+          matCount ? `${matCount} 笔记` : '',
+          planCount ? `${planCount} 计划` : '',
+          (planCount || paraCount) ? `${paraCount} 段已写` : '',
+        ].filter(Boolean).join(' · ')
         const caret = h('button', {
           class: 'wd-node-caret' + (hasKids ? '' : ' leaf'),
           title: collapsed ? '展开' : '折叠',
@@ -66,6 +74,7 @@
               ])
             },
           }, ic('more', 13)),
+          metaText ? h('span', { class: 'wd-node-meta', title: `笔记 ${matCount} · 计划 ${planCount} 条 · 正文 ${paraCount} 段` }, metaText) : null,
         )
         return h('div', null, row, hasKids && !collapsed ? renderOutlineTree(node.children, depth + 1) : null)
       }))

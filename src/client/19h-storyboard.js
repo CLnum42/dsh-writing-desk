@@ -58,12 +58,12 @@
     /* —— 增删改 —— */
 
     /**
-     * 计划条目变了之后刷新界面：材料栏的「当前段的材料」可能变；规划态要重画清单。
-     * 写作态**不重绘中栏**——正文是一个连续 textarea，重建会丢光标与撤销栈。
+     * 计划条目变了之后刷新界面：材料栏的「当前段的材料」可能变；计划条展开时重画计划条。
+     * 正文本身**不重绘**——正文是一个连续 textarea，重建会丢光标与撤销栈。
      */
     function afterPlanChange() {
       refreshRegion('materials')
-      if (typeof paperMode === 'function' && paperMode() === 'plan') refreshRegion('center')
+      if (typeof planBarOpen === 'function' && planBarOpen()) refreshRegion('center')
     }
 
     /**

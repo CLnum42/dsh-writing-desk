@@ -94,6 +94,16 @@
       else openNotePeek(id, noteList)
     }
 
+    /** 这条笔记的内容是否已经出现在本章正文里（摘录块的标题，或它来源文献的引用键）。 */
+    function noteCitedInDraft(chapter, note) {
+      const draft = String((chapter && chapter.draft) || '')
+      if (!draft.trim()) return false
+      const title = String((note && note.title) || '').trim()
+      if (title && draft.includes('【摘录 · ' + title)) return true
+      const key = note && note.source && (note.source.itemKey || note.source.refKey)
+      return !!(key && citedKeysOf(chapter).has(key))
+    }
+
     function matItem(kind, it) {
       const id = kind === 'ref' ? it.key : it.id
       const expanded = !!(S.transient.matPreview && S.transient.matPreview.kind === kind && S.transient.matPreview.id === id)
@@ -107,7 +117,12 @@
       const ch = currentChapterForLink()
       const noteList = ch ? (ch.noteIds || []).filter(x => S.data.notes.some(n => n.id === x)) : []
       const usedIn = ch && (kind === 'note' || kind === 'file') ? storyboardCardRefs(ch, kind, id) : []
-      const citedHere = !!(ch && kind === 'ref' && citedKeysOf(ch).has(id))
+      // 「用进正文没有」由正文派生，不用手工标记：文献看 [[cite:key]]；笔记看摘录块标题或来源文献的 key
+      const citedHere = !!ch && (kind === 'ref'
+        ? citedKeysOf(ch).has(id)
+        : kind === 'note'
+          ? noteCitedInDraft(ch, it)
+          : false)
       // 未限定可引文献时，文献池里的条目本来就能用，没有「解除关联」可言
       const canUnlink = kind !== 'ref' || !!(ch && (ch.refKeys || []).length)
       return h('div', { class: 'wd-mat-item' + (expanded ? ' open' : '') },
@@ -119,7 +134,7 @@
         },
           h('div', { class: 't' }, title),
           h('div', { class: 's' }, sub,
-            citedHere ? h('span', { class: 'wd-mat-tag', title: '本章正文已经引用了这篇文献' }, '已引') : null,
+            citedHere ? h('span', { class: 'wd-mat-tag', title: '这一项的摘录或引用已经写进本章正文' }, '已引') : null,
             usedIn.length ? h('span', { class: 'wd-sb-used', title: '挂在这些计划条目上作为材料' }, usedIn.map(n => '段' + n).join(' ')) : null),
           preview ? h('div', { class: 'x' }, preview) : null,
           // 行内操作：三类材料统一为「阅读 / 插入 / 解除」，悬停或键盘聚焦时出现
@@ -138,7 +153,7 @@
             }, ic('link', 13)),
             canUnlink ? h('button', {
               class: 'wd-iconbtn wd-danger',
-              title: kind === 'ref' ? '从本章可引文献中移除' : '从本章材料中移除',
+              title: kind === 'ref' ? '从本章可引文献中移除' : '从本章材料中移除（正文不动）',
               'aria-label': '解除关联',
               onClick: e => { e.stopPropagation(); unlinkMaterial(kind, id) },
             }, ic('close', 12)) : null,
@@ -164,29 +179,6 @@
         ),
         open ? (items.length ? [items.map(it => (renderItem ? renderItem(it) : matItem(kind, it))), moreNode || null] : emptyNode) : null,
       )
-    }
-
-    /**
-     * 右栏顶部「当前段的材料」：光标所在正文块按位置投影到的那条计划条目上挂的材料（item.evidence）。
-     * 光标换段时由 19q-paper-flow.js 的 maybeRefreshParaMaterials 触发右栏重绘。
-     */
-    function renderParaMaterials(chapter, cur, m) {
-      const item = cur && cur.item ? cur.item : null
-      const items = item
-        ? (item.evidence || []).map(ev => ({
-            kind: ev.kind,
-            it: ev.kind === 'note' ? m.notes.find(n => n.id === ev.id) : m.files.find(f => f.id === ev.id),
-          })).filter(x => x.it)
-        : []
-      const empty = item
-        ? h('div', { class: 'wd-mat-empty' }, '这一段还没挂材料：到纸面的「规划」里把笔记 / 资料拖到这一条的材料栏，或点它旁边的「＋ 材料」。')
-        : h('div', { class: 'wd-mat-empty' }, cur
-            ? '这一段不在计划里：可以在正文上方的提示条里「提炼为计划条目」，再给它挂材料。'
-            : '把光标放到正文某一段里，这里会显示这一段挂的材料。')
-      const head = item
-        ? h('span', { class: 'wd-pf-matcard', title: '当前段的材料来自按位置对应的那条计划条目' }, `第 ${cur.idx + 1} 段`)
-        : null
-      return matGroup('当前段的材料', items.length, items, 'para', empty, head, null, x => matItem(x.kind, x.it))
     }
 
     /** 搜索框的匹配文本：标题 + 内容 / 路径 / 作者 + 年份 + 键。 */
@@ -269,14 +261,21 @@
         title: m.refLimited ? '修改本章可引用的文献范围' : `本章默认可用文献池全部 ${S.data.refs.length} 篇；可以限定为其中一部分`,
         onClick: () => openRefPickerModal(),
       }, m.refLimited ? '已限定 · 修改' : '限定范围')
-      const cur = typeof activePlanItem === 'function' ? activePlanItem(chapter) : null
+      // 组头报「用了几成」：这一章挂了几条笔记、其中几条已经写进正文（由正文派生，不是手工标记）
+      const citedNotes = m.notes.filter(n => noteCitedInDraft(chapter, n)).length
+      const noteHeadExtra = m.notes.length
+        ? h('span', {
+            class: 'wd-mat-cited',
+            title: `这一章挂了 ${m.notes.length} 条笔记，其中 ${citedNotes} 条的摘录或引用已经写进正文；剩下 ${m.notes.length - citedNotes} 条还没用上`,
+          }, `已用 ${citedNotes}`)
+        : null
       return [
-        renderParaMaterials(chapter, cur, m),
         matGroup('笔记', m.notes.length, m.notes, 'note',
-          h('div', { class: 'wd-mat-empty' }, '这一节还没有关联笔记。',
-            h('button', { class: 'wd-linkbtn', onClick: () => openLinksModal('note') }, '添加笔记'))),
+          h('div', { class: 'wd-mat-empty' }, '这一章还没有关联笔记。',
+            h('button', { class: 'wd-linkbtn', onClick: () => openLinksModal('note') }, '添加笔记')),
+          noteHeadExtra),
         matGroup('资料', m.files.length, m.files, 'file',
-          h('div', { class: 'wd-mat-empty' }, '这一节还没有关联资料。',
+          h('div', { class: 'wd-mat-empty' }, '这一章还没有关联资料。',
             h('button', { class: 'wd-linkbtn', onClick: () => openLinksModal('file') }, '添加资料'))),
         matGroup('可引文献', refPool.length, refShown, 'ref', refEmpty, refHeadExtra, refMore),
       ]

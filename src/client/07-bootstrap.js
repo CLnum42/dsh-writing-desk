@@ -139,7 +139,6 @@
         S.transient.matPreview = null
         S.transient.matQuery = ''
         S.transient.peek = null
-        S.transient.paraMatKey = null
         S.ui.matOpen = { note: true, file: true, ref: true, para: true }
         S.cache.fileText = {}
         S.cache.noteFull = {}
@@ -178,7 +177,6 @@
       S.ui.libDetail = null
       resetLibDetail()
       S.transient.peek = null
-      S.transient.paraMatKey = null
       S.data.project = null
       markOutlineSynced()
       S.transient.preview = null

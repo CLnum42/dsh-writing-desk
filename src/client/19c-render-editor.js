@@ -342,12 +342,12 @@
             h('span', { class: 'wd-faint' }, '这一节还是空的：'),
             h('button', { class: 'wd-chip', onClick: openHelperAtReq }, '① 写写作要求'),
             h('button', { class: 'wd-chip', onClick: () => openLinksModal('note') }, '② 挂材料'),
-            h('button', { class: 'wd-chip', onClick: () => setPaperMode('plan') }, '③ 排计划'),
+            h('button', { class: 'wd-chip', onClick: () => { if (storyboardOf(chapter).length) setPlanBarOpen(true); else addPlanBarRow(chapter) } }, '③ 排计划'),
             h('button', { class: 'wd-chip', onClick: focusDraftInput }, '④ 从正文开始写'),
           )
         : null
 
-      // 两态纸面：写作（整章一个连续编辑面 + 本段提示）/ 规划（本章计划清单），见 19q-paper-flow.js
+      // 纸面：整章一个连续编辑面 + 上方一条可折叠的「本章计划」，见 19q-paper-flow.js
       const paper = renderPaperFlow(chapter)
 
       const aiBtn = h('button', {
@@ -407,10 +407,8 @@
       )
       setTimeout(() => {
         autoGrow(reqArea)
-        growPlanInputs()
         updateReviseBtn()
         updatePaperHint()
-        maybeRefreshParaMaterials(chapter)
       }, 0)
       return editor
     }

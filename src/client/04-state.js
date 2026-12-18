@@ -58,7 +58,7 @@
         outlineWidth: 260,        // 大纲栏宽度（px，可拖动分隔条调整，按项目记住）
         refsShowAll: false,       // 材料区「可引文献」是否已展开全部（默认只列前 10 条）
         bodyFont: 'sans',         // 正文字体偏好：'sans'（黑体，默认）| 'serif'（宋体）
-        paperMode: 'write',       // 纸面两态：'write'（写作：整章一个连续编辑面）| 'plan'（规划：本章计划清单）；按项目记住
+        planBarOpen: true,        // 纸面「本章计划」计划条是否展开（正文永远在场，计划是它上方的一条）；按项目记住
       },
       transient: {
         ready: false,
@@ -68,7 +68,6 @@
         matPreview: null,         // { kind: 'note' | 'file' | 'ref', id }
         matQuery: '',             // 材料区搜索框内容（搜索即添加：筛选 + 从资料库直接关联）
         peek: null,               // 写作模式速读抽屉：{ kind: 'note', id, list: [noteId] }（只读查阅，不改稿）
-        paraMatKey: null,         // 右栏「当前段的材料」正在显示哪一条（'i:序号' / 'b:块序号' / null），避免重复重绘
         caret: null,              // { chapterId, start, end } 上次记录的光标位置
         picker: null,             // 输入 [[ 时的引用选择器状态
         notePicker: null,         // 「挑选笔记」面板（Zotero 批注 / 文件段落）：{ source, scope, fileId, files, candidates, items, sel, colors, type, q, hideImported, focusKey, loading, error }

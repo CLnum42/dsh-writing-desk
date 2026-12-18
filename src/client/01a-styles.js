@@ -163,7 +163,7 @@
 .wd-outline-total { white-space: nowrap; }
 .wd-outline-tools { flex: none; display: flex; flex-wrap: wrap; gap: 5px; padding: 0 10px 8px; }
 .wd-tree { flex: 1; min-height: 0; padding: 0 6px 16px; }
-.wd-node-row { display: flex; align-items: center; gap: 2px; border-radius: 7px; padding: 4px 4px 4px 0; cursor: pointer; min-height: 30px; position: relative; }
+.wd-node-row { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; border-radius: 7px; padding: 4px 4px 4px 0; cursor: pointer; min-height: 30px; position: relative; }
 .wd-node-row:hover { background: var(--wd-hover); }
 .wd-node-row.active { background: var(--wd-accent-soft); box-shadow: inset 3px 0 0 var(--wd-accent); }
 .wd-node-row.active .wd-node-title { color: var(--wd-accent); font-weight: 600; }
@@ -176,6 +176,9 @@
 /* 标题最多两行：长标题不必靠悬停提示才看得到全。 */
 .wd-node-title { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
 .wd-node-words { flex: none; font-size: 11px; color: var(--wd-text3); margin-right: 2px; font-variant-numeric: tabular-nums; }
+/* 章行第二行：几条笔记 / 几条计划 / 几段已写——大纲本身就是一张计划表，不用再翻进正文才知道进度 */
+.wd-node-meta { flex: 0 0 100%; margin: -1px 0 1px 36px; font-size: 10.5px; line-height: 1.4; color: var(--wd-text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.wd-node-row.active .wd-node-meta { color: var(--wd-text2); }
 /* 「⋯」菜单：悬停 / 键盘聚焦时淡入；字数不再被它顶掉，行内容不跳变。 */
 .wd-node-more { flex: none; width: 20px; height: 20px; opacity: 0; transition: opacity .12s ease-out; }
 .wd-node-row:hover .wd-node-more, .wd-node-row:focus-within .wd-node-more, .wd-node-more[aria-expanded="true"] { opacity: 1; }
@@ -569,6 +572,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 /* 行内小标记：「已引」「段 N」等。 */
 .wd-mat-tag { display: inline-flex; align-items: center; height: 15px; padding: 0 4px; margin-left: 6px; border-radius: 4px; background: var(--wd-ok-soft); color: var(--wd-ok); font-size: 10.5px; vertical-align: 1px; }
 .wd-mat-count { margin-left: auto; min-width: 18px; padding: 0 6px; height: 17px; line-height: 17px; border-radius: 9px; background: var(--wd-bg2); color: var(--wd-text3); font-size: 11px; text-align: center; }
+/* 组头右端的汇总：「已用 5 / 8」——这一章挂了几条笔记、其中几条已经写进正文。 */
+.wd-mat-cited { flex: none; margin-left: 8px; font-size: 11px; color: var(--wd-text3); white-space: nowrap; }
 .wd-mat-item { border-radius: 8px; }
 .wd-mat-item.open { background: var(--wd-bg2); }
 .wd-mat-row { padding: 6px 8px; border-radius: 8px; cursor: pointer; }
@@ -894,19 +899,14 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-bcard-why-t { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
 @media (prefers-reduced-motion: reduce) { .wd-bcard-acts { transition: none; } }
 
-/* ── 两态纸面：写作（整章一个连续编辑面 + 本段提示）/ 规划（本章计划清单）（19q-paper-flow.js） ── */
+/* ── 纸面：整章一个连续编辑面 + 上方一条可折叠的「本章计划」（19q-paper-flow.js） ── */
 .wd-paper { flex: 1; min-height: 120px; width: 100%; max-width: var(--wd-paper-max); margin: 0 auto; display: flex; flex-direction: column; border: 1px solid var(--wd-border-soft); border-radius: 12px; overflow: hidden; background: var(--wd-bg); box-shadow: var(--wd-shadow-paper); }
-.wd-pf-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-bottom: 1px solid var(--wd-border-soft); background: var(--wd-bg1); font-size: 11.5px; color: var(--wd-text2); }
+.wd-pf-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--wd-border-soft); background: var(--wd-bg1); font-size: 11.5px; color: var(--wd-text2); }
 .wd-pf-bartitle { flex: none; font-weight: 600; color: var(--wd-text); }
-.wd-pf-seg { flex: none; display: inline-flex; padding: 2px; border: 1px solid var(--wd-border-soft); border-radius: 8px; background: var(--wd-bg2); gap: 2px; }
-.wd-pf-segbtn { border: 0; background: transparent; border-radius: 6px; padding: 2px 8px; font: inherit; font-size: 11.5px; color: var(--wd-text2); cursor: pointer; white-space: nowrap; }
-.wd-pf-segbtn:hover { color: var(--wd-text); background: var(--wd-hover); }
-.wd-pf-segbtn.active { background: var(--wd-bg); color: var(--wd-accent); box-shadow: 0 0 0 1px var(--wd-border-soft); font-weight: 600; }
-.wd-pf-barnote { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wd-pf-progress { flex: none; white-space: nowrap; }
-/* 写作态：上方一条「本段提示」（光标所在段按位置投影到的那条计划），下面是整章一个连续编辑面。 */
+/* 编辑面：上方一条「本段提示」（光标所在段按位置投影到的那条计划），下面是整章一个连续 textarea */
 .wd-pf-write { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.wd-pf-hint { flex: none; display: flex; align-items: baseline; gap: 8px; min-height: 32px; padding: 6px 14px; border-bottom: 1px dashed var(--wd-border-soft); background: var(--wd-bg1); font-size: 12px; line-height: 1.5; color: var(--wd-text2); }
+.wd-pf-hint { flex: none; display: flex; align-items: baseline; gap: 8px; min-height: 30px; padding: 5px 14px; border-bottom: 1px dashed var(--wd-border-soft); background: var(--wd-bg1); font-size: 12px; line-height: 1.5; color: var(--wd-text2); }
 .wd-pf-hintpos { flex: none; font-size: 11px; color: var(--wd-text3); white-space: nowrap; }
 .wd-pf-hintclaim { min-width: 0; font-weight: 600; color: var(--wd-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-pf-hintclaim.empty { font-weight: 400; color: var(--wd-text3); }
@@ -915,34 +915,51 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-pf-hint .wd-linkbtn { flex: none; white-space: nowrap; margin-left: 0; }
 .wd-pf-write .wd-draft-wrap { flex: 1; min-height: 0; max-width: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; }
 .wd-pf-write .wd-draft-wrap:focus-within { box-shadow: inset 0 0 0 1px var(--wd-accent-soft); }
-/* 规划态：本章计划清单，按位置与正文逐条对应（不记录绑定关系）。 */
-.wd-plan { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px 28px; display: flex; flex-direction: column; gap: 8px; }
-.wd-plan-head { flex: none; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; font-weight: 600; color: var(--wd-text); }
-.wd-plan-head .wd-faint { font-weight: 400; font-size: 11.5px; line-height: 1.5; }
-.wd-plan-empty { padding: 22px 12px; text-align: center; font-size: 12.5px; line-height: 1.7; color: var(--wd-text2); }
-.wd-plan-empty-t { font-weight: 600; color: var(--wd-text); }
-/* 规划态「计划顺序请确认」：一次性、可关；不替用户推断，只把风险摆出来 */
-.wd-plan-review { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1px solid var(--wd-border); border-left: 3px solid var(--wd-accent); border-radius: 8px; background: var(--wd-accent-soft); font-size: 12px; line-height: 1.6; color: var(--wd-text2); }
+/* 计划条：折叠时 28px 一行头；展开时占上半屏（最多 40vh，内部滚动），正文仍在下半屏 */
+.wd-planbar { flex: none; display: flex; flex-direction: column; border-bottom: 1px solid var(--wd-border-soft); background: var(--wd-bg1); }
+.wd-planbar-head { flex: none; display: flex; align-items: center; gap: 6px; min-height: 28px; padding: 2px 8px 2px 4px; }
+.wd-planbar-toggle { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; font: inherit; font-size: 11.5px; color: var(--wd-text2); cursor: pointer; }
+.wd-planbar-toggle:hover { background: var(--wd-hover); color: var(--wd-text); }
+.wd-planbar-title { font-weight: 600; color: var(--wd-text); }
+.wd-planbar-sum { font-size: 11px; color: var(--wd-text3); white-space: nowrap; }
+.wd-planbar-add { height: 22px; padding: 0 7px; }
+.wd-planbar-body { display: flex; flex-direction: column; gap: 2px; padding: 0 8px 6px; max-height: 40vh; overflow-y: auto; }
+.wd-planbar-rows { display: flex; flex-direction: column; gap: 1px; }
+.wd-planbar-row { display: flex; align-items: flex-start; gap: 6px; padding: 3px 3px 3px 2px; border: 1px solid transparent; border-radius: 8px; }
+.wd-planbar-row:hover { background: var(--wd-bg); border-color: var(--wd-border-soft); }
+.wd-planbar-row:focus-within { background: var(--wd-bg); border-color: var(--wd-accent); }
+.wd-planbar-num { flex: none; width: 20px; height: 20px; margin-top: 2px; padding: 0; border: 1px solid var(--wd-border); border-radius: 999px; background: var(--wd-bg2); font: inherit; font-size: 10.5px; font-weight: 600; color: var(--wd-text2); cursor: pointer; }
+.wd-planbar-num:hover { border-color: var(--wd-accent); color: var(--wd-accent); }
+.wd-planbar-row.pending .wd-planbar-num { border-style: dashed; color: var(--wd-text3); }
+.wd-planbar-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.wd-planbar-claim, .wd-planbar-note { width: 100%; border: 1px solid transparent; border-radius: 5px; background: transparent; font: inherit; }
+.wd-planbar-claim { height: 22px; padding: 0 5px; font-size: 12.5px; font-weight: 600; color: var(--wd-text); }
+.wd-planbar-note { height: 20px; padding: 0 5px; font-size: 11.5px; color: var(--wd-text2); }
+.wd-planbar-claim:hover, .wd-planbar-note:hover { border-color: var(--wd-border-soft); background: var(--wd-bg); }
+.wd-planbar-claim:focus, .wd-planbar-note:focus { outline: none; border-color: var(--wd-accent); background: var(--wd-bg); }
+.wd-planbar-claim::placeholder, .wd-planbar-note::placeholder { color: var(--wd-text3); font-weight: 400; }
+.wd-planbar-sub { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.wd-planbar-sub .wd-planbar-note { flex: 1; min-width: 0; }
+.wd-planbar-ev { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; min-width: 0; padding: 1px 0 2px 5px; }
+.wd-planbar-ev .wd-sb-evchip { max-width: 150px; font-size: 10.5px; }
+.wd-planbar-evadd { flex: none; display: inline-flex; align-items: center; gap: 2px; height: 18px; padding: 0 5px; border: 1px dashed var(--wd-border); border-radius: 999px; background: transparent; font: inherit; font-size: 10.5px; color: var(--wd-text3); cursor: pointer; }
+.wd-planbar-evadd:hover { color: var(--wd-accent); border-color: var(--wd-accent); }
+/* 状态：已写显示这一段多少字（点了跳过去）；待写是虚线圈——由正文派生，不是手工标记 */
+.wd-planbar-state { flex: none; margin-top: 3px; white-space: nowrap; }
+.wd-planbar-state.on { padding: 0 2px; border: 0; background: transparent; font: inherit; font-size: 10.5px; color: var(--wd-text3); cursor: pointer; }
+.wd-planbar-state.on:hover { color: var(--wd-accent); }
+.wd-planbar-state.off { padding: 0 5px; border: 1px dashed var(--wd-border-soft); border-radius: 999px; font-size: 10.5px; line-height: 1.6; color: var(--wd-text3); }
+.wd-planbar-more { flex: none; margin-top: 2px; opacity: .35; }
+.wd-planbar-row:hover .wd-planbar-more, .wd-planbar-row:focus-within .wd-planbar-more { opacity: 1; }
+.wd-planbar-empty { display: flex; flex-direction: column; gap: 3px; padding: 6px 6px 10px; font-size: 12px; line-height: 1.6; color: var(--wd-text2); }
+.wd-planbar-foot { display: flex; align-items: center; gap: 8px; padding: 4px 2px 0; }
+.wd-planbar-legend { font-size: 10.5px; color: var(--wd-text3); cursor: default; }
+/* 旧版顺序提醒：一次性、可关；只提示「现在按顺序对」，不替用户改数据 */
+.wd-plan-review { display: flex; align-items: flex-start; gap: 8px; margin: 2px 0 4px; padding: 6px 9px; border: 1px solid var(--wd-border); border-left: 3px solid var(--wd-accent); border-radius: 8px; background: var(--wd-accent-soft); font-size: 11.5px; line-height: 1.55; color: var(--wd-text2); }
 .wd-plan-review-t { flex: none; font-weight: 600; color: var(--wd-text); }
 .wd-plan-review-x { flex: 1; min-width: 0; }
 .wd-plan-review .wd-linkbtn { flex: none; white-space: nowrap; margin-left: 0; }
-.wd-plan-row { display: flex; flex-direction: column; gap: 5px; padding: 8px 10px; border: 1px solid var(--wd-border-soft); border-radius: 10px; background: var(--wd-bg); }
-.wd-plan-row:focus-within { border-color: var(--wd-accent); }
-.wd-plan-row.done { background: var(--wd-bg1); }
-.wd-plan-row.done .wd-plan-claim { color: var(--wd-text2); }
-.wd-plan-row.ghost { flex-direction: row; align-items: center; gap: 8px; border-style: dashed; background: transparent; font-size: 12px; color: var(--wd-text2); }
-.wd-plan-line { display: flex; align-items: center; gap: 8px; min-height: 22px; font-size: 11.5px; }
-.wd-plan-num { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px; border: 1px solid var(--wd-border); font-size: 10.5px; font-weight: 600; color: var(--wd-text2); background: var(--wd-bg2); }
-.wd-plan-num.done { border-color: var(--wd-accent); color: var(--wd-accent); background: var(--wd-accent-soft); }
-.wd-plan-tag.off { flex: none; font-size: 10.5px; color: var(--wd-text3); border: 1px dashed var(--wd-border-soft); border-radius: 999px; padding: 0 5px; line-height: 1.6; white-space: nowrap; }
-.wd-plan-ghosttext { min-width: 0; }
-.wd-plan-claim { width: 100%; resize: none; overflow: hidden; font-size: 13px; font-weight: 600; line-height: 1.5; padding: 4px 6px; }
-.wd-plan-note { width: 100%; resize: none; overflow: hidden; font-size: 12px; line-height: 1.6; padding: 4px 6px; background: var(--wd-bg1); color: var(--wd-text2); }
-.wd-plan-evzone { margin-top: 1px; }
-.wd-plan-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11.5px; }
-.wd-plan-role { flex: none; height: 24px; padding: 0 4px 0 6px; font-size: 11px; width: auto; color: var(--wd-text2); }
-.wd-plan-foot { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
 .wd-pf-matcard { font-size: 11px; color: var(--wd-accent); white-space: nowrap; }
-.wd-root[data-narrow] .wd-pf-barnote { display: none; }
-.wd-root[data-narrow="2"] .wd-plan { padding-left: 10px; padding-right: 10px; }
+.wd-root[data-narrow] .wd-planbar-legend { display: none; }
+.wd-root[data-narrow="2"] .wd-planbar-body { padding-left: 4px; padding-right: 4px; }
 `
