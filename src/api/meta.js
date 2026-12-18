@@ -3,7 +3,9 @@ import { HttpError } from '../http.js'
 import { str } from '../util.js'
 import { listModelChoices } from '../llm.js'
 import { flattenCollections, findCollection, syncRefs } from '../zotero-sync.js'
-import { sanitizeTopicList, stripUnknownTopics, projectTopics, sanitizeTopicOrder, pruneTopicOrder, sanitizeTopicRank, pruneTopicRank } from '../topics.js'
+import { flattenOutline } from '../outline.js'
+import { sanitizeNoteOrder, sanitizeNoteRank } from '../note-order.js'
+import { migrateLegacyTopics } from '../legacy-topics.js'
 
 const ROOT_COLLECTION_NAME = '写作项目'
 
@@ -105,8 +107,12 @@ export function createMetaHandlers(shared) {
     },
 
     async getProject(id) {
-      const project = mustProject(id)
-      return { project, stats: projectStats(project) }
+      // 主题层已并入大纲：打开项目时把旧主题名落成笔记标签（幂等；project.topics / note.topics 原样留在盘上）
+      return store.withProject(id, async () => {
+        const project = mustProject(id)
+        migrateLegacyTopics(store, project)
+        return { project, stats: projectStats(project) }
+      })
     },
 
     async patchProject(id, body) {
@@ -122,32 +128,17 @@ export function createMetaHandlers(shared) {
         else if (body.model && body.model.provider && body.model.model) {
           project.model = { provider: String(body.model.provider), model: String(body.model.model) }
         }
-        // 主题清单整体替换：已有 id 原样保留，被移除的 id 从所有笔记上剥离（不删笔记）。
-        if (Array.isArray(body.topics)) {
-          const next = sanitizeTopicList(body.topics)
-          project.topics = next
-          const valid = new Set(next.map(t => t.id))
+        // 整理视图（卡片墙）的列顺序：列 = 大纲章节（+「未归类」），只保留真实存在的章节与笔记。
+        if (body.noteOrder && typeof body.noteOrder === 'object' && !Array.isArray(body.noteOrder)) {
           const notes = store.getNotes(id)
-          if (stripUnknownTopics(notes, valid)) store.saveNotes(id, notes)
-          // 整理视图的列顺序里，指向已删主题的列一并剪掉（笔记不动）
-          if (project.topicOrder) project.topicOrder = pruneTopicOrder(project.topicOrder, [...valid])
-          if (project.topicRank) project.topicRank = pruneTopicRank(project.topicRank, { topicIds: [...valid], noteIds: notes.map(n => n.id) })
+          const chapterIds = flattenOutline(store.getOutline(id)).map(x => x.node.id)
+          project.noteOrder = sanitizeNoteOrder(body.noteOrder, { chapterIds, noteIds: notes.map(n => n.id) })
         }
-        // 整理视图（卡片墙）里每列的笔记顺序：只保留真实存在的主题与笔记。
-        if (body.topicOrder && typeof body.topicOrder === 'object' && !Array.isArray(body.topicOrder)) {
+        // AI 相关性排序结果（按列的理由）：整体替换；传空对象表示清掉。
+        if (body.noteRank && typeof body.noteRank === 'object' && !Array.isArray(body.noteRank)) {
           const notes = store.getNotes(id)
-          project.topicOrder = sanitizeTopicOrder(body.topicOrder, {
-            topicIds: projectTopics(project).map(t => t.id),
-            noteIds: notes.map(n => n.id),
-          })
-        }
-        // AI 相关性排序结果（按列的理由）：整体替换；传 null / 空对象表示清掉对应列。
-        if (body.topicRank && typeof body.topicRank === 'object' && !Array.isArray(body.topicRank)) {
-          const notes = store.getNotes(id)
-          project.topicRank = sanitizeTopicRank(body.topicRank, {
-            topicIds: projectTopics(project).map(t => t.id),
-            noteIds: notes.map(n => n.id),
-          })
+          const chapterIds = flattenOutline(store.getOutline(id)).map(x => x.node.id)
+          project.noteRank = sanitizeNoteRank(body.noteRank, { chapterIds, noteIds: notes.map(n => n.id) })
         }
         store.saveProject(project)
         return { project, stats: projectStats(project) }

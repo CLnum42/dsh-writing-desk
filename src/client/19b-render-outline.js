@@ -138,8 +138,8 @@
     }
 
     function focusSelectedChapter() {
-      const ta = document.querySelector('.wd-draft')
-      if (ta && S.ui.selectedChapterId) ta.focus()
+      if (!S.ui.selectedChapterId) return
+      if (typeof focusPaperInput === 'function') focusPaperInput()
     }
 
     function focusOutlineRow() {

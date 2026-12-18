@@ -139,12 +139,8 @@
         S.transient.matPreview = null
         S.transient.matQuery = ''
         S.transient.peek = null
-        S.transient.sbPaneOpen = false
-        S.transient.sbForm = ''
-        S.transient.sbPinnedChapterId = null
-        S.transient.sbBarOpen = true
-        S.transient.sbCardId = null
-        S.ui.matOpen = { note: true, file: true, ref: true }
+        S.transient.paraMatKey = null
+        S.ui.matOpen = { note: true, file: true, ref: true, para: true }
         S.cache.fileText = {}
         S.cache.noteFull = {}
         S.transient.caret = null
@@ -158,7 +154,6 @@
         S.ui.noteSort = 'updated'
         S.ui.noteGroupBy = 'source'
         S.ui.noteColorFilter = ''
-        S.ui.noteTopicFilter = ''
         S.ui.noteCollapsed = {}
         S.transient.noteSel = new Set()
         S.ui.fileSort = 'name'
@@ -168,7 +163,6 @@
         resetLibDetail()
         S.transient.dragChapterId = null
         loadUiPrefs()
-        syncSbPaneForChapter(findChapter(S.data.outline, S.ui.selectedChapterId)?.node || null)
         render()
       } catch (e) {
         S.transient.loadingProject = false
@@ -184,8 +178,7 @@
       S.ui.libDetail = null
       resetLibDetail()
       S.transient.peek = null
-      S.transient.sbBarOpen = true
-      S.transient.sbCardId = null
+      S.transient.paraMatKey = null
       S.data.project = null
       markOutlineSynced()
       S.transient.preview = null

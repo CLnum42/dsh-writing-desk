@@ -76,9 +76,9 @@
       const c = caretCoords(ta, ta.selectionStart)
       const w = pickerEl.offsetWidth || 360
       const hgt = pickerEl.offsetHeight || 220
-      const left = Math.max(8, Math.min(rect.left + c.left - ta.scrollLeft, window.innerWidth - w - 8))
-      let top = rect.top + c.top - ta.scrollTop + c.height + 6
-      if (top + hgt > window.innerHeight - 8) top = Math.max(8, rect.top + c.top - ta.scrollTop - hgt - 6)
+      const left = Math.max(8, Math.min(rect.left + c.left, window.innerWidth - w - 8))
+      let top = rect.top + c.top + c.height + 6
+      if (top + hgt > window.innerHeight - 8) top = Math.max(8, rect.top + c.top - hgt - 6)
       pickerEl.style.left = `${Math.round(left)}px`
       pickerEl.style.top = `${Math.round(top)}px`
     }
@@ -112,7 +112,6 @@
       const marker = `[[cite:${keys.join(',')}]]`
       const pos = ta.selectionStart
       const next = ta.value.slice(0, p.tokenStart) + marker + ta.value.slice(pos)
-      ta.value = next
       const hit = findChapter(S.data.outline, p.chapterId)
       if (hit) {
         hit.node.draft = next
@@ -120,12 +119,14 @@
         if (pool.length && keys.some(k => !pool.includes(k))) hit.node.refKeys = [...new Set([...pool, ...keys])]
         scheduleSave()
       }
+      ta.value = next
       const caret = p.tokenStart + marker.length
       closeCitePicker()
       ta.focus()
       ta.setSelectionRange(caret, caret)
       S.transient.caret = { chapterId: p.chapterId, start: caret, end: caret }
       refreshDraftMeta()
+      refreshPaperMirror()
     }
 
     /** Keyboard handling while the picker is open; returns true when the key was consumed. */
@@ -153,11 +154,10 @@
     /** ⌘K：在正文光标处插入「[[」并立即唤起文献选择器（有选区时替换选区）。 */
     function openCitePickerAtCaret() {
       if (!S.data.project) return
-      const ta = rootEl ? rootEl.querySelector('.wd-draft') : document.querySelector('.wd-draft')
       const chapterId = S.ui.selectedChapterId
-      if (!ta || !chapterId) { toast('先在大纲选择一个章节，并在正文里点一下', 'warn'); return }
-      const hit = findChapter(S.data.outline, chapterId)
-      if (!hit) return
+      const hit = chapterId ? findChapter(S.data.outline, chapterId) : null
+      const ta = typeof draftTextarea === 'function' ? draftTextarea() : null
+      if (!ta || !hit || currentPaper.chapterId !== chapterId) { toast('先在大纲选择一个章节，并切到纸面的「写作」态', 'warn'); return }
       const start = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length
       const end = typeof ta.selectionEnd === 'number' ? ta.selectionEnd : start
       const next = ta.value.slice(0, start) + '[[' + ta.value.slice(end)
@@ -170,6 +170,7 @@
       S.transient.caret = { chapterId, start: caret, end: caret }
       S.transient.sel = null
       refreshDraftMeta()
+      refreshPaperMirror()
       updateReviseBtn()
       updateCitePicker(ta)
     }

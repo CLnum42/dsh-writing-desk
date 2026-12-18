@@ -6,13 +6,14 @@
  *   · 只合并 Zotero 高亮批注（kind: 'zotero-annotation'，带 itemKey 与页码）；本地笔记、Zotero 笔记、文件段落不参与。
  *   · 同页判定键 = itemKey + attachmentKey（有就带）+ page。
  *   · 保留组里最早创建的那条（它的 id 不变，章节材料 / 段落卡依据 / 详情打开都继续有效），
- *     其余成员正文按顺序用空行拼接、标签与主题取并集，备份到项目回收站（.trash/notes）后移出。
+ *     其余成员正文按顺序用空行拼接、标签取并集，备份到项目回收站（.trash/notes）后移出。
  *   · 合并后的笔记 source.annotationIds 记录全部成员批注 id（annotationId 仍是第一条，用于在 Zotero 中打开），
  *     source.merged = true、edited = true：同步 Zotero 改动时只对照、不覆盖（合并稿由用户主持）。
  *   · 大纲里指向被合并笔记的引用（章节 noteIds、段落卡 evidence）改指保留的那条并去重。
  */
 import { HttpError } from './http.js'
-import { sanitizeTopicOrder, pruneTopicRank, projectTopics } from './topics.js'
+import { flattenOutline } from './outline.js'
+import { sanitizeNoteOrder, pruneNoteRank } from './note-order.js'
 
 /** 一条 Zotero 来源笔记对应的全部批注 id（合并过的笔记有多个）。 */
 export function annotationIdsOf(note) {
@@ -75,8 +76,6 @@ export function buildMergedFields(members, now) {
   const content = list.map(m => String(m.content || '').trim()).filter(Boolean).join('\n\n')
   const tags = []
   for (const m of list) for (const t of Array.isArray(m.tags) ? m.tags : []) if (typeof t === 'string' && !tags.includes(t)) tags.push(t)
-  const topics = []
-  for (const m of list) for (const t of Array.isArray(m.topics) ? m.topics : []) if (typeof t === 'string' && !topics.includes(t)) topics.push(t)
   const color = list.map(m => (m.source && m.source.color) || '').find(Boolean) || ''
   const firstSrc = first.source || {}
   const count = ids.length || list.length
@@ -85,7 +84,6 @@ export function buildMergedFields(members, now) {
     content,
     kind: 'zotero-annotation',
     tags,
-    topics,
     truncated: list.some(m => m.truncated === true),
     edited: true,
     mergedAt: now || '',
@@ -198,10 +196,10 @@ export function mergeSamePageNotes(store, trash, project, body = {}) {
       store.saveOutline(project.id, chapters)
       projectNow.outlineRevision = (typeof projectNow.outlineRevision === 'number' ? projectNow.outlineRevision : 0) + 1
     }
-    const topicIds = projectTopics(projectNow).map(t => t.id)
+    const chapterIds = flattenOutline(chapters).map(x => x.node.id)
     const noteIds = nextNotes.map(n => n.id)
-    if (projectNow.topicOrder) projectNow.topicOrder = sanitizeTopicOrder(projectNow.topicOrder, { topicIds, noteIds })
-    if (projectNow.topicRank) projectNow.topicRank = pruneTopicRank(projectNow.topicRank, { topicIds, noteIds })
+    if (projectNow.noteOrder) projectNow.noteOrder = sanitizeNoteOrder(projectNow.noteOrder, { chapterIds, noteIds })
+    if (projectNow.noteRank) projectNow.noteRank = pruneNoteRank(projectNow.noteRank, { chapterIds, noteIds })
     projectNow.updatedAt = now
     store.saveNotes(project.id, nextNotes)
     store.saveProject(projectNow)

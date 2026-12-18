@@ -87,7 +87,7 @@
         if (v.left) el.scrollLeft = v.left
       }
       if (ownFocus) restoreFocus(focus)
-      // 段落板开合会改变纸面预算：放不下时自动让位（重绘后几何签名不变，不会递归）
+      // 窗口 / 侧栏宽度变化后重算纸面预算：放不下时自动让位（重绘后几何签名不变，不会递归）
       if (applyWidthBudget()) { render(); return }
     }
 

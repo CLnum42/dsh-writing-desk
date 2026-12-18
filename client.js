@@ -513,9 +513,9 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
 .wd-aipop .wd-input { width: 100%; height: 30px; font-size: 12.5px; }
 .wd-aipop-actions { display: flex; align-items: center; gap: 6px; }
 .wd-aipop-hint { font-size: 11.5px; color: var(--wd-text3); line-height: 1.5; }
-.wd-draft { position: relative; z-index: 1; flex: 1; min-height: 0; width: 100%; border: none; outline: none; resize: none; padding: 16px 24px 16px 40px; font: inherit; font-family: var(--wd-font-body); font-size: var(--wd-fs-body); line-height: var(--wd-lh-body); background: transparent; color: var(--wd-text); }
+.wd-draft { position: relative; z-index: 1; flex: 1; min-height: 0; width: 100%; border: none; outline: none; resize: none; overflow-y: auto; padding: 16px 24px; font: inherit; font-family: var(--wd-font-body); font-size: var(--wd-fs-body); line-height: var(--wd-lh-body); background: transparent; color: var(--wd-text); }
 /* 镜像层：与正文逐字对齐的装饰层（引用胶囊 / 段落槽标记 / 段落高亮），垫在 textarea 下面，不接收点击。 */
-.wd-paper-mirror { position: absolute; top: 0; left: 0; bottom: 0; z-index: 0; overflow: hidden; pointer-events: none; color: transparent; white-space: pre-wrap; overflow-wrap: break-word; padding: 16px 24px 16px 40px; font-family: var(--wd-font-body); font-size: var(--wd-fs-body); line-height: var(--wd-lh-body); }
+.wd-paper-mirror { position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 0; overflow: hidden; pointer-events: none; color: transparent; white-space: pre-wrap; overflow-wrap: break-word; overflow: hidden; padding: 16px 24px; font-family: var(--wd-font-body); font-size: var(--wd-fs-body); line-height: var(--wd-lh-body); }
 .wd-bd-cite { background: var(--wd-accent-soft); border-radius: 4px; box-shadow: 0 0 0 1px rgba(59, 108, 245, .16); }
 .wd-bd-para.hl { background: rgba(59, 108, 245, .10); border-radius: 3px; }
 .wd-gutter-dot { position: absolute; left: 13px; width: 11px; height: 11px; padding: 0; border-radius: 50%; border: 1.5px solid var(--wd-state-empty, #C9CED6); background: transparent; pointer-events: auto; cursor: pointer; transition: transform .12s ease-out; }
@@ -730,7 +730,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-lib { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .wd-lib-nav { flex: none; display: flex; align-items: center; gap: 4px; padding: 10px 16px 0; border-bottom: 1px solid var(--wd-border-soft); }
 .wd-lib-nav .grow { flex: 1; }
-.wd-lib-nav .wd-faint { font-size: 11.5px; padding-bottom: 6px; }
+.wd-lib-nav .wd-faint { font-size: 11.5px; padding-bottom: 6px; min-width: 0; flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wd-lib-nav .wd-lib-tab, .wd-lib-nav .wd-seg-btn { flex: none; white-space: nowrap; }
 .wd-lib-tab { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 0; background: transparent; color: var(--wd-text2); font-size: 13px; border-bottom: 2px solid transparent; cursor: pointer; }
 .wd-lib-tab:hover { color: var(--wd-text); }
 .wd-lib-tab.active { color: var(--wd-accent); border-bottom-color: var(--wd-accent); font-weight: 600; }
@@ -887,21 +888,15 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
   .wd-mat-rowacts, .wd-gutter-dot, .wd-bd-para, .wd-selbar, .wd-aipop, .wd-node-menu, .wd-split::after { transition: none !important; animation: none !important; }
 }
 /* 窄窗口（data-narrow）：段落槽与镜像层跟着收窄；工具条输入框不超出视口 */
-.wd-root[data-narrow] .wd-draft, .wd-root[data-narrow] .wd-paper-mirror { padding-left: 32px; }
+.wd-root[data-narrow] .wd-draft, .wd-root[data-narrow] .wd-paper-mirror { padding-left: 20px; padding-right: 20px; }
 .wd-root[data-narrow] .wd-gutter-dot { left: 9px; }
-.wd-root[data-narrow="2"] .wd-draft, .wd-root[data-narrow="2"] .wd-paper-mirror { padding-left: 28px; }
+.wd-root[data-narrow="2"] .wd-draft, .wd-root[data-narrow="2"] .wd-paper-mirror { padding-left: 16px; padding-right: 16px; }
 .wd-root[data-narrow="2"] .wd-gutter-dot { left: 7px; }
 
-/* ── 笔记采纳与整理：色块 / 主题 / Zotero 挑选面板 ── */
-/* 颜色没有固定含义：色块只做视觉区分，不带语义，也不映射主题 */
+/* ── 笔记采纳与整理：色块 / Zotero 挑选面板 ── */
+/* 颜色没有固定含义：色块只做视觉区分，不带语义，也不映射章节 */
 .wd-swatch { display: inline-block; flex: none; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(15, 23, 42, .16); vertical-align: -1px; }
 .wd-swatch.none { background: transparent; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--wd-border); }
-.wd-topic-chip { display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 9px; background: var(--wd-accent-soft); color: var(--wd-accent); font-size: 11px; white-space: nowrap; }
-.wd-topic-count { font-size: 10.5px; color: var(--wd-text3); margin-left: 3px; }
-.wd-chip.half { border-style: dashed; border-color: var(--wd-accent); color: var(--wd-accent); }
-.wd-topic-new { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
-.wd-topic-row { display: flex; align-items: center; gap: 6px; padding: 5px 0; border-bottom: 1px solid var(--wd-border-soft); }
-.wd-topic-n { flex: none; min-width: 46px; text-align: right; font-size: 11.5px; }
 .wd-input-sm { height: 24px; padding: 0 7px; font-size: 12px; }
 /* 资料库·笔记：颜色筛选条 */
 .wd-colorbar-host { flex: none; padding: 0 8px 4px; }
@@ -943,10 +938,9 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-picker-footwrap { flex: 1; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .wd-picker-footsel { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
 .wd-picker-selcount { font-weight: 600; }
-.wd-picker-foottopics { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.wd-picker-list:focus-visible, .wd-colorpick:focus-visible, .wd-topic-pick:focus-visible, .wd-pk-row:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 1px; }
+.wd-picker-list:focus-visible, .wd-colorpick:focus-visible, .wd-pk-row:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 1px; }
 
-/* ── 整理视图：按主题分列的卡片墙（资料库·笔记 → 整理） ── */
+/* ── 整理视图：按章节分列的卡片墙（资料库·笔记 → 整理） ── */
 .wd-lib-viewseg { margin: 0 0 6px 10px; }
 .wd-lib-body.board { max-width: none; }
 .wd-lib-body.board > .wd-left-col { flex: 1 1 auto; min-width: 0; max-width: none; }
@@ -1003,6 +997,58 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-bcard-why .wd-ic { flex: none; margin-top: 2px; color: var(--wd-accent); }
 .wd-bcard-why-t { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
 @media (prefers-reduced-motion: reduce) { .wd-bcard-acts { transition: none; } }
+
+/* ── 两态纸面：写作（整章一个连续编辑面 + 本段提示）/ 规划（本章计划清单）（19q-paper-flow.js） ── */
+.wd-paper { flex: 1; min-height: 120px; width: 100%; max-width: var(--wd-paper-max); margin: 0 auto; display: flex; flex-direction: column; border: 1px solid var(--wd-border-soft); border-radius: 12px; overflow: hidden; background: var(--wd-bg); box-shadow: var(--wd-shadow-paper); }
+.wd-pf-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-bottom: 1px solid var(--wd-border-soft); background: var(--wd-bg1); font-size: 11.5px; color: var(--wd-text2); }
+.wd-pf-bartitle { flex: none; font-weight: 600; color: var(--wd-text); }
+.wd-pf-seg { flex: none; display: inline-flex; padding: 2px; border: 1px solid var(--wd-border-soft); border-radius: 8px; background: var(--wd-bg2); gap: 2px; }
+.wd-pf-segbtn { border: 0; background: transparent; border-radius: 6px; padding: 2px 8px; font: inherit; font-size: 11.5px; color: var(--wd-text2); cursor: pointer; white-space: nowrap; }
+.wd-pf-segbtn:hover { color: var(--wd-text); background: var(--wd-hover); }
+.wd-pf-segbtn.active { background: var(--wd-bg); color: var(--wd-accent); box-shadow: 0 0 0 1px var(--wd-border-soft); font-weight: 600; }
+.wd-pf-barnote { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wd-pf-progress { flex: none; white-space: nowrap; }
+/* 写作态：上方一条「本段提示」（光标所在段按位置投影到的那条计划），下面是整章一个连续编辑面。 */
+.wd-pf-write { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.wd-pf-hint { flex: none; display: flex; align-items: baseline; gap: 8px; min-height: 32px; padding: 6px 14px; border-bottom: 1px dashed var(--wd-border-soft); background: var(--wd-bg1); font-size: 12px; line-height: 1.5; color: var(--wd-text2); }
+.wd-pf-hintpos { flex: none; font-size: 11px; color: var(--wd-text3); white-space: nowrap; }
+.wd-pf-hintclaim { min-width: 0; font-weight: 600; color: var(--wd-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-pf-hintclaim.empty { font-weight: 400; color: var(--wd-text3); }
+.wd-pf-hintnote { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--wd-text3); }
+/* 提示条右侧的链接按钮不许被长主旨挤成两行：要缩的是主旨，不是按钮 */
+.wd-pf-hint .wd-linkbtn { flex: none; white-space: nowrap; margin-left: 0; }
+.wd-pf-write .wd-draft-wrap { flex: 1; min-height: 0; max-width: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; }
+.wd-pf-write .wd-draft-wrap:focus-within { box-shadow: inset 0 0 0 1px var(--wd-accent-soft); }
+/* 规划态：本章计划清单，按位置与正文逐条对应（不记录绑定关系）。 */
+.wd-plan { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px 28px; display: flex; flex-direction: column; gap: 8px; }
+.wd-plan-head { flex: none; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; font-weight: 600; color: var(--wd-text); }
+.wd-plan-head .wd-faint { font-weight: 400; font-size: 11.5px; line-height: 1.5; }
+.wd-plan-empty { padding: 22px 12px; text-align: center; font-size: 12.5px; line-height: 1.7; color: var(--wd-text2); }
+.wd-plan-empty-t { font-weight: 600; color: var(--wd-text); }
+/* 规划态「计划顺序请确认」：一次性、可关；不替用户推断，只把风险摆出来 */
+.wd-plan-review { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1px solid var(--wd-border); border-left: 3px solid var(--wd-accent); border-radius: 8px; background: var(--wd-accent-soft); font-size: 12px; line-height: 1.6; color: var(--wd-text2); }
+.wd-plan-review-t { flex: none; font-weight: 600; color: var(--wd-text); }
+.wd-plan-review-x { flex: 1; min-width: 0; }
+.wd-plan-review .wd-linkbtn { flex: none; white-space: nowrap; margin-left: 0; }
+.wd-plan-row { display: flex; flex-direction: column; gap: 5px; padding: 8px 10px; border: 1px solid var(--wd-border-soft); border-radius: 10px; background: var(--wd-bg); }
+.wd-plan-row:focus-within { border-color: var(--wd-accent); }
+.wd-plan-row.done { background: var(--wd-bg1); }
+.wd-plan-row.done .wd-plan-claim { color: var(--wd-text2); }
+.wd-plan-row.ghost { flex-direction: row; align-items: center; gap: 8px; border-style: dashed; background: transparent; font-size: 12px; color: var(--wd-text2); }
+.wd-plan-line { display: flex; align-items: center; gap: 8px; min-height: 22px; font-size: 11.5px; }
+.wd-plan-num { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px; border: 1px solid var(--wd-border); font-size: 10.5px; font-weight: 600; color: var(--wd-text2); background: var(--wd-bg2); }
+.wd-plan-num.done { border-color: var(--wd-accent); color: var(--wd-accent); background: var(--wd-accent-soft); }
+.wd-plan-tag.off { flex: none; font-size: 10.5px; color: var(--wd-text3); border: 1px dashed var(--wd-border-soft); border-radius: 999px; padding: 0 5px; line-height: 1.6; white-space: nowrap; }
+.wd-plan-ghosttext { min-width: 0; }
+.wd-plan-claim { width: 100%; resize: none; overflow: hidden; font-size: 13px; font-weight: 600; line-height: 1.5; padding: 4px 6px; }
+.wd-plan-note { width: 100%; resize: none; overflow: hidden; font-size: 12px; line-height: 1.6; padding: 4px 6px; background: var(--wd-bg1); color: var(--wd-text2); }
+.wd-plan-evzone { margin-top: 1px; }
+.wd-plan-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11.5px; }
+.wd-plan-role { flex: none; height: 24px; padding: 0 4px 0 6px; font-size: 11px; width: auto; color: var(--wd-text2); }
+.wd-plan-foot { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
+.wd-pf-matcard { font-size: 11px; color: var(--wd-accent); white-space: nowrap; }
+.wd-root[data-narrow] .wd-pf-barnote { display: none; }
+.wd-root[data-narrow="2"] .wd-plan { padding-left: 10px; padding-right: 10px; }
 `
 
     /* ───────────────────────── DOM 工具 ───────────────────────── */
@@ -1238,7 +1284,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         rightOpen: true,
         focusMode: false,
         historyOpen: false,
-        matOpen: { note: true, file: true, ref: true },
+        matOpen: { note: true, file: true, ref: true, para: true },
         nextStepDismissed: false,
         selectedChapterId: null,
         collapsed: {},            // 大纲折叠状态：chapterId -> true
@@ -1247,11 +1293,11 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         refFilter: '',
         noteKindFilter: 'all',    // 资料库·笔记：all | zotero-note | zotero-annotation | local | unused
         noteSort: 'updated',      // 资料库·笔记：updated | title | page
-        noteGroupBy: 'source',     // 资料库·笔记分组：none | source（按来源文献）| topic（按主题）| color（按颜色）
+        noteGroupBy: 'source',     // 资料库·笔记分组：none | source（按来源文献）| color（按颜色）
         noteColorFilter: '',       // 资料库·笔记：只看某个颜色（hex）或 'none'（无颜色）；'' = 全部
-        noteTopicFilter: '',       // 资料库·笔记：只看某个主题（topicId）或 'none'（未归类）；'' = 全部
-        noteView: 'list',         // 资料库·笔记呈现：list（清单）| board（整理：按主题分列的卡片墙）
-        boardHideUsed: false,     // 整理视图：隐藏已经用进大纲/章节的笔记
+        noteView: 'list',         // 资料库·笔记呈现：list（清单）| board（整理：按章节分列的卡片墙）
+        boardHideUsed: false,     // 整理视图：隐藏已经挂到章节的笔记（只看未归类）
+        planReviewDismissed: {},  // 规划态「计划顺序请确认」提示：已关掉的章节 id -> true
         noteCollapsed: {},        // 资料库·笔记：分组折叠状态
         fileSort: 'name',         // 资料库·资料：name | size | updated
         refSort: 'year',          // 资料库·文献：year | yearAsc | title
@@ -1263,6 +1309,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         outlineWidth: 260,        // 大纲栏宽度（px，可拖动分隔条调整，按项目记住）
         refsShowAll: false,       // 材料区「可引文献」是否已展开全部（默认只列前 10 条）
         bodyFont: 'sans',         // 正文字体偏好：'sans'（黑体，默认）| 'serif'（宋体）
+        paperMode: 'write',       // 纸面两态：'write'（写作：整章一个连续编辑面）| 'plan'（规划：本章计划清单）；按项目记住
       },
       transient: {
         ready: false,
@@ -1272,14 +1319,10 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         matPreview: null,         // { kind: 'note' | 'file' | 'ref', id }
         matQuery: '',             // 材料区搜索框内容（搜索即添加：筛选 + 从资料库直接关联）
         peek: null,               // 写作模式速读抽屉：{ kind: 'note', id, list: [noteId] }（只读查阅，不改稿）
-        sbPaneOpen: false,        // 当前章节段落板是否显示（默认显示；手动收起只钉住本章）
-        sbForm: '',               // 段落板形态：'' 自动（有正文→段落轨，无正文→卡片列）｜'cards'｜'rail'；手动切换只钉住本章
-        sbPinnedChapterId: null,  // 用户在本章手动开关过段落板：本章保持手动状态，切章后恢复自动
-        sbBarOpen: true,          // 窄窗口段落条是否展开
-        sbCardId: null,           // 正文视图里当前选中的段落卡 id（显示要点与依据详情）
+        paraMatKey: null,         // 右栏「当前段的材料」正在显示哪一条（'i:序号' / 'b:块序号' / null），避免重复重绘
         caret: null,              // { chapterId, start, end } 上次记录的光标位置
         picker: null,             // 输入 [[ 时的引用选择器状态
-        notePicker: null,         // 「挑选笔记」面板（Zotero 批注 / 文件段落）：{ source, scope, fileId, files, candidates, items, sel, colors, type, q, hideImported, topics, focusKey, loading, error }
+        notePicker: null,         // 「挑选笔记」面板（Zotero 批注 / 文件段落）：{ source, scope, fileId, files, candidates, items, sel, colors, type, q, hideImported, focusKey, loading, error }
         aiInstruction: '',        // 生成 / 续写 / 修订共用的内联指令
         noteSel: new Set(),       // 资料库·笔记：多选
         fileSel: new Set(),       // 资料库·资料：多选
@@ -1960,12 +2003,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         S.transient.matPreview = null
         S.transient.matQuery = ''
         S.transient.peek = null
-        S.transient.sbPaneOpen = false
-        S.transient.sbForm = ''
-        S.transient.sbPinnedChapterId = null
-        S.transient.sbBarOpen = true
-        S.transient.sbCardId = null
-        S.ui.matOpen = { note: true, file: true, ref: true }
+        S.transient.paraMatKey = null
+        S.ui.matOpen = { note: true, file: true, ref: true, para: true }
         S.cache.fileText = {}
         S.cache.noteFull = {}
         S.transient.caret = null
@@ -1979,7 +2018,6 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         S.ui.noteSort = 'updated'
         S.ui.noteGroupBy = 'source'
         S.ui.noteColorFilter = ''
-        S.ui.noteTopicFilter = ''
         S.ui.noteCollapsed = {}
         S.transient.noteSel = new Set()
         S.ui.fileSort = 'name'
@@ -1989,7 +2027,6 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         resetLibDetail()
         S.transient.dragChapterId = null
         loadUiPrefs()
-        syncSbPaneForChapter(findChapter(S.data.outline, S.ui.selectedChapterId)?.node || null)
         render()
       } catch (e) {
         S.transient.loadingProject = false
@@ -2005,8 +2042,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       S.ui.libDetail = null
       resetLibDetail()
       S.transient.peek = null
-      S.transient.sbBarOpen = true
-      S.transient.sbCardId = null
+      S.transient.paraMatKey = null
       S.data.project = null
       markOutlineSynced()
       S.transient.preview = null
@@ -2507,16 +2543,13 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       return box
     }
 
-    /* ───────────────────────── actions: 主题（这条笔记写到哪去） ───────────────────────── */
+    /* ───────────────────────── 笔记颜色：纯色块，不带语义 ───────────────────────── */
 
     /*
-     * 主题是笔记之上的扁平标签层：project.topics = [{ id, name }]，note.topics = [topicId]。
-     * 它只回答「这条笔记写到哪去」，层级留给大纲；颜色是另一套独立信号（纯色块，不带语义）。
-     * 采纳与打标签是同一个动作：挑选面板底部选主题、资料库批量打主题，走的都是这里的接口。
+     * 颜色是跨来源统一的重点信号（Zotero 批注色、Word 高亮色、Markdown `==高亮==`）。
+     * 颜色没有固定含义：只做纯色块分组与筛选，不映射章节、不做语义解释。
+     * （原先和主题层放在同一个模块里；第 17 章把主题层并入大纲后，这里只留颜色。）
      */
-
-    /** 一键铺一套骨架主题；用户可以随手改名、删除。 */
-    const TOPIC_SEED = ['研究对象', '研究方法', '理论视角', '文献综述', '案例与数据', '局限与展望']
 
     /** Zotero 默认高亮色 → 色名。颜色没有固定含义，只用来区分色块。 */
     const NOTE_COLOR_NAMES = {
@@ -2543,265 +2576,6 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       el.style.height = size + 'px'
       if (key) el.style.background = key
       return el
-    }
-
-    function projectTopics() {
-      const p = S.data.project
-      return p && Array.isArray(p.topics) ? p.topics.filter(t => t && typeof t.id === 'string') : []
-    }
-
-    function topicById(id) {
-      return projectTopics().find(t => t.id === id) || null
-    }
-
-    function noteTopicIds(note) {
-      return Array.isArray(note && note.topics) ? note.topics.filter(t => typeof t === 'string') : []
-    }
-
-    /** 笔记行 / 详情里显示的主题（按项目主题顺序，最多 max 个）。 */
-    function noteTopicChips(note, max = 3) {
-      const ids = noteTopicIds(note)
-      if (!ids.length) return []
-      const out = []
-      for (const t of projectTopics()) {
-        if (!ids.includes(t.id)) continue
-        out.push(h('span', { class: 'wd-topic-chip', title: '主题：' + t.name }, t.name))
-        if (out.length >= max) break
-      }
-      return out
-    }
-
-    async function saveProjectTopics(next) {
-      if (!S.data.project) return []
-      const r = await api(`/projects/${S.data.project.id}`, { method: 'PATCH', body: { topics: next } })
-      if (r && r.project) S.data.project = r.project
-      return projectTopics()
-    }
-
-    async function createTopic(name) {
-      const clean = String(name || '').replace(/\s+/g, ' ').trim()
-      if (!clean) return null
-      const hit = projectTopics().find(t => t.name === clean)
-      if (hit) return hit
-      const next = await saveProjectTopics([...projectTopics().map(t => ({ id: t.id, name: t.name })), { name: clean }])
-      return next.find(t => t.name === clean) || null
-    }
-
-    async function renameTopic(id, name) {
-      const clean = String(name || '').replace(/\s+/g, ' ').trim()
-      if (!clean) return false
-      await saveProjectTopics(projectTopics().map(t => ({ id: t.id, name: t.id === id ? clean : t.name })))
-      return true
-    }
-
-    async function deleteTopic(id) {
-      await saveProjectTopics(projectTopics().filter(t => t.id !== id).map(t => ({ id: t.id, name: t.name })))
-      // 服务端已经把笔记上失效的主题剥掉；本地列表同步清一次，筛选器指向它时回到「全部」
-      S.data.notes = S.data.notes.map(n => (noteTopicIds(n).includes(id) ? { ...n, topics: noteTopicIds(n).filter(x => x !== id) } : n))
-      for (const nid of Object.keys(S.cache.noteFull)) {
-        const full = S.cache.noteFull[nid]
-        if (full && noteTopicIds(full).includes(id)) S.cache.noteFull[nid] = { ...full, topics: noteTopicIds(full).filter(x => x !== id) }
-      }
-      if (S.ui.noteTopicFilter === id) S.ui.noteTopicFilter = ''
-    }
-
-    async function seedTopics() {
-      const cur = projectTopics()
-      const have = new Set(cur.map(t => t.name))
-      const add = TOPIC_SEED.filter(n => !have.has(n))
-      if (!add.length) return 0
-      await saveProjectTopics([...cur.map(t => ({ id: t.id, name: t.name })), ...add.map(name => ({ name }))])
-      return add.length
-    }
-
-    /** 批量打 / 取消主题：只动主题，不改笔记的更新时间（否则「最近更新」排序会被打乱）。 */
-    async function batchSetNoteTopics(noteIds, { add = [], remove = [] } = {}) {
-      if (!S.data.project || !noteIds.length) return { changed: 0 }
-      const r = await api(`/projects/${S.data.project.id}/notes/topics`, { method: 'POST', body: { noteIds, add, remove } })
-      const byId = new Map((r.notes || []).map(n => [n.id, n]))
-      S.data.notes = S.data.notes.map(n => (byId.has(n.id) ? { ...n, topics: byId.get(n.id).topics || [] } : n))
-      for (const [id, n] of byId) {
-        if (S.cache.noteFull[id]) S.cache.noteFull[id] = { ...S.cache.noteFull[id], topics: n.topics || [] }
-      }
-      return r
-    }
-
-    /** 给一批笔记打 / 取消主题（单条与批量共用）。 */
-    function openTopicAssignModal(noteIds, opts = {}) {
-      const ids = [...new Set((noteIds || []).filter(Boolean))]
-      if (!ids.length || !S.data.project) return
-      const notes = ids.map(id => S.data.notes.find(n => n.id === id)).filter(Boolean)
-      if (!notes.length) return
-      const want = { add: new Set(), remove: new Set() }
-      const body = h('div', { class: 'wd-topic-assign' })
-      const nameInput = h('input', { class: 'wd-input', placeholder: '新建主题（回车添加）…', style: { flex: '1', minWidth: '140px' } })
-      const status = h('div', { class: 'wd-form-hint' })
-      const paint = () => {
-        body.innerHTML = ''
-        const topics = projectTopics()
-        const chips = topics.map(t => {
-          const have = notes.filter(n => noteTopicIds(n).includes(t.id)).length
-          const desired = want.add.has(t.id) ? 'all' : want.remove.has(t.id) ? 'none' : have === notes.length ? 'all' : have > 0 ? 'some' : 'none'
-          return h('button', {
-            class: 'wd-chip wd-topic-pick' + (desired === 'all' ? ' on' : '') + (desired === 'some' ? ' half' : ''),
-            title: desired === 'all' ? '已选：再点一次取消'
-              : desired === 'some' ? `${have}/${notes.length} 条笔记已有这个主题：点一下全部打上`
-                : '点击给这些笔记打上这个主题',
-            onClick: () => {
-              if (desired === 'all') { want.add.delete(t.id); want.remove.add(t.id) }
-              else { want.remove.delete(t.id); want.add.add(t.id) }
-              paint()
-            },
-          }, t.name, desired === 'some' ? h('span', { class: 'wd-topic-count' }, `${have}/${notes.length}`) : null)
-        })
-        appendChildren(body, [
-          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, `给 ${notes.length} 条笔记打主题（可多选，再点一次取消）。主题只回答「这条写到哪去」，层级留给大纲。`),
-          topics.length
-            ? h('div', { class: 'wd-chips' }, chips)
-            : h('div', { class: 'wd-empty', style: { padding: '14px 0' } }, '这个项目还没有主题。\n在下面新建一个，或点「管理主题…」铺一套骨架主题。'),
-          h('div', { class: 'wd-topic-new' },
-            nameInput,
-            h('button', { class: 'wd-btn wd-btn-sm', onClick: addNew }, ic('plus', 12), '新建主题'),
-            h('button', { class: 'wd-linkbtn', onClick: () => openTopicManager({ onClose: paint }) }, '管理主题…'),
-          ),
-          status,
-        ])
-      }
-      const addNew = async () => {
-        const name = nameInput.value.trim()
-        if (!name) return
-        try {
-          const t = await createTopic(name)
-          if (t) {
-            want.remove.delete(t.id)
-            want.add.add(t.id)
-            nameInput.value = ''
-            status.textContent = `已新建主题「${t.name}」，点「应用」后生效`
-          }
-        } catch (e) {
-          status.textContent = '新建主题失败：' + (e && e.message ? e.message : String(e))
-        }
-        paint()
-      }
-      nameInput.addEventListener('keydown', e => {
-        if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); addNew() }
-      })
-      paint()
-      const apply = async () => {
-        try {
-          const r = await batchSetNoteTopics(ids, { add: [...want.add], remove: [...want.remove] })
-          closeModal()
-          toast(r.changed ? `已更新 ${r.changed} 条笔记的主题` : '主题没有变化')
-          if (opts.onDone) opts.onDone()
-          else refreshRegion('lib')
-        } catch (e) {
-          status.textContent = '保存失败：' + (e && e.message ? e.message : String(e))
-        }
-      }
-      showModal({
-        title: opts.title || `打主题（${notes.length} 条笔记）`,
-        width: 520,
-        content: body,
-        footer: [
-          h('button', { class: 'wd-btn', onClick: () => closeModal() }, '取消'),
-          h('button', { class: 'wd-btn wd-btn-primary', onClick: apply }, '应用'),
-        ],
-      })
-    }
-
-    /** 主题管理：新建 / 改名 / 删除 / 一键铺骨架主题。 */
-    function openTopicManager(opts = {}) {
-      if (!S.data.project) return
-      const body = h('div', { class: 'wd-topic-mgr' })
-      const status = h('div', { class: 'wd-form-hint' })
-      const nameInput = h('input', { class: 'wd-input', placeholder: '新主题名称…', style: { flex: '1', minWidth: '140px' } })
-      const paint = () => {
-        body.innerHTML = ''
-        const topics = projectTopics()
-        const rows = topics.map(t => {
-          const input = h('input', { class: 'wd-input', value: t.name, style: { flex: '1', minWidth: '120px' } })
-          const count = S.data.notes.filter(n => noteTopicIds(n).includes(t.id)).length
-          const run = async (fn, okText) => {
-            try { await fn(); status.textContent = okText } catch (e) { status.textContent = '操作失败：' + (e && e.message ? e.message : String(e)) }
-            paint()
-          }
-          return h('div', { class: 'wd-topic-row' },
-            input,
-            h('span', { class: 'wd-faint wd-topic-n' }, `${count} 条`),
-            h('button', {
-              class: 'wd-btn wd-btn-sm',
-              onClick: () => {
-                const next = input.value.replace(/\s+/g, ' ').trim()
-                if (!next) { status.textContent = '名称不能为空'; return }
-                if (next === t.name) { status.textContent = '名称没有变化'; return }
-                run(() => renameTopic(t.id, next), `已改名为「${next}」`)
-              },
-            }, '改名'),
-            h('button', {
-              class: 'wd-btn wd-btn-sm wd-btn-danger',
-              title: '只删除主题本身：笔记不会删，只是失去这个主题',
-              onClick: async () => {
-                const ok = await confirmDialog({
-                  title: '删除主题',
-                  message: `确定删除主题「${t.name}」吗？\n${count} 条笔记会失去这个主题（笔记本身不会删）。`,
-                  confirmText: '删除主题',
-                  danger: true,
-                })
-                if (ok) run(() => deleteTopic(t.id), '已删除')
-              },
-            }, '删除'),
-          )
-        })
-        appendChildren(body, [
-          topics.length ? h('div', null, rows) : h('div', { class: 'wd-empty', style: { padding: '12px 0' } }, '还没有主题。'),
-          h('div', { class: 'wd-topic-new' },
-            nameInput,
-            h('button', { class: 'wd-btn wd-btn-sm', onClick: add }, ic('plus', 12), '添加'),
-          ),
-          h('div', { class: 'wd-topic-new' },
-            h('button', {
-              class: 'wd-btn wd-btn-sm',
-              title: '铺一套常用骨架主题：' + TOPIC_SEED.join(' / '),
-              onClick: async () => {
-                try {
-                  const n = await seedTopics()
-                  status.textContent = n ? `已添加 ${n} 个骨架主题` : '骨架主题都已经存在'
-                } catch (e) {
-                  status.textContent = '添加失败：' + (e && e.message ? e.message : String(e))
-                }
-                paint()
-              },
-            }, '铺一套骨架主题'),
-            status,
-          ),
-        ])
-      }
-      const add = async () => {
-        const name = nameInput.value.trim()
-        if (!name) return
-        try {
-          const t = await createTopic(name)
-          nameInput.value = ''
-          status.textContent = t ? `已添加「${t.name}」` : ''
-        } catch (e) {
-          status.textContent = '添加失败：' + (e && e.message ? e.message : String(e))
-        }
-        paint()
-      }
-      nameInput.addEventListener('keydown', e => {
-        if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); add() }
-      })
-      paint()
-      showModal({
-        title: '管理主题',
-        width: 560,
-        content: body,
-        onClose: () => {
-          if (opts.onClose) opts.onClose()
-          if (!opts.keepList) refreshRegion('lib')
-        },
-        footer: [h('button', { class: 'wd-btn wd-btn-primary', onClick: () => closeModal() }, '完成')],
-      })
     }
 
     /* ───────────────────────── actions: open externally ───────────────────────── */
@@ -3140,26 +2914,13 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
       if (!hit) { toast('请先选择一个章节', 'warn'); return }
       const chapter = hit.node
-      const ta = document.querySelector('.wd-draft')
-      const cur = String(chapter.draft || '')
-      const focused = ta && document.activeElement === ta
-      const pos = focused ? ta.selectionStart : (S.transient.caret && S.transient.caret.chapterId === chapter.id ? S.transient.caret.start : cur.length)
       const marker = `[[cite:${key}]]`
-      chapter.draft = cur.slice(0, pos) + marker + cur.slice(pos)
       let addedToPool = false
       if (Array.isArray(chapter.refKeys) && chapter.refKeys.length && !chapter.refKeys.includes(key)) {
         chapter.refKeys = [...chapter.refKeys, key]
         addedToPool = true
       }
-      scheduleSave()
-      refreshChapterView()
-      const ta2 = document.querySelector('.wd-draft')
-      const caret = pos + marker.length
-      if (ta2) {
-        ta2.focus()
-        ta2.setSelectionRange(caret, caret)
-        S.transient.caret = { chapterId: chapter.id, start: caret, end: caret }
-      }
+      insertDraftText(chapter, marker)
       toast(addedToPool ? '已插入引用，并加入本章可引文献' : '已插入引用')
     }
 
@@ -3254,9 +3015,9 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       const c = caretCoords(ta, ta.selectionStart)
       const w = pickerEl.offsetWidth || 360
       const hgt = pickerEl.offsetHeight || 220
-      const left = Math.max(8, Math.min(rect.left + c.left - ta.scrollLeft, window.innerWidth - w - 8))
-      let top = rect.top + c.top - ta.scrollTop + c.height + 6
-      if (top + hgt > window.innerHeight - 8) top = Math.max(8, rect.top + c.top - ta.scrollTop - hgt - 6)
+      const left = Math.max(8, Math.min(rect.left + c.left, window.innerWidth - w - 8))
+      let top = rect.top + c.top + c.height + 6
+      if (top + hgt > window.innerHeight - 8) top = Math.max(8, rect.top + c.top - hgt - 6)
       pickerEl.style.left = `${Math.round(left)}px`
       pickerEl.style.top = `${Math.round(top)}px`
     }
@@ -3290,7 +3051,6 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       const marker = `[[cite:${keys.join(',')}]]`
       const pos = ta.selectionStart
       const next = ta.value.slice(0, p.tokenStart) + marker + ta.value.slice(pos)
-      ta.value = next
       const hit = findChapter(S.data.outline, p.chapterId)
       if (hit) {
         hit.node.draft = next
@@ -3298,12 +3058,14 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         if (pool.length && keys.some(k => !pool.includes(k))) hit.node.refKeys = [...new Set([...pool, ...keys])]
         scheduleSave()
       }
+      ta.value = next
       const caret = p.tokenStart + marker.length
       closeCitePicker()
       ta.focus()
       ta.setSelectionRange(caret, caret)
       S.transient.caret = { chapterId: p.chapterId, start: caret, end: caret }
       refreshDraftMeta()
+      refreshPaperMirror()
     }
 
     /** Keyboard handling while the picker is open; returns true when the key was consumed. */
@@ -3331,11 +3093,10 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
     /** ⌘K：在正文光标处插入「[[」并立即唤起文献选择器（有选区时替换选区）。 */
     function openCitePickerAtCaret() {
       if (!S.data.project) return
-      const ta = rootEl ? rootEl.querySelector('.wd-draft') : document.querySelector('.wd-draft')
       const chapterId = S.ui.selectedChapterId
-      if (!ta || !chapterId) { toast('先在大纲选择一个章节，并在正文里点一下', 'warn'); return }
-      const hit = findChapter(S.data.outline, chapterId)
-      if (!hit) return
+      const hit = chapterId ? findChapter(S.data.outline, chapterId) : null
+      const ta = typeof draftTextarea === 'function' ? draftTextarea() : null
+      if (!ta || !hit || currentPaper.chapterId !== chapterId) { toast('先在大纲选择一个章节，并切到纸面的「写作」态', 'warn'); return }
       const start = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length
       const end = typeof ta.selectionEnd === 'number' ? ta.selectionEnd : start
       const next = ta.value.slice(0, start) + '[[' + ta.value.slice(end)
@@ -3348,6 +3109,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       S.transient.caret = { chapterId, start: caret, end: caret }
       S.transient.sel = null
       refreshDraftMeta()
+      refreshPaperMirror()
       updateReviseBtn()
       updateCitePicker(ta)
     }
@@ -3367,7 +3129,6 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         S.data.outline.push(node)
       }
       S.ui.selectedChapterId = node.id
-      if (typeof syncSbPaneForChapter === 'function') syncSbPaneForChapter(node)
       S.transient.preview = null
       scheduleSave()
       refreshChapterView()
@@ -3385,7 +3146,6 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         if (S.ui.selectedChapterId === chapterId) {
           const flat = flatten(S.data.outline)
           S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
-          if (typeof syncSbPaneForChapter === 'function') syncSbPaneForChapter(findChapter(S.data.outline, S.ui.selectedChapterId)?.node || null)
         }
         if (S.transient.preview && S.transient.preview.chapterId === chapterId) S.transient.preview = null
         scheduleSave()
@@ -3444,7 +3204,6 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       const node = newChapter('新章节')
       hit.siblings.splice(hit.index + 1, 0, node)
       S.ui.selectedChapterId = node.id
-      if (typeof syncSbPaneForChapter === 'function') syncSbPaneForChapter(node)
       S.transient.preview = null
       scheduleSave()
       refreshChapterView()
@@ -3467,8 +3226,6 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       if (S.ui.selectedChapterId === chapterId) return
       S.ui.selectedChapterId = chapterId
       S.transient.peek = null
-      S.transient.sbCardId = null
-      if (typeof syncSbPaneForChapter === 'function') syncSbPaneForChapter(findChapter(S.data.outline, chapterId)?.node || null)
       S.transient.sel = null
       S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
       refreshChapterView()
@@ -3486,8 +3243,6 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       expandAncestors(id)
       S.ui.selectedChapterId = id
       S.transient.peek = null
-      S.transient.sbCardId = null
-      if (typeof syncSbPaneForChapter === 'function') syncSbPaneForChapter(findChapter(S.data.outline, id)?.node || null)
       S.transient.sel = null
       S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
       refreshChapterView()
@@ -3643,21 +3398,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       if (!hit) { toast('请先选择一个章节', 'warn'); return }
       if (kind === 'ref') { insertCitation(it.key); return }
       const chapter = hit.node
-      const ta = document.querySelector('.wd-draft')
-      const cur = String(chapter.draft || '')
-      const focused = ta && document.activeElement === ta
-      const pos = focused ? ta.selectionStart : (S.transient.caret && S.transient.caret.chapterId === chapter.id ? S.transient.caret.start : cur.length)
       const text = materialInsertText(kind, it)
-      chapter.draft = cur.slice(0, pos) + text + cur.slice(pos)
-      scheduleSave()
-      refreshChapterView()
-      const ta2 = document.querySelector('.wd-draft')
-      const caret = pos + text.length
-      if (ta2) {
-        ta2.focus()
-        ta2.setSelectionRange(caret, caret)
-        S.transient.caret = { chapterId: chapter.id, start: caret, end: caret }
-      }
+      insertDraftText(chapter, text)
       toast(kind === 'note' ? '已插入摘录块（改写后即可作为正文引述）' : '已插入资料占位（请改写为正文引述）')
     }
 
@@ -4003,7 +3745,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       if (!pool.length) { toast('选中的都是本地笔记，没有候选池可退', 'warn'); return }
       const ok = await confirmDialog({
         title: '退回候选池',
-        message: `把选中的 ${pool.length} 条笔记退回候选池？\n\n它们会从项目笔记里移出（章节里的关联一并解除），回到 Zotero / 资料的候选池：以后在「挑选批注…」里还能重新采纳，但这次打的主题不会保留。${skip ? `\n另有 ${skip} 条本地笔记没有候选池，会跳过不动。` : ''}`,
+        message: `把选中的 ${pool.length} 条笔记退回候选池？\n\n它们会从项目笔记里移出（章节里的关联一并解除），回到 Zotero / 资料的候选池：以后在「挑选批注…」里还能重新采纳。${skip ? `\n另有 ${skip} 条本地笔记没有候选池，会跳过不动。` : ''}`,
         confirmText: `退回 ${pool.length} 条`,
       })
       if (!ok) return
@@ -4049,7 +3791,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 
     /**
      * 批量「合并同页」：把选中笔记里每一组「同一页 ≥2 条 Zotero 高亮批注」各合并成一条（保留最早的那条）。
-     * 其余笔记不动；确认框里逐组列出。合并后章节材料 / 段落卡引用由服务端改指保留的笔记。
+     * 其余笔记不动；确认框里逐组列出。合并后章节材料 / 计划条目引用由服务端改指保留的笔记。
      */
     async function batchMergeSamePage() {
       if (!S.data.project) return
@@ -4064,7 +3806,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       })
       const ok = await confirmDialog({
         title: '合并同页批注',
-        message: `把同一页的批注合并成一条笔记？\n\n${lines.join('\n')}\n\n合并后：正文按顺序拼接，标签与主题取并集；保留最早的那条笔记（章节材料、段落卡里的关联会自动跟过去），被合并的原笔记进回收站备份。合并后的笔记在「同步 Zotero 改动」里只对照、不会被自动覆盖。`,
+        message: `把同一页的批注合并成一条笔记？\n\n${lines.join('\n')}\n\n合并后：正文按顺序拼接，标签取并集；保留最早的那条笔记（章节材料、计划条目里的关联会自动跟过去），被合并的原笔记进回收站备份。合并后的笔记在「同步 Zotero 改动」里只对照、不会被自动覆盖。`,
         confirmText: `合并 ${groups.length} 组`,
       })
       if (!ok) return
@@ -4231,25 +3973,11 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       const ch = currentChapterForLink()
       if (!ch) { toast('请先在左侧大纲选择一个章节', 'warn'); return }
       const text = noteExcerptText(note, pickedText)
-      const ta = document.querySelector('.wd-draft')
-      const cur = String(ch.draft || '')
-      const focused = ta && document.activeElement === ta
-      let pos
-      let appended = false
-      if (focused) pos = ta.selectionStart
-      else if (S.transient.caret && S.transient.caret.chapterId === ch.id) pos = Math.min(S.transient.caret.start, cur.length)
-      else { pos = cur.length; appended = true }
-      ch.draft = cur.slice(0, pos) + text + cur.slice(pos)
-      scheduleSave()
-      refreshChapterView()
-      const ta2 = document.querySelector('.wd-draft')
-      const caret = pos + text.length
-      if (ta2) {
-        ta2.focus()
-        ta2.setSelectionRange(caret, caret)
-        S.transient.caret = { chapterId: ch.id, start: caret, end: caret }
-      }
-      toast(pickedText ? '已插入选中的文字' : (appended ? '已把摘录插到正文末尾' : '已插入摘录'))
+      const ta = typeof draftTextarea === 'function' ? draftTextarea() : null
+      const hasPos = (ta && document.activeElement === ta && currentPaper.chapterId === ch.id)
+        || (S.transient.caret && S.transient.caret.chapterId === ch.id)
+      insertDraftText(ch, text)
+      toast(pickedText ? '已插入选中的文字' : (hasPos ? '已插入摘录' : '已把摘录插到正文末尾'))
     }
 
     /** 速读正文里当前选中的文字（不在速读正文里选的就不算）。 */
@@ -4623,6 +4351,25 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
           const sep1 = before && !before.endsWith('\n') ? '\n\n' : ''
           const sep2 = after && !after.startsWith('\n') ? '\n\n' : ''
           node.draft = before + sep1 + text + sep2 + after
+        } else if (how === 'replaceBlock') {
+          // 只替换正文光标所在的那一块（按块级切分定位；正文仍是一个连续编辑面）
+          if (cur.trim()) {
+            const r = await api(`/projects/${S.data.project.id}/versions`, { method: 'POST', body: { reason: 'before-revise' } })
+            S.data.versions = r.versions || S.data.versions
+          }
+          const blocks = parseDraftBlocks(cur)
+          const caretPos = S.transient.caret && S.transient.caret.chapterId === node.id ? S.transient.caret.start : null
+          let bi = -1
+          if (blocks.length) {
+            if (caretPos != null) {
+              bi = blocks.findIndex(b => caretPos >= b.start && caretPos <= b.end)
+              if (bi < 0) { for (let k = blocks.length - 1; k >= 0; k--) { if (blocks[k].start <= caretPos) { bi = k; break } } }
+            }
+            if (bi < 0) bi = blocks.length - 1
+            node.draft = cur.slice(0, blocks[bi].start) + text + cur.slice(blocks[bi].end)
+          } else {
+            node.draft = text
+          }
         } else {
           if (hadContent || isRevise) {
             const r = await api(`/projects/${S.data.project.id}/versions`, { method: 'POST', body: { reason: isRevise ? 'before-revise' : 'before-generate' } })
@@ -4648,7 +4395,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         refreshChapterView()
         toast(how === 'append' ? '已追加到本章末尾'
           : how === 'insert' ? '已插入到光标处'
-            : isRevise ? '已应用修订（修订前状态已保存为历史版本）'
+            : how === 'replaceBlock' ? '已替换这一段'
+              : isRevise ? '已应用修订（修订前状态已保存为历史版本）'
               : '已替换本章草稿' + (hadContent ? '（原草稿已保存为历史版本）' : ''))
       } catch (e) {
         toast('应用失败：' + e.message, 'err')
@@ -5296,12 +5044,14 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
           mode: S.ui.mode, libTab: S.ui.libTab, leftOpen: panePrefs.left, rightOpen: panePrefs.right, focusMode: S.ui.focusMode,
           nextStepDismissed: S.ui.nextStepDismissed === true,
           helperOpen: S.ui.helperOpen === true,
+          paperMode: S.ui.paperMode === 'plan' ? 'plan' : 'write',
           dockNote: S.ui.dockNote || null,
           rightWidth: S.ui.rightWidth,
           outlineWidth: S.ui.outlineWidth,
           bodyFont: S.ui.bodyFont === 'serif' ? 'serif' : 'sans',
           noteView: S.ui.noteView === 'board' ? 'board' : 'list',
           boardHideUsed: S.ui.boardHideUsed === true,
+          planReviewDismissed: S.ui.planReviewDismissed && typeof S.ui.planReviewDismissed === 'object' ? S.ui.planReviewDismissed : {},
         }))
       } catch { /* ignore */ }
     }
@@ -5313,6 +5063,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       S.ui.focusMode = false
       S.ui.nextStepDismissed = false
       S.ui.helperOpen = false
+      S.ui.paperMode = 'write'
       S.ui.dockNote = null
       S.ui.rightWidth = PANE_LIMITS.right.def
       S.ui.outlineWidth = PANE_LIMITS.left.def
@@ -5320,6 +5071,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       S.ui.bodyFont = 'sans'
       S.ui.noteView = 'list'
       S.ui.boardHideUsed = false
+      S.ui.planReviewDismissed = {}
       if (S.data.project) {
         try {
           const p = JSON.parse(localStorage.getItem(uiPrefsKey(S.data.project.id)) || 'null')
@@ -5331,12 +5083,18 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
             if (p.focusMode === true) S.ui.focusMode = true
             if (p.nextStepDismissed === true) S.ui.nextStepDismissed = true
             if (p.helperOpen === true) S.ui.helperOpen = true
+            S.ui.paperMode = p.paperMode === 'plan' ? 'plan' : 'write'
             if (typeof p.dockNote === 'string' && p.dockNote) S.ui.dockNote = p.dockNote
             if (typeof p.rightWidth === 'number' && isFinite(p.rightWidth)) S.ui.rightWidth = clampPaneWidth('right', p.rightWidth)
             if (typeof p.outlineWidth === 'number' && isFinite(p.outlineWidth)) S.ui.outlineWidth = clampPaneWidth('left', p.outlineWidth)
             if (p.bodyFont === 'serif' || p.bodyFont === 'sans') S.ui.bodyFont = p.bodyFont
             if (p.noteView === 'board' || p.noteView === 'list') S.ui.noteView = p.noteView
             if (p.boardHideUsed === true) S.ui.boardHideUsed = true
+            if (p.planReviewDismissed && typeof p.planReviewDismissed === 'object' && !Array.isArray(p.planReviewDismissed)) {
+              const d = {}
+              for (const k of Object.keys(p.planReviewDismissed)) if (typeof k === 'string' && p.planReviewDismissed[k] === true) d[k] = true
+              S.ui.planReviewDismissed = d
+            }
           }
         } catch { /* ignore */ }
       }
@@ -5808,8 +5566,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
     }
 
     function focusSelectedChapter() {
-      const ta = document.querySelector('.wd-draft')
-      if (ta && S.ui.selectedChapterId) ta.focus()
+      if (!S.ui.selectedChapterId) return
+      if (typeof focusPaperInput === 'function') focusPaperInput()
     }
 
     function focusOutlineRow() {
@@ -5873,30 +5631,47 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       const words = countWords(hit.node.draft)
       const w = document.querySelector('.wd-draft-words')
       if (w) w.textContent = hit.node.targetWords ? `${words} / ${hit.node.targetWords} 字` : `${words} 字`
-      const iss = document.querySelector('.wd-draft-issues')
-      if (iss) {
-        const s = clientIssues()
-        iss.textContent = s.total ? `⚠ ${s.total} 处引用需检查` : ''
-        iss.style.display = s.total ? '' : 'none'
-      }
       const bar = document.querySelector('.wd-draft-progress > i')
       if (bar) {
         const t = Number(hit.node.targetWords) || 0
         bar.style.width = t ? `${Math.min(100, Math.round(words / t * 100))}%` : '0%'
       }
-      const flat = flatten(S.data.outline)
-      const total = flat.reduce((sum, x) => sum + countWords(x.node.draft), 0)
-      const totalT = flat.reduce((sum, x) => sum + (Number(x.node.targetWords) || 0), 0)
-      const totEl = document.querySelector('.wd-outline-total')
-      if (totEl) totEl.textContent = `${total}${totalT ? ' / ' + totalT : ''} 字`
       const row = document.querySelector('.wd-node-row.active')
       if (row) {
         setStatusDot(row.querySelector('.wd-node-dot'), hit.node)
         const rw = row.querySelector('.wd-node-words')
         if (rw) rw.textContent = words ? `${words}字` : (hit.node.targetWords ? `/ ${hit.node.targetWords}` : '')
       }
-      // 正文内容变了（键入 / 插入引用 / 应用预览）：镜像层跟着重建
-      scheduleMirrorRefresh()
+      // 纸面工具条上的「正文 N 段 · 计划 M 条 · X 字」
+      const prog = document.querySelector('.wd-pf-progress')
+      if (prog) {
+        const blocks = parseDraftBlocks(String(hit.node.draft || ''))
+        prog.textContent = `正文 ${blocks.length} 段 · 计划 ${storyboardOf(hit.node).length} 条 · ${words} 字`
+      }
+      // 引用检查与全书字数要扫整棵大纲：每键都算太贵，改成防抖（第 17 章：写作时每次击键不该重算全书）
+      scheduleHeavyMeta()
+    }
+
+    let heavyMetaTimer = null
+
+    /** 引用检查（扫全书草稿）+ 大纲总字数（扫全书）：防抖 400ms。 */
+    function scheduleHeavyMeta() {
+      if (heavyMetaTimer) clearTimeout(heavyMetaTimer)
+      heavyMetaTimer = setTimeout(() => {
+        heavyMetaTimer = null
+        if (!rootEl || disposed) return
+        const iss = document.querySelector('.wd-draft-issues')
+        if (iss) {
+          const s = clientIssues()
+          iss.textContent = s.total ? `⚠ ${s.total} 处引用需检查` : ''
+          iss.style.display = s.total ? '' : 'none'
+        }
+        const flat = flatten(S.data.outline)
+        const total = flat.reduce((sum, x) => sum + countWords(x.node.draft), 0)
+        const totalT = flat.reduce((sum, x) => sum + (Number(x.node.targetWords) || 0), 0)
+        const totEl = document.querySelector('.wd-outline-total')
+        if (totEl) totEl.textContent = `${total}${totalT ? ' / ' + totalT : ''} 字`
+      }, 400)
     }
 
     function renderPreview() {
@@ -5967,12 +5742,14 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       const primaryHow = isGen ? (hadContent ? 'append' : 'replace') : 'replace'
       const APPLY_LABEL = {
         replace: isGen ? '替换本章' : '替换选段',
+        replaceBlock: '替换这一段',
         append: '追加到末尾',
         insert: '插入到光标',
         newChapter: '另存为新章节',
       }
       const APPLY_TITLE = {
         replace: isGen ? '用这段内容替换本章现有草稿（会先保存历史版本）' : '用修改后的文字替换原选段（会先保存历史版本）',
+        replaceBlock: '只替换正文光标所在的那一段（会先保存历史版本）',
         append: '接在本章正文末尾',
         insert: '插到正文光标所在位置',
         newChapter: '不动本章，新建一个章节保存这段结果',
@@ -5989,8 +5766,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       const moreBtn = h('button', {
         class: 'wd-btn wd-btn-sm', type: 'button', disabled: !canApply,
         title: '其他应用方式', 'aria-haspopup': 'menu',
-        onClick: e => openMenu(e.currentTarget, ['replace', 'append', 'insert', 'newChapter']
-          .filter(how => how !== primaryHow)
+        onClick: e => openMenu(e.currentTarget, ['replace', 'append', 'insert', 'replaceBlock', 'newChapter']
+          .filter(how => how !== primaryHow && (how !== 'replaceBlock' || isGen))
           .map(how => ({ label: APPLY_LABEL[how], hint: how === 'replace' ? '会先保存历史版本' : '', onClick: () => applyPreview(how) }))),
       }, '其他应用方式', ic('down', 11))
       const foot = h('div', { class: 'wd-preview-foot' },
@@ -6129,16 +5906,9 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       return h('div', { class: 'wd-doctitle' }, nameInput, subInput, savedTip)
     }
 
-    /** 把焦点放到正文编辑框末尾（「开始写 / 写下一节」和空章节引导用）。 */
+    /** 把焦点放到正文最后一段（「开始写 / 写下一节」和空章节引导用）；折叠态会先展开最后一段到 L3。 */
     function focusDraftInput() {
-      if (!rootEl) return
-      const ta = rootEl.querySelector('.wd-draft')
-      if (!ta) return
-      try {
-        ta.focus()
-        const n = ta.value.length
-        ta.setSelectionRange(n, n)
-      } catch { /* ignore */ }
+      if (typeof focusPaperInput === 'function') focusPaperInput()
     }
 
     function renderEditorPane() {
@@ -6191,55 +5961,19 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
             h('span', { class: 'wd-faint' }, '这一节还是空的：'),
             h('button', { class: 'wd-chip', onClick: openHelperAtReq }, '① 写写作要求'),
             h('button', { class: 'wd-chip', onClick: () => openLinksModal('note') }, '② 挂材料'),
-            h('button', { class: 'wd-chip', onClick: () => addStoryboardCard(chapter.id) }, '③ 摆段落板'),
+            h('button', { class: 'wd-chip', onClick: () => setPaperMode('plan') }, '③ 排计划'),
             h('button', { class: 'wd-chip', onClick: focusDraftInput }, '④ 从正文开始写'),
           )
         : null
 
-      const draft = h('textarea', {
-        class: 'wd-draft', placeholder: '在这里撰写本章正文（Markdown）…\n\n输入「[[」可搜索并插入文献引用。',
-        'data-focus-key': 'draft', 'data-scroll-key': 'draft:' + chapter.id, spellcheck: 'false', 'aria-label': '本章正文（Markdown）',
-      })
-      draft.value = chapter.draft || ''
-      const trackCaret = () => { S.transient.caret = { chapterId: chapter.id, start: draft.selectionStart, end: draft.selectionEnd } }
-      draft.addEventListener('input', () => {
-        chapter.draft = draft.value
-        scheduleSave()
-        refreshDraftMeta()
-        updateReviseBtn()
-        trackCaret()
-        updateCitePicker(draft)
-        scheduleAutoBind(chapter)
-        if (emptyHint && emptyHint.parentNode) emptyHint.remove()
-      })
-      const onSel = () => {
-        const s = draft.selectionStart, e = draft.selectionEnd
-        if (e > s) S.transient.sel = { chapterId: chapter.id, start: s, end: e, text: draft.value.slice(s, e), draft: draft.value }
-        else S.transient.sel = null
-        updateReviseBtn()
-        trackCaret()
-        updateCitePicker(draft)
-      }
-      draft.addEventListener('select', onSel)
-      draft.addEventListener('keyup', onSel)
-      draft.addEventListener('mouseup', onSel)
-      draft.addEventListener('click', onSel)
-      draft.addEventListener('keydown', e => { if (citePickerKey(e, draft)) return })
-      draft.addEventListener('blur', blurCitePicker)
-      draft.addEventListener('focus', () => setTimeout(autoGrow, 0))
-      draft.addEventListener('scroll', () => {
-        const m = rootEl && rootEl.querySelector('.wd-paper-mirror')
-        if (m) m.scrollTop = draft.scrollTop
-      })
+      // 两态纸面：写作（整章一个连续编辑面 + 本段提示）/ 规划（本章计划清单），见 19q-paper-flow.js
+      const paper = renderPaperFlow(chapter)
 
       const aiBtn = h('button', {
         class: 'wd-btn wd-btn-sm wd-ai-btn', type: 'button',
         title: 'AI 辅助：选择模型、补充要求，生成初稿或续写',
         onClick: e => toggleAiPopover(e.currentTarget, chapter),
       }, ic('spark', 13), 'AI')
-
-      const sbOpen = S.transient.sbPaneOpen === true
-      const sbToggle = renderSbToggle(chapter)
 
       const helperToggle = h('button', {
         class: 'wd-btn wd-btn-sm' + (helperOpen ? ' wd-btn-primary' : ''),
@@ -6274,7 +6008,6 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
           titleInput,
           h('div', { class: 'wd-chapter-actions' },
             aiBtn,
-            sbToggle,
             helperToggle,
             h('button', { class: 'wd-btn wd-btn-sm' + (chapter.done ? ' wd-btn-primary' : ''), title: chapter.done ? '已定稿：点击取消定稿标记' : '标记本节为定稿', onClick: () => toggleChapterDone(chapter.id) }, chapter.done ? ic('check', 12) : null, chapter.done ? '已定稿' : '标记定稿'),
           ),
@@ -6282,16 +6015,9 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         pathEl,
         helperPanel,
         h('div', { class: 'wd-editor-split' },
-          sbOpen ? renderStoryboardPane(chapter) : null,
           h('div', { class: 'wd-editor-main' },
-            sbOpen ? renderStoryboardBar(chapter) : null,
             emptyHint,
-            h('div', { class: 'wd-draft-wrap' },
-              // 镜像层（引用胶囊 / 段落槽标记 / 段落高亮）与正文逐字对齐，垫在 textarea 下面；见 19l-paper-mirror.js
-              h('div', { class: 'wd-paper-mirror' }),
-              // 选中文字后的「润色 / 修订 / 引用」由浮动工具条承担（见 19j-selection-toolbar.js），正文上方不再留工具行
-              draft,
-            ),
+            paper,
             // AI 预览改为底部面板（可拖高、可折叠成一行状态条），不再从上方挤压正文
             renderPreview(),
           ),
@@ -6300,9 +6026,10 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       )
       setTimeout(() => {
         autoGrow(reqArea)
-        if (rootEl) rootEl.querySelectorAll('.wd-sb-claiminput, .wd-sb-contentinput').forEach(autoGrow)
+        growPlanInputs()
         updateReviseBtn()
-        refreshPaperMirror()
+        updatePaperHint()
+        maybeRefreshParaMaterials(chapter)
       }, 0)
       return editor
     }
@@ -6459,7 +6186,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
           h('div', { class: 't' }, title),
           h('div', { class: 's' }, sub,
             citedHere ? h('span', { class: 'wd-mat-tag', title: '本章正文已经引用了这篇文献' }, '已引') : null,
-            usedIn.length ? h('span', { class: 'wd-sb-used', title: '挂在段落板的这些段落卡上作为依据' }, usedIn.map(n => '段' + n).join(' ')) : null),
+            usedIn.length ? h('span', { class: 'wd-sb-used', title: '挂在这些计划条目上作为材料' }, usedIn.map(n => '段' + n).join(' ')) : null),
           preview ? h('div', { class: 'x' }, preview) : null,
           // 行内操作：三类材料统一为「阅读 / 插入 / 解除」，悬停或键盘聚焦时出现
           h('div', { class: 'wd-mat-rowacts', onClick: e => e.stopPropagation() },
@@ -6487,7 +6214,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       )
     }
 
-    function matGroup(title, count, items, kind, emptyNode, headExtra, moreNode) {
+    function matGroup(title, count, items, kind, emptyNode, headExtra, moreNode, renderItem) {
       const open = S.ui.matOpen[kind] !== false
       return h('div', { class: 'wd-mat-group' },
         h('div', { class: 'wd-mat-grouphead' },
@@ -6501,8 +6228,31 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
           ),
           headExtra || null,
         ),
-        open ? (items.length ? [items.map(it => matItem(kind, it)), moreNode || null] : emptyNode) : null,
+        open ? (items.length ? [items.map(it => (renderItem ? renderItem(it) : matItem(kind, it))), moreNode || null] : emptyNode) : null,
       )
+    }
+
+    /**
+     * 右栏顶部「当前段的材料」：光标所在正文块按位置投影到的那条计划条目上挂的材料（item.evidence）。
+     * 光标换段时由 19q-paper-flow.js 的 maybeRefreshParaMaterials 触发右栏重绘。
+     */
+    function renderParaMaterials(chapter, cur, m) {
+      const item = cur && cur.item ? cur.item : null
+      const items = item
+        ? (item.evidence || []).map(ev => ({
+            kind: ev.kind,
+            it: ev.kind === 'note' ? m.notes.find(n => n.id === ev.id) : m.files.find(f => f.id === ev.id),
+          })).filter(x => x.it)
+        : []
+      const empty = item
+        ? h('div', { class: 'wd-mat-empty' }, '这一段还没挂材料：到纸面的「规划」里把笔记 / 资料拖到这一条的材料栏，或点它旁边的「＋ 材料」。')
+        : h('div', { class: 'wd-mat-empty' }, cur
+            ? '这一段不在计划里：可以在正文上方的提示条里「提炼为计划条目」，再给它挂材料。'
+            : '把光标放到正文某一段里，这里会显示这一段挂的材料。')
+      const head = item
+        ? h('span', { class: 'wd-pf-matcard', title: '当前段的材料来自按位置对应的那条计划条目' }, `第 ${cur.idx + 1} 段`)
+        : null
+      return matGroup('当前段的材料', items.length, items, 'para', empty, head, null, x => matItem(x.kind, x.it))
     }
 
     /** 搜索框的匹配文本：标题 + 内容 / 路径 / 作者 + 年份 + 键。 */
@@ -6585,7 +6335,9 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         title: m.refLimited ? '修改本章可引用的文献范围' : `本章默认可用文献池全部 ${S.data.refs.length} 篇；可以限定为其中一部分`,
         onClick: () => openRefPickerModal(),
       }, m.refLimited ? '已限定 · 修改' : '限定范围')
+      const cur = typeof activePlanItem === 'function' ? activePlanItem(chapter) : null
       return [
+        renderParaMaterials(chapter, cur, m),
         matGroup('笔记', m.notes.length, m.notes, 'note',
           h('div', { class: 'wd-mat-empty' }, '这一节还没有关联笔记。',
             h('button', { class: 'wd-linkbtn', onClick: () => openLinksModal('note') }, '添加笔记'))),
@@ -6643,7 +6395,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
     let libBarRefresh = null    // 当前批量操作条的局部重绘
     let noteRowEls = new Map()  // noteId -> { cb, row }（当前笔记列表里已渲染的行，用于就地更新勾选状态）
     let noteGroupEls = new Map() // 分组名 -> { cb, ids }（当前列表里的分组头复选框）
-    let noteShownIds = []        // 当前清单里可见（已过筛选 / 搜索 / 主题）的笔记 id，供「全选当前」用
+    let noteShownIds = []        // 当前清单里可见（已过筛选 / 搜索）的笔记 id，供「全选当前」用
 
     function renderLibrary() {
       return h('div', { class: 'wd-lib', 'data-region': 'lib' }, buildLibraryInner())
@@ -6663,7 +6415,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
           S.ui.libTab === 'notes' ? noteViewSwitch() : null,
           h('span', { class: 'grow' }),
           h('span', { class: 'wd-faint' }, board
-            ? '整理：按主题分列，拖动归类与排序；一列理顺了，点列头图标提升为大纲骨架。'
+            ? '整理：列 = 大纲章节；拖动卡片改挂章节或调序。'
             : '在这里整理、导入和管理材料；写作时在右侧「本章材料」按章节取用。'),
         ),
         h('div', { class: 'wd-lib-body' + (detail ? ' has-detail' : '') + (board ? ' board' : '') },
@@ -6673,12 +6425,12 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       ]
     }
 
-    /** 笔记页的呈现方式：清单（列表）/ 整理（按主题分列的卡片墙，见 19n-organize-board.js）。 */
+    /** 笔记页的呈现方式：清单（列表）/ 整理（按章节分列的卡片墙，见 19n-organize-board.js）。 */
     function noteViewSwitch() {
       const board = S.ui.noteView === 'board'
       return h('div', { class: 'wd-seg wd-lib-viewseg', role: 'group', 'aria-label': '笔记呈现方式' },
-        h('button', { class: 'wd-seg-btn' + (board ? '' : ' on'), title: '清单：按文献 / 主题 / 颜色分组的列表', onClick: () => setNoteView('list') }, ic('rows', 13), '清单'),
-        h('button', { class: 'wd-seg-btn' + (board ? ' on' : ''), title: '整理：按主题分列的卡片墙，可拖动归类、排序，再提升为大纲骨架', onClick: () => setNoteView('board') }, ic('board', 13), '整理'),
+        h('button', { class: 'wd-seg-btn' + (board ? '' : ' on'), title: '清单：按文献 / 颜色分组的列表', onClick: () => setNoteView('list') }, ic('rows', 13), '清单'),
+        h('button', { class: 'wd-seg-btn' + (board ? ' on' : ''), title: '整理：按章节分列的卡片墙，可拖动改挂章节、排序，再生成计划条目', onClick: () => setNoteView('board') }, ic('board', 13), '整理'),
       )
     }
 
@@ -6710,7 +6462,6 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         h('span', { class: 'wd-batch-count' }, `已选 ${sel.size} 条${label}`),
         moreShown ? h('button', { class: 'wd-linkbtn', title: '把当前筛选 / 搜索结果里的笔记全部勾上', onClick: () => { for (const id of noteShownIds) sel.add(id); rebuild() } }, `全选当前 ${noteShownIds.length} 条`) : null,
         h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', title: '把选中的项目关联到章节（可多选章节）', onClick: () => openSendToChapterModal(kind) }, ic('link', 12), '发送到章节…'),
-        kind === 'note' ? h('button', { class: 'wd-btn wd-btn-sm', title: '给选中的笔记打 / 取消主题（可多选）', onClick: () => openTopicAssignModal([...sel]) }, ic('tag', 12), '打主题…') : null,
         kind === 'note' ? h('button', {
           class: 'wd-btn wd-btn-sm',
           disabled: !mergeCount,
@@ -6755,12 +6506,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       if (k === 'unused' && usageOf('note', n.id).length) return false
       const cf = S.ui.noteColorFilter
       if (cf && noteColorKeyOf(n) !== cf) return false
-      const tf = S.ui.noteTopicFilter
-      if (tf === 'none' && noteTopicIds(n).length) return false
-      if (tf && tf !== 'none' && !noteTopicIds(n).includes(tf)) return false
       if (!q) return true
-      const topicNames = noteTopicIds(n).map(id => (topicById(id) || {}).name || '').join(' ')
-      return `${n.title || ''} ${notePlainText(noteText(n))} ${(n.tags || []).join(' ')} ${topicNames}`.toLowerCase().includes(q)
+      return `${n.title || ''} ${notePlainText(noteText(n))} ${(n.tags || []).join(' ')}`.toLowerCase().includes(q)
     }
 
     function sortedNotes(list) {
@@ -6771,36 +6518,25 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       return arr
     }
 
-    /** 分组键：按文献 = 文献标题；按主题 = 第一主题 id（一条笔记只出现在一个组里，避免重复行）；按颜色 = 色块。 */
+    /** 分组键：按文献 = 文献标题；按颜色 = 色块。（旧偏好里的「按主题」不再支持，自动落回按文献。） */
     function noteGroupKeyOf(n) {
       const mode = S.ui.noteGroupBy
       if (mode === 'color') return noteColorKeyOf(n)
-      if (mode === 'topic') return noteTopicIds(n)[0] || ''
       return materialGroupLabel('note', n)
     }
 
     function noteGroupTitleOf(key) {
       const mode = S.ui.noteGroupBy
       if (mode === 'color') return colorLabel(key === 'none' ? '' : key)
-      if (mode === 'topic') {
-        const t = key ? topicById(key) : null
-        return t ? t.name : '未归类'
-      }
       return key
     }
 
     function renderNotesTab() {
       const board = S.ui.noteView === 'board'
-      if (S.ui.noteTopicFilter && S.ui.noteTopicFilter !== 'none' && !topicById(S.ui.noteTopicFilter)) S.ui.noteTopicFilter = ''
-      // 整理视图里列就是主题，主题筛选没有意义（也无处可清），进去时直接归零
-      if (board) S.ui.noteTopicFilter = ''
-      const search = h('input', { class: 'wd-input', placeholder: '筛选笔记（标题 / 内容 / 标签 / 主题）…', style: { flex: 1, minWidth: '110px' }, value: S.ui.noteFilter, 'data-focus-key': 'filter-notes' })
+      const search = h('input', { class: 'wd-input', placeholder: '筛选笔记（标题 / 内容 / 标签）…', style: { flex: 1, minWidth: '110px' }, value: S.ui.noteFilter, 'data-focus-key': 'filter-notes' })
       const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['zotero-annotation', 'Zotero 批注'], ['file', '文件段落'], ['local', '本地笔记'], ['unused', '未挂到章节']], S.ui.noteKindFilter, '按类型筛选', v => { S.ui.noteKindFilter = v; renderList() })
       const sortSel = libSelect([['updated', '最近更新'], ['title', '标题'], ['page', '页码']], S.ui.noteSort, '排序', v => { S.ui.noteSort = v; renderList() })
-      const groupSel = libSelect([['source', '按文献分组'], ['topic', '按主题分组'], ['color', '按颜色分组'], ['none', '不分组']], S.ui.noteGroupBy, '分组方式', v => { S.ui.noteGroupBy = v; S.ui.noteCollapsed = {}; renderList() })
-      const topicSel = projectTopics().length
-        ? libSelect([['', '全部主题'], ['none', '未归类'], ...projectTopics().map(t => [t.id, t.name])], S.ui.noteTopicFilter, '只看某个主题', v => { S.ui.noteTopicFilter = v; renderList() })
-        : null
+      const groupSel = libSelect([['source', '按文献分组'], ['color', '按颜色分组'], ['none', '不分组']], S.ui.noteGroupBy === 'topic' ? 'source' : S.ui.noteGroupBy, '分组方式', v => { S.ui.noteGroupBy = v; S.ui.noteCollapsed = {}; renderList() })
       const colorHost = h('div', { class: 'wd-colorbar-host' })
       const barHost = h('div', { class: 'wd-batch-host' })
       const listEl = h('div', { class: 'wd-left-list wd-scroll' + (board ? ' wd-board-host' : ''), 'data-scroll-key': 'list-notes' })
@@ -6852,21 +6588,19 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
           kindSel,
           board ? null : sortSel,
           board ? null : groupSel,
-          board ? null : topicSel,
           h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openLibDetail('note', null) }, ic('plus', 13), '新建'),
           h('button', {
             class: 'wd-btn wd-btn-sm wd-btn-primary',
-            title: '按颜色 / 类型 / 关键词挑选要导入的 Zotero 批注，导入时顺手打上主题',
+            title: '按颜色 / 类型 / 关键词挑选要导入的 Zotero 批注',
             onClick: openZoteroPicker,
           }, ic('book', 13), '挑选批注…'),
           h('button', {
             class: 'wd-iconbtn',
-            title: '更多：同步 Zotero 改动 / 全部导入 / 管理主题',
+            title: '更多：同步 Zotero 改动 / 全部导入',
             'aria-label': '更多操作',
             onClick: e => openMenu(e.currentTarget, [
               { label: '同步 Zotero 改动…', icon: 'refresh', hint: '先看后更新', onClick: openZoteroSyncModal },
               { label: '全部导入 Zotero 批注', icon: 'book', hint: '不挑选', onClick: importZoteroNotes },
-              { label: '管理主题…', icon: 'tag', onClick: () => openTopicManager() },
             ], 'left'),
           }, ic('more', 14)),
         ),
@@ -6888,10 +6622,6 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       let entries = [...groups]
       if (S.ui.noteGroupBy === 'color') {
         entries = entries.sort((a, b) => b[1].length - a[1].length || String(a[0]).localeCompare(String(b[0])))
-      } else if (S.ui.noteGroupBy === 'topic') {
-        const order = projectTopics().map(t => t.id)
-        const rank = k => { if (!k) return 1e9; const i = order.indexOf(k); return i < 0 ? 1e8 : i }
-        entries = entries.sort((a, b) => rank(a[0]) - rank(b[0]))
       }
       return h('div', null, entries.map(([g, arr]) => noteGroup(g, arr)))
     }
@@ -6962,7 +6692,6 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
             isNoteTruncated(n) ? h('span', { class: 'wd-badge wd-badge-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常') : null,
             n.edited ? h('span', { class: 'wd-badge wd-badge-warn', title: '你手动修改过，重新导入 Zotero 时会保留你的修改' }, '已修改') : null,
             usageBadges('note', n.id),
-            noteTopicChips(n, 3),
             (n.tags || []).slice(0, 2).map(t => h('span', null, '#' + t)),
             h('span', null, fmtTime(n.updatedAt)),
           ),
@@ -7470,7 +7199,6 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
             : h('span', { class: 'wd-badge' }, '笔记'))
       if (isNoteTruncated(note)) bits.push(h('span', { class: 'wd-badge wd-badge-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常'))
       if (note && note.edited) bits.push(h('span', { class: 'wd-badge wd-badge-warn', title: note.source && note.source.kind === 'file-block' ? '你手动修改过，再次从这份文件导入时会保留你的修改' : '你手动修改过，重新导入 Zotero 时会保留你的修改' }, '已修改'))
-      for (const chip of noteTopicChips(note, 8)) bits.push(chip)
       for (const t of (note && note.tags) || []) bits.push(h('span', { class: 'wd-note-tag' }, '#' + t))
       if (note && note.updatedAt) bits.push(h('span', { class: 'wd-note-time' }, '更新于 ' + fmtTime(note.updatedAt)))
       return h('div', { class: 'wd-note-meta' }, bits)
@@ -7553,7 +7281,6 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
           st.id ? (note && note.source && note.source.kind === 'file-block'
             ? h('button', { class: 'wd-btn', title: '在原文里定位这一段（黄色标记）', onClick: () => openSourceLocateModal(note) }, ic('file', 13), '回到原文')
             : h('button', { class: 'wd-btn', onClick: () => openExternal('note', st.id) }, ic('external', 13), zoteroSourced ? '在 Zotero 中打开' : '用默认应用打开')) : null,
-          st.id ? h('button', { class: 'wd-btn', title: '给这条笔记打 / 取消主题', onClick: () => openTopicAssignModal([st.id], { title: '打主题（1 条笔记）' }) }, ic('tag', 13), '主题…') : null,
           h('span', { class: 'grow' }),
           st.id ? (() => {
             const ch = currentChapterForLink()
@@ -7805,12 +7532,14 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       )
     }
 
-/* ───────────────────────── storyboard 段落板（左栏：每张卡 = 计划中的一段） ───────────────────────── */
+/* ───────────────────────── 计划条目（storyboard）：每章一个有序清单 ───────────────────────── */
 
     /*
-     * 大纲（章）→ 段落板（段：主旨 / 内容 / 材料）→ 正文（自由写的 Markdown）。
-     * 卡片只是写作计划：不分类“论点/理由”，不校验正文结构；材料只挂素材（笔记/资料），
-     * 点材料标签去速读/停靠阅读并选段插入，或直接拖进正文。数据存在章节节点的 storyboard 字段，随大纲保存。
+     * 大纲（章）→ 计划条目（这一章打算写几段、每段说什么、挂哪些材料）→ 正文（一个连续的 Markdown 字符串）。
+     *
+     * 第 17 章口径：计划条目与正文段落之间**没有持久绑定**。第 i 条对第 i 段是渲染时的位置投影
+     * （见 19q-paper-flow.js 的 paperProjection），不落盘、不维护、不会「失联」。
+     * 旧数据里的 anchors / anchor 字段不再读取也不再写入（服务端会原样保留，无害）。
      */
 
     function storyboardOf(chapter) {
@@ -7826,161 +7555,21 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       return 'sb_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7)
     }
 
-    function chapterHasDraft(chapter) {
-      return !!(chapter && String(chapter.draft || '').trim())
-    }
-
-    /**
-     * 段落板的双形态：
-     *   规划态（cards）——章节还没有正文：256px 卡片列，完整编辑 主旨 / 内容 / 材料 / 正文对应。
-     *   写作态（rail） ——章节已有正文：132px 窄轨，每段一行（序号 + 状态点 + 主旨首行），点一下跳到正文对应段。
-     * 默认按「有没有正文」自动判断；手动切换只钉住当前章（sbForm），换章后回到自动。
-     */
-    function sbFormOf(chapter) {
-      if (S.transient.sbForm === 'cards' || S.transient.sbForm === 'rail') return S.transient.sbForm
-      return chapterHasDraft(chapter) ? 'rail' : 'cards'
-    }
-
-    function setSbForm(form) {
-      S.transient.sbForm = form === 'cards' || form === 'rail' ? form : ''
-      S.transient.sbPinnedChapterId = S.ui.selectedChapterId || null
-      refreshRegion('center')
-    }
-
-    /** 段落板列占用的横向空间（卡片列 256 + 间距 12；窄轨 132 + 间距 12）；窄窗口下降级为段落条，不占宽。 */
-    function sbPaneTotal() {
-      if (!S.transient.sbPaneOpen) return 0
-      const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
-      return sbFormOf(hit && hit.node) === 'rail' ? 144 : 268
-    }
-
-    /** 切入某章时决定段落板初始展开：手动钉住优先；否则始终显示，形态按「空章规划、有正文写作」自动判断。 */
-    function syncSbPaneForChapter(chapter) {
-      const id = chapter && chapter.id ? chapter.id : null
-      if (id && S.transient.sbPinnedChapterId === id) return
-      S.transient.sbPinnedChapterId = null
-      S.transient.sbForm = ''
-      S.transient.sbPaneOpen = true
-    }
-
-    /** 手动切换：只看当前章（钉住本章）；切到别的章后按「空章规划、有正文写作」自动决定。 */
-    function setSbPaneOpen(open) {
-      S.transient.sbPaneOpen = !!open
-      S.transient.sbPinnedChapterId = S.ui.selectedChapterId || null
-      refreshRegion('center')
-    }
-
-    /** 正文段落（按空行切分，返回 { start, end, text }）。 */
+    /** 正文块（块级切分，返回 { kind, start, end, text }；见 19q-paper-flow.js 的 parseDraftBlocks）。 */
     function draftParagraphs(chapter) {
-      const text = String(chapter && chapter.draft || '')
-      const out = []
-      let pos = 0
-      for (const part of text.split(/\n\s*\n/)) {
-        const at = text.indexOf(part, pos)
-        const start = at < 0 ? pos : at
-        const end = start + part.length
-        pos = end
-        if (part.trim()) out.push({ start, end, text: part })
-      }
-      return out
+      return parseDraftBlocks(String(chapter && chapter.draft || ''))
     }
 
     function normParaText(text) {
       return String(text || '').replace(/\s+/g, ' ').trim()
     }
 
-    /** 卡片对应的正文锚点列表（兼容旧的单 anchor 数字 / 对象写法）。 */
-    function cardAnchors(card) {
-      if (!card) return []
-      if (Array.isArray(card.anchors)) return card.anchors.filter(a => a && typeof a === 'object')
-      if (card.anchor != null) {
-        if (Number.isInteger(card.anchor) && card.anchor >= 0) return [{ index: card.anchor }]
-        if (typeof card.anchor === 'object') return [card.anchor]
-      }
-      return []
+    function selectedChapterNode() {
+      const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
+      return hit ? hit.node : null
     }
 
-    function ensureCardAnchors(card) {
-      if (!Array.isArray(card.anchors)) {
-        const old = cardAnchors(card)
-        card.anchors = old
-      }
-      delete card.anchor
-      return card.anchors
-    }
-
-    /** 用段落开头文字做内容身份（不像段号那样会被前后插入 / 删除带偏）。 */
-    function makeAnchor(paragraph, idx) {
-      const norm = normParaText(paragraph && paragraph.text)
-      const out = { index: idx }
-      if (norm) out.lead = norm.slice(0, 40)
-      return out
-    }
-
-    /** 把锚点解析到当前正文段落：先按开头文字找，找不到再按旧段号兜底；找不到即返回失联。 */
-    function resolveAnchor(paras, anchor) {
-      if (!anchor || typeof anchor !== 'object') return null
-      const idx = Number.isInteger(anchor.index) && anchor.index >= 0 ? anchor.index : -1
-      const lead = typeof anchor.lead === 'string' ? normParaText(anchor.lead) : ''
-      const norms = paras.map(p => normParaText(p.text))
-      if (lead) {
-        let hits = []
-        for (let i = 0; i < norms.length; i++) if (norms[i].startsWith(lead)) hits.push(i)
-        if (!hits.length && lead.length >= 6) {
-          const short = lead.slice(0, Math.min(14, Math.max(8, Math.floor(lead.length * 0.5))))
-          for (let i = 0; i < norms.length; i++) if (norms[i].startsWith(short)) hits.push(i)
-        }
-        if (hits.length) {
-          let pick = hits[0], best = Infinity
-          for (const i of hits) { const d = Math.abs(i - idx); if (d < best) { best = d; pick = i } }
-          return { ok: true, idx: pick, p: paras[pick] }
-        }
-        return { ok: false, idx, lost: true }
-      }
-      if (idx >= 0 && idx < paras.length) return { ok: true, idx, p: paras[idx] }
-      return { ok: false, idx, lost: true }
-    }
-
-    /** 软锚点：把当前光标所在的正文段落挂到这张卡上（一张卡可对应多段）。 */
-    function bindCardToCaret(chapter, card) {
-      const paras = draftParagraphs(chapter)
-      if (!paras.length) { toast('正文里还没有段落：先写一段，再回来关联'); return }
-      const ta = rootEl && rootEl.querySelector('.wd-draft')
-      let caret = ta ? ta.selectionStart : (S.transient.caret && S.transient.caret.chapterId === chapter.id ? S.transient.caret.start : null)
-      if (caret == null) caret = 0
-      let idx = paras.findIndex(p => caret >= p.start && caret <= p.end)
-      if (idx < 0) {
-        for (let k = paras.length - 1; k >= 0; k--) { if (paras[k].start <= caret) { idx = k; break } }
-      }
-      if (idx < 0) idx = 0
-      const list = ensureCardAnchors(card)
-      if (list.some(a => resolveAnchor(paras, a)?.ok && resolveAnchor(paras, a).idx === idx)) {
-        toast('这张卡已经对应正文这一段了'); return
-      }
-      list.push(makeAnchor(paras[idx], idx))
-      scheduleSave()
-      refreshRegion('center')
-      toast(`已对应到正文第 ${idx + 1} 段（${paras[idx].text.trim().length} 字）`)
-    }
-
-    /** 从段落卡跳到正文对应段落（光标落到段首并滚到可视区）。 */
-    function focusDraftParagraph(chapter, idx) {
-      const paras = draftParagraphs(chapter)
-      const p = paras[idx]
-      if (!p) { toast(`正文里已没有第 ${idx + 1} 段（正文改动过，可重新关联）`); return }
-      const ta = rootEl && rootEl.querySelector('.wd-draft')
-      if (!ta) return
-      try {
-        ta.focus()
-        ta.setSelectionRange(p.start, p.start)
-        const top = typeof mirrorParagraphTop === 'function' ? mirrorParagraphTop(idx) : null
-        if (top != null) ta.scrollTop = Math.max(0, top - 40)
-        else ta.scrollTop = Math.max(0, Math.round((p.start / Math.max(1, ta.value.length)) * ta.scrollHeight) - 30)
-      } catch { /* ignore */ }
-      S.transient.caret = { chapterId: chapter.id, start: p.start, end: p.start }
-    }
-
-    /** 从段落开头取一句当作新卡的主旨。 */
+    /** 从一段正文开头取一句当作计划条目的主旨。 */
     function claimFromParagraph(text) {
       const one = normParaText(text).replace(/^[#>*\-\s]+/, '')
       const m = one.match(/^.*?[。！？!?；;]/)
@@ -7988,144 +7577,51 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       return cut.length > 44 ? cut.slice(0, 44) + '…' : cut
     }
 
-    function cardAnchorSummary(chapter, card) {
-      const paras = draftParagraphs(chapter)
-      const anchors = cardAnchors(card)
-      const rs = anchors.map(a => ({ a, r: resolveAnchor(paras, a) })).filter(x => x.r)
-      const oks = rs.filter(x => x.r.ok).map(x => x.r.idx)
-      const lost = rs.some(x => x.r.lost)
-      return { oks, lost }
+    const SB_ROLE_LABEL = { claim: '主张', reason: '理由', evidence: '证据', rebuttal: '反驳', transition: '过渡', summary: '小结', other: '其他' }
+    const SB_ROLE_KEYS = ['claim', 'reason', 'evidence', 'rebuttal', 'transition', 'summary', 'other']
+
+    function setCardRole(chapterId, cardId, role) {
+      const hit = findChapter(S.data.outline, chapterId)
+      if (!hit) return
+      const card = storyboardOf(hit.node).find(c => c.id === cardId)
+      if (!card) return
+      card.role = SB_ROLE_KEYS.includes(role) ? role : 'other'
+      scheduleSave()
     }
 
-    /* —— 「对照正文」弹窗已取消：未落位 / 失联 / 未归属段落改由段落轨与正文左侧的段落槽就地处理 —— */
+    /* —— 增删改 —— */
 
-    function selectedChapterNode() {
-      const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
-      return hit ? hit.node : null
-    }
-
-    /** 光标所在的正文段号（正文为空、或光标不在任何段内时返回 -1）。 */
-    function caretParagraphIdx(chapter) {
-      const paras = draftParagraphs(chapter)
-      if (!paras.length) return -1
-      const ta = rootEl && rootEl.querySelector('.wd-draft')
-      const caret = ta && document.activeElement === ta
-        ? ta.selectionStart
-        : (S.transient.caret && S.transient.caret.chapterId === chapter.id ? S.transient.caret.start : null)
-      if (caret == null) return -1
-      let idx = paras.findIndex(p => caret >= p.start && caret <= p.end)
-      if (idx < 0) for (let k = paras.length - 1; k >= 0; k--) { if (paras[k].start <= caret) { idx = k; break } }
-      return idx
+    /**
+     * 计划条目变了之后刷新界面：材料栏的「当前段的材料」可能变；规划态要重画清单。
+     * 写作态**不重绘中栏**——正文是一个连续 textarea，重建会丢光标与撤销栈。
+     */
+    function afterPlanChange() {
+      refreshRegion('materials')
+      if (typeof paperMode === 'function' && paperMode() === 'plan') refreshRegion('center')
     }
 
     /**
-     * 自动对应：正文写完一段后，为「还没落位」的卡片按主旨去匹配正文段落
-     * （先用 resolveAnchor 的段首文字匹配，再用「整段只出现一次」的包含匹配兜底）。
-     * 命中即绑定并标「自动」，方便人工纠正；已经被别的卡占住的段落不重复绑定。
+     * 新增一条计划条目。opts.at 指定插入位置（0 起，缺省追加到末尾）；opts.claim 预填主旨。
+     * 插到中间会让后面条目与正文的 positional 对应整体顺延——这是显式动作，由调用方在提示里说明。
      */
-    function autoBindCards(chapter) {
-      const cards = storyboardOf(chapter)
-      const paras = draftParagraphs(chapter)
-      if (!cards.length || !paras.length) return 0
-      const taken = new Set()
-      for (const c of cards) for (const a of cardAnchors(c)) { const r = resolveAnchor(paras, a); if (r && r.ok) taken.add(r.idx) }
-      const norms = paras.map(p => normParaText(p.text))
-      let bound = 0
-      cards.forEach((c, ci) => {
-        if (cardAnchors(c).length) return
-        const claim = normParaText(c.claim)
-        if (claim.length < 6) return
-        let r = resolveAnchor(paras, { index: ci, lead: claim.slice(0, 16) })
-        if (!r || !r.ok) {
-          const hits = []
-          for (let i = 0; i < norms.length; i++) if (norms[i].includes(claim.slice(0, 12))) hits.push(i)
-          if (hits.length === 1) r = { ok: true, idx: hits[0], p: paras[hits[0]] }
-        }
-        if (!r || !r.ok || taken.has(r.idx)) return
-        const anchor = makeAnchor(paras[r.idx], r.idx)
-        anchor.auto = true
-        ensureCardAnchors(c).push(anchor)
-        taken.add(r.idx)
-        bound++
-      })
-      return bound
-    }
-
-    let autoBindTimer = null
-
-    /** 正文输入后 400ms 防抖做一次自动对应；只重绘段落板 / 段落轨与段落槽，不碰正文（不打断输入与输入法组合）。 */
-    function scheduleAutoBind(chapter) {
-      if (autoBindTimer) clearTimeout(autoBindTimer)
-      autoBindTimer = setTimeout(() => {
-        autoBindTimer = null
-        if (!rootEl || disposed || S.ui.selectedChapterId !== chapter.id) return
-        const hit = findChapter(S.data.outline, chapter.id)
-        if (!hit) return
-        const n = autoBindCards(hit.node)
-        if (n) scheduleSave()
-        // 正文从空变成有内容时，形态会自动从卡片列切到段落轨：就地重绘一次
-        const formChanged = sbFormOf(hit.node) !== renderedSbForm
-        if (n || formChanged) refreshStoryboardPane()
-        if (n) toast(`已自动对应 ${n} 张段落卡（标了「自动」，可在段落轨里核对）`)
-      }, 400)
-    }
-
-    /** 只重绘段落板 / 段落轨与窄窗口段落条（不重建正文），并让段落槽标记跟着更新。 */
-    function refreshStoryboardPane() {
-      if (!rootEl || disposed) return
-      const node = selectedChapterNode()
-      if (!node) return
-      const split = rootEl.querySelector('.wd-editor-split')
-      if (split) {
-        const old = split.querySelector(':scope > .wd-sb-pane, :scope > .wd-sb-rail')
-        const next = renderStoryboardPane(node)
-        if (old && next) old.replaceWith(next)
-      }
-      const main = rootEl.querySelector('.wd-editor-main')
-      if (main) {
-        const oldBar = main.querySelector(':scope > .wd-sb-bar')
-        const nextBar = renderStoryboardBar(node)
-        if (oldBar && nextBar) oldBar.replaceWith(nextBar)
-      }
-      const oldToggle = rootEl.querySelector('.wd-sb-toggle')
-      const nextToggle = renderSbToggle(node)
-      if (oldToggle && nextToggle) oldToggle.replaceWith(nextToggle)
-      if (typeof refreshPaperMirror === 'function') refreshPaperMirror()
-    }
-
     function addStoryboardCard(chapterId, opts = {}) {
       const hit = findChapter(S.data.outline, chapterId)
-      if (!hit) return
+      if (!hit) return null
       const list = ensureStoryboard(hit.node)
-      const card = { id: newSbCardId(), claim: '', note: '', evidence: [] }
-      // 从段落槽「设为新卡」进来：自带锚点与主旨；面板上的「新增」不绑定，保持「先规划」的语义
-      const paras = draftParagraphs(hit.node)
-      const idx = Number.isInteger(opts.paraIdx) ? opts.paraIdx : -1
-      if (idx >= 0 && paras[idx]) {
-        card.anchors = [makeAnchor(paras[idx], idx)]
-        card.claim = opts.claim || claimFromParagraph(paras[idx].text)
-      }
-      list.push(card)
-      S.transient.sbCardId = card.id
+      const card = { id: newSbCardId(), claim: opts.claim || '', note: '', evidence: [] }
+      const at = Number.isInteger(opts.at) ? Math.max(0, Math.min(list.length, opts.at)) : list.length
+      list.splice(at, 0, card)
       scheduleSave()
-      if (!S.transient.sbPaneOpen) { S.transient.sbPaneOpen = true; S.transient.sbPinnedChapterId = hit.node.id }
-      // 从段落槽进来：只重绘段落板与段落槽，不重建正文（保住光标与输入法状态）
-      if (Number.isInteger(opts.paraIdx)) refreshStoryboardPane()
-      else refreshRegions(['center', 'materials'])
-      setTimeout(() => {
-        const el = rootEl && rootEl.querySelector(`[data-sb-card="${card.id}"] [data-sb-field="claim"]`)
-        if (el) el.focus()
-      }, 30)
+      afterPlanChange()
+      return card
     }
 
     function removeStoryboardCard(chapterId, cardId) {
       const hit = findChapter(S.data.outline, chapterId)
       if (!hit) return
       hit.node.storyboard = storyboardOf(hit.node).filter(c => c.id !== cardId)
-      if (S.transient.sbCardId === cardId) S.transient.sbCardId = null
       scheduleSave()
-      refreshRegions(['center', 'materials'])
-      toast('已删除这张段落卡')
+      afterPlanChange()
     }
 
     function moveStoryboardCard(chapterId, cardId, dir) {
@@ -8137,7 +7633,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       if (i < 0 || j < 0 || j >= list.length) return
       const tmp = list[i]; list[i] = list[j]; list[j] = tmp
       scheduleSave()
-      refreshRegions(['center', 'materials'])
+      afterPlanChange()
     }
 
     function toggleStoryboardDone(chapterId, cardId) {
@@ -8148,10 +7644,10 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       if (card.done) delete card.done
       else card.done = true
       scheduleSave()
-      refreshRegions(['center', 'materials'])
+      afterPlanChange()
     }
 
-    /** 某条笔记 / 资料被本节哪些段落卡挂为「材料」（返回 1 起的段号数组）。 */
+    /** 某条笔记 / 资料被本节哪些计划条目挂为「材料」（返回 1 起的序号数组）。 */
     function storyboardCardRefs(chapter, kind, id) {
       const out = []
       storyboardOf(chapter).forEach((c, i) => {
@@ -8159,6 +7655,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       })
       return out
     }
+
+    /* —— 材料（证据引用）：结构 → 笔记/资料 的多对多引用，唯一落盘的关系 —— */
 
     function evidenceLabel(kind, id) {
       if (kind === 'note') {
@@ -8173,19 +7671,19 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       return (card.evidence || []).some(e => e && e.kind === kind && e.id === id)
     }
 
-    /** 把笔记 / 资料挂到某张段落卡的「材料」里——只挂素材，不写入正文。 */
+    /** 把笔记 / 资料挂到某条计划条目的「材料」里——只挂素材，不写入正文。 */
     function addCardEvidence(chapterId, cardId, kind, id) {
       if (kind !== 'note' && kind !== 'file') return
       const hit = findChapter(S.data.outline, chapterId)
       if (!hit) return
       const card = storyboardOf(hit.node).find(c => c.id === cardId)
       if (!card) return
-      if (cardHasEvidence(card, kind, id)) { toast('这条材料已经挂在这段上了'); return }
+      if (cardHasEvidence(card, kind, id)) { toast('这条材料已经挂在这一条上了'); return }
       if (!Array.isArray(card.evidence)) card.evidence = []
       card.evidence.push({ kind, id })
       scheduleSave()
-      refreshRegions(['center', 'materials'])
-      toast('已挂为这一段的材料（不写入正文）')
+      afterPlanChange()
+      toast('已挂为这一条的材料（不写入正文）')
     }
 
     function removeCardEvidence(chapterId, cardId, kind, id) {
@@ -8195,7 +7693,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       if (!card) return
       card.evidence = (card.evidence || []).filter(e => !(e && e.kind === kind && e.id === id))
       scheduleSave()
-      refreshRegions(['center', 'materials'])
+      afterPlanChange()
     }
 
     function dragHasMaterial(e) {
@@ -8213,7 +7711,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       return null
     }
 
-    /** 材料槽的拖放绑定：把右侧「本章材料」的笔记 / 资料拖进来即挂为这段的材料（不写正文）。 */
+    /** 材料槽的拖放绑定：把右侧「本章材料」的笔记 / 资料拖进来即挂为这一条的材料（不写正文）。 */
     function bindEvidenceDrop(el, chapterId, cardId) {
       el.addEventListener('dragover', e => {
         if (!dragHasMaterial(e)) return
@@ -8277,270 +7775,33 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       )
     }
 
-    /* —— 单张段落卡（默认折叠只露主旨；点开展开 主旨 / 内容 / 材料 / 正文对应） —— */
-
-    function renderStoryboardCard(chapter, card, i, total, forceOpen) {
-      const isOpen = !!forceOpen || S.transient.sbCardId === card.id
-      const doneBtn = (cls) => h('button', { class: 'wd-iconbtn wd-sb-donebtn' + (card.done ? ' on' : '') + (cls ? ' ' + cls : ''), type: 'button', title: card.done ? '取消「已写」标记' : '标记这一段已经写进正文', 'aria-label': card.done ? '取消已写' : '标记已写', onClick: e => { e.stopPropagation(); toggleStoryboardDone(chapter.id, card.id) } }, ic('check', 12))
-
-      if (!isOpen) {
-        const claimText = String(card.claim || '').trim()
-        const evN = (card.evidence || []).length
-        const asum = cardAnchorSummary(chapter, card)
-        const anchorChip = asum.oks.length
-          ? h('span', { class: 'wd-sb-anchorchip', title: '已对应正文第 ' + asum.oks.map(n => n + 1).join('、') + ' 段' }, '¶' + asum.oks.map(n => n + 1).join(','))
-          : (asum.lost ? h('span', { class: 'wd-sb-anchorchip lost', title: '对应段落已找不到（可能被删或改写）' }, '失联') : null)
-        return h('div', { class: 'wd-sb-card collapsed' + (card.done ? ' done' : ''), dataset: { sbCard: card.id } },
-          h('div', { class: 'wd-sb-cardrow' },
-            h('button', {
-              class: 'wd-sb-summary', type: 'button', 'aria-expanded': 'false',
-              title: (claimText || '（还没写主旨）') + '｜点击展开编辑这张卡',
-              onClick: () => { S.transient.sbCardId = card.id; refreshRegion('center') },
-            },
-              h('span', { class: 'wd-sb-num' }, card.done ? '✓' : String(i + 1)),
-              h('span', { class: 'wd-sb-summaryclaim' + (claimText ? '' : ' empty') }, claimText || '（还没写主旨）'),
-              anchorChip,
-              cardAnchors(card).some(a => a && a.auto) ? h('span', { class: 'wd-sb-autotag', title: '自动对应的段落，可在卡片里人工纠正' }, '自动') : null,
-              evN ? h('span', { class: 'wd-sb-evcount', title: `材料 ${evN} 条` }, '材 ' + evN) : null,
-            ),
-            doneBtn(),
-          ),
-        )
-      }
-
-      const claimArea = h('textarea', { class: 'wd-textarea wd-sb-claiminput', rows: 1, placeholder: '主旨：这一段用一句话说什么', 'data-sb-field': 'claim', 'aria-label': '本段主旨' })
-      claimArea.value = card.claim || ''
-      claimArea.addEventListener('input', () => { card.claim = claimArea.value; scheduleSave(); autoGrow(claimArea) })
-
-      const contentArea = h('textarea', { class: 'wd-textarea wd-sb-contentinput', rows: 2, placeholder: '内容：准备怎么展开（分点 / 例子 / 过渡；可留空）', 'data-sb-field': 'content', 'aria-label': '本段内容' })
-      contentArea.value = card.note || ''
-      contentArea.addEventListener('input', () => { card.note = contentArea.value; scheduleSave(); autoGrow(contentArea) })
-
-      const evzone = h('div', { class: 'wd-sb-evzone' },
-        h('span', { class: 'wd-sb-evlabel' }, '材料'),
-        (card.evidence || []).length
-          ? card.evidence.map(ev => renderSbEvChip(chapter, card, ev))
-          : h('span', { class: 'wd-faint', style: { fontSize: '11px' } }, '还没有材料：把右侧笔记拖到这里'),
-        h('button', { class: 'wd-btn wd-btn-sm wd-sb-addbtn', type: 'button', title: '从本章已挂的笔记 / 资料里选一条', onClick: e => openSbEvidenceMenu(e.currentTarget, chapter, card) }, ic('plus', 11), '材料'),
-      )
-      bindEvidenceDrop(evzone, chapter.id, card.id)
-
-      const parasNow = draftParagraphs(chapter)
-      const anchorItems = cardAnchors(card).map((a, ai) => ({ a, ai, r: resolveAnchor(parasNow, a) })).filter(x => x.r)
-      const anchorRow = h('div', { class: 'wd-sb-anchor' },
-        anchorItems.length
-          ? anchorItems.map(({ a, ai, r }) => r.ok
-              ? h('span', { class: 'wd-sb-anchoritem', key: 'a' + ai },
-                  h('button', { class: 'wd-sb-anchorbtn', type: 'button', title: '跳到正文这一段', onClick: () => focusDraftParagraph(chapter, r.idx) },
-                    '正文第 ' + (r.idx + 1) + ' 段（' + normParaText(r.p.text).length + ' 字）'),
-                  h('button', { class: 'wd-iconbtn', type: 'button', title: '解除对应', 'aria-label': '解除对应', onClick: () => { const list = ensureCardAnchors(card); const target = list.indexOf(a) >= 0 ? list.indexOf(a) : ai; if (target >= 0 && target < list.length) list.splice(target, 1); scheduleSave(); refreshRegion('center') } }, ic('close', 10)),
-                )
-              : h('span', { class: 'wd-sb-anchoritem lost', key: 'a' + ai },
-                  h('span', { class: 'wd-sb-losttag', title: '原段落可能被删或改写' }, '对应段落已找不到'),
-                  h('button', { class: 'wd-iconbtn', type: 'button', title: '清除这条失联对应', 'aria-label': '清除失联对应', onClick: () => { const list = ensureCardAnchors(card); const target = list.indexOf(a) >= 0 ? list.indexOf(a) : ai; if (target >= 0 && target < list.length) list.splice(target, 1); scheduleSave(); refreshRegion('center') } }, ic('close', 10)),
-                ))
-          : [h('span', { class: 'wd-faint wd-sb-anchortip' }, '还没对应到正文')],
-        h('button', { class: 'wd-btn wd-btn-sm wd-sb-addbtn', type: 'button', title: '把当前光标所在的正文段落挂到这张卡上', onClick: () => bindCardToCaret(chapter, card) }, anchorItems.length ? '＋关联光标段' : '关联光标所在段'),
-      )
-
-      return h('div', { class: 'wd-sb-card open' + (card.done ? ' done' : ''), dataset: { sbCard: card.id } },
-        h('div', { class: 'wd-sb-cardhead' },
-          h('span', { class: 'wd-sb-num' }, card.done ? '✓' : String(i + 1)),
-          h('span', { class: 'grow' }),
-          forceOpen ? null : h('button', { class: 'wd-iconbtn', type: 'button', title: '收起这张卡', 'aria-label': '收起卡片', onClick: () => { S.transient.sbCardId = null; refreshRegion('center') } }, ic('right', 12)),
-          doneBtn(),
-          h('button', { class: 'wd-iconbtn', type: 'button', title: '上移一段', disabled: i === 0, 'aria-label': '上移', onClick: () => moveStoryboardCard(chapter.id, card.id, -1) }, ic('up', 12)),
-          h('button', { class: 'wd-iconbtn', type: 'button', title: '下移一段', disabled: i === total - 1, 'aria-label': '下移', onClick: () => moveStoryboardCard(chapter.id, card.id, 1) }, ic('down', 12)),
-          h('button', { class: 'wd-iconbtn', type: 'button', title: '删除这张段落卡', 'aria-label': '删除段落卡', onClick: () => removeStoryboardCard(chapter.id, card.id) }, ic('trash', 12)),
-        ),
-        claimArea,
-        contentArea,
-        anchorRow,
-        evzone,
-      )
-    }
-
-    /* —— 宽窗口：编辑区左栏「段落板」—— 按章节状态切换 卡片列（规划态）/ 窄轨（写作态） —— */
-
-    function renderStoryboardPane(chapter) {
-      const form = sbFormOf(chapter)
-      renderedSbForm = form
-      return form === 'rail' ? renderStoryboardRail(chapter) : renderStoryboardCards(chapter)
-    }
-
-    let renderedSbForm = ''
-
-    /** 章节头的段落板开关：形态与计数跟着当前章变化（面板就地重绘时也会替换它）。 */
-    function renderSbToggle(chapter) {
-      const cards = storyboardOf(chapter)
-      const boundN = cards.filter(c => cardAnchorSummary(chapter, c).oks.length).length
-      const open = S.transient.sbPaneOpen === true
-      const rail = sbFormOf(chapter) === 'rail'
-      return h('button', {
-        class: 'wd-btn wd-btn-sm wd-sb-toggle' + (open ? ' wd-btn-primary' : ''),
-        type: 'button', 'aria-pressed': String(open),
-        title: open
-          ? (rail ? '收起段落轨（写作态：每段一行）' : '收起段落板（规划态：主旨 / 内容 / 材料）')
-          : '展开段落板：先定段（主旨 / 内容 / 材料），再写正文',
-        onClick: () => setSbPaneOpen(!open),
-      }, ic(rail ? 'rows' : 'note', 12), (rail ? '段落轨' : '段落板') + (cards.length ? ` ${boundN}/${cards.length}` : ''))
-    }
-
-    function renderStoryboardCards(chapter) {
-      const cards = storyboardOf(chapter)
-      const boundN = cards.filter(c => cardAnchorSummary(chapter, c).oks.length).length
-      const head = h('div', { class: 'wd-sb-pane-head' },
-        h('span', { class: 'wd-sb-bartitle' }, '段落板'),
-        h('span', { class: 'wd-faint', style: { fontSize: '11px' }, title: cards.length ? `${cards.length} 张卡 · ${boundN} 张已对应正文` : '' }, cards.length ? `${boundN}/${cards.length}` : '先定段，再写'),
-        h('span', { class: 'grow' }),
-        h('button', { class: 'wd-iconbtn', type: 'button', title: '切到段落轨（写作态：每段一行）', 'aria-label': '切到段落轨', onClick: () => setSbForm('rail') }, ic('rows', 13)),
-        h('button', { class: 'wd-btn wd-btn-sm wd-sb-addbtn', type: 'button', title: '给这一节加一张段落卡', onClick: () => addStoryboardCard(chapter.id) }, ic('plus', 12), '新增'),
-      )
-      const list = cards.length
-        ? h('div', { class: 'wd-sb-pane-list wd-scroll', 'data-scroll-key': 'sb-pane:' + chapter.id },
-            cards.map((c, i) => renderStoryboardCard(chapter, c, i, cards.length)))
-        : h('div', { class: 'wd-sb-pane-list wd-scroll' },
-            h('div', { class: 'wd-sb-pane-empty' },
-              h('div', null, '这一节还没排段。'),
-              h('div', { class: 'wd-faint' }, '每张卡是一段：写主旨、怎么展开（内容），再把要用的笔记拖进材料。'),
-              h('button', { class: 'wd-btn wd-btn-sm', type: 'button', style: { marginTop: '8px' }, onClick: () => addStoryboardCard(chapter.id) }, ic('plus', 12), '新增第一段'),
-            ))
-      return h('div', { class: 'wd-sb-pane' }, head, list)
-    }
-
-    /**
-     * 段落轨（写作态，132px）：每张卡一行——序号 + 状态点 + 主旨首行。
-     * 状态点：实心 = 已对应正文（点击跳到该段并高亮）；空心 = 未落位（点开卡片去关联）；红色虚线 = 失联（就地给「重新关联」）。
-     */
-    function renderStoryboardRail(chapter) {
-      const cards = storyboardOf(chapter)
-      const boundN = cards.filter(c => cardAnchorSummary(chapter, c).oks.length).length
-      const head = h('div', { class: 'wd-sb-rail-head' },
-        h('span', { class: 'wd-sb-bartitle' }, '段落轨'),
-        h('span', { class: 'wd-faint', style: { fontSize: '11px' }, title: `${cards.length} 张卡 · ${boundN} 张已对应正文` }, cards.length ? `${boundN}/${cards.length}` : ''),
-        h('span', { class: 'grow' }),
-        h('button', { class: 'wd-iconbtn', type: 'button', title: '切回卡片形态（规划态：完整编辑）', 'aria-label': '切回卡片形态', onClick: () => setSbForm('cards') }, ic('note', 13)),
-        h('button', { class: 'wd-iconbtn', type: 'button', title: '给这一节加一张段落卡', 'aria-label': '新增段落卡', onClick: () => addStoryboardCard(chapter.id) }, ic('plus', 13)),
-      )
-      const rows = cards.length
-        ? cards.map((c, i) => {
-            const asum = cardAnchorSummary(chapter, c)
-            const state = asum.oks.length ? 'on' : (asum.lost ? 'lost' : 'off')
-            const claim = String(c.claim || '').trim()
-            const auto = cardAnchors(c).some(a => a && a.auto)
-            const main = h('button', {
-              class: 'wd-sb-railrow', type: 'button',
-              title: state === 'on' ? `跳到正文第 ${asum.oks.map(n => n + 1).join('、')} 段`
-                : state === 'lost' ? '对应段落已找不到（可能被删或改写）：用下面的「重新关联」'
-                  : '还没对应到正文：点开卡片后关联光标所在段',
-              onClick: () => {
-                if (asum.oks.length) {
-                  focusDraftParagraph(chapter, asum.oks[0])
-                  if (typeof highlightDraftParagraph === 'function') highlightDraftParagraph(chapter, asum.oks[0])
-                } else {
-                  S.transient.sbCardId = c.id
-                  setSbForm('cards')
-                }
-              },
-            },
-              h('span', { class: 'wd-sb-num' }, String(i + 1)),
-              h('span', { class: 'wd-sb-raildot ' + state }),
-              h('span', { class: 'wd-sb-railclaim' + (claim ? '' : ' empty') }, claim || '（还没写主旨）'),
-              auto ? h('span', { class: 'wd-sb-autotag', title: '自动对应的段落，可在卡片里人工纠正' }, '自动') : null,
-            )
-            return h('div', { class: 'wd-sb-railitem ' + state + (c.done ? ' done' : '') },
-              main,
-              state === 'lost'
-                ? h('button', { class: 'wd-sb-railfix', type: 'button', title: '关联到正文中最后一次的光标位置', onClick: () => bindCardToCaret(chapter, c) }, '重新关联')
-                : null,
-            )
-          })
-        : [h('div', { class: 'wd-sb-pane-empty' },
-            h('div', null, '这一节还没排段。'),
-            h('div', { class: 'wd-faint' }, '点右上角 ＋ 加一张卡；或在正文左侧的段落标记上「设为新卡」。'),
-          )]
-      return h('div', { class: 'wd-sb-rail wd-scroll', 'data-scroll-key': 'sb-rail:' + chapter.id },
-        head,
-        h('div', { class: 'wd-sb-rail-list' }, rows),
-      )
-    }
-
-    /* —— 窄窗口：收成正文上方的可收起段落条（点开卡片即可就地编辑） —— */
-
-    function renderStoryboardBar(chapter) {
-      const cards = storyboardOf(chapter)
-      const boundN = cards.filter(c => cardAnchorSummary(chapter, c).oks.length).length
-      const open = S.transient.sbBarOpen !== false
-      const headBtn = h('button', {
-        class: 'wd-sb-barhead', type: 'button', 'aria-expanded': String(open),
-        title: open ? '收起段落板' : '展开段落板',
-        onClick: () => { S.transient.sbBarOpen = !open; refreshRegion('center') },
-      }, ic(open ? 'down' : 'right', 12), h('span', { class: 'wd-sb-bartitle' }, '段落板'),
-        h('span', { class: 'wd-faint' }, cards.length ? `${cards.length} 段 · 已对应 ${boundN} 段` : '先定段，再写'))
-      const headRow = h('div', { class: 'wd-sb-barheadrow' }, headBtn,
-        h('span', { class: 'grow' }),
-        h('button', { class: 'wd-btn wd-btn-sm wd-sb-addbtn', type: 'button', title: '给这一节加一张段落卡', onClick: () => addStoryboardCard(chapter.id) }, ic('plus', 12), '新增'))
-
-      const chips = open && cards.length ? h('div', { class: 'wd-sb-chips' }, cards.map((c, i) => {
-        const active = S.transient.sbCardId === c.id
-        return h('button', {
-          class: 'wd-sb-chip' + (c.done ? ' done' : '') + (active ? ' active' : ''),
-          type: 'button',
-          title: (c.claim || '（未写主旨）') + '｜点击展开编辑这张卡',
-          onClick: () => { S.transient.sbCardId = c.id; refreshRegion('center') },
-        },
-          h('span', { class: 'wd-sb-num' }, c.done ? '✓' : String(i + 1)),
-          h('span', { class: 'wd-sb-claim' }, c.claim || '（未写主旨）'),
-          (c.evidence && c.evidence.length) ? h('span', { class: 'wd-sb-evcount', title: `材料 ${c.evidence.length} 条` }, '材 ' + c.evidence.length) : null,
-        )
-      })) : null
-
-      let idx = cards.findIndex(c => c.id === S.transient.sbCardId)
-      if (open && idx < 0 && cards.length) idx = 0
-      const detail = open && idx >= 0
-        ? renderStoryboardCard(chapter, cards[idx], idx, cards.length, true)
-        : (open && !cards.length
-            ? h('div', { class: 'wd-sb-bar-empty' },
-                h('span', null, '这一节还没排段：每张卡是一段，写主旨、内容和材料。'),
-                h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => addStoryboardCard(chapter.id) }, ic('plus', 12), '新增第一段'),
-              )
-            : null)
-      return h('div', { class: 'wd-sb-bar wd-sb-mobile' }, headRow, chips, detail)
-    }
-
 /* ───────────────────────── 面板宽度：拖拽分隔条 + 纸面预算 ───────────────────────── */
 
     /**
      * 写作模式的面板宽度与「纸面」预算。
      *
      *  - 大纲栏、材料栏宽度可拖拽（范围见 PANE_LIMITS），双击分隔条恢复默认，宽度写进 panePrefs。
-     *  - 纸面（正文）是唯一弹性列：有正文的章节不低于 PAPER_MIN；还没写正文的规划态以段落板为主，
-     *    纸面下限降到 PAPER_PLAN_MIN（这时段落板才是主工作区）。
+     *  - 纸面（正文）是唯一弹性列，下限恒为 PAPER_MIN，不随纸面状态变化（第 17 章）。
      *  - 空间不够时按「损失最小」的顺序自动让位：
      *      ① 临时压窄两侧栏（先材料栏再大纲栏，只压到自动下限 fit，不写偏好）
-     *      ② 段落板降级为正文上方的段落条（卡片仍可点开编辑，信息不丢）
-     *      ③ 收材料栏
-     *      ④ 收大纲栏
-     *    同一档里能把两侧栏放回偏好宽度的，就先放回去（例如段落板降级成段落条之后）。
-     *  - 自动让位只改运行时状态（S.ui.leftOpen / rightOpen、paneFit、sbBarFit），不写 panePrefs、不写 localStorage，
-     *    所以不会覆盖宽屏下的偏好。只有「几何条件」变化（窗口宽度、面板宽度、段落板开合与形态、专注模式、选中章节）
+     *      ② 收材料栏
+     *      ③ 收大纲栏
+     *  - 自动让位只改运行时状态（S.ui.leftOpen / rightOpen、paneFit），不写 panePrefs、不写 localStorage，
+     *    所以不会覆盖宽屏下的偏好。只有「几何条件」变化（窗口宽度、面板宽度、纸面下限 / 折叠档位、专注模式、选中章节）
      *    才重新判定；手动开关某一栏本身不触发重新判定，因此同一宽度下用户仍然可以手动开合。
      */
     const PANE_LIMITS = {
       left: { min: 220, max: 340, def: 260, fit: 200 },
       right: { min: 260, max: 480, def: 320, fit: 230 },
     }
-    /** 纸面最小宽度（px）：15px 正文下约 32 字/行。 */
+    /** 纸面最小宽度（px）：15px 正文约 32 字/行。写作 / 规划两态共用同一个下限——
+     *  第 16 章里「展开某一段 → 下限从 320 跳到 480 → 材料栏被自动收走」就是下限随状态变化造成的。 */
     const PAPER_MIN = 480
-    /** 规划态（本章还没有正文、段落板是卡片形态）的纸面下限：占位提示 + 题目还能看全就行。 */
-    const PAPER_PLAN_MIN = 320
     /** 编辑区左右内边距（.wd-editor 的 padding-left + padding-right）。 */
     const CENTER_PAD = 28
 
     /** 自动压窄后的实际宽度（0 = 用偏好宽度）。只活在这一屏，不写偏好。 */
     let paneFit = { left: 0, right: 0 }
-    /** 段落板是否因宽度不足降级成了正文上方的段落条（只活在这一屏）。 */
-    let sbBarFit = false
 
     let budgetKey = ''
     let budgetAuto = { left: false, right: false }
@@ -8590,57 +7851,50 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       budgetKey = ''
       budgetAuto = { left: false, right: false }
       paneFit = { left: 0, right: 0 }
-      sbBarFit = false
     }
 
-    /** 段落板这一屏占用的横向空间：0 = 不占宽（收起，或已降级为段落条）。 */
+    /** 计划条目清单在纸面的「规划」态里，不再占横向空间；保留函数名给旧调用方与测试。 */
     function sbBudgetWidth() {
-      if (!S.transient.sbPaneOpen || sbBarFit) return 0
-      return sbPaneTotal()
+      return 0
     }
 
-    /** 纸面下限：写正文时 480；还没写正文的规划态（卡片形态）降到 320，让段落板占主位。 */
+    /** 纸面下限：恒为 PAPER_MIN，不随纸面状态变化（切换写作 / 规划不会触发自动收栏）。 */
     function paperFloor() {
-      if (!S.transient.sbPaneOpen) return PAPER_MIN
-      const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
-      const ch = hit && hit.node
-      return ch && sbFormOf(ch) === 'cards' ? PAPER_PLAN_MIN : PAPER_MIN
+      return PAPER_MIN
     }
 
     /**
      * 求这一屏的布局：从「损失最小」的形态开始试，第一个放得下纸面的就是答案。
-     * 形态顺序：原样（必要时压窄两侧栏）→ 段落板降级段落条 → 收材料栏 → 收大纲栏。
-     * 返回 { left, right, fitL, fitR, sbBar }；fitL / fitR 为 0 表示用偏好宽度。
+     * 形态顺序：原样（必要时压窄两侧栏）→ 收材料栏 → 收大纲栏。
+     * 返回 { left, right, fitL, fitR }；fitL / fitR 为 0 表示用偏好宽度。
      */
     function solveWidthBudget(W, wantLeft, wantRight) {
       const floor = paperFloor()
-      const sbRaw = S.transient.sbPaneOpen ? sbPaneTotal() : 0
       const prefL = paneWidth('left')
       const prefR = paneWidth('right')
 
-      const shapes = [{ left: wantLeft, right: wantRight, sbBar: false, sbw: sbRaw }]
-      if (sbRaw > 0) shapes.push({ left: wantLeft, right: wantRight, sbBar: true, sbw: 0 })
-      if (wantRight) shapes.push({ left: wantLeft, right: false, sbBar: sbRaw > 0, sbw: sbRaw > 0 ? 0 : sbRaw })
-      if (wantLeft) shapes.push({ left: false, right: false, sbBar: sbRaw > 0, sbw: sbRaw > 0 ? 0 : sbRaw })
+      const shapes = [{ left: wantLeft, right: wantRight }]
+      if (wantRight) shapes.push({ left: wantLeft, right: false })
+      if (wantLeft) shapes.push({ left: false, right: false })
 
       for (const sh of shapes) {
         let lw = sh.left ? prefL : 0
         let rw = sh.right ? prefR : 0
         // 超出的宽度：先从材料栏减（下限 fit），再减大纲栏
-        let over = lw + rw + sh.sbw + CENTER_PAD + floor - W
-        if (over <= 0) return { left: sh.left, right: sh.right, fitL: 0, fitR: 0, sbBar: sh.sbBar }
+        let over = lw + rw + CENTER_PAD + floor - W
+        if (over <= 0) return { left: sh.left, right: sh.right, fitL: 0, fitR: 0 }
         if (sh.right) { const cut = Math.min(over, rw - PANE_LIMITS.right.fit); rw -= cut; over -= cut }
         if (over > 0 && sh.left) { const cut = Math.min(over, lw - PANE_LIMITS.left.fit); lw -= cut; over -= cut }
         if (over <= 0) {
           return {
-            left: sh.left, right: sh.right, sbBar: sh.sbBar,
+            left: sh.left, right: sh.right,
             fitL: sh.left && lw < prefL ? lw : 0,
             fitR: sh.right && rw < prefR ? rw : 0,
           }
         }
       }
-      // 实在放不下（极窄窗口）：两侧栏都收，段落板能降级就降级
-      return { left: false, right: false, fitL: 0, fitR: 0, sbBar: sbRaw > 0 }
+      // 实在放不下（极窄窗口）：两侧栏都收
+      return { left: false, right: false, fitL: 0, fitR: 0 }
     }
 
     /**
@@ -8650,9 +7904,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       if (!rootEl || disposed || !S.data.project || S.ui.mode !== 'write') { budgetKey = ''; return false }
       const W = rootEl.clientWidth || 0
       if (!W) return false
-      const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
-      const sbForm = S.transient.sbPaneOpen && hit && hit.node ? sbFormOf(hit.node) : ''
-      const key = [W, S.ui.outlineWidth, S.ui.rightWidth, S.transient.sbPaneOpen ? 1 : 0, sbForm, S.ui.focusMode ? 1 : 0, S.ui.selectedChapterId || ''].join('|')
+      const key = [W, S.ui.outlineWidth, S.ui.rightWidth, paperFloor(), S.ui.focusMode ? 1 : 0, S.ui.selectedChapterId || ''].join('|')
       if (key === budgetKey) return false
       budgetKey = key
       if (S.ui.focusMode) return false
@@ -8666,11 +7918,6 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       if (solved.left !== S.ui.leftOpen) { S.ui.leftOpen = solved.left; changed = true }
       if (solved.right !== S.ui.rightOpen) { S.ui.rightOpen = solved.right; changed = true }
       if (paneFit.left !== solved.fitL || paneFit.right !== solved.fitR) { paneFit = { left: solved.fitL, right: solved.fitR }; changed = true }
-      if (sbBarFit !== solved.sbBar) { sbBarFit = solved.sbBar; changed = true }
-      if (rootEl) {
-        if (sbBarFit) rootEl.setAttribute('data-sb-bar', '1')
-        else rootEl.removeAttribute('data-sb-bar')
-      }
       budgetAuto.left = wantLeft && !solved.left
       budgetAuto.right = wantRight && !solved.right
       return changed
@@ -8703,9 +7950,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       const lim = PANE_LIMITS[side]
       const rect = ws.getBoundingClientRect()
       const other = side === 'left' ? (S.ui.rightOpen ? paneWidthPx('right') : 0) : (S.ui.leftOpen ? paneWidthPx('left') : 0)
-      const sb = sbBudgetWidth()
       // 拖动中不让纸面被挤到最小宽度以下：上限同时受「面板上限」与「纸面预算」约束
-      const maxByBudget = Math.round(rect.width - other - sb - paperFloor() - CENTER_PAD)
+      const maxByBudget = Math.round(rect.width - other - paperFloor() - CENTER_PAD)
       const max = Math.max(lim.min, Math.min(lim.max, maxByBudget))
       try { if (e.currentTarget && e.currentTarget.setPointerCapture && e.pointerId !== undefined) e.currentTarget.setPointerCapture(e.pointerId) } catch { /* ignore */ }
       document.body.classList.add('wd-col-resizing')
@@ -8734,7 +7980,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
     /**
      * 在正文里选中 ≥2 个字，工具条就出现在选区上方：润色 / 修订… / 引用。
      * 「修订」不再要求先去别处填「AI 指示」——点它就地在工具条里输入修改要求（Enter 提交、Esc 返回）。
-     * 工具条挂在 document.body 上，位置用镜像测量（caretCoords）跟随选区；滚动 / 缩放时重新定位。
+     * 正文是整章一个 textarea，选区偏移就是 draft 的全局偏移；工具条挂在 document.body 上，
+     * 位置用镜像测量（caretCoords）跟随选区；滚动 / 缩放时重新定位。
      */
     let selBarEl = null
     let selBarOff = null
@@ -8750,9 +7997,17 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       if (selBarEl) { selBarEl.remove(); selBarEl = null }
     }
 
+    /** 选区所在的正文编辑面（写作态才有；规划态或换了章节返回 null）。 */
+    function selTextarea(sel) {
+      if (!sel || !rootEl) return null
+      const ta = rootEl.querySelector('.wd-draft')
+      return ta && currentPaper.chapterId === sel.chapterId ? ta : null
+    }
+
     function selToolbarOk() {
       const sel = S.transient.sel
       return !!(sel && sel.chapterId === S.ui.selectedChapterId && sel.text && sel.text.trim().length >= 2)
+        && !!selTextarea(sel)
         && !(S.transient.preview && S.transient.preview.streaming)
         && !(S.transient.run && S.transient.run.running)
     }
@@ -8776,7 +8031,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 
     function buildSelToolbar(sel, mode) {
       closeSelToolbar()
-      const ta = rootEl && rootEl.querySelector('.wd-draft')
+      const ta = selTextarea(sel)
+      if (!ta) return
       const keepSel = e => e.preventDefault()   // 按钮不抢走正文的焦点与选区
       const bar = h('div', {
         class: 'wd-selbar' + (mode === 'prompt' ? ' prompt' : ''),
@@ -8825,7 +8081,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
           onMousedown: keepSel,
           onClick: () => {
             closeSelToolbar()
-            if (ta) { try { ta.focus(); ta.setSelectionRange(sel.end, sel.end) } catch { /* ignore */ } }
+            try { ta.focus(); ta.setSelectionRange(sel.end, sel.end) } catch { /* ignore */ }
             openCitePickerAtCaret()
           },
         }, ic('link', 13), '引用'))
@@ -8843,7 +8099,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         // 记下这段选区：还原选区会再触发一次 selectionchange，不能让工具条借机重新弹出来
         selBarDismissed = selKeyOf(sel)
         closeSelToolbar()
-        try { if (ta) { ta.focus(); ta.setSelectionRange(sel.start, sel.end) } } catch { /* ignore */ }
+        try { ta.focus(); ta.setSelectionRange(sel.start, sel.end) } catch { /* ignore */ }
       }
       window.addEventListener('scroll', reposition, true)
       window.addEventListener('resize', reposition)
@@ -8861,16 +8117,16 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
     function positionSelToolbar() {
       const bar = selBarEl
       const sel = S.transient.sel
-      const ta = rootEl && rootEl.querySelector('.wd-draft')
+      const ta = sel ? selTextarea(sel) : null
       if (!bar || !sel || !ta) { closeSelToolbar(); return }
       const rect = ta.getBoundingClientRect()
-      const c = caretCoords(ta, sel.start)
+      const c = caretCoords(ta, Math.max(0, sel.start))
       const bw = bar.offsetWidth || 200
       const bh = bar.offsetHeight || 32
       const lineTop = rect.top + c.top - ta.scrollTop
       let top = lineTop - bh - 8
       if (top < 8) top = lineTop + c.height + 8
-      const left = Math.max(8, Math.min(rect.left + c.left - ta.scrollLeft, window.innerWidth - bw - 8))
+      const left = Math.max(8, Math.min(rect.left + c.left, window.innerWidth - bw - 8))
       bar.style.left = `${Math.round(left)}px`
       bar.style.top = `${Math.round(top)}px`
       // 选区已滚出正文可视区时隐藏，避免工具条悬在半空
@@ -8967,15 +8223,14 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       }
     }
 
-    /* ───────────────────────── 纸面镜像层：引用胶囊 + 段落槽 ───────────────────────── */
+/* ───────────────────────── 纸面镜像层：引用胶囊 + 段落高亮 ───────────────────────── */
 
     /**
-     * textarea 不能画背景块，所以在纸面里垫一层与正文逐字对齐的「镜像层」：
-     *   - 引用胶囊：把 [[cite:KEY]] 渲染成浅蓝圆角块（不改 textarea 的 value，保存 / 导出 / 引用校验逻辑全部不变）；
-     *   - 段落槽：每个正文段落一个 8px 标记，垂直位置取段落首行；颜色 = 对应段落卡的状态；
-     *     没归属卡片的段落是空心灰点，点一下就地「设为新卡 / 并入第 N 卡 / 解除对应」；
-     *   - 段落高亮：从段落轨跳到正文时，对应段高亮 1.5s。
-     * 镜像层与正文共用同一套字体 / 行高 / 内边距，宽度取 textarea 的 clientWidth（避开滚动条），滚动时同步 scrollTop。
+     * 写作态里，正文是一个连续 textarea，下面垫一层与它逐字对齐的镜像层：
+     *   - 引用胶囊：把 [[cite:KEY]] 渲染成浅蓝圆角块（不改 textarea 的 value，保存 / 导出 / 引用校验全部不变）；
+     *   - 段落高亮：从计划条目 / 大纲跳到某一段时，对应块高亮 1.5s。
+     * 镜像层是纯装饰：不接收点击、不参与保存。textarea 的背景在任何状态下都保持透明
+     * （第 16 章的 hover / focus 不透明背景会把胶囊层盖住——那正是最需要看见引用位置的时候）。
      */
     const CITE_RE = /\[\[cite:[^\[\]\n]*\]\]/g
 
@@ -8991,142 +8246,76 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       if (last < text.length) parent.appendChild(document.createTextNode(text.slice(last)))
     }
 
-    /** 段落 → 卡片（一张卡可对应多段；一段只归属第一张命中的卡）。 */
-    function paragraphCardMap(chapter, paras) {
-      const map = new Map()
-      storyboardOf(chapter).forEach((card, ci) => {
-        for (const a of cardAnchors(card)) {
-          const r = resolveAnchor(paras, a)
-          if (r && r.ok && !map.has(r.idx)) map.set(r.idx, { card, ci })
-        }
-      })
-      return map
-    }
-
-    function buildPaperMirror(chapter) {
-      const text = String(chapter.draft || '')
-      const paras = draftParagraphs(chapter)
-      const flow = h('div', { class: 'wd-bd-flow', 'aria-hidden': 'true' })
-      let pos = 0
-      paras.forEach((p, idx) => {
-        if (p.start > pos) flow.appendChild(document.createTextNode(text.slice(pos, p.start)))
-        const span = h('span', { class: 'wd-bd-para', dataset: { para: String(idx) } })
-        appendWithCites(span, p.text)
-        flow.appendChild(span)
-        pos = p.end
-      })
-      if (pos < text.length) flow.appendChild(document.createTextNode(text.slice(pos)))
-      return { flow, paras }
-    }
-
-    /** 段落槽标记的菜单：设为新卡 / 并入已有卡 / 解除对应（取代原来的「对照正文」弹窗）。 */
-    function openGutterMenu(anchor, chapter, idx) {
-      const paras = draftParagraphs(chapter)
-      const p = paras[idx]
-      if (!p) return
-      const cards = storyboardOf(chapter)
-      const bound = paragraphCardMap(chapter, paras).get(idx)
-      const items = [{
-        label: '设为新段落卡', icon: 'plus', hint: `第 ${idx + 1} 段`,
-        onClick: () => addStoryboardCard(chapter.id, { paraIdx: idx }),
-      }]
-      cards.forEach((c, ci) => {
-        if (bound && bound.card === c) return
-        items.push({
-          label: `并入第 ${ci + 1} 张卡`, icon: 'note',
-          hint: (String(c.claim || '').trim() || '（还没写主旨）').slice(0, 14),
-          onClick: () => {
-            const list = ensureCardAnchors(c)
-            if (list.some(a => { const r = resolveAnchor(paras, a); return r && r.ok && r.idx === idx })) { toast('这张卡已经对应这一段了'); return }
-            list.push(makeAnchor(p, idx))
-            scheduleSave()
-            refreshStoryboardPane()
-            toast(`已并入第 ${ci + 1} 张段落卡`)
-          },
-        })
-      })
-      if (bound) {
-        items.push({ divider: true }, {
-          label: '解除这一段的对应', icon: 'close', hint: `第 ${bound.ci + 1} 张卡`,
-          onClick: () => {
-            bound.card.anchors = cardAnchors(bound.card).filter(a => { const r = resolveAnchor(paras, a); return !(r && r.ok && r.idx === idx) })
-            scheduleSave()
-            refreshStoryboardPane()
-            toast('已解除这一段的对应')
-          },
-        })
+    /**
+     * 按块重建镜像层：块之间的空白原样作为文本节点，块本身包一层 .wd-bd-para（inline，不改变排版），
+     * 块内把 [[cite:KEY]] 换成胶囊。文本内容与 textarea 的 value 逐字一致，折行才能对齐。
+     */
+    function buildPaperMirror(mirror, text) {
+      if (!mirror) return
+      mirror.textContent = ''
+      const src = String(text == null ? '' : text)
+      const blocks = parseDraftBlocks(src)
+      let cursor = 0
+      for (let i = 0; i < blocks.length; i++) {
+        const b = blocks[i]
+        if (b.start > cursor) mirror.appendChild(document.createTextNode(src.slice(cursor, b.start)))
+        const span = h('span', { class: 'wd-bd-para', dataset: { blockIdx: String(i) } })
+        appendWithCites(span, b.text)
+        mirror.appendChild(span)
+        cursor = b.end
       }
-      openMenu(anchor, items, 'left')
+      if (cursor < src.length) mirror.appendChild(document.createTextNode(src.slice(cursor)))
+      // 末尾补一个零宽字符：让以换行结尾的正文在镜像层里也占出最后一行，滚动高度才与 textarea 一致
+      mirror.appendChild(document.createTextNode('\u200b'))
     }
 
-    function renderGutterMarkers(mirror, chapter, paras) {
-      const map = paragraphCardMap(chapter, paras)
-      const lh = parseFloat(getComputedStyle(mirror).lineHeight) || 28
-      const dy = Math.max(0, Math.round((lh - 11) / 2))
-      paras.forEach((p, idx) => {
-        const span = mirror.querySelector(`[data-para="${idx}"]`)
-        if (!span) return
-        const hit = map.get(idx)
-        const claim = hit ? (String(hit.card.claim || '').trim() || '（还没写主旨）') : ''
-        mirror.appendChild(h('button', {
-          class: 'wd-gutter-dot' + (hit ? ' on' : '') + (hit && hit.card.done ? ' done' : ''),
-          type: 'button',
-          style: { top: `${span.offsetTop + dy}px` },
-          title: hit ? `第 ${hit.ci + 1} 张段落卡：${claim}（点击改归属）` : `第 ${idx + 1} 段还没归属段落卡：点击设为新卡或并入已有卡`,
-          'aria-label': hit ? `第 ${idx + 1} 段，归属第 ${hit.ci + 1} 张段落卡` : `第 ${idx + 1} 段，未归属段落卡`,
-          onMousedown: e => e.preventDefault(),
-          onClick: e => openGutterMenu(e.currentTarget, chapter, idx),
-        }))
-      })
+    /** 正文滚动时让镜像层跟着滚（textarea 自己滚，镜像层是它的背景）。 */
+    function syncMirrorScroll(ta) {
+      const mirror = ta && ta.parentNode ? ta.parentNode.querySelector('.wd-paper-mirror') : null
+      if (mirror) mirror.scrollTop = ta.scrollTop
     }
 
-    /** 重建镜像层（文本、引用胶囊、段落槽标记）；不改动 textarea 本身。 */
+    /** 按当前正文重建一次镜像层（重绘后、窗口变宽后、AI 应用后）。 */
     function refreshPaperMirror() {
-      const mirror = rootEl && rootEl.querySelector('.wd-paper-mirror')
-      const ta = rootEl && rootEl.querySelector('.wd-draft')
-      const node = selectedChapterNode()
-      if (!mirror || !ta || !node) return
-      const { flow, paras } = buildPaperMirror(node)
-      mirror.innerHTML = ''
-      mirror.appendChild(flow)
-      mirror.style.width = `${ta.clientWidth}px`
-      renderGutterMarkers(mirror, node, paras)
+      if (!rootEl) return
+      const ta = rootEl.querySelector('.wd-draft')
+      const mirror = rootEl.querySelector('.wd-paper-mirror')
+      if (!ta || !mirror) return
+      buildPaperMirror(mirror, ta.value)
       mirror.scrollTop = ta.scrollTop
     }
 
     let mirrorTimer = null
 
-    /** 输入时防抖重建（120ms）：镜像层只是装饰，稍晚一点不影响输入与输入法组合。 */
+    /** 输入时防抖重建镜像层（长章节不必每键重排一次装饰层）。 */
     function scheduleMirrorRefresh() {
       if (mirrorTimer) clearTimeout(mirrorTimer)
       mirrorTimer = setTimeout(() => { mirrorTimer = null; refreshPaperMirror() }, 120)
     }
 
-    /** 从段落轨 / 段落卡跳到正文某段时高亮 1.5s。 */
+    /** 从计划条目 / 大纲跳到正文某一块时高亮 1.5s，并把这一块滚进可视区。 */
     let mirrorHlTimer = null
 
     function highlightDraftParagraph(chapter, idx) {
-      const mirror = rootEl && rootEl.querySelector('.wd-paper-mirror')
-      if (!mirror) return
-      mirror.querySelectorAll('.wd-bd-para.hl').forEach(el => el.classList.remove('hl'))
-      const span = mirror.querySelector(`[data-para="${idx}"]`)
-      if (!span) return
-      span.classList.add('hl')
+      if (!rootEl) return
+      const mirror = rootEl.querySelector('.wd-paper-mirror')
+      const ta = rootEl.querySelector('.wd-draft')
+      const el = mirror ? mirror.querySelector(`.wd-bd-para[data-block-idx="${idx}"]`) : null
+      if (!el) return
+      mirror.querySelectorAll('.wd-bd-para.hl').forEach(x => x.classList.remove('hl'))
+      el.classList.add('hl')
+      if (ta) {
+        ta.scrollTop = Math.max(0, el.offsetTop - Math.round(ta.clientHeight / 3))
+        syncMirrorScroll(ta)
+      }
       if (mirrorHlTimer) clearTimeout(mirrorHlTimer)
-      mirrorHlTimer = setTimeout(() => { try { span.classList.remove('hl') } catch { /* ignore */ } }, 1500)
-    }
-
-    /** 镜像层里某段的首行偏移（用于精确滚动）；没有镜像层时返回 null。 */
-    function mirrorParagraphTop(idx) {
-      const mirror = rootEl && rootEl.querySelector('.wd-paper-mirror')
-      const span = mirror && mirror.querySelector(`[data-para="${idx}"]`)
-      return span ? span.offsetTop : null
+      mirrorHlTimer = setTimeout(() => { try { el.classList.remove('hl') } catch { /* ignore */ } }, 1500)
     }
 
 /* ───────────────────────── 「挑选笔记」面板（Zotero 批注 / 文件段落） ───────────────────────── */
 
     /*
-     * 挑选漏斗：来源（Zotero 文献 | 资料库文件）→ 范围（一篇文献 / 一份文件）→ 筛（颜色 / 类型 / 关键词 / 隐藏已导入）→ 采（整组或单条勾选，采纳时打主题）。
+     * 挑选漏斗：来源（Zotero 文献 | 资料库文件）→ 范围（一篇文献 / 一份文件）→ 筛（颜色 / 类型 / 关键词 / 隐藏已导入）→ 采（整组或单条勾选）。
      * 候选只索引、不落盘；采纳时由服务端按 key 重新抓取 / 重新切块再入库，所以这里不需要把正文传回去。
      * 面板状态放在 S.transient.notePicker，关闭即清空；重绘统一走 pickerPaint。
      */
@@ -9276,8 +8465,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       const isFile = st.source === 'file'
       try {
         const r = isFile
-          ? await api(`/projects/${pid}/notes/adopt-files`, { method: 'POST', body: { fileId: st.fileId, keys, topics: [...st.topics] } })
-          : await api(`/projects/${pid}/notes/adopt`, { method: 'POST', body: { keys, topics: [...st.topics] } })
+          ? await api(`/projects/${pid}/notes/adopt-files`, { method: 'POST', body: { fileId: st.fileId, keys } })
+          : await api(`/projects/${pid}/notes/adopt`, { method: 'POST', body: { keys } })
         if (S.transient.notePicker !== st) return
         const picked = new Set(keys)
         for (const c of st.candidates) if (picked.has(c.key)) c.adopted = true
@@ -9348,7 +8537,6 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         type: 'all',            // all | highlight | note
         q: '',
         hideImported: true,
-        topics: new Set(),      // 采纳时打上的主题
         focusKey: null,
       }
       const body = h('div', { class: 'wd-picker' })
@@ -9513,7 +8701,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
             : !matching.length
               ? '没有符合当前筛选条件的批注。'
               : allImported
-                ? `这 ${matching.length} 条批注都已经在项目里了。\n取消勾选「隐藏已导入」可以查看它们；或回资料库按颜色 / 主题整理现有笔记。`
+                ? `这 ${matching.length} 条批注都已经在项目里了。\n取消勾选「隐藏已导入」可以查看它们；或回资料库按颜色整理现有笔记。`
                 : '没有符合当前筛选条件的批注。'
         return h('div', { class: 'wd-picker-empty' },
           msg,
@@ -9637,48 +8825,17 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       )
     }
 
-    /* —— 底部：已选 + 主题 + 动作 —— */
+    /* —— 底部：已选 + 动作 —— */
 
     function buildPickerFoot(st) {
       const isFile = st.source === 'file'
       const n = st.sel.size
       const pool = st.candidates || []
       const allImported = !pool.length || pool.every(pickerImported)
-      const chips = projectTopics().map(t => {
-        const on = st.topics.has(t.id)
-        return h('button', {
-          class: 'wd-chip' + (on ? ' on' : ''),
-          title: on ? '采纳时打上这个主题（再点一次取消）' : '采纳时打上这个主题',
-          onClick: () => { if (on) st.topics.delete(t.id); else st.topics.add(t.id); paintPicker() },
-        }, t.name)
-      })
-      const newInput = h('input', { class: 'wd-input wd-input-sm', placeholder: '新建主题…', style: { width: '110px' } })
-      const addTopic = async () => {
-        const name = newInput.value.trim()
-        if (!name) return
-        try {
-          const t = await createTopic(name)
-          if (t) st.topics.add(t.id)
-          newInput.value = ''
-        } catch (e) {
-          toast('新建主题失败：' + (e && e.message ? e.message : String(e)), 'err')
-        }
-        paintPicker()
-      }
-      newInput.addEventListener('keydown', e => {
-        if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); addTopic() }
-      })
       return [
         h('div', { class: 'wd-picker-footsel' },
           h('span', { class: 'wd-picker-selcount' }, n ? `已选 ${n} 条` : '还没选'),
           n ? h('button', { class: 'wd-linkbtn', onClick: () => { st.sel = new Set(); paintPicker() } }, '清空选择') : null,
-        ),
-        h('div', { class: 'wd-picker-foottopics' },
-          h('span', { class: 'wd-picker-label' }, '采纳时打主题'),
-          chips.length ? h('div', { class: 'wd-chips' }, chips) : h('span', { class: 'wd-faint' }, '还没有主题'),
-          newInput,
-          h('button', { class: 'wd-btn wd-btn-sm', onClick: addTopic }, ic('plus', 12), '新建'),
-          h('button', { class: 'wd-linkbtn', title: '新建 / 改名 / 删除主题', onClick: () => openTopicManager({ onClose: paintPicker, keepList: true }) }, '管理…'),
         ),
         h('span', { class: 'grow' }),
         isFile ? null : h('button', {
@@ -9701,7 +8858,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         h('button', {
           class: 'wd-btn wd-btn-primary',
           disabled: !n || st.adopting || st.loading,
-          title: n ? `把这 ${n} 条导入项目${st.topics.size ? '并打上所选主题' : ''}` : '先在左侧勾选要导入的条目',
+          title: n ? `把这 ${n} 条导入项目` : '先在左侧勾选要导入的条目',
           onClick: () => adoptPicked(),
         }, st.adopting ? '正在采纳…' : n ? `采纳所选（${n}）` : '采纳所选'),
       ]
@@ -9744,19 +8901,19 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       if (pickerPaint) pickerPaint()
     }
 
-    /* ───────────────────────── render: 整理视图（按主题分列的卡片墙） ───────────────────────── */
+    /* ───────────────────────── render: 整理视图（按章节分列的卡片墙） ───────────────────────── */
 
     /*
-     * 资料库·笔记的「整理」子视图（设计稿 §15.4）：列 = 主题（+ 未归类），卡片 = 笔记。
-     *   · 一条笔记只出现在它的第一个主题列里（与清单「按主题分组」一致，避免重复行）；
-     *   · 列内拖动 = 调序，跨列拖动 = 改主主题；顺序写进 project.topicOrder；
-     *   · 列头「提升为大纲…」把一列笔记变成章节骨架（段落卡 + 材料），这一步才是「第二步 → 第三步」的桥。
-     * 颜色仍然只是色块：卡片上带一个色块方便认人，不映射主题、没有固定含义。
+     * 资料库·笔记的「整理」子视图（设计稿 §17.5：主题层并入大纲）：列 = 大纲章节（+ 未归类），卡片 = 笔记。
+     *   · 一条笔记只出现在「大纲顺序里第一个把它挂进材料的章节」那一列（一条笔记一行，避免重复卡片）；
+     *   · 列内拖动 = 调序，跨列拖动 = 改挂章节（从来源章移除、加入目标章）；顺序写进 project.noteOrder；
+     *   · 列头「生成计划条目」把这一列的笔记按当前顺序写成这一章的计划条目。
+     * 颜色仍然只是色块：卡片上带一个色块方便认人，不映射章节、没有固定含义。
      * 拖拽之外，↑/↓ 与「移到…」菜单提供键盘可达的同一套操作。
      */
 
-    const BOARD_NONE = 'none'          // 「未归类」列键（与服务端 topics.js 的 UNCLASSIFIED_KEY 一致）
-    const BOARD_GIST_MAX = 60          // 段落卡要点 / 卡片摘录的截断长度
+    const BOARD_NONE = 'none'          // 「未归类」列键（与服务端 note-order.js 的 UNCLASSIFIED_KEY 一致）
+    const BOARD_GIST_MAX = 60          // 计划条目主旨 / 卡片摘录的截断长度
 
     let boardDrag = null               // 正在拖动的卡片：{ noteId }
     let boardMarkEl = null             // 当前显示落点指示的元素
@@ -9769,7 +8926,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       return e && e.message ? e.message : String(e)
     }
 
-    /** 卡片 / 段落卡上的一句话：取正文首句，超长截断。 */
+    /** 卡片 / 计划条目上的一句话：取正文首句，超长截断。 */
     function noteGist(n, max = BOARD_GIST_MAX) {
       const plain = notePlainText(noteText(n)).replace(/\s+/g, ' ').trim()
       if (!plain) return ''
@@ -9786,26 +8943,37 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       return Number.isFinite(page) && page > 0 ? `${base} · p.${page}` : base
     }
 
-    /** 一条笔记落在哪一列：它的第一个（仍然存在的）主题；没有就是「未归类」。 */
+    /** 一条笔记落在哪一列：大纲顺序里第一个把它挂进材料的章节；没有就是「未归类」。 */
     function boardKeyOf(n) {
-      const ids = noteTopicIds(n).filter(id => topicById(id))
-      return ids[0] || BOARD_NONE
+      const id = n && n.id
+      if (!id) return BOARD_NONE
+      for (const { node } of flatten(S.data.outline || [])) {
+        if ((node.noteIds || []).includes(id)) return node.id
+      }
+      return BOARD_NONE
     }
 
     function boardColumns() {
-      return [...projectTopics().map(t => ({ key: t.id, title: t.name, topic: t })), { key: BOARD_NONE, title: '未归类', topic: null }]
+      const cols = flatten(S.data.outline || []).map(({ node, depth }) => ({
+        key: node.id,
+        title: String(node.title || '').trim() || '未命名章节',
+        node,
+        depth: depth || 0,
+      }))
+      cols.push({ key: BOARD_NONE, title: '未归类', node: null, depth: 0 })
+      return cols
     }
 
     function boardColTitle(key) {
       if (key === BOARD_NONE) return '未归类'
-      const t = topicById(key)
-      return t ? t.name : '未归类'
+      const hit = findChapter(S.data.outline || [], key)
+      return hit ? (String(hit.node.title || '').trim() || '未命名章节') : '未归类'
     }
 
-    /* —— 顺序：project.topicOrder 里显式排过的在前，没排过的按当前清单顺序跟在后面 —— */
+    /* —— 顺序：project.noteOrder 里显式排过的在前，没排过的按当前清单顺序跟在后面 —— */
 
     function boardOrderMap(key) {
-      const order = (S.data.project && S.data.project.topicOrder && S.data.project.topicOrder[key]) || []
+      const order = (S.data.project && S.data.project.noteOrder && S.data.project.noteOrder[key]) || []
       const m = new Map()
       order.forEach((id, i) => m.set(id, i))
       return m
@@ -9838,25 +9006,36 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       return out
     }
 
-    async function boardSaveTopicOrder(next) {
+    async function boardSaveOrder(next) {
       if (!S.data.project) return
-      const r = await api(`/projects/${S.data.project.id}`, { method: 'PATCH', body: { topicOrder: next } })
+      const r = await api(`/projects/${S.data.project.id}`, { method: 'PATCH', body: { noteOrder: next } })
       if (r && r.project) S.data.project = r.project
     }
 
-    /** 改主主题：目标主题排到最前（其余主题保留在后面）；拖到「未归类」= 清空主题。返回落库后的主题。 */
-    async function boardSetPrimaryTopic(noteId, toKey) {
-      const n = S.data.notes.find(x => x.id === noteId)
-      if (!n || !S.data.project) return null
-      const rest = noteTopicIds(n).filter(id => id !== toKey && topicById(id))
-      // 「未归类」不是真实主题 id，filter 掉它等于没滤：这里必须整列清空，否则会把原主题原样发回去。
-      const topics = toKey === BOARD_NONE ? [] : [toKey, ...rest]
-      const r = await api(`/projects/${S.data.project.id}/notes/${noteId}`, { method: 'PUT', body: { topics } })
-      const got = (r && r.note && r.note.topics) || topics
-      const idx = S.data.notes.findIndex(x => x.id === noteId)
-      if (idx >= 0) S.data.notes[idx] = { ...S.data.notes[idx], topics: got }
-      if (S.cache.noteFull && S.cache.noteFull[noteId]) S.cache.noteFull[noteId] = { ...S.cache.noteFull[noteId], topics: got }
-      return got
+    /**
+     * 改挂章节：从来源章的材料里移除、加入目标章的材料；拖到「未归类」= 解除全部章节关联。
+     * 只改大纲（章节材料），随自动保存落盘；返回这次是否真的改了。其它章节的关联不动。
+     */
+    function boardAttachNote(noteId, fromKey, toKey) {
+      let changed = false
+      if (toKey === BOARD_NONE) {
+        for (const { node } of flatten(S.data.outline || [])) {
+          const ids = node.noteIds || []
+          if (ids.includes(noteId)) { node.noteIds = ids.filter(x => x !== noteId); changed = true }
+        }
+      } else {
+        const target = findChapter(S.data.outline || [], toKey)
+        if (!target) throw new Error('目标章节已不存在')
+        const ids = target.node.noteIds || []
+        if (!ids.includes(noteId)) { target.node.noteIds = [...ids, noteId]; changed = true }
+        if (fromKey && fromKey !== BOARD_NONE && fromKey !== toKey) {
+          const from = findChapter(S.data.outline || [], fromKey)
+          const fids = (from && from.node.noteIds) || []
+          if (fids.includes(noteId)) { from.node.noteIds = fids.filter(x => x !== noteId); changed = true }
+        }
+      }
+      if (changed) scheduleSave()
+      return changed
     }
 
     /* —— 落点指示 —— */
@@ -9892,7 +9071,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 
     /**
      * 把一条笔记放到某列的某个位置。targetId 为空 = 放到该列末尾；where = 'before' | 'after'。
-     * 跨列时先改主主题再写顺序（改完主题后它自然不在原列的顺序里）。
+     * 跨列时先改挂章节再写顺序（改完后它自然不在原列的顺序里）。
      */
     async function boardDrop(noteId, toKey, targetId, where) {
       const n = S.data.notes.find(x => x.id === noteId)
@@ -9901,25 +9080,30 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       // 拖回自己身上不算数；拖到本列空白处 = 移到本列末尾
       if (targetId && targetId === noteId) return
       let moved = false
+      let landed = toKey
       try {
         if (fromKey !== toKey) {
-          await boardSetPrimaryTopic(noteId, toKey)
-          // 主题没真的改成（比如被服务端过滤掉）就别接着写顺序、也别报成功。
+          boardAttachNote(noteId, fromKey, toKey)
           const after = S.data.notes.find(x => x.id === noteId)
-          if (!after || boardKeyOf(after) !== toKey) throw new Error(`主题没有改成「${boardColTitle(toKey)}」`)
+          landed = after ? boardKeyOf(after) : toKey
           moved = true
         }
         const next = boardFullOrder()
-        const ids = (next[toKey] || []).filter(id => id !== noteId)
-        const at = targetId ? ids.indexOf(targetId) : -1
+        const ids = (next[landed] || []).filter(id => id !== noteId)
+        const at = targetId && landed === toKey ? ids.indexOf(targetId) : -1
         ids.splice(at < 0 ? ids.length : where === 'before' ? at : at + 1, 0, noteId)
-        next[toKey] = ids
-        await boardSaveTopicOrder(next)
-        if (moved) toast(`已归到「${boardColTitle(toKey)}」`)
+        next[landed] = ids
+        await boardSaveOrder(next)
+        if (moved) {
+          if (landed === toKey) toast(toKey === BOARD_NONE ? '已解除章节关联（未归类）' : `已挂到「${boardColTitle(toKey)}」`)
+          else toast(`已挂到「${boardColTitle(toKey)}」，但它还挂在「${boardColTitle(landed)}」，卡片显示在后者`)
+        }
       } catch (e) {
-        toast(moved ? '已归类，但顺序没保存成功：' + boardErr(e) : '移动失败：' + boardErr(e), 'err')
+        toast(moved ? '已改挂章节，但顺序没保存成功：' + boardErr(e) : '移动失败：' + boardErr(e), 'err')
       }
-      if (libListRefresh) libListRefresh()
+      if (moved) refreshChapterView()
+      else if (libListRefresh) libListRefresh()
+      boardRefocus(noteId)
     }
 
     /** 列内上移 / 下移一格：相邻的那张按「当前可见顺序」算，筛选时也符合直觉。 */
@@ -9937,7 +9121,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       try {
         const order = boardFullOrder()
         order[key] = next
-        await boardSaveTopicOrder(order)
+        await boardSaveOrder(order)
       } catch (e) {
         toast('顺序没保存成功：' + boardErr(e), 'err')
       }
@@ -9949,58 +9133,42 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
     function openBoardMoveMenu(anchor, n) {
       const cur = boardKeyOf(n)
       const items = boardColumns().map(col => ({
-        label: col.key === BOARD_NONE ? '未归类（清空主题）' : col.title,
-        icon: col.key === BOARD_NONE ? 'note' : 'tag',
+        label: col.key === BOARD_NONE ? '未归类（解除全部章节关联）' : '　'.repeat(Math.max(0, col.depth || 0)) + col.title,
+        icon: col.key === BOARD_NONE ? 'note' : 'link',
         checked: col.key === cur,
         disabled: col.key === cur,
         onClick: () => boardDrop(n.id, col.key, null, 'after'),
       }))
-      items.push({ divider: true })
-      items.push({ label: '打主题…', icon: 'tag', hint: '可多选', onClick: () => openTopicAssignModal([n.id]) })
       openMenu(anchor, items, 'right')
     }
 
-    /** 列头 ⋯ → 改名（不改名直接保存不会谎报「已改名」）。 */
-    function openBoardRenameTopic(topic) {
-      if (!topic) return
-      const input = h('input', { class: 'wd-input', value: topic.name })
-      const status = h('div', { class: 'wd-form-hint' })
-      const apply = async () => {
-        const name = input.value.replace(/\s+/g, ' ').trim()
-        if (!name) { status.textContent = '名称不能为空'; return }
-        if (name === topic.name) { closeModal(); return }
-        try {
-          await renameTopic(topic.id, name)
-          closeModal()
-          toast(`已改名为「${name}」`)
-          refreshRegion('lib')
-        } catch (e) {
-          status.textContent = '改名失败：' + boardErr(e)
-        }
-      }
-      input.addEventListener('keydown', e => {
-        if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); apply() }
-      })
-      showModal({
-        title: '改名主题',
-        width: 420,
-        content: h('div', null,
-          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '改主题名不会动笔记，也不会动已经提升出去的大纲。'),
-          input,
-          status,
-        ),
-        footer: [
-          h('button', { class: 'wd-btn', onClick: () => closeModal() }, '取消'),
-          h('button', { class: 'wd-btn wd-btn-primary', onClick: apply }, '保存'),
-        ],
-      })
-      setTimeout(() => { try { input.focus(); input.select() } catch { /* ignore */ } }, 30)
+    /** 列头 ⋯ → 打开这一章（回到写作模式并选中）。 */
+    function boardOpenChapter(node) {
+      if (!node) return
+      expandAncestors(node.id)
+      S.ui.selectedChapterId = node.id
+      S.transient.sel = null
+      setMode('write')
+      refreshChapterView()
     }
 
-    /* —— P1e：AI 相关性排序（只排序并解释，不改主题、不改内容） —— */
+    /** 列头 ⋯ → 重命名章节（就地改大纲里的标题，随自动保存落盘）。 */
+    async function boardRenameChapter(node) {
+      if (!node) return
+      const name = await promptDialog({ title: '重命名章节', label: '章节标题', defaultValue: node.title || '', multiline: false, confirmText: '保存' })
+      if (name === null) return
+      const clean = String(name).replace(/\s+/g, ' ').trim()
+      if (!clean || clean === node.title) return
+      node.title = clean
+      scheduleSave()
+      refreshChapterView()
+      toast(`已改名为「${clean}」`)
+    }
+
+    /* —— AI 相关性排序（只排序并解释，不改章节关联、不改内容） —— */
 
     function boardRankOf(key) {
-      const tr = S.data.project && S.data.project.topicRank
+      const tr = S.data.project && S.data.project.noteRank
       const v = tr && typeof tr === 'object' ? tr[key] : null
       return v && typeof v === 'object' ? v : null
     }
@@ -10025,7 +9193,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       const title = boardColTitle(colKey)
       confirmDialog({
         title: 'AI 相关性排序',
-        message: `让 AI 按主题「${title}」和项目大纲，给这一列的 ${count} 条笔记排一个相关性顺序，并给每条一句理由。\n\n只调整这一列里的顺序和解释：不会改主题、不会改笔记内容、不会删笔记。排完仍可拖动调整，也可以点「撤销 AI 排序」恢复原来的顺序与理由。`,
+        message: `让 AI 按章节「${title}」的写作要求、计划条目和项目大纲，给挂在这一章的 ${count} 条笔记排一个相关性顺序，并给每条一句理由。\n\n只调整这一列里的顺序和解释：不会改章节关联、不会改笔记内容、不会删笔记。排完仍可拖动调整，也可以点「撤销 AI 排序」恢复原来的顺序与理由。`,
         confirmText: '开始排序',
       }).then(ok => { if (ok) boardRankColumn(colKey) })
     }
@@ -10041,7 +9209,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       try {
         const r = await api(`/projects/${pid}/notes/rank`, {
           method: 'POST',
-          body: { column: colKey, provider: S.ui.model.provider, model: S.ui.model.model },
+          body: { chapterId: colKey, provider: S.ui.model.provider, model: S.ui.model.model },
         })
         if (r && r.project) S.data.project = r.project
         boardRankUndo = { colKey, order: prevIds, rank: prevRank }
@@ -10065,9 +9233,9 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         const curIds = boardColumnAll(colKey).map(n => n.id)
         const restored = [...order.filter(id => curIds.includes(id)), ...curIds.filter(id => !order.includes(id))]
         const nextOrder = { ...boardFullOrder(), [colKey]: restored }
-        const nextRank = { ...(S.data.project.topicRank || {}) }
+        const nextRank = { ...((S.data.project && S.data.project.noteRank) || {}) }
         if (rank) nextRank[colKey] = rank; else delete nextRank[colKey]
-        const r = await api(`/projects/${pid}`, { method: 'PATCH', body: { topicOrder: nextOrder, topicRank: nextRank } })
+        const r = await api(`/projects/${pid}`, { method: 'PATCH', body: { noteOrder: nextOrder, noteRank: nextRank } })
         if (r && r.project) S.data.project = r.project
         boardRankUndo = null
         toast(`已撤销「${boardColTitle(colKey)}」的 AI 排序，恢复原来的顺序`)
@@ -10110,12 +9278,11 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
           h('span', { class: 'wd-bcard-src', title: boardSourceLabel(n) }, boardSourceLabel(n)),
           usageBadges('note', n.id),
           isNoteTruncated(n) ? h('span', { class: 'wd-badge wd-badge-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常') : null,
-          noteTopicChips(n, 2),
         ),
         h('div', { class: 'wd-bcard-acts' },
           h('button', { class: 'wd-iconbtn', type: 'button', title: '上移', 'aria-label': '上移', disabled: first, onClick: () => boardMove(n.id, colKey, -1, siblingIds) }, ic('up', 12)),
           h('button', { class: 'wd-iconbtn', type: 'button', title: '下移', 'aria-label': '下移', disabled: last, onClick: () => boardMove(n.id, colKey, 1, siblingIds) }, ic('down', 12)),
-          h('button', { class: 'wd-iconbtn', type: 'button', title: '移到…', 'aria-label': '移到其他主题', onClick: e => openBoardMoveMenu(e.currentTarget, n) }, ic('more', 12)),
+          h('button', { class: 'wd-iconbtn', type: 'button', title: '移到…', 'aria-label': '移到其他章节', onClick: e => openBoardMoveMenu(e.currentTarget, n) }, ic('more', 12)),
         ),
       )
       noteRowEls.set(n.id, { cb, row: card })
@@ -10175,20 +9342,26 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 
     /* —— 卡片墙 —— */
 
-    /** 末尾的「新建主题」：点一下变成输入框，回车创建（比开弹窗快）。 */
+    /** 末尾的「新建章节」：点一下变成输入框，回车创建（列就是章节，所以直接在大纲末尾加一章）。 */
     function boardAddCol() {
-      const input = h('input', { class: 'wd-input wd-input-sm', placeholder: '主题名称，回车创建' })
+      const input = h('input', { class: 'wd-input wd-input-sm', placeholder: '章节标题，回车创建', 'data-focus-key': 'board-new-chapter' })
       let done = false
-      const finish = async ok => {
+      const finish = ok => {
         if (done) return
         done = true
         const name = input.value.replace(/\s+/g, ' ').trim()
+        input.value = ''
         if (ok && name) {
           try {
-            const t = await createTopic(name)
-            if (t) toast(`已新建主题「${t.name}」`)
+            const node = newChapter(name)
+            S.data.outline.push(node)
+            S.ui.selectedChapterId = node.id
+            S.ui.collapsed[node.id] = false
+            S.transient.preview = null
+            scheduleSave()
+            toast(`已新建章节「${name}」`)
           } catch (e) {
-            toast('新建主题失败：' + boardErr(e), 'err')
+            toast('新建章节失败：' + boardErr(e), 'err')
           }
         }
         if (libListRefresh) libListRefresh()
@@ -10229,21 +9402,21 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
           if (libBarRefresh) libBarRefresh()
         })
         boardColEls.set(col.key, { cb, ids })
-        const colEl = h('section', { class: 'wd-board-col' + (col.topic ? '' : ' none'), dataset: { colKey: col.key }, 'aria-label': `主题列：${col.title}` },
+        const colEl = h('section', { class: 'wd-board-col' + (col.node ? '' : ' none'), dataset: { colKey: col.key }, 'aria-label': `章节列：${col.title}` },
           h('header', { class: 'wd-board-head' },
             cb,
-            h('span', { class: 'wd-board-title', title: col.title }, col.title),
+            h('span', { class: 'wd-board-title', title: col.title, style: col.depth ? { paddingLeft: `${Math.min(col.depth, 4) * 10}px` } : null }, col.title),
             h('span', { class: 'wd-mat-count' }, String(colNotes.length)),
             h('span', { class: 'grow' }),
-            col.topic ? (() => {
+            col.node ? (() => {
               const busy = boardRankBusy === col.key
               const ranked = boardRankOf(col.key)
               const hasModel = !!(S.ui.model && S.ui.model.provider && S.ui.model.model)
               const ttl = busy ? 'AI 正在排序…'
                 : colNotes.length < 2 ? '这一列至少要有 2 条笔记才能用 AI 排序'
                 : !hasModel ? 'AI 排序：请先在右上角选择一个模型'
-                : ranked ? `AI 已排序${boardRankWhen(ranked.at) ? `（${boardRankWhen(ranked.at)}）` : ''} · 点击重新按相关性排序（只排序并给理由，不改主题）`
-                : 'AI 排序：按主题和大纲给这一列排相关性顺序并给理由（只排序，不改主题）'
+                : ranked ? `AI 已排序${boardRankWhen(ranked.at) ? `（${boardRankWhen(ranked.at)}）` : ''} · 点击重新按相关性排序（只排序并给理由，不改章节关联）`
+                : 'AI 排序：按本章的写作要求、计划条目和大纲排相关性顺序并给理由（只排序，不改章节关联）'
               return h('button', {
                 class: 'wd-iconbtn wd-board-ai' + (ranked ? ' is-on' : ''),
                 type: 'button',
@@ -10254,29 +9427,29 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
                 onClick: () => openBoardRankConfirm(col.key, colNotes.length),
               }, ic('spark', 13))
             })() : null,
-            h('button', {
+            col.node ? h('button', {
               class: 'wd-iconbtn',
               type: 'button',
-              title: '把这一列提升为大纲骨架…',
-              'aria-label': '提升为大纲骨架',
+              title: '把这一列的笔记按当前顺序生成计划条目…',
+              'aria-label': '生成计划条目',
               disabled: !colNotes.length,
-              onClick: () => openPromoteModal(col.key, ids),
-            }, ic('rows', 13)),
-            col.topic ? h('button', {
+              onClick: () => openPlanFromColumnModal(col.key, ids),
+            }, ic('rows', 13)) : null,
+            col.node ? h('button', {
               class: 'wd-iconbtn',
               type: 'button',
-              title: '主题操作',
-              'aria-label': '主题操作',
+              title: '章节操作',
+              'aria-label': '章节操作',
               onClick: e => openMenu(e.currentTarget, [
-                { label: '改名…', icon: 'pen', onClick: () => openBoardRenameTopic(col.topic) },
-                { label: '管理主题…', icon: 'tag', onClick: () => openTopicManager() },
+                { label: '打开这一章', icon: 'pen', onClick: () => boardOpenChapter(col.node) },
+                { label: '重命名…', icon: 'note', onClick: () => boardRenameChapter(col.node) },
               ], 'right'),
             }, ic('more', 13)) : null,
           ),
           h('div', { class: 'wd-board-cards' }, colNotes.map(n => boardCard(n, col.key, ids))),
-          colNotes.length ? null : h('div', { class: 'wd-board-empty' }, col.topic ? '把笔记拖到这里' : '没有未归类的笔记'),
+          colNotes.length ? null : h('div', { class: 'wd-board-empty' }, col.node ? '把笔记拖到这里（挂到这一章）' : '没有未归类的笔记'),
         )
-        // 拖到列的空白处 = 归到这一列（卡片之间的落点由卡片自己处理）
+        // 拖到列的空白处 = 挂到这一列（卡片之间的落点由卡片自己处理）
         colEl.addEventListener('dragover', e => {
           if (!boardDrag) return
           e.preventDefault()
@@ -10295,11 +9468,11 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       const addBtn = h('button', {
         class: 'wd-board-addcol',
         type: 'button',
-        title: '新建一个主题列',
-        onClick: () => { try { addBtn.replaceWith(boardAddCol()) } catch { openTopicManager() } },
-      }, ic('plus', 13), '新建主题')
+        title: '在大纲末尾新建一章（列就是章节）',
+        onClick: () => { try { addBtn.replaceWith(boardAddCol()) } catch { addChapter(null) } },
+      }, ic('plus', 13), '新建章节')
       wrap.appendChild(addBtn)
-      const hideUsed = h('input', { type: 'checkbox', checked: S.ui.boardHideUsed, title: '隐藏已经关联到章节的笔记' })
+      const hideUsed = h('input', { type: 'checkbox', checked: S.ui.boardHideUsed, title: '隐藏已经挂到章节的笔记（只看未归类）' })
       hideUsed.addEventListener('change', () => {
         S.ui.boardHideUsed = hideUsed.checked
         saveUiPrefs()
@@ -10307,122 +9480,76 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       })
       return h('div', { class: 'wd-board-wrap' },
         h('div', { class: 'wd-board-bar' },
-          h('span', { class: 'wd-faint' }, `共 ${notes.length} 条 · 拖动卡片归类或排序；Alt+↑/↓ 也能调序；列头 ✦ 让 AI 排相关性。`),
+          h('span', { class: 'wd-faint' }, `共 ${notes.length} 条 · 列 = 大纲章节；拖动卡片改挂章节或调序；Alt+↑/↓ 也能调序；列头 ✦ 让 AI 按本章排相关性，列头「生成计划条目」把这一列的笔记按顺序写成计划。`),
           boardRankUndo && boardRankOf(boardRankUndo.colKey)
             ? h('button', { class: 'wd-linkbtn', title: '恢复 AI 排序前的列内顺序与理由', onClick: () => boardUndoRank() }, `撤销 AI 排序（${boardColTitle(boardRankUndo.colKey)}）`)
             : null,
           h('span', { class: 'grow' }),
-          h('label', { class: 'wd-picker-check' }, hideUsed, '隐藏已用'),
-          h('button', { class: 'wd-linkbtn', onClick: () => openTopicManager() }, '管理主题…'),
+          h('label', { class: 'wd-picker-check' }, hideUsed, '只看未归类'),
         ),
         wrap,
       )
     }
 
-    /* —— 提升为大纲骨架 —— */
+    /* —— 生成计划条目 —— */
 
     /**
-     * 把一列笔记变成章节骨架：每条笔记一张段落卡（要点 = 笔记首句，材料 = 这条笔记）。
-     * 位置有三种：新建一章放在末尾 / 新建子章节 / 并入已有章节（只追加段落卡）。
+     * 把一列（章节）里的笔记按当前顺序写成这一章的计划条目：每条笔记一条
+     * （主旨 = 笔记首句，材料 = 这条笔记）。列本身就是章节，所以不再新建章节、也不再改章节材料。
      */
-    function openPromoteModal(colKey, noteIds) {
+    function openPlanFromColumnModal(colKey, noteIds) {
       if (!S.data.project) return
       const col = boardColumns().find(c => c.key === colKey)
+      if (!col || !col.node) return
       const notes = (noteIds || []).map(id => S.data.notes.find(n => n.id === id)).filter(Boolean)
-      if (!col || !notes.length) return
-      const chapters = flatten(S.data.outline)
-      const same = chapters.find(x => String(x.node.title || '').trim() === col.title)
-      const indent = depth => '　'.repeat(Math.max(0, depth))
-      const titleOf = x => x.node.title || '未命名章节'
-      const titleInput = h('input', { class: 'wd-input', value: col.title, placeholder: '章节标题' })
-      const posSel = h('select', { class: 'wd-select' },
-        h('optgroup', { label: '新建一章' },
-          h('option', { value: 'end' }, '放在大纲末尾'),
-          chapters.map(x => h('option', { value: 'child:' + x.node.id }, `${indent(x.depth)}作为「${titleOf(x)}」的子章节`)),
-        ),
-        chapters.length ? h('optgroup', { label: '并入已有章节（只追加段落卡）' },
-          chapters.map(x => h('option', { value: 'into:' + x.node.id }, `${indent(x.depth)}${titleOf(x)}`)),
-        ) : null,
-      )
-      posSel.value = same ? 'into:' + same.node.id : 'end'
-      // 并入已有章节时沿用该章标题：标题框置灰，免得以为会改掉那一章
-      const syncTitle = () => {
-        const into = String(posSel.value || '').startsWith('into:')
-        titleInput.disabled = into
-        titleInput.title = into ? '并入已有章节时沿用该章标题' : ''
+      if (!notes.length) return
+      const list = ensureStoryboard(col.node)
+      const haveEv = new Set()
+      for (const c of list) for (const e of (c.evidence || [])) if (e && e.kind === 'note') haveEv.add(e.id)
+      const fresh = notes.filter(n => !haveEv.has(n.id))
+      const skipped = notes.length - fresh.length
+      if (!fresh.length) {
+        toast(`「${col.title}」的计划条目里已经有这 ${notes.length} 条笔记`)
+        return
       }
-      posSel.addEventListener('change', syncTitle)
-      syncTitle()
-      const linkCb = h('input', { type: 'checkbox', checked: true })
-      const status = h('div', { class: 'wd-form-hint' })
-      const preview = h('div', { class: 'wd-promote-preview' }, notes.slice(0, 5).map(n => h('div', { class: 'wd-promote-row' },
+      const preview = h('div', { class: 'wd-promote-preview' }, fresh.slice(0, 5).map(n => h('div', { class: 'wd-promote-row' },
         colorSwatch(noteColorOf(n), 9),
         h('span', { class: 't' }, noteGist(n, 70) || n.title || '未命名笔记'),
       )))
+      const status = h('div', { class: 'wd-form-hint' })
       const apply = () => {
-        const title = titleInput.value.trim() || col.title
-        const pos = String(posSel.value || 'end')
-        const mode = pos.startsWith('child:') ? 'child' : pos.startsWith('into:') ? 'into' : 'end'
-        const targetId = pos.slice(pos.indexOf(':') + 1)
-        let node = null
-        let created = false
-        if (mode === 'into') {
-          node = (findChapter(S.data.outline, targetId) || {}).node || null
-          if (!node) { status.textContent = '目标章节已不存在，请重新选择'; return }
-        } else {
-          node = newChapter(title)
-          if (mode === 'child') {
-            const parent = (findChapter(S.data.outline, targetId) || {}).node
-            if (!parent) { status.textContent = '目标章节已不存在，请重新选择'; return }
-            parent.children = parent.children || []
-            parent.children.push(node)
-            S.ui.collapsed[parent.id] = false
-          } else {
-            S.data.outline.push(node)
-          }
-          created = true
-        }
-        const list = ensureStoryboard(node)
-        const haveEv = new Set()
-        for (const c of list) for (const e of (c.evidence || [])) if (e && e.kind === 'note') haveEv.add(e.id)
+        const hit = findChapter(S.data.outline || [], col.node.id)
+        if (!hit) { status.textContent = '这一章已经被删除'; return }
+        const target = ensureStoryboard(hit.node)
+        const have = new Set()
+        for (const c of target) for (const e of (c.evidence || [])) if (e && e.kind === 'note') have.add(e.id)
         let added = 0
-        let skipped = 0
-        for (const n of notes) {
-          if (haveEv.has(n.id)) { skipped++; continue }
-          list.push({ id: newSbCardId(), role: 'other', claim: noteGist(n), note: boardSourceLabel(n), evidence: [{ kind: 'note', id: n.id }] })
+        for (const n of fresh) {
+          if (have.has(n.id)) continue
+          target.push({ id: newSbCardId(), role: 'other', claim: noteGist(n), note: boardSourceLabel(n), evidence: [{ kind: 'note', id: n.id }] })
           added++
         }
-        if (linkCb.checked) {
-          const have = new Set(node.noteIds || [])
-          for (const n of notes) have.add(n.id)
-          node.noteIds = [...have]
-        }
-        S.ui.selectedChapterId = node.id
-        S.ui.collapsed[node.id] = false
+        S.ui.selectedChapterId = hit.node.id
+        S.ui.collapsed[hit.node.id] = false
         S.transient.preview = null
-        if (typeof syncSbPaneForChapter === 'function') syncSbPaneForChapter(node)
         scheduleSave()
         closeModal()
         refreshChapterView()
-        const tail = skipped ? `，跳过 ${skipped} 条已在该章段落卡里的笔记` : ''
-        toast(created ? `已新增章节「${node.title}」并写入 ${added} 张段落卡${tail}` : `已把 ${added} 张段落卡加入「${node.title}」${tail}`)
+        toast(`已按当前顺序给「${col.title}」生成 ${added} 条计划条目${skipped ? `，跳过 ${skipped} 条已在计划里的笔记` : ''}`)
       }
       showModal({
-        title: '提升为大纲骨架',
+        title: '生成计划条目',
         width: 560,
         content: h('div', { class: 'wd-promote' },
-          h('div', { class: 'wd-form-hint' }, `把「${col.title}」里的 ${notes.length} 条笔记变成章节骨架：每条笔记生成一张段落卡（要点 = 笔记首句，材料 = 这条笔记）。`),
-          h('div', { class: 'wd-form-row' }, h('label', { class: 'wd-form-label' }, '章节标题'), titleInput),
-          h('div', { class: 'wd-form-row' }, h('label', { class: 'wd-form-label' }, '放在哪里'), posSel),
-          h('label', { class: 'wd-picker-check' }, linkCb, '同时把这些笔记加入该章材料'),
-          h('div', { class: 'wd-form-label', style: { marginTop: '8px' } }, `预览（前 ${Math.min(5, notes.length)} 条）`),
+          h('div', { class: 'wd-form-hint' }, `把「${col.title}」这一列的 ${notes.length} 条笔记按当前顺序写成计划条目：每条笔记一条（主旨 = 笔记首句，材料 = 这条笔记）。${skipped ? `其中 ${skipped} 条已经在计划里，会跳过。` : ''}`),
+          h('div', { class: 'wd-form-label', style: { marginTop: '8px' } }, `预览（前 ${Math.min(5, fresh.length)} 条）`),
           preview,
-          notes.length > 5 ? h('div', { class: 'wd-faint' }, `… 另有 ${notes.length - 5} 条`) : null,
+          fresh.length > 5 ? h('div', { class: 'wd-faint' }, `… 另有 ${fresh.length - 5} 条`) : null,
           status,
         ),
         footer: [
           h('button', { class: 'wd-btn', onClick: () => closeModal() }, '取消'),
-          h('button', { class: 'wd-btn wd-btn-primary', onClick: apply }, '提升'),
+          h('button', { class: 'wd-btn wd-btn-primary', onClick: apply }, '生成'),
         ],
       })
     }
@@ -10781,6 +9908,564 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         })
     }
 
+/* ───────────────────────── 纸面：块级切分 + 位置投影 + 两态（写作 / 规划） ───────────────────────── */
+
+/*
+ * 第 17 章「收敛」：
+ *   - 正文是内容的唯一事实源：写作态里它是一个连续 textarea（撤销、跨段选择、回车分段、查找都是浏览器原生行为）；
+ *   - 计划条目（storyboard）与正文段落之间没有持久绑定：第 i 条对第 i 块是渲染时的位置投影；
+ *   - 纸面只有两态：写作（正文 + 上方「本段提示」）与规划（本章计划清单）；不做三级折叠；
+ *   - 引用胶囊 / 段落高亮在镜像层（19l-paper-mirror.js），不改 draft。
+ */
+
+    const PAPER_MODE_LABEL = { write: '写作', plan: '规划' }
+
+    /**
+     * 块级切分：返回按位置排序的块 [{ kind, start, end, text }]，每块是原文的精确切片。
+     * 不变量：块之间只有空白（空行）；把块放回原来的位置一定逐字还原原文。
+     * 块只用于「位置投影」与「替换这一段」，不用于拆编辑面。
+     */
+    function parseDraftBlocks(text) {
+      const src = String(text == null ? '' : text)
+      const lines = []
+      let pos = 0
+      while (pos <= src.length) {
+        const nl = src.indexOf('\n', pos)
+        let end = nl < 0 ? src.length : nl
+        if (nl >= 0 && end > pos && src[end - 1] === '\r') end--   // CRLF：行文本不带 \r
+        lines.push({ start: pos, end, text: src.slice(pos, end) })
+        if (nl < 0) break
+        pos = nl + 1
+      }
+      const out = []
+      const blank = s => !s.trim()
+      const reFence = /^\s{0,3}(`{3,}|~{3,})/
+      const reHeading = /^\s{0,3}#{1,6}\s/
+      const reQuote = /^\s{0,3}>/
+      const reList = /^\s{0,3}(?:[-*+]|\d{1,9}[.)])\s+/
+      const pushBlock = (from, to, kind) => {
+        if (to < from) return
+        const start = lines[from].start
+        const end = lines[to].end
+        if (end <= start) return
+        out.push({ kind, start, end, text: src.slice(start, end) })
+      }
+      let i = 0
+      while (i < lines.length) {
+        const ln = lines[i].text
+        if (blank(ln)) { i++; continue }
+        const fm = reFence.exec(ln)
+        if (fm) {
+          const ch = fm[1][0]
+          const n = fm[1].length
+          const reClose = new RegExp('^\\s{0,3}' + (ch === '`' ? '`' : '~') + '{' + n + ',}\\s*$')
+          let j = i + 1
+          while (j < lines.length) {
+            if (reClose.test(lines[j].text)) { j++; break }
+            j++
+          }
+          if (j > lines.length) j = lines.length
+          pushBlock(i, j - 1, 'code')
+          i = j
+          continue
+        }
+        if (reHeading.test(ln)) { pushBlock(i, i, 'heading'); i++; continue }
+        if (reQuote.test(ln)) {
+          let j = i
+          while (j + 1 < lines.length && isQuoteLine(lines[j + 1].text)) j++
+          pushBlock(i, j, 'quote')
+          i = j + 1
+          continue
+        }
+        if (reList.test(ln)) {
+          let j = i
+          while (j + 1 < lines.length) {
+            const nx = lines[j + 1].text
+            if (blank(nx) || reFence.test(nx) || reHeading.test(nx) || reQuote.test(nx)) break
+            j++
+          }
+          pushBlock(i, j, 'list')
+          i = j + 1
+          continue
+        }
+        let j = i
+        while (j + 1 < lines.length) {
+          const nx = lines[j + 1].text
+          if (blank(nx) || startsOtherBlock(nx)) break
+          j++
+        }
+        pushBlock(i, j, 'para')
+        i = j + 1
+      }
+      return out
+
+      function isQuoteLine(s) { return reQuote.test(s) }
+      function startsOtherBlock(s) {
+        return reFence.test(s) || reHeading.test(s) || reQuote.test(s) || reList.test(s)
+      }
+    }
+
+    /* —— 两态 —— */
+
+    function paperMode() {
+      return S.ui.paperMode === 'plan' ? 'plan' : 'write'
+    }
+
+    function setPaperMode(mode) {
+      if (mode !== 'write' && mode !== 'plan') return
+      if (paperMode() === mode) return
+      S.ui.paperMode = mode
+      saveUiPrefs()
+      refreshRegion('center')
+    }
+
+    /* —— 位置投影：第 i 条计划 ↔ 第 i 个正文块（渲染时算，不落盘） —— */
+
+    /** 当前这次渲染的纸面结构：{ chapterId, blocks }。 */
+    let currentPaper = { chapterId: null, blocks: [] }
+
+    function paperProjection(chapter) {
+      const blocks = parseDraftBlocks(String(chapter && chapter.draft || ''))
+      const items = storyboardOf(chapter)
+      const n = Math.max(blocks.length, items.length)
+      const rows = []
+      for (let i = 0; i < n; i++) rows.push({ i, item: items[i] || null, block: blocks[i] || null })
+      return { blocks, items, rows }
+    }
+
+    function blockIdxAtPos(blocks, pos) {
+      if (!blocks.length) return -1
+      let idx = blocks.findIndex(b => pos >= b.start && pos <= b.end)
+      if (idx < 0) {
+        for (let k = blocks.length - 1; k >= 0; k--) if (blocks[k].start <= pos) { idx = k; break }
+      }
+      return idx
+    }
+
+    /** 正文编辑面（写作态的整章 textarea）；规划态下没有。 */
+    function draftTextarea() {
+      return rootEl ? rootEl.querySelector('.wd-draft') : null
+    }
+
+    /** 光标在正文里的全局偏移：正文聚焦时取实时位置，否则用上次记下的位置；都没有返回 null。 */
+    function caretOffset(chapter) {
+      const ta = draftTextarea()
+      if (ta && document.activeElement === ta && currentPaper.chapterId === chapter.id) return ta.selectionStart
+      if (S.transient.caret && S.transient.caret.chapterId === chapter.id) {
+        return Math.min(S.transient.caret.start, String(chapter.draft || '').length)
+      }
+      return null
+    }
+
+    /** 光标所在块按位置投影到的那条计划：{ item, i, idx } | { item: null, i: -1, idx } | null（没有正文 / 没有光标）。 */
+    function activePlanItem(chapter) {
+      if (!chapter) return null
+      const blocks = parseDraftBlocks(String(chapter.draft || ''))
+      if (!blocks.length) return null
+      const pos = caretOffset(chapter)
+      if (pos == null) return null
+      const idx = blockIdxAtPos(blocks, pos)
+      if (idx < 0) return null
+      const item = storyboardOf(chapter)[idx] || null
+      return item ? { item, i: idx, idx } : { item: null, i: -1, idx }
+    }
+
+    /** 光标换到别的段后：右栏顶部「当前段的材料」跟着换（只在换了位置时重绘右栏）。 */
+    function maybeRefreshParaMaterials(chapter) {
+      if (!chapter || !S.ui.rightOpen || S.ui.dockNote) return
+      const cur = activePlanItem(chapter)
+      const key = cur ? (cur.item ? 'i:' + cur.idx : 'b:' + cur.idx) : null
+      if (S.transient.paraMatKey === key) return
+      S.transient.paraMatKey = key
+      refreshRegion('materials')
+    }
+
+    /* —— 正文编辑面助手 —— */
+
+    /** 正文在 textarea 之外被改了（插入材料 / AI 应用）：把值同步回编辑面与镜像层。 */
+    function syncDraftTextarea() {
+      const ta = draftTextarea()
+      if (!ta) return
+      const chapter = selectedChapterNode()
+      if (!chapter || currentPaper.chapterId !== chapter.id) return
+      const cur = String(chapter.draft || '')
+      if (ta.value !== cur) ta.value = cur
+      refreshPaperMirror()
+    }
+
+    /** 把光标放到正文的某个全局位置并滚进可视区。 */
+    function focusPaperAt(chapter, pos) {
+      const cur = String(chapter.draft || '')
+      const p = Math.max(0, Math.min(cur.length, Number(pos) || 0))
+      S.transient.caret = { chapterId: chapter.id, start: p, end: p }
+      S.transient.sel = null
+      const ta = draftTextarea()
+      if (!ta) return p
+      try {
+        ta.focus()
+        ta.setSelectionRange(p, p)
+        const c = caretCoords(ta, p)
+        if (c.top < ta.scrollTop || c.top + c.height > ta.scrollTop + ta.clientHeight) {
+          ta.scrollTop = Math.max(0, c.top - Math.round(ta.clientHeight / 3))
+        }
+        syncMirrorScroll(ta)
+      } catch { /* ignore */ }
+      updatePaperHint()
+      maybeRefreshParaMaterials(chapter)
+      return p
+    }
+
+    /** 把一段文本插到正文当前光标处（不在正文聚焦时用上次记下的光标，否则追加到末尾）。 */
+    function insertDraftText(chapter, text) {
+      const cur = String(chapter.draft || '')
+      const ta = draftTextarea()
+      let pos
+      if (ta && document.activeElement === ta && currentPaper.chapterId === chapter.id) pos = ta.selectionStart
+      else if (S.transient.caret && S.transient.caret.chapterId === chapter.id) pos = Math.min(S.transient.caret.start, cur.length)
+      else pos = cur.length
+      const caret = pos + String(text || '').length
+      if (paperMode() !== 'write') {
+        // 规划态下没有编辑面：切回写作态再插入
+        S.ui.paperMode = 'write'
+        saveUiPrefs()
+        refreshRegion('center')
+      }
+      chapter.draft = cur.slice(0, pos) + text + cur.slice(pos)
+      scheduleSave()
+      refreshDraftMeta()
+      syncDraftTextarea()
+      setTimeout(() => { focusPaperAt(chapter, caret) }, 30)
+      return caret
+    }
+
+    /** 「开始写 / 写下一节」：把光标放到正文末尾。 */
+    function focusPaperInput() {
+      if (!rootEl) return
+      const node = selectedChapterNode()
+      if (!node) return
+      if (paperMode() !== 'write') { setPaperMode('write'); setTimeout(focusPaperInput, 30); return }
+      focusPaperAt(node, String(node.draft || '').length)
+    }
+
+    /* —— 计划条目上的显式动作（自下而上的升格；不做自动推断） —— */
+
+    /** 用第 i 段正文的首句作为第 i 条计划的主旨（覆盖当前主旨）。 */
+    function extractClaimFromBlock(chapter, i) {
+      const blocks = parseDraftBlocks(String(chapter.draft || ''))
+      const b = blocks[i]
+      if (!b) { toast('这一条还没有对应的正文段落：先在写作态里把这一段写出来', 'warn'); return }
+      const claim = claimFromParagraph(b.text)
+      if (!claim) { toast('没能从这一段正文里提炼出主旨', 'warn'); return }
+      const item = storyboardOf(chapter)[i]
+      if (!item) return
+      item.claim = claim
+      scheduleSave()
+      afterPlanChange()
+      toast('已用这一段正文的首句更新主旨')
+    }
+
+    /** 把第 idx 段正文提炼成一条新的计划条目，插在位置 idx（后面的条目整体顺延）。 */
+    function addPlanItemFromBlock(chapter, idx) {
+      const blocks = parseDraftBlocks(String(chapter.draft || ''))
+      const b = blocks[idx]
+      if (!b) return
+      addStoryboardCard(chapter.id, { at: idx, claim: claimFromParagraph(b.text) })
+      toast(`已把第 ${idx + 1} 段提炼为第 ${idx + 1} 条计划条目（后面的条目顺延）`)
+      updatePaperHint()
+      maybeRefreshParaMaterials(chapter)
+    }
+
+    /** 从计划条目跳到正文对应段：切回写作态、光标落到段首、高亮 1.5s。 */
+    function jumpToBlock(chapter, idx) {
+      const blocks = parseDraftBlocks(String(chapter.draft || ''))
+      const b = blocks[idx]
+      if (!b) { toast(`正文里没有第 ${idx + 1} 段`, 'warn'); return }
+      if (paperMode() !== 'write') {
+        S.ui.paperMode = 'write'
+        saveUiPrefs()
+        refreshRegion('center')
+      }
+      setTimeout(() => {
+        focusPaperAt(chapter, b.start)
+        highlightDraftParagraph(chapter, idx)
+      }, 40)
+    }
+
+    /* —— 渲染：纸面（工具栏 + 写作态 / 规划态） —— */
+
+    function renderPaperToolbar(chapter, proj) {
+      const mode = paperMode()
+      const seg = h('div', { class: 'wd-pf-seg', role: 'group', 'aria-label': '纸面模式' },
+        ['write', 'plan'].map(m => h('button', {
+          class: 'wd-pf-segbtn' + (m === mode ? ' active' : ''),
+          type: 'button', 'aria-pressed': String(m === mode),
+          title: m === 'write' ? '写作：整章一个连续编辑面，上方提示光标所在段计划写什么' : '规划：本章计划清单（主旨 / 要点 / 材料 / 顺序），不改正文',
+          onClick: () => setPaperMode(m),
+        }, PAPER_MODE_LABEL[m])),
+      )
+      const words = countWords(chapter.draft)
+      return h('div', { class: 'wd-pf-bar' },
+        h('span', { class: 'wd-pf-bartitle' }, '纸面'),
+        seg,
+        h('span', { class: 'wd-pf-barnote wd-faint' },
+          mode === 'write' ? '计划与正文按位置对应：第 i 条对第 i 段' : '在这里排这一章要写几段、每段说什么'),
+        h('span', { class: 'grow' }),
+        h('span', { class: 'wd-pf-progress wd-faint' }, `正文 ${proj.blocks.length} 段 · 计划 ${proj.items.length} 条 · ${words} 字`),
+      )
+    }
+
+    function renderPaperFlow(chapter) {
+      const proj = paperProjection(chapter)
+      currentPaper = { chapterId: chapter.id, blocks: proj.blocks }
+      if (S.transient.paraMatKey === undefined) S.transient.paraMatKey = null
+      return h('div', { class: 'wd-paper', dataset: { mode: paperMode() } },
+        renderPaperToolbar(chapter, proj),
+        paperMode() === 'plan' ? renderPlanPaper(chapter, proj) : renderWritePaper(chapter, proj),
+      )
+    }
+
+    /* —— 写作态 —— */
+
+    let paperHint = null
+
+    function renderWritePaper(chapter) {
+      const mirror = h('div', { class: 'wd-paper-mirror', 'aria-hidden': 'true' })
+      const ta = h('textarea', {
+        class: 'wd-draft', spellcheck: 'false',
+        placeholder: '在这里写这一章的正文（Markdown）…输入 [[ 可插入文献引用',
+        'aria-label': '本章正文',
+        'data-focus-key': 'draft',
+        'data-scroll-key': 'draft:' + chapter.id,
+      })
+      ta.value = String(chapter.draft || '')
+      buildPaperMirror(mirror, ta.value)
+
+      const track = () => {
+        const s = ta.selectionStart
+        const e = ta.selectionEnd
+        S.transient.caret = { chapterId: chapter.id, start: s, end: e }
+        if (e > s) S.transient.sel = { chapterId: chapter.id, start: s, end: e, text: ta.value.slice(s, e), draft: ta.value }
+        else S.transient.sel = null
+        updateReviseBtn()
+        updatePaperHint()
+        maybeRefreshParaMaterials(chapter)
+      }
+      ta.addEventListener('input', () => {
+        chapter.draft = ta.value
+        scheduleSave()
+        refreshDraftMeta()
+        scheduleMirrorRefresh()
+        track()
+        updateCitePicker(ta)
+        // 写作态不重绘中栏，所以「这一节还是空的」那排提示要自己跟上：一旦开始写就收起，清空再回来
+        const emptyHints = rootEl ? rootEl.querySelector('.wd-empty-hints') : null
+        if (emptyHints) emptyHints.style.display = ta.value.trim() ? 'none' : ''
+      })
+      const onSel = () => { track(); updateCitePicker(ta) }
+      ta.addEventListener('select', onSel)
+      ta.addEventListener('keyup', onSel)
+      ta.addEventListener('mouseup', onSel)
+      ta.addEventListener('click', onSel)
+      ta.addEventListener('focus', track)
+      ta.addEventListener('keydown', e => { if (citePickerKey(e, ta)) return })
+      ta.addEventListener('scroll', () => syncMirrorScroll(ta))
+      ta.addEventListener('blur', () => { blurCitePicker() })
+
+      const hint = h('div', { class: 'wd-pf-hint' })
+      paperHint = { el: hint, chapter }
+      updatePaperHint()
+
+      return h('div', { class: 'wd-pf-write' }, hint, h('div', { class: 'wd-draft-wrap' }, mirror, ta))
+    }
+
+    /** 就地刷新「本段提示」（不重建正文，不打断输入）。 */
+    function updatePaperHint() {
+      const ctx = paperHint
+      if (!ctx || !ctx.el) return
+      const chapter = ctx.chapter
+      if (!chapter || !S.data.outline || !findChapter(S.data.outline, chapter.id)) return
+      const el = ctx.el
+      el.textContent = ''
+      const blocks = parseDraftBlocks(String(chapter.draft || ''))
+      const items = storyboardOf(chapter)
+      const total = Math.max(blocks.length, items.length)
+      const pos = caretOffset(chapter)
+      const idx = pos == null ? -1 : blockIdxAtPos(blocks, pos)
+      const toPlan = h('button', { class: 'wd-linkbtn', type: 'button', onClick: () => setPaperMode('plan') }, '排计划')
+      if (!total) {
+        appendChildren(el, [
+          h('span', { class: 'wd-faint' }, '这一章还没有正文，也没有计划条目：可以直接写，也可以先排计划。'),
+          h('span', { class: 'grow' }),
+          toPlan,
+        ])
+        return
+      }
+      if (idx < 0) {
+        appendChildren(el, [
+          h('span', { class: 'wd-faint' }, '把光标放到正文某一段里，这里显示这一段计划写什么。'),
+          h('span', { class: 'grow' }),
+          toPlan,
+        ])
+        return
+      }
+      const pos_ = h('span', { class: 'wd-pf-hintpos' }, `第 ${idx + 1} 段 / 共 ${total} 段`)
+      const item = items[idx] || null
+      if (!item) {
+        appendChildren(el, [
+          pos_,
+          h('span', { class: 'wd-pf-hintclaim empty' }, '这一段不在计划里'),
+          h('span', { class: 'grow' }),
+          h('button', { class: 'wd-linkbtn', type: 'button', title: '用这一段的首句作主旨，在同一位置插入一条计划条目', onClick: () => addPlanItemFromBlock(chapter, idx) }, '提炼为计划条目'),
+          toPlan,
+        ])
+        return
+      }
+      appendChildren(el, [
+        pos_,
+        h('span', { class: 'wd-pf-hintclaim' + (item.claim ? '' : ' empty') }, item.claim || '（这一条还没写主旨）'),
+        item.note ? h('span', { class: 'wd-pf-hintnote' }, item.note) : null,
+        h('span', { class: 'grow' }),
+        toPlan,
+      ])
+    }
+
+    /* —— 规划态：本章计划清单 —— */
+
+    /**
+     * 计划顺序是否需要用户确认（一次性提示，不自动推断、不改数据）：
+     *   · 章节里还留着旧版的 anchors 字段（那时按锚点对应段落）；或
+     *   · 已经有正文，却没有任何一条计划被标成「已写」——位置投影很可能把「还没写」的条目对到了已有段落上。
+     * 用户点「知道了」之后，这一章不再提示。
+     */
+    function planNeedsReview(chapter, proj) {
+      if (!chapter) return false
+      if (S.ui.planReviewDismissed && S.ui.planReviewDismissed[chapter.id]) return false
+      if (proj.items.some(it => it && (Array.isArray(it.anchors) || it.anchor))) return true
+      if (!proj.blocks.length || !proj.items.length) return false
+      return !proj.items.some(it => it && it.done === true)
+    }
+
+    function dismissPlanReview(chapterId) {
+      if (!S.ui.planReviewDismissed) S.ui.planReviewDismissed = {}
+      S.ui.planReviewDismissed[chapterId] = true
+      saveUiPrefs()
+      refreshRegion('center')
+    }
+
+    function renderPlanReview(chapter, proj) {
+      if (!planNeedsReview(chapter, proj)) return null
+      const legacy = proj.items.some(it => it && (Array.isArray(it.anchors) || it.anchor))
+      const text = legacy
+        ? '这一章的计划条目来自旧版（那时按锚点对应段落）。现在按位置对应（第 i 条对第 i 段），请确认顺序是否仍然合适。'
+        : '这一章已经有正文，但没有任何一条计划标成「已写」。位置投影按「第 i 条对第 i 段」显示，原先打算另起一段的条目会落到已有段落上。核对后可以上下移动、删除，或把对上的那条标成已写。'
+      return h('div', { class: 'wd-plan-review', role: 'note' },
+        h('span', { class: 'wd-plan-review-t' }, '计划顺序请确认'),
+        h('span', { class: 'wd-plan-review-x' }, text),
+        h('button', { class: 'wd-linkbtn', type: 'button', onClick: () => dismissPlanReview(chapter.id) }, '知道了'),
+      )
+    }
+
+    function autoGrowLine(ta) {
+      ta.style.height = 'auto'
+      ta.style.height = Math.max(26, Math.min(200, (ta.scrollHeight || 0) + 2)) + 'px'
+    }
+
+    function renderPlanPaper(chapter, proj) {
+      paperHint = null
+      const head = h('div', { class: 'wd-plan-head' },
+        h('span', null, `本章正文 ${proj.blocks.length} 段 · 计划 ${proj.items.length} 条`),
+        h('span', { class: 'wd-faint' }, '按位置对应：第 i 条对第 i 段。不记录绑定关系，所以不会「失联」，也不需要维护对应。'),
+      )
+      const rows = proj.rows.length
+        ? proj.rows.map(row => renderPlanRow(chapter, row, proj))
+        : h('div', { class: 'wd-plan-empty' },
+            h('div', { class: 'wd-plan-empty-t' }, '这一章还没有计划条目。'),
+            h('div', { class: 'wd-faint' }, '每一条是一段：写主旨（这一段说什么）、要点（准备怎么展开）、把要用的笔记拖进材料。'),
+          )
+      return h('div', { class: 'wd-plan wd-scroll', 'data-scroll-key': 'plan:' + chapter.id },
+        head,
+        renderPlanReview(chapter, proj),
+        rows,
+        h('div', { class: 'wd-plan-foot' },
+          h('button', {
+            class: 'wd-btn wd-btn-sm', type: 'button',
+            onClick: () => { addStoryboardCard(chapter.id) },
+          }, ic('plus', 12), '新增计划条目'),
+          h('span', { class: 'grow' }),
+          h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', onClick: () => setPaperMode('write') }, ic('pen', 12), '回去写正文'),
+        ),
+      )
+    }
+
+    function renderPlanRow(chapter, row, proj) {
+      const { i, item, block } = row
+      const num = h('span', { class: 'wd-plan-num' + (item && item.done ? ' done' : '') }, item && item.done ? '✓' : String(i + 1))
+      const blockInfo = block
+        ? h('button', { class: 'wd-linkbtn', type: 'button', title: '切回写作态，把光标放到这一段开头', onClick: () => jumpToBlock(chapter, i) }, `正文第 ${i + 1} 段 · ${countWords(block.text)} 字`)
+        : h('span', { class: 'wd-plan-tag off' }, '还没写这一段')
+
+      if (!item) {
+        return h('div', { class: 'wd-plan-row ghost', dataset: { row: String(i) } },
+          num,
+          h('span', { class: 'wd-plan-ghosttext' }, `正文第 ${i + 1} 段（${countWords(block.text)} 字）不在计划里`),
+          h('span', { class: 'grow' }),
+          h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '用这一段的首句作主旨，在同一位置插入一条计划条目', onClick: () => addPlanItemFromBlock(chapter, i) }, ic('plus', 11), '提炼为计划条目'),
+        )
+      }
+
+      const claimArea = h('textarea', {
+        class: 'wd-textarea wd-plan-claim', rows: 1,
+        placeholder: '主旨：这一段用一句话说什么', 'aria-label': `第 ${i + 1} 条主旨`,
+      })
+      claimArea.value = item.claim || ''
+      claimArea.addEventListener('input', () => { item.claim = claimArea.value; scheduleSave(); autoGrowLine(claimArea) })
+
+      const noteArea = h('textarea', {
+        class: 'wd-textarea wd-plan-note', rows: 1,
+        placeholder: '要点：准备怎么展开（分点 / 例子 / 过渡；可留空）', 'aria-label': `第 ${i + 1} 条要点`,
+      })
+      noteArea.value = item.note || ''
+      noteArea.addEventListener('input', () => { item.note = noteArea.value; scheduleSave(); autoGrowLine(noteArea) })
+
+      const evzone = h('div', { class: 'wd-sb-evzone wd-plan-evzone' },
+        h('span', { class: 'wd-sb-evlabel' }, '材料'),
+        (item.evidence || []).length
+          ? item.evidence.map(ev => renderSbEvChip(chapter, item, ev))
+          : h('span', { class: 'wd-faint', style: { fontSize: '11px' } }, '还没有材料：把右侧笔记拖到这里'),
+        h('button', { class: 'wd-btn wd-btn-sm wd-sb-addbtn', type: 'button', title: '从本章已挂的笔记 / 资料里选一条', onClick: e => openSbEvidenceMenu(e.currentTarget, chapter, item) }, ic('plus', 11), '材料'),
+      )
+      bindEvidenceDrop(evzone, chapter.id, item.id)
+
+      const roleSel = h('select', { class: 'wd-select wd-plan-role', title: '这一条在论证里扮演的角色（只作标注，不影响正文）', 'aria-label': '角色', ref: el => { el.value = SB_ROLE_KEYS.includes(item.role) ? item.role : 'other' } },
+        SB_ROLE_KEYS.map(k => h('option', { value: k }, SB_ROLE_LABEL[k])),
+      )
+      roleSel.addEventListener('change', () => setCardRole(chapter.id, item.id, roleSel.value))
+
+      const meta = h('div', { class: 'wd-plan-meta' },
+        roleSel,
+        h('span', { class: 'grow' }),
+        block ? h('button', { class: 'wd-linkbtn', type: 'button', title: '用这一段正文的首句作为主旨（覆盖当前主旨）', onClick: () => extractClaimFromBlock(chapter, i) }, '用正文首句作主旨') : null,
+        h('button', { class: 'wd-iconbtn', type: 'button', title: '上移一条', disabled: i === 0, 'aria-label': '上移', onClick: () => moveStoryboardCard(chapter.id, item.id, -1) }, ic('up', 12)),
+        h('button', { class: 'wd-iconbtn', type: 'button', title: '下移一条', disabled: i >= proj.items.length - 1, 'aria-label': '下移', onClick: () => moveStoryboardCard(chapter.id, item.id, 1) }, ic('down', 12)),
+        h('button', { class: 'wd-iconbtn wd-sb-donebtn' + (item.done ? ' on' : ''), type: 'button', title: item.done ? '取消「已写」标记' : '标记这一条已经写进正文', 'aria-label': item.done ? '取消已写' : '标记已写', onClick: () => toggleStoryboardDone(chapter.id, item.id) }, ic('check', 12)),
+        h('button', { class: 'wd-iconbtn', type: 'button', title: '删除这一条（不删正文）', 'aria-label': '删除这一条', onClick: () => { removeStoryboardCard(chapter.id, item.id); toast('已删除这一条计划条目（正文未改动）') } }, ic('trash', 12)),
+      )
+
+      return h('div', { class: 'wd-plan-row' + (item.done ? ' done' : ''), dataset: { row: String(i) } },
+        h('div', { class: 'wd-plan-line' }, num, blockInfo, h('span', { class: 'grow' })),
+        claimArea,
+        noteArea,
+        evzone,
+        meta,
+      )
+    }
+
+    /** 重绘后把规划态里被裁切的主旨 / 要点框长高。 */
+    function growPlanInputs() {
+      if (!rootEl) return
+      rootEl.querySelectorAll('.wd-plan-claim, .wd-plan-note').forEach(autoGrowLine)
+    }
+
     /* ───────────────────────── render root ───────────────────────── */
 
     function captureFocus() {
@@ -10870,7 +10555,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         if (v.left) el.scrollLeft = v.left
       }
       if (ownFocus) restoreFocus(focus)
-      // 段落板开合会改变纸面预算：放不下时自动让位（重绘后几何签名不变，不会递归）
+      // 窗口 / 侧栏宽度变化后重算纸面预算：放不下时自动让位（重绘后几何签名不变，不会递归）
       if (applyWidthBudget()) { render(); return }
     }
 

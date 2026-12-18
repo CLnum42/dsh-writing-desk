@@ -87,26 +87,13 @@
       const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
       if (!hit) { toast('请先选择一个章节', 'warn'); return }
       const chapter = hit.node
-      const ta = document.querySelector('.wd-draft')
-      const cur = String(chapter.draft || '')
-      const focused = ta && document.activeElement === ta
-      const pos = focused ? ta.selectionStart : (S.transient.caret && S.transient.caret.chapterId === chapter.id ? S.transient.caret.start : cur.length)
       const marker = `[[cite:${key}]]`
-      chapter.draft = cur.slice(0, pos) + marker + cur.slice(pos)
       let addedToPool = false
       if (Array.isArray(chapter.refKeys) && chapter.refKeys.length && !chapter.refKeys.includes(key)) {
         chapter.refKeys = [...chapter.refKeys, key]
         addedToPool = true
       }
-      scheduleSave()
-      refreshChapterView()
-      const ta2 = document.querySelector('.wd-draft')
-      const caret = pos + marker.length
-      if (ta2) {
-        ta2.focus()
-        ta2.setSelectionRange(caret, caret)
-        S.transient.caret = { chapterId: chapter.id, start: caret, end: caret }
-      }
+      insertDraftText(chapter, marker)
       toast(addedToPool ? '已插入引用，并加入本章可引文献' : '已插入引用')
     }
 

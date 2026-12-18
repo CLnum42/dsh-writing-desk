@@ -126,25 +126,11 @@
       const ch = currentChapterForLink()
       if (!ch) { toast('请先在左侧大纲选择一个章节', 'warn'); return }
       const text = noteExcerptText(note, pickedText)
-      const ta = document.querySelector('.wd-draft')
-      const cur = String(ch.draft || '')
-      const focused = ta && document.activeElement === ta
-      let pos
-      let appended = false
-      if (focused) pos = ta.selectionStart
-      else if (S.transient.caret && S.transient.caret.chapterId === ch.id) pos = Math.min(S.transient.caret.start, cur.length)
-      else { pos = cur.length; appended = true }
-      ch.draft = cur.slice(0, pos) + text + cur.slice(pos)
-      scheduleSave()
-      refreshChapterView()
-      const ta2 = document.querySelector('.wd-draft')
-      const caret = pos + text.length
-      if (ta2) {
-        ta2.focus()
-        ta2.setSelectionRange(caret, caret)
-        S.transient.caret = { chapterId: ch.id, start: caret, end: caret }
-      }
-      toast(pickedText ? '已插入选中的文字' : (appended ? '已把摘录插到正文末尾' : '已插入摘录'))
+      const ta = typeof draftTextarea === 'function' ? draftTextarea() : null
+      const hasPos = (ta && document.activeElement === ta && currentPaper.chapterId === ch.id)
+        || (S.transient.caret && S.transient.caret.chapterId === ch.id)
+      insertDraftText(ch, text)
+      toast(pickedText ? '已插入选中的文字' : (hasPos ? '已插入摘录' : '已把摘录插到正文末尾'))
     }
 
     /** 速读正文里当前选中的文字（不在速读正文里选的就不算）。 */

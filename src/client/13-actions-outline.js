@@ -13,7 +13,6 @@
         S.data.outline.push(node)
       }
       S.ui.selectedChapterId = node.id
-      if (typeof syncSbPaneForChapter === 'function') syncSbPaneForChapter(node)
       S.transient.preview = null
       scheduleSave()
       refreshChapterView()
@@ -31,7 +30,6 @@
         if (S.ui.selectedChapterId === chapterId) {
           const flat = flatten(S.data.outline)
           S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
-          if (typeof syncSbPaneForChapter === 'function') syncSbPaneForChapter(findChapter(S.data.outline, S.ui.selectedChapterId)?.node || null)
         }
         if (S.transient.preview && S.transient.preview.chapterId === chapterId) S.transient.preview = null
         scheduleSave()
@@ -90,7 +88,6 @@
       const node = newChapter('新章节')
       hit.siblings.splice(hit.index + 1, 0, node)
       S.ui.selectedChapterId = node.id
-      if (typeof syncSbPaneForChapter === 'function') syncSbPaneForChapter(node)
       S.transient.preview = null
       scheduleSave()
       refreshChapterView()
@@ -113,8 +110,6 @@
       if (S.ui.selectedChapterId === chapterId) return
       S.ui.selectedChapterId = chapterId
       S.transient.peek = null
-      S.transient.sbCardId = null
-      if (typeof syncSbPaneForChapter === 'function') syncSbPaneForChapter(findChapter(S.data.outline, chapterId)?.node || null)
       S.transient.sel = null
       S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
       refreshChapterView()
@@ -132,8 +127,6 @@
       expandAncestors(id)
       S.ui.selectedChapterId = id
       S.transient.peek = null
-      S.transient.sbCardId = null
-      if (typeof syncSbPaneForChapter === 'function') syncSbPaneForChapter(findChapter(S.data.outline, id)?.node || null)
       S.transient.sel = null
       S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
       refreshChapterView()

@@ -12,11 +12,12 @@ import {
   applyZoteroSync as applyZoteroChanges,
   looksTruncated,
 } from '../zotero-sync.js'
-import { validTopicIds, noteTopics, projectTopics, pruneTopicRank } from '../topics.js'
+import { pruneNoteRank, sanitizeNoteOrder } from '../note-order.js'
+import { flattenOutline } from '../outline.js'
 import { listFileCandidates, adoptFileNotes as adoptFileBlocks } from '../file-sources.js'
 import { prepareLocalNote, runOpenCommand, zoteroRefUrl } from '../open.js'
 import { mergeSamePageNotes } from '../note-merge.js'
-import { rankTopicNotes } from '../note-rank.js'
+import { rankChapterNotes } from '../note-rank.js'
 
 const PREVIEW_LEN = 120
 
@@ -78,7 +79,7 @@ export function createNoteHandlers(shared) {
 
     async updateNote(id, nid, body) {
       return store.withProject(id, async () => {
-        const project = mustProject(id)
+        mustProject(id)
         const notes = store.getNotes(id)
         const note = notes.find(n => n.id === nid)
         if (!note) throw new HttpError(404, '笔记不存在')
@@ -93,48 +94,11 @@ export function createNoteHandlers(shared) {
         note.title = nextTitle
         note.content = nextContent
         if (Array.isArray(body.tags)) note.tags = body.tags.filter(t => typeof t === 'string')
-        // 主题是元数据：只改主题不算「手动编辑过」，也不会顶掉 Zotero 的重新导入。
-        const topicsOnly = Array.isArray(body.topics) && typeof body.title !== 'string' && typeof body.content !== 'string' && !Array.isArray(body.tags)
-        if (Array.isArray(body.topics)) note.topics = validTopicIds(project, body.topics)
-        // 整理视图里拖动归类只改主题：不动 updatedAt，否则「最近更新」排序会被打乱（与批量打主题一致）
-        if (!topicsOnly) note.updatedAt = new Date().toISOString()
+        // 主题层已并入大纲：body.topics 不再读写（盘上的旧 note.topics 原样保留，无害）
+        note.updatedAt = new Date().toISOString()
         store.saveNotes(id, notes)
         store.touchProject(id)
         return { note }
-      })
-    },
-
-    /**
-     * 批量打 / 取消主题。body: { noteIds, add?: [topicId], remove?: [topicId] }。
-     * 只动主题，不改 updatedAt（否则「最近更新」排序会被打乱）。
-     */
-    async batchNoteTopics(id, body) {
-      return store.withProject(id, async () => {
-        const project = mustProject(id)
-        const wanted = new Set((Array.isArray(body.noteIds) ? body.noteIds : []).filter(x => typeof x === 'string'))
-        const add = validTopicIds(project, body.add)
-        const remove = new Set((Array.isArray(body.remove) ? body.remove : []).filter(x => typeof x === 'string'))
-        const notes = store.getNotes(id)
-        const touched = []
-        let changed = 0
-        for (const note of notes) {
-          if (!wanted.has(note.id)) continue
-          const cur = new Set(noteTopics(note))
-          const before = [...cur].join('\u0000')
-          for (const t of add) cur.add(t)
-          for (const t of remove) cur.delete(t)
-          const next = [...cur]
-          if (next.join('\u0000') !== before) {
-            note.topics = next
-            changed++
-          }
-          touched.push(note)
-        }
-        if (changed) {
-          store.saveNotes(id, notes)
-          store.touchProject(id)
-        }
-        return { ok: true, changed, notes: touched }
       })
     },
 
@@ -154,12 +118,10 @@ export function createNoteHandlers(shared) {
           store.saveOutline(id, chapters)
           project.outlineRevision = (project.outlineRevision || 0) + 1
         }
-        if (project.topicRank) {
-          project.topicRank = pruneTopicRank(project.topicRank, {
-            topicIds: projectTopics(project).map(t => t.id),
-            noteIds: next.map(n => n.id),
-          })
-        }
+        const chapterIds = flattenOutline(chapters).map(x => x.node.id)
+        const noteIds = next.map(n => n.id)
+        if (project.noteRank) project.noteRank = pruneNoteRank(project.noteRank, { chapterIds, noteIds })
+        if (project.noteOrder) project.noteOrder = sanitizeNoteOrder(project.noteOrder, { chapterIds, noteIds })
         project.updatedAt = new Date().toISOString()
         store.saveProject(project)
         return { ok: true, chapters, revision: project.outlineRevision || 0 }
@@ -190,15 +152,14 @@ export function createNoteHandlers(shared) {
     },
 
     /**
-     * 采纳勾选的候选：body { keys: string[], topics?: string[] }。
+     * 采纳勾选的候选：body { keys: string[] }。
      * 服务端按 key 重新抓取，不信任客户端传来的正文；已在项目里的候选一律跳过。
      */
     async adoptZoteroNotes(id, body) {
       const project = mustProject(id)
       const keys = (Array.isArray(body && body.keys) ? body.keys : []).filter(k => typeof k === 'string')
       if (!keys.length) throw new HttpError(400, '没有选择任何批注')
-      const topics = validTopicIds(project, body && body.topics)
-      const result = await adoptZoteroDrafts(store, zotero, project, { keys, topics })
+      const result = await adoptZoteroDrafts(store, zotero, project, { keys })
       return { added: result.added, skipped: result.skipped, ignored: result.ignored }
     },
 
@@ -212,7 +173,7 @@ export function createNoteHandlers(shared) {
     },
 
     /**
-     * 采纳勾选的文件段落：body { fileId, keys: string[], topics?: string[] }。
+     * 采纳勾选的文件段落：body { fileId, keys: string[] }。
      * 服务端重新切块取正文，不信任客户端传来的正文；已导入的按 blockId 跳过。
      */
     async adoptFileNotes(id, body) {
@@ -221,8 +182,7 @@ export function createNoteHandlers(shared) {
       const keys = (Array.isArray(body && body.keys) ? body.keys : []).filter(k => typeof k === 'string')
       if (!fileId) throw new HttpError(400, '缺少 fileId')
       if (!keys.length) throw new HttpError(400, '没有选择任何段落')
-      const topics = validTopicIds(project, body && body.topics)
-      const result = await adoptFileBlocks(store, project, { fileId, keys, topics })
+      const result = await adoptFileBlocks(store, project, { fileId, keys })
       return { added: result.added, skipped: result.skipped, ignored: result.ignored }
     },
 
@@ -252,12 +212,12 @@ export function createNoteHandlers(shared) {
     },
 
     /**
-     * 整理视图某列的「AI 相关性排序」（设计稿 §15.12 P1e）：只排序与解释，不改主题与内容。
-     * body { column: topicId, provider, model }；结果写进 topicOrder[column] 与 topicRank[column]。
+     * 整理视图某列（章节）的「AI 相关性排序」：只排序与解释，不改章节关联与内容。
+     * body { chapterId, provider, model }；结果写进 noteOrder[chapterId] 与 noteRank[chapterId]。
      */
     async rankNotes(id, body) {
       const project = mustProject(id)
-      return rankTopicNotes({ ctx, store, project, body: body || {} })
+      return rankChapterNotes({ ctx, store, project, body: body || {} })
     },
 
     async openTarget(id, body) {

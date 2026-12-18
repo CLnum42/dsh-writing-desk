@@ -14,12 +14,14 @@
           mode: S.ui.mode, libTab: S.ui.libTab, leftOpen: panePrefs.left, rightOpen: panePrefs.right, focusMode: S.ui.focusMode,
           nextStepDismissed: S.ui.nextStepDismissed === true,
           helperOpen: S.ui.helperOpen === true,
+          paperMode: S.ui.paperMode === 'plan' ? 'plan' : 'write',
           dockNote: S.ui.dockNote || null,
           rightWidth: S.ui.rightWidth,
           outlineWidth: S.ui.outlineWidth,
           bodyFont: S.ui.bodyFont === 'serif' ? 'serif' : 'sans',
           noteView: S.ui.noteView === 'board' ? 'board' : 'list',
           boardHideUsed: S.ui.boardHideUsed === true,
+          planReviewDismissed: S.ui.planReviewDismissed && typeof S.ui.planReviewDismissed === 'object' ? S.ui.planReviewDismissed : {},
         }))
       } catch { /* ignore */ }
     }
@@ -31,6 +33,7 @@
       S.ui.focusMode = false
       S.ui.nextStepDismissed = false
       S.ui.helperOpen = false
+      S.ui.paperMode = 'write'
       S.ui.dockNote = null
       S.ui.rightWidth = PANE_LIMITS.right.def
       S.ui.outlineWidth = PANE_LIMITS.left.def
@@ -38,6 +41,7 @@
       S.ui.bodyFont = 'sans'
       S.ui.noteView = 'list'
       S.ui.boardHideUsed = false
+      S.ui.planReviewDismissed = {}
       if (S.data.project) {
         try {
           const p = JSON.parse(localStorage.getItem(uiPrefsKey(S.data.project.id)) || 'null')
@@ -49,12 +53,18 @@
             if (p.focusMode === true) S.ui.focusMode = true
             if (p.nextStepDismissed === true) S.ui.nextStepDismissed = true
             if (p.helperOpen === true) S.ui.helperOpen = true
+            S.ui.paperMode = p.paperMode === 'plan' ? 'plan' : 'write'
             if (typeof p.dockNote === 'string' && p.dockNote) S.ui.dockNote = p.dockNote
             if (typeof p.rightWidth === 'number' && isFinite(p.rightWidth)) S.ui.rightWidth = clampPaneWidth('right', p.rightWidth)
             if (typeof p.outlineWidth === 'number' && isFinite(p.outlineWidth)) S.ui.outlineWidth = clampPaneWidth('left', p.outlineWidth)
             if (p.bodyFont === 'serif' || p.bodyFont === 'sans') S.ui.bodyFont = p.bodyFont
             if (p.noteView === 'board' || p.noteView === 'list') S.ui.noteView = p.noteView
             if (p.boardHideUsed === true) S.ui.boardHideUsed = true
+            if (p.planReviewDismissed && typeof p.planReviewDismissed === 'object' && !Array.isArray(p.planReviewDismissed)) {
+              const d = {}
+              for (const k of Object.keys(p.planReviewDismissed)) if (typeof k === 'string' && p.planReviewDismissed[k] === true) d[k] = true
+              S.ui.planReviewDismissed = d
+            }
           }
         } catch { /* ignore */ }
       }

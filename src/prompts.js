@@ -172,14 +172,14 @@ export function parseOutlineSuggestion(text) {
   if (!Array.isArray(list) || list.length === 0) throw new Error('模型返回的大纲为空')
   return list
 }
-const RANK_SYSTEM = `你是学术写作的资料整理助手。你会拿到一个主题、项目大纲和这一列里的若干条笔记。请判断每条笔记对「用这个主题写作」的相关程度，从最相关到最不相关排序，并为每条给一句简短理由。
+const RANK_SYSTEM = `你是学术写作的资料整理助手。你会拿到一个章节（标题、写作要求、计划条目）、项目大纲和挂在这一章材料里的若干条笔记。请判断每条笔记对「写这一章」的相关程度，从最相关到最不相关排序，并为每条给一句简短理由。
 规则：
 1. 只能调整顺序，不能新增、删除或改写笔记；每条编号必须恰好出现一次。
-2. 理由不超过 25 个汉字，要具体指向这条笔记的内容与主题 / 大纲的关系（例如「提供了霍译本双关处理的具体例证」），不要空话（避免只说"相关""有用"）。
+2. 理由不超过 25 个汉字，要具体指向这条笔记的内容与这一章 / 大纲的关系（例如「提供了霍译本双关处理的具体例证」），不要空话（避免只说"相关""有用"）。
 3. 只输出 JSON，不要解释，不要代码块标记。格式：{"order":[{"i":1,"reason":"…"},…]}`
 
-/** 整理视图某列「AI 相关性排序」的提示词；只排序 + 解释，不改主题、不改内容。 */
-export function buildRankPrompt({ project, chapters, topic, notes }) {
+/** 整理视图某列（章节）「AI 相关性排序」的提示词；只排序 + 解释，不改章节关联、不改内容。 */
+export function buildRankPrompt({ project, chapters, chapter, notes }) {
   const flat = flattenOutline(chapters || [])
   const outlineLines = flat
     .map(({ node, depth }) => {
@@ -204,10 +204,19 @@ export function buildRankPrompt({ project, chapters, topic, notes }) {
     budget -= body.length
     blocks.push(`${head}\n${body}`)
   }
+  const plan = Array.isArray(chapter && chapter.storyboard) ? chapter.storyboard : []
+  const planLines = plan.slice(0, 20)
+    .map((it, i) => `${i + 1}. ${clip(String((it && it.claim) || '').replace(/\s+/g, ' ').trim() || '（还没写主旨）', 60)}`)
+    .join('\n')
+  const chapterLines = [`【本章节】${(chapter && chapter.title) || '未命名章节'}`]
+  if (chapter && chapter.requirement) {
+    chapterLines.push(`【本章写作要求】${clip(String(chapter.requirement).replace(/\s+/g, ' ').trim(), 200)}`)
+  }
   const prompt = [
     `【项目名称】${project?.name || ''}`,
-    `【主题】${topic?.name || ''}`,
-    outlineLines ? `【全书大纲】\n${outlineLines}` : '【全书大纲】（还没有大纲，仅按主题判断）',
+    chapterLines.join('\n'),
+    planLines ? `【本章计划条目】\n${planLines}` : '【本章计划条目】（这一章还没有计划条目）',
+    outlineLines ? `【全书大纲】\n${outlineLines}` : '【全书大纲】（还没有大纲，仅按本章节判断）',
     `【待排序笔记】（共 ${(notes || []).length} 条）\n${blocks.join('\n\n')}`,
     `【输出】只输出 JSON。`,
   ].join('\n\n')

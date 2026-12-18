@@ -368,9 +368,9 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
 .wd-aipop .wd-input { width: 100%; height: 30px; font-size: 12.5px; }
 .wd-aipop-actions { display: flex; align-items: center; gap: 6px; }
 .wd-aipop-hint { font-size: 11.5px; color: var(--wd-text3); line-height: 1.5; }
-.wd-draft { position: relative; z-index: 1; flex: 1; min-height: 0; width: 100%; border: none; outline: none; resize: none; padding: 16px 24px 16px 40px; font: inherit; font-family: var(--wd-font-body); font-size: var(--wd-fs-body); line-height: var(--wd-lh-body); background: transparent; color: var(--wd-text); }
+.wd-draft { position: relative; z-index: 1; flex: 1; min-height: 0; width: 100%; border: none; outline: none; resize: none; overflow-y: auto; padding: 16px 24px; font: inherit; font-family: var(--wd-font-body); font-size: var(--wd-fs-body); line-height: var(--wd-lh-body); background: transparent; color: var(--wd-text); }
 /* 镜像层：与正文逐字对齐的装饰层（引用胶囊 / 段落槽标记 / 段落高亮），垫在 textarea 下面，不接收点击。 */
-.wd-paper-mirror { position: absolute; top: 0; left: 0; bottom: 0; z-index: 0; overflow: hidden; pointer-events: none; color: transparent; white-space: pre-wrap; overflow-wrap: break-word; padding: 16px 24px 16px 40px; font-family: var(--wd-font-body); font-size: var(--wd-fs-body); line-height: var(--wd-lh-body); }
+.wd-paper-mirror { position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 0; overflow: hidden; pointer-events: none; color: transparent; white-space: pre-wrap; overflow-wrap: break-word; overflow: hidden; padding: 16px 24px; font-family: var(--wd-font-body); font-size: var(--wd-fs-body); line-height: var(--wd-lh-body); }
 .wd-bd-cite { background: var(--wd-accent-soft); border-radius: 4px; box-shadow: 0 0 0 1px rgba(59, 108, 245, .16); }
 .wd-bd-para.hl { background: rgba(59, 108, 245, .10); border-radius: 3px; }
 .wd-gutter-dot { position: absolute; left: 13px; width: 11px; height: 11px; padding: 0; border-radius: 50%; border: 1.5px solid var(--wd-state-empty, #C9CED6); background: transparent; pointer-events: auto; cursor: pointer; transition: transform .12s ease-out; }
@@ -585,7 +585,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-lib { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .wd-lib-nav { flex: none; display: flex; align-items: center; gap: 4px; padding: 10px 16px 0; border-bottom: 1px solid var(--wd-border-soft); }
 .wd-lib-nav .grow { flex: 1; }
-.wd-lib-nav .wd-faint { font-size: 11.5px; padding-bottom: 6px; }
+.wd-lib-nav .wd-faint { font-size: 11.5px; padding-bottom: 6px; min-width: 0; flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wd-lib-nav .wd-lib-tab, .wd-lib-nav .wd-seg-btn { flex: none; white-space: nowrap; }
 .wd-lib-tab { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 0; background: transparent; color: var(--wd-text2); font-size: 13px; border-bottom: 2px solid transparent; cursor: pointer; }
 .wd-lib-tab:hover { color: var(--wd-text); }
 .wd-lib-tab.active { color: var(--wd-accent); border-bottom-color: var(--wd-accent); font-weight: 600; }
@@ -742,21 +743,15 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
   .wd-mat-rowacts, .wd-gutter-dot, .wd-bd-para, .wd-selbar, .wd-aipop, .wd-node-menu, .wd-split::after { transition: none !important; animation: none !important; }
 }
 /* 窄窗口（data-narrow）：段落槽与镜像层跟着收窄；工具条输入框不超出视口 */
-.wd-root[data-narrow] .wd-draft, .wd-root[data-narrow] .wd-paper-mirror { padding-left: 32px; }
+.wd-root[data-narrow] .wd-draft, .wd-root[data-narrow] .wd-paper-mirror { padding-left: 20px; padding-right: 20px; }
 .wd-root[data-narrow] .wd-gutter-dot { left: 9px; }
-.wd-root[data-narrow="2"] .wd-draft, .wd-root[data-narrow="2"] .wd-paper-mirror { padding-left: 28px; }
+.wd-root[data-narrow="2"] .wd-draft, .wd-root[data-narrow="2"] .wd-paper-mirror { padding-left: 16px; padding-right: 16px; }
 .wd-root[data-narrow="2"] .wd-gutter-dot { left: 7px; }
 
-/* ── 笔记采纳与整理：色块 / 主题 / Zotero 挑选面板 ── */
-/* 颜色没有固定含义：色块只做视觉区分，不带语义，也不映射主题 */
+/* ── 笔记采纳与整理：色块 / Zotero 挑选面板 ── */
+/* 颜色没有固定含义：色块只做视觉区分，不带语义，也不映射章节 */
 .wd-swatch { display: inline-block; flex: none; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(15, 23, 42, .16); vertical-align: -1px; }
 .wd-swatch.none { background: transparent; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--wd-border); }
-.wd-topic-chip { display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 9px; background: var(--wd-accent-soft); color: var(--wd-accent); font-size: 11px; white-space: nowrap; }
-.wd-topic-count { font-size: 10.5px; color: var(--wd-text3); margin-left: 3px; }
-.wd-chip.half { border-style: dashed; border-color: var(--wd-accent); color: var(--wd-accent); }
-.wd-topic-new { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
-.wd-topic-row { display: flex; align-items: center; gap: 6px; padding: 5px 0; border-bottom: 1px solid var(--wd-border-soft); }
-.wd-topic-n { flex: none; min-width: 46px; text-align: right; font-size: 11.5px; }
 .wd-input-sm { height: 24px; padding: 0 7px; font-size: 12px; }
 /* 资料库·笔记：颜色筛选条 */
 .wd-colorbar-host { flex: none; padding: 0 8px 4px; }
@@ -798,10 +793,9 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-picker-footwrap { flex: 1; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .wd-picker-footsel { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
 .wd-picker-selcount { font-weight: 600; }
-.wd-picker-foottopics { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.wd-picker-list:focus-visible, .wd-colorpick:focus-visible, .wd-topic-pick:focus-visible, .wd-pk-row:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 1px; }
+.wd-picker-list:focus-visible, .wd-colorpick:focus-visible, .wd-pk-row:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 1px; }
 
-/* ── 整理视图：按主题分列的卡片墙（资料库·笔记 → 整理） ── */
+/* ── 整理视图：按章节分列的卡片墙（资料库·笔记 → 整理） ── */
 .wd-lib-viewseg { margin: 0 0 6px 10px; }
 .wd-lib-body.board { max-width: none; }
 .wd-lib-body.board > .wd-left-col { flex: 1 1 auto; min-width: 0; max-width: none; }
@@ -858,4 +852,56 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-bcard-why .wd-ic { flex: none; margin-top: 2px; color: var(--wd-accent); }
 .wd-bcard-why-t { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
 @media (prefers-reduced-motion: reduce) { .wd-bcard-acts { transition: none; } }
+
+/* ── 两态纸面：写作（整章一个连续编辑面 + 本段提示）/ 规划（本章计划清单）（19q-paper-flow.js） ── */
+.wd-paper { flex: 1; min-height: 120px; width: 100%; max-width: var(--wd-paper-max); margin: 0 auto; display: flex; flex-direction: column; border: 1px solid var(--wd-border-soft); border-radius: 12px; overflow: hidden; background: var(--wd-bg); box-shadow: var(--wd-shadow-paper); }
+.wd-pf-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-bottom: 1px solid var(--wd-border-soft); background: var(--wd-bg1); font-size: 11.5px; color: var(--wd-text2); }
+.wd-pf-bartitle { flex: none; font-weight: 600; color: var(--wd-text); }
+.wd-pf-seg { flex: none; display: inline-flex; padding: 2px; border: 1px solid var(--wd-border-soft); border-radius: 8px; background: var(--wd-bg2); gap: 2px; }
+.wd-pf-segbtn { border: 0; background: transparent; border-radius: 6px; padding: 2px 8px; font: inherit; font-size: 11.5px; color: var(--wd-text2); cursor: pointer; white-space: nowrap; }
+.wd-pf-segbtn:hover { color: var(--wd-text); background: var(--wd-hover); }
+.wd-pf-segbtn.active { background: var(--wd-bg); color: var(--wd-accent); box-shadow: 0 0 0 1px var(--wd-border-soft); font-weight: 600; }
+.wd-pf-barnote { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wd-pf-progress { flex: none; white-space: nowrap; }
+/* 写作态：上方一条「本段提示」（光标所在段按位置投影到的那条计划），下面是整章一个连续编辑面。 */
+.wd-pf-write { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.wd-pf-hint { flex: none; display: flex; align-items: baseline; gap: 8px; min-height: 32px; padding: 6px 14px; border-bottom: 1px dashed var(--wd-border-soft); background: var(--wd-bg1); font-size: 12px; line-height: 1.5; color: var(--wd-text2); }
+.wd-pf-hintpos { flex: none; font-size: 11px; color: var(--wd-text3); white-space: nowrap; }
+.wd-pf-hintclaim { min-width: 0; font-weight: 600; color: var(--wd-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-pf-hintclaim.empty { font-weight: 400; color: var(--wd-text3); }
+.wd-pf-hintnote { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--wd-text3); }
+/* 提示条右侧的链接按钮不许被长主旨挤成两行：要缩的是主旨，不是按钮 */
+.wd-pf-hint .wd-linkbtn { flex: none; white-space: nowrap; margin-left: 0; }
+.wd-pf-write .wd-draft-wrap { flex: 1; min-height: 0; max-width: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; }
+.wd-pf-write .wd-draft-wrap:focus-within { box-shadow: inset 0 0 0 1px var(--wd-accent-soft); }
+/* 规划态：本章计划清单，按位置与正文逐条对应（不记录绑定关系）。 */
+.wd-plan { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px 28px; display: flex; flex-direction: column; gap: 8px; }
+.wd-plan-head { flex: none; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; font-weight: 600; color: var(--wd-text); }
+.wd-plan-head .wd-faint { font-weight: 400; font-size: 11.5px; line-height: 1.5; }
+.wd-plan-empty { padding: 22px 12px; text-align: center; font-size: 12.5px; line-height: 1.7; color: var(--wd-text2); }
+.wd-plan-empty-t { font-weight: 600; color: var(--wd-text); }
+/* 规划态「计划顺序请确认」：一次性、可关；不替用户推断，只把风险摆出来 */
+.wd-plan-review { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1px solid var(--wd-border); border-left: 3px solid var(--wd-accent); border-radius: 8px; background: var(--wd-accent-soft); font-size: 12px; line-height: 1.6; color: var(--wd-text2); }
+.wd-plan-review-t { flex: none; font-weight: 600; color: var(--wd-text); }
+.wd-plan-review-x { flex: 1; min-width: 0; }
+.wd-plan-review .wd-linkbtn { flex: none; white-space: nowrap; margin-left: 0; }
+.wd-plan-row { display: flex; flex-direction: column; gap: 5px; padding: 8px 10px; border: 1px solid var(--wd-border-soft); border-radius: 10px; background: var(--wd-bg); }
+.wd-plan-row:focus-within { border-color: var(--wd-accent); }
+.wd-plan-row.done { background: var(--wd-bg1); }
+.wd-plan-row.done .wd-plan-claim { color: var(--wd-text2); }
+.wd-plan-row.ghost { flex-direction: row; align-items: center; gap: 8px; border-style: dashed; background: transparent; font-size: 12px; color: var(--wd-text2); }
+.wd-plan-line { display: flex; align-items: center; gap: 8px; min-height: 22px; font-size: 11.5px; }
+.wd-plan-num { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px; border: 1px solid var(--wd-border); font-size: 10.5px; font-weight: 600; color: var(--wd-text2); background: var(--wd-bg2); }
+.wd-plan-num.done { border-color: var(--wd-accent); color: var(--wd-accent); background: var(--wd-accent-soft); }
+.wd-plan-tag.off { flex: none; font-size: 10.5px; color: var(--wd-text3); border: 1px dashed var(--wd-border-soft); border-radius: 999px; padding: 0 5px; line-height: 1.6; white-space: nowrap; }
+.wd-plan-ghosttext { min-width: 0; }
+.wd-plan-claim { width: 100%; resize: none; overflow: hidden; font-size: 13px; font-weight: 600; line-height: 1.5; padding: 4px 6px; }
+.wd-plan-note { width: 100%; resize: none; overflow: hidden; font-size: 12px; line-height: 1.6; padding: 4px 6px; background: var(--wd-bg1); color: var(--wd-text2); }
+.wd-plan-evzone { margin-top: 1px; }
+.wd-plan-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11.5px; }
+.wd-plan-role { flex: none; height: 24px; padding: 0 4px 0 6px; font-size: 11px; width: auto; color: var(--wd-text2); }
+.wd-plan-foot { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
+.wd-pf-matcard { font-size: 11px; color: var(--wd-accent); white-space: nowrap; }
+.wd-root[data-narrow] .wd-pf-barnote { display: none; }
+.wd-root[data-narrow="2"] .wd-plan { padding-left: 10px; padding-right: 10px; }
 `

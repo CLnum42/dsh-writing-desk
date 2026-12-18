@@ -1,12 +1,14 @@
 // 回归测试（纯 Node，无需浏览器）：写作模式的宽度预算（纸面优先的自动让位）。
 //
-// 背景：纸面（正文）是唯一弹性列。空间不够时按「损失最小」的顺序自动让位：
-//   ① 临时压窄两侧栏（材料栏 → 大纲栏，只压到自动下限，不写偏好）
-//   ② 段落板降级为正文上方的段落条
-//   ③ 收材料栏
-//   ④ 收大纲栏
-// 有正文的章节纸面 ≥ 480；还没写正文的规划态（段落板是卡片形态）以段落板为主，纸面下限降到 320。
-// 这里直接调用真实的 solveWidthBudget / applyWidthBudget，覆盖常见窗口宽度下的结果与自动恢复。
+// 第 17 章「收敛」之后：
+//   - 纸面（正文）仍是唯一弹性列；计划条目清单在纸面的「规划」态里，不再占横向空间（sbBudgetWidth() 恒为 0）。
+//   - 纸面下限恒为 480（15px 正文约 32 字/行），**不随纸面状态变化**——
+//     第 16 章里「展开某一段 → 下限从 320 跳到 480 → 材料栏被自动收走」就是下限随状态变化造成的。
+//   - 空间不够时按「损失最小」的顺序让位：
+//       ① 临时压窄两侧栏（先材料栏再大纲栏，只压到自动下限 fit，不写偏好）
+//       ② 收材料栏
+//       ③ 收大纲栏
+// 这里直接调用真实的 solveWidthBudget / applyWidthBudget，覆盖常见窗口宽度与自动恢复。
 //
 // 运行：node scripts/client-budget-test.mjs
 import fs from 'node:fs'
@@ -77,10 +79,9 @@ const factorySrc = `
   ${body}
   return {
     S, h,
-    solveWidthBudget, applyWidthBudget, resetPaneBudget, paneWidthPx, paperFloor, sbBudgetWidth,
+    solveWidthBudget, applyWidthBudget, resetPaneBudget, paneWidthPx, paperFloor, sbBudgetWidth, paperMode,
     setRoot(el) { rootEl = el },
     get paneFit() { return paneFit },
-    get sbBarFit() { return sbBarFit },
     get budgetAuto() { return budgetAuto },
   }
 `
@@ -99,119 +100,138 @@ function check(name, cond, detail) {
   console.error('FAIL ' + name + (detail !== undefined ? '\n     got: ' + JSON.stringify(detail) : ''))
 }
 
-/* ── 数据：一章有正文（rail 144），一章空白（cards 268） ── */
-const chWritten = { id: 'c1', title: '一、引言', draft: '这是已经写好的正文。', storyboard: [] }
-const chEmpty = { id: 'c2', title: '二、方法', draft: '', storyboard: [] }
+const ch1 = { id: 'c1', title: '一、引言', draft: '这是已经写好的正文。\n\n第二段。', storyboard: [] }
+const ch2 = { id: 'c2', title: '二、方法', draft: '', storyboard: [] }
 S.data.project = { id: 'p1', name: '冒烟项目' }
-S.data.outline = [chWritten, chEmpty]
+S.data.outline = [ch1, ch2]
 S.ui.mode = 'write'
 S.ui.focusMode = false
 S.ui.leftOpen = true
 S.ui.rightOpen = true
 S.ui.outlineWidth = 260
 S.ui.rightWidth = 320
+S.ui.paperMode = 'write'
 S.ui.selectedChapterId = 'c1'
-S.transient.sbPaneOpen = true
-S.transient.sbForm = ''
 
 const hostEl = new El('div')
 hostEl.clientWidth = 1155
 client.setRoot(hostEl)
 client.resetPaneBudget()
 
-/** 在给定宽度下判一次预算，返回这一屏的布局。 */
-function at(W, chapterId = 'c1') {
+/** 在给定宽度下判一次预算。 */
+function at(W, { chapterId = 'c1' } = {}) {
   hostEl.clientWidth = W
   S.ui.selectedChapterId = chapterId
-  S.transient.sbForm = ''
   S.ui.leftOpen = true
   S.ui.rightOpen = true
   client.resetPaneBudget()
   const changed = client.applyWidthBudget()
-  const paper = W - (S.ui.leftOpen ? client.paneWidthPx('left') : 0) - (S.ui.rightOpen ? client.paneWidthPx('right') : 0) - client.sbBudgetWidth() - 28
-  return { changed, paper, left: S.ui.leftOpen, right: S.ui.rightOpen, lw: client.paneWidthPx('left'), rw: client.paneWidthPx('right'), sbBar: client.sbBarFit, leftOpen: client.budgetAuto.left, rightAuto: client.budgetAuto.right }
+  const lw = client.paneWidthPx('left')
+  const rw = client.paneWidthPx('right')
+  const paper = W - (S.ui.leftOpen ? lw : 0) - (S.ui.rightOpen ? rw : 0) - client.sbBudgetWidth() - 28
+  return { changed, paper, floor: client.paperFloor(), left: S.ui.leftOpen, right: S.ui.rightOpen, lw, rw, leftAuto: client.budgetAuto.left, rightAuto: client.budgetAuto.right }
 }
 
 /* ── 1) 宽屏：什么都不动 ── */
 {
   const r = at(1400)
-  check('1400：三栏全开、不压缩、不降级', r.left && r.right && r.lw === 260 && r.rw === 320 && !r.sbBar, r)
-  check('1400：纸面 = W − 大纲 − 材料 − 段落轨 − 28', r.paper === 1400 - 260 - 320 - 144 - 28, r.paper)
-  check('1400：纸面 ≥ 480', r.paper >= 480, r.paper)
+  check('1400：三栏全开、不压缩', r.left && r.right && r.lw === 260 && r.rw === 320, r)
+  check('1400：纸面 = W − 大纲 − 材料 − 28 = 792', r.paper === 1400 - 260 - 320 - 28 && r.paper >= 480, r.paper)
 }
 
-/* ── 2) 常见的 1440 窗口 + 宿主侧栏（插件区 1155 / 1129）：只压窄，不掉任何一栏 ── */
+/* ── 2) 常见的 1440 窗口 + 宿主侧栏（插件区 1155 / 1129）：放得下 ── */
 {
   const r = at(1155)
-  check('1155：三栏全开、段落轨保留', r.left && r.right && !r.sbBar, r)
-  check('1155：先压材料栏（320 → 243），大纲栏不动', r.lw === 260 && r.rw === 243, r)
-  check('1155：纸面 ≥ 480', r.paper >= 480, r.paper)
-  check('1155：压缩不写偏好（S.ui 宽度不变）', S.ui.outlineWidth === 260 && S.ui.rightWidth === 320, [S.ui.outlineWidth, S.ui.rightWidth])
-  check('1155：auto 让位不标记为「自动收起」', !r.leftOpen && !r.rightAuto, [r.leftOpen, r.rightAuto])
-}
-{
-  const r = at(1129)
-  check('1129：三栏全开、段落轨保留', r.left && r.right && !r.sbBar, r)
-  check('1129：两侧栏都压窄（右到下限 230，左 247）', r.rw === 230 && r.lw === 247, r)
-  check('1129：纸面 ≥ 480', r.paper >= 480, r.paper)
+  check('1155：三栏全开、不压缩', r.left && r.right && r.lw === 260 && r.rw === 320, r)
+  check('1155：纸面 = 547 ≥ 480', r.paper === 547 && r.paper >= 480, r.paper)
+  const r2 = at(1129)
+  check('1129：纸面 521 ≥ 480，不压不关', r2.left && r2.right && r2.lw === 260 && r2.rw === 320 && r2.paper === 521, r2)
 }
 
-/* ── 3) 再窄：段落板降级为段落条，两侧栏松回偏好宽度 ── */
+/* ── 3) 只压材料栏 ── */
 {
   const r = at(1050)
-  check('1050：两侧栏仍开、段落板降级段落条', r.left && r.right && r.sbBar, r)
-  check('1050：段落条模式下材料栏只压到刚好放得下（不压到下限）', r.lw === 260 && r.rw === 282, r)
-  check('1050：纸面 ≥ 480', r.paper >= 480, r.paper)
-  check('1050：rootEl 写了 data-sb-bar', hostEl.getAttribute('data-sb-bar') === '1', hostEl.getAttribute('data-sb-bar'))
+  check('1050：两侧栏仍开，材料栏压到 282（刚好留出 480）', r.left && r.right && r.lw === 260 && r.rw === 282, r)
+  check('1050：纸面 = 480', r.paper === 480, r.paper)
+  check('1050：压缩不写偏好（S.ui 宽度不变）', S.ui.outlineWidth === 260 && S.ui.rightWidth === 320, [S.ui.outlineWidth, S.ui.rightWidth])
+  check('1050：auto 让位不标记为「自动收起」', !r.leftAuto && !r.rightAuto, [r.leftAuto, r.rightAuto])
+}
+{
+  const r = at(960)
+  check('960：两侧栏同时压窄（大纲 222、材料 230）', r.left && r.right && r.lw === 222 && r.rw === 230, r)
+  check('960：纸面 = 480', r.paper === 480, r.paper)
 }
 
-/* ── 4) 更窄：收材料栏 ── */
+/* ── 4) 压到下限还差一点 → 收材料栏、保留大纲栏 ── */
+{
+  const r = at(920)
+  check('920：压到底仍差 18 → 收材料栏、大纲栏保留（不压窄）', r.left && !r.right && r.lw === 260, r)
+  check('920：纸面 = 632 ≥ 480', r.paper === 632, r.paper)
+  check('920：材料栏记为自动收起（宽度回来时要恢复）', r.rightAuto === true, r.rightAuto)
+}
 {
   const r = at(900)
-  check('900：收材料栏、大纲栏保留', !r.right && r.left && r.sbBar, r)
-  check('900：纸面 ≥ 480', r.paper >= 480, r.paper)
-  check('900：记为自动收起（宽度回来时要恢复）', r.rightAuto === true, r)
+  check('900：收材料栏、大纲栏保留', r.left && !r.right, r)
+  check('900：纸面 = 612 ≥ 480', r.paper === 612, r.paper)
 }
 
-/* ── 5) 很窄：两侧栏都收 ── */
+/* ── 5) 很窄 → 两侧栏都收 ── */
 {
   const r = at(700)
-  check('700：两侧栏都收', !r.left && !r.right, r)
-  check('700：纸面 ≥ 480', r.paper >= 480, r.paper)
+  check('700：收材料栏后还差 8（412 < 480）→ 两侧栏都收', !r.left && !r.right, r)
+  check('700：纸面 = 672 ≥ 480', r.paper === 672, r.paper)
 }
 
-/* ── 6) 规划态（本章还没正文，段落板是卡片形态 268）：纸面让位到 320，卡片不降级 ── */
+/* ── 6) 下限恒定：纸面状态不影响预算（第 16 章的「展开一段 → 收材料栏」不再发生） ── */
 {
-  const r = at(1129, 'c2')
-  check('1129·规划态：三栏全开、卡片形态保留（不降级）', r.left && r.right && !r.sbBar, r)
-  check('1129·规划态：纸面 ≥ 320', r.paper >= 320, r.paper)
-  check('1129·规划态：只压材料栏（260 / 253）', r.lw === 260 && r.rw === 253, r)
-}
-{
-  const r = at(900, 'c2')
-  check('900·规划态：压到下限也不够 320 → 段落板降级段落条、两侧栏保留', r.left && r.right && r.sbBar, r)
-  check('900·规划态：降级后材料栏只压到刚好放得下（260 / 292）', r.lw === 260 && r.rw === 292, r)
-  check('900·规划态：纸面 ≥ 320', r.paper >= 320, r.paper)
+  check('纸面下限恒为 480（写作态）', at(1050).floor === 480)
+  S.ui.paperMode = 'plan'
+  const r = at(1050)
+  check('切到规划态：下限仍是 480', r.floor === 480, r.floor)
+  check('切到规划态：材料栏仍压到 282、纸面 480（不收栏）', r.left && r.right && r.rw === 282 && r.paper === 480, r)
+  const again = client.applyWidthBudget()
+  check('切到规划态不触发重判（几何没变）', again === false)
+  S.ui.paperMode = 'write'
+  const r2 = at(900, { chapterId: 'c2' })
+  check('换章节：下限不变（480）、两侧栏行为与 c1 一致', r2.floor === 480 && r2.left && !r2.right, r2)
 }
 
-/* ── 7) 自动恢复：宽度回来之后，压窄 / 段落条 / 自动收起的栏都回到偏好 ── */
+/* ── 7) 计划条目清单不占横向空间、不写 data-sb-bar ── */
+{
+  at(1050)
+  check('不再有段落板宽度（sbBudgetWidth() 恒为 0）', client.sbBudgetWidth() === 0)
+  check('rootEl 不再写 data-sb-bar', hostEl.getAttribute('data-sb-bar') === null, hostEl.getAttribute('data-sb-bar'))
+}
+
+/* ── 8) 自动恢复：宽度回来之后，压窄 / 自动收起的栏都回到偏好 ── */
 {
   hostEl.clientWidth = 700
   S.ui.selectedChapterId = 'c1'
-  S.transient.sbForm = ''
   S.ui.leftOpen = true
   S.ui.rightOpen = true
   client.resetPaneBudget()
   client.applyWidthBudget()
-  check('700 先收掉了两侧栏', !S.ui.leftOpen && !S.ui.rightOpen && client.budgetAuto.left && client.budgetAuto.right)
+  check('700 先收掉了两侧栏并记为自动收起', !S.ui.leftOpen && !S.ui.rightOpen && client.budgetAuto.left && client.budgetAuto.right, [S.ui.leftOpen, S.ui.rightOpen, client.budgetAuto])
   hostEl.clientWidth = 1400
   const changed = client.applyWidthBudget()
   check('回到 1400：自动收起的栏恢复', changed && S.ui.leftOpen && S.ui.rightOpen, { changed, l: S.ui.leftOpen, r: S.ui.rightOpen })
-  check('回到 1400：压缩归零、段落条归位', client.paneFit.left === 0 && client.paneFit.right === 0 && !client.sbBarFit && hostEl.getAttribute('data-sb-bar') === null, [client.paneFit, client.sbBarFit])
+  check('回到 1400：压缩归零', client.paneFit.left === 0 && client.paneFit.right === 0, client.paneFit)
   check('回到 1400：宽度回到偏好（260 / 320）', client.paneWidthPx('left') === 260 && client.paneWidthPx('right') === 320)
 }
 
-/* ── 8) 手动关掉的栏不会被自动打开；手动开的栏在几何不变时不被收走 ── */
+/* ── 9) 几何不变不重判 ── */
+{
+  hostEl.clientWidth = 1050
+  S.ui.leftOpen = true
+  S.ui.rightOpen = true
+  client.resetPaneBudget()
+  client.applyWidthBudget()
+  check('1050：压窄材料栏到 282、纸面 480', client.paneWidthPx('left') === 260 && client.paneWidthPx('right') === 282 && S.ui.rightOpen === true, client.paneFit)
+  const again = client.applyWidthBudget()
+  check('几何没变：不重复判定', again === false)
+}
+
+/* ── 10) 手动关掉的栏不会被自动打开 ── */
 {
   client.resetPaneBudget()
   hostEl.clientWidth = 1400
@@ -220,36 +240,18 @@ function at(W, chapterId = 'c1') {
   client.resetPaneBudget()
   client.applyWidthBudget()
   check('1400：用户关掉的大纲不会被预算打开', S.ui.leftOpen === false && S.ui.rightOpen === true)
-  hostEl.clientWidth = 900
-  S.ui.leftOpen = true       // 用户在窄宽度下手动打开
-  S.ui.rightOpen = true
-  client.resetPaneBudget()
-  client.applyWidthBudget()
-  check('几何变化后 900：放不下时仍然自动收材料（手动决定不写进偏好，几何变了重新判定）', S.ui.rightOpen === false || client.paneWidthPx('right') < 320)
 }
 
-/* ── 9) 段落板收起时不计宽：900 宽能留下大纲 ── */
+/* ── 11) 专注模式：不跑预算 ── */
 {
-  S.transient.sbPaneOpen = false
-  const r = at(900)
-  check('900·段落板收起：大纲保留、只收材料', r.left && !r.right && !r.sbBar, r)
-  check('900·段落板收起：纸面 ≥ 480', r.paper >= 480, r.paper)
-  S.transient.sbPaneOpen = true
-}
-
-/* ── 10) 规划态下限只对卡片形态成立：同样空章，手动切到段落轨 → 回到 480 底线 ── */
-{
-  S.transient.sbPaneOpen = true
-  S.ui.selectedChapterId = 'c2'
-  S.transient.sbForm = 'rail'
+  S.ui.focusMode = true
   S.ui.leftOpen = true
   S.ui.rightOpen = true
-  hostEl.clientWidth = 1129
+  hostEl.clientWidth = 700
   client.resetPaneBudget()
-  client.applyWidthBudget()
-  const paper = 1129 - client.paneWidthPx('left') - client.paneWidthPx('right') - client.sbBudgetWidth() - 28
-  check('1129·空章手动切段落轨：纸面回到 ≥ 480 底线', paper >= 480, { paper, lw: client.paneWidthPx('left'), rw: client.paneWidthPx('right') })
-  S.transient.sbForm = ''
+  const changed = client.applyWidthBudget()
+  check('专注模式：宽度再窄也不收栏', changed === false && S.ui.leftOpen && S.ui.rightOpen)
+  S.ui.focusMode = false
 }
 
 console.log(`\n${total - fails}/${total} 通过`)

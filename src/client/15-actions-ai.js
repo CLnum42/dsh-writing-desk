@@ -201,6 +201,25 @@
           const sep1 = before && !before.endsWith('\n') ? '\n\n' : ''
           const sep2 = after && !after.startsWith('\n') ? '\n\n' : ''
           node.draft = before + sep1 + text + sep2 + after
+        } else if (how === 'replaceBlock') {
+          // 只替换正文光标所在的那一块（按块级切分定位；正文仍是一个连续编辑面）
+          if (cur.trim()) {
+            const r = await api(`/projects/${S.data.project.id}/versions`, { method: 'POST', body: { reason: 'before-revise' } })
+            S.data.versions = r.versions || S.data.versions
+          }
+          const blocks = parseDraftBlocks(cur)
+          const caretPos = S.transient.caret && S.transient.caret.chapterId === node.id ? S.transient.caret.start : null
+          let bi = -1
+          if (blocks.length) {
+            if (caretPos != null) {
+              bi = blocks.findIndex(b => caretPos >= b.start && caretPos <= b.end)
+              if (bi < 0) { for (let k = blocks.length - 1; k >= 0; k--) { if (blocks[k].start <= caretPos) { bi = k; break } } }
+            }
+            if (bi < 0) bi = blocks.length - 1
+            node.draft = cur.slice(0, blocks[bi].start) + text + cur.slice(blocks[bi].end)
+          } else {
+            node.draft = text
+          }
         } else {
           if (hadContent || isRevise) {
             const r = await api(`/projects/${S.data.project.id}/versions`, { method: 'POST', body: { reason: isRevise ? 'before-revise' : 'before-generate' } })
@@ -226,7 +245,8 @@
         refreshChapterView()
         toast(how === 'append' ? '已追加到本章末尾'
           : how === 'insert' ? '已插入到光标处'
-            : isRevise ? '已应用修订（修订前状态已保存为历史版本）'
+            : how === 'replaceBlock' ? '已替换这一段'
+              : isRevise ? '已应用修订（修订前状态已保存为历史版本）'
               : '已替换本章草稿' + (hadContent ? '（原草稿已保存为历史版本）' : ''))
       } catch (e) {
         toast('应用失败：' + e.message, 'err')

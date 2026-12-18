@@ -406,13 +406,12 @@ export function listFileCandidates(store, project, body = {}) {
 
 /**
  * 采纳勾选的段落：服务端重新切块取正文（不信任客户端传的正文）；已导入的按 blockId 跳过。
- * body: { fileId, keys: string[], topics?: string[] }
+ * body: { fileId, keys: string[] }
  */
 export async function adoptFileNotes(store, project, body = {}) {
   const fileId = typeof body.fileId === 'string' ? body.fileId : ''
   const wanted = new Set((Array.isArray(body.keys) ? body.keys : []).filter(k => typeof k === 'string'))
   if (!fileId || !wanted.size) return { added: 0, skipped: 0, ignored: 0 }
-  const topics = (Array.isArray(body.topics) ? body.topics : []).filter(t => typeof t === 'string')
   return store.withProject(project.id, async () => {
     const rec = findChunkableFile(store, project.id, fileId)
     const { blocks } = chunkChunkableFile(store, project.id, rec)
@@ -450,7 +449,6 @@ export async function adoptFileNotes(store, project, body = {}) {
         createdAt: now,
         updatedAt: now,
       }
-      if (topics.length) note.topics = [...topics]
       notes.push(note)
       existing.set(b.blockId, note)
       added++

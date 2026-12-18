@@ -2,14 +2,14 @@
 
 面向学术写作的 DSH 插件：把 Zotero 文献、笔记资料、章节大纲和 AI 初稿放在同一张桌面上。入口在左栏「写作台」。
 
-> **当前状态（2026-12-18）**：写作界面改版 P0–P3 与「笔记采纳与整理」P0–P3（主题层 / 挑选候选池 / 整理卡片墙 / 文件来源 / 回源 / Zotero 改动同步 / 退回候选池 / 同页高亮合并 / AI 相关性排序）均已落地。UI 与交互以 `docs/写作界面改版设计稿.md` 为准（含验收标准、实施记录与已知限制）；`docs/章节为中心改造方案.md` 是已实施的历史设计文档。设计稿里的分期项已全部落地。
+> **当前状态（2026-12-18）**：写作界面改版 P0–P3 与「笔记采纳与整理」P0–P3（挑选候选池 / 整理卡片墙（列 = 章节）/ 文件来源 / 回源 / Zotero 改动同步 / 退回候选池 / 同页高亮合并 / AI 相关性排序）均已落地；主题层已并入大纲（整理视图的列 = 大纲章节，旧主题名在打开项目时幂等地落成笔记标签）。UI 与交互以 `docs/写作界面改版设计稿.md` 为准（含验收标准、实施记录与已知限制）；`docs/章节为中心改造方案.md` 是已实施的历史设计文档。设计稿里的分期项已全部落地。
 
 ## 功能
 
 - **项目 ↔ Zotero 集合一一对应**：新建项目时自动在 Zotero 根目录「写作项目」下建立同名子集合（可选包含子集合中的文献），也可绑定已有集合；插件只在新建项目时创建集合，不改动 Zotero 中的文献内容。
 - **文献池**：从 Zotero 集合（含子集合）同步条目，随时手动重新同步；文献详情可一键「在 Zotero 中打开」（`zotero://select/library/items/<key>`）。
-- **笔记与候选池**：笔记分两层——**候选池**（Zotero 批注 / 独立笔记、上传的 Word / Markdown / 纯文本切块，只在挑选时现抓现切、不落盘）与**项目笔记**（采纳进来、可打主题）。资料库·笔记页可按「按文献 / 按主题 / 按颜色 / 不分组」查看，支持主题筛选、颜色筛选、关键词、批量打主题与「退回候选池」（Zotero / 文件来源笔记移出项目并解除章节关联，以后可重新采纳；本地笔记跳过并说明）。「挑选批注…」面板可按范围 / 颜色 / 类型 / 关键词筛选，整组或单条勾选、右侧预览，采纳时顺手打主题、已导入默认隐藏；文件来源（资料库·资料里「挑选笔记…」）支持 Word（.docx）批注与段落、Markdown、纯文本，候选带小节路径与「重点 / 加粗 / 引用」标记。应用内新建 Markdown 本地笔记；Zotero 来源的笔记可在 Zotero 中打开（批注带深链定位到页码与批注），本地笔记用系统默认应用打开；文件段落笔记可「回到原文」（只读原文弹窗里黄色高亮这一段并滚到视口）。「更多操作 → 同步 Zotero 改动…」先看后更新：对照 Zotero 现内容分「有改动 / 你手动改过（保留你的版本）/ 在 Zotero 里已找不到 / 一致」，只更新勾选的有改动项，手动改过的永不覆盖、已找不到的不自动删。旧的全量导入保留为菜单项（候选都已导入时置灰）。
-- **整理视图（卡片墙）**：资料库·笔记页「清单｜整理」切换；整理视图按主题分列（列 = 项目主题 + 「未归类」），列内拖拽调序（`project.topicOrder` 落盘）、跨列拖动改主主题、拖到「未归类」清空主题，列头可全选 / 改名 / 管理主题，末尾可内联新建主题；「提升为大纲骨架」把一列主题变成章节（新建章节 / 子章节 / 并入已有章节，可同时挂入该章材料），每条笔记生成一张段落卡。主题骨架可一键初始化（研究对象 / 研究方法 / 理论视角 / 文献综述 / 案例与数据 / 局限与展望）。列头 ✦ 可让 AI 按主题和大纲给这一列排相关性顺序并给每条一句理由（只排序不改主题，可拖动微调、可「撤销 AI 排序」）；批操作条「合并同页」把同一文献同一页的多条 Zotero 高亮批注合成一条（保留最早的那条，其余进回收站，章节/段落卡引用自动跟过去，同步 Zotero 改动时只对照不覆盖）。
+- **笔记与候选池**：笔记分两层——**候选池**（Zotero 批注 / 独立笔记、上传的 Word / Markdown / 纯文本切块，只在挑选时现抓现切、不落盘）与**项目笔记**（采纳进来、可挂到章节作材料）。资料库·笔记页可按「按文献 / 按颜色 / 不分组」查看，支持颜色筛选、关键词与「退回候选池」（Zotero / 文件来源笔记移出项目并解除章节关联，以后可重新采纳；本地笔记跳过并说明）。「挑选批注…」面板可按范围 / 颜色 / 类型 / 关键词筛选，整组或单条勾选、右侧预览、已导入默认隐藏；文件来源（资料库·资料里「挑选笔记…」）支持 Word（.docx）批注与段落、Markdown、纯文本，候选带小节路径与「重点 / 加粗 / 引用」标记。应用内新建 Markdown 本地笔记；Zotero 来源的笔记可在 Zotero 中打开（批注带深链定位到页码与批注），本地笔记用系统默认应用打开；文件段落笔记可「回到原文」（只读原文弹窗里黄色高亮这一段并滚到视口）。「更多操作 → 同步 Zotero 改动…」先看后更新：对照 Zotero 现内容分「有改动 / 你手动改过（保留你的版本）/ 在 Zotero 里已找不到 / 一致」，只更新勾选的有改动项，手动改过的永不覆盖、已找不到的不自动删。旧的全量导入保留为菜单项（候选都已导入时置灰）。
+- **整理视图（卡片墙）**：资料库·笔记页「清单｜整理」切换；整理视图**按章节分列**（列 = 大纲章节 + 「未归类」，列顺序 = 章节顺序），跨列拖动 = 把笔记挂到该章材料（`chapter.noteIds`）、拖到「未归类」= 解除全部章节关联，列内拖拽或 Alt+↑/↓ 调序（`project.noteOrder` 落盘），列头可全选 / 「生成计划条目」（按列内顺序给这一章追加计划条目，不新建章节、不改章节材料）/ 章节操作，末尾可「新建章节」；列头 ✦ 可让 AI 按**本章的写作要求、计划条目和大纲**给这一列排相关性顺序并给每条一句理由（只排序不改章节关联，可拖动微调、可「撤销 AI 排序」，理由存 `project.noteRank`）；批操作条「合并同页」把同一文献同一页的多条 Zotero 高亮批注合成一条（保留最早的那条，其余进回收站，章节材料与计划条目里的引用自动跟过去，同步 Zotero 改动时只对照不覆盖）。
 - **本地资料与数据来源**：支持「上传文件」（可多选）和「导入文件夹」（保留相对路径）；支持 Word（.docx/.doc）、PDF、纯文本/Markdown、图片、音频、视频及常见 office/数据文件（单文件上限 1GB，流式上传）。图片/音频/视频/PDF 可内置预览（音频视频支持拖动进度），其他文件可「用默认应用打开」；Word/文本/PDF 自动提取文字（PDF 提取依赖本机 `pdftotext`，不可用时仅保留原文件），文字可用于导入章节大纲，关联章节的已提取资料与文件清单都会进入 AI 写作文本。
 - **章节大纲**：手动新增/调整多级章节，设置写作要求与目标字数，关联笔记/资料/可引文献；支持导入 Markdown 标题、上传的 Word 标题大纲（替换或追加），以及 AI 建议大纲（预览确认后写入）。
 - **AI 初稿**：按章节流式生成，先生成预览，确认后才写入草稿，不覆盖已有内容。
@@ -47,8 +47,8 @@ node scripts/client-board-test.mjs                       # 整理视图（卡片
 node scripts/client-budget-test.mjs                      # 宽度预算 v2（压窄 → 段落条 → 收材料 → 收大纲）
 node scripts/client-source-locate-test.mjs               # 文件段落「回到原文」的文本定位与高亮
 node scripts/file-sources-test.mjs                       # Word / Markdown 切块候选与采纳
-node scripts/zotero-adopt-test.mjs                       # 主题规则、整理视图列顺序、Zotero 挑选采纳
-WRITING_DESK_DISABLE_OPEN=1 node scripts/host-test.mjs   # 真实 Zotero MCP + 模拟 LLM 的 HTTP 全流程冒烟测试（含流式上传、Range、打开路由、范围导出、批注挑选 / 采纳、主题与列顺序、文件来源候选与采纳、Zotero 改动检查 / 同步、同页合并、AI 相关性排序、回收站恢复、快照去重与保留、写队列、草稿拆分与按章保存）
+node scripts/zotero-adopt-test.mjs                       # 旧主题迁移、整理视图列顺序、Zotero 挑选采纳
+WRITING_DESK_DISABLE_OPEN=1 node scripts/host-test.mjs   # 真实 Zotero MCP + 模拟 LLM 的 HTTP 全流程冒烟测试（含流式上传、Range、打开路由、范围导出、批注挑选 / 采纳、列顺序与旧主题迁移、文件来源候选与采纳、Zotero 改动检查 / 同步、同页合并、AI 相关性排序、回收站恢复、快照去重与保留、写队列、草稿拆分与按章保存）
 npm test                                                 # 构建后依次运行以上全部测试
 ```
 
@@ -75,7 +75,7 @@ npm test                                                 # 构建后依次运行
 - `src/router.js`：模块级路由表（方法、路径正则、处理器、调用约定）与统一分发/错误处理。
 - `src/trash.js`：回收站服务（备份、列表、恢复、清空）。
 - `src/api/`：按领域拆分的接口处理器——`shared.js`、`meta.js`（健康检查/项目/文献同步）、`notes.js`、`files.js`、`outline.js`（大纲/生成/修订）、`versions.js`（版本/引用校验/导出）、`trash.js`。
-- `src/store.js`（本地存储与项目级写队列；`outline.json` 只存结构、每章草稿在 `chapters/<id>.md`，读取时自动拆分旧格式并水合）、`src/util.js`、`src/http.js`、`src/config.js`（环境变量开关）、`src/sse.js`（SSE 样板：`openSse`）、`src/open.js`（Zotero/默认应用打开与本地笔记同步）、`src/zotero-sync.js`（Zotero 抓取 / 候选 / 采纳 / 改动检查与同步）、`src/zotero-html.js`（Zotero 笔记 HTML → Markdown）、`src/topics.js`（主题与列顺序规则）、`src/file-sources.js`（Word / Markdown / 纯文本切块候选与采纳）、`src/versions.js`（快照：内容未变则跳过、自动快照只留最近 20 个）、`src/zotero.js`（MCP 客户端）、`src/outline.js`、`src/files.js`（docx/txt 解析）、`src/citations.js`、`src/docx.js`（DOCX 生成）、`src/llm.js`、`src/prompts.js`。
+- `src/store.js`（本地存储与项目级写队列；`outline.json` 只存结构、每章草稿在 `chapters/<id>.md`，读取时自动拆分旧格式并水合）、`src/util.js`、`src/http.js`、`src/config.js`（环境变量开关）、`src/sse.js`（SSE 样板：`openSse`）、`src/open.js`（Zotero/默认应用打开与本地笔记同步）、`src/zotero-sync.js`（Zotero 抓取 / 候选 / 采纳 / 改动检查与同步）、`src/zotero-html.js`（Zotero 笔记 HTML → Markdown）、`src/note-order.js`（整理视图列顺序与 AI 排序理由）、`src/legacy-topics.js`（旧主题层一次性迁移）、`src/file-sources.js`（Word / Markdown / 纯文本切块候选与采纳）、`src/versions.js`（快照：内容未变则跳过、自动快照只留最近 20 个）、`src/zotero.js`（MCP 客户端）、`src/outline.js`、`src/files.js`（docx/txt 解析）、`src/citations.js`、`src/docx.js`（DOCX 生成）、`src/llm.js`、`src/prompts.js`。
 - `src/shared/`：服务端与客户端共用的纯函数（`outline-core.js`：`countWords` / `flattenOutline` / `findChapter` / `draftFingerprint`）；服务端 `import`，构建脚本拼进 `client.js`。
 - `src/client/`：客户端模块源码（`01-常量`、`01a-样式表`、`04-状态`、`06-保存队列` … `19b-大纲` / `19c-编辑框` / `19d-材料` / `19e-资料库` / `19g-库详情` / `19h-段落板` / `19i-面板宽度与预算` / `19j-选区工具条` / `19k-AI 浮层` / `19l-纸面镜像` / `19m-Zotero 挑选` / `19n-整理卡片墙` / `19o-回到原文` / `19p-Zotero 改动同步` … `22-插件入口`）；`scripts/build-client.mjs` 按序号拼接 `src/shared/*.js` + `src/client/*.js` 为 `client.js`。请修改 `src/client/` 下的源文件后重新运行构建脚本，不要直接编辑生成的 `client.js`。
 - `scripts/`：`build-client.mjs`（拼接客户端模块）、`shared-source.mjs`（共用纯函数源码转换）与测试脚本（清单见「开发与测试」）；`repair-truncated-notes.mjs` 为一次性数据修复脚本。

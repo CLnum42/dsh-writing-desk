@@ -120,7 +120,7 @@
           h('div', { class: 't' }, title),
           h('div', { class: 's' }, sub,
             citedHere ? h('span', { class: 'wd-mat-tag', title: '本章正文已经引用了这篇文献' }, '已引') : null,
-            usedIn.length ? h('span', { class: 'wd-sb-used', title: '挂在段落板的这些段落卡上作为依据' }, usedIn.map(n => '段' + n).join(' ')) : null),
+            usedIn.length ? h('span', { class: 'wd-sb-used', title: '挂在这些计划条目上作为材料' }, usedIn.map(n => '段' + n).join(' ')) : null),
           preview ? h('div', { class: 'x' }, preview) : null,
           // 行内操作：三类材料统一为「阅读 / 插入 / 解除」，悬停或键盘聚焦时出现
           h('div', { class: 'wd-mat-rowacts', onClick: e => e.stopPropagation() },
@@ -148,7 +148,7 @@
       )
     }
 
-    function matGroup(title, count, items, kind, emptyNode, headExtra, moreNode) {
+    function matGroup(title, count, items, kind, emptyNode, headExtra, moreNode, renderItem) {
       const open = S.ui.matOpen[kind] !== false
       return h('div', { class: 'wd-mat-group' },
         h('div', { class: 'wd-mat-grouphead' },
@@ -162,8 +162,31 @@
           ),
           headExtra || null,
         ),
-        open ? (items.length ? [items.map(it => matItem(kind, it)), moreNode || null] : emptyNode) : null,
+        open ? (items.length ? [items.map(it => (renderItem ? renderItem(it) : matItem(kind, it))), moreNode || null] : emptyNode) : null,
       )
+    }
+
+    /**
+     * 右栏顶部「当前段的材料」：光标所在正文块按位置投影到的那条计划条目上挂的材料（item.evidence）。
+     * 光标换段时由 19q-paper-flow.js 的 maybeRefreshParaMaterials 触发右栏重绘。
+     */
+    function renderParaMaterials(chapter, cur, m) {
+      const item = cur && cur.item ? cur.item : null
+      const items = item
+        ? (item.evidence || []).map(ev => ({
+            kind: ev.kind,
+            it: ev.kind === 'note' ? m.notes.find(n => n.id === ev.id) : m.files.find(f => f.id === ev.id),
+          })).filter(x => x.it)
+        : []
+      const empty = item
+        ? h('div', { class: 'wd-mat-empty' }, '这一段还没挂材料：到纸面的「规划」里把笔记 / 资料拖到这一条的材料栏，或点它旁边的「＋ 材料」。')
+        : h('div', { class: 'wd-mat-empty' }, cur
+            ? '这一段不在计划里：可以在正文上方的提示条里「提炼为计划条目」，再给它挂材料。'
+            : '把光标放到正文某一段里，这里会显示这一段挂的材料。')
+      const head = item
+        ? h('span', { class: 'wd-pf-matcard', title: '当前段的材料来自按位置对应的那条计划条目' }, `第 ${cur.idx + 1} 段`)
+        : null
+      return matGroup('当前段的材料', items.length, items, 'para', empty, head, null, x => matItem(x.kind, x.it))
     }
 
     /** 搜索框的匹配文本：标题 + 内容 / 路径 / 作者 + 年份 + 键。 */
@@ -246,7 +269,9 @@
         title: m.refLimited ? '修改本章可引用的文献范围' : `本章默认可用文献池全部 ${S.data.refs.length} 篇；可以限定为其中一部分`,
         onClick: () => openRefPickerModal(),
       }, m.refLimited ? '已限定 · 修改' : '限定范围')
+      const cur = typeof activePlanItem === 'function' ? activePlanItem(chapter) : null
       return [
+        renderParaMaterials(chapter, cur, m),
         matGroup('笔记', m.notes.length, m.notes, 'note',
           h('div', { class: 'wd-mat-empty' }, '这一节还没有关联笔记。',
             h('button', { class: 'wd-linkbtn', onClick: () => openLinksModal('note') }, '添加笔记'))),

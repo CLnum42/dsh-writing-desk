@@ -36,21 +36,8 @@
       if (!hit) { toast('请先选择一个章节', 'warn'); return }
       if (kind === 'ref') { insertCitation(it.key); return }
       const chapter = hit.node
-      const ta = document.querySelector('.wd-draft')
-      const cur = String(chapter.draft || '')
-      const focused = ta && document.activeElement === ta
-      const pos = focused ? ta.selectionStart : (S.transient.caret && S.transient.caret.chapterId === chapter.id ? S.transient.caret.start : cur.length)
       const text = materialInsertText(kind, it)
-      chapter.draft = cur.slice(0, pos) + text + cur.slice(pos)
-      scheduleSave()
-      refreshChapterView()
-      const ta2 = document.querySelector('.wd-draft')
-      const caret = pos + text.length
-      if (ta2) {
-        ta2.focus()
-        ta2.setSelectionRange(caret, caret)
-        S.transient.caret = { chapterId: chapter.id, start: caret, end: caret }
-      }
+      insertDraftText(chapter, text)
       toast(kind === 'note' ? '已插入摘录块（改写后即可作为正文引述）' : '已插入资料占位（请改写为正文引述）')
     }
 
@@ -396,7 +383,7 @@
       if (!pool.length) { toast('选中的都是本地笔记，没有候选池可退', 'warn'); return }
       const ok = await confirmDialog({
         title: '退回候选池',
-        message: `把选中的 ${pool.length} 条笔记退回候选池？\n\n它们会从项目笔记里移出（章节里的关联一并解除），回到 Zotero / 资料的候选池：以后在「挑选批注…」里还能重新采纳，但这次打的主题不会保留。${skip ? `\n另有 ${skip} 条本地笔记没有候选池，会跳过不动。` : ''}`,
+        message: `把选中的 ${pool.length} 条笔记退回候选池？\n\n它们会从项目笔记里移出（章节里的关联一并解除），回到 Zotero / 资料的候选池：以后在「挑选批注…」里还能重新采纳。${skip ? `\n另有 ${skip} 条本地笔记没有候选池，会跳过不动。` : ''}`,
         confirmText: `退回 ${pool.length} 条`,
       })
       if (!ok) return
@@ -442,7 +429,7 @@
 
     /**
      * 批量「合并同页」：把选中笔记里每一组「同一页 ≥2 条 Zotero 高亮批注」各合并成一条（保留最早的那条）。
-     * 其余笔记不动；确认框里逐组列出。合并后章节材料 / 段落卡引用由服务端改指保留的笔记。
+     * 其余笔记不动；确认框里逐组列出。合并后章节材料 / 计划条目引用由服务端改指保留的笔记。
      */
     async function batchMergeSamePage() {
       if (!S.data.project) return
@@ -457,7 +444,7 @@
       })
       const ok = await confirmDialog({
         title: '合并同页批注',
-        message: `把同一页的批注合并成一条笔记？\n\n${lines.join('\n')}\n\n合并后：正文按顺序拼接，标签与主题取并集；保留最早的那条笔记（章节材料、段落卡里的关联会自动跟过去），被合并的原笔记进回收站备份。合并后的笔记在「同步 Zotero 改动」里只对照、不会被自动覆盖。`,
+        message: `把同一页的批注合并成一条笔记？\n\n${lines.join('\n')}\n\n合并后：正文按顺序拼接，标签取并集；保留最早的那条笔记（章节材料、计划条目里的关联会自动跟过去），被合并的原笔记进回收站备份。合并后的笔记在「同步 Zotero 改动」里只对照、不会被自动覆盖。`,
         confirmText: `合并 ${groups.length} 组`,
       })
       if (!ok) return

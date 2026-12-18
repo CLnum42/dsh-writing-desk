@@ -4,7 +4,7 @@
     let libBarRefresh = null    // 当前批量操作条的局部重绘
     let noteRowEls = new Map()  // noteId -> { cb, row }（当前笔记列表里已渲染的行，用于就地更新勾选状态）
     let noteGroupEls = new Map() // 分组名 -> { cb, ids }（当前列表里的分组头复选框）
-    let noteShownIds = []        // 当前清单里可见（已过筛选 / 搜索 / 主题）的笔记 id，供「全选当前」用
+    let noteShownIds = []        // 当前清单里可见（已过筛选 / 搜索）的笔记 id，供「全选当前」用
 
     function renderLibrary() {
       return h('div', { class: 'wd-lib', 'data-region': 'lib' }, buildLibraryInner())
@@ -24,7 +24,7 @@
           S.ui.libTab === 'notes' ? noteViewSwitch() : null,
           h('span', { class: 'grow' }),
           h('span', { class: 'wd-faint' }, board
-            ? '整理：按主题分列，拖动归类与排序；一列理顺了，点列头图标提升为大纲骨架。'
+            ? '整理：列 = 大纲章节；拖动卡片改挂章节或调序。'
             : '在这里整理、导入和管理材料；写作时在右侧「本章材料」按章节取用。'),
         ),
         h('div', { class: 'wd-lib-body' + (detail ? ' has-detail' : '') + (board ? ' board' : '') },
@@ -34,12 +34,12 @@
       ]
     }
 
-    /** 笔记页的呈现方式：清单（列表）/ 整理（按主题分列的卡片墙，见 19n-organize-board.js）。 */
+    /** 笔记页的呈现方式：清单（列表）/ 整理（按章节分列的卡片墙，见 19n-organize-board.js）。 */
     function noteViewSwitch() {
       const board = S.ui.noteView === 'board'
       return h('div', { class: 'wd-seg wd-lib-viewseg', role: 'group', 'aria-label': '笔记呈现方式' },
-        h('button', { class: 'wd-seg-btn' + (board ? '' : ' on'), title: '清单：按文献 / 主题 / 颜色分组的列表', onClick: () => setNoteView('list') }, ic('rows', 13), '清单'),
-        h('button', { class: 'wd-seg-btn' + (board ? ' on' : ''), title: '整理：按主题分列的卡片墙，可拖动归类、排序，再提升为大纲骨架', onClick: () => setNoteView('board') }, ic('board', 13), '整理'),
+        h('button', { class: 'wd-seg-btn' + (board ? '' : ' on'), title: '清单：按文献 / 颜色分组的列表', onClick: () => setNoteView('list') }, ic('rows', 13), '清单'),
+        h('button', { class: 'wd-seg-btn' + (board ? ' on' : ''), title: '整理：按章节分列的卡片墙，可拖动改挂章节、排序，再生成计划条目', onClick: () => setNoteView('board') }, ic('board', 13), '整理'),
       )
     }
 
@@ -71,7 +71,6 @@
         h('span', { class: 'wd-batch-count' }, `已选 ${sel.size} 条${label}`),
         moreShown ? h('button', { class: 'wd-linkbtn', title: '把当前筛选 / 搜索结果里的笔记全部勾上', onClick: () => { for (const id of noteShownIds) sel.add(id); rebuild() } }, `全选当前 ${noteShownIds.length} 条`) : null,
         h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', title: '把选中的项目关联到章节（可多选章节）', onClick: () => openSendToChapterModal(kind) }, ic('link', 12), '发送到章节…'),
-        kind === 'note' ? h('button', { class: 'wd-btn wd-btn-sm', title: '给选中的笔记打 / 取消主题（可多选）', onClick: () => openTopicAssignModal([...sel]) }, ic('tag', 12), '打主题…') : null,
         kind === 'note' ? h('button', {
           class: 'wd-btn wd-btn-sm',
           disabled: !mergeCount,
@@ -116,12 +115,8 @@
       if (k === 'unused' && usageOf('note', n.id).length) return false
       const cf = S.ui.noteColorFilter
       if (cf && noteColorKeyOf(n) !== cf) return false
-      const tf = S.ui.noteTopicFilter
-      if (tf === 'none' && noteTopicIds(n).length) return false
-      if (tf && tf !== 'none' && !noteTopicIds(n).includes(tf)) return false
       if (!q) return true
-      const topicNames = noteTopicIds(n).map(id => (topicById(id) || {}).name || '').join(' ')
-      return `${n.title || ''} ${notePlainText(noteText(n))} ${(n.tags || []).join(' ')} ${topicNames}`.toLowerCase().includes(q)
+      return `${n.title || ''} ${notePlainText(noteText(n))} ${(n.tags || []).join(' ')}`.toLowerCase().includes(q)
     }
 
     function sortedNotes(list) {
@@ -132,36 +127,25 @@
       return arr
     }
 
-    /** 分组键：按文献 = 文献标题；按主题 = 第一主题 id（一条笔记只出现在一个组里，避免重复行）；按颜色 = 色块。 */
+    /** 分组键：按文献 = 文献标题；按颜色 = 色块。（旧偏好里的「按主题」不再支持，自动落回按文献。） */
     function noteGroupKeyOf(n) {
       const mode = S.ui.noteGroupBy
       if (mode === 'color') return noteColorKeyOf(n)
-      if (mode === 'topic') return noteTopicIds(n)[0] || ''
       return materialGroupLabel('note', n)
     }
 
     function noteGroupTitleOf(key) {
       const mode = S.ui.noteGroupBy
       if (mode === 'color') return colorLabel(key === 'none' ? '' : key)
-      if (mode === 'topic') {
-        const t = key ? topicById(key) : null
-        return t ? t.name : '未归类'
-      }
       return key
     }
 
     function renderNotesTab() {
       const board = S.ui.noteView === 'board'
-      if (S.ui.noteTopicFilter && S.ui.noteTopicFilter !== 'none' && !topicById(S.ui.noteTopicFilter)) S.ui.noteTopicFilter = ''
-      // 整理视图里列就是主题，主题筛选没有意义（也无处可清），进去时直接归零
-      if (board) S.ui.noteTopicFilter = ''
-      const search = h('input', { class: 'wd-input', placeholder: '筛选笔记（标题 / 内容 / 标签 / 主题）…', style: { flex: 1, minWidth: '110px' }, value: S.ui.noteFilter, 'data-focus-key': 'filter-notes' })
+      const search = h('input', { class: 'wd-input', placeholder: '筛选笔记（标题 / 内容 / 标签）…', style: { flex: 1, minWidth: '110px' }, value: S.ui.noteFilter, 'data-focus-key': 'filter-notes' })
       const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['zotero-annotation', 'Zotero 批注'], ['file', '文件段落'], ['local', '本地笔记'], ['unused', '未挂到章节']], S.ui.noteKindFilter, '按类型筛选', v => { S.ui.noteKindFilter = v; renderList() })
       const sortSel = libSelect([['updated', '最近更新'], ['title', '标题'], ['page', '页码']], S.ui.noteSort, '排序', v => { S.ui.noteSort = v; renderList() })
-      const groupSel = libSelect([['source', '按文献分组'], ['topic', '按主题分组'], ['color', '按颜色分组'], ['none', '不分组']], S.ui.noteGroupBy, '分组方式', v => { S.ui.noteGroupBy = v; S.ui.noteCollapsed = {}; renderList() })
-      const topicSel = projectTopics().length
-        ? libSelect([['', '全部主题'], ['none', '未归类'], ...projectTopics().map(t => [t.id, t.name])], S.ui.noteTopicFilter, '只看某个主题', v => { S.ui.noteTopicFilter = v; renderList() })
-        : null
+      const groupSel = libSelect([['source', '按文献分组'], ['color', '按颜色分组'], ['none', '不分组']], S.ui.noteGroupBy === 'topic' ? 'source' : S.ui.noteGroupBy, '分组方式', v => { S.ui.noteGroupBy = v; S.ui.noteCollapsed = {}; renderList() })
       const colorHost = h('div', { class: 'wd-colorbar-host' })
       const barHost = h('div', { class: 'wd-batch-host' })
       const listEl = h('div', { class: 'wd-left-list wd-scroll' + (board ? ' wd-board-host' : ''), 'data-scroll-key': 'list-notes' })
@@ -213,21 +197,19 @@
           kindSel,
           board ? null : sortSel,
           board ? null : groupSel,
-          board ? null : topicSel,
           h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openLibDetail('note', null) }, ic('plus', 13), '新建'),
           h('button', {
             class: 'wd-btn wd-btn-sm wd-btn-primary',
-            title: '按颜色 / 类型 / 关键词挑选要导入的 Zotero 批注，导入时顺手打上主题',
+            title: '按颜色 / 类型 / 关键词挑选要导入的 Zotero 批注',
             onClick: openZoteroPicker,
           }, ic('book', 13), '挑选批注…'),
           h('button', {
             class: 'wd-iconbtn',
-            title: '更多：同步 Zotero 改动 / 全部导入 / 管理主题',
+            title: '更多：同步 Zotero 改动 / 全部导入',
             'aria-label': '更多操作',
             onClick: e => openMenu(e.currentTarget, [
               { label: '同步 Zotero 改动…', icon: 'refresh', hint: '先看后更新', onClick: openZoteroSyncModal },
               { label: '全部导入 Zotero 批注', icon: 'book', hint: '不挑选', onClick: importZoteroNotes },
-              { label: '管理主题…', icon: 'tag', onClick: () => openTopicManager() },
             ], 'left'),
           }, ic('more', 14)),
         ),
@@ -249,10 +231,6 @@
       let entries = [...groups]
       if (S.ui.noteGroupBy === 'color') {
         entries = entries.sort((a, b) => b[1].length - a[1].length || String(a[0]).localeCompare(String(b[0])))
-      } else if (S.ui.noteGroupBy === 'topic') {
-        const order = projectTopics().map(t => t.id)
-        const rank = k => { if (!k) return 1e9; const i = order.indexOf(k); return i < 0 ? 1e8 : i }
-        entries = entries.sort((a, b) => rank(a[0]) - rank(b[0]))
       }
       return h('div', null, entries.map(([g, arr]) => noteGroup(g, arr)))
     }
@@ -323,7 +301,6 @@
             isNoteTruncated(n) ? h('span', { class: 'wd-badge wd-badge-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常') : null,
             n.edited ? h('span', { class: 'wd-badge wd-badge-warn', title: '你手动修改过，重新导入 Zotero 时会保留你的修改' }, '已修改') : null,
             usageBadges('note', n.id),
-            noteTopicChips(n, 3),
             (n.tags || []).slice(0, 2).map(t => h('span', null, '#' + t)),
             h('span', null, fmtTime(n.updatedAt)),
           ),

@@ -12,30 +12,47 @@
       const words = countWords(hit.node.draft)
       const w = document.querySelector('.wd-draft-words')
       if (w) w.textContent = hit.node.targetWords ? `${words} / ${hit.node.targetWords} 字` : `${words} 字`
-      const iss = document.querySelector('.wd-draft-issues')
-      if (iss) {
-        const s = clientIssues()
-        iss.textContent = s.total ? `⚠ ${s.total} 处引用需检查` : ''
-        iss.style.display = s.total ? '' : 'none'
-      }
       const bar = document.querySelector('.wd-draft-progress > i')
       if (bar) {
         const t = Number(hit.node.targetWords) || 0
         bar.style.width = t ? `${Math.min(100, Math.round(words / t * 100))}%` : '0%'
       }
-      const flat = flatten(S.data.outline)
-      const total = flat.reduce((sum, x) => sum + countWords(x.node.draft), 0)
-      const totalT = flat.reduce((sum, x) => sum + (Number(x.node.targetWords) || 0), 0)
-      const totEl = document.querySelector('.wd-outline-total')
-      if (totEl) totEl.textContent = `${total}${totalT ? ' / ' + totalT : ''} 字`
       const row = document.querySelector('.wd-node-row.active')
       if (row) {
         setStatusDot(row.querySelector('.wd-node-dot'), hit.node)
         const rw = row.querySelector('.wd-node-words')
         if (rw) rw.textContent = words ? `${words}字` : (hit.node.targetWords ? `/ ${hit.node.targetWords}` : '')
       }
-      // 正文内容变了（键入 / 插入引用 / 应用预览）：镜像层跟着重建
-      scheduleMirrorRefresh()
+      // 纸面工具条上的「正文 N 段 · 计划 M 条 · X 字」
+      const prog = document.querySelector('.wd-pf-progress')
+      if (prog) {
+        const blocks = parseDraftBlocks(String(hit.node.draft || ''))
+        prog.textContent = `正文 ${blocks.length} 段 · 计划 ${storyboardOf(hit.node).length} 条 · ${words} 字`
+      }
+      // 引用检查与全书字数要扫整棵大纲：每键都算太贵，改成防抖（第 17 章：写作时每次击键不该重算全书）
+      scheduleHeavyMeta()
+    }
+
+    let heavyMetaTimer = null
+
+    /** 引用检查（扫全书草稿）+ 大纲总字数（扫全书）：防抖 400ms。 */
+    function scheduleHeavyMeta() {
+      if (heavyMetaTimer) clearTimeout(heavyMetaTimer)
+      heavyMetaTimer = setTimeout(() => {
+        heavyMetaTimer = null
+        if (!rootEl || disposed) return
+        const iss = document.querySelector('.wd-draft-issues')
+        if (iss) {
+          const s = clientIssues()
+          iss.textContent = s.total ? `⚠ ${s.total} 处引用需检查` : ''
+          iss.style.display = s.total ? '' : 'none'
+        }
+        const flat = flatten(S.data.outline)
+        const total = flat.reduce((sum, x) => sum + countWords(x.node.draft), 0)
+        const totalT = flat.reduce((sum, x) => sum + (Number(x.node.targetWords) || 0), 0)
+        const totEl = document.querySelector('.wd-outline-total')
+        if (totEl) totEl.textContent = `${total}${totalT ? ' / ' + totalT : ''} 字`
+      }, 400)
     }
 
     function renderPreview() {
@@ -106,12 +123,14 @@
       const primaryHow = isGen ? (hadContent ? 'append' : 'replace') : 'replace'
       const APPLY_LABEL = {
         replace: isGen ? '替换本章' : '替换选段',
+        replaceBlock: '替换这一段',
         append: '追加到末尾',
         insert: '插入到光标',
         newChapter: '另存为新章节',
       }
       const APPLY_TITLE = {
         replace: isGen ? '用这段内容替换本章现有草稿（会先保存历史版本）' : '用修改后的文字替换原选段（会先保存历史版本）',
+        replaceBlock: '只替换正文光标所在的那一段（会先保存历史版本）',
         append: '接在本章正文末尾',
         insert: '插到正文光标所在位置',
         newChapter: '不动本章，新建一个章节保存这段结果',
@@ -128,8 +147,8 @@
       const moreBtn = h('button', {
         class: 'wd-btn wd-btn-sm', type: 'button', disabled: !canApply,
         title: '其他应用方式', 'aria-haspopup': 'menu',
-        onClick: e => openMenu(e.currentTarget, ['replace', 'append', 'insert', 'newChapter']
-          .filter(how => how !== primaryHow)
+        onClick: e => openMenu(e.currentTarget, ['replace', 'append', 'insert', 'replaceBlock', 'newChapter']
+          .filter(how => how !== primaryHow && (how !== 'replaceBlock' || isGen))
           .map(how => ({ label: APPLY_LABEL[how], hint: how === 'replace' ? '会先保存历史版本' : '', onClick: () => applyPreview(how) }))),
       }, '其他应用方式', ic('down', 11))
       const foot = h('div', { class: 'wd-preview-foot' },
@@ -268,16 +287,9 @@
       return h('div', { class: 'wd-doctitle' }, nameInput, subInput, savedTip)
     }
 
-    /** 把焦点放到正文编辑框末尾（「开始写 / 写下一节」和空章节引导用）。 */
+    /** 把焦点放到正文最后一段（「开始写 / 写下一节」和空章节引导用）；折叠态会先展开最后一段到 L3。 */
     function focusDraftInput() {
-      if (!rootEl) return
-      const ta = rootEl.querySelector('.wd-draft')
-      if (!ta) return
-      try {
-        ta.focus()
-        const n = ta.value.length
-        ta.setSelectionRange(n, n)
-      } catch { /* ignore */ }
+      if (typeof focusPaperInput === 'function') focusPaperInput()
     }
 
     function renderEditorPane() {
@@ -330,55 +342,19 @@
             h('span', { class: 'wd-faint' }, '这一节还是空的：'),
             h('button', { class: 'wd-chip', onClick: openHelperAtReq }, '① 写写作要求'),
             h('button', { class: 'wd-chip', onClick: () => openLinksModal('note') }, '② 挂材料'),
-            h('button', { class: 'wd-chip', onClick: () => addStoryboardCard(chapter.id) }, '③ 摆段落板'),
+            h('button', { class: 'wd-chip', onClick: () => setPaperMode('plan') }, '③ 排计划'),
             h('button', { class: 'wd-chip', onClick: focusDraftInput }, '④ 从正文开始写'),
           )
         : null
 
-      const draft = h('textarea', {
-        class: 'wd-draft', placeholder: '在这里撰写本章正文（Markdown）…\n\n输入「[[」可搜索并插入文献引用。',
-        'data-focus-key': 'draft', 'data-scroll-key': 'draft:' + chapter.id, spellcheck: 'false', 'aria-label': '本章正文（Markdown）',
-      })
-      draft.value = chapter.draft || ''
-      const trackCaret = () => { S.transient.caret = { chapterId: chapter.id, start: draft.selectionStart, end: draft.selectionEnd } }
-      draft.addEventListener('input', () => {
-        chapter.draft = draft.value
-        scheduleSave()
-        refreshDraftMeta()
-        updateReviseBtn()
-        trackCaret()
-        updateCitePicker(draft)
-        scheduleAutoBind(chapter)
-        if (emptyHint && emptyHint.parentNode) emptyHint.remove()
-      })
-      const onSel = () => {
-        const s = draft.selectionStart, e = draft.selectionEnd
-        if (e > s) S.transient.sel = { chapterId: chapter.id, start: s, end: e, text: draft.value.slice(s, e), draft: draft.value }
-        else S.transient.sel = null
-        updateReviseBtn()
-        trackCaret()
-        updateCitePicker(draft)
-      }
-      draft.addEventListener('select', onSel)
-      draft.addEventListener('keyup', onSel)
-      draft.addEventListener('mouseup', onSel)
-      draft.addEventListener('click', onSel)
-      draft.addEventListener('keydown', e => { if (citePickerKey(e, draft)) return })
-      draft.addEventListener('blur', blurCitePicker)
-      draft.addEventListener('focus', () => setTimeout(autoGrow, 0))
-      draft.addEventListener('scroll', () => {
-        const m = rootEl && rootEl.querySelector('.wd-paper-mirror')
-        if (m) m.scrollTop = draft.scrollTop
-      })
+      // 两态纸面：写作（整章一个连续编辑面 + 本段提示）/ 规划（本章计划清单），见 19q-paper-flow.js
+      const paper = renderPaperFlow(chapter)
 
       const aiBtn = h('button', {
         class: 'wd-btn wd-btn-sm wd-ai-btn', type: 'button',
         title: 'AI 辅助：选择模型、补充要求，生成初稿或续写',
         onClick: e => toggleAiPopover(e.currentTarget, chapter),
       }, ic('spark', 13), 'AI')
-
-      const sbOpen = S.transient.sbPaneOpen === true
-      const sbToggle = renderSbToggle(chapter)
 
       const helperToggle = h('button', {
         class: 'wd-btn wd-btn-sm' + (helperOpen ? ' wd-btn-primary' : ''),
@@ -413,7 +389,6 @@
           titleInput,
           h('div', { class: 'wd-chapter-actions' },
             aiBtn,
-            sbToggle,
             helperToggle,
             h('button', { class: 'wd-btn wd-btn-sm' + (chapter.done ? ' wd-btn-primary' : ''), title: chapter.done ? '已定稿：点击取消定稿标记' : '标记本节为定稿', onClick: () => toggleChapterDone(chapter.id) }, chapter.done ? ic('check', 12) : null, chapter.done ? '已定稿' : '标记定稿'),
           ),
@@ -421,16 +396,9 @@
         pathEl,
         helperPanel,
         h('div', { class: 'wd-editor-split' },
-          sbOpen ? renderStoryboardPane(chapter) : null,
           h('div', { class: 'wd-editor-main' },
-            sbOpen ? renderStoryboardBar(chapter) : null,
             emptyHint,
-            h('div', { class: 'wd-draft-wrap' },
-              // 镜像层（引用胶囊 / 段落槽标记 / 段落高亮）与正文逐字对齐，垫在 textarea 下面；见 19l-paper-mirror.js
-              h('div', { class: 'wd-paper-mirror' }),
-              // 选中文字后的「润色 / 修订 / 引用」由浮动工具条承担（见 19j-selection-toolbar.js），正文上方不再留工具行
-              draft,
-            ),
+            paper,
             // AI 预览改为底部面板（可拖高、可折叠成一行状态条），不再从上方挤压正文
             renderPreview(),
           ),
@@ -439,9 +407,10 @@
       )
       setTimeout(() => {
         autoGrow(reqArea)
-        if (rootEl) rootEl.querySelectorAll('.wd-sb-claiminput, .wd-sb-contentinput').forEach(autoGrow)
+        growPlanInputs()
         updateReviseBtn()
-        refreshPaperMirror()
+        updatePaperHint()
+        maybeRefreshParaMaterials(chapter)
       }, 0)
       return editor
     }

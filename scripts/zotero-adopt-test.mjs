@@ -1,10 +1,11 @@
-// 回归测试（纯 Node，不连 Zotero）：笔记采纳与主题层。
+// 回归测试（纯 Node，不连 Zotero）：笔记采纳、整理视图的列顺序与旧主题层迁移。
 //
 // 覆盖：
 //   1) 候选池 listZoteroCandidates：按条目抓取、整形、标出已导入、逐条报错；
-//   2) 采纳 adoptZoteroNotes：只入库勾选的候选、带主题、重复采纳不产生重复、已存在的不覆盖；
+//   2) 采纳 adoptZoteroNotes：只入库勾选的候选、重复采纳不产生重复、已存在的不覆盖（不再打主题）；
 //   3) writeDrafts 的 pick / updateExisting 语义；
-//   4) 主题层 topics.js：规范化、未知 id 丢弃、删除主题后从笔记上剥离。
+//   4) 旧主题层的一次性迁移：主题名落成笔记标签，幂等，旧字段原样保留；
+//   5) 整理视图的列顺序 noteOrder / noteRank：列 = 大纲章节（+ 未归类）。
 //
 // 运行：node scripts/zotero-adopt-test.mjs
 import {
@@ -14,7 +15,8 @@ import {
   adoptZoteroNotes,
   importZoteroNotes,
 } from '../src/zotero-sync.js'
-import { sanitizeTopicList, validTopicIds, stripUnknownTopics, noteTopics, sanitizeTopicOrder, pruneTopicOrder, UNCLASSIFIED_KEY } from '../src/topics.js'
+import { sanitizeNoteOrder, sanitizeNoteRank, pruneNoteOrder, pruneNoteRank, UNCLASSIFIED_KEY } from '../src/note-order.js'
+import { legacyTopics, migrateTopicsToTags } from '../src/legacy-topics.js'
 
 let fails = 0
 let total = 0
@@ -85,17 +87,17 @@ const project = { id: 'p_test', zotero: { libraryID: 1 } }
 /* ── 2) 采纳 ── */
 {
   const store = fakeStore(REFS)
-  const r = await adoptZoteroNotes(store, fakeZotero, project, { keys: ['ITEM1::A1', 'ITEM2::B1', 'ITEM1::NOPE'], topics: ['tp_1', 'tp_2'] })
+  const r = await adoptZoteroNotes(store, fakeZotero, project, { keys: ['ITEM1::A1', 'ITEM2::B1', 'ITEM1::NOPE'] })
   check('只入库勾选的候选', r.added === 2 && store.state.notes.length === 2, { added: r.added, n: store.state.notes.length })
   check('勾选了但 Zotero 里找不到的计入 ignored', r.ignored === 1, r.ignored)
   const n1 = store.state.notes.find(n => n.source.annotationId === 'A1')
-  check('采纳时打上主题', n1 && JSON.stringify(n1.topics) === JSON.stringify(['tp_1', 'tp_2']), n1 && n1.topics)
+  check('采纳不再写主题字段', n1 && !('topics' in n1), n1 && n1.topics)
   check('入库笔记保留来源定位', n1 && n1.source.itemKey === 'ITEM1' && n1.source.color === '#ffd400' && n1.source.page === 2, n1 && n1.source)
   check('入库笔记有 id 与时间戳', n1 && typeof n1.id === 'string' && n1.createdAt && n1.updatedAt, n1 && n1.id)
 
   const again = await adoptZoteroNotes(store, fakeZotero, project, { keys: ['ITEM1::A1', 'ITEM2::B1'], topics: ['tp_9'] })
   check('重复采纳不产生重复笔记', again.added === 0 && again.skipped === 2 && store.state.notes.length === 2, again)
-  check('重复采纳不会改已有笔记的主题', noteTopics(store.state.notes.find(n => n.source.annotationId === 'A1')).join() === 'tp_1,tp_2')
+  check('重复采纳不会改已有笔记（传入的 topics 被忽略）', !('topics' in store.state.notes.find(n => n.source.annotationId === 'A1')))
   check('空选择直接返回 0', (await adoptZoteroNotes(store, fakeZotero, project, { keys: [] })).added === 0)
 }
 
@@ -128,54 +130,55 @@ const project = { id: 'p_test', zotero: { libraryID: 1 } }
   check('全量导入仍抓多少进多少', (await importZoteroNotes(fakeStore(REFS), fakeZotero, project, {})).added === 4)
 }
 
-/* ── 5) 主题层 ── */
+/* ── 5) 旧主题层的一次性迁移（主题名 → 笔记标签） ── */
 {
-  const list = sanitizeTopicList([
-    { id: 'tp_abcdef12', name: ' 研究对象 ' },
-    { id: 'tp_abcdef12', name: '重复 id' },
-    { name: '研究方法' },
-    { id: 'bad id!', name: '理论视角' },
-    { name: '   ' },
-    null,
-    { name: 'x'.repeat(80) },
-  ])
-  check('主题名压空白 / 去重 / 丢空', list.length === 4 && list[0].name === '研究对象' && list[1].name === '研究方法', list)
-  check('合法 id 原样保留，非法 id 重新生成', list[0].id === 'tp_abcdef12' && /^tp_[0-9a-f]{8,32}$/.test(list[2].id), list.map(t => t.id))
-  check('主题名限长', list[3].name.length === 40, list[3].name.length)
-  check('空数组得到空主题表', sanitizeTopicList([]).length === 0 && sanitizeTopicList(undefined).length === 0)
-
-  const project2 = { topics: [{ id: 'tp_1', name: 'A' }, { id: 'tp_2', name: 'B' }] }
-  check('未知主题 id 被丢弃', JSON.stringify(validTopicIds(project2, ['tp_2', 'nope', 'tp_1', 'tp_2'])) === JSON.stringify(['tp_2', 'tp_1']))
-  check('没有主题字段的项目返回空', validTopicIds({}, ['tp_1']).length === 0)
-
+  const project2 = { topics: [{ id: 'tp_1', name: ' 研究对象 ' }, { id: 'tp_2', name: '研究方法' }, { id: 'bad', name: '  ' }, null] }
+  check('坏主题被过滤', legacyTopics(project2).length === 2, legacyTopics(project2))
   const notes = [
-    { id: 'a', topics: ['tp_1', 'tp_gone'] },
-    { id: 'b', topics: ['tp_1'] },
-    { id: 'c' },
+    { id: 'a', topics: ['tp_1', 'tp_gone'], tags: ['既有'] },
+    { id: 'b', topics: ['tp_1', 'tp_2'], tags: [] },
+    { id: 'c', tags: ['x'] },
+    { id: 'd', topics: [], tags: [] },
   ]
-  const changed = stripUnknownTopics(notes, new Set(['tp_1']))
-  check('删除主题后从笔记上剥离', changed === 1 && JSON.stringify(notes[0].topics) === JSON.stringify(['tp_1']), notes[0])
-  check('没有 topics 字段的旧笔记不被补空数组', !('topics' in notes[2]))
-  check('noteTopics 对旧数据返回空数组', noteTopics({}).length === 0 && noteTopics(null).length === 0)
+  const changed = migrateTopicsToTags(notes, project2)
+  check('主题名追加成标签（悬空 id 跳过）', changed === 2 && JSON.stringify(notes[0].tags) === JSON.stringify(['既有', '研究对象']), notes[0])
+  check('多个主题都追加', JSON.stringify(notes[1].tags) === JSON.stringify(['研究对象', '研究方法']), notes[1])
+  check('没有主题的笔记不动', notes[2].tags.length === 1 && notes[3].tags.length === 0, [notes[2], notes[3]])
+  check('旧字段原样保留（不删，可重复执行）', JSON.stringify(notes[0].topics) === JSON.stringify(['tp_1', 'tp_gone']) && project2.topics.length === 4, notes[0])
+  const again = migrateTopicsToTags(notes, project2)
+  check('幂等：第二次不改动任何笔记', again === 0 && JSON.stringify(notes[1].tags) === JSON.stringify(['研究对象', '研究方法']), notes[1])
+  check('没有主题的项目直接返回 0', migrateTopicsToTags(notes, {}) === 0)
 }
 
-/* ── 6) 整理视图的列顺序 topicOrder ── */
+/* ── 6) 整理视图的列顺序 noteOrder / noteRank（列 = 大纲章节） ── */
 {
-  const topicIds = ['tp_1', 'tp_2']
+  const chapterIds = ['c1', 'c2']
   const noteIds = ['n1', 'n2', 'n3']
-  const order = sanitizeTopicOrder({
-    tp_1: ['n2', 'n1', 'n2', 'nope'],
-    tp_gone: ['n1'],
+  const order = sanitizeNoteOrder({
+    c1: ['n2', 'n1', 'n2', 'nope'],
+    c_gone: ['n1'],
     [UNCLASSIFIED_KEY]: ['n3'],
-    tp_2: [],
+    c2: [],
     bad: 'x',
-  }, { topicIds, noteIds })
-  check('列顺序只保留真实存在的主题与笔记并去重', JSON.stringify(order) === JSON.stringify({ tp_1: ['n2', 'n1'], [UNCLASSIFIED_KEY]: ['n3'] }), order)
-  check('空列、未知主题列与坏数据被丢掉', !('tp_2' in order) && !('bad' in order) && !('tp_gone' in order), order)
-  check('非对象输入得到空表', Object.keys(sanitizeTopicOrder(null, { topicIds, noteIds })).length === 0 && Object.keys(sanitizeTopicOrder([], { topicIds, noteIds })).length === 0)
-  const pruned = pruneTopicOrder({ tp_1: ['n1'], tp_gone: ['n2'], [UNCLASSIFIED_KEY]: ['n3'] }, ['tp_1'])
-  check('主题清单替换后剪掉失效列', JSON.stringify(pruned) === JSON.stringify({ tp_1: ['n1'], [UNCLASSIFIED_KEY]: ['n3'] }), pruned)
-  check('pruneTopicOrder 对坏数据返回空表', Object.keys(pruneTopicOrder(null, [])).length === 0 && Object.keys(pruneTopicOrder('x', [])).length === 0)
+  }, { chapterIds, noteIds })
+  check('列顺序只保留真实存在的章节与笔记并去重', JSON.stringify(order) === JSON.stringify({ c1: ['n2', 'n1'], [UNCLASSIFIED_KEY]: ['n3'] }), order)
+  check('空列、未知章节列与坏数据被丢掉', !('c2' in order) && !('bad' in order) && !('c_gone' in order), order)
+  check('非对象输入得到空表', Object.keys(sanitizeNoteOrder(null, { chapterIds, noteIds })).length === 0 && Object.keys(sanitizeNoteOrder([], { chapterIds, noteIds })).length === 0)
+  const pruned = pruneNoteOrder({ c1: ['n1'], c_gone: ['n2'], [UNCLASSIFIED_KEY]: ['n3'] }, { chapterIds: ['c1'] })
+  check('章节删除后剪掉失效列（未归类保留）', JSON.stringify(pruned) === JSON.stringify({ c1: ['n1'], [UNCLASSIFIED_KEY]: ['n3'] }), pruned)
+  check('pruneNoteOrder 对坏数据返回空表', Object.keys(pruneNoteOrder(null, { chapterIds: [] })).length === 0 && Object.keys(pruneNoteOrder('x', { chapterIds: [] })).length === 0)
+
+  const rank = sanitizeNoteRank({
+    c1: { at: '2026-12-18T10:00:00.000Z', reasons: { n1: ' 提供了例证 ', n2: '   ', nope: 'x' } },
+    [UNCLASSIFIED_KEY]: { at: '', reasons: { n3: '未归类不参与排序' } },
+    c_gone: { at: '', reasons: { n1: 'x' } },
+    c2: { at: '', reasons: {} },
+    bad: 'x',
+  }, { chapterIds, noteIds })
+  check('AI 理由只保留真实章节与笔记、压空白、未归类不参与', JSON.stringify(rank) === JSON.stringify({ c1: { at: '2026-12-18T10:00:00.000Z', reasons: { n1: '提供了例证' } } }), rank)
+  check('没有理由的列与坏数据被丢掉', !('c2' in rank) && !('bad' in rank) && !('c_gone' in rank) && !(UNCLASSIFIED_KEY in rank), rank)
+  check('理由限长', sanitizeNoteRank({ c1: { at: '', reasons: { n1: 'x'.repeat(400) } } }, { chapterIds, noteIds }).c1.reasons.n1.length === 160)
+  check('pruneNoteRank 对坏数据返回空表', Object.keys(pruneNoteRank(null, { chapterIds, noteIds })).length === 0)
 }
 
 if (fails) {

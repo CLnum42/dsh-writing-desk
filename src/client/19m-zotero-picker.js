@@ -1,7 +1,7 @@
 /* ───────────────────────── 「挑选笔记」面板（Zotero 批注 / 文件段落） ───────────────────────── */
 
     /*
-     * 挑选漏斗：来源（Zotero 文献 | 资料库文件）→ 范围（一篇文献 / 一份文件）→ 筛（颜色 / 类型 / 关键词 / 隐藏已导入）→ 采（整组或单条勾选，采纳时打主题）。
+     * 挑选漏斗：来源（Zotero 文献 | 资料库文件）→ 范围（一篇文献 / 一份文件）→ 筛（颜色 / 类型 / 关键词 / 隐藏已导入）→ 采（整组或单条勾选）。
      * 候选只索引、不落盘；采纳时由服务端按 key 重新抓取 / 重新切块再入库，所以这里不需要把正文传回去。
      * 面板状态放在 S.transient.notePicker，关闭即清空；重绘统一走 pickerPaint。
      */
@@ -151,8 +151,8 @@
       const isFile = st.source === 'file'
       try {
         const r = isFile
-          ? await api(`/projects/${pid}/notes/adopt-files`, { method: 'POST', body: { fileId: st.fileId, keys, topics: [...st.topics] } })
-          : await api(`/projects/${pid}/notes/adopt`, { method: 'POST', body: { keys, topics: [...st.topics] } })
+          ? await api(`/projects/${pid}/notes/adopt-files`, { method: 'POST', body: { fileId: st.fileId, keys } })
+          : await api(`/projects/${pid}/notes/adopt`, { method: 'POST', body: { keys } })
         if (S.transient.notePicker !== st) return
         const picked = new Set(keys)
         for (const c of st.candidates) if (picked.has(c.key)) c.adopted = true
@@ -223,7 +223,6 @@
         type: 'all',            // all | highlight | note
         q: '',
         hideImported: true,
-        topics: new Set(),      // 采纳时打上的主题
         focusKey: null,
       }
       const body = h('div', { class: 'wd-picker' })
@@ -388,7 +387,7 @@
             : !matching.length
               ? '没有符合当前筛选条件的批注。'
               : allImported
-                ? `这 ${matching.length} 条批注都已经在项目里了。\n取消勾选「隐藏已导入」可以查看它们；或回资料库按颜色 / 主题整理现有笔记。`
+                ? `这 ${matching.length} 条批注都已经在项目里了。\n取消勾选「隐藏已导入」可以查看它们；或回资料库按颜色整理现有笔记。`
                 : '没有符合当前筛选条件的批注。'
         return h('div', { class: 'wd-picker-empty' },
           msg,
@@ -512,48 +511,17 @@
       )
     }
 
-    /* —— 底部：已选 + 主题 + 动作 —— */
+    /* —— 底部：已选 + 动作 —— */
 
     function buildPickerFoot(st) {
       const isFile = st.source === 'file'
       const n = st.sel.size
       const pool = st.candidates || []
       const allImported = !pool.length || pool.every(pickerImported)
-      const chips = projectTopics().map(t => {
-        const on = st.topics.has(t.id)
-        return h('button', {
-          class: 'wd-chip' + (on ? ' on' : ''),
-          title: on ? '采纳时打上这个主题（再点一次取消）' : '采纳时打上这个主题',
-          onClick: () => { if (on) st.topics.delete(t.id); else st.topics.add(t.id); paintPicker() },
-        }, t.name)
-      })
-      const newInput = h('input', { class: 'wd-input wd-input-sm', placeholder: '新建主题…', style: { width: '110px' } })
-      const addTopic = async () => {
-        const name = newInput.value.trim()
-        if (!name) return
-        try {
-          const t = await createTopic(name)
-          if (t) st.topics.add(t.id)
-          newInput.value = ''
-        } catch (e) {
-          toast('新建主题失败：' + (e && e.message ? e.message : String(e)), 'err')
-        }
-        paintPicker()
-      }
-      newInput.addEventListener('keydown', e => {
-        if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); addTopic() }
-      })
       return [
         h('div', { class: 'wd-picker-footsel' },
           h('span', { class: 'wd-picker-selcount' }, n ? `已选 ${n} 条` : '还没选'),
           n ? h('button', { class: 'wd-linkbtn', onClick: () => { st.sel = new Set(); paintPicker() } }, '清空选择') : null,
-        ),
-        h('div', { class: 'wd-picker-foottopics' },
-          h('span', { class: 'wd-picker-label' }, '采纳时打主题'),
-          chips.length ? h('div', { class: 'wd-chips' }, chips) : h('span', { class: 'wd-faint' }, '还没有主题'),
-          newInput,
-          h('button', { class: 'wd-btn wd-btn-sm', onClick: addTopic }, ic('plus', 12), '新建'),
-          h('button', { class: 'wd-linkbtn', title: '新建 / 改名 / 删除主题', onClick: () => openTopicManager({ onClose: paintPicker, keepList: true }) }, '管理…'),
         ),
         h('span', { class: 'grow' }),
         isFile ? null : h('button', {
@@ -576,7 +544,7 @@
         h('button', {
           class: 'wd-btn wd-btn-primary',
           disabled: !n || st.adopting || st.loading,
-          title: n ? `把这 ${n} 条导入项目${st.topics.size ? '并打上所选主题' : ''}` : '先在左侧勾选要导入的条目',
+          title: n ? `把这 ${n} 条导入项目` : '先在左侧勾选要导入的条目',
           onClick: () => adoptPicked(),
         }, st.adopting ? '正在采纳…' : n ? `采纳所选（${n}）` : '采纳所选'),
       ]

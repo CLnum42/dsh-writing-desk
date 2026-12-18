@@ -31,7 +31,6 @@ const ROUTES = [
   ['POST', /^\/projects\/([\w-]+)\/notes\/adopt$/, 'adoptZoteroNotes'],
   ['POST', /^\/projects\/([\w-]+)\/notes\/file-candidates$/, 'fileCandidates'],
   ['POST', /^\/projects\/([\w-]+)\/notes\/adopt-files$/, 'adoptFileNotes'],
-  ['POST', /^\/projects\/([\w-]+)\/notes\/topics$/, 'batchNoteTopics'],
   ['POST', /^\/projects\/([\w-]+)\/notes\/merge$/, 'mergeNotes'],
   ['POST', /^\/projects\/([\w-]+)\/notes\/rank$/, 'rankNotes'],
   ['POST', /^\/projects\/([\w-]+)\/notes\/zotero-sync\/check$/, 'checkZoteroSync'],

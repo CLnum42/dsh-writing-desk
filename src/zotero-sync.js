@@ -246,7 +246,7 @@ export async function collectAnnotationDrafts(zotero, project, items, hooks = {}
 }
 
 /**
- * 把一条草稿的字段写到已有笔记上（不改 id / 主题 / createdAt）。
+ * 把一条草稿的字段写到已有笔记上（不改 id / createdAt）。
  * 内容、标题、标签、截断标记、来源（附件键 / 批注类型 / 颜色 / 页码）任一有变化就落并刷新 updatedAt。
  * 返回是否真的改了。
  */
@@ -289,14 +289,12 @@ export function diffDraftAgainstNote(note, draft) {
  *
  * opts.pick(draft)          返回 false 的草稿直接跳过（计入 ignored）
  * opts.updateExisting       默认 true：已存在的笔记按内容刷新；false：一律跳过（采纳流程）
- * opts.topics               打在「新增笔记」上的主题 id（已有笔记不动它的主题）
  *
  * 返回 { notes, added, updated, skipped, ignored }：skipped = 命中已有笔记但没更新的条数。
  */
 export function writeDrafts(store, projectId, drafts, opts = {}) {
   const pick = typeof opts.pick === 'function' ? opts.pick : () => true
   const updateExisting = opts.updateExisting !== false
-  const topics = (Array.isArray(opts.topics) ? opts.topics : []).filter(t => typeof t === 'string')
   return store.withProject(projectId, async () => {
     const notes = store.getNotes(projectId)
     const bySource = new Map()
@@ -326,7 +324,6 @@ export function writeDrafts(store, projectId, drafts, opts = {}) {
           createdAt: now(),
           updatedAt: now(),
         }
-        if (topics.length) note.topics = [...topics]
         notes.push(note)
         bySource.set(sourceKey, note)
         added++
@@ -500,7 +497,7 @@ export async function applyZoteroSync(store, zotero, project, body = {}) {
 }
 
 /**
- * 采纳：只把勾选的候选写进项目笔记，可同时打主题。
+ * 采纳：只把勾选的候选写进项目笔记（可同时打标签；主题层已并入大纲）。
  * 服务端按 key 重新抓取（不信任客户端传来的正文）；已在项目里的候选一律跳过。
  * 返回 { added, skipped, ignored, notes }；ignored = 勾选了但 Zotero 里已经找不到的条数。
  */
@@ -515,10 +512,7 @@ export async function adoptZoteroNotes(store, zotero, project, body = {}) {
   const items = store.getRefs(project.id).filter(r => itemKeys.has(r.key))
   const { drafts } = await collectAnnotationDrafts(zotero, project, items)
   const picked = drafts.filter(d => wanted.has(sourceKeyOf(d)))
-  const result = await writeDrafts(store, project.id, picked, {
-    updateExisting: false,
-    topics: Array.isArray(body.topics) ? body.topics : [],
-  })
+  const result = await writeDrafts(store, project.id, picked, { updateExisting: false })
   return { added: result.added, skipped: result.skipped, ignored: wanted.size - picked.length, notes: result.notes }
 }
 
