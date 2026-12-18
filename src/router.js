@@ -29,6 +29,8 @@ const ROUTES = [
   ['POST', /^\/projects\/([\w-]+)\/notes\/import-zotero$/, 'importZoteroNotes', 'stream'],
   ['POST', /^\/projects\/([\w-]+)\/notes\/zotero-candidates$/, 'zoteroCandidates'],
   ['POST', /^\/projects\/([\w-]+)\/notes\/adopt$/, 'adoptZoteroNotes'],
+  ['POST', /^\/projects\/([\w-]+)\/notes\/file-candidates$/, 'fileCandidates'],
+  ['POST', /^\/projects\/([\w-]+)\/notes\/adopt-files$/, 'adoptFileNotes'],
   ['POST', /^\/projects\/([\w-]+)\/notes\/topics$/, 'batchNoteTopics'],
   ['GET', /^\/projects\/([\w-]+)\/notes\/([\w-]+)$/, 'getNote'],
   ['PUT', /^\/projects\/([\w-]+)\/notes\/([\w-]+)$/, 'updateNote'],

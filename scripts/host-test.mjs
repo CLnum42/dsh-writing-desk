@@ -690,5 +690,35 @@ console.log('zotero import unit ok')
   console.log('note topics & adopt ok')
 }
 
+// —— 文件来源（Markdown 切块）候选与采纳 ——
+{
+  const mdText = '# 一、引言\n\n翻译风格研究长期存在两种路径。==本研究主张把译者声音放在首位==，理由是：\n\n- 第一条理由\n- 第二条理由\n\n## 1.1 问题\n\n普通段落。\n'
+  const upRes = await fetch(`${base}/projects/${pid}/files/raw-upload?name=${encodeURIComponent('读书笔记.md')}`, { method: 'POST', body: Buffer.from(mdText, 'utf8') })
+  const upJson = await upRes.json()
+  if (upRes.status !== 200 || !upJson.file || upJson.file.kind !== 'markdown') throw new Error('md 上传失败：' + JSON.stringify(upJson).slice(0, 200))
+  const fileId = upJson.file.id
+  const cands = await J('POST', `/projects/${pid}/notes/file-candidates`, { fileId })
+  if (!Array.isArray(cands.candidates) || cands.candidates.length !== 3) throw new Error('md 切块数应为 3：' + JSON.stringify(cands).slice(0, 300))
+  const c0 = cands.candidates[0]
+  if (c0.signal !== 'highlight' || c0.color !== '#ffd400' || c0.noteId !== null || c0.key !== `f:${fileId}:b1`) throw new Error('md 候选格式不符：' + JSON.stringify(c0))
+  if (c0.annotationType !== 'highlight' || cands.candidates[1].annotationType !== 'note' || cands.candidates[2].annotationType !== 'note') throw new Error('带重点标记的段落应归入 highlight 类型，其余为 note')
+  const keys = [c0.key, cands.candidates[1].key]
+  const adopt = await J('POST', `/projects/${pid}/notes/adopt-files`, { fileId, keys })
+  if (adopt.added !== 2 || adopt.skipped !== 0) throw new Error('采纳 md 段落失败：' + JSON.stringify(adopt))
+  const afterAdopt = await J('POST', `/projects/${pid}/notes/file-candidates`, { fileId })
+  if (!afterAdopt.candidates[0].noteId || !afterAdopt.candidates[1].noteId || afterAdopt.candidates[2].noteId) throw new Error('已导入的候选应带回 noteId：' + JSON.stringify(afterAdopt.candidates.map(c => c.noteId)))
+  const again = await J('POST', `/projects/${pid}/notes/adopt-files`, { fileId, keys })
+  if (again.added !== 0 || again.skipped !== 2) throw new Error('重复采纳应全部 skipped：' + JSON.stringify(again))
+  const adoptedNote = (await J('GET', `/projects/${pid}/notes/${afterAdopt.candidates[0].noteId}`)).note
+  if (adoptedNote.kind !== 'file-block' || adoptedNote.source.fileId !== fileId || adoptedNote.source.blockId !== 'b1' || adoptedNote.content !== '翻译风格研究长期存在两种路径。本研究主张把译者声音放在首位，理由是：') throw new Error('采纳后的笔记字段不符：' + JSON.stringify(adoptedNote).slice(0, 300))
+  const badReq = await fetch(`${base}/projects/${pid}/notes/adopt-files`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fileId, keys: [] }) })
+  if (badReq.status !== 400) throw new Error('空选择应返回 400，实际 ' + badReq.status)
+  for (const k of keys) {
+    const nid = (afterAdopt.candidates.find(c => c.key === k) || {}).noteId
+    if (nid) await J('DELETE', `/projects/${pid}/notes/${nid}`)
+  }
+  console.log('file candidates & adopt ok')
+}
+
 server.close()
 console.log('ALL OK')

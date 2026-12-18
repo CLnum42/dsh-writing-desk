@@ -238,8 +238,9 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
 .wd-sb-pane-empty { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--wd-text2); padding: 10px; border: 1px dashed var(--wd-border-soft); border-radius: 10px; line-height: 1.55; }
 .wd-sb-bar { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 6px 8px; border: 1px solid var(--wd-border-soft); border-radius: 10px; background: var(--wd-bg1); }
 .wd-sb-bar.wd-sb-mobile { display: none; }
-.wd-root[data-narrow] .wd-sb-pane { display: none; }
-.wd-root[data-narrow] .wd-sb-bar.wd-sb-mobile { display: flex; }
+/* 段落板因纸面预算降级为正文上方的段落条（19i 的 sbBarFit 写 data-sb-bar）：卡片列 / 窄轨收起，段落条显示 */
+.wd-root[data-sb-bar] .wd-sb-pane { display: none; }
+.wd-root[data-sb-bar] .wd-sb-bar.wd-sb-mobile { display: flex; }
 .wd-sb-barhead { display: inline-flex; align-items: center; gap: 6px; border: none; background: transparent; cursor: pointer; padding: 2px; font: inherit; color: inherit; width: fit-content; max-width: 100%; }
 .wd-sb-barhead .wd-faint { font-size: 11px; }
 .wd-sb-bartitle { font-size: 12px; font-weight: 600; color: var(--wd-text); }
@@ -310,7 +311,7 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
 .wd-sb-raildot.lost { border: 1.5px dashed var(--wd-state-lost, #D1242F); background: transparent; }
 .wd-sb-railfix { align-self: flex-start; margin: 0 0 2px 22px; border: 0; background: transparent; padding: 1px 2px; font: inherit; font-size: 11px; color: var(--wd-state-lost, #D1242F); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .wd-sb-autotag { flex: none; font-size: 10px; color: var(--wd-text3); border: 1px solid var(--wd-border-soft); border-radius: 999px; padding: 0 4px; line-height: 1.5; }
-.wd-root[data-narrow] .wd-sb-rail { display: none; }
+.wd-root[data-sb-bar] .wd-sb-rail { display: none; }
 .wd-sb-bar-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; color: var(--wd-text2); padding: 4px 2px 2px; line-height: 1.5; }
 .wd-sb-bar-empty .wd-btn { flex: none; }
 .wd-editor-wrap { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
@@ -680,17 +681,13 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
   .wd-lib-nav .wd-faint { display: none; }
 }
 
-/* 窄窗口：脚本按插件面板的实际宽度写 data-narrow（1 ≤1120，2 ≤900），并自动收起右栏/左栏 */
+/* 窄窗口：脚本按插件面板的实际宽度写 data-narrow（1 ≤940，2 ≤760），只做 CSS 收紧；面板开关由纸面预算统一决定（19i） */
 .wd-root[data-narrow="1"] .wd-left { width: 210px; }
-.wd-root[data-narrow="1"] .wd-outline { width: 196px; }
-.wd-root[data-narrow="1"] .wd-materials { width: 240px; }
 .wd-root[data-narrow="1"] .wd-lib-nav .wd-faint { display: none; }
 .wd-root[data-narrow="1"] .wd-lib-body.has-detail > .wd-left-col { flex-basis: 280px; min-width: 210px; }
 .wd-root[data-narrow] .wd-outline-total { display: none; }
 .wd-root[data-narrow="2"] .wd-left { width: 184px; }
-.wd-root[data-narrow="2"] .wd-outline { width: 180px; }
 .wd-root[data-narrow="2"] .wd-pane-head { gap: 4px; padding: 9px 8px 6px; }
-.wd-root[data-narrow="2"] .wd-materials { width: 216px; }
 .wd-root[data-narrow="2"] .wd-home { padding: 20px 14px 36px; }
 .wd-root[data-narrow="2"] .wd-topbar { gap: 5px; padding: 26px 8px 10px; }
 .wd-root[data-narrow="2"] .wd-topbar .wd-seg-btn { padding: 0 8px; }
@@ -712,7 +709,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
   /* 新增的悬停淡入 / 缩放 / 高亮过渡在「减少动效」下一律关掉 */
   .wd-mat-rowacts, .wd-gutter-dot, .wd-bd-para, .wd-selbar, .wd-aipop, .wd-node-menu, .wd-split::after { transition: none !important; animation: none !important; }
 }
-/* 窄窗口：段落槽与镜像层跟着收窄；工具条输入框不超出视口 */
+/* 窄窗口（data-narrow）：段落槽与镜像层跟着收窄；工具条输入框不超出视口 */
 .wd-root[data-narrow] .wd-draft, .wd-root[data-narrow] .wd-paper-mirror { padding-left: 32px; }
 .wd-root[data-narrow] .wd-gutter-dot { left: 9px; }
 .wd-root[data-narrow="2"] .wd-draft, .wd-root[data-narrow="2"] .wd-paper-mirror { padding-left: 28px; }

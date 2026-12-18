@@ -11,6 +11,7 @@ import {
   looksTruncated,
 } from '../zotero-sync.js'
 import { validTopicIds, noteTopics } from '../topics.js'
+import { listFileCandidates, adoptFileNotes as adoptFileBlocks } from '../file-sources.js'
 import { prepareLocalNote, runOpenCommand, zoteroRefUrl } from '../open.js'
 
 const PREVIEW_LEN = 120
@@ -188,6 +189,30 @@ export function createNoteHandlers(shared) {
       if (!keys.length) throw new HttpError(400, '没有选择任何批注')
       const topics = validTopicIds(project, body && body.topics)
       const result = await adoptZoteroDrafts(store, zotero, project, { keys, topics })
+      return { added: result.added, skipped: result.skipped, ignored: result.ignored }
+    },
+
+    /**
+     * 文件来源候选池：把一份 Word / Markdown / 纯文本切块（不落盘），供挑选面板筛选。
+     * body: { fileId }
+     */
+    async fileCandidates(id, body) {
+      const project = mustProject(id)
+      return listFileCandidates(store, project, body || {})
+    },
+
+    /**
+     * 采纳勾选的文件段落：body { fileId, keys: string[], topics?: string[] }。
+     * 服务端重新切块取正文，不信任客户端传来的正文；已导入的按 blockId 跳过。
+     */
+    async adoptFileNotes(id, body) {
+      const project = mustProject(id)
+      const fileId = str(body && body.fileId)
+      const keys = (Array.isArray(body && body.keys) ? body.keys : []).filter(k => typeof k === 'string')
+      if (!fileId) throw new HttpError(400, '缺少 fileId')
+      if (!keys.length) throw new HttpError(400, '没有选择任何段落')
+      const topics = validTopicIds(project, body && body.topics)
+      const result = await adoptFileBlocks(store, project, { fileId, keys, topics })
       return { added: result.added, skipped: result.skipped, ignored: result.ignored }
     },
 

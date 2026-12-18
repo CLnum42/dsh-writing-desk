@@ -93,7 +93,8 @@
       const k = S.ui.noteKindFilter
       if (k === 'zotero-note' && n.kind !== 'zotero-note') return false
       if (k === 'zotero-annotation' && n.kind !== 'zotero-annotation') return false
-      if (k === 'local' && (n.kind === 'zotero-note' || n.kind === 'zotero-annotation')) return false
+      if (k === 'file' && n.kind !== 'file-block') return false
+      if (k === 'local' && (n.kind === 'zotero-note' || n.kind === 'zotero-annotation' || n.kind === 'file-block')) return false
       if (k === 'unused' && usageOf('note', n.id).length) return false
       const cf = S.ui.noteColorFilter
       if (cf && noteColorKeyOf(n) !== cf) return false
@@ -137,7 +138,7 @@
       // 整理视图里列就是主题，主题筛选没有意义（也无处可清），进去时直接归零
       if (board) S.ui.noteTopicFilter = ''
       const search = h('input', { class: 'wd-input', placeholder: '筛选笔记（标题 / 内容 / 标签 / 主题）…', style: { flex: 1, minWidth: '110px' }, value: S.ui.noteFilter, 'data-focus-key': 'filter-notes' })
-      const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['zotero-annotation', 'Zotero 批注'], ['local', '本地笔记'], ['unused', '未挂到章节']], S.ui.noteKindFilter, '按类型筛选', v => { S.ui.noteKindFilter = v; renderList() })
+      const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['zotero-annotation', 'Zotero 批注'], ['file', '文件段落'], ['local', '本地笔记'], ['unused', '未挂到章节']], S.ui.noteKindFilter, '按类型筛选', v => { S.ui.noteKindFilter = v; renderList() })
       const sortSel = libSelect([['updated', '最近更新'], ['title', '标题'], ['page', '页码']], S.ui.noteSort, '排序', v => { S.ui.noteSort = v; renderList() })
       const groupSel = libSelect([['source', '按文献分组'], ['topic', '按主题分组'], ['color', '按颜色分组'], ['none', '不分组']], S.ui.noteGroupBy, '分组方式', v => { S.ui.noteGroupBy = v; S.ui.noteCollapsed = {}; renderList() })
       const topicSel = projectTopics().length
@@ -296,7 +297,8 @@
             color ? colorSwatch(color, 9) : null,
             n.kind === 'zotero-annotation' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 批注')
               : n.kind === 'zotero-note' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 笔记')
-                : h('span', { class: 'wd-badge' }, '笔记'),
+                : n.kind === 'file-block' ? h('span', { class: 'wd-badge wd-badge-accent', title: (n.source && n.source.fileName) || '' }, '文件段落')
+                  : h('span', { class: 'wd-badge' }, '笔记'),
             isNoteTruncated(n) ? h('span', { class: 'wd-badge wd-badge-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常') : null,
             n.edited ? h('span', { class: 'wd-badge wd-badge-warn', title: '你手动修改过，重新导入 Zotero 时会保留你的修改' }, '已修改') : null,
             usageBadges('note', n.id),
@@ -410,6 +412,13 @@
               h('span', null, fmtSize(f.size)),
               f.hasText || f.text ? h('span', { class: 'wd-badge wd-badge-accent' }, '已提取文字') : null,
               usageBadges('file', f.id),
+              PICKER_FILE_KINDS.includes(f.kind)
+                ? h('button', {
+                    class: 'wd-linkbtn',
+                    title: '把这份文件切成段落，只挑有用的导入为笔记',
+                    onClick: e => { e.stopPropagation(); openZoteroPicker({ fileId: f.id }) },
+                  }, '挑选笔记…')
+                : null,
             ),
             f.text ? h('div', { class: 'x' }, f.text.replace(/\s+/g, ' ').slice(0, 80)) : null,
           ),

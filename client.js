@@ -382,8 +382,9 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
 .wd-sb-pane-empty { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--wd-text2); padding: 10px; border: 1px dashed var(--wd-border-soft); border-radius: 10px; line-height: 1.55; }
 .wd-sb-bar { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 6px 8px; border: 1px solid var(--wd-border-soft); border-radius: 10px; background: var(--wd-bg1); }
 .wd-sb-bar.wd-sb-mobile { display: none; }
-.wd-root[data-narrow] .wd-sb-pane { display: none; }
-.wd-root[data-narrow] .wd-sb-bar.wd-sb-mobile { display: flex; }
+/* 段落板因纸面预算降级为正文上方的段落条（19i 的 sbBarFit 写 data-sb-bar）：卡片列 / 窄轨收起，段落条显示 */
+.wd-root[data-sb-bar] .wd-sb-pane { display: none; }
+.wd-root[data-sb-bar] .wd-sb-bar.wd-sb-mobile { display: flex; }
 .wd-sb-barhead { display: inline-flex; align-items: center; gap: 6px; border: none; background: transparent; cursor: pointer; padding: 2px; font: inherit; color: inherit; width: fit-content; max-width: 100%; }
 .wd-sb-barhead .wd-faint { font-size: 11px; }
 .wd-sb-bartitle { font-size: 12px; font-weight: 600; color: var(--wd-text); }
@@ -454,7 +455,7 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
 .wd-sb-raildot.lost { border: 1.5px dashed var(--wd-state-lost, #D1242F); background: transparent; }
 .wd-sb-railfix { align-self: flex-start; margin: 0 0 2px 22px; border: 0; background: transparent; padding: 1px 2px; font: inherit; font-size: 11px; color: var(--wd-state-lost, #D1242F); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .wd-sb-autotag { flex: none; font-size: 10px; color: var(--wd-text3); border: 1px solid var(--wd-border-soft); border-radius: 999px; padding: 0 4px; line-height: 1.5; }
-.wd-root[data-narrow] .wd-sb-rail { display: none; }
+.wd-root[data-sb-bar] .wd-sb-rail { display: none; }
 .wd-sb-bar-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; color: var(--wd-text2); padding: 4px 2px 2px; line-height: 1.5; }
 .wd-sb-bar-empty .wd-btn { flex: none; }
 .wd-editor-wrap { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
@@ -824,17 +825,13 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
   .wd-lib-nav .wd-faint { display: none; }
 }
 
-/* 窄窗口：脚本按插件面板的实际宽度写 data-narrow（1 ≤1120，2 ≤900），并自动收起右栏/左栏 */
+/* 窄窗口：脚本按插件面板的实际宽度写 data-narrow（1 ≤940，2 ≤760），只做 CSS 收紧；面板开关由纸面预算统一决定（19i） */
 .wd-root[data-narrow="1"] .wd-left { width: 210px; }
-.wd-root[data-narrow="1"] .wd-outline { width: 196px; }
-.wd-root[data-narrow="1"] .wd-materials { width: 240px; }
 .wd-root[data-narrow="1"] .wd-lib-nav .wd-faint { display: none; }
 .wd-root[data-narrow="1"] .wd-lib-body.has-detail > .wd-left-col { flex-basis: 280px; min-width: 210px; }
 .wd-root[data-narrow] .wd-outline-total { display: none; }
 .wd-root[data-narrow="2"] .wd-left { width: 184px; }
-.wd-root[data-narrow="2"] .wd-outline { width: 180px; }
 .wd-root[data-narrow="2"] .wd-pane-head { gap: 4px; padding: 9px 8px 6px; }
-.wd-root[data-narrow="2"] .wd-materials { width: 216px; }
 .wd-root[data-narrow="2"] .wd-home { padding: 20px 14px 36px; }
 .wd-root[data-narrow="2"] .wd-topbar { gap: 5px; padding: 26px 8px 10px; }
 .wd-root[data-narrow="2"] .wd-topbar .wd-seg-btn { padding: 0 8px; }
@@ -856,7 +853,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
   /* 新增的悬停淡入 / 缩放 / 高亮过渡在「减少动效」下一律关掉 */
   .wd-mat-rowacts, .wd-gutter-dot, .wd-bd-para, .wd-selbar, .wd-aipop, .wd-node-menu, .wd-split::after { transition: none !important; animation: none !important; }
 }
-/* 窄窗口：段落槽与镜像层跟着收窄；工具条输入框不超出视口 */
+/* 窄窗口（data-narrow）：段落槽与镜像层跟着收窄；工具条输入框不超出视口 */
 .wd-root[data-narrow] .wd-draft, .wd-root[data-narrow] .wd-paper-mirror { padding-left: 32px; }
 .wd-root[data-narrow] .wd-gutter-dot { left: 9px; }
 .wd-root[data-narrow="2"] .wd-draft, .wd-root[data-narrow="2"] .wd-paper-mirror { padding-left: 28px; }
@@ -1244,7 +1241,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         sbCardId: null,           // 正文视图里当前选中的段落卡 id（显示要点与依据详情）
         caret: null,              // { chapterId, start, end } 上次记录的光标位置
         picker: null,             // 输入 [[ 时的引用选择器状态
-        notePicker: null,         // 「从 Zotero 挑选笔记」面板：{ candidates, items, sel, colors, type, q, hideImported, topics, focusKey, loading, error }
+        notePicker: null,         // 「挑选笔记」面板（Zotero 批注 / 文件段落）：{ source, scope, fileId, files, candidates, items, sel, colors, type, q, hideImported, topics, focusKey, loading, error }
         aiInstruction: '',        // 生成 / 续写 / 修订共用的内联指令
         noteSel: new Set(),       // 资料库·笔记：多选
         fileSel: new Set(),       // 资料库·资料：多选
@@ -4229,7 +4226,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
     function renderDockPane() {
       const note = S.data.notes.find(x => x.id === S.ui.dockNote)
       if (!note) { S.ui.dockNote = null; return renderMaterialsPane() }
-      const w = clampPaneWidth('right', S.ui.rightWidth)
+      const w = paneWidthPx('right')
       return h('aside', { class: 'wd-peek-dock', 'aria-label': '停靠在右栏阅读的笔记', style: { width: w + 'px' } },
         h('div', { class: 'wd-dock-inner', 'data-region': 'dock' }, buildDockParts(note)),
       )
@@ -5621,7 +5618,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
     }
 
     function renderOutlinePane() {
-      return h('div', { class: 'wd-outline', 'data-region': 'outline', style: { width: clampPaneWidth('left', S.ui.outlineWidth) + 'px' } }, buildOutlineRegion())
+      return h('div', { class: 'wd-outline', 'data-region': 'outline', style: { width: paneWidthPx('left') + 'px' } }, buildOutlineRegion())
     }
 
     function focusSelectedChapter() {
@@ -6173,7 +6170,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
     }
 
     function noteKindLabel(n) {
-      return n.kind === 'zotero-annotation' ? 'Zotero 批注' : n.kind === 'zotero-note' ? 'Zotero 笔记' : '笔记'
+      return n.kind === 'zotero-annotation' ? 'Zotero 批注' : n.kind === 'zotero-note' ? 'Zotero 笔记' : n.kind === 'file-block' ? '文件段落' : '笔记'
     }
 
     function unlinkMaterial(kind, id) {
@@ -6450,7 +6447,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       const body = chapter
         ? h('div', { class: 'wd-mat-body wd-scroll', 'data-scroll-key': 'materials', 'data-region': 'materials' }, buildMaterialsBody())
         : h('div', { class: 'wd-mat-body wd-scroll', 'data-scroll-key': 'materials' }, buildMaterialsBody())
-      return h('aside', { class: 'wd-materials', style: { width: clampPaneWidth('right', S.ui.rightWidth) + 'px' } }, head, searchRow, body)
+      return h('aside', { class: 'wd-materials', style: { width: paneWidthPx('right') + 'px' } }, head, searchRow, body)
     }
 
     /* ───────────────────────── render: library mode (notes / files / refs) ───────────────────────── */
@@ -6548,7 +6545,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       const k = S.ui.noteKindFilter
       if (k === 'zotero-note' && n.kind !== 'zotero-note') return false
       if (k === 'zotero-annotation' && n.kind !== 'zotero-annotation') return false
-      if (k === 'local' && (n.kind === 'zotero-note' || n.kind === 'zotero-annotation')) return false
+      if (k === 'file' && n.kind !== 'file-block') return false
+      if (k === 'local' && (n.kind === 'zotero-note' || n.kind === 'zotero-annotation' || n.kind === 'file-block')) return false
       if (k === 'unused' && usageOf('note', n.id).length) return false
       const cf = S.ui.noteColorFilter
       if (cf && noteColorKeyOf(n) !== cf) return false
@@ -6592,7 +6590,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       // 整理视图里列就是主题，主题筛选没有意义（也无处可清），进去时直接归零
       if (board) S.ui.noteTopicFilter = ''
       const search = h('input', { class: 'wd-input', placeholder: '筛选笔记（标题 / 内容 / 标签 / 主题）…', style: { flex: 1, minWidth: '110px' }, value: S.ui.noteFilter, 'data-focus-key': 'filter-notes' })
-      const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['zotero-annotation', 'Zotero 批注'], ['local', '本地笔记'], ['unused', '未挂到章节']], S.ui.noteKindFilter, '按类型筛选', v => { S.ui.noteKindFilter = v; renderList() })
+      const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['zotero-annotation', 'Zotero 批注'], ['file', '文件段落'], ['local', '本地笔记'], ['unused', '未挂到章节']], S.ui.noteKindFilter, '按类型筛选', v => { S.ui.noteKindFilter = v; renderList() })
       const sortSel = libSelect([['updated', '最近更新'], ['title', '标题'], ['page', '页码']], S.ui.noteSort, '排序', v => { S.ui.noteSort = v; renderList() })
       const groupSel = libSelect([['source', '按文献分组'], ['topic', '按主题分组'], ['color', '按颜色分组'], ['none', '不分组']], S.ui.noteGroupBy, '分组方式', v => { S.ui.noteGroupBy = v; S.ui.noteCollapsed = {}; renderList() })
       const topicSel = projectTopics().length
@@ -6751,7 +6749,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
             color ? colorSwatch(color, 9) : null,
             n.kind === 'zotero-annotation' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 批注')
               : n.kind === 'zotero-note' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 笔记')
-                : h('span', { class: 'wd-badge' }, '笔记'),
+                : n.kind === 'file-block' ? h('span', { class: 'wd-badge wd-badge-accent', title: (n.source && n.source.fileName) || '' }, '文件段落')
+                  : h('span', { class: 'wd-badge' }, '笔记'),
             isNoteTruncated(n) ? h('span', { class: 'wd-badge wd-badge-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常') : null,
             n.edited ? h('span', { class: 'wd-badge wd-badge-warn', title: '你手动修改过，重新导入 Zotero 时会保留你的修改' }, '已修改') : null,
             usageBadges('note', n.id),
@@ -6865,6 +6864,13 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
               h('span', null, fmtSize(f.size)),
               f.hasText || f.text ? h('span', { class: 'wd-badge wd-badge-accent' }, '已提取文字') : null,
               usageBadges('file', f.id),
+              PICKER_FILE_KINDS.includes(f.kind)
+                ? h('button', {
+                    class: 'wd-linkbtn',
+                    title: '把这份文件切成段落，只挑有用的导入为笔记',
+                    onClick: e => { e.stopPropagation(); openZoteroPicker({ fileId: f.id }) },
+                  }, '挑选笔记…')
+                : null,
             ),
             f.text ? h('div', { class: 'x' }, f.text.replace(/\s+/g, ' ').slice(0, 80)) : null,
           ),
@@ -7240,7 +7246,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       if (!note || !note.source) return ''
       const desc = note.source.kind === 'zotero-annotation'
         ? `来自 Zotero 批注（条目 ${note.source.itemKey}${note.source.page ? '，第 ' + note.source.page + ' 页' : ''}）`
-        : note.source.kind === 'zotero-note' ? `来自 Zotero 笔记（条目 ${note.source.itemKey}）` : ''
+        : note.source.kind === 'zotero-note' ? `来自 Zotero 笔记（条目 ${note.source.itemKey}）`
+          : note.source.kind === 'file-block' ? `来自文件 ${note.source.fileName || ''}${note.source.heading ? ' · ' + note.source.heading : ''}` : ''
       return desc + (note.edited
         ? '；你已手动修改过这条笔记，重新导入 Zotero 时会保留你的修改。'
         : '；手动修改后，重新导入 Zotero 时会保留你的修改。')
@@ -7250,7 +7257,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       const bits = []
       bits.push(note && note.kind === 'zotero-annotation' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 批注')
         : note && note.kind === 'zotero-note' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 笔记')
-          : h('span', { class: 'wd-badge' }, '笔记'))
+          : note && note.kind === 'file-block' ? h('span', { class: 'wd-badge wd-badge-accent', title: (note.source && note.source.fileName) || '' }, '文件段落')
+            : h('span', { class: 'wd-badge' }, '笔记'))
       if (isNoteTruncated(note)) bits.push(h('span', { class: 'wd-badge wd-badge-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常'))
       if (note && note.edited) bits.push(h('span', { class: 'wd-badge wd-badge-warn', title: '你手动修改过，重新导入 Zotero 时会保留你的修改' }, '已修改'))
       for (const chip of noteTopicChips(note, 8)) bits.push(chip)
@@ -8287,29 +8295,39 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       return h('div', { class: 'wd-sb-bar wd-sb-mobile' }, headRow, chips, detail)
     }
 
-    /* ───────────────────────── 面板宽度：拖拽分隔条 + 纸面预算 ───────────────────────── */
+/* ───────────────────────── 面板宽度：拖拽分隔条 + 纸面预算 ───────────────────────── */
 
     /**
      * 写作模式的面板宽度与「纸面」预算。
      *
      *  - 大纲栏、材料栏宽度可拖拽（范围见 PANE_LIMITS），双击分隔条恢复默认，宽度写进 panePrefs。
-     *  - 纸面（正文）是唯一弹性列，有硬性最小宽度 PAPER_MIN。任何面板组合把纸面挤到 PAPER_MIN 以下时，
-     *    按顺序自动让位：先材料栏，再大纲栏。
-     *  - 自动让位只改运行时状态（S.ui.leftOpen / rightOpen），不写 panePrefs、不写 localStorage，
-     *    所以不会覆盖宽屏下的偏好。只有「几何条件」变化（窗口宽度、面板宽度、段落板开合、专注模式）才重新判定；
-     *    手动开关某一栏本身不触发重新判定，因此同一宽度下用户仍然可以手动开合。
+     *  - 纸面（正文）是唯一弹性列：有正文的章节不低于 PAPER_MIN；还没写正文的规划态以段落板为主，
+     *    纸面下限降到 PAPER_PLAN_MIN（这时段落板才是主工作区）。
+     *  - 空间不够时按「损失最小」的顺序自动让位：
+     *      ① 临时压窄两侧栏（先材料栏再大纲栏，只压到自动下限 fit，不写偏好）
+     *      ② 段落板降级为正文上方的段落条（卡片仍可点开编辑，信息不丢）
+     *      ③ 收材料栏
+     *      ④ 收大纲栏
+     *    同一档里能把两侧栏放回偏好宽度的，就先放回去（例如段落板降级成段落条之后）。
+     *  - 自动让位只改运行时状态（S.ui.leftOpen / rightOpen、paneFit、sbBarFit），不写 panePrefs、不写 localStorage，
+     *    所以不会覆盖宽屏下的偏好。只有「几何条件」变化（窗口宽度、面板宽度、段落板开合与形态、专注模式、选中章节）
+     *    才重新判定；手动开关某一栏本身不触发重新判定，因此同一宽度下用户仍然可以手动开合。
      */
     const PANE_LIMITS = {
-      left: { min: 220, max: 340, def: 260 },
-      right: { min: 260, max: 480, def: 320 },
+      left: { min: 220, max: 340, def: 260, fit: 200 },
+      right: { min: 260, max: 480, def: 320, fit: 230 },
     }
     /** 纸面最小宽度（px）：15px 正文下约 32 字/行。 */
     const PAPER_MIN = 480
+    /** 规划态（本章还没有正文、段落板是卡片形态）的纸面下限：占位提示 + 题目还能看全就行。 */
+    const PAPER_PLAN_MIN = 320
     /** 编辑区左右内边距（.wd-editor 的 padding-left + padding-right）。 */
     const CENTER_PAD = 28
-    /** 段落板占用的横向空间由 sbPaneTotal() 给出：卡片列 268px（256 + 间距 12）、段落轨 144px（132 + 间距 12）。 */
-    /** 窗口窄于这个宽度时，段落板由 CSS 降级为段落条（data-narrow），不计入预算。 */
-    const SB_NARROW_AT = 1120
+
+    /** 自动压窄后的实际宽度（0 = 用偏好宽度）。只活在这一屏，不写偏好。 */
+    let paneFit = { left: 0, right: 0 }
+    /** 段落板是否因宽度不足降级成了正文上方的段落条（只活在这一屏）。 */
+    let sbBarFit = false
 
     let budgetKey = ''
     let budgetAuto = { left: false, right: false }
@@ -8320,13 +8338,22 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       return Math.max(lim.min, Math.min(lim.max, n))
     }
 
+    /** 用户偏好里的面板宽度（clamp 后）。 */
     function paneWidth(side) {
-      return side === 'left' ? S.ui.outlineWidth : S.ui.rightWidth
+      return clampPaneWidth(side, side === 'left' ? S.ui.outlineWidth : S.ui.rightWidth)
+    }
+
+    /** 这一屏实际生效的面板宽度：偏好宽度与自动压窄值取较小者。渲染处一律用这个。 */
+    function paneWidthPx(side) {
+      const pref = paneWidth(side)
+      return paneFit[side] > 0 ? Math.min(pref, paneFit[side]) : pref
     }
 
     function setPaneWidth(side, w) {
       if (side === 'left') S.ui.outlineWidth = w
       else S.ui.rightWidth = w
+      // 手动拖过这一栏：这次拖动的结果优先，不再被自动压窄值压回去
+      paneFit[side] = 0
     }
 
     function paneSelector(side) {
@@ -8349,40 +8376,91 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
     function resetPaneBudget() {
       budgetKey = ''
       budgetAuto = { left: false, right: false }
+      paneFit = { left: 0, right: 0 }
+      sbBarFit = false
+    }
+
+    /** 段落板这一屏占用的横向空间：0 = 不占宽（收起，或已降级为段落条）。 */
+    function sbBudgetWidth() {
+      if (!S.transient.sbPaneOpen || sbBarFit) return 0
+      return sbPaneTotal()
+    }
+
+    /** 纸面下限：写正文时 480；还没写正文的规划态（卡片形态）降到 320，让段落板占主位。 */
+    function paperFloor() {
+      if (!S.transient.sbPaneOpen) return PAPER_MIN
+      const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
+      const ch = hit && hit.node
+      return ch && sbFormOf(ch) === 'cards' ? PAPER_PLAN_MIN : PAPER_MIN
     }
 
     /**
-     * 纸面预算判定。返回是否改动了面板开关（调用方据此重绘）。
+     * 求这一屏的布局：从「损失最小」的形态开始试，第一个放得下纸面的就是答案。
+     * 形态顺序：原样（必要时压窄两侧栏）→ 段落板降级段落条 → 收材料栏 → 收大纲栏。
+     * 返回 { left, right, fitL, fitR, sbBar }；fitL / fitR 为 0 表示用偏好宽度。
+     */
+    function solveWidthBudget(W, wantLeft, wantRight) {
+      const floor = paperFloor()
+      const sbRaw = S.transient.sbPaneOpen ? sbPaneTotal() : 0
+      const prefL = paneWidth('left')
+      const prefR = paneWidth('right')
+
+      const shapes = [{ left: wantLeft, right: wantRight, sbBar: false, sbw: sbRaw }]
+      if (sbRaw > 0) shapes.push({ left: wantLeft, right: wantRight, sbBar: true, sbw: 0 })
+      if (wantRight) shapes.push({ left: wantLeft, right: false, sbBar: sbRaw > 0, sbw: sbRaw > 0 ? 0 : sbRaw })
+      if (wantLeft) shapes.push({ left: false, right: false, sbBar: sbRaw > 0, sbw: sbRaw > 0 ? 0 : sbRaw })
+
+      for (const sh of shapes) {
+        let lw = sh.left ? prefL : 0
+        let rw = sh.right ? prefR : 0
+        // 超出的宽度：先从材料栏减（下限 fit），再减大纲栏
+        let over = lw + rw + sh.sbw + CENTER_PAD + floor - W
+        if (over <= 0) return { left: sh.left, right: sh.right, fitL: 0, fitR: 0, sbBar: sh.sbBar }
+        if (sh.right) { const cut = Math.min(over, rw - PANE_LIMITS.right.fit); rw -= cut; over -= cut }
+        if (over > 0 && sh.left) { const cut = Math.min(over, lw - PANE_LIMITS.left.fit); lw -= cut; over -= cut }
+        if (over <= 0) {
+          return {
+            left: sh.left, right: sh.right, sbBar: sh.sbBar,
+            fitL: sh.left && lw < prefL ? lw : 0,
+            fitR: sh.right && rw < prefR ? rw : 0,
+          }
+        }
+      }
+      // 实在放不下（极窄窗口）：两侧栏都收，段落板能降级就降级
+      return { left: false, right: false, fitL: 0, fitR: 0, sbBar: sbRaw > 0 }
+    }
+
+    /**
+     * 纸面预算判定。返回是否改动了布局（调用方据此重绘）。
      */
     function applyWidthBudget() {
       if (!rootEl || disposed || !S.data.project || S.ui.mode !== 'write') { budgetKey = ''; return false }
       const W = rootEl.clientWidth || 0
       if (!W) return false
-      const key = [W, S.ui.outlineWidth, S.ui.rightWidth, sbPaneTotal(), S.ui.focusMode ? 1 : 0].join('|')
+      const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
+      const sbForm = S.transient.sbPaneOpen && hit && hit.node ? sbFormOf(hit.node) : ''
+      const key = [W, S.ui.outlineWidth, S.ui.rightWidth, S.transient.sbPaneOpen ? 1 : 0, sbForm, S.ui.focusMode ? 1 : 0, S.ui.selectedChapterId || ''].join('|')
       if (key === budgetKey) return false
       budgetKey = key
       if (S.ui.focusMode) return false
-      const need = PAPER_MIN + CENTER_PAD + (W < SB_NARROW_AT ? 0 : sbPaneTotal())
-      const center = (l, r) => W - (l ? S.ui.outlineWidth : 0) - (r ? S.ui.rightWidth : 0)
-      let left = S.ui.leftOpen
-      let right = S.ui.rightOpen
-      // 先恢复：之前因预算自动收起的栏，现在放得下了就按用户偏好恢复
-      if (budgetAuto.left || budgetAuto.right) {
-        const wantLeft = budgetAuto.left ? panePrefs.left : left
-        const wantRight = budgetAuto.right ? panePrefs.right : right
-        if (center(wantLeft, wantRight) >= need) {
-          left = wantLeft
-          right = wantRight
-          budgetAuto = { left: false, right: false }
-        }
+
+      // 之前因预算自动收起的栏：这次按「用户偏好」去求解（放得下就自动恢复）
+      const wantLeft = budgetAuto.left ? panePrefs.left : S.ui.leftOpen
+      const wantRight = budgetAuto.right ? panePrefs.right : S.ui.rightOpen
+      const solved = solveWidthBudget(W, wantLeft, wantRight)
+
+      let changed = false
+      if (solved.left !== S.ui.leftOpen) { S.ui.leftOpen = solved.left; changed = true }
+      if (solved.right !== S.ui.rightOpen) { S.ui.rightOpen = solved.right; changed = true }
+      if (paneFit.left !== solved.fitL || paneFit.right !== solved.fitR) { paneFit = { left: solved.fitL, right: solved.fitR }; changed = true }
+      if (sbBarFit !== solved.sbBar) { sbBarFit = solved.sbBar; changed = true }
+      if (rootEl) {
+        if (sbBarFit) rootEl.setAttribute('data-sb-bar', '1')
+        else rootEl.removeAttribute('data-sb-bar')
       }
-      // 再让位：纸面不够宽时先收材料栏，再收大纲栏
-      if (center(left, right) < need && right) { right = false; budgetAuto.right = true }
-      if (center(left, right) < need && left) { left = false; budgetAuto.left = true }
-      if (left === S.ui.leftOpen && right === S.ui.rightOpen) return false
-      S.ui.leftOpen = left
-      S.ui.rightOpen = right
-      return true
+      budgetAuto.left = wantLeft && !solved.left
+      budgetAuto.right = wantRight && !solved.right
+      return changed
     }
 
     /** 可拖拽分隔条：拖动调整某一栏宽度，双击恢复默认。 */
@@ -8411,10 +8489,10 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       if (!ws || !pane) return
       const lim = PANE_LIMITS[side]
       const rect = ws.getBoundingClientRect()
-      const other = side === 'left' ? (S.ui.rightOpen ? S.ui.rightWidth : 0) : (S.ui.leftOpen ? S.ui.outlineWidth : 0)
-      const sb = (rootEl.clientWidth || 0) < SB_NARROW_AT ? 0 : sbPaneTotal()
+      const other = side === 'left' ? (S.ui.rightOpen ? paneWidthPx('right') : 0) : (S.ui.leftOpen ? paneWidthPx('left') : 0)
+      const sb = sbBudgetWidth()
       // 拖动中不让纸面被挤到最小宽度以下：上限同时受「面板上限」与「纸面预算」约束
-      const maxByBudget = Math.round(rect.width - other - sb - PAPER_MIN - CENTER_PAD)
+      const maxByBudget = Math.round(rect.width - other - sb - paperFloor() - CENTER_PAD)
       const max = Math.max(lim.min, Math.min(lim.max, maxByBudget))
       try { if (e.currentTarget && e.currentTarget.setPointerCapture && e.pointerId !== undefined) e.currentTarget.setPointerCapture(e.pointerId) } catch { /* ignore */ }
       document.body.classList.add('wd-col-resizing')
@@ -8430,6 +8508,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         window.removeEventListener('pointercancel', onUp)
         document.body.classList.remove('wd-col-resizing')
         commitPaneWidth(side)
+        budgetKey = ''
         if (applyWidthBudget()) render()
       }
       window.addEventListener('pointermove', onMove)
@@ -8831,15 +8910,22 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       return span ? span.offsetTop : null
     }
 
-    /* ───────────────────────── 「从 Zotero 挑选笔记」面板 ───────────────────────── */
+/* ───────────────────────── 「挑选笔记」面板（Zotero 批注 / 文件段落） ───────────────────────── */
 
     /*
-     * 挑选漏斗：范围（文献条目）→ 筛（颜色 / 类型 / 关键词 / 隐藏已导入）→ 采（整组或单条勾选，采纳时打主题）。
-     * 候选只索引、不落盘；采纳时由服务端按 key 重新抓取再入库，所以这里不需要把正文传回去。
+     * 挑选漏斗：来源（Zotero 文献 | 资料库文件）→ 范围（一篇文献 / 一份文件）→ 筛（颜色 / 类型 / 关键词 / 隐藏已导入）→ 采（整组或单条勾选，采纳时打主题）。
+     * 候选只索引、不落盘；采纳时由服务端按 key 重新抓取 / 重新切块再入库，所以这里不需要把正文传回去。
      * 面板状态放在 S.transient.notePicker，关闭即清空；重绘统一走 pickerPaint。
      */
 
+    /** 能切成候选段落的文件类型（与服务端 src/file-sources.js 的 FILE_NOTE_KINDS 对应）。 */
+    const PICKER_FILE_KINDS = ['docx', 'markdown', 'txt']
+
     let pickerPaint = null
+
+    function pickerChunkableFiles() {
+      return (S.data.files || []).filter(f => f && PICKER_FILE_KINDS.includes(f.kind))
+    }
 
     function pickerImported(c) {
       return !!(c && (c.noteId || c.adopted))
@@ -8849,7 +8935,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
     function pickerMatchesText(st, c) {
       if (st.type !== 'all' && c.annotationType !== st.type) return false
       const q = String(st.q || '').trim().toLowerCase()
-      if (q && !`${c.content || ''} ${c.itemTitle || ''} ${c.title || ''}`.toLowerCase().includes(q)) return false
+      if (q && !`${c.content || ''} ${c.itemTitle || ''} ${c.title || ''} ${c.heading || ''}`.toLowerCase().includes(q)) return false
       return true
     }
 
@@ -8864,7 +8950,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       return base.filter(c => st.colors.has(c.color || ''))
     }
 
-    /** 候选按颜色分组（颜色无固定含义，只做色块分组）；组内按文献、页码排序，组按条数从多到少。 */
+    /** 候选按颜色分组（颜色无固定含义，只做色块分组）；组内按文献、页码（文件按段序）排序，组按条数从多到少。 */
     function pickerGroups(st) {
       const byColor = new Map()
       for (const c of pickerVisible(st)) {
@@ -8875,7 +8961,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       const groups = [...byColor].map(([color, items]) => {
         items.sort((a, b) => String(a.itemTitle || '').localeCompare(String(b.itemTitle || ''), 'zh')
           || ((Number(a.page) || 0) - (Number(b.page) || 0))
-          || String(a.key).localeCompare(String(b.key)))
+          || ((Number(a.blockIndex) || 0) - (Number(b.blockIndex) || 0))
+          || String(a.key).localeCompare(String(b.key), 'zh', { numeric: true }))
         return { color, items }
       })
       groups.sort((a, b) => b.items.length - a.items.length || String(a.color).localeCompare(String(b.color)))
@@ -8891,28 +8978,74 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       return [...counts].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])))
     }
 
+    /** 在面板里切换来源：清空候选与勾选，再按新来源重新取。 */
+    function switchPickerSource(st, src) {
+      if (!st || st.source === src) return
+      st.source = src
+      st.candidates = []
+      st.items = []
+      st.fileInfo = null
+      st.truncated = false
+      st.fetchedAt = ''
+      st.sel = new Set()
+      st.colors = new Set()
+      st.type = 'all'
+      st.q = ''
+      st.error = ''
+      st.focusKey = null
+      if (src === 'file') {
+        if (!st.files || !st.files.length) st.files = pickerChunkableFiles()
+        if (!st.fileId || !st.files.some(f => f.id === st.fileId)) st.fileId = st.files[0] ? st.files[0].id : ''
+      } else {
+        st.scope = ''
+      }
+      fetchPickerCandidates()
+    }
+
     async function fetchPickerCandidates() {
       const st = S.transient.notePicker
       if (!st || !S.data.project) return
       st.loading = true
       st.error = ''
       if (pickerPaint) pickerPaint()
+      const pid = S.data.project.id
       try {
-        const r = await api(`/projects/${S.data.project.id}/notes/zotero-candidates`, {
-          method: 'POST',
-          body: { itemKeys: st.scope ? [st.scope] : [] },
-        })
-        // 颜色统一成小写：色块筛选与分组都按小写比
-        st.candidates = (Array.isArray(r.candidates) ? r.candidates : []).map(c => ({ ...c, color: String(c.color || '').trim().toLowerCase() }))
-        st.items = Array.isArray(r.items) ? r.items : []
-        // 只有全量抓取才知道每篇文献有多少批注：范围下拉要一直能回到别的文献
-        if (!st.scope) st.allItems = st.items
-        st.fetchedAt = r.fetchedAt || ''
+        if (st.source === 'file') {
+          if (!st.fileId) {
+            st.candidates = []
+            st.items = []
+            st.fileInfo = null
+            st.truncated = false
+            st.fetchedAt = ''
+            st.sel = new Set()
+            st.focusKey = null
+            return
+          }
+          const r = await api(`/projects/${pid}/notes/file-candidates`, { method: 'POST', body: { fileId: st.fileId } })
+          if (S.transient.notePicker !== st) return
+          // 颜色统一成小写：色块筛选与分组都按小写比
+          st.candidates = (Array.isArray(r.candidates) ? r.candidates : []).map(c => ({ ...c, color: String(c.color || '').trim().toLowerCase() }))
+          st.items = []
+          st.fileInfo = r.file || null
+          st.truncated = r.truncated === true
+          st.fetchedAt = r.fetchedAt || ''
+        } else {
+          const r = await api(`/projects/${pid}/notes/zotero-candidates`, {
+            method: 'POST',
+            body: { itemKeys: st.scope ? [st.scope] : [] },
+          })
+          if (S.transient.notePicker !== st) return
+          st.candidates = (Array.isArray(r.candidates) ? r.candidates : []).map(c => ({ ...c, color: String(c.color || '').trim().toLowerCase() }))
+          st.items = Array.isArray(r.items) ? r.items : []
+          // 只有全量抓取才知道每篇文献有多少批注：范围下拉要一直能回到别的文献
+          if (!st.scope) st.allItems = st.items
+          st.fetchedAt = r.fetchedAt || ''
+        }
         const alive = new Set(st.candidates.filter(c => !pickerImported(c)).map(c => c.key))
         st.sel = new Set([...st.sel].filter(k => alive.has(k)))
         if (!st.candidates.some(c => c.key === st.focusKey)) st.focusKey = null
       } catch (e) {
-        st.error = '抓取 Zotero 批注失败：' + (e && e.message ? e.message : String(e))
+        st.error = (st.source === 'file' ? '读取文件失败：' : '抓取 Zotero 批注失败：') + (e && e.message ? e.message : String(e))
       } finally {
         st.loading = false
         if (pickerPaint) pickerPaint()
@@ -8925,26 +9058,28 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       st.adopting = true
       st.error = ''
       if (pickerPaint) pickerPaint()
+      const pid = S.data.project.id
       const keys = [...st.sel]
+      const isFile = st.source === 'file'
       try {
-        const r = await api(`/projects/${S.data.project.id}/notes/adopt`, {
-          method: 'POST',
-          body: { keys, topics: [...st.topics] },
-        })
+        const r = isFile
+          ? await api(`/projects/${pid}/notes/adopt-files`, { method: 'POST', body: { fileId: st.fileId, keys, topics: [...st.topics] } })
+          : await api(`/projects/${pid}/notes/adopt`, { method: 'POST', body: { keys, topics: [...st.topics] } })
+        if (S.transient.notePicker !== st) return
         const picked = new Set(keys)
         for (const c of st.candidates) if (picked.has(c.key)) c.adopted = true
         st.sel = new Set()
         try {
-          S.data.notes = (await api(`/projects/${S.data.project.id}/notes?summary=1`)).notes || S.data.notes
+          S.data.notes = (await api(`/projects/${pid}/notes?summary=1`)).notes || S.data.notes
         } catch { /* 列表刷新失败不影响已入库的结果 */ }
         S.cache.noteFull = {}
         refreshChapterView()
         const parts = [`已采纳 ${r.added} 条笔记`]
         if (r.skipped) parts.push(`跳过 ${r.skipped} 条（已在项目里）`)
-        if (r.ignored) parts.push(`${r.ignored} 条在 Zotero 里已找不到`)
+        if (r.ignored) parts.push(isFile ? `${r.ignored} 条在文件里已找不到（文件可能改过）` : `${r.ignored} 条在 Zotero 里已找不到`)
         toast(parts.join('，'))
       } catch (e) {
-        st.error = '采纳失败：' + (e && e.message ? e.message : String(e))
+        st.error = (isFile ? '采纳失败：' : '采纳失败：') + (e && e.message ? e.message : String(e))
       } finally {
         st.adopting = false
         if (pickerPaint) pickerPaint()
@@ -8956,10 +9091,38 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       else st.sel.add(key)
     }
 
-    function openZoteroPicker() {
+    /** 从面板空态直接回资料库整理现有笔记（按颜色分组列出）。 */
+    function goOrganizeFromPicker() {
+      closeModal()
+      S.ui.libTab = 'notes'
+      S.ui.noteView = 'list'
+      S.ui.noteGroupBy = 'color'
+      S.ui.noteCollapsed = {}
+      S.ui.noteKindFilter = 'all'
+      S.ui.noteColorFilter = ''
+      if (S.ui.mode !== 'library') setMode('library')
+      else render()
+    }
+
+    /**
+     * 打开挑选面板。
+     * opts 省略 = 从 Zotero 文献挑；opts { fileId } = 从这份文件挑（资料库·文件 tab 的「挑选笔记…」）。
+     */
+    function openZoteroPicker(opts) {
       if (!S.data.project) return
+      const o = opts && typeof opts === 'object' && (opts.source === 'file' || opts.source === 'zotero' || typeof opts.fileId === 'string') ? opts : {}
+      const files = pickerChunkableFiles()
+      const wantFile = o.source === 'file' || typeof o.fileId === 'string'
+      const fileId = wantFile && typeof o.fileId === 'string' && files.some(f => f.id === o.fileId)
+        ? o.fileId
+        : (wantFile && files[0] ? files[0].id : '')
       S.transient.notePicker = {
-        scope: '',              // '' = 全部文献；否则某个条目 key
+        source: wantFile ? 'file' : 'zotero', // 'zotero' | 'file'
+        scope: '',              // Zotero：'' = 全部文献；否则某个条目 key
+        fileId,                 // 文件来源：选中的文件 id
+        fileInfo: null,         // 文件来源：{ id, name, kind, total }
+        truncated: false,       // 文件来源：切出的段数被上限截断
+        files,                  // 可切块的文件清单（资料库里的 docx / md / txt）
         candidates: [],
         items: [],              // 本次抓取涉及的条目（带批注数与错误）
         allItems: [],           // 全量抓取时记下每篇的批注数：范围下拉要一直能回到别的文献
@@ -8997,7 +9160,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       pickerPaint = paint
       paint()
       showModal({
-        title: '从 Zotero 挑选笔记',
+        title: '挑选笔记导入项目',
         width: 1080,
         content: body,
         footer: footHost,
@@ -9006,36 +9169,52 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       fetchPickerCandidates()
     }
 
-    /* —— 顶部：范围 + 筛选 —— */
+    /* —— 顶部：来源 + 范围 + 筛选 —— */
 
     function buildPickerTop(st) {
+      const isFile = st.source === 'file'
       const refs = S.data.refs || []
-      const optionItems = st.allItems && st.allItems.length
-        ? st.allItems
-        : refs.map(r => ({ key: r.key, title: r.title || r.key, count: null, error: '' }))
-      const scopeSel = h('select', {
-        class: 'wd-select',
-        title: '只看某一篇文献的批注（默认全部）',
-        onChange: () => { st.scope = scopeSel.value; st.sel = new Set(); st.focusKey = null; fetchPickerCandidates() },
-      },
-        h('option', { value: '' }, `全部文献（${refs.length}）`),
-        optionItems.map(it =>
-          h('option', { value: it.key }, `${it.title}${it.count === null ? '' : `（${it.count}）`}${it.error ? ' ⚠' : ''}`)),
-      )
-      scopeSel.value = st.scope
+      let scopeSel
+      if (isFile) {
+        const files = st.files && st.files.length ? st.files : pickerChunkableFiles()
+        if (files.length) {
+          scopeSel = h('select', {
+            class: 'wd-select',
+            title: '选一份文件，把它的段落切成候选',
+            onChange: () => { st.fileId = scopeSel.value; st.sel = new Set(); st.focusKey = null; fetchPickerCandidates() },
+          }, files.map(f => h('option', { value: f.id }, `${f.name}${f.kind === 'docx' ? '（Word）' : f.kind === 'markdown' ? '（Markdown）' : '（文本）'}`)))
+          scopeSel.value = st.fileId
+        } else {
+          scopeSel = h('span', { class: 'wd-faint' }, '项目资料里还没有 Word / Markdown 文件')
+        }
+      } else {
+        const optionItems = st.allItems && st.allItems.length
+          ? st.allItems
+          : refs.map(r => ({ key: r.key, title: r.title || r.key, count: null, error: '' }))
+        scopeSel = h('select', {
+          class: 'wd-select',
+          title: '只看某一篇文献的批注（默认全部）',
+          onChange: () => { st.scope = scopeSel.value; st.sel = new Set(); st.focusKey = null; fetchPickerCandidates() },
+        },
+          h('option', { value: '' }, `全部文献（${refs.length}）`),
+          optionItems.map(it =>
+            h('option', { value: it.key }, `${it.title}${it.count === null ? '' : `（${it.count}）`}${it.error ? ' ⚠' : ''}`)),
+        )
+        scopeSel.value = st.scope
+      }
       const typeSel = h('select', {
         class: 'wd-select wd-select-sm',
         title: '按类型筛选',
         onChange: () => { st.type = typeSel.value; paintPicker() },
       },
         h('option', { value: 'all' }, '全部类型'),
-        h('option', { value: 'highlight' }, '高亮批注'),
-        h('option', { value: 'note' }, 'Zotero 笔记'),
+        isFile ? h('option', { value: 'highlight' }, '带重点标记') : h('option', { value: 'highlight' }, '高亮批注'),
+        isFile ? h('option', { value: 'note' }, '普通段落') : h('option', { value: 'note' }, 'Zotero 笔记'),
       )
       typeSel.value = st.type
       const q = h('input', {
         class: 'wd-input',
-        placeholder: '筛选批注内容 / 文献…',
+        placeholder: isFile ? '筛选段落内容 / 小节…' : '筛选批注内容 / 文献…',
         value: st.q,
         style: { flex: '1', minWidth: '140px' },
       })
@@ -9061,14 +9240,22 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
           },
         }, colorSwatch(color, 12), h('span', null, colorLabel(color)), h('span', { class: 'wd-colorpick-n' }, String(n)))
       })
-      const failed = (st.items || []).filter(it => it.error)
+      const failed = isFile ? [] : (st.items || []).filter(it => it.error)
       return h('div', { class: 'wd-picker-top' },
         h('div', { class: 'wd-picker-row' },
-          h('span', { class: 'wd-picker-label' }, '范围'),
-          scopeSel,
-          h('button', { class: 'wd-btn wd-btn-sm', title: '重新从 Zotero 抓取批注', disabled: st.loading, onClick: () => fetchPickerCandidates() }, ic('refresh', 12), st.loading ? '抓取中…' : '重新抓取'),
+          h('span', { class: 'wd-picker-label' }, '来源'),
+          h('div', { class: 'wd-seg', role: 'group', 'aria-label': '笔记来源' },
+            h('button', { class: 'wd-seg-btn' + (!isFile ? ' on' : ''), role: 'tab', 'aria-selected': String(!isFile), title: '从 Zotero 文献的批注和笔记里挑', onClick: () => switchPickerSource(st, 'zotero') }, ic('book', 12), 'Zotero 文献'),
+            h('button', { class: 'wd-seg-btn' + (isFile ? ' on' : ''), role: 'tab', 'aria-selected': String(isFile), title: '从资料库里的 Word / Markdown 文件切出段落来挑', onClick: () => switchPickerSource(st, 'file') }, ic('file', 12), '文件（Word / Markdown）'),
+          ),
           h('span', { class: 'grow' }),
-          st.fetchedAt ? h('span', { class: 'wd-faint' }, `抓取于 ${fmtTime(st.fetchedAt)}`) : null,
+          st.fetchedAt ? h('span', { class: 'wd-faint' }, `${isFile ? '读取于' : '抓取于'} ${fmtTime(st.fetchedAt)}`) : null,
+        ),
+        h('div', { class: 'wd-picker-row' },
+          h('span', { class: 'wd-picker-label' }, isFile ? '文件' : '范围'),
+          scopeSel,
+          h('button', { class: 'wd-btn wd-btn-sm', title: isFile ? '重新读取这份文件并切块' : '重新从 Zotero 抓取批注', disabled: st.loading, onClick: () => fetchPickerCandidates() }, ic('refresh', 12), st.loading ? (isFile ? '读取中…' : '抓取中…') : (isFile ? '重新读取' : '重新抓取')),
+          isFile && st.fileInfo && st.truncated ? h('span', { class: 'wd-faint' }, `只切出了前 ${(st.candidates || []).length} 段（共 ${st.fileInfo.total} 段）`) : null,
         ),
         h('div', { class: 'wd-picker-row' },
           h('span', { class: 'wd-picker-label' }, '筛选'),
@@ -9088,7 +9275,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
     /* —— 主体：左候选列表 + 右预览 —— */
 
     function buildPickerBody(st) {
-      if (st.loading) return h('div', { class: 'wd-picker-empty' }, '正在从 Zotero 抓取批注…')
+      const isFile = st.source === 'file'
+      if (st.loading) return h('div', { class: 'wd-picker-empty' }, isFile ? '正在读取文件并切块…' : '正在从 Zotero 抓取批注…')
       if (st.error) return h('div', { class: 'wd-picker-empty' }, h('div', { class: 'wd-err-text' }, st.error), h('button', { class: 'wd-btn', style: { marginTop: '10px' }, onClick: () => fetchPickerCandidates() }, '重试'))
       const groups = pickerGroups(st)
       const visibleCount = groups.reduce((n, g) => n + g.items.length, 0)
@@ -9096,14 +9284,30 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         // 空态要按当前筛选（类型 / 关键词 / 颜色）算：否则「204 条都已导入」会在只筛出 18 条时误导人。
         const pool = st.candidates || []
         const matching = pool.filter(c => pickerMatchesText(st, c) && (!st.colors.size || st.colors.has(c.color || '')))
-        const msg = !pool.length
-          ? (st.scope ? '这篇文献在 Zotero 里没有可导入的批注或笔记。' : '项目的文献在 Zotero 里没有可导入的批注或笔记。')
-          : !matching.length
-            ? '没有符合当前筛选条件的批注。'
-            : st.hideImported && matching.every(pickerImported)
-              ? `这 ${matching.length} 条批注都已经在项目里了。\n取消勾选「隐藏已导入」可以查看它们；或回资料库按颜色 / 主题整理现有笔记。`
-              : '没有符合当前筛选条件的批注。'
-        return h('div', { class: 'wd-picker-empty' }, msg)
+        const allImported = matching.length > 0 && matching.every(pickerImported)
+        const msg = isFile
+          ? !st.fileId
+            ? '项目资料里还没有能切块的文件。\n先到「资料库 · 文件」上传 Word（.docx）或 Markdown 文件，再回来挑选。'
+            : !pool.length
+              ? '这份文件没有切出可挑选的段落（标题之外的正文可能是表格、代码块，或文件还没读出文本）。'
+              : !matching.length
+                ? '没有符合当前筛选条件的段落。'
+                : allImported
+                  ? `这 ${matching.length} 段都已经导入为笔记了。\n取消勾选「隐藏已导入」可以查看它们；或去资料库整理现有笔记。`
+                  : '没有符合当前筛选条件的段落。'
+          : !pool.length
+            ? (st.scope ? '这篇文献在 Zotero 里没有可导入的批注或笔记。' : '项目的文献在 Zotero 里没有可导入的批注或笔记。')
+            : !matching.length
+              ? '没有符合当前筛选条件的批注。'
+              : allImported
+                ? `这 ${matching.length} 条批注都已经在项目里了。\n取消勾选「隐藏已导入」可以查看它们；或回资料库按颜色 / 主题整理现有笔记。`
+                : '没有符合当前筛选条件的批注。'
+        return h('div', { class: 'wd-picker-empty' },
+          msg,
+          allImported && st.hideImported
+            ? h('div', null, h('button', { class: 'wd-btn wd-btn-sm', style: { marginTop: '10px' }, title: '回资料库按颜色分组查看现有笔记', onClick: goOrganizeFromPicker }, ic('book', 12), '去资料库按颜色整理'))
+            : null,
+        )
       }
       const list = h('div', { class: 'wd-picker-list wd-scroll', tabindex: '0' })
       list.addEventListener('keydown', e => pickerOnKey(e, st))
@@ -9134,12 +9338,21 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
       return h('div', { class: 'wd-picker-body' }, list, buildPickerPreview(st))
     }
 
+    function pickerSignalBadge(signal) {
+      if (signal === 'highlight') return h('span', { class: 'wd-badge wd-badge-accent' }, '重点')
+      if (signal === 'bold') return h('span', { class: 'wd-badge' }, '加粗')
+      if (signal === 'quote') return h('span', { class: 'wd-badge' }, '引用')
+      return null
+    }
+
     function pickerRow(st, c) {
+      const isFile = st.source === 'file'
       const selected = st.sel.has(c.key)
       const imported = pickerImported(c)
       const cb = h('input', { type: 'checkbox', checked: selected || imported, disabled: imported, title: imported ? '已经在项目里了' : '选择这条' })
       cb.addEventListener('click', e => e.stopPropagation())
       cb.addEventListener('change', () => { pickerToggle(st, c.key); paintPicker() })
+      const where = isFile ? (c.heading || `第 ${c.blockIndex || '?'} 段`) : (c.itemTitle || c.itemKey)
       return h('div', {
         class: 'wd-pk-row' + (selected ? ' selected' : '') + (st.focusKey === c.key ? ' focus' : '') + (imported ? ' imported' : ''),
         dataset: { key: c.key },
@@ -9150,9 +9363,13 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
           h('div', { class: 'x' }, notePlainText(c.content).slice(0, 180) || '（没有文字）'),
           h('div', { class: 's' },
             colorSwatch(c.color, 9),
-            h('span', { class: 'wd-pk-item', title: c.itemTitle }, c.itemTitle || c.itemKey),
-            c.page ? h('span', null, `p.${c.page}`) : null,
-            c.annotationType === 'note' ? h('span', { class: 'wd-badge' }, 'Zotero 笔记') : null,
+            h('span', { class: 'wd-pk-item', title: isFile ? `${c.fileName || ''}${c.heading ? ' · ' + c.heading : ''}` : c.itemTitle }, where),
+            isFile
+              ? [pickerSignalBadge(c.signal)]
+              : [
+                  c.page ? h('span', null, `p.${c.page}`) : null,
+                  c.annotationType === 'note' ? h('span', { class: 'wd-badge' }, 'Zotero 笔记') : null,
+                ],
             imported ? h('span', { class: 'wd-badge wd-badge-ok' }, '已导入') : null,
             c.truncated ? h('span', { class: 'wd-badge wd-badge-err', title: '导入时只拿到一小段内容' }, '内容异常') : null,
           ),
@@ -9161,28 +9378,39 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
     }
 
     function buildPickerPreview(st) {
+      const isFile = st.source === 'file'
       const c = st.candidates.find(x => x.key === st.focusKey)
       if (!c || (st.hideImported && pickerImported(c))) {
         return h('div', { class: 'wd-picker-preview wd-scroll' },
-          h('div', { class: 'wd-picker-empty' }, '点左侧任意一条查看全文。\n勾选后点右下角「采纳所选」把它们导入项目。'),
+          h('div', { class: 'wd-picker-empty' }, `点左侧任意一条查看全文。\n勾选后点右下角「采纳所选」把它们导入项目。`),
         )
       }
       const selected = st.sel.has(c.key)
       const imported = pickerImported(c)
+      const meta = isFile
+        ? [
+            h('span', null, `文件：${c.fileName || ''}`),
+            h('span', null, `小节：${c.heading || '—'}`),
+            h('span', null, `类型：${c.signal === 'highlight' ? '带重点标记' : c.signal === 'bold' ? '整段加粗' : c.signal === 'quote' ? '引用' : '普通段落'}`),
+            c.color ? h('span', null, `颜色：${colorLabel(c.color)}`) : null,
+          ]
+        : [
+            h('span', null, `文献：${c.itemTitle || c.itemKey}`),
+            h('span', null, `页码：${c.page ?? '—'}`),
+            h('span', null, `颜色：${colorLabel(c.color)}`),
+            h('span', null, `类型：${c.annotationType === 'note' ? 'Zotero 笔记' : '高亮批注'}`),
+          ]
       return h('div', { class: 'wd-picker-preview' },
         h('div', { class: 'wd-pk-pv-head' },
           colorSwatch(c.color, 12),
-          h('div', { class: 'wd-pk-pv-title' }, c.title || '批注'),
+          h('div', { class: 'wd-pk-pv-title' }, c.title || (isFile ? '段落' : '批注')),
         ),
-        h('div', { class: 'wd-pk-pv-meta' },
-          h('span', null, `文献：${c.itemTitle || c.itemKey}`),
-          h('span', null, `页码：${c.page ?? '—'}`),
-          h('span', null, `颜色：${colorLabel(c.color)}`),
-          h('span', null, `类型：${c.annotationType === 'note' ? 'Zotero 笔记' : '高亮批注'}`),
-        ),
+        h('div', { class: 'wd-pk-pv-meta' }, meta),
         h('div', { class: 'wd-pk-pv-body wd-scroll' }, buildNoteRendered(c.content || '')),
         h('div', { class: 'wd-pk-pv-foot' },
-          h('button', { class: 'wd-btn wd-btn-sm', title: '在 Zotero 中打开这篇文献（批注级跳转待后续支持）', onClick: () => openExternal('ref', c.itemKey) }, ic('external', 12), '在 Zotero 中打开'),
+          isFile
+            ? h('button', { class: 'wd-btn wd-btn-sm', title: '用系统默认程序打开这份文件', onClick: () => openExternal('file', c.fileId) }, ic('external', 12), '打开原文件')
+            : h('button', { class: 'wd-btn wd-btn-sm', title: '在 Zotero 中打开这篇文献（批注级跳转待后续支持）', onClick: () => openExternal('ref', c.itemKey) }, ic('external', 12), '在 Zotero 中打开'),
           h('span', { class: 'grow' }),
           imported
             ? h('span', { class: 'wd-badge wd-badge-ok' }, '已在项目里')
@@ -9197,7 +9425,10 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
     /* —— 底部：已选 + 主题 + 动作 —— */
 
     function buildPickerFoot(st) {
+      const isFile = st.source === 'file'
       const n = st.sel.size
+      const pool = st.candidates || []
+      const allImported = !pool.length || pool.every(pickerImported)
       const chips = projectTopics().map(t => {
         const on = st.topics.has(t.id)
         return h('button', {
@@ -9235,10 +9466,10 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
           h('button', { class: 'wd-linkbtn', title: '新建 / 改名 / 删除主题', onClick: () => openTopicManager({ onClose: paintPicker, keepList: true }) }, '管理…'),
         ),
         h('span', { class: 'grow' }),
-        h('button', {
+        isFile ? null : h('button', {
           class: 'wd-btn wd-btn-sm',
-          title: '把所选文献的批注全部导入（不做挑选）',
-          disabled: st.loading || st.adopting,
+          title: allImported ? '没有可全部导入的批注：候选都已经在项目里了（或这篇文献在 Zotero 里没有批注）' : '把所选文献的批注全部导入（不做挑选）',
+          disabled: st.loading || st.adopting || allImported,
           onClick: async () => {
             const ok = await confirmDialog({
               title: '全部导入？',
@@ -9255,7 +9486,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
         h('button', {
           class: 'wd-btn wd-btn-primary',
           disabled: !n || st.adopting || st.loading,
-          title: n ? `把这 ${n} 条批注导入项目${st.topics.size ? '并打上所选主题' : ''}` : '先在左侧勾选要导入的批注',
+          title: n ? `把这 ${n} 条导入项目${st.topics.size ? '并打上所选主题' : ''}` : '先在左侧勾选要导入的条目',
           onClick: () => adoptPicked(),
         }, st.adopting ? '正在采纳…' : n ? `采纳所选（${n}）` : '采纳所选'),
       ]
@@ -10201,48 +10432,39 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
     }
 
     /* ───────────────────────── narrow layout ───────────────────────── */
-    let narrowLevel = -1
     let resizeTimer = null
     let resizeObserver = null
 
-    /** 重新读了偏好 / 切换项目后调用：下一次 applyNarrowLayout 按当前宽度重新判定（即使宽度档位没变）。 */
-    function invalidateNarrowLayout() { narrowLevel = -1 }
+    /** 重新读了偏好 / 切换项目后调用：下一次渲染按当前宽度重新写 data-narrow（applyNarrowLayout 每次都会比对当前值）。 */
+    function invalidateNarrowLayout() { /* applyNarrowLayout 已按当前宽度比对，无需额外失效 */ }
 
     /**
-     * 窄窗口：按插件面板的实际宽度写 data-narrow（1 ≤1120，2 ≤900）；跨过阈值时自动收起右栏 / 再收起左栏，
-     * 回到宽屏时恢复用户显式的开关（panePrefs）。自动收起不改 panePrefs、也不写 localStorage，
-     * 所以不会覆盖宽屏下的偏好；窄窗口下用户仍可手动点开某一栏（档位没变时不再强行收起）。
-     * 返回是否改动了面板开关（调用方据此重绘）。
+     * 窄窗口：按插件面板的实际宽度写 data-narrow（1 ≤940，2 ≤760），只做 CSS 层的收紧
+     * （内边距、字号、资料库主从栏合并等）。面板的开关与宽度交给纸面预算（19i-pane-resize.js）统一决定，
+     * 这里不再自动收栏——两套阈值同时管一件事，会在常见宽度（1100 上下）来回跳。
+     * 返回是否改动了状态（只影响 data-narrow / data-flush，不需要重绘）。
      */
     function applyNarrowLayout() {
       const w = (rootEl && rootEl.clientWidth) || window.innerWidth || 0
-      const level = w < 900 ? 2 : w < 1120 ? 1 : 0
+      const level = w < 760 ? 2 : w < 940 ? 1 : 0
       if (rootEl) {
-        if (level) rootEl.setAttribute('data-narrow', String(level)); else rootEl.removeAttribute('data-narrow')
+        const cur = rootEl.getAttribute('data-narrow')
+        const next = level ? String(level) : null
+        if (cur !== next) { if (next) rootEl.setAttribute('data-narrow', next); else rootEl.removeAttribute('data-narrow') }
         // 宿主收起侧栏时，写作台面板贴到窗口左缘：左上角是宿主的红绿灯 + 侧栏开关 / 新建会话按钮，
         // 顶栏要往下让位，否则「写作台」和项目下拉会和它们叠在一起。
         let flush = false
         try { flush = rootEl.getBoundingClientRect().left < 16 } catch { flush = false }
         if (flush) rootEl.setAttribute('data-flush', '1'); else rootEl.removeAttribute('data-flush')
       }
-      if (!S.data.project) { narrowLevel = -1; return false }
-      if (level === narrowLevel) return false
-      narrowLevel = level
-      let changed = false
-      if (level === 0) {
-        if (S.ui.leftOpen !== panePrefs.left) { S.ui.leftOpen = panePrefs.left; changed = true }
-        if (S.ui.rightOpen !== panePrefs.right) { S.ui.rightOpen = panePrefs.right; changed = true }
-      } else {
-        if (S.ui.rightOpen) { S.ui.rightOpen = false; changed = true }
-        if (level === 2 && S.ui.leftOpen) { S.ui.leftOpen = false; changed = true }
-      }
-      return changed
+      return false
     }
 
     function onWindowResize() {
       clearTimeout(resizeTimer)
       resizeTimer = setTimeout(() => {
-        if (applyNarrowLayout() || applyWidthBudget()) render()
+        applyNarrowLayout()
+        if (applyWidthBudget()) render()
         // 宽度变化会改变正文折行：镜像层（引用胶囊 / 段落槽标记）需要重新对齐
         else if (typeof scheduleMirrorRefresh === 'function') scheduleMirrorRefresh()
       }, 150)

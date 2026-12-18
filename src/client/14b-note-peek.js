@@ -303,7 +303,7 @@
     function renderDockPane() {
       const note = S.data.notes.find(x => x.id === S.ui.dockNote)
       if (!note) { S.ui.dockNote = null; return renderMaterialsPane() }
-      const w = clampPaneWidth('right', S.ui.rightWidth)
+      const w = paneWidthPx('right')
       return h('aside', { class: 'wd-peek-dock', 'aria-label': '停靠在右栏阅读的笔记', style: { width: w + 'px' } },
         h('div', { class: 'wd-dock-inner', 'data-region': 'dock' }, buildDockParts(note)),
       )

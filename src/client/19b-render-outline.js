@@ -134,7 +134,7 @@
     }
 
     function renderOutlinePane() {
-      return h('div', { class: 'wd-outline', 'data-region': 'outline', style: { width: clampPaneWidth('left', S.ui.outlineWidth) + 'px' } }, buildOutlineRegion())
+      return h('div', { class: 'wd-outline', 'data-region': 'outline', style: { width: paneWidthPx('left') + 'px' } }, buildOutlineRegion())
     }
 
     function focusSelectedChapter() {

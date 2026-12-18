@@ -17,7 +17,7 @@
     }
 
     function noteKindLabel(n) {
-      return n.kind === 'zotero-annotation' ? 'Zotero 批注' : n.kind === 'zotero-note' ? 'Zotero 笔记' : '笔记'
+      return n.kind === 'zotero-annotation' ? 'Zotero 批注' : n.kind === 'zotero-note' ? 'Zotero 笔记' : n.kind === 'file-block' ? '文件段落' : '笔记'
     }
 
     function unlinkMaterial(kind, id) {
@@ -294,5 +294,5 @@
       const body = chapter
         ? h('div', { class: 'wd-mat-body wd-scroll', 'data-scroll-key': 'materials', 'data-region': 'materials' }, buildMaterialsBody())
         : h('div', { class: 'wd-mat-body wd-scroll', 'data-scroll-key': 'materials' }, buildMaterialsBody())
-      return h('aside', { class: 'wd-materials', style: { width: clampPaneWidth('right', S.ui.rightWidth) + 'px' } }, head, searchRow, body)
+      return h('aside', { class: 'wd-materials', style: { width: paneWidthPx('right') + 'px' } }, head, searchRow, body)
     }

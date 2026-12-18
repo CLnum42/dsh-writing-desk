@@ -44,48 +44,39 @@
     }
 
     /* ───────────────────────── narrow layout ───────────────────────── */
-    let narrowLevel = -1
     let resizeTimer = null
     let resizeObserver = null
 
-    /** 重新读了偏好 / 切换项目后调用：下一次 applyNarrowLayout 按当前宽度重新判定（即使宽度档位没变）。 */
-    function invalidateNarrowLayout() { narrowLevel = -1 }
+    /** 重新读了偏好 / 切换项目后调用：下一次渲染按当前宽度重新写 data-narrow（applyNarrowLayout 每次都会比对当前值）。 */
+    function invalidateNarrowLayout() { /* applyNarrowLayout 已按当前宽度比对，无需额外失效 */ }
 
     /**
-     * 窄窗口：按插件面板的实际宽度写 data-narrow（1 ≤1120，2 ≤900）；跨过阈值时自动收起右栏 / 再收起左栏，
-     * 回到宽屏时恢复用户显式的开关（panePrefs）。自动收起不改 panePrefs、也不写 localStorage，
-     * 所以不会覆盖宽屏下的偏好；窄窗口下用户仍可手动点开某一栏（档位没变时不再强行收起）。
-     * 返回是否改动了面板开关（调用方据此重绘）。
+     * 窄窗口：按插件面板的实际宽度写 data-narrow（1 ≤940，2 ≤760），只做 CSS 层的收紧
+     * （内边距、字号、资料库主从栏合并等）。面板的开关与宽度交给纸面预算（19i-pane-resize.js）统一决定，
+     * 这里不再自动收栏——两套阈值同时管一件事，会在常见宽度（1100 上下）来回跳。
+     * 返回是否改动了状态（只影响 data-narrow / data-flush，不需要重绘）。
      */
     function applyNarrowLayout() {
       const w = (rootEl && rootEl.clientWidth) || window.innerWidth || 0
-      const level = w < 900 ? 2 : w < 1120 ? 1 : 0
+      const level = w < 760 ? 2 : w < 940 ? 1 : 0
       if (rootEl) {
-        if (level) rootEl.setAttribute('data-narrow', String(level)); else rootEl.removeAttribute('data-narrow')
+        const cur = rootEl.getAttribute('data-narrow')
+        const next = level ? String(level) : null
+        if (cur !== next) { if (next) rootEl.setAttribute('data-narrow', next); else rootEl.removeAttribute('data-narrow') }
         // 宿主收起侧栏时，写作台面板贴到窗口左缘：左上角是宿主的红绿灯 + 侧栏开关 / 新建会话按钮，
         // 顶栏要往下让位，否则「写作台」和项目下拉会和它们叠在一起。
         let flush = false
         try { flush = rootEl.getBoundingClientRect().left < 16 } catch { flush = false }
         if (flush) rootEl.setAttribute('data-flush', '1'); else rootEl.removeAttribute('data-flush')
       }
-      if (!S.data.project) { narrowLevel = -1; return false }
-      if (level === narrowLevel) return false
-      narrowLevel = level
-      let changed = false
-      if (level === 0) {
-        if (S.ui.leftOpen !== panePrefs.left) { S.ui.leftOpen = panePrefs.left; changed = true }
-        if (S.ui.rightOpen !== panePrefs.right) { S.ui.rightOpen = panePrefs.right; changed = true }
-      } else {
-        if (S.ui.rightOpen) { S.ui.rightOpen = false; changed = true }
-        if (level === 2 && S.ui.leftOpen) { S.ui.leftOpen = false; changed = true }
-      }
-      return changed
+      return false
     }
 
     function onWindowResize() {
       clearTimeout(resizeTimer)
       resizeTimer = setTimeout(() => {
-        if (applyNarrowLayout() || applyWidthBudget()) render()
+        applyNarrowLayout()
+        if (applyWidthBudget()) render()
         // 宽度变化会改变正文折行：镜像层（引用胶囊 / 段落槽标记）需要重新对齐
         else if (typeof scheduleMirrorRefresh === 'function') scheduleMirrorRefresh()
       }, 150)
