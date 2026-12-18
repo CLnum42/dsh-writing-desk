@@ -1,13 +1,13 @@
     /* ───────────────────────── render: outline pane ───────────────────────── */
 
     function renderOutlineTree(nodes, depth = 0) {
+      const flatAll = flatten(S.data.outline)
       return h('div', { class: depth ? 'wd-node-children' : null }, (nodes || []).map(node => {
-        const flatIdx = flatten(S.data.outline).findIndex(x => x.node.id === node.id)
+        const flatIdx = flatAll.findIndex(x => x.node.id === node.id)
         const words = countWords(node.draft)
         const active = S.ui.selectedChapterId === node.id
         const hasKids = node.children && node.children.length > 0
         const collapsed = !!S.ui.collapsed[node.id]
-        const st = chapterStatus(node)
         const matCount = (node.noteIds?.length || 0) + (node.fileIds?.length || 0)
         const caret = h('button', {
           class: 'wd-node-caret' + (hasKids ? '' : ' leaf'),
@@ -16,17 +16,24 @@
         }, ic(collapsed ? 'right' : 'down', 12))
         const row = h('div', {
           class: 'wd-node-row' + (active ? ' active' : ''),
-          style: { paddingLeft: (depth * 12 + 2) + 'px' },
+          style: { paddingLeft: '2px' },
           tabindex: '0',
+          role: 'treeitem',
+          'aria-selected': String(active),
           draggable: 'true',
           dataset: { chapterId: node.id },
-          title: '点击选中（焦点进入正文）；再点一次本行即可用键盘：↑↓ 切换章节、Enter 新建同级、⌥↑/⌥↓ 上下移动；拖拽可调整顺序和层级',
-          onClick: () => { if (S.ui.selectedChapterId !== node.id) selectChapter(node.id) },
+          title: '单击选中（键盘焦点留在大纲）；Enter 进入正文，⇧Enter 新建同级，⌥↑/⌥↓ 上下移动，⌘⌫ 删除，Space 折叠',
+          // 单击只选中、不抢焦点：想用 ↑↓ 切换章节不必先点两次
+          onClick: () => { if (S.ui.selectedChapterId !== node.id) selectChapter(node.id, true) },
+          onDblclick: () => setTimeout(focusSelectedChapter, 20),
           onKeydown: e => {
             if (e.target !== row) return
-            if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); addSiblingChapter(node.id) }
+            if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); e.stopPropagation(); addSiblingChapter(node.id) }
+            else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); focusSelectedChapter() }
             else if (e.altKey && e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); moveChapter(node.id, -1) }
             else if (e.altKey && e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); moveChapter(node.id, 1) }
+            else if ((e.metaKey || e.ctrlKey) && e.key === 'Backspace') { e.preventDefault(); e.stopPropagation(); deleteChapter(node.id) }
+            else if (e.key === ' ' && hasKids) { e.preventDefault(); e.stopPropagation(); S.ui.collapsed[node.id] = !collapsed; refreshRegion('outline') }
             else if (!e.altKey && !e.metaKey && !e.ctrlKey && e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); selectAdjacentChapter(-1, true) }
             else if (!e.altKey && !e.metaKey && !e.ctrlKey && e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); selectAdjacentChapter(1, true) }
           },
@@ -36,17 +43,29 @@
           onDrop: e => dropChapterDrag(e, row, node.id),
           onDragend: () => endChapterDrag(),
         },
+          h('span', { class: 'wd-node-grip', 'aria-hidden': 'true' }, ic('grip', 10)),
           caret,
+          statusDot(node, 'wd-node-dot'),
           h('span', { class: 'wd-node-title', title: node.title }, node.title || '未命名章节'),
-          h('span', { class: 'wd-badge wd-node-status ' + st.cls, title: st.key === 'done' ? '已标记为定稿' : st.key === 'near' ? '已达到目标字数的 80% 以上' : st.key === 'draft' ? '已有草稿' : '还没有正文' }, st.label),
           h('span', { class: 'wd-node-words', title: matCount ? `已关联 ${matCount} 项材料` : '' }, words ? `${words}字` : (node.targetWords ? `/ ${node.targetWords}` : '')),
-          h('button', { class: 'wd-iconbtn wd-node-add', title: '添加子章节', onClick: e => { e.stopPropagation(); addChapter(node.id) } }, ic('plus', 12)),
-          h('span', { class: 'wd-node-actions' },
-            h('button', { class: 'wd-iconbtn', title: node.done ? '取消定稿标记' : '标记为定稿', onClick: e => { e.stopPropagation(); toggleChapterDone(node.id) } }, ic('check', 12)),
-            h('button', { class: 'wd-iconbtn', title: '上移', disabled: flatIdx <= 0, onClick: e => { e.stopPropagation(); moveChapter(node.id, -1) } }, ic('up', 12)),
-            h('button', { class: 'wd-iconbtn', title: '下移', disabled: flatIdx < 0 || flatIdx >= flatten(S.data.outline).length - 1, onClick: e => { e.stopPropagation(); moveChapter(node.id, 1) } }, ic('down', 12)),
-            h('button', { class: 'wd-iconbtn wd-danger', title: '删除章节', onClick: e => { e.stopPropagation(); deleteChapter(node.id) } }, ic('trash', 12)),
-          ),
+          h('button', {
+            class: 'wd-iconbtn wd-node-more',
+            title: '更多操作',
+            'aria-label': '更多操作',
+            onClick: e => {
+              e.stopPropagation()
+              openMenu(e.currentTarget, [
+                { icon: 'plus', label: '新建同级章节', hint: '⇧Enter', onClick: () => addSiblingChapter(node.id) },
+                { icon: 'plus', label: '新建子章节', onClick: () => addChapter(node.id) },
+                { divider: true },
+                { icon: 'check', label: node.done ? '取消定稿标记' : '标记为定稿', onClick: () => toggleChapterDone(node.id) },
+                { icon: 'up', label: '上移', hint: '⌥↑', disabled: flatIdx <= 0, onClick: () => moveChapter(node.id, -1) },
+                { icon: 'down', label: '下移', hint: '⌥↓', disabled: flatIdx < 0 || flatIdx >= flatAll.length - 1, onClick: () => moveChapter(node.id, 1) },
+                { divider: true },
+                { icon: 'trash', label: '删除章节', hint: '⌘⌫', onClick: () => deleteChapter(node.id) },
+              ])
+            },
+          }, ic('more', 13)),
         )
         return h('div', null, row, hasKids && !collapsed ? renderOutlineTree(node.children, depth + 1) : null)
       }))
@@ -87,22 +106,35 @@
             h('div', { style: { width: pct + '%', height: '100%', background: 'var(--wd-accent)', opacity: .75 } }))) : null,
         h('div', { class: 'wd-tree wd-scroll', 'data-scroll-key': 'outline-tree' }, buildOutlineTreeRegion()),
         h('div', { class: 'wd-outline-foot' },
-          h('span', { class: 'wd-faint' }, totalT > 0 ? `进度 ${pct}%` : `${flat.length} 节`),
-          h('span', { class: 'grow' }),
-          S.ui.nextStepDismissed ? h('button', { class: 'wd-linkbtn', title: '重新显示「下一步」引导条', onClick: () => { S.ui.nextStepDismissed = false; saveUiPrefs(); refreshRegions(['outline', 'center']) } }, '显示引导') : null,
-          issues.total ? h('button', { class: 'wd-linkbtn wd-issue-link', title: '查看引用检查', onClick: checkIssuesDialog }, `⚠ ${issues.total} 处引用`) : null,
-          h('button', {
-            class: 'wd-btn wd-btn-sm',
-            disabled: !S.ui.model || !flat.length || !!(S.transient.run && S.transient.run.running),
-            title: '按大纲顺序为空白章节逐节生成初稿（不会覆盖已有内容）',
-            onClick: runFullDraft,
-          }, ic('spark', 12), '全文初稿'),
+          renderNextStepBar(),
+          h('div', { class: 'wd-outline-foot-row' },
+            h('button', {
+              class: 'wd-btn wd-btn-sm',
+              disabled: !S.ui.model || !flat.length || !!(S.transient.run && S.transient.run.running),
+              title: '按大纲顺序为空白章节逐节生成初稿（不会覆盖已有内容）',
+              onClick: runFullDraft,
+            }, ic('spark', 12), '全文初稿'),
+            h('span', { class: 'grow' }),
+            h('button', {
+              class: 'wd-iconbtn',
+              title: '更多：引用检查、显示 / 隐藏「下一步」引导',
+              'aria-label': '更多',
+              onClick: e => openMenu(e.currentTarget, [
+                { icon: 'warn', label: issues.total ? `引用检查（${issues.total} 处待处理）` : '引用检查', onClick: checkIssuesDialog },
+                { divider: true },
+                S.ui.nextStepDismissed
+                  ? { icon: 'plus', label: '显示「下一步」引导', onClick: () => { S.ui.nextStepDismissed = false; saveUiPrefs(); refreshRegion('outline') } }
+                  : { icon: 'close', label: '不再提示「下一步」', onClick: () => { S.ui.nextStepDismissed = true; saveUiPrefs(); refreshRegion('outline') } },
+              ], 'right'),
+            }, ic('more', 14)),
+          ),
+          flat.length ? h('div', { class: 'wd-outline-legend' }, '↑↓ 切换 · Enter 写正文 · ⇧Enter 新建同级 · ⌥↑↓ 移动') : null,
         ),
       ]
     }
 
     function renderOutlinePane() {
-      return h('div', { class: 'wd-outline', 'data-region': 'outline' }, buildOutlineRegion())
+      return h('div', { class: 'wd-outline', 'data-region': 'outline', style: { width: clampPaneWidth('left', S.ui.outlineWidth) + 'px' } }, buildOutlineRegion())
     }
 
     function focusSelectedChapter() {

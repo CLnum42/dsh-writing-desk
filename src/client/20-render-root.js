@@ -45,14 +45,14 @@
       lib: () => buildLibraryInner(),
       outline: () => buildOutlineRegion(),
       materials: () => buildMaterialsBody(),
-      center: () => [renderNextStepBar(), renderRunBar(), renderEditorPane(), renderNotePeekDrawer()],
+      center: () => [renderRunBar(), renderEditorPane(), renderNotePeekDrawer()],
       history: () => renderVersionsTab(),
       dock: () => (S.ui.dockNote ? buildDockParts(S.data.notes.find(x => x.id === S.ui.dockNote)) : null),
     }
 
     /** 分区重绘前清掉指向旧节点的缓存（如 AI 预览的流式输出节点、引用选择器）。 */
     const REGION_RESET = {
-      center: () => { els.previewText = null; els.previewCount = null; closeCitePicker() },
+      center: () => { els.previewText = null; els.previewCount = null; closeCitePicker(); closeSelToolbar(); closeAiPopover() },
     }
 
     /**
@@ -87,6 +87,8 @@
         if (v.left) el.scrollLeft = v.left
       }
       if (ownFocus) restoreFocus(focus)
+      // 段落板开合会改变纸面预算：放不下时自动让位（重绘后几何签名不变，不会递归）
+      if (applyWidthBudget()) { render(); return }
     }
 
     /** 依次就地重绘若干分区：只重绘当前存在的分区（宿主不在就跳过），一个都没有才整树 render()。 */
@@ -108,6 +110,8 @@
       if (!rootEl || disposed) return
       closeMenus()
       closeCitePicker()
+      closeSelToolbar()
+      closeAiPopover()
       const focus = captureFocus()
       const scroll = captureScroll()
       els.previewText = null
@@ -124,6 +128,7 @@
                 ? renderWorkspace()
                 : renderHome(),
         )
+        app.dataset.bodyFont = S.ui.bodyFont === 'serif' ? 'serif' : 'sans'
         rootEl.appendChild(app)
       } catch (e) {
         rootEl.innerHTML = ''
@@ -135,7 +140,9 @@
         if (pb) pb.scrollTop = pb.scrollHeight
       }
       restoreFocus(focus)
-      if (S.ui.selectedChapterId && S.transient.sel) updateReviseBtn()
+      // 整树重绘后旧正文节点已不存在：浮动工具条与 AI 浮层都已收起，等下一次真实选区再出现
       // 窄窗口自动收起/恢复面板：开关有变化时再重绘一次（第二次调用 level 不变，不会递归）
       if (applyNarrowLayout()) queueMicrotask(render)
+      // 纸面预算：面板组合把正文挤到最小宽度以下时自动让位（重绘后几何签名不变，不会递归）
+      if (applyWidthBudget()) queueMicrotask(render)
     }

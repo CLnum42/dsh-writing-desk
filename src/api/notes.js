@@ -4,7 +4,13 @@ import { genId } from '../store.js'
 import { HttpError } from '../http.js'
 import { openSse } from '../sse.js'
 import { str, stripOutlineField, notePreviewText } from '../util.js'
-import { importZoteroNotes, looksTruncated } from '../zotero-sync.js'
+import {
+  importZoteroNotes,
+  listZoteroCandidates as collectZoteroCandidates,
+  adoptZoteroNotes as adoptZoteroDrafts,
+  looksTruncated,
+} from '../zotero-sync.js'
+import { validTopicIds, noteTopics } from '../topics.js'
 import { prepareLocalNote, runOpenCommand, zoteroRefUrl } from '../open.js'
 
 const PREVIEW_LEN = 120
@@ -67,7 +73,7 @@ export function createNoteHandlers(shared) {
 
     async updateNote(id, nid, body) {
       return store.withProject(id, async () => {
-        mustProject(id)
+        const project = mustProject(id)
         const notes = store.getNotes(id)
         const note = notes.find(n => n.id === nid)
         if (!note) throw new HttpError(404, '笔记不存在')
@@ -82,10 +88,46 @@ export function createNoteHandlers(shared) {
         note.title = nextTitle
         note.content = nextContent
         if (Array.isArray(body.tags)) note.tags = body.tags.filter(t => typeof t === 'string')
+        // 主题是元数据：只改主题不算「手动编辑过」，也不会顶掉 Zotero 的重新导入。
+        if (Array.isArray(body.topics)) note.topics = validTopicIds(project, body.topics)
         note.updatedAt = new Date().toISOString()
         store.saveNotes(id, notes)
         store.touchProject(id)
         return { note }
+      })
+    },
+
+    /**
+     * 批量打 / 取消主题。body: { noteIds, add?: [topicId], remove?: [topicId] }。
+     * 只动主题，不改 updatedAt（否则「最近更新」排序会被打乱）。
+     */
+    async batchNoteTopics(id, body) {
+      return store.withProject(id, async () => {
+        const project = mustProject(id)
+        const wanted = new Set((Array.isArray(body.noteIds) ? body.noteIds : []).filter(x => typeof x === 'string'))
+        const add = validTopicIds(project, body.add)
+        const remove = new Set((Array.isArray(body.remove) ? body.remove : []).filter(x => typeof x === 'string'))
+        const notes = store.getNotes(id)
+        const touched = []
+        let changed = 0
+        for (const note of notes) {
+          if (!wanted.has(note.id)) continue
+          const cur = new Set(noteTopics(note))
+          const before = [...cur].join('\u0000')
+          for (const t of add) cur.add(t)
+          for (const t of remove) cur.delete(t)
+          const next = [...cur]
+          if (next.join('\u0000') !== before) {
+            note.topics = next
+            changed++
+          }
+          touched.push(note)
+        }
+        if (changed) {
+          store.saveNotes(id, notes)
+          store.touchProject(id)
+        }
+        return { ok: true, changed, notes: touched }
       })
     },
 
@@ -123,6 +165,28 @@ export function createNoteHandlers(shared) {
       sse.send({ type: 'done', added: result.added, updated: result.updated, skipped: result.skipped, cancelled: result.cancelled === true })
       sse.close()
       return undefined
+    },
+
+    /**
+     * 候选池：抓取所选文献条目的批注（不落盘），供「从 Zotero 挑选笔记」面板筛选。
+     * body: { itemKeys?: string[] }（不传 = 项目全部文献）。
+     */
+    async zoteroCandidates(id, body) {
+      const project = mustProject(id)
+      return collectZoteroCandidates(store, zotero, project, body || {})
+    },
+
+    /**
+     * 采纳勾选的候选：body { keys: string[], topics?: string[] }。
+     * 服务端按 key 重新抓取，不信任客户端传来的正文；已在项目里的候选一律跳过。
+     */
+    async adoptZoteroNotes(id, body) {
+      const project = mustProject(id)
+      const keys = (Array.isArray(body && body.keys) ? body.keys : []).filter(k => typeof k === 'string')
+      if (!keys.length) throw new HttpError(400, '没有选择任何批注')
+      const topics = validTopicIds(project, body && body.topics)
+      const result = await adoptZoteroDrafts(store, zotero, project, { keys, topics })
+      return { added: result.added, skipped: result.skipped, ignored: result.ignored }
     },
 
     async openTarget(id, body) {

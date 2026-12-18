@@ -84,7 +84,11 @@
 
     function onWindowResize() {
       clearTimeout(resizeTimer)
-      resizeTimer = setTimeout(() => { if (applyNarrowLayout()) render() }, 150)
+      resizeTimer = setTimeout(() => {
+        if (applyNarrowLayout() || applyWidthBudget()) render()
+        // 宽度变化会改变正文折行：镜像层（引用胶囊 / 段落槽标记）需要重新对齐
+        else if (typeof scheduleMirrorRefresh === 'function') scheduleMirrorRefresh()
+      }, 150)
     }
 
     function mountApp(el) {

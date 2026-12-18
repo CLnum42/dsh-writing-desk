@@ -184,33 +184,39 @@ export function annotationToNote(item, annotation, index) {
   }
 }
 
-export async function importZoteroNotes(store, zotero, project, body, hooks = {}) {
+const isZoteroSource = n => !!(n && n.source && (n.source.kind === 'zotero-annotation' || n.source.kind === 'zotero-note'))
+const sourceKeyOf = draft => `${draft.source.itemKey}::${draft.source.annotationId}`
+
+/**
+ * 抓取一批文献条目的批注并整形成草稿（不落盘）。
+ * 取消粒度是「一条文献」：这条已经抓回来的批注照常处理完，只在下一条开始前检查。
+ * 返回 { drafts, errors, itemTitles, cancelled }；errors 是抓取失败的条目（原来直接吞掉，现在报给调用方）。
+ */
+export async function collectAnnotationDrafts(zotero, project, items, hooks = {}) {
   const z = project.zotero || {}
   // Explicit budget: without it the MCP silently drops / cuts annotations to fit the user's default.
   const maxTokens = 100000
   const onProgress = typeof hooks.onProgress === 'function' ? hooks.onProgress : () => {}
   const isAborted = typeof hooks.isAborted === 'function' ? hooks.isAborted : () => false
-  let items = store.getRefs(project.id)
-  if (Array.isArray(body.itemKeys) && body.itemKeys.length) {
-    const wanted = new Set(body.itemKeys)
-    items = items.filter(r => wanted.has(r.key))
-  }
   const drafts = []
+  const errors = []
+  const itemTitles = {}
   const maxItems = 300
-  const list = items.slice(0, maxItems)
+  const list = (items || []).slice(0, maxItems)
   let cancelled = false
   for (let i = 0; i < list.length; i++) {
     if (isAborted()) { cancelled = true; break }
     const item = list[i]
     onProgress({ done: i, total: list.length, key: item.key, title: item.title || '' })
+    itemTitles[item.key] = item.shortTitle || item.title || item.key
     let annotations = []
     try {
       annotations = await zotero.getAnnotations(item.key, { libraryID: z.libraryID, maxTokens })
-    } catch {
+    } catch (error) {
+      errors.push({ key: item.key, title: item.title || '', message: (error && error.message) || String(error) })
       annotations = []
     }
     let idx = 0
-    // 取消粒度是「一条文献」：这条已经抓回来的批注照常处理完，只在下一条开始前检查
     for (const a of annotations || []) {
       if (!a || a.type === 'image' || a.type === 'ink') continue
       const draft = annotationToNote(item, a, idx++)
@@ -233,26 +239,42 @@ export async function importZoteroNotes(store, zotero, project, body, hooks = {}
       }
       drafts.push(draft)
     }
-    if (cancelled) break
   }
   if (!cancelled) onProgress({ done: list.length, total: list.length, key: '', title: '' })
-  // Re-read the live notes under the project lock so notes created/edited during the slow MCP fetch survive.
-  return store.withProject(project.id, async () => {
-    const notes = store.getNotes(project.id)
+  return { drafts, errors, itemTitles, cancelled }
+}
+
+/**
+ * 把草稿合并进项目笔记。读 → 改 → 写整个过程在 withProject 锁内完成，
+ * 抓取期间用户新建 / 改过的笔记不会被覆盖。
+ *
+ * opts.pick(draft)          返回 false 的草稿直接跳过（计入 ignored）
+ * opts.updateExisting       默认 true：已存在的笔记按内容刷新；false：一律跳过（采纳流程）
+ * opts.topics               打在「新增笔记」上的主题 id（已有笔记不动它的主题）
+ *
+ * 返回 { notes, added, updated, skipped, ignored }：skipped = 命中已有笔记但没更新的条数。
+ */
+export function writeDrafts(store, projectId, drafts, opts = {}) {
+  const pick = typeof opts.pick === 'function' ? opts.pick : () => true
+  const updateExisting = opts.updateExisting !== false
+  const topics = (Array.isArray(opts.topics) ? opts.topics : []).filter(t => typeof t === 'string')
+  return store.withProject(projectId, async () => {
+    const notes = store.getNotes(projectId)
     const bySource = new Map()
     notes.forEach(n => {
-      if (n.source && (n.source.kind === 'zotero-annotation' || n.source.kind === 'zotero-note')) {
-        bySource.set(`${n.source.itemKey}::${n.source.annotationId}`, n)
-      }
+      if (isZoteroSource(n)) bySource.set(`${n.source.itemKey}::${n.source.annotationId}`, n)
     })
     const now = () => new Date().toISOString()
     let added = 0
     let updated = 0
     let skipped = 0
-    for (const draft of drafts) {
-      const sourceKey = `${draft.source.itemKey}::${draft.source.annotationId}`
+    let ignored = 0
+    for (const draft of drafts || []) {
+      if (!draft || !draft.source || !pick(draft)) { ignored++; continue }
+      const sourceKey = sourceKeyOf(draft)
       const existing = bySource.get(sourceKey)
       if (existing) {
+        if (!updateExisting) { skipped++; continue }
         // Manual edits win: never overwrite a note the user changed in the writing desk.
         if (existing.edited) { skipped++; continue }
         const sourceChanged = existing.source?.attachmentKey !== draft.source.attachmentKey || existing.source?.annotationType !== draft.source.annotationType
@@ -273,14 +295,99 @@ export async function importZoteroNotes(store, zotero, project, body, hooks = {}
           createdAt: now(),
           updatedAt: now(),
         }
+        if (topics.length) note.topics = [...topics]
         notes.push(note)
         bySource.set(sourceKey, note)
         added++
       }
     }
-    store.saveNotes(project.id, notes)
-    store.touchProject(project.id)
-    return { notes, added, updated, skipped, cancelled, processed: cancelled ? drafts.length : undefined }
+    store.saveNotes(projectId, notes)
+    store.touchProject(projectId)
+    return { notes, added, updated, skipped, ignored }
   })
 }
+
+/** 全量导入（原有行为）：所选条目抓多少进多少。 */
+export async function importZoteroNotes(store, zotero, project, body, hooks = {}) {
+  let items = store.getRefs(project.id)
+  if (Array.isArray(body.itemKeys) && body.itemKeys.length) {
+    const wanted = new Set(body.itemKeys)
+    items = items.filter(r => wanted.has(r.key))
+  }
+  const { drafts, errors, cancelled } = await collectAnnotationDrafts(zotero, project, items, hooks)
+  const result = await writeDrafts(store, project.id, drafts)
+  return { ...result, cancelled, errors, processed: cancelled ? drafts.length : undefined }
+}
+
+/**
+ * 候选池：抓取所选条目的批注、整形成草稿，并标出哪些已经在项目里。不落盘。
+ * 返回 { candidates, items, fetchedAt }；candidates[].key 形如 `${itemKey}::${annotationId}`。
+ */
+export async function listZoteroCandidates(store, zotero, project, body = {}) {
+  let items = store.getRefs(project.id)
+  if (Array.isArray(body.itemKeys) && body.itemKeys.length) {
+    const wanted = new Set(body.itemKeys.filter(k => typeof k === 'string'))
+    items = items.filter(r => wanted.has(r.key))
+  }
+  const { drafts, errors, itemTitles } = await collectAnnotationDrafts(zotero, project, items)
+  const bySource = new Map()
+  for (const n of store.getNotes(project.id)) {
+    if (isZoteroSource(n)) bySource.set(`${n.source.itemKey}::${n.source.annotationId}`, n.id)
+  }
+  const countByItem = new Map()
+  const candidates = drafts.map(d => {
+    const key = sourceKeyOf(d)
+    countByItem.set(d.source.itemKey, (countByItem.get(d.source.itemKey) || 0) + 1)
+    return {
+      key,
+      itemKey: d.source.itemKey,
+      itemTitle: itemTitles[d.source.itemKey] || '',
+      annotationId: d.source.annotationId,
+      annotationType: d.source.annotationType || (d.kind === 'zotero-note' ? 'note' : 'highlight'),
+      kind: d.kind,
+      color: d.source.color || '',
+      page: d.source.page ?? null,
+      title: d.title,
+      content: d.content,
+      truncated: d.truncated === true,
+      tags: d.tags || [],
+      noteId: bySource.get(key) || null,
+    }
+  })
+  const errorByKey = new Map(errors.map(e => [e.key, e.message]))
+  return {
+    candidates,
+    items: items.map(r => ({
+      key: r.key,
+      title: r.title || r.key,
+      count: countByItem.get(r.key) || 0,
+      error: errorByKey.get(r.key) || '',
+    })),
+    fetchedAt: new Date().toISOString(),
+  }
+}
+
+/**
+ * 采纳：只把勾选的候选写进项目笔记，可同时打主题。
+ * 服务端按 key 重新抓取（不信任客户端传来的正文）；已在项目里的候选一律跳过。
+ * 返回 { added, skipped, ignored, notes }；ignored = 勾选了但 Zotero 里已经找不到的条数。
+ */
+export async function adoptZoteroNotes(store, zotero, project, body = {}) {
+  const wanted = new Set((Array.isArray(body.keys) ? body.keys : []).filter(k => typeof k === 'string'))
+  if (!wanted.size) return { added: 0, skipped: 0, ignored: 0, notes: store.getNotes(project.id) }
+  const itemKeys = new Set()
+  for (const k of wanted) {
+    const idx = k.indexOf('::')
+    if (idx > 0) itemKeys.add(k.slice(0, idx))
+  }
+  const items = store.getRefs(project.id).filter(r => itemKeys.has(r.key))
+  const { drafts } = await collectAnnotationDrafts(zotero, project, items)
+  const picked = drafts.filter(d => wanted.has(sourceKeyOf(d)))
+  const result = await writeDrafts(store, project.id, picked, {
+    updateExisting: false,
+    topics: Array.isArray(body.topics) ? body.topics : [],
+  })
+  return { added: result.added, skipped: result.skipped, ignored: wanted.size - picked.length, notes: result.notes }
+}
+
 

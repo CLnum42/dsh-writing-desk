@@ -1,7 +1,9 @@
 import { genId } from '../store.js'
+import { HttpError } from '../http.js'
 import { str } from '../util.js'
 import { listModelChoices } from '../llm.js'
 import { flattenCollections, findCollection, syncRefs } from '../zotero-sync.js'
+import { sanitizeTopicList, stripUnknownTopics } from '../topics.js'
 
 const ROOT_COLLECTION_NAME = '写作项目'
 
@@ -119,6 +121,14 @@ export function createMetaHandlers(shared) {
         if (body.model === null) project.model = null
         else if (body.model && body.model.provider && body.model.model) {
           project.model = { provider: String(body.model.provider), model: String(body.model.model) }
+        }
+        // 主题清单整体替换：已有 id 原样保留，被移除的 id 从所有笔记上剥离（不删笔记）。
+        if (Array.isArray(body.topics)) {
+          const next = sanitizeTopicList(body.topics)
+          project.topics = next
+          const valid = new Set(next.map(t => t.id))
+          const notes = store.getNotes(id)
+          if (stripUnknownTopics(notes, valid)) store.saveNotes(id, notes)
         }
         store.saveProject(project)
         return { project, stats: projectStats(project) }

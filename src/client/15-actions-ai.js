@@ -33,6 +33,7 @@
         if (!ok) return null
       }
       const prev = opts.regenerate ? snapshotPrev(S.transient.preview) : null
+      S.transient.previewMin = false
       S.transient.preview = { kind: 'generate', mode, chapterId, chapterTitle: hit.node.title, text: '', streaming: true, error: null, issues: [], wordCount: 0, instruction: opts.instruction || '', prev, showPrev: false, final: null }
       S.transient.abort = new AbortController()
       refreshRegions(['center'])
@@ -85,7 +86,7 @@
       }
     }
 
-    /** mode: 'revise'（按「AI 指示」修改选段）| 'polish'（默认润色指令，不需要指示） */
+    /** mode: 'revise'（按修改要求改写选段）| 'polish'（默认润色指令，不需要要求）。opts.instruction 优先，其次才是上次在 ✦ AI 浮层里填的要求。 */
     async function reviseSelection(mode = 'revise', opts = {}) {
       if (!S.data.project || !requireModel()) return
       if (S.transient.preview && S.transient.preview.streaming) { toast('请等待当前生成完成', 'warn'); return }
@@ -94,16 +95,16 @@
         toast('请先在草稿中选中要修改的文字', 'warn')
         return
       }
-      const instruction = mode === 'polish' ? '' : String(S.transient.aiInstruction || '').trim()
+      const instruction = mode === 'polish' ? '' : String(opts.instruction !== undefined ? opts.instruction : (S.transient.aiInstruction || '')).trim()
       if (mode !== 'polish' && !instruction) {
-        toast('请在「AI 指示」里填写修改要求，或直接点「润色选中」', 'warn')
-        const inp = document.querySelector('.wd-ai-instruction')
-        if (inp) inp.focus()
+        // 没有修改要求：就地弹出输入框（工具条内），不再提示去填一个可能根本不存在的「AI 指示」框
+        openRevisePrompt(sel)
         return
       }
       const hit = findChapter(S.data.outline, sel.chapterId)
       if (!hit) return
       const prev = opts.regenerate ? snapshotPrev(S.transient.preview) : null
+      S.transient.previewMin = false
       S.transient.preview = {
         kind: 'revise', mode, chapterId: sel.chapterId, chapterTitle: hit.node.title,
         streaming: true, error: null, text: '',
@@ -158,7 +159,7 @@
         startGenerate(p.chapterId, { mode: p.mode, instruction: p.instruction, regenerate: true })
       } else {
         const sel = { chapterId: p.chapterId, start: p.start, end: p.end, text: p.selection, draft: p.draftAtRequest }
-        reviseSelection(p.mode === 'polish' ? 'polish' : 'revise', { regenerate: true, sel })
+        reviseSelection(p.mode === 'polish' ? 'polish' : 'revise', { regenerate: true, sel, instruction: p.instruction })
       }
     }
 

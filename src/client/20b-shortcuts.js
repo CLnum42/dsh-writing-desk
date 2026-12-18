@@ -52,6 +52,19 @@
         startGenerate(S.ui.selectedChapterId, { mode: 'draft', instruction: S.transient.aiInstruction || '' })
         return
       }
+      // ⌘B / ⇧⌘B：展开 / 收起大纲栏、材料栏
+      if (mod && !e.altKey && key === 'b') {
+        e.preventDefault()
+        togglePane(e.shiftKey ? 'right' : 'left')
+        return
+      }
+      // ⌘⇧P / ⌘⇧R：润色 / 修订选中的文字（没有修改要求时，修订会就地弹出输入框）
+      if (mod && !e.altKey && e.shiftKey && (key === 'p' || key === 'r')) {
+        e.preventDefault()
+        if (S.ui.mode !== 'write') { toast('请先切到写作模式', 'warn'); return }
+        reviseSelection(key === 'p' ? 'polish' : 'revise')
+        return
+      }
       // ⌘1 / ⌘2：写作模式 / 资料库（改造方案 §4.9）。宿主如果占用了这两个键（例如切换会话），这里收不到事件。
       const digit = e.code === 'Digit1' || key === '1' ? 1 : e.code === 'Digit2' || key === '2' ? 2 : 0
       if (mod && !e.altKey && !e.shiftKey && digit) {
@@ -96,12 +109,16 @@
       ['⌘J', '为本章生成初稿'],
       ['⌘1 / ⌘2', '写作模式 / 资料库'],
       ['⇧⌘K', '在光标处插入 [[ 并选择文献'],
+      ['⌘B / ⇧⌘B', '展开 / 收起大纲栏、材料栏'],
       ['⌘\\', '专注模式'],
       ['⌥↑ / ⌥↓', '上一章 / 下一章'],
-      ['大纲行 Enter', '新建同级章节'],
+      ['⇧⌘P / ⇧⌘R', '润色 / 修订选中的正文'],
+      ['大纲行 Enter', '进入正文（⇧Enter 新建同级）'],
       ['大纲行 ⌥↑ / ⌥↓', '章节上移 / 下移'],
       ['大纲行 ↑ / ↓', '切换章节'],
+      ['大纲行 Space / ⌘⌫', '折叠 / 删除章节'],
       ['正文 [[', '搜索并插入文献引用'],
+      ['段落槽标记', '点击：设为新卡 / 并入已有卡 / 解除对应'],
       ['速读抽屉', 'Esc 关闭；↑ ↓ ← → 翻上一条 / 下一条'],
     ]
 
@@ -110,7 +127,7 @@
         title: '快捷键',
         width: 460,
         content: h('div', { class: 'wd-shortcut-list' },
-          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '快捷键只在焦点位于写作台内、且没有打开弹窗时生效。⌘K 被宿主「搜索会话」占用，插入文献请用 ⇧⌘K；⌘1 / ⌘2 如果被宿主占用（切换会话）不会生效，可改用顶栏的「写作 / 资料库」按钮。'),
+          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '快捷键只在焦点位于写作台内、且没有打开弹窗时生效。⌘K 被宿主「搜索会话」占用，插入文献请用 ⇧⌘K；⌘1 / ⌘2 如果被宿主占用（切换会话）不会生效，可改用顶栏的「写作 / 资料库」按钮。⌘B / ⇧⌘B 与 ⇧⌘P / ⇧⌘R 同理：被宿主拦截时改用界面上的按钮（大纲 / 材料栏的折叠按钮、选中文字后的浮动工具条）。'),
           SHORTCUT_HELP.map(([k, label]) => h('div', { class: 'wd-shortcut-row' }, h('kbd', null, k), h('span', null, label)))),
         footer: [h('button', { class: 'wd-btn wd-btn-primary', onClick: () => closeModal() }, '知道了')],
       })

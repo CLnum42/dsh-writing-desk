@@ -41,7 +41,9 @@
         refFilter: '',
         noteKindFilter: 'all',    // 资料库·笔记：all | zotero-note | zotero-annotation | local | unused
         noteSort: 'updated',      // 资料库·笔记：updated | title | page
-        noteGroup: true,          // 资料库·笔记：按来源文献分组
+        noteGroupBy: 'source',     // 资料库·笔记分组：none | source（按来源文献）| topic（按主题）| color（按颜色）
+        noteColorFilter: '',       // 资料库·笔记：只看某个颜色（hex）或 'none'（无颜色）；'' = 全部
+        noteTopicFilter: '',       // 资料库·笔记：只看某个主题（topicId）或 'none'（未归类）；'' = 全部
         noteCollapsed: {},        // 资料库·笔记：分组折叠状态
         fileSort: 'name',         // 资料库·资料：name | size | updated
         refSort: 'year',          // 资料库·文献：year | yearAsc | title
@@ -49,7 +51,10 @@
         libDetail: null,          // 资料库右栏正在阅读/编辑的条目：{ kind: 'note'|'file'|'ref', id }
         helperOpen: false,        // 写作模式「写作设定 / AI 辅助」折叠区：默认收起，按项目记住
         dockNote: null,           // 停靠在右栏的笔记 id（边读边写）；null 时右栏显示「本章材料」
-        rightWidth: 360,          // 右栏停靠阅读时的宽度（px，可拖动分隔条调整，按项目记住）
+        rightWidth: 320,          // 右栏宽度（px，材料面板与停靠阅读共用，可拖动分隔条调整，按项目记住）
+        outlineWidth: 260,        // 大纲栏宽度（px，可拖动分隔条调整，按项目记住）
+        refsShowAll: false,       // 材料区「可引文献」是否已展开全部（默认只列前 10 条）
+        bodyFont: 'sans',         // 正文字体偏好：'sans'（黑体，默认）| 'serif'（宋体）
       },
       transient: {
         ready: false,
@@ -57,18 +62,23 @@
         healthPending: false,
         loadingProject: false,
         matPreview: null,         // { kind: 'note' | 'file' | 'ref', id }
+        matQuery: '',             // 材料区搜索框内容（搜索即添加：筛选 + 从资料库直接关联）
         peek: null,               // 写作模式速读抽屉：{ kind: 'note', id, list: [noteId] }（只读查阅，不改稿）
-        sbPaneOpen: false,        // 当前章节段落板实际展开状态（空章节展开规划、有正文收起；切章时重算）
+        sbPaneOpen: false,        // 当前章节段落板是否显示（默认显示；手动收起只钉住本章）
+        sbForm: '',               // 段落板形态：'' 自动（有正文→段落轨，无正文→卡片列）｜'cards'｜'rail'；手动切换只钉住本章
         sbPinnedChapterId: null,  // 用户在本章手动开关过段落板：本章保持手动状态，切章后恢复自动
         sbBarOpen: true,          // 窄窗口段落条是否展开
         sbCardId: null,           // 正文视图里当前选中的段落卡 id（显示要点与依据详情）
         caret: null,              // { chapterId, start, end } 上次记录的光标位置
         picker: null,             // 输入 [[ 时的引用选择器状态
+        notePicker: null,         // 「从 Zotero 挑选笔记」面板：{ candidates, items, sel, colors, type, q, hideImported, topics, focusKey, loading, error }
         aiInstruction: '',        // 生成 / 续写 / 修订共用的内联指令
         noteSel: new Set(),       // 资料库·笔记：多选
         fileSel: new Set(),       // 资料库·资料：多选
         dragChapterId: null,      // 大纲拖拽中的章节 id
         preview: null,            // AI 结果预览
+        previewH: 0.38,           // 预览底部面板高度（占编辑区比例，0.2–0.6）
+        previewMin: false,        // 预览是否折叠成一行状态条
         sel: null,                // 正文选区
         run: null,                // 全文生成进度
         abort: null,              // 当前 AI 请求的 AbortController

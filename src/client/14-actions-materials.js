@@ -11,21 +11,63 @@
       return '本地笔记'
     }
 
+    /** 拖进正文 / 行内「插入」时写入正文的文本：文献插引用标记，笔记 / 资料插一段待改写的摘录。 */
+    function materialInsertText(kind, it) {
+      if (kind === 'ref') return `[[cite:${it.key}]]`
+      if (kind === 'note') {
+        const body = notePlainText(noteText(it)).slice(0, 200)
+        return `\n> 【摘录 · ${it.title || '笔记'}】\n> ${body || '（空）'}\n\n`
+      }
+      return `\n> 【资料 · ${it.name}】\n> （请在此改写为正文引述）\n\n`
+    }
+
     /** Drag a material into the draft: refs insert a cite marker, notes/files insert an excerpt block to rewrite. */
     function startMaterialDrag(e, kind, it) {
       if (!e.dataTransfer) return
-      let text = ''
-      if (kind === 'ref') {
-        text = `[[cite:${it.key}]]`
-      } else if (kind === 'note') {
-        const body = notePlainText(noteText(it)).slice(0, 200)
-        text = `\n> 【摘录 · ${it.title || '笔记'}】\n> ${body || '（空）'}\n\n`
-      } else {
-        text = `\n> 【资料 · ${it.name}】\n> （请在此改写为正文引述）\n\n`
-      }
+      const text = materialInsertText(kind, it)
       e.dataTransfer.effectAllowed = 'copy'
       e.dataTransfer.setData('text/plain', text)
       try { e.dataTransfer.setData('application/x-wd-material', JSON.stringify({ kind, id: kind === 'ref' ? it.key : it.id })) } catch { /* ignore */ }
+    }
+
+    /** 行内「插入」：在正文光标处插入引用标记 / 摘录块（光标不在正文时追加到本章末尾）。 */
+    function insertMaterial(kind, it) {
+      const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
+      if (!hit) { toast('请先选择一个章节', 'warn'); return }
+      if (kind === 'ref') { insertCitation(it.key); return }
+      const chapter = hit.node
+      const ta = document.querySelector('.wd-draft')
+      const cur = String(chapter.draft || '')
+      const focused = ta && document.activeElement === ta
+      const pos = focused ? ta.selectionStart : (S.transient.caret && S.transient.caret.chapterId === chapter.id ? S.transient.caret.start : cur.length)
+      const text = materialInsertText(kind, it)
+      chapter.draft = cur.slice(0, pos) + text + cur.slice(pos)
+      scheduleSave()
+      refreshChapterView()
+      const ta2 = document.querySelector('.wd-draft')
+      const caret = pos + text.length
+      if (ta2) {
+        ta2.focus()
+        ta2.setSelectionRange(caret, caret)
+        S.transient.caret = { chapterId: chapter.id, start: caret, end: caret }
+      }
+      toast(kind === 'note' ? '已插入摘录块（改写后即可作为正文引述）' : '已插入资料占位（请改写为正文引述）')
+    }
+
+    /** 搜索即添加：把资料库里的笔记 / 资料（或已限定范围内的文献）挂到本章，不经过弹窗。 */
+    function linkMaterial(kind, id) {
+      const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
+      if (!hit) return
+      const node = hit.node
+      if (kind === 'ref') {
+        if (!(node.refKeys || []).includes(id)) node.refKeys = [...(node.refKeys || []), id]
+      } else {
+        const key = kind === 'note' ? 'noteIds' : 'fileIds'
+        if (!(node[key] || []).includes(id)) node[key] = [...(node[key] || []), id]
+      }
+      scheduleSave()
+      refreshRegion('materials')
+      toast(kind === 'note' ? '已关联到本章' : kind === 'file' ? '已关联到本章' : '已加入本章可引文献')
     }
 
     function openLinksModal(kind) {

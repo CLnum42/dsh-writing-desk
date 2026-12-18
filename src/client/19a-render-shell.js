@@ -3,9 +3,9 @@
     /* —— per-project UI prefs (localStorage only, never written into project data) —— */
     function uiPrefsKey(id) { return `writing-desk:ui:${id}` }
 
-    /* 用户显式的面板开关。窄窗口的自动收起只改 S.ui.leftOpen / S.ui.rightOpen，不改这里，
+    /* 用户显式的面板开关与面板宽度。窄窗口 / 纸面预算的自动收起只改 S.ui.leftOpen / S.ui.rightOpen，不改这里，
        所以切标签页、关引导条等任何 saveUiPrefs() 都不会把「自动收起」写进偏好。 */
-    let panePrefs = { left: true, right: true }
+    let panePrefs = { left: true, right: true, outlineWidth: 260, rightWidth: 320 }
 
     function saveUiPrefs() {
       if (!S.data.project) return
@@ -15,7 +15,9 @@
           nextStepDismissed: S.ui.nextStepDismissed === true,
           helperOpen: S.ui.helperOpen === true,
           dockNote: S.ui.dockNote || null,
-          rightWidth: S.ui.rightWidth || 360,
+          rightWidth: S.ui.rightWidth,
+          outlineWidth: S.ui.outlineWidth,
+          bodyFont: S.ui.bodyFont === 'serif' ? 'serif' : 'sans',
         }))
       } catch { /* ignore */ }
     }
@@ -23,12 +25,15 @@
     function loadUiPrefs() {
       S.ui.mode = 'write'
       S.ui.libTab = 'notes'
-      panePrefs = { left: true, right: true }
+      panePrefs = { left: true, right: true, outlineWidth: PANE_LIMITS.left.def, rightWidth: PANE_LIMITS.right.def }
       S.ui.focusMode = false
       S.ui.nextStepDismissed = false
       S.ui.helperOpen = false
       S.ui.dockNote = null
-      S.ui.rightWidth = 360
+      S.ui.rightWidth = PANE_LIMITS.right.def
+      S.ui.outlineWidth = PANE_LIMITS.left.def
+      S.ui.refsShowAll = false
+      S.ui.bodyFont = 'sans'
       if (S.data.project) {
         try {
           const p = JSON.parse(localStorage.getItem(uiPrefsKey(S.data.project.id)) || 'null')
@@ -41,14 +46,19 @@
             if (p.nextStepDismissed === true) S.ui.nextStepDismissed = true
             if (p.helperOpen === true) S.ui.helperOpen = true
             if (typeof p.dockNote === 'string' && p.dockNote) S.ui.dockNote = p.dockNote
-            if (typeof p.rightWidth === 'number' && isFinite(p.rightWidth)) S.ui.rightWidth = Math.round(Math.min(720, Math.max(260, p.rightWidth)))
+            if (typeof p.rightWidth === 'number' && isFinite(p.rightWidth)) S.ui.rightWidth = clampPaneWidth('right', p.rightWidth)
+            if (typeof p.outlineWidth === 'number' && isFinite(p.outlineWidth)) S.ui.outlineWidth = clampPaneWidth('left', p.outlineWidth)
+            if (p.bodyFont === 'serif' || p.bodyFont === 'sans') S.ui.bodyFont = p.bodyFont
           }
         } catch { /* ignore */ }
       }
+      panePrefs.outlineWidth = S.ui.outlineWidth
+      panePrefs.rightWidth = S.ui.rightWidth
       S.ui.leftOpen = panePrefs.left
       S.ui.rightOpen = panePrefs.right
-      // 换了项目 / 重新读了偏好：让窄窗口布局按当前宽度重新判定一次（即使宽度档位没变）
+      // 换了项目 / 重新读了偏好：让窄窗口布局与纸面预算按当前宽度重新判定一次（即使宽度档位没变）
       invalidateNarrowLayout()
+      resetPaneBudget()
     }
 
     function setMode(mode) {
@@ -64,13 +74,14 @@
     function togglePane(which) {
       if (which === 'focus') {
         S.ui.focusMode = !S.ui.focusMode
-        if (!S.ui.focusMode) { S.ui.leftOpen = true; S.ui.rightOpen = true; panePrefs = { left: true, right: true } }
+        if (!S.ui.focusMode) { S.ui.leftOpen = true; S.ui.rightOpen = true; panePrefs.left = true; panePrefs.right = true }
       } else if (S.ui.focusMode) {
         // Clicking a rail while focused leaves focus mode and opens just that pane.
         S.ui.focusMode = false
         S.ui.leftOpen = which === 'left'
         S.ui.rightOpen = which === 'right'
-        panePrefs = { left: S.ui.leftOpen, right: S.ui.rightOpen }
+        panePrefs.left = S.ui.leftOpen
+        panePrefs.right = S.ui.rightOpen
       } else if (which === 'left') {
         S.ui.leftOpen = !S.ui.leftOpen
         panePrefs.left = S.ui.leftOpen
@@ -78,6 +89,8 @@
         S.ui.rightOpen = !S.ui.rightOpen
         panePrefs.right = S.ui.rightOpen
       }
+      // 手动开关之后，纸面预算不再自动恢复 / 收起这一栏（同一宽度下尊重用户的选择）
+      if (which === 'left' || which === 'right') notePaneToggled(which)
       saveUiPrefs()
       render()
     }
@@ -205,15 +218,20 @@
         : null
 
       const exportBtn = S.data.project
-        ? h('button', { class: 'wd-btn wd-btn-sm', title: '导出', onClick: e => openMenu(e.currentTarget, [
+        ? h('button', { class: 'wd-btn wd-btn-sm', title: '导出（范围 / 预览 / 格式）', 'aria-haspopup': 'menu', onClick: e => openMenu(e.currentTarget, [
             { label: '导出…（范围 / 预览）', icon: 'download', onClick: () => openExportModal({ scope: 'all' }) },
-            { divider: true },
-            { label: '导出整书 Markdown', icon: 'download', onClick: () => exportProject('md') },
-            { label: '导出整书 Word 文档', icon: 'download', onClick: () => exportProject('docx') },
-            { divider: true },
             { label: '导出当前章节…', icon: 'download', disabled: !S.ui.selectedChapterId, hint: S.ui.selectedChapterId ? '' : '先选章节', onClick: () => openExportModal({ scope: 'current' }) },
             { label: '导出所选章节…', icon: 'download', onClick: () => openExportModal({ scope: 'selected' }) },
-          ]) }, ic('download', 14), '导出 ▾')
+          ]) }, ic('download', 14), '导出', ic('down', 11))
+        : null
+
+      const focusBtn = S.data.project
+        ? h('button', {
+            class: 'wd-iconbtn' + (S.ui.focusMode ? ' on' : ''), type: 'button',
+            title: S.ui.focusMode ? '退出专注模式（⌘\\）' : '专注模式：收起两侧面板（⌘\\）',
+            'aria-label': '专注模式', 'aria-pressed': String(!!S.ui.focusMode),
+            onClick: () => togglePane('focus'),
+          }, ic('focus', 15))
         : null
 
       const moreItems = []
@@ -224,9 +242,12 @@
         moreItems.push({ label: '引用样式：GB/T 7714', checked: (S.data.project.citationStyle || 'gb7714') === 'gb7714', onClick: () => setCitationStyle('gb7714') })
         moreItems.push({ label: '引用样式：APA 7', checked: S.data.project.citationStyle === 'apa', onClick: () => setCitationStyle('apa') })
         moreItems.push({ divider: true })
+        moreItems.push({ label: '正文字体：黑体', icon: 'pen', checked: S.ui.bodyFont !== 'serif', onClick: () => setBodyFont('sans') })
+        moreItems.push({ label: '正文字体：宋体', icon: 'pen', checked: S.ui.bodyFont === 'serif', onClick: () => setBodyFont('serif') })
+        moreItems.push({ divider: true })
       }
       moreItems.push({ label: '回收站', icon: 'trash', onClick: openTrashModal })
-      const moreBtn = h('button', { class: 'wd-btn wd-btn-sm', title: '更多', onClick: e => openMenu(e.currentTarget, moreItems) }, ic('settings', 14), '更多 ▾')
+      const moreBtn = h('button', { class: 'wd-iconbtn', type: 'button', title: '更多（项目设置 / 快捷键 / 引用样式 / 正文字体 / 回收站）', 'aria-label': '更多', 'aria-haspopup': 'menu', onClick: e => openMenu(e.currentTarget, moreItems) }, ic('more', 15))
 
       return h('header', { class: 'wd-topbar' },
         h('div', { class: 'wd-brand' }, h('span', { class: 'wd-brand-ic', html: ICONS.pen }), h('span', null, '写作台')),
@@ -236,8 +257,20 @@
         modeSwitch,
         historyBtn,
         exportBtn,
+        focusBtn,
         moreBtn,
       )
+    }
+
+    /** 正文字体偏好：黑体（默认）/ 宋体；只影响纸面与镜像层，按项目记住。 */
+    function setBodyFont(font) {
+      const next = font === 'serif' ? 'serif' : 'sans'
+      if (S.ui.bodyFont === next) return
+      S.ui.bodyFont = next
+      saveUiPrefs()
+      const app = rootEl && rootEl.querySelector('.wd-app')
+      if (app) app.dataset.bodyFont = next
+      toast(next === 'serif' ? '正文字体：宋体' : '正文字体：黑体')
     }
 
     function renderRail(side) {
@@ -263,18 +296,19 @@
       return { label: '导出', hint: '所有章节都有内容了', btn: '导出 Markdown', run: () => exportProject('md') }
     }
 
+    /** 「下一步」引导：渲染成大纲面板底部的一行按钮（整行可点），不再占用正文上方的高度。 */
     function renderNextStepBar() {
       if (S.ui.nextStepDismissed) return null
       const step = nextStep()
       if (!step) return null
-      return h('div', { class: 'wd-nextstep' },
+      return h('button', {
+        class: 'wd-nextstep',
+        title: (step.hint ? step.hint + '。' : '') + `点击：${step.btn}`,
+        onClick: () => step.run(),
+      },
         h('span', { class: 'lbl' }, '下一步'),
         h('span', { class: 't' }, step.label),
-        h('span', { class: 'wd-faint' }, step.hint),
-        h('span', { class: 'grow' }),
-        step.alt ? h('button', { class: 'wd-btn wd-btn-sm', onClick: () => step.altRun() }, step.alt) : null,
-        h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', onClick: () => step.run() }, step.btn),
-        h('button', { class: 'wd-iconbtn', title: '不再提示（可在大纲面板底部重新打开）', onClick: () => { S.ui.nextStepDismissed = true; saveUiPrefs(); refreshRegions(['center', 'outline']) } }, ic('close', 12)),
+        h('span', { class: 'go' }, ic('right', 12)),
       )
     }
 
@@ -298,9 +332,9 @@
       const showLeft = S.ui.leftOpen && !S.ui.focusMode
       const showRight = S.ui.rightOpen && !S.ui.focusMode
       return h('div', { class: 'wd-ws' + (S.ui.focusMode ? ' focus' : '') },
-        showLeft ? renderOutlinePane() : renderRail('left'),
-        h('div', { class: 'wd-center', 'data-region': 'center' }, renderNextStepBar(), renderRunBar(), renderEditorPane(), renderNotePeekDrawer()),
-        showRight ? (S.ui.dockNote ? [renderDockSplitter(), renderDockPane()] : renderMaterialsPane()) : renderRail('right'),
+        showLeft ? [renderOutlinePane(), renderPaneSplitter('left')] : renderRail('left'),
+        h('div', { class: 'wd-center', 'data-region': 'center' }, renderRunBar(), renderEditorPane(), renderNotePeekDrawer()),
+        showRight ? [renderPaneSplitter('right'), S.ui.dockNote ? renderDockPane() : renderMaterialsPane()] : renderRail('right'),
         renderHistoryDrawer(),
       )
     }

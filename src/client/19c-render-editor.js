@@ -15,8 +15,13 @@
       const iss = document.querySelector('.wd-draft-issues')
       if (iss) {
         const s = clientIssues()
-        iss.textContent = s.total ? `⚠ ${s.total} 处引用需检查` : '✓ 引用均在文献池内'
-        iss.className = 'wd-draft-issues ' + (s.total ? 'wd-issue-link' : 'wd-faint')
+        iss.textContent = s.total ? `⚠ ${s.total} 处引用需检查` : ''
+        iss.style.display = s.total ? '' : 'none'
+      }
+      const bar = document.querySelector('.wd-draft-progress > i')
+      if (bar) {
+        const t = Number(hit.node.targetWords) || 0
+        bar.style.width = t ? `${Math.min(100, Math.round(words / t * 100))}%` : '0%'
       }
       const flat = flatten(S.data.outline)
       const total = flat.reduce((sum, x) => sum + countWords(x.node.draft), 0)
@@ -25,12 +30,12 @@
       if (totEl) totEl.textContent = `${total}${totalT ? ' / ' + totalT : ''} 字`
       const row = document.querySelector('.wd-node-row.active')
       if (row) {
-        const st = chapterStatus(hit.node)
-        const badge = row.querySelector('.wd-node-status')
-        if (badge) { badge.className = 'wd-badge wd-node-status ' + st.cls; badge.textContent = st.label }
+        setStatusDot(row.querySelector('.wd-node-dot'), hit.node)
         const rw = row.querySelector('.wd-node-words')
         if (rw) rw.textContent = words ? `${words}字` : (hit.node.targetWords ? `/ ${hit.node.targetWords}` : '')
       }
+      // 正文内容变了（键入 / 插入引用 / 应用预览）：镜像层跟着重建
+      scheduleMirrorRefresh()
     }
 
     function renderPreview() {
@@ -41,6 +46,22 @@
       const headText = p.streaming ? `${label}中：${p.chapterTitle}` : p.error ? `${label}出错：${p.chapterTitle}` : p.aborted ? `${label}已停止` : `${label}预览：${p.chapterTitle}`
       const showingPrev = !!(p.showPrev && p.prev)
       const shownText = showingPrev ? p.prev.text : p.text
+      // 折叠态：一行状态条（点一下展开），不占正文高度
+      if (S.transient.previewMin) {
+        return h('div', { class: 'wd-preview wd-preview-min' },
+          h('button', {
+            class: 'wd-preview-minbar', type: 'button', title: '展开预览', 'aria-label': '展开预览',
+            onClick: () => { S.transient.previewMin = false; refreshRegions(['center']) },
+          },
+            ic('spark', 13),
+            h('span', { class: 't' }, `${label}${p.streaming ? '中' : ''} · ${p.chapterTitle}`),
+            h('span', { class: 'grow' }),
+            h('span', { class: 'wd-faint' }, `${countWords(shownText)} 字`),
+            h('span', { class: 'wd-faint' }, '展开'),
+            ic('up', 12),
+          ),
+        )
+      }
       const head = h('div', { class: 'wd-preview-head' },
         ic('spark', 14),
         h('span', { class: p.streaming ? 'wd-dots' : null }, headText + (showingPrev ? '（上次结果）' : '')),
@@ -52,11 +73,12 @@
         p.prev && !p.streaming
           ? h('button', { class: 'wd-btn wd-btn-sm' + (showingPrev ? ' wd-btn-primary' : ''), title: '在「本次结果」和「上次结果」之间切换', onClick: () => { p.showPrev = !p.showPrev; refreshRegions(['center']) } }, showingPrev ? '看本次结果' : '看上次结果')
           : null,
+        h('button', { class: 'wd-iconbtn', title: '折叠成一行状态条', 'aria-label': '折叠预览', onClick: () => { S.transient.previewMin = true; refreshRegions(['center']) } }, ic('down', 13)),
         h('button', { class: 'wd-iconbtn', title: '放弃预览', onClick: () => { if (p.streaming) stopGeneration(); S.transient.preview = null; refreshRegions(['center']) } }, ic('close', 13)),
       )
       const body = h('div', { class: 'wd-preview-body wd-scroll', 'data-scroll-key': 'preview' })
       if (p.aborted && !p.text && !showingPrev) {
-        body.appendChild(h('div', { class: 'wd-faint', style: { padding: '6px 2px' } }, '已停止，本次没有产生结果。可以调整「AI 指示」后重试。'))
+        body.appendChild(h('div', { class: 'wd-faint', style: { padding: '6px 2px' } }, '已停止，本次没有产生结果。可以在 ✦ AI 里调整要求后重试。'))
       } else if (!isGen && !p.streaming && !p.error) {
         body.appendChild(h('div', { class: 'wd-preview-diff' },
           h('div', null,
@@ -82,12 +104,18 @@
       const hadContent = !!(hit && String(hit.node.draft || '').trim())
       const canApply = !p.streaming && !p.error && !!shownText
       const primaryHow = isGen ? (hadContent ? 'append' : 'replace') : 'replace'
-      const applyBtn = (how, text, title) => h('button', {
-        class: 'wd-btn wd-btn-sm' + (how === primaryHow ? ' wd-btn-primary' : ''),
-        disabled: !canApply,
-        title,
-        onClick: () => applyPreview(how),
-      }, text)
+      const APPLY_LABEL = {
+        replace: isGen ? '替换本章' : '替换选段',
+        append: '追加到末尾',
+        insert: '插入到光标',
+        newChapter: '另存为新章节',
+      }
+      const APPLY_TITLE = {
+        replace: isGen ? '用这段内容替换本章现有草稿（会先保存历史版本）' : '用修改后的文字替换原选段（会先保存历史版本）',
+        append: '接在本章正文末尾',
+        insert: '插到正文光标所在位置',
+        newChapter: '不动本章，新建一个章节保存这段结果',
+      }
       const footText = showingPrev ? '当前显示的是上次结果。'
         : p.error ? '生成失败，可调整后「重新生成」。'
           : p.aborted ? (shownText ? '已停止：保留的是停止前生成的部分，可直接应用或「重新生成」。' : '已停止，本次没有产生结果。')
@@ -96,16 +124,58 @@
                 ? `⚠ ${p.issues.length} 处引用问题：${p.issues.slice(0, 2).map(i => i.key).join(', ')}${p.issues.length > 2 ? '…' : ''}`
                 : p.streaming ? '生成中…' : hadContent ? '本章已有内容：默认「追加到末尾」，不会覆盖。' : '预览内容尚未写入草稿。')
               : (p.streaming ? '正在修订…' : '确认后才会修改草稿中的选段。')
+      // 动作条收敛：一个主按钮（最常用）+「其他应用方式」菜单
+      const moreBtn = h('button', {
+        class: 'wd-btn wd-btn-sm', type: 'button', disabled: !canApply,
+        title: '其他应用方式', 'aria-haspopup': 'menu',
+        onClick: e => openMenu(e.currentTarget, ['replace', 'append', 'insert', 'newChapter']
+          .filter(how => how !== primaryHow)
+          .map(how => ({ label: APPLY_LABEL[how], hint: how === 'replace' ? '会先保存历史版本' : '', onClick: () => applyPreview(how) }))),
+      }, '其他应用方式', ic('down', 11))
       const foot = h('div', { class: 'wd-preview-foot' },
         h('span', { class: p.error || (isGen && p.issues && p.issues.length) ? 'wd-err-text' : 'wd-faint' }, footText),
         h('span', { class: 'grow' }),
         h('button', { class: 'wd-btn wd-btn-sm', disabled: p.streaming, onClick: () => { S.transient.preview = null; refreshRegions(['center']) } }, '放弃'),
-        applyBtn('newChapter', '另存为新章节', '不动本章，新建一个章节保存这段结果'),
-        applyBtn('insert', '插入到光标', '插到正文光标所在位置'),
-        applyBtn('append', '追加到末尾', '接在本章正文末尾'),
-        applyBtn('replace', isGen ? '替换本章' : '替换选段', isGen ? '用这段内容替换本章现有草稿（会先保存历史版本）' : '用修改后的文字替换原选段（会先保存历史版本）'),
+        moreBtn,
+        h('button', {
+          class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', disabled: !canApply,
+          title: APPLY_TITLE[primaryHow], onClick: () => applyPreview(primaryHow),
+        }, APPLY_LABEL[primaryHow]),
       )
-      return h('div', { class: 'wd-preview' }, head, body, foot)
+      return h('div', { class: 'wd-preview wd-preview-sheet', style: { height: `${Math.round(Math.max(0.2, Math.min(0.6, S.transient.previewH || 0.38)) * 100)}%` } },
+        h('div', {
+          class: 'wd-preview-grip', role: 'separator', 'aria-orientation': 'horizontal', 'aria-label': '拖动调整预览高度',
+          title: '拖动调整预览高度（双击恢复默认）',
+          onPointerdown: e => startPreviewResize(e),
+          onDblclick: () => { S.transient.previewH = 0.38; refreshRegions(['center']) },
+        }),
+        head, body, foot,
+      )
+    }
+
+    /** 预览底部面板：拖上沿改高度（20%–60%），双击恢复默认 38%。 */
+    function startPreviewResize(e) {
+      if (!e || (e.button !== undefined && e.button !== 0)) return
+      e.preventDefault()
+      const sheet = e.currentTarget && e.currentTarget.closest ? e.currentTarget.closest('.wd-preview') : null
+      const host = rootEl && rootEl.querySelector('.wd-editor-main')
+      if (!sheet || !host) return
+      const rect = host.getBoundingClientRect()
+      const onMove = ev => {
+        const hgt = Math.max(0.2, Math.min(0.6, (rect.bottom - ev.clientY) / Math.max(1, rect.height)))
+        S.transient.previewH = hgt
+        sheet.style.height = `${Math.round(hgt * 100)}%`
+      }
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove)
+        window.removeEventListener('pointerup', onUp)
+        window.removeEventListener('pointercancel', onUp)
+        document.body.classList.remove('wd-row-resizing')
+      }
+      document.body.classList.add('wd-row-resizing')
+      window.addEventListener('pointermove', onMove)
+      window.addEventListener('pointerup', onUp)
+      window.addEventListener('pointercancel', onUp)
     }
 
     /** No chapter selected: guide the first step (empty outline) or list the chapters to pick from. */
@@ -138,10 +208,9 @@
           h('div', { class: 'wd-chapter-cards' },
             h('div', { class: 'wd-faint', style: { marginBottom: '4px' } }, '选择一个章节开始写作：'),
             flat.map(x => {
-              const st = chapterStatus(x.node)
               return h('button', { class: 'wd-chapter-card', onClick: () => { S.ui.selectedChapterId = x.node.id; S.transient.sel = null; refreshChapterView(); setTimeout(focusSelectedChapter, 20) } },
+                statusDot(x.node),
                 h('span', { class: 't' }, x.node.title || '未命名章节'),
-                h('span', { class: 'wd-badge ' + st.cls }, st.label),
                 h('span', { class: 'wd-faint' }, `${countWords(x.node.draft)} 字`),
               )
             }),
@@ -249,9 +318,6 @@
         refreshDraftMeta()
       })
 
-      const aiInput = h('input', { class: 'wd-input wd-ai-instruction', value: S.transient.aiInstruction || '', placeholder: 'AI 指示（可选）：生成/续写时的补充要求；「修订选中」时作为修改要求', 'aria-label': 'AI 指示', 'data-focus-key': 'ai-instruction' })
-      aiInput.addEventListener('input', () => { S.transient.aiInstruction = aiInput.value })
-
       const openHelperAtReq = () => {
         S.ui.helperOpen = true
         saveUiPrefs()
@@ -282,6 +348,7 @@
         updateReviseBtn()
         trackCaret()
         updateCitePicker(draft)
+        scheduleAutoBind(chapter)
         if (emptyHint && emptyHint.parentNode) emptyHint.remove()
       })
       const onSel = () => {
@@ -299,23 +366,19 @@
       draft.addEventListener('keydown', e => { if (citePickerKey(e, draft)) return })
       draft.addEventListener('blur', blurCitePicker)
       draft.addEventListener('focus', () => setTimeout(autoGrow, 0))
+      draft.addEventListener('scroll', () => {
+        const m = rootEl && rootEl.querySelector('.wd-paper-mirror')
+        if (m) m.scrollTop = draft.scrollTop
+      })
 
-      const busy = !!(S.transient.preview && S.transient.preview.streaming) || !!(S.transient.run && S.transient.run.running)
-      // AI 按钮不再用主色：写作台默认是作者自己写，AI 是展开「写作设定」后才出现的辅助工具。
-      const genBtn = h('button', { class: 'wd-btn wd-btn-sm', disabled: !S.ui.model || busy, title: '按写作要求与关联材料生成本节初稿', onClick: () => startGenerate(chapter.id, { mode: 'draft', instruction: S.transient.aiInstruction }) }, ic('spark', 13), '生成初稿')
-      const contBtn = h('button', { class: 'wd-btn wd-btn-sm', disabled: !S.ui.model || busy || !String(chapter.draft || '').trim(), title: '以正文结尾为上下文继续往下写', onClick: () => startGenerate(chapter.id, { mode: 'continue', instruction: S.transient.aiInstruction }) }, ic('plus', 13), '续写')
-      const reviseBtn = h('button', { class: 'wd-btn wd-btn-sm wd-revise-btn', style: { display: 'none' }, dataset: { label: '修订选中' }, title: '选中草稿中的文字后点击，按「AI 指示」修改选段', onClick: () => reviseSelection('revise') }, ic('pen', 13), h('span', { class: 'wd-btn-label' }, '修订选中'))
-      const polishBtn = h('button', { class: 'wd-btn wd-btn-sm wd-revise-btn', style: { display: 'none' }, dataset: { label: '润色选中' }, title: '选中草稿中的文字后点击，只做润色（不需要填写指示）', onClick: () => reviseSelection('polish') }, ic('spark', 13), h('span', { class: 'wd-btn-label' }, '润色选中'))
+      const aiBtn = h('button', {
+        class: 'wd-btn wd-btn-sm wd-ai-btn', type: 'button',
+        title: 'AI 辅助：选择模型、补充要求，生成初稿或续写',
+        onClick: e => toggleAiPopover(e.currentTarget, chapter),
+      }, ic('spark', 13), 'AI')
 
-      const sbCards = storyboardOf(chapter)
-      const sbDoneN = sbCards.filter(c => c.done).length
       const sbOpen = S.transient.sbPaneOpen === true
-      const sbToggle = h('button', {
-        class: 'wd-btn wd-btn-sm' + (sbOpen ? ' wd-btn-primary' : ''),
-        type: 'button', 'aria-pressed': String(sbOpen),
-        title: sbOpen ? '收起段落板（左栏：主旨 / 内容 / 材料）' : '展开段落板：先定段（主旨 / 内容 / 材料），再写正文',
-        onClick: () => setSbPaneOpen(!sbOpen),
-      }, ic('note', 12), '段落板' + (sbCards.length ? ` ${sbDoneN}/${sbCards.length}` : ''))
+      const sbToggle = renderSbToggle(chapter)
 
       const helperToggle = h('button', {
         class: 'wd-btn wd-btn-sm' + (helperOpen ? ' wd-btn-primary' : ''),
@@ -331,29 +394,28 @@
               h('div', { class: 'wd-helper-title' }, '本节设定', h('span', { class: 'wd-faint' }, '给自己看：这一节写什么、论证什么、写多长')),
               h('div', { class: 'wd-reqrow' }, reqArea, h('div', { class: 'wd-target' }, '目标', targetInput, '字')),
             ),
-            h('div', { class: 'wd-helper-group' },
-              h('div', { class: 'wd-helper-title' }, 'AI 辅助', h('span', { class: 'wd-faint' }, '需要时才用；模型用于生成与修订')),
-              h('div', { class: 'wd-ai-bar' }, genBtn, contBtn, buildModelSelect(), aiInput),
-            ),
           )
         : null
 
       const words = countWords(chapter.draft)
       const iss = clientIssues()
+      const target = Number(chapter.targetWords) || 0
+      // 页脚：字数 / 目标字数 + 4px 进度条；引用检查只在有问题时出现（通过时不常驻绿色 ✓，少一点噪音）
       const foot = h('div', { class: 'wd-editor-foot' },
-        h('span', { class: 'wd-draft-words' }, chapter.targetWords ? `${words} / ${chapter.targetWords} 字` : `${words} 字`),
+        h('span', { class: 'wd-draft-words' }, target ? `${words} / ${target} 字` : `${words} 字`),
+        target ? h('span', { class: 'wd-draft-progress', title: `目标 ${target} 字，已完成 ${Math.min(100, Math.round(words / target * 100))}%` }, h('i', { style: { width: `${Math.min(100, Math.round(words / target * 100))}%` } })) : null,
         h('span', { class: 'grow' }),
-        h('span', { class: iss.total ? 'wd-draft-issues wd-issue-link' : 'wd-draft-issues wd-faint', title: '点击查看引用检查', onClick: () => { if (clientIssues().total) checkIssuesDialog() } }, iss.total ? `⚠ ${iss.total} 处引用需检查` : '✓ 引用均在文献池内'),
+        h('span', { class: 'wd-draft-issues wd-issue-link', title: '点击查看引用检查', style: { display: iss.total ? '' : 'none' }, onClick: () => { if (clientIssues().total) checkIssuesDialog() } }, iss.total ? `⚠ ${iss.total} 处引用需检查` : ''),
       )
 
       const editor = h('div', { class: 'wd-editor' },
         h('div', { class: 'wd-chapter-head' },
           titleInput,
           h('div', { class: 'wd-chapter-actions' },
+            aiBtn,
             sbToggle,
             helperToggle,
             h('button', { class: 'wd-btn wd-btn-sm' + (chapter.done ? ' wd-btn-primary' : ''), title: chapter.done ? '已定稿：点击取消定稿标记' : '标记本节为定稿', onClick: () => toggleChapterDone(chapter.id) }, chapter.done ? ic('check', 12) : null, chapter.done ? '已定稿' : '标记定稿'),
-            h('button', { class: 'wd-btn wd-btn-sm', title: S.ui.focusMode ? '退出专注模式' : '专注模式（收起两侧面板）', onClick: () => togglePane('focus') }, S.ui.focusMode ? '退出专注' : '专注'),
           ),
         ),
         pathEl,
@@ -361,18 +423,16 @@
         h('div', { class: 'wd-editor-split' },
           sbOpen ? renderStoryboardPane(chapter) : null,
           h('div', { class: 'wd-editor-main' },
-            renderPreview(),
             sbOpen ? renderStoryboardBar(chapter) : null,
             emptyHint,
             h('div', { class: 'wd-draft-wrap' },
-              h('div', { class: 'wd-draft-tools' },
-                reviseBtn,
-                polishBtn,
-                h('span', { class: 'grow' }),
-                h('span', { class: 'wd-faint', style: { fontSize: '11.5px' } }, '草稿编辑区（Markdown）'),
-              ),
+              // 镜像层（引用胶囊 / 段落槽标记 / 段落高亮）与正文逐字对齐，垫在 textarea 下面；见 19l-paper-mirror.js
+              h('div', { class: 'wd-paper-mirror' }),
+              // 选中文字后的「润色 / 修订 / 引用」由浮动工具条承担（见 19j-selection-toolbar.js），正文上方不再留工具行
               draft,
             ),
+            // AI 预览改为底部面板（可拖高、可折叠成一行状态条），不再从上方挤压正文
+            renderPreview(),
           ),
         ),
         foot,
@@ -381,6 +441,7 @@
         autoGrow(reqArea)
         if (rootEl) rootEl.querySelectorAll('.wd-sb-claiminput, .wd-sb-contentinput').forEach(autoGrow)
         updateReviseBtn()
+        refreshPaperMirror()
       }, 0)
       return editor
     }
@@ -388,16 +449,6 @@
     function autoGrow(ta) {
       ta.style.height = 'auto'
       ta.style.height = Math.min(120, Math.max(34, ta.scrollHeight + 2)) + 'px'
-    }
-
-    function updateReviseBtn() {
-      const ok = !!(S.transient.sel && S.transient.sel.chapterId === S.ui.selectedChapterId) && !(S.transient.preview && S.transient.preview.streaming) && !(S.transient.run && S.transient.run.running)
-      for (const btn of document.querySelectorAll('.wd-revise-btn')) {
-        btn.disabled = !ok
-        btn.style.display = ok ? '' : 'none'
-        const lbl = btn.querySelector('.wd-btn-label')
-        if (lbl) lbl.textContent = `${btn.dataset.label || '修订选中'}${ok ? `（${S.transient.sel.text.length} 字）` : ''}`
-      }
     }
 
     async function checkIssuesDialog() {

@@ -76,6 +76,37 @@
       return { key: 'draft', label: '草稿', cls: 'wd-badge-warn' }
     }
 
+    /** 状态点的悬停说明：把「颜色 + 状态名 + 判定依据」一次说清。 */
+    const STATUS_TIP = {
+      done: '已手动标记为定稿',
+      near: '已达到目标字数的 80% 以上',
+      draft: '已有草稿，尚未接近目标字数',
+      empty: '还没有正文',
+    }
+
+    function statusTip(st) {
+      return st.label + '：' + (STATUS_TIP[st.key] || '')
+    }
+
+    /** 章节状态点（8px 圆点）：空白 = 空心灰环、草稿 = 灰蓝、接近目标 = 蓝、定稿 = 绿。 */
+    function statusDot(node, extraClass = '') {
+      const st = chapterStatus(node)
+      return h('span', {
+        class: 'wd-dot wd-dot-' + st.key + (extraClass ? ' ' + extraClass : ''),
+        title: statusTip(st),
+        'aria-label': st.label,
+      })
+    }
+
+    /** 就地把一个已有的状态点元素刷成 node 的当前状态（用于局部重绘，不重建整行）。 */
+    function setStatusDot(el, node) {
+      if (!el) return
+      const st = chapterStatus(node)
+      el.className = 'wd-dot wd-dot-' + st.key + (el.classList.contains('wd-node-dot') ? ' wd-node-dot' : '')
+      el.title = statusTip(st)
+      el.setAttribute('aria-label', st.label)
+    }
+
     function splitCiteKeys(raw) {
       return String(raw || '').split(/[,，;；\s]+/).map(s => s.trim()).filter(Boolean)
     }

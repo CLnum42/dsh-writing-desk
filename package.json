@@ -7,7 +7,7 @@
   "main": "./index.js",
   "scripts": {
     "build:client": "node scripts/build-client.mjs",
-    "test": "node scripts/build-client.mjs && node --check client.js && node scripts/client-state-test.mjs && node scripts/client-save-queue-test.mjs && node scripts/client-outline-test.mjs && node scripts/client-phase4-test.mjs && WRITING_DESK_DISABLE_OPEN=1 node scripts/host-test.mjs"
+    "test": "node scripts/build-client.mjs && node --check client.js && node scripts/client-state-test.mjs && node scripts/client-save-queue-test.mjs && node scripts/client-outline-test.mjs && node scripts/client-phase4-test.mjs && node scripts/zotero-adopt-test.mjs && WRITING_DESK_DISABLE_OPEN=1 node scripts/host-test.mjs"
   },
   "exports": {
     ".": "./index.js",

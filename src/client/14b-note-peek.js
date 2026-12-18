@@ -303,45 +303,10 @@
     function renderDockPane() {
       const note = S.data.notes.find(x => x.id === S.ui.dockNote)
       if (!note) { S.ui.dockNote = null; return renderMaterialsPane() }
-      const w = Math.round(Number(S.ui.rightWidth) || 360)
+      const w = clampPaneWidth('right', S.ui.rightWidth)
       return h('aside', { class: 'wd-peek-dock', 'aria-label': '停靠在右栏阅读的笔记', style: { width: w + 'px' } },
         h('div', { class: 'wd-dock-inner', 'data-region': 'dock' }, buildDockParts(note)),
       )
     }
 
-    /** 编辑区与右栏停靠阅读之间的可拖拽分隔条（双击恢复 360px）。 */
-    function renderDockSplitter() {
-      return h('div', {
-        class: 'wd-split', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': '拖动调整右栏宽度',
-        title: '拖动调整右栏宽度；双击恢复默认 360px',
-        onPointerdown: e => startDockResize(e),
-        onDblclick: () => { S.ui.rightWidth = 360; saveUiPrefs(); refreshChapterView() },
-      })
-    }
-
-    function startDockResize(e) {
-      if (e.button !== undefined && e.button !== 0) return
-      e.preventDefault()
-      const ws = rootEl && rootEl.querySelector('.wd-ws')
-      const aside = rootEl && rootEl.querySelector('.wd-peek-dock')
-      if (!ws || !aside) return
-      const rect = ws.getBoundingClientRect()
-      try { e.currentTarget.setPointerCapture && e.currentTarget.setPointerCapture(e.pointerId) } catch { /* ignore */ }
-      const onMove = ev => {
-        const max = Math.max(260, Math.min(720, rect.width * 0.55))
-        const w = Math.round(Math.max(260, Math.min(max, rect.right - ev.clientX)))
-        S.ui.rightWidth = w
-        aside.style.width = w + 'px'
-      }
-      const onUp = () => {
-        window.removeEventListener('pointermove', onMove)
-        window.removeEventListener('pointerup', onUp)
-        window.removeEventListener('pointercancel', onUp)
-        document.body.classList.remove('wd-col-resizing')
-        saveUiPrefs()
-      }
-      document.body.classList.add('wd-col-resizing')
-      window.addEventListener('pointermove', onMove)
-      window.addEventListener('pointerup', onUp)
-      window.addEventListener('pointercancel', onUp)
-    }
+    /* 右栏（材料面板 / 停靠阅读）的分隔条与拖拽逻辑见 19i-pane-resize.js：renderPaneSplitter('right') */
