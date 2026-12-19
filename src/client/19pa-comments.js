@@ -5,7 +5,7 @@
      * - marker 是章节内编号（1..），与正文 [^n] 一一对应；按正文出现顺序自动重排。
      * - body 是注释内容；quote 是创建时摘录的上下文，标记丢失时仍能看出它原本注哪一句。
      * - exportable 默认 true：以后导出脚注 / 尾注时只输出这些；取消勾选 = 只给作者自己看的备忘。
-     * - 标记从正文丢失时 marker 归 0，卡片进入「孤立」状态，可删除或重新插回正文。
+     * - 正文标记被删除时，对应注释从 comments 中一并清理，右栏不再保留失去锚点的孤注。
      * - comments 不放进 structureKey（避免整树 PUT 500k 大纲），由保存队列按章单独 PUT /comments。
      */
 
@@ -17,6 +17,57 @@
       if (!chapter) return []
       if (!Array.isArray(chapter.comments)) chapter.comments = []
       return chapter.comments
+    }
+
+    /** 仅本次会话的短时撤销缓存：正文里刚删除的注释，若编辑器的撤销立即恢复标记，可接回原注释。 */
+    const removedCommentUndoCache = new Map()
+    function clearRemovedCommentCache() { removedCommentUndoCache.clear() }
+    function rememberRemovedComment(chapter, comment) {
+      if (!chapter || !comment || !comment.id) return
+      const key = chapter.id + ':' + comment.id
+      let copy
+      try { copy = JSON.parse(JSON.stringify(comment)) } catch { copy = { ...comment } }
+      copy.marker = Number(copy.marker) || 0
+      if (removedCommentUndoCache.size >= 200) {
+        const first = removedCommentUndoCache.keys().next().value
+        if (first !== undefined) removedCommentUndoCache.delete(first)
+      }
+      removedCommentUndoCache.set(key, { chapterId: chapter.id, marker: copy.marker, comment: copy, at: Date.now() })
+    }
+
+    /** 编辑器撤销把某个已删注释的正文标记恢复回来时，按 cid（或旧节点的同号标记）接回原注释。 */
+    function restoreUndoneCommentsFromDoc(chapter) {
+      if (!chapter || !chapter.doc || !removedCommentUndoCache.size) return []
+      const refs = []
+      const walk = nodes => {
+        if (!Array.isArray(nodes)) return
+        for (const n of nodes) {
+          if (!n || typeof n !== 'object') continue
+          if (n.type === 'comment_ref') {
+            refs.push({ marker: Math.max(1, Math.round(Number(n.attrs && n.attrs.marker) || 1)), cid: String((n.attrs && n.attrs.cid) || '') })
+          } else if (Array.isArray(n.content)) walk(n.content)
+        }
+      }
+      walk(chapter.doc.content)
+      const restored = []
+      const usedRef = new Set()
+      const now = Date.now()
+      for (const [key, rec] of Array.from(removedCommentUndoCache.entries())) {
+        if (rec.chapterId !== chapter.id) continue
+        if (now - rec.at > 60000) { removedCommentUndoCache.delete(key); continue }
+        const list = commentsOf(chapter)
+        if (list.some(c => c.id === rec.comment.id)) { removedCommentUndoCache.delete(key); continue }
+        const idx = refs.findIndex((r, i) => !usedRef.has(i) && ((r.cid && r.cid === rec.comment.id) || (!r.cid && r.marker === rec.marker)))
+        if (idx < 0) continue
+        usedRef.add(idx)
+        const c = JSON.parse(JSON.stringify(rec.comment))
+        c.marker = refs[idx].marker
+        list.push(c)
+        chapter.comments = list
+        removedCommentUndoCache.delete(key)
+        restored.push(c.id)
+      }
+      return restored
     }
 
     /** 扫描正文标记，把注释分成「已锚定（按正文出现顺序）」与「孤立（标记丢失 / 编号失效）」。 */
@@ -43,23 +94,21 @@
       return { list, positions, items, anchored: items.map(x => x.comment), orphans, comments: list }
     }
 
-    /** 按正文出现顺序重排编号；重复或没有对应注释的标记会被清理掉。孤立注释 marker 归 0。 */
-    function renumberChapterComments(chapter) {
-      if (!chapter) return
+    /** 按正文出现顺序重排编号；重复或没有对应注释的标记会被清理，失去正文标记的注释一并删除。 */
+    function renumberChapterComments(chapter, opts = {}) {
+      const result = { changed: false, draftChanged: false, commentsChanged: false, removed: 0 }
+      if (!chapter) return result
       const list = commentsOf(chapter)
-      if (!list.length) return
+      if (!list.length) return result
       const text = String(chapter.draft || '')
       const positions = commentMarkerPositions(text)
-      if (!positions.length) {
-        for (const c of list) c.marker = 0
-        return
-      }
       const byMarker = new Map()
       for (const c of list) {
         const m = Number(c.marker) || 0
         if (m > 0 && !byMarker.has(m)) byMarker.set(m, c)
       }
       const used = new Set()
+      const kept = []
       const parts = []
       let last = 0
       let n = 0
@@ -68,16 +117,49 @@
         if (!c || used.has(c.id)) {
           parts.push(text.slice(last, p.start))
           last = p.end
+          result.draftChanged = true
           continue
         }
         used.add(c.id)
         n++
-        c.marker = n
+        if (Number(c.marker) !== n) {
+          c.marker = n
+          result.commentsChanged = true
+        }
+        if (p.raw !== `[^${n}]`) result.draftChanged = true
         parts.push(text.slice(last, p.start), `[^${n}]`)
         last = p.end
+        kept.push(c)
       }
-      chapter.draft = parts.join('') + text.slice(last)
-      for (const c of list) if (!used.has(c.id)) c.marker = 0
+      if (result.draftChanged) chapter.draft = parts.join('') + text.slice(last)
+      const removed = list.filter(c => !used.has(c.id))
+      if (removed.length) {
+        for (const c of removed) {
+          if (opts.remember !== false) rememberRemovedComment(chapter, c)
+          c.marker = 0
+        }
+        result.removed = removed.length
+        result.commentsChanged = true
+      }
+      if (result.commentsChanged) {
+        if (kept.length) chapter.comments = kept
+        else delete chapter.comments
+      }
+      result.changed = result.draftChanged || result.commentsChanged
+      return result
+    }
+
+    /** 打开项目时清理历史遗留的孤注：正文里已无对应 [^n] 的注释直接移除。 */
+    function pruneOrphanCommentsInOutline() {
+      let dropped = 0
+      let changed = false
+      for (const x of (typeof flatten === 'function' ? flatten(S.data.outline || []) : [])) {
+        if (!x || !x.node) continue
+        const r = renumberChapterComments(x.node, { remember: false })
+        dropped += r.removed
+        if (r.changed) changed = true
+      }
+      return { dropped, changed }
     }
 
     /** 取注释对应的上下文摘录：优先取标记前后的当前正文，其次用创建时保存的 quote。 */
@@ -418,9 +500,21 @@
         danger: true,
       })
       if (!ok) return
+      const markerNum = Number(comment.marker) || 0
       chapter.comments = list.filter(c => c.id !== commentId)
       if (!chapter.comments.length) delete chapter.comments
-      renumberChapterComments(chapter)
+      const richHandle = typeof richChapterEditors !== 'undefined' && richChapterEditors && typeof richChapterEditors.get === 'function'
+        ? richChapterEditors.get(chapter.id)
+        : null
+      let markerRemovedInRich = false
+      if (hasMarker && richHandle && typeof removeRichEditorMarkerByAttrs === 'function') {
+        try {
+          markerRemovedInRich = removeRichEditorMarkerByAttrs(richHandle, 'comment_ref', { marker: markerNum })
+            || removeRichEditorMarkerByAttrs(richHandle, 'comment_ref', { cid: commentId })
+        } catch { markerRemovedInRich = false }
+      }
+      if (markerRemovedInRich && typeof renumberRichChapter === 'function') renumberRichChapter(chapter, richHandle)
+      else renumberChapterComments(chapter)
       if (S.transient.activeCommentId === commentId) S.transient.activeCommentId = null
       scheduleSave()
       commentDraftChangedRefresh(chapter, { draftChanged: hasMarker, activeId: S.transient.activeCommentId })

@@ -283,7 +283,7 @@ const factorySrc = `
     renderBodyWorkspace, renderBodyCenter, renderBodySection, renderBodyRegion, renderBodyChecks,
     bodyMount, bodyUnmount, bodyMountAll, bodyActivate, bodyJumpTo, bodyMarkActive, refreshBodyMeta,
     draftTextareaOf, paperMounted, refreshPaperMirror, buildPaperMirror, clientIssues,
-    createCommentAtCurrentPosition, locateComment, chapterCommentInfo, renumberChapterComments,
+    createCommentAtCurrentPosition, locateComment, chapterCommentInfo, renumberChapterComments, pruneOrphanCommentsInOutline,
     commentMarkerPositions, commentFingerprint, countWords, chapterWords,
     get bodyMountedSet() { return bodyMounted },
     get bodyHeights() { return bodyHeights },
@@ -490,7 +490,7 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
   check('段与段之间有箭头（流程方向）', host.querySelectorAll('.wd-flowseg-arrow').length === 3)
 }
 
-/* ── 9) 注释：正文标记 / 右栏卡片 / 编号重排 / 孤注 / 定位 ── */
+/* ── 9) 注释：正文标记 / 右栏卡片 / 编号重排 / 删除标记同步清理 / 定位 ── */
 {
   // 右栏默认仍是「检查」页签；切到「注释」页签显示空态
   S.ui.bodyRightTab = 'comments'
@@ -564,24 +564,32 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
   fire(cb, 'change', { target: cb })
   check('取消「可导出」写入 exportable=false 并标记为备忘样式', cm2.exportable === false && !!checksEl().querySelector('.wd-comment-card.memo'))
 
-  // 正文里的标记丢失 → 孤立注释
+  // 正文里的标记被删除 → 对应注释同步删除，右栏不再保留「正文标记已移除」孤注
   c1bNode.draft = c1bNode.draft.replace('[^2]', '')
+  const pruneResult = client.renumberChapterComments(c1bNode)
+  check('删除正文注释标记后对应注释自动清理（不再留下孤注）',
+    pruneResult.removed === 1 && c1bNode.comments.length === 1 && c1bNode.comments[0].id === cm2.id && cm2.marker === 1,
+    { removed: pruneResult.removed, comments: c1bNode.comments.map(c => [c.id, c.marker]) })
   client.refreshRegion('body-checks')
-  check('标记丢失的注释显示为孤注（? 徽标 + 提示 + 插回正文）',
-    textOf(checksEl()).includes('1 条标记已丢失')
-      && !!checksEl().querySelector('.wd-comment-card.orphan')
-      && textOf(checksEl().querySelector('.wd-comment-card.orphan .wd-comment-badge')) === '?'
-      && textOf(checksEl().querySelector('.wd-comment-card.orphan')).includes('插回正文'))
-  check('孤注保留原摘录和正文内容', textOf(checksEl().querySelector('.wd-comment-card.orphan')).includes('这里引用了'))
+  check('右栏不再出现「正文标记已移除」孤注卡片',
+    checksEl().querySelectorAll('.wd-comment-card').length === 1
+      && !checksEl().querySelector('.wd-comment-card.orphan'))
+  const commentsPaneText = textOf(checksEl())
+  check('右栏卡片总数与正文标记一致，无孤注残留',
+    commentsPaneText.includes('1 条注释') && !commentsPaneText.includes('标记已丢失') && !commentsPaneText.includes('正文标记已移除') && !commentsPaneText.includes('插回正文'),
+    commentsPaneText.slice(0, 120))
 
-  // 重新按正文顺序整理：只剩 cm2 的标记，编号回到 1；cm1 保持孤立 marker=0
-  client.renumberChapterComments(c1bNode)
-  check('renumber 后唯一锚定注释编号为 1，孤立注释 marker 归 0', cm2.marker === 1 && cm1.marker === 0, [cm2.marker, cm1.marker])
+  // 打开项目时清理历史遗留的 marker=0 孤注
+  const legacyChapter = S.data.outline[0].children[0]
+  legacyChapter.comments = [{ id: 'old_orphan', marker: 0, body: '旧孤注', quote: '旧摘录', exportable: true }]
+  legacyChapter.draft = '研究背景'
+  const legacyPrune = client.pruneOrphanCommentsInOutline()
+  check('打开项目会清理历史遗留的孤注', legacyPrune.dropped === 1 && !legacyChapter.comments, legacyPrune)
 
   // 定位：从另一节跳到这一节的注释（本节在正文流中已挂载）
-  client.locateComment('c1b', cm1.id)
+  client.locateComment('c1b', cm2.id)
   check('locateComment 切到对应章节与注释页签并高亮卡片',
-    S.ui.selectedChapterId === 'c1b' && S.transient.bodyFocusId === 'c1b' && S.ui.bodyRightTab === 'comments' && S.transient.activeCommentId === cm1.id)
+    S.ui.selectedChapterId === 'c1b' && S.transient.bodyFocusId === 'c1b' && S.ui.bodyRightTab === 'comments' && S.transient.activeCommentId === cm2.id)
 
   // 注释变化计入提交指纹
   check('commentFingerprint 对无注释返回空串、内容变化返回不同指纹',

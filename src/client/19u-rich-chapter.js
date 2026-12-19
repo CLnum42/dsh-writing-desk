@@ -262,7 +262,7 @@ function materializePastedComment(chapter, cid, payload, oldMarker) {
   return target.marker
 }
 
-/** 文档变更后的结构对账：注释标记去重/重编号/孤立化，引用范围与右栏已引用分组刷新。 */
+/** 文档变更后的结构对账：注释标记去重/重编号，删除正文标记后同步清理对应注释，并刷新引用范围与右栏。 */
 function syncRichChapterDerived(chapter, handle, entry) {
   if (!chapter || !handle || !handle.view || !entry || richDocStructureSyncing) return
   richDocStructureSyncing = true
@@ -271,25 +271,34 @@ function syncRichChapterDerived(chapter, handle, entry) {
     const draftNow = () => String(chapter.draft || '')
     const markerSig = richDraftCommentMarkerSig(draftNow())
     if (markerSig !== entry.lastCommentSig) {
+      if (typeof restoreUndoneCommentsFromDoc === 'function') {
+        try {
+          const restored = restoreUndoneCommentsFromDoc(chapter)
+          if (restored && restored.length) commentsChanged = true
+        } catch { /* ignore */ }
+      }
       const plan = typeof planRichCommentSync === 'function' ? planRichCommentSync(commentsOf(chapter), chapter.doc) : null
       if (plan && plan.hasChanges) {
         const list = commentsOf(chapter)
         const now = new Date().toISOString()
         const dropIds = new Set()
-        for (const id of plan.unlinkIds || []) {
+        for (const id of [...(plan.unlinkIds || []), ...(plan.orphanIds || [])]) {
           const c = list.find(x => x.id === id)
           if (!c) continue
-          if (c._pastedNew) { dropIds.add(id); commentsChanged = true; continue }
-          c._lastMarker = Number(c.marker) || c._lastMarker || 0
-          c.marker = 0
+          dropIds.add(id)
+          if (typeof rememberRemovedComment === 'function') rememberRemovedComment(chapter, c)
           c.updatedAt = now
           commentsChanged = true
         }
         for (const u of plan.updates || []) {
           const c = list.find(x => x.id === u.commentId)
-          if (c) { c.marker = u.to; delete c._lastMarker; c.updatedAt = now; commentsChanged = true }
+          if (c && !dropIds.has(c.id)) { c.marker = u.to; delete c._lastMarker; c.updatedAt = now; commentsChanged = true }
         }
-        if (dropIds.size) chapter.comments = list.filter(c => !dropIds.has(c.id))
+        if (dropIds.size) {
+          const kept = list.filter(c => !dropIds.has(c.id))
+          if (kept.length) chapter.comments = kept
+          else delete chapter.comments
+        }
         const nodes = []
         handle.view.state.doc.descendants((node, pos) => {
           if (node.type && node.type.name === 'comment_ref') nodes.push({ node, pos })

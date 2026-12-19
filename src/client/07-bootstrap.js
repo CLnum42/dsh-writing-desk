@@ -124,7 +124,12 @@
         S.data.outline = outline.chapters || []
         clearWordCountCache()
         S.data.outlineRevision = typeof outline.revision === 'number' ? outline.revision : (typeof S.data.project.outlineRevision === 'number' ? S.data.project.outlineRevision : 0)
+        if (typeof clearRemovedCommentCache === 'function') { try { clearRemovedCommentCache() } catch { /* ignore */ } }
         markOutlineSynced()
+        let prunedOrphans = 0
+        if (typeof pruneOrphanCommentsInOutline === 'function') {
+          try { prunedOrphans = pruneOrphanCommentsInOutline().dropped || 0 } catch { /* ignore */ }
+        }
         S.ui.view = 'project'
         S.transient.loadingProject = false
         S.ui.collapsed = {}
@@ -169,6 +174,7 @@
         S.transient.dragChapterId = null
         loadUiPrefs()
         render()
+        if (prunedOrphans > 0 && typeof scheduleSave === 'function') { try { scheduleSave() } catch { /* ignore */ } }
         if (typeof recoverEmergencyBackups === 'function') { try { await recoverEmergencyBackups(S.data.project.id) } catch { /* ignore */ } }
       } catch (e) {
         S.transient.loadingProject = false

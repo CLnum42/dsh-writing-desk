@@ -318,11 +318,14 @@ export function planRichCommentSync(comments, doc) {
     kept.push({ c, nodeIndex: idx, from: Number(c.marker) || 0, to })
     if (ref.marker !== to || ref.cid !== c.id) nodeUpdates.push({ nodeIndex: idx, marker: to, cid: c.id })
   })
-  const unlinkIds = list.filter(c => c && !used.has(c.id) && (Number(c.marker) || 0) !== 0).map(c => c.id)
+  const unlinked = list.filter(c => c && !used.has(c.id))
+  const unlinkIds = unlinked.filter(c => (Number(c.marker) || 0) !== 0).map(c => c.id)
+  const orphanIds = unlinked.filter(c => (Number(c.marker) || 0) === 0).map(c => c.id)
+  const keptIds = kept.map(x => x.c.id)
   const updates = kept.filter(x => x.from !== x.to).map(x => ({ commentId: x.c.id, nodeIndex: x.nodeIndex, from: x.from, to: x.to }))
   return {
-    count: refs.length, removeNodeIndexes, unlinkIds, updates, nodeUpdates,
-    hasChanges: removeNodeIndexes.length > 0 || unlinkIds.length > 0 || updates.length > 0 || nodeUpdates.length > 0,
+    count: refs.length, removeNodeIndexes, unlinkIds, orphanIds, keptIds, updates, nodeUpdates,
+    hasChanges: removeNodeIndexes.length > 0 || unlinkIds.length > 0 || orphanIds.length > 0 || updates.length > 0 || nodeUpdates.length > 0,
   }
 }
 

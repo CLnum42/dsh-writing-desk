@@ -184,7 +184,9 @@ check('循环结构不抛异常（深度保护）', survived)
   // 删除第一条注释后撤销：重排 + 稳定 id 能还原两条注释而不误删标记
   const cs = [{ id: 'c1', marker: 1 }, { id: 'c2', marker: 2 }]
   const del = planRichCommentSync(cs, pd([cmt(2)]))
-  check('删除注释标记后孤立原注释并重排剩余标记', del.unlinkIds.join(',') === 'c1' && del.updates.length === 1 && del.updates[0].to === 1 && del.nodeUpdates[0].cid === 'c2', JSON.stringify(del))
+  check('删除注释标记后报告待清理原注释并重排剩余标记', del.unlinkIds.join(',') === 'c1' && del.keptIds.join(',') === 'c2' && del.updates.length === 1 && del.updates[0].to === 1 && del.nodeUpdates[0].cid === 'c2', JSON.stringify(del))
+  const staleOrphan = planRichCommentSync([{ id: 'c1', marker: 0 }, { id: 'c2', marker: 2 }], pd([cmt(2)]))
+  check('历史遗留的无标记孤注也会进入清理计划', staleOrphan.orphanIds.join(',') === 'c1' && staleOrphan.unlinkIds.length === 0 && staleOrphan.keptIds.join(',') === 'c2' && staleOrphan.hasChanges === true, JSON.stringify(staleOrphan))
   cs[0]._lastMarker = 1; cs[0].marker = 0; cs[1].marker = 1
   const undoDoc = pd([cmt(1), { type: 'comment_ref', attrs: { marker: 2, cid: 'c2' } }])
   const undo = planRichCommentSync(cs, undoDoc)

@@ -302,8 +302,20 @@
       }
       ta.addEventListener('input', () => {
         chapter.draft = ta.value
+        let commentSync = null
+        if (typeof renumberChapterComments === 'function') {
+          commentSync = renumberChapterComments(chapter)
+          if (chapter.draft !== ta.value) {
+            const caret = ta.selectionEnd
+            ta.value = chapter.draft
+            try { ta.selectionStart = ta.selectionEnd = Math.min(caret, ta.value.length) } catch { /* ignore */ }
+          }
+        }
         scheduleSave()
         refreshDraftMeta()
+        if (commentSync && (commentSync.removed || commentSync.commentsChanged || commentSync.draftChanged)) {
+          try { if (typeof commentDraftChangedRefresh === 'function') commentDraftChangedRefresh(chapter, { draftChanged: true, activeId: S.transient.activeCommentId }) } catch { /* ignore */ }
+        }
         scheduleMirrorRefresh(chapter.id)
         track()
         updateCitePicker(ta)
