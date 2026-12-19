@@ -73,6 +73,22 @@ export function stripOutlineField(chapters, field, targetId) {
       if (!node || typeof node !== 'object') return node
       const next = { ...node }
       if (Array.isArray(next[field]) && next[field].includes(targetId)) {
+        if (field === 'noteIds' && next.noteGaps && typeof next.noteGaps === 'object' && !Array.isArray(next.noteGaps) && Object.prototype.hasOwnProperty.call(next.noteGaps, targetId)) {
+          // 被删 / 被移走的笔记前面带有分组文字时，把文字留给后一条笔记（或末尾），不随笔记丢掉。
+          const prevIds = Array.isArray(next.noteIds) ? next.noteIds : []
+          const at = prevIds.indexOf(targetId)
+          const rest = prevIds.filter(x => x !== targetId)
+          const after = at >= 0 ? rest.slice(at).find(x => x && x !== targetId) : rest[0]
+          const toKey = after || '$'
+          const text = next.noteGaps[targetId]
+          const gaps = { ...next.noteGaps }
+          delete gaps[targetId]
+          if (text) {
+            const cur = gaps[toKey]
+            gaps[toKey] = cur ? (text + '\n' + cur).slice(0, 5000) : text
+          }
+          next.noteGaps = gaps
+        }
         next[field] = next[field].filter(x => x !== targetId)
         changed = true
       }

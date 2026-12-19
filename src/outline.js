@@ -94,9 +94,30 @@ export function normalizeComments(input) {
   return out
 }
 
+/** 笔记分组文字：{ [noteId]: '写在这条笔记前面的分组标题 / 说明', '$': '末尾补充' }；只保留当前仍挂着的笔记与 '$'，空字符串不留。 */
+function normalizeNoteGaps(raw, noteIds) {
+  const out = {}
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
+  const allowed = new Set(Array.isArray(noteIds) ? noteIds : [])
+  if (allowed.size) allowed.add('$')
+  let n = 0
+  for (const key of Object.keys(raw)) {
+    if (!allowed.has(key)) continue
+    const val = raw[key]
+    if (typeof val !== 'string') continue
+    const text = val.replace(/\r\n?/g, '\n').slice(0, 5000)
+    if (!text) continue
+    out[key] = text
+    if (++n >= 500) break
+  }
+  return out
+}
+
 export function makeChapter(partial = {}) {
   const comments = normalizeComments(partial.comments)
   const doc = partial.doc && typeof partial.doc === 'object' ? normalizeRichDoc(partial.doc) : null
+  const noteIds = Array.isArray(partial.noteIds) ? partial.noteIds.filter(x => typeof x === 'string') : []
+  const noteGaps = normalizeNoteGaps(partial.noteGaps, noteIds)
   return {
     id: typeof partial.id === 'string' && partial.id ? partial.id : genId('c'),
     title: typeof partial.title === 'string' ? partial.title : '未命名章节',
@@ -106,7 +127,8 @@ export function makeChapter(partial = {}) {
     targetWords: Number.isFinite(Number(partial.targetWords)) ? Math.max(0, Math.round(Number(partial.targetWords))) : 0,
     draft: doc ? richDocToMarkdown(doc) : (typeof partial.draft === 'string' ? partial.draft : ''),
     ...(doc ? { doc } : {}),
-    noteIds: Array.isArray(partial.noteIds) ? partial.noteIds.filter(x => typeof x === 'string') : [],
+    noteIds,
+    ...(Object.keys(noteGaps).length ? { noteGaps } : {}),
     fileIds: Array.isArray(partial.fileIds) ? partial.fileIds.filter(x => typeof x === 'string') : [],
     refKeys: Array.isArray(partial.refKeys) ? partial.refKeys.filter(x => typeof x === 'string') : [],
     storyboard: normalizeStoryboard(partial.storyboard),

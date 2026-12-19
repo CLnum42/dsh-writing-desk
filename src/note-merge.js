@@ -121,6 +121,23 @@ export function remapOutlineNoteRefs(chapters, replace) {
         }
         if (nodeChanged) next = { ...next, noteIds: out }
       }
+      if (node.noteGaps && typeof node.noteGaps === 'object' && !Array.isArray(node.noteGaps)) {
+        let gChanged = false
+        const gaps = {}
+        for (const key of Object.keys(node.noteGaps)) {
+          const val = node.noteGaps[key]
+          if (typeof val !== 'string' || !val) { gChanged = true; continue }
+          const mapped = replace.get(key) || key
+          if (Object.prototype.hasOwnProperty.call(gaps, mapped)) {
+            gaps[mapped] = (val + '\n' + gaps[mapped]).slice(0, 5000)
+            gChanged = true
+          } else {
+            gaps[mapped] = val
+            if (mapped !== key) gChanged = true
+          }
+        }
+        if (gChanged) { next = { ...next, noteGaps: gaps }; nodeChanged = true }
+      }
       if (Array.isArray(node.storyboard)) {
         let sbChanged = false
         const cards = node.storyboard.map(card => {

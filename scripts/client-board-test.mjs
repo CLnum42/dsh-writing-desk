@@ -1,4 +1,4 @@
-// 回归测试（纯 Node，无需浏览器）：② 大纲视图（左大纲 / 中内容规划·参考笔记 / 右全部笔记）的三栏。
+// 回归测试（纯 Node，无需浏览器）：② 大纲视图（左大纲 / 中连续规划稿 · 笔记链接与分组 / 右全部笔记）的三栏。
 //
 // 背景：② 大纲是笔记「归到章节 → 整理参考笔记 / 生成核心观点」的第二步，交互全在 DOM 上（拖放、调序、AI 排序），
 // 没有浏览器就测不到。这里把 src/client/*.js 整个拼进一个闭包，配一个最小假 DOM 与假服务端，
@@ -355,6 +355,12 @@ function selectChapter(key) {
   const row = outlineRow(key)
   fire(row, 'click', { target: row })
 }
+function planNoteBlocks(id) { return planSection(id).querySelectorAll('.wd-plan-note-block') }
+function planBlockNoteIds(block) { return block.querySelectorAll('.wd-plan-note').map(x => x.getAttribute('data-note-id')) }
+function planGapArea(id, key) { return planSection(id).querySelector(`.wd-plan-note-text[data-chapter-id="${id}"][data-gap-key="${key}"]`) }
+function planGapSlot(id, key) { return planSection(id).querySelector(`.wd-plan-gap-slot[data-gap-key="${key}"]`) }
+function planGapBtn(id, key) { const slot = planGapSlot(id, key); return slot ? slot.querySelector('.wd-plan-gap-btn') : null }
+function planGapSlots(id) { return planSection(id).querySelectorAll('.wd-plan-gap-slot').map(x => x.getAttribute('data-gap-key')) }
 
 /* ── 1) 三栏渲染：左大纲 / 中连续规划稿 / 右全部笔记 ── */
 {
@@ -657,6 +663,97 @@ function selectChapter(key) {
   req.value = '重点交代研究空白'
   fire(req, 'input', { target: req })
   check('写作要求仍可编辑并写回节点', chapterNode('c1').requirement === '重点交代研究空白', chapterNode('c1').requirement)
+}
+
+/* ── 12b) 笔记分块：相邻笔记默认合并；悬停 ＋ 可在笔记间插文字 / 换行分组 ── */
+{
+  selectChapter('c1')
+  chapterNode('c1').noteIds = ['n1', 'n4', 'n2']
+  S.data.project.noteOrder = { ...(S.data.project.noteOrder || {}), c1: ['n1', 'n4', 'n2'] }
+  delete chapterNode('c1').noteGaps
+  rebuild()
+
+  check('默认所有笔记合并在同一块里（没有分组文字时不分块）', planNoteBlocks('c1').length === 1 && JSON.stringify(planBlockNoteIds(planNoteBlocks('c1')[0])) === JSON.stringify(['n1', 'n4', 'n2']) && planSection('c1').querySelectorAll('.wd-plan-note-text').length === 0)
+  check('每条缝都有轻量插入点（首条之前 / 两两之间 / 末条之后）', JSON.stringify(planGapSlots('c1')) === JSON.stringify(['n1', 'n4', 'n2', '$']), planGapSlots('c1'))
+
+  // 点 n1 与 n4 之间的 ＋：出现分组输入框并自动聚焦；上面一条留在一组，下面两条仍在同一组
+  const between = planGapBtn('c1', 'n4')
+  fire(between, 'click', { target: between })
+  await sleep(45)
+  let blocks = planNoteBlocks('c1')
+  check('点笔记之间的 ＋：前后分成两块，后一块先带一个空的分组输入框', blocks.length === 2 && JSON.stringify(planBlockNoteIds(blocks[0])) === JSON.stringify(['n1']) && JSON.stringify(planBlockNoteIds(blocks[1])) === JSON.stringify(['n4', 'n2']) && !!planGapArea('c1', 'n4'), blocks.map(planBlockNoteIds))
+  check('新开的分组输入框自动获得焦点', doc.activeElement === planGapArea('c1', 'n4') && planGapArea('c1', 'n4').value === '', { active: doc.activeElement && doc.activeElement.className, gap: planGapArea('c1', 'n4') && planGapArea('c1', 'n4').value })
+
+  let gapTa = planGapArea('c1', 'n4')
+  gapTa.value = '重点二：方法说明'
+  fire(gapTa, 'input', { target: gapTa })
+  check('输入分组文字实时写回 node.noteGaps，不打断焦点重绘', chapterNode('c1').noteGaps && chapterNode('c1').noteGaps.n4 === '重点二：方法说明' && planGapArea('c1', 'n4') === gapTa, chapterNode('c1').noteGaps)
+  await sleep(950)
+  const put = calls.filter(c => c.method === 'PUT' && c.path === '/projects/p1/outline').pop()
+  check('分组文字随大纲自动保存落盘', !!put && put.body.chapters[0].noteGaps && put.body.chapters[0].noteGaps.n4 === '重点二：方法说明', put && put.body.chapters[0].noteGaps)
+
+  // 再加一个开头分组标题：首组 n1 单独带「重点一」，后组 n4,n2 仍是相邻合并
+  rebuild()
+  check('重绘后分组文字仍在（两块，各带一段文字）', planNoteBlocks('c1').length === 2 && planGapArea('c1', 'n4').value === '重点二：方法说明')
+  const topSlot = planGapBtn('c1', 'n1')
+  fire(topSlot, 'click', { target: topSlot })
+  await sleep(20)
+  gapTa = planGapArea('c1', 'n1')
+  gapTa.value = '重点一：背景观点'
+  fire(gapTa, 'input', { target: gapTa })
+  await sleep(20)
+  blocks = planNoteBlocks('c1')
+  check('开头分组输入框写在第一条笔记前面，仍只分两块', blocks.length === 2 && planGapArea('c1', 'n1').value === '重点一：背景观点' && JSON.stringify(planBlockNoteIds(blocks[0])) === JSON.stringify(['n1']) && JSON.stringify(planBlockNoteIds(blocks[1])) === JSON.stringify(['n4', 'n2']), chapterNode('c1').noteGaps)
+
+  // 清空后组的分组文字并失焦：没有文字就自动合并回一块
+  gapTa = planGapArea('c1', 'n4')
+  gapTa.value = ''
+  fire(gapTa, 'input', { target: gapTa })
+  check('清空分组文字立刻从 node.noteGaps 删除', !chapterNode('c1').noteGaps || !Object.prototype.hasOwnProperty.call(chapterNode('c1').noteGaps, 'n4'), chapterNode('c1').noteGaps)
+  fire(gapTa, 'blur', { target: gapTa })
+  await sleep(180)
+  blocks = planNoteBlocks('c1')
+  check('失焦后相邻笔记自动合并回同一块（只留开头那一组文字）', blocks.length === 1 && JSON.stringify(planBlockNoteIds(blocks[0])) === JSON.stringify(['n1', 'n4', 'n2']) && !!planGapArea('c1', 'n1') && !planGapArea('c1', 'n4'), blocks.map(planBlockNoteIds))
+
+  // 只按回车（换行、不打字）：也算插入了分隔，前后分成两块
+  const midSlot = planGapBtn('c1', 'n2')
+  fire(midSlot, 'click', { target: midSlot })
+  await sleep(20)
+  gapTa = planGapArea('c1', 'n2')
+  gapTa.value = '\n'
+  fire(gapTa, 'input', { target: gapTa })
+  fire(gapTa, 'blur', { target: gapTa })
+  await sleep(180)
+  blocks = planNoteBlocks('c1')
+  check('在两条笔记之间只按回车（换行）就能分成两块，换行也落盘', chapterNode('c1').noteGaps.n2 === '\n' && blocks.length === 2 && JSON.stringify(planBlockNoteIds(blocks[0])) === JSON.stringify(['n1', 'n4']) && JSON.stringify(planBlockNoteIds(blocks[1])) === JSON.stringify(['n2']), { gaps: chapterNode('c1').noteGaps, blocks: blocks.map(planBlockNoteIds) })
+
+  // 末尾也允许补一段说明（key = '$'）
+  const bottomSlot = planGapBtn('c1', '$')
+  fire(bottomSlot, 'click', { target: bottomSlot })
+  await sleep(20)
+  gapTa = planGapArea('c1', '$')
+  gapTa.value = '本组笔记的补充说明'
+  fire(gapTa, 'input', { target: gapTa })
+  await sleep(20)
+  blocks = planNoteBlocks('c1')
+  check('末条笔记之后可以追加一段说明块', chapterNode('c1').noteGaps['$'] === '本组笔记的补充说明' && blocks.length === 3 && blocks[2].classList.contains('is-text-only') && planBlockNoteIds(blocks[2]).length === 0 && planGapArea('c1', '$').value === '本组笔记的补充说明', chapterNode('c1').noteGaps)
+
+  // 移出带有分组文字的中间笔记：文字顺延给下一条，不丢
+  chapterNode('c1').noteOrder = ['n1', 'n4', 'n2']
+  S.data.project.noteOrder.c1 = ['n1', 'n4', 'n2']
+  chapterNode('c1').noteGaps = { n1: '重点一：背景观点', n4: '重点二：方法', '$': '补充' }
+  rebuild()
+  const x4 = planNote('n4').querySelector('.wd-plan-note-x')
+  fire(x4, 'click', { target: x4 })
+  await sleep(30)
+  check('移出带分组文字的笔记：文字留给下一条笔记，不随笔记丢掉', !chapterNode('c1').noteIds.includes('n4') && !chapterNode('c1').noteGaps.n4 && chapterNode('c1').noteGaps.n2 === '重点二：方法' && chapterNode('c1').noteGaps.n1 === '重点一：背景观点', { ids: chapterNode('c1').noteIds, gaps: chapterNode('c1').noteGaps })
+  check('移出后 y: 剩余笔记按文字照常分块（n1 | n2，末尾说明保留）', planNoteBlocks('c1').length === 3 && JSON.stringify(planBlockNoteIds(planNoteBlocks('c1')[0])) === JSON.stringify(['n1']) && JSON.stringify(planBlockNoteIds(planNoteBlocks('c1')[1])) === JSON.stringify(['n2']) && planNoteBlocks('c1')[2].classList.contains('is-text-only') && planGapArea('c1', '$').value === '补充', planNoteBlocks('c1').map(planBlockNoteIds))
+
+  // 收尾恢复原有状态
+  chapterNode('c1').noteIds = ['n1', 'n4']
+  delete chapterNode('c1').noteGaps
+  S.data.project.noteOrder = { ...(S.data.project.noteOrder || {}), c1: ['n1', 'n4'] }
+  rebuild()
 }
 
 /* ── 13) 还没有大纲：提示先编辑大纲，右栏仍可浏览但不提供投放目标 ── */

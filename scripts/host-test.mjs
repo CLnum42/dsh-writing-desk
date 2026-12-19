@@ -1468,5 +1468,36 @@ console.log('zotero import unit ok')
   console.log('chapter rich doc save / lazy migrate / structure preserve / legacy invalidate ok')
 }
 
+// —— 笔记分组文字 noteGaps：随大纲保存清洗；删除笔记时顺延给后一条 ——
+{
+  const gp = (await J('POST', '/projects', { name: '笔记分组测试' })).project.id
+  const ga = (await J('POST', `/projects/${gp}/notes`, { title: '分组甲', content: '甲' })).note.id
+  const gb = (await J('POST', `/projects/${gp}/notes`, { title: '分组乙', content: '乙' })).note.id
+  const gc = (await J('POST', `/projects/${gp}/notes`, { title: '分组丙', content: '丙' })).note.id
+  const put = await J('PUT', `/projects/${gp}/outline`, {
+    chapters: [{
+      id: 'c_gap', title: '分组测试', requirement: '', targetWords: 0, draft: '',
+      noteIds: [ga, gb, gc],
+      noteGaps: { [ga]: '重点一\r\n说明', [gb]: '', bogus: '应丢弃', [gc]: '重点三', '$': '收尾说明' },
+      fileIds: [], refKeys: [], storyboard: [], children: [],
+    }],
+  })
+  const gaps0 = put.chapters[0].noteGaps
+  if (!gaps0 || gaps0[ga] !== '重点一\n说明' || gaps0[gb] !== undefined || gaps0.bogus !== undefined || gaps0[gc] !== '重点三' || gaps0['$'] !== '收尾说明') throw new Error('PUT /outline 应清洗并保留 noteGaps：' + JSON.stringify(gaps0))
+  const got = (await J('GET', `/projects/${gp}/outline`)).chapters[0].noteGaps
+  if (!got || got[ga] !== '重点一\n说明' || got[gc] !== '重点三' || got['$'] !== '收尾说明') throw new Error('GET /outline 应读回 noteGaps：' + JSON.stringify(got))
+
+  const delA = await J('DELETE', `/projects/${gp}/notes/${ga}`)
+  const gaps1 = delA.chapters[0].noteGaps
+  if (gaps1[ga] !== undefined || gaps1[gb] !== '重点一\n说明') throw new Error('删除带分组文字的笔记应把文字顺延给后一条：' + JSON.stringify(gaps1))
+  const delB = await J('DELETE', `/projects/${gp}/notes/${gb}`)
+  const gaps2 = delB.chapters[0].noteGaps
+  if (gaps2[gb] !== undefined || gaps2[gc] !== '重点一\n说明\n重点三') throw new Error('连续删除时应把文字顺延并合并到后一条：' + JSON.stringify(gaps2))
+  const delC = await J('DELETE', `/projects/${gp}/notes/${gc}`)
+  const gaps3 = delC.chapters[0].noteGaps
+  if (gaps3[gc] !== undefined || gaps3['$'] !== '重点一\n说明\n重点三\n收尾说明') throw new Error('最后一条笔记被删后分组文字应落到末尾 $：' + JSON.stringify(gaps3))
+  console.log('noteGaps sanitize / persist / delete transfer ok')
+}
+
 server.close()
 console.log('ALL OK')

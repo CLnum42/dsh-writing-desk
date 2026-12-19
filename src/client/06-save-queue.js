@@ -162,7 +162,7 @@
 
     function structureKey(nodes) {
       return JSON.stringify((Array.isArray(nodes) ? nodes : []).map(n => [
-        n.id, n.title, n.requirement, n.gist || '', n.plan || '', n.targetWords, n.noteIds || [], n.fileIds || [], n.refKeys || [], JSON.stringify(n.storyboard || []), !!n.done, structureKey(n.children),
+        n.id, n.title, n.requirement, n.gist || '', n.plan || '', n.targetWords, n.noteIds || [], n.noteGaps || null, n.fileIds || [], n.refKeys || [], JSON.stringify(n.storyboard || []), !!n.done, structureKey(n.children),
       ]))
     }
 
@@ -176,6 +176,7 @@
         plan: n.plan || '',
         targetWords: n.targetWords,
         noteIds: n.noteIds || [],
+        ...(n.noteGaps && typeof n.noteGaps === 'object' && Object.keys(n.noteGaps).length ? { noteGaps: n.noteGaps } : {}),
         fileIds: n.fileIds || [],
         refKeys: n.refKeys || [],
         storyboard: n.storyboard || [],
