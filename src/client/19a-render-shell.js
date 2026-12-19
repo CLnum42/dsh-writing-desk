@@ -19,6 +19,7 @@
           outlineWidth: S.ui.outlineWidth,
           bodyFont: S.ui.bodyFont === 'serif' ? 'serif' : 'sans',
           noteView: S.ui.noteView === 'board' ? 'board' : 'list',
+          noteNavOpen: S.ui.noteNavOpen !== false,
           boardHideUsed: S.ui.boardHideUsed === true,
           orgPicked: S.ui.orgPicked === true,
           orgTab: S.ui.orgTab === 'notes' ? 'notes' : 'plan',
@@ -41,6 +42,7 @@
       S.ui.refsShowAll = false
       S.ui.bodyFont = 'sans'
       S.ui.noteView = 'list'
+      S.ui.noteNavOpen = true
       S.ui.boardHideUsed = false
       S.ui.orgPicked = false
       S.ui.matTab = 'notes'
@@ -64,6 +66,7 @@
             if (typeof p.outlineWidth === 'number' && isFinite(p.outlineWidth)) S.ui.outlineWidth = clampPaneWidth('left', p.outlineWidth)
             if (p.bodyFont === 'serif' || p.bodyFont === 'sans') S.ui.bodyFont = p.bodyFont
             if (p.noteView === 'board' || p.noteView === 'list') S.ui.noteView = p.noteView
+            if (p.noteNavOpen === false) S.ui.noteNavOpen = false
             if (p.boardHideUsed === true) S.ui.boardHideUsed = true
             if (p.orgPicked === true) S.ui.orgPicked = true
             if (p.orgTab === 'notes' || p.orgTab === 'plan') S.ui.orgTab = p.orgTab

@@ -39,10 +39,14 @@
         noteFilter: '',
         fileFilter: '',
         refFilter: '',
-        noteKindFilter: 'all',    // ① 笔记类型筛选：all | zotero-note | zotero-annotation | local | unused（挂接状态由 noteView / boardHideUsed 管）
+        noteStatusFilter: 'all',   // ① 笔记左栏「状态」：all | unused（待分拣）| linked（已挂章节）；与类型 / 标签 / 章节 / 颜色共用「单选一个主分类」
+        noteTagFilter: '',         // ① 笔记左栏「主题标签」：'' = 不限；'__none__' = 未标主题；其它 = note.tags 中的标签
+        noteChapterFilter: '',     // ① 笔记左栏「章节归属」：'' = 不限；'__none__' = 未挂章节；其它 = 章节节点 id
+        noteNavOpen: true,         // ① 笔记左栏分类目录是否展开（按项目记住；窄窗口自动改为抽屉）
+        noteKindFilter: 'all',    // ① 笔记左栏「类型」/ ② 大纲右栏类型筛选：all | zotero-note | zotero-annotation | file | image | local
         noteSort: 'updated',      // ① 笔记排序：updated | title | page
-        noteGroupBy: 'source',     // ① 笔记分组：none | source（按来源文献）| color（按颜色）
-        noteColorFilter: '',       // ① 笔记 / ② 大纲右栏：只看某个颜色（hex）或 'none'（无颜色）；'' = 全部
+        noteGroupBy: 'source',     // ① 笔记「全部」时的分组：none | source（按来源文献）| color（按颜色）；选中任一主分类后自动平铺
+        noteColorFilter: '',       // ① 笔记左栏「颜色」/ ② 大纲右栏：只看某个颜色（hex）或 'none'（无颜色）；'' = 全部
         noteView: 'list',         // ① 笔记 / ② 大纲呈现：list（① 笔记）| board（② 大纲：左大纲 / 中内容规划·参考笔记 / 右全部笔记）
         boardHideUsed: false,     // ② 大纲右栏：隐藏已经挂到章节的笔记（只看未归类）
         orgPicked: false,         // ② 大纲是否已在左栏显式点选过章节（没点过就不预设投放目标；选中项与 ③ 章节页共用 selectedChapterId）

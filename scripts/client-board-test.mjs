@@ -680,13 +680,13 @@ function selectChapter(key) {
   check('笔记工具条里不再有「上传文件」「导入文件夹」主按钮（收进「更多」）', !findByText(libRegion(), '.wd-left-tools .wd-btn', '上传文件') && !findByText(libRegion(), '.wd-left-tools .wd-btn', '导入文件夹'))
 
   // 清单工具条：新建笔记 / 导入笔记
-  const listTools = libRegion().querySelector('.wd-left-tools')
+  const listTools = libRegion().querySelector('.wd-note-actions-row')
   const newBtn = findByText(listTools, '.wd-btn', '新建笔记')
   const importBtn = findByText(listTools, '.wd-btn', '导入笔记')
   check('笔记清单工具条有「新建笔记」与「导入笔记」按钮', !!newBtn && !!importBtn && !!findByText(listTools, '.wd-btn', '挑选批注…'), listTools ? textOf(listTools) : '')
   check('「导入笔记」只针对本机文件（Word / Markdown / 文本 / 图片），不是 Zotero', !!importBtn && /本机/.test(importBtn.title || '') && /Word \/ Markdown \/ 文本/.test(importBtn.title || '') && /图片/.test(importBtn.title || '') && !/Zotero/i.test(importBtn.title || ''), importBtn && importBtn.title)
   check('「新建笔记」按钮的提示是从零开始写', !!newBtn && /从零|空白/.test(newBtn.title || ''), newBtn && newBtn.title)
-  check('类型筛选里有「图片笔记」', !!Array.from(libRegion().querySelectorAll('select option')).find(o => textOf(o) === '图片笔记'))
+  check('左栏类型分类里有「图片笔记」', !!findByText(libRegion(), '.wd-note-nav .wd-note-nav-item', '图片笔记'))
 
   const moreBtn = libRegion().querySelector('.wd-iconbtn[aria-label="更多操作"]')
   fire(moreBtn, 'click', { target: moreBtn })

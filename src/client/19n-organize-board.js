@@ -1021,7 +1021,7 @@
 
     function boardPoolNotes() {
       const q = S.ui.noteFilter.trim().toLowerCase()
-      const list = sortedNotes(S.data.notes.filter(n => notePassesFilter(n, q)))
+      const list = sortedNotes(S.data.notes.filter(n => notePassesBoardFilter(n, q)))
       return S.ui.boardHideUsed ? list.filter(n => !usageOf('note', n.id).length) : list
     }
 

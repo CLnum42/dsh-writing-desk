@@ -65,6 +65,12 @@
       return true
     }
 
+    /** 批量打标签后，把当前打开的笔记草稿里的标签文本同步过来（调用前已 flush，不会覆盖未保存内容）。 */
+    function syncLibDetailNoteTags(noteId, tags) {
+      if (!libDetailState || libDetailState.kind !== 'note' || libDetailState.id !== noteId) return
+      libDetailState.tags = (tags || []).join(', ')
+    }
+
     function libDetailNoteIsBlank(st) {
       return st.isNew && !st.title.trim() && !st.content.trim() && !st.tags.trim() && (!st.doc || richDocIsEmpty(st.doc))
     }
@@ -179,6 +185,7 @@
       } else if (kind === 'ref') {
         if (!S.data.refs.find(r => r.key === targetId)) return
       }
+      if (typeof closeNoteNavDrawer === 'function') closeNoteNavDrawer()
       releaseLibDetailBlob()
       libDetailState = null
       S.ui.libDetail = { kind, id: targetId }
@@ -216,6 +223,18 @@
         if (focusTitle) el.setSelectionRange(el.value.length, el.value.length)
         else el.setSelectionRange(0, 0)
       } catch { /* ignore */ }
+    }
+
+    /** ① 笔记右栏空状态：三栏布局始终保留右侧阅读 / 编辑区，避免打开笔记时布局跳动。 */
+    function renderNoteDetailEmpty() {
+      return h('section', { class: 'wd-lib-detail wd-lib-detail-empty', 'aria-label': '笔记阅读与编辑' },
+        h('div', { class: 'wd-empty wd-note-detail-empty' },
+          ic('note', 26),
+          h('div', { class: 'wd-note-detail-empty-t' }, '从中间选一条笔记'),
+          h('div', { class: 'wd-note-detail-empty-s' }, '在右栏阅读、编辑、挂章节或生成摘要；也可以直接新建一条。'),
+          h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openLibDetail('note', null) }, ic('plus', 13), '新建笔记'),
+        ),
+      )
     }
 
     function renderLibDetail(opts = {}) {

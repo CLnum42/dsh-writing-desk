@@ -189,6 +189,9 @@
       S.ui.noteView = 'list'
       S.ui.noteGroupBy = 'color'
       S.ui.noteCollapsed = {}
+      S.ui.noteStatusFilter = 'all'
+      S.ui.noteTagFilter = ''
+      S.ui.noteChapterFilter = ''
       S.ui.noteKindFilter = 'all'
       S.ui.noteColorFilter = ''
       if (S.ui.mode !== 'library') setMode('library')

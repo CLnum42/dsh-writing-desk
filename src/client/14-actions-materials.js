@@ -324,6 +324,128 @@
       setTimeout(() => { if (okBtn) okBtn.focus() }, 30)
     }
 
+    /** 解析批量标签输入：中英文逗号分隔，去掉开头的 # 和重复项。 */
+    function parseNoteTagInput(raw) {
+      const seen = new Set()
+      const out = []
+      for (const part of String(raw || '').split(/[,，]/)) {
+        const t = part.trim().replace(/^#+/, '').trim()
+        if (!t || seen.has(t)) continue
+        seen.add(t)
+        out.push(t)
+      }
+      return out
+    }
+
+    /** 批量「打标签」：只改所选笔记的 tags（逐条 PUT /notes/:id），不改标题和正文。 */
+    function batchEditNoteTags() {
+      if (!S.data.project) return
+      const ids = [...S.transient.noteSel]
+      if (!ids.length) return
+      const notes = ids.map(id => S.data.notes.find(n => n.id === id)).filter(Boolean)
+      if (!notes.length) return
+      const tagCounts = new Map()
+      for (const n of S.data.notes || []) {
+        for (const t of new Set(Array.isArray(n.tags) ? n.tags.filter(Boolean) : [])) tagCounts.set(t, (tagCounts.get(t) || 0) + 1)
+      }
+      const allTags = [...tagCounts].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), 'zh')).map(x => x[0])
+      const input = h('input', { class: 'wd-input', type: 'text', placeholder: '输入标签，用逗号分隔（如：研究方法, 理论框架）', 'data-focus-key': 'batch-note-tags' })
+      const replaceCb = h('input', { type: 'checkbox' })
+      const suggestions = h('div', { class: 'wd-tag-suggest' })
+      for (const t of allTags.slice(0, 40)) {
+        suggestions.appendChild(h('button', {
+          class: 'wd-tag-chip',
+          type: 'button',
+          title: `加入标签 #${t}`,
+          onClick: () => {
+            const cur = parseNoteTagInput(input.value)
+            if (!cur.includes(t)) cur.push(t)
+            input.value = cur.join(', ')
+            input.focus()
+          },
+        }, '#' + t))
+      }
+      showModal({
+        title: `给 ${ids.length} 条笔记打标签`,
+        width: 540,
+        content: h('div', { class: 'wd-form-col' },
+          h('div', { class: 'wd-form-row' },
+            h('div', { class: 'wd-form-label' }, '标签'),
+            input,
+          ),
+          h('label', { class: 'wd-picker-check', style: { marginBottom: '8px' } }, replaceCb, '替换这些笔记原有的标签（不勾选 = 只追加）'),
+          allTags.length ? h('div', { class: 'wd-form-row' },
+            h('div', { class: 'wd-form-label' }, '项目里已有的标签（点击加入）'),
+            suggestions,
+          ) : null,
+          h('div', { class: 'wd-form-hint' }, '只改所选笔记的标签，不改标题和正文。勾选「替换」并留空可清空这些笔记的标签。'),
+        ),
+        footer: [
+          h('button', { class: 'wd-btn', onClick: () => closeModal() }, '取消'),
+          h('button', {
+            class: 'wd-btn wd-btn-primary',
+            onClick: async e => {
+              const add = parseNoteTagInput(input.value)
+              const replace = !!replaceCb.checked
+              if (!add.length && !replace) { toast('请输入要添加的标签（或勾选「替换」来清空标签）', 'warn'); return }
+              const btn = e.currentTarget
+              if (btn && btn.disabled) return
+              if (btn) btn.disabled = true
+              try {
+                if (typeof flushLibDetailNote === 'function') {
+                  const ok = await flushLibDetailNote()
+                  if (!ok) { toast('当前笔记保存失败，请先处理后再打标签', 'err'); return }
+                }
+                let done = 0
+                let changed = 0
+                let failed = 0
+                let lastError = ''
+                for (const n of notes) {
+                  const cur = Array.isArray(n.tags) ? n.tags.filter(Boolean) : []
+                  let next
+                  if (replace) next = [...add]
+                  else {
+                    const set = new Set(cur)
+                    for (const t of add) set.add(t)
+                    next = [...set]
+                  }
+                  const same = next.length === cur.length && next.every(t => cur.includes(t))
+                  if (same) { done++; continue }
+                  try {
+                    const r = await api(`/projects/${S.data.project.id}/notes/${n.id}`, { method: 'PUT', body: { tags: next } })
+                    const updated = r && r.note ? r.note : null
+                    if (updated) {
+                      const idx = S.data.notes.findIndex(x => x.id === n.id)
+                      if (idx >= 0) S.data.notes[idx] = updated
+                      S.cache.noteFull[n.id] = updated
+                      if (typeof syncLibDetailNoteTags === 'function') syncLibDetailNoteTags(n.id, updated.tags || next)
+                    } else {
+                      n.tags = next
+                      const full = S.cache.noteFull[n.id]
+                      if (full && typeof full === 'object') full.tags = next
+                      if (typeof syncLibDetailNoteTags === 'function') syncLibDetailNoteTags(n.id, next)
+                    }
+                    changed++
+                    done++
+                  } catch (err) { failed++; lastError = err && err.message ? err.message : String(err) }
+                }
+                S.transient.noteSel.clear()
+                closeModal(true)
+                refreshChapterView()
+                if (failed) toast(`已更新 ${done} 条，${failed} 条失败（${lastError}）`, 'warn')
+                else toast(`已为 ${done} 条笔记${replace ? '更新' : '添加'}标签${add.length ? '：' + add.map(t => '#' + t).join(' ') : '（已清空）'}`)
+              } catch (err) {
+                toast('打标签失败：' + (err && err.message ? err.message : String(err)), 'err')
+              } finally {
+                if (btn) btn.disabled = false
+              }
+            },
+          }, '确定'),
+        ],
+      })
+      setTimeout(() => input.focus(), 30)
+    }
+
     /** 逐条移出笔记（服务端会把章节里的关联一并解除），返回 { done, failed, lastError }。 */
     async function removeNotesByIds(ids) {
       if (!S.data.project) return { done: 0, failed: 0, lastError: '' }

@@ -44,6 +44,51 @@
 .wd-pick-x { font-size: 11.5px; color: var(--wd-text3); margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .wd-pick-full { margin-top: 6px; padding: 6px 8px; background: var(--wd-bg1); border-radius: 6px; font-size: 12px; line-height: 1.7; white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow: auto; }
 
+/* —— 第 3 期：① 笔记三栏（左分类目录 / 中笔记清单 / 右阅读编辑） —— */
+.wd-lib-body.notes3 { max-width: none; flex-direction: row; align-items: stretch; gap: 12px; margin: 0; padding: 8px 14px 12px 10px; position: relative; }
+.wd-note-nav { flex: 0 0 208px; min-width: 176px; max-width: 228px; min-height: 0; display: flex; flex-direction: column; padding: 8px 6px 12px; border: 1px solid var(--wd-border); border-radius: 12px; background: var(--wd-bg); overflow: auto; }
+.wd-lib-body.notes3.nav-collapsed > .wd-note-nav { display: none; }
+.wd-note-nav-head { flex: none; display: flex; align-items: center; padding: 2px 8px 6px; }
+.wd-note-nav-heading { font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--wd-text3); }
+.wd-note-nav-sec { flex: none; margin-bottom: 8px; }
+.wd-note-nav-sec + .wd-note-nav-sec { padding-top: 6px; border-top: 1px solid var(--wd-border-soft); }
+.wd-note-nav-title { padding: 4px 8px; font-size: 11px; font-weight: 600; color: var(--wd-text3); }
+.wd-note-nav-item { display: flex; align-items: center; gap: 6px; width: 100%; border: none; border-radius: 7px; background: transparent; color: var(--wd-text2); padding: 5px 8px; font-size: 12px; line-height: 1.35; text-align: left; cursor: pointer; }
+.wd-note-nav-item:hover { background: var(--wd-hover); color: var(--wd-text); }
+.wd-note-nav-item.active { background: var(--wd-accent-soft); color: var(--wd-accent); font-weight: 600; }
+.wd-note-nav-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-note-nav-n { flex: none; font-size: 11px; color: var(--wd-text3); font-variant-numeric: tabular-nums; }
+.wd-note-nav-item.active .wd-note-nav-n { color: var(--wd-accent); }
+.wd-note-nav-ch { font-size: 11.5px; }
+.wd-note-nav-cand { color: var(--wd-text3); }
+.wd-note-nav-empty { padding: 2px 8px 4px; font-size: 11.5px; color: var(--wd-text3); }
+.wd-lib-body.notes3 > .wd-left-col { flex: 0 1 380px; min-width: 280px; max-width: 420px; }
+.wd-note-list-head { flex: none; display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 4px 4px 0 2px; }
+.wd-note-list-head-main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px; overflow: hidden; }
+.wd-note-scope-title { min-width: 0; font-size: 12.5px; font-weight: 600; color: var(--wd-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-note-scope-count { flex: none; font-size: 11.5px; color: var(--wd-text3); white-space: nowrap; }
+.wd-note-list-head .wd-linkbtn { flex: none; font-size: 11.5px; }
+.wd-note-tools-row { padding: 6px 4px 3px; flex-wrap: nowrap; }
+.wd-note-tools-row .wd-input { min-width: 0; }
+.wd-note-actions-row { padding: 2px 4px 6px; gap: 5px; }
+.wd-note-actions-row .wd-btn { padding-left: 7px; padding-right: 7px; }
+.wd-note-list-col .wd-left-list { padding: 0 4px 60px; }
+.wd-note-list-col .wd-batch-host { left: 4px; right: 4px; bottom: 8px; }
+.wd-note-list-col .wd-batchbar { flex-wrap: wrap; row-gap: 5px; padding: 7px 8px; }
+.wd-note-list-col .wd-batchbar > * { flex: none; white-space: nowrap; }
+.wd-note-list-col .wd-batchbar > .grow { display: none; }
+.wd-lib-detail.wd-lib-detail-empty { align-items: center; justify-content: center; }
+.wd-note-detail-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 30px 20px; white-space: normal; }
+.wd-note-detail-empty .wd-ic { color: var(--wd-text3); }
+.wd-note-detail-empty-t { font-size: 13.5px; font-weight: 600; color: var(--wd-text2); }
+.wd-note-detail-empty-s { max-width: 260px; font-size: 12px; line-height: 1.6; color: var(--wd-text3); text-align: center; }
+.wd-note-detail-empty .wd-btn { margin-top: 6px; }
+.wd-tag-suggest { display: flex; flex-wrap: wrap; gap: 5px; max-height: 110px; overflow: auto; padding: 2px 0; }
+.wd-tag-chip { border: 1px solid var(--wd-border); border-radius: 999px; background: var(--wd-bg); color: var(--wd-text2); padding: 2px 8px; font-size: 11.5px; cursor: pointer; }
+.wd-tag-chip:hover { border-color: var(--wd-accent); background: var(--wd-accent-soft); color: var(--wd-accent); }
+.wd-form-col { display: flex; flex-direction: column; }
+.wd-form-label { font-size: 12px; font-weight: 500; color: var(--wd-text2); }
+
 @media (max-width: 1120px) {
   .wd-left { width: 210px; }
   .wd-outline { width: 196px; }
@@ -73,6 +118,18 @@
 .wd-root[data-narrow="2"] .wd-lib-body.has-detail { padding: 8px 8px 10px; }
 .wd-root[data-narrow="2"] .wd-lib-body.has-detail > .wd-left-col { display: none; }
 .wd-root[data-narrow="2"] .wd-lib-detail-back { display: inline-flex; }
+/* ① 笔记三栏：窄窗口先收起左栏分类（改为抽屉），极窄时打开笔记只保留右栏阅读 / 编辑 */
+.wd-root[data-narrow="1"] .wd-lib-body.notes3 { gap: 8px; padding: 8px 8px 10px; }
+.wd-root[data-narrow="1"] .wd-lib-body.notes3 > .wd-note-nav,
+.wd-root[data-narrow="2"] .wd-lib-body.notes3 > .wd-note-nav { display: none; position: absolute; left: 8px; top: 8px; bottom: 10px; z-index: 20; width: 220px; max-width: calc(100% - 16px); box-shadow: 0 12px 32px rgba(0, 0, 0, .2); }
+.wd-root[data-narrow="1"] .wd-lib-body.notes3.nav-drawer-open > .wd-note-nav,
+.wd-root[data-narrow="2"] .wd-lib-body.notes3.nav-drawer-open > .wd-note-nav { display: flex; }
+.wd-root[data-narrow="1"] .wd-lib-body.notes3 > .wd-left-col { flex: 1 1 280px; min-width: 240px; max-width: none; }
+.wd-root[data-narrow="1"] .wd-lib-body.notes3 .wd-lib-detail-empty { display: none; }
+.wd-root[data-narrow="1"] .wd-lib-body.notes3:not(.has-detail) > .wd-left-col { flex: 1 1 auto; }
+.wd-root[data-narrow="2"] .wd-lib-body.notes3 { padding: 8px 8px 10px; gap: 8px; }
+.wd-root[data-narrow="2"] .wd-lib-body.notes3 > .wd-left-col { flex: 1 1 auto; min-width: 0; max-width: none; }
+.wd-root[data-narrow="2"] .wd-lib-body.notes3 .wd-lib-detail-empty { display: none; }
 /* 整理视图三栏在窄窗口下只收紧宽度，不收栏：右 → 中拖动是这套布局的核心动作 */
 .wd-root[data-narrow="1"] .wd-org-outline { flex-basis: 180px; min-width: 150px; }
 .wd-root[data-narrow="1"] .wd-org-pool { flex-basis: 280px; min-width: 240px; }
