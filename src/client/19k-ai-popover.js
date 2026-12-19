@@ -13,6 +13,21 @@
       if (aiPopEl) { aiPopEl.remove(); aiPopEl = null }
     }
 
+    /** 章节与全文共用的「✦ AI 辅助」入口：点开浮层时再解析目标章节。 */
+    function buildAiTriggerButton(getChapter, extraClass) {
+      const btn = h('button', {
+        class: 'wd-btn wd-btn-sm wd-ai-trigger' + (extraClass ? ' ' + extraClass : ''), type: 'button',
+        title: 'AI 辅助：选择模型、填写补充要求，生成初稿或续写（选中正文可润色 / 修订）',
+        dataset: { aiBtn: '1' }, 'aria-haspopup': 'dialog',
+        onClick: e => {
+          const chapter = typeof getChapter === 'function' ? getChapter() : null
+          if (!chapter) return
+          toggleAiPopover(e.currentTarget, chapter)
+        },
+      }, ic('spark', 13), 'AI 辅助')
+      return btn
+    }
+
     function toggleAiPopover(anchor, chapter) {
       if (aiPopEl) { closeAiPopover(); return }
       closeMenus()

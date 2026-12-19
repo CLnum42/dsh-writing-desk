@@ -702,7 +702,7 @@
           h('span', { class: 'grow' }),
           orphan
             ? h('button', { class: 'wd-linkbtn', type: 'button', title: '在当前光标处（或本章末尾）重新插入注释标记', onClick: e => { e.stopPropagation(); reinsertCommentMarker(chapter, comment.id) } }, '插回正文')
-            : h('button', { class: 'wd-linkbtn', type: 'button', title: `定位到正文标记 [^${comment.marker}]`, onClick: e => { e.stopPropagation(); locateComment(chapter.id, comment.id) } }, '定位'),
+            : null,
           h('button', {
             class: 'wd-linkbtn wd-comment-editbtn', type: 'button', title: '编辑注释内容（可插入结构化文献引用）', 'aria-label': `编辑注释 [${badge}]`,
             onClick: e => { e.stopPropagation(); openEditor(e.currentTarget) },

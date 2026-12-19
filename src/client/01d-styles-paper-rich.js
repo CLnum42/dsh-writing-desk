@@ -15,18 +15,22 @@
 /* —— ④ 全文：连续纸面（设计稿 §7） —— */
 .wd-body-main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .wd-body-totalbar { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 22px 0; font-size: 11.5px; color: var(--wd-text3); }
+.wd-body-totalbar .wd-ai-trigger { margin-left: 2px; }
 .wd-body-totalbar .grow { flex: 1; min-width: 8px; }
 .wd-body-totalbar .wd-btn { height: 24px; padding: 0 9px; font-size: 11.5px; }
-.wd-body-total-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.wd-body-total-left { display: flex; align-items: center; gap: 10px; flex: none; min-width: 0; }
+.wd-body-total-info { display: inline-flex; align-items: baseline; gap: 6px; }
 /* 顶行文稿级操作：保存（纯图标）/ 撤销键入 / 重做键入；与提交状态、AI 辅助、提交版本同一行 */
-.wd-history-bar { display: inline-flex; align-items: center; gap: 1px; flex: none; }
-.wd-history-btn { width: 24px; height: 24px; color: var(--wd-text3); }
+.wd-history-bar { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+.wd-history-btn { width: 24px; height: 24px; color: var(--wd-text2); }
+.wd-history-btn[data-rich-action="save"] { color: var(--wd-text); }
 .wd-history-btn:hover:not(:disabled) { background: var(--wd-hover); color: var(--wd-text); }
 .wd-history-btn:disabled { opacity: .32; cursor: default; }
 .wd-history-btn:disabled:hover { background: transparent; color: var(--wd-text3); }
 .wd-history-btn.is-saved { color: var(--wd-ok); background: var(--wd-ok-soft); }
+.wd-history-btn.is-saved:hover:not(:disabled) { color: var(--wd-ok); background: var(--wd-ok-soft); }
 .wd-history-btn:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 1px; }
-.wd-history-btn .wd-ic { width: 14px; height: 14px; }
+.wd-history-btn .wd-ic { width: 16px; height: 16px; }
 .wd-body-total { font-weight: 600; color: var(--wd-text2); font-variant-numeric: tabular-nums; }
 .wd-body-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 0 120px; }
 .wd-body-paper { width: 100%; max-width: var(--wd-paper-max); margin: 0 auto; padding: 0 24px; }

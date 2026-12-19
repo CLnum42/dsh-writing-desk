@@ -406,7 +406,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   client.render()
   await sleep(5)
   const bodyBtn = host.querySelector('.wd-body-totalbar .wd-commit-btn')
-  check('全文页：无修改时按钮禁用，按钮文案直接显示「已提交版本」', !!bodyBtn && bodyBtn.disabled === true && textOf(bodyBtn) === '已提交版本' && bodyBtn.title.includes('无需重复提交'), bodyBtn && { disabled: bodyBtn.disabled, text: textOf(bodyBtn), title: bodyBtn.title })
+  check('全文页：无修改时按钮禁用，按钮文案直接显示「版本已提交」', !!bodyBtn && bodyBtn.disabled === true && textOf(bodyBtn) === '版本已提交' && bodyBtn.title.includes('无需重复提交'), bodyBtn && { disabled: bodyBtn.disabled, text: textOf(bodyBtn), title: bodyBtn.title })
   const bodyState = host.querySelector('.wd-body-totalbar .wd-commit-state')
   check('全文页：不再额外显示「已与最新提交一致」状态提醒', !!bodyState && bodyState.style.display === 'none', bodyState && { display: bodyState.style.display, text: textOf(bodyState) })
   check('全文页：导航按钮不显示未提交徽标', !host.querySelectorAll('.wd-flowseg-btn')[3].querySelector('.wd-flowseg-badge'))
@@ -417,7 +417,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   await sleep(5)
   const chBtn = host.querySelector('.wd-chapter-actions .wd-commit-btn')
   const chChip = host.querySelector('.wd-chapter-actions .wd-commit-state')
-  check('章节页：无修改时按钮同样显示「已提交版本」并禁用', !!chBtn && chBtn.disabled === true && textOf(chBtn) === '已提交版本' && chBtn.title.includes('无需重复提交'), chBtn && { disabled: chBtn.disabled, text: textOf(chBtn), title: chBtn.title })
+  check('章节页：无修改时按钮同样显示「版本已提交」并禁用', !!chBtn && chBtn.disabled === true && textOf(chBtn) === '版本已提交' && chBtn.title.includes('无需重复提交'), chBtn && { disabled: chBtn.disabled, text: textOf(chBtn), title: chBtn.title })
   check('章节页：已提交且全书一致时隐藏重复状态条', !!chChip && chChip.style.display === 'none', chChip && { display: chChip.style.display, text: textOf(chChip) })
 
   S.data.outline[1].draft = '这里改一个字。'
@@ -462,11 +462,13 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     const txt = actions ? textOf(actions) : ''
     const hist = actions ? actions.querySelector('.wd-chapter-actions-left .wd-history-bar') : null
     check('③ 章节头部改为提交状态 + 「提交版本」，不再有「标记定稿」', !!actions && !!actions.querySelector('.wd-commit-state') && txt.includes('提交版本') && !txt.includes('标记定稿'), txt)
-    check('③ 章节顶行状态旁提供纯图标保存 / 撤销 / 重做，AI 辅助与提交版本位于同一行右侧',
-      !!hist
+    const left = actions ? actions.querySelector('.wd-chapter-actions-left') : null
+    check('③ 章节顶行：纯图标保存 / 撤销 / 重做在最左，状态紧随其后；AI 辅助与提交版本在最右',
+      !!hist && !!left
         && hist.querySelectorAll('.wd-history-btn').length === 3
         && textOf(hist) === ''
-        && actions.querySelector('.wd-chapter-actions-left .wd-history-bar') === hist
+        && left.children[0] === hist
+        && !!left.querySelector('.wd-commit-state')
         && actions.children[actions.children.length - 2] === actions.querySelector('.wd-ai-trigger')
         && actions.children[actions.children.length - 1] === actions.querySelector('.wd-commit-btn'),
       actions && Array.from(actions.children).map(x => x.className))
@@ -479,14 +481,20 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     const bar = host.querySelector('.wd-body-totalbar')
     const txt = bar ? textOf(bar) : ''
     check('④ 全文顶部有提交状态与主按钮「提交版本」', !!bar && !!bar.querySelector('.wd-commit-state') && txt.includes('尚未建立提交基线') && txt.includes('提交版本'), txt)
-    const bodyHist = bar ? bar.querySelector('.wd-body-total-actions .wd-history-bar') : null
-    check('④ 全文顶行同一行提供保存 / 撤销 / 重做，未激活章节时仅保存可点击',
-      !!bodyHist
+    const bodyLeft = bar ? bar.querySelector('.wd-body-total-left') : null
+    const bodyHist = bodyLeft ? bodyLeft.querySelector('.wd-history-bar') : null
+    const bodyAi = bar ? bar.querySelector('.wd-body-ai-trigger.wd-ai-trigger') : null
+    check('④ 全文顶行与章节一致：保存 / 撤销 / 重做在最左，其后摘要与状态，AI 辅助与提交版本在最右',
+      !!bodyHist && !!bodyLeft && !!bodyAi
+        && bodyLeft.children[0] === bodyHist
         && bodyHist.querySelectorAll('.wd-history-btn').length === 3
         && bodyHist.querySelector('[data-rich-action="save"]').disabled === false
         && bodyHist.querySelector('[data-rich-action="undo"]').disabled === true
-        && bodyHist.querySelector('[data-rich-action="redo"]').disabled === true,
-      bodyHist && bodyHist.querySelectorAll('.wd-history-btn').map(b => ({ a: b.getAttribute('data-rich-action'), d: b.disabled })))
+        && bodyHist.querySelector('[data-rich-action="redo"]').disabled === true
+        && textOf(bodyAi).includes('AI 辅助')
+        && bar.children[bar.children.length - 2] === bodyAi
+        && bar.children[bar.children.length - 1] === bar.querySelector('.wd-commit-btn'),
+      bar && Array.from(bar.children).map(x => x.className))
     check('④ 全文左栏顶部同样有题目框，各节标题在纸面内可编辑', !!host.querySelector('.wd-body-nav .wd-outline-doc-title') && host.querySelectorAll('.wd-body-h input.wd-body-title-input').length === host.querySelectorAll('.wd-body-h').length)
   }
 
@@ -577,7 +585,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   await sleep(30)
   check('点击右栏注释正文只定位，不自动打开编辑卡片', !doc.body.querySelector('.wd-comment-pop') && cardEl.classList.contains('on'))
   const editBtn = cardEl && cardEl.querySelector('.wd-comment-editbtn')
-  check('注释卡片有独立的「编辑」按钮', !!editBtn && textOf(editBtn).includes('编辑'))
+  const footTxt = cardEl && cardEl.querySelector('.wd-comment-foot') ? textOf(cardEl.querySelector('.wd-comment-foot')) : ''
+  check('注释卡片有独立的「编辑」按钮，底部不再放多余的「定位」按钮', !!editBtn && textOf(editBtn).includes('编辑') && !footTxt.includes('定位'), footTxt)
   if (editBtn) fire(editBtn, 'click', { target: editBtn })
   await sleep(30)
   check('点「编辑」按钮才打开注释卡片', !!doc.body.querySelector('.wd-comment-pop'))

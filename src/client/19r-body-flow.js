@@ -198,6 +198,15 @@
       }
     }
 
+    /** 全文页「✦ AI 辅助」的目标章节：优先当前聚焦 / 选中的一节，否则取第一节。 */
+    function bodyAiChapter() {
+      const flat = bodyFlat()
+      const activeId = bodyActiveId()
+      let hit = activeId ? findChapter(S.data.outline || [], activeId) : null
+      if (!hit && flat.length) hit = flat.find(x => !(x.node.children && x.node.children.length)) || flat[0]
+      return hit ? hit.node : null
+    }
+
     function renderBodyCenter() {
       const flat = bodyFlat()
       const cacheKey = S.data.project && S.data.project.id ? String(S.data.project.id) : ''
@@ -219,15 +228,26 @@
       const historyBar = typeof buildRichHistoryBar === 'function'
         ? buildRichHistoryBar(() => (typeof activeRichBodyEntry === 'function' ? activeRichBodyEntry() : null))
         : null
+      const aiTrigger = typeof buildAiTriggerButton === 'function'
+        ? buildAiTriggerButton(() => bodyAiChapter(), 'wd-body-ai-trigger')
+        : null
+      if (aiTrigger && !flat.length) {
+        aiTrigger.disabled = true
+        aiTrigger.title = '还没有章节：先到大纲里创建章节，再使用 AI 辅助'
+      }
       const totalBar = h('div', { class: 'wd-body-totalbar' },
-        h('span', { class: 'wd-body-total-lbl' }, '全文'),
-        h('span', { class: 'wd-body-total', title: '全书正文总字数' }, `${totalW} 字`),
-        h('span', { class: 'grow' }),
-        h('div', { class: 'wd-body-total-actions' },
-          h('span', { class: 'wd-commit-state wd-commit-state-' + commitInfo.key, title: commitInfo.title, style: { display: commitInfo.key === 'committed' ? 'none' : '' } }, commitInfo.text),
+        // 文稿级工具栏（与章节一致）：最左 保存/撤销/重做，其后全文摘要与状态，最右 AI 辅助 + 提交版本
+        h('div', { class: 'wd-body-total-left' },
           historyBar,
-          h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary wd-commit-btn', disabled: !commitInfo.canCommit, title: commitButtonTitle(commitInfo.canCommit), onClick: () => openCommitDialog() }, ic('check', 13), h('span', { class: 'wd-commit-btn-label' }, commitButtonLabel(commitInfo.canCommit))),
+          h('span', { class: 'wd-body-total-info' },
+            h('span', { class: 'wd-body-total-lbl' }, '全文'),
+            h('span', { class: 'wd-body-total', title: '全书正文总字数' }, `${totalW} 字`),
+          ),
+          h('span', { class: 'wd-commit-state wd-commit-state-' + commitInfo.key, title: commitInfo.title, style: { display: commitInfo.key === 'committed' ? 'none' : '' } }, commitInfo.text),
         ),
+        h('span', { class: 'grow' }),
+        aiTrigger,
+        h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary wd-commit-btn', disabled: !commitInfo.canCommit, title: commitButtonTitle(commitInfo.canCommit), onClick: () => openCommitDialog() }, ic('check', 13), h('span', { class: 'wd-commit-btn-label' }, commitButtonLabel(commitInfo.canCommit))),
       )
       // 全文视图只有一个统一工具条，固定在顶部；对当前获得焦点的某一节生效
       const editBar = (typeof richEditorAvailable === 'function' && richEditorAvailable() && typeof buildUnifiedBodyRichToolbar === 'function')

@@ -15,7 +15,7 @@
       if (el) {
         el.className = 'wd-commit-state wd-commit-state-' + cs.key
         el.title = statusTip(cs)
-        // 全书已提交且当前章也是“已提交”时，按钮上已写“已提交版本”，不再重复显示状态条
+        // 全书已提交且当前章也是“已提交”时，按钮上已写“版本已提交”，不再重复显示状态条
         el.style.display = (cs.key === 'committed' && !ready) ? 'none' : ''
         const dot = el.querySelector('.wd-dot')
         if (dot) {
@@ -357,21 +357,24 @@
             return entry && entry.mode !== 'body' && entry.handle && entry.handle.view ? entry : null
           })
         : null
+      const aiTrigger = typeof buildAiTriggerButton === 'function'
+        ? buildAiTriggerButton(() => chapter)
+        : h('button', {
+            class: 'wd-btn wd-btn-sm wd-ai-trigger', type: 'button',
+            title: 'AI 辅助：选择模型、填写补充要求，生成初稿或续写（选中正文可润色 / 修订）',
+            dataset: { aiBtn: '1' }, 'aria-haspopup': 'dialog',
+            onClick: e => toggleAiPopover(e.currentTarget, chapter),
+          }, ic('spark', 13), 'AI 辅助')
       const editor = h('div', { class: 'wd-editor' },
         h('div', { class: 'wd-chapter-head wd-chapter-head-actions' },
           h('div', { class: 'wd-chapter-actions' },
+            // 文稿级工具栏（与全文一致）：最左 保存/撤销/重做，中间状态，最右 AI 辅助 + 提交版本
             h('div', { class: 'wd-chapter-actions-left' },
-              h('span', { class: 'wd-commit-state wd-commit-state-' + cs.key, title: statusTip(cs), style: { display: (cs.key === 'committed' && !commitReady) ? 'none' : '' } }, statusDot(chapter), h('span', { class: 'wd-commit-label' }, cs.label)),
               historyBar,
+              h('span', { class: 'wd-commit-state wd-commit-state-' + cs.key, title: statusTip(cs), style: { display: (cs.key === 'committed' && !commitReady) ? 'none' : '' } }, statusDot(chapter), h('span', { class: 'wd-commit-label' }, cs.label)),
             ),
             h('span', { class: 'grow' }),
-            // ✦ AI 浮层入口（模型 + 补充要求 + 生成初稿 / 续写）；选中文字的润色 / 修订在正文选区浮条里
-            h('button', {
-              class: 'wd-btn wd-btn-sm wd-ai-trigger', type: 'button',
-              title: 'AI 辅助：选择模型、填写补充要求，生成初稿或续写（选中正文可润色 / 修订）',
-              dataset: { aiBtn: '1' }, 'aria-haspopup': 'dialog',
-              onClick: e => toggleAiPopover(e.currentTarget, chapter),
-            }, ic('spark', 13), 'AI 辅助'),
+            aiTrigger,
             h('button', { class: 'wd-btn wd-btn-sm wd-commit-btn', disabled: !commitReady, title: commitButtonTitle(commitReady), onClick: () => openCommitDialog() }, h('span', { class: 'wd-commit-btn-label' }, commitButtonLabel(commitReady))),
           ),
         ),

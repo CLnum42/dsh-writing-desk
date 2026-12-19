@@ -46,7 +46,7 @@
     }
 
     function commitButtonLabel(ready) {
-      return ready ? '提交版本' : '已提交版本'
+      return ready ? '提交版本' : '版本已提交'
     }
 
     function commitButtonTitle(ready) {
