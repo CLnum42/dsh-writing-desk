@@ -3,7 +3,7 @@ import { HttpError } from '../http.js'
 import { openSse } from '../sse.js'
 import { str } from '../util.js'
 import { streamText } from '../llm.js'
-import { buildChapterPrompt, buildRevisePrompt, buildOutlinePrompt, parseOutlineSuggestion, buildInsightPrompt, parseInsightSuggestion } from '../prompts.js'
+import { buildChapterPrompt, buildRevisePrompt, buildInsightPrompt, parseInsightSuggestion } from '../prompts.js'
 import { collectIssues } from '../citations.js'
 import { normalizeRichDoc, richDocToMarkdown, richDocFingerprint, markdownToRichDoc } from '../shared/rich-text.js'
 
@@ -172,34 +172,6 @@ export function createOutlineHandlers(shared) {
         store.saveProject(project)
         return { chapters, imported: parsed.length, wordCount: totalWords(chapters), revision: project.outlineRevision }
       })
-    },
-
-    async suggestOutline(id, body) {
-      const project = mustProject(id)
-      const notes = store.getNotes(id)
-      const wanted = Array.isArray(body.noteIds) && body.noteIds.length ? new Set(body.noteIds) : null
-      const chosen = wanted ? notes.filter(n => wanted.has(n.id)) : notes
-      const { system, prompt } = buildOutlinePrompt({
-        projectName: project.name,
-        instruction: str(body.instruction || body.prompt),
-        notes: chosen,
-      })
-      const text = await streamText(ctx, {
-        provider: body.provider,
-        model: body.model,
-        system,
-        prompt,
-      })
-      const raw = parseOutlineSuggestion(text)
-      const chapters = normalizeOutline(
-        raw.map(c => ({
-          title: str(c.title || c.name).trim() || '未命名章节',
-          requirement: str(c.requirement || c.description || c.summary),
-          targetWords: Number(c.targetWords ?? c.words ?? 0) || 0,
-          children: Array.isArray(c.children) ? c.children : [],
-        })),
-      )
-      return { chapters, rawText: text }
     },
 
     /**

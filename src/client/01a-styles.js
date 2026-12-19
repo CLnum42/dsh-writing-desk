@@ -169,8 +169,6 @@
 
 /* center */
 .wd-center { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
-.wd-runbar { flex: none; display: flex; align-items: center; gap: 8px; padding: 7px 12px; background: var(--wd-accent-soft); border-bottom: 1px solid var(--wd-border-soft); font-size: 12.5px; }
-.wd-runbar .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-center-body { flex: 1; min-height: 0; display: flex; }
 /* 侧栏用浅灰底、纸面用纯白 + 极轻阴影：三列不再都是白底，靠底色和阴影分出「桌面」与「纸」。 */
 .wd-outline { flex: none; width: 260px; min-height: 0; display: flex; flex-direction: column; border-right: 1px solid var(--wd-border-soft); background: var(--wd-bg1); }
@@ -254,95 +252,13 @@
 .wd-split:hover::after, .wd-split:active::after, body.wd-col-resizing .wd-split::after { background: var(--wd-accent); }
 body.wd-col-resizing { cursor: col-resize; user-select: none; -webkit-user-select: none; }
 body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: none; }
-/* 段落板 storyboard：正文视图上方的段落条 + 整页卡片编辑 */
-/* —— 段落板（storyboard）：编辑区左栏「段落板」+ 右正文并排；窄窗口收成正文上方段落条 —— */
 .wd-editor-split { flex: 1; min-height: 0; display: flex; gap: 12px; }
 .wd-editor-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
-.wd-sb-pane { flex: none; width: 256px; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding-right: 12px; border-right: 1px solid var(--wd-border-soft); }
 /* 段落板头部：单行不换行（标题 + 计数 + 两个按钮在 244px 内容宽度内放得下）。 */
-.wd-sb-pane-head { flex: none; display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; min-height: 26px; }
-.wd-sb-pane-head > * { flex: none; white-space: nowrap; }
-.wd-sb-pane-head .grow { flex: 1; min-width: 0; }
-.wd-sb-pane-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 1px 2px 14px 1px; }
-.wd-sb-pane-empty { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--wd-text2); padding: 10px; border: 1px dashed var(--wd-border-soft); border-radius: 10px; line-height: 1.55; }
-.wd-sb-bar { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 6px 8px; border: 1px solid var(--wd-border-soft); border-radius: 10px; background: var(--wd-bg1); }
-.wd-sb-bar.wd-sb-mobile { display: none; }
 /* 段落板因纸面预算降级为正文上方的段落条（19i 的 sbBarFit 写 data-sb-bar）：卡片列 / 窄轨收起，段落条显示 */
-.wd-root[data-sb-bar] .wd-sb-pane { display: none; }
-.wd-root[data-sb-bar] .wd-sb-bar.wd-sb-mobile { display: flex; }
-.wd-sb-barhead { display: inline-flex; align-items: center; gap: 6px; border: none; background: transparent; cursor: pointer; padding: 2px; font: inherit; color: inherit; width: fit-content; max-width: 100%; }
-.wd-sb-barhead .wd-faint { font-size: 11px; }
-.wd-sb-bartitle { font-size: 12px; font-weight: 600; color: var(--wd-text); }
-.wd-sb-chips { display: flex; flex-wrap: wrap; gap: 5px; }
-.wd-sb-chip { display: inline-flex; align-items: center; gap: 5px; max-width: 230px; border: 1px solid var(--wd-border); border-radius: 999px; background: var(--wd-bg); padding: 3px 8px 3px 4px; font: inherit; font-size: 11.5px; color: var(--wd-text2); cursor: pointer; line-height: 1.3; }
-.wd-sb-chip:hover { border-color: var(--wd-accent); }
-.wd-sb-chip.active { border-color: var(--wd-accent); background: var(--wd-accent-soft); color: var(--wd-text); }
-.wd-sb-chip.done { opacity: .72; }
-.wd-sb-chip.done .wd-sb-num { background: var(--wd-accent); color: var(--wd-on-accent); border-color: var(--wd-accent); }
-.wd-sb-num { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px; border: 1px solid var(--wd-border); font-size: 10.5px; font-weight: 600; color: var(--wd-text2); background: var(--wd-bg2); }
-.wd-sb-claim { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wd-sb-evcount { flex: none; font-size: 10.5px; color: var(--wd-text3); }
-.wd-sb-card { display: flex; flex-direction: column; gap: 5px; padding: 6px 8px 8px; border: 1px solid var(--wd-border-soft); border-radius: 10px; background: var(--wd-bg); }
-.wd-sb-card:focus-within { border-color: var(--wd-accent); }
-.wd-sb-card.done { background: var(--wd-bg1); }
-.wd-sb-card.done .wd-sb-claiminput { color: var(--wd-text2); }
-.wd-sb-cardhead { display: flex; align-items: center; gap: 2px; }
-.wd-sb-cardhead .grow { flex: 1; }
-.wd-sb-cardhead .wd-iconbtn { width: 20px; height: 20px; }
-.wd-sb-donebtn.on { color: var(--wd-accent); }
-.wd-sb-claiminput { resize: none; min-height: 32px; padding: 4px 6px; font-size: 12.5px; line-height: 1.5; font-weight: 600; }
-.wd-sb-contentinput { resize: none; min-height: 36px; padding: 4px 6px; font-size: 11.5px; line-height: 1.55; background: var(--wd-bg2); }
-.wd-sb-evzone { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 5px; border: 1px dashed var(--wd-border-soft); border-radius: 8px; min-height: 28px; }
-.wd-sb-evzone.over { border-color: var(--wd-accent); background: var(--wd-accent-soft); }
-.wd-sb-evlabel { font-size: 11px; color: var(--wd-text3); font-weight: 600; margin-right: 1px; }
-.wd-sb-evchip { display: inline-flex; align-items: center; gap: 1px; padding: 1px 2px 1px 2px; border-radius: 999px; background: var(--wd-bg2); font-size: 11px; color: var(--wd-text); max-width: 200px; }
-.wd-sb-evopen { display: inline-flex; align-items: center; gap: 3px; min-width: 0; border: none; background: transparent; padding: 2px 3px; font: inherit; font-size: 11px; color: var(--wd-text); cursor: pointer; }
-.wd-sb-evopen:hover .t { text-decoration: underline; }
-.wd-sb-evchip .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.wd-sb-evchip .wd-iconbtn { width: 16px; height: 16px; }
-.wd-sb-addbtn { padding: 0 6px; height: 22px; font-size: 11px; gap: 3px; }
-.wd-sb-bar .wd-sb-card { margin-top: 2px; }
 
 /* 段落卡默认折叠：只露主旨 + 正文对应 + 材料数 */
-.wd-sb-card.collapsed { padding: 4px 5px 4px 7px; }
-.wd-sb-cardrow { display: flex; align-items: center; gap: 2px; }
-.wd-sb-cardrow .wd-sb-donebtn { width: 22px; height: 22px; }
-.wd-sb-summary { flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; border: none; background: transparent; padding: 2px 2px 2px 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
-.wd-sb-summary:hover .wd-sb-summaryclaim { color: var(--wd-accent); }
-.wd-sb-summaryclaim { flex: 1; min-width: 0; font-size: 12px; color: var(--wd-text); line-height: 1.45; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
-.wd-sb-summaryclaim.empty { color: var(--wd-text3); }
-.wd-sb-anchorchip { flex: none; font-size: 10.5px; color: var(--wd-text2); background: var(--wd-bg2); border-radius: 999px; padding: 1px 5px; }
-.wd-sb-card.collapsed.done .wd-sb-summaryclaim { color: var(--wd-text2); }
-.wd-sb-anchor { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: 11px; padding: 1px 2px; }
-.wd-sb-anchorbtn { border: none; background: transparent; padding: 2px 3px; border-radius: 6px; font: inherit; font-size: 11px; color: var(--wd-text2); cursor: pointer; text-align: left; }
-.wd-sb-anchorbtn:hover { color: var(--wd-accent); text-decoration: underline; }
-.wd-sb-anchortip { font-size: 11px; }
-.wd-sb-anchoritem { display: inline-flex; align-items: center; gap: 1px; min-width: 0; max-width: 100%; }
-.wd-sb-anchoritem .wd-sb-anchorbtn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px; }
-.wd-sb-anchoritem.lost .wd-sb-losttag { font-size: 11px; color: var(--wd-error, #b42318); background: rgba(180, 35, 24, .07); border-radius: 6px; padding: 1px 5px; }
-.wd-sb-anchorchip.lost { color: var(--wd-error, #b42318); background: rgba(180, 35, 24, .07); }
-.wd-sb-barheadrow { display: flex; align-items: center; gap: 6px; }
-.wd-sb-barheadrow .grow { flex: 1; }
 /* 段落轨（写作态，132px）：每张卡一行——序号 + 状态点 + 主旨首行 */
-.wd-sb-rail { flex: none; width: 132px; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding-right: 12px; border-right: 1px solid var(--wd-border-soft); overflow-y: auto; }
-.wd-sb-rail-head { flex: none; display: flex; align-items: center; gap: 4px; min-height: 26px; }
-.wd-sb-rail-head .grow { flex: 1; min-width: 0; }
-.wd-sb-rail-head .wd-iconbtn { width: 22px; height: 22px; }
-.wd-sb-rail-list { display: flex; flex-direction: column; gap: 2px; padding-bottom: 14px; }
-.wd-sb-railitem { display: flex; flex-direction: column; gap: 2px; border-radius: 8px; }
-.wd-sb-railrow { display: flex; align-items: center; gap: 5px; width: 100%; padding: 4px 4px; border: 0; background: transparent; border-radius: 8px; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-.wd-sb-railrow:hover { background: var(--wd-hover); }
-.wd-sb-railclaim { flex: 1; min-width: 0; font-size: 11.5px; line-height: 1.45; color: var(--wd-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wd-sb-railclaim.empty { color: var(--wd-text3); }
-.wd-sb-railitem.done .wd-sb-railclaim { color: var(--wd-text2); }
-.wd-sb-raildot { flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--wd-state-empty, #C9CED6); background: transparent; }
-.wd-sb-raildot.on { background: var(--wd-accent); border-color: var(--wd-accent); }
-.wd-sb-raildot.lost { border: 1.5px dashed var(--wd-state-lost, #D1242F); background: transparent; }
-.wd-sb-railfix { align-self: flex-start; margin: 0 0 2px 22px; border: 0; background: transparent; padding: 1px 2px; font: inherit; font-size: 11px; color: var(--wd-state-lost, #D1242F); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
-.wd-sb-autotag { flex: none; font-size: 10px; color: var(--wd-text3); border: 1px solid var(--wd-border-soft); border-radius: 999px; padding: 0 4px; line-height: 1.5; }
-.wd-root[data-sb-bar] .wd-sb-rail { display: none; }
-.wd-sb-bar-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; color: var(--wd-text2); padding: 4px 2px 2px; line-height: 1.5; }
-.wd-sb-bar-empty .wd-btn { flex: none; }
 .wd-editor-wrap { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .wd-editor-empty { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--wd-text3); font-size: 13px; padding: 30px; text-align: center; }
 .wd-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 10px 14px 0; gap: 8px; }

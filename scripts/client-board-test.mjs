@@ -1,16 +1,16 @@
-// 回归测试（纯 Node，无需浏览器）：整理视图（资料库·笔记 → 整理）的左中右三栏。
+// 回归测试（纯 Node，无需浏览器）：② 大纲视图（左大纲 / 中内容规划·参考笔记 / 右全部笔记）的三栏。
 //
-// 背景：整理视图是笔记「归到章节 → 生成计划条目」的第二步，交互全在 DOM 上（拖放、调序、生成计划条目），
+// 背景：② 大纲是笔记「归到章节 → 整理参考笔记 / 生成核心观点」的第二步，交互全在 DOM 上（拖放、调序、AI 排序），
 // 没有浏览器就测不到。这里把 src/client/*.js 整个拼进一个闭包，配一个最小假 DOM 与假服务端，
 // 直接调用真实的渲染与动作函数，覆盖：
-//   1) 三栏渲染：左栏大纲（选择器 + 投放目标）、中栏选中章节的资料板、右栏全部笔记清单；
+//   1) 三栏渲染：左栏大纲（选择器 + 投放目标）、中栏「内容规划 / 参考笔记」双页签、右栏全部笔记清单；
 //      中栏显示「本章挂着的全部笔记」（一条笔记可以同时挂在多章），顺序 = 显式 noteOrder 优先、
 //      没排过的按章节材料顺序（noteIds = 挂接先后，新挂的落在末尾），不跟右栏筛选 / 排序变；清单视图不受影响；
 //   2) 右栏 → 中栏拖放 = 挂到本章（保留其它章节的关联）并写本章顺序；中栏 → 左栏章节行 = 改挂；
 //      中栏内 ↑/↓ 调序；「移到…」菜单；右栏行尾 ＋ 挂到本章；
 //   3) 左栏「未归类」= 解除全部章节关联；右栏「只看未归类」；
-//   4) 生成计划条目：按中栏顺序写进这一章、已在计划里的笔记不重复建条目，并排队保存大纲；
-//   5) AI 相关性排序（按章节）与撤销；没有大纲时的提示与「去编辑大纲」。
+//   4) 内容规划：本章设定（写作要求 / 目标字数 / 主旨）与核心观点（可编辑 / 删除 / 手动添加）；
+//   5) 参考笔记工具条：AI 相关性排序 / 撤销 AI 排序 / 生成核心观点；没有大纲时的提示与「去编辑大纲」。
 //
 // 运行：node scripts/client-board-test.mjs
 import fs from 'node:fs'
@@ -260,7 +260,7 @@ const factorySrc = `
   return {
     S, h, ic, appendChildren,
     buildLibraryInner, buildNoteOrganize, boardDrop, boardMove, boardFullOrder, boardColumns, boardColumnAll, orgChapterId, noteGist,
-    openPlanFromColumnModal, openBoardMoveMenu, closeAllModals, refreshRegion, openLibDetail,
+    openBoardMoveMenu, closeAllModals, refreshRegion, openLibDetail,
     batchMergeSamePage, mergeGroupsForSelection, batchRank: boardRankColumn, undoRank: boardUndoRank,
     generateInsights: boardGenerateInsights, openInsightPreviewModal, undoInsights: boardUndoInsights,
     get insightUndoState() { return insightUndo },
@@ -1010,7 +1010,7 @@ function selectChapter(key) {
   const after = matRegion.querySelectorAll('.wd-bcard').map(c => c.getAttribute('data-note-id'))
   check('调序后右栏就地重绘（分区重绘，不整树重建）', after.join(',') === 'n2,n1', after)
 
-  // 拖出卡片：带「插入正文」的载荷（拖到正文插摘录、拖到计划条目挂材料）
+  // 拖出卡片：带「插入正文」的载荷（拖到正文插摘录）
   const setDataCalls = []
   const card2 = matRegion.querySelectorAll('.wd-bcard')[0]
   fire(card2, 'dragstart', { target: card2, dataTransfer: { effectAllowed: '', types: [], setData(k, v) { setDataCalls.push([k, String(v)]) } } })

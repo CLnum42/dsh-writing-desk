@@ -106,7 +106,6 @@
     }
 
     function stopGeneration() {
-      if (S.transient.run) S.transient.run.running = false
       if (S.transient.abort) {
         try { S.transient.abort.abort() } catch { /* ignore */ }
       }
@@ -277,65 +276,4 @@
       } catch (e) {
         toast('应用失败：' + e.message, 'err')
       }
-    }
-
-    async function runFullDraft() {
-      if (!S.data.project || !requireModel()) return
-      if (S.transient.run && S.transient.run.running) return
-      const flat = flatten(S.data.outline)
-      if (!flat.length) { toast('请先建立章节大纲', 'warn'); return }
-      const todo = flat.filter(x => !String(x.node.draft || '').trim())
-      if (!todo.length) { toast('所有章节都已有内容，已跳过（不会覆盖已有草稿）'); return }
-      const ok = await confirmDialog({
-        title: '生成全文初稿',
-        message: `将按大纲顺序为 ${todo.length} 个空白章节逐节生成初稿。\n已有内容的 ${flat.length - todo.length} 个章节会被跳过，不会被覆盖。\n开始前会自动保存一个版本快照；生成过程中可随时停止。`,
-        confirmText: '开始生成',
-      })
-      if (!ok) return
-      try {
-        await flushSave()
-        await api(`/projects/${S.data.project.id}/versions`, { method: 'POST', body: { reason: 'before-full-generate' } })
-        S.data.versions = (await api(`/projects/${S.data.project.id}/versions`)).versions || S.data.versions
-      } catch (e) { toast('创建版本快照失败：' + e.message, 'err'); return }
-      S.transient.run = { running: true, index: 0, total: todo.length, currentId: null, title: '' }
-      const note = progressToast({ title: `正在生成全文初稿 0/${todo.length}`, cancelLabel: '停止', onCancel: () => stopGeneration() })
-      let failed = false
-      let thrown = null
-      try {
-        for (let i = 0; i < todo.length; i++) {
-          if (!S.transient.run || !S.transient.run.running) break
-          const target = todo[i].node
-          if (!findChapter(S.data.outline, target.id)) continue
-          S.transient.run.index = i + 1
-          S.transient.run.currentId = target.id
-          S.transient.run.title = target.title
-          note.update(i, todo.length, `正在生成全文初稿 ${i + 1}/${todo.length}\n${target.title || '未命名章节'}`)
-          S.ui.selectedChapterId = target.id
-          if (S.transient.preview) S.transient.preview = null
-          refreshChapterView()
-          const text = await startGenerate(target.id)
-          if (!S.transient.run || !S.transient.run.running) break
-          if (text && String(text).trim()) {
-            const hit = findChapter(S.data.outline, target.id)
-            if (hit && !String(hit.node.draft || '').trim()) {
-              aiWriteChapterDraft(hit.node, String(text).trim())
-              S.transient.preview = null
-              await saveOutlineNow()
-            }
-          } else if (S.transient.preview && S.transient.preview.error) {
-            failed = true
-            break
-          }
-          refreshChapterView()
-        }
-      } catch (e) {
-        thrown = e
-      }
-      const stopped = S.transient.run && !S.transient.run.running && !failed
-      S.transient.run = null
-      if (S.transient.preview && !S.transient.preview.error) S.transient.preview = null
-      refreshChapterView()
-      if (thrown) note.finish('生成出错，已停止：' + (thrown.message || String(thrown)), 'err')
-      else if (failed) note.finish('生成出错，已停止：' + (S.transient.preview?.error || '未知错误'), 'err')
-      else note.finish(stopped ? '已停止生成' : '全文初稿已生成')
     }

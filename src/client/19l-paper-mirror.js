@@ -90,28 +90,8 @@
       mirrorTimers.set(key, setTimeout(() => { mirrorTimers.delete(key); refreshPaperMirror(chapterId) }, delay))
     }
 
-    /** 从计划条目 / 大纲跳到正文某一块时高亮 1.5s，并把这一块滚进可视区。 */
-    let mirrorHlTimer = null
-
     /** 卸载时清掉待执行的镜像重建计时器。 */
     function clearMirrorTimers() {
       for (const t of mirrorTimers.values()) clearTimeout(t)
       mirrorTimers.clear()
-      if (mirrorHlTimer) { clearTimeout(mirrorHlTimer); mirrorHlTimer = null }
-    }
-
-    function highlightDraftParagraph(chapter, idx) {
-      if (!rootEl || !chapter) return
-      const mirror = rootEl.querySelector(`.wd-paper-mirror[data-chapter-id="${chapter.id}"]`) || rootEl.querySelector('.wd-paper-mirror')
-      const ta = rootEl.querySelector(`.wd-draft[data-chapter-id="${chapter.id}"]`) || rootEl.querySelector('.wd-draft')
-      const el = mirror ? mirror.querySelector(`.wd-bd-para[data-block-idx="${idx}"]`) : null
-      if (!el) return
-      mirror.querySelectorAll('.wd-bd-para.hl').forEach(x => x.classList.remove('hl'))
-      el.classList.add('hl')
-      if (ta) {
-        ta.scrollTop = Math.max(0, el.offsetTop - Math.round(ta.clientHeight / 3))
-        syncMirrorScroll(ta)
-      }
-      if (mirrorHlTimer) clearTimeout(mirrorHlTimer)
-      mirrorHlTimer = setTimeout(() => { try { el.classList.remove('hl') } catch { /* ignore */ } }, 1500)
     }

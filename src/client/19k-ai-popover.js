@@ -16,7 +16,7 @@
     function toggleAiPopover(anchor, chapter) {
       if (aiPopEl) { closeAiPopover(); return }
       closeMenus()
-      const busy = !!(S.transient.preview && S.transient.preview.streaming) || !!(S.transient.run && S.transient.run.running)
+      const busy = !!(S.transient.preview && S.transient.preview.streaming)
       const hasDraft = !!String(chapter.draft || '').trim()
       const input = h('input', {
         class: 'wd-input wd-ai-instruction', type: 'text',

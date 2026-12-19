@@ -55,10 +55,6 @@
     /* —— 待办计数（全部派生） —— */
 
     /** 叶子节点（没有子节点的那些）——「待写 / 草稿」只数叶子，章自己不写正文。 */
-    function outlineLeaves() {
-      return flatten(S.data.outline || []).filter(x => !(x.node.children && x.node.children.length))
-    }
-
     function inboxCounts() {
       const notes = S.data.notes || []
       let unclassified = 0

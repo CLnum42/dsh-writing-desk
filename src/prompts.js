@@ -181,42 +181,6 @@ export function buildRevisePrompt({ chapterTitle, selection, instruction, contex
   return { system: REVISE_SYSTEM, prompt }
 }
 
-const OUTLINE_SYSTEM = `你是学术写作规划助手。请根据项目名称、已有笔记要点和用户的补充要求，提出一份章节框架。
-只输出 JSON，不要解释，不要代码块标记。格式：
-{"chapters":[{"title":"章节标题","requirement":"本节写作要求（1-2 句）","targetWords":1200,"children":[]}]}
-要求：标题简洁准确，层级 2–3 层，总章节数 6–16 个；targetWords 为整数（字数）。`
-
-export function buildOutlinePrompt({ projectName, instruction, notes }) {
-  let budget = 14000
-  const blocks = []
-  for (const n of notes || []) {
-    if (budget <= 0) break
-    const body = clip(n.content, Math.min(2000, budget))
-    budget -= body.length
-    blocks.push(`【${n.title || '未命名'}】\n${body}`)
-  }
-  const prompt = [
-    `【项目名称】${projectName || ''}`,
-    instruction ? `【用户要求】${instruction}` : '',
-    `【笔记要点】\n${blocks.length ? blocks.join('\n\n') : '（无）'}`,
-    `【输出】只输出 JSON。`,
-  ]
-    .filter(Boolean)
-    .join('\n\n')
-  return { system: OUTLINE_SYSTEM, prompt }
-}
-
-export function parseOutlineSuggestion(text) {
-  let raw = String(text || '').trim()
-  raw = raw.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim()
-  const start = raw.indexOf('{')
-  const end = raw.lastIndexOf('}')
-  if (start < 0 || end <= start) throw new Error('模型返回的不是有效的 JSON 大纲')
-  const json = JSON.parse(raw.slice(start, end + 1))
-  const list = Array.isArray(json) ? json : json.chapters || json.outline || []
-  if (!Array.isArray(list) || list.length === 0) throw new Error('模型返回的大纲为空')
-  return list
-}
 const RANK_SYSTEM = `你是学术写作的资料整理助手。你会拿到一个章节（标题、写作要求、计划条目）、项目大纲和挂在这一章材料里的若干条笔记。请判断每条笔记对「写这一章」的相关程度，从最相关到最不相关排序，并为每条给一句简短理由。
 规则：
 1. 只能调整顺序，不能新增、删除或改写笔记；每条编号必须恰好出现一次。

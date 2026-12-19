@@ -386,11 +386,6 @@
       return editor
     }
 
-    function autoGrow(ta) {
-      ta.style.height = 'auto'
-      ta.style.height = Math.min(180, Math.max(34, ta.scrollHeight + 2)) + 'px'
-    }
-
     async function checkIssuesDialog() {
       try {
         const r = await api(`/projects/${S.data.project.id}/citations/check`)
@@ -407,11 +402,3 @@
       } catch (e) { toast(e.message, 'err') }
     }
 
-    function renderRunBar() {
-      if (!S.transient.run) return null
-      return h('div', { class: 'wd-runbar' },
-        ic('spark', 14),
-        h('span', { class: 'grow' }, `正在生成全文初稿：第 ${S.transient.run.index}/${S.transient.run.total} 节「${S.transient.run.title || ''}」…（已有内容的章节会跳过，不会覆盖）`),
-        h('button', { class: 'wd-btn wd-btn-sm', onClick: stopGeneration }, ic('stop', 11), '停止'),
-      )
-    }

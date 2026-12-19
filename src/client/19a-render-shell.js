@@ -208,16 +208,6 @@
       return modelSel
     }
 
-    async function setCitationStyle(styleKey) {
-      if (!S.data.project || S.data.project.citationStyle === styleKey) return
-      try {
-        const r = await api(`/projects/${S.data.project.id}`, { method: 'PATCH', body: { citationStyle: styleKey } })
-        S.data.project = r.project
-        toast('引用样式已切换为 ' + (styleKey === 'apa' ? 'APA 7' : 'GB/T 7714-2015'))
-        render()
-      } catch (e) { toast(e.message, 'err') }
-    }
-
     function renderTopbar() {
       const projSel = h('select', { class: 'wd-select wd-proj-select', title: '切换项目' },
         h('option', { value: '' }, S.data.projects.length ? '切换项目…' : '暂无项目'),
@@ -339,7 +329,7 @@
       const showRight = S.ui.rightOpen && !S.ui.focusMode
       return h('div', { class: 'wd-ws' + (S.ui.focusMode ? ' focus' : '') },
         showLeft ? [renderOutlinePane(), renderPaneSplitter('left')] : renderRail('left'),
-        h('div', { class: 'wd-center', 'data-region': 'center' }, renderRunBar(), renderEditorPane(), renderNotePeekDrawer()),
+        h('div', { class: 'wd-center', 'data-region': 'center' }, renderEditorPane(), renderNotePeekDrawer()),
         showRight ? [renderPaneSplitter('right'), S.ui.dockNote ? renderDockPane() : renderMaterialsPane()] : renderRail('right'),
         renderHistoryDrawer(),
       )

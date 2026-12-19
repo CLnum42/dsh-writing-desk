@@ -31,7 +31,6 @@
       return !!(sel && sel.chapterId === S.ui.selectedChapterId && sel.text && sel.text.trim().length >= 2)
         && !!selTextarea(sel)
         && !(S.transient.preview && S.transient.preview.streaming)
-        && !(S.transient.run && S.transient.run.running)
     }
 
     /** 选区变化 / 分区重绘之后调用：满足条件就显示（或就地重定位）工具条，否则收起。 */
@@ -176,7 +175,6 @@
       // 正在输入修订要求时焦点已移入浮条里的输入框，编辑器选区事件不应把输入框关掉
       if (richSelBarPrompt && richSelBarEl) return
       if (S.transient.preview && S.transient.preview.streaming) { hideRichSelectionBar(); return }
-      if (S.transient.run && S.transient.run.running) { hideRichSelectionBar(); return }
       const sel = currentRichSelection()
       if (!sel) { hideRichSelectionBar(); return }
       if (richSelBarEl && richSelBarSel && !richSelBarPrompt && selKeyOf(richSelBarSel) === selKeyOf(sel)) { positionRichSelBar(); return }

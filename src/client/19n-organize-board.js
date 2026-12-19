@@ -1,25 +1,23 @@
-    /* ───────────────────────── render: 整理视图（左大纲 / 中本章资料板 / 右全部笔记） ───────────────────────── */
+    /* ───────────────────────── render: ② 大纲视图（左大纲 / 中内容规划·参考笔记 / 右全部笔记） ───────────────────────── */
 
     /*
-     * 资料库·笔记的「整理」子视图（设计稿 §17.7）：三栏。
+     * ② 大纲三栏（设计稿 §17.7 + 2026-12-19 UI 层级改版）：由顶栏 ② 大纲进入。
      *   · 左栏 = 大纲章节：既是「看哪一章」的选择器，也是投放目标
      *           （拖到章节行 = 挂到这一章；从中栏拖来 = 从当前章改挂过去；拖到「未归类」= 解除全部章节关联）；
-     *   · 中栏 = 选中章节的资料板（卡片）：本节挂着的全部笔记，列内拖动 / ↑↓ 调序；
-     *           与写作页右栏「本节资料板」是同一个组件（boardCard + 同一套顺序 / AI 排序）；
-     *           ✦ 让 AI 按本章排相关性并给理由；「生成核心观点」把本节（连同下级）的笔记聚成几条主张，
-     *           勾选后写进本节计划条目（设计稿 §5，只读预览 + 写入前快照可撤销）；
-     *           「按顺序逐条生成计划条目」退到「⋯」菜单里（每条笔记一条，机械版）；
-     *   · 右栏 = 全部笔记清单：搜索 / 类型 / 颜色 / 排序 / 只看未归类，拖到中栏 = 挂到本章；
+     *   · 中栏 = 本节的「内容规划 / 参考笔记」双页签：
+     *           - 内容规划：本章设定（写作要求 / 目标字数 / 主旨）、核心观点（storyboard 卡片，可改可删可手动添加）与自由书写的规划区；
+     *           - 参考笔记：本节挂着的全部笔记（与 ③ 章节页右栏「资料 · 本节」共用 boardCard），列内拖动 / ↑↓ 调序，
+     *             工具条提供「AI 相关性排序 / 撤销 AI 排序 / 生成核心观点」；顺序存 project.noteOrder，AI 理由存 project.noteRank；
+     *   · 右栏 = 全部笔记清单（作用域「全书」）：搜索 / 类型 / 颜色 / 排序 / 只看未归类，拖到中栏 = 挂到本章；
      *           点开某条笔记时右栏换成阅读 / 编辑区（关掉回到清单）。
      * 还没有大纲时：中栏提示先在大纲里搭章节，右栏仍可浏览，但不提供投放目标。
-     * 一条笔记可以同时挂在多章（chapter.noteIds）：中栏显示的是「本章挂着的全部笔记」，
-     * 顺序按 project.noteOrder[章节 id]，AI 理由按 project.noteRank[章节 id]。
+     * 一条笔记可以同时挂在多章（chapter.noteIds）：中栏显示的是「本章挂着的全部笔记」。
      * 颜色仍然只是色块：卡片上带一个色块方便认人，不映射章节、没有固定含义。
      * 拖拽之外，↑/↓、「移到…」菜单和右栏行尾的 ＋ 提供键盘可达的同一套操作。
      */
 
     const BOARD_NONE = 'none'          // 「未归类」投放目标的键（与服务端 note-order.js 的 UNCLASSIFIED_KEY 一致）
-    const BOARD_GIST_MAX = 60          // 计划条目主旨 / 卡片摘录的截断长度
+    const BOARD_GIST_MAX = 60          // 核心观点 / 卡片摘录的截断长度
 
     let boardDrag = null               // 正在拖动的笔记：{ noteId, fromKey }（fromKey = 中栏章节 id；从右栏拖出时为 null）
     let boardMarkEl = null             // 当前显示落点指示的元素
@@ -28,7 +26,7 @@
     let boardRankBusy = null           // 正在让 AI 排序的章节 id（排序中禁用按钮）
     let boardRankUndo = null           // 最近一次 AI 排序前的状态：{ colKey, order, rank }（供「撤销 AI 排序」）
     let insightBusy = null             // 正在生成核心观点的章节 id（生成中禁用按钮）
-    let insightUndo = null             // 最近一次写入核心观点前的计划条目快照：{ chapterId, before, addedIds }（供「撤销核心观点」）
+    let insightUndo = null             // 最近一次写入核心观点前的 storyboard 快照：{ chapterId, before, addedIds }（供「撤销核心观点」）
     let boardBarHost = null            // 中栏批量操作条的宿主（局部重绘用）
     let boardPoolEls = null            // 右栏清单的局部重绘入口：{ list, count, colorHost, key, canDrop }
 
@@ -364,15 +362,6 @@
       return (r && r.reasons && r.reasons[noteId]) || ''
     }
 
-    function boardRankWhen(iso) {
-      try {
-        const d = new Date(iso)
-        if (isNaN(d.getTime())) return ''
-        const pad = n => String(n).padStart(2, '0')
-        return `${d.getMonth() + 1}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
-      } catch { return '' }
-    }
-
     function openBoardRankConfirm(colKey, count) {
       if (!S.data.project || boardRankBusy) return
       if (!requireModel()) return
@@ -435,7 +424,7 @@
       }
     }
 
-    /* —— 「生成核心观点」（设计稿 §5）：只看笔记，只写计划条目 —— */
+    /* —— 「生成核心观点」（设计稿 §5）：只看笔记，写入本节 storyboard（核心观点） —— */
 
     function insightNormClaim(text) {
       return String(text || '').replace(/\s+/g, ' ').trim()
@@ -568,18 +557,6 @@
       })
     }
 
-    /** 移出单条核心观点（整理页中栏「本节核心观点」行尾的 ×）。 */
-    function boardRemoveClaim(colKey, cardId) {
-      const hit = findChapter(S.data.outline || [], colKey)
-      const card = hit && storyboardOf(hit.node).find(c => c.id === cardId)
-      if (!hit || !card) return
-      removeStoryboardCard(colKey, cardId)
-      if (insightUndo && insightUndo.chapterId === colKey) insightUndo = null
-      refreshChapterView()
-      boardRefresh()
-      toast('已移出 1 条核心观点')
-    }
-
     /** 撤销上一次写入的核心观点：整批回滚；期间手动改过计划就只删掉这批卡片。 */
     function boardUndoInsights() {
       if (!insightUndo || !S.data.project) return
@@ -678,7 +655,7 @@
         card.classList.add('dragging')
         try {
           if (ctx.materialDrag) {
-            // 写作页：拖到正文 = 插入摘录块、拖到计划条目 = 挂为该条材料；落在另一张卡片上 = 调序
+            // 写作页：拖到正文 = 插入摘录块；落在另一张卡片上 = 调序
             startMaterialDrag(e, 'note', n)
             e.dataTransfer.effectAllowed = 'copyMove'
           } else {
@@ -1202,68 +1179,4 @@
       libBarRefresh = boardPaintBar
       boardPaintBar()
       return org
-    }
-
-    /* —— 生成计划条目 —— */
-
-    /**
-     * 把一章里的笔记按当前顺序写成这一章的计划条目：每条笔记一条
-     * （主旨 = 笔记首句，材料 = 这条笔记）。不新建章节、也不改章节材料。
-     */
-    function openPlanFromColumnModal(colKey, noteIds) {
-      if (!S.data.project) return
-      const col = boardColumns().find(c => c.key === colKey)
-      if (!col || !col.node) return
-      const notes = (noteIds || []).map(id => S.data.notes.find(n => n.id === id)).filter(Boolean)
-      if (!notes.length) return
-      const list = ensureStoryboard(col.node)
-      const haveEv = new Set()
-      for (const c of list) for (const e of (c.evidence || [])) if (e && e.kind === 'note') haveEv.add(e.id)
-      const fresh = notes.filter(n => !haveEv.has(n.id))
-      const skipped = notes.length - fresh.length
-      if (!fresh.length) {
-        toast(`「${col.title}」的核心观点里已经有这 ${notes.length} 条笔记`)
-        return
-      }
-      const preview = h('div', { class: 'wd-promote-preview' }, fresh.slice(0, 5).map(n => h('div', { class: 'wd-promote-row' },
-        colorSwatch(noteColorOf(n), 9),
-        h('span', { class: 't' }, noteGist(n, 70) || n.title || '未命名笔记'),
-      )))
-      const status = h('div', { class: 'wd-form-hint' })
-      const apply = () => {
-        const hit = findChapter(S.data.outline || [], col.node.id)
-        if (!hit) { status.textContent = '这一章已经被删除'; return }
-        const target = ensureStoryboard(hit.node)
-        const have = new Set()
-        for (const c of target) for (const e of (c.evidence || [])) if (e && e.kind === 'note') have.add(e.id)
-        let added = 0
-        for (const n of fresh) {
-          if (have.has(n.id)) continue
-          target.push({ id: newSbCardId(), role: 'other', claim: noteGist(n), note: boardSourceLabel(n), evidence: [{ kind: 'note', id: n.id }] })
-          added++
-        }
-        S.ui.selectedChapterId = hit.node.id
-        S.ui.collapsed[hit.node.id] = false
-        S.transient.preview = null
-        scheduleSave()
-        closeModal()
-        refreshChapterView()
-        boardRefresh()
-        toast(`已按当前顺序给「${col.title}」生成 ${added} 条核心观点${skipped ? `，跳过 ${skipped} 条已有观点的笔记` : ''}`)
-      }
-      showModal({
-        title: '逐条生成核心观点',
-        width: 560,
-        content: h('div', { class: 'wd-promote' },
-          h('div', { class: 'wd-form-hint' }, `把「${col.title}」这一章的 ${notes.length} 条笔记按当前顺序写成核心观点：每条笔记一条（主旨 = 笔记首句，材料 = 这条笔记）。${skipped ? `其中 ${skipped} 条已经有观点，会跳过。` : ''}`),
-          h('div', { class: 'wd-form-label', style: { marginTop: '8px' } }, `预览（前 ${Math.min(5, fresh.length)} 条）`),
-          preview,
-          fresh.length > 5 ? h('div', { class: 'wd-faint' }, `… 另有 ${fresh.length - 5} 条`) : null,
-          status,
-        ),
-        footer: [
-          h('button', { class: 'wd-btn', onClick: () => closeModal() }, '取消'),
-          h('button', { class: 'wd-btn wd-btn-primary', onClick: apply }, '生成'),
-        ],
-      })
     }

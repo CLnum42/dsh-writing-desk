@@ -27,39 +27,39 @@
         model: null,
         view: 'home',
         mode: 'write',            // 'write' | 'library'
-        libTab: 'notes',          // 资料库页签：notes（唯一工作台）| refs（次级入口「引用」）
+        libTab: 'notes',          // ① 笔记页签：notes（笔记工作台）| refs（次级入口「引用」）
         leftOpen: true,
         rightOpen: true,
         focusMode: false,
         historyOpen: false,
-        matTab: 'notes',           // 写作页右栏「本节参考」页签：notes（笔记，默认）| refs（文献）| comments（注释）
+        matTab: 'notes',           // ③ 章节右栏「资料 · 本节」页签：notes（笔记，默认）| refs（文献）| comments（注释）
         nextStepDismissed: false,
         selectedChapterId: null,
         collapsed: {},            // 大纲折叠状态：chapterId -> true
         noteFilter: '',
         fileFilter: '',
         refFilter: '',
-        noteKindFilter: 'all',    // 资料库·笔记：all | zotero-note | zotero-annotation | local | unused
-        noteSort: 'updated',      // 资料库·笔记：updated | title | page
-        noteGroupBy: 'source',     // 资料库·笔记分组：none | source（按来源文献）| color（按颜色）
-        noteColorFilter: '',       // 资料库·笔记：只看某个颜色（hex）或 'none'（无颜色）；'' = 全部
-        noteView: 'list',         // 资料库·笔记呈现：list（清单）| board（整理：左大纲 / 中本章资料板 / 右全部笔记）
-        boardHideUsed: false,     // 整理视图右栏：隐藏已经挂到章节的笔记（只看未归类）
-        orgPicked: false,         // 整理页是否已在左栏显式点选过章节（§17.6.6：没点过就不预设投放目标；选中项与写作页共用 selectedChapterId）
+        noteKindFilter: 'all',    // ① 笔记类型筛选：all | zotero-note | zotero-annotation | local | unused（挂接状态由 noteView / boardHideUsed 管）
+        noteSort: 'updated',      // ① 笔记排序：updated | title | page
+        noteGroupBy: 'source',     // ① 笔记分组：none | source（按来源文献）| color（按颜色）
+        noteColorFilter: '',       // ① 笔记 / ② 大纲右栏：只看某个颜色（hex）或 'none'（无颜色）；'' = 全部
+        noteView: 'list',         // ① 笔记 / ② 大纲呈现：list（① 笔记）| board（② 大纲：左大纲 / 中内容规划·参考笔记 / 右全部笔记）
+        boardHideUsed: false,     // ② 大纲右栏：隐藏已经挂到章节的笔记（只看未归类）
+        orgPicked: false,         // ② 大纲是否已在左栏显式点选过章节（没点过就不预设投放目标；选中项与 ③ 章节页共用 selectedChapterId）
         orgTab: 'plan',           // 大纲页中栏视图：plan（内容规划，自由书写、仅参考）| notes（参考笔记，笔记整理）
-        noteCollapsed: {},        // 资料库·笔记：分组折叠状态
-        fileSort: 'name',         // 资料库·资料：name | size | updated
-        refSort: 'year',          // 资料库·引用：year | yearAsc | title
+        noteCollapsed: {},        // ① 笔记：分组折叠状态
+        fileSort: 'name',         // 资料文件：name | size | updated
+        refSort: 'year',          // 引用页签：year | yearAsc | title
         versionFilter: 'all',     // 历史版本筛选
-        libDetail: null,          // 资料库右栏正在阅读/编辑的条目：{ kind: 'note'|'file'|'ref', id }
+        libDetail: null,          // ① 笔记右栏正在阅读/编辑的条目：{ kind: 'note'|'file'|'ref', id }
         helperOpen: false,        // 写作模式「写作设定 / AI 辅助」折叠区：默认收起，按项目记住
-        dockNote: null,           // 停靠在右栏的笔记 id（边读边写）；null 时右栏显示「本节资料板」
+        dockNote: null,           // 停靠在右栏的笔记 id（边读边写）；null 时右栏显示「资料 · 本节」
         rightWidth: 320,          // 右栏宽度（px，材料面板与停靠阅读共用，可拖动分隔条调整，按项目记住）
         outlineWidth: 260,        // 大纲栏宽度（px，可拖动分隔条调整，按项目记住）
         refsShowAll: false,       // 材料区「可引文献」是否已展开全部（默认只列前 10 条）
         bodyFont: 'sans',         // 正文字体偏好：'sans'（黑体，默认）| 'serif'（宋体）
-        bodyPane: true,            // 正文视图右栏是否展开（按项目记住）
-        bodyRightTab: 'checks',    // 正文视图右栏页签：checks（全书检查，默认）| refs（文献）| comments（全书注释）
+        bodyPane: true,            // ④ 全文视图右栏是否展开（按项目记住）
+        bodyRightTab: 'checks',    // ④ 全文右栏「资料 · 全书」页签：checks（检查，默认）| refs（文献）| comments（全书注释）
       },
       transient: {
         ready: false,
@@ -86,7 +86,6 @@
         previewMin: false,        // 预览是否折叠成一行状态条
         sel: null,                // 正文选区
         activeCommentId: null,    // 当前高亮/正在编辑的注释 id
-        run: null,                // 全文生成进度
         abort: null,              // 当前 AI 请求的 AbortController
         saveState: 'saved',
         lastSavedAt: null,
@@ -114,10 +113,6 @@
 
     function modelValue(m) {
       return m ? `${m.provider}\u0000${m.model}` : ''
-    }
-
-    function currentModel() {
-      return S.ui.model
     }
 
     function requireModel() {

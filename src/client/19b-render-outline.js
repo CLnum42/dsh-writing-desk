@@ -289,11 +289,6 @@
     }
 
     /** 选中的节点（写作页 = 当前章节；整理页 = 已显式点选的章节）。 */
-    function outlineSelectedId(variant) {
-      if (variant === 'organize') return typeof orgChapterId === 'function' ? orgChapterId() : null
-      return S.ui.selectedChapterId && findChapter(S.data.outline || [], S.ui.selectedChapterId) ? S.ui.selectedChapterId : null
-    }
-
     /** 写作页大纲面板主体（可由 refreshRegion('outline') 就地重绘）。 */
     function buildOutlineRegion() {
       const flat = flatten(S.data.outline)

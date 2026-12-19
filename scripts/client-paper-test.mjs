@@ -15,9 +15,8 @@ const read = f => fs.readFileSync(path.join(root, 'src', 'client', f), 'utf8')
 
 const src = 'var rootEl = null;\n' + sharedSources(root).join('\n') + '\n' + read('01-constants.js') + '\n' + read('02-dom.js') + '\n' + read('19h-storyboard.js') + '\n' + read('19l-paper-mirror.js') + '\n' + read('19pa-comments.js') + '\n' + read('19q-paper-flow.js') + '\n' + read('19i-pane-resize.js') + `
   return {
-    parseDraftBlocks, draftParagraphs, renderPaperFlow, buildPaperMirror, paperFloor, solveWidthBudget,
-    addStoryboardCard, removeStoryboardCard, moveStoryboardCard, toggleStoryboardDone,
-    addCardEvidence, removeCardEvidence, storyboardCardRefs, claimFromParagraph, setCardRole,
+    parseDraftBlocks, renderPaperFlow, buildPaperMirror, paperFloor, solveWidthBudget,
+    addStoryboardCard, removeStoryboardCard,
     paper: () => currentPaper,
   }
 `
@@ -169,14 +168,15 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
 /* ── 2. 锚点 / 旧版规划 UI 已整体删除 ── */
 {
   const gone = ['resolveAnchor', 'makeAnchor', 'ensureCardAnchors', 'cardAnchors', 'cardAnchorSummary', 'autoBindCards', 'scheduleAutoBind', 'bindCardToCaret', 'focusDraftParagraph', 'paragraphCardMap', 'renderGutterDot', 'openGutterMenu', 'applyBlockValue', 'growBlockEditor', 'syncBlockMirror', 'setPaperDepth', 'paperDepth', 'expandPaperUnit', 'collapsePaperUnit', 'setPaperOverride', 'buildPaperUnits', 'paperUnitDepth', 'activeParagraphCard',
-    'renderPlanBar', 'addPlanBarRow', 'renderPlanBarRow', 'setPlanBarOpen', 'planBarOpen', 'updatePaperHint', 'renderPaperToolbar', 'extractClaimFromBlock', 'addPlanItemFromBlock', 'jumpToBlock', 'planNeedsReview', 'dismissPlanReview']
+    'renderPlanBar', 'addPlanBarRow', 'renderPlanBarRow', 'setPlanBarOpen', 'planBarOpen', 'updatePaperHint', 'renderPaperToolbar', 'extractClaimFromBlock', 'addPlanItemFromBlock', 'jumpToBlock', 'planNeedsReview', 'dismissPlanReview',
+    'moveStoryboardCard', 'toggleStoryboardDone', 'setCardRole', 'addCardEvidence', 'removeCardEvidence', 'storyboardCardRefs', 'claimFromParagraph', 'draftParagraphs', 'renderSbEvChip', 'bindEvidenceDrop', 'openSbEvidenceMenu']
   const left = gone.filter(n => typeof api[n] !== 'undefined')
   check('锚点 / 计划条的渲染与交互函数已全部删除', left.length === 0, left)
   const srcAll = ['19h-storyboard.js', '19l-paper-mirror.js', '19q-paper-flow.js'].map(read).join('\n')
   check('这三个模块里不再出现 anchors / 自动对应 / 计划条的实现', !/resolveAnchor|makeAnchor|autoBind|paragraphCardMap|bindCardToCaret|scheduleAutoBind|renderPlanBar|updatePaperHint|planBarOpen/.test(srcAll))
 }
 
-/* ── 3. 计划条目数据层（整理页「生成核心观点」仍写进 storyboard，保持可用） ── */
+/* ── 3. 核心观点 / 计划条目数据层（② 大纲「内容规划」写进 storyboard） ── */
 {
   const c = ch('p4', { draft: '甲段开头，讲主张。\n\n乙段是理由。' })
   S.data.outline = [c]
@@ -186,34 +186,9 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
   check('新条目不写任何锚点字段', !('anchors' in first) && !('anchor' in first))
   const mid = api.addStoryboardCard('p4', { at: 1, claim: '插在中间' })
   check('可以在指定位置插入（后面的条目顺延）', c.storyboard.map(x => x.id).join(',') === [first.id, mid.id, second.id].join(','))
-  api.moveStoryboardCard('p4', mid.id, -1)
-  check('上移一条', c.storyboard[0].id === mid.id)
-  api.moveStoryboardCard('p4', mid.id, -1)
-  check('已在首位时上移不动', c.storyboard[0].id === mid.id)
-  api.toggleStoryboardDone('p4', first.id)
-  check('标记已写', c.storyboard.find(x => x.id === first.id).done === true)
-  api.toggleStoryboardDone('p4', first.id)
-  check('取消已写', !c.storyboard.find(x => x.id === first.id).done)
-  api.setCardRole('p4', first.id, 'reason')
-  check('设置角色', c.storyboard.find(x => x.id === first.id).role === 'reason')
-  api.setCardRole('p4', first.id, 'nonsense')
-  check('非法角色落到 other', c.storyboard.find(x => x.id === first.id).role === 'other')
-
-  c.noteIds = ['n1']
-  api.addCardEvidence('p4', first.id, 'note', 'n1')
-  check('挂材料：写进 evidence', c.storyboard.find(x => x.id === first.id).evidence.length === 1)
-  api.addCardEvidence('p4', first.id, 'note', 'n1')
-  check('同一材料不重复挂', c.storyboard.find(x => x.id === first.id).evidence.length === 1)
-  check('材料引用可反查（用于「已用在第几条」）：此时该条排在第 2 位', api.storyboardCardRefs(c, 'note', 'n1').join(',') === '2')
-  api.removeCardEvidence('p4', first.id, 'note', 'n1')
-  check('移出材料', c.storyboard.find(x => x.id === first.id).evidence.length === 0)
-  check('材料变更只刷新材料栏（写作页中栏只有正文，不被重绘打断）', calls.regions.includes('materials') && !calls.regions.includes('center'))
-
+  check('数据变更只刷新材料栏（写作页中栏只有正文，不被重绘打断）', calls.regions.includes('materials') && !calls.regions.includes('center'))
   api.removeStoryboardCard('p4', mid.id)
-  check('删除条目：只删数据，正文不动', c.storyboard.length === 2 && c.draft === '甲段开头，讲主张。\n\n乙段是理由。')
-
-  check('从正文提炼主旨：取首句、去掉句末标点', api.claimFromParagraph('甲段开头，讲主张。这里还有第二句。') === '甲段开头，讲主张')
-  check('提炼主旨有长度上限', api.claimFromParagraph('一'.repeat(80)).length <= 45)
+  check('删除条目：只删数据，正文不动', c.storyboard.map(x => x.id).join(',') === [first.id, second.id].join(',') && c.draft === '甲段开头，讲主张。\n\n乙段是理由。')
 }
 
 /* ── 4. 纸面宽度下限恒定 + 预算求解 ── */

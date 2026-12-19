@@ -100,15 +100,6 @@
       return { blocks }
     }
 
-    function blockIdxAtPos(blocks, pos) {
-      if (!blocks.length) return -1
-      let idx = blocks.findIndex(b => pos >= b.start && pos <= b.end)
-      if (idx < 0) {
-        for (let k = blocks.length - 1; k >= 0; k--) if (blocks[k].start <= pos) { idx = k; break }
-      }
-      return idx
-    }
-
     /**
      * 正文编辑面：写作页只有一章一个 textarea；正文连续视图里每节一个（设计稿 §7）。
      * 每个编辑面都带 data-chapter-id，按 id 精确取；取不到再退回第一个（兼容只挂了一个编辑面的旧场景）。

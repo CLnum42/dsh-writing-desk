@@ -220,7 +220,7 @@
       const editBar = (typeof richEditorAvailable === 'function' && richEditorAvailable() && typeof buildUnifiedBodyRichToolbar === 'function')
         ? h('div', { class: 'wd-body-editbar' }, buildUnifiedBodyRichToolbar())
         : null
-      return [renderRunBar(), totalBar, ...(editBar ? [editBar] : []), h('div', { class: 'wd-body-main' }, scroller, renderPreview())]
+      return [totalBar, ...(editBar ? [editBar] : []), h('div', { class: 'wd-body-main' }, scroller, renderPreview())]
     }
 
     /* —— 右栏：全书检查 —— */

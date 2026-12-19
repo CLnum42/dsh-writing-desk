@@ -201,10 +201,6 @@
       return comments
     }
 
-    function docFingerprintOf(node) {
-      return node && node.doc && typeof node.doc === 'object' ? richDocFingerprint(node.doc) : ''
-    }
-
     function fingerprintDocsAll(nodes) {
       const docs = new Map()
       for (const x of flatten(nodes)) if (x.node.doc && typeof x.node.doc === 'object') docs.set(x.node.id, richDocFingerprint(x.node.doc))

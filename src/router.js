@@ -50,7 +50,6 @@ const ROUTES = [
   ['GET', /^\/projects\/([\w-]+)\/outline$/, 'getOutline'],
   ['PUT', /^\/projects\/([\w-]+)\/outline$/, 'putOutline'],
   ['POST', /^\/projects\/([\w-]+)\/outline\/import$/, 'importOutline'],
-  ['POST', /^\/projects\/([\w-]+)\/outline\/suggest$/, 'suggestOutline'],
   ['POST', /^\/projects\/([\w-]+)\/chapters\/([\w-]+)\/insights$/, 'chapterInsights'],
   ['POST', /^\/projects\/([\w-]+)\/chapters\/([\w-]+)\/generate$/, 'generateChapter', 'stream'],
   ['PUT', /^\/projects\/([\w-]+)\/chapters\/([\w-]+)\/draft$/, 'putChapterDraft'],

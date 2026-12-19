@@ -45,7 +45,7 @@
       lib: () => buildLibraryInner(),
       outline: () => buildOutlineRegion(),
       materials: () => { const body = buildMaterialsBody(); if (typeof syncMaterialsChrome === 'function') syncMaterialsChrome(); return body },
-      center: () => (S.ui.mode === 'body' ? renderBodyCenter() : [renderRunBar(), renderEditorPane(), renderNotePeekDrawer()]),
+      center: () => (S.ui.mode === 'body' ? renderBodyCenter() : [renderEditorPane(), renderNotePeekDrawer()]),
       history: () => renderVersionsTab(),
       dock: () => (S.ui.dockNote ? buildDockParts(S.data.notes.find(x => x.id === S.ui.dockNote)) : null),
     }

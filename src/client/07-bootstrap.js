@@ -103,7 +103,6 @@
       if (disposed) return
       S.transient.loadingProject = true
       S.transient.preview = null
-      S.transient.run = null
       S.transient.sel = null
       render()
       try {
@@ -130,8 +129,7 @@
         S.transient.loadingProject = false
         S.ui.collapsed = {}
         S.transient.preview = null
-        S.transient.run = null
-        S.transient.sel = null
+          S.transient.sel = null
         S.transient.saveState = 'saved'
         lastSaveOk = true
         S.transient.lastSavedAt = S.data.project.updatedAt || null
@@ -190,7 +188,6 @@
       clearWordCountCache()
       markOutlineSynced()
       S.transient.preview = null
-      S.transient.run = null
       S.transient.sel = null
       render()
       loadProjects()
