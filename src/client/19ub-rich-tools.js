@@ -218,7 +218,7 @@ function richToolbarButton(label, title, onClick, cmd, extraClass) {
 
 /**
  * 文稿级操作：保存（纯图标）/ 撤销键入 / 重做键入。
- * 放在章节与全文顶部操作行，与提交状态、AI 辅助、提交版本同一行；
+ * 放在章节与全文顶部操作行，与 AI 辅助、版本提交同一行；
  * target 是动态解析函数，返回当前激活编辑器 { handle, mode, chapter } 或 null。
  */
 function buildRichHistoryBar(target) {

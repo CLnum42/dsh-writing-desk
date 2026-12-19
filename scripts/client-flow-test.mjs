@@ -812,9 +812,9 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const chromeSrc = fs.readFileSync(path.join(dir, '19q-editor-chrome.js'), 'utf8')
   const editorSrc = fs.readFileSync(path.join(dir, '19c-render-editor.js'), 'utf8')
   const bodySrc = fs.readFileSync(path.join(dir, '19r-body-flow.js'), 'utf8')
-  check('章节页与全文页共用同一套编辑器外框模块（buildDocTopbar / buildEditorFoot / buildDocCommitChip）',
+  check('章节页与全文页共用同一套编辑器外框模块（buildDocTopbar / buildEditorFoot），旧提交状态 Chip 已清理',
     /function buildDocTopbar\(/.test(chromeSrc) && /function buildEditorFoot\(/.test(chromeSrc)
-      && /function buildDocCommitChip\(/.test(chromeSrc)
+      && !/buildDocCommitChip|syncDocCommitChip|statusEl|wd-commit-state/.test(chromeSrc)
       && /buildDocTopbar\(/.test(editorSrc) && /buildEditorFoot\(/.test(editorSrc)
       && /buildDocTopbar\(/.test(bodySrc) && /buildEditorFoot\(/.test(bodySrc))
   check('章节上级节点聚合纸面复用全文的标题 / 编辑面 / 统一工具条，并接入富文本子树挂载与中栏保留',
@@ -835,8 +835,10 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /function insertRichEditorPlainText\(/.test(fs.readFileSync(path.join(dir, '19t-rich-editor.js'), 'utf8'))
       && !/\n> 【摘录 ·/.test(materialsSrc)
       && /richExpandLegacyMarkers/.test(richSrc))
-  check('章节顶部不再渲染章节路径提示，顶栏状态提示条已从章节 / 全文移除',
-    !/wd-chapter-path/.test(editorSrc) && !/wd-commit-state/.test(editorSrc) && !/statusEl: statusChip/.test(editorSrc) && !/statusEl: statusChip/.test(bodySrc))
+  check('章节顶部不再渲染章节路径提示，顶栏状态提示条代码与样式已清理',
+    !/wd-chapter-path/.test(editorSrc) && !/statusEl|wd-commit-state/.test(editorSrc)
+      && !/statusEl|wd-commit-state/.test(bodySrc)
+      && !/wd-commit-state/.test(fs.readFileSync(path.join(dir, '01b-styles-panels.js'), 'utf8')))
   check('工具栏样式强制单行不换行，顶行历史按钮 / 激活 / 菜单样式齐全',
     /\.wd-rich-cmd-toolbar\s*\{[^}]*flex-wrap:\s*nowrap/.test(richCss)
       && /\.wd-history-bar\s*\{/.test(richCss)

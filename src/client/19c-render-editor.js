@@ -18,8 +18,8 @@
       return node
     }
 
-    /** 刷新章节头部的版本提交按钮状态（不重建中栏 DOM，不打断输入）；顶部状态提示条已移除。 */
-    function refreshChapterCommitChip(node) {
+    /** 刷新章节头部的「版本提交」按钮可用性与文案（不重建中栏 DOM，不打断输入）。 */
+    function refreshChapterCommitButton(node) {
       if (!node) return
       const ready = commitHasChanges()
       const btn = document.querySelector('.wd-chapter-actions .wd-commit-btn')
@@ -54,7 +54,7 @@
         refreshEditorFootIssues(document.querySelector('.wd-editor-foot'), clientIssues())
         if (S.ui.mode !== 'body') {
           const hitNow = currentDraftRoot()
-          if (hitNow) refreshChapterCommitChip(hitNow.node)
+          if (hitNow) refreshChapterCommitButton(hitNow.node)
           refreshFlowNavBadges()
         }
       }, 400)
@@ -356,7 +356,7 @@
       // 顶行（与全文共用 buildDocTopbar）：最左 保存/撤销/重做，最右 AI 辅助 + 版本提交
       const topbar = buildDocTopbar({
         className: 'wd-chapter-actions', leftClass: 'wd-chapter-actions-left',
-        historyBar, statusEl: null, aiTrigger, commitReady,
+        historyBar, aiTrigger, commitReady,
       })
       const editor = h('div', { class: 'wd-editor' },
         h('div', { class: 'wd-chapter-head wd-chapter-head-actions' }, topbar),

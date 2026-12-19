@@ -14,7 +14,7 @@
 
 /* —— ④ 全文：连续纸面（设计稿 §7） —— */
 .wd-body-main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-/* 章节 / 全文共用的编辑器顶行（buildDocTopbar）：历史按钮 + 状态放左，AI 辅助 + 提交版本放右 */
+/* 章节 / 全文共用的编辑器顶行（buildDocTopbar）：历史按钮放左，AI 辅助 + 版本提交放右 */
 .wd-doc-toolbar { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .wd-doc-toolbar .grow { flex: 1; min-width: 8px; }
 .wd-doc-toolbar-left { display: flex; align-items: center; gap: 8px; flex: none; min-width: 0; }
@@ -23,7 +23,7 @@
 .wd-body-totalbar { flex: none; padding: 8px 22px 0; font-size: 11.5px; color: var(--wd-text3); }
 /* 章节 / 全文共用的编辑器底栏（buildEditorFoot）：字数 + 进度 + 引用检查数固定在下方 */
 .wd-body-foot { flex: none; padding: 5px 16px 8px; }
-/* 顶行文稿级操作：保存（纯图标）/ 撤销键入 / 重做键入；与提交状态、AI 辅助、提交版本同一行 */
+/* 顶行文稿级操作：保存（纯图标）/ 撤销键入 / 重做键入；与 AI 辅助、版本提交同一行 */
 .wd-history-bar { display: inline-flex; align-items: center; gap: 2px; flex: none; }
 .wd-history-btn { width: 24px; height: 24px; color: var(--wd-text2); }
 .wd-history-btn[data-rich-action="save"] { color: var(--wd-text); }

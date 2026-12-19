@@ -45,16 +45,6 @@
       }
     }
 
-    /** 列表 / 卡片上的一句话预览：图片笔记没有正文时显示「［图片］」。 */
-    function noteListPreview(n, maxLen = 90) {
-      const plain = notePlainText(noteText(n)).replace(/\s+/g, ' ').trim()
-      if (plain) return plain.slice(0, maxLen)
-      const src = (n && n.source) || {}
-      if (src.kind === 'image-file') return '［图片］' + (src.fileName ? ' ' + src.fileName : '')
-      if (n && n.kind === 'image-note') return '［图片］'
-      return ''
-    }
-
     /** Full body when it is loaded, otherwise the 120-char preview carried by the list. */
     function noteText(n) {
       if (!n) return ''

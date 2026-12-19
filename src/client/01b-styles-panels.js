@@ -363,13 +363,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 
 /* editor action row */
 .wd-chapter-actions { flex: 1 1 auto; }
-.wd-commit-state { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; line-height: 1; color: var(--wd-text3); white-space: nowrap; }
-.wd-commit-state .wd-dot { width: 7px; height: 7px; }
-.wd-commit-state-committed { color: var(--wd-ok); }
-.wd-commit-state-dirty { color: var(--wd-accent); }
-.wd-commit-state-empty { color: var(--wd-text3); }
 
-/* 提交版本弹窗 */
+/* 版本提交弹窗 */
 .wd-commit-summary { border: 1px solid var(--wd-border-soft); background: var(--wd-bg1); border-radius: var(--wd-r-md); padding: 10px 12px; }
 .wd-commit-summary-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
 .wd-commit-summary-title { font-size: 12.5px; font-weight: 600; color: var(--wd-text); }

@@ -478,7 +478,7 @@
           syncDraftTextarea(chapter.id)
           refreshDraftMeta()
         }
-        try { refreshChapterCommitChip(chapter); refreshFlowNavBadges() } catch { /* ignore */ }
+        try { refreshChapterCommitButton(chapter); refreshFlowNavBadges() } catch { /* ignore */ }
         if (rootEl && rootEl.querySelector('[data-region="materials"]')) refreshRegion('materials')
         if (active !== undefined) setTimeout(() => setActiveCommentCard(active), 20)
       }
@@ -556,7 +556,7 @@
       try {
         if (S.ui.mode === 'body') refreshBodyMeta(chapter.id, { skipPane: true })
         else {
-          refreshChapterCommitChip(chapter)
+          refreshChapterCommitButton(chapter)
           refreshFlowNavBadges()
         }
       } catch { /* ignore */ }

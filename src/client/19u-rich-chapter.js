@@ -124,7 +124,7 @@ function renumberRichChapter(chapter, handle) {
   chapter.draft = richDocToMarkdown(chapter.doc)
   scheduleSave()
   refreshDraftMeta()
-  if (typeof refreshChapterCommitChip === 'function') { try { refreshChapterCommitChip(chapter) } catch { /* ignore */ } }
+  if (typeof refreshChapterCommitButton === 'function') { try { refreshChapterCommitButton(chapter) } catch { /* ignore */ } }
 }
 
 function createRichChapterComment(handle, chapter, anchorEl) {
@@ -346,7 +346,7 @@ function syncRichChapterDerived(chapter, handle, entry) {
     if (commentsChanged || citesChanged) {
       try { scheduleSave() } catch { /* ignore */ }
       try { refreshDraftMeta() } catch { /* ignore */ }
-      try { if (typeof refreshChapterCommitChip === 'function') refreshChapterCommitChip(chapter) } catch { /* ignore */ }
+      try { if (typeof refreshChapterCommitButton === 'function') refreshChapterCommitButton(chapter) } catch { /* ignore */ }
       const sel = S.ui && S.ui.mode === 'body' ? '[data-region="body-checks"]' : '[data-region="materials"]'
       if (rootEl && rootEl.querySelector(sel) && typeof refreshMaterialPane === 'function') {
         try { refreshMaterialPane() } catch { /* ignore */ }
@@ -457,7 +457,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
           refreshDraftMeta()
           const emptyHints = rootEl ? rootEl.querySelector('.wd-empty-hints') : null
           if (emptyHints) emptyHints.style.display = String(current.draft || '').trim() ? 'none' : ''
-          if (typeof refreshChapterCommitChip === 'function') { try { refreshChapterCommitChip(current) } catch { /* ignore */ } }
+          if (typeof refreshChapterCommitButton === 'function') { try { refreshChapterCommitButton(current) } catch { /* ignore */ } }
         }
         paintRef.paint()
         if (entry && typeof syncRichChapterDerived === 'function') { try { syncRichChapterDerived(current, handle, entry) } catch { /* ignore */ } }
@@ -665,7 +665,7 @@ function scheduleRichSubtreeMount(chapter, host) {
       focusKey: 'draft:' + chapter.id,
       onChange() {
         if (typeof refreshDraftMeta === 'function') { try { refreshDraftMeta() } catch { /* ignore */ } }
-        if (typeof refreshChapterCommitChip === 'function') { try { refreshChapterCommitChip(chapter) } catch { /* ignore */ } }
+        if (typeof refreshChapterCommitButton === 'function') { try { refreshChapterCommitButton(chapter) } catch { /* ignore */ } }
       },
     })
   }, 0)

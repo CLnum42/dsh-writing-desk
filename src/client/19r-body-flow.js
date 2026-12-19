@@ -163,7 +163,7 @@
       ta.addEventListener('input', () => {
         node.draft = ta.value
         scheduleSave()
-        if (subtree) { if (typeof refreshDraftMeta === 'function') refreshDraftMeta(); if (typeof refreshChapterCommitChip === 'function') refreshChapterCommitChip(node) }
+        if (subtree) { if (typeof refreshDraftMeta === 'function') refreshDraftMeta(); if (typeof refreshChapterCommitButton === 'function') refreshChapterCommitButton(node) }
         else refreshBodyMeta(node.id)
         scheduleMirrorRefresh(node.id)
         track()
@@ -215,29 +215,6 @@
       )
     }
 
-    function bodyCommitSummary(flat) {
-      const list = flat || bodyFlat()
-      const commit = latestCommitVersion()
-      // 统一草稿覆盖大纲里的每个节点：父节点也可以有自己的正文，提交快照同样包含它
-      const dirty = list.filter(x => chapterStatus(x.node).key === 'dirty').length
-      const written = list.some(x => String(x.node.draft || '').trim())
-      const hasChanges = commitHasChanges(list)
-      if (!commit) {
-        return {
-          key: written ? 'dirty' : 'empty',
-          text: written ? '尚未建立提交基线' : '还没有正文',
-          title: written ? '还没有提交过版本：点击「版本提交」建立整书基线' : '还没有提交过版本',
-          canCommit: true,
-        }
-      }
-      return {
-        key: hasChanges ? 'dirty' : 'committed',
-        text: dirty ? `${dirty} 节有未提交修改` : (hasChanges ? '有未提交修改' : '已与最新提交一致'),
-        title: `最近提交：${commit.label} · ${fmtTime(commit.createdAt)}`,
-        canCommit: hasChanges,
-      }
-    }
-
     /** 全文页「✦ AI 辅助」的目标章节：优先当前聚焦 / 选中的一节，否则取第一节。 */
     function bodyAiChapter() {
       const flat = bodyFlat()
@@ -265,7 +242,7 @@
       setTimeout(() => bodyObserve(scroller), 0)
       const totalW = flat.reduce((sum, x) => sum + chapterWords(x.node), 0)
       const totalTarget = flat.reduce((sum, x) => sum + (Number(x.node.targetWords) || 0), 0)
-      const commitInfo = bodyCommitSummary(flat)
+      const commitReady = commitHasChanges(flat)
       const historyBar = typeof buildRichHistoryBar === 'function'
         ? buildRichHistoryBar(() => (typeof activeRichBodyEntry === 'function' ? activeRichBodyEntry() : null))
         : null
@@ -276,10 +253,10 @@
         aiTrigger.disabled = true
         aiTrigger.title = '还没有章节：先到大纲里创建章节，再使用 AI 辅助'
       }
-      // 与章节页共用 buildDocTopbar：最左历史按钮，最右 AI 辅助 + 版本提交（状态提示条已移除）
+      // 与章节页共用 buildDocTopbar：最左历史按钮，最右 AI 辅助 + 版本提交
       const totalBar = buildDocTopbar({
         className: 'wd-body-totalbar', leftClass: 'wd-body-total-left',
-        historyBar, statusEl: null, aiTrigger, commitReady: commitInfo.canCommit,
+        historyBar, aiTrigger, commitReady,
       })
       // 全文视图只有一个统一工具条，固定在顶部；对当前获得焦点的某一节生效
       const editBar = (typeof richEditorAvailable === 'function' && richEditorAvailable() && typeof buildUnifiedBodyRichToolbar === 'function')
@@ -599,12 +576,7 @@
         const totalW = flatNow.reduce((sum, x) => sum + chapterWords(x.node), 0)
         const totalTarget = flatNow.reduce((sum, x) => sum + (Number(x.node.targetWords) || 0), 0)
         refreshEditorFootWords(rootEl.querySelector('.wd-body-foot'), totalW, totalTarget)
-        const stateEl = rootEl.querySelector('.wd-body-totalbar .wd-commit-state')
-        const ci = bodyCommitSummary(flatNow)
-        if (stateEl) {
-          syncDocCommitChip(stateEl, { key: ci.key, label: ci.text, title: ci.title, hidden: ci.key === 'committed' })
-        }
-        syncCommitButton(rootEl.querySelector('.wd-body-totalbar .wd-commit-btn'), ci.canCommit)
+        syncCommitButton(rootEl.querySelector('.wd-body-totalbar .wd-commit-btn'), commitHasChanges(flatNow))
       }
       // 引用检查 / 全书字数要扫全部章节：防抖后刷新底栏检查数与右栏（写注释正文时跳过，避免重建卡片打断输入）
       if (opts.skipPane) return
