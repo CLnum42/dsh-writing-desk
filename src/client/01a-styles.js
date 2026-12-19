@@ -5,7 +5,7 @@
 .wd-root { height: 100%; width: 100%; min-height: 0; display: flex; overflow: hidden; }
 /* 变量作用域：凡是挂在 document.body 上的浮层（菜单 / 引用选择器 / 选中工具条 / AI 浮层 / 弹层 / 提示条）
    都必须列在这里，否则 var(--wd-*) 解析失败 → 背景透明、边框消失、字号回退（浮层会「透字」）。 */
-.wd-root, .wd-app, .wd-overlay, .wd-toasts, .wd-menu, .wd-citepicker, .wd-selbar, .wd-aipop, .wd-rich-cite-pop, .wd-comment-cite-pop, .wd-comment-pop, .wd-table-menu, .wd-drop-caret, .wd-caption-editor {
+.wd-root, .wd-app, .wd-overlay, .wd-toasts, .wd-menu, .wd-citepicker, .wd-selbar, .wd-aipop, .wd-rich-cite-pop, .wd-comment-cite-pop, .wd-comment-pop, .wd-table-menu, .wd-rich-tool-menu, .wd-drop-caret, .wd-caption-editor {
   --wd-bg: var(--dsw-alias-bg-base, #ffffff);
   --wd-bg1: var(--dsw-alias-bg-layer-1, #f7f8fa);
   --wd-bg2: var(--dsw-alias-bg-layer-2, #f0f2f5);
