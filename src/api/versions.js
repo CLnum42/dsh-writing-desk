@@ -1,9 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { HttpError } from '../http.js'
-import { str } from '../util.js'
-import { normalizeOutline, cloneOutline, totalWords, flattenOutline, selectChapters } from '../outline.js'
-import { collectIssues, formatDocument, STYLE_LABELS } from '../citations.js'
+import { normalizeOutline, totalWords, flattenOutline, selectChapters } from '../outline.js'
+import { collectIssues, formatDocument } from '../citations.js'
 import { buildMarkdown, buildDocx } from '../docx.js'
 import { createSnapshot } from '../versions.js'
 

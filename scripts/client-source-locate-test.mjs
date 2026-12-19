@@ -197,7 +197,9 @@ const docxText = [
 check('openSourceLocateModal 已定义', typeof client.openSourceLocateModal === 'function')
 const built = fs.readFileSync(path.join(root, 'client.js'), 'utf8')
 check('构建产物 client.js 含回源实现', built.includes('wd-filemark') && built.includes('openSourceLocateModal'))
-check('四处入口都接上了回到原文', built.includes('回到原文') && built.includes('定位原文') && (built.match(/openSourceLocateModal\(/g) || []).length >= 5)
+// 构建产物默认压缩，函数调用名会被缩短；入口接线数量按未压缩源码核对，产物只核对用户可见文案。
+const clientSources = fs.readdirSync(path.join(root, 'src/client')).filter(n => n.endsWith('.js')).map(n => fs.readFileSync(path.join(root, 'src/client', n), 'utf8')).join('\n')
+check('四处入口都接上了回到原文', built.includes('回到原文') && built.includes('定位原文') && (clientSources.match(/openSourceLocateModal\(/g) || []).length >= 5)
 
 console.log(fails ? `✗ ${fails}/${total} 失败` : `✓ ${total}/${total} 通过`)
 process.exit(fails ? 1 : 0)

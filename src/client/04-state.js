@@ -68,6 +68,7 @@
         loadingProject: false,
         matPreview: null,         // { kind: 'note' | 'file' | 'ref', id }
         matQuery: '',             // 材料区搜索框内容（搜索即添加：筛选 + 从资料库直接关联）
+        noteSearchHits: null,     // 笔记清单全文搜索命中：{ q, ids }（服务端按全文筛选后回填，见 scheduleNoteSearch）
         citePinnedKeys: [],        // 刚点击正文引用跳转时临时置顶的文献键列表（章节限定范围之外也能看到）
         dragMaterial: null,        // 正在从右栏拖动的材料：{ kind, id }（供编辑器拖放指示与落点处理）
         peek: null,               // 写作模式速读抽屉：{ kind: 'note', id, list: [noteId] }（只读查阅，不改稿）
@@ -94,7 +95,7 @@
         _importingNotes: false,
         _syncingRefs: false,
         versionPicks: [],
-        briefOpen: {},            // ③ 整合页「本节简报」折叠状态：chapterId -> true/false（未设置时：无正文默认展开）
+        briefOpen: {},            // ③ 章节页「本节简报」折叠状态：chapterId -> true/false（未设置时：无正文默认展开）
       },
       cache: {
         fileText: {},             // fileId -> 提取出的文本（懒加载）

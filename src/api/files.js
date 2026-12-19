@@ -5,7 +5,7 @@ import { pipeline } from 'node:stream/promises'
 import { genId } from '../store.js'
 import { HttpError } from '../http.js'
 import { str, sanitizeRelPath, baseNameOf, clipStoredText, readHeadText, stripOutlineField } from '../util.js'
-import { parseDocx, inferKind, inferMime, extractPdfText } from '../files.js'
+import { parseDocx, inferKind, inferMime, extractPdfText, inlineSafeMime } from '../files.js'
 
 const MAX_UPLOAD_BYTES = 1024 * 1024 * 1024
 
@@ -215,11 +215,13 @@ export function createFileHandlers(shared) {
       if (!fs.existsSync(full)) throw new HttpError(404, '文件已丢失')
       const stat = fs.statSync(full)
       const total = stat.size
-      const type = rec.mime || inferMime(rec.name || rec.storedName || '')
+      const safe = inlineSafeMime(rec)
       const headers = {
-        'content-type': type,
+        'content-type': safe.type,
+        'x-content-type-options': 'nosniff',
         'accept-ranges': 'bytes',
         'cache-control': 'private, max-age=300',
+        ...(safe.inline ? {} : { 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(rec.name || rec.storedName || 'file')}` }),
       }
       const range = req.headers && req.headers.range
       if (range) {

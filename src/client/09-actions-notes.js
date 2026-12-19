@@ -28,6 +28,42 @@
       return String(n.content !== undefined ? n.content : (n.preview || ''))
     }
 
+    let noteSearchTimer = null
+    let noteSearchSeq = 0
+
+    /**
+     * 笔记清单搜索：本地先按标题 / 预览 / 标签即时筛选；防抖后向服务端按「全文」检索并回填命中 id。
+     * 列表摘要只带 120 字预览，长笔记里靠后的词本地搜不到，服务端结果命中后以它为准（其它类型 / 颜色筛选仍本地叠加）。
+     */
+    function scheduleNoteSearch(raw) {
+      const q = String(raw || '').trim().toLowerCase()
+      if (noteSearchTimer) { clearTimeout(noteSearchTimer); noteSearchTimer = null }
+      if (!q || !S.data.project) { S.transient.noteSearchHits = null; return }
+      if (S.transient.noteSearchHits && S.transient.noteSearchHits.q !== q) S.transient.noteSearchHits = null
+      noteSearchTimer = setTimeout(async () => {
+        noteSearchTimer = null
+        const pid = S.data.project && S.data.project.id
+        if (!pid) return
+        const seq = ++noteSearchSeq
+        try {
+          const r = await api(`/projects/${pid}/notes?summary=1&q=${encodeURIComponent(q)}`)
+          if (seq !== noteSearchSeq || disposed) return
+          if (!S.data.project || S.data.project.id !== pid) return
+          if (S.ui.noteFilter.trim().toLowerCase() !== q) return
+          S.transient.noteSearchHits = { q, ids: (r && Array.isArray(r.notes) ? r.notes : []).map(n => n.id) }
+          if (typeof libListRefresh === 'function' && libListRefresh) libListRefresh()
+          if (typeof boardPaintPool === 'function') boardPaintPool()
+        } catch { /* 网络失败时退回本地预览筛选 */ }
+      }, 220)
+    }
+
+    /** 离开项目 / 卸载时取消在途全文搜索。 */
+    function resetNoteSearch() {
+      if (noteSearchTimer) { clearTimeout(noteSearchTimer); noteSearchTimer = null }
+      noteSearchSeq++
+      if (S && S.transient) S.transient.noteSearchHits = null
+    }
+
     /** Lazily fetch one note's full body (the project list only carries previews). */
     async function ensureNoteFull(noteId) {
       if (!S.data.project || !noteId) return null

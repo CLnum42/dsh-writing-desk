@@ -64,6 +64,14 @@ async function J(method, path, body) {
   return res
 }
 console.log('health', JSON.stringify(await J('GET', '/health')))
+{
+  const kr = await fetch(`${base}/assets/katex.css`)
+  const kcss = await kr.text()
+  if (!kr.ok || !String(kr.headers.get('content-type')).includes('text/css') || !kcss.includes('.katex') || !kcss.includes('data:font/woff2;base64,')) throw new Error('katex css route failed: ' + kr.status)
+  const krCached = await fetch(`${base}/assets/katex.css`)
+  if (!krCached.ok) throw new Error('katex css second fetch failed')
+  console.log('katex css bytes', kcss.length)
+}
 const cols = await J('GET', '/zotero/collections'); console.log('collections', cols.collections.length)
 const created = await J('POST', '/projects', { name: '测试项目', zotero: { mode: 'existing', collectionKey: 'V5MQ9I5W', includeSubcollections: false } })
 const pid = created.project.id
@@ -100,6 +108,15 @@ const fullNote = await J('GET', `/projects/${pid}/notes/${n1.note.id}`)
 if (!String(fullNote.note.content).includes('这是笔记内容')) throw new Error('single note endpoint should return full content')
 const missingNote = await fetch(`${base}/projects/${pid}/notes/n_missing`)
 if (missingNote.status !== 404) throw new Error('missing note should 404')
+// —— 全文搜索：摘要只带 120 字预览，q 参数按全文（标题 / 正文 / 标签）在服务端筛选 ——
+const longNote = (await J('POST', `/projects/${pid}/notes`, { title: '长笔记搜索', content: '开头一段普通内容。'.repeat(20) + '只有靠后才出现的独特关键词ZQX', tags: ['标签甲'] })).note
+const qFull = await J('GET', `/projects/${pid}/notes?summary=1&q=${encodeURIComponent('独特关键词zqx')}`)
+if (!qFull.notes.some(n => n.id === longNote.id) || qFull.notes.some(n => n.content !== undefined)) throw new Error('q 应按全文匹配并返回摘要：' + JSON.stringify(qFull.notes.map(n => n.id)))
+const qNone = await J('GET', `/projects/${pid}/notes?summary=1&q=${encodeURIComponent('不存在的词条QQQ')}`)
+if (qNone.notes.length !== 0) throw new Error('q 无匹配时应返回空列表，实际 ' + qNone.notes.length)
+const qTag = await J('GET', `/projects/${pid}/notes?summary=1&q=${encodeURIComponent('标签甲')}`)
+if (!qTag.notes.some(n => n.id === longNote.id)) throw new Error('q 应能匹配标签')
+if (!qFull.notes.find(n => n.id === longNote.id).preview.includes('开头一段普通内容')) throw new Error('q 筛选结果仍应是摘要形态')
 // —— 富文本笔记（P1）：doc 为源、content 由服务端派生、摘要不返回 doc、旧数据兼容 ——
 const richNote = await J('POST', `/projects/${pid}/notes`, {
   title: '富文本测试',
@@ -125,6 +142,16 @@ if (!richFull.note.doc || richFull.note.doc.content[0].type !== 'heading') throw
 // 只改标题时保留 doc；改 doc 时 content 重新派生
 const titled = await J('PUT', `/projects/${pid}/notes/${rn.id}`, { title: '只改标题' })
 if (!titled.note.doc || !String(titled.note.content).includes('富文本标题')) throw new Error('title-only update should preserve doc')
+// 笔记乐观并发：带加载时的 updatedAt 作基线；过期基线 409 NOTE_CONFLICT，最新基线可以保存
+const noteBaseAt = titled.note.updatedAt
+await new Promise(r => setTimeout(r, 8))
+const movedNote = await J('PUT', `/projects/${pid}/notes/${rn.id}`, { title: '别处先改的标题', baseUpdatedAt: noteBaseAt })
+if (movedNote.note.title !== '别处先改的标题') throw new Error('最新基线应能保存笔记')
+const staleNoteRes = await fetch(`${base}/projects/${pid}/notes/${rn.id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: '旧窗口覆盖', baseUpdatedAt: noteBaseAt }) })
+const staleNoteBody = await staleNoteRes.json()
+if (staleNoteRes.status !== 409 || staleNoteBody.code !== 'NOTE_CONFLICT' || staleNoteBody.currentUpdatedAt !== movedNote.note.updatedAt) throw new Error('过期笔记基线应 409 NOTE_CONFLICT：' + staleNoteRes.status + ' ' + JSON.stringify(staleNoteBody))
+const afterConflictNote = await J('GET', `/projects/${pid}/notes/${rn.id}`)
+if (afterConflictNote.note.title !== '别处先改的标题') throw new Error('冲突时不应覆盖别处修改')
 const editedRich = await J('PUT', `/projects/${pid}/notes/${rn.id}`, { doc: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '更新后的富文本', marks: [{ type: 'em' }] }] }] } })
 if (editedRich.note.content !== '*更新后的富文本*' || !JSON.stringify(editedRich.note.doc).includes('em')) throw new Error('doc update should re-derive content: ' + editedRich.note.content)
 // 旧 Markdown note 只传 content 仍按旧方式保存
@@ -216,6 +243,17 @@ if (!txtEntry || txtEntry.text !== undefined || txtEntry.hasText !== true) throw
 const txtContent = await J('GET', `/projects/${pid}/files/${upTxt.file.id}/text`)
 if (!txtContent.text.includes('测试文本内容')) throw new Error('file text endpoint failed')
 console.log('file text endpoint len', txtContent.text.length)
+// raw 响应头加固：nosniff；主动类型（SVG / HTML）降级为附件下载，不信任上传端 mime
+const txtRaw = await fetch(`${base}/projects/${pid}/files/${upTxt.file.id}/raw`)
+if (txtRaw.headers.get('x-content-type-options') !== 'nosniff' || !(txtRaw.headers.get('content-type') || '').startsWith('text/plain')) throw new Error('txt raw 应内联返回 text/plain 并带 nosniff：' + txtRaw.headers.get('content-type'))
+const svgBody = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>', 'utf8')
+const upSvgRes = await fetch(`${base}/projects/${pid}/files/raw-upload?name=${encodeURIComponent('伪装.png')}&mime=${encodeURIComponent('text/html')}`, { method: 'POST', body: svgBody })
+const upSvg = await upSvgRes.json()
+if (upSvg.file.mime !== 'image/png') throw new Error('mime 应以扩展名为准（伪装 PNG 仍为 image/png），实际 ' + upSvg.file.mime)
+const upSvg2Res = await fetch(`${base}/projects/${pid}/files/raw-upload?name=${encodeURIComponent('脚本.svg')}`, { method: 'POST', body: svgBody })
+const upSvg2 = await upSvg2Res.json()
+const svgRaw = await fetch(`${base}/projects/${pid}/files/${upSvg2.file.id}/raw`)
+if (svgRaw.headers.get('content-type') !== 'application/octet-stream' || !(svgRaw.headers.get('content-disposition') || '').startsWith('attachment') || svgRaw.headers.get('x-content-type-options') !== 'nosniff') throw new Error('SVG raw 应降级为附件下载：' + JSON.stringify([svgRaw.headers.get('content-type'), svgRaw.headers.get('content-disposition')]))
 const filesJsonRaw = fs.readFileSync(`${dataDir}/projects/${pid}/files.json`, 'utf8')
 if (filesJsonRaw.includes('测试文本内容')) throw new Error('files.json should not embed extracted text')
 if (!fs.existsSync(`${dataDir}/projects/${pid}/filesText/${upTxt.file.id}.txt`)) throw new Error('filesText sidecar missing')
@@ -400,7 +438,7 @@ if (!rest.version || rest.version.reason !== 'commit' || !rest.versions[0] || re
       { id: 'cm_2', marker: 1, body: '重复编号应降级为孤立', quote: '正文', exportable: false, createdAt: nowIso, updatedAt: nowIso },
     ],
   })
-  if (saveComments.revision !== revBefore + 1) throw new Error('保存注释应递增 outlineRevision')
+  if (saveComments.revision !== revBefore) throw new Error('保存注释不应递增结构 revision（outlineRevision 只表示结构修订号）')
   if (saveComments.comments[0].marker !== 1 || saveComments.comments[1].marker !== 0) throw new Error('重复 marker 应降级为 0：' + JSON.stringify(saveComments.comments))
   const afterComments = await J('GET', `/projects/${npid}/outline`)
   if (afterComments.chapters[0].draft !== '这是[^1]正文[^2]。') throw new Error('保存注释不应改动草稿')
@@ -1122,7 +1160,7 @@ console.log('zotero import unit ok')
   const target = cur.chapters[0]
   const oldFp = draftFingerprint(target.draft || '')
   const put1 = await J('PUT', `/projects/${pid}/chapters/${target.id}/draft`, { draft: '按章保存的正文', baseHash: oldFp })
-  if (put1.hash !== draftFingerprint('按章保存的正文') || put1.revision !== cur.revision + 1) throw new Error('按章保存应返回新指纹并把 revision 加 1')
+  if (put1.hash !== draftFingerprint('按章保存的正文') || put1.revision !== cur.revision) throw new Error('按章保存应返回新指纹，且不改动结构 revision')
   if (fs.readFileSync(`${dataDir}/projects/${pid}/chapters/${target.id}.md`, 'utf8') !== '按章保存的正文') throw new Error('按章保存应写入章节文件')
   const got = await J('GET', `/projects/${pid}/outline`)
   if (got.chapters[0].draft !== '按章保存的正文') throw new Error('按章保存后应能读回')
@@ -1138,6 +1176,33 @@ console.log('zotero import unit ok')
   const whole = await J('PUT', `/projects/${pid}/outline`, { chapters: afterForced.chapters, baseRevision: afterForced.revision })
   if (whole.chapters[0].draft !== '强制覆盖的正文') throw new Error('整棵保存后草稿应保持一致')
   console.log('chapter draft split ok', put1.revision, forced.revision, whole.revision)
+
+  // 8b) 结构-only 提交：PUT /outline 不带正文时保留磁盘上的草稿；别处按章保存正文不会让结构 revision 变化（不再误报冲突），
+  //     结构保存也不会覆盖别人刚写的正文
+  const snapA = await J('GET', `/projects/${pid}/outline`)
+  const structA = snapA.chapters.map(n => ({ id: n.id, title: n.title, requirement: n.requirement, gist: n.gist, plan: n.plan, targetWords: n.targetWords, noteIds: n.noteIds, fileIds: n.fileIds, refKeys: n.refKeys, storyboard: n.storyboard, done: n.done, children: [] }))
+  // 窗口 B 在 A 之后按章保存了第一章新正文（结构 revision 应保持不变）
+  const bSave = await J('PUT', `/projects/${pid}/chapters/${target.id}/draft`, { draft: '窗口B的新正文', baseHash: draftFingerprint('强制覆盖的正文') })
+  if (bSave.revision !== snapA.revision) throw new Error('按章保存不应改变结构 revision')
+  // A 用自己手里的结构快照保存：不应 409，且正文不应被 A 的旧副本覆盖
+  const keepMine = await J('PUT', `/projects/${pid}/outline`, { chapters: structA.map(c => c.id === target.id ? { ...c, title: '窗口A改的标题' } : c), baseRevision: snapA.revision })
+  if (keepMine.chapters[0].title !== '窗口A改的标题') throw new Error('结构-only 保存应更新标题')
+  if (keepMine.revision !== snapA.revision + 1) throw new Error('结构变化应把 revision 加 1')
+  if (keepMine.chapters[0].draft !== '窗口B的新正文') throw new Error('结构-only 保存不应覆盖别处新写的正文：' + keepMine.chapters[0].draft)
+  const gotAfterStruct = await J('GET', `/projects/${pid}/outline`)
+  if (gotAfterStruct.chapters[0].draft !== '窗口B的新正文') throw new Error('结构-only 保存后读回正文应保持一致')
+  if (fs.readFileSync(`${dataDir}/projects/${pid}/chapters/${target.id}.md`, 'utf8') !== '窗口B的新正文') throw new Error('结构-only 保存不应改写章节文件')
+  const staleStruct = await fetch(`${base}/projects/${pid}/outline`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chapters: structA, baseRevision: snapA.revision }) })
+  if (staleStruct.status !== 409 || (await staleStruct.json()).code !== 'OUTLINE_CONFLICT') throw new Error('结构 revision 过期应 409 OUTLINE_CONFLICT，实际 ' + staleStruct.status)
+
+  // 8c) 注释并发：PUT /comments 带过期 baseHash 应 409，带当前指纹应成功
+  const curC = await J('GET', `/projects/${pid}/chapters/${target.id}/doc`)
+  const staleComments = await fetch(`${base}/projects/${pid}/chapters/${target.id}/comments`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ comments: [{ id: 'cm_x', marker: 1, body: 'x' }], baseHash: 'deadbeef' }) })
+  if (staleComments.status !== 409 || (await staleComments.json()).code !== 'CHAPTER_CONFLICT') throw new Error('注释 baseHash 过期应 409 CHAPTER_CONFLICT，实际 ' + staleComments.status)
+  // 无注释时 commentFingerprint([]) 为空串
+  const okComments = await J('PUT', `/projects/${pid}/chapters/${target.id}/comments`, { comments: [{ id: 'cm_x', marker: 1, body: 'x' }], baseHash: '' })
+  if (okComments.comments.length !== 1 || okComments.revision !== curC.revision) throw new Error('带当前指纹保存注释应成功且不改结构 revision')
+  console.log('structure-only outline ok', keepMine.revision, okComments.hash)
 }
 
 // 写队列：并发的改名与保存大纲都要落盘（不能互相覆盖 project.json）

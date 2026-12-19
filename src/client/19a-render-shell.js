@@ -238,7 +238,7 @@
       const savedot = h('span', { class: 'wd-savedot' + (S.transient.saveState === 'saving' ? ' saving' : S.transient.saveState === 'error' ? ' err' : '') }, h('i'), savedLbl)
       if (!S.data.project) savedot.style.display = 'none'
 
-      // 四段流程导航（设计稿 §3）：① 资料库 → ② 整理 → ③ 整合 → ④ 正文，带派生待办计数
+      // 四段流程导航（设计稿 §3；P6 起文案为 ① 笔记 → ② 大纲 → ③ 章节 → ④ 全文），带派生待办计数
       const modeSwitch = renderSegNav()
 
       const historyBtn = S.data.project

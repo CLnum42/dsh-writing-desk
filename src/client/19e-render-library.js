@@ -116,6 +116,8 @@
       const cf = S.ui.noteColorFilter
       if (cf && noteColorKeyOf(n) !== cf) return false
       if (!q) return true
+      const hits = S.transient.noteSearchHits
+      if (hits && hits.q === q) return hits.ids.includes(n.id)
       return `${n.title || ''} ${notePlainText(noteText(n))} ${(n.tags || []).join(' ')}`.toLowerCase().includes(q)
     }
 
@@ -197,7 +199,7 @@
       // inbox 三态（候选池 / 未归类 / 已挂章节）：点一下就按这一态过滤清单
       const triad = renderInboxTriad(v => { S.ui.noteKindFilter = v; kindSel.value = v; renderList() })
       const paintTriad = () => { const fresh = renderInboxTriad(v => { S.ui.noteKindFilter = v; kindSel.value = v; renderList() }); triad.replaceWith(fresh) }
-      search.addEventListener('input', () => { S.ui.noteFilter = search.value; renderList() })
+      search.addEventListener('input', () => { S.ui.noteFilter = search.value; if (typeof scheduleNoteSearch === 'function') scheduleNoteSearch(search.value); renderList() })
       renderList()
       return h('div', { class: 'wd-left-col' },
         triad,

@@ -80,13 +80,45 @@
       }
       const reset = REGION_RESET[name]
       if (reset) reset()
-      if (typeof destroyRichEditors === 'function') destroyRichEditors(host)
+      // 中栏重绘（挂接材料、改引用范围等）不应拆掉正在写的 ProseMirror 编辑器：
+      // 若当前选中章节的富文本编辑器就在这个宿主里，重绘后把同一个编辑器 DOM 原样搬进新宿主，撤销栈 / 选区都不丢。
+      let preservedRich = null
+      if (name === 'center' && S.ui.mode !== 'body' && typeof richChapterEditors === 'object' && richChapterEditors) {
+        try {
+          const cid = S.ui.selectedChapterId
+          const entry = cid ? richChapterEditors.get(cid) : null
+          const wrap = entry && entry.handle && entry.handle.view && entry.handle.view.dom ? entry.handle.view.dom.closest('.wd-rich-chapter-editor') : null
+          if (entry && entry.mode !== 'body' && wrap && host.contains(wrap)) {
+            preservedRich = { cid, entry, wrap, hadFocus: wrap.contains(document.activeElement) }
+          }
+        } catch { preservedRich = null }
+      }
+      if (!preservedRich && typeof destroyRichEditors === 'function') destroyRichEditors(host)
+      let built = null
       try {
         host.innerHTML = ''
-        appendChildren(host, [build()])
+        built = build()
+        appendChildren(host, [built])
       } catch (e) {
         host.innerHTML = ''
         host.appendChild(h('div', { class: 'wd-loading' }, '界面渲染出错：' + (e && e.message ? e.message : String(e))))
+      }
+      if (preservedRich) {
+        const newHost = host.querySelector(`.wd-rich-chapter-host[data-chapter-id="${preservedRich.cid}"]`)
+        const stillLive = preservedRich.entry && preservedRich.entry.handle && richChapterEditors.get(preservedRich.cid) === preservedRich.entry
+        if (newHost && stillLive && built) {
+          try {
+            newHost.appendChild(preservedRich.wrap)
+            preservedRich.entry.host = newHost
+            if (preservedRich.hadFocus && preservedRich.entry.handle.focus) preservedRich.entry.handle.focus()
+          } catch { /* 移植失败则退回正常重建 */ }
+        } else {
+          try { if (preservedRich.entry && preservedRich.entry.handle) releaseRichEditorHandle(preservedRich.entry.handle) } catch { /* ignore */ }
+          if (newHost && !newHost.firstChild && typeof scheduleRichChapterMount === 'function') {
+            const cur = findChapter(S.data.outline || [], preservedRich.cid)
+            if (cur) scheduleRichChapterMount(cur.node, newHost)
+          }
+        }
       }
       for (const el of host.querySelectorAll('[data-scroll-key]')) {
         const v = scroll[el.dataset.scrollKey]

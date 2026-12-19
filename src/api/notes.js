@@ -56,7 +56,13 @@ export function createNoteHandlers(shared) {
       mustProject(id)
       const notes = store.getNotes(id)
       const raw = query && (typeof query.get === 'function' ? query.get('summary') : query.summary)
-      return { notes: raw === '1' ? notes.map(summarizeNote) : notes }
+      const rawQ = query && (typeof query.get === 'function' ? query.get('q') : query.q)
+      const q = String(rawQ || '').trim().toLowerCase()
+      // 列表摘要只带 120 字预览，长笔记里靠后的词在前端匹配不到：带 q 时在服务端按全文（标题 / 正文纯文本 / 标签）筛选
+      const filtered = q
+        ? notes.filter(n => `${n.title || ''} ${(n.tags || []).join(' ')} ${notePreviewText(n.content, Infinity)}`.toLowerCase().includes(q))
+        : notes
+      return { notes: raw === '1' ? filtered.map(summarizeNote) : filtered, ...(q ? { q } : {}) }
     },
 
     async getNote(id, nid) {
@@ -97,6 +103,13 @@ export function createNoteHandlers(shared) {
         const notes = store.getNotes(id)
         const note = notes.find(n => n.id === nid)
         if (!note) throw new HttpError(404, '笔记不存在')
+        // 乐观并发：客户端带上加载时的 updatedAt 作为基线，不一致说明这条笔记已在别处（另一个窗口 / 同步）被改过
+        if (typeof body.baseUpdatedAt === 'string' && body.baseUpdatedAt && note.updatedAt && body.baseUpdatedAt !== note.updatedAt) {
+          const err = new HttpError(409, '这条笔记已在别处被修改（另一个窗口或同步操作），请刷新后再保存')
+          err.code = 'NOTE_CONFLICT'
+          err.currentUpdatedAt = note.updatedAt
+          throw err
+        }
         const nextTitle = typeof body.title === 'string' ? (body.title.trim() || '未命名笔记') : note.title
         const hasDoc = Object.prototype.hasOwnProperty.call(body, 'doc')
         let nextDoc = note.doc

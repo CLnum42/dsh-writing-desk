@@ -1,10 +1,10 @@
 import { genId } from './store.js'
-import { countWords, flattenOutline, findChapter, draftFingerprint, OUTLINE_MAX_DEPTH, levelName, nodeTitle, numberingOf, subtreeHeight, clampOutlineDepth, ancestorNodes, ancestorIds, descendantIds, scopeNodes, scopeNoteIds, scopeFileIds, effectiveRequirement, commentMarkerPositions, stripCommentMarkers, commentFingerprint } from './shared/outline-core.js'
+import { countWords, flattenOutline, findChapter, draftFingerprint, OUTLINE_MAX_DEPTH, levelName, nodeTitle, numberingOf, subtreeHeight, clampOutlineDepth, ancestorNodes, ancestorIds, descendantIds, scopeNodes, scopeNoteIds, scopeFileIds, effectiveRequirement, commentMarkerPositions, stripCommentMarkers, commentFingerprint, cloneOutline, selectChapters } from './shared/outline-core.js'
 import { normalizeRichDoc, richDocToMarkdown } from './shared/rich-text.js'
 import { normalizeCommentDoc, commentDocMarkerText } from './shared/citations-format.js'
 
 // 章节树的纯函数与客户端共用同一份实现（src/shared/outline-core.js），这里只做再导出，调用方不变。
-export { countWords, flattenOutline, findChapter, draftFingerprint, OUTLINE_MAX_DEPTH, levelName, nodeTitle, numberingOf, subtreeHeight, clampOutlineDepth, ancestorNodes, ancestorIds, descendantIds, scopeNodes, scopeNoteIds, scopeFileIds, effectiveRequirement, commentMarkerPositions, stripCommentMarkers, commentFingerprint }
+export { countWords, flattenOutline, findChapter, draftFingerprint, OUTLINE_MAX_DEPTH, levelName, nodeTitle, numberingOf, subtreeHeight, clampOutlineDepth, ancestorNodes, ancestorIds, descendantIds, scopeNodes, scopeNoteIds, scopeFileIds, effectiveRequirement, commentMarkerPositions, stripCommentMarkers, commentFingerprint, cloneOutline, selectChapters }
 
 const STORYBOARD_ROLES = new Set(['claim', 'reason', 'evidence', 'rebuttal', 'transition', 'summary', 'other'])
 
@@ -133,27 +133,28 @@ export function normalizeOutline(input) {
   return walk(input)
 }
 
-export function cloneOutline(outline) {
-  return JSON.parse(JSON.stringify(Array.isArray(outline) ? outline : []))
-}
+const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k)
 
 /**
- * 导出范围：取选中的章节（连同其子章节），保持大纲原有顺序；范围根节点重新从第 0 层起算。
- * 只选中子章节时，把它（连同它自己的子树）提升为导出范围的顶层，否则「导出当前章节 / 所选章节」
- * 对任何子章节都会得到空范围。
- * ids 不是非空数组（或一个有效 id 都没有）时返回 null，表示「整书」。
+ * 「保存大纲结构」（PUT /outline）的节点合并：
+ *  - 结构字段（标题、要求、计划、关联、段落板、定稿、子章节…）一律以提交为准；
+ *  - 正文（draft / doc / 注释）只有在提交里**明确带了**这些字段时才采纳（旧客户端 / 兼容调用）；
+ *  - 结构-only 提交（现行客户端）不含正文键：沿用磁盘上已有的草稿与注释，避免改个标题就把正文清空，
+ *    也让多窗口冲突「保留我的修改」不会覆盖别人刚写的章节正文。
  */
-export function selectChapters(chapters, ids) {
-  if (!Array.isArray(ids) || !ids.length) return null
-  const wanted = new Set(ids.filter(x => typeof x === 'string' && x))
-  if (!wanted.size) return null
-  const walk = nodes =>
-    (Array.isArray(nodes) ? nodes : []).flatMap(n => {
-      if (!n) return []
-      if (wanted.has(n.id)) return [{ ...n, children: cloneOutline(n.children || []) }]
-      return walk(n.children)
-    })
-  return walk(chapters)
+export function mergeOutlinePayload(input, existingChapters) {
+  const existingById = new Map(flattenOutline(existingChapters).map(x => [x.node.id, x.node]))
+  const walk = nodes => (Array.isArray(nodes) ? nodes : []).filter(n => n && typeof n === 'object').map(n => {
+    const prev = typeof n.id === 'string' && n.id ? existingById.get(n.id) : null
+    const next = { ...n, children: walk(n.children) }
+    if (prev) {
+      if (!hasOwn(n, 'draft') && !hasOwn(n, 'doc')) next.draft = typeof prev.draft === 'string' ? prev.draft : ''
+      if (!hasOwn(n, 'doc') && prev.doc && typeof prev.doc === 'object') next.doc = prev.doc
+      if (!hasOwn(n, 'comments') && Array.isArray(prev.comments)) next.comments = prev.comments
+    }
+    return next
+  })
+  return walk(input)
 }
 
 export function totalWords(outline) {

@@ -7,6 +7,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { sharedSources } from './shared-source.mjs'
 import { buildEditorCode } from './editor-bundle.mjs'
+import { transform } from 'esbuild'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const dir = path.join(root, 'src', 'client')
@@ -22,18 +23,22 @@ const banner = header.replace(
   ' */\nwindow.__ModuleLoader__.load({',
   ' *\n * AUTO-GENERATED from src/shared/*.js + src/client/*.js via `node scripts/build-client.mjs`.\n * Edit the source modules under src/client/ and src/shared/ instead of this bundle.\n */\nwindow.__ModuleLoader__.load({',
 )
-// KaTeX 样式与 woff2 字体内联进 client.js，保证离线 DSH 里公式也能正确排版。
-let katexCss = ''
-try {
-  const kdir = path.join(root, 'node_modules', 'katex', 'dist')
-  let css = fs.readFileSync(path.join(kdir, 'katex.min.css'), 'utf8')
-  css = css.replace(/src:url\(fonts\/([A-Za-z0-9_.-]+\.woff2)\) format\("woff2"\),url\([^)]*\) format\("woff"\),url\([^)]*\) format\("truetype"\)/g, (all, file) => {
-    const fp = path.join(kdir, 'fonts', file)
-    if (!fs.existsSync(fp)) return all
-    return `src:url(data:font/woff2;base64,${fs.readFileSync(fp).toString('base64')}) format("woff2")`
-  })
-  katexCss = `const __WD_KATEX_CSS = ${JSON.stringify(css)};\n`
-} catch { katexCss = 'const __WD_KATEX_CSS = "";\n' }
+// KaTeX 样式改为服务端路由（GET /api/writing-desk/assets/katex.css，字体内联为 data URI）按需提供，不再内嵌进 client.js。
 const editor = await buildEditorCode(root)
-fs.writeFileSync(path.join(root, 'client.js'), banner + '\n/* ── rich editor bundle (ProseMirror, esbuild IIFE) ── */\n' + editor + '\n' + katexCss + [...shared, ...parts].join('\n') + footer, 'utf8')
-console.log(`client.js built from ${parts.length} modules + ${shared.length} shared + rich editor bundle`)
+const raw = banner + '\n/* ── rich editor bundle (ProseMirror, esbuild IIFE) ── */\n' + editor + '\n' + [...shared, ...parts].join('\n') + footer
+// 发布产物默认压缩（保留函数 / 类名，便于报错栈与按名断言），并输出外部 sourcemap 供调试。
+// 需要读未压缩产物时运行 `node scripts/build-client.mjs --no-minify`（或设 WD_NO_MINIFY=1）。
+const noMinify = process.argv.includes('--no-minify') || process.env.WD_NO_MINIFY === '1'
+const out = await transform(raw, {
+  minify: !noMinify,
+  keepNames: true,
+  legalComments: 'none',
+  target: 'es2020',
+  charset: 'utf8',
+  sourcefile: 'client.js',
+  sourcemap: 'external',
+})
+const code = out.code.replace(/\n?\/\/# sourceMappingURL=.*\s*$/, '') + '\n//# sourceMappingURL=client.js.map\n'
+fs.writeFileSync(path.join(root, 'client.js'), code, 'utf8')
+if (out.map) fs.writeFileSync(path.join(root, 'client.js.map'), out.map, 'utf8')
+console.log(`client.js built from ${parts.length} modules + ${shared.length} shared + rich editor bundle (${noMinify ? 'unminified' : 'minified'}, ${raw.length} -> ${code.length} chars)`)

@@ -57,6 +57,11 @@
         S.data.projects = (r && r.projects) || []
         S.data.dataDir = (r && r.dataDir) || ''
         S.transient.ready = true
+        // 卸载后重新挂载：上次留在内存里的项目数据可能已过期，重新拉一遍当前项目再渲染
+        if (S.ui.view === 'project' && S.data.project && S.data.project.id) {
+          await selectProject(S.data.project.id)
+          return
+        }
         render()
       } catch (e) {
         if (disposed) return
@@ -149,6 +154,7 @@
         S.transient.notePicker = null
         S.transient.aiInstruction = ''
         S.ui.noteFilter = ''
+        if (typeof resetNoteSearch === 'function') resetNoteSearch()
         S.ui.fileFilter = ''
         S.ui.refFilter = ''
         S.ui.noteKindFilter = 'all'

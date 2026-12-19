@@ -1043,7 +1043,7 @@
       const countEl = h('span', { class: 'wd-mat-count' })
       const listEl = h('div', { class: 'wd-org-list wd-scroll', 'data-scroll-key': 'org-pool' })
       boardPoolEls = { list: listEl, count: countEl, colorHost, key, canDrop }
-      search.addEventListener('input', () => { S.ui.noteFilter = search.value; boardPaintPool() })
+      search.addEventListener('input', () => { S.ui.noteFilter = search.value; if (typeof scheduleNoteSearch === 'function') scheduleNoteSearch(search.value); boardPaintPool() })
       const hideUsed = h('input', { type: 'checkbox', checked: S.ui.boardHideUsed, title: '隐藏已经挂到章节的笔记（只看未归类）' })
       hideUsed.addEventListener('change', () => {
         S.ui.boardHideUsed = hideUsed.checked

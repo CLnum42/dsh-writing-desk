@@ -4,7 +4,7 @@ import { HttpError, sendJson, readJsonBody } from './http.js'
 export const API_PREFIX = '/api/writing-desk'
 
 /*
- * 路由表在模块级只建一次（原来是每次请求重建 40 条正则）。
+ * 路由表在模块级只建一次（原来是每次请求重建全部路由正则）。
  * 第 4 列是调用约定，dispatch 只按这一列分支，不再靠 if/else 链去认 handler 名字：
  *   （缺省）json   返回 JSON 的普通接口：GET → (...params, query)；其余方法 → (...params, body)
  *   raw            处理器自己读写响应：(req, res, ...params)，请求体不预读
@@ -14,6 +14,7 @@ export const API_PREFIX = '/api/writing-desk'
  */
 const ROUTES = [
   ['GET', /^\/health$/, 'health'],
+  ['GET', /^\/assets\/katex\.css$/, 'katexCss', 'raw'],
   ['GET', /^\/models$/, 'models'],
   ['GET', /^\/zotero\/collections$/, 'collections'],
   ['GET', /^\/projects$/, 'listProjects'],
@@ -115,6 +116,7 @@ export async function dispatch(handlers, req, res, timingLog) {
       const payload = { error: message }
       if (error && typeof error.code === 'string' && error.code) payload.code = error.code
       if (error && typeof error.currentRevision === 'number') payload.currentRevision = error.currentRevision
+      if (error && typeof error.currentUpdatedAt === 'string' && error.currentUpdatedAt) payload.currentUpdatedAt = error.currentUpdatedAt
       sendJson(res, status, payload)
     } else if (!res.writableEnded) {
       res.end()

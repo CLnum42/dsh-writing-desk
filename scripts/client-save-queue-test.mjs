@@ -227,7 +227,7 @@ function load({ api, confirm, storage } = {}) {
   check('按章保存带上 baseHash（上次同步到的草稿指纹）', calls[1].body.baseHash === draftFingerprint('') && calls[1].body.draft === '只改了草稿', calls[1].body)
 }
 
-/* ── 结构变了：仍走整棵保存 ── */
+/* ── 结构变了：结构走整棵 PUT（只带结构字段），同轮草稿继续按章保存 ── */
 {
   const { S, q, calls } = load()
   await q.saveOutlineNow()
@@ -235,7 +235,8 @@ function load({ api, confirm, storage } = {}) {
   S.data.outline[0].draft = '草稿也改了'
   const r = await q.saveOutlineNow()
   const seq = calls.map(c => c.method + ' ' + c.p.replace('/projects/p1', '')).join(' | ')
-  check('结构变了：走整棵 PUT 并带上最新 revision', r === true && seq === 'PUT /outline | PUT /outline' && calls[1].body.baseRevision === 4, { seq, base: calls[1].body.baseRevision })
+  check('结构变了：PUT /outline 只带结构字段并带最新 revision', r === true && seq === 'PUT /outline | PUT /outline | PUT /chapters/c1/draft' && calls[1].body.baseRevision === 4 && calls[1].body.chapters[0].title === '改名了' && !('draft' in calls[1].body.chapters[0]) && !('children' in calls[1].body.chapters[0].children), { seq, base: calls[1].body.baseRevision, body: calls[1].body })
+  check('同轮草稿改动随后按章提交（不随结构 PUT 一起传）', calls[2].p === '/projects/p1/chapters/c1/draft' && calls[2].body.draft === '草稿也改了' && calls[2].body.baseHash === draftFingerprint(''), calls[2].body)
 }
 
 /* ── 保存期间继续输入 ── */

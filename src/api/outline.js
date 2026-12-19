@@ -1,4 +1,4 @@
-import { normalizeOutline, normalizeComments, findChapter, countWords, totalWords, totalTarget, parseMarkdownHeadings, draftFingerprint, scopeFileIds, scopeNoteIds } from '../outline.js'
+import { normalizeOutline, mergeOutlinePayload, normalizeComments, findChapter, countWords, totalWords, totalTarget, parseMarkdownHeadings, draftFingerprint, commentFingerprint, scopeFileIds, scopeNoteIds } from '../outline.js'
 import { HttpError } from '../http.js'
 import { openSse } from '../sse.js'
 import { str } from '../util.js'
@@ -32,7 +32,9 @@ export function createOutlineHandlers(shared) {
           err.currentRevision = currentRevision
           throw err
         }
-        const chapters = normalizeOutline(body.chapters)
+        // 结构-only 提交（现行客户端不带正文）沿用磁盘上的草稿与注释；带正文的兼容提交仍以提交为准
+        const existing = store.getOutline(id)
+        const chapters = normalizeOutline(mergeOutlinePayload(body.chapters, existing))
         store.saveOutline(id, chapters)
         project.outlineRevision = currentRevision + 1
         store.saveProject(project)
@@ -48,14 +50,15 @@ export function createOutlineHandlers(shared) {
     /**
      * 只保存一章草稿（按章保存）：baseHash 是客户端上次同步到的草稿指纹，
      * 与服务端当前草稿不一致说明这一章在别处被改过，返回 409 CHAPTER_CONFLICT。
+     * 走 store.saveChapterContent 单章热路径：只碰这一章的章节文件，不再读取 / 重哈希整本书；
+     * outlineRevision 是「结构修订号」，只有结构变化（PUT /outline、导入、恢复、删除联动）才递增。
      */
     async putChapterDraft(id, cid, body) {
       return store.withProject(id, async () => {
         const project = mustProject(id)
-        const chapters = store.getOutline(id)
-        const found = findChapter(chapters, cid)
-        if (!found) throw new HttpError(404, '章节不存在')
-        const current = String(found.node.draft || '')
+        const state = store.getChapterState(id, cid)
+        if (!state) throw new HttpError(404, '章节不存在')
+        const current = String(state.draft || '')
         if (typeof body.baseHash === 'string' && body.baseHash !== draftFingerprint(current)) {
           const err = new HttpError(409, '这一章的草稿已在别处被修改（另一个窗口、恢复版本或导入操作），请刷新项目后再编辑')
           err.code = 'CHAPTER_CONFLICT'
@@ -63,21 +66,22 @@ export function createOutlineHandlers(shared) {
           throw err
         }
         const text = typeof body.draft === 'string' ? body.draft : ''
-        found.node.draft = text
-        store.saveOutline(id, chapters)
-        project.outlineRevision = (typeof project.outlineRevision === 'number' ? project.outlineRevision : 0) + 1
-        store.saveProject(project)
-        return { chapterId: cid, hash: draftFingerprint(text), wordCount: countWords(text), revision: project.outlineRevision }
+        store.saveChapterContent(id, cid, { draft: text })
+        return {
+          chapterId: cid,
+          hash: draftFingerprint(text),
+          wordCount: countWords(text),
+          revision: typeof project.outlineRevision === 'number' ? project.outlineRevision : 0,
+        }
       })
     },
 
     /** 读取一章的结构化富文本文档；还没有 JSON 的旧章节按当前 Markdown 惰性转换（不落盘，首次编辑保存才写 JSON）。 */
     async getChapterDoc(id, cid) {
       const project = mustProject(id)
-      const chapters = store.getOutline(id)
-      const found = findChapter(chapters, cid)
-      if (!found) throw new HttpError(404, '章节不存在')
-      const current = String(found.node.draft || '')
+      const state = store.getChapterState(id, cid)
+      if (!state) throw new HttpError(404, '章节不存在')
+      const current = String(state.draft || '')
       const stored = store.readChapterDoc(id, cid)
       const doc = stored ? normalizeRichDoc(stored) : markdownToRichDoc(current)
       return {
@@ -91,14 +95,13 @@ export function createOutlineHandlers(shared) {
       }
     },
 
-    /** 只保存一章的结构化富文本：同时写 chapters/<cid>.json 和派生的 Markdown 缓存。 */
+    /** 只保存一章的结构化富文本：同时写 chapters/<cid>.json 和派生的 Markdown 缓存（单章热路径）。 */
     async putChapterDoc(id, cid, body) {
       return store.withProject(id, async () => {
         const project = mustProject(id)
-        const chapters = store.getOutline(id)
-        const found = findChapter(chapters, cid)
-        if (!found) throw new HttpError(404, '章节不存在')
-        const current = String(found.node.draft || '')
+        const state = store.getChapterState(id, cid)
+        if (!state) throw new HttpError(404, '章节不存在')
+        const current = String(state.draft || '')
         if (typeof body.baseHash === 'string' && body.baseHash !== draftFingerprint(current)) {
           const err = new HttpError(409, '这一章的正文已在别处被修改（另一个窗口、恢复版本或导入操作），请刷新项目后再编辑')
           err.code = 'CHAPTER_CONFLICT'
@@ -107,17 +110,13 @@ export function createOutlineHandlers(shared) {
         }
         const doc = normalizeRichDoc(body.doc)
         const text = richDocToMarkdown(doc)
-        found.node.doc = doc
-        found.node.draft = text
-        store.saveOutline(id, chapters)
-        project.outlineRevision = (typeof project.outlineRevision === 'number' ? project.outlineRevision : 0) + 1
-        store.saveProject(project)
+        store.saveChapterContent(id, cid, { doc })
         return {
           chapterId: cid,
           hash: draftFingerprint(text),
           docHash: richDocFingerprint(doc),
           wordCount: countWords(text),
-          revision: project.outlineRevision,
+          revision: typeof project.outlineRevision === 'number' ? project.outlineRevision : 0,
         }
       })
     },
@@ -126,16 +125,23 @@ export function createOutlineHandlers(shared) {
     async putChapterComments(id, cid, body) {
       return store.withProject(id, async () => {
         const project = mustProject(id)
-        const chapters = store.getOutline(id)
-        const found = findChapter(chapters, cid)
-        if (!found) throw new HttpError(404, '章节不存在')
+        const state = store.getChapterState(id, cid)
+        if (!state) throw new HttpError(404, '章节不存在')
+        const currentComments = Array.isArray(state.node.comments) ? state.node.comments : []
+        if (typeof body.baseHash === 'string' && body.baseHash !== commentFingerprint(currentComments)) {
+          const err = new HttpError(409, '这一章的注释已在别处被修改（另一个窗口或恢复操作），请刷新项目后再编辑')
+          err.code = 'CHAPTER_CONFLICT'
+          err.currentRevision = typeof project.outlineRevision === 'number' ? project.outlineRevision : 0
+          throw err
+        }
         const comments = normalizeComments(Array.isArray(body.comments) ? body.comments : [])
-        if (comments.length) found.node.comments = comments
-        else delete found.node.comments
-        store.saveOutline(id, chapters)
-        project.outlineRevision = (typeof project.outlineRevision === 'number' ? project.outlineRevision : 0) + 1
-        store.saveProject(project)
-        return { chapterId: cid, comments, revision: project.outlineRevision }
+        store.saveChapterComments(id, cid, comments)
+        return {
+          chapterId: cid,
+          comments,
+          hash: commentFingerprint(comments),
+          revision: typeof project.outlineRevision === 'number' ? project.outlineRevision : 0,
+        }
       })
     },
 

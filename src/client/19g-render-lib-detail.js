@@ -56,6 +56,7 @@
         content,
         doc,
         mode: d.id ? 'read' : 'edit',   // 已有笔记先看渲染后的阅读视图；新建笔记直接进编辑
+        baseUpdatedAt: n && n.updatedAt ? n.updatedAt : '',   // 乐观并发基线：保存时带回服务端比对
         dirty: false,
         error: '',
         saving: false,
@@ -75,15 +76,17 @@
       if (!st.dirty && !st.isNew) return true
       if (libDetailNoteIsBlank(st)) return true
       if (st.saving) return true
+      const created = st.isNew
       const payload = {
         title: st.title.trim() || '未命名笔记',
         content: st.content,
         ...(st.doc ? { doc: st.doc } : {}),
         tags: st.tags.split(/[,，]/).map(s => s.trim()).filter(Boolean),
+        ...(!created && st.baseUpdatedAt ? { baseUpdatedAt: st.baseUpdatedAt } : {}),
       }
-      const created = st.isNew
       st.saving = true
       st.error = ''
+      st.conflict = false
       try {
         let note
         if (created) {
@@ -100,6 +103,7 @@
           if (idx >= 0) S.data.notes[idx] = r.note
           if (S.cache.noteFull && S.cache.noteFull[st.id]) S.cache.noteFull[st.id] = r.note
         }
+        st.baseUpdatedAt = note && note.updatedAt ? note.updatedAt : st.baseUpdatedAt
         S.cache.noteFull = S.cache.noteFull || {}
         S.cache.noteFull[st.id] = note
         st.title = note.title || ''
@@ -110,11 +114,42 @@
         if (!silent) toast(created ? '笔记已创建' : '笔记已保存')
         return true
       } catch (e) {
-        st.error = e && e.message ? e.message : String(e)
+        st.error = e && e.name === 'AbortError' ? '保存超时，请重试' : e && e.message ? e.message : String(e)
+        if (e && e.code === 'NOTE_CONFLICT') {
+          st.conflict = true
+          toast(st.error, 'err')
+        }
         return false
       } finally {
         st.saving = false
       }
+    }
+
+    /** 冲突后「放弃我的修改、载入最新版本」：重新拉取这条笔记并重置编辑态。 */
+    async function reloadLibDetailNoteFromServer() {
+      const st = libDetailState
+      if (!st || st.kind !== 'note' || !st.id || !S.data.project) return false
+      try {
+        const r = await api(`/projects/${S.data.project.id}/notes/${st.id}`)
+        if (!r || !r.note) return false
+        const note = r.note
+        const i = S.data.notes.findIndex(n => n.id === note.id)
+        if (i >= 0) S.data.notes[i] = { ...S.data.notes[i], ...note }
+        S.cache.noteFull = S.cache.noteFull || {}
+        S.cache.noteFull[note.id] = note
+        if (libDetailState !== st) return true
+        st.title = note.title || ''
+        st.tags = (note.tags || []).join(', ')
+        st.content = note.content !== undefined ? note.content : ''
+        st.doc = note.doc ? normalizeRichDoc(note.doc) : legacyContentToRichDoc(st.content)
+        st.baseUpdatedAt = note.updatedAt || ''
+        st.conflict = false
+        st.error = ''
+        st.dirty = false
+        if (st._richEditor) { try { st._richEditor.setDoc(st.doc) } catch { /* ignore */ } }
+        refreshRegion('lib')
+        return true
+      } catch (e) { toast('载入最新笔记失败：' + (e.message || e), 'err'); return false }
     }
 
     /** 切换 / 关闭 / 切页签之前：把未保存的笔记草稿存掉；空白新笔记直接丢弃。 */
@@ -438,6 +473,7 @@
             : h('button', { class: 'wd-btn', onClick: () => openExternal('note', st.id) }, ic('external', 13), zoteroSourced ? '在 Zotero 中打开' : '用默认应用打开')) : null,
         h('span', { class: 'grow' }),
         stateHint,
+        st.conflict ? h('button', { class: 'wd-btn', title: '放弃我的未保存修改，重新载入服务端的最新版本', onClick: () => reloadLibDetailNoteFromServer() }, '载入最新版本') : null,
         h('button', { class: 'wd-btn', onClick: cancelNoteEdit }, st.isNew ? '取消' : '完成'),
         saveBtn,
       ]

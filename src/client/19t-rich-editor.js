@@ -20,26 +20,47 @@ function richEditorAvailable() { return !!richEditorRuntime() }
 function ensureKatexCss() {
   try {
     if (typeof document === 'undefined' || document.getElementById('wd-katex-css')) return
+    const head = document.head || document.documentElement
+    // 样式表由本地服务端按需下发（GET /assets/katex.css，字体内联），client.js 不再携带 400KB+ 的 CSS。
+    if (typeof BASE !== 'undefined' && BASE) {
+      const link = document.createElement('link')
+      link.id = 'wd-katex-css'
+      link.rel = 'stylesheet'
+      link.href = `${BASE}/assets/katex.css`
+      head.appendChild(link)
+      return
+    }
     if (typeof __WD_KATEX_CSS === 'undefined' || !__WD_KATEX_CSS) return
     const style = document.createElement('style')
     style.id = 'wd-katex-css'
     style.textContent = __WD_KATEX_CSS
-    ;(document.head || document.documentElement).appendChild(style)
+    head.appendChild(style)
   } catch { /* ignore */ }
 }
 
+/** 文档里真的出现公式节点才挂 KaTeX 样式表，不写公式的项目不付这笔请求与解析成本。 */
+function ensureKatexCssIfMath(dom) {
+  if (!dom || typeof dom.querySelector !== 'function') return
+  if (dom.querySelector('[data-math-tex], .wd-rd-math, .wd-rd-mathblock')) ensureKatexCss()
+}
+
 function mountRichEditor(mount, opts) {
-  ensureKatexCss()
   const rt = richEditorRuntime()
   if (!rt || !mount) return null
   try {
-    const handle = rt.createRichEditor({
+    let handle = null
+    handle = rt.createRichEditor({
       mount,
       ...opts,
+      onChange(...args) {
+        if (handle && handle.view) ensureKatexCssIfMath(handle.view.dom)
+        if (typeof opts.onChange === 'function') return opts.onChange(...args)
+      },
       onMathEdit: opts.onMathEdit || ((node, pos) => editRichMathAt(handle, node, pos)),
     })
     if (handle) {
       richEditorHandles.add(handle)
+      ensureKatexCssIfMath(handle.view && handle.view.dom)
       hydrateRichMedia(handle.view && handle.view.dom)
     }
     return handle

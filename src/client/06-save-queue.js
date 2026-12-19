@@ -166,8 +166,27 @@
       ]))
     }
 
+    /** PUT /outline 只提交结构字段（与 structureKey 的字段集一一对应）：正文 / 注释 / 富文本 doc 一律走按章接口。 */
+    function outlineStructureNodes(nodes) {
+      return (Array.isArray(nodes) ? nodes : []).map(n => ({
+        id: n.id,
+        title: n.title,
+        requirement: n.requirement,
+        gist: n.gist || '',
+        plan: n.plan || '',
+        targetWords: n.targetWords,
+        noteIds: n.noteIds || [],
+        fileIds: n.fileIds || [],
+        refKeys: n.refKeys || [],
+        storyboard: n.storyboard || [],
+        ...(n.done === true ? { done: true } : {}),
+        children: outlineStructureNodes(n.children),
+      }))
+    }
+
+    /** 与服务端 / 提交基线共用同一份注释指纹（src/shared/outline-core.js）。 */
     function commentsFingerprint(comments) {
-      return JSON.stringify(Array.isArray(comments) ? comments.map(c => [c.id, c.marker, c.body || '', c.quote || '', c.exportable !== false]) : [])
+      return commentFingerprint(comments)
     }
 
     function fingerprintAll(nodes) {
@@ -207,7 +226,15 @@
     }
 
     function outlineSyncPlan() {
-      if (!synced) return { structure: true, chapters: [], comments: [], docs: [] }
+      if (!synced) {
+        const all = flatten(S.data.outline || []).map(x => x.node)
+        return {
+          structure: true,
+          chapters: all.filter(n => !(n.doc && typeof n.doc === 'object') && String(n.draft || '')),
+          comments: all.filter(n => Array.isArray(n.comments) && n.comments.length),
+          docs: all.filter(n => n.doc && typeof n.doc === 'object'),
+        }
+      }
       const chapters = []
       const comments = []
       const docs = []
@@ -231,24 +258,28 @@
     }
 
     /**
-     * 按计划落盘：结构变了走整棵 PUT（带 baseRevision），只有草稿变了就逐章 PUT（带 baseHash）。
-     * latest 不为空表示冲突后「保留我的修改」：整棵 PUT 用对方的 revision 作基准，逐章 PUT 用对方当前草稿的指纹作基准。
+     * 按计划落盘：
+     *  - 结构变了走 PUT /outline（只带结构字段，带 baseRevision；正文由服务端按章节文件保留）；
+     *  - 正文 / doc / 注释变了走各自按章接口（带 baseHash）。
+     * 结构保存成功后不提前返回：同一次计划里的章节改动继续逐章提交，避免「改标题 + 打字」时丢正文。
+     * latest 不为空表示冲突后「保留我的修改」：整棵 PUT 用对方的 revision 作基准，逐章 PUT 用对方当前指纹作基准。
      * 指纹在发请求前记下，所以保存期间继续输入的内容会留到下一次保存。
      */
     async function pushOutline(projectId, plan, latest = null) {
+      // 还没有同步基线（极端情况：未经过 markOutlineSynced 就保存）：请求发出前先记一份指纹，
+      // 全部提交成功后才把它当成基线（请求期间继续输入的内容仍会在下次保存被识别为改动）
+      const wasUnsynced = !synced
+      const baseline = wasUnsynced
+        ? { structure: structureKey(S.data.outline), drafts: fingerprintAll(S.data.outline), comments: fingerprintCommentsAll(S.data.outline), docs: fingerprintDocsAll(S.data.outline) }
+        : null
       if (plan.structure) {
-        const structure = structureKey(S.data.outline)
-        const drafts = fingerprintAll(S.data.outline)
-        const comments = fingerprintCommentsAll(S.data.outline)
-        const docs = fingerprintDocsAll(S.data.outline)
+        const structure = baseline ? baseline.structure : structureKey(S.data.outline)
         const r = await api(`/projects/${projectId}/outline`, {
           method: 'PUT',
-          body: { chapters: S.data.outline, baseRevision: latest ? latest.revision : S.data.outlineRevision },
+          body: { chapters: outlineStructureNodes(S.data.outline), baseRevision: latest ? latest.revision : S.data.outlineRevision },
         })
         if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
-        synced = { structure, drafts, comments, docs }
-        clearEmergencyBackupsFor(projectId)
-        return
+        if (synced) synced.structure = structure
       }
       const touched = new Set()
       for (const node of plan.docs || []) {
@@ -282,7 +313,12 @@
       for (const node of plan.comments) {
         touched.add(node.id)
         const comments = Array.isArray(node.comments) ? node.comments : []
-        const r = await api(`/projects/${projectId}/chapters/${node.id}/comments`, { method: 'PUT', body: { comments } })
+        let baseHash = synced && synced.comments ? synced.comments.get(node.id) : undefined
+        if (latest) {
+          const hit = findChapter(latest.chapters || [], node.id)
+          baseHash = commentsFingerprint(hit ? hit.node.comments : [])
+        }
+        const r = await api(`/projects/${projectId}/chapters/${node.id}/comments`, { method: 'PUT', body: { comments, baseHash } })
         if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
         if (synced && synced.comments) synced.comments.set(node.id, commentsFingerprint(Array.isArray(r && r.comments) ? r.comments : comments))
       }
@@ -291,8 +327,11 @@
         if (!hit || !synced) continue
         if (synced.drafts.get(id) !== draftFingerprint(hit.node.draft)) continue
         if (synced.comments.get(id) !== commentsFingerprint(hit.node.comments)) continue
+        const hasDocNow = !!(hit.node.doc && typeof hit.node.doc === 'object')
+        if (hasDocNow && synced.docs.get(id) !== richDocFingerprint(hit.node.doc)) continue
         clearEmergencyBackup(projectId, id)
       }
+      if (wasUnsynced && baseline) synced = baseline
     }
 
     /**

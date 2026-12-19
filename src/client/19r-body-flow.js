@@ -1,4 +1,4 @@
-    /* ───────────────────────── ④ 正文：连续纸面（设计稿 §7） ─────────────────────────
+    /* ───────────────────────── ④ 全文：连续纸面（设计稿 §7） ─────────────────────────
      *
      * 草稿与正文是同一份文本的两种视图：这里不改数据模型，只换呈现——按大纲顺序把每一节的
      * draft 竖排在一张连续纸面上，标题由大纲渲染（只读），正文仍是「每节一个自己的编辑面」
@@ -552,4 +552,14 @@
     function refreshBodyMirrors() {
       if (!rootEl || !bodyMode()) return
       for (const x of bodyFlat()) if (bodyMounted.has(x.node.id)) refreshPaperMirror(x.node.id)
+    }
+
+    /** 插件卸载时清空正文连续视图的挂载缓存，避免重新挂载后拿旧节点 id 跳过挂载。 */
+    function resetBodyRuntime() {
+      if (bodyObserver) { try { bodyObserver.disconnect() } catch { /* ignore */ } bodyObserver = null }
+      if (bodyChecksTimer) { clearTimeout(bodyChecksTimer); bodyChecksTimer = null }
+      bodyMounted.clear()
+      bodyHeights.clear()
+      bodyCacheKey = null
+      if (typeof clearMirrorTimers === 'function') { try { clearMirrorTimers() } catch { /* ignore */ } }
     }

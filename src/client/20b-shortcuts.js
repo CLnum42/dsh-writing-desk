@@ -52,7 +52,7 @@
         togglePane(e.shiftKey ? 'right' : 'left')
         return
       }
-      // ⌘1–⌘4：四段流程（① 资料库 / ② 整理 / ③ 整合 / ④ 正文，设计稿 §3）。宿主如果占用了这几个键（例如切换会话），这里收不到事件。
+      // ⌘1–⌘4：四段流程（P6 起文案 ① 笔记 / ② 大纲 / ③ 章节 / ④ 全文，设计稿 §3）。宿主如果占用了这几个键（例如切换会话），这里收不到事件。
       const digit = [1, 2, 3, 4].find(d => e.code === 'Digit' + d || key === String(d)) || 0
       if (mod && !e.altKey && !e.shiftKey && digit) {
         e.preventDefault()

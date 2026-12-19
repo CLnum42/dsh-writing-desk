@@ -1,3 +1,6 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { genId } from '../store.js'
 import { HttpError } from '../http.js'
 import { str } from '../util.js'
@@ -9,6 +12,33 @@ import { migrateLegacyTopics } from '../legacy-topics.js'
 
 const ROOT_COLLECTION_NAME = '写作项目'
 
+let katexCssCache = ''
+
+/** KaTeX 样式（字体内联为 data URI）改由服务端按需提供：client.js 不再内嵌 400KB+ 的 CSS 字符串。 */
+function loadKatexCss() {
+  if (katexCssCache) return katexCssCache
+  try {
+    let dir = path.dirname(fileURLToPath(import.meta.url))
+    let dist = ''
+    for (let i = 0; i < 8; i++) {
+      const cand = path.join(dir, 'node_modules', 'katex', 'dist')
+      if (fs.existsSync(path.join(cand, 'katex.min.css'))) { dist = cand; break }
+      const up = path.dirname(dir)
+      if (up === dir) break
+      dir = up
+    }
+    if (!dist) return ''
+    let css = fs.readFileSync(path.join(dist, 'katex.min.css'), 'utf8')
+    css = css.replace(/src:url\(fonts\/([A-Za-z0-9_.-]+\.woff2)\) format\("woff2"\)(?:,url\([^)]*\) format\("[^"]*"\))*/g, (all, file) => {
+      const fp = path.join(dist, 'fonts', file)
+      if (!fs.existsSync(fp)) return all
+      return `src:url(data:font/woff2;base64,${fs.readFileSync(fp).toString('base64')}) format("woff2")`
+    })
+    katexCssCache = css
+  } catch { return '' }
+  return katexCssCache
+}
+
 export function createMetaHandlers(shared) {
   const { ctx, store, zotero, mustProject, projectStats } = shared
   return {
@@ -16,6 +46,21 @@ export function createMetaHandlers(shared) {
     async health() {
       const ok = await zotero.ping()
       return { ok: true, version: '0.1.0', zotero: ok, dataDir: store.dataDir }
+    },
+
+    async katexCss(req, res) {
+      const css = loadKatexCss()
+      if (!css) {
+        res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
+        res.end('katex css unavailable')
+        return
+      }
+      res.writeHead(200, {
+        'content-type': 'text/css; charset=utf-8',
+        'cache-control': 'public, max-age=86400',
+        'x-content-type-options': 'nosniff',
+      })
+      res.end(css)
     },
 
     async models() {

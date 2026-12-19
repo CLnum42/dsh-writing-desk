@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createHash, randomBytes } from 'node:crypto'
 import { richDocToMarkdown } from './shared/rich-text.js'
+import { countWords } from './shared/outline-core.js'
 
 export const CURRENT_SCHEMA_VERSION = 1
 
@@ -249,6 +250,7 @@ export function createStore(dataDir) {
       const hash = hashDraft(text)
       const out = { ...rest, children: convert(children) }
       if (hash) out.draftHash = hash
+      out.wordCount = countWords(text)
       return out
     })
     const structure = convert(raw)
@@ -256,11 +258,11 @@ export function createStore(dataDir) {
     return structure
   }
 
-  /** 把章节文件的内容填回 draft；文件缺失或读不了时告警并按空草稿处理。 */
+  /** 把章节文件的内容填回 draft；文件缺失或读不了时告警并按空草稿处理。wordCount 是磁盘派生字段，不外泄。 */
   function hydrateOutline(id, structure) {
     const hydrate = nodes => (Array.isArray(nodes) ? nodes : []).map(n => {
       if (!n || typeof n !== 'object') return n
-      const { draftHash, children, ...rest } = n
+      const { draftHash, wordCount: _wc, children, ...rest } = n
       let text = null
       try {
         text = readChapterText(id, n.id)
@@ -274,11 +276,115 @@ export function createStore(dataDir) {
     return hydrate(structure)
   }
 
-  function getOutline(id) {
+  /** 读取磁盘上的大纲结构（水合前）。只在首次读旧格式时拆分内联草稿。 */
+  function readStructure(id) {
     let raw = readJson(fileOf(id, 'outline.json'), [])
     if (!Array.isArray(raw)) raw = []
     if (hasInlineDrafts(raw)) raw = splitLegacyOutline(id, raw)
-    return hydrateOutline(id, raw)
+    return raw
+  }
+
+  function getOutline(id) {
+    return hydrateOutline(id, readStructure(id))
+  }
+
+  /**
+   * 首页项目列表用的轻量统计：只读 outline.json 的结构与派生的 wordCount，不水合章节文件。
+   * 旧数据没有 wordCount 的节点才回退读这一章的草稿文件（下一次结构保存会补齐）。
+   */
+  function getOutlineStats(id) {
+    const structure = readStructure(id)
+    let chapterCount = 0
+    let writtenCount = 0
+    let wordCount = 0
+    let targetWords = 0
+    const walk = nodes => {
+      for (const n of Array.isArray(nodes) ? nodes : []) {
+        if (!n || typeof n !== 'object') continue
+        chapterCount++
+        let w = typeof n.wordCount === 'number' ? n.wordCount : null
+        if (w === null) {
+          let text = null
+          try { text = readChapterText(id, n.id) } catch { text = null }
+          w = countWords(text !== null ? text : (typeof n.draft === 'string' ? n.draft : ''))
+        }
+        if (w > 0) writtenCount++
+        wordCount += w
+        targetWords += Number(n.targetWords) || 0
+        walk(n.children)
+      }
+    }
+    walk(structure)
+    return { chapterCount, writtenCount, wordCount, targetWords }
+  }
+
+  function findStructureNode(nodes, cid) {
+    for (const n of Array.isArray(nodes) ? nodes : []) {
+      if (!n || typeof n !== 'object') continue
+      if (n.id === cid) return n
+      const hit = findStructureNode(n.children, cid)
+      if (hit) return hit
+    }
+    return null
+  }
+
+  /** 单章读取（不水合整本书）：结构节点 + 该章磁盘上的草稿文本。 */
+  function getChapterState(id, cid) {
+    const structure = readStructure(id)
+    const node = findStructureNode(structure, cid)
+    if (!node) return null
+    let draft = ''
+    try {
+      const text = readChapterText(id, cid)
+      draft = text !== null ? text : (typeof node.draft === 'string' ? node.draft : '')
+    } catch {
+      draft = typeof node.draft === 'string' ? node.draft : ''
+    }
+    return { node, draft }
+  }
+
+  /**
+   * 只写一章正文（草稿或富文本 doc）：不读取、不哈希其他章节。
+   * 单章自动保存的热路径走这里，避免整本书级 I/O；其它低频整树保存仍走 saveOutline。
+   */
+  function saveChapterContent(id, cid, { draft, doc } = {}) {
+    const structure = readStructure(id)
+    const node = findStructureNode(structure, cid)
+    if (!node) return null
+    const hasDoc = !!doc && typeof doc === 'object'
+    const text = hasDoc ? richDocToMarkdown(doc) : String(draft ?? '')
+    const hash = hashDraft(text)
+    const words = countWords(text)
+    const file = chapterPath(id, cid)
+    const hadFile = fs.existsSync(file)
+    const prevHash = typeof node.draftHash === 'string' ? node.draftHash : ''
+    if (!hasDoc && hash === prevHash && (hash ? hadFile : !hadFile) && node.wordCount === words) return { hash, text }
+    if (hasDoc) {
+      // 富文本文档是源：写 chapters/<id>.json，同时把派生的 Markdown 写入 .md 兼容缓存
+      if (hash) writeChapterDoc(id, cid, doc)
+      else trashChapterDoc(id, cid)
+    } else {
+      // 旧文本接口改了正文而没有带 doc：旧 JSON 作废，下次打开按 Markdown 惰性迁移
+      trashChapterDoc(id, cid)
+    }
+    if (hash) writeChapterText(id, cid, text)
+    else if (hadFile) trashChapterFile(id, cid)
+    if (hash) node.draftHash = hash
+    else delete node.draftHash
+    node.wordCount = words
+    writeJson(fileOf(id, 'outline.json'), structure)
+    return { hash, text }
+  }
+
+  /** 只写一章注释（存于 outline.json 节点上，不动章节正文文件）。 */
+  function saveChapterComments(id, cid, comments) {
+    const structure = readStructure(id)
+    const node = findStructureNode(structure, cid)
+    if (!node) return false
+    if (Array.isArray(comments) && comments.length) node.comments = comments
+    else delete node.comments
+    writeJson(fileOf(id, 'outline.json'), structure)
+    return true
   }
 
   /**
@@ -316,6 +422,7 @@ export function createStore(dataDir) {
       const { draft, doc, hasDoc: _h, ...rest } = n
       const node = { ...rest, children: convert(n.children) }
       if (hash) node.draftHash = hash
+      node.wordCount = countWords(text)
       return node
     })
     const structure = convert(next)
@@ -521,6 +628,11 @@ export function createStore(dataDir) {
     saveNotes,
     backupNotes,
     getOutline,
+    getOutlineStats,
+    readStructure,
+    getChapterState,
+    saveChapterContent,
+    saveChapterComments,
     saveOutline,
     readChapterDoc,
     writeChapterDoc,

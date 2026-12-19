@@ -35,16 +35,10 @@
       return (nodes || []).map(n => ({ ...n, children: cloneNodes(n.children) }))
     }
 
-    /** 导出范围：选中的章节连同其子章节，保持大纲顺序；ids 为空返回 null（整书）。与服务端 selectChapters 同构。
-     *  只勾选了子章节时，把它（连同它自己的子树）提升为本次导出范围的顶层。 */
+    /** 导出范围：选中的章节连同其子章节，保持大纲顺序；ids 为空返回 null（整书）。
+     *  直接复用 shared/outline-core.js 的 selectChapters（与服务端导出接口同一份实现，不再两边各写一份）。 */
     function scopeChapters(ids) {
-      if (!Array.isArray(ids) || !ids.length) return null
-      const wanted = new Set(ids)
-      const walk = nodes => (nodes || []).flatMap(n => {
-        if (wanted.has(n.id)) return [{ ...n, children: cloneNodes(n.children) }]
-        return walk(n.children)
-      })
-      return walk(S.data.outline)
+      return selectChapters(S.data.outline, ids)
     }
 
     function subtreeIds(node) {

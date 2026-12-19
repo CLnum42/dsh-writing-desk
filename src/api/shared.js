@@ -1,5 +1,4 @@
 import { HttpError } from '../http.js'
-import { flattenOutline, countWords, totalWords, totalTarget } from '../outline.js'
 
 export function createShared(ctx, store, zotero, trash) {
   const mustProject = id => {
@@ -10,13 +9,12 @@ export function createShared(ctx, store, zotero, trash) {
   }
 
   const projectStats = project => {
-    const outline = store.getOutline(project.id)
-    const flat = flattenOutline(outline)
+    const stats = store.getOutlineStats(project.id)
     return {
-      chapterCount: flat.length,
-      writtenCount: flat.filter(x => countWords(x.node.draft) > 0).length,
-      wordCount: totalWords(outline),
-      targetWords: totalTarget(outline),
+      chapterCount: stats.chapterCount,
+      writtenCount: stats.writtenCount,
+      wordCount: stats.wordCount,
+      targetWords: stats.targetWords,
       noteCount: store.getNotes(project.id).length,
       fileCount: store.getFiles(project.id).length,
       refCount: store.getRefs(project.id).length,

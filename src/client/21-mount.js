@@ -88,6 +88,9 @@
     }
 
     function mountApp(el) {
+      // 宿主可能在上次卸载后重新挂载本组件：必须先复位生命周期标记，否则 render() / bootstrap()
+      // 会一直因 disposed === true 直接返回，界面永远停在「正在加载写作台…」。
+      disposed = false
       rootEl = el
       rootEl.innerHTML = ''
       rootEl.appendChild(h('div', { class: 'wd-app' }, h('div', { class: 'wd-loading' }, '正在加载写作台…')))
@@ -107,8 +110,25 @@
       return {
         dispose() {
           disposed = true
+          // 先关掉可能挂载在 body 上的弹层（注释卡片内可能有未提交的编辑，关闭时按正常路径落盘）
+          try { if (typeof closeRichCommentPopover === 'function') closeRichCommentPopover() } catch { /* ignore */ }
+          try { if (typeof closeCommentCitationPicker === 'function') closeCommentCitationPicker() } catch { /* ignore */ }
+          try { if (typeof closeRichCitePicker === 'function') closeRichCitePicker() } catch { /* ignore */ }
+          try { if (typeof closeTableMenu === 'function') closeTableMenu() } catch { /* ignore */ }
+          try { if (typeof closeSelToolbar === 'function') closeSelToolbar() } catch { /* ignore */ }
+          try { if (typeof closeAiPopover === 'function') closeAiPopover() } catch { /* ignore */ }
+          try { if (typeof closeCitePicker === 'function') closeCitePicker() } catch { /* ignore */ }
+          try { if (typeof closeMenus === 'function') closeMenus() } catch { /* ignore */ }
           try { emergencyBackupPending() } catch { /* ignore */ }
           try { if (saveDirty) flushSave() } catch { /* ignore */ }
+          // 销毁 ProseMirror 实例并清掉跨挂载的模块级缓存，避免重新挂载后编辑器句柄 / 占位高度残留
+          try { if (typeof destroyRichEditors === 'function') destroyRichEditors(rootEl || undefined) } catch { /* ignore */ }
+          try { if (typeof resetRichChapterRuntime === 'function') resetRichChapterRuntime() } catch { /* ignore */ }
+          try { if (typeof resetBodyRuntime === 'function') resetBodyRuntime() } catch { /* ignore */ }
+          try { if (typeof resetLibDetail === 'function') resetLibDetail() } catch { /* ignore */ }
+          try { if (typeof resetNoteSearch === 'function') resetNoteSearch() } catch { /* ignore */ }
+          try { if (typeof resetRichMediaBlobCache === 'function') resetRichMediaBlobCache('') } catch { /* ignore */ }
+          clearWordCountCache()
           if (accentObserver) { try { accentObserver.disconnect() } catch { /* ignore */ } accentObserver = null }
           unbindShortcuts()
           window.removeEventListener('resize', onWindowResize)
@@ -119,8 +139,9 @@
           clearTimeout(resizeTimer)
           if (historyEsc) { document.removeEventListener('keydown', historyEsc, true); historyEsc = null }
           clearTimeout(saveTimer)
+          saveTimer = null
           clearTimeout(toastTimer)
-          if (S.transient.abort) { try { S.transient.abort.abort() } catch { /* ignore */ } }
+          if (S.transient.abort) { try { S.transient.abort.abort() } catch { /* ignore */ } S.transient.abort = null }
           closeAllModals()
           const host = document.getElementById('wd-toasts')
           if (host) host.remove()

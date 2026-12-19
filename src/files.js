@@ -397,9 +397,30 @@ export function inferMime(name = '', mime = '') {
   const given = String(mime || '').trim()
   const ext = path.extname(String(name || '')).toLowerCase()
   const byExt = MIME_BY_EXT[ext] || ''
-  if (!given || /^application\/octet-stream$/i.test(given)) return byExt || given || 'application/octet-stream'
-  if (byExt && /^text\//.test(byExt) && /^text\/plain$/.test(given)) return byExt
-  return given
+  // 扩展名映射优先：上传端上报的 mime 只用于没有扩展名的文件（例如剪贴板粘贴的图片），
+  // 不信任「.png 却声称 text/html」这类伪造。
+  if (byExt) return byExt
+  return given || 'application/octet-stream'
+}
+
+/**
+ * 原生内联允许的 MIME（fileRaw 用）：只白名单常见图片 / 音视频 / PDF / 纯文本；
+ * SVG、HTML、XML 等可执行脚本的主动类型一律降级为附件下载（application/octet-stream + attachment）。
+ */
+const INLINE_SAFE_BASES = new Set([
+  'image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp', 'image/heic', 'image/tiff',
+  'audio/mpeg', 'audio/wav', 'audio/mp4', 'audio/aac', 'audio/flac', 'audio/ogg', 'audio/aiff',
+  'video/mp4', 'video/quicktime', 'video/webm', 'video/x-matroska', 'video/x-msvideo', 'video/x-ms-wmv', 'video/x-flv', 'video/mpeg',
+  'application/pdf',
+  'text/plain', 'text/markdown', 'text/csv', 'text/tab-separated-values', 'application/json',
+])
+
+/** 决定 fileRaw 的响应头：白名单类型内联返回原 MIME，其余强制二进制下载。 */
+export function inlineSafeMime(rec) {
+  const raw = inferMime((rec && (rec.name || rec.storedName)) || '', (rec && rec.mime) || '')
+  const base = raw.split(';')[0].trim().toLowerCase()
+  if (INLINE_SAFE_BASES.has(base)) return { type: raw, inline: true }
+  return { type: 'application/octet-stream', inline: false }
 }
 
 export function isTextExtractable(kind) {
