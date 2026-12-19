@@ -207,6 +207,116 @@ function richToolbarButton(label, title, onClick, cmd, extraClass) {
   return b
 }
 
+/**
+ * 文稿级操作：保存（纯图标）/ 撤销键入 / 重做键入。
+ * 放在章节与全文顶部操作行，与提交状态、AI 辅助、提交版本同一行；
+ * target 是动态解析函数，返回当前激活编辑器 { handle, mode, chapter } 或 null。
+ */
+function buildRichHistoryBar(target) {
+  const makeBtn = (iconName, title, action) => {
+    const btn = h('button', {
+      type: 'button', class: 'wd-iconbtn wd-history-btn',
+      title, 'aria-label': title,
+    }, ic(iconName, 14))
+    btn.setAttribute('data-rich-action', action)
+    btn.addEventListener('mousedown', e => e.preventDefault())
+    return btn
+  }
+  const saveTitle = '立即保存全部修改（⌘S）'
+  const saveBtn = makeBtn('save', saveTitle, 'save')
+  const undoBtn = makeBtn('undo', '撤销键入（⌘Z）', 'undo')
+  const redoBtn = makeBtn('redo', '重做键入（⇧⌘Z）', 'redo')
+  const bar = h('div', { class: 'wd-history-bar', role: 'group', 'aria-label': '保存与撤销重做' },
+    saveBtn, undoBtn, redoBtn)
+
+  const setBtnIcon = (btn, name) => {
+    for (const ch of Array.from(btn.children || [])) { try { btn.removeChild(ch) } catch { /* ignore */ } }
+    btn.appendChild(ic(name, 14))
+  }
+  const setSaveLabel = text => {
+    saveBtn.title = text
+    saveBtn.setAttribute('aria-label', text)
+  }
+  let saving = false
+  let savedTimer = null
+  const clearSavedFlash = () => {
+    if (savedTimer) { clearTimeout(savedTimer); savedTimer = null }
+    saveBtn.classList.remove('is-saved')
+    setBtnIcon(saveBtn, 'save')
+    setSaveLabel(saveTitle)
+  }
+  const paint = () => {
+    try {
+      const cur = target()
+      const handle = cur && cur.handle ? cur.handle : null
+      const hasProject = !!(typeof S !== 'undefined' && S && S.data && S.data.project)
+      const canUndo = !!(handle && typeof richEditorCanUndo === 'function' && richEditorCanUndo(handle))
+      const canRedo = !!(handle && typeof richEditorCanRedo === 'function' && richEditorCanRedo(handle))
+      saveBtn.disabled = !hasProject || saving
+      undoBtn.disabled = !handle || !canUndo
+      redoBtn.disabled = !handle || !canRedo
+    } catch { /* ignore */ }
+  }
+  const runCmd = name => () => {
+    const cur = target()
+    if (!cur || !cur.handle) return
+    clearSavedFlash()
+    try { execRichEditorCommand(cur.handle, name) } catch { /* ignore */ }
+    try { cur.handle.focus() } catch { /* ignore */ }
+    paint()
+    if (cur.mode === 'body' && typeof paintUnifiedBodyRichToolbar === 'function') {
+      try { paintUnifiedBodyRichToolbar() } catch { /* ignore */ }
+    }
+  }
+  undoBtn.addEventListener('click', runCmd('undo'))
+  redoBtn.addEventListener('click', runCmd('redo'))
+  saveBtn.addEventListener('click', () => {
+    if (saving) return
+    const hasProject = !!(typeof S !== 'undefined' && S && S.data && S.data.project)
+    if (!hasProject) return
+    clearSavedFlash()
+    saving = true
+    saveBtn.setAttribute('aria-busy', 'true')
+    paint()
+    let result = true
+    try {
+      if (typeof manualSaveNow === 'function') result = manualSaveNow()
+      else if (typeof saveOutlineNow === 'function') result = saveOutlineNow()
+    } catch { result = false }
+    const finish = ok => {
+      saving = false
+      saveBtn.setAttribute('aria-busy', 'false')
+      paint()
+      if (ok === false) return
+      saveBtn.classList.add('is-saved')
+      setBtnIcon(saveBtn, 'check')
+      setSaveLabel('已保存')
+      savedTimer = setTimeout(() => { clearSavedFlash(); paint() }, 1100)
+    }
+    if (result && typeof result.then === 'function') {
+      result.then(finish, () => finish(false))
+    } else {
+      finish(result !== false)
+    }
+  })
+
+  bar._paint = paint
+  paint()
+  return bar
+}
+
+/** 刷新所有可见的顶行历史按钮（章节页 / 全文页各一条）。 */
+function paintRichHistoryBars() {
+  if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return
+  try {
+    for (const el of Array.from(document.querySelectorAll('.wd-history-bar'))) {
+      if (el && el.isConnected !== false && typeof el._paint === 'function') {
+        try { el._paint() } catch { /* ignore */ }
+      }
+    }
+  } catch { /* ignore */ }
+}
+
 /** 统一的格式/注释/文献工具条；target 是动态解析函数，返回当前激活编辑器 { handle, chapter } 或 null。 */
 function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel) {
   let insertBtn = null
@@ -216,17 +326,10 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel) {
     try {
       const cur = target()
       const active = cur && cur.handle ? richEditorActiveState(cur.handle) : {}
-      const canUndo = cur && cur.handle && typeof richEditorCanUndo === 'function' ? richEditorCanUndo(cur.handle) : false
-      const canRedo = cur && cur.handle && typeof richEditorCanRedo === 'function' ? richEditorCanRedo(cur.handle) : false
       const inTable = !!(cur && cur.handle && typeof richEditorInTable === 'function' && richEditorInTable(cur.handle))
-      const hasProject = !!(typeof S !== 'undefined' && S && S.data && S.data.project)
       const map = { bold: 'strong', italic: 'em', h2: 'h2', h3: 'h3', quote: 'quote', bullet: 'bullet', ordered: 'ordered' }
       const disabled = !cur
       for (const btn of bar.querySelectorAll('.wd-rich-tool')) {
-        const action = btn.getAttribute('data-rich-action')
-        if (action === 'save') { btn.disabled = !hasProject; continue }
-        if (action === 'undo') { btn.disabled = disabled || !canUndo; continue }
-        if (action === 'redo') { btn.disabled = disabled || !canRedo; continue }
         btn.disabled = disabled
         const k = btn.getAttribute('data-rich-cmd')
         if (k) {
@@ -244,6 +347,8 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel) {
         insertBtn.title = tip
         insertBtn.setAttribute('aria-label', tip)
       }
+      // 顶行历史按钮与工具栏共享同一份编辑器状态
+      paintRichHistoryBars()
     } catch { /* ignore */ }
   }
   paintRef.paint = paint
@@ -256,19 +361,6 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel) {
   }
   const cmd = name => withTarget(cur => execRichEditorCommand(cur.handle, name))
   const restoreFocus = () => { const cur = target(); if (cur && cur.handle) { try { cur.handle.focus() } catch { /* ignore */ } } }
-
-  // 左侧：保存 + 撤销 / 重做
-  const saveBtn = richToolbarButton('保存', '立即保存全部修改（⌘S）', () => {
-    try {
-      if (typeof manualSaveNow === 'function') manualSaveNow()
-      else if (typeof saveOutlineNow === 'function') saveOutlineNow()
-    } catch { /* ignore */ }
-  })
-  saveBtn.setAttribute('data-rich-action', 'save')
-  const undoBtn = richToolbarButton('↶', '撤销键入（⌘Z）', cmd('undo'), null, 'wd-rich-icon')
-  undoBtn.setAttribute('data-rich-action', 'undo')
-  const redoBtn = richToolbarButton('↷', '重做键入（⇧⌘Z）', cmd('redo'), null, 'wd-rich-icon')
-  redoBtn.setAttribute('data-rich-action', 'redo')
 
   // 编辑工具
   const searchBtn = richToolbarButton(ic('search', 13), '查找 / 替换当前章节（⌘F）', () => { openCurrentEditorFindBar() }, null, 'wd-rich-icon')
@@ -334,15 +426,11 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel) {
     richToolbarButton('•', '无序列表', cmd('bullet'), 'bullet'),
     richToolbarButton('1.', '有序列表', cmd('ordered'), 'ordered'),
   )
-  const historyGroup = h('div', { class: 'wd-rich-group wd-rich-group-history', role: 'group', 'aria-label': '保存与撤销重做' },
-    saveBtn, undoBtn, redoBtn)
   const insertGroup = h('div', { class: 'wd-rich-group wd-rich-group-insert', role: 'group', 'aria-label': '学术插入' },
     commentBtn, refBtn, insertBtn)
   const toolsGroup = h('div', { class: 'wd-rich-group wd-rich-group-tools', role: 'group', 'aria-label': '编辑工具' },
     searchBtn, clearBtn, moreBtn)
   const bar = h('div', { class: 'wd-rich-toolbar wd-rich-cmd-toolbar' + (extraClass ? ' ' + extraClass : ''), role: 'toolbar', 'aria-label': ariaLabel || '章节格式工具' },
-    historyGroup,
-    h('span', { class: 'wd-rich-sep' }),
     styleGroup,
     h('span', { class: 'wd-rich-sep' }),
     insertGroup,
@@ -366,8 +454,11 @@ function activeRichBodyEntry() {
 }
 
 function paintUnifiedBodyRichToolbar() {
-  if (!unifiedBodyBar || !unifiedBodyBar.isConnected) return
-  try { if (unifiedBodyBar._paint) unifiedBodyBar._paint() } catch { /* ignore */ }
+  if (unifiedBodyBar && unifiedBodyBar.isConnected && typeof unifiedBodyBar._paint === 'function') {
+    try { unifiedBodyBar._paint() } catch { /* ignore */ }
+  }
+  // 无论全文工具条是否已挂载，全文顶行的历史按钮都要跟随当前激活章节刷新
+  paintRichHistoryBars()
 }
 
 /** 全文视图顶部唯一一条编辑器工具条：禁用态表示还没有激活任何一节，点击正文后自动作用于那一节。 */

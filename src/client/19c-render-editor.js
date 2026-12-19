@@ -351,10 +351,20 @@
 
       const cs = chapterStatus(chapter)
       const commitReady = commitHasChanges()
+      const historyBar = typeof buildRichHistoryBar === 'function'
+        ? buildRichHistoryBar(() => {
+            const entry = richChapterEditors.get(chapter.id)
+            return entry && entry.mode !== 'body' && entry.handle && entry.handle.view ? entry : null
+          })
+        : null
       const editor = h('div', { class: 'wd-editor' },
         h('div', { class: 'wd-chapter-head wd-chapter-head-actions' },
           h('div', { class: 'wd-chapter-actions' },
-            h('span', { class: 'wd-commit-state wd-commit-state-' + cs.key, title: statusTip(cs), style: { display: (cs.key === 'committed' && !commitReady) ? 'none' : '' } }, statusDot(chapter), h('span', { class: 'wd-commit-label' }, cs.label)),
+            h('div', { class: 'wd-chapter-actions-left' },
+              h('span', { class: 'wd-commit-state wd-commit-state-' + cs.key, title: statusTip(cs), style: { display: (cs.key === 'committed' && !commitReady) ? 'none' : '' } }, statusDot(chapter), h('span', { class: 'wd-commit-label' }, cs.label)),
+              historyBar,
+            ),
+            h('span', { class: 'grow' }),
             // ✦ AI 浮层入口（模型 + 补充要求 + 生成初稿 / 续写）；选中文字的润色 / 修订在正文选区浮条里
             h('button', {
               class: 'wd-btn wd-btn-sm wd-ai-trigger', type: 'button',

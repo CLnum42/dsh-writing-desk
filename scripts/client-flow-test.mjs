@@ -263,7 +263,7 @@ const factorySrc = `
     commitHasChanges, chapterHash, commitChangeSummary,
     createCommentAtCurrentPosition, chapterCommentInfo, locateComment, updateReviseBtn, closeSelToolbar,
     formatCitationPreviewText, previewFullDraft,
-    buildRichCommandToolbar, closeRichToolbarMenus,
+    buildRichCommandToolbar, buildRichHistoryBar, paintRichHistoryBars, closeRichToolbarMenus,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -460,7 +460,16 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   {
     const actions = host.querySelector('.wd-chapter-actions')
     const txt = actions ? textOf(actions) : ''
+    const hist = actions ? actions.querySelector('.wd-chapter-actions-left .wd-history-bar') : null
     check('③ 章节头部改为提交状态 + 「提交版本」，不再有「标记定稿」', !!actions && !!actions.querySelector('.wd-commit-state') && txt.includes('提交版本') && !txt.includes('标记定稿'), txt)
+    check('③ 章节顶行状态旁提供纯图标保存 / 撤销 / 重做，AI 辅助与提交版本位于同一行右侧',
+      !!hist
+        && hist.querySelectorAll('.wd-history-btn').length === 3
+        && textOf(hist) === ''
+        && actions.querySelector('.wd-chapter-actions-left .wd-history-bar') === hist
+        && actions.children[actions.children.length - 2] === actions.querySelector('.wd-ai-trigger')
+        && actions.children[actions.children.length - 1] === actions.querySelector('.wd-commit-btn'),
+      actions && Array.from(actions.children).map(x => x.className))
   }
 
   fire(segBtn(3), 'click', { target: segBtn(3) })
@@ -470,6 +479,14 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     const bar = host.querySelector('.wd-body-totalbar')
     const txt = bar ? textOf(bar) : ''
     check('④ 全文顶部有提交状态与主按钮「提交版本」', !!bar && !!bar.querySelector('.wd-commit-state') && txt.includes('尚未建立提交基线') && txt.includes('提交版本'), txt)
+    const bodyHist = bar ? bar.querySelector('.wd-body-total-actions .wd-history-bar') : null
+    check('④ 全文顶行同一行提供保存 / 撤销 / 重做，未激活章节时仅保存可点击',
+      !!bodyHist
+        && bodyHist.querySelectorAll('.wd-history-btn').length === 3
+        && bodyHist.querySelector('[data-rich-action="save"]').disabled === false
+        && bodyHist.querySelector('[data-rich-action="undo"]').disabled === true
+        && bodyHist.querySelector('[data-rich-action="redo"]').disabled === true,
+      bodyHist && bodyHist.querySelectorAll('.wd-history-btn').map(b => ({ a: b.getAttribute('data-rich-action'), d: b.disabled })))
     check('④ 全文左栏顶部同样有题目框，各节标题在纸面内可编辑', !!host.querySelector('.wd-body-nav .wd-outline-doc-title') && host.querySelectorAll('.wd-body-h input.wd-body-title-input').length === host.querySelectorAll('.wd-body-h').length)
   }
 
@@ -586,7 +603,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('引用卡片预览与插入都仅去掉后缀末尾空白', (popSrc.match(/String\(suffixIn\.value \|\| ''\)\.replace\(\/\\s\+\$\/, ''\)/g) || []).length === 2)
 }
 
-/* ── 8) 编辑器工具栏：保存/撤销重做置左、三组布局、统一插入菜单与题注入口收敛 ── */
+/* ── 8) 编辑器工具栏：顶行历史按钮、工具栏三组布局、统一插入菜单与题注入口收敛 ── */
 {
   const paintRef = { paint: () => {} }
   const mockHandle = { view: {}, focus() {}, blur() {}, chapter: { id: 'c1' } }
@@ -594,23 +611,30 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   paintRef.paint()
   const barEl = tb.el
   const groups = barEl.querySelectorAll('.wd-rich-group')
-  check('编辑器工具栏按 4 组组织：保存与撤销重做 / 文字格式 / 学术插入 / 编辑工具',
-    barEl.classList.contains('wd-rich-cmd-toolbar') && groups.length === 4
-      && !!barEl.querySelector('.wd-rich-group-history')
+  check('编辑器工具栏收敛为 3 组：文字格式 / 学术插入 / 编辑工具（历史按钮上移顶行）',
+    barEl.classList.contains('wd-rich-cmd-toolbar') && groups.length === 3
+      && !barEl.querySelector('.wd-rich-group-history')
       && !!barEl.querySelector('.wd-rich-group-format')
       && !!barEl.querySelector('.wd-rich-group-insert')
       && !!barEl.querySelector('.wd-rich-group-tools')
-      && barEl.children[0].classList.contains('wd-rich-group-history'),
+      && barEl.children[0].classList.contains('wd-rich-group-format')
+      && !barEl.querySelector('[data-rich-action="save"]')
+      && !barEl.querySelector('[data-rich-action="undo"]')
+      && !barEl.querySelector('[data-rich-action="redo"]'),
     groups.map(g => g.getAttribute('aria-label')))
-  const history = barEl.querySelector('.wd-rich-group-history')
-  const historyActions = history.querySelectorAll('.wd-rich-tool').map(b => b.getAttribute('data-rich-action'))
-  check('最左侧依次为保存按钮与撤销 / 重做图标',
+
+  const historyEl = client.buildRichHistoryBar(() => ({ handle: mockHandle, mode: 'chapter', chapter: { id: 'c1' } }))
+  doc.body.appendChild(historyEl)
+  const historyActions = historyEl.querySelectorAll('.wd-history-btn').map(b => b.getAttribute('data-rich-action'))
+  check('顶行历史按钮依次为纯图标保存 / 撤销 / 重做，并带可读 aria-label',
     historyActions.join(',') === 'save,undo,redo'
-      && textOf(history) === '保存↶↷'
-      && history.querySelectorAll('.wd-rich-icon').length === 2
-      && (history.querySelector('[data-rich-action="undo"]').getAttribute('aria-label') || '').includes('撤销键入')
-      && (history.querySelector('[data-rich-action="redo"]').getAttribute('aria-label') || '').includes('重做键入'),
+      && historyEl.querySelectorAll('.wd-ic').length === 3
+      && textOf(historyEl) === ''
+      && (historyEl.querySelector('[data-rich-action="save"]').getAttribute('aria-label') || '').includes('保存')
+      && (historyEl.querySelector('[data-rich-action="undo"]').getAttribute('aria-label') || '').includes('撤销键入')
+      && (historyEl.querySelector('[data-rich-action="redo"]').getAttribute('aria-label') || '').includes('重做键入'),
     historyActions.join(','))
+  historyEl.remove()
   const fmt = barEl.querySelector('.wd-rich-group-format')
   const ins = barEl.querySelector('.wd-rich-group-insert')
   const tools = barEl.querySelector('.wd-rich-group-tools')
@@ -667,9 +691,11 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
 
   const richCss = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
   const toolsSrc = fs.readFileSync(path.join(dir, '19ub-rich-tools.js'), 'utf8')
-  check('工具栏样式强制单行不换行，并带左侧历史组 / 激活 / 菜单样式',
+  check('工具栏样式强制单行不换行，顶行历史按钮 / 激活 / 菜单样式齐全',
     /\.wd-rich-cmd-toolbar\s*\{[^}]*flex-wrap:\s*nowrap/.test(richCss)
-      && /\.wd-rich-group-history\s*\{/.test(richCss)
+      && /\.wd-history-bar\s*\{/.test(richCss)
+      && /\.wd-history-btn\.is-saved\s*\{/.test(richCss)
+      && !/\.wd-rich-group-history\s*\{/.test(richCss)
       && /\.wd-rich-tool-menu\s*\{/.test(richCss)
       && /aria-expanded="true"/.test(richCss)
       && !/\.wd-rich-split/.test(richCss))

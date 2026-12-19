@@ -216,12 +216,18 @@
       setTimeout(() => bodyObserve(scroller), 0)
       const totalW = flat.reduce((sum, x) => sum + chapterWords(x.node), 0)
       const commitInfo = bodyCommitSummary(flat)
+      const historyBar = typeof buildRichHistoryBar === 'function'
+        ? buildRichHistoryBar(() => (typeof activeRichBodyEntry === 'function' ? activeRichBodyEntry() : null))
+        : null
       const totalBar = h('div', { class: 'wd-body-totalbar' },
         h('span', { class: 'wd-body-total-lbl' }, '全文'),
         h('span', { class: 'wd-body-total', title: '全书正文总字数' }, `${totalW} 字`),
         h('span', { class: 'grow' }),
-        h('span', { class: 'wd-commit-state wd-commit-state-' + commitInfo.key, title: commitInfo.title, style: { display: commitInfo.key === 'committed' ? 'none' : '' } }, commitInfo.text),
-        h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary wd-commit-btn', disabled: !commitInfo.canCommit, title: commitButtonTitle(commitInfo.canCommit), onClick: () => openCommitDialog() }, ic('check', 13), h('span', { class: 'wd-commit-btn-label' }, commitButtonLabel(commitInfo.canCommit))),
+        h('div', { class: 'wd-body-total-actions' },
+          h('span', { class: 'wd-commit-state wd-commit-state-' + commitInfo.key, title: commitInfo.title, style: { display: commitInfo.key === 'committed' ? 'none' : '' } }, commitInfo.text),
+          historyBar,
+          h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary wd-commit-btn', disabled: !commitInfo.canCommit, title: commitButtonTitle(commitInfo.canCommit), onClick: () => openCommitDialog() }, ic('check', 13), h('span', { class: 'wd-commit-btn-label' }, commitButtonLabel(commitInfo.canCommit))),
+        ),
       )
       // 全文视图只有一个统一工具条，固定在顶部；对当前获得焦点的某一节生效
       const editBar = (typeof richEditorAvailable === 'function' && richEditorAvailable() && typeof buildUnifiedBodyRichToolbar === 'function')

@@ -362,7 +362,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-drawer-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
 /* editor action row */
-.wd-chapter-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.wd-chapter-actions { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0; }
+.wd-chapter-actions-left { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .wd-commit-state { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; line-height: 1; color: var(--wd-text3); white-space: nowrap; }
 .wd-commit-state .wd-dot { width: 7px; height: 7px; }
 .wd-commit-state-committed { color: var(--wd-ok); }

@@ -17,6 +17,16 @@
 .wd-body-totalbar { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 22px 0; font-size: 11.5px; color: var(--wd-text3); }
 .wd-body-totalbar .grow { flex: 1; min-width: 8px; }
 .wd-body-totalbar .wd-btn { height: 24px; padding: 0 9px; font-size: 11.5px; }
+.wd-body-total-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+/* 顶行文稿级操作：保存（纯图标）/ 撤销键入 / 重做键入；与提交状态、AI 辅助、提交版本同一行 */
+.wd-history-bar { display: inline-flex; align-items: center; gap: 1px; flex: none; }
+.wd-history-btn { width: 24px; height: 24px; color: var(--wd-text3); }
+.wd-history-btn:hover:not(:disabled) { background: var(--wd-hover); color: var(--wd-text); }
+.wd-history-btn:disabled { opacity: .32; cursor: default; }
+.wd-history-btn:disabled:hover { background: transparent; color: var(--wd-text3); }
+.wd-history-btn.is-saved { color: var(--wd-ok); background: var(--wd-ok-soft); }
+.wd-history-btn:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 1px; }
+.wd-history-btn .wd-ic { width: 14px; height: 14px; }
 .wd-body-total { font-weight: 600; color: var(--wd-text2); font-variant-numeric: tabular-nums; }
 .wd-body-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 0 120px; }
 .wd-body-paper { width: 100%; max-width: var(--wd-paper-max); margin: 0 auto; padding: 0 24px; }
@@ -232,15 +242,12 @@ h3.wd-body-h { font-size: 1.06em; }
 .wd-rich-tool { height: 24px; padding: 0 7px; border: 0; border-radius: 5px; background: transparent; color: var(--wd-text2); font: inherit; font-size: 11.5px; font-weight: 500; line-height: 24px; cursor: pointer; white-space: nowrap; }
 .wd-rich-tool:hover { background: var(--wd-hover); color: var(--wd-text); }
 .wd-rich-tool.on { background: var(--wd-accent-soft); color: var(--wd-accent); }
-.wd-rich-tool[data-rich-action="save"] { color: var(--wd-text); font-weight: 600; }
 .wd-rich-tool:disabled { opacity: .34; cursor: default; }
 .wd-rich-tool:disabled:hover { background: transparent; color: var(--wd-text2); }
-.wd-rich-tool[data-rich-action="save"]:disabled:hover { color: var(--wd-text); }
-/* 章节 / 全文统一工具栏：保存与撤销重做 ｜ 文字格式 ｜ 学术插入（含插入菜单）｜ 编辑工具；按钮单行不折行 */
+/* 章节 / 全文统一工具栏：文字格式 ｜ 学术插入（含插入菜单）｜ 编辑工具；保存与撤销重做在顶行；按钮单行不折行 */
 .wd-rich-cmd-toolbar { flex-wrap: nowrap; gap: 3px; padding: 2px 4px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .wd-rich-cmd-toolbar::-webkit-scrollbar { display: none; }
 .wd-rich-group { flex: none; display: flex; align-items: center; gap: 0; }
-.wd-rich-group-history { gap: 1px; }
 .wd-rich-group-insert { gap: 2px; }
 .wd-rich-cmd-toolbar .wd-rich-sep { flex: none; width: 1px; height: 14px; margin: 0; background: var(--wd-border-soft); }
 .wd-rich-cmd-toolbar .wd-rich-tool { flex: none; height: 24px; padding: 0 4px; border-radius: 5px; font-size: 10.5px; line-height: 24px; transition: background-color .12s ease-out, color .12s ease-out, box-shadow .12s ease-out; }
@@ -345,7 +352,6 @@ h3.wd-body-h { font-size: 1.06em; }
 .wd-body-editbar .wd-rich-toolbar { flex: 1 1 100%; min-width: 0; max-width: 100%; }
 .wd-body-bar-idle { flex: 0 1 auto; margin-left: auto; color: var(--wd-text3); font-size: 11px; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wd-body-rich-toolbar.is-idle .wd-rich-tool { opacity: .32; pointer-events: none; }
-.wd-body-rich-toolbar.is-idle .wd-rich-tool[data-rich-action="save"] { opacity: 1; pointer-events: auto; }
 .wd-body-rich-toolbar.is-idle .wd-rich-sep { opacity: .4; }
 .wd-body-editbar .wd-rich-toolbar { margin: 0; padding: 2px 3px; border-color: transparent; background: transparent; }
 .wd-body-editbar .wd-rich-tool:disabled { opacity: .34; cursor: default; }
