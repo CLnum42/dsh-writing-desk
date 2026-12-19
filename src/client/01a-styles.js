@@ -149,6 +149,11 @@
 .wd-listitem .t { font-size: 12.5px; font-weight: 500; line-height: 1.45; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .wd-listitem .s { font-size: 11.5px; color: var(--wd-text3); margin-top: 2px; display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
 .wd-listitem .x { font-size: 11.5px; color: var(--wd-text2); margin-top: 3px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+.wd-note-srcline { margin-top: 3px; font-size: 11px; line-height: 1.45; color: var(--wd-text3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-listitem .x.wd-note-preview, .wd-org-row .x.wd-note-preview { -webkit-line-clamp: 2; color: var(--wd-text2); }
+.wd-note-srcbadge { display: inline-flex; align-items: center; max-width: 100%; padding: 1px 6px; border-radius: 999px; background: var(--wd-bg1); color: var(--wd-text3); font-size: 11px; line-height: 1.45; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-peek-src { margin-top: 1px; font-size: 11px; line-height: 1.4; color: var(--wd-text3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-mat-src { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; color: var(--wd-text3); font-size: 11px; }
 .wd-listitem.wd-li-sel { display: flex; align-items: flex-start; gap: 8px; }
 .wd-listitem.wd-li-sel > input[type=checkbox] { flex: none; margin: 3px 0 0; cursor: pointer; }
 .wd-li-main { flex: 1; min-width: 0; cursor: pointer; }

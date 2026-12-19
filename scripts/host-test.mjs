@@ -40,6 +40,13 @@ const fakeCtx = {
         yield { type: 'finish', finish: { reason: { kind: 'stop' } } }
         return
       }
+      // 笔记 AI 摘要：验证服务端会清掉模型返回的引号
+      if (userText.includes('卡片小标题')) {
+        const text = '“测试摘要小标题”'
+        for (const ch of text.match(/[\s\S]{1,8}/g) || []) { await new Promise(r => setTimeout(r, 1)); yield { type: 'text-delta', text: ch } }
+        yield { type: 'finish', finish: { reason: { kind: 'stop' } } }
+        return
+      }
       const text = '这是模拟生成的章节内容，引用一处文献 [[cite:67VZPMAM]]，再引一处 [[cite:NOTEXIST]]。\n\n第二段内容。'
       for (const ch of text.match(/[\s\S]{1,8}/g)) {
         await new Promise(r => setTimeout(r, 5))
@@ -1367,6 +1374,14 @@ console.log('zotero import unit ok')
   if (JSON.stringify(crossRes.order) !== JSON.stringify(['h_m4', 'h_m1'])) throw new Error('跨章章节的排序结果应按提示词倒序：' + JSON.stringify(crossRes.order))
   if (JSON.stringify((await J('GET', `/projects/${pid}`)).project.noteOrder.ch_rank_a) !== JSON.stringify(['h_m3', 'h_m2', 'h_m1'])) throw new Error('排另一章不应改动别的章节顺序')
   const undo = await J('PATCH', `/projects/${pid}`, { noteRank: {} })
+  const beforeSummaryNote = (await J('GET', `/projects/${pid}/notes/h_m1`)).note
+  const sumRes = await J('POST', `/projects/${pid}/notes/h_m1/summary`, { provider: 'mock', model: 'mock-fast' })
+  if (!lastLlmPrompt.includes('卡片小标题') || !lastLlmPrompt.includes('同页高亮一')) throw new Error('AI 摘要提示词没带上笔记正文：' + lastLlmPrompt.slice(0, 300))
+  if (!sumRes.note.aiSummary || sumRes.note.aiSummary.text !== '测试摘要小标题' || sumRes.note.aiSummary.baseUpdatedAt !== beforeSummaryNote.updatedAt) throw new Error('AI 摘要未正确写入 / 清洗：' + JSON.stringify(sumRes.note.aiSummary))
+  const afterSummaryNote = (await J('GET', `/projects/${pid}/notes/h_m1`)).note
+  if (afterSummaryNote.content !== beforeSummaryNote.content || afterSummaryNote.title !== beforeSummaryNote.title || afterSummaryNote.updatedAt !== beforeSummaryNote.updatedAt) throw new Error('AI 摘要不应改笔记正文 / 标题 / 更新时间')
+  const missingSummary = await fetch(`${base}/projects/${pid}/notes/h_missing/summary`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'mock', model: 'mock-fast' }) })
+  if (missingSummary.status !== 404) throw new Error('不存在笔记的 AI 摘要应返回 404：' + missingSummary.status)
   if (Object.keys(undo.project.noteRank || {}).length !== 0) throw new Error('撤销应清空 noteRank：' + JSON.stringify(undo.project.noteRank))
   const mergedRes = await J('POST', `/projects/${pid}/notes/merge`, { noteIds: ['h_m1', 'h_m2', 'h_m3', 'h_m4'] })
   if (mergedRes.merged.length !== 1 || mergedRes.merged[0].keepId !== 'h_m1' || JSON.stringify(mergedRes.merged[0].removedIds) !== JSON.stringify(['h_m2', 'h_m3']) || mergedRes.merged[0].count !== 3) throw new Error('合并接口结果不符：' + JSON.stringify(mergedRes.merged))

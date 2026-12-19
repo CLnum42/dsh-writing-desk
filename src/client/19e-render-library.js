@@ -311,12 +311,18 @@
         onClick: e => { e.stopPropagation(); openMenu(e.currentTarget, noteChapterMenuItems(n.id), 'right') },
       }, ic(linkTitles.length ? 'check' : 'plus', 13))
       const color = noteColorOf(n)
+      const lead = noteCardLead(n, 90)
+      const preview = noteCardPreview(n, 110)
       const row = h('div', { class: 'wd-listitem wd-li-sel' + (selected ? ' selected' : '') + (active ? ' active' : ''), dataset: { noteId: n.id } },
         cb,
         h('div', { class: 'wd-li-main', onClick: () => openLibDetail('note', n.id) },
-          h('div', { class: 't' }, n.title || '未命名笔记'),
+          h('div', { class: 't' }, lead),
+          preview ? h('div', { class: 'x wd-note-preview' }, preview) : null,
+          noteCardSourceLine(n),
           h('div', { class: 's' },
             color ? colorSwatch(color, 9) : null,
+            noteAiSummaryText(n) ? h('span', { class: 'wd-badge wd-badge-accent', title: '卡片主行显示的是 AI 生成的内容摘要' }, 'AI 摘要') : null,
+            noteAiSummaryStale(n) ? h('span', { class: 'wd-badge wd-badge-warn', title: '笔记内容在生成摘要后改过，可重新生成摘要' }, '摘要待更新') : null,
             n.kind === 'zotero-annotation' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 批注')
               : n.kind === 'zotero-note' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 笔记')
                 : n.kind === 'file-block' ? h('span', { class: 'wd-badge wd-badge-accent', title: (n.source && n.source.fileName) || '' }, '文件段落')
@@ -329,7 +335,6 @@
             (n.tags || []).slice(0, 2).map(t => h('span', null, '#' + t)),
             h('span', null, fmtTime(n.updatedAt)),
           ),
-          h('div', { class: 'x' }, noteListPreview(n, 90)),
         ),
         linkBtn,
       )

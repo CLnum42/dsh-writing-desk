@@ -205,13 +205,14 @@
         )
       }
       const expanded = !!(S.transient.matPreview && S.transient.matPreview.kind === kind && S.transient.matPreview.id === id)
-      const title = kind === 'note' ? (it.title || '未命名笔记') : kind === 'file' ? it.name : (it.title || it.key)
-      const sub = kind === 'note' ? noteKindLabel(it) + (isNoteTruncated(it) ? ' · 内容异常' : '')
+      const isNote = kind === 'note'
+      const noteSrc = isNote ? noteSourceLabel(it) : ''
+      const title = isNote ? noteCardLead(it, 90) : kind === 'file' ? it.name : (it.title || it.key)
+      const sub = isNote ? (noteSrc || noteKindLabel(it)) + (isNoteTruncated(it) ? ' · 内容异常' : '')
         : kind === 'file' ? `${kindLabel(it.kind)} · ${fmtSize(it.size)}`
           : refAuthorsLine(it)
-      const preview = kind === 'note' ? notePlainText(noteText(it)).slice(0, 80)
+      const preview = isNote ? noteCardPreview(it, 110)
         : kind === 'ref' ? (it.publication || '') : ''
-      const isNote = kind === 'note'
       const ch = currentChapterForLink()
       const noteList = ch ? (ch.noteIds || []).filter(x => S.data.notes.some(n => n.id === x)) : []
       // 「用进正文没有」由正文派生，不用手工标记：文献看 [[cite:key]]；笔记看摘录块标题或来源文献的 key
@@ -230,7 +231,10 @@
           onDragstart: e => startMaterialDrag(e, kind, it),
         },
           h('div', { class: 't' }, title),
-          h('div', { class: 's' }, sub,
+          h('div', { class: 's' },
+            h('span', { class: isNote ? 'wd-mat-src' : '', title: isNote ? title : undefined }, sub),
+            isNote && noteAiSummaryText(it) ? h('span', { class: 'wd-mat-tag', title: '主行是 AI 生成的内容摘要' }, 'AI 摘要') : null,
+            isNote && noteAiSummaryStale(it) ? h('span', { class: 'wd-mat-tag', title: '笔记内容在生成摘要后改过，可重新生成摘要' }, '摘要待更新') : null,
             opts.from ? h('span', { class: 'wd-mat-tag', title: '继承自上级节点；解除关联要去原节点' }, `来自 ${opts.from}`) : null,
             citedHere ? h('span', { class: 'wd-mat-tag', title: '这一项的摘录或引用已经写进本章正文' }, '已引') : null),
           preview ? h('div', { class: 'x' }, preview) : null,
@@ -270,8 +274,8 @@
     /** 搜索结果里的「可添加」行：点击即关联到本章，不经过弹窗。 */
     function matAddRow(kind, it) {
       const id = kind === 'ref' ? it.key : it.id
-      const title = kind === 'note' ? (it.title || '未命名笔记') : kind === 'file' ? it.name : (it.title || it.key)
-      const sub = kind === 'note' ? noteKindLabel(it) : kind === 'file' ? `${kindLabel(it.kind)} · ${fmtSize(it.size)}` : refAuthorsLine(it)
+      const title = kind === 'note' ? noteCardLead(it, 80) : kind === 'file' ? it.name : (it.title || it.key)
+      const sub = kind === 'note' ? (noteSourceLabel(it) || noteKindLabel(it)) : kind === 'file' ? `${kindLabel(it.kind)} · ${fmtSize(it.size)}` : refAuthorsLine(it)
       return h('button', {
         class: 'wd-mat-addrow', type: 'button', title: '点击关联到本章',
         onClick: () => linkMaterial(kind, id),

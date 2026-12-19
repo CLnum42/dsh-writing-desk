@@ -19,6 +19,7 @@ import { prepareLocalNote, runOpenCommand, zoteroRefUrl } from '../open.js'
 import { mergeSamePageNotes } from '../note-merge.js'
 import { rankChapterNotes } from '../note-rank.js'
 import { RICH_DOC_VERSION, normalizeRichDoc, richDocToMarkdown, richDocFingerprint } from '../shared/rich-text.js'
+import { streamText } from '../llm.js'
 
 const PREVIEW_LEN = 120
 
@@ -70,6 +71,41 @@ export function createNoteHandlers(shared) {
       const note = store.getNotes(id).find(n => n.id === nid)
       if (!note) throw new HttpError(404, '笔记不存在')
       return { note }
+    },
+
+    /**
+     * 按需生成一条笔记的「AI 摘要」（卡片小标题）：不自动批量调用，由用户手动触发；
+     * 只写 note.aiSummary，不改正文，也不动 updatedAt（排序 / 修改时间保持原样）。
+     * body { provider, model }。
+     */
+    async summarizeNoteAi(id, nid, body) {
+      mustProject(id)
+      const note = store.getNotes(id).find(n => n.id === nid)
+      if (!note) throw new HttpError(404, '笔记不存在')
+      const plain = notePreviewText(note.content, 4000).replace(/\s+/g, ' ').trim()
+      if (!plain) throw new HttpError(400, '这条笔记没有可摘要的文字内容')
+      const system = '你是学术写作助手。只输出一个简短的中文摘要小标题，用来帮助用户在笔记卡片上快速识别这条笔记的内容；必须忠实于原文，保留关键术语和限定条件，不要编造，不要用引号或 Markdown。'
+      const prompt = `请为下面这条学术笔记生成一个卡片小标题：12–24 个汉字，直接点出这条笔记的核心内容或论点；不要以“本文”“这条笔记”开头；只输出标题本身，不要解释。\n\n笔记内容：\n${plain}`
+      const raw = await streamText(ctx, { provider: body && body.provider, model: body && body.model, system, prompt })
+      let summary = String(raw || '')
+        .replace(/```[a-zA-Z]*\n?/g, '').replace(/```/g, '')
+        .replace(/^[\s"'“”‘’「」]+|[\s"'“”‘’「」]+$/g, '')
+        .replace(/\s+/g, ' ').trim()
+      if (summary.length > 48) summary = summary.slice(0, 48).replace(/[，、；：,;:。.!！?？\s]+$/, '')
+      if (!summary) throw new HttpError(502, '模型没有返回可用的摘要，请重试')
+      return store.withProject(id, async () => {
+        const notes = store.getNotes(id)
+        const fresh = notes.find(n => n.id === nid)
+        if (!fresh) throw new HttpError(404, '笔记不存在')
+        fresh.aiSummary = {
+          text: summary,
+          generatedAt: new Date().toISOString(),
+          baseUpdatedAt: fresh.updatedAt || '',
+          model: String((body && body.model) || ''),
+        }
+        store.saveNotes(id, notes)
+        return { note: summarizeNote(fresh), aiSummary: fresh.aiSummary }
+      })
     },
 
     async createNote(id, body) {
@@ -130,6 +166,8 @@ export function createNoteHandlers(shared) {
           note.edited = true
           note.editedAt = new Date().toISOString()
         }
+        const titleChanged = typeof body.title === 'string' && nextTitle !== note.title
+        if (titleChanged) note.titleEdited = true
         note.title = nextTitle
         note.content = nextContent
         if (nextDoc && typeof nextDoc === 'object') {

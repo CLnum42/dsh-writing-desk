@@ -52,12 +52,9 @@
       return first.length > max ? first.slice(0, max) + '…' : first
     }
 
-    /** 卡片上的来源：文献标题（+ 页码）。 */
+    /** 卡片上的来源：文献 / 文件来源（次要信息，与其它页面的笔记卡片一致）。 */
     function boardSourceLabel(n) {
-      const src = (n && n.source) || {}
-      const base = materialGroupLabel('note', n)
-      const page = Number(src.page)
-      return Number.isFinite(page) && page > 0 ? `${base} · p.${page}` : base
+      return noteSourceLabel(n) || materialGroupLabel('note', n)
     }
 
     /** 大纲顺序里的全部章节（带层级）。 */
@@ -492,9 +489,10 @@
               h('span', { class: 'wd-faint' }, '挂的笔记：'),
               it.noteIds.map(id => {
                 const n = byId.get(id)
-                return h('span', { class: 'wd-insight-note', title: n ? (n.title || '') : '这条笔记已经不在资料库里' },
+                const chipLead = n ? noteCardLead(n, 40) : ''
+                return h('span', { class: 'wd-insight-note', title: n ? `${chipLead}${noteSourceLabel(n) ? ' · ' + noteSourceLabel(n) : ''}` : '这条笔记已经不在资料库里' },
                   n ? colorSwatch(noteColorOf(n), 9) : null,
-                  h('span', { class: 't' }, n ? (n.title || noteGist(n, 40) || '未命名笔记') : '（已删除的笔记）'),
+                  h('span', { class: 't' }, n ? (chipLead || '未命名笔记') : '（已删除的笔记）'),
                 )
               }),
             ),
@@ -597,26 +595,31 @@
       const first = siblingIds[0] === n.id
       const last = siblingIds[siblingIds.length - 1] === n.id
       const openIt = () => { if (ctx.onOpen) ctx.onOpen(n); else openLibDetail('note', n.id) }
+      const lead = noteCardLead(n, 90)
+      const preview = noteCardPreview(n, 110)
+      const srcLabel = noteSourceLabel(n) || boardSourceLabel(n)
       const card = h('article', {
         class: 'wd-bcard' + (selected ? ' selected' : '') + (active ? ' active' : ''),
         draggable: 'true',
         tabIndex: 0,
         dataset: { noteId: n.id },
         title: ctx.title || '单击在右侧打开 · 拖动调序',
-        'aria-label': `笔记：${n.title || '未命名笔记'}（${ctx.ariaHint || '单击在右侧打开'}）`,
+        'aria-label': `笔记：${lead}（${ctx.ariaHint || '单击在右侧打开'}）`,
       },
         h('div', { class: 'wd-bcard-top' },
           cb,
-          h('div', { class: 'wd-bcard-title' }, n.title || '未命名笔记'),
+          h('div', { class: 'wd-bcard-title' }, lead),
         ),
-        h('div', { class: 'wd-bcard-x' }, noteGist(n, 90) || '（空笔记）'),
+        preview ? h('div', { class: 'wd-bcard-x' }, preview) : null,
         (() => {
           const why = boardRankReason(colKey, n.id)
           return null
         })(),
         h('div', { class: 'wd-bcard-meta' },
           color ? colorSwatch(color, 9) : null,
-          h('span', { class: 'wd-bcard-src', title: boardSourceLabel(n) }, boardSourceLabel(n)),
+          srcLabel ? h('span', { class: 'wd-bcard-src', title: srcLabel }, srcLabel) : null,
+          noteAiSummaryText(n) ? h('span', { class: 'wd-mat-tag', title: '主行是 AI 生成的内容摘要' }, 'AI 摘要') : null,
+          noteAiSummaryStale(n) ? h('span', { class: 'wd-mat-tag', title: '笔记内容在生成摘要后改过，可重新生成摘要' }, '摘要待更新') : null,
           ctx.cited ? h('span', { class: 'wd-mat-tag', title: '这一条的摘录或引用已经写进本节正文' }, '已引') : null,
           usageBadges('note', n.id),
           isNoteTruncated(n) ? h('span', { class: 'wd-badge wd-badge-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常') : null,
@@ -1033,6 +1036,8 @@
       const color = noteColorOf(n)
       const inChapter = !!key && boardChapterNoteIds(key).includes(n.id)
       const others = usageOf('note', n.id).filter(x => x.node.id !== key)
+      const lead = noteCardLead(n, 90)
+      const preview = noteCardPreview(n, 110)
       const row = h('div', {
         class: 'wd-org-row' + (isActiveLibDetail('note', n.id) ? ' active' : '') + (inChapter ? ' in-chapter' : ''),
         draggable: canDrop ? 'true' : null,
@@ -1040,9 +1045,13 @@
         title: canDrop ? `单击打开；拖到中间的资料板 = 挂到「${boardColTitle(key)}」` : '单击打开',
       },
         h('div', { class: 'wd-li-main' },
-          h('div', { class: 't' }, n.title || '未命名笔记'),
+          h('div', { class: 't' }, lead),
+          preview ? h('div', { class: 'x wd-note-preview' }, preview) : null,
+          noteCardSourceLine(n),
           h('div', { class: 's' },
             color ? colorSwatch(color, 9) : null,
+            noteAiSummaryText(n) ? h('span', { class: 'wd-badge wd-badge-accent', title: '主行是 AI 生成的内容摘要' }, 'AI 摘要') : null,
+            noteAiSummaryStale(n) ? h('span', { class: 'wd-badge wd-badge-warn', title: '笔记内容在生成摘要后改过，可重新生成摘要' }, '摘要待更新') : null,
             n.kind === 'zotero-annotation' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 批注')
               : n.kind === 'zotero-note' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 笔记')
                 : n.kind === 'file-block' ? h('span', { class: 'wd-badge wd-badge-accent', title: (n.source && n.source.fileName) || '' }, '文件段落')
@@ -1056,7 +1065,6 @@
             (n.tags || []).slice(0, 2).map(t => h('span', null, '#' + t)),
             h('span', null, fmtTime(n.updatedAt)),
           ),
-          h('div', { class: 'x' }, noteListPreview(n, 90)),
         ),
         key ? h('button', {
           class: 'wd-iconbtn wd-li-link' + (inChapter ? ' linked' : ''),

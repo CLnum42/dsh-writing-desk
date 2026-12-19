@@ -88,7 +88,7 @@
       const expanded = new Set()
       let closed = false
 
-      const titleOf = it => (isNote ? it.title || '未命名笔记' : it.name) || ''
+      const titleOf = it => (isNote ? noteCardLead(it, 70) : it.name) || ''
       const textOf = it => (isNote ? `${it.title || ''} ${notePlainText(noteText(it))}` : `${it.name || ''} ${it.relPath || ''}`).toLowerCase()
       const filter = h('input', { class: 'wd-input', placeholder: isNote ? '搜索标题或内容…' : '搜索文件名或路径…', style: { flex: 1, minWidth: 0 } })
       const countEl = h('span', { class: 'wd-faint', style: { fontSize: '11.5px', whiteSpace: 'nowrap' } })
@@ -124,7 +124,7 @@
             const isOpen = expanded.has(id)
             const usage = usageOf(kind, id)
             const previewText = isNote
-              ? notePlainText(noteText(it)).slice(0, 140)
+              ? (noteCardPreview(it, 140) || noteSourceLabel(it) || '')
               : `${kindLabel(it.kind)} · ${fmtSize(it.size)}${it.relPath && it.relPath.includes('/') ? ' · ' + it.relPath : ''}`
             listEl.appendChild(h('div', { class: 'wd-pick-row' },
               cb,

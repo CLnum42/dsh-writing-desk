@@ -12,6 +12,39 @@
       return !!(note && (note.truncated || noteLooksTruncated(note.content)))
     }
 
+    let noteSummaryBusy = null
+
+    /** 按需给长笔记生成 / 刷新 AI 摘要（卡片小标题）；不自动批量生成，不改正文。 */
+    async function generateNoteSummary(noteOrId) {
+      const id = typeof noteOrId === 'string' ? noteOrId : (noteOrId && noteOrId.id)
+      if (!id || !S.data.project || noteSummaryBusy) return false
+      noteSummaryBusy = id
+      try {
+        if (typeof refreshRegion === 'function') refreshRegion('lib')
+        const r = await api(`/projects/${S.data.project.id}/notes/${id}/summary`, {
+          method: 'POST',
+          body: { provider: S.ui.model && S.ui.model.provider, model: S.ui.model && S.ui.model.model },
+        })
+        const fresh = r && r.note
+        if (fresh) {
+          const idx = S.data.notes.findIndex(n => n.id === id)
+          if (idx >= 0) S.data.notes[idx] = { ...S.data.notes[idx], ...fresh }
+          S.cache.noteFull = S.cache.noteFull || {}
+          if (S.cache.noteFull[id]) S.cache.noteFull[id] = { ...S.cache.noteFull[id], ...fresh }
+        }
+        if (typeof refreshRegion === 'function') { refreshRegion('lib'); refreshRegion('materials') }
+        if (typeof boardPaintPool === 'function') boardPaintPool()
+        toast('AI 摘要已生成')
+        return true
+      } catch (e) {
+        toast('生成摘要失败：' + (e && e.message ? e.message : String(e)), 'err')
+        return false
+      } finally {
+        noteSummaryBusy = null
+        if (typeof refreshRegion === 'function') refreshRegion('lib')
+      }
+    }
+
     /** 列表 / 卡片上的一句话预览：图片笔记没有正文时显示「［图片］」。 */
     function noteListPreview(n, maxLen = 90) {
       const plain = notePlainText(noteText(n)).replace(/\s+/g, ' ').trim()
@@ -26,6 +59,111 @@
     function noteText(n) {
       if (!n) return ''
       return String(n.content !== undefined ? n.content : (n.preview || ''))
+    }
+
+    function noteBaseName(fileName) {
+      const s = String(fileName || '').trim()
+      if (!s) return ''
+      const base = s.replace(/\.[^.]+$/, '').trim()
+      return base || s
+    }
+
+    /** 这条笔记的标题是不是用户自己起的（导入自动生成的「文献名 · 批注 / 文件名 · 段 N」不算）。 */
+    function noteHasUserTitle(n) {
+      const title = String((n && n.title) || '').trim()
+      if (!title || title === '未命名笔记') return false
+      if (n && n.titleEdited === true) return true
+      const src = (n && n.source) || {}
+      const kind = src.kind || (n && n.kind) || ''
+      if (!src.kind && !src.itemKey && !src.fileName) return true   // 手写 / 本地自由笔记：标题就是用户起的
+      if (kind === 'zotero-annotation' || kind === 'zotero-note') {
+        // 自动标题：`书名 · p.3 · 批注` / `书名 · 笔记`
+        return !/(?: · p\.[^ ]+)? · (?:合并批注（\d+ 条）|批注|笔记)$/.test(title)
+      }
+      const base = noteBaseName(src.fileName)
+      if (kind === 'file-block' || src.kind === 'file-block') {
+        // 自动标题：`文件名 · 段 N` / `文件名 · 小标题`
+        return !(base && title.startsWith(base + ' · ')) && title !== base
+      }
+      if (kind === 'image-note' || kind === 'image-file' || src.kind === 'image-file') {
+        return !!(base && title !== base && title !== String(src.fileName || ''))
+      }
+      if (kind === 'local-file' || src.kind === 'local-file') {
+        return !!(base && title !== base && title !== String(src.fileName || ''))
+      }
+      return true
+    }
+
+    function noteAiSummaryText(n) {
+      const ai = n && n.aiSummary
+      if (!ai) return ''
+      return String(typeof ai === 'string' ? ai : (ai.text || '')).replace(/\s+/g, ' ').trim()
+    }
+
+    function noteAiSummaryStale(n) {
+      const ai = n && n.aiSummary
+      if (!ai || typeof ai !== 'object') return false
+      return !!(ai.baseUpdatedAt && n.updatedAt && ai.baseUpdatedAt !== n.updatedAt)
+    }
+
+    function clipNoteText(text, max) {
+      const s = String(text || '').replace(/\s+/g, ' ').trim()
+      if (!s) return ''
+      return s.length > max ? s.slice(0, max) + '…' : s
+    }
+
+    function noteFirstSentence(plain, max) {
+      const s = String(plain || '').replace(/\s+/g, ' ').trim()
+      if (!s) return ''
+      const m = s.match(/^[^。！？；.!?;]+[。！？；.!?;]?/)
+      return clipNoteText(m ? m[0].trim() : s, max)
+    }
+
+    /** 卡片的「内容主行」：用户标题 > AI 摘要 > 正文首句；自动生成的来源标题不再占主位。 */
+    function noteCardLead(n, max = 90) {
+      if (!n) return '未命名笔记'
+      if (noteHasUserTitle(n)) return clipNoteText(n.title, max)
+      const ai = noteAiSummaryText(n)
+      if (ai) return clipNoteText(ai, max)
+      const plain = notePlainText(noteText(n)).replace(/\s+/g, ' ').trim()
+      if (plain) return noteFirstSentence(plain, max)
+      if (n.kind === 'image-note') return '［图片］'
+      return '（空笔记）'
+    }
+
+    /** 卡片第二行正文预览：只有主行是用户标题 / AI 摘要时才需要，避免和主行重复。 */
+    function noteCardPreview(n, max = 110) {
+      if (!n || (!noteHasUserTitle(n) && !noteAiSummaryText(n))) return ''
+      const plain = notePlainText(noteText(n)).replace(/\s+/g, ' ').trim()
+      return plain ? clipNoteText(plain, max) : ''
+    }
+
+    /** 卡片上的来源（次要信息）：文献短名 + 页码 / 文件名 + 段号或小标题。 */
+    function noteSourceLabel(n) {
+      const src = (n && n.source) || {}
+      const kind = src.kind || ''
+      if (src.itemKey) {
+        const ref = (S.data.refs || []).find(r => r.key === src.itemKey)
+        const title = (ref && (ref.shortTitle || ref.title)) || `条目 ${src.itemKey}`
+        const page = Number(src.page)
+        return Number.isFinite(page) && page > 0 ? `${title} · p.${page}` : title
+      }
+      if (kind === 'file-block') {
+        const base = noteBaseName(src.fileName) || '文件'
+        const lastHeading = src.heading ? String(src.heading).split('›').pop().trim() : ''
+        const tag = lastHeading || (Number.isFinite(Number(src.blockIndex)) ? `段 ${src.blockIndex}` : '')
+        return tag ? `${base} · ${tag}` : base
+      }
+      if (src.fileName) return noteBaseName(src.fileName)
+      if (kind === 'zotero-annotation' || kind === 'zotero-note') return `条目 ${src.itemKey || ''}`.trim()
+      return ''
+    }
+
+    function noteCardSourceLine(n) {
+      const label = noteSourceLabel(n)
+      if (!label) return null
+      if (label === noteCardLead(n, 90)) return null
+      return h('div', { class: 'wd-note-srcline', title: label }, label)
     }
 
     let noteSearchTimer = null

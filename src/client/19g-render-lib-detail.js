@@ -289,6 +289,10 @@
 
     function noteReadMeta(note) {
       const bits = []
+      const srcLabel = noteSourceLabel(note)
+      if (srcLabel) bits.push(h('span', { class: 'wd-note-srcbadge', title: srcLabel }, srcLabel))
+      if (noteAiSummaryText(note)) bits.push(h('span', { class: 'wd-badge wd-badge-accent', title: '卡片主行显示的是 AI 生成的内容摘要' }, 'AI 摘要'))
+      if (noteAiSummaryStale(note)) bits.push(h('span', { class: 'wd-badge wd-badge-warn', title: '笔记内容在生成摘要后改过，可重新生成摘要' }, '摘要待更新'))
       bits.push(note && note.kind === 'zotero-annotation' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 批注')
         : note && note.kind === 'zotero-note' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 笔记')
           : note && note.kind === 'file-block' ? h('span', { class: 'wd-badge wd-badge-accent', title: (note.source && note.source.fileName) || '' }, '文件段落')
@@ -362,10 +366,12 @@
     function renderNoteRead(st, note, backLabel = '列表') {
       const zoteroSourced = note && note.source && (note.source.kind === 'zotero-annotation' || note.source.kind === 'zotero-note')
       const srcHint = noteSourceHint(note)
+      const plainLen = note ? notePlainText(noteText(note)).length : 0
+      const canAiSummary = !!(st.id && note && (plainLen >= 240 || noteAiSummaryText(note)))
       return h('div', { class: 'wd-lib-detail', 'data-detail-kind': 'note', 'data-mode': 'read' },
         h('div', { class: 'wd-lib-detail-head' },
           h('button', { class: 'wd-btn wd-btn-sm wd-lib-detail-back', onClick: () => closeLibDetail() }, ic('right', 12), backLabel),
-          h('div', { class: 'wd-lib-detail-title' }, (note && note.title) || '未命名笔记'),
+          h('div', { class: 'wd-lib-detail-title', title: note ? noteCardLead(note, 90) : '' }, note ? noteCardLead(note, 90) : '未命名笔记'),
           h('button', { class: 'wd-iconbtn', title: '关闭', 'aria-label': '关闭笔记阅读', onClick: () => closeLibDetail() }, ic('close', 14)),
         ),
         h('div', { class: 'wd-lib-detail-body wd-scroll', 'data-scroll-key': 'lib-note-read' },
@@ -392,6 +398,12 @@
               onClick: e => openMenu(e.currentTarget, noteChapterMenuItems(st.id), 'right'),
             }, ic(titles.length ? 'check' : 'plus', 13), titles.length ? `已挂 ${titles.length} 章 ▾` : '挂到章节…')
           })() : null,
+          canAiSummary ? h('button', {
+            class: 'wd-btn wd-btn-sm',
+            disabled: noteSummaryBusy === st.id,
+            title: '用 AI 为这条长笔记生成卡片小标题（只写摘要，不改正文；不会自动批量生成）',
+            onClick: () => generateNoteSummary(st.id),
+          }, ic('spark', 13), noteSummaryBusy === st.id ? '生成摘要中…' : noteAiSummaryText(note) ? '刷新 AI 摘要' : '生成 AI 摘要') : null,
           // 整理页只管挂接与顺序，不往正文里写东西
           st.id && !inOrganizeView() ? h('button', { class: 'wd-btn', title: '把摘录插入当前章节正文的光标处（光标不在正文时插到末尾）', onClick: () => insertNoteExcerpt(note || st, undefined) }, ic('note', 13), '插入摘录') : null,
           h('button', { class: 'wd-btn wd-btn-primary', onClick: () => setNoteDetailMode('edit') }, ic('pen', 13), '编辑'),

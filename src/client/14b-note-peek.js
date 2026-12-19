@@ -205,7 +205,8 @@
       const head = h('div', { class: 'wd-peek-head' },
         h('div', { class: 'wd-peek-headmain' },
           h('span', { class: 'wd-peek-kicker' }, '速读'),
-          h('div', { class: 'wd-peek-title', title: note.title || '未命名笔记' }, note.title || '未命名笔记'),
+          h('div', { class: 'wd-peek-title', title: noteCardLead(note, 90) }, noteCardLead(note, 90)),
+          (() => { const src = noteSourceLabel(note); return src && src !== noteCardLead(note, 90) ? h('div', { class: 'wd-peek-src', title: src }, src) : null })(),
         ),
         h('div', { class: 'wd-peek-nav' },
           multi ? h('button', { class: 'wd-iconbtn', title: '上一条（↑ / ←）', 'aria-label': '上一条笔记', onClick: () => peekStep(-1) }, ic('up', 13)) : null,
@@ -240,11 +241,14 @@
       const ch = currentChapterForLink()
       const linked = !!(ch && (ch.noteIds || []).includes(note.id))
 
+      const dockLead = noteCardLead(note, 90)
+      const dockSrc = noteSourceLabel(note)
       const head = h('div', { class: 'wd-peek-head' },
         h('button', { class: 'wd-btn wd-btn-sm', title: '取消停靠，回到本节资料板', onClick: unpinNoteDock }, '‹ 材料'),
         h('div', { class: 'wd-peek-headmain' },
           h('span', { class: 'wd-peek-kicker' }, '停靠阅读'),
-          h('div', { class: 'wd-peek-title', title: note.title || '未命名笔记' }, note.title || '未命名笔记'),
+          h('div', { class: 'wd-peek-title', title: dockLead }, dockLead),
+          dockSrc && dockSrc !== dockLead ? h('div', { class: 'wd-peek-src', title: dockSrc }, dockSrc) : null,
         ),
         h('div', { class: 'wd-peek-nav' },
           multi ? h('button', { class: 'wd-iconbtn', title: '上一条（↑ / ←）', 'aria-label': '上一条笔记', onClick: () => peekStep(-1) }, ic('up', 13)) : null,

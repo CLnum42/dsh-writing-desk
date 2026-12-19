@@ -205,6 +205,13 @@ function makeFetch() {
       server.notes.push(note)
       return json({ note })
     }
+    const summaryHit = p.match(/^\/projects\/p1\/notes\/([\w-]+)\/summary$/)
+    if (method === 'POST' && summaryHit) {
+      const n = server.notes.find(x => x.id === summaryHit[1])
+      if (!n) return json({ error: '笔记不存在' })
+      n.aiSummary = { text: server.summaryText || 'AI 生成的卡片摘要', generatedAt: '2026-12-19T12:00:00.000Z', baseUpdatedAt: n.updatedAt || '', model: body && body.model ? body.model : '' }
+      return json({ note: JSON.parse(JSON.stringify(n)), aiSummary: n.aiSummary })
+    }
     if (method === 'POST' && p === '/projects/p1/notes/rank') {
       const reply = server.rankReply || { order: [], reasons: {} }
       const col = body.chapterId
@@ -266,6 +273,8 @@ const factorySrc = `
     formatCitationPreviewText, previewFullDraft,
     buildRichCommandToolbar, buildRichHistoryBar, paintRichHistoryBars, closeRichToolbarMenus,
     installEditorFindBar, openCurrentEditorFindBar, richEditorFindBarOpen,
+    noteCardLead, noteCardPreview, noteSourceLabel, noteHasUserTitle, noteAiSummaryText, noteAiSummaryStale,
+    generateNoteSummary,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -852,6 +861,98 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /moreBtn\.setAttribute\('aria-haspopup', 'menu'\)/.test(toolsSrc)
       && /refBtn\.setAttribute\('aria-haspopup', 'listbox'\)/.test(toolsSrc)
       && /anchorEl\.setAttribute\('aria-expanded', 'true'\)/.test(fs.readFileSync(path.join(dir, '19ua-rich-pops.js'), 'utf8')))
+}
+
+/* ── 笔记卡片：内容优先、来源次要、AI 摘要按需 ── */
+{
+  const fileNote = {
+    id: 'nf', title: '副词从句压缩与降级专题讲义_修订版_朴素版 · 段 4',
+    content: '在英语句法中，信息结构通常遵循清晰的重心梯度：独立分句最重。后半句继续说明。',
+    kind: 'file-block',
+    source: { kind: 'file-block', fileName: '副词从句压缩与降级专题讲义_修订版_朴素版.docx', blockIndex: 4 },
+    updatedAt: '2026-12-18T10:28:00Z',
+  }
+  check('文件段落卡片主行改为正文首句，不再用「文件名 · 段 N」占标题',
+    client.noteCardLead(fileNote, 90) === '在英语句法中，信息结构通常遵循清晰的重心梯度：独立分句最重。'
+      && !client.noteHasUserTitle(fileNote)
+      && client.noteCardPreview(fileNote, 110) === '',
+    { lead: client.noteCardLead(fileNote, 90), preview: client.noteCardPreview(fileNote, 110) })
+  check('文件段落来源仍作为次要信息保留（文件名 + 段号）',
+    client.noteSourceLabel(fileNote) === '副词从句压缩与降级专题讲义_修订版_朴素版 · 段 4', client.noteSourceLabel(fileNote))
+
+  const zoteroNote = {
+    id: 'nz', title: '访谈闵福德 · p.12 · 批注',
+    content: '霍克思是闵福德唯一的老师。这句是第二句。',
+    kind: 'zotero-annotation',
+    source: { kind: 'zotero-annotation', itemKey: 'ITEM1', page: 12 },
+    updatedAt: '2026-12-18T10:00:00Z',
+  }
+  check('Zotero 自动标题（文献名 · p.N · 批注）不再做卡片标题：主行取正文，来源显示文献 + 页码',
+    client.noteCardLead(zoteroNote, 90) === '霍克思是闵福德唯一的老师。'
+      && client.noteSourceLabel(zoteroNote) === '访谈闵福德 · p.12'
+      && !client.noteHasUserTitle(zoteroNote),
+    { lead: client.noteCardLead(zoteroNote, 90), src: client.noteSourceLabel(zoteroNote) })
+
+  const localNote = { id: 'nl', title: '我的论点笔记', content: '语料库方法可以量化风格差异。', kind: 'markdown', source: null, updatedAt: '2026-12-18T10:00:00Z' }
+  check('用户自己起标题的笔记仍以用户标题为主行，正文作为第二行预览',
+    client.noteCardLead(localNote, 90) === '我的论点笔记'
+      && client.noteCardPreview(localNote, 110) === '语料库方法可以量化风格差异。'
+      && client.noteSourceLabel(localNote) === '',
+    { lead: client.noteCardLead(localNote, 90), preview: client.noteCardPreview(localNote, 110) })
+
+  const renamedFileNote = { ...fileNote, title: '我重命名过的段落', titleEdited: true }
+  check('手动改过标题的导入笔记：用户标题优先并保留正文预览',
+    client.noteCardLead(renamedFileNote, 90) === '我重命名过的段落'
+      && client.noteCardPreview(renamedFileNote, 110).startsWith('在英语句法中'),
+    { lead: client.noteCardLead(renamedFileNote, 90), preview: client.noteCardPreview(renamedFileNote, 110) })
+
+  const imageNote = { id: 'ni', title: '研究证据图片', content: '', kind: 'image-note', source: { kind: 'image-file', fileName: '研究证据图片.png' }, updatedAt: '2026-12-18T10:00:00Z' }
+  check('图片笔记主行是「［图片］」，文件名退到来源行',
+    client.noteCardLead(imageNote, 90) === '［图片］' && client.noteSourceLabel(imageNote) === '研究证据图片',
+    { lead: client.noteCardLead(imageNote, 90), src: client.noteSourceLabel(imageNote) })
+
+  const aiNote = {
+    ...zoteroNote,
+    aiSummary: { text: '霍克思是闵福德风格师承的关键人物', generatedAt: '2026-12-18T10:05:00Z', baseUpdatedAt: '2026-12-18T10:00:00Z' },
+  }
+  check('有 AI 摘要的长笔记：摘要做主行、原文做预览，并标注摘要状态',
+    client.noteCardLead(aiNote, 90) === '霍克思是闵福德风格师承的关键人物'
+      && client.noteCardPreview(aiNote, 110) === '霍克思是闵福德唯一的老师。这句是第二句。'
+      && client.noteAiSummaryText(aiNote) === '霍克思是闵福德风格师承的关键人物'
+      && client.noteAiSummaryStale(aiNote) === false,
+    { lead: client.noteCardLead(aiNote, 90), preview: client.noteCardPreview(aiNote, 110) })
+  const staleAiNote = { ...aiNote, updatedAt: '2026-12-19T10:00:00Z' }
+  check('笔记内容改过之后旧摘要标记为待更新', client.noteAiSummaryStale(staleAiNote) === true)
+
+  const listSrc = fs.readFileSync(path.join(dir, '19e-render-library.js'), 'utf8')
+  const boardSrc = fs.readFileSync(path.join(dir, '19n-organize-board.js'), 'utf8')
+  const matSrc = fs.readFileSync(path.join(dir, '19d-render-materials.js'), 'utf8')
+  const peekSrc = fs.readFileSync(path.join(dir, '14b-note-peek.js'), 'utf8')
+  const detailSrc = fs.readFileSync(path.join(dir, '19g-render-lib-detail.js'), 'utf8')
+  const notesActionSrc = fs.readFileSync(path.join(dir, '09-actions-notes.js'), 'utf8')
+  const notesApiSrc = fs.readFileSync(path.join(root, 'src', 'api', 'notes.js'), 'utf8')
+  check('所有页面（笔记清单 / 整理页卡片与右栏 / 章节资料 / 速读停靠 / 详情）统一改用内容主行 + 来源行',
+    /noteCardLead\(n/.test(listSrc) && /noteCardSourceLine\(n\)/.test(listSrc)
+      && /noteCardLead\(n/.test(boardSrc) && /noteSourceLabel\(n\)/.test(boardSrc)
+      && /noteCardLead\(it/.test(matSrc) && /noteSourceLabel\(it\)/.test(matSrc)
+      && /noteCardLead\(note/.test(peekSrc) && /noteSourceLabel\(note\)/.test(peekSrc)
+      && /noteCardLead\(note/.test(detailSrc) && /noteSourceLabel\(note\)/.test(detailSrc))
+  check('AI 摘要只按需生成：服务端有独立接口，客户端由长笔记按钮触发，导入流程不调用',
+    /summarizeNoteAi/.test(notesApiSrc) && /aiSummary\s*=\s*\{/.test(notesApiSrc)
+      && /async function generateNoteSummary/.test(notesActionSrc) && /noteSummaryBusy/.test(notesActionSrc)
+      && /generateNoteSummary\(st\.id\)/.test(detailSrc) && /plainLen >= 240/.test(detailSrc)
+      && !/generateNoteSummary\(/.test(fs.readFileSync(path.join(root, 'src', 'file-sources.js'), 'utf8')))
+
+  server.summaryText = '章节笔记的摘要小标题'
+  const generated = await client.generateNoteSummary('n1')
+  const freshN1 = S.data.notes.find(n => n.id === 'n1')
+  check('点击「生成 AI 摘要」会写入 aiSummary，并把用户标题笔记的正文作为预览保留',
+    generated === true && freshN1 && freshN1.aiSummary && freshN1.aiSummary.text === '章节笔记的摘要小标题'
+      && client.noteCardLead(freshN1, 90) === '已挂的笔记'
+      && client.noteCardPreview(freshN1, 110) === '挂在第一章。',
+    freshN1 && freshN1.aiSummary)
+  delete freshN1.aiSummary
+  delete server.notes.find(n => n.id === 'n1').aiSummary
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)

@@ -373,7 +373,7 @@ function selectChapter(key) {
   check('没有主题相关的入口', !findByText(libRegion(), '.wd-linkbtn', '管理主题') && !findByText(libRegion(), '.wd-btn', '打主题'))
   const c1 = card('n1')
   check('卡片带标题 / 摘录 / 来源 / 色块', textOf(c1).includes('访谈笔记') && textOf(c1).includes('霍克思是闵福德唯一的老师') && textOf(c1).includes('访谈闵福德') && textOf(c1).includes('p.12') && !!c1.querySelector('.wd-swatch'), textOf(c1))
-  check('摘录只取首句', textOf(c1.querySelector('.wd-bcard-x')) === '霍克思是闵福德唯一的老师。', textOf(c1.querySelector('.wd-bcard-x')))
+  check('有用户标题时第二行预览完整正文（最多两行）', textOf(c1.querySelector('.wd-bcard-x')) === '霍克思是闵福德唯一的老师。这句是第二句。', textOf(c1.querySelector('.wd-bcard-x')))
   const firstCard = middleEl().querySelector('.wd-bcard')
   const acts = firstCard.querySelectorAll('.wd-bcard-acts .wd-iconbtn')
   check('中栏首卡的上移按钮置灰、末卡的下移置灰', acts[0].disabled === true && acts[1].disabled === false, [acts[0].disabled, acts[1].disabled])
