@@ -6,11 +6,35 @@
       return hit
     }
 
+    /** 刷新章节头部的提交状态（圆点 + 文案 + 悬停说明），不重建中栏 DOM，不打断输入。 */
+    function refreshChapterCommitChip(node) {
+      if (!node) return
+      const el = document.querySelector('.wd-chapter-actions .wd-commit-state')
+      const cs = chapterStatus(node)
+      const ready = commitHasChanges()
+      if (el) {
+        el.className = 'wd-commit-state wd-commit-state-' + cs.key
+        el.title = statusTip(cs)
+        // 全书已提交且当前章也是“已提交”时，按钮上已写“已提交版本”，不再重复显示状态条
+        el.style.display = (cs.key === 'committed' && !ready) ? 'none' : ''
+        const dot = el.querySelector('.wd-dot')
+        if (dot) {
+          dot.className = 'wd-dot wd-dot-' + cs.key
+          dot.title = statusTip(cs)
+          dot.setAttribute('aria-label', cs.label)
+        }
+        const label = el.querySelector('.wd-commit-label')
+        if (label) label.textContent = cs.label
+      }
+      const btn = document.querySelector('.wd-chapter-actions .wd-commit-btn')
+      if (btn) syncCommitButton(btn, ready)
+    }
+
     function refreshDraftMeta() {
       if (S.ui.mode === 'body') { refreshBodyMeta(); return }
       const hit = currentDraftRoot()
       if (!hit) return
-      const words = countWords(hit.node.draft)
+      const words = chapterWords(hit.node)
       const w = document.querySelector('.wd-draft-words')
       if (w) w.textContent = hit.node.targetWords ? `${words} / ${hit.node.targetWords} 字` : `${words} 字`
       const bar = document.querySelector('.wd-draft-progress > i')
@@ -20,15 +44,8 @@
       }
       const row = document.querySelector('.wd-node-row.active')
       if (row) {
-        setStatusDot(row.querySelector('.wd-node-dot'), hit.node)
         const rw = row.querySelector('.wd-node-words')
-        if (rw) rw.textContent = words ? `${words}字` : (hit.node.targetWords ? `/ ${hit.node.targetWords}` : '')
-      }
-      // 纸面工具条上的「正文 N 段 · 计划 M 条 · X 字」
-      const prog = document.querySelector('.wd-pf-progress')
-      if (prog) {
-        const blocks = parseDraftBlocks(String(hit.node.draft || ''))
-        prog.textContent = `正文 ${blocks.length} 段 · 计划 ${storyboardOf(hit.node).length} 条 · ${words} 字`
+        if (rw) rw.textContent = words ? `${words} 字` : ''
       }
       // 引用检查与全书字数要扫整棵大纲：每键都算太贵，改成防抖（第 17 章：写作时每次击键不该重算全书）
       scheduleHeavyMeta()
@@ -48,11 +65,11 @@
           iss.textContent = s.total ? `⚠ ${s.total} 处引用需检查` : ''
           iss.style.display = s.total ? '' : 'none'
         }
-        const flat = flatten(S.data.outline)
-        const total = flat.reduce((sum, x) => sum + countWords(x.node.draft), 0)
-        const totalT = flat.reduce((sum, x) => sum + (Number(x.node.targetWords) || 0), 0)
-        const totEl = document.querySelector('.wd-outline-total')
-        if (totEl) totEl.textContent = `${total}${totalT ? ' / ' + totalT : ''} 字`
+        if (S.ui.mode !== 'body') {
+          const hitNow = currentDraftRoot()
+          if (hitNow) refreshChapterCommitChip(hitNow.node)
+          refreshFlowNavBadges()
+        }
       }, 400)
     }
 
@@ -205,11 +222,6 @@
           h('div', { class: 'wd-editor-empty' },
             h('div', { class: 'wd-empty-cards' },
               h('div', { class: 'wd-empty-card' },
-                h('div', { class: 't' }, 'AI 建议大纲'),
-                h('div', { class: 's' }, '根据项目里的笔记自动给一份章节框架'),
-                h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', disabled: !S.ui.model, title: S.ui.model ? '' : '未选择模型', onClick: aiSuggestOutline }, '生成建议'),
-              ),
-              h('div', { class: 'wd-empty-card' },
                 h('div', { class: 't' }, '导入大纲'),
                 h('div', { class: 's' }, '粘贴 Markdown 标题，或选择已上传的 Word 文件'),
                 h('button', { class: 'wd-btn wd-btn-sm', onClick: openImportOutlineModal }, '导入'),
@@ -231,7 +243,7 @@
               return h('button', { class: 'wd-chapter-card', onClick: () => { S.ui.selectedChapterId = x.node.id; S.transient.sel = null; refreshChapterView(); setTimeout(focusSelectedChapter, 20) } },
                 statusDot(x.node),
                 h('span', { class: 't' }, x.node.title || '未命名章节'),
-                h('span', { class: 'wd-faint' }, `${countWords(x.node.draft)} 字`),
+                h('span', { class: 'wd-faint' }, `${chapterWords(x.node)} 字`),
               )
             }),
           ),
@@ -308,90 +320,31 @@
       titleInput.addEventListener('input', () => {
         chapter.title = titleInput.value
         scheduleSave()
+        scheduleHeavyMeta()
         const t = document.querySelector('.wd-node-row.active .wd-node-title')
         if (t) t.textContent = titleInput.value || '未命名章节'
         if (pathEl) {
           const p = flatten(S.data.outline).find(x => x.node.id === chapter.id)
           if (p) pathEl.textContent = p.path.join(' / ')
         }
-        refreshNextStepBar()
       })
       titleInput.addEventListener('blur', () => { if (!chapter.title.trim()) { chapter.title = '未命名章节'; refreshRegions(['center', 'outline']) } })
 
-      const helperOpen = S.ui.helperOpen === true
-
-      const reqArea = h('textarea', { class: 'wd-textarea wd-req', rows: 2, placeholder: '写作要求：这一节要写什么、论证什么、用什么材料、避免什么…', 'aria-label': '写作要求', 'data-focus-key': 'requirement' })
-      reqArea.value = chapter.requirement || ''
-      reqArea.addEventListener('input', () => { chapter.requirement = reqArea.value; scheduleSave(); autoGrow(reqArea) })
-
-      // 写作要求继承（设计稿 §8.2）：本节没写时继承最近的上级要求；在这里输入即覆盖
-      const effReq = effectiveRequirement(S.data.outline || [], chapter.id)
-      const effNum = effReq.inheritedFrom ? numberingOf(S.data.outline || []).get(effReq.inheritedFrom.id) : null
-      const reqInherit = effReq.inheritedFrom
-        ? h('div', {
-            class: 'wd-faint wd-req-inherit',
-            title: '上级节点的写作要求：本节没写时自动继承（AI 生成也按它来）；在这里输入即覆盖',
-          }, `继承自「${effNum ? effNum.number + ' ' : ''}${nodeTitle(effReq.inheritedFrom, effNum ? effNum.depth : 0)}」：${effReq.requirement}`)
-        : null
-      if (reqInherit) {
-        reqArea.addEventListener('input', () => { reqInherit.style.display = reqArea.value.trim() ? 'none' : '' })
-        if (String(chapter.requirement || '').trim()) reqInherit.style.display = 'none'
-      }
-
-      const targetInput = h('input', { class: 'wd-input', type: 'number', min: '0', step: '100', value: String(chapter.targetWords || 0), 'aria-label': '目标字数' })
-      targetInput.addEventListener('change', () => {
-        chapter.targetWords = Math.max(0, Math.round(Number(targetInput.value) || 0))
-        scheduleSave()
-        refreshDraftMeta()
-      })
-
-      const openHelperAtReq = () => {
-        S.ui.helperOpen = true
-        saveUiPrefs()
-        refreshRegion('center')
-        setTimeout(() => { const el = rootEl && rootEl.querySelector('[data-focus-key="requirement"]'); if (el) el.focus() }, 40)
-      }
-
-      const emptyHint = !String(chapter.draft || '').trim() && !String(chapter.requirement || '').trim()
+      const targetNow = Number(chapter.targetWords) || 0
+      const emptyHint = !String(chapter.draft || '').trim()
         ? h('div', { class: 'wd-empty-hints' },
             h('span', { class: 'wd-faint' }, '这一节还是空的：'),
-            h('button', { class: 'wd-chip', onClick: openHelperAtReq }, '① 写写作要求'),
-            h('button', { class: 'wd-chip', onClick: () => openLinksModal('note') }, '② 挂材料'),
-            h('button', { class: 'wd-chip', onClick: () => { if (storyboardOf(chapter).length) setPlanBarOpen(true); else addPlanBarRow(chapter) } }, '③ 排计划'),
-            h('button', { class: 'wd-chip', onClick: focusDraftInput }, '④ 从正文开始写'),
+            h('button', { class: 'wd-chip', type: 'button', onClick: () => openLinksModal('note') }, '加参考笔记'),
+            h('button', { class: 'wd-chip', type: 'button', onClick: focusDraftInput }, '从正文开始写'),
           )
         : null
 
-      // 纸面：整章一个连续编辑面 + 上方一条可折叠的「本章计划」，见 19q-paper-flow.js
+      // 纸面：整章一个连续的正文写作编辑窗口（设计稿改版：中栏不放规划，写作者在正文里自行规划），见 19q-paper-flow.js
       const paper = renderPaperFlow(chapter)
 
-      const aiBtn = h('button', {
-        class: 'wd-btn wd-btn-sm wd-ai-btn', type: 'button',
-        title: 'AI 辅助：选择模型、补充要求，生成初稿或续写',
-        onClick: e => toggleAiPopover(e.currentTarget, chapter),
-      }, ic('spark', 13), 'AI')
-
-      const helperToggle = h('button', {
-        class: 'wd-btn wd-btn-sm' + (helperOpen ? ' wd-btn-primary' : ''),
-        title: helperOpen ? '收起本节设定与 AI 辅助' : '展开本节设定（写作要求 / 目标字数）与 AI 辅助；默认收起',
-        'aria-expanded': String(helperOpen),
-        'data-focus-key': 'helper-toggle',
-        onClick: () => { S.ui.helperOpen = !helperOpen; saveUiPrefs(); refreshRegion('center') },
-      }, ic(helperOpen ? 'up' : 'down', 12), '写作设定')
-
-      const helperPanel = helperOpen
-        ? h('div', { class: 'wd-helper' },
-            h('div', { class: 'wd-helper-group' },
-              h('div', { class: 'wd-helper-title' }, '本节设定', h('span', { class: 'wd-faint' }, '给自己看：这一节写什么、论证什么、写多长')),
-              h('div', { class: 'wd-reqrow' }, reqArea, h('div', { class: 'wd-target' }, '目标', targetInput, '字')),
-              reqInherit,
-            ),
-          )
-        : null
-
-      const words = countWords(chapter.draft)
+      const words = chapterWords(chapter)
       const iss = clientIssues()
-      const target = Number(chapter.targetWords) || 0
+      const target = targetNow
       // 页脚：字数 / 目标字数 + 4px 进度条；引用检查只在有问题时出现（通过时不常驻绿色 ✓，少一点噪音）
       const foot = h('div', { class: 'wd-editor-foot' },
         h('span', { class: 'wd-draft-words' }, target ? `${words} / ${target} 字` : `${words} 字`),
@@ -400,38 +353,34 @@
         h('span', { class: 'wd-draft-issues wd-issue-link', title: '点击查看引用检查', style: { display: iss.total ? '' : 'none' }, onClick: () => { if (clientIssues().total) checkIssuesDialog() } }, iss.total ? `⚠ ${iss.total} 处引用需检查` : ''),
       )
 
+      const cs = chapterStatus(chapter)
+      const commitReady = commitHasChanges()
       const editor = h('div', { class: 'wd-editor' },
         h('div', { class: 'wd-chapter-head' },
           titleInput,
           h('div', { class: 'wd-chapter-actions' },
-            aiBtn,
-            helperToggle,
-            h('button', { class: 'wd-btn wd-btn-sm' + (chapter.done ? ' wd-btn-primary' : ''), title: chapter.done ? '已定稿：点击取消定稿标记' : '标记本节为定稿', onClick: () => toggleChapterDone(chapter.id) }, chapter.done ? ic('check', 12) : null, chapter.done ? '已定稿' : '标记定稿'),
+            h('span', { class: 'wd-commit-state wd-commit-state-' + cs.key, title: statusTip(cs), style: { display: (cs.key === 'committed' && !commitReady) ? 'none' : '' } }, statusDot(chapter), h('span', { class: 'wd-commit-label' }, cs.label)),
+            h('button', { class: 'wd-btn wd-btn-sm wd-commit-btn', disabled: !commitReady, title: commitButtonTitle(commitReady), onClick: () => openCommitDialog() }, h('span', { class: 'wd-commit-btn-label' }, commitButtonLabel(commitReady))),
           ),
         ),
         pathEl,
-        helperPanel,
         h('div', { class: 'wd-editor-split' },
           h('div', { class: 'wd-editor-main' },
             emptyHint,
             paper,
-            // AI 预览改为底部面板（可拖高、可折叠成一行状态条），不再从上方挤压正文
-            renderPreview(),
           ),
         ),
         foot,
       )
       setTimeout(() => {
-        autoGrow(reqArea)
         updateReviseBtn()
-        updatePaperHint()
       }, 0)
       return editor
     }
 
     function autoGrow(ta) {
       ta.style.height = 'auto'
-      ta.style.height = Math.min(120, Math.max(34, ta.scrollHeight + 2)) + 'px'
+      ta.style.height = Math.min(180, Math.max(34, ta.scrollHeight + 2)) + 'px'
     }
 
     async function checkIssuesDialog() {

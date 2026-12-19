@@ -55,8 +55,8 @@
     }
 
     /** 调导出接口但不下载。返回 { blob, filename, markdown?, warnings, referenceCount }。 */
-    async function requestExport({ format = 'md', chapterIds = null, styleKey, signal } = {}) {
-      const payload = { format }
+    async function requestExport({ format = 'md', chapterIds = null, styleKey, noteStyle = 'footnote', signal } = {}) {
+      const payload = { format, noteStyle }
       if (Array.isArray(chapterIds) && chapterIds.length) payload.chapterIds = chapterIds
       if (styleKey) payload.styleKey = styleKey
       const res = await fetch(BASE + `/projects/${S.data.project.id}/export`, {
@@ -89,13 +89,13 @@
     }
 
     /** 导出并下载：带进度通知，可取消。成功返回 true。 */
-    async function runExport({ format = 'md', chapterIds = null, styleKey } = {}) {
+    async function runExport({ format = 'md', chapterIds = null, styleKey, noteStyle = 'footnote' } = {}) {
       if (!S.data.project) return false
       try { await flushSave() } catch { /* ignore */ }
       const ac = new AbortController()
       const note = progressToast({ title: format === 'docx' ? '正在生成 Word 文档…' : '正在生成 Markdown…', onCancel: () => ac.abort() })
       try {
-        const r = await requestExport({ format, chapterIds, styleKey, signal: ac.signal })
+        const r = await requestExport({ format, chapterIds, styleKey, noteStyle, signal: ac.signal })
         downloadBlob(r.blob, r.filename)
         if (r.warnings.length) toast(r.warnings[0], 'warn')
         const scoped = Array.isArray(chapterIds) && chapterIds.length ? '（所选章节）' : ''
@@ -132,14 +132,16 @@
       const hit = S.ui.selectedChapterId ? findChapter(S.data.outline, S.ui.selectedChapterId) : null
       let mode = scope === 'current' && !hit ? 'all' : scope
       let styleKey = S.data.project.citationStyle === 'apa' ? 'apa' : 'gb7714'
+      let noteStyle = 'footnote'
       const selected = new Set(hit ? subtreeIds(hit.node) : [])
       let focusId = null
       let btnMd = null, btnDocx = null, btnPreview = null
       // 上一次预览对应的「范围 + 样式」；变了就撤掉旧预览，免得照着旧内容导出新范围
       let previewKey = null
-      const scopeKey = () => { const ids = idsFor(); return JSON.stringify([mode, ids ? [...ids].sort() : null, styleKey]) }
+      const scopeKey = () => { const ids = idsFor(); return JSON.stringify([mode, ids ? [...ids].sort() : null, styleKey, noteStyle]) }
       const seg = h('div', { class: 'wd-seg', role: 'group', 'aria-label': '导出范围' })
       const styleSeg = h('div', { class: 'wd-seg', role: 'group', 'aria-label': '引用样式' })
+      const noteSeg = h('div', { class: 'wd-seg', role: 'group', 'aria-label': '注释导出方式' })
       const list = h('div', { class: 'wd-pick-list', style: { maxHeight: '32vh', overflow: 'auto' } })
       const summary = h('div', { class: 'wd-form-hint', style: { marginTop: '8px' } })
       const issueBox = h('div', { class: 'wd-form-hint', style: { marginTop: '6px' } })
@@ -167,6 +169,15 @@
             onClick: () => { styleKey = k; refresh() },
           }, label))
         })
+        noteSeg.replaceChildren()
+        ;[['footnote', '脚注'], ['endnote', '尾注']].forEach(([k, label]) => {
+          noteSeg.appendChild(h('button', {
+            class: 'wd-seg-btn' + (noteStyle === k ? ' on' : ''),
+            type: 'button',
+            'aria-pressed': noteStyle === k ? 'true' : 'false',
+            onClick: () => { noteStyle = k; refresh() },
+          }, label))
+        })
         const ids = idsFor()
         const locked = mode !== 'selected'
         const curIds = hit ? new Set(subtreeIds(hit.node)) : new Set()
@@ -174,7 +185,7 @@
         flatten(S.data.outline).forEach(({ node, depth }) => {
           const checked = ids === null ? true : mode === 'current' ? curIds.has(node.id) : selected.has(node.id)
           const partial = mode === 'selected' && !checked && subtreeIds(node).some(id => selected.has(id))
-          const words = countWords(node.draft)
+          const words = chapterWords(node)
           const cb = h('input', {
             type: 'checkbox',
             checked,
@@ -221,7 +232,7 @@
             for (const m of String(node.draft || '').matchAll(/\[\[cite:([^\]]+)\]\]/g)) splitCiteKeys(m[1]).forEach(k => keys.add(k))
           })
           const cited = [...keys].filter(k => pool.has(k)).length
-          const words = flat.reduce((sum, { node }) => sum + countWords(node.draft), 0)
+          const words = flat.reduce((sum, { node }) => sum + chapterWords(node), 0)
           summary.textContent = `将导出 ${flat.length} 个章节 · 约 ${words} 字 · 正文引用 ${cited} 篇文献（参考文献按导出范围重新编号）`
           const issues = clientIssues(nodes || S.data.outline)
           issueBox.replaceChildren()
@@ -251,7 +262,7 @@
         previewBox.replaceChildren(h('div', { class: 'wd-form-hint' }, '正在生成预览…'))
         try {
           try { await flushSave() } catch { /* ignore */ }
-          const r = await requestExport({ format: 'md', chapterIds: idsFor(), styleKey })
+          const r = await requestExport({ format: 'md', chapterIds: idsFor(), styleKey, noteStyle })
           if (scopeKey() !== key) {
             // 请求在途时范围 / 样式又变了：这份预览已经不对应现在的导出内容
             previewBox.replaceChildren(h('div', { class: 'wd-form-hint' }, '范围或引用样式已变化，上次预览已失效，请重新点击「预览 Markdown」。'))
@@ -269,7 +280,7 @@
 
       const doExport = async format => {
         if (emptyScope()) return
-        const ok = await runExport({ format, chapterIds: idsFor(), styleKey })
+        const ok = await runExport({ format, chapterIds: idsFor(), styleKey, noteStyle })
         if (ok) closeModal()
       }
       const footer = [
@@ -286,6 +297,7 @@
           h('div', { class: 'wd-form-row' }, h('label', null, '范围'), seg),
           list,
           h('div', { class: 'wd-form-row', style: { marginTop: '10px' } }, h('label', null, '引用样式'), styleSeg),
+          h('div', { class: 'wd-form-row', style: { marginTop: '10px' } }, h('label', null, '注释导出'), noteSeg),
           summary,
           issueBox,
           h('div', { style: { marginTop: '8px' } }, btnPreview),

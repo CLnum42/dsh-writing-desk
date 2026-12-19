@@ -190,9 +190,13 @@
       return out.join('')
     }
 
-    /** 把笔记正文渲染进给定容器（阅读视图）。 */
-    function renderNoteInto(box, content) {
+    /** 把笔记正文渲染进给定容器（阅读视图）：优先用富文本文档，旧数据退回 Markdown / HTML。 */
+    function renderNoteInto(box, content, doc) {
       box.innerHTML = ''
+      if (doc && typeof doc === 'object' && !richDocIsEmpty(doc)) {
+        const html = richDocToDisplayHtml(doc)
+        if (html.trim()) { box.innerHTML = html; if (typeof hydrateRichMedia === 'function') hydrateRichMedia(box); else if (typeof hydrateRichMath === 'function') hydrateRichMath(box); return }
+      }
       const raw = String(content == null ? '' : content)
       if (!raw.trim()) { box.appendChild(h('div', { class: 'wd-note-empty' }, '（这条笔记没有正文）')); return }
       if (noteLooksHtml(raw)) {
@@ -204,9 +208,9 @@
       }
     }
 
-    function buildNoteRendered(content) {
-      const box = h('div', { class: 'wd-note-rich' })
-      renderNoteInto(box, content)
+    function buildNoteRendered(content, doc) {
+      const box = h('div', { class: 'wd-note-rich' + (doc ? ' wd-note-richdoc' : '') })
+      renderNoteInto(box, content, doc)
       return box
     }
 

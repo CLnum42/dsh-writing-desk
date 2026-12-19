@@ -1,8 +1,10 @@
 import { genId } from './store.js'
-import { countWords, flattenOutline, findChapter, draftFingerprint, OUTLINE_MAX_DEPTH, levelName, nodeTitle, numberingOf, subtreeHeight, clampOutlineDepth, ancestorNodes, ancestorIds, descendantIds, scopeNodes, scopeNoteIds, scopeFileIds, effectiveRequirement } from './shared/outline-core.js'
+import { countWords, flattenOutline, findChapter, draftFingerprint, OUTLINE_MAX_DEPTH, levelName, nodeTitle, numberingOf, subtreeHeight, clampOutlineDepth, ancestorNodes, ancestorIds, descendantIds, scopeNodes, scopeNoteIds, scopeFileIds, effectiveRequirement, commentMarkerPositions, stripCommentMarkers, commentFingerprint } from './shared/outline-core.js'
+import { normalizeRichDoc, richDocToMarkdown } from './shared/rich-text.js'
+import { normalizeCommentDoc, commentDocMarkerText } from './shared/citations-format.js'
 
 // 章节树的纯函数与客户端共用同一份实现（src/shared/outline-core.js），这里只做再导出，调用方不变。
-export { countWords, flattenOutline, findChapter, draftFingerprint, OUTLINE_MAX_DEPTH, levelName, nodeTitle, numberingOf, subtreeHeight, clampOutlineDepth, ancestorNodes, ancestorIds, descendantIds, scopeNodes, scopeNoteIds, scopeFileIds, effectiveRequirement }
+export { countWords, flattenOutline, findChapter, draftFingerprint, OUTLINE_MAX_DEPTH, levelName, nodeTitle, numberingOf, subtreeHeight, clampOutlineDepth, ancestorNodes, ancestorIds, descendantIds, scopeNodes, scopeNoteIds, scopeFileIds, effectiveRequirement, commentMarkerPositions, stripCommentMarkers, commentFingerprint }
 
 const STORYBOARD_ROLES = new Set(['claim', 'reason', 'evidence', 'rebuttal', 'transition', 'summary', 'other'])
 
@@ -56,17 +58,60 @@ function normalizeStoryboard(input) {
   return cards
 }
 
+/** 注释：正文里用 [^n] 锚定，内容存节点 comments；n 是章节内编号（0 表示标记已丢失、待重新插回）。 */
+export function normalizeComments(input) {
+  if (!Array.isArray(input)) return []
+  const seenIds = new Set()
+  const seenMarkers = new Set()
+  const out = []
+  const now = new Date().toISOString()
+  for (const raw of input) {
+    if (!raw || typeof raw !== 'object') continue
+    let id = typeof raw.id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(raw.id) ? raw.id : ''
+    if (!id || seenIds.has(id)) id = genId('cm')
+    seenIds.add(id)
+    let marker = Number.isInteger(raw.marker) && raw.marker > 0 && raw.marker <= 9999 ? raw.marker : 0
+    if (!marker || seenMarkers.has(marker)) marker = 0
+    if (marker) seenMarkers.add(marker)
+    const hasDoc = !!(raw.doc && typeof raw.doc === 'object' && raw.doc.type === 'doc')
+    const doc = hasDoc ? normalizeCommentDoc(raw.doc, '') : null
+    const body = doc ? commentDocMarkerText(doc).slice(0, 20000) : (typeof raw.body === 'string' ? raw.body.slice(0, 20000) : '')
+    const quote = typeof raw.quote === 'string' ? raw.quote.slice(0, 200) : ''
+    const createdAt = typeof raw.createdAt === 'string' && raw.createdAt ? raw.createdAt : now
+    const updatedAt = typeof raw.updatedAt === 'string' && raw.updatedAt ? raw.updatedAt : createdAt
+    out.push({
+      id,
+      marker,
+      body,
+      ...(doc ? { doc } : {}),
+      quote,
+      exportable: raw.exportable !== false,
+      createdAt,
+      updatedAt,
+    })
+    if (out.length >= 500) break
+  }
+  return out
+}
+
 export function makeChapter(partial = {}) {
+  const comments = normalizeComments(partial.comments)
+  const doc = partial.doc && typeof partial.doc === 'object' ? normalizeRichDoc(partial.doc) : null
   return {
     id: typeof partial.id === 'string' && partial.id ? partial.id : genId('c'),
     title: typeof partial.title === 'string' ? partial.title : '未命名章节',
     requirement: typeof partial.requirement === 'string' ? partial.requirement : '',
+    gist: typeof partial.gist === 'string' ? partial.gist.slice(0, 600) : '',
+    plan: typeof partial.plan === 'string' ? partial.plan.slice(0, 50000) : '',
     targetWords: Number.isFinite(Number(partial.targetWords)) ? Math.max(0, Math.round(Number(partial.targetWords))) : 0,
-    draft: typeof partial.draft === 'string' ? partial.draft : '',
+    draft: doc ? richDocToMarkdown(doc) : (typeof partial.draft === 'string' ? partial.draft : ''),
+    ...(doc ? { doc } : {}),
     noteIds: Array.isArray(partial.noteIds) ? partial.noteIds.filter(x => typeof x === 'string') : [],
     fileIds: Array.isArray(partial.fileIds) ? partial.fileIds.filter(x => typeof x === 'string') : [],
     refKeys: Array.isArray(partial.refKeys) ? partial.refKeys.filter(x => typeof x === 'string') : [],
     storyboard: normalizeStoryboard(partial.storyboard),
+    // 注释：只在有内容时写出，旧数据保持原样
+    ...(comments.length ? { comments } : {}),
     // 定稿标记：只在为 true 时写出，避免给旧数据平白增加字段
     ...(partial.done === true ? { done: true } : {}),
     children: Array.isArray(partial.children) ? partial.children.map(makeChapter) : [],

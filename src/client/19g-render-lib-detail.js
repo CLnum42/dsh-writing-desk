@@ -28,6 +28,10 @@
 
     function resetLibDetail() {
       libDetailReqSeq++
+      if (libDetailState && libDetailState._richEditor) {
+        releaseRichEditorHandle(libDetailState._richEditor)
+        libDetailState._richEditor = null
+      }
       libDetailState = null
       releaseLibDetailBlob()
     }
@@ -40,6 +44,8 @@
       if (libDetailState && libDetailState.kind === 'note' && libDetailState.id === d.id && (d.id || libDetailState.isNew)) return true
       const n = d.id ? S.data.notes.find(x => x.id === d.id) : null
       if (d.id && !n) { S.ui.libDetail = null; libDetailState = null; return false }
+      const content = n && n.content !== undefined ? n.content : ''
+      const doc = n && n.doc ? normalizeRichDoc(n.doc) : legacyContentToRichDoc(content)
       libDetailState = {
         kind: 'note',
         id: d.id,
@@ -47,17 +53,19 @@
         title: n ? (n.title || '') : '',
         tags: n ? (n.tags || []).join(', ') : '',
         // 列表摘要里的 note.preview 是截断过的，没有全文时宁可留空也不拿它冒充全文。
-        content: n && n.content !== undefined ? n.content : '',
+        content,
+        doc,
         mode: d.id ? 'read' : 'edit',   // 已有笔记先看渲染后的阅读视图；新建笔记直接进编辑
         dirty: false,
         error: '',
         saving: false,
+        _richEditor: null,
       }
       return true
     }
 
     function libDetailNoteIsBlank(st) {
-      return st.isNew && !st.title.trim() && !st.content.trim() && !st.tags.trim()
+      return st.isNew && !st.title.trim() && !st.content.trim() && !st.tags.trim() && (!st.doc || richDocIsEmpty(st.doc))
     }
 
     /** 保存当前笔记（新建则创建）。返回 false 表示失败，调用方应停留在原处。 */
@@ -70,6 +78,7 @@
       const payload = {
         title: st.title.trim() || '未命名笔记',
         content: st.content,
+        ...(st.doc ? { doc: st.doc } : {}),
         tags: st.tags.split(/[,，]/).map(s => s.trim()).filter(Boolean),
       }
       const created = st.isNew
@@ -96,6 +105,7 @@
         st.title = note.title || ''
         st.tags = (note.tags || []).join(', ')
         st.content = note.content !== undefined ? note.content : st.content
+        st.doc = note.doc ? normalizeRichDoc(note.doc) : (st.doc || legacyContentToRichDoc(st.content))
         st.dirty = false
         if (!silent) toast(created ? '笔记已创建' : '笔记已保存')
         return true
@@ -327,7 +337,7 @@
           noteReadMeta(note),
           isNoteTruncated(note) ? h('div', { class: 'wd-err-text', style: { margin: '0 0 10px' } }, '这条笔记在导入时只拿到一小段内容（可能被截断），内容不完整。可点击「在 Zotero 中打开」查看原文，或重新导入。') : null,
           isImageNote(note) ? buildNoteImage(note) : null,
-          buildNoteRendered(st.content),
+          buildNoteRendered(st.content, st.doc),
           srcHint ? h('div', { class: 'wd-form-hint', style: { marginTop: '14px' } }, srcHint) : null,
         ),
         h('div', { class: 'wd-lib-detail-foot' },
@@ -355,10 +365,12 @@
     }
 
     function renderNoteEdit(st, note, backLabel = '列表') {
+      const richAvail = typeof richEditorAvailable === 'function' && richEditorAvailable()
+      if (!st.doc) st.doc = legacyContentToRichDoc(st.content)
       const titleInput = h('input', { class: 'wd-input', value: st.title, placeholder: '笔记标题', 'data-focus-key': 'lib-detail-title' })
       const tagsInput = h('input', { class: 'wd-input', value: st.tags, placeholder: '标签（用逗号分隔，可留空）', 'data-focus-key': 'lib-detail-tags' })
-      const contentArea = h('textarea', { class: 'wd-textarea wd-lib-detail-text', placeholder: 'Markdown 笔记内容…', 'data-focus-key': 'lib-detail-content' })
-      contentArea.value = st.content
+      const contentArea = richAvail ? null : h('textarea', { class: 'wd-textarea wd-lib-detail-text', placeholder: 'Markdown 笔记内容…', 'data-focus-key': 'lib-detail-content' })
+      if (contentArea) contentArea.value = st.content
       const sourceHint = h('div', { class: 'wd-form-hint' })
       sourceHint.textContent = noteSourceHint(note)
       const warn = h('div', { class: 'wd-err-text' })
@@ -375,17 +387,25 @@
       const markDirty = () => {
         st.title = titleInput.value
         st.tags = tagsInput.value
-        st.content = contentArea.value
+        if (contentArea) st.content = contentArea.value
         if (!st.dirty || st.error) { st.dirty = true; st.error = ''; paintState() }
       }
       titleInput.addEventListener('input', markDirty)
       tagsInput.addEventListener('input', markDirty)
-      contentArea.addEventListener('input', markDirty)
+      if (contentArea) contentArea.addEventListener('input', markDirty)
 
       const saveNow = async () => {
+        if (st._richEditor) {
+          st.doc = st._richEditor.getDoc()
+          st.content = richDocToMarkdown(st.doc)
+        }
         const ok = await saveLibDetailNote()
         if (!ok) { paintState(); return }
-        if (libDetailState) { libDetailState.mode = 'read'; libDetailState.dirty = false }
+        if (libDetailState) {
+          libDetailState.mode = 'read'
+          libDetailState.dirty = false
+          libDetailState._richEditor = null
+        }
         refreshRegion('lib')
       }
       const onKey = e => {
@@ -403,7 +423,7 @@
       }
       titleInput.addEventListener('keydown', onKey)
       tagsInput.addEventListener('keydown', onKey)
-      contentArea.addEventListener('keydown', onKey)
+      if (contentArea) contentArea.addEventListener('keydown', onKey)
 
       const saveBtn = h('button', { class: 'wd-btn wd-btn-primary' }, st.isNew ? '创建笔记' : '保存')
       saveBtn.addEventListener('click', saveNow)
@@ -422,6 +442,43 @@
         saveBtn,
       ]
 
+      const editorMount = richAvail ? h('div', { class: 'wd-rich-editor wd-lib-detail-editor' }) : null
+      const richTools = richAvail ? buildRichNoteToolbar(st, {}) : null
+      const richBox = richAvail ? h('div', { class: 'wd-rich-box' }, richTools.el, editorMount) : null
+      if (richTools) richTools.paint()
+
+      // DOM 插入后再挂载 ProseMirror；refreshRegion('lib') 会整体重建详情区。
+      if (richAvail) {
+        setTimeout(() => {
+          if (!rootEl || !rootEl.contains(editorMount) || libDetailState !== st || st.mode !== 'edit') return
+          if (st._richEditor) { releaseRichEditorHandle(st._richEditor); st._richEditor = null }
+          const handle = mountRichEditor(editorMount, {
+            doc: st.doc,
+            onChange: nextDoc => {
+              st.doc = nextDoc
+              st.content = richDocToMarkdown(nextDoc)
+              markDirty()
+              if (richTools) richTools.paint()
+            },
+            onSelectionChange: () => { if (richTools) richTools.paint() },
+            onSave: () => { saveNow() },
+            onEscape: () => { cancelNoteEdit() },
+          })
+          if (handle) {
+            st._richEditor = handle
+            if (richTools) richTools.paint()
+            if (st.title.trim()) handle.focus()
+          } else {
+            // 极端情况（打包缺失 / 挂载失败）：退回纯文本编辑，保证笔记仍可修改。
+            const ta = h('textarea', { class: 'wd-textarea wd-lib-detail-text', placeholder: 'Markdown 笔记内容…', 'data-focus-key': 'lib-detail-content' })
+            ta.value = st.content
+            ta.addEventListener('input', () => { st.content = ta.value; st.doc = markdownToRichDoc(ta.value); markDirty() })
+            ta.addEventListener('keydown', onKey)
+            editorMount.appendChild(ta)
+          }
+        }, 0)
+      }
+
       return h('div', { class: 'wd-lib-detail', 'data-detail-kind': 'note', 'data-mode': 'edit' },
         h('div', { class: 'wd-lib-detail-head' },
           h('button', { class: 'wd-btn wd-btn-sm wd-lib-detail-back', onClick: () => closeLibDetail() }, ic('right', 12), backLabel),
@@ -432,8 +489,8 @@
           isImageNote(note) ? h('div', { class: 'wd-form-row' }, h('label', null, '图片'), buildNoteImage(note, 'wd-note-image-edit')) : null,
           h('div', { class: 'wd-form-row' }, h('label', null, '标题'), titleInput),
           h('div', { class: 'wd-form-row' }, h('label', null, '标签'), tagsInput),
-          h('div', { class: 'wd-form-row wd-lib-detail-grow' }, h('label', null, isImageNote(note) ? '说明（Markdown，可留空）' : noteLooksHtml(st.content) ? '内容（Zotero HTML 原文）' : '内容（Markdown）'), contentArea),
-          noteLooksHtml(st.content) ? h('div', { class: 'wd-form-hint' }, '这条笔记存的是 Zotero 的 HTML 原文（旧版导入）；保存后回到阅读视图会按排版显示。重新从 Zotero 导入一次，正文会规范成轻 Markdown。') : null,
+          h('div', { class: 'wd-form-row wd-lib-detail-grow' }, h('label', null, isImageNote(note) ? '说明（Markdown，可留空）' : '正文'), richAvail ? richBox : contentArea),
+          !richAvail && noteLooksHtml(st.content) ? h('div', { class: 'wd-form-hint' }, '这条笔记存的是 Zotero 的 HTML 原文（旧版导入）；保存后回到阅读视图会按排版显示。重新从 Zotero 导入一次，正文会规范成轻 Markdown。') : null,
           warn, sourceHint,
         ),
         h('div', { class: 'wd-lib-detail-foot' }, footer),

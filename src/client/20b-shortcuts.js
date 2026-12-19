@@ -8,6 +8,7 @@
       const t = e.target
       if (t && t !== document && t !== window && rootEl.contains(t)) return true
       const ae = document.activeElement
+      if (ae && rootEl.contains(ae)) return true
       if (ae && ae !== document.body && ae !== document.documentElement) return false
       return rootEl.getClientRects().length > 0
     }
@@ -37,8 +38,7 @@
       if (mod && !e.altKey && key === 's') {
         e.preventDefault()
         if (e.shiftKey) { await createManualVersion(); return }
-        const ok = await flushSave()
-        toast(ok ? '已保存' : '保存失败', ok ? '' : 'err')
+        await manualSaveNow()
         return
       }
       if (mod && !e.altKey && !e.shiftKey && key === 'e') {
@@ -46,23 +46,10 @@
         exportProject('md')
         return
       }
-      if (mod && !e.altKey && !e.shiftKey && key === 'j') {
-        e.preventDefault()
-        if (!S.ui.selectedChapterId) { toast('先在大纲选择一个章节', 'warn'); return }
-        startGenerate(S.ui.selectedChapterId, { mode: 'draft', instruction: S.transient.aiInstruction || '' })
-        return
-      }
       // ⌘B / ⇧⌘B：展开 / 收起大纲栏、材料栏
       if (mod && !e.altKey && key === 'b') {
         e.preventDefault()
         togglePane(e.shiftKey ? 'right' : 'left')
-        return
-      }
-      // ⌘⇧P / ⌘⇧R：润色 / 修订选中的文字（没有修改要求时，修订会就地弹出输入框）
-      if (mod && !e.altKey && e.shiftKey && (key === 'p' || key === 'r')) {
-        e.preventDefault()
-        if (S.ui.mode !== 'write') { toast('请先切到写作模式', 'warn'); return }
-        reviseSelection(key === 'p' ? 'polish' : 'revise')
         return
       }
       // ⌘1–⌘4：四段流程（① 资料库 / ② 整理 / ③ 整合 / ④ 正文，设计稿 §3）。宿主如果占用了这几个键（例如切换会话），这里收不到事件。
@@ -89,15 +76,22 @@
       }
     }
 
+    function onCaptionSaveRequest() {
+      if (!S.transient.ready || !S.data.project) return
+      try { if (typeof manualSaveNow === 'function') manualSaveNow() } catch { /* ignore */ }
+    }
+
     function bindShortcuts() {
       if (shortcutsBound) return
       document.addEventListener('keydown', handleShortcut)
+      document.addEventListener('wd-save-request', onCaptionSaveRequest)
       shortcutsBound = true
     }
 
     function unbindShortcuts() {
       if (!shortcutsBound) return
       document.removeEventListener('keydown', handleShortcut)
+      document.removeEventListener('wd-save-request', onCaptionSaveRequest)
       shortcutsBound = false
     }
 
@@ -106,19 +100,17 @@
       ['⌘S', '立即保存'],
       ['⇧⌘S', '保存历史版本'],
       ['⌘E', '导出 Markdown'],
-      ['⌘J', '为本章生成初稿'],
-      ['⌘1 – ⌘4', '① 资料库 / ② 整理 / ③ 整合 / ④ 正文'],
+      ['⌘1 – ⌘4', '① 笔记 / ② 大纲 / ③ 章节 / ④ 全文'],
       ['⇧⌘K', '在光标处插入 [[ 并选择文献'],
       ['⌘B / ⇧⌘B', '展开 / 收起大纲栏、材料栏'],
       ['⌘\\', '专注模式'],
       ['⌥↑ / ⌥↓', '上一章 / 下一章'],
-      ['⇧⌘P / ⇧⌘R', '润色 / 修订选中的正文'],
-      ['大纲行 Enter', '进入正文（⇧Enter 新建同级）'],
+      ['大纲行 Enter', '大纲页：去 ③ 章节；章节页：进入编辑（⇧Enter 新建同级）'],
+      ['大纲行 双击标题 / F2', '就地重命名章节（Enter 保存 · Esc 取消）'],
       ['大纲行 ⌥↑ / ⌥↓', '章节上移 / 下移'],
       ['大纲行 ↑ / ↓', '切换章节'],
       ['大纲行 Space / ⌘⌫', '折叠 / 删除章节'],
-      ['正文 [[', '搜索并插入文献引用'],
-      ['段落槽标记', '点击：设为新卡 / 并入已有卡 / 解除对应'],
+      ['全文 [[', '搜索并插入文献引用'],
       ['速读抽屉', 'Esc 关闭；↑ ↓ ← → 翻上一条 / 下一条'],
     ]
 

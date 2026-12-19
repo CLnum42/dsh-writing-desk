@@ -1,10 +1,11 @@
-import { normalizeOutline, findChapter, countWords, totalWords, totalTarget, parseMarkdownHeadings, draftFingerprint, scopeFileIds, scopeNoteIds } from '../outline.js'
+import { normalizeOutline, normalizeComments, findChapter, countWords, totalWords, totalTarget, parseMarkdownHeadings, draftFingerprint, scopeFileIds, scopeNoteIds } from '../outline.js'
 import { HttpError } from '../http.js'
 import { openSse } from '../sse.js'
 import { str } from '../util.js'
 import { streamText } from '../llm.js'
 import { buildChapterPrompt, buildRevisePrompt, buildOutlinePrompt, parseOutlineSuggestion, buildInsightPrompt, parseInsightSuggestion } from '../prompts.js'
 import { collectIssues } from '../citations.js'
+import { normalizeRichDoc, richDocToMarkdown, richDocFingerprint, markdownToRichDoc } from '../shared/rich-text.js'
 
 export function createOutlineHandlers(shared) {
   const { ctx, store, mustProject } = shared
@@ -67,6 +68,74 @@ export function createOutlineHandlers(shared) {
         project.outlineRevision = (typeof project.outlineRevision === 'number' ? project.outlineRevision : 0) + 1
         store.saveProject(project)
         return { chapterId: cid, hash: draftFingerprint(text), wordCount: countWords(text), revision: project.outlineRevision }
+      })
+    },
+
+    /** 读取一章的结构化富文本文档；还没有 JSON 的旧章节按当前 Markdown 惰性转换（不落盘，首次编辑保存才写 JSON）。 */
+    async getChapterDoc(id, cid) {
+      const project = mustProject(id)
+      const chapters = store.getOutline(id)
+      const found = findChapter(chapters, cid)
+      if (!found) throw new HttpError(404, '章节不存在')
+      const current = String(found.node.draft || '')
+      const stored = store.readChapterDoc(id, cid)
+      const doc = stored ? normalizeRichDoc(stored) : markdownToRichDoc(current)
+      return {
+        chapterId: cid,
+        doc,
+        hasDoc: !!stored,
+        hash: draftFingerprint(stored ? richDocToMarkdown(doc) : current),
+        baseHash: draftFingerprint(current),
+        wordCount: countWords(stored ? richDocToMarkdown(doc) : current),
+        revision: typeof project.outlineRevision === 'number' ? project.outlineRevision : 0,
+      }
+    },
+
+    /** 只保存一章的结构化富文本：同时写 chapters/<cid>.json 和派生的 Markdown 缓存。 */
+    async putChapterDoc(id, cid, body) {
+      return store.withProject(id, async () => {
+        const project = mustProject(id)
+        const chapters = store.getOutline(id)
+        const found = findChapter(chapters, cid)
+        if (!found) throw new HttpError(404, '章节不存在')
+        const current = String(found.node.draft || '')
+        if (typeof body.baseHash === 'string' && body.baseHash !== draftFingerprint(current)) {
+          const err = new HttpError(409, '这一章的正文已在别处被修改（另一个窗口、恢复版本或导入操作），请刷新项目后再编辑')
+          err.code = 'CHAPTER_CONFLICT'
+          err.currentRevision = typeof project.outlineRevision === 'number' ? project.outlineRevision : 0
+          throw err
+        }
+        const doc = normalizeRichDoc(body.doc)
+        const text = richDocToMarkdown(doc)
+        found.node.doc = doc
+        found.node.draft = text
+        store.saveOutline(id, chapters)
+        project.outlineRevision = (typeof project.outlineRevision === 'number' ? project.outlineRevision : 0) + 1
+        store.saveProject(project)
+        return {
+          chapterId: cid,
+          hash: draftFingerprint(text),
+          docHash: richDocFingerprint(doc),
+          wordCount: countWords(text),
+          revision: project.outlineRevision,
+        }
+      })
+    },
+
+    /** 只保存一章注释：小请求体，不随正文大小膨胀；注释正文改动不会重写草稿文件。 */
+    async putChapterComments(id, cid, body) {
+      return store.withProject(id, async () => {
+        const project = mustProject(id)
+        const chapters = store.getOutline(id)
+        const found = findChapter(chapters, cid)
+        if (!found) throw new HttpError(404, '章节不存在')
+        const comments = normalizeComments(Array.isArray(body.comments) ? body.comments : [])
+        if (comments.length) found.node.comments = comments
+        else delete found.node.comments
+        store.saveOutline(id, chapters)
+        project.outlineRevision = (typeof project.outlineRevision === 'number' ? project.outlineRevision : 0) + 1
+        store.saveProject(project)
+        return { chapterId: cid, comments, revision: project.outlineRevision }
       })
     },
 

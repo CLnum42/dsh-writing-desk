@@ -32,7 +32,7 @@
         rightOpen: true,
         focusMode: false,
         historyOpen: false,
-        matOpen: { note: true, file: true, ref: true, para: true },
+        matTab: 'notes',           // 写作页右栏「本节参考」页签：notes（笔记，默认）| refs（文献）| comments（注释）
         nextStepDismissed: false,
         selectedChapterId: null,
         collapsed: {},            // 大纲折叠状态：chapterId -> true
@@ -46,7 +46,7 @@
         noteView: 'list',         // 资料库·笔记呈现：list（清单）| board（整理：左大纲 / 中本章资料板 / 右全部笔记）
         boardHideUsed: false,     // 整理视图右栏：隐藏已经挂到章节的笔记（只看未归类）
         orgPicked: false,         // 整理页是否已在左栏显式点选过章节（§17.6.6：没点过就不预设投放目标；选中项与写作页共用 selectedChapterId）
-        planReviewDismissed: {},  // 规划态「计划顺序请确认」提示：已关掉的章节 id -> true
+        orgTab: 'plan',           // 大纲页中栏视图：plan（内容规划，自由书写、仅参考）| notes（参考笔记，笔记整理）
         noteCollapsed: {},        // 资料库·笔记：分组折叠状态
         fileSort: 'name',         // 资料库·资料：name | size | updated
         refSort: 'year',          // 资料库·引用：year | yearAsc | title
@@ -58,8 +58,8 @@
         outlineWidth: 260,        // 大纲栏宽度（px，可拖动分隔条调整，按项目记住）
         refsShowAll: false,       // 材料区「可引文献」是否已展开全部（默认只列前 10 条）
         bodyFont: 'sans',         // 正文字体偏好：'sans'（黑体，默认）| 'serif'（宋体）
-        planBarOpen: true,        // 纸面「本节计划」计划条是否展开（正文永远在场，计划是它上方的一条）；按项目记住
-        bodyPane: true,            // 正文视图右栏「全书检查」是否展开（按项目记住）
+        bodyPane: true,            // 正文视图右栏是否展开（按项目记住）
+        bodyRightTab: 'checks',    // 正文视图右栏页签：checks（全书检查，默认）| refs（文献）| comments（全书注释）
       },
       transient: {
         ready: false,
@@ -68,6 +68,8 @@
         loadingProject: false,
         matPreview: null,         // { kind: 'note' | 'file' | 'ref', id }
         matQuery: '',             // 材料区搜索框内容（搜索即添加：筛选 + 从资料库直接关联）
+        citePinnedKeys: [],        // 刚点击正文引用跳转时临时置顶的文献键列表（章节限定范围之外也能看到）
+        dragMaterial: null,        // 正在从右栏拖动的材料：{ kind, id }（供编辑器拖放指示与落点处理）
         peek: null,               // 写作模式速读抽屉：{ kind: 'note', id, list: [noteId] }（只读查阅，不改稿）
         caret: null,              // { chapterId, start, end } 上次记录的光标位置
         picker: null,             // 输入 [[ 时的引用选择器状态
@@ -82,6 +84,7 @@
         previewH: 0.38,           // 预览底部面板高度（占编辑区比例，0.2–0.6）
         previewMin: false,        // 预览是否折叠成一行状态条
         sel: null,                // 正文选区
+        activeCommentId: null,    // 当前高亮/正在编辑的注释 id
         run: null,                // 全文生成进度
         abort: null,              // 当前 AI 请求的 AbortController
         saveState: 'saved',
@@ -91,6 +94,7 @@
         _importingNotes: false,
         _syncingRefs: false,
         versionPicks: [],
+        briefOpen: {},            // ③ 整合页「本节简报」折叠状态：chapterId -> true/false（未设置时：无正文默认展开）
       },
       cache: {
         fileText: {},             // fileId -> 提取出的文本（懒加载）

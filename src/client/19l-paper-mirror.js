@@ -7,7 +7,7 @@
      * 镜像层是纯装饰：不接收点击、不参与保存。textarea 的背景在任何状态下都保持透明
      * （第 16 章的 hover / focus 不透明背景会把胶囊层盖住——那正是最需要看见引用位置的时候）。
      */
-    const CITE_RE = /\[\[cite:[^\[\]\n]*\]\]/g
+    const CITE_RE = /\[\[cite:[^\[\]\n]*\]\]|\[\^\d{1,4}\]/g
 
     function appendWithCites(parent, text) {
       CITE_RE.lastIndex = 0
@@ -15,7 +15,7 @@
       let m
       while ((m = CITE_RE.exec(text))) {
         if (m.index > last) parent.appendChild(document.createTextNode(text.slice(last, m.index)))
-        parent.appendChild(h('span', { class: 'wd-bd-cite' }, m[0]))
+        parent.appendChild(h('span', { class: m[0].startsWith('[[cite:') ? 'wd-bd-cite' : 'wd-bd-comment' }, m[0]))
         last = m.index + m[0].length
       }
       if (last < text.length) parent.appendChild(document.createTextNode(text.slice(last)))
@@ -25,10 +25,19 @@
      * 按块重建镜像层：块之间的空白原样作为文本节点，块本身包一层 .wd-bd-para（inline，不改变排版），
      * 块内把 [[cite:KEY]] 换成胶囊。文本内容与 textarea 的 value 逐字一致，折行才能对齐。
      */
+    /** 超大章节（>20 万字符）不再按段/引用拆出成千上万个 span，退化成单文本节点：
+        镜像层只做视觉对齐，纯文本节点同样能对齐折行和高度，但构建与布局成本低一个数量级。 */
+    const MIRROR_PLAIN_THRESHOLD = 200000
+
     function buildPaperMirror(mirror, text) {
       if (!mirror) return
       mirror.textContent = ''
       const src = String(text == null ? '' : text)
+      if (src.length >= MIRROR_PLAIN_THRESHOLD) {
+        mirror.appendChild(document.createTextNode(src))
+        mirror.appendChild(document.createTextNode('\u200b'))
+        return
+      }
       const blocks = parseDraftBlocks(src)
       let cursor = 0
       for (let i = 0; i < blocks.length; i++) {
@@ -71,7 +80,14 @@
       const key = chapterId || '__current__'
       const prev = mirrorTimers.get(key)
       if (prev) clearTimeout(prev)
-      mirrorTimers.set(key, setTimeout(() => { mirrorTimers.delete(key); refreshPaperMirror(chapterId) }, 120))
+      // 大章节输入后给更长的停顿再重建装饰层，避免长文连续输入时反复整层重排
+      let delay = 120
+      try {
+        const id = chapterId || S.ui.selectedChapterId
+        const ta = id ? rootEl && rootEl.querySelector(`.wd-draft[data-chapter-id="${id}"]`) : null
+        if (ta && ta.value && ta.value.length > 120000) delay = 350
+      } catch { /* 用默认值 */ }
+      mirrorTimers.set(key, setTimeout(() => { mirrorTimers.delete(key); refreshPaperMirror(chapterId) }, delay))
     }
 
     /** 从计划条目 / 大纲跳到正文某一块时高亮 1.5s，并把这一块滚进可视区。 */

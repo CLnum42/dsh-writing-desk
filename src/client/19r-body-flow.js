@@ -13,6 +13,7 @@
     const bodyHeights = new Map()          // 节点 id -> 上次测到的编辑面高度（卸载后占位用）
     let bodyObserver = null                // IntersectionObserver（没有就退化为全部挂载）
     let bodyChecksTimer = null
+    let bodyCacheKey = null                // 当前缓存所属项目；换项目时清空挂载 / 高度缓存
 
     function bodyMode() { return S.ui.mode === 'body' }
 
@@ -33,7 +34,6 @@
       const active = bodyActiveId()
       const rows = flat.map(x => {
         const num = nums.get(x.node.id)
-        const words = countWords(x.node.draft)
         return h('button', {
           class: 'wd-node-row wd-body-nav-row' + (active === x.node.id ? ' active' : ''),
           type: 'button',
@@ -44,18 +44,14 @@
         },
           h('span', { class: 'wd-node-num' }, num ? num.number : ''),
           h('span', { class: 'wd-body-nav-t' }, nodeTitle(x.node, x.depth)),
-          h('span', { class: 'grow' }),
-          h('span', { class: 'wd-body-nav-w' }, words ? `${words} 字` : ''),
-          statusDot(x.node, 'wd-node-dot'),
         )
       })
       return h('div', { class: 'wd-outline wd-body-nav', style: { width: paneWidthPx('left') + 'px' } },
         h('div', { class: 'wd-pane-head' },
-          h('span', { class: 'wd-pane-title' }, '大纲'),
-          h('span', { class: 'wd-faint' }, '只读导航'),
+          h('span', { class: 'wd-pane-title' }, '章节大纲'),
         ),
         h('div', { class: 'wd-body-nav-body wd-scroll', 'data-scroll-key': 'body-nav' },
-          rows.length ? rows : h('div', { class: 'wd-empty' }, '还没有章节：先到「整理」里搭出章节，正文会按大纲顺序连起来。'),
+          rows.length ? rows : h('div', { class: 'wd-empty' }, '还没有章节：先到「大纲」里搭出章节，正文会按大纲顺序连起来。'),
         ),
       )
     }
@@ -63,12 +59,10 @@
     /* —— 中栏：连续纸面 —— */
 
     function renderBodyHeading(node, depth, num) {
-      const words = countWords(node.draft)
       const tag = 'h' + Math.min(3, (depth || 0) + 1)
       return h(tag, { class: 'wd-body-h', dataset: { chapterId: node.id } },
         h('span', { class: 'wd-body-num' }, num ? num.number : ''),
         h('span', { class: 'wd-body-title' }, nodeTitle(node, depth)),
-        h('span', { class: 'wd-body-hmeta' }, statusDot(node), h('span', { class: 'wd-body-words' }, `${words} 字`)),
       )
     }
 
@@ -103,13 +97,25 @@
     }
 
     function renderBodySurface(node) {
+      // P3：全文里的每一节挂独立的 ProseMirror 编辑器（外层 section 稳定，视口懒挂载 / 卸载照旧）
+      if (typeof richChapterFallbackReason === 'function' && !richChapterFallbackReason(node)) {
+        const savedHeight = bodyHeights.get(node.id)
+        const host = h('div', {
+          class: 'wd-rich-body-host', dataset: { chapterId: node.id },
+          style: savedHeight ? { minHeight: savedHeight + 'px' } : {},
+        })
+        if (typeof scheduleRichBodyMount === 'function') scheduleRichBodyMount(node, host)
+        return h('div', { class: 'wd-draft-wrap wd-body-write wd-body-write-rich' }, host)
+      }
       const mirror = h('div', { class: 'wd-paper-mirror', 'aria-hidden': 'true' })
+      const savedHeight = bodyHeights.get(node.id)
       const ta = h('textarea', {
         class: 'wd-draft wd-body-draft', spellcheck: 'false',
         placeholder: '在这里写这一节的正文（Markdown）…输入 [[ 可插入文献引用',
         'aria-label': `${nodeTitle(node, 0)} 正文`,
         'data-focus-key': 'draft:' + node.id,
         dataset: { chapterId: node.id },
+        style: savedHeight ? { height: savedHeight + 'px' } : {},
       })
       mirror.dataset.chapterId = node.id
       ta.value = String(node.draft || '')
@@ -144,6 +150,7 @@
       ta.addEventListener('keyup', onSel)
       ta.addEventListener('mouseup', onSel)
       ta.addEventListener('click', onSel)
+      attachCommentMarkerClick(ta, node)
       ta.addEventListener('focus', () => { bodyActivate(node.id); track() })
       ta.addEventListener('keydown', e => { if (citePickerKey(e, ta)) return })
       ta.addEventListener('blur', () => { blurCitePicker() })
@@ -153,83 +160,179 @@
       return wrap
     }
 
+    function bodyCommitSummary(flat) {
+      const list = flat || bodyFlat()
+      const commit = latestCommitVersion()
+      // 统一草稿覆盖大纲里的每个节点：父节点也可以有自己的正文，提交快照同样包含它
+      const dirty = list.filter(x => chapterStatus(x.node).key === 'dirty').length
+      const written = list.some(x => String(x.node.draft || '').trim())
+      const hasChanges = commitHasChanges(list)
+      if (!commit) {
+        return {
+          key: written ? 'dirty' : 'empty',
+          text: written ? '尚未建立提交基线' : '还没有正文',
+          title: written ? '还没有提交过版本：点击「提交版本」建立整书基线' : '还没有提交过版本',
+          canCommit: true,
+        }
+      }
+      return {
+        key: hasChanges ? 'dirty' : 'committed',
+        text: dirty ? `${dirty} 节有未提交修改` : (hasChanges ? '有未提交修改' : '已与最新提交一致'),
+        title: `最近提交：${commit.label} · ${fmtTime(commit.createdAt)}`,
+        canCommit: hasChanges,
+      }
+    }
+
     function renderBodyCenter() {
       const flat = bodyFlat()
+      const cacheKey = S.data.project && S.data.project.id ? String(S.data.project.id) : ''
+      if (cacheKey !== bodyCacheKey) {
+        bodyCacheKey = cacheKey
+        bodyMounted.clear()
+        bodyHeights.clear()
+      }
       const scroller = h('div', { class: 'wd-body-scroll wd-scroll', 'data-scroll-key': 'body' },
         h('div', { class: 'wd-body-paper' },
           renderDocTitleBlock(),
           flat.length
             ? flat.map(x => renderBodySection(x.node.id))
-            : h('div', { class: 'wd-empty' }, '还没有章节：先到「整理」里搭出章节，正文会按大纲顺序连起来。'),
+            : h('div', { class: 'wd-empty' }, '还没有章节：先到「大纲」里搭出章节，正文会按大纲顺序连起来。'),
         ),
       )
       setTimeout(() => bodyObserve(scroller), 0)
-      return [renderRunBar(), h('div', { class: 'wd-body-main' }, scroller, renderPreview())]
+      const totalW = flat.reduce((sum, x) => sum + chapterWords(x.node), 0)
+      const commitInfo = bodyCommitSummary(flat)
+      const totalBar = h('div', { class: 'wd-body-totalbar' },
+        h('span', { class: 'wd-body-total-lbl' }, '全文'),
+        h('span', { class: 'wd-body-total', title: '全书正文总字数' }, `${totalW} 字`),
+        h('span', { class: 'grow' }),
+        h('span', { class: 'wd-commit-state wd-commit-state-' + commitInfo.key, title: commitInfo.title, style: { display: commitInfo.key === 'committed' ? 'none' : '' } }, commitInfo.text),
+        h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary wd-commit-btn', disabled: !commitInfo.canCommit, title: commitButtonTitle(commitInfo.canCommit), onClick: () => openCommitDialog() }, ic('check', 13), h('span', { class: 'wd-commit-btn-label' }, commitButtonLabel(commitInfo.canCommit))),
+      )
+      // 全文视图只有一个统一工具条，固定在顶部；对当前获得焦点的某一节生效
+      const editBar = (typeof richEditorAvailable === 'function' && richEditorAvailable() && typeof buildUnifiedBodyRichToolbar === 'function')
+        ? h('div', { class: 'wd-body-editbar' }, buildUnifiedBodyRichToolbar())
+        : null
+      return [renderRunBar(), totalBar, ...(editBar ? [editBar] : []), h('div', { class: 'wd-body-main' }, scroller, renderPreview())]
     }
 
     /* —— 右栏：全书检查 —— */
 
-    /** 右栏内容（分区重绘只换内容，外层宿主保持不动）。 */
+    /** 正文右栏页签：检查（默认）/ 注释；badge 只显示真正需要处理的数量，0 不占视觉。 */
+    function renderBodyRightTabs() {
+      const tab = S.ui.bodyRightTab === 'comments' ? 'comments' : S.ui.bodyRightTab === 'refs' ? 'refs' : 'checks'
+      const cN = bookCommentsCount()
+      const iN = clientIssues().total
+      const btn = (key, label, n, icon) => h('button', {
+        class: 'wd-mat-tab' + (tab === key ? ' on' : ''),
+        type: 'button', role: 'tab', 'aria-selected': String(tab === key),
+        onClick: () => {
+          if (tab === key) return
+          S.ui.bodyRightTab = key
+          saveUiPrefs()
+          if (rootEl && rootEl.querySelector('[data-region="body-checks"]')) refreshRegion('body-checks')
+          else render()
+        },
+      }, icon ? ic(icon, 12) : null, h('span', null, label), n > 0 ? h('span', { class: 'wd-mat-tab-n' + (key === 'checks' ? ' is-warn' : '') }, String(n)) : null)
+      return h('div', { class: 'wd-mat-tabs wd-body-tabs', role: 'tablist', 'aria-label': '右栏：检查 / 文献 / 注释' },
+        btn('checks', '检查', iN, 'check'),
+        btn('refs', '文献', 0, 'book'),
+        btn('comments', '注释', cN, 'comment'),
+      )
+    }
+
+    /** 右栏内容：稳定头部 + 页签 + 当前页签正文；切换页签不再改变标题和按钮位置。 */
     function renderBodyChecksInner() {
       const flat = bodyFlat()
       const nums = bodyNums()
-      const total = flat.reduce((s, x) => s + countWords(x.node.draft), 0)
+      const total = flat.reduce((s, x) => s + chapterWords(x.node), 0)
       const target = flat.reduce((s, x) => s + (Number(x.node.targetWords) || 0), 0)
       const iss = clientIssues()
       const leaves = flat.filter(x => !(x.node.children && x.node.children.length))
       const blank = leaves.filter(x => !String(x.node.draft || '').trim()).length
-      const rows = flat.map(x => {
-        const st = chapterStatus(x.node)
-        const words = countWords(x.node.draft)
-        return h('button', {
-          class: 'wd-body-stat-row', type: 'button',
-          dataset: { chapterId: x.node.id },
-          style: { paddingLeft: (8 + x.depth * 12) + 'px' },
-          title: `跳到「${nodeTitle(x.node, x.depth)}」`,
-          onClick: () => bodyJumpTo(x.node.id),
-        },
-          h('span', { class: 'wd-node-num' }, nums.get(x.node.id)?.number || ''),
-          h('span', { class: 'wd-body-nav-t' }, nodeTitle(x.node, x.depth)),
-          h('span', { class: 'grow' }),
-          h('span', { class: 'wd-body-stat-w' }, words ? `${words} 字` : '—'),
-          statusDot(x.node),
-          h('span', { class: 'wd-faint wd-body-stat-s' }, st.label),
-        )
-      })
-      return [
-        h('div', { class: 'wd-pane-head' },
-          h('span', { class: 'wd-pane-title' }, '全书检查'),
-          h('span', { class: 'wd-faint' }, `${flat.length} 节`),
-        ),
-        h('div', { class: 'wd-pane-body wd-scroll', 'data-scroll-key': 'body-checks' },
-          h('div', { class: 'wd-body-card' },
-            h('div', { class: 'wd-body-card-h' }, ic(iss.total ? 'warn' : 'check', 13), iss.total ? `引用有 ${iss.total} 处要处理` : '引用都对得上'),
-            iss.total
-              ? h('div', { class: 'wd-body-issues' }, iss.details.slice(0, 6).map(d => h('div', { class: 'wd-body-issue' }, d)),
-                  iss.details.length > 6 ? h('div', { class: 'wd-faint' }, `…还有 ${iss.details.length - 6} 条`) : null,
-                  h('button', { class: 'wd-btn sm', onClick: () => checkIssuesDialog() }, '查看全部'))
-              : h('div', { class: 'wd-faint' }, '正文里的 [[cite:…]] 都在文献池里，也都分配给了所在章节。'),
-          ),
-          h('div', { class: 'wd-body-card' },
-            h('div', { class: 'wd-body-card-h' }, ic('rows', 13), `字数 ${total}${target ? ' / ' + target : ''}`),
-            target
-              ? h('div', { class: 'wd-draft-progress', style: { width: '100%' } }, h('i', { style: { width: Math.min(100, Math.round(total / target * 100)) + '%' } }))
-              : null,
-            h('div', { class: 'wd-faint' }, blank ? `还有 ${blank} 节是空的` : (leaves.length ? '每一节都有正文了' : '还没有章节')),
-          ),
-          h('div', { class: 'wd-body-card' },
-            h('div', { class: 'wd-body-card-h' }, ic('board', 13), '各节状态'),
-            h('div', { class: 'wd-body-stats' }, rows.length ? rows : h('div', { class: 'wd-faint' }, '还没有章节')),
-          ),
-          h('div', { class: 'wd-body-card' },
+      const tab = S.ui.bodyRightTab === 'comments' ? 'comments' : S.ui.bodyRightTab === 'refs' ? 'refs' : 'checks'
+      const activeId = bodyActiveId() || (flat.length ? flat[0].node.id : null)
+      const header = h('div', { class: 'wd-mat-head wd-side-head' },
+        h('span', { class: 'wd-pane-title' }, '全书概览'),
+        h('span', { class: 'wd-side-context' }, `${flat.length} 节 · ${total} 字`),
+        h('span', { class: 'grow' }),
+        h('button', { class: 'wd-iconbtn', type: 'button', title: '收起检查面板', onClick: () => togglePane('right') }, ic('close', 13)),
+      )
+      const tabs = renderBodyRightTabs()
+      let content
+      if (tab === 'refs') {
+        const pool = Array.isArray(S.data.refs) ? S.data.refs : []
+        const citedSet = new Set()
+        for (const x of flat) for (const k of citedKeysOf(x.node)) citedSet.add(k)
+        content = pool.length
+          ? h('div', { class: 'wd-side-reflist' }, buildRefSidebarSections(pool, citedSet, () => ({ readOnly: true })))
+          : h('div', { class: 'wd-mat-empty' }, '项目文献池还是空的。可在「笔记」视图的「引用」里同步 Zotero 文献。')
+      } else if (tab === 'comments') {
+        const cN = bookCommentsCount()
+        content = [
+          h('div', { class: 'wd-side-actionrow' },
+            h('span', { class: 'wd-side-actionmeta' }, `全书 ${cN} 条注释`),
+            h('span', { class: 'grow' }),
             h('button', {
-              class: 'wd-btn primary',
-              title: '按大纲顺序给每一节生成初稿（只填空节，不覆盖已有正文）',
-              onClick: () => runFullDraft(),
-            }, ic('spark', 13), '✦ 全文初稿'),
-            h('div', { class: 'wd-faint' }, '逐节生成；已经有正文的节会跳过。'),
+              class: 'wd-linkbtn wd-mat-action', type: 'button',
+              title: '在当前节光标处插入注释标记（也可在正文选中文字后用浮条「注释」）',
+              disabled: !activeId,
+              onClick: () => { if (activeId) createCommentAtCurrentPosition(activeId) },
+            }, '+ 添加注释'),
           ),
-        ),
+          buildBookCommentsInner(),
+        ]
+      } else {
+        const rows = flat.map(x => {
+          const st = chapterStatus(x.node)
+          const words = chapterWords(x.node)
+          return h('button', {
+            class: 'wd-body-stat-row' + (x.node.id === activeId ? ' on' : ''), type: 'button',
+            dataset: { chapterId: x.node.id },
+            style: { paddingLeft: (7 + x.depth * 12) + 'px' },
+            title: `跳到「${nodeTitle(x.node, x.depth)}」`,
+            onClick: () => bodyJumpTo(x.node.id),
+          },
+            h('span', { class: 'wd-node-num' }, nums.get(x.node.id)?.number || ''),
+            h('span', { class: 'wd-body-nav-t' }, nodeTitle(x.node, x.depth)),
+            h('span', { class: 'grow' }),
+            h('span', { class: 'wd-body-stat-w' }, words ? `${words} 字` : '—'),
+            statusDot(x.node),
+            h('span', { class: 'wd-faint wd-body-stat-s' }, st.key === 'dirty' ? '改动' : st.label),
+          )
+        })
+        const issueBlock = iss.total
+          ? h('div', { class: 'wd-side-section wd-side-issues' },
+              h('div', { class: 'wd-side-section-h is-warn' },
+                ic('warn', 12),
+                h('span', null, `引用需处理`),
+                h('span', { class: 'wd-side-count' }, String(iss.total)),
+                h('span', { class: 'grow' }),
+                iss.details.length > 4 ? h('button', { class: 'wd-linkbtn', type: 'button', onClick: () => checkIssuesDialog() }, `查看全部 ${iss.details.length} 处`) : null,
+              ),
+              h('div', { class: 'wd-side-issues-list' }, iss.details.slice(0, 4).map(d => h('div', { class: 'wd-side-issue' }, d))),
+            )
+          : h('div', { class: 'wd-side-ok' }, ic('check', 12), h('span', null, '引用检查正常，没有需要处理的文献问题'))
+        content = [
+          h('div', { class: 'wd-side-summary' },
+            h('div', { class: 'wd-side-summary-top' },
+              h('span', { class: 'wd-side-stat' }, h('b', null, String(total)), target ? ' / ' + target + ' 字' : ' 字'),
+              h('span', { class: 'grow' }),
+              h('span', { class: 'wd-side-stat-muted' }, `${flat.length} 节${blank ? ' · ' + blank + ' 节空白' : ' · 都有正文'}`),
+            ),
+            target ? h('div', { class: 'wd-draft-progress wd-side-progress' }, h('i', { style: { width: Math.min(100, Math.round(total / target * 100)) + '%' } })) : null,
+          ),
+          issueBlock,
+          h('div', { class: 'wd-side-section wd-side-status' },
+            h('div', { class: 'wd-side-section-h' }, h('span', null, '各节状态'), h('span', { class: 'grow' }), h('span', { class: 'wd-side-hint' }, '点击跳转')),
+            h('div', { class: 'wd-side-list' }, rows.length ? rows : h('div', { class: 'wd-mat-empty' }, '还没有章节')),
+          ),
+        ]
+      }
+      return [
+        header,
+        tabs,
+        h('div', { class: 'wd-pane-body wd-scroll wd-side-body', 'data-scroll-key': tab === 'comments' ? 'body-comments' : tab === 'refs' ? 'body-refs' : 'body-checks' }, content),
       ]
     }
 
@@ -293,23 +396,60 @@
       }
       const ta = draftTextareaOf(id)
       if (ta) { try { ta.focus({ preventScroll: true }) } catch { /* ignore */ } }
+      else if (typeof focusRichBodyEditor === 'function') { try { focusRichBodyEditor(id) } catch { /* ignore */ } }
     }
 
-    /* —— 懒挂载 —— */
+    /* —— 懒挂载 ——
+     *
+     * 关键约束：外层 <section> 节点必须稳定，只替换内层 [data-region="body:<id>"] 的内容。
+     * 之前整节 replaceWith 会让 IntersectionObserver 仍持有旧节点，旧节点离场回调把刚挂上的
+     * 新节又卸载掉，形成「挂载 → 卸载 → 再挂载」的振荡：占位高度被写成 132px、滚动条跳动、
+     * 正文被截断。这里改用稳定的观察目标，并在改动高度时锚定当前可见节，避免滚动位置漂移。
+     */
+
+    /** 只刷新一节的内层内容；外层 section 与观察目标保持不变。 */
+    function bodyPaintSection(id) {
+      if (!rootEl) return
+      const sec = rootEl.querySelector(`.wd-body-sec[data-chapter-id="${id}"]`)
+      if (!sec) return
+      const host = sec.querySelector(`[data-region="body:${id}"]`)
+      if (!host) return
+      const mounted = bodyMounted.has(id)
+      sec.classList.toggle('is-mounted', mounted)
+      sec.classList.toggle('is-lazy', !mounted)
+      if (typeof destroyRichEditors === 'function') { try { destroyRichEditors(host) } catch { /* ignore */ } }
+      host.innerHTML = ''
+      appendChildren(host, [renderBodySectionInner(id)])
+    }
+
+    /** 改动某节前记录第一个可见节的屏幕位置，改完后补回 scrollTop，避免挂载 / 卸载导致画面跳动。 */
+    function bodyKeepScroll(change) {
+      const scroller = rootEl ? rootEl.querySelector('.wd-body-scroll') : null
+      if (!scroller || typeof scroller.getBoundingClientRect !== 'function') { change(); return }
+      const scRect = scroller.getBoundingClientRect()
+      let anchor = null
+      let topBefore = null
+      for (const sec of scroller.querySelectorAll('.wd-body-sec')) {
+        const r = sec.getBoundingClientRect()
+        if (r.bottom > scRect.top + 1) { anchor = sec; topBefore = r.top; break }
+      }
+      change()
+      if (anchor && anchor.parentElement && topBefore !== null) {
+        const delta = anchor.getBoundingClientRect().top - topBefore
+        if (Math.abs(delta) > 0.5) scroller.scrollTop += delta
+      }
+    }
 
     function bodyRemountSection(id) {
-      if (!rootEl) return
-      const old = rootEl.querySelector(`.wd-body-sec[data-chapter-id="${id}"]`)
-      if (!old || !old.parentElement) return
-      const fresh = renderBodySection(id)
-      old.replaceWith(fresh)
-      if (bodyObserver) { try { bodyObserver.observe(fresh) } catch { /* ignore */ } }
+      bodyPaintSection(id)
     }
 
     function bodyMount(id) {
       if (bodyMounted.has(id)) return
-      bodyMounted.add(id)
-      bodyRemountSection(id)
+      bodyKeepScroll(() => {
+        bodyMounted.add(id)
+        bodyPaintSection(id)
+      })
     }
 
     function bodyUnmount(id) {
@@ -318,16 +458,20 @@
       // 正在这一节里打字：宁可多留一会儿，也不要把光标所在的面拆掉
       if (sec && document.activeElement && sec.contains(document.activeElement)) return
       const write = sec ? sec.querySelector('.wd-body-write') : null
-      if (write && write.offsetHeight) bodyHeights.set(id, write.offsetHeight)
-      bodyMounted.delete(id)
-      bodyRemountSection(id)
+      const ta = sec ? sec.querySelector('.wd-body-draft') : null
+      const hgt = Math.max(write && write.offsetHeight ? write.offsetHeight : 0, ta && ta.offsetHeight ? ta.offsetHeight : 0)
+      if (hgt) bodyHeights.set(id, hgt)
+      bodyKeepScroll(() => {
+        bodyMounted.delete(id)
+        bodyPaintSection(id)
+      })
     }
 
     function bodyMountAll() {
       let changed = false
       for (const x of bodyFlat()) if (!bodyMounted.has(x.node.id)) { bodyMounted.add(x.node.id); changed = true }
       if (!changed || !rootEl) return
-      for (const x of bodyFlat()) bodyRemountSection(x.node.id)
+      for (const x of bodyFlat()) bodyPaintSection(x.node.id)
     }
 
     function bodyObserve(scroller) {
@@ -336,8 +480,13 @@
       if (bodyObserver) { try { bodyObserver.disconnect() } catch { /* ignore */ } bodyObserver = null }
       bodyObserver = new IntersectionObserver(entries => {
         for (const en of entries) {
-          const id = en.target && en.target.getAttribute ? en.target.getAttribute('data-chapter-id') : null
+          const target = en.target
+          const id = target && target.getAttribute ? target.getAttribute('data-chapter-id') : null
           if (!id) continue
+          // 忽略已经被移出文档 / 已被替换的旧节点回调，避免卸载刚挂好的新编辑面
+          if (typeof target.isConnected === 'boolean' && !target.isConnected) continue
+          const current = rootEl ? rootEl.querySelector(`.wd-body-sec[data-chapter-id="${id}"]`) : null
+          if (!current || current !== target) continue
           if (en.isIntersecting) bodyMount(id)
           else bodyUnmount(id)
         }
@@ -349,12 +498,12 @@
 
     /* —— 就地刷新（不重建编辑面，不打断输入） —— */
 
-    function refreshBodyMeta(chapterId) {
+    function refreshBodyMeta(chapterId, opts = {}) {
       if (!rootEl || !bodyMode()) return
       const id = chapterId || bodyActiveId()
       const hit = id ? findChapter(S.data.outline || [], id) : null
       if (hit) {
-        const words = countWords(hit.node.draft)
+        const words = chapterWords(hit.node)
         const sec = rootEl.querySelector(`.wd-body-sec[data-chapter-id="${id}"]`)
         if (sec) {
           const w = sec.querySelector('.wd-body-words')
@@ -370,11 +519,30 @@
           if (rd) setStatusDot(rd, hit.node)
         }
       }
-      // 引用检查 / 全书字数要扫全部章节：防抖后整块重绘右栏
+      if (rootEl) {
+        const flatNow = bodyFlat()
+        const totalEl = rootEl.querySelector('.wd-body-total')
+        if (totalEl) {
+          const totalW = flatNow.reduce((sum, x) => sum + chapterWords(x.node), 0)
+          totalEl.textContent = `${totalW} 字`
+        }
+        const stateEl = rootEl.querySelector('.wd-body-totalbar .wd-commit-state')
+        const ci = bodyCommitSummary(flatNow)
+        if (stateEl) {
+          stateEl.className = 'wd-commit-state wd-commit-state-' + ci.key
+          stateEl.textContent = ci.text
+          stateEl.title = ci.title
+          stateEl.style.display = ci.key === 'committed' ? 'none' : ''
+        }
+        syncCommitButton(rootEl.querySelector('.wd-body-totalbar .wd-commit-btn'), ci.canCommit)
+      }
+      // 引用检查 / 全书字数要扫全部章节：防抖后整块重绘右栏（写注释正文时跳过，避免重建卡片打断输入）
+      if (opts.skipPane) return
       if (bodyChecksTimer) clearTimeout(bodyChecksTimer)
       bodyChecksTimer = setTimeout(() => {
         bodyChecksTimer = null
         if (!rootEl || disposed || !bodyMode()) return
+        refreshFlowNavBadges()
         if (!rootEl.querySelector('[data-region="body-checks"]')) return
         refreshRegion('body-checks')
       }, 400)

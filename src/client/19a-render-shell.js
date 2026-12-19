@@ -14,7 +14,6 @@
           mode: S.ui.mode, libTab: S.ui.libTab, bodyPane: S.ui.bodyPane !== false, leftOpen: panePrefs.left, rightOpen: panePrefs.right, focusMode: S.ui.focusMode,
           nextStepDismissed: S.ui.nextStepDismissed === true,
           helperOpen: S.ui.helperOpen === true,
-          planBarOpen: S.ui.planBarOpen !== false,
           dockNote: S.ui.dockNote || null,
           rightWidth: S.ui.rightWidth,
           outlineWidth: S.ui.outlineWidth,
@@ -22,7 +21,9 @@
           noteView: S.ui.noteView === 'board' ? 'board' : 'list',
           boardHideUsed: S.ui.boardHideUsed === true,
           orgPicked: S.ui.orgPicked === true,
-          planReviewDismissed: S.ui.planReviewDismissed && typeof S.ui.planReviewDismissed === 'object' ? S.ui.planReviewDismissed : {},
+          orgTab: S.ui.orgTab === 'notes' ? 'notes' : 'plan',
+          matTab: S.ui.matTab === 'refs' ? 'refs' : S.ui.matTab === 'comments' ? 'comments' : 'notes',
+          bodyRightTab: S.ui.bodyRightTab === 'comments' ? 'comments' : S.ui.bodyRightTab === 'refs' ? 'refs' : 'checks',
         }))
       } catch { /* ignore */ }
     }
@@ -34,7 +35,6 @@
       S.ui.focusMode = false
       S.ui.nextStepDismissed = false
       S.ui.helperOpen = false
-      S.ui.planBarOpen = true
       S.ui.dockNote = null
       S.ui.rightWidth = PANE_LIMITS.right.def
       S.ui.outlineWidth = PANE_LIMITS.left.def
@@ -43,7 +43,10 @@
       S.ui.noteView = 'list'
       S.ui.boardHideUsed = false
       S.ui.orgPicked = false
-      S.ui.planReviewDismissed = {}
+      S.ui.matTab = 'notes'
+      S.ui.bodyRightTab = 'checks'
+      S.transient.activeCommentId = null
+      S.ui.orgTab = 'plan'
       if (S.data.project) {
         try {
           const p = JSON.parse(localStorage.getItem(uiPrefsKey(S.data.project.id)) || 'null')
@@ -56,7 +59,6 @@
             if (p.focusMode === true) S.ui.focusMode = true
             if (p.nextStepDismissed === true) S.ui.nextStepDismissed = true
             if (p.helperOpen === true) S.ui.helperOpen = true
-            S.ui.planBarOpen = p.planBarOpen !== false
             if (typeof p.dockNote === 'string' && p.dockNote) S.ui.dockNote = p.dockNote
             if (typeof p.rightWidth === 'number' && isFinite(p.rightWidth)) S.ui.rightWidth = clampPaneWidth('right', p.rightWidth)
             if (typeof p.outlineWidth === 'number' && isFinite(p.outlineWidth)) S.ui.outlineWidth = clampPaneWidth('left', p.outlineWidth)
@@ -64,15 +66,13 @@
             if (p.noteView === 'board' || p.noteView === 'list') S.ui.noteView = p.noteView
             if (p.boardHideUsed === true) S.ui.boardHideUsed = true
             if (p.orgPicked === true) S.ui.orgPicked = true
+            if (p.orgTab === 'notes' || p.orgTab === 'plan') S.ui.orgTab = p.orgTab
+            if (p.matTab === 'refs' || p.matTab === 'notes' || p.matTab === 'comments') S.ui.matTab = p.matTab
+            if (p.bodyRightTab === 'comments' || p.bodyRightTab === 'refs' || p.bodyRightTab === 'checks') S.ui.bodyRightTab = p.bodyRightTab
             // 旧偏好里的整理页选中项（boardChapterId）并入共享选中项：节点还在就沿用，并视为已显式点选过
             if (typeof p.boardChapterId === 'string' && p.boardChapterId && findChapter(S.data.outline || [], p.boardChapterId)) {
               S.ui.selectedChapterId = p.boardChapterId
               S.ui.orgPicked = true
-            }
-            if (p.planReviewDismissed && typeof p.planReviewDismissed === 'object' && !Array.isArray(p.planReviewDismissed)) {
-              const d = {}
-              for (const k of Object.keys(p.planReviewDismissed)) if (typeof k === 'string' && p.planReviewDismissed[k] === true) d[k] = true
-              S.ui.planReviewDismissed = d
             }
           }
         } catch { /* ignore */ }
@@ -242,7 +242,7 @@
       const modeSwitch = renderSegNav()
 
       const historyBtn = S.data.project
-        ? h('button', { class: 'wd-btn wd-btn-sm', title: '历史版本（对比 / 恢复）', 'aria-haspopup': 'dialog', 'aria-expanded': String(!!S.ui.historyOpen), dataset: { historyBtn: '1' }, onClick: () => toggleHistory() }, ic('history', 14), '历史')
+        ? h('button', { class: 'wd-btn wd-btn-sm', title: '提交历史（对比 / 恢复）', 'aria-haspopup': 'dialog', 'aria-expanded': String(!!S.ui.historyOpen), dataset: { historyBtn: '1' }, onClick: () => toggleHistory() }, ic('history', 14), '历史')
         : null
 
       const exportBtn = S.data.project
@@ -310,47 +310,6 @@
       }, txt)
     }
 
-    /** The single most useful next action for the current project state. */
-    function nextStep() {
-      if (!S.data.project) return null
-      const flat = flatten(S.data.outline)
-      const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
-      if (!S.data.refs.length) return { label: '同步 Zotero 文献', hint: '项目文献池还是空的', btn: '同步', run: syncRefsFromZotero }
-      if (!S.data.notes.length) return { label: '导入 Zotero 批注', hint: '还没有笔记，写正文时没有可引的摘录', btn: '导入', run: importZoteroNotes }
-      if (!flat.length) return { label: '建立章节大纲', hint: '还没有章节', btn: '新建章节', run: () => addChapter(null), alt: 'AI 建议大纲', altRun: aiSuggestOutline }
-      if (hit && !(hit.node.noteIds || []).length && !(hit.node.fileIds || []).length) return { label: '为本章挂材料', hint: `「${hit.node.title}」还没有关联材料`, btn: '添加笔记', run: () => openLinksModal('note') }
-      if (hit && !String(hit.node.draft || '').trim()) return { label: `写「${hit.node.title}」的正文`, hint: '这一节还没有正文', btn: '开始写', run: focusDraftInput }
-      const emptyCh = flat.find(x => !String(x.node.draft || '').trim())
-      if (emptyCh) return { label: '继续写下一节', hint: `「${emptyCh.node.title}」还没有正文`, btn: '写下一节', run: () => { expandAncestors(emptyCh.node.id); S.ui.selectedChapterId = emptyCh.node.id; S.transient.sel = null; refreshChapterView(); setTimeout(focusDraftInput, 40) } }
-      return { label: '导出', hint: '所有章节都有内容了', btn: '导出 Markdown', run: () => exportProject('md') }
-    }
-
-    /** 「下一步」引导：渲染成大纲面板底部的一行按钮（整行可点），不再占用正文上方的高度。 */
-    function renderNextStepBar() {
-      if (S.ui.nextStepDismissed) return null
-      const step = nextStep()
-      if (!step) return null
-      return h('button', {
-        class: 'wd-nextstep',
-        title: (step.hint ? step.hint + '。' : '') + `点击：${step.btn}`,
-        onClick: () => step.run(),
-      },
-        h('span', { class: 'lbl' }, '下一步'),
-        h('span', { class: 't' }, step.label),
-        h('span', { class: 'go' }, ic('right', 12)),
-      )
-    }
-
-    /** 重命名章节等「就地更新」之后只重绘引导条，不触发整页重绘（避免打断正在输入的标题框）。 */
-    function refreshNextStepBar() {
-      if (!rootEl) return
-      const old = rootEl.querySelector('.wd-nextstep')
-      if (!old) return
-      const next = renderNextStepBar()
-      if (next) old.replaceWith(next)
-      else old.remove()
-    }
-
     function renderWorkspace() {
       if (S.transient.loadingProject) {
         return h('div', { class: 'wd-loading' }, '正在载入项目…')
@@ -375,7 +334,7 @@
       return h('div', { class: 'wd-home wd-scroll', 'data-scroll-key': 'home' },
         h('div', { class: 'wd-home-inner' },
           h('h1', null, '写作台'),
-          h('div', { class: 'wd-sub' }, '把 Zotero 文献、笔记资料、章节大纲和 AI 初稿放在同一张桌面上。'),
+          h('div', { class: 'wd-sub' }, '把 Zotero 文献、笔记、章节大纲和草稿放在同一张桌面上。'),
           h('div', { class: 'wd-home-status' + (zOk ? '' : ' off') },
             h('span', { class: 'dot' }),
             zPending

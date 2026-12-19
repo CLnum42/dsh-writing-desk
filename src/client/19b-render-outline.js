@@ -1,52 +1,218 @@
-    /* ───────────────────────── render: outline pane ───────────────────────── */
+/* ───────────────────────── render: outline（写作页与整理页共用同一套大纲） ───────────────────────── */
 
-    function renderOutlineTree(nodes, depth = 0, numMap = null) {
-      const flatAll = flatten(S.data.outline)
+    /*
+     * 设计稿 §17.6.3 之后，「整理」左栏与「整合」左栏是同一份大纲的两个视图：
+     *   · 同一套行（折叠箭头 / 派生编号 / 标题 / 字数 / 状态点 / ⋯ 菜单 / 第二行进度）；
+     *   · 同一套编辑操作（单击选中、双击标题或 F2 就地重命名、Enter 进入正文、⇧Enter 新建同级、
+     *     ⌥↑↓ 移动、⌘⌫ 删除、Space 折叠、行内拖拽排序；新建的章节直接落在改名输入框里）；
+     *   · 同一套头部（标题 + 总数 + 「＋ 章节」菜单）与底部（＋同级 / ＋子级 / ＋新建章节 / 图例）。
+     * 差别只在「选中后做什么」：
+     *   · 写作页（variant = 'write'）：选中章节 → 编辑区换到这一章；Enter 或双击行空白处进入正文；
+     *   · 整理页（variant = 'organize'）：选中章节 → 中栏资料板换到这一章（写回共享的 selectedChapterId）；
+     *     Enter 或双击行空白处去 ③ 整合写这一章；行同时是笔记的投放目标（拖笔记到行上 = 挂到这一章）。
+     */
+
+    /** 大纲重绘：写作页只重画大纲栏，整理页重画整个资料库分区（三栏共享选中项与投放目标）。 */
+    function outlineRerender() {
+      if (S.ui.mode === 'library') {
+        if (typeof libListRefresh === 'function' && libListRefresh) { libListRefresh(); return }
+        render()
+        return
+      }
+      refreshRegion('outline')
+    }
+
+    /** 大纲里选中一个节点：写作页选中章节，整理页同时记为「已显式点选」。 */
+    function outlinePick(chapterId, keepFocus) {
+      if (S.ui.mode === 'library' && typeof boardSelectChapter === 'function') {
+        boardSelectChapter(chapterId)
+        if (keepFocus) setTimeout(focusOutlineRow, 20)
+        return
+      }
+      selectChapter(chapterId, !!keepFocus)
+    }
+
+    /** ↑↓：按大纲顺序切换选中节点（两种视图共用同一套顺序与折叠展开规则）。 */
+    function outlinePickAdjacent(dir) {
+      if (S.ui.mode === 'library' && typeof boardSelectChapter === 'function') {
+        const flat = flatten(S.data.outline)
+        if (!flat.length) return
+        const i = flat.findIndex(x => x.node.id === S.ui.selectedChapterId)
+        const j = i < 0 ? 0 : Math.min(flat.length - 1, Math.max(0, i + dir))
+        const id = flat[j].node.id
+        expandAncestors(id)
+        if (id === S.ui.selectedChapterId && S.ui.orgPicked) { setTimeout(focusOutlineRow, 20); return }
+        boardSelectChapter(id)
+        setTimeout(focusOutlineRow, 20)
+        return
+      }
+      selectAdjacentChapter(dir, true)
+    }
+
+    /** Enter / 双击：章节页聚焦编辑面，整理页打开 ③ 章节写这一章。 */
+    function outlineOpenNode(node, variant) {
+      if (variant === 'organize') {
+        if (typeof boardOpenChapter === 'function') boardOpenChapter(node)
+        return
+      }
+      setTimeout(focusSelectedChapter, 20)
+    }
+
+    /** 上一次点在章节标题上的时间：用于手动识别「双击标题」（首击可能触发重绘换掉 DOM，浏览器原生 dblclick 会丢）。 */
+    let outlineLastTitleClick = null
+
+    /** 行内就地重命名：把标题临时换成输入框，Enter / 失焦提交，Esc 取消。 */
+    function beginOutlineRename(row, titleEl, node) {
+      if (!row || !titleEl || !node || row.dataset.editing === '1') return false
+      row.dataset.editing = '1'
+      try { row.draggable = false } catch { /* ignore */ }
+      const oldTitle = String(node.title || '')
+      const input = h('input', {
+        class: 'wd-node-edit',
+        type: 'text',
+        value: oldTitle,
+        placeholder: '章节标题',
+        'aria-label': '重命名章节',
+        'data-focus-key': 'outline-rename',
+      })
+      titleEl.replaceWith(input)
+      let done = false
+      const close = commit => {
+        if (done) return
+        done = true
+        delete row.dataset.editing
+        const next = String(input.value || '').replace(/\s+/g, ' ').trim()
+        const changed = commit && next && next !== oldTitle
+        if (changed) {
+          if (!renameChapter(node.id, next)) { node.title = next; scheduleSave(); refreshChapterView() }
+          toast('已重命名')
+          return
+        }
+        // 取消或没改动：退回原样，把焦点还给这一行
+        try { outlineRerender() } catch { /* ignore */ }
+        setTimeout(() => {
+          try {
+            const el = rootEl && rootEl.querySelector(`.wd-node-row[data-chapter-id="${node.id}"]`)
+            if (el) el.focus({ preventScroll: true })
+          } catch { /* ignore */ }
+        }, 10)
+      }
+      input.addEventListener('click', e => e.stopPropagation())
+      input.addEventListener('dblclick', e => e.stopPropagation())
+      input.addEventListener('keydown', e => {
+        e.stopPropagation()
+        if (e.key === 'Enter') { e.preventDefault(); close(true) }
+        else if (e.key === 'Escape') { e.preventDefault(); close(false) }
+      })
+      input.addEventListener('blur', () => close(true))
+      setTimeout(() => { try { input.focus(); input.select() } catch { /* ignore */ } }, 0)
+      return true
+    }
+
+    /** 按章节 id 找到大纲里的行并进入就地重命名（新建章节 / 中栏菜单 / 快捷键共用）。 */
+    function startOutlineRename(chapterId) {
+      if (!rootEl || !chapterId) return false
+      const rows = rootEl.querySelectorAll('.wd-node-row[data-chapter-id]')
+      let row = null
+      for (const r of rows) { if (r.dataset.chapterId === chapterId) { row = r; break } }
+      if (!row || !row.querySelector) return false
+      const hit = findChapter(S.data.outline || [], chapterId)
+      const titleEl = row.querySelector('.wd-node-title')
+      if (!hit || !titleEl) return false
+      try { row.scrollIntoView({ block: 'nearest' }) } catch { /* ignore */ }
+      return beginOutlineRename(row, titleEl, hit.node)
+    }
+
+    /** 章节行菜单：新建（同级 / 子级）、重命名、移动、删除（行内 ⋯ 与右键共用）。 */
+    function outlineNodeMenuItems(row, titleEl, node, canAddChild, flatIdx, flatAll) {
+      return [
+        { icon: 'plus', label: '新建同级章节', hint: '⇧Enter', onClick: () => addSiblingChapter(node.id) },
+        { icon: 'plus', label: canAddChild ? '新建子章节' : '新建子章节（已是第三级）', disabled: !canAddChild, onClick: () => addChapter(node.id) },
+        { icon: 'pen', label: '重命名', hint: '双击标题', onClick: () => beginOutlineRename(row, titleEl, node) },
+        { divider: true },
+        { icon: 'up', label: '上移', hint: '⌥↑', disabled: flatIdx <= 0, onClick: () => moveChapter(node.id, -1) },
+        { icon: 'down', label: '下移', hint: '⌥↓', disabled: flatIdx < 0 || flatIdx >= flatAll.length - 1, onClick: () => moveChapter(node.id, 1) },
+        { divider: true },
+        { icon: 'trash', label: '删除章节', hint: '⌘⌫', onClick: () => deleteChapter(node.id) },
+      ]
+    }
+
+    function renderOutlineTree(nodes, depth = 0, numMap = null, opts = {}) {
+      const variant = opts.variant || 'write'
+      const isOrg = variant === 'organize'
+      const flatAll = opts.flatAll || flatten(S.data.outline)
+      const flatIdxMap = opts.flatIdxMap || new Map(flatAll.map((x, i) => [x.node.id, i]))
+      const childOpts = opts.flatAll ? opts : { ...opts, flatAll, flatIdxMap }
       const nums = numMap || numberingOf(S.data.outline)
       return h('div', { class: depth ? 'wd-node-children' : null }, (nodes || []).map(node => {
-        const flatIdx = flatAll.findIndex(x => x.node.id === node.id)
-        const words = countWords(node.draft)
-        const active = S.ui.selectedChapterId === node.id
+        const flatIdx = flatIdxMap.has(node.id) ? flatIdxMap.get(node.id) : -1
+        // 整理页的「选中」以 orgPicked 为准（与 orgChapterId 一致）：只是从别的页切过来、没显式点过时不高亮
+        const active = S.ui.selectedChapterId === node.id && (!isOrg || S.ui.orgPicked)
         const hasKids = node.children && node.children.length > 0
         const collapsed = !!S.ui.collapsed[node.id]
         const num = nums.get(node.id)
         const canAddChild = depth + 1 < OUTLINE_MAX_DEPTH
-        const matCount = (node.noteIds?.length || 0) + (node.fileIds?.length || 0)
-        // 一行计划表：几条笔记 / 几条计划 / 几段已写。扫大纲就知道哪一章还没排、哪一章排了没写。
-        const planCount = Array.isArray(node.storyboard) ? node.storyboard.length : 0
-        const paraCount = String(node.draft || '').trim() ? parseDraftBlocks(String(node.draft || '')).length : 0
-        const metaText = [
-          matCount ? `${matCount} 笔记` : '',
-          planCount ? `${planCount} 计划` : '',
-          (planCount || paraCount) ? `${paraCount} 段已写` : '',
-        ].filter(Boolean).join(' · ')
         const caret = h('button', {
           class: 'wd-node-caret' + (hasKids ? '' : ' leaf'),
+          type: 'button',
           title: collapsed ? '展开' : '折叠',
-          onClick: e => { e.stopPropagation(); S.ui.collapsed[node.id] = !collapsed; refreshRegion('outline') },
+          'aria-label': collapsed ? '展开' : '折叠',
+          onClick: e => { e.stopPropagation(); S.ui.collapsed[node.id] = !collapsed; outlineRerender() },
         }, ic(collapsed ? 'right' : 'down', 12))
+        const rowTip = isOrg
+          ? '单击选中（键盘焦点留在大纲）；双击标题或 F2 重命名，Enter 去 ③ 章节写这一章，⇧Enter 新建同级，⌥↑/⌥↓ 移动，⌘⌫ 删除，Space 折叠；把笔记拖到这里 = 挂到这一章'
+          : '单击选中（键盘焦点留在大纲）；双击标题或 F2 重命名，Enter 进入正文，⇧Enter 新建同级，⌥↑/⌥↓ 上下移动，⌘⌫ 删除，Space 折叠'
+        const titleEl = h('span', { class: 'wd-node-title', title: nodeTitle(node, depth) }, nodeTitle(node, depth))
         const row = h('div', {
-          class: 'wd-node-row' + (active ? ' active' : ''),
+          class: 'wd-node-row' + (active ? ' active' : '') + (isOrg ? ' wd-org-ch' : ''),
           style: { paddingLeft: '2px' },
           tabindex: '0',
           role: 'treeitem',
           'aria-selected': String(active),
           draggable: 'true',
           dataset: { chapterId: node.id },
-          title: '单击选中（键盘焦点留在大纲）；Enter 进入正文，⇧Enter 新建同级，⌥↑/⌥↓ 上下移动，⌘⌫ 删除，Space 折叠',
-          // 单击只选中、不抢焦点：想用 ↑↓ 切换章节不必先点两次
-          onClick: () => { if (S.ui.selectedChapterId !== node.id) selectChapter(node.id, true) },
-          onDblclick: () => setTimeout(focusSelectedChapter, 20),
+          title: rowTip,
+          // 单击只选中、不抢焦点：想用 ↑↓ 切换章节不必先点两次。
+          // 标题上连点两下 = 就地重命名（首击可能触发整栏重绘，所以这里自己记时间，不依赖原生 dblclick）。
+          onClick: e => {
+            const t = e && e.target
+            const onTitle = !!(t && typeof t.closest === 'function' && t.closest('.wd-node-title, .wd-node-num'))
+            const now = Date.now()
+            if (onTitle && outlineLastTitleClick && outlineLastTitleClick.id === node.id && now - outlineLastTitleClick.t < 650) {
+              outlineLastTitleClick = null
+              e.preventDefault(); e.stopPropagation()
+              beginOutlineRename(row, titleEl, node)
+              return
+            }
+            outlineLastTitleClick = onTitle ? { id: node.id, t: now } : null
+            outlinePick(node.id, true)
+          },
+          // 双击标题 = 就地改名；双击行空白处 = 打开（章节页聚焦编辑面 / 整理页去 ③ 章节）
+          onDblclick: e => {
+            const t = e && e.target
+            if (t && typeof t.closest === 'function' && t.closest('.wd-node-title, .wd-node-num')) {
+              e.preventDefault(); e.stopPropagation()
+              beginOutlineRename(row, titleEl, node)
+              return
+            }
+            outlineOpenNode(node, variant)
+          },
+          onContextmenu: e => {
+            e.preventDefault(); e.stopPropagation()
+            outlinePick(node.id, false)
+            openMenu(row, outlineNodeMenuItems(row, titleEl, node, canAddChild, flatIdx, flatAll), 'left')
+          },
           onKeydown: e => {
             if (e.target !== row) return
-            if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); e.stopPropagation(); addSiblingChapter(node.id) }
-            else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); focusSelectedChapter() }
+            if (e.key === 'F2') { e.preventDefault(); e.stopPropagation(); beginOutlineRename(row, titleEl, node) }
+            else if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); e.stopPropagation(); addSiblingChapter(node.id) }
+            else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); outlineOpenNode(node, variant) }
             else if (e.altKey && e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); moveChapter(node.id, -1) }
             else if (e.altKey && e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); moveChapter(node.id, 1) }
             else if ((e.metaKey || e.ctrlKey) && e.key === 'Backspace') { e.preventDefault(); e.stopPropagation(); deleteChapter(node.id) }
-            else if (e.key === ' ' && hasKids) { e.preventDefault(); e.stopPropagation(); S.ui.collapsed[node.id] = !collapsed; refreshRegion('outline') }
-            else if (!e.altKey && !e.metaKey && !e.ctrlKey && e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); selectAdjacentChapter(-1, true) }
-            else if (!e.altKey && !e.metaKey && !e.ctrlKey && e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); selectAdjacentChapter(1, true) }
+            else if (e.key === ' ' && hasKids) { e.preventDefault(); e.stopPropagation(); S.ui.collapsed[node.id] = !collapsed; outlineRerender() }
+            else if (!e.altKey && !e.metaKey && !e.ctrlKey && e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); outlinePickAdjacent(-1) }
+            else if (!e.altKey && !e.metaKey && !e.ctrlKey && e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); outlinePickAdjacent(1) }
           },
           onDragstart: e => startChapterDrag(e, node.id),
           onDragover: e => overChapterDrag(e, row, node.id),
@@ -56,92 +222,99 @@
         },
           h('span', { class: 'wd-node-grip', 'aria-hidden': 'true' }, ic('grip', 10)),
           caret,
-          statusDot(node, 'wd-node-dot'),
           num ? h('span', { class: 'wd-node-num', title: `第 ${num.number} ${levelName(depth)}` }, num.number) : null,
-          h('span', { class: 'wd-node-title', title: nodeTitle(node, depth) }, nodeTitle(node, depth)),
-          h('span', { class: 'wd-node-words', title: matCount ? `已关联 ${matCount} 项材料` : '' }, words ? `${words}字` : (node.targetWords ? `/ ${node.targetWords}` : '')),
+          titleEl,
           h('button', {
             class: 'wd-iconbtn wd-node-more',
+            type: 'button',
             title: '更多操作',
             'aria-label': '更多操作',
             onClick: e => {
               e.stopPropagation()
-              openMenu(e.currentTarget, [
-                { icon: 'plus', label: '新建同级章节', hint: '⇧Enter', onClick: () => addSiblingChapter(node.id) },
-                { icon: 'plus', label: canAddChild ? '新建子章节' : '新建子章节（已是第三级）', disabled: !canAddChild, onClick: () => addChapter(node.id) },
-                { divider: true },
-                { icon: 'check', label: node.done ? '取消定稿标记' : '标记为定稿', onClick: () => toggleChapterDone(node.id) },
-                { icon: 'up', label: '上移', hint: '⌥↑', disabled: flatIdx <= 0, onClick: () => moveChapter(node.id, -1) },
-                { icon: 'down', label: '下移', hint: '⌥↓', disabled: flatIdx < 0 || flatIdx >= flatAll.length - 1, onClick: () => moveChapter(node.id, 1) },
-                { divider: true },
-                { icon: 'trash', label: '删除章节', hint: '⌘⌫', onClick: () => deleteChapter(node.id) },
-              ])
+              openMenu(e.currentTarget, outlineNodeMenuItems(row, titleEl, node, canAddChild, flatIdx, flatAll))
             },
           }, ic('more', 13)),
-          metaText ? h('span', { class: 'wd-node-meta', title: `笔记 ${matCount} · 计划 ${planCount} 条 · 正文 ${paraCount} 段` }, metaText) : null,
         )
-        return h('div', null, row, hasKids && !collapsed ? renderOutlineTree(node.children, depth + 1, nums) : null)
+        // 整理页：这一行同时是笔记的投放目标（拖笔记到这里 = 挂到这一章；中栏拖来 = 改挂）
+        if (isOrg && typeof boardDropTarget === 'function') boardDropTarget(row, node.id)
+        return h('div', null, row, hasKids && !collapsed ? renderOutlineTree(node.children, depth + 1, nums, childOpts) : null)
       }))
     }
 
-    /** 大纲树主体（可由 refreshRegion('outline') 就地重绘）。 */
-    function buildOutlineTreeRegion() {
+    /** 大纲树主体（可由 refreshRegion('outline') / libListRefresh 就地重绘）。 */
+    function buildOutlineTreeRegion(variant = 'write') {
       return S.data.outline.length
-        ? renderOutlineTree(S.data.outline)
-        : h('div', { class: 'wd-empty' }, '还没有章节。\n点右上角「＋ 章节」手动添加、粘贴 Markdown 大纲导入，或让 AI 先给一份大纲建议。')
+        ? renderOutlineTree(S.data.outline, 0, null, { variant })
+        : h('div', { class: 'wd-empty' }, '还没有章节。\n点右上角「＋ 章节」手动添加，或粘贴 Markdown 大纲导入。')
     }
 
-    /** 大纲面板主体（可由 refreshRegion('outline') 就地重绘）：标题栏、进度条、章节树、页脚。 */
+    /** 大纲头部（两种视图同一套：标题 + 「＋ 章节」菜单，新建 / 导入都收在这里；写作页多一个收起按钮）。 */
+    function renderOutlineHead(variant = 'write') {
+      const isOrg = variant === 'organize'
+      const selId = S.ui.mode === 'library'
+        ? (typeof orgChapterId === 'function' ? orgChapterId() : null)
+        : S.ui.selectedChapterId
+      const hit = selId ? findChapter(S.data.outline || [], selId) : null
+      const canChild = !!hit && hit.depth + 1 < OUTLINE_MAX_DEPTH
+      const items = []
+      if (hit) {
+        items.push({ icon: 'plus', label: `新建同级${levelName(hit.depth)}`, hint: '⇧Enter', onClick: () => addSiblingChapter(hit.node.id) })
+        items.push({ icon: 'plus', label: canChild ? '新建子章节' : '新建子章节（已是第三级）', disabled: !canChild, onClick: () => addChapter(hit.node.id) })
+        items.push({ divider: true })
+      }
+      items.push({ icon: 'plus', label: hit ? '在末尾新建一级章' : '新建一级章节', onClick: () => addChapter(null) })
+      items.push({ icon: 'upload', label: '导入大纲（Markdown）', onClick: openImportOutlineModal })
+      return h('div', { class: 'wd-pane-head wd-org-head' },
+        h('span', { class: 'wd-pane-title wd-outline-title wd-org-head-t' }, '章节大纲'),
+        h('span', { class: 'grow' }),
+        h('button', {
+          class: 'wd-btn wd-btn-sm',
+          type: 'button',
+          title: '新建章节 / 导入大纲（选中章节时可在菜单里新建同级或子级）',
+          onClick: e => openMenu(e.currentTarget, items, 'left'),
+        }, ic('plus', 13), '章节', ic('down', 11)),
+        isOrg ? null : h('button', { class: 'wd-iconbtn', type: 'button', title: '收起大纲', 'aria-label': '收起大纲', onClick: () => togglePane('left') }, ic('close', 13)),
+      )
+    }
+
+    /** 总进度条：设置了目标字数的项目才显示（两种视图同一条）。 */
+    function renderOutlineProgress() {
+      const flat = flatten(S.data.outline || [])
+      const totalW = flat.reduce((s, x) => s + chapterWords(x.node), 0)
+      const totalT = flat.reduce((s, x) => s + (Number(x.node.targetWords) || 0), 0)
+      if (!(totalT > 0)) return null
+      const pct = Math.min(100, Math.round(totalW / totalT * 100))
+      return h('div', { class: 'wd-outline-progress', title: `总进度 ${pct}%（已写 ${totalW} / 目标 ${totalT} 字）` },
+        h('span', null, h('i', { style: { width: pct + '%' } })))
+    }
+
+    /** 选中的节点（写作页 = 当前章节；整理页 = 已显式点选的章节）。 */
+    function outlineSelectedId(variant) {
+      if (variant === 'organize') return typeof orgChapterId === 'function' ? orgChapterId() : null
+      return S.ui.selectedChapterId && findChapter(S.data.outline || [], S.ui.selectedChapterId) ? S.ui.selectedChapterId : null
+    }
+
+    /** 写作页大纲面板主体（可由 refreshRegion('outline') 就地重绘）。 */
     function buildOutlineRegion() {
       const flat = flatten(S.data.outline)
-      const totalW = flat.reduce((s, x) => s + countWords(x.node.draft), 0)
-      const totalT = flat.reduce((s, x) => s + (Number(x.node.targetWords) || 0), 0)
-      const pct = totalT > 0 ? Math.min(100, Math.round(totalW / totalT * 100)) : 0
       const issues = clientIssues()
       return [
-        h('div', { class: 'wd-pane-head' },
-          h('span', { class: 'wd-pane-title' }, '章节大纲'),
-          h('span', { class: 'wd-faint wd-outline-total', style: { fontSize: '11.5px' }, title: '已写字数 / 目标字数' }, `${totalW}${totalT ? ' / ' + totalT : ''} 字`),
-          h('span', { style: { flex: 1 } }),
-          h('button', {
-            class: 'wd-btn wd-btn-sm',
-            title: '添加章节 / 导入大纲 / AI 建议大纲',
-            onClick: e => openMenu(e.currentTarget, [
-              { icon: 'plus', label: '手动添加一级章节', onClick: () => addChapter(null) },
-              { icon: 'upload', label: '导入大纲（Markdown）', onClick: openImportOutlineModal },
-              { icon: 'spark', label: 'AI 建议大纲', disabled: !S.ui.model, hint: S.ui.model ? '' : '未选模型', onClick: aiSuggestOutline },
-            ], 'left'),
-          }, ic('plus', 13), '章节 ▾'),
-          h('button', { class: 'wd-iconbtn', title: '收起大纲', onClick: () => togglePane('left') }, ic('close', 13)),
-        ),
-        totalT > 0 ? h('div', { style: { padding: '0 10px 8px' } },
-          h('div', { style: { height: '5px', borderRadius: '3px', background: 'var(--wd-bg2)', overflow: 'hidden' } },
-            h('div', { style: { width: pct + '%', height: '100%', background: 'var(--wd-accent)', opacity: .75 } }))) : null,
-        h('div', { class: 'wd-tree wd-scroll', 'data-scroll-key': 'outline-tree' }, buildOutlineTreeRegion()),
+        renderOutlineHead('write'),
+        renderOutlineProgress(),
+        h('div', { class: 'wd-tree wd-scroll', 'data-scroll-key': 'outline-tree' }, buildOutlineTreeRegion('write')),
         h('div', { class: 'wd-outline-foot' },
-          renderNextStepBar(),
           h('div', { class: 'wd-outline-foot-row' },
-            h('button', {
-              class: 'wd-btn wd-btn-sm',
-              disabled: !S.ui.model || !flat.length || !!(S.transient.run && S.transient.run.running),
-              title: '按大纲顺序为空白章节逐节生成初稿（不会覆盖已有内容）',
-              onClick: runFullDraft,
-            }, ic('spark', 12), '全文初稿'),
+            flat.length ? h('div', { class: 'wd-outline-legend', title: '↑↓ 切换章节 · Enter 进入正文 · 双击标题或 F2 重命名 · ⇧Enter 新建同级 · ⌥↑↓ 移动 · ⌘⌫ 删除 · 拖动行可调整顺序' }, '↑↓ 切换 · Enter 写正文 · F2 改名') : null,
             h('span', { class: 'grow' }),
             h('button', {
               class: 'wd-iconbtn',
-              title: '更多：引用检查、显示 / 隐藏「下一步」引导',
+              title: '更多：引用检查',
               'aria-label': '更多',
               onClick: e => openMenu(e.currentTarget, [
                 { icon: 'warn', label: issues.total ? `引用检查（${issues.total} 处待处理）` : '引用检查', onClick: checkIssuesDialog },
-                { divider: true },
-                S.ui.nextStepDismissed
-                  ? { icon: 'plus', label: '显示「下一步」引导', onClick: () => { S.ui.nextStepDismissed = false; saveUiPrefs(); refreshRegion('outline') } }
-                  : { icon: 'close', label: '不再提示「下一步」', onClick: () => { S.ui.nextStepDismissed = true; saveUiPrefs(); refreshRegion('outline') } },
               ], 'right'),
             }, ic('more', 14)),
           ),
-          flat.length ? h('div', { class: 'wd-outline-legend' }, '↑↓ 切换 · Enter 写正文 · ⇧Enter 新建同级 · ⌥↑↓ 移动') : null,
         ),
       ]
     }

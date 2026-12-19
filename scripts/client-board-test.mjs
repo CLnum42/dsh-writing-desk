@@ -318,6 +318,7 @@ S.ui.libTab = 'notes'
 S.ui.noteView = 'board'
 S.ui.selectedChapterId = 'c1'
 S.ui.orgPicked = true
+S.ui.orgTab = 'notes'
 S.transient.ready = true
 
 const host = new El('div')
@@ -358,8 +359,10 @@ function selectChapter(key) {
   check('资料库主体带上 board 修饰类', !!libRegion().querySelector('.wd-lib-body.board'))
   const rows = libRegion().querySelectorAll('.wd-org-ch')
   check('左栏：两章 + 未归类', rows.length === 3 && rows.map(r => r.getAttribute('data-chapter-id')).join(',') === 'c1,c2,none', rows.map(r => r.getAttribute('data-chapter-id')))
-  check('左栏章节行带笔记数（第一章 2 条、第二章 2 条、未归类 1 条）', textOf(rows[0]).includes('第一章') && textOf(rows[0]).includes('2') && textOf(rows[2]).includes('未归类') && textOf(rows[2]).includes('1'), rows.map(textOf))
-  check('左栏当前章高亮', rows[0].classList.contains('on') && !rows[1].classList.contains('on'))
+  check('左栏章节行只显示标题，不再显示笔记数', rows.every(r => !/笔记|\d+\s*$/.test(textOf(r).replace('未归类', '')) && !r.querySelector('.wd-mat-count') && !r.querySelector('.wd-node-meta')), rows.map(textOf))
+  const orgTabs = libRegion().querySelectorAll('.wd-org-tab')
+  check('笔记数改由中栏（参考笔记页签徽标）与右栏（全部笔记标题）体现', orgTabs.length === 2 && textOf(orgTabs[1]).includes('参考笔记') && textOf(orgTabs[1]).includes('2') && textOf(libRegion().querySelector('.wd-org-pool')).includes('全部笔记') && textOf(libRegion().querySelector('.wd-org-pool')).includes('4'))
+  check('左栏当前章高亮', rows[0].classList.contains('active') && !rows[1].classList.contains('active'))
   // 没显式排过的按章节材料顺序（c1.noteIds = n1, n4），不跟右栏的「最近更新」排序走
   check('中栏显示本章挂着的全部笔记（按章节材料顺序）', JSON.stringify(boardCards()) === JSON.stringify(['n1', 'n4']), boardCards())
   check('右栏列出全部 4 条笔记', JSON.stringify(poolRows()) === JSON.stringify(['n4', 'n3', 'n2', 'n1']), poolRows())
@@ -428,7 +431,7 @@ function selectChapter(key) {
 {
   selectChapter('c2')
   check('点左栏第二章：中栏换成第二章的全部笔记（含同时挂在第一章的）', JSON.stringify(boardCards()) === JSON.stringify(['n2', 'n4']), boardCards())
-  check('左栏选中态跟着换', outlineRow('c2').classList.contains('on') && !outlineRow('c1').classList.contains('on'))
+  check('左栏选中态跟着换', outlineRow('c2').classList.contains('active') && !outlineRow('c1').classList.contains('active'))
   check('整理页与写作页共用同一个选中项（点第二章后写作页也跟着到第二章）', S.ui.selectedChapterId === 'c2' && S.ui.orgPicked === true, { sel: S.ui.selectedChapterId, picked: S.ui.orgPicked })
   check('右栏不变（仍是全部笔记）', poolRows().length === 4)
 }
@@ -530,58 +533,31 @@ function selectChapter(key) {
   check('再点一下：n3 重新挂到本章', chapterNode('c2').noteIds.includes('n3'), chapterNode('c2').noteIds)
 }
 
-/* ── 9) 生成计划条目（本章资料板 → 这一章的计划条目） ── */
+/* ── 9) AI 入口已移除：章节操作只剩打开 / 重命名 ── */
 {
   selectChapter('c1')
-  const ids = boardCards()
   const head = middleEl().querySelector('.wd-board-head')
   const more = head.querySelectorAll('.wd-iconbtn').find(b => b.getAttribute('aria-label') === '章节操作')
   fire(more, 'click', { target: more, currentTarget: more })
-  const item = findByText(doc.body, '.wd-menu-item', '按顺序逐条生成计划条目')
-  check('「按顺序逐条生成计划条目」退到 ⋯ 菜单里（机械版）', !!item, doc.body.querySelectorAll('.wd-menu-item').map(textOf))
-  fire(item, 'click', { target: item })
-  const modal = doc.body.querySelector('.wd-modal')
-  check('生成弹窗打开', !!modal && textOf(modal).includes('生成计划条目'), modal && textOf(modal).slice(0, 80))
-  const before = calls.length
-  const ok = findByText(modal, '.wd-btn-primary', '生成')
-  fire(ok, 'click', { target: ok })
-  const ch = chapterNode('c1')
-  check('每条笔记一条计划条目，按资料板顺序', !!ch && JSON.stringify(ch.storyboard.map(c => c.evidence[0].id)) === JSON.stringify(ids), ch && ch.storyboard.map(c => c.evidence[0].id))
-  const card3 = ch && ch.storyboard.find(c => c.evidence[0] && c.evidence[0].id === 'n2')
-  check('计划条目：主旨 = 笔记首句，材料 = 这条笔记', !!card3 && card3.claim === '语料库方法可以量化风格。' && card3.evidence[0].kind === 'note' && String(card3.note).includes('p.3'), card3)
-  check('不新建章节、也不改章节材料', S.data.outline.length === 2 && JSON.stringify(ch.noteIds.slice().sort()) === JSON.stringify(['n1', 'n2', 'n4']), { n: S.data.outline.length, noteIds: ch.noteIds })
-  await sleep(900)
-  const put = calls.slice(before).find(c => c.method === 'PUT' && c.path === '/projects/p1/outline')
-  check('计划条目变化已排队保存', !!put && put.body.chapters[0].storyboard.length === ids.length, !!put)
+  const items = doc.body.querySelectorAll('.wd-menu-item').map(textOf)
+  check('章节操作菜单不再有「生成核心观点」等 AI 项', items.length === 2 && items.some(x => x.includes('打开')) && items.some(x => x.includes('重命名')), items)
+  check('中栏列头不再有 AI 排序 / 生成核心观点按钮', !head.querySelector('.wd-board-ai') && !head.querySelector('.wd-board-insight'))
+  doc.body.querySelectorAll('.wd-menu').forEach(m => m.remove())
 }
 
-/* ── 10) 再生成一次：已在计划里的笔记不重复建条目 ── */
+/* ── 11) 顶部「＋ 章节」菜单新建章节；底部不再放新建按钮 ── */
 {
-  const head = middleEl().querySelector('.wd-board-head')
-  const more = head.querySelectorAll('.wd-iconbtn').find(b => b.getAttribute('aria-label') === '章节操作')
-  fire(more, 'click', { target: more, currentTarget: more })
-  const item = findByText(doc.body, '.wd-menu-item', '按顺序逐条生成计划条目')
+  const headAdd = libRegion().querySelector('.wd-org-head .wd-btn')
+  check('新建入口收在左栏顶部「＋ 章节」，底部不再有新建按钮', !!headAdd && textOf(headAdd).includes('章节') && !libRegion().querySelector('.wd-org-newrow') && !libRegion().querySelector('.wd-board-addcol'))
+  fire(headAdd, 'click', { target: headAdd, currentTarget: headAdd })
+  const item = doc.body.querySelectorAll('.wd-menu-item').find(x => textOf(x).includes('在末尾新建一级章'))
+  check('顶部章节菜单有「在末尾新建一级章」', !!item, doc.body.querySelectorAll('.wd-menu-item').map(textOf))
   fire(item, 'click', { target: item })
-  await sleep(10)
-  const modal = doc.body.querySelectorAll('.wd-modal').pop()
-  check('全部已在计划里时不弹窗、只提示', !modal || !textOf(modal).includes('生成计划条目'), modal && textOf(modal).slice(0, 60))
-  const toastText = doc.body.querySelectorAll('.wd-toast-msg').map(textOf).join(' | ')
-  check('提示里说明这些笔记已经在计划里', /计划条目里已经有这/.test(toastText), toastText)
-  check('计划条目数量没有变', chapterNode('c1').storyboard.length === 3, chapterNode('c1').storyboard.length)
-}
-
-/* ── 11) 左栏底部新建章节 ── */
-{
-  const addBtn = libRegion().querySelector('.wd-org-foot .wd-board-addcol')
-  check('左栏底部有「新建章节」', !!addBtn && textOf(addBtn).includes('新建章节'))
-  fire(addBtn, 'click', { target: addBtn })
-  const input = libRegion().querySelector('.wd-org-foot .wd-board-addcol input')
-  check('点「新建章节」变成输入框', !!input)
-  input.value = '第三章'
-  fire(input, 'keydown', { target: input, key: 'Enter' })
   await sleep(30)
-  check('回车在大纲末尾新建一章', S.data.outline.length === 3 && S.data.outline[2].title === '第三章', S.data.outline.map(c => c.title))
+  check('点菜单在大纲末尾新建一章', S.data.outline.length === 3 && S.data.outline[2].title === '新章', S.data.outline.map(c => c.title))
   check('新章节成为共享选中项（整理页与写作页一致）', S.ui.selectedChapterId === S.data.outline[2].id && S.ui.orgPicked === true, { sel: S.ui.selectedChapterId, picked: S.ui.orgPicked })
+  // 行为与旧版一致：创建后进入行内改名，取消即可（假 DOM 里 startOutlineRename 可能未挂载，容错）
+  rebuild()
   check('左栏多出第三章，中栏是空资料板', !!outlineRow(S.data.outline[2].id) && boardCards().length === 0 && textOf(middleEl()).includes('把右栏的笔记拖到这里'), boardCards())
 }
 
@@ -611,7 +587,7 @@ function selectChapter(key) {
   await sleep(20)
   const ids = poolRows()
   check('「只看未归类」把已挂到章节的笔记藏起来', ids.length === 1 && ids[0] === 'n4', ids)
-  check('左栏「未归类」行同步高亮', outlineRow('none').classList.contains('on'))
+  check('左栏「未归类」行同步高亮', outlineRow('none').classList.contains('active'))
   check('中栏不受右栏筛选影响', JSON.stringify(boardCards()) === JSON.stringify(['n1', 'n2']), boardCards())
   const row = outlineRow('none')
   fire(row, 'click', { target: row })
@@ -619,36 +595,10 @@ function selectChapter(key) {
   check('点左栏「未归类」行 = 关掉「只看未归类」', S.ui.boardHideUsed === false && poolRows().length === 4, { flag: S.ui.boardHideUsed, ids: poolRows() })
 }
 
-/* ── 14) AI 相关性排序（按章节；只排序 + 理由，可撤销） ── */
+/* ── 14) AI 排序已移除 ── */
 {
-  S.ui.model = { provider: 'mock', model: 'mock-fast' }
-  rebuild()
   selectChapter('c1')
-  const beforeIds = boardCards()
-  server.rankReply = { order: ['n2', 'n1'], reasons: { n2: '提供了可统计的方法', n1: '访谈佐证' } }
-  const ai = middleEl().querySelector('.wd-board-head .wd-board-ai')
-  check('中栏列头有 AI 相关性排序按钮', !!ai)
-  check('未排序时不带已排序标记', !!ai && !ai.classList.contains('is-on'))
-  fire(ai, 'click', { target: ai })
-  await sleep(10)
-  const modal = doc.body.querySelectorAll('.wd-modal').pop()
-  check('点 AI 排序先弹确认框，说明只排序不改章节关联', !!modal && textOf(modal).includes('只调整本章资料板里的顺序') && textOf(modal).includes('不会改章节关联'), modal && textOf(modal).slice(0, 140))
-  const ok = findByText(modal, '.wd-btn-primary', '开始排序')
-  fire(ok, 'click', { target: ok })
-  await sleep(60)
-  const post = calls.filter(c => c.method === 'POST' && c.path === '/projects/p1/notes/rank').pop()
-  check('排序请求带上章节 id 与模型', !!post && post.body.chapterId === 'c1' && post.body.provider === 'mock' && post.body.model === 'mock-fast', post && post.body)
-  check('卡片按 AI 顺序重排', JSON.stringify(boardCards()) === JSON.stringify(['n2', 'n1']), boardCards())
-  const why2 = card('n2').querySelector('.wd-bcard-why')
-  check('卡片显示 AI 排序理由', !!why2 && textOf(why2).includes('提供了可统计的方法'), why2 && textOf(why2))
-  check('中栏按钮显示已排序态', middleEl().querySelector('.wd-board-head .wd-board-ai').classList.contains('is-on'))
-  const undo = findByText(libRegion(), '.wd-linkbtn', '撤销 AI 排序')
-  check('资料板工具条出现「撤销 AI 排序」', !!undo)
-  fire(undo, 'click', { target: undo })
-  await sleep(60)
-  const patch = calls.filter(c => c.method === 'PATCH' && c.path === '/projects/p1').pop()
-  check('撤销：把本章顺序恢复成排序前并清掉理由', !!patch && JSON.stringify(patch.body.noteOrder.c1) === JSON.stringify(beforeIds) && !patch.body.noteRank.c1 && !!patch.body.noteRank, patch && { o: patch.body.noteOrder, beforeIds, r: patch.body.noteRank })
-  check('撤销后卡片恢复原顺序、理由消失', JSON.stringify(boardCards()) === JSON.stringify(beforeIds) && !card('n2').querySelector('.wd-bcard-why'), boardCards())
+  check('资料板不再有 AI 排序 / 撤销入口', !middleEl().querySelector('.wd-board-ai') && !findByText(libRegion(), '.wd-linkbtn', '撤销 AI 排序'))
 }
 
 /* ── 15) 没显式排过时：新挂的落在本章末尾，且中栏不跟右栏排序变 ── */
@@ -947,10 +897,11 @@ function selectChapter(key) {
   check('左栏按树顺序列出三级 + 未归类', rows.map(r => r.getAttribute('data-chapter-id')).join(',') === 'c1,c11,c111,c2,none', rows.map(r => r.getAttribute('data-chapter-id')))
   check('行内显示派生编号（1.1 / 1.1.1）', textOf(outlineRow('c11')).includes('1.1') && textOf(outlineRow('c111')).includes('1.1.1'), [textOf(outlineRow('c11')), textOf(outlineRow('c111'))])
   check('空标题按层级显示占位名', textOf(outlineRow('c111')).includes('未命名小节'), textOf(outlineRow('c111')))
-  check('头部计数分「N 章 · N 节 · N 小节」', (() => {
+  check('大纲页左栏行不显示字数 / 笔记数，头部也不堆计数', (() => {
     const head = textOf(libRegion().querySelector('.wd-org-outline .wd-org-head'))
-    return head.includes('2 章') && head.includes('1 节') && head.includes('1 小节')
-  })(), textOf(libRegion().querySelector('.wd-org-outline .wd-org-head')))
+    const row = outlineRow('c11')
+    return !head.includes('章 ·') && !head.includes('字') && !textOf(row).includes('笔记') && !row.querySelector('.wd-node-words') && !row.querySelector('.wd-node-meta')
+  })(), { head: textOf(libRegion().querySelector('.wd-org-outline .wd-org-head')), row: textOf(outlineRow('c11')) })
   check('每一行仍是投放目标（可拖入）', !!outlineRow('c11') && outlineRow('c11').getAttribute('data-chapter-id') === 'c11')
 
   // 折叠 / 展开（与写作页大纲栏共用 S.ui.collapsed）
@@ -963,27 +914,29 @@ function selectChapter(key) {
   rebuild()
   check('再点一次展开', !!outlineRow('c111'))
 
-  // 选中节点时给「新建同级 / 新建子级」；第三级禁用「子级」
+  // 顶部「＋ 章节」菜单按当前选中节点给出新建同级 / 新建子级；第三级禁用子级
   selectChapter('c11')
   rebuild()
-  const newRow = libRegion().querySelector('.wd-org-newrow')
-  check('选中节时出现「＋ 同级节 / ＋ 子级」', !!newRow && textOf(newRow).includes('＋ 同级节') && textOf(newRow).includes('＋ 子级'), newRow && textOf(newRow))
-  const childBtn = newRow && newRow.querySelectorAll('.wd-linkbtn')[1]
-  check('第二级可以建子级（按钮可用）', !!childBtn && childBtn.disabled === false, childBtn && childBtn.disabled)
+  let headAdd = libRegion().querySelector('.wd-org-head .wd-btn')
+  fire(headAdd, 'click', { target: headAdd, currentTarget: headAdd })
+  let items = doc.body.querySelectorAll('.wd-menu-item').map(textOf)
+  let childItem = doc.body.querySelectorAll('.wd-menu-item').find(x => textOf(x).includes('新建子章节'))
+  check('顶部章节菜单有「新建同级节」「新建子章节」', items.some(x => x.includes('新建同级节')) && !!childItem && !childItem.disabled, items)
+  doc.body.querySelectorAll('.wd-menu').forEach(m => m.remove())
   selectChapter('c111')
   rebuild()
-  const lv3 = libRegion().querySelector('.wd-org-newrow')
-  const lv3Btns = lv3 ? lv3.querySelectorAll('.wd-linkbtn') : []
-  check('第三级禁用「＋ 子级」并说明原因', lv3Btns.length === 2 && lv3Btns[1].disabled === true && String(lv3Btns[1].title || '').includes('最多三级大纲'), lv3Btns.map(b => ({ t: textOf(b), d: b.disabled, tip: b.title })))
-
-  // 点「＋ 同级」：在选中节点后新建同级，整理页跟着选中新节点
-  const siblingBtn = lv3Btns[0]
-  fire(siblingBtn, 'click', { target: siblingBtn })
+  headAdd = libRegion().querySelector('.wd-org-head .wd-btn')
+  fire(headAdd, 'click', { target: headAdd, currentTarget: headAdd })
+  childItem = doc.body.querySelectorAll('.wd-menu-item').find(x => textOf(x).includes('新建子章节'))
+  check('第三级在顶部菜单里禁用「新建子章节」并说明原因', !!childItem && childItem.disabled === true && textOf(childItem).includes('第三级'), childItem && { t: textOf(childItem), d: childItem.disabled })
+  const sibItem = doc.body.querySelectorAll('.wd-menu-item').find(x => textOf(x).includes('新建同级小节'))
+  fire(sibItem, 'click', { target: sibItem })
   await sleep(20)
   const kids = S.data.outline[0].children[0].children
-  check('「＋ 同级」在选中节点后新建同级（标题按层级）', kids.length === 2 && kids[1].title === '新小节' && S.ui.selectedChapterId === kids[1].id, { kids: kids.map(c => c.title), sel: S.ui.selectedChapterId })
+  check('菜单「新建同级小节」在选中节点后新建同级（标题按层级）', kids.length === 2 && kids[1].title === '新小节' && S.ui.selectedChapterId === kids[1].id, { kids: kids.map(c => c.title), sel: S.ui.selectedChapterId })
   rebuild()
   check('新建的节点出现在左栏并带编号', !!outlineRow(kids[1].id) && textOf(outlineRow(kids[1].id)).includes('1.1.2'), textOf(outlineRow(kids[1].id) || { textContent: '' }))
+  check('底部没有新建 / 排序按钮，只留提示行', !libRegion().querySelector('.wd-org-newrow') && !libRegion().querySelector('.wd-board-addcol') && !!libRegion().querySelector('.wd-outline-foot'))
 
   // 还原，避免影响后续（这里是最后一节，仍保持干净）
   S.data.outline = JSON.parse(JSON.stringify(outline))
@@ -1046,7 +999,7 @@ function selectChapter(key) {
   check('写作页笔记组渲染成资料板卡片（与整理页同一组件）', cards.length === 2 && cards.map(c => c.getAttribute('data-note-id')).join(',') === 'n1,n2', cards.map(c => c.getAttribute('data-note-id')))
   check('写作页卡片不显示批量勾选框', cards.length === 2 && cards.every(c => c.querySelectorAll('input[type=checkbox]').length === 0))
   check('卡片带 上移 / 下移 / 移到… / 插入摘录 / 解除关联 五个动作', cards.length === 2 && cards.every(c => c.querySelectorAll('.wd-bcard-acts .wd-iconbtn').length === 5), cards.map(c => c.querySelectorAll('.wd-bcard-acts .wd-iconbtn').length))
-  check('笔记组头有 ✦ AI 排序按钮', !!board && !!board.querySelector('.wd-board-ai'))
+  check('写作页右栏不再有 AI 排序按钮', !!board && !board.querySelector('.wd-board-ai'))
 
   // 调序：点第一张卡片的「下移」→ 写 noteOrder[节点 id]（与整理页同一套顺序）
   const down = cards[0].querySelectorAll('.wd-bcard-acts .wd-iconbtn')[1]
@@ -1061,13 +1014,6 @@ function selectChapter(key) {
   const card2 = matRegion.querySelectorAll('.wd-bcard')[0]
   fire(card2, 'dragstart', { target: card2, dataTransfer: { effectAllowed: '', types: [], setData(k, v) { setDataCalls.push([k, String(v)]) } } })
   check('拖出卡片带材料载荷（拖到正文 = 插入摘录）', setDataCalls.some(([k]) => k === 'application/x-wd-material') && setDataCalls.some(([k, v]) => k === 'text/plain' && v.includes('【摘录 · ')), setDataCalls.map(x => x[0]))
-
-  // 少于 2 条笔记时禁用 AI 排序
-  S.ui.selectedChapterId = 'c11'
-  const secBody = client.buildMaterialsBody().filter(Boolean)
-  const secBoard = secBody.find(g => g.classList.contains('wd-mat-board'))
-  const secRank = secBoard && secBoard.querySelector('.wd-board-ai')
-  check('只有 1 条笔记时 ✦ AI 排序禁用', !!secRank && secRank.disabled === true, secRank && secRank.disabled)
 
   // 还原
   host.removeChild(matRegion)
@@ -1085,121 +1031,51 @@ function selectChapter(key) {
   rebuild()
 }
 
-/* ── 25) 「生成核心观点」：只读预览 → 勾选 / 改主张 → 写进计划条目 → 可撤销（设计稿 §5） ── */
+/* ── 25) 主旨 / 核心观点界面已移除，内容规划只留空白编辑区 ── */
 {
-  const node = (id, title, noteIds = [], children = []) => ({ id, title, requirement: '', targetWords: 0, draft: '', noteIds, fileIds: [], refKeys: [], storyboard: [], children })
+  const node = (id, title, noteIds = [], children = []) => ({ id, title, requirement: '', plan: '', targetWords: 0, draft: '', noteIds, fileIds: [], refKeys: [], storyboard: [], children })
   S.data.outline = [
-    node('c1', '第一章', ['n1'], [node('c11', '研究背景', ['n2'], [node('c111', '小节', ['n3'])])]),
+    node('c1', '第一章', ['n1', 'n2'], [node('c11', '研究背景', ['n3'])]),
     node('c2', '第二章', []),
   ]
-  S.data.notes = JSON.parse(JSON.stringify(notes))
-  server.notes = JSON.parse(JSON.stringify(notes))
-  S.ui.model = { provider: 'mock', model: 'mock-fast' }
   S.ui.mode = 'library'
   S.ui.libTab = 'notes'
-  S.ui.noteView = 'board'
-  S.ui.libDetail = null
   S.ui.selectedChapterId = 'c1'
   S.ui.orgPicked = true
   S.ui.collapsed = {}
-  S.ui.boardHideUsed = false
-  S.transient.noteSel.clear()
+  S.ui.orgTab = 'plan'
   rebuild()
-
-  const bulb = middleEl().querySelector('.wd-board-insight')
-  check('中栏列头有「生成核心观点」按钮', !!bulb && bulb.getAttribute('aria-label') === '生成核心观点', bulb && bulb.getAttribute('aria-label'))
-  check('汇总范围（自身 + 下级）够 2 条时可用，提示写明范围', !!bulb && bulb.disabled === false && String(bulb.title || '').includes('3 条'), bulb && { d: bulb.disabled, t: bulb.title })
-  check('列头不再有 ▤ 主按钮（机械版进了 ⋯ 菜单）', !!middleEl() && middleEl().querySelectorAll('.wd-board-head .wd-iconbtn').every(b => b.getAttribute('aria-label') !== '生成计划条目'))
-
-  // 汇总范围不足 2 条：禁用并说明原因
-  selectChapter('c111')
+  check('内容规划视图不再渲染主旨 / 核心观点 / 简报', !libRegion().querySelector('.wd-org-brief') && !libRegion().querySelector('.wd-gist-area') && !libRegion().querySelector('.wd-claims-wrap'))
+  const pa = libRegion().querySelector('.wd-plan-area')
+  check('内容规划仍保留自由书写编辑框', !!pa && pa.tagName === 'TEXTAREA')
+  S.ui.orgTab = 'notes'
   rebuild()
-  const bulb3 = middleEl().querySelector('.wd-board-insight')
-  check('汇总范围不足 2 条时禁用并说明原因', !!bulb3 && bulb3.disabled === true && String(bulb3.title || '').includes('至少要挂 2 条'), bulb3 && { d: bulb3.disabled, t: bulb3.title })
-  selectChapter('c1')
+  check('参考笔记视图不再有生成核心观点 / AI 按钮', !libRegion().querySelector('.wd-board-ai') && !libRegion().querySelector('.wd-board-insight'))
+  S.ui.orgTab = 'plan'
   rebuild()
+}
 
-  server.insightReply = {
-    chapterId: 'c1',
-    notesTotal: 3,
-    insights: [
-      { claim: '霍克思与闵福德是师生关系', noteIds: ['n1', 'n2'], reason: '两条笔记互相印证' },
-      { claim: '语料库方法可以量化风格', noteIds: ['n3'], reason: '方法论支撑' },
-      { claim: '   ', noteIds: ['n4'], reason: '空主张应被丢掉' },
-    ],
-  }
-  const before = calls.length
-  const btn = middleEl().querySelector('.wd-board-insight')
-  fire(btn, 'click', { target: btn })
-  await sleep(60)
-  const post = calls.slice(before).find(c => c.method === 'POST' && c.path === '/projects/p1/chapters/c1/insights')
-  check('请求带上模型（章节 id 在路径里）', !!post && post.body.provider === 'mock' && post.body.model === 'mock-fast', post && post.body)
-  const modal = doc.body.querySelectorAll('.wd-modal').pop()
-  const rows = modal ? modal.querySelectorAll('.wd-insight-row') : []
-  const ta0 = rows[0] ? rows[0].querySelector('textarea') : null
-  check('预览弹窗逐条列出 主张 + 挂的笔记 + 理由',
-    rows.length === 2 && !!ta0 && ta0.value === '霍克思与闵福德是师生关系' && textOf(modal).includes('访谈笔记') && textOf(modal).includes('方法笔记') && textOf(modal).includes('两条笔记互相印证'),
-    { rows: rows.length, claim: ta0 && ta0.value, text: modal && textOf(modal).slice(0, 160) })
-  check('空主张的条目在客户端被丢掉', !!modal && !textOf(modal).includes('空主张应被丢掉'))
-  check('预览状态登记在 S.transient.insightPreview', !!S.transient.insightPreview && S.transient.insightPreview.chapterId === 'c1' && S.transient.insightPreview.items.length === 2, S.transient.insightPreview)
-  check('确认前不落盘：计划条目还是空的', chapterNode('c1').storyboard.length === 0, chapterNode('c1').storyboard)
-
-  // 取消勾选第 2 条 → 计数跟着变
-  const cb2 = rows[1].querySelector('input')
-  cb2.checked = false
-  fire(cb2, 'change', { target: cb2 })
-  const okBtn = findByText(modal, '.wd-btn-primary', '写入计划条目')
-  check('取消勾选后按钮计数跟着变', !!okBtn && textOf(okBtn).includes('（1）'), okBtn && textOf(okBtn))
-
-  // 就地改主张
-  const ta = rows[0].querySelector('textarea')
-  ta.value = '霍克思是闵福德唯一的老师'
-  fire(ta, 'input', { target: ta })
-  fire(okBtn, 'click', { target: okBtn })
-  const ch = chapterNode('c1')
-  const card1 = ch.storyboard[0]
-  check('写入「主张」型计划条目：主张 = 改过的文本，材料 = 多条笔记，备注 = 理由',
-    ch.storyboard.length === 1 && card1.role === 'claim' && card1.claim === '霍克思是闵福德唯一的老师'
-    && JSON.stringify(card1.evidence) === JSON.stringify([{ kind: 'note', id: 'n1' }, { kind: 'note', id: 'n2' }]) && card1.note === '两条笔记互相印证', ch.storyboard)
-  check('不改笔记、不改章节材料、不改大纲结构',
-    S.data.outline.length === 2 && JSON.stringify(ch.noteIds) === JSON.stringify(['n1']) && S.data.notes.length === notes.length,
-    { n: S.data.outline.length, noteIds: ch.noteIds, notes: S.data.notes.length })
-  check('弹窗关闭、预览状态清空', S.transient.insightPreview === null)
-  const toastText0 = doc.body.querySelectorAll('.wd-toast-msg').map(textOf).join(' | ')
-  check('结果提示说明写入了几条核心观点', /已给「第一章」写入 1 条核心观点/.test(toastText0), toastText0)
-  const undoState = client.insightUndoState
-  check('写入前记了内存快照（可撤销）', !!undoState && undoState.chapterId === 'c1' && undoState.addedIds.length === 1 && Array.isArray(undoState.before) && undoState.before.length === 0, undoState && { c: undoState.chapterId, n: undoState.addedIds.length })
-  await sleep(900)
-  const put = calls.slice(before).find(c => c.method === 'PUT' && c.path === '/projects/p1/outline')
-  check('计划条目变化已排队保存', !!put && put.body.chapters[0].storyboard.length === 1, !!put)
-
-  // 撤销：入口画在中栏工具条上（写入后由 boardRefresh 重绘；这里用测试自己的重绘入口，避开假 DOM 下整树 render 的回退）
+{
+  // 中栏视图切换：内容规划（自由书写、只作参考） / 参考笔记（笔记整理）
+  S.ui.orgTab = 'notes'
   rebuild()
-  const undo = findByText(libRegion(), '.wd-linkbtn', '撤销核心观点')
-  check('资料板工具条出现「撤销核心观点」', !!undo && textOf(undo).includes('1 条'), libRegion().querySelectorAll('.wd-linkbtn').map(textOf))
-  fire(undo, 'click', { target: undo })
-  check('撤销后计划条目回到写入前', chapterNode('c1').storyboard.length === 0, chapterNode('c1').storyboard)
-  check('撤销后快照清空', client.insightUndoState === null)
+  check('参考笔记视图显示笔记卡片、不显示内容规划输入框', !!libRegion().querySelector('.wd-board-cards') && !libRegion().querySelector('.wd-plan-area'))
+  const tabEls = libRegion().querySelectorAll('.wd-org-tab')
+  check('中栏有「内容规划 / 参考笔记」两个切换按钮', tabEls.length === 2 && textOf(tabEls[0]).includes('内容规划') && textOf(tabEls[1]).includes('参考笔记'), tabEls.map(textOf))
+  S.ui.orgTab = 'plan'
   rebuild()
-  check('撤销后入口消失', !findByText(libRegion(), '.wd-linkbtn', '撤销核心观点'), libRegion().querySelectorAll('.wd-linkbtn').map(textOf))
-
-  // 没有有效观点：只提示，不弹窗
-  server.insightReply = { chapterId: 'c1', notesTotal: 3, insights: [] }
+  const planArea = libRegion().querySelector('.wd-plan-area')
+  check('内容规划视图渲染空白编辑框（默认空）', !!planArea && planArea.value === '' && !libRegion().querySelector('.wd-board-cards'))
+  check('内容规划视图只有空白规划卡片（无简报 / 主旨）', !libRegion().querySelector('.wd-org-brief') && !libRegion().querySelector('.wd-gist-area') && !libRegion().querySelector('.wd-claims-wrap'))
+  const draftBefore = chapterNode('c1').draft
+  planArea.value = '先写合译现象，再引出研究空白。'
+  fire(planArea, 'input', { target: planArea })
+  await sleep(30)
+  check('内容规划写入 node.plan，且不改动草稿', chapterNode('c1').plan === '先写合译现象，再引出研究空白。' && chapterNode('c1').draft === draftBefore, chapterNode('c1'))
   rebuild()
-  const btn2 = middleEl().querySelector('.wd-board-insight')
-  fire(btn2, 'click', { target: btn2 })
-  await sleep(60)
-  const toastText = doc.body.querySelectorAll('.wd-toast-msg').map(textOf).join(' | ')
-  check('没有有效观点时只提示、不弹窗', S.transient.insightPreview === null && /没有生成新的核心观点/.test(toastText), toastText)
-
-  // 还原
-  server.insightReply = null
-  S.data.outline = JSON.parse(JSON.stringify(outline))
-  S.data.notes = JSON.parse(JSON.stringify(notes))
-  server.notes = JSON.parse(JSON.stringify(notes))
-  S.ui.selectedChapterId = 'c1'
-  S.ui.orgPicked = true
-  S.ui.collapsed = {}
+  const planArea2 = libRegion().querySelector('.wd-plan-area')
+  check('切回后内容规划仍保留已写内容', planArea2 && planArea2.value === '先写合译现象，再引出研究空白。', planArea2 && planArea2.value)
+  S.ui.orgTab = 'notes'
   rebuild()
 }
 

@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash, randomBytes } from 'node:crypto'
+import { richDocToMarkdown } from './shared/rich-text.js'
 
 export const CURRENT_SCHEMA_VERSION = 1
 
@@ -27,6 +28,27 @@ export function createStore(dataDir) {
     return /^[\w-]+$/.test(s) ? `${s}.md` : `x_${createHash('sha256').update(s).digest('hex').slice(0, 32)}.md`
   }
   const chapterPath = (id, cid) => path.join(chaptersDir(id), chapterFile(cid))
+  /** 章节结构化富文本文档 chapters/<章节ID>.json（与 Markdown 派生缓存 .md 并存）。 */
+  const chapterDocPath = (id, cid) => path.join(chaptersDir(id), chapterFile(cid).replace(/\.md$/, '.json'))
+  const writeChapterDoc = (id, cid, doc) => {
+    fs.mkdirSync(chaptersDir(id), { recursive: true })
+    writeJsonText(chapterDocPath(id, cid), JSON.stringify(doc))
+  }
+  const readChapterDoc = (id, cid) => {
+    try {
+      const raw = readJson(chapterDocPath(id, cid), null)
+      return raw && typeof raw === 'object' ? raw : null
+    } catch { return null }
+  }
+  function trashChapterDoc(id, cid) {
+    const src = chapterDocPath(id, cid)
+    if (!fs.existsSync(src)) return
+    const dir = fileOf(id, '.trash/chapters')
+    try {
+      fs.mkdirSync(dir, { recursive: true })
+      fs.renameSync(src, path.join(dir, `${chapterFile(cid).replace(/\.md$/, '')}-${Date.now()}.json`))
+    } catch { /* 备份失败不影响主流程 */ }
+  }
   const writeChapterText = (id, cid, text) => {
     fs.mkdirSync(chaptersDir(id), { recursive: true })
     writeJsonText(chapterPath(id, cid), text)
@@ -216,7 +238,8 @@ export function createStore(dataDir) {
     const convert = nodes => (Array.isArray(nodes) ? nodes : []).map(n => {
       if (!n || typeof n !== 'object') return n
       const inline = typeof n.draft === 'string' ? n.draft : ''
-      const { draft, children, ...rest } = n
+      const { draft, doc, children, ...rest } = n
+      if (doc && typeof doc === 'object') { try { writeChapterDoc(id, n.id, doc) } catch { /* ignore */ } }
       let text = null
       try { text = readChapterText(id, n.id) } catch { text = null }
       if (text === null) {
@@ -245,7 +268,8 @@ export function createStore(dataDir) {
         console.warn(`[writing-desk] 章节草稿文件无法读取（${chapterFile(n.id)}），已按空草稿处理：${error && error.message ? error.message : error}`)
       }
       if (text === null && draftHash) console.warn(`[writing-desk] 章节草稿文件缺失（${chapterFile(n.id)}），已按空草稿处理`)
-      return { ...rest, draft: text || '', children: hydrate(children) }
+      const hasDoc = fs.existsSync(chapterDocPath(id, n.id))
+      return { ...rest, ...(hasDoc ? { hasDoc: true } : {}), draft: text || '', children: hydrate(children) }
     })
     return hydrate(structure)
   }
@@ -272,20 +296,30 @@ export function createStore(dataDir) {
     const keep = new Set()
     const convert = nodes => (Array.isArray(nodes) ? nodes : []).map(n => {
       if (!n || typeof n !== 'object') return n
-      const text = typeof n.draft === 'string' ? n.draft : ''
+      const hasDoc = !!n.doc && typeof n.doc === 'object'
+      const text = hasDoc ? richDocToMarkdown(n.doc) : (typeof n.draft === 'string' ? n.draft : '')
       const hash = hashDraft(text)
       const file = chapterPath(id, n.id)
       const hadFile = fs.existsSync(file)
-      if (hash && (hash !== prevHash.get(n.id) || !hadFile)) writeChapterText(id, n.id, text)
+      const prev = prevHash.get(n.id)
+      if (hasDoc) {
+        // 富文本文档是源：写 chapters/<id>.json，同时把派生的 Markdown 写入 .md 兼容缓存
+        if (hash) writeChapterDoc(id, n.id, n.doc)
+        else trashChapterDoc(id, n.id)
+      } else if (prev !== undefined && hash !== prev) {
+        // 旧文本接口 / 恢复旧版本改了正文而没有带 doc：旧 JSON 作废，下次打开按 Markdown 惰性迁移
+        trashChapterDoc(id, n.id)
+      }
+      if (hash && (hash !== prev || !hadFile)) writeChapterText(id, n.id, text)
       else if (!hash && hadFile) trashChapterFile(id, n.id)
       if (typeof n.id === 'string') keep.add(n.id)
-      const { draft, ...rest } = n
+      const { draft, doc, hasDoc: _h, ...rest } = n
       const node = { ...rest, children: convert(n.children) }
       if (hash) node.draftHash = hash
       return node
     })
     const structure = convert(next)
-    for (const cid of prevHash.keys()) if (!keep.has(cid)) trashChapterFile(id, cid)
+    for (const cid of prevHash.keys()) if (!keep.has(cid)) { trashChapterFile(id, cid); trashChapterDoc(id, cid) }
     writeJson(fileOf(id, 'outline.json'), structure)
     return next
   }
@@ -408,11 +442,58 @@ export function createStore(dataDir) {
   const saveVersionIndex = (id, index) => writeJson(fileOf(id, 'versions.json'), index)
 
   const versionsDir = id => path.join(dirOf(id), 'versions')
-  const saveVersionSnapshot = (id, snapshot) =>
-    writeJson(path.join(versionsDir(id), `${snapshot.id}.json`), snapshot)
+  // 版本正文按内容寻址去重存放在独立目录（不在 versions/ 下，历史版本索引与清单仍一一对应）。
+  // 清单里每章只保存 draftRef（sha256），读回时还原为 draft；旧的完整快照（直接含 draft）保持兼容。
+  const versionBlobsDir = id => path.join(dirOf(id), 'versionBlobs')
+  const stripVersionDrafts = (id, nodes) => {
+    if (!Array.isArray(nodes)) return nodes
+    const blobs = versionBlobsDir(id)
+    fs.mkdirSync(blobs, { recursive: true })
+    return nodes.map(n => {
+      if (!n || typeof n !== 'object') return n
+      const copy = { ...n }
+      if (Array.isArray(copy.children)) copy.children = stripVersionDrafts(id, copy.children)
+      if (typeof copy.draft === 'string' && copy.draft.length) {
+        const hash = createHash('sha256').update(copy.draft, 'utf8').digest('hex')
+        const blob = path.join(blobs, hash)
+        if (!fs.existsSync(blob)) writeJsonText(blob, copy.draft)
+        delete copy.draft
+        copy.draftRef = hash
+      } else {
+        delete copy.draft
+      }
+      return copy
+    })
+  }
+  const rehydrateVersionDrafts = (id, nodes) => {
+    if (!Array.isArray(nodes)) return nodes
+    const blobs = versionBlobsDir(id)
+    return nodes.map(n => {
+      if (!n || typeof n !== 'object') return n
+      const copy = { ...n }
+      if (Array.isArray(copy.children)) copy.children = rehydrateVersionDrafts(id, copy.children)
+      if (typeof copy.draftRef === 'string' && copy.draftRef) {
+        let draft = ''
+        try { draft = fs.readFileSync(path.join(blobs, copy.draftRef), 'utf8') } catch { draft = '' }
+        copy.draft = draft
+        delete copy.draftRef
+      } else if (typeof copy.draft !== 'string') {
+        copy.draft = ''
+      }
+      return copy
+    })
+  }
+  const saveVersionSnapshot = (id, snapshot) => {
+    const out = { ...snapshot }
+    if (Array.isArray(out.chapters)) out.chapters = stripVersionDrafts(id, out.chapters)
+    writeJson(path.join(versionsDir(id), `${snapshot.id}.json`), out)
+  }
 
-  const getVersionSnapshot = (id, vid) =>
-    readJson(path.join(versionsDir(id), `${vid}.json`), null)
+  const getVersionSnapshot = (id, vid) => {
+    const raw = readJson(path.join(versionsDir(id), `${vid}.json`), null)
+    if (!raw || !Array.isArray(raw.chapters)) return raw
+    return { ...raw, chapters: rehydrateVersionDrafts(id, raw.chapters) }
+  }
 
   const deleteVersionSnapshot = (id, vid) => {
     const file = path.join(versionsDir(id), `${vid}.json`)
@@ -441,6 +522,9 @@ export function createStore(dataDir) {
     backupNotes,
     getOutline,
     saveOutline,
+    readChapterDoc,
+    writeChapterDoc,
+    trashChapterDoc,
     getRefs,
     saveRefs,
     getFiles,

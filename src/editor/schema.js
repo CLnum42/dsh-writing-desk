@@ -1,0 +1,350 @@
+import { Schema } from 'prosemirror-model'
+import { tableNodes } from 'prosemirror-tables'
+import katex from 'katex'
+import { richSafeHref } from '../shared/rich-text.js'
+
+function readCellAlign(dom) {
+  try {
+    const st = String(dom.getAttribute('style') || '')
+    const m = /text-align\s*:\s*([a-z-]+)/i.exec(st)
+    const raw = (m && m[1] || dom.getAttribute('align') || '').toLowerCase()
+    if (raw === 'center' || raw === 'right' || raw === 'left' || raw === 'start' || raw === 'end') {
+      return raw === 'end' ? 'right' : raw === 'start' ? 'left' : raw
+    }
+  } catch { /* ignore */ }
+  return ''
+}
+
+const table = tableNodes({
+  tableGroup: 'block',
+  cellContent: 'block+',
+  cellAttributes: {
+    align: {
+      default: '',
+      getFromDOM: readCellAlign,
+      setDOMAttr(value, attrs) {
+        if (value === 'left' || value === 'center' || value === 'right') {
+          attrs.style = `text-align:${value}`
+        }
+      },
+    },
+  },
+})
+
+function listItemSpec() {
+  return {
+    content: 'paragraph block*',
+    defining: true,
+    parseDOM: [{ tag: 'li' }],
+    toDOM() { return ['li', 0] },
+  }
+}
+
+function mathDom(tex, display) {
+  const source = String(tex || '')
+  return ['span', { class: `wd-rd-math${display ? ' wd-rd-math-display' : ''}`, 'data-math-display': display ? '1' : '0', 'data-math-tex': source, contenteditable: 'false' }]
+}
+
+export function renderMathHtml(tex, display = false) {
+  try {
+    return katex.renderToString(String(tex || ''), { throwOnError: false, displayMode: !!display, strict: 'ignore', trust: false, output: 'html' })
+  } catch {
+    return String(tex || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  }
+}
+
+export const richSchema = new Schema({
+  nodes: {
+    doc: { content: 'block+' },
+    paragraph: {
+      content: 'inline*',
+      group: 'block',
+      parseDOM: [{ tag: 'p' }],
+      toDOM() { return ['p', 0] },
+    },
+    heading: {
+      attrs: { level: { default: 1 } },
+      content: 'inline*',
+      group: 'block',
+      defining: true,
+      parseDOM: [
+        { tag: 'h1', attrs: { level: 1 } },
+        { tag: 'h2', attrs: { level: 2 } },
+        { tag: 'h3', attrs: { level: 3 } },
+        { tag: 'h4', attrs: { level: 4 } },
+      ],
+      toDOM(node) { return [`h${Math.max(1, Math.min(4, Number(node.attrs.level) || 1))}`, 0] },
+    },
+    blockquote: {
+      content: 'block+',
+      group: 'block',
+      defining: true,
+      parseDOM: [{ tag: 'blockquote' }],
+      toDOM() { return ['blockquote', 0] },
+    },
+    horizontal_rule: {
+      group: 'block',
+      parseDOM: [{ tag: 'hr' }],
+      toDOM() { return ['hr'] },
+    },
+    code_block: {
+      content: 'text*',
+      marks: '',
+      group: 'block',
+      code: true,
+      defining: true,
+      parseDOM: [{ tag: 'pre', preserveWhitespace: 'full' }],
+      toDOM() { return ['pre', ['code', 0]] },
+    },
+    bullet_list: {
+      content: 'list_item+',
+      group: 'block',
+      parseDOM: [{ tag: 'ul' }],
+      toDOM() { return ['ul', 0] },
+    },
+    ordered_list: {
+      attrs: { start: { default: 1 } },
+      content: 'list_item+',
+      group: 'block',
+      parseDOM: [{
+        tag: 'ol',
+        getAttrs(dom) {
+          const n = Math.round(Number(dom && dom.getAttribute ? dom.getAttribute('start') : 1) || 1)
+          return { start: Math.max(1, Math.min(100000, n)) }
+        },
+      }],
+      toDOM(node) {
+        const attrs = Number(node.attrs.start) > 1 ? { start: String(Number(node.attrs.start)) } : null
+        return attrs ? ['ol', attrs, 0] : ['ol', 0]
+      },
+    },
+    list_item: listItemSpec(),
+    text: { group: 'inline' },
+    hard_break: {
+      inline: true,
+      group: 'inline',
+      selectable: false,
+      parseDOM: [{ tag: 'br' }],
+      toDOM() { return ['br'] },
+    },
+    comment_ref: {
+      inline: true,
+      group: 'inline',
+      atom: true,
+      selectable: true,
+      attrs: { marker: { default: 1 }, cid: { default: '' }, payload: { default: '' } },
+      parseDOM: [{ tag: 'sup[data-comment-marker]', getAttrs(dom) { return { marker: Number(dom.getAttribute('data-comment-marker')) || 1, cid: dom.getAttribute('data-comment-id') || '', payload: dom.getAttribute('data-comment-payload') || '' } } }],
+      toDOM(node) {
+        const n = Math.max(1, Math.round(Number(node.attrs.marker) || 1))
+        const cid = String(node.attrs.cid || '')
+        const attrs = { class: 'wd-rd-comment', 'data-comment-marker': String(n), title: `注释 ${n}` }
+        if (cid) attrs['data-comment-id'] = cid
+        return ['sup', attrs, String(n)]
+      },
+    },
+    citation: {
+      inline: true,
+      group: 'inline',
+      atom: true,
+      selectable: true,
+      attrs: { key: { default: '' }, prefix: { default: '' }, suffix: { default: '' } },
+      parseDOM: [{ tag: 'span[data-cite-key]', getAttrs(dom) { return { key: dom.getAttribute('data-cite-key') || '', prefix: dom.getAttribute('data-cite-prefix') || '', suffix: dom.getAttribute('data-cite-suffix') || '' } } }],
+      toDOM(node) {
+        const key = String(node.attrs.key || '')
+        const prefix = String(node.attrs.prefix || '')
+        const suffix = String(node.attrs.suffix || '')
+        const domAttrs = { class: 'wd-rd-cite', 'data-cite-key': key, title: `引用：${key}` }
+        if (prefix) domAttrs['data-cite-prefix'] = prefix
+        if (suffix) domAttrs['data-cite-suffix'] = suffix
+        return ['span', domAttrs, `[${key}]`]
+      },
+    },
+    xref: {
+      inline: true,
+      group: 'inline',
+      atom: true,
+      selectable: true,
+      attrs: { targetId: { default: '' }, label: { default: '' } },
+      parseDOM: [{ tag: 'span[data-xref-target]', getAttrs(dom) { return { targetId: dom.getAttribute('data-xref-target') || '', label: dom.textContent || '' } } }],
+      toDOM(node) {
+        const tid = String(node.attrs.targetId || '')
+        const label = String(node.attrs.label || tid)
+        return ['span', { class: 'wd-rd-xref', 'data-xref-target': tid, title: `文内引用：${label}` }, `（见 ${label}）`]
+      },
+    },
+    table_caption: {
+      group: 'block',
+      atom: true,
+      selectable: true,
+      draggable: true,
+      attrs: { id: { default: '' }, caption: { default: '' } },
+      parseDOM: [{
+        tag: 'div[data-tablecap-id]',
+        getAttrs(dom) {
+          const id = dom.getAttribute('data-tablecap-id') || ''
+          let caption = ''
+          if (dom.hasAttribute && dom.hasAttribute('data-tablecap-caption')) caption = dom.getAttribute('data-tablecap-caption') || ''
+          else {
+            caption = String(dom.textContent || '')
+              .replace(/^\s*表\s*\d+\s*/, '')
+              .replace(/^\s*[\u3000 ]*点击添加表题\s*$/, '')
+              .trim()
+          }
+          return { id, caption }
+        },
+      }],
+      toDOM(node) {
+        const id = String(node.attrs.id || '')
+        const caption = String(node.attrs.caption || '')
+        const capNode = caption
+          ? ['span', { class: 'wd-caption-text' }, caption]
+          : ['span', { class: 'wd-caption-ph' }, '点击添加表题']
+        return ['div', { class: 'wd-rd-tablecap', 'data-tablecap-id': id, 'data-tablecap-caption': caption, 'data-caption-empty': caption ? 'false' : 'true' },
+          ['span', { class: 'wd-tbl-num' }], '　', capNode]
+      },
+    },
+    math_inline: {
+      inline: true,
+      group: 'inline',
+      atom: true,
+      selectable: true,
+      attrs: { tex: { default: '' } },
+      parseDOM: [{ tag: 'span[data-math-display="0"]', getAttrs(dom) { return { tex: dom.getAttribute('data-math-tex') || dom.textContent || '' } } }],
+      toDOM(node) {
+        const tex = String(node.attrs.tex || '')
+        return ['span', { class: 'wd-rd-math', 'data-math-display': '0', 'data-math-tex': tex, title: '双击编辑公式', contenteditable: 'false' }, ['span', { class: 'wd-math-render', innerHTML: renderMathHtml(tex, false) }]]
+      },
+    },
+    math_block: {
+      group: 'block',
+      atom: true,
+      selectable: true,
+      draggable: true,
+      attrs: { tex: { default: '' } },
+      parseDOM: [{ tag: 'div[data-math-display="1"]', getAttrs(dom) { return { tex: dom.getAttribute('data-math-tex') || dom.textContent || '' } } }],
+      toDOM(node) {
+        const tex = String(node.attrs.tex || '')
+        return ['div', { class: 'wd-rd-mathblock', 'data-math-display': '1', 'data-math-tex': tex, title: '双击编辑公式', contenteditable: 'false' }, ['span', { class: 'wd-math-render', innerHTML: renderMathHtml(tex, true) }]]
+      },
+    },
+    figure: {
+      group: 'block',
+      atom: true,
+      selectable: true,
+      draggable: true,
+      attrs: { id: { default: '' }, label: { default: '' }, caption: { default: '' }, fileId: { default: '' } },
+      parseDOM: [{
+        tag: 'figure[data-figure-id]',
+        getAttrs(dom) {
+          const id = dom.getAttribute('data-figure-id') || ''
+          let caption = ''
+          if (dom.hasAttribute && dom.hasAttribute('data-figure-caption')) caption = dom.getAttribute('data-figure-caption') || ''
+          else {
+            const capEl = dom.querySelector ? dom.querySelector('figcaption') : null
+            caption = String((capEl || dom).textContent || '')
+              .replace(/^\s*图\s*\d+\s*/, '')
+              .replace(/^\s*[\u3000 ]*点击添加图题\s*$/, '')
+              .trim()
+          }
+          return { id, label: '', caption, fileId: dom.getAttribute('data-file-id') || '' }
+        },
+      }],
+      toDOM(node) {
+        const id = String(node.attrs.id || '')
+        const caption = String(node.attrs.caption || '')
+        const fileId = String(node.attrs.fileId || '')
+        const img = fileId ? ['img', { class: 'wd-rd-figure-img', 'data-file-id': fileId, alt: caption }] : ''
+        const capNode = caption
+          ? ['span', { class: 'wd-caption-text' }, caption]
+          : ['span', { class: 'wd-caption-ph' }, '点击添加图题']
+        return ['figure', { class: 'wd-rd-figure', 'data-figure-id': id, 'data-file-id': fileId, 'data-figure-caption': caption, 'data-caption-empty': caption ? 'false' : 'true' },
+          img, ['figcaption', {}, ['span', { class: 'wd-fig-num' }], '　', capNode]]
+      },
+    },
+    table: table.table,
+    table_row: table.table_row,
+    table_cell: table.table_cell,
+    table_header: table.table_header,
+  },
+  marks: {
+    strong: {
+      parseDOM: [
+        { tag: 'strong' },
+        { tag: 'b', getAttrs: node => node.style.fontWeight && node.style.fontWeight !== 'normal' ? null : false },
+        { style: 'font-weight=400', clearMark: m => m.type.name === 'strong' },
+        { style: 'font-weight', getAttrs: value => /^(bold(er)?|[5-9]\d{2,})$/.test(value) ? null : false },
+      ],
+      toDOM() { return ['strong', 0] },
+    },
+    em: {
+      parseDOM: [{ tag: 'i' }, { tag: 'em' }, { style: 'font-style=italic' }],
+      toDOM() { return ['em', 0] },
+    },
+    code: {
+      code: true,
+      parseDOM: [{ tag: 'code' }],
+      toDOM() { return ['code', 0] },
+    },
+    link: {
+      attrs: { href: { default: '' } },
+      inclusive: false,
+      parseDOM: [{
+        tag: 'a[href]',
+        getAttrs(dom) {
+          const href = richSafeHref(dom.getAttribute('href'))
+          return href ? { href } : false
+        },
+      }],
+      toDOM(node) {
+        const href = richSafeHref(node.attrs.href)
+        return href ? ['a', { href, target: '_blank', rel: 'noopener noreferrer' }, 0] : ['span', 0]
+      },
+    },
+  },
+})
+
+
+/** 注释正文的迷你 schema：段落 + 文字 + 换行 + 结构化引用对象（不存“同上”文本，由上下文解析）。 */
+export const commentSchema = new Schema({
+  nodes: {
+    doc: { content: 'paragraph+' },
+    paragraph: {
+      content: 'inline*',
+      group: 'block',
+      parseDOM: [{ tag: 'p' }],
+      toDOM() { return ['p', 0] },
+    },
+    text: { group: 'inline' },
+    hard_break: {
+      inline: true, group: 'inline', selectable: false,
+      parseDOM: [{ tag: 'br' }],
+      toDOM() { return ['br'] },
+    },
+    note_citation: {
+      inline: true, group: 'inline', atom: true, selectable: true,
+      attrs: { refKey: { default: '' }, locator: { default: '' }, override: { default: '' } },
+      parseDOM: [{
+        tag: 'span[data-note-cite]',
+        getAttrs(dom) {
+          return {
+            refKey: dom.getAttribute('data-ref-key') || '',
+            locator: dom.getAttribute('data-locator') || '',
+            override: dom.getAttribute('data-override') || '',
+          }
+        },
+      }],
+      toDOM(node) {
+        const a = node.attrs || {}
+        const attrs = {
+          class: 'wd-note-cite',
+          'data-note-cite': '1',
+          'data-ref-key': String(a.refKey || ''),
+          'data-locator': String(a.locator || ''),
+          'data-override': String(a.override || ''),
+          contenteditable: 'false',
+        }
+        return ['span', attrs, '引用']
+      },
+    },
+  },
+})

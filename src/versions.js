@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { genId } from './store.js'
-import { flattenOutline, countWords, totalWords, cloneOutline } from './outline.js'
+import { flattenOutline, countWords, totalWords, cloneOutline, draftFingerprint, commentFingerprint } from './outline.js'
 import { str } from './util.js'
 
 /** 自动快照（AI 生成 / 修订 / 全文生成 / 恢复前的备份）每个项目最多保留的个数；手动快照不裁剪。 */
@@ -15,26 +15,67 @@ function contentHash(chapters) {
   return createHash('sha256').update(JSON.stringify(chapters)).digest('hex')
 }
 
+/** 正式提交快照的判定（与客户端 isCommitVersion 一致）：reason 明确为 commit，且带章节提交元数据。 */
+export function isCommitSnapshot(v) {
+  return !!v && v.reason === 'commit' && !!v.chapterMeta && typeof v.chapterMeta === 'object'
+}
+
+/** 是否与最近一次正式提交的内容一致（只比较提交实际记录的内容：节点顺序、标题、草稿指纹）。 */
+function sameAsLatestCommit(chapters, latestCommit) {
+  if (!latestCommit) return false
+  const flat = flattenOutline(chapters)
+  const meta = latestCommit.chapterMeta || {}
+  const order = Array.isArray(latestCommit.chapterOrder) ? latestCommit.chapterOrder : Object.keys(meta)
+  if (order.length !== flat.length) return false
+  for (let i = 0; i < flat.length; i++) {
+    const node = flat[i].node
+    const cm = meta[node.id]
+    if (!cm || order[i] !== node.id) return false
+    const draft = typeof node.draft === 'string' ? node.draft : ''
+    if (String(cm.t || '') !== String(node.title || '') || cm.h !== draftFingerprint(draft)) return false
+    if ((cm.c || '') !== commentFingerprint(node.comments)) return false
+  }
+  return true
+}
+
 export function createSnapshot(store, id, { label, reason } = {}) {
   const chapters = store.getOutline(id)
   const index = store.getVersionIndex(id)
   const hash = contentHash(chapters)
   const newest = index[0]
   // 自动快照：内容与最新快照完全一致时不重复落盘（原来每次 AI 生成、修订、恢复前都全量克隆一遍全书大纲，
-  // 内容没变也新增一条）。手动快照是用户明确要求的，内容没变也照建。
+  // 内容没变也新增一条）。手动快照照建；正式提交则与最近一次提交比较，没改内容时返回 unchanged，不落重复版本。
   if (isAutoSnapshot({ reason }) && newest && newest.contentHash === hash) {
     return { ...newest, skipped: true }
   }
+  if (reason === 'commit') {
+    const latestCommit = index.find(isCommitSnapshot)
+    if (latestCommit && sameAsLatestCommit(chapters, latestCommit)) {
+      return { ...latestCommit, skipped: true, unchanged: true }
+    }
+  }
+  const now = new Date()
   const flat = flattenOutline(chapters)
+  // 章节级提交元数据：客户端据此在 O(1) 内判断每章「已提交 / 有修改」，并生成提交变更摘要。
+  const chapterMeta = {}
+  for (const x of flat) {
+    const n = x.node
+    const draft = typeof n.draft === 'string' ? n.draft : ''
+    chapterMeta[n.id] = { h: draftFingerprint(draft), t: String(n.title || ''), w: countWords(draft), c: commentFingerprint(n.comments) }
+  }
+  const parent = index.find(v => v && !isAutoSnapshot(v) && v.chapterMeta && typeof v.chapterMeta === 'object')
   const entry = {
     id: genId('v'),
-    label: str(label).trim() || defaultVersionLabel(reason),
+    label: str(label).trim() || defaultVersionLabel(reason, now),
     reason: reason || 'manual',
-    createdAt: new Date().toISOString(),
+    createdAt: now.toISOString(),
     wordCount: totalWords(chapters),
     chapterCount: flat.length,
     writtenCount: flat.filter(x => countWords(x.node.draft) > 0).length,
     contentHash: hash,
+    chapterMeta,
+    chapterOrder: flat.map(x => x.node.id),
+    ...(parent ? { parentId: parent.id } : {}),
   }
   store.saveVersionSnapshot(id, { ...entry, chapters: cloneOutline(chapters) })
   store.saveVersionIndex(id, pruneAutoSnapshots(store, id, [entry, ...index]))
@@ -58,7 +99,7 @@ function pruneAutoSnapshots(store, id, index) {
   return keep
 }
 
-export function defaultVersionLabel(reason) {
+export function defaultVersionLabel(reason, date = new Date()) {
   switch (reason) {
     case 'before-generate':
       return '应用 AI 生成前（自动）'
@@ -68,6 +109,11 @@ export function defaultVersionLabel(reason) {
       return '恢复前自动备份'
     case 'before-full-generate':
       return '全文生成前（自动）'
+    case 'commit': {
+      const d = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date()
+      const p = n => String(n).padStart(2, '0')
+      return `未命名提交 ${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+    }
     default:
       return '手动快照'
   }

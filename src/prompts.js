@@ -42,8 +42,9 @@ export function buildChapterPrompt({ project, chapters, chapterId, notes, files,
     .map(({ node, depth }) => {
       const mark = node.id === chapterId ? '▶ ' : '- '
       const target = node.targetWords ? `（目标 ${node.targetWords} 字）` : ''
+      const gist = node.gist ? `｜主旨：${clip(String(node.gist).replace(/\s+/g, ' ').trim(), 40)}` : ''
       const num = nums.get(node.id)
-      return `${'  '.repeat(depth)}${mark}${num ? num.number + ' ' : ''}${nodeTitle(node, depth)}${target}`
+      return `${'  '.repeat(depth)}${mark}${num ? num.number + ' ' : ''}${nodeTitle(node, depth)}${target}${gist}`
     })
     .join('\n')
 
@@ -124,7 +125,7 @@ export function buildChapterPrompt({ project, chapters, chapterId, notes, files,
   const draftTail = isContinue ? clip(String(chapter.draft || '').trim().slice(-800), 800) : ''
   const sbCards = Array.isArray(chapter.storyboard) ? chapter.storyboard.filter(c => c && (c.claim || c.note)) : []
   const sbBlock = sbCards.length
-    ? sbCards.map((c, i) => `${i + 1}. 主旨：${c.claim || '（未写）'}${c.note ? `\n   内容：${String(c.note).replace(/\n/g, '；')}` : ''}`).join('\n')
+    ? sbCards.map((c, i) => `${i + 1}. 核心观点：${c.claim || '（未写）'}${c.note ? `\n   内容：${String(c.note).replace(/\n/g, '；')}` : ''}`).join('\n')
     : ''
 
   // 写作要求：自身没写就继承最近的上级要求（设计稿 §8.2），并说明是继承来的
@@ -132,11 +133,14 @@ export function buildChapterPrompt({ project, chapters, chapterId, notes, files,
   const reqLine = eff.requirement
     ? `写作要求${eff.inheritedFrom ? `（继承自「${eff.inheritedFrom.title || '未命名章节'}」，本节可覆盖）` : ''}：${eff.requirement}`
     : '写作要求：（未填写）'
+  const gistLine = chapter.gist
+    ? `本节主旨（只作规划提示，不是正文，不要照抄）：${clip(String(chapter.gist).replace(/\s+/g, ' ').trim(), 240)}`
+    : '本节主旨：（未填写）'
 
   const prompt = [
     `【项目名称】${project?.name || ''}`,
     `【全书大纲】\n${outlineLines}`,
-    `【当前章节】${cur.path.join(' / ')}\n${reqLine}\n目标字数：${chapter.targetWords || 0} 字`,
+    `【当前章节】${cur.path.join(' / ')}\n${gistLine}\n${reqLine}\n目标字数：${chapter.targetWords || 0} 字`,
     instruction ? `【补充指示】${instruction}` : '',
     prevTail ? `【上一部分结尾（仅供衔接参考，勿重复）】\n${clip(prevTail, 500)}` : '',
     isContinue ? `【本章已写正文（结尾部分，仅供衔接，不要重复或改写）】\n${draftTail || '（本章暂无正文，请直接开始撰写）'}` : '',
@@ -252,6 +256,9 @@ export function buildRankPrompt({ project, chapters, chapter, notes }) {
     .map((it, i) => `${i + 1}. ${clip(String((it && it.claim) || '').replace(/\s+/g, ' ').trim() || '（还没写主旨）', 60)}`)
     .join('\n')
   const chapterLines = [`【本章节】${(chapter && chapter.title) || '未命名章节'}`]
+  if (chapter && chapter.gist) {
+    chapterLines.push(`【本章主旨】${clip(String(chapter.gist).replace(/\s+/g, ' ').trim(), 200)}`)
+  }
   if (chapter && chapter.requirement) {
     chapterLines.push(`【本章写作要求】${clip(String(chapter.requirement).replace(/\s+/g, ' ').trim(), 200)}`)
   }
@@ -347,6 +354,7 @@ export function buildInsightPrompt({ project, chapters, chapterId, notes, usedNo
   }
   const eff = effectiveRequirement(chapters || [], chapterId)
   const chapterLines = [`【本章节】${(hit && hit.node.title) || '未命名章节'}`]
+  if (hit && hit.node.gist) chapterLines.push(`【本节主旨】${clip(String(hit.node.gist).replace(/\s+/g, ' ').trim(), 200)}`)
   chapterLines.push(eff.requirement
     ? `【本节写作要求】${eff.inheritedFrom ? `（继承自「${eff.inheritedFrom.title || '未命名章节'}」）` : ''}${clip(String(eff.requirement).replace(/\s+/g, ' ').trim(), 200)}`
     : '【本节写作要求】（未填写）')

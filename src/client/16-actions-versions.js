@@ -1,16 +1,159 @@
     /* ───────────────────────── actions: versions ───────────────────────── */
 
-    async function createManualVersion() {
+    /** 计算「当前内容 vs 最近一次提交」的章节级变更摘要（纯本地元数据比对，不加载历史快照）。 */
+    function commitChangeSummary() {
+      const commit = latestCommitVersion()
+      const flat = flatten(S.data.outline || [])
+      const current = new Map()
+      for (const x of flat) if (!current.has(x.node.id)) current.set(x.node.id, x.node)
+      const meta = commit && commit.chapterMeta && typeof commit.chapterMeta === 'object' ? commit.chapterMeta : {}
+      const added = []
+      const changed = []
+      const removed = []
+      let unchanged = 0
+      for (const x of flat) {
+        const node = x.node
+        const cm = meta[node.id]
+        if (!cm) {
+          added.push({ id: node.id, title: node.title || '未命名章节' })
+          continue
+        }
+        const titleChanged = String(cm.t || '') !== String(node.title || '')
+        const draftChanged = cm.h !== chapterHash(node)
+        const commentsChanged = (cm.c || '') !== commentFingerprint(node.comments)
+        if (titleChanged || draftChanged || commentsChanged) {
+          const delta = chapterWords(node) - (Number(cm.w) || 0)
+          changed.push({ id: node.id, title: node.title || cm.t || '未命名章节', delta, titleChanged, draftChanged, commentsChanged })
+        } else {
+          unchanged++
+        }
+      }
+      const prevOrder = commit && Array.isArray(commit.chapterOrder) ? commit.chapterOrder : Object.keys(meta)
+      for (const id of prevOrder) {
+        if (!current.has(id)) removed.push({ id, title: (meta[id] && meta[id].t) || '已删除章节' })
+      }
+      let orderChanged = false
+      if (commit) {
+        const curOrder = flat.map(x => x.node.id).filter(id => meta[id])
+        const oldOrder = prevOrder.filter(id => current.has(id))
+        orderChanged = oldOrder.join('\u0001') !== curOrder.join('\u0001')
+      }
+      const totalWords = flat.reduce((sum, x) => sum + chapterWords(x.node), 0)
+      return {
+        commit, flat, added, changed, removed, orderChanged, unchanged, totalWords,
+        hasChanges: commitHasChanges(flat),
+      }
+    }
+
+    function commitButtonLabel(ready) {
+      return ready ? '提交版本' : '已提交版本'
+    }
+
+    function commitButtonTitle(ready) {
+      return ready ? '提交整本书版本（包含所有章节的未提交修改）' : '当前内容与最新提交一致，无需重复提交'
+    }
+
+    /** 就地同步“提交版本”按钮的可用状态与文案（不重建按钮，不打断输入）。 */
+    function syncCommitButton(btn, ready) {
+      if (!btn) return
+      const can = ready === undefined ? commitHasChanges() : !!ready
+      btn.disabled = !can
+      btn.title = commitButtonTitle(can)
+      const label = btn.querySelector('.wd-commit-btn-label')
+      if (label) label.textContent = commitButtonLabel(can)
+    }
+
+    function commitListLine(prefix, items, formatItem) {
+      const shown = items.slice(0, 4).map(formatItem).join('、')
+      return items.length > 4
+        ? `${prefix}（共 ${items.length} 章）：${shown} 等`
+        : `${prefix} ${items.length} 章：${shown}`
+    }
+
+    /** 整书提交弹窗：展示本次改动摘要，填写提交说明后生成一个整书版本。 */
+    async function openCommitDialog() {
       if (!S.data.project) return
-      const label = await promptDialog({ title: '保存历史版本', label: '版本说明（可选）', placeholder: '例如：完成第一章初稿', multiline: false, confirmText: '保存快照' })
-      if (label === null) return
-      try {
-        await flushSave()
-        const r = await api(`/projects/${S.data.project.id}/versions`, { method: 'POST', body: { label, reason: 'manual' } })
-        S.data.versions = r.versions || S.data.versions
-        refreshRegions(['history'])
-        toast('已保存历史版本')
-      } catch (e) { toast('保存版本失败：' + e.message, 'err') }
+      // 先把未落盘的输入保存到磁盘，确保提交的是「眼前看到的内容」；保存失败则不打开提交。
+      if (!(await flushSave())) { toast('当前修改尚未保存成功，已取消提交', 'err'); return }
+      const summary = commitChangeSummary()
+      if (summary.commit && !summary.hasChanges) {
+        toast('当前内容与最新提交一致，没有需要提交的修改', 'warn')
+        render()
+        return
+      }
+      const input = h('input', {
+        class: 'wd-input', type: 'text', maxlength: '80',
+        placeholder: '例如：完成第三、四章初稿 / 全文二稿',
+        'aria-label': '提交说明',
+      })
+      const lines = []
+      if (!summary.commit) {
+        lines.push(summary.flat.length ? '建立整书第一个提交基线' : '当前还没有章节内容')
+      } else {
+        if (summary.added.length) lines.push(commitListLine('新增章节', summary.added, x => x.title))
+        if (summary.changed.length) lines.push(commitListLine('修改章节', summary.changed, x => {
+          const parts = []
+          if (x.titleChanged) parts.push('标题')
+          if (x.draftChanged) parts.push(`${x.delta > 0 ? '+' : ''}${x.delta} 字`)
+          if (x.commentsChanged) parts.push('注释')
+          return `${x.title}（${parts.join('、') || '内容'}）`
+        }))
+        if (summary.removed.length) lines.push(commitListLine('删除章节', summary.removed, x => x.title))
+        if (summary.orderChanged) lines.push('调整了章节顺序')
+      }
+      const summaryBox = h('div', { class: 'wd-commit-summary' },
+        h('div', { class: 'wd-commit-summary-head' },
+          h('span', { class: 'wd-commit-summary-title' }, summary.commit ? '本次提交的改动' : '首次提交'),
+          h('span', { class: 'wd-commit-summary-meta' }, `${summary.flat.length} 章 · ${summary.totalWords} 字`),
+        ),
+        h('div', { class: 'wd-commit-lines' }, lines.map(t => h('div', { class: 'wd-commit-line' }, t))),
+        h('div', { class: 'wd-commit-note' }, '提交范围：整本书的大纲结构与各章正文（不包含笔记、文献）。'),
+      )
+      const quick = ['完成当前草稿', '全文初稿', '全文二稿', '修订若干章节']
+      const quickRow = h('div', { class: 'wd-chips', style: { marginTop: '8px' } }, quick.map(q =>
+        h('button', { class: 'wd-chip', type: 'button', onClick: () => { input.value = q; input.focus() } }, q)))
+      let busy = false
+      const okBtn = h('button', { class: 'wd-btn wd-btn-primary', onClick: () => submit() }, ic('check', 13), '提交版本')
+      async function submit() {
+        if (busy) return
+        busy = true
+        okBtn.disabled = true
+        okBtn.textContent = '提交中…'
+        try {
+          if (!(await flushSave())) throw new Error('当前修改尚未保存成功')
+          const r = await api(`/projects/${S.data.project.id}/versions`, { method: 'POST', body: { label: input.value.trim(), reason: 'commit' } })
+          S.data.versions = r.versions || S.data.versions
+          closeModal(true)
+          const versionLabel = (r.version && r.version.label) || '未命名提交'
+          toast(`已提交版本「${versionLabel}」`)
+          render()
+        } catch (e) {
+          busy = false
+          okBtn.disabled = false
+          okBtn.textContent = '提交版本'
+          toast('提交版本失败：' + e.message, 'err')
+        }
+      }
+      input.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); submit() }
+      })
+      showModal({
+        title: '提交版本',
+        width: 560,
+        content: h('div', null,
+          summaryBox,
+          h('div', { class: 'wd-form-row', style: { marginTop: '12px' } },
+            h('label', null, '提交说明（可选）'),
+            input,
+            quickRow,
+          ),
+        ),
+        footer: [
+          h('button', { class: 'wd-btn', onClick: () => closeModal() }, '取消'),
+          okBtn,
+        ],
+      })
+      setTimeout(() => input.focus(), 30)
     }
 
     function lineDiff(a, b) {
@@ -75,7 +218,7 @@
           const newNode = otherMap.get(id)
           const oldText = oldNode ? oldNode.draft || '' : ''
           const newText = newNode ? newNode.draft || '' : ''
-          const changed = !oldNode || !newNode || oldText !== newText || oldNode.title !== newNode.title || (oldNode.requirement || '') !== (newNode.requirement || '') || (oldNode.targetWords || 0) !== (newNode.targetWords || 0)
+          const changed = !oldNode || !newNode || oldText !== newText || oldNode.title !== newNode.title || (oldNode.requirement || '') !== (newNode.requirement || '') || (oldNode.gist || '') !== (newNode.gist || '') || (oldNode.plan || '') !== (newNode.plan || '') || (oldNode.targetWords || 0) !== (newNode.targetWords || 0)
           if (!changed) continue
           diffCount++
           const diffEl = h('div', { class: 'wd-diff' })
@@ -98,12 +241,13 @@
       }
       const footer = [
         h('button', { class: 'wd-btn wd-btn-danger', style: { marginRight: 'auto' }, onClick: async () => {
-          const ok = await confirmDialog({ title: '恢复历史版本', message: `确定将大纲与草稿恢复到「${baseMeta.label}」（${fmtTime(baseMeta.createdAt)}）吗？\n当前状态会先自动备份为一个新版本，恢复操作不会删除任何历史版本。`, confirmText: '恢复此版本' })
+          const ok = await confirmDialog({ title: '恢复历史版本', message: `确定将大纲与草稿恢复到「${baseMeta.label}」（${fmtTime(baseMeta.createdAt)}）吗？\n当前状态会先自动备份（若与最新提交相同则复用已有记录），恢复后的内容会记为一次新的提交，不会删除任何历史版本。`, confirmText: '恢复此版本' })
           if (!ok) return
           try {
             if (!(await flushSave())) { toast('当前大纲尚未保存成功，已取消恢复版本', 'err'); return }
             const r = await api(`/projects/${S.data.project.id}/versions/${baseMeta.id}/restore`, { method: 'POST', body: {} })
             S.data.outline = r.chapters
+            clearWordCountCache()
             markOutlineSynced()
             if (typeof r.revision === 'number') S.data.outlineRevision = r.revision
             S.data.versions = r.versions || S.data.versions
@@ -113,9 +257,9 @@
             const flat = flatten(S.data.outline)
             if (!S.ui.selectedChapterId || !findChapter(S.data.outline, S.ui.selectedChapterId)) S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
             closeAllModals()
-            refreshChapterView()
-            refreshRegions(['history'])
-            toast('已恢复到该版本（恢复前状态已自动备份）')
+            render()
+            if (r.restoredUnchanged) toast('当前内容已与该版本一致，无需恢复')
+            else toast('已恢复到该版本，并记录为一次新的提交')
           } catch (e) { toast('恢复失败：' + e.message, 'err') }
         } }, otherMeta ? '恢复基准版本' : '恢复此版本'),
         h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭'),

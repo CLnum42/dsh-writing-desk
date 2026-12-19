@@ -79,7 +79,7 @@ const factorySrc = `
   ${body}
   return {
     S, h,
-    solveWidthBudget, applyWidthBudget, resetPaneBudget, paneWidthPx, paperFloor, sbBudgetWidth, planBarOpen,
+    solveWidthBudget, applyWidthBudget, resetPaneBudget, paneWidthPx, paperFloor, sbBudgetWidth,
     setRoot(el) { rootEl = el },
     get paneFit() { return paneFit },
     get budgetAuto() { return budgetAuto },
@@ -110,7 +110,6 @@ S.ui.leftOpen = true
 S.ui.rightOpen = true
 S.ui.outlineWidth = 260
 S.ui.rightWidth = 320
-S.ui.planBarOpen = true
 S.ui.selectedChapterId = 'c1'
 
 const hostEl = new El('div')
@@ -182,16 +181,13 @@ function at(W, { chapterId = 'c1' } = {}) {
   check('700：纸面 = 672 ≥ 480', r.paper === 672, r.paper)
 }
 
-/* ── 6) 下限恒定：纸面状态不影响预算（第 16 章的「展开一段 → 收材料栏」不再发生） ── */
+/* ── 6) 下限恒定：纸面只有正文编辑窗口，中栏没有多出来的规划区会影响预算 ── */
 {
-  check('纸面下限恒为 480（计划条展开）', at(1050).floor === 480)
-  S.ui.planBarOpen = false
+  check('纸面下限恒为 480', at(1050).floor === 480)
   const r = at(1050)
-  check('收起计划条：下限仍是 480', r.floor === 480, r.floor)
-  check('收起计划条：材料栏仍压到 282、纸面 480（不收栏）', r.left && r.right && r.rw === 282 && r.paper === 480, r)
+  check('1050：下限 480、材料栏压到 282、纸面 480（不收栏）', r.left && r.right && r.rw === 282 && r.paper === 480, r)
   const again = client.applyWidthBudget()
-  check('收起计划条不触发重判（几何没变）', again === false)
-  S.ui.planBarOpen = true
+  check('几何没变时不触发重判', again === false)
   const r2 = at(900, { chapterId: 'c2' })
   check('换章节：下限不变（480）、两侧栏行为与 c1 一致', r2.floor === 480 && r2.left && !r2.right, r2)
 }

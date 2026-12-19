@@ -27,7 +27,17 @@
       const text = materialInsertText(kind, it)
       e.dataTransfer.effectAllowed = 'copy'
       e.dataTransfer.setData('text/plain', text)
-      try { e.dataTransfer.setData('application/x-wd-material', JSON.stringify({ kind, id: kind === 'ref' ? it.key : it.id })) } catch { /* ignore */ }
+      const id = kind === 'ref' ? it.key : it.id
+      try { e.dataTransfer.setData('application/x-wd-material', JSON.stringify({ kind, id })) } catch { /* ignore */ }
+      try {
+        S.transient.dragMaterial = { kind, id }
+        if (e.currentTarget && e.currentTarget.addEventListener) {
+          e.currentTarget.addEventListener('dragend', () => {
+            S.transient.dragMaterial = null
+            if (typeof hideMaterialDropCaret === 'function') hideMaterialDropCaret()
+          }, { once: true })
+        }
+      } catch { /* ignore */ }
     }
 
     /** 行内「插入」：在正文光标处插入引用标记 / 摘录块（光标不在正文时追加到本章末尾）。 */
@@ -86,7 +96,7 @@
         if (!list.length) {
           listEl.appendChild(h('div', { class: 'wd-empty' }, items.length
             ? '没有匹配的项目。'
-            : isNote ? '还没有笔记。可在「资料库 · 笔记」中新建或从 Zotero 导入。' : '还没有资料。可在「资料库 · 笔记」的「更多」里上传文件或导入文件夹。'))
+            : isNote ? '还没有笔记。可在「笔记」视图中新建或从 Zotero 导入。' : '还没有资料。可在「笔记」视图的「更多」里上传文件或导入文件夹。'))
           return
         }
         const groups = new Map()
@@ -183,7 +193,7 @@
         const list = shown()
         updateCount()
         if (!list.length) {
-          listEl.appendChild(h('div', { class: 'wd-empty' }, S.data.refs.length ? '没有匹配的文献' : '项目文献池为空。可在「资料库 · 引用」中点击「同步」。'))
+          listEl.appendChild(h('div', { class: 'wd-empty' }, S.data.refs.length ? '没有匹配的文献' : '项目文献池为空。可在「笔记」视图的「引用」里点击「同步」。'))
           return
         }
         for (const r of list) {

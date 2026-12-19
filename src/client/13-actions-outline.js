@@ -25,11 +25,33 @@
         S.data.outline.push(node)
       }
       S.ui.selectedChapterId = node.id
+      markPickedInOrganize(node.id)
       S.transient.preview = null
       scheduleSave()
       refreshChapterView()
-      setTimeout(() => { const inp = document.querySelector('.wd-chapter-title'); if (inp) { inp.focus(); inp.select() } }, 40)
+      focusNewChapterTitle(node.id)
       return node.id
+    }
+
+    /** 新建 / 插入章节后让用户直接改名：优先在大纲行内就地重命名，大纲没露出时退回编辑区标题。 */
+    function focusNewChapterTitle(chapterId) {
+      setTimeout(() => {
+        try {
+          if (typeof startOutlineRename === 'function' && startOutlineRename(chapterId)) return
+          const inp = rootEl && rootEl.querySelector('.wd-chapter-title')
+          if (inp) { inp.focus(); inp.select() }
+        } catch { /* ignore */ }
+      }, 40)
+    }
+
+    /** 整理页里新建 / 切换章节时，把它记为「已显式点选」（与整理左栏点选共用同一份状态）。 */
+    function markPickedInOrganize(chapterId) {
+      if (S.ui.mode !== 'library') return
+      S.ui.selectedChapterId = chapterId
+      S.ui.orgPicked = true
+      S.transient.sel = null
+      S.transient.peek = null
+      if (typeof saveUiPrefs === 'function') saveUiPrefs()
     }
 
     function deleteChapter(chapterId) {
@@ -44,6 +66,7 @@
           const flat = flatten(S.data.outline)
           S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
         }
+        if (S.ui.mode === 'library' && typeof saveUiPrefs === 'function') saveUiPrefs()
         if (S.transient.preview && S.transient.preview.chapterId === chapterId) S.transient.preview = null
         scheduleSave()
         refreshChapterView()
@@ -108,10 +131,11 @@
       const node = newChapter(`新${levelName(hit.depth)}`)
       hit.siblings.splice(hit.index + 1, 0, node)
       S.ui.selectedChapterId = node.id
+      markPickedInOrganize(node.id)
       S.transient.preview = null
       scheduleSave()
       refreshChapterView()
-      setTimeout(() => { const inp = document.querySelector('.wd-chapter-title'); if (inp) { inp.focus(); inp.select() } }, 40)
+      focusNewChapterTitle(node.id)
       return node.id
     }
 
@@ -154,15 +178,16 @@
       setTimeout(keepFocusInOutline ? focusOutlineRow : focusSelectedChapter, 20)
     }
 
-    function toggleChapterDone(chapterId) {
+    /** 重命名章节：空白标题忽略（保留原名），否则写回并按章节级刷新。 */
+    function renameChapter(chapterId, rawTitle) {
       const hit = findChapter(S.data.outline, chapterId)
-      if (!hit) return
-      if (hit.node.done === true) delete hit.node.done
-      else hit.node.done = true
-      const marked = hit.node.done === true
+      if (!hit) return false
+      const next = String(rawTitle || '').replace(/\s+/g, ' ').trim()
+      if (!next || next === hit.node.title) return false
+      hit.node.title = next
       scheduleSave()
       refreshChapterView()
-      toast(marked ? `「${hit.node.title}」已标记为定稿` : `「${hit.node.title}」已取消定稿标记`)
+      return true
     }
 
     function openImportOutlineModal() {
@@ -189,6 +214,7 @@
           // 层级上限：超过三级的部分拍平到第三层（不丢节点），拍平后的结构要再存一次
           const clamped = clampOutlineDepth(r.chapters)
           S.data.outline = clamped.nodes
+          clearWordCountCache()
           markOutlineSynced()
           if (typeof r.revision === 'number') S.data.outlineRevision = r.revision
           setSaveState('saved')

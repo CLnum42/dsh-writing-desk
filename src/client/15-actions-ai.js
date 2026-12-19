@@ -29,7 +29,7 @@
       const hasDraft = String(hit.node.draft || '').trim().length > 0
       if (mode === 'continue' && !hasDraft) { toast('本章还没有正文，续写需要先有内容；可以先「生成初稿」', 'warn'); return null }
       if (mode === 'draft' && hasDraft && !opts.regenerate) {
-        const ok = await confirmDialog({ title: 'AI 生成本节初稿', message: `本章已有 ${countWords(hit.node.draft)} 字草稿。\n生成的内容会先显示在预览区，不会直接覆盖现有草稿；确认后可以选择「替换本章 / 插入到光标 / 追加到末尾 / 另存为新章节」。`, confirmText: '开始生成' })
+        const ok = await confirmDialog({ title: 'AI 生成本节初稿', message: `本章已有 ${chapterWords(hit.node)} 字草稿。\n生成的内容会先显示在预览区，不会直接覆盖现有草稿；确认后可以选择「替换本章 / 插入到光标 / 追加到末尾 / 另存为新章节」。`, confirmText: '开始生成' })
         if (!ok) return null
       }
       const prev = opts.regenerate ? snapshotPrev(S.transient.preview) : null

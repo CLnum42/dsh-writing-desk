@@ -383,19 +383,19 @@
               : !matching.length
                 ? '没有符合当前筛选条件的段落。'
                 : allImported
-                  ? `这 ${matching.length} 段都已经导入为笔记了。\n取消勾选「隐藏已导入」可以查看它们；或去资料库整理现有笔记。`
+                  ? `这 ${matching.length} 段都已经导入为笔记了。\n取消勾选「隐藏已导入」可以查看它们；或去「笔记」视图整理现有笔记。`
                   : '没有符合当前筛选条件的段落。'
           : !pool.length
             ? (st.scope ? '这篇文献在 Zotero 里没有可导入的批注或笔记。' : '项目的文献在 Zotero 里没有可导入的批注或笔记。')
             : !matching.length
               ? '没有符合当前筛选条件的批注。'
               : allImported
-                ? `这 ${matching.length} 条批注都已经在项目里了。\n取消勾选「隐藏已导入」可以查看它们；或回资料库按颜色整理现有笔记。`
+                ? `这 ${matching.length} 条批注都已经在项目里了。\n取消勾选「隐藏已导入」可以查看它们；或回「笔记」视图按颜色整理现有笔记。`
                 : '没有符合当前筛选条件的批注。'
         return h('div', { class: 'wd-picker-empty' },
           msg,
           allImported && st.hideImported
-            ? h('div', null, h('button', { class: 'wd-btn wd-btn-sm', style: { marginTop: '10px' }, title: '回资料库按颜色分组查看现有笔记', onClick: goOrganizeFromPicker }, ic('book', 12), '去资料库按颜色整理'))
+            ? h('div', null, h('button', { class: 'wd-btn wd-btn-sm', style: { marginTop: '10px' }, title: '回「笔记」视图按颜色分组查看现有笔记', onClick: goOrganizeFromPicker }, ic('book', 12), '去笔记按颜色整理'))
             : null,
         )
       }

@@ -7,7 +7,7 @@
   "main": "./index.js",
   "scripts": {
     "build:client": "node scripts/build-client.mjs",
-    "test": "node scripts/build-client.mjs && node --check client.js && node scripts/client-state-test.mjs && node scripts/client-save-queue-test.mjs && node scripts/client-outline-test.mjs && node scripts/client-phase4-test.mjs && node scripts/client-board-test.mjs && node scripts/client-budget-test.mjs && node scripts/client-paper-test.mjs && node scripts/client-body-test.mjs && node scripts/client-flow-test.mjs && node scripts/client-source-locate-test.mjs && node scripts/file-sources-test.mjs && node scripts/zotero-adopt-test.mjs && WRITING_DESK_DISABLE_OPEN=1 node scripts/host-test.mjs"
+    "test": "node scripts/build-client.mjs && node --check client.js && node scripts/client-state-test.mjs && node scripts/rich-text-test.mjs && node scripts/editor-block-test.mjs && node scripts/academic-test.mjs && node scripts/client-save-queue-test.mjs && node scripts/longtext-test.mjs && node scripts/client-outline-test.mjs && node scripts/client-phase4-test.mjs && node scripts/client-board-test.mjs && node scripts/client-budget-test.mjs && node scripts/client-paper-test.mjs && node scripts/client-body-test.mjs && node scripts/client-flow-test.mjs && node scripts/client-source-locate-test.mjs && node scripts/file-sources-test.mjs && node scripts/zotero-adopt-test.mjs && WRITING_DESK_DISABLE_OPEN=1 node scripts/host-test.mjs"
   },
   "exports": {
     ".": "./index.js",
@@ -52,5 +52,21 @@
         "0.3.0-rc.2+": "compatible"
       }
     }
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "prosemirror-commands": "^1.7.2",
+    "prosemirror-gapcursor": "^1.4.1",
+    "prosemirror-history": "^1.5.3",
+    "prosemirror-inputrules": "^1.7.0",
+    "prosemirror-keymap": "^1.2.3",
+    "prosemirror-model": "^1.25.13",
+    "prosemirror-schema-list": "^1.6.1",
+    "prosemirror-state": "^1.4.4",
+    "prosemirror-tables": "^1.8.5",
+    "prosemirror-view": "^1.44.4"
+  },
+  "dependencies": {
+    "katex": "^0.16.11"
   }
 }

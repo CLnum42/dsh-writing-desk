@@ -162,7 +162,7 @@
       }
       if (isImageNote(note)) bodyBox.appendChild(buildNoteImage(note))
       if (note.content === undefined) bodyBox.appendChild(h('div', { class: 'wd-empty' }, '正在读取全文…'))
-      else bodyBox.appendChild(buildNoteRendered(note.content))
+      else bodyBox.appendChild(buildNoteRendered(note.content, note.doc))
       const srcHint = noteSourceHint(note)
       if (srcHint) bodyBox.appendChild(h('div', { class: 'wd-form-hint', style: { marginTop: '14px' } }, srcHint))
 
@@ -214,7 +214,7 @@
         note.source && note.source.kind === 'file-block'
           ? h('button', { class: 'wd-btn wd-btn-sm', title: '回到原文：在文件里定位这一段（黄色标记）', onClick: () => openSourceLocateModal(note) }, ic('file', 12), '回到原文')
           : note.source ? h('button', { class: 'wd-btn wd-btn-sm', title: '在 Zotero 中打开这条笔记的来源', onClick: () => openExternal('note', note.id) }, ic('external', 12)) : null,
-        h('button', { class: 'wd-btn wd-btn-sm', title: '切到资料库阅读 / 编辑这条笔记', onClick: () => { closeNotePeek(); openNoteModal(note.id) } }, ic('pen', 12), '编辑'),
+        h('button', { class: 'wd-btn wd-btn-sm', title: '切到「笔记」视图阅读 / 编辑这条笔记', onClick: () => { closeNotePeek(); openNoteModal(note.id) } }, ic('pen', 12), '编辑'),
       )
 
       return h('aside', { class: 'wd-peek', role: 'complementary', 'aria-label': '速读抽屉' }, head, bodyBox, foot)
@@ -252,7 +252,7 @@
       }
       if (isImageNote(note)) bodyBox.appendChild(buildNoteImage(note))
       if (note.content === undefined) bodyBox.appendChild(h('div', { class: 'wd-empty' }, '正在读取全文…'))
-      else bodyBox.appendChild(buildNoteRendered(note.content))
+      else bodyBox.appendChild(buildNoteRendered(note.content, note.doc))
       const srcHint = noteSourceHint(note)
       if (srcHint) bodyBox.appendChild(h('div', { class: 'wd-form-hint', style: { marginTop: '14px' } }, srcHint))
 
@@ -287,7 +287,7 @@
         note.source && note.source.kind === 'file-block'
           ? h('button', { class: 'wd-btn wd-btn-sm', title: '回到原文：在文件里定位这一段（黄色标记）', onClick: () => openSourceLocateModal(note) }, ic('file', 12), '回到原文')
           : note.source ? h('button', { class: 'wd-btn wd-btn-sm', title: '在 Zotero 中打开这条笔记的来源', onClick: () => openExternal('note', note.id) }, ic('external', 12)) : null,
-        h('button', { class: 'wd-btn wd-btn-sm', title: '切到资料库阅读 / 编辑这条笔记', onClick: () => openNoteModal(note.id) }, ic('pen', 12), '编辑'),
+        h('button', { class: 'wd-btn wd-btn-sm', title: '切到「笔记」视图阅读 / 编辑这条笔记', onClick: () => openNoteModal(note.id) }, ic('pen', 12), '编辑'),
       )
       return [head, bodyBox, foot]
     }

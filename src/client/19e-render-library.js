@@ -23,8 +23,8 @@
           }, '笔记', h('span', { class: 'wd-lib-count' }, String(S.data.notes.length))),
           h('span', { class: 'grow' }),
           h('span', { class: 'wd-faint' }, board
-            ? '② 整理：左选章节 · 中看本节资料板 · 右拖入资料板；双击章节去 ③ 整合。'
-            : '① 资料库：导入 → 挑选 → 挂到章节；写作时在右侧「本节资料板」取用。'),
+            ? '② 大纲：左选章节 · 中写内容规划 / 整理参考笔记 · 右栏选笔记拖入；双击标题改名，回车或双击空白处去 ③ 章节。'
+            : '① 笔记：导入 → 挑选 → 挂到章节；写作时在右侧「本节资料板」取用。'),
           h('button', {
             class: 'wd-lib-tab wd-lib-tab-ref' + (S.ui.libTab === 'refs' ? ' active' : ''),
             title: '引用：项目文献池——Zotero 同步、本章可引范围、引用检查与导出参考文献。只做引用，不做整理。',

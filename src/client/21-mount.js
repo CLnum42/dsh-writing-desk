@@ -83,6 +83,10 @@
       }, 150)
     }
 
+    function onVisibilityHide() {
+      if (document.visibilityState === 'hidden') { try { emergencyBackupPending() } catch { /* ignore */ } }
+    }
+
     function mountApp(el) {
       rootEl = el
       rootEl.innerHTML = ''
@@ -91,6 +95,10 @@
       watchAccentContrast()
       bindShortcuts()
       window.addEventListener('resize', onWindowResize)
+      // 退出 / 切走 / 关闭面前把未落盘草稿写进应急槽；正常自动保存成功后会自动清理
+      window.addEventListener('beforeunload', emergencyBackupPending)
+      window.addEventListener('pagehide', emergencyBackupPending)
+      document.addEventListener('visibilitychange', onVisibilityHide)
       // 面板从隐藏变为显示、或宿主改动了面板宽度时不会触发 window resize，这里一并监听。
       try {
         if (typeof ResizeObserver !== 'undefined') { resizeObserver = new ResizeObserver(onWindowResize); resizeObserver.observe(rootEl) }
@@ -99,9 +107,14 @@
       return {
         dispose() {
           disposed = true
+          try { emergencyBackupPending() } catch { /* ignore */ }
+          try { if (saveDirty) flushSave() } catch { /* ignore */ }
           if (accentObserver) { try { accentObserver.disconnect() } catch { /* ignore */ } accentObserver = null }
           unbindShortcuts()
           window.removeEventListener('resize', onWindowResize)
+          window.removeEventListener('beforeunload', emergencyBackupPending)
+          window.removeEventListener('pagehide', emergencyBackupPending)
+          document.removeEventListener('visibilitychange', onVisibilityHide)
           if (resizeObserver) { try { resizeObserver.disconnect() } catch { /* ignore */ } resizeObserver = null }
           clearTimeout(resizeTimer)
           if (historyEsc) { document.removeEventListener('keydown', historyEsc, true); historyEsc = null }

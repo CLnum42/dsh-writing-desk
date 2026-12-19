@@ -44,7 +44,7 @@
     const REGION_BUILDERS = {
       lib: () => buildLibraryInner(),
       outline: () => buildOutlineRegion(),
-      materials: () => buildMaterialsBody(),
+      materials: () => { const body = buildMaterialsBody(); if (typeof syncMaterialsChrome === 'function') syncMaterialsChrome(); return body },
       center: () => (S.ui.mode === 'body' ? renderBodyCenter() : [renderRunBar(), renderEditorPane(), renderNotePeekDrawer()]),
       history: () => renderVersionsTab(),
       dock: () => (S.ui.dockNote ? buildDockParts(S.data.notes.find(x => x.id === S.ui.dockNote)) : null),
@@ -80,6 +80,7 @@
       }
       const reset = REGION_RESET[name]
       if (reset) reset()
+      if (typeof destroyRichEditors === 'function') destroyRichEditors(host)
       try {
         host.innerHTML = ''
         appendChildren(host, [build()])
@@ -124,6 +125,7 @@
       els.previewText = null
       els.previewCount = null
       try {
+        if (typeof destroyRichEditors === 'function') destroyRichEditors(rootEl)
         rootEl.innerHTML = ''
         const app = h('div', { class: 'wd-app' },
           renderTopbar(),
@@ -138,6 +140,7 @@
         app.dataset.bodyFont = S.ui.bodyFont === 'serif' ? 'serif' : 'sans'
         rootEl.appendChild(app)
       } catch (e) {
+        if (typeof destroyRichEditors === 'function') destroyRichEditors(rootEl)
         rootEl.innerHTML = ''
         rootEl.appendChild(h('div', { class: 'wd-loading' }, '界面渲染出错：' + (e && e.message ? e.message : String(e))))
       }

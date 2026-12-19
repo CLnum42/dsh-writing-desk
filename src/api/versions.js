@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { HttpError } from '../http.js'
 import { str } from '../util.js'
 import { normalizeOutline, cloneOutline, totalWords, flattenOutline, selectChapters } from '../outline.js'
@@ -26,7 +28,11 @@ export function createVersionHandlers(shared) {
     async createVersion(id, body) {
       return store.withProject(id, async () => {
         mustProject(id)
-        const entry = createSnapshot(store, id, { label: body.label, reason: body.reason || 'manual' })
+        const reason = body.reason || 'manual'
+        const entry = createSnapshot(store, id, { label: body.label, reason })
+        if (reason === 'commit' && entry && entry.unchanged) {
+          throw new HttpError(409, '当前内容与最新提交一致，没有需要提交的修改')
+        }
         return { version: entry, versions: store.getVersionIndex(id) }
       })
     },
@@ -50,7 +56,11 @@ export function createVersionHandlers(shared) {
         store.saveOutline(id, chapters)
         project.outlineRevision = (project.outlineRevision || 0) + 1
         store.saveProject(project)
-        return { chapters, versions: store.getVersionIndex(id), wordCount: totalWords(chapters), revision: project.outlineRevision }
+        // 恢复作为一次新的整书提交进入历史，形成线性记录；不改写/删除后续已有版本。
+        // 若恢复后的内容已经和最近一次提交完全一致（例如点开的就是当前版本），不重复制造同内容提交。
+        const restored = createSnapshot(store, id, { label: `恢复到：${snap.label || vid}`, reason: 'commit' })
+        const unchanged = !!restored.unchanged
+        return { chapters, versions: store.getVersionIndex(id), wordCount: totalWords(chapters), revision: project.outlineRevision, version: restored, restoredUnchanged: unchanged }
       })
     },
 
@@ -67,6 +77,7 @@ export function createVersionHandlers(shared) {
       const allChapters = store.getOutline(id)
       const refs = store.getRefs(id)
       const format = body.format === 'docx' ? 'docx' : 'md'
+      const noteStyle = body.noteStyle === 'endnote' ? 'endnote' : 'footnote'
       // 范围导出：chapterIds 为空表示整书；选中父章节会连同其子章节一起导出，引用按导出范围重新编号
       const scope = selectChapters(allChapters, body.chapterIds)
       if (Array.isArray(body.chapterIds) && body.chapterIds.length && (!scope || !scope.length)) {
@@ -88,12 +99,36 @@ export function createVersionHandlers(shared) {
       const docTitle = project.subtitle ? `${project.name}：${project.subtitle}` : project.name
       const title = single ? single.title : docTitle
       const baseName = safeFilePart(single ? `${project.name}-${single.title}` : scope ? `${project.name}-节选` : docTitle)
+      // 图片图题引用的资料：导出时内嵌进 Markdown（data URI）或 Word（word/media）。
+      const images = new Map()
+      try {
+        const referenced = new Set()
+        for (const md of formatted.formatted.values()) {
+          for (const m of String(md || '').matchAll(/^\s*\[\[figure:[^|\]\n]*\|[^|\]\n]*\|.*?\|([^|\]\n]+)\]\]\s*$/gm)) referenced.add(m[1])
+        }
+        if (referenced.size) {
+          const files = store.getFiles(id)
+          for (const fid of referenced) {
+            const rec = files.find(f => f.id === fid)
+            if (!rec || rec.kind !== 'image') continue
+            const full = path.join(store.filesDir(id), rec.storedName || fid)
+            if (!fs.existsSync(full)) continue
+            const extMatch = String(rec.name || rec.storedName || '').toLowerCase().match(/\.(png|jpe?g|gif|webp)$/)
+            const ext = (extMatch ? extMatch[1] : 'png').replace('jpeg', 'jpg')
+            const mime = ext === 'jpg' ? 'image/jpeg' : `image/${ext}`
+            images.set(fid, { data: fs.readFileSync(full), mime, ext, name: rec.name || `figure.${ext}` })
+          }
+        }
+      } catch { /* 图片读取失败时退化为纯图题导出 */ }
       const payload = {
         title,
         docTitle: single ? '' : docTitle,
         chapters,
         formatted: formatted.formatted,
         references: formatted.references,
+        formattedComments: formatted.formattedComments || new Map(),
+        noteStyle,
+        images,
       }
       if (format === 'md') {
         const markdown = buildMarkdown(payload)
@@ -106,6 +141,7 @@ export function createVersionHandlers(shared) {
           chapterCount: flat.length,
           wordCount: totalWords(chapters),
           styleKey,
+          noteStyle,
         }
       }
       const buf = buildDocx(payload)

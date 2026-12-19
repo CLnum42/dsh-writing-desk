@@ -63,24 +63,95 @@
     const flatten = flattenOutline
 
     function newChapter(title = '新章节') {
-      return { id: 'c_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), title, requirement: '', targetWords: 0, draft: '', noteIds: [], fileIds: [], refKeys: [], storyboard: [], children: [] }
+      return { id: 'c_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), title, requirement: '', gist: '', plan: '', targetWords: 0, draft: '', noteIds: [], fileIds: [], refKeys: [], storyboard: [], children: [] }
     }
 
-    /** Derived chapter state: 定稿（手动）> 接近目标（≥80%）> 草稿（>0 字）> 空白。 */
+    /* 章节字数缓存：按章节 id + draft 字符串引用命中。输入时 draft 会被换成新字符串，
+       旧缓存自动失效；其它没变的章节不必每次在全文章节列表 / 全书统计里重扫 500k 字。 */
+    const wordCountCache = new Map()
+    function chapterWords(node) {
+      if (!node || typeof node !== 'object') return 0
+      const text = typeof node.draft === 'string' ? node.draft : String(node.draft || '')
+      const id = node.id
+      if (id) {
+        const hit = wordCountCache.get(id)
+        if (hit && hit.src === text) return hit.words
+        const words = countWords(text)
+        wordCountCache.set(id, { src: text, words })
+        return words
+      }
+      return countWords(text)
+    }
+    function clearWordCountCache() { wordCountCache.clear(); draftHashCache.clear() }
+
+    /* 正文指纹缓存：和字数缓存同策略（按章节 id + draft 字符串引用命中），
+       提交状态比较时不必对 50 万字每次都重算哈希。 */
+    const draftHashCache = new Map()
+    function chapterHash(node) {
+      if (!node || typeof node !== 'object') return draftFingerprint('')
+      const text = typeof node.draft === 'string' ? node.draft : String(node.draft || '')
+      if (node.id) {
+        const hit = draftHashCache.get(node.id)
+        if (hit && hit.src === text) return hit.hash
+        const hash = draftFingerprint(text)
+        draftHashCache.set(node.id, { src: text, hash })
+        return hash
+      }
+      return draftFingerprint(text)
+    }
+
+    /* 最近一次正式提交（整书快照）。自动快照（before-*）、手动快照（manual）和没有章节元数据的旧快照不充当提交基线。 */
+    function isCommitVersion(v) {
+      return !!v && v.reason === 'commit' && !!v.chapterMeta && typeof v.chapterMeta === 'object'
+    }
+    function latestCommitVersion() {
+      const list = Array.isArray(S.data.versions) ? S.data.versions : []
+      for (const v of list) if (isCommitVersion(v)) return v
+      return null
+    }
+
+    /** 当前内容相对最近一次正式提交是否有变化（新增/删除/顺序/标题/正文，与提交摘要口径一致）。 */
+    function commitHasChanges(flat) {
+      const commit = latestCommitVersion()
+      if (!commit) return true
+      const list = flat || flatten(S.data.outline || [])
+      const meta = commit.chapterMeta || {}
+      const prevOrder = Array.isArray(commit.chapterOrder) ? commit.chapterOrder : Object.keys(meta)
+      const seen = new Set()
+      const curOrder = []
+      for (const x of list) {
+        const node = x.node
+        if (seen.has(node.id)) continue
+        seen.add(node.id)
+        const cm = meta[node.id]
+        if (!cm) return true
+        if (String(cm.t || '') !== String(node.title || '') || cm.h !== chapterHash(node)) return true
+        if ((cm.c || '') !== commentFingerprint(node.comments)) return true
+        curOrder.push(node.id)
+      }
+      if (seen.size !== prevOrder.length) return true
+      for (const id of prevOrder) if (!seen.has(id)) return true
+      const oldOrder = prevOrder.filter(id => seen.has(id))
+      return oldOrder.join('\u0001') !== curOrder.join('\u0001')
+    }
+
+    /** 章节状态（相对最近一次提交派生）：空白 / 已提交 / 未提交 / 有修改。 */
     function chapterStatus(node) {
-      if (node && node.done === true) return { key: 'done', label: '定稿', cls: 'wd-badge-ok' }
-      const words = countWords(node && node.draft)
-      if (!words) return { key: 'empty', label: '空白', cls: '' }
-      const target = Number(node && node.targetWords) || 0
-      if (target && words >= target * 0.8) return { key: 'near', label: '接近目标', cls: 'wd-badge-accent' }
-      return { key: 'draft', label: '草稿', cls: 'wd-badge-warn' }
+      const text = node && typeof node.draft === 'string' ? node.draft : ''
+      if (!text.trim()) return { key: 'empty', label: '空白', cls: '' }
+      const commit = latestCommitVersion()
+      if (!commit) return { key: 'dirty', label: '未提交', cls: 'wd-badge-warn' }
+      const meta = commit.chapterMeta[node.id]
+      if (meta && meta.h === chapterHash(node) && String(meta.t || '') === String(node.title || '') && (meta.c || '') === commentFingerprint(node.comments)) {
+        return { key: 'committed', label: '已提交', cls: 'wd-badge-ok' }
+      }
+      return { key: 'dirty', label: '有修改', cls: 'wd-badge-warn' }
     }
 
     /** 状态点的悬停说明：把「颜色 + 状态名 + 判定依据」一次说清。 */
     const STATUS_TIP = {
-      done: '已手动标记为定稿',
-      near: '已达到目标字数的 80% 以上',
-      draft: '已有草稿，尚未接近目标字数',
+      committed: '与最近一次提交一致',
+      dirty: '与最近一次提交不同，尚未提交',
       empty: '还没有正文',
     }
 
@@ -108,7 +179,7 @@
     }
 
     function splitCiteKeys(raw) {
-      return String(raw || '').split(/[,，;；\s]+/).map(s => s.trim()).filter(Boolean)
+      return String(raw || '').split('|')[0].split(/[,，;；\s]+/).map(s => s.trim()).filter(Boolean)
     }
 
     /** 某个笔记 / 资料被哪些章节关联（用于「已用于 N 章」标记）。 */

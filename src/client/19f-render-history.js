@@ -51,11 +51,11 @@
     function renderHistoryDrawer() {
       if (!S.ui.historyOpen || !S.data.project) return null
       return h('div', { class: 'wd-drawer-wrap', onMousedown: e => { if (e.target === e.currentTarget) toggleHistory(false) } },
-        h('aside', { class: 'wd-drawer', role: 'dialog', 'aria-modal': 'true', 'aria-label': '历史版本' },
+        h('aside', { class: 'wd-drawer', role: 'dialog', 'aria-modal': 'true', 'aria-label': '提交历史' },
           h('div', { class: 'wd-drawer-head' },
-            h('span', { class: 'wd-mat-title' }, '历史版本'),
+            h('span', { class: 'wd-mat-title' }, '提交历史'),
             h('span', { class: 'grow' }),
-            h('button', { class: 'wd-iconbtn', title: '关闭', 'aria-label': '关闭历史版本', onClick: () => toggleHistory(false) }, ic('close', 13)),
+            h('button', { class: 'wd-iconbtn', title: '关闭', 'aria-label': '关闭提交历史', onClick: () => toggleHistory(false) }, ic('close', 13)),
           ),
           h('div', { class: 'wd-drawer-body', 'data-region': 'history' }, renderVersionsTab()),
         ),
@@ -65,9 +65,10 @@
     function renderVersionsTab() {
       const all = S.data.versions || []
       const manual = all.filter(v => !isAutoVersion(v))
+      const commits = manual.filter(v => v.reason === 'commit')
       const auto = all.filter(isAutoVersion)
-      const filter = S.ui.versionFilter || 'all'
-      const list = filter === 'manual' ? manual : filter === 'auto' ? auto : all
+      const filter = S.ui.versionFilter === 'manual' ? 'commit' : (S.ui.versionFilter || 'all')
+      const list = filter === 'commit' ? commits : filter === 'auto' ? auto : all
       const picks = (S.transient.versionPicks || []).filter(id => all.some(v => v.id === id))
       const chip = (key, label, n) => h('button', {
         class: 'wd-seg-btn' + (filter === key ? ' on' : ''),
@@ -75,11 +76,14 @@
         'aria-pressed': String(filter === key),
         onClick: () => { S.ui.versionFilter = key; refreshRegions(['history']) },
       }, `${label} ${n}`)
+      const commitReady = commitHasChanges()
       return h('div', { class: 'wd-left-col', style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } },
         h('div', { class: 'wd-left-tools' },
-          h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', onClick: createManualVersion }, ic('plus', 13), '保存当前版本'),
+          h('span', { title: commitButtonTitle(commitReady) },
+            h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary wd-commit-btn', disabled: !commitReady, title: commitButtonTitle(commitReady), onClick: () => openCommitDialog() }, ic('check', 13), h('span', { class: 'wd-commit-btn-label' }, commitButtonLabel(commitReady))),
+          ),
           h('span', { class: 'grow', style: { flex: 1 } }),
-          h('div', { class: 'wd-seg', role: 'group', 'aria-label': '版本筛选' }, chip('all', '全部', all.length), chip('manual', '手动', manual.length), chip('auto', '自动', auto.length)),
+          h('div', { class: 'wd-seg', role: 'group', 'aria-label': '版本筛选' }, chip('all', '全部', all.length), chip('commit', '提交', commits.length), chip('auto', '自动', auto.length)),
         ),
         picks.length
           ? h('div', { class: 'wd-import-bar', style: { display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 10px' } },
@@ -105,11 +109,11 @@
                 h('div', { class: 's' },
                   h('span', null, fmtTime(v.createdAt)),
                   h('span', { class: 'wd-badge' }, `${v.wordCount || 0} 字`),
-                  isAutoVersion(v) ? h('span', { class: 'wd-badge wd-badge-warn' }, '自动') : h('span', { class: 'wd-badge' }, '手动'),
+                  isAutoVersion(v) ? h('span', { class: 'wd-badge wd-badge-warn' }, '自动') : (v.reason === 'commit' ? h('span', { class: 'wd-badge wd-badge-accent' }, '提交') : h('span', { class: 'wd-badge' }, '手动')),
                 ),
                 h('div', { class: 'x' }, `${v.writtenCount ?? '—'}/${v.chapterCount ?? '—'} 节有内容 · 点击与当前内容对比 / 恢复`),
               ))
-            : h('div', { class: 'wd-empty' }, all.length ? '该筛选条件下没有版本。' : '还没有历史版本。\n每次应用 AI 生成/修订前会自动保存，也可以手动「保存当前版本」。'),
+            : h('div', { class: 'wd-empty' }, all.length ? '该筛选条件下没有版本。' : '还没有提交历史。\n写完后在「全文」或「章节」里点「提交版本」，把整本书存为一个版本，随时对比或恢复。'),
         ),
       )
     }

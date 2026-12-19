@@ -19,7 +19,6 @@
       const out = []
       if (!chapter) return out
       const ownNotes = new Set(chapter.noteIds || [])
-      const ownFiles = new Set(chapter.fileIds || [])
       const seen = new Set()
       const nums = numberingOf(S.data.outline || [])
       for (const anc of ancestorNodes(S.data.outline || [], chapter.id)) {
@@ -31,13 +30,6 @@
           if (!n) continue
           seen.add('note:' + id)
           out.push({ kind: 'note', it: n, from })
-        }
-        for (const id of anc.fileIds || []) {
-          if (ownFiles.has(id) || seen.has('file:' + id)) continue
-          const f = S.data.files.find(x => x.id === id)
-          if (!f) continue
-          seen.add('file:' + id)
-          out.push({ kind: 'file', it: f, from })
         }
       }
       return out
@@ -62,10 +54,54 @@
       refreshChapterView()
     }
 
+    /** 材料右栏重绘入口：章节视图刷新 materials，全文视图刷新 body-checks。 */
+    function refreshMaterialPane() {
+      if (S.ui.mode === 'body' && rootEl && rootEl.querySelector('[data-region="body-checks"]')) refreshRegion('body-checks')
+      else refreshRegion('materials')
+    }
+
+    /** 点击正文中的外部文献引用：跳到右栏「文献」，把这条夹注涉及的文献全部高亮（并临时置顶限定范围外的）。 */
+    function activateCitationReference(rawKey) {
+      const keys = splitCiteKeys(rawKey)
+      const refs = S.data.refs || []
+      const valid = keys.filter(k => refs.some(r => String(r.key) === k))
+      if (!valid.length) { toast(`文献池里找不到这篇文献（${keys.join('、') || '空键'}）`, 'warn'); return }
+      const body = S.ui.mode === 'body'
+      const structural = !S.ui.rightOpen || S.ui.focusMode || (body ? S.ui.bodyPane === false : !!S.ui.dockNote)
+      S.transient.matPreview = null
+      S.transient.matQuery = ''
+      S.ui.dockNote = null
+      S.ui.rightOpen = true
+      S.ui.focusMode = false
+      if (body) {
+        S.ui.bodyRightTab = 'refs'
+        S.ui.bodyPane = true
+      } else {
+        S.ui.matTab = 'refs'
+        S.transient.citePinnedKeys = valid
+      }
+      saveUiPrefs()
+      if (structural) render()
+      else refreshMaterialPane()
+      setTimeout(() => {
+        try {
+          const wanted = new Set(valid)
+          const items = rootEl ? Array.from(rootEl.querySelectorAll('.wd-mat-item')) : []
+          const targets = items.filter(el => wanted.has(el.getAttribute('data-mat-key')))
+          if (!targets.length) return
+          if (targets[0].scrollIntoView) targets[0].scrollIntoView({ block: 'center', behavior: 'smooth' })
+          for (const el of targets) {
+            el.classList.add('is-cite-target')
+            setTimeout(() => { try { el.classList.remove('is-cite-target') } catch { /* ignore */ } }, 2200)
+          }
+        } catch { /* ignore */ }
+      }, 50)
+    }
+
     function toggleMatPreview(kind, id) {
       if (S.transient.matPreview && S.transient.matPreview.kind === kind && S.transient.matPreview.id === id) {
         S.transient.matPreview = null
-        refreshRegion('materials')
+        refreshMaterialPane()
         return
       }
       S.transient.matPreview = { kind, id }
@@ -78,7 +114,7 @@
           })
         }
       }
-      refreshRegion('materials')
+      refreshMaterialPane()
     }
 
     async function loadFileText(fileId) {
@@ -140,6 +176,32 @@
     function matItem(kind, it, opts = {}) {
       const id = kind === 'ref' ? it.key : it.id
       const readOnly = !!opts.readOnly
+      // 文献：不折叠抽屉。行内直接给唯一主操作「引用」；点击行打开详情弹窗（低频操作都在弹窗里）。
+      if (kind === 'ref') {
+        const ch0 = currentChapterForLink()
+        const citedHere0 = typeof opts.cited === 'boolean' ? opts.cited : (!!ch0 && citedKeysOf(ch0).has(id))
+        return h('div', { class: 'wd-mat-item wd-mat-ref' + (readOnly ? ' inherited' : ''), dataset: { matKind: kind, matKey: id } },
+          h('div', {
+            class: 'wd-mat-row wd-mat-refrow', draggable: 'true',
+            title: '点击查看文献详情；也可以拖到正文里插入引用',
+            onClick: () => openRefModal(it.key),
+            onDragstart: e => startMaterialDrag(e, kind, it),
+          },
+            h('div', { class: 't' }, it.title || it.key),
+            h('div', { class: 's' }, refAuthorsLine(it),
+              opts.from ? h('span', { class: 'wd-mat-tag', title: '继承自上级节点' }, `来自 ${opts.from}`) : null,
+              citedHere0 ? h('span', { class: 'wd-mat-tag', title: '这篇文献已经在本章正文中被引用' }, '已引') : null),
+            it.publication ? h('div', { class: 'x' }, it.publication) : null,
+            h('div', { class: 'wd-mat-refact', onClick: e => e.stopPropagation() },
+              h('button', {
+                type: 'button', class: 'wd-mat-citebtn',
+                title: '在正文光标处插入引用',
+                onClick: e => { e.stopPropagation(); insertMaterial('ref', it) },
+              }, '引用'),
+            ),
+          ),
+        )
+      }
       const expanded = !!(S.transient.matPreview && S.transient.matPreview.kind === kind && S.transient.matPreview.id === id)
       const title = kind === 'note' ? (it.title || '未命名笔记') : kind === 'file' ? it.name : (it.title || it.key)
       const sub = kind === 'note' ? noteKindLabel(it) + (isNoteTruncated(it) ? ' · 内容异常' : '')
@@ -150,7 +212,6 @@
       const isNote = kind === 'note'
       const ch = currentChapterForLink()
       const noteList = ch ? (ch.noteIds || []).filter(x => S.data.notes.some(n => n.id === x)) : []
-      const usedIn = ch && (kind === 'note' || kind === 'file') ? storyboardCardRefs(ch, kind, id) : []
       // 「用进正文没有」由正文派生，不用手工标记：文献看 [[cite:key]]；笔记看摘录块标题或来源文献的 key
       const citedHere = !!ch && (kind === 'ref'
         ? citedKeysOf(ch).has(id)
@@ -159,7 +220,7 @@
           : false)
       // 未限定可引文献时，文献池里的条目本来就能用，没有「解除关联」可言；继承来的材料只读
       const canUnlink = !readOnly && (kind !== 'ref' || !!(ch && (ch.refKeys || []).length))
-      return h('div', { class: 'wd-mat-item' + (expanded ? ' open' : '') + (readOnly ? ' inherited' : '') },
+      return h('div', { class: 'wd-mat-item' + (expanded ? ' open' : '') + (readOnly ? ' inherited' : ''), dataset: { matKind: kind, matKey: id } },
         h('div', {
           class: 'wd-mat-row' + (isNote ? ' wd-mat-note' : ''), draggable: 'true',
           title: isNote ? '点击在右栏阅读（边读边写）；拖到正文里可插入摘录' : '点击展开预览；也可以拖到正文里插入引用/摘录',
@@ -169,8 +230,7 @@
           h('div', { class: 't' }, title),
           h('div', { class: 's' }, sub,
             opts.from ? h('span', { class: 'wd-mat-tag', title: '继承自上级节点；解除关联要去原节点' }, `来自 ${opts.from}`) : null,
-            citedHere ? h('span', { class: 'wd-mat-tag', title: '这一项的摘录或引用已经写进本章正文' }, '已引') : null,
-            usedIn.length ? h('span', { class: 'wd-sb-used', title: '挂在这些计划条目上作为材料' }, usedIn.map(n => '段' + n).join(' ')) : null),
+            citedHere ? h('span', { class: 'wd-mat-tag', title: '这一项的摘录或引用已经写进本章正文' }, '已引') : null),
           preview ? h('div', { class: 'x' }, preview) : null,
           // 行内操作：三类材料统一为「阅读 / 插入 / 解除」，悬停或键盘聚焦时出现
           h('div', { class: 'wd-mat-rowacts', onClick: e => e.stopPropagation() },
@@ -198,24 +258,6 @@
       )
     }
 
-    function matGroup(title, count, items, kind, emptyNode, headExtra, moreNode, renderItem) {
-      const open = S.ui.matOpen[kind] !== false
-      return h('div', { class: 'wd-mat-group' },
-        h('div', { class: 'wd-mat-grouphead' },
-          h('button', {
-            class: 'wd-mat-grouptoggle', 'aria-expanded': String(open),
-            onClick: () => { S.ui.matOpen[kind] = !open; refreshRegion('materials') },
-          },
-            ic(open ? 'down' : 'right', 12),
-            h('span', null, title),
-            h('span', { class: 'wd-mat-count' }, String(count)),
-          ),
-          headExtra || null,
-        ),
-        open ? (items.length ? [items.map(it => (renderItem ? renderItem(it) : matItem(kind, it))), moreNode || null] : emptyNode) : null,
-      )
-    }
-
     /** 搜索框的匹配文本：标题 + 内容 / 路径 / 作者 + 年份 + 键。 */
     function matSearchText(kind, it) {
       if (kind === 'note') return `${it.title || ''} ${notePlainText(noteText(it))}`.toLowerCase()
@@ -240,103 +282,155 @@
 
     const MAT_SEARCH_LIMIT = 12
 
-    /** 搜索模式：上半部分是资料库里「可添加」的匹配项（点击即关联），下半部分是本章已关联 / 可用的匹配项。 */
+    /** 右栏文献排序：按第一作者（无作者用标题）→ 年份 → 标题，作者-年份制读者最容易定位。 */
+    function sortRefsForSidebar(list) {
+      const key = r => {
+        const c = (r && Array.isArray(r.creators) && r.creators[0]) || null
+        const author = c ? String(c.lastName || c.name || c.firstName || '').trim() : ''
+        const year = String((r && r.date) || '').match(/\d{4}/)
+        return { author, year: year ? year[0] : '9999', title: String((r && r.title) || '') }
+      }
+      return [...(Array.isArray(list) ? list : [])].sort((a, b) => {
+        const ka = key(a), kb = key(b)
+        if (!ka.author && kb.author) return 1
+        if (ka.author && !kb.author) return -1
+        const ca = ka.author.localeCompare(kb.author, 'zh-Hans-CN', { sensitivity: 'base' })
+        if (ca) return ca
+        if (ka.year !== kb.year) return ka.year.localeCompare(kb.year)
+        return ka.title.localeCompare(kb.title, 'zh-Hans-CN')
+      })
+    }
+
+    function refGroupHead(label, n) {
+      return h('div', { class: 'wd-mat-sec wd-mat-refsec' },
+        h('span', null, label),
+        h('span', { class: 'wd-mat-refsec-n' }, String(n)),
+      )
+    }
+
+    /** 文献列表统一结构：上「还没引用」，下「已引用」；组内按作者字母/年份/标题排序。 */
+    function buildRefSidebarSections(refList, citedSet, itemOpts) {
+      const all = Array.isArray(refList) ? refList : []
+      const uncited = sortRefsForSidebar(all.filter(r => !citedSet.has(r.key)))
+      const cited = sortRefsForSidebar(all.filter(r => citedSet.has(r.key)))
+      const optsFor = (r, c) => (typeof itemOpts === 'function' ? itemOpts(r, c) : (itemOpts || {}))
+      return [
+        refGroupHead('还没引用', uncited.length),
+        uncited.length
+          ? uncited.map(r => matItem('ref', r, { ...optsFor(r, false), cited: false }))
+          : h('div', { class: 'wd-mat-refempty' }, all.length ? '可引文献都已经引用过了' : '暂无可引文献'),
+        refGroupHead('已引用', cited.length),
+        cited.length
+          ? cited.map(r => matItem('ref', r, { ...optsFor(r, true), cited: true }))
+          : h('div', { class: 'wd-mat-refempty' }, '正文里还没有引用文献'),
+      ]
+    }
+
+    /** 搜索模式：上半部分是「可添加」的笔记（或限定范围内的文献），下半部分是已关联 / 可用的条目。 */
     function buildMaterialsSearch(chapter, m, q) {
       const linkedNote = new Set(chapter.noteIds || [])
-      const linkedFile = new Set(chapter.fileIds || [])
       const linkedRef = new Set(chapter.refKeys || [])
       const addRows = []
-      const pick = (kind, list, linked) => {
-        const hits = list.filter(it => !linked.has(kind === 'ref' ? it.key : it.id) && matSearchText(kind, it).includes(q)).slice(0, MAT_SEARCH_LIMIT)
-        for (const it of hits) addRows.push(matAddRow(kind, it))
+      for (const it of S.data.notes) {
+        if (linkedNote.has(it.id) || !matSearchText('note', it).includes(q)) continue
+        if (addRows.length >= MAT_SEARCH_LIMIT) break
+        addRows.push(matAddRow('note', it))
       }
-      pick('note', S.data.notes, linkedNote)
-      pick('file', S.data.files, linkedFile)
-      if (m.refLimited) pick('ref', S.data.refs, linkedRef)
+      if (m.refLimited) {
+        for (const it of S.data.refs) {
+          if (linkedRef.has(it.key) || !matSearchText('ref', it).includes(q)) continue
+          if (addRows.length >= MAT_SEARCH_LIMIT) break
+          addRows.push(matAddRow('ref', it))
+        }
+      }
       const linkedRows = []
       for (const it of m.notes) if (matSearchText('note', it).includes(q)) linkedRows.push(matItem('note', it))
-      for (const it of m.files) if (matSearchText('file', it).includes(q)) linkedRows.push(matItem('file', it))
       if (m.refLimited) for (const it of m.refs) if (matSearchText('ref', it).includes(q)) linkedRows.push(matItem('ref', it))
       // 未限定时文献池里的条目本来就可用：列出来供直接插入引用，但不属于「已关联」
       const poolRows = []
       if (!m.refLimited) for (const it of S.data.refs) if (matSearchText('ref', it).includes(q)) poolRows.push(matItem('ref', it))
       const nothing = !addRows.length && !linkedRows.length && !poolRows.length
       return [
-        h('div', { class: 'wd-mat-sec' }, addRows.length ? '可添加（点击即关联到本章）' : '资料库里没有匹配且未关联的项目'),
+        h('div', { class: 'wd-mat-sec' }, addRows.length ? '可添加（点击即关联到本章）' : '没有匹配且未关联的笔记或文献'),
         addRows.length ? addRows : null,
         linkedRows.length ? h('div', { class: 'wd-mat-sec' }, '已关联') : null,
         linkedRows.length ? linkedRows : null,
         poolRows.length ? h('div', { class: 'wd-mat-sec' }, '可引文献（未限定，全部可用）') : null,
         poolRows.length ? poolRows.slice(0, MAT_SEARCH_LIMIT) : null,
-        nothing ? h('div', { class: 'wd-mat-empty' }, '没有匹配的材料。') : null,
+        nothing ? h('div', { class: 'wd-mat-empty' }, '没有匹配的笔记或文献。') : null,
       ]
     }
 
-    /** 本节资料板主体（可由 refreshRegion('materials') 就地重绘）。 */
+    /** 本节参考主体（可由 refreshRegion('materials') 就地重绘）：笔记（主）/ 文献 两个页签，下面直接是列表。 */
     function buildMaterialsBody() {
       const hit = currentDraftRoot()
       const chapter = hit ? hit.node : null
-      if (!chapter) return h('div', { class: 'wd-empty' }, '在左侧大纲选择一个章节，\n这里会列出它关联的笔记、资料和可引文献。')
+      if (!chapter) return h('div', { class: 'wd-empty' }, '在左侧大纲选择一个章节，\n这里会列出它关联的笔记和可引文献。')
       const m = chapterMaterials(chapter)
+      const tab = S.ui.matTab === 'refs' ? 'refs' : S.ui.matTab === 'comments' ? 'comments' : 'notes'
+      if (tab === 'comments') return buildChapterCommentsBody(chapter)
       const q = String(S.transient.matQuery || '').trim().toLowerCase()
       if (q) return buildMaterialsSearch(chapter, m, q)
-      // 「可引文献」：限定了就列本章选中的；没限定就列整个文献池（计数与列表必须一致，之前未限定时只显示计数、列表为空）
-      const refPool = m.refLimited ? m.refs : S.data.refs
-      const refShown = m.refLimited || S.ui.refsShowAll === true ? refPool : refPool.slice(0, REF_PREVIEW_N)
-      const refMore = m.refLimited || refPool.length <= REF_PREVIEW_N ? null
-        : S.ui.refsShowAll === true
-          ? h('button', { class: 'wd-mat-more', onClick: () => { S.ui.refsShowAll = false; refreshRegion('materials') } }, `收起，只看前 ${REF_PREVIEW_N} 篇`)
-          : h('button', { class: 'wd-mat-more', onClick: () => { S.ui.refsShowAll = true; refreshRegion('materials') } }, `展开全部 ${refPool.length} 篇`)
-      const refEmpty = m.refLimited
-        ? h('div', { class: 'wd-mat-empty' }, '已限定范围，但所选文献不在当前文献池中。',
-            h('button', { class: 'wd-linkbtn', onClick: () => openRefPickerModal() }, '重新选择'))
-        : h('div', { class: 'wd-mat-empty' }, '项目文献池还是空的。可在「资料库 · 引用」同步 Zotero 文献。')
-      const refHeadExtra = h('button', {
-        class: 'wd-linkbtn',
-        title: m.refLimited ? '修改本节可引用的文献范围' : `本节默认可用文献池全部 ${S.data.refs.length} 篇；可以限定为其中一部分`,
-        onClick: () => openRefPickerModal(),
-      }, m.refLimited ? '已限定 · 修改' : '限定范围')
+      // 「可引文献」：限定了就列本章选中的；没限定就列整个文献池（计数与列表必须一致）
+      let refPool = m.refLimited ? m.refs : S.data.refs
+      const pinKeys = Array.isArray(S.transient.citePinnedKeys) ? S.transient.citePinnedKeys : []
+      const extraPinned = []
+      for (const pk of pinKeys) {
+        if (!pk || refPool.some(r => r.key === pk) || extraPinned.some(r => r.key === pk)) continue
+        const pinned = (S.data.refs || []).find(r => r.key === pk)
+        if (pinned) extraPinned.push(pinned)
+      }
+      if (extraPinned.length) refPool = [...extraPinned, ...refPool.filter(r => !extraPinned.some(p => p.key === r.key))]
+      if (tab === 'refs') {
+        const refEmpty = m.refLimited
+          ? h('div', { class: 'wd-mat-empty' }, '已限定范围，但所选文献不在当前文献池中。',
+              h('button', { class: 'wd-linkbtn', onClick: () => openRefPickerModal() }, '重新选择'))
+          : h('div', { class: 'wd-mat-empty' }, '项目文献池还是空的。可在「笔记」视图的「引用」里同步 Zotero 文献。')
+        const refHeadExtra = h('button', {
+          class: 'wd-linkbtn',
+          title: m.refLimited ? '修改本节可引用的文献范围' : `本节默认可用文献池全部 ${S.data.refs.length} 篇；可以限定为其中一部分`,
+          onClick: () => openRefPickerModal(),
+        }, m.refLimited ? '修改范围…' : '选择文献…')
+        const clearScope = m.refLimited ? h('button', {
+          class: 'wd-linkbtn', type: 'button', title: '取消本节限定，恢复使用整个文献池',
+          onClick: () => {
+            chapter.refKeys = []
+            scheduleSave()
+            refreshChapterView()
+          },
+        }, '取消限定') : null
+        return [
+          h('div', { class: 'wd-mat-subhead' },
+            h('span', { class: 'wd-mat-subtitle' }, m.refLimited
+              ? h('span', null, '本节限定 ', h('b', null, String(refPool.length)), ' 篇')
+              : h('span', null, '全部 ', h('b', null, String(refPool.length)), ' 篇可引')),
+            h('span', { class: 'grow' }),
+            clearScope,
+            refHeadExtra,
+          ),
+          refPool.length ? buildRefSidebarSections(refPool, citedKeysOf(chapter)) : refEmpty,
+        ]
+      }
+      // —— 笔记页签（默认）：重心 ——
       const lvl = levelName(hit.depth)
-      // 笔记组 = 与整理页中栏共用的资料板卡片（设计稿 §6）：拖拽调序（写 noteOrder[节点 id]）、↑↓、
-      // ✦ AI 按本节排序、单击停靠速读、拖到正文插摘录、拖到计划条目挂材料。
+      // 与整理页中栏共用的卡片：拖拽调序、单击停靠速读、拖到正文插摘录
       const boardNotes = boardColumnAll(chapter.id)
       const boardIds = boardNotes.map(n => n.id)
       const citedNotes = boardNotes.filter(n => noteCitedInDraft(chapter, n)).length
       const inherited = inheritedMaterials(chapter)
-      const ranked = boardRankOf(chapter.id)
-      const busy = boardRankBusy === chapter.id
-      const hasModel = !!(S.ui.model && S.ui.model.provider && S.ui.model.model)
-      const rankBtn = h('button', {
-        class: 'wd-iconbtn wd-board-ai' + (ranked ? ' is-on' : ''),
-        type: 'button',
-        title: busy ? 'AI 正在排序…'
-          : boardIds.length < 2 ? `本${lvl}至少要挂 2 条笔记才能用 AI 排序`
-            : !hasModel ? 'AI 排序：请先在右上角选择一个模型'
-              : ranked ? `AI 已排序${boardRankWhen(ranked.at) ? `（${boardRankWhen(ranked.at)}）` : ''} · 点击重新按相关性排序（只排序并给理由，不改章节关联）`
-                : `AI 排序：按本${lvl}的写作要求、计划条目和大纲排相关性顺序并给理由（只排序，不改章节关联）`,
-        'aria-label': 'AI 相关性排序',
-        'aria-pressed': ranked ? 'true' : 'false',
-        disabled: busy || boardIds.length < 2,
-        onClick: () => openBoardRankConfirm(chapter.id, boardIds.length),
-      }, ic('spark', 13))
-      const noteHeadExtra = h('span', { class: 'wd-mat-headextras' },
-        boardNotes.length
-          ? h('span', {
-              class: 'wd-mat-cited',
-              title: `本${lvl}挂了 ${boardNotes.length} 条笔记，其中 ${citedNotes} 条的摘录或引用已经写进正文；剩下 ${boardNotes.length - citedNotes} 条还没用上`,
-            }, `已用 ${citedNotes}`)
-          : null,
-        boardRankUndo && boardRankOf(boardRankUndo.colKey)
-          ? h('button', { class: 'wd-linkbtn', title: '恢复 AI 排序前的顺序与理由', onClick: () => boardUndoRank() }, '撤销 AI 排序')
-          : null,
-        rankBtn,
+      const toolbar = h('div', { class: 'wd-mat-toolbar' },
+        h('span', {
+          class: 'wd-mat-cited',
+          title: `本${lvl}挂了 ${boardNotes.length} 条笔记，其中 ${citedNotes} 条的摘录或引用已经写进正文；剩下 ${boardNotes.length - citedNotes} 条还没用上`,
+        }, boardNotes.length ? `已用 ${citedNotes} / ${boardNotes.length}` : '还没有笔记'),
+        h('span', { class: 'grow' }),
+        h('button', { class: 'wd-linkbtn wd-mat-action', type: 'button', title: '从项目笔记中添加或解除本节关联', onClick: () => openLinksModal('note') }, '+ 添加笔记'),
       )
       const noteCtx = n => ({
         selectable: false,          // 写作页右栏没有批量条，不显示勾选框
-        materialDrag: true,         // 拖到正文 = 插摘录；拖到计划条目 = 挂材料；落在另一张卡片上 = 调序
+        materialDrag: true,         // 拖到正文 = 插摘录；落在另一张卡片上 = 调序
         onOpen: x => readNote(x.id, boardIds),
         cited: noteCitedInDraft(chapter, n),
-        usedIn: storyboardCardRefs(chapter, 'note', n.id),
         title: '单击在右栏阅读（边读边写）· 拖动调序 · 拖到正文插入摘录',
         ariaHint: '单击在右栏阅读',
         extraActions: [
@@ -353,11 +447,11 @@
         ],
       })
       const noteBoard = h('div', { class: 'wd-mat-board' },
-        matGroup('笔记', boardNotes.length, boardNotes, 'note',
-          h('div', { class: 'wd-mat-empty' }, `本${lvl}还没有关联笔记。`,
-            h('button', { class: 'wd-linkbtn', onClick: () => openLinksModal('note') }, '添加笔记')),
-          noteHeadExtra, null,
-          n => boardCard(n, chapter.id, boardIds, noteCtx(n))),
+        toolbar,
+        boardNotes.length
+          ? boardNotes.map(n => boardCard(n, chapter.id, boardIds, noteCtx(n)))
+          : h('div', { class: 'wd-mat-empty' }, `本${lvl}还没有关联笔记。`,
+              h('button', { class: 'wd-linkbtn', onClick: () => openLinksModal('note') }, '添加笔记')),
       )
       // 拖到笔记组的空白处 = 放到本节末尾（卡片之间的落点由卡片自己处理）
       noteBoard.addEventListener('dragover', e => {
@@ -376,16 +470,15 @@
       })
       return [
         noteBoard,
-        matGroup('资料', m.files.length, m.files, 'file',
-          h('div', { class: 'wd-mat-empty' }, `本${lvl}还没有关联资料。`,
-            h('button', { class: 'wd-linkbtn', onClick: () => openLinksModal('file') }, '添加资料'))),
-        matGroup('可引文献', refPool.length, refShown, 'ref', refEmpty, refHeadExtra, refMore),
-        // 继承自上级节点的材料：写作时可见、只读（解除关联要去原节点）
         inherited.length
-          ? matGroup('继承自上级', inherited.length, inherited, 'inh', null,
-              h('span', { class: 'wd-mat-cited', title: '上级节点挂的材料，本节只读可用；解除关联要去原节点' }, '只读'),
-              null,
-              x => matItem(x.kind, x.it, { readOnly: true, from: x.from }))
+          ? h('div', { class: 'wd-mat-group wd-mat-inherited' },
+              h('div', { class: 'wd-mat-grouphead' },
+                h('span', { class: 'wd-mat-inh-title' }, '继承自上级'),
+                h('span', { class: 'wd-mat-count' }, String(inherited.length)),
+                h('span', { class: 'wd-mat-inh-sub' }, '只读'),
+              ),
+              inherited.map(x => matItem(x.kind, x.it, { readOnly: true, from: x.from })),
+            )
           : null,
       ]
     }
@@ -393,22 +486,17 @@
     function renderMaterialsPane() {
       const hit = currentDraftRoot()
       const chapter = hit ? hit.node : null
-      const head = h('div', { class: 'wd-mat-head' },
-        h('span', { class: 'wd-mat-title', title: '与「整理」页中栏是同一个资料板：拖拽调序、✦ AI 排序、单击速读都在这里做' }, '本节资料板'),
+      const matTab = S.ui.matTab === 'refs' ? 'refs' : S.ui.matTab === 'comments' ? 'comments' : 'notes'
+      const head = h('div', { class: 'wd-mat-head wd-side-head' },
+        h('span', { class: 'wd-mat-title', title: '本节挂接的笔记、可引文献和注释：拖拽调序、单击速读、写注都在这里做' }, '本节参考'),
+        chapter ? h('span', { class: 'wd-side-context', title: chapter.title || '未命名章节' }, chapter.title || '未命名章节') : null,
         h('span', { class: 'grow' }),
-        chapter
-          ? h('button', { class: 'wd-btn wd-btn-sm', title: '批量添加笔记 / 资料，或限定可引文献（搜索框也能直接添加）', onClick: e => openMenu(e.currentTarget, [
-              { label: '批量添加笔记…', icon: 'note', onClick: () => openLinksModal('note') },
-              { label: '批量添加资料…', icon: 'file', onClick: () => openLinksModal('file') },
-              { label: '限定可引文献…', icon: 'book', onClick: () => openRefPickerModal() },
-            ]) }, ic('plus', 12), '添加')
-          : null,
         h('button', { class: 'wd-iconbtn', title: '收起材料面板', onClick: () => togglePane('right') }, ic('close', 13)),
       )
       // 搜索即添加：输入即筛选；「可添加」的结果点一下就关联到本章（搜索框在分区之外，重绘材料区不会丢焦点）
       const searchInput = h('input', {
         class: 'wd-input wd-mat-search', type: 'search', value: S.transient.matQuery || '',
-        placeholder: '搜索本节资料板，或从资料库添加…', 'aria-label': '搜索本节资料板或从资料库添加',
+        placeholder: '搜索或添加笔记、文献…', 'aria-label': '搜索或添加笔记、文献',
         'data-focus-key': 'mat-search',
       })
       searchInput.addEventListener('input', () => { S.transient.matQuery = searchInput.value; refreshRegion('materials') })
@@ -421,12 +509,50 @@
           if (first) { e.preventDefault(); first.click() }
         }
       })
-      const searchRow = chapter
+      const searchRow = chapter && matTab !== 'comments'
         ? h('div', { class: 'wd-mat-searchrow' }, h('span', { class: 'wd-mat-searchic' }, ic('search', 13)), searchInput,
             S.transient.matQuery ? h('button', { class: 'wd-linkbtn', onClick: () => { S.transient.matQuery = ''; refreshRegion('materials') } }, '清除') : null)
         : null
       const body = chapter
         ? h('div', { class: 'wd-mat-body wd-scroll', 'data-scroll-key': 'materials', 'data-region': 'materials' }, buildMaterialsBody())
         : h('div', { class: 'wd-mat-body wd-scroll', 'data-scroll-key': 'materials' }, buildMaterialsBody())
-      return h('aside', { class: 'wd-materials', style: { width: paneWidthPx('right') + 'px' } }, head, searchRow, body)
+      // 页签：笔记（默认，重心）/ 文献；左右切换、下面直接是列表，不再用上下折叠留大片空白
+      let tabs = null
+      if (chapter) {
+        const m = chapterMaterials(chapter)
+        const noteN = boardColumnAll(chapter.id).length
+        const refN = m.refLimited ? m.refs.length : S.data.refs.length
+        const tabKey = S.ui.matTab === 'refs' ? 'refs' : S.ui.matTab === 'comments' ? 'comments' : 'notes'
+        const commentN = commentsOf(chapter).length
+        const tabBtn = (key, label, n, icon) => h('button', {
+          class: 'wd-mat-tab' + (tabKey === key ? ' on' : ''),
+          type: 'button', role: 'tab', 'data-mat-tab': key, 'aria-selected': String(tabKey === key),
+          onClick: () => { if (tabKey === key) return; S.ui.matTab = key; S.transient.citePinnedKeys = []; saveUiPrefs(); render() },
+        }, icon ? ic(icon, 12) : null, h('span', null, label), h('span', { class: 'wd-mat-tab-n' }, String(n)))
+        tabs = h('div', { class: 'wd-mat-tabs', role: 'tablist', 'aria-label': '本节参考：笔记 / 文献 / 注释' },
+          tabBtn('notes', '笔记', noteN, 'note'),
+          tabBtn('refs', '文献', refN, 'book'),
+          tabBtn('comments', '注释', commentN, 'comment'),
+        )
+      }
+      return h('aside', { class: 'wd-materials', style: { width: paneWidthPx('right') + 'px' } }, head, tabs, searchRow, body)
+    }
+
+    /** 切换章节时只重绘材料列表，页签上的条数同步刷新（页签与头部按钮不整块重建，避免输入丢焦）。 */
+    function syncMaterialsChrome() {
+      const hit = currentDraftRoot()
+      if (!hit || !rootEl) return
+      const chapter = hit.node
+      const m = chapterMaterials(chapter)
+      const counts = {
+        notes: boardColumnAll(chapter.id).length,
+        refs: m.refLimited ? m.refs.length : S.data.refs.length,
+        comments: commentsOf(chapter).length,
+      }
+      for (const btn of rootEl.querySelectorAll('.wd-mat-tab[data-mat-tab]')) {
+        const k = btn.dataset.matTab
+        if (!Object.prototype.hasOwnProperty.call(counts, k)) continue
+        const n = btn.querySelector('.wd-mat-tab-n')
+        if (n) n.textContent = String(counts[k])
+      }
     }

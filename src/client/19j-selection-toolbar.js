@@ -1,8 +1,7 @@
     /* ───────────────────────── 选中文字浮动工具条 ───────────────────────── */
 
     /**
-     * 在正文里选中 ≥2 个字，工具条就出现在选区上方：润色 / 修订… / 引用。
-     * 「修订」不再要求先去别处填「AI 指示」——点它就地在工具条里输入修改要求（Enter 提交、Esc 返回）。
+     * 在正文里选中 ≥2 个字，工具条就出现在选区上方：在选区末尾插入文献引用。
      * 正文是整章一个 textarea，选区偏移就是 draft 的全局偏移；工具条挂在 document.body 上，
      * 位置用镜像测量（caretCoords）跟随选区；滚动 / 缩放时重新定位。
      */
@@ -41,84 +40,46 @@
       const key = selKeyOf(sel)
       if (selBarDismissed === key) { closeSelToolbar(); return }
       if (selBarEl && selBarEl.dataset.sel === key) { positionSelToolbar(); return }
-      buildSelToolbar(sel, 'idle')
+      buildSelToolbar(sel)
     }
 
-    /** 没有填写修改要求时由 reviseSelection 调用：直接就地弹出输入框，而不是提示去填一个看不见的框。 */
-    function openRevisePrompt(sel) {
-      if (!sel || !selToolbarOk()) return
-      selBarDismissed = ''
-      buildSelToolbar(sel, 'prompt')
-    }
-
-    function buildSelToolbar(sel, mode) {
+    function buildSelToolbar(sel) {
       closeSelToolbar()
       const ta = selTextarea(sel)
       if (!ta) return
       const keepSel = e => e.preventDefault()   // 按钮不抢走正文的焦点与选区
       const bar = h('div', {
-        class: 'wd-selbar' + (mode === 'prompt' ? ' prompt' : ''),
+        class: 'wd-selbar',
         role: 'toolbar', 'aria-label': '对选中文字的操作',
-        dataset: { sel: selKeyOf(sel), mode },
+        dataset: { sel: selKeyOf(sel), mode: 'idle' },
       })
-      if (mode === 'prompt') {
-        const input = h('input', {
-          class: 'wd-input wd-selbar-input', type: 'text',
-          placeholder: '怎么改？例如：更简洁、改为学术语气、补充例证',
-          'aria-label': '修改要求',
-        })
-        const submit = () => {
-          const instruction = input.value.trim()
-          if (!instruction) { input.focus(); return }
+      bar.appendChild(h('button', {
+        class: 'wd-btn wd-btn-sm', type: 'button', title: '在选区末尾插入注释标记，并在右栏撰写脚注 / 尾注内容（不改动选中的文字）',
+        onMousedown: keepSel,
+        onClick: () => {
           closeSelToolbar()
-          reviseSelection('revise', { sel, instruction })
-        }
-        input.addEventListener('keydown', e => {
-          if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); submit() }
-          else if (e.key === 'Escape') {
-            e.preventDefault(); e.stopPropagation()
-            buildSelToolbar(sel, 'idle')
-            // 退回按钮态后把焦点交给第一个按钮，键盘用户可以继续操作
-            try { const b = selBarEl && selBarEl.querySelector('button'); if (b) b.focus() } catch { /* ignore */ }
-          }
-        })
-        bar.appendChild(ic('pen', 13))
-        bar.appendChild(input)
-        bar.appendChild(h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', onClick: submit }, '改写'))
-        bar.appendChild(h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => buildSelToolbar(sel, 'idle') }, '取消'))
-        setTimeout(() => { try { input.focus() } catch { /* ignore */ } }, 0)
-      } else {
-        bar.appendChild(h('button', {
-          class: 'wd-btn wd-btn-sm', type: 'button', title: '只做润色，不改变原意（不需要填写要求）',
-          onMousedown: keepSel,
-          onClick: () => { closeSelToolbar(); reviseSelection('polish', { sel }) },
-        }, ic('spark', 13), '润色'))
-        bar.appendChild(h('button', {
-          class: 'wd-btn wd-btn-sm', type: 'button', title: '告诉 AI 怎么改这一段',
-          onMousedown: keepSel,
-          onClick: () => buildSelToolbar(sel, 'prompt'),
-        }, ic('pen', 13), '修订…'))
-        bar.appendChild(h('button', {
-          class: 'wd-btn wd-btn-sm', type: 'button', title: '在选区末尾插入文献引用（不改动选中的文字）',
-          onMousedown: keepSel,
-          onClick: () => {
-            closeSelToolbar()
-            try { ta.focus(); ta.setSelectionRange(sel.end, sel.end) } catch { /* ignore */ }
-            openCitePickerAtCaret()
-          },
-        }, ic('link', 13), '引用'))
-        bar.appendChild(h('span', { class: 'wd-selbar-count' }, `${sel.text.length} 字`))
-      }
+          const snap = { chapterId: sel.chapterId, start: sel.start, end: sel.end, text: sel.text }
+          createCommentFromSelection(snap)
+        },
+      }, ic('comment', 13), '注释'))
+      bar.appendChild(h('button', {
+        class: 'wd-btn wd-btn-sm', type: 'button', title: '在选区末尾插入文献引用（不改动选中的文字）',
+        onMousedown: keepSel,
+        onClick: () => {
+          closeSelToolbar()
+          try { ta.focus(); ta.setSelectionRange(sel.end, sel.end) } catch { /* ignore */ }
+          openCitePickerAtCaret()
+        },
+      }, ic('link', 13), '引用'))
+      bar.appendChild(h('span', { class: 'wd-selbar-count' }, `${sel.text.length} 字`))
       document.body.appendChild(bar)
       selBarEl = bar
       const reposition = () => positionSelToolbar()
       const outside = e => { if (!bar.contains(e.target) && e.target !== ta) closeSelToolbar() }
-      // Esc 收起工具条，并把焦点与选区还给正文。挂在冒泡阶段：输入框里的 Esc 先由输入框处理（退回按钮态），
-      // 不会把整条工具条关掉；焦点在别处（正文、按钮）时按 Esc 才会整体收起。
+      // Esc 收起工具条，并把焦点与选区还给正文。
       const onEsc = e => {
         if (e.key !== 'Escape') return
         e.preventDefault()
-        // 记下这段选区：还原选区会再触发一次 selectionchange，不能让工具条借机重新弹出来
         selBarDismissed = selKeyOf(sel)
         closeSelToolbar()
         try { ta.focus(); ta.setSelectionRange(sel.start, sel.end) } catch { /* ignore */ }

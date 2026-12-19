@@ -18,6 +18,7 @@ import { listFileCandidates, adoptFileNotes as adoptFileBlocks } from '../file-s
 import { prepareLocalNote, runOpenCommand, zoteroRefUrl } from '../open.js'
 import { mergeSamePageNotes } from '../note-merge.js'
 import { rankChapterNotes } from '../note-rank.js'
+import { RICH_DOC_VERSION, normalizeRichDoc, richDocToMarkdown, richDocFingerprint } from '../shared/rich-text.js'
 
 const PREVIEW_LEN = 120
 
@@ -28,12 +29,22 @@ function notePreview(content) {
 /** List payload without the full body: keeps big note libraries (100+ notes) cheap to load. */
 function summarizeNote(note) {
   const content = String(note.content || '')
-  const { content: _dropped, ...rest } = note
+  const { content: _dropped, doc: _droppedDoc, ...rest } = note
   return {
     ...rest,
     preview: notePreview(content),
     contentLength: content.length,
     truncated: note.truncated === true || looksTruncated(content),
+  }
+}
+
+/** 校验并规范化客户端提交的富文本文档；不合法时退回由 content 派生的基础文档。 */
+function richDocFromPayload(raw, fallbackContent) {
+  try {
+    const doc = normalizeRichDoc(raw)
+    return doc
+  } catch {
+    return normalizeRichDoc(String(fallbackContent || ''))
   }
 }
 
@@ -59,10 +70,13 @@ export function createNoteHandlers(shared) {
       return store.withProject(id, async () => {
         mustProject(id)
         const now = new Date().toISOString()
+        const rich = body && body.doc !== undefined && body.doc !== null
+        const doc = rich ? richDocFromPayload(body.doc, body.content) : null
         const note = {
           id: genId('n'),
           title: str(body.title).trim() || '未命名笔记',
-          content: str(body.content),
+          content: rich ? richDocToMarkdown(doc) : str(body.content),
+          ...(rich ? { doc, docVersion: RICH_DOC_VERSION } : {}),
           kind: 'markdown',
           tags: Array.isArray(body.tags) ? body.tags.filter(t => typeof t === 'string') : [],
           source: null,
@@ -84,15 +98,34 @@ export function createNoteHandlers(shared) {
         const note = notes.find(n => n.id === nid)
         if (!note) throw new HttpError(404, '笔记不存在')
         const nextTitle = typeof body.title === 'string' ? (body.title.trim() || '未命名笔记') : note.title
-        const nextContent = typeof body.content === 'string' ? body.content : note.content
+        const hasDoc = Object.prototype.hasOwnProperty.call(body, 'doc')
+        let nextDoc = note.doc
+        let nextDocVersion = note.docVersion
+        let nextContent = typeof body.content === 'string' ? body.content : note.content
+        if (hasDoc && body.doc !== null && body.doc !== undefined) {
+          nextDoc = richDocFromPayload(body.doc, nextContent)
+          nextDocVersion = RICH_DOC_VERSION
+          nextContent = richDocToMarkdown(nextDoc)
+        } else if (hasDoc && body.doc === null) {
+          nextDoc = undefined
+          nextDocVersion = undefined
+        }
+        const docChanged = hasDoc && richDocFingerprint(nextDoc || { type: 'doc', content: [{ type: 'paragraph' }] }) !== richDocFingerprint(note.doc || { type: 'doc', content: [{ type: 'paragraph' }] })
         const isZotero = note.source && (note.source.kind === 'zotero-annotation' || note.source.kind === 'zotero-note')
         // Manual edits to a Zotero-sourced note must survive a later re-import.
-        if (isZotero && (nextTitle !== note.title || nextContent !== note.content)) {
+        if (isZotero && (nextTitle !== note.title || nextContent !== note.content || docChanged)) {
           note.edited = true
           note.editedAt = new Date().toISOString()
         }
         note.title = nextTitle
         note.content = nextContent
+        if (nextDoc && typeof nextDoc === 'object') {
+          note.doc = nextDoc
+          note.docVersion = nextDocVersion || RICH_DOC_VERSION
+        } else if (hasDoc && body.doc === null) {
+          delete note.doc
+          delete note.docVersion
+        }
         if (Array.isArray(body.tags)) note.tags = body.tags.filter(t => typeof t === 'string')
         // 主题层已并入大纲：body.topics 不再读写（盘上的旧 note.topics 原样保留，无害）
         note.updatedAt = new Date().toISOString()

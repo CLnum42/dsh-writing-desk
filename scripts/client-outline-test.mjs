@@ -22,7 +22,7 @@ const src = shared() + '\n' + read('02-dom.js') + '\n' + read('13-actions-outlin
   return {
     findChapter, flatten, newChapter, isDescendantOrSelf,
     addChapter, addSiblingChapter, moveChapter, moveChapterTo, deleteChapter,
-    selectAdjacentChapter, toggleChapterDone,
+    selectAdjacentChapter, chapterStatus, chapterHash, latestCommitVersion,
     OUTLINE_MAX_DEPTH, levelName, nodeTitle, numberingOf, subtreeHeight, clampOutlineDepth,
   }
 `
@@ -229,14 +229,28 @@ function check(name, cond, detail) {
   check('↑↓：切到被折叠祖先下的章节时自动展开', S.ui.selectedChapterId === 'y' && S.ui.collapsed.b === false, { sel: S.ui.selectedChapterId, collapsed: S.ui.collapsed })
 }
 
-/* ── 定稿标记 ── */
+/* ── 提交状态派生（不再有手动定稿）：空白 / 未提交 / 已提交 / 有修改 ── */
 {
   const { S, api } = load()
-  S.data.outline = tree()
-  api.toggleChapterDone('a')
-  const on = S.data.outline[0].done === true
-  api.toggleChapterDone('a')
-  check('定稿标记：可标记并取消', on && !('done' in S.data.outline[0]), S.data.outline[0])
+  S.data.outline = [{ ...ch('a'), title: 'a', draft: '一段正文' }]
+  const n = S.data.outline[0]
+  const blank = api.chapterStatus({ ...ch('b'), draft: '' })
+  const noCommit = api.chapterStatus(n)
+  S.data.versions = [{ id: 'v_auto', reason: 'before-restore', chapterMeta: {} }]
+  const autoIgnored = api.latestCommitVersion()
+  S.data.versions = [{ id: 'v1', reason: 'commit', label: '一稿', chapterMeta: { a: { h: api.chapterHash(n), t: 'a', w: 4 } }, chapterOrder: ['a'] }]
+  const clean = api.chapterStatus(n)
+  n.draft = '改过的一段正文'
+  const dirty = api.chapterStatus(n)
+  S.data.versions = [{ id: 'v1', reason: 'commit', chapterMeta: { a: { h: api.chapterHash(n), t: 'a', w: 7 } } }]
+  n.title = '新标题'
+  const renamed = api.chapterStatus(n)
+  check('提交状态：空白章节为空白', blank.key === 'empty' && blank.label === '空白', blank)
+  check('提交状态：没有提交基线时为未提交', noCommit.key === 'dirty' && noCommit.label === '未提交', noCommit)
+  check('提交状态：自动快照不充当提交基线', autoIgnored === null, autoIgnored)
+  check('提交状态：与提交一致为已提交', clean.key === 'committed' && clean.label === '已提交', clean)
+  check('提交状态：正文改动后为有修改', dirty.key === 'dirty' && dirty.label === '有修改', dirty)
+  check('提交状态：改标题也算有修改', renamed.key === 'dirty' && renamed.label === '有修改', renamed)
 }
 
 /* ── 三级大纲语义（设计稿 §8.1）：编号派生、层级名、层级上限、拍平 ── */

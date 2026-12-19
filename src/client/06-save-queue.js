@@ -36,6 +36,120 @@
       if (lbl) lbl.textContent = S.transient.saveState === 'saving' ? '保存中…' : S.transient.saveState === 'error' ? '保存失败' : `已保存 ${fmtTime(S.transient.lastSavedAt)}`
     }
 
+    /* —— 退出 / 卸载前的应急备份（防 700ms 防抖窗口内强退或面板销毁丢稿） ——
+     * 大章节（500k 字）的请求体约 1.5MB，超过浏览器 keepalive / sendBeacon 的 64KB 限制，
+     * 没法在页面关闭时可靠地同步发请求；所以退而求其次：把尚未落盘的草稿同步写进
+     * localStorage 应急槽，下次打开同一项目时比对磁盘内容后恢复。保存成功后立即清理。 */
+    const EMERGENCY_PREFIX = 'wd_unsaved::'
+
+    function emergencyKey(projectId, chapterId) { return `${EMERGENCY_PREFIX}${projectId}::${chapterId}` }
+
+    function emergencyBackupPending() {
+      try {
+        if (!S.data.project || typeof localStorage === 'undefined') return
+        const pid = S.data.project.id
+        if (!pid) return
+        for (const x of flatten(S.data.outline || [])) {
+          const node = x.node
+          const text = String(node.draft || '')
+          const baseHash = synced && typeof synced.drafts.get === 'function' ? (synced.drafts.get(node.id) || '') : ''
+          const baseComments = synced && synced.comments && typeof synced.comments.get === 'function' ? (synced.comments.get(node.id) || '') : ''
+          const commentsNow = commentsFingerprint(node.comments)
+          const draftChanged = !synced || draftFingerprint(text) !== baseHash
+          const commentsChanged = !!synced && commentsNow !== baseComments
+          if (!draftChanged && !commentsChanged) continue
+          try {
+            localStorage.setItem(emergencyKey(pid, node.id), JSON.stringify({
+              draft: text,
+              baseHash,
+              comments: commentsChanged ? (node.comments || []) : undefined,
+              baseComments: commentsChanged ? baseComments : undefined,
+              at: Date.now(),
+            }))
+          } catch { /* 配额不足时退回正常保存队列，不阻塞关闭 */ }
+        }
+      } catch { /* 应急备份失败不影响主流程 */ }
+    }
+
+    function clearEmergencyBackup(projectId, chapterId) {
+      try {
+        if (typeof localStorage === 'undefined') return
+        localStorage.removeItem(emergencyKey(projectId, chapterId))
+      } catch { /* ignore */ }
+    }
+
+    function clearEmergencyBackupsFor(projectId) {
+      try {
+        if (typeof localStorage === 'undefined') return
+        const keys = []
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i)
+          if (k && k.startsWith(`${EMERGENCY_PREFIX}${projectId}::`)) keys.push(k)
+        }
+        for (const k of keys) localStorage.removeItem(k)
+      } catch { /* ignore */ }
+    }
+
+    /** 打开项目后检查应急备份；能确认磁盘没有更新过就静默恢复，否则询问，绝不静默覆盖新内容。 */
+    async function recoverEmergencyBackups(projectId) {
+      try {
+        if (!projectId || typeof localStorage === 'undefined') return 0
+        const prefix = `${EMERGENCY_PREFIX}${projectId}::`
+        const keys = []
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i)
+          if (k && k.startsWith(prefix)) keys.push(k)
+        }
+        let restored = 0
+        for (const key of keys) {
+          const cid = key.slice(prefix.length)
+          let payload = null
+          try { payload = JSON.parse(localStorage.getItem(key) || 'null') } catch { payload = null }
+          const hasDraft = payload && typeof payload.draft === 'string'
+          const hasComments = payload && Array.isArray(payload.comments)
+          if (!hasDraft && !hasComments) { clearEmergencyBackup(projectId, cid); continue }
+          const hit = findChapter(S.data.outline || [], cid)
+          if (!hit) { clearEmergencyBackup(projectId, cid); continue }
+          const draftDiffers = hasDraft && String(hit.node.draft || '') !== payload.draft
+          const commentsDiffers = hasComments && commentsFingerprint(hit.node.comments) !== commentsFingerprint(payload.comments)
+          if (!draftDiffers && !commentsDiffers) { clearEmergencyBackup(projectId, cid); continue }
+          const diskHash = draftFingerprint(hit.node.draft)
+          const diskComments = commentsFingerprint(hit.node.comments)
+          const baseDraftOk = !hasDraft || !payload.baseHash || diskHash === payload.baseHash || !draftDiffers
+          const baseCommentsOk = !hasComments || !payload.baseComments || diskComments === payload.baseComments || !commentsDiffers
+          let take = false
+          if (baseDraftOk && baseCommentsOk) {
+            take = true
+          } else {
+            try {
+              const what = [draftDiffers ? `${payload.draft.length} 字符草稿` : '', commentsDiffers ? '注释' : ''].filter(Boolean).join('与')
+              take = await confirmDialog({
+                title: '发现上次未保存的修改',
+                message: `「${hit.node.title || '未命名章节'}」有一份上次退出时未保存的内容（${what}），与磁盘上的当前内容不同。\n\n恢复会用这份备份替换当前内容；选择「丢弃」则保留磁盘内容。`,
+                confirmText: '恢复未保存内容',
+                cancelText: '丢弃备份',
+              })
+            } catch { take = false }
+          }
+          clearEmergencyBackup(projectId, cid)
+          if (take) {
+            if (hasDraft) { hit.node.draft = payload.draft; if (hit.node.doc) delete hit.node.doc }
+            if (hasComments) {
+              if (payload.comments.length) hit.node.comments = payload.comments
+              else delete hit.node.comments
+            }
+            restored++
+          }
+        }
+        if (restored) {
+          scheduleSave()
+          toast(`已恢复 ${restored} 个章节上次未保存的内容`)
+          refreshChapterView()
+        }
+        return restored
+      } catch { return 0 }
+    }
+
     function scheduleSave() {
       if (!S.data.project) return
       saveDirty = true
@@ -48,8 +162,12 @@
 
     function structureKey(nodes) {
       return JSON.stringify((Array.isArray(nodes) ? nodes : []).map(n => [
-        n.id, n.title, n.requirement, n.targetWords, n.noteIds || [], n.fileIds || [], n.refKeys || [], JSON.stringify(n.storyboard || []), !!n.done, structureKey(n.children),
+        n.id, n.title, n.requirement, n.gist || '', n.plan || '', n.targetWords, n.noteIds || [], n.fileIds || [], n.refKeys || [], JSON.stringify(n.storyboard || []), !!n.done, structureKey(n.children),
       ]))
+    }
+
+    function commentsFingerprint(comments) {
+      return JSON.stringify(Array.isArray(comments) ? comments.map(c => [c.id, c.marker, c.body || '', c.quote || '', c.exportable !== false]) : [])
     }
 
     function fingerprintAll(nodes) {
@@ -58,19 +176,58 @@
       return drafts
     }
 
+    function fingerprintCommentsAll(nodes) {
+      const comments = new Map()
+      for (const x of flatten(nodes)) comments.set(x.node.id, commentsFingerprint(x.node.comments))
+      return comments
+    }
+
+    function docFingerprintOf(node) {
+      return node && node.doc && typeof node.doc === 'object' ? richDocFingerprint(node.doc) : ''
+    }
+
+    function fingerprintDocsAll(nodes) {
+      const docs = new Map()
+      for (const x of flatten(nodes)) if (x.node.doc && typeof x.node.doc === 'object') docs.set(x.node.id, richDocFingerprint(x.node.doc))
+      return docs
+    }
+
     /** 把当前大纲记为「已与服务端一致」：打开项目、采用对方版本、恢复版本、导入大纲之后调用。 */
     function markOutlineSynced() {
       if (!S.data.project) { synced = null; return }
-      synced = { structure: structureKey(S.data.outline), drafts: fingerprintAll(S.data.outline) }
+      synced = { structure: structureKey(S.data.outline), drafts: fingerprintAll(S.data.outline), comments: fingerprintCommentsAll(S.data.outline), docs: fingerprintDocsAll(S.data.outline) }
+    }
+
+    /** 富文本 doc 刚从服务端按需载入：它对应磁盘上的当前正文，记为已同步，不算待保存修改。 */
+    function markChapterDocLoaded(chapter, serverDraftHash) {
+      if (!synced || !chapter || !chapter.doc) return
+      if (!(synced.docs instanceof Map)) synced.docs = new Map()
+      synced.docs.set(chapter.id, richDocFingerprint(chapter.doc))
+      if (synced.drafts instanceof Map) synced.drafts.set(chapter.id, serverDraftHash != null ? serverDraftHash : draftFingerprint(chapter.draft))
     }
 
     function outlineSyncPlan() {
-      if (!synced) return { structure: true, chapters: [] }
+      if (!synced) return { structure: true, chapters: [], comments: [], docs: [] }
       const chapters = []
+      const comments = []
+      const docs = []
       for (const x of flatten(S.data.outline)) {
-        if (synced.drafts.get(x.node.id) !== draftFingerprint(x.node.draft)) chapters.push(x.node)
+        const node = x.node
+        if (node.doc && typeof node.doc === 'object') {
+          // 旧文本入口（右栏加注释、恢复未保存文本等）直接改了 draft 时，以 draft 重新生成 doc，避免保存时丢失这些修改
+          let derived = ''
+          try { derived = richDocToMarkdown(node.doc) } catch { derived = '' }
+          if (derived !== String(node.draft || '')) {
+            try { node.doc = normalizeRichDoc(markdownToRichDoc(String(node.draft || ''))) } catch { /* keep */ }
+          }
+        }
+        const hasDoc = !!(node.doc && typeof node.doc === 'object')
+        if (hasDoc && synced.docs.get(node.id) !== richDocFingerprint(node.doc)) docs.push(node)
+        if (!hasDoc && synced.drafts.get(node.id) !== draftFingerprint(node.draft)) chapters.push(node)
+        const baseComments = synced.comments && synced.comments.get(node.id)
+        if (baseComments !== commentsFingerprint(node.comments)) comments.push(node)
       }
-      return { structure: structureKey(S.data.outline) !== synced.structure, chapters }
+      return { structure: structureKey(S.data.outline) !== synced.structure, chapters, comments, docs }
     }
 
     /**
@@ -82,15 +239,36 @@
       if (plan.structure) {
         const structure = structureKey(S.data.outline)
         const drafts = fingerprintAll(S.data.outline)
+        const comments = fingerprintCommentsAll(S.data.outline)
+        const docs = fingerprintDocsAll(S.data.outline)
         const r = await api(`/projects/${projectId}/outline`, {
           method: 'PUT',
           body: { chapters: S.data.outline, baseRevision: latest ? latest.revision : S.data.outlineRevision },
         })
         if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
-        synced = { structure, drafts }
+        synced = { structure, drafts, comments, docs }
+        clearEmergencyBackupsFor(projectId)
         return
       }
+      const touched = new Set()
+      for (const node of plan.docs || []) {
+        touched.add(node.id)
+        const doc = node.doc
+        let baseHash = synced ? synced.drafts.get(node.id) : undefined
+        if (latest) {
+          const hit = findChapter(latest.chapters || [], node.id)
+          baseHash = draftFingerprint(hit ? hit.node.draft : '')
+        }
+        const r = await api(`/projects/${projectId}/chapters/${node.id}/doc`, { method: 'PUT', body: { doc, baseHash } })
+        if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
+        if (synced) {
+          if (!(synced.docs instanceof Map)) synced.docs = new Map()
+          synced.docs.set(node.id, r && typeof r.docHash === 'string' ? r.docHash : richDocFingerprint(doc))
+          if (synced.drafts instanceof Map) synced.drafts.set(node.id, r && typeof r.hash === 'string' ? r.hash : draftFingerprint(node.draft))
+        }
+      }
       for (const node of plan.chapters) {
+        touched.add(node.id)
         const text = String(node.draft || '')
         let baseHash = synced ? synced.drafts.get(node.id) : undefined
         if (latest) {
@@ -100,6 +278,20 @@
         const r = await api(`/projects/${projectId}/chapters/${node.id}/draft`, { method: 'PUT', body: { draft: text, baseHash } })
         if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
         if (synced) synced.drafts.set(node.id, r && typeof r.hash === 'string' ? r.hash : draftFingerprint(text))
+      }
+      for (const node of plan.comments) {
+        touched.add(node.id)
+        const comments = Array.isArray(node.comments) ? node.comments : []
+        const r = await api(`/projects/${projectId}/chapters/${node.id}/comments`, { method: 'PUT', body: { comments } })
+        if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
+        if (synced && synced.comments) synced.comments.set(node.id, commentsFingerprint(Array.isArray(r && r.comments) ? r.comments : comments))
+      }
+      for (const id of touched) {
+        const hit = findChapter(S.data.outline, id)
+        if (!hit || !synced) continue
+        if (synced.drafts.get(id) !== draftFingerprint(hit.node.draft)) continue
+        if (synced.comments.get(id) !== commentsFingerprint(hit.node.comments)) continue
+        clearEmergencyBackup(projectId, id)
       }
     }
 
@@ -120,7 +312,7 @@
       saveDirty = false
       setSaveState('saving')
       const plan = outlineSyncPlan()
-      if (!plan.structure && !plan.chapters.length) {
+      if (!plan.structure && !plan.chapters.length && !plan.comments.length && !(plan.docs && plan.docs.length)) {
         // 没有真正变化（例如输入后又改回原样）：不发请求
         lastSaveOk = true
         setSaveState('saved')
@@ -204,6 +396,17 @@
       if (saveDirty || !lastSaveOk) return saveOutlineNow()
       await saveQueue.idle()
       return lastSaveOk
+    }
+
+    /**
+     * 手动保存（保存按钮 / ⌘S）：立即清掉防抖计时器并把所有待保存修改落盘，随后给出「已保存」反馈。
+     * 自动保存仍保留为兜底；手动保存只立即落盘，不额外创建历史版本（⇧⌘S 才创建版本）。
+     */
+    async function manualSaveNow() {
+      if (!S.data.project) { try { toast('没有打开的项目', 'warn') } catch { /* ignore */ } return false }
+      const ok = await flushSave()
+      try { toast(ok ? '已保存' : '保存失败', ok ? '' : 'err') } catch { /* ignore */ }
+      return ok
     }
 
     function mutateChapter(chapterId, fn) {

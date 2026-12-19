@@ -1,4 +1,5 @@
 import { flattenOutline } from './outline.js'
+import { citationMarkerParts, formatCommentCitationMarkers, commentCitationKeysOf, resolveAllCommentCitations } from './shared/citations-format.js'
 
 export const MARKER_RE = /\[\[cite:([^\]]+)\]\]/g
 
@@ -13,10 +14,7 @@ export const STYLE_LABELS = {
 }
 
 export function parseMarkerKeys(raw) {
-  return String(raw || '')
-    .split(/[,，;；\s]+/)
-    .map(s => s.trim())
-    .filter(Boolean)
+  return citationMarkerParts(raw).keys
 }
 
 export function creatorNames(ref) {
@@ -91,17 +89,26 @@ export async function formatDocument({ chapters, refs, styleKey, zotero }) {
   const refsByKey = new Map((refs || []).map(r => [r.key, r]))
   const orderedKeys = []
   const seen = new Set()
-  for (const { node } of flattenOutline(chapters || [])) {
-    const draft = String(node.draft || '')
+  const scanKeys = text => {
     let m
     MARKER_RE.lastIndex = 0
-    while ((m = MARKER_RE.exec(draft))) {
+    while ((m = MARKER_RE.exec(String(text || '')))) {
       for (const key of parseMarkerKeys(m[1])) {
         if (refsByKey.has(key) && !seen.has(key)) {
           seen.add(key)
           orderedKeys.push(key)
         }
       }
+    }
+  }
+  for (const { node } of flattenOutline(chapters || [])) {
+    scanKeys(node.draft)
+    // 注释正文里的文献引用同样纳入全文编号顺序（结构化 doc + 旧 body 标记）
+    for (const c of Array.isArray(node.comments) ? node.comments : []) {
+      for (const k of commentCitationKeysOf(c)) {
+        if (refsByKey.has(k) && !seen.has(k)) { seen.add(k); orderedKeys.push(k) }
+      }
+      scanKeys(c && c.body)
     }
   }
   const style = styleKey === 'apa' ? 'apa' : 'gb7714'
@@ -137,19 +144,22 @@ export async function formatDocument({ chapters, refs, styleKey, zotero }) {
     MARKER_RE.lastIndex = 0
     while ((m = MARKER_RE.exec(text))) {
       parts.push(text.slice(last, m.index))
-      const keys = parseMarkerKeys(m[1])
+      const meta = citationMarkerParts(m[1])
+      const keys = meta.keys
       const valid = [...new Set(keys.filter(k => refsByKey.has(k)))]
       const invalid = keys.filter(k => !refsByKey.has(k))
+      let rendered = ''
       if (valid.length === 0) {
-        parts.push(`[?缺失文献:${keys.join(',')}]`)
+        rendered = `[?缺失文献:${keys.join(',')}]`
       } else if (style === 'gb7714') {
         const nums = valid.map(k => numberByKey.get(k)).filter(Boolean).sort((a, b) => a - b)
-        parts.push(`[${nums.join(',')}]`)
-        if (invalid.length) parts.push(`[?缺失文献:${invalid.join(',')}]`)
+        rendered = `[${nums.join(',')}]`
+        if (invalid.length) rendered += `[?缺失文献:${invalid.join(',')}]`
       } else {
-        parts.push(await apaInText(valid))
-        if (invalid.length) parts.push(`[?缺失文献:${invalid.join(',')}]`)
+        rendered = await apaInText(valid)
+        if (invalid.length) rendered += `[?缺失文献:${invalid.join(',')}]`
       }
+      parts.push(meta.prefix + rendered + meta.suffix)
       last = m.index + m[0].length
     }
     parts.push(text.slice(last))
@@ -157,8 +167,21 @@ export async function formatDocument({ chapters, refs, styleKey, zotero }) {
   }
 
   const formatted = new Map()
+  const formattedComments = new Map()
+  // 注释引用按全文顺序统一解析：首次完整引 / 紧邻同上(Ibid.) / 非紧邻前引(短引)
+  const resolvedComments = resolveAllCommentCitations({ chapters: chapters || [], refs: refs || [], styleKey: style })
   for (const { node } of flattenOutline(chapters || [])) {
     formatted.set(node.id, await formatDraft(node.draft))
+    for (const c of Array.isArray(node.comments) ? node.comments : []) {
+      if (!c || !c.id) continue
+      const entry = resolvedComments.get(`${node.id}:${c.id}`)
+      if (entry) {
+        formattedComments.set(`${node.id}:${c.id}`, entry.text)
+      } else {
+        const body = String(c.body || '')
+        formattedComments.set(`${node.id}:${c.id}`, /\[\[cite:/.test(body) ? formatCommentCitationMarkers(body, { refs, styleKey: style }) : body)
+      }
+    }
   }
 
   let references = []
@@ -183,5 +206,5 @@ export async function formatDocument({ chapters, refs, styleKey, zotero }) {
     }
   }
 
-  return { formatted, references, orderedKeys, warnings: [...new Set(warnings)] }
+  return { formatted, formattedComments, references, orderedKeys, warnings: [...new Set(warnings)] }
 }

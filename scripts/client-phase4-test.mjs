@@ -77,7 +77,7 @@ function check(name, cond, detail) {
   const toasts = []
   const api = new Function('S', 'render', 'refreshRegions', 'toast', src)(S, () => { renders++ }, names => { renders++; regions.push(names) }, m => toasts.push(m))
 
-  check('isAutoVersion：before* 为自动，其余为手动', api.isAutoVersion({ reason: 'before-generate' }) === true && api.isAutoVersion({ reason: 'before-restore' }) === true && api.isAutoVersion({ reason: 'manual' }) === false && api.isAutoVersion({}) === false)
+  check('isAutoVersion：before* 为自动，提交/手动/无 reason 为正式记录', api.isAutoVersion({ reason: 'before-generate' }) === true && api.isAutoVersion({ reason: 'before-restore' }) === true && api.isAutoVersion({ reason: 'commit' }) === false && api.isAutoVersion({ reason: 'manual' }) === false && api.isAutoVersion({}) === false)
 
   api.toggleVersionPick('v1', true)
   api.toggleVersionPick('v2', true)

@@ -58,12 +58,12 @@
     /* —— 增删改 —— */
 
     /**
-     * 计划条目变了之后刷新界面：材料栏的「当前段的材料」可能变；计划条展开时重画计划条。
-     * 正文本身**不重绘**——正文是一个连续 textarea，重建会丢光标与撤销栈。
+     * 核心观点 / 计划条目数据变了之后刷新界面：写作页只刷新右栏材料——
+     * 中栏只有正文，**不重绘**（连续 textarea，重建会丢光标与撤销栈）；整理页由调用方自己 boardRefresh()。
      */
     function afterPlanChange() {
+      // 写作页中栏不再有规划区：数据变了只刷新右栏材料，不打断正文输入
       refreshRegion('materials')
-      if (typeof planBarOpen === 'function' && planBarOpen()) refreshRegion('center')
     }
 
     /**

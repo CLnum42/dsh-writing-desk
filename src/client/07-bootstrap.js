@@ -118,6 +118,7 @@
         S.data.files = files.files || []
         S.data.versions = versions.versions || []
         S.data.outline = outline.chapters || []
+        clearWordCountCache()
         S.data.outlineRevision = typeof outline.revision === 'number' ? outline.revision : (typeof S.data.project.outlineRevision === 'number' ? S.data.project.outlineRevision : 0)
         markOutlineSynced()
         S.ui.view = 'project'
@@ -139,7 +140,8 @@
         S.transient.matPreview = null
         S.transient.matQuery = ''
         S.transient.peek = null
-        S.ui.matOpen = { note: true, file: true, ref: true, para: true }
+        S.ui.matTab = 'notes'
+        S.ui.orgTab = 'plan'
         S.cache.fileText = {}
         S.cache.noteFull = {}
         S.transient.caret = null
@@ -163,6 +165,7 @@
         S.transient.dragChapterId = null
         loadUiPrefs()
         render()
+        if (typeof recoverEmergencyBackups === 'function') { try { await recoverEmergencyBackups(S.data.project.id) } catch { /* ignore */ } }
       } catch (e) {
         S.transient.loadingProject = false
         S.ui.view = 'home'
@@ -178,6 +181,7 @@
       resetLibDetail()
       S.transient.peek = null
       S.data.project = null
+      clearWordCountCache()
       markOutlineSynced()
       S.transient.preview = null
       S.transient.run = null

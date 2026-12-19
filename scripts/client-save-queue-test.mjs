@@ -13,7 +13,7 @@ import { draftFingerprint } from '../src/shared/outline-core.js'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const src = sharedSources(root).join('\n') + '\nconst flatten = flattenOutline\n' + fs.readFileSync(path.join(root, 'src', 'client', '06-save-queue.js'), 'utf8') + `
-  return { createSerialQueue, scheduleSave, saveOutlineNow, flushSave, mutateChapter }
+  return { createSerialQueue, scheduleSave, saveOutlineNow, flushSave, mutateChapter, markOutlineSynced, emergencyBackupPending, recoverEmergencyBackups, clearEmergencyBackupsFor }
 `
 
 const tick = () => new Promise(r => setTimeout(r, 0))
@@ -27,7 +27,20 @@ function check(name, cond, detail) {
   console.error('FAIL ' + name + (detail !== undefined ? '\n     got: ' + JSON.stringify(detail) : ''))
 }
 
-function load({ api, confirm } = {}) {
+function makeStorage() {
+  const m = new Map()
+  return {
+    get length() { return m.size },
+    key(i) { return [...m.keys()][i] ?? null },
+    getItem(k) { return m.has(k) ? m.get(k) : null },
+    setItem(k, v) { m.set(String(k), String(v)) },
+    removeItem(k) { m.delete(String(k)) },
+    _map: m,
+  }
+}
+
+function load({ api, confirm, storage } = {}) {
+  const ls = storage || makeStorage()
   const S = {
     data: {
       project: { id: 'p1' },
@@ -48,7 +61,7 @@ function load({ api, confirm } = {}) {
     rev = Math.max(rev, (o.body && o.body.baseRevision) || 0) + 1
     return p.includes('/chapters/') ? { revision: rev, hash: draftFingerprint(o.body.draft) } : { revision: rev }
   })
-  const factory = new Function('S', 'api', 'toast', 'confirmDialog', 'refreshChapterView', 'document', 'fmtTime', 'saveTimer', 'saveDirty', 'setTimeout', 'clearTimeout', src)
+  const factory = new Function('S', 'api', 'toast', 'confirmDialog', 'refreshChapterView', 'document', 'fmtTime', 'saveTimer', 'saveDirty', 'setTimeout', 'clearTimeout', 'localStorage', src)
   const q = factory(
     S,
     (p, o = {}) => { calls.push({ p, method: o.method || 'GET', body: o.body }); return fakeApi(p, o) },
@@ -61,6 +74,7 @@ function load({ api, confirm } = {}) {
     false,
     (fn, ms) => { const id = ++seq; timers.set(id, { fn, ms }); return id },
     id => { timers.delete(id) },
+    ls,
   )
   return {
     S, q, calls, toasts, renders, timers,
@@ -291,6 +305,93 @@ function load({ api, confirm } = {}) {
   check('按章冲突·采用：返回 false，本地草稿换成对方的', r === false && S.data.outline[0].draft === '对方写的' && S.data.outlineRevision === 7, { draft: S.data.outline[0].draft, rev: S.data.outlineRevision })
   const again = await q.flushSave()
   check('按章冲突·采用后没有待存修改：flushSave 不再发请求', again === true && calls.length === 3, calls.length)
+}
+
+/* ── 退出应急备份：备份、静默恢复、冲突时询问、保存成功后清理 ── */
+{
+  const storage = makeStorage()
+  const { S, q } = load({ storage })
+  S.data.outline[0].draft = '旧内容'
+  q.markOutlineSynced()
+  S.data.outline[0].draft = '旧内容+退出前没落盘的新增段落'
+  q.emergencyBackupPending()
+  const key = 'wd_unsaved::p1::c1'
+  let payload = null
+  try { payload = JSON.parse(storage.getItem(key)) } catch { payload = null }
+  check('应急备份：未落盘草稿写入 localStorage，带基准 hash', payload && payload.draft === S.data.outline[0].draft && payload.baseHash === draftFingerprint('旧内容'), payload && { len: payload.draft.length, baseHash: payload.baseHash })
+  S.data.outline[0].draft = '旧内容'
+  q.emergencyBackupPending()
+  check('应急备份：已落盘章节不写备份', JSON.parse(storage.getItem(key)).draft === '旧内容+退出前没落盘的新增段落')
+
+  const r = load({ storage })
+  r.S.data.outline[0].draft = '旧内容'
+  const restored = await r.q.recoverEmergencyBackups('p1')
+  check('应急恢复：磁盘仍是备份时的基准 → 静默恢复新内容', restored === 1 && r.S.data.outline[0].draft === '旧内容+退出前没落盘的新增段落', { restored, draft: r.S.data.outline[0].draft })
+  check('应急恢复：恢复后清掉备份并排一次保存', storage.getItem(key) === null && r.timers.size === 1, { key: storage.getItem(key), timers: r.timers.size })
+}
+{
+  const storage = makeStorage()
+  const key = 'wd_unsaved::p1::c1'
+  storage.setItem(key, JSON.stringify({ draft: '未知来源的备份', baseHash: 'different-base', at: Date.now() }))
+  let asked = 0
+  const r = load({ storage, confirm: async () => { asked++; return false } })
+  r.S.data.outline[0].draft = '磁盘上更新的内容'
+  const restored = await r.q.recoverEmergencyBackups('p1')
+  check('应急恢复：磁盘已变化时不静默覆盖，询问后按用户选择丢弃', asked === 1 && restored === 0 && r.S.data.outline[0].draft === '磁盘上更新的内容' && storage.getItem(key) === null, { asked, restored, draft: r.S.data.outline[0].draft })
+}
+{
+  const storage = makeStorage()
+  const { S, q, calls } = load({ storage })
+  S.data.outline[0].draft = '有待保存修改'
+  q.emergencyBackupPending()
+  S.data.outline[0].draft = ''
+  q.markOutlineSynced()
+  S.data.outline[0].draft = '正常保存'
+  await q.saveOutlineNow()
+  check('正常保存成功后清理应急备份', calls.length === 1 && storage.getItem('wd_unsaved::p1::c1') === null, { calls: calls.length, key: storage.getItem('wd_unsaved::p1::c1') })
+}
+
+/* ── 注释：只改注释走按章 /comments，不改动整棵大纲 ── */
+{
+  const { S, q, calls } = load()
+  await q.saveOutlineNow()
+  S.data.outline[0].comments = [{ id: 'cm1', marker: 1, body: '注一', quote: '正文', exportable: true }]
+  const r = await q.saveOutlineNow()
+  const seq = calls.map(c => c.method + ' ' + c.p.replace('/projects/p1', '')).join(' | ')
+  check('只有注释变了：走按章 PUT /comments，不再 PUT 整棵大纲或草稿', r === true && seq === 'PUT /outline | PUT /chapters/c1/comments', seq)
+  check('PUT /comments 只带这一章的 comments，不带整棵大纲', Array.isArray(calls[1].body.comments) && calls[1].body.comments[0].body === '注一' && !('chapters' in calls[1].body), calls[1].body)
+  const again = await q.saveOutlineNow()
+  check('注释没有新变化：不再发请求', again === true && calls.length === 2, calls.length)
+}
+
+{
+  const { S, q, calls } = load()
+  await q.saveOutlineNow()
+  S.data.outline[0].draft = '正文[^1]'
+  S.data.outline[0].comments = [{ id: 'cm1', marker: 1, body: '注一', quote: '', exportable: true }]
+  const r = await q.saveOutlineNow()
+  const seq = calls.map(c => c.method + ' ' + c.p.replace('/projects/p1', '')).join(' | ')
+  check('草稿和注释同时改：分别走 /draft 与 /comments', r === true && seq === 'PUT /outline | PUT /chapters/c1/draft | PUT /chapters/c1/comments', seq)
+}
+
+{
+  const storage = makeStorage()
+  const { S, q } = load({ storage })
+  S.data.outline[0].draft = '正文[^1]'
+  S.data.outline[0].comments = [{ id: 'cm1', marker: 1, body: '旧注释', quote: '正文', exportable: true }]
+  q.markOutlineSynced()
+  S.data.outline[0].comments[0].body = '未落盘的新注释'
+  q.emergencyBackupPending()
+  const key = 'wd_unsaved::p1::c1'
+  const payload = JSON.parse(storage.getItem(key) || 'null')
+  check('应急备份：只改注释也会写入备份槽（带注释与基准）',
+    payload && Array.isArray(payload.comments) && payload.comments[0].body === '未落盘的新注释' && typeof payload.baseComments === 'string', payload && { hasComments: Array.isArray(payload.comments) })
+  const r = load({ storage })
+  r.S.data.outline[0].draft = '正文[^1]'
+  r.S.data.outline[0].comments = [{ id: 'cm1', marker: 1, body: '旧注释', quote: '正文', exportable: true }]
+  const restored = await r.q.recoverEmergencyBackups('p1')
+  check('应急恢复：草稿未变但注释未落盘 → 恢复注释内容',
+    restored === 1 && r.S.data.outline[0].comments[0].body === '未落盘的新注释' && r.S.data.outline[0].draft === '正文[^1]', { restored, comments: r.S.data.outline[0].comments })
 }
 
 if (fails) {

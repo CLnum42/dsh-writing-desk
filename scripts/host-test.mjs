@@ -100,6 +100,37 @@ const fullNote = await J('GET', `/projects/${pid}/notes/${n1.note.id}`)
 if (!String(fullNote.note.content).includes('这是笔记内容')) throw new Error('single note endpoint should return full content')
 const missingNote = await fetch(`${base}/projects/${pid}/notes/n_missing`)
 if (missingNote.status !== 404) throw new Error('missing note should 404')
+// —— 富文本笔记（P1）：doc 为源、content 由服务端派生、摘要不返回 doc、旧数据兼容 ——
+const richNote = await J('POST', `/projects/${pid}/notes`, {
+  title: '富文本测试',
+  content: '客户端不应覆盖派生文本',
+  doc: { type: 'doc', content: [
+    { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: '富文本标题' }] },
+    { type: 'paragraph', content: [
+      { type: 'text', text: '粗体', marks: [{ type: 'strong' }] },
+      { type: 'text', text: '与危险链接', marks: [{ type: 'link', attrs: { href: 'javascript:alert(1)' } }] },
+    ] },
+    { type: 'bullet_list', content: [{ type: 'list_item', content: [{ type: 'paragraph', content: [{ type: 'text', text: '条目' }] }] }] },
+  ] },
+  tags: ['rich'],
+})
+const rn = richNote.note
+if (!rn.doc || rn.docVersion !== 1) throw new Error('rich note should persist normalized doc: ' + JSON.stringify(rn).slice(0, 200))
+if (!String(rn.content).includes('## 富文本标题') || !String(rn.content).includes('**粗体**')) throw new Error('rich note content should be derived from doc: ' + rn.content)
+if (JSON.stringify(rn.doc).includes('javascript:')) throw new Error('rich note should strip dangerous links')
+const richSummary = (await J('GET', `/projects/${pid}/notes?summary=1`)).notes.find(n => n.id === rn.id)
+if (!richSummary || 'doc' in richSummary || 'content' in richSummary) throw new Error('notes summary should omit both content and doc')
+const richFull = await J('GET', `/projects/${pid}/notes/${rn.id}`)
+if (!richFull.note.doc || richFull.note.doc.content[0].type !== 'heading') throw new Error('single note endpoint should return doc')
+// 只改标题时保留 doc；改 doc 时 content 重新派生
+const titled = await J('PUT', `/projects/${pid}/notes/${rn.id}`, { title: '只改标题' })
+if (!titled.note.doc || !String(titled.note.content).includes('富文本标题')) throw new Error('title-only update should preserve doc')
+const editedRich = await J('PUT', `/projects/${pid}/notes/${rn.id}`, { doc: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '更新后的富文本', marks: [{ type: 'em' }] }] }] } })
+if (editedRich.note.content !== '*更新后的富文本*' || !JSON.stringify(editedRich.note.doc).includes('em')) throw new Error('doc update should re-derive content: ' + editedRich.note.content)
+// 旧 Markdown note 只传 content 仍按旧方式保存
+const legacyPut = await J('PUT', `/projects/${pid}/notes/${n1.note.id}`, { content: '旧接口内容', tags: ['t'] })
+if (legacyPut.note.content !== '旧接口内容' || legacyPut.note.doc !== undefined) throw new Error('legacy content-only note should remain without doc')
+console.log('note rich doc save / summary / legacy ok', rn.id)
 const contRes = await fetch(`${base}/projects/${pid}/chapters/${cid}/generate`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'mock', model: 'mock-fast', mode: 'continue', instruction: '补充一段' }) })
 const contText = await contRes.text()
 const contStart = JSON.parse(contText.split('\n').find(l => l.includes('"type":"start"')).slice(6))
@@ -307,6 +338,88 @@ if (badOpen.status !== 404) throw new Error('open missing should 404')
 const rest = await J('POST', `/projects/${pid}/versions/${v.version.id}/restore`, {})
 console.log('restored chapters', rest.chapters.length, 'versions', rest.versions.length, 'revision', rest.revision)
 if (typeof rest.revision !== 'number') throw new Error('restore should bump outline revision')
+if (!rest.version || rest.version.reason !== 'commit' || !rest.versions[0] || rest.versions[0].id !== rest.version.id) throw new Error('restore should append a new commit at head without rewriting history')
+
+// 提交去重：无修改时服务端 409，不落重复版本；无说明提交默认「未命名提交 + 时间」
+{
+  const cp = await J('POST', '/projects', { name: '提交去重测试', zotero: { mode: 'existing', collectionKey: 'V5MQ9I5W', includeSubcollections: false } })
+  const cpid = cp.project.id
+  await J('PUT', `/projects/${cpid}/outline`, { chapters: [{ id: 'x1', title: '第一章', draft: '初稿正文' }] })
+  const fc = await J('POST', `/projects/${cpid}/versions`, { reason: 'commit' })
+  if (!/^未命名提交 \d{2}-\d{2} \d{2}:\d{2}$/.test(fc.version.label)) throw new Error('default commit label should contain time: ' + fc.version.label)
+  if (fc.versions[0].id !== fc.version.id) throw new Error('first commit should be head')
+  const dupRes = await fetch(`${base}/projects/${cpid}/versions`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ label: '重复提交', reason: 'commit' }),
+  })
+  const dupJson = await dupRes.json()
+  if (dupRes.status !== 409 || !String(dupJson.error || '').includes('最新提交一致')) throw new Error('unchanged commit should be rejected 409, got ' + dupRes.status + ' ' + JSON.stringify(dupJson))
+  const afterDup = await J('GET', `/projects/${cpid}/versions`)
+  if (afterDup.versions.length !== 1) throw new Error('rejected duplicate commit must not add history entry')
+  await J('PUT', `/projects/${cpid}/outline`, { chapters: [{ id: 'x1', title: '第一章', draft: '第二稿正文' }] })
+  const sc = await J('POST', `/projects/${cpid}/versions`, { reason: 'commit' })
+  if (sc.versions.length !== 2 || sc.version.id === fc.version.id) throw new Error('changed commit should create second version')
+  const rr = await J('POST', `/projects/${cpid}/versions/${fc.version.id}/restore`, {})
+  if (rr.restoredUnchanged || rr.versions.length !== 3) throw new Error('restore to different content should append commit')
+  const rr2 = await J('POST', `/projects/${cpid}/versions/${fc.version.id}/restore`, {})
+  if (!rr2.restoredUnchanged || rr2.versions.length !== 3 || rr2.version.id !== rr.version.id) throw new Error('restore to same content should be a no-op without adding another commit')
+  console.log('commit dedupe / default timed label / restore no-op ok')
+}
+
+// 注释：按章保存 / 规整 / 不改变草稿 / 计入提交变化 / 随版本恢复
+{
+  const { createStore } = await import('../src/store.js')
+  const { countWords, commentMarkerPositions, stripCommentMarkers, commentFingerprint } = await import('../src/outline.js')
+  if (countWords('正文[^1]。') !== 2) throw new Error('注释标记不应计入字数：' + countWords('正文[^1]。'))
+  if (countWords('甲[^12]乙') !== 2) throw new Error('多位编号注释标记也不应计入字数')
+  if (commentMarkerPositions('a[^2]b[^1]').map(x => x.marker).join(',') !== '2,1') throw new Error('commentMarkerPositions 顺序/编号不对')
+  if (stripCommentMarkers('甲[^1]乙[^22]丙') !== '甲乙丙') throw new Error('stripCommentMarkers 结果不对')
+  if (commentFingerprint([]) !== '' || commentFingerprint([{ marker: 1, body: '注' }]) === commentFingerprint([{ marker: 1, body: '改' }])) throw new Error('commentFingerprint 应区分内容')
+
+  const cp = await J('POST', '/projects', { name: '注释测试', zotero: { mode: 'existing', collectionKey: 'V5MQ9I5W', includeSubcollections: false } })
+  const npid = cp.project.id
+  const nowIso = new Date().toISOString()
+  const put = await J('PUT', `/projects/${npid}/outline`, {
+    chapters: [{
+      id: 'c_note', title: '注释章', draft: '这是[^1]正文[^2]。',
+      comments: [
+        { id: 'cm_b', marker: 1, body: '第二条被错标成 1', quote: '这是', exportable: true, createdAt: nowIso, updatedAt: nowIso },
+        { id: 'cm_a', marker: 2, body: '第一条', quote: '正文', exportable: false, createdAt: nowIso, updatedAt: nowIso },
+        { id: 'cm_c', marker: 9, body: '', quote: '', exportable: true, createdAt: nowIso, updatedAt: nowIso },
+      ],
+    }],
+  })
+  const c0 = put.chapters[0]
+  if (!Array.isArray(c0.comments) || c0.comments.length !== 3) throw new Error('PUT /outline 应保留 comments')
+  if (c0.comments[0].body !== '第二条被错标成 1' || c0.comments[1].exportable !== false) throw new Error('注释字段规整失败：' + JSON.stringify(c0.comments))
+  if (c0.comments[2].marker !== 9) throw new Error('marker 字段本身应保留，等待客户端按正文重排')
+
+  const revBefore = (await J('GET', `/projects/${npid}/outline`)).revision
+  const saveComments = await J('PUT', `/projects/${npid}/chapters/c_note/comments`, {
+    comments: [
+      { id: 'cm_1', marker: 1, body: '第一条注释正文', quote: '这是', exportable: true, createdAt: nowIso, updatedAt: nowIso },
+      { id: 'cm_2', marker: 1, body: '重复编号应降级为孤立', quote: '正文', exportable: false, createdAt: nowIso, updatedAt: nowIso },
+    ],
+  })
+  if (saveComments.revision !== revBefore + 1) throw new Error('保存注释应递增 outlineRevision')
+  if (saveComments.comments[0].marker !== 1 || saveComments.comments[1].marker !== 0) throw new Error('重复 marker 应降级为 0：' + JSON.stringify(saveComments.comments))
+  const afterComments = await J('GET', `/projects/${npid}/outline`)
+  if (afterComments.chapters[0].draft !== '这是[^1]正文[^2]。') throw new Error('保存注释不应改动草稿')
+  if (afterComments.chapters[0].comments.length !== 2 || afterComments.chapters[0].comments[0].body !== '第一条注释正文') throw new Error('保存注释后读回不一致')
+  const missingRes = await fetch(`${base}/projects/${npid}/chapters/NOPE/comments`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ comments: [] }) })
+  if (missingRes.status !== 404) throw new Error('不存在的章节保存注释应 404，实际 ' + missingRes.status)
+
+  const first = await J('POST', `/projects/${npid}/versions`, { reason: 'commit' })
+  if (!first.version.chapterMeta.c_note || !first.version.chapterMeta.c_note.c) throw new Error('提交元数据应包含注释指纹')
+  await J('PUT', `/projects/${npid}/chapters/c_note/comments`, { comments: [{ id: 'cm_1', marker: 1, body: '只改了注释内容', quote: '这是', exportable: true, createdAt: nowIso, updatedAt: nowIso }] })
+  const second = await J('POST', `/projects/${npid}/versions`, { reason: 'commit' })
+  if (second.version.id === first.version.id || second.version.chapterMeta.c_note.h !== first.version.chapterMeta.c_note.h) throw new Error('只改注释也应产生新的提交，且正文指纹不变')
+  if (second.version.chapterMeta.c_note.c === first.version.chapterMeta.c_note.c) throw new Error('注释变化应体现在提交元数据')
+  const dupAfterComment = await fetch(`${base}/projects/${npid}/versions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ reason: 'commit' }) })
+  if (dupAfterComment.status !== 409) throw new Error('注释提交后无修改再提交应 409，实际 ' + dupAfterComment.status)
+  const restored = await J('POST', `/projects/${npid}/versions/${first.version.id}/restore`, {})
+  if (restored.chapters[0].comments[0].body !== '第一条注释正文' || restored.chapters[0].draft !== '这是[^1]正文[^2]。') throw new Error('恢复版本应带回当时的注释与正文')
+  console.log('chapter comments save / normalize / commit / restore ok')
+}
 
 // 大纲乐观锁：旧 revision 再提交应 409
 const curOutline = await J('GET', `/projects/${pid}/outline`)
@@ -872,6 +985,65 @@ console.log('zotero import unit ok')
   console.log('shared fns / snapshot dedupe / retention ok', autos.length, manuals.length)
 }
 
+// 整书提交快照：章节元数据、正文 blob 去重、旧快照兼容
+{
+  const { createStore } = await import('../src/store.js')
+  const { createSnapshot } = await import('../src/versions.js')
+  const { draftFingerprint, countWords } = await import('../src/outline.js')
+  const dir = '/tmp/wd-test-data-commit'
+  fs.rmSync(dir, { recursive: true, force: true })
+  const store = createStore(dir)
+  const pid = 'p_commit'
+  const now = new Date().toISOString()
+  store.createProject({ id: pid, name: '提交测试', outlineRevision: 0, createdAt: now, updatedAt: now })
+  const mk = texts => texts.map((t, i) => ({ id: `c${i}`, title: `第${i}章`, requirement: '', targetWords: 0, draft: t, noteIds: [], fileIds: [], refKeys: [], children: [] }))
+  const chapters = mk(['第一章初稿内容', '第二章初稿内容'])
+  store.saveOutline(pid, chapters)
+
+  const c1 = createSnapshot(store, pid, { label: '', reason: 'commit' })
+  if (c1.reason !== 'commit' || !/^未命名提交 \d{2}-\d{2} \d{2}:\d{2}$/.test(c1.label)) throw new Error('commit snapshot default label/reason wrong: ' + c1.label)
+  if (!c1.chapterMeta || c1.chapterMeta.c0.h !== draftFingerprint('第一章初稿内容') || c1.chapterMeta.c0.t !== '第0章' || c1.chapterMeta.c0.w !== countWords('第一章初稿内容')) throw new Error('commit chapterMeta mismatch')
+  if (!Array.isArray(c1.chapterOrder) || c1.chapterOrder.join(',') !== 'c0,c1') throw new Error('commit chapterOrder mismatch')
+  const blobDir = `${dir}/projects/${pid}/versionBlobs`
+  if (fs.readdirSync(blobDir).length !== 2) throw new Error('commit should write one blob per non-empty chapter')
+  const manifest1 = fs.readFileSync(`${dir}/projects/${pid}/versions/${c1.id}.json`, 'utf8')
+  if (manifest1.includes('第一章初稿内容')) throw new Error('snapshot manifest should reference blobs instead of duplicating full drafts')
+
+  chapters[0] = { ...chapters[0], draft: '第一章初稿内容（改）' }
+  store.saveOutline(pid, chapters)
+  const c2 = createSnapshot(store, pid, { label: '第二章初稿', reason: 'commit' })
+  if (c2.parentId !== c1.id) throw new Error('commit parentId should point to previous commit')
+  if (fs.readdirSync(blobDir).length !== 3) throw new Error('unchanged chapter content should reuse blob; got ' + fs.readdirSync(blobDir).length)
+  const snap1 = store.getVersionSnapshot(pid, c1.id)
+  const snap2 = store.getVersionSnapshot(pid, c2.id)
+  if (!snap1 || !snap2 || snap1.chapters[0].draft !== '第一章初稿内容' || snap2.chapters[0].draft !== '第一章初稿内容（改）' || snap2.chapters[1].draft !== '第二章初稿内容') throw new Error('snapshot rehydrate drafts failed')
+  if ('draftRef' in snap2.chapters[0]) throw new Error('snapshot API should not leak draftRef')
+
+  const countBefore = store.getVersionIndex(pid).length
+  const c3 = createSnapshot(store, pid, { label: '空提交', reason: 'commit' })
+  if (!c3.skipped || !c3.unchanged || c3.id !== c2.id) throw new Error('commit with unchanged content should be skipped as unchanged')
+  if (store.getVersionIndex(pid).length !== countBefore) throw new Error('skipped unchanged commit must not add history entry')
+  const a1 = createSnapshot(store, pid, { reason: 'before-generate' })
+  const a2 = createSnapshot(store, pid, { reason: 'before-revise' })
+  if (a2.skipped !== true || a2.id !== a1.id) throw new Error('auto snapshot dedupe should still work after commits')
+  // 改了标题但正文没变，也算有提交变化
+  chapters[1] = { ...chapters[1], title: '第1章（改名）' }
+  store.saveOutline(pid, chapters)
+  const countBeforeC4 = store.getVersionIndex(pid).length
+  const c4 = createSnapshot(store, pid, { label: '', reason: 'commit' })
+  if (c4.unchanged || c4.id === c2.id || c4.parentId !== c2.id) throw new Error('title-only change should create a new commit')
+  const idxAfter = store.getVersionIndex(pid)
+  if (idxAfter[0].id !== c4.id || idxAfter.length !== countBeforeC4 + 1) throw new Error('title-only commit should append one entry')
+
+  // 旧格式快照（直接存完整 draft）仍可读取
+  const legacy = { id: 'v_legacy', label: '旧快照', reason: 'manual', createdAt: now, wordCount: 5, chapterCount: 1, writtenCount: 1, contentHash: 'legacy', chapters: [{ id: 'old', title: '旧章', draft: '旧格式正文', children: [] }] }
+  fs.writeFileSync(`${dir}/projects/${pid}/versions/v_legacy.json`, JSON.stringify(legacy))
+  const legacySnap = store.getVersionSnapshot(pid, 'v_legacy')
+  if (!legacySnap || legacySnap.chapters[0].draft !== '旧格式正文') throw new Error('legacy full-draft snapshot should remain readable')
+  fs.rmSync(dir, { recursive: true, force: true })
+  console.log('commit snapshot metadata / blob dedupe / legacy compatibility ok')
+}
+
 // 草稿拆分与按章保存（架构评审 P2-5）：outline.json 只存结构，每章草稿单独成文件
 {
   const { createStore } = await import('../src/store.js')
@@ -1165,6 +1337,42 @@ console.log('zotero import unit ok')
   if (!lastLlmPrompt.includes('继承自「核心观点章」')) throw new Error('子节应继承上级写作要求：' + lastLlmPrompt.slice(0, 400))
   if (subRes.insights.length !== 2 || JSON.stringify(subRes.insights[0].noteIds) !== JSON.stringify(['i_2', 'i_3']) || JSON.stringify(subRes.insights[1].noteIds) !== JSON.stringify(['i_3'])) throw new Error('子节观点清洗结果不符：' + JSON.stringify(subRes.insights))
   console.log('chapter insights api ok')
+}
+
+
+// —— P2：章节富文本文档（chapters/<cid>.json）与旧 Markdown 惰性迁移 ——
+{
+  const cp = (await J('POST', '/projects', { name: '章节富文本测试' })).project.id
+  const out = await J('PUT', `/projects/${cp}/outline`, { chapters: [{ id: 'c_doc', title: '章节富文本', draft: '旧正文[^1]引用[[cite:KEY1]]\n\n## 小节' }] })
+  const c0 = out.chapters[0]
+  const g0 = await J('GET', `/projects/${cp}/chapters/c_doc/doc`)
+  if (g0.hasDoc !== false || !JSON.stringify(g0.doc).includes('comment_ref') || !JSON.stringify(g0.doc).includes('citation')) throw new Error('legacy chapter doc should derive comment_ref/citation nodes: ' + JSON.stringify(g0.doc).slice(0, 300))
+  if ((await J('GET', `/projects/${cp}/outline`)).chapters[0].hasDoc) throw new Error('legacy chapter should not report hasDoc before first doc save')
+  const newDoc = { type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: '粗体', marks: [{ type: 'strong' }] }, { type: 'comment_ref', attrs: { marker: 2 } }, { type: 'citation', attrs: { key: 'KEY1' } }] },
+    { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: '小节' }] },
+  ] }
+  const bad = await fetch(`${base}/projects/${cp}/chapters/c_doc/doc`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ doc: newDoc, baseHash: 'stale' }) })
+  if (bad.status !== 409) throw new Error('stale doc baseHash should return 409: ' + bad.status)
+  const saved = await J('PUT', `/projects/${cp}/chapters/c_doc/doc`, { doc: newDoc, baseHash: g0.hash })
+  if (typeof saved.hash !== 'string' || typeof saved.docHash !== 'string' || saved.wordCount < 3) throw new Error('put chapter doc should return hashes and word count: ' + JSON.stringify(saved))
+  const o1 = (await J('GET', `/projects/${cp}/outline`)).chapters[0]
+  if (!o1.hasDoc || 'doc' in o1) throw new Error('outline list should flag hasDoc without embedding doc')
+  if (o1.draft !== '**粗体**[^2][[cite:KEY1]]\n\n## 小节') throw new Error('derived markdown mismatch: ' + o1.draft)
+  const g1 = await J('GET', `/projects/${cp}/chapters/c_doc/doc`)
+  if (!g1.hasDoc || !JSON.stringify(g1.doc).includes('comment_ref') || !JSON.stringify(g1.doc).includes('citation')) throw new Error('stored chapter doc should roundtrip')
+  // 结构保存（改标题 / 排序）不带 doc 时，正文未变则应保留 JSON 文档
+  await J('PUT', `/projects/${cp}/outline`, { chapters: [{ ...o1, title: '改名后的章节' }] })
+  if (!(await J('GET', `/projects/${cp}/outline`)).chapters[0].hasDoc) throw new Error('structure PUT without doc should keep doc when draft unchanged')
+  const g2 = await J('GET', `/projects/${cp}/chapters/c_doc/doc`)
+  if (!g2.hasDoc || !JSON.stringify(g2.doc).includes('citation')) throw new Error('structure PUT should not wipe chapter doc')
+  // 旧文本接口改了正文：旧 JSON 作废，下次按新 Markdown 惰性迁移
+  const legacySave = await J('PUT', `/projects/${cp}/chapters/c_doc/draft`, { draft: '旧接口改后的正文', baseHash: saved.hash })
+  const o2 = (await J('GET', `/projects/${cp}/outline`)).chapters[0]
+  if (o2.hasDoc) throw new Error('legacy draft save should invalidate rich doc')
+  const g3 = await J('GET', `/projects/${cp}/chapters/c_doc/doc`)
+  if (g3.hasDoc !== false || !JSON.stringify(g3.doc).includes('旧接口改后的正文')) throw new Error('invalidated doc should be re-derived from new draft')
+  console.log('chapter rich doc save / lazy migrate / structure preserve / legacy invalidate ok')
 }
 
 server.close()
