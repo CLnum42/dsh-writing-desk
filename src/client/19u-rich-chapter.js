@@ -485,7 +485,12 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
       if (titleInput) mountEl.insertBefore(titleInput, mountEl.firstChild)
     }
     let liveHandle = handle
-    const findBar = installEditorFindBar(wrapEl, mountEl, () => liveHandle)
+    const findBar = installEditorFindBar(wrapEl, mountEl, () => liveHandle, () => {
+      try {
+        if (isFlow) paintUnifiedBodyRichToolbar()
+        else paintRef.paint()
+      } catch { /* ignore */ }
+    })
     hydrateRichMedia(handle.view && handle.view.dom)
     // 拖放落点提示：文献 / 笔记拖进编辑器时在真实插入位置显示光标；拖到夹注上时高亮该夹注（文献并入夹注）
     const materialDropPayload = e => {

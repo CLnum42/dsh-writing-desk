@@ -507,6 +507,7 @@ function openRichReferencePicker(anchorEl, handle, chapter, edit = null) {
     document.removeEventListener('wheel', onWheel, true)
     window.removeEventListener('resize', onResize)
     if (activeRichCiteCloser === close) activeRichCiteCloser = null
+    try { if (anchorEl && anchorEl.setAttribute) anchorEl.setAttribute('aria-expanded', 'false') } catch { /* ignore */ }
   }
   const hitAnchor = el => !!(el && anchorEl && (el === anchorEl || (anchorEl.contains && anchorEl.contains(el))))
   const swallowAnchorClick = e => {
@@ -657,6 +658,7 @@ function openRichReferencePicker(anchorEl, handle, chapter, edit = null) {
   pop.appendChild(foot)
   syncFoot()
   document.body.appendChild(pop)
+  try { if (anchorEl && anchorEl.setAttribute) anchorEl.setAttribute('aria-expanded', 'true') } catch { /* ignore */ }
   const r = anchorEl.getBoundingClientRect()
   const w = pop.offsetWidth || 360
   pop.style.left = `${Math.round(Math.max(8, Math.min(r.left, window.innerWidth - w - 8)))}px`

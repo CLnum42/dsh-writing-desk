@@ -331,6 +331,7 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel) {
   let insertBtn = null
   let refBtn = null
   let commentBtn = null
+  let searchBtn = null
   const paint = () => {
     try {
       const cur = target()
@@ -356,6 +357,14 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel) {
         insertBtn.title = tip
         insertBtn.setAttribute('aria-label', tip)
       }
+      if (searchBtn) {
+        const findOpen = !!(cur && cur.handle && typeof richEditorFindBarOpen === 'function' && richEditorFindBarOpen(cur.handle))
+        searchBtn.classList.toggle('on', findOpen)
+        searchBtn.setAttribute('aria-pressed', findOpen ? 'true' : 'false')
+        const findTip = findOpen ? '关闭查找 / 替换（Esc）' : '查找 / 替换当前章节（⌘F）'
+        searchBtn.title = findTip
+        searchBtn.setAttribute('aria-label', findTip)
+      }
       // 顶行历史按钮与工具栏共享同一份编辑器状态
       paintRichHistoryBars()
     } catch { /* ignore */ }
@@ -372,7 +381,14 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel) {
   const restoreFocus = () => { const cur = target(); if (cur && cur.handle) { try { cur.handle.focus() } catch { /* ignore */ } } }
 
   // 编辑工具
-  const searchBtn = richToolbarButton(ic('search', 13), '查找 / 替换当前章节（⌘F）', () => { openCurrentEditorFindBar() }, null, 'wd-rich-icon')
+  searchBtn = richToolbarButton(ic('search', 13), '查找 / 替换当前章节（⌘F）', () => {
+    const cur = target()
+    if (!cur || !cur.handle) return
+    openCurrentEditorFindBar(cur.handle, true)
+    paint()
+  }, null, 'wd-rich-icon')
+  searchBtn.setAttribute('data-rich-action', 'find')
+  searchBtn.setAttribute('aria-pressed', 'false')
   const clearBtn = richToolbarButton(ic('clearFormat', 13), '清除格式（清除所选文字的格式）', cmd('clear'), null, 'wd-rich-icon')
   clearBtn.setAttribute('data-rich-action', 'clear')
   const moreBtn = richToolbarButton(ic('more', 14), '更多编辑操作', () => {
@@ -383,6 +399,8 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel) {
       } },
     ], { label: '更多编辑操作', restoreFocus })
   }, null, 'wd-rich-icon')
+  moreBtn.setAttribute('aria-haspopup', 'menu')
+  moreBtn.setAttribute('aria-expanded', 'false')
 
   // 学术插入：注释 / 引用为主操作，表格、图片、公式统一收进「插入」图标菜单
   commentBtn = richToolbarButton('注释', '在选区末尾插入注释标记，并打开注释卡片编辑内容（可引用文献）', withTarget(cur => {
@@ -393,6 +411,8 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel) {
     openRichReferencePicker(refBtn, cur.handle, cur.chapter)
     refBtn.blur()
   }), null, 'wd-rich-primary')
+  refBtn.setAttribute('aria-haspopup', 'listbox')
+  refBtn.setAttribute('aria-expanded', 'false')
   insertBtn = richToolbarButton(ic('insert', 14), '插入：表格、图片、公式', () => {
     const cur = target()
     if (!cur || !cur.handle) return
@@ -489,8 +509,8 @@ function buildUnifiedBodyRichToolbar(ariaLabel, titleText) {
   return bar
 }
 
-/** 给一个富文本编辑器装查找 / 替换条：⌘F 打开，Enter 下一个，Shift+Enter 上一个，Esc 关闭。 */
-function installEditorFindBar(wrapEl, mountEl, getHandle) {
+/** 给一个富文本编辑器装查找 / 替换条：⌘F 打开，Enter 下一个，Shift+Enter 上一个，Esc 关闭；工具条按钮可再次点击切换关闭。 */
+function installEditorFindBar(wrapEl, mountEl, getHandle, onOpenChange) {
   const searchIn = h('input', { type: 'text', class: 'wd-find-input', placeholder: '查找…', 'aria-label': '查找', autocomplete: 'off' })
   const replaceIn = h('input', { type: 'text', class: 'wd-find-input', placeholder: '替换为…', 'aria-label': '替换为', autocomplete: 'off' })
   const countEl = h('span', { class: 'wd-find-count' }, '')
@@ -564,6 +584,7 @@ function installEditorFindBar(wrapEl, mountEl, getHandle) {
     if (typeof scheduleSave === 'function') scheduleSave()
   }
   const close = () => {
+    const wasOpen = st.open
     st.open = false
     st.query = ''
     st.matches = []
@@ -571,9 +592,11 @@ function installEditorFindBar(wrapEl, mountEl, getHandle) {
     bar.style.display = 'none'
     const handle = getHandle()
     if (handle && handle.view) highlightRichEditorSearch(handle, '', -1)
+    if (wasOpen && typeof onOpenChange === 'function') { try { onOpenChange(false) } catch { /* ignore */ } }
   }
   bar._close = close
   const open = () => {
+    const wasOpen = st.open
     try { document.querySelectorAll('.wd-findbar').forEach(el => { if (el !== bar && typeof el._close === 'function') el._close() }) } catch { /* ignore */ }
     st.open = true
     bar.style.display = ''
@@ -591,6 +614,17 @@ function installEditorFindBar(wrapEl, mountEl, getHandle) {
     searchIn.focus()
     try { searchIn.select() } catch { /* ignore */ }
     update(true)
+    if (!wasOpen && typeof onOpenChange === 'function') { try { onOpenChange(true) } catch { /* ignore */ } }
+  }
+  const toggle = () => {
+    if (st.open) {
+      close()
+      const handle = getHandle()
+      if (handle && typeof handle.focus === 'function') { try { handle.focus() } catch { /* ignore */ } }
+      return false
+    }
+    open()
+    return true
   }
   searchIn.addEventListener('input', () => update(true))
   searchIn.addEventListener('keydown', e => {
@@ -615,15 +649,36 @@ function installEditorFindBar(wrapEl, mountEl, getHandle) {
       open()
     }
   }, true)
-  wrapEl._wdFind = { open, close }
-  return { open, close }
+  wrapEl._wdFind = { open, close, toggle, isOpen: () => !!st.open }
+  return { open, close, toggle, isOpen: () => !!st.open }
 }
 
-function openCurrentEditorFindBar() {
-  // 优先打开当前可见编辑器里的查找条；没有则回退到任意一个已挂载的。
-  const all = Array.from(document.querySelectorAll('*'))
-  const host = all.find(w => w._wdFind && w.offsetParent !== null) || all.find(w => w._wdFind)
-  if (host && host._wdFind) { host._wdFind.open(); return true }
-  return false
+function richFindBarHostForHandle(handle) {
+  try {
+    let el = handle && handle.view && handle.view.dom
+    while (el) {
+      if (el._wdFind) return el
+      el = el.parentElement || el.parentNode || null
+    }
+  } catch { /* ignore */ }
+  return null
+}
+
+function richEditorFindBarOpen(handle) {
+  const host = richFindBarHostForHandle(handle)
+  return !!(host && host._wdFind && typeof host._wdFind.isOpen === 'function' && host._wdFind.isOpen())
+}
+
+function openCurrentEditorFindBar(handle = null, toggle = false) {
+  // 优先使用当前工具条目标编辑器自己的查找条；没有则回退到可见 / 任意已挂载的查找条。
+  let host = richFindBarHostForHandle(handle)
+  if (!host) {
+    const all = Array.from(document.querySelectorAll('*'))
+    host = all.find(w => w._wdFind && w.offsetParent !== null) || all.find(w => w._wdFind)
+  }
+  if (!host || !host._wdFind) return false
+  if (toggle && typeof host._wdFind.toggle === 'function') { host._wdFind.toggle(); return true }
+  host._wdFind.open()
+  return true
 }
 

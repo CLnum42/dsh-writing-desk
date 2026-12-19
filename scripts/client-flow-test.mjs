@@ -89,6 +89,7 @@ class El {
   removeAttribute(k) { delete this.attributes[k] }
   hasAttribute(k) { return k in this.attributes }
   appendChild(c) { if (c.parentElement) c.parentElement.removeChild(c); c.parentElement = this; this.children.push(c); return c }
+  insertBefore(c, ref) { if (c.parentElement) c.parentElement.removeChild(c); c.parentElement = this; const i = this.children.indexOf(ref); if (i >= 0) this.children.splice(i, 0, c); else this.children.push(c); return c }
   removeChild(c) { const i = this.children.indexOf(c); if (i >= 0) { this.children.splice(i, 1); c.parentElement = null } return c }
   remove() { if (this.parentElement) this.parentElement.removeChild(this) }
   replaceWith(n) { const p = this.parentElement; if (!p) return; const i = p.children.indexOf(this); if (i >= 0) { p.children[i] = n; n.parentElement = p; this.parentElement = null } }
@@ -264,6 +265,7 @@ const factorySrc = `
     createCommentAtCurrentPosition, chapterCommentInfo, locateComment, updateReviseBtn, closeSelToolbar,
     formatCitationPreviewText, previewFullDraft,
     buildRichCommandToolbar, buildRichHistoryBar, paintRichHistoryBars, closeRichToolbarMenus,
+    installEditorFindBar, openCurrentEditorFindBar, richEditorFindBarOpen,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -720,6 +722,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     textOf(ins))
   const clearBtnEl = tools.querySelector('[data-rich-action="clear"]')
   const iconButtons = tools.querySelectorAll('.wd-rich-icon')
+  const searchBtnEl = tools.querySelector('[data-rich-action="find"]')
+  const moreBtnEl = iconButtons[iconButtons.length - 1]
   check('编辑工具组仅保留查找 / 清除格式 / 更多，不再含保存与撤销重做',
     textOf(tools) === ''
       && iconButtons.length === 3
@@ -729,6 +733,11 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && !!clearBtnEl && (clearBtnEl.getAttribute('aria-label') || '').includes('清除格式')
       && !!clearBtnEl.querySelector('.wd-ic'),
     textOf(tools))
+  check('编辑工具组查找 / 更多按钮带可访问的切换状态属性',
+    !!searchBtnEl && searchBtnEl.getAttribute('aria-pressed') === 'false'
+      && !!moreBtnEl && moreBtnEl.getAttribute('aria-haspopup') === 'menu' && moreBtnEl.getAttribute('aria-expanded') === 'false'
+      && ins.querySelectorAll('.wd-rich-primary')[1].getAttribute('aria-haspopup') === 'listbox'
+      && ins.querySelectorAll('.wd-rich-primary')[1].getAttribute('aria-expanded') === 'false')
 
   fire(insertBtnEl, 'click', { target: insertBtnEl })
   await sleep(5)
@@ -765,6 +774,29 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   menu = doc.body.querySelector('.wd-rich-tool-menu')
   check('更多菜单暴露已有的链接能力', !!menu && textOf(menu).includes('链接'), menu && textOf(menu))
   client.closeRichToolbarMenus()
+
+  const findWrap = new El('div')
+  const findMount = new El('div')
+  findWrap.appendChild(findMount)
+  const findHandle = { view: { dom: findMount }, focused: false, focus() { this.focused = true } }
+  const findEvents = []
+  const findApi = client.installEditorFindBar(findWrap, findMount, () => findHandle, open => findEvents.push(open))
+  const findBarEl = findWrap.querySelector('.wd-findbar')
+  check('查找条默认收起', !!findBarEl && findBarEl.style.display === 'none' && !client.richEditorFindBarOpen(findHandle))
+  client.openCurrentEditorFindBar(findHandle, true)
+  await sleep(5)
+  check('点击查找按钮打开查找条', findBarEl.style.display === '' && client.richEditorFindBarOpen(findHandle))
+  findHandle.focused = false
+  client.openCurrentEditorFindBar(findHandle, true)
+  await sleep(5)
+  check('再次点击查找按钮关闭查找条并恢复编辑器焦点',
+    findBarEl.style.display === 'none' && !client.richEditorFindBarOpen(findHandle) && findHandle.focused && findEvents.join(',') === 'true,false',
+    { display: findBarEl.style.display, focused: findHandle.focused, events: findEvents })
+  findApi.open()
+  await sleep(5)
+  check('重新打开查找条可用（快捷键路径保持不变）', findBarEl.style.display === '' && client.richEditorFindBarOpen(findHandle))
+  findApi.close()
+  findWrap.remove()
 
   const richCss = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
   const toolsSrc = fs.readFileSync(path.join(dir, '19ub-rich-tools.js'), 'utf8')
@@ -812,6 +844,14 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /insertBtn\.setAttribute\('data-rich-context', inTable \? 'table' : 'insert'\)/.test(toolsSrc)
       && /heading: '当前表格'/.test(toolsSrc)
       && /richTableOpItems\(target\)/.test(toolsSrc))
+  check('查找按钮支持再次点击切换关闭，并同步按钮激活态；更多 / 引用菜单同样带展开状态',
+    /openCurrentEditorFindBar\(cur\.handle, true\)/.test(toolsSrc)
+      && /const toggle = \(\) => \{[\s\S]*?if \(st\.open\)[\s\S]*?close\(\)/.test(toolsSrc)
+      && /richEditorFindBarOpen\(cur\.handle\)/.test(toolsSrc)
+      && /searchBtn\.setAttribute\('aria-pressed'/.test(toolsSrc)
+      && /moreBtn\.setAttribute\('aria-haspopup', 'menu'\)/.test(toolsSrc)
+      && /refBtn\.setAttribute\('aria-haspopup', 'listbox'\)/.test(toolsSrc)
+      && /anchorEl\.setAttribute\('aria-expanded', 'true'\)/.test(fs.readFileSync(path.join(dir, '19ua-rich-pops.js'), 'utf8')))
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)
