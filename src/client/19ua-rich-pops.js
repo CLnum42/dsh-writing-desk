@@ -493,6 +493,8 @@ function openRichReferencePicker(anchorEl, handle, chapter, edit = null) {
   const refs = Array.isArray(S.data.refs) ? S.data.refs : []
   const flat = flatten(S.data.outline || [])
   const nums = numberingOf(S.data.outline || [])
+  const styleKey = S.data.project && S.data.project.citationStyle === 'apa' ? 'apa' : 'gb7714'
+  const isApa = styleKey === 'apa'
   const pop = h('div', { class: 'wd-rich-cite-pop wd-rich-ref-pop', role: 'listbox', 'aria-label': editing ? '编辑引用' : '插入引用' })
   let closed = false
   const close = () => {
@@ -541,26 +543,61 @@ function openRichReferencePicker(anchorEl, handle, chapter, edit = null) {
   const insertBtn = h('button', { type: 'button', class: 'wd-btn wd-btn-sm wd-btn-primary', disabled: 'disabled' }, editing ? '保存引用' : '插入引用')
 
   let sel = null
+
+  // 引用文字与定位（参考 Zotero Word 插件）：页码范围 + 前后文字；作者—年份制下前后文字都写在括号内
+  const prefixIn = h('input', { type: 'text', class: 'wd-rich-cite-textin', placeholder: isApa ? '例如：参见 ' : '例如：参见 ', maxlength: '120', value: editing ? String(edit.prefix || '') : '', 'aria-label': isApa ? '括号内前缀文字（可选）' : '引用前文字（可选）' })
+  const suffixIn = h('input', { type: 'text', class: 'wd-rich-cite-textin', placeholder: isApa ? '例如：转引' : '例如：等', maxlength: '120', value: editing ? String(edit.suffix || '') : '', 'aria-label': isApa ? '括号内后缀文字（可选）' : '引用后文字（可选）' })
+  const locatorIn = h('input', { type: 'text', class: 'wd-rich-cite-textin', placeholder: '例如：12-15 / 第 12–15 页', maxlength: '120', value: editing ? String(edit.locator || '') : '', 'aria-label': '页码范围或定位（可选）' })
+  const previewEl = h('div', { class: 'wd-rich-cite-preview', 'aria-live': 'polite' })
+  const previewBox = h('div', { class: 'wd-rich-cite-preview-wrap' },
+    h('div', { class: 'wd-rich-cite-preview-label' }, `引用预览 · ${isApa ? 'APA 7' : 'GB/T 7714'}`),
+    previewEl,
+    h('div', { class: 'wd-rich-cite-hint' }, isApa
+      ? '作者—年份制：前缀、页码与后缀都显示在圆括号内，例如 (Smith, 2020, pp. 12–15)。'
+      : '顺序编码制：页码紧跟在方括号后，例如 [1]12-15。'),
+  )
+
+  function refreshPreview() {
+    const keys = sel ? sel.keys : (editing ? splitCiteKeys(edit.key) : [])
+    // 前缀保留末尾空格（如「参见 」），后缀保留开头标点/空格；仅去掉无意义的外侧空白
+    const prefix = String(prefixIn.value || '').replace(/^\s+/, '')
+    const suffix = String(suffixIn.value || '').replace(/\s+$/, '')
+    const locator = String(locatorIn.value || '').trim()
+    if (!keys.length) { previewEl.textContent = '选择文献后显示引用预览'; previewEl.classList.add('is-empty'); return }
+    previewEl.classList.remove('is-empty')
+    try {
+      if (typeof formatCitationPreview !== 'function') { previewEl.textContent = keys.join('; '); return }
+      const opts = typeof richCitationOptions === 'function' ? richCitationOptions() : { styleKey, refs, numbers: new Map() }
+      const numbers = new Map(opts.numbers || [])
+      let max = 0
+      for (const v of numbers.values()) max = Math.max(max, Number(v) || 0)
+      for (const k of keys) if (k && !numbers.has(k)) numbers.set(k, ++max)
+      previewEl.textContent = formatCitationPreview(keys.join('; '), { ...opts, styleKey, numbers, prefix, suffix, locator })
+    } catch { previewEl.textContent = keys.join('; ') }
+  }
+
   const syncFoot = () => {
     const n = sel ? sel.keys.length : 0
     footCount.textContent = n ? `已选 ${n} 篇` : '勾选文献（可多选）'
     if (n) insertBtn.removeAttribute('disabled'); else insertBtn.setAttribute('disabled', 'disabled')
+    refreshPreview()
   }
+  for (const inp of [prefixIn, suffixIn, locatorIn]) inp.addEventListener('input', refreshPreview)
 
-  // 引用前后文字（可选）：例如 前缀「参见 」、后缀「, p. 12」
-  const prefixIn = h('input', { type: 'text', class: 'wd-rich-cite-textin', placeholder: '例如：参见 ', maxlength: '120', value: editing ? String(edit.prefix || '') : '' })
-  const suffixIn = h('input', { type: 'text', class: 'wd-rich-cite-textin', placeholder: '例如：, p. 12', maxlength: '120', value: editing ? String(edit.suffix || '') : '' })
   const extras = h('div', { class: 'wd-rich-cite-extra' },
-    h('label', null, h('span', null, '引用前文字'), prefixIn),
-    h('label', null, h('span', null, '引用后文字'), suffixIn),
+    h('label', null, h('span', null, isApa ? '括号内前缀' : '引用前文字'), prefixIn),
+    h('label', null, h('span', null, isApa ? '括号内后缀' : '引用后文字'), suffixIn),
+    h('label', { class: 'wd-rich-cite-locator-field' }, h('span', null, '页码范围 / 定位'), locatorIn),
   )
 
   const confirm = () => {
     const keys = sel ? sel.keys : []
     if (!keys.length) { toast('至少选择一篇文献', 'warn'); return }
-    const prefix = String(prefixIn.value || '').trim()
-    const suffix = String(suffixIn.value || '').trim()
-    const attrs = { key: keys.join('; '), prefix, suffix }
+    // 与预览一致：保留前缀末尾空格 / 后缀开头文字，避免「参见王宁」粘连
+    const prefix = String(prefixIn.value || '').replace(/^\s+/, '')
+    const suffix = String(suffixIn.value || '').replace(/\s+$/, '')
+    const locator = String(locatorIn.value || '').trim()
+    const attrs = { key: keys.join('; '), prefix, suffix, locator }
     if (editing) {
       if (!updateRichEditorMarker(handle, edit.pos, 'citation', attrs)) { toast('更新引用失败', 'err'); return }
     } else {
@@ -586,6 +623,7 @@ function openRichReferencePicker(anchorEl, handle, chapter, edit = null) {
       onChange: syncFoot, onEnter: confirm, onEscape: close,
     })
   }
+  body.appendChild(previewBox)
   body.appendChild(extras)
 
   // 文内引用（编辑外部文献引用时不显示，避免误改类型）

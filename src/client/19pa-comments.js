@@ -244,15 +244,106 @@
 
     /* —— 定位 / 删除 / 插回 / 导出开关 —— */
 
+    /** 在富文本编辑器里找到注释标记：把光标放到标记后并滚动到视口中间。 */
+    function focusCommentMarkerInRichEditor(chapterId, comment) {
+      if (!comment || !(Number(comment.marker) > 0)) return false
+      if (typeof richChapterEditors === 'undefined' || !richChapterEditors || typeof richChapterEditors.get !== 'function') return false
+      const entry = richChapterEditors.get(chapterId)
+      if (!entry || !entry.handle || !entry.handle.view) return false
+      const viewDom = entry.handle.view.dom
+      if (viewDom && viewDom.isConnected === false) return false
+      if (entry.host && entry.host.isConnected === false) return false
+      const marker = Number(comment.marker)
+      const ok = typeof focusRichEditorMarker === 'function' && focusRichEditorMarker(entry.handle, 'comment_ref', { marker })
+      if (!ok) return false
+      try {
+        const root = entry.handle.view.dom
+        const dom = root && typeof root.querySelector === 'function' ? root.querySelector(`[data-comment-marker="${marker}"]`) : null
+        if (dom) {
+          if (typeof dom.scrollIntoView === 'function') { try { dom.scrollIntoView({ block: 'center', inline: 'nearest' }) } catch { /* ignore */ } }
+          if (dom.classList) dom.classList.add('is-located')
+          if (dom._wdLocTimer) clearTimeout(dom._wdLocTimer)
+          dom._wdLocTimer = setTimeout(() => { try { if (dom.classList) dom.classList.remove('is-located') } catch { /* ignore */ } }, 1800)
+        }
+      } catch { /* ignore */ }
+      return true
+    }
+
+    /** 全文视图的纯文本 textarea 不滚动自身，按光标行高把外层 .wd-body-scroll 滚到对应位置。 */
+    function scrollBodyTextareaCaret(ta, pos) {
+      if (S.ui.mode !== 'body' || !rootEl || typeof caretCoords !== 'function') return
+      const scroller = rootEl.querySelector('.wd-body-scroll')
+      if (!scroller) return
+      try {
+        const c = caretCoords(ta, pos)
+        const scRect = scroller.getBoundingClientRect()
+        const taRect = ta.getBoundingClientRect()
+        const y = (taRect.top - scRect.top) + scroller.scrollTop + c.top
+        const viewTop = scroller.scrollTop
+        const viewH = scroller.clientHeight || 600
+        if (y < viewTop + 40 || y > viewTop + viewH - 80) scroller.scrollTop = Math.max(0, y - Math.round(viewH / 3))
+      } catch { /* ignore */ }
+    }
+
+    /**
+     * 把左侧编辑区滚动到某条注释的正文标记处。
+     * 富文本编辑器刚重绘 / 全文视图懒挂载时编辑器可能还没就绪，短暂轮询等待挂载。
+     */
+    function revealCommentInEditor(chapterId, commentId) {
+      let tries = 0
+      let done = false
+      const attempt = () => {
+        if (done) return true
+        const hit = findChapter(S.data.outline || [], chapterId)
+        if (!hit) { done = true; return true }
+        const comment = commentsOf(hit.node).find(c => c.id === commentId)
+        if (!comment) { done = true; return true }
+        if (focusCommentMarkerInRichEditor(chapterId, comment)) { done = true; return true }
+        const ta = draftTextareaOf(chapterId)
+        if (ta) {
+          const info = chapterCommentInfo(hit.node)
+          const it = info.items.find(x => x.comment.id === commentId)
+          if (it) {
+            focusPaperAt(hit.node, it.start)
+            scrollBodyTextareaCaret(ta, it.start)
+            done = true
+            return true
+          }
+          if (!(Number(comment.marker) > 0)) { done = true; return true }
+        }
+        return false
+      }
+      if (attempt()) return
+      const timer = setInterval(() => {
+        tries++
+        if (attempt() || tries >= 60) {
+          done = true
+          clearInterval(timer)
+        }
+      }, 40)
+    }
+
+    /** 点击右侧注释卡片时轻量滚动左侧编辑区（不重绘右栏，不打断点击打开注释编辑）。 */
+    function scrollCommentToEditor(chapter, comment) {
+      if (!chapter || !comment || !(Number(comment.marker) > 0)) return
+      if (S.ui.mode === 'body') {
+        if (!bodyMounted.has(chapter.id)) { bodyMounted.add(chapter.id); bodyRemountSection(chapter.id) }
+        bodyActivate(chapter.id)
+        const sec = rootEl && rootEl.querySelector(`.wd-body-sec[data-chapter-id="${chapter.id}"]`)
+        if (sec && typeof sec.scrollIntoView === 'function') { try { sec.scrollIntoView({ block: 'center' }) } catch { /* ignore */ } }
+        revealCommentInEditor(chapter.id, comment.id)
+      } else if (S.ui.selectedChapterId === chapter.id) {
+        revealCommentInEditor(chapter.id, comment.id)
+      }
+    }
+
     function locateComment(chapterId, commentId) {
       const hit = findChapter(S.data.outline || [], chapterId)
       if (!hit) return
       const chapter = hit.node
       const info = chapterCommentInfo(chapter)
-      const item = info.items.find(x => x.comment.id === commentId)
       if (!info.list.some(c => c.id === commentId)) return
       S.transient.activeCommentId = commentId
-      const targetPos = item ? item.start : String(chapter.draft || '').length
       if (S.ui.mode === 'body') {
         const paneOpen = S.ui.bodyPane !== false && S.ui.rightOpen && !S.ui.focusMode
         const tabOk = S.ui.bodyRightTab === 'comments'
@@ -267,17 +358,14 @@
         if (!paneOpen || !tabOk || !rootEl || !rootEl.querySelector('[data-region="body-checks"]')) {
           render()
           bodyJumpTo(chapterId)
-          setTimeout(() => { const h2 = findChapter(S.data.outline || [], chapterId); if (h2) focusPaperAt(h2.node, targetPos) }, 30)
+          revealCommentInEditor(chapterId, commentId)
         } else {
           if (!bodyMounted.has(chapterId)) { bodyMounted.add(chapterId); bodyRemountSection(chapterId) }
           bodyActivate(chapterId)
           const sec = rootEl.querySelector(`.wd-body-sec[data-chapter-id="${chapterId}"]`)
           if (sec && typeof sec.scrollIntoView === 'function') { try { sec.scrollIntoView({ block: 'start' }) } catch { /* ignore */ } }
           refreshRegion('body-checks')
-          setTimeout(() => {
-            const ta = draftTextareaOf(chapterId)
-            if (ta) focusPaperAt(chapter, targetPos)
-          }, 20)
+          revealCommentInEditor(chapterId, commentId)
         }
       } else {
         const sameChapter = S.ui.selectedChapterId === chapterId
@@ -289,11 +377,8 @@
         saveUiPrefs()
         if (sameChapter && rootEl && rootEl.querySelector('[data-region="materials"]')) refreshRegion('materials')
         else render()
-        setTimeout(() => {
-          const h2 = findChapter(S.data.outline || [], chapterId)
-          if (h2 && draftTextareaOf(chapterId)) focusPaperAt(h2.node, targetPos)
-          setActiveCommentCard(commentId)
-        }, 30)
+        revealCommentInEditor(chapterId, commentId)
+        setTimeout(() => setActiveCommentCard(commentId), 30)
       }
     }
 
@@ -458,6 +543,10 @@
       const quote = commentContextQuote(chapter, comment, item)
       const badge = orphan ? '?' : String(comment.marker || '?')
       const bodyText = commentDisplayText(chapter, comment) || '（空注释，点击编辑）'
+      const openEditor = anchorEl => {
+        setActiveCommentCard(comment.id)
+        if (typeof openRichCommentPopover === 'function') openRichCommentPopover(anchorEl, null, chapter, comment)
+      }
       const bodyBox = h('div', {
         class: 'wd-comment-text wd-comment-rendered' + (commentDisplayText(chapter, comment) ? '' : ' is-empty'),
         'data-comment-render': comment.id,
@@ -465,19 +554,25 @@
         'data-focus-key': 'comment:' + comment.id,
         tabindex: '0',
         role: 'button',
-        title: '点击编辑注释（可插入结构化文献引用）',
-        'aria-label': `注释 ${badge} 的内容，点击编辑`,
+        title: orphan ? '双击编辑注释（可插入结构化文献引用）' : '点击定位到正文标记；双击编辑注释',
+        'aria-label': orphan ? `注释 ${badge} 的内容，双击编辑` : `注释 ${badge} 的内容，点击定位到正文标记`,
       }, bodyText)
       bodyBox.addEventListener('click', e => {
         e.stopPropagation()
         setActiveCommentCard(comment.id)
-        if (typeof openRichCommentPopover === 'function') openRichCommentPopover(e.currentTarget, null, chapter, comment)
+        if (!orphan) scrollCommentToEditor(chapter, comment)
+      })
+      bodyBox.addEventListener('dblclick', e => {
+        e.preventDefault()
+        e.stopPropagation()
+        openEditor(bodyBox)
       })
       bodyBox.addEventListener('keydown', e => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault()
           setActiveCommentCard(comment.id)
-          if (typeof openRichCommentPopover === 'function') openRichCommentPopover(bodyBox, null, chapter, comment)
+          if (orphan) openEditor(bodyBox)
+          else scrollCommentToEditor(chapter, comment)
         }
       })
 
@@ -491,6 +586,12 @@
         class: 'wd-comment-card' + (active ? ' on' : '') + (orphan ? ' orphan' : '') + (comment.exportable === false ? ' memo' : ''),
         dataset: { commentId: comment.id, chapterId: chapter.id },
         onMousedown: () => setActiveCommentCard(comment.id),
+        onClick: e => {
+          if (orphan) return
+          const t = e && e.target
+          if (t && typeof t.closest === 'function' && t.closest('button, input, label')) return
+          scrollCommentToEditor(chapter, comment)
+        },
       },
         h('div', { class: 'wd-comment-top' },
           h('button', {
@@ -508,6 +609,10 @@
           orphan
             ? h('button', { class: 'wd-linkbtn', type: 'button', title: '在当前光标处（或本章末尾）重新插入注释标记', onClick: e => { e.stopPropagation(); reinsertCommentMarker(chapter, comment.id) } }, '插回正文')
             : h('button', { class: 'wd-linkbtn', type: 'button', title: `定位到正文标记 [^${comment.marker}]`, onClick: e => { e.stopPropagation(); locateComment(chapter.id, comment.id) } }, '定位'),
+          h('button', {
+            class: 'wd-linkbtn wd-comment-editbtn', type: 'button', title: '编辑注释内容（可插入结构化文献引用）', 'aria-label': `编辑注释 [${badge}]`,
+            onClick: e => { e.stopPropagation(); openEditor(e.currentTarget) },
+          }, '编辑'),
           h('button', {
             class: 'wd-iconbtn wd-danger', type: 'button', title: '删除注释（同时移除正文标记）', 'aria-label': '删除注释',
             onClick: e => { e.stopPropagation(); deleteComment(chapter.id, comment.id) },

@@ -295,6 +295,7 @@
       const issues = clientIssues()
       return [
         renderOutlineHead('write'),
+        renderOutlineDocTitleBlock(),
         renderOutlineProgress(),
         h('div', { class: 'wd-tree wd-scroll', 'data-scroll-key': 'outline-tree' }, buildOutlineTreeRegion('write')),
         h('div', { class: 'wd-outline-foot' },

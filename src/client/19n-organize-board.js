@@ -753,6 +753,7 @@
       }
       return h('aside', { class: 'wd-org-outline', 'aria-label': '章节大纲' },
         renderOutlineHead('organize'),
+        typeof renderOutlineDocTitleBlock === 'function' ? renderOutlineDocTitleBlock() : null,
         renderOutlineProgress(),
         treeHost,
         cols.length ? h('div', { class: 'wd-outline-foot' },

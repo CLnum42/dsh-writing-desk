@@ -94,10 +94,11 @@ export function createVersionHandlers(shared) {
       const flat = flattenOutline(chapters)
       // 只选了一个章节（即使它带子章节）时，标题与文件名都用这个章节的名字
       const single = scope && scope.length === 1 ? scope[0] : null
-      // 整书题名：主标题 + 可选副标题（副标题为空时就是主标题）
-      const docTitle = project.subtitle ? `${project.name}：${project.subtitle}` : project.name
+      // 整书题名：优先使用章节大纲顶部独立编辑的文稿题目（旧项目回退项目名称），再拼可选副标题
+      const manuscriptTitle = project.docTitle || project.name
+      const docTitle = project.subtitle ? `${manuscriptTitle}：${project.subtitle}` : manuscriptTitle
       const title = single ? single.title : docTitle
-      const baseName = safeFilePart(single ? `${project.name}-${single.title}` : scope ? `${project.name}-节选` : docTitle)
+      const baseName = safeFilePart(single ? `${manuscriptTitle}-${single.title}` : scope ? `${manuscriptTitle}-节选` : docTitle)
       // 图片图题引用的资料：导出时内嵌进 Markdown（data URI）或 Word（word/media）。
       const images = new Map()
       try {

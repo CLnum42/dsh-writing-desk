@@ -9,6 +9,69 @@
  */
 
     /**
+     * 章节标题编辑框：章节页放在编辑框内顶部（随正文滚动），全文页放在每一节的滚动纸面里；
+     * 输入直接写回大纲节点 node.title，并同步左栏大纲 / 全文导航 / 同一节点的其它标题框。
+     */
+    function makeChapterTitleInput(chapter, opts = {}) {
+      if (!chapter) return null
+      const input = h('input', {
+        class: 'wd-chapter-title-editor' + (opts.variant === 'body' ? ' wd-body-title-input' : ''),
+        type: 'text',
+        value: chapter.title || '',
+        placeholder: '章节标题',
+        'aria-label': '章节标题',
+        'data-chapter-id': chapter.id,
+        'data-focus-key': opts.focusKey || 'chapter-title',
+        spellcheck: 'false',
+      })
+      const syncDom = () => {
+        const value = String(chapter.title || '')
+        const label = value || '未命名章节'
+        if (typeof rootEl === 'undefined' || !rootEl) return
+        const cid = String(chapter.id || '').replace(/"/g, '\\"')
+        for (const el of Array.from(rootEl.querySelectorAll(`.wd-chapter-title-editor[data-chapter-id="${cid}"]`))) {
+          if (el !== input && el.value !== value) el.value = value
+        }
+        for (const el of Array.from(rootEl.querySelectorAll(`.wd-node-row[data-chapter-id="${cid}"] .wd-node-title`))) {
+          el.textContent = label
+        }
+        for (const el of Array.from(rootEl.querySelectorAll(`.wd-body-nav-row[data-chapter-id="${cid}"] .wd-body-nav-t`))) {
+          el.textContent = label
+        }
+        const pathEl = rootEl.querySelector('.wd-chapter-path')
+        if (pathEl) {
+          const hit = flatten(S.data.outline || []).find(x => x.node.id === chapter.id)
+          if (hit) pathEl.textContent = hit.path.join(' / ')
+        }
+        const parent = input.parentElement
+        const numEl = parent && parent.querySelector ? parent.querySelector('.wd-body-num') : null
+        if (numEl && typeof bodyTitleHasOwnNumber === 'function') {
+          numEl.style.display = bodyTitleHasOwnNumber(value) ? 'none' : ''
+        }
+      }
+      input.addEventListener('input', () => {
+        chapter.title = input.value
+        syncDom()
+        if (typeof scheduleSave === 'function') scheduleSave()
+        if (typeof scheduleHeavyMeta === 'function') scheduleHeavyMeta()
+        if (typeof opts.onInput === 'function') opts.onInput(input.value)
+      })
+      input.addEventListener('blur', () => {
+        if (!String(chapter.title || '').trim()) {
+          chapter.title = '未命名章节'
+          input.value = chapter.title
+          syncDom()
+          if (typeof scheduleSave === 'function') scheduleSave()
+        }
+      })
+      input.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); input.blur() }
+      })
+      if (typeof opts.onFocus === 'function') input.addEventListener('focus', () => opts.onFocus())
+      return input
+    }
+
+    /**
      * 块级切分：返回按位置排序的块 [{ kind, start, end, text }]，每块是原文的精确切片。
      * 不变量：块之间只有空白（空行）；把块放回原来的位置一定逐字还原原文。
      */
@@ -210,6 +273,7 @@
         return h('div', { class: 'wd-pf-write' }, h('div', { class: 'wd-draft-wrap wd-draft-wrap-rich' }, host))
       }
       const mirror = h('div', { class: 'wd-paper-mirror', 'aria-hidden': 'true' })
+      const titleInput = makeChapterTitleInput(chapter, { variant: 'chapter' })
       const ta = h('textarea', {
         class: 'wd-draft', spellcheck: 'false',
         placeholder: '在这里写这一章的正文（Markdown）…输入 [[ 可插入文献引用',
@@ -222,6 +286,12 @@
       ta.value = String(chapter.draft || '')
       buildPaperMirror(mirror, ta.value)
 
+      // 回退文本面：标题与正文共用外层滚动，随内容一起滚动
+      const grow = () => {
+        if (!ta.style) return
+        ta.style.height = 'auto'
+        ta.style.height = Math.max(240, (ta.scrollHeight || 0) + 2) + 'px'
+      }
       const track = () => {
         const s = ta.selectionStart
         const e = ta.selectionEnd
@@ -240,6 +310,7 @@
         // 写作态不重绘中栏，所以「这一节还是空的」那排提示要自己跟上：一旦开始写就收起，清空再回来
         const emptyHints = rootEl ? rootEl.querySelector('.wd-empty-hints') : null
         if (emptyHints) emptyHints.style.display = ta.value.trim() ? 'none' : ''
+        grow()
       })
       const onSel = () => { track(); updateCitePicker(ta) }
       ta.addEventListener('select', onSel)
@@ -251,6 +322,7 @@
       ta.addEventListener('keydown', e => { if (citePickerKey(e, ta)) return })
       ta.addEventListener('scroll', () => syncMirrorScroll(ta))
       ta.addEventListener('blur', () => { blurCitePicker() })
+      setTimeout(grow, 0)
 
-      return h('div', { class: 'wd-pf-write' }, h('div', { class: 'wd-draft-wrap' }, mirror, ta))
+      return h('div', { class: 'wd-pf-write wd-pf-fallback' }, titleInput, h('div', { class: 'wd-draft-wrap' }, mirror, ta))
     }

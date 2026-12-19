@@ -81,6 +81,7 @@ export function createMetaHandlers(shared) {
         projects: projects.map(p => ({
           id: p.id,
           name: p.name,
+          docTitle: p.docTitle != null ? p.docTitle : p.name,
           createdAt: p.createdAt,
           updatedAt: p.updatedAt,
           citationStyle: p.citationStyle || 'gb7714',
@@ -127,6 +128,8 @@ export function createMetaHandlers(shared) {
       const project = {
         id: genId('p'),
         name: projectName,
+        // 文稿题目：创建时默认与项目名称一致，之后在章节大纲顶部独立编辑，不反向改项目名称
+        docTitle: str(body.docTitle).trim() || projectName,
         subtitle: str(body.subtitle).trim(),
         createdAt: now,
         updatedAt: now,
@@ -164,6 +167,7 @@ export function createMetaHandlers(shared) {
       return store.withProject(id, async () => {
         const project = mustProject(id)
         if (typeof body.name === 'string' && body.name.trim()) project.name = body.name.trim()
+        if (typeof body.docTitle === 'string') project.docTitle = body.docTitle.trim()
         if (typeof body.subtitle === 'string') project.subtitle = body.subtitle.trim()
         if (body.citationStyle === 'apa' || body.citationStyle === 'gb7714') project.citationStyle = body.citationStyle
         if (body.includeSubcollections !== undefined) {

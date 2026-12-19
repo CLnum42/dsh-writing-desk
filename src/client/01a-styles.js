@@ -263,18 +263,23 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
 .wd-editor-empty { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--wd-text3); font-size: 13px; padding: 30px; text-align: center; }
 .wd-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 10px 14px 0; gap: 8px; }
 .wd-chapter-head { flex: none; display: flex; align-items: center; gap: 8px; width: 100%; max-width: var(--wd-paper-max); margin: 0 auto; }
+.wd-chapter-head-actions { justify-content: flex-end; }
+/* 章节标题在编辑框内部顶部（与正文一起滚动）；章节页 / 全文页共用同一款编辑框 */
+.wd-chapter-title-editor { flex: none; width: 100%; box-sizing: border-box; margin: 0; padding: 14px 2px 10px; border: 0; border-bottom: 1px solid var(--wd-border-soft); border-radius: 0; background: transparent; color: var(--wd-text); font-family: var(--wd-font-body); font-size: 22px; font-weight: 700; line-height: 1.4; letter-spacing: .2px; outline: none; }
+.wd-chapter-title-editor:hover { background: var(--wd-hover); }
+.wd-chapter-title-editor:focus { border-bottom-color: var(--wd-accent); background: var(--wd-bg); box-shadow: inset 0 -2px 0 var(--wd-accent-soft); }
+.wd-chapter-title-editor::placeholder { color: var(--wd-text3); }
 .wd-editor > .wd-chapter-path, .wd-editor > .wd-empty-hints { width: 100%; max-width: var(--wd-paper-max); margin-left: auto; margin-right: auto; }
-/* 文稿题名：编辑区最上方常驻的论文 / 专著题目（主标题 + 可选副标题） */
-.wd-doctitle { flex: none; position: relative; display: flex; flex-direction: column; gap: 1px; padding: 10px 14px 7px; border-bottom: 1px solid var(--wd-border-soft); width: 100%; max-width: calc(var(--wd-paper-max) + 28px); margin: 0 auto; box-sizing: border-box; }
-.wd-doc-title { width: 100%; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--wd-text); font-family: inherit; font-size: 19px; font-weight: 700; line-height: 1.4; letter-spacing: .2px; padding: 3px 6px; outline: none; }
-.wd-doc-subtitle { width: 100%; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--wd-text2); font-family: inherit; font-size: 13px; line-height: 1.5; padding: 2px 6px; outline: none; }
-.wd-doc-title:hover, .wd-doc-subtitle:hover { background: var(--wd-hover); }
-.wd-doc-title:focus, .wd-doc-subtitle:focus { border-color: var(--wd-accent); background: var(--wd-bg); }
-.wd-doc-title::placeholder { color: var(--wd-text3); }
-/* 副标题placeholder 平时不显示，悬停 / 聚焦才提示，保持稿纸题名区干净 */
-.wd-doc-subtitle::placeholder { color: transparent; }
-.wd-doc-subtitle:hover::placeholder, .wd-doc-subtitle:focus::placeholder { color: var(--wd-text3); }
-.wd-doc-savedtip { position: absolute; right: 16px; top: 16px; font-size: 11px; color: var(--wd-text3); pointer-events: none; }
+/* 章节大纲题目框：位于左栏顶部，默认项目名称，独立于 project.name */
+.wd-outline-doc { flex: none; display: flex; flex-direction: column; gap: 2px; padding: 0 10px 9px; border-bottom: 1px solid var(--wd-border-soft); }
+.wd-outline-doc-h { display: flex; align-items: center; justify-content: space-between; min-height: 16px; padding: 0 2px; }
+.wd-outline-doc-lbl { font-size: 10.5px; font-weight: 600; letter-spacing: .4px; color: var(--wd-text3); }
+.wd-outline-doc-title { width: 100%; box-sizing: border-box; height: 28px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--wd-text); font-family: inherit; font-size: 12.5px; font-weight: 600; line-height: 1.4; padding: 3px 6px; outline: none; }
+.wd-outline-doc-subtitle { width: 100%; box-sizing: border-box; height: 22px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--wd-text2); font-family: inherit; font-size: 11.5px; line-height: 1.45; padding: 2px 6px; outline: none; }
+.wd-outline-doc-title:hover, .wd-outline-doc-subtitle:hover { background: var(--wd-hover); }
+.wd-outline-doc-title:focus, .wd-outline-doc-subtitle:focus { border-color: var(--wd-accent); background: var(--wd-bg); box-shadow: 0 0 0 2px var(--wd-accent-soft); }
+.wd-outline-doc-title::placeholder, .wd-outline-doc-subtitle::placeholder { color: var(--wd-text3); }
+.wd-outline-doc-savedtip { font-size: 10.5px; color: var(--wd-text3); pointer-events: none; }
 /* 写作设定 / AI 辅助折叠区（默认收起） */
 .wd-helper { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 10px; border: 1px solid var(--wd-border-soft); border-radius: 10px; background: var(--wd-bg1); }
 .wd-helper-group { display: flex; flex-direction: column; gap: 6px; }

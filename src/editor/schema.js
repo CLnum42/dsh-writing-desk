@@ -147,15 +147,17 @@ export const richSchema = new Schema({
       group: 'inline',
       atom: true,
       selectable: true,
-      attrs: { key: { default: '' }, prefix: { default: '' }, suffix: { default: '' } },
-      parseDOM: [{ tag: 'span[data-cite-key]', getAttrs(dom) { return { key: dom.getAttribute('data-cite-key') || '', prefix: dom.getAttribute('data-cite-prefix') || '', suffix: dom.getAttribute('data-cite-suffix') || '' } } }],
+      attrs: { key: { default: '' }, prefix: { default: '' }, suffix: { default: '' }, locator: { default: '' } },
+      parseDOM: [{ tag: 'span[data-cite-key]', getAttrs(dom) { return { key: dom.getAttribute('data-cite-key') || '', prefix: dom.getAttribute('data-cite-prefix') || '', suffix: dom.getAttribute('data-cite-suffix') || '', locator: dom.getAttribute('data-cite-locator') || '' } } }],
       toDOM(node) {
         const key = String(node.attrs.key || '')
         const prefix = String(node.attrs.prefix || '')
         const suffix = String(node.attrs.suffix || '')
+        const locator = String(node.attrs.locator || '')
         const domAttrs = { class: 'wd-rd-cite', 'data-cite-key': key, title: `引用：${key}` }
         if (prefix) domAttrs['data-cite-prefix'] = prefix
         if (suffix) domAttrs['data-cite-suffix'] = suffix
+        if (locator) domAttrs['data-cite-locator'] = locator
         return ['span', domAttrs, `[${key}]`]
       },
     },

@@ -2,7 +2,7 @@
 import { EditorState, TextSelection } from 'prosemirror-state'
 import { history } from 'prosemirror-history'
 import { richSchema } from '../src/editor/schema.js'
-import { insertRichBlock, execRichCommand, richCanUndo, richCanRedo } from '../src/editor/index.js'
+import { insertRichBlock, execRichCommand, richCanUndo, richCanRedo, focusRichMarker, updateRichMarker } from '../src/editor/index.js'
 import { insertPastedBlocks } from '../src/editor/paste.js'
 
 let fails = 0
@@ -58,6 +58,26 @@ const baseDoc = () => richSchema.nodeFromJSON({ type: 'doc', content: [{ type: '
   check('键入后可撤销且不可重做', richCanUndo(view) && !richCanRedo(view) && view.state.doc.textContent === 'abc')
   check('撤销命令撤回键入', execRichCommand(view, 'undo') === true && view.state.doc.textContent === '' && richCanRedo(view))
   check('重做命令恢复键入', execRichCommand(view, 'redo') === true && view.state.doc.textContent === 'abc' && !richCanRedo(view))
+}
+
+// 5) 注释定位：focusRichMarker 找到 comment_ref 并把光标放到标记后；引用 locator 属性可更新
+{
+  const doc = richSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: [
+    { type: 'text', text: '前文' },
+    { type: 'comment_ref', attrs: { marker: 2, cid: 'cm2' } },
+    { type: 'text', text: '后文' },
+    { type: 'citation', attrs: { key: 'A1', prefix: '参见 ', suffix: '', locator: '12-15' } },
+  ] }] })
+  const view = fakeView(EditorState.create({ doc, schema: richSchema }))
+  const ok = focusRichMarker(view, 'comment_ref', { marker: 2 })
+  const cited = []
+  view.state.doc.descendants((n, pos) => { if (n.type.name === 'citation') cited.push({ pos, attrs: n.attrs }) })
+  check('focusRichMarker 找到注释标记并把光标放到标记后面', ok === true && view.state.selection instanceof TextSelection && view.state.selection.from === cited[0].pos - 2, { ok, from: view.state.selection.from, citePos: cited[0] && cited[0].pos })
+  check('citation 节点保留 locator 属性', cited[0] && cited[0].attrs.locator === '12-15', cited[0] && cited[0].attrs)
+  updateRichMarker(view, cited[0].pos, 'citation', { locator: '20' })
+  const after = []
+  view.state.doc.descendants(n => { if (n.type.name === 'citation') after.push(n.attrs.locator) })
+  check('updateRichMarker 可更新页码范围 locator', after[0] === '20', after)
 }
 
 if (fails) { console.error(`\n${fails} / ${total} 项失败`); process.exit(1) }

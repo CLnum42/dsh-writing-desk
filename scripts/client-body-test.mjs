@@ -195,6 +195,9 @@ function makeFetch() {
     const json = data => ({ ok: true, status: 200, json: async () => data, text: async () => JSON.stringify(data) })
     const noteIds = server.notes.map(n => n.id)
     if (method === 'PATCH' && p === '/projects/p1') {
+      if (typeof body.docTitle === 'string') server.project.docTitle = body.docTitle.trim()
+      if (typeof body.subtitle === 'string') server.project.subtitle = body.subtitle.trim()
+      if (typeof body.name === 'string' && body.name.trim()) server.project.name = body.name.trim()
       if (body.noteOrder) server.project.noteOrder = sanitizeOrder(body.noteOrder, noteIds)
       if (body.noteRank && typeof body.noteRank === 'object') server.project.noteRank = sanitizeRank(body.noteRank, noteIds)
       return json({ project: JSON.parse(JSON.stringify(server.project)), stats: {} })
@@ -348,8 +351,15 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
     !!host.querySelector('.wd-body-nav') && !!host.querySelector('.wd-body-center') && !!checksEl(),
     [!!host.querySelector('.wd-body-nav'), !!host.querySelector('.wd-body-center'), !!checksEl()])
   check('中栏挂 data-region="center"，沿用既有分区重绘入口', !!host.querySelector('[data-region="center"].wd-body-center'))
-  check('左栏是大纲只读导航（没有拖拽手柄 / 没有增删按钮）',
-    host.querySelectorAll('.wd-body-nav .wd-grip').length === 0 && host.querySelectorAll('.wd-body-nav input').length === 0)
+  check('左栏是大纲导航（没有拖拽手柄 / 没有增删按钮；顶部有题目框）',
+    host.querySelectorAll('.wd-body-nav .wd-grip').length === 0 && host.querySelectorAll('.wd-body-nav .wd-node-row input').length === 0)
+  const docTitleIn = host.querySelector('.wd-body-nav .wd-outline-doc-title')
+  check('左栏章节大纲顶部有题目框，默认显示项目名称', !!docTitleIn && docTitleIn.value === '正文视图冒烟' && !!host.querySelector('.wd-body-nav .wd-outline-doc-subtitle'), docTitleIn && docTitleIn.value)
+  docTitleIn.value = '独立文稿题目'
+  fire(docTitleIn, 'input', { target: docTitleIn })
+  fire(docTitleIn, 'blur', { target: docTitleIn })
+  await sleep(20)
+  check('改动题目只保存为 docTitle，不同步改项目名称', S.data.project.docTitle === '独立文稿题目' && S.data.project.name === '正文视图冒烟' && docTitleIn.value === '独立文稿题目', { docTitle: S.data.project.docTitle, name: S.data.project.name })
   check('左栏只显示章节标题，不显示字数 / 笔记数', (() => {
     const nav = host.querySelector('.wd-body-nav')
     const row = nav.querySelector('.wd-body-nav-row')
@@ -366,14 +376,21 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
     secs.map(s => s.getAttribute('data-chapter-id')).join(',') === 'c1,c1a,c1b,c1b1,c2',
     secs.map(s => s.getAttribute('data-chapter-id')))
   const heads = host.querySelectorAll('.wd-body-h')
-  check('每节一个标题，标题文本来自大纲', heads.length === 5 && textOf(heads[0]).includes('第一章 绪论') && textOf(heads[3]).includes('子问题'), heads.map(textOf))
+  const headVal = h => { const inp = h.querySelector('input'); return inp ? inp.value : textOf(h) }
+  check('每节一个标题，标题输入框的值来自大纲', heads.length === 5 && headVal(heads[0]).includes('第一章 绪论') && headVal(heads[3]).includes('子问题'), heads.map(headVal))
   check('标题自带编号（第一章 / 第二章）时不再叠加派生编号，其余照常派生（1.1 / 1.2 / 1.2.1）',
     heads.map(x => x.querySelector('.wd-body-num') ? textOf(x.querySelector('.wd-body-num')) : '').join(',') === ',1.1,1.2,1.2.1,',
     heads.map(x => x.querySelector('.wd-body-num') ? textOf(x.querySelector('.wd-body-num')) : ''))
   check('标题层级按深度降级（章 h1 / 节 h2 / 小节 h3）',
     heads.map(x => x.tagName).join(',') === 'H1,H2,H2,H3,H1', heads.map(x => x.tagName))
-  check('标题在正文里不可编辑（标题里没有输入框 / 文本域）',
-    host.querySelectorAll('.wd-body-h input, .wd-body-h textarea').length === 0)
+  check('全文每节标题也是可编辑输入框（与章节编辑框一致）',
+    heads.every(h => !!h.querySelector('input.wd-body-title-input')))
+  const titleIn = heads[1].querySelector('input')
+  titleIn.value = '研究背景（已改）'
+  fire(titleIn, 'input', { target: titleIn })
+  check('全文里改章节标题立即写回大纲并同步左栏', S.data.outline[0].children[0].title === '研究背景（已改）' && textOf(navRow('c1a')).includes('研究背景（已改）'), { title: S.data.outline[0].children[0].title, nav: textOf(navRow('c1a')) })
+  titleIn.value = '研究背景'
+  fire(titleIn, 'input', { target: titleIn })
   check('每节有自己的分区宿主 data-region="body:<id>"（挂在内层，重绘只换内容）',
     secs.every(s => !!s.querySelector('[data-region="body:' + s.getAttribute('data-chapter-id') + '"]')))
 }

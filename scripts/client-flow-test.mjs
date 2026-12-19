@@ -262,6 +262,7 @@ const factorySrc = `
     buildLibraryInner, refreshRegion, notePassesFilter, usageOf, WORKFLOW_SEGS,
     commitHasChanges, chapterHash, commitChangeSummary,
     createCommentAtCurrentPosition, chapterCommentInfo, locateComment, updateReviseBtn, closeSelToolbar,
+    formatCitationPreviewText, previewFullDraft,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -341,11 +342,9 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('四段按流程顺序排列（笔记 / 大纲 / 章节 / 全文）', segs.length === 4 && textOf(segs[0]).includes('笔记') && textOf(segs[1]).includes('大纲') && textOf(segs[2]).includes('章节') && textOf(segs[3]).includes('全文') && textOf(segs[0]).includes('①') && textOf(segs[1]).includes('②') && textOf(segs[2]).includes('③') && textOf(segs[3]).includes('④'), segs.map(textOf))
   check('段与段之间有箭头', host.querySelectorAll('.wd-flowseg-arrow').length === 3)
   check('当前段高亮在 ① 资料库', segs[0].classList.contains('on') && !segs[1].classList.contains('on'))
-  const badges = segs.map(b => { const x = b.querySelector('.wd-flowseg-badge'); return x ? textOf(x) : '' })
-  check('① 徽标 = 未归类 2 条（带单位）', badges[0] === '2 条', badges)
-  check('② 徽标不重复显示未归类计数', badges[1] === '', badges)
-  check('③ 徽标 = 待写 1 节（只数叶子，带单位）', badges[2] === '1 节', badges)
-  check('④ 徽标 = 未提交 2 节（两章已写但还没提交）', badges[3] === '2 节', badges)
+  const badges = segs.map(b => b.querySelector('.wd-flowseg-badge'))
+  check('导航按钮保持简洁：不显示「XX 条 / XX 节」数量徽标', badges.every(b => !b), badges.map(x => x ? textOf(x) : null))
+  check('数量细节保留在悬停提示里（未归类 2 条 / 待写 1 节）', String(segs[0].title).includes('未归类 2 条') && String(segs[2].title).includes('1 节还没写'), segs.map(b => b.title))
   const c = client.segCounts()
   check('计数全部派生：未归类 2 / 已挂 1 / 待写 1 / 未提交 2 / 引用问题 0',
     c.unclassified === 2 && c.linked === 1 && c.todo === 1 && c.uncommitted === 2 && c.issues === 0, c)
@@ -355,11 +354,36 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('父节点有正文时也计入未提交（不能只数叶子）', client.segCounts().uncommitted === 3, client.segCounts())
   client.render()
   await sleep(5)
-  const badgesWithParent = host.querySelectorAll('.wd-flowseg-btn').map(b => { const x = b.querySelector('.wd-flowseg-badge'); return x ? textOf(x) : '' })
-  check('④ 徽标同步计入带正文的父节点', badgesWithParent[3] === '3 节', badgesWithParent)
+  const badgesWithParent = host.querySelectorAll('.wd-flowseg-btn').map(b => b.querySelector('.wd-flowseg-badge'))
+  check('重绘后导航按钮仍不显示数量徽标', badgesWithParent.every(b => !b), badgesWithParent.length)
   S.data.outline[0].draft = ''
   client.render()
   await sleep(5)
+}
+
+/* ── 2a) AI 预览区引用按当前引用样式显示 ── */
+{
+  const oldRefs = S.data.refs
+  const oldStyle = S.data.project.citationStyle
+  S.data.refs = [{ key: 'ITEM1', title: '访谈闵福德', creators: [{ lastName: '王宁', firstName: '' }], date: '2020' }]
+  S.data.project.citationStyle = 'apa'
+  const apa = client.formatCitationPreviewText('依据[[cite:ITEM1]]。', 'c1')
+  check('AI 预览：APA 样式把引用标记显示为（作者, 年份）', apa === '依据(王宁, 2020)。', apa)
+  const apaLoc = client.formatCitationPreviewText('依据[[cite:ITEM1|||12-15]]。', 'c1')
+  check('AI 预览：APA 样式页码范围显示在括号内', apaLoc === '依据(王宁, 2020, pp. 12-15)。', apaLoc)
+  S.data.project.citationStyle = 'gb7714'
+  const gbt = client.formatCitationPreviewText('依据[[cite:ITEM1]]。', 'c1')
+  check('AI 预览：GB/T 样式把引用标记显示为顺序编码', gbt === '依据[1]。', gbt)
+  const streaming = client.formatCitationPreviewText('依据[[cite:IT', 'c1')
+  check('AI 预览：流式输出中未闭合的引用标记先隐藏，不闪出原始语法', streaming === '依据', JSON.stringify(streaming))
+  S.data.refs = [
+    { key: 'ITEM1', title: '访谈闵福德', creators: [{ lastName: '王宁', firstName: '' }], date: '2020' },
+    { key: 'NEW2', title: '另一文献', creators: [{ lastName: '李四', firstName: '' }], date: '2021' },
+  ]
+  const numbered = client.formatCitationPreviewText('[[cite:ITEM1]]', 'c1', '[[cite:NEW2]] 与 [[cite:ITEM1]]')
+  check('AI 预览：按替换后的整章正文顺序计算编号（ITEM1 变成 [2]）', numbered === '[2]', numbered)
+  S.data.refs = oldRefs
+  S.data.project.citationStyle = oldStyle
 }
 
 /* ── 2b) 提交去重：与最新提交一致时按钮禁用；改一点即恢复可用 ── */
@@ -384,7 +408,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('全文页：无修改时按钮禁用，按钮文案直接显示「已提交版本」', !!bodyBtn && bodyBtn.disabled === true && textOf(bodyBtn) === '已提交版本' && bodyBtn.title.includes('无需重复提交'), bodyBtn && { disabled: bodyBtn.disabled, text: textOf(bodyBtn), title: bodyBtn.title })
   const bodyState = host.querySelector('.wd-body-totalbar .wd-commit-state')
   check('全文页：不再额外显示「已与最新提交一致」状态提醒', !!bodyState && bodyState.style.display === 'none', bodyState && { display: bodyState.style.display, text: textOf(bodyState) })
-  check('全文页：无未提交徽标', (() => { const b = host.querySelectorAll('.wd-flowseg-btn')[3].querySelector('.wd-flowseg-badge'); return !b })())
+  check('全文页：导航按钮不显示未提交徽标', !host.querySelectorAll('.wd-flowseg-btn')[3].querySelector('.wd-flowseg-badge'))
 
   S.ui.mode = 'write'
   S.ui.selectedChapterId = 'c3'
@@ -425,6 +449,14 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('点 ③ 章节：切到写作页', S.ui.mode === 'write' && client.currentSeg() === 'draft')
   check('③ 章节页有大纲栏与纸面', !!host.querySelector('.wd-outline') && !!host.querySelector('.wd-draft'))
   {
+    const docTitle = host.querySelector('.wd-outline .wd-outline-doc-title')
+    const chapterTitle = host.querySelector('.wd-paper .wd-chapter-title-editor')
+    check('③ 章节大纲顶部有题目框，默认显示项目名称', !!docTitle && docTitle.value === '四段导航冒烟', docTitle && docTitle.value)
+    check('③ 章节编辑框上边不再放题目与章节标题', !host.querySelector('.wd-chapter-head input') && !host.querySelector('.wd-doctitle') && !!host.querySelector('.wd-chapter-head-actions'))
+    check('③ 章节标题在编辑框内部，位于正文之前（可编辑）', !!chapterTitle && chapterTitle.value.length > 0 && !!host.querySelector('.wd-paper .wd-pf-write .wd-chapter-title-editor'))
+    check('③ 章节标题与正文同在 .wd-pf-write 编辑容器内', !!host.querySelector('.wd-paper .wd-pf-write .wd-chapter-title-editor') && !!host.querySelector('.wd-paper .wd-pf-write .wd-draft-wrap'))
+  }
+  {
     const actions = host.querySelector('.wd-chapter-actions')
     const txt = actions ? textOf(actions) : ''
     check('③ 章节头部改为提交状态 + 「提交版本」，不再有「标记定稿」', !!actions && !!actions.querySelector('.wd-commit-state') && txt.includes('提交版本') && !txt.includes('标记定稿'), txt)
@@ -437,6 +469,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     const bar = host.querySelector('.wd-body-totalbar')
     const txt = bar ? textOf(bar) : ''
     check('④ 全文顶部有提交状态与主按钮「提交版本」', !!bar && !!bar.querySelector('.wd-commit-state') && txt.includes('尚未建立提交基线') && txt.includes('提交版本'), txt)
+    check('④ 全文左栏顶部同样有题目框，各节标题在纸面内可编辑', !!host.querySelector('.wd-body-nav .wd-outline-doc-title') && host.querySelectorAll('.wd-body-h input.wd-body-title-input').length === host.querySelectorAll('.wd-body-h').length)
   }
 
   fire(segBtn(0), 'click', { target: segBtn(0) })
@@ -515,12 +548,41 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('新建后打开注释卡片并聚焦到注释编辑器', !!pop && !!doc.activeElement && (pop === doc.activeElement || pop.contains(doc.activeElement)), doc.activeElement && doc.activeElement.className)
   check('只加注释不改正文也算有改动：提交按钮恢复可用', client.commitHasChanges() === true)
 
+  // 右栏注释卡片：单击只定位；编辑通过独立的「编辑」按钮或双击进入
+  const cardEl = host.querySelector('.wd-materials .wd-comment-card')
+  const closePop = () => { const x = doc.body.querySelector('.wd-comment-pop .wd-comment-pop-x'); if (x) fire(x, 'click', { target: x }) }
+  closePop(); await sleep(30)
+  check('新建注释保存后可关闭编辑卡片', !doc.body.querySelector('.wd-comment-pop'))
+  const bodyEl = cardEl && cardEl.querySelector('.wd-comment-text')
+  check('注释正文标题提示点击定位 / 双击编辑', !!bodyEl && /点击定位/.test(bodyEl.title || '') && /双击编辑/.test(bodyEl.title || '') && /点击定位/.test(bodyEl.getAttribute('aria-label') || ''), bodyEl && bodyEl.title)
+  if (bodyEl) fire(bodyEl, 'click', { target: bodyEl })
+  await sleep(30)
+  check('点击右栏注释正文只定位，不自动打开编辑卡片', !doc.body.querySelector('.wd-comment-pop') && cardEl.classList.contains('on'))
+  const editBtn = cardEl && cardEl.querySelector('.wd-comment-editbtn')
+  check('注释卡片有独立的「编辑」按钮', !!editBtn && textOf(editBtn).includes('编辑'))
+  if (editBtn) fire(editBtn, 'click', { target: editBtn })
+  await sleep(30)
+  check('点「编辑」按钮才打开注释卡片', !!doc.body.querySelector('.wd-comment-pop'))
+  closePop(); await sleep(30)
+  if (bodyEl) fire(bodyEl, 'dblclick', { target: bodyEl })
+  await sleep(30)
+  check('双击注释正文也可进入编辑', !!doc.body.querySelector('.wd-comment-pop'))
+  closePop(); await sleep(30)
+
   // 选中文字工具条：出现「注释」与「引用」两个按钮
   S.transient.caret = { chapterId: 'c2', start: 0, end: 3 }
   S.transient.sel = { chapterId: 'c2', start: 3, end: 6, text: '引用了' }
   if (typeof client.updateReviseBtn === 'function') client.updateReviseBtn()
   const bar = doc.body.querySelector('.wd-selbar')
   if (bar) check('选区工具条有「注释」与「引用」按钮', textOf(bar).includes('注释') && textOf(bar).includes('引用'), textOf(bar))
+}
+
+/* ── 7) 引用卡片前缀/后缀空白：保留「参见 」的尾空格，避免预览与正文粘连 ── */
+{
+  const popSrc = fs.readFileSync(path.join(dir, '19ua-rich-pops.js'), 'utf8')
+  check('引用卡片不再 trim 掉前缀末尾空格（如「参见 」）', !/String\(prefixIn\.value \|\| ''\)\.trim\(\)/.test(popSrc))
+  check('引用卡片预览与插入都仅去掉前缀开头空白', (popSrc.match(/String\(prefixIn\.value \|\| ''\)\.replace\(\/\^\\s\+\/, ''\)/g) || []).length === 2)
+  check('引用卡片预览与插入都仅去掉后缀末尾空白', (popSrc.match(/String\(suffixIn\.value \|\| ''\)\.replace\(\/\\s\+\$\/, ''\)/g) || []).length === 2)
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)

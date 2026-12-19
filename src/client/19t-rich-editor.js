@@ -62,6 +62,14 @@ function mountRichEditor(mount, opts) {
       richEditorHandles.add(handle)
       ensureKatexCssIfMath(handle.view && handle.view.dom)
       hydrateRichMedia(handle.view && handle.view.dom)
+      // 外部 setDoc（AI 应用、结构同步等）会整篇重建 DOM，引用节点会退回原始 [key]；统一在这里补一次渲染
+      if (typeof handle.setDoc === 'function') {
+        const rawSetDoc = handle.setDoc.bind(handle)
+        handle.setDoc = nextDoc => {
+          rawSetDoc(nextDoc)
+          try { hydrateRichMedia(handle.view && handle.view.dom) } catch { /* ignore */ }
+        }
+      }
     }
     return handle
   } catch (e) {
@@ -212,6 +220,58 @@ function richCitationOptions() {
   }
 }
 
+/** 预览区（AI 生成 / 修订）用的编号表：把当前章节的待预览正文临时放进大纲顺序里计算编号。 */
+function previewCitationNumberMap(chapterId, previewText, fullDraft) {
+  if (typeof citationMarkerParts !== 'function') return new Map()
+  const map = new Map()
+  let n = 0
+  const scan = draft => {
+    const re = /\[\[cite:([^\]]+)\]\]/g
+    let m
+    while ((m = re.exec(String(draft || '')))) {
+      for (const key of citationMarkerParts(m[1]).keys) {
+        if (key && !map.has(key)) map.set(key, ++n)
+      }
+    }
+  }
+  const walk = arr => {
+    for (const node of Array.isArray(arr) ? arr : []) {
+      if (!node) continue
+      scan(node.id === chapterId && typeof fullDraft === 'string' ? fullDraft : (node.id === chapterId ? previewText : node.draft))
+      if (Array.isArray(node.children)) walk(node.children)
+    }
+  }
+  walk(S.data.outline || [])
+  return map
+}
+
+/** 预览文本如果被採用后，本章正文会变成什么样（用来让预览里的引用编号与最终正文一致）。 */
+function previewFullDraft(p) {
+  if (!p) return ''
+  const raw = String(p.text || '')
+  if (p.kind === 'revise' && typeof p.draftAtRequest === 'string' && p.start != null && p.end != null) {
+    return p.draftAtRequest.slice(0, p.start) + raw + p.draftAtRequest.slice(p.end)
+  }
+  const hit = findChapter(S.data.outline || [], p.chapterId)
+  const old = hit ? String(hit.node.draft || '') : ''
+  if (p.kind === 'generate' && p.mode === 'continue') return old + (old && raw ? '\n\n' : '') + raw
+  return raw
+}
+
+/**
+ * AI 预览文本的显示格式：[[cite:...]] 按当前项目的引用样式渲染（GB/T 编号或 APA 作者—年份），
+ * 流式输出末尾尚未闭合的引用标记先隐藏，闭合后再按样式出现。
+ */
+function formatCitationPreviewText(text, chapterId, fullDraft) {
+  const raw = String(text == null ? '' : text)
+  if (typeof formatCitationMarkersInText !== 'function') return raw
+  const clean = raw.replace(/\[\[cite:[^\[\]\n]*$/, '')
+  const styleKey = S.data.project && S.data.project.citationStyle === 'apa' ? 'apa' : 'gb7714'
+  const refs = Array.isArray(S.data.refs) ? S.data.refs : []
+  const numbers = previewCitationNumberMap(chapterId, raw, fullDraft)
+  try { return formatCitationMarkersInText(clean, { styleKey, refs, numbers }) } catch { return clean }
+}
+
 function hydrateRichCitations(root) {
   if (!root || typeof root.querySelectorAll !== 'function') return
   const nodes = root.querySelectorAll('.wd-rd-cite[data-cite-key]')
@@ -221,8 +281,12 @@ function hydrateRichCitations(root) {
     const raw = el.getAttribute('data-cite-key') || ''
     const prefix = el.getAttribute('data-cite-prefix') || ''
     const suffix = el.getAttribute('data-cite-suffix') || ''
-    el.textContent = typeof formatCitationPreview === 'function' ? formatCitationPreview(raw, { ...opts, prefix, suffix }) : (prefix + raw + suffix)
-    el.title = '文献引用：' + raw + (prefix || suffix ? '（点击可编辑）' : '（点击可编辑）')
+    const locator = el.getAttribute('data-cite-locator') || ''
+    const rendered = typeof formatCitationPreview === 'function'
+      ? formatCitationPreview(raw, { ...opts, prefix, suffix, locator })
+      : (prefix + raw + suffix + locator)
+    el.textContent = rendered
+    el.title = `文献引用：${rendered}（点击可编辑）`
     el.setAttribute('data-cite-rendered', '1')
   }
 }
@@ -383,6 +447,13 @@ function locateRichEditorMarker(handle, dom, type) {
   const rt = richEditorRuntime()
   if (!rt || !handle || !handle.view || typeof rt.locateRichMarkerDom !== 'function') return -1
   try { return Number(rt.locateRichMarkerDom(handle.view, dom, type)) || -1 } catch { return -1 }
+}
+
+/** 按节点类型 + 属性找到 marker（如注释标记），把编辑器选区放到它后面并滚动到视口中间。 */
+function focusRichEditorMarker(handle, type, attrs) {
+  const rt = richEditorRuntime()
+  if (!rt || !handle || !handle.view || typeof rt.focusRichMarker !== 'function') return false
+  try { return !!rt.focusRichMarker(handle.view, type, attrs || {}) } catch { return false }
 }
 
 function updateRichEditorMarker(handle, pos, type, attrs) {

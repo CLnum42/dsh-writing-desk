@@ -13,24 +13,28 @@ function citationFlatChapters(list) {
   return out
 }
 
-/** 解析夹注原文：key 列表 + 可选的引用前/后文字（| 分隔，encodeURIComponent 编码）。 */
+/** 解析夹注原文：key 列表 + 可选的引用前/后文字与定位（| 分隔，encodeURIComponent 编码）。 */
 export function citationMarkerParts(raw) {
   const text = String(raw == null ? '' : raw)
   const segs = text.split('|')
   const keys = String(segs[0] || '').split(/[,，;；\s]+/).map(s => s.trim()).filter(Boolean)
   let prefix = ''
   let suffix = ''
+  let locator = ''
   if (segs.length >= 2) { try { prefix = decodeURIComponent(segs[1] || '') } catch { prefix = segs[1] || '' } }
   if (segs.length >= 3) { try { suffix = decodeURIComponent(segs[2] || '') } catch { suffix = segs[2] || '' } }
-  return { keys, prefix, suffix }
+  if (segs.length >= 4) { try { locator = decodeURIComponent(segs[3] || '') } catch { locator = segs[3] || '' } }
+  return { keys, prefix, suffix, locator }
 }
 
-export function buildCitationRaw(keys, prefix, suffix) {
+export function buildCitationRaw(keys, prefix, suffix, locator) {
   const keyStr = (Array.isArray(keys) ? keys : citationKeysOf(keys)).join('; ')
   const p = String(prefix || '')
   const s = String(suffix || '')
-  if (!p && !s) return keyStr
-  return `${keyStr}|${encodeURIComponent(p)}|${encodeURIComponent(s)}`
+  const l = String(locator || '')
+  if (!p && !s && !l) return keyStr
+  if (!l) return `${keyStr}|${encodeURIComponent(p)}|${encodeURIComponent(s)}`
+  return `${keyStr}|${encodeURIComponent(p)}|${encodeURIComponent(s)}|${encodeURIComponent(l)}`
 }
 
 function citationKeysOf(raw) {
@@ -72,13 +76,32 @@ function buildCitationNumberMap(chapters) {
   return map
 }
 
+/** 页码范围 / 定位的显示写法：纯数字或数字区间按样式补 p./pp.（APA）或原样附在方括号后（GB/T）。 */
+export function formatCitationLocator(locator, styleKey = 'apa') {
+  const raw = String(locator == null ? '' : locator).trim()
+  if (!raw) return ''
+  const numeric = /^\d+(\s*[-–—~～至]\s*\d+)?(\s*[,，、]\s*\d+(\s*[-–—~～至]\s*\d+)?)*$/.test(raw)
+  if (!numeric) return raw
+  if (styleKey === 'apa') return /[-–—~～至,，、]/.test(raw) ? `pp. ${raw}` : `p. ${raw}`
+  return raw
+}
+
+/** 把定位接到文内引用上：APA 放在括号内（, p. 12），GB/T 紧跟方括号（[1]12）。 */
+function joinCitationLocator(core, locator, styleKey) {
+  const loc = formatCitationLocator(locator, styleKey)
+  if (!loc) return core
+  if (styleKey === 'gb7714') return /^[\d]/.test(loc) ? `${core}${loc}` : `${core} ${loc}`
+  return `${core}, ${loc}`
+}
+
 /** 把一组 key 按当前引用样式格式化为正文显示文本；缺失文献显式标出。 */
-function formatCitationPreview(rawKeys, opts = {}) {
+export function formatCitationPreview(rawKeys, opts = {}) {
   const styleKey = opts.styleKey === 'apa' ? 'apa' : 'gb7714'
   const parts = citationMarkerParts(rawKeys)
   const keys = parts.keys
   const prefix = opts.prefix !== undefined ? String(opts.prefix || '') : parts.prefix
   const suffix = opts.suffix !== undefined ? String(opts.suffix || '') : parts.suffix
+  const locator = opts.locator !== undefined ? String(opts.locator || '') : parts.locator
   const refs = Array.isArray(opts.refs) ? opts.refs : []
   const byKey = new Map(refs.map(r => [r.key, r]))
   const numbers = opts.numbers instanceof Map ? opts.numbers : new Map()
@@ -92,14 +115,17 @@ function formatCitationPreview(rawKeys, opts = {}) {
   if (valid.length) {
     if (styleKey === 'gb7714') {
       const nums = valid.map(k => numbers.get(k) || 0).filter(n => n > 0).sort((a, b) => a - b)
-      out = nums.length ? `[${nums.join(',')}]` : '[?]'
+      const core = nums.length ? `[${nums.join(',')}]` : '[?]'
+      out = prefix + joinCitationLocator(core, locator, styleKey) + suffix
     } else {
-      out = `(${valid.map(k => `${citationShortAuthor(byKey.get(k))}, ${citationYear(byKey.get(k))}`).join('; ')})`
+      const core = valid.map(k => `${citationShortAuthor(byKey.get(k))}, ${citationYear(byKey.get(k))}`).join('; ')
+      // 作者—年份制：前缀 / 页码定位 / 后缀都写在圆括号内，和 Zotero Word 插件一致
+      out = `(${prefix}${joinCitationLocator(core, locator, styleKey)}${suffix})`
     }
   }
-  if (invalid.length) out += `[?缺失文献:${invalid.join(',')}]`
+  if (invalid.length) out += `${out && styleKey === 'apa' ? ' ' : ''}[?缺失文献:${invalid.join(',')}]`
   out = out || '[?]'
-  return prefix + out + suffix
+  return out
 }
 
 /** 注释中使用的完整文献条目（不是文内夹注），按当前引用样式输出作者、年份、题名、来源等。 */
@@ -163,12 +189,17 @@ export function formatCommentCitationMarkers(text, opts = {}) {
     }
     let out = entries.join('；')
     if (missing.length) out += (out ? '；' : '') + `[?缺失文献:${missing.join(',')}]`
+    if (parts.locator) out += (styleKeyProbe(opts) === 'gb7714' ? ' ' : ', ') + formatCitationLocator(parts.locator, styleKeyProbe(opts))
     return (parts.prefix || '') + (out || '[?]') + (parts.suffix || '')
   })
 }
 
+function styleKeyProbe(opts) {
+  return opts && opts.styleKey === 'gb7714' ? 'gb7714' : 'apa'
+}
+
 /** 把一段普通文本（如注释内容）里的 [[cite:...]] 替换为按引用样式渲染的文本。 */
-function formatCitationMarkersInText(text, opts = {}) {
+export function formatCitationMarkersInText(text, opts = {}) {
   if (opts && opts.fullReference) return formatCommentCitationMarkers(text, opts)
   return String(text || '').replace(/\[\[cite:([^\]]+)\]\]/g, (all, raw) => formatCitationPreview(raw, opts))
 }
@@ -210,7 +241,7 @@ export function commentDocFromLegacyBody(body) {
       if (parts.prefix) content.push({ type: 'text', text: parts.prefix })
       parts.keys.forEach((k, i) => {
         if (i) content.push({ type: 'text', text: '；' })
-        content.push({ type: 'note_citation', attrs: { refKey: k, locator: '', override: '' } })
+        content.push({ type: 'note_citation', attrs: { refKey: k, locator: parts.locator || '', override: '' } })
       })
       if (parts.suffix) content.push({ type: 'text', text: parts.suffix })
       last = m.index + m[0].length

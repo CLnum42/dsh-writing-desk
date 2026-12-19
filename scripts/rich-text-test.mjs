@@ -4,7 +4,7 @@ import {
   richDocWordCount, richDocFingerprint, richDocToDisplayHtml, markdownToRichDoc,
   htmlToRichDoc, legacyContentToRichDoc, richSafeHref, richCitationKeysOfDoc, planRichCommentSync,
 } from '../src/shared/rich-text.js'
-import { resolveAllCommentCitations, commentDocOf, commentDocIsEmpty, commentCitationKeysOf, normalizeCommentDoc } from '../src/shared/citations-format.js'
+import { resolveAllCommentCitations, commentDocOf, commentDocIsEmpty, commentCitationKeysOf, normalizeCommentDoc, formatCitationPreview, formatCitationLocator, formatCitationMarkersInText, citationMarkerParts, buildCitationRaw } from '../src/shared/citations-format.js'
 import { normalizePasteText, parsePastedPlainText, parseTsvTable, normalizePasteTableRows } from '../src/shared/paste-format.js'
 
 let fails = 0
@@ -238,6 +238,36 @@ check('循环结构不抛异常（深度保护）', survived)
   ] }
   const filledHtml = richDocToDisplayHtml(filledDoc)
   check('填写题注后展示 HTML 为编号 + 题注', filledHtml.includes('<span class="wd-tbl-num"></span>　样本基本信息') && filledHtml.includes('<span class="wd-fig-num"></span>　研究框架'), filledHtml)
+}
+
+// 引用定位（页码范围）与括号内文字编辑：APA 写在圆括号内，GB/T 紧跟在方括号后
+{
+  const refs = [
+    { key: 'A1', title: '甲书', creators: [{ lastName: '王宁', firstName: '' }], date: '2020' },
+    { key: 'B2', title: '乙书', creators: [{ lastName: 'Smith', firstName: 'J.' }], date: '2021' },
+  ]
+  const numbers = new Map([['A1', 1], ['B2', 2]])
+  check('APA 页码范围放在圆括号内（pp. 12–15）', formatCitationPreview('A1', { styleKey: 'apa', refs, numbers, locator: '12-15' }) === '(王宁, 2020, pp. 12-15)', formatCitationPreview('A1', { styleKey: 'apa', refs, numbers, locator: '12-15' }))
+  check('APA 单页用 p. 前缀', formatCitationPreview('A1', { styleKey: 'apa', refs, numbers, locator: '8' }) === '(王宁, 2020, p. 8)', formatCitationPreview('A1', { styleKey: 'apa', refs, numbers, locator: '8' }))
+  check('APA 中文页码范围原样保留在括号内', formatCitationPreview('A1', { styleKey: 'apa', refs, numbers, locator: '第 12–15 页' }) === '(王宁, 2020, 第 12–15 页)', formatCitationPreview('A1', { styleKey: 'apa', refs, numbers, locator: '第 12–15 页' }))
+  check('APA 前缀 / 后缀写在圆括号内', formatCitationPreview('A1', { styleKey: 'apa', refs, numbers, prefix: '参见 ', suffix: '，转引', locator: '12-15' }) === '(参见 王宁, 2020, pp. 12-15，转引)', formatCitationPreview('A1', { styleKey: 'apa', refs, numbers, prefix: '参见 ', suffix: '，转引', locator: '12-15' }))
+  check('GB/T 页码范围紧跟方括号（[1]12-15）', formatCitationPreview('A1', { styleKey: 'gb7714', refs, numbers, locator: '12-15' }) === '[1]12-15', formatCitationPreview('A1', { styleKey: 'gb7714', refs, numbers, locator: '12-15' }))
+  check('GB/T 前后文字保持在方括号外', formatCitationPreview('A1', { styleKey: 'gb7714', refs, numbers, prefix: '参见', suffix: '。', locator: '12-15' }) === '参见[1]12-15。', formatCitationPreview('A1', { styleKey: 'gb7714', refs, numbers, prefix: '参见', suffix: '。', locator: '12-15' }))
+  check('formatCitationLocator 纯文字定位不改变', formatCitationLocator('chap. 2', 'apa') === 'chap. 2')
+  const raw = buildCitationRaw(['A1'], '参见 ', '，转引', '12-15')
+  const parts = citationMarkerParts(raw)
+  check('引用标记编码/解码保留 locator', parts.prefix === '参见 ' && parts.suffix === '，转引' && parts.locator === '12-15', parts)
+  const doc = markdownToRichDoc('正文[[cite:' + raw + ']]。')
+  const citeNode = doc.content[0].content.find(n => n.type === 'citation')
+  check('Markdown → 富文本文档保留 citation.locator', citeNode && citeNode.attrs.locator === '12-15' && citeNode.attrs.prefix === '参见 ', citeNode && citeNode.attrs)
+  const roundMd = richDocToMarkdown(doc)
+  check('富文本文档 → Markdown 往返保留 locator', roundMd.includes('|' + encodeURIComponent('12-15') + ']]'), roundMd)
+  const roundDoc = markdownToRichDoc(roundMd)
+  const cite2 = roundDoc.content[0].content.find(n => n.type === 'citation')
+  check('往返后 citation.locator 不丢', cite2 && cite2.attrs.locator === '12-15', cite2 && cite2.attrs)
+  const html = richDocToDisplayHtml(doc)
+  check('展示 HTML 输出 data-cite-locator', html.includes('data-cite-locator="12-15"'), html)
+  check('formatCitationMarkersInText 按样式渲染正文里的引用标记', formatCitationMarkersInText('依据[[cite:A1|' + encodeURIComponent('') + '|' + encodeURIComponent('') + '|' + encodeURIComponent('12-15') + ']]。', { styleKey: 'apa', refs, numbers }) === '依据(王宁, 2020, pp. 12-15)。', formatCitationMarkersInText('依据[[cite:A1|||12-15]]。', { styleKey: 'apa', refs, numbers }))
 }
 
 if (fails) { console.error(`\n${fails} / ${total} 项失败`); process.exit(1) }

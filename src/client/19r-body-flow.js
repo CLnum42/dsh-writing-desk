@@ -56,6 +56,7 @@
         h('div', { class: 'wd-pane-head' },
           h('span', { class: 'wd-pane-title' }, '章节大纲'),
         ),
+        typeof renderOutlineDocTitleBlock === 'function' ? renderOutlineDocTitleBlock() : null,
         h('div', { class: 'wd-body-nav-body wd-scroll', 'data-scroll-key': 'body-nav' },
           rows.length ? rows : h('div', { class: 'wd-empty' }, '还没有章节：先到「大纲」里搭出章节，正文会按大纲顺序连起来。'),
         ),
@@ -67,9 +68,16 @@
     function renderBodyHeading(node, depth, num) {
       const tag = 'h' + Math.min(3, (depth || 0) + 1)
       const title = nodeTitle(node, depth)
+      // 全文里的章节标题与章节页一致：放在纸面编辑区里、随正文滚动，并且可以直接改动（写回大纲标题）
+      const titleInput = typeof makeChapterTitleInput === 'function'
+        ? makeChapterTitleInput(node, {
+            variant: 'body', focusKey: 'chapter-title:' + node.id,
+            onFocus: () => { if (typeof bodyActivate === 'function') bodyActivate(node.id) },
+          })
+        : h('span', { class: 'wd-body-title' }, title)
       return h(tag, { class: 'wd-body-h', dataset: { chapterId: node.id } },
         num && !bodyTitleHasOwnNumber(title) ? h('span', { class: 'wd-body-num' }, num.number) : null,
-        h('span', { class: 'wd-body-title' }, title),
+        titleInput,
       )
     }
 
@@ -200,7 +208,6 @@
       }
       const scroller = h('div', { class: 'wd-body-scroll wd-scroll', 'data-scroll-key': 'body' },
         h('div', { class: 'wd-body-paper' },
-          renderDocTitleBlock(),
           flat.length
             ? flat.map(x => renderBodySection(x.node.id))
             : h('div', { class: 'wd-empty' }, '还没有章节：先到「大纲」里搭出章节，正文会按大纲顺序连起来。'),

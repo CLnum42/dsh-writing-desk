@@ -67,8 +67,10 @@ function richPushInline(out, node) {
       const attrs = { key }
       const prefix = String(node.attrs && node.attrs.prefix != null ? node.attrs.prefix : '').replace(/[\[\]\n]/g, '').slice(0, 300)
       const suffix = String(node.attrs && node.attrs.suffix != null ? node.attrs.suffix : '').replace(/[\[\]\n]/g, '').slice(0, 300)
+      const locator = String(node.attrs && node.attrs.locator != null ? node.attrs.locator : '').replace(/[\[\]\n]/g, '').slice(0, 300)
       if (prefix) attrs.prefix = prefix
       if (suffix) attrs.suffix = suffix
+      if (locator) attrs.locator = locator
       out.push({ type: 'citation', attrs })
     }
     return
@@ -349,7 +351,11 @@ function richInlineToMarkdown(nodes) {
       const key = String(n.attrs && n.attrs.key || '')
       const p = String(n.attrs && n.attrs.prefix || '')
       const sf = String(n.attrs && n.attrs.suffix || '')
-      out += `[[cite:${key}${(p || sf) ? '|' + encodeURIComponent(p) + '|' + encodeURIComponent(sf) : ''}]]`
+      const lc = String(n.attrs && n.attrs.locator || '')
+      const extra = (p || sf || lc)
+        ? '|' + encodeURIComponent(p) + '|' + encodeURIComponent(sf) + (lc ? '|' + encodeURIComponent(lc) : '')
+        : ''
+      out += `[[cite:${key}${extra}]]`
       continue
     }
     if (n.type === 'xref') { out += `[[xref:${String(n.attrs && n.attrs.targetId || '')}|${String(n.attrs && n.attrs.label || '')}]]`; continue }
@@ -574,7 +580,8 @@ function richInlineNodesToHtml(nodes) {
       const key = esc(n.attrs && n.attrs.key)
       const p = String(n.attrs && n.attrs.prefix || '')
       const sf = String(n.attrs && n.attrs.suffix || '')
-      const extra = (p ? ` data-cite-prefix="${esc(p)}"` : '') + (sf ? ` data-cite-suffix="${esc(sf)}"` : '')
+      const lc = String(n.attrs && n.attrs.locator || '')
+      const extra = (p ? ` data-cite-prefix="${esc(p)}"` : '') + (sf ? ` data-cite-suffix="${esc(sf)}"` : '') + (lc ? ` data-cite-locator="${esc(lc)}"` : '')
       out += `<span class="wd-rd-cite" data-cite-key="${key}"${extra}>[${key}]</span>`
       continue
     }
@@ -691,12 +698,14 @@ function richParseInlineMd(text, activeMarks = []) {
       if (m) {
         flush()
         const segs = m[1].split('|')
-        let prefix = '', suffix = ''
+        let prefix = '', suffix = '', locator = ''
         try { prefix = decodeURIComponent(segs[1] || '') } catch { prefix = segs[1] || '' }
         try { suffix = decodeURIComponent(segs[2] || '') } catch { suffix = segs[2] || '' }
+        try { locator = decodeURIComponent(segs[3] || '') } catch { locator = segs[3] || '' }
         const attrs = { key: segs[0] }
         if (prefix) attrs.prefix = prefix
         if (suffix) attrs.suffix = suffix
+        if (locator) attrs.locator = locator
         richPushInline(out, { type: 'citation', attrs })
         i += m[0].length
         continue

@@ -3,9 +3,12 @@
     function updatePreviewText() {
       const el = els.previewText
       if (!el || !S.transient.preview) return
-      el.textContent = S.transient.preview.text || ''
+      const p = S.transient.preview
+      el.textContent = typeof formatCitationPreviewText === 'function'
+        ? formatCitationPreviewText(p.text, p.chapterId, previewFullDraft(p))
+        : (p.text || '')
       el.parentElement.scrollTop = el.parentElement.scrollHeight
-      if (els.previewCount) els.previewCount.textContent = `${countWords(S.transient.preview.text)} 字`
+      if (els.previewCount) els.previewCount.textContent = `${countWords(p.text)} 字`
     }
 
     function previewLabel(p) {
@@ -28,7 +31,11 @@
           node.doc = nextDoc
           const entry = typeof richChapterEditors !== 'undefined' && typeof richChapterEditors.get === 'function' ? richChapterEditors.get(node.id) : null
           if (entry && entry.handle && typeof entry.handle.setDoc === 'function') {
-            try { entry.handle.setDoc(nextDoc) } catch { /* ignore */ }
+            try {
+              entry.handle.setDoc(nextDoc)
+              // setDoc 会重建引用节点 DOM：按当前引用样式重新渲染引用文本（GB/T 编号 / APA 作者—年份）
+              if (typeof hydrateRichMedia === 'function') hydrateRichMedia(entry.handle.view && entry.handle.view.dom)
+            } catch { /* ignore */ }
           }
         } catch { /* keep draft-only fallback */ }
       }
@@ -214,6 +221,7 @@
           S.transient.sel = null
           await saveOutlineNow()
           refreshChapterView()
+          if (typeof refreshRichCitationsInDom === 'function') refreshRichCitationsInDom()
           toast(`已另存为新章节「${created.title}」`)
           return
         }
@@ -268,6 +276,7 @@
         S.transient.sel = null
         await saveOutlineNow()
         refreshChapterView()
+        if (typeof refreshRichCitationsInDom === 'function') refreshRichCitationsInDom()
         toast(how === 'append' ? '已追加到本章末尾'
           : how === 'insert' ? '已插入到光标处'
             : how === 'replaceBlock' ? '已替换这一段'

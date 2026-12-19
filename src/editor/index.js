@@ -164,7 +164,8 @@ function clipboardPlugin(opts) {
       const key = String(a.key || '')
       const p = String(a.prefix || '')
       const sf = String(a.suffix || '')
-      return `[[cite:${key}${(p || sf) ? '|' + encodeURIComponent(p) + '|' + encodeURIComponent(sf) : ''}]]`
+      const lc = String(a.locator || '')
+      return `[[cite:${key}${(p || sf || lc) ? '|' + encodeURIComponent(p) + '|' + encodeURIComponent(sf) + (lc ? '|' + encodeURIComponent(lc) : '') : ''}]]`
     }
     if (name === 'xref') return `[[xref:${String(a.targetId || '')}|${String(a.label || '')}]]`
     if (name === 'math_inline') return `$${String(a.tex || '')}$`
@@ -198,9 +199,14 @@ function buildPlugins(opts) {
     wrappingInputRule(/^\s*([-+*])\s$/, richSchema.nodes.bullet_list),
     wrappingInputRule(/^(\d+)[.)]\s$/, richSchema.nodes.ordered_list, match => ({ start: Number(match[1]) })),
     new InputRule(/\[\[cite:([^\[\]\n]+)\]\]$/, (state, match, start, end) => {
-      const key = String(match[1] || '').trim()
+      const segs = String(match[1] || '').split('|')
+      const key = String(segs[0] || '').trim()
       if (!key) return null
-      const node = richSchema.nodes.citation.create({ key })
+      let prefix = '', suffix = '', locator = ''
+      try { prefix = decodeURIComponent(segs[1] || '') } catch { prefix = segs[1] || '' }
+      try { suffix = decodeURIComponent(segs[2] || '') } catch { suffix = segs[2] || '' }
+      try { locator = decodeURIComponent(segs[3] || '') } catch { locator = segs[3] || '' }
+      const node = richSchema.nodes.citation.create({ key, ...(prefix ? { prefix } : {}), ...(suffix ? { suffix } : {}), ...(locator ? { locator } : {}) })
       return state.tr.replaceWith(start, end, node)
     }),
     new InputRule(/\[\^(\d{1,4})\]$/, (state, match, start, end) => {
@@ -638,6 +644,35 @@ export function locateRichMarkerDom(view, dom, type) {
     } catch { /* ignore */ }
   }
   return -1
+}
+
+/** 按节点类型 + 属性找到行内 marker，把光标放到它后面并滚动到视口中间（右栏注释 / 定位跳转用）。 */
+export function focusRichMarker(view, type, attrs = {}) {
+  if (!view || !view.state) return false
+  try {
+    let found = -1
+    view.state.doc.descendants((node, pos) => {
+      if (found >= 0) return false
+      if (!node || node.type.name !== type) return true
+      const ok = Object.keys(attrs || {}).every(k => String(node.attrs && node.attrs[k]) === String(attrs[k]))
+      if (ok) { found = pos; return false }
+      return true
+    })
+    if (found < 0) return false
+    const node = view.state.doc.nodeAt(found)
+    const size = node ? node.nodeSize : 1
+    const safePos = Math.max(0, Math.min(view.state.doc.content.size, found + size))
+    let sel = null
+    try { sel = Selection.near(view.state.doc.resolve(safePos)) } catch { sel = null }
+    if (!sel) return false
+    view.dispatch(view.state.tr.setSelection(sel).scrollIntoView())
+    try {
+      const dom = view.nodeDOM(found)
+      if (dom && typeof dom.scrollIntoView === 'function') dom.scrollIntoView({ block: 'center', inline: 'nearest' })
+    } catch { /* ignore */ }
+    try { view.focus() } catch { /* ignore */ }
+    return true
+  } catch { return false }
 }
 
 /** 更新已有行内 marker 节点的属性（如编辑引用的文献列表 / 前后文字）。 */

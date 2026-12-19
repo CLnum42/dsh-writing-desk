@@ -112,27 +112,28 @@
         h('button', { class: 'wd-iconbtn', title: '放弃预览', onClick: () => { if (p.streaming) stopGeneration(); S.transient.preview = null; refreshRegions(['center']) } }, ic('close', 13)),
       )
       const body = h('div', { class: 'wd-preview-body wd-scroll', 'data-scroll-key': 'preview' })
+      const fmtPreview = txt => (typeof formatCitationPreviewText === 'function' ? formatCitationPreviewText(txt, p.chapterId, previewFullDraft(p)) : String(txt || ''))
       if (p.aborted && !p.text && !showingPrev) {
         body.appendChild(h('div', { class: 'wd-faint', style: { padding: '6px 2px' } }, '已停止，本次没有产生结果。可以在 ✦ AI 里调整要求后重试。'))
       } else if (!isGen && !p.streaming && !p.error) {
         body.appendChild(h('div', { class: 'wd-preview-diff' },
           h('div', null,
             h('div', { class: 'lbl' }, `原文（选中的 ${p.selection.length} 字符）`),
-            h('div', { class: 'box old' }, p.selection),
+            h('div', { class: 'box old' }, fmtPreview(p.selection)),
           ),
           h('div', null,
             h('div', { class: 'lbl' }, (showingPrev ? '上次结果' : '修改后') + (p.instruction ? ' · ' + p.instruction : p.mode === 'polish' ? ' · 润色' : '')),
-            h('div', { class: 'box new' }, shownText || ''),
+            h('div', { class: 'box new' }, fmtPreview(shownText || '')),
           ),
         ))
       } else if (p.error) {
         if (shownText) {
-          const pre = h('pre', { class: 'wd-preview-text wd-preview-text-er' }, shownText)
+          const pre = h('pre', { class: 'wd-preview-text wd-preview-text-er' }, fmtPreview(shownText))
           body.appendChild(pre)
         }
         body.appendChild(h('div', { class: 'wd-preview-err', style: { marginTop: '8px' } }, `错误：${p.error}`))
       } else {
-        const pre = h('pre', { class: 'wd-preview-text', ref: el => { els.previewText = el } }, (p.streaming ? p.text : shownText) || '')
+        const pre = h('pre', { class: 'wd-preview-text', ref: el => { els.previewText = el } }, fmtPreview((p.streaming ? p.text : shownText) || ''))
         body.appendChild(pre)
       }
       const hit = findChapter(S.data.outline, p.chapterId)
@@ -250,37 +251,39 @@
         ))
     }
 
-    /** 文稿题名：论文 / 专著题目（project.name）+ 可选副标题（project.subtitle），常驻编辑区顶部，不随章节切换。 */
-    function renderDocTitleBlock() {
+    /** 文稿题目：默认取项目名称；写作者在左栏「章节大纲」顶部自由改动，存 project.docTitle，不改 project.name。 */
+    function projectManuscriptTitle(p) {
+      if (!p) return ''
+      return p.docTitle != null ? p.docTitle : (p.name || '')
+    }
+
+    function renderOutlineDocTitleBlock() {
       const p = S.data.project
       if (!p) return null
-      const nameInput = h('input', { class: 'wd-doc-title', value: p.name || '', placeholder: '论文 / 专著题目', 'aria-label': '论文或专著题目', 'data-focus-key': 'project-title', spellcheck: 'false' })
-      const subInput = h('input', { class: 'wd-doc-subtitle', value: p.subtitle || '', placeholder: '副标题（可选，点击填写）', 'aria-label': '副标题（可选）', 'data-focus-key': 'project-subtitle', spellcheck: 'false' })
-      const savedTip = h('span', { class: 'wd-doc-savedtip' })
+      const nameInput = h('input', { class: 'wd-outline-doc-title', value: projectManuscriptTitle(p), placeholder: '论文 / 专著题目', title: '文稿题目（不影响项目名称）', 'aria-label': '论文或专著题目', 'data-focus-key': 'project-title', spellcheck: 'false' })
+      const subInput = h('input', { class: 'wd-outline-doc-subtitle', value: p.subtitle || '', placeholder: '副标题（可选）', title: '副标题（可选）', 'aria-label': '副标题（可选）', 'data-focus-key': 'project-subtitle', spellcheck: 'false' })
+      const savedTip = h('span', { class: 'wd-outline-doc-savedtip' })
       const commit = async () => {
         const cur = S.data.project
         if (!cur) return
-        const name = nameInput.value.trim() || cur.name
+        const docTitle = nameInput.value.trim() || cur.name
         const subtitle = subInput.value.trim()
-        if (name === cur.name && subtitle === (cur.subtitle || '')) { nameInput.value = name; subInput.value = subtitle; return }
+        if (docTitle === projectManuscriptTitle(cur) && subtitle === (cur.subtitle || '')) { nameInput.value = docTitle; subInput.value = subtitle; return }
         try {
-          const r = await api(`/projects/${cur.id}`, { method: 'PATCH', body: { name, subtitle } })
+          const r = await api(`/projects/${cur.id}`, { method: 'PATCH', body: { docTitle, subtitle } })
           if (S.data.project && S.data.project.id === cur.id) {
             S.data.project = r.project
             if (r.stats) S.data.stats = r.stats
           }
           const pi = S.data.projects.findIndex(x => x.id === cur.id)
-          if (pi >= 0) S.data.projects[pi] = { ...S.data.projects[pi], name: r.project.name }
-          nameInput.value = r.project.name
+          if (pi >= 0) S.data.projects[pi] = { ...S.data.projects[pi], docTitle: r.project.docTitle != null ? r.project.docTitle : r.project.name }
+          nameInput.value = projectManuscriptTitle(r.project)
           subInput.value = r.project.subtitle || ''
-          // 顶栏的项目下拉同步显示新题目
-          const sel = rootEl && rootEl.querySelector('.wd-proj-select')
-          if (sel) { const opt = [...sel.options].find(o => o.value === cur.id); if (opt) opt.textContent = r.project.name }
-          savedTip.textContent = '题目已保存'
+          savedTip.textContent = '已保存'
           setTimeout(() => { if (savedTip.isConnected) savedTip.textContent = '' }, 1600)
         } catch (e) {
           toast('题目保存失败：' + e.message, 'err')
-          nameInput.value = cur.name
+          nameInput.value = projectManuscriptTitle(cur)
           subInput.value = cur.subtitle || ''
         }
       }
@@ -291,13 +294,20 @@
           else if (e.key === 'Escape') {
             e.preventDefault()
             const cur = S.data.project || p
-            nameInput.value = cur.name || ''
+            nameInput.value = projectManuscriptTitle(cur)
             subInput.value = cur.subtitle || ''
             inp.blur()
           }
         })
       }
-      return h('div', { class: 'wd-doctitle' }, nameInput, subInput, savedTip)
+      return h('div', { class: 'wd-outline-doc' },
+        h('div', { class: 'wd-outline-doc-h' },
+          h('span', { class: 'wd-outline-doc-lbl' }, '题目'),
+          savedTip,
+        ),
+        nameInput,
+        subInput,
+      )
     }
 
     /** 把焦点放到正文最后一段（「开始写 / 写下一节」和空章节引导用）；折叠态会先展开最后一段到 L3。 */
@@ -306,7 +316,7 @@
     }
 
     function renderEditorPane() {
-      return h('div', { class: 'wd-editor-wrap' }, renderDocTitleBlock(), renderEditorBody())
+      return h('div', { class: 'wd-editor-wrap' }, renderEditorBody())
     }
 
     function renderEditorBody() {
@@ -315,20 +325,6 @@
       const chapter = hit.node
       const isTop = hit.siblings === S.data.outline
       const pathEl = isTop ? null : h('div', { class: 'wd-chapter-path' }, flatten(S.data.outline).find(x => x.node.id === chapter.id)?.path.join(' / ') || chapter.title)
-
-      const titleInput = h('input', { class: 'wd-chapter-title', value: chapter.title, placeholder: '章节标题', 'aria-label': '章节标题', 'data-focus-key': 'chapter-title' })
-      titleInput.addEventListener('input', () => {
-        chapter.title = titleInput.value
-        scheduleSave()
-        scheduleHeavyMeta()
-        const t = document.querySelector('.wd-node-row.active .wd-node-title')
-        if (t) t.textContent = titleInput.value || '未命名章节'
-        if (pathEl) {
-          const p = flatten(S.data.outline).find(x => x.node.id === chapter.id)
-          if (p) pathEl.textContent = p.path.join(' / ')
-        }
-      })
-      titleInput.addEventListener('blur', () => { if (!chapter.title.trim()) { chapter.title = '未命名章节'; refreshRegions(['center', 'outline']) } })
 
       const targetNow = Number(chapter.targetWords) || 0
       const emptyHint = !String(chapter.draft || '').trim()
@@ -356,8 +352,7 @@
       const cs = chapterStatus(chapter)
       const commitReady = commitHasChanges()
       const editor = h('div', { class: 'wd-editor' },
-        h('div', { class: 'wd-chapter-head' },
-          titleInput,
+        h('div', { class: 'wd-chapter-head wd-chapter-head-actions' },
           h('div', { class: 'wd-chapter-actions' },
             h('span', { class: 'wd-commit-state wd-commit-state-' + cs.key, title: statusTip(cs), style: { display: (cs.key === 'committed' && !commitReady) ? 'none' : '' } }, statusDot(chapter), h('span', { class: 'wd-commit-label' }, cs.label)),
             // ✦ AI 浮层入口（模型 + 补充要求 + 生成初稿 / 续写）；选中文字的润色 / 修订在正文选区浮条里

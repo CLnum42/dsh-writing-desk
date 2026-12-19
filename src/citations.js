@@ -1,5 +1,5 @@
 import { flattenOutline } from './outline.js'
-import { citationMarkerParts, formatCommentCitationMarkers, commentCitationKeysOf, resolveAllCommentCitations } from './shared/citations-format.js'
+import { citationMarkerParts, formatCommentCitationMarkers, formatCitationLocator, commentCitationKeysOf, resolveAllCommentCitations } from './shared/citations-format.js'
 
 export const MARKER_RE = /\[\[cite:([^\]]+)\]\]/g
 
@@ -154,12 +154,24 @@ export async function formatDocument({ chapters, refs, styleKey, zotero }) {
       } else if (style === 'gb7714') {
         const nums = valid.map(k => numberByKey.get(k)).filter(Boolean).sort((a, b) => a - b)
         rendered = `[${nums.join(',')}]`
+        const loc = formatCitationLocator(meta.locator, 'gb7714')
+        if (loc) rendered += /^[\d]/.test(loc) ? loc : ` ${loc}`
         if (invalid.length) rendered += `[?缺失文献:${invalid.join(',')}]`
+        rendered = meta.prefix + rendered + meta.suffix
       } else {
         rendered = await apaInText(valid)
-        if (invalid.length) rendered += `[?缺失文献:${invalid.join(',')}]`
+        const loc = formatCitationLocator(meta.locator, 'apa')
+        // 作者—年份制（同 Zotero Word 插件）：前缀、页码范围、后缀都写进圆括号里
+        if (rendered.startsWith('(') && rendered.endsWith(')')) {
+          let inner = rendered.slice(1, -1)
+          if (loc) inner += `, ${loc}`
+          rendered = `(${meta.prefix}${inner}${meta.suffix})`
+        } else {
+          rendered = meta.prefix + rendered + (loc ? `, ${loc}` : '') + meta.suffix
+        }
+        if (invalid.length) rendered += ` [?缺失文献:${invalid.join(',')}]`
       }
-      parts.push(meta.prefix + rendered + meta.suffix)
+      parts.push(rendered)
       last = m.index + m[0].length
     }
     parts.push(text.slice(last))

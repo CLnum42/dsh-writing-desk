@@ -6,6 +6,11 @@
 .wd-pf-write { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .wd-pf-write .wd-draft-wrap { flex: 1; min-height: 0; max-width: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; }
 .wd-pf-write .wd-draft-wrap:focus-within { box-shadow: none; }
+/* 回退文本面：标题与正文共用外层滚动区，标题随正文滚走 */
+.wd-pf-fallback { overflow-y: auto; gap: 0; }
+.wd-pf-fallback > .wd-draft-wrap { flex: none; overflow: visible; }
+.wd-pf-fallback .wd-draft { overflow: visible; resize: none; }
+.wd-pf-fallback .wd-paper-mirror { overflow: visible; }
 
 /* —— ④ 全文：连续纸面（设计稿 §7） —— */
 .wd-body-main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -24,6 +29,9 @@ h2.wd-body-h { font-size: 1.2em; }
 h3.wd-body-h { font-size: 1.06em; }
 .wd-body-num { flex: none; color: var(--wd-text3); font-variant-numeric: tabular-nums; font-weight: 500; }
 .wd-body-title { min-width: 0; overflow-wrap: anywhere; }
+.wd-body-h .wd-body-title-input { flex: 1; min-width: 0; width: auto; box-sizing: border-box; margin: 0; padding: 1px 4px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: inherit; font: inherit; line-height: inherit; letter-spacing: inherit; outline: none; }
+.wd-body-h .wd-body-title-input:hover { background: var(--wd-hover); }
+.wd-body-h .wd-body-title-input:focus { border-color: var(--wd-accent); background: var(--wd-bg); box-shadow: 0 0 0 2px var(--wd-accent-soft); }
 .wd-body-hmeta { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 400; color: var(--wd-text3); }
 .wd-body-lazy { display: flex; align-items: center; justify-content: center; color: var(--wd-text3); font-size: 12px; border: 1px dashed var(--wd-border-soft); border-radius: 8px; }
 .wd-body-write { max-width: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent; overflow: visible; min-height: 0; display: block; }
@@ -270,6 +278,9 @@ h3.wd-body-h { font-size: 1.06em; }
 .wd-rich-chapter-bar .wd-rich-sep { flex: none; width: 1px; height: 14px; margin: 0 3px; background: var(--wd-border-soft); }
 .wd-rich-chapter-mount { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
 .wd-rich-chapter-mount > .wd-rich-chapter-editor { padding: 0; }
+/* ③ 章节页：标题与 ProseMirror 正文放进同一个滚动区，标题随正文滚走；工具条留在滚动区上方（编辑框最顶部） */
+.wd-rich-chapter-editor:not(.wd-rich-body-editor) .wd-rich-chapter-mount { overflow-y: auto; }
+.wd-rich-chapter-editor:not(.wd-rich-body-editor) .wd-rich-chapter-mount .wd-rich-pm { flex: none; min-height: 0; overflow: visible; }
 .wd-rich-chapter-mount .wd-rich-pm { flex: 1 1 0; min-height: 0; overflow-y: auto; outline: none; padding: 16px 2px 28px; font-family: var(--wd-font-body); font-size: var(--wd-fs-body); line-height: var(--wd-lh-body); color: var(--wd-text); white-space: pre-wrap; word-break: break-word; }
 .wd-rich-chapter-mount .wd-rich-pm > :first-child { margin-top: 0; }
 .wd-rich-chapter-mount .wd-rich-pm p { margin: 0 0 0.75em; }
@@ -290,6 +301,7 @@ h3.wd-body-h { font-size: 1.06em; }
 .wd-rich-chapter-mount .wd-rich-pm th { background: var(--wd-bg1); font-weight: 600; }
 .wd-rich-chapter-mount .wd-rich-pm .wd-rd-comment { display: inline; padding: 0 2px; color: var(--wd-accent); font-size: 0.78em; font-weight: 600; line-height: 0; vertical-align: super; cursor: pointer; border-radius: 3px; }
 .wd-rich-chapter-mount .wd-rich-pm .wd-rd-comment:hover { background: var(--wd-accent-soft); }
+.wd-rich-chapter-mount .wd-rich-pm .wd-rd-comment.is-located { background: var(--wd-accent); color: var(--wd-on-accent); box-shadow: 0 0 0 3px var(--wd-accent-soft); transition: background .2s, color .2s, box-shadow .2s; }
 .wd-rich-chapter-mount .wd-rich-pm .wd-rd-cite { display: inline; padding: 1px 5px; margin: 0 1px; border-radius: 4px; background: var(--wd-accent-soft); color: var(--wd-accent); font-size: 0.86em; white-space: nowrap; }
 .wd-rich-chapter-mount .wd-rich-pm .ProseMirror-selectednode { outline: 2px solid var(--wd-accent); outline-offset: 1px; border-radius: 4px; }
 .wd-rich-chapter-mount .wd-rich-pm .is-empty::before, .wd-rich-chapter-mount .wd-rich-pm:empty::before { content: '在这里写这一章的正文…'; color: var(--wd-text3); pointer-events: none; float: left; height: 0; }
@@ -483,6 +495,13 @@ h3.wd-body-h { font-size: 1.06em; }
 /* 夹注编辑：前后文字输入 + 拖放定位光标 */
 .wd-rich-cite-extra { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 7px 8px 4px; }
 .wd-rich-cite-extra label { display: flex; flex-direction: column; gap: 3px; font-size: 10.5px; color: var(--wd-text3); min-width: 0; }
+.wd-rich-cite-extra .wd-rich-cite-locator-field { grid-column: 1 / -1; }
+.wd-rich-cite-preview-wrap { margin: 2px 8px 0; padding: 7px 9px; border: 1px solid var(--wd-border-soft); border-radius: 8px; background: var(--wd-bg); }
+.wd-rich-cite-preview-label { font-size: 10.5px; color: var(--wd-text3); margin-bottom: 3px; }
+.wd-rich-cite-preview { font-size: 12.5px; line-height: 1.6; color: var(--wd-text); white-space: pre-wrap; word-break: break-word; }
+.wd-rich-cite-preview.is-empty { color: var(--wd-text3); font-size: 11.5px; }
+.wd-rich-cite-hint { margin-top: 4px; font-size: 10.5px; line-height: 1.5; color: var(--wd-text3); }
+.wd-rich-ref-pop { width: 360px; max-height: 470px; }
 .wd-rich-cite-textin { width: 100%; height: 26px; padding: 0 6px; border: 1px solid var(--wd-border); border-radius: 6px; background: var(--wd-bg); color: var(--wd-text); font-size: 11.5px; outline: none; }
 .wd-rich-cite-textin:focus { border-color: var(--wd-accent); box-shadow: 0 0 0 2px var(--wd-accent-soft); }
 .wd-drop-caret { position: fixed; z-index: 10087; width: 2px; background: var(--wd-accent); border-radius: 1px; pointer-events: none; box-shadow: 0 0 0 1px rgba(59,108,245,.15); animation: wd-drop-blink .9s steps(1,end) infinite; }

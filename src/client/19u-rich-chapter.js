@@ -468,6 +468,11 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
       onSave() { try { if (typeof manualSaveNow === 'function') manualSaveNow(); else saveOutlineNow() } catch { /* ignore */ } },
     })
     if (!handle) throw new Error('rich editor unavailable')
+    // 章节标题放进编辑框内部（与正文同一个滚动区，随正文一起滚动）；工具栏在其上方，是编辑框最顶部的操作区
+    if (!isBody && typeof makeChapterTitleInput === 'function') {
+      const titleInput = makeChapterTitleInput(current, { variant: 'chapter', focusKey: 'chapter-title' })
+      if (titleInput) mountEl.insertBefore(titleInput, mountEl.firstChild)
+    }
     let liveHandle = handle
     const findBar = installEditorFindBar(wrapEl, mountEl, () => liveHandle)
     hydrateRichMedia(handle.view && handle.view.dom)
@@ -554,16 +559,22 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
         const rawKey = cite.getAttribute('data-cite-key') || ''
         const prefix = cite.getAttribute('data-cite-prefix') || ''
         const suffix = cite.getAttribute('data-cite-suffix') || ''
+        const locator = cite.getAttribute('data-cite-locator') || ''
         const pos = locateRichEditorMarker(handle, cite, 'citation')
         if (pos >= 0) {
-          if (host.isConnected) openRichReferencePicker(cite, handle, current, { pos, key: rawKey, prefix, suffix })
+          if (host.isConnected) openRichReferencePicker(cite, handle, current, { pos, key: rawKey, prefix, suffix, locator })
           else setTimeout(() => {
             const entry = richChapterEditors.get(cid)
             if (!entry || !entry.handle || !entry.host) return
             const again = Array.from(entry.host.querySelectorAll('.wd-rd-cite[data-cite-key]')).find(el => el.getAttribute('data-cite-key') === rawKey)
             if (!again) return
             const p2 = locateRichEditorMarker(entry.handle, again, 'citation')
-            if (p2 >= 0) openRichReferencePicker(again, entry.handle, current, { pos: p2, key: rawKey, prefix: again.getAttribute('data-cite-prefix') || '', suffix: again.getAttribute('data-cite-suffix') || '' })
+            if (p2 >= 0) openRichReferencePicker(again, entry.handle, current, {
+              pos: p2, key: rawKey,
+              prefix: again.getAttribute('data-cite-prefix') || '',
+              suffix: again.getAttribute('data-cite-suffix') || '',
+              locator: again.getAttribute('data-cite-locator') || '',
+            })
           }, 120)
         }
         return

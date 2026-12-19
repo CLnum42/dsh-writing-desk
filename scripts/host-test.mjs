@@ -204,6 +204,17 @@ console.log('docx bytes', buf.length, 'header file', decodeURIComponent(dx.heade
   if (!titled.markdown.startsWith('# 测试项目：副标题甲\n\n## ') || titled.filename !== '测试项目：副标题甲.md') throw new Error('subtitle export mismatch: ' + titled.filename + ' | ' + JSON.stringify(titled.markdown.slice(0, 60)))
   const titledSingle = await J('POST', `/projects/${pid}/export`, { format: 'md', chapterIds: [ch1.id] })
   if (!titledSingle.markdown.startsWith('# ' + ch1.title)) throw new Error('scoped export should not carry the book title / subtitle')
+
+  // 独立文稿题目：创建时默认等于项目名称；PATCH docTitle 只改题目，不改项目名称；整书导出用新题目
+  const madeTitle = await J('POST', '/projects', { name: '项目名称固定', zotero: { mode: 'existing', collectionKey: 'V5MQ9I5W', includeSubcollections: false } })
+  if (madeTitle.project.docTitle !== '项目名称固定' || madeTitle.project.name !== '项目名称固定') throw new Error('new project docTitle should default to project name: ' + JSON.stringify({ n: madeTitle.project.name, d: madeTitle.project.docTitle }))
+  const patchedTitle = await J('PATCH', `/projects/${madeTitle.project.id}`, { docTitle: '写作者改的题目' })
+  if (patchedTitle.project.docTitle !== '写作者改的题目' || patchedTitle.project.name !== '项目名称固定') throw new Error('docTitle PATCH must not sync project name: ' + JSON.stringify({ n: patchedTitle.project.name, d: patchedTitle.project.docTitle }))
+  const stillName = await J('GET', `/projects/${madeTitle.project.id}`)
+  if (stillName.project.name !== '项目名称固定' || stillName.project.docTitle !== '写作者改的题目') throw new Error('docTitle should persist independently of name')
+  await J('PUT', `/projects/${madeTitle.project.id}/outline`, { chapters: [{ id: 'c_t', title: '第一章', draft: '正文。' }] })
+  const titledExport = await J('POST', `/projects/${madeTitle.project.id}/export`, { format: 'md' })
+  if (!titledExport.markdown.startsWith('# 写作者改的题目\n\n## ') || titledExport.filename !== '写作者改的题目.md') throw new Error('docTitle export mismatch: ' + titledExport.filename + ' | ' + JSON.stringify(titledExport.markdown.slice(0, 60)))
   await J('PATCH', `/projects/${pid}`, { subtitle: '' })
   const apa = await J('POST', `/projects/${pid}/export`, { format: 'md', chapterIds: [ch1.id], styleKey: 'apa' })
   if (apa.styleKey !== 'apa' || apa.markdown.includes('[1]')) throw new Error('styleKey override should switch to APA (author-date) for this export')

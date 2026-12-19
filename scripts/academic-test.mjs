@@ -1,5 +1,6 @@
 import { buildMarkdown, buildDocx } from '../src/docx.js'
 import { createAcademicContext, transformAcademicMarkdown } from '../src/academic.js'
+import { formatDocument } from '../src/citations.js'
 
 let fails = 0
 function check(name, cond, extra) { if (!cond) { fails++; console.error('FAIL:', name, extra ?? '') } else console.log('ok:', name) }
@@ -85,6 +86,16 @@ const nMd = buildMarkdown({ docTitle: '测试', chapters: nCh, formatted: nForma
 check('Markdown 脚注正文内引用按样式格式化', nMd.includes('[^1]: 参见 [1] 的讨论') && !nMd.includes('[[cite:'), nMd)
 const nDocx = buildDocx({ title: '测试', docTitle: '测试', chapters: nCh, formatted: nFormatted, references: [], formattedComments: nFc, noteStyle: 'endnote' }).toString('utf8')
 check('DOCX 尾注正文内引用按样式格式化', nDocx.includes('参见 [1] 的讨论') && !nDocx.includes('[[cite:'))
+
+// 导出时的引用定位（页码范围）与括号内文字：APA 写在圆括号内，GB/T 紧跟方括号
+{
+  const refs = [{ key: 'A1', title: '甲书', creators: [{ lastName: '王宁', firstName: '' }], date: '2020' }]
+  const ach = [{ id: 'c1', title: '导论', draft: '甲[[cite:A1|' + encodeURIComponent('参见 ') + '|' + encodeURIComponent('，转引') + '|' + encodeURIComponent('12-15') + ']]。', children: [] }]
+  const apaDoc = await formatDocument({ chapters: ach, refs, styleKey: 'apa' })
+  check('导出 APA：前缀/页码范围/后缀进入圆括号', apaDoc.formatted.get('c1') === '甲(参见 王宁, 2020, pp. 12-15，转引)。', apaDoc.formatted.get('c1'))
+  const gbDoc = await formatDocument({ chapters: ach, refs, styleKey: 'gb7714' })
+  check('导出 GB/T：页码范围紧跟方括号、前后文字在外', gbDoc.formatted.get('c1') === '甲参见 [1]12-15，转引。', gbDoc.formatted.get('c1'))
+}
 
 if (fails) { console.error(`academic test failed: ${fails}`); process.exit(1) }
 console.log('academic export ok')
