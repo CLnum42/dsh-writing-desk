@@ -236,15 +236,17 @@ h3.wd-body-h { font-size: 1.06em; }
 .wd-rich-tool:disabled { opacity: .34; cursor: default; }
 .wd-rich-tool:disabled:hover { background: transparent; color: var(--wd-text2); }
 .wd-rich-tool[data-rich-action="save"]:disabled:hover { color: var(--wd-text); }
-/* 章节 / 全文统一工具栏：文字格式 ｜ 学术插入 ｜ 编辑工具；按钮单行不折行 */
+/* 章节 / 全文统一工具栏：保存与撤销重做 ｜ 文字格式 ｜ 学术插入（含插入菜单）｜ 编辑工具；按钮单行不折行 */
 .wd-rich-cmd-toolbar { flex-wrap: nowrap; gap: 3px; padding: 2px 4px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .wd-rich-cmd-toolbar::-webkit-scrollbar { display: none; }
 .wd-rich-group { flex: none; display: flex; align-items: center; gap: 0; }
+.wd-rich-group-history { gap: 1px; }
 .wd-rich-group-insert { gap: 2px; }
 .wd-rich-cmd-toolbar .wd-rich-sep { flex: none; width: 1px; height: 14px; margin: 0; background: var(--wd-border-soft); }
 .wd-rich-cmd-toolbar .wd-rich-tool { flex: none; height: 24px; padding: 0 4px; border-radius: 5px; font-size: 10.5px; line-height: 24px; transition: background-color .12s ease-out, color .12s ease-out, box-shadow .12s ease-out; }
 .wd-rich-cmd-toolbar .wd-rich-tool:hover:not(:disabled) { background: var(--wd-hover); color: var(--wd-text); }
-.wd-rich-cmd-toolbar .wd-rich-tool.on { background: var(--wd-accent-soft); color: var(--wd-accent); }
+.wd-rich-cmd-toolbar .wd-rich-tool.on,
+.wd-rich-cmd-toolbar .wd-rich-tool[aria-expanded="true"] { background: var(--wd-accent-soft); color: var(--wd-accent); }
 .wd-rich-cmd-toolbar .wd-rich-tool:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 1px; }
 .wd-rich-cmd-toolbar .wd-rich-tool:disabled { opacity: .34; cursor: default; }
 .wd-rich-cmd-toolbar .wd-rich-icon { width: 22px; padding: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; }
@@ -252,12 +254,6 @@ h3.wd-body-h { font-size: 1.06em; }
 .wd-rich-cmd-toolbar .wd-rich-icon .wd-ic svg { width: 100%; height: 100%; display: block; }
 .wd-rich-cmd-toolbar .wd-rich-primary { padding: 0 5px; font-weight: 600; color: var(--wd-text); background: var(--wd-panel); box-shadow: inset 0 0 0 1px var(--wd-border-soft); }
 .wd-rich-cmd-toolbar .wd-rich-primary:hover:not(:disabled) { color: var(--wd-accent); background: var(--wd-accent-soft); box-shadow: inset 0 0 0 1px var(--wd-accent-soft); }
-.wd-rich-split { flex: none; display: inline-flex; align-items: center; border-radius: 5px; }
-.wd-rich-split .wd-rich-split-main { border-radius: 5px 0 0 5px; padding-right: 1px; }
-.wd-rich-split .wd-rich-split-caret { width: 12px; padding: 0; border-radius: 0 5px 5px 0; font-size: 7px; line-height: 24px; color: var(--wd-text3); }
-.wd-rich-split:hover .wd-rich-split-caret { color: var(--wd-text); }
-.wd-rich-split.on .wd-rich-split-main { background: var(--wd-accent-soft); color: var(--wd-accent); }
-.wd-rich-split.on .wd-rich-split-caret { color: var(--wd-accent); }
 .wd-rich-editor { flex: 1 1 0; min-height: 0; overflow: auto; border: 1px solid var(--wd-border); border-radius: 8px; background: var(--wd-panel); padding: 12px 14px; cursor: text; }
 .wd-rich-editor:focus-within { border-color: var(--wd-accent); box-shadow: 0 0 0 2px var(--wd-accent-ring, rgba(59, 130, 246, .18)); }
 .wd-rich-editor .wd-rich-pm { min-height: 100%; outline: none; font-size: 13.5px; line-height: 1.85; color: var(--wd-text); word-break: break-word; }
@@ -349,6 +345,7 @@ h3.wd-body-h { font-size: 1.06em; }
 .wd-body-editbar .wd-rich-toolbar { flex: 1 1 100%; min-width: 0; max-width: 100%; }
 .wd-body-bar-idle { flex: 0 1 auto; margin-left: auto; color: var(--wd-text3); font-size: 11px; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wd-body-rich-toolbar.is-idle .wd-rich-tool { opacity: .32; pointer-events: none; }
+.wd-body-rich-toolbar.is-idle .wd-rich-tool[data-rich-action="save"] { opacity: 1; pointer-events: auto; }
 .wd-body-rich-toolbar.is-idle .wd-rich-sep { opacity: .4; }
 .wd-body-editbar .wd-rich-toolbar { margin: 0; padding: 2px 3px; border-color: transparent; background: transparent; }
 .wd-body-editbar .wd-rich-tool:disabled { opacity: .34; cursor: default; }

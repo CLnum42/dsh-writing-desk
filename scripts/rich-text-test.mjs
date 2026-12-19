@@ -126,6 +126,32 @@ check('循环结构不抛异常（深度保护）', survived)
   const capDoc = markdownToRichDoc(capMd)
   check('表题解析为 table_caption 并保真往返', JSON.stringify(capDoc).includes('"type":"table_caption"') && richDocToMarkdown(capDoc) === capMd, richDocToMarkdown(capDoc))
   check('表题展示 HTML 输出编号容器', richDocToDisplayHtml(capDoc).includes('data-tablecap-id="tbl_a"') && richDocToDisplayHtml(capDoc).includes('wd-tbl-num'))
+  // 自动题注绑定：未经 tablecap 的 Markdown / HTML / 嵌套表格也要补上表题槽位；已有题注不能重复
+  const autoTableDoc = normalizeRichDoc({ type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: '前文' }] },
+    { type: 'table', content: [{ type: 'table_row', content: [{ type: 'table_cell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'A' }] }] }] }] },
+    { type: 'table', content: [{ type: 'table_row', content: [{ type: 'table_cell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'B' }] }] }] }] },
+  ] })
+  const autoTableCap = autoTableDoc.content.filter(n => n.type === 'table_caption')
+  check('无显式表题的两张表格自动绑定独立表题槽位', autoTableCap.length === 2 && autoTableDoc.content[1].type === 'table_caption' && autoTableDoc.content[3].type === 'table_caption' && autoTableDoc.content[4].type === 'table' && autoTableCap.every(n => n.attrs.id.startsWith('tbl_auto_') && n.attrs.caption === ''), autoTableDoc.content.map(n => n.type + ':' + (n.attrs && n.attrs.id || '')))
+  const autoCapMd = markdownToRichDoc('| 术语 | 译法 |\n| --- | --- |\n| voice | 声音 |')
+  const autoCapMd2 = normalizeRichDoc(autoCapMd)
+  check('Markdown 表格自动绑定表题且规范化幂等', autoCapMd.content[0].type === 'table_caption' && autoCapMd.content[1].type === 'table' && richDocFingerprint(autoCapMd) === richDocFingerprint(autoCapMd2), autoCapMd.content.map(n => n.type))
+  const htmlCapTypes = hdoc.content.map(n => n.type)
+  check('HTML 迁移的表格同样自动绑定表题', htmlCapTypes[htmlCapTypes.indexOf('table') - 1] === 'table_caption', htmlCapTypes)
+  const explicitCapDoc = normalizeRichDoc({ type: 'doc', content: [
+    { type: 'table_caption', attrs: { id: 'tbl_keep', caption: '保留的表题' } },
+    { type: 'table', content: [{ type: 'table_row', content: [{ type: 'table_cell', content: [{ type: 'paragraph' }] }] }] },
+  ] })
+  check('已有表题不被重复添加也不覆盖内容', explicitCapDoc.content.filter(n => n.type === 'table_caption').length === 1 && explicitCapDoc.content[0].attrs.id === 'tbl_keep' && explicitCapDoc.content[0].attrs.caption === '保留的表题')
+  const nestedTableDoc = normalizeRichDoc({ type: 'doc', content: [
+    { type: 'blockquote', content: [{ type: 'table', content: [{ type: 'table_row', content: [{ type: 'table_cell', content: [{ type: 'paragraph' }] }] }] }] },
+    { type: 'bullet_list', content: [{ type: 'list_item', content: [{ type: 'table', content: [{ type: 'table_row', content: [{ type: 'table_cell', content: [{ type: 'paragraph' }] }] }] }] }] },
+  ] })
+  check('引用块与列表内的表格也自动绑定表题', nestedTableDoc.content[0].content[0].type === 'table_caption' && nestedTableDoc.content[0].content[1].type === 'table' && nestedTableDoc.content[1].content[0].content[0].type === 'table_caption' && nestedTableDoc.content[1].content[0].content[1].type === 'table' && richDocFingerprint(nestedTableDoc) === richDocFingerprint(normalizeRichDoc(nestedTableDoc)), JSON.stringify(nestedTableDoc).slice(0, 400))
+  const bareFigure = normalizeRichDoc({ type: 'doc', content: [{ type: 'figure', attrs: { id: 'fig_only', fileId: 'f_1' } }] })
+  const bareFigureHtml = richDocToDisplayHtml(bareFigure)
+  check('所有 figure 节点自带 caption 字段并由 schema 固定输出 figcaption', bareFigure.content[0].attrs.caption === '' && bareFigureHtml.includes('<figcaption>') && bareFigureHtml.includes('wd-fig-num'), bareFigureHtml)
 }
 
 
@@ -214,13 +240,15 @@ check('循环结构不抛异常（深度保护）', survived)
   check('表格矩形化：补齐缺格并去掉右侧全空列/尾部空行', rect.rows.length === 2 && rect.rows.every(r => r.length === 2) && rect.rows[1].join(',') === 'c,', JSON.stringify(rect))
   const alignMd = '| 左 | 中 | 右 |\n|:---|:---:|---:|\n| a | b | c |'
   const adoc = markdownToRichDoc(alignMd)
-  const cellAttrs = adoc.content[0].content[0].content.map(c => c.attrs && c.attrs.align)
+  const adocTable = adoc.content.find(b => b.type === 'table')
+  const cellAttrs = adocTable.content[0].content.map(c => c.attrs && c.attrs.align)
   check('Markdown 表格对齐解析进单元格属性', cellAttrs.join(',') === 'left,center,right', JSON.stringify(cellAttrs))
-  check('Markdown 导回时还原表格对齐分隔行', richDocToMarkdown(adoc) === '| 左 | 中 | 右 |\n| :--- | :---: | ---: |\n| a | b | c |', richDocToMarkdown(adoc))
+  check('Markdown 导回时还原表格对齐分隔行并带自动表题', richDocToMarkdown(adoc) === '[[tablecap:tbl_auto_1|]]\n\n| 左 | 中 | 右 |\n| :--- | :---: | ---: |\n| a | b | c |', richDocToMarkdown(adoc))
   const disp = richDocToDisplayHtml(adoc)
   check('展示 HTML 表格输出列对齐样式', disp.includes('<th style="text-align:left">') && disp.includes('<td style="text-align:center">'), disp)
   const nd = normalizeRichDoc(adoc)
-  check('normalizeRichDoc 保留表格对齐属性', nd.content[0].content[1].content[1].attrs.align === 'center', JSON.stringify(nd.content[0].content[1].content[1]))
+  const ndTable = nd.content.find(b => b.type === 'table')
+  check('normalizeRichDoc 保留表格对齐属性', ndTable.content[1].content[1].attrs.align === 'center', JSON.stringify(ndTable.content[1].content[1]))
 }
 
 // P10：空题注只保留编号、不把占位提示写进导出；填写后显示编号 + 题注

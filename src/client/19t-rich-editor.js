@@ -431,12 +431,6 @@ function richEditorInTable(handle) {
   try { return !!rt.richInTable(handle.view) } catch { return false }
 }
 
-function insertRichEditorTableCaption(handle, attrs) {
-  const rt = richEditorRuntime()
-  if (!rt || !handle || !handle.view || typeof rt.insertRichTableCaption !== 'function') return false
-  try { return !!rt.insertRichTableCaption(handle.view, attrs) } catch { return false }
-}
-
 function openRichEditorCaption(handle, kind, id) {
   const rt = richEditorRuntime()
   if (!rt || !handle || !handle.view || typeof rt.openRichCaptionEditor !== 'function') return false

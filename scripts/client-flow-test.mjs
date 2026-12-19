@@ -586,7 +586,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('引用卡片预览与插入都仅去掉后缀末尾空白', (popSrc.match(/String\(suffixIn\.value \|\| ''\)\.replace\(\/\\s\+\$\/, ''\)/g) || []).length === 2)
 }
 
-/* ── 8) 编辑器工具栏：三组布局、分段菜单、保存移出与样式约束 ── */
+/* ── 8) 编辑器工具栏：保存/撤销重做置左、三组布局、统一插入菜单与题注入口收敛 ── */
 {
   const paintRef = { paint: () => {} }
   const mockHandle = { view: {}, focus() {}, blur() {}, chapter: { id: 'c1' } }
@@ -594,60 +594,70 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   paintRef.paint()
   const barEl = tb.el
   const groups = barEl.querySelectorAll('.wd-rich-group')
-  check('编辑器工具栏按 3 组组织：文字格式 / 学术插入 / 编辑工具',
-    barEl.classList.contains('wd-rich-cmd-toolbar') && groups.length === 3
+  check('编辑器工具栏按 4 组组织：保存与撤销重做 / 文字格式 / 学术插入 / 编辑工具',
+    barEl.classList.contains('wd-rich-cmd-toolbar') && groups.length === 4
+      && !!barEl.querySelector('.wd-rich-group-history')
       && !!barEl.querySelector('.wd-rich-group-format')
       && !!barEl.querySelector('.wd-rich-group-insert')
-      && !!barEl.querySelector('.wd-rich-group-tools'),
+      && !!barEl.querySelector('.wd-rich-group-tools')
+      && barEl.children[0].classList.contains('wd-rich-group-history'),
     groups.map(g => g.getAttribute('aria-label')))
+  const history = barEl.querySelector('.wd-rich-group-history')
+  const historyActions = history.querySelectorAll('.wd-rich-tool').map(b => b.getAttribute('data-rich-action'))
+  check('最左侧依次为保存按钮与撤销 / 重做图标',
+    historyActions.join(',') === 'save,undo,redo'
+      && textOf(history) === '保存↶↷'
+      && history.querySelectorAll('.wd-rich-icon').length === 2
+      && (history.querySelector('[data-rich-action="undo"]').getAttribute('aria-label') || '').includes('撤销键入')
+      && (history.querySelector('[data-rich-action="redo"]').getAttribute('aria-label') || '').includes('重做键入'),
+    historyActions.join(','))
   const fmt = barEl.querySelector('.wd-rich-group-format')
   const ins = barEl.querySelector('.wd-rich-group-insert')
   const tools = barEl.querySelector('.wd-rich-group-tools')
   check('文字格式组紧凑化为 B / I / H2 / H3 / ❝ / • / 1.',
     textOf(fmt) === 'BIH2H3❝•1.' && fmt.querySelectorAll('.wd-rich-tool').length === 7, textOf(fmt))
-  check('学术插入组以注释 / 引用为主操作，并把公式 / 图 / 表收为分段按钮',
-    textOf(ins).includes('注释') && textOf(ins).includes('引用')
-      && ins.querySelectorAll('.wd-rich-split').length === 3
+  const insertBtnEl = ins.querySelector('.wd-rich-insert')
+  check('学术插入组保留注释 / 引用主操作，并把表 / 图 / 公式收进单个插入图标',
+    textOf(ins) === '注释引用'
+      && !!insertBtnEl
+      && insertBtnEl.getAttribute('aria-haspopup') === 'menu'
+      && insertBtnEl.getAttribute('aria-expanded') === 'false'
+      && !!insertBtnEl.querySelector('.wd-ic')
       && ins.querySelectorAll('.wd-rich-primary').length === 2
-      && !textOf(ins).includes('行内公式') && !textOf(ins).includes('独立公式')
-      && !textOf(ins).includes('图题') && !textOf(ins).includes('表题'),
+      && ins.querySelectorAll('.wd-rich-split').length === 0,
     textOf(ins))
   const clearBtnEl = tools.querySelector('[data-rich-action="clear"]')
-  check('编辑工具组移除保存按钮，保留查找 / 清除格式 / 撤销 / 重做 / 更多',
-    !textOf(tools).includes('保存') && !barEl.querySelector('[data-rich-action="save"]')
-      && !!tools.querySelector('[data-rich-action="undo"]') && !!tools.querySelector('[data-rich-action="redo"]')
+  const iconButtons = tools.querySelectorAll('.wd-rich-icon')
+  check('编辑工具组仅保留查找 / 清除格式 / 更多，不再含保存与撤销重做',
+    textOf(tools) === ''
+      && iconButtons.length === 3
+      && !tools.querySelector('[data-rich-action="save"]')
+      && !tools.querySelector('[data-rich-action="undo"]')
+      && !tools.querySelector('[data-rich-action="redo"]')
       && !!clearBtnEl && (clearBtnEl.getAttribute('aria-label') || '').includes('清除格式')
-      && !!clearBtnEl.querySelector('.wd-ic')
-      && tools.querySelectorAll('.wd-rich-icon').length === 5
-      && !textOf(tools).includes('清除格式'), textOf(tools))
-  const splitCaretTitles = barEl.querySelectorAll('.wd-rich-split-caret').map(b => b.getAttribute('aria-label'))
-  check('公式 / 图 / 表分段按钮都有下拉箭头与提示',
-    splitCaretTitles.length === 3 && splitCaretTitles[0].includes('公式') && splitCaretTitles[1].includes('图片') && splitCaretTitles[2].includes('表格'),
-    splitCaretTitles)
+      && !!clearBtnEl.querySelector('.wd-ic'),
+    textOf(tools))
 
-  const carets = barEl.querySelectorAll('.wd-rich-split-caret')
-  fire(carets[0], 'click', { target: carets[0] })
+  fire(insertBtnEl, 'click', { target: insertBtnEl })
   await sleep(5)
   let menu = doc.body.querySelector('.wd-rich-tool-menu')
-  check('点公式下拉箭头弹出「行内公式 / 独立公式」菜单',
-    !!menu && textOf(menu).includes('行内公式') && textOf(menu).includes('独立公式') && carets[0].getAttribute('aria-expanded') === 'true',
-    menu && textOf(menu))
+  const menuLabels = menu ? menu.querySelectorAll('.wd-rich-tool-menu-label').map(el => textOf(el)) : []
+  check('点插入图标弹出菜单，按表 → 图 → 公式顺序提供行内 / 独立公式',
+    !!menu
+      && menuLabels.join('|') === '表|图|行内公式|独立公式'
+      && textOf(menu).includes('自动绑定表题')
+      && textOf(menu).includes('自动绑定图题')
+      && textOf(menu).includes('公式')
+      && textOf(menu).indexOf('表') < textOf(menu).indexOf('图')
+      && textOf(menu).indexOf('图') < textOf(menu).indexOf('公式')
+      && insertBtnEl.getAttribute('aria-expanded') === 'true',
+    menuLabels.join('|'))
+  check('插入菜单不再提供单独的图题 / 表题占位入口',
+    !!menu && !menuLabels.includes('插入表题') && !menuLabels.includes('仅插入图题占位') && !textOf(menu).includes('仅插入图题占位') && !textOf(menu).includes('在上方插入表题'),
+    menuLabels.join('|'))
   client.closeRichToolbarMenus()
-  check('关闭菜单后移除浮层并复位 aria-expanded', !doc.body.querySelector('.wd-rich-tool-menu') && carets[0].getAttribute('aria-expanded') === 'false')
+  check('关闭菜单后移除浮层并复位 aria-expanded', !doc.body.querySelector('.wd-rich-tool-menu') && insertBtnEl.getAttribute('aria-expanded') === 'false')
 
-  fire(carets[1], 'click', { target: carets[1] })
-  await sleep(5)
-  menu = doc.body.querySelector('.wd-rich-tool-menu')
-  check('点图下拉箭头提供「插入图片 / 仅插入图题占位」', !!menu && textOf(menu).includes('插入图片') && textOf(menu).includes('仅插入图题占位'), menu && textOf(menu))
-  client.closeRichToolbarMenus()
-
-  fire(carets[2], 'click', { target: carets[2] })
-  await sleep(5)
-  menu = doc.body.querySelector('.wd-rich-tool-menu')
-  check('光标不在表格内时，表下拉菜单只出现插入表格 / 插入表题', !!menu && textOf(menu).includes('插入表格') && textOf(menu).includes('插入表题') && !textOf(menu).includes('当前表格'), menu && textOf(menu))
-  client.closeRichToolbarMenus()
-
-  const iconButtons = tools.querySelectorAll('.wd-rich-icon')
   const moreBtn = iconButtons[iconButtons.length - 1]
   fire(moreBtn, 'click', { target: moreBtn })
   await sleep(5)
@@ -657,16 +667,20 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
 
   const richCss = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
   const toolsSrc = fs.readFileSync(path.join(dir, '19ub-rich-tools.js'), 'utf8')
-  check('工具栏样式强制单行不换行，并带分组 / 激活 / 菜单样式',
+  check('工具栏样式强制单行不换行，并带左侧历史组 / 激活 / 菜单样式',
     /\.wd-rich-cmd-toolbar\s*\{[^}]*flex-wrap:\s*nowrap/.test(richCss)
-      && /\.wd-rich-group\s*\{/.test(richCss)
+      && /\.wd-rich-group-history\s*\{/.test(richCss)
       && /\.wd-rich-tool-menu\s*\{/.test(richCss)
-      && /\.wd-rich-split\.on\s+\.wd-rich-split-main/.test(richCss))
-  check('表格分段按钮支持光标在表内时的上下文状态与菜单',
-    /tableSplit\.setAttribute\('data-rich-context', 'table'\)/.test(toolsSrc)
-      && /tableSplit\.classList\.toggle\('on', inTable\)/.test(toolsSrc)
+      && /aria-expanded="true"/.test(richCss)
+      && !/\.wd-rich-split/.test(richCss))
+  check('插入菜单按表 → 图 → 公式排序且不再有单独题注插入代码',
+    /label: '表'[\s\S]*label: '图'[\s\S]*heading: '公式'/.test(toolsSrc)
+      && !/仅插入图题占位|插入表题|insertRichFigureAtTarget|insertRichTableCaptionAtTarget/.test(toolsSrc))
+  check('光标在表格内时插入图标进入上下文并追加当前表格操作',
+    /insertBtn\.classList\.toggle\('on', inTable\)/.test(toolsSrc)
+      && /insertBtn\.setAttribute\('data-rich-context', inTable \? 'table' : 'insert'\)/.test(toolsSrc)
       && /heading: '当前表格'/.test(toolsSrc)
-      && /richTableOpItems\(target, \{ includeCaption: false \}\)/.test(toolsSrc))
+      && /richTableOpItems\(target\)/.test(toolsSrc))
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)

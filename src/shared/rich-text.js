@@ -165,13 +165,13 @@ function richNormalizeBlock(raw, depth, budget) {
     return { type: 'blockquote', content: content.length ? content : [{ type: 'paragraph' }] }
   }
   if (type === 'bullet_list' || type === 'ordered_list') {
-    const items = richNormalizeBlocks(raw.content, depth + 1, budget).map(n => n.type === 'list_item' ? n : { type: 'list_item', content: [n.type === 'paragraph' || n.type === 'heading' || n.type === 'blockquote' || n.type === 'code_block' || n.type === 'bullet_list' || n.type === 'ordered_list' || n.type === 'table' ? n : { type: 'paragraph' }] })
+    const items = richNormalizeBlocks(raw.content, depth + 1, budget).map(n => n.type === 'list_item' ? n : { type: 'list_item', content: [n.type === 'paragraph' || n.type === 'heading' || n.type === 'blockquote' || n.type === 'code_block' || n.type === 'bullet_list' || n.type === 'ordered_list' || n.type === 'table' || n.type === 'table_caption' || n.type === 'figure' || n.type === 'math_block' ? n : { type: 'paragraph' }] })
     const attrs = type === 'ordered_list' ? { start: Math.max(1, Math.round(Number(raw.attrs && raw.attrs.start) || 1)) } : undefined
     return { type, ...(attrs ? { attrs } : {}), content: items.length ? items : [{ type: 'list_item', content: [{ type: 'paragraph' }] }] }
   }
   if (type === 'list_item') {
     const content = richNormalizeBlocks(raw.content, depth + 1, budget)
-    const safe = content.filter(n => n.type === 'paragraph' || n.type === 'heading' || n.type === 'blockquote' || n.type === 'code_block' || n.type === 'bullet_list' || n.type === 'ordered_list' || n.type === 'table')
+    const safe = content.filter(n => n.type === 'paragraph' || n.type === 'heading' || n.type === 'blockquote' || n.type === 'code_block' || n.type === 'bullet_list' || n.type === 'ordered_list' || n.type === 'table' || n.type === 'table_caption' || n.type === 'figure' || n.type === 'math_block')
     return { type: 'list_item', content: safe.length ? safe : [{ type: 'paragraph' }] }
   }
   const normTableCell = c => {
@@ -240,6 +240,33 @@ export function normalizeRichDoc(input) {
     }
     return b
   }).filter(Boolean)
+  // 所有表格都必须紧邻表题槽位：兼容旧文档 / Markdown / HTML 迁移等没有显式题注的输入。
+  // 自动补齐使用确定性 id，保证重复规范化与指纹计算稳定；已有题注不重复添加。
+  let autoCapSeq = 0
+  const ensureTableCaptions = nodes => {
+    const out = []
+    for (const n of nodes) {
+      if (!n) continue
+      if (n.type === 'blockquote' && Array.isArray(n.content)) {
+        n.content = ensureTableCaptions(n.content)
+      } else if ((n.type === 'bullet_list' || n.type === 'ordered_list') && Array.isArray(n.content)) {
+        n.content = n.content.map(it => it && it.type === 'list_item' && Array.isArray(it.content)
+          ? { ...it, content: ensureTableCaptions(it.content) }
+          : it)
+      } else if (n.type === 'list_item' && Array.isArray(n.content)) {
+        n.content = ensureTableCaptions(n.content)
+      }
+      if (n.type === 'table') {
+        const prev = out[out.length - 1]
+        if (!prev || prev.type !== 'table_caption') {
+          out.push({ type: 'table_caption', attrs: { id: `tbl_auto_${++autoCapSeq}`, caption: '' } })
+        }
+      }
+      out.push(n)
+    }
+    return out
+  }
+  blocks = ensureTableCaptions(blocks)
   if (!blocks.length) blocks = [{ type: 'paragraph' }]
   return { type: 'doc', content: blocks }
 }
