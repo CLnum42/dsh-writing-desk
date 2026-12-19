@@ -110,27 +110,36 @@
       return !had
     }
 
-    /** 摘录块文本。pickedText 有值时只摘选中的那段（多行每行都加引用前缀）。 */
+    /** 摘录文本：只插入笔记纯文字，不带 > 引用符号与【摘录】标签；pickedText 有值时只摘选中的那段。 */
     function noteExcerptText(note, pickedText) {
       let body
       if (pickedText !== undefined && pickedText !== null) {
-        body = String(pickedText).replace(/\r\n/g, '\n').trim().split('\n').map(l => l.trim()).filter(Boolean).join('\n> ')
+        body = String(pickedText).replace(/\r\n/g, '\n').trim().split('\n').map(l => l.trim()).filter(Boolean).join('\n')
       } else {
-        body = notePlainText(noteText(note)).slice(0, 200)
+        let raw = noteText(note)
+        try { body = noteReadableText(raw) } catch { body = notePlainText(raw) }
+        body = String(body || '').slice(0, 200)
       }
-      return `\n> 【摘录 · ${note.title || '笔记'}】\n> ${body || '（空）'}\n\n`
+      return String(body || '').replace(/^>\s?/gm, '').trim()
     }
 
-    /** 在正文光标处插入摘录；正文没有焦点 / 没有记录光标时插到本章末尾。 */
+    /** 在正文光标处插入纯文字；正文没有焦点 / 没有记录光标时插到本章末尾。 */
     function insertNoteExcerpt(note, pickedText) {
       const ch = currentChapterForLink()
       if (!ch) { toast('请先在左侧大纲选择一个章节', 'warn'); return }
       const text = noteExcerptText(note, pickedText)
+      if (!text) { toast('这条笔记没有可插入的文字', 'warn'); return }
       const ta = typeof draftTextarea === 'function' ? draftTextarea() : null
       const hasPos = (ta && document.activeElement === ta && currentPaper.chapterId === ch.id)
         || (S.transient.caret && S.transient.caret.chapterId === ch.id)
-      insertDraftText(ch, text)
-      toast(pickedText ? '已插入选中的文字' : (hasPos ? '已插入摘录' : '已把摘录插到正文末尾'))
+      const handle = typeof richHandleForMaterial === 'function' ? richHandleForMaterial(ch) : null
+      if (handle && typeof insertRichEditorPlainText === 'function' && insertRichEditorPlainText(handle, text)) {
+        scheduleSave()
+        try { handle.focus() } catch { /* ignore */ }
+      } else {
+        insertDraftText(ch, text)
+      }
+      toast(pickedText ? '已插入选中的文字' : (hasPos ? '已插入笔记文字' : '已把笔记文字插到正文末尾'))
     }
 
     /** 速读正文里当前选中的文字（不在速读正文里选的就不算）。 */

@@ -78,18 +78,25 @@ function insertRichLinkAtTarget(handle) {
 }
 
 let richToolbarMenuCleanup = null
+let richToolbarMenuAnchor = null
 function closeRichToolbarMenus() {
   if (typeof richToolbarMenuCleanup === 'function') {
     try { richToolbarMenuCleanup() } catch { /* ignore */ }
     richToolbarMenuCleanup = null
   }
+  richToolbarMenuAnchor = null
   try { document.querySelectorAll('.wd-rich-tool-menu, .wd-table-menu').forEach(el => el.remove()) } catch { /* ignore */ }
   try { document.querySelectorAll('.wd-rich-tool[aria-expanded="true"]').forEach(el => el.setAttribute('aria-expanded', 'false')) } catch { /* ignore */ }
 }
 function closeTableMenu() { closeRichToolbarMenus() }
 
-/** 锚定式下拉菜单：带键盘导航、Esc 关闭和点击外部收起，选择后恢复编辑器焦点。 */
+/** 锚定式下拉菜单：带键盘导航、Esc 关闭和点击外部收起，再次点击同一锚点按钮切换关闭，选择后恢复编辑器焦点。 */
 function openRichToolbarMenu(anchorEl, items, opts = {}) {
+  // 同一个按钮再次点击：收起当前菜单，而不是先关闭再重新打开（插入 / 更多等菜单统一行为）
+  if (richToolbarMenuCleanup && richToolbarMenuAnchor === anchorEl) {
+    closeRichToolbarMenus()
+    return
+  }
   closeRichToolbarMenus()
   const menu = h('div', { class: 'wd-rich-tool-menu', role: 'menu', 'aria-label': opts.label || '编辑工具菜单' })
   let closed = false
@@ -103,9 +110,11 @@ function openRichToolbarMenu(anchorEl, items, opts = {}) {
     if (onKey) document.removeEventListener('keydown', onKey, true)
     if (anchorEl && anchorEl.setAttribute) anchorEl.setAttribute('aria-expanded', 'false')
     if (richToolbarMenuCleanup === close) richToolbarMenuCleanup = null
+    if (richToolbarMenuAnchor === anchorEl) richToolbarMenuAnchor = null
     if (focusBack && typeof opts.restoreFocus === 'function') { try { opts.restoreFocus() } catch { /* ignore */ } }
   }
   richToolbarMenuCleanup = close
+  richToolbarMenuAnchor = anchorEl || null
   const focusable = []
   for (const item of items || []) {
     if (!item) continue

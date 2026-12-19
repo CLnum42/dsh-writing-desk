@@ -88,6 +88,43 @@ function richPushInline(out, node) {
   }
 }
 
+/** 把旧文档里以纯文本形式遗留的 [[cite:...]] / [[xref:...]] / [^n] 标记拆回结构化节点。 */
+function richExpandLegacyMarkers(text, marks) {
+  const src = String(text == null ? '' : text)
+  if (!/\[\[cite:|\[\[xref:|\[\^\d/.test(src)) return [{ type: 'text', text: src, marks }]
+  const out = []
+  const re = /\[\[cite:([^\[\]\n]+)\]\]|\[\[xref:([^|[\]\n]+)\|([^\[\]\n]*)\]\]|\[\^(\d{1,4})\]/g
+  let last = 0
+  let m
+  while ((m = re.exec(src))) {
+    if (m.index > last) out.push({ type: 'text', text: src.slice(last, m.index), marks })
+    if (m[1] !== undefined) {
+      const segs = m[1].split('|')
+      const key = String(segs[0] || '').trim()
+      if (!key) {
+        out.push({ type: 'text', text: m[0], marks })
+      } else {
+        let prefix = '', suffix = '', locator = ''
+        try { prefix = decodeURIComponent(segs[1] || '') } catch { prefix = segs[1] || '' }
+        try { suffix = decodeURIComponent(segs[2] || '') } catch { suffix = segs[2] || '' }
+        try { locator = decodeURIComponent(segs[3] || '') } catch { locator = segs[3] || '' }
+        const attrs = { key }
+        if (prefix) attrs.prefix = prefix
+        if (suffix) attrs.suffix = suffix
+        if (locator) attrs.locator = locator
+        out.push({ type: 'citation', attrs })
+      }
+    } else if (m[2] !== undefined) {
+      out.push({ type: 'xref', attrs: { targetId: m[2], label: m[3] || m[2] } })
+    } else if (m[4] !== undefined) {
+      out.push({ type: 'comment_ref', attrs: { marker: Number(m[4]) } })
+    }
+    last = re.lastIndex
+  }
+  if (last < src.length) out.push({ type: 'text', text: src.slice(last), marks })
+  return out.length ? out : [{ type: 'text', text: src, marks }]
+}
+
 function richNormalizeInline(nodes, budget) {
   const out = []
   if (!Array.isArray(nodes)) return out
@@ -100,7 +137,7 @@ function richNormalizeInline(nodes, budget) {
       if (budget.chars + text.length > RICH_MAX_TEXT) text = text.slice(0, Math.max(0, RICH_MAX_TEXT - budget.chars))
       if (!text) break
       budget.chars += text.length
-      richPushInline(out, { type: 'text', text, marks: raw.marks })
+      for (const piece of richExpandLegacyMarkers(text, raw.marks)) richPushInline(out, piece)
     } else if (raw.type === 'hard_break') {
       richPushInline(out, { type: 'hard_break' })
     } else if (raw.type === 'comment_ref' || raw.type === 'citation' || raw.type === 'xref' || raw.type === 'math_inline') {
@@ -130,7 +167,13 @@ function richNormalizeBlock(raw, depth, budget) {
   if (!richIsObj(raw) || depth > RICH_MAX_DEPTH || budget.nodes++ > RICH_MAX_NODES) return null
   const type = raw.type
   if (type === 'paragraph') {
-    const content = richNormalizeInline(raw.content, budget)
+    let content = richNormalizeInline(raw.content, budget)
+    // 旧版从右栏拖入笔记时把 Markdown 引用前缀「> 」与「【摘录 · …】」标题写成了普通文字；规范化时还原为纯文字
+    if (content.length === 1 && content[0].type === 'text' && /^>\s?【摘录 · [\s\S]*】\s*$/.test(content[0].text.trim())) return null
+    if (content.length && content[0].type === 'text' && /^>\s?/.test(content[0].text)) {
+      const rest = content[0].text.replace(/^>\s?/, '')
+      content = rest ? [{ ...content[0], text: rest }, ...content.slice(1)] : content.slice(1)
+    }
     return { type: 'paragraph', ...(content.length ? { content } : {}) }
   }
   if (type === 'heading') {
@@ -883,6 +926,29 @@ export function markdownToRichDoc(input) {
       flushPara()
       const qLines = []
       while (i < lines.length && /^\s*>\s?/.test(lines[i])) { qLines.push(lines[i].replace(/^\s*>\s?/, '')); i++ }
+      // 旧版从右栏拖入笔记生成的「> 【摘录 · 标题】」块：按纯文字段落迁移，不再保留引用块格式
+      if (qLines.length && /^【摘录 · [\s\S]*】\s*$/.test(qLines[0].trim())) {
+        for (const ln of qLines.slice(1)) {
+          if (!ln.trim()) continue
+          const content = richNormalizeInline(richParseInlineMd(ln), { nodes: 0, chars: 0 })
+          blocks.push({ type: 'paragraph', ...(content.length ? { content } : {}) })
+        }
+        // 旧版导出常把摘录标题与摘录正文拆成两个相邻引用块（中间可能隔空行）：一并还原为纯文字段落
+        let j = i
+        while (j < lines.length && !lines[j].trim()) j++
+        if (j < lines.length && /^\s*>\s?/.test(lines[j])) {
+          i = j
+          while (i < lines.length && /^\s*>\s?/.test(lines[i])) {
+            const ln = lines[i].replace(/^\s*>\s?/, '')
+            if (ln.trim()) {
+              const content = richNormalizeInline(richParseInlineMd(ln), { nodes: 0, chars: 0 })
+              blocks.push({ type: 'paragraph', ...(content.length ? { content } : {}) })
+            }
+            i++
+          }
+        }
+        continue
+      }
       const inner = markdownToRichDoc(qLines.join('\n')).content
       blocks.push({ type: 'blockquote', content: inner.length ? inner : [{ type: 'paragraph' }] })
       continue

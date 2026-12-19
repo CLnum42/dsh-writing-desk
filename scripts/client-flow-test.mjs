@@ -408,7 +408,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const bodyBtn = host.querySelector('.wd-body-totalbar .wd-commit-btn')
   check('全文页：无修改时按钮禁用，按钮文案直接显示「版本已提交」', !!bodyBtn && bodyBtn.disabled === true && textOf(bodyBtn) === '版本已提交' && bodyBtn.title.includes('无需重复提交'), bodyBtn && { disabled: bodyBtn.disabled, text: textOf(bodyBtn), title: bodyBtn.title })
   const bodyState = host.querySelector('.wd-body-totalbar .wd-commit-state')
-  check('全文页：不再额外显示「已与最新提交一致」状态提醒', !!bodyState && bodyState.style.display === 'none', bodyState && { display: bodyState.style.display, text: textOf(bodyState) })
+  check('全文页：顶栏不再显示提交状态提示条', !bodyState)
   check('全文页：导航按钮不显示未提交徽标', !host.querySelectorAll('.wd-flowseg-btn')[3].querySelector('.wd-flowseg-badge'))
 
   S.ui.mode = 'write'
@@ -418,7 +418,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const chBtn = host.querySelector('.wd-chapter-actions .wd-commit-btn')
   const chChip = host.querySelector('.wd-chapter-actions .wd-commit-state')
   check('章节页：无修改时按钮同样显示「版本已提交」并禁用', !!chBtn && chBtn.disabled === true && textOf(chBtn) === '版本已提交' && chBtn.title.includes('无需重复提交'), chBtn && { disabled: chBtn.disabled, text: textOf(chBtn), title: chBtn.title })
-  check('章节页：已提交且全书一致时隐藏重复状态条', !!chChip && chChip.style.display === 'none', chChip && { display: chChip.style.display, text: textOf(chChip) })
+  check('章节页：顶栏不再显示提交状态提示条', !chChip)
 
   S.data.outline[1].draft = '这里改一个字。'
   check('改正文后 commitHasChanges 恢复 true', client.commitHasChanges() === true)
@@ -426,8 +426,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   await sleep(5)
   const chBtn2 = host.querySelector('.wd-chapter-actions .wd-commit-btn')
   const chChip2 = host.querySelector('.wd-chapter-actions .wd-commit-state')
-  check('章节页：有修改后按钮恢复可用并回到「提交版本」', !!chBtn2 && chBtn2.disabled === false && textOf(chBtn2) === '提交版本' && !chBtn2.title.includes('无需重复提交'), chBtn2 && { disabled: chBtn2.disabled, text: textOf(chBtn2), title: chBtn2.title })
-  check('章节页：有修改后状态条恢复显示', !!chChip2 && chChip2.style.display === '' && textOf(chChip2).includes('已提交'), chChip2 && { display: chChip2.style.display, text: textOf(chChip2) })
+  check('章节页：有修改后按钮恢复可用并显示「版本提交」', !!chBtn2 && chBtn2.disabled === false && textOf(chBtn2) === '版本提交' && !chBtn2.title.includes('无需重复提交'), chBtn2 && { disabled: chBtn2.disabled, text: textOf(chBtn2), title: chBtn2.title })
+  check('章节页：有修改时也不出现状态提示条', !chChip2)
 
   S.data.outline[1].draft = '已经写了一段。'
   S.data.versions = []
@@ -461,18 +461,17 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     const actions = host.querySelector('.wd-chapter-actions')
     const txt = actions ? textOf(actions) : ''
     const hist = actions ? actions.querySelector('.wd-chapter-actions-left .wd-history-bar') : null
-    check('③ 章节头部改为提交状态 + 「提交版本」，不再有「标记定稿」', !!actions && !!actions.querySelector('.wd-commit-state') && txt.includes('提交版本') && !txt.includes('标记定稿'), txt)
+    check('③ 章节头部改为「版本提交」，不再有「标记定稿」和修改状态提示', !!actions && !actions.querySelector('.wd-commit-state') && txt.includes('版本提交') && !txt.includes('提交版本') && !txt.includes('标记定稿'), txt)
     const left = actions ? actions.querySelector('.wd-chapter-actions-left') : null
     const chCommit = actions ? actions.querySelector('.wd-commit-btn') : null
-    const chState = actions ? actions.querySelector('.wd-commit-state') : null
-    check('③ 章节顶行：纯图标保存 / 撤销 / 重做在最左，状态紧随其后；AI 辅助与主按钮提交版本在最右',
-      !!hist && !!left && !!chCommit && !!chState
+    check('③ 章节顶行：纯图标保存 / 撤销 / 重做在最左（无状态条）；AI 辅助与主按钮版本提交在最右',
+      !!hist && !!left && !!chCommit
         && actions.classList.contains('wd-doc-toolbar')
         && hist.querySelectorAll('.wd-history-btn').length === 3
         && textOf(hist) === ''
         && left.children[0] === hist
-        && !!left.querySelector('.wd-commit-state')
-        && !!chState.querySelector('.wd-dot') && !!chState.querySelector('.wd-commit-label')
+        && left.children.length === 1
+        && !actions.querySelector('.wd-commit-state')
         && chCommit.classList.contains('wd-btn-primary') && !!chCommit.querySelector('.wd-ic')
         && actions.children[actions.children.length - 2] === actions.querySelector('.wd-ai-trigger')
         && actions.children[actions.children.length - 1] === chCommit,
@@ -489,27 +488,26 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   {
     const bar = host.querySelector('.wd-body-totalbar')
     const txt = bar ? textOf(bar) : ''
-    check('④ 全文顶部有提交状态与主按钮「提交版本」', !!bar && !!bar.querySelector('.wd-commit-state') && txt.includes('尚未建立提交基线') && txt.includes('提交版本'), txt)
+    check('④ 全文顶部有主按钮「版本提交」，不再显示修改状态提示', !!bar && !bar.querySelector('.wd-commit-state') && txt.includes('版本提交') && !txt.includes('尚未建立提交基线'), txt)
     const bodyLeft = bar ? bar.querySelector('.wd-body-total-left') : null
     const bodyHist = bodyLeft ? bodyLeft.querySelector('.wd-history-bar') : null
     const bodyAi = bar ? bar.querySelector('.wd-body-ai-trigger.wd-ai-trigger') : null
     const bodyCommit = bar ? bar.querySelector('.wd-commit-btn') : null
-    const bodyState = bar ? bar.querySelector('.wd-commit-state') : null
-    check('④ 全文顶行与章节共用同一模块：历史按钮 + 状态在左，AI 辅助与主按钮提交版本在最右，顶栏不再重复全书字数',
-      !!bodyHist && !!bodyLeft && !!bodyAi && !!bodyCommit && !!bodyState
+    check('④ 全文顶行与章节共用同一模块：历史按钮在左，AI 辅助与主按钮版本提交在最右，顶栏不再重复全书字数',
+      !!bodyHist && !!bodyLeft && !!bodyAi && !!bodyCommit
         && bar.classList.contains('wd-doc-toolbar')
         && bodyLeft.children[0] === bodyHist
-        && bodyLeft.children[1] === bodyState
+        && bodyLeft.children.length === 1
         && bodyHist.querySelectorAll('.wd-history-btn').length === 3
         && bodyHist.querySelector('[data-rich-action="save"]').disabled === false
         && bodyHist.querySelector('[data-rich-action="undo"]').disabled === true
         && bodyHist.querySelector('[data-rich-action="redo"]').disabled === true
-        && bodyState.querySelector('.wd-dot') && bodyState.querySelector('.wd-commit-label')
         && bodyCommit.classList.contains('wd-btn-primary') && !!bodyCommit.querySelector('.wd-ic')
         && textOf(bodyAi).includes('AI 辅助')
         && bar.children[bar.children.length - 2] === bodyAi
         && bar.children[bar.children.length - 1] === bodyCommit
-        && !bar.querySelector('.wd-body-total'),
+        && !bar.querySelector('.wd-body-total')
+        && !bar.querySelector('.wd-commit-state'),
       bar && Array.from(bar.children).map(x => x.className))
     const bodyFoot = host.querySelector('.wd-body-center .wd-body-foot.wd-editor-foot')
     check('④ 全文底部显示全书字数与引用检查数，结构与章节页脚一致',
@@ -749,6 +747,15 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('插入菜单不再提供单独的图题 / 表题占位入口',
     !!menu && !menuLabels.includes('插入表题') && !menuLabels.includes('仅插入图题占位') && !textOf(menu).includes('仅插入图题占位') && !textOf(menu).includes('在上方插入表题'),
     menuLabels.join('|'))
+  fire(insertBtnEl, 'click', { target: insertBtnEl })
+  await sleep(5)
+  check('再次点击同一「插入」按钮收起菜单（与引用按钮一致）',
+    !doc.body.querySelector('.wd-rich-tool-menu') && insertBtnEl.getAttribute('aria-expanded') === 'false',
+    { menu: !!doc.body.querySelector('.wd-rich-tool-menu'), expanded: insertBtnEl.getAttribute('aria-expanded') })
+  fire(insertBtnEl, 'click', { target: insertBtnEl })
+  await sleep(5)
+  check('收起后再次点击可重新打开插入菜单',
+    !!doc.body.querySelector('.wd-rich-tool-menu') && insertBtnEl.getAttribute('aria-expanded') === 'true')
   client.closeRichToolbarMenus()
   check('关闭菜单后移除浮层并复位 aria-expanded', !doc.body.querySelector('.wd-rich-tool-menu') && insertBtnEl.getAttribute('aria-expanded') === 'false')
 
@@ -777,6 +784,18 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /function scheduleRichSubtreeMount\(/.test(fs.readFileSync(path.join(dir, '19u-rich-chapter.js'), 'utf8'))
       && /preservedRich\.push/.test(fs.readFileSync(path.join(dir, '20-render-root.js'), 'utf8'))
       && /\.wd-paper-subtree/.test(richCss))
+  const uSrc = fs.readFileSync(path.join(dir, '19u-rich-chapter.js'), 'utf8')
+  const materialsSrc = fs.readFileSync(path.join(dir, '14-actions-materials.js'), 'utf8')
+  const richSrc = fs.readFileSync(path.join(dir, '../shared/rich-text.js'), 'utf8')
+  check('右栏拖入文献 / 笔记在富文本 drop 中直接拦截：文献插入 citation 节点，笔记只插纯文字段落',
+    /function richHandleForMaterial\(/.test(uSrc)
+      && /insertRichEditorMarker\(handle, 'citation'/.test(uSrc)
+      && /insertRichEditorPlainText\(handle, plain, pos\)/.test(uSrc)
+      && /function insertRichEditorPlainText\(/.test(fs.readFileSync(path.join(dir, '19t-rich-editor.js'), 'utf8'))
+      && !/\n> 【摘录 ·/.test(materialsSrc)
+      && /richExpandLegacyMarkers/.test(richSrc))
+  check('章节顶部不再渲染章节路径提示，顶栏状态提示条已从章节 / 全文移除',
+    !/wd-chapter-path/.test(editorSrc) && !/wd-commit-state/.test(editorSrc) && !/statusEl: statusChip/.test(editorSrc) && !/statusEl: statusChip/.test(bodySrc))
   check('工具栏样式强制单行不换行，顶行历史按钮 / 激活 / 菜单样式齐全',
     /\.wd-rich-cmd-toolbar\s*\{[^}]*flex-wrap:\s*nowrap/.test(richCss)
       && /\.wd-history-bar\s*\{/.test(richCss)

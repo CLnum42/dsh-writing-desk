@@ -487,19 +487,27 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
     let liveHandle = handle
     const findBar = installEditorFindBar(wrapEl, mountEl, () => liveHandle)
     hydrateRichMedia(handle.view && handle.view.dom)
-    // 拖放落点提示：文献/笔记拖进编辑器时，在真实插入位置显示闪烁光标；拖到已有夹注上时高亮该夹注（文献并入该夹注）
-    const materialDragInfo = e => {
+    // 拖放落点提示：文献 / 笔记拖进编辑器时在真实插入位置显示光标；拖到夹注上时高亮该夹注（文献并入夹注）
+    const materialDropPayload = e => {
+      const dt = e && e.dataTransfer
       const dm = S.transient.dragMaterial
+      let payload = null
+      try { payload = JSON.parse((dt && dt.getData('application/x-wd-material')) || 'null') } catch { payload = null }
+      if (payload && typeof payload === 'object' && payload.kind) {
+        if (!payload.id && dm && dm.id) payload = { ...payload, id: dm.id }
+        return payload
+      }
       if (dm && (dm.kind === 'ref' || dm.kind === 'note' || dm.kind === 'file')) return dm
       try {
-        if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('application/x-wd-material')) return { kind: 'ref', id: '' }
+        if (dt && Array.from(dt.types || []).includes('application/x-wd-material')) return { kind: 'ref', id: '' }
       } catch { /* ignore */ }
       return null
     }
     host.addEventListener('dragover', e => {
-      const dm = materialDragInfo(e)
+      const dm = materialDropPayload(e)
       if (!dm) return
-      if (dm.kind === 'ref') { e.preventDefault(); try { e.dataTransfer.dropEffect = 'copy' } catch { /* ignore */ } }
+      e.preventDefault()
+      try { e.dataTransfer.dropEffect = 'copy' } catch { /* ignore */ }
       let coords = null
       try { coords = handle.view.posAtCoords({ left: e.clientX, top: e.clientY }) } catch { coords = null }
       if (coords && typeof coords.pos === 'number') {
@@ -516,46 +524,70 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
       if (!host.contains(e.relatedTarget)) { hideMaterialDropCaret(); host.querySelectorAll('.wd-rd-cite.is-cite-drop').forEach(el => el.classList.remove('is-cite-drop')) }
     }, true)
     host.addEventListener('drop', e => {
-      const dm = materialDragInfo(e)
+      const dm = materialDropPayload(e)
       hideMaterialDropCaret()
       if (!dm) return
-      if (dm.kind !== 'ref') return
-      const dt = e.dataTransfer
-      let payload = null
-      try { payload = JSON.parse((dt && dt.getData('application/x-wd-material')) || 'null') } catch { payload = null }
-      if (!payload || payload.kind !== 'ref') payload = { kind: 'ref', id: dm.id }
       e.preventDefault()
       e.stopPropagation()
-      const key = String(payload.id || dm.id || '')
-      if (!key) return
-      // 拖到已有夹注上：把这篇文献并入那条夹注，而不是插入第二处引用
-      const citeEl = e.target && e.target.closest ? e.target.closest('.wd-rd-cite[data-cite-key]') : null
-      if (citeEl && host.contains(citeEl)) {
-        const cpos = locateRichEditorMarker(handle, citeEl, 'citation')
-        if (cpos >= 0) {
-          const res = appendRichEditorCitationKey(handle, cpos, key)
-          if (res === 'exists') { toast('这篇文献已经在这条引用中', 'warn'); return }
-          if (res === 'added') {
-            if (Array.isArray(current.refKeys) && current.refKeys.length && !current.refKeys.includes(key)) current.refKeys = [...current.refKeys, key]
-            scheduleSave()
-            if (typeof hydrateRichMedia === 'function' && handle && handle.view) { try { hydrateRichMedia(handle.view.dom) } catch { /* ignore */ } }
-            try { handle.focus() } catch { /* ignore */ }
-            return
-          }
-        }
-      }
+      const dt = e.dataTransfer
       let pos = null
       try {
         const coords = handle.view.posAtCoords({ left: e.clientX, top: e.clientY })
         if (coords && typeof coords.pos === 'number') pos = coords.pos
       } catch { /* ignore */ }
-      if (!insertRichEditorMarker(handle, 'citation', { key }, pos)) { toast('插入引用失败', 'err'); return }
-      if (Array.isArray(current.refKeys) && current.refKeys.length && !current.refKeys.includes(key)) {
-        current.refKeys = [...current.refKeys, key]
+      const kind = dm.kind
+      const id = String(dm.id || '')
+      if (kind === 'ref') {
+        let key = id
+        if (!key) {
+          try {
+            const plain = (dt && dt.getData('text/plain')) || ''
+            const m = /\[\[cite:([^|\[\]\n]+)/.exec(plain)
+            if (m) key = m[1].trim()
+          } catch { /* ignore */ }
+        }
+        if (!key) return
+        // 拖到已有夹注上：把这篇文献并入那条夹注，而不是插入第二处引用
+        const citeEl = e.target && e.target.closest ? e.target.closest('.wd-rd-cite[data-cite-key]') : null
+        if (citeEl && host.contains(citeEl)) {
+          const cpos = locateRichEditorMarker(handle, citeEl, 'citation')
+          if (cpos >= 0) {
+            const res = appendRichEditorCitationKey(handle, cpos, key)
+            if (res === 'exists') { toast('这篇文献已经在这条引用中', 'warn'); return }
+            if (res === 'added') {
+              if (Array.isArray(current.refKeys) && current.refKeys.length && !current.refKeys.includes(key)) current.refKeys = [...current.refKeys, key]
+              scheduleSave()
+              if (typeof hydrateRichMedia === 'function' && handle && handle.view) { try { hydrateRichMedia(handle.view.dom) } catch { /* ignore */ } }
+              try { handle.focus() } catch { /* ignore */ }
+              try { S.transient.dragMaterial = null } catch { /* ignore */ }
+              return
+            }
+          }
+        }
+        if (!insertRichEditorMarker(handle, 'citation', { key }, pos)) { toast('插入引用失败', 'err'); return }
+        if (Array.isArray(current.refKeys) && current.refKeys.length && !current.refKeys.includes(key)) {
+          current.refKeys = [...current.refKeys, key]
+        }
+        scheduleSave()
+        if (typeof refreshRichCitationsInDom === 'function') refreshRichCitationsInDom()
+        try { handle.focus() } catch { /* ignore */ }
+      } else if (kind === 'note') {
+        const note = (S.data.notes || []).find(n => n.id === id)
+        const raw = note ? (typeof noteText === 'function' ? noteText(note) : String(note.content || '')) : ''
+        let plain = ''
+        try { plain = typeof noteReadableText === 'function' ? noteReadableText(raw) : (typeof notePlainText === 'function' ? notePlainText(raw) : String(raw || '')) } catch { plain = String(raw || '') }
+        plain = String(plain || '').replace(/^>\s?/gm, '').replace(/\n{3,}/g, '\n\n').trim()
+        if (!plain) { try { S.transient.dragMaterial = null } catch { /* ignore */ } return }
+        // 笔记拖入正文只插入纯净文字（不带 > 引用符号 / 摘录标签），多行按普通段落插入
+        if (!insertRichEditorPlainText(handle, plain, pos)) { toast('插入笔记失败', 'err'); try { S.transient.dragMaterial = null } catch { /* ignore */ } return }
+        scheduleSave()
+        try { handle.focus() } catch { /* ignore */ }
+      } else if (kind === 'file') {
+        const file = (S.data.files || []).find(f => f.id === id)
+        const name = file ? String(file.name || '') : ''
+        if (name && insertRichEditorPlainText(handle, name, pos)) { scheduleSave(); try { handle.focus() } catch { /* ignore */ } }
       }
-      scheduleSave()
-      if (typeof refreshRichCitationsInDom === 'function') refreshRichCitationsInDom()
-      try { handle.focus() } catch { /* ignore */ }
+      try { S.transient.dragMaterial = null } catch { /* ignore */ }
     }, true)
     entry = {
       handle, chapter: current, host, paint: paintRef.paint, toolbar, mode: opts.mode || 'chapter',
@@ -646,6 +678,37 @@ function activeChapterSubtreeEntry(rootNode) {
   const dom = entry.handle.view.dom
   if (dom && typeof dom.isConnected === 'boolean' && !dom.isConnected) return null
   return entry
+}
+
+/** 右栏材料（文献 / 笔记）插入时，找到当前正在编辑的富文本句柄；找不到则退回旧 draft 文本面。 */
+function richHandleForMaterial(chapter) {
+  if (!chapter) return null
+  const direct = richChapterEditors.get(chapter.id)
+  if (direct && direct.mode !== 'subtree' && direct.mode !== 'body' && direct.handle && direct.handle.view) {
+    const dom = direct.handle.view.dom
+    if (!dom || dom.isConnected !== false) return direct.handle
+  }
+  const active = typeof activeRichBodyEntry === 'function' ? activeRichBodyEntry() : null
+  if (active && active.handle && active.handle.view) {
+    if (chapter.children && chapter.children.length) {
+      if (findChapter([chapter], (active.chapter && active.chapter.id) || '')) return active.handle
+    } else if (active.mode === 'body' && active.chapter && active.chapter.id === chapter.id) {
+      return active.handle
+    }
+  }
+  if (direct && direct.mode === 'body' && direct.handle && direct.handle.view) {
+    const dom = direct.handle.view.dom
+    if (!dom || dom.isConnected !== false) return direct.handle
+  }
+  if (chapter.children && chapter.children.length) {
+    const sub = typeof activeChapterSubtreeEntry === 'function' ? activeChapterSubtreeEntry(chapter) : null
+    if (sub && sub.handle && sub.handle.view) return sub.handle
+    for (const x of flatten([chapter])) {
+      const e = richChapterEditors.get(x.node.id)
+      if (e && e.mode === 'subtree' && e.handle && e.handle.view) return e.handle
+    }
+  }
+  return null
 }
 
 /** P3：全文连续视图里的一节也挂独立 ProseMirror 编辑器（由视口懒挂载 / 卸载）。 */

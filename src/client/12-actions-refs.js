@@ -93,7 +93,14 @@
         chapter.refKeys = [...chapter.refKeys, key]
         addedToPool = true
       }
-      insertDraftText(chapter, marker)
+      const handle = typeof richHandleForMaterial === 'function' ? richHandleForMaterial(chapter) : null
+      if (handle && typeof insertRichEditorMarker === 'function' && insertRichEditorMarker(handle, 'citation', { key })) {
+        scheduleSave()
+        if (typeof refreshRichCitationsInDom === 'function') try { refreshRichCitationsInDom() } catch { /* ignore */ }
+        try { handle.focus() } catch { /* ignore */ }
+      } else {
+        insertDraftText(chapter, marker)
+      }
       toast(addedToPool ? '已插入引用，并加入本章可引文献' : '已插入引用')
     }
 

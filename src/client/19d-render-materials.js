@@ -169,6 +169,8 @@
       if (!draft.trim()) return false
       const title = String((note && note.title) || '').trim()
       if (title && draft.includes('【摘录 · ' + title)) return true
+      const plain = notePlainText(noteText(note)).replace(/\s+/g, ' ')
+      if (plain.length >= 6 && draft.replace(/\s+/g, ' ').includes(plain.slice(0, Math.min(plain.length, 40)))) return true
       const key = note && note.source && (note.source.itemKey || note.source.refKey)
       return !!(key && citedKeysOf(chapter).has(key))
     }

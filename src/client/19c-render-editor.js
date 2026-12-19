@@ -18,20 +18,10 @@
       return node
     }
 
-    /** 刷新章节头部的提交状态（圆点 + 文案 + 悬停说明），不重建中栏 DOM，不打断输入。 */
+    /** 刷新章节头部的版本提交按钮状态（不重建中栏 DOM，不打断输入）；顶部状态提示条已移除。 */
     function refreshChapterCommitChip(node) {
       if (!node) return
-      const el = document.querySelector('.wd-chapter-actions .wd-commit-state')
-      const cs = chapterUnitStatus(chapterUnitForNode(node))
       const ready = commitHasChanges()
-      if (el) {
-        // 全书已提交且当前章也是“已提交”时，按钮上已写“版本已提交”，不再重复显示状态条
-        syncDocCommitChip(el, {
-          key: cs.key, label: cs.label, title: statusTip(cs),
-          hidden: cs.key === 'committed' && !ready,
-          dotTitle: statusTip(cs), dotLabel: cs.label,
-        })
-      }
       const btn = document.querySelector('.wd-chapter-actions .wd-commit-btn')
       if (btn) syncCommitButton(btn, ready)
     }
@@ -321,7 +311,6 @@
       if (!hit) return renderEditorEmpty()
       const chapter = hit.node
       const isTop = hit.siblings === S.data.outline
-      const pathEl = isTop ? null : h('div', { class: 'wd-chapter-path' }, flatten(S.data.outline).find(x => x.node.id === chapter.id)?.path.join(' / ') || chapter.title)
 
       const isSubtree = !!(chapter.children && chapter.children.length)
       const targetNow = chapterUnitTarget(chapter)
@@ -344,7 +333,6 @@
       // 底栏（与全文共用 buildEditorFoot）：字数 / 目标字数 + 4px 进度条；引用检查只在有问题时出现
       const foot = buildEditorFoot({ words, target, issues: iss })
 
-      const cs = chapterUnitStatus(chapter)
       const commitReady = commitHasChanges()
       const historyBar = typeof buildRichHistoryBar === 'function'
         ? buildRichHistoryBar(() => {
@@ -365,19 +353,13 @@
             dataset: { aiBtn: '1' }, 'aria-haspopup': 'dialog',
             onClick: e => toggleAiPopover(e.currentTarget, chapter),
           }, ic('spark', 13), 'AI 辅助')
-      const statusChip = buildDocCommitChip({
-        key: cs.key, label: cs.label, title: statusTip(cs),
-        hidden: cs.key === 'committed' && !commitReady,
-        dot: statusDot(chapter),
-      })
-      // 顶行（与全文共用 buildDocTopbar）：最左 保存/撤销/重做 + 状态，最右 AI 辅助 + 提交版本
+      // 顶行（与全文共用 buildDocTopbar）：最左 保存/撤销/重做，最右 AI 辅助 + 版本提交
       const topbar = buildDocTopbar({
         className: 'wd-chapter-actions', leftClass: 'wd-chapter-actions-left',
-        historyBar, statusEl: statusChip, aiTrigger, commitReady,
+        historyBar, statusEl: null, aiTrigger, commitReady,
       })
       const editor = h('div', { class: 'wd-editor' },
         h('div', { class: 'wd-chapter-head wd-chapter-head-actions' }, topbar),
-        pathEl,
         h('div', { class: 'wd-editor-split' },
           h('div', { class: 'wd-editor-main' },
             emptyHint,

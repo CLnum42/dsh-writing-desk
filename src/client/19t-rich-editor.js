@@ -132,6 +132,13 @@ function insertRichEditorMarker(handle, type, attrs, pos) {
 }
 
 /** 在当前顶层块之后插入块级学术对象（如图题 figure）。 */
+/** 在编辑器当前位置（或指定位置）插入纯文本段落，不加引用块 / Markdown 符号。 */
+function insertRichEditorPlainText(handle, text, pos) {
+  const rt = richEditorRuntime()
+  if (!rt || !handle || !handle.view || typeof rt.insertRichPlainText !== 'function') return false
+  try { return !!rt.insertRichPlainText(handle.view, text, pos) } catch { return false }
+}
+
 function insertRichEditorBlock(handle, type, attrs) {
   const rt = richEditorRuntime()
   if (!rt || !handle || !handle.view || typeof rt.insertRichBlock !== 'function') return false

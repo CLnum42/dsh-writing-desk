@@ -477,6 +477,28 @@ export function insertRichBlock(view, type, attrs) {
   return true
 }
 
+/** 在指定位置（或当前光标）插入纯文本段落，不解析 Markdown 格式记号；用于右栏笔记拖入正文。 */
+export function insertRichPlainText(view, text, rawPos) {
+  if (!view || !view.state) return false
+  const clean = normalizePasteText(String(text == null ? '' : text))
+  const lines = clean.replace(/\r\n?/g, '\n').split(/\n+/).map(line => line.replace(/^>\s?/, '').trim()).filter(Boolean)
+  if (!lines.length) return false
+  const nodes = lines.map(line => richSchema.nodes.paragraph.create(null, [richSchema.text(line)]))
+  try {
+    const state = view.state
+    const tr = state.tr
+    let pos = state.selection.to
+    if (typeof rawPos === 'number' && isFinite(rawPos)) pos = Math.max(0, Math.min(state.doc.content.size, Math.round(rawPos)))
+    const $pos = tr.doc.resolve(pos)
+    if (!$pos.parent.inlineContent) pos = Selection.near($pos, 1).from
+    tr.setSelection(TextSelection.create(tr.doc, pos))
+    if (nodes.length === 1) tr.replaceSelection(new Slice(nodes[0].content, 0, 0))
+    else tr.replaceSelection(new Slice(Fragment.fromArray(nodes), 0, 0))
+    view.dispatch(tr.scrollIntoView())
+    return true
+  } catch { return false }
+}
+
 export function richCanUndo(view) {
   try { return !!view && !!view.state && undoDepth(view.state) > 0 } catch { return false }
 }
@@ -564,6 +586,11 @@ export function insertRichTable(view, rows = 3, cols = 3) {
     const capNode = richSchema.nodes.table_caption.create({ id: capId, caption: '' })
     const tr = state.tr.insert(pos, capNode)
     tr.insert(pos + capNode.nodeSize, node)
+    // 表格插入后保证其下方始终有一个可放文本光标的块（通常是空段落），避免文档以表格结尾时点不出光标
+    const tableEnd = pos + capNode.nodeSize + node.nodeSize
+    let nextAfter = null
+    try { nextAfter = tr.doc.nodeAt(tableEnd) } catch { nextAfter = null }
+    if (!nextAfter || !nextAfter.isTextblock) tr.insert(tableEnd, richSchema.nodes.paragraph.create())
     try { tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(tr.doc.content.size, pos + capNode.nodeSize + 3)), 1)) } catch { /* ignore */ }
     view.dispatch(tr.scrollIntoView())
     return true

@@ -1014,7 +1014,7 @@ function selectChapter(key) {
   const setDataCalls = []
   const card2 = matRegion.querySelectorAll('.wd-bcard')[0]
   fire(card2, 'dragstart', { target: card2, dataTransfer: { effectAllowed: '', types: [], setData(k, v) { setDataCalls.push([k, String(v)]) } } })
-  check('拖出卡片带材料载荷（拖到正文 = 插入摘录）', setDataCalls.some(([k]) => k === 'application/x-wd-material') && setDataCalls.some(([k, v]) => k === 'text/plain' && v.includes('【摘录 · ')), setDataCalls.map(x => x[0]))
+  check('拖出卡片带材料载荷（拖到正文 = 插入纯文字，不带 > / 【摘录】格式符号）', setDataCalls.some(([k]) => k === 'application/x-wd-material') && setDataCalls.some(([k, v]) => k === 'text/plain' && v.includes('语料库方法可以量化风格。') && !v.includes('【摘录') && !/^>\s?/m.test(v)), setDataCalls)
 
   // 还原
   host.removeChild(matRegion)

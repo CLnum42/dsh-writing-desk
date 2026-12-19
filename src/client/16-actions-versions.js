@@ -46,14 +46,14 @@
     }
 
     function commitButtonLabel(ready) {
-      return ready ? '提交版本' : '版本已提交'
+      return ready ? '版本提交' : '版本已提交'
     }
 
     function commitButtonTitle(ready) {
       return ready ? '提交整本书版本（包含所有章节的未提交修改）' : '当前内容与最新提交一致，无需重复提交'
     }
 
-    /** 就地同步“提交版本”按钮的可用状态与文案（不重建按钮，不打断输入）。 */
+    /** 就地同步「版本提交」按钮的可用状态与文案（不重建按钮，不打断输入）。 */
     function syncCommitButton(btn, ready) {
       if (!btn) return
       const can = ready === undefined ? commitHasChanges() : !!ready
@@ -113,7 +113,7 @@
       const quickRow = h('div', { class: 'wd-chips', style: { marginTop: '8px' } }, quick.map(q =>
         h('button', { class: 'wd-chip', type: 'button', onClick: () => { input.value = q; input.focus() } }, q)))
       let busy = false
-      const okBtn = h('button', { class: 'wd-btn wd-btn-primary', onClick: () => submit() }, ic('check', 13), '提交版本')
+      const okBtn = h('button', { class: 'wd-btn wd-btn-primary', onClick: () => submit() }, ic('check', 13), '版本提交')
       async function submit() {
         if (busy) return
         busy = true
@@ -130,15 +130,15 @@
         } catch (e) {
           busy = false
           okBtn.disabled = false
-          okBtn.textContent = '提交版本'
-          toast('提交版本失败：' + e.message, 'err')
+          okBtn.textContent = '版本提交'
+          toast('版本提交失败：' + e.message, 'err')
         }
       }
       input.addEventListener('keydown', e => {
         if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); submit() }
       })
       showModal({
-        title: '提交版本',
+        title: '版本提交',
         width: 560,
         content: h('div', null,
           summaryBox,

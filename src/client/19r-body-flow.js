@@ -226,7 +226,7 @@
         return {
           key: written ? 'dirty' : 'empty',
           text: written ? '尚未建立提交基线' : '还没有正文',
-          title: written ? '还没有提交过版本：点击「提交版本」建立整书基线' : '还没有提交过版本',
+          title: written ? '还没有提交过版本：点击「版本提交」建立整书基线' : '还没有提交过版本',
           canCommit: true,
         }
       }
@@ -276,14 +276,10 @@
         aiTrigger.disabled = true
         aiTrigger.title = '还没有章节：先到大纲里创建章节，再使用 AI 辅助'
       }
-      // 与章节页共用 buildDocTopbar：最左历史按钮 + 提交状态，最右 AI 辅助 + 提交版本
-      const statusChip = buildDocCommitChip({
-        key: commitInfo.key, label: commitInfo.text, title: commitInfo.title,
-        hidden: commitInfo.key === 'committed',
-      })
+      // 与章节页共用 buildDocTopbar：最左历史按钮，最右 AI 辅助 + 版本提交（状态提示条已移除）
       const totalBar = buildDocTopbar({
         className: 'wd-body-totalbar', leftClass: 'wd-body-total-left',
-        historyBar, statusEl: statusChip, aiTrigger, commitReady: commitInfo.canCommit,
+        historyBar, statusEl: null, aiTrigger, commitReady: commitInfo.canCommit,
       })
       // 全文视图只有一个统一工具条，固定在顶部；对当前获得焦点的某一节生效
       const editBar = (typeof richEditorAvailable === 'function' && richEditorAvailable() && typeof buildUnifiedBodyRichToolbar === 'function')

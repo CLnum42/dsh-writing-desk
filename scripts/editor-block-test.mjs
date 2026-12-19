@@ -2,7 +2,7 @@
 import { EditorState, TextSelection } from 'prosemirror-state'
 import { history } from 'prosemirror-history'
 import { richSchema } from '../src/editor/schema.js'
-import { insertRichBlock, execRichCommand, richCanUndo, richCanRedo, focusRichMarker, updateRichMarker } from '../src/editor/index.js'
+import { insertRichBlock, insertRichTable, insertRichPlainText, execRichCommand, richCanUndo, richCanRedo, focusRichMarker, updateRichMarker } from '../src/editor/index.js'
 import { insertPastedBlocks } from '../src/editor/paste.js'
 
 let fails = 0
@@ -48,6 +48,25 @@ const baseDoc = () => richSchema.nodeFromJSON({ type: 'doc', content: [{ type: '
   const doc = view.state.doc
   check('粘贴表格自动在表格正上方配空表题', doc.childCount === 2 && doc.child(0).type.name === 'table_caption' && doc.child(1).type.name === 'table', doc.toJSON())
   check('粘贴表格后选区在可输入文本块内', view.state.selection.$from.parent.inlineContent === true, view.state.selection.$from.parent.type.name)
+}
+
+// 3b) 工具栏插入表格后：表格下方自动补一个可输入的空段落
+{
+  const view = fakeView(EditorState.create({ doc: baseDoc(), schema: richSchema }))
+  check('insertRichTable 成功', insertRichTable(view, 3, 3))
+  const doc = view.state.doc
+  const last = doc.lastChild
+  check('工具栏插入表格（含自动表题）后，表格下方自动补空段落', doc.childCount === 4 && doc.child(1).type.name === 'table_caption' && doc.child(2).type.name === 'table' && last.type.name === 'paragraph', doc.toJSON())
+  check('表格后补的空段落是可选中的文本块', last.isTextblock === true && last.textContent === '')
+}
+
+// 3c) 右栏笔记拖入：纯文本按普通段落插入，不带 > 或 Markdown 标记
+{
+  const view = fakeView(EditorState.create({ doc: baseDoc(), schema: richSchema }))
+  check('insertRichPlainText 插入多行纯文字', insertRichPlainText(view, '保留完整从句。\n> 适合表达时态对比。'))
+  const texts = []
+  view.state.doc.forEach(n => { if (n.type.name === 'paragraph') texts.push(n.textContent) })
+  check('笔记纯文本按段落插入且自动去掉 > 引用符号', texts.includes('保留完整从句。') && texts.includes('适合表达时态对比。') && !texts.join('').includes('>'), texts)
 }
 
 // 4) 撤销 / 重做命令及按钮可用状态

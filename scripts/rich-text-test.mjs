@@ -300,5 +300,23 @@ check('循环结构不抛异常（深度保护）', survived)
   check('formatCitationMarkersInText 按样式渲染正文里的引用标记', formatCitationMarkersInText('依据[[cite:A1|' + encodeURIComponent('') + '|' + encodeURIComponent('') + '|' + encodeURIComponent('12-15') + ']]。', { styleKey: 'apa', refs, numbers }) === '依据(王宁, 2020, pp. 12-15)。', formatCitationMarkersInText('依据[[cite:A1|||12-15]]。', { styleKey: 'apa', refs, numbers }))
 }
 
+// 旧文档修复：历史拖入留下的纯文本 [[cite:key]] 标记与 > 摘录前缀在规范化时还原
+{
+  const legacy = normalizeRichDoc({ type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: '甲[[cite:K1]]乙' }] },
+    { type: 'paragraph', content: [{ type: 'text', text: '[[cite:K2|' + encodeURIComponent('参见 ') + '||' + encodeURIComponent('12-15') + ']]' }] },
+    { type: 'paragraph', content: [{ type: 'text', text: '> 【摘录 · 副词从句压缩与降级专题讲义】' }] },
+    { type: 'paragraph', content: [{ type: 'text', text: '> 保留完整从句，适合表达时态对比。' }] },
+  ] })
+  const first = legacy.content[0]
+  const inlines = first.content || []
+  check('旧文档文本里的 [[cite:key]] 自动转换为结构化 citation 节点', inlines.length === 3 && inlines[0].text === '甲' && inlines[1].type === 'citation' && inlines[1].attrs.key === 'K1' && inlines[2].text === '乙', JSON.stringify(legacy))
+  const secondCite = legacy.content[1].content[0]
+  check('旧文档 [[cite:key|prefix|suffix|locator]] 迁移保留前后文字与定位', secondCite.type === 'citation' && secondCite.attrs.key === 'K2' && secondCite.attrs.prefix === '参见 ' && secondCite.attrs.locator === '12-15', JSON.stringify(secondCite))
+  check('旧版笔记摘录标题段落被清理，正文段去掉 > 引用前缀', legacy.content.length === 3 && legacy.content[2].content[0].text === '保留完整从句，适合表达时态对比。', JSON.stringify(legacy))
+  const legacyMd = markdownToRichDoc('> 【摘录 · 副词从句压缩与降级专题讲义】\n\n> 保留完整从句，适合表达时态对比。')
+  check('旧版摘录在 Markdown 中拆成两个引用块时也迁移为纯文字段落', legacyMd.content.length === 1 && legacyMd.content[0].type === 'paragraph' && legacyMd.content[0].content[0].text === '保留完整从句，适合表达时态对比。', JSON.stringify(legacyMd))
+}
+
 if (fails) { console.error(`\n${fails} / ${total} 项失败`); process.exit(1) }
 console.log(`\nrich text ok（${total} 项）`)

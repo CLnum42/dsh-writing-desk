@@ -38,11 +38,6 @@
         for (const el of Array.from(rootEl.querySelectorAll(`.wd-body-nav-row[data-chapter-id="${cid}"] .wd-body-nav-t`))) {
           el.textContent = label
         }
-        const pathEl = rootEl.querySelector('.wd-chapter-path')
-        if (pathEl) {
-          const hit = flatten(S.data.outline || []).find(x => x.node.id === chapter.id)
-          if (hit) pathEl.textContent = hit.path.join(' / ')
-        }
         const parent = input.parentElement
         const numEl = parent && parent.querySelector ? parent.querySelector('.wd-body-num') : null
         if (numEl && typeof bodyTitleHasOwnNumber === 'function') {

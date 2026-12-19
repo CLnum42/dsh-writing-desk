@@ -11,14 +11,16 @@
       return '本地笔记'
     }
 
-    /** 拖进正文 / 行内「插入」时写入正文的文本：文献插引用标记，笔记 / 资料插一段待改写的摘录。 */
+    /** 拖进正文 / 行内「插入」时写入正文的文本：文献插引用标记，笔记 / 资料只插纯文字。 */
     function materialInsertText(kind, it) {
       if (kind === 'ref') return `[[cite:${it.key}]]`
       if (kind === 'note') {
-        const body = noteListPreview(it, 200)
-        return `\n> 【摘录 · ${it.title || '笔记'}】\n> ${body || '（空）'}\n\n`
+        const raw = noteText(it)
+        let plain = ''
+        try { plain = noteReadableText(raw) } catch { plain = notePlainText(raw) }
+        return String(plain || '').replace(/^>\s?/gm, '').replace(/\n{3,}/g, '\n\n').trim()
       }
-      return `\n> 【资料 · ${it.name}】\n> （请在此改写为正文引述）\n\n`
+      return String(it.name || '').trim()
     }
 
     /** Drag a material into the draft: refs insert a cite marker, notes/files insert an excerpt block to rewrite. */
@@ -40,15 +42,23 @@
       } catch { /* ignore */ }
     }
 
-    /** 行内「插入」：在正文光标处插入引用标记 / 摘录块（光标不在正文时追加到本章末尾）。 */
+    /** 行内「插入」：在正文光标处插入引用节点 / 纯文字（光标不在正文时追加到本章末尾）。 */
     function insertMaterial(kind, it) {
       const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
       if (!hit) { toast('请先选择一个章节', 'warn'); return }
       if (kind === 'ref') { insertCitation(it.key); return }
       const chapter = hit.node
       const text = materialInsertText(kind, it)
+      if (!text) { toast(kind === 'note' ? '这条笔记没有可插入的文字' : '这条资料没有可插入的文件名', 'warn'); return }
+      const handle = typeof richHandleForMaterial === 'function' ? richHandleForMaterial(chapter) : null
+      if (handle && typeof insertRichEditorPlainText === 'function' && insertRichEditorPlainText(handle, text)) {
+        scheduleSave()
+        try { handle.focus() } catch { /* ignore */ }
+        toast(kind === 'note' ? '已插入笔记文字' : '已插入资料名称')
+        return
+      }
       insertDraftText(chapter, text)
-      toast(kind === 'note' ? '已插入摘录块（改写后即可作为正文引述）' : '已插入资料占位（请改写为正文引述）')
+      toast(kind === 'note' ? '已插入笔记文字' : '已插入资料名称')
     }
 
     /** 搜索即添加：把资料库里的笔记 / 资料（或已限定范围内的文献）挂到本章，不经过弹窗。 */
