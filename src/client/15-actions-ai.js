@@ -14,6 +14,26 @@
       return p.mode === 'polish' ? 'AI 润色' : 'AI 修订'
     }
 
+    /**
+     * 把纯文本写回章节草稿，并同步富文本 doc（与 live 编辑器实例）。
+     * AI 的预览 / 应用仍以 Markdown 文本为准；不这么做的话，旧文本入口写入的 draft 会在下次富文本保存时被旧的 doc 覆盖掉。
+     */
+    function aiWriteChapterDraft(node, nextText) {
+      if (!node) return
+      const text = String(nextText == null ? '' : nextText)
+      node.draft = text
+      if (node.doc && typeof markdownToRichDoc === 'function' && typeof normalizeRichDoc === 'function') {
+        try {
+          const nextDoc = normalizeRichDoc(markdownToRichDoc(text))
+          node.doc = nextDoc
+          const entry = typeof richChapterEditors !== 'undefined' && typeof richChapterEditors.get === 'function' ? richChapterEditors.get(node.id) : null
+          if (entry && entry.handle && typeof entry.handle.setDoc === 'function') {
+            try { entry.handle.setDoc(nextDoc) } catch { /* ignore */ }
+          }
+        } catch { /* keep draft-only fallback */ }
+      }
+    }
+
     /** Keep the finished result so a regeneration can be compared against it. */
     function snapshotPrev(p) {
       if (!p || p.streaming || p.error || !p.text) return null
@@ -188,7 +208,7 @@
         if (how === 'newChapter') {
           const suffix = isRevise ? '修订稿' : p.mode === 'continue' ? '续写' : 'AI 稿'
           const created = newChapter(`${node.title}（${suffix}）`)
-          created.draft = text
+          aiWriteChapterDraft(created, text)
           hit.siblings.splice(hit.index + 1, 0, created)
           S.ui.selectedChapterId = created.id
           S.transient.preview = null
@@ -199,14 +219,14 @@
           return
         }
         if (how === 'append') {
-          node.draft = cur.trimEnd() ? `${cur.trimEnd()}\n\n${text}` : text
+          aiWriteChapterDraft(node, cur.trimEnd() ? `${cur.trimEnd()}\n\n${text}` : text)
         } else if (how === 'insert') {
           const pos = S.transient.caret && S.transient.caret.chapterId === node.id ? S.transient.caret.start : cur.length
           const before = cur.slice(0, pos)
           const after = cur.slice(pos)
           const sep1 = before && !before.endsWith('\n') ? '\n\n' : ''
           const sep2 = after && !after.startsWith('\n') ? '\n\n' : ''
-          node.draft = before + sep1 + text + sep2 + after
+          aiWriteChapterDraft(node, before + sep1 + text + sep2 + after)
         } else if (how === 'replaceBlock') {
           // 只替换正文光标所在的那一块（按块级切分定位；正文仍是一个连续编辑面）
           if (cur.trim()) {
@@ -222,9 +242,9 @@
               if (bi < 0) { for (let k = blocks.length - 1; k >= 0; k--) { if (blocks[k].start <= caretPos) { bi = k; break } } }
             }
             if (bi < 0) bi = blocks.length - 1
-            node.draft = cur.slice(0, blocks[bi].start) + text + cur.slice(blocks[bi].end)
+            aiWriteChapterDraft(node, cur.slice(0, blocks[bi].start) + text + cur.slice(blocks[bi].end))
           } else {
-            node.draft = text
+            aiWriteChapterDraft(node, text)
           }
         } else {
           if (hadContent || isRevise) {
@@ -240,9 +260,9 @@
               if (i >= 0) next = cur.slice(0, i) + text + cur.slice(i + p.selection.length)
             }
             if (next === null) { toast('原选段已变化，无法定位替换位置；可改用「插入到光标」或「追加到末尾」', 'err'); return }
-            node.draft = next
+            aiWriteChapterDraft(node, next)
           } else {
-            node.draft = text
+            aiWriteChapterDraft(node, text)
           }
         }
         S.transient.preview = null
@@ -298,7 +318,7 @@
           if (text && String(text).trim()) {
             const hit = findChapter(S.data.outline, target.id)
             if (hit && !String(hit.node.draft || '').trim()) {
-              hit.node.draft = String(text).trim()
+              aiWriteChapterDraft(hit.node, String(text).trim())
               S.transient.preview = null
               await saveOutlineNow()
             }

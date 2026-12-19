@@ -488,7 +488,8 @@
       const chapter = hit ? hit.node : null
       const matTab = S.ui.matTab === 'refs' ? 'refs' : S.ui.matTab === 'comments' ? 'comments' : 'notes'
       const head = h('div', { class: 'wd-mat-head wd-side-head' },
-        h('span', { class: 'wd-mat-title', title: '本节挂接的笔记、可引文献和注释：拖拽调序、单击速读、写注都在这里做' }, '本节参考'),
+        h('span', { class: 'wd-mat-title', title: '资料 · 本节：本节挂接的笔记、可引文献和注释；拖拽调序、单击速读、写注都在这里做' }, '资料'),
+        h('span', { class: 'wd-scope-chip', title: '作用域：本节（当前章节的笔记 / 文献 / 注释）' }, '本节'),
         chapter ? h('span', { class: 'wd-side-context', title: chapter.title || '未命名章节' }, chapter.title || '未命名章节') : null,
         h('span', { class: 'grow' }),
         h('button', { class: 'wd-iconbtn', title: '收起材料面板', onClick: () => togglePane('right') }, ic('close', 13)),

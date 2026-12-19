@@ -234,7 +234,7 @@
         selectProject(id)
       })
 
-      const savedLbl = h('span', null, S.transient.saveState === 'saving' ? '保存中…' : S.transient.saveState === 'error' ? '保存失败' : `已保存 ${fmtTime(S.transient.lastSavedAt)}`)
+      const savedLbl = h('span', null, S.transient.saveState === 'saving' ? '正在自动保存…' : S.transient.saveState === 'error' ? '保存失败' : `已自动保存 ${fmtTime(S.transient.lastSavedAt)}`)
       const savedot = h('span', { class: 'wd-savedot' + (S.transient.saveState === 'saving' ? ' saving' : S.transient.saveState === 'error' ? ' err' : '') }, h('i'), savedLbl)
       if (!S.data.project) savedot.style.display = 'none'
 
@@ -245,12 +245,18 @@
         ? h('button', { class: 'wd-btn wd-btn-sm', title: '提交历史（对比 / 恢复）', 'aria-haspopup': 'dialog', 'aria-expanded': String(!!S.ui.historyOpen), dataset: { historyBtn: '1' }, onClick: () => toggleHistory() }, ic('history', 14), '历史')
         : null
 
+      // 导出菜单只保留「进入导出弹窗」的两个入口；范围（整书 / 当前章节 / 所选章节）统一在弹窗里切换。
+      // 若历史抽屉正开着，先关掉再开菜单（避免菜单浮在抽屉上叠两层）。
+      const openExportMenu = anchor => openMenu(anchor, [
+        { label: '导出…（范围 / 预览）', icon: 'download', onClick: () => openExportModal({ scope: 'all' }) },
+        { label: '导出当前章节…', icon: 'download', disabled: !S.ui.selectedChapterId, hint: S.ui.selectedChapterId ? '' : '先选章节', onClick: () => openExportModal({ scope: 'current' }) },
+      ])
       const exportBtn = S.data.project
-        ? h('button', { class: 'wd-btn wd-btn-sm', title: '导出（范围 / 预览 / 格式）', 'aria-haspopup': 'menu', onClick: e => openMenu(e.currentTarget, [
-            { label: '导出…（范围 / 预览）', icon: 'download', onClick: () => openExportModal({ scope: 'all' }) },
-            { label: '导出当前章节…', icon: 'download', disabled: !S.ui.selectedChapterId, hint: S.ui.selectedChapterId ? '' : '先选章节', onClick: () => openExportModal({ scope: 'current' }) },
-            { label: '导出所选章节…', icon: 'download', onClick: () => openExportModal({ scope: 'selected' }) },
-          ]) }, ic('download', 14), '导出', ic('down', 11))
+        ? h('button', { class: 'wd-btn wd-btn-sm', title: '导出（范围 / 预览 / 格式）', 'aria-haspopup': 'menu', dataset: { exportBtn: '1' }, onClick: e => {
+            let anchor = e.currentTarget
+            if (S.ui.historyOpen) { toggleHistory(false); anchor = rootEl && rootEl.querySelector('[data-export-btn]') }
+            if (anchor) openExportMenu(anchor)
+          } }, ic('download', 14), '导出', ic('down', 11))
         : null
 
       const focusBtn = S.data.project
@@ -258,24 +264,35 @@
             class: 'wd-iconbtn' + (S.ui.focusMode ? ' on' : ''), type: 'button',
             title: S.ui.focusMode ? '退出专注模式（⌘\\）' : '专注模式：收起两侧面板（⌘\\）',
             'aria-label': '专注模式', 'aria-pressed': String(!!S.ui.focusMode),
-            onClick: () => togglePane('focus'),
+            dataset: { focusBtn: '1' },
+            onClick: e => {
+              if (S.ui.historyOpen) { toggleHistory(false); const fresh = rootEl && rootEl.querySelector('[data-focus-btn]'); if (fresh) fresh.focus(); }
+              togglePane('focus')
+            },
           }, ic('focus', 15))
         : null
 
+      // 「更多」按作用域分组：项目（项目设置：题目 / 副标题 / 默认引用样式 / Zotero）→ 外观（正文字体）→ 帮助（快捷键）→ 数据（回收站）。
+      // 引用样式的项目默认值只在「项目设置」里改；导出时在导出弹窗里单独选（仅本次导出），不再在「更多」里放第二套入口。
       const moreItems = []
       if (S.data.project) {
         moreItems.push({ label: '项目设置…', icon: 'settings', onClick: openProjectSettings })
-        moreItems.push({ label: '快捷键一览', icon: 'note', onClick: openShortcutsModal })
-        moreItems.push({ divider: true })
-        moreItems.push({ label: '引用样式：GB/T 7714', checked: (S.data.project.citationStyle || 'gb7714') === 'gb7714', onClick: () => setCitationStyle('gb7714') })
-        moreItems.push({ label: '引用样式：APA 7', checked: S.data.project.citationStyle === 'apa', onClick: () => setCitationStyle('apa') })
         moreItems.push({ divider: true })
         moreItems.push({ label: '正文字体：黑体', icon: 'pen', checked: S.ui.bodyFont !== 'serif', onClick: () => setBodyFont('sans') })
         moreItems.push({ label: '正文字体：宋体', icon: 'pen', checked: S.ui.bodyFont === 'serif', onClick: () => setBodyFont('serif') })
         moreItems.push({ divider: true })
+        moreItems.push({ label: '快捷键一览', icon: 'note', onClick: openShortcutsModal })
+        moreItems.push({ divider: true })
+      } else {
+        moreItems.push({ label: '快捷键一览', icon: 'note', onClick: openShortcutsModal })
+        moreItems.push({ divider: true })
       }
       moreItems.push({ label: '回收站', icon: 'trash', onClick: openTrashModal })
-      const moreBtn = h('button', { class: 'wd-iconbtn', type: 'button', title: '更多（项目设置 / 快捷键 / 引用样式 / 正文字体 / 回收站）', 'aria-label': '更多', 'aria-haspopup': 'menu', onClick: e => openMenu(e.currentTarget, moreItems) }, ic('more', 15))
+      const moreBtn = h('button', { class: 'wd-iconbtn', type: 'button', title: '更多（项目设置 / 正文字体 / 快捷键 / 回收站）', 'aria-label': '更多', 'aria-haspopup': 'menu', dataset: { moreBtn: '1' }, onClick: e => {
+        let anchor = e.currentTarget
+        if (S.ui.historyOpen) { toggleHistory(false); anchor = rootEl && rootEl.querySelector('[data-more-btn]') }
+        if (anchor) openMenu(anchor, moreItems)
+      } }, ic('more', 15))
 
       return h('header', { class: 'wd-topbar' },
         h('div', { class: 'wd-brand' }, h('span', { class: 'wd-brand-ic', html: ICONS.pen }), h('span', null, '写作台')),

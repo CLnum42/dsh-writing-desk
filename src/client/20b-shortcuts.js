@@ -2,7 +2,6 @@
 
     let shortcutsBound = false
 
-    /** 快捷键只在焦点位于写作台内（或没有任何其他元素持有焦点）时生效，避免抢宿主的按键。 */
     function shortcutInScope(e) {
       if (!rootEl || disposed) return false
       const t = e.target
@@ -46,15 +45,22 @@
         exportProject('md')
         return
       }
-      // ⌘B / ⇧⌘B：展开 / 收起大纲栏、材料栏
-      if (mod && !e.altKey && key === 'b') {
+      // 栏的展开 / 收起：⌥⌘[（大纲栏）· ⌥⌘]（材料栏）。不再占用 ⌘B——正文里 ⌘B 是加粗。
+      // 保留 ⇧⌘B 作为「大纲栏」的兼容别名（⇧⌘B 在编辑器里没有绑定）。
+      const bracket = e.code === 'BracketLeft' ? 'left' : e.code === 'BracketRight' ? 'right' : ''
+      if (mod && e.altKey && !e.shiftKey && bracket) {
         e.preventDefault()
-        togglePane(e.shiftKey ? 'right' : 'left')
+        togglePane(bracket)
         return
       }
-      // ⌘1–⌘4：四段流程（P6 起文案 ① 笔记 / ② 大纲 / ③ 章节 / ④ 全文，设计稿 §3）。宿主如果占用了这几个键（例如切换会话），这里收不到事件。
+      if (mod && e.shiftKey && !e.altKey && key === 'b') {
+        e.preventDefault()
+        togglePane('left')
+        return
+      }
+      // ⌘1–⌘4 四段流程；⌘ 被宿主占用（切换会话）时用 ⌥1–⌥4 兜底。
       const digit = [1, 2, 3, 4].find(d => e.code === 'Digit' + d || key === String(d)) || 0
-      if (mod && !e.altKey && !e.shiftKey && digit) {
+      if (digit && ((mod && !e.altKey && !e.shiftKey) || (e.altKey && !mod && !e.shiftKey))) {
         e.preventDefault()
         setSeg(WORKFLOW_SEGS[digit - 1].key)
         return
@@ -97,12 +103,15 @@
 
     /** 快捷键一览（帮助弹窗用）。 */
     const SHORTCUT_HELP = [
-      ['⌘S', '立即保存'],
-      ['⇧⌘S', '保存历史版本'],
+      ['⌘S', '立即保存（自动保存仍兜底）'],
+      ['⇧⌘S', '提交版本（保存历史快照）'],
       ['⌘E', '导出 Markdown'],
       ['⌘1 – ⌘4', '① 笔记 / ② 大纲 / ③ 章节 / ④ 全文'],
-      ['⇧⌘K', '在光标处插入 [[ 并选择文献'],
-      ['⌘B / ⇧⌘B', '展开 / 收起大纲栏、材料栏'],
+      ['⌥1 – ⌥4', '同上（⌘ 数字被宿主占用时的备用键）'],
+      ['⇧⌘K', '在光标处插入文献引用'],
+      ['⌥⌘[ / ⌥⌘]', '收起 / 展开大纲栏、材料栏（⇧⌘B 同：大纲栏）'],
+      ['⌘B', '正文加粗（仅在正文编辑器内；不再用于折叠栏）'],
+      ['⌘F', '章节正文内查找 / 替换'],
       ['⌘\\', '专注模式'],
       ['⌥↑ / ⌥↓', '上一章 / 下一章'],
       ['大纲行 Enter', '大纲页：去 ③ 章节；章节页：进入编辑（⇧Enter 新建同级）'],
@@ -119,7 +128,7 @@
         title: '快捷键',
         width: 460,
         content: h('div', { class: 'wd-shortcut-list' },
-          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '快捷键只在焦点位于写作台内、且没有打开弹窗时生效。⌘K 被宿主「搜索会话」占用，插入文献请用 ⇧⌘K；⌘1–⌘4 如果被宿主占用（切换会话）不会生效，可改用顶栏的四段导航按钮。⌘B / ⇧⌘B 与 ⇧⌘P / ⇧⌘R 同理：被宿主拦截时改用界面上的按钮（大纲 / 材料栏的折叠按钮、选中文字后的浮动工具条）。'),
+          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '快捷键只在焦点位于写作台内、且没有打开弹窗时生效。⌘K 被宿主「搜索会话」占用，插入文献请用 ⇧⌘K；⌘1–⌘4 被宿主占用时改用 ⌥1–⌥4 或顶栏四段导航。⌘B 在正文里是加粗，栏折叠改用 ⌥⌘[ / ⌥⌘]。⇧⌘P / ⇧⌘R 等被宿主拦截时，改用界面上对应的按钮。'),
           SHORTCUT_HELP.map(([k, label]) => h('div', { class: 'wd-shortcut-row' }, h('kbd', null, k), h('span', null, label)))),
         footer: [h('button', { class: 'wd-btn wd-btn-primary', onClick: () => closeModal() }, '知道了')],
       })

@@ -360,6 +360,13 @@
           titleInput,
           h('div', { class: 'wd-chapter-actions' },
             h('span', { class: 'wd-commit-state wd-commit-state-' + cs.key, title: statusTip(cs), style: { display: (cs.key === 'committed' && !commitReady) ? 'none' : '' } }, statusDot(chapter), h('span', { class: 'wd-commit-label' }, cs.label)),
+            // ✦ AI 浮层入口（模型 + 补充要求 + 生成初稿 / 续写）；选中文字的润色 / 修订在正文选区浮条里
+            h('button', {
+              class: 'wd-btn wd-btn-sm wd-ai-trigger', type: 'button',
+              title: 'AI 辅助：选择模型、填写补充要求，生成初稿或续写（选中正文可润色 / 修订）',
+              dataset: { aiBtn: '1' }, 'aria-haspopup': 'dialog',
+              onClick: e => toggleAiPopover(e.currentTarget, chapter),
+            }, ic('spark', 13), 'AI 辅助'),
             h('button', { class: 'wd-btn wd-btn-sm wd-commit-btn', disabled: !commitReady, title: commitButtonTitle(commitReady), onClick: () => openCommitDialog() }, h('span', { class: 'wd-commit-btn-label' }, commitButtonLabel(commitReady))),
           ),
         ),
@@ -368,6 +375,7 @@
           h('div', { class: 'wd-editor-main' },
             emptyHint,
             paper,
+            (typeof renderPreview === 'function' ? renderPreview() : null),
           ),
         ),
         foot,

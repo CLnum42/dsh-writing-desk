@@ -155,7 +155,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-menu-sep { height: 1px; margin: 4px 2px; background: var(--wd-border-soft); }
 
 /* collapsed pane rail */
-.wd-rail { flex: none; width: 26px; border: 0; border-right: 1px solid var(--wd-border-soft); background: transparent; color: var(--wd-text3); font-size: 12px; cursor: pointer; writing-mode: vertical-rl; letter-spacing: 2px; }
+.wd-rail { flex: none; width: 34px; border: 0; border-right: 1px solid var(--wd-border-soft); background: transparent; color: var(--wd-text2); font-size: 12.5px; font-weight: 500; cursor: pointer; writing-mode: vertical-rl; letter-spacing: 3px; transition: background-color .12s ease-out, color .12s ease-out; }
 .wd-rail:hover { color: var(--wd-accent); background: var(--wd-hover); }
 .wd-ws > .wd-rail:last-of-type { border-right: 0; border-left: 1px solid var(--wd-border-soft); }
 
@@ -289,6 +289,9 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-lib-nav .grow { flex: 1; }
 .wd-lib-nav .wd-faint { font-size: 11.5px; min-width: 0; flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wd-lib-nav .wd-lib-tab, .wd-lib-nav .wd-seg-btn { flex: none; white-space: nowrap; }
+.wd-lib-tabs { flex: none; display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: var(--wd-r-sm); background: var(--wd-bg2); }
+.wd-lib-tabs .wd-lib-tab { height: 24px; padding: 0 10px; }
+.wd-lib-tabs .wd-lib-tab.active { background: var(--wd-bg); box-shadow: 0 1px 2px rgba(15, 23, 42, .08); }
 .wd-lib-tab { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 0; border-radius: var(--wd-r-sm); background: transparent; color: var(--wd-text2); font-size: 12.5px; cursor: pointer; transition: background-color .12s ease-out, color .12s ease-out; }
 .wd-lib-tab:hover { background: var(--wd-hover); color: var(--wd-text); }
 .wd-lib-tab.active { background: var(--wd-accent-soft); color: var(--wd-accent); font-weight: 600; }

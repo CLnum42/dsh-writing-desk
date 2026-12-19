@@ -11,25 +11,36 @@
     }
 
     function buildLibraryInner() {
-      // 资料库只留两层：笔记（唯一的工作对象）+ 次级入口「引用」（文献池：同步 / 可引范围 / 引用检查 / 导出参考文献）。
+      // 资料库只留两层：笔记（唯一的工作对象）+ 同级的「引用」（文献池：同步 / 可引范围 / 引用检查 / 导出参考文献）。
+      // 两个页签相邻放在左侧做成一组分段控件，右侧保留一句随页签变化的说明（引用页不再沿用笔记页的提示语）。
       // 「资料」（上传的本地文件）不再单独成页：上传入口收进笔记页「更多」，文件只作来源被「挑选笔记」和「回到原文」引用。
       const board = S.ui.libTab === 'notes' && S.ui.noteView === 'board'
+      const onRefs = S.ui.libTab === 'refs'
       const detail = !board && S.ui.libDetail ? renderLibDetail() : null
+      const hint = board
+        ? '② 大纲：左选章节 · 中写内容规划 / 整理参考笔记 · 右栏选笔记拖入；双击标题改名，回车或双击空白处去 ③ 章节。'
+        : onRefs
+          ? '引用：项目文献池——Zotero 同步、本章可引范围、引用检查与导出参考文献；只做引用，不做整理。'
+          : '① 笔记：导入 → 挑选 → 挂到章节；写作时在右侧「资料 · 本节」取用。'
+      const noteCountTip = `全部笔记 ${S.data.notes.length} 条（未归类 ${inboxCounts().unclassified} · 已挂章节 ${inboxCounts().linked}）`
       return [
         h('div', { class: 'wd-lib-nav' },
-          h('button', {
-            class: 'wd-lib-tab' + (S.ui.libTab === 'notes' ? ' active' : ''),
-            onClick: () => switchLibTab('notes'),
-          }, '笔记', h('span', { class: 'wd-lib-count' }, String(S.data.notes.length))),
+          h('div', { class: 'wd-lib-tabs', role: 'tablist', 'aria-label': '资料视图：笔记 / 引用' },
+            h('button', {
+              class: 'wd-lib-tab' + (onRefs ? '' : ' active'),
+              type: 'button', role: 'tab', 'aria-selected': String(!onRefs),
+              title: noteCountTip,
+              onClick: () => switchLibTab('notes'),
+            }, '笔记', h('span', { class: 'wd-lib-count' }, String(S.data.notes.length))),
+            h('button', {
+              class: 'wd-lib-tab wd-lib-tab-ref' + (onRefs ? ' active' : ''),
+              type: 'button', role: 'tab', 'aria-selected': String(onRefs),
+              title: '引用：项目文献池——Zotero 同步、本章可引范围、引用检查与导出参考文献。只做引用，不做整理。',
+              onClick: () => switchLibTab('refs'),
+            }, ic('book', 13), '引用', h('span', { class: 'wd-lib-count' }, String(S.data.refs.length))),
+          ),
           h('span', { class: 'grow' }),
-          h('span', { class: 'wd-faint' }, board
-            ? '② 大纲：左选章节 · 中写内容规划 / 整理参考笔记 · 右栏选笔记拖入；双击标题改名，回车或双击空白处去 ③ 章节。'
-            : '① 笔记：导入 → 挑选 → 挂到章节；写作时在右侧「本节资料板」取用。'),
-          h('button', {
-            class: 'wd-lib-tab wd-lib-tab-ref' + (S.ui.libTab === 'refs' ? ' active' : ''),
-            title: '引用：项目文献池——Zotero 同步、本章可引范围、引用检查与导出参考文献。只做引用，不做整理。',
-            onClick: () => switchLibTab('refs'),
-          }, ic('book', 13), '引用', h('span', { class: 'wd-lib-count' }, String(S.data.refs.length))),
+          h('span', { class: 'wd-faint' }, hint),
         ),
         h('div', { class: 'wd-lib-body' + (detail ? ' has-detail' : '') + (board ? ' board' : '') },
           S.ui.libTab === 'refs' ? renderRefsTab() : renderNotesTab(),
@@ -167,7 +178,7 @@
       if (S.ui.noteView === 'board') return buildNoteOrganize()
       boardResetHosts()
       const search = h('input', { class: 'wd-input', placeholder: '筛选笔记（标题 / 内容 / 标签）…', style: { flex: 1, minWidth: '110px' }, value: S.ui.noteFilter, 'data-focus-key': 'filter-notes' })
-      const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['zotero-annotation', 'Zotero 批注'], ['file', '文件段落'], ['image', '图片笔记'], ['local', '本地笔记'], ['unused', '未挂到章节'], ['linked', '已挂到章节']], S.ui.noteKindFilter, '按类型筛选', v => { S.ui.noteKindFilter = v; renderList(); paintTriad() })
+      const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['zotero-annotation', 'Zotero 批注'], ['file', '文件段落'], ['image', '图片笔记'], ['local', '本地笔记']], ['unused', 'linked'].includes(S.ui.noteKindFilter) ? 'all' : S.ui.noteKindFilter, '按类型筛选（挂接状态用上方「未归类 / 已挂章节」筛选）', v => { S.ui.noteKindFilter = v; renderList(); paintTriad() })
       const sortSel = libSelect([['updated', '最近更新'], ['title', '标题'], ['page', '页码']], S.ui.noteSort, '排序', v => { S.ui.noteSort = v; renderList() })
       const groupSel = libSelect([['source', '按文献分组'], ['color', '按颜色分组'], ['none', '不分组']], S.ui.noteGroupBy === 'topic' ? 'source' : S.ui.noteGroupBy, '分组方式', v => { S.ui.noteGroupBy = v; S.ui.noteCollapsed = {}; renderList() })
       const colorHost = h('div', { class: 'wd-colorbar-host' })
@@ -197,8 +208,8 @@
       libListRefresh = renderList
       libBarRefresh = updateBar
       // inbox 三态（候选池 / 未归类 / 已挂章节）：点一下就按这一态过滤清单
-      const triad = renderInboxTriad(v => { S.ui.noteKindFilter = v; kindSel.value = v; renderList() })
-      const paintTriad = () => { const fresh = renderInboxTriad(v => { S.ui.noteKindFilter = v; kindSel.value = v; renderList() }); triad.replaceWith(fresh) }
+      const triad = renderInboxTriad(v => { S.ui.noteKindFilter = v; kindSel.value = (v === 'unused' || v === 'linked') ? 'all' : v; renderList() })
+      const paintTriad = () => { const fresh = renderInboxTriad(v => { S.ui.noteKindFilter = v; kindSel.value = (v === 'unused' || v === 'linked') ? 'all' : v; renderList() }); triad.replaceWith(fresh) }
       search.addEventListener('input', () => { S.ui.noteFilter = search.value; if (typeof scheduleNoteSearch === 'function') scheduleNoteSearch(search.value); renderList() })
       renderList()
       return h('div', { class: 'wd-left-col' },
@@ -210,13 +221,13 @@
           groupSel,
           h('button', { class: 'wd-btn wd-btn-sm', title: '新建一条空白笔记，直接开始写', onClick: () => openLibDetail('note', null) }, ic('plus', 13), '新建笔记'),
           h('button', {
-            class: 'wd-btn wd-btn-sm wd-btn-primary',
+            class: 'wd-btn wd-btn-sm',
             title: '从本机导入为笔记：Word / Markdown / 文本（各成一条独立笔记，Word 转为完整 Markdown），图片（每张生成一条图片笔记，可改标题和说明）',
             onClick: importNotesFromLocal,
           }, ic('download', 13), '导入笔记'),
           h('button', {
-            class: 'wd-btn wd-btn-sm',
-            title: '从 Zotero 项目文献池里按颜色 / 类型 / 关键词挑选要导入的批注',
+            class: 'wd-btn wd-btn-sm wd-btn-primary',
+            title: '从 Zotero 项目文献池里按颜色 / 类型 / 关键词挑选要导入的批注（收件箱的主入口）',
             onClick: openZoteroPicker,
           }, ic('book', 13), '挑选批注…'),
           h('button', {

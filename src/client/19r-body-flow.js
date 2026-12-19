@@ -21,6 +21,12 @@
 
     function bodyNums() { return numberingOf(S.data.outline || []) }
 
+    /** 章节标题自己已经带编号（如「一、引言」「第一节」「3.2 方法」）时，全文页不再叠一层派生编号。 */
+    function bodyTitleHasOwnNumber(title) {
+      const t = String(title || '').trim()
+      return /^(?:[（(]?[一二三四五六七八九十百零〇两]+[)）、.．:：\s]|[（(]?\d+(?:\.\d+)*[)）、.．:：\s]|第[一二三四五六七八九十百零〇两\d]+[章节篇部分])/.test(t)
+    }
+
     /** 正文视图里「当前聚焦的那一节」：优先 bodyFocusId，其次沿用写作页的选中章节。 */
     function bodyActiveId() {
       return S.transient.bodyFocusId || S.ui.selectedChapterId || null
@@ -42,7 +48,7 @@
           title: `跳到「${nodeTitle(x.node, x.depth)}」`,
           onClick: () => bodyJumpTo(x.node.id),
         },
-          h('span', { class: 'wd-node-num' }, num ? num.number : ''),
+          h('span', { class: 'wd-node-num' }, num && !bodyTitleHasOwnNumber(nodeTitle(x.node, x.depth)) ? num.number : ''),
           h('span', { class: 'wd-body-nav-t' }, nodeTitle(x.node, x.depth)),
         )
       })
@@ -60,9 +66,10 @@
 
     function renderBodyHeading(node, depth, num) {
       const tag = 'h' + Math.min(3, (depth || 0) + 1)
+      const title = nodeTitle(node, depth)
       return h(tag, { class: 'wd-body-h', dataset: { chapterId: node.id } },
-        h('span', { class: 'wd-body-num' }, num ? num.number : ''),
-        h('span', { class: 'wd-body-title' }, nodeTitle(node, depth)),
+        num && !bodyTitleHasOwnNumber(title) ? h('span', { class: 'wd-body-num' }, num.number) : null,
+        h('span', { class: 'wd-body-title' }, title),
       )
     }
 
@@ -253,7 +260,8 @@
       const tab = S.ui.bodyRightTab === 'comments' ? 'comments' : S.ui.bodyRightTab === 'refs' ? 'refs' : 'checks'
       const activeId = bodyActiveId() || (flat.length ? flat[0].node.id : null)
       const header = h('div', { class: 'wd-mat-head wd-side-head' },
-        h('span', { class: 'wd-pane-title' }, '全书概览'),
+        h('span', { class: 'wd-pane-title', title: '资料 · 全书：检查 / 文献 / 注释' }, '资料'),
+        h('span', { class: 'wd-scope-chip', title: '作用域：全书（检查 / 文献 / 注释）' }, '全书'),
         h('span', { class: 'wd-side-context' }, `${flat.length} 节 · ${total} 字`),
         h('span', { class: 'grow' }),
         h('button', { class: 'wd-iconbtn', type: 'button', title: '收起检查面板', onClick: () => togglePane('right') }, ic('close', 13)),

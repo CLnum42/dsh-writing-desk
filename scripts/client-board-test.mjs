@@ -595,10 +595,11 @@ function selectChapter(key) {
   check('点左栏「未归类」行 = 关掉「只看未归类」', S.ui.boardHideUsed === false && poolRows().length === 4, { flag: S.ui.boardHideUsed, ids: poolRows() })
 }
 
-/* ── 14) AI 排序已移除 ── */
+/* ── 14) AI 工具条已恢复：相关性排序 / 生成核心观点 ── */
 {
   selectChapter('c1')
-  check('资料板不再有 AI 排序 / 撤销入口', !middleEl().querySelector('.wd-board-ai') && !findByText(libRegion(), '.wd-linkbtn', '撤销 AI 排序'))
+  const ai = middleEl().querySelector('.wd-board-ai')
+  check('参考笔记页资料板有 AI 工具条（AI 相关性排序 / 生成核心观点）', !!ai && textOf(ai).includes('AI 相关性排序') && textOf(ai).includes('生成核心观点'))
 }
 
 /* ── 15) 没显式排过时：新挂的落在本章末尾，且中栏不跟右栏排序变 ── */
@@ -1045,12 +1046,12 @@ function selectChapter(key) {
   S.ui.collapsed = {}
   S.ui.orgTab = 'plan'
   rebuild()
-  check('内容规划视图不再渲染主旨 / 核心观点 / 简报', !libRegion().querySelector('.wd-org-brief') && !libRegion().querySelector('.wd-gist-area') && !libRegion().querySelector('.wd-claims-wrap'))
+  check('内容规划视图渲染「本章设定」（写作要求 / 目标字数 / 主旨）与「核心观点」卡片', !!libRegion().querySelector('.wd-set-card') && !!libRegion().querySelector('.wd-claims-card') && !!libRegion().querySelector('.wd-set-requirement') && !!libRegion().querySelector('.wd-set-target') && !!libRegion().querySelector('.wd-set-gist'))
   const pa = libRegion().querySelector('.wd-plan-area')
   check('内容规划仍保留自由书写编辑框', !!pa && pa.tagName === 'TEXTAREA')
   S.ui.orgTab = 'notes'
   rebuild()
-  check('参考笔记视图不再有生成核心观点 / AI 按钮', !libRegion().querySelector('.wd-board-ai') && !libRegion().querySelector('.wd-board-insight'))
+  check('参考笔记视图有 AI 工具条（排序 / 核心观点）', !!libRegion().querySelector('.wd-board-ai') && textOf(libRegion().querySelector('.wd-board-ai')).includes('生成核心观点'))
   S.ui.orgTab = 'plan'
   rebuild()
 }

@@ -451,10 +451,19 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
         paintRef.paint()
         if (entry && typeof syncRichChapterDerived === 'function') { try { syncRichChapterDerived(current, handle, entry) } catch { /* ignore */ } }
       },
-      onSelectionChange() { paintRef.paint() },
+      onSelectionChange() {
+        paintRef.paint()
+        // 章节正文里选中文字 → 选区浮条（注释 / 引用 / 润色 / 修订）；全文视图不弹章节级浮条
+        if (!isBody && typeof syncRichSelectionBar === 'function') { try { syncRichSelectionBar() } catch { /* ignore */ } }
+      },
       onFocus() {
         if (isBody) { activeRichBodyId = cid; paintUnifiedBodyRichToolbar() }
+        if (!isBody && typeof syncRichSelectionBar === 'function') { setTimeout(() => { try { syncRichSelectionBar() } catch { /* ignore */ } }, 0) }
         if (opts.onFocus) { try { opts.onFocus() } catch { /* ignore */ } }
+      },
+      onBlur() {
+        if (!isBody && typeof onRichEditorBlur === 'function') { try { onRichEditorBlur() } catch { /* ignore */ } }
+        if (opts.onBlur) { try { opts.onBlur() } catch { /* ignore */ } }
       },
       onSave() { try { if (typeof manualSaveNow === 'function') manualSaveNow(); else saveOutlineNow() } catch { /* ignore */ } },
     })

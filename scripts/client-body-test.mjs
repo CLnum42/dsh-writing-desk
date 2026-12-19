@@ -356,7 +356,7 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
     return textOf(nav).includes('章节大纲') && !/\d+\s*字|笔记/.test(textOf(row)) && !row.querySelector('.wd-body-nav-w') && !row.querySelector('.wd-node-dot')
   })())
   check('正文中栏顶部显示全文总字数', /全文\s*\d+\s*字/.test(textOf(host.querySelector('.wd-body-center'))) && !!host.querySelector('.wd-body-total'))
-  check('右栏标题是「全书概览」（稳定头部）', textOf(checksEl()).includes('全书概览'))
+  check('右栏标题统一为「资料」+ 作用域「全书」（稳定头部）', textOf(checksEl()).includes('资料') && textOf(checksEl()).includes('全书'))
 }
 
 /* ── 2) 纸面顺序 = 大纲顺序，标题与编号只读 ── */
@@ -367,9 +367,9 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
     secs.map(s => s.getAttribute('data-chapter-id')))
   const heads = host.querySelectorAll('.wd-body-h')
   check('每节一个标题，标题文本来自大纲', heads.length === 5 && textOf(heads[0]).includes('第一章 绪论') && textOf(heads[3]).includes('子问题'), heads.map(textOf))
-  check('编号由大纲派生（1 / 1.1 / 1.2 / 1.2.1 / 2）',
-    heads.map(x => textOf(x.querySelector('.wd-body-num'))).join(',') === '1,1.1,1.2,1.2.1,2',
-    heads.map(x => textOf(x.querySelector('.wd-body-num'))))
+  check('标题自带编号（第一章 / 第二章）时不再叠加派生编号，其余照常派生（1.1 / 1.2 / 1.2.1）',
+    heads.map(x => x.querySelector('.wd-body-num') ? textOf(x.querySelector('.wd-body-num')) : '').join(',') === ',1.1,1.2,1.2.1,',
+    heads.map(x => x.querySelector('.wd-body-num') ? textOf(x.querySelector('.wd-body-num')) : ''))
   check('标题层级按深度降级（章 h1 / 节 h2 / 小节 h3）',
     heads.map(x => x.tagName).join(',') === 'H1,H2,H2,H3,H1', heads.map(x => x.tagName))
   check('标题在正文里不可编辑（标题里没有输入框 / 文本域）',

@@ -107,26 +107,26 @@
       const leaves = all.filter(x => !(x.node.children && x.node.children.length))
       const todo = leaves.filter(x => !String(x.node.draft || '').trim()).length
       const un = uncommittedSummary(all)
-      const patch = (i, badge, tip) => {
+      const patch = (i, badge, tip, aria) => {
         const s = WORKFLOW_SEGS[i]
         const btn = btns[i]
         if (!s || !btn) return
-        btn.title = `${s.no} ${s.label}：${s.hint}\n${tip}\n快捷键 ⌘${i + 1}`
+        btn.title = `${s.no} ${s.label}：${s.hint}\n${tip}\n快捷键 ⌘${i + 1} / ⌥${i + 1}`
         let el = btn.querySelector('.wd-flowseg-badge')
         if (badge) {
           if (!el) { el = h('span', { class: 'wd-flowseg-badge' }, ''); btn.appendChild(el) }
           el.textContent = String(badge)
-          el.setAttribute('aria-label', `${badge} 项待办`)
+          el.setAttribute('aria-label', aria || String(badge))
         } else if (el && el.parentElement) {
           el.parentElement.removeChild(el)
         }
       }
-      patch(2, todo, `${todo} 节还没写`)
+      patch(2, todo ? `${todo} 节` : null, `${todo} 节还没写`, `${todo} 节待写`)
       const bodyBtn = btns[3]
       const oldTitle = bodyBtn ? String(bodyBtn.title || '') : ''
       const m = oldTitle.match(/引用问题 (\d+)/)
       const issues = m ? Number(m[1]) : 0
-      patch(3, un.count, `${un.tip} · 引用问题 ${issues}`)
+      patch(3, un.count ? `${un.count} 节` : null, `${un.tip} · 引用问题 ${issues}`, `${un.count} 节未提交`)
     }
 
     function renderSegNav() {
@@ -134,23 +134,25 @@
       const cur = currentSeg()
       const c = segCounts()
       const un = uncommittedSummary()
+      // 徽标语义：单位直接写进徽标（条 / 节）；② 大纲不再重复显示「未归类笔记」计数（与 ① 完全重复），
+      // 大纲自己的待办（有章节未挂笔记等）不在导航层制造噪音。引用问题 28 只留在 ④ 的检查页签与页脚。
       const meta = {
-        inbox: { badge: c.unclassified, tip: `候选池 ${c.candidate == null ? '（打开「挑选批注…」后现算）' : c.candidate} · 未归类 ${c.unclassified} · 已挂章节 ${c.linked}` },
-        organize: { badge: c.unclassified, tip: `未归类 ${c.unclassified} 条笔记还没挂到任何节点` },
-        draft: { badge: c.todo, tip: `${c.todo} 节还没写` },
-        body: { badge: c.uncommitted, tip: `${un.tip} · 引用问题 ${c.issues}` },
+        inbox: { badge: c.unclassified ? `${c.unclassified} 条` : null, aria: `${c.unclassified} 条笔记待归类`, tip: `未归类 ${c.unclassified} 条（待归类）· 已挂章节 ${c.linked} 条 · 候选池 ${c.candidate == null ? '打开「挑选批注…」后现算' : c.candidate}` },
+        organize: { badge: null, aria: '', tip: `未归类 ${c.unclassified} 条笔记还没挂到任何节点（在 ① 笔记里处理）` },
+        draft: { badge: c.todo ? `${c.todo} 节` : null, aria: `${c.todo} 节待写`, tip: `${c.todo} 节还没写` },
+        body: { badge: c.uncommitted ? `${c.uncommitted} 节` : null, aria: `${c.uncommitted} 节未提交`, tip: `${un.tip} · 引用问题 ${c.issues}` },
       }
       const btn = (s, i) => h('button', {
         class: 'wd-seg-btn wd-flowseg-btn' + (cur === s.key ? ' on' : ''),
         type: 'button',
         role: 'tab',
         'aria-selected': String(cur === s.key),
-        title: `${s.no} ${s.label}：${s.hint}\n${meta[s.key].tip}\n快捷键 ⌘${i + 1}`,
+        title: `${s.no} ${s.label}：${s.hint}\n${meta[s.key].tip}\n快捷键 ⌘${i + 1} / ⌥${i + 1}`,
         onClick: () => setSeg(s.key),
       },
         h('span', { class: 'wd-flowseg-no', 'aria-hidden': 'true' }, s.no),
         h('span', { class: 'wd-flowseg-label' }, s.label),
-        meta[s.key].badge ? h('span', { class: 'wd-flowseg-badge', 'aria-label': `${meta[s.key].badge} 项待办` }, String(meta[s.key].badge)) : null,
+        meta[s.key].badge ? h('span', { class: 'wd-flowseg-badge', 'aria-label': meta[s.key].aria }, String(meta[s.key].badge)) : null,
       )
       const kids = []
       WORKFLOW_SEGS.forEach((s, i) => {

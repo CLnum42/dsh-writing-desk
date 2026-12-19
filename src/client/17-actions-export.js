@@ -129,6 +129,7 @@
       let noteStyle = 'footnote'
       const selected = new Set(hit ? subtreeIds(hit.node) : [])
       let focusId = null
+      let issuesExpanded = false
       let btnMd = null, btnDocx = null, btnPreview = null
       // 上一次预览对应的「范围 + 样式」；变了就撤掉旧预览，免得照着旧内容导出新范围
       let previewKey = null
@@ -180,22 +181,24 @@
           const checked = ids === null ? true : mode === 'current' ? curIds.has(node.id) : selected.has(node.id)
           const partial = mode === 'selected' && !checked && subtreeIds(node).some(id => selected.has(id))
           const words = chapterWords(node)
-          const cb = h('input', {
-            type: 'checkbox',
-            checked,
-            disabled: locked,
-            dataset: { id: node.id },
-            'aria-label': `导出「${node.title || '未命名章节'}」`,
-            ref: el => { el.indeterminate = partial },
-            onChange: e => {
-              const own = subtreeIds(node)
-              if (e.target.checked) own.forEach(id => selected.add(id))
-              else own.forEach(id => selected.delete(id))
-              focusId = node.id
-              refresh()
-            },
-          })
-          list.appendChild(h('label', { class: 'wd-pick-row', style: { paddingLeft: (6 + depth * 16) + 'px', cursor: locked ? 'default' : 'pointer' } },
+          // 只有「所选章节」才需要复选框；整书 / 当前章节是固定范围，用勾号/空白标记代替一排不可点的禁用复选框。
+          const cb = locked
+            ? h('span', { class: 'wd-pick-mark' + (checked ? ' on' : ''), 'aria-hidden': 'true' }, checked ? '✓' : '')
+            : h('input', {
+                type: 'checkbox',
+                checked,
+                dataset: { id: node.id },
+                'aria-label': `导出「${node.title || '未命名章节'}」`,
+                ref: el => { el.indeterminate = partial },
+                onChange: e => {
+                  const own = subtreeIds(node)
+                  if (e.target.checked) own.forEach(id => selected.add(id))
+                  else own.forEach(id => selected.delete(id))
+                  focusId = node.id
+                  refresh()
+                },
+              })
+          list.appendChild(h('label', { class: 'wd-pick-row' + (locked && !checked ? ' is-out' : ''), style: { paddingLeft: (6 + depth * 16) + 'px', cursor: locked ? 'default' : 'pointer' } },
             cb,
             h('span', { class: 'wd-pick-main' },
               h('span', { class: 'wd-pick-title' }, node.title || '未命名章节'),
@@ -235,9 +238,12 @@
           } else {
             issueBox.appendChild(h('div', { style: { color: 'var(--wd-error)' } }, `⚠ 发现 ${issues.total} 处引用问题（缺失文献在正文中会显示为 [?缺失文献:键]）：`))
             const ul = h('ul', { style: { margin: '4px 0 0', paddingLeft: '18px' } })
-            issues.details.slice(0, 12).forEach(d => ul.appendChild(h('li', null, d)))
-            if (issues.details.length > 12) ul.appendChild(h('li', null, `… 共 ${issues.details.length} 处`))
+            const shown = issuesExpanded ? issues.details : issues.details.slice(0, 4)
+            shown.forEach(d => ul.appendChild(h('li', null, d)))
             issueBox.appendChild(ul)
+            if (issues.details.length > 4) {
+              issueBox.appendChild(h('button', { class: 'wd-linkbtn', type: 'button', style: { marginLeft: '0', marginTop: '2px' }, onClick: () => { issuesExpanded = !issuesExpanded; refresh() } }, issuesExpanded ? '收起引用问题' : `展开全部 ${issues.details.length} 处`))
+            }
           }
         }
         if (btnMd) btnMd.disabled = emptyScope()
@@ -280,8 +286,8 @@
       const footer = [
         h('span', { class: 'wd-form-hint', style: { marginRight: 'auto' } }, '引用样式只影响本次导出，不改动项目设置。'),
         h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '取消'),
-        h('button', { class: 'wd-btn', type: 'button', ref: el => { btnDocx = el }, onClick: () => doExport('docx') }, ic('download', 13), '导出 Word'),
-        h('button', { class: 'wd-btn wd-btn-primary', type: 'button', ref: el => { btnMd = el }, onClick: () => doExport('md') }, ic('download', 13), '导出 Markdown'),
+        h('button', { class: 'wd-btn wd-btn-primary', type: 'button', ref: el => { btnDocx = el }, onClick: () => doExport('docx') }, ic('download', 13), '导出 Word'),
+        h('button', { class: 'wd-btn', type: 'button', ref: el => { btnMd = el }, onClick: () => doExport('md') }, ic('download', 13), '导出 Markdown'),
       ]
       refresh()
       showModal({

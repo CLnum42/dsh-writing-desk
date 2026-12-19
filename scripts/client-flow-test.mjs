@@ -342,10 +342,10 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('段与段之间有箭头', host.querySelectorAll('.wd-flowseg-arrow').length === 3)
   check('当前段高亮在 ① 资料库', segs[0].classList.contains('on') && !segs[1].classList.contains('on'))
   const badges = segs.map(b => { const x = b.querySelector('.wd-flowseg-badge'); return x ? textOf(x) : '' })
-  check('① 徽标 = 未归类 2', badges[0] === '2', badges)
-  check('② 徽标 = 未归类 2', badges[1] === '2', badges)
-  check('③ 徽标 = 待写 1（只数叶子）', badges[2] === '1', badges)
-  check('④ 徽标 = 未提交 2（两章已写但还没提交）', badges[3] === '2', badges)
+  check('① 徽标 = 未归类 2 条（带单位）', badges[0] === '2 条', badges)
+  check('② 徽标不重复显示未归类计数', badges[1] === '', badges)
+  check('③ 徽标 = 待写 1 节（只数叶子，带单位）', badges[2] === '1 节', badges)
+  check('④ 徽标 = 未提交 2 节（两章已写但还没提交）', badges[3] === '2 节', badges)
   const c = client.segCounts()
   check('计数全部派生：未归类 2 / 已挂 1 / 待写 1 / 未提交 2 / 引用问题 0',
     c.unclassified === 2 && c.linked === 1 && c.todo === 1 && c.uncommitted === 2 && c.issues === 0, c)
@@ -356,7 +356,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   client.render()
   await sleep(5)
   const badgesWithParent = host.querySelectorAll('.wd-flowseg-btn').map(b => { const x = b.querySelector('.wd-flowseg-badge'); return x ? textOf(x) : '' })
-  check('④ 徽标同步计入带正文的父节点', badgesWithParent[3] === '3', badgesWithParent)
+  check('④ 徽标同步计入带正文的父节点', badgesWithParent[3] === '3 节', badgesWithParent)
   S.data.outline[0].draft = ''
   client.render()
   await sleep(5)

@@ -36,6 +36,9 @@
 .wd-pick-row { display: flex; align-items: flex-start; gap: 8px; padding: 6px; border-radius: 6px; }
 .wd-pick-row:hover { background: var(--wd-hover); }
 .wd-pick-row input { margin-top: 3px; flex: none; }
+.wd-pick-row.is-out { opacity: .42; }
+.wd-pick-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 13px; height: 13px; margin-top: 3px; border-radius: 3px; font-size: 10px; line-height: 1; color: transparent; border: 1px solid var(--wd-border-soft); }
+.wd-pick-mark.on { color: var(--wd-accent); border-color: var(--wd-accent); background: var(--wd-accent-soft); font-weight: 700; }
 .wd-pick-main { flex: 1; min-width: 0; cursor: pointer; }
 .wd-pick-title { font-size: 12.5px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .wd-pick-x { font-size: 11.5px; color: var(--wd-text3); margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -103,8 +106,8 @@
 .wd-input-sm { height: var(--wd-ctl-h-sm); padding: 0 7px; font-size: 12px; }
 /* 资料库·笔记：颜色筛选条 */
 .wd-colorbar-host { flex: none; padding: 0 8px 4px; }
-.wd-colorbar { display: flex; flex-wrap: wrap; gap: 4px; }
-.wd-colorpick { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--wd-border); background: var(--wd-bg); color: var(--wd-text2); font-size: 11.5px; cursor: pointer; }
+.wd-colorbar { display: flex; flex-wrap: wrap; gap: 4px 3px; }
+.wd-colorpick { flex: none; display: inline-flex; align-items: center; gap: 3px; height: 24px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--wd-border); background: var(--wd-bg); color: var(--wd-text2); font-size: 11.5px; cursor: pointer; white-space: nowrap; }
 .wd-colorpick:hover { border-color: var(--wd-accent); color: var(--wd-accent); }
 .wd-colorpick.on { border-color: var(--wd-accent); background: var(--wd-accent-soft); color: var(--wd-accent); }
 .wd-colorpick-n { color: var(--wd-text3); font-size: 11px; }
@@ -254,4 +257,24 @@
 .wd-bcard-why .wd-ic { flex: none; margin-top: 2px; color: var(--wd-accent); }
 .wd-bcard-why-t { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
 @media (prefers-reduced-motion: reduce) { .wd-bcard-acts { transition: none; } }
+/* —— 大纲中栏：AI 工具条 / 本章设定 / 核心观点（P1 恢复的功能区） —— */
+.wd-board-ai { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 5px; padding: 2px 10px 8px; border-bottom: 1px solid var(--wd-border-soft); }
+.wd-board-ai .wd-btn { gap: 4px; }
+.wd-set-grid { display: flex; flex-wrap: wrap; gap: 8px 10px; padding: 2px 2px 4px; }
+.wd-set-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.wd-set-wide { flex: 1 1 100%; }
+.wd-set-narrow { flex: 0 0 128px; }
+.wd-set-grow { flex: 1 1 200px; }
+.wd-set-label { font-size: 11.5px; font-weight: 600; color: var(--wd-text2); }
+.wd-set-requirement { width: 100%; min-height: 64px; resize: vertical; font-size: 12.5px; line-height: 1.55; }
+.wd-set-target { width: 100%; }
+.wd-claim-list { display: flex; flex-direction: column; gap: 6px; }
+.wd-claim-row { display: flex; align-items: flex-start; gap: 6px; }
+.wd-claim-idx { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-top: 4px; border-radius: 999px; background: var(--wd-accent-soft); color: var(--wd-accent); font-size: 11px; font-weight: 700; }
+.wd-claim-input { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.5; resize: vertical; min-height: 40px; }
+.wd-claim-ev { flex: none; margin-top: 5px; font-size: 10.5px; color: var(--wd-text3); white-space: nowrap; }
+.wd-plan-empty { padding: 4px 2px 2px; font-size: 12px; color: var(--wd-text3); }
+.wd-ai-trigger { color: var(--wd-accent); }
+.wd-ai-trigger:hover { background: var(--wd-accent-soft); border-color: var(--wd-accent); }
+.wd-selbar-sep { flex: none; width: 1px; height: 16px; margin: 0 2px; background: var(--wd-border-soft); }
 `

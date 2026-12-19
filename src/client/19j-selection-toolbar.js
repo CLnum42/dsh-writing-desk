@@ -17,6 +17,7 @@
     function closeSelToolbar() {
       if (selBarOff) { selBarOff(); selBarOff = null }
       if (selBarEl) { selBarEl.remove(); selBarEl = null }
+      if (typeof hideRichSelectionBar === 'function') hideRichSelectionBar()
     }
 
     /** 选区所在的正文编辑面（写作态才有；规划态或换了章节返回 null）。 */
@@ -115,3 +116,166 @@
       // 选区已滚出正文可视区时隐藏，避免工具条悬在半空
       bar.style.visibility = lineTop > rect.top - 4 && lineTop < rect.bottom + 4 ? 'visible' : 'hidden'
     }
+
+    /* ───────────── 富文本正文（ProseMirror）选区浮条：注释 / 引用 / 润色 / 修订 ───────────── */
+
+    let richSelBarEl = null
+    let richSelBarOff = null
+    let richSelBarSel = null
+    let richSelBarPrompt = false
+
+    /** 当前章节里的富文本选区 → { chapterId, start, end, text, draft, view, handle, from, to }；没有选区返回 null。 */
+    function currentRichSelection() {
+      if (typeof currentDraftRoot !== 'function' || typeof richChapterEditors === 'undefined') return null
+      const hit = currentDraftRoot()
+      const chapter = hit ? hit.node : null
+      if (!chapter || !chapter.id) return null
+      const entry = richChapterEditors.get(chapter.id)
+      if (!entry || entry.mode === 'body' || !entry.handle || !entry.handle.view) return null
+      const view = entry.handle.view
+      let sel = null
+      try { sel = view.state.selection } catch { sel = null }
+      if (!sel || sel.empty) return null
+      let text = ''
+      try { text = view.state.doc.textBetween(sel.from, sel.to, '\n') } catch { text = '' }
+      if (!text || !text.trim()) return null
+      const draft = String(chapter.draft || '')
+      let from = sel.from, to = sel.to, matched = text, start = draft.indexOf(matched)
+      if (start < 0) {
+        // 选段跨块或夹了行内标记时，退一步用其中最长的单行来定位
+        const line = text.split('\n').map(x => x.trim()).filter(x => x.length >= 2).sort((a, b) => b.length - a.length)[0]
+        if (!line) return null
+        start = draft.indexOf(line)
+        if (start < 0) return null
+        matched = line
+      }
+      let rect = null
+      try {
+        const a = view.coordsAtPos(sel.from)
+        const b = view.coordsAtPos(sel.to)
+        rect = { top: Math.min(a.top, b.top), bottom: Math.max(a.bottom, b.bottom), left: Math.min(a.left, b.left), right: Math.max(a.right, b.right) }
+      } catch { rect = null }
+      return { chapterId: chapter.id, start, end: start + matched.length, text: matched, draft, view, handle: entry.handle, from, to, rect }
+    }
+
+    /** 编辑器失焦：若当前是修订要求输入框（焦点移到浮条输入框），保留；否则收起选区浮条。 */
+    function onRichEditorBlur() {
+      if (richSelBarPrompt && richSelBarEl) return
+      hideRichSelectionBar()
+    }
+
+    function hideRichSelectionBar() {
+      if (richSelBarOff) { try { richSelBarOff() } catch { /* ignore */ } richSelBarOff = null }
+      if (richSelBarEl) { try { richSelBarEl.remove() } catch { /* ignore */ } richSelBarEl = null }
+      richSelBarSel = null
+      richSelBarPrompt = false
+    }
+
+    /** 选区变化 / 编辑器获得焦点后调用：有非空选区就显示（或重建）浮条，否则收起。 */
+    function syncRichSelectionBar() {
+      // 正在输入修订要求时焦点已移入浮条里的输入框，编辑器选区事件不应把输入框关掉
+      if (richSelBarPrompt && richSelBarEl) return
+      if (S.transient.preview && S.transient.preview.streaming) { hideRichSelectionBar(); return }
+      if (S.transient.run && S.transient.run.running) { hideRichSelectionBar(); return }
+      const sel = currentRichSelection()
+      if (!sel) { hideRichSelectionBar(); return }
+      if (richSelBarEl && richSelBarSel && !richSelBarPrompt && selKeyOf(richSelBarSel) === selKeyOf(sel)) { positionRichSelBar(); return }
+      buildRichSelBar(sel)
+    }
+
+    function richSelBarAnchorRect(sel) {
+      if (sel && sel.rect) return sel.rect
+      try {
+        const sel2 = currentRichSelection()
+        if (sel2 && sel2.rect) return sel2.rect
+      } catch { /* ignore */ }
+      return null
+    }
+
+    function openRevisePrompt(sel) {
+      if (!sel) return
+      hideRichSelectionBar()
+      const key = selKeyOf(sel)
+      const input = h('input', {
+        class: 'wd-input wd-selbar-input', type: 'text',
+        placeholder: '修订要求：例如 更凝练，保留原意与术语', 'aria-label': 'AI 修订要求',
+      })
+      const bar = h('div', { class: 'wd-selbar prompt wd-rich-selbar', role: 'dialog', 'aria-label': 'AI 修订', dataset: { sel: key } },
+        ic('spark', 13),
+        input,
+        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => { hideRichSelectionBar(); try { sel.view && sel.view.focus() } catch { /* ignore */ } } }, '取消'),
+        h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', onClick: submit }, '开始修订'),
+      )
+      function submit() {
+        const v = String(input.value || '').trim()
+        if (!v) { try { toast('请填写修改要求', 'warn') } catch { /* ignore */ } try { input.focus() } catch { /* ignore */ } return }
+        const snapshot = { chapterId: sel.chapterId, start: sel.start, end: sel.end, text: sel.text, draft: sel.draft }
+        hideRichSelectionBar()
+        S.transient.sel = snapshot
+        reviseSelection('revise', { sel: snapshot, instruction: v })
+      }
+      input.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); submit() }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); hideRichSelectionBar() }
+      })
+      document.body.appendChild(bar)
+      richSelBarEl = bar
+      richSelBarSel = sel
+      richSelBarPrompt = true
+      positionRichSelBar()
+      const offResize = () => hideRichSelectionBar()
+      window.addEventListener('resize', offResize)
+      richSelBarOff = () => window.removeEventListener('resize', offResize)
+      setTimeout(() => { try { input.focus() } catch { /* ignore */ } }, 0)
+    }
+
+    function buildRichSelBar(sel) {
+      hideRichSelectionBar()
+      const key = selKeyOf(sel)
+      const bar = h('div', { class: 'wd-selbar wd-rich-selbar', role: 'toolbar', 'aria-label': '选区操作：注释 / 引用 / 润色 / 修订', dataset: { sel: key } })
+      // 点浮条不丢正文选区
+      bar.addEventListener('mousedown', e => { if (e.target && e.target.tagName !== 'INPUT') e.preventDefault() })
+      const runRevise = mode => {
+        const snapshot = { chapterId: sel.chapterId, start: sel.start, end: sel.end, text: sel.text, draft: sel.draft }
+        S.transient.sel = snapshot
+        const p = reviseSelection(mode, { sel: snapshot })
+        if (S.transient.preview && S.transient.preview.streaming) hideRichSelectionBar()
+        return p
+      }
+      appendChildren(bar, [
+        h('span', { class: 'wd-selbar-count', title: `已选「${sel.text.replace(/\s+/g, ' ').trim().slice(0, 24)}…」` }, `已选 ${countWords(sel.text)} 字`),
+        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '在选区末尾插入注释标记，并打开注释卡片', onClick: () => { try { createRichChapterComment(sel.handle, currentDraftRoot().node, bar) } catch (e) { toast('插入注释失败：' + (e && e.message ? e.message : '未知错误'), 'err') } } }, ic('comment', 13), '注释'),
+        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '为选中的文字插入或编辑文献引用', onClick: () => { try { openRichReferencePicker(bar, sel.handle, currentDraftRoot().node) } catch (e) { toast('插入引用失败：' + (e && e.message ? e.message : '未知错误'), 'err') } } }, ic('book', 13), '引用'),
+        h('span', { class: 'wd-selbar-sep', 'aria-hidden': 'true' }),
+        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: 'AI 润色选段：只改表达、不改原意（生成后先预览再应用）', onClick: () => runRevise('polish') }, ic('spark', 13), '润色'),
+        h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', title: 'AI 按要求修订选段：点击后就地输入修改要求（生成后先预览再应用）', onClick: () => { try { reviseSelection('revise', { sel: { chapterId: sel.chapterId, start: sel.start, end: sel.end, text: sel.text, draft: sel.draft } }) } catch (e) { toast('修订失败：' + (e && e.message ? e.message : '未知错误'), 'err') } } }, ic('spark', 13), '修订…'),
+      ])
+      document.body.appendChild(bar)
+      richSelBarEl = bar
+      richSelBarSel = sel
+      richSelBarPrompt = false
+      positionRichSelBar()
+      const offScroll = () => hideRichSelectionBar()
+      window.addEventListener('scroll', offScroll, true)
+      window.addEventListener('resize', offScroll)
+      richSelBarOff = () => {
+        window.removeEventListener('scroll', offScroll, true)
+        window.removeEventListener('resize', offScroll)
+      }
+    }
+
+    function positionRichSelBar() {
+      const bar = richSelBarEl
+      if (!bar || !richSelBarSel) return
+      const rect = richSelBarAnchorRect(richSelBarSel)
+      if (!rect) { hideRichSelectionBar(); return }
+      const bw = bar.offsetWidth || 320
+      const bh = bar.offsetHeight || 36
+      let top = rect.top - bh - 8
+      if (top < 8) top = rect.bottom + 8
+      let left = (rect.left + rect.right) / 2 - bw / 2
+      left = Math.max(8, Math.min(left, (window.innerWidth || 1440) - bw - 8))
+      bar.style.left = `${Math.round(left)}px`
+      bar.style.top = `${Math.round(top)}px`
+    }
+

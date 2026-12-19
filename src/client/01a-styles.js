@@ -346,9 +346,10 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
 .wd-editor-wrap { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .wd-editor-empty { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--wd-text3); font-size: 13px; padding: 30px; text-align: center; }
 .wd-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 10px 14px 0; gap: 8px; }
-.wd-chapter-head { flex: none; display: flex; align-items: center; gap: 8px; }
+.wd-chapter-head { flex: none; display: flex; align-items: center; gap: 8px; width: 100%; max-width: var(--wd-paper-max); margin: 0 auto; }
+.wd-editor > .wd-chapter-path, .wd-editor > .wd-empty-hints { width: 100%; max-width: var(--wd-paper-max); margin-left: auto; margin-right: auto; }
 /* 文稿题名：编辑区最上方常驻的论文 / 专著题目（主标题 + 可选副标题） */
-.wd-doctitle { flex: none; position: relative; display: flex; flex-direction: column; gap: 1px; padding: 10px 14px 7px; border-bottom: 1px solid var(--wd-border-soft); }
+.wd-doctitle { flex: none; position: relative; display: flex; flex-direction: column; gap: 1px; padding: 10px 14px 7px; border-bottom: 1px solid var(--wd-border-soft); width: 100%; max-width: calc(var(--wd-paper-max) + 28px); margin: 0 auto; box-sizing: border-box; }
 .wd-doc-title { width: 100%; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--wd-text); font-family: inherit; font-size: 19px; font-weight: 700; line-height: 1.4; letter-spacing: .2px; padding: 3px 6px; outline: none; }
 .wd-doc-subtitle { width: 100%; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--wd-text2); font-family: inherit; font-size: 13px; line-height: 1.5; padding: 2px 6px; outline: none; }
 .wd-doc-title:hover, .wd-doc-subtitle:hover { background: var(--wd-hover); }
@@ -392,9 +393,9 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
 .wd-selbar.prompt > svg { flex: none; margin-left: 3px; color: var(--wd-text3); }
 .wd-selbar-input { width: 320px; max-width: 46vw; height: 28px; font-size: 12px; }
 /* 章节头 ✦ AI 浮层：模型 + 要求 + 生成 / 续写，点完即收。 */
-.wd-aipop { position: fixed; z-index: 10072; width: 320px; max-width: 92vw; display: flex; flex-direction: column; gap: 8px; padding: 10px; background: var(--wd-panel); border: 1px solid var(--wd-border); border-radius: 12px; box-shadow: var(--wd-shadow-pop, 0 10px 30px rgba(0,0,0,.18)); }
+.wd-aipop { position: fixed; z-index: 10072; width: 368px; max-width: 92vw; display: flex; flex-direction: column; gap: 8px; padding: 10px; background: var(--wd-panel); border: 1px solid var(--wd-border); border-radius: 12px; box-shadow: var(--wd-shadow-pop, 0 10px 30px rgba(0,0,0,.18)); }
 .wd-aipop-row { display: flex; align-items: center; gap: 8px; }
-.wd-aipop-row .wd-select { flex: 1; min-width: 0; }
+.wd-aipop-row .wd-select { flex: 1; min-width: 0; max-width: none; width: auto; }
 .wd-aipop-label { flex: none; font-size: 12px; color: var(--wd-text2); }
 .wd-aipop .wd-input { width: 100%; height: 30px; font-size: 12.5px; }
 .wd-aipop-actions { display: flex; align-items: center; gap: 6px; }

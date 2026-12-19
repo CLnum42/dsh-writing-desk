@@ -207,16 +207,14 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel) {
   undoBtn.setAttribute('data-rich-action', 'undo')
   const redoBtn = richToolbarButton('重做', '重做键入（⇧⌘Z）', cmd('redo'))
   redoBtn.setAttribute('data-rich-action', 'redo')
+  // 工具栏按任务分组：① 文字样式 → ② 插入（注释 / 引用 / 公式 / 图表）→ ③ 工具（清除格式 · 撤销 / 重做 · 立即保存）。
+  // 自动保存是兜底，所以「保存」不再占第一格，挪到最右；⌘B 只属于「加粗」。
   const bar = h('div', { class: 'wd-rich-toolbar wd-rich-chapter-bar' + (extraClass ? ' ' + extraClass : ''), role: 'toolbar', 'aria-label': ariaLabel || '章节格式工具' },
-    saveBtn,
-    undoBtn,
-    redoBtn,
-    h('span', { class: 'wd-rich-sep' }),
     richToolbarButton('B', '加粗（⌘B）', cmd('bold'), 'bold'),
     richToolbarButton('I', '斜体（⌘I）', cmd('italic'), 'italic'),
     richToolbarButton('H2', '二级标题', cmd('h2'), 'h2'),
     richToolbarButton('H3', '三级标题', cmd('h3'), 'h3'),
-    richToolbarButton('引文', '引用块', cmd('quote'), 'quote'),
+    richToolbarButton('引用块', '引用块（blockquote）', cmd('quote'), 'quote'),
     richToolbarButton('• 列表', '无序列表', cmd('bullet'), 'bullet'),
     richToolbarButton('1. 列表', '有序列表', cmd('ordered'), 'ordered'),
     h('span', { class: 'wd-rich-sep' }),
@@ -225,8 +223,8 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel) {
       openRichReferencePicker(refBtn, cur.handle, cur.chapter)
       refBtn.blur()
     })),
-    richToolbarButton('公式', '在光标处插入行内公式（双击公式可修改）', withTarget(cur => insertRichMathAtTarget(cur.handle, false))),
-    richToolbarButton('公式块', '在当前段落后插入独立公式（双击公式可修改）', withTarget(cur => insertRichMathAtTarget(cur.handle, true))),
+    richToolbarButton('行内公式', '在光标处插入行内公式（双击公式可修改）', withTarget(cur => insertRichMathAtTarget(cur.handle, false))),
+    richToolbarButton('独立公式', '在当前段落后插入独立公式（双击公式可修改）', withTarget(cur => insertRichMathAtTarget(cur.handle, true))),
     richToolbarButton('图题', '在当前段落后插入图题（图号按章节自动编排）', () => {
       const cur = target()
       if (!cur) return
@@ -237,7 +235,12 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel) {
       handleRichTableButton(tableBtn, target)
     }),
     richToolbarButton('表题', '插入表题（表号按章节自动编排；光标在表格内时置于表格上方）', withTarget(cur => insertRichTableCaptionAtTarget(cur.handle))),
-    richToolbarButton('清除', '清除格式', cmd('clear')),
+    h('span', { class: 'wd-rich-sep' }),
+    richToolbarButton('查找', '查找 / 替换当前章节（⌘F）', () => { openCurrentEditorFindBar() }),
+    richToolbarButton('清除格式', '清除所选文字的格式', cmd('clear')),
+    undoBtn,
+    redoBtn,
+    saveBtn,
   )
   return { el: bar, paint }
 }
@@ -263,10 +266,19 @@ function paintUnifiedBodyRichToolbar() {
 /** 全文视图顶部唯一一条编辑器工具条：禁用态表示还没有激活任何一节，点击正文后自动作用于那一节。 */
 function buildUnifiedBodyRichToolbar() {
   const paintRef = { paint: () => {} }
+  const idleHint = h('span', { class: 'wd-body-bar-idle' }, '点击正文后启用')
   const bar = buildRichCommandToolbar(() => activeRichBodyEntry(), paintRef, 'wd-body-rich-toolbar', '全文格式工具').el
-  bar._paint = paintRef.paint
+  bar.title = '全文格式工具：点击任意一节正文后可用'
+  bar.appendChild(idleHint)
+  const basePaint = paintRef.paint
+  bar._paint = () => {
+    try { basePaint() } catch { /* ignore */ }
+    const idle = !activeRichBodyEntry()
+    bar.classList.toggle('is-idle', idle)
+    idleHint.style.display = idle ? '' : 'none'
+  }
   unifiedBodyBar = bar
-  paintRef.paint()
+  bar._paint()
   return bar
 }
 
@@ -396,5 +408,15 @@ function installEditorFindBar(wrapEl, mountEl, getHandle) {
       open()
     }
   }, true)
+  wrapEl._wdFind = { open, close }
   return { open, close }
 }
+
+function openCurrentEditorFindBar() {
+  // 优先打开当前可见编辑器里的查找条；没有则回退到任意一个已挂载的。
+  const all = Array.from(document.querySelectorAll('*'))
+  const host = all.find(w => w._wdFind && w.offsetParent !== null) || all.find(w => w._wdFind)
+  if (host && host._wdFind) { host._wdFind.open(); return true }
+  return false
+}
+

@@ -850,7 +850,88 @@
         h2.node.plan = planArea.value.slice(0, 50000)
         scheduleSave()
       })
+      // —— 本章设定：写作要求 / 目标字数 / 主旨（供 AI 生成、AI 排序与页脚目标字数进度使用；保存进大纲结构） ——
+      const setField = (label, control, cls) => h('label', { class: 'wd-set-field' + (cls ? ' ' + cls : '') }, h('span', { class: 'wd-set-label' }, label), control)
+      const reqArea = h('textarea', {
+        class: 'wd-textarea wd-set-requirement', rows: 3,
+        placeholder: `本${lvl}要回应什么问题、篇幅侧重、哪些内容不展开……（供 AI 生成初稿与 AI 排序参考）`,
+        'aria-label': '写作要求',
+      })
+      reqArea.value = hit.node.requirement || ''
+      reqArea.addEventListener('input', () => {
+        const h2 = findChapter(S.data.outline || [], key)
+        if (!h2) return
+        h2.node.requirement = reqArea.value.slice(0, 5000)
+        scheduleSave()
+      })
+      const targetInput = h('input', {
+        class: 'wd-input wd-set-target', type: 'number', min: '0', step: '100',
+        placeholder: '如 3000', 'aria-label': '目标字数',
+        value: hit.node.targetWords ? String(hit.node.targetWords) : '',
+      })
+      targetInput.addEventListener('input', () => {
+        const h2 = findChapter(S.data.outline || [], key)
+        if (!h2) return
+        h2.node.targetWords = Math.max(0, Math.round(Number(targetInput.value) || 0))
+        scheduleSave()
+        if (typeof refreshDraftMeta === 'function') { try { refreshDraftMeta() } catch { /* ignore */ } }
+      })
+      const gistInput = h('input', {
+        class: 'wd-input wd-set-gist', type: 'text', maxLength: 600,
+        placeholder: '一句话概括本节主旨（供 AI 参考）', 'aria-label': '主旨',
+        value: hit.node.gist || '',
+      })
+      gistInput.addEventListener('input', () => {
+        const h2 = findChapter(S.data.outline || [], key)
+        if (!h2) return
+        h2.node.gist = gistInput.value.slice(0, 600)
+        scheduleSave()
+      })
+      const settingCard = h('section', { class: 'wd-plan-card wd-set-card', 'aria-label': `本${lvl}设定` },
+        h('div', { class: 'wd-plan-head' },
+          h('span', { class: 'wd-plan-title' }, '本章设定'),
+          h('span', { class: 'wd-faint' }, '供 AI 生成 / AI 排序与页脚目标字数进度使用'),
+        ),
+        h('div', { class: 'wd-set-grid' },
+          setField('写作要求', reqArea, 'wd-set-wide'),
+          setField('目标字数', targetInput, 'wd-set-narrow'),
+          setField('主旨', gistInput, 'wd-set-grow'),
+        ),
+      )
+
+      // —— 核心观点（storyboard）：由「生成核心观点」写入或手动添加；可改可删，写作 / AI 排序都会参考 ——
+      const claimsCard = h('section', { class: 'wd-plan-card wd-claims-card', 'aria-label': `本${lvl}核心观点` },
+        h('div', { class: 'wd-plan-head' },
+          h('span', { class: 'wd-plan-title' }, '核心观点'),
+          h('span', { class: 'wd-faint' }, sbCards.length ? `共 ${sbCards.length} 条 · 可改可删` : '还没有核心观点'),
+          h('span', { class: 'grow' }),
+          h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '手动添加一条核心观点', onClick: () => { addStoryboardCard(key, {}); boardRefresh() } }, ic('plus', 12), '添加'),
+        ),
+        sbCards.length
+          ? h('div', { class: 'wd-claim-list' }, sbCards.map((c, i) => {
+              const noteN = (Array.isArray(c.evidence) ? c.evidence : []).filter(e => e && e.kind === 'note').length
+              const ta = h('textarea', { class: 'wd-input wd-claim-input', rows: 2, placeholder: '用一两句话写明这条核心观点…', 'aria-label': `核心观点 ${i + 1}` })
+              ta.value = c.claim || ''
+              ta.addEventListener('input', () => {
+                const h2 = findChapter(S.data.outline || [], key)
+                const card = h2 && storyboardOf(h2.node).find(x => x.id === c.id)
+                if (!card) return
+                card.claim = ta.value.slice(0, 500)
+                scheduleSave()
+              })
+              return h('div', { class: 'wd-claim-row' },
+                h('span', { class: 'wd-claim-idx' }, String(i + 1)),
+                ta,
+                noteN ? h('span', { class: 'wd-claim-ev', title: '挂为依据的笔记数' }, `${noteN} 条笔记`) : null,
+                h('button', { class: 'wd-iconbtn', type: 'button', title: '删除这条核心观点', 'aria-label': `删除核心观点 ${i + 1}`, onClick: () => { removeStoryboardCard(key, c.id); boardRefresh() } }, ic('close', 12)),
+              )
+            }))
+          : h('div', { class: 'wd-plan-empty' }, '切到「参考笔记」点「生成核心观点」，或在右上角点「添加」手写一条。'),
+      )
+
       const planView = h('div', { class: 'wd-plan-view wd-scroll', 'data-scroll-key': 'org-plan' },
+        settingCard,
+        claimsCard,
         h('section', { class: 'wd-plan-card', 'aria-label': `本${lvl}内容规划` },
           h('div', { class: 'wd-plan-head' },
             h('span', { class: 'wd-plan-title' }, '内容规划'),
@@ -885,6 +966,28 @@
         notes.length ? null : h('div', { class: 'wd-board-empty' }, `把右栏的笔记拖到这里（挂到本${lvl}）；也可以点右栏笔记右侧的 ＋`),
       )
 
+      // —— AI 工具条：参考笔记页 = 相关性排序 / 撤销 / 生成核心观点；内容规划页 = 生成核心观点 ——
+      // 这些动作一直在后端与 19n 的 boardRankColumn / boardGenerateInsights 里，只是重构后没有按钮调用它们。
+      const aiBar = h('div', { class: 'wd-board-ai' },
+        orgTab === 'notes' ? h('button', {
+          class: 'wd-btn wd-btn-sm', type: 'button',
+          disabled: !ids.length || boardRankBusy === key,
+          title: ids.length ? `让 AI 按本${lvl}的写作要求、核心观点和项目大纲给 ${ids.length} 条笔记排相关性顺序（只改顺序与解释，可撤销）` : '本节点还没有挂笔记',
+          onClick: () => openBoardRankConfirm(key, ids.length),
+        }, ic('spark', 13), boardRankBusy === key ? '排序中…' : 'AI 相关性排序') : null,
+        orgTab === 'notes' && boardRankUndo && boardRankUndo.colKey === key ? h('button', {
+          class: 'wd-btn wd-btn-sm', type: 'button', title: '恢复 AI 排序前的顺序与理由',
+          onClick: () => boardUndoRank(),
+        }, '撤销 AI 排序') : null,
+        h('span', { class: 'grow' }),
+        h('button', {
+          class: 'wd-btn wd-btn-sm', type: 'button',
+          disabled: insightBusy === key,
+          title: `把本${lvl}及下级挂着的笔记聚成几条核心观点：先预览、勾选改写后再写入（不会直接改正文）`,
+          onClick: () => boardGenerateInsights(key),
+        }, ic('spark', 13), insightBusy === key ? '生成中…' : '生成核心观点'),
+      )
+
       const el = h('section', { class: 'wd-org-board', dataset: { chapterId: key, orgTab }, 'aria-label': `本${lvl}资料板：${title}` },
         h('header', { class: 'wd-board-head' },
           orgTab === 'notes' ? cb : null,
@@ -903,6 +1006,7 @@
           }, ic('more', 13)),
         ),
         tabsEl,
+        aiBar,
         orgTab === 'notes' ? notesView : planView,
       )
       // 参考笔记视图：拖到资料板的空白处 = 挂到这一章末尾（卡片之间的落点由卡片自己处理）
@@ -1037,7 +1141,7 @@
       const key = orgChapterId()
       const canDrop = !!key
       const search = h('input', { class: 'wd-input', placeholder: '筛选笔记（标题 / 内容 / 标签）…', value: S.ui.noteFilter, 'data-focus-key': 'filter-notes' })
-      const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['zotero-annotation', 'Zotero 批注'], ['file', '文件段落'], ['image', '图片笔记'], ['local', '本地笔记'], ['unused', '未挂到章节'], ['linked', '已挂到章节']], S.ui.noteKindFilter, '按类型筛选', v => { S.ui.noteKindFilter = v; boardPaintPool() })
+      const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['zotero-annotation', 'Zotero 批注'], ['file', '文件段落'], ['image', '图片笔记'], ['local', '本地笔记']], S.ui.noteKindFilter, '按类型筛选', v => { S.ui.noteKindFilter = v; boardPaintPool() })
       const sortSel = libSelect([['updated', '最近更新'], ['title', '标题'], ['page', '页码']], S.ui.noteSort, '排序', v => { S.ui.noteSort = v; boardPaintPool() })
       const colorHost = h('div', { class: 'wd-colorbar-host' })
       const countEl = h('span', { class: 'wd-mat-count' })
@@ -1053,6 +1157,7 @@
       const col = h('section', { class: 'wd-org-pool', 'aria-label': '全部笔记' },
         h('header', { class: 'wd-pane-head wd-org-head' },
           h('span', { class: 'wd-pane-title wd-org-head-t' }, '全部笔记'),
+          h('span', { class: 'wd-scope-chip', title: '作用域：全书（所有章节可用的笔记）' }, '全书'),
           countEl,
           h('span', { class: 'grow' }),
           h('label', { class: 'wd-picker-check' }, hideUsed, '只看未归类'),
@@ -1063,12 +1168,12 @@
           sortSel,
           h('button', { class: 'wd-btn wd-btn-sm', title: '新建一条空白笔记，直接开始写', onClick: () => openLibDetail('note', null) }, ic('plus', 13), '新建笔记'),
           h('button', {
-            class: 'wd-btn wd-btn-sm wd-btn-primary',
+            class: 'wd-btn wd-btn-sm',
             title: '从本机导入为笔记：Word / Markdown / 文本（各成一条独立笔记，Word 转为完整 Markdown），图片（每张生成一条图片笔记，可改标题和说明）',
             onClick: importNotesFromLocal,
           }, ic('download', 13), '导入笔记'),
           h('button', {
-            class: 'wd-btn wd-btn-sm',
+            class: 'wd-btn wd-btn-sm wd-btn-primary',
             title: '从 Zotero 项目文献池里按颜色 / 类型 / 关键词挑选要导入的批注',
             onClick: openZoteroPicker,
           }, ic('book', 13), '挑选批注…'),
