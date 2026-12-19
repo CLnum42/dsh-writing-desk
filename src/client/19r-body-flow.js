@@ -65,20 +65,26 @@
 
     /* —— 中栏：连续纸面 —— */
 
-    function renderBodyHeading(node, depth, num) {
+    /** 全文 / 章节上级节点聚合视图共用的章节标题（可直接改标题，随纸面滚动）。 */
+    function renderFlowHeading(node, depth, num, opts = {}) {
       const tag = 'h' + Math.min(3, (depth || 0) + 1)
       const title = nodeTitle(node, depth)
-      // 全文里的章节标题与章节页一致：放在纸面编辑区里、随正文滚动，并且可以直接改动（写回大纲标题）
       const titleInput = typeof makeChapterTitleInput === 'function'
         ? makeChapterTitleInput(node, {
             variant: 'body', focusKey: 'chapter-title:' + node.id,
-            onFocus: () => { if (typeof bodyActivate === 'function') bodyActivate(node.id) },
+            onFocus: () => { if (typeof opts.onFocus === 'function') { try { opts.onFocus() } catch { /* ignore */ } } },
           })
         : h('span', { class: 'wd-body-title' }, title)
       return h(tag, { class: 'wd-body-h', dataset: { chapterId: node.id } },
         num && !bodyTitleHasOwnNumber(title) ? h('span', { class: 'wd-body-num' }, num.number) : null,
         titleInput,
       )
+    }
+
+    function renderBodyHeading(node, depth, num) {
+      return renderFlowHeading(node, depth, num, {
+        onFocus: () => { if (typeof bodyActivate === 'function') bodyActivate(node.id) },
+      })
     }
 
     /**
@@ -111,19 +117,22 @@
       }, h('div', { class: 'wd-body-sec-in', 'data-region': 'body:' + chapterId }, renderBodySectionInner(chapterId)))
     }
 
-    function renderBodySurface(node) {
-      // P3：全文里的每一节挂独立的 ProseMirror 编辑器（外层 section 稳定，视口懒挂载 / 卸载照旧）
+    function renderBodySurface(node, opts = {}) {
+      const subtree = !!opts.subtree
+      // P3：全文里的每一节挂独立的 ProseMirror 编辑器（外层 section 稳定，视口懒挂载 / 卸载照旧）；
+      // 章节页选中上级节点时也复用同一套「每节一个编辑面」的挂载方式（subtree 模式，不走视口懒卸载）。
       if (typeof richChapterFallbackReason === 'function' && !richChapterFallbackReason(node)) {
-        const savedHeight = bodyHeights.get(node.id)
+        const savedHeight = subtree ? 0 : bodyHeights.get(node.id)
         const host = h('div', {
           class: 'wd-rich-body-host', dataset: { chapterId: node.id },
           style: savedHeight ? { minHeight: savedHeight + 'px' } : {},
         })
-        if (typeof scheduleRichBodyMount === 'function') scheduleRichBodyMount(node, host)
+        if (subtree) { if (typeof scheduleRichSubtreeMount === 'function') scheduleRichSubtreeMount(node, host) }
+        else if (typeof scheduleRichBodyMount === 'function') scheduleRichBodyMount(node, host)
         return h('div', { class: 'wd-draft-wrap wd-body-write wd-body-write-rich' }, host)
       }
       const mirror = h('div', { class: 'wd-paper-mirror', 'aria-hidden': 'true' })
-      const savedHeight = bodyHeights.get(node.id)
+      const savedHeight = subtree ? 0 : bodyHeights.get(node.id)
       const ta = h('textarea', {
         class: 'wd-draft wd-body-draft', spellcheck: 'false',
         placeholder: '在这里写这一节的正文（Markdown）…输入 [[ 可插入文献引用',
@@ -149,12 +158,13 @@
         ta.style.height = 'auto'
         const hgt = Math.max(BODY_MIN_HEIGHT, (ta.scrollHeight || 0) + 2)
         ta.style.height = hgt + 'px'
-        bodyHeights.set(node.id, hgt)
+        if (!subtree) bodyHeights.set(node.id, hgt)
       }
       ta.addEventListener('input', () => {
         node.draft = ta.value
         scheduleSave()
-        refreshBodyMeta(node.id)
+        if (subtree) { if (typeof refreshDraftMeta === 'function') refreshDraftMeta(); if (typeof refreshChapterCommitChip === 'function') refreshChapterCommitChip(node) }
+        else refreshBodyMeta(node.id)
         scheduleMirrorRefresh(node.id)
         track()
         updateCitePicker(ta)
@@ -166,13 +176,43 @@
       ta.addEventListener('mouseup', onSel)
       ta.addEventListener('click', onSel)
       attachCommentMarkerClick(ta, node)
-      ta.addEventListener('focus', () => { bodyActivate(node.id); track() })
+      ta.addEventListener('focus', () => { if (!subtree) bodyActivate(node.id); track() })
       ta.addEventListener('keydown', e => { if (citePickerKey(e, ta)) return })
       ta.addEventListener('blur', () => { blurCitePicker() })
 
       const wrap = h('div', { class: 'wd-draft-wrap wd-body-write' }, mirror, ta)
       setTimeout(grow, 0)
       return wrap
+    }
+
+    /**
+     * 章节页选中上级节点：编辑器按大纲顺序显示「该节点 + 所有后代」的连续纸面，
+     * 与全文页使用同一套标题 / 编辑面 / 统一工具条逻辑，但作用域限定在这一棵子树内。
+     */
+    function renderChapterSubtreeFlow(chapter) {
+      const nodes = flatten(chapter ? [chapter] : [])
+      const nums = bodyNums()
+      const canRich = typeof richEditorAvailable === 'function' && richEditorAvailable()
+      const toolbar = canRich && typeof buildUnifiedBodyRichToolbar === 'function'
+        ? h('div', { class: 'wd-chapter-flow-bar' }, buildUnifiedBodyRichToolbar('章节格式工具', '章节格式工具：点击任意一节正文后可用'))
+        : null
+      const secs = nodes.map(x => {
+        const node = x.node
+        return h('section', {
+          class: 'wd-subtree-sec', dataset: { chapterId: node.id },
+        },
+          renderFlowHeading(node, x.depth, nums.get(node.id), {
+            onFocus: () => { if (typeof syncRichSelectionBar === 'function') setTimeout(() => { try { syncRichSelectionBar() } catch { /* ignore */ } }, 0) },
+          }),
+          renderBodySurface(node, { subtree: true }),
+        )
+      })
+      return h('div', { class: 'wd-paper wd-paper-subtree' },
+        toolbar,
+        h('div', { class: 'wd-subtree-scroll wd-scroll', dataset: { scrollKey: 'chapter-subtree' } },
+          secs.length ? secs : h('div', { class: 'wd-empty' }, '这一节还没有子节点。'),
+        ),
+      )
     }
 
     function bodyCommitSummary(flat) {

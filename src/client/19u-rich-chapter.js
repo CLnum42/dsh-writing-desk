@@ -19,7 +19,7 @@ function unregisterRichChapterHandle(handle) {
   for (const [cid, entry] of Array.from(richChapterEditors.entries())) {
     if (entry && entry.handle === handle) {
       richChapterEditors.delete(cid)
-      if (entry.mode === 'body' && activeRichBodyId === cid) activeRichBodyId = null
+      if ((entry.mode === 'body' || entry.mode === 'subtree') && activeRichBodyId === cid) activeRichBodyId = null
     }
   }
   paintUnifiedBodyRichToolbar()
@@ -358,6 +358,8 @@ function syncRichChapterDerived(chapter, handle, entry) {
 async function mountRichChapterEditor(chapter, host, opts = {}) {
   if (!chapter || !host || !richEditorAvailable()) return false
   const isBody = opts.mode === 'body'
+  const isSubtree = opts.mode === 'subtree'
+  const isFlow = isBody || isSubtree
   const pid = S.data.project && S.data.project.id
   if (!pid) return false
   const cid = chapter.id
@@ -392,13 +394,13 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
     const old = richChapterEditors.get(cid)
     if (old && old.handle) releaseRichEditorHandle(old.handle)
     host.innerHTML = ''
-    const wrapEl = h('div', { class: 'wd-rich-chapter-editor' + (isBody ? ' wd-rich-body-editor' : '') })
+    const wrapEl = h('div', { class: 'wd-rich-chapter-editor' + (isFlow ? ' wd-rich-body-editor' : '') })
     const mountEl = h('div', { class: 'wd-rich-chapter-mount' })
     const paintRef = { paint: () => {} }
     let handle = null
     let entry = null
-    const toolbar = isBody ? null : buildRichChapterToolbar({ get view() { return handle && handle.view }, getDoc() { return handle && handle.getDoc() }, setDoc(d) { if (handle) handle.setDoc(d) }, focus() { if (handle) handle.focus() } }, current, paintRef, '')
-    if (isBody) paintRef.paint = () => { if (activeRichBodyId === cid) paintUnifiedBodyRichToolbar() }
+    const toolbar = isFlow ? null : buildRichChapterToolbar({ get view() { return handle && handle.view }, getDoc() { return handle && handle.getDoc() }, setDoc(d) { if (handle) handle.setDoc(d) }, focus() { if (handle) handle.focus() } }, current, paintRef, '')
+    if (isFlow) paintRef.paint = () => { if (activeRichBodyId === cid) paintUnifiedBodyRichToolbar() }
     if (toolbar) wrapEl.appendChild(toolbar.el)
     wrapEl.appendChild(mountEl)
     host.appendChild(wrapEl)
@@ -466,7 +468,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
         if (!isBody && typeof syncRichSelectionBar === 'function') { try { syncRichSelectionBar() } catch { /* ignore */ } }
       },
       onFocus() {
-        if (isBody) { activeRichBodyId = cid; paintUnifiedBodyRichToolbar() }
+        if (isFlow) { activeRichBodyId = cid; paintUnifiedBodyRichToolbar() }
         if (!isBody && typeof syncRichSelectionBar === 'function') { setTimeout(() => { try { syncRichSelectionBar() } catch { /* ignore */ } }, 0) }
         if (opts.onFocus) { try { opts.onFocus() } catch { /* ignore */ } }
       },
@@ -478,7 +480,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
     })
     if (!handle) throw new Error('rich editor unavailable')
     // 章节标题放进编辑框内部（与正文同一个滚动区，随正文一起滚动）；工具栏在其上方，是编辑框最顶部的操作区
-    if (!isBody && typeof makeChapterTitleInput === 'function') {
+    if (!isFlow && typeof makeChapterTitleInput === 'function') {
       const titleInput = makeChapterTitleInput(current, { variant: 'chapter', focusKey: 'chapter-title' })
       if (titleInput) mountEl.insertBefore(titleInput, mountEl.firstChild)
     }
@@ -612,6 +614,38 @@ function scheduleRichChapterMount(chapter, host) {
     if (host.querySelector('.wd-rich-chapter-editor')) return
     mountRichChapterEditor(chapter, host)
   }, 0)
+}
+
+/** 章节页选中上级节点：为子树里的每个节点挂独立 ProseMirror 编辑器（与全文页同构，合用顶部工具条）。 */
+function scheduleRichSubtreeMount(chapter, host) {
+  if (!chapter || !host) return
+  setTimeout(() => {
+    if (disposed || !host.isConnected) return
+    if (host.querySelector('.wd-rich-chapter-editor')) return
+    mountRichChapterEditor(chapter, host, {
+      mode: 'subtree',
+      ariaLabel: `${nodeTitle(chapter, 0)} 正文`,
+      focusKey: 'draft:' + chapter.id,
+      onChange() {
+        if (typeof refreshDraftMeta === 'function') { try { refreshDraftMeta() } catch { /* ignore */ } }
+        if (typeof refreshChapterCommitChip === 'function') { try { refreshChapterCommitChip(chapter) } catch { /* ignore */ } }
+      },
+    })
+  }, 0)
+}
+
+/** 章节聚合视图里当前激活的子树编辑器（顶行历史按钮、选区浮条用）。 */
+function activeChapterSubtreeEntry(rootNode) {
+  if (!activeRichBodyId) return null
+  const entry = richChapterEditors.get(activeRichBodyId)
+  if (!entry || entry.mode !== 'subtree' || !entry.handle || !entry.handle.view) return null
+  if (rootNode && rootNode.id !== activeRichBodyId) {
+    const hit = findChapter([rootNode], activeRichBodyId)
+    if (!hit) return null
+  }
+  const dom = entry.handle.view.dom
+  if (dom && typeof dom.isConnected === 'boolean' && !dom.isConnected) return null
+  return entry
 }
 
 /** P3：全文连续视图里的一节也挂独立 ProseMirror 编辑器（由视口懒挂载 / 卸载）。 */

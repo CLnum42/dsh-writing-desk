@@ -264,7 +264,7 @@ function buildRichHistoryBar(target) {
     try { execRichEditorCommand(cur.handle, name) } catch { /* ignore */ }
     try { cur.handle.focus() } catch { /* ignore */ }
     paint()
-    if (cur.mode === 'body' && typeof paintUnifiedBodyRichToolbar === 'function') {
+    if ((cur.mode === 'body' || cur.mode === 'subtree') && typeof paintUnifiedBodyRichToolbar === 'function') {
       try { paintUnifiedBodyRichToolbar() } catch { /* ignore */ }
     }
   }
@@ -447,7 +447,7 @@ function buildRichChapterToolbar(handle, chapter, paintRef, extraClass) {
 function activeRichBodyEntry() {
   if (!activeRichBodyId) return null
   const entry = richChapterEditors.get(activeRichBodyId)
-  if (!entry || entry.mode !== 'body' || !entry.handle || !entry.handle.view) return null
+  if (!entry || (entry.mode !== 'body' && entry.mode !== 'subtree') || !entry.handle || !entry.handle.view) return null
   const dom = entry.handle.view.dom
   if (dom && typeof dom.isConnected === 'boolean' && !dom.isConnected) return null
   return entry
@@ -462,11 +462,11 @@ function paintUnifiedBodyRichToolbar() {
 }
 
 /** 全文视图顶部唯一一条编辑器工具条：禁用态表示还没有激活任何一节，点击正文后自动作用于那一节。 */
-function buildUnifiedBodyRichToolbar() {
+function buildUnifiedBodyRichToolbar(ariaLabel, titleText) {
   const paintRef = { paint: () => {} }
   const idleHint = h('span', { class: 'wd-body-bar-idle' }, '点正文启用')
-  const bar = buildRichCommandToolbar(() => activeRichBodyEntry(), paintRef, 'wd-body-rich-toolbar', '全文格式工具').el
-  bar.title = '全文格式工具：点击任意一节正文后可用'
+  const bar = buildRichCommandToolbar(() => activeRichBodyEntry(), paintRef, 'wd-body-rich-toolbar', ariaLabel || '全文格式工具').el
+  bar.title = titleText || '全文格式工具：点击任意一节正文后可用'
   bar.appendChild(idleHint)
   const basePaint = paintRef.paint
   bar._paint = () => {

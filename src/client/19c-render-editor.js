@@ -6,11 +6,23 @@
       return hit
     }
 
+    /** 章节页选中上级节点时，子节点变更也要汇总到该上级节点的状态 / 字数。 */
+    function chapterUnitForNode(node) {
+      if (!node) return node
+      const hit = typeof currentDraftRoot === 'function' ? currentDraftRoot() : null
+      const sel = hit && hit.node
+      if (sel && sel.id !== node.id && sel.children && sel.children.length) {
+        const inside = flatten([sel]).some(x => x.node.id === node.id)
+        if (inside) return sel
+      }
+      return node
+    }
+
     /** 刷新章节头部的提交状态（圆点 + 文案 + 悬停说明），不重建中栏 DOM，不打断输入。 */
     function refreshChapterCommitChip(node) {
       if (!node) return
       const el = document.querySelector('.wd-chapter-actions .wd-commit-state')
-      const cs = chapterStatus(node)
+      const cs = chapterUnitStatus(chapterUnitForNode(node))
       const ready = commitHasChanges()
       if (el) {
         // 全书已提交且当前章也是“已提交”时，按钮上已写“版本已提交”，不再重复显示状态条
@@ -28,13 +40,15 @@
       if (S.ui.mode === 'body') { refreshBodyMeta(); return }
       const hit = currentDraftRoot()
       if (!hit) return
-      const words = chapterWords(hit.node)
-      refreshEditorFootWords(document.querySelector('.wd-editor-foot'), words, hit.node.targetWords)
+      const words = chapterUnitWords(hit.node)
+      refreshEditorFootWords(document.querySelector('.wd-editor-foot'), words, chapterUnitTarget(hit.node))
       const row = document.querySelector('.wd-node-row.active')
       if (row) {
         const rw = row.querySelector('.wd-node-words')
         if (rw) rw.textContent = words ? `${words} 字` : ''
       }
+      const hints = rootEl ? rootEl.querySelector('.wd-empty-hints') : null
+      if (hints) hints.style.display = chapterUnitHasContent(hit.node) ? 'none' : ''
       // 引用检查与全书字数要扫整棵大纲：每键都算太贵，改成防抖（第 17 章：写作时每次击键不该重算全书）
       scheduleHeavyMeta()
     }
@@ -309,34 +323,42 @@
       const isTop = hit.siblings === S.data.outline
       const pathEl = isTop ? null : h('div', { class: 'wd-chapter-path' }, flatten(S.data.outline).find(x => x.node.id === chapter.id)?.path.join(' / ') || chapter.title)
 
-      const targetNow = Number(chapter.targetWords) || 0
-      const emptyHint = !String(chapter.draft || '').trim()
+      const isSubtree = !!(chapter.children && chapter.children.length)
+      const targetNow = chapterUnitTarget(chapter)
+      const emptyHint = !chapterUnitHasContent(chapter)
         ? h('div', { class: 'wd-empty-hints' },
-            h('span', { class: 'wd-faint' }, '这一节还是空的：'),
+            h('span', { class: 'wd-faint' }, isSubtree ? '这一章还是空的：' : '这一节还是空的：'),
             h('button', { class: 'wd-chip', type: 'button', onClick: () => openLinksModal('note') }, '加参考笔记'),
             h('button', { class: 'wd-chip', type: 'button', onClick: focusDraftInput }, '从正文开始写'),
           )
         : null
 
-      // 纸面：整章一个连续的正文写作编辑窗口（设计稿改版：中栏不放规划，写作者在正文里自行规划），见 19q-paper-flow.js
-      const paper = renderPaperFlow(chapter)
+      // 纸面：叶子节点沿用单章编辑面；上级节点按大纲顺序显示「自身 + 所有后代」的连续纸面（与全文页同构）
+      const paper = isSubtree && typeof renderChapterSubtreeFlow === 'function'
+        ? renderChapterSubtreeFlow(chapter)
+        : renderPaperFlow(chapter)
 
-      const words = chapterWords(chapter)
+      const words = chapterUnitWords(chapter)
       const iss = clientIssues()
       const target = targetNow
       // 底栏（与全文共用 buildEditorFoot）：字数 / 目标字数 + 4px 进度条；引用检查只在有问题时出现
       const foot = buildEditorFoot({ words, target, issues: iss })
 
-      const cs = chapterStatus(chapter)
+      const cs = chapterUnitStatus(chapter)
       const commitReady = commitHasChanges()
       const historyBar = typeof buildRichHistoryBar === 'function'
         ? buildRichHistoryBar(() => {
+            const active = isSubtree && typeof activeChapterSubtreeEntry === 'function' ? activeChapterSubtreeEntry(chapter) : null
+            if (active) return active
             const entry = richChapterEditors.get(chapter.id)
-            return entry && entry.mode !== 'body' && entry.handle && entry.handle.view ? entry : null
+            return entry && entry.mode !== 'body' && entry.mode !== 'subtree' && entry.handle && entry.handle.view ? entry : null
           })
         : null
       const aiTrigger = typeof buildAiTriggerButton === 'function'
-        ? buildAiTriggerButton(() => chapter)
+        ? buildAiTriggerButton(() => {
+            const active = isSubtree && typeof activeChapterSubtreeEntry === 'function' ? activeChapterSubtreeEntry(chapter) : null
+            return active && active.chapter ? active.chapter : chapter
+          })
         : h('button', {
             class: 'wd-btn wd-btn-sm wd-ai-trigger', type: 'button',
             title: 'AI 辅助：选择模型、填写补充要求，生成初稿或续写（选中正文可润色 / 修订）',

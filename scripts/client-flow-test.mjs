@@ -635,6 +635,44 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('引用卡片预览与插入都仅去掉后缀末尾空白', (popSrc.match(/String\(suffixIn\.value \|\| ''\)\.replace\(\/\\s\+\$\/, ''\)/g) || []).length === 2)
 }
 
+/* ── 7.5) 章节页选中上级节点：编辑器显示该节点下的全部子节点（与全文页同构） ── */
+{
+  const prevOutline = JSON.parse(JSON.stringify(S.data.outline))
+  const prevMode = S.ui.mode
+  const prevSel = S.ui.selectedChapterId
+  S.ui.mode = 'write'
+  S.data.outline[0].draft = ''
+  S.data.outline[0].children[0].draft = '研究背景内容。'
+  S.ui.selectedChapterId = 'c1'
+  client.render()
+  await sleep(20)
+  const tree = host.querySelector('.wd-paper-subtree')
+  const secs = host.querySelectorAll('.wd-subtree-sec')
+  const ids = secs.map(el => el.getAttribute('data-chapter-id'))
+  const heads = secs.map(el => { const hd = el.querySelector('.wd-body-h'); return hd ? hd.tagName : '' })
+  check('点大纲上级节点：编辑区按先序显示自身与全部后代，不再空白',
+    !!tree && ids.join(',') === 'c1,c1a' && heads.join(',') === 'H1,H2'
+      && !host.querySelector('.wd-empty-hints')
+      && secs[1].querySelectorAll('.wd-draft').length === 1,
+    { ids, heads, empty: !!host.querySelector('.wd-empty-hints') })
+  check('上级节点聚合视图的底栏字数汇总整棵子树，状态也看子树',
+    textOf(host.querySelector('.wd-editor-foot .wd-draft-words')) === '6 字',
+    textOf(host.querySelector('.wd-editor-foot .wd-draft-words')))
+
+  S.ui.selectedChapterId = 'c1a'
+  client.render()
+  await sleep(20)
+  check('叶子节点仍沿用单章编辑面，不会包成聚合纸面',
+    !host.querySelector('.wd-paper-subtree')
+      && host.querySelectorAll('.wd-subtree-sec').length === 0
+      && !!host.querySelector('.wd-paper'))
+  S.data.outline = prevOutline
+  S.ui.mode = prevMode
+  S.ui.selectedChapterId = prevSel
+  client.render()
+  await sleep(15)
+}
+
 /* ── 8) 编辑器工具栏：顶行历史按钮、工具栏三组布局、统一插入菜单与题注入口收敛 ── */
 {
   const paintRef = { paint: () => {} }
@@ -731,6 +769,14 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /function buildDocCommitChip\(/.test(chromeSrc)
       && /buildDocTopbar\(/.test(editorSrc) && /buildEditorFoot\(/.test(editorSrc)
       && /buildDocTopbar\(/.test(bodySrc) && /buildEditorFoot\(/.test(bodySrc))
+  check('章节上级节点聚合纸面复用全文的标题 / 编辑面 / 统一工具条，并接入富文本子树挂载与中栏保留',
+    /function renderChapterSubtreeFlow\(/.test(bodySrc)
+      && /renderBodySurface\(node, \{ subtree: true \}\)/.test(bodySrc)
+      && /function renderFlowHeading\(/.test(bodySrc)
+      && /renderChapterSubtreeFlow\(chapter\)/.test(editorSrc)
+      && /function scheduleRichSubtreeMount\(/.test(fs.readFileSync(path.join(dir, '19u-rich-chapter.js'), 'utf8'))
+      && /preservedRich\.push/.test(fs.readFileSync(path.join(dir, '20-render-root.js'), 'utf8'))
+      && /\.wd-paper-subtree/.test(richCss))
   check('工具栏样式强制单行不换行，顶行历史按钮 / 激活 / 菜单样式齐全',
     /\.wd-rich-cmd-toolbar\s*\{[^}]*flex-wrap:\s*nowrap/.test(richCss)
       && /\.wd-history-bar\s*\{/.test(richCss)

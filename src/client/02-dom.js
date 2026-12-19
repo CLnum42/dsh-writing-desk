@@ -148,6 +148,37 @@
       return { key: 'dirty', label: '有修改', cls: 'wd-badge-warn' }
     }
 
+    /** 一个节点在章节视图里实际显示的全部节点（自身 + 所有后代，先序）；叶子节点就是它自己。 */
+    function chapterUnitNodes(node) {
+      if (!node || typeof node !== 'object') return []
+      return flatten([node]).map(x => x.node)
+    }
+    function chapterUnitWords(node) {
+      return chapterUnitNodes(node).reduce((sum, n) => sum + chapterWords(n), 0)
+    }
+    function chapterUnitTarget(node) {
+      return chapterUnitNodes(node).reduce((sum, n) => sum + (Number(n.targetWords) || 0), 0)
+    }
+    function chapterUnitHasContent(node) {
+      return chapterUnitNodes(node).some(n => String(n.draft || '').trim().length > 0)
+    }
+    /** 上级节点在章节视图里的状态 = 整个子树的汇总状态（与编辑器里实际显示的节点集合一致）。 */
+    function chapterUnitStatus(node) {
+      const list = chapterUnitNodes(node)
+      if (!node || list.length <= 1) return node ? chapterStatus(node) : { key: 'empty', label: '空白', cls: '' }
+      const commit = latestCommitVersion()
+      const written = list.some(n => String(n.draft || '').trim())
+      if (!commit) return written ? { key: 'dirty', label: '未提交', cls: 'wd-badge-warn' } : { key: 'empty', label: '空白', cls: '' }
+      const dirty = list.some(n => {
+        const st = chapterStatus(n)
+        if (st.key === 'dirty') return true
+        // 原先有内容、提交后被清空的节点也算有修改
+        return st.key === 'empty' && !!(commit.chapterMeta && commit.chapterMeta[n.id])
+      })
+      if (dirty) return { key: 'dirty', label: '有修改', cls: 'wd-badge-warn' }
+      return written ? { key: 'committed', label: '已提交', cls: 'wd-badge-ok' } : { key: 'empty', label: '空白', cls: '' }
+    }
+
     /** 状态点的悬停说明：把「颜色 + 状态名 + 判定依据」一次说清。 */
     const STATUS_TIP = {
       committed: '与最近一次提交一致',
@@ -161,7 +192,7 @@
 
     /** 章节状态点（8px 圆点）：空白 = 空心灰环、草稿 = 灰蓝、接近目标 = 蓝、定稿 = 绿。 */
     function statusDot(node, extraClass = '') {
-      const st = chapterStatus(node)
+      const st = chapterUnitStatus(node)
       return h('span', {
         class: 'wd-dot wd-dot-' + st.key + (extraClass ? ' ' + extraClass : ''),
         title: statusTip(st),
@@ -172,7 +203,7 @@
     /** 就地把一个已有的状态点元素刷成 node 的当前状态（用于局部重绘，不重建整行）。 */
     function setStatusDot(el, node) {
       if (!el) return
-      const st = chapterStatus(node)
+      const st = chapterUnitStatus(node)
       el.className = 'wd-dot wd-dot-' + st.key + (el.classList.contains('wd-node-dot') ? ' wd-node-dot' : '')
       el.title = statusTip(st)
       el.setAttribute('aria-label', st.label)

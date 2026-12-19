@@ -305,6 +305,16 @@ h3.wd-body-h { font-size: 1.06em; }
 .wd-body-editbar .wd-rich-toolbar { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; gap: 3px; }
 .wd-rich-chapter-bar.wd-rich-toolbar::-webkit-scrollbar, .wd-body-editbar .wd-rich-toolbar::-webkit-scrollbar { display: none; }
 .wd-rich-chapter-mount { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+/* 章节页选中上级节点：自身 + 所有后代按大纲顺序铺成连续纸面（与全文页同构，作用域限定子树） */
+.wd-paper.wd-paper-subtree { min-height: 0; }
+.wd-chapter-flow-bar { flex: none; padding: 8px 24px 0; min-width: 0; }
+.wd-chapter-flow-bar .wd-rich-toolbar { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; gap: 3px; padding: 3px 4px; border: 1px solid var(--wd-border-soft); border-radius: 8px; background: var(--wd-bg1); }
+.wd-chapter-flow-bar .wd-rich-toolbar::-webkit-scrollbar { display: none; }
+.wd-subtree-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 24px 48px; }
+.wd-subtree-sec { padding: 4px 0 18px; }
+.wd-subtree-sec .wd-body-h { margin: 14px 0 6px; }
+.wd-subtree-sec:first-of-type .wd-body-h { margin-top: 4px; }
+.wd-root[data-narrow] .wd-chapter-flow-bar, .wd-root[data-narrow] .wd-subtree-scroll { padding-left: 18px; padding-right: 18px; }
 .wd-rich-chapter-mount > .wd-rich-chapter-editor { padding: 0; }
 /* ③ 章节页：标题与 ProseMirror 正文放进同一个滚动区，标题随正文滚走；工具条留在滚动区上方（编辑框最顶部） */
 .wd-rich-chapter-editor:not(.wd-rich-body-editor) .wd-rich-chapter-mount { overflow-y: auto; }

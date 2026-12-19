@@ -127,9 +127,16 @@
     function currentRichSelection() {
       if (typeof currentDraftRoot !== 'function' || typeof richChapterEditors === 'undefined') return null
       const hit = currentDraftRoot()
-      const chapter = hit ? hit.node : null
-      if (!chapter || !chapter.id) return null
-      const entry = richChapterEditors.get(chapter.id)
+      const selected = hit ? hit.node : null
+      if (!selected || !selected.id) return null
+      let chapter = selected
+      let entry = null
+      // 章节页选中上级节点时编辑区显示的是整棵子树：选区要落在当前聚焦的那个子节点编辑器上
+      if (selected.children && selected.children.length && typeof activeChapterSubtreeEntry === 'function') {
+        entry = activeChapterSubtreeEntry(selected)
+        if (entry && entry.chapter) chapter = entry.chapter
+      }
+      if (!entry) entry = richChapterEditors.get(chapter.id)
       if (!entry || entry.mode === 'body' || !entry.handle || !entry.handle.view) return null
       const view = entry.handle.view
       let sel = null
@@ -240,10 +247,12 @@
         if (S.transient.preview && S.transient.preview.streaming) hideRichSelectionBar()
         return p
       }
+      const selNodeHit = findChapter(S.data.outline || [], sel.chapterId)
+      const selNode = selNodeHit ? selNodeHit.node : (currentDraftRoot() ? currentDraftRoot().node : null)
       appendChildren(bar, [
         h('span', { class: 'wd-selbar-count', title: `已选「${sel.text.replace(/\s+/g, ' ').trim().slice(0, 24)}…」` }, `已选 ${countWords(sel.text)} 字`),
-        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '在选区末尾插入注释标记，并打开注释卡片', onClick: () => { try { createRichChapterComment(sel.handle, currentDraftRoot().node, bar) } catch (e) { toast('插入注释失败：' + (e && e.message ? e.message : '未知错误'), 'err') } } }, ic('comment', 13), '注释'),
-        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '为选中的文字插入或编辑文献引用', onClick: () => { try { openRichReferencePicker(bar, sel.handle, currentDraftRoot().node) } catch (e) { toast('插入引用失败：' + (e && e.message ? e.message : '未知错误'), 'err') } } }, ic('book', 13), '引用'),
+        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '在选区末尾插入注释标记，并打开注释卡片', onClick: () => { try { createRichChapterComment(sel.handle, selNode, bar) } catch (e) { toast('插入注释失败：' + (e && e.message ? e.message : '未知错误'), 'err') } } }, ic('comment', 13), '注释'),
+        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '为选中的文字插入或编辑文献引用', onClick: () => { try { openRichReferencePicker(bar, sel.handle, selNode) } catch (e) { toast('插入引用失败：' + (e && e.message ? e.message : '未知错误'), 'err') } } }, ic('book', 13), '引用'),
         h('span', { class: 'wd-selbar-sep', 'aria-hidden': 'true' }),
         h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: 'AI 润色选段：只改表达、不改原意（生成后先预览再应用）', onClick: () => runRevise('polish') }, ic('spark', 13), '润色'),
         h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', title: 'AI 按要求修订选段：点击后就地输入修改要求（生成后先预览再应用）', onClick: () => { try { reviseSelection('revise', { sel: { chapterId: sel.chapterId, start: sel.start, end: sel.end, text: sel.text, draft: sel.draft } }) } catch (e) { toast('修订失败：' + (e && e.message ? e.message : '未知错误'), 'err') } } }, ic('spark', 13), '修订…'),
