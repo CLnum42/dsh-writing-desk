@@ -463,15 +463,24 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     const hist = actions ? actions.querySelector('.wd-chapter-actions-left .wd-history-bar') : null
     check('③ 章节头部改为提交状态 + 「提交版本」，不再有「标记定稿」', !!actions && !!actions.querySelector('.wd-commit-state') && txt.includes('提交版本') && !txt.includes('标记定稿'), txt)
     const left = actions ? actions.querySelector('.wd-chapter-actions-left') : null
-    check('③ 章节顶行：纯图标保存 / 撤销 / 重做在最左，状态紧随其后；AI 辅助与提交版本在最右',
-      !!hist && !!left
+    const chCommit = actions ? actions.querySelector('.wd-commit-btn') : null
+    const chState = actions ? actions.querySelector('.wd-commit-state') : null
+    check('③ 章节顶行：纯图标保存 / 撤销 / 重做在最左，状态紧随其后；AI 辅助与主按钮提交版本在最右',
+      !!hist && !!left && !!chCommit && !!chState
+        && actions.classList.contains('wd-doc-toolbar')
         && hist.querySelectorAll('.wd-history-btn').length === 3
         && textOf(hist) === ''
         && left.children[0] === hist
         && !!left.querySelector('.wd-commit-state')
+        && !!chState.querySelector('.wd-dot') && !!chState.querySelector('.wd-commit-label')
+        && chCommit.classList.contains('wd-btn-primary') && !!chCommit.querySelector('.wd-ic')
         && actions.children[actions.children.length - 2] === actions.querySelector('.wd-ai-trigger')
-        && actions.children[actions.children.length - 1] === actions.querySelector('.wd-commit-btn'),
+        && actions.children[actions.children.length - 1] === chCommit,
       actions && Array.from(actions.children).map(x => x.className))
+    const chFoot = host.querySelector('.wd-editor-foot')
+    check('③ 章节编辑框底部显示字数和引用检查数',
+      !!chFoot && !!chFoot.querySelector('.wd-draft-words') && /字/.test(textOf(chFoot.querySelector('.wd-draft-words')))
+        && !!chFoot.querySelector('.wd-draft-issues'), chFoot && textOf(chFoot))
   }
 
   fire(segBtn(3), 'click', { target: segBtn(3) })
@@ -484,17 +493,31 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     const bodyLeft = bar ? bar.querySelector('.wd-body-total-left') : null
     const bodyHist = bodyLeft ? bodyLeft.querySelector('.wd-history-bar') : null
     const bodyAi = bar ? bar.querySelector('.wd-body-ai-trigger.wd-ai-trigger') : null
-    check('④ 全文顶行与章节一致：保存 / 撤销 / 重做在最左，其后摘要与状态，AI 辅助与提交版本在最右',
-      !!bodyHist && !!bodyLeft && !!bodyAi
+    const bodyCommit = bar ? bar.querySelector('.wd-commit-btn') : null
+    const bodyState = bar ? bar.querySelector('.wd-commit-state') : null
+    check('④ 全文顶行与章节共用同一模块：历史按钮 + 状态在左，AI 辅助与主按钮提交版本在最右，顶栏不再重复全书字数',
+      !!bodyHist && !!bodyLeft && !!bodyAi && !!bodyCommit && !!bodyState
+        && bar.classList.contains('wd-doc-toolbar')
         && bodyLeft.children[0] === bodyHist
+        && bodyLeft.children[1] === bodyState
         && bodyHist.querySelectorAll('.wd-history-btn').length === 3
         && bodyHist.querySelector('[data-rich-action="save"]').disabled === false
         && bodyHist.querySelector('[data-rich-action="undo"]').disabled === true
         && bodyHist.querySelector('[data-rich-action="redo"]').disabled === true
+        && bodyState.querySelector('.wd-dot') && bodyState.querySelector('.wd-commit-label')
+        && bodyCommit.classList.contains('wd-btn-primary') && !!bodyCommit.querySelector('.wd-ic')
         && textOf(bodyAi).includes('AI 辅助')
         && bar.children[bar.children.length - 2] === bodyAi
-        && bar.children[bar.children.length - 1] === bar.querySelector('.wd-commit-btn'),
+        && bar.children[bar.children.length - 1] === bodyCommit
+        && !bar.querySelector('.wd-body-total'),
       bar && Array.from(bar.children).map(x => x.className))
+    const bodyFoot = host.querySelector('.wd-body-center .wd-body-foot.wd-editor-foot')
+    check('④ 全文底部显示全书字数与引用检查数，结构与章节页脚一致',
+      !!bodyFoot && !!bodyFoot.querySelector('.wd-draft-words')
+        && /字/.test(textOf(bodyFoot.querySelector('.wd-draft-words')))
+        && !!bodyFoot.querySelector('.wd-draft-issues')
+        && !!bodyFoot.querySelector(' .grow'.trim()),
+      bodyFoot && textOf(bodyFoot))
     check('④ 全文左栏顶部同样有题目框，各节标题在纸面内可编辑', !!host.querySelector('.wd-body-nav .wd-outline-doc-title') && host.querySelectorAll('.wd-body-h input.wd-body-title-input').length === host.querySelectorAll('.wd-body-h').length)
   }
 
@@ -700,6 +723,14 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
 
   const richCss = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
   const toolsSrc = fs.readFileSync(path.join(dir, '19ub-rich-tools.js'), 'utf8')
+  const chromeSrc = fs.readFileSync(path.join(dir, '19q-editor-chrome.js'), 'utf8')
+  const editorSrc = fs.readFileSync(path.join(dir, '19c-render-editor.js'), 'utf8')
+  const bodySrc = fs.readFileSync(path.join(dir, '19r-body-flow.js'), 'utf8')
+  check('章节页与全文页共用同一套编辑器外框模块（buildDocTopbar / buildEditorFoot / buildDocCommitChip）',
+    /function buildDocTopbar\(/.test(chromeSrc) && /function buildEditorFoot\(/.test(chromeSrc)
+      && /function buildDocCommitChip\(/.test(chromeSrc)
+      && /buildDocTopbar\(/.test(editorSrc) && /buildEditorFoot\(/.test(editorSrc)
+      && /buildDocTopbar\(/.test(bodySrc) && /buildEditorFoot\(/.test(bodySrc))
   check('工具栏样式强制单行不换行，顶行历史按钮 / 激活 / 菜单样式齐全',
     /\.wd-rich-cmd-toolbar\s*\{[^}]*flex-wrap:\s*nowrap/.test(richCss)
       && /\.wd-history-bar\s*\{/.test(richCss)

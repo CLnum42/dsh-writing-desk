@@ -224,6 +224,7 @@
       )
       setTimeout(() => bodyObserve(scroller), 0)
       const totalW = flat.reduce((sum, x) => sum + chapterWords(x.node), 0)
+      const totalTarget = flat.reduce((sum, x) => sum + (Number(x.node.targetWords) || 0), 0)
       const commitInfo = bodyCommitSummary(flat)
       const historyBar = typeof buildRichHistoryBar === 'function'
         ? buildRichHistoryBar(() => (typeof activeRichBodyEntry === 'function' ? activeRichBodyEntry() : null))
@@ -235,25 +236,22 @@
         aiTrigger.disabled = true
         aiTrigger.title = '还没有章节：先到大纲里创建章节，再使用 AI 辅助'
       }
-      const totalBar = h('div', { class: 'wd-body-totalbar' },
-        // 文稿级工具栏（与章节一致）：最左 保存/撤销/重做，其后全文摘要与状态，最右 AI 辅助 + 提交版本
-        h('div', { class: 'wd-body-total-left' },
-          historyBar,
-          h('span', { class: 'wd-body-total-info' },
-            h('span', { class: 'wd-body-total-lbl' }, '全文'),
-            h('span', { class: 'wd-body-total', title: '全书正文总字数' }, `${totalW} 字`),
-          ),
-          h('span', { class: 'wd-commit-state wd-commit-state-' + commitInfo.key, title: commitInfo.title, style: { display: commitInfo.key === 'committed' ? 'none' : '' } }, commitInfo.text),
-        ),
-        h('span', { class: 'grow' }),
-        aiTrigger,
-        h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary wd-commit-btn', disabled: !commitInfo.canCommit, title: commitButtonTitle(commitInfo.canCommit), onClick: () => openCommitDialog() }, ic('check', 13), h('span', { class: 'wd-commit-btn-label' }, commitButtonLabel(commitInfo.canCommit))),
-      )
+      // 与章节页共用 buildDocTopbar：最左历史按钮 + 提交状态，最右 AI 辅助 + 提交版本
+      const statusChip = buildDocCommitChip({
+        key: commitInfo.key, label: commitInfo.text, title: commitInfo.title,
+        hidden: commitInfo.key === 'committed',
+      })
+      const totalBar = buildDocTopbar({
+        className: 'wd-body-totalbar', leftClass: 'wd-body-total-left',
+        historyBar, statusEl: statusChip, aiTrigger, commitReady: commitInfo.canCommit,
+      })
       // 全文视图只有一个统一工具条，固定在顶部；对当前获得焦点的某一节生效
       const editBar = (typeof richEditorAvailable === 'function' && richEditorAvailable() && typeof buildUnifiedBodyRichToolbar === 'function')
         ? h('div', { class: 'wd-body-editbar' }, buildUnifiedBodyRichToolbar())
         : null
-      return [totalBar, ...(editBar ? [editBar] : []), h('div', { class: 'wd-body-main' }, scroller, renderPreview())]
+      // 底栏与章节页共用 buildEditorFoot：字数 / 目标字数 + 进度条 + 引用检查数
+      const foot = buildEditorFoot({ words: totalW, target: totalTarget, issues: clientIssues(), className: 'wd-body-foot' })
+      return [totalBar, ...(editBar ? [editBar] : []), h('div', { class: 'wd-body-main' }, scroller, renderPreview()), foot]
     }
 
     /* —— 右栏：全书检查 —— */
@@ -562,27 +560,23 @@
       }
       if (rootEl) {
         const flatNow = bodyFlat()
-        const totalEl = rootEl.querySelector('.wd-body-total')
-        if (totalEl) {
-          const totalW = flatNow.reduce((sum, x) => sum + chapterWords(x.node), 0)
-          totalEl.textContent = `${totalW} 字`
-        }
+        const totalW = flatNow.reduce((sum, x) => sum + chapterWords(x.node), 0)
+        const totalTarget = flatNow.reduce((sum, x) => sum + (Number(x.node.targetWords) || 0), 0)
+        refreshEditorFootWords(rootEl.querySelector('.wd-body-foot'), totalW, totalTarget)
         const stateEl = rootEl.querySelector('.wd-body-totalbar .wd-commit-state')
         const ci = bodyCommitSummary(flatNow)
         if (stateEl) {
-          stateEl.className = 'wd-commit-state wd-commit-state-' + ci.key
-          stateEl.textContent = ci.text
-          stateEl.title = ci.title
-          stateEl.style.display = ci.key === 'committed' ? 'none' : ''
+          syncDocCommitChip(stateEl, { key: ci.key, label: ci.text, title: ci.title, hidden: ci.key === 'committed' })
         }
         syncCommitButton(rootEl.querySelector('.wd-body-totalbar .wd-commit-btn'), ci.canCommit)
       }
-      // 引用检查 / 全书字数要扫全部章节：防抖后整块重绘右栏（写注释正文时跳过，避免重建卡片打断输入）
+      // 引用检查 / 全书字数要扫全部章节：防抖后刷新底栏检查数与右栏（写注释正文时跳过，避免重建卡片打断输入）
       if (opts.skipPane) return
       if (bodyChecksTimer) clearTimeout(bodyChecksTimer)
       bodyChecksTimer = setTimeout(() => {
         bodyChecksTimer = null
         if (!rootEl || disposed || !bodyMode()) return
+        refreshEditorFootIssues(rootEl.querySelector('.wd-body-foot'), clientIssues())
         refreshFlowNavBadges()
         if (!rootEl.querySelector('[data-region="body-checks"]')) return
         refreshRegion('body-checks')

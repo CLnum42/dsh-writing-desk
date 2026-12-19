@@ -365,7 +365,13 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
     const row = nav.querySelector('.wd-body-nav-row')
     return textOf(nav).includes('章节大纲') && !/\d+\s*字|笔记/.test(textOf(row)) && !row.querySelector('.wd-body-nav-w') && !row.querySelector('.wd-node-dot')
   })())
-  check('正文中栏顶部显示全文总字数', /全文\s*\d+\s*字/.test(textOf(host.querySelector('.wd-body-center'))) && !!host.querySelector('.wd-body-total'))
+  const bodyFoot = host.querySelector('.wd-body-center .wd-body-foot.wd-editor-foot')
+  check('正文中栏底部显示全书总字数与引用检查数（与章节页脚一致，不在顶栏重复）',
+    !!bodyFoot && !!bodyFoot.querySelector('.wd-draft-words')
+      && /^\d+(\s*\/\s*\d+)?\s*字$/.test(textOf(bodyFoot.querySelector('.wd-draft-words')))
+      && !!bodyFoot.querySelector('.wd-draft-issues')
+      && !host.querySelector('.wd-body-totalbar .wd-body-total'),
+    bodyFoot && textOf(bodyFoot))
   check('右栏标题统一为「资料」+ 作用域「全书」（稳定头部）', textOf(checksEl()).includes('资料') && textOf(checksEl()).includes('全书'))
 }
 

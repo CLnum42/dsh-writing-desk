@@ -34,7 +34,7 @@ function check(name, cond, detail) {
       project: { id: 'p_test', name: '测试项目', citationStyle: 'gb7714' },
       refs: [{ key: 'A' }, { key: 'B' }],
       outline: [
-        ch('a', { draft: '引 [[cite:A]] 与 [[cite:B, C]]，缺 [[cite:X]]' }),
+        ch('a', { draft: '引 [[cite:A]] 与 [[cite:B, C]]，缺 [[cite:X]] 又缺 [[cite:X]]' }),
         ch('b', { draft: '[[cite:B]]', refKeys: ['A'] }),
         ch('c', { children: [ch('c1', { draft: '[[cite:Y]]' })] }),
       ],
@@ -44,7 +44,7 @@ function check(name, cond, detail) {
   const api = new Function('S', src)(S)
 
   const all = api.clientIssues()
-  check('clientIssues 整书：缺失 3（C、X、Y）+ 未分配 1（B 不在 b 章的可引文献里）', all.missing === 3 && all.unassigned === 1 && all.total === 4, all)
+  check('clientIssues 整书：缺失 3（C、X、Y）+ 未分配 1（B 不在 b 章的可引文献里），重复出现不重复计数', all.missing === 3 && all.unassigned === 1 && all.total === 4 && all.details.length === 4, all)
   const scoped = api.clientIssues([S.data.outline[0]])
   check('clientIssues 范围：只统计所选章节', scoped.missing === 2 && scoped.unassigned === 0 && scoped.total === 2, scoped)
   check('clientIssues 详情带章节名与键', scoped.details.length === 2 && scoped.details.every(d => d.includes('a') && /C|X/.test(d)), scoped.details)

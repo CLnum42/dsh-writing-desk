@@ -13,18 +13,12 @@
       const cs = chapterStatus(node)
       const ready = commitHasChanges()
       if (el) {
-        el.className = 'wd-commit-state wd-commit-state-' + cs.key
-        el.title = statusTip(cs)
         // 全书已提交且当前章也是“已提交”时，按钮上已写“版本已提交”，不再重复显示状态条
-        el.style.display = (cs.key === 'committed' && !ready) ? 'none' : ''
-        const dot = el.querySelector('.wd-dot')
-        if (dot) {
-          dot.className = 'wd-dot wd-dot-' + cs.key
-          dot.title = statusTip(cs)
-          dot.setAttribute('aria-label', cs.label)
-        }
-        const label = el.querySelector('.wd-commit-label')
-        if (label) label.textContent = cs.label
+        syncDocCommitChip(el, {
+          key: cs.key, label: cs.label, title: statusTip(cs),
+          hidden: cs.key === 'committed' && !ready,
+          dotTitle: statusTip(cs), dotLabel: cs.label,
+        })
       }
       const btn = document.querySelector('.wd-chapter-actions .wd-commit-btn')
       if (btn) syncCommitButton(btn, ready)
@@ -35,13 +29,7 @@
       const hit = currentDraftRoot()
       if (!hit) return
       const words = chapterWords(hit.node)
-      const w = document.querySelector('.wd-draft-words')
-      if (w) w.textContent = hit.node.targetWords ? `${words} / ${hit.node.targetWords} 字` : `${words} 字`
-      const bar = document.querySelector('.wd-draft-progress > i')
-      if (bar) {
-        const t = Number(hit.node.targetWords) || 0
-        bar.style.width = t ? `${Math.min(100, Math.round(words / t * 100))}%` : '0%'
-      }
+      refreshEditorFootWords(document.querySelector('.wd-editor-foot'), words, hit.node.targetWords)
       const row = document.querySelector('.wd-node-row.active')
       if (row) {
         const rw = row.querySelector('.wd-node-words')
@@ -59,12 +47,7 @@
       heavyMetaTimer = setTimeout(() => {
         heavyMetaTimer = null
         if (!rootEl || disposed) return
-        const iss = document.querySelector('.wd-draft-issues')
-        if (iss) {
-          const s = clientIssues()
-          iss.textContent = s.total ? `⚠ ${s.total} 处引用需检查` : ''
-          iss.style.display = s.total ? '' : 'none'
-        }
+        refreshEditorFootIssues(document.querySelector('.wd-editor-foot'), clientIssues())
         if (S.ui.mode !== 'body') {
           const hitNow = currentDraftRoot()
           if (hitNow) refreshChapterCommitChip(hitNow.node)
@@ -341,13 +324,8 @@
       const words = chapterWords(chapter)
       const iss = clientIssues()
       const target = targetNow
-      // 页脚：字数 / 目标字数 + 4px 进度条；引用检查只在有问题时出现（通过时不常驻绿色 ✓，少一点噪音）
-      const foot = h('div', { class: 'wd-editor-foot' },
-        h('span', { class: 'wd-draft-words' }, target ? `${words} / ${target} 字` : `${words} 字`),
-        target ? h('span', { class: 'wd-draft-progress', title: `目标 ${target} 字，已完成 ${Math.min(100, Math.round(words / target * 100))}%` }, h('i', { style: { width: `${Math.min(100, Math.round(words / target * 100))}%` } })) : null,
-        h('span', { class: 'grow' }),
-        h('span', { class: 'wd-draft-issues wd-issue-link', title: '点击查看引用检查', style: { display: iss.total ? '' : 'none' }, onClick: () => { if (clientIssues().total) checkIssuesDialog() } }, iss.total ? `⚠ ${iss.total} 处引用需检查` : ''),
-      )
+      // 底栏（与全文共用 buildEditorFoot）：字数 / 目标字数 + 4px 进度条；引用检查只在有问题时出现
+      const foot = buildEditorFoot({ words, target, issues: iss })
 
       const cs = chapterStatus(chapter)
       const commitReady = commitHasChanges()
@@ -365,19 +343,18 @@
             dataset: { aiBtn: '1' }, 'aria-haspopup': 'dialog',
             onClick: e => toggleAiPopover(e.currentTarget, chapter),
           }, ic('spark', 13), 'AI 辅助')
+      const statusChip = buildDocCommitChip({
+        key: cs.key, label: cs.label, title: statusTip(cs),
+        hidden: cs.key === 'committed' && !commitReady,
+        dot: statusDot(chapter),
+      })
+      // 顶行（与全文共用 buildDocTopbar）：最左 保存/撤销/重做 + 状态，最右 AI 辅助 + 提交版本
+      const topbar = buildDocTopbar({
+        className: 'wd-chapter-actions', leftClass: 'wd-chapter-actions-left',
+        historyBar, statusEl: statusChip, aiTrigger, commitReady,
+      })
       const editor = h('div', { class: 'wd-editor' },
-        h('div', { class: 'wd-chapter-head wd-chapter-head-actions' },
-          h('div', { class: 'wd-chapter-actions' },
-            // 文稿级工具栏（与全文一致）：最左 保存/撤销/重做，中间状态，最右 AI 辅助 + 提交版本
-            h('div', { class: 'wd-chapter-actions-left' },
-              historyBar,
-              h('span', { class: 'wd-commit-state wd-commit-state-' + cs.key, title: statusTip(cs), style: { display: (cs.key === 'committed' && !commitReady) ? 'none' : '' } }, statusDot(chapter), h('span', { class: 'wd-commit-label' }, cs.label)),
-            ),
-            h('span', { class: 'grow' }),
-            aiTrigger,
-            h('button', { class: 'wd-btn wd-btn-sm wd-commit-btn', disabled: !commitReady, title: commitButtonTitle(commitReady), onClick: () => openCommitDialog() }, h('span', { class: 'wd-commit-btn-label' }, commitButtonLabel(commitReady))),
-          ),
-        ),
+        h('div', { class: 'wd-chapter-head wd-chapter-head-actions' }, topbar),
         pathEl,
         h('div', { class: 'wd-editor-split' },
           h('div', { class: 'wd-editor-main' },

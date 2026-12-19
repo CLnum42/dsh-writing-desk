@@ -14,12 +14,15 @@
 
 /* —— ④ 全文：连续纸面（设计稿 §7） —— */
 .wd-body-main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.wd-body-totalbar { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 22px 0; font-size: 11.5px; color: var(--wd-text3); }
-.wd-body-totalbar .wd-ai-trigger { margin-left: 2px; }
-.wd-body-totalbar .grow { flex: 1; min-width: 8px; }
-.wd-body-totalbar .wd-btn { height: 24px; padding: 0 9px; font-size: 11.5px; }
-.wd-body-total-left { display: flex; align-items: center; gap: 10px; flex: none; min-width: 0; }
-.wd-body-total-info { display: inline-flex; align-items: baseline; gap: 6px; }
+/* 章节 / 全文共用的编辑器顶行（buildDocTopbar）：历史按钮 + 状态放左，AI 辅助 + 提交版本放右 */
+.wd-doc-toolbar { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.wd-doc-toolbar .grow { flex: 1; min-width: 8px; }
+.wd-doc-toolbar-left { display: flex; align-items: center; gap: 8px; flex: none; min-width: 0; }
+.wd-doc-toolbar .wd-ai-trigger { margin-left: 2px; }
+.wd-doc-toolbar .wd-btn { height: 24px; padding: 0 9px; font-size: 11.5px; }
+.wd-body-totalbar { flex: none; padding: 8px 22px 0; font-size: 11.5px; color: var(--wd-text3); }
+/* 章节 / 全文共用的编辑器底栏（buildEditorFoot）：字数 + 进度 + 引用检查数固定在下方 */
+.wd-body-foot { flex: none; padding: 5px 16px 8px; }
 /* 顶行文稿级操作：保存（纯图标）/ 撤销键入 / 重做键入；与提交状态、AI 辅助、提交版本同一行 */
 .wd-history-bar { display: inline-flex; align-items: center; gap: 2px; flex: none; }
 .wd-history-btn { width: 24px; height: 24px; color: var(--wd-text2); }
@@ -31,7 +34,6 @@
 .wd-history-btn.is-saved:hover:not(:disabled) { color: var(--wd-ok); background: var(--wd-ok-soft); }
 .wd-history-btn:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 1px; }
 .wd-history-btn .wd-ic { width: 16px; height: 16px; }
-.wd-body-total { font-weight: 600; color: var(--wd-text2); font-variant-numeric: tabular-nums; }
 .wd-body-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 0 120px; }
 .wd-body-paper { width: 100%; max-width: var(--wd-paper-max); margin: 0 auto; padding: 0 24px; }
 .wd-root[data-narrow] .wd-body-paper { padding: 0 18px; }
@@ -353,11 +355,10 @@ h3.wd-body-h { font-size: 1.06em; }
 
 /* full-text unified edit bar */
 .wd-body-editbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; min-width: 0; max-width: 100%; box-sizing: border-box; overflow: hidden; min-height: 38px; padding: 2px 16px 6px; border-bottom: 1px solid var(--wd-border-soft); background: var(--wd-panel); }
-.wd-body-editbar .wd-rich-toolbar { flex: 1 1 100%; min-width: 0; max-width: 100%; }
+.wd-body-editbar .wd-rich-toolbar { flex: 1 1 100%; min-width: 0; max-width: var(--wd-paper-max); margin: 0 auto; padding: 3px 4px; border: 1px solid var(--wd-border-soft); border-radius: 8px; background: var(--wd-bg1); }
 .wd-body-bar-idle { flex: 0 1 auto; margin-left: auto; color: var(--wd-text3); font-size: 11px; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wd-body-rich-toolbar.is-idle .wd-rich-tool { opacity: .32; pointer-events: none; }
 .wd-body-rich-toolbar.is-idle .wd-rich-sep { opacity: .4; }
-.wd-body-editbar .wd-rich-toolbar { margin: 0; padding: 2px 3px; border-color: transparent; background: transparent; }
 .wd-body-editbar .wd-rich-tool:disabled { opacity: .34; cursor: default; }
 .wd-body-editbar .wd-rich-tool:disabled:hover { background: transparent; color: inherit; }
 .wd-rich-body-editor { gap: 0; }

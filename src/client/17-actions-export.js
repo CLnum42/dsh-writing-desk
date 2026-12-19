@@ -5,6 +5,7 @@
       const pool = new Set(S.data.refs.map(r => r.key))
       let missing = 0, unassigned = 0
       const details = []
+      const seen = new Set()  // 与服务端 collectIssues 同口径：同一章同一文献键同一原因只计一次，避免“底栏 N 处”与检查弹窗条数不一致
       const re = /\[\[cite:([^\]]+)\]\]/g
       for (const { node } of flatten(chapters || S.data.outline)) {
         const draft = String(node.draft || '')
@@ -12,8 +13,15 @@
         re.lastIndex = 0
         while ((m = re.exec(draft))) {
           for (const key of splitCiteKeys(m[1])) {
-            if (!pool.has(key)) { missing++; details.push(`「${node.title}」引用了不在文献池中的键 ${key}`) }
-            else if (node.refKeys?.length && !node.refKeys.includes(key)) { unassigned++; details.push(`「${node.title}」引用了未分配给本章的文献 ${key}`) }
+            let reason = ''
+            if (!pool.has(key)) reason = 'missing'
+            else if (node.refKeys?.length && !node.refKeys.includes(key)) reason = 'unassigned'
+            if (!reason) continue
+            const sig = `${node.id}|${key}|${reason}`
+            if (seen.has(sig)) continue
+            seen.add(sig)
+            if (reason === 'missing') { missing++; details.push(`「${node.title}」引用了不在文献池中的键 ${key}`) }
+            else { unassigned++; details.push(`「${node.title}」引用了未分配给本章的文献 ${key}`) }
           }
         }
       }
