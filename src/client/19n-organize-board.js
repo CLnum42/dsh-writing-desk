@@ -863,7 +863,7 @@
         title: tip,
         'aria-label': `打开笔记：${lead}`,
       },
-        h('span', { class: 'wd-plan-note-ic', 'aria-hidden': 'true' }, ic('note', 12)),
+        h('span', { class: 'wd-plan-note-ic', 'aria-hidden': 'true' }, ic('note', 13)),
         h('span', { class: 'wd-plan-note-t' }, lead),
         h('button', {
           class: 'wd-iconbtn wd-plan-note-x',
