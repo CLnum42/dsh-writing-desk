@@ -188,28 +188,54 @@ h3.wd-body-h { font-size: 1.06em; }
 /* ② 大纲页中栏：本节简报（主旨 + 核心观点） */
 .wd-org-brief { flex: none; margin: 0 8px 8px; padding: 9px 10px 10px; border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); background: var(--wd-bg1); display: flex; flex-direction: column; gap: 8px; }
 
-/* ② 大纲页中栏：内容规划 / 参考笔记 两个视图（左：自由规划，只作参考；右：笔记整理） */
-.wd-org-tabs { flex: none; }
-.wd-org-notesview { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
-.wd-plan-view { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 2px 10px 12px; overflow-y: auto; }
-.wd-plan-view .wd-org-brief { margin: 0; }
-.wd-plan-card { flex: 1 1 0; min-height: 240px; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px 12px; border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); background: var(--wd-bg); transition: border-color .12s ease-out, box-shadow .12s ease-out; }
-
-.wd-plan-card:focus-within { border-color: var(--wd-accent-ring); box-shadow: 0 0 0 3px var(--wd-accent-soft); }
-.wd-plan-head { flex: none; display: flex; align-items: baseline; gap: 8px; min-width: 0; flex-wrap: wrap; }
-.wd-plan-title { font-size: 12px; font-weight: 600; color: var(--wd-text2); letter-spacing: .3px; }
-.wd-plan-head .wd-faint { font-size: 11px; color: var(--wd-text3); }
-.wd-plan-area { flex: 1 1 0; min-height: 180px; width: 100%; resize: none; border: 0 !important; box-shadow: none !important; background: transparent !important; padding: 2px 0 0 !important; font-size: 13px; line-height: 1.8; color: var(--wd-text); outline: none; }
-.wd-org-brief-head { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
-.wd-org-brief-title { flex: none; font-size: 12px; font-weight: 600; color: var(--wd-text2); letter-spacing: .3px; }
-.wd-org-brief-head .wd-faint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
-.wd-gist-field { display: flex; gap: 8px; align-items: flex-start; min-width: 0; }
-.wd-gist-label { flex: none; width: 24px; padding-top: 6px; font-size: 11px; font-weight: 600; color: var(--wd-text3); }
-.wd-gist-area { flex: 1; min-width: 0; min-height: 34px; max-height: 90px; font-size: 12.5px; line-height: 1.55; padding: 6px 8px; resize: none; }
-.wd-claims-wrap { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.wd-org-brief .wd-claims-list { max-height: 150px; overflow-y: auto; }
-.wd-claims-empty { display: flex; align-items: center; gap: 6px; }
-.wd-claims-empty .wd-claims-gen { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; }
+/* ② 大纲页中栏：一张连续的大纲规划稿（大纲框架 + 可编辑正文 + 笔记链接） */
+.wd-plan-sub { flex: none; padding: 0 12px 7px; font-size: 11px; line-height: 1.55; color: var(--wd-text3); }
+.wd-plan-paper { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 4px 24px 36px; background: var(--wd-bg); }
+.wd-plan-meta { max-width: 760px; margin: 2px auto 8px; padding: 0 0 8px; border-bottom: 1px solid var(--wd-border-soft); font-size: 11.5px; color: var(--wd-text3); }
+.wd-plan-meta-sum { display: flex; align-items: center; gap: 5px; padding: 3px 0; color: var(--wd-text3); cursor: pointer; list-style: none; user-select: none; -webkit-user-select: none; }
+.wd-plan-meta-sum::-webkit-details-marker { display: none; }
+.wd-plan-meta-sum::before { content: '▸'; flex: none; font-size: 10px; }
+.wd-plan-meta[open] .wd-plan-meta-sum::before { content: '▾'; }
+.wd-plan-meta-sum:hover { color: var(--wd-text2); }
+.wd-plan-meta-grid { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 10px; padding: 6px 0 2px; }
+.wd-plan-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.wd-plan-field.wide { flex: 1 1 100%; }
+.wd-plan-field.narrow { flex: 0 0 128px; }
+.wd-plan-field.grow { flex: 1 1 220px; }
+.wd-plan-field > span { font-size: 11px; font-weight: 600; color: var(--wd-text2); }
+.wd-plan-field .wd-textarea, .wd-plan-field .wd-input { font-size: 12px; }
+.wd-plan-req { min-height: 56px; resize: vertical; line-height: 1.55; }
+.wd-plan-sec { position: relative; max-width: 760px; margin: 0 auto; padding: 10px 0 12px; border-bottom: 1px solid var(--wd-border-soft); transition: background-color .12s ease-out; }
+.wd-plan-sec:last-child { border-bottom: 0; }
+.wd-plan-sec.depth-1 { padding-left: 16px; }
+.wd-plan-sec.depth-2 { padding-left: 32px; }
+.wd-plan-sec.depth-3 { padding-left: 42px; }
+.wd-plan-sec.drop-into { border-radius: 8px; background: var(--wd-accent-soft); box-shadow: inset 0 0 0 1px var(--wd-accent-ring); }
+.wd-plan-sec-head { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
+.wd-plan-sec-no { flex: none; font-size: 11px; font-weight: 600; color: var(--wd-accent); font-variant-numeric: tabular-nums; }
+.wd-plan-sec-title { flex: 1; min-width: 0; margin: 0; font-size: 14px; font-weight: 600; line-height: 1.45; color: var(--wd-text); word-break: break-word; }
+.wd-plan-sec:not(.is-root) .wd-plan-sec-title { font-size: 13px; }
+.wd-plan-sec-note-n { flex: none; font-size: 10.5px; color: var(--wd-text3); white-space: nowrap; }
+.wd-plan-body { display: block; width: 100%; min-height: 56px; margin-top: 5px; padding: 0; border: 0; outline: none; resize: none; overflow: hidden; background: transparent; box-shadow: none; color: var(--wd-text); font: inherit; font-size: 13px; line-height: 1.85; }
+.wd-plan-body::placeholder { color: var(--wd-text3); }
+.wd-plan-notes { display: flex; flex-direction: column; gap: 3px; margin-top: 7px; }
+.wd-plan-note { position: relative; display: flex; align-items: flex-start; gap: 6px; margin: 0; padding: 4px 26px 4px 9px; border-left: 2px solid var(--wd-accent-ring); border-radius: 0 5px 5px 0; background: var(--wd-bg1); color: var(--wd-text2); cursor: pointer; transition: background-color .12s ease-out, border-color .12s ease-out; }
+.wd-plan-note:hover, .wd-plan-note.active { background: var(--wd-hover); border-left-color: var(--wd-accent); color: var(--wd-text); }
+.wd-plan-note.dragging { opacity: .45; cursor: grabbing; }
+.wd-plan-note.drop-before::before, .wd-plan-note.drop-after::after { content: ''; position: absolute; left: 0; right: 0; height: 2px; border-radius: 2px; background: var(--wd-accent); pointer-events: none; }
+.wd-plan-note.drop-before::before { top: -2px; }
+.wd-plan-note.drop-after::after { bottom: -2px; }
+.wd-plan-note-ic { flex: none; display: inline-flex; margin-top: 4px; color: var(--wd-accent); }
+.wd-plan-note-t { flex: 1; min-width: 0; font-size: 12px; line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+.wd-plan-note-x { position: absolute; top: 3px; right: 3px; width: 19px; height: 19px; opacity: 0; pointer-events: none; }
+.wd-plan-note:hover .wd-plan-note-x, .wd-plan-note:focus-within .wd-plan-note-x { opacity: .75; pointer-events: auto; }
+.wd-plan-note-x:hover { opacity: 1; }
+.wd-plan-empty-note { display: none; align-items: center; gap: 4px; margin-top: 0; padding: 3px 2px; font-size: 11px; color: var(--wd-text3); }
+.wd-plan-sec:hover > .wd-plan-notes > .wd-plan-empty-note,
+.wd-plan-sec.drop-into > .wd-plan-notes > .wd-plan-empty-note,
+.wd-org-board.is-dragging .wd-plan-empty-note { display: flex; }
+.wd-org-board.is-dragging .wd-plan-sec { border-radius: 8px; }
+.wd-org-board.is-dragging .wd-plan-sec:hover { background: var(--wd-accent-soft); }
 
 /* ③ 章节页：标题下的可折叠「本节简报」条 */
 .wd-brief { flex: none; margin: 6px 0 8px; border: 1px solid var(--wd-border-soft); border-radius: 10px; background: var(--wd-bg1); overflow: hidden; }

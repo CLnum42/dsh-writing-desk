@@ -20,7 +20,7 @@
       const detail = !board && S.ui.libDetail ? renderLibDetail() : null
       const detailEmpty = notesList && !S.ui.libDetail ? renderNoteDetailEmpty() : null
       const hint = board
-        ? '② 大纲：左选章节 · 中写内容规划 / 整理参考笔记 · 右栏选笔记拖入；双击标题改名，回车或双击空白处去 ③ 章节。'
+        ? '② 大纲：左选章节 · 中写规划、把右栏笔记拖到对应小节挂成笔记链接（点击在右栏打开）· 双击标题改名，回车或双击空白处去 ③ 章节。'
         : onRefs
           ? '引用：项目文献池——Zotero 同步、本章可引范围、引用检查与导出参考文献；只做引用，不做整理。'
           : '① 笔记：左栏按状态 / 主题 / 章节 / 类型分拣 · 中间清单 · 右栏阅读编辑；写作时在右侧「资料 · 本节」取用。'

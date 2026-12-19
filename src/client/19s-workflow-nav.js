@@ -9,7 +9,7 @@
 
     const WORKFLOW_SEGS = [
       { key: 'inbox', no: '①', label: '笔记', hint: '笔记 inbox：候选池 → 未归类 → 已挂章节' },
-      { key: 'organize', no: '②', label: '大纲', hint: '三级大纲 + 内容规划 / 参考笔记' },
+      { key: 'organize', no: '②', label: '大纲', hint: '三级大纲 + 规划正文 + 笔记链接' },
       { key: 'draft', no: '③', label: '章节', hint: '按章节写草稿：看着本节的笔记写这一章的正文' },
       { key: 'body', no: '④', label: '全文', hint: '各章草稿按大纲顺序连成连续全文' },
     ]
