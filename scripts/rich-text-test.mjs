@@ -61,6 +61,12 @@ const hdoc = htmlToRichDoc(html)
 check('HTML 迁移保留标题与列表', hdoc.content[0].type === 'heading' && hdoc.content[0].attrs.level === 3 && hdoc.content.some(b => b.type === 'bullet_list'), JSON.stringify(hdoc).slice(0, 300))
 check('HTML 迁移保留粗体/换行/表格', richDocToDisplayHtml(hdoc).includes('<strong>重点</strong>') && richDocToDisplayHtml(hdoc).includes('<br>') && richDocToDisplayHtml(hdoc).includes('<table>'))
 check('legacyContentToRichDoc 自动区分 HTML / Markdown', legacyContentToRichDoc(html).content[0].type === 'heading' && legacyContentToRichDoc(md).content[0].type === 'heading')
+// 回归：连续空段落（</p><p> </p>）曾让闭合标签搜索回到文档开头，导致 lastIndex 倒退并死循环卡死界面
+const zoteroHtml = '<div><h1>标题</h1><p>第一段</p>\n<p> </p>\n<hr><h3>列表</h3><ol><li><p><strong>一</strong></p><ul><li>子项</li></ul></li><li>二</li></ol><table><tr><th><p>列</p></th></tr><tr><td><p>值</p></td></tr></table><p>最后一段</p></div>'
+const zdoc = htmlToRichDoc(zoteroHtml)
+check('连续空段落 HTML 正常解析且不丢后文', richDocToPlainText(zdoc).includes('最后一段') && zdoc.content.some(b => b.type === 'ordered_list') && zdoc.content.some(b => b.type === 'table') && zdoc.content.some(b => b.type === 'horizontal_rule'), JSON.stringify(zdoc).slice(0, 500))
+const nestedDivDoc = htmlToRichDoc('<div><div><p>内层</p></div><p>外层</p></div>')
+check('同类嵌套标签按深度匹配', richDocToPlainText(nestedDivDoc).includes('内层') && richDocToPlainText(nestedDivDoc).includes('外层'))
 
 // 安全与异常输入
 const xss = normalizeRichDoc({ type: 'doc', content: [

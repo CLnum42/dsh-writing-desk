@@ -18,6 +18,14 @@ let katexCssCache = ''
 function loadKatexCss() {
   if (katexCssCache) return katexCssCache
   try {
+    // 优先读取随插件分发的自包含样式：DSH 安装副本没有 node_modules/katex，不能再依赖运行时查找。
+    const bundled = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'katex.css')
+    if (fs.existsSync(bundled)) {
+      const css = fs.readFileSync(bundled, 'utf8')
+      if (css.includes('.katex')) { katexCssCache = css; return katexCssCache }
+    }
+  } catch { /* 回退到 node_modules 查找 */ }
+  try {
     let dir = path.dirname(fileURLToPath(import.meta.url))
     let dist = ''
     for (let i = 0; i < 8; i++) {

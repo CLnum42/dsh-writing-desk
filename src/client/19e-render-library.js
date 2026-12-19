@@ -296,7 +296,16 @@
         h('div', { class: 'wd-note-nav-title' }, title),
         children,
       )
-      const out = [h('div', { class: 'wd-note-nav-head' }, h('span', { class: 'wd-note-nav-heading' }, '分类'))]
+      const out = [h('div', { class: 'wd-note-nav-head' },
+        h('span', { class: 'wd-note-nav-heading' }, '分类'),
+        h('button', {
+          class: 'wd-iconbtn wd-note-nav-close',
+          type: 'button',
+          title: '关闭分类目录',
+          'aria-label': '关闭分类目录',
+          onClick: () => closeNoteNavDrawer(),
+        }, ic('close', 13)),
+      )]
 
       // 状态：全部 / 待分拣 / 已挂章节 + 候选池入口（动作，不是筛选）
       out.push(sec('状态', [
@@ -446,8 +455,14 @@
       search.addEventListener('input', () => { S.ui.noteFilter = search.value; if (typeof scheduleNoteSearch === 'function') scheduleNoteSearch(search.value); renderList() })
       paintNav()
       renderList()
+      const navBackdrop = h('div', {
+        class: 'wd-note-nav-backdrop',
+        'aria-hidden': 'true',
+        onClick: () => closeNoteNavDrawer(),
+      })
       return [
         navEl,
+        navBackdrop,
         h('div', { class: 'wd-left-col wd-note-list-col' },
           h('div', { class: 'wd-note-list-head' },
             navToggle,

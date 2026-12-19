@@ -7,7 +7,10 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { sharedSources } from './shared-source.mjs'
 import { buildEditorCode } from './editor-bundle.mjs'
+import { buildKatexCss } from './build-katex-css.mjs'
 import { transform } from 'esbuild'
+
+const katexAsset = buildKatexCss()
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const dir = path.join(root, 'src', 'client')

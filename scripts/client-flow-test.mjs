@@ -549,8 +549,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
 /* ── 4) ① 笔记三栏：左分类目录 / 中清单 / 右阅读编辑 ── */
 {
   const bodyEl = host.querySelector('.wd-lib-body')
-  check('笔记清单是左中右三栏外壳（notes3）', !!bodyEl && bodyEl.classList.contains('notes3') && bodyEl.children.length === 3, bodyEl && bodyEl.children.map(c => c.className))
-  check('三栏依次是分类目录 / 笔记清单 / 右侧阅读空状态', !!bodyEl && !!bodyEl.querySelector('.wd-note-nav') && !!bodyEl.querySelector('.wd-note-list-col') && !!bodyEl.querySelector('.wd-lib-detail-empty'), bodyEl && bodyEl.children.map(c => c.className))
+  check('笔记清单是左中右三栏外壳（notes3）', !!bodyEl && bodyEl.classList.contains('notes3') && Array.from(bodyEl.children).filter(c => !c.classList.contains('wd-note-nav-backdrop')).length === 3, bodyEl && bodyEl.children.map(c => c.className))
+  check('三栏依次是分类目录 / 笔记清单 / 右侧阅读空状态', !!bodyEl && !!bodyEl.querySelector('.wd-note-nav') && !!bodyEl.querySelector('.wd-note-list-col') && !!bodyEl.querySelector('.wd-lib-detail-empty') && !!bodyEl.querySelector('.wd-note-nav-backdrop') && !!bodyEl.querySelector('.wd-note-nav-close'), bodyEl && bodyEl.children.map(c => c.className))
   check('顶部不再有旧的三态分段', !host.querySelector('.wd-triad'))
   check('右栏空状态提示从中间选一条笔记', textOf(bodyEl.querySelector('.wd-lib-detail-empty')).includes('从中间选一条笔记'), bodyEl.querySelector('.wd-lib-detail-empty') && textOf(bodyEl.querySelector('.wd-lib-detail-empty')))
   const nav = bodyEl.querySelector('.wd-note-nav')
@@ -607,6 +607,25 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   fire(toggle, 'click', { target: toggle })
   await sleep(5)
   check('再点一次展开分类目录', S.ui.noteNavOpen === true && !host.querySelector('.wd-lib-body').classList.contains('nav-collapsed'))
+
+  // 窄窗抽屉：打开后必须能通过关闭按钮或遮罩收起（旧版浮层遮住开关，看似卡住）
+  const wdRoot = host
+  wdRoot.classList.add('wd-root')
+  wdRoot.setAttribute('data-narrow', '1')
+  fire(toggle, 'click', { target: toggle })
+  await sleep(5)
+  check('窄窗点开关打开分类抽屉', host.querySelector('.wd-lib-body').classList.contains('nav-drawer-open') && toggle.getAttribute('aria-expanded') === 'true')
+  const navClose = host.querySelector('.wd-note-nav-close')
+  fire(navClose, 'click', { target: navClose })
+  await sleep(5)
+  check('窄窗点抽屉关闭按钮可收起', !host.querySelector('.wd-lib-body').classList.contains('nav-drawer-open') && toggle.getAttribute('aria-expanded') === 'false')
+  fire(toggle, 'click', { target: toggle })
+  await sleep(5)
+  const backdrop = host.querySelector('.wd-note-nav-backdrop')
+  fire(backdrop, 'click', { target: backdrop })
+  await sleep(5)
+  check('窄窗点遮罩可收起分类抽屉', !host.querySelector('.wd-lib-body').classList.contains('nav-drawer-open'))
+  wdRoot.removeAttribute('data-narrow')
 
   // 批量打标签
   S.transient.noteSel.add('n2'); S.transient.noteSel.add('n3')

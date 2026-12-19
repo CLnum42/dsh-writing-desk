@@ -50,6 +50,8 @@
 .wd-lib-body.notes3.nav-collapsed > .wd-note-nav { display: none; }
 .wd-note-nav-head { flex: none; display: flex; align-items: center; padding: 2px 8px 6px; }
 .wd-note-nav-heading { font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--wd-text3); }
+.wd-note-nav-close { display: none; margin-left: auto; }
+.wd-note-nav-backdrop { display: none; }
 .wd-note-nav-sec { flex: none; margin-bottom: 8px; }
 .wd-note-nav-sec + .wd-note-nav-sec { padding-top: 6px; border-top: 1px solid var(--wd-border-soft); }
 .wd-note-nav-title { padding: 4px 8px; font-size: 11px; font-weight: 600; color: var(--wd-text3); }
@@ -124,6 +126,10 @@
 .wd-root[data-narrow="2"] .wd-lib-body.notes3 > .wd-note-nav { display: none; position: absolute; left: 8px; top: 8px; bottom: 10px; z-index: 20; width: 220px; max-width: calc(100% - 16px); box-shadow: 0 12px 32px rgba(0, 0, 0, .2); }
 .wd-root[data-narrow="1"] .wd-lib-body.notes3.nav-drawer-open > .wd-note-nav,
 .wd-root[data-narrow="2"] .wd-lib-body.notes3.nav-drawer-open > .wd-note-nav { display: flex; }
+.wd-root[data-narrow="1"] .wd-lib-body.notes3.nav-drawer-open > .wd-note-nav-backdrop,
+.wd-root[data-narrow="2"] .wd-lib-body.notes3.nav-drawer-open > .wd-note-nav-backdrop { display: block; position: absolute; inset: 0; z-index: 19; border-radius: 12px; background: rgba(15, 23, 42, .18); }
+.wd-root[data-narrow="1"] .wd-note-nav-close,
+.wd-root[data-narrow="2"] .wd-note-nav-close { display: inline-flex; }
 .wd-root[data-narrow="1"] .wd-lib-body.notes3 > .wd-left-col { flex: 1 1 280px; min-width: 240px; max-width: none; }
 .wd-root[data-narrow="1"] .wd-lib-body.notes3 .wd-lib-detail-empty { display: none; }
 .wd-root[data-narrow="1"] .wd-lib-body.notes3:not(.has-detail) > .wd-left-col { flex: 1 1 auto; }

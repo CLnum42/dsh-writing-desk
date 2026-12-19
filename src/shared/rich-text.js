@@ -1110,21 +1110,25 @@ function richBlocksFromHtml(html) {
     const tag = m[1].toLowerCase()
     if (tag === 'hr') { blocks.push({ type: 'horizontal_rule' }); pos = blockRe.lastIndex; continue }
     const startEnd = blockRe.lastIndex
-    // 找到配对的结束标签（简单深度计数，兼容同类嵌套）
-    const endRe = new RegExp(`<\\/${tag}\\s*>`, 'gi')
+    // 找到配对的结束标签：必须从当前开始标签之后开始扫描，并兼容同类嵌套。
+    // 注意不能从 src 开头找 </tag>，否则连续空段落（如 </p><p> </p>）会匹配到前一个闭合标签，
+    // 导致 blockRe.lastIndex 倒退并陷入死循环，整页卡死。
+    const tagRe = new RegExp(`<${tag}\\b[^>]*>|<\\/${tag}\\s*>`, 'gi')
+    tagRe.lastIndex = startEnd
     let depth = 1
     let close = null
     let em
-    while ((em = endRe.exec(src))) {
-      const nextOpen = new RegExp(`<${tag}\\b[^>]*>`, 'gi')
-      nextOpen.lastIndex = startEnd
-      // 粗略：div/section 嵌套通过计数
-      const innerSlice = src.slice(startEnd, em.index)
-      const opens = (innerSlice.match(new RegExp(`<${tag}\\b[^>]*>`, 'gi')) || []).length
-      const closes = (innerSlice.match(new RegExp(`<\\/${tag}\\s*>`, 'gi')) || []).length
-      if (opens <= closes) { close = em.index; blockRe.lastIndex = endRe.lastIndex; break }
+    while ((em = tagRe.exec(src))) {
+      if (/^<\//.test(em[0])) {
+        depth -= 1
+        if (depth === 0) { close = em.index; blockRe.lastIndex = tagRe.lastIndex; break }
+      } else if (!/\/\s*>$/.test(em[0])) {
+        depth += 1
+      }
     }
     if (close === null) { close = src.length; blockRe.lastIndex = src.length }
+    // 兜底：任何情况下游标都必须向前推进，避免异常 HTML 拖死主线程。
+    if (blockRe.lastIndex <= m.index) blockRe.lastIndex = m.index + m[0].length
     const inner = src.slice(startEnd, close)
     if (tag === 'h1' || tag === 'h2' || tag === 'h3' || tag === 'h4' || tag === 'h5' || tag === 'h6') {
       const level = Math.min(4, Math.max(1, Number(tag.slice(1)) || 1))
