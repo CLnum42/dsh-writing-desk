@@ -25,6 +25,7 @@ import { mergeSamePageNotes } from '../note-merge.js'
 import { rankChapterNotes } from '../note-rank.js'
 import { RICH_DOC_VERSION, normalizeRichDoc, richDocToMarkdown, richDocFingerprint } from '../shared/rich-text.js'
 import { streamText } from '../llm.js'
+import { buildNoteLinkPrompt, parseNoteLinkSuggestions } from '../prompts.js'
 
 const PREVIEW_LEN = 120
 
@@ -111,6 +112,41 @@ export function createNoteHandlers(shared) {
         store.saveNotes(id, notes)
         return { note: summarizeNote(fresh), aiSummary: fresh.aiSummary }
       })
+    },
+
+    /** 笔记 → 候选章节挂接建议（只读，不写任何关联）：客户端确认后走大纲保存，应用前留快照。 */
+    async suggestNoteLinks(id, nid, body) {
+      const project = mustProject(id)
+      const notes = store.getNotes(id)
+      const note = notes.find(n => n.id === nid)
+      if (!note) throw new HttpError(404, '笔记不存在')
+      const plain = notePreviewText(note.content, 8000).trim()
+      if (!plain) throw new HttpError(400, '这条笔记还没有内容，无法判断适合挂到哪一章')
+      const chapters = store.getOutline(id)
+      const flat = flattenOutline(chapters)
+      if (!flat.length) throw new HttpError(400, '项目还没有章节大纲：先到「大纲」里建立章节')
+      const currentChapterIds = flat.filter(x => (x.node.noteIds || []).includes(nid)).map(x => x.node.id)
+      const built = buildNoteLinkPrompt({ project, chapters, note, currentChapterIds })
+      const raw = await streamText(ctx, {
+        provider: body && body.provider,
+        model: body && body.model,
+        system: built.system,
+        prompt: built.prompt,
+      })
+      const suggestions = parseNoteLinkSuggestions(raw, { chapters, alreadyLinkedIds: currentChapterIds })
+      return {
+        noteId: nid,
+        noteTitle: note.title || '未命名笔记',
+        currentChapterIds,
+        suggestions,
+        checkedAt: new Date().toISOString(),
+        model: String((body && body.model) || ''),
+        context: {
+          chapters: flat.length,
+          noteChars: plain.length,
+          promptChars: built.prompt.length,
+        },
+      }
     },
 
     async createNote(id, body) {

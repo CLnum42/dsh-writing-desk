@@ -1,10 +1,10 @@
-import { normalizeOutline, mergeOutlinePayload, normalizeComments, findChapter, countWords, totalWords, totalTarget, parseMarkdownHeadings, draftFingerprint, commentFingerprint, scopeFileIds, scopeNoteIds, effectiveRequirement } from '../outline.js'
+import { normalizeOutline, mergeOutlinePayload, normalizeComments, findChapter, flattenOutline, numberingOf, countWords, totalWords, totalTarget, parseMarkdownHeadings, draftFingerprint, commentFingerprint, scopeFileIds, scopeNoteIds, effectiveRequirement } from '../outline.js'
 import { HttpError } from '../http.js'
 import { openSse } from '../sse.js'
 import { str } from '../util.js'
 import { streamText } from '../llm.js'
-import { buildChapterPrompt, buildRevisePrompt, buildAuditPrompt, parseAuditSuggestion, buildInsightPrompt, parseInsightSuggestion } from '../prompts.js'
-import { collectIssues } from '../citations.js'
+import { buildChapterPrompt, buildRevisePrompt, buildAuditPrompt, parseAuditSuggestion, buildInsightPrompt, parseInsightSuggestion, buildPlanPrompt, parsePlanText, buildOutlineAuditPrompt, parseOutlineAuditSuggestion, OUTLINE_AUDIT_KIND_LABELS, buildManuscriptLocalPrompt, buildManuscriptCrossPrompt, parseManuscriptIssues, MANUSCRIPT_CATEGORY_LABELS } from '../prompts.js'
+import { collectIssues, MARKER_RE } from '../citations.js'
 import { normalizeRichDoc, richDocToMarkdown, richDocFingerprint, markdownToRichDoc } from '../shared/rich-text.js'
 
 export function createOutlineHandlers(shared) {
@@ -268,6 +268,286 @@ export function createOutlineHandlers(shared) {
           draftChars: draft.length,
           notesCount: scopedNotes.length,
           promptChars: built.prompt.length,
+        },
+      }
+    },
+
+    /* ── ② AI 规划：根据本节及下级材料生成规划稿（只读返回，不落盘） ── */
+    async chapterPlan(id, cid, body) {
+      const project = mustProject(id)
+      const chapters = store.getOutline(id)
+      const found = findChapter(chapters, cid)
+      if (!found) throw new HttpError(404, '章节不存在')
+      const refs = store.getEffectiveRefs(id)
+      const notes = store.getNotes(id)
+      const wantedFileIds = new Set(scopeFileIds(chapters, cid, 'down'))
+      const files = store.getFiles(id).map(f => {
+        if (!wantedFileIds.has(f.id) || !f.hasText) return f
+        try { return { ...f, text: store.getFileText(id, f.id) } } catch { return f }
+      })
+      const assigned = Array.isArray(found.node.refKeys) ? found.node.refKeys : []
+      let allowedRefs = refs
+      if (assigned.length) {
+        const set = new Set(assigned)
+        allowedRefs = refs.filter(r => set.has(r.key))
+      }
+      const built = buildPlanPrompt({
+        project,
+        chapters,
+        chapterId: cid,
+        notes,
+        files,
+        allowedRefs,
+        instruction: str(body && body.instruction),
+      })
+      const raw = await streamText(ctx, {
+        provider: body && body.provider,
+        model: body && body.model,
+        system: built.system,
+        prompt: built.prompt,
+      })
+      const text = parsePlanText(raw)
+      return {
+        chapterId: cid,
+        chapterTitle: found.node.title || '',
+        text,
+        wordCount: countWords(text),
+        generatedAt: new Date().toISOString(),
+        model: String((body && body.model) || ''),
+        context: {
+          ...built.stats,
+          refsRestricted: assigned.length > 0,
+          refsPoolTotal: refs.filter(r => r && r.status !== 'missing').length,
+          promptChars: built.prompt.length,
+        },
+      }
+    },
+
+    /* ── ② 检查大纲与材料（只读）：确定性空材料检查 + 模型语义检查 ── */
+    async outlineAudit(id, body) {
+      const project = mustProject(id)
+      const chapters = store.getOutline(id)
+      const flat = flattenOutline(chapters)
+      if (!flat.length) throw new HttpError(400, '还没有大纲可以检查')
+      const notes = store.getNotes(id)
+      const files = store.getFiles(id)
+      const knownNoteIds = new Set(notes.map(n => n.id))
+      const knownFileIds = new Set(files.map(f => f.id))
+      const deterministic = []
+      for (const { node } of flat) {
+        const nids = scopeNoteIds(chapters, node.id, 'down').filter(nid => knownNoteIds.has(nid))
+        const fids = scopeFileIds(chapters, node.id, 'down').filter(fid => knownFileIds.has(fid))
+        if (!nids.length && !fids.length) {
+          deterministic.push({
+            kind: 'empty-material',
+            label: OUTLINE_AUDIT_KIND_LABELS['empty-material'],
+            chapterId: node.id,
+            chapterTitle: node.title || '',
+            problem: '这一节连同下级还没有挂接任何笔记或资料',
+            suggestion: '把相关笔记拖到这一节，或用笔记详情里的「✦ 建议挂到…」补充材料',
+          })
+        }
+      }
+      const built = buildOutlineAuditPrompt({ project, chapters, notes })
+      const raw = await streamText(ctx, {
+        provider: body && body.provider,
+        model: body && body.model,
+        system: built.system,
+        prompt: built.prompt,
+      })
+      const semantic = parseOutlineAuditSuggestion(raw, { chapters, notes })
+      const seen = new Set()
+      const issues = [...deterministic, ...semantic].filter(i => {
+        const k = `${i.kind}|${i.chapterId}|${i.noteId || ''}|${i.relatedChapterId || ''}|${i.problem || ''}`
+        if (seen.has(k)) return false
+        seen.add(k)
+        return true
+      })
+      return {
+        projectId: id,
+        checkedAt: new Date().toISOString(),
+        model: String((body && body.model) || ''),
+        issues,
+        context: {
+          chapters: flat.length,
+          notes: notes.length,
+          promptChars: built.prompt.length,
+        },
+      }
+    },
+
+    /* ── ④ 全文 AI 统稿（只读）：分章局部扫描 + 跨章一致性 + 确定性结构与引用检查 ── */
+    async auditManuscript(id, body) {
+      const project = mustProject(id)
+      const chapters = store.getOutline(id)
+      const flat = flattenOutline(chapters)
+      if (!flat.length) throw new HttpError(400, '还没有章节可以统稿')
+      const refs = store.getEffectiveRefs(id)
+      const poolRefs = refs.filter(r => r && r.status !== 'missing')
+      const draftNodes = flat.filter(x => String(x.node.draft || '').trim())
+      if (!draftNodes.length) throw new HttpError(400, '还没有正文可以统稿：请先在至少一章写一些内容')
+      const nums = numberingOf(chapters)
+      const deterministic = []
+      const usedKeys = new Set()
+
+      // 1) 结构完整性：空章 + 目标字数严重失衡
+      for (const { node } of flat) {
+        const draft = String(node.draft || '')
+        const words = countWords(draft)
+        const hasChildren = Array.isArray(node.children) && node.children.length > 0
+        if (!hasChildren && !draft.trim()) {
+          deterministic.push({
+            category: 'structure', categoryLabel: MANUSCRIPT_CATEGORY_LABELS.structure,
+            chapterId: node.id, chapterTitle: node.title || '', quote: '', relatedQuote: '', start: null, end: null,
+            problem: '这一章还没有正文', suggestion: '完成这一章初稿，或在导出前确认它不需要单独成节', source: 'structure-check',
+          })
+        }
+        const target = Number(node.targetWords) || 0
+        if (words > 0 && target > 0 && (words < target * 0.3 || words > target * 2)) {
+          deterministic.push({
+            category: 'structure', categoryLabel: MANUSCRIPT_CATEGORY_LABELS.structure,
+            chapterId: node.id, chapterTitle: node.title || '', quote: '', relatedQuote: '', start: null, end: null,
+            problem: `当前正文 ${words} 字，与目标 ${target} 字偏差较大`, suggestion: `检查这一章是否需要补充或压缩，使篇幅接近目标字数`, source: 'structure-check',
+          })
+        }
+        let m
+        const re = new RegExp(MARKER_RE.source, 'g')
+        while ((m = re.exec(draft))) {
+          const rawKeys = String(m[1] || '').split(/[,，;；\s]+/).map(x => x.trim()).filter(Boolean)
+          for (const key of rawKeys) usedKeys.add(key)
+        }
+      }
+
+      // 2) 引用与文献：未知 / 不在本章范围的引用键 + 未被正文引用的项目文献
+      for (const ci of collectIssues(chapters, refs)) {
+        const node = flat.find(x => x.node.id === ci.chapterId)?.node
+        const draft = String((node && node.draft) || '')
+        if (!node) continue
+        let quote = ''
+        let startIdx = null
+        let endIdx = null
+        const re = new RegExp(MARKER_RE.source, 'g')
+        let m
+        while ((m = re.exec(draft))) {
+          const keys = String(m[1] || '').split(/[,，;；\s]+/).map(x => x.trim()).filter(Boolean)
+          if (keys.includes(ci.key)) { quote = m[0]; startIdx = m.index; endIdx = m.index + m[0].length; break }
+        }
+        deterministic.push({
+          category: 'citation', categoryLabel: MANUSCRIPT_CATEGORY_LABELS.citation,
+          chapterId: ci.chapterId, chapterTitle: ci.chapterTitle || node.title || '',
+          quote, relatedQuote: '', start: startIdx, end: endIdx, refKey: ci.key,
+          problem: ci.reason === 'missing'
+            ? `引用了项目文献池中不存在的文献键「${ci.key}」`
+            : `引用了不在本章指定文献范围内的「${ci.key}」`,
+          suggestion: ci.reason === 'missing'
+            ? '核对文献键是否写错，或把该文献同步进项目文献池'
+            : '若确实需要引用，请把该文献加入本章「指定文献」；否则改用本章范围内的文献',
+          source: 'citation-check',
+        })
+      }
+      let uncited = 0
+      for (const r of poolRefs) {
+        if (usedKeys.has(r.key)) continue
+        if (uncited >= 30) break
+        uncited++
+        deterministic.push({
+          category: 'citation', categoryLabel: MANUSCRIPT_CATEGORY_LABELS.citation,
+          chapterId: null, chapterTitle: '', quote: '', relatedQuote: '', start: null, end: null, refKey: r.key,
+          problem: `文献「${r.title || r.key}」（${r.key}）列在项目文献池中，但全文正文尚未引用`,
+          suggestion: '在相关章节补上引用；若不再使用，可从项目文献中移出',
+          source: 'citation-check',
+        })
+      }
+
+      // 3) 分章局部扫描（受章节数与总正文预算限制）
+      const MAX_SCAN = 10
+      const LOCAL_BUDGET = 60000
+      const scanned = []
+      const skippedIds = []
+      let scanChars = 0
+      for (const x of flat) {
+        const draft = String(x.node.draft || '').trim()
+        if (!draft) continue
+        const len = Math.min(draft.length, 16000)
+        if (scanned.length >= MAX_SCAN || scanChars + len > LOCAL_BUDGET) { skippedIds.push(x.node.id); continue }
+        scanned.push(x)
+        scanChars += len
+      }
+      const warnings = []
+      const localIssues = []
+      let localPromptChars = 0
+      for (const x of scanned) {
+        const eff = effectiveRequirement(chapters, x.node.id)
+        const num = nums.get(x.node.id)
+        const built = buildManuscriptLocalPrompt({
+          project,
+          chapter: x.node,
+          number: num ? num.number : '',
+          requirement: eff.requirement || '',
+          targetWords: x.node.targetWords,
+          draft: x.node.draft,
+        })
+        localPromptChars += built.prompt.length
+        try {
+          const raw = await streamText(ctx, {
+            provider: body && body.provider,
+            model: body && body.model,
+            system: built.system,
+            prompt: built.prompt,
+          })
+          localIssues.push(...parseManuscriptIssues(raw, { chapters, mode: 'local', fixedChapterId: x.node.id, max: 6 }))
+        } catch (e) {
+          warnings.push(`第「${x.node.title || '未命名章节'}」局部扫描失败：${e?.message || String(e)}`)
+        }
+      }
+
+      // 4) 跨章一致性检查
+      const crossBuilt = buildManuscriptCrossPrompt({ project, chapters, localIssues })
+      let crossIssues = []
+      try {
+        const raw = await streamText(ctx, {
+          provider: body && body.provider,
+          model: body && body.model,
+          system: crossBuilt.system,
+          prompt: crossBuilt.prompt,
+        })
+        crossIssues = parseManuscriptIssues(raw, { chapters, mode: 'cross', max: 10 })
+      } catch (e) {
+        warnings.push(`跨章一致性检查失败：${e?.message || String(e)}`)
+      }
+
+      const seen = new Set()
+      const issues = [...deterministic, ...localIssues, ...crossIssues].filter(i => {
+        const k = `${i.category}|${i.chapterId || ''}|${i.relatedChapterId || ''}|${i.quote || ''}|${i.problem || ''}`
+        if (seen.has(k)) return false
+        seen.add(k)
+        return true
+      })
+      const countsByCategory = {}
+      for (const k of Object.keys(MANUSCRIPT_CATEGORY_LABELS)) countsByCategory[k] = 0
+      for (const i of issues) countsByCategory[i.category] = (countsByCategory[i.category] || 0) + 1
+      const scannedIds = new Set(scanned.map(x => x.node.id))
+      const totalWords = flat.reduce((s, x) => s + countWords(x.node.draft), 0)
+      return {
+        projectId: id,
+        checkedAt: new Date().toISOString(),
+        model: String((body && body.model) || ''),
+        issues,
+        countsByCategory,
+        warnings,
+        coverage: {
+          totalChapters: flat.length,
+          scannedChapters: scanned.length,
+          skippedChapters: skippedIds.length,
+          scannedChapterIds: [...scannedIds],
+          skippedChapterIds: skippedIds,
+          totalWords,
+          scannedWords: scanned.reduce((s, x) => s + countWords(x.node.draft), 0),
+        },
+        context: {
+          promptChars: crossBuilt.prompt.length + localPromptChars,
+          localPromptChars,
+          crossPromptChars: crossBuilt.prompt.length,
         },
       }
     },

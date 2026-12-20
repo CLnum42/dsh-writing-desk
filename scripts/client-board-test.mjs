@@ -274,9 +274,7 @@ const factorySrc = `
     S, h, ic, appendChildren,
     buildLibraryInner, buildNoteOrganize, boardDrop, boardMove, boardFullOrder, boardColumns, boardColumnAll, orgChapterId, noteGist,
     openBoardMoveMenu, closeAllModals, refreshRegion, openLibDetail,
-    batchMergeSamePage, mergeGroupsForSelection, batchRank: boardRankColumn, undoRank: boardUndoRank,
-    generateInsights: boardGenerateInsights, openInsightPreviewModal, undoInsights: boardUndoInsights,
-    get insightUndoState() { return insightUndo },
+    batchMergeSamePage, mergeGroupsForSelection,
     closeMenus, switchLibTab, openImportPanel, setSeg,
     buildMaterialsBody, inheritedMaterials, renderMaterialsPane, openPlanNoteInDock, unpinNoteDock, buildDockParts,
     boardPlanEnsureDoc, boardPlanMigrateDoc, boardPlanCommitDoc, boardPlanSyncAssociation, boardPlanApplyPickerResult, boardPlanDocForNode,
@@ -1117,8 +1115,8 @@ function selectChapter(key) {
   /* ── P7 笔记右栏：文档式编辑面板（头部来源 / 溢出菜单 / 自动增高标题 / 标签紧贴 / 页脚只留三动作） ── */
   const p7Detail = libRegion().querySelector('.wd-lib-detail.wd-note-detail')
   const p7FootBtns = foot ? foot.querySelectorAll('.wd-btn') : []
-  check('P7 右栏根节点带 wd-note-detail；页脚只留「收件箱状态 / 挂章节 / 插入笔记全文」三个可见动作（删除、打开来源、AI 摘要不再挤在页脚）',
-    !!p7Detail && p7FootBtns.filter(b => b.style.display !== 'none').length === 3 && footText.includes('插入笔记全文') && !/删除|打开/.test(footText),
+  check('P7 右栏根节点带 wd-note-detail；页脚只留「收件箱状态 / 挂章节 / 建议挂到… / 插入笔记全文」四个可见动作（删除、打开来源、AI 摘要不再挤在页脚）',
+    !!p7Detail && p7FootBtns.filter(b => b.style.display !== 'none').length === 4 && footText.includes('建议挂到…') && footText.includes('插入笔记全文') && !/删除|打开/.test(footText),
     { btns: p7FootBtns.map(b => [textOf(b), b.style.display]) })
   const p7Head = p7Detail && p7Detail.querySelector('.wd-note-head')
   const p7Prov = p7Head && p7Head.querySelector('.wd-note-prov')

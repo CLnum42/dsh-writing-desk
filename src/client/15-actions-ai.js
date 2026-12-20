@@ -542,6 +542,8 @@
         if (sourceChapterId && findChapter(S.data.outline, sourceChapterId)) S.ui.selectedChapterId = sourceChapterId
         else if (!S.ui.selectedChapterId || !findChapter(S.data.outline, S.ui.selectedChapterId)) S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
         refreshChapterView()
+        if (typeof boardRefresh === 'function' && S.ui.mode === 'library' && S.ui.noteView === 'board') { try { boardRefresh() } catch { /* ignore */ } }
+        if (typeof boardPlanPaintChrome === 'function') { try { boardPlanPaintChrome() } catch { /* ignore */ } }
         if (typeof refreshRichCitationsInDom === 'function') refreshRichCitationsInDom()
         toast('已撤销本次 AI 修改，恢复到应用前状态')
       } catch (e) {

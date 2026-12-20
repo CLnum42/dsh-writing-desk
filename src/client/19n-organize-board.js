@@ -18,16 +18,12 @@
      */
 
     const BOARD_NONE = 'none'          // 「未归类」投放目标的键（与服务端 note-order.js 的 UNCLASSIFIED_KEY 一致）
-    const BOARD_GIST_MAX = 60          // 核心观点 / 卡片摘录的截断长度
+    const BOARD_GIST_MAX = 60          // 卡片摘录的截断长度
 
     let boardDrag = null               // 正在拖动的笔记：{ noteId, fromKey }（fromKey = 中栏章节 id；从右栏拖出时为 null）
     let boardMarkEl = null             // 当前显示落点指示的元素
     let boardMarkCls = ''
     let boardColEls = new Map()        // 中栏列头复选框：章节 id -> { cb, ids }
-    let boardRankBusy = null           // 正在让 AI 排序的章节 id（排序中禁用按钮）
-    let boardRankUndo = null           // 最近一次 AI 排序前的状态：{ colKey, order, rank }（供「撤销 AI 排序」）
-    let insightBusy = null             // 正在生成核心观点的章节 id（生成中禁用按钮）
-    let insightUndo = null             // 最近一次写入核心观点前的 storyboard 快照：{ chapterId, before, addedIds }（供「撤销核心观点」）
     let boardBarHost = null            // 中栏批量操作条的宿主（局部重绘用）
     let boardPoolEls = null            // 右栏清单的局部重绘入口：{ list, count, colorHost, key, canDrop }
 
@@ -108,7 +104,7 @@
       if (libListRefresh) libListRefresh()
     }
 
-    /** 资料板上的改动（挂接 / 调序 / AI 排序）之后重绘：整理页重绘中右栏，写作页只重绘右栏资料板。 */
+    /** 资料板上的改动（挂接 / 调序）之后重绘：整理页重绘中右栏，写作页只重绘右栏资料板。 */
     function boardRefresh() {
       if (S.ui.mode === 'library') { if (libListRefresh) libListRefresh(); return }
       refreshRegion('materials')
@@ -356,215 +352,6 @@
       panePrefs.left = true
       setMode('write')
       toast('在大纲栏点「章节 ▾」可以添加章节或导入大纲')
-    }
-
-    /* —— AI 相关性排序（只排序并解释，不改章节关联、不改内容） —— */
-
-    function boardRankOf(key) {
-      const tr = S.data.project && S.data.project.noteRank
-      const v = tr && typeof tr === 'object' ? tr[key] : null
-      return v && typeof v === 'object' ? v : null
-    }
-
-    async function boardRankColumn(colKey) {
-      if (!S.data.project || boardRankBusy) return
-      if (!requireModel()) return
-      const pid = S.data.project.id
-      const prevIds = boardColumnAll(colKey).map(n => n.id)
-      const prevRank = boardRankOf(colKey)
-      boardRankBusy = colKey
-      boardRefresh()
-      try {
-        const r = await api(`/projects/${pid}/notes/rank`, {
-          method: 'POST',
-          body: { chapterId: colKey, provider: S.ui.model.provider, model: S.ui.model.model },
-        })
-        if (r && r.project) S.data.project = r.project
-        boardRankUndo = { colKey, order: prevIds, rank: prevRank }
-        const n = r && Array.isArray(r.order) ? r.order.length : 0
-        toast(`已按相关性重排「${boardColTitle(colKey)}」的 ${n} 条笔记（只调整了顺序，可继续拖动，或点「撤销 AI 排序」恢复）`)
-      } catch (e) {
-        toast('AI 排序失败：' + boardErr(e), 'err')
-      } finally {
-        boardRankBusy = null
-        boardRefresh()
-      }
-    }
-
-    async function boardUndoRank() {
-      if (!boardRankUndo || !S.data.project || boardRankBusy) return
-      const { colKey, order, rank } = boardRankUndo
-      const pid = S.data.project.id
-      boardRankBusy = colKey
-      try {
-        // 只恢复这一章：排序期间新挂进这一章的笔记接在旧顺序后面；其它章节不动
-        const curIds = boardColumnAll(colKey).map(n => n.id)
-        const restored = [...order.filter(id => curIds.includes(id)), ...curIds.filter(id => !order.includes(id))]
-        const nextOrder = { ...boardFullOrder(), [colKey]: restored }
-        const nextRank = { ...((S.data.project && S.data.project.noteRank) || {}) }
-        if (rank) nextRank[colKey] = rank; else delete nextRank[colKey]
-        const r = await api(`/projects/${pid}`, { method: 'PATCH', body: { noteOrder: nextOrder, noteRank: nextRank } })
-        if (r && r.project) S.data.project = r.project
-        boardRankUndo = null
-        toast(`已撤销「${boardColTitle(colKey)}」的 AI 排序，恢复原来的顺序`)
-      } catch (e) {
-        toast('撤销失败：' + boardErr(e), 'err')
-      } finally {
-        boardRankBusy = null
-        boardRefresh()
-      }
-    }
-
-    /* —— 「生成核心观点」（设计稿 §5）：只看笔记，写入本节 storyboard（核心观点） —— */
-
-    function insightNormClaim(text) {
-      return String(text || '').replace(/\s+/g, ' ').trim()
-    }
-
-    /**
-     * 让 AI 把本节点汇总范围（自身 + 后代）的笔记聚成几条核心观点。
-     * 接口是只读的（不落盘）：结果先进预览弹窗，用户勾选 / 改写后才写进 chapter.storyboard。
-     */
-    async function boardGenerateInsights(colKey) {
-      if (!S.data.project || insightBusy) return
-      const hit = findChapter(S.data.outline || [], colKey)
-      if (!hit) return
-      if (!requireModel()) return
-      insightBusy = colKey
-      boardRefresh()
-      try {
-        const r = await api(`/projects/${S.data.project.id}/chapters/${colKey}/insights`, {
-          method: 'POST',
-          body: { provider: S.ui.model.provider, model: S.ui.model.model },
-          timeout: 180000,
-        })
-        const list = (r && Array.isArray(r.insights) ? r.insights : [])
-          .filter(x => x && insightNormClaim(x.claim) && Array.isArray(x.noteIds) && x.noteIds.length)
-          .map(x => ({ claim: insightNormClaim(x.claim), noteIds: x.noteIds.slice(0, 6).map(String), reason: String(x.reason || '').trim() }))
-        if (!list.length) {
-          toast('没有生成新的核心观点：这批笔记可能都已经在核心观点里了，或者模型没给出有效结果', 'warn')
-          return
-        }
-        openInsightPreviewModal(colKey, { notesTotal: Number(r && r.notesTotal) || 0, items: list })
-      } catch (e) {
-        toast('生成核心观点失败：' + boardErr(e), 'err')
-      } finally {
-        insightBusy = null
-        boardRefresh()
-      }
-    }
-
-    /** 预览弹窗：逐条列出「主张 + 挂的笔记 + 一句理由」，可逐条勾选、可就地改主张；确认才写进计划条目。 */
-    function openInsightPreviewModal(colKey, payload) {
-      if (!S.data.project) return
-      const hit = findChapter(S.data.outline || [], colKey)
-      if (!hit) return
-      const lvl = levelName(hit.depth)
-      const title = hit.node.title || `未命名${lvl}`
-      const byId = new Map((S.data.notes || []).map(n => [n.id, n]))
-      const items = payload.items.map(x => ({ claim: x.claim, noteIds: x.noteIds, reason: x.reason, on: true }))
-      S.transient.insightPreview = { chapterId: colKey, items }
-      const status = h('div', { class: 'wd-form-hint' })
-      let okBtn = null
-      const sync = () => {
-        if (!okBtn) return
-        const n = items.filter(x => x.on).length
-        okBtn.textContent = `写入本节核心观点（${n}）`
-        okBtn.disabled = !n
-      }
-      const rows = items.map((it, i) => {
-        const cb = h('input', { type: 'checkbox', checked: true, title: '写入这一条核心观点' })
-        const ta = h('textarea', { class: 'wd-input wd-insight-claim', rows: 2, value: it.claim, title: '可以直接改这条主张', 'aria-label': `核心观点 ${i + 1} 的主张` })
-        const row = h('div', { class: 'wd-insight-row' },
-          h('label', { class: 'wd-insight-pick' }, cb, h('span', { class: 'wd-insight-idx' }, String(i + 1))),
-          h('div', { class: 'wd-insight-main' },
-            ta,
-            h('div', { class: 'wd-insight-notes' },
-              h('span', { class: 'wd-faint' }, '挂的笔记：'),
-              it.noteIds.map(id => {
-                const n = byId.get(id)
-                const chipLead = n ? noteCardLead(n, 40) : ''
-                return h('span', { class: 'wd-insight-note', title: n ? `${chipLead}${noteSourceLabel(n) ? ' · ' + noteSourceLabel(n) : ''}` : '这条笔记已经不在项目里' },
-                  n ? colorSwatch(noteColorOf(n), 9) : null,
-                  h('span', { class: 't' }, n ? (chipLead || '未命名笔记') : '（已删除的笔记）'),
-                )
-              }),
-            ),
-            it.reason ? h('div', { class: 'wd-insight-reason' }, '理由：' + it.reason) : null,
-          ),
-        )
-        cb.addEventListener('change', () => { it.on = cb.checked; row.classList.toggle('is-off', !cb.checked); sync() })
-        ta.addEventListener('input', () => { it.claim = ta.value; sync() })
-        return row
-      })
-      const apply = () => {
-        const cur = findChapter(S.data.outline || [], colKey)
-        if (!cur) { status.textContent = `这一${lvl}已经被删除`; return }
-        const target = ensureStoryboard(cur.node)
-        const have = new Set(target.map(c => insightNormClaim(c && c.claim)).filter(Boolean))
-        const picked = items.filter(x => x.on)
-        const blank = picked.find(x => !insightNormClaim(x.claim))
-        if (blank) { status.textContent = '有勾选的条目主张是空的：补上它，或取消勾选'; return }
-        const fresh = picked.filter(x => !have.has(insightNormClaim(x.claim)))
-        if (!fresh.length) { status.textContent = '这些主张都已经在本节的核心观点里了'; return }
-        // 写入前记一份内存快照：写完可以整体撤销（设计稿 §5）
-        const before = JSON.parse(JSON.stringify(target))
-        const addedIds = []
-        for (const it of fresh) {
-          const claim = insightNormClaim(it.claim)
-          have.add(claim)
-          const evidence = it.noteIds.filter(id => byId.has(id)).map(id => ({ kind: 'note', id }))
-          const card = { id: newSbCardId(), role: 'claim', claim, note: it.reason || '', evidence }
-          target.push(card)
-          addedIds.push(card.id)
-        }
-        insightUndo = { chapterId: colKey, before, addedIds }
-        S.ui.selectedChapterId = cur.node.id
-        S.ui.collapsed[cur.node.id] = false
-        S.transient.insightPreview = null
-        scheduleSave()
-        closeModal()
-        refreshChapterView()
-        boardRefresh()
-        toast(`已给「${cur.node.title || `未命名${lvl}`}」写入 ${addedIds.length} 条核心观点`, '', {
-          duration: 9000,
-          action: { label: '撤销', onClick: () => boardUndoInsights() },
-        })
-      }
-      okBtn = h('button', { class: 'wd-btn wd-btn-primary', type: 'button', onClick: apply }, '')
-      sync()
-      showModal({
-        title: `生成核心观点：${title}`,
-        width: 660,
-        content: h('div', { class: 'wd-insight' },
-          h('div', { class: 'wd-form-hint' }, `AI 把本${lvl}（连同下级）挂着的 ${payload.notesTotal || items.reduce((sum, x) => sum + x.noteIds.length, 0)} 条笔记聚成 ${items.length} 条核心观点。勾选要写入的，可以直接改「主张」；确认后列在本${lvl}资料板上方的「本节核心观点」里，材料指向它挂的那几条笔记。不会新增笔记，也不改章节关联和大纲结构。`),
-          rows,
-          status,
-        ),
-        footer: [
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => { S.transient.insightPreview = null; closeModal() } }, '取消'),
-          okBtn,
-        ],
-        onClose: () => { S.transient.insightPreview = null },
-      })
-    }
-
-    /** 撤销上一次写入的核心观点：整批回滚；期间手动改过计划就只删掉这批卡片。 */
-    function boardUndoInsights() {
-      if (!insightUndo || !S.data.project) return
-      const { chapterId, before, addedIds } = insightUndo
-      const hit = findChapter(S.data.outline || [], chapterId)
-      insightUndo = null
-      if (!hit) return
-      const target = ensureStoryboard(hit.node)
-      const intact = addedIds.every(id => target.some(c => c && c.id === id))
-      hit.node.storyboard = intact ? before : target.filter(c => !addedIds.includes(c && c.id))
-      scheduleSave()
-      refreshChapterView()
-      boardRefresh()
-      toast(intact
-        ? `已撤销「${hit.node.title || '未命名章节'}」的 ${addedIds.length} 条核心观点`
-        : `已移除这 ${addedIds.length} 条核心观点（你之后手动改过计划，没有整体回滚）`)
     }
 
     /* —— 卡片（中栏） —— */

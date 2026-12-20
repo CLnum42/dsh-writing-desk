@@ -7,7 +7,7 @@ import { frozenRefsOf } from './zotero-sync.js'
 /** 自动快照（AI 生成 / 修订 / 全文生成 / 恢复前的备份）每个项目最多保留的个数；手动快照不裁剪。 */
 export const AUTO_SNAPSHOT_KEEP = 20
 
-const AUTO_REASONS = new Set(['before-generate', 'before-revise', 'before-restore', 'before-full-generate', 'before-import'])
+const AUTO_REASONS = new Set(['before-generate', 'before-revise', 'before-restore', 'before-full-generate', 'before-import', 'before-plan', 'before-links'])
 
 export const isAutoSnapshot = v => AUTO_REASONS.has(v && v.reason)
 
@@ -113,6 +113,10 @@ export function defaultVersionLabel(reason, date = new Date()) {
       return '恢复前自动备份'
     case 'before-full-generate':
       return '全文生成前（自动）'
+    case 'before-plan':
+      return '应用 AI 规划前（自动）'
+    case 'before-links':
+      return '应用 AI 挂接建议前（自动）'
     case 'before-import':
       return '导入外部修改前（自动）'
     case 'commit': {

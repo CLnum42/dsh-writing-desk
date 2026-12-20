@@ -334,6 +334,79 @@ function makeFetch() {
         context: { draftChars: 11, notesCount: 0, promptChars: 100 },
       })
     }
+    // P1：AI 规划生成（只读返回文本）
+    const planHit = p.match(/^\/projects\/p1\/chapters\/([\w-]+)\/plan$/)
+    if (method === 'POST' && planHit) {
+      server.planCalls = server.planCalls || []
+      server.planCalls.push({ chapterId: planHit[1], body: JSON.parse(JSON.stringify(body || {})) })
+      const text = server.planResult !== undefined ? server.planResult : '## 本节规划\n1. 提出核心问题\n2. 对照两版译文\n3. 归纳翻译策略'
+      return json({
+        chapterId: planHit[1], chapterTitle: '第二章', text, wordCount: 30,
+        generatedAt: '2026-12-20T15:00:00.000Z', model: (body && body.model) || 'mock-fast',
+        context: { scopeNodes: 1, notesTotal: 1, notesSent: 1, notesTitledOnly: 0, filesTotal: 0, filesSent: 0, filesOther: 0, filesSkipped: 0, requirementIncluded: false, inheritedRequirement: false, targetWords: 0, existingPlanChars: 8, refsRestricted: false, refsTotal: 2, refsPoolTotal: 2, promptChars: 300 },
+      })
+    }
+    // P1：检查大纲与材料（只读）
+    if (method === 'POST' && p === '/projects/p1/outline/audit') {
+      server.outlineAuditCalls = server.outlineAuditCalls || []
+      server.outlineAuditCalls.push(JSON.parse(JSON.stringify(body || {})))
+      const fixture = server.outlineAuditResult || {
+        projectId: 'p1', checkedAt: '2026-12-20T15:00:00.000Z', model: (body && body.model) || 'mock-fast',
+        issues: [
+          { kind: 'empty-material', label: '空材料', chapterId: 'c1a', chapterTitle: '研究背景', problem: '这一节连同下级还没有挂接任何笔记或资料', suggestion: '补充材料' },
+          { kind: 'wrong-link', label: '笔记可能挂错', chapterId: 'c1', chapterTitle: '第一章', noteId: 'n2', noteTitle: '未归类 A', problem: '这条笔记讨论的话题与相邻章节更接近', suggestion: '考虑改挂到第二章' },
+          { kind: 'duplicate-topic', label: '相邻主题重复', chapterId: 'c2', chapterTitle: '第二章', relatedChapterId: 'c3', relatedChapterTitle: '第三章', problem: '两章主题重叠', suggestion: '合并或区分边界' },
+          { kind: 'wrong-link', label: '笔记可能挂错', chapterId: 'c1', noteId: 'n_missing', problem: '已删除的笔记不应显示', suggestion: '忽略' },
+          { kind: 'off-requirement', label: '规划偏离要求', chapterId: 'ghost', problem: '已删除章节不应显示', suggestion: '忽略' },
+        ],
+        context: { chapters: 4, notes: 3, promptChars: 400 },
+      }
+      return json(JSON.parse(JSON.stringify(fixture)))
+    }
+    // P1：全文统稿（只读）
+    if (method === 'POST' && p === '/projects/p1/audit') {
+      server.manuscriptAuditCalls = server.manuscriptAuditCalls || []
+      server.manuscriptAuditCalls.push(JSON.parse(JSON.stringify(body || {})))
+      const fixture = server.manuscriptAuditResult || {
+        projectId: 'p1', checkedAt: '2026-12-20T15:00:00.000Z', model: (body && body.model) || 'mock-fast',
+        issues: [
+          { category: 'cohesion', categoryLabel: '章节衔接', chapterId: 'c2', chapterTitle: '第二章', quote: '需要证据。', problem: '论断与上文衔接突兀', suggestion: '补一句过渡并引证' },
+          { category: 'duplication', categoryLabel: '重复与矛盾', chapterId: 'c2', chapterTitle: '第二章', quote: '已经写了一段。', relatedChapterId: 'c3', relatedChapterTitle: '第三章', relatedQuote: '这一章也写好了。', problem: '两章重复表述同一结论', suggestion: '保留一处并互相引用' },
+          { category: 'terminology', categoryLabel: '术语与人名统一', chapterId: 'c2', quote: '正文里已经删掉的旧句子', problem: '不应显示：引文已不存在', suggestion: '忽略' },
+          { category: 'structure', categoryLabel: '结构完整性', chapterId: 'c1a', chapterTitle: '研究背景', problem: '这一节正文为空', suggestion: '补写或并入上级' },
+          { category: 'citation', categoryLabel: '引用与文献', refKey: 'ITEM2', problem: '文献池中的条目未在正文引用', suggestion: '补充引用或移出文献池' },
+          { category: 'citation', categoryLabel: '引用与文献', chapterId: 'ghost', refKey: 'ITEM1', problem: '已删除章节不应显示', suggestion: '忽略' },
+        ],
+        countsByCategory: { cohesion: 1, duplication: 1, terminology: 0, planning: 0, citation: 1, structure: 1 },
+        warnings: ['第 3 章受篇幅预算限制未做局部 AI 扫描'],
+        coverage: { totalChapters: 4, scannedChapters: 2, skippedChapters: 1, scannedChapterIds: ['c2', 'c3'], skippedChapterIds: ['c1a'], totalWords: 24, scannedWords: 19 },
+        context: { promptChars: 800, localPromptChars: 500, crossPromptChars: 300 },
+      }
+      return json(JSON.parse(JSON.stringify(fixture)))
+    }
+    // P1：笔记挂接建议（只读）
+    const linkSugHit = p.match(/^\/projects\/p1\/notes\/([\w-]+)\/link-suggestions$/)
+    if (method === 'POST' && linkSugHit) {
+      const nid = linkSugHit[1]
+      server.linkSuggestCalls = server.linkSuggestCalls || []
+      server.linkSuggestCalls.push({ noteId: nid, body: JSON.parse(JSON.stringify(body || {})) })
+      const currentChapterIds = []
+      const walk = (arr) => { for (const n of arr || []) { if ((n.noteIds || []).includes(nid)) currentChapterIds.push(n.id); walk(n.children) } }
+      walk(server.outline || [])
+      const note = (server.notes || []).find(n => n.id === nid)
+      const fixture = (server.linkSuggestResult && server.linkSuggestResult[nid]) || {
+        noteId: nid, noteTitle: (note && note.title) || '未命名笔记', currentChapterIds,
+        suggestions: [
+          { chapterId: 'c2', chapterTitle: '第二章', label: '第二章', path: '第二章', reason: '笔记讨论的案例可直接用于本章论证' },
+          { chapterId: 'c3', chapterTitle: '第三章', label: '第三章', path: '第三章', reason: '与本章结论部分相关' },
+          { chapterId: 'ghost', chapterTitle: '已删除章节', label: '已删除章节', path: '已删除章节', reason: '不应显示' },
+        ],
+        checkedAt: '2026-12-20T15:00:00.000Z', model: (body && body.model) || 'mock-fast',
+        context: { chapters: 4, noteChars: 10, promptChars: 300 },
+      }
+      fixture.currentChapterIds = currentChapterIds
+      return json(JSON.parse(JSON.stringify(fixture)))
+    }
     if (method === 'POST' && p === '/projects/p1/export') {
       return json({ filename: '预览.md', markdown: '# 导出回导测试\n\n## 第一章\n\n<!-- wd-chapter:c1 -->\n\n正文', warnings: [], referenceCount: 3, chapterCount: 2, wordCount: 123, exportId: 'exp_preview', exportedAt: '2026-12-20T09:00:00.000Z' })
     }
@@ -558,6 +631,9 @@ const factorySrc = `
     openExportModal, openImportPreview, analyzeImportFile,
     applyPreview, runSectionAudit, diffDisplayTokens, citationDeltaStats, previewSelectionStale,
     previewContextInfo, aiChapterContextInfo, previewCountLabel, citationKeyCounts, closeMenus, buildRichSelBar,
+    runAiPlanForChapter, executeAiPlanGeneration, applyAiPlanToChapter, planPreserveNoteRefs,
+    runOutlineAudit, executeOutlineAudit, runManuscriptAudit, executeManuscriptAudit, filterManuscriptIssues,
+    buildManuscriptTriggerButton, runNoteLinkSuggest, executeNoteLinkSuggest, applyNoteLinkSuggestions,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -957,7 +1033,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     const bodyHist = bodyLeft ? bodyLeft.querySelector('.wd-history-bar') : null
     const bodyAi = bar ? bar.querySelector('.wd-body-ai-trigger.wd-ai-trigger') : null
     const bodyCommit = bar ? bar.querySelector('.wd-commit-btn') : null
-    check('④ 全文顶行与章节共用同一模块：历史按钮在左，AI 辅助与主按钮版本提交在最右，顶栏不再重复全书字数',
+    check('④ 全文顶行与章节共用同一模块：历史按钮在左，AI 统稿与主按钮版本提交在最右，顶栏不再重复全书字数',
       !!bodyHist && !!bodyLeft && !!bodyAi && !!bodyCommit
         && bar.classList.contains('wd-doc-toolbar')
         && bodyLeft.children[0] === bodyHist
@@ -967,7 +1043,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
         && bodyHist.querySelector('[data-rich-action="undo"]').disabled === true
         && bodyHist.querySelector('[data-rich-action="redo"]').disabled === true
         && bodyCommit.classList.contains('wd-btn-primary') && !!bodyCommit.querySelector('.wd-ic')
-        && textOf(bodyAi).includes('AI 辅助')
+        && textOf(bodyAi).includes('AI 统稿') && bodyAi.dataset.aiAction === 'manuscript-audit'
         && bar.children[bar.children.length - 2] === bodyAi
         && bar.children[bar.children.length - 1] === bodyCommit
         && !bar.querySelector('.wd-body-total')
@@ -2985,6 +3061,281 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
         && bodyText.includes('已导入 1 个章节的外部修改') && bodyText.includes('已同步推送到 GitHub'),
       { draft: S.data.outline.find(c => c.id === 'c2') && S.data.outline.find(c => c.id === 'c2').draft, body: bodyText.slice(0, 300) })
     client.closeModal(true)
+  }
+
+  /* ── P1 AI 辅助：② AI 规划 / 大纲检查、④ 全文统稿、① 笔记挂接建议 ── */
+  {
+    const rootP1 = new El('div')
+    client.setRoot(rootP1)
+    const clone = x => JSON.parse(JSON.stringify(x))
+    const mkCh = (id, title, draft, extra = {}) => ({ id, title, requirement: '', targetWords: 0, draft, noteIds: [], fileIds: [], refKeys: [], storyboard: [], children: [], ...extra })
+    const snap = {
+      outline: clone(S.data.outline), notes: clone(S.data.notes), project: clone(S.data.project), versions: clone(S.data.versions || []),
+      model: S.ui.model, models: S.data.models,
+      ui: { mode: S.ui.mode, libTab: S.ui.libTab, noteView: S.ui.noteView, selectedChapterId: S.ui.selectedChapterId, orgPicked: S.ui.orgPicked, libDetail: S.ui.libDetail, dockNote: S.ui.dockNote, rightOpen: S.ui.rightOpen, leftOpen: S.ui.leftOpen, focusMode: S.ui.focusMode },
+    }
+    const btnByText = (root, txt) => (root ? root.querySelectorAll('button') : []).find(b => textOf(b).includes(txt))
+    const docRefIds = docObj => {
+      const out = []
+      const walk = arr => { for (const n of arr || []) { if (n && n.type === 'note_ref') out.push(String((n.attrs || {}).noteId || '')); if (n && Array.isArray(n.content)) walk(n.content) } }
+      walk(docObj && docObj.content)
+      return out
+    }
+    const countPuts = () => calls.filter(c => c.method === 'PUT' && c.path === '/projects/p1/outline').length
+    const countVers = () => (server.versionCalls || []).length
+    S.ui.model = { provider: 'mock', model: 'mock-fast' }
+    S.data.models = [{ provider: 'mock', model: 'mock-fast', name: 'Mock Fast' }]
+    S.ui.view = 'project'
+    S.data.project = { ...snap.project, id: 'p1', name: '四段导航冒烟', archivedAt: null }
+    const p1Outline = [
+      mkCh('c1', '第一章', '', { noteIds: ['n1'], children: [mkCh('c1a', '研究背景', '')] }),
+      mkCh('c2', '第二章', '已经写了一段。需要证据。', { plan: '旧规划：先有问题意识。', noteIds: ['n1'] }),
+      mkCh('c3', '第三章', '这一章也写好了。'),
+    ]
+    S.data.outline = clone(p1Outline)
+    S.data.notes = clone(snap.notes)
+    S.data.versions = []
+    server.notes = clone(snap.notes)
+    server.outline = clone(p1Outline)
+    server.snapshots = {}
+    delete server.planCalls; delete server.outlineAuditCalls; delete server.manuscriptAuditCalls; delete server.linkSuggestCalls
+
+    // ── ② 大纲：顶栏入口 + AI 规划弹窗（输入 → 预览 → 确认才写入；替换保留 note_ref；可撤销） ──
+    Object.assign(S.ui, { mode: 'library', libTab: 'notes', noteView: 'board', selectedChapterId: 'c2', orgPicked: true, libDetail: null, dockNote: null })
+    client.render()
+    await sleep(40)
+    const planToolbar = rootP1.querySelector('.wd-plan-toolbar')
+    const planAiBtn = rootP1.querySelector('.wd-plan-ai-btn')
+    const planAuditBtn = rootP1.querySelector('.wd-plan-audit-btn')
+    check('P1 ② 大纲顶栏：规划工具条带「AI 规划」与「检查大纲」按钮（位于写作设定 / 章节正文之前）',
+      !!planToolbar && !!planAiBtn && !!planAuditBtn && textOf(planAiBtn).includes('AI 规划') && textOf(planAuditBtn).includes('检查大纲')
+        && planAiBtn.dataset.aiAction === 'plan' && planAuditBtn.dataset.aiAction === 'outline-audit',
+      planToolbar && Array.from(planToolbar.children).map(x => x.className + ':' + textOf(x)))
+    check('P1 ② 旧入口清理：大纲页不再有「AI 相关性排序 / 核心观点」按钮',
+      !btnByText(rootP1, 'AI 相关性排序') && !btnByText(rootP1, '核心观点') && !rootP1.querySelector('.wd-board-rank-ai, .wd-insight-btn'))
+    if (planAiBtn) fire(planAiBtn, 'click', { target: planAiBtn })
+    await sleep(15)
+    let planModal = doc.body.querySelector('.wd-modal')
+    check('P1 AI 规划：先打开输入态弹窗（可填补充要求），尚未发起生成',
+      !!planModal && textOf(planModal).includes('AI 规划') && !!planModal.querySelector('[data-ai-plan-instruction]')
+        && !!planModal.querySelector('[data-ai-plan-action="generate"]') && (server.planCalls || []).length === 0
+        && textOf(planModal).includes('现有规划（只作参考）') && textOf(planModal).includes('旧规划'),
+      planModal && textOf(planModal).slice(0, 240))
+    if (planModal) {
+      const ins = planModal.querySelector('[data-ai-plan-instruction]')
+      ins.value = '突出文献综述'
+      fire(ins, 'input', { target: ins })
+      const puts0 = countPuts(); const vers0 = countVers()
+      const gen = planModal.querySelector('[data-ai-plan-action="generate"]')
+      fire(gen, 'click', { target: gen })
+      await sleep(80)
+      planModal = doc.body.querySelector('.wd-modal')
+      const pv = planModal && planModal.querySelector('[data-ai-plan-preview]')
+      const call0 = (server.planCalls || [])[0]
+      check('P1 AI 规划：请求 /chapters/c2/plan 并带入 provider/model/补充要求',
+        !!call0 && call0.chapterId === 'c2' && call0.body.provider === 'mock' && call0.body.model === 'mock-fast' && call0.body.instruction === '突出文献综述', call0)
+      check('P1 AI 规划：生成后进入可编辑预览（含应用方式与本次参考），生成阶段不写入、不建版本',
+        !!pv && String(pv.value).includes('本节规划') && !!planModal.querySelector('[data-ai-plan-apply="replace"]')
+          && !!planModal.querySelector('[data-ai-plan-apply="append"]') && textOf(planModal).includes('确认前不会写入')
+          && !!planModal.querySelector('.wd-plan-ai-context') && countPuts() === puts0 && countVers() === vers0,
+        { value: pv && pv.value, puts: countPuts() - puts0, vers: countVers() - vers0, text: planModal && textOf(planModal).slice(0, 260) })
+      if (pv) { pv.value = '## 修改后的规划\n先综述，再比较。'; fire(pv, 'input', { target: pv }) }
+      check('P1 AI 规划：预览稿可直接修改并更新字数', !!planModal && textOf(planModal).includes('字') && String(pv.value).includes('先综述'))
+      server.outline = clone(S.data.outline)
+      const puts1 = countPuts(); const vers1 = countVers()
+      const rep = planModal.querySelector('[data-ai-plan-apply="replace"]')
+      fire(rep, 'click', { target: rep })
+      await sleep(140)
+      const c2n = S.data.outline[1]
+      const beforePlanCalls = (server.versionCalls || []).slice(vers1)
+      check('P1 AI 规划：点「替换本节规划」前自动建 before-plan 快照并保存大纲',
+        beforePlanCalls.some(c => c.reason === 'before-plan') && countPuts() > puts1, beforePlanCalls)
+      check('P1 AI 规划：替换后写入修改后的规划，并保留原有 note_ref / noteIds（不丢笔记挂接）',
+        String(c2n.plan).includes('先综述，再比较') && !String(c2n.plan).includes('旧规划')
+          && (c2n.noteIds || []).includes('n1') && docRefIds(c2n.planDoc).includes('n1'),
+        { plan: c2n.plan, noteIds: c2n.noteIds, refs: docRefIds(c2n.planDoc) })
+      check('P1 AI 规划：应用成功后关闭预览弹窗并提示「原有笔记链接已保留」+ 可撤销',
+        !doc.body.querySelector('.wd-modal') && textOf(doc.body).includes('已替换本节规划') && textOf(doc.body).includes('原有笔记链接已保留')
+          && [...doc.body.querySelectorAll('.wd-toast')].some(t => textOf(t).includes('替换本节规划') && t.querySelector('.wd-toast-btn')),
+        textOf(doc.body).slice(-260))
+      const planToast = [...doc.body.querySelectorAll('.wd-toast')].reverse().find(t => textOf(t).includes('替换本节规划'))
+      const planUndo = planToast && planToast.querySelector('.wd-toast-btn')
+      if (planUndo) { fire(planUndo, 'click', { target: planUndo }); await sleep(140) }
+      check('P1 AI 规划：点撤销恢复到应用前快照（旧规划回来，笔记挂接仍在）',
+        String(S.data.outline[1].plan || '').includes('旧规划') && (S.data.outline[1].noteIds || []).includes('n1'),
+        { plan: S.data.outline[1].plan, noteIds: S.data.outline[1].noteIds })
+      // 追加模式：保留旧规划正文并追加新内容，同样先快照
+      if (typeof client.applyAiPlanToChapter === 'function') {
+        server.outline = clone(S.data.outline)
+        const vAppend = countVers()
+        await client.applyAiPlanToChapter('c2', '追加一条：补充结论。', 'append')
+        await sleep(40)
+        check('P1 AI 规划：追加到末尾保留原规划正文，并同样建 before-plan 快照',
+          String(S.data.outline[1].plan).includes('旧规划') && String(S.data.outline[1].plan).includes('追加一条：补充结论')
+            && (server.versionCalls || []).slice(vAppend).some(c => c.reason === 'before-plan')
+            && (S.data.outline[1].noteIds || []).includes('n1'),
+          { plan: S.data.outline[1].plan, versions: (server.versionCalls || []).slice(vAppend) })
+      }
+    }
+
+    // ── ② 检查大纲与材料：只读、删除实体被过滤、可定位 ──
+    client.render()
+    await sleep(30)
+    const auditBtn2 = rootP1.querySelector('.wd-plan-audit-btn')
+    const putsAudit = countPuts(); const versAudit = countVers()
+    if (auditBtn2) fire(auditBtn2, 'click', { target: auditBtn2 })
+    await sleep(90)
+    const oaModal = doc.body.querySelector('.wd-modal')
+    const oaItems = oaModal ? oaModal.querySelectorAll('.wd-audit-item') : []
+    check('P1 检查大纲：请求 /outline/audit（只读），过滤已删除章节/笔记后显示 3 条问题',
+      (server.outlineAuditCalls || []).length === 1 && server.outlineAuditCalls[0].provider === 'mock'
+        && oaItems.length === 3 && !textOf(oaModal).includes('已删除'), { calls: server.outlineAuditCalls && server.outlineAuditCalls.length, n: oaItems.length, text: oaModal && textOf(oaModal).slice(0, 260) })
+    check('P1 检查大纲：显示空材料 / 笔记可能挂错（带笔记名）/ 相邻主题重复，并提供定位与查看笔记',
+      !!oaModal && !!oaModal.querySelector('.wd-audit-item[data-audit-kind="empty-material"]')
+        && textOf(oaModal.querySelector('.wd-audit-item[data-audit-kind="wrong-link"]') || oaModal).includes('未归类 A')
+        && !!oaModal.querySelector('.wd-audit-item[data-audit-kind="duplicate-topic"]')
+        && !!btnByText(oaModal, '定位章节') && !!btnByText(oaModal, '查看笔记')
+        && textOf(oaModal).includes('只读检查'),
+      oaModal && textOf(oaModal).slice(0, 320))
+    check('P1 检查大纲：只读，不改大纲、不建版本', countPuts() === putsAudit && countVers() === versAudit, { puts: countPuts() - putsAudit, vers: countVers() - versAudit })
+    const locBtn = oaModal && oaModal.querySelector('[data-outline-locate="c2"]')
+    if (locBtn) { fire(locBtn, 'click', { target: locBtn }); await sleep(80) }
+    check('P1 检查大纲：点「定位章节」关闭弹窗并回到 ② 大纲选中对应章节',
+      !doc.body.querySelector('.wd-modal') && client.currentSeg() === 'organize' && S.ui.selectedChapterId === 'c2',
+      { modal: !!doc.body.querySelector('.wd-modal'), seg: client.currentSeg(), sel: S.ui.selectedChapterId })
+
+    // ── ④ 全文 AI 统稿：只读审查、筛选、引文校验、问题转修订入口 ──
+    S.ui.mode = 'body'
+    S.ui.selectedChapterId = 'c2'
+    client.render()
+    await sleep(30)
+    const msBtn = rootP1.querySelector('.wd-body-ai-trigger')
+    check('P1 ④ 全文顶栏：按钮为「AI 统稿」（只读全文审查入口）',
+      !!msBtn && textOf(msBtn).includes('AI 统稿') && msBtn.dataset.aiAction === 'manuscript-audit' && !!msBtn.querySelector('.wd-ai-trigger-label'),
+      msBtn && { text: textOf(msBtn), action: msBtn.dataset.aiAction })
+    const putsMs = countPuts(); const versMs = countVers()
+    if (msBtn) fire(msBtn, 'click', { target: msBtn })
+    await sleep(110)
+    const msModal = doc.body.querySelector('.wd-modal')
+    const msItems = msModal ? msModal.querySelectorAll('.wd-audit-item') : []
+    check('P1 AI 统稿：请求 /audit（只读），显示覆盖范围、告警与模型名，并过滤已删除章节 / 引文已不存在的条目',
+      (server.manuscriptAuditCalls || []).length === 1 && server.manuscriptAuditCalls[0].provider === 'mock'
+        && msItems.length === 4 && !textOf(msModal).includes('不应显示') && textOf(msModal).includes('已扫描 2/4 章')
+        && textOf(msModal).includes('Mock Fast') && textOf(msModal).includes('未做局部 AI 扫描'),
+      { n: msItems.length, calls: (server.manuscriptAuditCalls || []).length, text: msModal && textOf(msModal).slice(0, 300) })
+    check('P1 AI 统稿：问题按类别显示筛选项（全部 + 6 类），涵盖衔接 / 重复 / 结构 / 引用',
+      !!msModal && !!msModal.querySelector('.wd-ms-filters') && msModal.querySelectorAll('.wd-ms-filter').length === 7
+        && !!msModal.querySelector('.wd-audit-item[data-ms-category="cohesion"]')
+        && !!msModal.querySelector('.wd-audit-item[data-ms-category="duplication"]')
+        && !!msModal.querySelector('.wd-audit-item[data-ms-category="structure"]')
+        && !!msModal.querySelector('.wd-audit-item[data-ms-category="citation"]'),
+      msModal && msModal.querySelectorAll('.wd-ms-filter').map(textOf))
+    check('P1 AI 统稿：带原句的问题提供「定位」与「生成修改建议」，纯引用/结构问题只提供定位或不可改',
+      !!msModal && !!msModal.querySelector('[data-ms-revise="c2"]') && !!msModal.querySelector('[data-ms-locate="c2"]')
+        && textOf(btnByText(msModal, '生成修改建议') || { textContent: '' }).includes('生成修改建议'))
+    check('P1 AI 统稿：只读，不改正文、不建版本', countPuts() === putsMs && countVers() === versMs, { puts: countPuts() - putsMs, vers: countVers() - versMs })
+    if (msModal) {
+      const fc = msModal.querySelector('[data-ms-filter="citation"]')
+      if (fc) { fire(fc, 'click', { target: fc }); await sleep(10) }
+      const onlyCitation = msModal.querySelectorAll('.wd-audit-item')
+      check('P1 AI 统稿：点类别筛选后只显示该类别问题（引用类 1 条，含文献键提示）',
+        onlyCitation.length === 1 && onlyCitation[0].dataset.msCategory === 'citation' && textOf(onlyCitation[0]).includes('ITEM2'),
+        onlyCitation.map(x => textOf(x).slice(0, 60)))
+      const fa = msModal.querySelector('[data-ms-filter="all"]')
+      if (fa) { fire(fa, 'click', { target: fa }); await sleep(10) }
+      check('P1 AI 统稿：切回「全部」恢复全部 4 条', msModal.querySelectorAll('.wd-audit-item').length === 4)
+    }
+    const fDirect = client.filterManuscriptIssues({ issues: [
+      { category: 'cohesion', chapterId: 'c2', quote: '需要证据。', problem: 'x' },
+      { category: 'cohesion', chapterId: 'c2', quote: '不存在的原句', problem: 'x' },
+      { category: 'citation', refKey: 'ITEM1', problem: 'pool' },
+      { category: 'cohesion', chapterId: 'ghost', quote: '需要证据。', problem: 'x' },
+    ] })
+    check('P1 AI 统稿：引文校验重算 start/end，丢弃正文里不存在的原句与已删除章节，保留全书引用问题',
+      fDirect.length === 2 && fDirect[0].start === '已经写了一段。需要证据。'.indexOf('需要证据。') && fDirect[0].end === fDirect[0].start + '需要证据。'.length
+        && fDirect[1].category === 'citation' && fDirect[1].refKey === 'ITEM1', fDirect)
+    client.closeModal(true)
+    await sleep(10)
+
+    // ── ① 笔记详情「建议挂到…」：候选确认、只追加关联、不快照不改正文、可撤销 ──
+    S.data.outline[2].noteIds = ['n2']   // n2 目前挂在第三章 → 建议里的 c3 应被过滤
+    server.notes = clone(S.data.notes)
+    server.outline = clone(S.data.outline)
+    Object.assign(S.ui, { mode: 'library', libTab: 'notes', noteView: 'list', selectedChapterId: 'c3', orgPicked: true, libDetail: null, dockNote: null })
+    await client.openLibDetail('note', 'n2')
+    await sleep(40)
+    const linkBtn = rootP1.querySelector('.wd-note-link-suggest')
+    check('P1 ① 笔记详情底部：显示「建议挂到…」按钮（带 AI 标记）',
+      !!linkBtn && textOf(linkBtn).includes('建议挂到') && linkBtn.dataset.aiAction === 'note-link',
+      linkBtn ? { text: textOf(linkBtn), action: linkBtn.dataset.aiAction } : 'missing')
+    const putsLink0 = countPuts(); const versLink0 = countVers()
+    if (linkBtn) { fire(linkBtn, 'click', { target: linkBtn }); await sleep(100) }
+    let linkModal = doc.body.querySelector('.wd-modal')
+    const linkRows = linkModal ? linkModal.querySelectorAll('.wd-link-sug-item') : []
+    check('P1 建议挂到：请求 /notes/n2/link-suggestions（只读），过滤已挂章节与已删除章节后只剩 c2',
+      (server.linkSuggestCalls || []).length === 1 && server.linkSuggestCalls[0].noteId === 'n2'
+        && linkRows.length === 1 && linkRows[0].dataset.linkChapter === 'c2' && !textOf(linkModal).includes('已删除')
+        && textOf(linkModal).includes('目前挂在：第三章') && textOf(linkModal).includes('只提出候选'),
+      { calls: server.linkSuggestCalls && server.linkSuggestCalls.length, rows: linkRows.map(x => x.dataset.linkChapter), text: linkModal && textOf(linkModal).slice(0, 260) })
+    check('P1 建议挂到：建议阶段不改关联、不建版本', countPuts() === putsLink0 && countVers() === versLink0, { puts: countPuts() - putsLink0, vers: countVers() - versLink0 })
+    if (linkModal) {
+      const confirm = linkModal.querySelector('[data-link-confirm="1"]')
+      const cb = linkModal.querySelector('input[data-link-chapter="c2"]')
+      check('P1 建议挂到：候选默认勾选，确认按钮写明数量且可用',
+        !!confirm && !!cb && cb.checked === true && confirm.disabled === false && textOf(confirm).includes('确认挂到 1 个章节'),
+        confirm && { text: textOf(confirm), disabled: confirm.disabled })
+      if (cb) { cb.checked = false; fire(cb, 'change', { target: cb }); await sleep(5) }
+      check('P1 建议挂到：取消勾选后确认按钮禁用', !!confirm && confirm.disabled === true && textOf(confirm) === '确认挂接', confirm && { text: textOf(confirm), disabled: confirm.disabled })
+      if (cb) { cb.checked = true; fire(cb, 'change', { target: cb }); await sleep(5) }
+      server.outline = clone(S.data.outline)
+      const putsLink1 = countPuts(); const versLink1 = countVers()
+      if (confirm) { fire(confirm, 'click', { target: confirm }); await sleep(140) }
+      const c2Node = S.data.outline[1]
+      const c3Node = S.data.outline[2]
+      const vc = (server.versionCalls || []).slice(versLink1)
+      check('P1 建议挂到：确认前自动建 before-links 快照，确认后只给 c2 追加关联并保存（c3 已有挂接保持）',
+        vc.some(c => c.reason === 'before-links') && countPuts() > putsLink1
+          && (c2Node.noteIds || []).includes('n2') && docRefIds(c2Node.planDoc).includes('n2')
+          && (c3Node.noteIds || []).includes('n2'),
+        { versions: vc, c2: c2Node.noteIds, refs: docRefIds(c2Node.planDoc), c3: c3Node.noteIds })
+      check('P1 建议挂到：只改关联，不改任何章节正文；成功后关闭弹窗并提示未改动正文 + 可撤销',
+        c2Node.draft === '已经写了一段。需要证据。' && c3Node.draft === '这一章也写好了。'
+          && !doc.body.querySelector('.wd-modal') && textOf(doc.body).includes('未改动正文')
+          && [...doc.body.querySelectorAll('.wd-toast')].some(t => textOf(t).includes('未改动正文') && t.querySelector('.wd-toast-btn')),
+        { c2d: c2Node.draft, c3d: c3Node.draft, text: textOf(doc.body).slice(-240) })
+      const linkToast = [...doc.body.querySelectorAll('.wd-toast')].reverse().find(t => textOf(t).includes('未改动正文'))
+      const linkUndo = linkToast && linkToast.querySelector('.wd-toast-btn')
+      if (linkUndo) { fire(linkUndo, 'click', { target: linkUndo }); await sleep(140) }
+      check('P1 建议挂到：点撤销后 c2 不再挂 n2，c3 原有挂接保留',
+        !(S.data.outline[1].noteIds || []).includes('n2') && (S.data.outline[2].noteIds || []).includes('n2'),
+        { c2: S.data.outline[1].noteIds, c3: S.data.outline[2].noteIds })
+    }
+    // 多候选：n3 未挂任何章节 → 两条候选均默认勾选，取消一条后确认数量随之变化
+    server.outline = clone(S.data.outline)
+    client.runNoteLinkSuggest('n3')
+    await sleep(90)
+    linkModal = doc.body.querySelector('.wd-modal')
+    const rows3 = linkModal ? linkModal.querySelectorAll('.wd-link-sug-item') : []
+    const confirm3 = linkModal && linkModal.querySelector('[data-link-confirm="1"]')
+    check('P1 建议挂到：多候选章节均列出并默认勾选，确认按钮显示「2 个章节」',
+      rows3.length === 2 && !!confirm3 && textOf(confirm3).includes('确认挂到 2 个章节')
+        && rows3.every(r => r.querySelector('input').checked === true),
+      { n: rows3.length, text: confirm3 && textOf(confirm3) })
+    const cb3 = linkModal && linkModal.querySelector('input[data-link-chapter="c3"]')
+    if (cb3) { cb3.checked = false; fire(cb3, 'change', { target: cb3 }); await sleep(5) }
+    check('P1 建议挂到：多候选取消一条后按钮变为「1 个章节」', !!confirm3 && textOf(confirm3).includes('确认挂到 1 个章节'), confirm3 && textOf(confirm3))
+    client.closeModal(true)
+    await sleep(20)
+
+    // 恢复
+    Object.assign(S.data, { outline: snap.outline, notes: snap.notes, project: snap.project, versions: snap.versions })
+    S.ui.model = snap.model
+    S.data.models = snap.models
+    Object.assign(S.ui, snap.ui)
+    server.notes = clone(snap.notes); server.outline = clone(snap.outline)
+    client.closeModal(true)
+    client.render()
+    await sleep(30)
   }
 
   client.closeModal(true)

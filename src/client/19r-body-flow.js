@@ -214,7 +214,7 @@
       )
     }
 
-    /** 全文页「✦ AI 辅助」的目标章节：优先当前聚焦 / 选中的一节，否则取第一节。 */
+    /** 旧版全文单章「✦ AI 辅助」的目标章节解析（仅兼容保留，④ 顶栏已改为 AI 统稿）。 */
     function bodyAiChapter() {
       const flat = bodyFlat()
       const activeId = bodyActiveId()
@@ -247,18 +247,22 @@
       const historyBar = typeof buildRichHistoryBar === 'function'
         ? buildRichHistoryBar(() => (typeof activeRichBodyEntry === 'function' ? activeRichBodyEntry() : null))
         : null
-      const aiTrigger = typeof buildAiTriggerButton === 'function'
-        ? buildAiTriggerButton(() => bodyAiChapter(), 'wd-body-ai-trigger')
-        : null
+      // ④ 全文：顶栏只保留「✦ AI 统稿」（只读全文审查），单章生成入口在 ③ 章节；全文仍支持选中文字 AI 改写
+      const aiTrigger = typeof buildManuscriptTriggerButton === 'function'
+        ? buildManuscriptTriggerButton('wd-body-ai-trigger')
+        : (typeof buildAiTriggerButton === 'function' ? buildAiTriggerButton(() => bodyAiChapter(), 'wd-body-ai-trigger') : null)
       if (aiTrigger && !flat.length) {
         aiTrigger.disabled = true
-        aiTrigger.title = '还没有章节：先到大纲里创建章节，再使用 AI 辅助'
+        aiTrigger.title = '还没有章节：先到大纲里创建章节并写正文，再使用 AI 统稿'
+      } else if (aiTrigger && !flat.some(x => String(x.node.draft || '').trim())) {
+        aiTrigger.disabled = true
+        aiTrigger.title = '还没有正文可以统稿：先到 ③ 章节写一些内容'
       }
       // 全文视图只有一个统一工具条（对当前获得焦点的一节生效），并入顶栏一行
       const editToolbar = (typeof richEditorAvailable === 'function' && richEditorAvailable() && typeof buildUnifiedBodyRichToolbar === 'function')
         ? buildUnifiedBodyRichToolbar()
         : null
-      // 与章节页共用 buildDocTopbar：纸签 ｜ 历史按钮 ｜ 格式工具条 ｜ AI 辅助 + 版本提交，并为一行
+      // 与章节页共用 buildDocTopbar：纸签 ｜ 历史按钮 ｜ 格式工具条 ｜ AI 统稿 + 版本提交，并为一行
       const totalBar = buildDocTopbar({
         className: 'wd-body-totalbar', leftClass: 'wd-body-total-left',
         tag: '全文', historyBar, aiTrigger, commitReady, tools: editToolbar,

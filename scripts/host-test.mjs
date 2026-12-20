@@ -59,6 +59,77 @@ const fakeCtx = {
         yield { type: 'finish', finish: { reason: { kind: 'stop' } } }
         return
       }
+      // P1 AI 规划：只输出 Markdown 规划稿（代码块围栏由服务端清洗）
+      if (userText.includes('【全书大纲】') && userText.includes('不是正文')) {
+        const text = '```markdown\n## 本节论证安排\n1. 先交代研究背景。\n2. 结合「测试笔记」展开分析。\n3. 引用一处文献 [[cite:67VZPMAM]]。\n```'
+        for (const ch of text.match(/[\s\S]{1,16}/g) || []) { await new Promise(r => setTimeout(r, 1)); yield { type: 'text-delta', text: ch } }
+        yield { type: 'finish', finish: { reason: { kind: 'stop' } } }
+        return
+      }
+      // P1 检查大纲与材料：动态取提示词中的真实章节 / 笔记 id，夹带越界与未知类型验证清洗
+      if (userText.includes('【大纲与已挂材料】')) {
+        const chs = [...userText.matchAll(/## \[([^\]]+)\]/g)].map(m => m[1])
+        const noteLine = userText.match(/已挂笔记：\n- \[([^\]]+)\]/)
+        const nid = noteLine ? noteLine[1] : ''
+        const issues = [
+          { kind: 'misplaced-note', chapterId: chs[0], noteId: nid, problem: '笔记主题与本节点规划不符', suggestion: '移到第二章' },
+          { kind: 'duplicate-topic', chapterId: chs[0], relatedChapterId: chs[1], problem: '两章主题重复', suggestion: '合并或改写' },
+          { kind: 'plan-requirement', chapterId: chs[0], problem: '规划偏离写作要求', suggestion: '对照要求重写规划' },
+          { kind: 'misplaced-note', chapterId: 'c_missing', noteId: nid, problem: '不存在章节', suggestion: '应丢弃' },
+          { kind: 'bogus', chapterId: chs[0], problem: '未知类型', suggestion: '应丢弃' },
+        ]
+        const text = JSON.stringify({ issues })
+        for (const ch of text.match(/[\s\S]{1,16}/g) || []) { await new Promise(r => setTimeout(r, 1)); yield { type: 'text-delta', text: ch } }
+        yield { type: 'finish', finish: { reason: { kind: 'stop' } } }
+        return
+      }
+      // P1 全文统稿·局部扫描：取本章正文首句作可定位 quote，另夹带定位失败条目验证丢弃
+      if (userText.includes('【全文检查：本章局部扫描】')) {
+        const m = userText.match(/【本章正文】\n([^\n]+)/)
+        const firstLine = (m ? m[1] : '').trim()
+        const quote = firstLine.slice(0, Math.min(8, firstLine.length))
+        const issues = [
+          { category: 'terminology', quote, problem: '同一术语前后写法不一致', suggestion: '统一为规范译名' },
+          { category: 'terminology', quote: '正文里不存在的伪造句子', problem: '应丢弃', suggestion: '应丢弃' },
+          { category: 'bogus', quote, problem: '未知类别应丢弃', suggestion: '应丢弃' },
+        ]
+        const text = JSON.stringify({ issues })
+        for (const ch of text.match(/[\s\S]{1,16}/g) || []) { await new Promise(r => setTimeout(r, 1)); yield { type: 'text-delta', text: ch } }
+        yield { type: 'finish', finish: { reason: { kind: 'stop' } } }
+        return
+      }
+      // P1 全文统稿·跨章一致性：动态取第二章首句作 quote；夹带越界章节验证清洗
+      if (userText.includes('【全文检查：跨章一致性】')) {
+        const chs = [...userText.matchAll(/## \[([^\]]+)\]/g)].map(m => m[1])
+        const parts = userText.split(/^## \[[^\]]+\]/m).slice(1)
+        const firstLineOf = part => { const mm = part.match(/开头摘录：([^\n]+)/); return mm ? mm[1].trim() : '' }
+        const q = chs.length > 1 ? firstLineOf(parts[1] || '').slice(0, 6) : ''
+        const issues = [
+          { category: 'cohesion', chapterId: chs[1], relatedChapterId: chs[0], quote: q, problem: '与上一章衔接生硬', suggestion: '补一句承上启下的过渡' },
+          { category: 'planning', chapterId: chs[0], problem: '规划中的一项任务尚未展开', suggestion: '对照规划补足这一部分' },
+          { category: 'duplication', chapterId: 'c_bogus', relatedChapterId: chs[0], quote: q, problem: '越界章节应丢弃', suggestion: '应丢弃' },
+        ]
+        const text = JSON.stringify({ issues })
+        for (const ch of text.match(/[\s\S]{1,16}/g) || []) { await new Promise(r => setTimeout(r, 1)); yield { type: 'text-delta', text: ch } }
+        yield { type: 'finish', finish: { reason: { kind: 'stop' } } }
+        return
+      }
+      // P1 笔记挂接建议：动态取章节 id，夹带已挂章节与不存在章节验证清洗
+      if (userText.includes('【笔记标题】') && userText.includes('只建议尚未关联的章节')) {
+        const chs = [...userText.matchAll(/[-*]\s+\[([^\]]+)\]/g)].map(m => m[1])
+        const linked = chs[0] || ''
+        const other = chs[1] || chs[0]
+        const suggestions = [
+          { chapterId: other, reason: '可直接支撑该章的核心论证' },
+          { chapterId: other, reason: '重复推荐应合并' },
+          { chapterId: linked, reason: '已挂章节应过滤' },
+          { chapterId: 'c_missing', reason: '不存在章节应过滤' },
+        ]
+        const text = JSON.stringify({ suggestions })
+        for (const ch of text.match(/[\s\S]{1,16}/g) || []) { await new Promise(r => setTimeout(r, 1)); yield { type: 'text-delta', text: ch } }
+        yield { type: 'finish', finish: { reason: { kind: 'stop' } } }
+        return
+      }
       // P3 核心观点：固定回 3 条（第 2 条带一个越界编号，第 3 条不挂笔记），用来验证服务端清洗
       if (userText.includes('【待聚类笔记】')) {
         const m = userText.match(/【待聚类笔记】（共 (\d+) 条）/)
@@ -2621,6 +2692,73 @@ console.log('zotero import unit ok')
   delete process.env.WRITING_DESK_ZOTERO_DATA_DIR
   fs.rmSync(zd, { recursive: true, force: true })
   console.log('P8 zotero media/url ok')
+}
+
+// —— P1 AI 辅助：规划生成 / 大纲检查 / 全文统稿 / 笔记挂接建议（全部只读，写入由客户端确认） ——
+{
+  const p1 = (await J('POST', '/projects', { name: 'P1 AI 辅助测试' })).project.id
+  const noteA = (await J('POST', `/projects/${p1}/notes`, { title: '背景笔记', content: '关于研究背景与问题意识的材料。', tags: ['背景'] })).note
+  const noteB = (await J('POST', `/projects/${p1}/notes`, { title: '第二章相关', content: '关于两种翻译策略的比较材料。' })).note
+  const emptyNote = (await J('POST', `/projects/${p1}/notes`, { title: '空笔记', content: '' })).note
+  const p1o = await J('PUT', `/projects/${p1}/outline`, {
+    chapters: [
+      { id: 'p1c1', title: '第一章', requirement: '说明研究背景与问题', targetWords: 100, plan: '先写背景，再提出问题', noteIds: [noteA.id], draft: '第一章开头内容。这里讨论背景 [[cite:67VZPMAM]] 与缺失 [[cite:NOTEXIST]]。' },
+      { id: 'p1c2', title: '第二章', requirement: '比较两种翻译策略', targetWords: 0, plan: '比较两个译本的策略差异', draft: '第二章开头内容。这里比较策略差异。' },
+    ],
+  })
+  if (p1o.chapters.length !== 2) throw new Error('P1 大纲夹具创建失败')
+
+  const planRes = await J('POST', `/projects/${p1}/chapters/p1c1/plan`, { provider: 'mock', model: 'mock-fast', instruction: '突出材料依据' })
+  if (!planRes.text.includes('## 本节论证安排') || planRes.text.includes('```') || !planRes.text.includes('背景')) throw new Error('规划文本未正确清洗：' + JSON.stringify(planRes))
+  if (planRes.chapterId !== 'p1c1' || !(planRes.wordCount > 0) || planRes.model !== 'mock-fast') throw new Error('规划返回元信息不符：' + JSON.stringify(planRes))
+  if (planRes.context.notesTotal < 1 || planRes.context.notesSent < 1 || planRes.context.planIncluded !== true || planRes.context.requirementIncluded !== true || planRes.context.targetWords !== 100 || planRes.context.existingPlanChars !== 10) throw new Error('规划上下文清单不符：' + JSON.stringify(planRes.context))
+  const planAfter = await J('GET', `/projects/${p1}/outline`)
+  if (planAfter.chapters[0].plan !== '先写背景，再提出问题' || planAfter.chapters[0].draft.indexOf('第一章开头内容') < 0) throw new Error('规划生成必须只读，不能改大纲或正文')
+  const plan404 = await fetch(`${base}/projects/${p1}/chapters/c_missing/plan`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'mock', model: 'mock-fast' }) })
+  if (plan404.status !== 404) throw new Error('不存在章节生成规划应 404：' + plan404.status)
+
+  const oa = await J('POST', `/projects/${p1}/outline/audit`, { provider: 'mock', model: 'mock-fast' })
+  const oaKinds = oa.issues.map(i => i.kind).sort().join(',')
+  if (oaKinds !== 'duplicate-topic,empty-material,misplaced-note,plan-requirement') throw new Error('大纲检查结果应保留 3 条有效语义问题 + 1 条空材料：' + oaKinds + ' ' + JSON.stringify(oa.issues))
+  if (oa.issues.some(i => i.chapterId === 'c_missing' || !i.chapterTitle)) throw new Error('大纲检查应丢弃越界章节条目：' + JSON.stringify(oa.issues))
+  if (oa.context.chapters !== 2 || !(oa.context.promptChars > 0)) throw new Error('大纲检查上下文不符：' + JSON.stringify(oa.context))
+  const oaAgain = await J('GET', `/projects/${p1}/outline`)
+  if (JSON.stringify(oaAgain.chapters) !== JSON.stringify(planAfter.chapters)) throw new Error('大纲检查必须只读')
+
+  const ms = await J('POST', `/projects/${p1}/audit`, { provider: 'mock', model: 'mock-fast' })
+  const counts = ms.countsByCategory || {}
+  if (counts.citation !== 2 || counts.terminology !== 2 || counts.cohesion !== 1 || counts.planning !== 1 || counts.structure !== 1) throw new Error('全文统稿分类计数不符：' + JSON.stringify(counts) + ' ' + JSON.stringify(ms.issues))
+  if (!ms.issues.some(i => i.category === 'citation' && i.refKey === '67VZPMAM' && i.quote === '[[cite:67VZPMAM]]') || !ms.issues.some(i => i.category === 'citation' && i.refKey === 'NOTEXIST')) throw new Error('确定性引用检查应定位到未知文献键')
+  if (ms.warnings.length !== 0) throw new Error('全文统稿 mock 不应有警告：' + JSON.stringify(ms.warnings))
+  if (ms.issues.some(i => i.chapterId === 'c_bogus' || i.problem.includes('应丢弃'))) throw new Error('全文统稿应丢弃越界或定位失败条目：' + JSON.stringify(ms.issues))
+  const quoteIssue = ms.issues.find(i => i.category === 'cohesion')
+  if (!quoteIssue || quoteIssue.start < 0 || quoteIssue.end !== quoteIssue.start + quoteIssue.quote.length || quoteIssue.chapterTitle !== '第二章' || quoteIssue.relatedChapterTitle !== '第一章') throw new Error('跨章问题定位信息不符：' + JSON.stringify(quoteIssue))
+  const termIssue = ms.issues.find(i => i.category === 'terminology')
+  if (!termIssue || termIssue.source !== 'local' || termIssue.start !== 0) throw new Error('局部问题定位信息不符：' + JSON.stringify(termIssue))
+  if (ms.coverage.totalChapters !== 2 || ms.coverage.scannedChapters !== 2 || ms.coverage.skippedChapters !== 0 || ms.coverage.totalWords <= 0) throw new Error('统稿覆盖范围不符：' + JSON.stringify(ms.coverage))
+  const msAgain = await J('GET', `/projects/${p1}/outline`)
+  if (JSON.stringify(msAgain.chapters) !== JSON.stringify(planAfter.chapters)) throw new Error('全文统稿必须只读')
+  const emptyPid = (await J('POST', '/projects', { name: '无正文统稿测试' })).project.id
+  await J('PUT', `/projects/${emptyPid}/outline`, { chapters: [{ id: 'e1', title: '空章', draft: '' }] })
+  const msEmpty = await fetch(`${base}/projects/${emptyPid}/audit`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'mock', model: 'mock-fast' }) })
+  if (msEmpty.status !== 400) throw new Error('没有正文时统稿应 400：' + msEmpty.status)
+
+  const links = await J('POST', `/projects/${p1}/notes/${noteA.id}/link-suggestions`, { provider: 'mock', model: 'mock-fast' })
+  if (links.noteId !== noteA.id || links.currentChapterIds.join(',') !== 'p1c1' || links.suggestions.length !== 1) throw new Error('笔记挂接建议应过滤已挂章节/重复/越界：' + JSON.stringify(links))
+  if (links.suggestions[0].chapterId !== 'p1c2' || links.suggestions[0].chapterTitle !== '第二章' || !links.suggestions[0].reason.includes('支撑')) throw new Error('挂接建议字段不符：' + JSON.stringify(links.suggestions[0]))
+  const linksAgain = await J('GET', `/projects/${p1}/outline`)
+  if (linksAgain.chapters[1].noteIds.includes(noteA.id)) throw new Error('笔记挂接建议必须只读，不能自动写入关联')
+  const emptyLinks = await fetch(`${base}/projects/${p1}/notes/${emptyNote.id}/link-suggestions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'mock', model: 'mock-fast' }) })
+  if (emptyLinks.status !== 400) throw new Error('空笔记建议应 400：' + emptyLinks.status)
+  const missLinks = await fetch(`${base}/projects/${p1}/notes/n_missing/link-suggestions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'mock', model: 'mock-fast' }) })
+  if (missLinks.status !== 404) throw new Error('不存在笔记建议应 404：' + missLinks.status)
+
+  const vPlan = await J('POST', `/projects/${p1}/versions`, { reason: 'before-plan' })
+  if (!vPlan.version || !String(vPlan.version.label).includes('规划')) throw new Error('before-plan 应被识别为自动快照：' + JSON.stringify(vPlan))
+  await J('PUT', `/projects/${p1}/outline`, { chapters: planAfter.chapters.map((c, i) => i === 1 ? { ...c, draft: c.draft + '补充一句。' } : c) })
+  const vLinks = await J('POST', `/projects/${p1}/versions`, { reason: 'before-links' })
+  if (!vLinks.version || !String(vLinks.version.label).includes('挂接')) throw new Error('before-links 应被识别为自动快照：' + JSON.stringify(vLinks))
+  console.log('P1 AI plan / outline audit / manuscript audit / note link suggestions ok')
 }
 
 server.close()

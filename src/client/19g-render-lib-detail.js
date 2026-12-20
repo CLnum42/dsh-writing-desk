@@ -945,9 +945,24 @@
           }, ic('external', 13))
         }
       }
+      const linkSuggestBtn = st.id && !inOrganizeView() ? h('button', {
+        class: 'wd-btn wd-btn-sm wd-note-link-suggest',
+        type: 'button', dataset: { aiAction: 'note-link' },
+        title: 'AI 根据这条笔记的内容与大纲，建议更适合挂到的章节（只提出候选；确认后只改关联，不改正文；应用前自动保存快照）',
+        onClick: async () => {
+          if (linkSuggestBtn && linkSuggestBtn.disabled) return
+          linkSuggestBtn.disabled = true
+          try {
+            const ok = await saveNow()
+            if (!ok) return
+            if (typeof runNoteLinkSuggest === 'function') runNoteLinkSuggest(st.id)
+          } finally { if (linkSuggestBtn) linkSuggestBtn.disabled = false }
+        },
+      }, ic('spark', 13), '建议挂到…') : null
       const footer = [
         inboxBtn,
         chapterBtn,
+        linkSuggestBtn,
         insertBtn,
         publishBtn,
         pubLinkBtn,
