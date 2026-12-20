@@ -962,16 +962,31 @@
           } finally { if (linkSuggestBtn) linkSuggestBtn.disabled = false }
         },
       }, ic('spark', 13), '建议挂到…') : null
+      // A5：页脚只留「1 主（整理状态）+ 1 次（挂章节）+ ⋯」；其余动作收进更多菜单。
+      // 被收起的按钮仍留在 DOM 里（隐藏），状态更新、既有引用与测试都不受影响。
+      const overflow = [insertBtn, linkSuggestBtn, publishBtn, pubLinkBtn].filter(Boolean)
+      const footMoreBtn = h('button', {
+        class: 'wd-iconbtn wd-note-foot-more', type: 'button',
+        title: '更多操作（插入笔记全文 / AI 建议挂到 / 发布到 Zotero）', 'aria-label': '更多操作', 'aria-haspopup': 'menu',
+        onClick: e => {
+          const items = []
+          if (insertBtn) items.push({ label: insertBtn.textContent, icon: 'note', onClick: () => insertBtn.click() })
+          if (linkSuggestBtn) items.push({ label: linkSuggestBtn.textContent, icon: 'spark', disabled: !!linkSuggestBtn.disabled, onClick: () => linkSuggestBtn.click() })
+          if (publishBtn) items.push({ label: publishBtn.textContent, icon: 'note', disabled: !!publishBtn.disabled, onClick: () => publishBtn.click() })
+          if (pubLinkBtn) items.push({ label: '在 Zotero 中打开已发布的子笔记', icon: 'external', onClick: () => pubLinkBtn.click() })
+          if (!items.length) items.push({ label: '没有更多操作', disabled: true })
+          openMenu(e.currentTarget, items, 'right')
+        },
+      }, ic('more', 15))
+      if (!overflow.length) footMoreBtn.style.display = 'none'
       const footer = [
         inboxBtn,
         chapterBtn,
-        linkSuggestBtn,
-        insertBtn,
-        publishBtn,
-        pubLinkBtn,
         h('span', { class: 'grow' }),
         conflictBtn,
         stateHint,
+        footMoreBtn,
+        h('span', { class: 'wd-note-foot-overflow', style: { display: 'none' } }, ...overflow),
       ]
       st._postCreateBtns = footer.filter(b => b && (b.textContent === '标为已整理' || b.textContent === '移回收件箱' || /挂到章节|已挂/.test(b.textContent || '')))
 

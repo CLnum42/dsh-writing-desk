@@ -27,13 +27,37 @@
       updateSaveIndicator()
     }
 
+    /** 保存状态文案（顶栏与纸面底栏共用）。 */
+    function saveStateLabel() {
+      return S.transient.saveState === 'saving' ? '保存中…' : S.transient.saveState === 'error' ? '保存失败' : `已保存 ${fmtTime(S.transient.lastSavedAt)}`
+    }
+    function saveStateTip() {
+      return S.transient.saveState === 'saving' ? '正在自动保存…' : S.transient.saveState === 'error' ? '保存失败' : `已自动保存 ${fmtTime(S.transient.lastSavedAt)}`
+    }
+    /** 保存状态点：① 素材（没有纸面）留在顶栏，②③④ 放在纸面底栏右侧。 */
+    function renderSaveDot() {
+      const st = S.transient.saveState
+      return h('span', { class: 'wd-savedot' + (st === 'saving' ? ' saving' : st === 'error' ? ' err' : ''), title: saveStateTip(), 'aria-label': saveStateTip() },
+        h('i'),
+        h('span', { class: 'wd-savedot-txt' }, saveStateLabel()))
+    }
+
     function updateSaveIndicator() {
-      const el = document.querySelector('.wd-savedot')
-      if (!el) return
-      el.classList.toggle('saving', S.transient.saveState === 'saving')
-      el.classList.toggle('err', S.transient.saveState === 'error')
-      const lbl = el.querySelector('span')
-      if (lbl) lbl.textContent = S.transient.saveState === 'saving' ? '保存中…' : S.transient.saveState === 'error' ? '保存失败' : `已保存 ${fmtTime(S.transient.lastSavedAt)}`
+      // 指示器出错不能影响保存本身（纯 Node 测试里的 document 只有 querySelector）
+      try {
+        let els = typeof document.querySelectorAll === 'function' ? document.querySelectorAll('.wd-savedot') : null
+        if (!els) {
+          const one = typeof document.querySelector === 'function' ? document.querySelector('.wd-savedot') : null
+          els = one ? [one] : []
+        }
+        for (const el of els) {
+          el.classList.toggle('saving', S.transient.saveState === 'saving')
+          el.classList.toggle('err', S.transient.saveState === 'error')
+          const lbl = el.querySelector('.wd-savedot-txt')
+          if (lbl) lbl.textContent = saveStateLabel()
+          el.title = saveStateTip()
+        }
+      } catch { /* ignore */ }
     }
 
     /* —— 退出 / 卸载前的应急备份（防 700ms 防抖窗口内强退或面板销毁丢稿） ——

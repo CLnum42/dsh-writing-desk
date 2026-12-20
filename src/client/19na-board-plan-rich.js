@@ -424,6 +424,8 @@ function boardPlanBuildChrome(hit, sections) {
   const foot = h('div', { class: 'wd-editor-foot wd-plan-foot' },
     wordEl,
     noteEl,
+    h('span', { class: 'grow' }),
+    renderSaveDot(),
   )
   const chrome = {
     el: null, rootId: hit.node.id, sections: sections || [],

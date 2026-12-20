@@ -71,6 +71,10 @@
         outlineWidth: 260,        // 大纲栏宽度（px，可拖动分隔条调整，按项目记住）
         refsShowAll: false,       // 材料区「可引文献」是否已展开全部（默认只列前 10 条）
         bodyFont: 'sans',         // 正文字体偏好：'sans'（黑体，默认）| 'serif'（宋体）
+        paperTheme: 'xuan',       // P4 外观 · 纸面主题：'auto'（跟随宿主明暗）| 'warm'（暖纸）| 'xuan'（宣纸衬线，默认）| 'ink'（灯下墨）
+        firstLineIndent: true,    // P4 外观 · 正文首行缩进 2 字符（只影响显示）
+        paperGrain: true,         // P4 外观 · 纸纹微噪点
+        noteNavTagOpen: undefined, // A9：① 左栏主题标签组是否展开（undefined = 默认：有生效筛选时展开）
         bodyPane: true,            // ④ 全文视图右栏是否展开（按项目记住）
         bodyRightTab: 'checks',    // ④ 全文右栏「资料 · 全书」页签：checks（检查，默认）| refs（文献）| comments（全书注释）
       },

@@ -162,7 +162,7 @@
       try {
         if (typeof destroyRichEditors === 'function') destroyRichEditors(rootEl)
         rootEl.innerHTML = ''
-        const app = h('div', { class: 'wd-app' },
+        const app = h('div', { class: 'wd-app' + (S.ui.focusMode && S.ui.mode !== 'library' && S.ui.view === 'project' ? ' is-focus' : '') },
           renderTopbar(),
           (S.ui.view === 'project' && S.data.project) ? renderArchiveBanner() : null,
           !S.transient.ready
@@ -173,7 +173,7 @@
                 ? renderWorkspace()
                 : renderHome(),
         )
-        app.dataset.bodyFont = S.ui.bodyFont === 'serif' ? 'serif' : 'sans'
+        if (typeof applyAppearance === 'function') applyAppearance(app)
         rootEl.appendChild(app)
       } catch (e) {
         if (typeof destroyRichEditors === 'function') destroyRichEditors(rootEl)

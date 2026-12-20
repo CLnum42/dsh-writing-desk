@@ -343,10 +343,18 @@
       }
       const tagItems = [...tagMap].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), 'zh'))
       if (tagItems.length || untagged) {
-        out.push(sec('主题标签（可多选）', [
-          navBtn({ label: '未标主题', n: untagged, on: tagFilters.includes('__none__'), title: '还没有打任何标签的笔记', onClick: () => onPick('tag', '__none__') }),
-          ...tagItems.map(([t, c]) => navBtn({ label: '#' + t, n: c, on: tagFilters.includes(t), title: `主题标签 #${t}：${c} 条（可与其它筛选叠加）`, onClick: () => onPick('tag', t) })),
-        ]))
+        // A9：标签组默认折叠，左栏只展开「视图」「筛选」两组；有生效筛选或用户手动展开时才打开
+        const tagOpen = S.ui.noteNavTagOpen === true || (S.ui.noteNavTagOpen !== false && tagFilters.length > 0)
+        out.push(h('details', {
+          class: 'wd-note-nav-more wd-note-nav-tags', open: tagOpen,
+          onToggle: e => { S.ui.noteNavTagOpen = e.currentTarget.open },
+        },
+          h('summary', { class: 'wd-note-nav-title' }, '主题标签（可多选）', tagFilters.length ? h('span', { class: 'wd-note-nav-n' }, String(tagFilters.length)) : null),
+          h('div', { class: 'wd-note-nav-group' },
+            navBtn({ label: '未标主题', n: untagged, on: tagFilters.includes('__none__'), title: '还没有打任何标签的笔记', onClick: () => onPick('tag', '__none__') }),
+            ...tagItems.map(([t, c]) => navBtn({ label: '#' + t, n: c, on: tagFilters.includes(t), title: `主题标签 #${t}：${c} 条（可与其它筛选叠加）`, onClick: () => onPick('tag', t) })),
+          ),
+        ))
       } else {
         out.push(sec('主题标签', emptyState({ compact: true, title: '暂无主题标签' })))
       }

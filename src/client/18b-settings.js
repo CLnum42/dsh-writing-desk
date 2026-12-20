@@ -50,7 +50,7 @@
     function showSettingsPanel(initialGit, initialData, initialTab, initialGitError) {
       let git = initialGit || null
       let data = initialData || {}
-      let tab = initialTab === 'local' ? 'local' : initialTab === 'ai' ? 'ai' : 'git'
+      let tab = initialTab === 'local' ? 'local' : initialTab === 'ai' ? 'ai' : initialTab === 'look' ? 'look' : 'git'
       let gitError = initialGitError || ''
       let repoName = 'writing-desk-data'
       let remoteDraft = git && git.remoteUrl ? git.remoteUrl : ''
@@ -429,15 +429,50 @@
         return frag
       }
 
+      function lookTab() {
+        const frag = h('div', { class: 'wd-settings-tab' })
+        frag.appendChild(h('div', { class: 'wd-settings-hero' },
+          h('div', { class: 'wd-settings-hero-t' }, ic('pen', 16), ' 外观'),
+          h('div', { class: 'wd-settings-hero-s' }, '纸面主题、正文首行缩进与纸纹只影响显示，不改文稿内容，也不影响导出；按项目记住。'),
+        ))
+        const cur = ['warm', 'xuan', 'ink'].includes(S.ui.paperTheme) ? S.ui.paperTheme : 'auto'
+        const themes = [
+          ['auto', '跟随宿主', '跟随 DSH 的明暗', 'linear-gradient(135deg, #F1EDE6 50%, #24221F 50%)'],
+          ['warm', '暖纸', '暖纸 + 黑体正文', '#FFFDF9'],
+          ['xuan', '宣纸衬线', '更浅的宣纸 + 宋体正文', '#FFFCF4'],
+          ['ink', '灯下墨', '深色纸面', '#24221F'],
+        ]
+        frag.appendChild(h('div', { class: 'wd-data-section-t' }, '纸面主题'))
+        frag.appendChild(h('div', { class: 'wd-look-themes', role: 'radiogroup', 'aria-label': '纸面主题' },
+          themes.map(([k, label, hint, swatch]) => h('button', {
+            class: 'wd-look-theme' + (cur === k ? ' is-active' : ''), type: 'button', role: 'radio',
+            'aria-checked': String(cur === k), dataset: { lookTheme: k },
+            onClick: () => { setPaperTheme(k); paint() },
+          }, h('i', { class: 'wd-look-swatch', style: { background: swatch } }), h('b', null, label), h('span', null, hint))),
+        ))
+        const indentCk = h('input', { type: 'checkbox' }); indentCk.checked = S.ui.firstLineIndent !== false
+        const grainCk = h('input', { type: 'checkbox' }); grainCk.checked = S.ui.paperGrain !== false
+        indentCk.addEventListener('change', () => setAppearancePref('firstLineIndent', indentCk.checked))
+        grainCk.addEventListener('change', () => setAppearancePref('paperGrain', grainCk.checked))
+        frag.appendChild(h('div', { class: 'wd-data-section-t' }, '正文与纸面'))
+        frag.appendChild(h('div', { class: 'wd-settings-stack' },
+          h('label', { class: 'wd-settings-check' }, indentCk, ' 正文首行缩进 2 字符（中文排版惯例；只影响显示）'),
+          h('label', { class: 'wd-settings-check' }, grainCk, ' 纸纹微噪点（纸面加一层极淡的纤维纹理）'),
+        ))
+        frag.appendChild(h('div', { class: 'wd-data-sub' }, '正文字体（黑体 / 宋体）仍在顶栏「更多」里切换；选「宣纸衬线」时正文固定用宋体。'))
+        return frag
+      }
+
       function paint() {
         body.innerHTML = ''
         const tabs = h('div', { class: 'wd-settings-tabs', role: 'tablist' },
           h('button', { class: 'wd-settings-tabbtn' + (tab === 'git' ? ' is-active' : ''), type: 'button', role: 'tab', dataset: { settingsTab: 'git' }, onClick: () => { tab = 'git'; paint() } }, ic('save', 13), ' Git / GitHub 云备份'),
           h('button', { class: 'wd-settings-tabbtn' + (tab === 'local' ? ' is-active' : ''), type: 'button', role: 'tab', dataset: { settingsTab: 'local' }, onClick: () => { tab = 'local'; paint() } }, ic('history', 13), ' 本机备份与提醒'),
           h('button', { class: 'wd-settings-tabbtn' + (tab === 'ai' ? ' is-active' : ''), type: 'button', role: 'tab', dataset: { settingsTab: 'ai' }, onClick: () => { tab = 'ai'; paint() } }, ic('spark', 13), ' AI 辅助'),
+          h('button', { class: 'wd-settings-tabbtn' + (tab === 'look' ? ' is-active' : ''), type: 'button', role: 'tab', dataset: { settingsTab: 'look' }, onClick: () => { tab = 'look'; paint() } }, ic('pen', 13), ' 外观'),
         )
         body.appendChild(tabs)
-        body.appendChild(tab === 'git' ? gitTab() : tab === 'ai' ? aiTab() : localTab())
+        body.appendChild(tab === 'git' ? gitTab() : tab === 'ai' ? aiTab() : tab === 'look' ? lookTab() : localTab())
       }
 
       paint()

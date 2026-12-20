@@ -526,4 +526,18 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-git-logline .k { flex: none; padding: 0 5px; border-radius: 4px; background: var(--wd-bg2); color: var(--wd-text2); font-size: var(--wd-fs-micro); }
 .wd-git-logline .k.is-err { background: var(--wd-error-soft); color: var(--wd-error); }
 .wd-git-logline .m { flex: 1; min-width: 0; color: var(--wd-text); overflow-wrap: anywhere; }
+/* —— A5 笔记详情页脚：1 主 + 1 次 + ⋯ —— */
+.wd-note-foot-overflow { display: none; }
+.wd-lib-detail-foot .wd-note-foot-more { flex: none; color: var(--wd-text2); }
+.wd-lib-detail-foot .wd-note-foot-more:hover { color: var(--wd-text); background: var(--wd-hover); }
+
+/* —— P4 外观设置页：纸面主题四选一 —— */
+.wd-look-themes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 8px 0 4px; }
+.wd-look-theme { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 10px 12px; border: 1px solid var(--wd-border); border-radius: var(--wd-r-sm); background: var(--wd-bg); color: var(--wd-text); text-align: left; cursor: pointer; transition: var(--wd-t); }
+.wd-look-theme:hover { border-color: var(--wd-accent); }
+.wd-look-theme.is-active { border-color: var(--wd-accent); background: var(--wd-accent-soft); box-shadow: inset 0 0 0 1px var(--wd-accent); }
+.wd-look-theme b { font-size: 13px; font-weight: 600; }
+.wd-look-theme span { font-size: 11.5px; color: var(--wd-text3); line-height: 1.4; }
+.wd-look-swatch { width: 100%; height: 26px; border-radius: 4px; border: 1px solid var(--wd-border-soft); margin-bottom: 3px; }
 `
+

@@ -18,6 +18,9 @@
           rightWidth: S.ui.rightWidth,
           outlineWidth: S.ui.outlineWidth,
           bodyFont: S.ui.bodyFont === 'serif' ? 'serif' : 'sans',
+          paperTheme: ['warm', 'xuan', 'ink'].includes(S.ui.paperTheme) ? S.ui.paperTheme : 'auto',
+          firstLineIndent: S.ui.firstLineIndent !== false,
+          paperGrain: S.ui.paperGrain !== false,
           noteView: S.ui.noteView === 'board' ? 'board' : 'list',
           noteNavOpen: S.ui.noteNavOpen !== false,
           refNavOpen: S.ui.refNavOpen !== false,
@@ -42,6 +45,10 @@
       S.ui.outlineWidth = PANE_LIMITS.left.def
       S.ui.refsShowAll = false
       S.ui.bodyFont = 'sans'
+      S.ui.paperTheme = 'auto'
+      S.ui.firstLineIndent = true
+      S.ui.paperGrain = true
+      S.ui.noteNavTagOpen = undefined
       S.ui.noteView = 'list'
       S.ui.noteNavOpen = true
       S.ui.refNavOpen = true
@@ -67,6 +74,9 @@
             if (typeof p.rightWidth === 'number' && isFinite(p.rightWidth)) S.ui.rightWidth = clampPaneWidth('right', p.rightWidth)
             if (typeof p.outlineWidth === 'number' && isFinite(p.outlineWidth)) S.ui.outlineWidth = clampPaneWidth('left', p.outlineWidth)
             if (p.bodyFont === 'serif' || p.bodyFont === 'sans') S.ui.bodyFont = p.bodyFont
+            if (['auto', 'warm', 'xuan', 'ink'].includes(p.paperTheme)) S.ui.paperTheme = p.paperTheme
+            if (p.firstLineIndent === false) S.ui.firstLineIndent = false
+            if (p.paperGrain === false) S.ui.paperGrain = false
             if (p.noteView === 'board' || p.noteView === 'list') S.ui.noteView = p.noteView
             if (p.noteNavOpen === false) S.ui.noteNavOpen = false
             if (p.refNavOpen === false) S.ui.refNavOpen = false
@@ -160,12 +170,33 @@
           )))
       document.body.appendChild(menu)
       const r = anchor.getBoundingClientRect()
-      menu.style.top = `${Math.round(r.bottom + 6)}px`
-      if (align === 'left') {
-        const mw = menu.offsetWidth || 200
-        menu.style.left = `${Math.max(8, Math.min(Math.round(r.left), window.innerWidth - mw - 8))}px`
+      const vh = window.innerHeight || 0
+      const vw = window.innerWidth || 0
+      const mw = menu.offsetWidth || 200
+      const mh = menu.offsetHeight || 0
+      const gap = 6
+      const below = Math.round(r.bottom + gap)
+      // 贴底的触发按钮（页脚 ⋯、列表末项 ⋯）：下方放不下就翻到上方；上下都放不下就夹在视口内并允许滚动
+      if (vh && mh && below + mh > vh - 8) {
+        if (r.top - gap - mh >= 8) {
+          menu.style.bottom = `${Math.round(vh - r.top + gap)}px`
+        } else {
+          menu.style.top = `${Math.max(8, vh - mh - 8)}px`
+          menu.style.maxHeight = `${Math.max(120, vh - 16)}px`
+          menu.style.overflowY = 'auto'
+        }
       } else {
-        menu.style.right = `${Math.max(8, Math.round(window.innerWidth - r.right))}px`
+        menu.style.top = `${below}px`
+      }
+      if (align === 'left') {
+        menu.style.left = `${Math.max(8, Math.min(Math.round(r.left), (vw || window.innerWidth) - mw - 8))}px`
+      } else {
+        const right = Math.max(8, Math.round(vw - r.right))
+        if (vw && right + mw > vw - 8) {
+          menu.style.left = `${Math.max(8, Math.min(Math.round(r.right - mw), vw - mw - 8))}px`
+        } else {
+          menu.style.right = `${right}px`
+        }
       }
       anchor.setAttribute('aria-haspopup', 'menu')
       anchor.setAttribute('aria-expanded', 'true')
@@ -233,12 +264,8 @@
       })
 
       // 保存状态用一枚圆点表达（绿 = 已保存 · 橙 = 保存中 · 红 = 失败），时间与说明只在悬停提示里；失败时才带文字。
-      const saveSt = S.transient.saveState
-      const savedTip = saveSt === 'saving' ? '正在自动保存…' : saveSt === 'error' ? '保存失败' : `已自动保存 ${fmtTime(S.transient.lastSavedAt)}`
-      const savedot = h('span', { class: 'wd-savedot' + (saveSt === 'saving' ? ' saving' : saveSt === 'error' ? ' err' : ''), title: savedTip, 'aria-label': savedTip },
-        h('i'),
-        saveSt === 'error' ? h('span', { class: 'wd-savedot-txt' }, '保存失败') : null)
-      if (!S.data.project) savedot.style.display = 'none'
+      // A2：保存状态移到纸面底栏（②③④）；① 素材没有纸面，保留在顶栏
+      const savedot = S.data.project && S.ui.mode === 'library' ? renderSaveDot() : null
 
       // 四段流程导航（设计稿 §3；现文案为 ① 素材 → ② 大纲 → ③ 章节 → ④ 全文），带派生待办计数
       const modeSwitch = renderSegNav()
@@ -282,6 +309,7 @@
         moreItems.push({ divider: true })
         moreItems.push({ label: '正文字体：黑体', icon: 'pen', checked: S.ui.bodyFont !== 'serif', onClick: () => setBodyFont('sans') })
         moreItems.push({ label: '正文字体：宋体', icon: 'pen', checked: S.ui.bodyFont === 'serif', onClick: () => setBodyFont('serif') })
+        moreItems.push({ label: '外观（纸面主题 / 首行缩进 / 纸纹）…', icon: 'pen', onClick: () => openSettingsPanel('look') })
         moreItems.push({ divider: true })
         moreItems.push({ label: '快捷键一览', icon: 'note', onClick: openShortcutsModal })
         moreItems.push({ divider: true })
@@ -318,6 +346,35 @@
       const app = rootEl && rootEl.querySelector('.wd-app')
       if (app) app.dataset.bodyFont = next
       toast(next === 'serif' ? '正文字体：宋体' : '正文字体：黑体')
+    }
+
+    /** P4 外观：把偏好写到 .wd-app 的 data-* 上（每次整树重绘后由 20-render-root 再调一次）。 */
+    function applyAppearance(app) {
+      const el = app || (rootEl && rootEl.querySelector('.wd-app'))
+      if (!el || !el.dataset) return
+      el.dataset.bodyFont = S.ui.bodyFont === 'serif' ? 'serif' : 'sans'
+      el.dataset.paper = S.ui.paperTheme === 'xuan' ? 'xuan' : 'warm'
+      el.dataset.indent = S.ui.firstLineIndent !== false ? '1' : '0'
+      el.dataset.grain = S.ui.paperGrain !== false ? '1' : '0'
+    }
+
+    /** 纸面主题：auto 跟随宿主明暗；warm / xuan 强制浅色；ink 强制深色（灯下墨）。 */
+    function setPaperTheme(next) {
+      const v = ['warm', 'xuan', 'ink'].includes(next) ? next : 'auto'
+      if (S.ui.paperTheme === v) return
+      S.ui.paperTheme = v
+      saveUiPrefs()
+      if (typeof applyHostTheme === 'function') applyHostTheme()
+      applyAppearance()
+      toast(v === 'ink' ? '纸面主题：灯下墨' : v === 'xuan' ? '纸面主题：宣纸衬线' : v === 'warm' ? '纸面主题：暖纸' : '纸面主题：跟随宿主')
+    }
+
+    /** 外观开关（正文首行缩进 / 纸纹）：立即生效，按项目记住。 */
+    function setAppearancePref(key, val) {
+      if (key !== 'firstLineIndent' && key !== 'paperGrain') return
+      S.ui[key] = !!val
+      saveUiPrefs()
+      applyAppearance()
     }
 
     function renderRail(side, label) {

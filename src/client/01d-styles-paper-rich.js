@@ -678,7 +678,23 @@ h3.wd-body-h { font-size: 1.06em; }
 @media (max-width: 900px) {
   .wd-org-board-rich .wd-board-head, .wd-org-board-rich .wd-plan-paper { padding-left: 16px; padding-right: 16px; }
 }
+/* —— A6 ② 行内笔记链接：紫藤左竖线 + 纸底 + 圆角（归入批注层，不再像「被选中的文字」） —— */
+.wd-plan-rich-mount .wd-rd-note,
+.wd-plan-static .wd-rd-note {
+  display: inline; padding: 1px 6px 1px 7px; border-radius: 0 4px 4px 0;
+  color: var(--wd-text); font-weight: 500; text-decoration: none;
+  background: var(--wd-bg); box-shadow: inset 2px 0 0 var(--wd-comment);
+  cursor: pointer; box-decoration-break: clone; -webkit-box-decoration-break: clone; transition: var(--wd-t);
+}
+.wd-plan-rich-mount .wd-rd-note::before,
+.wd-plan-static .wd-rd-note::before {
+  content: ''; display: inline-block; width: 5px; height: 5px; margin: 0 5px 1px 0; border-radius: 50%;
+  background: var(--wd-comment); opacity: .85; vertical-align: middle;
+}
+.wd-plan-rich-mount .wd-rd-note:hover,
+.wd-plan-static .wd-rd-note:hover { color: var(--wd-comment); background: var(--wd-comment-soft); }
 `
 
     /* 样式表按区域拆成 4 个源文件（01a–01d），按上面的顺序直接拼接；顺序即 CSS 级联顺序。 */
     const STYLE_SHEET = [STYLE_SHEET_PART_1, STYLE_SHEET_PART_2, STYLE_SHEET_PART_3, STYLE_SHEET_PART_4].join('')
+

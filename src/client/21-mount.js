@@ -34,7 +34,10 @@
       try {
         const de = document.documentElement
         if (!de || !de.setAttribute) return
-        const next = detectHostTheme()
+        // 外观里显式选过主题就以用户选择为准（ink = 灯下墨；warm / xuan = 浅色），否则跟随宿主明暗
+        const pref = S && S.ui ? S.ui.paperTheme : 'auto'
+        const forced = pref === 'ink' ? 'dark' : (pref === 'warm' || pref === 'xuan') ? 'light' : null
+        const next = forced || detectHostTheme()
         if (!next) {
           if (de.getAttribute('data-wd-theme')) de.removeAttribute('data-wd-theme')
           return

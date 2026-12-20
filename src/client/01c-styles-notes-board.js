@@ -539,5 +539,11 @@ button.wd-zshot-miss:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--
 .wd-rich-pm .wd-zcite::after { content: '↗'; margin-left: 2px; font-size: 0.72em; vertical-align: super; opacity: .7; }
 .wd-rich-pm .wd-zcite:hover { background: var(--wd-accent-soft); text-decoration-style: solid; }
 .wd-shotview-foot { display: inline-flex; align-items: center; gap: 6px; }
+/* —— A9 ① 左栏：可折叠的筛选组（主题标签 / 颜色） —— */
+.wd-note-nav-more > summary { display: flex; align-items: center; gap: 6px; }
+.wd-note-nav-more > summary .wd-note-nav-n { order: 1; }
+.wd-note-nav-more > summary::after { content: '▾'; order: 2; margin-left: auto; font-size: 10px; color: var(--wd-text3); }
+.wd-note-nav-more[open] > summary::after { content: '▴'; }
 `
+
 

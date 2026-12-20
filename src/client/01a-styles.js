@@ -664,4 +664,62 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
 .wd-reading-textarea { width: 100%; min-height: 210px; resize: vertical; line-height: 1.75; font-family: var(--wd-font-body); }
 .wd-reading-hint { line-height: 1.65; }
 .wd-batch-host .wd-batch-bar { border-top: 1px solid var(--wd-border-soft); }
+/* —— A2 保存状态点：文字默认弱化，只有保存中 / 失败才上色 —— */
+.wd-savedot-txt { color: var(--wd-text3); }
+.wd-savedot.saving .wd-savedot-txt { color: var(--wd-warn); }
+.wd-savedot.err .wd-savedot-txt { color: var(--wd-error); }
+.wd-editor-foot .wd-savedot { flex: none; }
+
+/* —— A12 专注模式增强：顶栏与侧栏轨道淡出（悬停 / 键盘聚焦时回来），纸面独自居中 —— */
+.wd-app.is-focus .wd-topbar { opacity: 0; transition: opacity 220ms var(--wd-ease); }
+.wd-app.is-focus .wd-topbar:hover,
+.wd-app.is-focus .wd-topbar:focus-within { opacity: 1; }
+.wd-app.is-focus .wd-ws > .wd-rail { opacity: 0; transition: opacity 220ms var(--wd-ease); }
+.wd-app.is-focus .wd-ws > .wd-rail:hover,
+.wd-app.is-focus .wd-ws > .wd-rail:focus-visible { opacity: 1; }
+.wd-app.is-focus .wd-center { padding-top: 8px; }
+
+/* —— P4 外观 · 纸面主题：宣纸衬线（更浅更暖的纸 + 宋体正文） —— */
+.wd-app[data-paper="xuan"] {
+  --wd-canvas: #F4F0E7;
+  --wd-bg: #FFFCF4;
+  --wd-bg1: #FAF7F0;
+  --wd-font-body: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", serif;
+}
+
+/* —— P4 外观 · 正文首行缩进 2 字符（只影响 ③ 章节与 ④ 全文的纸面正文，不动 ② 规划稿与 ① 笔记） —— */
+.wd-app[data-indent="1"] .wd-rich-chapter-mount .wd-rich-pm > p,
+.wd-app[data-indent="1"] .wd-rich-body-editor .wd-rich-pm > p { text-indent: 2em; }
+.wd-app[data-indent="1"] .wd-rich-chapter-mount .wd-rich-pm li > p,
+.wd-app[data-indent="1"] .wd-rich-chapter-mount .wd-rich-pm blockquote > p,
+.wd-app[data-indent="1"] .wd-rich-chapter-mount .wd-rich-pm td > p,
+.wd-app[data-indent="1"] .wd-rich-chapter-mount .wd-rich-pm th > p,
+.wd-app[data-indent="1"] .wd-rich-body-editor .wd-rich-pm li > p,
+.wd-app[data-indent="1"] .wd-rich-body-editor .wd-rich-pm blockquote > p,
+.wd-app[data-indent="1"] .wd-rich-body-editor .wd-rich-pm td > p,
+.wd-app[data-indent="1"] .wd-rich-body-editor .wd-rich-pm th > p { text-indent: 0; }
+/* 回退路径（textarea + 镜像层）：两者必须同步，否则镜像层错位 */
+.wd-app[data-indent="1"] .wd-draft,
+.wd-app[data-indent="1"] .wd-paper-mirror { text-indent: 2em; }
+
+/* —— P4 外观 · 纸纹微噪点：两层极淡的暖色点阵，只铺在纸面上，不挡交互 —— */
+.wd-app[data-grain="1"] .wd-paper,
+.wd-app[data-grain="1"] .wd-body-paper { position: relative; isolation: isolate; }
+.wd-app[data-grain="1"] .wd-paper::before,
+.wd-app[data-grain="1"] .wd-body-paper::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit;
+  background-image:
+    radial-gradient(rgba(58, 45, 25, .055) 1px, transparent 1.3px),
+    radial-gradient(rgba(58, 45, 25, .04) 1px, transparent 1.3px),
+    linear-gradient(180deg, rgba(58, 45, 25, .02), transparent 140px);
+  background-size: 23px 23px, 37px 37px, 100% 100%;
+  background-position: 0 0, 11px 17px, 0 0;
+}
+[data-wd-theme="dark"] .wd-app[data-grain="1"] .wd-paper::before,
+[data-wd-theme="dark"] .wd-app[data-grain="1"] .wd-body-paper::before {
+  background-image:
+    radial-gradient(rgba(236, 232, 225, .05) 1px, transparent 1.3px),
+    radial-gradient(rgba(236, 232, 225, .035) 1px, transparent 1.3px);
+}
 `
+

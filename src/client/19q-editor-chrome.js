@@ -78,6 +78,7 @@
         h('span', { class: 'wd-draft-words' }, editorFootWordLabel(words, target)),
         target ? h('span', { class: 'wd-draft-progress', title: `目标 ${target} 字，已完成 ${pct}%` }, h('i', { style: { width: `${pct}%` } })) : null,
         h('span', { class: 'grow' }),
+        renderSaveDot(),
         h('span', {
           class: 'wd-draft-issues wd-issue-link',
           title: '点击查看引用检查',
