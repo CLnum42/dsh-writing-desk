@@ -16,6 +16,7 @@ import { pruneNoteRank, sanitizeNoteOrder } from '../note-order.js'
 import { flattenOutline } from '../outline.js'
 import { listFileCandidates, adoptFileNotes as adoptFileBlocks } from '../file-sources.js'
 import { prepareLocalNote, runOpenCommand, zoteroRefUrl } from '../open.js'
+import { loadZoteroNoteMedia, locateZoteroImage } from '../zotero-media.js'
 import { mergeSamePageNotes } from '../note-merge.js'
 import { rankChapterNotes } from '../note-rank.js'
 import { RICH_DOC_VERSION, normalizeRichDoc, richDocToMarkdown, richDocFingerprint } from '../shared/rich-text.js'
@@ -380,10 +381,64 @@ export function createNoteHandlers(shared) {
       return rankChapterNotes({ ctx, store, project, body: body || {} })
     },
 
+    /* ── Zotero 内嵌截图与回链（P8）：右栏按需取；图从本机 Zotero 数据目录流式返回 ── */
+    async noteZoteroMedia(id, nid) {
+      const project = mustProject(id)
+      const note = store.getNotes(id).find(n => n.id === nid)
+      if (!note) throw new HttpError(404, '笔记不存在')
+      const s = note.source || {}
+      if (!s.annotationId || (s.kind !== 'zotero-note' && s.kind !== 'zotero-annotation' && s.kind !== 'zotero')) {
+        return { images: [], referred: [] }
+      }
+      const libraryID = project.zotero && project.zotero.libraryID
+      const parsed = await loadZoteroNoteMedia(zotero, { annotationId: s.annotationId, libraryID })
+      const images = (parsed.images || []).map((im, i) => ({
+        index: i,
+        page: im.page || '',
+        color: im.color || '',
+        key: im.annotationKey || '',
+        att: im.attachmentKey || '',
+        exists: !!locateZoteroImage(im.annotationKey, im.attachmentKey),
+      }))
+      return { images, referred: parsed.referred || [], ...(parsed.offline ? { offline: true } : {}) }
+    },
+
+    async zoteroImage(req, res, id) {
+      mustProject(id)
+      let key = ''
+      let att = ''
+      try {
+        const u = new URL(req.url || '/', 'http://local')
+        key = u.searchParams.get('key') || ''
+        att = u.searchParams.get('att') || ''
+      } catch { /* ignore */ }
+      const hit = locateZoteroImage(key, att)
+      if (!hit) {
+        res.writeHead(404, { 'content-type': 'application/json; charset=utf-8' })
+        res.end(JSON.stringify({ error: '截图未找到' }))
+        return undefined
+      }
+      const stat = fs.statSync(hit.path)
+      res.writeHead(200, {
+        'content-type': hit.mime,
+        'content-length': stat.size,
+        'x-content-type-options': 'nosniff',
+        'cache-control': 'private, max-age=86400',
+      })
+      fs.createReadStream(hit.path).pipe(res)
+      return undefined
+    },
+
     async openTarget(id, body) {
       mustProject(id)
       const kind = str(body.kind)
       const targetId = str(body.id || body.key)
+      if (kind === 'url') {
+        // 只放行 Zotero 自己的 zotero:// 链接（如 "Referred in" 回链 zotero://note/u/<key>/…）
+        if (!/^zotero:\/\//i.test(targetId)) throw new HttpError(400, '只允许打开 Zotero 链接')
+        await runOpenCommand(targetId)
+        return { ok: true, mode: 'zotero', target: targetId }
+      }
       if (kind === 'ref') {
         const ref = store.getRefs(id).find(r => r.key === targetId)
         if (!ref) throw new HttpError(404, '文献不存在')

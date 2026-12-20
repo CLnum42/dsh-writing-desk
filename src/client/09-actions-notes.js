@@ -132,14 +132,41 @@
       return clipNoteText(m ? m[0].trim() : s, max)
     }
 
+    /**
+     * 清单摘要用的纯文本（P8）：Zotero 笔记里的内嵌截图占位 `[图片批注 · p.N]`、自动附带的引文括号
+     * `(作者, 2017, p. 3)` 与 `Referred in …` 回链行不是写作内容——它们在右栏有专门呈现（截图带 / 被引用于），
+     * 留在清单里只会把摘要挤成乱码。这里只影响清单摘要，不动笔记正文。
+     */
+    function notePreviewPlain(n) {
+      const text = noteText(n)
+      const plain = notePlainText(text).replace(/\s+/g, ' ').trim()
+      const src = (n && n.source) || {}
+      const isZotero = !!(src.kind === 'zotero-note' || src.kind === 'zotero-annotation' || src.kind === 'zotero') || !!(src.itemKey && !src.fileId)
+      if (!isZotero) return plain
+      return plain
+        .replace(/\[图片批注(?:\s*·\s*p\.[^\]]*)?\]/g, ' ')
+        .replace(/[（(][^()（）]{0,90}?(?:19|20)\d{2}[a-z]?,\s*pp?\.\s*[\d\-–—]+[^()（）]{0,24}[)）]/g, ' ')
+        .replace(/(?:^|\s)Referred in\s[\s\S]*?(?=\sReferred in\s|$)/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+    }
+
+    /** 卡片上的「Zotero 截图 ×N」：纯截图笔记的摘要兜底（N = 正文里内嵌截图占位数量）。 */
+    function noteEmbeddedShotCount(n) {
+      const m = String(noteText(n) || '').match(/\[图片批注(?:\s*·|\])/g)
+      return m ? m.length : 0
+    }
+
     /** 卡片的「内容主行」：用户标题 > AI 摘要 > 正文首句；自动生成的来源标题不再占主位。 */
     function noteCardLead(n, max = 90) {
       if (!n) return '未命名笔记'
       if (noteHasUserTitle(n)) return clipNoteText(n.title, max)
       const ai = noteAiSummaryText(n)
       if (ai) return clipNoteText(ai, max)
-      const plain = notePlainText(noteText(n)).replace(/\s+/g, ' ').trim()
+      const plain = notePreviewPlain(n)
       if (plain) return noteFirstSentence(plain, max)
+      const shots = noteEmbeddedShotCount(n)
+      if (shots) return `［Zotero 截图 ×${shots}］`
       if (n.kind === 'image-note') return '［图片］'
       return '（空笔记）'
     }
@@ -147,7 +174,7 @@
     /** 卡片第二行正文预览：只有主行是用户标题 / AI 摘要时才需要，避免和主行重复。 */
     function noteCardPreview(n, max = 110) {
       if (!n || (!noteHasUserTitle(n) && !noteAiSummaryText(n))) return ''
-      const plain = notePlainText(noteText(n)).replace(/\s+/g, ' ').trim()
+      const plain = notePreviewPlain(n)
       return plain ? clipNoteText(plain, max) : ''
     }
 

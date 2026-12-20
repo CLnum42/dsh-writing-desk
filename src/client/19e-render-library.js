@@ -939,6 +939,8 @@
           h('div', { class: 't wd-anno-quote-t' }, lead),
           metaKids.length ? h('div', { class: 's wd-anno-rowmeta' }, ...metaKids) : null,
         ),
+        // P8：悬停 / 聚焦时行尾出现统一的 Zotero 跳转小钮（书 + ↗），不进右栏也能直接跳回 Zotero 原文批注
+        zoteroOpenIconBtn({ kind: 'note', id: n.id, title: '在 Zotero 中打开这条批注（跳到原文所在位置）', className: 'wd-anno-zopen' }),
       )
       return row
     }
@@ -960,11 +962,13 @@
       return h('div', null, entries.map(([key, g]) => {
         const collapsed = !!annoCollapsed[key]
         const toggle = () => { annoCollapsed[key] = !collapsed; if (libListRefresh) libListRefresh() }
+        const gItemKey = (g.items.find(x => x.source && x.source.itemKey) || {}).source
         return h('div', { class: 'wd-lib-group wd-anno-group' },
           h('div', { class: 'wd-lib-grouphead' },
             h('button', { class: 'wd-node-caret', title: collapsed ? '展开' : '折叠', 'aria-label': collapsed ? '展开文献批注' : '折叠文献批注', onClick: toggle }, ic(collapsed ? 'right' : 'down', 12)),
             h('span', { class: 'wd-lib-grouptitle', title: g.label, onClick: toggle }, g.label),
             h('span', { class: 'wd-mat-count' }, String(g.items.length)),
+            gItemKey ? zoteroOpenIconBtn({ kind: 'ref', id: gItemKey.itemKey, title: '在 Zotero 中打开这篇文献：' + g.label, className: 'wd-group-zopen' }) : null,
           ),
           collapsed ? null : h('div', null, g.items.map(n => annoGroupRow(n, true))),
         )

@@ -1370,6 +1370,27 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /\.wd-note-detail \.wd-note-richbox \.wd-rich-editor \{[^}]*border-top: 0; border-radius: 0 0 8px 8px;/.test(css1c)
       && /\.wd-note-detail \.wd-rich-editor \.wd-rich-pm blockquote \{[^}]*border-left: 3px solid var\(--wd-accent\);/.test(css1c)
       && /\.wd-note-aisum \{[^}]*border-radius: 8px;/.test(css1c))
+  check('P8 Zotero 关联层样式：统一 .wd-zlink 胶囊（书 + 标签 + ↗，hover 强调色）、截图带（88px 缩略图 + p.N 角标 + 悬停看大图）、批注行跳转小钮默认隐藏',
+    /\.wd-zlink \{[^}]*border: 1px solid var\(--wd-border\);[^}]*border-radius: 999px;/.test(css1c)
+      && /\.wd-zlink:hover, \.wd-zlink:focus-visible \{[^}]*border-color: var\(--wd-accent\); background: var\(--wd-accent-soft\);/.test(css1c)
+      && /\.wd-zlink-lg \{ height: 28px;/.test(css1c)
+      && /\.wd-shot \{ position: relative; flex: none; height: 88px;/.test(css1c)
+      && /\.wd-shot-page \{[^}]*background: var\(--wd-scrim\); color: var\(--wd-on-accent\);/.test(css1c)
+      && /\.wd-shot:hover \.wd-shot-zoom/.test(css1c)
+      && /\.wd-note-shots \{[^}]*border-radius: 8px; background: var\(--wd-bg1\);/.test(css1c)
+      && /\.wd-anno-zopen \{[^}]*opacity: 0; pointer-events: none;/.test(css1c)
+      && /\.wd-anno-row:hover \.wd-anno-zopen[^{]*\{ opacity: \.9; pointer-events: auto; \}/.test(css1c)
+      && /\.wd-note-media-host:empty, \.wd-note-refs-host:empty \{ display: none; \}/.test(css1c))
+  check('P8 统一入口源码：笔记来源胶囊 / 批注文献胶囊 / 批注页脚 / 资料页脚都走 zoteroOpenBtn，详情里不再有散装的「在 Zotero 中打开」wd-btn',
+    /zoteroOpenBtn\(/.test(detailSrc) && /wd-zlink wd-note-prov/.test(detailSrc) && /wd-anno-worklink/.test(detailSrc) && /wd-zlink-lg wd-anno-open-btn/.test(detailSrc)
+      && !/ic\('external', 13\), '在 Zotero 中打开'/.test(detailSrc)
+      && /zoteroOpenIconBtn\(/.test(listSrc))
+  check('P8 截图 / 回链源码：笔记右栏按需请求 zotero-media、图片走 zotero-image，回链走 openExternal(url)；只有 Zotero 来源且含占位符的笔记才触发',
+    /zotero-media/.test(detailSrc) && /zotero-image\?key=/.test(detailSrc) && /openExternal\('url', r\.url\)/.test(detailSrc)
+      && /function noteHasZoteroMedia/.test(detailSrc) && /图片批注\|Referred in/.test(detailSrc))
+  check('P8 清单摘要降噪源码：notePreviewPlain 剥离 [图片批注] / 引文括号 / Referred in，纯截图笔记兜底「Zotero 截图 ×N」',
+    /function notePreviewPlain/.test(notesActionSrc) && /\[图片批注/.test(notesActionSrc) && /Referred in/.test(notesActionSrc)
+      && /Zotero 截图 ×/.test(notesActionSrc) && /const plain = notePreviewPlain\(n\)/.test(notesActionSrc))
   check('P5 源码不再在清单行渲染类型徽标 / 已用于 / 标签（noteRow / annoGroupRow）',
     !/usageBadges\(/.test(listSrc.slice(listSrc.indexOf('function noteRow('), listSrc.indexOf('function renderAnnotationsTab(')))
       && !/wd-anno-tag-badge|annoTypeBadge\(/.test(listSrc.slice(listSrc.indexOf('function annoGroupRow('), listSrc.indexOf('function renderAnnotationsTab('))))

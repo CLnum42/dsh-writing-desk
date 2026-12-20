@@ -7,6 +7,8 @@ const env = process.env
 export const config = Object.freeze({
   /** Zotero MCP 插件（zotero-mcp-plugin）的地址 */
   zoteroMcpUrl: env.WRITING_DESK_ZOTERO_MCP || 'http://127.0.0.1:23120/mcp',
+  /** Zotero 数据目录（找内嵌截图用）；留空则默认 ~/Zotero */
+  zoteroDataDir: env.WRITING_DESK_ZOTERO_DATA_DIR || '',
   /** pdftotext 可执行文件（poppler）路径；留空则按常见安装位置查找 */
   pdftotextPath: env.PDFTOTEXT_PATH || '',
   /** 设为 1 时不调用 pdftotext（PDF 一律当作无法提取正文） */

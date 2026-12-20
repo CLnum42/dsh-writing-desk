@@ -39,6 +39,8 @@ const ROUTES = [
   ['POST', /^\/projects\/([\w-]+)\/notes\/zotero-sync\/check$/, 'checkZoteroSync'],
   ['POST', /^\/projects\/([\w-]+)\/notes\/zotero-sync\/apply$/, 'applyZoteroSync'],
   ['POST', /^\/projects\/([\w-]+)\/notes\/([\w-]+)\/summary$/, 'summarizeNoteAi'],
+  ['GET', /^\/projects\/([\w-]+)\/notes\/([\w-]+)\/zotero-media$/, 'noteZoteroMedia'],
+  ['GET', /^\/projects\/([\w-]+)\/zotero-image$/, 'zoteroImage', 'raw'],
   ['GET', /^\/projects\/([\w-]+)\/notes\/([\w-]+)$/, 'getNote'],
   ['PUT', /^\/projects\/([\w-]+)\/notes\/([\w-]+)$/, 'updateNote'],
   ['DELETE', /^\/projects\/([\w-]+)\/notes\/([\w-]+)$/, 'deleteNote'],

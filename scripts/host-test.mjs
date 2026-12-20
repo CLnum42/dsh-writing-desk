@@ -1519,5 +1519,51 @@ console.log('zotero import unit ok')
   console.log('noteGaps sanitize / persist / delete transfer ok')
 }
 
+// —— P8：Zotero 内嵌截图 / Referred in 回链解析 + 图片端点 + zotero:// url 打开 ——
+{
+  const { parseZoteroNoteMedia, locateZoteroImage, loadZoteroNoteMedia, clearZoteroMediaCache } = await import('../src/zotero-media.js')
+  const ann = encodeURIComponent(JSON.stringify({ annotationKey: 'ANN123', pageLabel: '6', color: '#ffd400' }))
+  const html = `<div data-schema-version="8"><h1>标题</h1><p>正文</p><p><img alt="" data-attachment-key="ATT123" data-annotation="${ann}"></p><p>Referred in <a href="zotero://note/u/NOTEK9/?ignore=1&amp;line=85">第三章 标题/3.1 节</a></p><p>Referred in <a href="https://example.com/x">外链</a></p></div>`
+  const parsed = parseZoteroNoteMedia(html)
+  if (parsed.images.length !== 1 || parsed.images[0].annotationKey !== 'ANN123' || parsed.images[0].attachmentKey !== 'ATT123' || parsed.images[0].page !== '6') throw new Error('内嵌截图解析不符：' + JSON.stringify(parsed.images))
+  if (parsed.referred.length !== 1 || parsed.referred[0].key !== 'NOTEK9' || parsed.referred[0].url !== 'zotero://note/u/NOTEK9/?ignore=1&line=85' || !parsed.referred[0].label.includes('第三章')) throw new Error('Referred in 解析不符：' + JSON.stringify(parsed.referred))
+
+  const zd = '/tmp/wd-test-zotero-data'
+  fs.rmSync(zd, { recursive: true, force: true })
+  fs.mkdirSync(`${zd}/storage/ATT123`, { recursive: true })
+  fs.writeFileSync(`${zd}/storage/ATT123/image.png`, Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]))
+  fs.mkdirSync(`${zd}/cache/library`, { recursive: true })
+  fs.writeFileSync(`${zd}/cache/library/CACHE1.png`, Buffer.from([0x89, 0x50, 0x4e, 0x47, 9]))
+  if (!locateZoteroImage('ANN123', 'ATT123', zd)) throw new Error('应能在 storage/<附件>/image.png 找到截图')
+  if (!locateZoteroImage('CACHE1', '', zd)) throw new Error('应能在 cache/library/<批注>.png 找到截图')
+  if (locateZoteroImage('../evil', '', zd) || locateZoteroImage('NOPE', 'NOPE', zd)) throw new Error('非法 key / 不存在的文件不应命中')
+  clearZoteroMediaCache()
+  const loaded = await loadZoteroNoteMedia({ getAnnotation: async () => ({ content: html }) }, { annotationId: 'ANN123', libraryID: 1 })
+  if (loaded.images.length !== 1 || loaded.referred.length !== 1) throw new Error('loadZoteroNoteMedia 应解析原始 HTML：' + JSON.stringify(loaded))
+  const offline = await loadZoteroNoteMedia({ getAnnotation: async () => { throw new Error('down') } }, { annotationId: 'OFFLINE', libraryID: 1 })
+  if (!offline.offline || offline.images.length !== 0) throw new Error('Zotero 不可用时应静默返回 offline + 空结果')
+
+  process.env.WRITING_DESK_ZOTERO_DATA_DIR = zd
+  const zp = (await J('POST', '/projects', { name: 'Zotero 截图测试' })).project.id
+  const localNote = (await J('POST', `/projects/${zp}/notes`, { title: '本地', content: '正文 [图片批注 · p.3]' })).note
+  const localMedia = await J('GET', `/projects/${zp}/notes/${localNote.id}/zotero-media`)
+  if (localMedia.images.length !== 0 || localMedia.referred.length !== 0) throw new Error('本地笔记不应返回 Zotero 媒体：' + JSON.stringify(localMedia))
+  const hitRes = await fetch(`${base}/projects/${zp}/zotero-image?key=ANN123&att=ATT123`)
+  if (hitRes.status !== 200 || hitRes.headers.get('content-type') !== 'image/png' || (await hitRes.arrayBuffer()).byteLength !== 7) throw new Error('zotero-image 命中应返回 PNG 字节：' + hitRes.status)
+  if (hitRes.headers.get('x-content-type-options') !== 'nosniff') throw new Error('zotero-image 应带 nosniff')
+  const cacheRes = await fetch(`${base}/projects/${zp}/zotero-image?key=CACHE1`)
+  if (cacheRes.status !== 200) throw new Error('zotero-image 应支持 cache/library 兜底：' + cacheRes.status)
+  const missRes = await fetch(`${base}/projects/${zp}/zotero-image?key=NOPE&att=NOPE`)
+  if (missRes.status !== 404) throw new Error('zotero-image 缺失应 404：' + missRes.status)
+  const okUrl = await J('POST', `/projects/${zp}/open`, { kind: 'url', id: 'zotero://note/u/NOTEK9/?ignore=1&line=85' })
+  if (okUrl.mode !== 'zotero' || okUrl.target !== 'zotero://note/u/NOTEK9/?ignore=1&line=85') throw new Error('open url 应放行 zotero:// 链接：' + JSON.stringify(okUrl))
+  let rejected = false
+  try { await J('POST', `/projects/${zp}/open`, { kind: 'url', id: 'file:///etc/passwd' }) } catch (e) { rejected = e.message.includes('只允许') }
+  if (!rejected) throw new Error('open url 不应放行非 zotero:// 链接')
+  delete process.env.WRITING_DESK_ZOTERO_DATA_DIR
+  fs.rmSync(zd, { recursive: true, force: true })
+  console.log('P8 zotero media/url ok')
+}
+
 server.close()
 console.log('ALL OK')

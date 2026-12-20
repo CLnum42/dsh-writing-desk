@@ -454,5 +454,71 @@
 .wd-note-detail .wd-rich-editor .wd-rich-pm a { text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .wd-note-detail .wd-note-foot { padding: 8px 12px; gap: 6px; }
 .wd-note-detail .wd-note-foot .wd-note-savehint { font-size: 11.5px; color: var(--wd-text3); white-space: nowrap; }
+
+/* ═══ P8：Zotero 关联层 —— 统一跳转胶囊 .wd-zlink / 截图带 / 被引用于 / 批注清单跳转 ═══ */
+/* 「书 + 标签 + ↗」是全站唯一的「在 Zotero 中打开」外观：笔记来源胶囊、批注文献、资料详情页脚、大图弹窗都用它 */
+.wd-zlink { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; height: 22px; padding: 0 8px 0 7px; border: 1px solid var(--wd-border); border-radius: 999px; background: var(--wd-bg1); color: var(--wd-text2); font: inherit; font-size: 11.5px; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer; vertical-align: middle; transition: var(--wd-t); }
+.wd-zlink .wd-ic { flex: none; width: 12px; height: 12px; color: var(--wd-text3); transition: var(--wd-t); }
+.wd-zlink > .wd-ic:last-child { width: 10px; height: 10px; }
+.wd-zlink-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-zlink:hover, .wd-zlink:focus-visible { border-color: var(--wd-accent); background: var(--wd-accent-soft); color: var(--wd-accent); }
+.wd-zlink:hover .wd-ic, .wd-zlink:focus-visible .wd-ic { color: var(--wd-accent); }
+.wd-zlink:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--wd-accent-ring); }
+.wd-zlink-lg { height: 28px; padding: 0 11px 0 9px; font-size: 12px; background: var(--wd-panel); }
+.wd-note-head .wd-zlink.wd-note-prov { padding: 0 7px; gap: 5px; }
+.wd-anno-worklink { height: 24px; padding: 0 9px 0 8px; font-size: 12px; font-weight: 600; color: var(--wd-text); }
+.wd-zlink-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 1px; width: 24px; height: 22px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--wd-text3); cursor: pointer; transition: var(--wd-t); }
+.wd-zlink-icon .wd-ic { width: 11px; height: 11px; }
+.wd-zlink-icon .wd-ic:last-child { width: 9px; height: 9px; }
+.wd-zlink-icon:hover, .wd-zlink-icon:focus-visible { color: var(--wd-accent); background: var(--wd-hover); }
+.wd-zlink-icon:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--wd-accent-ring); }
+
+/* 笔记右栏：Zotero 截图带（按原文顺序，点开看大图） */
+.wd-note-media-host:empty, .wd-note-refs-host:empty { display: none; }
+.wd-note-shots { flex: none; margin-bottom: 10px; padding: 8px 10px 9px; border: 1px solid var(--wd-border-soft); border-radius: 8px; background: var(--wd-bg1); }
+.wd-note-shots-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; margin-bottom: 7px; }
+.wd-shots-label { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; color: var(--wd-text2); }
+.wd-shots-label .wd-ic { width: 12px; height: 12px; color: var(--wd-text3); }
+.wd-shots-hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 400; color: var(--wd-text3); }
+.wd-note-shots-row { display: flex; gap: 6px; overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; scrollbar-width: thin; }
+.wd-shot { position: relative; flex: none; height: 88px; max-width: 180px; padding: 0; border: 1px solid var(--wd-border); border-radius: 6px; overflow: hidden; background: var(--wd-panel); cursor: zoom-in; transition: var(--wd-t); }
+.wd-shot img { display: block; width: auto; max-width: 180px; height: 100%; object-fit: cover; }
+.wd-shot:hover, .wd-shot:focus-visible { border-color: var(--wd-accent); box-shadow: var(--wd-shadow-1); }
+.wd-shot:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--wd-accent-ring); }
+.wd-shot-page { position: absolute; left: 4px; bottom: 4px; padding: 2px 5px; border-radius: 4px; background: var(--wd-scrim); color: var(--wd-on-accent); font-size: 10px; line-height: 1; font-variant-numeric: tabular-nums; }
+.wd-shot-zoom { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--wd-scrim-soft); color: var(--wd-on-accent); font-size: 11px; font-weight: 500; opacity: 0; transition: var(--wd-t); }
+.wd-shot:hover .wd-shot-zoom, .wd-shot:focus-visible .wd-shot-zoom { opacity: 1; }
+.wd-shot.is-missing { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 96px; border-style: dashed; background: transparent; color: var(--wd-text3); font-size: 10.5px; cursor: default; }
+.wd-shot.is-missing .wd-ic { width: 16px; height: 16px; }
+
+/* 大图弹窗 */
+.wd-shotview { display: flex; flex-direction: column; gap: 8px; }
+.wd-shotview-frame { display: flex; align-items: center; justify-content: center; max-height: 62vh; padding: 8px; border-radius: 8px; background: var(--wd-media-bg); overflow: auto; }
+.wd-shotview-img { display: block; max-width: 100%; max-height: 60vh; object-fit: contain; border-radius: 4px; background: var(--wd-panel); box-shadow: var(--wd-shadow-2); }
+.wd-shotview-meta { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.wd-shotview-cap { font-size: 12px; color: var(--wd-text2); font-variant-numeric: tabular-nums; }
+.wd-shotview-nav { display: inline-flex; align-items: center; gap: 6px; }
+.wd-shotview-count { font-size: 11.5px; color: var(--wd-text3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* 笔记右栏底部：被引用于（Zotero 回链） */
+.wd-note-refs { margin-top: 8px; }
+.wd-note-refs-head { display: flex; align-items: center; gap: 5px; margin-bottom: 3px; font-size: 11px; font-weight: 600; color: var(--wd-text2); }
+.wd-note-refs-head .wd-ic { width: 11px; height: 11px; color: var(--wd-text3); }
+.wd-note-refs-list { display: flex; flex-direction: column; gap: 1px; }
+.wd-zref { display: flex; align-items: center; gap: 5px; width: 100%; min-width: 0; padding: 4px 5px; border: 0; border-radius: 5px; background: transparent; color: var(--wd-text2); font: inherit; font-size: 11.5px; line-height: 1.4; text-align: left; cursor: pointer; transition: var(--wd-t); }
+.wd-zref .wd-ic { flex: none; width: 11px; height: 11px; color: var(--wd-text3); transition: var(--wd-t); }
+.wd-zref > .wd-ic:last-child { width: 9px; height: 9px; }
+.wd-zref-t { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-zref:hover, .wd-zref:focus-visible { background: var(--wd-hover); color: var(--wd-accent); }
+.wd-zref:hover .wd-ic, .wd-zref:focus-visible .wd-ic { color: var(--wd-accent); }
+.wd-zref:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--wd-accent-ring); }
+
+/* 批注清单：行尾悬停跳转 + 文献组头跳转 */
+.wd-anno-zopen { width: 22px; height: 22px; margin-top: 1px; opacity: 0; pointer-events: none; transition: var(--wd-t); }
+.wd-anno-row:hover .wd-anno-zopen, .wd-anno-row:focus-within .wd-anno-zopen, .wd-anno-row.active .wd-anno-zopen { opacity: .9; pointer-events: auto; }
+.wd-anno-zopen:hover, .wd-anno-zopen:focus-visible { opacity: 1; color: var(--wd-accent); background: var(--wd-hover); }
+.wd-group-zopen { flex: none; margin-left: auto; color: var(--wd-text3); opacity: .7; }
+.wd-lib-grouphead:hover .wd-group-zopen, .wd-lib-grouphead:focus-within .wd-group-zopen { opacity: 1; }
+.wd-lib-grouphead .wd-mat-count { flex: none; }
 `
 

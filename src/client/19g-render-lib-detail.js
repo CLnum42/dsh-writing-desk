@@ -395,6 +395,142 @@
       }
     }
 
+    /* —— P8：Zotero 内嵌截图 / Referred in 回链 ——
+     * 导入后的笔记正文里，Zotero 的截图只剩 `[图片批注 · p.N]`、回链只剩一行文字。
+     * 打开右栏时按需向服务端要一次原始笔记里的截图清单与回链（结果按笔记 + 更新时间缓存），
+     * 截图在正文上方排成一条「按原文顺序」的缩略图带（点开看大图 / 大图里可跳 Zotero），
+     * 回链在正文下方排成「被引用于」一行行 Zotero 跳转胶囊。Zotero 不可用时静默跳过。 */
+    const zoteroMediaMemo = new Map()
+
+    function noteHasZoteroMedia(note, content) {
+      const src = (note && note.source) || {}
+      if (!(src.kind === 'zotero-note' || src.kind === 'zotero-annotation' || src.kind === 'zotero')) return false
+      return /\[图片批注|Referred in/.test(String(content || ''))
+    }
+
+    function fetchNoteZoteroMedia(noteId, stamp) {
+      const key = noteId + '@' + (stamp || '')
+      if (!zoteroMediaMemo.has(key)) {
+        zoteroMediaMemo.set(key, api(`/projects/${S.data.project.id}/notes/${noteId}/zotero-media`).catch(() => null))
+      }
+      return zoteroMediaMemo.get(key)
+    }
+
+    function zoteroShotUrl(im) {
+      return `${BASE}/projects/${S.data.project.id}/zotero-image?key=${encodeURIComponent(im.key || '')}&att=${encodeURIComponent(im.att || '')}`
+    }
+
+    function zoteroShotCaption(im, i, total) {
+      return `Zotero 截图${im && im.page ? ` · 第 ${im.page} 页` : ''}（${i + 1}/${total}）`
+    }
+
+    function openZoteroShotModal(images, startIndex, note) {
+      if (typeof showModal !== 'function') return
+      const okShots = (images || []).filter(im => im && im.exists)
+      if (!okShots.length) return
+      const startIdx = Math.max(0, okShots.findIndex(im => im.index === (images[startIndex] || {}).index))
+      let idx = startIdx
+      const host = h('div', { class: 'wd-shotview' })
+      const paint = () => {
+        const im = okShots[idx]
+        host.innerHTML = ''
+        host.appendChild(h('div', { class: 'wd-shotview-frame' },
+          h('img', { class: 'wd-shotview-img', src: zoteroShotUrl(im), alt: zoteroShotCaption(im, idx, okShots.length), draggable: 'false' }),
+        ))
+        host.appendChild(h('div', { class: 'wd-shotview-meta' },
+          h('span', { class: 'wd-shotview-cap' }, zoteroShotCaption(im, idx, okShots.length)),
+          h('span', { class: 'grow' }),
+          okShots.length > 1 ? h('span', { class: 'wd-shotview-nav' },
+            h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '上一张', 'aria-label': '上一张截图', onClick: () => { idx = (idx - 1 + okShots.length) % okShots.length; paint() } }, '‹ 上一张'),
+            h('span', { class: 'wd-shotview-count' }, `${idx + 1} / ${okShots.length}`),
+            h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '下一张', 'aria-label': '下一张截图', onClick: () => { idx = (idx + 1) % okShots.length; paint() } }, '下一张 ›'),
+          ) : null,
+        ))
+      }
+      paint()
+      showModal({
+        title: 'Zotero 截图',
+        width: 760,
+        content: host,
+        footer: [
+          note && note.id ? zoteroOpenBtn({ kind: 'note', id: note.id, label: '在 Zotero 中打开这条笔记', title: '在 Zotero 中打开这条 Zotero 笔记 / 批注', className: 'wd-zlink-lg' }) : null,
+          h('span', { class: 'grow' }),
+          h('span', { class: 'wd-form-hint' }, 'Esc 关闭'),
+        ],
+      })
+    }
+
+    function paintNoteShots(host, data, note) {
+      const images = data && Array.isArray(data.images) ? data.images : []
+      host.innerHTML = ''
+      if (!images.length) return
+      const okCount = images.filter(im => im && im.exists).length
+      const row = h('div', { class: 'wd-note-shots-row' })
+      images.forEach((im, i) => {
+        const cap = zoteroShotCaption(im, i, images.length)
+        if (im && im.exists) {
+          row.appendChild(h('button', {
+            class: 'wd-shot',
+            type: 'button',
+            draggable: 'false',
+            title: '点击看大图：' + cap,
+            'aria-label': '查看大图：' + cap,
+            onClick: () => openZoteroShotModal(images, i, note),
+          },
+            h('img', { src: zoteroShotUrl(im), alt: cap, loading: 'lazy', draggable: 'false' }),
+            h('span', { class: 'wd-shot-zoom', 'aria-hidden': 'true' }, '看大图'),
+            im.page ? h('span', { class: 'wd-shot-page' }, 'p.' + im.page) : null,
+          ))
+        } else {
+          row.appendChild(h('div', { class: 'wd-shot is-missing', title: '本机 Zotero 数据目录里找不到这张截图；可在 Zotero 中打开查看' },
+            ic('image', 16),
+            h('span', null, im && im.page ? 'p.' + im.page + ' 未找到' : '截图未找到'),
+          ))
+        }
+      })
+      host.appendChild(h('section', { class: 'wd-note-shots', 'aria-label': 'Zotero 截图' },
+        h('div', { class: 'wd-note-shots-head' },
+          h('span', { class: 'wd-shots-label' }, ic('image', 12), `Zotero 截图 · ${images.length} 张`),
+          h('span', { class: 'wd-shots-hint' }, (okCount < images.length ? `${images.length - okCount} 张未找到 · ` : '按原文顺序 · ') + '点开看大图'),
+        ),
+        row,
+      ))
+    }
+
+    function paintNoteRefs(host, data) {
+      const refs = data && Array.isArray(data.referred) ? data.referred : []
+      host.innerHTML = ''
+      if (!refs.length) return
+      const list = h('div', { class: 'wd-note-refs-list' })
+      for (const r of refs) {
+        const label = r.label || '引用了这条笔记的 Zotero 笔记'
+        list.appendChild(h('button', {
+          class: 'wd-zref',
+          type: 'button',
+          title: '在 Zotero 中打开：' + label,
+          'aria-label': '在 Zotero 中打开：' + label,
+          onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); openExternal('url', r.url) },
+        }, ic('link', 11), h('span', { class: 'wd-zref-t' }, label), ic('external', 10)))
+      }
+      host.appendChild(h('div', { class: 'wd-note-refs' },
+        h('div', { class: 'wd-note-refs-head' }, ic('link', 11), '被引用于', h('span', { class: 'wd-shots-hint' }, 'Zotero 回链 · 点击打开对应笔记')),
+        list,
+      ))
+    }
+
+    function hookNoteZoteroMedia(st, note, shotsHost, refsHost) {
+      setTimeout(() => {
+        if (!st.id || libDetailState !== st) return
+        fetchNoteZoteroMedia(st.id, (note && note.updatedAt) || '').then(data => {
+          if (!data || libDetailState !== st) return
+          try {
+            if (shotsHost && (data.images || []).length) paintNoteShots(shotsHost, data, note)
+            if (refsHost && (data.referred || []).length) paintNoteRefs(refsHost, data)
+          } catch { /* ignore */ }
+        })
+      }, 0)
+    }
+
     function renderNoteDetail(backLabel = '列表') {
       const st = libDetailState
       const note = st.id ? S.data.notes.find(n => n.id === st.id) : null
@@ -711,11 +847,26 @@
         },
       }, ic('more', 15)) : null
 
-      return h('div', { class: 'wd-lib-detail wd-note-detail', 'data-detail-kind': 'note', 'data-mode': 'edit' },
+      // P8：Zotero 来源胶囊就是「在 Zotero 中打开」的统一入口（书 + 文献名 + ↗）；非 Zotero 来源保持静态胶囊
+      const provPill = zoteroSourced && st.id
+        ? h('button', {
+          type: 'button',
+          class: 'wd-zlink wd-note-prov',
+          title: '在 Zotero 中打开：' + (provTip || provLabel),
+          'aria-label': '在 Zotero 中打开来源：' + provLabel,
+          onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); openExternal('note', st.id) },
+        }, ic(provIcon, 12), h('span', { class: 'wd-note-prov-t' }, provLabel), ic('external', 10))
+        : h('span', { class: 'wd-note-prov', title: provTip }, ic(provIcon, 12), h('span', { class: 'wd-note-prov-t' }, provLabel))
+      // P8：笔记里带 Zotero 内嵌截图 / Referred in 回链时，在正文上下预留宿主，打开后异步填充
+      const wantMedia = !!note && !isImageNote(note) && noteHasZoteroMedia(note, st.content || note.content || '')
+      const shotsHost = wantMedia ? h('div', { class: 'wd-note-media-host' }) : null
+      const refsHost = wantMedia ? h('div', { class: 'wd-note-refs-host' }) : null
+
+      const detailEl = h('div', { class: 'wd-lib-detail wd-note-detail', 'data-detail-kind': 'note', 'data-mode': 'edit' },
         h('div', { class: 'wd-lib-detail-head wd-note-head' },
           h('button', { class: 'wd-btn wd-btn-sm wd-lib-detail-back', onClick: () => closeLibDetail() }, ic('right', 12), backLabel),
           h('div', { class: 'wd-note-headmeta' },
-            h('span', { class: 'wd-note-prov', title: provTip }, ic(provIcon, 12), h('span', { class: 'wd-note-prov-t' }, provLabel)),
+            provPill,
             note && note.updatedAt ? h('span', { class: 'wd-note-updated', title: '最近更新：' + fmtTime(note.updatedAt) }, fmtDayShort(note.updatedAt) || '今天') : null,
             note && note.edited ? h('span', { class: 'wd-note-flag is-warn', title: '你手动修改过这条笔记；再次导入时不会被覆盖' }, '已修改') : null,
             isNoteTruncated(note) ? h('span', { class: 'wd-note-flag is-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常') : null,
@@ -730,14 +881,18 @@
           h('div', { class: 'wd-note-tagrow' }, h('div', { class: 'wd-note-tag-edit' }, chipsHost, tagsInput)),
           note && note.fromAnnotationId ? h('div', { class: 'wd-note-origin', title: provTip }, ic('comment', 12), '这条笔记由一条 Zotero 批注提炼而来：原文已作为引文带入，下面由你写下自己的判断。') : null,
           aiBlock,
+          shotsHost,
           h('div', { class: 'wd-note-editorwrap' + (richAvail ? '' : ' is-plain') },
             isImageNote(note) ? h('label', { class: 'wd-note-fieldlabel' }, '说明（Markdown，可留空）') : null,
             richAvail ? richBox : contentArea),
+          refsHost,
           !richAvail && noteLooksHtml(st.content) ? h('div', { class: 'wd-form-hint' }, '这条笔记存的是 Zotero 的 HTML 原文（旧版导入）；重新从 Zotero 导入一次，正文会规范成轻 Markdown。') : null,
           warn,
         ),
         h('div', { class: 'wd-lib-detail-foot wd-note-foot' }, footer),
       )
+      if (wantMedia) hookNoteZoteroMedia(st, note, shotsHost, refsHost)
+      return detailEl
     }
 
     /* —— 批注：右侧阅读与「转为笔记」 —— */
@@ -821,26 +976,30 @@
         },
       }, ic('note', 13), prom ? '打开已提炼的笔记' : '转为笔记')
 
+      // P8：批注右栏头部与笔记右栏同构——文献胶囊就是「在 Zotero 中打开这篇文献」的统一入口（书 + 文献名 + ↗）
+      const itemKey = (note.source && note.source.itemKey) || ''
+      const workEl = itemKey
+        ? zoteroOpenBtn({ kind: 'ref', id: itemKey, label: work, title: '在 Zotero 中打开这篇文献：' + work, className: 'wd-anno-worklink' })
+        : h('span', { class: 'wd-anno-detail-work', title: work }, work)
+
       const meta = h('div', { class: 'wd-note-meta wd-anno-meta' },
         h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 批注'),
         h('span', { class: 'wd-badge' }, typeLabel),
         page ? h('span', { class: 'wd-badge' }, `p.${page}`) : null,
         color ? h('span', { class: 'wd-note-tag wd-anno-color-chip' }, colorSwatch(color, 9), colorLabel(color)) : null,
         (note.tags || []).map(t => h('span', { class: 'wd-note-tag' }, '#' + t)),
-        note.updatedAt ? h('span', { class: 'wd-note-time' }, '更新于 ' + fmtTime(note.updatedAt)) : null,
       )
 
       return h('div', { class: 'wd-lib-detail wd-anno-detail', 'data-detail-kind': 'annotation', dataset: { annoId: note.id } },
-        h('div', { class: 'wd-lib-detail-head' },
+        h('div', { class: 'wd-lib-detail-head wd-anno-head' },
           h('button', { class: 'wd-btn wd-btn-sm wd-lib-detail-back', onClick: () => closeLibDetail() }, ic('right', 12), backLabel || '全部批注'),
-          h('div', { class: 'wd-lib-detail-title' }, '批注'),
-          h('button', { class: 'wd-iconbtn', title: '关闭', 'aria-label': '关闭批注', onClick: () => closeLibDetail() }, ic('close', 14)),
+          h('div', { class: 'wd-note-headmeta' },
+            workEl,
+            note.updatedAt ? h('span', { class: 'wd-note-updated', title: '最近更新：' + fmtTime(note.updatedAt) }, fmtDayShort(note.updatedAt) || '今天') : null,
+          ),
+          h('button', { class: 'wd-iconbtn wd-note-close-btn', title: '关闭（Esc）', 'aria-label': '关闭批注', onClick: () => closeLibDetail() }, ic('close', 14)),
         ),
         h('div', { class: 'wd-lib-detail-body col wd-anno-detail-body' },
-          h('div', { class: 'wd-anno-detail-source' },
-            h('span', { class: 'wd-anno-detail-label' }, '文献'),
-            h('span', { class: 'wd-anno-detail-work', title: work }, work),
-          ),
           meta,
           h('div', {
             class: 'wd-anno-quote',
@@ -856,12 +1015,8 @@
             }, prom.title || '未命名笔记'),
           ) : null,
         ),
-        h('div', { class: 'wd-lib-detail-foot' },
-          h('button', {
-            class: 'wd-btn wd-btn-sm',
-            title: '在 Zotero 中打开这条批注（跳到原文所在位置）',
-            onClick: () => openExternal('note', note.id),
-          }, ic('external', 13), '在 Zotero 中打开'),
+        h('div', { class: 'wd-lib-detail-foot wd-anno-foot' },
+          zoteroOpenBtn({ kind: 'note', id: note.id, label: '在 Zotero 中打开', title: '在 Zotero 中打开这条批注（跳到原文所在位置）', className: 'wd-zlink-lg wd-anno-open-btn' }),
           h('span', { class: 'grow' }),
           convertBtn,
         ),
@@ -1017,7 +1172,7 @@
         ),
         h('div', { class: 'wd-lib-detail-foot' },
           h('span', { class: 'grow' }),
-          h('button', { class: 'wd-btn wd-btn-primary', onClick: () => openExternal('ref', ref.key) }, ic('external', 13), '在 Zotero 中打开'),
+          zoteroOpenBtn({ kind: 'ref', id: ref.key, label: '在 Zotero 中打开', title: '在 Zotero 中打开这篇文献', className: 'wd-zlink-lg' }),
         ),
       )
     }

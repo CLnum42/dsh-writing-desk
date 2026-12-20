@@ -201,6 +201,8 @@ function makeFetch() {
       return json({ project: JSON.parse(JSON.stringify(server.project)), stats: {} })
     }
     if (method === 'GET' && p === '/projects/p1/notes?summary=1') return json({ notes: JSON.parse(JSON.stringify(server.notes)) })
+    const zmediaHit = p.match(/^\/projects\/p1\/notes\/([\w-]+)\/zotero-media$/)
+    if (method === 'GET' && zmediaHit) return json((server.zoteroMedia && server.zoteroMedia[zmediaHit[1]]) || { images: [], referred: [] })
     if (method === 'POST' && p === '/projects/p1/notes') {
       const note = { id: 'n_new' + (server.notes.length + 1), title: body.title || '未命名笔记', content: body.content || '', kind: 'markdown', tags: body.tags || [], source: null, ...(body.fromAnnotationId ? { fromAnnotationId: body.fromAnnotationId } : {}), processedAt: body.processedAt === undefined ? null : body.processedAt, createdAt: '2026-12-18T12:00:00.000Z', updatedAt: '2026-12-18T12:00:00.000Z' }
       server.notes.push(note)
@@ -298,6 +300,7 @@ function check(name, cond, detail) {
   console.error('FAIL ' + name + (detail !== undefined ? '\n     got: ' + JSON.stringify(detail) : ''))
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms))
+const closeAllModalsSafe = () => { try { client.closeAllModals() } catch { /* ignore */ } }
 function textOf(el) { return el.textContent.replace(/\s+/g, ' ').trim() }
 function findByText(rootEl, sel, text) {
   return rootEl.querySelectorAll(sel).find(el => textOf(el).includes(text)) || null
@@ -1158,6 +1161,80 @@ function selectChapter(key) {
   S.ui.libDetail = null
   rebuild()
 
+  /* ── P8：Zotero 截图 / 回链 / 统一的「在 Zotero 中打开」胶囊 ── */
+  const zotNote = {
+    id: 'n_p8_zot', title: '拿出“最好的中国” —— 访谈 · 笔记', kind: 'zotero-note',
+    source: { kind: 'zotero-note', itemKey: 'ITEM1', annotationId: 'ZNOTE_1' },
+    content: '# 访谈\n\n正文第一段：闵福德谈《道德经》的音乐美。\n\n[图片批注 · p.5]\n\n(朱振武 和 闵福德, 2017, p. 5)\n\n[图片批注 · p.6]\n\n(朱振武 和 闵福德, 2017, p. 6)\n\n[图片批注 · p.7]\n\nReferred in 第三章 闵福德的多元观念/3.1.3 反现代性的话语建构',
+    tags: [], processedAt: null, updatedAt: '2026-12-19T09:00:00Z',
+  }
+  const zotShotOnly = { id: 'n_p8_shot', title: '纯截图 · 笔记', kind: 'zotero-note', source: { kind: 'zotero-note', itemKey: 'ITEM1', annotationId: 'ZNOTE_2' }, content: '[图片批注 · p.1]\n\n[图片批注 · p.2]\n\n(朱振武 和 闵福德, 2017, p. 2)\n\nReferred in 第四章 某节', tags: [], processedAt: null, updatedAt: '2026-12-19T09:00:00Z' }
+  S.data.notes.push(zotNote, zotShotOnly)
+  server.notes.push(zotNote, zotShotOnly)
+  server.zoteroMedia = {
+    n_p8_zot: {
+      images: [
+        { index: 0, page: '5', color: '#ffd400', key: 'ANN5', att: 'ATT5', exists: true },
+        { index: 1, page: '6', color: '#ffd400', key: 'ANN6', att: 'ATT6', exists: true },
+        { index: 2, page: '7', color: '', key: '', att: '', exists: false },
+      ],
+      referred: [{ key: 'NOTEK9', label: '第三章 闵福德的多元观念/3.1.3 反现代性的话语建构', url: 'zotero://note/u/NOTEK9/?ignore=1&line=85' }],
+    },
+  }
+  // 清单摘要降噪：Zotero 笔记的 [图片批注] / 引文括号 / Referred in 不进摘要；纯截图笔记摘要为「Zotero 截图 ×2」
+  S.ui.libTab = 'notes'; S.ui.noteView = 'list'; S.ui.libDetail = null
+  rebuild(); await sleep(20)
+  const p8Row = libRegion().querySelector('.wd-listitem[data-note-id="n_p8_zot"]')
+  const p8RowText = p8Row ? textOf(p8Row) : ''
+  const p8ShotRow = libRegion().querySelector('.wd-listitem[data-note-id="n_p8_shot"]')
+  const p8ShotText = p8ShotRow ? textOf(p8ShotRow) : ''
+  check('P8 清单摘要不再出现 [图片批注] / 引文括号 / Referred in 噪声，保留正文首句', !!p8Row && p8RowText.includes('正文第一段') && !p8RowText.includes('图片批注') && !p8RowText.includes('2017') && !p8RowText.includes('Referred'), p8RowText.slice(0, 200))
+  check('P8 纯截图笔记的摘要兜底为「Zotero 截图 ×2」', p8ShotText.includes('Zotero 截图 ×2') && !p8ShotText.includes('图片批注') && !p8ShotText.includes('Referred'), p8ShotText.slice(0, 160))
+
+  // 笔记右栏：来源胶囊变成可点的 Zotero 胶囊；截图带 3 张（2 可看 + 1 未找到）；被引用于 1 条回链
+  S.ui.libDetail = { kind: 'note', id: 'n_p8_zot' }
+  rebuild(); await sleep(40)
+  const p8Detail = libRegion().querySelector('.wd-lib-detail.wd-note-detail')
+  const p8Prov = p8Detail && p8Detail.querySelector('.wd-note-prov')
+  check('P8 笔记右栏 Zotero 来源胶囊是可点击的 .wd-zlink 按钮（书图标 + 外部箭头）', !!p8Prov && String(p8Prov.tagName).toLowerCase() === 'button' && p8Prov.classList.contains('wd-zlink') && p8Prov.querySelectorAll('.wd-ic').length === 2, p8Prov && { tag: p8Prov.tagName, cls: p8Prov.className, ics: p8Prov.querySelectorAll('.wd-ic').length })
+  check('P8 笔记右栏截图带：按原文顺序 3 张（2 张可点、1 张未找到），带 p.N 角标与 zotero-image 图片地址', !!p8Detail.querySelector('.wd-note-shots .wd-shots-label') && textOf(p8Detail.querySelector('.wd-shots-label')).includes('Zotero 截图 · 3 张') && p8Detail.querySelectorAll('.wd-note-shots .wd-shot').length === 3 && p8Detail.querySelectorAll('.wd-note-shots .wd-shot.is-missing').length === 1 && textOf(p8Detail.querySelector('.wd-note-shots .wd-shot.is-missing')).includes('p.7 未找到') && !!p8Detail.querySelector('.wd-note-shots .wd-shot img') && /zotero-image\?key=ANN5&(amp;)?att=ATT5/.test(p8Detail.querySelector('.wd-note-shots .wd-shot img').getAttribute('src') || '') && textOf(p8Detail.querySelector('.wd-note-shots .wd-shot .wd-shot-page')) === 'p.5', p8Detail.querySelector('.wd-note-shots') && textOf(p8Detail.querySelector('.wd-note-shots')))
+  check('P8 截图带位于正文编辑器之前', !!(p8Detail.querySelector('.wd-note-shots') && p8Detail.querySelector('.wd-note-editorwrap')) && p8Detail.querySelector('.wd-note-body').children.indexOf(p8Detail.querySelector('.wd-note-shots-host')) < p8Detail.querySelector('.wd-note-body').children.indexOf(p8Detail.querySelector('.wd-note-editorwrap')))
+  const p8Refs = p8Detail.querySelectorAll('.wd-note-refs .wd-zref')
+  check('P8 笔记右栏底部「被引用于」列出 Zotero 回链（标题单行 + 外跳箭头）', p8Refs.length === 1 && textOf(p8Refs[0]).includes('第三章 闵福德的多元观念') && p8Refs[0].querySelectorAll('.wd-ic').length === 2, p8Refs.map(textOf))
+  const p8OpenCalls0 = calls.length
+  fire(p8Refs[0], 'click', { target: p8Refs[0] })
+  await sleep(10)
+  const p8RefCall = calls.slice(p8OpenCalls0).find(c => c.method === 'POST' && c.path === '/projects/p1/open')
+  check('P8 点回链调用 open { kind: url, id: zotero://note/… }', !!p8RefCall && p8RefCall.body.kind === 'url' && p8RefCall.body.id === 'zotero://note/u/NOTEK9/?ignore=1&line=85', p8RefCall && p8RefCall.body)
+  const p8OpenCalls1 = calls.length
+  fire(p8Prov, 'click', { target: p8Prov })
+  await sleep(10)
+  const p8ProvCall = calls.slice(p8OpenCalls1).find(c => c.method === 'POST' && c.path === '/projects/p1/open')
+  check('P8 点笔记来源胶囊调用 open { kind: note, id: 笔记 id }', !!p8ProvCall && p8ProvCall.body.kind === 'note' && p8ProvCall.body.id === 'n_p8_zot', p8ProvCall && p8ProvCall.body)
+
+  // 点缩略图打开大图弹窗：显示第一张（第 5 页 · 1/2），点「下一张」切到第 6 页（2/2），页脚有统一的 Zotero 胶囊
+  const p8ShotBtn = p8Detail.querySelector('.wd-note-shots .wd-shot')
+  fire(p8ShotBtn, 'click', { target: p8ShotBtn })
+  const p8Modal = doc.body.querySelector('.wd-shotview')
+  const p8ModalImg = doc.body.querySelector('.wd-shotview-img')
+  check('P8 点缩略图弹出大图（img 取自 zotero-image，底部计数 1 / 2 与统一 Zotero 胶囊）', !!p8Modal && !!p8ModalImg && /zotero-image\?key=ANN5/.test(p8ModalImg.getAttribute('src') || '') && textOf(p8Modal).includes('第 5 页（1/2）') && textOf(doc.body.querySelector('.wd-modal-foot') || p8Modal).includes('在 Zotero 中打开这条笔记') && textOf(p8Modal).includes('1 / 2'), p8Modal && textOf(p8Modal))
+  const p8Next = p8Modal && p8Modal.querySelectorAll('.wd-shotview-nav .wd-btn').find(b => textOf(b).includes('下一张'))
+  fire(p8Next, 'click', { target: p8Next })
+  check('P8 大图弹窗「下一张」切到第 6 页（2/2），图片地址随之切换', /zotero-image\?key=ANN6/.test((p8Modal.querySelector('.wd-shotview-img') || {}).getAttribute ? p8Modal.querySelector('.wd-shotview-img').getAttribute('src') : '') && textOf(p8Modal).includes('第 6 页（2/2）'), textOf(p8Modal))
+  closeAllModalsSafe()
+
+  // 本地笔记：没有 Zotero 胶囊（不可点），也没有截图带宿主
+  S.ui.libDetail = { kind: 'note', id: 'n3' }
+  rebuild(); await sleep(30)
+  const p8Local = libRegion().querySelector('.wd-lib-detail.wd-note-detail')
+  const p8LocalProv = p8Local && p8Local.querySelector('.wd-note-prov')
+  check('P8 本地笔记来源胶囊仍是静态 span，不出现 Zotero 跳转样式；无截图带 / 回链宿主', !!p8LocalProv && String(p8LocalProv.tagName).toLowerCase() !== 'button' && !p8LocalProv.classList.contains('wd-zlink') && !p8Local.querySelector('.wd-note-shots') && !p8Local.querySelector('.wd-note-refs') && !p8Local.querySelector('.wd-note-media-host'), p8LocalProv && p8LocalProv.tagName)
+  S.data.notes = S.data.notes.filter(n => n.id !== 'n_p8_zot' && n.id !== 'n_p8_shot')
+  server.notes = server.notes.filter(n => n.id !== 'n_p8_zot' && n.id !== 'n_p8_shot')
+  server.zoteroMedia = null
+  S.ui.libDetail = null
+  rebuild()
+
   // 清单行尾 ＋ 同样是章节菜单，不会直接挂到写作页当前章节
   S.ui.libTab = 'notes'
   S.ui.noteView = 'list'
@@ -1562,6 +1639,21 @@ function selectChapter(key) {
   fire(clearBtn, 'click', { target: clearBtn })
   check('清除筛选后恢复全部 3 条', libRegion().querySelectorAll('.wd-anno-row').length === 3)
 
+  // P8：批注清单行尾 + 文献组头的 Zotero 跳转小钮（书 + ↗），不用进右栏就能跳回 Zotero
+  const zRow = libRegion().querySelector('.wd-anno-row[data-anno-id="a1"] .wd-anno-zopen')
+  const zGroup = libRegion().querySelector('.wd-anno-group .wd-group-zopen')
+  check('P8 批注清单行尾有统一的 Zotero 跳转小钮（.wd-zlink-icon，书 + ↗），文献组头也有', !!zRow && zRow.classList.contains('wd-zlink-icon') && zRow.querySelectorAll('.wd-ic').length === 2 && !!zGroup && zGroup.classList.contains('wd-group-zopen'), { zRow: !!zRow, zGroup: !!zGroup })
+  const zRowCalls0 = calls.length
+  fire(zRow, 'click', { target: zRow, currentTarget: zRow })
+  await sleep(10)
+  const zRowCall = calls.slice(zRowCalls0).find(c => c.method === 'POST' && c.path === '/projects/p1/open')
+  check('P8 点批注行尾小钮直接 open { kind: note, id: a1 }，不会改右栏选中', !!zRowCall && zRowCall.body.kind === 'note' && zRowCall.body.id === 'a1' && !(S.ui.libDetail && S.ui.libDetail.kind === 'note'), zRowCall && zRowCall.body)
+  const zGrpCalls0 = calls.length
+  fire(zGroup, 'click', { target: zGroup, currentTarget: zGroup })
+  await sleep(10)
+  const zGrpCall = calls.slice(zGrpCalls0).find(c => c.method === 'POST' && c.path === '/projects/p1/open')
+  check('P8 点文献组头小钮 open { kind: ref, id: ITEM1 }（在 Zotero 中打开这篇文献）', !!zGrpCall && zGrpCall.body.kind === 'ref' && zGrpCall.body.id === 'ITEM1', zGrpCall && zGrpCall.body)
+
   // 打开批注详情
   const rowA1 = libRegion().querySelector('.wd-anno-row[data-anno-id="a1"]')
   fire(rowA1, 'click', { target: rowA1 })
@@ -1571,6 +1663,18 @@ function selectChapter(key) {
   check('点批注在右栏打开只读批注详情', !!detail && textOf(detail).includes('Zotero 批注') && textOf(detail).includes('翻译要保留声音') && textOf(detail).includes('p.8') && textOf(detail).includes('访谈闵福德'), detail && textOf(detail).slice(0, 160))
   check('批注详情有「转为笔记」与「在 Zotero 中打开」，没有笔记的挂章节 / 收件箱按钮',
     textOf(detail).includes('转为笔记') && textOf(detail).includes('在 Zotero 中打开') && !textOf(detail).includes('挂到章节') && !textOf(detail).includes('标为已整理'), detail && textOf(detail))
+  // P8：批注右栏头部与笔记右栏同构（文献胶囊可点 Zotero）；页脚跳转统一为 .wd-zlink 胶囊
+  const a1Head = detail.querySelector('.wd-anno-head .wd-note-headmeta')
+  const a1Work = a1Head && a1Head.querySelector('.wd-zlink.wd-anno-worklink')
+  check('P8 批注右栏头部是文献 Zotero 胶囊（按钮 + 书图标 + ↗ + 更新日期），旧的「文献：」纯文本行已移除', !!a1Work && String(a1Work.tagName).toLowerCase() === 'button' && textOf(a1Work).includes('访谈闵福德') && a1Work.querySelectorAll('.wd-ic').length === 2 && !!a1Head.querySelector('.wd-note-updated') && !detail.querySelector('.wd-anno-detail-source'), a1Head && textOf(a1Head))
+  const a1Open = detail.querySelector('.wd-anno-foot .wd-anno-open-btn')
+  check('P8 批注右栏页脚「在 Zotero 中打开」统一为 .wd-zlink.wd-zlink-lg 胶囊；「转为笔记」仍是主按钮', !!a1Open && a1Open.classList.contains('wd-zlink') && a1Open.classList.contains('wd-zlink-lg') && textOf(a1Open).includes('在 Zotero 中打开') && !!detail.querySelector('.wd-anno-convert.wd-btn-primary'), a1Open && a1Open.className)
+  const a1Calls0 = calls.length
+  fire(a1Work, 'click', { target: a1Work })
+  fire(a1Open, 'click', { target: a1Open })
+  await sleep(10)
+  const a1Opens = calls.slice(a1Calls0).filter(c => c.method === 'POST' && c.path === '/projects/p1/open').map(c => c.body)
+  check('P8 点批注文献胶囊 → open { kind: ref, id: ITEM1 }；点页脚胶囊 → open { kind: note, id: a1 }', a1Opens.some(b => b.kind === 'ref' && b.id === 'ITEM1') && a1Opens.some(b => b.kind === 'note' && b.id === 'a1'), a1Opens)
 
   // 转为笔记
   const convertBtn = detail.querySelector('.wd-anno-convert')
