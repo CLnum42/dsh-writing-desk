@@ -245,7 +245,7 @@
     function buildOutlineTreeRegion(variant = 'write') {
       return S.data.outline.length
         ? renderOutlineTree(S.data.outline, 0, null, { variant })
-        : h('div', { class: 'wd-empty' }, '还没有章节。\n点右上角「＋ 章节」手动添加，或粘贴 Markdown 大纲导入。')
+        : emptyState({ icon: 'file', title: '还没有章节', hint: '点右上角「＋ 章节」手动添加，或粘贴 Markdown 大纲导入。' })
     }
 
     /** 大纲头部（两种视图同一套：标题 + 「＋ 章节」菜单，新建 / 导入都收在这里；写作页多一个收起按钮）。 */

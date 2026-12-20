@@ -1025,8 +1025,8 @@
 
     function boardPoolItems(list, key, canDrop) {
       const poolHasNotes = (typeof authorNotes === 'function' ? authorNotes().length : S.data.notes.length) > 0
-      if (!poolHasNotes) return h('div', { class: 'wd-empty' }, '还没有笔记。\n可以点「新建」从零写一条，点「导入」从 Zotero / 本机导入，或先去 ① 素材的「批注」把有用的批注转为笔记。')
-      if (!list.length) return h('div', { class: 'wd-empty' }, S.ui.boardHideUsed ? '没有未归类的笔记。' : '没有匹配的笔记。')
+      if (!poolHasNotes) return emptyState({ icon: 'note', title: '还没有笔记', hint: '可以点「新建」从零写一条，点「导入」从 Zotero / 本机导入，或先去 ① 素材的「批注」把有用的批注转为笔记。' })
+      if (!list.length) return emptyState({ icon: S.ui.boardHideUsed ? 'check' : 'search', title: S.ui.boardHideUsed ? '没有未归类的笔记。' : '没有匹配的笔记。' })
       return list.map(n => boardPoolRow(n, key, canDrop))
     }
 

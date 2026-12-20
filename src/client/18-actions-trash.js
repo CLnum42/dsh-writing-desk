@@ -90,7 +90,7 @@
         body.innerHTML = ''
         const total = projects.length + notes.length + files.length
         if (!total) {
-          body.appendChild(h('div', { class: 'wd-empty' }, '回收站是空的。\n删除的项目、笔记和资料会先保存在这里，可随时恢复。'))
+          body.appendChild(emptyState({ icon: 'trash', title: '回收站是空的', hint: '删除的项目、笔记和资料会先保存在这里，可随时恢复。' }))
           return
         }
         body.appendChild(h('div', { class: 'wd-form-hint', style: { marginBottom: '10px' } }, '删除的项目、笔记和资料会先进入回收站；点击「恢复」可还原。恢复项目时，其笔记、资料与大纲会一并恢复。'))

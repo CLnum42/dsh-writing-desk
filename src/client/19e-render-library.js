@@ -348,7 +348,7 @@
           ...tagItems.map(([t, c]) => navBtn({ label: '#' + t, n: c, on: tagFilters.includes(t), title: `主题标签 #${t}：${c} 条（可与其它筛选叠加）`, onClick: () => onPick('tag', t) })),
         ]))
       } else {
-        out.push(sec('主题标签', h('div', { class: 'wd-note-nav-empty' }, '暂无主题标签')))
+        out.push(sec('主题标签', emptyState({ compact: true, title: '暂无主题标签' })))
       }
 
       // 筛选：章节归属（折叠为选择器） + 来源（可多选）
@@ -583,9 +583,9 @@
 
     function buildNoteItems(list, activeFilter) {
       if (!list.length) {
-        if (activeFilter) return h('div', { class: 'wd-empty' }, '当前筛选下还没有笔记。\n可以点左上角「全部笔记」查看全部，或点「清除筛选」。')
+        if (activeFilter) return emptyState({ icon: 'search', title: '当前筛选下还没有笔记', hint: '可以点左上角「全部笔记」查看全部，或点「清除筛选」。' })
         const hasNotes = typeof authorNotes === 'function' ? authorNotes().length : S.data.notes.length
-        return h('div', { class: 'wd-empty' }, hasNotes ? '没有匹配的笔记。' : '还没有笔记。\n点「新建」从零写一条，或点「导入」从 Zotero 文献 / 本机文件导入。')
+        return hasNotes ? emptyState({ icon: 'search', title: '没有匹配的笔记。' }) : emptyState({ icon: 'note', title: '还没有笔记', hint: '点「新建」从零写一条，或点「导入」从 Zotero 文献 / 本机文件导入。' })
       }
       const mode = noteAutoGroupMode()
       if (mode === 'none') return h('div', null, list.map(n => noteRow(n)))
@@ -906,8 +906,8 @@
 
     function buildAnnoItems(list, activeFilter) {
       if (!list.length) {
-        if (activeFilter) return h('div', { class: 'wd-empty' }, '当前筛选下没有批注。\n可以点「全部批注」查看全部，或点「清除筛选」。')
-        return h('div', { class: 'wd-empty' }, '还没有批注。\n可以点「导入」→「挑选批注与笔记…」从 Zotero 选择需要的批注，或用「全部导入 Zotero 批注…」一次导入。')
+        if (activeFilter) return emptyState({ icon: 'search', title: '当前筛选下没有批注', hint: '可以点「全部批注」查看全部，或点「清除筛选」。' })
+        return emptyState({ icon: 'comment', title: '还没有批注', hint: '可以点「导入」→「挑选批注与笔记…」从 Zotero 选择需要的批注，或用「全部导入 Zotero 批注…」一次导入。' })
       }
       const mode = annoAutoGroupMode()
       if (mode === 'none') return h('div', null, list.map(n => annoGroupRow(n)))
@@ -1230,7 +1230,7 @@
 
         const collSec = h('div', { class: 'wd-note-nav-sec' }, h('div', { class: 'wd-note-nav-title' }, 'Zotero 集合'))
         if (!nodes.length) {
-          collSec.appendChild(h('div', { class: 'wd-note-nav-empty' }, S.data.project && S.data.project.zotero && S.data.project.zotero.collectionKey ? '同步 Zotero 后显示集合目录' : '尚未绑定 Zotero 集合'))
+          collSec.appendChild(emptyState({ compact: true, title: S.data.project && S.data.project.zotero && S.data.project.zotero.collectionKey ? '同步 Zotero 后显示集合目录' : '尚未绑定 Zotero 集合' }))
         } else {
           const byParent = new Map()
           for (const node of nodes) {
@@ -1279,7 +1279,7 @@
           typeCounts.set(k, (typeCounts.get(k) || 0) + 1)
         }
         const typeSec = h('div', { class: 'wd-note-nav-sec' }, h('div', { class: 'wd-note-nav-title' }, '类型（可多选）'))
-        if (!typeCounts.size) typeSec.appendChild(h('div', { class: 'wd-note-nav-empty' }, '同步资料后显示类型'))
+        if (!typeCounts.size) typeSec.appendChild(emptyState({ compact: true, title: '同步资料后显示类型' }))
         else {
           const entries = [...typeCounts.entries()].sort((a, b) => b[1] - a[1] || refTypeLabel(a[0]).localeCompare(refTypeLabel(b[0]), 'zh'))
           for (const [type, count] of entries) {
@@ -1302,7 +1302,7 @@
           }
         }
         const tagSec = h('div', { class: 'wd-note-nav-sec' }, h('div', { class: 'wd-note-nav-title' }, '主题标签（可多选）'))
-        if (!tagCounts.size) tagSec.appendChild(h('div', { class: 'wd-note-nav-empty' }, '资料还没有 Zotero 标签'))
+        if (!tagCounts.size) tagSec.appendChild(emptyState({ compact: true, title: '资料还没有 Zotero 标签' }))
         else {
           const entries = [...tagCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh')).slice(0, 30)
           for (const [tag, count] of entries) {
@@ -1320,7 +1320,7 @@
         const chapterTitle = ctx.hit && ctx.hit.node ? (ctx.hit.node.title || '未命名章节') : ''
         const chapterSec = h('div', { class: 'wd-note-nav-sec' }, h('div', { class: 'wd-note-nav-title' }, '所选章节'))
         if (ctx.hit) chapterSec.appendChild(h('div', { class: 'wd-ref-chapter-name', title: chapterTitle }, chapterTitle))
-        else chapterSec.appendChild(h('div', { class: 'wd-note-nav-empty' }, '先在 ② 大纲里选一个章节'))
+        else chapterSec.appendChild(emptyState({ compact: true, title: '先在 ② 大纲里选一个章节' }))
         chapterSec.appendChild(h('button', {
           class: 'wd-note-nav-item' + (S.ui.refOnlyChapter ? ' active' : ''),
           type: 'button', dataset: { refFlag: 'chapter' },
@@ -1372,11 +1372,12 @@
       const ctx = refContext()
       if (!list.length) {
         if (S.data.refs.length && (refHasPrimaryFilter() || S.ui.refFilter.trim())) {
-          return h('div', { class: 'wd-empty' }, '当前筛选下还没有资料。\n可以在左栏取消筛选，或点上方「清除筛选」。')
+          return emptyState({ icon: 'search', title: '当前筛选下还没有资料', hint: '可以在左栏取消筛选，或点上方「清除筛选」。' })
         }
-        return h('div', { class: 'wd-empty' }, S.data.refs.length ? '没有匹配的资料。' : S.data.project && S.data.project.zotero?.collectionKey
-          ? `Zotero 集合中还没有资料。\n在 Zotero 中给集合「${S.data.project.name}」添加资料后，点击「同步」。`
-          : '暂无资料。')
+        if (S.data.refs.length) return emptyState({ icon: 'search', title: '没有匹配的资料。' })
+        return S.data.project && S.data.project.zotero?.collectionKey
+          ? emptyState({ icon: 'book', title: 'Zotero 集合中还没有资料', hint: `在 Zotero 中给集合「${S.data.project.name}」添加资料后，点击「同步」。` })
+          : emptyState({ icon: 'book', title: '暂无资料。' })
       }
       const chapterTitle = ctx.hit && ctx.hit.node ? (ctx.hit.node.title || '未命名章节') : '所选章节'
       return list.map(r => {

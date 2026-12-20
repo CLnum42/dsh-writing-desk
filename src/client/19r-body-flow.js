@@ -57,7 +57,7 @@
           h('span', { class: 'wd-pane-title' }, '章节大纲'),
         ),
         h('div', { class: 'wd-body-nav-body wd-scroll', 'data-scroll-key': 'body-nav' },
-          rows.length ? rows : h('div', { class: 'wd-empty' }, '还没有章节：先到「大纲」里搭出章节，正文会按大纲顺序连起来。'),
+          rows.length ? rows : emptyState({ compact: true, title: '还没有章节：先到「大纲」里搭出章节，正文会按大纲顺序连起来。' }),
         ),
       )
     }
@@ -209,7 +209,7 @@
       return h('div', { class: 'wd-paper wd-paper-subtree' },
         toolbar,
         h('div', { class: 'wd-subtree-scroll wd-scroll', dataset: { scrollKey: 'chapter-subtree' } },
-          secs.length ? secs : h('div', { class: 'wd-empty' }, '这一节还没有子节点。'),
+          secs.length ? secs : emptyState({ title: '这一节还没有子节点。' }),
         ),
       )
     }
@@ -235,7 +235,7 @@
         h('div', { class: 'wd-body-paper' },
           flat.length
             ? flat.map(x => renderBodySection(x.node.id))
-            : h('div', { class: 'wd-empty' }, '还没有章节：先到「大纲」里搭出章节，正文会按大纲顺序连起来。'),
+            : emptyState({ icon: 'file', title: '还没有章节', hint: '先到「大纲」里搭出章节，正文会按大纲顺序连起来。' }),
         ),
       )
       setTimeout(() => bodyObserve(scroller), 0)
@@ -319,7 +319,7 @@
         for (const x of flat) for (const k of citedKeysOf(x.node)) citedSet.add(k)
         content = pool.length
           ? h('div', { class: 'wd-side-reflist' }, buildRefSidebarSections(pool, citedSet, () => ({ readOnly: true })))
-          : h('div', { class: 'wd-mat-empty' }, '项目文献池还是空的。可在「笔记」视图的「引用」里同步 Zotero 文献。')
+          : emptyState({ compact: true, title: '项目文献池还是空的。可在「笔记」视图的「引用」里同步 Zotero 文献。' })
       } else if (tab === 'comments') {
         const cN = bookCommentsCount()
         content = [
@@ -378,7 +378,7 @@
           issueBlock,
           h('div', { class: 'wd-side-section wd-side-status' },
             h('div', { class: 'wd-side-section-h' }, h('span', null, '各节状态'), h('span', { class: 'grow' }), h('span', { class: 'wd-side-hint' }, '点击跳转')),
-            h('div', { class: 'wd-side-list' }, rows.length ? rows : h('div', { class: 'wd-mat-empty' }, '还没有章节')),
+            h('div', { class: 'wd-side-list' }, rows.length ? rows : emptyState({ compact: true, title: '还没有章节' })),
           ),
         ]
       }

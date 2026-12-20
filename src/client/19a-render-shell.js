@@ -384,6 +384,6 @@
                     h('span', null, p.citationStyle === 'apa' ? 'APA 7' : 'GB/T 7714'),
                   ),
                 )))
-            : h('div', { class: 'wd-empty' }, '还没有写作项目。点击「新建写作项目」开始：项目会自动在 Zotero 的「写作项目」文件夹下建立对应集合。'),
+            : emptyState({ icon: 'folder', title: '还没有写作项目', hint: '点击「新建写作项目」开始：项目会自动在 Zotero 的「写作项目」文件夹下建立对应集合。' }),
         ))
     }

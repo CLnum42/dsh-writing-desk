@@ -54,7 +54,7 @@
     /** ③ 章节右栏「规划」页：复用 ② 大纲的规划稿（各节规划正文 + 写作设定 + 行内笔记链接），下方附继承自上级的只读笔记。 */
     function buildMaterialsPlanBody(chapter) {
       const sections = boardPlanSections(chapter.id)
-      if (!sections.length) return h('div', { class: 'wd-empty' }, '这一节还没有可显示的规划。')
+      if (!sections.length) return emptyState({ icon: 'pen', title: '这一节还没有可显示的规划。' })
       const paper = h('div', { class: 'wd-plan-paper wd-mat-planpaper' },
         sections.map(sec => boardPlanSection(sec, { inMaterial: true })),
       )
@@ -368,11 +368,11 @@
         refGroupHead('还没引用', uncited.length),
         uncited.length
           ? uncited.map(r => matItem('ref', r, { ...optsFor(r, false), cited: false }))
-          : h('div', { class: 'wd-mat-refempty' }, all.length ? '可引文献都已经引用过了' : '暂无可引文献'),
+          : emptyState({ compact: true, title: all.length ? '可引文献都已经引用过了' : '暂无可引文献' }),
         refGroupHead('已引用', cited.length),
         cited.length
           ? cited.map(r => matItem('ref', r, { ...optsFor(r, true), cited: true }))
-          : h('div', { class: 'wd-mat-refempty' }, '正文里还没有引用文献'),
+          : emptyState({ compact: true, title: '正文里还没有引用文献' }),
       ]
     }
 
@@ -409,7 +409,7 @@
         linkedRows.length ? linkedRows : null,
         poolRows.length ? h('div', { class: 'wd-mat-sec' }, '可引文献（未限定，全部可用）') : null,
         poolRows.length ? poolRows.slice(0, MAT_SEARCH_LIMIT) : null,
-        nothing ? h('div', { class: 'wd-mat-empty' }, '没有匹配的笔记或文献。') : null,
+        nothing ? emptyState({ compact: true, title: '没有匹配的笔记或文献。' }) : null,
       ]
     }
 
@@ -417,7 +417,7 @@
     function buildMaterialsBody() {
       const hit = currentDraftRoot()
       const chapter = hit ? hit.node : null
-      if (!chapter) return h('div', { class: 'wd-empty' }, '在左侧大纲选择一个章节，\n这里会显示这一节的写作规划和可引文献。')
+      if (!chapter) return emptyState({ icon: 'rows', title: '在左侧大纲选择一个章节', hint: '这里会显示这一节的写作规划和可引文献。' })
       const tab = matTabNow()
       if (tab === 'plan') return buildMaterialsPlanBody(chapter)
       if (tab === 'comments') return buildChapterCommentsBody(chapter)
@@ -436,9 +436,8 @@
       if (extraPinned.length) refPool = [...extraPinned, ...refPool.filter(r => !extraPinned.some(p => p.key === r.key))]
       if (tab === 'refs') {
         const refEmpty = m.refLimited
-          ? h('div', { class: 'wd-mat-empty' }, '已限定范围，但所选文献不在当前文献池中。',
-              h('button', { class: 'wd-linkbtn', onClick: () => openRefPickerModal() }, '重新选择'))
-          : h('div', { class: 'wd-mat-empty' }, '项目文献池还是空的。可在「笔记」视图的「引用」里同步 Zotero 文献。')
+          ? emptyState({ compact: true, title: '已限定范围，但所选文献不在当前文献池中。', action: h('button', { class: 'wd-linkbtn', onClick: () => openRefPickerModal() }, '重新选择') })
+          : emptyState({ compact: true, title: '项目文献池还是空的。可在「笔记」视图的「引用」里同步 Zotero 文献。' })
         const refHeadExtra = h('button', {
           class: 'wd-linkbtn',
           title: m.refLimited ? '修改本节可引用的文献范围' : `本节默认可用文献池全部 ${S.data.refs.length} 篇；可以限定为其中一部分`,

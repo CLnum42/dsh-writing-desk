@@ -42,6 +42,23 @@
       return s
     }
 
+    /**
+     * 统一空态（P4）：图标（可选）+ 标题 + 说明（可选）+ 动作（可选）。
+     * opts: { icon, title, hint, action, compact, block, className }
+     * - 默认：居中块（面板 / 清单 / 侧栏通用；.wd-empty）
+     * - compact：行内小提示（窄栏分组里的一行灰字；.wd-empty.is-compact）
+     */
+    function emptyState(opts = {}) {
+      const o = opts || {}
+      const acts = o.action ? (Array.isArray(o.action) ? o.action : [o.action]).filter(Boolean) : []
+      return h('div', { class: 'wd-empty' + (o.compact ? ' is-compact' : '') + (o.block ? ' is-block' : '') + (o.className ? ' ' + o.className : '') },
+        o.icon ? ic(o.icon, o.compact ? 14 : 24) : null,
+        o.title ? h('div', { class: 'wd-empty-t' }, o.title) : null,
+        o.hint ? h('div', { class: 'wd-empty-s' }, o.hint) : null,
+        acts.length ? h('div', { class: 'wd-empty-a' }, ...acts) : null,
+      )
+    }
+
     function fmtTime(iso) {
       if (!iso) return ''
       const d = new Date(iso)

@@ -106,9 +106,9 @@
         const list = shown()
         updateCount()
         if (!list.length) {
-          listEl.appendChild(h('div', { class: 'wd-empty' }, items.length
-            ? '没有匹配的项目。'
-            : isNote ? '还没有笔记。可在「笔记」视图中新建或从 Zotero 导入。' : '还没有资料。可在「笔记」视图的「更多」里上传文件或导入文件夹。'))
+          listEl.appendChild(items.length
+            ? emptyState({ compact: true, icon: 'search', title: '没有匹配的项目。' })
+            : emptyState({ compact: true, icon: isNote ? 'note' : 'book', title: isNote ? '还没有笔记。可在「笔记」视图中新建或从 Zotero 导入。' : '还没有资料。可在「笔记」视图的「更多」里上传文件或导入文件夹。' }))
           return
         }
         const groups = new Map()
@@ -216,7 +216,7 @@
         const list = shown()
         updateCount()
         if (!list.length) {
-          listEl.appendChild(h('div', { class: 'wd-empty' }, S.data.refs.length ? '没有匹配的文献' : '项目文献池为空。可在「笔记」视图的「引用」里点击「同步」。'))
+          listEl.appendChild(S.data.refs.length ? emptyState({ compact: true, icon: 'search', title: '没有匹配的文献' }) : emptyState({ compact: true, icon: 'book', title: '项目文献池为空。可在「笔记」视图的「引用」里点击「同步」。' }))
           return
         }
         for (const r of list) {

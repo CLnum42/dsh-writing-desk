@@ -287,7 +287,7 @@ const factorySrc = `
     noteCardLead, noteCardPreview, noteSourceLabel, noteHasUserTitle, noteAiSummaryText, noteAiSummaryStale,
     generateNoteSummary,
     openQuickJump, quickJumpEntries, closeModal,
-    selectAdjacentChapterUnit, adjacentChapterUnitId, segGoPending,
+    selectAdjacentChapterUnit, adjacentChapterUnitId, segGoPending, emptyState,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -1268,6 +1268,32 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /async function generateNoteSummary/.test(notesActionSrc) && /noteSummaryBusy/.test(notesActionSrc)
       && /generateNoteSummary\(st\.id\)/.test(detailSrc) && /plainLen >= 240/.test(detailSrc)
       && !/generateNoteSummary\(/.test(fs.readFileSync(path.join(root, 'src', 'file-sources.js'), 'utf8')))
+
+  /* ── P4：动效令牌 / 中性色令牌 / 空态统一 ── */
+  const cssAll = ['01a-styles.js', '01b-styles-panels.js', '01c-styles-notes-board.js', '01d-styles-paper-rich.js'].map(n => fs.readFileSync(path.join(dir, n), 'utf8'))
+  const css1a = cssAll[0]
+  check('P4 动效令牌：统一 140ms 缓动，样式里不再有 .12s / .14s 旧时长',
+    /--wd-dur:\s*140ms/.test(css1a) && /--wd-t:\s*background-color var\(--wd-dur\) var\(--wd-ease\)/.test(css1a)
+      && cssAll.every(c => !/transition:[^;}]*\.(12|14)s/.test(c))
+      && /\.wd-app button, \.wd-app input/.test(css1a) && /prefers-reduced-motion: reduce/.test(cssAll.join('\n')))
+  check('P4 中性色令牌化：软色改 color-mix 派生（修掉自引用）、阴影/遮罩/高亮进令牌、深色兜底块存在',
+    !/--wd-accent-soft:\s*var\(--wd-accent-soft\)/.test(css1a) && /--wd-accent-soft:\s*color-mix\(/.test(css1a)
+      && /--wd-error-soft:\s*color-mix\(/.test(css1a) && /--wd-shadow-menu:/.test(css1a) && /--wd-scrim:/.test(css1a)
+      && /@media \(prefers-color-scheme: dark\)/.test(css1a)
+      && !/#ffe873|#fff3b0|#22345c|rgba\(20, 24, 31|var\(--wd-danger/.test(cssAll.slice(1).join('\n') + parts.filter(t => !t.includes('--wd-t: background-color var(--wd-dur)')).join('\n')))
+  check('P4 空态统一：样式与源码里不再有旧空态类（wd-mat-empty / wd-mat-refempty / wd-note-nav-empty / wd-note-detail-empty）',
+    !/wd-mat-empty|wd-mat-refempty|wd-note-nav-empty|wd-note-detail-empty/.test(parts.join('\n') + cssAll.join('\n')))
+  const emptyDom = client.emptyState({ icon: 'note', title: '还没有笔记', hint: '点「新建」从零写一条。', action: client.h('button', { class: 'wd-btn' }, '新建') })
+  check('emptyState()：图标 + 标题 + 说明 + 动作 四层结构，沿用 .wd-empty 类',
+    emptyDom.classList.contains('wd-empty') && !!emptyDom.querySelector('.wd-ic')
+      && emptyDom.querySelector('.wd-empty-t').textContent === '还没有笔记'
+      && emptyDom.querySelector('.wd-empty-s').textContent === '点「新建」从零写一条。'
+      && !!emptyDom.querySelector('.wd-empty-a') && !!emptyDom.querySelector('.wd-btn'),
+    emptyDom.querySelector('.wd-empty-t') && emptyDom.querySelector('.wd-empty-t').textContent)
+  const compactDom = client.emptyState({ compact: true, title: '暂无主题标签' })
+  check('emptyState({ compact })：窄栏行内提示，不加图标与动作区',
+    compactDom.classList.contains('is-compact') && !compactDom.querySelector('.wd-empty-a') && !compactDom.querySelector('.wd-ic')
+      && compactDom.querySelector('.wd-empty-t').textContent === '暂无主题标签')
 
   server.summaryText = '章节笔记的摘要小标题'
   const generated = await client.generateNoteSummary('n1')
