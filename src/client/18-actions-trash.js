@@ -179,7 +179,7 @@
       })
     }
 
-    /* ── 数据与备份面板（P0 第一版） ── */
+    /* ── 数据与备份面板（P1：完整备份包、校验与恢复、自动滚动、异盘镜像） ── */
 
     async function openDataPanel() {
       let data
@@ -204,15 +204,182 @@
         )
       }
 
+      function setStatus(text, cls = 'wd-form-hint') {
+        status.textContent = text || ''
+        status.className = cls
+      }
+
+      async function refresh() {
+        try { paint(await api('/data/status')) } catch (e) { setStatus(e.message || '刷新失败', 'wd-err-text') }
+      }
+
+      async function runAction(path, body, okMessage, method = 'POST') {
+        setStatus('处理中…')
+        try {
+          const r = await api(path, { method, body: body || {} })
+          setStatus(typeof okMessage === 'function' ? okMessage(r) : okMessage)
+          await refresh()
+          return r
+        } catch (e) {
+          setStatus(e.message || '操作失败', 'wd-err-text')
+          return null
+        }
+      }
+
+      async function verifyPkg(pkg) {
+        setStatus('正在校验：' + pkg.fileName + '…')
+        try {
+          const r = await api('/backups/verify', { method: 'POST', body: { backupId: pkg.backupId } })
+          if (r.ok) {
+            setStatus(`校验通过：${pkg.fileName}（${(r.manifest && r.manifest.fileCount) || 0} 个文件，SHA-256 全部一致）`)
+            toast('备份包校验通过')
+          } else {
+            const msg = (r.issues || ['未知错误']).slice(0, 3).join('；')
+            setStatus(`校验失败：${msg}`, 'wd-err-text')
+            toast('备份包校验失败', 'err')
+          }
+        } catch (e) {
+          setStatus(e.message || '校验失败', 'wd-err-text')
+        }
+      }
+
+      async function doRestore(pkg, mode, confirmName) {
+        setStatus('正在恢复…')
+        const cur = S.data.project
+        try {
+          const r = await api('/backups/restore', { method: 'POST', body: { backupId: pkg.backupId, mode, confirmName: confirmName || undefined } })
+          toast(mode === 'overwrite' ? `已覆盖恢复项目「${r.name}」（覆盖前已保存保护备份）` : (r.copied ? `已恢复为副本「${r.name}」` : `已恢复项目「${r.name}」`))
+          setStatus((mode === 'overwrite' ? '已覆盖恢复：' : '已恢复：') + r.name + (r.preRestore ? `；覆盖前备份 ${r.preRestore.backupId}` : ''))
+          if (cur && r.projectId === cur.id) await selectProject(r.projectId)
+          else await loadProjects()
+          await refresh()
+        } catch (e) {
+          setStatus(e.message || '恢复失败', 'wd-err-text')
+        }
+      }
+
+      function chooseRestore(pkg) {
+        const name = pkg.projectName || '未命名项目'
+        showModal({
+          title: '恢复备份包',
+          width: 520,
+          content: h('div', { class: 'wd-dialog-text' },
+            `备份包：${pkg.fileName}`,
+            h('br'),
+            `项目：${name} · ${pkg.createdAt ? fmtTime(pkg.createdAt) : '未知时间'} · ${fmtSize(pkg.bytes || 0)}`,
+            h('br'),
+            h('br'),
+            '・恢复为副本（推荐）：不会改动现有项目；原项目还在时生成独立的「恢复副本」。',
+            h('br'),
+            '・覆盖原项目（高级）：用备份包替换现有同名项目；替换前会自动保存一份当前项目的 pre-restore 保护包，需要输入项目名确认。',
+          ),
+          footer: [
+            h('button', { class: 'wd-btn', onClick: () => closeModal(true) }, '取消'),
+            h('button', { class: 'wd-btn wd-btn-danger', onClick: async () => {
+              closeModal(true)
+              const ok = await confirmTypedDialog({
+                title: '覆盖恢复项目',
+                message: `将用备份包「${pkg.fileName}」覆盖现有项目「${name}」。覆盖前会自动保存当前项目的保护备份（pre-restore），但仍建议确认这是你要覆盖的项目。`,
+                expected: name, confirmText: '覆盖恢复', hint: '覆盖后当前项目将回到备份时的状态。',
+              })
+              if (ok) await doRestore(pkg, 'overwrite', name)
+            } }, '覆盖原项目'),
+            h('button', { class: 'wd-btn wd-btn-primary', onClick: async () => { closeModal(true); await doRestore(pkg, 'copy') } }, '恢复为副本'),
+          ],
+        })
+      }
+
+      function packageRow(pkg) {
+        const bits = []
+        if (pkg.projectName) bits.push(pkg.projectName)
+        if (pkg.createdAt) bits.push(fmtTime(pkg.createdAt))
+        bits.push(fmtSize(pkg.bytes || 0))
+        bits.push(pkg.includeFiles === false ? '仅文本（不含原件）' : '含资料原件')
+        if (pkg.fileCount != null) bits.push(`${pkg.fileCount} 个文件`)
+        return h('div', { class: 'wd-data-pkg' },
+          h('div', { class: 'wd-data-pkg-main' },
+            h('div', { class: 'n' }, pkg.fileName),
+            h('div', { class: 'm' }, bits.join(' · ')),
+          ),
+          h('div', { class: 'wd-data-pkg-actions' },
+            h('button', { class: 'wd-btn wd-btn-sm', onClick: () => verifyPkg(pkg) }, '校验'),
+            h('button', { class: 'wd-btn wd-btn-sm', onClick: () => chooseRestore(pkg) }, '恢复'),
+          ),
+        )
+      }
+
+      function packageSection(title, list, hint) {
+        if (!list || !list.length) return
+        body.appendChild(h('div', { class: 'wd-data-section-t' }, title))
+        if (hint) body.appendChild(h('div', { class: 'wd-data-sub' }, hint))
+        for (const pkg of list) body.appendChild(packageRow(pkg))
+      }
+
       function paint(d) {
         data = d
         body.innerHTML = ''
+        const ext = d.external || {}
+        const settings = d.settings || {}
         const pendingFiles = Number((d.trashCounts && d.trashCounts.total) || 0)
+
+        // 异盘 / 云盘设置（P1 核心：数据目录之外的备份位置）
+        body.appendChild(h('div', { class: 'wd-data-section-t' }, '异盘 / 云盘备份目录'))
+        const extInput = h('input', { class: 'wd-input', placeholder: '例如 /Volumes/移动硬盘/写作台备份 或云盘同步文件夹的绝对路径', value: ext.externalDir || '' })
+        const autoCk = h('input', { type: 'checkbox' })
+        autoCk.checked = settings.autoBackup !== false
+        const filesCk = h('input', { type: 'checkbox' })
+        filesCk.checked = settings.includeFiles !== false
+        const saveExt = () => runAction('/data/settings', {
+          externalDir: extInput.value.trim(),
+          autoBackup: autoCk.checked,
+          includeFiles: filesCk.checked,
+        }, r => {
+          if (r.mirror && r.mirror.ok === false) return '设置已保存，但异盘镜像失败：' + ((r.mirror.errors || [])[0] || '目录不可写')
+          return r.mirror && r.mirror.copied ? `设置已保存；已镜像 ${r.mirror.copied} 个最新备份包` : '备份设置已保存'
+        }, 'PATCH')
+        body.appendChild(h('div', { class: 'wd-data-ext-form' },
+          extInput,
+          h('button', { class: 'wd-btn wd-btn-primary wd-btn-sm', onClick: saveExt }, '保存目录'),
+        ))
+        body.appendChild(h('div', { class: 'wd-data-ext-opts' },
+          h('label', null, autoCk, ' 自动滚动备份（本机，有改动且间隔 ≥1 小时，保留最近 24 份 + 14 天每日一份）'),
+          h('label', null, filesCk, ' 手动导出时包含资料原件（files/ 下上传文件）'),
+        ))
+        if (ext.warning) {
+          body.appendChild(h('div', { class: 'wd-data-note' }, ic('warn', 14), h('span', null, ext.warning)))
+        } else if (ext.configured) {
+          body.appendChild(h('div', { class: 'wd-data-sub' },
+            `异盘目录可用 · 最近成功镜像：${ext.lastMirrorAt ? fmtTime(ext.lastMirrorAt) : '尚未'}` +
+            (ext.daysSinceMirror != null ? `（${ext.daysSinceMirror} 天前）` : '') +
+            (ext.lastMirrorFile ? ` · ${ext.lastMirrorFile}` : ''),
+          ))
+        }
+        body.appendChild(h('div', { class: 'wd-data-ext-actions' },
+          h('button', { class: 'wd-btn wd-btn-sm', disabled: !ext.externalDir, onClick: () => runAction('/backups/mirror', {}, r => {
+            if (r.copied === 0 && r.failed === 0) return '还没有可镜像的备份包，请先导出一次'
+            if (r.failed) return `镜像完成：成功 ${r.copied}，失败 ${r.failed}（${(r.errors || [])[0] || ''}）`
+            return `已镜像 ${r.copied} 个最新备份包到异盘目录`
+          }) }, ic('upload', 13), '立即镜像到异盘'),
+          h('button', { class: 'wd-btn wd-btn-sm', disabled: !ext.externalDir, onClick: () => runAction('/data/open-external', {}, r => '已打开异盘备份目录：' + r.path) }, ic('folder', 13), '打开异盘目录'),
+        ))
+
+        // 本机状态
+        body.appendChild(h('div', { class: 'wd-data-section-t' }, '本机数据与保护'))
         body.appendChild(row('数据目录', h('span', { class: 'wd-mono' }, d.dataDir || '—'), `本机占用 ${fmtSize(d.totalBytes || 0)}` + (d.freeBytes != null ? ` · 磁盘可用 ${fmtSize(d.freeBytes)}` : '')))
         body.appendChild(row('回收站', `${pendingFiles} 项 · ${fmtSize(d.trashBytes || 0)}`, '删除的项目、章节、笔记和资料在回收站里可恢复'))
-        body.appendChild(row('最近备份', d.lastBackupAt ? fmtTime(d.lastBackupAt) : '尚未导出过备份包', d.exportCount ? `共 ${d.exportCount} 个备份包 · ${fmtSize(d.exportBytes || 0)}` : '建议至少导出一次完整项目备份包'))
+        body.appendChild(row('手动备份包', d.lastBackupAt ? fmtTime(d.lastBackupAt) : '尚未导出过备份包', d.exportCount ? `共 ${d.exportCount} 个 · ${fmtSize(d.exportBytes || 0)}` : '建议在设置异盘目录后至少导出一次完整项目备份包'))
+        body.appendChild(row('自动滚动备份', d.lastAutoAt ? fmtTime(d.lastAutoAt) : '尚未生成自动备份', `共 ${d.autoCount || 0} 份 · ${fmtSize(d.autoBytes || 0)}` + (d.autoLastCheckAt ? ` · 最近检查 ${fmtTime(d.autoLastCheckAt)}` : '')))
         body.appendChild(row('删除前快照（pre-purge）', d.prePurgeCount ? `${d.prePurgeCount} 份 · ${fmtSize(d.prePurgeBytes || 0)}` : '暂无', d.lastPrePurgeAt ? '最近：' + fmtTime(d.lastPrePurgeAt) : '永久删除 / 清空回收站前自动生成'))
+        body.appendChild(row('覆盖前保护（pre-restore）', d.preRestoreCount ? `${d.preRestoreCount} 份` : '暂无', d.lastPreRestoreAt ? '最近：' + fmtTime(d.lastPreRestoreAt) : '覆盖恢复前自动生成'))
 
+        // 备份包列表
+        const pk = d.packages || {}
+        packageSection('手动导出的备份包', pk.exports, '包含 manifest + 逐文件 SHA-256；可校验并恢复为副本。')
+        packageSection('自动滚动备份（本机）', pk.auto, '按项目保留最近 24 份与最近 14 天每日一份，仅文本数据，用于找回误删章节 / 笔记。')
+        packageSection('覆盖前保护（pre-restore）', pk.preRestore, '每次覆盖恢复前自动保存的当前项目。')
+        packageSection('异盘 / 云盘镜像', pk.external, '位于异盘目录 writing-desk-backups/ 下的镜像包。')
+
+        // 项目占用
         const projects = d.projects || []
         if (projects.length) {
           body.appendChild(h('div', { class: 'wd-data-section-t' }, '项目占用'))
@@ -223,54 +390,34 @@
             ))
           }
         }
-
-        if ((d.recentExports || []).length) {
-          body.appendChild(h('div', { class: 'wd-data-section-t' }, '最近的备份包（本机数据目录）'))
-          for (const x of d.recentExports) body.appendChild(row(x.name, fmtSize(x.bytes || 0), fmtTime(x.at)))
-        }
         if ((d.recentPrePurger || []).length) {
-          body.appendChild(h('div', { class: 'wd-data-section-t' }, '最近的删除前快照'))
-          for (const x of d.recentPrePurger) body.appendChild(row(x, '', ''))
-        }
-        body.appendChild(h('div', { class: 'wd-data-note' },
-          ic('warn', 14),
-          h('span', null, '当前备份包保存在本机数据目录的 backups/exports 下；如果整块硬盘损坏或电脑丢失，它们会一起丢失。异盘 / 云盘备份目录将在下一步（P1）提供。'),
-        ))
-      }
-
-      async function refresh() {
-        try { paint(await api('/data/status')) } catch (e) { status.textContent = e.message || '刷新失败'; status.className = 'wd-err-text' }
-      }
-
-      async function runAction(path, body, okMessage) {
-        status.textContent = '处理中…'; status.className = 'wd-form-hint'
-        try {
-          const r = await api(path, { method: 'POST', body: body || {} })
-          status.textContent = typeof okMessage === 'function' ? okMessage(r) : okMessage
-          status.className = 'wd-form-hint'
-          await refresh()
-          return r
-        } catch (e) {
-          status.textContent = e.message || '操作失败'
-          status.className = 'wd-err-text'
-          return null
+          body.appendChild(h('div', { class: 'wd-data-section-t' }, '最近的删除前快照目录'))
+          body.appendChild(h('div', { class: 'wd-data-sub' }, d.recentPrePurger.join('、')))
         }
       }
 
       paint(data)
       showModal({
         title: '数据与备份',
-        width: 680,
-        content: h('div', null, body, status),
+        width: 700,
+        content: h('div', { class: 'wd-data-panel-wrap' }, body, status),
         footer: [
           h('button', { class: 'wd-btn', onClick: () => runAction('/data/open', {}, r => '已打开数据目录：' + r.path) }, ic('folder', 13), '打开数据目录'),
           h('button', { class: 'wd-btn', onClick: () => runAction('/data/open-backups', {}, r => '已打开备份目录：' + r.path) }, ic('folder', 13), '打开备份目录'),
+          h('button', { class: 'wd-btn', onClick: () => runAction('/backups/auto-run', { force: true }, r => {
+            if (r.skipped) return '未生成自动备份：' + (r.reason || '已跳过')
+            return r.created && r.created.length ? `已生成 ${r.created.length} 份自动备份` + (r.errors && r.errors.length ? `；${r.errors.length} 项失败` : '') : '项目内容没有变化，无需新增自动备份'
+          }) }, ic('history', 13), '立即检查自动备份'),
           h('button', { class: 'wd-btn wd-btn-primary', style: { marginLeft: 'auto' }, onClick: () => {
             const current = S.data.project
             runAction('/data/quick-backup', current ? { projectId: current.id } : {}, r => {
               const list = r.backups || []
               const names = list.map(x => `${x.projectName}（${fmtSize(x.bytes)}）`).join('、')
-              return `已导出 ${list.length} 个备份包：${names}` + (r.backup && r.backup.file ? `；保存于 ${r.backup.file}` : '')
+              let msg = `已导出 ${list.length} 个备份包：${names}`
+              if (list.length === 1 && list[0].file) msg += `；保存于 ${list[0].file}`
+              if (r.mirror && r.mirror.ok === false) msg += `；但异盘镜像失败：${r.mirror.error || ''}`
+              else if (r.mirror && r.mirror.ok && !r.mirror.skipped) msg += '；已同步镜像到异盘目录'
+              return msg
             })
           } }, ic('download', 13), S.data.project ? '立即导出当前项目备份包' : '立即备份全部项目'),
           h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭'),

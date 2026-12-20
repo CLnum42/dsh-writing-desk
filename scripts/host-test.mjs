@@ -659,6 +659,160 @@ console.log('trash project restore ok')
   if (!dstat.projects.some(p => p.id === spid && p.bytes > 0)) throw new Error('data status missing project bytes')
   console.log('P0 data status + quick backup ok', qb.bytes)
 
+  // ── P1：完整备份包（manifest + SHA-256） / 校验 / 副本与覆盖恢复 / 自动滚动 / 异盘镜像 ──
+  {
+    const pdir = `${dataDir}/projects/${spid}`
+    const p1Note = await J('POST', `/projects/${spid}/notes`, { title: 'P1 重要笔记', content: '必须在恢复后保留的笔记内容' })
+    const p1FileContent = '原始资料附件内容-P1-12345'
+    const p1File = await J('POST', `/projects/${spid}/files`, { name: 'P1资料.txt', mime: 'text/plain', dataBase64: Buffer.from(p1FileContent, 'utf8').toString('base64') })
+    const p1Ver = await J('POST', `/projects/${spid}/versions`, { reason: 'manual', label: 'P1恢复测试版本' })
+    if (!p1Ver.version || !p1Ver.version.id) throw new Error('P1 backup test version not created')
+
+    // 1) 完整备份包：manifest + 逐文件 SHA-256；includeFiles=false 不含 files/ 原件
+    const fullRes = await J('POST', `/projects/${spid}/backup`, { includeFiles: true })
+    const full = fullRes.backup
+    if (!full || !fs.existsSync(full.file) || full.includeFiles !== true) throw new Error('P1 full backup not created: ' + JSON.stringify(fullRes).slice(0, 200))
+    const vFull = await J('POST', '/backups/verify', { backupId: full.backupId })
+    if (!vFull.ok || !vFull.manifest || vFull.manifest.format !== 'wd-backup' || vFull.manifest.version !== 1) throw new Error('P1 full backup verify failed: ' + JSON.stringify(vFull).slice(0, 300))
+    const mfPaths = vFull.manifest.files.map(x => x.path)
+    if (!mfPaths.includes('project.json') || !mfPaths.includes('notes.json') || !mfPaths.some(x => x.startsWith('files/'))) throw new Error('P1 full backup manifest missing expected files: ' + mfPaths.slice(0, 8).join(','))
+    if (!vFull.manifest.files.every(x => /^[0-9a-f]{64}$/.test(x.sha256) && x.size >= 0)) throw new Error('P1 manifest sha256/size invalid')
+    const textOnlyRes = await J('POST', `/projects/${spid}/backup`, { includeFiles: false })
+    const textOnly = textOnlyRes.backup
+    const vText = await J('POST', '/backups/verify', { backupId: textOnly.backupId })
+    if (!vText.ok || vText.manifest.includeFiles !== false || vText.manifest.files.some(x => x.path.startsWith('files/'))) throw new Error('P1 text-only backup should exclude files/ originals')
+    console.log('P1 backup package + manifest sha256 ok', vFull.manifest.files.length, full.bytes)
+
+    // 2) 篡改备份包 → 校验失败（CRC / SHA-256）
+    const tampered = `${dataDir}/backups/tampered-${Date.now()}.wdbackup.zip`
+    const tbuf = Buffer.from(fs.readFileSync(full.file))
+    const flipAt = Math.floor(tbuf.length / 2)
+    tbuf[flipAt] = tbuf[flipAt] ^ 0xff
+    fs.writeFileSync(tampered, tbuf)
+    const vBad = await J('POST', '/backups/verify', { file: tampered })
+    if (vBad.ok || !vBad.issues || !vBad.issues.length) throw new Error('tampered backup should fail verification')
+    const badRestore = await fetch(`${base}/backups/restore`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ file: tampered, mode: 'copy' }) })
+    if (badRestore.status !== 400) throw new Error('restore of tampered backup should 400')
+    fs.rmSync(tampered, { force: true })
+    console.log('P1 verify rejects tampered package ok')
+
+    // 3) 数据丢失（项目目录被删）后按原 ID 恢复：笔记 / 资料原件 / 章节 / 版本都在
+    fs.rmSync(pdir, { recursive: true, force: true })
+    const missingRes = await fetch(`${base}/projects/${spid}`)
+    if (missingRes.status === 200) throw new Error('project should be gone after deleting its dir')
+    const restoredMissing = await J('POST', '/backups/restore', { backupId: full.backupId, mode: 'copy' })
+    if (!restoredMissing.ok || restoredMissing.projectId !== spid || restoredMissing.copied !== false) throw new Error('restore when original missing should reuse original id: ' + JSON.stringify(restoredMissing))
+    const notesAfter = await J('GET', `/projects/${spid}/notes?summary=1`)
+    if (!notesAfter.notes.some(n => n.id === p1Note.note.id && n.title === 'P1 重要笔记')) throw new Error('restored project missing note')
+    const outlineAfter = await J('GET', `/projects/${spid}/outline`)
+    if (!outlineAfter.chapters || outlineAfter.chapters.length < 1 || !(outlineAfter.chapters[0].children || []).length) throw new Error('restored project missing outline chapters')
+    const filesAfter = await J('GET', `/projects/${spid}/files`)
+    const rf = filesAfter.files.find(f => f.id === p1File.file.id)
+    if (!rf) throw new Error('restored project missing material record')
+    const rawAfter = await fetch(`${base}/projects/${spid}/files/${p1File.file.id}/raw`)
+    if (!rawAfter.ok || (await rawAfter.text()) !== p1FileContent) throw new Error('restored project material original content mismatch')
+    const versAfter = await J('GET', `/projects/${spid}/versions`)
+    if (!versAfter.versions.some(v => v.id === p1Ver.version.id)) throw new Error('restored project missing version snapshot')
+    console.log('P1 restore after project dir loss ok (note/file/original/outline/version)')
+
+    // 4) 原项目还在时默认恢复为独立副本（新 ID + 「恢复副本」后缀），不动原项目
+    const copyRes = await J('POST', '/backups/restore', { backupId: textOnly.backupId, mode: 'copy' })
+    if (!copyRes.ok || !copyRes.copied || copyRes.projectId === spid || !copyRes.name.endsWith('（恢复副本）')) throw new Error('copy restore should create new id with suffix: ' + JSON.stringify(copyRes))
+    const copyId = copyRes.projectId
+    const copyFiles = await J('GET', `/projects/${copyId}/files`)
+    if (!copyFiles.files.some(f => f.id === p1File.file.id)) throw new Error('text-only backup should keep file metadata record')
+    if (fs.existsSync(`${dataDir}/projects/${copyId}/files`)) throw new Error('text-only backup restored copy should not contain files/ originals')
+    const copyNotes = await J('GET', `/projects/${copyId}/notes?summary=1`)
+    if (!copyNotes.notes.some(n => n.title === 'P1 重要笔记')) throw new Error('restored copy missing note')
+    console.log('P1 restore copy mode ok')
+
+    // 5) 覆盖恢复：无 / 错 confirmName 均 400；正确确认后先写 pre-restore 保护包再替换
+    const extraNote = await J('POST', `/projects/${spid}/notes`, { title: '被误改的新笔记', content: '覆盖后应消失' })
+    const owNo = await fetch(`${base}/backups/restore`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ backupId: full.backupId, mode: 'overwrite' }) })
+    if (owNo.status !== 400) throw new Error('overwrite restore without confirmName should 400')
+    const owWrong = await fetch(`${base}/backups/restore`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ backupId: full.backupId, mode: 'overwrite', confirmName: '不对的名字' }) })
+    if (owWrong.status !== 400) throw new Error('overwrite restore with wrong confirmName should 400')
+    const ow = await J('POST', '/backups/restore', { backupId: full.backupId, mode: 'overwrite', confirmName: '安全测试项目' })
+    if (!ow.ok || ow.projectId !== spid || !ow.preRestore || !ow.preRestore.backupId) throw new Error('overwrite restore missing preRestore: ' + JSON.stringify(ow))
+    if (!fs.existsSync(ow.preRestore.file)) throw new Error('pre-restore file missing')
+    const vPre = await J('POST', '/backups/verify', { backupId: ow.preRestore.backupId })
+    if (!vPre.ok) throw new Error('pre-restore backup should verify ok')
+    if (!fs.readFileSync(ow.preRestore.file, 'utf8').includes('被误改的新笔记')) throw new Error('pre-restore backup does not contain overwritten state')
+    const notesOw = await J('GET', `/projects/${spid}/notes?summary=1`)
+    if (notesOw.notes.some(n => n.id === extraNote.note.id)) throw new Error('overwrite restore should roll project back to backup state')
+    console.log('P1 overwrite restore with pre-restore guard ok')
+
+    // 6) 自动滚动备份：仅文本、无变化不重复；删除 notes.json 后用自动包覆盖恢复并留下 pre-restore
+    const auto1 = await J('POST', '/backups/auto-run', { force: true })
+    const a1 = (auto1.created || []).find(x => x.projectId === spid)
+    if (!a1 || !fs.existsSync(a1.file)) throw new Error('auto backup not created for project: ' + JSON.stringify(auto1).slice(0, 300))
+    const vAuto1 = await J('POST', '/backups/verify', { backupId: a1.backupId })
+    if (!vAuto1.ok || vAuto1.manifest.includeFiles !== false || vAuto1.manifest.files.some(x => x.path.startsWith('files/'))) throw new Error('auto backup should be text-only and valid')
+    const autoNoChange = await J('POST', '/backups/auto-run', { force: true })
+    if ((autoNoChange.created || []).some(x => x.projectId === spid)) throw new Error('auto backup should not duplicate when nothing changed')
+    const autoSkip = await J('POST', '/backups/auto-run', {})
+    if (!autoSkip.skipped) throw new Error('auto backup without force should respect 30min check window')
+    await J('POST', `/projects/${spid}/notes`, { title: '自动备份新笔记', content: '删掉 notes.json 后靠自动包找回' })
+    const auto2 = await J('POST', '/backups/auto-run', { force: true })
+    const a2 = (auto2.created || []).find(x => x.projectId === spid)
+    if (!a2) throw new Error('auto backup should be created after change: ' + JSON.stringify(auto2).slice(0, 300))
+    fs.rmSync(`${pdir}/notes.json`, { force: true })
+    const autoRestore = await J('POST', '/backups/restore', { backupId: a2.backupId, mode: 'overwrite', confirmName: '安全测试项目' })
+    if (!autoRestore.ok || !autoRestore.preRestore) throw new Error('auto restore overwrite missing preRestore')
+    const notesAuto = await J('GET', `/projects/${spid}/notes?summary=1`)
+    if (!notesAuto.notes.some(n => n.title === '自动备份新笔记')) throw new Error('auto backup restore did not recover notes.json')
+    const stAuto = await J('GET', '/data/status')
+    if (!stAuto.lastAutoAt || !(stAuto.autoCount >= 2) || !(stAuto.packages.auto || []).some(p => p.projectId === spid)) throw new Error('data status missing auto backup info')
+    console.log('P1 auto rolling backup + lost notes.json recovery ok', stAuto.autoCount)
+
+    // 7) 异盘 / 云盘备份目录设置、镜像、14 天提醒、不可用不阻塞写作
+    const extDir = '/tmp/wd-test-ext-backup'
+    fs.rmSync(extDir, { recursive: true, force: true })
+    const inside = await fetch(`${base}/data/settings`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ externalDir: `${dataDir}/inside` }) })
+    if (inside.status !== 400) throw new Error('external dir inside data dir should 400')
+    const fileAsDir = '/tmp/wd-test-ext-file'
+    fs.writeFileSync(fileAsDir, 'x')
+    const badDir = await fetch(`${base}/data/settings`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ externalDir: fileAsDir }) })
+    if (badDir.status !== 400) throw new Error('external dir pointing to a file should 400')
+    fs.rmSync(fileAsDir, { force: true })
+    const setExt = await J('PATCH', '/data/settings', { externalDir: extDir })
+    if (!setExt.settings.external.configured || !setExt.settings.external.available) throw new Error('external settings not saved: ' + JSON.stringify(setExt).slice(0, 300))
+    if (!setExt.mirror || setExt.mirror.copied < 1) throw new Error('setting external dir should mirror latest packages: ' + JSON.stringify(setExt.mirror))
+    const extExportsDir = `${extDir}/writing-desk-backups/exports`
+    const mirroredExports = fs.existsSync(extExportsDir) ? fs.readdirSync(extExportsDir).filter(n => n.endsWith('.wdbackup.zip')) : []
+    if (!mirroredExports.length) throw new Error('latest manual backup not mirrored to external dir')
+    if (!fs.existsSync(`${dataDir}.backup-settings.json`)) throw new Error('backup settings file should live next to data dir (survive data dir loss)')
+    const listExt = await J('GET', '/backups')
+    if (!(listExt.packages.external || []).some(p => p.fileName === mirroredExports[0])) throw new Error('backups list missing external mirror')
+    // 14 天未镜像提醒
+    const sf = `${dataDir}.backup-settings.json`
+    const sObj = JSON.parse(fs.readFileSync(sf, 'utf8'))
+    const firstMirrorAt = sObj.state.lastMirrorAt
+    sObj.state.lastMirrorAt = new Date(Date.now() - 20 * 86400000).toISOString()
+    fs.writeFileSync(sf, JSON.stringify(sObj, null, 2))
+    const stOld = await J('GET', '/data/status')
+    if (!stOld.external.warning || !stOld.external.warning.includes('超过 14 天')) throw new Error('expected 14-day external warning, got: ' + stOld.external.warning)
+    sObj.state.lastMirrorAt = firstMirrorAt
+    fs.writeFileSync(sf, JSON.stringify(sObj, null, 2))
+    // 模拟移动硬盘拔出：写作保存不受影响，备份包仍生成，镜像失败记入状态
+    fs.rmSync(extDir, { recursive: true, force: true })
+    const saveOffline = await J('POST', `/projects/${spid}/notes`, { title: '异盘不可用时的写作保存', content: '本地必须先成功' })
+    if (!saveOffline.note || !saveOffline.note.id) throw new Error('writing save should succeed when external dir unavailable')
+    const backupOffline = await J('POST', `/projects/${spid}/backup`, { includeFiles: false })
+    if (!backupOffline.ok || !fs.existsSync(backupOffline.backup.file)) throw new Error('local backup should succeed even if mirror fails')
+    if (!backupOffline.mirror || backupOffline.mirror.ok !== false) throw new Error('mirror should report failure when external dir missing: ' + JSON.stringify(backupOffline.mirror))
+    const stOffline = await J('GET', '/data/status')
+    if (stOffline.external.available || !stOffline.external.warning) throw new Error('status should warn when external dir unavailable')
+    await J('PATCH', '/data/settings', { externalDir: '' })
+    fs.rmSync(extDir, { recursive: true, force: true })
+    fs.rmSync(sf, { force: true })
+    console.log('P1 external dir settings / mirror / 14-day warning / offline-safe save ok')
+
+    // 清理恢复出的副本与测试项目
+    await J('DELETE', `/projects/${copyId}`)
+    await J('DELETE', `/projects/${copyId}`, { confirmName: copyRes.name }).catch(() => null)
+  }
+
   await J('DELETE', `/projects/${spid}`, { confirmName: '安全测试项目' })
   await J('DELETE', '/trash')
 }

@@ -49,7 +49,7 @@ function loadKatexCss() {
 }
 
 export function createMetaHandlers(shared) {
-  const { ctx, store, zotero, mustProject, mustWritableProject, projectStats } = shared
+  const { ctx, store, zotero, backup, mustProject, mustWritableProject, projectStats } = shared
   return {
     /* ── meta ── */
     async health() {
@@ -85,6 +85,7 @@ export function createMetaHandlers(shared) {
 
     /* ── projects ── */
     async listProjects() {
+      try { backup.runAutoBackup() } catch { /* 自动备份失败不影响项目列表 */ }
       const projects = store.listProjects().sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
       return {
         projects: projects.map(p => ({
@@ -169,6 +170,7 @@ export function createMetaHandlers(shared) {
     },
 
     async getProject(id) {
+      try { backup.runAutoBackup() } catch { /* 自动备份失败不影响打开项目 */ }
       // 主题层已并入大纲：打开项目时把旧主题名落成笔记标签（幂等；project.topics / note.topics 原样留在盘上）
       return store.withProject(id, async () => {
         const project = mustProject(id)

@@ -11,6 +11,7 @@ import { createDataHandlers } from './data.js'
 
 export function createHandlers(ctx, store, zotero) {
   const backup = createBackupService(store)
+  if (typeof store.setAfterWrite === 'function') store.setAfterWrite(backup.onStoreWrite)
   const trash = createTrashService(store, backup)
   const shared = createShared(ctx, store, zotero, trash, backup)
   return {

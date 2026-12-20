@@ -15,6 +15,7 @@ export function createStore(dataDir) {
   const projectsRoot = path.join(dataDir, 'projects')
   const trashRoot = path.join(dataDir, 'trash')
   fs.mkdirSync(projectsRoot, { recursive: true })
+  let afterWrite = null
 
   const dirOf = id => path.join(projectsRoot, id)
   const fileOf = (id, name) => path.join(dirOf(id), name)
@@ -109,7 +110,13 @@ export function createStore(dataDir) {
       fs.closeSync(fd)
     }
     fs.renameSync(tmp, file)
+    if (afterWrite) {
+      try { afterWrite() } catch { /* 自动备份调度失败不能影响写入 */ }
+    }
   }
+
+  /** 自动备份调度钩子：所有 JSON 写入都会触发一次防抖检查；备份操作自身写日志时由 backup 内部 guard 跳过。 */
+  function setAfterWrite(fn) { afterWrite = typeof fn === 'function' ? fn : null }
 
   function listProjectIds() {
     try {
@@ -792,6 +799,7 @@ export function createStore(dataDir) {
     dirOf,
     readJson,
     writeJson,
+    setAfterWrite,
     withProject,
     listProjects,
     getProject,

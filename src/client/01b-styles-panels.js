@@ -60,6 +60,18 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-data-section-t { margin: 12px 0 2px; font-size: 12px; font-weight: 600; color: var(--wd-text2); }
 .wd-data-note { display: flex; align-items: flex-start; gap: 7px; margin-top: 12px; padding: 9px 10px; border-radius: 7px; background: var(--wd-warn-soft); color: var(--wd-text2); font-size: 12px; line-height: 1.6; }
 .wd-data-note .wd-ic { flex: none; margin-top: 2px; color: var(--wd-warn); }
+.wd-data-panel-wrap { max-height: 62vh; overflow-y: auto; padding-right: 4px; }
+.wd-data-sub { font-size: 11.5px; color: var(--wd-text3); line-height: 1.55; margin: 2px 0 6px; }
+.wd-data-ext-form { display: flex; gap: 8px; align-items: center; margin: 4px 0 8px; }
+.wd-data-ext-form .wd-input { flex: 1; min-width: 0; height: var(--wd-ctl-h-sm); font-size: 12px; }
+.wd-data-ext-opts { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--wd-text2); margin-bottom: 8px; }
+.wd-data-ext-opts label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+.wd-data-ext-actions { display: flex; gap: 8px; margin: 4px 0 8px; }
+.wd-data-pkg { display: flex; align-items: center; gap: 10px; padding: 7px 2px; border-bottom: 1px solid var(--wd-border-soft); }
+.wd-data-pkg-main { flex: 1; min-width: 0; }
+.wd-data-pkg-main .n { font-size: 12.5px; color: var(--wd-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-data-pkg-main .m { font-size: 11.5px; color: var(--wd-text3); margin-top: 2px; line-height: 1.45; }
+.wd-data-pkg-actions { display: flex; gap: 6px; flex: none; }
 .wd-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; word-break: break-all; }
 .wd-modal .wd-iconbtn { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 6px; border: none; background: transparent; color: var(--wd-text3); cursor: pointer; }
 .wd-modal .wd-iconbtn:hover { background: var(--wd-hover); color: var(--wd-text); }

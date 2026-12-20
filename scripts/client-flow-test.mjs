@@ -215,14 +215,42 @@ function makeFetch() {
       return json({ ok: true, prePurge: { id: 'pre-purge-single' } })
     }
     if (method === 'POST' && p === '/trash/restore') return json({ type: body.type, chapterId: 'c_restored', movedToRoot: false })
-    if (method === 'GET' && p === '/data/status') return json(JSON.parse(JSON.stringify(server.dataStatus || {
-      dataDir: '/Users/x/data', totalBytes: 10485760, freeBytes: 107374182400, trashBytes: 2048, trashCounts: { total: 2 },
-      lastBackupAt: '2026-12-20T09:00:00.000Z', lastPrePurgeAt: null, exportCount: 1, exportBytes: 4096, prePurgeCount: 0, prePurgeBytes: 0,
-      recentExports: [{ name: 'test.wdbackup.zip', bytes: 4096, at: '2026-12-20T09:00:00.000Z' }], recentPrePurger: [], projects: [{ id: 'p1', name: '四段导航冒烟', bytes: 10485760 }],
-    })))
+    if (method === 'GET' && p === '/data/status') {
+      const settings = server.backupSettings || { externalDir: '', autoBackup: true, includeFiles: true }
+      const extDir = settings.externalDir || ''
+      const defaultPackages = {
+        exports: [{ backupId: '四段导航冒烟_20261220-090000-abcd', fileName: '四段导航冒烟_20261220-090000-abcd.wdbackup.zip', file: '/Users/x/data/backups/exports/四段导航冒烟_20261220-090000-abcd.wdbackup.zip', bytes: 4096, kind: 'manual', createdAt: '2026-12-20T09:00:00.000Z', projectId: 'p1', projectName: '四段导航冒烟', includeFiles: true, fileCount: 6 }],
+        auto: [], preRestore: [], external: [],
+      }
+      const external = extDir
+        ? { configured: true, available: true, lastMirrorAt: server.mirrorAt || null, lastMirrorError: null, lastMirrorFile: null, daysSinceMirror: 0, warning: '' }
+        : { configured: false, available: false, lastMirrorAt: null, lastMirrorError: null, lastMirrorFile: null, daysSinceMirror: null, warning: '尚未设置异盘 / 云盘备份目录：当前备份都在本机数据目录，整块硬盘损坏会一起丢失。' }
+      const defaultStatus = {
+        dataDir: '/Users/x/data', totalBytes: 10485760, freeBytes: 107374182400, trashBytes: 2048, trashCounts: { total: 2 },
+        lastBackupAt: '2026-12-20T09:00:00.000Z', lastAutoAt: null, lastPrePurgeAt: null, lastPreRestoreAt: null,
+        exportCount: 1, exportBytes: 4096, autoCount: 0, autoBytes: 0, autoLastCheckAt: null,
+        prePurgeCount: 0, prePurgeBytes: 0, preRestoreCount: 0,
+        recentExports: [{ name: 'test.wdbackup.zip', bytes: 4096, at: '2026-12-20T09:00:00.000Z' }], recentPrePurger: [],
+        projects: [{ id: 'p1', name: '四段导航冒烟', bytes: 10485760 }],
+        settings,
+        external,
+        packages: server.backupPackages || defaultPackages,
+      }
+      return json(JSON.parse(JSON.stringify(server.dataStatus || defaultStatus)))
+    }
     if (method === 'POST' && p === '/data/quick-backup') return json({ ok: true, backups: [{ projectName: '四段导航冒烟', bytes: 4096, file: '/Users/x/data/backups/exports/test.wdbackup.zip' }], backup: { file: '/Users/x/data/backups/exports/test.wdbackup.zip' } })
     if (method === 'POST' && p === '/data/open') return json({ ok: true, path: '/Users/x/data' })
     if (method === 'POST' && p === '/data/open-backups') return json({ ok: true, path: '/Users/x/data/backups' })
+    if (method === 'PATCH' && p === '/data/settings') {
+      server.backupSettings = Object.assign({ externalDir: '', autoBackup: true, includeFiles: true }, server.backupSettings || {}, body)
+      if (body.externalDir) server.mirrorAt = '2026-12-20T11:00:00.000Z'
+      return json({ ok: true, settings: Object.assign({ external: { configured: !!server.backupSettings.externalDir, available: true, warning: '' } }, server.backupSettings), mirror: body.externalDir ? { ok: true, copied: 1, failed: 0, errors: [] } : null })
+    }
+    if (method === 'POST' && p === '/backups/verify') return json({ ok: true, issues: [], manifest: { format: 'wd-backup', version: 1, fileCount: 6, projectName: '四段导航冒烟' }, backup: { file: '/Users/x/data/backups/exports/x.wdbackup.zip' } })
+    if (method === 'POST' && p === '/backups/restore') return json({ ok: true, projectId: body.mode === 'overwrite' ? 'p1' : 'p_restored', name: body.mode === 'overwrite' ? '四段导航冒烟' : '四段导航冒烟（恢复副本）', mode: body.mode || 'copy', copied: body.mode !== 'overwrite', preRestore: body.mode === 'overwrite' ? { backupId: 'pre-restore-demo', file: '/Users/x/data/backups/pre-restore/pre-restore-demo.wdbackup.zip', bytes: 2048 } : null, manifest: { projectId: 'p1', projectName: '四段导航冒烟', createdAt: '2026-12-20T09:00:00.000Z', fileCount: 6 } })
+    if (method === 'POST' && p === '/backups/mirror') return json({ ok: true, copied: 2, failed: 0, errors: [] })
+    if (method === 'POST' && p === '/backups/auto-run') return json({ ok: true, skipped: false, checked: 1, created: [{ projectId: 'p1', projectName: '四段导航冒烟', backupId: 'auto-demo' }], errors: [] })
+    if (method === 'POST' && p === '/data/open-external') return json({ ok: true, path: server.backupSettings && server.backupSettings.externalDir || '/Users/x/ext' })
     if (method === 'GET' && p === '/projects/p1/notes?summary=1') return json({ notes: JSON.parse(JSON.stringify(server.notes)) })
     if (method === 'POST' && p === '/projects/p1/notes') {
       const note = { id: 'n_new1', title: body.title || '未命名笔记', content: body.content || '', kind: 'markdown', tags: body.tags || [], source: null, processedAt: null, createdAt: '2026-12-18T12:00:00.000Z', updatedAt: '2026-12-18T12:00:00.000Z' }
@@ -2097,23 +2125,102 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     emptyCall ? 'called' : 'no-call')
   client.closeModal(true)
 
-  // 数据与备份面板：目录 / 占用 / 最近备份 / 快速导出
+  // 数据与备份面板：目录 / 占用 / 异盘设置 / 备份包列表 / 校验与恢复
   await client.openDataPanel()
   await sleep(20)
   modalP0 = doc.body.querySelector('.wd-modal')
   const dataText = modalP0 ? textOf(modalP0) : ''
-  check('P0 数据与备份面板：显示数据目录、占用、回收站、最近备份与 pre-purge，并提示本机单盘风险',
-    dataText.includes('数据目录') && dataText.includes('/Users/x/data') && dataText.includes('回收站') && dataText.includes('最近备份')
-      && dataText.includes('删除前快照（pre-purge）') && dataText.includes('异盘 / 云盘备份目录将在下一步（P1）提供')
-      && !!byText(modalP0, 'button', '打开数据目录') && !!byText(modalP0, 'button', '立即备份全部项目'),
-    dataText.slice(0, 320))
+  check('P0/P1 数据与备份面板：显示数据目录、占用、回收站、备份状态、异盘设置与备份包列表',
+    dataText.includes('数据目录') && dataText.includes('/Users/x/data') && dataText.includes('回收站')
+      && dataText.includes('手动备份包') && dataText.includes('删除前快照（pre-purge）')
+      && dataText.includes('异盘 / 云盘备份目录') && dataText.includes('尚未设置异盘')
+      && dataText.includes('四段导航冒烟_20261220-090000-abcd.wdbackup.zip')
+      && !!byText(modalP0, 'button', '保存目录') && !!byText(modalP0, 'button', '打开数据目录') && !!byText(modalP0, 'button', '立即备份全部项目'),
+    dataText.slice(0, 360))
+  const pkgRow = modalP0 && modalP0.querySelector('.wd-data-pkg')
+  const verifyBtn = pkgRow && byText(pkgRow, 'button', '校验')
+  if (verifyBtn) fire(verifyBtn, 'click', { target: verifyBtn })
+  await sleep(30)
+  const verifyCall = [...calls].reverse().find(c => c.method === 'POST' && c.path === '/backups/verify')
+  check('P1 数据面板：点备份包「校验」调用 /backups/verify 并显示 SHA-256 校验通过',
+    !!verifyCall && verifyCall.body && verifyCall.body.backupId === '四段导航冒烟_20261220-090000-abcd'
+      && textOf(doc.body).includes('校验通过') && textOf(doc.body).includes('SHA-256 全部一致'),
+    verifyCall ? JSON.stringify(verifyCall.body) : 'no-call')
+  modalP0 = doc.body.querySelector('.wd-modal')
+  const restoreBtn = modalP0 && modalP0.querySelector('.wd-data-pkg') && byText(modalP0.querySelector('.wd-data-pkg'), 'button', '恢复')
+  if (restoreBtn) fire(restoreBtn, 'click', { target: restoreBtn })
+  await sleep(20)
+  const chooseModal = [...doc.body.querySelectorAll('.wd-modal')].pop()
+  const chooseText = chooseModal ? textOf(chooseModal) : ''
+  check('P1 数据面板：点「恢复」弹出副本 / 覆盖选择，说明 pre-restore 保护与输入项目名确认',
+    chooseText.includes('恢复为副本') && chooseText.includes('覆盖原项目') && chooseText.includes('pre-restore') && chooseText.includes('输入项目名确认'),
+    chooseText.slice(0, 240))
+  const copyBtn = chooseModal && byText(chooseModal, 'button', '恢复为副本')
+  if (copyBtn) fire(copyBtn, 'click', { target: copyBtn })
+  await sleep(40)
+  const copyRestoreCall = [...calls].reverse().find(c => c.method === 'POST' && c.path === '/backups/restore' && c.body && c.body.mode === 'copy')
+  check('P1 数据面板：默认恢复发送 mode=copy 并提示已恢复为副本',
+    !!copyRestoreCall
+      && textOf(doc.body).includes('已恢复为副本') && textOf(doc.body).includes('四段导航冒烟（恢复副本）'),
+    copyRestoreCall ? JSON.stringify(copyRestoreCall.body) : 'no-call')
+  // 覆盖恢复：选择覆盖 → 输入项目名确认 → 发送 mode=overwrite + confirmName
+  modalP0 = doc.body.querySelector('.wd-modal')
+  const restoreBtn2 = modalP0 && modalP0.querySelector('.wd-data-pkg') && byText(modalP0.querySelector('.wd-data-pkg'), 'button', '恢复')
+  if (restoreBtn2) fire(restoreBtn2, 'click', { target: restoreBtn2 })
+  await sleep(20)
+  const chooseModal2 = [...doc.body.querySelectorAll('.wd-modal')].pop()
+  const overwriteBtn = chooseModal2 && byText(chooseModal2, 'button', '覆盖原项目')
+  if (overwriteBtn) fire(overwriteBtn, 'click', { target: overwriteBtn })
+  await sleep(20)
+  const typedModal2 = [...doc.body.querySelectorAll('.wd-modal')].pop()
+  const typedInput2 = typedModal2 && typedModal2.querySelector('input.wd-input')
+  const typedOk2 = typedModal2 && typedModal2.querySelector('.wd-btn-danger')
+  check('P1 数据面板：覆盖恢复前必须输入项目名确认（初始禁用）',
+    !!typedModal2 && textOf(typedModal2).includes('四段导航冒烟') && textOf(typedModal2).includes('pre-restore') && !!typedOk2 && typedOk2.disabled === true,
+    typedModal2 ? textOf(typedModal2).slice(0, 220) : 'none')
+  if (typedInput2) {
+    typedInput2.value = '四段导航冒烟'
+    fire(typedInput2, 'input', { target: typedInput2 })
+    await sleep(5)
+    if (typedOk2) fire(typedOk2, 'click', { target: typedOk2 })
+  }
+  await sleep(40)
+  const overwriteCall = [...calls].reverse().find(c => c.method === 'POST' && c.path === '/backups/restore' && c.body && c.body.mode === 'overwrite')
+  check('P1 数据面板：输入项目名后发送 mode=overwrite + confirmName 并提示覆盖前保护备份',
+    !!overwriteCall && overwriteCall.body.confirmName === '四段导航冒烟' && textOf(doc.body).includes('已覆盖恢复') && textOf(doc.body).includes('pre-restore-demo'),
+    overwriteCall ? JSON.stringify(overwriteCall.body) : 'no-call')
+  // 设置异盘目录
+  modalP0 = doc.body.querySelector('.wd-modal')
+  const extInput = modalP0 && modalP0.querySelector('.wd-data-ext-form input.wd-input')
+  if (extInput) {
+    extInput.value = '/Volumes/Backup/wd'
+    fire(extInput, 'input', { target: extInput })
+    const saveBtn = byText(modalP0, 'button', '保存目录')
+    if (saveBtn) fire(saveBtn, 'click', { target: saveBtn })
+  }
+  await sleep(40)
+  const settingsCall = [...calls].reverse().find(c => c.method === 'PATCH' && c.path === '/data/settings')
+  check('P1 数据面板：保存异盘目录发送 PATCH /data/settings 并显示镜像结果',
+    !!settingsCall && settingsCall.body && settingsCall.body.externalDir === '/Volumes/Backup/wd'
+      && settingsCall.body.autoBackup === true && settingsCall.body.includeFiles === true
+      && textOf(doc.body).includes('设置已保存') && textOf(doc.body).includes('已镜像 1 个最新备份包'),
+    settingsCall ? JSON.stringify(settingsCall.body) + ' | ' + textOf(modalP0 || doc.body).slice(-160) : 'no-call')
+  modalP0 = doc.body.querySelector('.wd-modal')
+  const mirrorBtn = modalP0 && byText(modalP0, 'button', '立即镜像到异盘')
+  if (mirrorBtn) fire(mirrorBtn, 'click', { target: mirrorBtn })
+  await sleep(40)
+  const mirrorCall = [...calls].reverse().find(c => c.method === 'POST' && c.path === '/backups/mirror')
+  check('P1 数据面板：点「立即镜像到异盘」调用 /backups/mirror 并显示镜像数量',
+    !!mirrorCall && textOf(doc.body).includes('已镜像 2 个最新备份包'),
+    mirrorCall ? 'called' : 'no-call')
+  modalP0 = doc.body.querySelector('.wd-modal')
   const backupBtn = modalP0 && byText(modalP0, 'button', '立即备份全部项目')
   if (backupBtn) fire(backupBtn, 'click', { target: backupBtn })
   await sleep(40)
   const quickCall = [...calls].reverse().find(c => c.method === 'POST' && c.path === '/data/quick-backup')
-  check('P0 数据与备份面板：点立即备份调用 /data/quick-backup 并显示导出结果路径',
+  check('P0/P1 数据面板：点立即备份调用 /data/quick-backup 并显示导出结果路径与镜像状态',
     !!quickCall && textOf(doc.body).includes('已导出 1 个备份包') && textOf(doc.body).includes('test.wdbackup.zip'),
-    quickCall ? textOf(modalP0).slice(-180) : 'no-call')
+    quickCall ? textOf(modalP0).slice(-220) : 'no-call')
   client.closeModal(true)
   client.setRoot(null)
 }
