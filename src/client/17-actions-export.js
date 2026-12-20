@@ -2,7 +2,7 @@
 
     /** 引用检查：不传 chapters 时检查整书。 */
     function clientIssues(chapters) {
-      const pool = new Set(S.data.refs.map(r => r.key))
+      const pool = new Set(S.data.refs.filter(r => r && r.status !== 'missing').map(r => r.key))
       let missing = 0, unassigned = 0
       const details = []
       const seen = new Set()  // 与服务端 collectIssues 同口径：同一章同一文献键同一原因只计一次，避免“底栏 N 处”与检查弹窗条数不一致
@@ -231,7 +231,7 @@
           summary.textContent = '请至少勾选一个章节。'
           issueBox.replaceChildren()
         } else {
-          const pool = new Set(S.data.refs.map(r => r.key))
+          const pool = new Set(S.data.refs.filter(r => r && r.status !== 'missing').map(r => r.key))
           const keys = new Set()
           flat.forEach(({ node }) => {
             for (const m of String(node.draft || '').matchAll(/\[\[cite:([^\]]+)\]\]/g)) splitCiteKeys(m[1]).forEach(k => keys.add(k))

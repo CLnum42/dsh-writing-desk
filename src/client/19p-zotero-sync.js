@@ -18,7 +18,7 @@
     function openZoteroSyncModal() {
       if (!S.data.project) return
       const pid = S.data.project.id
-      const st = { loading: true, error: '', data: null, sel: new Set(), applying: false }
+      const st = { loading: true, error: '', data: null, sel: new Set(), applying: false, busy: false }
       const body = h('div', { class: 'wd-sync' })
       const foot = h('div', { class: 'wd-sync-foot' })
 
@@ -130,21 +130,35 @@
           body.appendChild(list)
         }
         if (d.edited.length) {
-          body.appendChild(sectionHead(`你手动改过（${d.edited.length}）`, '这些笔记你在写作台里改过，同步不会覆盖它们；想更新可以在笔记里取消手动修改标记，或直接编辑'))
+          body.appendChild(sectionHead(`你手动改过（${d.edited.length}）`, '这些笔记你在写作台里改过，同步不会覆盖它们；如果想改用 Zotero 现在的版本，点「取消修改标记」后它会回到上方「有改动」列表，再勾选更新'))
           body.appendChild(h('div', { class: 'wd-sync-list locked' }, d.edited.map(row => h('div', { class: 'wd-sync-row locked' },
             h('span', { class: 'wd-sync-lock', title: '你手动改过，保留你的版本' }, ic('pen', 12)),
             h('div', { class: 'wd-sync-main' },
               h('div', { class: 'wd-sync-head' }, h('span', { class: 'wd-sync-title' }, row.title || '未命名笔记'), ...badges(row)),
               ...changeDetail(row),
+              h('div', { class: 'wd-sync-actions' },
+                h('button', {
+                  class: 'wd-btn wd-btn-sm', disabled: st.busy,
+                  title: '把当前内容设为同步基线并清除手动标记；之后这条笔记会出现在「有改动」里，可再选择更新为 Zotero 版本',
+                  onClick: () => noteAction(row.noteId, 'clear-edited', '已取消修改标记，可重新勾选更新'),
+                }, '取消修改标记'),
+              ),
             ),
           ))))
         }
         if (d.deleted.length) {
-          body.appendChild(sectionHead(`在 Zotero 里已找不到（${d.deleted.length}）`, '批注可能被删了或移出了集合。不会自动删除；不需要的话可在素材页勾选它们，点「退回未导入」或删除'))
+          body.appendChild(sectionHead(`在 Zotero 里已找不到（${d.deleted.length}）`, '批注可能被删了或移出了集合。不会自动删除；想保留可「转为独立笔记」（不再随 Zotero 同步），不需要的话可在素材页勾选它们，点「退回未导入」或删除'))
           body.appendChild(h('div', { class: 'wd-sync-list locked' }, d.deleted.map(row => h('div', { class: 'wd-sync-row locked' },
             h('span', { class: 'wd-sync-lock' }, ic('warn', 12)),
             h('div', { class: 'wd-sync-main' },
               h('div', { class: 'wd-sync-head' }, h('span', { class: 'wd-sync-title' }, row.title || '未命名笔记'), row.page !== null && row.page !== undefined ? h('span', { class: 'wd-badge' }, 'p.' + row.page) : null),
+              h('div', { class: 'wd-sync-actions' },
+                h('button', {
+                  class: 'wd-btn wd-btn-sm', disabled: st.busy,
+                  title: '解除与 Zotero 来源的同步关系，正文、标题、标签与章节关联原样保留；批注会转为普通笔记',
+                  onClick: () => noteAction(row.noteId, 'detach', '已转为独立笔记，不再随 Zotero 同步'),
+                }, '转为独立笔记'),
+              ),
             ),
           ))))
         }
@@ -172,18 +186,44 @@
         }
       }
 
+      const runCheck = () => {
+        st.loading = true
+        st.error = ''
+        paint()
+        return api(`/projects/${pid}/notes/zotero-sync/check`, { method: 'POST' })
+          .then(d => {
+            st.loading = false
+            st.data = d
+            st.sel = new Set((d.changed || []).map(r => r.noteId))
+            paint()
+          })
+          .catch(e => {
+            st.loading = false
+            st.error = '检查失败：' + (e && e.message ? e.message : String(e))
+            paint()
+          })
+      }
+
+      // 单条笔记动作：clear-edited（取消手动修改标记）/ detach（转为独立笔记）
+      const noteAction = async (noteId, action, okMsg) => {
+        if (st.busy || !noteId) return
+        st.busy = true
+        paint()
+        try {
+          await api(`/projects/${pid}/notes/${noteId}/zotero-sync/${action}`, { method: 'POST', body: {} })
+          try { S.data.notes = (await api(`/projects/${pid}/notes?summary=1`)).notes || S.data.notes } catch { /* ignore */ }
+          S.cache.noteFull = {}
+          refreshChapterView()
+          toast(okMsg)
+          await runCheck()
+        } catch (e) {
+          toast('操作失败：' + (e && e.message ? e.message : String(e)), 'err')
+        } finally {
+          st.busy = false
+          paint()
+        }
+      }
+
       showModal({ title: '同步 Zotero 改动', width: 820, content: body, footer: foot })
-      paint()
-      api(`/projects/${pid}/notes/zotero-sync/check`, { method: 'POST' })
-        .then(d => {
-          st.loading = false
-          st.data = d
-          st.sel = new Set((d.changed || []).map(r => r.noteId))
-          paint()
-        })
-        .catch(e => {
-          st.loading = false
-          st.error = '检查失败：' + (e && e.message ? e.message : String(e))
-          paint()
-        })
+      runCheck()
     }

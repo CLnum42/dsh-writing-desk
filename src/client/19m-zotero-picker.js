@@ -267,7 +267,7 @@
 
     function buildPickerTop(st) {
       const isFile = st.source === 'file'
-      const refs = S.data.refs || []
+      const refs = (S.data.refs || []).filter(r => r && r.status !== 'missing')
       let scopeSel
       if (isFile) {
         const files = st.files && st.files.length ? st.files : pickerChunkableFiles()

@@ -12,6 +12,7 @@
     function pickerMatches(query) {
       const q = String(query || '').trim().toLowerCase()
       const list = S.data.refs.filter(r => {
+        if (!r || r.status === 'missing') return false
         if (!q) return true
         const authors = (r.creators || []).map(c => `${c.lastName || ''} ${c.firstName || ''} ${c.name || ''}`).join(' ')
         return `${r.title || ''} ${authors} ${r.date || ''} ${r.key} ${r.publication || ''}`.toLowerCase().includes(q)

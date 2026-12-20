@@ -235,7 +235,7 @@ function hydrateRichMath(root) {
 function richCitationOptions() {
   return {
     styleKey: S.data.project && S.data.project.citationStyle === 'apa' ? 'apa' : 'gb7714',
-    refs: S.data.refs || [],
+    refs: (S.data.refs || []).filter(r => r && r.status !== 'missing'),
     numbers: typeof buildCitationNumberMap === 'function' ? buildCitationNumberMap(S.data.outline || []) : new Map(),
   }
 }
@@ -287,7 +287,7 @@ function formatCitationPreviewText(text, chapterId, fullDraft) {
   if (typeof formatCitationMarkersInText !== 'function') return raw
   const clean = raw.replace(/\[\[cite:[^\[\]\n]*$/, '')
   const styleKey = S.data.project && S.data.project.citationStyle === 'apa' ? 'apa' : 'gb7714'
-  const refs = Array.isArray(S.data.refs) ? S.data.refs : []
+  const refs = Array.isArray(S.data.refs) ? S.data.refs.filter(r => r && r.status !== 'missing') : []
   const numbers = previewCitationNumberMap(chapterId, raw, fullDraft)
   try { return formatCitationMarkersInText(clean, { styleKey, refs, numbers }) } catch { return clean }
 }

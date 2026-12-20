@@ -144,6 +144,63 @@
       toast(addedToPool ? '已插入引用，并加入本章可引文献' : '已插入引用')
     }
 
+    const REF_FIELD_LABELS = {
+      title: '题名', itemType: '类型', creators: '作者', date: '年份', publication: '出版信息', publicationTitle: '期刊',
+      publisher: '出版社', place: '出版地', volume: '卷', issue: '期', pages: '页码', DOI: 'DOI', url: '链接',
+      abstractNote: '摘要', tags: '标签', citationKey: '引用键', shortTitle: '短题名', language: '语言',
+    }
+
+    function refSyncChangeTotal(c) {
+      if (!c) return 0
+      return ['added', 'updated', 'moved', 'leftProject', 'missing', 'restored'].reduce((n, k) => n + ((c[k] || []).length), 0)
+    }
+
+    /** 文献同步结果弹窗：字段级元信息 diff、移出集合 / 已不在 Zotero / 恢复 / 新增（方案 P0 口径）。 */
+    function openRefSyncResultModal(r) {
+      const c = r.changes || {}
+      const stat = (n, text, cls) => n ? h('span', { class: 'wd-sync-stat' + (cls ? ' ' + cls : '') }, h('b', null, String(n)), ' ', text) : null
+      const titleRow = it => h('div', { class: 'wd-sync-inline' }, h('span', { class: 'wd-sync-title' }, it.title || it.key))
+      const sec = (title, items, render) => (items && items.length)
+        ? h('div', { class: 'wd-sync-sec' },
+          h('div', { class: 'wd-sync-sec-title' }, `${title}（${items.length}）`),
+          ...items.slice(0, 30).map(render),
+          items.length > 30 ? h('div', { class: 'wd-faint' }, `…共 ${items.length} 条，仅列出前 30 条`) : null)
+        : null
+      const body = h('div', { class: 'wd-sync' },
+        h('div', { class: 'wd-sync-stats' },
+          stat((c.added || []).length, '条新增', 'accent'),
+          stat((c.updated || []).length, '条元信息有更新', 'accent'),
+          stat((c.moved || []).length, '条集合归属变化'),
+          stat((c.leftProject || []).length, '条已移出项目集合', 'warn'),
+          stat((c.missing || []).length, '条已不在 Zotero', 'err'),
+          stat((c.restored || []).length, '条恢复'),
+          stat(c.unchanged || 0, '条一致'),
+        ),
+        h('div', { class: 'wd-form-hint' }, '书目元数据以 Zotero 为准，已自动跟随；正文引用与参考文献会按最新文献信息渲染。'),
+        sec('元信息更新', c.updated, it => h('div', { class: 'wd-sync-inline' },
+          h('span', { class: 'wd-sync-title' }, it.title || it.key), ' · ',
+          h('span', { class: 'wd-faint' }, (it.fields || []).map(f => REF_FIELD_LABELS[f] || f).join('、')))),
+        sec('新增', c.added, titleRow),
+        sec('集合归属变化', c.moved, it => h('div', { class: 'wd-sync-inline' },
+          h('span', { class: 'wd-sync-title' }, it.title || it.key), ' · ',
+          h('span', { class: 'wd-faint' }, `${(it.from || []).length} 个集合 → ${(it.to || []).length} 个集合`))),
+        (c.leftProject || []).length ? h('div', { class: 'wd-sync-sec' },
+          h('div', { class: 'wd-sync-sec-title' }, `已移出项目集合（${c.leftProject.length}）`),
+          h('div', { class: 'wd-form-hint' }, '这些文献仍在你的 Zotero 文献库里，只是不在本项目绑定的集合中。记录保留在资料池并标「已移出项目集合」，引用不受影响；移回集合后下次同步自动恢复。'),
+          ...c.leftProject.slice(0, 30).map(titleRow)) : null,
+        (c.missing || []).length ? h('div', { class: 'wd-sync-sec' },
+          h('div', { class: 'wd-sync-sec-title' }, `已不在 Zotero（${c.missing.length}）`),
+          h('div', { class: 'wd-form-hint' }, 'Zotero 里已查不到这些文献（可能已移入回收站或彻底删除）。记录与正文引用都保留，不会自动删除；引用检查会提示，恢复条目后下次同步自动恢复。'),
+          ...c.missing.slice(0, 30).map(titleRow)) : null,
+        sec('恢复在项目集合中', c.restored, titleRow),
+        (c.unverified || []).length ? h('div', { class: 'wd-sync-sec' },
+          h('div', { class: 'wd-sync-sec-title' }, `这次没能核验（${c.unverified.length}）`),
+          h('div', { class: 'wd-form-hint' }, 'Zotero 暂时没有返回这些条目的状态，暂按「已移出项目集合」处理，下次同步会再核验。'),
+          ...c.unverified.slice(0, 30).map(titleRow)) : null,
+      )
+      showModal({ title: '文献同步结果', width: 680, content: body, footer: [h('button', { class: 'wd-btn wd-btn-primary', onClick: () => closeModal() }, '知道了')] })
+    }
+
     async function syncRefsFromZotero() {
       if (!S.data.project || S.transient._syncingRefs) return
       S.transient._syncingRefs = true
@@ -155,6 +212,7 @@
         if (Array.isArray(r.zoteroTree)) S.data.project.zoteroTree = r.zoteroTree
         if (S.ui.refCollectionKey && !S.data.project.zoteroTree.some(n => n.key === S.ui.refCollectionKey)) S.ui.refCollectionKey = ''
         refreshChapterView()
-        toast(`已同步 ${r.count} 条文献`)
+        if (refSyncChangeTotal(r.changes)) openRefSyncResultModal(r)
+        else toast(`已同步 ${r.count} 条文献${r.changes ? '，没有变化' : ''}`)
       } catch (e) { toast('同步失败：' + e.message, 'err') } finally { S.transient._syncingRefs = false }
     }

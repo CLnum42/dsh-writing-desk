@@ -485,6 +485,31 @@ export function createStore(dataDir) {
   const getRefs = id => readJson(fileOf(id, 'refs.json'), [])
   const saveRefs = (id, refs) => writeJson(fileOf(id, 'refs.json'), refs)
 
+  /* ── Zotero 同步保护：同步前备份 + 同步日志（方案 P0） ──
+   * 备份写在项目目录 .sync-backups/<kind>-<时间戳>.json（每类保留最近 10 份，不进版本历史）；
+   * 日志写在 sync-log.json（最近 50 条），只记动作与计数，用于排查「什么时候同步改了什么」。 */
+  const syncBackupsDir = id => fileOf(id, '.sync-backups')
+  function backupSync(id, kind, payload) {
+    const dir = syncBackupsDir(id)
+    try {
+      fs.mkdirSync(dir, { recursive: true })
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+      fs.writeFileSync(path.join(dir, `${kind}-${stamp}.json`), JSON.stringify(payload ?? null), 'utf8')
+      const files = fs.readdirSync(dir).filter(f => f.startsWith(`${kind}-`) && f.endsWith('.json')).sort()
+      for (const old of files.slice(0, Math.max(0, files.length - 10))) {
+        try { fs.rmSync(path.join(dir, old)) } catch { /* ignore */ }
+      }
+    } catch { /* 备份失败不阻塞主流程 */ }
+  }
+  const getSyncLog = id => readJson(fileOf(id, 'sync-log.json'), [])
+  function appendSyncLog(id, entry) {
+    try {
+      const list = getSyncLog(id)
+      list.push({ at: new Date().toISOString(), ...entry })
+      writeJson(fileOf(id, 'sync-log.json'), list.slice(-50))
+    } catch { /* ignore */ }
+  }
+
   /* ── files: metadata in files.json, extracted text in filesText/<fid>.txt ── */
 
   function saveFileText(id, fid, text) {
@@ -690,6 +715,9 @@ export function createStore(dataDir) {
     trashChapterDoc,
     getRefs,
     saveRefs,
+    backupSync,
+    getSyncLog,
+    appendSyncLog,
     getFiles,
     saveFiles,
     saveFileText,

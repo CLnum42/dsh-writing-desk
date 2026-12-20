@@ -95,6 +95,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-sync-new { color: var(--wd-text); padding-left: 7px; border-left: 2px solid var(--wd-accent); }
 .wd-sync-inline { font-size: 12px; color: var(--wd-text2); display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .wd-sync-inline .wd-sync-old, .wd-sync-inline .wd-sync-new { padding: 0; border: 0; }
+.wd-sync-actions { display: flex; gap: 6px; margin-top: 6px; }
 .wd-sync-foot { display: flex; align-items: center; gap: 8px; width: 100%; }
 .wd-pk-pv-actions { display: inline-flex; align-items: center; gap: 6px; }
 .wd-mediawrap { display: flex; justify-content: center; align-items: center; background: var(--wd-bg1); border-radius: 6px; padding: 10px; min-height: 80px; }

@@ -210,7 +210,7 @@ const project = { id: 'p_test', zotero: { libraryID: 1 } }
   }
   const proj = { id: 'p_sync', name: '测试项目', zotero: { libraryID: 1, collectionKey: 'ROOT', includeSubcollections: true } }
   const store = fakeStore([], [], proj)
-  const refs = await syncRefs(store, fakeZ, proj)
+  const { refs } = await syncRefs(store, fakeZ, proj)
   const flat = projectCollectionTree(tree, 'ROOT', true)
   check('集合树按先序扁平化并保留父子关系（根 + 2 子 + 1 孙）', flat.length === 4 && flat[0].key === 'ROOT' && flat[0].parentKey === null && flat.find(n => n.key === 'A1').parentKey === 'A' && flat.find(n => n.key === 'A1').depth === 2, flat)
   check('项目集合树落盘到 project.zoteroTree', Array.isArray(store.state.project.zoteroTree) && store.state.project.zoteroTree.length === 4, store.state.project && store.state.project.zoteroTree)
@@ -221,7 +221,7 @@ const project = { id: 'p_test', zotero: { libraryID: 1 } }
 
   const projNoSub = { id: 'p_sync2', name: '测试项目2', zotero: { libraryID: 1, collectionKey: 'ROOT', includeSubcollections: false } }
   const store2 = fakeStore([], [], projNoSub)
-  const refs2 = await syncRefs(store2, fakeZ, projNoSub)
+  const { refs: refs2 } = await syncRefs(store2, fakeZ, projNoSub)
   check('不包含子集合时：集合树只有根节点、只取根集合的文献', store2.state.project.zoteroTree.length === 1 && store2.state.project.zoteroTree[0].key === 'ROOT' && refs2.length === 1 && refs2[0].key === 'R0' && refs2[0].collectionKeys.join(',') === 'ROOT', { tree: store2.state.project.zoteroTree, refs: refs2.map(r => [r.key, r.collectionKeys]) })
 }
 

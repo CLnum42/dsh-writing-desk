@@ -318,7 +318,7 @@
       const tabs = renderBodyRightTabs()
       let content
       if (tab === 'refs') {
-        const pool = Array.isArray(S.data.refs) ? S.data.refs : []
+        const pool = Array.isArray(S.data.refs) ? S.data.refs.filter(r => r && r.status !== 'missing') : []
         const citedSet = new Set()
         for (const x of flat) for (const k of citedKeysOf(x.node)) citedSet.add(k)
         content = pool.length

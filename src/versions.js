@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { genId } from './store.js'
 import { flattenOutline, countWords, totalWords, cloneOutline, draftFingerprint, commentFingerprint } from './outline.js'
 import { str } from './util.js'
+import { frozenRefsOf } from './zotero-sync.js'
 
 /** 自动快照（AI 生成 / 修订 / 全文生成 / 恢复前的备份）每个项目最多保留的个数；手动快照不裁剪。 */
 export const AUTO_SNAPSHOT_KEEP = 20
@@ -77,7 +78,9 @@ export function createSnapshot(store, id, { label, reason } = {}) {
     chapterOrder: flat.map(x => x.node.id),
     ...(parent ? { parentId: parent.id } : {}),
   }
-  store.saveVersionSnapshot(id, { ...entry, chapters: cloneOutline(chapters) })
+  // 冻结当时的引用文献表：历史提交的参考文献不随之后 Zotero 元数据变化而变（按版本导出时使用这份快照）
+  const refs = frozenRefsOf(store.getRefs(id))
+  store.saveVersionSnapshot(id, { ...entry, refs, chapters: cloneOutline(chapters) })
   store.saveVersionIndex(id, pruneAutoSnapshots(store, id, [entry, ...index]))
   return entry
 }

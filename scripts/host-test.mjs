@@ -1,5 +1,6 @@
 import http from 'node:http'
 import fs from 'node:fs'
+import path from 'node:path'
 import * as plugin from '../index.js'
 
 const dataDir = '/tmp/wd-test-data'
@@ -824,6 +825,168 @@ console.log('zotero import unit ok')
   if (ap3.updated !== 0 || ap3.skipped !== 1) throw new Error('已一致的笔记再同步应 skipped：' + JSON.stringify(ap3))
   fs.rmSync(syncDir, { recursive: true, force: true })
   console.log('zotero sync unit ok')
+}
+
+// —— 方案 P0：Zotero 数据交换安全底线（文献比较合并留痕 / 笔记基线派生 / 标签镜像 / 转独立 / 引用表冻结） ——
+{
+  const { syncRefs, checkZoteroSync, applyZoteroSync, rebaseNoteToLocal, detachZoteroNote, noteBaseHash } = await import('../src/zotero-sync.js')
+  const { collectIssues } = await import('../src/citations.js')
+  const { createSnapshot } = await import('../src/versions.js')
+  const dir = '/tmp/wd-test-data-p0'
+  fs.rmSync(dir, { recursive: true, force: true })
+  const st = createStore(dir)
+  const pid = 'p_p0_refs'
+  const t0 = '2026-01-01T00:00:00.000Z'
+  st.createProject({ id: pid, name: 'P0 文献测试', createdAt: t0, updatedAt: t0, zotero: { libraryID: 1, collectionKey: 'ROOT', includeSubcollections: true } })
+  const tree = [{ key: 'ROOT', name: '项目', subcollections: [{ key: 'SUB', name: '子集', subcollections: [] }] }]
+  const items = {
+    ROOT: [{ key: 'R1', itemType: 'journalArticle', title: '甲', date: '2020' }, { key: 'R2', itemType: 'journalArticle', title: '乙', date: '2020' }, { key: 'R3', title: '丙', date: '2020' }, { key: 'R4', title: '丁', date: '2020' }],
+    SUB: [{ key: 'R2', itemType: 'journalArticle', title: '乙', date: '2020' }],
+  }
+  const details = { R1: { key: 'R1' }, R2: { key: 'R2' }, R3: { key: 'R3' }, R4: { key: 'R4' } }
+  const fz = { getCollections: async () => tree, getCollectionItems: async k => items[k] || [], getItemDetails: async k => details[k] || null }
+  // 第 1 轮：全新增
+  const p1 = await syncRefs(st, fz, st.getProject(pid))
+  if (p1.changes.added.length !== 4 || p1.refs.length !== 4 || !p1.refs.every(r => r.status === 'active' && r.fieldsHash)) throw new Error('首轮同步应新增 4 条 active 文献并带 fieldsHash：' + JSON.stringify(p1.changes))
+  if (p1.refs.find(r => r.key === 'R2').collectionKeys.slice().sort().join(',') !== 'ROOT,SUB') throw new Error('R2 初始应属于 ROOT+SUB')
+  // 第 1b 轮：无变化
+  const p1b = await syncRefs(st, fz, st.getProject(pid))
+  if (p1b.changes.unchanged !== 4 || p1b.changes.added.length || p1b.changes.updated.length || p1b.changes.moved.length) throw new Error('无变化再同步应 4 条 unchanged：' + JSON.stringify(p1b.changes))
+  // 第 2 轮：R1 元信息变更；R2 移出 ROOT 仅留 SUB；R3 移出项目集合（仍在 Zotero）；R4 删除/进回收站；新增 R5
+  items.ROOT = [{ key: 'R1', itemType: 'journalArticle', title: '甲（修订）', date: '2021' }, { key: 'R5', title: '戊', date: '2024' }]
+  details.R4 = null
+  const p2 = await syncRefs(st, fz, st.getProject(pid))
+  const c2 = p2.changes
+  if (c2.added.length !== 1 || c2.added[0].key !== 'R5') throw new Error('应新增 R5：' + JSON.stringify(c2.added))
+  if (c2.updated.length !== 1 || c2.updated[0].key !== 'R1' || !c2.updated[0].fields.includes('title') || !c2.updated[0].fields.includes('date')) throw new Error('R1 元信息更新字段不符：' + JSON.stringify(c2.updated))
+  if (c2.moved.length !== 1 || c2.moved[0].key !== 'R2' || c2.moved[0].to.join(',') !== 'SUB') throw new Error('R2 集合归属变化不符：' + JSON.stringify(c2.moved))
+  if (c2.leftProject.length !== 1 || c2.leftProject[0].key !== 'R3') throw new Error('R3 应标为移出项目集合：' + JSON.stringify(c2.leftProject))
+  if (c2.missing.length !== 1 || c2.missing[0].key !== 'R4') throw new Error('R4 应标为已不在 Zotero：' + JSON.stringify(c2.missing))
+  const m2 = new Map(p2.refs.map(r => [r.key, r]))
+  if (p2.refs.length !== 5) throw new Error('同步不得删记录：应保留 5 条，实际 ' + p2.refs.length)
+  if (m2.get('R3').status !== 'leftProject' || !m2.get('R3').leftAt || m2.get('R3').title !== '丙') throw new Error('R3 应保留记录并标 leftProject')
+  if (m2.get('R4').status !== 'missing' || !m2.get('R4').missingAt) throw new Error('R4 应保留记录并标 missing')
+  if (m2.get('R1').title !== '甲（修订）') throw new Error('R1 元信息应自动跟随')
+  const backups = fs.existsSync(path.join(dir, 'projects', pid, '.sync-backups')) ? fs.readdirSync(path.join(dir, 'projects', pid, '.sync-backups')).filter(f => f.startsWith('refs-')) : []
+  if (!backups.length) throw new Error('有变化的文献同步前应写备份')
+  const slog = st.getSyncLog(pid)
+  if (!slog.some(e => e.action === 'refs-sync' && e.missing === 1 && e.leftProject === 1)) throw new Error('同步日志应记录 refs-sync 计数：' + JSON.stringify(slog))
+  // 引用检查口径：leftProject 不报错；missing 报缺失
+  const chaps = [{ id: 'c1', title: '一', draft: '[[cite:R2]] [[cite:R3]] [[cite:R4]] [[cite:R5]]', refKeys: ['R2', 'R3', 'R4', 'R5'], children: [] }]
+  const iss = collectIssues(chaps, p2.refs)
+  if (iss.length !== 1 || iss[0].key !== 'R4' || iss[0].reason !== 'missing') throw new Error('引用检查应只对 missing 报错：' + JSON.stringify(iss))
+  // 第 3 轮：R2 与 R3 回来 → restored；R4 仍 missing 不重复计
+  items.ROOT = [{ key: 'R1', itemType: 'journalArticle', title: '甲（修订）', date: '2021' }, { key: 'R5', title: '戊', date: '2024' }, { key: 'R3', title: '丙', date: '2020' }]
+  const p3 = await syncRefs(st, fz, st.getProject(pid))
+  if (p3.changes.restored.map(x => x.key).join(',') !== 'R3') throw new Error('R3 应计为恢复（R2 只是集合间移动，仍在项目集合里，状态始终 active）：' + JSON.stringify(p3.changes.restored))
+  if (p3.changes.moved.length || p3.changes.missing.length || p3.changes.added.length || p3.changes.updated.length) throw new Error('第 3 轮不应再有移动/新增/更新/新缺失：' + JSON.stringify(p3.changes))
+  if (p3.refs.find(r => r.key === 'R4').status !== 'missing' || p3.refs.length !== 5) throw new Error('仍缺失的 R4 应保留且不重复')
+  // 版本快照冻结引用文献表：之后改 refs 不影响已冻结的快照
+  const snap = createSnapshot(st, pid, { label: '提交一' })
+  const snapRefs = st.getVersionSnapshot(pid, snap.id).refs
+  if (!Array.isArray(snapRefs) || snapRefs.length !== 5 || snapRefs.find(r => r.key === 'R1').title !== '甲（修订）') throw new Error('版本快照应冻结 5 条文献')
+  if (snapRefs.some(r => r.status !== undefined || r.fieldsHash !== undefined)) throw new Error('冻结文献表应是纯书目快照（不带同步状态）')
+  const curRefs = st.getRefs(pid)
+  curRefs.find(r => r.key === 'R1').title = '甲（后来又改）'
+  st.saveRefs(pid, curRefs)
+  if (st.getVersionSnapshot(pid, snap.id).refs.find(r => r.key === 'R1').title !== '甲（修订）') throw new Error('冻结快照不应被后续文献变化改动')
+
+  // —— 笔记：基线派生 localDirty / 标签镜像 / 取消修改标记 / 转为独立笔记 ——
+  const np = 'p_p0_notes'
+  st.createProject({ id: np, name: 'P0 笔记测试', createdAt: t0, updatedAt: t0 })
+  st.saveRefs(np, [{ key: 'IT1', title: '条目一' }])
+  const mkNote = (nid, content, extra = {}) => {
+    const title = extra.title || '条目一 · p.3 · 批注'
+    return {
+      id: nid, title, content, kind: 'zotero-annotation', tags: ['甲', '乙'], sourceTags: ['甲', '乙'],
+      sourceBase: { hash: noteBaseHash(title, extra.baseContent ?? content), syncedAt: t0 },
+      source: { kind: 'zotero-annotation', itemKey: 'IT1', attachmentKey: '', annotationId: extra.ann || nid, annotationType: 'highlight', page: 3, color: '#ffd400' },
+      createdAt: t0, updatedAt: t0, ...(extra.more || {}),
+    }
+  }
+  st.saveNotes(np, [
+    mkNote('n_new', 'Zotero 原文', { ann: 'A1' }),
+    mkNote('n_usertag', 'Zotero 原文', { ann: 'A2', more: { tags: ['我的标签', '甲', '乙'] } }),
+    mkNote('n_dirty', '我在写作台改过的内容', { ann: 'A3', baseContent: 'Zotero 原文' }),
+    mkNote('n_reverted', 'Zotero 原文', { ann: 'A4', more: { edited: true } }),
+    mkNote('n_gone', '被删批注的笔记', { ann: 'A9' }),
+    mkNote('n_detach', '将被转为独立的批注', { ann: 'A8' }),
+  ])
+  const nz = {
+    async getAnnotations() {
+      return [
+        { id: 'A1', type: 'highlight', content: 'Zotero 原文 v2', page: 3, color: '#ffd400', tags: ['甲', '乙'] },
+        { id: 'A2', type: 'highlight', content: 'Zotero 原文 v2', page: 3, color: '#ffd400', tags: ['甲', '乙'] },
+        { id: 'A3', type: 'highlight', content: 'Zotero 原文 v2', page: 3, color: '#ffd400', tags: ['甲', '乙'] },
+        { id: 'A4', type: 'highlight', content: 'Zotero 原文 v2', page: 3, color: '#ffd400', tags: ['甲', '乙'] },
+        { id: 'A8', type: 'highlight', content: '将被转为独立的批注', page: 3, color: '#ffd400', tags: ['甲', '乙'] },
+      ]
+    },
+  }
+  const nproj = st.getProject(np)
+  const ck = await checkZoteroSync(st, nz, nproj)
+  if (ck.edited.length !== 1 || ck.edited[0].noteId !== 'n_dirty') throw new Error('有基线的本地改动应进冲突组：' + JSON.stringify(ck.edited.map(r => r.noteId)))
+  if (ck.changed.map(r => r.noteId).sort().join(',') !== 'n_new,n_reverted,n_usertag') throw new Error('可更新的应是未改过的 3 条（含旧 edited 标记但内容未偏差的）：' + JSON.stringify(ck.changed.map(r => r.noteId)))
+  const rowUser = ck.changed.find(r => r.noteId === 'n_usertag')
+  if (!rowUser || rowUser.changes.includes('tags')) throw new Error('写作台自己的标签不应被当成 Zotero 标签改动')
+  if (ck.deleted.length !== 1 || ck.deleted[0].noteId !== 'n_gone') throw new Error('被删批注应单列 deleted')
+  const apn = await applyZoteroSync(st, nz, nproj, { noteIds: ['n_new', 'n_usertag', 'n_dirty'] })
+  if (apn.updated !== 2 || apn.skipped !== 1) throw new Error('应用应更新 2 条、跳过改过的 1 条：' + JSON.stringify(apn))
+  let nn = st.getNotes(np)
+  const nById = id => nn.find(n => n.id === id)
+  if (nById('n_new').content !== 'Zotero 原文 v2' || nById('n_new').sourceBase.hash !== noteBaseHash(nById('n_new').title, 'Zotero 原文 v2')) throw new Error('更新后应刷新基线')
+  if (nById('n_new').tags.join(',') !== '甲,乙' || nById('n_new').sourceTags.join(',') !== '甲,乙') throw new Error('标签镜像与展示标签应为 甲,乙')
+  if (nById('n_usertag').tags.join(',') !== '我的标签,甲,乙') throw new Error('更新后应保留写作台自己的标签：' + JSON.stringify(nById('n_usertag').tags))
+  if (nById('n_dirty').content !== '我在写作台改过的内容') throw new Error('本地改过的笔记不能被覆盖')
+  const notesBackups = fs.existsSync(path.join(dir, 'projects', np, '.sync-backups')) ? fs.readdirSync(path.join(dir, 'projects', np, '.sync-backups')).filter(f => f.startsWith('notes-')) : []
+  if (!notesBackups.length) throw new Error('笔记同步应用前应写备份')
+  if (!st.getSyncLog(np).some(e => e.action === 'notes-sync' && e.updated === 2)) throw new Error('同步日志应记录 notes-sync')
+  // 取消修改标记：重置基线后回到可更新列表，并可被更新为 Zotero 版本
+  const rb = await rebaseNoteToLocal(st, np, 'n_dirty')
+  if (!rb || rb.note.edited !== undefined || rb.note.sourceBase.hash !== noteBaseHash(rb.note.title, rb.note.content)) throw new Error('取消修改标记应清除 edited 并把基线重置为本地内容')
+  const ck2 = await checkZoteroSync(st, nz, st.getProject(np))
+  if (ck2.edited.some(r => r.noteId === 'n_dirty') || !ck2.changed.some(r => r.noteId === 'n_dirty')) throw new Error('取消修改标记后 n_dirty 应进入可更新列表')
+  const apn2 = await applyZoteroSync(st, nz, st.getProject(np), { noteIds: ['n_dirty'] })
+  if (apn2.updated !== 1) throw new Error('取消修改标记后应能更新为 Zotero 版本')
+  if (st.getNotes(np).find(n => n.id === 'n_dirty').content !== 'Zotero 原文 v2') throw new Error('更新后内容应为 Zotero 版本')
+  // 转为独立笔记：来源解除、kind 改回 note、保留 originalSource 与正文；之后同步检查不再包含它
+  const dt = await detachZoteroNote(st, np, 'n_detach')
+  nn = st.getNotes(np)
+  const detached = nn.find(n => n.id === 'n_detach')
+  if (!dt || dt.changed !== true || detached.source !== null || detached.kind !== 'note') throw new Error('转为独立笔记应解除 source 并把 kind 改回 note：' + JSON.stringify({ kind: detached.kind, source: detached.source }))
+  if (!detached.originalSource || detached.originalSource.annotationId !== 'A8' || !detached.originalSource.detachedAt) throw new Error('应把原来源记入 originalSource 留作血缘')
+  if (detached.content !== '将被转为独立的批注' || detached.sourceTags !== undefined) throw new Error('转为独立笔记应保留正文并去掉镜像字段')
+  const ck3 = await checkZoteroSync(st, nz, st.getProject(np))
+  if (ck3.checked !== 5) throw new Error('转为独立笔记后不应再参与同步检查：checked=' + ck3.checked)
+
+  // —— HTTP：新增两个同步动作端点可达（不存在的笔记返回 404，不误伤真数据） ——
+  const rDetach = await fetch(`${base}/projects/${pid}/notes/n_missing_xyz/zotero-sync/detach`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+  if (rDetach.status !== 404) throw new Error('detach 不存在的笔记应 404，实际 ' + rDetach.status)
+  const rClear = await fetch(`${base}/projects/${pid}/notes/n_missing_xyz/zotero-sync/clear-edited`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+  if (rClear.status !== 404) throw new Error('clear-edited 不存在的笔记应 404，实际 ' + rClear.status)
+
+  // —— 按版本导出：冻结文献表生效，之后改文献元信息不影响历史版本导出的参考文献 ——
+  const seed = createStore('/tmp/wd-test-data')
+  const apid = 'p_p0_export'
+  seed.createProject({ id: apid, name: '按版本导出测试', docTitle: '按版本导出测试', createdAt: t0, updatedAt: t0, citationStyle: 'gb7714' })
+  seed.saveRefs(apid, [{ key: 'RA', itemType: 'journalArticle', title: '冻结时的题名', creators: [{ lastName: '张', firstName: '三' }], date: '2019', publicationTitle: '测试期刊' }])
+  seed.saveOutline(apid, [{ id: 'x1', title: '第一章', draft: '正文引用[[cite:RA]]。', doc: null, words: 10, refKeys: ['RA'], children: [] }], { outlineRevision: 1 })
+  const verRes = await J('POST', `/projects/${apid}/versions`, { reason: 'manual', label: '投稿版' })
+  const vid = verRes && verRes.version && verRes.version.id
+  if (!vid) throw new Error('应能创建版本快照：' + JSON.stringify(verRes).slice(0, 200))
+  const seedRefs = seed.getRefs(apid)
+  seedRefs[0].title = '后来改过的题名'
+  seedRefs[0].date = '2024'
+  seed.saveRefs(apid, seedRefs)
+  const mdFrozen = await J('POST', `/projects/${apid}/export`, { format: 'md', versionId: vid })
+  const mdNow = await J('POST', `/projects/${apid}/export`, { format: 'md' })
+  const txtFrozen = typeof mdFrozen === 'string' ? mdFrozen : JSON.stringify(mdFrozen)
+  const txtNow = typeof mdNow === 'string' ? mdNow : JSON.stringify(mdNow)
+  if (!txtFrozen.includes('冻结时的题名') || txtFrozen.includes('后来改过的题名')) throw new Error('按版本导出应使用冻结的文献表：' + txtFrozen.slice(0, 400))
+  if (!txtNow.includes('后来改过的题名')) throw new Error('当前导出应使用最新文献信息：' + txtNow.slice(0, 400))
+  fs.rmSync(dir, { recursive: true, force: true })
+  fs.rmSync(path.join('/tmp/wd-test-data', 'projects', apid), { recursive: true, force: true })
+  console.log('P0 zotero data exchange ok')
 }
 
 // —— P1d/P1e：同页高亮合并 + AI 相关性排序（纯函数与处理器单测） ——

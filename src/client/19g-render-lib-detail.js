@@ -1229,6 +1229,8 @@
           h('button', { class: 'wd-iconbtn', title: '关闭（Esc）', 'aria-label': '关闭资料详情', onClick: () => closeLibDetail() }, ic('close', 14)),
         ),
         h('div', { class: 'wd-lib-detail-body wd-refdetail' },
+          ref.status === 'leftProject' ? h('div', { class: 'wd-form-hint', title: '文献仍在 Zotero，只是不在本项目绑定的集合中' }, '已移出项目集合：仍在你的 Zotero 文献库里，记录保留、引用不受影响；移回集合后下次同步自动恢复。') : null,
+          ref.status === 'missing' ? h('div', { class: 'wd-form-hint', style: { color: 'var(--wd-error)' } }, '已不在 Zotero：Zotero 里已查不到这条文献（可能已移入回收站或删除）。记录与引用都保留，引用检查会提示；恢复条目后下次同步自动恢复。') : null,
           row('标题：', ref.title),
           row('作者：', authors),
           row('年份：', fmtRefDate(ref.date)),

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { genId } from './store.js'
 import { str } from './util.js'
 import { zoteroHtmlToText, tidyExtractedText } from './zotero-html.js'
@@ -81,6 +82,59 @@ export function mapRef(item) {
   }
 }
 
+/** 书目元数据字段（变化时触发「元信息有更新」，比较与哈希只看这些字段；集合归属另算）。 */
+export const REF_META_FIELDS = [
+  'title', 'itemType', 'creators', 'date', 'publication', 'publicationTitle', 'publisher', 'place',
+  'volume', 'issue', 'pages', 'DOI', 'url', 'abstractNote', 'tags', 'citationKey', 'shortTitle', 'language',
+]
+
+/** 一条文献元信息的指纹（16 位），用于快速判断两次同步之间书目字段有没有变。 */
+export function refFieldsHash(ref) {
+  const pick = {}
+  for (const k of REF_META_FIELDS) pick[k] = ref && ref[k] !== undefined ? ref[k] : null
+  return createHash('sha256').update(JSON.stringify(pick)).digest('hex').slice(0, 16)
+}
+
+/** 两条文献记录之间哪些书目字段变了（字段名数组，空数组 = 一致）。 */
+export function diffRefFields(a, b) {
+  const out = []
+  for (const k of REF_META_FIELDS) {
+    if (JSON.stringify(a?.[k] ?? null) !== JSON.stringify(b?.[k] ?? null)) out.push(k)
+  }
+  return out
+}
+
+/** 冻结进版本快照的文献表：只留书目与来源字段，去掉同步状态。 */
+export function frozenRefsOf(refs) {
+  return (Array.isArray(refs) ? refs : []).filter(r => r && r.key).map(r => {
+    const out = {}
+    for (const k of REF_META_FIELDS) out[k] = r[k]
+    out.key = r.key
+    out.collectionKeys = Array.isArray(r.collectionKeys) ? [...r.collectionKeys] : []
+    return out
+  })
+}
+
+/**
+ * 本次集合遍历没返回的旧文献：温和核验它是否还在 Zotero（进回收站 / 彻底删除 → missing；仍在库里只是不在本项目集合 → leftProject）。
+ * 核验失败或运行环境没有 getItemDetails 时不猜成 missing，按 leftProject 处理并在 changes.unverified 里报告。
+ */
+async function classifyLeftRef(zotero, key, libraryID) {
+  if (!zotero || typeof zotero.getItemDetails !== 'function') return 'leftProject'
+  try {
+    const det = await zotero.getItemDetails(key, { libraryID })
+    return det ? 'leftProject' : 'missing'
+  } catch {
+    return 'unverified'
+  }
+}
+
+/**
+ * 同步项目文献池（方案 P0：比较合并，不再整表替换）。
+ * - 本次集合遍历返回的文献 → status:'active'，记录 fieldsHash / lastSeenAt；逐条产出 added / updated（元信息字段）/ moved / restored。
+ * - 旧文献这次没返回 → 保留记录不删：仍在 Zotero 的标 leftProject（移出项目集合），查不到 / 已进回收站的标 missing（已不在 Zotero）。
+ * 返回 { refs, changes }；refs 包含 active / leftProject / missing 三种状态，供资料页留痕、恢复与引用检查区分口径。
+ */
 export async function syncRefs(store, zotero, project) {
   const z = project.zotero || {}
   const tree = await zotero.getCollections(z.libraryID)
@@ -105,14 +159,73 @@ export async function syncRefs(store, zotero, project) {
       membership.get(item.key).add(ck)
     }
   }
-  const refs = [...byKey.values()].map(r => ({ ...r, collectionKeys: [...(membership.get(r.key) || [])] }))
+  const now = new Date().toISOString()
+  const oldRefs = store.getRefs(project.id)
+  const oldByKey = new Map((oldRefs || []).filter(r => r && r.key).map(r => [r.key, r]))
+  const changes = { added: [], updated: [], moved: [], leftProject: [], missing: [], restored: [], unverified: [], unchanged: 0 }
+  const freshNext = new Map()
+  for (const r0 of byKey.values()) {
+    const r = { ...r0, collectionKeys: [...(membership.get(r0.key) || [])] }
+    const old = oldByKey.get(r.key)
+    const next = { ...r, fieldsHash: refFieldsHash(r), status: 'active', lastSeenAt: now }
+    if (!old) {
+      changes.added.push({ key: r.key, title: r.title || r.key })
+    } else {
+      const fields = diffRefFields(old, next)
+      if (fields.length) changes.updated.push({ key: r.key, title: next.title || r.key, fields })
+      const oldCols = Array.isArray(old.collectionKeys) ? old.collectionKeys : []
+      const newCols = next.collectionKeys
+      const movedCols = JSON.stringify([...oldCols].sort()) !== JSON.stringify([...newCols].sort())
+      if (movedCols) changes.moved.push({ key: r.key, title: next.title || r.key, from: oldCols, to: newCols })
+      const wasOut = old.status === 'leftProject' || old.status === 'missing'
+      if (wasOut) changes.restored.push({ key: r.key, title: next.title || r.key, from: old.status })
+      if (!fields.length && !movedCols && !wasOut) changes.unchanged++
+    }
+    freshNext.set(r.key, next)
+  }
+  const keptNext = new Map()
+  for (const old of oldRefs || []) {
+    if (!old || !old.key || byKey.has(old.key)) continue
+    let status = old.status === 'missing' || old.status === 'leftProject' ? old.status : ''
+    if (!status) {
+      const verdict = await classifyLeftRef(zotero, old.key, z.libraryID)
+      if (verdict === 'unverified') { changes.unverified.push({ key: old.key, title: old.title || old.key }); status = 'leftProject' }
+      else status = verdict
+    }
+    const next = { ...old, status }
+    if (!next.fieldsHash) next.fieldsHash = refFieldsHash(next)
+    if (status === 'leftProject') { if (!next.leftAt) next.leftAt = now }
+    if (status === 'missing') { if (!next.missingAt) next.missingAt = now }
+    if (old.status !== status) changes[status].push({ key: old.key, title: old.title || old.key })
+    keptNext.set(old.key, next)
+  }
+  // 保持旧顺序（已在资料页里的位置不乱），新增的排在后面
+  const refs = []
+  const pushed = new Set()
+  for (const old of oldRefs || []) {
+    if (!old || !old.key || pushed.has(old.key)) continue
+    const next = freshNext.get(old.key) || keptNext.get(old.key)
+    if (next) { refs.push(next); pushed.add(old.key) }
+  }
+  for (const [key, next] of freshNext) if (!pushed.has(key)) refs.push(next)
+  const changedCount = changes.added.length + changes.updated.length + changes.moved.length + changes.leftProject.length + changes.missing.length + changes.restored.length
   return store.withProject(project.id, async () => {
     const fresh = store.getProject(project.id) || project
+    if (changedCount && typeof store.backupSync === 'function') store.backupSync(project.id, 'refs', oldRefs)
     store.saveRefs(project.id, refs)
     fresh.zoteroTree = treeNodes
-    fresh.lastSyncAt = new Date().toISOString()
+    fresh.lastSyncAt = now
+    fresh.zoteroSync = { ...(fresh.zoteroSync || {}), lastRefSyncAt: now }
     store.saveProject(fresh)
-    return refs
+    if (typeof store.appendSyncLog === 'function') {
+      store.appendSyncLog(project.id, {
+        action: 'refs-sync',
+        added: changes.added.length, updated: changes.updated.length, moved: changes.moved.length,
+        leftProject: changes.leftProject.length, missing: changes.missing.length, restored: changes.restored.length,
+        unchanged: changes.unchanged, unverified: changes.unverified.length,
+      })
+    }
+    return { refs, changes }
   })
 }
 
@@ -269,6 +382,40 @@ export async function collectAnnotationDrafts(zotero, project, items, hooks = {}
  * 内容、标题、标签、截断标记、来源（附件键 / 批注类型 / 颜色 / 页码）任一有变化就落并刷新 updatedAt。
  * 返回是否真的改了。
  */
+/** 本地笔记内容（标题 + 正文）的基线指纹：用来派生「本地是否改过」，不再只靠单向闩锁 edited。 */
+export function noteBaseHash(title, content) {
+  return createHash('sha256').update(String(title || '') + '\u0000' + String(content || '')).digest('hex').slice(0, 16)
+}
+
+export function baseOfDraft(draft, now = new Date().toISOString()) {
+  return { hash: noteBaseHash(draft && draft.title, draft && draft.content), syncedAt: now }
+}
+
+/** 这条 Zotero 来源笔记在写作台里是否被改过：有基线时比指纹；旧数据没有基线时回退到 edited 标记。 */
+export function isNoteLocallyDirty(note) {
+  if (!isZoteroSource(note)) return false
+  const base = note && note.sourceBase
+  if (base && typeof base.hash === 'string' && base.hash) return noteBaseHash(note.title, note.content) !== base.hash
+  return !!(note && note.edited)
+}
+
+/** 把 Zotero 标签镜像与写作台自己的标签合并成一份展示 / 写入用的 tags：写作台标签优先保留，Zotero 标签跟随源头。 */
+function mergeNoteTags(existing, draftTags) {
+  const hidden = new Set(Array.isArray(existing.hiddenSourceTags) ? existing.hiddenSourceTags : [])
+  const oldMirror = Array.isArray(existing.sourceTags) ? existing.sourceTags : []
+  const userTags = (Array.isArray(existing.tags) ? existing.tags : []).filter(t => typeof t === 'string' && t && !oldMirror.includes(t))
+  const out = []
+  for (const t of [...userTags, ...(Array.isArray(draftTags) ? draftTags : []).filter(t => !hidden.has(t))]) {
+    if (t && !out.includes(t)) out.push(t)
+  }
+  return { tags: out, sourceTags: Array.isArray(draftTags) ? [...draftTags] : [] }
+}
+
+/**
+ * 把一条草稿的字段写到已有笔记上（不改 id / createdAt / processedAt / 挂接关系）。
+ * 内容、标题、标签镜像、截断标记、来源（附件键 / 批注类型 / 颜色 / 页码）任一有变化就落并刷新 updatedAt，同时刷新基线；
+ * 写作台自己加的标签保留。返回是否真的改了。
+ */
 function applyDraftToExisting(existing, draft, now) {
   const prevSrc = existing.source || {}
   const nextSrc = draft.source || {}
@@ -276,16 +423,25 @@ function applyDraftToExisting(existing, draft, now) {
   const sourceChanged = src.attachmentKey !== nextSrc.attachmentKey || src.annotationType !== nextSrc.annotationType
   const colorChanged = (src.color || '') !== (nextSrc.color || '')
   const pageChanged = (src.page ?? null) !== (nextSrc.page ?? null)
-  if (existing.content !== draft.content || existing.title !== draft.title || sourceChanged || colorChanged || pageChanged || existing.truncated !== draft.truncated) {
+  const merged = mergeNoteTags(existing, draft.tags)
+  const tagsChanged = JSON.stringify(existing.tags || []) !== JSON.stringify(merged.tags)
+  if (existing.content !== draft.content || existing.title !== draft.title || tagsChanged || sourceChanged || colorChanged || pageChanged || existing.truncated !== draft.truncated) {
     existing.content = draft.content
     existing.title = draft.title
-    existing.tags = draft.tags
+    existing.tags = merged.tags
+    existing.sourceTags = merged.sourceTags
     existing.kind = draft.kind
     existing.truncated = draft.truncated
     existing.source = { ...prevSrc, ...nextSrc }
+    existing.sourceBase = baseOfDraft(draft, now)
+    delete existing.edited
+    delete existing.editedAt
     existing.updatedAt = now
     return true
   }
+  // 字段一致但还没有基线（旧笔记第一次参与同步）：静默补齐基线与标签镜像，不算改动
+  if (!existing.sourceBase) existing.sourceBase = baseOfDraft(draft, now)
+  if (!Array.isArray(existing.sourceTags)) existing.sourceTags = Array.isArray(draft.tags) ? [...draft.tags] : []
   return false
 }
 
@@ -294,7 +450,15 @@ export function diffDraftAgainstNote(note, draft) {
   const changes = []
   if (note.content !== draft.content) changes.push('content')
   if (note.title !== draft.title) changes.push('title')
-  if ((note.tags || []).join('\u0000') !== (draft.tags || []).join('\u0000')) changes.push('tags')
+  // 标签只比 Zotero 镜像：写作台自己加的标签不算「Zotero 有变化」；旧数据没有镜像时退回整组比对
+  if (Array.isArray(note.sourceTags)) {
+    const hidden = new Set(Array.isArray(note.hiddenSourceTags) ? note.hiddenSourceTags : [])
+    const a = note.sourceTags.filter(t => !hidden.has(t)).join('\u0000')
+    const b = (draft.tags || []).filter(t => !hidden.has(t)).join('\u0000')
+    if (a !== b) changes.push('tags')
+  } else if ((note.tags || []).join('\u0000') !== (draft.tags || []).join('\u0000')) {
+    changes.push('tags')
+  }
   const src = note.source || {}
   if ((src.color || '') !== ((draft.source && draft.source.color) || '')) changes.push('color')
   if ((src.page ?? null) !== ((draft.source && draft.source.page) ?? null)) changes.push('page')
@@ -334,15 +498,19 @@ export function writeDrafts(store, projectId, drafts, opts = {}) {
       if (existing) {
         if (!updateExisting) { skipped++; continue }
         // Manual edits win: never overwrite a note the user changed in the writing desk.
-        if (existing.edited) { skipped++; continue }
+        if (isNoteLocallyDirty(existing)) { skipped++; continue }
         if (applyDraftToExisting(existing, draft, now())) updated++
       } else {
+        const stamp = now()
         const note = {
           ...draft,
           id: genId('n'),
-          createdAt: now(),
-          updatedAt: now(),
+          createdAt: stamp,
+          updatedAt: stamp,
           processedAt: null,
+          tags: Array.isArray(draft.tags) ? [...draft.tags] : [],
+          sourceTags: Array.isArray(draft.tags) ? [...draft.tags] : [],
+          sourceBase: baseOfDraft(draft, stamp),
         }
         notes.push(note)
         bySource.set(sourceKey, note)
@@ -470,7 +638,8 @@ export async function checkZoteroSync(store, zotero, project) {
       from: { title: n.title || '', content: String(n.content || ''), color: src.color || '', page: src.page ?? null, tags: n.tags || [] },
       to: { title: d.title || '', content: String(d.content || ''), color: (d.source && d.source.color) || '', page: (d.source && d.source.page) ?? null, tags: d.tags || [] },
     }
-    if (n.edited) out.edited.push(row)
+    // 本地改过（有基线比指纹，旧数据看 edited）且 Zotero 也变了 → 冲突 / 保留我的（兼容字段名 edited）
+    if (isNoteLocallyDirty(n)) out.edited.push({ ...row, localDirty: true })
     else out.changed.push(row)
   }
   return out
@@ -494,6 +663,7 @@ export async function applyZoteroSync(store, zotero, project, body = {}) {
   const byKey = new Map(drafts.map(d => [sourceKeyOf(d), d]))
   const res = await store.withProject(project.id, async () => {
     const cur = store.getNotes(project.id)
+    const before = JSON.stringify(cur)
     const now = new Date().toISOString()
     let updated = 0
     let skipped = 0
@@ -502,14 +672,16 @@ export async function applyZoteroSync(store, zotero, project, body = {}) {
       // 合并过的笔记由用户主持拼合，同步只检查、不覆盖
       if (isMergedNote(n)) { skipped++; continue }
       const d = byKey.get(`${n.source.itemKey}::${n.source.annotationId}`)
-      if (!d || n.edited) { skipped++; continue }
+      if (!d || isNoteLocallyDirty(n)) { skipped++; continue }
       if (applyDraftToExisting(n, d, now)) updated++
       else skipped++
     }
     if (updated) {
+      if (typeof store.backupSync === 'function') store.backupSync(project.id, 'notes', JSON.parse(before))
       store.saveNotes(project.id, cur)
       store.touchProject(project.id)
     }
+    if (typeof store.appendSyncLog === 'function') store.appendSyncLog(project.id, { action: 'notes-sync', updated, skipped })
     return { updated, skipped }
   })
   res.errors = errors.map(e => ({ key: e.key, title: e.title || '', message: e.message }))
@@ -537,3 +709,51 @@ export async function adoptZoteroNotes(store, zotero, project, body = {}) {
 }
 
 
+
+/**
+ * 「取消手动修改标记」：把这条 Zotero 来源笔记的基线重置为当前本地内容，并清掉 edited。
+ * 之后 check 会把它当作「本地没改、Zotero 有变化」，用户即可在同步面板里选择更新为 Zotero 版本。
+ */
+export function rebaseNoteToLocal(store, projectId, noteId) {
+  return store.withProject(projectId, async () => {
+    const notes = store.getNotes(projectId)
+    const note = notes.find(n => n && n.id === noteId)
+    if (!note) return null
+    if (!isZoteroSource(note)) return { note, changed: false }
+    note.sourceBase = { hash: noteBaseHash(note.title, note.content), syncedAt: new Date().toISOString() }
+    delete note.edited
+    delete note.editedAt
+    note.updatedAt = new Date().toISOString()
+    store.saveNotes(projectId, notes)
+    store.touchProject(projectId)
+    return { note, changed: true }
+  })
+}
+
+/**
+ * 「转为独立笔记」：解除与 Zotero 来源的同步关系，保留笔记本身（正文、标题、标签、章节关联原样不动）。
+ * 来源记录移到 originalSource 留作血缘；批注类笔记（kind === 'zotero-annotation'）改回普通笔记，从「批注」页签回到「笔记」页签。
+ * 之后同步检查不再对照这条笔记，Zotero 那边删改也不会影响它。
+ */
+export function detachZoteroNote(store, projectId, noteId) {
+  return store.withProject(projectId, async () => {
+    const notes = store.getNotes(projectId)
+    const note = notes.find(n => n && n.id === noteId)
+    if (!note) return null
+    if (!isZoteroSource(note)) return { note, changed: false }
+    const now = new Date().toISOString()
+    note.originalSource = { ...(note.source || {}), detachedAt: now }
+    note.detachedAt = now
+    note.source = null
+    if (note.kind === 'zotero-annotation' || note.kind === 'zotero-note') note.kind = 'note'
+    delete note.sourceBase
+    delete note.edited
+    delete note.editedAt
+    delete note.sourceTags
+    delete note.hiddenSourceTags
+    note.updatedAt = now
+    store.saveNotes(projectId, notes)
+    store.touchProject(projectId)
+    return { note, changed: true }
+  })
+}

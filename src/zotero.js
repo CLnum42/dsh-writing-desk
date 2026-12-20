@@ -192,6 +192,25 @@ export class ZoteroClient {
     return out
   }
 
+  /**
+   * 按 itemKey 核验条目是否仍在 Zotero（用于区分「移出项目集合」与「已进回收站 / 已删除」）。
+   * 返回原始详情对象；条目不存在时返回 null（MCP 以 { error } 或空结果返回）。网络 / 服务错误照常抛出。
+   */
+  async getItemDetails(itemKey, { libraryID } = {}) {
+    const args = { itemKey, mode: 'complete' }
+    if (libraryID !== undefined) args.libraryID = libraryID
+    const res = await this.callTool('get_item_details', args)
+    if (!res || typeof res !== 'object') return null
+    if (res.error) return null
+    const api = res.apiJSON && typeof res.apiJSON === 'object' ? res.apiJSON : null
+    if (api && api.deleted === true) return null
+    if (res.deleted === true) return null
+    const key = res.key || res.itemKey || (api && api.key) || ''
+    if (key && key !== itemKey) return null
+    if (!key && !res.title && !res.itemType && !api) return null
+    return res
+  }
+
   async getAnnotations(itemKey, { libraryID, maxTokens = 100000 } = {}) {
     const args = { itemKey, limit: 200, mode: 'complete' }
     // Without an explicit budget the MCP falls back to the user's default token budget and

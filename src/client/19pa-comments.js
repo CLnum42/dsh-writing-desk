@@ -617,7 +617,7 @@
       if (!chapter || !comment) return null
       try {
         if (typeof resolveAllCommentCitations !== 'function') return null
-        const map = resolveAllCommentCitations({ chapters: S.data.outline || [], refs: S.data.refs || [], styleKey: commentResolveStyleKey() })
+        const map = resolveAllCommentCitations({ chapters: S.data.outline || [], refs: (S.data.refs || []).filter(r => r && r.status !== 'missing'), styleKey: commentResolveStyleKey() })
         return map.get(`${chapter.id}:${comment.id}`) || null
       } catch { return null }
     }

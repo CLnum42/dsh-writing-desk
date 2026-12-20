@@ -68,13 +68,21 @@ export function createVersionHandlers(shared) {
       mustProject(id)
       const chapters = store.getOutline(id)
       const refs = store.getRefs(id)
-      return { issues: collectIssues(chapters, refs), refCount: refs.length }
+      return { issues: collectIssues(chapters, refs), refCount: refs.filter(r => r && r.status !== 'missing').length }
     },
 
     async exportProject(id, body, res) {
       const project = mustProject(id)
-      const allChapters = store.getOutline(id)
-      const refs = store.getRefs(id)
+      let allChapters = store.getOutline(id)
+      let refs = store.getRefs(id)
+      // 按历史版本导出：章节与引用文献表都取该版本快照里冻结的那一份（未冻结文献表的旧快照退回当前文献池）
+      if (body.versionId) {
+        if (!/^[\w-]+$/.test(String(body.versionId))) throw new HttpError(400, '无效的版本 ID')
+        const snap = store.getVersionSnapshot(id, String(body.versionId))
+        if (!snap) throw new HttpError(404, '版本不存在')
+        allChapters = normalizeOutline(snap.chapters)
+        if (Array.isArray(snap.refs)) refs = snap.refs
+      }
       const format = body.format === 'docx' ? 'docx' : 'md'
       const noteStyle = body.noteStyle === 'endnote' ? 'endnote' : 'footnote'
       // 范围导出：chapterIds 为空表示整书；选中父章节会连同其子章节一起导出，引用按导出范围重新编号

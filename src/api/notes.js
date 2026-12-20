@@ -10,6 +10,8 @@ import {
   adoptZoteroNotes as adoptZoteroDrafts,
   checkZoteroSync as checkZoteroChanges,
   applyZoteroSync as applyZoteroChanges,
+  rebaseNoteToLocal,
+  detachZoteroNote as detachZoteroSource,
   looksTruncated,
 } from '../zotero-sync.js'
 import { pruneNoteRank, sanitizeNoteOrder } from '../note-order.js'
@@ -180,7 +182,21 @@ export function createNoteHandlers(shared) {
           delete note.doc
           delete note.docVersion
         }
-        if (Array.isArray(body.tags)) note.tags = body.tags.filter(t => typeof t === 'string')
+        if (Array.isArray(body.tags)) {
+          const nextTags = body.tags.filter(t => typeof t === 'string')
+          // Zotero 标签镜像（sourceTags）与写作台标签分离：写作台删掉某个 Zotero 标签时记入 hiddenSourceTags，
+          // 后续同步不会把它塞回来；重新加回则从隐藏名单移除。
+          if (isZotero && Array.isArray(note.sourceTags)) {
+            const hidden = new Set(Array.isArray(note.hiddenSourceTags) ? note.hiddenSourceTags : [])
+            for (const t of note.sourceTags) {
+              if (!nextTags.includes(t)) hidden.add(t)
+              else hidden.delete(t)
+            }
+            if (hidden.size) note.hiddenSourceTags = [...hidden]
+            else delete note.hiddenSourceTags
+          }
+          note.tags = nextTags
+        }
         // 整理状态：processedAt 为 ISO 时间表示已整理，null 表示仍在收件箱；仅当请求显式带上该字段才改。
         if (Object.prototype.hasOwnProperty.call(body, 'processedAt')) {
           const v = body.processedAt
@@ -359,6 +375,22 @@ export function createNoteHandlers(shared) {
       const noteIds = (Array.isArray(body && body.noteIds) ? body.noteIds : []).filter(x => typeof x === 'string')
       if (!noteIds.length) throw new HttpError(400, '没有选择要更新的笔记')
       return applyZoteroChanges(store, zotero, project, { noteIds })
+    },
+
+    /** 「取消手动修改标记」：把 Zotero 来源笔记的同步基线重置为当前本地内容，之后可在同步面板里选择更新为 Zotero 版本。 */
+    async clearZoteroEdited(id, nid) {
+      mustProject(id)
+      const r = await rebaseNoteToLocal(store, id, nid)
+      if (!r) throw new HttpError(404, '笔记不存在')
+      return { note: r.note, changed: r.changed }
+    },
+
+    /** 「转为独立笔记」：解除与 Zotero 来源的同步关系，正文 / 标题 / 标签 / 章节关联保留，来源记入 originalSource。 */
+    async detachZoteroNote(id, nid) {
+      mustProject(id)
+      const r = await detachZoteroSource(store, id, nid)
+      if (!r) throw new HttpError(404, '笔记不存在')
+      return { note: r.note, changed: r.changed }
     },
 
     /**

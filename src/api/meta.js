@@ -155,7 +155,8 @@ export function createMetaHandlers(shared) {
       let warning = ''
       let refs = []
       try {
-        refs = await syncRefs(store, zotero, project)
+        const synced = await syncRefs(store, zotero, project)
+        refs = synced.refs || []
       } catch (error) {
         warning = `项目已创建，但同步文献失败：${error.message}`
       }
@@ -217,9 +218,9 @@ export function createMetaHandlers(shared) {
 
     async syncProject(id) {
       const project = mustProject(id)
-      const refs = await syncRefs(store, zotero, project)
+      const { refs, changes } = await syncRefs(store, zotero, project)
       const fresh = store.getProject(id)
-      return { refs, count: refs.length, lastSyncAt: (fresh && fresh.lastSyncAt) || null, zoteroTree: (fresh && fresh.zoteroTree) || [] }
+      return { refs, count: refs.length, lastSyncAt: (fresh && fresh.lastSyncAt) || null, zoteroTree: (fresh && fresh.zoteroTree) || [], changes }
     },
 
   }

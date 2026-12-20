@@ -259,6 +259,15 @@ function makeFetch() {
       const reply = server.insightReply || { chapterId: insightHit[1], notesTotal: 0, insights: [] }
       return json(JSON.parse(JSON.stringify(reply)))
     }
+    if (method === 'POST' && p === '/projects/p1/notes/zotero-sync/check') {
+      return json(JSON.parse(JSON.stringify(server.syncData || { checkedAt: '', checked: 0, unchanged: 0, changed: [], edited: [], deleted: [], orphaned: 0, failed: 0, errors: [] })))
+    }
+    const syncActHit = p.match(/^\/projects\/p1\/notes\/([\w-]+)\/zotero-sync\/(clear-edited|detach)$/)
+    if (method === 'POST' && syncActHit) {
+      server.syncCalls = server.syncCalls || []
+      server.syncCalls.push(syncActHit[2] + ':' + syncActHit[1])
+      return json({ note: { id: syncActHit[1] }, changed: true })
+    }
     if (method === 'PUT' && p === '/projects/p1/outline') {
       server.outline = JSON.parse(JSON.stringify(body.chapters || []))
       return json({ ok: true, revision: ++revision })
@@ -291,6 +300,7 @@ const factorySrc = `
     renderHome, renderTopbar, homeProjectCard,
     setHostLayout, hostSidebarCollapsed, collapseHostSidebarForDesk, releaseHostSidebarIfNeeded,
     buildRefSidebarSections, matItem, buildMaterialsSearch,
+    openZoteroSyncModal, openRefSyncResultModal, refSyncChangeTotal,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -1601,6 +1611,49 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     !editorSrc.includes('还是空的') && !editorSrc.includes('加参考笔记') && !editorSrc.includes('从正文开始写')
       && !flowSrc.includes('wd-empty-hints') && !richSrc.includes('wd-empty-hints')
       && !cssA.includes('wd-empty-hints') && !cssC.includes('wd-empty-hints'))
+}
+
+/* ── N) 方案 P0：同步面板动作（取消修改标记 / 转为独立笔记）与文献同步结果弹窗 ── */
+{
+  const savedRefs = S.data.refs
+  server.syncData = {
+    checkedAt: '', checked: 2, unchanged: 0, changed: [], orphaned: 0, failed: 0, errors: [],
+    edited: [{ noteId: 'n_edit1', title: '改过的批注', changes: ['content'], localDirty: true, from: { content: '旧内容', title: '改过的批注', color: '', page: 1, tags: [] }, to: { content: '新内容', title: '改过的批注', color: '', page: 1, tags: [] } }],
+    deleted: [{ noteId: 'n_gone1', title: '被删的批注', page: 2 }],
+  }
+  server.syncCalls = []
+  client.openZoteroSyncModal()
+  await sleep(25)
+  let modal = doc.body.querySelector('.wd-modal')
+  let mtxt = modal ? textOf(modal) : ''
+  check('同步面板：手动改过的行带「取消修改标记」、已找不到的行带「转为独立笔记」', !!modal && mtxt.includes('取消修改标记') && mtxt.includes('转为独立笔记'), mtxt.slice(0, 240))
+  const btnByText = (root, text) => root.querySelectorAll('button').find(b => textOf(b) === text)
+  const clearBtn = btnByText(modal, '取消修改标记')
+  if (clearBtn) fire(clearBtn, 'click', { target: clearBtn })
+  await sleep(25)
+  check('点「取消修改标记」→ 调用 clear-edited 端点并重新检查', server.syncCalls.includes('clear-edited:n_edit1'), server.syncCalls)
+  modal = doc.body.querySelector('.wd-modal')
+  const detachBtn = modal ? btnByText(modal, '转为独立笔记') : null
+  if (detachBtn) fire(detachBtn, 'click', { target: detachBtn })
+  await sleep(25)
+  check('点「转为独立笔记」→ 调用 detach 端点', server.syncCalls.includes('detach:n_gone1'), server.syncCalls)
+  client.closeModal()
+  await sleep(5)
+  check('关闭同步面板后弹窗移除', !doc.body.querySelector('.wd-modal'))
+  // 文献同步结果弹窗：字段级 diff、移出集合 / 已不在 Zotero 分组
+  const changes = { added: [{ key: 'K1', title: '新文献' }], updated: [{ key: 'K2', title: '旧文献', fields: ['title', 'date'] }], moved: [], leftProject: [{ key: 'K3', title: '移出的文献' }], missing: [{ key: 'K4', title: '删掉的文献' }], restored: [], unverified: [], unchanged: 2 }
+  check('文献 changes 变更总数：新增 + 元信息 + 移动 + 移出 + 缺失 + 恢复', client.refSyncChangeTotal(changes) === 4, client.refSyncChangeTotal(changes))
+  client.openRefSyncResultModal({ changes, count: 6 })
+  await sleep(10)
+  const rm = doc.body.querySelector('.wd-modal')
+  const rtxt = rm ? textOf(rm) : ''
+  check('文献同步结果弹窗列出元信息字段、移出集合与已不在 Zotero 说明',
+    !!rm && rtxt.includes('文献同步结果') && rtxt.includes('题名、年份') && rtxt.includes('已移出项目集合') && rtxt.includes('已不在 Zotero') && rtxt.includes('新文献') && rtxt.includes('删掉的文献'), rtxt.slice(0, 300))
+  const okBtn = rm && btnByText(rm, '知道了')
+  if (okBtn) fire(okBtn, 'click', { target: okBtn })
+  await sleep(5)
+  check('点「知道了」关闭文献同步结果弹窗', !doc.body.querySelector('.wd-modal'))
+  S.data.refs = savedRefs
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)

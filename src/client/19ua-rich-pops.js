@@ -73,7 +73,7 @@ function openRichCommentPopover(anchorEl, handle = null, chapter, comment, opts 
   const getResolvedEntry = () => {
     try {
       if (typeof resolveAllCommentCitations !== 'function') return null
-      const map = resolveAllCommentCitations({ chapters: S.data.outline || [], refs: S.data.refs || [], styleKey })
+      const map = resolveAllCommentCitations({ chapters: S.data.outline || [], refs: (S.data.refs || []).filter(r => r && r.status !== 'missing'), styleKey })
       return map.get(`${chapter.id}:${comment.id}`) || null
     } catch { return null }
   }
@@ -267,7 +267,7 @@ function openRichCommentPopover(anchorEl, handle = null, chapter, comment, opts 
 function openCommentCitationEditor(anchorEl, commentEditor, comment, chapter, edit = null) {
   if (!commentEditor) return
   closeCommentCitationPicker()
-  const refs = Array.isArray(S.data.refs) ? S.data.refs : []
+  const refs = Array.isArray(S.data.refs) ? S.data.refs.filter(r => r && r.status !== 'missing') : []
   if (!refs.length) { toast('项目文献池为空，请先到「笔记」视图的「引用」里同步', 'warn'); return }
   const editing = !!(edit && edit.pos >= 0)
   const prevAttrs = editing ? (edit.attrs || {}) : {}
@@ -511,7 +511,7 @@ function openRichReferencePicker(anchorEl, handle, chapter, edit = null) {
   closeRichCommentPopover()
   closeRichCitePicker()
   const editing = !!(edit && edit.pos >= 0)
-  const refs = Array.isArray(S.data.refs) ? S.data.refs : []
+  const refs = Array.isArray(S.data.refs) ? S.data.refs.filter(r => r && r.status !== 'missing') : []
   const flat = flatten(S.data.outline || [])
   const nums = numberingOf(S.data.outline || [])
   const styleKey = S.data.project && S.data.project.citationStyle === 'apa' ? 'apa' : 'gb7714'

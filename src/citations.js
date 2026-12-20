@@ -55,7 +55,8 @@ function fallbackReference(ref) {
  * @returns {{chapterId:string, chapterTitle:string, key:string, reason:'missing'|'unassigned'}[]}
  */
 export function collectIssues(chapters, refs) {
-  const pool = new Set((refs || []).map(r => r.key))
+  // 已不在 Zotero 的文献（status === 'missing'）按「缺失文献」报出；仅移出项目集合的（leftProject）仍在池里，不报错
+  const pool = new Set((refs || []).filter(r => r && r.status !== 'missing').map(r => r.key))
   const issues = []
   for (const { node } of flattenOutline(chapters || [])) {
     const draft = String(node.draft || '')
@@ -86,7 +87,7 @@ export function collectIssues(chapters, refs) {
  * Citations are resolved through Zotero MCP (CSL) with a local fallback.
  */
 export async function formatDocument({ chapters, refs, styleKey, zotero }) {
-  const refsByKey = new Map((refs || []).map(r => [r.key, r]))
+  const refsByKey = new Map((refs || []).filter(r => r && r.status !== 'missing').map(r => [r.key, r]))
   const orderedKeys = []
   const seen = new Set()
   const scanKeys = text => {
