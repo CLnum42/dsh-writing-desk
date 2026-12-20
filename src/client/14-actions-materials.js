@@ -165,7 +165,7 @@
         content: h('div', null,
           h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, planMode
             ? '勾选的笔记会作为笔记链接插入大纲规划稿的当前光标位置，也可以继续从右栏拖入；取消勾选会移除对应的笔记链接（笔记本身保留）。'
-            : '关联只影响这一节，不会修改笔记/资料的原始内容；在章节右栏的「规划」里也能继续调整笔记分组。'),
+            : '关联只影响这一节，不会修改笔记/资料的原始内容；在章节右栏的「规划」里也能继续调整笔记链接。'),
           h('div', { class: 'wd-pick-tools' },
             filter,
             h('button', { class: 'wd-btn wd-btn-sm', onClick: () => selectShown(true) }, '全选当前'),

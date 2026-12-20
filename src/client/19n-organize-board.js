@@ -1,18 +1,18 @@
-    /* ───────────────────────── render: ② 大纲视图（左大纲 / 中连续规划稿 / 右全部笔记） ───────────────────────── */
+    /* ───────────────────────── render: ② 大纲视图（左大纲 / 中统一规划稿编辑器 / 右全部笔记） ───────────────────────── */
 
     /*
-     * ② 大纲三栏（2026-12-19 改版：去掉页签与卡片墙，中栏改为一整张连续的大纲规划稿）：
+     * ② 大纲三栏（2026-12-20 统一规划稿编辑器）：
      *   · 左栏 = 大纲章节：只显示标题与层级，既是「看哪一章」的选择器，也是投放目标
      *           （拖到章节行 = 挂到这一章；从选中节点拖来 = 改挂过去；拖到「未归类」= 解除全部章节关联）；
      *   · 中栏 = 选中节点及其全部后代合并成的一张连续规划稿（先序展开，每个节点一节）：
-     *           - 每节标题下方、规划正文上方折叠的「写作设定」（该节点的写作要求 / 目标字数）；② 中栏根节点标题只在顶部标题栏出现一次，规划稿内不再重复。
-     *           - 每个节点一节：编号 + 标题 + 可直接编辑的规划正文（绑定 node.plan，不同步到章节 / 全文）；
-     *           - 小节下方挂该节点的笔记链接：轻量文本行（图标 + 要点，最多 2 行），不是卡片；
-     *             点击 / 回车在右栏打开笔记详情，× 只从当前节点移出，支持拖动调序或拖到别的小节 / 左栏改挂；
-     *           - 不再设「核心观点」编辑区（storyboard 数据与旧后端接口保留兼容，② 不再提供入口）；
+     *           - 顶栏（保存 / 撤销 / 重做 + 写作设定浮层 + 章节正文跳转）、工具栏（含「笔记」插入）、ProseMirror 编辑面与底栏，
+     *             由 19na-board-plan-rich.js 统一构建；每节正文绑定 node.planDoc（不进入章节 / 全文）；
+     *           - 每节笔记是规划正文中的行内原子节点 note_ref（点击右栏打开、可拖动、可退格解除），
+     *             node.noteIds 由文档中的链接同步派生；旧 plan / noteGaps 由 boardPlanEnsureDoc 迁移；
+     *           - 不再设「核心观点」编辑区（storyboard 数据与旧后端接口仅保留兼容，② 无入口）；
      *   · 右栏 = 全部笔记清单（作用域「全书」）：搜索 / 类型 / 颜色 / 排序 / 只看未归类；
-     *           拖到中栏某个小节 = 挂到该节点，拖到已有链接上 = 插到它前 / 后；
-     *           行尾 ＋ / ✓ 只切换当前选中根节点的挂接；点开某条笔记时右栏换成阅读 / 编辑区。
+     *           拖到中栏规划稿按落点插入笔记链接；行尾 ＋ / ✓ 只切换当前选中根节点的挂接；
+     *           点开某条笔记时右栏换成阅读 / 编辑区。
      * 还没有大纲时：中栏提示先在大纲里搭章节，右栏仍可浏览，但不提供投放目标。
      * 一条笔记可以同时挂在多章（chapter.noteIds）；顺序存 project.noteOrder，保存走 PATCH /projects/:id。
      */
@@ -21,7 +21,6 @@
     const BOARD_GIST_MAX = 60          // 核心观点 / 卡片摘录的截断长度
 
     let boardDrag = null               // 正在拖动的笔记：{ noteId, fromKey }（fromKey = 中栏章节 id；从右栏拖出时为 null）
-    let boardOpenGap = null            // 刚刚点开、还没输入文字的笔记分组输入框：{ nodeKey, key }（失焦为空就合并回去）
     let boardMarkEl = null             // 当前显示落点指示的元素
     let boardMarkCls = ''
     let boardColEls = new Map()        // 中栏列头复选框：章节 id -> { cb, ids }
@@ -36,14 +35,13 @@
       return e && e.message ? e.message : String(e)
     }
 
-    /** 整理视图的局部宿主（切回清单视图时清掉，免得旧引用被误用）。keepOpenGap 用于整理页自身重绘时保留刚点开的分组输入框。 */
-    function boardResetHosts(keepOpenGap) {
+    /** 整理视图的局部宿主（切回清单视图时清掉，免得旧引用被误用）。 */
+    function boardResetHosts() {
       if (typeof boardPlanResetEditors === 'function') boardPlanResetEditors()
       boardColEls = new Map()
       boardPoolEls = null
       boardBarHost = null
       boardDrag = null
-      if (!keepOpenGap) boardOpenGap = null
       boardClearMark()
     }
 
@@ -102,7 +100,6 @@
       if (S.ui.selectedChapterId === key && S.ui.orgPicked) return
       S.ui.selectedChapterId = key
       S.ui.orgPicked = true
-      boardOpenGap = null
       S.transient.sel = null
       S.transient.peek = null
       if (S.transient.preview && !S.transient.preview.streaming) S.transient.preview = null
@@ -820,25 +817,6 @@
       return boardPlanSections(key).map(sec => sec.node.id)
     }
 
-    /** 规划正文自动长高：不用手动拉右下角，也不出现内部滚动条。 */
-    function boardGrowPlanArea(ta) {
-      if (!ta) return
-      try {
-        ta.style.height = 'auto'
-        const h = ta.scrollHeight
-        if (h && Number.isFinite(h)) ta.style.height = Math.max(56, h) + 'px'
-      } catch { /* ignore */ }
-    }
-
-    function boardQueueGrowPlan() {
-      const run = () => {
-        if (!rootEl) return
-        rootEl.querySelectorAll('.wd-plan-body').forEach(boardGrowPlanArea)
-        rootEl.querySelectorAll('.wd-plan-note-text').forEach(boardGrowGapArea)
-      }
-      try { setTimeout(run, 0) } catch { /* ignore */ }
-    }
-
     /** 拖拽笔记经过中栏时给大纲板标记 is-dragging（显示各小节的投放提示）。 */
     function boardSetDragging(on) {
       if (!rootEl) return
@@ -847,55 +825,15 @@
       if (board) board.classList.toggle('is-dragging', !!on)
     }
 
-    /** 从某一小节移出笔记（笔记本身保留；其它章节的关联也不动）。 */
-    function boardDetachFromNode(noteId, key) {
-      const hit = findChapter(S.data.outline || [], key)
-      if (!hit) return
-      const ids = hit.node.noteIds || []
-      if (!ids.includes(noteId)) return
-      boardTransferGapOnRemove(hit.node, noteId)
-      hit.node.noteIds = ids.filter(x => x !== noteId)
-      if (typeof boardPlanSyncAssociation === 'function') boardPlanSyncAssociation(hit.node, [], [noteId])
-      scheduleSave()
-      refreshChapterView()
-      toast(`已从「${boardColTitle(key)}」移出（笔记保留）`)
-    }
-
-    /* —— 笔记分组文字（node.noteGaps）：{ [noteId]: '写在这条笔记前面的分组标题 / 说明', '$': '末尾补充' } ——
-     * 相邻笔记之间没有 key 就合并成同一块；有 key（哪怕是换行）才分成不同的块。
-     * 笔记顺序和挂接仍以 noteIds / project.noteOrder 为准，分组文字只是挂在“某条笔记前面”的注释，
-     * 拖动 / 移出笔记时不会丢：被移出的笔记若带有分组文字，文字留给后一条笔记（或末尾）。 */
+    /* —— 旧数据兼容：node.noteGaps 的编辑 UI 已移除（规划正文改存 planDoc，旧 noteGaps 在
+     * boardPlanMigrateDoc 中展开为规划段落）。这里只保留「移出笔记时把旧分组文字顺延给下一条 / 末尾」，
+     * 避免尚未迁移的旧数据在挂接变化时丢文字。 */
 
     function boardGapOf(node) {
       return node && node.noteGaps && typeof node.noteGaps === 'object' && !Array.isArray(node.noteGaps) ? node.noteGaps : null
     }
 
-    function boardGapHasText(node, key) {
-      const gaps = boardGapOf(node)
-      return !!(gaps && Object.prototype.hasOwnProperty.call(gaps, key) && typeof gaps[key] === 'string' && gaps[key].length > 0)
-    }
-
-    function boardGapIsOpen(nodeKey, key) {
-      return !!(boardOpenGap && boardOpenGap.nodeKey === nodeKey && boardOpenGap.key === key)
-    }
-
-    function boardSetGapText(nodeKey, key, text) {
-      const hit = findChapter(S.data.outline || [], nodeKey)
-      if (!hit) return ''
-      const node = hit.node
-      const clean = String(text == null ? '' : text).replace(/\r\n?/g, '\n').slice(0, 5000)
-      if (clean) {
-        if (!node.noteGaps || typeof node.noteGaps !== 'object' || Array.isArray(node.noteGaps)) node.noteGaps = {}
-        node.noteGaps[key] = clean
-      } else if (node.noteGaps && typeof node.noteGaps === 'object' && !Array.isArray(node.noteGaps)) {
-        delete node.noteGaps[key]
-        if (!Object.keys(node.noteGaps).length) delete node.noteGaps
-      }
-      scheduleSave()
-      return clean
-    }
-
-    /** 把一条笔记从节点移出前：若它前面带有分组文字，把文字顺延给后一条笔记（或末尾 '$'）。 */
+    /** 把一条笔记从节点移出前：若它前面带有旧分组文字，把文字顺延给后一条笔记（或末尾 '$'）。 */
     function boardTransferGapOnRemove(node, noteId) {
       const gaps = boardGapOf(node)
       if (!gaps || !Object.prototype.hasOwnProperty.call(gaps, noteId)) return
@@ -914,299 +852,9 @@
       if (!Object.keys(gaps).length) delete node.noteGaps
     }
 
-    function boardGrowGapArea(ta) {
-      if (!ta) return
-      try {
-        ta.style.height = 'auto'
-        const h = ta.scrollHeight
-        if (h && Number.isFinite(h)) ta.style.height = Math.max(24, h) + 'px'
-      } catch { /* ignore */ }
-    }
-
-    function boardFocusOpenGap() {
-      if (!rootEl || !boardOpenGap) return
-      const list = Array.from(rootEl.querySelectorAll('.wd-plan-note-text'))
-      const ta = list.find(el => el.dataset && el.dataset.gapKey === boardOpenGap.key && el.dataset.chapterId === boardOpenGap.nodeKey)
-      if (!ta) return
-      try {
-        ta.focus()
-        const len = ta.value.length
-        ta.setSelectionRange(len, len)
-      } catch { /* ignore */ }
-    }
-
-    function boardOpenGapAt(nodeKey, key) {
-      boardOpenGap = { nodeKey, key }
-      refreshChapterView()
-      // 稍晚于大纲行 20ms 的聚焦回落，保证刚选完章节立刻点「文字 / 分段」时焦点仍落在输入框里。
-      try { setTimeout(boardFocusOpenGap, 30) } catch { /* ignore */ }
-    }
-
-    /** 一条笔记前面的可编辑分组文字（点笔记间 ＋ 后出现；空着失焦就自动合并回去）。 */
-    function boardPlanGapArea(nodeKey, gapKey, initial) {
-      const ta = h('textarea', {
-        class: 'wd-plan-note-text',
-        rows: 1,
-        placeholder: '写这一组的标题或说明…（回车可换行分段）',
-        'aria-label': '笔记分组文字',
-        dataset: { chapterId: nodeKey, gapKey },
-      })
-      ta.value = initial || ''
-      ta.addEventListener('input', () => {
-        boardSetGapText(nodeKey, gapKey, ta.value)
-        boardGrowGapArea(ta)
-        if (ta.value !== '' && boardGapIsOpen(nodeKey, gapKey)) boardOpenGap = null
-      })
-      ta.addEventListener('blur', () => {
-        const closing = boardGapIsOpen(nodeKey, gapKey)
-        if (closing) boardOpenGap = null
-        if (ta.value === '') {
-          boardSetGapText(nodeKey, gapKey, '')
-          try {
-            setTimeout(() => {
-              if (!rootEl) return
-              refreshChapterView()
-              boardFocusOpenGap()
-            }, 120)
-          } catch { /* ignore */ }
-        }
-      })
-      ta.addEventListener('keydown', e => {
-        if (e.key === 'Escape' && ta.value === '') {
-          e.preventDefault()
-          if (boardGapIsOpen(nodeKey, gapKey)) boardOpenGap = null
-          refreshChapterView()
-        }
-      })
-      return ta
-    }
-
-    /** 两条相邻笔记之间（或首条之前 / 末条之后）的轻量插入点：悬停才出现「＋ 文字 / 分段」。 */
-    function boardGapSlot(nodeKey, gapKey, where) {
-      return h('div', { class: 'wd-plan-gap-slot' + (where ? ' ' + where : ''), dataset: { gapKey } },
-        h('button', {
-          class: 'wd-plan-gap-btn',
-          type: 'button',
-          title: '在这里插入文字或换行，把前后笔记分成两组',
-          'aria-label': '插入笔记分组文字或换行',
-          onClick: e => { e.stopPropagation(); boardOpenGapAt(nodeKey, gapKey) },
-        }, ic('plus', 10), '文字 / 分段'))
-    }
-
-    /** 把一节里按顺序排好的笔记，按 node.noteGaps 切成若干块。 */
-    function boardPlanNoteBlocks(node, notes) {
-      const blocks = []
-      let cur = null
-      notes.forEach((n, i) => {
-        const has = boardGapHasText(node, n.id) || boardGapIsOpen(node.id, n.id)
-        if (i === 0) {
-          cur = { gapKey: has ? n.id : null, text: has ? ((boardGapOf(node) && boardGapOf(node)[n.id]) || '') : '', notes: [n] }
-        } else if (has) {
-          if (cur) blocks.push(cur)
-          cur = { gapKey: n.id, text: (boardGapOf(node) && boardGapOf(node)[n.id]) || '', notes: [n] }
-        } else if (cur) {
-          cur.notes.push(n)
-        }
-      })
-      if (cur) blocks.push(cur)
-      const tail = boardGapHasText(node, '$') || boardGapIsOpen(node.id, '$')
-      if (tail) blocks.push({ gapKey: '$', text: (boardGapOf(node) && boardGapOf(node)['$']) || '', notes: [] })
-      return blocks
-    }
-
-    function boardPlanNoteBlockEl(block, nodeKey, opts) {
-      const blockEl = h('div', { class: 'wd-plan-note-block' + (block.notes.length ? '' : ' is-text-only') + (block.gapKey ? ' has-gap' : '') })
-      if (opts && opts.showTopSlot) blockEl.appendChild(boardGapSlot(nodeKey, block.notes[0].id, 'is-top'))
-      if (block.gapKey) blockEl.appendChild(boardPlanGapArea(nodeKey, block.gapKey, block.text))
-      if (block.notes.length) {
-        const wrap = h('div', { class: 'wd-plan-note-block-notes' })
-        block.notes.forEach((n, i) => {
-          wrap.appendChild(boardPlanNoteRow(n, nodeKey, opts))
-          if (i < block.notes.length - 1) wrap.appendChild(boardGapSlot(nodeKey, block.notes[i + 1].id, 'is-between'))
-        })
-        blockEl.appendChild(wrap)
-      }
-      return blockEl
-    }
-
-    /** 中栏的一条“笔记链接”：比正文更轻，不是卡片；最多两行，点击在右栏打开笔记。
-     * opts.inMaterial：用在 ③ 章节右栏的「规划」页——点击直接在右栏停靠打开（关闭回到规划）；
-     * 拖到本规划稿内可调序，拖到中间正文则把整条笔记的纯文本插入到落点。 */
-    function boardPlanNoteRow(n, nodeKey, opts) {
-      const inMat = !!(opts && opts.inMaterial)
-      const lead = noteCardLead(n, 160)
-      const src = boardSourceLabel(n)
-      const tip = inMat
-        ? `点击在右栏打开这条笔记（关闭回到规划）${src ? ` · ${src}` : ''}\n拖到正文可插入整条笔记文字；拖到本规划稿内可调序`
-        : `点击在右侧打开这条笔记${src ? ` · ${src}` : ''}\n拖动可调到别的小节或其它位置`
-      const row = h('div', {
-        class: 'wd-plan-note' + (!inMat && isActiveLibDetail('note', n.id) ? ' active' : ''),
-        draggable: 'true',
-        role: 'button',
-        tabindex: '0',
-        dataset: { noteId: n.id, chapterId: nodeKey },
-        title: tip,
-        'aria-label': `打开笔记：${lead}`,
-      },
-        h('span', { class: 'wd-plan-note-ic', 'aria-hidden': 'true' }, ic('note', 13)),
-        h('span', { class: 'wd-plan-note-t' }, lead),
-        h('button', {
-          class: 'wd-iconbtn wd-plan-note-x',
-          type: 'button',
-          title: '从当前节点移出（笔记保留）',
-          'aria-label': '从当前节点移出笔记',
-          onClick: e => { e.stopPropagation(); boardDetachFromNode(n.id, nodeKey) },
-        }, ic('close', 11)),
-      )
-      const openRow = () => {
-        if (inMat && typeof openPlanNoteInDock === 'function') openPlanNoteInDock(n.id)
-        else openLibDetail('note', n.id)
-      }
-      row.addEventListener('click', e => {
-        if (e.target && e.target.closest && e.target.closest('.wd-plan-note-x')) return
-        openRow()
-      })
-      row.addEventListener('keydown', e => {
-        if (e.target !== row) return
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openRow() }
-      })
-      row.addEventListener('dragstart', e => {
-        boardDrag = { noteId: n.id, fromKey: nodeKey }
-        row.classList.add('dragging')
-        boardSetDragging(true)
-        if (inMat && typeof startMaterialDrag === 'function') {
-          // 右栏规划：同时允许拖进正文（copy）与规划内调序（move），text/plain 保留整条笔记正文供落点使用
-          startMaterialDrag(e, 'note', n, { effectAllowed: 'copyMove' })
-        } else {
-          try {
-            e.dataTransfer.effectAllowed = 'move'
-            e.dataTransfer.setData('text/plain', n.id)
-          } catch { /* ignore */ }
-        }
-      })
-      row.addEventListener('dragend', () => {
-        boardDrag = null
-        row.classList.remove('dragging')
-        boardClearMark()
-        boardSetDragging(false)
-      })
-      row.addEventListener('dragover', e => {
-        if (!boardDrag) return
-        e.preventDefault()
-        e.stopPropagation()
-        try { if (e.dataTransfer) e.dataTransfer.dropEffect = 'move' } catch { /* ignore */ }
-        let where = 'after'
-        try {
-          const r = row.getBoundingClientRect()
-          if (r && r.height > 0 && e.clientY && e.clientY < r.top + r.height / 2) where = 'before'
-        } catch { /* ignore */ }
-        boardSetMark(row, where === 'before' ? 'drop-before' : 'drop-after')
-      })
-      row.addEventListener('drop', e => {
-        if (!boardDrag) return
-        e.preventDefault()
-        e.stopPropagation()
-        const dragged = boardDrag.noteId
-        const fromKey = boardDrag.fromKey
-        const where = (boardMarkEl === row && boardMarkCls === 'drop-before') ? 'before' : 'after'
-        boardDrag = null
-        boardClearMark()
-        boardSetDragging(false)
-        boardDrop(dragged, nodeKey, n.id, where, fromKey)
-      })
-      return row
-    }
-
-    /** 规划稿的一节：大纲标题（来自左栏）+ 写作设定（折叠）+ 可编辑正文 + 下方挂载的笔记链接；② 中栏根节点不再重复标题。 */
+    /** 规划稿的一节：统一富文本规划稿（实现在 19na-board-plan-rich.js），② 中栏与 ③ 右栏共用。 */
     function boardPlanSection(sec, opts) {
-      if (typeof boardPlanRichSection === 'function') return boardPlanRichSection(sec, opts)
-      const inMat = !!(opts && opts.inMaterial)
-      const nodeKey = sec.node.id
-      const lvl = levelName(sec.depth)
-      const notes = boardColumnAll(nodeKey)
-      const ta = h('textarea', {
-        class: 'wd-plan-body',
-        rows: 1,
-        placeholder: sec.isRoot
-          ? `写本${lvl}主旨与思路：先写什么、分几步、每步用哪些材料…`
-          : `写本${lvl}主旨与思路…`,
-        'aria-label': `${sec.title}内容规划`,
-        'data-focus-key': 'org-plan-' + nodeKey,
-      })
-      // 旧的「主旨」字段（gist）已并入规划正文：plan 为空时以旧主旨作为初始显示，用户一编辑就写入 plan 并清掉旧 gist
-      const planText = String(sec.node.plan || '').trim()
-      ta.value = planText ? sec.node.plan : (sec.node.gist || '')
-      ta.addEventListener('input', () => {
-        const h2 = findChapter(S.data.outline || [], nodeKey)
-        if (!h2) return
-        h2.node.plan = ta.value.slice(0, 50000)
-        if (h2.node.gist) h2.node.gist = ''
-        scheduleSave()
-        boardGrowPlanArea(ta)
-      })
-      const metaDetails = boardPlanMetaDetails(sec.node, nodeKey)
-      const rows = notes.map(n => boardPlanNoteRow(n, nodeKey, opts))
-      let notesEl
-      if (!notes.length) {
-        notesEl = inMat
-          ? h('div', { class: 'wd-plan-notes is-empty is-mat' },
-              h('button', {
-                class: 'wd-linkbtn wd-plan-addnote', type: 'button', title: '从项目笔记中给这一节挂笔记',
-                onClick: e => { e.stopPropagation(); openLinksModal('note', nodeKey) },
-              }, ic('plus', 11), '添加笔记'))
-          : h('div', { class: 'wd-plan-notes is-empty' },
-              h('div', { class: 'wd-plan-empty-note' }, ic('plus', 11), '从右侧拖一条笔记挂到这一节'))
-      } else {
-        const blocks = boardPlanNoteBlocks(sec.node, notes)
-        const hasTail = blocks.some(b => b.gapKey === '$')
-        const blockEls = blocks.map((b, i) => boardPlanNoteBlockEl(b, nodeKey, { showTopSlot: i === 0 && !b.gapKey, inMaterial: inMat }))
-        if (!hasTail) blockEls.push(boardGapSlot(nodeKey, '$', 'is-bottom'))
-        notesEl = h('div', { class: 'wd-plan-notes' }, blockEls)
-      }
-      // ② 大纲中栏：根节点标题已在顶部标题栏显示，规划稿内不再重复渲染，避免标题出现两次
-      const hideHead = !inMat && sec.isRoot
-      const secEl = h('section', {
-        class: 'wd-plan-sec' + (sec.isRoot ? ' is-root' : '') + (sec.depth > 0 ? ' depth-' + Math.min(sec.depth, 3) : ''),
-        dataset: { chapterId: nodeKey, depth: String(sec.depth) },
-      },
-        hideHead ? null : h('header', { class: 'wd-plan-sec-head' },
-          sec.number ? h('span', { class: 'wd-plan-sec-no' }, sec.number) : null,
-          h('h3', { class: 'wd-plan-sec-title' }, sec.title),
-          inMat ? h('button', {
-            class: 'wd-iconbtn wd-plan-addbtn', type: 'button', title: '给这一节添加笔记', 'aria-label': '给这一节添加笔记',
-            onClick: e => { e.stopPropagation(); openLinksModal('note', nodeKey) },
-          }, ic('plus', 12)) : null,
-          h('span', { class: 'wd-plan-sec-note-n' }, rows.length ? `${rows.length} 条笔记` : ''),
-        ),
-        metaDetails,
-        ta,
-        notesEl,
-      )
-      secEl.addEventListener('dragover', e => {
-        if (!boardDrag) return
-        if (e.target && e.target.closest && e.target.closest('.wd-plan-note')) return
-        e.preventDefault()
-        try { if (e.dataTransfer) e.dataTransfer.dropEffect = 'move' } catch { /* ignore */ }
-        boardSetMark(secEl, 'drop-into')
-      })
-      secEl.addEventListener('dragleave', e => {
-        if (!boardDrag) return
-        const to = e.relatedTarget
-        if (to && secEl.contains(to)) return
-        if (boardMarkEl === secEl) boardClearMark()
-      })
-      secEl.addEventListener('drop', e => {
-        if (!boardDrag) return
-        if (e.target && e.target.closest && e.target.closest('.wd-plan-note')) return
-        e.preventDefault()
-        const dragged = boardDrag.noteId
-        const fromKey = boardDrag.fromKey
-        boardDrag = null
-        boardClearMark()
-        boardSetDragging(false)
-        boardDrop(dragged, nodeKey, null, 'after', fromKey)
-      })
-      return secEl
+      return boardPlanRichSection(sec, opts)
     }
 
     /** 每节规划正文下方折叠的「写作设定」：该节点的写作要求 / 目标字数（② 中栏与 ③ 右栏「规划」页共用；供 AI 起草与进度参考）。 */
@@ -1347,7 +995,6 @@
       const paper = h('div', { class: 'wd-plan-paper' },
         sections.map(sec => boardPlanSection(sec)),
       )
-      boardQueueGrowPlan()
 
       const el = h('section', {
         class: 'wd-org-board wd-org-board-rich',
@@ -1554,8 +1201,7 @@
     /* —— 三栏 —— */
 
     function buildNoteOrganize() {
-      // 整理页自身重绘（如点开/关闭分组输入框）要保留刚打开的 boardOpenGap，否则输入框会被清掉。
-      boardResetHosts(true)
+      boardResetHosts()
       const org = h('div', { class: 'wd-org' }, boardOutlineCol(), boardMiddleCol(), boardPoolCol())
       // 右栏不做批量勾选：选中只来自中栏卡片，「全选当前」不出现
       noteShownIds = []

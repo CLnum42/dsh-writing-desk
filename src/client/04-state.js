@@ -47,10 +47,10 @@
         noteSort: 'updated',      // ① 笔记排序：updated | title | page
         noteGroupBy: 'source',     // ① 笔记「全部」时的分组：none | source（按来源文献）| color（按颜色）；选中任一主分类后自动平铺
         noteColorFilter: '',       // ① 笔记左栏「颜色」/ ② 大纲右栏：只看某个颜色（hex）或 'none'（无颜色）；'' = 全部
-        noteView: 'list',         // ① 笔记 / ② 大纲呈现：list（① 笔记）| board（② 大纲：左大纲 / 中连续规划稿 / 右全部笔记）
+        noteView: 'list',         // ① 笔记 / ② 大纲呈现：list（① 笔记）| board（② 大纲：左大纲 / 中统一规划稿编辑器 / 右全部笔记）
         boardHideUsed: false,     // ② 大纲右栏：隐藏已经挂到章节的笔记（只看未归类）
         orgPicked: false,         // ② 大纲是否已在左栏显式点选过章节（没点过就不预设投放目标；选中项与 ③ 章节页共用 selectedChapterId）
-        orgTab: 'plan',           // 旧大纲页中栏页签（2026-12-19 改为一张连续规划稿后不再使用；保留字段兼容旧偏好）
+        orgTab: 'plan',           // 旧大纲页中栏页签（2026-12-20 改为统一规划稿编辑器后不再使用；保留字段兼容旧偏好）
         noteCollapsed: {},        // ① 笔记：分组折叠状态
         fileSort: 'name',         // 资料文件：name | size | updated
         refSort: 'year',          // 引用页签：year | yearAsc | title

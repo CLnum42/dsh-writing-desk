@@ -212,13 +212,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-mat-planpaper .wd-plan-sec.depth-2 { padding-left: 20px; }
 .wd-mat-planpaper .wd-plan-sec.depth-3 { padding-left: 28px; }
 .wd-mat-planpaper .wd-plan-sec-title { font-size: 13px; }
-.wd-mat-planpaper .wd-plan-body { min-height: 44px; font-size: 12.5px; line-height: 1.75; }
-.wd-mat-planpaper .wd-plan-note-t { font-size: 12.5px; }
 .wd-plan-addbtn { flex: none; align-self: center; width: 20px; height: 20px; color: var(--wd-text3); opacity: .55; }
 .wd-plan-addbtn:hover { opacity: 1; color: var(--wd-accent); background: var(--wd-accent-soft); }
-.wd-plan-notes.is-empty.is-mat { margin-top: 3px; padding: 0; }
-.wd-plan-addnote { display: inline-flex; align-items: center; gap: 3px; padding: 2px 0; font-size: 11.5px; color: var(--wd-text3); }
-.wd-plan-addnote:hover { color: var(--wd-accent); }
 .wd-mat-inh.wd-plan-inherited { margin: 2px 12px 0; padding: 7px 0 0; border-top: 1px dashed var(--wd-border-soft); }
 .wd-mat-inh-sum { display: flex; align-items: center; gap: 6px; padding: 3px 2px; cursor: pointer; list-style: none; user-select: none; -webkit-user-select: none; }
 .wd-mat-inh-sum::-webkit-details-marker { display: none; }

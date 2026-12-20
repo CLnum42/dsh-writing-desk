@@ -356,12 +356,6 @@ function selectChapter(key) {
   const row = outlineRow(key)
   fire(row, 'click', { target: row })
 }
-function planNoteBlocks(id) { return planSection(id).querySelectorAll('.wd-plan-note-block') }
-function planBlockNoteIds(block) { return block.querySelectorAll('.wd-plan-note').map(x => x.getAttribute('data-note-id')) }
-function planGapArea(id, key) { return planSection(id).querySelector(`.wd-plan-note-text[data-chapter-id="${id}"][data-gap-key="${key}"]`) }
-function planGapSlot(id, key) { return planSection(id).querySelector(`.wd-plan-gap-slot[data-gap-key="${key}"]`) }
-function planGapBtn(id, key) { const slot = planGapSlot(id, key); return slot ? slot.querySelector('.wd-plan-gap-btn') : null }
-function planGapSlots(id) { return planSection(id).querySelectorAll('.wd-plan-gap-slot').map(x => x.getAttribute('data-gap-key')) }
 
 /* ── 1) 三栏渲染：左大纲 / 中统一富文本规划稿 / 右全部笔记 ── */
 {

@@ -220,49 +220,6 @@ h3.wd-body-h { font-size: 1.06em; }
 .wd-plan-sec-title { flex: 1; min-width: 0; margin: 0; font-size: 14px; font-weight: 600; line-height: 1.45; color: var(--wd-text); word-break: break-word; }
 .wd-plan-sec:not(.is-root) .wd-plan-sec-title { font-size: 13px; }
 .wd-plan-sec-note-n { flex: none; font-size: 10.5px; color: var(--wd-text3); white-space: nowrap; }
-.wd-plan-body { display: block; width: 100%; min-height: 30px; margin-top: 5px; padding: 0; border: 0; outline: none; resize: none; overflow: hidden; background: transparent; box-shadow: none; color: var(--wd-text); font: inherit; font-size: 13px; line-height: 1.85; }
-.wd-plan-body::placeholder { color: var(--wd-text3); }
-/* 一节的笔记：按 node.noteGaps 分成若干组；组内相邻笔记共用一条批注区，组与组之间留空。 */
-.wd-plan-notes { display: flex; flex-direction: column; margin-top: 8px; }
-.wd-plan-notes.is-empty { margin-top: 2px; }
-.wd-plan-note-block { position: relative; display: flex; flex-direction: column; min-width: 0; }
-.wd-plan-note-block + .wd-plan-note-block { margin-top: 10px; }
-.wd-plan-note-block-notes { position: relative; display: flex; flex-direction: column; padding: 3px 0 3px 9px; border-left: 2px solid rgba(59, 108, 245, .42); border-radius: 0 6px 6px 0; background: linear-gradient(90deg, rgba(59, 108, 245, .055) 0%, rgba(59, 108, 245, .028) 68%, rgba(59, 108, 245, 0) 100%); }
-/* 分组标题 / 说明：用户自己写的文字，正文色 + 稍重字重，与笔记链接和规划正文都不同 */
-.wd-plan-note-text { display: block; width: 100%; box-sizing: border-box; margin: 0 0 4px; padding: 3px 8px 4px 9px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--wd-text); font: inherit; font-size: 13px; font-weight: 500; line-height: 1.7; resize: none; overflow: hidden; outline: none; transition: background-color .12s ease-out, border-color .12s ease-out; }
-.wd-plan-note-text::placeholder { color: var(--wd-text3); font-weight: 400; }
-.wd-plan-note-text:hover { background: rgba(15, 23, 42, .035); }
-.wd-plan-note-text:focus { background: #fff; border-color: rgba(59, 108, 245, .32); box-shadow: 0 0 0 2px rgba(59, 108, 245, .09); }
-.wd-plan-note-block.is-text-only .wd-plan-note-text { margin-bottom: 0; padding-left: 11px; }
-.wd-plan-note { position: relative; display: flex; align-items: flex-start; gap: 6px; margin: 0 0 2px; padding: 5px 30px 5px 8px; border: 0; border-radius: 4px; background: transparent; color: #22345c; cursor: pointer; transition: background-color .12s ease-out, color .12s ease-out; }
-.wd-plan-note:last-child { margin-bottom: 0; }
-.wd-plan-note:hover, .wd-plan-note.active { background: rgba(59, 108, 245, .085); color: #14284f; }
-.wd-plan-note.active { background: rgba(59, 108, 245, .105); }
-.wd-plan-note.active::before { content: ''; position: absolute; left: -11px; top: 0; bottom: 0; width: 3px; border-radius: 2px; background: var(--wd-accent); pointer-events: none; }
-.wd-plan-note:focus-visible { outline: 2px solid var(--wd-accent-ring); outline-offset: 1px; }
-.wd-plan-note.dragging { opacity: .45; cursor: grabbing; }
-.wd-plan-note.drop-before { box-shadow: inset 0 2px 0 var(--wd-accent); }
-.wd-plan-note.drop-after { box-shadow: inset 0 -2px 0 var(--wd-accent); }
-.wd-plan-note-ic { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-top: 3px; color: var(--wd-accent); }
-.wd-plan-note-t { flex: 1; min-width: 0; font-size: 13px; font-weight: 400; line-height: 1.7; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; text-decoration-line: underline; text-decoration-style: solid; text-decoration-color: rgba(59, 108, 245, .32); text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-skip-ink: auto; }
-.wd-plan-note:hover .wd-plan-note-t, .wd-plan-note.active .wd-plan-note-t { text-decoration-color: var(--wd-accent); }
-.wd-plan-note-x { position: absolute; top: 50%; right: 3px; transform: translateY(-50%); width: 21px; height: 21px; opacity: 0; pointer-events: none; color: var(--wd-text3); transition: opacity .12s ease-out, background-color .12s ease-out, color .12s ease-out; }
-.wd-plan-note:hover .wd-plan-note-x, .wd-plan-note:focus-within .wd-plan-note-x { opacity: .8; pointer-events: auto; }
-.wd-plan-note-x:hover { opacity: 1; background: rgba(15, 23, 42, .07); color: var(--wd-text); }
-/* 笔记之间 / 首尾的轻量插入点：不占高度、不打断相邻笔记；悬停或聚焦才出现「＋ 文字 / 分段」 */
-.wd-plan-gap-slot { position: relative; height: 0; z-index: 4; }
-.wd-plan-gap-slot.is-top, .wd-plan-gap-slot.is-bottom { height: 4px; }
-.wd-plan-gap-slot::before { content: ''; position: absolute; left: 0; right: 0; top: -5px; height: 10px; }
-.wd-plan-gap-slot.is-top::before { top: -4px; height: 12px; }
-.wd-plan-gap-slot.is-bottom::before { top: -4px; height: 12px; }
-.wd-plan-gap-btn { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 3px; height: 18px; padding: 0 8px; border: 1px solid rgba(59, 108, 245, .26); border-radius: 999px; background: #fff; color: var(--wd-accent); font: inherit; font-size: 10.5px; line-height: 1; white-space: nowrap; opacity: 0; pointer-events: none; cursor: pointer; box-shadow: 0 1px 3px rgba(15, 23, 42, .08); transition: opacity .12s ease-out, background-color .12s ease-out, border-color .12s ease-out; }
-.wd-plan-gap-slot:hover .wd-plan-gap-btn, .wd-plan-gap-slot:focus-within .wd-plan-gap-btn { opacity: 1; pointer-events: auto; }
-.wd-plan-gap-btn:hover { background: var(--wd-accent-soft); border-color: rgba(59, 108, 245, .46); }
-.wd-org-board.is-dragging .wd-plan-gap-btn { display: none; }
-.wd-plan-empty-note { display: none; align-items: center; gap: 4px; margin-top: 0; padding: 3px 2px; font-size: 11px; color: var(--wd-text3); }
-.wd-plan-sec:hover > .wd-plan-notes > .wd-plan-empty-note,
-.wd-plan-sec.drop-into > .wd-plan-notes > .wd-plan-empty-note,
-.wd-org-board.is-dragging .wd-plan-empty-note { display: flex; }
 .wd-org-board.is-dragging .wd-plan-sec { border-radius: 8px; }
 .wd-org-board.is-dragging .wd-plan-sec:hover { background: var(--wd-accent-soft); }
 

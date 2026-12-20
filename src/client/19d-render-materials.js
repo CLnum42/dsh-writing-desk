@@ -51,7 +51,7 @@
       pinNoteToDock(noteId)
     }
 
-    /** ③ 章节右栏「规划」页：复用 ② 大纲的规划稿（各节规划正文 + 写作设定 + 分组笔记链接），下方附继承自上级的只读笔记。 */
+    /** ③ 章节右栏「规划」页：复用 ② 大纲的规划稿（各节规划正文 + 写作设定 + 行内笔记链接），下方附继承自上级的只读笔记。 */
     function buildMaterialsPlanBody(chapter) {
       const sections = boardPlanSections(chapter.id)
       if (!sections.length) return h('div', { class: 'wd-empty' }, '这一节还没有可显示的规划。')
@@ -75,7 +75,6 @@
           ),
         ))
       }
-      boardQueueGrowPlan()
       if (typeof boardPlanQueueMount === 'function') boardPlanQueueMount(paper)
       return out
     }
@@ -474,7 +473,7 @@
       const scopeLabel = isPlan && hasChildren ? '含下级' : '本节'
       const headTitle = isPlan ? '规划' : '资料'
       const headTip = isPlan
-        ? '写作规划：当前章节（含下级）的规划正文与分组笔记；点笔记在右栏打开，关闭回到规划'
+        ? '写作规划：当前章节（含下级）的规划正文与行内笔记链接；点笔记在右栏打开，关闭回到规划'
         : '资料 · 本节：本节的可引文献和注释'
       const scopeTip = isPlan
         ? (hasChildren ? '作用域：本节及全部下级（与章节正文的聚合范围一致）' : '作用域：本节')
@@ -524,7 +523,7 @@
           onClick: () => { if (tabKey === key) return; S.ui.matTab = key; S.transient.citePinnedKeys = []; saveUiPrefs(); render() },
         }, icon ? ic(icon, 12) : null, h('span', null, label), h('span', { class: 'wd-mat-tab-n' }, String(n)))
         tabs = h('div', { class: 'wd-mat-tabs', role: 'tablist', 'aria-label': '本节参考：规划 / 文献 / 注释' },
-          tabBtn('plan', '规划', planN, 'pen', '写作规划（当前范围）：规划正文 + 分组笔记'),
+          tabBtn('plan', '规划', planN, 'pen', '写作规划（当前范围）：规划正文 + 行内笔记链接'),
           tabBtn('refs', '文献', refN, 'book', '本节可引文献'),
           tabBtn('comments', '注释', commentN, 'comment', '本节注释'),
         )
@@ -538,7 +537,6 @@
             const b = rootEl.querySelector('.wd-materials .wd-mat-body.is-plan')
             if (b && cur && matPlanScrollMemo.chapterId === cur.node.id) b.scrollTop = matPlanScrollMemo.top
             matPlanScrollMemo = null
-            if (typeof boardQueueGrowPlan === 'function') boardQueueGrowPlan()
           }, 0)
         } catch { /* ignore */ }
       }
