@@ -1538,5 +1538,16 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   S.data.project = keepRoot
 }
 
+/* ── P12 品牌标统一：首页 / 顶栏 / DSH 侧栏入口共用 ICONS.logo ── */
+{
+  const constantsSrc = fs.readFileSync(path.join(dir, '01-constants.js'), 'utf8')
+  const reactSrc = fs.readFileSync(path.join(dir, '21b-react-components.js'), 'utf8')
+  const shellSrc = fs.readFileSync(path.join(dir, '19a-render-shell.js'), 'utf8')
+  check('P12 品牌标：圆角方底 + 钢笔的 logo 几何在首页、顶栏与 DSH 侧栏入口共用同一份 ICONS.logo',
+    /logo: '<svg viewBox="0 0 24 24" fill="none"><rect x="1.6" y="1.6" width="20.8" height="20.8" rx="5.8"/.test(constantsSrc)
+      && /function WritingDeskIcon[\s\S]*?__html: ICONS\.logo/.test(reactSrc)
+      && /ic\('logo', 22\)/.test(shellSrc) && /ic\('logo', 40\)/.test(shellSrc))
+}
+
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)
 process.exit(fails ? 1 : 0)

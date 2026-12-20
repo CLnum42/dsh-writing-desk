@@ -296,7 +296,7 @@
         if (anchor) openMenu(anchor, moreItems)
       } }, ic('more', 15))
 
-      const brandInner = [h('span', { class: 'wd-brand-ic', html: ICONS.pen }), h('span', null, '写作台')]
+      const brandInner = [ic('logo', 22), h('span', null, '写作台')]
       const brandEl = S.data.project
         ? h('button', { class: 'wd-brand wd-brand-home', type: 'button', title: '返回写作台首页（项目列表）', 'aria-label': '返回写作台首页', onClick: () => backHome() }, ...brandInner)
         : h('div', { class: 'wd-brand' }, ...brandInner)
@@ -391,7 +391,7 @@
         h('div', { class: 'wd-home-inner' },
           h('div', { class: 'wd-home-hero' },
             h('div', { class: 'wd-home-head' },
-              h('span', { class: 'wd-home-logo', 'aria-hidden': 'true' }, ic('pen', 20)),
+              h('span', { class: 'wd-home-logo', 'aria-hidden': 'true' }, ic('logo', 40)),
               h('div', { class: 'wd-home-titles' },
                 h('h1', null, '写作项目'),
                 h('div', { class: 'wd-sub' }, '把 Zotero 文献、笔记、章节大纲和草稿放在同一张桌面上。'),

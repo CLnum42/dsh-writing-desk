@@ -12,15 +12,12 @@
     }
 
     function WritingDeskIcon(props) {
-      const size = (props && props.size) || 20
-      return React.createElement('svg', {
-        width: size, height: size, viewBox: '0 0 24 24', fill: 'none',
-        stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round',
+      const size = (props && props.size) || 18
+      // 与首页、顶栏同一枚品牌标（圆角方底 + 钢笔）：这里在宿主侧栏 DOM 中，用 currentColor 自适配深浅主题
+      return React.createElement('span', {
+        className: 'wd-side-logo',
+        style: { width: size, height: size },
         'aria-hidden': true,
-      },
-        React.createElement('path', { d: 'M4.5 5.2A2.2 2.2 0 0 1 6.7 3H19v15.5H6.7a2.2 2.2 0 0 0-2.2 2.2z' }),
-        React.createElement('path', { d: 'M4.5 20.7A2.2 2.2 0 0 1 6.7 18.5H19' }),
-        React.createElement('path', { d: 'M9 7.4l4.6 4.6-1.7 1.7-4.6-4.6z' }),
-        React.createElement('path', { d: 'M8.2 8.2l1.7 1.7' }),
-      )
+        dangerouslySetInnerHTML: { __html: ICONS.logo },
+      })
     }

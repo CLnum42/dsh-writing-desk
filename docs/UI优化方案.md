@@ -232,3 +232,7 @@
 | 页脚 | 小号 `folder` 图标 + 本机数据目录（省略号 + `title` 全路径） | 从工具栏降为页脚辅助信息 |
 
 网格 `repeat(auto-fill, minmax(330px, 1fr))`，内容区 `max-width: 1040px` 居中，页面顶部 220px 内叠 `accent-soft → transparent` 渐变。`data-narrow="2"` 下 Hero 改纵向、卡片单列。项目内顶栏品牌变为返回项目大厅按钮（`.wd-brand-home`）。
+
+### P12 统一品牌标
+- `01-constants.js` 新增 `ICONS.logo`：24×24 圆角方底（`rect 1.6/1.6/20.8 rx 5.8`，`currentColor` 10% 填充 + 24% 描边）+ 内缩倾斜钢笔（1.8 描边），与首页 40px 品牌标同构。
+- `21b-react-components.js` 的 `WritingDeskIcon` 改为渲染 `ICONS.logo`（外层 `.wd-side-logo` 撑满宿主传入的 `size`，`currentColor` 适配主题）；`19a-render-shell.js` 的顶栏品牌与首页 Hero 也改用 `ic('logo', 22)` / `ic('logo', 40)`，不再使用旧的 `pen` 图标。
