@@ -67,6 +67,18 @@
       return `${d.getMonth() + 1}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
     }
 
+    /** 清单用轻日期：今天返回空串（不显示），今年内 `MM-DD`，跨年 `YYYY-MM-DD`。 */
+    function fmtDayShort(iso) {
+      if (!iso) return ''
+      const d = new Date(iso)
+      if (Number.isNaN(d.getTime())) return ''
+      const now = new Date()
+      if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()) return ''
+      const p = n => String(n).padStart(2, '0')
+      const md = `${p(d.getMonth() + 1)}-${p(d.getDate())}`
+      return d.getFullYear() === now.getFullYear() ? md : `${d.getFullYear()}-${md}`
+    }
+
     function fmtSize(n) {
       if (n === undefined || n === null) return ''
       if (n < 1024) return `${n} B`

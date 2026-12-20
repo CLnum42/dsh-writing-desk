@@ -656,54 +656,62 @@
       }
     }
 
+    /**
+     * ① 笔记清单行（P5 索引卡式）：只回答三件事——这是什么（主行）、从哪来（来源）、要不要动（收件箱 / 已挂章节）。
+     * 行首：收件箱空心点（已整理则不显示任何点）；行尾：hover 显出 ✓（标为已整理）/ ↺（移回收件箱）与挂接图标（已挂显示链环，未挂不占视觉）。
+     * 类型徽标、本章 / 已用于 N 章、标签、具体时刻全部交给右栏详情；仅异常时以细字提醒（摘要待更新 / 内容异常 / 已修改）。
+     */
     function noteRow(n) {
       const selected = S.transient.noteSel.has(n.id)
-      const cb = h('input', { type: 'checkbox', checked: selected, title: '选择' })
+      const cb = h('input', { type: 'checkbox', checked: selected, title: '选择', 'aria-label': '选择这条笔记' })
       cb.addEventListener('click', e => e.stopPropagation())
       const active = isActiveLibDetail('note', n.id)
       const linkTitles = linkedChapterTitles(n.id)
       const linkBtn = h('button', {
         class: 'wd-iconbtn wd-li-link' + (linkTitles.length ? ' linked' : ''),
+        type: 'button',
         title: linkTitles.length ? `已挂在：${linkTitles.join('、')}。点击勾选 / 取消要挂的章节（不写入正文）` : '挂到章节…（不写入正文）',
         'aria-label': linkTitles.length ? '管理挂接章节' : '挂到章节…',
         'aria-haspopup': 'menu',
         onClick: e => { e.stopPropagation(); openMenu(e.currentTarget, noteChapterMenuItems(n.id), 'right') },
-      }, ic(linkTitles.length ? 'check' : 'plus', 13))
+      }, ic(linkTitles.length ? 'link' : 'plus', 13))
       const color = noteColorOf(n)
       const lead = noteCardLead(n, 90)
       const preview = noteCardPreview(n, 110)
       const inInbox = noteInInbox(n)
+      const aiText = noteAiSummaryText(n)
+      const aiStale = noteAiSummaryStale(n)
+      const sourceLabel = noteSourceLabel(n)
+      const when = fmtDayShort(n.updatedAt)
       const doneBtn = h('button', {
-        class: 'wd-iconbtn wd-li-done' + (inInbox ? '' : ' linked'),
+        class: 'wd-iconbtn wd-li-done',
         type: 'button',
         title: inInbox ? '标为已整理（离开收件箱）' : '已整理：点击移回收件箱',
-        'aria-label': inInbox ? '标为已整理' : '已整理（点击移回收件箱）',
+        'aria-label': inInbox ? '标为已整理' : '移回收件箱',
         'aria-pressed': String(!inInbox),
         onClick: e => { e.stopPropagation(); quickToggleNoteProcessed(n, doneBtn) },
-      }, ic('check', 13))
+      }, ic(inInbox ? 'check' : 'undo', 13))
+      const flags = []
+      if (aiText) flags.push(aiStale
+        ? h('span', { class: 'wd-note-flag is-warn', title: '主行是 AI 摘要；笔记内容在生成摘要后改过，可重新生成摘要' }, '摘要待更新')
+        : h('span', { class: 'wd-note-flag is-ai', title: '主行显示的是 AI 生成的内容摘要' }, 'AI'))
+      if (isNoteTruncated(n)) flags.push(h('span', { class: 'wd-note-flag is-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常'))
+      if (n.edited) flags.push(h('span', { class: 'wd-note-flag is-warn', title: '你手动修改过，重新导入 Zotero 时会保留你的修改' }, '已修改'))
+      const metaKids = [
+        color ? colorSwatch(color, 8) : null,
+        sourceLabel ? h('span', { class: 'wd-note-source', title: sourceLabel }, sourceLabel) : null,
+        ...flags,
+        when ? h('span', { class: 'wd-note-when', title: fmtTime(n.updatedAt) }, when) : null,
+      ].filter(Boolean)
       const row = h('div', { class: 'wd-listitem wd-li-sel' + (selected ? ' selected' : '') + (active ? ' active' : '') + (inInbox ? '' : ' is-processed'), dataset: { noteId: n.id } },
         cb,
         h('div', { class: 'wd-li-main', onClick: () => openLibDetail('note', n.id) },
-          h('div', { class: 't' }, lead),
-          preview ? h('div', { class: 'x wd-note-preview' }, preview) : null,
-          noteCardSourceLine(n),
-          h('div', { class: 's' },
-            h('span', { class: 'wd-note-state-dot ' + (inInbox ? 'is-inbox' : 'is-done'), title: inInbox ? '收件箱：还没整理' : '已整理', 'aria-label': inInbox ? '收件箱（未整理）' : '已整理' }),
-            color ? colorSwatch(color, 9) : null,
-            noteAiSummaryText(n) ? h('span', { class: 'wd-badge wd-badge-accent', title: '卡片主行显示的是 AI 生成的内容摘要' }, 'AI 摘要') : null,
-            noteAiSummaryStale(n) ? h('span', { class: 'wd-badge wd-badge-warn', title: '笔记内容在生成摘要后改过，可重新生成摘要' }, '摘要待更新') : null,
-            n.kind === 'zotero-annotation' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 批注')
-              : n.kind === 'zotero-note' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 笔记')
-                : n.kind === 'file-block' ? h('span', { class: 'wd-badge wd-badge-accent', title: (n.source && n.source.fileName) || '' }, '文件段落')
-                  : n.kind === 'image-note' ? h('span', { class: 'wd-badge wd-badge-accent', title: (n.source && n.source.fileName) || '' }, '图片')
-                    : n.source && n.source.kind === 'local-file' ? h('span', { class: 'wd-badge wd-badge-accent', title: n.source.fileName || '' }, '导入文档')
-                      : h('span', { class: 'wd-badge' }, '笔记'),
-            isNoteTruncated(n) ? h('span', { class: 'wd-badge wd-badge-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常') : null,
-            n.edited ? h('span', { class: 'wd-badge wd-badge-warn', title: '你手动修改过，重新导入 Zotero 时会保留你的修改' }, '已修改') : null,
-            usageBadges('note', n.id),
-            (n.tags || []).slice(0, 2).map(t => h('span', null, '#' + t)),
-            h('span', null, fmtTime(n.updatedAt)),
+          h('div', { class: 'wd-li-head' },
+            inInbox ? h('span', { class: 'wd-note-state-dot is-inbox', title: '收件箱：还没整理', 'aria-label': '收件箱（未整理）' }) : null,
+            h('div', { class: 't' }, lead),
           ),
+          preview ? h('div', { class: 'x wd-note-preview' }, preview) : null,
+          metaKids.length ? h('div', { class: 's wd-note-meta' }, ...metaKids) : null,
         ),
         doneBtn,
         linkBtn,
@@ -875,30 +883,34 @@
       return 'source'
     }
 
-    function annoGroupRow(n) {
+    /**
+     * ① 批注清单行（P5 引文式）：左侧色条 = 批注颜色兼「引文」标记；正文用较轻的引文色。
+     * 组内条目不重复文献名（组头已写明），页码只出现一次；「高亮」不标（颜色已表达），仅非高亮类型以细字标出；
+     * 标签最多留一个；「已提炼」以 ok 色链环标出；具体时刻交给右栏。
+     */
+    function annoGroupRow(n, inGroup) {
       const active = isActiveLibDetail('note', n.id)
       const prom = promotedNoteOfAnnotation(n.id)
       const color = noteColorOf(n)
       const page = annoPageOf(n)
+      const type = annoTypeOf(n)
       const plain = annoPlainText(n)
       const lead = clipNoteText(plain, 96) || '（空批注）'
+      const srcLabel = inGroup ? (page ? `p.${page}` : '') : annoSourceHeading(n)
+      const tags = n.tags || []
+      const metaKids = []
+      if (srcLabel) metaKids.push(h('span', { class: 'wd-anno-src', title: annoSourceHeading(n) }, srcLabel))
+      if (type !== 'highlight') metaKids.push(h('span', { class: 'wd-anno-type' }, annoTypeLabelOf(type)))
+      if (tags.length) metaKids.push(h('span', { class: 'wd-anno-tag', title: tags.map(t => '#' + t).join(' ') }, '#' + tags[0]))
+      if (prom) metaKids.push(h('span', { class: 'wd-anno-promoted', title: `已提炼为笔记：${prom.title || '未命名笔记'}` }, ic('link', 11), '已提炼'))
       const row = h('div', {
         class: 'wd-listitem wd-anno-row' + (active ? ' active' : ''),
         dataset: { noteId: n.id, annoId: n.id, annoSource: annoSourceKeyOf(n) },
-        title: '阅读这条批注',
         onClick: () => openLibDetail('note', n.id),
       },
-        h('div', { class: 'wd-li-main' },
+        h('div', { class: 'wd-li-main', style: color ? { borderLeftColor: color } : null },
           h('div', { class: 't wd-anno-quote-t' }, lead),
-          h('div', { class: 'wd-note-srcline wd-anno-srcline' }, annoSourceHeading(n)),
-          h('div', { class: 's' },
-            color ? colorSwatch(color, 9) : null,
-            page ? h('span', { class: 'wd-badge' }, `p.${page}`) : null,
-            h('span', { class: 'wd-badge wd-badge-accent' }, annoTypeLabelOf(annoTypeOf(n))),
-            prom ? h('span', { class: 'wd-badge wd-badge-ok', title: `已提炼为笔记：${prom.title || '未命名笔记'}` }, '已提炼') : null,
-            (n.tags || []).slice(0, 2).map(t => h('span', null, '#' + t)),
-            h('span', null, fmtTime(n.updatedAt)),
-          ),
+          metaKids.length ? h('div', { class: 's wd-anno-rowmeta' }, ...metaKids) : null,
         ),
       )
       return row
@@ -910,7 +922,7 @@
         return emptyState({ icon: 'comment', title: '还没有批注', hint: '可以点「导入」→「挑选批注与笔记…」从 Zotero 选择需要的批注，或用「全部导入 Zotero 批注…」一次导入。' })
       }
       const mode = annoAutoGroupMode()
-      if (mode === 'none') return h('div', null, list.map(n => annoGroupRow(n)))
+      if (mode === 'none') return h('div', null, list.map(n => annoGroupRow(n, false)))
       const groups = new Map()
       for (const n of list) {
         const g = annoSourceKeyOf(n)
@@ -927,7 +939,7 @@
             h('span', { class: 'wd-lib-grouptitle', title: g.label, onClick: toggle }, g.label),
             h('span', { class: 'wd-mat-count' }, String(g.items.length)),
           ),
-          collapsed ? null : h('div', null, g.items.map(n => annoGroupRow(n))),
+          collapsed ? null : h('div', null, g.items.map(n => annoGroupRow(n, true))),
         )
       }))
     }

@@ -287,7 +287,7 @@ const factorySrc = `
     noteCardLead, noteCardPreview, noteSourceLabel, noteHasUserTitle, noteAiSummaryText, noteAiSummaryStale,
     generateNoteSummary,
     openQuickJump, quickJumpEntries, closeModal,
-    selectAdjacentChapterUnit, adjacentChapterUnitId, segGoPending, emptyState,
+    selectAdjacentChapterUnit, adjacentChapterUnitId, segGoPending, emptyState, fmtDayShort,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -752,8 +752,33 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const dotN2 = rowN2 ? rowN2.querySelector('.wd-note-state-dot') : null
   const dotN3 = host.querySelector('.wd-listitem[data-note-id="n3"] .wd-note-state-dot')
   const doneN2 = rowN2 ? [...rowN2.querySelectorAll('.wd-iconbtn')].find(b => String(b.getAttribute('aria-label') || '') === '标为已整理') : null
-  check('① 卡片有整理状态点：收件箱空心 / 已整理绿色实心', !!dotN2 && dotN2.classList.contains('is-inbox') && !!dotN3 && dotN3.classList.contains('is-done'), { n2: dotN2 && dotN2.className, n3: dotN3 && dotN3.className })
+  check('① 卡片整理状态点：收件箱 = 空心点，已整理 = 无点（P5 语义）', !!dotN2 && dotN2.classList.contains('is-inbox') && !dotN3, { n2: dotN2 && dotN2.className, n3: dotN3 && dotN3.className })
   check('① 卡片带 ✓ 整理按钮（wd-li-done，hover 显现）', !!doneN2 && doneN2.classList.contains('wd-li-done'), rowN2 && textOf(rowN2))
+  /* P5 索引卡：每行只留主行 + 一行轻元信息；类型徽标 / 本章 / 已用于 N 章 / 标签 / 时刻都交给右栏 */
+  check('P5 笔记行是索引卡：无类型徽标 / 本章 / 已用于 / 标签，只留色点 + 来源 + 状态细字 + 非今天日期',
+    !!rowN2 && !rowN2.querySelector('.wd-type-badge, .wd-note-badge, .wd-note-usage, .wd-tag, .wd-chip')
+      && !/本章|已用于|高亮|图片段落|文件段落|自动摘要/.test(textOf(rowN2))
+      && !!rowN2.querySelector('.wd-li-head .t') && !!rowN2.querySelector('.wd-note-meta')
+      && !!rowN2.querySelector('input') && rowN2.querySelector('input').getAttribute('aria-label') === '选择这条笔记',
+    { text: rowN2 && textOf(rowN2) })
+  check('P5 已整理笔记行（n3）的整理按钮是 ↺「移回收件箱」',
+    (() => { const r = host.querySelector('.wd-listitem[data-note-id="n3"]'); const b = r && [...r.querySelectorAll('.wd-iconbtn')].find(x => x.classList.contains('wd-li-done')); return !!b && b.getAttribute('aria-label') === '移回收件箱' && b.getAttribute('aria-pressed') === 'true' })())
+  check('P5 fmtDayShort：今天返回空串、当年返回 MM-DD、跨年返回 YYYY-MM-DD',
+    (() => { const now = new Date(); const pad = v => String(v).padStart(2, '0'); const todayIso = now.toISOString(); const old = new Date(now.getFullYear(), now.getMonth() - 1, 17, 12, 0, 0); const oldIso = old.toISOString(); const prev = new Date(now.getFullYear() - 1, 11, 17, 12, 0, 0).toISOString(); const exp = `${pad(old.getMonth() + 1)}-${pad(old.getDate())}`; return client.fmtDayShort(todayIso) === '' && client.fmtDayShort(oldIso) === exp && client.fmtDayShort(prev) === `${now.getFullYear() - 1}-12-17` && client.fmtDayShort('') === '' })(), { today: client.fmtDayShort(new Date().toISOString()), old: client.fmtDayShort(new Date(2020, 4, 17, 12).toISOString()), prev: client.fmtDayShort('2025-12-17T10:00:00Z') })
+  check('P5 今日的行不渲染日期（.wd-note-when 缺省为空）；非今天的行才显示 MM-DD',
+    (() => {
+      const n2live = S.data.notes.find(x => x.id === 'n2')
+      const oldAt = n2live.updatedAt
+      const oldWhen = host.querySelector('.wd-listitem[data-note-id="n2"] .wd-note-when')
+      const oldOk = !!oldWhen && /^\d{2}-\d{2}$/.test(oldWhen.textContent)
+      n2live.updatedAt = new Date().toISOString()
+      client.refreshRegion('lib')
+      const todayRow = host.querySelector('.wd-listitem[data-note-id="n2"] .wd-note-when')
+      const todayOk = !todayRow || todayRow.textContent === ''
+      n2live.updatedAt = oldAt
+      client.refreshRegion('lib')
+      return oldOk && todayOk
+    })())
   if (doneN2) {
     const detailBefore = JSON.stringify(S.ui.libDetail || null)
     const beforePut = calls.length
@@ -762,7 +787,9 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     const put = calls.slice(beforePut).filter(c => c.method === 'PUT' && c.path === '/projects/p1/notes/n2')
     check('点 ✓ 直接标为已整理：写 processedAt、刷新清单、不打开详情', !!S.data.notes.find(x => x.id === 'n2').processedAt && put.length === 1 && put.every(c => Object.keys(c.body).join(',') === 'processedAt') && JSON.stringify(S.ui.libDetail || null) === detailBefore, { put: put.length, detail: S.ui.libDetail })
     const dotAfter = host.querySelector('.wd-listitem[data-note-id="n2"] .wd-note-state-dot')
-    check('标为已整理后状态点变绿色实心', !!dotAfter && dotAfter.classList.contains('is-done'), dotAfter && dotAfter.className)
+    check('P5 标为已整理后状态点消失（无点 = 已整理），按钮变为「移回收件箱」', !dotAfter, dotAfter && dotAfter.className)
+    const doneAfter = host.querySelector('.wd-listitem[data-note-id="n2"] .wd-li-done')
+    check('P5 标为已整理后行尾按钮切换为 ↺「移回收件箱」', !!doneAfter && doneAfter.getAttribute('aria-label') === '移回收件箱' && doneAfter.getAttribute('aria-pressed') === 'true', doneAfter && doneAfter.getAttribute('aria-label'))
   }
   S.data.notes.find(x => x.id === 'n2').processedAt = null
   const srvN2b = server.notes.find(x => x.id === 'n2'); if (srvN2b) srvN2b.processedAt = null
@@ -1258,7 +1285,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const notesActionSrc = fs.readFileSync(path.join(dir, '09-actions-notes.js'), 'utf8')
   const notesApiSrc = fs.readFileSync(path.join(root, 'src', 'api', 'notes.js'), 'utf8')
   check('所有页面（笔记清单 / 整理页卡片与右栏 / 章节资料 / 速读停靠 / 详情）统一改用内容主行 + 来源行',
-    /noteCardLead\(n/.test(listSrc) && /noteCardSourceLine\(n\)/.test(listSrc)
+    /noteCardLead\(n/.test(listSrc) && /noteSourceLabel\(n\)/.test(listSrc)
       && /noteCardLead\(n/.test(boardSrc) && /noteSourceLabel\(n\)/.test(boardSrc)
       && /noteCardLead\(it/.test(matSrc) && /noteSourceLabel\(it\)/.test(matSrc)
       && /noteCardLead\(note/.test(peekSrc) && /noteSourceLabel\(note\)/.test(peekSrc)
@@ -1290,6 +1317,18 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && emptyDom.querySelector('.wd-empty-s').textContent === '点「新建」从零写一条。'
       && !!emptyDom.querySelector('.wd-empty-a') && !!emptyDom.querySelector('.wd-btn'),
     emptyDom.querySelector('.wd-empty-t') && emptyDom.querySelector('.wd-empty-t').textContent)
+  const css1c = cssAll[2]
+  check('P5 复选框默认收起（width:0 / opacity:0），hover/focus/selected 才滑出；旧绿色实心点样式已删',
+    /\.wd-listitem\.wd-li-sel > input\[type=checkbox\][^}]*width:\s*0[^}]*opacity:\s*0/.test(css1a)
+      && /\.wd-listitem\.wd-li-sel:hover > input\[type=checkbox\], \.wd-listitem\.wd-li-sel:focus-within > input\[type=checkbox\], \.wd-listitem\.wd-li-sel\.selected > input\[type=checkbox\]/.test(css1a)
+      && !/\.wd-note-state-dot\.is-done/.test(css1a) && !/\.wd-li-done\.linked/.test(css1a))
+  check('P5 批注行引文式：左侧批注色竖条 + 轻字重引文，旧 srcline 样式已删',
+    /\.wd-anno-row \.wd-li-main \{ border-left: 2px solid var\(--wd-border\); padding-left: 9px; \}/.test(css1c)
+      && /\.wd-anno-row \.wd-anno-quote-t \{ font-size: 12\.5px; font-weight: 400;/.test(css1c)
+      && !/\.wd-anno-row \.wd-anno-srcline/.test(css1c))
+  check('P5 源码不再在清单行渲染类型徽标 / 已用于 / 标签（noteRow / annoGroupRow）',
+    !/usageBadges\(/.test(listSrc.slice(listSrc.indexOf('function noteRow('), listSrc.indexOf('function renderAnnotationsTab(')))
+      && !/wd-anno-tag-badge|annoTypeBadge\(/.test(listSrc.slice(listSrc.indexOf('function annoGroupRow('), listSrc.indexOf('function renderAnnotationsTab('))))
   const compactDom = client.emptyState({ compact: true, title: '暂无主题标签' })
   check('emptyState({ compact })：窄栏行内提示，不加图标与动作区',
     compactDom.classList.contains('is-compact') && !compactDom.querySelector('.wd-empty-a') && !compactDom.querySelector('.wd-ic')

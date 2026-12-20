@@ -384,8 +384,10 @@
 
 /* —— ① 批注：Zotero 原始阅读痕迹（只读阅读 + 转为笔记） —— */
 .wd-anno-nav-hint { margin: 6px 8px 4px; padding-top: 8px; border-top: 1px dashed var(--wd-border-soft); font-size: 11px; line-height: 1.6; color: var(--wd-text3); }
-.wd-anno-row .wd-anno-quote-t { font-weight: 500; color: var(--wd-text); }
-.wd-anno-row .wd-anno-srcline { margin-top: 1px; }
+/* P5 批注清单行：引文式——左侧 2px 批注色竖条 + 较轻的引文正文；元信息一行（页码 / 非高亮类型 / 一个标签 / 已提炼） */
+.wd-anno-row .wd-li-main { border-left: 2px solid var(--wd-border); padding-left: 9px; }
+.wd-anno-row .wd-anno-quote-t { font-size: 12.5px; font-weight: 400; line-height: 1.6; color: var(--wd-text2); }
+.wd-anno-row:hover .wd-anno-quote-t, .wd-anno-row.active .wd-anno-quote-t { color: var(--wd-text); }
 .wd-anno-detail-body { gap: 10px; }
 .wd-anno-detail-source { display: flex; align-items: baseline; gap: 8px; font-size: 13px; line-height: 1.5; }
 .wd-anno-detail-label { flex: none; font-size: 12px; color: var(--wd-text3); }

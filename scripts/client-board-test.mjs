@@ -1126,11 +1126,13 @@ function selectChapter(key) {
   await sleep(10)
   check('清单菜单里明确选「第一章」才挂到第一章（仅此一章）', chapterNode('c1').noteIds.includes('n3') && !chapterNode('c2').noteIds.includes('n3'), { c1: chapterNode('c1').noteIds, c2: chapterNode('c2').noteIds })
 
-  check('「导入文档」来源的笔记在清单里带徽标、来源提示写入本地文件名', (() => {
+  check('「导入文档」来源的笔记：清单行只留来源文件名（不再挂类型徽标），且非今天日期以 MM-DD 轻量显示', (() => {
     S.data.notes.push({ id: 'n_doc1', title: '副词从句讲义', content: '# 一、引言', kind: 'markdown', tags: [], source: { kind: 'local-file', fileId: 'f_doc1', fileName: '副词从句讲义.docx', fileKind: 'docx' }, updatedAt: '2026-12-18T12:00:00Z' })
     rebuild()
     const row = libRegion().querySelector('.wd-listitem[data-note-id="n_doc1"]')
-    return !!row && textOf(row).includes('导入文档') && textOf(row).includes('副词从句讲义')
+    const src = row && row.querySelector('.wd-note-source')
+    const when = row && row.querySelector('.wd-note-when')
+    return !!row && !textOf(row).includes('导入文档') && !!src && src.textContent === '副词从句讲义' && !!when && /^\d{2}-\d{2}$/.test(when.textContent)
   })())
   S.data.notes = S.data.notes.filter(n => n.id !== 'n_doc1')
 }
@@ -1482,6 +1484,22 @@ function selectChapter(key) {
   const rows = libRegion().querySelectorAll('.wd-anno-row').map(r => r.getAttribute('data-anno-id'))
   check('批注清单列出全部 3 条批注，不含笔记', rows.length === 3 && rows.includes('a1') && rows.includes('a2') && rows.includes('n5') && !rows.includes('n1'), rows)
   check('批注清单按文献分组', !!libRegion().querySelector('.wd-anno-group') && textOf(libRegion().querySelector('.wd-anno-group')).includes('访谈闵福德'))
+  /* P5 引文式批注行：只剩引文 + 一行元信息（页码 / 非高亮类型 / 最多一个标签 / 已提炼） */
+  const p5RowA1 = libRegion().querySelector('.wd-anno-row[data-anno-id="a1"]')
+  const p5RowN5 = libRegion().querySelector('.wd-anno-row[data-anno-id="n5"]')
+  const p5MetaA1 = p5RowA1 && p5RowA1.querySelector('.wd-anno-rowmeta')
+  check('P5 组内批注行不重复文献名、不标「高亮」徽标：只留引文 + p.N + 一个标签',
+    !!p5RowA1 && textOf(p5RowA1).includes('翻译要保留声音') && !textOf(p5RowA1).includes('访谈闵福德')
+      && !textOf(p5MetaA1).includes('高亮') && !p5RowA1.querySelector('.wd-anno-type')
+      && !!p5MetaA1 && textOf(p5MetaA1).includes('p.8') && textOf(p5MetaA1).includes('#声音')
+      && p5MetaA1.querySelectorAll('.wd-anno-tag').length === 1 && !p5RowA1.querySelector('.wd-anno-srcline'),
+    p5RowA1 && textOf(p5RowA1))
+  check('P5 批注行左侧带批注色竖条（style.borderLeftColor）',
+    !!p5RowA1 && !!p5RowA1.querySelector('.wd-li-main').style.borderLeftColor, p5RowA1 && p5RowA1.querySelector('.wd-li-main').getAttribute('style'))
+  check('P5 非高亮类型批注才显示类型细字（.wd-anno-type）',
+    (() => { S.data.notes.push({ id: 'a3', title: '访谈闵福德 · p.9 · 批注', content: '这是我的评论。', kind: 'zotero-annotation', tags: [], source: { kind: 'zotero-annotation', itemKey: 'ITEM1', annotationId: 'ANN_A3', annotationType: 'comment', page: 9, color: '#ffd400' }, updatedAt: '2026-12-05T10:00:00Z' }); rebuild(); const r = libRegion().querySelector('.wd-anno-row[data-anno-id="a3"]'); const ok = !!r && !!r.querySelector('.wd-anno-type') && textOf(r.querySelector('.wd-anno-type')).length > 0 && !textOf(r).includes('访谈闵福德'); S.data.notes = S.data.notes.filter(n => n.id !== 'a3'); rebuild(); return ok })())
+  check('P5 批注行不带补全时间戳（updatedAt 交给右栏）',
+    !!p5RowN5 && !/10:00|2026-12-05/.test(textOf(p5RowN5)), p5RowN5 && textOf(p5RowN5))
   check('批注工具条只有「导入」，没有「新建」', !findByText(libRegion().querySelector('.wd-anno-list-col .wd-note-actions-row'), '.wd-btn', '新建') && !!findByText(libRegion().querySelector('.wd-anno-list-col .wd-note-actions-row'), '.wd-btn', '导入'))
   check('批注右栏空态：「从中间选一条批注」', textOf(libRegion().querySelector('.wd-lib-detail-empty')).includes('从中间选一条批注'))
 
