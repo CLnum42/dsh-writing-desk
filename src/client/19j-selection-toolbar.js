@@ -123,21 +123,35 @@
     let richSelBarSel = null
     let richSelBarPrompt = false
 
-    /** 当前章节里的富文本选区 → { chapterId, start, end, text, draft, view, handle, from, to }；没有选区返回 null。 */
+    /** 当前视图里的富文本选区 → { chapterId, start, end, text, draft, view, handle, from, to }；没有选区返回 null。 */
     function currentRichSelection() {
       if (typeof currentDraftRoot !== 'function' || typeof richChapterEditors === 'undefined') return null
-      const hit = currentDraftRoot()
+      let hit = currentDraftRoot()
+      const bodyMode = S.ui.mode === 'body'
+      // 全文视图：以实际聚焦的正文节为准（滚动懒挂载时可能与 active 节点不同）
+      if (bodyMode && typeof bodyActiveId === 'function') {
+        const activeId = bodyActiveId()
+        const bodyHit = activeId ? findChapter(S.data.outline || [], activeId) : null
+        if (bodyHit) hit = bodyHit
+      }
       const selected = hit ? hit.node : null
       if (!selected || !selected.id) return null
       let chapter = selected
       let entry = null
-      // 章节页选中上级节点时编辑区显示的是整棵子树：选区要落在当前聚焦的那个子节点编辑器上
-      if (selected.children && selected.children.length && typeof activeChapterSubtreeEntry === 'function') {
-        entry = activeChapterSubtreeEntry(selected)
+      if (bodyMode) {
+        entry = richChapterEditors.get(selected.id)
+        if (!entry && typeof activeRichBodyId !== 'undefined' && activeRichBodyId) entry = richChapterEditors.get(activeRichBodyId)
         if (entry && entry.chapter) chapter = entry.chapter
+        if (!entry || entry.mode !== 'body' || !entry.handle || !entry.handle.view) return null
+      } else {
+        // 章节页选中上级节点时编辑区显示的是整棵子树：选区要落在当前聚焦的那个子节点编辑器上
+        if (selected.children && selected.children.length && typeof activeChapterSubtreeEntry === 'function') {
+          entry = activeChapterSubtreeEntry(selected)
+          if (entry && entry.chapter) chapter = entry.chapter
+        }
+        if (!entry) entry = richChapterEditors.get(chapter.id)
+        if (!entry || entry.mode === 'body' || !entry.handle || !entry.handle.view) return null
       }
-      if (!entry) entry = richChapterEditors.get(chapter.id)
-      if (!entry || entry.mode === 'body' || !entry.handle || !entry.handle.view) return null
       const view = entry.handle.view
       let sel = null
       try { sel = view.state.selection } catch { sel = null }
@@ -237,13 +251,20 @@
     function buildRichSelBar(sel) {
       hideRichSelectionBar()
       const key = selKeyOf(sel)
-      const bar = h('div', { class: 'wd-selbar wd-rich-selbar', role: 'toolbar', 'aria-label': '选区操作：注释 / 引用 / 润色 / 修订', dataset: { sel: key } })
+      const bar = h('div', { class: 'wd-selbar wd-rich-selbar', role: 'toolbar', 'aria-label': '选区操作：注释 / 引用 / 润色 / AI 改写', dataset: { sel: key } })
       // 点浮条不丢正文选区
       bar.addEventListener('mousedown', e => { if (e.target && e.target.tagName !== 'INPUT') e.preventDefault() })
+      const snapshot = () => ({ chapterId: sel.chapterId, start: sel.start, end: sel.end, text: sel.text, draft: sel.draft })
       const runRevise = mode => {
-        const snapshot = { chapterId: sel.chapterId, start: sel.start, end: sel.end, text: sel.text, draft: sel.draft }
-        S.transient.sel = snapshot
-        const p = reviseSelection(mode, { sel: snapshot })
+        S.transient.sel = snapshot()
+        const p = reviseSelection(mode, { sel: snapshot() })
+        if (S.transient.preview && S.transient.preview.streaming) hideRichSelectionBar()
+        return p
+      }
+      const runPreset = preset => {
+        const selSnap = snapshot()
+        S.transient.sel = selSnap
+        const p = reviseSelection('revise', { sel: selSnap, preset })
         if (S.transient.preview && S.transient.preview.streaming) hideRichSelectionBar()
         return p
       }
@@ -255,7 +276,21 @@
         h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '为选中的文字插入或编辑文献引用', onClick: () => { try { openRichReferencePicker(bar, sel.handle, selNode) } catch (e) { toast('插入引用失败：' + (e && e.message ? e.message : '未知错误'), 'err') } } }, ic('book', 13), '引用'),
         h('span', { class: 'wd-selbar-sep', 'aria-hidden': 'true' }),
         h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: 'AI 润色选段：只改表达、不改原意（生成后先预览再应用）', onClick: () => runRevise('polish') }, ic('spark', 13), '润色'),
-        h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', title: 'AI 按要求修订选段：点击后就地输入修改要求（生成后先预览再应用）', onClick: () => { try { reviseSelection('revise', { sel: { chapterId: sel.chapterId, start: sel.start, end: sel.end, text: sel.text, draft: sel.draft } }) } catch (e) { toast('修订失败：' + (e && e.message ? e.message : '未知错误'), 'err') } } }, ic('spark', 13), '修订…'),
+        h('button', {
+          class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', title: 'AI 改写选段：更学术 / 压缩 / 扩写 / 加强论证 / 改善衔接 / 按要求修订（生成后先预览再应用）',
+          'aria-haspopup': 'menu', 'aria-label': 'AI 改写',
+          onClick: e => {
+            const menu = [
+              { label: '按要求修订…', hint: '输入具体要求，如 保留术语、语气更克制', onClick: () => { try { reviseSelection('revise', { sel: snapshot() }) } catch (err) { toast('修订失败：' + (err && err.message ? err.message : '未知错误'), 'err') } } },
+              { divider: true },
+            ]
+            for (const key of ['academic', 'concise', 'expand', 'argue', 'flow']) {
+              const item = AI_REVISE_PRESETS[key]
+              if (item) menu.push({ label: item.label, hint: '生成后先预览再应用', onClick: () => runPreset(key) })
+            }
+            openMenu(e.currentTarget, menu)
+          },
+        }, ic('spark', 13), 'AI 改写', ic('down', 11)),
       ])
       document.body.appendChild(bar)
       richSelBarEl = bar

@@ -1,5 +1,5 @@
 import { creatorNames, refYear } from './citations.js'
-import { flattenOutline, numberingOf, nodeTitle, scopeNodes, effectiveRequirement } from './outline.js'
+import { flattenOutline, numberingOf, nodeTitle, scopeNodes, effectiveRequirement, countWords } from './outline.js'
 
 const clip = (text, max) => {
   const s = String(text || '').trim()
@@ -166,10 +166,27 @@ export function buildChapterPrompt({ project, chapters, chapterId, notes, files,
     .filter(Boolean)
     .join('\n\n')
 
+  const availableRefs = refs.filter(r => r && r.status !== 'missing')
   return {
     system: isContinue ? CHAPTER_CONTINUE_SYSTEM : CHAPTER_SYSTEM,
     prompt,
-    stats: { notesTotal: linkedNotes.length, notesSent, notesTitledOnly: titleOnlyNotes.length, filesTotal: linkedFiles.length, filesSent, scopeNodes: scope.length, inheritedRequirement: !!eff.inheritedFrom },
+    stats: {
+      notesTotal: linkedNotes.length,
+      notesSent,
+      notesTitledOnly: titleOnlyNotes.length,
+      filesTotal: linkedFiles.length,
+      filesSent,
+      filesOther: otherFiles.length,
+      filesSkipped: Math.max(0, linkedFiles.length - filesSent - otherFiles.length),
+      scopeNodes: scope.length,
+      inheritedRequirement: !!eff.inheritedFrom,
+      planIncluded: !!planInfo,
+      requirementIncluded: !!eff.requirement,
+      prevTailIncluded: !!prevTail,
+      refsTotal: availableRefs.length,
+      targetWords: Number(chapter.targetWords) || 0,
+      draftChars: countWords(chapter.draft),
+    },
   }
 }
 
@@ -191,6 +208,100 @@ export function buildRevisePrompt({ chapterTitle, selection, instruction, contex
     .filter(Boolean)
     .join('\n\n')
   return { system: REVISE_SYSTEM, prompt }
+}
+
+/* ── 本节 AI 检查（只读审稿，不写回） ── */
+
+export const AUDIT_CATEGORY_LABELS = {
+  evidence: '论证与证据',
+  structure: '结构衔接',
+  language: '语言表达',
+  citation: '引用',
+  length: '篇幅',
+}
+
+const AUDIT_SYSTEM = `你是一位严谨的中文学术写作审稿人。请检查给出的章节草稿，找出最值得作者处理的问题；只提出有把握的问题，不要为了凑数而挑刺。
+必须遵守以下规范：
+1. 只输出 JSON，不要解释、不要代码块标记。格式：{"issues":[{"category":"evidence|structure|language|citation|length","quote":"…","problem":"…","suggestion":"…"}]}
+2. category 只能取：evidence（论证与证据）、structure（结构衔接）、language（语言表达）、citation（引用）、length（篇幅）。
+3. quote 必须是「待检查草稿」中逐字存在的连续原文（一句或一小段，不超过 80 个汉字），不要改写、不要省略、不要加省略号；无法逐字引用时不要输出该条。
+4. problem 说明问题是什么（不超过 80 个汉字）；suggestion 给出具体可操作的修改方向（不超过 100 个汉字），不要替作者编造事实、文献或数据。
+5. 最多 8 条，按严重程度从高到低排列；只检查草稿正文本身，不要检查挂接的笔记。`
+
+/**
+ * 本节 AI 检查的提示词：输入 = 当前章节正文 + 规划 / 写作要求 / 目标字数 + 挂接笔记摘录（仅作对照）。
+ * 只读：结果由 parseAuditSuggestion 校验 quote 必须逐字出现在正文里，再交给客户端展示。
+ */
+export function buildAuditPrompt({ project, chapter, requirement, targetWords, draft, notes }) {
+  const text = String(draft || '').trim()
+  const clipped = text.length > 24000 ? clip(text, 24000) : text
+  const planInfo = planningOf(chapter)
+  const noteLines = (notes || []).slice(0, 8).map(n => `- ${n.title || '未命名笔记'}：${clip(oneLine(n.content), 160)}`).join('\n')
+  const prompt = [
+    `【项目名称】${project?.name || ''}`,
+    `【当前章节】${(chapter && chapter.title) || '未命名章节'}\n目标字数：${Number(targetWords || (chapter && chapter.targetWords)) || 0} 字；当前正文：${countWords(text)} 字`,
+    planInfo ? `【本节规划】（只作对照）${clip(oneLine(planInfo.text), 600)}` : '【本节规划】（未填写）',
+    requirement ? `【写作要求】（只作对照）${clip(String(requirement).replace(/\s+/g, ' ').trim(), 300)}` : '【写作要求】（未填写）',
+    noteLines ? `【本节挂接笔记摘录】（仅作对照，不是检查对象；不要要求作者引用未出现的文献）\n${noteLines}` : '',
+    `【待检查草稿】\n${clipped}`,
+    '【输出】只输出 JSON，对草稿中确有问题的地方逐条列出；没有问题则输出 {"issues":[]}。',
+  ].filter(Boolean).join('\n\n')
+  return { system: AUDIT_SYSTEM, prompt }
+}
+
+const AUDIT_CATEGORY_ALIASES = {
+  evidence: 'evidence', argument: 'evidence', '论证': 'evidence', '论证与证据': 'evidence', logic: 'evidence',
+  structure: 'structure', organization: 'structure', coherence: 'structure', '结构': 'structure', '结构衔接': 'structure',
+  language: 'language', style: 'language', expression: 'language', '语言': 'language', '语言表达': 'language',
+  citation: 'citation', citations: 'citation', reference: 'citation', '引用': 'citation',
+  length: 'length', wordcount: 'length', '篇幅': 'length',
+}
+
+/**
+ * 解析 AI 审稿结果：返回 [{ category, categoryLabel, quote, start, end, problem, suggestion }]。
+ * 关键校验：quote 必须能在当前草稿里逐字找到（找不到的条目直接丢弃），位置由服务端计算，不信任模型给的位置。
+ */
+export function parseAuditSuggestion(text, draft) {
+  const src = String(draft || '')
+  let raw = String(text || '').trim()
+  raw = raw.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim()
+  const start = raw.indexOf('{')
+  const end = raw.lastIndexOf('}')
+  if (start < 0 || end <= start) throw new Error('模型返回的不是有效的 JSON 检查结果')
+  let json
+  try { json = JSON.parse(raw.slice(start, end + 1)) } catch { throw new Error('模型返回的检查结果不是有效的 JSON') }
+  const arr = Array.isArray(json.issues) ? json.issues : Array.isArray(json.items) ? json.items : null
+  if (!arr) throw new Error('模型返回的检查结果缺少 issues 列表')
+  const out = []
+  const seen = new Set()
+  for (const item of arr) {
+    if (!item || typeof item !== 'object') continue
+    const catRaw = String(item.category || item.type || '').trim().toLowerCase()
+    const category = AUDIT_CATEGORY_ALIASES[catRaw] || AUDIT_CATEGORY_ALIASES[String(item.category || '').trim()]
+    if (!category) continue
+    let quote = String(item.quote || item.excerpt || item.text || '').trim()
+    quote = quote.replace(/^[\s"'“”‘’「」]+|[\s"'“”‘’「」]+$/g, '').slice(0, 120).trim()
+    if (!quote) continue
+    const idx = src.indexOf(quote)
+    if (idx < 0) continue
+    const problem = String(item.problem || item.issue || '').replace(/\s+/g, ' ').trim().slice(0, 200)
+    const suggestion = String(item.suggestion || item.fix || '').replace(/\s+/g, ' ').trim().slice(0, 220)
+    if (!problem && !suggestion) continue
+    const key = `${category}|${idx}|${quote}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push({
+      category,
+      categoryLabel: AUDIT_CATEGORY_LABELS[category],
+      quote,
+      start: idx,
+      end: idx + quote.length,
+      problem,
+      suggestion,
+    })
+    if (out.length >= 8) break
+  }
+  return out
 }
 
 const RANK_SYSTEM = `你是学术写作的资料整理助手。你会拿到一个章节（标题、写作要求、计划条目）、项目大纲和挂在这一章材料里的若干条笔记。请判断每条笔记对「写这一章」的相关程度，从最相关到最不相关排序，并为每条给一句简短理由。

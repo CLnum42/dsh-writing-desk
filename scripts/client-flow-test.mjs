@@ -306,9 +306,33 @@ function makeFetch() {
     if (method === 'POST' && p === '/projects/p1/versions') {
       server.versionCalls = server.versionCalls || []
       server.versionCalls.push(JSON.parse(JSON.stringify(body || {})))
-      const out = { version: { id: 'v_new', label: (body && body.label) || '未命名提交', reason: (body && body.reason) || 'manual', createdAt: '2026-12-20T15:00:00.000Z', chapterCount: 2, wordCount: 6 }, versions: [{ id: 'v_new', label: (body && body.label) || '未命名提交', reason: (body && body.reason) || 'manual', createdAt: '2026-12-20T15:00:00.000Z' }] }
-      if (body && body.reason === 'commit') out.git = server.versionGit || { ok: true, committed: true, pushed: true, commit: 'abc1234' }
+      const reason = (body && body.reason) || 'manual'
+      const id = reason === 'commit' ? 'v_new' : 'v_ai_' + server.versionCalls.length
+      if (reason !== 'commit') {
+        server.snapshots = server.snapshots || {}
+        server.snapshots[id] = JSON.parse(JSON.stringify(server.outline || []))
+      }
+      const out = { version: { id, label: (body && body.label) || '未命名提交', reason, createdAt: '2026-12-20T15:00:00.000Z', chapterCount: 2, wordCount: 6 }, versions: [{ id, label: (body && body.label) || '未命名提交', reason, createdAt: '2026-12-20T15:00:00.000Z' }] }
+      if (reason === 'commit') out.git = server.versionGit || { ok: true, committed: true, pushed: true, commit: 'abc1234' }
       return json(out)
+    }
+    if (method === 'POST' && /^\/projects\/p1\/versions\/[\w-]+\/restore$/.test(p)) {
+      const vid = p.split('/')[4]
+      const restored = (server.snapshots && server.snapshots[vid]) || server.outline || []
+      server.outline = JSON.parse(JSON.stringify(restored))
+      return json({ chapters: JSON.parse(JSON.stringify(restored)), revision: ++revision, versions: [{ id: 'v_restore', label: '恢复快照', reason: 'restore', createdAt: '2026-12-20T15:01:00.000Z' }] })
+    }
+    const auditHit = p.match(/^\/projects\/p1\/chapters\/([\w-]+)\/audit$/)
+    if (method === 'POST' && auditHit) {
+      const cid = auditHit[1]
+      server.auditCalls = server.auditCalls || []
+      server.auditCalls.push({ chapterId: cid, body: JSON.parse(JSON.stringify(body || {})) })
+      return json({
+        chapterId: cid, chapterTitle: '第二章', wordCount: 9, targetWords: 0,
+        issues: [{ category: 'evidence', categoryLabel: '论证与证据', quote: '需要证据。', start: 6, end: 11, problem: '论断缺少材料支撑', suggestion: '补充来自本节笔记或文献的依据' }],
+        checkedAt: '2026-12-20T15:00:00.000Z', model: (body && body.model) || 'mock-fast',
+        context: { draftChars: 11, notesCount: 0, promptChars: 100 },
+      })
     }
     if (method === 'POST' && p === '/projects/p1/export') {
       return json({ filename: '预览.md', markdown: '# 导出回导测试\n\n## 第一章\n\n<!-- wd-chapter:c1 -->\n\n正文', warnings: [], referenceCount: 3, chapterCount: 2, wordCount: 123, exportId: 'exp_preview', exportedAt: '2026-12-20T09:00:00.000Z' })
@@ -532,6 +556,8 @@ const factorySrc = `
     openNoteHistoryModal, openChapterHistoryModal, refreshBackupHealth,
     openSettingsPanel, showSettingsPanel, gitSyncMessage, openCommitDialog,
     openExportModal, openImportPreview, analyzeImportFile,
+    applyPreview, runSectionAudit, diffDisplayTokens, citationDeltaStats, previewSelectionStale,
+    previewContextInfo, aiChapterContextInfo, previewCountLabel, citationKeyCounts, closeMenus, buildRichSelBar,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -653,6 +679,176 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('AI 预览：按替换后的整章正文顺序计算编号（ITEM1 变成 [2]）', numbered === '[2]', numbered)
   S.data.refs = oldRefs
   S.data.project.citationStyle = oldStyle
+}
+
+/* ── 2a2) P0 AI 辅助：预览协议升级 / 浮层重排 / 本节检查 / 统一快照与撤销 ── */
+{
+  const oldModel = S.ui.model
+  const oldModels = S.data.models
+  const oldRefs = S.data.refs
+  const c2node = S.data.outline[1]
+  const oldDraft2 = c2node.draft
+  S.ui.model = { provider: 'mock', model: 'mock-fast' }
+  S.data.models = [{ provider: 'mock', model: 'mock-fast', name: 'Mock Fast' }]
+  S.data.refs = [{ key: 'ITEM1', title: '访谈闵福德' }, { key: 'ITEM2', title: '另一本文献' }]
+  const btnByText = (root, txt) => root.querySelectorAll('button').find(b => textOf(b).includes(txt))
+
+  const diffOps = client.diffDisplayTokens('学术表达要准确。', '学术表达要很准确。')
+  check('P0 词句差异：新增字标为 add，未变化部分保持 same', diffOps.some(o => o.t === 'add' && o.s.includes('很')) && !diffOps.some(o => o.t === 'del'), diffOps)
+
+  const cdelta = client.citationDeltaStats('依据[[cite:ITEM1]]。', '依据[[cite:ITEM2]]。', 'c2')
+  check('P0 引用增删：丢失 ITEM1、新增 ITEM2（ITEM2 在文献池内，不算未知引用）',
+    cdelta.kept === 0 && cdelta.lost.includes('ITEM1') && cdelta.added.includes('ITEM2') && cdelta.unknown.length === 0, cdelta)
+  const cdelta2 = client.citationDeltaStats('依据[[cite:ITEM1]]。', '依据[[cite:NOPE]]。', 'c2')
+  check('P0 引用增删：输出中不可用的引用键标为 unknown', cdelta2.unknown.includes('NOPE'), cdelta2)
+
+  const ctxInfo = client.aiChapterContextInfo('c1')
+  check('P0 浮层本次参考：统计本节及下级挂接笔记与可用文献', !!ctxInfo && ctxInfo.notesTotal === 1 && ctxInfo.refsTotal === 2, ctxInfo)
+
+  // 章节页打开 AI 浮层：已有正文时主按钮是「从文末续写」，另有「重写本章」「检查本节」与本次参考；浮层内不再放模型下拉
+  S.ui.mode = 'write'
+  S.ui.selectedChapterId = 'c2'
+  S.transient.preview = null
+  client.render()
+  await sleep(5)
+  const trigger = host.querySelector('.wd-ai-trigger')
+  fire(trigger, 'click', { target: trigger, currentTarget: trigger })
+  await sleep(5)
+  let pop = doc.body.querySelector('.wd-aipop')
+  check('P0 AI 浮层：已有正文时给出「从文末续写 / 重写本章 / 检查本节」',
+    !!pop && !!btnByText(pop, '从文末续写') && !!btnByText(pop, '重写本章') && !!btnByText(pop, '检查本节')
+      && btnByText(pop, '从文末续写').classList.contains('wd-btn-primary'), pop && textOf(pop))
+  check('P0 AI 浮层：去掉重复模型下拉，显示当前模型与本次参考', !!pop && !pop.querySelector('.wd-model-select') && textOf(pop).includes('模型：Mock Fast') && !!pop.querySelector('.wd-aipop-context'), pop && textOf(pop))
+  const ins2 = pop.querySelector('.wd-ai-instruction')
+  ins2.value = '术语统一'
+  fire(ins2, 'input', { target: ins2 })
+  check('P0 补充要求按章节记忆', S.transient.aiInstructionChapterId === 'c2' && S.transient.aiInstruction === '术语统一', [S.transient.aiInstructionChapterId, S.transient.aiInstruction])
+  fire(trigger, 'click', { target: trigger, currentTarget: trigger })
+  await sleep(5)
+
+  // 切到另一章：补充要求不串章；空章主按钮为生成初稿、续写禁用
+  S.ui.selectedChapterId = 'c3'
+  client.render()
+  await sleep(5)
+  const trigger3 = host.querySelector('.wd-ai-trigger')
+  fire(trigger3, 'click', { target: trigger3, currentTarget: trigger3 })
+  await sleep(5)
+  pop = doc.body.querySelector('.wd-aipop')
+  check('P0 切章后不带上上一章的补充要求', !!pop && pop.querySelector('.wd-ai-instruction').value === '', pop && pop.querySelector('.wd-ai-instruction').value)
+  fire(trigger3, 'click', { target: trigger3, currentTarget: trigger3 })
+  await sleep(5)
+  S.ui.selectedChapterId = 'c1'
+  client.render()
+  await sleep(5)
+  const trigger1 = host.querySelector('.wd-ai-trigger')
+  fire(trigger1, 'click', { target: trigger1, currentTarget: trigger1 })
+  await sleep(5)
+  pop = doc.body.querySelector('.wd-aipop')
+  check('P0 空章 AI 浮层：主按钮为「生成初稿」，续写禁用',
+    !!pop && !!btnByText(pop, '生成初稿') && btnByText(pop, '生成初稿').classList.contains('wd-btn-primary')
+      && !!btnByText(pop, '续写') && btnByText(pop, '续写').disabled === true, pop && textOf(pop))
+  fire(trigger1, 'click', { target: trigger1, currentTarget: trigger1 })
+  await sleep(5)
+
+  // 选区浮条：保留润色，新增「AI 改写」预设菜单（更学术 / 压缩 / 扩写 / 加强论证 / 改善衔接 / 按要求修订）
+  client.buildRichSelBar({ chapterId: 'c2', start: 0, end: 5, text: '已经写了', draft: oldDraft2, handle: {}, rect: { top: 100, bottom: 120, left: 20, right: 100 } })
+  await sleep(5)
+  const sbar = doc.body.querySelector('.wd-rich-selbar')
+  const rewriteBtn = sbar ? btnByText(sbar, 'AI 改写') : null
+  check('P0 选区浮条：保留润色并增加「AI 改写」菜单按钮', !!sbar && !!btnByText(sbar, '润色') && !!rewriteBtn, sbar && textOf(sbar))
+  if (rewriteBtn) { fire(rewriteBtn, 'click', { target: rewriteBtn, currentTarget: rewriteBtn }); await sleep(5) }
+  const rewriteMenu = doc.body.querySelector('.wd-menu')
+  check('P0 选区 AI 改写菜单：含按要求修订与五个学术改写预设',
+    !!rewriteMenu && ['按要求修订', '更学术', '压缩', '扩写', '加强论证', '改善衔接'].every(t => textOf(rewriteMenu).includes(t)), rewriteMenu && textOf(rewriteMenu))
+  client.closeMenus()
+  client.closeSelToolbar()
+  await sleep(5)
+
+  // 修订预览：词句差异、模型名、上下文清单、引用增删
+  S.ui.selectedChapterId = 'c2'
+  S.transient.preview = {
+    kind: 'revise', mode: 'revise', chapterId: 'c2', chapterTitle: '第二章', streaming: false, error: null,
+    text: '已经写好的一段。[[cite:ITEM1]]', selection: oldDraft2, start: 0, end: oldDraft2.length, draftAtRequest: oldDraft2,
+    instruction: '更符合学术书面语', preset: 'academic', presetLabel: '更学术', prev: null, showPrev: false, final: null,
+    context: { kind: 'revise', selectionChars: oldDraft2.length, contextBeforeChars: 0, contextAfterChars: 0 }, modelLabel: 'Mock Fast', diffView: 'inline',
+  }
+  S.transient.previewMin = false
+  client.render()
+  await sleep(5)
+  let sheet = host.querySelector('.wd-preview-sheet')
+  check('P0 预览：显示模型名、词句差异与引用增删提示',
+    !!sheet && textOf(sheet).includes('Mock Fast') && !!sheet.querySelector('.wd-diff-del') && !!sheet.querySelector('.wd-diff-add')
+      && textOf(sheet.querySelector('.wd-preview-cites')).includes('新增 1 处'), sheet && textOf(sheet))
+  check('P0 预览：可展开「本次参考」上下文清单', !!sheet && !!sheet.querySelector('.wd-preview-context') && textOf(sheet.querySelector('.wd-preview-context')).includes('选段'), sheet && textOf(sheet))
+  const countTxt = textOf(host.querySelector('.wd-preview-head'))
+  check('P0 预览：字数标签显示 原→新（增减）', /→/.test(countTxt) && countTxt.includes('字'), countTxt)
+
+  // 陈旧选段：提前提示，主按钮退为「插入到光标」，菜单不再提供替换
+  S.transient.preview.selection = '正文里不存在的旧句子'
+  S.transient.preview.draftAtRequest = '另一份旧草稿'
+  check('P0 陈旧选段判定', client.previewSelectionStale(S.transient.preview) === true)
+  client.render()
+  await sleep(5)
+  sheet = host.querySelector('.wd-preview-sheet')
+  check('P0 预览：选段失效时显示警告，主按钮退为「插入到光标」',
+    !!sheet && !!sheet.querySelector('.wd-preview-stale') && !!btnByText(sheet, '插入到光标') && !btnByText(sheet, '替换选段'), sheet && textOf(sheet))
+  const moreBtn = btnByText(sheet, '其他应用方式')
+  fire(moreBtn, 'click', { target: moreBtn, currentTarget: moreBtn })
+  await sleep(5)
+  const moreMenu = doc.body.querySelector('.wd-menu')
+  check('P0 陈旧选段：其他应用方式菜单不再提供「替换选段」', !!moreMenu && !textOf(moreMenu).includes('替换选段') && textOf(moreMenu).includes('另存为新章节'), moreMenu && textOf(moreMenu))
+  client.closeMenus()
+  S.transient.preview = null
+  client.render()
+  await sleep(5)
+
+  // 所有应用方式统一快照 + toast 撤销（这里测 append；原有 replace 快照仍保留）
+  const vBefore = (server.versionCalls || []).length
+  S.transient.preview = {
+    kind: 'generate', mode: 'draft', chapterId: 'c2', chapterTitle: '第二章', text: 'AI 追加内容。', streaming: false, error: null,
+    issues: [], wordCount: 5, instruction: '', prev: null, showPrev: false, final: null, context: null, modelLabel: 'Mock Fast', diffView: 'split',
+  }
+  S.transient.previewMin = false
+  await client.applyPreview('append')
+  await sleep(30)
+  const vcalls = (server.versionCalls || []).slice(vBefore)
+  check('P0 应用：追加前也创建 before-generate 快照', vcalls.some(c => c.reason === 'before-generate'), vcalls)
+  check('P0 应用：追加写入草稿', String(c2node.draft).includes('AI 追加内容。'), c2node.draft)
+  const undoBtn = [...doc.body.querySelectorAll('.wd-toast')].reverse().map(t => t.querySelector('.wd-toast-btn')).find(b => b && textOf(b) === '撤销')
+  check('P0 应用：toast 提供「撤销」按钮', !!undoBtn)
+  if (undoBtn) { fire(undoBtn, 'click', { target: undoBtn, currentTarget: undoBtn }); await sleep(50) }
+  check('P0 撤销：恢复到应用前快照，追加内容被移除', String(S.data.outline[1].draft || '') === oldDraft2 && !String(S.data.outline[1].draft || '').includes('AI 追加内容。'), S.data.outline[1].draft)
+
+  // 本节 AI 检查：只读弹窗、问题列表、不改正文、不建版本
+  S.ui.selectedChapterId = 'c2'
+  S.data.outline[1].draft = '已经写了一段。需要证据。'
+  client.render()
+  await sleep(5)
+  const vBeforeAudit = (server.versionCalls || []).length
+  const putsBeforeAudit = calls.filter(c => c.method === 'PUT').length
+  client.runSectionAudit('c2')
+  await sleep(60)
+  const overlay = doc.body.querySelector('.wd-overlay')
+  check('P0 本节检查：打开只读弹窗并显示问题、定位与生成修改建议',
+    !!overlay && !!overlay.querySelector('.wd-audit-item') && textOf(overlay).includes('论断缺少材料支撑')
+      && !!btnByText(overlay, '定位') && !!btnByText(overlay, '生成修改建议') && textOf(overlay).includes('Mock Fast'), overlay && textOf(overlay))
+  check('P0 本节检查：请求 /chapters/c2/audit 且只读（不改正文、不建版本）',
+    (server.auditCalls || []).length === 1 && server.auditCalls[0].chapterId === 'c2'
+      && calls.filter(c => c.method === 'PUT').length === putsBeforeAudit && (server.versionCalls || []).length === vBeforeAudit,
+    { auditCalls: server.auditCalls, puts: calls.filter(c => c.method === 'PUT').length - putsBeforeAudit, versions: (server.versionCalls || []).length - vBeforeAudit })
+  client.closeModal()
+  await sleep(5)
+
+  // 恢复测试数据
+  S.data.outline[1].draft = oldDraft2
+  S.transient.preview = null
+  S.transient.sel = null
+  S.transient.aiAudit = null
+  S.ui.model = oldModel
+  S.data.models = oldModels
+  S.data.refs = oldRefs
+  client.render()
+  await sleep(5)
 }
 
 /* ── 2b) 提交去重：与最新提交一致时按钮禁用；改一点即恢复可用 ── */

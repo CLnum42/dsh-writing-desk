@@ -90,6 +90,8 @@
         picker: null,             // 输入 [[ 时的引用选择器状态
         notePicker: null,         // 「挑选笔记」面板（Zotero 批注 / 文件段落）：{ source, scope, fileId, files, candidates, items, sel, colors, type, q, hideImported, focusKey, loading, error }
         aiInstruction: '',        // 生成 / 续写 / 修订共用的内联指令
+        aiInstructionChapterId: '', // aiInstruction 所属章节 id（切换章节不串用上一章的要求）
+        aiAudit: null,            // 本节 AI 检查状态：{ chapterId, loading, error, result }（只读）
         noteSel: new Set(),       // 素材页·笔记：多选
         noteSelectMode: false,    // 素材页·笔记：选择模式（顶栏「选择」开启，行前才显示复选框）
         fileSel: new Set(),       // 素材页·资料文件：多选

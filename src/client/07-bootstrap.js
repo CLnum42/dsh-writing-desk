@@ -167,6 +167,8 @@
         S.transient.picker = null
         S.transient.notePicker = null
         S.transient.aiInstruction = ''
+        S.transient.aiInstructionChapterId = ''
+        S.transient.aiAudit = null
         S.ui.noteFilter = ''
         if (typeof resetNoteSearch === 'function') resetNoteSearch()
         S.ui.fileFilter = ''

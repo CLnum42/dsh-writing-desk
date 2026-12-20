@@ -1,9 +1,9 @@
-import { normalizeOutline, mergeOutlinePayload, normalizeComments, findChapter, countWords, totalWords, totalTarget, parseMarkdownHeadings, draftFingerprint, commentFingerprint, scopeFileIds, scopeNoteIds } from '../outline.js'
+import { normalizeOutline, mergeOutlinePayload, normalizeComments, findChapter, countWords, totalWords, totalTarget, parseMarkdownHeadings, draftFingerprint, commentFingerprint, scopeFileIds, scopeNoteIds, effectiveRequirement } from '../outline.js'
 import { HttpError } from '../http.js'
 import { openSse } from '../sse.js'
 import { str } from '../util.js'
 import { streamText } from '../llm.js'
-import { buildChapterPrompt, buildRevisePrompt, buildInsightPrompt, parseInsightSuggestion } from '../prompts.js'
+import { buildChapterPrompt, buildRevisePrompt, buildAuditPrompt, parseAuditSuggestion, buildInsightPrompt, parseInsightSuggestion } from '../prompts.js'
 import { collectIssues } from '../citations.js'
 import { normalizeRichDoc, richDocToMarkdown, richDocFingerprint, markdownToRichDoc } from '../shared/rich-text.js'
 
@@ -230,6 +230,48 @@ export function createOutlineHandlers(shared) {
       }
     },
 
+    /* ── AI 检查（本节审稿，只读；不写回任何数据） ── */
+    async chapterAudit(id, cid, body) {
+      const project = mustProject(id)
+      const chapters = store.getOutline(id)
+      const found = findChapter(chapters, cid)
+      if (!found) throw new HttpError(404, '章节不存在')
+      const draft = String(found.node.draft || '')
+      if (!draft.trim()) throw new HttpError(400, '这一节还没有正文可以检查')
+      const eff = effectiveRequirement(chapters, cid)
+      const byId = new Map(store.getNotes(id).map(n => [n.id, n]))
+      const scopedNotes = scopeNoteIds(chapters, cid, 'down').map(nid => byId.get(nid)).filter(Boolean)
+      const built = buildAuditPrompt({
+        project,
+        chapter: found.node,
+        requirement: eff.requirement || '',
+        targetWords: found.node.targetWords || 0,
+        draft,
+        notes: scopedNotes,
+      })
+      const text = await streamText(ctx, {
+        provider: body && body.provider,
+        model: body && body.model,
+        system: built.system,
+        prompt: built.prompt,
+      })
+      const issues = parseAuditSuggestion(text, draft)
+      return {
+        chapterId: cid,
+        chapterTitle: found.node.title || '',
+        issues,
+        wordCount: countWords(draft),
+        targetWords: Number(found.node.targetWords) || 0,
+        checkedAt: new Date().toISOString(),
+        model: String((body && body.model) || ''),
+        context: {
+          draftChars: draft.length,
+          notesCount: scopedNotes.length,
+          promptChars: built.prompt.length,
+        },
+      }
+    },
+
     /* ── AI generation (SSE) ── */
     async generateChapter(req, res, id, cid, body) {
       const project = mustProject(id)
@@ -251,7 +293,7 @@ export function createOutlineHandlers(shared) {
         allowedRefs = refs.filter(r => set.has(r.key))
       }
       const mode = body.mode === 'continue' ? 'continue' : 'draft'
-      const { system, prompt, stats } = buildChapterPrompt({
+      const built = buildChapterPrompt({
         project,
         chapters,
         chapterId: cid,
@@ -261,6 +303,11 @@ export function createOutlineHandlers(shared) {
         instruction: str(body.instruction),
         mode,
       })
+      const stats = {
+        ...built.stats,
+        refsRestricted: assigned.length > 0,
+        refsPoolTotal: refs.filter(r => r && r.status !== 'missing').length,
+      }
 
       const sse = openSse(req, res)
       sse.send({ type: 'start', chapterId: cid, model: body.model || '', mode, scope: stats || null })
@@ -268,8 +315,8 @@ export function createOutlineHandlers(shared) {
         const text = await streamText(ctx, {
           provider: body.provider,
           model: body.model,
-          system,
-          prompt,
+          system: built.system,
+          prompt: built.prompt,
           signal: sse.signal,
           onDelta: delta => sse.send({ type: 'delta', text: delta }),
         })

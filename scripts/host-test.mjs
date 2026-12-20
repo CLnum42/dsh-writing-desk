@@ -48,6 +48,17 @@ const fakeCtx = {
       const userText = options && Array.isArray(options.messages) && options.messages[0] && Array.isArray(options.messages[0].content)
         ? String(options.messages[0].content[0].text || '') : ''
       lastLlmPrompt = userText
+      // P0 本节 AI 检查：回一条能定位的问题 + 一条正文中不存在的 quote + 一条未知 category，验证服务端校验
+      if (userText.includes('【待检查草稿】')) {
+        const text = JSON.stringify({ issues: [
+          { category: 'evidence', quote: '这是需要检查的句子。', problem: '论断缺少材料支撑', suggestion: '补充来自本节笔记或文献的依据' },
+          { category: 'language', quote: '模型编造的不存在于草稿的句子', problem: '不应出现', suggestion: '不应出现' },
+          { category: 'bogus', quote: '这是需要检查的句子。', problem: '未知类别', suggestion: '应被丢弃' },
+        ] })
+        for (const ch of text.match(/[\s\S]{1,16}/g) || []) { await new Promise(r => setTimeout(r, 1)); yield { type: 'text-delta', text: ch } }
+        yield { type: 'finish', finish: { reason: { kind: 'stop' } } }
+        return
+      }
       // P3 核心观点：固定回 3 条（第 2 条带一个越界编号，第 3 条不挂笔记），用来验证服务端清洗
       if (userText.includes('【待聚类笔记】')) {
         const m = userText.match(/【待聚类笔记】（共 (\d+) 条）/)
@@ -130,6 +141,19 @@ const doneEvt = JSON.parse(doneLine.slice(6))
 console.log('sse done words', doneEvt.wordCount, 'issues', JSON.stringify(doneEvt.issues))
 const rev = await J('POST', `/projects/${pid}/revise`, { provider: 'mock', model: 'mock-fast', selection: '这是模拟', instruction: '润色', chapterTitle: '引言' })
 console.log('revise text len', rev.text.length)
+// —— P0 本节 AI 检查（只读）：quote 必须逐字出现在草稿里，未知类别与定位失败的条目被丢弃 ——
+await J('PUT', `/projects/${pid}/chapters/${cid}/draft`, { draft: '这是需要检查的句子。\n\n第二句补充说明。' })
+const auditRes = await J('POST', `/projects/${pid}/chapters/${cid}/audit`, { provider: 'mock', model: 'mock-fast' })
+if (auditRes.chapterId !== cid || auditRes.issues.length !== 1) throw new Error('audit 应只保留逐字可定位的有效条目：' + JSON.stringify(auditRes))
+const aIssue = auditRes.issues[0]
+if (aIssue.category !== 'evidence' || aIssue.categoryLabel !== '论证与证据' || aIssue.quote !== '这是需要检查的句子。' || aIssue.start !== 0 || aIssue.end !== aIssue.quote.length || !aIssue.problem.includes('材料')) throw new Error('audit issue 字段不符：' + JSON.stringify(aIssue))
+if (auditRes.wordCount <= 0 || auditRes.context.notesCount !== 0 || auditRes.model !== 'mock-fast') throw new Error('audit 元信息不符：' + JSON.stringify(auditRes))
+const auditAgain = await J('GET', `/projects/${pid}/outline`)
+if (auditAgain.chapters[0].draft !== '这是需要检查的句子。\n\n第二句补充说明。') throw new Error('audit 必须只读，不应改动草稿')
+const auditEmpty = await fetch(`${base}/projects/${pid}/chapters/${o.chapters[1].id}/audit`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'mock', model: 'mock-fast' }) })
+if (auditEmpty.status !== 400) throw new Error('空章节 audit 应返回 400，实际 ' + auditEmpty.status)
+const auditMissing = await fetch(`${base}/projects/${pid}/chapters/c_missing/audit`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'mock', model: 'mock-fast' }) })
+if (auditMissing.status !== 404) throw new Error('不存在章节 audit 应返回 404，实际 ' + auditMissing.status)
 // —— 第 2 期后端：done 保留、笔记摘要/单条、续写、修订 SSE ——
 const donePut = await J('PUT', `/projects/${pid}/outline`, { chapters: [{ ...o.chapters[0], done: true }, o.chapters[1]] })
 if (donePut.chapters[0].done !== true) throw new Error('done flag should survive PUT /outline')
@@ -1978,6 +2002,7 @@ console.log('zotero import unit ok')
   const builtCh = buildChapterPrompt({ project: { name: '测试' }, chapters, chapterId: 'ch1', notes, files: [], allowedRefs: [], instruction: '', mode: 'draft' })
   if (!builtCh.prompt.includes('【笔记：章级笔记') || !builtCh.prompt.includes('【笔记：节级笔记') || !builtCh.prompt.includes('【笔记：小节笔记')) throw new Error('章级生成应吃到小节里挂的笔记：' + builtCh.prompt.slice(0, 600))
   if (builtCh.stats.notesTotal !== 3 || builtCh.stats.notesSent !== 3 || builtCh.stats.scopeNodes !== 3) throw new Error('提示词范围统计不符：' + JSON.stringify(builtCh.stats))
+  if (!builtCh.stats.requirementIncluded || builtCh.stats.inheritedRequirement || builtCh.stats.planIncluded || builtCh.stats.prevTailIncluded || builtCh.stats.refsTotal !== 0 || builtCh.stats.targetWords !== 0) throw new Error('上下文清单统计不符：' + JSON.stringify(builtCh.stats))
   const builtSec = buildChapterPrompt({ project: { name: '测试' }, chapters, chapterId: 'ch1a', notes, files: [], allowedRefs: [], instruction: '', mode: 'draft' })
   if (builtSec.prompt.includes('【笔记：章级笔记')) throw new Error('节级生成不应吃到上级章的笔记（那是继承，只在界面上可见）')
   if (!builtSec.prompt.includes('写作要求（继承自「第一章」，本节可覆盖）：交代背景')) throw new Error('节级提示词应继承上级写作要求：' + builtSec.prompt.slice(0, 400))
@@ -1991,6 +2016,7 @@ console.log('zotero import unit ok')
   chapters[0].children[0].gist = '旧节主旨'
   const planCh = buildChapterPrompt({ project: { name: '测试' }, chapters, chapterId: 'ch1', notes, files: [], allowedRefs: [], instruction: '', mode: 'draft' })
   if (!planCh.prompt.includes('本节规划（作者写作思路') || !planCh.prompt.includes('本章规划：先交代背景') || planCh.prompt.includes('旧章主旨')) throw new Error('章节提示词应优先读 plan 而非 gist：' + planCh.prompt.slice(0, 500))
+  if (!planCh.stats.planIncluded || !planCh.stats.requirementIncluded) throw new Error('规划 / 要求是否带入的上下文统计不符：' + JSON.stringify(planCh.stats))
   if (!planCh.prompt.includes('｜规划：本章规划：先交代背景')) throw new Error('全书大纲行应带规划摘要：' + planCh.prompt.slice(0, 500))
   const planSec = buildChapterPrompt({ project: { name: '测试' }, chapters, chapterId: 'ch1a', notes, files: [], allowedRefs: [], instruction: '', mode: 'draft' })
   if (!planSec.prompt.includes('本节主旨（旧版设定）') || !planSec.prompt.includes('旧节主旨')) throw new Error('plan 为空时应回退旧主旨：' + planSec.prompt.slice(0, 500))

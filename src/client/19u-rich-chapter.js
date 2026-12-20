@@ -463,16 +463,16 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
       },
       onSelectionChange() {
         paintRef.paint()
-        // 章节正文里选中文字 → 选区浮条（注释 / 引用 / 润色 / 修订）；全文视图不弹章节级浮条
-        if (!isBody && typeof syncRichSelectionBar === 'function') { try { syncRichSelectionBar() } catch { /* ignore */ } }
+        // 章节正文与全文视图里选中文字都弹出选区浮条（注释 / 引用 / 润色 / AI 改写）
+        if (typeof syncRichSelectionBar === 'function') { try { syncRichSelectionBar() } catch { /* ignore */ } }
       },
       onFocus() {
         if (isFlow) { activeRichBodyId = cid; paintUnifiedBodyRichToolbar() }
-        if (!isBody && typeof syncRichSelectionBar === 'function') { setTimeout(() => { try { syncRichSelectionBar() } catch { /* ignore */ } }, 0) }
+        if (typeof syncRichSelectionBar === 'function') { setTimeout(() => { try { syncRichSelectionBar() } catch { /* ignore */ } }, 0) }
         if (opts.onFocus) { try { opts.onFocus() } catch { /* ignore */ } }
       },
       onBlur() {
-        if (!isBody && typeof onRichEditorBlur === 'function') { try { onRichEditorBlur() } catch { /* ignore */ } }
+        if (typeof onRichEditorBlur === 'function') { try { onRichEditorBlur() } catch { /* ignore */ } }
         if (opts.onBlur) { try { opts.onBlur() } catch { /* ignore */ } }
       },
       onSave() { try { if (typeof manualSaveNow === 'function') manualSaveNow(); else saveOutlineNow() } catch { /* ignore */ } },
