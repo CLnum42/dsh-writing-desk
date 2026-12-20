@@ -5,7 +5,7 @@
      *   · 左栏 = 大纲章节：只显示标题与层级，既是「看哪一章」的选择器，也是投放目标
      *           （拖到章节行 = 挂到这一章；从选中节点拖来 = 改挂过去；拖到「未归类」= 解除全部章节关联）；
      *   · 中栏 = 选中节点及其全部后代合并成的一张连续规划稿（先序展开，每个节点一节）：
-     *           - 每节规划正文下方折叠的「写作设定」（该节点的写作要求 / 目标字数）；
+     *           - 每节标题下方、规划正文上方折叠的「写作设定」（该节点的写作要求 / 目标字数）；② 中栏根节点标题只在顶部标题栏出现一次，规划稿内不再重复。
      *           - 每个节点一节：编号 + 标题 + 可直接编辑的规划正文（绑定 node.plan，不同步到章节 / 全文）；
      *           - 小节下方挂该节点的笔记链接：轻量文本行（图标 + 要点，最多 2 行），不是卡片；
      *             点击 / 回车在右栏打开笔记详情，× 只从当前节点移出，支持拖动调序或拖到别的小节 / 左栏改挂；
@@ -1114,7 +1114,7 @@
       return row
     }
 
-    /** 规划稿的一节：大纲标题（来自左栏）+ 可编辑正文 + 下方挂载的笔记链接。 */
+    /** 规划稿的一节：大纲标题（来自左栏）+ 写作设定（折叠）+ 可编辑正文 + 下方挂载的笔记链接；② 中栏根节点不再重复标题。 */
     function boardPlanSection(sec, opts) {
       const inMat = !!(opts && opts.inMaterial)
       const nodeKey = sec.node.id
@@ -1159,11 +1159,13 @@
         if (!hasTail) blockEls.push(boardGapSlot(nodeKey, '$', 'is-bottom'))
         notesEl = h('div', { class: 'wd-plan-notes' }, blockEls)
       }
+      // ② 大纲中栏：根节点标题已在顶部标题栏显示，规划稿内不再重复渲染，避免标题出现两次
+      const hideHead = !inMat && sec.isRoot
       const secEl = h('section', {
         class: 'wd-plan-sec' + (sec.isRoot ? ' is-root' : '') + (sec.depth > 0 ? ' depth-' + Math.min(sec.depth, 3) : ''),
         dataset: { chapterId: nodeKey, depth: String(sec.depth) },
       },
-        h('header', { class: 'wd-plan-sec-head' },
+        hideHead ? null : h('header', { class: 'wd-plan-sec-head' },
           sec.number ? h('span', { class: 'wd-plan-sec-no' }, sec.number) : null,
           h('h3', { class: 'wd-plan-sec-title' }, sec.title),
           inMat ? h('button', {
@@ -1172,8 +1174,8 @@
           }, ic('plus', 12)) : null,
           h('span', { class: 'wd-plan-sec-note-n' }, rows.length ? `${rows.length} 条笔记` : ''),
         ),
-        ta,
         metaDetails,
+        ta,
         notesEl,
       )
       secEl.addEventListener('dragover', e => {

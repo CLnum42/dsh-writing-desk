@@ -205,7 +205,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 /* ③ 章节右栏「规划」页：复用大纲规划稿，按右栏宽度收窄留白与缩进 */
 .wd-mat-body.is-plan { padding: 0 0 18px; }
 .wd-plan-paper.wd-mat-planpaper { flex: none; min-height: 0; overflow: visible; padding: 4px 12px 18px; }
-.wd-mat-planpaper .wd-plan-meta { margin: 3px 0 1px; }
+.wd-mat-planpaper .wd-plan-meta { margin: 2px 0 1px; }
 .wd-mat-planpaper .wd-plan-field.narrow { flex: 1 1 100%; }
 .wd-mat-planpaper .wd-plan-sec { padding: 9px 0 11px; }
 .wd-mat-planpaper .wd-plan-sec.depth-1 { padding-left: 10px; }

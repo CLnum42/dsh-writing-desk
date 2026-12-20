@@ -396,20 +396,23 @@ function planGapSlots(id) { return planSection(id).querySelectorAll('.wd-plan-ga
   check('中栏顶部提示说明可编辑正文 / 拖笔记 / 点链接打开', /不同步到章节与全文/.test(textOf(mid.querySelector('.wd-plan-sub'))) && /拖到对应小节/.test(textOf(mid.querySelector('.wd-plan-sub'))) && /点笔记链接/.test(textOf(mid.querySelector('.wd-plan-sub'))), textOf(mid.querySelector('.wd-plan-sub')))
 
   const secs = planSections()
-  check('中栏按大纲节点展开规划小节（带编号与标题）', secs.length === 1 && secs[0].getAttribute('data-chapter-id') === 'c1' &&
-    textOf(secs[0].querySelector('.wd-plan-sec-no')) === '1' && textOf(secs[0].querySelector('.wd-plan-sec-title')) === '第一章',
+  check('中栏根节点标题只在顶部标题栏出现一次，规划稿内不再重复渲染',
+    secs.length === 1 && secs[0].getAttribute('data-chapter-id') === 'c1' &&
+    textOf(mid.querySelector('.wd-board-title')) === '1 第一章' &&
+    !secs[0].querySelector('.wd-plan-sec-head') && !secs[0].querySelector('.wd-plan-sec-title'),
     secs.map(x => textOf(x)))
   check('每个小节都有可编辑正文的 textarea', !!secs[0].querySelector('textarea.wd-plan-body') && secs[0].querySelector('textarea.wd-plan-body').value === '')
   check('大纲框架本身不带核心观点输入区', !mid.querySelector('.wd-claim-input') && !mid.querySelector('.wd-claims-card') && !findByText(mid, '.wd-plan-title', '核心观点'))
 
   const sec0Meta = secs[0] && secs[0].querySelector('details.wd-plan-meta')
-  check('每节规划正文下方有默认折叠的写作设定（写作要求 / 目标字数，不再有主旨）',
+  check('每节标题下方、规划正文上方有默认折叠的写作设定（写作要求 / 目标字数，不再有主旨）',
     !!sec0Meta && !!sec0Meta.querySelector('.wd-plan-meta-sum') &&
     textOf(sec0Meta.querySelector('.wd-plan-meta-sum')).includes('写作要求 / 目标字数') &&
     !!sec0Meta.querySelector('input[aria-label="目标字数"]') &&
     !!sec0Meta.querySelector('textarea[aria-label="写作要求"]') &&
     !sec0Meta.querySelector('input[aria-label="主旨"]') &&
-    secs[0].children.indexOf(sec0Meta) > secs[0].children.indexOf(secs[0].querySelector('textarea.wd-plan-body')) &&
+    secs[0].children[0] === sec0Meta &&
+    secs[0].children.indexOf(sec0Meta) < secs[0].children.indexOf(secs[0].querySelector('textarea.wd-plan-body')) &&
     mid.querySelector('.wd-plan-paper').children.every(c => !c.classList.contains('wd-plan-meta')) && !mid.querySelector('input[aria-label="主旨"]'))
 
   check('本章挂着的笔记显示为小节下方的笔记链接（按章节材料顺序）', JSON.stringify(planNotesIn('c1')) === JSON.stringify(['n1', 'n4']), planNotesIn('c1'))
@@ -467,6 +470,16 @@ function planGapSlots(id) { return planSection(id).querySelectorAll('.wd-plan-ga
   const secs = planSections()
   check('选中父节点：中栏连续展开自身与全部下级小节', secs.length === 2 && secs[1].getAttribute('data-chapter-id') === 'c1a' && secs[1].classList.contains('depth-1') &&
     textOf(secs[1].querySelector('.wd-plan-sec-title')) === '第一节' && textOf(secs[1].querySelector('.wd-plan-sec-no')) === '1.1', secs.map(x => x.getAttribute('data-chapter-id')))
+  check('选中的父节点规划稿内不再重复根标题，下级小节仍带编号与标题', !planSection('c1').querySelector('.wd-plan-sec-head') &&
+    planSection('c1a').children[0].classList.contains('wd-plan-sec-head') && textOf(planSection('c1a').querySelector('.wd-plan-sec-title')) === '第一节')
+  check('每节顺序为标题 → 写作设定 → 规划正文 → 笔记（下级节）', (() => {
+    const kids = planSection('c1a').children
+    const iHead = kids.findIndex(x => x.classList.contains('wd-plan-sec-head'))
+    const iMeta = kids.findIndex(x => x.classList.contains('wd-plan-meta'))
+    const iTa = kids.findIndex(x => x.classList.contains('wd-plan-body'))
+    const iNotes = kids.findIndex(x => x.classList.contains('wd-plan-notes'))
+    return iHead >= 0 && iHead < iMeta && iMeta < iTa && iTa < iNotes
+  })())
   check('上级与下级正文各自绑定自己的节点', planSection('c1').querySelector('.wd-plan-body').value === '总述：先说明研究背景。' && planSection('c1a').querySelector('.wd-plan-body').value === '子节规划：先列文献。')
   check('笔记链接挂在各自小节下', JSON.stringify(planNotesIn('c1')) === JSON.stringify(['n1', 'n4']) && JSON.stringify(planNotesIn('c1a')) === JSON.stringify(['n2']), { c1: planNotesIn('c1'), c1a: planNotesIn('c1a') })
   check('中栏笔记总数含下级', textOf(middleEl().querySelector('.wd-mat-count')) === '3')
@@ -1159,8 +1172,11 @@ function planGapSlots(id) { return planSection(id).querySelectorAll('.wd-plan-ga
   check('每节直接带入规划正文（可编辑）', secs[0] && secs[0].querySelector('.wd-plan-body').value === '总述：从合译现象切入。' && secs[1] && secs[1].querySelector('.wd-plan-body').value === '先交代研究背景。')
   check('每节下方显示该节的笔记链接', (secs[0] ? secs[0].querySelectorAll('.wd-plan-note').map(x => x.getAttribute('data-note-id')).join(',') : '') === 'n1,n2' && (secs[1] ? secs[1].querySelectorAll('.wd-plan-note').map(x => x.getAttribute('data-note-id')).join(',') : '') === 'n4')
   check('右栏规划也保留笔记分块（noteGaps）', secs[0] && secs[0].querySelectorAll('.wd-plan-note-block').length === 2 && secs[0].querySelector('.wd-plan-note-text').value === '重点二：方法依据')
-  check('每节规划正文后带入折叠的写作设定（写作要求 / 目标字数，无主旨）',
-    paper.children[0] === secs[0] && !!secs[0] && !!secs[0].querySelector('details.wd-plan-meta') &&
+  check('右栏每节标题下、规划正文前带入折叠的写作设定（写作要求 / 目标字数，无主旨）',
+    paper.children[0] === secs[0] && !!secs[0] && !!secs[0].querySelector('.wd-plan-sec-head') &&
+    textOf(secs[0].querySelector('.wd-plan-sec-title')) === '第一章' &&
+    !!secs[0].querySelector('details.wd-plan-meta') &&
+    secs[0].children.indexOf(secs[0].querySelector('details.wd-plan-meta')) < secs[0].children.indexOf(secs[0].querySelector('textarea.wd-plan-body')) &&
     secs[0].querySelector('details.wd-plan-meta textarea').value === '交代背景' &&
     !!secs[0].querySelector('details.wd-plan-meta input[aria-label="目标字数"]') &&
     !!secs[1] && !!secs[1].querySelector('details.wd-plan-meta') &&

@@ -192,6 +192,7 @@ h3.wd-body-h { font-size: 1.06em; }
 .wd-plan-sub { flex: none; padding: 0 12px 7px; font-size: 11px; line-height: 1.55; color: var(--wd-text3); }
 .wd-plan-paper { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 4px 24px 36px; background: var(--wd-bg); }
 .wd-plan-meta { margin: 3px 0 2px; padding: 0; font-size: 11.5px; color: var(--wd-text3); }
+.wd-plan-sec > .wd-plan-meta:first-child { margin-top: 0; }
 .wd-plan-meta-sum { display: flex; align-items: center; gap: 5px; padding: 3px 0; color: var(--wd-text3); cursor: pointer; list-style: none; user-select: none; -webkit-user-select: none; }
 .wd-plan-meta-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-plan-meta-sum::-webkit-details-marker { display: none; }
