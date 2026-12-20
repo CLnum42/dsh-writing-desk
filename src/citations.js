@@ -118,12 +118,18 @@ export async function formatDocument({ chapters, refs, styleKey, zotero }) {
   const apaCache = new Map()
   const zoteroOk = { value: Boolean(zotero) }
   const warnings = []
+  // 含本地字段修正（P2）的文献：Zotero 的 CSL 接口只认库内原始元数据，会忽略写作台修正；
+  // 所以涉及这些文献的文内引用 / 参考文献列表改走本地格式化，确保导出与界面预览一致。
+  const localCorrectedKeys = new Set((refs || [])
+    .filter(r => r && (r.localCorrected || (r.localOverrides && Object.keys(r.localOverrides).length)))
+    .map(r => r.key))
+  const needsLocalFormat = keys => (Array.isArray(keys) ? keys : [keys]).some(k => localCorrectedKeys.has(k))
 
   async function apaInText(keys) {
     const cacheKey = keys.join('|')
     if (apaCache.has(cacheKey)) return apaCache.get(cacheKey)
     let cite = ''
-    if (zoteroOk.value) {
+    if (zoteroOk.value && !needsLocalFormat(keys)) {
       try {
         const res = await zotero.getCitation({ itemKeys: keys, style: 'apa', mode: 'citation', contentType: 'text' })
         cite = String(res.content || '').trim()
@@ -200,7 +206,7 @@ export async function formatDocument({ chapters, refs, styleKey, zotero }) {
   let references = []
   if (orderedKeys.length > 0) {
     let content = ''
-    if (zoteroOk.value) {
+    if (zoteroOk.value && !needsLocalFormat(orderedKeys)) {
       try {
         const res = await zotero.getCitation({ itemKeys: orderedKeys, style: styleId, mode: 'bibliography', contentType: 'text' })
         content = String(res.content || '').trim()

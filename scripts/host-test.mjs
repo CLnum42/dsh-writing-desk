@@ -1200,7 +1200,7 @@ console.log('zotero import unit ok')
   const seed = createStore('/tmp/wd-test-data')
   const opid = 'p_p2_override'
   seed.createProject({ id: opid, name: '覆盖测试', docTitle: '覆盖测试', createdAt: t0, updatedAt: t0, citationStyle: 'gb7714' })
-  seed.saveRefs(opid, [{ key: 'RO', itemType: 'journalArticle', title: 'Zotero 原标题', creators: [{ lastName: '张', firstName: '三' }], date: '2019', publicationTitle: '测试期刊', volume: '1', pages: '10-20' }])
+  seed.saveRefs(opid, [{ key: 'RO', itemType: 'journalArticle', title: 'Zotero 原标题', creators: [{ lastName: '张', firstName: '三' }], date: '2019', publicationTitle: '测试期刊', volume: '1', pages: '10-20', tags: ['原标签'], abstractNote: 'Zotero 原摘要' }])
   seed.saveOutline(opid, [{ id: 'o1', title: '第一章', draft: '正文引用[[cite:RO]]。', doc: null, words: 10, refKeys: ['RO'], children: [] }], { outlineRevision: 1 })
   const po = await J('PATCH', `/projects/${opid}/refs/RO/override`, { field: 'title', value: '本地修正题名' })
   if (!po || po.fields.join(',') !== 'title' || po.ref.title !== '本地修正题名' || !po.ref.localOverrides || po.ref.localOverrides.title !== '本地修正题名') throw new Error('覆盖接口返回不符：' + JSON.stringify(po).slice(0, 200))
@@ -1224,11 +1224,61 @@ console.log('zotero import unit ok')
   await J('PATCH', `/projects/${opid}/refs/RO/override`, { field: 'title', value: null })
   const backList = await J('GET', `/projects/${opid}/refs`)
   if (backList.refs[0].title !== 'Zotero 原标题' || backList.refs[0].localOverrides) throw new Error('留空应恢复 Zotero 原值：' + JSON.stringify(backList.refs[0]).slice(0, 160))
-  // 非法字段 / 不存在的文献
-  let badStatus = 0, missStatus = 0
-  try { await J('PATCH', `/projects/${opid}/refs/RO/override`, { field: 'creators', value: 'x' }) } catch (e) { badStatus = /400/.test(String(e.message)) ? 400 : 500 }
+  // 与 Zotero 原值等价（作者「张, 三」/ 标签「原标签」）不存覆盖
+  const sameCre = await J('PATCH', `/projects/${opid}/refs/RO/override`, { field: 'creators', value: '张, 三' })
+  if (sameCre.fields.includes('creators')) throw new Error('与 Zotero 原值等价的作者不应存覆盖：' + JSON.stringify(sameCre.ref.creators))
+  const sameTag = await J('PATCH', `/projects/${opid}/refs/RO/override`, { field: 'tags', value: '原标签' })
+  if (sameTag.fields.includes('tags')) throw new Error('与 Zotero 原值等价的标签不应存覆盖：' + JSON.stringify(sameTag.ref.tags))
+  // 扩展字段：作者（每行一位，外文「姓, 名」）、类型、标签（分号分隔去重）、摘要
+  await J('PATCH', `/projects/${opid}/refs/RO/override`, { field: 'title', value: '本地修正题名' })
+  const co = await J('PATCH', `/projects/${opid}/refs/RO/override`, { field: 'creators', value: '朱振武\nHawkes, David' })
+  if (!Array.isArray(co.ref.creators) || co.ref.creators.length !== 2 || co.ref.creators[0].lastName !== '朱振武' || co.ref.creators[0].firstName !== '' || co.ref.creators[1].lastName !== 'Hawkes' || co.ref.creators[1].firstName !== 'David' || co.ref.creators[1].creatorType !== 'author') throw new Error('作者覆盖归一化不符：' + JSON.stringify(co.ref.creators))
+  if (co.ref.localOverrideOriginals.creators[0].lastName !== '张' || co.ref.localOverrideOriginals.creators[0].firstName !== '三') throw new Error('作者覆盖应保留 Zotero 原值')
+  const io = await J('PATCH', `/projects/${opid}/refs/RO/override`, { field: 'itemType', value: 'bookSection' })
+  if (io.ref.itemType !== 'bookSection' || io.ref.localOverrideOriginals.itemType !== 'journalArticle') throw new Error('类型覆盖不符：' + JSON.stringify({ itemType: io.ref.itemType, orig: io.ref.localOverrideOriginals }))
+  const to = await J('PATCH', `/projects/${opid}/refs/RO/override`, { field: 'tags', value: '原标签；重要参考；重要参考' })
+  if (!Array.isArray(to.ref.tags) || to.ref.tags.join('|') !== '原标签|重要参考' || to.ref.localOverrideOriginals.tags.join('|') !== '原标签') throw new Error('标签覆盖归一化 / 去重不符：' + JSON.stringify(to.ref.tags))
+  const ao = await J('PATCH', `/projects/${opid}/refs/RO/override`, { field: 'abstractNote', value: '本地摘要' })
+  if (ao.ref.abstractNote !== '本地摘要' || ao.ref.localOverrideOriginals.abstractNote !== 'Zotero 原摘要') throw new Error('摘要覆盖不符：' + JSON.stringify(ao.ref.abstractNote))
+  const rawAfter = seed.getRefs(opid)[0]
+  if (rawAfter.title !== 'Zotero 原标题' || rawAfter.itemType !== 'journalArticle' || rawAfter.creators[0].lastName !== '张' || rawAfter.tags.join('|') !== '原标签' || rawAfter.abstractNote !== 'Zotero 原摘要') throw new Error('refs.json 原始投影不应被任何覆盖字段改写：' + JSON.stringify(rawAfter).slice(0, 240))
+  const effList = await J('GET', `/projects/${opid}/refs`)
+  const eff = effList.refs[0]
+  if (eff.title !== '本地修正题名' || eff.itemType !== 'bookSection' || eff.creators[1].firstName !== 'David' || eff.tags.join('|') !== '原标签|重要参考' || eff.abstractNote !== '本地摘要' || Object.keys(eff.localOverrides).sort().join(',') !== 'abstractNote,creators,itemType,tags,title') throw new Error('有效文献应叠加全部扩展覆盖：' + JSON.stringify(eff).slice(0, 280))
+  // 含本地修正的文献：引用 / 参考文献绕开 Zotero CSL（Zotero 只认库内原始元数据），走本地格式化
+  const { formatDocument } = await import('../src/citations.js')
+  const fakeZ = { calls: [], async getCitation(o) { this.calls.push(o); return { content: 'ZOTERO 原始输出（不应出现）' } } }
+  const fdGb = await formatDocument({ chapters: seed.getOutline(opid), refs: seed.getEffectiveRefs(opid), styleKey: 'gb7714', zotero: fakeZ })
+  if (fakeZ.calls.length !== 0) throw new Error('含本地修正时不应调用 Zotero get_citation：' + JSON.stringify(fakeZ.calls))
+  if (!fdGb.references[0].includes('本地修正题名') || !fdGb.references[0].includes('Hawkes') || !fdGb.references[0].includes('朱振武')) throw new Error('参考文献应使用本地修正后的作者与题名：' + fdGb.references[0])
+  const fdApa = await formatDocument({ chapters: seed.getOutline(opid), refs: seed.getEffectiveRefs(opid), styleKey: 'apa', zotero: fakeZ })
+  if (fakeZ.calls.length !== 0 || !String(fdApa.formatted.get('o1')).includes('朱振武 & Hawkes David')) throw new Error('APA 文内引用应使用本地修正后的作者：' + JSON.stringify({ calls: fakeZ.calls.length, text: fdApa.formatted.get('o1') }))
+  const plainRefs = seed.getEffectiveRefs(opid).map(({ localOverrides, localOverrideOriginals, ...r }) => r)
+  const fakeZ2 = { calls: [], async getCitation(o) { this.calls.push(o); return { content: 'ZOTERO 输出' } } }
+  const fdPlain = await formatDocument({ chapters: seed.getOutline(opid), refs: plainRefs, styleKey: 'gb7714', zotero: fakeZ2 })
+  if (fakeZ2.calls.length !== 1 || !fdPlain.references[0].includes('ZOTERO 输出')) throw new Error('无本地修正时仍应走 Zotero 格式化：' + JSON.stringify(fakeZ2.calls.length))
+  // 扩展字段一起冻结进版本快照，并带 localCorrected 标记（按版本导出同样绕开 Zotero 原始引文）
+  const snapAll = await J('POST', `/projects/${opid}/versions`, { reason: 'manual', label: '扩展修正版' })
+  const snapAllRefs = seed.getVersionSnapshot(opid, snapAll.version.id).refs
+  const sr = snapAllRefs[0]
+  if (sr.title !== '本地修正题名' || sr.itemType !== 'bookSection' || sr.creators[1].lastName !== 'Hawkes' || sr.tags.join('|') !== '原标签|重要参考' || sr.abstractNote !== '本地摘要' || sr.localCorrected !== true) throw new Error('版本快照应冻结扩展修正值并标 localCorrected：' + JSON.stringify(sr).slice(0, 260))
+  const fakeZ3 = { calls: [], async getCitation(o) { this.calls.push(o); return { content: '不应出现' } } }
+  const fdSnap = await formatDocument({ chapters: seed.getOutline(opid), refs: snapAllRefs, styleKey: 'gb7714', zotero: fakeZ3 })
+  if (fakeZ3.calls.length !== 0 || !fdSnap.references[0].includes('本地修正题名')) throw new Error('按版本导出应使用冻结的修正文献并绕开 Zotero：' + fdSnap.references[0])
+  // 实际导出文件也带修正后的作者（服务器端链路）
+  const mdAll = await J('POST', `/projects/${opid}/export`, { format: 'md' })
+  const txtAll = typeof mdAll === 'string' ? mdAll : JSON.stringify(mdAll)
+  if (!txtAll.includes('本地修正题名') || !txtAll.includes('Hawkes')) throw new Error('导出应使用扩展修正后的作者 / 题名：' + txtAll.slice(0, 500))
+  // 留空恢复：作者恢复 Zotero 原值，其余覆盖保留
+  const clearCre = await J('PATCH', `/projects/${opid}/refs/RO/override`, { field: 'creators', value: null })
+  if (clearCre.ref.creators[0].lastName !== '张' || clearCre.fields.includes('creators') || !clearCre.fields.includes('tags')) throw new Error('留空应仅恢复作者并保留其它覆盖：' + JSON.stringify(clearCre.fields))
+  // 非法字段 / 非法类型 / 不存在的文献
+  let badStatus = 0, badTypeStatus = 0, missStatus = 0
+  try { await J('PATCH', `/projects/${opid}/refs/RO/override`, { field: 'bogusField', value: 'x' }) } catch (e) { badStatus = /400/.test(String(e.message)) ? 400 : 500 }
+  try { await J('PATCH', `/projects/${opid}/refs/RO/override`, { field: 'itemType', value: 'bad type!' }) } catch (e) { badTypeStatus = /400/.test(String(e.message)) ? 400 : 500 }
   try { await J('PATCH', `/projects/${opid}/refs/NOPE/override`, { field: 'title', value: 'x' }) } catch (e) { missStatus = /404/.test(String(e.message)) ? 404 : 500 }
   if (badStatus !== 400) throw new Error('不支持的字段应 400')
+  if (badTypeStatus !== 400) throw new Error('非法的 itemType 应 400')
   if (missStatus !== 404) throw new Error('不存在的文献应 404')
   fs.rmSync(dir, { recursive: true, force: true })
   fs.rmSync(path.join('/tmp/wd-test-data', 'projects', opid), { recursive: true, force: true })

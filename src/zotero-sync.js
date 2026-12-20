@@ -126,6 +126,8 @@ export function frozenRefsOf(refs) {
     for (const k of REF_META_FIELDS) out[k] = r[k]
     out.key = r.key
     out.collectionKeys = Array.isArray(r.collectionKeys) ? [...r.collectionKeys] : []
+    // 标记这条文献含本地修正：按版本导出时这些字段不能被 Zotero 原始引文覆盖，需走本地格式化
+    if (r.localCorrected || (r.localOverrides && Object.keys(r.localOverrides).length)) out.localCorrected = true
     return out
   })
 }

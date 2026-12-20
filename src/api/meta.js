@@ -6,6 +6,7 @@ import { HttpError } from '../http.js'
 import { str } from '../util.js'
 import { listModelChoices } from '../llm.js'
 import { flattenCollections, findCollection, syncRefs, REF_META_FIELDS } from '../zotero-sync.js'
+import { REF_OVERRIDE_FIELD_ORDER, normalizeRefOverrideValue, sameRefOverrideValue } from '../shared/ref-override.js'
 import { flattenOutline } from '../outline.js'
 import { sanitizeNoteOrder, sanitizeNoteRank } from '../note-order.js'
 import { migrateLegacyTopics } from '../legacy-topics.js'
@@ -216,11 +217,12 @@ export function createMetaHandlers(shared) {
       return { refs: store.getEffectiveRefs(id) }
     },
 
-    /** P2 本地元数据覆盖：单字段写入 / 清除（value 为空 = 恢复 Zotero 原值）；与 Zotero 原值相同则不存覆盖。 */
+    /** P2 本地元数据覆盖：单字段写入 / 清除（value 为空 = 恢复 Zotero 原值）；与 Zotero 原值相同则不存覆盖。
+     *  支持全部书目字段：文本字段直接存字符串；作者 / 标签归一化为数组；类型做基本格式校验。 */
     async setRefOverride(id, key, body) {
       mustProject(id)
       const field = String((body && body.field) || '')
-      const editable = REF_META_FIELDS.filter(f => !['creators', 'tags', 'itemType', 'abstractNote'].includes(f))
+      const editable = REF_OVERRIDE_FIELD_ORDER.filter(f => REF_META_FIELDS.includes(f))
       if (!editable.includes(field)) throw new HttpError(400, '该字段不支持本地修正')
       const refs = store.getRefs(id)
       const ref = (refs || []).find(r => r && r.key === key)
@@ -228,10 +230,14 @@ export function createMetaHandlers(shared) {
       const overrides = store.getRefOverrides(id) || {}
       const cur = { ...(overrides[key] || {}) }
       const raw = body ? body.value : undefined
-      if (raw === null || raw === undefined || String(raw).trim() === '') delete cur[field]
+      const blank = raw === null || raw === undefined
+        || (typeof raw === 'string' && raw.trim() === '')
+        || (Array.isArray(raw) && raw.length === 0)
+      if (blank) delete cur[field]
       else {
-        const value = String(raw).trim()
-        if (String(ref[field] ?? '') === value) delete cur[field]
+        const value = normalizeRefOverrideValue(field, raw, ref)
+        if (value === undefined) throw new HttpError(400, '字段值无效')
+        if (sameRefOverrideValue(field, value, ref[field])) delete cur[field]
         else cur[field] = value
       }
       if (Object.keys(cur).length) overrides[key] = cur

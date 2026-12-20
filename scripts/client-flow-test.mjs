@@ -268,6 +268,48 @@ function makeFetch() {
       server.syncCalls.push(syncActHit[2] + ':' + syncActHit[1])
       return json({ note: { id: syncActHit[1] }, changed: true })
     }
+    if (method === 'GET' && p === '/projects/p1/refs') {
+      const baseRefs = server.refs || S.data.refs || []
+      const out = baseRefs.map(r => {
+        const ov = (server.refOverrides || {})[r.key]
+        if (!ov || !Object.keys(ov).length) return JSON.parse(JSON.stringify(r))
+        return { ...JSON.parse(JSON.stringify(r)), ...JSON.parse(JSON.stringify(ov)), localOverrides: JSON.parse(JSON.stringify(ov)), localOverrideOriginals: {} }
+      })
+      return json({ refs: out })
+    }
+    const overrideHit = p.match(/^\/projects\/p1\/refs\/([\w-]+)\/override$/)
+    if (method === 'PATCH' && overrideHit) {
+      const key = overrideHit[1]
+      const orig = (server.refs || []).find(r => r.key === key)
+      if (!orig) return json({ error: '文献不存在' })
+      server.overrideCalls = server.overrideCalls || []
+      server.overrideCalls.push({ key, field: body.field, value: body.value })
+      server.refOverrides = server.refOverrides || {}
+      const ov = { ...(server.refOverrides[key] || {}) }
+      if (body.value === null || body.value === undefined || String(body.value).trim() === '') delete ov[body.field]
+      else ov[body.field] = body.value
+      server.refOverrides[key] = ov
+      return json({ ref: { ...JSON.parse(JSON.stringify(orig)), ...JSON.parse(JSON.stringify(ov)), localOverrides: ov, localOverrideOriginals: {} }, overrides: ov, fields: Object.keys(ov) })
+    }
+    const publishHit = p.match(/^\/projects\/p1\/notes\/([\w-]+)\/zotero-publish$/)
+    if (method === 'POST' && publishHit) {
+      const id = publishHit[1]
+      const n = server.notes.find(x => x.id === id)
+      if (!n) return json({ error: '笔记不存在' })
+      server.publishCalls = server.publishCalls || []
+      const mode = server.publishCalls.length ? 'update' : 'create'
+      server.publishCalls.push({ id, mode })
+      n.zoteroPublished = { noteKey: 'PUBKEY1', parentKey: (n.source && n.source.itemKey) || '', at: new Date(Math.max(Date.parse(n.updatedAt || 0), Date.parse('2026-12-20T14:00:00.000Z')) + 1000).toISOString(), contentHash: 'h' + server.publishCalls.length, mode: server.publishCalls.length > 1 ? 'update' : 'create' }
+      return json({ note: JSON.parse(JSON.stringify(n)), changed: true, same: false, mode, recreated: false })
+    }
+    const mediaHit = p.match(/^\/projects\/p1\/notes\/([\w-]+)\/zotero-media$/)
+    if (method === 'GET' && mediaHit) return json({ images: [], citations: [], referred: [] })
+    const noteFullHit = p.match(/^\/projects\/p1\/notes\/([\w-]+)$/)
+    if (method === 'GET' && noteFullHit) {
+      const n = server.notes.find(x => x.id === noteFullHit[1])
+      return n ? json({ note: JSON.parse(JSON.stringify(n)) }) : json({ error: '笔记不存在' })
+    }
+    if (method === 'POST' && p === '/projects/p1/open') return json({ mode: 'zotero', notice: '' })
     if (method === 'PUT' && p === '/projects/p1/outline') {
       server.outline = JSON.parse(JSON.stringify(body.chapters || []))
       return json({ ok: true, revision: ++revision })
@@ -301,6 +343,7 @@ const factorySrc = `
     setHostLayout, hostSidebarCollapsed, collapseHostSidebarForDesk, releaseHostSidebarIfNeeded,
     buildRefSidebarSections, matItem, buildMaterialsSearch,
     openZoteroSyncModal, openRefSyncResultModal, refSyncChangeTotal,
+    openRefOverrideModal, renderRefDetail, openLibDetail, closeLibDetail,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -1664,6 +1707,176 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   await sleep(5)
   check('点「知道了」关闭文献同步结果弹窗', !doc.body.querySelector('.wd-modal'))
   S.data.refs = savedRefs
+}
+
+/* ── O) P2：发布为 Zotero 子笔记按钮 + 修正引用字段弹窗（含作者 / 类型 / 标签 / 摘要扩展） ── */
+{
+  const p2Saved = {
+    refs: S.data.refs, notes: S.data.notes, project: S.data.project,
+    mode: S.ui.mode, view: S.ui.view, libDetail: S.ui.libDetail, libTab: S.ui.libTab, noteView: S.ui.noteView,
+  }
+  const p2Btn = (root, text) => root.querySelectorAll('button').find(b => textOf(b).includes(text))
+  const p2Ctl = (modal, label) => modal.querySelectorAll('input, select, textarea').find(el => el.getAttribute('aria-label') === label)
+
+  // A) 发布到 Zotero：仅 Zotero 来源笔记出现按钮；点击 → POST zotero-publish → 按钮变「已发布到 Zotero」并禁用 → 可打开子笔记
+  client.setRoot(host)   // P11 宿主侧栏测试结束时清空了 rootEl，这里接回测试根节点
+  client.render()
+  S.data.project = { id: 'p1', name: '四段导航冒烟' }
+  S.ui.view = 'project'; S.ui.mode = 'library'; S.ui.noteView = 'list'; S.ui.libTab = 'notes'; S.ui.libDetail = null
+  const pubNote = {
+    id: 'n_pub1', title: '访谈里的翻译观', content: '正文内容', kind: 'zotero-note', tags: [], edited: false,
+    source: { kind: 'zotero-note', itemKey: 'ITEM1', noteKey: 'ZN1' },
+    updatedAt: '2026-12-20T08:00:00.000Z', createdAt: '2026-12-20T08:00:00.000Z',
+  }
+  const plainNote = { id: 'n_plain1', title: '本地笔记', content: '独立笔记正文', kind: 'local', tags: [], updatedAt: '2026-12-20T08:00:00.000Z', createdAt: '2026-12-20T08:00:00.000Z' }
+  S.data.notes = [...S.data.notes.filter(n => n.id !== pubNote.id && n.id !== plainNote.id), pubNote, plainNote]
+  server.notes = [...server.notes.filter(n => n.id !== pubNote.id && n.id !== plainNote.id), JSON.parse(JSON.stringify(pubNote)), JSON.parse(JSON.stringify(plainNote))]
+  server.publishCalls = []
+  await client.openLibDetail('note', pubNote.id)
+  await sleep(30)
+  let p2Foot = host.querySelector('.wd-note-foot')
+  let p2PubBtn = p2Foot ? p2Btn(p2Foot, '发布到 Zotero') : null
+  check('P2 前端：Zotero 来源笔记页脚出现「发布到 Zotero」且可点击',
+    !!p2PubBtn && !p2PubBtn.disabled && p2PubBtn.title.includes('显式发布为 Zotero 子笔记'), p2Foot ? textOf(p2Foot) : 'no-foot')
+  if (p2PubBtn) fire(p2PubBtn, 'click', { target: p2PubBtn })
+  await sleep(40)
+  p2Foot = host.querySelector('.wd-note-foot')
+  p2PubBtn = p2Foot ? p2Btn(p2Foot, '已发布到 Zotero') : null
+  const p2LinkBtn = p2Foot ? p2Foot.querySelectorAll('button').find(b => b.getAttribute('aria-label') === '在 Zotero 中打开已发布的子笔记') : null
+  const pubFresh = S.data.notes.find(n => n.id === pubNote.id)
+  check('P2 前端：点发布 → 调用 zotero-publish 端点并写回 zoteroPublished，按钮变「已发布到 Zotero」且禁用 + 出现打开子笔记图标',
+    server.publishCalls.length === 1 && server.publishCalls[0].id === pubNote.id && server.publishCalls[0].mode === 'create'
+      && calls.some(c => c.method === 'POST' && c.path === `/projects/p1/notes/${pubNote.id}/zotero-publish`)
+      && !!pubFresh.zoteroPublished && pubFresh.zoteroPublished.noteKey === 'PUBKEY1'
+      && !!p2PubBtn && p2PubBtn.disabled && !!p2LinkBtn,
+    { publishCalls: server.publishCalls, foot: p2Foot ? textOf(p2Foot) : '', pub: pubFresh && pubFresh.zoteroPublished })
+  if (p2LinkBtn) fire(p2LinkBtn, 'click', { target: p2LinkBtn })
+  await sleep(20)
+  const p2OpenCall = calls.slice().reverse().find(c => c.method === 'POST' && c.path === '/projects/p1/open')
+  check('P2 前端：点打开子笔记图标 → 调 /open 并传 zotero://select/library/items/PUBKEY1',
+    !!p2OpenCall && p2OpenCall.body && p2OpenCall.body.kind === 'url' && p2OpenCall.body.id === 'zotero://select/library/items/PUBKEY1', p2OpenCall)
+  // 本地又有更新 → 按钮变「更新 Zotero 子笔记」，再次点击走 update
+  pubFresh.updatedAt = '2026-12-20T15:00:00.000Z'
+  const p2ServerPub = server.notes.find(n => n.id === pubNote.id)
+  if (p2ServerPub) p2ServerPub.updatedAt = '2026-12-20T15:00:00.000Z'
+  client.refreshRegion('lib')
+  await sleep(30)
+  p2Foot = host.querySelector('.wd-note-foot')
+  p2PubBtn = p2Foot ? p2Btn(p2Foot, '更新 Zotero 子笔记') : null
+  check('P2 前端：已发布后本地又有修改 → 按钮变为「更新 Zotero 子笔记」且可点击', !!p2PubBtn && !p2PubBtn.disabled, p2Foot ? textOf(p2Foot) : 'no-foot')
+  if (p2PubBtn) fire(p2PubBtn, 'click', { target: p2PubBtn })
+  await sleep(40)
+  p2Foot = host.querySelector('.wd-note-foot')
+  check('P2 前端：再次点击走 update 并回到「已发布到 Zotero」（禁用）',
+    server.publishCalls.length === 2 && server.publishCalls[1].mode === 'update'
+      && !!p2Btn(p2Foot || doc.createElement('div'), '已发布到 Zotero') && p2Btn(p2Foot || doc.createElement('div'), '已发布到 Zotero').disabled,
+    { publishCalls: server.publishCalls, foot: p2Foot ? textOf(p2Foot) : '' })
+  // 独立笔记不显示发布按钮
+  await client.openLibDetail('note', plainNote.id)
+  await sleep(30)
+  p2Foot = host.querySelector('.wd-note-foot')
+  check('P2 前端：独立笔记页脚不出现「发布到 Zotero」', !!p2Foot && !textOf(p2Foot).includes('发布到 Zotero') && !textOf(p2Foot).includes('Zotero 子笔记'), p2Foot ? textOf(p2Foot) : 'no-foot')
+  await client.closeLibDetail()
+  await sleep(20)
+
+  // B) 修正引用字段弹窗：全部字段 + 作者多行 / 类型下拉 / 标签分号 / 摘要多行
+  const baseRef = {
+    key: 'R_OV', itemType: 'journalArticle', title: 'Zotero 题名',
+    creators: [{ lastName: '朱振武', firstName: '', creatorType: 'author' }, { lastName: '闵福德', firstName: '', creatorType: 'author' }],
+    date: '2017', publication: '测试期刊', publicationTitle: '测试期刊', publisher: '', place: '', volume: '3', issue: '2', pages: '1-10',
+    DOI: '10.1/x', url: '', shortTitle: '', language: 'zh', abstractNote: 'Zotero 摘要', tags: ['重要参考'], citationKey: 'REF_KEY', collectionKeys: [],
+  }
+  server.refs = [JSON.parse(JSON.stringify(baseRef))]
+  server.refOverrides = {}
+  server.overrideCalls = []
+  S.data.refs = [JSON.parse(JSON.stringify(baseRef))]
+  client.openRefOverrideModal(S.data.refs[0])
+  await sleep(10)
+  let ovModal = doc.body.querySelector('.wd-modal')
+  const cTitle = ovModal && p2Ctl(ovModal, '题名')
+  const cCre = ovModal && p2Ctl(ovModal, '作者')
+  const cType = ovModal && p2Ctl(ovModal, '类型')
+  const cTags = ovModal && p2Ctl(ovModal, '标签')
+  const cAbs = ovModal && p2Ctl(ovModal, '摘要')
+  check('P2 前端：修正弹窗列出作者 / 类型 / 标签 / 摘要等全部字段，初值正确（作者多行、类型选项、标签分号）',
+    !!ovModal && !!cTitle && !!cCre && !!cType && !!cTags && !!cAbs
+      && cCre.tagName === 'TEXTAREA' && cCre.value === '朱振武\n闵福德'
+      && cType.tagName === 'SELECT' && cType.value === 'journalArticle' && cType.querySelectorAll('option').some(o => o.value === 'bookSection')
+      && cTags.value === '重要参考' && cAbs.tagName === 'TEXTAREA' && cAbs.value === 'Zotero 摘要'
+      && textOf(ovModal).includes('每行一位作者') && textOf(ovModal).includes('多个标签用分号'),
+    { tags: [cCre && cCre.tagName, cType && cType.tagName, cAbs && cAbs.tagName], text: ovModal ? textOf(ovModal).slice(0, 240) : '' })
+  if (cTitle) cTitle.value = '本地修正题名'
+  if (cCre) cCre.value = '朱振武, Zhenwu\nHawkes, David'
+  if (cType) cType.value = 'bookSection'
+  if (cTags) cTags.value = '重要参考；方法；重要参考'
+  if (cAbs) cAbs.value = '本地摘要'
+  const saveOvBtn = ovModal && p2Btn(ovModal, '保存修正')
+  if (saveOvBtn) fire(saveOvBtn, 'click', { target: saveOvBtn })
+  await sleep(40)
+  const ovFields = (server.overrideCalls || []).map(c => c.field)
+  check('P2 前端：保存只提交改动字段（题名 / 作者 / 类型 / 标签 / 摘要），请求体正确，保存后弹窗关闭并从 /refs 刷新',
+    ovFields.join(',') === 'title,creators,itemType,tags,abstractNote'
+      && server.overrideCalls[0].value === '本地修正题名'
+      && server.overrideCalls[1].value === '朱振武, Zhenwu\nHawkes, David'
+      && server.overrideCalls[2].value === 'bookSection'
+      && server.overrideCalls[3].value === '重要参考；方法；重要参考'
+      && server.overrideCalls[4].value === '本地摘要'
+      && calls.some(c => c.method === 'GET' && c.path === '/projects/p1/refs')
+      && !doc.body.querySelector('.wd-modal') && S.data.refs[0] && S.data.refs[0].title === '本地修正题名',
+    { ovFields, calls: server.overrideCalls, closed: !doc.body.querySelector('.wd-modal'), refTitle: S.data.refs[0] && S.data.refs[0].title })
+
+  // C) 资料详情展示本地修正摘要 + 已修正字段按钮计数；已覆盖字段提示 Zotero 原值并可留空恢复
+  const effRef = {
+    ...JSON.parse(JSON.stringify(baseRef)),
+    title: '本地修正题名',
+    creators: [{ lastName: '朱振武', firstName: 'Zhenwu', creatorType: 'author' }, { lastName: 'Hawkes', firstName: 'David', creatorType: 'author' }],
+    itemType: 'bookSection', tags: ['重要参考', '方法'], abstractNote: '本地摘要',
+    localOverrides: {
+      title: '本地修正题名',
+      creators: [{ lastName: '朱振武', firstName: 'Zhenwu', creatorType: 'author' }, { lastName: 'Hawkes', firstName: 'David', creatorType: 'author' }],
+      itemType: 'bookSection', abstractNote: '本地摘要', tags: ['重要参考', '方法'],
+    },
+    localOverrideOriginals: {
+      title: 'Zotero 题名', creators: baseRef.creators, itemType: 'journalArticle', abstractNote: 'Zotero 摘要', tags: ['重要参考'],
+    },
+  }
+  S.data.refs = [effRef]
+  const detEl = client.renderRefDetail('R_OV')
+  const detTxt = detEl ? textOf(detEl) : ''
+  check('P2 前端：资料详情显示「本地已修正」全部字段、修正后的作者 / 类型 / 标签 / 摘要与「修正引用字段（5）」',
+    !!detEl && detTxt.includes('本地已修正：题名、作者、类型、摘要、标签')
+      && detTxt.includes('朱振武 Zhenwu; Hawkes David') && detTxt.includes('图书章节') && detTxt.includes('重要参考；方法')
+      && detTxt.includes('修正引用字段（5）'), detTxt.slice(0, 360))
+  client.openRefOverrideModal(effRef)
+  await sleep(10)
+  ovModal = doc.body.querySelector('.wd-modal')
+  const ovTxt = ovModal ? textOf(ovModal) : ''
+  check('P2 前端：已覆盖字段显示 Zotero 原值（作者 / 类型 / 标签 / 摘要），作者文本框显示生效值',
+    !!ovModal && ovTxt.includes('Zotero 原值：朱振武；闵福德') && ovTxt.includes('Zotero 原值：期刊论文')
+      && ovTxt.includes('Zotero 原值：重要参考') && ovTxt.includes('Zotero 原值：Zotero 摘要')
+      && p2Ctl(ovModal, '作者').value === '朱振武, Zhenwu\nHawkes, David' && p2Ctl(ovModal, '标签').value === '重要参考；方法',
+    ovTxt.slice(0, 500))
+  server.overrideCalls = []
+  const cTitle2 = ovModal && p2Ctl(ovModal, '题名')
+  if (cTitle2) cTitle2.value = ''
+  const saveOvBtn2 = ovModal && p2Btn(ovModal, '保存修正')
+  if (saveOvBtn2) fire(saveOvBtn2, 'click', { target: saveOvBtn2 })
+  await sleep(40)
+  check('P2 前端：留空保存题名 → 只提交 title=null 恢复 Zotero 原值，其余未改字段不提交，列表刷新为题名原值',
+    server.overrideCalls.length === 1 && server.overrideCalls[0].field === 'title' && server.overrideCalls[0].value === null
+      && S.data.refs[0] && S.data.refs[0].title === 'Zotero 题名' && !doc.body.querySelector('.wd-modal'),
+    { calls: server.overrideCalls, title: S.data.refs[0] && S.data.refs[0].title })
+
+  // 清理恢复
+  client.closeModal(true)
+  S.data.refs = p2Saved.refs
+  S.data.notes = p2Saved.notes.filter(n => n.id !== pubNote.id && n.id !== plainNote.id)
+  server.notes = server.notes.filter(n => n.id !== pubNote.id && n.id !== plainNote.id)
+  S.data.project = p2Saved.project
+  S.ui.mode = p2Saved.mode; S.ui.view = p2Saved.view; S.ui.libTab = p2Saved.libTab; S.ui.noteView = p2Saved.noteView; S.ui.libDetail = p2Saved.libDetail
+  client.refreshRegion('lib')
+  await sleep(10)
+  client.setRoot(null)
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)

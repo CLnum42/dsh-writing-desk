@@ -122,27 +122,61 @@
       })
     }
 
-    const REF_OVERRIDE_LABELS = {
-      title: '题名', date: '年份', publication: '来源', publicationTitle: '期刊', publisher: '出版社', place: '出版地',
-      volume: '卷', issue: '期', pages: '页码', DOI: 'DOI', url: '链接', shortTitle: '短题名', language: '语言', citationKey: '引用键',
-    }
-    const REF_OVERRIDE_FIELDS = Object.keys(REF_OVERRIDE_LABELS)
+    const REF_OVERRIDE_LABELS = REF_OVERRIDE_FIELD_LABELS
+    const REF_OVERRIDE_FIELDS = REF_OVERRIDE_FIELD_ORDER
 
-    /** P2 本地元数据修正：逐字段修改引用信息（不写回 Zotero），留空保存 = 恢复 Zotero 原值。 */
+    /** 覆盖字段的 Zotero 原值展示文本（作者 / 标签的数组换成分号一行，便于阅读）。 */
+    function refOverrideHintText(field, value) {
+      if (field === 'itemType') return value ? refTypeLabel(String(value)) : '（空）'
+      const s = overrideDisplayValue(field, value)
+      return String(s).replace(/\s*\n\s*/g, '；') || '（空）'
+    }
+
+    /** P2 本地元数据修正：逐字段修改引用信息（不写回 Zotero），留空保存 = 恢复 Zotero 原值。
+     *  支持全部书目字段：作者每行一位（外文「姓, 名」）、类型下拉、标签分号分隔、摘要多行。 */
     function openRefOverrideModal(ref) {
       if (!ref) return
-      const inputs = new Map()
+      const controls = new Map()
       const box = h('div', { class: 'wd-form' })
       for (const field of REF_OVERRIDE_FIELDS) {
         const ov = !!(ref.localOverrides && Object.prototype.hasOwnProperty.call(ref.localOverrides, field))
-        const input = h('input', { class: 'wd-input', type: 'text', 'aria-label': REF_OVERRIDE_LABELS[field], placeholder: ov ? '留空恢复 Zotero 原值' : '与 Zotero 一致' })
-        input.value = String(ref[field] ?? '')
-        inputs.set(field, input)
+        const label = REF_OVERRIDE_LABELS[field]
+        let control
+        let initialValue = ''
+        if (field === 'itemType') {
+          control = h('select', { class: 'wd-input', 'aria-label': label })
+          const cur = String(ref.itemType || '')
+          control.appendChild(h('option', { value: cur }, cur ? refTypeLabel(cur) : '（未设置）'))
+          for (const t of Object.keys(REF_TYPE_LABELS)) if (t !== cur) control.appendChild(h('option', { value: t }, refTypeLabel(t)))
+          control.value = cur
+          initialValue = cur
+        } else if (field === 'creators') {
+          control = h('textarea', { class: 'wd-input', rows: '3', 'aria-label': label, placeholder: '每行一位作者；外文写「姓, 名」，中文直接写姓名' })
+          control.value = overrideDisplayValue(field, ref[field])
+          initialValue = control.value
+        } else if (field === 'abstractNote') {
+          control = h('textarea', { class: 'wd-input', rows: '4', 'aria-label': label, placeholder: ov ? '留空恢复 Zotero 原值' : '与 Zotero 一致' })
+          control.value = overrideDisplayValue(field, ref[field])
+          initialValue = control.value
+        } else if (field === 'tags') {
+          control = h('input', { class: 'wd-input', type: 'text', 'aria-label': label, placeholder: '多个标签用分号分隔' })
+          control.value = overrideDisplayValue(field, ref[field])
+          initialValue = control.value
+        } else {
+          control = h('input', { class: 'wd-input', type: 'text', 'aria-label': label, placeholder: ov ? '留空恢复 Zotero 原值' : '与 Zotero 一致' })
+          control.value = overrideDisplayValue(field, ref[field])
+          initialValue = control.value
+        }
+        controls.set(field, { el: control, initial: initialValue })
+        const helper = field === 'creators' ? '每行一位作者；外文写「姓, 名」（如 Hawkes, David），中文直接写姓名'
+          : field === 'tags' ? '多个标签用分号（；）分隔，标签内部的逗号会保留'
+            : ''
         box.appendChild(h('div', { class: 'wd-form-row' },
-          h('label', { title: REF_OVERRIDE_LABELS[field] }, REF_OVERRIDE_LABELS[field]),
+          h('label', { title: label }, label),
           h('div', { style: { flex: '1' } },
-            input,
-            ov ? h('div', { class: 'wd-form-hint' }, 'Zotero 原值：' + (String((ref.localOverrideOriginals || {})[field] ?? '') || '（空）') + ' · 本地已修正，留空保存即恢复') : null,
+            control,
+            helper ? h('div', { class: 'wd-form-hint' }, helper) : null,
+            ov ? h('div', { class: 'wd-form-hint' }, 'Zotero 原值：' + refOverrideHintText(field, (ref.localOverrideOriginals || {})[field]) + ' · 本地已修正，' + (field === 'itemType' ? '选回原值保存即恢复' : '留空保存即恢复')) : null,
           ),
         ))
       }
@@ -161,10 +195,9 @@
             let n = 0
             try {
               for (const field of REF_OVERRIDE_FIELDS) {
-                const input = inputs.get(field)
-                const val = input.value.trim()
-                const initial = String(ref[field] ?? '')
-                if (val === initial) continue
+                const c = controls.get(field)
+                const val = String(c.el.value == null ? '' : c.el.value).trim()
+                if (val === String(c.initial == null ? '' : c.initial).trim()) continue
                 await api(`/projects/${pid}/refs/${encodeURIComponent(ref.key)}/override`, { method: 'PATCH', body: { field, value: val === '' ? null : val } })
                 n++
               }
