@@ -256,7 +256,10 @@
 .wd-org-pool.detail .wd-lib-detail-back { display: inline-flex; }
 .wd-board-head { flex: none; display: flex; align-items: center; gap: 6px; padding: 7px 6px 6px 10px; }
 .wd-board-head > input[type=checkbox] { flex: none; margin: 0; cursor: pointer; }
-.wd-board-title { flex: 0 1 auto; min-width: 0; font-size: 12.5px; font-weight: 600; color: var(--wd-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-board-title-input { flex: 0 1 auto; min-width: 64px; max-width: min(340px, calc(100% - 96px)); height: 24px; box-sizing: border-box; margin: -2px 0 -2px -5px; padding: 2px 5px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--wd-text); font: inherit; font-size: 12.5px; font-weight: 600; line-height: 1.4; outline: none; text-overflow: ellipsis; }
+.wd-board-title-input:hover { background: var(--wd-hover); }
+.wd-board-title-input:focus { border-color: var(--wd-accent); background: var(--wd-bg); box-shadow: 0 0 0 2px var(--wd-accent-soft); }
+.wd-board-title-input::placeholder { color: var(--wd-text3); font-weight: 500; }
 .wd-board-head .wd-mat-count { flex: none; }
 .wd-board-head .grow { flex: 1; min-width: 0; }
 .wd-claims { flex: none; margin: 0 8px 8px; padding: 7px 9px 8px; background: var(--wd-bg1); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); display: flex; flex-direction: column; gap: 5px; max-height: 38%; }

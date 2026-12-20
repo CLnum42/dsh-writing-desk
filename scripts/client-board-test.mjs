@@ -391,14 +391,31 @@ function planGapSlots(id) { return planSection(id).querySelectorAll('.wd-plan-ga
     !!mid.querySelector('.wd-plan-paper') && !mid.querySelector('.wd-org-tab') && !mid.querySelector('.wd-claim') &&
     !mid.querySelector('.wd-bcard') && !mid.querySelector('.wd-plan-card') && !textOf(mid).includes('核心观点'),
     mid.querySelector('.wd-plan-paper') && mid.querySelector('.wd-plan-paper').className)
-  check('中栏标题带编号与范围笔记总数', textOf(mid.querySelector('.wd-board-title')) === '1 第一章' && textOf(mid.querySelector('.wd-mat-count')) === '2',
-    [textOf(mid.querySelector('.wd-board-title')), textOf(mid.querySelector('.wd-mat-count'))])
+  const titleInp = mid.querySelector('.wd-board-title-input')
+  check('中栏标题是可直接编辑的文本框，只显示作者写的标题、不带自动编号，并带范围笔记总数',
+    !!titleInp && titleInp.value === '第一章' && titleInp.getAttribute('aria-label') === '章标题' &&
+    !mid.querySelector('.wd-board-title') && textOf(mid.querySelector('.wd-mat-count')) === '2',
+    [titleInp && titleInp.value, textOf(mid.querySelector('.wd-mat-count'))])
+  fire(titleInp, 'focus')
+  titleInp.value = '二、新标题'
+  fire(titleInp, 'input')
+  check('中栏标题输入实时同步到左侧大纲并写回节点',
+    chapterNode('c1').title === '二、新标题' && textOf(outlineRow('c1').querySelector('.wd-node-title')) === '二、新标题',
+    [chapterNode('c1').title, textOf(outlineRow('c1').querySelector('.wd-node-title'))])
+  fire(titleInp, 'keydown', { key: 'Enter' })
+  fire(titleInp, 'blur')
+  rebuild()
+  check('重绘后中栏标题与左栏标题保持新值，且仍不带自动编号',
+    middleEl().querySelector('.wd-board-title-input').value === '二、新标题' &&
+    textOf(outlineRow('c1').querySelector('.wd-node-title')) === '二、新标题')
+  chapterNode('c1').title = '第一章'
+  rebuild()
   check('中栏顶部提示说明可编辑正文 / 拖笔记 / 点链接打开', /不同步到章节与全文/.test(textOf(mid.querySelector('.wd-plan-sub'))) && /拖到对应小节/.test(textOf(mid.querySelector('.wd-plan-sub'))) && /点笔记链接/.test(textOf(mid.querySelector('.wd-plan-sub'))), textOf(mid.querySelector('.wd-plan-sub')))
 
   const secs = planSections()
   check('中栏根节点标题只在顶部标题栏出现一次，规划稿内不再重复渲染',
     secs.length === 1 && secs[0].getAttribute('data-chapter-id') === 'c1' &&
-    textOf(mid.querySelector('.wd-board-title')) === '1 第一章' &&
+    middleEl().querySelector('.wd-board-title-input').value === '第一章' &&
     !secs[0].querySelector('.wd-plan-sec-head') && !secs[0].querySelector('.wd-plan-sec-title'),
     secs.map(x => textOf(x)))
   check('每个小节都有可编辑正文的 textarea', !!secs[0].querySelector('textarea.wd-plan-body') && secs[0].querySelector('textarea.wd-plan-body').value === '')

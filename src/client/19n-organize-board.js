@@ -1262,10 +1262,78 @@
       const lvl = levelName(hit.depth)
       const title = boardColTitle(key)
       const sections = boardPlanSections(key)
-      const nums = numberingOf(S.data.outline || [])
-      const rootNum = nums.get(key) ? nums.get(key).number : ''
       const rootNode = hit.node
       const totalNotes = sections.reduce((sum, sec) => sum + boardColumnAll(sec.node.id).length, 0)
+
+      // 中栏标题：只显示作者写的节点标题（不带自动派生编号），可直接编辑并实时同步到左侧大纲与自动保存
+      const titleInput = h('input', {
+        class: 'wd-board-title-input',
+        type: 'text',
+        value: nodeTitle(rootNode, hit.depth),
+        placeholder: `未命名${lvl}`,
+        'aria-label': `${lvl}标题`,
+        title: '可直接修改标题，自动同步到左侧大纲',
+        spellcheck: 'false',
+        maxlength: '200',
+      })
+      const syncOutlineTitle = text => {
+        try {
+          if (!rootEl || typeof rootEl.querySelectorAll !== 'function') return
+          const rows = rootEl.querySelectorAll(`.wd-node-row[data-chapter-id="${key}"]`)
+          for (const r of rows) {
+            const t = r.querySelector ? r.querySelector('.wd-node-title') : null
+            if (t) t.textContent = text || `未命名${lvl}`
+          }
+        } catch { /* ignore */ }
+      }
+      const fitTitleWidth = () => {
+        const text = String(titleInput.value || '') || `未命名${lvl}`
+        const units = Array.from(text).reduce((n, ch) => n + (ch.charCodeAt(0) > 255 ? 1 : 0.56), 0)
+        titleInput.style.width = Math.max(64, Math.min(340, Math.round(units * 14 + 22))) + 'px'
+      }
+      fitTitleWidth()
+      let titleBeforeEdit = String(rootNode.title || '')
+      titleInput.addEventListener('focus', () => {
+        const h2 = findChapter(S.data.outline || [], key)
+        titleBeforeEdit = h2 ? String(h2.node.title || '') : titleBeforeEdit
+      })
+      titleInput.addEventListener('input', () => {
+        fitTitleWidth()
+        const h2 = findChapter(S.data.outline || [], key)
+        if (!h2) return
+        const clean = String(titleInput.value || '').replace(/\s+/g, ' ').trim()
+        if (!clean) { syncOutlineTitle(''); return }
+        if (h2.node.title !== clean) { h2.node.title = clean; scheduleSave() }
+        syncOutlineTitle(clean)
+      })
+      titleInput.addEventListener('keydown', e => {
+        e.stopPropagation()
+        if (e.key === 'Enter') { e.preventDefault(); titleInput.blur() }
+        else if (e.key === 'Escape') {
+          e.preventDefault()
+          const h2 = findChapter(S.data.outline || [], key)
+          if (h2 && h2.node.title !== titleBeforeEdit) { h2.node.title = titleBeforeEdit; scheduleSave() }
+          titleInput.value = titleBeforeEdit
+          syncOutlineTitle(titleBeforeEdit)
+          fitTitleWidth()
+          titleInput.blur()
+        }
+      })
+      titleInput.addEventListener('blur', () => {
+        const h2 = findChapter(S.data.outline || [], key)
+        if (!h2) return
+        const clean = String(titleInput.value || '').replace(/\s+/g, ' ').trim()
+        if (!clean) {
+          if (h2.node.title !== titleBeforeEdit) { h2.node.title = titleBeforeEdit; scheduleSave() }
+          titleInput.value = titleBeforeEdit
+          syncOutlineTitle(titleBeforeEdit)
+        } else {
+          if (titleInput.value !== clean) titleInput.value = clean
+          if (h2.node.title !== clean) { h2.node.title = clean; scheduleSave() }
+          syncOutlineTitle(clean)
+        }
+        fitTitleWidth()
+      })
 
       const paper = h('div', { class: 'wd-plan-paper wd-scroll', 'data-scroll-key': 'org-plan' },
         sections.map(boardPlanSection),
@@ -1278,7 +1346,7 @@
         'aria-label': `本${lvl}大纲规划：${title}`,
       },
         h('header', { class: 'wd-board-head' },
-          h('span', { class: 'wd-board-title', title }, (rootNum ? rootNum + ' ' : '') + title),
+          titleInput,
           h('span', { class: 'wd-mat-count', title: '本范围（含下级）挂载的笔记数' }, String(totalNotes)),
           h('span', { class: 'grow' }),
           h('button', {
