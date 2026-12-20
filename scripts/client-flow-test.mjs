@@ -310,6 +310,9 @@ function makeFetch() {
       if (body && body.reason === 'commit') out.git = server.versionGit || { ok: true, committed: true, pushed: true, commit: 'abc1234' }
       return json(out)
     }
+    if (method === 'POST' && p === '/projects/p1/export') {
+      return json({ filename: '预览.md', markdown: '# 导出回导测试\n\n## 第一章\n\n<!-- wd-chapter:c1 -->\n\n正文', warnings: [], referenceCount: 3, chapterCount: 2, wordCount: 123, exportId: 'exp_preview', exportedAt: '2026-12-20T09:00:00.000Z' })
+    }
     if (method === 'POST' && p === '/projects/p1/export/import/preview') {
       server.importPreviewCalls = server.importPreviewCalls || []
       server.importPreviewCalls.push(JSON.parse(JSON.stringify(body || {})))
@@ -2751,6 +2754,12 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     check('导出弹窗提供「导入外部修改…」入口与 .md/.docx 文件选择',
       !!importBtn && !!fileInput && String(fileInput.getAttribute('accept') || '').includes('.docx'),
       expText.slice(0, 200))
+    const pvBtn = byText(expModal, 'button', '预览 Markdown')
+    if (pvBtn) pvBtn.click()
+    await sleep(30)
+    check('导出弹窗：Markdown 预览显示接口返回的章节数与字数',
+      textOf(expModal).includes('章节 2') && textOf(expModal).includes('约 123 字'),
+      textOf(expModal).slice(-160))
     const fakeFile = { name: '外部修改.md', size: 16, arrayBuffer: async () => Uint8Array.from(Buffer.from('dummy markdown!!')).buffer }
     await client.analyzeImportFile(fakeFile)
     await sleep(40)

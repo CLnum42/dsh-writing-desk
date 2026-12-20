@@ -82,13 +82,27 @@
           markdown: r.markdown,
           warnings: r.warnings || [],
           referenceCount: r.referenceCount || 0,
+          chapterCount: r.chapterCount || 0,
+          wordCount: r.wordCount || 0,
+          exportId: r.exportId || '',
+          exportedAt: r.exportedAt || '',
         }
       }
       const warnings = []
       const warnRaw = res.headers.get('x-writing-desk-warnings')
       if (warnRaw) { try { warnings.push(...JSON.parse(decodeURIComponent(warnRaw))) } catch { /* ignore */ } }
       const fnRaw = res.headers.get('x-writing-desk-filename')
-      return { blob: await res.blob(), filename: fnRaw ? decodeURIComponent(fnRaw) : `${S.data.project.name}.docx`, warnings, referenceCount: 0 }
+      const docxWarnings = warnings.slice()
+      const chapterCountRaw = res.headers.get('x-writing-desk-chapter-count')
+      const wordCountRaw = res.headers.get('x-writing-desk-word-count')
+      return {
+        blob: await res.blob(),
+        filename: fnRaw ? decodeURIComponent(fnRaw) : `${S.data.project.name}.docx`,
+        warnings: docxWarnings,
+        referenceCount: 0,
+        chapterCount: Number(chapterCountRaw) || 0,
+        wordCount: Number(wordCountRaw) || 0,
+      }
     }
 
     /** 导出并下载：带进度通知，可取消。成功返回 true。 */

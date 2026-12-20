@@ -237,6 +237,8 @@ export function createVersionHandlers(shared) {
         'x-writing-desk-issues': headerJson(issues),
         'x-writing-desk-warnings': headerJson(warnings),
         'x-writing-desk-export-id': encodeURIComponent(exportMeta.exportId),
+        'x-writing-desk-chapter-count': String(flat.length),
+        'x-writing-desk-word-count': String(totalWords(chapters)),
         'cache-control': 'no-store',
       })
       res.end(buf)
