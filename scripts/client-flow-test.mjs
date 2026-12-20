@@ -1592,6 +1592,15 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('P13 章节文献搜索：未限定范围时命中池内文献，且不再先显示一条「没有匹配」标题',
     textOf(hitBox).includes('访谈闵福德') && !textOf(hitBox).includes('没有匹配') && hitBox.querySelectorAll('.wd-mat-item').length === 1, textOf(hitBox))
   S.data.refs = savedRefs
+  const editorSrc = fs.readFileSync(path.join(dir, '19c-render-editor.js'), 'utf8')
+  const flowSrc = fs.readFileSync(path.join(dir, '19q-paper-flow.js'), 'utf8')
+  const richSrc = fs.readFileSync(path.join(dir, '19u-rich-chapter.js'), 'utf8')
+  const cssA = fs.readFileSync(path.join(dir, '01a-styles.js'), 'utf8')
+  const cssC = fs.readFileSync(path.join(dir, '01c-styles-notes-board.js'), 'utf8')
+  check('P13 章节空节提示：删掉「这一节 / 这一章还是空的」与「加参考笔记 / 从正文开始写」及悬停显隐逻辑',
+    !editorSrc.includes('还是空的') && !editorSrc.includes('加参考笔记') && !editorSrc.includes('从正文开始写')
+      && !flowSrc.includes('wd-empty-hints') && !richSrc.includes('wd-empty-hints')
+      && !cssA.includes('wd-empty-hints') && !cssC.includes('wd-empty-hints'))
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)

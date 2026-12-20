@@ -314,9 +314,6 @@
         scheduleMirrorRefresh(chapter.id)
         track()
         updateCitePicker(ta)
-        // 写作态不重绘中栏，所以「这一节还是空的」那排提示要自己跟上：一旦开始写就收起，清空再回来
-        const emptyHints = rootEl ? rootEl.querySelector('.wd-empty-hints') : null
-        if (emptyHints) emptyHints.style.display = ta.value.trim() ? 'none' : ''
         grow()
       })
       const onSel = () => { track(); updateCitePicker(ta) }

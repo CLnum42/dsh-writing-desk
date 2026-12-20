@@ -8,7 +8,6 @@
 .wd-linkbtn.wd-issue-link { color: var(--wd-warn); }
 .wd-ai-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 0 14px 8px; }
 .wd-ai-instruction { flex: 1; min-width: 0; height: 26px; font-size: 12px; }
-.wd-empty-hints { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 0 14px 6px; font-size: 12px; }
 .wd-empty-cards { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; max-width: 720px; }
 .wd-empty-card { width: 210px; padding: 14px; border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); background: var(--wd-bg1); display: flex; flex-direction: column; gap: 6px; text-align: left; }
 .wd-empty-card .t { font-weight: 600; font-size: 13px; color: var(--wd-text); }

@@ -425,7 +425,6 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
 .wd-chapter-title-editor:hover { background: var(--wd-hover); }
 .wd-chapter-title-editor:focus { border-bottom-color: var(--wd-accent); background: var(--wd-bg); box-shadow: inset 0 -2px 0 var(--wd-accent-soft); }
 .wd-chapter-title-editor::placeholder { color: var(--wd-text3); }
-.wd-editor > .wd-empty-hints { width: 100%; max-width: var(--wd-paper-max); margin-left: auto; margin-right: auto; }
 /* 章节大纲题目框：位于左栏顶部，默认项目名称，独立于 project.name */
 .wd-outline-doc { flex: none; display: flex; flex-direction: column; gap: 2px; padding: 0 10px 9px; border-bottom: 1px solid var(--wd-border-soft); }
 .wd-outline-doc-h { display: flex; align-items: center; justify-content: space-between; min-height: 16px; padding: 0 2px; }

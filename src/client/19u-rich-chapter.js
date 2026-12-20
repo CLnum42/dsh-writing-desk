@@ -456,8 +456,6 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
         if (opts.onChange) { try { opts.onChange() } catch { /* ignore */ } }
         else {
           refreshDraftMeta()
-          const emptyHints = rootEl ? rootEl.querySelector('.wd-empty-hints') : null
-          if (emptyHints) emptyHints.style.display = String(current.draft || '').trim() ? 'none' : ''
           if (typeof refreshChapterCommitButton === 'function') { try { refreshChapterCommitButton(current) } catch { /* ignore */ } }
         }
         paintRef.paint()

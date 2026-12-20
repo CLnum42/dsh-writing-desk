@@ -25,8 +25,6 @@
         const rw = row.querySelector('.wd-node-words')
         if (rw) rw.textContent = words ? `${words} 字` : ''
       }
-      const hints = rootEl ? rootEl.querySelector('.wd-empty-hints') : null
-      if (hints) hints.style.display = chapterUnitHasContent(hit.node) ? 'none' : ''
       // 引用检查与全书字数要扫整棵大纲：每键都算太贵，改成防抖（第 17 章：写作时每次击键不该重算全书）
       scheduleHeavyMeta()
     }
@@ -302,13 +300,6 @@
 
       const isSubtree = !!(chapter.children && chapter.children.length)
       const targetNow = chapterUnitTarget(chapter)
-      const emptyHint = !chapterUnitHasContent(chapter)
-        ? h('div', { class: 'wd-empty-hints' },
-            h('span', { class: 'wd-faint' }, isSubtree ? '这一章还是空的：' : '这一节还是空的：'),
-            h('button', { class: 'wd-chip', type: 'button', onClick: () => openLinksModal('note') }, '加参考笔记'),
-            h('button', { class: 'wd-chip', type: 'button', onClick: focusDraftInput }, '从正文开始写'),
-          )
-        : null
 
       // 纸面：叶子节点沿用单章编辑面；上级节点按大纲顺序显示「自身 + 所有后代」的连续纸面（与全文页同构）
       const paper = isSubtree && typeof renderChapterSubtreeFlow === 'function'
@@ -363,7 +354,6 @@
         h('div', { class: 'wd-chapter-head wd-chapter-head-actions' }, topbar),
         h('div', { class: 'wd-editor-split' },
           h('div', { class: 'wd-editor-main' },
-            emptyHint,
             paper,
             (typeof renderPreview === 'function' ? renderPreview() : null),
           ),
