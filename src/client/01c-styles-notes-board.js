@@ -520,5 +520,27 @@
 .wd-group-zopen { flex: none; margin-left: auto; color: var(--wd-text3); opacity: .7; }
 .wd-lib-grouphead:hover .wd-group-zopen, .wd-lib-grouphead:focus-within .wd-group-zopen { opacity: 1; }
 .wd-lib-grouphead .wd-mat-count { flex: none; }
+
+/* ═══ P9：Zotero 笔记内联层 —— 截图原位显示（替换 [图片批注 · p.N] 占位）/ 行内引文回链 ═══ */
+/* 占位符文字隐藏但保留在文档里：不破坏保存与再次导入时的结构 */
+.wd-rich-pm .wd-zph-hide { font-size: 0; line-height: 0; letter-spacing: 0; color: transparent; -webkit-user-select: none; user-select: none; }
+/* 原位截图：块级 widget 插在占位符所在段落之前；点图看大图，悬停出「看大图」蒙层 */
+.wd-rich-pm .wd-zshot { margin: 6px 0 2px; max-width: 100%; line-height: 0; }
+.wd-zshot-open { position: relative; display: inline-flex; max-width: 100%; padding: 0; border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); background: var(--wd-bg1); overflow: hidden; cursor: zoom-in; vertical-align: top; transition: var(--wd-t); }
+.wd-zshot-open img { display: block; width: auto; max-width: min(100%, 360px); height: auto; max-height: 300px; object-fit: contain; }
+.wd-zshot-open .wd-shot-page { left: 6px; bottom: 6px; }
+.wd-zshot-open:hover, .wd-zshot-open:focus-visible { border-color: var(--wd-accent); box-shadow: var(--wd-shadow-1); }
+.wd-zshot-open:hover .wd-shot-zoom, .wd-zshot-open:focus-visible .wd-shot-zoom { opacity: 1; }
+.wd-zshot-open:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--wd-accent-ring); }
+/* 原图未找到：虚线提示块，整块可点直达 Zotero 对应位置 */
+.wd-zshot-miss { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 8px 10px; border: 1px dashed var(--wd-border); border-radius: var(--wd-r-md); background: transparent; color: var(--wd-text3); font: inherit; font-size: 11.5px; line-height: 1.4; text-align: left; }
+button.wd-zshot-miss { cursor: pointer; transition: var(--wd-t); }
+button.wd-zshot-miss:hover, button.wd-zshot-miss:focus-visible { border-color: var(--wd-accent); background: var(--wd-accent-soft); color: var(--wd-accent); }
+button.wd-zshot-miss:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--wd-accent-ring); }
+/* 行内引文回链：与正文引文胶囊同语言（accent + 虚线下划线），悬停变实线并浮出浅底，末尾小 ↗ 提示会在外部打开 */
+.wd-rich-pm .wd-zcite { color: var(--wd-accent); cursor: pointer; padding: 0 1px; border-radius: 3px; text-decoration: underline; text-decoration-style: dotted; text-decoration-thickness: 1px; text-underline-offset: 3px; transition: var(--wd-t); }
+.wd-rich-pm .wd-zcite::after { content: '↗'; margin-left: 2px; font-size: 0.72em; vertical-align: super; opacity: .7; }
+.wd-rich-pm .wd-zcite:hover { background: var(--wd-accent-soft); text-decoration-style: solid; }
+.wd-shotview-foot { display: inline-flex; align-items: center; gap: 6px; }
 `
 

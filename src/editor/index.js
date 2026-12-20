@@ -12,6 +12,7 @@ import { normalizeCommentDoc } from '../shared/citations-format.js'
 import { normalizeRichDoc, richDocIsEmpty } from '../shared/rich-text.js'
 import { createPastePlugin } from './paste.js'
 import { normalizePasteText } from '../shared/paste-format.js'
+import { planZoteroNoteInline } from '../shared/zotero-note-inline.js'
 import { captionTargetFromEvent, openCaptionEditor, closeCaptionEditor } from './caption-edit.js'
 
 function safeNormalize(doc) {
@@ -191,6 +192,127 @@ function clipboardPlugin(opts) {
   })
 }
 
+/* ── Zotero 笔记内联层（P9）：截图原位显示 + 引文回链 ──
+ * 不改持久化文档：占位符 `[图片批注 · p.5]` 的文字被隐藏，段前插一个块级 widget 显示原图（点开看大图）；
+ * 正文里与 Zotero 引文原文一致的区间加 .wd-zcite，点击按 zotero:// 链接跳到 Zotero 对应页 / 批注位置。 */
+const WD_NOTE_ZOTERO_KEY = new PluginKey('wdNoteZotero')
+
+function buildNoteShotWidget(shot, im, opts) {
+  const d = typeof document !== 'undefined' ? document : null
+  if (!d) return null
+  const pageTxt = shot.page ? 'p.' + shot.page : ''
+  const wrap = d.createElement('div')
+  wrap.setAttribute('contenteditable', 'false')
+  if (im && im.exists) {
+    const cap = 'Zotero 截图' + (shot.page ? ' · 第 ' + shot.page + ' 页' : '')
+    wrap.className = 'wd-zshot'
+    const btn = d.createElement('button')
+    btn.type = 'button'
+    btn.className = 'wd-zshot-open'
+    btn.title = '点击看大图：' + cap
+    btn.setAttribute('aria-label', '查看大图：' + cap)
+    const img = d.createElement('img')
+    img.src = opts && typeof opts.shotUrl === 'function' ? opts.shotUrl(im) : ''
+    img.alt = cap
+    img.draggable = false
+    img.loading = 'lazy'
+    btn.appendChild(img)
+    if (pageTxt) { const badge = d.createElement('span'); badge.className = 'wd-shot-page'; badge.textContent = pageTxt; btn.appendChild(badge) }
+    const zoom = d.createElement('span'); zoom.className = 'wd-shot-zoom'; zoom.setAttribute('aria-hidden', 'true'); zoom.textContent = '看大图'; btn.appendChild(zoom)
+    btn.addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation() })
+    btn.addEventListener('click', e => {
+      e.preventDefault(); e.stopPropagation()
+      if (opts && typeof opts.onOpenShot === 'function') opts.onOpenShot(shot.imageIndex)
+    })
+    wrap.appendChild(btn)
+    return wrap
+  }
+  // 本机没找到原图：显示一个可点的提示块，点了直接去 Zotero 对应位置
+  wrap.className = 'wd-zshot is-missing'
+  const url = im && im.url ? String(im.url) : ''
+  const box = d.createElement(url ? 'button' : 'div')
+  if (url) box.type = 'button'
+  box.className = 'wd-zshot-miss'
+  box.textContent = (pageTxt ? pageTxt + ' 截图未找到' : 'Zotero 截图未找到') + (url ? ' · 在 Zotero 中查看' : '')
+  if (url) {
+    box.title = '本机 Zotero 数据目录里没找到这张截图的原图；点击在 Zotero 中打开对应位置'
+    box.addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation() })
+    box.addEventListener('click', e => {
+      e.preventDefault(); e.stopPropagation()
+      if (opts && typeof opts.onOpenCite === 'function') opts.onOpenCite(url)
+    })
+  }
+  wrap.appendChild(box)
+  return wrap
+}
+
+function noteZoteroPlugin(holder, opts) {
+  const buildSet = doc => {
+    if (!holder || !holder.data) return null
+    let plan
+    try { plan = planZoteroNoteInline(doc.toJSON(), holder.data) } catch { return null }
+    const images = Array.isArray(holder.data.images) ? holder.data.images : []
+    const decos = []
+    for (const s of plan.shots) {
+      const im = images[s.imageIndex] || { exists: !!s.exists, page: s.page }
+      try { if (s.from < s.to) decos.push(Decoration.inline(s.from, s.to, { class: 'wd-zph-hide' })) } catch { /* ignore */ }
+      try {
+        const widget = buildNoteShotWidget(s, im, opts)
+        if (widget) decos.push(Decoration.widget(s.pos, widget, { side: -1, stopEvent: () => true, ignoreSelection: true, key: 'wdzshot-' + s.imageIndex }))
+      } catch { /* ignore */ }
+    }
+    for (const c of plan.cites) {
+      try {
+        decos.push(Decoration.inline(c.from, c.to, {
+          class: 'wd-zcite',
+          'data-zurl': c.url,
+          title: '在 Zotero 中打开' + (c.page ? '第 ' + c.page + ' 页' : '原文位置'),
+          role: 'link',
+        }))
+      } catch { /* ignore */ }
+    }
+    try { return decos.length ? DecorationSet.create(doc, decos) : null } catch { return null }
+  }
+  return new Plugin({
+    key: WD_NOTE_ZOTERO_KEY,
+    state: {
+      init(_cfg, state) { return { set: buildSet(state.doc) } },
+      apply(tr, prev, _old, newState) {
+        const meta = tr.getMeta(WD_NOTE_ZOTERO_KEY)
+        if (meta) return { set: buildSet(newState.doc) }
+        if (tr.docChanged && prev.set) {
+          // 普通编辑（如正文打字）只做位置映射，保留已加载的图片 widget，不重建 DOM、不重新请求图片
+          try { return { set: prev.set.map(tr.mapping, tr.doc) } } catch { return { set: buildSet(newState.doc) } }
+        }
+        return prev
+      },
+    },
+    props: {
+      decorations(state) {
+        const st = WD_NOTE_ZOTERO_KEY.getState(state)
+        return st ? st.set : null
+      },
+      handleDOMEvents: {
+        mousedown(view, event) {
+          const t = event && event.target && event.target.closest ? event.target.closest('.wd-zcite') : null
+          if (!t || (typeof event.button === 'number' && event.button !== 0)) return false
+          if (event.preventDefault) event.preventDefault()
+          return true
+        },
+        click(view, event) {
+          const t = event && event.target && event.target.closest ? event.target.closest('.wd-zcite') : null
+          if (!t) return false
+          if (event.preventDefault) event.preventDefault()
+          if (event.stopPropagation) event.stopPropagation()
+          const url = t.getAttribute('data-zurl')
+          if (url && opts && typeof opts.onOpenCite === 'function') { try { opts.onOpenCite(url) } catch { /* ignore */ } }
+          return true
+        },
+      },
+    },
+  })
+}
+
 function buildPlugins(opts) {
   const rules = [
     textblockTypeInputRule(/^(#{1,4})\s$/, richSchema.nodes.heading, match => ({ level: match[1].length })),
@@ -248,6 +370,7 @@ function buildPlugins(opts) {
     onPasteError: opts.onPasteError,
     onPasteStart: opts.onPasteStart,
   }))
+  if (opts.noteZotero && opts.noteZHolder) plugins.push(noteZoteroPlugin(opts.noteZHolder, opts.noteZotero))
   return plugins
 }
 
@@ -263,13 +386,15 @@ function emptyDocPlugin() {
   })
 }
 
-export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '笔记正文', focusKey = 'lib-detail-content', onChange, onSelectionChange, onSave, onEscape, onFocus, onBlur, onPasteImage, onPasted, onPasteError, onPasteStart, onMathEdit, onNoteRefClick }) {
+export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '笔记正文', focusKey = 'lib-detail-content', onChange, onSelectionChange, onSave, onEscape, onFocus, onBlur, onPasteImage, onPasted, onPasteError, onPasteStart, onMathEdit, onNoteRefClick, noteZotero }) {
   const initial = docFromJSON(doc)
+  const noteZHolder = noteZotero ? { data: null } : null
+  const pluginOpts = { onSave, onEscape, onPasteImage, onPasted, onPasteError, onPasteStart, noteZotero, noteZHolder }
   let view
   const state = EditorState.create({
     doc: initial,
     schema: richSchema,
-    plugins: buildPlugins({ onSave, onEscape, onPasteImage, onPasted, onPasteError, onPasteStart }),
+    plugins: buildPlugins(pluginOpts),
   })
   view = new EditorView(mount, {
     state,
@@ -334,9 +459,15 @@ export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '�
     getDoc() { return safeNormalize(view.state.doc.toJSON()) },
     setDoc(nextDoc) {
       closeCaptionEditor(false, view)
-      const next = EditorState.create({ doc: docFromJSON(nextDoc), schema: richSchema, plugins: buildPlugins({ onSave, onEscape, onPasteImage, onPasted, onPasteError, onPasteStart }) })
+      const next = EditorState.create({ doc: docFromJSON(nextDoc), schema: richSchema, plugins: buildPlugins(pluginOpts) })
       view.updateState(next)
       syncEmpty()
+    },
+    /** Zotero 媒体数据（截图 + 引文回链）到位后调用：在正文里原位画出截图、把引文变成可点的回链。 */
+    setNoteZotero(data) {
+      if (!noteZHolder) return
+      noteZHolder.data = data || null
+      try { view.dispatch(view.state.tr.setMeta(WD_NOTE_ZOTERO_KEY, { data: noteZHolder.data })) } catch { /* ignore */ }
     },
     focus() { try { view.focus() } catch { /* ignore */ } },
     destroy() { closeCaptionEditor(false, view); try { view.destroy() } catch { /* ignore */ } },

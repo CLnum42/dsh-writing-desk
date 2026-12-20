@@ -388,7 +388,7 @@ export function createNoteHandlers(shared) {
       if (!note) throw new HttpError(404, '笔记不存在')
       const s = note.source || {}
       if (!s.annotationId || (s.kind !== 'zotero-note' && s.kind !== 'zotero-annotation' && s.kind !== 'zotero')) {
-        return { images: [], referred: [] }
+        return { images: [], citations: [], referred: [] }
       }
       const libraryID = project.zotero && project.zotero.libraryID
       const parsed = await loadZoteroNoteMedia(zotero, { annotationId: s.annotationId, libraryID })
@@ -398,9 +398,21 @@ export function createNoteHandlers(shared) {
         color: im.color || '',
         key: im.annotationKey || '',
         att: im.attachmentKey || '',
+        pdfKey: im.pdfKey || '',
+        url: im.url || '',
+        w: im.w || '',
+        h: im.h || '',
         exists: !!locateZoteroImage(im.annotationKey, im.attachmentKey),
       }))
-      return { images, referred: parsed.referred || [], ...(parsed.offline ? { offline: true } : {}) }
+      // citations：Zotero 笔记里行内引文的原文与 Zotero 定位链接（笔记右栏把正文里的同文引文变成回链）
+      const citations = (parsed.citations || []).map(c => ({
+        text: c.text || '',
+        url: c.url || '',
+        page: c.page || '',
+        annotationKey: c.annotationKey || '',
+        itemKey: c.itemKey || '',
+      })).filter(c => c.text && c.url)
+      return { images, citations, referred: parsed.referred || [], ...(parsed.offline ? { offline: true } : {}) }
     },
 
     async zoteroImage(req, res, id) {

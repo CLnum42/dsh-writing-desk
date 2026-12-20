@@ -1385,9 +1385,41 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     /zoteroOpenBtn\(/.test(detailSrc) && /wd-zlink wd-note-prov/.test(detailSrc) && /wd-anno-worklink/.test(detailSrc) && /wd-zlink-lg wd-anno-open-btn/.test(detailSrc)
       && !/ic\('external', 13\), '在 Zotero 中打开'/.test(detailSrc)
       && /zoteroOpenIconBtn\(/.test(listSrc))
-  check('P8 截图 / 回链源码：笔记右栏按需请求 zotero-media、图片走 zotero-image，回链走 openExternal(url)；只有 Zotero 来源且含占位符的笔记才触发',
+  check('P8/P9 截图 / 回链源码：笔记右栏按需请求 zotero-media、图片走 zotero-image，回链走 openExternal(url)；所有 Zotero 来源都取一次（行内引文也能回链）',
     /zotero-media/.test(detailSrc) && /zotero-image\?key=/.test(detailSrc) && /openExternal\('url', r\.url\)/.test(detailSrc)
-      && /function noteHasZoteroMedia/.test(detailSrc) && /图片批注\|Referred in/.test(detailSrc))
+      && /function noteHasZoteroMedia/.test(detailSrc) && /src\.kind === 'zotero-note' \|\| src\.kind === 'zotero-annotation' \|\| src\.kind === 'zotero'/.test(detailSrc))
+  const editorSrcP9 = fs.readFileSync(path.join(root, 'src/editor/index.js'), 'utf8')
+  const sharedInlineSrcP9 = fs.readFileSync(path.join(root, 'src/shared/zotero-note-inline.js'), 'utf8')
+  check('P9 Zotero 笔记内联层样式：占位符文字隐藏（.wd-zph-hide）、原位截图（.wd-zshot-open + 复用 p.N 角标 / 看大图蒙层）、引文回链（.wd-zcite 虚线下划线 + 小 ↗ + hover 浅底），全部走 token',
+    /\.wd-rich-pm \.wd-zph-hide \{[^}]*font-size: 0; line-height: 0;/.test(css1c)
+      && /\.wd-zshot-open \{[^}]*border: 1px solid var\(--wd-border-soft\);[^}]*cursor: zoom-in;/.test(css1c)
+      && /\.wd-zshot-open:hover \.wd-shot-zoom/.test(css1c)
+      && /\.wd-rich-pm \.wd-zcite \{[^}]*color: var\(--wd-accent\); cursor: pointer;[^}]*text-decoration-style: dotted;/.test(css1c)
+      && /\.wd-rich-pm \.wd-zcite::after \{[^}]*content: '↗';/.test(css1c)
+      && /\.wd-rich-pm \.wd-zcite:hover \{ background: var\(--wd-accent-soft\); text-decoration-style: solid; \}/.test(css1c)
+      && /\.wd-shotview-foot \{/.test(css1c)
+      && !/#[0-9a-f]{3,8}\b|rgba?\(/i.test(css1c.slice(css1c.indexOf('P9：Zotero 笔记内联层'))))
+  check('P9 编辑器插件源码：noteZotero 插件（widget 插图 + 隐藏占位符 + inline 引文回链）、setNoteZotero 注入数据、普通编辑只做位置映射不重建图片',
+    /const WD_NOTE_ZOTERO_KEY = new PluginKey\('wdNoteZotero'\)/.test(editorSrcP9)
+      && /planZoteroNoteInline\(doc\.toJSON\(\), holder\.data\)/.test(editorSrcP9)
+      && /Decoration\.inline\(s\.from, s\.to, \{ class: 'wd-zph-hide' \}\)/.test(editorSrcP9)
+      && /Decoration\.widget\(s\.pos, widget, \{ side: -1, stopEvent: \(\) => true, ignoreSelection: true/.test(editorSrcP9)
+      && /class: 'wd-zcite',[\s\S]*?'data-zurl': c\.url/.test(editorSrcP9)
+      && /onOpenCite\(url\)/.test(editorSrcP9)
+      && /prev\.set\.map\(tr\.mapping, tr\.doc\)/.test(editorSrcP9)
+      && /setNoteZotero\(data\) \{[\s\S]*?setMeta\(WD_NOTE_ZOTERO_KEY/.test(editorSrcP9))
+  check('P9 内联计划纯函数：识别 [图片批注 · p.N] 文本区间、按页配对截图、引文区间去重、跳过代码块',
+    /export function planZoteroNoteInline\(doc, media\)/.test(sharedInlineSrcP9)
+      && /ZOTERO_SHOT_PLACEHOLDER_RE = \/\^\\\[图片批注/.test(sharedInlineSrcP9)
+      && /leftoverImages/.test(sharedInlineSrcP9)
+      && /inCode/.test(sharedInlineSrcP9))
+  check('P9 笔记右栏接线源码：编辑器挂载传 noteZotero（shotUrl / onOpenShot / onOpenCite），数据到达后 syncNoteZoteroInline 调 setNoteZotero；大图弹窗页脚胶囊跟随当前截图跳 zotero:// 对应页 / 批注，无 url 时才退回打开笔记',
+    /noteZotero: wantMedia \? \{/.test(detailSrc) && /onOpenCite: url => openExternal\('url', url\)/.test(detailSrc)
+      && /function syncNoteZoteroInline/.test(detailSrc) && /ed\.setNoteZotero\(data\)/.test(detailSrc)
+      && /planZoteroNoteInline\(ed\.getDoc\(\), data\)/.test(detailSrc)
+      && /kind: 'url', id: im\.url, label/.test(detailSrc)
+      && /在 Zotero 中打开这条笔记/.test(detailSrc)
+      && /if \(!inline && shotsHost && \(data\.images \|\| \[\]\)\.length\) paintNoteShots\(shotsHost, data, note\)/.test(detailSrc))
   check('P8 清单摘要降噪源码：notePreviewPlain 剥离 [图片批注] / 引文括号 / Referred in，纯截图笔记兜底「Zotero 截图 ×N」',
     /function notePreviewPlain/.test(notesActionSrc) && /\[图片批注/.test(notesActionSrc) && /Referred in/.test(notesActionSrc)
       && /Zotero 截图 ×/.test(notesActionSrc) && /const plain = notePreviewPlain\(n\)/.test(notesActionSrc))

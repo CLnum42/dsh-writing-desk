@@ -404,8 +404,8 @@
 
     function noteHasZoteroMedia(note, content) {
       const src = (note && note.source) || {}
-      if (!(src.kind === 'zotero-note' || src.kind === 'zotero-annotation' || src.kind === 'zotero')) return false
-      return /\[图片批注|Referred in/.test(String(content || ''))
+      // P9：Zotero 来源的笔记一律取一次媒体数据——即使没有截图占位符，行内引文也能变成回链
+      return src.kind === 'zotero-note' || src.kind === 'zotero-annotation' || src.kind === 'zotero'
     }
 
     function fetchNoteZoteroMedia(noteId, stamp) {
@@ -431,6 +431,7 @@
       const startIdx = Math.max(0, okShots.findIndex(im => im.index === (images[startIndex] || {}).index))
       let idx = startIdx
       const host = h('div', { class: 'wd-shotview' })
+      const footJump = h('span', { class: 'wd-shotview-foot' })
       const paint = () => {
         const im = okShots[idx]
         host.innerHTML = ''
@@ -446,6 +447,16 @@
             h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '下一张', 'aria-label': '下一张截图', onClick: () => { idx = (idx + 1) % okShots.length; paint() } }, '下一张 ›'),
           ) : null,
         ))
+        // 页脚胶囊跟着当前这张图走：有 zotero:// 定位链接就直达该截图所在页 / 批注，否则退回打开这条笔记
+        if (footJump) {
+          footJump.innerHTML = ''
+          if (im && im.url) {
+            const label = im.page ? `在 Zotero 中打开第 ${im.page} 页` : '在 Zotero 中打开这页截图'
+            footJump.appendChild(zoteroOpenBtn({ kind: 'url', id: im.url, label, title: '在 Zotero 中打开这张截图对应的原文位置（页码 + 批注）', className: 'wd-zlink-lg' }))
+          } else if (note && note.id) {
+            footJump.appendChild(zoteroOpenBtn({ kind: 'note', id: note.id, label: '在 Zotero 中打开这条笔记', title: '在 Zotero 中打开这条 Zotero 笔记 / 批注', className: 'wd-zlink-lg' }))
+          }
+        }
       }
       paint()
       showModal({
@@ -453,7 +464,7 @@
         width: 760,
         content: host,
         footer: [
-          note && note.id ? zoteroOpenBtn({ kind: 'note', id: note.id, label: '在 Zotero 中打开这条笔记', title: '在 Zotero 中打开这条 Zotero 笔记 / 批注', className: 'wd-zlink-lg' }) : null,
+          footJump,
           h('span', { class: 'grow' }),
           h('span', { class: 'wd-form-hint' }, 'Esc 关闭'),
         ],
@@ -518,13 +529,32 @@
       ))
     }
 
+    /** 把 Zotero 媒体数据交给编辑器：截图原位显示在 [图片批注] 占位处、引文变成回链；
+     *  正文里找不到占位符的截图仍在编辑器上方兜底显示。富文本不可用时返回 false（走纯文本退路）。 */
+    function syncNoteZoteroInline(st, note, data, shotsHost) {
+      const ed = st && st._richEditor
+      if (!ed || typeof ed.setNoteZotero !== 'function') return false
+      try { ed.setNoteZotero(data) } catch { /* ignore */ }
+      try {
+        const plan = planZoteroNoteInline(ed.getDoc(), data)
+        const leftovers = (plan.leftoverImages || []).map(i => (data.images || [])[i]).filter(Boolean)
+        if (shotsHost) {
+          shotsHost.innerHTML = ''
+          if (leftovers.length) paintNoteShots(shotsHost, { images: leftovers }, note)
+        }
+      } catch { /* ignore */ }
+      return true
+    }
+
     function hookNoteZoteroMedia(st, note, shotsHost, refsHost) {
       setTimeout(() => {
         if (!st.id || libDetailState !== st) return
         fetchNoteZoteroMedia(st.id, (note && note.updatedAt) || '').then(data => {
           if (!data || libDetailState !== st) return
           try {
-            if (shotsHost && (data.images || []).length) paintNoteShots(shotsHost, data, note)
+            st._zmedia = data
+            const inline = syncNoteZoteroInline(st, note, data, shotsHost)
+            if (!inline && shotsHost && (data.images || []).length) paintNoteShots(shotsHost, data, note)
             if (refsHost && (data.referred || []).length) paintNoteRefs(refsHost, data)
           } catch { /* ignore */ }
         })
@@ -537,6 +567,8 @@
       const richAvail = typeof richEditorAvailable === 'function' && richEditorAvailable()
       if (!st.doc) st.doc = legacyContentToRichDoc(st.content)
       const zoteroSourced = note && note.source && (note.source.kind === 'zotero-annotation' || note.source.kind === 'zotero-note')
+      // P9：Zotero 来源（带截图 / 引文 / Referred in）需要在正文内原位画出截图与回链；宿主提前创建，编辑器挂载与数据到达都会用
+      const wantMedia = !!note && !isImageNote(note) && noteHasZoteroMedia(note, st.content || note.content || '')
       const plainLen = note ? notePlainText(noteText(note)).length : 0
       const canAiSummary = !!(st.id && note && (plainLen >= 240 || noteAiSummaryText(note)))
       const curNote = () => (S.data.notes || []).find(n => n.id === st.id) || note
@@ -777,10 +809,17 @@
             onSelectionChange: () => { if (richTools) richTools.paint() },
             onSave: () => { saveNow() },
             onEscape: () => { closeLibDetail() },
+            // P9：Zotero 笔记内联层——截图原位显示（点开看大图）、行内引文点击直达 Zotero 对应页 / 批注
+            noteZotero: wantMedia ? {
+              shotUrl: im => zoteroShotUrl(im),
+              onOpenShot: idx => { const d = st._zmedia; if (d && d.images) openZoteroShotModal(d.images, idx, curNote()) },
+              onOpenCite: url => openExternal('url', url),
+            } : undefined,
           })
           if (handle) {
             st._richEditor = handle
             if (richTools) richTools.paint()
+            if (wantMedia && st._zmedia) syncNoteZoteroInline(st, note, st._zmedia, shotsHost)
           } else {
             // 极端情况（打包缺失 / 挂载失败）：退回纯文本编辑，保证笔记仍可修改。
             const ta = h('textarea', { class: 'wd-textarea wd-lib-detail-text', placeholder: '开始写…', 'data-focus-key': 'lib-detail-content' })
@@ -857,8 +896,7 @@
           onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); openExternal('note', st.id) },
         }, ic(provIcon, 12), h('span', { class: 'wd-note-prov-t' }, provLabel), ic('external', 10))
         : h('span', { class: 'wd-note-prov', title: provTip }, ic(provIcon, 12), h('span', { class: 'wd-note-prov-t' }, provLabel))
-      // P8：笔记里带 Zotero 内嵌截图 / Referred in 回链时，在正文上下预留宿主，打开后异步填充
-      const wantMedia = !!note && !isImageNote(note) && noteHasZoteroMedia(note, st.content || note.content || '')
+      // 宿主：富文本路径下只用来兜底显示「正文里没有占位符」的残留截图；纯文本退路下放全部截图
       const shotsHost = wantMedia ? h('div', { class: 'wd-note-media-host' }) : null
       const refsHost = wantMedia ? h('div', { class: 'wd-note-refs-host' }) : null
 

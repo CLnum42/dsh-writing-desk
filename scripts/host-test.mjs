@@ -1560,6 +1560,35 @@ console.log('zotero import unit ok')
   let rejected = false
   try { await J('POST', `/projects/${zp}/open`, { kind: 'url', id: 'file:///etc/passwd' }) } catch (e) { rejected = e.message.includes('只允许') }
   if (!rejected) throw new Error('open url 不应放行非 zotero:// 链接')
+  // P9：行内引文回链 + 截图定位链接（与 Zotero 自己的 open-pdf 协议一致）
+  const pdfUri = 'http://zotero.org/users/1/items/PDFKEY1'
+  const encJ = o => encodeURIComponent(JSON.stringify(o))
+  const annImg = encJ({ annotationKey: 'ANN5', pageLabel: '5', color: '#ffd400', attachmentURI: pdfUri, citationItem: { uris: ['http://zotero.org/users/1/items/ITEM1'], locator: '5' } })
+  const annHl = encJ({ annotationKey: 'HL3', pageLabel: '3', color: '#ffd400', attachmentURI: pdfUri, citationItem: { uris: ['http://zotero.org/users/1/items/ITEM1'], locator: '3' } })
+  const cit5 = encJ({ citationItems: [{ uris: ['http://zotero.org/users/1/items/ITEM1'], locator: '5' }] })
+  const cit3 = encJ({ citationItems: [{ uris: ['http://zotero.org/users/1/items/ITEM1'], locator: '3' }] })
+  const html2 = '<div data-schema-version="8">'
+    + '<p>观点一</p>'
+    + `<p><img alt="" data-attachment-key="ATT5" data-annotation="${annImg}" width="409" height="496"><br><span class="citation" data-citation="${cit5}">(<span class="citation-item">朱振武 和 闵福德, 2017, p. 5</span>)</span></p>`
+    + '<blockquote><p><span class="highlight" data-annotation="' + annHl + '">“我很反感翻译理论”。</span></p>'
+    + `<p>📍 引自：<span class="citation" data-citation="${cit3}">(<span class="citation-item">朱振武 和 闵福德, 2017, p. 3</span>)</span></p></blockquote>`
+    + `<p>正文里再引一次：<span class="citation" data-citation="${cit3}">(<span class="citation-item">朱振武 和 闵福德, 2017, p. 3</span>)</span></p>`
+    + '</div>'
+  const p2 = parseZoteroNoteMedia(html2)
+  if (p2.images.length !== 1 || p2.images[0].url !== 'zotero://open-pdf/library/items/PDFKEY1?page=5&annotation=ANN5' || p2.images[0].pdfKey !== 'PDFKEY1' || p2.images[0].w !== '409' || p2.images[0].h !== '496') throw new Error('截图定位链接不符：' + JSON.stringify(p2.images))
+  if (p2.citations.length !== 3) throw new Error('应解析出 3 条引文：' + JSON.stringify(p2.citations))
+  if (p2.citations[0].text !== '(朱振武 和 闵福德, 2017, p. 5)' || p2.citations[0].url !== 'zotero://open-pdf/library/items/PDFKEY1?page=5&annotation=ANN5' || p2.citations[0].via !== 'image') throw new Error('紧跟截图的引文应跳到该截图批注：' + JSON.stringify(p2.citations[0]))
+  if (p2.citations[1].url !== 'zotero://open-pdf/library/items/PDFKEY1?page=3&annotation=HL3' || p2.citations[1].via !== 'annotation' || p2.citations[1].page !== '3') throw new Error('紧跟高亮批注的「引自」引文应跳到高亮位置：' + JSON.stringify(p2.citations[1]))
+  if (p2.citations[2].url !== 'zotero://open-pdf/library/items/PDFKEY1?page=3&annotation=HL3' || p2.citations[2].text !== '(朱振武 和 闵福德, 2017, p. 3)') throw new Error('正文里重复出现的同页引文同样可回链：' + JSON.stringify(p2.citations[2]))
+  // 只有页码、没有批注信息时仍能跳到 PDF 该页；非数字定位符退回选中文献条目
+  const citOnly = '<p><span class="citation" data-citation="' + cit5 + '">(<span class="citation-item">朱振武 和 闵福德, 2017, p. 5</span>)</span></p>'
+  const pNoPdf = parseZoteroNoteMedia(citOnly)
+  if (pNoPdf.citations.length !== 1 || pNoPdf.citations[0].url !== 'zotero://select/library/items/ITEM1') throw new Error('没有附件信息时引文应退回 select/library/items：' + JSON.stringify(pNoPdf.citations))
+  const html3 = `<p><img alt="" data-attachment-key="ATT5" data-annotation="${annImg}"></p>${citOnly}`
+  const pPage = parseZoteroNoteMedia(html3)
+  // 跨段但有 pdfKey：只能拿到 page 时也应带 page 到 PDF 页（没有可用 annotation 时不硬塞上一个批注）
+  if (pPage.citations.length !== 1 || !pPage.citations[0].url.startsWith('zotero://open-pdf/library/items/PDFKEY1?')) throw new Error('有附件信息时应构造 open-pdf 链接：' + JSON.stringify(pPage.citations))
+
   delete process.env.WRITING_DESK_ZOTERO_DATA_DIR
   fs.rmSync(zd, { recursive: true, force: true })
   console.log('P8 zotero media/url ok')

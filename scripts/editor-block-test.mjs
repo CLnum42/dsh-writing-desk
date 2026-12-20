@@ -4,6 +4,8 @@ import { history } from 'prosemirror-history'
 import { richSchema } from '../src/editor/schema.js'
 import { insertRichBlock, insertRichTable, insertRichPlainText, execRichCommand, richCanUndo, richCanRedo, focusRichMarker, updateRichMarker } from '../src/editor/index.js'
 import { insertPastedBlocks } from '../src/editor/paste.js'
+import { normalizeRichDoc, markdownToRichDoc } from '../src/shared/rich-text.js'
+import { planZoteroNoteInline } from '../src/shared/zotero-note-inline.js'
 
 let fails = 0
 let total = 0
@@ -110,6 +112,40 @@ const baseDoc = () => richSchema.nodeFromJSON({ type: 'doc', content: [{ type: '
   const after = []
   view.state.doc.descendants(n => { if (n.type.name === 'citation') after.push(n.attrs.locator) })
   check('updateRichMarker 可更新页码范围 locator', after[0] === '20', after)
+}
+
+// 2) P9：Zotero 笔记内联计划（截图占位区间 + widget 位置 + 引文回链区间），位置与 ProseMirror 完全一致
+{
+  const content = '# 标题\n\n一段自己的观点。\n\n[图片批注 · p.5]\n(朱振武 和 闵福德, 2017, p. 5)\n\n> 📍 引自：(朱振武 和 闵福德, 2017, p. 3)\n\n结尾'
+  const docJson = normalizeRichDoc(markdownToRichDoc(content))
+  const pmDoc = richSchema.nodeFromJSON(docJson)
+  const media = {
+    images: [{ index: 0, page: '5', exists: true, key: 'ANN5', att: 'ATT5' }],
+    citations: [
+      { text: '(朱振武 和 闵福德, 2017, p. 5)', url: 'zotero://open-pdf/library/items/PDF?page=5&annotation=ANN5', page: '5', annotationKey: 'ANN5' },
+      { text: '(朱振武 和 闵福德, 2017, p. 3)', url: 'zotero://open-pdf/library/items/PDF?page=3&annotation=HL3', page: '3', annotationKey: 'HL3' },
+    ],
+  }
+  const plan = planZoteroNoteInline(docJson, media)
+  check('plan：识别出 1 处截图占位符，区间文字就是 [图片批注 · p.5]', plan.shots.length === 1 && plan.placeholderCount === 1 && pmDoc.textBetween(plan.shots[0].from, plan.shots[0].to) === '[图片批注 · p.5]', plan.shots)
+  check('plan：截图片段插在占位符所在段落起点（段首文字是占位符）', !!pmDoc.nodeAt(plan.shots[0].pos) && pmDoc.nodeAt(plan.shots[0].pos).type.name === 'paragraph' && pmDoc.nodeAt(plan.shots[0].pos).textContent.startsWith('[图片批注'), pmDoc.nodeAt(plan.shots[0].pos) && pmDoc.nodeAt(plan.shots[0].pos).textContent)
+  check('plan：占位符配对到同页截图且无残留', plan.shots[0].imageIndex === 0 && plan.shots[0].page === '5' && plan.leftoverImages.length === 0, plan)
+  check('plan：两处引文（段落内 + 引用块内）都命中，区间文字与链接正确', plan.cites.length === 2 && plan.cites.every(c => pmDoc.textBetween(c.from, c.to) === c.text) && plan.cites[0].url.includes('annotation=ANN5') && plan.cites[1].url.includes('annotation=HL3'), plan.cites)
+}
+{
+  // 同页多张 / 乱序 / 残留 / 代码块不链接
+  const doc2 = normalizeRichDoc(markdownToRichDoc('[图片批注 · p.7]\n\n[图片批注 · p.5]\n\n```\n[图片批注 · p.9]\n(朱振武 和 闵福德, 2017, p. 9)\n```'))
+  const media2 = {
+    images: [{ page: '5', exists: true }, { page: '7', exists: true }, { page: '9', exists: false }],
+    citations: [{ text: '(朱振武 和 闵福德, 2017, p. 9)', url: 'zotero://open-pdf/library/items/PDF?page=9', page: '9' }],
+  }
+  const p2 = planZoteroNoteInline(doc2, media2)
+  check('plan：占位符优先按页码配对（p.7→第 2 张，p.5→第 1 张）', p2.shots.length === 2 && p2.shots[0].imageIndex === 1 && p2.shots[1].imageIndex === 0, p2.shots)
+  check('plan：正文里没有占位符的截图进入 leftoverImages；代码块内的占位符 / 引文不处理', p2.leftoverImages.length === 1 && p2.leftoverImages[0] === 2 && p2.cites.length === 0 && p2.shots.every(s => s.page !== '9'), { left: p2.leftoverImages, cites: p2.cites })
+}
+{
+  const p3 = planZoteroNoteInline(normalizeRichDoc(markdownToRichDoc('[图片批注 · p.5]\n\n[图片批注 · p.8]')), { images: [{ page: '5', exists: true }], citations: [] })
+  check('plan：多出来的占位符（没有对应截图）不生成片段，已有的仍正常配对', p3.shots.length === 1 && p3.shots[0].imageIndex === 0 && p3.leftoverImages.length === 0, p3)
 }
 
 if (fails) { console.error(`\n${fails} / ${total} 项失败`); process.exit(1) }

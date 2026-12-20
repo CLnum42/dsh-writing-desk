@@ -1174,9 +1174,13 @@ function selectChapter(key) {
   server.zoteroMedia = {
     n_p8_zot: {
       images: [
-        { index: 0, page: '5', color: '#ffd400', key: 'ANN5', att: 'ATT5', exists: true },
-        { index: 1, page: '6', color: '#ffd400', key: 'ANN6', att: 'ATT6', exists: true },
-        { index: 2, page: '7', color: '', key: '', att: '', exists: false },
+        { index: 0, page: '5', color: '#ffd400', key: 'ANN5', att: 'ATT5', pdfKey: 'PDF1', url: 'zotero://open-pdf/library/items/PDF1?page=5&annotation=ANN5', exists: true },
+        { index: 1, page: '6', color: '#ffd400', key: 'ANN6', att: 'ATT6', pdfKey: 'PDF1', url: 'zotero://open-pdf/library/items/PDF1?page=6&annotation=ANN6', exists: true },
+        { index: 2, page: '7', color: '', key: '', att: '', pdfKey: '', url: '', exists: false },
+      ],
+      citations: [
+        { text: '(朱振武 和 闵福德, 2017, p. 5)', url: 'zotero://open-pdf/library/items/PDF1?page=5&annotation=ANN5', page: '5', annotationKey: 'ANN5', itemKey: 'ITEM1' },
+        { text: '(朱振武 和 闵福德, 2017, p. 6)', url: 'zotero://open-pdf/library/items/PDF1?page=6&annotation=ANN6', page: '6', annotationKey: 'ANN6', itemKey: 'ITEM1' },
       ],
       referred: [{ key: 'NOTEK9', label: '第三章 闵福德的多元观念/3.1.3 反现代性的话语建构', url: 'zotero://note/u/NOTEK9/?ignore=1&line=85' }],
     },
@@ -1217,10 +1221,16 @@ function selectChapter(key) {
   fire(p8ShotBtn, 'click', { target: p8ShotBtn })
   const p8Modal = doc.body.querySelector('.wd-shotview')
   const p8ModalImg = doc.body.querySelector('.wd-shotview-img')
-  check('P8 点缩略图弹出大图（img 取自 zotero-image，底部计数 1 / 2 与统一 Zotero 胶囊）', !!p8Modal && !!p8ModalImg && /zotero-image\?key=ANN5/.test(p8ModalImg.getAttribute('src') || '') && textOf(p8Modal).includes('第 5 页（1/2）') && textOf(doc.body.querySelector('.wd-modal-foot') || p8Modal).includes('在 Zotero 中打开这条笔记') && textOf(p8Modal).includes('1 / 2'), p8Modal && textOf(p8Modal))
+  check('P8/P9 点缩略图弹出大图（img 取自 zotero-image，底部计数 1 / 2）；页脚胶囊直达当前截图在 Zotero 的原文位置（第 5 页 + 批注）', !!p8Modal && !!p8ModalImg && /zotero-image\?key=ANN5/.test(p8ModalImg.getAttribute('src') || '') && textOf(p8Modal).includes('第 5 页（1/2）') && textOf(p8Modal).includes('1 / 2') && textOf(doc.body.querySelector('.wd-modal-foot') || p8Modal).includes('在 Zotero 中打开第 5 页'), p8Modal && textOf(doc.body.querySelector('.wd-modal-foot') || p8Modal))
+  const p9JumpBtn = doc.body.querySelector('.wd-modal-foot .wd-zlink')
+  const p9JumpCalls0 = calls.length
+  fire(p9JumpBtn, 'click', { target: p9JumpBtn })
+  await sleep(10)
+  const p9JumpCall = calls.slice(p9JumpCalls0).find(c => c.method === 'POST' && c.path === '/projects/p1/open')
+  check('P9 点大图弹窗页脚胶囊 → open { kind: url, id: zotero://open-pdf/…page=5&annotation=ANN5 }', !!p9JumpCall && p9JumpCall.body.kind === 'url' && p9JumpCall.body.id === 'zotero://open-pdf/library/items/PDF1?page=5&annotation=ANN5', p9JumpCall && p9JumpCall.body)
   const p8Next = p8Modal && p8Modal.querySelectorAll('.wd-shotview-nav .wd-btn').find(b => textOf(b).includes('下一张'))
   fire(p8Next, 'click', { target: p8Next })
-  check('P8 大图弹窗「下一张」切到第 6 页（2/2），图片地址随之切换', /zotero-image\?key=ANN6/.test((p8Modal.querySelector('.wd-shotview-img') || {}).getAttribute ? p8Modal.querySelector('.wd-shotview-img').getAttribute('src') : '') && textOf(p8Modal).includes('第 6 页（2/2）'), textOf(p8Modal))
+  check('P8/P9 大图弹窗「下一张」切到第 6 页（2/2），图片地址随之切换，页脚胶囊跟着切到第 6 页 + ANN6', /zotero-image\?key=ANN6/.test((p8Modal.querySelector('.wd-shotview-img') || {}).getAttribute ? p8Modal.querySelector('.wd-shotview-img').getAttribute('src') : '') && textOf(p8Modal).includes('第 6 页（2/2）') && textOf(doc.body.querySelector('.wd-modal-foot') || p8Modal).includes('在 Zotero 中打开第 6 页'), textOf(doc.body.querySelector('.wd-modal-foot') || p8Modal))
   closeAllModalsSafe()
 
   // 本地笔记：没有 Zotero 胶囊（不可点），也没有截图带宿主

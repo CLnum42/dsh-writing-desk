@@ -27,7 +27,7 @@ export function zoteroDataDir() {
   return process.env.WRITING_DESK_ZOTERO_DATA_DIR || config.zoteroDataDir || path.join(os.homedir(), 'Zotero')
 }
 
-/** 解析 data-annotation 属性（URL 编码的 JSON）：批注 key、页码、颜色。 */
+/** 解析 data-annotation 属性（URL 编码的 JSON）：批注 key、页码、颜色、所在 PDF 附件 key。 */
 function parseDataAnnotation(raw) {
   if (!raw) return {}
   try {
@@ -35,10 +35,70 @@ function parseDataAnnotation(raw) {
     const page = j.pageLabel != null && j.pageLabel !== ''
       ? String(j.pageLabel)
       : (j.position && typeof j.position.pageIndex === 'number' ? String(j.position.pageIndex + 1) : '')
-    return { annotationKey: String(j.annotationKey || ''), page, color: String(j.color || '') }
+    const ci = j.citationItem || {}
+    return {
+      annotationKey: String(j.annotationKey || ''),
+      page,
+      color: String(j.color || ''),
+      pdfKey: keyFromZoteroUri(j.attachmentURI),
+      itemKey: keyFromZoteroUri(Array.isArray(ci.uris) ? ci.uris[0] : ''),
+      locator: String(ci.locator || ''),
+    }
   } catch {
     return {}
   }
+}
+
+/** 从 Zotero 的 item / 附件 URI（http://zotero.org/users/…/items/<KEY>）里取末尾 key。 */
+function keyFromZoteroUri(uri) {
+  const m = /\/items\/([A-Za-z0-9]+)\/?$/.exec(String(uri || ''))
+  return m ? m[1] : ''
+}
+
+/** 解析 data-citation 属性（URL 编码的 JSON）：被引文献 key 与定位符（如页码 "5"）。 */
+function parseCitationAttr(raw) {
+  if (!raw) return {}
+  try {
+    const j = JSON.parse(decodeURIComponent(raw))
+    const first = (Array.isArray(j.citationItems) && j.citationItems[0]) || {}
+    return {
+      itemKey: keyFromZoteroUri(Array.isArray(first.uris) ? first.uris[0] : ''),
+      locator: String(first.locator != null ? first.locator : (first.locator == null && first.label != null ? first.label : '')),
+    }
+  } catch {
+    return {}
+  }
+}
+
+/**
+ * 与 Zotero 自己的「在阅读器中定位」链接一致：
+ *   zotero://open-pdf/library/items/<PDF 附件 key>?page=<页>&annotation=<批注 key>
+ * 带 annotation 时 Zotero 会跳到该批注（截图 / 高亮）所在位置并选中它。
+ */
+export function zoteroAnnotationUrl(pdfKey, page, annotationKey) {
+  const att = String(pdfKey || '')
+  if (!SAFE_KEY.test(att)) return ''
+  const q = []
+  if (/^\d+$/.test(String(page || ''))) q.push(`page=${encodeURIComponent(String(page))}`)
+  if (annotationKey && SAFE_KEY.test(String(annotationKey))) q.push(`annotation=${encodeURIComponent(String(annotationKey))}`)
+  return `zotero://open-pdf/library/items/${encodeURIComponent(att)}${q.length ? '?' + q.join('&') : ''}`
+}
+
+/** 从 `<span ...>` 开标签之后开始，按 <span> / </span> 配平取到外层闭合标签之前的内容。 */
+function spanInner(src, from) {
+  let depth = 1
+  const re = /<\/?span\b[^>]*>/gi
+  re.lastIndex = from
+  let m
+  while ((m = re.exec(src))) {
+    if (m[0][1] === '/') {
+      depth--
+      if (depth === 0) return src.slice(from, m.index)
+    } else if (!/\/\s*>$/.test(m[0])) {
+      depth++
+    }
+  }
+  return src.slice(from, from + 600)
 }
 
 function attrOf(tag, name) {
@@ -47,27 +107,94 @@ function attrOf(tag, name) {
 }
 
 /**
- * 从 Zotero 笔记 HTML 中抽取内嵌截图与 Referred in 回链（都按出现顺序）。
+ * 从 Zotero 笔记 HTML 中抽取内嵌截图、行内引文与 Referred in 回链（都按出现顺序）。
+ * 每条引文 / 截图都算出与 Zotero 自身一致的 zotero:// 定位链接（到 PDF 页码，能定位批注时再到批注）。
  * @param {string} html
- * @returns {{ images: {attachmentKey:string, annotationKey:string, page:string, color:string}[], referred: {key:string, label:string, url:string}[] }}
+ * @returns {{ images: object[], citations: object[], referred: {key:string, label:string, url:string}[] }}
  */
 export function parseZoteroNoteMedia(html) {
   const src = String(html || '')
   const images = []
+  const citations = []
   const seen = new Set()
-  const imgRe = /<img\b[^>]*>/gi
+  const tokenRe = /<img\b[^>]*>|<span\b[^>]*\bdata-(?:annotation|citation)\s*=\s*"[^"]*"[^>]*>/gi
+  let firstPdfKey = ''
+  let lastImg = null
+  let lastAnn = null
   let m
-  while ((m = imgRe.exec(src))) {
+  while ((m = tokenRe.exec(src))) {
     const tag = m[0]
-    const attachmentKey = attrOf(tag, 'data-attachment-key')
-    const ann = parseDataAnnotation(attrOf(tag, 'data-annotation'))
-    const annotationKey = ann.annotationKey
-    // 只收 Zotero 批注截图（带 data-annotation / 附件 key 的内嵌图）；普通外链图片忽略。
-    if (!annotationKey && !attachmentKey) continue
-    const dedupe = annotationKey || attachmentKey
-    if (seen.has(dedupe)) continue
-    seen.add(dedupe)
-    images.push({ attachmentKey, annotationKey, page: ann.page || '', color: ann.color || '' })
+    if (/^<img\b/i.test(tag)) {
+      const attachmentKey = attrOf(tag, 'data-attachment-key')
+      const ann = parseDataAnnotation(attrOf(tag, 'data-annotation'))
+      const annotationKey = ann.annotationKey
+      // 只收 Zotero 批注截图（带 data-annotation / 附件 key 的内嵌图）；普通外链图片忽略。
+      if (!annotationKey && !attachmentKey) continue
+      if (ann.pdfKey && !firstPdfKey) firstPdfKey = ann.pdfKey
+      const dedupe = annotationKey || attachmentKey
+      if (!seen.has(dedupe)) {
+        seen.add(dedupe)
+        images.push({
+          attachmentKey,
+          annotationKey,
+          page: ann.page || '',
+          color: ann.color || '',
+          pdfKey: ann.pdfKey || '',
+          itemKey: ann.itemKey || '',
+          locator: ann.locator || '',
+          w: attrOf(tag, 'width'),
+          h: attrOf(tag, 'height'),
+          url: ann.pdfKey ? zoteroAnnotationUrl(ann.pdfKey, ann.page || ann.locator, annotationKey) : '',
+        })
+      }
+      lastImg = { end: tokenRe.lastIndex, ann, annotationKey }
+      continue
+    }
+    const isCitation = /\bdata-citation\s*=/i.test(tag)
+    if (!isCitation) {
+      // 高亮 / 下划线 / 笔记等普通批注：记录为「最近一条批注」，供后面的 「引自」引文回跳用
+      const ann = parseDataAnnotation(attrOf(tag, 'data-annotation'))
+      if (ann.annotationKey) {
+        if (ann.pdfKey && !firstPdfKey) firstPdfKey = ann.pdfKey
+        lastAnn = ann
+      }
+      continue
+    }
+    const cit = parseCitationAttr(attrOf(tag, 'data-citation'))
+    const inner = spanInner(src, tokenRe.lastIndex)
+    const text = decodeEntities(inner.replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim()
+    if (!text) continue
+    const locator = cit.locator || ''
+    let url = ''
+    let page = ''
+    let annotationKey = ''
+    let via = ''
+    // ① 同一段里紧跟在截图后面的引文：直接跳到那张截图的批注位置
+    if (lastImg && lastImg.ann && !/<\/p>/i.test(src.slice(lastImg.end, m.index)) && (m.index - lastImg.end) < 1500) {
+      const ann = lastImg.ann
+      page = locator || ann.page || ''
+      annotationKey = lastImg.annotationKey || ann.annotationKey || ''
+      url = zoteroAnnotationUrl(ann.pdfKey, page || ann.page, annotationKey)
+      via = 'image'
+    }
+    // ② 紧随某条高亮批注的引文（如「📍 引自：…」）：跳到那条高亮的位置
+    if (!url && lastAnn && (!locator || lastAnn.locator === locator || lastAnn.page === locator)) {
+      page = locator || lastAnn.page || ''
+      annotationKey = lastAnn.annotationKey || ''
+      url = zoteroAnnotationUrl(lastAnn.pdfKey, page || lastAnn.page, annotationKey)
+      via = 'annotation'
+    }
+    // ③ 只知道页码：跳到 PDF 该页
+    if (!url && firstPdfKey && /^\d+$/.test(locator)) {
+      page = locator
+      url = zoteroAnnotationUrl(firstPdfKey, locator, '')
+      via = 'page'
+    }
+    // ④ 兜底：在 Zotero 中选中被引文献条目
+    if (!url && cit.itemKey) url = `zotero://select/library/items/${encodeURIComponent(cit.itemKey)}`
+    if (!url) continue
+    if (!page && /^\d+$/.test(locator)) page = locator
+    citations.push({ text, url, page, annotationKey, itemKey: cit.itemKey || '', attachmentKey: firstPdfKey || '', via })
   }
   const referred = []
   const refRe = /Referred\s+in\s*<a\b[^>]*\bhref\s*=\s*"([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi
@@ -79,7 +206,7 @@ export function parseZoteroNoteMedia(html) {
     if (referred.some(r => r.url === url)) continue
     referred.push({ key: km ? km[1] : '', label: label || '引用了这条笔记的 Zotero 笔记', url })
   }
-  return { images, referred }
+  return { images, citations, referred }
 }
 
 /**
@@ -121,18 +248,18 @@ export function clearZoteroMediaCache() {
 
 /**
  * 取一条 Zotero 笔记（或批注）原始 HTML 里的截图与回链。
- * 失败时返回 { images: [], referred: [], offline: true }，不缓存失败结果。
+ * 失败时返回 { images: [], citations: [], referred: [], offline: true }，不缓存失败结果。
  */
 export async function loadZoteroNoteMedia(zotero, { annotationId, libraryID }) {
   const id = String(annotationId || '')
-  if (!id || !zotero) return { images: [], referred: [], offline: true }
+  if (!id || !zotero) return { images: [], citations: [], referred: [], offline: true }
   if (noteMediaCache.has(id)) return noteMediaCache.get(id)
   let html = ''
   try {
     const one = await zotero.getAnnotation(id, { libraryID, maxTokens: 100000 })
     html = one && typeof one.content === 'string' ? one.content : ''
   } catch {
-    return { images: [], referred: [], offline: true }
+    return { images: [], citations: [], referred: [], offline: true }
   }
   const parsed = parseZoteroNoteMedia(html)
   noteMediaCache.set(id, parsed)
