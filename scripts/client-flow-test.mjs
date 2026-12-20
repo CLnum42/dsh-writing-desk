@@ -290,6 +290,7 @@ const factorySrc = `
     selectAdjacentChapterUnit, adjacentChapterUnitId, segGoPending, emptyState, fmtDayShort,
     renderHome, renderTopbar, homeProjectCard,
     setHostLayout, hostSidebarCollapsed, collapseHostSidebarForDesk, releaseHostSidebarIfNeeded,
+    buildRefSidebarSections, matItem, buildMaterialsSearch,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -1547,6 +1548,50 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     /logo: '<svg viewBox="0 0 24 24" fill="none"><rect x="1.6" y="1.6" width="20.8" height="20.8" rx="5.8"/.test(constantsSrc)
       && /function WritingDeskIcon[\s\S]*?__html: ICONS\.logoPen/.test(reactSrc) && /logoPen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"/.test(constantsSrc)
       && /ic\('logo', 22\)/.test(shellSrc) && /ic\('logo', 40\)/.test(shellSrc))
+}
+
+/* ── P13 章节 / 全文右栏优化 ── */
+{
+  const cssPanels = fs.readFileSync(path.join(dir, '01b-styles-panels.js'), 'utf8')
+  check('P13 文献行：引用按钮不再压住标题（三元类 padding-right 压过 .wd-mat-row 简写）',
+    cssPanels.includes('.wd-mat-item .wd-mat-row.wd-mat-refrow { padding-right: 38px; }'))
+  check('P13 文献行按钮：纯图标 24×24（不再是文字「引用」）',
+    cssPanels.includes('.wd-mat-citebtn { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0;'))
+  const refs = [
+    { key: 'R1', title: '访谈闵福德', creators: [{ lastName: '朱振武' }], date: '2017' },
+    { key: 'R2', title: 'Speech in the English Novel', creators: [{ lastName: 'Page' }], date: '1988' },
+  ]
+  const mkBox = nodes => { const b = doc.createElement('div'); const add = n => { if (Array.isArray(n)) n.forEach(add); else if (n) b.appendChild(n) }; add(nodes); return b }
+  const wrapBox = mkBox(client.buildRefSidebarSections(refs, new Set(['R1']), () => ({ readOnly: true })))
+  check('P13 文献分组：部分已引时两组都在；分组内不重复贴「已引」；按钮无文字',
+    textOf(wrapBox).includes('还没引用') && textOf(wrapBox).includes('已引用')
+      && wrapBox.querySelectorAll('.wd-mat-item').length === 2
+      && wrapBox.querySelectorAll('.wd-mat-tag').length === 0
+      && textOf(wrapBox.querySelector('.wd-mat-citebtn')) === ''
+      && wrapBox.querySelector('.wd-mat-citebtn').getAttribute('aria-label') === '在正文光标处插入引用',
+    textOf(wrapBox))
+  const allCitedBox = mkBox(client.buildRefSidebarSections(refs, new Set(['R1', 'R2']), () => ({ readOnly: true })))
+  check('P13 文献分组：全部已引时空组不占位（无「还没引用 0 / 都已经引用过了」）',
+    !textOf(allCitedBox).includes('还没引用') && !textOf(allCitedBox).includes('都已经引用过了') && allCitedBox.querySelectorAll('.wd-mat-item').length === 2)
+  // 搜索只作用在文献页签：不再吐出笔记候选
+  const savedRefs = S.data.refs
+  S.data.refs = refs
+  const noteOnly = client.buildMaterialsSearch(
+    { noteIds: [], refKeys: [], draft: '' },
+    { notes: [{ id: 'n1', title: '未归类 A', content: '未归类' }], refs: [], refLimited: false },
+    '未归类',
+  )
+  const noteBox = mkBox(noteOnly)
+  check('P13 章节文献搜索：只搜文献、不再返回笔记候选，空结果提示「没有匹配的文献」',
+    !textOf(noteBox).includes('未归类') && textOf(noteBox).includes('没有匹配的文献'), textOf(noteBox))
+  const hitBox = mkBox(client.buildMaterialsSearch(
+    { noteIds: [], refKeys: [], draft: '' },
+    { notes: [], refs: [], refLimited: false },
+    '闵福德',
+  ))
+  check('P13 章节文献搜索：未限定范围时命中池内文献，且不再先显示一条「没有匹配」标题',
+    textOf(hitBox).includes('访谈闵福德') && !textOf(hitBox).includes('没有匹配') && hitBox.querySelectorAll('.wd-mat-item').length === 1, textOf(hitBox))
+  S.data.refs = savedRefs
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)

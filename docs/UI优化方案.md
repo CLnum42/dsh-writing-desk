@@ -236,3 +236,26 @@
 ### P12 统一品牌标
 - `01-constants.js` 新增 `ICONS.logo`：24×24 圆角方底（`rect 1.6/1.6/20.8 rx 5.8`，`currentColor` 10% 填充 + 24% 描边）+ 内缩倾斜钢笔（1.8 描边），与首页 40px 品牌标同构。
 - `ICONS.logoPen`：同一钢笔笔形与倾角放大到 24×24 画幅、1.7 线描、无底色，专门给 DSH 左侧栏入口 `WritingDeskIcon`（外层 `.wd-side-logo` 撑满宿主传入的 `size`，`currentColor` 适配主题），与侧栏其他单色线图标一致；`19a-render-shell.js` 的顶栏品牌与首页 Hero 用 `ic('logo', 22)` / `ic('logo', 40)`。
+
+### P13 章节 / 全文右栏优化
+
+**诊断**（实机截图 + 代码）：
+1. 文献行标题被「引用」按钮遮住：`.wd-mat-refrow { padding-right:64px }` 写在 `.wd-mat-row { padding:6px 8px }` 之前，同特异性被覆盖，且文字按钮占宽。
+2. 文献分组空组冗余：「还没引用 0」「已引用 0」与空态总是渲染；已引用组内每行再贴「已引」标签。
+3. 章节右栏搜索框写「搜索或添加笔记、文献…」，实际只该搜文献；有结果时仍显示「没有匹配且未关联的笔记或文献」。
+4. 全文「检查」口径分裂：`3703 / 800 字` 把全书字数与局部目标并排；空白按叶节点计 `2 节`，列表按全部节点列出 5 行；状态行单行塞入编号 / 标题 / 字数 / 状态，标题被挤断；「引用检查正常」是裸文本；「各节状态」带「点击跳转」文字提示。
+5. 全文右栏「文献」页签不显示数量；章节右栏三页签都显示。
+6. 只读注释正文继承 `.wd-comment-text` 的 `min-height:46px`，短注释撑出空盒。
+7. 右栏最小宽度 260 偏窄，三页签与文献行拥挤。
+8. 入口顺序检查：章节（规划 → 文献 → 注释）与全文（检查 → 文献 → 注释）分别贴合「起草」与「统稿」流程，保持不变。
+
+**改动**：
+| 位置 | 改法 |
+|---|---|
+| `19d-render-materials.js` | 文献行引用按钮改纯图标链环 `.wd-mat-citebtn`（24×24）；`buildRefSidebarSections` 空列表直接给 compact 空态、空组省略、组内不再贴「已引」；`buildMaterialsSearch` 只搜文献，分为「可添加（点击即加入本节可引范围）/ 已关联 / 可引文献（未限定）」，仅非空时渲染；占位改「搜索或添加文献…」 |
+| `01b-styles-panels.js` | `.wd-mat-item .wd-mat-row.wd-mat-refrow { padding-right:38px }` 三元类压过简写；新增 `.wd-mat-rowacts`；`.wd-mat-citebtn` 24×24 图标按钮（token 边框 / hover 强调色） |
+| `19r-body-flow.js` | 全文右栏「文献」「注释」始终显示数量、「检查」仅 >0 时带警示色数字；检查摘要改为仅当全部章节设目标才显示 `/ N 字` 与进度条；空白改 `!draft.trim()` 与列表同口径；各节状态改为 `.wd-body-stat-top`（编号 + 标题）+ `.wd-body-stat-meta`（状态点 + 短语 + 右对齐字数）；去掉「点击跳转」；引用检查结果改用 `.wd-side-ok` 状态盒 |
+| `01d-styles-paper-rich.js` | `.wd-mat-tabs` 32px / 页签 28px；`.wd-side-ok` 浅绿盒；`.wd-side-list` 两行式状态行样式（选中行左强调条）；`.wd-comment-rendered { min-height:0; padding:5px 8px }` |
+| `19i-pane-resize.js` | `PANE_LIMITS.right.min` 260 → 280（fit 230 不变；1050 宽压缩仍合规） |
+
+**测试**：`scripts/client-body-test.mjs` 75 项（新增目标字数口径、两行状态行、无「点击跳转」、全书文献页签数量 / 分组省略 / 去「已引」/ 图标按钮 aria 等 8 项）；`scripts/client-flow-test.mjs` 224 项（新增静态 CSS 断言与 `buildRefSidebarSections` / `buildMaterialsSearch` 行为 6 项）。**实机核对**：章节右栏文献、注释与全文右栏检查、文献的排版、计数、交互均符合预期。

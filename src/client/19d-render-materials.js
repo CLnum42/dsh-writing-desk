@@ -226,6 +226,8 @@
       if (kind === 'ref') {
         const ch0 = currentChapterForLink()
         const citedHere0 = typeof opts.cited === 'boolean' ? opts.cited : (!!ch0 && citedKeysOf(ch0).has(id))
+        // 已按「还没引用 / 已引用」分组时不再给每条重复贴「已引」；只有混排搜索结果里才贴
+        const showCitedTag = citedHere0 && !opts.grouped
         return h('div', { class: 'wd-mat-item wd-mat-ref' + (readOnly ? ' inherited' : ''), dataset: { matKind: kind, matKey: id } },
           h('div', {
             class: 'wd-mat-row wd-mat-refrow', draggable: 'true',
@@ -236,14 +238,15 @@
             h('div', { class: 't' }, it.title || it.key),
             h('div', { class: 's' }, refAuthorsLine(it),
               opts.from ? h('span', { class: 'wd-mat-tag', title: '继承自上级节点' }, `来自 ${opts.from}`) : null,
-              citedHere0 ? h('span', { class: 'wd-mat-tag', title: '这篇文献已经在本章正文中被引用' }, '已引') : null),
+              showCitedTag ? h('span', { class: 'wd-mat-tag', title: '这篇文献已经在本章正文中被引用' }, '已引') : null),
             it.publication ? h('div', { class: 'x' }, it.publication) : null,
             h('div', { class: 'wd-mat-refact', onClick: e => e.stopPropagation() },
               h('button', {
                 type: 'button', class: 'wd-mat-citebtn',
                 title: '在正文光标处插入引用',
+                'aria-label': '在正文光标处插入引用',
                 onClick: e => { e.stopPropagation(); insertMaterial('ref', it) },
-              }, '引用'),
+              }, ic('link', 13)),
             ),
           ),
         )
@@ -361,33 +364,27 @@
     /** 文献列表统一结构：上「还没引用」，下「已引用」；组内按作者字母/年份/标题排序。 */
     function buildRefSidebarSections(refList, citedSet, itemOpts) {
       const all = Array.isArray(refList) ? refList : []
+      if (!all.length) return emptyState({ compact: true, title: '暂无可引文献' })
       const uncited = sortRefsForSidebar(all.filter(r => !citedSet.has(r.key)))
       const cited = sortRefsForSidebar(all.filter(r => citedSet.has(r.key)))
       const optsFor = (r, c) => (typeof itemOpts === 'function' ? itemOpts(r, c) : (itemOpts || {}))
-      return [
-        refGroupHead('还没引用', uncited.length),
-        uncited.length
-          ? uncited.map(r => matItem('ref', r, { ...optsFor(r, false), cited: false }))
-          : emptyState({ compact: true, title: all.length ? '可引文献都已经引用过了' : '暂无可引文献' }),
-        refGroupHead('已引用', cited.length),
-        cited.length
-          ? cited.map(r => matItem('ref', r, { ...optsFor(r, true), cited: true }))
-          : emptyState({ compact: true, title: '正文里还没有引用文献' }),
-      ]
+      // 空组整组省略：全部已引时只留「已引用」，不再显示「还没引用 0 + 都已经引用过了」两行占位
+      const out = []
+      if (uncited.length) {
+        out.push(refGroupHead('还没引用', uncited.length))
+        for (const r of uncited) out.push(matItem('ref', r, { ...optsFor(r, false), cited: false, grouped: true }))
+      }
+      if (cited.length) {
+        out.push(refGroupHead('已引用', cited.length))
+        for (const r of cited) out.push(matItem('ref', r, { ...optsFor(r, true), cited: true, grouped: true }))
+      }
+      return out
     }
 
-    /** 搜索模式：上半部分是「可添加」的笔记（或限定范围内的文献），下半部分是已关联 / 可用的条目。 */
+    /** 搜索模式（只用于「文献」页签）：可添加到本节范围的文献 / 本节已关联的文献 / 未限定时的全池匹配。 */
     function buildMaterialsSearch(chapter, m, q) {
-      const linkedNote = new Set(chapter.noteIds || [])
       const linkedRef = new Set(chapter.refKeys || [])
       const addRows = []
-      // 「可添加」的笔记候选只放写作者的笔记；批注不混进章节笔记池（需先在 ① 批注转为笔记）
-      const noteCandidates = typeof authorNotes === 'function' ? authorNotes() : (S.data.notes || [])
-      for (const it of noteCandidates) {
-        if (linkedNote.has(it.id) || !matSearchText('note', it).includes(q)) continue
-        if (addRows.length >= MAT_SEARCH_LIMIT) break
-        addRows.push(matAddRow('note', it))
-      }
       if (m.refLimited) {
         for (const it of S.data.refs) {
           if (linkedRef.has(it.key) || !matSearchText('ref', it).includes(q)) continue
@@ -396,20 +393,19 @@
         }
       }
       const linkedRows = []
-      for (const it of m.notes) if (matSearchText('note', it).includes(q)) linkedRows.push(matItem('note', it))
       if (m.refLimited) for (const it of m.refs) if (matSearchText('ref', it).includes(q)) linkedRows.push(matItem('ref', it))
       // 未限定时文献池里的条目本来就可用：列出来供直接插入引用，但不属于「已关联」
       const poolRows = []
       if (!m.refLimited) for (const it of S.data.refs) if (matSearchText('ref', it).includes(q)) poolRows.push(matItem('ref', it))
       const nothing = !addRows.length && !linkedRows.length && !poolRows.length
       return [
-        h('div', { class: 'wd-mat-sec' }, addRows.length ? '可添加（点击即关联到本章）' : '没有匹配且未关联的笔记或文献'),
+        addRows.length ? h('div', { class: 'wd-mat-sec' }, '可添加（点击即加入本节可引范围）') : null,
         addRows.length ? addRows : null,
         linkedRows.length ? h('div', { class: 'wd-mat-sec' }, '已关联') : null,
         linkedRows.length ? linkedRows : null,
         poolRows.length ? h('div', { class: 'wd-mat-sec' }, '可引文献（未限定，全部可用）') : null,
         poolRows.length ? poolRows.slice(0, MAT_SEARCH_LIMIT) : null,
-        nothing ? emptyState({ compact: true, title: '没有匹配的笔记或文献。' }) : null,
+        nothing ? emptyState({ compact: true, title: '没有匹配的文献。' }) : null,
       ]
     }
 
@@ -489,7 +485,7 @@
       // 搜索即添加：只在「文献」页签出现（规划页有自己的「＋」挂笔记，不占搜索条）
       const searchInput = h('input', {
         class: 'wd-input wd-mat-search', type: 'search', value: S.transient.matQuery || '',
-        placeholder: '搜索或添加笔记、文献…', 'aria-label': '搜索或添加笔记、文献',
+        placeholder: '搜索或添加文献…', 'aria-label': '搜索或添加文献',
         'data-focus-key': 'mat-search',
       })
       searchInput.addEventListener('input', () => { S.transient.matQuery = searchInput.value; refreshRegion('materials') })

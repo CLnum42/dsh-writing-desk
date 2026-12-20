@@ -281,11 +281,13 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-mat-item { border-radius: 6px; }
 .wd-mat-item.open { background: var(--wd-bg2); }
 /* 文献行：不折叠抽屉；主操作「引用」常驻右侧 */
-.wd-mat-refrow { padding-right: 64px; }
+.wd-mat-rowacts { position: absolute; top: 5px; right: 5px; display: none; gap: 1px; align-items: center; }
+/* 文献行：右侧是纯图标「插入引用」按钮；选择器用三元类压过后面 .wd-mat-row 的 padding 简写，避免按钮压住标题 */
+.wd-mat-item .wd-mat-row.wd-mat-refrow { padding-right: 38px; }
 .wd-mat-refrow .wd-mat-rowacts { display: none; }
-.wd-mat-refact { position: absolute; top: 5px; right: 5px; display: flex; }
-.wd-mat-citebtn { display: inline-flex; align-items: center; gap: 3px; height: 24px; padding: 0 7px; border: 1px solid var(--wd-border-soft); border-radius: 6px; background: var(--wd-bg); color: var(--wd-accent); font-size: 11px; line-height: 1; cursor: pointer; white-space: nowrap; }
-.wd-mat-citebtn:hover { background: var(--wd-accent-soft); border-color: var(--wd-accent); }
+.wd-mat-refact { position: absolute; top: 6px; right: 6px; display: flex; }
+.wd-mat-citebtn { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 1px solid var(--wd-border-soft); border-radius: 6px; background: var(--wd-bg); color: var(--wd-text2); line-height: 1; cursor: pointer; transition: var(--wd-t); }
+.wd-mat-citebtn:hover { background: var(--wd-accent-soft); border-color: var(--wd-accent); color: var(--wd-accent); }
 .wd-mat-item.is-cite-target { animation: wd-cite-flash 1.7s ease-out; }
 @keyframes wd-cite-flash { 0%, 35% { background: var(--wd-accent-soft); box-shadow: inset 0 0 0 1px var(--wd-accent); } 100% { background: transparent; box-shadow: inset 0 0 0 1px transparent; } }
 .wd-side-reflist { display: flex; flex-direction: column; gap: 2px; }

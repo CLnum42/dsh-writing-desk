@@ -481,6 +481,23 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
     checksEl().querySelectorAll('.wd-body-stat-row').map(r => r.getAttribute('data-chapter-id')).join(',') === 'c1,c1a,c1b,c1b1,c2')
   check('右栏不再有 AI 全文初稿入口', !checksEl().querySelector('.wd-btn.primary') && !textOf(checksEl()).includes('全文初稿'))
   check('右栏各节状态行可点击跳转', !!checksEl().querySelector('.wd-body-stat-row'))
+  check('未给所有章节设目标时，右栏只显示实际字数，不把局部目标和全书字数并列',
+    !textOf(checksEl().querySelector('.wd-side-stat')).includes('/') && !checksEl().querySelector('.wd-side-progress'))
+  check('各节状态行改为两行式：主行编号 + 完整标题，次行状态与字数',
+    !!checksEl().querySelector('.wd-body-stat-row .wd-body-stat-top .wd-node-num')
+      && !!checksEl().querySelector('.wd-body-stat-row .wd-body-stat-top .wd-body-nav-t')
+      && !!checksEl().querySelector('.wd-body-stat-row .wd-body-stat-meta .wd-body-stat-s')
+      && !textOf(checksEl()).includes('点击跳转'))
+  // 临时给全部节点设目标：此时才显示全书目标与进度条
+  const savedTargets = []
+  for (const n of [S.data.outline[0], S.data.outline[0].children[0], S.data.outline[0].children[1], S.data.outline[0].children[1].children[0], S.data.outline[1]]) {
+    savedTargets.push([n, n.targetWords]); n.targetWords = 100
+  }
+  client.refreshRegion('body-checks')
+  check('全部章节都有目标时，右栏显示全书字数 / 目标字数与进度条',
+    textOf(checksEl().querySelector('.wd-side-stat')).includes('/ 500 字') && !!checksEl().querySelector('.wd-side-progress'))
+  for (const [n, v] of savedTargets) n.targetWords = v
+  client.refreshRegion('body-checks')
 }
 
 /* ── 8) 顶栏入口 ── */
@@ -600,6 +617,39 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
   // 恢复右栏默认，避免影响其它收尾
   S.ui.bodyRightTab = 'checks'
   S.ui.focusMode = false
+  client.refreshRegion('body-checks')
+}
+
+/* ── 7b) 右栏：全书文献分组（与章节右栏共用 buildRefSidebarSections） ── */
+{
+  const savedRefs = S.data.refs
+  S.data.refs = [
+    { key: 'ITEM1', title: '访谈闵福德', creators: [{ lastName: '朱振武' }], date: '2017', publication: '东方翻译' },
+    { key: 'R2', title: '尚未引用的书', creators: [{ lastName: 'Page' }], date: '1988', publication: 'Macmillan' },
+  ]
+  S.ui.bodyRightTab = 'refs'
+  client.refreshRegion('body-checks')
+  const refsEl = checksEl()
+  const txt = textOf(refsEl)
+  check('全文文献页签显示文献池数量徽标（与章节右栏同口径）',
+    textOf(refsEl.querySelectorAll('.wd-mat-tab')[1]).includes('2'), textOf(refsEl.querySelectorAll('.wd-mat-tab')[1]))
+  check('文献分组只在有内容时出现：部分已引 →「还没引用 / 已引用」两组都在',
+    txt.includes('还没引用') && txt.includes('已引用') && refsEl.querySelectorAll('.wd-mat-item').length === 2)
+  check('分组上下文里不再给每条重复贴「已引」标签',
+    refsEl.querySelectorAll('.wd-mat-tag').length === 0, txt)
+  check('文献行的插入引用按钮为纯图标（带 aria-label，不占标题宽度）',
+    refsEl.querySelectorAll('.wd-mat-citebtn').length === 2
+      && textOf(refsEl.querySelector('.wd-mat-citebtn')) === ''
+      && refsEl.querySelector('.wd-mat-citebtn').getAttribute('aria-label') === '在正文光标处插入引用')
+  // 全部已引：空组「还没引用」整组不渲染
+  S.data.outline[0].draft += ' [[cite:R2]]'
+  client.refreshRegion('body-checks')
+  const allTxt = textOf(checksEl())
+  check('全部已引时省略空的「还没引用」组，只保留「已引用」组',
+    !allTxt.includes('还没引用') && !allTxt.includes('都已经引用过了') && allTxt.includes('已引用') && checksEl().querySelectorAll('.wd-mat-item').length === 2, allTxt.slice(0, 200))
+  S.data.outline[0].draft = S.data.outline[0].draft.replace(' [[cite:R2]]', '')
+  S.data.refs = savedRefs
+  S.ui.bodyRightTab = 'checks'
   client.refreshRegion('body-checks')
 }
 

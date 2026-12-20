@@ -275,7 +275,9 @@
       const tab = S.ui.bodyRightTab === 'comments' ? 'comments' : S.ui.bodyRightTab === 'refs' ? 'refs' : 'checks'
       const cN = bookCommentsCount()
       const iN = clientIssues().total
-      const btn = (key, label, n, icon) => h('button', {
+      // 文献页签与章节右栏同口径：显示文献池总数；检查只在有需处理项时显示数量（0 不占视觉）
+      const refN = Array.isArray(S.data.refs) ? S.data.refs.length : 0
+      const btn = (key, label, n, icon, showZero) => h('button', {
         class: 'wd-mat-tab' + (tab === key ? ' on' : ''),
         type: 'button', role: 'tab', 'aria-selected': String(tab === key),
         onClick: () => {
@@ -285,11 +287,11 @@
           if (rootEl && rootEl.querySelector('[data-region="body-checks"]')) refreshRegion('body-checks')
           else render()
         },
-      }, icon ? ic(icon, 12) : null, h('span', null, label), n > 0 ? h('span', { class: 'wd-mat-tab-n' + (key === 'checks' ? ' is-warn' : '') }, String(n)) : null)
+      }, icon ? ic(icon, 12) : null, h('span', null, label), (showZero || n > 0) ? h('span', { class: 'wd-mat-tab-n' + (key === 'checks' ? ' is-warn' : '') }, String(n)) : null)
       return h('div', { class: 'wd-mat-tabs wd-body-tabs', role: 'tablist', 'aria-label': '右栏：检查 / 文献 / 注释' },
-        btn('checks', '检查', iN, 'check'),
-        btn('refs', '文献', 0, 'book'),
-        btn('comments', '注释', cN, 'comment'),
+        btn('checks', '检查', iN, 'check', false),
+        btn('refs', '文献', refN, 'book', true),
+        btn('comments', '注释', cN, 'comment', true),
       )
     }
 
@@ -298,10 +300,12 @@
       const flat = bodyFlat()
       const nums = bodyNums()
       const total = flat.reduce((s, x) => s + chapterWords(x.node), 0)
-      const target = flat.reduce((s, x) => s + (Number(x.node.targetWords) || 0), 0)
+      // 与正文页眉/底栏同口径：只有所有章节都设了目标才把目标之和当「全书目标」，否则只显示实际字数
+      const allTargeted = flat.length > 0 && flat.every(x => (Number(x.node.targetWords) || 0) > 0)
+      const target = allTargeted ? flat.reduce((s, x) => s + (Number(x.node.targetWords) || 0), 0) : 0
       const iss = clientIssues()
-      const leaves = flat.filter(x => !(x.node.children && x.node.children.length))
-      const blank = leaves.filter(x => !String(x.node.draft || '').trim()).length
+      // 空白节数与下方「各节状态」列表同口径：按全部节点统计，避免摘要说 2 节空白、列表却有 5 行空白
+      const blank = flat.filter(x => !String(x.node.draft || '').trim()).length
       const tab = S.ui.bodyRightTab === 'comments' ? 'comments' : S.ui.bodyRightTab === 'refs' ? 'refs' : 'checks'
       const activeId = bodyActiveId() || (flat.length ? flat[0].node.id : null)
       const header = h('div', { class: 'wd-mat-head wd-side-head' },
@@ -346,12 +350,15 @@
             title: `跳到「${nodeTitle(x.node, x.depth)}」`,
             onClick: () => bodyJumpTo(x.node.id),
           },
-            h('span', { class: 'wd-node-num' }, nums.get(x.node.id)?.number || ''),
-            h('span', { class: 'wd-body-nav-t' }, nodeTitle(x.node, x.depth)),
-            h('span', { class: 'grow' }),
-            h('span', { class: 'wd-body-stat-w' }, words ? `${words} 字` : '—'),
-            statusDot(x.node),
-            h('span', { class: 'wd-faint wd-body-stat-s' }, st.key === 'dirty' ? '改动' : st.label),
+            h('span', { class: 'wd-body-stat-top' },
+              h('span', { class: 'wd-node-num' }, nums.get(x.node.id)?.number || ''),
+              h('span', { class: 'wd-body-nav-t' }, nodeTitle(x.node, x.depth)),
+            ),
+            h('span', { class: 'wd-body-stat-meta' },
+              statusDot(x.node),
+              h('span', { class: 'wd-body-stat-s' }, st.key === 'dirty' ? '改动' : st.label),
+              words ? h('span', { class: 'wd-body-stat-w' }, `${words} 字`) : null,
+            ),
           )
         })
         const issueBlock = iss.total
@@ -369,15 +376,15 @@
         content = [
           h('div', { class: 'wd-side-summary' },
             h('div', { class: 'wd-side-summary-top' },
-              h('span', { class: 'wd-side-stat' }, h('b', null, String(total)), target ? ' / ' + target + ' 字' : ' 字'),
+              h('span', { class: 'wd-side-stat', title: target ? '全书字数 / 全书目标字数' : '全书字数（未给所有章节设目标时不显示目标）' }, h('b', null, String(total)), target ? ' / ' + target + ' 字' : ' 字'),
               h('span', { class: 'grow' }),
-              h('span', { class: 'wd-side-stat-muted' }, `${flat.length} 节${blank ? ' · ' + blank + ' 节空白' : ' · 都有正文'}`),
+              h('span', { class: 'wd-side-stat-muted', title: '按大纲全部节点统计，与下方列表「空白」一致' }, `${flat.length} 节${blank ? ' · ' + blank + ' 节空白' : ' · 都有正文'}`),
             ),
             target ? h('div', { class: 'wd-draft-progress wd-side-progress' }, h('i', { style: { width: Math.min(100, Math.round(total / target * 100)) + '%' } })) : null,
           ),
           issueBlock,
           h('div', { class: 'wd-side-section wd-side-status' },
-            h('div', { class: 'wd-side-section-h' }, h('span', null, '各节状态'), h('span', { class: 'grow' }), h('span', { class: 'wd-side-hint' }, '点击跳转')),
+            h('div', { class: 'wd-side-section-h' }, h('span', null, '各节状态')),
             h('div', { class: 'wd-side-list' }, rows.length ? rows : emptyState({ compact: true, title: '还没有章节' })),
           ),
         ]
