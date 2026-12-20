@@ -3,7 +3,7 @@ import { HttpError } from '../http.js'
 import { openSse } from '../sse.js'
 import { str } from '../util.js'
 import { streamText } from '../llm.js'
-import { buildChapterPrompt, buildRevisePrompt, buildAuditPrompt, parseAuditSuggestion, buildInsightPrompt, parseInsightSuggestion, buildPlanPrompt, parsePlanText, buildOutlineAuditPrompt, parseOutlineAuditSuggestion, OUTLINE_AUDIT_KIND_LABELS, buildManuscriptLocalPrompt, buildManuscriptCrossPrompt, parseManuscriptIssues, MANUSCRIPT_CATEGORY_LABELS } from '../prompts.js'
+import { applyAiPrefs, buildChapterPrompt, buildRevisePrompt, buildAuditPrompt, parseAuditSuggestion, buildInsightPrompt, parseInsightSuggestion, buildPlanPrompt, parsePlanText, buildOutlineAuditPrompt, parseOutlineAuditSuggestion, OUTLINE_AUDIT_KIND_LABELS, buildManuscriptLocalPrompt, buildManuscriptCrossPrompt, parseManuscriptIssues, MANUSCRIPT_CATEGORY_LABELS } from '../prompts.js'
 import { collectIssues, MARKER_RE } from '../citations.js'
 import { normalizeRichDoc, richDocToMarkdown, richDocFingerprint, markdownToRichDoc } from '../shared/rich-text.js'
 
@@ -210,7 +210,7 @@ export function createOutlineHandlers(shared) {
       const text = await streamText(ctx, {
         provider: body && body.provider,
         model: body && body.model,
-        system,
+        system: applyAiPrefs(system, project),
         prompt,
       })
       const parsed = parseInsightSuggestion(text, scoped.length)
@@ -252,7 +252,7 @@ export function createOutlineHandlers(shared) {
       const text = await streamText(ctx, {
         provider: body && body.provider,
         model: body && body.model,
-        system: built.system,
+        system: applyAiPrefs(built.system, project),
         prompt: built.prompt,
       })
       const issues = parseAuditSuggestion(text, draft)
@@ -303,7 +303,7 @@ export function createOutlineHandlers(shared) {
       const raw = await streamText(ctx, {
         provider: body && body.provider,
         model: body && body.model,
-        system: built.system,
+        system: applyAiPrefs(built.system, project),
         prompt: built.prompt,
       })
       const text = parsePlanText(raw)
@@ -352,7 +352,7 @@ export function createOutlineHandlers(shared) {
       const raw = await streamText(ctx, {
         provider: body && body.provider,
         model: body && body.model,
-        system: built.system,
+        system: applyAiPrefs(built.system, project),
         prompt: built.prompt,
       })
       const semantic = parseOutlineAuditSuggestion(raw, { chapters, notes })
@@ -492,7 +492,7 @@ export function createOutlineHandlers(shared) {
           const raw = await streamText(ctx, {
             provider: body && body.provider,
             model: body && body.model,
-            system: built.system,
+            system: applyAiPrefs(built.system, project),
             prompt: built.prompt,
           })
           localIssues.push(...parseManuscriptIssues(raw, { chapters, mode: 'local', fixedChapterId: x.node.id, max: 6 }))
@@ -508,7 +508,7 @@ export function createOutlineHandlers(shared) {
         const raw = await streamText(ctx, {
           provider: body && body.provider,
           model: body && body.model,
-          system: crossBuilt.system,
+          system: applyAiPrefs(crossBuilt.system, project),
           prompt: crossBuilt.prompt,
         })
         crossIssues = parseManuscriptIssues(raw, { chapters, mode: 'cross', max: 10 })
@@ -595,7 +595,7 @@ export function createOutlineHandlers(shared) {
         const text = await streamText(ctx, {
           provider: body.provider,
           model: body.model,
-          system: built.system,
+          system: applyAiPrefs(built.system, project),
           prompt: built.prompt,
           signal: sse.signal,
           onDelta: delta => sse.send({ type: 'delta', text: delta }),
@@ -609,18 +609,20 @@ export function createOutlineHandlers(shared) {
     },
 
     async revise(req, res, id, body) {
-      mustProject(id)
+      const project = mustProject(id)
       const selection = str(body.selection)
       if (!selection.trim()) throw new HttpError(400, '请先选中要修改的文字')
       // 指示可以留空：留空时按「润色」处理（默认指令见 buildRevisePrompt）
       const instruction = str(body.instruction).trim()
-      const { system, prompt } = buildRevisePrompt({
+      const builtRevise = buildRevisePrompt({
         chapterTitle: str(body.chapterTitle),
         selection,
         instruction,
         contextBefore: str(body.contextBefore),
         contextAfter: str(body.contextAfter),
       })
+      const system = applyAiPrefs(builtRevise.system, project)
+      const prompt = builtRevise.prompt
       const wantsStream = body.stream === true || String(req.headers?.accept || '').includes('text/event-stream')
       if (!wantsStream) {
         // 旧客户端：一次性 JSON 响应

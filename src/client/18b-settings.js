@@ -37,13 +37,20 @@
       let gitError = ''
       try { gitStatus = await api('/git/status') } catch (e) { gitError = e.message || '读取 Git 状态失败' }
       try { dataStatus = await api('/data/status') } catch { /* 本机状态读不到时仍可配置 Git */ }
+      if (!S.data.models || !S.data.models.length) {
+        try {
+          const mr = await api('/models', { timeout: 8000 })
+          const list = typeof normalizeModels === 'function' ? normalizeModels(mr && mr.models) : ((mr && mr.models) || [])
+          if (list.length) S.data.models = list
+        } catch { /* 模型列表读取失败时仍可填写偏好 */ }
+      }
       showSettingsPanel(gitStatus, dataStatus, tab || 'git', gitError)
     }
 
     function showSettingsPanel(initialGit, initialData, initialTab, initialGitError) {
       let git = initialGit || null
       let data = initialData || {}
-      let tab = initialTab === 'local' ? 'local' : 'git'
+      let tab = initialTab === 'local' ? 'local' : initialTab === 'ai' ? 'ai' : 'git'
       let gitError = initialGitError || ''
       let repoName = 'writing-desk-data'
       let remoteDraft = git && git.remoteUrl ? git.remoteUrl : ''
@@ -278,6 +285,107 @@
         return frag
       }
 
+
+      function aiTab() {
+        const frag = h('div', { class: 'wd-settings-tab' })
+        const proj = S.data.project
+        frag.appendChild(h('div', { class: 'wd-settings-hero' },
+          h('div', { class: 'wd-settings-hero-t' }, ic('spark', 16), ' AI 辅助偏好'),
+          h('div', { class: 'wd-settings-hero-s' }, '为当前写作项目设置默认模型、长期学术语气与术语偏好。偏好只影响之后发起的 AI 调用，不会自动改写任何正文、规划或笔记。'),
+        ))
+        if (!proj) {
+          frag.appendChild(h('div', { class: 'wd-data-note' }, ic('warn', 14), h('span', null, '当前没有打开写作项目。请先从首页进入一个项目，再回到设置里配置它的 AI 偏好。')))
+          return frag
+        }
+        const models = Array.isArray(S.data.models) ? S.data.models : []
+        const curModel = proj.model && proj.model.provider && proj.model.model ? { provider: proj.model.provider, model: proj.model.model } : null
+        const modelSel = h('select', { class: 'wd-input', dataset: { aiModelSel: '1' }, 'aria-label': '项目默认模型' })
+        modelSel.appendChild(h('option', { value: '' }, '跟随右上角当前模型（不固定）'))
+        const seen = new Set([''])
+        for (const m of models) {
+          const v = modelValue(m)
+          if (seen.has(v)) continue
+          seen.add(v)
+          modelSel.appendChild(h('option', { value: v }, m.name === m.model ? m.model : `${m.name} · ${m.model}`))
+        }
+        if (curModel) {
+          const v = modelValue(curModel)
+          if (!seen.has(v)) modelSel.appendChild(h('option', { value: v }, `${curModel.model}（项目当前值）`))
+          modelSel.value = v
+        } else modelSel.value = ''
+        const toneIn = h('textarea', {
+          class: 'wd-input wd-form-textarea', rows: 3, maxlength: '500', dataset: { aiToneInput: '1' },
+          placeholder: '例如：严谨、克制的中文学术书面语；结论明确，避免空泛形容词与口水话。',
+          value: proj.aiTone || '',
+        })
+        const termIn = h('textarea', {
+          class: 'wd-input wd-form-textarea', rows: 4, maxlength: '1000', dataset: { aiTerminologyInput: '1' },
+          placeholder: '例如：统一使用「异化 / 归化」；人名译名以译本版权页为准；引用格式只写作者与页码。',
+          value: proj.aiTerminology || '',
+        })
+        frag.appendChild(h('div', { class: 'wd-data-section-t' }, '项目 AI 默认设置'))
+        frag.appendChild(h('div', { class: 'wd-settings-field' },
+          h('label', null, '项目默认模型'),
+          modelSel,
+          h('div', { class: 'wd-data-sub' }, '选择固定模型后，进入这个项目会自动切换到该模型；留空则跟随右上角当前选中的模型。'),
+        ))
+        frag.appendChild(h('div', { class: 'wd-settings-field' },
+          h('label', null, '长期学术语气（最多 500 字）'),
+          toneIn,
+          h('div', { class: 'wd-data-sub' }, '会附加到生成、修订、检查、规划、笔记摘要 / 要点、挂接建议与阅读小结的系统提示末尾。'),
+        ))
+        frag.appendChild(h('div', { class: 'wd-settings-field' },
+          h('label', null, '术语与人名偏好（最多 1000 字）'),
+          termIn,
+          h('div', { class: 'wd-data-sub' }, '用来统一译名、理论术语、体例与引证习惯；请只写长期稳定的偏好，不要把单次任务要求写在这里。'),
+        ))
+        frag.appendChild(h('div', { class: 'wd-data-section-t' }, '数据说明'))
+        frag.appendChild(h('div', { class: 'wd-data-note' }, ic('warn', 14), h('span', null,
+          '触发生成时，所选范围内的章节文字、笔记、所选批注与相关资料会发送给当前模型服务。偏好文本会随每次调用发送；写作台不会在后台自动调用 AI，也不会把偏好写入正文或版本快照。')))
+        frag.appendChild(h('div', { class: 'wd-settings-actions' },
+          h('button', {
+            class: 'wd-btn wd-btn-primary', type: 'button', dataset: { aiSaveBtn: '1' },
+            onClick: async e => {
+              const btn = e.currentTarget
+              btn.disabled = true
+              setStatus('正在保存 AI 偏好…')
+              try {
+                let chosen = null
+                if (modelSel.value) {
+                  chosen = models.find(m => modelValue(m) === modelSel.value) || curModel
+                  if (chosen) chosen = { provider: chosen.provider, model: chosen.model }
+                }
+                const r = await api(`/projects/${proj.id}`, {
+                  method: 'PATCH',
+                  body: { model: chosen, aiTone: String(toneIn.value || ''), aiTerminology: String(termIn.value || '') },
+                })
+                const fresh = (r && r.project) || null
+                if (fresh) {
+                  S.data.project = { ...S.data.project, ...fresh }
+                  if (Array.isArray(S.data.projects)) S.data.projects = S.data.projects.map(x => x && x.id === proj.id ? { ...x, ...fresh } : x)
+                  if (chosen) {
+                    S.ui.model = { provider: chosen.provider, model: chosen.model }
+                    try { localStorage.setItem(MODEL_KEY, JSON.stringify(S.ui.model)) } catch { /* ignore */ }
+                  }
+                  paint()
+                  setStatus('AI 偏好已保存（项目：' + (fresh.name || S.data.project.name || '') + '）', 'wd-ok-text')
+                  toast('AI 偏好已保存')
+                  try { if (typeof refreshRegion === 'function') refreshRegion('topbar') } catch { /* ignore */ }
+                } else {
+                  setStatus('AI 偏好已保存')
+                  toast('AI 偏好已保存')
+                }
+              } catch (err) {
+                setStatus((err && err.message) || '保存 AI 偏好失败', 'wd-err-text')
+                toast((err && err.message) || '保存 AI 偏好失败', 'err')
+              }
+              btn.disabled = false
+            },
+          }, ic('check', 13), '保存 AI 设置'),
+        ))
+        return frag
+      }
+
       function localTab() {
         const frag = h('div', { class: 'wd-settings-tab' })
         const settings = data.settings || {}
@@ -326,9 +434,10 @@
         const tabs = h('div', { class: 'wd-settings-tabs', role: 'tablist' },
           h('button', { class: 'wd-settings-tabbtn' + (tab === 'git' ? ' is-active' : ''), type: 'button', role: 'tab', dataset: { settingsTab: 'git' }, onClick: () => { tab = 'git'; paint() } }, ic('save', 13), ' Git / GitHub 云备份'),
           h('button', { class: 'wd-settings-tabbtn' + (tab === 'local' ? ' is-active' : ''), type: 'button', role: 'tab', dataset: { settingsTab: 'local' }, onClick: () => { tab = 'local'; paint() } }, ic('history', 13), ' 本机备份与提醒'),
+          h('button', { class: 'wd-settings-tabbtn' + (tab === 'ai' ? ' is-active' : ''), type: 'button', role: 'tab', dataset: { settingsTab: 'ai' }, onClick: () => { tab = 'ai'; paint() } }, ic('spark', 13), ' AI 辅助'),
         )
         body.appendChild(tabs)
-        body.appendChild(tab === 'git' ? gitTab() : localTab())
+        body.appendChild(tab === 'git' ? gitTab() : tab === 'ai' ? aiTab() : localTab())
       }
 
       paint()

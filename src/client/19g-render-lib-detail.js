@@ -234,6 +234,7 @@
       S.ui.libDetail = null
       S.ui.libTab = nextTab
       if (nextTab !== 'notes' && S.transient.noteSelectMode) { S.transient.noteSelectMode = false; S.transient.noteSel.clear() }
+      if (nextTab !== 'annos' && S.transient.annoSelectMode) { S.transient.annoSelectMode = false; if (S.transient.annoSel && S.transient.annoSel.clear) S.transient.annoSel.clear() }
       // 在 ② 大纲里点子页签 = 回到 ① 素材的对应页签（否则顶栏还停在「大纲」而内容已经变成资料 / 批注）
       if (onBoard) S.ui.noteView = 'list'
       // 三个页签各有自己的筛选语义：切换时清掉共用的关键词 / 颜色，避免把笔记筛选带进批注或反过来
@@ -359,6 +360,8 @@
       if (note && note.fromAnnotationId) bits.push(h('span', { class: 'wd-badge wd-badge-accent', title: '这条笔记由一条 Zotero 批注提炼而来；原文已作为引文带入' }, '由批注提炼'))
       if (noteAiSummaryText(note)) bits.push(h('span', { class: 'wd-badge wd-badge-accent', title: '卡片主行显示的是 AI 生成的内容摘要' }, 'AI 摘要'))
       if (noteAiSummaryStale(note)) bits.push(h('span', { class: 'wd-badge wd-badge-warn', title: '笔记内容在生成摘要后改过，可重新生成摘要' }, '摘要待更新'))
+      if (noteAiKeypoints(note).length) bits.push(h('span', { class: 'wd-badge wd-badge-accent', title: '已生成 AI 要点（独立字段，不覆盖正文）' }, 'AI 要点'))
+      if (noteAiKeypointsStale(note)) bits.push(h('span', { class: 'wd-badge wd-badge-warn', title: '笔记内容在生成要点后改过，可重新提炼要点' }, '要点待更新'))
       bits.push(note && note.kind === 'zotero-annotation' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 批注')
         : note && note.kind === 'zotero-note' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 笔记')
           : note && note.kind === 'file-block' ? h('span', { class: 'wd-badge wd-badge-accent', title: (note.source && note.source.fileName) || '' }, '文件段落')
@@ -1037,6 +1040,22 @@
         'aria-label': '生成 AI 摘要',
         onClick: () => generateNoteSummary(st.id),
       }, ic('spark', 14)) : null
+      const kpItems = note ? noteAiKeypoints(note) : []
+      const kpStale = note ? noteAiKeypointsStale(note) : false
+      const kpBusy = typeof noteKeypointsBusy !== 'undefined' && noteKeypointsBusy === st.id
+      const canAiKeypoints = !!(st.id && note && (plainLen >= 120 || kpItems.length))
+      const kpHeaderBtn = canAiKeypoints ? h('button', {
+        class: 'wd-iconbtn wd-note-keypoints-btn',
+        type: 'button',
+        disabled: kpBusy,
+        title: kpBusy ? '正在提炼 AI 要点…' : 'AI 提炼 3–5 条要点（只写要点，不改正文；不会自动生成）',
+        'aria-label': '生成 AI 要点',
+        onClick: async () => {
+          if (kpBusy) return
+          if (typeof flushLibDetailNote === 'function') { const ok = await flushLibDetailNote(); if (!ok) return }
+          if (typeof generateNoteKeypoints === 'function') generateNoteKeypoints(st.id)
+        },
+      }, ic('spark', 14)) : null
       // AI 摘要默认收成一行（标签 + 单行预览），点开才展开全文与刷新；给正文让出高度
       const aiBlock = aiText ? h('details', { class: 'wd-note-aisum' + (aiStale ? ' is-stale' : '') },
         h('summary', { class: 'wd-note-aisum-head', title: '展开 / 收起 AI 摘要' },
@@ -1054,6 +1073,28 @@
               title: '重新生成 AI 摘要（只写摘要，不改正文）',
               onClick: () => generateNoteSummary(st.id),
             }, ic('refresh', 11), aiBusy ? '生成中…' : '刷新'),
+          ),
+        ),
+      ) : null
+      const kpBlock = (canAiKeypoints || kpItems.length) ? h('details', { class: 'wd-note-keypoints' + (kpStale ? ' is-stale' : '') },
+        h('summary', { class: 'wd-note-keypoints-head', title: '展开 / 收起 AI 要点' },
+          h('span', { class: 'wd-note-keypoints-tag', title: 'AI 从正文提炼的 3–5 条要点，保存在独立字段中，不覆盖正文' }, ic('spark', 11), 'AI 要点'),
+          kpStale ? h('span', { class: 'wd-note-keypoints-stale', title: '生成要点后正文或标题又改过，可展开后刷新' }, '待更新') : null,
+          h('span', { class: 'wd-note-keypoints-preview' }, kpItems.length ? `${kpItems.length} 条 · ${clipNoteText(kpItems[0], 60)}` : '尚未生成'),
+        ),
+        h('div', { class: 'wd-note-keypoints-body' },
+          kpItems.length
+            ? h('ol', { class: 'wd-note-keypoints-list' }, kpItems.map(t => h('li', null, t)))
+            : h('div', { class: 'wd-form-hint' }, '点击右上角 ✦ 按钮，提炼 3–5 条忠实原文的要点；不会改动正文。'),
+          h('div', { class: 'wd-note-keypoints-acts' },
+            kpItems.length || canAiKeypoints ? h('button', {
+              class: 'wd-btn wd-btn-sm wd-btn-ghost wd-note-keypoints-refresh',
+              type: 'button',
+              disabled: kpBusy,
+              title: '重新提炼 AI 要点（只写要点，不改正文）',
+              onClick: () => { if (typeof generateNoteKeypoints === 'function') generateNoteKeypoints(st.id) },
+            }, ic('refresh', 11), kpBusy ? '生成中…' : (kpItems.length ? '刷新要点' : '生成要点')) : null,
+            note && note.aiKeypoints && note.aiKeypoints.generatedAt ? h('span', { class: 'wd-note-keypoints-time' }, '生成于 ' + fmtTime(note.aiKeypoints.generatedAt) + (note.aiKeypoints.model ? ' · ' + note.aiKeypoints.model : '')) : null,
           ),
         ),
       ) : null
@@ -1100,6 +1141,7 @@
             isNoteTruncated(note) ? h('span', { class: 'wd-note-flag is-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常') : null,
           ),
           headRefsHost,
+          kpHeaderBtn,
           aiHeaderBtn,
           moreBtn,
           h('button', { class: 'wd-iconbtn wd-note-close-btn', title: '关闭（Esc）', 'aria-label': '关闭笔记', onClick: () => closeLibDetail() }, ic('close', 14)),
@@ -1110,6 +1152,7 @@
           h('div', { class: 'wd-note-tagrow' }, h('div', { class: 'wd-note-tag-edit' }, chipsHost, tagsInput)),
           note && note.fromAnnotationId ? h('div', { class: 'wd-note-origin', title: provTip }, ic('comment', 12), '这条笔记由一条 Zotero 批注提炼而来：原文已作为引文带入，下面由你写下自己的判断。') : null,
           aiBlock,
+          kpBlock,
           shotsHost,
           h('div', { class: 'wd-note-editorwrap' + (richAvail ? '' : ' is-plain') },
             isImageNote(note) ? h('label', { class: 'wd-note-fieldlabel' }, '说明（Markdown，可留空）') : null,

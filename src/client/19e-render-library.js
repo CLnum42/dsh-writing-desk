@@ -577,6 +577,13 @@
           h('div', { class: 'wd-left-tools wd-note-tools-row' }, search, sortSel),
           h('div', { class: 'wd-left-tools wd-note-actions-row' },
             h('button', { class: 'wd-btn wd-btn-sm', title: '新建一条空白笔记，直接开始写', onClick: () => openLibDetail('note', null) }, ic('plus', 13), '新建'),
+            S.ui.noteChapterFilter === '__none__' && authorNotes().some(n => !usageOf('note', n.id).length && String(n.content || '').trim())
+              ? h('button', {
+                class: 'wd-btn wd-btn-sm wd-ai-classify-btn', type: 'button', dataset: { aiAction: 'notes-classify' },
+                title: 'AI 根据全书大纲与未挂章节笔记，批量建议可挂到的章节（只读生成候选；确认后只改关联，不改正文；应用前自动保存快照）',
+                onClick: () => { if (typeof runNoteClassifySuggest === 'function') runNoteClassifySuggest() },
+              }, ic('spark', 13), '建议归类')
+              : null,
             h('button', {
               class: 'wd-btn wd-btn-sm',
               title: '从 Zotero 文献或本机文件导入笔记…',
@@ -915,8 +922,23 @@
      * 组内条目不重复文献名（组头已写明），页码只出现一次；「高亮」不标（颜色已表达），仅非高亮类型以细字标出；
      * 标签最多留一个；「已提炼」以 ok 色链环标出；具体时刻交给右栏。
      */
+    function annoSelSet() {
+      if (!S.transient.annoSel || typeof S.transient.annoSel.add !== 'function') S.transient.annoSel = new Set()
+      return S.transient.annoSel
+    }
+
+    function toggleAnnoSelected(id, on) {
+      const sel = annoSelSet()
+      if (on) sel.add(id)
+      else sel.delete(id)
+      if (typeof libListRefresh === 'function') { try { libListRefresh() } catch { /* ignore */ } }
+      if (typeof libBarRefresh === 'function') { try { libBarRefresh() } catch { /* ignore */ } }
+    }
+
     function annoGroupRow(n, inGroup) {
       const active = isActiveLibDetail('note', n.id)
+      const selecting = !!S.transient.annoSelectMode
+      const selected = selecting && annoSelSet().has(n.id)
       const prom = promotedNoteOfAnnotation(n.id)
       const color = noteColorOf(n)
       const page = annoPageOf(n)
@@ -930,11 +952,18 @@
       if (type !== 'highlight') metaKids.push(h('span', { class: 'wd-anno-type' }, annoTypeLabelOf(type)))
       if (tags.length) metaKids.push(h('span', { class: 'wd-anno-tag', title: tags.map(t => '#' + t).join(' ') }, '#' + tags[0]))
       if (prom) metaKids.push(h('span', { class: 'wd-anno-promoted', title: `已提炼为笔记：${prom.title || '未命名笔记'}` }, ic('link', 11), '已提炼'))
+      const rowCb = selecting ? h('input', {
+        class: 'wd-anno-cb', type: 'checkbox', checked: selected,
+        'aria-label': `选择批注：${lead}`, title: '选择这条批注',
+        onClick: e => { if (e && e.stopPropagation) e.stopPropagation() },
+        onChange: e => toggleAnnoSelected(n.id, !!(e.target && e.target.checked)),
+      }) : null
       const row = h('div', {
-        class: 'wd-listitem wd-anno-row' + (active ? ' active' : ''),
+        class: 'wd-listitem wd-anno-row' + (active ? ' active' : '') + (selecting ? ' is-selecting' : '') + (selected ? ' selected' : ''),
         dataset: { noteId: n.id, annoId: n.id, annoSource: annoSourceKeyOf(n) },
-        onClick: () => openLibDetail('note', n.id),
+        onClick: () => { if (selecting) toggleAnnoSelected(n.id, !selected); else openLibDetail('note', n.id) },
       },
+        rowCb,
         h('div', { class: 'wd-li-main', style: color ? { borderLeftColor: color } : null },
           h('div', { class: 't wd-anno-quote-t' }, lead),
           metaKids.length ? h('div', { class: 's wd-anno-rowmeta' }, ...metaKids) : null,
@@ -978,11 +1007,22 @@
     function renderAnnotationsTab() {
       boardResetHosts()
       const pid = S.data.project && S.data.project.id
-      if (annoPid !== pid) { annoPid = pid; annoSourceFilter = ''; annoColorFilter = ''; annoCollapsed = {} }
+      if (annoPid !== pid) {
+        annoPid = pid; annoSourceFilter = ''; annoColorFilter = ''; annoCollapsed = {}
+        S.transient.annoSelectMode = false
+        annoSelSet().clear()
+      }
+      // 清理已不存在的批注；非选择模式下不保留已选集合
+      {
+        const validIds = new Set(annotationNotes().map(n => n.id))
+        for (const id of [...annoSelSet()]) if (!validIds.has(id)) annoSelSet().delete(id)
+        if (!S.transient.annoSelectMode) annoSelSet().clear()
+      }
       const navEl = h('aside', { class: 'wd-note-nav wd-anno-nav wd-scroll', 'aria-label': '批注分类' })
       const search = h('input', { class: 'wd-input', placeholder: '筛选批注（原文 / 文献 / 标签）…', style: { flex: 1, minWidth: '100px' }, value: S.ui.noteFilter, 'data-focus-key': 'filter-annos', type: 'search' })
       const sortSel = libSelect([['updated', '最近更新'], ['page', '页码'], ['title', '文献标题']], S.ui.noteSort, '排序', v => { S.ui.noteSort = v; renderList() })
       const chipsHost = h('div', { class: 'wd-note-chips' })
+      const barHost = h('div', { class: 'wd-batch-host wd-anno-batch-host' })
       const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-annos' })
       const scopeTitle = h('span', { class: 'wd-note-scope-title' })
       const scopeCount = h('span', { class: 'wd-note-scope-count' })
@@ -1042,6 +1082,47 @@
         scopeCount.textContent = `共 ${visible.length} 条`
         clearBtn.style.display = annoHasFilter() ? 'inline-flex' : 'none'
         paintChips()
+        const col = listEl.closest ? listEl.closest('.wd-anno-list-col') : null
+        if (col) {
+          col.classList.toggle('is-selecting', !!S.transient.annoSelectMode)
+          const sb = col.querySelector('.wd-anno-select-btn')
+          if (sb) {
+            sb.setAttribute('aria-pressed', String(!!S.transient.annoSelectMode))
+            sb.title = S.transient.annoSelectMode ? '退出批注选择模式（并清空已选）' : '选择：显示复选框，多选批注后可合并为阅读小结'
+          }
+        }
+        if (libBarRefresh) libBarRefresh()
+      }
+      const updateBar = () => {
+        barHost.innerHTML = ''
+        if (!S.transient.annoSelectMode) return
+        const visibleIds = shown().map(n => n.id)
+        const sel = annoSelSet()
+        const selectedCount = sel.size
+        const allVisible = visibleIds.length > 0 && visibleIds.every(id => sel.has(id))
+        barHost.appendChild(h('div', { class: 'wd-batch-bar wd-anno-batch-bar' },
+          h('span', { class: 'wd-anno-batch-count' }, `已选 ${selectedCount} 条`),
+          h('span', { class: 'grow' }),
+          h('button', {
+            class: 'wd-btn wd-btn-sm', type: 'button', dataset: { annoSelectAll: '1' }, disabled: !visibleIds.length,
+            title: allVisible ? '取消选择当前清单中的全部批注' : '选择当前清单中显示的全部批注',
+            onClick: () => {
+              if (allVisible) visibleIds.forEach(id => sel.delete(id))
+              else visibleIds.forEach(id => sel.add(id))
+              renderList()
+            },
+          }, allVisible ? '取消全选当前' : '全选当前'),
+          h('button', {
+            class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { annoSummaryBtn: '1' },
+            disabled: selectedCount < 2,
+            title: selectedCount < 2 ? '至少选择 2 条批注才能合并为阅读小结' : 'AI 将选中的批注合并为阅读小结预览（不改动原批注；确认后新建笔记）',
+            onClick: () => { if (selectedCount >= 2 && typeof runAnnoReadingSummary === 'function') runAnnoReadingSummary() },
+          }, ic('spark', 12), '合并为阅读小结'),
+          h('button', {
+            class: 'wd-btn wd-btn-sm', type: 'button', dataset: { annoSelectCancel: '1' },
+            onClick: () => { S.transient.annoSelectMode = false; sel.clear(); renderList() },
+          }, '取消选择'),
+        ))
       }
       const paintNav = () => {
         const top = navEl.scrollTop
@@ -1057,7 +1138,7 @@
       }
       libListRefresh = renderList
       libNavRefresh = paintNav
-      libBarRefresh = null
+      libBarRefresh = updateBar
       search.addEventListener('input', () => { S.ui.noteFilter = search.value; if (typeof scheduleNoteSearch === 'function') scheduleNoteSearch(search.value); renderList() })
       paintNav()
       renderList()
@@ -1076,12 +1157,25 @@
           h('div', { class: 'wd-left-tools wd-note-actions-row' },
             h('span', { class: 'grow' }),
             h('button', {
+              class: 'wd-btn wd-btn-sm wd-anno-select-btn', type: 'button',
+              dataset: { annoSelectBtn: '1' },
+              title: S.transient.annoSelectMode ? '退出批注选择模式（并清空已选）' : '选择：显示复选框，多选批注后可合并为阅读小结',
+              'aria-label': '选择批注', 'aria-pressed': String(!!S.transient.annoSelectMode),
+              onClick: () => {
+                const on = !S.transient.annoSelectMode
+                S.transient.annoSelectMode = on
+                if (!on) annoSelSet().clear()
+                renderList()
+              },
+            }, ic('select', 13), '选择'),
+            h('button', {
               class: 'wd-btn wd-btn-sm',
               title: '从 Zotero 导入阅读笔记与批注…',
               'aria-haspopup': 'dialog', dataset: { openImport: '1' },
               onClick: () => openImportPanel(),
             }, ic('download', 13), '导入'),
           ),
+          barHost,
           listEl,
         ),
       ]

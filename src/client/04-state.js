@@ -95,6 +95,8 @@
         noteSel: new Set(),       // 素材页·笔记：多选
         noteSelectMode: false,    // 素材页·笔记：选择模式（顶栏「选择」开启，行前才显示复选框）
         fileSel: new Set(),       // 素材页·资料文件：多选
+        annoSel: new Set(),       // 素材页·批注：多选（用于合并为阅读小结）
+        annoSelectMode: false,    // 素材页·批注：选择模式（行前显示复选框）
         dragChapterId: null,      // 大纲拖拽中的章节 id
         preview: null,            // AI 结果预览
         bodyFocusId: null,        // 正文视图里当前聚焦的那一节（与 selectedChapterId 同步，渲染时用）

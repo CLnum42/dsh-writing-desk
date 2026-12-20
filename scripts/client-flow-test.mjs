@@ -222,12 +222,16 @@ function makeFetch() {
       if (Object.prototype.hasOwnProperty.call(body, 'archivedAt')) server.project.archivedAt = body.archivedAt
       if (typeof body.name === 'string' && body.name.trim()) server.project.name = body.name.trim()
       if (typeof body.subtitle === 'string') server.project.subtitle = body.subtitle
+      if (Object.prototype.hasOwnProperty.call(body, 'model')) server.project.model = body.model ? JSON.parse(JSON.stringify(body.model)) : null
+      if (typeof body.aiTone === 'string') server.project.aiTone = body.aiTone
+      if (typeof body.aiTerminology === 'string') server.project.aiTerminology = body.aiTerminology
       server.projects = (server.projects || []).map(x => x.id === 'p1' ? { ...x, ...JSON.parse(JSON.stringify(server.project)) } : x)
       return json({ project: JSON.parse(JSON.stringify(server.project)), stats: {} })
     }
     if (method === 'DELETE' && p === '/projects/p1') { server.projects = (server.projects || []).filter(x => x.id !== 'p1'); return json({ ok: true, backupId: 'p1-123', projectId: 'p1', name: server.project.name }) }
     if (method === 'GET' && p === '/projects') return json({ projects: JSON.parse(JSON.stringify(server.projects || [server.project])), dataDir: '/Users/x/data' })
     if (method === 'GET' && p === '/projects/p1') return json({ project: JSON.parse(JSON.stringify(server.project)), stats: { chapterCount: 3, wordCount: 3703, noteCount: 3, fileCount: 0, refCount: 1 } })
+    if (method === 'GET' && p === '/models') return json({ models: server.models || [{ provider: 'mock', model: 'mock-fast', name: 'Mock Fast' }, { provider: 'mock2', model: 'mock-second', name: 'Mock Second' }] })
     if (method === 'GET' && p === '/projects/p1/outline') return json({ chapters: JSON.parse(JSON.stringify(server.outline || [])), revision })
     if (method === 'GET' && p === '/trash') return json(JSON.parse(JSON.stringify(server.trashData || { projects: [], notes: [], files: [], chapters: [], stats: { counts: { total: 0 }, bytes: 0 } })))
     if (method === 'DELETE' && p === '/trash') { server.trashData = { projects: [], notes: [], files: [], chapters: [], stats: { counts: { total: 0 }, bytes: 0 } }; return json({ ok: true, prePurge: { id: 'pre-purge-test', path: '/Users/x/data/backups/pre-purge/pre-purge-test', at: '2026-12-20T10:00:00.000Z' }, removed: { total: 2 } }) }
@@ -497,6 +501,42 @@ function makeFetch() {
       n.updatedAt = '2026-12-19T12:00:00.000Z'
       return json({ note: JSON.parse(JSON.stringify(n)) })
     }
+    const keypointsHit = p.match(/^\/projects\/p1\/notes\/([\w-]+)\/keypoints$/)
+    if (method === 'POST' && keypointsHit) {
+      const nid = keypointsHit[1]
+      server.keypointsCalls = server.keypointsCalls || []
+      server.keypointsCalls.push({ noteId: nid, body: JSON.parse(JSON.stringify(body || {})) })
+      const n = server.notes.find(x => x.id === nid)
+      if (!n) return json({ error: '笔记不存在' }, 404)
+      const kp = { items: (server.keypointsItems || ['第一条：研究背景与问题意识。', '第二条：两种翻译策略的比较。', '第三条：结论需回应研究问题。']).slice(), generatedAt: '2026-12-20T16:10:00.000Z', baseUpdatedAt: n.updatedAt || '', model: (body && body.model) || 'mock-fast' }
+      n.aiKeypoints = kp
+      return json({ note: JSON.parse(JSON.stringify(n)), aiKeypoints: kp })
+    }
+    if (method === 'POST' && p === '/projects/p1/notes/classify-suggestions') {
+      server.classifyCalls = server.classifyCalls || []
+      server.classifyCalls.push(JSON.parse(JSON.stringify(body || {})))
+      const fixture = server.classifyResult || {
+        suggestions: [
+          { chapterId: 'c2', chapterTitle: '第二章', path: '第二章', notes: [{ noteId: 'n2', title: '未归类 A', preview: '还没挂。', reason: '讨论的案例可直接用于第二章论证' }] },
+          { chapterId: 'c3', chapterTitle: '第三章', path: '第三章', notes: [{ noteId: 'n3', title: '未归类 B', preview: '也没挂。', reason: '与第三章结论相关' }] },
+        ],
+        considered: 2, matched: 2, unlinkedTotal: 2, truncated: false, checkedAt: '2026-12-20T16:00:00.000Z',
+        model: (body && body.model) || 'mock-fast', context: { chapters: 4, notes: 2, promptChars: 420 },
+      }
+      return json(JSON.parse(JSON.stringify(fixture)))
+    }
+    if (method === 'POST' && p === '/projects/p1/notes/reading-summary') {
+      server.readingSummaryCalls = server.readingSummaryCalls || []
+      server.readingSummaryCalls.push(JSON.parse(JSON.stringify(body || {})))
+      const ids = Array.isArray(body && body.annotationIds) ? body.annotationIds.slice() : []
+      const fixture = server.readingSummaryResult ? JSON.parse(JSON.stringify(server.readingSummaryResult)) : {
+        title: '阅读小结｜两种译本的策略差异',
+        content: '两条批注分别呈现归化与异化策略的取舍。\n\n## 可继续追踪的问题\n- 对照术语译名是否统一。',
+        annotationIds: ids, count: ids.length, model: (body && body.model) || 'mock-fast', generatedAt: '2026-12-20T16:05:00.000Z',
+        context: { annotations: ids.length, promptChars: 210 },
+      }
+      return json(fixture)
+    }
     const summaryHit = p.match(/^\/projects\/p1\/notes\/([\w-]+)\/summary$/)
     if (method === 'POST' && summaryHit) {
       const n = server.notes.find(x => x.id === summaryHit[1])
@@ -634,6 +674,9 @@ const factorySrc = `
     runAiPlanForChapter, executeAiPlanGeneration, applyAiPlanToChapter, planPreserveNoteRefs,
     runOutlineAudit, executeOutlineAudit, runManuscriptAudit, executeManuscriptAudit, filterManuscriptIssues,
     buildManuscriptTriggerButton, runNoteLinkSuggest, executeNoteLinkSuggest, applyNoteLinkSuggestions,
+    runNoteClassifySuggest, executeNoteClassifySuggest, applyClassifySuggestions,
+    generateNoteKeypoints, noteAiKeypoints, noteAiKeypointsStale,
+    runAnnoReadingSummary, executeReadingSummary, confirmReadingSummary, isAiVersion,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -3336,6 +3379,308 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     client.closeModal(true)
     client.render()
     await sleep(30)
+  }
+
+  /* ── P2 AI 辅助：AI 设置、版本历史 AI 筛选、批量建议归类、笔记要点、批注合并阅读小结 ── */
+  {
+    const rootP2 = new El('div')
+    client.setRoot(rootP2)
+    const clone = x => JSON.parse(JSON.stringify(x))
+    const mkCh = (id, title, draft, extra = {}) => ({ id, title, requirement: '', targetWords: 0, draft, noteIds: [], fileIds: [], refKeys: [], storyboard: [], children: [], ...extra })
+    const docRefIds = docObj => {
+      const out = []
+      const walk = arr => { for (const n of arr || []) { if (n && n.type === 'note_ref') out.push(String((n.attrs || {}).noteId || '')); if (n && Array.isArray(n.content)) walk(n.content) } }
+      walk(docObj && docObj.content)
+      return out
+    }
+    const snap = {
+      outline: clone(S.data.outline), notes: clone(S.data.notes), project: clone(S.data.project), versions: clone(S.data.versions || []),
+      model: S.ui.model, models: clone(S.data.models || []),
+      ui: { mode: S.ui.mode, libTab: S.ui.libTab, noteView: S.ui.noteView, selectedChapterId: S.ui.selectedChapterId, noteChapterFilter: S.ui.noteChapterFilter, libDetail: S.ui.libDetail, historyOpen: S.ui.historyOpen, versionFilter: S.ui.versionFilter, noteSelectMode: S.transient.noteSelectMode, platform: S.ui.platform },
+    }
+    const t0 = '2026-12-20T09:00:00.000Z'
+    const p2Outline = [
+      mkCh('c1', '第一章', '', { noteIds: ['n1'], children: [mkCh('c1a', '研究背景', '')] }),
+      mkCh('c2', '第二章', '第二章原有正文，不能改动。'),
+      mkCh('c3', '第三章', '第三章原有正文，也不能改动。'),
+    ]
+    const ann1 = { id: 'a1', title: '文献甲 · p.2 · 批注', content: '归化策略便于目标读者接受，但可能消解异域色彩。', kind: 'zotero-annotation', tags: [], source: { kind: 'zotero-annotation', itemKey: 'ITEM1', attachmentKey: 'PDF1', annotationId: 'ANN1', annotationType: 'highlight', page: 2, color: '#ffd400' }, createdAt: t0, updatedAt: t0 }
+    const ann2 = { id: 'a2', title: '文献甲 · p.4 · 批注', content: '异化策略保留原文的异质性与文化标记。', kind: 'zotero-annotation', tags: [], source: { kind: 'zotero-annotation', itemKey: 'ITEM1', attachmentKey: 'PDF1', annotationId: 'ANN2', annotationType: 'highlight', page: 4, color: '#ff6666' }, createdAt: t0, updatedAt: t0 }
+    const longNote = { id: 'nlong', title: '长笔记：翻译策略', content: '翻译策略的比较需要结合具体文本与读者接受来分析。'.repeat(6), kind: 'local', tags: ['策略'], source: null, createdAt: t0, updatedAt: '2026-12-19T10:00:00.000Z' }
+    const p2Notes = [
+      { id: 'n1', title: '已挂的笔记', content: '挂在第一章。', kind: 'local', source: {}, tags: ['方法'], createdAt: t0, updatedAt: '2026-12-01T10:00:00.000Z', processedAt: t0 },
+      { id: 'n2', title: '未归类 A', content: '还没挂，但可以用于第二章论证。', kind: 'local', source: {}, tags: ['方法'], createdAt: t0, updatedAt: '2026-12-02T10:00:00.000Z', processedAt: null },
+      { id: 'n3', title: '未归类 B', content: '也没挂，适合放进第三章。', kind: 'local', source: {}, tags: [], createdAt: t0, updatedAt: '2026-12-03T10:00:00.000Z', processedAt: null },
+      longNote, ann1, ann2,
+    ]
+    const p2Versions = [
+      { id: 'v_manual', label: '手动保存', reason: 'manual', createdAt: '2026-12-18T10:00:00.000Z', wordCount: 100, writtenCount: 2, chapterCount: 3 },
+      { id: 'v_commit', label: '提交版本', reason: 'commit', createdAt: '2026-12-19T10:00:00.000Z', wordCount: 100, writtenCount: 2, chapterCount: 3 },
+      { id: 'v_plan', label: 'AI 规划前', reason: 'before-plan', createdAt: '2026-12-20T10:00:00.000Z', wordCount: 100, writtenCount: 2, chapterCount: 3 },
+      { id: 'v_links', label: 'AI 挂接前', reason: 'before-links', createdAt: '2026-12-20T11:00:00.000Z', wordCount: 100, writtenCount: 2, chapterCount: 3 },
+      { id: 'v_restore', label: '恢复前备份', reason: 'before-restore', createdAt: '2026-12-20T12:00:00.000Z', wordCount: 100, writtenCount: 2, chapterCount: 3 },
+    ]
+    S.ui.model = { provider: 'mock', model: 'mock-fast' }
+    S.data.models = []
+    S.ui.view = 'project'
+    S.data.project = { ...snap.project, id: 'p1', name: '四段导航冒烟', archivedAt: null }
+    S.data.outline = clone(p2Outline)
+    S.data.notes = clone(p2Notes)
+    S.data.versions = clone(p2Versions)
+    server.notes = clone(p2Notes)
+    server.outline = clone(p2Outline)
+    server.snapshots = {}
+    delete server.keypointsCalls; delete server.classifyCalls; delete server.readingSummaryCalls
+    delete server.classifyResult; delete server.readingSummaryResult; delete server.keypointsItems; delete server.models
+
+    // ── ① 设置 → AI 辅助：默认模型 / 学术语气 / 术语偏好 ──
+    await client.openSettingsPanel('ai')
+    await sleep(50)
+    let setModal = doc.body.querySelector('.wd-modal')
+    const aiTabBtn = setModal && setModal.querySelector('[data-settings-tab="ai"]')
+    const aiSel = setModal && setModal.querySelector('[data-ai-model-sel]')
+    const toneIn = setModal && setModal.querySelector('[data-ai-tone-input]')
+    const termIn = setModal && setModal.querySelector('[data-ai-terminology-input]')
+    check('P2 设置页：新增「AI 辅助」页签，展示项目默认模型、长期学术语气、术语偏好与数据说明',
+      !!setModal && !!aiTabBtn && !!aiSel && !!toneIn && !!termIn
+        && textOf(setModal).includes('AI 辅助偏好') && textOf(setModal).includes('长期学术语气')
+        && textOf(setModal).includes('术语与人名偏好') && textOf(setModal).includes('会发送给当前模型服务')
+        && Array.from(aiSel.children).some(o => String(textOf(o)).includes('跟随右上角当前模型')),
+      setModal && textOf(setModal).slice(0, 280))
+    if (aiSel && toneIn && termIn) {
+      const opt = Array.from(aiSel.children).find(o => String(textOf(o)).includes('Mock Fast'))
+      aiSel.value = opt ? opt.value : ''
+      toneIn.value = '  严谨、克制的中文学术书面语  '
+      fire(toneIn, 'input', { target: toneIn })
+      termIn.value = '统一使用「异化 / 归化」；人名按译本版权页'
+      fire(termIn, 'input', { target: termIn })
+      const saveAi = setModal.querySelector('[data-ai-save-btn]')
+      if (saveAi) fire(saveAi, 'click', { target: saveAi })
+      await sleep(70)
+      const patchCall = [...calls].reverse().find(c => c.method === 'PATCH' && c.path === '/projects/p1' && c.body && Object.prototype.hasOwnProperty.call(c.body, 'aiTone'))
+      check('P2 设置页：保存 AI 设置 PATCH /projects/:id 提交 model / aiTone / aiTerminology，并回写项目与当前模型',
+        !!patchCall && !!patchCall.body.model && patchCall.body.model.provider === 'mock' && patchCall.body.model.model === 'mock-fast'
+          && patchCall.body.aiTone === '  严谨、克制的中文学术书面语  ' && patchCall.body.aiTerminology === '统一使用「异化 / 归化」；人名按译本版权页'
+          && S.data.project.aiTerminology === '统一使用「异化 / 归化」；人名按译本版权页'
+          && (!S.data.project.model || (S.data.project.model.provider === 'mock' && S.data.project.model.model === 'mock-fast'))
+          && S.ui.model && S.ui.model.provider === 'mock' && S.ui.model.model === 'mock-fast'
+          && textOf(doc.body).includes('AI 偏好已保存'),
+        { call: patchCall && patchCall.body, proj: S.data.project, model: S.ui.model, text: textOf(doc.body).slice(-180) })
+    }
+    client.closeModal(true)
+    await sleep(10)
+
+    // ── 版本历史：AI 写入前快照筛选 ──
+    S.ui.historyOpen = true
+    S.ui.versionFilter = 'all'
+    server.project = clone(S.data.project)
+    client.render()
+    await sleep(20)
+    let historyEl = rootP2.querySelector('.wd-drawer')
+    const allChips = historyEl ? historyEl.querySelectorAll('.wd-seg-btn') : []
+    const aiChip = allChips.find(b => /^AI/.test(textOf(b)))
+    check('P2 版本历史：新增「AI」筛选 chip（只统计 AI 写入前快照，不含 before-restore）',
+      !!historyEl && !!aiChip && textOf(aiChip).includes('AI 2') && textOf(historyEl).includes('恢复前备份'),
+      historyEl && { chips: allChips.map(textOf), text: textOf(historyEl).slice(0, 200) })
+    if (aiChip) { fire(aiChip, 'click', { target: aiChip }); await sleep(10) }
+    historyEl = rootP2.querySelector('.wd-drawer')
+    const aiItems = historyEl ? historyEl.querySelectorAll('.wd-listitem') : []
+    check('P2 版本历史：点 AI 筛选后只显示 before-plan / before-links 两条版本，并带 AI 徽标',
+      S.ui.versionFilter === 'ai' && aiItems.length === 2
+        && aiItems.every(x => textOf(x).includes('AI') || x.querySelector('.wd-badge-accent'))
+        && aiItems.some(x => textOf(x).includes('AI 规划前')) && aiItems.some(x => textOf(x).includes('AI 挂接前'))
+        && !aiItems.some(x => textOf(x).includes('恢复前备份')),
+      { filter: S.ui.versionFilter, items: aiItems.map(textOf) })
+    S.ui.historyOpen = false
+    S.ui.versionFilter = 'all'
+    client.render()
+    await sleep(15)
+
+    // ── 笔记清单「未挂章节」→ ✦ 建议归类：候选预览 → 取消勾选 → 确认只改关联 → 撤销 ──
+    Object.assign(S.ui, { mode: 'library', libTab: 'notes', noteView: 'list', noteChapterFilter: '__none__', noteFilter: '', noteScope: 'all', noteKindFilter: 'all', noteSourceFilters: [], noteTagFilters: [], noteColorFilter: '', libDetail: null, selectedChapterId: 'c2' })
+    client.render()
+    await sleep(30)
+    const classifyBtn = rootP2.querySelector('.wd-ai-classify-btn')
+    check('P2 未挂章节清单：工具栏出现「建议归类」按钮（带 AI 标记）',
+      !!classifyBtn && textOf(classifyBtn).includes('建议归类') && classifyBtn.dataset.aiAction === 'notes-classify',
+      classifyBtn && { text: textOf(classifyBtn), action: classifyBtn.dataset.aiAction })
+    const putsCls0 = calls.filter(c => c.method === 'PUT' && c.path === '/projects/p1/outline').length
+    const versCls0 = (server.versionCalls || []).length
+    if (classifyBtn) { fire(classifyBtn, 'click', { target: classifyBtn }); await sleep(100) }
+    let clsModal = doc.body.querySelector('.wd-modal')
+    let clsRows = clsModal ? clsModal.querySelectorAll('.wd-classify-row') : []
+    let clsConfirm = clsModal && clsModal.querySelector('[data-classify-confirm]')
+    check('P2 建议归类：请求 /notes/classify-suggestions（只读），按章节分组展示候选并默认勾选',
+      (server.classifyCalls || []).length === 1 && server.classifyCalls[0].provider === 'mock'
+        && clsModal && textOf(clsModal).includes('AI 建议归类') && clsRows.length === 2
+        && clsModal.querySelectorAll('.wd-classify-group').length === 2
+        && clsRows.every(r => r.querySelector('input').checked === true)
+        && !!clsConfirm && textOf(clsConfirm).includes('确认挂接 2 条') && clsConfirm.disabled === false
+        && textOf(clsModal).includes('只读生成候选') && textOf(clsModal).includes('不改动正文'),
+      { calls: (server.classifyCalls || []).length, rows: clsRows.length, text: clsModal && textOf(clsModal).slice(0, 300) })
+    check('P2 建议归类：生成阶段不改大纲关联、不建版本', calls.filter(c => c.method === 'PUT' && c.path === '/projects/p1/outline').length === putsCls0 && (server.versionCalls || []).length === versCls0)
+    if (clsModal) {
+      let r3 = clsModal.querySelector('.wd-classify-row[data-classify-note="n3"] input')
+      if (r3) { r3.checked = false; fire(r3, 'change', { target: r3 }); await sleep(10) }
+      clsConfirm = clsModal.querySelector('[data-classify-confirm]')
+      check('P2 建议归类：取消一条后确认按钮数量同步变为 1 且仍可确认',
+        !!clsConfirm && textOf(clsConfirm).includes('确认挂接 1 条') && clsConfirm.disabled === false,
+        clsConfirm && { text: textOf(clsConfirm), disabled: clsConfirm.disabled })
+      let r2 = clsModal.querySelector('.wd-classify-row[data-classify-note="n2"] input')
+      if (r2) { r2.checked = false; fire(r2, 'change', { target: r2 }); await sleep(10) }
+      clsConfirm = clsModal.querySelector('[data-classify-confirm]')
+      check('P2 建议归类：全部取消勾选后确认按钮禁用（不写入）',
+        !!clsConfirm && textOf(clsConfirm).includes('确认挂接 0 条') && clsConfirm.disabled === true,
+        clsConfirm && { text: textOf(clsConfirm), disabled: clsConfirm.disabled })
+      const g2cb = clsModal.querySelector('.wd-classify-group[data-classify-group="c2"] input')
+      if (g2cb) { g2cb.checked = true; fire(g2cb, 'change', { target: g2cb }); await sleep(10) }
+      clsConfirm = clsModal.querySelector('[data-classify-confirm]')
+      check('P2 建议归类：勾选章节组复选框可全选该组，确认数量恢复为 1', !!clsConfirm && textOf(clsConfirm).includes('确认挂接 1 条') && clsConfirm.disabled === false, clsConfirm && textOf(clsConfirm))
+      server.outline = clone(S.data.outline)
+      const putsCls1 = calls.filter(c => c.method === 'PUT' && c.path === '/projects/p1/outline').length
+      const versCls1 = (server.versionCalls || []).length
+      if (clsConfirm) { fire(clsConfirm, 'click', { target: clsConfirm }); await sleep(150) }
+      const c2 = S.data.outline.find(x => x.id === 'c2')
+      const c3 = S.data.outline.find(x => x.id === 'c3')
+      const vc = (server.versionCalls || []).slice(versCls1)
+      check('P2 建议归类：确认前建 before-links 快照，确认后只给所选 c2 追加 n2 关联并保存',
+        vc.some(x => x.reason === 'before-links') && calls.filter(c => c.method === 'PUT' && c.path === '/projects/p1/outline').length > putsCls1
+          && (c2.noteIds || []).includes('n2') && docRefIds(c2.planDoc).includes('n2')
+          && !(c3.noteIds || []).includes('n3'),
+        { versions: vc, c2: c2 && c2.noteIds, refs: c2 && docRefIds(c2.planDoc), c3: c3 && c3.noteIds })
+      check('P2 建议归类：只改关联，不改任何章节正文；成功后关闭弹窗并提示未改动正文 + 可撤销',
+        c2.draft === '第二章原有正文，不能改动。' && c3.draft === '第三章原有正文，也不能改动。'
+          && !doc.body.querySelector('.wd-modal') && textOf(doc.body).includes('已挂接 1 条笔记（未改动正文）')
+          && [...doc.body.querySelectorAll('.wd-toast')].some(t => textOf(t).includes('未改动正文') && t.querySelector('.wd-toast-btn')),
+        { c2d: c2 && c2.draft, text: textOf(doc.body).slice(-240) })
+      const clsToast = [...doc.body.querySelectorAll('.wd-toast')].reverse().find(t => textOf(t).includes('未改动正文'))
+      const clsUndo = clsToast && clsToast.querySelector('.wd-toast-btn')
+      if (clsUndo) { fire(clsUndo, 'click', { target: clsUndo }); await sleep(140) }
+      const c2AfterUndo = S.data.outline.find(x => x.id === 'c2')
+      check('P2 建议归类：点撤销后 c2 不再挂 n2', !(c2AfterUndo.noteIds || []).includes('n2'), c2AfterUndo && c2AfterUndo.noteIds)
+    }
+
+    // ── 笔记详情：AI 要点提炼（独立字段、不改正文；重建后展示；正文更新后标待更新） ──
+    server.notes = clone(S.data.notes)
+    Object.assign(S.ui, { mode: 'library', libTab: 'notes', noteView: 'list', noteChapterFilter: '', libDetail: null })
+    await client.openLibDetail('note', 'nlong')
+    await sleep(50)
+    const kpBtn = rootP2.querySelector('.wd-note-keypoints-btn')
+    const kpBeforeNote = clone(S.data.notes.find(n => n.id === 'nlong'))
+    check('P2 笔记要点：正文达到阈值时笔记详情头部出现 AI 要点按钮，初始显示「尚未生成」且不自动生成',
+      !!kpBtn && textOf(rootP2.querySelector('.wd-note-keypoints') || {}).includes('尚未生成') && (server.keypointsCalls || []).length === 0,
+      rootP2.querySelector('.wd-note-detail') && textOf(rootP2.querySelector('.wd-note-detail')).slice(0, 200))
+    if (kpBtn) { fire(kpBtn, 'click', { target: kpBtn }); await sleep(110) }
+    const kpCall = (server.keypointsCalls || [])[0]
+    const longAfter = S.data.notes.find(n => n.id === 'nlong')
+    const kpItems = longAfter && longAfter.aiKeypoints && longAfter.aiKeypoints.items
+    check('P2 笔记要点：请求 /notes/nlong/keypoints，写入 aiKeypoints（3 条）且正文与 updatedAt 不变',
+      !!kpCall && kpCall.noteId === 'nlong' && kpCall.body.provider === 'mock' && kpCall.body.model === 'mock-fast'
+        && Array.isArray(kpItems) && kpItems.length === 3 && kpItems[0].includes('研究背景')
+        && longAfter.content === kpBeforeNote.content && longAfter.updatedAt === kpBeforeNote.updatedAt
+        && longAfter.aiKeypoints.baseUpdatedAt === kpBeforeNote.updatedAt,
+      { call: kpCall, kp: longAfter && longAfter.aiKeypoints, contentSame: longAfter && longAfter.content === kpBeforeNote.content, updatedAt: longAfter && longAfter.updatedAt })
+    const kpDetail = rootP2.querySelector('.wd-note-keypoints')
+    check('P2 笔记要点：详情渲染「AI 要点」折叠块与 3 条要点（不覆盖正文）',
+      !!kpDetail && textOf(kpDetail).includes('AI 要点') && kpDetail.querySelectorAll('.wd-note-keypoints-list li').length === 3
+        && textOf(kpDetail).includes('第一条：研究背景'),
+      kpDetail && textOf(kpDetail).slice(0, 220))
+    longAfter.updatedAt = '2026-12-20T16:30:00.000Z'
+    client.refreshRegion('lib')
+    await sleep(30)
+    const kpStaleEl = rootP2.querySelector('.wd-note-keypoints')
+    check('P2 笔记要点：生成后正文更新时间变化，重建详情时展示「待更新」徽标（仍不自动重新生成）',
+      !!kpStaleEl && kpStaleEl.classList.contains('is-stale') && textOf(kpStaleEl).includes('待更新')
+        && (server.keypointsCalls || []).length === 1 && client.noteAiKeypointsStale(longAfter) === true,
+      kpStaleEl && { cls: kpStaleEl.className, text: textOf(kpStaleEl).slice(0, 160) })
+
+    // ── 批注多选「合并为阅读小结」：只读预览 → 可编辑 → 确认新建笔记，原批注不改 ──
+    Object.assign(S.ui, { mode: 'library', libTab: 'annos', noteView: 'list', noteFilter: '', libDetail: null })
+    S.transient.annoSelectMode = false
+    if (S.transient.annoSel && S.transient.annoSel.clear) S.transient.annoSel.clear()
+    client.render()
+    await sleep(30)
+    const annoSelectBtn = rootP2.querySelector('.wd-anno-select-btn')
+    check('P2 批注：工具栏出现「选择」按钮，可进入多选模式', !!annoSelectBtn && textOf(annoSelectBtn).includes('选择'), rootP2.querySelector('.wd-anno-list-col') && textOf(rootP2.querySelector('.wd-anno-list-col')).slice(0, 160))
+    if (annoSelectBtn) { fire(annoSelectBtn, 'click', { target: annoSelectBtn }); await sleep(15) }
+    const annoRowsSel = rootP2.querySelectorAll('.wd-anno-row.is-selecting')
+    let annoBar = rootP2.querySelector('.wd-anno-batch-bar')
+    let annoSummaryBtn = rootP2.querySelector('[data-anno-summary-btn]')
+    check('P2 批注多选：进入选择模式后每行显示复选框，底部批量条显示已选 0 条，合并按钮禁用',
+      annoRowsSel.length === 2 && !!annoBar && textOf(annoBar).includes('已选 0 条')
+        && !!annoSummaryBtn && annoSummaryBtn.disabled === true
+        && annoRowsSel.every(r => !!r.querySelector('.wd-anno-cb')),
+      { rows: annoRowsSel.length, bar: annoBar && textOf(annoBar), disabled: annoSummaryBtn && annoSummaryBtn.disabled })
+    if (annoRowsSel.length >= 2) {
+      let cb1 = rootP2.querySelector('.wd-anno-row[data-anno-id="a1"] .wd-anno-cb')
+      if (cb1) { cb1.checked = true; fire(cb1, 'change', { target: cb1 }); await sleep(10) }
+      let cb2 = rootP2.querySelector('.wd-anno-row[data-anno-id="a2"] .wd-anno-cb')
+      if (cb2) { cb2.checked = true; fire(cb2, 'change', { target: cb2 }); await sleep(10) }
+      annoBar = rootP2.querySelector('.wd-anno-batch-bar')
+      annoSummaryBtn = rootP2.querySelector('[data-anno-summary-btn]')
+      check('P2 批注多选：勾选 2 条后批量条显示「已选 2 条」且合并按钮可用',
+        !!annoBar && textOf(annoBar).includes('已选 2 条') && !!annoSummaryBtn && annoSummaryBtn.disabled === false,
+        annoBar && textOf(annoBar))
+      const notesBeforeRs = clone(S.data.notes)
+      if (annoSummaryBtn) { fire(annoSummaryBtn, 'click', { target: annoSummaryBtn }); await sleep(110) }
+      const rsCall = (server.readingSummaryCalls || [])[0]
+      const rsModal = doc.body.querySelector('.wd-modal')
+      const rsTitle = rsModal && rsModal.querySelector('[data-reading-title]')
+      const rsContent = rsModal && rsModal.querySelector('[data-reading-content]')
+      const rsConfirm = rsModal && rsModal.querySelector('[data-reading-confirm]')
+      check('P2 阅读小结：请求 /notes/reading-summary 只读预览（带 2 条批注 ID），弹窗说明不改批注、确认后才新建',
+        !!rsCall && JSON.stringify(rsCall.annotationIds) === JSON.stringify(['a1', 'a2']) && rsCall.provider === 'mock' && rsCall.model === 'mock-fast'
+          && rsModal && textOf(rsModal).includes('合并为阅读小结') && textOf(rsModal).includes('不会修改或删除任何批注')
+          && textOf(rsModal).includes('确认后新建一条独立笔记')
+          && !!rsTitle && rsTitle.value === '阅读小结｜两种译本的策略差异'
+          && !!rsContent && rsContent.value.includes('可继续追踪的问题')
+          && !!rsConfirm && rsConfirm.disabled === false,
+        { call: rsCall, text: rsModal && textOf(rsModal).slice(0, 280) })
+      check('P2 阅读小结：预览阶段不新建、不修改任何批注',
+        S.data.notes.length === notesBeforeRs.length
+          && S.data.notes.find(n => n.id === 'a1').content === ann1.content
+          && S.data.notes.find(n => n.id === 'a2').content === ann2.content)
+      if (rsTitle && rsContent) {
+        rsTitle.value = '我的阅读小结：归化与异化'
+        fire(rsTitle, 'input', { target: rsTitle })
+        rsContent.value = rsContent.value + '\n\n（作者补充：核对第 2 章引文）'
+        fire(rsContent, 'input', { target: rsContent })
+      }
+      const notesPostBefore = calls.filter(c => c.method === 'POST' && c.path === '/projects/p1/notes').length
+      const rsConfirm2 = rsModal && rsModal.querySelector('[data-reading-confirm]')
+      if (rsConfirm2) { fire(rsConfirm2, 'click', { target: rsConfirm2 }); await sleep(140) }
+      const notesPost = calls.filter(c => c.method === 'POST' && c.path === '/projects/p1/notes').slice(notesPostBefore)
+      const created = S.data.notes.find(n => n.id === 'n_new1')
+      check('P2 阅读小结：确认后 POST /notes 新建笔记（使用编辑后的标题与正文），原批注内容保持不变',
+        notesPost.length === 1 && notesPost[0].body.title === '我的阅读小结：归化与异化'
+          && notesPost[0].body.content.includes('（作者补充：核对第 2 章引文）')
+          && !!created && created.title === '我的阅读小结：归化与异化'
+          && S.data.notes.length === notesBeforeRs.length + 1
+          && S.data.notes.find(n => n.id === 'a1').content === ann1.content
+          && S.data.notes.find(n => n.id === 'a2').content === ann2.content,
+        { post: notesPost, created: created && created.title, anns: S.data.notes.filter(n => n.id === 'a1' || n.id === 'a2').map(n => [n.id, n.content]) })
+      check('P2 阅读小结：创建后关闭弹窗、退出选择并清空已选，跳到笔记页签打开新笔记，toast 说明原批注未改动',
+        !doc.body.querySelector('.wd-modal') && S.ui.libTab === 'notes' && S.ui.noteView === 'list'
+          && S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === 'n_new1'
+          && S.transient.annoSelectMode === false && (!S.transient.annoSel || S.transient.annoSel.size === 0)
+          && textOf(doc.body).includes('已创建阅读小结笔记（原批注未改动）'),
+        { modal: !!doc.body.querySelector('.wd-modal'), tab: S.ui.libTab, detail: S.ui.libDetail, selMode: S.transient.annoSelectMode, text: textOf(doc.body).slice(-200) })
+    }
+
+    // 恢复
+    server.notes = clone(snap.notes); server.outline = clone(snap.outline)
+    server.project = clone(snap.project)
+    Object.assign(S.data, { outline: snap.outline, notes: snap.notes, project: snap.project, versions: snap.versions })
+    S.data.models = snap.models
+    S.ui.model = snap.model
+    Object.assign(S.ui, snap.ui)
+    if (S.ui.historyOpen === undefined) S.ui.historyOpen = false
+    S.ui.libDetail = null
+    S.transient.annoSelectMode = false
+    if (S.transient.annoSel && S.transient.annoSel.clear) S.transient.annoSel.clear()
+    client.closeModal(true)
+    client.render()
+    await sleep(20)
   }
 
   client.closeModal(true)

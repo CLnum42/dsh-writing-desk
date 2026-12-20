@@ -119,6 +119,18 @@
       return !!(ai.baseUpdatedAt && n.updatedAt && ai.baseUpdatedAt !== n.updatedAt)
     }
 
+    function noteAiKeypoints(n) {
+      const kp = n && n.aiKeypoints
+      if (!kp || typeof kp !== 'object' || !Array.isArray(kp.items)) return []
+      return kp.items.map(x => String(x || '').trim()).filter(Boolean)
+    }
+
+    function noteAiKeypointsStale(n) {
+      const kp = n && n.aiKeypoints
+      if (!kp || typeof kp !== 'object') return false
+      return !!(kp.baseUpdatedAt && n.updatedAt && kp.baseUpdatedAt !== n.updatedAt)
+    }
+
     function clipNoteText(text, max) {
       const s = String(text || '').replace(/\s+/g, ' ').trim()
       if (!s) return ''

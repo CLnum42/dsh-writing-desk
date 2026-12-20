@@ -25,7 +25,7 @@ import { mergeSamePageNotes } from '../note-merge.js'
 import { rankChapterNotes } from '../note-rank.js'
 import { RICH_DOC_VERSION, normalizeRichDoc, richDocToMarkdown, richDocFingerprint } from '../shared/rich-text.js'
 import { streamText } from '../llm.js'
-import { buildNoteLinkPrompt, parseNoteLinkSuggestions } from '../prompts.js'
+import { applyAiPrefs, buildNoteLinkPrompt, parseNoteLinkSuggestions, buildKeypointsPrompt, parseNoteKeypoints, buildClassifyPrompt, parseClassifySuggestions, buildReadingSummaryPrompt, parseReadingSummary } from '../prompts.js'
 
 const PREVIEW_LEN = 120
 
@@ -85,14 +85,14 @@ export function createNoteHandlers(shared) {
      * body { provider, model }。
      */
     async summarizeNoteAi(id, nid, body) {
-      mustWritableProject(id)
+      const project = mustWritableProject(id)
       const note = store.getNotes(id).find(n => n.id === nid)
       if (!note) throw new HttpError(404, '笔记不存在')
       const plain = notePreviewText(note.content, 4000).replace(/\s+/g, ' ').trim()
       if (!plain) throw new HttpError(400, '这条笔记没有可摘要的文字内容')
       const system = '你是学术写作助手。只输出一个简短的中文摘要小标题，用来帮助用户在笔记卡片上快速识别这条笔记的内容；必须忠实于原文，保留关键术语和限定条件，不要编造，不要用引号或 Markdown。'
       const prompt = `请为下面这条学术笔记生成一个卡片小标题：12–24 个汉字，直接点出这条笔记的核心内容或论点；不要以“本文”“这条笔记”开头；只输出标题本身，不要解释。\n\n笔记内容：\n${plain}`
-      const raw = await streamText(ctx, { provider: body && body.provider, model: body && body.model, system, prompt })
+      const raw = await streamText(ctx, { provider: body && body.provider, model: body && body.model, system: applyAiPrefs(system, project), prompt })
       let summary = String(raw || '')
         .replace(/```[a-zA-Z]*\n?/g, '').replace(/```/g, '')
         .replace(/^[\s"'“”‘’「」]+|[\s"'“”‘’「」]+$/g, '')
@@ -130,7 +130,7 @@ export function createNoteHandlers(shared) {
       const raw = await streamText(ctx, {
         provider: body && body.provider,
         model: body && body.model,
-        system: built.system,
+        system: applyAiPrefs(built.system, project),
         prompt: built.prompt,
       })
       const suggestions = parseNoteLinkSuggestions(raw, { chapters, alreadyLinkedIds: currentChapterIds })
@@ -144,6 +144,176 @@ export function createNoteHandlers(shared) {
         context: {
           chapters: flat.length,
           noteChars: plain.length,
+          promptChars: built.prompt.length,
+        },
+      }
+    },
+
+    /**
+     * 笔记「AI 要点」（3–5 条）：只读正文生成，只写 note.aiKeypoints，不改正文、不动 updatedAt。
+     * body { provider, model }。
+     */
+    async noteKeypoints(id, nid, body) {
+      const project = mustWritableProject(id)
+      const note = store.getNotes(id).find(n => n.id === nid)
+      if (!note) throw new HttpError(404, '笔记不存在')
+      const plain = notePreviewText(note.content, 6000).replace(/\s+/g, ' ').trim()
+      if (!plain) throw new HttpError(400, '这条笔记没有可提炼要点的文字内容')
+      const built = buildKeypointsPrompt({ project, note })
+      const raw = await streamText(ctx, {
+        provider: body && body.provider,
+        model: body && body.model,
+        system: applyAiPrefs(built.system, project),
+        prompt: built.prompt,
+      })
+      const items = parseNoteKeypoints(raw)
+      return store.withProject(id, async () => {
+        const notes = store.getNotes(id)
+        const fresh = notes.find(n => n.id === nid)
+        if (!fresh) throw new HttpError(404, '笔记不存在')
+        fresh.aiKeypoints = {
+          items,
+          generatedAt: new Date().toISOString(),
+          baseUpdatedAt: fresh.updatedAt || '',
+          model: String((body && body.model) || ''),
+        }
+        store.saveNotes(id, notes)
+        return { note: summarizeNote(fresh), aiKeypoints: fresh.aiKeypoints }
+      })
+    },
+
+    /**
+     * 未挂章节笔记批量「✦ 建议归类」（只读候选，不写任何关联）。
+     * 只考虑非批注、正文非空、当前不在任何章节 noteIds 里的笔记；服务端固定上限 40 条并返回 truncated。
+     * body { provider, model, noteIds? }。
+     */
+    async suggestNotesClassify(id, body) {
+      const project = mustProject(id)
+      const chapters = store.getOutline(id)
+      const flat = flattenOutline(chapters)
+      if (!flat.length) throw new HttpError(400, '项目还没有章节大纲：先到「大纲」里建立章节')
+      const linked = new Set()
+      for (const x of flat) for (const nid of (x.node.noteIds || [])) linked.add(nid)
+      const notes = store.getNotes(id)
+      const unlinked = notes.filter(n => n && n.kind !== 'zotero-annotation' && !linked.has(n.id) && notePreviewText(n.content, 420).trim())
+      const wanted = Array.isArray(body && body.noteIds) ? new Set(body.noteIds.filter(x => typeof x === 'string')) : null
+      const pool = wanted ? unlinked.filter(n => wanted.has(n.id)) : unlinked
+      if (!pool.length) throw new HttpError(400, '当前没有未挂章节且内容非空的笔记可以归类')
+      const MAX = 40
+      const selected = pool.slice(0, MAX)
+      const truncated = pool.length > MAX
+      const built = buildClassifyPrompt({ project, chapters, notes: selected })
+      const raw = await streamText(ctx, {
+        provider: body && body.provider,
+        model: body && body.model,
+        system: applyAiPrefs(built.system, project),
+        prompt: built.prompt,
+      })
+      const parsed = parseClassifySuggestions(raw, { chapters, notes: selected })
+      const noteById = new Map(selected.map(n => [n.id, n]))
+      const order = new Map(flattenOutline(chapters).map((x, i) => [x.node.id, i]))
+      const entries = []
+      const walk = list => { for (const n of list || []) { entries.push({ node: n, depth: 0 }); walk(n.children) } }
+      walk(chapters)
+      const groups = new Map()
+      for (const s of parsed) {
+        if (!groups.has(s.chapterId)) {
+          const hit = entries.find(x => x.node.id === s.chapterId)
+          const node = hit ? hit.node : {}
+          groups.set(s.chapterId, {
+            chapterId: s.chapterId,
+            chapterTitle: node.title || '未命名章节',
+            path: node.title || '未命名章节',
+            notes: [],
+          })
+        }
+        const n = noteById.get(s.noteId)
+        if (!n) continue
+        groups.get(s.chapterId).notes.push({
+          noteId: n.id,
+          title: n.title || '未命名笔记',
+          preview: notePreviewText(n.content, 140),
+          reason: s.reason,
+        })
+      }
+      const suggestions = [...groups.values()].sort((a, b) => (order.get(a.chapterId) || 0) - (order.get(b.chapterId) || 0))
+      return {
+        suggestions,
+        considered: selected.length,
+        matched: suggestions.reduce((sum, g) => sum + g.notes.length, 0),
+        unlinkedTotal: unlinked.length,
+        truncated,
+        checkedAt: new Date().toISOString(),
+        model: String((body && body.model) || ''),
+        context: {
+          chapters: flat.length,
+          unlinkedTotal: unlinked.length,
+          considered: selected.length,
+          matched: suggestions.reduce((sum, g) => sum + g.notes.length, 0),
+          truncated,
+          promptChars: built.prompt.length,
+        },
+      }
+    },
+
+    /**
+     * 批注多选「合并为阅读小结」：只读生成预览（title + Markdown content），不写任何数据；
+     * 客户端确认后走 POST /notes 新建一条笔记，原批注不变。
+     * body { provider, model, annotationIds: string[] }。
+     */
+    async readingSummary(id, body) {
+      const project = mustProject(id)
+      const ids = [...new Set((Array.isArray(body && body.annotationIds) ? body.annotationIds : []).filter(x => typeof x === 'string' && x))]
+      if (ids.length < 2) throw new HttpError(400, '至少选择 2 条批注才能合并为阅读小结')
+      if (ids.length > 20) throw new HttpError(400, '一次最多合并 20 条批注')
+      const notes = store.getNotes(id)
+      const byId = new Map(notes.map(n => [n.id, n]))
+      const selected = ids.map(nid => byId.get(nid)).filter(n => n && n.kind === 'zotero-annotation')
+      if (selected.length < 2) throw new HttpError(400, '所选批注不存在或不足 2 条')
+      const refs = store.getEffectiveRefs(id)
+      const refByKey = new Map(refs.map(r => [r.key, r]))
+      const workOf = n => {
+        const key = n.source && n.source.itemKey
+        const r = key ? refByKey.get(key) : null
+        return (r && (r.shortTitle || r.title)) || (key ? `条目 ${key}` : '未知文献')
+      }
+      const ANNO_TYPE = { highlight: '高亮', underline: '下划线', note: '批注', text: '文本', image: '图片', ink: '手写' }
+      let budget = 12000
+      const annotations = []
+      for (const n of selected) {
+        const quote = notePreviewText(n.content, 900).replace(/\s+/g, ' ').trim()
+        if (!quote) continue
+        const clipped = quote.length > Math.max(160, Math.min(900, budget)) ? quote.slice(0, Math.max(160, Math.min(900, budget))) + '…' : quote
+        budget -= clipped.length
+        annotations.push({
+          id: n.id,
+          quote: clipped,
+          work: workOf(n),
+          page: Number(n.source && n.source.page) > 0 ? Number(n.source.page) : 0,
+          typeLabel: ANNO_TYPE[String((n.source && n.source.annotationType) || 'highlight').toLowerCase()] || '批注',
+        })
+        if (budget <= 0) break
+      }
+      if (!annotations.length) throw new HttpError(400, '所选批注没有可用的文字内容')
+      const built = buildReadingSummaryPrompt({ project, annotations })
+      const raw = await streamText(ctx, {
+        provider: body && body.provider,
+        model: body && body.model,
+        system: applyAiPrefs(built.system, project),
+        prompt: built.prompt,
+      })
+      const parsed = parseReadingSummary(raw)
+      const title = parsed.title && parsed.title.startsWith('阅读小结') ? parsed.title : `阅读小结｜${parsed.title || annotations[0].work}`
+      return {
+        title: title.slice(0, 60),
+        content: parsed.content,
+        annotationIds: annotations.map(a => a.id),
+        count: annotations.length,
+        model: String((body && body.model) || ''),
+        generatedAt: new Date().toISOString(),
+        context: {
+          annotations: annotations.length,
+          chars: annotations.reduce((sum, a) => sum + a.quote.length, 0),
           promptChars: built.prompt.length,
         },
       }

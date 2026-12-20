@@ -31,6 +31,10 @@
       return String(v.reason || '').startsWith('before')
     }
 
+    function isAiVersion(v) {
+      return /^before-(generate|revise|full-generate|plan|links)$/.test(String(v.reason || ''))
+    }
+
     function toggleVersionPick(id, on) {
       const picks = (S.transient.versionPicks || []).filter(x => x !== id)
       if (on) {
@@ -67,8 +71,9 @@
       const manual = all.filter(v => !isAutoVersion(v))
       const commits = manual.filter(v => v.reason === 'commit')
       const auto = all.filter(isAutoVersion)
+      const ai = all.filter(isAiVersion)
       const filter = S.ui.versionFilter === 'manual' ? 'commit' : (S.ui.versionFilter || 'all')
-      const list = filter === 'commit' ? commits : filter === 'auto' ? auto : all
+      const list = filter === 'commit' ? commits : filter === 'auto' ? auto : filter === 'ai' ? ai : all
       const picks = (S.transient.versionPicks || []).filter(id => all.some(v => v.id === id))
       const chip = (key, label, n) => h('button', {
         class: 'wd-seg-btn' + (filter === key ? ' on' : ''),
@@ -83,7 +88,7 @@
             h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary wd-commit-btn', disabled: !commitReady, title: commitButtonTitle(commitReady), onClick: () => openCommitDialog() }, ic('check', 13), h('span', { class: 'wd-commit-btn-label' }, commitButtonLabel(commitReady))),
           ),
           h('span', { class: 'grow', style: { flex: 1 } }),
-          h('div', { class: 'wd-seg', role: 'group', 'aria-label': '版本筛选' }, chip('all', '全部', all.length), chip('commit', '提交', commits.length), chip('auto', '自动', auto.length)),
+          h('div', { class: 'wd-seg', role: 'group', 'aria-label': '版本筛选' }, chip('all', '全部', all.length), chip('commit', '提交', commits.length), chip('auto', '自动', auto.length), chip('ai', 'AI', ai.length)),
         ),
         picks.length
           ? h('div', { class: 'wd-import-bar', style: { display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 10px' } },
@@ -109,7 +114,7 @@
                 h('div', { class: 's' },
                   h('span', null, fmtTime(v.createdAt)),
                   h('span', { class: 'wd-badge' }, `${v.wordCount || 0} 字`),
-                  isAutoVersion(v) ? h('span', { class: 'wd-badge wd-badge-warn' }, '自动') : (v.reason === 'commit' ? h('span', { class: 'wd-badge wd-badge-accent' }, '提交') : h('span', { class: 'wd-badge' }, '手动')),
+                  isAiVersion(v) ? h('span', { class: 'wd-badge wd-badge-accent', title: 'AI 写入前自动保存的快照' }, 'AI') : isAutoVersion(v) ? h('span', { class: 'wd-badge wd-badge-warn' }, '自动') : (v.reason === 'commit' ? h('span', { class: 'wd-badge wd-badge-accent' }, '提交') : h('span', { class: 'wd-badge' }, '手动')),
                 ),
                 h('div', { class: 'x' }, `${v.writtenCount ?? '—'}/${v.chapterCount ?? '—'} 节有内容 · 点击与当前内容对比 / 恢复`),
               ))

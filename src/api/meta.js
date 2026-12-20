@@ -15,6 +15,11 @@ const ROOT_COLLECTION_NAME = '写作项目'
 
 let katexCssCache = ''
 
+/** 项目级 AI 偏好文本：去首尾空白并限制长度（空串等价于未设置）。 */
+function sanitizeAiText(v, max) {
+  return String(v == null ? '' : v).replace(/\r\n/g, '\n').trim().slice(0, max)
+}
+
 /** KaTeX 样式（字体内联为 data URI）改由服务端按需提供：client.js 不再内嵌 400KB+ 的 CSS 字符串。 */
 function loadKatexCss() {
   if (katexCssCache) return katexCssCache
@@ -147,6 +152,8 @@ export function createMetaHandlers(shared) {
         updatedAt: now,
         citationStyle: body.citationStyle === 'apa' ? 'apa' : 'gb7714',
         model: body.model && body.model.provider && body.model.model ? { provider: String(body.model.provider), model: String(body.model.model) } : null,
+        aiTone: sanitizeAiText(body.aiTone, 500),
+        aiTerminology: sanitizeAiText(body.aiTerminology, 1000),
         zotero: {
           libraryID,
           collectionKey,
@@ -182,7 +189,7 @@ export function createMetaHandlers(shared) {
     async patchProject(id, body) {
       return store.withProject(id, async () => {
         const project = mustProject(id)
-        const contentFields = ['name', 'docTitle', 'subtitle', 'citationStyle', 'includeSubcollections', 'model', 'noteOrder', 'noteRank']
+        const contentFields = ['name', 'docTitle', 'subtitle', 'citationStyle', 'includeSubcollections', 'model', 'noteOrder', 'noteRank', 'aiTone', 'aiTerminology']
         const touchesContent = contentFields.some(k => Object.prototype.hasOwnProperty.call(body, k))
         const unarchiving = Object.prototype.hasOwnProperty.call(body, 'archivedAt') && body.archivedAt === null
         if (project.archivedAt && touchesContent && !unarchiving) {
@@ -210,6 +217,8 @@ export function createMetaHandlers(shared) {
         else if (body.model && body.model.provider && body.model.model) {
           project.model = { provider: String(body.model.provider), model: String(body.model.model) }
         }
+        if (typeof body.aiTone === 'string') project.aiTone = sanitizeAiText(body.aiTone, 500)
+        if (typeof body.aiTerminology === 'string') project.aiTerminology = sanitizeAiText(body.aiTerminology, 1000)
         // 整理视图（卡片墙）的列顺序：列 = 大纲章节（+「未归类」），只保留真实存在的章节与笔记。
         if (body.noteOrder && typeof body.noteOrder === 'object' && !Array.isArray(body.noteOrder)) {
           const notes = store.getNotes(id)

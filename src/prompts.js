@@ -1019,3 +1019,192 @@ export function parseNoteLinkSuggestions(text, { chapters, alreadyLinkedIds }) {
   }
   return out
 }
+
+/* ── P2：作者的长期 AI 偏好注入（设置页「AI」） ── */
+
+/** 把项目级 AI 偏好（默认语气 / 术语偏好）拼到系统提示末尾；未设置时原样返回，保持旧提示词可测试。 */
+export function applyAiPrefs(system, project) {
+  const tone = String((project && project.aiTone) || '').replace(/\s+/g, ' ').trim()
+  const terms = String((project && project.aiTerminology) || '').trim()
+  if (!tone && !terms) return system
+  const lines = ['【作者的长期 AI 偏好（所有生成与审查都应遵守；与本次任务的具体要求冲突时，以本次明确要求为先）】']
+  if (tone) lines.push(`- 语气与文风：${clip(tone, 600)}`)
+  if (terms) lines.push(`- 术语与译名偏好：${clip(terms, 1200)}`)
+  return `${system}\n\n${lines.join('\n')}`
+}
+
+/* ── P2：笔记 AI 要点提炼（3–5 条，独立字段，不覆盖正文） ── */
+
+const KEYPOINTS_SYSTEM = `你是一位严谨的中文学术阅读助手。请从一条学术笔记中提炼 3–5 条要点，帮助作者在写作时快速调用这条笔记。
+必须遵守以下规范：
+1. 只输出 JSON，不要解释、不要代码块标记。格式：{"points":["…","…"]}
+2. 每条要点用完整的短句（约 10–50 个汉字），忠实于原文，保留关键术语、限定条件与数字；不要编造原文没有的信息。
+3. 按重要性排序，尽量覆盖不同侧面，不要互相重复；不要写「本文」「这条笔记」之类空话，不要写评价。
+4. 最多 5 条；原文只支持 1–2 条时如实少写，不要凑数。`
+
+export function buildKeypointsPrompt({ project, note }) {
+  const plain = notePreviewText(note && note.content, 6000).replace(/\s+/g, ' ').trim()
+  const prompt = [
+    `【项目名称】${project?.name || ''}`,
+    `【笔记标题】${(note && note.title) || '未命名笔记'}`,
+    ...(note && Array.isArray(note.tags) && note.tags.length ? [`【笔记标签】${note.tags.join('、')}`] : []),
+    `【笔记内容】\n${plain || '（空）'}`,
+    '【输出】只输出 JSON：{"points":["要点1","要点2","要点3"]}，3–5 条。',
+  ].join('\n\n')
+  return { system: KEYPOINTS_SYSTEM, prompt }
+}
+
+export function parseNoteKeypoints(raw) {
+  let text = String(raw || '').trim()
+  text = text.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim()
+  let arr = null
+  const start = text.indexOf('{')
+  const end = text.lastIndexOf('}')
+  if (start >= 0 && end > start) {
+    try {
+      const json = JSON.parse(text.slice(start, end + 1))
+      arr = Array.isArray(json.points) ? json.points : Array.isArray(json.keyPoints) ? json.keyPoints : Array.isArray(json.items) ? json.items : null
+    } catch { /* fall through to line parsing */ }
+  }
+  if (!arr) arr = text.split(/\r?\n/)
+  const out = []
+  const seen = new Set()
+  for (const item of arr) {
+    let s = String(item || '').replace(/^```[a-z]*\s*/i, '').replace(/```\s*$/i, '')
+      .replace(/^\s*(?:[-*•·]|\d+[.、)）])\s*/, '')
+      .replace(/^[\s"'“”‘’「」]+|[\s"'“”‘’「」]+$/g, '')
+      .replace(/\s+/g, ' ').trim()
+    if (s.length < 4) continue
+    if (s.length > 120) s = s.slice(0, 120).replace(/[，、；：,;:\s]+$/, '') + '…'
+    if (seen.has(s)) continue
+    seen.add(s)
+    out.push(s)
+    if (out.length >= 5) break
+  }
+  if (!out.length) throw new Error('模型没有返回可用的要点，请重试')
+  return out
+}
+
+/* ── P2：未挂章节笔记批量「✦ 建议归类」（按章节分组；只读候选，不写关联） ── */
+
+const CLASSIFY_SYSTEM = `你是一位严谨的学术资料整理助手。请根据项目大纲（章节标题、层级、规划、写作要求）和一批尚未挂到任何章节的学术笔记，为每条笔记判断最适合挂到哪一个章节（章节材料关联，不是写入正文）。
+必须遵守以下规范：
+1. 只输出 JSON，不要解释、不要代码块标记。格式：{"suggestions":[{"noteId":"…","chapterId":"…","reason":"…"}]}
+2. noteId 与 chapterId 必须逐字取自输入，不得编造；每条笔记最多推荐一个章节，不要重复推荐同一条笔记。
+3. reason 用一句不超过 30 个汉字的具体理由说明这条笔记为何属于该章（概念 / 例证 / 数据 / 背景），要指向笔记或章节内容，不要空话。
+4. 不确定或明显不属于任何章节的笔记直接省略；宁可少报，也不要硬凑。`
+
+export function buildClassifyPrompt({ project, chapters, notes }) {
+  const entries = outlinePathEntries(chapters || [])
+  const outlineLines = entries.map(x => {
+    const eff = effectiveRequirement(chapters || [], x.node.id)
+    const planInfo = planningOf(x.node)
+    const bits = [`[${x.node.id}] ${x.label}`]
+    if (planInfo) bits.push(`规划：${clip(oneLine(planInfo.text), 140)}`)
+    if (eff.requirement) bits.push(`要求：${clip(oneLine(eff.requirement), 100)}`)
+    return `${'  '.repeat(x.depth)}- ${bits.join('｜')}`
+  }).join('\n')
+  const noteLines = (notes || []).map(n => {
+    const plain = notePreviewText(n.content, 420).replace(/\s+/g, ' ').trim()
+    const tags = Array.isArray(n.tags) && n.tags.length ? `｜标签：${n.tags.slice(0, 4).join('、')}` : ''
+    return `[${n.id}] ${n.title || '未命名笔记'}${tags}\n  摘录：${plain || '（空）'}`
+  }).join('\n')
+  const prompt = [
+    `【项目名称】${project?.name || ''}`,
+    `【全书大纲】\n${outlineLines}`,
+    `【待归类笔记】（共 ${(notes || []).length} 条，均尚未挂到任何章节）\n${noteLines}`,
+    '【输出】只输出 JSON；如没有合适的章节就输出 {"suggestions":[]}。',
+  ].join('\n\n')
+  return { system: CLASSIFY_SYSTEM, prompt }
+}
+
+export function parseClassifySuggestions(raw, { chapters, notes }) {
+  const entries = outlinePathEntries(chapters || [])
+  const chapById = new Map(entries.map(x => [x.node.id, x]))
+  const noteById = new Map((notes || []).map(n => [n.id, n]))
+  let text = String(raw || '').trim()
+  text = text.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim()
+  const start = text.indexOf('{')
+  const end = text.lastIndexOf('}')
+  if (start < 0 || end <= start) throw new Error('模型返回的不是有效的 JSON 归类建议')
+  let json
+  try { json = JSON.parse(text.slice(start, end + 1)) } catch { throw new Error('模型返回的归类建议不是有效的 JSON') }
+  let items = Array.isArray(json.suggestions) ? json.suggestions : Array.isArray(json.items) ? json.items : null
+  if (!items && Array.isArray(json.groups)) {
+    items = []
+    for (const g of json.groups) {
+      if (!g || typeof g !== 'object') continue
+      const cid = String(g.chapterId || g.id || '').trim()
+      for (const n of (Array.isArray(g.notes) ? g.notes : [])) {
+        if (n && typeof n === 'object') items.push({ noteId: n.noteId || n.id, chapterId: cid, reason: n.reason })
+        else items.push({ noteId: n, chapterId: cid, reason: g.reason })
+      }
+    }
+  }
+  if (!items) throw new Error('模型返回的归类建议缺少 suggestions 列表')
+  const out = []
+  const seen = new Set()
+  for (const it of items) {
+    if (!it || typeof it !== 'object') continue
+    const noteId = String(it.noteId || it.note || '').trim()
+    const chapterId = String(it.chapterId || it.chapter || '').trim()
+    if (!noteById.has(noteId) || !chapById.has(chapterId) || seen.has(noteId)) continue
+    seen.add(noteId)
+    const reason = String(it.reason || it.why || '').replace(/\s+/g, ' ').trim().slice(0, 80)
+    out.push({ noteId, chapterId, reason })
+  }
+  return out
+}
+
+/* ── P2：批注多选「合并为阅读小结」（只读生成预览，确认后新建笔记，不改原批注） ── */
+
+const READING_SUMMARY_SYSTEM = `你是一位严谨的中文学术阅读助手。请根据选中的若干条 Zotero 批注（原文摘录，可能来自同一文献的不同页，也可能跨文献），为作者整理一份「阅读小结」草稿，供作者确认后新建为自己的笔记。
+必须遵守以下规范：
+1. 只输出 JSON，不要解释、不要代码块标记。格式：{"title":"…","content":"Markdown 正文"}
+2. title 用 12–24 个汉字点明这批批注围绕的议题；不要以「阅读小结」开头，不要用引号。
+3. content 用 Markdown：先写 2–3 段综述（把批注之间的共同点、差异或论证线索组织起来，用自己的话转述），再写「## 可继续追踪的问题」，用「- 」列 2–4 条；如某项判断来自特定批注，可在句末括注（p.X）或（文献简称，p.X）。必要引用少量原文时用 > 引用块，不要复制大段原文。
+4. 严禁编造批注中没有的观点、数据、作者或页码；材料不足时宁可写得克制；不要输出与批注无关的泛泛之谈。
+5. 使用中文（除非批注主体为英文且作者偏好要求）。`
+
+export function buildReadingSummaryPrompt({ project, annotations }) {
+  const list = (annotations || []).map((a, i) => {
+    const head = `【批注 ${i + 1}】${a.work || '未知文献'}${a.page ? ` · p.${a.page}` : ''}${a.typeLabel ? ` · ${a.typeLabel}` : ''}`
+    return `${head}\n${a.quote || '（空批注）'}`
+  }).join('\n\n')
+  const prompt = [
+    `【项目名称】${project?.name || ''}`,
+    `【选中的批注】（共 ${(annotations || []).length} 条）\n${list}`,
+    '【输出】只输出 JSON：{"title":"…","content":"…"}；不要把批注原文直接当小结，不要改动或遗漏关键限定条件。',
+  ].join('\n\n')
+  return { system: READING_SUMMARY_SYSTEM, prompt }
+}
+
+export function parseReadingSummary(raw) {
+  let text = String(raw || '').trim()
+  text = text.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim()
+  const start = text.indexOf('{')
+  const end = text.lastIndexOf('}')
+  let title = ''
+  let content = ''
+  if (start >= 0 && end > start) {
+    try {
+      const json = JSON.parse(text.slice(start, end + 1))
+      title = String(json.title || '').replace(/^[\s"'“”‘’「」]+|[\s"'“”‘’「」]+$/g, '').replace(/\s+/g, ' ').trim()
+      content = String(json.content || json.markdown || '').trim()
+    } catch { /* fallback below */ }
+  }
+  if (!content) {
+    const plain = text.replace(/^```(?:markdown|md)?\s*/i, '').replace(/```\s*$/i, '').trim()
+    if (plain.startsWith('{')) throw new Error('模型返回的阅读小结不是有效的 JSON')
+    content = plain
+  }
+  if (!title) {
+    const firstLine = content.split(/\r?\n/).map(x => x.replace(/^#+\s*/, '').trim()).find(Boolean) || ''
+    title = firstLine.slice(0, 24)
+  }
+  if (title.length > 48) title = title.slice(0, 48).replace(/[，、；：,;:。.!！?？\s]+$/, '')
+  if (content.length > 12000) content = content.slice(0, 12000) + '\n\n…（已截断）'
+  if (!content.trim()) throw new Error('模型没有返回可用的阅读小结，请重试')
+  return { title, content }
+}
+

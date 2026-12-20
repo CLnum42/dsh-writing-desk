@@ -192,6 +192,8 @@
         S.ui.noteCollapsed = {}
         S.transient.noteSel = new Set()
         S.transient.noteSelectMode = false
+        S.transient.annoSelectMode = false
+        if (S.transient.annoSel && S.transient.annoSel.clear) S.transient.annoSel.clear()
         S.ui.fileSort = 'name'
         S.transient.fileSel = new Set()
         S.ui.refSort = 'year'

@@ -289,7 +289,7 @@
         moreItems.push({ label: '快捷键一览', icon: 'note', onClick: openShortcutsModal })
         moreItems.push({ divider: true })
       }
-      moreItems.push({ label: '设置（Git / GitHub 云备份）…', icon: 'settings', onClick: () => openSettingsPanel('git') })
+      moreItems.push({ label: '设置（Git / GitHub 云备份 / 本机备份 / AI 辅助）…', icon: 'settings', onClick: () => openSettingsPanel('git') })
       moreItems.push({ label: '数据与备份…', icon: 'save', onClick: openDataPanel })
       moreItems.push({ label: '回收站', icon: 'trash', onClick: openTrashModal })
       const moreBtn = h('button', { class: 'wd-iconbtn', type: 'button', title: '更多（项目设置 / 正文字体 / 快捷键 / 设置 / 数据与备份 / 回收站）', 'aria-label': '更多', 'aria-haspopup': 'menu', dataset: { moreBtn: '1' }, onClick: e => {
@@ -493,7 +493,7 @@
             h('div', { class: 'wd-home-bar-a' },
               h('button', { class: 'wd-iconbtn wd-home-tool', type: 'button', title: '刷新项目列表（重新读取本机项目）', 'aria-label': '刷新项目列表', dataset: { homeRefresh: '1' }, onClick: () => loadProjects() }, ic('refresh', 15)),
               h('button', { class: 'wd-iconbtn wd-home-tool', type: 'button', title: '数据与备份（数据目录 / 回收站 / 备份包）', 'aria-label': '数据与备份', dataset: { dataPanelBtn: '1' }, onClick: openDataPanel }, ic('save', 15)),
-              h('button', { class: 'wd-iconbtn wd-home-tool', type: 'button', title: '设置（Git / GitHub 私有仓库云备份 / 本机备份偏好）', 'aria-label': '设置', dataset: { settingsBtn: '1' }, onClick: () => openSettingsPanel('git') }, ic('settings', 15)),
+              h('button', { class: 'wd-iconbtn wd-home-tool', type: 'button', title: '设置（Git / GitHub 私有仓库云备份 / 本机备份偏好 / AI 辅助）', 'aria-label': '设置', dataset: { settingsBtn: '1' }, onClick: () => openSettingsPanel('git') }, ic('settings', 15)),
               h('button', { class: 'wd-iconbtn wd-home-tool', type: 'button', title: '回收站（恢复已删除的项目 / 笔记 / 资料 / 章节）', 'aria-label': '回收站', onClick: openTrashModal }, ic('trash', 15)),
               newBtn('wd-btn wd-btn-primary'),
             ),

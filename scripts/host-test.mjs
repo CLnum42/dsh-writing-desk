@@ -40,6 +40,7 @@ exit 1
 
 let route = null
 let lastLlmPrompt = ''
+let lastLlmSystem = ''
 const fakeCtx = {
   llm: {
     listProviders: () => [{ id: 'mock', name: 'Mock' }],
@@ -48,6 +49,52 @@ const fakeCtx = {
       const userText = options && Array.isArray(options.messages) && options.messages[0] && Array.isArray(options.messages[0].content)
         ? String(options.messages[0].content[0].text || '') : ''
       lastLlmPrompt = userText
+      lastLlmSystem = String((options && options.system) || '')
+      // P2 笔记 AI 要点：返回带编号、重复、空项、超长的条目，验证服务端解析清洗与 5 条上限
+      if (userText.includes('【输出】只输出 JSON：{"points"')) {
+        const points = [
+          '  第一条要点：研究背景与问题意识。 ',
+          '2. 第二条要点：两种翻译策略的比较。',
+          '第一条要点：研究背景与问题意识。',
+          '',
+          '- 第三条要点：需要补充材料支撑。',
+          '第四条要点：术语统一需要专门说明。',
+          '第五条要点：结论部分应回应研究问题。',
+          '第六条要点：超过五条上限应被截断。',
+        ]
+        const text = JSON.stringify({ points })
+        for (const ch of text.match(/[\s\S]{1,12}/g) || []) { await new Promise(r => setTimeout(r, 1)); yield { type: 'text-delta', text: ch } }
+        yield { type: 'finish', finish: { reason: { kind: 'stop' } } }
+        return
+      }
+      // P2 批量建议归类：动态取章节与笔记 id，夹带重复推荐、未知笔记、未知章节验证清洗
+      if (userText.includes('【待归类笔记】')) {
+        const outlinePart = userText.split('【全书大纲】')[1]?.split('【待归类笔记】')[0] || ''
+        const notesPart = userText.split('【待归类笔记】')[1] || ''
+        const chs = [...outlinePart.matchAll(/\[([^\]]+)\]/g)].map(m => m[1])
+        const nids = [...notesPart.matchAll(/^\[([^\]]+)\]/gm)].map(m => m[1])
+        const suggestions = [
+          { noteId: nids[0], chapterId: chs[1] || chs[0], reason: '讨论翻译策略的比较与差异' },
+          { noteId: nids[0], chapterId: chs[0], reason: '重复推荐应忽略，保留第一条' },
+          { noteId: nids[1], chapterId: chs[0], reason: '提供研究背景与问题意识' },
+          { noteId: 'n_missing', chapterId: chs[0], reason: '未知笔记应过滤' },
+          { noteId: nids[1], chapterId: 'c_missing', reason: '未知章节应过滤' },
+        ]
+        const text = '```json\n' + JSON.stringify({ suggestions }) + '\n```'
+        for (const ch of text.match(/[\s\S]{1,12}/g) || []) { await new Promise(r => setTimeout(r, 1)); yield { type: 'text-delta', text: ch } }
+        yield { type: 'finish', finish: { reason: { kind: 'stop' } } }
+        return
+      }
+      // P2 批注合并为阅读小结：返回带代码块围栏的 JSON
+      if (userText.includes('【选中的批注】')) {
+        const text = '```json\n' + JSON.stringify({
+          title: '两种译本的策略差异',
+          content: '第一批注指出归化策略便于目标读者接受（p.2），第二批注则强调异化保留异域色彩（p.4）。\n\n## 可继续追踪的问题\n- 对照两处批注检查术语译名的统一。\n- 补读译者序言，核对策略自述。',
+        }) + '\n```'
+        for (const ch of text.match(/[\s\S]{1,12}/g) || []) { await new Promise(r => setTimeout(r, 1)); yield { type: 'text-delta', text: ch } }
+        yield { type: 'finish', finish: { reason: { kind: 'stop' } } }
+        return
+      }
       // P0 本节 AI 检查：回一条能定位的问题 + 一条正文中不存在的 quote + 一条未知 category，验证服务端校验
       if (userText.includes('【待检查草稿】')) {
         const text = JSON.stringify({ issues: [
@@ -2759,6 +2806,94 @@ console.log('zotero import unit ok')
   const vLinks = await J('POST', `/projects/${p1}/versions`, { reason: 'before-links' })
   if (!vLinks.version || !String(vLinks.version.label).includes('挂接')) throw new Error('before-links 应被识别为自动快照：' + JSON.stringify(vLinks))
   console.log('P1 AI plan / outline audit / manuscript audit / note link suggestions ok')
+}
+
+// —— P2 AI 辅助：项目级偏好注入 / 笔记 AI 要点 / 未挂章节批量建议归类 / 批注合并为阅读小结（预览只读） ——
+{
+  const p2 = (await J('POST', '/projects', { name: 'P2 AI 辅助测试' })).project.id
+  const noteA = (await J('POST', `/projects/${p2}/notes`, { title: '已挂背景笔记', content: '关于研究背景的材料。', tags: ['背景'] })).note
+  const noteB = (await J('POST', `/projects/${p2}/notes`, { title: '策略比较笔记', content: '归化与异化两种翻译策略的比较材料，可用于第二章论证。', tags: ['策略'] })).note
+  const noteC = (await J('POST', `/projects/${p2}/notes`, { title: '问题意识笔记', content: '研究问题如何提出，以及问题意识的来源。', tags: ['问题'] })).note
+  const noteD = (await J('POST', `/projects/${p2}/notes`, { title: '空笔记', content: '' })).note
+  const p2o = await J('PUT', `/projects/${p2}/outline`, {
+    chapters: [
+      { id: 'p2c1', title: '第一章', requirement: '交代研究背景与问题意识', draft: '第一章草稿。', noteIds: [noteA.id] },
+      { id: 'p2c2', title: '第二章', requirement: '比较两种翻译策略', draft: '第二章草稿。' },
+      { id: 'p2c3', title: '第三章', requirement: '讨论术语统一', draft: '第三章草稿。' },
+    ],
+  })
+  if (p2o.chapters.length !== 3) throw new Error('P2 大纲夹具创建失败')
+  // 直接向 notes.json 追加两条 Zotero 批注夹具（POST /notes 只创建作者笔记）
+  const p2NotesFile = `${dataDir}/projects/${p2}/notes.json`
+  const p2NotesArr = JSON.parse(fs.readFileSync(p2NotesFile, 'utf8'))
+  const tAnn = '2026-12-20T10:00:00.000Z'
+  p2NotesArr.push(
+    { id: 'anno_a1', title: '条目Z · p.2 · 批注', content: '归化策略便于目标读者接受，但可能消解异域色彩。', kind: 'zotero-annotation', tags: [], source: { kind: 'zotero-annotation', itemKey: 'ITEMZ', attachmentKey: 'PDFZ', annotationId: 'ANNO1', annotationType: 'highlight', page: 2, color: '#ffd400' }, createdAt: tAnn, updatedAt: tAnn },
+    { id: 'anno_a2', title: '条目Z · p.4 · 批注', content: '异化策略保留原文的异质性与文化标记。', kind: 'zotero-annotation', tags: [], source: { kind: 'zotero-annotation', itemKey: 'ITEMZ', attachmentKey: 'PDFZ', annotationId: 'ANNO2', annotationType: 'underline', page: 4, color: '#ff6666' }, createdAt: tAnn, updatedAt: tAnn },
+    { id: 'anno_empty', title: '条目Z · p.6 · 批注', content: '', kind: 'zotero-annotation', tags: [], source: { kind: 'zotero-annotation', itemKey: 'ITEMZ', attachmentKey: 'PDFZ', annotationId: 'ANNO3', annotationType: 'highlight', page: 6 }, createdAt: tAnn, updatedAt: tAnn }
+  )
+  fs.writeFileSync(p2NotesFile, JSON.stringify(p2NotesArr))
+
+  // 1) 项目级 AI 偏好（模型 / 语气 / 术语）保存与长度限制
+  const patched = await J('PATCH', `/projects/${p2}`, { model: { provider: 'mock', model: 'mock-fast' }, aiTone: '  严谨、克制的中文学术书面语  ', aiTerminology: '统一使用「异化 / 归化」；闵福德译名按译本版权页' })
+  const pp = patched.project || patched
+  if (pp.aiTone !== '严谨、克制的中文学术书面语' || pp.aiTerminology !== '统一使用「异化 / 归化」；闵福德译名按译本版权页' || !pp.model || pp.model.model !== 'mock-fast') throw new Error('项目 AI 偏好未正确保存：' + JSON.stringify(pp).slice(0, 400))
+  const longPref = await J('PATCH', `/projects/${p2}`, { aiTone: '长'.repeat(600), aiTerminology: '词'.repeat(1200) })
+  const lpp = longPref.project || longPref
+  if (lpp.aiTone.length !== 500 || lpp.aiTerminology.length !== 1000) throw new Error('AI 偏好长度限制不符：' + lpp.aiTone.length + '/' + lpp.aiTerminology.length)
+  await J('PATCH', `/projects/${p2}`, { aiTone: '严谨、克制的中文学术书面语', aiTerminology: '统一使用「异化 / 归化」；闵福德译名按译本版权页' })
+
+  // 2) 笔记 AI 要点：只写 aiKeypoints，不改正文 / updatedAt；注入项目偏好
+  const beforeNotes = (await J('GET', `/projects/${p2}/notes`)).notes
+  const beforeB = beforeNotes.find(n => n.id === noteB.id)
+  const kp = await J('POST', `/projects/${p2}/notes/${noteB.id}/keypoints`, { provider: 'mock', model: 'mock-fast' })
+  const items = kp.aiKeypoints && kp.aiKeypoints.items
+  if (!Array.isArray(items) || items.length !== 5) throw new Error('AI 要点应清洗并限制为 5 条：' + JSON.stringify(kp.aiKeypoints))
+  if (items[0] !== '第一条要点：研究背景与问题意识。' || items[1] !== '第二条要点：两种翻译策略的比较。' || items[4] !== '第五条要点：结论部分应回应研究问题。') throw new Error('AI 要点条目清洗不符：' + JSON.stringify(items))
+  if (items.some(x => /^[-*\d]/.test(x))) throw new Error('AI 要点不应保留列表编号：' + JSON.stringify(items))
+  if (kp.aiKeypoints.baseUpdatedAt !== beforeB.updatedAt || kp.aiKeypoints.model !== 'mock-fast' || !kp.note.aiKeypoints) throw new Error('AI 要点元信息不符：' + JSON.stringify(kp.aiKeypoints))
+  if (!lastLlmSystem.includes('严谨、克制的中文学术书面语') || !lastLlmSystem.includes('统一使用「异化 / 归化」')) throw new Error('笔记要点调用未注入项目 AI 偏好：' + lastLlmSystem.slice(-260))
+  const afterKpNotes = (await J('GET', `/projects/${p2}/notes`)).notes
+  const afterB = afterKpNotes.find(n => n.id === noteB.id)
+  if (afterB.content !== beforeB.content || afterB.updatedAt !== beforeB.updatedAt || afterB.aiKeypoints.items.length !== 5) throw new Error('AI 要点不应覆盖正文或改动 updatedAt：' + JSON.stringify(afterB))
+  const kpEmpty = await fetch(`${base}/projects/${p2}/notes/${noteD.id}/keypoints`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'mock', model: 'mock-fast' }) })
+  if (kpEmpty.status !== 400) throw new Error('空笔记生成要点应 400：' + kpEmpty.status)
+  const kpMissing = await fetch(`${base}/projects/${p2}/notes/n_missing/keypoints`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'mock', model: 'mock-fast' }) })
+  if (kpMissing.status !== 404) throw new Error('不存在笔记生成要点应 404：' + kpMissing.status)
+
+  // 3) 未挂章节笔记批量建议归类：只读、按章节分组、过滤已挂 / 批注 / 空笔记 / 重复 / 越界
+  const clsBeforeOutline = await J('GET', `/projects/${p2}/outline`)
+  const cls = await J('POST', `/projects/${p2}/notes/classify-suggestions`, { provider: 'mock', model: 'mock-fast' })
+  if (cls.considered !== 2 || cls.matched !== 2 || cls.unlinkedTotal !== 2 || cls.truncated !== false) throw new Error('批量归类统计不符：' + JSON.stringify({ considered: cls.considered, matched: cls.matched, unlinkedTotal: cls.unlinkedTotal, truncated: cls.truncated }))
+  if (cls.suggestions.length !== 2) throw new Error('批量归类应按章节分为 2 组：' + JSON.stringify(cls.suggestions))
+  const g1 = cls.suggestions.find(g => g.chapterId === 'p2c1')
+  const g2 = cls.suggestions.find(g => g.chapterId === 'p2c2')
+  if (!g1 || g1.notes.length !== 1 || g1.notes[0].noteId !== noteC.id || g1.chapterTitle !== '第一章' || !g1.notes[0].reason.includes('背景')) throw new Error('第一章分组建议不符：' + JSON.stringify(g1) + ' noteC=' + JSON.stringify(noteC))
+  if (!g2 || g2.notes.length !== 1 || g2.notes[0].noteId !== noteB.id || g2.chapterTitle !== '第二章' || !g2.notes[0].reason.includes('策略')) throw new Error('第二章分组建议不符：' + JSON.stringify(g2))
+  if (cls.suggestions.some(g => g.notes.some(n => n.noteId === noteA.id || n.noteId === noteD.id || n.noteId === 'anno_a1' || n.noteId === 'n_missing'))) throw new Error('批量归类不应包含已挂 / 空 / 批注 / 未知笔记：' + JSON.stringify(cls.suggestions))
+  if (!lastLlmSystem.includes('严谨、克制的中文学术书面语')) throw new Error('批量归类未注入项目 AI 偏好')
+  const clsAfter = await J('GET', `/projects/${p2}/outline`)
+  if (JSON.stringify(clsAfter.chapters) !== JSON.stringify(clsBeforeOutline.chapters)) throw new Error('批量建议归类必须只读，不能自动挂接')
+  const clsOne = await J('POST', `/projects/${p2}/notes/classify-suggestions`, { provider: 'mock', model: 'mock-fast', noteIds: [noteB.id] })
+  if (clsOne.considered !== 1 || clsOne.matched !== 1 || clsOne.suggestions.length !== 1 || clsOne.suggestions[0].notes[0].noteId !== noteB.id) throw new Error('批量归类按 noteIds 限定范围不符：' + JSON.stringify(clsOne))
+
+  // 4) 批注多选合并为阅读小结：只读预览；标题自动加前缀；不足 2 条 / 非批注 400；不写任何数据
+  const beforeSummaryNotes = (await J('GET', `/projects/${p2}/notes`)).notes
+  const rs = await J('POST', `/projects/${p2}/notes/reading-summary`, { provider: 'mock', model: 'mock-fast', annotationIds: ['anno_a1', 'anno_a2', noteB.id, 'anno_a1'] })
+  if (rs.title !== '阅读小结｜两种译本的策略差异' || !String(rs.content).includes('可继续追踪的问题') || !String(rs.title).includes('阅读小结｜')) throw new Error('阅读小结预览标题或正文不符：' + JSON.stringify(rs).slice(0, 300))
+  if (rs.count !== 2 || JSON.stringify(rs.annotationIds) !== JSON.stringify(['anno_a1', 'anno_a2']) || rs.model !== 'mock-fast') throw new Error('阅读小结元信息不符：' + JSON.stringify({ count: rs.count, ids: rs.annotationIds }))
+  if (!lastLlmSystem.includes('统一使用「异化 / 归化」')) throw new Error('阅读小结未注入项目 AI 偏好')
+  const afterSummaryNotes = (await J('GET', `/projects/${p2}/notes`)).notes
+  if (JSON.stringify(afterSummaryNotes.map(n => [n.id, n.content])) !== JSON.stringify(beforeSummaryNotes.map(n => [n.id, n.content]))) throw new Error('阅读小结预览不能修改或新建任何笔记')
+  const rsOne = await fetch(`${base}/projects/${p2}/notes/reading-summary`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'mock', model: 'mock-fast', annotationIds: ['anno_a1'] }) })
+  if (rsOne.status !== 400) throw new Error('少于 2 条批注应 400：' + rsOne.status)
+  const rsNonAnno = await fetch(`${base}/projects/${p2}/notes/reading-summary`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'mock', model: 'mock-fast', annotationIds: ['anno_a1', noteB.id] }) })
+  if (rsNonAnno.status !== 400) throw new Error('所选内容不足 2 条批注应 400：' + rsNonAnno.status)
+
+  // 5) 已有 AI 调用（规划）同样注入项目偏好
+  const kpPlan = await J('POST', `/projects/${p2}/chapters/p2c1/plan`, { provider: 'mock', model: 'mock-fast' })
+  if (!kpPlan.text || !lastLlmSystem.includes('严谨、克制的中文学术书面语') || !lastLlmSystem.includes('统一使用「异化 / 归化」')) throw new Error('规划接口未注入项目 AI 偏好')
+  console.log('P2 AI prefs / note keypoints / classify suggestions / reading summary ok')
 }
 
 server.close()
