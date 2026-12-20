@@ -10,6 +10,7 @@
     const S = {
       data: {
         health: null,
+        backupHealth: null,        // GET /data/health：首页备份健康提醒（只读、可忽略）
         dataDir: '',
         models: [],
         zoteroCollections: null,
@@ -77,6 +78,7 @@
         ready: false,
         initError: '',
         healthPending: false,
+        backupHealthDismissed: false, // 首页备份健康细条「忽略本次」（仅本次会话）
         loadingProject: false,
         matPreview: null,         // { kind: 'note' | 'file' | 'ref', id }
         matQuery: '',             // 材料区搜索框内容（搜索即添加：筛选 + 从素材页直接关联）

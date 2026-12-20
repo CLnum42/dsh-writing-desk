@@ -5,21 +5,50 @@ import { dirSize } from '../backup.js'
 import { str } from '../util.js'
 
 export function createDataHandlers(shared) {
-  const { store, trash, backup, mustProject } = shared
+  const { store, trash, backup, history, mustProject } = shared
   return {
     /** 数据与备份面板：数据目录占用、回收站占用、备份日志、自动/异盘状态与可恢复的备份包列表。 */
     async dataStatus() {
       try { backup.runAutoBackup() } catch { /* 自动备份失败不影响面板打开 */ }
       const trashData = trash.list()
       const base = backup.status(trashData.stats)
-      const projects = store.listProjects().map(p => ({
+      const projectList = store.listProjects()
+      const projects = projectList.map(p => ({
         id: p.id,
         name: p.name || '未命名项目',
         important: p.important === true,
         archivedAt: p.archivedAt || null,
         bytes: dirSize(store.dirOf(p.id)),
       }))
-      return { ...base, projects, packages: backup.listPackages() }
+      // 回收站“超期”只做提示，绝不自动删除（P2 默认 trashRetentionDays=0 表示不提示）
+      const retention = Number(base.settings && base.settings.trashRetentionDays) || 0
+      const now = Date.now()
+      const expiredOf = list => (retention > 0 ? (list || []).filter(x => { const t = Date.parse(x.deletedAt || ''); return !Number.isNaN(t) && now - t > retention * 86400000 }).length : 0)
+      const trashExpiredCount = retention > 0
+        ? expiredOf(trashData.projects) + expiredOf(trashData.notes) + expiredOf(trashData.files) + expiredOf(trashData.chapters)
+        : 0
+      let historyBytes = 0
+      let historyCount = 0
+      let historyTrims = 0
+      for (const p of projectList) {
+        try {
+          const st = history.stats(p.id)
+          historyBytes += st.bytes || 0
+          historyCount += st.count || 0
+          historyTrims += Array.isArray(st.trims) ? st.trims.length : 0
+        } catch { /* ignore */ }
+      }
+      return {
+        ...base, projects, packages: backup.listPackages(),
+        trashExpiredCount,
+        historyBytes, historyCount, historyTrims,
+        historyMaxBytes: history.HISTORY_MAX_BYTES || (50 * 1024 * 1024),
+      }
+    },
+
+    /** P2 首页备份健康提醒（只读）：异盘、自动备份失败、最近校验失败；可在设置中关闭。 */
+    async dataHealth() {
+      return backup.health()
     },
 
     async openDataDir() {
@@ -46,12 +75,14 @@ export function createDataHandlers(shared) {
     async quickBackup(body) {
       const projectId = str(body && body.projectId)
       const includeFiles = body && typeof body.includeFiles === 'boolean' ? body.includeFiles : undefined
+      const password = body && typeof body.password === 'string' && body.password ? body.password : undefined
       const list = projectId ? [mustProject(projectId)] : store.listProjects()
       if (!list.length) throw new HttpError(400, '还没有可备份的项目')
       const backups = []
       try {
-        for (const project of list) backups.push(backup.quickBackupProject(project, { includeFiles }))
+        for (const project of list) backups.push(backup.quickBackupProject(project, { includeFiles, password }))
       } catch (error) {
+        if (error instanceof HttpError) throw error
         throw new HttpError(500, `导出备份包失败：${error && error.message ? error.message : error}`)
       }
       const failedMirror = backups.find(b => b.mirror && b.mirror.ok === false)
@@ -68,10 +99,12 @@ export function createDataHandlers(shared) {
     async backupProject(id, body) {
       const project = mustProject(id)
       const includeFiles = body && typeof body.includeFiles === 'boolean' ? body.includeFiles : undefined
+      const password = body && typeof body.password === 'string' && body.password ? body.password : undefined
       try {
-        const pkg = backup.quickBackupProject(project, { includeFiles })
+        const pkg = backup.quickBackupProject(project, { includeFiles, password })
         return { ok: true, backup: pkg, mirror: pkg.mirror || null }
       } catch (error) {
+        if (error instanceof HttpError) throw error
         throw new HttpError(500, `导出备份包失败：${error && error.message ? error.message : error}`)
       }
     },
@@ -87,7 +120,12 @@ export function createDataHandlers(shared) {
         err.code = 'BACKUP_NOT_FOUND'
         throw err
       }
-      const result = backup.verifyPackage(file)
+      const password = body && typeof body.password === 'string' ? body.password : undefined
+      const result = backup.verifyPackage(file, password)
+      // 仅在真正完成完整性校验后记录成功/失败；缺口令或口令输错属于输入问题，不计入健康告警
+      if (!result.needPassword && !result.passwordError) {
+        try { backup.recordVerify(result, file) } catch { /* ignore */ }
+      }
       return { ...result, backup: { file, fileName: file.split('/').pop() } }
     },
 

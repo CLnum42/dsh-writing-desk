@@ -215,8 +215,9 @@ function makeFetch() {
       return json({ ok: true, prePurge: { id: 'pre-purge-single' } })
     }
     if (method === 'POST' && p === '/trash/restore') return json({ type: body.type, chapterId: 'c_restored', movedToRoot: false })
+    if (method === 'GET' && p === '/data/health') return json(JSON.parse(JSON.stringify(server.backupHealth || { enabled: true, ok: true, level: 'ok', messages: [], autoFailed: [], external: {}, lastVerify: { at: null, ok: null, file: null, error: null } })))
     if (method === 'GET' && p === '/data/status') {
-      const settings = server.backupSettings || { externalDir: '', autoBackup: true, includeFiles: true }
+      const settings = Object.assign({ externalDir: '', autoBackup: true, includeFiles: true, healthReminder: true, encryptBackups: false, autoKeepRecent: 24, autoKeepDays: 14, importantKeepDays: 30, trashRetentionDays: 0 }, server.backupSettings || {})
       const extDir = settings.externalDir || ''
       const defaultPackages = {
         exports: [{ backupId: '四段导航冒烟_20261220-090000-abcd', fileName: '四段导航冒烟_20261220-090000-abcd.wdbackup.zip', file: '/Users/x/data/backups/exports/四段导航冒烟_20261220-090000-abcd.wdbackup.zip', bytes: 4096, kind: 'manual', createdAt: '2026-12-20T09:00:00.000Z', projectId: 'p1', projectName: '四段导航冒烟', includeFiles: true, fileCount: 6 }],
@@ -235,10 +236,19 @@ function makeFetch() {
         settings,
         external,
         packages: server.backupPackages || defaultPackages,
+        historyCount: 6, historyBytes: 8192, historyTrims: 1, historyMaxBytes: 52428800, trashExpiredCount: 2,
       }
       return json(JSON.parse(JSON.stringify(server.dataStatus || defaultStatus)))
     }
-    if (method === 'POST' && p === '/data/quick-backup') return json({ ok: true, backups: [{ projectName: '四段导航冒烟', bytes: 4096, file: '/Users/x/data/backups/exports/test.wdbackup.zip' }], backup: { file: '/Users/x/data/backups/exports/test.wdbackup.zip' } })
+    if (method === 'POST' && p === '/data/quick-backup') {
+      server.quickBodies = server.quickBodies || []
+      server.quickBodies.push(JSON.parse(JSON.stringify(body || {})))
+      if (body && body.password) {
+        const encFile = '/Users/x/data/backups/exports/四段导航冒烟_20261220-120000-enc.wdbackup.enc'
+        return json({ ok: true, backups: [{ projectName: '四段导航冒烟', bytes: 5120, file: encFile, encrypted: true, fileName: '四段导航冒烟_20261220-120000-enc.wdbackup.enc' }], backup: { file: encFile, encrypted: true } })
+      }
+      return json({ ok: true, backups: [{ projectName: '四段导航冒烟', bytes: 4096, file: '/Users/x/data/backups/exports/test.wdbackup.zip' }], backup: { file: '/Users/x/data/backups/exports/test.wdbackup.zip' } })
+    }
     if (method === 'POST' && p === '/data/open') return json({ ok: true, path: '/Users/x/data' })
     if (method === 'POST' && p === '/data/open-backups') return json({ ok: true, path: '/Users/x/data/backups' })
     if (method === 'PATCH' && p === '/data/settings') {
@@ -246,11 +256,47 @@ function makeFetch() {
       if (body.externalDir) server.mirrorAt = '2026-12-20T11:00:00.000Z'
       return json({ ok: true, settings: Object.assign({ external: { configured: !!server.backupSettings.externalDir, available: true, warning: '' } }, server.backupSettings), mirror: body.externalDir ? { ok: true, copied: 1, failed: 0, errors: [] } : null })
     }
-    if (method === 'POST' && p === '/backups/verify') return json({ ok: true, issues: [], manifest: { format: 'wd-backup', version: 1, fileCount: 6, projectName: '四段导航冒烟' }, backup: { file: '/Users/x/data/backups/exports/x.wdbackup.zip' } })
+    if (method === 'POST' && p === '/backups/verify') {
+      const isEncPkg = String((body && body.backupId) || '').includes('enc')
+      if (isEncPkg && !body.password) return json({ ok: false, issues: ['此备份包已加密，需要输入口令'], encrypted: true, needPassword: true, manifest: null })
+      if (isEncPkg && body.password !== server.encPassword) return json({ ok: false, issues: ['口令不正确，或加密备份包已损坏'], encrypted: true, passwordError: true, manifest: null })
+      return json({ ok: true, issues: [], encrypted: !!isEncPkg, manifest: { format: 'wd-backup', version: 1, fileCount: 6, projectName: '四段导航冒烟', encrypted: !!isEncPkg }, backup: { file: '/Users/x/data/backups/exports/x.wdbackup.zip' } })
+    }
     if (method === 'POST' && p === '/backups/restore') return json({ ok: true, projectId: body.mode === 'overwrite' ? 'p1' : 'p_restored', name: body.mode === 'overwrite' ? '四段导航冒烟' : '四段导航冒烟（恢复副本）', mode: body.mode || 'copy', copied: body.mode !== 'overwrite', preRestore: body.mode === 'overwrite' ? { backupId: 'pre-restore-demo', file: '/Users/x/data/backups/pre-restore/pre-restore-demo.wdbackup.zip', bytes: 2048 } : null, manifest: { projectId: 'p1', projectName: '四段导航冒烟', createdAt: '2026-12-20T09:00:00.000Z', fileCount: 6 } })
     if (method === 'POST' && p === '/backups/mirror') return json({ ok: true, copied: 2, failed: 0, errors: [] })
     if (method === 'POST' && p === '/backups/auto-run') return json({ ok: true, skipped: false, checked: 1, created: [{ projectId: 'p1', projectName: '四段导航冒烟', backupId: 'auto-demo' }], errors: [] })
     if (method === 'POST' && p === '/data/open-external') return json({ ok: true, path: server.backupSettings && server.backupSettings.externalDir || '/Users/x/ext' })
+    const nhRestoreHit = p.match(/^\/projects\/p1\/history\/notes\/([\w-]+)\/restore$/)
+    if (method === 'POST' && nhRestoreHit) {
+      server.noteHistoryRestores = server.noteHistoryRestores || []
+      server.noteHistoryRestores.push({ noteId: nhRestoreHit[1], body: JSON.parse(JSON.stringify(body || {})) })
+      const n = server.notes.find(x => x.id === nhRestoreHit[1]) || server.notes[0] || { id: nhRestoreHit[1] }
+      return json({ note: { ...JSON.parse(JSON.stringify(n)), title: '旧标题', content: '旧内容 v1', updatedAt: '2026-12-20T12:30:00.000Z' }, restoredFrom: { entryId: body && body.entryId, savedAt: '2026-12-20T12:00:00.000Z' }, previousSaved: true })
+    }
+    const nhEntryHit = p.match(/^\/projects\/p1\/history\/notes\/([\w-]+)\/([A-Za-z0-9_-]+)$/)
+    if (method === 'GET' && nhEntryHit) {
+      const list = server.noteHistory || []
+      const entry = list.find(e => e.entryId === nhEntryHit[2])
+      const custom = (server.noteHistoryData || {})[nhEntryHit[2]]
+      return json({ entry: { format: 'wd-history', version: 1, entryId: nhEntryHit[2], projectId: 'p1', kind: 'note', targetId: nhEntryHit[1], savedAt: entry && entry.savedAt, reason: entry && entry.reason, title: entry && entry.title, preview: entry && entry.preview, data: custom || { title: (entry && entry.title) || '', content: (entry && entry.preview) || '', tags: [] } } })
+    }
+    const nhListHit = p.match(/^\/projects\/p1\/history\/notes\/([\w-]+)$/)
+    if (method === 'GET' && nhListHit) return json({ noteId: nhListHit[1], entries: JSON.parse(JSON.stringify(server.noteHistory || [])) })
+    const chRestoreHit = p.match(/^\/projects\/p1\/history\/chapters\/([\w-]+)\/restore$/)
+    if (method === 'POST' && chRestoreHit) {
+      server.chapterHistoryRestores = server.chapterHistoryRestores || []
+      server.chapterHistoryRestores.push({ chapterId: chRestoreHit[1], body: JSON.parse(JSON.stringify(body || {})) })
+      return json({ chapterId: chRestoreHit[1], draft: '旧草稿内容', comments: [], restoredFrom: { entryId: body && body.entryId, savedAt: '2026-12-20T12:00:00.000Z' }, previousSaved: true })
+    }
+    const chEntryHit = p.match(/^\/projects\/p1\/history\/chapters\/([\w-]+)\/([A-Za-z0-9_-]+)$/)
+    if (method === 'GET' && chEntryHit) {
+      const list = server.chapterHistory || []
+      const entry = list.find(e => e.entryId === chEntryHit[2])
+      const custom = (server.chapterHistoryData || {})[chEntryHit[2]]
+      return json({ entry: { format: 'wd-history', version: 1, entryId: chEntryHit[2], projectId: 'p1', kind: 'chapter', targetId: chEntryHit[1], savedAt: entry && entry.savedAt, reason: entry && entry.reason, title: entry && entry.title, preview: entry && entry.preview, data: custom || { draft: (entry && entry.preview) || '', doc: null, comments: [] } } })
+    }
+    const chListHit = p.match(/^\/projects\/p1\/history\/chapters\/([\w-]+)$/)
+    if (method === 'GET' && chListHit) return json({ chapterId: chListHit[1], entries: JSON.parse(JSON.stringify(server.chapterHistory || [])) })
     if (method === 'GET' && p === '/projects/p1/notes?summary=1') return json({ notes: JSON.parse(JSON.stringify(server.notes)) })
     if (method === 'POST' && p === '/projects/p1/notes') {
       const note = { id: 'n_new1', title: body.title || '未命名笔记', content: body.content || '', kind: 'markdown', tags: body.tags || [], source: null, processedAt: null, createdAt: '2026-12-18T12:00:00.000Z', updatedAt: '2026-12-18T12:00:00.000Z' }
@@ -397,6 +443,7 @@ const factorySrc = `
     openZoteroSyncModal, openRefSyncResultModal, refSyncChangeTotal,
     openRefOverrideModal, renderRefDetail, openLibDetail, closeLibDetail,
     openProjectSettings, openTrashModal, openDataPanel, deleteProjectFlow, patchProjectFlag,
+    openNoteHistoryModal, openChapterHistoryModal, refreshBackupHealth,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -600,7 +647,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     check('③ 章节顶行：纯图标保存 / 撤销 / 重做在最左（无状态条）；AI 辅助与主按钮版本提交在最右',
       !!hist && !!left && !!chCommit
         && actions.classList.contains('wd-doc-toolbar')
-        && hist.querySelectorAll('.wd-history-btn').length === 3
+        && hist.querySelectorAll('.wd-history-btn').length === 4
         && textOf(hist) === ''
         && left.children[0] === hist
         && left.children.length === 1
@@ -631,7 +678,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
         && bar.classList.contains('wd-doc-toolbar')
         && bodyLeft.children[0] === bodyHist
         && bodyLeft.children.length === 1
-        && bodyHist.querySelectorAll('.wd-history-btn').length === 3
+        && bodyHist.querySelectorAll('.wd-history-btn').length === 4
         && bodyHist.querySelector('[data-rich-action="save"]').disabled === false
         && bodyHist.querySelector('[data-rich-action="undo"]').disabled === true
         && bodyHist.querySelector('[data-rich-action="redo"]').disabled === true
@@ -1196,13 +1243,14 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const historyEl = client.buildRichHistoryBar(() => ({ handle: mockHandle, mode: 'chapter', chapter: { id: 'c1' } }))
   doc.body.appendChild(historyEl)
   const historyActions = historyEl.querySelectorAll('.wd-history-btn').map(b => b.getAttribute('data-rich-action'))
-  check('顶行历史按钮依次为纯图标保存 / 撤销 / 重做，并带可读 aria-label',
-    historyActions.join(',') === 'save,undo,redo'
-      && historyEl.querySelectorAll('.wd-ic').length === 3
+  check('顶行历史按钮依次为纯图标保存 / 撤销 / 重做 / 章节修订历史，并带可读 aria-label',
+    historyActions.join(',') === 'save,undo,redo,chapter-history'
+      && historyEl.querySelectorAll('.wd-ic').length === 4
       && textOf(historyEl) === ''
       && (historyEl.querySelector('[data-rich-action="save"]').getAttribute('aria-label') || '').includes('保存')
       && (historyEl.querySelector('[data-rich-action="undo"]').getAttribute('aria-label') || '').includes('撤销键入')
-      && (historyEl.querySelector('[data-rich-action="redo"]').getAttribute('aria-label') || '').includes('重做键入'),
+      && (historyEl.querySelector('[data-rich-action="redo"]').getAttribute('aria-label') || '').includes('重做键入')
+      && (historyEl.querySelector('[data-rich-action="chapter-history"]').title || '').includes('修订历史'),
     historyActions.join(','))
   historyEl.remove()
   const fmt = barEl.querySelector('.wd-rich-group-format')
@@ -2221,6 +2269,238 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('P0/P1 数据面板：点立即备份调用 /data/quick-backup 并显示导出结果路径与镜像状态',
     !!quickCall && textOf(doc.body).includes('已导出 1 个备份包') && textOf(doc.body).includes('test.wdbackup.zip'),
     quickCall ? textOf(modalP0).slice(-220) : 'no-call')
+
+  // ── P2：数据面板扩展（保留策略 / 回收站提示 / 历史占用 / 加密导出与加密包）/ 修订历史弹窗 / 首页备份健康提醒 ──
+  client.closeModal(true)
+  server.backupSettings = { externalDir: '', autoBackup: true, includeFiles: true, healthReminder: true, encryptBackups: false, autoKeepRecent: 24, autoKeepDays: 14, importantKeepDays: 30, trashRetentionDays: 0 }
+  server.encPassword = 'wd-pass'
+  const plainPkgP2 = { backupId: '四段导航冒烟_20261220-090000-abcd', fileName: '四段导航冒烟_20261220-090000-abcd.wdbackup.zip', file: '/Users/x/data/backups/exports/四段导航冒烟_20261220-090000-abcd.wdbackup.zip', bytes: 4096, kind: 'manual', createdAt: '2026-12-20T09:00:00.000Z', projectId: 'p1', projectName: '四段导航冒烟', includeFiles: true, fileCount: 6, encrypted: false }
+  const encPkgP2 = { backupId: '四段导航冒烟_20261220-120000-enc', fileName: '四段导航冒烟_20261220-120000-enc.wdbackup.enc', file: '/Users/x/data/backups/exports/四段导航冒烟_20261220-120000-enc.wdbackup.enc', bytes: 5120, kind: 'manual', createdAt: '2026-12-20T12:00:00.000Z', projectId: 'p1', projectName: '四段导航冒烟', includeFiles: null, fileCount: null, encrypted: true }
+  server.backupPackages = { exports: [plainPkgP2, encPkgP2], auto: [], preRestore: [], external: [] }
+  await client.openDataPanel()
+  await sleep(20)
+  let modalP2 = doc.body.querySelector('.wd-modal')
+  const p2Text = modalP2 ? textOf(modalP2) : ''
+  check('P2 数据面板：显示本地修订历史占用、回收站超期提示、保留策略与加密导出选项',
+    p2Text.includes('本地自动修订历史') && p2Text.includes('6 份') && p2Text.includes('8.0 KB')
+      && p2Text.includes('2 项超过提示天数') && p2Text.includes('默认永不自动清理')
+      && p2Text.includes('保留策略') && p2Text.includes('自动备份保留最近') && p2Text.includes('重要项目每日保留')
+      && p2Text.includes('手动备份包导出选项') && p2Text.includes('加密本次导出的备份包')
+      && Array.from(modalP2.querySelectorAll('.wd-data-retention input')).filter(i => i.type === 'number').length === 4,
+    p2Text.slice(0, 420))
+  const encRow = modalP2 && modalP2.querySelector('.wd-data-pkg.is-encrypted')
+  check('P2 数据面板：加密备份包带「加密」徽标与独立口令输入框',
+    !!encRow && textOf(encRow).includes('已加密（AES-256-GCM，校验/恢复需口令）') && !!encRow.querySelector('.wd-data-encbadge')
+      && !!encRow.querySelector('.wd-data-pkg-pwd'),
+    encRow ? textOf(encRow) : 'no encrypted row')
+  // 加密导出：勾选并输入口令后才发送 password；口令太短不发请求
+  const exportCk = modalP2 ? Array.from(modalP2.querySelectorAll('.wd-data-exportbar input')).find(i => i.type === 'checkbox') : null
+  const exportPwdInput = modalP2 && modalP2.querySelector('.wd-data-pwd')
+  if (exportCk) { exportCk.checked = true; fire(exportCk, 'change', { target: exportCk }) }
+  if (exportPwdInput) exportPwdInput.value = 'abc'
+  const quickEncBtn = modalP2 && byText(modalP2, 'button', '立即备份全部项目')
+  if (quickEncBtn) fire(quickEncBtn, 'click', { target: quickEncBtn })
+  await sleep(20)
+  check('P2 数据面板：勾选加密但口令不足 4 位时拦截并提示',
+    textOf(doc.body).includes('加密备份包的口令至少需要 4 个字符'),
+    textOf(modalP2 || doc.body).slice(-160))
+  modalP2 = doc.body.querySelector('.wd-modal')
+  const exportPwdInput2 = modalP2 && modalP2.querySelector('.wd-data-pwd')
+  if (exportPwdInput2) exportPwdInput2.value = 'wd-pass-2026'
+  const quickEncBtn2 = modalP2 && byText(modalP2, 'button', '立即备份全部项目')
+  if (quickEncBtn2) fire(quickEncBtn2, 'click', { target: quickEncBtn2 })
+  await sleep(50)
+  const encQuickCall = [...calls].reverse().find(c => c.method === 'POST' && c.path === '/data/quick-backup')
+  check('P2 数据面板：加密导出向 /data/quick-backup 发送 password 并提示已加密',
+    !!encQuickCall && encQuickCall.body && encQuickCall.body.password === 'wd-pass-2026'
+      && textOf(doc.body).includes('已导出 1 个备份包') && textOf(doc.body).includes('已加密'),
+    encQuickCall ? JSON.stringify(encQuickCall.body) + ' | ' + textOf(doc.body).slice(-160) : 'no-call')
+  // 保留策略设置保存
+  modalP2 = doc.body.querySelector('.wd-modal')
+  const nums = modalP2 ? Array.from(modalP2.querySelectorAll('.wd-data-retention input')).filter(i => i.type === 'number') : []
+  if (nums[0]) nums[0].value = '12'
+  if (nums[1]) nums[1].value = '10'
+  if (nums[2]) nums[2].value = '40'
+  if (nums[3]) nums[3].value = '30'
+  const optCks = modalP2 ? Array.from(modalP2.querySelectorAll('.wd-data-ext-opts input')).filter(i => i.type === 'checkbox') : []
+  if (optCks[3]) optCks[3].checked = true
+  const saveP2Btn = modalP2 && byText(modalP2, 'button', '保存目录')
+  if (saveP2Btn) fire(saveP2Btn, 'click', { target: saveP2Btn })
+  await sleep(60)
+  const setP2Call = [...calls].reverse().find(c => c.method === 'PATCH' && c.path === '/data/settings')
+  check('P2 数据面板：保存保留策略 / 回收站提示 / 默认加密 / 健康提醒开关',
+    !!setP2Call && setP2Call.body && setP2Call.body.autoKeepRecent === 12 && setP2Call.body.autoKeepDays === 10
+      && setP2Call.body.importantKeepDays === 40 && setP2Call.body.trashRetentionDays === 30
+      && setP2Call.body.encryptBackups === true && setP2Call.body.healthReminder === true
+      && server.backupSettings.autoKeepRecent === 12,
+    setP2Call ? JSON.stringify(setP2Call.body) : 'no-call')
+  // 加密包校验：未输口令拦截 → 错口令报错 → 正确口令带 password 校验通过
+  modalP2 = doc.body.querySelector('.wd-modal')
+  let encRow2 = modalP2 && modalP2.querySelector('.wd-data-pkg.is-encrypted')
+  const encVerifyBtn = encRow2 && byText(encRow2, 'button', '校验')
+  if (encVerifyBtn) fire(encVerifyBtn, 'click', { target: encVerifyBtn })
+  await sleep(20)
+  check('P2 数据面板：加密包未输入口令时点击校验被拦截并提示',
+    textOf(doc.body).includes('此备份包已加密，请先在备份包旁输入口令再校验'),
+    textOf(doc.body).slice(-180))
+  modalP2 = doc.body.querySelector('.wd-modal')
+  encRow2 = modalP2 && modalP2.querySelector('.wd-data-pkg.is-encrypted')
+  let encPwd = encRow2 && encRow2.querySelector('.wd-data-pkg-pwd')
+  if (encPwd) encPwd.value = 'wrong-pwd'
+  if (encRow2) { const b = byText(encRow2, 'button', '校验'); if (b) fire(b, 'click', { target: b }) }
+  await sleep(30)
+  const wrongVerifyCall = [...calls].reverse().find(c => c.method === 'POST' && c.path === '/backups/verify')
+  check('P2 数据面板：加密包错口令校验失败并显示口令不正确',
+    !!wrongVerifyCall && wrongVerifyCall.body.password === 'wrong-pwd' && textOf(doc.body).includes('校验失败') && textOf(doc.body).includes('口令不正确'),
+    wrongVerifyCall ? JSON.stringify(wrongVerifyCall.body) : 'no-call')
+  modalP2 = doc.body.querySelector('.wd-modal')
+  encRow2 = modalP2 && modalP2.querySelector('.wd-data-pkg.is-encrypted')
+  encPwd = encRow2 && encRow2.querySelector('.wd-data-pkg-pwd')
+  if (encPwd) encPwd.value = 'wd-pass'
+  if (encRow2) { const b = byText(encRow2, 'button', '校验'); if (b) fire(b, 'click', { target: b }) }
+  await sleep(30)
+  const okVerifyCall = [...calls].reverse().find(c => c.method === 'POST' && c.path === '/backups/verify')
+  check('P2 数据面板：加密包正确口令校验通过并提示已解密校验',
+    !!okVerifyCall && okVerifyCall.body.password === 'wd-pass' && okVerifyCall.body.backupId === encPkgP2.backupId
+      && textOf(doc.body).includes('校验通过') && textOf(doc.body).includes('已用口令解密校验'),
+    okVerifyCall ? JSON.stringify(okVerifyCall.body) + ' | ' + textOf(doc.body).slice(-160) : 'no-call')
+  // 加密包恢复：带口令进入选择弹窗（提示已加密），恢复为副本请求带 password
+  modalP2 = doc.body.querySelector('.wd-modal')
+  encRow2 = modalP2 && modalP2.querySelector('.wd-data-pkg.is-encrypted')
+  encPwd = encRow2 && encRow2.querySelector('.wd-data-pkg-pwd')
+  if (encPwd) encPwd.value = 'wd-pass'
+  if (encRow2) { const b = byText(encRow2, 'button', '恢复'); if (b) fire(b, 'click', { target: b }) }
+  await sleep(20)
+  const encChoose = [...doc.body.querySelectorAll('.wd-modal')].pop()
+  check('P2 数据面板：加密包恢复弹窗提示需要口令解密',
+    !!encChoose && textOf(encChoose).includes('此备份包已加密') && textOf(encChoose).includes('口令错误无法恢复'),
+    encChoose ? textOf(encChoose).slice(0, 200) : 'none')
+  const encCopyBtn = encChoose && byText(encChoose, 'button', '恢复为副本')
+  if (encCopyBtn) fire(encCopyBtn, 'click', { target: encCopyBtn })
+  await sleep(50)
+  const encRestoreCall = [...calls].reverse().find(c => c.method === 'POST' && c.path === '/backups/restore')
+  check('P2 数据面板：加密包恢复为副本请求携带 password 与 mode=copy',
+    !!encRestoreCall && encRestoreCall.body && encRestoreCall.body.password === 'wd-pass' && encRestoreCall.body.mode === 'copy' && encRestoreCall.body.backupId === encPkgP2.backupId,
+    encRestoreCall ? JSON.stringify(encRestoreCall.body) : 'no-call')
+  client.closeModal(true)
+  server.backupSettings = undefined
+  server.backupPackages = undefined
+
+  // 笔记修订历史弹窗：列表、详情、确认恢复、恢复前留档提示
+  const prevProjP2 = S.data.project
+  if (!S.data.project) S.data.project = { id: 'p1', name: '四段导航冒烟' }
+  server.noteHistory = [
+    { entryId: '20261220T120000000Z-aaaaaaaa', savedAt: '2026-12-20T12:00:00.000Z', reason: 'before-edit', title: '旧标题', preview: '旧内容 v1', wordCount: 8, bytes: 120, hash: 'a', hasDoc: false, commentCount: 0 },
+    { entryId: '20261220T110000000Z-bbbbbbbb', savedAt: '2026-12-20T11:00:00.000Z', reason: 'before-restore', title: '更早标题', preview: '更早内容 v0', wordCount: 8, bytes: 110, hash: 'b', hasDoc: false, commentCount: 0 },
+  ]
+  server.noteHistoryData = {
+    '20261220T120000000Z-aaaaaaaa': { title: '旧标题', content: '旧内容 v1', tags: ['甲'] },
+    '20261220T110000000Z-bbbbbbbb': { title: '更早标题', content: '更早内容 v0', tags: [] },
+  }
+  await client.openNoteHistoryModal('n1')
+  await sleep(50)
+  let histModal = doc.body.querySelector('.wd-modal')
+  const histText = histModal ? textOf(histModal) : ''
+  check('P2 笔记修订历史弹窗：列出修订条目并自动展示首条详情',
+    histText.includes('笔记修订历史') && histModal.querySelectorAll('.wd-hist-item').length === 2
+      && histText.includes('旧标题') && histText.includes('更早标题')
+      && histText.includes('5 分钟内只留一次首版') && histText.includes('标签：甲')
+      && textOf(histModal.querySelector('.wd-hist-pre')).includes('旧内容 v1')
+      && (histModal.querySelector('.wd-hist-restore-btn') || {}).textContent === '恢复到这个版本',
+    histText.slice(0, 260))
+  const secondItem = histModal && histModal.querySelectorAll('.wd-hist-item')[1]
+  if (secondItem) fire(secondItem, 'click', { target: secondItem })
+  await sleep(30)
+  check('P2 笔记修订历史弹窗：切换条目读取对应详情',
+    textOf(histModal.querySelector('.wd-hist-pre')).includes('更早内容 v0') && textOf(histModal).includes('恢复前留档'),
+    textOf(histModal.querySelector('.wd-hist-pre')).slice(0, 80))
+  const histRestoreBtn = histModal && histModal.querySelector('.wd-hist-restore-btn')
+  if (histRestoreBtn) fire(histRestoreBtn, 'click', { target: histRestoreBtn })
+  await sleep(15)
+  const histConfirm = [...doc.body.querySelectorAll('.wd-modal')].pop()
+  check('P2 笔记修订历史：恢复前弹出二次确认并说明会先自动留档',
+    histConfirm && textOf(histConfirm).includes('恢复笔记到这个版本') && textOf(histConfirm).includes('恢复前会自动把当前内容再留一份修订'),
+    histConfirm ? textOf(histConfirm).slice(0, 180) : 'none')
+  const histConfirmOk = histConfirm && histConfirm.querySelector('.wd-btn-primary')
+  if (histConfirmOk) fire(histConfirmOk, 'click', { target: histConfirmOk })
+  await sleep(50)
+  const nhRestore = (server.noteHistoryRestores || []).slice(-1)[0]
+  const n1Now = (S.data.notes || []).find(n => n.id === 'n1')
+  check('P2 笔记修订历史：确认后 POST restore 并更新笔记、关闭弹窗、提示已自动留档',
+    !!nhRestore && nhRestore.noteId === 'n1' && nhRestore.body.entryId === '20261220T110000000Z-bbbbbbbb'
+      && !!n1Now && n1Now.title === '旧标题' && n1Now.content === '旧内容 v1'
+      && !doc.body.querySelector('.wd-modal') && textOf(doc.body).includes('已恢复到该版本；恢复前的内容已自动留档'),
+    nhRestore ? JSON.stringify(nhRestore.body) + ' | ' + textOf(doc.body).slice(-140) : 'no-call')
+  server.noteHistory = undefined
+  server.noteHistoryData = undefined
+
+  // 章节修订历史弹窗：详情含批注数，恢复后更新章节草稿并保留原节点
+  S.data.outline = [{ id: 'c1', title: '第一章', draft: '当前草稿', children: [] }]
+  S.ui.selectedChapterId = 'c1'
+  server.chapterHistory = [
+    { entryId: '20261220T120000000Z-cccccccc', savedAt: '2026-12-20T12:00:00.000Z', reason: 'before-edit', title: '第一章', preview: '旧草稿内容', wordCount: 5, bytes: 100, hash: 'c', hasDoc: false, commentCount: 0 },
+    { entryId: '20261220T110000000Z-dddddddd', savedAt: '2026-12-20T11:00:00.000Z', reason: 'before-edit', title: '第一章', preview: '更早草稿', wordCount: 4, bytes: 90, hash: 'd', hasDoc: false, commentCount: 0 },
+  ]
+  server.chapterHistoryData = { '20261220T120000000Z-cccccccc': { draft: '旧草稿内容', doc: null, comments: [{ id: 'cm1' }] } }
+  await client.openChapterHistoryModal('c1')
+  await sleep(50)
+  histModal = doc.body.querySelector('.wd-modal')
+  const chHistText = histModal ? textOf(histModal) : ''
+  check('P2 章节修订历史弹窗：列出章节修订、显示字数与批注数',
+    chHistText.includes('章节修订历史') && histModal.querySelectorAll('.wd-hist-item').length === 2
+      && chHistText.includes('旧草稿内容') && chHistText.includes('更早草稿') && chHistText.includes('1 条批注')
+      && histModal.querySelector('.wd-hist-restore-btn'),
+    chHistText.slice(0, 240))
+  const chRestoreBtn = histModal && histModal.querySelector('.wd-hist-restore-btn')
+  if (chRestoreBtn) fire(chRestoreBtn, 'click', { target: chRestoreBtn })
+  await sleep(15)
+  const chConfirm = [...doc.body.querySelectorAll('.wd-modal')].pop()
+  const chConfirmOk = chConfirm && chConfirm.querySelector('.wd-btn-primary')
+  if (chConfirmOk) fire(chConfirmOk, 'click', { target: chConfirmOk })
+  await sleep(60)
+  const chRestoreCallP2 = (server.chapterHistoryRestores || []).slice(-1)[0]
+  check('P2 章节修订历史：确认后 POST restore、更新大纲草稿并提示已留档',
+    !!chRestoreCallP2 && chRestoreCallP2.chapterId === 'c1' && chRestoreCallP2.body.entryId === '20261220T120000000Z-cccccccc'
+      && S.data.outline[0].draft === '旧草稿内容'
+      && textOf(doc.body).includes('已恢复到该版本；恢复前的内容已自动留档'),
+    chRestoreCallP2 ? JSON.stringify(chRestoreCallP2.body) + ' | draft=' + S.data.outline[0].draft : 'no-call')
+  server.chapterHistory = undefined
+  server.chapterHistoryData = undefined
+  if (!prevProjP2) S.data.project = null
+
+  // 首页备份健康提醒细条（可忽略、不阻断）
+  {
+    const sPrevHealth = S.data.backupHealth, sPrevDismiss = S.transient.backupHealthDismissed, sPrevZ = S.data.health, sPrevPending = S.transient.healthPending
+    S.data.health = { zotero: true }
+    S.transient.healthPending = false
+    S.transient.backupHealthDismissed = false
+    S.data.backupHealth = { enabled: true, ok: false, level: 'warn', messages: ['自动备份失败 1 个项目：四段导航冒烟', '尚未设置异盘 / 云盘备份目录'] }
+    const homeHealth = client.renderHome()
+    const strip = homeHealth.querySelector('.wd-home-health')
+    check('P2 首页备份健康提醒：有告警时显示非阻断细条，含消息与「查看备份」按钮',
+      !!strip && textOf(strip).includes('备份健康提醒') && textOf(strip).includes('自动备份失败 1 个项目')
+        && textOf(strip).includes('尚未设置异盘') && !!byText(strip, 'button', '查看备份')
+        && homeHealth.querySelectorAll('.wd-proj-card').length >= 0,
+      strip ? textOf(strip) : 'no strip')
+    const dismiss = strip && strip.querySelector('.wd-home-health-x')
+    if (dismiss) fire(dismiss, 'click', { target: dismiss })
+    await sleep(5)
+    check('P2 首页备份健康提醒：点忽略后本次隐藏（不持久关闭设置）',
+      S.transient.backupHealthDismissed === true && !client.renderHome().querySelector('.wd-home-health'),
+      S.transient.backupHealthDismissed)
+    S.data.backupHealth = { enabled: false, ok: true, level: 'ok', messages: [] }
+    check('P2 首页备份健康提醒：关闭提醒或健康时不出细条', !client.renderHome().querySelector('.wd-home-health'))
+    S.data.backupHealth = sPrevHealth; S.transient.backupHealthDismissed = sPrevDismiss; S.data.health = sPrevZ; S.transient.healthPending = sPrevPending
+  }
+  // refreshBackupHealth 拉取 /data/health 并写入 S.data.backupHealth（只读接口）
+  server.backupHealth = { enabled: true, ok: false, level: 'warn', messages: ['自动备份失败 1 个项目：四段导航冒烟'], autoFailed: [{ projectId: 'p1', projectName: '四段导航冒烟', error: 'disk full' }], external: {}, lastVerify: { at: null, ok: null, file: null, error: null } }
+  await client.refreshBackupHealth()
+  check('P2 首页备份健康提醒：refreshBackupHealth 拉取 /data/health 并写入状态',
+    !!S.data.backupHealth && S.data.backupHealth.ok === false && S.data.backupHealth.messages[0].includes('自动备份失败 1 个项目'),
+    S.data.backupHealth)
+  delete server.backupHealth
+  S.data.backupHealth = null
+
   client.closeModal(true)
   client.setRoot(null)
 }

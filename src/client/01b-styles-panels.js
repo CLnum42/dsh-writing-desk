@@ -438,4 +438,39 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-qj-empty { padding: 18px 8px; text-align: center; font-size: 12.5px; color: var(--wd-text3); }
 .wd-qj-hint { display: flex; align-items: center; gap: 12px; padding-top: 7px; border-top: 1px solid var(--wd-border-soft); font-size: 11px; color: var(--wd-text3); }
 .wd-qj-hint kbd { margin-right: 3px; padding: 1px 5px; border: 1px solid var(--wd-border-soft); border-radius: 4px; background: var(--wd-bg2); font: inherit; font-size: 10.5px; color: var(--wd-text2); }
+
+/* ── P2：本地修订历史 / 加密备份 / 保留策略 / 首页备份健康提醒 ── */
+.wd-home-health { display: flex; align-items: center; gap: 9px; margin: -6px 0 14px; padding: 8px 10px 8px 12px; border-radius: 9px; background: var(--wd-warn-soft); border: 1px solid color-mix(in srgb, var(--wd-warn) 26%, transparent); color: var(--wd-text2); font-size: 12px; line-height: 1.5; }
+.wd-home-health > .wd-ic { flex: none; color: var(--wd-warn); }
+.wd-home-health-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.wd-home-health-t { font-weight: 600; color: var(--wd-text); font-size: 12px; }
+.wd-home-health-s { color: var(--wd-text2); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-home-health .wd-btn { flex: none; }
+.wd-home-health-x { flex: none; }
+.wd-data-retention { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 10px; margin: 0 0 8px; border: 1px solid var(--wd-border-soft); border-radius: 8px; background: var(--wd-bg1); font-size: 12px; color: var(--wd-text2); }
+.wd-data-retention .wd-data-sub { flex: 1 1 100%; margin: 0 0 2px; }
+.wd-data-retention label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.wd-input-num { width: 58px; text-align: center; padding: 0 4px; }
+.wd-data-exportbar { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; margin-bottom: 6px; border: 1px solid var(--wd-border-soft); border-radius: 8px; background: var(--wd-bg1); font-size: 12px; color: var(--wd-text2); }
+.wd-data-exportbar label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+.wd-data-pwdwrap { display: flex; }
+.wd-data-pwd { flex: 1; min-width: 0; height: var(--wd-ctl-h-sm); font-size: 12px; }
+.wd-data-encbadge { display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: 4px; background: var(--wd-accent-soft); color: var(--wd-accent); font-size: 10.5px; line-height: 1.6; vertical-align: 1px; }
+.wd-data-pkg-pwd { width: 110px; height: 26px; font-size: 11.5px; }
+.wd-data-pkg.is-encrypted .n { white-space: normal; overflow-wrap: anywhere; }
+.wd-hist-wrap { display: flex; flex-direction: column; gap: 8px; }
+.wd-hist-cols { display: flex; gap: 12px; min-height: 300px; max-height: 52vh; }
+.wd-hist-list { flex: 0 0 250px; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; padding-right: 4px; border-right: 1px solid var(--wd-border-soft); }
+.wd-hist-item { display: flex; flex-direction: column; gap: 2px; padding: 7px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--wd-text); font: inherit; text-align: left; cursor: pointer; }
+.wd-hist-item:hover { background: var(--wd-bg2); }
+.wd-hist-item.is-active { background: var(--wd-accent-soft); }
+.wd-hist-item-t { font-size: 12.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-hist-item-m { font-size: 11px; color: var(--wd-text3); }
+.wd-hist-item-p { font-size: 11.5px; color: var(--wd-text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-hist-detail { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+.wd-hist-detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.wd-hist-detail-title { font-size: 13.5px; font-weight: 600; color: var(--wd-text); }
+.wd-hist-detail-meta { font-size: 11.5px; color: var(--wd-text3); margin-top: 2px; }
+.wd-hist-restore-btn { flex: none; }
+.wd-hist-pre { margin: 0; padding: 10px 12px; border: 1px solid var(--wd-border-soft); border-radius: 8px; background: var(--wd-bg1); color: var(--wd-text); font-family: inherit; font-size: 12.5px; line-height: 1.65; white-space: pre-wrap; word-break: break-word; }
 `

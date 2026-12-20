@@ -447,6 +447,8 @@
       const archived = projects.filter(p => !!p.archivedAt).sort((a, b) => String(b.archivedAt).localeCompare(String(a.archivedAt)))
       const dataDir = S.data.dataDir || (health && health.dataDir) || ''
       const statusCls = zPending ? ' pending' : zOk ? '' : ' off'
+      const bh = S.data.backupHealth
+      const showBackupHealth = !!(bh && bh.enabled !== false && bh.ok === false && Array.isArray(bh.messages) && bh.messages.length && !S.transient.backupHealthDismissed)
       const statusLabel = zPending ? '正在检查 Zotero…' : zOk ? 'Zotero 已连接' : 'Zotero 未连接'
       const statusTip = zPending
         ? '正在检查本地 Zotero MCP 连接…'
@@ -475,6 +477,15 @@
               h('div', { class: 'wd-home-notice-t' }, '未连接到本地 Zotero MCP 服务'),
               h('div', { class: 'wd-home-notice-s' }, '请确认 Zotero 与 Zotero MCP 插件正在运行（http://127.0.0.1:23120/mcp）。' + (zErr ? '（' + zErr + '）' : '')),
             ),
+          ) : null,
+          showBackupHealth ? h('div', { class: 'wd-home-health', role: 'status', dataset: { backupHealth: '1' } },
+            ic('warn', 15),
+            h('div', { class: 'wd-home-health-main' },
+              h('div', { class: 'wd-home-health-t' }, '备份健康提醒'),
+              h('div', { class: 'wd-home-health-s' }, bh.messages.slice(0, 2).join('；')),
+            ),
+            h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => openDataPanel() }, '查看备份'),
+            h('button', { class: 'wd-iconbtn wd-home-health-x', type: 'button', title: '本次忽略提醒（可在数据与备份面板重新开启）', 'aria-label': '忽略本次提醒', onClick: (e) => { if (e && e.stopPropagation) e.stopPropagation(); S.transient.backupHealthDismissed = true; render() } }, ic('close', 12)),
           ) : null,
           h('div', { class: 'wd-home-bar' },
             h('div', { class: 'wd-home-bar-t' }, h('span', null, '进行中的项目'), h('span', { class: 'wd-home-count', title: `共 ${active.length} 个进行中的写作项目` }, String(active.length))),

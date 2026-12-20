@@ -216,6 +216,102 @@ function richToolbarButton(label, title, onClick, cmd, extraClass) {
   return b
 }
 
+/* ── P2：章节本地自动修订历史（节流 + 去重，恢复前自动留档） ── */
+function chapterHistoryReasonLabel(reason) {
+  return ({ 'before-edit': '修改前', 'before-restore': '恢复前留档', auto: '自动保存' })[reason] || reason || '自动'
+}
+
+async function openChapterHistoryModal(chapterId) {
+  const pid = S.data.project && S.data.project.id
+  if (!pid || !chapterId) return
+  try { if (typeof flushSave === 'function') await flushSave() } catch { /* ignore */ }
+  let entries = []
+  try {
+    const r = await api(`/projects/${pid}/history/chapters/${chapterId}`)
+    entries = (r && r.entries) || []
+  } catch (e) {
+    toast(e.message || '读取章节修订历史失败', 'err')
+    return
+  }
+  const listEl = h('div', { class: 'wd-hist-list' })
+  const detailEl = h('div', { class: 'wd-hist-detail' }, h('div', { class: 'wd-form-hint' }, entries.length ? '在左侧选择一条修订查看内容。' : '还没有本地修订历史：章节在下一次修改前会自动留一份旧版本。'))
+  let activeId = ''
+  const restoreEntry = async entry => {
+    const ok = await confirmDialog({
+      title: '恢复章节到这个版本',
+      message: `将把本章恢复到 ${fmtTime(entry.savedAt)} 的内容。\n恢复前会自动把当前章节再留一份修订；如果当前有未保存的输入，会先落盘。`,
+      confirmText: '恢复到这个版本',
+    })
+    if (!ok) return
+    try {
+      if (typeof flushSave === 'function') await flushSave()
+      const r = await api(`/projects/${pid}/history/chapters/${chapterId}/restore`, { method: 'POST', body: { entryId: entry.entryId } })
+      if (r && S.data.project && S.data.project.id === pid) {
+        const hit = typeof findChapter === 'function' ? findChapter(S.data.outline || [], chapterId) : null
+        if (hit && hit.node) {
+          hit.node.draft = r.draft != null ? r.draft : ''
+          hit.node.comments = Array.isArray(r.comments) ? r.comments : []
+          delete hit.node.doc
+        }
+        if (typeof markOutlineSynced === 'function') markOutlineSynced()
+        if (typeof refreshChapterView === 'function') refreshChapterView()
+      }
+      toast(r && r.previousSaved ? '已恢复到该版本；恢复前的内容已自动留档' : '当前内容与该版本一致')
+      try { closeModal(true) } catch { /* ignore */ }
+    } catch (e) {
+      toast(e.message || '恢复失败', 'err')
+    }
+  }
+  const selectEntry = async entry => {
+    activeId = entry.entryId
+    for (const ch of Array.from(listEl.children || [])) ch.classList.toggle('is-active', ch.dataset && ch.dataset.entryId === activeId)
+    detailEl.innerHTML = ''
+    detailEl.appendChild(h('div', { class: 'wd-form-hint' }, '读取中…'))
+    try {
+      const r = await api(`/projects/${pid}/history/chapters/${chapterId}/${entry.entryId}`)
+      const data = (r && r.entry && r.entry.data) || {}
+      if (activeId !== entry.entryId) return
+      detailEl.innerHTML = ''
+      const bodyText = data.draft != null && data.draft !== '' ? data.draft : (() => { try { return data.doc ? richDocToMarkdown(data.doc) : '' } catch { return '' } })()
+      const cc = Array.isArray(data.comments) ? data.comments.length : 0
+      detailEl.appendChild(h('div', { class: 'wd-hist-detail-head' },
+        h('div', null,
+          h('div', { class: 'wd-hist-detail-title' }, entry.title || '未命名章节'),
+          h('div', { class: 'wd-hist-detail-meta' }, `${fmtTime(entry.savedAt)} · ${chapterHistoryReasonLabel(entry.reason)}` + (entry.wordCount != null ? ` · ${entry.wordCount} 字` : '') + (cc ? ` · ${cc} 条批注` : '')),
+        ),
+        h('button', { class: 'wd-btn wd-btn-primary wd-btn-sm wd-hist-restore-btn', type: 'button', onClick: () => restoreEntry(entry) }, '恢复到这个版本'),
+      ))
+      detailEl.appendChild(h('pre', { class: 'wd-hist-pre' }, bodyText || '（空章节）'))
+    } catch (e) {
+      detailEl.innerHTML = ''
+      detailEl.appendChild(h('div', { class: 'wd-err-text' }, e.message || '读取失败'))
+    }
+  }
+  if (entries.length) {
+    for (const entry of entries) {
+      listEl.appendChild(h('button', {
+        class: 'wd-hist-item', type: 'button', dataset: { entryId: entry.entryId },
+        title: entry.preview || '',
+        onClick: () => selectEntry(entry),
+      },
+        h('div', { class: 'wd-hist-item-t' }, entry.title || '未命名章节'),
+        h('div', { class: 'wd-hist-item-m' }, `${fmtTime(entry.savedAt)} · ${chapterHistoryReasonLabel(entry.reason)}` + (entry.wordCount != null ? ` · ${entry.wordCount} 字` : '')),
+        h('div', { class: 'wd-hist-item-p' }, entry.preview || '（空）'),
+      ))
+    }
+  }
+  showModal({
+    title: '章节修订历史',
+    width: 760,
+    content: h('div', { class: 'wd-hist-wrap' },
+      h('div', { class: 'wd-data-sub' }, '每次修改前自动留一份旧版本（同一章节 5 分钟内只留一次首版，内容相同不重复存）；每章节最多 30 份、30 天，压缩存储。'),
+      entries.length ? h('div', { class: 'wd-hist-cols' }, listEl, detailEl) : detailEl,
+    ),
+    footer: [h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭')],
+  })
+  if (entries.length) selectEntry(entries[0])
+}
+
 /**
  * 文稿级操作：保存（纯图标）/ 撤销键入 / 重做键入。
  * 放在章节与全文顶部操作行，与 AI 辅助、版本提交同一行；
@@ -235,8 +331,15 @@ function buildRichHistoryBar(target) {
   const saveBtn = makeBtn('save', saveTitle, 'save')
   const undoBtn = makeBtn('undo', '撤销键入（⌘Z）', 'undo')
   const redoBtn = makeBtn('redo', '重做键入（⇧⌘Z）', 'redo')
+  const histBtn = makeBtn('history', '本章修订历史（找回误改 / 误删前的内容）', 'chapter-history')
+  histBtn.addEventListener('click', () => {
+    const cur = target()
+    const ch = cur && cur.chapter
+    if (ch && ch.id) openChapterHistoryModal(ch.id)
+    else toast('当前没有打开的章节', 'warn')
+  })
   const bar = h('div', { class: 'wd-history-bar', role: 'group', 'aria-label': '保存与撤销重做' },
-    saveBtn, undoBtn, redoBtn)
+    saveBtn, undoBtn, redoBtn, histBtn)
 
   const setBtnIcon = (btn, name) => {
     for (const ch of Array.from(btn.children || [])) { try { btn.removeChild(ch) } catch { /* ignore */ } }

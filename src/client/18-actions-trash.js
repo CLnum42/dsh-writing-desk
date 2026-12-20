@@ -196,6 +196,11 @@
       let data = initial
       const body = h('div', { class: 'wd-data-panel' })
       const status = h('div', { class: 'wd-form-hint' })
+      // P2：加密导出选项（body 重绘时复用同一组控件，保留用户已输入的口令与勾选）
+      const encryptCk = h('input', { type: 'checkbox' })
+      const exportPwd = h('input', { class: 'wd-input wd-data-pwd', type: 'password', placeholder: '加密口令（至少 4 个字符；请牢记，忘记口令无法恢复）', autocomplete: 'new-password' })
+      const exportPwdWrap = h('div', { class: 'wd-data-pwdwrap' }, exportPwd)
+      encryptCk.addEventListener('change', () => { exportPwdWrap.style.display = encryptCk.checked ? '' : 'none' })
 
       function row(label, value, extra) {
         return h('div', { class: 'wd-data-row' },
@@ -226,12 +231,16 @@
         }
       }
 
-      async function verifyPkg(pkg) {
+      async function verifyPkg(pkg, pwdInput) {
+        const password = pkg.encrypted && pwdInput ? String(pwdInput.value || '').trim() : ''
+        if (pkg.encrypted && !password) { setStatus('此备份包已加密，请先在备份包旁输入口令再校验', 'wd-err-text'); return }
         setStatus('正在校验：' + pkg.fileName + '…')
         try {
-          const r = await api('/backups/verify', { method: 'POST', body: { backupId: pkg.backupId } })
+          const body = { backupId: pkg.backupId }
+          if (password) body.password = password
+          const r = await api('/backups/verify', { method: 'POST', body })
           if (r.ok) {
-            setStatus(`校验通过：${pkg.fileName}（${(r.manifest && r.manifest.fileCount) || 0} 个文件，SHA-256 全部一致）`)
+            setStatus(`校验通过：${pkg.fileName}（${(r.manifest && r.manifest.fileCount) || 0} 个文件，SHA-256 全部一致${pkg.encrypted ? '；已用口令解密校验' : ''}）`)
             toast('备份包校验通过')
           } else {
             const msg = (r.issues || ['未知错误']).slice(0, 3).join('；')
@@ -243,11 +252,13 @@
         }
       }
 
-      async function doRestore(pkg, mode, confirmName) {
+      async function doRestore(pkg, mode, confirmName, password) {
         setStatus('正在恢复…')
         const cur = S.data.project
         try {
-          const r = await api('/backups/restore', { method: 'POST', body: { backupId: pkg.backupId, mode, confirmName: confirmName || undefined } })
+          const body = { backupId: pkg.backupId, mode, confirmName: confirmName || undefined }
+          if (password) body.password = password
+          const r = await api('/backups/restore', { method: 'POST', body })
           toast(mode === 'overwrite' ? `已覆盖恢复项目「${r.name}」（覆盖前已保存保护备份）` : (r.copied ? `已恢复为副本「${r.name}」` : `已恢复项目「${r.name}」`))
           setStatus((mode === 'overwrite' ? '已覆盖恢复：' : '已恢复：') + r.name + (r.preRestore ? `；覆盖前备份 ${r.preRestore.backupId}` : ''))
           if (cur && r.projectId === cur.id) await selectProject(r.projectId)
@@ -258,7 +269,10 @@
         }
       }
 
-      function chooseRestore(pkg) {
+      function chooseRestore(pkg, pwdInput) {
+        const password = pkg.encrypted && pwdInput ? String(pwdInput.value || '').trim() : ''
+        if (pkg.encrypted && !password) { setStatus('此备份包已加密，请先在备份包旁输入口令再恢复', 'wd-err-text'); return }
+        const needPwdHint = pkg.encrypted ? h('div', { class: 'wd-data-note' }, ic('warn', 14), h('span', null, '此备份包已加密：校验和恢复都会用刚才输入的口令解密；口令错误无法恢复。')) : null
         const name = pkg.projectName || '未命名项目'
         showModal({
           title: '恢复备份包',
@@ -266,6 +280,8 @@
           content: h('div', { class: 'wd-dialog-text' },
             `备份包：${pkg.fileName}`,
             h('br'),
+            needPwdHint,
+            needPwdHint ? h('br') : null,
             `项目：${name} · ${pkg.createdAt ? fmtTime(pkg.createdAt) : '未知时间'} · ${fmtSize(pkg.bytes || 0)}`,
             h('br'),
             h('br'),
@@ -282,9 +298,9 @@
                 message: `将用备份包「${pkg.fileName}」覆盖现有项目「${name}」。覆盖前会自动保存当前项目的保护备份（pre-restore），但仍建议确认这是你要覆盖的项目。`,
                 expected: name, confirmText: '覆盖恢复', hint: '覆盖后当前项目将回到备份时的状态。',
               })
-              if (ok) await doRestore(pkg, 'overwrite', name)
+              if (ok) await doRestore(pkg, 'overwrite', name, password)
             } }, '覆盖原项目'),
-            h('button', { class: 'wd-btn wd-btn-primary', onClick: async () => { closeModal(true); await doRestore(pkg, 'copy') } }, '恢复为副本'),
+            h('button', { class: 'wd-btn wd-btn-primary', onClick: async () => { closeModal(true); await doRestore(pkg, 'copy', undefined, password) } }, '恢复为副本'),
           ],
         })
       }
@@ -294,16 +310,21 @@
         if (pkg.projectName) bits.push(pkg.projectName)
         if (pkg.createdAt) bits.push(fmtTime(pkg.createdAt))
         bits.push(fmtSize(pkg.bytes || 0))
-        bits.push(pkg.includeFiles === false ? '仅文本（不含原件）' : '含资料原件')
-        if (pkg.fileCount != null) bits.push(`${pkg.fileCount} 个文件`)
-        return h('div', { class: 'wd-data-pkg' },
+        if (pkg.encrypted) bits.push('已加密（AES-256-GCM，校验/恢复需口令）')
+        else {
+          bits.push(pkg.includeFiles === false ? '仅文本（不含原件）' : '含资料原件')
+          if (pkg.fileCount != null) bits.push(`${pkg.fileCount} 个文件`)
+        }
+        const pwdInput = pkg.encrypted ? h('input', { class: 'wd-input wd-input-sm wd-data-pkg-pwd', type: 'password', placeholder: '输入口令', autocomplete: 'off', 'aria-label': '加密备份包口令' }) : null
+        return h('div', { class: 'wd-data-pkg' + (pkg.encrypted ? ' is-encrypted' : '') },
           h('div', { class: 'wd-data-pkg-main' },
-            h('div', { class: 'n' }, pkg.fileName),
+            h('div', { class: 'n' }, pkg.fileName, pkg.encrypted ? h('span', { class: 'wd-data-encbadge', title: 'scrypt + AES-256-GCM 加密备份包' }, '加密') : null),
             h('div', { class: 'm' }, bits.join(' · ')),
           ),
           h('div', { class: 'wd-data-pkg-actions' },
-            h('button', { class: 'wd-btn wd-btn-sm', onClick: () => verifyPkg(pkg) }, '校验'),
-            h('button', { class: 'wd-btn wd-btn-sm', onClick: () => chooseRestore(pkg) }, '恢复'),
+            pwdInput,
+            h('button', { class: 'wd-btn wd-btn-sm', onClick: () => verifyPkg(pkg, pwdInput) }, '校验'),
+            h('button', { class: 'wd-btn wd-btn-sm', onClick: () => chooseRestore(pkg, pwdInput) }, '恢复'),
           ),
         )
       }
@@ -329,21 +350,44 @@
         autoCk.checked = settings.autoBackup !== false
         const filesCk = h('input', { type: 'checkbox' })
         filesCk.checked = settings.includeFiles !== false
+        const healthCk = h('input', { type: 'checkbox' })
+        healthCk.checked = settings.healthReminder !== false
+        const encryptDefaultCk = h('input', { type: 'checkbox' })
+        encryptDefaultCk.checked = settings.encryptBackups === true
+        const keepRecentInput = h('input', { class: 'wd-input wd-input-sm wd-input-num', type: 'number', min: '5', max: '200', value: String(settings.autoKeepRecent != null ? settings.autoKeepRecent : 24) })
+        const keepDaysInput = h('input', { class: 'wd-input wd-input-sm wd-input-num', type: 'number', min: '1', max: '365', value: String(settings.autoKeepDays != null ? settings.autoKeepDays : 14) })
+        const importantDaysInput = h('input', { class: 'wd-input wd-input-sm wd-input-num', type: 'number', min: '1', max: '365', value: String(settings.importantKeepDays != null ? settings.importantKeepDays : 30) })
+        const trashDaysInput = h('input', { class: 'wd-input wd-input-sm wd-input-num', type: 'number', min: '0', max: '3650', value: String(settings.trashRetentionDays != null ? settings.trashRetentionDays : 0) })
         const saveExt = () => runAction('/data/settings', {
           externalDir: extInput.value.trim(),
           autoBackup: autoCk.checked,
           includeFiles: filesCk.checked,
+          healthReminder: healthCk.checked,
+          encryptBackups: encryptDefaultCk.checked,
+          autoKeepRecent: Number(keepRecentInput.value || 24),
+          autoKeepDays: Number(keepDaysInput.value || 14),
+          importantKeepDays: Number(importantDaysInput.value || 30),
+          trashRetentionDays: Number(trashDaysInput.value === '' ? 0 : trashDaysInput.value),
         }, r => {
           if (r.mirror && r.mirror.ok === false) return '设置已保存，但异盘镜像失败：' + ((r.mirror.errors || [])[0] || '目录不可写')
           return r.mirror && r.mirror.copied ? `设置已保存；已镜像 ${r.mirror.copied} 个最新备份包` : '备份设置已保存'
-        }, 'PATCH')
+        }, 'PATCH').then(r => { if (r && typeof refreshBackupHealth === 'function') refreshBackupHealth(); return r })
         body.appendChild(h('div', { class: 'wd-data-ext-form' },
           extInput,
           h('button', { class: 'wd-btn wd-btn-primary wd-btn-sm', onClick: saveExt }, '保存目录'),
         ))
         body.appendChild(h('div', { class: 'wd-data-ext-opts' },
-          h('label', null, autoCk, ' 自动滚动备份（本机，有改动且间隔 ≥1 小时，保留最近 24 份 + 14 天每日一份）'),
+          h('label', null, autoCk, ' 自动滚动备份（本机，有改动且间隔 ≥1 小时；保留份数与天数见下）'),
           h('label', null, filesCk, ' 手动导出时包含资料原件（files/ 下上传文件）'),
+          h('label', null, healthCk, ' 首页显示备份健康提醒（异盘未设置 / 自动备份失败 / 校验失败时提示细条）'),
+          h('label', null, encryptDefaultCk, ' 手动导出默认勾选加密备份包（自动备份与覆盖前保护始终不加密）'),
+        ))
+        body.appendChild(h('div', { class: 'wd-data-retention' },
+          h('div', { class: 'wd-data-sub' }, '保留策略（重要项目在项目设置里标记；修改后点上方「保存目录」一并生效）'),
+          h('label', null, '自动备份保留最近 ', keepRecentInput, ' 份'),
+          h('label', null, '普通项目每日保留 ', keepDaysInput, ' 天'),
+          h('label', null, '重要项目每日保留 ', importantDaysInput, ' 天'),
+          h('label', null, '回收站超期提示 ', trashDaysInput, ' 天（0 = 不提示；仅统计提示，永不自动删除）'),
         ))
         if (ext.warning) {
           body.appendChild(h('div', { class: 'wd-data-note' }, ic('warn', 14), h('span', null, ext.warning)))
@@ -366,16 +410,26 @@
         // 本机状态
         body.appendChild(h('div', { class: 'wd-data-section-t' }, '本机数据与保护'))
         body.appendChild(row('数据目录', h('span', { class: 'wd-mono' }, d.dataDir || '—'), `本机占用 ${fmtSize(d.totalBytes || 0)}` + (d.freeBytes != null ? ` · 磁盘可用 ${fmtSize(d.freeBytes)}` : '')))
-        body.appendChild(row('回收站', `${pendingFiles} 项 · ${fmtSize(d.trashBytes || 0)}`, '删除的项目、章节、笔记和资料在回收站里可恢复'))
+        body.appendChild(row('回收站', `${pendingFiles} 项 · ${fmtSize(d.trashBytes || 0)}` + (d.trashExpiredCount ? ` · ${d.trashExpiredCount} 项超过提示天数` : ''), '删除的项目、章节、笔记和资料在回收站里可恢复；' + (Number(settings.trashRetentionDays) > 0 ? `已设超期提示 ${settings.trashRetentionDays} 天，仅提示、不会自动清理` : '默认永不自动清理，可手动清空（清空前自动生成 pre-purge 快照）')))
         body.appendChild(row('手动备份包', d.lastBackupAt ? fmtTime(d.lastBackupAt) : '尚未导出过备份包', d.exportCount ? `共 ${d.exportCount} 个 · ${fmtSize(d.exportBytes || 0)}` : '建议在设置异盘目录后至少导出一次完整项目备份包'))
         body.appendChild(row('自动滚动备份', d.lastAutoAt ? fmtTime(d.lastAutoAt) : '尚未生成自动备份', `共 ${d.autoCount || 0} 份 · ${fmtSize(d.autoBytes || 0)}` + (d.autoLastCheckAt ? ` · 最近检查 ${fmtTime(d.autoLastCheckAt)}` : '')))
         body.appendChild(row('删除前快照（pre-purge）', d.prePurgeCount ? `${d.prePurgeCount} 份 · ${fmtSize(d.prePurgeBytes || 0)}` : '暂无', d.lastPrePurgeAt ? '最近：' + fmtTime(d.lastPrePurgeAt) : '永久删除 / 清空回收站前自动生成'))
         body.appendChild(row('覆盖前保护（pre-restore）', d.preRestoreCount ? `${d.preRestoreCount} 份` : '暂无', d.lastPreRestoreAt ? '最近：' + fmtTime(d.lastPreRestoreAt) : '覆盖恢复前自动生成'))
+        body.appendChild(row('本地自动修订历史', d.historyCount ? `${d.historyCount} 份 · ${fmtSize(d.historyBytes || 0)}` : '暂无', `上限 ${fmtSize(d.historyMaxBytes || 50 * 1024 * 1024)} · 每笔记 20 份 / 每章节 30 份 · 保留 30 天 · 内容相同不重复存` + (d.historyTrims ? ` · 已裁剪记录 ${d.historyTrims} 次` : '') + '；不随备份包导出'))
 
         // 备份包列表
         const pk = d.packages || {}
-        packageSection('手动导出的备份包', pk.exports, '包含 manifest + 逐文件 SHA-256；可校验并恢复为副本。')
-        packageSection('自动滚动备份（本机）', pk.auto, '按项目保留最近 24 份与最近 14 天每日一份，仅文本数据，用于找回误删章节 / 笔记。')
+        // P2：手动导出加密选项
+        encryptCk.checked = settings.encryptBackups === true
+        exportPwdWrap.style.display = encryptCk.checked ? '' : 'none'
+        body.appendChild(h('div', { class: 'wd-data-section-t' }, '手动备份包导出选项'))
+        body.appendChild(h('div', { class: 'wd-data-exportbar' },
+          h('label', { title: '使用 scrypt（N=16384,r=8,p=1）+ AES-256-GCM 加密整个备份包；忘记口令无法找回，请把口令另行妥善保存' }, encryptCk, ' 加密本次导出的备份包（可选口令保护）'),
+          exportPwdWrap,
+          h('div', { class: 'wd-data-sub' }, '加密只作用于手动导出：文件名为 .wdbackup.enc；校验、恢复时都需要输入同一口令。自动备份和覆盖前保护不加密码，避免自动恢复链因忘记口令而中断。'),
+        ))
+        packageSection('手动导出的备份包', pk.exports, '包含 manifest + 逐文件 SHA-256；可校验并恢复为副本。加密包带「加密」标记，需先输入口令。')
+        packageSection('自动滚动备份（本机）', pk.auto, `按项目保留最近 ${settings.autoKeepRecent || 24} 份；普通项目每日保留 ${settings.autoKeepDays || 14} 天，重要项目每日保留 ${settings.importantKeepDays || 30} 天；仅文本数据，用于找回误删章节 / 笔记。`)
         packageSection('覆盖前保护（pre-restore）', pk.preRestore, '每次覆盖恢复前自动保存的当前项目。')
         packageSection('异盘 / 云盘镜像', pk.external, '位于异盘目录 writing-desk-backups/ 下的镜像包。')
 
@@ -410,9 +464,15 @@
           }) }, ic('history', 13), '立即检查自动备份'),
           h('button', { class: 'wd-btn wd-btn-primary', style: { marginLeft: 'auto' }, onClick: () => {
             const current = S.data.project
-            runAction('/data/quick-backup', current ? { projectId: current.id } : {}, r => {
+            const payload = current ? { projectId: current.id } : {}
+            if (encryptCk.checked) {
+              const pwd = String(exportPwd.value || '')
+              if (pwd.length < 4) { setStatus('加密备份包的口令至少需要 4 个字符', 'wd-err-text'); try { exportPwd.focus() } catch { /* ignore */ } return }
+              payload.password = pwd
+            }
+            runAction('/data/quick-backup', payload, r => {
               const list = r.backups || []
-              const names = list.map(x => `${x.projectName}（${fmtSize(x.bytes)}）`).join('、')
+              const names = list.map(x => `${x.projectName}（${fmtSize(x.bytes)}${x.encrypted ? '，已加密' : ''}）`).join('、')
               let msg = `已导出 ${list.length} 个备份包：${names}`
               if (list.length === 1 && list[0].file) msg += `；保存于 ${list[0].file}`
               if (r.mirror && r.mirror.ok === false) msg += `；但异盘镜像失败：${r.mirror.error || ''}`

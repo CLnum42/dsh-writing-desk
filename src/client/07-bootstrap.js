@@ -16,8 +16,18 @@
       return { provider: pref.provider, model: pref.model }
     }
 
+    /** P2：备份健康检查（只读、失败静默；首页细条使用，不阻塞写作）。 */
+    async function refreshBackupHealth() {
+      try {
+        const h = await api('/data/health', { timeout: 6000 })
+        S.data.backupHealth = h || null
+        if (S.transient.ready && !disposed) render()
+      } catch { /* 健康检查失败不影响界面 */ }
+    }
+
     async function bootstrap() {
       // 1) 先用缓存，保证界面尽快可用（模型列表与 Zotero 状态都在后台刷新）
+      refreshBackupHealth()
       try {
         const cached = normalizeModels(JSON.parse(localStorage.getItem(MODELS_CACHE_KEY) || '[]'))
         if (cached.length) {
@@ -77,6 +87,7 @@
         const r = await api('/projects')
         S.data.projects = r.projects || []
         render()
+        refreshBackupHealth()
       } catch (e) { toast(e.message, 'err') }
     }
 

@@ -8,12 +8,15 @@ import { createOutlineHandlers } from './outline.js'
 import { createVersionHandlers } from './versions.js'
 import { createTrashHandlers } from './trash.js'
 import { createDataHandlers } from './data.js'
+import { createHistoryHandlers } from './history.js'
+import { createHistoryService } from '../history.js'
 
 export function createHandlers(ctx, store, zotero) {
   const backup = createBackupService(store)
   if (typeof store.setAfterWrite === 'function') store.setAfterWrite(backup.onStoreWrite)
   const trash = createTrashService(store, backup)
-  const shared = createShared(ctx, store, zotero, trash, backup)
+  const history = createHistoryService(store)
+  const shared = createShared(ctx, store, zotero, trash, backup, history)
   return {
     ...createMetaHandlers(shared),
     ...createNoteHandlers(shared),
@@ -22,5 +25,6 @@ export function createHandlers(ctx, store, zotero) {
     ...createVersionHandlers(shared),
     ...createTrashHandlers(shared),
     ...createDataHandlers(shared),
+    ...createHistoryHandlers(shared),
   }
 }

@@ -808,6 +808,149 @@ console.log('trash project restore ok')
     fs.rmSync(sf, { force: true })
     console.log('P1 external dir settings / mirror / 14-day warning / offline-safe save ok')
 
+    // ── P2：自动修订历史 / 保留策略 / 加密备份包 / 健康检查 ──
+    {
+      // 1) 笔记修订历史：修改前留旧版；5 分钟节流；内容相同去重；恢复前强制留档；恢复后内容回到旧版
+      const hn = (await J('POST', `/projects/${spid}/notes`, { title: '历史测试笔记', content: 'v1 原始内容' })).note
+      await J('PUT', `/projects/${spid}/notes/${hn.id}`, { title: '历史测试笔记', content: 'v2 第一次修改' })
+      let nhist = await J('GET', `/projects/${spid}/history/notes/${hn.id}`)
+      if (nhist.entries.length !== 1) throw new Error('note history should capture old content before first edit, got ' + nhist.entries.length)
+      const firstEntry = nhist.entries[0]
+      if (firstEntry.reason !== 'before-edit' || !firstEntry.preview.includes('v1')) throw new Error('note history first entry should be v1 before-edit: ' + JSON.stringify(firstEntry).slice(0, 200))
+      const entryDetail = await J('GET', `/projects/${spid}/history/notes/${hn.id}/${firstEntry.entryId}`)
+      if (!entryDetail.entry || entryDetail.entry.data.content !== 'v1 原始内容' || entryDetail.entry.data.title !== '历史测试笔记') throw new Error('history entry detail mismatch')
+      await J('PUT', `/projects/${spid}/notes/${hn.id}`, { title: '历史测试笔记', content: 'v3 五分钟内第二次修改' })
+      nhist = await J('GET', `/projects/${spid}/history/notes/${hn.id}`)
+      if (nhist.entries.length !== 1) throw new Error('note history should throttle multiple edits within 5 minutes, got ' + nhist.entries.length)
+      await J('PUT', `/projects/${spid}/notes/${hn.id}`, { title: '历史测试笔记', content: 'v3 五分钟内第二次修改' })
+      nhist = await J('GET', `/projects/${spid}/history/notes/${hn.id}`)
+      if (nhist.entries.length !== 1) throw new Error('identical note content should be deduped')
+      const nrestore = await J('POST', `/projects/${spid}/history/notes/${hn.id}/restore`, { entryId: firstEntry.entryId })
+      if (!nrestore.note || nrestore.note.content !== 'v1 原始内容' || !nrestore.previousSaved) throw new Error('note history restore failed: ' + JSON.stringify(nrestore).slice(0, 300))
+      nhist = await J('GET', `/projects/${spid}/history/notes/${hn.id}`)
+      if (nhist.entries.length !== 2) throw new Error('restore should force-capture current content as before-restore, got ' + nhist.entries.length)
+      const beforeRestore = nhist.entries.find(e => e.reason === 'before-restore')
+      if (!beforeRestore) throw new Error('missing before-restore entry after note restore')
+      const beforeDetail = await J('GET', `/projects/${spid}/history/notes/${hn.id}/${beforeRestore.entryId}`)
+      if (beforeDetail.entry.data.content !== 'v3 五分钟内第二次修改') throw new Error('before-restore entry should hold current v3 content')
+      console.log('P2 note revision history capture/throttle/dedupe/restore ok')
+
+      // 2) 章节修订历史：draft 修改留档、恢复后 POST 返回旧内容并自动留档当前版本
+      const chol = (await J('GET', `/projects/${spid}/outline`)).chapters
+      const hcid = chol[0].id
+      await J('PUT', `/projects/${spid}/chapters/${hcid}/draft`, { draft: '章节修订 v1' })
+      // 前面 P1 测试已对该章留下过历史，这里清掉测试目录里的旧历史，保证节流窗口内首版就是 v1
+      fs.rmSync(path.join(pdir, '.history', 'chapters', hcid), { recursive: true, force: true })
+      await J('PUT', `/projects/${spid}/chapters/${hcid}/draft`, { draft: '章节修订 v2' })
+      let chist = await J('GET', `/projects/${spid}/history/chapters/${hcid}`)
+      if (!chist.entries.length || !chist.entries[0].preview.includes('章节修订 v1')) throw new Error('chapter history should contain v1: ' + JSON.stringify(chist.entries).slice(0, 200))
+      const cEntry = chist.entries.find(e => e.preview.includes('章节修订 v1'))
+      await J('PUT', `/projects/${spid}/chapters/${hcid}/draft`, { draft: '章节修订 v3 节流窗口内' })
+      chist = await J('GET', `/projects/${spid}/history/chapters/${hcid}`)
+      if (chist.entries.length !== 1) throw new Error('chapter history should throttle within 5 min, got ' + chist.entries.length)
+      const crest = await J('POST', `/projects/${spid}/history/chapters/${hcid}/restore`, { entryId: cEntry.entryId })
+      if (crest.chapterId !== hcid || crest.draft !== '章节修订 v1' || !crest.previousSaved) throw new Error('chapter restore failed: ' + JSON.stringify(crest).slice(0, 200))
+      const olNow = (await J('GET', `/projects/${spid}/outline`)).chapters
+      const hnode = olNow.find(x => x.id === hcid)
+      if (!hnode || hnode.draft !== '章节修订 v1') throw new Error('outline draft should be restored to v1')
+      chist = await J('GET', `/projects/${spid}/history/chapters/${hcid}`)
+      if (chist.entries.length !== 2 || !chist.entries.some(e => e.reason === 'before-restore')) throw new Error('chapter restore should auto-capture before-restore')
+      console.log('P2 chapter revision history capture/throttle/restore ok')
+
+      // 3) 历史占用与备份排除 .history
+      const stHist = await J('GET', '/data/status')
+      if (!(stHist.historyCount >= 4) || !(stHist.historyBytes > 0) || stHist.historyMaxBytes !== 50 * 1024 * 1024) throw new Error('data status missing history stats: ' + JSON.stringify({ c: stHist.historyCount, b: stHist.historyBytes, m: stHist.historyMaxBytes }))
+      const encPwd = 'wd-pass-2026'
+      const encRes = await fetch(`${base}/projects/${spid}/backup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ includeFiles: false, password: 'abc' }) })
+      const encWeak = await encRes.json().catch(() => ({}))
+      if (encRes.status !== 400 || encWeak.code !== 'BACKUP_PASSWORD_WEAK') throw new Error('weak backup password should 400 BACKUP_PASSWORD_WEAK: ' + encRes.status + ' ' + JSON.stringify(encWeak))
+      const encPkg = (await J('POST', `/projects/${spid}/backup`, { includeFiles: false, password: encPwd })).backup
+      if (!encPkg || !encPkg.encrypted || !encPkg.file.endsWith('.wdbackup.enc') || !fs.existsSync(encPkg.file)) throw new Error('encrypted backup not created: ' + JSON.stringify(encPkg).slice(0, 200))
+      const encRaw = fs.readFileSync(encPkg.file, 'utf8')
+      if (encRaw.startsWith('PK') || encRaw.includes('章节修订') || encRaw.includes('历史测试笔记')) throw new Error('encrypted backup leaks plaintext or is not encrypted')
+      const env = JSON.parse(encRaw)
+      if (env.format !== 'wd-backup-encrypted' || env.kdf !== 'scrypt' || env.cipher !== 'aes-256-gcm' || !env.salt || !env.iv || !env.tag || !env.data) throw new Error('encrypted envelope metadata invalid')
+      if (Buffer.from(env.data, 'base64').subarray(0, 2).toString('latin1') === 'PK') throw new Error('encrypted payload still contains zip magic')
+      const listed = await J('GET', '/backups')
+      const listedEnc = (listed.packages.exports || []).find(p => p.backupId === encPkg.backupId)
+      if (!listedEnc || listedEnc.encrypted !== true || listedEnc.includeFiles !== null) throw new Error('backups list should mark encrypted package and hide manifest details')
+      console.log('P2 encrypted backup package created (scrypt + AES-256-GCM) ok', encPkg.bytes)
+
+      // 4) 加密包校验：缺口令 / 错口令 / 正确口令；口令输入问题不污染健康检查
+      const vNeed = await J('POST', '/backups/verify', { backupId: encPkg.backupId })
+      if (vNeed.ok || !vNeed.needPassword || !vNeed.encrypted) throw new Error('encrypted verify without password should report needPassword: ' + JSON.stringify(vNeed).slice(0, 200))
+      const vWrongRes = await J('POST', '/backups/verify', { backupId: encPkg.backupId, password: 'wrong-pass' })
+      if (vWrongRes.ok || !vWrongRes.passwordError || !vWrongRes.encrypted) throw new Error('encrypted verify with wrong password should report passwordError')
+      const stAfterPwdErr = await J('GET', '/data/status')
+      if (stAfterPwdErr.lastVerify && stAfterPwdErr.lastVerify.ok === false) throw new Error('password input errors should not mark lastVerify as failed')
+      const vOk = await J('POST', '/backups/verify', { backupId: encPkg.backupId, password: encPwd })
+      if (!vOk.ok || vOk.manifest.format !== 'wd-backup' || vOk.manifest.encrypted !== true) throw new Error('encrypted verify with correct password failed: ' + JSON.stringify(vOk).slice(0, 300))
+      if (vOk.manifest.files.some(x => x.path === '.history' || x.path.startsWith('.history/'))) throw new Error('backup manifest should exclude .history')
+      console.log('P2 encrypted backup verify need/wrong/right password ok')
+
+      // 5) 加密包恢复：缺口令 400；错口令 400；正确口令恢复为副本；恢复后原项目不丢历史
+      const rMissingRes = await fetch(`${base}/backups/restore`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ backupId: encPkg.backupId, mode: 'copy' }) })
+      const rMissing = await rMissingRes.json().catch(() => ({}))
+      if (rMissingRes.status !== 400 || rMissing.code !== 'BACKUP_PASSWORD_REQUIRED') throw new Error('encrypted restore without password should 400 BACKUP_PASSWORD_REQUIRED: ' + rMissingRes.status + ' ' + JSON.stringify(rMissing))
+      const rWrongRes = await fetch(`${base}/backups/restore`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ backupId: encPkg.backupId, mode: 'copy', password: 'not-the-pwd' }) })
+      if (rWrongRes.status !== 400) throw new Error('encrypted restore with wrong password should 400: ' + rWrongRes.status)
+      const rCopy = await J('POST', '/backups/restore', { backupId: encPkg.backupId, mode: 'copy', password: encPwd })
+      if (!rCopy.ok || !rCopy.copied || rCopy.projectId === spid) throw new Error('encrypted restore copy failed: ' + JSON.stringify(rCopy).slice(0, 200))
+      const cn = await J('GET', `/projects/${rCopy.projectId}/notes?summary=1`)
+      if (!cn.notes.some(n => n.title === '历史测试笔记')) throw new Error('restored encrypted backup missing note')
+      const chistStill = await J('GET', `/projects/${spid}/history/notes/${hn.id}`)
+      if (chistStill.entries.length !== 2) throw new Error('restore copy should not change original project history')
+      await J('DELETE', `/projects/${rCopy.projectId}`)
+      await J('DELETE', `/projects/${rCopy.projectId}`, { confirmName: rCopy.name }).catch(() => null)
+      // 自动备份仍为明文 ZIP（不加密）
+      const autoPlain = await J('POST', '/backups/auto-run', { force: true })
+      const ap = (autoPlain.created || []).find(x => x.projectId === spid)
+      if (ap && !ap.file.endsWith('.wdbackup.zip')) throw new Error('auto backup must stay plain zip')
+      console.log('P2 encrypted backup restore copy ok + auto backup stays plain zip')
+
+      // 6) 保留策略设置校验与保存、健康检查开关、最近校验失败提醒
+      const invalidKeep = await fetch(`${base}/data/settings`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ autoKeepRecent: 2 }) })
+      if (invalidKeep.status !== 400) throw new Error('autoKeepRecent out of range should 400')
+      const setSaved = await J('PATCH', '/data/settings', { autoKeepRecent: 10, autoKeepDays: 7, importantKeepDays: 45, trashRetentionDays: 30, healthReminder: true, encryptBackups: true })
+      const sv = setSaved.settings
+      if (sv.autoKeepRecent !== 10 || sv.autoKeepDays !== 7 || sv.importantKeepDays !== 45 || sv.trashRetentionDays !== 30 || sv.encryptBackups !== true || sv.healthReminder !== true) throw new Error('P2 settings not saved: ' + JSON.stringify(sv).slice(0, 300))
+      const statusSet = await J('GET', '/data/status')
+      if (statusSet.settings.autoKeepRecent !== 10 || statusSet.settings.importantKeepDays !== 45) throw new Error('data status settings missing P2 retention fields')
+
+      // 回收站超期仅提示：造一个 40 天前删除的笔记
+      const oldNote = (await J('POST', `/projects/${spid}/notes`, { title: '超期回收站笔记', content: '仅提示不自动删' })).note
+      await J('DELETE', `/projects/${spid}/notes/${oldNote.id}`)
+      const trashN = (await J('GET', '/trash')).notes.find(x => x.id === oldNote.id)
+      const trashFile = `${pdir}/.trash/notes/${trashN.backupId}${trashN.backupId.endsWith('.json') ? '' : '.json'}`
+      const trashJson = JSON.parse(fs.readFileSync(trashFile, 'utf8'))
+      trashJson.deletedAt = new Date(Date.now() - 40 * 86400000).toISOString()
+      fs.writeFileSync(trashFile, JSON.stringify(trashJson, null, 2))
+      const stExpired = await J('GET', '/data/status')
+      if (!(stExpired.trashExpiredCount >= 1)) throw new Error('trashExpiredCount should count old deleted items, got ' + stExpired.trashExpiredCount)
+      if (!fs.existsSync(trashFile)) throw new Error('expired trash item must NOT be auto-deleted')
+
+      // 健康检查：重新校验一个有效包确保 lastVerifyOk=true；未设异盘目录 → 提醒；关闭开关 → enabled:false ok:true
+      await J('POST', '/backups/verify', { backupId: full.backupId })
+      const healthOn = await J('GET', '/data/health')
+      if (!healthOn.enabled || healthOn.ok || !healthOn.messages.some(m => m.includes('尚未设置异盘'))) throw new Error('health should warn about missing external dir: ' + JSON.stringify(healthOn).slice(0, 300))
+      await J('PATCH', '/data/settings', { healthReminder: false })
+      const healthOff = await J('GET', '/data/health')
+      if (healthOff.enabled !== false || healthOff.ok !== true || healthOff.messages.length !== 0) throw new Error('health should be disabled when healthReminder=false: ' + JSON.stringify(healthOff).slice(0, 200))
+      await J('PATCH', '/data/settings', { healthReminder: true })
+      // 损坏包校验失败 → 记录 lastVerifyOk=false → 健康提醒出现校验失败
+      const badHealthFile = `${dataDir}/backups/bad-health-${Date.now()}.wdbackup.zip`
+      fs.writeFileSync(badHealthFile, Buffer.from('not-a-zip'))
+      const vBad2 = await J('POST', '/backups/verify', { file: badHealthFile })
+      if (vBad2.ok) throw new Error('bad health package should fail verify')
+      const healthBad = await J('GET', '/data/health')
+      if (healthBad.ok || !healthBad.messages.some(m => m.includes('最近一次备份校验失败'))) throw new Error('health should mention last verify failure: ' + JSON.stringify(healthBad.messages))
+      await J('POST', '/backups/verify', { backupId: full.backupId })
+      const healthFixed = await J('GET', '/data/health')
+      if (healthFixed.messages.some(m => m.includes('最近一次备份校验失败'))) throw new Error('health verify failure warning should clear after successful verify')
+      console.log('P2 retention settings / trash expired hint / backup health ok')
+      fs.rmSync(sf, { force: true })
+    }
+
     // 清理恢复出的副本与测试项目
     await J('DELETE', `/projects/${copyId}`)
     await J('DELETE', `/projects/${copyId}`, { confirmName: copyRes.name }).catch(() => null)

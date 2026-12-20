@@ -8,7 +8,7 @@ import { collectIssues } from '../citations.js'
 import { normalizeRichDoc, richDocToMarkdown, richDocFingerprint, markdownToRichDoc } from '../shared/rich-text.js'
 
 export function createOutlineHandlers(shared) {
-  const { ctx, store, mustProject, mustWritableProject } = shared
+  const { ctx, store, history, mustProject, mustWritableProject } = shared
   return {
     /* ── outline ── */
     async getOutline(id) {
@@ -66,6 +66,9 @@ export function createOutlineHandlers(shared) {
           throw err
         }
         const text = typeof body.draft === 'string' ? body.draft : ''
+        if (history) {
+          try { history.captureChapter(id, cid, { reason: 'before-edit', nextState: { draft: text, doc: null, comments: state.node.comments || [] } }) } catch { /* 历史留档失败不阻塞保存 */ }
+        }
         store.saveChapterContent(id, cid, { draft: text })
         return {
           chapterId: cid,
@@ -110,6 +113,9 @@ export function createOutlineHandlers(shared) {
         }
         const doc = normalizeRichDoc(body.doc)
         const text = richDocToMarkdown(doc)
+        if (history) {
+          try { history.captureChapter(id, cid, { reason: 'before-edit', nextState: { draft: text, doc, comments: state.node.comments || [] } }) } catch { /* 历史留档失败不阻塞保存 */ }
+        }
         store.saveChapterContent(id, cid, { doc })
         return {
           chapterId: cid,
@@ -135,6 +141,14 @@ export function createOutlineHandlers(shared) {
           throw err
         }
         const comments = normalizeComments(Array.isArray(body.comments) ? body.comments : [])
+        if (history) {
+          try {
+            history.captureChapter(id, cid, {
+              reason: 'before-edit',
+              nextState: { draft: state.draft, doc: store.readChapterDoc(id, cid), comments },
+            })
+          } catch { /* 历史留档失败不阻塞保存 */ }
+        }
         store.saveChapterComments(id, cid, comments)
         return {
           chapterId: cid,

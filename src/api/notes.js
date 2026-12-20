@@ -55,7 +55,7 @@ function richDocFromPayload(raw, fallbackContent) {
 }
 
 export function createNoteHandlers(shared) {
-  const { ctx, store, trash, zotero, mustProject, mustWritableProject } = shared
+  const { ctx, store, trash, zotero, history, mustProject, mustWritableProject } = shared
   return {
     /* ── notes ── */
     async listNotes(id, query) {
@@ -172,6 +172,15 @@ export function createNoteHandlers(shared) {
         if (isZotero && (nextTitle !== note.title || nextContent !== note.content || docChanged)) {
           note.edited = true
           note.editedAt = new Date().toISOString()
+        }
+        const nextTagsPreview = Array.isArray(body.tags) ? body.tags.filter(t => typeof t === 'string') : note.tags
+        if (history) {
+          try {
+            history.captureNote(id, note, {
+              reason: 'before-edit',
+              nextState: { title: nextTitle, content: nextContent, doc: nextDoc && typeof nextDoc === 'object' ? nextDoc : null, tags: nextTagsPreview },
+            })
+          } catch { /* 历史留档失败不阻塞笔记保存 */ }
         }
         const titleChanged = typeof body.title === 'string' && nextTitle !== note.title
         if (titleChanged) note.titleEdited = true

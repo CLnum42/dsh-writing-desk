@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, randomBytes, scryptSync, createCipheriv, createDecipheriv } from 'node:crypto'
 import { HttpError } from './http.js'
 
 /**
@@ -19,6 +19,20 @@ const AUTO_KEEP_DAYS = 14
 const AUTO_CHECK_INTERVAL_MS = 30 * 60 * 1000
 const AUTO_MIN_INTERVAL_MS = 60 * 60 * 1000
 const EXTERNAL_WARN_DAYS = 14
+const DEFAULT_SETTINGS = {
+  externalDir: '',
+  autoBackup: true,
+  includeFiles: true,
+  autoKeepRecent: 24,
+  autoKeepDays: 14,
+  importantKeepDays: 30,
+  healthReminder: true,
+  trashRetentionDays: 0,
+  encryptBackups: false,
+}
+const SCRYPT_PARAMS = { N: 16384, r: 8, p: 1, keylen: 32 }
+const ENC_EXT = '.wdbackup.enc'
+const ZIP_EXT = '.wdbackup.zip'
 
 function stampId(date = new Date()) {
   const p = n => String(n).padStart(2, '0')
@@ -183,6 +197,94 @@ export function parseZip(buf) {
   return entries
 }
 
+/* ── 可选加密备份包（scrypt + AES-256-GCM；不默认开启，忘记口令无法恢复） ── */
+
+function validatePassword(password) {
+  if (password === undefined || password === null || password === '') return ''
+  const pwd = String(password)
+  if (pwd.length < 4) {
+    const err = new HttpError(400, '加密备份包的口令至少需要 4 个字符')
+    err.code = 'BACKUP_PASSWORD_WEAK'
+    throw err
+  }
+  if (pwd.length > 256) {
+    const err = new HttpError(400, '加密备份包口令过长（最多 256 个字符）')
+    err.code = 'BACKUP_PASSWORD_INVALID'
+    throw err
+  }
+  return pwd
+}
+
+function isEncryptedFileName(name) { return String(name || '').endsWith(ENC_EXT) }
+
+export function isEncryptedBackupBuffer(buf) {
+  try {
+    if (!buf || buf.length > 64 * 1024) return false
+    const text = buf.subarray(0, Math.min(buf.length, 64)).toString('utf8')
+    return text.trimStart().startsWith('{')
+  } catch { return false }
+}
+
+function encryptZipBuffer(zipBuf, password, meta = {}) {
+  const pwd = validatePassword(password)
+  if (!pwd) return zipBuf
+  const salt = randomBytes(16)
+  const iv = randomBytes(12)
+  const key = scryptSync(pwd, salt, SCRYPT_PARAMS.keylen, { N: SCRYPT_PARAMS.N, r: SCRYPT_PARAMS.r, p: SCRYPT_PARAMS.p, maxmem: 64 * 1024 * 1024 })
+  const cipher = createCipheriv('aes-256-gcm', key, iv)
+  const ciphertext = Buffer.concat([cipher.update(zipBuf), cipher.final()])
+  const tag = cipher.getAuthTag()
+  const envelope = {
+    format: 'wd-backup-encrypted',
+    version: 1,
+    kdf: 'scrypt',
+    kdfParams: { N: SCRYPT_PARAMS.N, r: SCRYPT_PARAMS.r, p: SCRYPT_PARAMS.p, keylen: SCRYPT_PARAMS.keylen },
+    cipher: 'aes-256-gcm',
+    salt: salt.toString('base64'),
+    iv: iv.toString('base64'),
+    tag: tag.toString('base64'),
+    data: ciphertext.toString('base64'),
+    createdAt: meta.createdAt || nowIso(),
+    backupId: meta.backupId || '',
+    kind: meta.kind || 'manual',
+    projectId: meta.projectId || '',
+    projectName: meta.projectName || '',
+    fileName: meta.fileName || '',
+    note: '写作台加密备份包：需要口令才能校验或恢复；忘记口令无法找回内容。',
+  }
+  return Buffer.from(JSON.stringify(envelope), 'utf8')
+}
+
+function decryptEnvelopeBuffer(buf, password) {
+  let env
+  try { env = JSON.parse(buf.toString('utf8')) } catch {
+    const err = new HttpError(400, '加密备份包格式损坏')
+    err.code = 'BACKUP_INVALID'
+    throw err
+  }
+  if (!env || env.format !== 'wd-backup-encrypted') {
+    const err = new HttpError(400, '不是写作台加密备份包')
+    err.code = 'BACKUP_INVALID'
+    throw err
+  }
+  if (!password) {
+    const err = new HttpError(400, '此备份包已加密，需要输入口令')
+    err.code = 'BACKUP_PASSWORD_REQUIRED'
+    throw err
+  }
+  try {
+    const params = env.kdfParams || SCRYPT_PARAMS
+    const key = scryptSync(String(password), Buffer.from(env.salt, 'base64'), params.keylen || 32, { N: params.N || 16384, r: params.r || 8, p: params.p || 1, maxmem: 64 * 1024 * 1024 })
+    const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(env.iv, 'base64'))
+    decipher.setAuthTag(Buffer.from(env.tag, 'base64'))
+    return Buffer.concat([decipher.update(Buffer.from(env.data, 'base64')), decipher.final()])
+  } catch {
+    const err = new HttpError(400, '口令不正确，或加密备份包已损坏')
+    err.code = 'BACKUP_PASSWORD_INVALID'
+    throw err
+  }
+}
+
 /** 递归收集项目目录文件（跳过 .trash 和临时文件；includeFiles=false 时跳过 files/ 原件目录）。 */
 function collectProjectFiles(root, { includeFiles = true } = {}) {
   const out = []
@@ -191,7 +293,7 @@ function collectProjectFiles(root, { includeFiles = true } = {}) {
     try { entries = fs.readdirSync(dir, { withFileTypes: true }) } catch { return }
     entries.sort((a, b) => a.name.localeCompare(b.name))
     for (const entry of entries) {
-      if (entry.name === '.trash' || entry.name.includes('.tmp-')) continue
+      if (entry.name === '.trash' || entry.name === '.history' || entry.name.includes('.tmp-')) continue
       const full = path.join(dir, entry.name)
       const rel = base ? `${base}/${entry.name}` : entry.name
       if (rel === '.DS_Store') continue
@@ -216,7 +318,7 @@ function fingerprintProject(projectDir) {
     try { entries = fs.readdirSync(dir, { withFileTypes: true }) } catch { return }
     entries.sort((a, b) => a.name.localeCompare(b.name))
     for (const entry of entries) {
-      if (entry.name === '.trash' || entry.name.includes('.tmp-') || entry.name === '.DS_Store') continue
+      if (entry.name === '.trash' || entry.name === '.history' || entry.name.includes('.tmp-') || entry.name === '.DS_Store') continue
       const full = path.join(dir, entry.name)
       const rel = base ? `${base}/${entry.name}` : entry.name
       if (entry.isDirectory()) walk(full, rel)
@@ -286,14 +388,29 @@ export function createBackupService(store) {
   function readSettings() {
     const raw = readJsonDirect(settingsFile, {})
     const s = raw && typeof raw === 'object' ? raw : {}
+    const st = s.state && typeof s.state === 'object' ? s.state : {}
+    const int = (v, d, min, max) => {
+      const n = Number(v)
+      return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : d
+    }
     return {
-      externalDir: typeof s.externalDir === 'string' ? s.externalDir : '',
+      externalDir: typeof s.externalDir === 'string' ? s.externalDir : DEFAULT_SETTINGS.externalDir,
       autoBackup: s.autoBackup !== false,
       includeFiles: s.includeFiles !== false,
+      autoKeepRecent: int(s.autoKeepRecent, DEFAULT_SETTINGS.autoKeepRecent, 5, 200),
+      autoKeepDays: int(s.autoKeepDays, DEFAULT_SETTINGS.autoKeepDays, 1, 365),
+      importantKeepDays: int(s.importantKeepDays, DEFAULT_SETTINGS.importantKeepDays, 1, 365),
+      healthReminder: s.healthReminder !== false,
+      trashRetentionDays: int(s.trashRetentionDays, DEFAULT_SETTINGS.trashRetentionDays, 0, 3650),
+      encryptBackups: s.encryptBackups === true,
       state: {
-        lastMirrorAt: s.state && s.state.lastMirrorAt || null,
-        lastMirrorError: s.state && s.state.lastMirrorError || null,
-        lastMirrorFile: s.state && s.state.lastMirrorFile || null,
+        lastMirrorAt: st.lastMirrorAt || null,
+        lastMirrorError: st.lastMirrorError || null,
+        lastMirrorFile: st.lastMirrorFile || null,
+        lastVerifyAt: st.lastVerifyAt || null,
+        lastVerifyOk: typeof st.lastVerifyOk === 'boolean' ? st.lastVerifyOk : null,
+        lastVerifyFile: st.lastVerifyFile || null,
+        lastVerifyError: st.lastVerifyError || null,
       },
     }
   }
@@ -309,6 +426,20 @@ export function createBackupService(store) {
     return s
   }
 
+  function recordVerify(result, file) {
+    const s = readSettings()
+    const issues = result && Array.isArray(result.issues) ? result.issues : []
+    s.state = {
+      ...s.state,
+      lastVerifyAt: nowIso(),
+      lastVerifyOk: !!(result && result.ok),
+      lastVerifyFile: file || '',
+      lastVerifyError: result && result.ok ? null : (issues[0] || '校验失败'),
+    }
+    try { writeSettings(s) } catch { /* 记录失败不影响校验结果 */ }
+    return s.state
+  }
+
   function externalAvailable(dir) {
     if (!dir) return false
     try {
@@ -318,11 +449,29 @@ export function createBackupService(store) {
     } catch { return false }
   }
 
-  /** 设置异盘 / 云盘目录等；externalDir 必须绝对路径、不能位于数据目录内、必须可写。 */
+  /** 设置异盘 / 云盘目录、保留策略、加密默认值等；externalDir 必须绝对路径、不能位于数据目录内、必须可写。 */
   function saveSettings(patch = {}) {
     const s = readSettings()
     if (typeof patch.autoBackup === 'boolean') s.autoBackup = patch.autoBackup
     if (typeof patch.includeFiles === 'boolean') s.includeFiles = patch.includeFiles
+    if (typeof patch.healthReminder === 'boolean') s.healthReminder = patch.healthReminder
+    if (typeof patch.encryptBackups === 'boolean') s.encryptBackups = patch.encryptBackups
+    const numeric = [
+      ['autoKeepRecent', 5, 200, '自动备份保留份数需在 5–200 之间'],
+      ['autoKeepDays', 1, 365, '每日自动备份保留天数需在 1–365 之间'],
+      ['importantKeepDays', 1, 365, '重要项目自动备份保留天数需在 1–365 之间'],
+      ['trashRetentionDays', 0, 3650, '回收站提示天数需在 0–3650 之间（0 表示不提示）'],
+    ]
+    for (const [key, min, max, message] of numeric) {
+      if (!Object.prototype.hasOwnProperty.call(patch, key) || patch[key] === undefined || patch[key] === null || patch[key] === '') continue
+      const n = Number(patch[key])
+      if (!Number.isFinite(n) || n < min || n > max) {
+        const err = new HttpError(400, message)
+        err.code = 'SETTING_INVALID'
+        throw err
+      }
+      s[key] = Math.round(n)
+    }
     if (Object.prototype.hasOwnProperty.call(patch, 'externalDir')) {
       const raw = typeof patch.externalDir === 'string' ? patch.externalDir.trim() : ''
       if (!raw) s.externalDir = ''
@@ -376,6 +525,12 @@ export function createBackupService(store) {
       externalDir: dir,
       autoBackup: s.autoBackup,
       includeFiles: s.includeFiles,
+      autoKeepRecent: s.autoKeepRecent,
+      autoKeepDays: s.autoKeepDays,
+      importantKeepDays: s.importantKeepDays,
+      healthReminder: s.healthReminder,
+      trashRetentionDays: s.trashRetentionDays,
+      encryptBackups: s.encryptBackups,
       external: {
         configured,
         available,
@@ -384,6 +539,12 @@ export function createBackupService(store) {
         lastMirrorFile: s.state.lastMirrorFile,
         daysSinceMirror: daysSince == null ? null : Math.round(daysSince * 10) / 10,
         warning,
+      },
+      lastVerify: {
+        at: s.state.lastVerifyAt,
+        ok: s.state.lastVerifyOk,
+        file: s.state.lastVerifyFile,
+        error: s.state.lastVerifyError,
       },
     }
   }
@@ -402,14 +563,18 @@ export function createBackupService(store) {
       const kind = opts.kind || 'manual'
       const includeFiles = opts.includeFiles !== false
       const destDir = opts.destDir || exportsRoot
+      // 仅手动导出允许加密；自动备份 / 覆盖前保护包始终为普通 ZIP，避免用户忘记口令导致自动恢复链断掉
+      const password = kind === 'manual' ? validatePassword(opts.password) : ''
+      const encrypted = Boolean(password)
+      const ext = encrypted ? ENC_EXT : ZIP_EXT
       const now = new Date()
       const stamp = stampId(now)
       const fileName = opts.fileName || (kind === 'pre-restore'
         ? `pre-restore-${stamp}-${safeFilePart(project.name)}.wdbackup.zip`
         : kind === 'auto'
           ? `auto-${stamp}.wdbackup.zip`
-          : `${safeFilePart(project.name)}_${stamp}.wdbackup.zip`)
-      const backupId = fileName.replace(/\.wdbackup\.zip$/, '')
+          : `${safeFilePart(project.name)}_${stamp}${ext}`)
+      const backupId = fileName.replace(/\.wdbackup(?:\.zip|\.enc)$/, '')
       fs.mkdirSync(destDir, { recursive: true })
       const dest = path.join(destDir, fileName)
       const tmp = `${dest}.tmp-${process.pid}`
@@ -430,25 +595,29 @@ export function createBackupService(store) {
         projectName: project.name || '未命名项目',
         createdAt: now.toISOString(),
         includeFiles,
+        encrypted,
         fileCount: manifestFiles.length,
         totalBytes: manifestFiles.reduce((n, x) => n + x.size, 0),
         files: manifestFiles,
-        note: includeFiles ? '完整项目备份：含笔记、章节、版本、文献覆盖与上传资料原件；逐文件 SHA-256 见 files' : '项目文本备份：含笔记、章节、版本、文献覆盖与资料元数据/提取文字，不含 files/ 下上传原件',
+        note: (encrypted ? '加密项目备份：需要口令才能校验或恢复（scrypt + AES-256-GCM）；忘记口令无法恢复。' : includeFiles ? '完整项目备份：含笔记、章节、版本、文献覆盖与上传资料原件；逐文件 SHA-256 见 files' : '项目文本备份：含笔记、章节、版本、文献覆盖与资料元数据/提取文字，不含 files/ 下上传原件；本地自动修订历史 .history 不随包导出'),
       }
       try {
         const zip = buildZip([{ name: 'manifest.json', data: JSON.stringify(manifest, null, 2), mtime: now }, ...zipEntries])
-        fs.writeFileSync(tmp, zip)
+        const payload = encrypted ? encryptZipBuffer(zip, password, {
+          createdAt: manifest.createdAt, backupId, kind, projectId: project.id, projectName: manifest.projectName, fileName,
+        }) : zip
+        fs.writeFileSync(tmp, payload)
         fs.renameSync(tmp, dest)
         const stat = fs.statSync(dest)
         const info = {
           backupId, id: backupId, kind, projectId: project.id, projectName: manifest.projectName,
           file: dest, fileName, bytes: stat.size, fileCount: manifestFiles.length, totalBytes: manifest.totalBytes,
-          includeFiles, createdAt: manifest.createdAt,
+          includeFiles, encrypted, createdAt: manifest.createdAt,
         }
         appendLog({
           kind: kind === 'manual' ? 'manual-export' : kind === 'auto' ? 'auto' : 'pre-restore',
           id: backupId, backupId, projectId: project.id, projectName: manifest.projectName,
-          file: dest, bytes: stat.size, fileCount: manifestFiles.length, includeFiles,
+          file: dest, bytes: stat.size, fileCount: manifestFiles.length, includeFiles, encrypted,
         })
         let mirror = null
         if (kind === 'manual' || kind === 'auto') mirror = mirrorFile(dest, kind === 'auto' ? 'auto' : 'exports')
@@ -460,20 +629,30 @@ export function createBackupService(store) {
     })
   }
 
-  /** 兼容 P0 入口：快速备份默认读设置里的 includeFiles。 */
+  /** 兼容 P0 入口：快速备份默认读设置里的 includeFiles；password 非空时导出加密包。 */
   function quickBackupProject(project, opts = {}) {
     const settings = readSettings()
-    return createPackage(project, { kind: 'manual', includeFiles: opts.includeFiles !== undefined ? opts.includeFiles !== false : settings.includeFiles, destDir: exportsRoot })
+    return createPackage(project, {
+      kind: 'manual',
+      includeFiles: opts.includeFiles !== undefined ? opts.includeFiles !== false : settings.includeFiles,
+      destDir: exportsRoot,
+      password: opts.password,
+    })
   }
 
-  function verifyPackage(file) {
+  function loadPackageBuffer(file, password) {
+    const raw = fs.readFileSync(file)
+    if (isEncryptedFileName(file) || isEncryptedBackupBuffer(raw)) {
+      return { buf: decryptEnvelopeBuffer(raw, password), encrypted: true }
+    }
+    return { buf: raw, encrypted: false }
+  }
+
+  function verifyZipBuffer(buf, file) {
     const issues = []
     let manifest = null
-    let entries = null
     try {
-      if (!file || !fs.existsSync(file)) return { ok: false, issues: ['备份文件不存在'], manifest: null, file }
-      const buf = fs.readFileSync(file)
-      entries = parseZip(buf)
+      const entries = parseZip(buf)
       const map = new Map(entries.map(e => [e.name, e.data]))
       const mraw = map.get('manifest.json')
       if (!mraw) return { ok: false, issues: ['备份包缺少 manifest.json'], manifest: null, file }
@@ -486,6 +665,7 @@ export function createBackupService(store) {
           if (!item || typeof item.path !== 'string') { issues.push('manifest.files 含无效条目'); continue }
           let safe
           try { safe = safeEntryName(item.path) } catch (e) { issues.push(e.message); continue }
+          if (safe === '.history' || safe.startsWith('.history/')) { issues.push(`备份包不应包含本地修订历史：${safe}`); continue }
           const data = map.get(safe)
           if (!data) { issues.push(`缺少文件：${safe}`); continue }
           if (data.length !== item.size) issues.push(`文件大小不符：${safe}`)
@@ -503,6 +683,22 @@ export function createBackupService(store) {
     }
   }
 
+  /** 校验备份包（支持普通 ZIP 与加密 .wdbackup.enc）；加密包无口令 / 口令错误分别给出 needPassword / issues。 */
+  function verifyPackage(file, password) {
+    if (!file || !fs.existsSync(file)) return { ok: false, issues: ['备份文件不存在'], manifest: null, file, encrypted: false }
+    let loaded
+    try {
+      loaded = loadPackageBuffer(file, password)
+    } catch (error) {
+      const encrypted = isEncryptedFileName(file) || (error && /BACKUP_PASSWORD/.test(error.code || ''))
+      const needPassword = error && error.code === 'BACKUP_PASSWORD_REQUIRED'
+      const passwordError = error && error.code === 'BACKUP_PASSWORD_INVALID'
+      return { ok: false, issues: [error && error.message ? error.message : String(error)], manifest: null, file, encrypted, needPassword, passwordError }
+    }
+    const result = verifyZipBuffer(loaded.buf, file)
+    return { ...result, encrypted: loaded.encrypted }
+  }
+
   function findPackageFiles(root, { recursive = false, maxDepth = 2, depth = 0 } = {}) {
     let out = []
     let entries = []
@@ -510,8 +706,11 @@ export function createBackupService(store) {
     for (const entry of entries) {
       const full = path.join(root, entry.name)
       if (entry.isDirectory() && recursive && depth < maxDepth && !entry.name.includes('.tmp-')) out = out.concat(findPackageFiles(full, { recursive, maxDepth, depth: depth + 1 }))
-      else if (entry.isFile() && entry.name.endsWith('.wdbackup.zip')) {
-        try { const st = fs.statSync(full); out.push({ file: full, name: entry.name, backupId: entry.name.replace(/\.wdbackup\.zip$/, ''), bytes: st.size, mtime: st.mtime.toISOString(), mtimeMs: st.mtimeMs }) } catch { /* ignore */ }
+      else if (entry.isFile() && (entry.name.endsWith(ZIP_EXT) || entry.name.endsWith(ENC_EXT))) {
+        try {
+          const st = fs.statSync(full)
+          out.push({ file: full, name: entry.name, backupId: entry.name.replace(/\.wdbackup(?:\.zip|\.enc)$/, ''), bytes: st.size, mtime: st.mtime.toISOString(), mtimeMs: st.mtimeMs, encrypted: entry.name.endsWith(ENC_EXT) })
+        } catch { /* ignore */ }
       }
     }
     return out
@@ -550,7 +749,14 @@ export function createBackupService(store) {
         err.code = 'BACKUP_NOT_FOUND'
         throw err
       }
-      const verified = verifyPackage(file)
+      let loaded
+      try {
+        loaded = loadPackageBuffer(file, input.password)
+      } catch (error) {
+        if (error instanceof HttpError) throw error
+        throw new HttpError(400, `无法读取备份包：${error && error.message ? error.message : error}`)
+      }
+      const verified = verifyZipBuffer(loaded.buf, file)
       if (!verified.ok) {
         const err = new HttpError(400, `备份包校验失败，已中止恢复：${verified.issues.slice(0, 3).join('；')}`)
         err.code = 'BACKUP_INVALID'
@@ -563,7 +769,7 @@ export function createBackupService(store) {
         throw err
       }
       const mode = input.mode === 'overwrite' ? 'overwrite' : 'copy'
-      const entries = parseZip(fs.readFileSync(file))
+      const entries = parseZip(loaded.buf)
       const tmp = path.join(dataDir, `.restore-tmp-${stampId()}`)
       fs.mkdirSync(tmp, { recursive: true })
       try {
@@ -674,8 +880,15 @@ export function createBackupService(store) {
     const latestExportByProject = new Map()
     for (const item of exportsFiles) {
       try {
-        const entries = parseZip(fs.readFileSync(item.file))
-        const m = JSON.parse((entries.find(e => e.name === 'manifest.json') || { data: Buffer.from('{}') }).data.toString('utf8'))
+        let m
+        if (isEncryptedFileName(item.file)) {
+          // 加密包只读外层元数据即可判断所属项目，镜像原样复制密文文件
+          const env = JSON.parse(fs.readFileSync(item.file, 'utf8'))
+          m = env && env.format === 'wd-backup-encrypted' ? { projectId: env.projectId } : null
+        } else {
+          const entries = parseZip(fs.readFileSync(item.file))
+          m = JSON.parse((entries.find(e => e.name === 'manifest.json') || { data: Buffer.from('{}') }).data.toString('utf8'))
+        }
         if (m && m.projectId && !latestExportByProject.has(m.projectId)) latestExportByProject.set(m.projectId, item.file)
       } catch { /* skip broken */ }
     }
@@ -709,11 +922,12 @@ export function createBackupService(store) {
     writeJsonDirect(autoStateFile, state)
   }
 
-  function pruneAutoDir(dir, now) {
+  /** 自动包保留策略：至少保留最近 keepRecent 份；每天最后一份保留 keepDays 天；重要项目可由调用方传入更长的 keepDays。 */
+  function pruneAutoDir(dir, now, keepDays = AUTO_KEEP_DAYS, keepRecent = AUTO_KEEP_RECENT) {
     let files = []
-    try { files = fs.readdirSync(dir).filter(n => n.endsWith('.wdbackup.zip')).map(n => { const p = path.join(dir, n); const st = fs.statSync(p); return { name: n, path: p, mtimeMs: st.mtimeMs } }).sort((a, b) => b.mtimeMs - a.mtimeMs) } catch { return }
-    if (files.length <= AUTO_KEEP_RECENT) return
-    const keep = new Set(files.slice(0, AUTO_KEEP_RECENT).map(f => f.name))
+    try { files = fs.readdirSync(dir).filter(n => n.endsWith('.wdbackup.zip') || n.endsWith('.wdbackup.enc')).map(n => { const p = path.join(dir, n); const st = fs.statSync(p); return { name: n, path: p, mtimeMs: st.mtimeMs } }).sort((a, b) => b.mtimeMs - a.mtimeMs) } catch { return }
+    if (files.length <= keepRecent) return
+    const keep = new Set(files.slice(0, keepRecent).map(f => f.name))
     const dayOf = ms => new Date(ms).toISOString().slice(0, 10)
     const latestPerDay = new Map()
     for (const f of files) {
@@ -721,7 +935,7 @@ export function createBackupService(store) {
       if (!latestPerDay.has(d)) latestPerDay.set(d, f.name)
     }
     const wantDays = new Set()
-    for (let i = 0; i < AUTO_KEEP_DAYS; i++) wantDays.add(dayOf(now - i * 86400000))
+    for (let i = 0; i < keepDays; i++) wantDays.add(dayOf(now - i * 86400000))
     for (const d of wantDays) if (latestPerDay.has(d)) keep.add(latestPerDay.get(d))
     for (const f of files) if (!keep.has(f.name)) { try { fs.unlinkSync(f.path) } catch { /* ignore */ } }
   }
@@ -771,7 +985,7 @@ export function createBackupService(store) {
             lastAttemptAt: nowIso(),
           }
           created.push({ projectId: project.id, projectName: project.name, backupId: pkg.backupId, file: pkg.file, bytes: pkg.bytes })
-          pruneAutoDir(dir, now)
+          pruneAutoDir(dir, now, project.important ? settings.importantKeepDays : settings.autoKeepDays, settings.autoKeepRecent)
           if (pkg.mirror && pkg.mirror.ok === false) errors.push({ projectId: project.id, error: `异盘镜像失败：${pkg.mirror.error}` })
         } catch (error) {
           const message = error && error.message ? error.message : String(error)
@@ -837,6 +1051,20 @@ export function createBackupService(store) {
 
   function describePackage(item, kind) {
     let manifest = null
+    const encrypted = isEncryptedFileName(item.name)
+    if (encrypted) {
+      // 加密包不解密（列表展示不等同于校验），只读取外层明文元数据，不接触正文
+      try {
+        const env = JSON.parse(fs.readFileSync(item.file, 'utf8'))
+        if (env && env.format === 'wd-backup-encrypted') {
+          return {
+            backupId: item.backupId, fileName: item.name, file: item.file, bytes: item.bytes, kind,
+            createdAt: env.createdAt || item.mtime, projectId: env.projectId || null, projectName: env.projectName || null,
+            includeFiles: null, fileCount: null, version: null, encrypted: true, cipher: env.cipher || 'aes-256-gcm',
+          }
+        }
+      } catch { /* 损坏的加密包仍列出，校验/恢复时报错 */ }
+    }
     try {
       const entries = parseZip(fs.readFileSync(item.file))
       const m = entries.find(e => e.name === 'manifest.json')
@@ -850,6 +1078,7 @@ export function createBackupService(store) {
       includeFiles: manifest ? manifest.includeFiles !== false : null,
       fileCount: manifest && manifest.fileCount || null,
       version: manifest && manifest.version || null,
+      encrypted: encrypted || !!(manifest && manifest.encrypted),
     }
   }
 
@@ -892,7 +1121,7 @@ export function createBackupService(store) {
     const lastAuto = [...log].reverse().find(x => x.kind === 'auto')
     const lastPre = [...log].reverse().find(x => x.kind === 'pre-purge')
     const exports = (() => {
-      try { return fs.readdirSync(exportsRoot).filter(f => f.endsWith('.wdbackup.zip')).map(name => {
+      try { return fs.readdirSync(exportsRoot).filter(f => f.endsWith('.wdbackup.zip') || f.endsWith('.wdbackup.enc')).map(name => {
         const full = path.join(exportsRoot, name)
         try { const st = fs.statSync(full); return { name, bytes: st.size, mtime: st.mtime.toISOString() } } catch { return null }
       }).filter(Boolean).sort((a, b) => b.mtime.localeCompare(a.mtime)) } catch { return [] }
@@ -901,7 +1130,7 @@ export function createBackupService(store) {
       try { return fs.readdirSync(prePurgeRoot, { withFileTypes: true }).filter(d => d.isDirectory() && !d.name.includes('.tmp-')).map(d => d.name).sort().reverse() } catch { return [] }
     })()
     const preRestore = (() => {
-      try { return fs.readdirSync(preRestoreRoot).filter(f => f.endsWith('.wdbackup.zip')).sort().reverse() } catch { return [] }
+      try { return fs.readdirSync(preRestoreRoot).filter(f => f.endsWith('.wdbackup.zip') || f.endsWith('.wdbackup.enc')).sort().reverse() } catch { return [] }
     })()
     const prePurgeBytes = prePurgers.reduce((n, name) => n + dirSize(path.join(prePurgeRoot, name)), 0)
     let freeBytes = null
@@ -936,15 +1165,42 @@ export function createBackupService(store) {
       preRestoreCount: preRestore.length,
       recentExports: exports.slice(0, 5).map(x => ({ name: x.name, bytes: x.bytes, at: x.mtime })),
       recentPrePurger: prePurgers.slice(0, 5),
-      settings: { externalDir: settings.externalDir, autoBackup: settings.autoBackup, includeFiles: settings.includeFiles },
+      settings: {
+        externalDir: settings.externalDir, autoBackup: settings.autoBackup, includeFiles: settings.includeFiles,
+        autoKeepRecent: settings.autoKeepRecent, autoKeepDays: settings.autoKeepDays, importantKeepDays: settings.importantKeepDays,
+        healthReminder: settings.healthReminder, trashRetentionDays: settings.trashRetentionDays, encryptBackups: settings.encryptBackups,
+      },
       external: settings.external,
+      lastVerify: settings.lastVerify,
       log: log.slice(-12).reverse(),
     }
   }
 
+  /** 备份健康检查（只读；首页提醒与数据面板共用）：异盘告警、自动备份失败项目、最近一次人工校验失败。 */
+  function health() {
+    const settings = readSettings()
+    const pub = settingsPublic(settings)
+    const base = { autoFailed: [], external: pub.external, lastVerify: pub.lastVerify }
+    if (!settings.healthReminder) return { enabled: false, ok: true, level: 'ok', messages: [], ...base }
+    const messages = []
+    const autoFailed = []
+    const state = readAutoState()
+    for (const [projectId, info] of Object.entries(state.projects || {})) {
+      if (info && info.error) {
+        let name = projectId
+        try { const p = store.getProject(projectId); if (p && p.name) name = p.name } catch { /* ignore */ }
+        autoFailed.push({ projectId, projectName: name, error: info.error })
+      }
+    }
+    if (autoFailed.length) messages.push(`自动备份失败 ${autoFailed.length} 个项目：${autoFailed.slice(0, 3).map(x => x.projectName).join('、')}`)
+    if (pub.external.warning) messages.push(pub.external.warning)
+    if (pub.lastVerify && pub.lastVerify.ok === false) messages.push(`最近一次备份校验失败${pub.lastVerify.file ? `（${path.basename(pub.lastVerify.file)}）` : ''}：${pub.lastVerify.error || '未知原因'}`)
+    return { enabled: true, ok: messages.length === 0, level: messages.length ? 'warn' : 'ok', messages, ...base }
+  }
+
   return {
     prePurge, quickBackupProject, createPackage, verifyPackage, restorePackage, resolvePackagePath,
-    runAutoBackup, onStoreWrite, mirrorLatest, mirrorFile,
+    runAutoBackup, onStoreWrite, mirrorLatest, mirrorFile, recordVerify, health,
     saveSettings, readSettings, settingsPublic, listPackages, status,
     readLog, backupsRoot, exportsRoot, autoRoot, preRestoreRoot, prePurgeRoot,
   }
