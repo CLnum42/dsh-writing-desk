@@ -1,6 +1,6 @@
 # 写作台 ↔ Zotero 数据交换方案
 
-> 状态：**P0、P1、P2 已落地（2026-12-20）**。本文回答四个问题——Zotero 端已同步笔记有更新怎么办、写作台笔记改动要不要回写 Zotero、文献文件变化（变更 / 删除 / 移动）怎么办、文献元信息变化要不要同步——并给出原则、数据模型与分期落地路径。现状依据：`src/zotero-sync.js`、`src/zotero-media.js`、`src/open.js`、`src/api/notes.js`、`src/client/19p-zotero-sync.js` 与本机 Zotero MCP 工具清单（2026-12-20 探测，32 个工具，含 `write_note` / `write_tag` / `write_metadata` / `get_item_details` 等）。
+> 状态：**P0、P1、P2 已落地（2026-12-20）**。本文回答四个问题——Zotero 端已同步笔记有更新怎么办、写作台笔记改动要不要回写 Zotero、文献文件变化（变更 / 删除 / 移动）怎么办、文献元信息变化要不要同步——并给出原则、数据模型与分期落地路径。落地记录见 §10，现行实现总览见 [架构与实现现状.md](./架构与实现现状.md) §6。§1–§5 为设计原则与数据模型（现行有效），§6–§9 保留改造前基线与分期拍板记录（均已按建议落地，仅作背景）。
 
 ## 0. 结论速览
 
@@ -198,9 +198,11 @@ remoteMoved = remote ≠ base
 
 ---
 
-## 6. 现状盘点与差距（对照当前实现）
+## 6. 改造前现状基线（2026-12-20 改造前，已由 P0–P2 解决，仅作背景）
 
-| 能力 | 现状 | 差距 |
+> 下表记录改造前的能力缺口，用来解释 §7–§9 的设计依据，**不代表当前实现**；当前行为见 §10 与架构文档。
+
+| 能力 | 改造前现状 | 当时差距 |
 | --- | --- | --- |
 | 批注 / 笔记改动检查 | `checkZoteroSync` 已有，分 changed / edited / deleted / orphaned / failed | `edited` 是单向闩锁无出口；无冲突三选（只能是「永远保留我的」）；tags 混用；合并笔记只能整条 skip |
 | 本地编辑判定 | `PUT /notes` 凡标题 / 正文变了就 `edited=true`；整理状态、挂章节不算 | 无基线，无法区分「两边都改」；无可视化的「来源有新版」徽标 |
@@ -214,7 +216,7 @@ remoteMoved = remote ≠ base
 
 ---
 
-## 7. 分期实施建议
+## 7. 分期实施（P0–P2 均已落地，见 §10）
 
 | 期 | 范围 | 关键改动 | 验收 |
 | --- | --- | --- | --- |
@@ -234,7 +236,7 @@ remoteMoved = remote ≠ base
 
 ---
 
-## 9. 需要拍板的四个选择（建议项已标）
+## 9. 四个选择（均已按建议项落地）
 
 1. 写作台笔记回写：**默认不回写 + 显式「发布为 Zotero 子笔记」**（建议）／ 完全不做写回。
 2. 元信息更新：**自动跟随 + 提示**（建议）／ 和其他项一样先看后更新。
@@ -256,11 +258,11 @@ remoteMoved = remote ≠ base
 | P0-5 | 笔记 `localDirty` 派生 + 取消手动标记 + 转为独立笔记 | 已完成：`sourceBase` 指纹基线、`isNoteLocallyDirty`（旧数据回退 `edited`）；`POST .../zotero-sync/clear-edited`、`POST .../zotero-sync/detach`；同步面板两组行内按钮 | `src/zotero-sync.js`、`src/api/notes.js`、`src/router.js`、`src/client/19p-zotero-sync.js` |
 | P0-6 | 标签拆分：Zotero 标签镜像与写作台标签分开 | 已完成（轻量方案）：`sourceTags` 为 Zotero 镜像，`tags` 为展示 / 编辑并集（保留写作台自己的标签，`hiddenSourceTags` 记住被删掉的 Zotero 标签），`diffDraftAgainstNote` 只比镜像 | `src/zotero-sync.js`、`src/api/notes.js` |
 | P0-7 | 版本提交冻结引用文献表、按版本导出 | 已完成：快照写入 `refs`（`frozenRefsOf`）；`POST /projects/:pid/export` 支持 `versionId`（章节与参考文献都用快照）；导出弹窗暂无「按版本导出」按钮 | `src/versions.js`、`src/api/versions.js` |
-| P0-8 | 测试 | `host-test.mjs` 新增 P0 单元 / 接口断言；`client-flow-test.mjs` 增至 232 项（同步面板动作、同步结果弹窗） | `scripts/host-test.mjs`、`scripts/client-flow-test.mjs`、`scripts/zotero-adopt-test.mjs` |
+| P0-8 | 测试 | `host-test.mjs` 新增 P0 单元 / 接口断言；`client-flow-test.mjs` 新增同步面板动作与同步结果弹窗断言 | `scripts/host-test.mjs`、`scripts/client-flow-test.mjs`、`scripts/zotero-adopt-test.mjs` |
 
 **P0 的简化与遗留（交给 P1 / P2）**
 
-- 冲突处置目前只提供「取消修改标记 → 在『有改动』里勾选更新」两步路径；「采用 Zotero（备份后覆盖）」与「并存两条（fork）」按钮留待 P1。
+- 冲突处置在 P0 阶段先提供「取消修改标记 → 在『有改动』里勾选更新」两步路径；三选按钮（保留我的 / 采用 Zotero / 并存两条）已在 P1 补齐（见 §10）。
 - 旧的「你手动改过」分组字段名仍沿用 `edited`（行内带 `localDirty: true`），接口没有改名以免破坏既有调用与测试。
 - 版本冻结已落盘并支持 `exportProject({ versionId })`，但导出弹窗还没有「导出此版本」入口。
 - 附件 key 变化后的链接回退、截图缺失占位、附件可能变更提示属于 P1；发布为 Zotero 子笔记、本地元数据覆盖、增量同步属于 P2，均未开始。
@@ -293,7 +295,7 @@ remoteMoved = remote ≠ base
 | P2-1 | 发布为 Zotero 子笔记（显式单向出口） | 只有 Zotero 来源笔记出现「发布到 Zotero / 更新 Zotero 子笔记」按钮（独立笔记不出现、接口 409 拒绝）。`POST /projects/:pid/notes/:nid/zotero-publish` → `publishNoteToZotero`：首次 `write_note(action=create, parentKey=itemKey)`，写回的 `noteKey` 记在 `note.zoteroPublished = {noteKey, parentKey, at, contentHash, mode}`；再次发布先比对标题 + 正文指纹，未变不调用 Zotero；变了走 `action=update` 同一 `noteKey`，不重复建；先查后写：`getItemDetails(prev.noteKey)` 为空（子笔记被删 / 回收站）则重新 `create` 并在结果标 `recreated`。正文转 HTML（转义、标题 `<h2>`、空行分段、段内 `<br>`、末尾注明「由写作台发布」），标签一并以字符串列表写入。发布不影响本地正文与基线；每次发布写 `note-publish` 同步日志。客户端页脚按钮随状态显示「发布到 Zotero / 更新 Zotero 子笔记 / 已发布到 Zotero（禁用）」，已发布有「在 Zotero 中打开子笔记」图标按钮（`zotero://select/library/items/<noteKey>`）。耗时的 Zotero 读写放在项目写队列外，写回后再入队落盘 | `src/zotero.js` `writeNote`、`src/zotero-sync.js` `noteToZoteroHtml` / `isPublishableNote` / `publishNoteToZotero`、`src/api/notes.js`、`src/router.js`、`src/client/19g-render-lib-detail.js` |
 | P2-2 | 本地元数据覆盖（修正 Zotero 错项） | 项目级 `ref-overrides.json` 存 `{ [key]: { field: value } }`，`refs.json` 始终保留 Zotero 原始投影；新增 `store.getEffectiveRefs()` 在读取时叠加覆盖并附带 `localOverrides`（被改字段）与 `localOverrideOriginals`（Zotero 原值）。`PATCH /projects/:pid/refs/:key/override` body `{field, value}`：可修正全部书目字段——题名 / **作者 `creators`** / **类型 `itemType`** / 年份 / 来源 / 期刊 / 出版社 / 出版地 / 卷 / 期 / 页码 / DOI / 链接 / 短题名 / 语言 / **标签 `tags`** / **摘要 `abstractNote`** / 引用键。作者按「每行一位」输入（外文写「姓, 名」，中文直接写姓名），规范化存 `{lastName, firstName, creatorType}`（保留原位作者的 `creatorType`，新增行默认 `author`）；标签按分号 / 换行拆分、去空去重；类型做基本标识符校验；与 Zotero 原值等价（如作者「张, 三」、标签「原标签」）不存覆盖；`value` 留空 / 空数组 = 恢复 Zotero 原值；写 `ref-override` 同步日志。归一化与展示函数放在 `src/shared/ref-override.js`，服务端校验与客户端弹窗共用同一套字段标签 / 展示规则。资料详情显示「本地已修正：…」并保留原值提示，底部「修正引用字段」弹窗逐字段编辑：作者多行文本、类型下拉框、标签单行（分号分隔）、摘要多行文本，已覆盖字段显示 Zotero 原值。**所有引用、参考文献、引文检查、导出以及版本快照冻结都使用有效文献表**（`projectRefs` / `syncProject` / `checkCitations` / `exportProject` / `createSnapshot` / 章节生成）；Zotero 同步本身仍比较原始投影，不会被覆盖干扰。**引文格式化口径**：`formatDocument` 遇到含本地修正的文献（`localOverrides` 或快照里的 `localCorrected`）时绕开 Zotero CSL 的 `get_citation`（它只认库内原始元数据，会忽略本地修正），该文内引用与参考文献改用本地格式化；不含修正的文献仍走 Zotero。`frozenRefsOf` 在快照里给含修正的文献加 `localCorrected: true`，保证按版本导出与当时预览一致 | `src/shared/ref-override.js`、`src/store.js`、`src/api/meta.js` `setRefOverride` + `projectRefs` / `syncProject`、`src/citations.js`、`src/zotero-sync.js` `frozenRefsOf`、`src/api/versions.js`、`src/versions.js`、`src/api/outline.js`、`src/client/12-actions-refs.js` `openRefOverrideModal`、`src/client/19g-render-lib-detail.js` |
 | P2-3 | 增量同步评估 | **暂不实现真正增量**：本机 Zotero MCP（32 个工具）没有 version / since / modified 参数，`get_collection_items` 与 `get_annotations` 每次都是全量返回，无法按版本做增量。「随条目数不线性增长」当前通过三件事降低成本：文献 `fieldsHash` 预比较、仅对本次未返回的旧文献逐条 `getItemDetails` 核验、笔记 `sourceBase` 基线比较 + 空白规范化只在有差异时才出现在列表。当前项目实测全量文献同步 25 条约 1–2 秒、笔记检查约 5 秒内完成；待 MCP 暴露版本字段后再改为增量 | `src/zotero-sync.js`（现状）、`docs/Zotero数据交换方案.md` |
-| P2-4 | 测试 | `host-test.mjs` 的「P2 zotero data exchange ok」覆盖：HTML 转义与分段、首次 create / 未变不重写 / 更新走同一 noteKey / 子笔记被删后重新 create（recreated） / 独立笔记拒绝 / 不存在 404；覆盖接口写 `ref-overrides.json` 且 `refs.json` 不改写、与 Zotero 原值等价不存覆盖、作者 / 类型 / 标签 / 摘要归一化、非法类型 400、GET refs 返回有效文献、留空恢复原值、非法字段 400、不存在文献 404；含本地修正时 `formatDocument`（GB/T 与 APA）不调用 Zotero `getCitation` 且参考文献 / 文内引用使用修正后的作者与题名、无修正时仍走 Zotero；版本快照冻结扩展修正值并带 `localCorrected`、按版本导出绕开 Zotero；实际 Markdown 导出使用修正作者 / 题名。`client-flow-test.mjs` 新增 11 项「P2 前端」断言：Zotero 来源笔记页脚出现「发布到 Zotero」→ 点击调用 `zotero-publish`、写回 `zoteroPublished`、按钮变「已发布到 Zotero」并禁用、出现打开子笔记图标并调 `/open` 传 `zotero://select/library/items/PUBKEY1`；本地再次修改后按钮变「更新 Zotero 子笔记」并走 `update`；独立笔记不显示发布按钮；修正弹窗列出作者 / 类型 / 标签 / 摘要等全部字段且初值正确（多行作者、类型选项、分号标签）；保存只提交改动字段（题名 / 作者 / 类型 / 标签 / 摘要）并从 `/refs` 刷新；资料详情显示「本地已修正：…」与「修正引用字段（5）」；已覆盖字段显示 Zotero 原值（作者 / 类型 / 标签 / 摘要）；留空保存只提交 `title=null` 恢复原值 | `scripts/host-test.mjs`、`scripts/client-flow-test.mjs` |
+| P2-4 | 测试 | `host-test.mjs` 的「P2 zotero data exchange ok」覆盖：HTML 转义与分段、首次 create / 未变不重写 / 更新走同一 noteKey / 子笔记被删后重新 create（recreated） / 独立笔记拒绝 / 不存在 404；覆盖接口写 `ref-overrides.json` 且 `refs.json` 不改写、与 Zotero 原值等价不存覆盖、作者 / 类型 / 标签 / 摘要归一化、非法类型 400、GET refs 返回有效文献、留空恢复原值、非法字段 400、不存在文献 404；含本地修正时 `formatDocument`（GB/T 与 APA）不调用 Zotero `getCitation` 且参考文献 / 文内引用使用修正后的作者与题名、无修正时仍走 Zotero；版本快照冻结扩展修正值并带 `localCorrected`、按版本导出绕开 Zotero；实际 Markdown 导出使用修正作者 / 题名。`client-flow-test.mjs` 新增「P2 前端」断言：Zotero 来源笔记页脚出现「发布到 Zotero」→ 点击调用 `zotero-publish`、写回 `zoteroPublished`、按钮变「已发布到 Zotero」并禁用、出现打开子笔记图标并调 `/open` 传 `zotero://select/library/items/PUBKEY1`；本地再次修改后按钮变「更新 Zotero 子笔记」并走 `update`；独立笔记不显示发布按钮；修正弹窗列出作者 / 类型 / 标签 / 摘要等全部字段且初值正确（多行作者、类型选项、分号标签）；保存只提交改动字段（题名 / 作者 / 类型 / 标签 / 摘要）并从 `/refs` 刷新；资料详情显示「本地已修正：…」与「修正引用字段（5）」；已覆盖字段显示 Zotero 原值（作者 / 类型 / 标签 / 摘要）；留空保存只提交 `title=null` 恢复原值 | `scripts/host-test.mjs`、`scripts/client-flow-test.mjs` |
 
 **P2 遗留**
 
