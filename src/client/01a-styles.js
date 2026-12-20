@@ -233,9 +233,16 @@
 .wd-peek-src { margin-top: 1px; font-size: 11px; line-height: 1.4; color: var(--wd-text3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-mat-src { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; color: var(--wd-text3); font-size: 11px; }
 .wd-listitem.wd-li-sel { display: flex; align-items: flex-start; gap: 0; }
-/* P5：复选框默认收起（不占列宽、不喧宾夺主），悬停 / 键盘聚焦 / 已选中时才滑出 */
+/* P5/P6：笔记清单日常态完全不显示复选框（hover 也不露）；只有顶栏「选择」打开选择模式（.is-selecting）时所有行前才出现 */
 .wd-listitem.wd-li-sel > input[type=checkbox] { flex: none; width: 0; margin: 3px 0 0; padding: 0; opacity: 0; pointer-events: none; cursor: pointer; accent-color: var(--wd-accent); transition: width var(--wd-dur) var(--wd-ease), opacity var(--wd-dur) var(--wd-ease), margin var(--wd-dur) var(--wd-ease); }
-.wd-listitem.wd-li-sel:hover > input[type=checkbox], .wd-listitem.wd-li-sel:focus-within > input[type=checkbox], .wd-listitem.wd-li-sel.selected > input[type=checkbox] { width: 14px; margin-right: 8px; opacity: 1; pointer-events: auto; }
+/* 选择模式（顶栏「选择」开启）：所有笔记行前常显复选框，点整行即勾选 / 取消；分组头的「全选本组」也只在此时出现 */
+.wd-note-list-col.is-selecting .wd-listitem.wd-li-sel { gap: 8px; }
+.wd-note-list-col.is-selecting .wd-listitem.wd-li-sel > input[type=checkbox] { width: 14px; margin-right: 0; opacity: 1; pointer-events: auto; }
+.wd-note-list-col.is-selecting .wd-listitem.wd-li-sel .wd-li-main { cursor: pointer; }
+.wd-note-list-col .wd-group-cb { display: none; }
+.wd-note-list-col.is-selecting .wd-group-cb { display: inline-block; cursor: pointer; accent-color: var(--wd-accent); }
+.wd-note-select-btn[aria-pressed="true"] { background: var(--wd-accent-soft); border-color: transparent; color: var(--wd-accent); }
+.wd-note-select-btn[aria-pressed="true"]:hover:not(:disabled) { background: var(--wd-accent-soft); }
 /* P5：笔记行 = 主行（含行首收件箱空心点）+ 一行轻元信息（颜色点 / 来源 / 异常细字 / 非今天日期） */
 .wd-li-head { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
 .wd-li-head .t { flex: 1; min-width: 0; }

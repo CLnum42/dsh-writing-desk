@@ -89,6 +89,7 @@
         notePicker: null,         // 「挑选笔记」面板（Zotero 批注 / 文件段落）：{ source, scope, fileId, files, candidates, items, sel, colors, type, q, hideImported, focusKey, loading, error }
         aiInstruction: '',        // 生成 / 续写 / 修订共用的内联指令
         noteSel: new Set(),       // 素材页·笔记：多选
+        noteSelectMode: false,    // 素材页·笔记：选择模式（顶栏「选择」开启，行前才显示复选框）
         fileSel: new Set(),       // 素材页·资料文件：多选
         dragChapterId: null,      // 大纲拖拽中的章节 id
         preview: null,            // AI 结果预览

@@ -178,6 +178,7 @@
         S.ui.noteColorFilter = ''
         S.ui.noteCollapsed = {}
         S.transient.noteSel = new Set()
+        S.transient.noteSelectMode = false
         S.ui.fileSort = 'name'
         S.transient.fileSel = new Set()
         S.ui.refSort = 'year'

@@ -567,7 +567,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('来源（原类型）只列笔记类四类（批注已移到批注页签）', ['Zotero 笔记', '文档', '图片笔记', '本地笔记'].every(t => navText.includes(t)) && !navText.includes('Zotero 批注'), navText)
   const tools = bodyEl.querySelector('.wd-note-actions-row')
   const toolBtns = tools ? tools.querySelectorAll('.wd-btn') : []
-  check('工具条只留「新建」（次级按钮）与「导入」两个入口', toolBtns.length === 2 && textOf(toolBtns[0]) === '新建' && textOf(toolBtns[1]) === '导入' && !toolBtns[0].classList.contains('wd-btn-primary') && !tools.querySelector('.wd-iconbtn'), tools && textOf(tools))
+  check('工具条只留「新建」（次级按钮）/「导入」/「选择」三个入口', toolBtns.length === 3 && textOf(toolBtns[0]) === '新建' && textOf(toolBtns[1]) === '导入' && textOf(toolBtns[2]) === '选择' && !toolBtns[0].classList.contains('wd-btn-primary') && !tools.querySelector('.wd-iconbtn'), tools && textOf(tools))
   check('默认清单列出全部 3 条并显示视图名与计数', listRows().length === 3 && textOf(bodyEl.querySelector('.wd-note-scope-title')) === '全部笔记' && textOf(bodyEl.querySelector('.wd-note-scope-count')) === '共 3 条', bodyEl.querySelector('.wd-note-list-head') && textOf(bodyEl.querySelector('.wd-note-list-head')))
   check('当前默认「全部笔记」高亮', navBtnBy('全部笔记').classList.contains('active'))
 
@@ -795,6 +795,37 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const srvN2b = server.notes.find(x => x.id === 'n2'); if (srvN2b) srvN2b.processedAt = null
   client.refreshRegion('lib')
   await sleep(10)
+
+  // P6 选择模式：默认清单行不露复选框；点顶栏「选择」才显示所有复选框并允许整行勾选
+  const selBtn0 = host.querySelector('.wd-note-select-btn')
+  const selCol0 = host.querySelector('.wd-note-list-col')
+  check('P6 笔记工具条有「选择」按钮（新建 / 导入 / 选择 三个次级按钮），默认非选择模式',
+    !!selBtn0 && selBtn0.getAttribute('aria-pressed') === 'false' && !!selCol0 && !selCol0.classList.contains('is-selecting')
+      && host.querySelector('.wd-note-actions-row').querySelectorAll('.wd-btn').length === 3
+      && !host.querySelector('.wd-batchbar'), selBtn0 && textOf(selBtn0))
+  fire(selBtn0, 'click', { target: selBtn0, currentTarget: selBtn0 })
+  await sleep(10)
+  const selBtn1 = host.querySelector('.wd-note-select-btn')
+  check('P6 点「选择」进入选择模式：列挂 is-selecting、按钮 aria-pressed=true，分组头带全选复选框类 .wd-group-cb',
+    !!selBtn1 && selBtn1.getAttribute('aria-pressed') === 'true' && host.querySelector('.wd-note-list-col').classList.contains('is-selecting')
+      && !!host.querySelector('.wd-lib-grouphead .wd-group-cb'), selBtn1 && selBtn1.getAttribute('aria-pressed'))
+  const rowN2c = host.querySelector('.wd-listitem[data-note-id="n2"]')
+  check('P6 选择模式下行前复选框仍在 DOM（显隐由 CSS 控制），初始未勾选、无批量条',
+    !!rowN2c && !!rowN2c.querySelector('input') && !S.transient.noteSel.has('n2') && !host.querySelector('.wd-batchbar'))
+  fire(rowN2c.querySelector('.wd-li-main'), 'click')
+  await sleep(10)
+  check('P6 选择模式下点整行 = 勾选（不打开详情），并出现批量条「已选 1 条」',
+    S.transient.noteSel.has('n2') && !(S.ui.libDetail && S.ui.libDetail.id === 'n2')
+      && !!host.querySelector('.wd-batchbar') && textOf(host.querySelector('.wd-batchbar')).includes('已选 1 条'),
+    { sel: [...S.transient.noteSel], detail: S.ui.libDetail, bar: host.querySelector('.wd-batchbar') && textOf(host.querySelector('.wd-batchbar')) })
+  const cancelBtn = host.querySelector('.wd-batchbar .wd-batch-ico[aria-label="取消选择"]')
+  if (cancelBtn) fire(cancelBtn, 'click', { target: cancelBtn, currentTarget: cancelBtn })
+  await sleep(10)
+  check('P6 点批量条「取消选择」：清空已选并退出选择模式（is-selecting 移除、aria-pressed=false）',
+    S.transient.noteSel.size === 0 && S.transient.noteSelectMode === false
+      && !host.querySelector('.wd-note-list-col').classList.contains('is-selecting')
+      && host.querySelector('.wd-note-select-btn').getAttribute('aria-pressed') === 'false'
+      && !host.querySelector('.wd-batchbar'))
 
   // 快速跳转（⌘K / ⌥⌘K）：章节 / 笔记 / 文献
   const qjAll = client.quickJumpEntries('')
@@ -1318,14 +1349,20 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && !!emptyDom.querySelector('.wd-empty-a') && !!emptyDom.querySelector('.wd-btn'),
     emptyDom.querySelector('.wd-empty-t') && emptyDom.querySelector('.wd-empty-t').textContent)
   const css1c = cssAll[2]
-  check('P5 复选框默认收起（width:0 / opacity:0），hover/focus/selected 才滑出；旧绿色实心点样式已删',
+  check('P6 日常态复选框彻底隐藏（连 hover/focus/selected 也不露，仅 .is-selecting 显示）；旧绿色实心点样式已删',
     /\.wd-listitem\.wd-li-sel > input\[type=checkbox\][^}]*width:\s*0[^}]*opacity:\s*0/.test(css1a)
-      && /\.wd-listitem\.wd-li-sel:hover > input\[type=checkbox\], \.wd-listitem\.wd-li-sel:focus-within > input\[type=checkbox\], \.wd-listitem\.wd-li-sel\.selected > input\[type=checkbox\]/.test(css1a)
+      && !/\.wd-listitem\.wd-li-sel:hover > input\[type=checkbox\]/.test(css1a)
+      && !/\.wd-listitem\.wd-li-sel\.selected > input\[type=checkbox\]/.test(css1a)
       && !/\.wd-note-state-dot\.is-done/.test(css1a) && !/\.wd-li-done\.linked/.test(css1a))
   check('P5 批注行引文式：左侧批注色竖条 + 轻字重引文，旧 srcline 样式已删',
     /\.wd-anno-row \.wd-li-main \{ border-left: 2px solid var\(--wd-border\); padding-left: 9px; \}/.test(css1c)
       && /\.wd-anno-row \.wd-anno-quote-t \{ font-size: 12\.5px; font-weight: 400;/.test(css1c)
       && !/\.wd-anno-row \.wd-anno-srcline/.test(css1c))
+  check('P6 选择模式样式：默认隐藏分组全选框；is-selecting 时统一显示行前复选框与分组全选框，按钮按下态用强调色软底',
+    /\.wd-note-list-col \.wd-group-cb \{ display: none; \}/.test(css1a)
+      && /\.wd-note-list-col\.is-selecting \.wd-group-cb \{ display: inline-block;/.test(css1a)
+      && /\.wd-note-list-col\.is-selecting \.wd-listitem\.wd-li-sel > input\[type=checkbox\] \{ width: 14px; margin-right: 0; opacity: 1; pointer-events: auto; \}/.test(css1a)
+      && /\.wd-note-select-btn\[aria-pressed="true"\] \{ background: var\(--wd-accent-soft\);/.test(css1a))
   check('P5 源码不再在清单行渲染类型徽标 / 已用于 / 标签（noteRow / annoGroupRow）',
     !/usageBadges\(/.test(listSrc.slice(listSrc.indexOf('function noteRow('), listSrc.indexOf('function renderAnnotationsTab(')))
       && !/wd-anno-tag-badge|annoTypeBadge\(/.test(listSrc.slice(listSrc.indexOf('function annoGroupRow('), listSrc.indexOf('function renderAnnotationsTab('))))

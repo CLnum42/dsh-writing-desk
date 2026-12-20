@@ -87,7 +87,7 @@
         }, ic('check', 13)) : null,
         h('button', { class: 'wd-btn wd-btn-sm wd-batch-ico', type: 'button', title: '更多批量操作：全选当前 / 合并同页 / 退回未导入 / 删除', 'aria-label': '更多批量操作', 'aria-haspopup': 'menu', onClick: e => { e.stopPropagation(); openMenu(e.currentTarget, moreItems, 'left') } }, ic('more', 13)),
         h('span', { class: 'grow' }),
-        h('button', { class: 'wd-btn wd-btn-sm wd-batch-ico', type: 'button', title: '取消选择', 'aria-label': '取消选择', onClick: () => { sel.clear(); rebuild() } }, ic('close', 12)),
+        h('button', { class: 'wd-btn wd-btn-sm wd-batch-ico', type: 'button', title: kind === 'note' ? '取消选择并退出选择模式' : '取消选择', 'aria-label': '取消选择', onClick: () => { sel.clear(); if (kind === 'note') S.transient.noteSelectMode = false; rebuild() } }, ic('close', 12)),
       )
     }
 
@@ -521,6 +521,16 @@
         scopeCount.textContent = `共 ${visible.length} 条`
         clearBtn.style.display = active ? 'inline-flex' : 'none'
         paintChips()
+        // 选择模式 UI 以状态为准（批量条「取消选择」也走 renderList 回来，需同步列类与按钮按下态）
+        const col = listEl.closest ? listEl.closest('.wd-note-list-col') : null
+        if (col) {
+          col.classList.toggle('is-selecting', !!S.transient.noteSelectMode)
+          const sb = col.querySelector('.wd-note-select-btn')
+          if (sb) {
+            sb.setAttribute('aria-pressed', String(!!S.transient.noteSelectMode))
+            sb.title = S.transient.noteSelectMode ? '退出选择模式（并清空已选）' : '选择：显示复选框，批量整理 / 打标签 / 挂章节'
+          }
+        }
         if (libBarRefresh) libBarRefresh()
       }
       const paintNav = () => {
@@ -557,7 +567,7 @@
       return [
         navEl,
         navBackdrop,
-        h('div', { class: 'wd-left-col wd-note-list-col' },
+        h('div', { class: 'wd-left-col wd-note-list-col' + (S.transient.noteSelectMode ? ' is-selecting' : '') },
           h('div', { class: 'wd-note-list-head' },
             navToggle,
             h('div', { class: 'wd-note-list-head-main' }, scopeTitle, scopeCount),
@@ -574,6 +584,19 @@
               dataset: { openImport: '1' },
               onClick: () => openImportPanel(),
             }, ic('download', 13), '导入'),
+            h('button', {
+              class: 'wd-btn wd-btn-sm wd-note-select-btn',
+              type: 'button',
+              title: S.transient.noteSelectMode ? '退出选择模式（并清空已选）' : '选择：显示复选框，批量整理 / 打标签 / 挂章节',
+              'aria-label': '选择',
+              'aria-pressed': String(!!S.transient.noteSelectMode),
+              onClick: () => {
+                const on = !S.transient.noteSelectMode
+                S.transient.noteSelectMode = on
+                if (!on) S.transient.noteSel.clear()
+                renderList()
+              },
+            }, ic('select', 13), '选择'),
           ),
           barHost,
           listEl,
@@ -615,7 +638,7 @@
       const collapsed = !!S.ui.noteCollapsed[key]
       const title = noteGroupTitleOf(key, mode)
       const ids = arr.map(n => n.id)
-      const cb = h('input', { type: 'checkbox', checked: ids.every(id => S.transient.noteSel.has(id)), title: '全选本组' })
+      const cb = h('input', { class: 'wd-group-cb', type: 'checkbox', checked: ids.every(id => S.transient.noteSel.has(id)), title: '全选本组', 'aria-label': '全选本组' })
       noteGroupEls.set(key, { cb, ids })
       cb.indeterminate = ids.some(id => S.transient.noteSel.has(id)) && !cb.checked
       cb.addEventListener('change', () => {
@@ -665,6 +688,14 @@
       const selected = S.transient.noteSel.has(n.id)
       const cb = h('input', { type: 'checkbox', checked: selected, title: '选择', 'aria-label': '选择这条笔记' })
       cb.addEventListener('click', e => e.stopPropagation())
+      const setPicked = on => {
+        cb.checked = !!on
+        if (cb.checked) S.transient.noteSel.add(n.id); else S.transient.noteSel.delete(n.id)
+        if (rowEl) { rowEl.classList.toggle('selected', cb.checked); rowEl.classList.add('wd-row-flash') }
+        syncGroupCb(noteGroupKeyOf(n, noteAutoGroupMode()))
+        if (libBarRefresh) libBarRefresh()
+      }
+      let rowEl = null
       const active = isActiveLibDetail('note', n.id)
       const linkTitles = linkedChapterTitles(n.id)
       const linkBtn = h('button', {
@@ -705,7 +736,7 @@
       ].filter(Boolean)
       const row = h('div', { class: 'wd-listitem wd-li-sel' + (selected ? ' selected' : '') + (active ? ' active' : '') + (inInbox ? '' : ' is-processed'), dataset: { noteId: n.id } },
         cb,
-        h('div', { class: 'wd-li-main', onClick: () => openLibDetail('note', n.id) },
+        h('div', { class: 'wd-li-main', onClick: () => { if (S.transient.noteSelectMode) setPicked(!cb.checked); else openLibDetail('note', n.id) } },
           h('div', { class: 'wd-li-head' },
             inInbox ? h('span', { class: 'wd-note-state-dot is-inbox', title: '收件箱：还没整理', 'aria-label': '收件箱（未整理）' }) : null,
             h('div', { class: 't' }, lead),
@@ -716,13 +747,9 @@
         doneBtn,
         linkBtn,
       )
+      rowEl = row
       noteRowEls.set(n.id, { cb, row })
-      cb.addEventListener('change', () => {
-        if (cb.checked) S.transient.noteSel.add(n.id); else S.transient.noteSel.delete(n.id)
-        row.classList.toggle('selected', cb.checked)
-        syncGroupCb(noteGroupKeyOf(n, noteAutoGroupMode()))
-        if (libBarRefresh) libBarRefresh()
-      })
+      cb.addEventListener('change', () => setPicked(cb.checked))
       return row
     }
 

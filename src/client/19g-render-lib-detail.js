@@ -233,6 +233,7 @@
       resetLibDetail()
       S.ui.libDetail = null
       S.ui.libTab = nextTab
+      if (nextTab !== 'notes' && S.transient.noteSelectMode) { S.transient.noteSelectMode = false; S.transient.noteSel.clear() }
       // 在 ② 大纲里点子页签 = 回到 ① 素材的对应页签（否则顶栏还停在「大纲」而内容已经变成资料 / 批注）
       if (onBoard) S.ui.noteView = 'list'
       // 三个页签各有自己的筛选语义：切换时清掉共用的关键词 / 颜色，避免把笔记筛选带进批注或反过来

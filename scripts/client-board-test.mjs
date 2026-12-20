@@ -824,8 +824,9 @@ function selectChapter(key) {
   const listTools = libRegion().querySelector('.wd-note-actions-row')
   const newBtn = findByText(listTools, '.wd-btn', '新建')
   const importBtn = findByText(listTools, '.wd-btn', '导入')
-  check('笔记清单工具条只留「新建」（次级按钮，不再抢主按钮）与「导入」两个按钮，旧「挑选批注…」与「更多操作」已移除',
-    !!newBtn && !!importBtn && listTools.querySelectorAll('.wd-btn').length === 2 && !newBtn.classList.contains('wd-btn-primary') && !listTools.querySelector('.wd-iconbtn[aria-label="更多操作"]') && !findByText(listTools, '.wd-btn', '挑选批注…'),
+  const selectBtn = findByText(listTools, '.wd-btn', '选择')
+  check('笔记清单工具条为「新建 / 导入 / 选择」三个次级按钮（「新建」不再抢主按钮），旧「挑选批注…」与「更多操作」已移除',
+    !!newBtn && !!importBtn && !!selectBtn && listTools.querySelectorAll('.wd-btn').length === 3 && !newBtn.classList.contains('wd-btn-primary') && !listTools.querySelector('.wd-iconbtn[aria-label="更多操作"]') && !findByText(listTools, '.wd-btn', '挑选批注…'),
     listTools ? textOf(listTools) : '')
   check('「导入」的提示覆盖 Zotero 文献与本机文件，不再只提本机', !!importBtn && /Zotero/.test(importBtn.title || '') && /本机文件/.test(importBtn.title || ''), importBtn && importBtn.title)
   check('「新建」按钮的提示是从零开始写', !!newBtn && /从零|空白/.test(newBtn.title || ''), newBtn && newBtn.title)
