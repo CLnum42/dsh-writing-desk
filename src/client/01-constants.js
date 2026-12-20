@@ -40,6 +40,8 @@
       warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/></svg>',
       // 写作台品牌标：圆角方底 + 倾斜钢笔（首页、顶栏与 DSH 侧栏入口共用同一几何）
       logo: '<svg viewBox="0 0 24 24" fill="none"><rect x="1.6" y="1.6" width="20.8" height="20.8" rx="5.8" fill="currentColor" fill-opacity="0.10" stroke="currentColor" stroke-opacity="0.24" stroke-width="1.1"/><g stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.2 17.8l.7-2.9L14.9 7l2.2 2.2L9.1 17z"/><path d="M13.4 8.5l2.2 2.2"/></g></svg>',
+      // 侧栏入口用的纯线描钢笔：沿用品牌标的笔形与倾角，去掉方底以对齐 DSH 侧栏其他单色线图标
+      logoPen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.6 20.4l1-4.2L16.2 4.8l3.2 3.2L7.8 19.2z"/><path d="M14.6 6.4l3.2 3.2"/></svg>',
       pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/></svg>',
       pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/></svg>',
       link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.5 1.5"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5"/></svg>',

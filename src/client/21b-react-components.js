@@ -13,11 +13,11 @@
 
     function WritingDeskIcon(props) {
       const size = (props && props.size) || 18
-      // 与首页、顶栏同一枚品牌标（圆角方底 + 钢笔）：这里在宿主侧栏 DOM 中，用 currentColor 自适配深浅主题
+      // 宿主侧栏是一排单色线图标：这里只取品牌标的钢笔笔形与倾角，去掉圆角方底
       return React.createElement('span', {
         className: 'wd-side-logo',
         style: { width: size, height: size },
         'aria-hidden': true,
-        dangerouslySetInnerHTML: { __html: ICONS.logo },
+        dangerouslySetInnerHTML: { __html: ICONS.logoPen },
       })
     }
