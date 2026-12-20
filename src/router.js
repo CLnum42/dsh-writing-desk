@@ -71,8 +71,13 @@ const ROUTES = [
   ['POST', /^\/projects\/([\w-]+)\/versions\/([\w-]+)\/restore$/, 'restoreVersion'],
   ['GET', /^\/projects\/([\w-]+)\/citations\/check$/, 'checkCitations'],
   ['POST', /^\/projects\/([\w-]+)\/export$/, 'exportProject', 'export'],
+  ['GET', /^\/data\/status$/, 'dataStatus'],
+  ['POST', /^\/data\/open$/, 'openDataDir'],
+  ['POST', /^\/data\/open-backups$/, 'openBackupsDir'],
+  ['POST', /^\/data\/quick-backup$/, 'quickBackup'],
   ['GET', /^\/trash$/, 'listTrash'],
   ['POST', /^\/trash\/restore$/, 'restoreTrash'],
+  ['POST', /^\/trash\/purge$/, 'purgeTrash'],
   ['DELETE', /^\/trash$/, 'emptyTrash'],
 ]
 

@@ -134,6 +134,14 @@ export function createStore(dataDir) {
       project.outlineRevision = 0
       changed = true
     }
+    if (typeof project.important !== 'boolean') {
+      project.important = false
+      changed = true
+    }
+    if (project.archivedAt === undefined) {
+      project.archivedAt = null
+      changed = true
+    }
     if (changed) writeJson(fileOf(project.id, 'project.json'), project)
     return project
   }
@@ -161,6 +169,8 @@ export function createStore(dataDir) {
   function createProject(project) {
     project.schemaVersion = CURRENT_SCHEMA_VERSION
     if (typeof project.outlineRevision !== 'number') project.outlineRevision = 0
+    if (typeof project.important !== 'boolean') project.important = false
+    if (project.archivedAt === undefined) project.archivedAt = null
     fs.mkdirSync(dirOf(project.id), { recursive: true })
     fs.mkdirSync(fileOf(project.id, 'files'), { recursive: true })
     fs.mkdirSync(fileOf(project.id, 'filesText'), { recursive: true })
@@ -438,13 +448,87 @@ export function createStore(dataDir) {
     return true
   }
 
+  /** 捕获一棵章节子树的完整内容（正文 + 富文本 doc），用于删除进回收站后可原位置恢复。 */
+  function captureChapterSubtree(id, node) {
+    if (!node || typeof node !== 'object') return null
+    const { children, draftHash: _dh, wordCount: _wc, hasDoc: _hd, ...rest } = node
+    let draft = ''
+    try {
+      const text = readChapterText(id, node.id)
+      draft = text !== null ? text : (typeof node.draft === 'string' ? node.draft : '')
+    } catch {
+      draft = typeof node.draft === 'string' ? node.draft : ''
+    }
+    const doc = readChapterDoc(id, node.id)
+    const copy = { ...rest, draft, children: (Array.isArray(children) ? children : []).map(c => captureChapterSubtree(id, c)).filter(Boolean) }
+    if (doc) copy.doc = doc
+    return copy
+  }
+
+  function countSubtree(node) {
+    if (!node || typeof node !== 'object') return { nodes: 0, words: 0 }
+    let nodes = 1
+    let words = countWords(typeof node.draft === 'string' ? node.draft : '')
+    for (const c of (Array.isArray(node.children) ? node.children : [])) {
+      const sub = countSubtree(c)
+      nodes += sub.nodes
+      words += sub.words
+    }
+    return { nodes, words }
+  }
+
+  /** 把被移除的章节子树写成独立回收站记录；恢复时据此插回原父节点与原 index。 */
+  function recordDeletedChapters(id, removedRoots) {
+    if (!removedRoots.length) return
+    const dir = fileOf(id, '.trash/chapters/deleted')
+    try { fs.mkdirSync(dir, { recursive: true }) } catch { return }
+    for (const item of removedRoots) {
+      const node = captureChapterSubtree(id, item.node)
+      if (!node || !node.id) continue
+      const safeId = String(node.id).replace(/[^\w-]/g, '').slice(0, 40) || 'chapter'
+      const backupId = `chapter-${Date.now()}-${randomBytes(2).toString('hex')}-${safeId}.json`
+      const totals = countSubtree(node)
+      try {
+        writeJson(path.join(dir, backupId), {
+          schema: 1,
+          projectId: id,
+          backupId,
+          rootId: node.id,
+          parentId: item.parentId || null,
+          index: item.index,
+          deletedAt: nowIso(),
+          node,
+          nodeCount: totals.nodes,
+          wordCount: totals.words,
+        })
+      } catch { /* 回收站记录失败不阻塞删除主流程，旧章节文件仍保留在 .trash/chapters */ }
+    }
+  }
+
   /**
    * 保存大纲：outline.json 只写结构；逐章比对 sha256，只重写内容变了的章节文件。
-   * 被移除的章节和被清空的草稿文件移进 .trash/chapters。返回传入的大纲（调用方不变）。
+   * 被移除的章节先记录子树回收站条目再移进 .trash/chapters，被清空的草稿文件移进 .trash/chapters。
+   * 返回传入的大纲（调用方不变）。
    */
   function saveOutline(id, outline) {
     const next = Array.isArray(outline) ? outline : []
     const prev = readJson(fileOf(id, 'outline.json'), [])
+    const nextIds = new Set()
+    walkNodes(next, n => { if (typeof n.id === 'string') nextIds.add(n.id) })
+    // 只记录「父节点仍保留、自身被移除」的子树根，避免父与子被重复记录
+    const removedRoots = []
+    const collectRemoved = (nodes, parentId) => {
+      ;(Array.isArray(nodes) ? nodes : []).forEach((n, index) => {
+        if (!n || typeof n.id !== 'string') return
+        if (!nextIds.has(n.id)) {
+          removedRoots.push({ node: n, parentId: parentId || null, index })
+          return
+        }
+        collectRemoved(n.children, n.id)
+      })
+    }
+    collectRemoved(prev, null)
+    recordDeletedChapters(id, removedRoots)
     const prevHash = new Map()
     walkNodes(prev, n => {
       if (typeof n.id !== 'string') return

@@ -49,7 +49,7 @@ function loadKatexCss() {
 }
 
 export function createMetaHandlers(shared) {
-  const { ctx, store, zotero, mustProject, projectStats } = shared
+  const { ctx, store, zotero, mustProject, mustWritableProject, projectStats } = shared
   return {
     /* ── meta ── */
     async health() {
@@ -95,6 +95,8 @@ export function createMetaHandlers(shared) {
           updatedAt: p.updatedAt,
           citationStyle: p.citationStyle || 'gb7714',
           lastSyncAt: p.lastSyncAt || null,
+          important: p.important === true,
+          archivedAt: p.archivedAt || null,
           zotero: p.zotero,
           ...projectStats(p),
         })),
@@ -151,6 +153,8 @@ export function createMetaHandlers(shared) {
           includeSubcollections: Boolean(zBody.includeSubcollections),
         },
         lastSyncAt: null,
+        important: Boolean(body.important),
+        archivedAt: null,
       }
       store.createProject(project)
       let warning = ''
@@ -176,6 +180,23 @@ export function createMetaHandlers(shared) {
     async patchProject(id, body) {
       return store.withProject(id, async () => {
         const project = mustProject(id)
+        const contentFields = ['name', 'docTitle', 'subtitle', 'citationStyle', 'includeSubcollections', 'model', 'noteOrder', 'noteRank']
+        const touchesContent = contentFields.some(k => Object.prototype.hasOwnProperty.call(body, k))
+        const unarchiving = Object.prototype.hasOwnProperty.call(body, 'archivedAt') && body.archivedAt === null
+        if (project.archivedAt && touchesContent && !unarchiving) {
+          const err = new HttpError(409, '项目已归档，当前为只读；取消归档后才能修改')
+          err.code = 'PROJECT_ARCHIVED'
+          throw err
+        }
+        if (typeof body.important === 'boolean') project.important = body.important
+        if (Object.prototype.hasOwnProperty.call(body, 'archivedAt')) {
+          if (body.archivedAt === null) project.archivedAt = null
+          else if (typeof body.archivedAt === 'string' && body.archivedAt.trim()) {
+            const ts = Date.parse(body.archivedAt)
+            if (Number.isNaN(ts)) throw new HttpError(400, '归档时间格式无效')
+            project.archivedAt = new Date(ts).toISOString()
+          } else throw new HttpError(400, '归档时间格式无效')
+        }
         if (typeof body.name === 'string' && body.name.trim()) project.name = body.name.trim()
         if (typeof body.docTitle === 'string') project.docTitle = body.docTitle.trim()
         if (typeof body.subtitle === 'string') project.subtitle = body.subtitle.trim()
@@ -204,11 +225,20 @@ export function createMetaHandlers(shared) {
       })
     },
 
-    async deleteProject(id) {
+    async deleteProject(id, body) {
       return store.withProject(id, async () => {
-        mustProject(id)
-        store.deleteProject(id)
-        return { ok: true }
+        const project = mustProject(id)
+        if (project.important === true) {
+          const given = body && typeof body.confirmName === 'string' ? body.confirmName.trim() : ''
+          if (given !== String(project.name || '').trim()) {
+            const err = new HttpError(400, '这是重要项目，删除前需要输入完整项目名确认')
+            err.code = 'CONFIRM_NAME_REQUIRED'
+            throw err
+          }
+        }
+        const dest = store.deleteProject(id)
+        if (!dest) throw new HttpError(404, '项目不存在')
+        return { ok: true, backupId: path.basename(dest), projectId: project.id, name: project.name || '未命名项目' }
       })
     },
 
@@ -220,7 +250,7 @@ export function createMetaHandlers(shared) {
     /** P2 本地元数据覆盖：单字段写入 / 清除（value 为空 = 恢复 Zotero 原值）；与 Zotero 原值相同则不存覆盖。
      *  支持全部书目字段：文本字段直接存字符串；作者 / 标签归一化为数组；类型做基本格式校验。 */
     async setRefOverride(id, key, body) {
-      mustProject(id)
+      mustWritableProject(id)
       const field = String((body && body.field) || '')
       const editable = REF_OVERRIDE_FIELD_ORDER.filter(f => REF_META_FIELDS.includes(f))
       if (!editable.includes(field)) throw new HttpError(400, '该字段不支持本地修正')
@@ -249,7 +279,7 @@ export function createMetaHandlers(shared) {
     },
 
     async syncProject(id) {
-      const project = mustProject(id)
+      const project = mustWritableProject(id)
       const { refs, changes } = await syncRefs(store, zotero, project)
       const fresh = store.getProject(id)
       // 返回给客户端的是叠加了本地修正的有效文献（refs.json 里仍是 Zotero 原始投影）

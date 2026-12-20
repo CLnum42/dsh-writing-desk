@@ -146,7 +146,48 @@
       })
     }
 
-    function promptDialog({ title, label, placeholder = '', defaultValue = '', quick = [], multiline = true, confirmText = '确定' }) {
+    /**
+ * 高风险操作确认：必须原样输入 expected（如项目名 / 「永久删除」）才能确认。
+ * 返回 Promise<boolean>。输入不匹配时确认按钮保持禁用，避免一次回车误删。
+ */
+function confirmTypedDialog({ title, message, expected, confirmText = '确认', cancelText = '取消', danger = true, hint = '' }) {
+  return new Promise(resolve => {
+    let settled = false
+    const finish = (v, close = true) => {
+      if (settled) return
+      settled = true
+      if (close) closeModal(true)
+      resolve(v)
+    }
+    const input = h('input', { class: 'wd-input', placeholder: '请输入：' + expected, style: { width: '100%' } })
+    const okBtn = h('button', { class: 'wd-btn ' + (danger ? 'wd-btn-danger' : 'wd-btn-primary'), disabled: true, onClick: () => {
+      if (input.value.trim() !== expected) return
+      finish(true)
+    } }, confirmText)
+    input.addEventListener('input', () => { okBtn.disabled = input.value.trim() !== expected })
+    input.addEventListener('keydown', e => { if (e.key === 'Enter' && !okBtn.disabled) { e.preventDefault(); finish(true) } })
+    showModal({
+      title,
+      width: 460,
+      onClose: () => finish(false, false),
+      content: h('div', null,
+        h('div', { class: 'wd-dialog-text' }, message),
+        h('div', { class: 'wd-form-row', style: { marginTop: '12px' } },
+          h('label', null, '请输入「' + expected + '」以确认'),
+          input,
+          hint ? h('div', { class: 'wd-form-hint' }, hint) : null,
+        ),
+      ),
+      footer: [
+        h('button', { class: 'wd-btn', onClick: () => finish(false) }, cancelText),
+        okBtn,
+      ],
+    })
+    setTimeout(() => input.focus(), 30)
+  })
+}
+
+function promptDialog({ title, label, placeholder = '', defaultValue = '', quick = [], multiline = true, confirmText = '确定' }) {
       return new Promise(resolve => {
         let settled = false
         const finish = (v, close = true) => {

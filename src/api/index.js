@@ -1,4 +1,5 @@
 import { createShared } from './shared.js'
+import { createBackupService } from '../backup.js'
 import { createTrashService } from '../trash.js'
 import { createMetaHandlers } from './meta.js'
 import { createNoteHandlers } from './notes.js'
@@ -6,10 +7,12 @@ import { createFileHandlers } from './files.js'
 import { createOutlineHandlers } from './outline.js'
 import { createVersionHandlers } from './versions.js'
 import { createTrashHandlers } from './trash.js'
+import { createDataHandlers } from './data.js'
 
 export function createHandlers(ctx, store, zotero) {
-  const trash = createTrashService(store)
-  const shared = createShared(ctx, store, zotero, trash)
+  const backup = createBackupService(store)
+  const trash = createTrashService(store, backup)
+  const shared = createShared(ctx, store, zotero, trash, backup)
   return {
     ...createMetaHandlers(shared),
     ...createNoteHandlers(shared),
@@ -17,5 +20,6 @@ export function createHandlers(ctx, store, zotero) {
     ...createOutlineHandlers(shared),
     ...createVersionHandlers(shared),
     ...createTrashHandlers(shared),
+    ...createDataHandlers(shared),
   }
 }

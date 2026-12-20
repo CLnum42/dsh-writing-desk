@@ -55,7 +55,7 @@ function richDocFromPayload(raw, fallbackContent) {
 }
 
 export function createNoteHandlers(shared) {
-  const { ctx, store, trash, zotero, mustProject } = shared
+  const { ctx, store, trash, zotero, mustProject, mustWritableProject } = shared
   return {
     /* ── notes ── */
     async listNotes(id, query) {
@@ -84,7 +84,7 @@ export function createNoteHandlers(shared) {
      * body { provider, model }。
      */
     async summarizeNoteAi(id, nid, body) {
-      mustProject(id)
+      mustWritableProject(id)
       const note = store.getNotes(id).find(n => n.id === nid)
       if (!note) throw new HttpError(404, '笔记不存在')
       const plain = notePreviewText(note.content, 4000).replace(/\s+/g, ' ').trim()
@@ -115,7 +115,7 @@ export function createNoteHandlers(shared) {
 
     async createNote(id, body) {
       return store.withProject(id, async () => {
-        mustProject(id)
+        mustWritableProject(id)
         const now = new Date().toISOString()
         const rich = body && body.doc !== undefined && body.doc !== null
         const doc = rich ? richDocFromPayload(body.doc, body.content) : null
@@ -142,7 +142,7 @@ export function createNoteHandlers(shared) {
 
     async updateNote(id, nid, body) {
       return store.withProject(id, async () => {
-        mustProject(id)
+        mustWritableProject(id)
         const notes = store.getNotes(id)
         const note = notes.find(n => n.id === nid)
         if (!note) throw new HttpError(404, '笔记不存在')
@@ -216,7 +216,7 @@ export function createNoteHandlers(shared) {
 
     async deleteNote(id, nid) {
       return store.withProject(id, async () => {
-        mustProject(id)
+        mustWritableProject(id)
         const notes = store.getNotes(id)
         const removedNote = notes.find(n => n.id === nid)
         if (!removedNote) throw new HttpError(404, '笔记不存在')
@@ -242,7 +242,7 @@ export function createNoteHandlers(shared) {
 
     /** 导入 Zotero 批注/笔记。body.stream=true 时走 SSE：逐条文献汇报进度，客户端断开即停止抓取（已抓到的仍会入库）。 */
     async importZoteroNotes(req, res, id, body) {
-      const project = mustProject(id)
+      const project = mustWritableProject(id)
       if (!body || body.stream !== true) return importZoteroNotes(store, zotero, project, body || {})
       const sse = openSse(req, res)
       const result = await importZoteroNotes(store, zotero, project, body, {
@@ -268,7 +268,7 @@ export function createNoteHandlers(shared) {
      * 服务端按 key 重新抓取，不信任客户端传来的正文；已在项目里的候选一律跳过。
      */
     async adoptZoteroNotes(id, body) {
-      const project = mustProject(id)
+      const project = mustWritableProject(id)
       const keys = (Array.isArray(body && body.keys) ? body.keys : []).filter(k => typeof k === 'string')
       if (!keys.length) throw new HttpError(400, '没有选择任何批注')
       const result = await adoptZoteroDrafts(store, zotero, project, { keys })
@@ -281,7 +281,7 @@ export function createNoteHandlers(shared) {
      */
     async createImageNote(id, body) {
       return store.withProject(id, async () => {
-        mustProject(id)
+        mustWritableProject(id)
         const fid = str(body && body.fileId)
         if (!fid) throw new HttpError(400, '缺少 fileId')
         const file = store.getFiles(id).find(f => f.id === fid)
@@ -314,7 +314,7 @@ export function createNoteHandlers(shared) {
      */
     async createFileNote(id, body) {
       return store.withProject(id, async () => {
-        mustProject(id)
+        mustWritableProject(id)
         const fid = str(body && body.fileId)
         if (!fid) throw new HttpError(400, '缺少 fileId')
         const file = store.getFiles(id).find(f => f.id === fid)
@@ -356,7 +356,7 @@ export function createNoteHandlers(shared) {
      * 服务端重新切块取正文，不信任客户端传来的正文；已导入的按 blockId 跳过。
      */
     async adoptFileNotes(id, body) {
-      const project = mustProject(id)
+      const project = mustWritableProject(id)
       const fileId = str(body && body.fileId)
       const keys = (Array.isArray(body && body.keys) ? body.keys : []).filter(k => typeof k === 'string')
       if (!fileId) throw new HttpError(400, '缺少 fileId')
@@ -373,7 +373,7 @@ export function createNoteHandlers(shared) {
 
     /** 再同步第 2 步：按勾选的笔记更新（服务端重新抓取；手动改过 / Zotero 里已找不到的跳过）。body { noteIds } */
     async applyZoteroSync(id, body) {
-      const project = mustProject(id)
+      const project = mustWritableProject(id)
       const noteIds = (Array.isArray(body && body.noteIds) ? body.noteIds : []).filter(x => typeof x === 'string')
       if (!noteIds.length) throw new HttpError(400, '没有选择要更新的笔记')
       return applyZoteroChanges(store, zotero, project, { noteIds })
@@ -381,7 +381,7 @@ export function createNoteHandlers(shared) {
 
     /** 「取消手动修改标记」：把 Zotero 来源笔记的同步基线重置为当前本地内容，之后可在同步面板里选择更新为 Zotero 版本。 */
     async clearZoteroEdited(id, nid) {
-      mustProject(id)
+      mustWritableProject(id)
       const r = await rebaseNoteToLocal(store, id, nid)
       if (!r) throw new HttpError(404, '笔记不存在')
       return { note: r.note, changed: r.changed }
@@ -389,7 +389,7 @@ export function createNoteHandlers(shared) {
 
     /** P2 发布为 Zotero 子笔记（显式单向出口）：create / update 先查后写，内容未变不重复写。 */
     async publishNoteToZotero(id, nid) {
-      const project = mustProject(id)
+      const project = mustWritableProject(id)
       const r = await publishNoteToZotero(store, zotero, project, nid)
       if (r.reason === 'not-found') throw new HttpError(404, '笔记不存在')
       if (r.reason === 'not-publishable') throw new HttpError(409, '只有来自 Zotero 的笔记才能发布为 Zotero 子笔记；独立笔记不回写')
@@ -399,7 +399,7 @@ export function createNoteHandlers(shared) {
 
     /** P1 冲突三选：take-remote（采用 Zotero）/ keep-local（保留我的）/ fork-both（并存两条）。 */
     async resolveZoteroConflict(id, nid, action) {
-      const project = mustProject(id)
+      const project = mustWritableProject(id)
       if (!['take-remote', 'keep-local', 'fork-both'].includes(action)) throw new HttpError(400, '不支持的冲突处置方式')
       const r = await resolveZoteroConflictByAction(store, zotero, project, nid, action)
       if (r.reason === 'not-found') throw new HttpError(404, '笔记不存在')
@@ -411,7 +411,7 @@ export function createNoteHandlers(shared) {
 
     /** 「转为独立笔记」：解除与 Zotero 来源的同步关系，正文 / 标题 / 标签 / 章节关联保留，来源记入 originalSource。 */
     async detachZoteroNote(id, nid) {
-      mustProject(id)
+      mustWritableProject(id)
       const r = await detachZoteroSource(store, id, nid)
       if (!r) throw new HttpError(404, '笔记不存在')
       return { note: r.note, changed: r.changed }
@@ -422,7 +422,7 @@ export function createNoteHandlers(shared) {
      * body { noteIds }；保留最早创建的那条（id 不变），其余备份进回收站；章节材料 / 段落卡引用改指保留的那条。
      */
     async mergeNotes(id, body) {
-      const project = mustProject(id)
+      const project = mustWritableProject(id)
       const noteIds = (Array.isArray(body && body.noteIds) ? body.noteIds : []).filter(x => typeof x === 'string')
       if (!noteIds.length) throw new HttpError(400, '没有选择要合并的笔记')
       return mergeSamePageNotes(store, trash, project, { noteIds })
@@ -433,7 +433,7 @@ export function createNoteHandlers(shared) {
      * body { chapterId, provider, model }；结果写进 noteOrder[chapterId] 与 noteRank[chapterId]。
      */
     async rankNotes(id, body) {
-      const project = mustProject(id)
+      const project = mustWritableProject(id)
       return rankChapterNotes({ ctx, store, project, body: body || {} })
     },
 

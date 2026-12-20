@@ -8,7 +8,7 @@ import { collectIssues } from '../citations.js'
 import { normalizeRichDoc, richDocToMarkdown, richDocFingerprint, markdownToRichDoc } from '../shared/rich-text.js'
 
 export function createOutlineHandlers(shared) {
-  const { ctx, store, mustProject } = shared
+  const { ctx, store, mustProject, mustWritableProject } = shared
   return {
     /* ── outline ── */
     async getOutline(id) {
@@ -24,7 +24,7 @@ export function createOutlineHandlers(shared) {
 
     async putOutline(id, body) {
       return store.withProject(id, async () => {
-        const project = mustProject(id)
+        const project = mustWritableProject(id)
         const currentRevision = typeof project.outlineRevision === 'number' ? project.outlineRevision : 0
         if (typeof body.baseRevision === 'number' && body.baseRevision !== currentRevision) {
           const err = new HttpError(409, '大纲已在其他地方被修改（可能来自另一个窗口或恢复操作），请刷新项目后再编辑')
@@ -55,7 +55,7 @@ export function createOutlineHandlers(shared) {
      */
     async putChapterDraft(id, cid, body) {
       return store.withProject(id, async () => {
-        const project = mustProject(id)
+        const project = mustWritableProject(id)
         const state = store.getChapterState(id, cid)
         if (!state) throw new HttpError(404, '章节不存在')
         const current = String(state.draft || '')
@@ -98,7 +98,7 @@ export function createOutlineHandlers(shared) {
     /** 只保存一章的结构化富文本：同时写 chapters/<cid>.json 和派生的 Markdown 缓存（单章热路径）。 */
     async putChapterDoc(id, cid, body) {
       return store.withProject(id, async () => {
-        const project = mustProject(id)
+        const project = mustWritableProject(id)
         const state = store.getChapterState(id, cid)
         if (!state) throw new HttpError(404, '章节不存在')
         const current = String(state.draft || '')
@@ -124,7 +124,7 @@ export function createOutlineHandlers(shared) {
     /** 只保存一章注释：小请求体，不随正文大小膨胀；注释正文改动不会重写草稿文件。 */
     async putChapterComments(id, cid, body) {
       return store.withProject(id, async () => {
-        const project = mustProject(id)
+        const project = mustWritableProject(id)
         const state = store.getChapterState(id, cid)
         if (!state) throw new HttpError(404, '章节不存在')
         const currentComments = Array.isArray(state.node.comments) ? state.node.comments : []
@@ -147,7 +147,7 @@ export function createOutlineHandlers(shared) {
 
     async importOutline(id, body) {
       return store.withProject(id, async () => {
-        const project = mustProject(id)
+        const project = mustWritableProject(id)
         const currentRevision = typeof project.outlineRevision === 'number' ? project.outlineRevision : 0
         if (typeof body.baseRevision === 'number' && body.baseRevision !== currentRevision) {
           const err = new HttpError(409, '大纲已在其他地方被修改，请刷新项目后再导入')

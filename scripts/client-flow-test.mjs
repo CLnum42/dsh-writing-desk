@@ -197,8 +197,32 @@ function makeFetch() {
     if (method === 'PATCH' && p === '/projects/p1') {
       if (body.noteOrder) server.project.noteOrder = sanitizeOrder(body.noteOrder, noteIds)
       if (body.noteRank && typeof body.noteRank === 'object') server.project.noteRank = sanitizeRank(body.noteRank, noteIds)
+      if (typeof body.important === 'boolean') server.project.important = body.important
+      if (Object.prototype.hasOwnProperty.call(body, 'archivedAt')) server.project.archivedAt = body.archivedAt
+      if (typeof body.name === 'string' && body.name.trim()) server.project.name = body.name.trim()
+      if (typeof body.subtitle === 'string') server.project.subtitle = body.subtitle
+      server.projects = (server.projects || []).map(x => x.id === 'p1' ? { ...x, ...JSON.parse(JSON.stringify(server.project)) } : x)
       return json({ project: JSON.parse(JSON.stringify(server.project)), stats: {} })
     }
+    if (method === 'DELETE' && p === '/projects/p1') { server.projects = (server.projects || []).filter(x => x.id !== 'p1'); return json({ ok: true, backupId: 'p1-123', projectId: 'p1', name: server.project.name }) }
+    if (method === 'GET' && p === '/projects') return json({ projects: JSON.parse(JSON.stringify(server.projects || [server.project])), dataDir: '/Users/x/data' })
+    if (method === 'GET' && p === '/projects/p1') return json({ project: JSON.parse(JSON.stringify(server.project)), stats: { chapterCount: 3, wordCount: 3703, noteCount: 3, fileCount: 0, refCount: 1 } })
+    if (method === 'GET' && p === '/projects/p1/outline') return json({ chapters: JSON.parse(JSON.stringify(server.outline || [])), revision })
+    if (method === 'GET' && p === '/trash') return json(JSON.parse(JSON.stringify(server.trashData || { projects: [], notes: [], files: [], chapters: [], stats: { counts: { total: 0 }, bytes: 0 } })))
+    if (method === 'DELETE' && p === '/trash') { server.trashData = { projects: [], notes: [], files: [], chapters: [], stats: { counts: { total: 0 }, bytes: 0 } }; return json({ ok: true, prePurge: { id: 'pre-purge-test', path: '/Users/x/data/backups/pre-purge/pre-purge-test', at: '2026-12-20T10:00:00.000Z' }, removed: { total: 2 } }) }
+    if (method === 'POST' && p === '/trash/purge') {
+      server.trashData = { projects: [], notes: [], files: [], chapters: [], stats: { counts: { total: 0 }, bytes: 0 } }
+      return json({ ok: true, prePurge: { id: 'pre-purge-single' } })
+    }
+    if (method === 'POST' && p === '/trash/restore') return json({ type: body.type, chapterId: 'c_restored', movedToRoot: false })
+    if (method === 'GET' && p === '/data/status') return json(JSON.parse(JSON.stringify(server.dataStatus || {
+      dataDir: '/Users/x/data', totalBytes: 10485760, freeBytes: 107374182400, trashBytes: 2048, trashCounts: { total: 2 },
+      lastBackupAt: '2026-12-20T09:00:00.000Z', lastPrePurgeAt: null, exportCount: 1, exportBytes: 4096, prePurgeCount: 0, prePurgeBytes: 0,
+      recentExports: [{ name: 'test.wdbackup.zip', bytes: 4096, at: '2026-12-20T09:00:00.000Z' }], recentPrePurger: [], projects: [{ id: 'p1', name: '四段导航冒烟', bytes: 10485760 }],
+    })))
+    if (method === 'POST' && p === '/data/quick-backup') return json({ ok: true, backups: [{ projectName: '四段导航冒烟', bytes: 4096, file: '/Users/x/data/backups/exports/test.wdbackup.zip' }], backup: { file: '/Users/x/data/backups/exports/test.wdbackup.zip' } })
+    if (method === 'POST' && p === '/data/open') return json({ ok: true, path: '/Users/x/data' })
+    if (method === 'POST' && p === '/data/open-backups') return json({ ok: true, path: '/Users/x/data/backups' })
     if (method === 'GET' && p === '/projects/p1/notes?summary=1') return json({ notes: JSON.parse(JSON.stringify(server.notes)) })
     if (method === 'POST' && p === '/projects/p1/notes') {
       const note = { id: 'n_new1', title: body.title || '未命名笔记', content: body.content || '', kind: 'markdown', tags: body.tags || [], source: null, processedAt: null, createdAt: '2026-12-18T12:00:00.000Z', updatedAt: '2026-12-18T12:00:00.000Z' }
@@ -344,6 +368,7 @@ const factorySrc = `
     buildRefSidebarSections, matItem, buildMaterialsSearch,
     openZoteroSyncModal, openRefSyncResultModal, refSyncChangeTotal,
     openRefOverrideModal, renderRefDetail, openLibDetail, closeLibDetail,
+    openProjectSettings, openTrashModal, openDataPanel, deleteProjectFlow, patchProjectFlag,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -1523,8 +1548,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && textOf(home.querySelector('.wd-home-status')) === 'Zotero 已连接'
       && !home.querySelector('.wd-home-status').classList.contains('off')
       && !home.querySelector('.wd-home-notice')
-      && home.querySelectorAll('.wd-home-tool').length === 2
-      && home.querySelector('.wd-home-bar').textContent.includes('全部项目')
+      && home.querySelectorAll('.wd-home-tool').length === 3
+      && home.querySelector('.wd-home-bar').textContent.includes('进行中的项目')
       && textOf(home.querySelector('.wd-home-count')) === '1'
       && home.querySelector('.wd-proj-card').tagName === 'BUTTON'
       && textOf(home.querySelector('.wd-proj-card .wd-card-title')) === '闵福德研究'
@@ -1876,6 +1901,220 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   S.ui.mode = p2Saved.mode; S.ui.view = p2Saved.view; S.ui.libTab = p2Saved.libTab; S.ui.noteView = p2Saved.noteView; S.ui.libDetail = p2Saved.libDetail
   client.refreshRegion('lib')
   await sleep(10)
+  client.setRoot(null)
+}
+
+
+/* ── P0 数据安全前端：首页归档分组 / 重要置顶 / 项目菜单 / 归档只读横幅 / 安全删除 / 章节回收站 / 数据面板 ── */
+{
+  const byText = (root, sel, text) => (root ? root.querySelectorAll(sel) : []).find(el => textOf(el).includes(text))
+  const hostP0 = new El('div')
+  client.setRoot(hostP0)
+  S.data.health = { zotero: true }
+  S.transient.healthPending = false
+  S.transient.ready = true
+  const pActive = { id: 'p1', name: '重要活跃项目', important: true, archivedAt: null, chapterCount: 2, wordCount: 1200, refCount: 3, noteCount: 4, fileCount: 1, updatedAt: '2026-12-20T08:00:00.000Z', citationStyle: 'gb7714' }
+  const pNormal = { ...pActive, id: 'p2', name: '普通活跃项目', important: false, updatedAt: '2026-12-20T09:00:00.000Z' }
+  const pArchived = { ...pActive, id: 'p3', name: '已归档项目', important: false, archivedAt: '2026-12-19T09:00:00.000Z', updatedAt: '2026-12-19T09:00:00.000Z' }
+  server.projects = [pNormal, pActive, pArchived]
+  server.project = { ...pActive }
+  S.data.projects = JSON.parse(JSON.stringify(server.projects))
+  S.data.project = null
+  S.ui.view = 'home'
+  client.render()
+  await sleep(10)
+  const activeWrap = hostP0.querySelector('[data-home-group="active"]')
+  const archivedWrap = hostP0.querySelector('[data-home-group="archived"]')
+  const activeCards = activeWrap ? activeWrap.querySelectorAll('.wd-proj-wrap') : []
+  check('P0 首页：活跃 / 已归档分组，重要项目置顶并带徽标',
+    !!activeWrap && activeCards.length === 2 && activeCards[0].classList.contains('important') && textOf(activeCards[0]).includes('重要活跃项目')
+      && !!archivedWrap && textOf(archivedWrap).includes('已归档') && archivedWrap.querySelectorAll('.wd-proj-wrap').length === 1
+      && textOf(archivedWrap).includes('已归档项目') && !!archivedWrap.querySelector('.wd-proj-badge.archived'),
+    { active: activeCards.map(textOf), archived: archivedWrap ? textOf(archivedWrap).slice(0, 120) : 'none' })
+
+  // 项目卡片菜单：标记重要 / 归档 / 移到回收站
+  const moreBtn = hostP0.querySelector('[data-project-id="p1"] .wd-proj-more')
+  if (moreBtn) fire(moreBtn, 'click', { target: moreBtn })
+  await sleep(10)
+  const menuItems = [...doc.body.querySelectorAll('.wd-menu-item')]
+  check('P0 首页：项目操作菜单含「取消重要标记 / 归档项目 / 移到回收站…」',
+    menuItems.length === 3 && textOf(menuItems[0]).includes('取消重要标记') && textOf(menuItems[1]).includes('归档项目') && textOf(menuItems[2]).includes('移到回收站'),
+    menuItems.map(textOf))
+  const archiveItem = menuItems.find(x => textOf(x).includes('归档项目'))
+  if (archiveItem) fire(archiveItem, 'click', { target: archiveItem })
+  await sleep(50)
+  const archiveCall = [...calls].reverse().find(c => c.method === 'PATCH' && c.path === '/projects/p1' && c.body && Object.prototype.hasOwnProperty.call(c.body, 'archivedAt'))
+  check('P0 首页：点「归档项目」发送 PATCH archivedAt 并回到首页归档分组',
+    !!archiveCall && typeof archiveCall.body.archivedAt === 'string' && !Number.isNaN(Date.parse(archiveCall.body.archivedAt))
+      && server.project.archivedAt === archiveCall.body.archivedAt,
+    archiveCall && archiveCall.body)
+  // 恢复测试状态
+  server.project = { ...pActive, archivedAt: null }
+  server.projects = [pNormal, { ...pActive }, pArchived]
+  S.data.projects = JSON.parse(JSON.stringify(server.projects))
+
+  // 归档只读顶部横幅 + 一键取消归档
+  S.data.project = { ...pActive, archivedAt: '2026-12-19T09:00:00.000Z' }
+  S.ui.view = 'project'
+  S.ui.mode = 'library'
+  S.ui.noteView = 'list'
+  S.ui.selectedChapterId = 'c1'
+  S.ui.leftOpen = true; S.ui.rightOpen = true; S.ui.focusMode = false
+  S.data.notes = JSON.parse(JSON.stringify(notes))
+  S.data.outline = JSON.parse(JSON.stringify(outline))
+  S.data.files = []; S.data.refs = []
+  S.transient.ready = true
+  client.render()
+  await sleep(10)
+  let banner = hostP0.querySelector('.wd-archive-banner')
+  check('P0 归档项目：顶部显示只读横幅（含归档时间与「取消归档」按钮）',
+    !!banner && textOf(banner).includes('此项目已归档，当前为只读') && !!byText(banner, 'button', '取消归档'),
+    banner ? textOf(banner) : 'none')
+  const unarchiveBtn = banner && byText(banner, 'button', '取消归档')
+  if (unarchiveBtn) fire(unarchiveBtn, 'click', { target: unarchiveBtn })
+  await sleep(40)
+  banner = hostP0.querySelector('.wd-archive-banner')
+  const unarchiveCall = [...calls].reverse().find(c => c.method === 'PATCH' && c.path === '/projects/p1' && c.body && c.body.archivedAt === null)
+  check('P0 归档项目：点「取消归档」发送 archivedAt:null 且横幅消失',
+    !!unarchiveCall && !banner && !S.data.project.archivedAt,
+    { called: !!unarchiveCall, banner: !!banner, archivedAt: S.data.project && S.data.project.archivedAt })
+
+  // 项目设置：归档主操作 + 重要标记 + 移到回收站
+  server.project = { ...pActive, archivedAt: null }
+  S.data.project = { ...pActive, archivedAt: null }
+  S.data.stats = { chapterCount: 2, wordCount: 1200, refCount: 3, noteCount: 4, fileCount: 1 }
+  client.openProjectSettings()
+  await sleep(10)
+  let modalP0 = doc.body.querySelector('.wd-modal')
+  check('P0 项目设置：提供「归档项目」、重要项目勾选与危险区「移到回收站」',
+    !!modalP0 && !!byText(modalP0, 'button', '归档项目') && !!byText(modalP0, 'button', '移到回收站')
+      && textOf(modalP0).includes('标记为重要项目（首页置顶，删除时需输入项目名）'),
+    modalP0 ? textOf(modalP0).slice(0, 260) : 'none')
+  client.closeModal(true)
+
+  // 重要项目删除：必须输入完整项目名，确认后 DELETE 带 confirmName
+  let deletePromise = client.deleteProjectFlow({ ...pActive, archivedAt: null, important: true }, { current: false })
+  await sleep(15)
+  let modals = doc.body.querySelectorAll('.wd-modal')
+  let typedModal = modals[modals.length - 1]
+  let typedInput = typedModal && typedModal.querySelector('input.wd-input')
+  let typedOk = typedModal && byText(typedModal, 'button', '移到回收站')
+  check('P0 重要项目删除：弹出输入项目名确认框，初始确认按钮禁用',
+    !!typedModal && textOf(typedModal).includes('删除重要项目') && textOf(typedModal).includes('这是标记为重要的项目')
+      && !!typedInput && !!typedOk && typedOk.disabled === true,
+    typedModal ? textOf(typedModal).slice(0, 200) : 'none')
+  if (typedInput) {
+    typedInput.value = '重要活跃项目'
+    fire(typedInput, 'input', { target: typedInput })
+    await sleep(5)
+    check('P0 重要项目删除：输入完整项目名后确认按钮可用', typedOk && typedOk.disabled === false)
+    if (typedOk) fire(typedOk, 'click', { target: typedOk })
+  }
+  await deletePromise
+  await sleep(30)
+  const delCall = [...calls].reverse().find(c => c.method === 'DELETE' && c.path === '/projects/p1')
+  check('P0 重要项目删除：DELETE 请求带 confirmName，删除后可从 toast 撤销',
+    !!delCall && delCall.body && delCall.body.confirmName === '重要活跃项目'
+      && doc.body.querySelectorAll('.wd-modal').length === 0,
+    delCall && delCall.body)
+  // 恢复 server.projects 供后续测试
+  server.projects = [pNormal, pActive, pArchived]
+
+  // 回收站：章节分组 + 恢复 + 单条永久删除 + 清空需输入「永久删除」
+  server.trashData = {
+    projects: [{ backupId: 'p_trash1', id: 'pt', name: '被删项目', noteCount: 1, fileCount: 0, refCount: 2, bytes: 1024, important: false, deletedAt: '2026-12-20T09:00:00.000Z' }],
+    chapters: [{ backupId: 'ch_b1', projectId: 'p1', projectName: '四段导航冒烟', id: 'c9', title: '被删章节', parentId: 'c1', index: 1, nodeCount: 2, childCount: 1, wordCount: 88, deletedAt: '2026-12-20T09:10:00.000Z' }],
+    notes: [{ backupId: 'n_b1', projectId: 'p1', projectName: '四段导航冒烟', id: 'n9', title: '被删笔记', preview: '笔记预览', deletedAt: '2026-12-20T09:20:00.000Z' }],
+    files: [],
+    stats: { counts: { projects: 1, chapters: 1, notes: 1, files: 0, total: 3 }, bytes: 3072 },
+  }
+  S.data.project = null
+  await client.openTrashModal()
+  await sleep(20)
+  modalP0 = doc.body.querySelector('.wd-modal')
+  const trashText = modalP0 ? textOf(modalP0) : ''
+  check('P0 回收站：统一列出项目 / 章节 / 笔记，显示章节包含子节与原位置说明，并提示占用与 pre-purge',
+    trashText.includes('被删项目') && trashText.includes('被删章节') && trashText.includes('被删笔记')
+      && trashText.includes('含 1 个子节') && trashText.includes('将恢复到原所属章节的原位置')
+      && trashText.includes('回收站内共 3 项') && trashText.includes('pre-purge'),
+    trashText.slice(0, 360))
+  const chapterItem = modalP0 && modalP0.querySelector('[data-trash-type="chapter"]')
+  const chapterRestoreBtn = chapterItem && byText(chapterItem, 'button', '恢复')
+  if (chapterRestoreBtn) fire(chapterRestoreBtn, 'click', { target: chapterRestoreBtn })
+  await sleep(30)
+  const restoreCall = [...calls].reverse().find(c => c.method === 'POST' && c.path === '/trash/restore')
+  check('P0 回收站：点章节「恢复」调用 /trash/restore（type=chapter, backupId, projectId）',
+    !!restoreCall && restoreCall.body.type === 'chapter' && restoreCall.body.backupId === 'ch_b1' && restoreCall.body.projectId === 'p1',
+    restoreCall && restoreCall.body)
+  // 单条永久删除
+  server.trashData = { ...server.trashData }
+  if (chapterItem) {
+    // 重新打开/刷新后点击永久删除
+    const chapterItem2 = modalP0.querySelector('[data-trash-type="chapter"]')
+    const purgeBtn = chapterItem2 && byText(chapterItem2, 'button', '永久删除')
+    if (purgeBtn) fire(purgeBtn, 'click', { target: purgeBtn })
+    await sleep(15)
+    const confirmModal = doc.body.querySelectorAll('.wd-modal').slice(-1)[0]
+    const okPurge = confirmModal && byText(confirmModal, 'button', '永久删除')
+    if (okPurge) fire(okPurge, 'click', { target: okPurge })
+    await sleep(30)
+    const purgeCall = [...calls].reverse().find(c => c.method === 'POST' && c.path === '/trash/purge')
+    check('P0 回收站：单条「永久删除」二次确认后调用 /trash/purge，并提示保留 pre-purge 快照',
+      !!purgeCall && purgeCall.body.type === 'chapter' && purgeCall.body.backupId === 'ch_b1'
+        && textOf(doc.body).includes('删除前快照已保存在本机备份目录'),
+      purgeCall && purgeCall.body)
+  }
+  // 清空回收站：需输入「永久删除」
+  server.trashData = {
+    projects: [], chapters: [{ backupId: 'ch_b2', projectId: 'p1', projectName: '四段导航冒烟', id: 'c10', title: '章节二', parentId: null, index: 0, nodeCount: 1, childCount: 0, wordCount: 10, deletedAt: '2026-12-20T09:10:00.000Z' }], notes: [], files: [],
+    stats: { counts: { projects: 0, chapters: 1, notes: 0, files: 0, total: 1 }, bytes: 512 },
+  }
+  // 刷新当前弹窗列表
+  const refreshTrashBtn = modalP0 && byText(modalP0, 'button', '刷新')
+  if (refreshTrashBtn) fire(refreshTrashBtn, 'click', { target: refreshTrashBtn })
+  await sleep(30)
+  const clearBtn = modalP0 && byText(modalP0, 'button', '清空回收站')
+  if (clearBtn) fire(clearBtn, 'click', { target: clearBtn })
+  await sleep(15)
+  modals = doc.body.querySelectorAll('.wd-modal')
+  typedModal = modals[modals.length - 1]
+  typedInput = typedModal && typedModal.querySelector('input.wd-input')
+  typedOk = typedModal && byText(typedModal, 'button', '清空回收站')
+  check('P0 清空回收站：要求输入「永久删除」，未输入时确认按钮禁用，文案提示 pre-purge 与重要项目',
+    !!typedModal && textOf(typedModal).includes('请输入「永久删除」以确认') && !!typedInput && !!typedOk && typedOk.disabled === true
+      && textOf(typedModal).includes('pre-purge'),
+    typedModal ? textOf(typedModal).slice(0, 220) : 'none')
+  if (typedInput) {
+    typedInput.value = '永久删除'
+    fire(typedInput, 'input', { target: typedInput })
+    await sleep(5)
+    if (typedOk) fire(typedOk, 'click', { target: typedOk })
+  }
+  await sleep(40)
+  const emptyCall = [...calls].reverse().find(c => c.method === 'DELETE' && c.path === '/trash')
+  check('P0 清空回收站：输入正确后发送 DELETE /trash，并 toast 提示删除前快照 id',
+    !!emptyCall && textOf(doc.body).includes('回收站已清空（删除前快照：pre-purge-test）'),
+    emptyCall ? 'called' : 'no-call')
+  client.closeModal(true)
+
+  // 数据与备份面板：目录 / 占用 / 最近备份 / 快速导出
+  await client.openDataPanel()
+  await sleep(20)
+  modalP0 = doc.body.querySelector('.wd-modal')
+  const dataText = modalP0 ? textOf(modalP0) : ''
+  check('P0 数据与备份面板：显示数据目录、占用、回收站、最近备份与 pre-purge，并提示本机单盘风险',
+    dataText.includes('数据目录') && dataText.includes('/Users/x/data') && dataText.includes('回收站') && dataText.includes('最近备份')
+      && dataText.includes('删除前快照（pre-purge）') && dataText.includes('异盘 / 云盘备份目录将在下一步（P1）提供')
+      && !!byText(modalP0, 'button', '打开数据目录') && !!byText(modalP0, 'button', '立即备份全部项目'),
+    dataText.slice(0, 320))
+  const backupBtn = modalP0 && byText(modalP0, 'button', '立即备份全部项目')
+  if (backupBtn) fire(backupBtn, 'click', { target: backupBtn })
+  await sleep(40)
+  const quickCall = [...calls].reverse().find(c => c.method === 'POST' && c.path === '/data/quick-backup')
+  check('P0 数据与备份面板：点立即备份调用 /data/quick-backup 并显示导出结果路径',
+    !!quickCall && textOf(doc.body).includes('已导出 1 个备份包') && textOf(doc.body).includes('test.wdbackup.zip'),
+    quickCall ? textOf(modalP0).slice(-180) : 'no-call')
+  client.closeModal(true)
   client.setRoot(null)
 }
 

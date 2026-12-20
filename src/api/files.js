@@ -10,7 +10,7 @@ import { parseDocx, inferKind, inferMime, extractPdfText, inlineSafeMime } from 
 const MAX_UPLOAD_BYTES = 1024 * 1024 * 1024
 
 export function createFileHandlers(shared) {
-  const { store, trash, mustProject } = shared
+  const { store, trash, mustProject, mustWritableProject } = shared
   return {
     /* ── files ── */
     async listFiles(id) {
@@ -27,7 +27,7 @@ export function createFileHandlers(shared) {
     },
 
     async uploadFile(id, body) {
-      mustProject(id)
+      mustWritableProject(id)
       const fileName = str(body.name).trim()
       if (!fileName) throw new HttpError(400, '缺少文件名')
       if (typeof body.dataBase64 !== 'string' || !body.dataBase64) throw new HttpError(400, '缺少文件内容')
@@ -87,7 +87,7 @@ export function createFileHandlers(shared) {
       fs.mkdirSync(dir, { recursive: true })
       fs.writeFileSync(path.join(dir, storedName), buf)
       return store.withProject(id, async () => {
-        mustProject(id)
+        mustWritableProject(id)
         if (text) store.saveFileText(id, fid, text)
         const files = store.getFiles(id)
         files.push(record)
@@ -98,7 +98,7 @@ export function createFileHandlers(shared) {
     },
 
     async uploadFileRaw(req, res, id) {
-      mustProject(id)
+      mustWritableProject(id)
       const url = new URL(req.url, 'http://local')
       const relPath = sanitizeRelPath(url.searchParams.get('relPath')) || ''
       const nameInput = str(url.searchParams.get('name')).trim()
@@ -189,7 +189,7 @@ export function createFileHandlers(shared) {
       if (clientGone()) { discard(); return }
       try {
         return await store.withProject(id, async () => {
-          mustProject(id)
+          mustWritableProject(id)
           if (clientGone()) { discard(); return undefined }
           if (text) store.saveFileText(id, fid, text)
           const files = store.getFiles(id)
@@ -258,7 +258,7 @@ export function createFileHandlers(shared) {
 
     async deleteFile(id, fid) {
       return store.withProject(id, async () => {
-        mustProject(id)
+        mustWritableProject(id)
         const files = store.getFiles(id)
         const rec = files.find(f => f.id === fid)
         if (!rec) throw new HttpError(404, '文件不存在')

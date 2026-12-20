@@ -349,6 +349,13 @@
         setSaveState('saved')
         return true
       } catch (e) {
+        if (e && e.code === 'PROJECT_ARCHIVED') {
+          saveDirty = true
+          lastSaveOk = false
+          setSaveState('error')
+          toast(e.message || '项目已归档，当前为只读', 'warn')
+          return false
+        }
         if (e && (e.code === 'OUTLINE_CONFLICT' || e.code === 'CHAPTER_CONFLICT' || e.status === 409)) {
           return resolveOutlineConflict(projectId, plan, e)
         }

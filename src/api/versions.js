@@ -16,7 +16,7 @@ function safeFilePart(name) {
 }
 
 export function createVersionHandlers(shared) {
-  const { store, zotero, mustProject } = shared
+  const { store, zotero, mustProject, mustWritableProject } = shared
   return {
     /* ── versions ── */
     async listVersions(id) {
@@ -26,7 +26,7 @@ export function createVersionHandlers(shared) {
 
     async createVersion(id, body) {
       return store.withProject(id, async () => {
-        mustProject(id)
+        mustWritableProject(id)
         const reason = body.reason || 'manual'
         const entry = createSnapshot(store, id, { label: body.label, reason })
         if (reason === 'commit' && entry && entry.unchanged) {
@@ -46,7 +46,7 @@ export function createVersionHandlers(shared) {
 
     async restoreVersion(id, vid) {
       return store.withProject(id, async () => {
-        const project = mustProject(id)
+        const project = mustWritableProject(id)
         if (!/^[\w-]+$/.test(vid)) throw new HttpError(400, '无效的版本 ID')
         const snap = store.getVersionSnapshot(id, vid)
         if (!snap) throw new HttpError(404, '版本不存在')

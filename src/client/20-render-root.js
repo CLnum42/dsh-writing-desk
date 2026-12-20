@@ -164,6 +164,7 @@
         rootEl.innerHTML = ''
         const app = h('div', { class: 'wd-app' },
           renderTopbar(),
+          (S.ui.view === 'project' && S.data.project) ? renderArchiveBanner() : null,
           !S.transient.ready
             ? h('div', { class: 'wd-loading' }, '正在加载写作台…')
             : S.transient.initError

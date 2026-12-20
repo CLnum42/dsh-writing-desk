@@ -567,6 +567,101 @@ if (restoredProj.id !== pid || !fs.existsSync(`${dataDir}/projects/${pid}`)) thr
 const projAfterRestore = await J('GET', `/projects/${pid}`)
 if (projAfterRestore.project.id !== pid) throw new Error('restored project unreadable')
 console.log('trash project restore ok')
+
+// —— P0 数据保存与安全：归档 / 重要标记 / 章节回收站 / 单条永久删除 / pre-purge / 快速备份 ——
+{
+  const sp = (await J('POST', '/projects', { name: '安全测试项目', zotero: { mode: 'existing', collectionKey: 'V5MQ9I5W', includeSubcollections: false } })).project
+  const spid = sp.id
+  const baseOutline = (await J('PUT', `/projects/${spid}/outline`, { chapters: [{ title: '甲章', children: [{ title: '甲一' }, { title: '甲二' }] }, { title: '乙章', children: [{ title: '乙一' }] }] })).chapters
+  const A = baseOutline[0], A1 = A.children[0], A2 = A.children[1], B = baseOutline[1]
+
+  // 1) 重要 + 归档：PATCH 字段生效，归档后写入 409 PROJECT_ARCHIVED，取消归档恢复可写
+  const archivedAt = new Date().toISOString()
+  const patched = await J('PATCH', `/projects/${spid}`, { important: true, archivedAt })
+  if (patched.project.important !== true || patched.project.archivedAt !== archivedAt) throw new Error('important/archivedAt not persisted')
+  const archivedList = await J('GET', '/projects')
+  if (!archivedList.projects.find(p => p.id === spid)?.archivedAt) throw new Error('projects list missing archivedAt')
+  const deniedOutline = await fetch(`${base}/projects/${spid}/outline`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chapters: baseOutline }) })
+  const deniedBody = await deniedOutline.json()
+  if (deniedOutline.status !== 409 || deniedBody.code !== 'PROJECT_ARCHIVED') throw new Error('archived project outline write should 409 PROJECT_ARCHIVED: ' + deniedOutline.status + ' ' + JSON.stringify(deniedBody))
+  const deniedPatch = await fetch(`${base}/projects/${spid}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: '改名' }) })
+  if (deniedPatch.status !== 409) throw new Error('archived project content patch should 409')
+  const deniedNote = await fetch(`${base}/projects/${spid}/notes`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: 'x', content: 'y' }) })
+  if (deniedNote.status !== 409) throw new Error('archived project note create should 409')
+  const unarchived = await J('PATCH', `/projects/${spid}`, { archivedAt: null })
+  if (unarchived.project.archivedAt !== null) throw new Error('unarchive failed')
+  console.log('P0 archive guard ok')
+
+  // 2) 重要项目删除必须带完整项目名
+  const noName = await fetch(`${base}/projects/${spid}`, { method: 'DELETE' })
+  const noNameBody = await noName.json()
+  if (noName.status !== 400 || noNameBody.code !== 'CONFIRM_NAME_REQUIRED') throw new Error('important delete without confirmName should 400 CONFIRM_NAME_REQUIRED')
+  const wrongName = await fetch(`${base}/projects/${spid}`, { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ confirmName: '错名' }) })
+  if (wrongName.status !== 400) throw new Error('important delete with wrong confirmName should 400')
+  const goodDelete = await J('DELETE', `/projects/${spid}`, { confirmName: '安全测试项目' })
+  if (!goodDelete.backupId) throw new Error('delete should return backupId')
+  await J('POST', '/trash/restore', { type: 'project', backupId: goodDelete.backupId })
+  console.log('P0 important delete confirm ok')
+
+  // 3) 章节删除进回收站，可按原父节点与原 index 恢复（含子树的子节点）
+  await J('PUT', `/projects/${spid}/outline`, { chapters: [{ ...A, children: [A2] }, B] })
+  let tl = await J('GET', '/trash')
+  const a1Entry = tl.chapters.find(x => x.id === A1.id)
+  if (!a1Entry || a1Entry.parentId !== A.id || a1Entry.index !== 0) throw new Error('deleted chapter subtree not listed with original position: ' + JSON.stringify(a1Entry))
+  await J('POST', '/trash/restore', { type: 'chapter', projectId: spid, backupId: a1Entry.backupId })
+  let ol = (await J('GET', `/projects/${spid}/outline`)).chapters
+  if (ol[0].children[0]?.id !== A1.id || ol[0].children[1]?.id !== A2.id) throw new Error('chapter restore should insert back at original parent/index')
+  await J('PUT', `/projects/${spid}/outline`, { chapters: [ol[0]] })
+  tl = await J('GET', '/trash')
+  const bEntry = tl.chapters.find(x => x.id === B.id)
+  if (!bEntry || bEntry.nodeCount !== 2) throw new Error('deleted chapter subtree should include child nodes: ' + JSON.stringify(bEntry))
+  const restoredChapter = await J('POST', '/trash/restore', { type: 'chapter', projectId: spid, backupId: bEntry.backupId })
+  if (restoredChapter.chapterId !== B.id) throw new Error('chapter restore response mismatch')
+  ol = (await J('GET', `/projects/${spid}/outline`)).chapters
+  if (ol[1]?.id !== B.id || ol[1]?.children?.[0]?.id !== B.children[0].id) throw new Error('chapter subtree restore should bring children back')
+  console.log('P0 chapter trash restore ok')
+
+  // 4) 单条永久删除：先写 pre-purge 快照再删除
+  const sn = await J('POST', `/projects/${spid}/notes`, { title: '待永久删除', content: '回收站单条测试' })
+  await J('DELETE', `/projects/${spid}/notes/${sn.note.id}`)
+  tl = await J('GET', '/trash')
+  const noteEntry = tl.notes.find(x => x.id === sn.note.id)
+  if (!noteEntry) throw new Error('deleted note not found in trash before single purge')
+  const purged = await J('POST', '/trash/purge', { type: 'note', projectId: spid, backupId: noteEntry.backupId })
+  if (!purged.prePurge || !fs.existsSync(purged.prePurge.path) || !fs.existsSync(`${purged.prePurge.path}/manifest.json`)) throw new Error('single purge should create pre-purge snapshot')
+  if ((await J('GET', '/trash')).notes.some(x => x.id === sn.note.id)) throw new Error('single purge should remove item from trash')
+  console.log('P0 single purge pre-purge ok')
+
+  // 5) 清空回收站：必须包含章节；先写 pre-purge manifest，清单含多个来源，之后回收站与 .trash 清空
+  const sn2 = await J('POST', `/projects/${spid}/notes`, { title: '清空前笔记', content: 'x' })
+  await J('DELETE', `/projects/${spid}/notes/${sn2.note.id}`)
+  ol = (await J('GET', `/projects/${spid}/outline`)).chapters
+  await J('PUT', `/projects/${spid}/outline`, { chapters: [ol[0]] })
+  const beforeEmpty = await J('GET', '/trash')
+  if (!beforeEmpty.chapters.length || !beforeEmpty.notes.length) throw new Error('trash should contain chapter + note before empty')
+  const emptied = await J('DELETE', '/trash')
+  if (!emptied.prePurge || !fs.existsSync(`${emptied.prePurge.path}/manifest.json`)) throw new Error('empty trash should write pre-purge backup before deletion')
+  const purgeManifest = JSON.parse(fs.readFileSync(`${emptied.prePurge.path}/manifest.json`, 'utf8'))
+  if (purgeManifest.kind !== 'empty' || (purgeManifest.items || []).length < 2) throw new Error('pre-purge manifest should record emptied sources: ' + JSON.stringify(purgeManifest.items))
+  const afterEmptyAll = await J('GET', '/trash')
+  if (afterEmptyAll.projects.length || afterEmptyAll.notes.length || afterEmptyAll.files.length || afterEmptyAll.chapters.length) throw new Error('trash should be empty after DELETE /trash')
+  if (fs.existsSync(`${dataDir}/projects/${spid}/.trash`)) throw new Error('project .trash should be removed after empty')
+  console.log('P0 empty trash pre-purge ok', purgeManifest.items.length)
+
+  // 6) 数据与备份面板 API：状态 + 快速备份 zip + 日志
+  const quick = await J('POST', '/data/quick-backup', { projectId: spid })
+  const qb = quick.backup
+  if (!qb || !fs.existsSync(qb.file) || qb.bytes < 100) throw new Error('quick backup zip not created')
+  const sig = fs.readFileSync(qb.file).subarray(0, 4).toString('hex')
+  if (sig !== '504b0304') throw new Error('quick backup is not a zip file: ' + sig)
+  const dstat = await J('GET', '/data/status')
+  if (!dstat.dataDir || !dstat.lastBackupAt || !dstat.exportCount || !dstat.recentExports.length) throw new Error('data status missing backup info')
+  if (!dstat.projects.some(p => p.id === spid && p.bytes > 0)) throw new Error('data status missing project bytes')
+  console.log('P0 data status + quick backup ok', qb.bytes)
+
+  await J('DELETE', `/projects/${spid}`, { confirmName: '安全测试项目' })
+  await J('DELETE', '/trash')
+}
 // —— Zotero 笔记导入：截断检测 + 预算截断自愈 + 保留手动修改（确定性单测，使用假 zotero，不依赖本机 Zotero） ——
 const { importZoteroNotes, looksTruncated, looksCut, fetchAnnotationById, refetchAnnotation } = await import('../src/zotero-sync.js')
 const { zoteroHtmlToText, tidyExtractedText } = await import('../src/zotero-html.js')
@@ -1633,7 +1728,7 @@ console.log('zotero import unit ok')
   next2[0].draft = ''
   st.saveOutline(sp, next2.slice(0, 1))
   if (fs.existsSync(`${dir}/chapters/c1.md`) || fs.existsSync(`${dir}/chapters/c2.md`)) throw new Error('被清空/被删除的章节文件应移走')
-  const trashed = fs.readdirSync(`${dir}/.trash/chapters`)
+  const trashed = fs.readdirSync(`${dir}/.trash/chapters`).filter(n => !fs.statSync(`${dir}/.trash/chapters/${n}`).isDirectory())
   if (trashed.length !== 2) throw new Error('应有两份旧草稿进 .trash/chapters，实际 ' + trashed.join(','))
 
   st.saveOutline(sp, snapChapters)

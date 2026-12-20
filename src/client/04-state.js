@@ -128,6 +128,10 @@
       return m ? `${m.provider}\u0000${m.model}` : ''
     }
 
+    function isProjectArchived() {
+      return !!(S.data.project && S.data.project.archivedAt)
+    }
+
     function requireModel() {
       if (S.ui.model && S.ui.model.provider && S.ui.model.model) return true
       toast('请先在右上角选择一个模型（用于 AI 生成与修订）', 'warn')

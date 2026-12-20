@@ -271,6 +271,7 @@
       const titleInput = makeChapterTitleInput(chapter, { variant: 'chapter' })
       const ta = h('textarea', {
         class: 'wd-draft', spellcheck: 'false',
+        readonly: !!(S.data.project && S.data.project.archivedAt),
         placeholder: '在这里写这一章的正文（Markdown）…输入 [[ 可插入文献引用',
         'aria-label': '本章正文',
         'data-focus-key': 'draft',

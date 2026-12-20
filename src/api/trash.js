@@ -7,6 +7,9 @@ export function createTrashHandlers(shared) {
     async restoreTrash(body) {
       return trash.restore(body || {})
     },
+    async purgeTrash(body) {
+      return trash.purge(body || {})
+    },
     async emptyTrash() {
       return trash.empty()
     },

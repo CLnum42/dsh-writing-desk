@@ -52,6 +52,7 @@ function mountRichEditor(mount, opts) {
     handle = rt.createRichEditor({
       mount,
       ...opts,
+      readOnly: opts.readOnly === true || !!(S.data.project && S.data.project.archivedAt),
       onChange(...args) {
         if (handle && handle.view) ensureKatexCssIfMath(handle.view.dom)
         if (typeof opts.onChange === 'function') return opts.onChange(...args)

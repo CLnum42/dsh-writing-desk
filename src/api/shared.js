@@ -1,10 +1,21 @@
 import { HttpError } from '../http.js'
 
-export function createShared(ctx, store, zotero, trash) {
+export function createShared(ctx, store, zotero, trash, backup) {
   const mustProject = id => {
     if (!/^[\w-]+$/.test(id)) throw new HttpError(400, '无效的项目 ID')
     const project = store.getProject(id)
     if (!project) throw new HttpError(404, '项目不存在')
+    return project
+  }
+
+  /** 归档项目默认只读：所有内容写接口先过这里，返回 409 PROJECT_ARCHIVED。取消归档 / 删除项目不调用它。 */
+  const mustWritableProject = id => {
+    const project = mustProject(id)
+    if (project.archivedAt) {
+      const err = new HttpError(409, '项目已归档，当前为只读；取消归档后才能编辑')
+      err.code = 'PROJECT_ARCHIVED'
+      throw err
+    }
     return project
   }
 
@@ -22,5 +33,5 @@ export function createShared(ctx, store, zotero, trash) {
     }
   }
 
-  return { ctx, store, zotero, trash, mustProject, projectStats }
+  return { ctx, store, zotero, trash, backup, mustProject, mustWritableProject, projectStats }
 }
