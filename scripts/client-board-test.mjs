@@ -399,10 +399,13 @@ function selectChapter(key) {
     !!mid.querySelector('.wd-plan-paper') && !mid.querySelector('.wd-org-tab') && !mid.querySelector('.wd-claim') &&
     !mid.querySelector('.wd-bcard') && !mid.querySelector('.wd-plan-card') && !textOf(mid).includes('核心观点'),
     mid.querySelector('.wd-plan-paper') && mid.querySelector('.wd-plan-paper').className)
-  check('中栏带与章节一致的顶栏：保存/撤销/重做 + 写作设定 + 章节正文',
+  check('中栏带与章节一致的顶栏：纸签 ｜ 保存/撤销/重做 ｜ 格式工具条 ｜ 写作设定(图标) + 章节正文，并为一行',
     !!mid.querySelector('.wd-plan-chrome .wd-doc-toolbar.wd-plan-toolbar') &&
     !!mid.querySelector('.wd-plan-toolbar-left, .wd-plan-toolbar .wd-chapter-actions-left') &&
-    !!mid.querySelector('.wd-plan-setting-btn') && textOf(mid.querySelector('.wd-plan-setting-btn')).includes('写作设定') &&
+    !!mid.querySelector('.wd-plan-toolbar .wd-doc-toolbar-tools') &&
+    !!(mid.querySelector('.wd-plan-rich-toolbar') && mid.querySelector('.wd-plan-rich-toolbar').parentElement && mid.querySelector('.wd-plan-rich-toolbar').parentElement.classList.contains('wd-doc-toolbar-tools')) &&
+    mid.querySelector('.wd-plan-chrome').children.length === 1 &&
+    !!mid.querySelector('.wd-plan-setting-btn') && mid.querySelector('.wd-plan-setting-btn').getAttribute('aria-label') === '写作设定' && !textOf(mid.querySelector('.wd-plan-setting-btn')).trim() &&
     !!mid.querySelector('.wd-plan-goto-btn') && textOf(mid.querySelector('.wd-plan-goto-btn')).includes('章节正文') &&
     !textOf(mid).includes('AI 辅助'),
     textOf(mid.querySelector('.wd-plan-chrome')))
@@ -412,10 +415,10 @@ function selectChapter(key) {
     !!mid.querySelector('.wd-plan-rich-toolbar .wd-rich-note-btn[data-rich-action="note-link"]') &&
     textOf(mid.querySelector('.wd-plan-rich-toolbar .wd-rich-note-btn')).includes('笔记'),
     mid.querySelector('.wd-plan-rich-toolbar') && mid.querySelector('.wd-plan-rich-toolbar').className)
-  check('中栏底栏显示字数、笔记数与「只作规划，不同步到正文」',
+  check('中栏底栏只显示字数与笔记数（说明句已去掉，纸面身份由界面承担）',
     !!mid.querySelector('.wd-plan-foot.wd-editor-foot') &&
     !!mid.querySelector('.wd-plan-foot .wd-draft-words') && !!mid.querySelector('.wd-plan-foot .wd-plan-foot-note') &&
-    textOf(mid.querySelector('.wd-plan-foot .wd-plan-foot-hint')).includes('只作规划，不同步到正文'),
+    !mid.querySelector('.wd-plan-foot .wd-plan-foot-hint') && !textOf(mid.querySelector('.wd-plan-foot')).includes('只作规划'),
     textOf(mid.querySelector('.wd-plan-foot')))
 
   const titleInp = mid.querySelector('.wd-board-title-input')
@@ -571,13 +574,17 @@ function selectChapter(key) {
   const src = poolRow('n3')
   const sec = planSection('c2')
   const titleEl = sec.querySelector('.wd-plan-sec-title') || middleEl().querySelector('.wd-plan-sec')
+  const grip = src.querySelector('.wd-drag-handle')
+  check('右栏卡片静态带 6 点拖拽把手', !!grip && !!grip.querySelector('.wd-ic'), src.className)
   fire(src, 'dragstart', { target: src })
   check('拖动开始后右栏行标记为 dragging', src.classList.contains('dragging'), src.className)
+  check('拖动开始后中栏进入可放置态（各小节左缘亮起放置带）', middleEl().classList.contains('is-dragging'), middleEl().className)
   fire(sec, 'dragover', { target: titleEl, clientY: 1 })
   check('拖到小节空白处：显示投放指示', sec.classList.contains('drop-into'), sec.className)
   fire(sec, 'drop', { target: titleEl, clientY: 1 })
   fire(src, 'dragend', { target: src })
   await sleep(30)
+  check('拖放结束 / 取消后中栏退出可放置态', !middleEl().classList.contains('is-dragging'), middleEl().className)
   check('右 → 中拖放只改章节关联，不改笔记本身', !calls.some(c => c.method === 'PUT' && /^\/projects\/p1\/notes\//.test(c.path)), calls.filter(c => c.method === 'PUT').map(c => c.path))
   check('n3 已挂到第二章并写成行内链接', !!chapterNode('c2') && chapterNode('c2').noteIds.includes('n3'), chapterNode('c2') && chapterNode('c2').noteIds)
   rebuild(); await sleep(20)
@@ -817,8 +824,8 @@ function selectChapter(key) {
   const listTools = libRegion().querySelector('.wd-note-actions-row')
   const newBtn = findByText(listTools, '.wd-btn', '新建')
   const importBtn = findByText(listTools, '.wd-btn', '导入')
-  check('笔记清单工具条只留「新建」（主按钮）与「导入」两个按钮，旧「挑选批注…」与「更多操作」已移除',
-    !!newBtn && !!importBtn && listTools.querySelectorAll('.wd-btn').length === 2 && newBtn.classList.contains('wd-btn-primary') && !listTools.querySelector('.wd-iconbtn[aria-label="更多操作"]') && !findByText(listTools, '.wd-btn', '挑选批注…'),
+  check('笔记清单工具条只留「新建」（次级按钮，不再抢主按钮）与「导入」两个按钮，旧「挑选批注…」与「更多操作」已移除',
+    !!newBtn && !!importBtn && listTools.querySelectorAll('.wd-btn').length === 2 && !newBtn.classList.contains('wd-btn-primary') && !listTools.querySelector('.wd-iconbtn[aria-label="更多操作"]') && !findByText(listTools, '.wd-btn', '挑选批注…'),
     listTools ? textOf(listTools) : '')
   check('「导入」的提示覆盖 Zotero 文献与本机文件，不再只提本机', !!importBtn && /Zotero/.test(importBtn.title || '') && /本机文件/.test(importBtn.title || ''), importBtn && importBtn.title)
   check('「新建」按钮的提示是从零开始写', !!newBtn && /从零|空白/.test(newBtn.title || ''), newBtn && newBtn.title)
@@ -839,9 +846,9 @@ function selectChapter(key) {
   S.ui.selectedChapterId = 'c1'
   S.ui.orgPicked = true
   rebuild()
-  check('② 大纲不显示 ① 素材的子页签（笔记 / 批注 / 资料），只留大纲引导提示',
+  check('② 大纲不显示 ① 素材的子页签，也不再有整行提示条（页签行整行省略）',
     libRegion().querySelectorAll('.wd-lib-tab').length === 0 && !libRegion().querySelector('.wd-lib-tabs') &&
-    !!libRegion().querySelector('.wd-lib-nav-board') && textOf(libRegion().querySelector('.wd-lib-nav-board')).includes('② 大纲'),
+    !libRegion().querySelector('.wd-lib-nav') && !libRegion().querySelector('.wd-lib-nav-board'),
     libRegion().querySelector('.wd-lib-nav') && textOf(libRegion().querySelector('.wd-lib-nav')).slice(0, 80))
   const boardTools = libRegion().querySelector('.wd-org-pool .wd-left-tools')
   const boardNew = findByText(boardTools, '.wd-btn', '新建')
@@ -849,7 +856,7 @@ function selectChapter(key) {
   check('整理页右栏工具条也只有「新建」「导入」两个按钮，不再有「挑选批注…」与「更多」',
     !!boardNew && !!boardImport && !findByText(boardTools, '.wd-btn', '挑选批注…') && !boardTools.querySelector('.wd-iconbtn[aria-label="更多操作"]'),
     boardTools ? textOf(boardTools) : '')
-  check('整理页右栏「新建」同样是主按钮', !!boardNew && boardNew.classList.contains('wd-btn-primary'))
+  check('整理页右栏「新建」同样是次级按钮（② 唯一主按钮是中栏「章节正文」）', !!boardNew && !boardNew.classList.contains('wd-btn-primary'))
   fire(boardImport, 'click', { target: boardImport })
   await sleep(10)
   check('整理页右栏点「导入」打开同一个统一导入面板', !!doc.body.querySelector('.wd-modal .wd-import-panel'))
@@ -1270,7 +1277,7 @@ function selectChapter(key) {
   check('菜单「新建同级小节」在选中节点后新建同级（标题按层级）', kids.length === 2 && kids[1].title === '新小节' && S.ui.selectedChapterId === kids[1].id, { kids: kids.map(c => c.title), sel: S.ui.selectedChapterId })
   rebuild()
   check('新建的节点出现在左栏并带编号', !!outlineRow(kids[1].id) && textOf(outlineRow(kids[1].id)).includes('1.1.2'), textOf(outlineRow(kids[1].id) || { textContent: '' }))
-  check('底部没有新建 / 排序按钮，只留提示行', !libRegion().querySelector('.wd-org-newrow') && !libRegion().querySelector('.wd-board-addcol') && !!libRegion().querySelector('.wd-outline-foot'))
+  check('底部没有新建 / 排序按钮，也不再有键盘图例（图例已收进快捷键一览）', !libRegion().querySelector('.wd-org-newrow') && !libRegion().querySelector('.wd-board-addcol') && !libRegion().querySelector('.wd-org-outline .wd-outline-legend') && !libRegion().querySelector('.wd-org-outline .wd-outline-foot'))
 
   // 还原，避免影响后续（这里是最后一节，仍保持干净）
   S.data.outline = JSON.parse(JSON.stringify(outline))
@@ -1540,7 +1547,7 @@ function selectChapter(key) {
   check('大纲切换前批注详情已打开', !!libRegion().querySelector('.wd-lib-detail[data-detail-kind="annotation"]'))
   client.setSeg('organize'); await sleep(20); rebuild(); await sleep(20)
   check('切到 ② 大纲时自动收掉批注详情，不把批注带进大纲右栏', S.ui.mode === 'library' && S.ui.noteView === 'board' && S.ui.libDetail === null && !libRegion().querySelector('.wd-lib-detail[data-detail-kind="annotation"]'), { mode: S.ui.mode, view: S.ui.noteView, detail: S.ui.libDetail })
-  check('切到 ② 大纲后素材导航条只剩大纲提示，不再出现子页签', libRegion().querySelectorAll('.wd-lib-tab').length === 0 && !!libRegion().querySelector('.wd-lib-nav-board') && textOf(libRegion().querySelector('.wd-lib-nav')).includes('② 大纲'))
+  check('切到 ② 大纲后素材导航条整行省略，不再出现子页签', libRegion().querySelectorAll('.wd-lib-tab').length === 0 && !libRegion().querySelector('.wd-lib-nav'))
   const poolElAfterSeg = libRegion().querySelector('.wd-org-pool')
   check('② 大纲右栏仍是「全部笔记」池，且没有批注行', !!poolElAfterSeg && textOf(poolElAfterSeg).includes('全部笔记') && !libRegion().querySelector('.wd-org-row[data-note-id="a1"]') && !libRegion().querySelector('.wd-org-row[data-note-id="n5"]'), poolElAfterSeg && textOf(poolElAfterSeg).slice(0, 80))
   await client.switchLibTab('annos'); rebuild(); await sleep(20)

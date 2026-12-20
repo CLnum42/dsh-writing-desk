@@ -493,16 +493,12 @@ function paintUnifiedBodyRichToolbar() {
 /** 全文视图顶部唯一一条编辑器工具条：禁用态表示还没有激活任何一节，点击正文后自动作用于那一节。 */
 function buildUnifiedBodyRichToolbar(ariaLabel, titleText) {
   const paintRef = { paint: () => {} }
-  const idleHint = h('span', { class: 'wd-body-bar-idle' }, '点正文启用')
   const bar = buildRichCommandToolbar(() => activeRichBodyEntry(), paintRef, 'wd-body-rich-toolbar', ariaLabel || '全文格式工具').el
   bar.title = titleText || '全文格式工具：点击任意一节正文后可用'
-  bar.appendChild(idleHint)
   const basePaint = paintRef.paint
   bar._paint = () => {
     try { basePaint() } catch { /* ignore */ }
-    const idle = !activeRichBodyEntry()
-    bar.classList.toggle('is-idle', idle)
-    idleHint.style.display = idle ? '' : 'none'
+    bar.classList.toggle('is-idle', !activeRichBodyEntry())
   }
   unifiedBodyBar = bar
   bar._paint()

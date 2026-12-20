@@ -24,13 +24,6 @@
       const detailEmpty = !board && !S.ui.libDetail
         ? (onRefs ? renderRefDetailEmpty() : onAnnos ? renderAnnoDetailEmpty() : renderNoteDetailEmpty())
         : null
-      const hint = board
-        ? '② 大纲：左选章节 · 中写规划、把右栏笔记拖到对应小节挂成笔记链接（点击在右栏打开）· 双击标题改名，回车或双击空白处去 ③ 章节。'
-        : onRefs
-          ? '资料：左栏按 Zotero 集合 / 类型 / 标签定位资料 · 中间清单 · 右栏资料详情；用于引用与导出参考文献，不做整理。'
-          : onAnnos
-            ? '批注：Zotero 里的原始阅读痕迹（高亮 / 划线 / 摘录），按文献和颜色定位 · 右栏阅读，可转为自己的笔记。'
-            : '① 素材：左栏选视图（全部 / 收件箱 / 已整理）并叠加筛选 · 中间清单 · 右栏就地编辑；写作时在右侧「资料 · 本节」取用。'
       const counts = inboxCounts()
       const noteCountTip = `全部笔记 ${notePool.length} 条（收件箱 ${counts.inbox} · 已整理 ${counts.processed} · 已挂章节 ${counts.linked}）`
       const tabBtn = (key, label, count, tip, extraCls = '', iconName = null) => h('button', {
@@ -43,19 +36,13 @@
         || (onRefs && S.ui.refNavOpen === false)
         || (onAnnos && annoNavOpen === false)
       return [
-        h('div', { class: 'wd-lib-nav' + (board ? ' wd-lib-nav-board' : '') },
-          // ② 大纲不显示 ① 素材的子页签（笔记 / 批注 / 资料只在 ① 素材下切换），只保留本段引导提示
-          board
-            ? h('span', { class: 'wd-faint wd-lib-board-hint' }, hint)
-            : [
-                h('div', { class: 'wd-lib-tabs', role: 'tablist', 'aria-label': '素材视图：笔记 / 批注 / 资料' },
-                  tabBtn('notes', '笔记', notePool.length, noteCountTip, ' wd-lib-tab-notes', 'note'),
-                  tabBtn('annos', '批注', annoPool.length, `批注：来自 Zotero 的原始阅读痕迹 ${annoPool.length} 条（高亮 / 划线 / 摘录）。只读作依据；转为笔记后再写成自己的判断。`, ' wd-lib-tab-anno', 'comment'),
-                  tabBtn('refs', '资料', S.data.refs.length, '资料：项目资料池——Zotero 同步、所选章节可引范围、引用检查与导出参考文献。只做引用，不做整理。', ' wd-lib-tab-ref', 'book'),
-                ),
-                h('span', { class: 'grow' }),
-                h('span', { class: 'wd-faint' }, hint),
-              ],
+        // 页签行只放页签：操作引导不再以整句文字常驻（② 大纲没有子页签，整行省略）
+        board ? null : h('div', { class: 'wd-lib-nav' },
+          h('div', { class: 'wd-lib-tabs', role: 'tablist', 'aria-label': '素材视图：笔记 / 批注 / 资料' },
+            tabBtn('notes', '笔记', notePool.length, noteCountTip, ' wd-lib-tab-notes', 'note'),
+            tabBtn('annos', '批注', annoPool.length, `批注：来自 Zotero 的原始阅读痕迹 ${annoPool.length} 条（高亮 / 划线 / 摘录）。只读作依据；转为笔记后再写成自己的判断。`, ' wd-lib-tab-anno', 'comment'),
+            tabBtn('refs', '资料', S.data.refs.length, '资料：项目资料池——Zotero 同步、所选章节可引范围、引用检查与导出参考文献。只做引用，不做整理。', ' wd-lib-tab-ref', 'book'),
+          ),
         ),
         h('div', { class: 'wd-lib-body' + ((detail || detailEmpty) ? ' has-detail' : '') + (board ? ' board' : '') + ((notesList || onRefs) ? ' notes3' : '') + (navCollapsed ? ' nav-collapsed' : '') },
           onRefs ? renderRefsTab() : onAnnos ? renderAnnotationsTab() : renderNotesTab(),
@@ -71,7 +58,7 @@
       return sel
     }
 
-    /** 批量操作条：只在有选中项时出现。 */
+    /** 批量操作条：只在有选中项时出现；内联在清单顶部（不再悬浮遮挡列表），动作图标优先，低频动作收进「⋯」菜单。 */
     function buildBatchBar(kind, rebuild) {
       const sel = kind === 'note' ? S.transient.noteSel : S.transient.fileSel
       if (!sel.size) return null
@@ -80,36 +67,27 @@
       const mergeGroups = kind === 'note' ? mergeGroupsForSelection() : []
       const mergeCount = mergeGroups.length
       const moreShown = kind === 'note' && noteShownIds.length > sel.size
-      return h('div', { class: 'wd-batchbar' },
-        h('span', { class: 'wd-batch-count' }, `已选 ${sel.size} 条${label}`),
-        moreShown ? h('button', { class: 'wd-linkbtn', title: '把当前筛选 / 搜索结果里的笔记全部勾上', onClick: () => { for (const id of noteShownIds) sel.add(id); rebuild() } }, `全选当前 ${noteShownIds.length} 条`) : null,
-        h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', title: '把选中的项目关联到章节（可多选章节）', onClick: () => openSendToChapterModal(kind) }, ic('link', 12), '发送到章节…'),
-        kind === 'note' ? h('button', { class: 'wd-btn wd-btn-sm', title: '给选中的笔记批量添加 / 替换主题标签', onClick: () => batchEditNoteTags() }, ic('tag', 12), '打标签…') : null,
-        kind === 'note' ? (() => {
-          const picked = [...sel].map(id => (S.data.notes || []).find(n => n.id === id)).filter(Boolean)
-          const inboxN = picked.filter(noteInInbox).length
-          return h('button', {
-            class: 'wd-btn wd-btn-sm',
-            disabled: !picked.length,
-            title: inboxN ? `把选中的 ${inboxN} 条标为已整理（离开收件箱）` : '选中的都已整理：点击移回收件箱',
-            onClick: () => batchSetNotesProcessed(picked.filter(n => inboxN ? noteInInbox(n) : !noteInInbox(n)), inboxN > 0),
-          }, ic('check', 12), inboxN ? '标为已整理' : '移回收件箱')
-        })() : null,
+      const picked = kind === 'note' ? [...sel].map(id => (S.data.notes || []).find(n => n.id === id)).filter(Boolean) : []
+      const inboxN = picked.filter(noteInInbox).length
+      const moreItems = []
+      if (moreShown) moreItems.push({ label: `全选当前 ${noteShownIds.length} 条`, icon: 'check', onClick: () => { for (const id of noteShownIds) sel.add(id); rebuild() } })
+      if (kind === 'note') moreItems.push({ label: mergeCount ? `合并同页（${mergeCount} 组）` : '合并同页', icon: 'merge', disabled: !mergeCount, onClick: () => batchMergeSamePage() })
+      if (kind === 'note') moreItems.push({ label: '退回未导入', icon: 'up', disabled: !poolCount, onClick: () => batchReturnToPool() })
+      moreItems.push({ divider: true })
+      moreItems.push({ label: `删除所选${label}…`, icon: 'trash', onClick: () => batchDeleteMaterials(kind) })
+      return h('div', { class: 'wd-batchbar', role: 'group', 'aria-label': `已选 ${sel.size} 条${label}` },
+        h('span', { class: 'wd-batch-count' }, `已选 ${sel.size} 条`),
+        h('button', { class: 'wd-btn wd-btn-sm wd-batch-ico', type: 'button', title: '发送到章节：把选中的项目关联到章节（可多选章节）', 'aria-label': '发送到章节', onClick: () => openSendToChapterModal(kind) }, ic('link', 13)),
+        kind === 'note' ? h('button', { class: 'wd-btn wd-btn-sm wd-batch-ico', type: 'button', title: '打标签：给选中的笔记批量添加 / 替换主题标签', 'aria-label': '打标签', onClick: () => batchEditNoteTags() }, ic('tag', 13)) : null,
         kind === 'note' ? h('button', {
-          class: 'wd-btn wd-btn-sm',
-          disabled: !mergeCount,
-          title: mergeCount ? `把同一页的 Zotero 高亮批注合并成一条笔记（${mergeCount} 组：${mergeGroups.map(g => g.length).join(' + ')} 条）` : '选中的笔记里没有同一页的 2 条以上 Zotero 高亮批注',
-          onClick: () => batchMergeSamePage(),
-        }, ic('merge', 12), mergeCount ? `合并同页（${mergeCount} 组）` : '合并同页') : null,
-        kind === 'note' ? h('button', {
-          class: 'wd-btn wd-btn-sm',
-          disabled: !poolCount,
-          title: poolCount ? `把选中的 ${poolCount} 条来自 Zotero / 本机文件的笔记移出项目（以后可在「导入」面板里重新导入）` : '选中的都是本地笔记，没有可退回的来源',
-          onClick: () => batchReturnToPool(),
-        }, ic('up', 12), '退回未导入') : null,
-        h('button', { class: 'wd-btn wd-btn-sm wd-btn-danger', onClick: () => batchDeleteMaterials(kind) }, ic('trash', 12), '删除'),
+          class: 'wd-btn wd-btn-sm wd-batch-ico', type: 'button', disabled: !picked.length,
+          title: inboxN ? `标为已整理：把选中的 ${inboxN} 条标为已整理（离开收件箱）` : '移回收件箱：选中的都已整理，点击移回收件箱',
+          'aria-label': inboxN ? '标为已整理' : '移回收件箱',
+          onClick: () => batchSetNotesProcessed(picked.filter(n => inboxN ? noteInInbox(n) : !noteInInbox(n)), inboxN > 0),
+        }, ic('check', 13)) : null,
+        h('button', { class: 'wd-btn wd-btn-sm wd-batch-ico', type: 'button', title: '更多批量操作：全选当前 / 合并同页 / 退回未导入 / 删除', 'aria-label': '更多批量操作', 'aria-haspopup': 'menu', onClick: e => { e.stopPropagation(); openMenu(e.currentTarget, moreItems, 'left') } }, ic('more', 13)),
         h('span', { class: 'grow' }),
-        h('button', { class: 'wd-linkbtn', onClick: () => { sel.clear(); rebuild() } }, '取消选择'),
+        h('button', { class: 'wd-btn wd-btn-sm wd-batch-ico', type: 'button', title: '取消选择', 'aria-label': '取消选择', onClick: () => { sel.clear(); rebuild() } }, ic('close', 12)),
       )
     }
 
@@ -588,7 +566,7 @@
           chipsHost,
           h('div', { class: 'wd-left-tools wd-note-tools-row' }, search, sortSel),
           h('div', { class: 'wd-left-tools wd-note-actions-row' },
-            h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', title: '新建一条空白笔记，直接开始写', onClick: () => openLibDetail('note', null) }, ic('plus', 13), '新建'),
+            h('button', { class: 'wd-btn wd-btn-sm', title: '新建一条空白笔记，直接开始写', onClick: () => openLibDetail('note', null) }, ic('plus', 13), '新建'),
             h('button', {
               class: 'wd-btn wd-btn-sm',
               title: '从 Zotero 文献或本机文件导入笔记…',
@@ -662,6 +640,22 @@
       )
     }
 
+    /** ① 卡片 / 详情的整理动作前移：单击 ✓ 就地切换「已整理 / 收件箱」，不打开详情、不清勾选。 */
+    async function quickToggleNoteProcessed(n, btn) {
+      if (!n || !S.data.project) return
+      const wasInbox = noteInInbox(n)
+      try {
+        if (btn) btn.disabled = true
+        await setNoteProcessed(n.id, wasInbox)
+        toast(wasInbox ? '已标为已整理' : '已移回收件箱')
+        if (typeof refreshRegion === 'function') refreshRegion('lib')
+        if (typeof refreshFlowNavBadges === 'function') { try { refreshFlowNavBadges() } catch { /* ignore */ } }
+      } catch (e) {
+        if (btn) btn.disabled = false
+        toast('更新整理状态失败：' + (e && e.message ? e.message : String(e)), 'err')
+      }
+    }
+
     function noteRow(n) {
       const selected = S.transient.noteSel.has(n.id)
       const cb = h('input', { type: 'checkbox', checked: selected, title: '选择' })
@@ -678,13 +672,23 @@
       const color = noteColorOf(n)
       const lead = noteCardLead(n, 90)
       const preview = noteCardPreview(n, 110)
-      const row = h('div', { class: 'wd-listitem wd-li-sel' + (selected ? ' selected' : '') + (active ? ' active' : ''), dataset: { noteId: n.id } },
+      const inInbox = noteInInbox(n)
+      const doneBtn = h('button', {
+        class: 'wd-iconbtn wd-li-done' + (inInbox ? '' : ' linked'),
+        type: 'button',
+        title: inInbox ? '标为已整理（离开收件箱）' : '已整理：点击移回收件箱',
+        'aria-label': inInbox ? '标为已整理' : '已整理（点击移回收件箱）',
+        'aria-pressed': String(!inInbox),
+        onClick: e => { e.stopPropagation(); quickToggleNoteProcessed(n, doneBtn) },
+      }, ic('check', 13))
+      const row = h('div', { class: 'wd-listitem wd-li-sel' + (selected ? ' selected' : '') + (active ? ' active' : '') + (inInbox ? '' : ' is-processed'), dataset: { noteId: n.id } },
         cb,
         h('div', { class: 'wd-li-main', onClick: () => openLibDetail('note', n.id) },
           h('div', { class: 't' }, lead),
           preview ? h('div', { class: 'x wd-note-preview' }, preview) : null,
           noteCardSourceLine(n),
           h('div', { class: 's' },
+            h('span', { class: 'wd-note-state-dot ' + (inInbox ? 'is-inbox' : 'is-done'), title: inInbox ? '收件箱：还没整理' : '已整理', 'aria-label': inInbox ? '收件箱（未整理）' : '已整理' }),
             color ? colorSwatch(color, 9) : null,
             noteAiSummaryText(n) ? h('span', { class: 'wd-badge wd-badge-accent', title: '卡片主行显示的是 AI 生成的内容摘要' }, 'AI 摘要') : null,
             noteAiSummaryStale(n) ? h('span', { class: 'wd-badge wd-badge-warn', title: '笔记内容在生成摘要后改过，可重新生成摘要' }, '摘要待更新') : null,
@@ -701,6 +705,7 @@
             h('span', null, fmtTime(n.updatedAt)),
           ),
         ),
+        doneBtn,
         linkBtn,
       )
       noteRowEls.set(n.id, { cb, row })
@@ -862,7 +867,6 @@
           onClick: () => { onPick('type-info') },
         }))))
       }
-      out.push(h('div', { class: 'wd-anno-nav-hint' }, '批注是 Zotero 里的阅读痕迹，不进入写作笔记池；在右栏「转为笔记」后，才会成为你自己的可挂接材料。'))
       return out
     }
 
@@ -1027,7 +1031,6 @@
           chipsHost,
           h('div', { class: 'wd-left-tools wd-note-tools-row' }, search, sortSel),
           h('div', { class: 'wd-left-tools wd-note-actions-row' },
-            h('span', { class: 'wd-anno-pool-hint' }, 'Zotero 阅读痕迹，只读'),
             h('span', { class: 'grow' }),
             h('button', {
               class: 'wd-btn wd-btn-sm',

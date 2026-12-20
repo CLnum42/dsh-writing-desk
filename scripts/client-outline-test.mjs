@@ -22,7 +22,7 @@ const src = shared() + '\n' + read('02-dom.js') + '\n' + read('13-actions-outlin
   return {
     findChapter, flatten, newChapter, isDescendantOrSelf,
     addChapter, addSiblingChapter, moveChapter, moveChapterTo, deleteChapter,
-    selectAdjacentChapter, chapterStatus, chapterHash, latestCommitVersion,
+    selectAdjacentChapter, adjacentChapterUnitId, selectAdjacentChapterUnit, chapterStatus, chapterHash, latestCommitVersion,
     OUTLINE_MAX_DEPTH, levelName, nodeTitle, numberingOf, subtreeHeight, clampOutlineDepth,
   }
 `
@@ -227,6 +227,33 @@ function check(name, cond, detail) {
   S.ui.collapsed.b = true
   api.selectAdjacentChapter(-1, true)
   check('↑↓：切到被折叠祖先下的章节时自动展开', S.ui.selectedChapterId === 'y' && S.ui.collapsed.b === false, { sel: S.ui.selectedChapterId, collapsed: S.ui.collapsed })
+}
+/* ── 纸面「上一节 / 下一节」：含子节的章与其后代合为一张纸面，整块算一节 ── */
+{
+  const { S, api, calls } = load()
+  S.data.outline = tree()
+  S.ui.selectedChapterId = 'a'
+  const seq = []
+  for (let k = 0; k < 3; k++) { const ok = api.selectAdjacentChapterUnit(1); seq.push(ok ? S.ui.selectedChapterId : null) }
+  check('下一节：a → b（含子节的章整块跳过 x、y）→ c → 末尾停住并提示', eq(seq, ['b', 'c', null]) && calls.toasts.some(t => /已经是最后一节/.test(t)), { seq, toasts: calls.toasts })
+  S.ui.selectedChapterId = 'c'
+  const back = []
+  for (let k = 0; k < 3; k++) { const ok = api.selectAdjacentChapterUnit(-1); back.push(ok ? S.ui.selectedChapterId : null) }
+  check('上一节：c → b（落回含子节章的起点）→ a → 开头停住并提示', eq(back, ['b', 'a', null]) && calls.toasts.some(t => /已经是第一节/.test(t)), { back, toasts: calls.toasts })
+  check('单位判定：子节 x 往后跳到下一节 y；同级末节 y 或下一块 c 往前回到所在纸面的起点 b',
+    api.adjacentChapterUnitId('x', 1) === 'y' && api.adjacentChapterUnitId('y', 1) === 'c' && api.adjacentChapterUnitId('x', -1) === 'b' && api.adjacentChapterUnitId('y', -1) === 'b' && api.adjacentChapterUnitId('a', -1) === null && api.adjacentChapterUnitId('c', 1) === null,
+    { x1: api.adjacentChapterUnitId('x', 1), y1: api.adjacentChapterUnitId('y', 1), xm1: api.adjacentChapterUnitId('x', -1), ym1: api.adjacentChapterUnitId('y', -1) })
+  check('单位切换不改变大纲顺序', eq(ids(S.data.outline), ['a', 'b', 'c']) && eq(ids(S.data.outline[1].children), ['x', 'y']), ids(S.data.outline))
+}
+{
+  const { S, api } = load()
+  S.data.outline = [ch('a'), ch('b'), ch('c')]
+  S.ui.selectedChapterId = 'b'
+  api.selectAdjacentChapterUnit(1)
+  const right = S.ui.selectedChapterId
+  S.ui.selectedChapterId = 'b'
+  api.selectAdjacentChapterUnit(-1)
+  check('没有子节的大纲：逐节切换', right === 'c' && S.ui.selectedChapterId === 'a', { right, left: S.ui.selectedChapterId })
 }
 
 /* ── 提交状态派生（不再有手动定稿）：空白 / 未提交 / 已提交 / 有修改 ── */

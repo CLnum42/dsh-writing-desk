@@ -377,18 +377,22 @@ function boardPlanBuildChrome(hit, sections) {
     ? buildRichPlanToolbar(() => boardPlanActiveEntry('board'), toolbarPaint)
     : null
   const metaBtn = h('button', {
-    class: 'wd-btn wd-btn-sm wd-plan-setting-btn', type: 'button',
+    class: 'wd-iconbtn wd-plan-setting-btn', type: 'button',
     title: '写作设定：当前小节的写作要求与目标字数（自动保存）',
+    'aria-label': '写作设定',
     'aria-haspopup': 'dialog', 'aria-expanded': 'false',
     onClick: e => toggleBoardPlanSettingsPopover(e.currentTarget),
-  }, ic('settings', 13), h('span', null, '写作设定'), h('span', { class: 'wd-plan-setdot', 'aria-hidden': 'true' }))
+  }, ic('settings', 14), h('span', { class: 'wd-plan-setdot', 'aria-hidden': 'true' }))
   const primaryBtn = h('button', {
     class: 'wd-btn wd-btn-sm wd-btn-primary wd-plan-goto-btn', type: 'button',
     title: '跳到 ③ 章节，进入这一节的正文编辑',
     onClick: () => boardPlanGoChapterBody(hit.node),
   }, ic('pen', 13), h('span', null, '章节正文'))
+  // 顶行并为一行：规划纸签 ｜ 保存/撤销/重做 ｜ 格式工具条 ｜ 写作设定 ｜ 章节正文
   const topbar = h('div', { class: 'wd-doc-toolbar wd-chapter-actions wd-plan-toolbar' },
+    h('span', { class: 'wd-paper-tag' }, '规划'),
     h('div', { class: 'wd-doc-toolbar-left wd-chapter-actions-left' }, historyBar),
+    h('div', { class: 'wd-doc-toolbar-tools', dataset: { docTools: '1' } }, toolbar ? toolbar.el : null),
     h('span', { class: 'grow' }),
     metaBtn,
     primaryBtn,
@@ -398,14 +402,12 @@ function boardPlanBuildChrome(hit, sections) {
   const foot = h('div', { class: 'wd-editor-foot wd-plan-foot' },
     wordEl,
     noteEl,
-    h('span', { class: 'grow' }),
-    h('span', { class: 'wd-plan-foot-hint' }, '只作规划，不同步到正文'),
   )
   const chrome = {
     el: null, rootId: hit.node.id, sections: sections || [],
     metaBtn, wordEl, noteEl, historyBar, toolbarPaint,
   }
-  const top = h('div', { class: 'wd-plan-chrome' }, topbar, toolbar ? toolbar.el : null)
+  const top = h('div', { class: 'wd-plan-chrome' }, topbar)
   chrome.el = top
   boardPlanChrome = chrome
   return { top, foot, chrome }

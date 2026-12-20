@@ -264,6 +264,7 @@
       }
       items.push({ icon: 'plus', label: hit ? '在末尾新建一级章' : '新建一级章节', onClick: () => addChapter(null) })
       items.push({ icon: 'upload', label: '导入大纲（Markdown）', onClick: openImportOutlineModal })
+      const issues = typeof clientIssues === 'function' ? clientIssues() : { total: 0 }
       return h('div', { class: 'wd-pane-head wd-org-head' },
         h('span', { class: 'wd-pane-title wd-outline-title wd-org-head-t' }, '章节大纲'),
         h('span', { class: 'grow' }),
@@ -273,6 +274,16 @@
           title: '新建章节 / 导入大纲（选中章节时可在菜单里新建同级或子级）',
           onClick: e => openMenu(e.currentTarget, items, 'left'),
         }, ic('plus', 13), '章节', ic('down', 11)),
+        h('button', {
+          class: 'wd-iconbtn',
+          type: 'button',
+          title: '更多：引用检查',
+          'aria-label': '更多',
+          'aria-haspopup': 'menu',
+          onClick: e => openMenu(e.currentTarget, [
+            { icon: 'warn', label: issues.total ? `引用检查（${issues.total} 处待处理）` : '引用检查', onClick: checkIssuesDialog },
+          ], 'right'),
+        }, ic('more', 14)),
         isOrg ? null : h('button', { class: 'wd-iconbtn', type: 'button', title: '收起大纲', 'aria-label': '收起大纲', onClick: () => togglePane('left') }, ic('close', 13)),
       )
     }
@@ -291,27 +302,10 @@
     /** 选中的节点（写作页 = 当前章节；整理页 = 已显式点选的章节）。 */
     /** 写作页大纲面板主体（可由 refreshRegion('outline') 就地重绘）。 */
     function buildOutlineRegion() {
-      const flat = flatten(S.data.outline)
-      const issues = clientIssues()
       return [
         renderOutlineHead('write'),
-        renderOutlineDocTitleBlock(),
         renderOutlineProgress(),
         h('div', { class: 'wd-tree wd-scroll', 'data-scroll-key': 'outline-tree' }, buildOutlineTreeRegion('write')),
-        h('div', { class: 'wd-outline-foot' },
-          h('div', { class: 'wd-outline-foot-row' },
-            flat.length ? h('div', { class: 'wd-outline-legend', title: '↑↓ 切换章节 · Enter 进入正文 · 双击标题或 F2 重命名 · ⇧Enter 新建同级 · ⌥↑↓ 移动 · ⌘⌫ 删除 · 拖动行可调整顺序' }, '↑↓ 切换 · Enter 写正文 · F2 改名') : null,
-            h('span', { class: 'grow' }),
-            h('button', {
-              class: 'wd-iconbtn',
-              title: '更多：引用检查',
-              'aria-label': '更多',
-              onClick: e => openMenu(e.currentTarget, [
-                { icon: 'warn', label: issues.total ? `引用检查（${issues.total} 处待处理）` : '引用检查', onClick: checkIssuesDialog },
-              ], 'right'),
-            }, ic('more', 14)),
-          ),
-        ),
       ]
     }
 

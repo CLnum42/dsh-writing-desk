@@ -286,6 +286,8 @@ const factorySrc = `
     installEditorFindBar, openCurrentEditorFindBar, richEditorFindBarOpen,
     noteCardLead, noteCardPreview, noteSourceLabel, noteHasUserTitle, noteAiSummaryText, noteAiSummaryStale,
     generateNoteSummary,
+    openQuickJump, quickJumpEntries, closeModal,
+    selectAdjacentChapterUnit, adjacentChapterUnitId, segGoPending,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -472,10 +474,10 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('点 ③ 章节：切到写作页', S.ui.mode === 'write' && client.currentSeg() === 'draft')
   check('③ 章节页有大纲栏与纸面', !!host.querySelector('.wd-outline') && !!host.querySelector('.wd-draft'))
   {
-    const docTitle = host.querySelector('.wd-outline .wd-outline-doc-title')
     const chapterTitle = host.querySelector('.wd-paper .wd-chapter-title-editor')
-    check('③ 章节大纲顶部有题目框，默认显示项目名称', !!docTitle && docTitle.value === '四段导航冒烟', docTitle && docTitle.value)
+    check('③ 章节左栏不再重复题目块（题目只在 ② 大纲里编辑）', !host.querySelector('.wd-outline .wd-outline-doc-title') && !host.querySelector('.wd-outline .wd-outline-doc'))
     check('③ 章节编辑框上边不再放题目与章节标题', !host.querySelector('.wd-chapter-head input') && !host.querySelector('.wd-doctitle') && !!host.querySelector('.wd-chapter-head-actions'))
+    check('③ 顶行为单行结构（纸签｜历史｜格式工具条槽位｜AI+提交），左栏底部不再孤立「…」', !!host.querySelector('.wd-chapter-head .wd-doc-toolbar-tools') && !host.querySelector('.wd-outline-foot') && !!host.querySelector('.wd-outline .wd-iconbtn[aria-label="更多"]'))
     check('③ 章节标题在编辑框内部，位于正文之前（可编辑）', !!chapterTitle && chapterTitle.value.length > 0 && !!host.querySelector('.wd-paper .wd-pf-write .wd-chapter-title-editor'))
     check('③ 章节标题与正文同在 .wd-pf-write 编辑容器内', !!host.querySelector('.wd-paper .wd-pf-write .wd-chapter-title-editor') && !!host.querySelector('.wd-paper .wd-pf-write .wd-draft-wrap'))
   }
@@ -538,7 +540,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
         && !!bodyFoot.querySelector('.wd-draft-issues')
         && !!bodyFoot.querySelector(' .grow'.trim()),
       bodyFoot && textOf(bodyFoot))
-    check('④ 全文左栏顶部同样有题目框，各节标题在纸面内可编辑', !!host.querySelector('.wd-body-nav .wd-outline-doc-title') && host.querySelectorAll('.wd-body-h input.wd-body-title-input').length === host.querySelectorAll('.wd-body-h').length)
+    check('④ 全文左栏不重复题目块，各节标题在纸面内可编辑', !host.querySelector('.wd-body-nav .wd-outline-doc-title') && host.querySelectorAll('.wd-body-h input.wd-body-title-input').length === host.querySelectorAll('.wd-body-h').length)
   }
 
   fire(segBtn(0), 'click', { target: segBtn(0) })
@@ -565,7 +567,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('来源（原类型）只列笔记类四类（批注已移到批注页签）', ['Zotero 笔记', '文档', '图片笔记', '本地笔记'].every(t => navText.includes(t)) && !navText.includes('Zotero 批注'), navText)
   const tools = bodyEl.querySelector('.wd-note-actions-row')
   const toolBtns = tools ? tools.querySelectorAll('.wd-btn') : []
-  check('工具条只留「新建」（主按钮）与「导入」两个入口', toolBtns.length === 2 && textOf(toolBtns[0]) === '新建' && textOf(toolBtns[1]) === '导入' && toolBtns[0].classList.contains('wd-btn-primary') && !tools.querySelector('.wd-iconbtn'), tools && textOf(tools))
+  check('工具条只留「新建」（次级按钮）与「导入」两个入口', toolBtns.length === 2 && textOf(toolBtns[0]) === '新建' && textOf(toolBtns[1]) === '导入' && !toolBtns[0].classList.contains('wd-btn-primary') && !tools.querySelector('.wd-iconbtn'), tools && textOf(tools))
   check('默认清单列出全部 3 条并显示视图名与计数', listRows().length === 3 && textOf(bodyEl.querySelector('.wd-note-scope-title')) === '全部笔记' && textOf(bodyEl.querySelector('.wd-note-scope-count')) === '共 3 条', bodyEl.querySelector('.wd-note-list-head') && textOf(bodyEl.querySelector('.wd-note-list-head')))
   check('当前默认「全部笔记」高亮', navBtnBy('全部笔记').classList.contains('active'))
 
@@ -690,8 +692,9 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   client.refreshRegion('lib')
   await sleep(10)
   const bar0 = host.querySelector('.wd-batchbar')
-  const procAct = bar0 && [...bar0.querySelectorAll('.wd-btn')].find(b => textOf(b) === '标为已整理')
+  const procAct = bar0 && [...bar0.querySelectorAll('.wd-btn')].find(b => String(b.getAttribute('aria-label') || '') === '标为已整理')
   check('批量条在选中有收件箱笔记时出现「标为已整理」', !!procAct, bar0 && textOf(bar0))
+  check('批量条内联在清单顶部（图标式：发送到章节 / 打标签 / 已整理 / 更多 / 取消）', !!bar0 && bar0.querySelectorAll('.wd-batch-ico').length >= 4 && String(bar0.querySelector('.wd-batch-count') ? textOf(bar0.querySelector('.wd-batch-count')) : '').includes('已选 2 条'), bar0 && textOf(bar0))
   if (procAct) {
     fire(procAct, 'click', { target: procAct })
     await sleep(80)
@@ -710,8 +713,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   client.refreshRegion('lib')
   await sleep(10)
   const bar = host.querySelector('.wd-batchbar')
-  const tagAct = bar && bar.querySelectorAll('.wd-btn').find(b => textOf(b).includes('打标签'))
-  check('批量操作条有「打标签…」按钮', !!tagAct, bar && textOf(bar))
+  const tagAct = bar && [...bar.querySelectorAll('.wd-btn')].find(b => String(b.getAttribute('aria-label') || '') === '打标签')
+  check('批量操作条有「打标签」图标按钮', !!tagAct, bar && textOf(bar))
   if (tagAct) {
     fire(tagAct, 'click', { target: tagAct })
     await sleep(10)
@@ -740,6 +743,75 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   S.cache.candidateCount = null
   client.refreshRegion('lib')
   await sleep(5)
+
+  // ① 卡片：状态点区分收件箱 / 已整理；hover 的 ✓ 就近标为已整理（不打开详情）
+  S.ui.noteScope = 'all'
+  client.refreshRegion('lib')
+  await sleep(10)
+  const rowN2 = host.querySelector('.wd-listitem[data-note-id="n2"]')
+  const dotN2 = rowN2 ? rowN2.querySelector('.wd-note-state-dot') : null
+  const dotN3 = host.querySelector('.wd-listitem[data-note-id="n3"] .wd-note-state-dot')
+  const doneN2 = rowN2 ? [...rowN2.querySelectorAll('.wd-iconbtn')].find(b => String(b.getAttribute('aria-label') || '') === '标为已整理') : null
+  check('① 卡片有整理状态点：收件箱空心 / 已整理绿色实心', !!dotN2 && dotN2.classList.contains('is-inbox') && !!dotN3 && dotN3.classList.contains('is-done'), { n2: dotN2 && dotN2.className, n3: dotN3 && dotN3.className })
+  check('① 卡片带 ✓ 整理按钮（wd-li-done，hover 显现）', !!doneN2 && doneN2.classList.contains('wd-li-done'), rowN2 && textOf(rowN2))
+  if (doneN2) {
+    const detailBefore = JSON.stringify(S.ui.libDetail || null)
+    const beforePut = calls.length
+    fire(doneN2, 'click', { target: doneN2 })
+    await sleep(150)
+    const put = calls.slice(beforePut).filter(c => c.method === 'PUT' && c.path === '/projects/p1/notes/n2')
+    check('点 ✓ 直接标为已整理：写 processedAt、刷新清单、不打开详情', !!S.data.notes.find(x => x.id === 'n2').processedAt && put.length === 1 && put.every(c => Object.keys(c.body).join(',') === 'processedAt') && JSON.stringify(S.ui.libDetail || null) === detailBefore, { put: put.length, detail: S.ui.libDetail })
+    const dotAfter = host.querySelector('.wd-listitem[data-note-id="n2"] .wd-note-state-dot')
+    check('标为已整理后状态点变绿色实心', !!dotAfter && dotAfter.classList.contains('is-done'), dotAfter && dotAfter.className)
+  }
+  S.data.notes.find(x => x.id === 'n2').processedAt = null
+  const srvN2b = server.notes.find(x => x.id === 'n2'); if (srvN2b) srvN2b.processedAt = null
+  client.refreshRegion('lib')
+  await sleep(10)
+
+  // 快速跳转（⌘K / ⌥⌘K）：章节 / 笔记 / 文献
+  const qjAll = client.quickJumpEntries('')
+  check('快速跳转：无关键词时同时列出章节、笔记与文献', qjAll.some(x => x.kind === 'chapter' && x.id === 'c1') && qjAll.some(x => x.kind === 'note' && x.id === 'n2') && qjAll.some(x => x.kind === 'ref' && x.id === 'ITEM1'), qjAll.map(x => x.kind + ':' + x.id))
+  const qjTitle = client.quickJumpEntries('第二章')
+  check('快速跳转：按标题匹配章节排最前', qjTitle.length > 0 && qjTitle[0].kind === 'chapter' && qjTitle[0].id === 'c2', qjTitle.slice(0, 3))
+  const qjRef = client.quickJumpEntries('访谈')
+  check('快速跳转：可搜到文献', qjRef.some(x => x.kind === 'ref' && x.id === 'ITEM1'), qjRef.slice(0, 3))
+  const qjMulti = client.quickJumpEntries('未归类 也')
+  check('快速跳转：空格分词，全部命中才列出', qjMulti.length > 0 && qjMulti.every(x => x.kind === 'note') && qjMulti[0].id === 'n3', qjMulti.map(x => x.id))
+  client.openQuickJump('')
+  await sleep(60)
+  const qj = doc.body.querySelector('.wd-qj')
+  const qjInput = qj ? qj.querySelector('.wd-qj-input') : null
+  const qjRows = qj ? qj.querySelectorAll('.wd-qj-row') : []
+  check('快速跳转面板：输入框 + 结果列表（章节 / 笔记 / 文献）', !!qj && !!qjInput && qjRows.length === qjAll.length && textOf(qj).includes('第一章'), { rows: qjRows.length, text: qj && textOf(qj).slice(0, 80) })
+  if (qjInput) {
+    qjInput.value = '第二章'
+    fire(qjInput, 'input', { target: qjInput })
+    const qjRows2 = qj.querySelectorAll('.wd-qj-row')
+    check('快速跳转面板：输入即筛，只剩匹配项', qjRows2.length === 1 && qjRows2[0].getAttribute('data-qj-kind') === 'chapter' && qjRows2[0].getAttribute('data-qj-id') === 'c2', qjRows2.map(r => r.getAttribute('data-qj-id')))
+    if (qjRows2[0]) fire(qjRows2[0], 'click', { target: qjRows2[0] })
+    await sleep(120)
+    check('点结果跳转：关面板、切到 ③ 章节并选中该章', !doc.body.querySelector('.wd-qj') && S.ui.mode === 'write' && S.ui.selectedChapterId === 'c2', { mode: S.ui.mode, sel: S.ui.selectedChapterId })
+  }
+}
+
+/* ── 步骤条进度点直达 ── */
+{
+  S.ui.mode = 'library'; S.ui.noteView = 'list'; S.ui.libTab = 'notes'; S.ui.noteScope = 'all'; S.ui.boardHideUsed = false
+  client.refreshRegion('lib'); await sleep(10)
+  const dot0 = host.querySelector('.wd-flowseg-btn .wd-flowseg-dot')
+  check('步骤条带待办进度点', !!dot0, dot0 && dot0.className)
+  client.segGoPending('inbox'); await sleep(15)
+  check('点 ① 进度点：进入 ① 素材并预置「收件箱」视图', S.ui.mode === 'library' && S.ui.noteView === 'list' && S.ui.noteScope === 'inbox' && client.currentSeg() === 'inbox', { scope: S.ui.noteScope, seg: client.currentSeg() })
+  S.ui.noteScope = 'all'
+  client.segGoPending('organize'); await sleep(20)
+  check('点 ② 进度点：进入 ② 大纲并预置「只看未归类」', client.currentSeg() === 'organize' && S.ui.boardHideUsed === true, { seg: client.currentSeg(), hide: S.ui.boardHideUsed })
+  S.ui.boardHideUsed = false
+  S.ui.selectedChapterId = 'c3'
+  client.segGoPending('draft'); await sleep(60)
+  check('点 ③ 进度点：进入 ③ 章节并定位到第一节还没写正文的叶子章节（c1a）', S.ui.mode === 'write' && S.ui.selectedChapterId === 'c1a', { mode: S.ui.mode, sel: S.ui.selectedChapterId })
+  S.ui.mode = 'library'; S.ui.noteView = 'list'; S.ui.libTab = 'notes'; S.ui.selectedChapterId = 'c1'
+  client.refreshRegion('lib'); await sleep(10)
 }
 
 /* ── 5) 整理视图不挂三态 ── */

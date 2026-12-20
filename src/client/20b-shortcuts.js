@@ -65,10 +65,19 @@
         setSeg(WORKFLOW_SEGS[digit - 1].key)
         return
       }
-      // ⌘K 在 DSH 宿主里被「搜索会话」占用，文献选择改用 ⇧⌘K；⌘K 仍保留给不拦截它的宿主。
-      if (mod && !e.altKey && key === 'k') {
+      // ⌘K 快速跳转（命令面板）；DSH 宿主把 ⌘K 占给了「搜索会话」，所以同时绑 ⌥⌘K 作主键。
+      // 插入文献引用改用 ⇧⌘K（或正文里打 [[）。
+      // macOS 上按住 Option 时 e.key 会变成组合字符（⌥K → "˚"），所以带 ⌥ 的组合统一认物理键 e.code === 'KeyK'
+      const isK = key === 'k' || e.code === 'KeyK'
+      if (mod && e.shiftKey && !e.altKey && isK) {
         e.preventDefault()
         openCitePickerAtCaret()
+        return
+      }
+      if (mod && !e.shiftKey && isK) {
+        e.preventDefault()
+        if (typeof openQuickJump === 'function') openQuickJump('')
+        else openCitePickerAtCaret()
         return
       }
       if (mod && !e.altKey && !e.shiftKey && (e.code === 'Backslash' || e.key === '\\')) {
@@ -78,7 +87,10 @@
       }
       if (e.altKey && !mod && !e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         e.preventDefault()
-        selectAdjacentChapter(e.key === 'ArrowUp' ? -1 : 1)
+        // 焦点在纸面（②③④）：按「纸张单位」切上一节 / 下一节——含子节的章与其后代合为一张纸面，整块算一节
+        if (typeof selectAdjacentChapterUnit === 'function') selectAdjacentChapterUnit(e.key === 'ArrowUp' ? -1 : 1)
+        else selectAdjacentChapter(e.key === 'ArrowUp' ? -1 : 1)
+        return
       }
     }
 
@@ -108,12 +120,13 @@
       ['⌘E', '导出 Markdown'],
       ['⌘1 – ⌘4', '① 素材 / ② 大纲 / ③ 章节 / ④ 全文'],
       ['⌥1 – ⌥4', '同上（⌘ 数字被宿主占用时的备用键）'],
-      ['⇧⌘K', '在光标处插入文献引用'],
+      ['⇧⌘K', '在光标处插入文献引用（或正文里打 [[）'],
       ['⌥⌘[ / ⌥⌘]', '收起 / 展开大纲栏、材料栏（⇧⌘B 同：大纲栏）'],
       ['⌘B', '正文加粗（仅在正文编辑器内；不再用于折叠栏）'],
       ['⌘F', '章节正文内查找 / 替换'],
       ['⌘\\', '专注模式'],
-      ['⌥↑ / ⌥↓', '上一章 / 下一章'],
+      ['⌥↑ / ⌥↓', '上一节 / 下一节（纸面内；含子节的章整章算一节，与纸面右上角「下一节 →」同效）'],
+      ['⌘K / ⌥⌘K', '快速跳转：搜章节 / 笔记 / 文献（↑↓ 选择，Enter 跳转；宿主占用 ⌘K 时用 ⌥⌘K）'],
       ['大纲行 Enter', '大纲页：去 ③ 章节；章节页：进入编辑（⇧Enter 新建同级）'],
       ['大纲行 双击标题 / F2', '就地重命名章节（Enter 保存 · Esc 取消）'],
       ['大纲行 ⌥↑ / ⌥↓', '章节上移 / 下移'],
@@ -128,7 +141,7 @@
         title: '快捷键',
         width: 460,
         content: h('div', { class: 'wd-shortcut-list' },
-          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '快捷键只在焦点位于写作台内、且没有打开弹窗时生效。⌘K 被宿主「搜索会话」占用，插入文献请用 ⇧⌘K；⌘1–⌘4 被宿主占用时改用 ⌥1–⌥4 或顶栏四段导航。⌘B 在正文里是加粗，栏折叠改用 ⌥⌘[ / ⌥⌘]。⇧⌘P / ⇧⌘R 等被宿主拦截时，改用界面上对应的按钮。'),
+          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '快捷键只在焦点位于写作台内、且没有打开弹窗时生效。⌘K 被宿主「搜索会话」占用时，快速跳转改用 ⌥⌘K；插入文献引用用 ⇧⌘K 或正文里打 [[。⌘1–⌘4 被宿主占用时改用 ⌥1–⌥4 或顶栏四段导航。⌘B 在正文里是加粗，栏折叠改用 ⌥⌘[ / ⌥⌘]。⇧⌘P / ⇧⌘R 等被宿主拦截时，改用界面上对应的按钮。'),
           SHORTCUT_HELP.map(([k, label]) => h('div', { class: 'wd-shortcut-row' }, h('kbd', null, k), h('span', null, label)))),
         footer: [h('button', { class: 'wd-btn wd-btn-primary', onClick: () => closeModal() }, '知道了')],
       })

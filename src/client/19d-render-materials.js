@@ -473,9 +473,9 @@
       const isPlan = matTab === 'plan'
       const hasChildren = !!(chapter && chapter.children && chapter.children.length)
       const scopeLabel = isPlan && hasChildren ? '含下级' : '本节'
-      const headTitle = isPlan ? '规划' : '资料'
+      const headTitle = '资料'
       const headTip = isPlan
-        ? '写作规划：当前章节（含下级）的规划正文与行内笔记链接；点笔记在右栏打开，关闭回到规划'
+        ? '资料 · 本节：当前章节（含下级）的规划正文与行内笔记链接；点笔记在右栏打开，关闭回到规划'
         : '资料 · 本节：本节的可引文献和注释'
       const scopeTip = isPlan
         ? (hasChildren ? '作用域：本节及全部下级（与章节正文的聚合范围一致）' : '作用域：本节')

@@ -161,7 +161,7 @@
       setTimeout(keepFocusInOutline ? focusOutlineRow : focusSelectedChapter, 20)
     }
 
-    /** ⌥↑ / ⌥↓：按大纲顺序切换到上一章 / 下一章。 */
+    /** ⌥↑ / ⌥↓（大纲行）：按大纲顺序逐行切换到上一章 / 下一章。 */
     function selectAdjacentChapter(dir, keepFocusInOutline = false) {
       const flat = flatten(S.data.outline)
       if (!flat.length) return
@@ -176,6 +176,46 @@
       S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
       refreshChapterView()
       setTimeout(keepFocusInOutline ? focusOutlineRow : focusSelectedChapter, 20)
+    }
+
+    /**
+     * ③ 章节「上一节 / 下一节」的单位：含子节的节点在 ③ 与全部后代合为一张连续纸面，
+     * 整块算一节——往后跳时越过它的全部后代，往前跳时落回前一段纸面的第一个节点。
+     * 返回 null 表示已经在首 / 尾。
+     */
+    function adjacentChapterUnitId(fromId, dir) {
+      const flat = flatten(S.data.outline || [])
+      if (!flat.length) return null
+      const i = flat.findIndex(x => x.node.id === fromId)
+      if (i < 0) return null
+      if (dir > 0) {
+        let j = i + 1
+        while (j < flat.length && flat[j].depth > flat[i].depth) j++
+        return j < flat.length ? flat[j].node.id : null
+      }
+      let j = i - 1
+      if (j < 0) return null
+      while (flat[j].depth > 0) {
+        let p = j - 1
+        while (p >= 0 && flat[p].depth >= flat[j].depth) p--
+        if (p < 0) break
+        j = p
+      }
+      return flat[j].node.id
+    }
+
+    /** ③ 纸面「下一节 →」与 ⌥↑ / ⌥↓（焦点在纸面时）：按纸张单位切到上一节 / 下一节。 */
+    function selectAdjacentChapterUnit(dir) {
+      const id = adjacentChapterUnitId(S.ui.selectedChapterId, dir)
+      if (!id) { toast(dir > 0 ? '已经是最后一节' : '已经是第一节'); return false }
+      expandAncestors(id)
+      S.ui.selectedChapterId = id
+      S.transient.peek = null
+      S.transient.sel = null
+      S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
+      refreshChapterView()
+      setTimeout(focusSelectedChapter, 20)
+      return true
     }
 
     /** 重命名章节：空白标题忽略（保留原名），否则写回并按章节级刷新。 */

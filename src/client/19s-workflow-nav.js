@@ -62,6 +62,34 @@
       render()
     }
 
+    /**
+     * 进度点直达：点步骤条上的待办小点 = 切到该段并把视图预置到那件待办上——
+     * ① → 收件箱（未整理）视图；② → 勾上「只看未归类」；③ → 定位到第一节还没写正文的章节；④ → 直接到全文。
+     */
+    function segGoPending(seg) {
+      if (seg === 'inbox') {
+        S.ui.libTab = 'notes'
+        S.ui.noteScope = 'inbox'
+      } else if (seg === 'organize') {
+        S.ui.boardHideUsed = true
+      } else if (seg === 'draft') {
+        const all = flatten(S.data.outline || [])
+        const leaves = all.filter(x => !(x.node.children && x.node.children.length))
+        const hit = leaves.find(x => !String(x.node.draft || '').trim())
+        if (hit) {
+          if (typeof expandAncestors === 'function') expandAncestors(hit.node.id)
+          S.ui.selectedChapterId = hit.node.id
+          S.transient.peek = null
+          S.transient.sel = null
+          S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
+        } else if (typeof toast === 'function') toast('每一节都已经有正文了')
+      }
+      if (currentSeg() === seg) {
+        if (typeof saveUiPrefs === 'function') saveUiPrefs()
+        render()
+      } else setSeg(seg)
+    }
+
     /* —— 待办计数（全部派生） —— */
 
     /** 叶子节点（没有子节点的那些）——「待写 / 草稿」只数叶子，章自己不写正文。 */
@@ -122,20 +150,22 @@
       const leaves = all.filter(x => !(x.node.children && x.node.children.length))
       const todo = leaves.filter(x => !String(x.node.draft || '').trim()).length
       const un = uncommittedSummary(all)
-      const patch = (i, tip) => {
+      const patch = (i, tip, pending) => {
         const s = WORKFLOW_SEGS[i]
         const btn = btns[i]
         if (!s || !btn) return
         btn.title = `${s.no} ${s.label}：${s.hint}\n${tip}\n快捷键 ⌘${i + 1} / ⌥${i + 1}`
-        const el = btn.querySelector('.wd-flowseg-badge')
-        if (el && el.parentElement) el.parentElement.removeChild(el)
+        // 进度点：还有待办时亮一枚小点（数量细节留在悬停提示里；不写数字，保持按钮干净）
+        let dot = btn.querySelector('.wd-flowseg-dot')
+        if (pending && !dot) { dot = h('span', { class: 'wd-flowseg-dot', 'aria-hidden': 'true' }); btn.appendChild(dot) }
+        else if (!pending && dot) dot.remove()
       }
-      patch(2, `${todo} 节还没写`)
+      patch(2, `${todo} 节还没写`, todo > 0)
       const bodyBtn = btns[3]
       const oldTitle = bodyBtn ? String(bodyBtn.title || '') : ''
       const m = oldTitle.match(/引用问题 (\d+)/)
       const issues = m ? Number(m[1]) : 0
-      patch(3, `${un.tip} · 引用问题 ${issues}`)
+      patch(3, `${un.tip} · 引用问题 ${issues}`, un.count > 0 || issues > 0)
     }
 
     function renderSegNav() {
@@ -145,10 +175,10 @@
       const un = uncommittedSummary()
       // 导航按钮只保留序号 + 名称（保持简洁，不显示「XX 条 / XX 节」）；数量细节放在悬停提示里。
       const meta = {
-        inbox: { tip: `收件箱 ${c.inbox} 条（未整理）· 已整理 ${c.processed} 条 · 已挂章节 ${c.linked} 条` },
-        organize: { tip: `未归类 ${c.unclassified} 条笔记还没挂到任何节点（在 ① 素材里处理）` },
-        draft: { tip: `${c.todo} 节还没写` },
-        body: { tip: `${un.tip} · 引用问题 ${c.issues}` },
+        inbox: { tip: `收件箱 ${c.inbox} 条（未整理）· 已整理 ${c.processed} 条 · 已挂章节 ${c.linked} 条`, pending: c.inbox > 0 },
+        organize: { tip: `未归类 ${c.unclassified} 条笔记还没挂到任何节点（在 ① 素材里处理）`, pending: c.unclassified > 0 },
+        draft: { tip: `${c.todo} 节还没写`, pending: c.todo > 0 },
+        body: { tip: `${un.tip} · 引用问题 ${c.issues}`, pending: un.count > 0 || c.issues > 0 },
       }
       const btn = (s, i) => h('button', {
         class: 'wd-seg-btn wd-flowseg-btn' + (cur === s.key ? ' on' : ''),
@@ -156,10 +186,16 @@
         role: 'tab',
         'aria-selected': String(cur === s.key),
         title: `${s.no} ${s.label}：${s.hint}\n${meta[s.key].tip}\n快捷键 ⌘${i + 1} / ⌥${i + 1}`,
-        onClick: () => setSeg(s.key),
+        onClick: e => {
+          const t = e && e.target
+          const dot = t && typeof t.closest === 'function' ? t.closest('.wd-flowseg-dot') : null
+          if (dot) return segGoPending(s.key)
+          setSeg(s.key)
+        },
       },
         h('span', { class: 'wd-flowseg-no', 'aria-hidden': 'true' }, s.no),
         h('span', { class: 'wd-flowseg-label' }, s.label),
+        meta[s.key].pending ? h('span', { class: 'wd-flowseg-dot', 'aria-hidden': 'true' }) : null,
       )
       const kids = []
       WORKFLOW_SEGS.forEach((s, i) => {

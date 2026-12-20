@@ -56,7 +56,6 @@
         h('div', { class: 'wd-pane-head' },
           h('span', { class: 'wd-pane-title' }, '章节大纲'),
         ),
-        typeof renderOutlineDocTitleBlock === 'function' ? renderOutlineDocTitleBlock() : null,
         h('div', { class: 'wd-body-nav-body wd-scroll', 'data-scroll-key': 'body-nav' },
           rows.length ? rows : h('div', { class: 'wd-empty' }, '还没有章节：先到「大纲」里搭出章节，正文会按大纲顺序连起来。'),
         ),
@@ -241,7 +240,9 @@
       )
       setTimeout(() => bodyObserve(scroller), 0)
       const totalW = flat.reduce((sum, x) => sum + chapterWords(x.node), 0)
-      const totalTarget = flat.reduce((sum, x) => sum + (Number(x.node.targetWords) || 0), 0)
+      // 只有全部节点都设了目标字数才把「目标」加起来当全书目标；只设了某一节时不能拿单节目标跟全书字数并排
+      const allTargeted = flat.length > 0 && flat.every(x => (Number(x.node.targetWords) || 0) > 0)
+      const totalTarget = allTargeted ? flat.reduce((sum, x) => sum + (Number(x.node.targetWords) || 0), 0) : 0
       const commitReady = commitHasChanges(flat)
       const historyBar = typeof buildRichHistoryBar === 'function'
         ? buildRichHistoryBar(() => (typeof activeRichBodyEntry === 'function' ? activeRichBodyEntry() : null))
@@ -253,18 +254,18 @@
         aiTrigger.disabled = true
         aiTrigger.title = '还没有章节：先到大纲里创建章节，再使用 AI 辅助'
       }
-      // 与章节页共用 buildDocTopbar：最左历史按钮，最右 AI 辅助 + 版本提交
+      // 全文视图只有一个统一工具条（对当前获得焦点的一节生效），并入顶栏一行
+      const editToolbar = (typeof richEditorAvailable === 'function' && richEditorAvailable() && typeof buildUnifiedBodyRichToolbar === 'function')
+        ? buildUnifiedBodyRichToolbar()
+        : null
+      // 与章节页共用 buildDocTopbar：纸签 ｜ 历史按钮 ｜ 格式工具条 ｜ AI 辅助 + 版本提交，并为一行
       const totalBar = buildDocTopbar({
         className: 'wd-body-totalbar', leftClass: 'wd-body-total-left',
-        historyBar, aiTrigger, commitReady,
+        tag: '全文', historyBar, aiTrigger, commitReady, tools: editToolbar,
       })
-      // 全文视图只有一个统一工具条，固定在顶部；对当前获得焦点的某一节生效
-      const editBar = (typeof richEditorAvailable === 'function' && richEditorAvailable() && typeof buildUnifiedBodyRichToolbar === 'function')
-        ? h('div', { class: 'wd-body-editbar' }, buildUnifiedBodyRichToolbar())
-        : null
       // 底栏与章节页共用 buildEditorFoot：字数 / 目标字数 + 进度条 + 引用检查数
       const foot = buildEditorFoot({ words: totalW, target: totalTarget, issues: clientIssues(), className: 'wd-body-foot' })
-      return [totalBar, ...(editBar ? [editBar] : []), h('div', { class: 'wd-body-main' }, scroller, renderPreview()), foot]
+      return [totalBar, h('div', { class: 'wd-body-main' }, scroller, renderPreview()), foot]
     }
 
     /* —— 右栏：全书检查 —— */
@@ -574,7 +575,8 @@
       if (rootEl) {
         const flatNow = bodyFlat()
         const totalW = flatNow.reduce((sum, x) => sum + chapterWords(x.node), 0)
-        const totalTarget = flatNow.reduce((sum, x) => sum + (Number(x.node.targetWords) || 0), 0)
+        const allTargetedNow = flatNow.length > 0 && flatNow.every(x => (Number(x.node.targetWords) || 0) > 0)
+        const totalTarget = allTargetedNow ? flatNow.reduce((sum, x) => sum + (Number(x.node.targetWords) || 0), 0) : 0
         refreshEditorFootWords(rootEl.querySelector('.wd-body-foot'), totalW, totalTarget)
         syncCommitButton(rootEl.querySelector('.wd-body-totalbar .wd-commit-btn'), commitHasChanges(flatNow))
       }

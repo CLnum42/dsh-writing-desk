@@ -8,7 +8,7 @@
      * 共享的是外框、工具条与交互反馈，不把全书迁进一个巨型编辑器。
      */
 
-    /** 章节页 / 全文页一致的文稿级顶行：左（历史按钮），右（AI 辅助 + 版本提交）。 */
+    /** 章节页 / 全文页一致的文稿级顶行：纸签 ｜ 历史按钮 ｜ 格式工具条槽 ｜ AI 辅助 + 版本提交（并为一行）。 */
     function buildDocTopbar(opts) {
       const o = opts || {}
       const ready = !!o.commitReady
@@ -22,13 +22,41 @@
       const cls = 'wd-doc-toolbar' + (o.className ? ' ' + o.className : '')
       const leftCls = 'wd-doc-toolbar-left' + (o.leftClass ? ' ' + o.leftClass : '')
       return h('div', { class: cls },
+        o.tag ? h('span', { class: 'wd-paper-tag' }, o.tag) : null,
         h('div', { class: leftCls },
           o.historyBar || null,
         ),
+        h('div', { class: 'wd-doc-toolbar-tools', dataset: { docTools: '1' } }, o.tools || null),
         h('span', { class: 'grow' }),
         o.aiTrigger || null,
         commitBtn,
       )
+    }
+
+    /** 把异步挂载出来的富文本工具条放进当前顶栏的槽位；找不到槽位时返回 false，由调用方自行安放。 */
+    function mountDocToolbarInSlot(toolbarEl) {
+      if (!toolbarEl) return false
+      try {
+        if (typeof rootEl === 'undefined' || !rootEl) return false
+        const slot = rootEl.querySelector('.wd-doc-toolbar-tools')
+        if (!slot) return false
+        slot.innerHTML = ''
+        slot.appendChild(toolbarEl)
+        return true
+      } catch { return false }
+    }
+
+    /** ③ 子树连续纸面的工具条随纸面一起构建：挪进顶栏槽位，纸内不再单独占一行。 */
+    function adoptInlineDocToolbar(scope) {
+      if (!scope || !scope.querySelector) return
+      try {
+        const slot = scope.querySelector('.wd-doc-toolbar-tools')
+        const inline = scope.querySelector('.wd-chapter-flow-bar')
+        if (!slot || !inline) return
+        const bar = inline.querySelector('.wd-rich-toolbar')
+        if (bar) slot.appendChild(bar)
+        if (inline.parentNode) inline.parentNode.removeChild(inline)
+      } catch { /* ignore */ }
     }
 
     /** 底栏字数文案（有目标时显示「当前 / 目标 字」，否则只显示「当前 字」）。 */

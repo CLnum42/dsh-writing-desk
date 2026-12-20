@@ -446,6 +446,7 @@
       const conflictBtn = h('button', { class: 'wd-btn wd-btn-sm', title: '放弃我的未保存修改，重新载入服务端的最新版本', onClick: () => reloadLibDetailNoteFromServer() }, '载入最新版本')
       if (!st.conflict) conflictBtn.style.display = 'none'
       let saveTimer = null
+      let inboxBtnRef = null
 
       const paintState = () => {
         if (st.error) { stateHint.className = 'wd-err-text wd-note-savehint'; stateHint.textContent = st.error }
@@ -455,6 +456,7 @@
         }
         conflictBtn.style.display = st.conflict ? '' : 'none'
         inboxLabel.textContent = inInbox() ? '标为已整理' : '移回收件箱'
+        if (inboxBtnRef) inboxBtnRef.classList.toggle('wd-btn-primary', inInbox())
       }
 
       const scheduleAutoSave = () => {
@@ -578,7 +580,7 @@
       const titleNode = st.isNew ? '新建笔记' : '笔记'
       st._postCreateBtns = []
       const footer = [
-        st.id ? h('button', { class: 'wd-btn wd-btn-danger', onClick: deleteNoteFromDetail }, '删除') : null,
+        st.id ? h('button', { class: 'wd-btn wd-btn-sm wd-btn-ghost wd-btn-danger', title: '删除这条笔记', onClick: deleteNoteFromDetail }, ic('trash', 13)) : null,
         st.id ? (note && note.source && note.source.kind === 'file-block'
           ? h('button', { class: 'wd-btn', title: '在原文里定位这一段（黄色标记）', onClick: () => openSourceLocateModal(note) }, ic('file', 13), '回到原文')
           : note && note.source && note.source.kind === 'image-file'
@@ -589,7 +591,7 @@
         conflictBtn,
         (() => {
           const inboxBtn = h('button', {
-          class: 'wd-btn wd-btn-sm',
+          class: 'wd-btn wd-btn-sm' + (inInbox() ? ' wd-btn-primary' : ''),
           title: '整理状态：标为已整理表示这条笔记你已经加工过（与是否挂章节无关）；再点可移回收件箱',
           onClick: async () => {
             if (!st.id) return
@@ -602,8 +604,9 @@
               refreshRegion('lib')
             } catch (e) { toast('更新整理状态失败：' + (e && e.message ? e.message : e), 'err') }
           },
-          }, ic(inInbox() ? 'check' : 'up', 13), inboxLabel)
+          }, ic('check', 13), inboxLabel)
           if (!st.id) inboxBtn.style.display = 'none'
+          inboxBtnRef = inboxBtn
           return inboxBtn
         })(),
         (() => {

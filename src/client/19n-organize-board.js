@@ -668,6 +668,7 @@
         if (noDrag) { e.preventDefault(); noDrag = false; return }
         boardDrag = { noteId: n.id, fromKey: colKey }
         card.classList.add('dragging')
+        boardSetDragging(true, card.closest ? (card.closest('.wd-org') || rootEl) : rootEl)
         try {
           if (ctx.materialDrag) {
             // 写作页：拖到正文 = 插入整条笔记文字；落在另一张卡片上 = 调序
@@ -684,6 +685,7 @@
         noDrag = false
         card.classList.remove('dragging')
         boardClearMark()
+        boardSetDragging(false, card.closest ? (card.closest('.wd-org') || rootEl) : rootEl)
       })
       card.addEventListener('dragover', e => {
         if (!boardDrag || boardDrag.noteId === n.id) return
@@ -753,11 +755,6 @@
         typeof renderOutlineDocTitleBlock === 'function' ? renderOutlineDocTitleBlock() : null,
         renderOutlineProgress(),
         treeHost,
-        cols.length ? h('div', { class: 'wd-outline-foot' },
-          h('div', { class: 'wd-outline-foot-row' },
-            h('div', { class: 'wd-outline-legend', title: '↑↓ 切换章节 · Enter 去 ③ 章节 · 双击标题或 F2 重命名 · ⇧Enter 新建同级 · ⌥↑↓ 移动 · ⌘⌫ 删除 · 拖动行可调整顺序' }, '↑↓ 切换 · Enter 去章节 · F2 改名'),
-          ),
-        ) : null,
       )
     }
 
@@ -798,10 +795,11 @@
       return boardPlanSections(key).map(sec => sec.node.id)
     }
 
-    /** 拖拽笔记经过中栏时给大纲板标记 is-dragging（显示各小节的投放提示）。 */
-    function boardSetDragging(on) {
-      if (!rootEl) return
-      const el = rootEl.querySelector('.wd-plan-paper') || rootEl.querySelector('.wd-org-board')
+    /** 拖拽笔记经过中栏时给大纲板标记 is-dragging（显示各小节的投放提示）。scopeEl 缺省为整个应用根。 */
+    function boardSetDragging(on, scopeEl) {
+      const scope = scopeEl || rootEl
+      if (!scope || typeof scope.querySelector !== 'function') return
+      const el = scope.querySelector('.wd-plan-paper') || scope.querySelector('.wd-org-board')
       const board = el && el.closest ? el.closest('.wd-org-board') : null
       if (board) board.classList.toggle('is-dragging', !!on)
     }
@@ -1047,6 +1045,7 @@
         dataset: { noteId: n.id },
         title: canDrop ? `单击打开；拖到中间的规划稿对应小节 = 挂到该节点下（当前选的是「${boardColTitle(key)}」）` : '单击打开',
       },
+        canDrop ? h('span', { class: 'wd-drag-handle', 'aria-hidden': 'true' }, ic('grip', 14)) : null,
         h('div', { class: 'wd-li-main' },
           h('div', { class: 't' }, lead),
           preview ? h('div', { class: 'x wd-note-preview' }, preview) : null,
@@ -1093,10 +1092,11 @@
         openLibDetail('note', n.id)
       })
       if (canDrop) {
+        const orgScope = () => (row.closest ? (row.closest('.wd-org') || rootEl) : rootEl)
         row.addEventListener('dragstart', e => {
           boardDrag = { noteId: n.id, fromKey: null }
           row.classList.add('dragging')
-          boardSetDragging(true)
+          boardSetDragging(true, orgScope())
           try {
             e.dataTransfer.effectAllowed = 'copyMove'
             e.dataTransfer.setData('text/plain', n.id)
@@ -1106,7 +1106,7 @@
           boardDrag = null
           row.classList.remove('dragging')
           boardClearMark()
-          boardSetDragging(false)
+          boardSetDragging(false, orgScope())
         })
       }
       return row
@@ -1158,7 +1158,7 @@
           search,
           kindSel,
           sortSel,
-          h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', title: '新建一条空白笔记，直接开始写', onClick: () => openLibDetail('note', null) }, ic('plus', 13), '新建'),
+          h('button', { class: 'wd-btn wd-btn-sm', title: '新建一条空白笔记，直接开始写', onClick: () => openLibDetail('note', null) }, ic('plus', 13), '新建'),
           h('button', {
             class: 'wd-btn wd-btn-sm',
             title: '从 Zotero 文献或本机文件导入笔记…',

@@ -401,7 +401,8 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
     let entry = null
     const toolbar = isFlow ? null : buildRichChapterToolbar({ get view() { return handle && handle.view }, getDoc() { return handle && handle.getDoc() }, setDoc(d) { if (handle) handle.setDoc(d) }, focus() { if (handle) handle.focus() } }, current, paintRef, '')
     if (isFlow) paintRef.paint = () => { if (activeRichBodyId === cid) paintUnifiedBodyRichToolbar() }
-    if (toolbar) wrapEl.appendChild(toolbar.el)
+    // 工具条并入章节顶栏一行；找不到顶栏槽位（如嵌入其它容器）时仍放在纸面顶部
+    if (toolbar && !(typeof mountDocToolbarInSlot === 'function' && mountDocToolbarInSlot(toolbar.el))) wrapEl.appendChild(toolbar.el)
     wrapEl.appendChild(mountEl)
     host.appendChild(wrapEl)
     handle = mountRichEditor(mountEl, {

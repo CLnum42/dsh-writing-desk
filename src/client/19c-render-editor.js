@@ -326,6 +326,19 @@
       const paper = isSubtree && typeof renderChapterSubtreeFlow === 'function'
         ? renderChapterSubtreeFlow(chapter)
         : renderPaperFlow(chapter)
+      // 纸面右上角「下一节 →」：写完这一节一次点击（或 ⌥↓）进入下一节；含子节的章整块算一节；最后一节不显示
+      const nextUnitId = typeof adjacentChapterUnitId === 'function' ? adjacentChapterUnitId(chapter.id, 1) : null
+      if (nextUnitId && paper && typeof paper.appendChild === 'function') {
+        const nh = findChapter(S.data.outline || [], nextUnitId)
+        const nextTitle = nh ? nodeTitle(nh.node, nh.depth) : ''
+        paper.appendChild(h('button', {
+          class: 'wd-next-sec-btn', type: 'button',
+          title: `下一节${nextTitle ? '：' + nextTitle : ''}（⌥↓）`,
+          'aria-label': '下一节',
+          dataset: { nextChapter: nextUnitId },
+          onClick: e => { e.preventDefault(); e.stopPropagation(); selectAdjacentChapterUnit(1) },
+        }, h('span', null, '下一节'), ic('right', 12)))
+      }
 
       const words = chapterUnitWords(chapter)
       const iss = clientIssues()
@@ -353,10 +366,10 @@
             dataset: { aiBtn: '1' }, 'aria-haspopup': 'dialog',
             onClick: e => toggleAiPopover(e.currentTarget, chapter),
           }, ic('spark', 13), 'AI 辅助')
-      // 顶行（与全文共用 buildDocTopbar）：最左 保存/撤销/重做，最右 AI 辅助 + 版本提交
+      // 顶行（与全文共用 buildDocTopbar）：纸签 ｜ 保存/撤销/重做 ｜ 格式工具条槽 ｜ AI 辅助 + 版本提交，并为一行
       const topbar = buildDocTopbar({
         className: 'wd-chapter-actions', leftClass: 'wd-chapter-actions-left',
-        historyBar, aiTrigger, commitReady,
+        tag: '正文', historyBar, aiTrigger, commitReady,
       })
       const editor = h('div', { class: 'wd-editor' },
         h('div', { class: 'wd-chapter-head wd-chapter-head-actions' }, topbar),
@@ -369,6 +382,8 @@
         ),
         foot,
       )
+      // 子树连续纸面的工具条随纸面一起构建：挪进顶栏槽位，纸内不再单独占一行
+      if (typeof adoptInlineDocToolbar === 'function') adoptInlineDocToolbar(editor)
       setTimeout(() => {
         updateReviseBtn()
       }, 0)

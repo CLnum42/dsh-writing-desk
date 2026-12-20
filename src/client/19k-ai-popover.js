@@ -24,7 +24,7 @@
           if (!chapter) return
           toggleAiPopover(e.currentTarget, chapter)
         },
-      }, ic('spark', 13), 'AI 辅助')
+      }, ic('spark', 13), h('span', { class: 'wd-ai-trigger-label' }, 'AI 辅助'))
       return btn
     }
 

@@ -232,15 +232,19 @@
         selectProject(id)
       })
 
-      const savedLbl = h('span', null, S.transient.saveState === 'saving' ? '正在自动保存…' : S.transient.saveState === 'error' ? '保存失败' : `已自动保存 ${fmtTime(S.transient.lastSavedAt)}`)
-      const savedot = h('span', { class: 'wd-savedot' + (S.transient.saveState === 'saving' ? ' saving' : S.transient.saveState === 'error' ? ' err' : '') }, h('i'), savedLbl)
+      // 保存状态用一枚圆点表达（绿 = 已保存 · 橙 = 保存中 · 红 = 失败），时间与说明只在悬停提示里；失败时才带文字。
+      const saveSt = S.transient.saveState
+      const savedTip = saveSt === 'saving' ? '正在自动保存…' : saveSt === 'error' ? '保存失败' : `已自动保存 ${fmtTime(S.transient.lastSavedAt)}`
+      const savedot = h('span', { class: 'wd-savedot' + (saveSt === 'saving' ? ' saving' : saveSt === 'error' ? ' err' : ''), title: savedTip, 'aria-label': savedTip },
+        h('i'),
+        saveSt === 'error' ? h('span', { class: 'wd-savedot-txt' }, '保存失败') : null)
       if (!S.data.project) savedot.style.display = 'none'
 
       // 四段流程导航（设计稿 §3；现文案为 ① 素材 → ② 大纲 → ③ 章节 → ④ 全文），带派生待办计数
       const modeSwitch = renderSegNav()
 
       const historyBtn = S.data.project
-        ? h('button', { class: 'wd-btn wd-btn-sm', title: '提交历史（对比 / 恢复）', 'aria-haspopup': 'dialog', 'aria-expanded': String(!!S.ui.historyOpen), dataset: { historyBtn: '1' }, onClick: () => toggleHistory() }, ic('history', 14), '历史')
+        ? h('button', { class: 'wd-iconbtn', type: 'button', title: '提交历史（对比 / 恢复）', 'aria-label': '提交历史', 'aria-haspopup': 'dialog', 'aria-expanded': String(!!S.ui.historyOpen), dataset: { historyBtn: '1' }, onClick: () => toggleHistory() }, ic('history', 15))
         : null
 
       // 导出菜单只保留「进入导出弹窗」的两个入口；范围（整书 / 当前章节 / 所选章节）统一在弹窗里切换。
@@ -250,11 +254,11 @@
         { label: '导出当前章节…', icon: 'download', disabled: !S.ui.selectedChapterId, hint: S.ui.selectedChapterId ? '' : '先选章节', onClick: () => openExportModal({ scope: 'current' }) },
       ])
       const exportBtn = S.data.project
-        ? h('button', { class: 'wd-btn wd-btn-sm', title: '导出（范围 / 预览 / 格式）', 'aria-haspopup': 'menu', dataset: { exportBtn: '1' }, onClick: e => {
+        ? h('button', { class: 'wd-iconbtn', type: 'button', title: '导出（范围 / 预览 / 格式）', 'aria-label': '导出', 'aria-haspopup': 'menu', dataset: { exportBtn: '1' }, onClick: e => {
             let anchor = e.currentTarget
             if (S.ui.historyOpen) { toggleHistory(false); anchor = rootEl && rootEl.querySelector('[data-export-btn]') }
             if (anchor) openExportMenu(anchor)
-          } }, ic('download', 14), '导出', ic('down', 11))
+          } }, ic('download', 15))
         : null
 
       const focusBtn = S.data.project

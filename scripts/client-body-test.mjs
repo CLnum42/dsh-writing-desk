@@ -351,21 +351,17 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
     !!host.querySelector('.wd-body-nav') && !!host.querySelector('.wd-body-center') && !!checksEl(),
     [!!host.querySelector('.wd-body-nav'), !!host.querySelector('.wd-body-center'), !!checksEl()])
   check('中栏挂 data-region="center"，沿用既有分区重绘入口', !!host.querySelector('[data-region="center"].wd-body-center'))
-  check('左栏是大纲导航（没有拖拽手柄 / 没有增删按钮；顶部有题目框）',
+  check('左栏是大纲导航（没有拖拽手柄 / 没有增删按钮）',
     host.querySelectorAll('.wd-body-nav .wd-grip').length === 0 && host.querySelectorAll('.wd-body-nav .wd-node-row input').length === 0)
-  const docTitleIn = host.querySelector('.wd-body-nav .wd-outline-doc-title')
-  check('左栏章节大纲顶部有题目框，默认显示项目名称', !!docTitleIn && docTitleIn.value === '正文视图冒烟' && !!host.querySelector('.wd-body-nav .wd-outline-doc-subtitle'), docTitleIn && docTitleIn.value)
-  docTitleIn.value = '独立文稿题目'
-  fire(docTitleIn, 'input', { target: docTitleIn })
-  fire(docTitleIn, 'blur', { target: docTitleIn })
-  await sleep(20)
-  check('改动题目只保存为 docTitle，不同步改项目名称', S.data.project.docTitle === '独立文稿题目' && S.data.project.name === '正文视图冒烟' && docTitleIn.value === '独立文稿题目', { docTitle: S.data.project.docTitle, name: S.data.project.name })
+  check('④ 左栏不再重复题目块（题目只在 ② 大纲左栏编辑一次）', !host.querySelector('.wd-body-nav .wd-outline-doc-title') && !host.querySelector('.wd-body-nav .wd-outline-doc'))
   check('左栏只显示章节标题，不显示字数 / 笔记数', (() => {
     const nav = host.querySelector('.wd-body-nav')
     const row = nav.querySelector('.wd-body-nav-row')
     return textOf(nav).includes('章节大纲') && !/\d+\s*字|笔记/.test(textOf(row)) && !row.querySelector('.wd-body-nav-w') && !row.querySelector('.wd-node-dot')
   })())
   const bodyFoot = host.querySelector('.wd-body-center .wd-body-foot.wd-editor-foot')
+  check('④ 顶行与格式工具条并为一行（顶栏内留工具条槽位，不再有单独一行的 .wd-body-editbar）',
+    !!host.querySelector('.wd-body-totalbar.wd-doc-toolbar .wd-doc-toolbar-tools') && !!host.querySelector('.wd-body-totalbar .wd-paper-tag') && !host.querySelector('.wd-body-editbar'))
   check('正文中栏底部显示全书总字数与引用检查数（与章节页脚一致，不在顶栏重复）',
     !!bodyFoot && !!bodyFoot.querySelector('.wd-draft-words')
       && /^\d+(\s*\/\s*\d+)?\s*字$/.test(textOf(bodyFoot.querySelector('.wd-draft-words')))
