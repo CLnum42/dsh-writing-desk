@@ -839,6 +839,10 @@ function selectChapter(key) {
   S.ui.selectedChapterId = 'c1'
   S.ui.orgPicked = true
   rebuild()
+  check('② 大纲不显示 ① 素材的子页签（笔记 / 批注 / 资料），只留大纲引导提示',
+    libRegion().querySelectorAll('.wd-lib-tab').length === 0 && !libRegion().querySelector('.wd-lib-tabs') &&
+    !!libRegion().querySelector('.wd-lib-nav-board') && textOf(libRegion().querySelector('.wd-lib-nav-board')).includes('② 大纲'),
+    libRegion().querySelector('.wd-lib-nav') && textOf(libRegion().querySelector('.wd-lib-nav')).slice(0, 80))
   const boardTools = libRegion().querySelector('.wd-org-pool .wd-left-tools')
   const boardNew = findByText(boardTools, '.wd-btn', '新建')
   const boardImport = findByText(boardTools, '.wd-btn', '导入')
@@ -1536,6 +1540,7 @@ function selectChapter(key) {
   check('大纲切换前批注详情已打开', !!libRegion().querySelector('.wd-lib-detail[data-detail-kind="annotation"]'))
   client.setSeg('organize'); await sleep(20); rebuild(); await sleep(20)
   check('切到 ② 大纲时自动收掉批注详情，不把批注带进大纲右栏', S.ui.mode === 'library' && S.ui.noteView === 'board' && S.ui.libDetail === null && !libRegion().querySelector('.wd-lib-detail[data-detail-kind="annotation"]'), { mode: S.ui.mode, view: S.ui.noteView, detail: S.ui.libDetail })
+  check('切到 ② 大纲后素材导航条只剩大纲提示，不再出现子页签', libRegion().querySelectorAll('.wd-lib-tab').length === 0 && !!libRegion().querySelector('.wd-lib-nav-board') && textOf(libRegion().querySelector('.wd-lib-nav')).includes('② 大纲'))
   const poolElAfterSeg = libRegion().querySelector('.wd-org-pool')
   check('② 大纲右栏仍是「全部笔记」池，且没有批注行', !!poolElAfterSeg && textOf(poolElAfterSeg).includes('全部笔记') && !libRegion().querySelector('.wd-org-row[data-note-id="a1"]') && !libRegion().querySelector('.wd-org-row[data-note-id="n5"]'), poolElAfterSeg && textOf(poolElAfterSeg).slice(0, 80))
   await client.switchLibTab('annos'); rebuild(); await sleep(20)

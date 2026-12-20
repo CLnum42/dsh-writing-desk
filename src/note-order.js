@@ -1,5 +1,5 @@
 /**
- * 整理视图（卡片墙）的列顺序与 AI 排序理由。**列 = 大纲章节**（+「未归类」）。
+ * ② 大纲的笔记顺序与旧 AI 排序理由（旧卡片墙兼容模型）。**列 = 大纲章节**（+「未归类」兼容键）。
  *
  *   project.noteOrder = { [chapterId | 'none']: [noteId, ...] }
  *   project.noteRank  = { [chapterId]: { at, reasons: { [noteId]: '一句理由' } } }
@@ -9,14 +9,14 @@
  * 顺序与理由按章节 id 存。旧数据没有这些字段时一律按空处理。
  */
 
-/** 整理视图里「未归类」列的键（笔记没挂到任何章节）。不是合法章节 id，不会和真实章节撞名。 */
+/** 旧整理列里「未归类」列的键（笔记没挂到任何章节），仅作兼容；不是合法章节 id，不会和真实章节撞名。 */
 export const UNCLASSIFIED_KEY = 'none'
 export const NOTE_ORDER_COLUMNS_MAX = 120
 export const NOTE_ORDER_ITEMS_MAX = 2000
 export const NOTE_RANK_REASON_MAX = 160
 
 /**
- * 整理视图里每列的笔记顺序：只保留项目里真实存在的章节与笔记，去重、限长；空列直接丢掉。
+ * 每列的笔记顺序（② 大纲与旧整理列共用）：只保留项目里真实存在的章节与笔记，去重、限长；空列直接丢掉。
  * 顺序里没有的笔记由客户端按默认顺序补在后面，所以这里不做「必须覆盖全部笔记」的校验。
  */
 export function sanitizeNoteOrder(raw, { chapterIds, noteIds }) {
@@ -45,7 +45,7 @@ export function sanitizeNoteOrder(raw, { chapterIds, noteIds }) {
 }
 
 /**
- * 整理视图里「AI 相关性排序」的结果（每列一份）：
+ * 旧「AI 相关性排序」的结果（每列一份，接口保留兼容）：
  *   project.noteRank = { [章节 id]: { at, reasons: { [noteId]: '一句理由' } } }
  * 「未归类」不参与 AI 排序；只保留真实存在的章节与笔记，理由限 160 字；没有理由的列直接丢掉。
  */

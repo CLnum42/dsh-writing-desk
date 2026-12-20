@@ -193,7 +193,7 @@
           h('div', { class: 'wd-faint', style: { marginTop: '4px' } }, `文献键：${it.key}`),
         )
         actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openRefModal(it.key) }, '查看详情'))
-        actions.push(h('button', { class: 'wd-btn wd-btn-sm', title: '在正文光标处插入 [[cite:键]]', onClick: () => insertCitation(it.key) }, ic('link', 12), '插入引用'))
+        actions.push(h('button', { class: 'wd-btn wd-btn-sm', title: '在正文光标处插入文献引用（按当前引用样式）', onClick: () => insertCitation(it.key) }, ic('link', 12), '插入引用'))
         actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openExternal('ref', it.key) }, ic('external', 12), '在 Zotero 中打开'))
       }
       actions.push(opts.readOnly ? null : h('button', { class: 'wd-btn wd-btn-sm wd-btn-danger', onClick: () => unlinkMaterial(kind, id) }, '解除关联'))

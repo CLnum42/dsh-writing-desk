@@ -62,7 +62,7 @@
       toast(kind === 'note' ? `已插入笔记全文（${text.length} 字）· ⌘Z 可撤销` : '已插入资料名称')
     }
 
-    /** 搜索即添加：把资料库里的笔记 / 资料（或已限定范围内的文献）挂到本章，不经过弹窗。 */
+    /** 搜索即添加：把素材页里的笔记 / 资料（或已限定范围内的文献）挂到本章，不经过弹窗。 */
     function linkMaterial(kind, id) {
       const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
       if (!hit) return
@@ -266,7 +266,7 @@
       setTimeout(() => filter.focus(), 30)
     }
 
-    /** 资料库批量操作：把选中的笔记 / 资料关联到章节（可多选章节，只增不删）。 */
+    /** 素材页批量操作：把选中的笔记 / 资料关联到章节（可多选章节，只增不删）。 */
     function openSendToChapterModal(kind) {
       if (!S.data.project) return
       const isNote = kind === 'note'
@@ -505,7 +505,7 @@
       return { done, failed, lastError }
     }
 
-    /** 资料库批量删除：逐条走现有删除接口（服务端会把章节里的关联一并解除）。 */
+    /** 素材页批量删除：逐条走现有删除接口（服务端会把章节里的关联一并解除）。 */
     async function batchDeleteMaterials(kind) {
       if (!S.data.project) return
       const isNote = kind === 'note'
@@ -541,15 +541,15 @@
       else toast(`已删除 ${done} 条资料（原数据已备份到项目 .trash 目录）`)
     }
 
-    /** 这条笔记来自候选池（Zotero 批注 / 笔记，或资料文件的某个段落）——移出项目后会回到候选池，可再次被采纳。 */
+    /** 这条笔记来自可重新导入的来源（Zotero 批注 / 笔记，或资料文件的某个段落）——移出项目后可在「导入」面板重新导入。 */
     function noteHasSourcePool(n) {
       const k = n && n.source && n.source.kind
       return k === 'zotero-annotation' || k === 'zotero-note' || k === 'file-block'
     }
 
     /**
-     * 批量「退回候选池」：把来自 Zotero / 资料文件的笔记移出项目，它们重新出现在「挑选批注…」的候选里。
-     * 本地笔记没有候选池，跳过并说明。章节里的关联一并解除（与删除同一条接口，服务端仍留 .trash 备份）。
+     * 批量「退回未导入」：把来自 Zotero / 本机文件的笔记移出项目，以后可在「导入」面板重新挑选导入。
+     * 本地手写笔记没有可退回的来源，跳过并说明。章节里的关联一并解除（与删除同一条接口，服务端仍留 .trash 备份）。
      */
     async function batchReturnToPool() {
       if (!S.data.project) return
@@ -558,17 +558,17 @@
       const notes = ids.map(id => S.data.notes.find(n => n.id === id)).filter(Boolean)
       const pool = notes.filter(noteHasSourcePool)
       const skip = notes.length - pool.length
-      if (!pool.length) { toast('选中的都是本地笔记，没有候选池可退', 'warn'); return }
+      if (!pool.length) { toast('选中的都是本地手写笔记，没有可退回的来源', 'warn'); return }
       const ok = await confirmDialog({
-        title: '退回候选池',
-        message: `把选中的 ${pool.length} 条笔记退回候选池？\n\n它们会从项目笔记里移出（章节里的关联一并解除），回到 Zotero / 资料的候选池：以后在「挑选批注…」里还能重新采纳。${skip ? `\n另有 ${skip} 条本地笔记没有候选池，会跳过不动。` : ''}`,
+        title: '退回未导入',
+        message: `把选中的 ${pool.length} 条笔记退回未导入？\n\n它们会从项目笔记里移出（章节里的关联一并解除）；Zotero 批注 / 笔记或文件段落以后可在「导入」面板重新导入。${skip ? `\n另有 ${skip} 条本地手写笔记没有可退回的来源，会跳过不动。` : ''}`,
         confirmText: `退回 ${pool.length} 条`,
       })
       if (!ok) return
       const r = await removeNotesByIds(pool.map(n => n.id))
       if (r.failed && !r.done) { toast(`退回失败：${r.lastError}`, 'err'); return }
       if (r.failed) toast(`已退回 ${r.done} 条，${r.failed} 条失败（${r.lastError}）`, 'warn')
-      else toast(`已把 ${r.done} 条笔记退回候选池${skip ? `（跳过 ${skip} 条本地笔记）` : ''}，可在「挑选批注…」里重新采纳`)
+      else toast(`已把 ${r.done} 条笔记退回未导入${skip ? `（跳过 ${skip} 条本地笔记）` : ''}，以后可在「导入」面板重新导入`)
     }
 
     /* ── P1d：同页高亮合并 ── */

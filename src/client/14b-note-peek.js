@@ -34,7 +34,7 @@
       render()
     }
 
-    /** 停靠阅读的前后翻页顺序：优先当前章节的笔记列表，否则资料库全部笔记。 */
+    /** 停靠阅读的前后翻页顺序：优先当前章节的笔记列表，否则素材页全部写作者笔记。 */
     function dockNavList(noteId) {
       const ch = currentChapterForLink()
       const linked = ch ? (ch.noteIds || []).filter(id => S.data.notes.some(n => n.id === id)) : []
@@ -43,7 +43,7 @@
       return base.includes(noteId) ? base : [noteId, ...base]
     }
 
-    /** 打开速读抽屉；listIds 是「上一条 / 下一条」的翻阅顺序（缺省为资料库完整笔记列表）。 */
+    /** 打开速读抽屉；listIds 是「上一条 / 下一条」的翻阅顺序（缺省为素材页完整写作者笔记列表）。 */
     function openNotePeek(noteId, listIds) {
       const n = S.data.notes.find(x => x.id === noteId)
       if (!n) { toast('笔记不存在或已被删除', 'warn'); return }

@@ -1,7 +1,7 @@
 /* ───────────────────────── render: library detail pane (右侧阅读 / 编辑) ───────────────────────── */
 
     /*
-     * 资料库两列布局：左列是紧凑的条目列表（几百条笔记也能快速扫读、批量勾选），右列是当前条目的
+     * 素材页三栏布局的右栏：左栏是分类导航，中栏是紧凑的条目列表（几百条笔记也能快速扫读、批量勾选），右栏是当前条目的
      * 阅读 / 编辑区。点列表条目只换右栏内容，不再弹居中模态窗，因此可以快速连续切换条目。
      * 未保存的笔记草稿放在模块级 libDetailState 里：refreshRegion('lib') 会整体重建列表与详情 DOM，
      * 草稿必须活在 DOM 之外；切换条目 / 切换页签 / 关闭详情时先自动保存，保存失败则停留在原处。
@@ -304,7 +304,7 @@
       return renderRefDetail(d.id, backLabel)
     }
 
-    /** 整理视图（资料库·笔记 → 整理）：详情在右栏里，右栏原本是「全部笔记」清单。 */
+    /** ② 大纲右栏：详情在右栏里，右栏原本是「全部笔记」清单。 */
     function inOrganizeView() {
       return S.ui.mode === 'library' && S.ui.noteView === 'board'
     }
@@ -623,7 +623,7 @@
           title: '用 AI 为这条长笔记生成卡片小标题（只写摘要，不改正文；不会自动批量生成）',
           onClick: () => generateNoteSummary(st.id),
         }, ic('spark', 13), noteSummaryBusy === st.id ? '生成摘要中…' : noteAiSummaryText(note) ? '刷新 AI 摘要' : '生成 AI 摘要') : null,
-        // 整理页只管挂接与顺序，不往正文里写东西
+        // ② 大纲只管挂接与顺序，不往正文里写东西
         st.id && !inOrganizeView() ? h('button', { class: 'wd-btn', title: '把整条笔记文字插入当前章节正文的光标处（光标不在正文时插到末尾）', onClick: () => insertNoteExcerpt(note || st, undefined) }, ic('note', 13), '插入笔记全文') : null,
       ]
       st._postCreateBtns = footer.filter(b => b && (b.textContent === '标为已整理' || b.textContent === '移回收件箱' || /挂到章节|已挂/.test(b.textContent || '')))

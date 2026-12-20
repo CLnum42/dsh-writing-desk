@@ -3,7 +3,7 @@
      * 四段之间不做门禁：只做提示与计数，全部派生、不落盘。
      * 段位本身也是派生的——由既有的 S.ui.mode + S.ui.noteView 推出来，不新增第四个状态字段。
      * P6 起顶栏文案是 ① 素材 / ② 大纲 / ③ 章节 / ④ 全文（2026-12-20 第①段由「笔记」改名为「素材」）；对应关系（括号内是设计稿旧称谓）：
-     *   ① 素材（资料库 / 笔记页）= library + 笔记 / 资料      ② 大纲（整理）= library + 整理
+     *   ① 素材（笔记 / 批注 / 资料）= library + noteView=list      ② 大纲 = library + noteView=board
      *   ③ 章节（整合） = write（起草工位：对着本节规划与笔记写正文）   ④ 全文（正文）= body（统稿检查台）
      */
 
@@ -34,7 +34,7 @@
       const target = segTarget(seg)
       if (!target || currentSeg() === seg) return
       S.transient.peek = null
-      // 离开资料库前把右栏未保存的笔记草稿存掉
+      // 离开素材页前把右栏未保存的笔记草稿存掉
       if (S.ui.mode === 'library') flushLibDetailNote()
       // 批注只属于 ① 素材 → 批注页：切到 ② 大纲 / ③ 章节 / ④ 全文（或 ① 的笔记视图）时收掉批注阅读面板，
       // 避免 ② 右栏「全部笔记」池旁残留一条批注，跨进写作侧。
@@ -51,7 +51,7 @@
       S.ui.mode = target.mode
       if (target.libTab) S.ui.libTab = target.libTab
       if (target.noteView) S.ui.noteView = target.noteView
-      // 跨出 / 跨进资料库：换一套三栏，浮层与预览都按新视图重算
+      // 跨出 / 跨进素材页：换一套三栏，浮层与预览都按新视图重算
       if (wasLib !== willLib) {
         S.transient.sel = null
         S.transient.preview = null

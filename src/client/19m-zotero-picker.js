@@ -1,7 +1,7 @@
 /* ───────────────────────── 「挑选笔记」面板（Zotero 批注 / 文件段落） ───────────────────────── */
 
     /*
-     * 挑选漏斗：来源（Zotero 文献 | 资料库文件）→ 范围（一篇文献 / 一份文件）→ 筛（颜色 / 类型 / 关键词 / 隐藏已导入）→ 采（整组或单条勾选）。
+     * 挑选漏斗：来源（Zotero 文献 | 已归档的本机文件）→ 范围（一篇文献 / 一份文件）→ 筛（颜色 / 类型 / 关键词 / 隐藏已导入）→ 采（整组或单条勾选）。
      * 候选只索引、不落盘；采纳时由服务端按 key 重新抓取 / 重新切块再入库，所以这里不需要把正文传回去。
      * 面板状态放在 S.transient.notePicker，关闭即清空；重绘统一走 pickerPaint。
      */
@@ -129,7 +129,7 @@
           if (!st.scope) st.allItems = st.items
           st.fetchedAt = r.fetchedAt || ''
         }
-        // 候选池不落盘：把「还没采纳的候选数」记进缓存，顶栏与 inbox 三态直接读它（只在 Zotero 口径下算）
+        // 候选不落盘：把「还没导入的候选数」记进缓存，导入面板与顶栏提示直接读它（只在 Zotero 口径下算）
         if (st.source !== 'file') S.cache.candidateCount = st.candidates.filter(c => !pickerImported(c)).length
         const alive = new Set(st.candidates.filter(c => !pickerImported(c)).map(c => c.key))
         st.sel = new Set([...st.sel].filter(k => alive.has(k)))
@@ -182,7 +182,7 @@
       else st.sel.add(key)
     }
 
-    /** 从面板空态直接回资料库整理现有笔记（按颜色分组列出）。 */
+    /** 从面板空态直接回素材页笔记页签整理现有笔记（按颜色分组列出）。 */
     function goOrganizeFromPicker() {
       closeModal()
       S.ui.libTab = 'notes'
@@ -217,7 +217,7 @@
         fileId,                 // 文件来源：选中的文件 id
         fileInfo: null,         // 文件来源：{ id, name, kind, total }
         truncated: false,       // 文件来源：切出的段数被上限截断
-        files,                  // 可切块的文件清单（资料库里的 docx / md / txt）
+        files,                  // 可切块的文件清单（已归档的本机 docx / md / txt）
         candidates: [],
         items: [],              // 本次抓取涉及的条目（带批注数与错误）
         allItems: [],           // 全量抓取时记下每篇的批注数：范围下拉要一直能回到别的文献

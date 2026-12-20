@@ -140,7 +140,7 @@
           ))))
         }
         if (d.deleted.length) {
-          body.appendChild(sectionHead(`在 Zotero 里已找不到（${d.deleted.length}）`, '批注可能被删了或移出了集合。不会自动删除；不需要的话可在笔记清单里勾选它们，点「退回候选池」或删除'))
+          body.appendChild(sectionHead(`在 Zotero 里已找不到（${d.deleted.length}）`, '批注可能被删了或移出了集合。不会自动删除；不需要的话可在素材页勾选它们，点「退回未导入」或删除'))
           body.appendChild(h('div', { class: 'wd-sync-list locked' }, d.deleted.map(row => h('div', { class: 'wd-sync-row locked' },
             h('span', { class: 'wd-sync-lock' }, ic('warn', 12)),
             h('div', { class: 'wd-sync-main' },

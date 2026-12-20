@@ -219,7 +219,7 @@
 .wd-picker-selcount { font-weight: 600; }
 .wd-picker-list:focus-visible, .wd-colorpick:focus-visible, .wd-pk-row:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 1px; }
 
-/* ── 整理视图：左大纲 / 中本章资料板 / 右全部笔记（资料库·笔记 → 整理） ── */
+/* ── ② 大纲：左章节树 / 中统一规划稿编辑器 / 右全部笔记 ── */
 .wd-lib-viewseg { margin: 0 0 6px 10px; }
 .wd-lib-body.board { max-width: none; flex-direction: row; align-items: stretch; padding: 8px 12px 12px; }
 .wd-org { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; align-items: stretch; gap: 10px; overflow-x: auto; }
@@ -403,4 +403,5 @@
 .wd-anno-detail-hint { line-height: 1.65; }
 .wd-anno-promoted-hint { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 8px 10px; border-radius: 8px; background: var(--wd-accent-soft); font-size: 12px; color: var(--wd-text2); }
 .wd-anno-convert { flex: none; }
+.wd-lib-nav-board .wd-lib-board-hint { flex: 1 1 auto; min-width: 0; }
 `

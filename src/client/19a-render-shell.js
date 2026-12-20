@@ -97,7 +97,7 @@
     function setMode(mode) {
       if (S.ui.mode === mode) return
       S.transient.peek = null
-      // 离开资料库前把右栏未保存的笔记草稿存掉（失败会 toast，草稿仍留在内存里，切回来还在）
+      // 离开素材页前把右栏未保存的笔记草稿存掉（失败会 toast，草稿仍留在内存里，切回来还在）
       if (S.ui.mode === 'library') flushLibDetailNote()
       // 进出正文视图：换一套三栏，浮层与预览都按新视图重算
       if (mode === 'body' || S.ui.mode === 'body') {

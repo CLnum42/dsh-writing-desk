@@ -1,7 +1,7 @@
     /* ───────────────────────── render: library mode (notes / files / refs) ───────────────────────── */
 
-    let libListRefresh = null   // 当前资料库列表的局部重绘（由各 tab 渲染时登记）
-    let libNavRefresh = null    // ① 笔记左栏（视图 / 筛选 / 计数）的局部重绘；整理视图下为 null
+    let libListRefresh = null   // 当前素材页列表的局部重绘（由各 tab 渲染时登记）
+    let libNavRefresh = null    // ① 笔记左栏（视图 / 筛选 / 计数）的局部重绘；② 大纲下为 null
     let libBarRefresh = null    // 当前批量操作条的局部重绘
     let noteRowEls = new Map()  // noteId -> { cb, row }（当前笔记列表里已渲染的行，用于就地更新勾选状态）
     let noteGroupEls = new Map() // 分组名 -> { cb, ids }（当前列表里的分组头复选框）
@@ -43,14 +43,19 @@
         || (onRefs && S.ui.refNavOpen === false)
         || (onAnnos && annoNavOpen === false)
       return [
-        h('div', { class: 'wd-lib-nav' },
-          h('div', { class: 'wd-lib-tabs', role: 'tablist', 'aria-label': '素材视图：笔记 / 批注 / 资料' },
-            tabBtn('notes', '笔记', notePool.length, noteCountTip, ' wd-lib-tab-notes', 'note'),
-            tabBtn('annos', '批注', annoPool.length, `批注：来自 Zotero 的原始阅读痕迹 ${annoPool.length} 条（高亮 / 划线 / 摘录）。只读作依据；转为笔记后再写成自己的判断。`, ' wd-lib-tab-anno', 'comment'),
-            tabBtn('refs', '资料', S.data.refs.length, '资料：项目资料池——Zotero 同步、所选章节可引范围、引用检查与导出参考文献。只做引用，不做整理。', ' wd-lib-tab-ref', 'book'),
-          ),
-          h('span', { class: 'grow' }),
-          h('span', { class: 'wd-faint' }, hint),
+        h('div', { class: 'wd-lib-nav' + (board ? ' wd-lib-nav-board' : '') },
+          // ② 大纲不显示 ① 素材的子页签（笔记 / 批注 / 资料只在 ① 素材下切换），只保留本段引导提示
+          board
+            ? h('span', { class: 'wd-faint wd-lib-board-hint' }, hint)
+            : [
+                h('div', { class: 'wd-lib-tabs', role: 'tablist', 'aria-label': '素材视图：笔记 / 批注 / 资料' },
+                  tabBtn('notes', '笔记', notePool.length, noteCountTip, ' wd-lib-tab-notes', 'note'),
+                  tabBtn('annos', '批注', annoPool.length, `批注：来自 Zotero 的原始阅读痕迹 ${annoPool.length} 条（高亮 / 划线 / 摘录）。只读作依据；转为笔记后再写成自己的判断。`, ' wd-lib-tab-anno', 'comment'),
+                  tabBtn('refs', '资料', S.data.refs.length, '资料：项目资料池——Zotero 同步、所选章节可引范围、引用检查与导出参考文献。只做引用，不做整理。', ' wd-lib-tab-ref', 'book'),
+                ),
+                h('span', { class: 'grow' }),
+                h('span', { class: 'wd-faint' }, hint),
+              ],
         ),
         h('div', { class: 'wd-lib-body' + ((detail || detailEmpty) ? ' has-detail' : '') + (board ? ' board' : '') + ((notesList || onRefs) ? ' notes3' : '') + (navCollapsed ? ' nav-collapsed' : '') },
           onRefs ? renderRefsTab() : onAnnos ? renderAnnotationsTab() : renderNotesTab(),
@@ -289,7 +294,7 @@
       return key
     }
 
-    /** 颜色筛选条（清单视图与整理页右栏共用）。onPick：选完颜色后重绘列表。 */
+    /** 颜色筛选条（① 笔记清单与 ② 大纲右栏共用）。onPick：选完颜色后重绘列表。 */
     function noteColorBar(host, onPick) {
       host.innerHTML = ''
       const counts = new Map()
@@ -469,7 +474,7 @@
     }
 
     function renderNotesTab() {
-      // 整理视图：左大纲 / 中本章资料板 / 右全部笔记（19n-organize-board.js），自己登记局部重绘
+      // ② 大纲：左章节树 / 中统一规划稿编辑器 / 右全部笔记（19n-organize-board.js），自己登记局部重绘
       if (S.ui.noteView === 'board') { libNavRefresh = null; return buildNoteOrganize() }
       boardResetHosts()
       const navEl = h('aside', { class: 'wd-note-nav wd-scroll', 'aria-label': '笔记分类' })
@@ -898,7 +903,7 @@
     function buildAnnoItems(list, activeFilter) {
       if (!list.length) {
         if (activeFilter) return h('div', { class: 'wd-empty' }, '当前筛选下没有批注。\n可以点「全部批注」查看全部，或点「清除筛选」。')
-        return h('div', { class: 'wd-empty' }, '还没有批注。\n可以在「导入」里从 Zotero 同步，或到 ② 大纲右栏点「挑选批注…」只采纳需要的几条。')
+        return h('div', { class: 'wd-empty' }, '还没有批注。\n可以点「导入」→「挑选批注与笔记…」从 Zotero 选择需要的批注，或用「全部导入 Zotero 批注…」一次导入。')
       }
       const mode = annoAutoGroupMode()
       if (mode === 'none') return h('div', null, list.map(n => annoGroupRow(n)))

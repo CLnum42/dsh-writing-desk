@@ -1,4 +1,4 @@
-    /* ───────────────────────── 样式表 · 面板 / 弹窗 / 提示 / 右栏材料 / 资料库 / 历史与版本弹窗 ───────────────────────── */
+    /* ───────────────────────── 样式表 · 面板 / 弹窗 / 提示 / 右栏材料 / 素材页 / 历史与版本弹窗 ───────────────────────── */
     const STYLE_SHEET_PART_2 = `
 /* preview */
 .wd-preview { flex: none; display: flex; flex-direction: column; width: 100%; max-width: var(--wd-paper-max); margin: 0 auto; border: 1px solid var(--wd-border-soft); border-radius: 12px; background: var(--wd-bg); box-shadow: var(--wd-shadow-paper); overflow: hidden; }
@@ -319,7 +319,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-lib-tab.active .wd-lib-count { background: rgba(59, 108, 245, .14); color: var(--wd-accent); }
 .wd-lib-body { flex: 1; min-height: 0; display: flex; flex-direction: column; max-width: 980px; width: 100%; margin: 0 auto; padding: 8px 10px 0; }
 
-/* 资料库两列布局：左列紧凑列表，右列阅读 / 编辑区（点条目只换右栏，不弹窗） */
+/* 素材页主从布局：中列紧凑列表，右栏阅读 / 编辑区（点条目只换右栏，不弹窗） */
 .wd-lib-body > .wd-left-col { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
 .wd-lib-body.has-detail { max-width: none; flex-direction: row; align-items: stretch; gap: 12px; margin: 0; padding: 8px 14px 12px 10px; }
 .wd-lib-body.has-detail > .wd-left-col { flex: 0 1 400px; min-width: 240px; max-width: 440px; }

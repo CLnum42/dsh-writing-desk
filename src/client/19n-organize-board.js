@@ -35,7 +35,7 @@
       return e && e.message ? e.message : String(e)
     }
 
-    /** 整理视图的局部宿主（切回清单视图时清掉，免得旧引用被误用）。 */
+    /** ② 大纲的局部宿主（离开大纲时清掉，免得旧引用被误用）。 */
     function boardResetHosts() {
       if (typeof boardPlanResetEditors === 'function') boardPlanResetEditors()
       boardColEls = new Map()
@@ -502,7 +502,7 @@
               it.noteIds.map(id => {
                 const n = byId.get(id)
                 const chipLead = n ? noteCardLead(n, 40) : ''
-                return h('span', { class: 'wd-insight-note', title: n ? `${chipLead}${noteSourceLabel(n) ? ' · ' + noteSourceLabel(n) : ''}` : '这条笔记已经不在资料库里' },
+                return h('span', { class: 'wd-insight-note', title: n ? `${chipLead}${noteSourceLabel(n) ? ' · ' + noteSourceLabel(n) : ''}` : '这条笔记已经不在项目里' },
                   n ? colorSwatch(noteColorOf(n), 9) : null,
                   h('span', { class: 't' }, n ? (chipLead || '未命名笔记') : '（已删除的笔记）'),
                 )

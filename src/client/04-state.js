@@ -61,7 +61,7 @@
         orgTab: 'plan',           // 旧大纲页中栏页签（2026-12-20 改为统一规划稿编辑器后不再使用；保留字段兼容旧偏好）
         noteCollapsed: {},        // ① 笔记：分组折叠状态
         fileSort: 'name',         // 资料文件：name | size | updated
-        refSort: 'year',          // 引用页签：year | yearAsc | title
+        refSort: 'year',          // 资料页签：year | yearAsc | title
         versionFilter: 'all',     // 历史版本筛选
         libDetail: null,          // ① 笔记右栏正在阅读/编辑的条目：{ kind: 'note'|'file'|'ref', id }
         helperOpen: false,        // 写作模式「写作设定 / AI 辅助」折叠区：默认收起，按项目记住
@@ -79,7 +79,7 @@
         healthPending: false,
         loadingProject: false,
         matPreview: null,         // { kind: 'note' | 'file' | 'ref', id }
-        matQuery: '',             // 材料区搜索框内容（搜索即添加：筛选 + 从资料库直接关联）
+        matQuery: '',             // 材料区搜索框内容（搜索即添加：筛选 + 从素材页直接关联）
         noteSearchHits: null,     // 笔记清单全文搜索命中：{ q, ids }（服务端按全文筛选后回填，见 scheduleNoteSearch）
         citePinnedKeys: [],        // 刚点击正文引用跳转时临时置顶的文献键列表（章节限定范围之外也能看到）
         dragMaterial: null,        // 正在从右栏拖动的材料：{ kind, id }（供编辑器拖放指示与落点处理）
@@ -88,8 +88,8 @@
         picker: null,             // 输入 [[ 时的引用选择器状态
         notePicker: null,         // 「挑选笔记」面板（Zotero 批注 / 文件段落）：{ source, scope, fileId, files, candidates, items, sel, colors, type, q, hideImported, focusKey, loading, error }
         aiInstruction: '',        // 生成 / 续写 / 修订共用的内联指令
-        noteSel: new Set(),       // 资料库·笔记：多选
-        fileSel: new Set(),       // 资料库·资料：多选
+        noteSel: new Set(),       // 素材页·笔记：多选
+        fileSel: new Set(),       // 素材页·资料文件：多选
         dragChapterId: null,      // 大纲拖拽中的章节 id
         preview: null,            // AI 结果预览
         insightPreview: null,     // 「生成核心观点」预览弹窗：{ chapterId, items: [{ claim, noteIds, reason, on }] }（确认前不落盘）
@@ -111,7 +111,7 @@
       cache: {
         fileText: {},             // fileId -> 提取出的文本（懒加载）
         noteFull: {},             // noteId -> 笔记全文（列表里只有 120 字预览）
-        candidateCount: null,     // 「挑选批注…」里还没采纳的候选数（候选池不落盘，打开面板时现算并写进这里；null = 还没算过）
+        candidateCount: null,     // 导入面板「挑选批注与笔记…」里还没导入的候选数（候选不落盘，打开面板时现算并写进这里；null = 还没算过）
       },
     }
 

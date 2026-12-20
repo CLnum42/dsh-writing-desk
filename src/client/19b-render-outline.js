@@ -12,7 +12,7 @@
      *     Enter 或双击行空白处去 ③ 章节页写这一章；行同时是笔记的投放目标（拖笔记到行上 = 挂到这一章）。
      */
 
-    /** 大纲重绘：写作页只重画大纲栏，整理页重画整个资料库分区（三栏共享选中项与投放目标）。 */
+    /** 大纲重绘：写作页只重画大纲栏，② 大纲重画整个素材分区（三栏共享选中项与投放目标）。 */
     function outlineRerender() {
       if (S.ui.mode === 'library') {
         if (typeof libListRefresh === 'function' && libListRefresh) { libListRefresh(); return }
