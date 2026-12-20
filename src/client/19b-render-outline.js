@@ -296,7 +296,8 @@
       if (!(totalT > 0)) return null
       const pct = Math.min(100, Math.round(totalW / totalT * 100))
       return h('div', { class: 'wd-outline-progress', title: `总进度 ${pct}%（已写 ${totalW} / 目标 ${totalT} 字）` },
-        h('span', null, h('i', { style: { width: pct + '%' } })))
+        h('span', null, h('i', { style: { width: pct + '%' } })),
+        h('b', null, pct + '%'))
     }
 
     /** 选中的节点（写作页 = 当前章节；整理页 = 已显式点选的章节）。 */

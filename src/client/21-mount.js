@@ -2,6 +2,57 @@
 
     let accentObserver = null
 
+    /* ───────────────────────── 宿主明暗判定 ───────────────────────── */
+    let themeObserver = null
+
+    /**
+     * 写作台自带表面色与强调色（不再继承宿主 --dsw-alias-*，否则宿主近黑的品牌色会让整站只剩黑白），
+     * 但明暗仍要跟随宿主：读宿主 --dsw-alias-bg-base 的实际颜色判断深浅，写到 <html data-wd-theme>。
+     * 宿主未提供该变量时返回 null，交给 CSS 的 prefers-color-scheme 兜底。
+     */
+    function detectHostTheme() {
+      try {
+        const scope = (rootEl && rootEl.isConnected ? rootEl : document.body) || document.documentElement
+        if (!scope || !scope.appendChild || typeof getComputedStyle !== 'function') return null
+        const probe = document.createElement('span')
+        probe.style.cssText = 'position:absolute;left:-9999px;top:-9999px;visibility:hidden;color:var(--dsw-alias-bg-base)'
+        scope.appendChild(probe)
+        const cs = getComputedStyle(probe)
+        const raw = String((cs && cs.getPropertyValue && cs.getPropertyValue('--dsw-alias-bg-base')) || '').trim()
+        const color = String((cs && cs.color) || '')
+        if (probe.remove) probe.remove()
+        else if (probe.parentNode && probe.parentNode.removeChild) probe.parentNode.removeChild(probe)
+        if (!raw) return null
+        const m = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/.exec(color)
+        if (!m) return null
+        const lum = (0.2126 * Number(m[1]) + 0.7152 * Number(m[2]) + 0.0722 * Number(m[3])) / 255
+        return lum < 0.5 ? 'dark' : 'light'
+      } catch { return null }
+    }
+
+    function applyHostTheme() {
+      try {
+        const de = document.documentElement
+        if (!de || !de.setAttribute) return
+        const next = detectHostTheme()
+        if (!next) {
+          if (de.getAttribute('data-wd-theme')) de.removeAttribute('data-wd-theme')
+          return
+        }
+        if (de.getAttribute('data-wd-theme') !== next) de.setAttribute('data-wd-theme', next)
+      } catch { /* 保持 CSS 兜底 */ }
+    }
+
+    function watchHostTheme() {
+      if (themeObserver) return
+      try {
+        themeObserver = new MutationObserver(() => applyHostTheme())
+        themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] })
+      } catch { themeObserver = null }
+      const mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)')
+      if (mq && mq.addEventListener) mq.addEventListener('change', () => applyHostTheme())
+    }
+
     /* —— 宿主左侧栏协作：进入写作台时自动收起 DSH 侧栏（退出写作台时若侧栏是自己收起的，再还回去） —— */
     let hostLayout = null
     let autoCollapsedHostSidebar = false
@@ -145,6 +196,8 @@
       rootEl = el
       rootEl.innerHTML = ''
       rootEl.appendChild(h('div', { class: 'wd-app' }, h('div', { class: 'wd-loading' }, '正在加载写作台…')))
+      applyHostTheme()
+      watchHostTheme()
       syncAccentContrast()
       watchAccentContrast()
       bindShortcuts()
@@ -188,6 +241,7 @@
           try { if (typeof resetRichMediaBlobCache === 'function') resetRichMediaBlobCache('') } catch { /* ignore */ }
           clearWordCountCache()
           if (accentObserver) { try { accentObserver.disconnect() } catch { /* ignore */ } accentObserver = null }
+          if (themeObserver) { try { themeObserver.disconnect() } catch { /* ignore */ } themeObserver = null }
           unbindShortcuts()
           window.removeEventListener('resize', onWindowResize)
           window.removeEventListener('beforeunload', emergencyBackupPending)

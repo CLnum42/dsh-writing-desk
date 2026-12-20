@@ -303,15 +303,9 @@
         ? h('button', { class: 'wd-brand wd-brand-home', type: 'button', title: '返回写作台首页（项目列表）', 'aria-label': '返回写作台首页', onClick: () => backHome() }, ...brandInner)
         : h('div', { class: 'wd-brand' }, ...brandInner)
       return h('header', { class: 'wd-topbar' },
-        brandEl,
-        S.data.project ? projSel : null,
-        savedot,
-        h('div', { class: 'wd-topbar-spacer' }),
-        modeSwitch,
-        historyBtn,
-        exportBtn,
-        focusBtn,
-        moreBtn,
+        h('div', { class: 'wd-topbar-left' }, brandEl, S.data.project ? projSel : null, savedot),
+        h('div', { class: 'wd-topbar-center' }, modeSwitch),
+        h('div', { class: 'wd-topbar-right' }, historyBtn, exportBtn, focusBtn, moreBtn),
       )
     }
 
