@@ -263,7 +263,7 @@ function emptyDocPlugin() {
   })
 }
 
-export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '笔记正文', focusKey = 'lib-detail-content', onChange, onSelectionChange, onSave, onEscape, onFocus, onBlur, onPasteImage, onPasted, onPasteError, onPasteStart, onMathEdit }) {
+export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '笔记正文', focusKey = 'lib-detail-content', onChange, onSelectionChange, onSave, onEscape, onFocus, onBlur, onPasteImage, onPasted, onPasteError, onPasteStart, onMathEdit, onNoteRefClick }) {
   const initial = docFromJSON(doc)
   let view
   const state = EditorState.create({
@@ -300,6 +300,11 @@ export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '�
           if (event && event.preventDefault) { try { event.preventDefault() } catch { /* ignore */ } }
           return true
         }
+      }
+      if (node && node.type.name === 'note_ref') {
+        if (event && typeof event.preventDefault === 'function') { try { event.preventDefault() } catch { /* ignore */ } }
+        if (onNoteRefClick) onNoteRefClick(node.attrs || {}, nodePos, event)
+        return true
       }
       if (!node || (node.type.name !== 'math_inline' && node.type.name !== 'math_block')) return false
       if (event && event.detail >= 2 && onMathEdit) { onMathEdit(node, nodePos); return true }
@@ -417,6 +422,28 @@ export function insertRichMarker(view, type, attrs, rawPos) {
   try {
     const tr = state.tr.insert(pos, node)
     tr.setSelection(TextSelection.create(tr.doc, Math.min(tr.doc.content.size, pos + node.nodeSize)))
+    view.dispatch(tr.scrollIntoView())
+    return true
+  } catch { return false }
+}
+
+/** 删除文档里指定 id 的笔记链接节点（只解除规划稿里的链接，不动笔记本身）。 */
+export function removeRichNoteRefs(view, ids) {
+  if (!view || !view.state) return false
+  const wanted = new Set(Array.isArray(ids) ? ids.map(String) : [])
+  if (!wanted.size) return false
+  const ranges = []
+  view.state.doc.descendants((node, pos) => {
+    if (node && node.type.name === 'note_ref' && wanted.has(String(node.attrs && node.attrs.noteId || ''))) {
+      ranges.push([pos, pos + node.nodeSize])
+      return false
+    }
+    return true
+  })
+  if (!ranges.length) return false
+  try {
+    const tr = view.state.tr
+    for (let i = ranges.length - 1; i >= 0; i--) tr.delete(ranges[i][0], ranges[i][1])
     view.dispatch(tr.scrollIntoView())
     return true
   } catch { return false }

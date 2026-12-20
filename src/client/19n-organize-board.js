@@ -38,6 +38,7 @@
 
     /** 整理视图的局部宿主（切回清单视图时清掉，免得旧引用被误用）。keepOpenGap 用于整理页自身重绘时保留刚点开的分组输入框。 */
     function boardResetHosts(keepOpenGap) {
+      if (typeof boardPlanResetEditors === 'function') boardPlanResetEditors()
       boardColEls = new Map()
       boardPoolEls = null
       boardBarHost = null
@@ -166,11 +167,11 @@
       const target = findChapter(S.data.outline || [], toKey)
       if (!target) throw new Error('目标章节已不存在')
       const ids = target.node.noteIds || []
-      if (!ids.includes(noteId)) { target.node.noteIds = [...ids, noteId]; changed = true }
+      if (!ids.includes(noteId)) { target.node.noteIds = [...ids, noteId]; if (typeof boardPlanSyncAssociation === 'function') boardPlanSyncAssociation(target.node, [noteId], []); changed = true }
       if (fromKey && fromKey !== toKey) {
         const from = findChapter(S.data.outline || [], fromKey)
         const fids = (from && from.node.noteIds) || []
-        if (from && fids.includes(noteId)) { boardTransferGapOnRemove(from.node, noteId); from.node.noteIds = fids.filter(x => x !== noteId); changed = true }
+        if (from && fids.includes(noteId)) { boardTransferGapOnRemove(from.node, noteId); from.node.noteIds = fids.filter(x => x !== noteId); if (typeof boardPlanSyncAssociation === 'function') boardPlanSyncAssociation(from.node, [], [noteId]); changed = true }
       }
       if (changed) scheduleSave()
       return changed
@@ -181,7 +182,7 @@
       let changed = false
       for (const { node } of flatten(S.data.outline || [])) {
         const ids = node.noteIds || []
-        if (ids.includes(noteId)) { boardTransferGapOnRemove(node, noteId); node.noteIds = ids.filter(x => x !== noteId); changed = true }
+        if (ids.includes(noteId)) { boardTransferGapOnRemove(node, noteId); node.noteIds = ids.filter(x => x !== noteId); if (typeof boardPlanSyncAssociation === 'function') boardPlanSyncAssociation(node, [], [noteId]); changed = true }
       }
       if (changed) scheduleSave()
       return changed
@@ -195,6 +196,7 @@
       const had = ids.includes(noteId)
       if (had) boardTransferGapOnRemove(hit.node, noteId)
       hit.node.noteIds = had ? ids.filter(x => x !== noteId) : [...ids, noteId]
+      if (typeof boardPlanSyncAssociation === 'function') boardPlanSyncAssociation(hit.node, had ? [] : [noteId], had ? [noteId] : [])
       try {
         const next = boardFullOrder()
         if (!had) {
@@ -224,7 +226,7 @@
 
     function boardRefocus(noteId) {
       if (!rootEl || !noteId) return
-      const el = rootEl.querySelector(`.wd-plan-note[data-note-id="${noteId}"], .wd-bcard[data-note-id="${noteId}"]`)
+      const el = rootEl.querySelector(`.wd-plan-rich-host .wd-rd-note[data-note-id="${noteId}"], .wd-org-row[data-note-id="${noteId}"]`)
       if (el) { try { el.focus({ preventScroll: true }) } catch { /* ignore */ } }
     }
 
@@ -853,6 +855,7 @@
       if (!ids.includes(noteId)) return
       boardTransferGapOnRemove(hit.node, noteId)
       hit.node.noteIds = ids.filter(x => x !== noteId)
+      if (typeof boardPlanSyncAssociation === 'function') boardPlanSyncAssociation(hit.node, [], [noteId])
       scheduleSave()
       refreshChapterView()
       toast(`已从「${boardColTitle(key)}」移出（笔记保留）`)
@@ -1116,6 +1119,7 @@
 
     /** 规划稿的一节：大纲标题（来自左栏）+ 写作设定（折叠）+ 可编辑正文 + 下方挂载的笔记链接；② 中栏根节点不再重复标题。 */
     function boardPlanSection(sec, opts) {
+      if (typeof boardPlanRichSection === 'function') return boardPlanRichSection(sec, opts)
       const inMat = !!(opts && opts.inMaterial)
       const nodeKey = sec.node.id
       const lvl = levelName(sec.depth)
@@ -1263,7 +1267,12 @@
       const title = boardColTitle(key)
       const sections = boardPlanSections(key)
       const rootNode = hit.node
-      const totalNotes = sections.reduce((sum, sec) => sum + boardColumnAll(sec.node.id).length, 0)
+      // 打开即完成旧数据迁移（plan 纯文本 + noteIds → planDoc），再统计范围笔记数
+      sections.forEach(sec => { if (typeof boardPlanEnsureDoc === 'function') boardPlanEnsureDoc(sec.node) })
+      const scopeRefs = new Set()
+      sections.forEach(sec => { for (const id of (typeof boardPlanRefIds === 'function' ? boardPlanRefIds(sec.node) : [])) scopeRefs.add(id) })
+      const totalNotes = scopeRefs.size
+      const chrome = typeof boardPlanBuildChrome === 'function' ? boardPlanBuildChrome(hit, sections) : { top: null, foot: null }
 
       // 中栏标题：只显示作者写的节点标题（不带自动派生编号），可直接编辑并实时同步到左侧大纲与自动保存
       const titleInput = h('input', {
@@ -1289,7 +1298,7 @@
       const fitTitleWidth = () => {
         const text = String(titleInput.value || '') || `未命名${lvl}`
         const units = Array.from(text).reduce((n, ch) => n + (ch.charCodeAt(0) > 255 ? 1 : 0.56), 0)
-        titleInput.style.width = Math.max(64, Math.min(340, Math.round(units * 14 + 22))) + 'px'
+        titleInput.style.width = Math.max(80, Math.min(460, Math.round(units * 17 + 26))) + 'px'
       }
       fitTitleWidth()
       let titleBeforeEdit = String(rootNode.title || '')
@@ -1335,34 +1344,39 @@
         fitTitleWidth()
       })
 
-      const paper = h('div', { class: 'wd-plan-paper wd-scroll', 'data-scroll-key': 'org-plan' },
-        sections.map(boardPlanSection),
+      const paper = h('div', { class: 'wd-plan-paper' },
+        sections.map(sec => boardPlanSection(sec)),
       )
       boardQueueGrowPlan()
 
       const el = h('section', {
-        class: 'wd-org-board',
+        class: 'wd-org-board wd-org-board-rich',
         dataset: { chapterId: key, orgTab: 'plan' },
         'aria-label': `本${lvl}大纲规划：${title}`,
       },
-        h('header', { class: 'wd-board-head' },
-          titleInput,
-          h('span', { class: 'wd-mat-count', title: '本范围（含下级）挂载的笔记数' }, String(totalNotes)),
-          h('span', { class: 'grow' }),
-          h('button', {
-            class: 'wd-iconbtn',
-            type: 'button',
-            title: '章节操作',
-            'aria-label': '章节操作',
-            onClick: e => openMenu(e.currentTarget, [
-              { label: `打开这一${lvl}`, icon: 'pen', onClick: () => boardOpenChapter(hit.node) },
-              { label: '重命名', hint: '双击标题', icon: 'note', onClick: () => { if (!(typeof startOutlineRename === 'function' && startOutlineRename(hit.node.id))) boardRenameChapter(hit.node) } },
-            ], 'right'),
-          }, ic('more', 13)),
+        chrome.top,
+        h('div', { class: 'wd-scroll wd-plan-scroll', 'data-scroll-key': 'org-plan' },
+          h('header', { class: 'wd-board-head' },
+            titleInput,
+            h('span', { class: 'wd-mat-count', title: '本范围（含下级）挂载的笔记数' }, String(totalNotes)),
+            h('span', { class: 'grow' }),
+            h('button', {
+              class: 'wd-iconbtn',
+              type: 'button',
+              title: '章节操作',
+              'aria-label': '章节操作',
+              onClick: e => openMenu(e.currentTarget, [
+                { label: `打开这一${lvl}`, icon: 'pen', onClick: () => boardOpenChapter(hit.node) },
+                { label: '重命名', hint: '双击标题', icon: 'note', onClick: () => { if (!(typeof startOutlineRename === 'function' && startOutlineRename(hit.node.id))) boardRenameChapter(hit.node) } },
+              ], 'right'),
+            }, ic('more', 13)),
+          ),
+          paper,
         ),
-        h('div', { class: 'wd-plan-sub' }, '只作写作规划参考，不同步到章节与全文。左侧改大纲，正文直接点开编辑；从右栏把笔记拖到对应小节下挂住，点笔记链接在右栏打开；悬停笔记之间可点「＋ 文字 / 分段」分组。'),
-        paper,
+        chrome.foot,
       )
+      if (typeof boardPlanPaintChrome === 'function') boardPlanPaintChrome()
+      if (typeof boardPlanQueueMount === 'function') boardPlanQueueMount(el)
       return el
     }
 

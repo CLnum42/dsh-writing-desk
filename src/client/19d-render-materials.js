@@ -76,6 +76,7 @@
         ))
       }
       boardQueueGrowPlan()
+      if (typeof boardPlanQueueMount === 'function') boardPlanQueueMount(paper)
       return out
     }
 

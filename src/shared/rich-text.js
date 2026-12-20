@@ -75,6 +75,16 @@ function richPushInline(out, node) {
     }
     return
   }
+  if (node.type === 'note_ref') {
+    const noteId = String(node.attrs && node.attrs.noteId != null ? node.attrs.noteId : '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 120)
+    if (!noteId) return
+    const label = String(node.attrs && node.attrs.label != null ? node.attrs.label : '').replace(/[|[\]\n]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 240) || '笔记'
+    const source = String(node.attrs && node.attrs.source != null ? node.attrs.source : '').replace(/[|[\]\n]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160)
+    const attrs = { noteId, label }
+    if (source) attrs.source = source
+    out.push({ type: 'note_ref', attrs })
+    return
+  }
   if (node.type === 'math_inline') {
     const tex = String(node.attrs && node.attrs.tex != null ? node.attrs.tex : '').replace(/\n/g, ' ').trim().slice(0, 4000)
     if (tex) out.push({ type: 'math_inline', attrs: { tex } })
@@ -91,9 +101,9 @@ function richPushInline(out, node) {
 /** 把旧文档里以纯文本形式遗留的 [[cite:...]] / [[xref:...]] / [^n] 标记拆回结构化节点。 */
 function richExpandLegacyMarkers(text, marks) {
   const src = String(text == null ? '' : text)
-  if (!/\[\[cite:|\[\[xref:|\[\^\d/.test(src)) return [{ type: 'text', text: src, marks }]
+  if (!/\[\[cite:|\[\[xref:|\[\[note:|\[\^\d/.test(src)) return [{ type: 'text', text: src, marks }]
   const out = []
-  const re = /\[\[cite:([^\[\]\n]+)\]\]|\[\[xref:([^|[\]\n]+)\|([^\[\]\n]*)\]\]|\[\^(\d{1,4})\]/g
+  const re = /\[\[cite:([^\[\]\n]+)\]\]|\[\[xref:([^|[\]\n]+)\|([^\[\]\n]*)\]\]|\[\^(\d{1,4})\]|\[\[note:([^|[\]\n]+)\|([^\[\]\n]*)(?:\|([^\[\]\n]*))?\]\]/g
   let last = 0
   let m
   while ((m = re.exec(src))) {
@@ -118,6 +128,10 @@ function richExpandLegacyMarkers(text, marks) {
       out.push({ type: 'xref', attrs: { targetId: m[2], label: m[3] || m[2] } })
     } else if (m[4] !== undefined) {
       out.push({ type: 'comment_ref', attrs: { marker: Number(m[4]) } })
+    } else if (m[5] !== undefined) {
+      const attrs = { noteId: m[5], label: m[6] || '笔记' }
+      if (m[7]) attrs.source = m[7]
+      out.push({ type: 'note_ref', attrs })
     }
     last = re.lastIndex
   }
@@ -140,7 +154,7 @@ function richNormalizeInline(nodes, budget) {
       for (const piece of richExpandLegacyMarkers(text, raw.marks)) richPushInline(out, piece)
     } else if (raw.type === 'hard_break') {
       richPushInline(out, { type: 'hard_break' })
-    } else if (raw.type === 'comment_ref' || raw.type === 'citation' || raw.type === 'xref' || raw.type === 'math_inline') {
+    } else if (raw.type === 'comment_ref' || raw.type === 'note_ref' || raw.type === 'citation' || raw.type === 'xref' || raw.type === 'math_inline') {
       richPushInline(out, raw)
     } else if (raw.type === 'paragraph' || raw.type === 'heading') {
       // 容错：块节点误放进行内时拍平为文本
@@ -158,7 +172,7 @@ function richTextFromInline(nodes) {
     else if (n.type === 'hard_break') s += '\n'
     else if (n.type === 'xref') s += String(n.attrs && n.attrs.label || '')
     else if (n.type === 'math_inline') s += String(n.attrs && n.attrs.tex || '')
-    // 注释标记与引用胶囊是结构锚点，不计入纯文本 / 字数
+    // 注释标记、笔记链接与引用胶囊是结构锚点，不计入纯文本 / 字数
   }
   return s
 }
@@ -404,7 +418,7 @@ export function richDocIsEmpty(doc) {
   const walk = nodes => (nodes || []).every(n => {
     if (!n) return true
     if (n.type === 'text') return !String(n.text || '').trim()
-    if (n.type === 'hard_break' || n.type === 'horizontal_rule' || n.type === 'comment_ref' || n.type === 'citation' || n.type === 'xref' || n.type === 'figure' || n.type === 'table_caption' || n.type === 'math_inline' || n.type === 'math_block') return false
+    if (n.type === 'hard_break' || n.type === 'horizontal_rule' || n.type === 'comment_ref' || n.type === 'note_ref' || n.type === 'citation' || n.type === 'xref' || n.type === 'figure' || n.type === 'table_caption' || n.type === 'math_inline' || n.type === 'math_block') return false
     return walk(n.content)
   })
   return walk(d.content)
@@ -420,6 +434,13 @@ function richInlineToMarkdown(nodes) {
     if (!n) continue
     if (n.type === 'hard_break') { out += '\n'; continue }
     if (n.type === 'comment_ref') { out += `[^${Math.max(1, Math.round(Number(n.attrs && n.attrs.marker) || 1))}]`; continue }
+    if (n.type === 'note_ref') {
+      const id = String(n.attrs && n.attrs.noteId || '')
+      const lb = String(n.attrs && n.attrs.label || '笔记')
+      const sc = String(n.attrs && n.attrs.source || '')
+      out += `[[note:${id}|${lb}${sc ? `|${sc}` : ''}]]`
+      continue
+    }
     if (n.type === 'citation') {
       const key = String(n.attrs && n.attrs.key || '')
       const p = String(n.attrs && n.attrs.prefix || '')
@@ -648,6 +669,14 @@ function richInlineNodesToHtml(nodes) {
       out += `<sup class="wd-rd-comment" data-comment-marker="${marker}">[${marker}]</sup>`
       continue
     }
+    if (n.type === 'note_ref') {
+      const esc = v => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+      const id = esc(n.attrs && n.attrs.noteId)
+      const lb = esc(n.attrs && n.attrs.label || '笔记')
+      const sc = esc(n.attrs && n.attrs.source || '')
+      out += `<span class="wd-rd-note" data-note-ref="1" data-note-id="${id}" data-note-label="${lb}" data-note-source="${sc}">${lb}</span>`
+      continue
+    }
     if (n.type === 'citation') {
       const esc = v => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
       const key = esc(n.attrs && n.attrs.key)
@@ -762,6 +791,17 @@ function richParseInlineMd(text, activeMarks = []) {
       if (m) {
         flush()
         richPushInline(out, { type: 'xref', attrs: { targetId: m[1], label: m[2] } })
+        i += m[0].length
+        continue
+      }
+    }
+    if (ch === '[' && s.startsWith('[[note:', i)) {
+      const m = /^\[\[note:([^|[\]\n]+)\|([^\[\]\n|]*)(?:\|([^\[\]\n|]*))?\]\]/.exec(s.slice(i))
+      if (m) {
+        flush()
+        const attrs = { noteId: m[1], label: m[2] || '笔记' }
+        if (m[3]) attrs.source = m[3]
+        richPushInline(out, { type: 'note_ref', attrs })
         i += m[0].length
         continue
       }

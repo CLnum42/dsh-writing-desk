@@ -161,6 +161,40 @@ export const richSchema = new Schema({
         return ['span', domAttrs, `[${key}]`]
       },
     },
+    note_ref: {
+      inline: true,
+      group: 'inline',
+      atom: true,
+      selectable: true,
+      draggable: true,
+      attrs: { noteId: { default: '' }, label: { default: '' }, source: { default: '' } },
+      parseDOM: [{
+        tag: 'span[data-note-ref]',
+        getAttrs(dom) {
+          return {
+            noteId: dom.getAttribute('data-note-id') || '',
+            label: dom.getAttribute('data-note-label') || dom.textContent || '',
+            source: dom.getAttribute('data-note-source') || '',
+          }
+        },
+      }],
+      toDOM(node) {
+        const noteId = String(node.attrs.noteId || '')
+        const label = String(node.attrs.label || '笔记')
+        const source = String(node.attrs.source || '')
+        const domAttrs = {
+          class: 'wd-rd-note',
+          'data-note-ref': '1',
+          'data-note-id': noteId,
+          'data-note-label': label,
+          'data-note-source': source,
+          title: `笔记链接：${label}${source ? ` · ${source}` : ''}（点击在右栏打开）`,
+          contenteditable: 'false',
+          draggable: 'true',
+        }
+        return ['span', domAttrs, label]
+      },
+    },
     xref: {
       inline: true,
       group: 'inline',

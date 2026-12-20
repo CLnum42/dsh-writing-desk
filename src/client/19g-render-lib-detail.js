@@ -267,6 +267,7 @@
       const ids = hit.node.noteIds || []
       const had = ids.includes(noteId)
       hit.node.noteIds = had ? ids.filter(x => x !== noteId) : [...ids, noteId]
+      if (typeof boardPlanSyncAssociation === 'function') boardPlanSyncAssociation(hit.node, had ? [] : [noteId], had ? [noteId] : [])
       scheduleSave()
       refreshChapterView()
       toast(had ? `已从「${title}」移出（笔记保留）` : `已挂到「${title}」（不写入正文）`)

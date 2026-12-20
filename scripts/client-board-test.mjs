@@ -266,6 +266,7 @@ const factorySrc = `
     get insightUndoState() { return insightUndo },
     closeMenus, switchLibTab, noteMoreMenuItems,
     buildMaterialsBody, inheritedMaterials, renderMaterialsPane, openPlanNoteInDock, unpinNoteDock, buildDockParts,
+    boardPlanEnsureDoc, boardPlanMigrateDoc, boardPlanCommitDoc, boardPlanSyncAssociation, boardPlanApplyPickerResult, boardPlanDocForNode,
     get libListRefresh() { return libListRefresh },
     get noteRowEls() { return noteRowEls },
     setRoot(el) { rootEl = el },
@@ -337,8 +338,8 @@ function rebuild() {
   return r
 }
 function chapterNode(id) { return (S.data.outline || []).find(c => c.id === id) || null }
-/** 中栏（当前选中范围）里的笔记链接 id，按显示顺序。 */
-function boardCards() { return libRegion().querySelectorAll('.wd-org-board .wd-plan-note').map(x => x.getAttribute('data-note-id')) }
+/** 中栏（当前选中范围）里的行内笔记链接 id，按显示顺序。 */
+function boardCards() { return libRegion().querySelectorAll('.wd-org-board .wd-rd-note').map(x => x.getAttribute('data-note-id')) }
 /** 右栏清单里的行 id，按显示顺序。 */
 function poolRows() { return libRegion().querySelectorAll('.wd-org-pool .wd-org-row').map(x => x.getAttribute('data-note-id')) }
 function outlineRow(key) { return libRegion().querySelector(`.wd-org-ch[data-chapter-id="${key}"]`) }
@@ -346,10 +347,10 @@ function middleEl() { return libRegion().querySelector('.wd-org-board') }
 function poolRow(id) { return libRegion().querySelector(`.wd-org-row[data-note-id="${id}"]`) }
 function planSections() { return libRegion().querySelectorAll('.wd-org-board .wd-plan-sec') }
 function planSection(id) { return libRegion().querySelector(`.wd-plan-sec[data-chapter-id="${id}"]`) }
-function planNote(id) { return libRegion().querySelector(`.wd-plan-note[data-note-id="${id}"]`) }
+function planNote(id) { return libRegion().querySelector(`.wd-plan-rich-host .wd-rd-note[data-note-id="${id}"]`) }
 function planNotesIn(id) {
   const sec = planSection(id)
-  return sec ? sec.querySelectorAll('.wd-plan-note').map(x => x.getAttribute('data-note-id')) : []
+  return sec ? sec.querySelectorAll('.wd-plan-rich-host .wd-rd-note').map(x => x.getAttribute('data-note-id')) : []
 }
 function selectChapter(key) {
   const row = outlineRow(key)
@@ -362,7 +363,7 @@ function planGapSlot(id, key) { return planSection(id).querySelector(`.wd-plan-g
 function planGapBtn(id, key) { const slot = planGapSlot(id, key); return slot ? slot.querySelector('.wd-plan-gap-btn') : null }
 function planGapSlots(id) { return planSection(id).querySelectorAll('.wd-plan-gap-slot').map(x => x.getAttribute('data-gap-key')) }
 
-/* ── 1) 三栏渲染：左大纲 / 中连续规划稿 / 右全部笔记 ── */
+/* ── 1) 三栏渲染：左大纲 / 中统一富文本规划稿 / 右全部笔记 ── */
 {
   client.closeMenus()
   S.ui.mode = 'library'
@@ -373,7 +374,7 @@ function planGapSlots(id) { return planSection(id).querySelectorAll('.wd-plan-ga
   S.ui.boardHideUsed = false
   S.ui.libDetail = null
   S.ui.noteSort = 'updated'
-  rebuild()
+  rebuild(); await sleep(20)
 
   const org = libRegion().querySelector('.wd-org')
   check('整理视图是左中右三栏', !!org && org.children.length === 3, org && org.children.map(c => c.className))
@@ -391,6 +392,25 @@ function planGapSlots(id) { return planSection(id).querySelectorAll('.wd-plan-ga
     !!mid.querySelector('.wd-plan-paper') && !mid.querySelector('.wd-org-tab') && !mid.querySelector('.wd-claim') &&
     !mid.querySelector('.wd-bcard') && !mid.querySelector('.wd-plan-card') && !textOf(mid).includes('核心观点'),
     mid.querySelector('.wd-plan-paper') && mid.querySelector('.wd-plan-paper').className)
+  check('中栏带与章节一致的顶栏：保存/撤销/重做 + 写作设定 + 章节正文',
+    !!mid.querySelector('.wd-plan-chrome .wd-doc-toolbar.wd-plan-toolbar') &&
+    !!mid.querySelector('.wd-plan-toolbar-left, .wd-plan-toolbar .wd-chapter-actions-left') &&
+    !!mid.querySelector('.wd-plan-setting-btn') && textOf(mid.querySelector('.wd-plan-setting-btn')).includes('写作设定') &&
+    !!mid.querySelector('.wd-plan-goto-btn') && textOf(mid.querySelector('.wd-plan-goto-btn')).includes('章节正文') &&
+    !textOf(mid).includes('AI 辅助'),
+    textOf(mid.querySelector('.wd-plan-chrome')))
+  check('中栏工具条与章节同款，并带「笔记」链接插入按钮',
+    !!mid.querySelector('.wd-plan-rich-toolbar.wd-rich-toolbar') &&
+    !!mid.querySelector('.wd-plan-rich-toolbar [data-rich-cmd="bold"]') &&
+    !!mid.querySelector('.wd-plan-rich-toolbar .wd-rich-note-btn[data-rich-action="note-link"]') &&
+    textOf(mid.querySelector('.wd-plan-rich-toolbar .wd-rich-note-btn')).includes('笔记'),
+    mid.querySelector('.wd-plan-rich-toolbar') && mid.querySelector('.wd-plan-rich-toolbar').className)
+  check('中栏底栏显示字数、笔记数与「只作规划，不同步到正文」',
+    !!mid.querySelector('.wd-plan-foot.wd-editor-foot') &&
+    !!mid.querySelector('.wd-plan-foot .wd-draft-words') && !!mid.querySelector('.wd-plan-foot .wd-plan-foot-note') &&
+    textOf(mid.querySelector('.wd-plan-foot .wd-plan-foot-hint')).includes('只作规划，不同步到正文'),
+    textOf(mid.querySelector('.wd-plan-foot')))
+
   const titleInp = mid.querySelector('.wd-board-title-input')
   check('中栏标题是可直接编辑的文本框，只显示作者写的标题、不带自动编号，并带范围笔记总数',
     !!titleInp && titleInp.value === '第一章' && titleInp.getAttribute('aria-label') === '章标题' &&
@@ -404,13 +424,12 @@ function planGapSlots(id) { return planSection(id).querySelectorAll('.wd-plan-ga
     [chapterNode('c1').title, textOf(outlineRow('c1').querySelector('.wd-node-title'))])
   fire(titleInp, 'keydown', { key: 'Enter' })
   fire(titleInp, 'blur')
-  rebuild()
+  rebuild(); await sleep(20)
   check('重绘后中栏标题与左栏标题保持新值，且仍不带自动编号',
     middleEl().querySelector('.wd-board-title-input').value === '二、新标题' &&
     textOf(outlineRow('c1').querySelector('.wd-node-title')) === '二、新标题')
   chapterNode('c1').title = '第一章'
-  rebuild()
-  check('中栏顶部提示说明可编辑正文 / 拖笔记 / 点链接打开', /不同步到章节与全文/.test(textOf(mid.querySelector('.wd-plan-sub'))) && /拖到对应小节/.test(textOf(mid.querySelector('.wd-plan-sub'))) && /点笔记链接/.test(textOf(mid.querySelector('.wd-plan-sub'))), textOf(mid.querySelector('.wd-plan-sub')))
+  rebuild(); await sleep(20)
 
   const secs = planSections()
   check('中栏根节点标题只在顶部标题栏出现一次，规划稿内不再重复渲染',
@@ -418,28 +437,18 @@ function planGapSlots(id) { return planSection(id).querySelectorAll('.wd-plan-ga
     middleEl().querySelector('.wd-board-title-input').value === '第一章' &&
     !secs[0].querySelector('.wd-plan-sec-head') && !secs[0].querySelector('.wd-plan-sec-title'),
     secs.map(x => textOf(x)))
-  check('每个小节都有可编辑正文的 textarea', !!secs[0].querySelector('textarea.wd-plan-body') && secs[0].querySelector('textarea.wd-plan-body').value === '')
+  check('规划稿由富文本宿主承载（无旧 textarea / 旧笔记行）',
+    !!secs[0].querySelector('.wd-plan-rich-host .wd-plan-static') && !middleEl().querySelector('textarea.wd-plan-body') && !middleEl().querySelector('.wd-plan-note'),
+    secs[0].querySelector('.wd-plan-rich-host') && secs[0].querySelector('.wd-plan-rich-host').className)
   check('大纲框架本身不带核心观点输入区', !mid.querySelector('.wd-claim-input') && !mid.querySelector('.wd-claims-card') && !findByText(mid, '.wd-plan-title', '核心观点'))
 
-  const sec0Meta = secs[0] && secs[0].querySelector('details.wd-plan-meta')
-  check('每节标题下方、规划正文上方有默认折叠的写作设定（写作要求 / 目标字数，不再有主旨）',
-    !!sec0Meta && !!sec0Meta.querySelector('.wd-plan-meta-sum') &&
-    textOf(sec0Meta.querySelector('.wd-plan-meta-sum')).includes('写作要求 / 目标字数') &&
-    !!sec0Meta.querySelector('input[aria-label="目标字数"]') &&
-    !!sec0Meta.querySelector('textarea[aria-label="写作要求"]') &&
-    !sec0Meta.querySelector('input[aria-label="主旨"]') &&
-    secs[0].children[0] === sec0Meta &&
-    secs[0].children.indexOf(sec0Meta) < secs[0].children.indexOf(secs[0].querySelector('textarea.wd-plan-body')) &&
-    mid.querySelector('.wd-plan-paper').children.every(c => !c.classList.contains('wd-plan-meta')) && !mid.querySelector('input[aria-label="主旨"]'))
-
-  check('本章挂着的笔记显示为小节下方的笔记链接（按章节材料顺序）', JSON.stringify(planNotesIn('c1')) === JSON.stringify(['n1', 'n4']), planNotesIn('c1'))
+  check('本章挂着的笔记显示为行内笔记链接（按章节材料顺序）', JSON.stringify(planNotesIn('c1')) === JSON.stringify(['n1', 'n4']), planNotesIn('c1'))
   const row1 = planNote('n1')
-  check('笔记链接是轻量文本行而不是卡片：含图标、要点、可移除按钮、可拖动',
-    !!row1 && row1.classList.contains('wd-plan-note') && !row1.classList.contains('wd-bcard') &&
-    !!row1.querySelector('.wd-plan-note-ic') && !!row1.querySelector('.wd-plan-note-t') && !!row1.querySelector('.wd-plan-note-x') && row1.getAttribute('draggable') === 'true',
-    row1 && row1.className)
-  check('笔记链接主行显示笔记内容（非空）', !!textOf(row1.querySelector('.wd-plan-note-t')), row1 && textOf(row1.querySelector('.wd-plan-note-t')))
-  check('笔记链接悬停提示带来源与点击说明', /点击在右侧打开/.test(row1.title || '') && /访谈闵福德/.test(row1.title || ''), row1.title)
+  check('笔记链接是行内文本节点而不是卡片：正文同色、带下划线样式类、可点击并带来源提示',
+    !!row1 && row1.classList.contains('wd-rd-note') && !row1.classList.contains('wd-bcard') &&
+    row1.getAttribute('data-note-ref') === '1' && row1.getAttribute('draggable') === 'true' &&
+    /点击/.test(row1.title || '') && /访谈闵福德/.test(row1.title || ''), row1 && { cls: row1.className, title: row1.title })
+  check('笔记链接显示笔记的核心要点文本（非空）', !!textOf(row1), row1 && textOf(row1))
   check('中栏没有批量勾选、旧卡片操作按钮和旧 AI 工具条',
     mid.querySelectorAll('input[type=checkbox]').length === 0 && !mid.querySelector('.wd-batchbar') &&
     !mid.querySelector('.wd-bcard-acts') && !mid.querySelector('.wd-board-ai') && !mid.querySelector('.wd-board-insight'))
@@ -452,81 +461,84 @@ function planGapSlots(id) { return planSection(id).querySelectorAll('.wd-plan-ga
     libRegion().querySelectorAll('.wd-org-pool .wd-picker-check input').length === 1)
 }
 
-/* ── 1b) 笔记链接：点击 / 键盘在右栏打开；× 只移出本节不删笔记 ── */
+/* ── 1b) 行内笔记链接：点击在右栏打开；从右栏移出只删链接不删笔记 ── */
 {
   const row = planNote('n1')
   fire(row, 'click', { target: row })
   await sleep(30)
   check('单击笔记链接在右栏打开这条笔记详情', !!S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === 'n1' && !!libRegion().querySelector('.wd-org-pool.detail .wd-lib-detail'), S.ui.libDetail)
   S.ui.libDetail = null
-  rebuild()
+  rebuild(); await sleep(20)
 
-  fire(planNote('n1'), 'keydown', { target: planNote('n1'), key: 'Enter' })
-  await sleep(30)
-  check('回车键也能在右栏打开笔记', !!S.ui.libDetail && S.ui.libDetail.id === 'n1', S.ui.libDetail)
-  S.ui.libDetail = null
-  rebuild()
-
-  const x = planNote('n1').querySelector('.wd-plan-note-x')
+  const x = poolRow('n1').querySelector('.wd-li-link')
   fire(x, 'click', { target: x })
   await sleep(30)
-  check('点 × 只从当前小节移出：不打开详情、不删除笔记、不动其它章节', S.ui.libDetail === null && !chapterNode('c1').noteIds.includes('n1') && S.data.notes.some(n => n.id === 'n1'))
-  check('移出后中栏链接消失，右栏仍有这条笔记', !planNote('n1') && !!poolRow('n1'))
+  rebuild(); await sleep(20)
+  check('从右栏移出：只解除链接，不删除笔记、不动其它章节',
+    S.data.notes.some(n => n.id === 'n1') && !chapterNode('c1').noteIds.includes('n1') && !planNote('n1') && !!poolRow('n1'))
   chapterNode('c1').noteIds = ['n1', 'n4']
-  rebuild()
+  chapterNode('c1').planDoc = null
+  S.data.project.noteOrder = { ...(S.data.project.noteOrder || {}), c1: ['n1', 'n4'] }
+  rebuild(); await sleep(20)
 }
 
-/* ── 1c) 父节点显示自身 + 全部下级小节；正文互不串；设定折叠项可编辑 ── */
+/* ── 1c) 父节点显示自身 + 全部下级小节；标题 / 设定位置按新结构 ── */
 {
   const c1 = chapterNode('c1')
   c1.plan = '总述：先说明研究背景。'
+  c1.planDoc = null
   c1.requirement = '重点说明合译研究空白'
   c1.targetWords = 3000
   c1.children = [{ id: 'c1a', title: '第一节', requirement: '', targetWords: 0, gist: '', plan: '子节规划：先列文献。', draft: '', noteIds: ['n2'], fileIds: [], refKeys: [], storyboard: [], children: [] }]
-  rebuild()
+  rebuild(); await sleep(20)
   const secs = planSections()
   check('选中父节点：中栏连续展开自身与全部下级小节', secs.length === 2 && secs[1].getAttribute('data-chapter-id') === 'c1a' && secs[1].classList.contains('depth-1') &&
     textOf(secs[1].querySelector('.wd-plan-sec-title')) === '第一节' && textOf(secs[1].querySelector('.wd-plan-sec-no')) === '1.1', secs.map(x => x.getAttribute('data-chapter-id')))
   check('选中的父节点规划稿内不再重复根标题，下级小节仍带编号与标题', !planSection('c1').querySelector('.wd-plan-sec-head') &&
     planSection('c1a').children[0].classList.contains('wd-plan-sec-head') && textOf(planSection('c1a').querySelector('.wd-plan-sec-title')) === '第一节')
-  check('每节顺序为标题 → 写作设定 → 规划正文 → 笔记（下级节）', (() => {
+  check('每节顺序为标题 →（右栏设定）→ 富文本规划稿', (() => {
     const kids = planSection('c1a').children
     const iHead = kids.findIndex(x => x.classList.contains('wd-plan-sec-head'))
-    const iMeta = kids.findIndex(x => x.classList.contains('wd-plan-meta'))
-    const iTa = kids.findIndex(x => x.classList.contains('wd-plan-body'))
-    const iNotes = kids.findIndex(x => x.classList.contains('wd-plan-notes'))
-    return iHead >= 0 && iHead < iMeta && iMeta < iTa && iTa < iNotes
+    const iHost = kids.findIndex(x => x.classList.contains('wd-plan-rich-host'))
+    return iHead >= 0 && iHead < iHost && !planSection('c1a').querySelector('details.wd-plan-meta')
   })())
-  check('上级与下级正文各自绑定自己的节点', planSection('c1').querySelector('.wd-plan-body').value === '总述：先说明研究背景。' && planSection('c1a').querySelector('.wd-plan-body').value === '子节规划：先列文献。')
+  check('旧 plan 文本迁移进规划稿显示', textOf(planSection('c1').querySelector('.wd-plan-rich-host')).includes('总述：先说明研究背景。') &&
+    textOf(planSection('c1a').querySelector('.wd-plan-rich-host')).includes('子节规划：先列文献。'))
   check('笔记链接挂在各自小节下', JSON.stringify(planNotesIn('c1')) === JSON.stringify(['n1', 'n4']) && JSON.stringify(planNotesIn('c1a')) === JSON.stringify(['n2']), { c1: planNotesIn('c1'), c1a: planNotesIn('c1a') })
   check('中栏笔记总数含下级', textOf(middleEl().querySelector('.wd-mat-count')) === '3')
-  check('每节设定各自折叠：上级摘要显示目标字数与写作要求，下级显示未填提示',
-    /目标 3000 字/.test(textOf(planSection('c1').querySelector('.wd-plan-meta-sum'))) &&
-    /已填写作要求/.test(textOf(planSection('c1').querySelector('.wd-plan-meta-sum'))) &&
-    textOf(planSection('c1a').querySelector('.wd-plan-meta-sum')).includes('写作要求 / 目标字数（可选）') &&
-    !planSection('c1a').querySelector('input[aria-label="主旨"]'),
-    [textOf(planSection('c1').querySelector('.wd-plan-meta-sum')), textOf(planSection('c1a').querySelector('.wd-plan-meta-sum'))])
-  check('有子节的节点在展开设定时提示目标字数不要父 / 子重复填', !!planSection('c1').querySelector('.wd-plan-meta-hint') && !planSection('c1a').querySelector('.wd-plan-meta-hint'))
+  check('写作设定收进顶栏按钮，不再在每节标题下展开；已填写时按钮高亮',
+    !!middleEl().querySelector('.wd-plan-setting-btn.has-value') && !middleEl().querySelector('.wd-plan-meta'),
+    middleEl().querySelector('.wd-plan-setting-btn') && middleEl().querySelector('.wd-plan-setting-btn').className)
 
-  const ta = planSection('c1a').querySelector('.wd-plan-body')
-  ta.value = '子节规划改过了。'
-  fire(ta, 'input', { target: ta })
-  check('编辑下级正文写回对应节点', chapterNode('c1').children[0].plan === '子节规划改过了。', chapterNode('c1').children[0].plan)
-
-  const ti = middleEl().querySelector('.wd-plan-meta input[aria-label="目标字数"]')
-  ti.value = '4500'
-  fire(ti, 'input', { target: ti })
-  check('编辑目标字数写回节点', chapterNode('c1').targetWords === 4500, chapterNode('c1').targetWords)
-  rebuild()
-  check('重绘后设定摘要同步新目标字数', /目标 4500 字/.test(textOf(middleEl().querySelector('.wd-plan-meta-sum'))), textOf(middleEl().querySelector('.wd-plan-meta-sum')))
-
+  const setBtn = middleEl().querySelector('.wd-plan-setting-btn')
+  fire(setBtn, 'click', { target: setBtn, currentTarget: setBtn })
+  await sleep(10)
+  const pop = doc.body.querySelector('.wd-plan-setpop')
+  check('点「写作设定」打开浮层：显示当前小节标题，可编辑写作要求与目标字数',
+    !!pop && textOf(pop).includes('写作设定') && textOf(pop).includes('第一章') &&
+    !!pop.querySelector('textarea[aria-label="写作要求"]') && pop.querySelector('textarea[aria-label="写作要求"]').value === '重点说明合译研究空白' &&
+    !!pop.querySelector('input[aria-label="目标字数"]') && pop.querySelector('input[aria-label="目标字数"]').value === '3000' &&
+    !pop.querySelector('input[aria-label="主旨"]'), pop && textOf(pop))
+  const reqArea = pop.querySelector('textarea[aria-label="写作要求"]')
+  reqArea.value = '聚焦合译项目的研究空白'
+  fire(reqArea, 'input', { target: reqArea })
+  check('浮层里改写作要求直接写回节点', chapterNode('c1').requirement === '聚焦合译项目的研究空白', chapterNode('c1').requirement)
+  const goBtn = middleEl().querySelector('.wd-plan-goto-btn')
+  fire(setBtn, 'click', { target: setBtn, currentTarget: setBtn })
+  await sleep(10)
+  check('再点一次关闭写作设定浮层', !doc.body.querySelector('.wd-plan-setpop'))
+  try { fire(goBtn, 'click', { target: goBtn, currentTarget: goBtn }) } catch { /* 写作页整树重绘在假 DOM 里可能缺浏览器 API */ }
+  await sleep(20)
+  check('点「章节正文」跳到 ③ 章节页并选中这一节', S.ui.mode === 'write' && S.ui.selectedChapterId === 'c1', { mode: S.ui.mode, sel: S.ui.selectedChapterId })
+  S.ui.mode = 'library'
   c1.children = []
-  rebuild()
+  rebuild(); await sleep(20)
 }
 
 /* ── 2) 换章节：中栏换成该节点的规划稿（选中项与写作页共用） ── */
 {
   selectChapter('c2')
+  rebuild(); await sleep(20)
   check('点左栏第二章：中栏换成第二章的规划稿与笔记链接', JSON.stringify(planNotesIn('c2')) === JSON.stringify(['n2', 'n4']) && planSections().length === 1 && planSections()[0].getAttribute('data-chapter-id') === 'c2', planNotesIn('c2'))
   check('左栏选中态跟着换', outlineRow('c2').classList.contains('active') && !outlineRow('c1').classList.contains('active'))
   check('整理页与写作页共用同一个选中项', S.ui.selectedChapterId === 'c2' && S.ui.orgPicked === true, { sel: S.ui.selectedChapterId, picked: S.ui.orgPicked })
@@ -540,93 +552,60 @@ function planGapSlots(id) { return planSection(id).querySelectorAll('.wd-plan-ga
   check('清单视图没有三栏', libRegion().querySelectorAll('.wd-org').length === 0)
   check('清单视图仍渲染笔记行', libRegion().querySelectorAll('.wd-listitem').length === 4, libRegion().querySelectorAll('.wd-listitem').length)
   S.ui.noteView = 'board'
-  rebuild()
+  rebuild(); await sleep(20)
 }
 
-/* ── 4) 右栏 → 中栏笔记链接拖放：挂到对应小节 + 写顺序 ── */
+/* ── 4) 右栏 → 中栏拖放：插入行内笔记链接并随大纲保存 ── */
 {
   selectChapter('c2')
+  rebuild(); await sleep(20)
   const src = poolRow('n3')
-  const dst = planNote('n2')
+  const sec = planSection('c2')
+  const titleEl = sec.querySelector('.wd-plan-sec-title') || middleEl().querySelector('.wd-plan-sec')
   fire(src, 'dragstart', { target: src })
-  check('拖动开始后右栏行标记为 dragging，中栏进入投放态', src.classList.contains('dragging') && middleEl().classList.contains('is-dragging'), { src: src.className, mid: middleEl().className })
-  fire(dst, 'dragover', { target: dst, clientY: 1 })
-  check('拖到笔记链接上半部：显示插到前面的落点指示', dst.classList.contains('drop-before'))
-  fire(dst, 'drop', { target: dst, clientY: 1 })
+  check('拖动开始后右栏行标记为 dragging', src.classList.contains('dragging'), src.className)
+  fire(sec, 'dragover', { target: titleEl, clientY: 1 })
+  check('拖到小节空白处：显示投放指示', sec.classList.contains('drop-into'), sec.className)
+  fire(sec, 'drop', { target: titleEl, clientY: 1 })
   fire(src, 'dragend', { target: src })
   await sleep(30)
   check('右 → 中拖放只改章节关联，不改笔记本身', !calls.some(c => c.method === 'PUT' && /^\/projects\/p1\/notes\//.test(c.path)), calls.filter(c => c.method === 'PUT').map(c => c.path))
-  check('n3 已挂到第二章', !!chapterNode('c2') && chapterNode('c2').noteIds.includes('n3'), chapterNode('c2') && chapterNode('c2').noteIds)
-  const patch = calls.filter(c => c.method === 'PATCH' && c.path === '/projects/p1').pop()
-  check('顺序落库：n3 插到 n2 前面', patch && JSON.stringify(patch.body.noteOrder.c2) === JSON.stringify(['n3', 'n2', 'n4']), patch && patch.body.noteOrder)
-  check('其它章节的顺序原样保留', patch && JSON.stringify(patch.body.noteOrder.c1) === JSON.stringify(['n1', 'n4']), patch && patch.body.noteOrder)
-  check('本地状态已同步', JSON.stringify(S.data.project.noteOrder.c2) === JSON.stringify(['n3', 'n2', 'n4']), S.data.project.noteOrder)
-  check('拖放结束后清掉落点指示与拖动态', !dst.classList.contains('drop-before') && !src.classList.contains('dragging'))
-  check('重绘后 n3 的笔记链接出现在第二章小节下', JSON.stringify(planNotesIn('c2')) === JSON.stringify(['n3', 'n2', 'n4']), planNotesIn('c2'))
+  check('n3 已挂到第二章并写成行内链接', !!chapterNode('c2') && chapterNode('c2').noteIds.includes('n3'), chapterNode('c2') && chapterNode('c2').noteIds)
+  rebuild(); await sleep(20)
+  check('重绘后 n3 的笔记链接出现在第二章规划稿中', JSON.stringify(planNotesIn('c2')) === JSON.stringify(['n2', 'n4', 'n3']), planNotesIn('c2'))
   await sleep(900)
   const put = calls.filter(c => c.method === 'PUT' && c.path === '/projects/p1/outline').pop()
-  check('章节材料变化随大纲保存落盘', !!put && put.body.chapters[1].noteIds.includes('n3'), put && put.body.chapters[1].noteIds)
+  check('章节材料变化与 planDoc 随大纲保存落盘', !!put && put.body.chapters[1].noteIds.includes('n3') && put.body.chapters[1].planDoc && typeof put.body.chapters[1].planDoc === 'object', put && { ids: put.body.chapters[1].noteIds, hasDoc: !!put.body.chapters[1].planDoc })
 }
 
-/* ── 5) 中栏笔记链接 → 左栏章节行：改挂 ── */
-{
-  const src = planNote('n4')          // n4 同时挂在两章，此刻中栏是第二章
-  const row = outlineRow('c1')
-  fire(src, 'dragstart', { target: src })
-  check('笔记链接拖动开始后标记为 dragging', src.classList.contains('dragging'))
-  fire(row, 'dragover', { target: row })
-  check('拖到大纲行：行显示 drop-into 指示', row.classList.contains('drop-into'))
-  fire(row, 'drop', { target: row })
-  fire(src, 'dragend', { target: src })
-  await sleep(30)
-  check('改挂：n4 从第二章移走、仍在第一章', !chapterNode('c2').noteIds.includes('n4') && chapterNode('c1').noteIds.includes('n4'), { c1: chapterNode('c1').noteIds, c2: chapterNode('c2').noteIds })
-  const patch = calls.filter(c => c.method === 'PATCH' && c.path === '/projects/p1').pop()
-  check('改挂后两章的顺序各自更新', patch && JSON.stringify(patch.body.noteOrder.c2) === JSON.stringify(['n3', 'n2']) && JSON.stringify(patch.body.noteOrder.c1) === JSON.stringify(['n1', 'n4']), patch && patch.body.noteOrder)
-  check('重绘后中栏不再有 n4 的链接', !planNote('n4') && JSON.stringify(planNotesIn('c2')) === JSON.stringify(['n3', 'n2']), planNotesIn('c2'))
-}
-
-/* ── 6) 中栏笔记链接之间拖动调序（同小节） ── */
-{
-  selectChapter('c1')
-  check('换回第一章：中栏按本章顺序显示链接', JSON.stringify(planNotesIn('c1')) === JSON.stringify(['n1', 'n4']), planNotesIn('c1'))
-  const src = planNote('n4')
-  const dst = planNote('n1')
-  fire(src, 'dragstart', { target: src })
-  fire(dst, 'dragover', { target: dst, clientY: 1 })
-  check('同一小节内拖到另一条链接上半部 = 插到它前面', dst.classList.contains('drop-before'))
-  fire(dst, 'drop', { target: dst, clientY: 1 })
-  fire(src, 'dragend', { target: src })
-  await sleep(30)
-  const patch = calls.filter(c => c.method === 'PATCH' && c.path === '/projects/p1').pop()
-  check('拖动调序：n4 越过 n1，顺序落库', patch && JSON.stringify(patch.body.noteOrder.c1) === JSON.stringify(['n4', 'n1']), patch && patch.body.noteOrder)
-  check('重绘后中栏链接顺序已更新', JSON.stringify(planNotesIn('c1')) === JSON.stringify(['n4', 'n1']), planNotesIn('c1'))
-}
-
-/* ── 7) 右栏行尾 ＋：挂到当前选中节点 / 再点移出；右栏排序不影响中栏 ── */
+/* ── 5) 右栏行尾 ＋：挂到当前选中节点 / 再点移出；行内链接同步增删；右栏排序不影响中栏 ── */
 {
   selectChapter('c2')
+  rebuild(); await sleep(20)
   const btn = poolRow('n3').querySelector('.wd-li-link')
   check('右栏行尾有「挂到本章」按钮（此刻 n3 在本章，按钮为已挂态）', !!btn && btn.classList.contains('linked'))
   fire(btn, 'click', { target: btn })
   await sleep(30)
-  check('点一下：n3 从本章移出', !chapterNode('c2').noteIds.includes('n3'), chapterNode('c2').noteIds)
-  check('移出后按钮回到未挂态、中栏链接消失', !!poolRow('n3').querySelector('.wd-li-link') && !poolRow('n3').querySelector('.wd-li-link').classList.contains('linked') && !planNote('n3'))
+  rebuild(); await sleep(20)
+  check('点一下：n3 从本章移出，行内链接同步消失', !chapterNode('c2').noteIds.includes('n3') && !planNote('n3'), { ids: chapterNode('c2').noteIds, notes: planNotesIn('c2') })
   const btn2 = poolRow('n3').querySelector('.wd-li-link')
   fire(btn2, 'click', { target: btn2 })
   await sleep(30)
-  check('再点一下：n3 重新挂到本章末尾', chapterNode('c2').noteIds.includes('n3') && JSON.stringify(planNotesIn('c2')) === JSON.stringify(['n2', 'n3']), { ids: chapterNode('c2').noteIds, mid: planNotesIn('c2') })
+  rebuild(); await sleep(20)
+  check('再点一下：n3 重新挂到本章末尾并补回行内链接', chapterNode('c2').noteIds.includes('n3') && JSON.stringify(planNotesIn('c2')) === JSON.stringify(['n2', 'n4', 'n3']), { ids: chapterNode('c2').noteIds, mid: planNotesIn('c2') })
   const before = planNotesIn('c2')
   const poolBefore = poolRows()
   S.ui.noteSort = 'title'
-  rebuild()
-  check('右栏换排序：中栏顺序不变、右栏顺序变了', JSON.stringify(planNotesIn('c2')) === JSON.stringify(before) && JSON.stringify(poolRows()) !== JSON.stringify(poolBefore), { mid: planNotesIn('c2'), before, pool: poolRows(), poolBefore })
+  rebuild(); await sleep(20)
+  check('右栏换排序：规划稿里的链接顺序不变、右栏顺序变了', JSON.stringify(planNotesIn('c2')) === JSON.stringify(before) && JSON.stringify(poolRows()) !== JSON.stringify(poolBefore), { mid: planNotesIn('c2'), before, pool: poolRows(), poolBefore })
   S.ui.noteSort = 'updated'
-  rebuild()
+  rebuild(); await sleep(20)
 }
 
-/* ── 8) 章节操作只剩打开 / 重命名；中栏没有 AI 工具条 / 页签 / 核心观点 ── */
+/* ── 6) 章节操作只剩打开 / 重命名；中栏没有 AI 工具条 / 页签 / 核心观点 ── */
 {
   selectChapter('c1')
+  rebuild(); await sleep(20)
   const head = middleEl().querySelector('.wd-board-head')
   const more = head.querySelectorAll('.wd-iconbtn').find(b => b.getAttribute('aria-label') === '章节操作')
   fire(more, 'click', { target: more, currentTarget: more })
@@ -636,7 +615,7 @@ function planGapSlots(id) { return planSection(id).querySelectorAll('.wd-plan-ga
   doc.body.querySelectorAll('.wd-menu').forEach(m => m.remove())
 }
 
-/* ── 9) 顶部「＋ 章节」菜单新建章节；新章节的规划稿初始为空 + 空投放提示 ── */
+/* ── 7) 顶部「＋ 章节」菜单新建章节；新章节的规划稿初始为空 ── */
 {
   const headAdd = libRegion().querySelector('.wd-org-head .wd-btn')
   check('新建入口收在左栏顶部「＋ 章节」，底部不再有新建按钮', !!headAdd && textOf(headAdd).includes('章节') && !libRegion().querySelector('.wd-org-newrow') && !libRegion().querySelector('.wd-board-addcol'))
@@ -647,169 +626,120 @@ function planGapSlots(id) { return planSection(id).querySelectorAll('.wd-plan-ga
   await sleep(30)
   check('点菜单在大纲末尾新建一章', S.data.outline.length === 3 && S.data.outline[2].title === '新章', S.data.outline.map(c => c.title))
   check('新章节成为共享选中项（整理页与写作页一致）', S.ui.selectedChapterId === S.data.outline[2].id && S.ui.orgPicked === true, { sel: S.ui.selectedChapterId, picked: S.ui.orgPicked })
-  rebuild()
+  rebuild(); await sleep(20)
   const newId = S.data.outline[2].id
-  check('新节点中栏显示空规划稿与笔记空投放提示', !!planSection(newId) && planSection(newId).querySelector('.wd-plan-body').value === '' && planNotesIn(newId).length === 0 && !!planSection(newId).querySelector('.wd-plan-empty-note') && textOf(planSection(newId).querySelector('.wd-plan-empty-note')).includes('从右侧拖一条笔记'))
+  check('新节点中栏显示空的富文本规划稿，笔记链接为空', !!planSection(newId) && !!planSection(newId).querySelector('.wd-plan-rich-host .wd-plan-static') && planNotesIn(newId).length === 0)
 }
 
-/* ── 10) 拖到左栏「未归类」= 解除全部章节关联 ── */
+/* ── 8) 右栏「只看未归类」不影响中栏 ── */
 {
+  // 让 n3 回到未归类状态，便于验证筛选
+  chapterNode('c2').noteIds = ['n2', 'n4']
+  S.data.project.noteOrder = { ...(S.data.project.noteOrder || {}), c2: ['n2', 'n4'] }
   selectChapter('c1')
-  const src = planNote('n4')      // n4 此刻只挂在第一章
-  const noneRow = outlineRow('none')
-  fire(src, 'dragstart', { target: src })
-  fire(noneRow, 'dragover', { target: noneRow })
-  check('拖到「未归类」行：行显示 drop-into 指示', noneRow.classList.contains('drop-into'))
-  fire(noneRow, 'drop', { target: noneRow })
-  fire(src, 'dragend', { target: src })
-  await sleep(30)
-  check('拖进未归类：所有章节的关联都解除', !chapterNode('c1').noteIds.includes('n4') && !chapterNode('c2').noteIds.includes('n4'), { c1: chapterNode('c1').noteIds, c2: chapterNode('c2').noteIds })
-  check('解除关联不写顺序', !calls.some(c => c.method === 'PATCH' && c.path === '/projects/p1' && c.body && c.body.noteOrder && (c.body.noteOrder.none || []).includes('n4')), calls.filter(c => c.method === 'PATCH').map(c => c.body && c.body.noteOrder))
-  check('重绘后中栏不再有 n4 的链接，右栏仍在（未归类）', !boardCards().includes('n4') && poolRows().includes('n4'), { board: boardCards(), pool: poolRows() })
-}
-
-/* ── 11) 右栏「只看未归类」不影响中栏 ── */
-{
-  selectChapter('c1')
-  rebuild()
+  rebuild(); await sleep(20)
   const before = planNotesIn('c1')
   const box = libRegion().querySelector('.wd-org-pool .wd-picker-check input')
   check('右栏有「只看未归类」开关', !!box)
   box.checked = true
   fire(box, 'change', { target: box })
   await sleep(20)
+  rebuild(); await sleep(20)
   const ids = poolRows()
-  check('「只看未归类」把已挂到章节的笔记藏起来', ids.length === 1 && ids[0] === 'n4', ids)
+  check('「只看未归类」把已挂到章节的笔记藏起来', ids.length === 1 && ids[0] === 'n3', ids)
   check('左栏「未归类」行同步高亮', outlineRow('none').classList.contains('active'))
   check('中栏不受右栏筛选影响', JSON.stringify(planNotesIn('c1')) === JSON.stringify(before), { before, after: planNotesIn('c1') })
   const row = outlineRow('none')
   fire(row, 'click', { target: row })
   await sleep(20)
+  rebuild(); await sleep(20)
   check('点左栏「未归类」行 = 关掉「只看未归类」', S.ui.boardHideUsed === false && poolRows().length === 4, { flag: S.ui.boardHideUsed, ids: poolRows() })
 }
 
-/* ── 12) 编辑规划正文：写回节点并随大纲自动保存 ── */
+/* ── 9) 数据迁移：plan + noteIds + noteGaps → planDoc；备注分组保留 ── */
 {
   selectChapter('c1')
-  const ta = planSection('c1').querySelector('.wd-plan-body')
-  ta.value = '先写研究背景，再聚焦合译项目的研究空白。'
-  fire(ta, 'input', { target: ta })
-  check('输入正文实时写回节点 plan', chapterNode('c1').plan === '先写研究背景，再聚焦合译项目的研究空白。', chapterNode('c1').plan)
+  const c1 = chapterNode('c1')
+  c1.noteIds = ['n1', 'n4']
+  c1.plan = '总述：先说明研究背景。'
+  c1.planDoc = null
+  delete c1.noteGaps
+  const merged = client.boardPlanMigrateDoc(c1)
+  const refsOf = doc => JSON.stringify((doc.content || []).flatMap(n => (n.content || []).filter(x => x.type === 'note_ref').map(x => x.attrs.noteId)))
+  check('相邻笔记迁移为同一段内的行内链接（hard_break 分隔）',
+    refsOf(merged) === JSON.stringify(['n1', 'n4']) &&
+    merged.content.filter(n => n.type === 'paragraph' && (n.content || []).some(x => x.type === 'note_ref')).length === 1 &&
+    (merged.content[1].content || []).some(x => x.type === 'hard_break'),
+    JSON.stringify(merged))
+  c1.noteGaps = { n4: '重点二：方法依据', '$': '末尾补充' }
+  const grouped = client.boardPlanMigrateDoc(c1)
+  const plain = JSON.stringify(grouped)
+  check('旧 noteGaps 迁移为笔记链接前后的独立段落，不丢文字',
+    plain.includes('重点二：方法依据') && plain.includes('末尾补充') && refsOf(grouped) === JSON.stringify(['n1', 'n4']) &&
+    grouped.content.filter(n => n.type === 'paragraph').length >= 4, plain)
+  // 恢复自动迁移状态
+  c1.planDoc = null
+  delete c1.noteGaps
+  rebuild(); await sleep(20)
+  check('打开时自动迁移并写回 planDoc / plan', !!c1.planDoc && c1.planDoc.type === 'doc' && c1.plan.includes('总述：先说明研究背景。') && JSON.stringify(planNotesIn('c1')) === JSON.stringify(['n1', 'n4']), { hasDoc: !!c1.planDoc, plan: c1.plan })
+}
+
+/* ── 10) 规划正文可编辑：写回 planDoc / plan、同步 noteIds 并随大纲自动保存 ── */
+{
+  const c1 = chapterNode('c1')
+  const draftBefore = c1.draft
+  const doc = {
+    type: 'doc',
+    content: [
+      { type: 'paragraph', content: [{ type: 'text', text: '重点一：背景观点' }, { type: 'hard_break' }, { type: 'note_ref', attrs: { noteId: 'n1', label: '霍克思是闵福德唯一的老师。', source: '访谈闵福德' } }] },
+      { type: 'paragraph', content: [{ type: 'text', text: '重点二：方法说明' }] },
+      { type: 'paragraph', content: [{ type: 'note_ref', attrs: { noteId: 'n4', label: '两章都挂', source: '红楼梦译本比较' } }] },
+      { type: 'paragraph', content: [{ type: 'note_ref', attrs: { noteId: 'n2', label: '语料库方法可以量化风格。', source: '访谈闵福德' } }] },
+    ],
+  }
+  client.boardPlanCommitDoc('c1', doc)
+  check('编辑规划稿写回 planDoc、更新 noteIds 与派生纯文本（链接文字不进入 plan）',
+    !!c1.planDoc && JSON.stringify(c1.noteIds) === JSON.stringify(['n1', 'n4', 'n2']) &&
+    c1.plan.includes('重点一：背景观点') && c1.plan.includes('重点二：方法说明') &&
+    !c1.plan.includes('霍克思是闵福德唯一的老师') && c1.draft === draftBefore, { ids: c1.noteIds, plan: c1.plan })
   await sleep(900)
   const put = calls.filter(c => c.method === 'PUT' && c.path === '/projects/p1/outline').pop()
-  check('正文随大纲自动保存落盘', !!put && put.body.chapters[0].plan === '先写研究背景，再聚焦合译项目的研究空白。', put && put.body.chapters[0].plan)
-  const req = middleEl().querySelector('.wd-plan-meta textarea[aria-label="写作要求"]')
-  req.value = '重点交代研究空白'
-  fire(req, 'input', { target: req })
-  check('写作要求仍可编辑并写回节点', chapterNode('c1').requirement === '重点交代研究空白', chapterNode('c1').requirement)
+  check('planDoc 与 plan 随大纲自动保存落盘', !!put && !!put.body.chapters[0].planDoc &&
+    put.body.chapters[0].plan === c1.plan && put.body.chapters[0].plan.includes('重点二：方法说明'), put && put.body.chapters[0].plan)
+  rebuild(); await sleep(20)
+  const hostText = textOf(planSection('c1').querySelector('.wd-plan-rich-host'))
+  check('重绘后规划稿保留文字与全部行内笔记链接',
+    hostText.includes('重点一：背景观点') && hostText.includes('重点二：方法说明') && JSON.stringify(planNotesIn('c1')) === JSON.stringify(['n1', 'n4', 'n2']), hostText)
 }
 
-/* ── 12a) 旧版主旨（gist）并入规划正文：plan 为空时作为初始显示，编辑后写入 plan 并清掉旧 gist ── */
+/* ── 11) 笔记选择器回写 / 旧挂接入口同步：增删的是链接，不丢文档里的文字 ── */
 {
-  selectChapter('c1')
-  const n = chapterNode('c1')
-  n.plan = ''
-  n.gist = '旧版主旨一句话'
-  rebuild()
-  const ta = planSection('c1').querySelector('.wd-plan-body')
-  check('plan 为空时旧版主旨作为规划正文的初始显示', !!ta && ta.value === '旧版主旨一句话', ta && ta.value)
-  check('界面上不再有主旨输入框', !middleEl().querySelector('input[aria-label="主旨"]'))
-  ta.value = '新的规划正文：先写问题，再列证据。'
-  fire(ta, 'input', { target: ta })
-  check('编辑规划正文后写入 plan 并清掉旧 gist', n.plan === '新的规划正文：先写问题，再列证据。' && n.gist === '', { plan: n.plan, gist: n.gist })
-  rebuild()
-  check('重绘后仍显示新的规划正文，不会回弹到旧主旨', planSection('c1').querySelector('.wd-plan-body').value === '新的规划正文：先写问题，再列证据。')
-}
-
-/* ── 12b) 笔记分块：相邻笔记默认合并；悬停 ＋ 可在笔记间插文字 / 换行分组 ── */
-{
-  selectChapter('c1')
-  chapterNode('c1').noteIds = ['n1', 'n4', 'n2']
-  S.data.project.noteOrder = { ...(S.data.project.noteOrder || {}), c1: ['n1', 'n4', 'n2'] }
-  delete chapterNode('c1').noteGaps
-  rebuild()
-
-  check('默认所有笔记合并在同一块里（没有分组文字时不分块）', planNoteBlocks('c1').length === 1 && JSON.stringify(planBlockNoteIds(planNoteBlocks('c1')[0])) === JSON.stringify(['n1', 'n4', 'n2']) && planSection('c1').querySelectorAll('.wd-plan-note-text').length === 0)
-  check('每条缝都有轻量插入点（首条之前 / 两两之间 / 末条之后）', JSON.stringify(planGapSlots('c1')) === JSON.stringify(['n1', 'n4', 'n2', '$']), planGapSlots('c1'))
-
-  // 点 n1 与 n4 之间的 ＋：出现分组输入框并自动聚焦；上面一条留在一组，下面两条仍在同一组
-  const between = planGapBtn('c1', 'n4')
-  fire(between, 'click', { target: between })
-  await sleep(45)
-  let blocks = planNoteBlocks('c1')
-  check('点笔记之间的 ＋：前后分成两块，后一块先带一个空的分组输入框', blocks.length === 2 && JSON.stringify(planBlockNoteIds(blocks[0])) === JSON.stringify(['n1']) && JSON.stringify(planBlockNoteIds(blocks[1])) === JSON.stringify(['n4', 'n2']) && !!planGapArea('c1', 'n4'), blocks.map(planBlockNoteIds))
-  check('新开的分组输入框自动获得焦点', doc.activeElement === planGapArea('c1', 'n4') && planGapArea('c1', 'n4').value === '', { active: doc.activeElement && doc.activeElement.className, gap: planGapArea('c1', 'n4') && planGapArea('c1', 'n4').value })
-
-  let gapTa = planGapArea('c1', 'n4')
-  gapTa.value = '重点二：方法说明'
-  fire(gapTa, 'input', { target: gapTa })
-  check('输入分组文字实时写回 node.noteGaps，不打断焦点重绘', chapterNode('c1').noteGaps && chapterNode('c1').noteGaps.n4 === '重点二：方法说明' && planGapArea('c1', 'n4') === gapTa, chapterNode('c1').noteGaps)
-  await sleep(950)
-  const put = calls.filter(c => c.method === 'PUT' && c.path === '/projects/p1/outline').pop()
-  check('分组文字随大纲自动保存落盘', !!put && put.body.chapters[0].noteGaps && put.body.chapters[0].noteGaps.n4 === '重点二：方法说明', put && put.body.chapters[0].noteGaps)
-
-  // 再加一个开头分组标题：首组 n1 单独带「重点一」，后组 n4,n2 仍是相邻合并
-  rebuild()
-  check('重绘后分组文字仍在（两块，各带一段文字）', planNoteBlocks('c1').length === 2 && planGapArea('c1', 'n4').value === '重点二：方法说明')
-  const topSlot = planGapBtn('c1', 'n1')
-  fire(topSlot, 'click', { target: topSlot })
-  await sleep(20)
-  gapTa = planGapArea('c1', 'n1')
-  gapTa.value = '重点一：背景观点'
-  fire(gapTa, 'input', { target: gapTa })
-  await sleep(20)
-  blocks = planNoteBlocks('c1')
-  check('开头分组输入框写在第一条笔记前面，仍只分两块', blocks.length === 2 && planGapArea('c1', 'n1').value === '重点一：背景观点' && JSON.stringify(planBlockNoteIds(blocks[0])) === JSON.stringify(['n1']) && JSON.stringify(planBlockNoteIds(blocks[1])) === JSON.stringify(['n4', 'n2']), chapterNode('c1').noteGaps)
-
-  // 清空后组的分组文字并失焦：没有文字就自动合并回一块
-  gapTa = planGapArea('c1', 'n4')
-  gapTa.value = ''
-  fire(gapTa, 'input', { target: gapTa })
-  check('清空分组文字立刻从 node.noteGaps 删除', !chapterNode('c1').noteGaps || !Object.prototype.hasOwnProperty.call(chapterNode('c1').noteGaps, 'n4'), chapterNode('c1').noteGaps)
-  fire(gapTa, 'blur', { target: gapTa })
-  await sleep(180)
-  blocks = planNoteBlocks('c1')
-  check('失焦后相邻笔记自动合并回同一块（只留开头那一组文字）', blocks.length === 1 && JSON.stringify(planBlockNoteIds(blocks[0])) === JSON.stringify(['n1', 'n4', 'n2']) && !!planGapArea('c1', 'n1') && !planGapArea('c1', 'n4'), blocks.map(planBlockNoteIds))
-
-  // 只按回车（换行、不打字）：也算插入了分隔，前后分成两块
-  const midSlot = planGapBtn('c1', 'n2')
-  fire(midSlot, 'click', { target: midSlot })
-  await sleep(20)
-  gapTa = planGapArea('c1', 'n2')
-  gapTa.value = '\n'
-  fire(gapTa, 'input', { target: gapTa })
-  fire(gapTa, 'blur', { target: gapTa })
-  await sleep(180)
-  blocks = planNoteBlocks('c1')
-  check('在两条笔记之间只按回车（换行）就能分成两块，换行也落盘', chapterNode('c1').noteGaps.n2 === '\n' && blocks.length === 2 && JSON.stringify(planBlockNoteIds(blocks[0])) === JSON.stringify(['n1', 'n4']) && JSON.stringify(planBlockNoteIds(blocks[1])) === JSON.stringify(['n2']), { gaps: chapterNode('c1').noteGaps, blocks: blocks.map(planBlockNoteIds) })
-
-  // 末尾也允许补一段说明（key = '$'）
-  const bottomSlot = planGapBtn('c1', '$')
-  fire(bottomSlot, 'click', { target: bottomSlot })
-  await sleep(20)
-  gapTa = planGapArea('c1', '$')
-  gapTa.value = '本组笔记的补充说明'
-  fire(gapTa, 'input', { target: gapTa })
-  await sleep(20)
-  blocks = planNoteBlocks('c1')
-  check('末条笔记之后可以追加一段说明块', chapterNode('c1').noteGaps['$'] === '本组笔记的补充说明' && blocks.length === 3 && blocks[2].classList.contains('is-text-only') && planBlockNoteIds(blocks[2]).length === 0 && planGapArea('c1', '$').value === '本组笔记的补充说明', chapterNode('c1').noteGaps)
-
-  // 移出带有分组文字的中间笔记：文字顺延给下一条，不丢
-  chapterNode('c1').noteOrder = ['n1', 'n4', 'n2']
-  S.data.project.noteOrder.c1 = ['n1', 'n4', 'n2']
-  chapterNode('c1').noteGaps = { n1: '重点一：背景观点', n4: '重点二：方法', '$': '补充' }
-  rebuild()
-  const x4 = planNote('n4').querySelector('.wd-plan-note-x')
-  fire(x4, 'click', { target: x4 })
+  const c1 = chapterNode('c1')
+  c1.noteIds = ['n1', 'n4']
+  c1.plan = '前置说明'
+  c1.planDoc = null
+  client.boardPlanEnsureDoc(c1)
+  client.boardPlanApplyPickerResult('c1', { added: ['n2'], removed: ['n4'] })
   await sleep(30)
-  check('移出带分组文字的笔记：文字留给下一条笔记，不随笔记丢掉', !chapterNode('c1').noteIds.includes('n4') && !chapterNode('c1').noteGaps.n4 && chapterNode('c1').noteGaps.n2 === '重点二：方法' && chapterNode('c1').noteGaps.n1 === '重点一：背景观点', { ids: chapterNode('c1').noteIds, gaps: chapterNode('c1').noteGaps })
-  check('移出后 y: 剩余笔记按文字照常分块（n1 | n2，末尾说明保留）', planNoteBlocks('c1').length === 3 && JSON.stringify(planBlockNoteIds(planNoteBlocks('c1')[0])) === JSON.stringify(['n1']) && JSON.stringify(planBlockNoteIds(planNoteBlocks('c1')[1])) === JSON.stringify(['n2']) && planNoteBlocks('c1')[2].classList.contains('is-text-only') && planGapArea('c1', '$').value === '补充', planNoteBlocks('c1').map(planBlockNoteIds))
+  rebuild(); await sleep(20)
+  const refsNow = () => JSON.stringify(client.boardPlanDocForNode(c1, { persist: false }).content.flatMap(n => (n.content || []).filter(x => x.type === 'note_ref').map(x => x.attrs.noteId)))
+  check('笔记选择器确认后：新增插入到末尾、取消勾选只移除链接，文字保留',
+    JSON.stringify(boardCards()) === JSON.stringify(['n1', 'n2']) &&
+    JSON.stringify(c1.noteIds) === JSON.stringify(['n1', 'n2']) &&
+    textOf(planSection('c1').querySelector('.wd-plan-rich-host')).includes('前置说明') &&
+    S.data.notes.some(n => n.id === 'n4'),
+    { cards: boardCards(), ids: c1.noteIds, text: textOf(planSection('c1').querySelector('.wd-plan-rich-host')) })
 
-  // 收尾恢复原有状态
-  chapterNode('c1').noteIds = ['n1', 'n4']
-  delete chapterNode('c1').noteGaps
-  S.data.project.noteOrder = { ...(S.data.project.noteOrder || {}), c1: ['n1', 'n4'] }
-  rebuild()
+  c1.noteIds = ['n2', 'n3']
+  client.boardPlanSyncAssociation(c1, ['n3'], ['n1'])
+  check('旧入口改关联后，已有 planDoc 同步删 / 补对应行内链接',
+    refsNow() === JSON.stringify(['n2', 'n3']), JSON.stringify(c1.planDoc))
+  // 收尾恢复
+  c1.noteIds = ['n1', 'n4']
+  c1.plan = ''
+  c1.planDoc = null
+  delete c1.noteGaps
+  rebuild(); await sleep(20)
 }
 
 /* ── 13) 还没有大纲：提示先编辑大纲，右栏仍可浏览但不提供投放目标 ── */
@@ -1149,7 +1079,8 @@ function planGapSlots(id) { return planSection(id).querySelectorAll('.wd-plan-ga
   check('材料面板出现「继承自上级」分组', !!inhGroup, groups.map(g => textOf(g).slice(0, 20)))
   check('继承分组列出上级笔记并标「来自 1 第一章」', !!inhGroup && textOf(inhGroup).includes('访谈笔记') && textOf(inhGroup).includes('来自 1 第一章'), inhGroup && textOf(inhGroup))
   check('继承项只读：没有「解除关联」按钮', !!inhGroup && inhGroup.querySelectorAll('.wd-mat-rowacts .wd-danger').length === 0, inhGroup && inhGroup.querySelectorAll('.wd-mat-rowacts .wd-danger').length)
-  check('本节自己的笔记在「笔记」组、不在继承组', !!inhGroup && !textOf(inhGroup).includes('方法笔记') && groups.some(g => textOf(g).includes('方法笔记')), inhGroup && textOf(inhGroup))
+  await sleep(20)
+  check('本节自己的笔记在规划稿的行内笔记链接里、不在继承组', !!inhGroup && !textOf(inhGroup).includes('方法笔记') && !!groups.some(g => g.querySelector && g.querySelector('.wd-plan-rich-host[data-plan-node="c11"] .wd-rd-note[data-note-id="n2"]')), inhGroup && textOf(inhGroup))
   const own = client.inheritedMaterials(S.data.outline[0].children[0])
   check('inheritedMaterials：只给上级挂的、自身已挂的不重复', own.length === 1 && own[0].it.id === 'n1' && own[0].from === '1 第一章', own.map(x => [x.it.id, x.from]))
   S.ui.selectedChapterId = 'c1'
@@ -1164,7 +1095,7 @@ function planGapSlots(id) { return planSection(id).querySelectorAll('.wd-plan-ga
   rebuild()
 }
 
-/* ── 24) ③ 章节右栏「规划」页：复用大纲规划稿（章节设定 + 规划正文 + 分组笔记链接），不再用旧卡片墙 ── */
+/* ── 24) ③ 章节右栏「规划」页：复用统一规划稿（设定 + 富文本规划正文 + 行内笔记链接），可拖到正文 ── */
 {
   const node = (id, title, noteIds = [], children = [], extra = {}) => ({ id, title, requirement: '', plan: '', targetWords: 0, gist: '', draft: '', noteIds, fileIds: [], refKeys: [], storyboard: [], children, ...extra })
   S.data.outline = [
@@ -1183,30 +1114,39 @@ function planGapSlots(id) { return planSection(id).querySelectorAll('.wd-plan-ga
   S.transient.matQuery = ''
   const body = client.buildMaterialsBody().filter(Boolean)
   const paper = body.find(g => g.classList && g.classList.contains('wd-plan-paper'))
+  await sleep(20)
   check('右栏规划页渲染一张复用大纲的规划稿', !!paper && paper.classList.contains('wd-mat-planpaper'))
   const secs = paper ? paper.querySelectorAll('.wd-plan-sec') : []
   check('父节点规划稿展开自身与下级小节（与正文聚合范围一致）', secs.map(x => x.getAttribute('data-chapter-id')).join(',') === 'c1,c11', secs.map(x => x.getAttribute('data-chapter-id')))
-  check('每节直接带入规划正文（可编辑）', secs[0] && secs[0].querySelector('.wd-plan-body').value === '总述：从合译现象切入。' && secs[1] && secs[1].querySelector('.wd-plan-body').value === '先交代研究背景。')
-  check('每节下方显示该节的笔记链接', (secs[0] ? secs[0].querySelectorAll('.wd-plan-note').map(x => x.getAttribute('data-note-id')).join(',') : '') === 'n1,n2' && (secs[1] ? secs[1].querySelectorAll('.wd-plan-note').map(x => x.getAttribute('data-note-id')).join(',') : '') === 'n4')
-  check('右栏规划也保留笔记分块（noteGaps）', secs[0] && secs[0].querySelectorAll('.wd-plan-note-block').length === 2 && secs[0].querySelector('.wd-plan-note-text').value === '重点二：方法依据')
+  check('每节直接带入规划正文（富文本静态渲染可检查）',
+    secs[0] && textOf(secs[0].querySelector('.wd-plan-rich-host')).includes('总述：从合译现象切入。') &&
+    secs[1] && textOf(secs[1].querySelector('.wd-plan-rich-host')).includes('先交代研究背景。'))
+  check('每节下方显示该节的行内笔记链接', (secs[0] ? secs[0].querySelectorAll('.wd-plan-rich-host .wd-rd-note').map(x => x.getAttribute('data-note-id')).join(',') : '') === 'n1,n2' &&
+    (secs[1] ? secs[1].querySelectorAll('.wd-plan-rich-host .wd-rd-note').map(x => x.getAttribute('data-note-id')).join(',') : '') === 'n4')
+  check('右栏规划也保留旧 noteGaps 迁移出的分组文字', !!secs[0] && textOf(secs[0].querySelector('.wd-plan-rich-host')).includes('重点二：方法依据'))
   check('右栏每节标题下、规划正文前带入折叠的写作设定（写作要求 / 目标字数，无主旨）',
     paper.children[0] === secs[0] && !!secs[0] && !!secs[0].querySelector('.wd-plan-sec-head') &&
     textOf(secs[0].querySelector('.wd-plan-sec-title')) === '第一章' &&
     !!secs[0].querySelector('details.wd-plan-meta') &&
-    secs[0].children.indexOf(secs[0].querySelector('details.wd-plan-meta')) < secs[0].children.indexOf(secs[0].querySelector('textarea.wd-plan-body')) &&
+    secs[0].children.indexOf(secs[0].querySelector('details.wd-plan-meta')) < secs[0].children.indexOf(secs[0].querySelector('.wd-plan-rich-host')) &&
     secs[0].querySelector('details.wd-plan-meta textarea').value === '交代背景' &&
     !!secs[0].querySelector('details.wd-plan-meta input[aria-label="目标字数"]') &&
     !!secs[1] && !!secs[1].querySelector('details.wd-plan-meta') &&
     !paper.querySelector('input[aria-label="主旨"]'))
-  check('每节都有「添加笔记」入口（空节显示按钮，有笔记时也显示 ＋）', secs[0] && !!secs[0].querySelector('.wd-plan-addbtn') && !!secs[1].querySelector('.wd-plan-addbtn'))
+  check('每节都有「插入笔记链接」入口（空节显示按钮，有笔记时也显示 ＋）', secs[0] && !!secs[0].querySelector('.wd-plan-addbtn') && !!secs[1].querySelector('.wd-plan-addbtn'))
   check('右栏不再渲染旧的笔记卡片墙与 AI 排序条', !body.some(g => g.classList && g.classList.contains('wd-mat-board')) && !paper.querySelector('.wd-bcard') && !paper.querySelector('.wd-board-ai'))
 
-  const ta = secs[0].querySelector('.wd-plan-body')
+  const planDoc = {
+    type: 'doc',
+    content: [
+      { type: 'paragraph', content: [{ type: 'text', text: '在章节页也能改规划。' }] },
+      { type: 'paragraph', content: [{ type: 'note_ref', attrs: { noteId: 'n1', label: '访谈笔记', source: '访谈闵福德' } }] },
+    ],
+  }
   const draftBefore = chapterNode('c1').draft
-  ta.value = '在章节页也能改规划。'
-  fire(ta, 'input', { target: ta })
+  client.boardPlanCommitDoc('c1', planDoc)
   await sleep(30)
-  check('右栏改规划正文直接写回 node.plan，不改动本章草稿', chapterNode('c1').plan === '在章节页也能改规划。' && chapterNode('c1').draft === draftBefore, { plan: chapterNode('c1').plan, draft: chapterNode('c1').draft })
+  check('右栏改规划稿直接写回 node.plan / planDoc，不改动本章草稿', chapterNode('c1').plan === '在章节页也能改规划。' && !!chapterNode('c1').planDoc && chapterNode('c1').draft === draftBefore, { plan: chapterNode('c1').plan, draft: chapterNode('c1').draft })
 
   const pane = client.renderMaterialsPane()
   const tabs = pane.querySelectorAll('.wd-mat-tabs .wd-mat-tab')
@@ -1214,20 +1154,19 @@ function planGapSlots(id) { return planSection(id).querySelectorAll('.wd-plan-ga
   check('规划页默认不显示搜索框（搜索只留给文献页）', !pane.querySelector('.wd-mat-searchrow'))
   check('父节点时右栏范围标为「含下级」', textOf(pane.querySelector('.wd-scope-chip')) === '含下级', textOf(pane.querySelector('.wd-scope-chip')))
 
-  // 拖出规划里的笔记链接：既能拖进正文插入整条笔记纯文本（copy），也能在规划内调序（move）
-  const link = secs[0].querySelector('.wd-plan-note')
+  // 拖出规划里的行内笔记链接：可拖进章节正文插入整条笔记纯文本
+  const host = secs[0].querySelector('.wd-plan-rich-host')
+  const link = host && host.querySelector('.wd-rd-note')
   check('右栏规划笔记链接的提示写明可拖到正文插入整条笔记文字，不再写「摘录」',
-    /拖到正文可插入整条笔记文字/.test(String(link.title || '')) && !/摘录/.test(String(link.title || '')), link.title)
+    !!link && /拖到正文可插入整条笔记文字/.test(String(link.title || '')) && !/摘录/.test(String(link.title || '')), link && link.title)
   const dtDrag = { effectAllowed: '', types: [], data: {}, setData(k, v) { this.data[k] = String(v); this.types = Object.keys(this.data) } }
-  fire(link, 'dragstart', { target: link, dataTransfer: dtDrag })
+  fire(host, 'dragstart', { target: link, dataTransfer: dtDrag })
   check('右栏规划笔记拖拽同时允许 copy（插入正文）与 move（规划内调序）', dtDrag.effectAllowed === 'copyMove', dtDrag.effectAllowed)
   check('拖拽载荷包含笔记 id 与整条笔记纯文本（不是 id 占位、不是截断预览）',
     dtDrag.data['application/x-wd-material'] === JSON.stringify({ kind: 'note', id: 'n1' })
       && dtDrag.data['text/plain'] === '霍克思是闵福德唯一的老师。这句是第二句。', dtDrag.data)
-  const overEv = { target: link, dataTransfer: { dropEffect: '' }, preventDefault() {}, stopPropagation() {} }
-  fire(link, 'dragover', overEv)
-  check('拖到规划稿内的笔记上时落点类型为 move（调序）', overEv.dataTransfer.dropEffect === 'move', overEv.dataTransfer.dropEffect)
-  fire(link, 'dragend', { target: link })
+  fire(host, 'dragend', { target: link })
+  check('拖拽结束后清除链接拖动态', !link.classList.contains('is-dragging'))
 
   // 还原
   S.data.outline = JSON.parse(JSON.stringify(outline))
@@ -1241,10 +1180,10 @@ function planGapSlots(id) { return planSection(id).querySelectorAll('.wd-plan-ga
   S.ui.selectedChapterId = 'c1'
   S.ui.orgPicked = true
   S.transient.noteSel.clear()
-  rebuild()
+  rebuild(); await sleep(20)
 }
 
-/* ── 25) ② 大纲中栏：一张连续规划稿（父节点 + 下级小节 + 正文 + 笔记链接），不再有页签 / 核心观点 ── */
+/* ── 25) ② 大纲中栏：一张连续规划稿（父节点 + 下级小节 + 富文本 + 行内笔记链接），无页签 / 核心观点 ── */
 {
   const node = (id, title, noteIds = [], children = [], extra = {}) => ({ id, title, requirement: '', plan: '', targetWords: 0, gist: '', draft: '', noteIds, fileIds: [], refKeys: [], storyboard: [], children, ...extra })
   S.data.outline = [
@@ -1257,26 +1196,34 @@ function planGapSlots(id) { return planSection(id).querySelectorAll('.wd-plan-ga
   S.ui.orgPicked = true
   S.ui.collapsed = {}
   S.ui.orgTab = 'notes'   // 旧偏好不应再把中栏切成「参考笔记」视图
-  rebuild()
+  rebuild(); await sleep(20)
   check('旧的 orgTab 偏好不再切换视图：中栏仍是一张规划稿', !!libRegion().querySelector('.wd-plan-paper') && !libRegion().querySelector('.wd-org-tab') && !libRegion().querySelector('.wd-board-cards'))
   check('父节点一张稿里依次显示自身与下级小节', planSections().map(x => x.getAttribute('data-chapter-id')).join(',') === 'c1,c11')
-  check('每节下方各自挂着自己的笔记链接', JSON.stringify(planNotesIn('c1')) === JSON.stringify(['n1', 'n2']) && JSON.stringify(planNotesIn('c11')) === JSON.stringify(['n3']), { c1: planNotesIn('c1'), c11: planNotesIn('c11') })
+  check('每节下方各自挂着自己的行内笔记链接', JSON.stringify(planNotesIn('c1')) === JSON.stringify(['n1', 'n2']) && JSON.stringify(planNotesIn('c11')) === JSON.stringify(['n3']), { c1: planNotesIn('c1'), c11: planNotesIn('c11') })
   check('没有「核心观点」卡片与旧内容规划卡片', !libRegion().querySelector('.wd-claims-card') && !libRegion().querySelector('.wd-set-card') && !libRegion().querySelector('.wd-plan-card') && !textOf(middleEl()).includes('核心观点'))
-  check('每节仍有可折叠的写作设定（写作要求 / 目标字数，无主旨）',
-    !!libRegion().querySelector('.wd-plan-sec details.wd-plan-meta') &&
-    !!libRegion().querySelector('.wd-plan-meta textarea[aria-label="写作要求"]') &&
-    !!libRegion().querySelector('.wd-plan-meta input[aria-label="目标字数"]') &&
-    !libRegion().querySelector('input[aria-label="主旨"]'))
+  check('大纲中栏不再每节带折叠写作设定，统一收到顶栏「写作设定」按钮',
+    !libRegion().querySelector('.wd-plan-meta') && !!middleEl().querySelector('.wd-plan-setting-btn') && !libRegion().querySelector('input[aria-label="主旨"]'))
 
-  const ta = planSection('c1').querySelector('.wd-plan-body')
-  check('规划正文直接可编辑且保留已有内容', !!ta && ta.value === '总述：从合译现象切入。' && planSection('c11').querySelector('.wd-plan-body').value === '先交代合译传统。')
-  const draftBefore = chapterNode('c1').draft
-  ta.value = '先写合译现象，再引出研究空白。'
-  fire(ta, 'input', { target: ta })
+  check('规划正文直接可编辑且保留已有内容（旧 plan 迁移显示）',
+    textOf(planSection('c1').querySelector('.wd-plan-rich-host')).includes('总述：从合译现象切入。') &&
+    textOf(planSection('c11').querySelector('.wd-plan-rich-host')).includes('先交代合译传统。'))
+  const c1 = chapterNode('c1')
+  const draftBefore = c1.draft
+  const editedDoc = {
+    type: 'doc',
+    content: [
+      { type: 'paragraph', content: [{ type: 'text', text: '先写合译现象，再引出研究空白。' }] },
+      { type: 'paragraph', content: [{ type: 'note_ref', attrs: { noteId: 'n1', label: '访谈笔记', source: '访谈闵福德' } }] },
+      { type: 'paragraph', content: [{ type: 'note_ref', attrs: { noteId: 'n2', label: '方法笔记', source: '访谈闵福德' } }] },
+    ],
+  }
+  client.boardPlanCommitDoc('c1', editedDoc)
   await sleep(30)
-  check('规划正文写入 node.plan，且不改动草稿', chapterNode('c1').plan === '先写合译现象，再引出研究空白。' && chapterNode('c1').draft === draftBefore, chapterNode('c1'))
-  rebuild()
-  check('重绘后规划正文仍保留已写内容', planSection('c1').querySelector('.wd-plan-body').value === '先写合译现象，再引出研究空白。')
+  check('规划正文写入 planDoc / node.plan，且不改动草稿', c1.plan === '先写合译现象，再引出研究空白。' && !!c1.planDoc && c1.draft === draftBefore, c1)
+  rebuild(); await sleep(20)
+  check('重绘后规划正文仍保留已写内容与行内链接',
+    textOf(planSection('c1').querySelector('.wd-plan-rich-host')).includes('先写合译现象，再引出研究空白。') &&
+    JSON.stringify(planNotesIn('c1')) === JSON.stringify(['n1', 'n2']))
 }
 
 client.closeAllModals()

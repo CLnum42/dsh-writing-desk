@@ -78,11 +78,12 @@
       toast(kind === 'note' ? '已关联到本章' : kind === 'file' ? '已关联到本章' : '已加入本章可引文献')
     }
 
-    function openLinksModal(kind, nodeId) {
+    function openLinksModal(kind, nodeId, opts = {}) {
       const hit = findChapter(S.data.outline, nodeId || S.ui.selectedChapterId)
       if (!hit) return
       const chapter = hit.node
       const isNote = kind === 'note'
+      const planMode = !!(opts && opts.planMode && isNote)
       const key = isNote ? 'noteIds' : 'fileIds'
       const selected = new Set(chapter[key] || [])
       const items = isNote ? S.data.notes : S.data.files
@@ -162,7 +163,9 @@
         title: isNote ? `关联笔记到${targetName}` : `关联资料到${targetName}`,
         width: 680,
         content: h('div', null,
-          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '关联只影响这一节，不会修改笔记/资料的原始内容；在章节右栏的「规划」里也能继续调整笔记分组。'),
+          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, planMode
+            ? '勾选的笔记会作为笔记链接插入大纲规划稿的当前光标位置，也可以继续从右栏拖入；取消勾选会移除对应的笔记链接（笔记本身保留）。'
+            : '关联只影响这一节，不会修改笔记/资料的原始内容；在章节右栏的「规划」里也能继续调整笔记分组。'),
           h('div', { class: 'wd-pick-tools' },
             filter,
             h('button', { class: 'wd-btn wd-btn-sm', onClick: () => selectShown(true) }, '全选当前'),
@@ -174,10 +177,18 @@
         footer: [
           h('button', { class: 'wd-btn', onClick: () => closeModal() }, '取消'),
           h('button', { class: 'wd-btn wd-btn-primary', onClick: () => {
-            chapter[key] = [...selected]
+            const prev = new Set(chapter[key] || [])
+            const next = [...selected]
+            chapter[key] = next
             scheduleSave()
             closeModal(true)
-            refreshChapterView()
+            if (planMode && typeof opts.onApplied === 'function') {
+              opts.onApplied({
+                added: next.filter(id => !prev.has(id)),
+                removed: [...prev].filter(id => !selected.has(id)),
+                selected: next,
+              })
+            } else refreshChapterView()
           } }, '确定'),
         ],
       })

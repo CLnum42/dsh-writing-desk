@@ -746,6 +746,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const prevTab = S.ui.matTab
   S.ui.mode = 'write'
   S.data.outline[0].plan = '第一章规划正文。'
+  S.data.outline[0].planDoc = null
   S.data.outline[0].noteIds = ['n1']
   S.ui.selectedChapterId = 'c1'
   S.ui.matTab = 'plan'
@@ -755,11 +756,11 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('章节右栏规划稿按当前章节范围展开（父节点含下级）',
     planSecs.map(x => x.getAttribute('data-chapter-id')).join(',') === 'c1,c1a',
     planSecs.map(x => x.getAttribute('data-chapter-id')))
-  check('规划正文在右栏可编辑', host.querySelector('.wd-materials .wd-plan-sec[data-chapter-id="c1"] .wd-plan-body').value === '第一章规划正文。')
+  check('规划正文在右栏可编辑', textOf(host.querySelector('.wd-materials .wd-plan-sec[data-chapter-id="c1"] .wd-plan-rich-host')).includes('第一章规划正文。'))
   const planBody = host.querySelector('.wd-materials .wd-mat-body.is-plan')
   planBody.scrollTop = 123
-  const link = host.querySelector('.wd-materials .wd-plan-note[data-note-id="n1"]')
-  check('规划小节下显示该节笔记链接', !!link && textOf(link).includes('已挂的笔记'))
+  const link = host.querySelector('.wd-materials .wd-plan-rich-host .wd-rd-note[data-note-id="n1"]')
+  check('规划小节下显示该节行内笔记链接', !!link && textOf(link).includes('已挂的笔记'))
   fire(link, 'click', { target: link })
   await sleep(20)
   const dock = host.querySelector('.wd-peek-dock')
@@ -772,7 +773,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('返回规划后保留原来的滚动位置', host.querySelector('.wd-materials .wd-mat-body.is-plan').scrollTop === 123, host.querySelector('.wd-materials .wd-mat-body.is-plan').scrollTop)
 
   // 再打开一次，验证 Esc 也能关闭回到规划
-  const link2 = host.querySelector('.wd-materials .wd-plan-note[data-note-id="n1"]')
+  const link2 = host.querySelector('.wd-materials .wd-plan-rich-host .wd-rd-note[data-note-id="n1"]')
   fire(link2, 'click', { target: link2 })
   await sleep(20)
   const dock2 = host.querySelector('.wd-peek-dock')
@@ -794,11 +795,11 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const uSrc = fs.readFileSync(path.join(dir, '19u-rich-chapter.js'), 'utf8')
   const matSrc = fs.readFileSync(path.join(dir, '14-actions-materials.js'), 'utf8')
   const boardSrc = fs.readFileSync(path.join(dir, '19n-organize-board.js'), 'utf8')
+  const planRichSrc = fs.readFileSync(path.join(dir, '19na-board-plan-rich.js'), 'utf8')
   const peekSrc = fs.readFileSync(path.join(dir, '14b-note-peek.js'), 'utf8')
   const css = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
-  check('拖拽载荷允许 copyMove，且右栏规划笔记不再用 id 覆盖 text/plain',
-    /startMaterialDrag\(e, 'note', n, \{ effectAllowed: 'copyMove' \}\)/.test(boardSrc)
-      && /e\.dataTransfer\.dropEffect = 'move'/.test(boardSrc)
+  check('拖拽载荷允许 copyMove，行内笔记链接拖出时保留整条笔记正文 text/plain',
+    (/startMaterialDrag\(e, 'note', n, \{ effectAllowed: 'copyMove' \}\)/.test(boardSrc) || /startMaterialDrag\(e, 'note', n, \{ effectAllowed: 'copyMove' \}\)/.test(planRichSrc))
       && /e\.dataTransfer\.effectAllowed = \(opts && opts\.effectAllowed\) \|\| 'copy'/.test(matSrc))
   check('列表只有 120 字预览时，拖入正文先 ensureNoteFull 取回整条笔记再插入',
     /ensureNoteFull\(id\)/.test(uSrc) && /note\.content !== undefined/.test(uSrc) && /finishNoteInsert/.test(uSrc)

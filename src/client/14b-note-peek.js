@@ -104,6 +104,7 @@
       const ids = ch.noteIds || []
       const had = ids.includes(noteId)
       ch.noteIds = had ? ids.filter(x => x !== noteId) : [...ids, noteId]
+      if (typeof boardPlanSyncAssociation === 'function') boardPlanSyncAssociation(ch, had ? [] : [noteId], had ? [noteId] : [])
       scheduleSave()
       refreshChapterView()
       toast(had ? `已从「${ch.title}」的材料中移除` : `已加入「${ch.title}」的材料（不写入正文）`)

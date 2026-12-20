@@ -118,12 +118,16 @@ export function makeChapter(partial = {}) {
   const doc = partial.doc && typeof partial.doc === 'object' ? normalizeRichDoc(partial.doc) : null
   const noteIds = Array.isArray(partial.noteIds) ? partial.noteIds.filter(x => typeof x === 'string') : []
   const noteGaps = normalizeNoteGaps(partial.noteGaps, noteIds)
+  const planDoc = partial.planDoc && typeof partial.planDoc === 'object' && partial.planDoc.type === 'doc'
+    ? normalizeRichDoc(partial.planDoc)
+    : null
   return {
     id: typeof partial.id === 'string' && partial.id ? partial.id : genId('c'),
     title: typeof partial.title === 'string' ? partial.title : '未命名章节',
     requirement: typeof partial.requirement === 'string' ? partial.requirement : '',
     gist: typeof partial.gist === 'string' ? partial.gist.slice(0, 600) : '',
     plan: typeof partial.plan === 'string' ? partial.plan.slice(0, 50000) : '',
+    ...(planDoc ? { planDoc } : {}),
     targetWords: Number.isFinite(Number(partial.targetWords)) ? Math.max(0, Math.round(Number(partial.targetWords))) : 0,
     draft: doc ? richDocToMarkdown(doc) : (typeof partial.draft === 'string' ? partial.draft : ''),
     ...(doc ? { doc } : {}),
@@ -172,6 +176,7 @@ export function mergeOutlinePayload(input, existingChapters) {
     if (prev) {
       if (!hasOwn(n, 'draft') && !hasOwn(n, 'doc')) next.draft = typeof prev.draft === 'string' ? prev.draft : ''
       if (!hasOwn(n, 'doc') && prev.doc && typeof prev.doc === 'object') next.doc = prev.doc
+      if (!hasOwn(n, 'planDoc') && prev.planDoc && typeof prev.planDoc === 'object') next.planDoc = prev.planDoc
       if (!hasOwn(n, 'comments') && Array.isArray(prev.comments)) next.comments = prev.comments
     }
     return next

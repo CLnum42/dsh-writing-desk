@@ -89,6 +89,7 @@ function releaseRichEditorHandle(handle) {
   if (!handle) return
   try { handle.destroy() } catch { /* ignore */ }
   richEditorHandles.delete(handle)
+  if (typeof boardPlanForgetHandle === 'function') { try { boardPlanForgetHandle(handle) } catch { /* ignore */ } }
   if (typeof unregisterRichChapterHandle === 'function') { try { unregisterRichChapterHandle(handle) } catch { /* ignore */ } }
 }
 
@@ -129,6 +130,13 @@ function insertRichEditorMarker(handle, type, attrs, pos) {
   const rt = richEditorRuntime()
   if (!rt || !handle || !handle.view || typeof rt.insertRichMarker !== 'function') return false
   try { return !!rt.insertRichMarker(handle.view, type, attrs, pos) } catch { return false }
+}
+
+/** 删除规划稿里指定 id 的笔记链接节点。 */
+function removeRichEditorNoteRefs(handle, ids) {
+  const rt = richEditorRuntime()
+  if (!rt || !handle || !handle.view || typeof rt.removeRichNoteRefs !== 'function') return false
+  try { return !!rt.removeRichNoteRefs(handle.view, ids) } catch { return false }
 }
 
 /** 在当前顶层块之后插入块级学术对象（如图题 figure）。 */
