@@ -79,7 +79,8 @@ export function createSnapshot(store, id, { label, reason } = {}) {
     ...(parent ? { parentId: parent.id } : {}),
   }
   // 冻结当时的引用文献表：历史提交的参考文献不随之后 Zotero 元数据变化而变（按版本导出时使用这份快照）
-  const refs = frozenRefsOf(store.getRefs(id))
+  // 冻结「有效文献表」：包含本地元数据修正，历史版本的参考文献不会因修正或 Zotero 后续改动而变
+  const refs = frozenRefsOf(store.getEffectiveRefs(id))
   store.saveVersionSnapshot(id, { ...entry, refs, chapters: cloneOutline(chapters) })
   store.saveVersionIndex(id, pruneAutoSnapshots(store, id, [entry, ...index]))
   return entry

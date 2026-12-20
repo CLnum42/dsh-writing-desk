@@ -5,7 +5,7 @@ import { genId } from '../store.js'
 import { HttpError } from '../http.js'
 import { str } from '../util.js'
 import { listModelChoices } from '../llm.js'
-import { flattenCollections, findCollection, syncRefs } from '../zotero-sync.js'
+import { flattenCollections, findCollection, syncRefs, REF_META_FIELDS } from '../zotero-sync.js'
 import { flattenOutline } from '../outline.js'
 import { sanitizeNoteOrder, sanitizeNoteRank } from '../note-order.js'
 import { migrateLegacyTopics } from '../legacy-topics.js'
@@ -213,14 +213,41 @@ export function createMetaHandlers(shared) {
 
     async projectRefs(id) {
       mustProject(id)
-      return { refs: store.getRefs(id) }
+      return { refs: store.getEffectiveRefs(id) }
+    },
+
+    /** P2 本地元数据覆盖：单字段写入 / 清除（value 为空 = 恢复 Zotero 原值）；与 Zotero 原值相同则不存覆盖。 */
+    async setRefOverride(id, key, body) {
+      mustProject(id)
+      const field = String((body && body.field) || '')
+      const editable = REF_META_FIELDS.filter(f => !['creators', 'tags', 'itemType', 'abstractNote'].includes(f))
+      if (!editable.includes(field)) throw new HttpError(400, '该字段不支持本地修正')
+      const refs = store.getRefs(id)
+      const ref = (refs || []).find(r => r && r.key === key)
+      if (!ref) throw new HttpError(404, '文献不存在')
+      const overrides = store.getRefOverrides(id) || {}
+      const cur = { ...(overrides[key] || {}) }
+      const raw = body ? body.value : undefined
+      if (raw === null || raw === undefined || String(raw).trim() === '') delete cur[field]
+      else {
+        const value = String(raw).trim()
+        if (String(ref[field] ?? '') === value) delete cur[field]
+        else cur[field] = value
+      }
+      if (Object.keys(cur).length) overrides[key] = cur
+      else delete overrides[key]
+      store.saveRefOverrides(id, overrides)
+      const effective = store.getEffectiveRefs(id).find(r => r.key === key) || ref
+      if (typeof store.appendSyncLog === 'function') store.appendSyncLog(id, { action: 'ref-override', key, field, cleared: !Object.prototype.hasOwnProperty.call(cur, field) })
+      return { ref: effective, overrides: cur, fields: Object.keys(cur) }
     },
 
     async syncProject(id) {
       const project = mustProject(id)
       const { refs, changes } = await syncRefs(store, zotero, project)
       const fresh = store.getProject(id)
-      return { refs, count: refs.length, lastSyncAt: (fresh && fresh.lastSyncAt) || null, zoteroTree: (fresh && fresh.zoteroTree) || [], changes }
+      // 返回给客户端的是叠加了本地修正的有效文献（refs.json 里仍是 Zotero 原始投影）
+      return { refs: store.getEffectiveRefs(id), count: refs.length, lastSyncAt: (fresh && fresh.lastSyncAt) || null, zoteroTree: (fresh && fresh.zoteroTree) || [], changes }
     },
 
   }

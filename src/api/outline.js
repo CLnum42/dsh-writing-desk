@@ -222,7 +222,7 @@ export function createOutlineHandlers(shared) {
       const chapters = store.getOutline(id)
       const found = findChapter(chapters, cid)
       if (!found) throw new HttpError(404, '章节不存在')
-      const refs = store.getRefs(id)
+      const refs = store.getEffectiveRefs(id)
       const notes = store.getNotes(id)
       // 资料文本按汇总范围（自身 + 后代）取，提示词里的资料范围与这里一致（设计稿 §8.2）
       const wantedFileIds = new Set(scopeFileIds(chapters, cid, 'down'))

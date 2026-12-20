@@ -806,10 +806,54 @@
         title: '把整条笔记文字插入当前章节正文的光标处（光标不在正文时插到末尾）',
         onClick: () => insertNoteExcerpt(note || st, undefined),
       }, ic('note', 13), '插入笔记全文') : null
+      // P2 发布为 Zotero 子笔记：只对 Zotero 来源笔记开放，显式点击才写回；更新后按钮变为「已发布」
+      const canPublish = !!(st.id && note && note.source && note.source.itemKey && ['zotero-annotation', 'zotero-note', 'zotero'].includes(note.source.kind))
+      let publishBtn = null
+      let pubLinkBtn = null
+      if (canPublish) {
+        const pub = note.zoteroPublished && note.zoteroPublished.noteKey ? note.zoteroPublished : null
+        const pubStale = !!(pub && note.updatedAt && Date.parse(note.updatedAt) > Date.parse(pub.at))
+        const pubLabel = !pub ? '发布到 Zotero' : pubStale ? '更新 Zotero 子笔记' : '已发布到 Zotero'
+        publishBtn = h('button', {
+          class: 'wd-btn wd-btn-sm', type: 'button',
+          disabled: !!pub && !pubStale,
+          title: !pub
+            ? '把这条笔记显式发布为 Zotero 子笔记（挂在来源条目下）；发布后本地修改不会自动回写，需再次点此更新'
+            : pubStale ? '把最新修改更新到已发布的 Zotero 子笔记（同一个子笔记，不重复新建）' : '内容与已发布的 Zotero 子笔记一致（' + (pub.at || '').slice(0, 16).replace('T', ' ') + '）',
+          onClick: async () => {
+            if (!publishBtn || publishBtn.disabled) return
+            const ok = await saveNow()
+            if (!ok) return
+            publishBtn.disabled = true
+            try {
+              const r = await api(`/projects/${S.data.project.id}/notes/${st.id}/zotero-publish`, { method: 'POST', body: {} })
+              if (r && r.note && r.note.zoteroPublished) {
+                const idx = (S.data.notes || []).findIndex(x => x.id === st.id)
+                if (idx >= 0) S.data.notes[idx] = { ...S.data.notes[idx], zoteroPublished: r.note.zoteroPublished }
+                try { S.cache.noteFull = S.cache.noteFull || {}; if (S.cache.noteFull[st.id]) S.cache.noteFull[st.id].zoteroPublished = r.note.zoteroPublished } catch { /* ignore */ }
+              }
+              if (r && r.same) toast('没有新改动，Zotero 子笔记已是最新')
+              else if (r && r.recreated) toast('原 Zotero 子笔记已不存在，已重新发布')
+              else toast(r && r.mode === 'update' ? '已更新 Zotero 子笔记' : '已发布为 Zotero 子笔记')
+              if (typeof refreshRegion === 'function') refreshRegion('lib')
+            } catch (e) { toast('发布失败：' + (e && e.message ? e.message : e), 'err'); publishBtn.disabled = false }
+          },
+        }, ic('note', 13), pubLabel)
+        if (pub) {
+          pubLinkBtn = h('button', {
+            class: 'wd-iconbtn', type: 'button',
+            title: '在 Zotero 中打开已发布的子笔记',
+            'aria-label': '在 Zotero 中打开已发布的子笔记',
+            onClick: () => openExternal('url', 'zotero://select/library/items/' + encodeURIComponent(pub.noteKey)),
+          }, ic('external', 13))
+        }
+      }
       const footer = [
         inboxBtn,
         chapterBtn,
         insertBtn,
+        publishBtn,
+        pubLinkBtn,
         h('span', { class: 'grow' }),
         conflictBtn,
         stateHint,
@@ -1223,6 +1267,7 @@
       const row = (k, v) => (v ? h('div', { class: 'row' }, h('span', { class: 'k' }, k), String(v)) : null)
       const nodes = refTreeNodes()
       const collPaths = (Array.isArray(ref.collectionKeys) ? ref.collectionKeys : []).map(k => refCollectionPath(k, nodes)).filter(Boolean)
+      const ovFields = ref.localOverrides ? Object.keys(ref.localOverrides) : []
       return h('div', { class: 'wd-lib-detail', 'data-detail-kind': 'ref' },
         h('div', { class: 'wd-lib-detail-head' },
           h('div', { class: 'wd-lib-detail-title' }, '资料详情'),
@@ -1231,6 +1276,7 @@
         h('div', { class: 'wd-lib-detail-body wd-refdetail' },
           ref.status === 'leftProject' ? h('div', { class: 'wd-form-hint', title: '文献仍在 Zotero，只是不在本项目绑定的集合中' }, '已移出项目集合：仍在你的 Zotero 文献库里，记录保留、引用不受影响；移回集合后下次同步自动恢复。') : null,
           ref.status === 'missing' ? h('div', { class: 'wd-form-hint', style: { color: 'var(--wd-error)' } }, '已不在 Zotero：Zotero 里已查不到这条文献（可能已移入回收站或删除）。记录与引用都保留，引用检查会提示；恢复条目后下次同步自动恢复。') : null,
+          ovFields.length ? h('div', { class: 'wd-form-hint' }, '本地已修正：' + ovFields.map(f => REF_OVERRIDE_LABELS[f] || f).join('、') + '。引用与导出以修正值为准，Zotero 原值保留，可在「修正引用字段」里留空恢复。') : null,
           ref.attachmentChangedAt ? h('div', { class: 'wd-form-hint' }, '附件已变更：' + (({ replaced: 'PDF 附件已更换。旧批注的「在 Zotero 中打开」会改为打开文献条目并提示；建议在笔记同步面板核验已导入的批注。', removed: 'PDF 附件已移除。旧批注的打开链接会改为打开文献条目。', modified: 'PDF 附件大小有变，可能已重新识别或增删页；已导入的批注页码可能偏移，请核对（截图照旧保留）。' })[ref.attachmentChangeKind] || 'PDF 附件有变化，请核对批注页码与位置。')) : null,
           row('标题：', ref.title),
           row('作者：', authors),
@@ -1245,6 +1291,7 @@
           ref.abstractNote ? h('div', { class: 'row', style: { marginTop: '8px' } }, h('span', { class: 'k' }, '摘要：'), h('div', null, ref.abstractNote)) : null,
         ),
         h('div', { class: 'wd-lib-detail-foot' },
+          h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '修正这篇文献在写作台里的引用字段（不会写回 Zotero）', onClick: () => openRefOverrideModal(ref) }, ic('pen', 13), ovFields.length ? `修正引用字段（${ovFields.length}）` : '修正引用字段'),
           h('span', { class: 'grow' }),
           zoteroOpenBtn({ kind: 'ref', id: ref.key, label: '在 Zotero 中打开', title: '在 Zotero 中打开这篇文献', className: 'wd-zlink-lg' }),
         ),

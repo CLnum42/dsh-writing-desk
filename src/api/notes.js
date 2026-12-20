@@ -12,6 +12,7 @@ import {
   applyZoteroSync as applyZoteroChanges,
   rebaseNoteToLocal,
   resolveZoteroConflict as resolveZoteroConflictByAction,
+  publishNoteToZotero,
   detachZoteroNote as detachZoteroSource,
   looksTruncated,
 } from '../zotero-sync.js'
@@ -386,6 +387,16 @@ export function createNoteHandlers(shared) {
       return { note: r.note, changed: r.changed }
     },
 
+    /** P2 发布为 Zotero 子笔记（显式单向出口）：create / update 先查后写，内容未变不重复写。 */
+    async publishNoteToZotero(id, nid) {
+      const project = mustProject(id)
+      const r = await publishNoteToZotero(store, zotero, project, nid)
+      if (r.reason === 'not-found') throw new HttpError(404, '笔记不存在')
+      if (r.reason === 'not-publishable') throw new HttpError(409, '只有来自 Zotero 的笔记才能发布为 Zotero 子笔记；独立笔记不回写')
+      if (r.reason === 'unsupported') throw new HttpError(503, '当前 Zotero 连接不支持写入笔记')
+      return r
+    },
+
     /** P1 冲突三选：take-remote（采用 Zotero）/ keep-local（保留我的）/ fork-both（并存两条）。 */
     async resolveZoteroConflict(id, nid, action) {
       const project = mustProject(id)
@@ -497,7 +508,7 @@ export function createNoteHandlers(shared) {
         return { ok: true, mode: 'zotero', target: targetId }
       }
       if (kind === 'ref') {
-        const ref = store.getRefs(id).find(r => r.key === targetId)
+        const ref = store.getEffectiveRefs(id).find(r => r.key === targetId)
         if (!ref) throw new HttpError(404, '文献不存在')
         const url = zoteroRefUrl(ref)
         await runOpenCommand(url)

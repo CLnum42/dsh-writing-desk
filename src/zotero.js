@@ -211,6 +211,30 @@ export class ZoteroClient {
     return res
   }
 
+  /**
+   * 在 Zotero 新建 / 更新一条笔记（P2 发布为子笔记）。create 需 parentKey（挂在条目下）；update 需 noteKey。
+   * 返回 { key, raw }：key 为写回的 Zotero 笔记 key；写失败或未返回 key 时抛错。
+   */
+  async writeNote({ action = 'create', parentKey, noteKey, content, tags, libraryID } = {}) {
+    const args = { action, content: String(content == null ? '' : content) }
+    if (libraryID !== undefined) args.libraryID = libraryID
+    if (action === 'create' && parentKey) args.parentKey = parentKey
+    if (action !== 'create' && noteKey) args.noteKey = noteKey
+    if (Array.isArray(tags)) {
+      const list = tags.map(t => String(t || '').trim()).filter(Boolean)
+      if (list.length) args.tags = list
+    }
+    const res = await this.callTool('write_note', args)
+    if (!res || typeof res !== 'object') throw new Error('Zotero 没有返回写入结果')
+    if (res.error) throw new Error(String(res.error))
+    const note = res.note && typeof res.note === 'object' ? res.note : null
+    const api = res.apiJSON && typeof res.apiJSON === 'object' ? res.apiJSON : null
+    const data = res.data && typeof res.data === 'object' ? res.data : null
+    const key = String(res.noteKey || res.key || (note && (note.key || note.noteKey)) || (api && api.key) || (data && (data.noteKey || data.key)) || '').trim()
+    if (!key) throw new Error('Zotero 未返回新笔记的 key：' + JSON.stringify(res).slice(0, 180))
+    return { key, raw: res }
+  }
+
   async getAnnotations(itemKey, { libraryID, maxTokens = 100000 } = {}) {
     const args = { itemKey, limit: 200, mode: 'complete' }
     // Without an explicit budget the MCP falls back to the user's default token budget and

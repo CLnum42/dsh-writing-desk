@@ -67,14 +67,14 @@ export function createVersionHandlers(shared) {
     async checkCitations(id) {
       mustProject(id)
       const chapters = store.getOutline(id)
-      const refs = store.getRefs(id)
+      const refs = store.getEffectiveRefs(id)
       return { issues: collectIssues(chapters, refs), refCount: refs.filter(r => r && r.status !== 'missing').length }
     },
 
     async exportProject(id, body, res) {
       const project = mustProject(id)
       let allChapters = store.getOutline(id)
-      let refs = store.getRefs(id)
+      let refs = store.getEffectiveRefs(id)
       // 按历史版本导出：章节与引用文献表都取该版本快照里冻结的那一份（未冻结文献表的旧快照退回当前文献池）
       if (body.versionId) {
         if (!/^[\w-]+$/.test(String(body.versionId))) throw new HttpError(400, '无效的版本 ID')

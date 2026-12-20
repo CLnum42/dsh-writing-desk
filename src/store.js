@@ -484,6 +484,21 @@ export function createStore(dataDir) {
 
   const getRefs = id => readJson(fileOf(id, 'refs.json'), [])
   const saveRefs = (id, refs) => writeJson(fileOf(id, 'refs.json'), refs)
+  /* P2 本地元数据覆盖：refs.json 始终是 Zotero 的原始投影；ref-overrides.json 存项目级的本地修正，读「有效文献」时叠加 */
+  const getRefOverrides = id => readJson(fileOf(id, 'ref-overrides.json'), {})
+  const saveRefOverrides = (id, overrides) => writeJson(fileOf(id, 'ref-overrides.json'), overrides || {})
+  /** 有效文献表 = Zotero 投影 + 本地覆盖；每条带 localOverrides（被覆盖字段）与 localOverrideOriginals（Zotero 原值）供 UI 展示与恢复 */
+  const getEffectiveRefs = id => {
+    const refs = getRefs(id)
+    const overrides = getRefOverrides(id) || {}
+    return (refs || []).map(r => {
+      const ov = r && r.key ? overrides[r.key] : null
+      if (!ov || typeof ov !== 'object' || !Object.keys(ov).length) return r
+      const originals = {}
+      for (const k of Object.keys(ov)) originals[k] = r[k]
+      return { ...r, ...ov, localOverrides: { ...ov }, localOverrideOriginals: originals }
+    })
+  }
 
   /* ── Zotero 同步保护：同步前备份 + 同步日志（方案 P0） ──
    * 备份写在项目目录 .sync-backups/<kind>-<时间戳>.json（每类保留最近 10 份，不进版本历史）；
@@ -715,6 +730,9 @@ export function createStore(dataDir) {
     trashChapterDoc,
     getRefs,
     saveRefs,
+    getRefOverrides,
+    saveRefOverrides,
+    getEffectiveRefs,
     backupSync,
     getSyncLog,
     appendSyncLog,

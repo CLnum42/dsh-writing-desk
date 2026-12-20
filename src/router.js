@@ -40,6 +40,8 @@ const ROUTES = [
   ['POST', /^\/projects\/([\w-]+)\/notes\/zotero-sync\/apply$/, 'applyZoteroSync'],
   ['POST', /^\/projects\/([\w-]+)\/notes\/([\w-]+)\/zotero-sync\/clear-edited$/, 'clearZoteroEdited'],
   ['POST', /^\/projects\/([\w-]+)\/notes\/([\w-]+)\/zotero-sync\/(take-remote|keep-local|fork-both)$/, 'resolveZoteroConflict'],
+  ['POST', /^\/projects\/([\w-]+)\/notes\/([\w-]+)\/zotero-publish$/, 'publishNoteToZotero'],
+  ['PATCH', /^\/projects\/([\w-]+)\/refs\/([\w-]+)\/override$/, 'setRefOverride'],
   ['POST', /^\/projects\/([\w-]+)\/notes\/([\w-]+)\/zotero-sync\/detach$/, 'detachZoteroNote'],
   ['POST', /^\/projects\/([\w-]+)\/notes\/([\w-]+)\/summary$/, 'summarizeNoteAi'],
   ['GET', /^\/projects\/([\w-]+)\/notes\/([\w-]+)\/zotero-media$/, 'noteZoteroMedia'],

@@ -1143,6 +1143,98 @@ console.log('zotero import unit ok')
   console.log('P1 zotero data exchange ok')
 }
 
+// —— 方案 P2：发布为 Zotero 子笔记、本地元数据覆盖、按版本冻结修正值 ——
+{
+  const { publishNoteToZotero, noteToZoteroHtml, isPublishableNote } = await import('../src/zotero-sync.js')
+  const dir = '/tmp/wd-test-data-p2'
+  fs.rmSync(dir, { recursive: true, force: true })
+  const st = createStore(dir)
+  const pid = 'p_p2'
+  const t0 = '2026-01-01T00:00:00.000Z'
+  st.createProject({ id: pid, name: 'P2 测试', createdAt: t0, updatedAt: t0, zotero: { libraryID: 1, collectionKey: 'ROOT', includeSubcollections: false } })
+  st.saveRefs(pid, [{ key: 'IT1', title: '条目一', date: '2020' }])
+  st.saveNotes(pid, [
+    { id: 'n_pub', title: '我的笔记', content: '第一段 <重点>\n\n第二段 & 续行', kind: 'zotero-annotation', tags: ['甲', '乙'], source: { kind: 'zotero-annotation', itemKey: 'IT1', annotationId: 'A1', annotationKey: 'A1' }, createdAt: t0, updatedAt: t0 },
+    { id: 'n_local', title: '独立笔记', content: '不回写', kind: 'local', tags: [], createdAt: t0, updatedAt: t0 },
+  ])
+  // HTML 生成：转义、标题、分段
+  const html = noteToZoteroHtml(st.getNotes(pid)[0])
+  if (!html.includes('<h2>我的笔记</h2>') || !html.includes('&lt;重点&gt;') || !html.includes('&amp;') || html.split('<p>').length < 3) throw new Error('noteToZoteroHtml 不符合预期：' + html)
+  if (isPublishableNote(st.getNotes(pid)[1])) throw new Error('独立笔记不应可发布')
+
+  const zot = {
+    writes: [], exists: true,
+    async writeNote(args) { this.writes.push(args); return { key: args.action === 'update' ? args.noteKey : 'PNEW' + this.writes.length } },
+    async getItemDetails(k) { return this.exists ? { key: k, data: {} } : null },
+  }
+  // 1) 首次发布 → create，parentKey = 来源条目
+  const r1 = await publishNoteToZotero(st, zot, st.getProject(pid), 'n_pub')
+  let nn = st.getNotes(pid)
+  let np = nn.find(n => n.id === 'n_pub')
+  if (!r1.changed || r1.mode !== 'create' || zot.writes.length !== 1) throw new Error('首次发布应 create 一次：' + JSON.stringify(r1.mode))
+  if (zot.writes[0].action !== 'create' || zot.writes[0].parentKey !== 'IT1' || !zot.writes[0].content.includes('第一段') || zot.writes[0].tags.join(',') !== '甲,乙') throw new Error('create 参数不符：' + JSON.stringify(zot.writes[0]).slice(0, 200))
+  if (!np.zoteroPublished || np.zoteroPublished.noteKey !== 'PNEW1' || !np.zoteroPublished.contentHash) throw new Error('应记录 zoteroPublished 映射')
+  // 2) 内容未变再发布 → 不调用写接口
+  const r2 = await publishNoteToZotero(st, zot, st.getProject(pid), 'n_pub')
+  if (r2.changed !== false || r2.same !== true || zot.writes.length !== 1) throw new Error('内容未变不应重复写：' + JSON.stringify({ changed: r2.changed, same: r2.same, writes: zot.writes.length }))
+  // 3) 本地改了 → 同一子笔记 update
+  nn = st.getNotes(pid); np = nn.find(n => n.id === 'n_pub'); np.content = '改过的内容'; np.updatedAt = '2026-02-02T00:00:00.000Z'; st.saveNotes(pid, nn)
+  const r3 = await publishNoteToZotero(st, zot, st.getProject(pid), 'n_pub')
+  if (!r3.changed || r3.mode !== 'update' || zot.writes.length !== 2 || zot.writes[1].action !== 'update' || zot.writes[1].noteKey !== 'PNEW1' || 'parentKey' in zot.writes[1]) throw new Error('再次发布应 update 同一子笔记：' + JSON.stringify(zot.writes[1]).slice(0, 200))
+  if (!st.getSyncLog(pid).some(e => e.action === 'note-publish' && e.mode === 'update' && e.noteKey === 'PNEW1')) throw new Error('应记录 note-publish 日志')
+  // 4) 子笔记在 Zotero 被删 → 先查后写，重新 create 并标 recreated
+  nn = st.getNotes(pid); np = nn.find(n => n.id === 'n_pub'); np.content = '再改一次'; np.updatedAt = '2026-02-03T00:00:00.000Z'; st.saveNotes(pid, nn)
+  zot.exists = false
+  const r4 = await publishNoteToZotero(st, zot, st.getProject(pid), 'n_pub')
+  if (!r4.changed || r4.recreated !== true || r4.mode !== 'create' || zot.writes.length !== 3 || zot.writes[2].action !== 'create' || zot.writes[2].parentKey !== 'IT1') throw new Error('子笔记已删后应重新 create：' + JSON.stringify({ mode: r4.mode, recreated: r4.recreated, w: zot.writes[2] }).slice(0, 240))
+  if (!r4.published.noteKey || r4.published.noteKey === 'PNEW1') throw new Error('重新 create 后应换用新 key')
+  // 5) 非 Zotero 笔记 / 不存在
+  const r5 = await publishNoteToZotero(st, zot, st.getProject(pid), 'n_local')
+  if (r5.changed !== false || r5.reason !== 'not-publishable') throw new Error('独立笔记应拒绝发布：' + JSON.stringify(r5))
+  const r6 = await publishNoteToZotero(st, zot, st.getProject(pid), 'n_missing_zzz')
+  if (r6.reason !== 'not-found') throw new Error('不存在应返回 not-found')
+  const rHttp = await fetch(`${base}/projects/${pid}/notes/n_missing_zzz/zotero-publish`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+  if (rHttp.status !== 404) throw new Error('publish 不存在的笔记应 404，实际 ' + rHttp.status)
+
+  // — 本地元数据覆盖：lo 写 ref-overrides.json、引用/导出用修正值、留空恢复、快照冻结修正值 —
+  const seed = createStore('/tmp/wd-test-data')
+  const opid = 'p_p2_override'
+  seed.createProject({ id: opid, name: '覆盖测试', docTitle: '覆盖测试', createdAt: t0, updatedAt: t0, citationStyle: 'gb7714' })
+  seed.saveRefs(opid, [{ key: 'RO', itemType: 'journalArticle', title: 'Zotero 原标题', creators: [{ lastName: '张', firstName: '三' }], date: '2019', publicationTitle: '测试期刊', volume: '1', pages: '10-20' }])
+  seed.saveOutline(opid, [{ id: 'o1', title: '第一章', draft: '正文引用[[cite:RO]]。', doc: null, words: 10, refKeys: ['RO'], children: [] }], { outlineRevision: 1 })
+  const po = await J('PATCH', `/projects/${opid}/refs/RO/override`, { field: 'title', value: '本地修正题名' })
+  if (!po || po.fields.join(',') !== 'title' || po.ref.title !== '本地修正题名' || !po.ref.localOverrides || po.ref.localOverrides.title !== '本地修正题名') throw new Error('覆盖接口返回不符：' + JSON.stringify(po).slice(0, 200))
+  if (po.ref.localOverrideOriginals.title !== 'Zotero 原标题') throw new Error('应保留 Zotero 原值')
+  const rawRefs = seed.getRefs(opid)
+  if (rawRefs[0].title !== 'Zotero 原标题') throw new Error('refs.json 应保持 Zotero 原始投影，不被覆盖改写')
+  if (!fs.existsSync(path.join('/tmp/wd-test-data', 'projects', opid, 'ref-overrides.json'))) throw new Error('应写入 ref-overrides.json')
+  const listOf = await J('GET', `/projects/${opid}/refs`)
+  if (listOf.refs[0].title !== '本地修正题名' || !listOf.refs[0].localOverrides) throw new Error('GET refs 应返回有效（叠加修正）文献')
+  const mdO = await J('POST', `/projects/${opid}/export`, { format: 'md' })
+  const txtO = typeof mdO === 'string' ? mdO : JSON.stringify(mdO)
+  if (!txtO.includes('本地修正题名') || txtO.includes('Zotero 原标题')) throw new Error('导出参考文献应使用本地修正题名：' + txtO.slice(0, 400))
+  // 快照冻结的是修正后的有效文献
+  const snapO = await J('POST', `/projects/${opid}/versions`, { reason: 'manual', label: '修正版' })
+  const oVid = snapO && snapO.version && snapO.version.id
+  const snapRefsO = seed.getVersionSnapshot(opid, oVid).refs
+  if (!snapRefsO || snapRefsO[0].title !== '本地修正题名') throw new Error('版本快照应冻结本地修正后的题名：' + JSON.stringify(snapRefsO && snapRefsO[0]).slice(0, 160))
+  // 与 Zotero 原值相同不存覆盖；留空恢复
+  const sameO = await J('PATCH', `/projects/${opid}/refs/RO/override`, { field: 'title', value: '本地修正题名' })
+  if (!sameO.fields.includes('title')) throw new Error('同值仍应保持覆盖')
+  await J('PATCH', `/projects/${opid}/refs/RO/override`, { field: 'title', value: null })
+  const backList = await J('GET', `/projects/${opid}/refs`)
+  if (backList.refs[0].title !== 'Zotero 原标题' || backList.refs[0].localOverrides) throw new Error('留空应恢复 Zotero 原值：' + JSON.stringify(backList.refs[0]).slice(0, 160))
+  // 非法字段 / 不存在的文献
+  let badStatus = 0, missStatus = 0
+  try { await J('PATCH', `/projects/${opid}/refs/RO/override`, { field: 'creators', value: 'x' }) } catch (e) { badStatus = /400/.test(String(e.message)) ? 400 : 500 }
+  try { await J('PATCH', `/projects/${opid}/refs/NOPE/override`, { field: 'title', value: 'x' }) } catch (e) { missStatus = /404/.test(String(e.message)) ? 404 : 500 }
+  if (badStatus !== 400) throw new Error('不支持的字段应 400')
+  if (missStatus !== 404) throw new Error('不存在的文献应 404')
+  fs.rmSync(dir, { recursive: true, force: true })
+  fs.rmSync(path.join('/tmp/wd-test-data', 'projects', opid), { recursive: true, force: true })
+  console.log('P2 zotero data exchange ok')
+}
+
 // —— P1d/P1e：同页高亮合并 + AI 相关性排序（纯函数与处理器单测） ——
 {
   const { createStore } = await import('../src/store.js')

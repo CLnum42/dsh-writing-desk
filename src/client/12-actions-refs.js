@@ -122,6 +122,67 @@
       })
     }
 
+    const REF_OVERRIDE_LABELS = {
+      title: '题名', date: '年份', publication: '来源', publicationTitle: '期刊', publisher: '出版社', place: '出版地',
+      volume: '卷', issue: '期', pages: '页码', DOI: 'DOI', url: '链接', shortTitle: '短题名', language: '语言', citationKey: '引用键',
+    }
+    const REF_OVERRIDE_FIELDS = Object.keys(REF_OVERRIDE_LABELS)
+
+    /** P2 本地元数据修正：逐字段修改引用信息（不写回 Zotero），留空保存 = 恢复 Zotero 原值。 */
+    function openRefOverrideModal(ref) {
+      if (!ref) return
+      const inputs = new Map()
+      const box = h('div', { class: 'wd-form' })
+      for (const field of REF_OVERRIDE_FIELDS) {
+        const ov = !!(ref.localOverrides && Object.prototype.hasOwnProperty.call(ref.localOverrides, field))
+        const input = h('input', { class: 'wd-input', type: 'text', 'aria-label': REF_OVERRIDE_LABELS[field], placeholder: ov ? '留空恢复 Zotero 原值' : '与 Zotero 一致' })
+        input.value = String(ref[field] ?? '')
+        inputs.set(field, input)
+        box.appendChild(h('div', { class: 'wd-form-row' },
+          h('label', { title: REF_OVERRIDE_LABELS[field] }, REF_OVERRIDE_LABELS[field]),
+          h('div', { style: { flex: '1' } },
+            input,
+            ov ? h('div', { class: 'wd-form-hint' }, 'Zotero 原值：' + (String((ref.localOverrideOriginals || {})[field] ?? '') || '（空）') + ' · 本地已修正，留空保存即恢复') : null,
+          ),
+        ))
+      }
+      showModal({
+        title: '修正引用字段',
+        width: 640,
+        content: h('div', null,
+          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '本地修正只影响写作台里的引用、参考文献与导出，不会写回 Zotero；Zotero 元信息后续更新仍会自动跟随未被修正的字段。'),
+          box,
+        ),
+        footer: [
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '取消'),
+          h('button', { class: 'wd-btn wd-btn-primary', type: 'button', onClick: async () => {
+            const pid = S.data.project && S.data.project.id
+            if (!pid) return
+            let n = 0
+            try {
+              for (const field of REF_OVERRIDE_FIELDS) {
+                const input = inputs.get(field)
+                const val = input.value.trim()
+                const initial = String(ref[field] ?? '')
+                if (val === initial) continue
+                await api(`/projects/${pid}/refs/${encodeURIComponent(ref.key)}/override`, { method: 'PATCH', body: { field, value: val === '' ? null : val } })
+                n++
+              }
+            } catch (e) { toast('保存修正失败：' + e.message, 'err'); return }
+            if (!n) { toast('没有改动'); return }
+            try {
+              const r = await api(`/projects/${pid}/refs`)
+              S.data.refs = r.refs || S.data.refs
+              if (typeof refreshChapterView === 'function') refreshChapterView()
+              if (typeof refreshRegion === 'function') refreshRegion('lib')
+            } catch { /* ignore */ }
+            closeModal()
+            toast(`已保存 ${n} 项本地修正（不写回 Zotero）`)
+          } }, '保存修正'),
+        ],
+      })
+    }
+
     /** Insert [[cite:KEY]] at the draft caret (falls back to the end of the chapter). */
     function insertCitation(key) {
       const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
