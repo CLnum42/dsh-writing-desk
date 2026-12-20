@@ -3,7 +3,7 @@ import { createAcademicContext, transformAcademicMarkdown, markdownNotesSection 
 
 /* ───────────────────────── Markdown 构建 ───────────────────────── */
 
-export function buildMarkdown({ title, docTitle, chapters, formatted, references, noteStyle, images, formattedComments }) {
+export function buildMarkdown({ title, docTitle, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta }) {
   const blocks = []
   const ctx = createAcademicContext(chapters)
   const ns = noteStyle === 'endnote' ? 'endnote' : 'footnote'
@@ -13,6 +13,9 @@ export function buildMarkdown({ title, docTitle, chapters, formatted, references
   for (const { node, depth } of flattenOutline(chapters || [])) {
     const level = Math.min(6, depth + base)
     blocks.push(`${'#'.repeat(level)} ${node.title}`)
+    // 回导锚点：HTML 注释在渲染后不可见；放在标题之后，保持「文档题名 / 章节标题」仍位于文本开头
+    // 即使被外部编辑器删除，回导仍会按章节标题回退匹配
+    if (exportMeta) blocks.push(`<!-- wd-chapter:${node.id} -->`)
     const raw = String(formatted.get(node.id) || node.draft || '')
     const body = transformAcademicMarkdown(raw, node, ctx, { noteStyle: ns, images, formattedComments }).text.trim()
     if (body) blocks.push(body)
@@ -23,6 +26,14 @@ export function buildMarkdown({ title, docTitle, chapters, formatted, references
     blocks.push('# 参考文献')
     blocks.push(references.join('\n\n'))
   }
+  if (exportMeta) blocks.push(`<!-- wd-export:v1:${Buffer.from(JSON.stringify(exportMeta), 'utf8').toString('base64')} -->`)
+  if (report) Object.assign(report, {
+    unresolvedXrefs: ctx.stats.unresolvedXrefs.slice(),
+    missingImages: ctx.stats.missingFigures.slice(),
+    figureCount: ctx.figures.length,
+    tableCaptionCount: ctx.tableCaptions.length,
+    noteCount: ctx.notes.length,
+  })
   return blocks.join('\n\n') + '\n'
 }
 
@@ -44,7 +55,7 @@ export function parseInline(text) {
     else if (m[3] !== undefined || m[4] !== undefined) runs.push({ text: m[3] ?? m[4], italic: true })
     else if (m[5] !== undefined) runs.push({ text: m[5], code: true })
     else if (m[6] !== undefined) runs.push({ text: m[6], strike: true })
-    else if (m[7] !== undefined) runs.push({ text: m[7] })
+    else if (m[7] !== undefined) runs.push({ text: m[7], href: m[8] || '' })
     last = m.index + m[0].length
   }
   if (last < src.length) runs.push({ text: src.slice(last) })
@@ -151,9 +162,10 @@ function escXml(s) {
     .replace(/"/g, '&quot;')
 }
 
-function runsXml(text, base = {}) {
+function runsXml(text, base = {}, linkCtx = null) {
   const out = []
   for (const r of parseInline(text)) {
+    const runOut = []
     const pieces = String(r.text == null ? '' : r.text).split(/(\[\[(?:fn|en):\d+\]\])/g)
     for (const piece of pieces) {
       if (!piece) continue
@@ -162,15 +174,17 @@ function runsXml(text, base = {}) {
         const isNote = ref[1] === 'fn'
         const style = isNote ? 'FootnoteReference' : 'EndnoteReference'
         const tag = isNote ? 'footnoteReference' : 'endnoteReference'
-        out.push(`<w:r><w:rPr><w:rStyle w:val="${style}"/></w:rPr><w:${tag} w:id="${Number(ref[2])}"/></w:r>`)
+        runOut.push(`<w:r><w:rPr><w:rStyle w:val="${style}"/></w:rPr><w:${tag} w:id="${Number(ref[2])}"/></w:r>`)
         continue
       }
       const bold = r.bold || base.bold
       const italic = r.italic || base.italic
       const code = r.code
       const strike = r.strike
-      out.push(
+      const linkStyle = r.href && linkCtx ? '<w:rStyle w:val="Hyperlink"/>' : ''
+      runOut.push(
         '<w:r><w:rPr>' +
+        linkStyle +
         `<w:rFonts w:ascii="${code ? 'Consolas' : 'Calibri'}" w:hAnsi="${code ? 'Consolas' : 'Calibri'}" w:eastAsia="宋体"/>` +
         (bold ? '<w:b/>' : '') +
         (italic ? '<w:i/>' : '') +
@@ -181,6 +195,13 @@ function runsXml(text, base = {}) {
         '</w:rPr>' +
         `<w:t xml:space="preserve">${escXml(piece)}</w:t></w:r>`
       )
+    }
+    const href = String(r.href || '').trim()
+    if (href && linkCtx && /^(?:https?:\/\/|mailto:)/i.test(href) && runOut.length) {
+      const rid = linkCtx.addLink(href)
+      out.push(`<w:hyperlink r:id="${rid}">${runOut.join('')}</w:hyperlink>`)
+    } else {
+      out.push(runOut.join(''))
     }
   }
   return out.join('')
@@ -195,12 +216,12 @@ function pXml(inner, opts = {}) {
   return `<w:p>${pPr.length ? `<w:pPr>${pPr.join('')}</w:pPr>` : ''}${inner}</w:p>`
 }
 
-function lineBreakRuns(text) {
+function lineBreakRuns(text, linkCtx = null) {
   const parts = String(text).split('\n')
   const out = []
   parts.forEach((part, idx) => {
     if (idx > 0) out.push('<w:r><w:br/></w:r>')
-    out.push(runsXml(part))
+    out.push(runsXml(part, {}, linkCtx))
   })
   return out.join('')
 }
@@ -225,6 +246,7 @@ ${[1, 2, 3, 4, 5, 6].map(heading).join('\n')}
 <w:style w:type="character" w:styleId="FootnoteReference"><w:name w:val="footnote reference"/><w:rPr><w:vertAlign w:val="superscript"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="EndnoteText"><w:name w:val="endnote text"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="0"/></w:pPr><w:rPr><w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr></w:style>
 <w:style w:type="character" w:styleId="EndnoteReference"><w:name w:val="endnote reference"/><w:rPr><w:vertAlign w:val="superscript"/></w:rPr></w:style>
+<w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/><w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr></w:style>
 </w:styles>`
 }
 
@@ -253,7 +275,7 @@ function drawingXml({ rid, docId, cx, cy, name }) {
   return `<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${docId}" name="Picture ${docId}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${docId}" name="${safe}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`
 }
 
-function tableXml(rows) {
+function tableXml(rows, linkCtx = null) {
   const list = Array.isArray(rows) ? rows.filter(r => Array.isArray(r) && r.length) : []
   if (!list.length) return ''
   const cols = Math.max(...list.map(r => r.length))
@@ -264,32 +286,53 @@ function tableXml(rows) {
   const body = list.map((r, ri) => `<w:tr>${Array.from({ length: cols }, (_, ci) => {
     const header = ri === 0
     const shade = header ? '<w:shd w:val="clear" w:color="auto" w:fill="F2F2F2"/>' : ''
-    return `<w:tc><w:tcPr><w:tcW w:w="${colW}" w:type="dxa"/>${shade}</w:tcPr>${pXml(runsXml(String(r[ci] || ''), { bold: header }), { style: 'Normal', align: 'left', spacing: '<w:spacing w:after="0"/>' })}</w:tc>`
+    return `<w:tc><w:tcPr><w:tcW w:w="${colW}" w:type="dxa"/>${shade}</w:tcPr>${pXml(runsXml(String(r[ci] || ''), { bold: header }, linkCtx), { style: 'Normal', align: 'left', spacing: '<w:spacing w:after="0"/>' })}</w:tc>`
   }).join('')}</w:tr>`).join('')
   return `<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/>${border}</w:tblPr><w:tblGrid>${grid}</w:tblGrid>${body}</w:tbl>`
 }
 
-function documentXml({ title, chapters, formatted, references, noteStyle, images, formattedComments }) {
+function documentXml({ title, docTitle, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta }) {
   const body = []
-  const ctx = createAcademicContext(chapters)
   const embedded = []
+  const ctx = createAcademicContext(chapters)
   const ns = noteStyle === 'endnote' ? 'endnote' : 'footnote'
   const markerFor = (style, id) => `[[${style === 'footnote' ? 'fn' : 'en'}:${id}]]`
-  if (title) {
-    body.push(pXml(runsXml(title, { bold: true, size: 40 }), { style: 'Title' }))
+  const linkCtx = {
+    links: [],
+    addLink(target) {
+      const id = `rIdL${this.links.length + 1}`
+      this.links.push({ id, target })
+      return id
+    },
   }
+  // docTitle 显式传空字符串表示节选 / 单章导出不带文稿题名；旧调用未传 docTitle 时沿用 title
+  const titleText = docTitle === undefined ? title : docTitle
+  if (titleText) {
+    body.push(pXml(runsXml(titleText, { bold: true, size: 40 }, linkCtx), { style: 'Title' }))
+  }
+  let chapterIndex = 0
   for (const { node, depth } of flattenOutline(chapters || [])) {
     const level = Math.min(6, depth + 1)
-    body.push(pXml(runsXml(node.title), { style: `Heading${level}` }))
+    const headingRuns = runsXml(node.title, {}, linkCtx)
+    if (exportMeta) {
+      // 回导书签：Word 修改正文后通常仍保留；书签名固定前缀 _wd_ch_，后接章节 id
+      const bookmark = `_wd_ch_${String(node.id).replace(/[^\w-]/g, '_').slice(0, 32)}`
+      const bid = 100 + chapterIndex
+      body.push(`<w:p><w:pPr><w:pStyle w:val="Heading${level}"/></w:pPr><w:bookmarkStart w:id="${bid}" w:name="${escXml(bookmark)}"/>${headingRuns}<w:bookmarkEnd w:id="${bid}"/></w:p>`)
+    } else {
+      body.push(pXml(headingRuns, { style: `Heading${level}` }))
+    }
+    chapterIndex++
     const raw = String(formatted.get(node.id) ?? node.draft ?? '')
     const figureMarker = (seq, caption, fileId) => {
       const img = fileId && images && images.get(fileId)
+      if (!img && fileId) ctx.stats.missingFigures.push({ fileId, caption })
       if (img && img.data) {
         const relId = `rIdImg${embedded.length + 1}`
         embedded.push({ rid: relId, data: img.data, ext: img.ext || 'png', mime: img.mime || '', name: img.name || caption || `figure${seq}` })
         return `@@WD_FIGURE:${embedded.length - 1}:${seq}:${Buffer.from(caption).toString('base64')}@@`
       }
-      return `**图 ${seq}**　${caption}${fileId ? '（原图缺失）' : ''}`
+      return `**图 ${seq}**　${caption}`
     }
     const md = transformAcademicMarkdown(raw, node, ctx, { noteStyle: ns, markerFor, figureMarker, formattedComments }).text.trim()
     if (!md) continue
@@ -306,39 +349,46 @@ function documentXml({ title, chapters, formatted, references, noteStyle, images
           const cy = Math.min(Math.round(maxW * ratio), Math.round(maxW * 1.25))
           body.push(drawingXml({ rid: item.rid, docId: embedded.indexOf(item) + 1, cx, cy, name: item.name }))
         }
-        body.push(pXml(runsXml(`图 ${figM[2]}　${caption}`), { style: 'Normal', align: 'center' }))
+        body.push(pXml(runsXml(`图 ${figM[2]}　${caption}`, {}, linkCtx), { style: 'Normal', align: 'center' }))
         continue
       }
       if (block.type === 'table') {
-        body.push(tableXml(block.rows))
+        body.push(tableXml(block.rows, linkCtx))
       } else if (block.type === 'h') {
         const lv = Math.min(6, block.level)
-        body.push(pXml(runsXml(block.text), { style: `Heading${lv}` }))
+        body.push(pXml(runsXml(block.text, {}, linkCtx), { style: `Heading${lv}` }))
       } else if (block.type === 'quote') {
-        body.push(pXml(lineBreakRuns(block.text), { style: 'Quote' }))
+        body.push(pXml(lineBreakRuns(block.text, linkCtx), { style: 'Quote' }))
       } else if (block.type === 'li') {
         const prefix = block.ordered ? `${block.index}. ` : '• '
-        body.push(pXml(runsXml(prefix + block.text), { style: 'ListParagraph' }))
+        body.push(pXml(runsXml(prefix + block.text, {}, linkCtx), { style: 'ListParagraph' }))
       } else if (block.type === 'code') {
         for (const line of block.text.split('\n')) {
-          body.push(pXml(runsXml('`' + (line || ' ') + '`'), { style: 'Normal' }))
+          body.push(pXml(runsXml('`' + (line || ' ') + '`', {}, linkCtx), { style: 'Normal' }))
         }
       } else if (/^\**表\s*\d+\**/.test(String(block.text || '').trim())) {
-        body.push(pXml(runsXml(String(block.text || '').trim()), { style: 'Normal', align: 'center' }))
+        body.push(pXml(runsXml(String(block.text || '').trim(), {}, linkCtx), { style: 'Normal', align: 'center' }))
       } else {
-        body.push(pXml(lineBreakRuns(block.text), { style: 'Normal', align: 'both' }))
+        body.push(pXml(lineBreakRuns(block.text, linkCtx), { style: 'Normal', align: 'both' }))
       }
     }
   }
   if (references && references.length) {
-    body.push(pXml(runsXml('参考文献'), { style: 'Heading1' }))
+    body.push(pXml(runsXml('参考文献', {}, linkCtx), { style: 'Heading1' }))
     for (const ref of references) {
-      body.push(pXml(runsXml(ref), { style: 'Normal' }))
+      body.push(pXml(runsXml(ref, {}, linkCtx), { style: 'Normal' }))
     }
   }
   const xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="${W_NS}" xmlns:r="${R_NS}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>${body.join('')}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`
-  return { xml, notes: ctx.notes, noteStyle: ns, embedded }
+  if (report) Object.assign(report, {
+    unresolvedXrefs: ctx.stats.unresolvedXrefs.slice(),
+    missingImages: ctx.stats.missingFigures.slice(),
+    figureCount: ctx.figures.length,
+    tableCaptionCount: ctx.tableCaptions.length,
+    noteCount: ctx.notes.length,
+  })
+  return { xml, notes: ctx.notes, noteStyle: ns, embedded, links: linkCtx.links }
 }
 
 function notesPartXml(notes, kind) {
@@ -349,11 +399,11 @@ function notesPartXml(notes, kind) {
   const textStyle = isEnd ? 'EndnoteText' : 'FootnoteText'
   const items = (notes || []).filter(n => (n.kind === 'endnote') === isEnd)
   const parts = [
-    `<${item} w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></${item}>`,
-    `<${item} w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></${item}>`,
+    `<w:${item} w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:${item}>`,
+    `<w:${item} w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:${item}>`,
   ]
   for (const n of items) {
-    parts.push(`<${item} w:id="${Number(n.id)}"><w:p><w:pPr><w:pStyle w:val="${textStyle}"/></w:pPr><w:r><w:rPr><w:rStyle w:val="${isEnd ? 'EndnoteReference' : 'FootnoteReference'}"/></w:rPr><w:${refTag}/></w:r><w:r><w:t xml:space="preserve"> ${escXml(String(n.body || '').replace(/\n+/g, ' '))}</w:t></w:r></w:p></${item}>`)
+    parts.push(`<w:${item} w:id="${Number(n.id)}"><w:p><w:pPr><w:pStyle w:val="${textStyle}"/></w:pPr><w:r><w:rPr><w:rStyle w:val="${isEnd ? 'EndnoteReference' : 'FootnoteReference'}"/></w:rPr><w:${refTag}/></w:r><w:r><w:t xml:space="preserve"> ${escXml(String(n.body || '').replace(/\n+/g, ' '))}</w:t></w:r></w:p></w:${item}>`)
   }
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:${root} xmlns:w="${W_NS}">${parts.join('')}</w:${root}>`
@@ -432,15 +482,23 @@ function zipStore(files) {
   return Buffer.concat([...chunks, centralBuf, eocd])
 }
 
-export function buildDocx({ title, chapters, formatted, references, noteStyle, images, formattedComments }) {
-  const doc = documentXml({ title, chapters, formatted, references, noteStyle, images, formattedComments })
+function customPropsXml(meta) {
+  const payload = escXml(JSON.stringify(meta))
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="wd_export_meta"><vt:lpwstr>${payload}</vt:lpwstr></property></Properties>`
+}
+
+export function buildDocx({ title, docTitle, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta }) {
+  const doc = documentXml({ title, docTitle, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta })
   const embedded = doc.embedded || []
+  const links = doc.links || []
   const imgExts = [...new Set(embedded.map(x => x.ext))]
   const imgContentTypes = []
   for (const ext of imgExts) {
     const ct = ext === 'jpg' ? 'jpeg' : ext
     imgContentTypes.push(`<Default Extension="${ext}" ContentType="image/${ct}"/>`)
   }
+  const customType = exportMeta ? '\n<Override PartName="/docProps/custom.xml" ContentType="application/vnd.openxmlformats-officedocument.custom-properties+xml"/>' : ''
   const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
@@ -448,12 +506,13 @@ export function buildDocx({ title, chapters, formatted, references, noteStyle, i
 <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
 <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
 <Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/>
-<Override PartName="/word/endnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.endnotes+xml"/>
+<Override PartName="/word/endnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.endnotes+xml"/>${customType}
 ${imgContentTypes.join('\n')}
 </Types>`
+  const customRel = exportMeta ? '\n<Relationship Id="rIdCustom" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties" Target="docProps/custom.xml"/>' : ''
   const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>${customRel}
 </Relationships>`
   const docRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
@@ -461,8 +520,9 @@ ${imgContentTypes.join('\n')}
 <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/>
 <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/endnotes" Target="endnotes.xml"/>
 ${embedded.map(x => `<Relationship Id="${x.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image${embedded.indexOf(x) + 1}.${x.ext}"/>`).join('\n')}
+${links.map(x => `<Relationship Id="${x.id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${escXml(x.target)}" TargetMode="External"/>`).join('\n')}
 </Relationships>`
-  return zipStore([
+  const files = [
     { name: '[Content_Types].xml', data: contentTypes },
     { name: '_rels/.rels', data: rels },
     { name: 'word/document.xml', data: doc.xml },
@@ -471,5 +531,7 @@ ${embedded.map(x => `<Relationship Id="${x.rid}" Type="http://schemas.openxmlfor
     { name: 'word/endnotes.xml', data: notesPartXml(doc.notes, 'endnote') },
     { name: 'word/_rels/document.xml.rels', data: docRels },
     ...embedded.map((x, idx) => ({ name: `word/media/image${idx + 1}.${x.ext}`, data: x.data })),
-  ])
+  ]
+  if (exportMeta) files.push({ name: 'docProps/custom.xml', data: customPropsXml(exportMeta) })
+  return zipStore(files)
 }

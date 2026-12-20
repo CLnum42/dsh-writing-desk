@@ -44,7 +44,8 @@
 
 - **保存与版本**：编辑自动保存，`⌘S` 立即落盘，`⇧⌘S` 手动创建版本快照；版本提交汇总整书，历史抽屉支持按来源筛选、两版本比对或与当前内容比对、恢复到旧版本（恢复前自动留快照，不删除历史版本）。
 - **版本冻结引用**：版本快照冻结当时的引用文献表，后续 Zotero 元信息变化不影响历史版本；导出弹窗可按历史版本导出。
-- **导出**：Markdown 与 DOCX（Word），支持 GB/T 7714-2015（顺序编码制）与 APA 7；导出弹窗可选范围（整书 / 当前章节 / 所选章节）、引用样式与历史版本，导出前预览引用问题与 Markdown，参考文献按范围或快照重新编号。
+- **导出**：Markdown 与 DOCX（Word），支持 GB/T 7714-2015（顺序编码制）与 APA 7；导出弹窗可选范围（整书 / 当前章节 / 所选章节）、引用样式与历史版本，导出前预览引用问题、Markdown 与导出检查提醒（失效交叉引用 / 缺图 / Word 公式为 LaTeX 文本说明），参考文献按范围或快照重新编号。Word 输出真实脚注 / 尾注部件与可点击超链接，单章 / 节选不再重复题名。
+- **外部修改回导**：导出的 Markdown / Word 内嵌不可见导出清单（项目、版本、章节锚点 / 书签、图题表题清单、草稿指纹）。在导出弹窗点「导入外部修改…」选择外部改过的 `.md` / `.docx`：先预览分章差异与提醒，再逐块合并——**未修改段落保留当前引用、交叉引用、注释锚点等结构化对象**，只有修改 / 新增的段落按导入文本重建（其中的引用会变为导出显示文字）；同时更新导入文件里的注释正文。导出后本地又改过的章节会标出并要求确认；应用前自动保存「导入外部修改前」快照，应用后生成新的版本提交并默认同步 Git。导入只更新文件中出现的章节，不删除本地章节；旧文件无导出标记时按章节标题回退匹配并提示。
 - **Git 同步**：配置 Git 后，「版本提交」默认立即 `git commit` 并推送到 GitHub 私有仓库；推送失败不回滚版本，界面会提示并在之后自动重试。
 
 ### 数据安全与备份
@@ -117,6 +118,7 @@ npm test                          # 构建并运行全部测试（最后运行 h
 | --- | --- |
 | `client-state-test.mjs` | 客户端状态 `S` 分组约束（`data / ui / transient / cache`） |
 | `rich-text-test.mjs` / `editor-block-test.mjs` / `academic-test.mjs` | 富文本纯函数、块级对象插入与光标、引用样式与题注导出 |
+| `export-roundtrip-test.mjs` | 导出完备性与外部修改回导：DOCX 脚注 / 超链接 / 书签 / 清单结构、导出告警、Markdown / DOCX 往返、结构化引用保留、stale 确认、范围 / 无标记回退 / 跨项目校验 |
 | `client-save-queue-test.mjs` | 保存队列串行 / 防抖 / 失败重试 / 按章保存 / 409 冲突 |
 | `client-outline-test.mjs` / `client-board-test.mjs` | 大纲树、② 大纲与素材页交互（规划稿、行内笔记链接、批注 / 资料三栏、笔记详情） |
 | `client-phase4-test.mjs` / `client-paper-test.mjs` / `client-body-test.mjs` | 导出范围与历史比对、纸面数据层、④ 全文连续视图与右栏检查 |
@@ -146,7 +148,7 @@ npm test                          # 构建并运行全部测试（最后运行 h
 - `src/router.js`：模块级路由表与统一分发 / 错误处理。
 - `src/store.js`：本地存储、项目级写队列、原子写与损坏隔离、同步前备份、写后钩子。
 - `src/api/`：接口处理器——`shared.js`、`meta.js`（健康检查 / 项目 / 文献同步 / KaTeX 样式）、`notes.js`、`files.js`、`outline.js`、`versions.js`、`trash.js`、`data.js`（数据状态 / 备份设置 / 健康检查）、`git.js`（Git / GitHub 云备份）、`history.js`（修订历史）。
-- 服务模块：`src/trash.js`（回收站）、`src/versions.js`（版本快照与冻结引用）、`src/backup.js`（备份包 / 自动滚动 / 加密 / 健康检查）、`src/git-backup.js`（Git 仓库 / GitHub 私有仓库 / 自动提交推送）、`src/history.js`（本地自动修订历史）、`src/zotero.js`（MCP 客户端）、`src/zotero-sync.js`（文献 / 笔记同步与冲突处理）、`src/zotero-html.js` / `src/zotero-media.js`（Zotero 笔记 HTML 与内嵌媒体解析）、`src/open.js`（打开 Zotero / 本地应用与外部修改回读）、`src/file-sources.js`（文件切块候选）、`src/note-merge.js` / `src/note-rank.js` / `src/note-order.js`、`src/legacy-topics.js`、`src/outline.js`、`src/files.js`、`src/citations.js`、`src/academic.js`、`src/docx.js`、`src/llm.js`、`src/prompts.js`、`src/util.js`、`src/http.js`、`src/config.js`、`src/sse.js`。
+- 服务模块：`src/trash.js`（回收站）、`src/versions.js`（版本快照与冻结引用）、`src/backup.js`（备份包 / 自动滚动 / 加密 / 健康检查）、`src/git-backup.js`（Git 仓库 / GitHub 私有仓库 / 自动提交推送）、`src/history.js`（本地自动修订历史）、`src/zotero.js`（MCP 客户端）、`src/zotero-sync.js`（文献 / 笔记同步与冲突处理）、`src/zotero-html.js` / `src/zotero-media.js`（Zotero 笔记 HTML 与内嵌媒体解析）、`src/open.js`（打开 Zotero / 本地应用与外部修改回读）、`src/file-sources.js`（文件切块候选）、`src/note-merge.js` / `src/note-rank.js` / `src/note-order.js`、`src/legacy-topics.js`、`src/outline.js`、`src/files.js`、`src/citations.js`、`src/academic.js`、`src/docx.js`、`src/export-roundtrip.js`（导出清单 / Markdown & DOCX 回导解析 / 基线规范化 / 逐块合并）、`src/export-import.js`（回导预览与应用）、`src/llm.js`、`src/prompts.js`、`src/util.js`、`src/http.js`、`src/config.js`、`src/sse.js`。
 - `src/shared/`：服务端与客户端共用的纯函数（`outline-core.js`、`rich-text.js`、`paste-format.js`、`citations-format.js`、`zotero-note-inline.js`、`ref-override.js`），构建时拼入 `client.js`。
 - `src/editor/`：ProseMirror 编辑器源码（`schema.js`、`index.js`、`paste.js`、`caption-edit.js`），由 `scripts/editor-bundle.mjs` 打包后内嵌进 `client.js`。
 - `src/client/`：客户端源码（按文件名序号拼接）：常量与样式表 `01*`、基础与状态 `02–07`、项目 / 笔记 / 打开 / 导入 / 文献 / 大纲 / 素材 / AI / 版本 / 导出 / 回收站 / 设置 `08–18b`、渲染层 `19*`、快捷键与快速跳转 `20b` / `20c`、挂载与宿主入口 `21*` / `22*`。

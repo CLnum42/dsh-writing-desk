@@ -97,6 +97,16 @@ class El {
   set textContent(v) { this.children = []; this._text = String(v) }
   get innerHTML() { return '' }
   set innerHTML(v) { this.children = []; this._text = '' }
+  replaceChildren(...kids) {
+    for (const c of this.children) if (c && typeof c === 'object') c.parentElement = null
+    this.children = []; this._text = ''
+    for (const k of kids) {
+      if (k === null || k === undefined || k === false) continue
+      if (typeof k === 'object' && k.nodeType) { this.appendChild(k); continue }
+      const t = { nodeType: 3, _text: String(k), parentElement: null, get textContent() { return this._text }, set textContent(v) { this._text = String(v) } }
+      t.parentElement = this; this.children.push(t)
+    }
+  }
   addEventListener(t, fn) { (this._listeners[t] = this._listeners[t] || []).push(fn) }
   removeEventListener(t, fn) { const a = this._listeners[t] || []; const i = a.indexOf(fn); if (i >= 0) a.splice(i, 1) }
   contains(n) { let p = n; while (p) { if (p === this) return true; p = p.parentElement } return false }
@@ -300,6 +310,37 @@ function makeFetch() {
       if (body && body.reason === 'commit') out.git = server.versionGit || { ok: true, committed: true, pushed: true, commit: 'abc1234' }
       return json(out)
     }
+    if (method === 'POST' && p === '/projects/p1/export/import/preview') {
+      server.importPreviewCalls = server.importPreviewCalls || []
+      server.importPreviewCalls.push(JSON.parse(JSON.stringify(body || {})))
+      const fixture = server.importPreview || {
+        filename: '外部修改.md', format: 'md', hasMeta: true,
+        meta: { exportedAt: '2026-12-20T09:00:00.000Z', projectName: '四段导航冒烟', versionId: '', scope: 'all', styleKey: 'gb7714', noteStyle: 'footnote', docTitle: '四段导航冒烟' },
+        styleKey: 'gb7714', noteStyle: 'footnote',
+        chapters: [
+          { id: 'c2', title: '第二章', importedTitle: '第二章（外部修订）', status: 'changed', staleSinceExport: true, titleChanged: true, bodyChanged: true, notesChanged: true, notesUpdated: 1, notesAdded: 0, blocksChanged: 2, preservedStructured: 1, structuredRefsAtRisk: true, oldWords: 7, newWords: 10, deltaWords: 3, foundBy: 'anchor', canApply: true },
+          { id: 'c3', title: '第三章', importedTitle: '第三章', status: 'unchanged', staleSinceExport: false, titleChanged: false, bodyChanged: false, notesChanged: false, notesUpdated: 0, notesAdded: 0, blocksChanged: 0, preservedStructured: 0, structuredRefsAtRisk: false, oldWords: 7, newWords: 7, deltaWords: 0, foundBy: 'anchor', canApply: false },
+        ],
+        changedCount: 1, unchangedCount: 1, requiresStaleConfirm: true, canApply: true,
+        warnings: ['部分被修改的段落包含文献引用 / 交叉引用 / 注释锚点'],
+      }
+      return json(JSON.parse(JSON.stringify(fixture)))
+    }
+    if (method === 'POST' && p === '/projects/p1/export/import/apply') {
+      server.importApplyCalls = server.importApplyCalls || []
+      server.importApplyCalls.push(JSON.parse(JSON.stringify(body || {})))
+      const chapters = JSON.parse(JSON.stringify(server.outline || []))
+      const c2 = chapters.find(c => c.id === 'c2')
+      if (c2) { c2.title = '第二章（外部修订）'; c2.draft = '外部修改后的正文。' }
+      server.outline = chapters
+      return json({
+        chapters,
+        versions: [{ id: 'v_import', label: '导入外部修改：外部修改.md', reason: 'commit', createdAt: '2026-12-20T16:00:00.000Z' }],
+        wordCount: 20, revision: ++revision, version: { id: 'v_import', label: '导入外部修改：外部修改.md', reason: 'commit' },
+        applied: [{ id: 'c2', title: '第二章', importedTitle: '第二章（外部修订）', deltaWords: 3, blocksChanged: 2, titleChanged: true, notesChanged: true }],
+        warnings: [], git: { ok: true, committed: true, pushed: true, commit: 'abc1234' },
+      })
+    }
     if (method === 'POST' && p === '/backups/verify') {
       const isEncPkg = String((body && body.backupId) || '').includes('enc')
       if (isEncPkg && !body.password) return json({ ok: false, issues: ['此备份包已加密，需要输入口令'], encrypted: true, needPassword: true, manifest: null })
@@ -487,6 +528,7 @@ const factorySrc = `
     openProjectSettings, openTrashModal, openDataPanel, deleteProjectFlow, patchProjectFlag,
     openNoteHistoryModal, openChapterHistoryModal, refreshBackupHealth,
     openSettingsPanel, showSettingsPanel, gitSyncMessage, openCommitDialog,
+    openExportModal, openImportPreview, analyzeImportFile,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -2696,6 +2738,49 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     S.data.backupHealth)
   delete server.backupHealth
   S.data.backupHealth = null
+
+  /* ── 导出弹窗：外部修改入口与回导预览 / 确认 / 应用 ── */
+  {
+    client.openExportModal({ scope: 'all' })
+    await sleep(10)
+    const lastModal = () => [...doc.body.querySelectorAll('.wd-modal')].pop()
+    const expModal = lastModal()
+    const expText = expModal ? textOf(expModal).replace(/\s+/g, ' ') : ''
+    const importBtn = expModal && byText(expModal, 'button', '导入外部修改…')
+    const fileInput = expModal.querySelectorAll('input').find(el => el.type === 'file')
+    check('导出弹窗提供「导入外部修改…」入口与 .md/.docx 文件选择',
+      !!importBtn && !!fileInput && String(fileInput.getAttribute('accept') || '').includes('.docx'),
+      expText.slice(0, 200))
+    const fakeFile = { name: '外部修改.md', size: 16, arrayBuffer: async () => Uint8Array.from(Buffer.from('dummy markdown!!')).buffer }
+    await client.analyzeImportFile(fakeFile)
+    await sleep(40)
+    const prevModal = lastModal()
+    const previewText = prevModal ? textOf(prevModal).replace(/\s+/g, ' ') : ''
+    check('回导分析后弹出预览：显示分章差异、stale 标记与告警',
+      previewText.includes('导入外部修改') && previewText.includes('第二章（外部修订）') && previewText.includes('有修改')
+        && previewText.includes('未变化') && previewText.includes('导出后本地有修改') && previewText.includes('导入提醒')
+        && previewText.includes('1 章有修改') && previewText.includes('1 章未变化'),
+      previewText.slice(0, 300))
+    check('回导预览上传的是文件内容与格式', (server.importPreviewCalls || []).length === 1 && server.importPreviewCalls[0].format === 'md' && server.importPreviewCalls[0].dataBase64 === Buffer.from('dummy markdown!!').toString('base64'))
+    let applyBtn = prevModal && byText(prevModal, 'button', '导入并生成新版本')
+    check('stale 需要确认：未勾选时「导入并生成新版本」禁用', !!applyBtn && applyBtn.disabled === true)
+    const cb = prevModal && prevModal.querySelectorAll('input').find(el => el.type === 'checkbox')
+    check('stale 确认复选框存在', !!cb)
+    if (cb) { cb.checked = true; fire(cb, 'change', { target: cb }) }
+    applyBtn = byText(prevModal, 'button', '导入并生成新版本')
+    check('勾选确认后可点击应用', !!applyBtn && applyBtn.disabled === false)
+    if (applyBtn) applyBtn.click()
+    await sleep(60)
+    const applyCalls = server.importApplyCalls || []
+    check('应用回导请求携带 allowStale、文件内容与格式', applyCalls.length === 1 && applyCalls[0].allowStale === true && applyCalls[0].format === 'md' && applyCalls[0].filename === '外部修改.md', applyCalls[0])
+    const bodyText = textOf(doc.body)
+    check('应用成功后刷新大纲与版本并提示 GitHub 同步',
+      S.data.outline.find(c => c.id === 'c2').draft === '外部修改后的正文。'
+        && Array.isArray(S.data.versions) && S.data.versions.some(v => v.id === 'v_import')
+        && bodyText.includes('已导入 1 个章节的外部修改') && bodyText.includes('已同步推送到 GitHub'),
+      { draft: S.data.outline.find(c => c.id === 'c2') && S.data.outline.find(c => c.id === 'c2').draft, body: bodyText.slice(0, 300) })
+    client.closeModal(true)
+  }
 
   client.closeModal(true)
   client.setRoot(null)

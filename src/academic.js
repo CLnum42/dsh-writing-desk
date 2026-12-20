@@ -16,12 +16,16 @@ export function createAcademicContext(chapters) {
     figures: [],
     tableCaptions: [],
     nextNoteId: 1,
+    stats: { unresolvedXrefs: [], missingFigures: [] },
   }
 }
 
 function resolveXref(targetId, ctx) {
   const num = ctx.numbers.get(targetId)
-  if (!num) return '【交叉引用已失效】'
+  if (!num) {
+    if (ctx.stats && Array.isArray(ctx.stats.unresolvedXrefs)) ctx.stats.unresolvedXrefs.push(targetId)
+    return '【交叉引用已失效】'
+  }
   return `（见 第 ${num.number} 节）`
 }
 
@@ -37,6 +41,9 @@ function resolveFigures(md, ctx, opts = {}) {
     if (typeof opts.figureMarker === 'function') return opts.figureMarker(seq, caption, fileId)
     const capPart = caption ? `　${caption}` : ''
     const img = fileId && opts.images && opts.images.get(fileId)
+    if (!img && fileId && opts.images && ctx.stats && Array.isArray(ctx.stats.missingFigures)) {
+      ctx.stats.missingFigures.push({ fileId, caption })
+    }
     if (img && img.data && img.mime) {
       const safeAlt = caption.replace(/[\[\]\n]/g, ' ').trim()
       const alt = safeAlt ? `图 ${seq}　${safeAlt}` : `图 ${seq}`
@@ -63,6 +70,7 @@ export function transformAcademicMarkdown(md, node, ctx, opts = {}) {
     tblSeq++
     const cap = String(caption || '').replace(/\s+/g, ' ').trim()
     ctx.tableCaptions.push({ seq: tblSeq, id, caption: cap })
+    if (typeof opts.tablecapMarker === 'function') return opts.tablecapMarker(tblSeq, cap, id)
     return cap ? `**表 ${tblSeq}**　${cap}` : `**表 ${tblSeq}**`
   })
   text = text.replace(/\[\[xref:([^|\]\n]+)\|([^\]\n]*)\]\]/g, (all, targetId) => resolveXref(targetId, ctx))

@@ -77,6 +77,8 @@ const ROUTES = [
   ['POST', /^\/projects\/([\w-]+)\/versions\/([\w-]+)\/restore$/, 'restoreVersion'],
   ['GET', /^\/projects\/([\w-]+)\/citations\/check$/, 'checkCitations'],
   ['POST', /^\/projects\/([\w-]+)\/export$/, 'exportProject', 'export'],
+  ['POST', /^\/projects\/([\w-]+)\/export\/import\/preview$/, 'previewExportImport'],
+  ['POST', /^\/projects\/([\w-]+)\/export\/import\/apply$/, 'applyExportImport'],
   ['POST', /^\/projects\/([\w-]+)\/backup$/, 'backupProject'],
   ['GET', /^\/data\/status$/, 'dataStatus'],
   ['GET', /^\/data\/health$/, 'dataHealth'],

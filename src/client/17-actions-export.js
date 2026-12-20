@@ -126,6 +126,167 @@
       await runExport({ format })
     }
 
+    async function fileToBase64(file) {
+      if (file && typeof file.arrayBuffer === 'function') {
+        const buf = await file.arrayBuffer()
+        const bytes = new Uint8Array(buf)
+        let bin = ''
+        const chunk = 0x8000
+        for (let i = 0; i < bytes.length; i += chunk) {
+          bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk))
+        }
+        return btoa(bin)
+      }
+      return await new Promise((resolve, reject) => {
+        const fr = new FileReader()
+        fr.onload = () => {
+          const s = String(fr.result || '')
+          const idx = s.indexOf(',')
+          resolve(idx >= 0 ? s.slice(idx + 1) : s)
+        }
+        fr.onerror = () => reject(fr.error || new Error('读取文件失败'))
+        fr.readAsDataURL(file)
+      })
+    }
+
+    function gitSyncSuffix(g) {
+      if (!g) return ''
+      if (g.ok && g.pushed) return '，已同步推送到 GitHub'
+      if (g.ok && g.committed && !g.pushed) return '（本地 Git 已提交，未推送到 GitHub）'
+      if (g.ok) return '（GitHub 已是最新）'
+      if (g.pushError) return '；但 GitHub 推送失败，稍后会自动重试：' + g.pushError
+      if (g.error) return '；但 Git 同步失败：' + g.error
+      return ''
+    }
+
+    /** 回导预览弹窗：展示分章差异、告警与「导出后本地又改过」确认，再应用并生成新版本。 */
+    function openImportPreview(preview, upload) {
+      const chapters = Array.isArray(preview.chapters) ? preview.chapters : []
+      const rows = chapters.map(item => {
+        const changed = item.status === 'changed'
+        const badges = []
+        badges.push(h('span', { class: 'wd-badge ' + (changed ? 'wd-badge-accent' : 'wd-badge-ok') }, changed ? '有修改' : '未变化'))
+        if (item.staleSinceExport) badges.push(h('span', { class: 'wd-badge wd-badge-warn', title: '该章节在导出之后又在本地改过；导入会以文件内容为基准覆盖，未修改段落仍保留本地结构化内容' }, '导出后本地有修改'))
+        if (item.structuredRefsAtRisk) badges.push(h('span', { class: 'wd-badge wd-badge-warn', title: '修改段落中的文献引用 / 交叉引用会变成导出文件里的显示文字；未修改段落保留结构化对象' }, '含结构化引用'))
+        const detail = []
+        if (item.titleChanged) detail.push(`标题：「${item.title}」→「${item.importedTitle}」`)
+        if (item.bodyChanged) detail.push(`改动段落 ${item.blocksChanged} 块 · 字数 ${item.deltaWords >= 0 ? '+' : ''}${item.deltaWords}（${item.oldWords} → ${item.newWords}）`)
+        if (item.notesAdded || item.notesUpdated) detail.push(`注释：更新 ${item.notesUpdated || 0} 条 / 新增 ${item.notesAdded || 0} 条`)
+        if (item.preservedStructured) detail.push(`保留结构化段落 ${item.preservedStructured} 块`)
+        if (!detail.length) detail.push('内容与导出版本一致')
+        return h('div', { class: 'wd-import-preview-row', style: { padding: '8px 10px', border: '1px solid var(--wd-border-soft)', borderRadius: '8px', marginBottom: '6px', background: 'var(--wd-bg)' } },
+          h('div', { style: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px' } },
+            h('strong', { style: { fontSize: '13px' } }, item.importedTitle || item.title || '未命名章节'),
+            ...badges,
+          ),
+          h('div', { class: 'wd-form-hint', style: { marginTop: '4px' } }, detail.join(' · ')),
+        )
+      })
+      const infoLines = []
+      if (preview.hasMeta && preview.meta) {
+        const m = preview.meta
+        const when = m.exportedAt ? String(m.exportedAt).slice(0, 16).replace('T', ' ') : ''
+        infoLines.push(`来源：${m.projectName || '未记录项目名'}${when ? ' · 导出时间 ' + when : ''}${m.versionId ? ' · 历史版本 ' + m.versionId : ''}`)
+        infoLines.push(`${m.scope === 'selected' ? '所选章节导出' : '整书导出'} · 引用样式 ${m.styleKey === 'apa' ? 'APA 7' : 'GB/T 7714-2015'} · 注释 ${m.noteStyle === 'endnote' ? '尾注' : '脚注'}`)
+      } else {
+        infoLines.push('未找到导出标记（可能是旧版本导出，或文末标记被删除），已按章节标题回退匹配，请核对下方章节。')
+      }
+      const warnings = Array.isArray(preview.warnings) ? preview.warnings : []
+      const warningBox = warnings.length
+        ? h('div', { class: 'wd-form-hint', style: { marginTop: '8px', color: 'var(--wd-warn)' } },
+            h('div', { style: { fontWeight: 600 } }, `导入提醒（${warnings.length}）`),
+            h('ul', { style: { margin: '4px 0 0', paddingLeft: '18px' } }, warnings.map(w => h('li', null, w))))
+        : null
+      let staleOk = !preview.requiresStaleConfirm
+      let applyBtn = null
+      const syncApply = () => { if (applyBtn) applyBtn.disabled = !preview.canApply || !staleOk }
+      const staleRow = preview.requiresStaleConfirm
+        ? h('label', { class: 'wd-form-hint', style: { display: 'flex', alignItems: 'flex-start', gap: '8px', marginTop: '10px', padding: '8px 10px', borderRadius: '8px', background: 'var(--wd-warn-soft)', color: 'var(--wd-warn)' } },
+            h('input', { type: 'checkbox', onChange: e => { staleOk = !!e.target.checked; syncApply() } }),
+            h('span', null, '当前项目在导出后有新的修改。导入会以导出文件内容为基准覆盖这些修改（逐块合并：未修改段落保留当前结构化内容）；应用前仍会自动备份一份快照。我确认继续。'),
+          )
+        : null
+      const notice = h('div', { class: 'wd-form-hint', style: { marginTop: '8px' } },
+        '导入只更新文件中出现的章节，不会删除本地章节；应用前自动保存「导入外部修改前」快照，应用后生成新的版本提交并同步 Git。')
+      applyBtn = h('button', { class: 'wd-btn wd-btn-primary', type: 'button', ref: el => { applyBtn = el }, onClick: async () => {
+        if (applyBtn.disabled) return
+        applyBtn.disabled = true
+        applyBtn.textContent = '正在导入…'
+        try {
+          if (!(await flushSave())) throw new Error('当前修改尚未保存成功')
+          const r = await api(`/projects/${S.data.project.id}/export/import/apply`, {
+            method: 'POST',
+            body: { filename: upload.filename, format: upload.format, dataBase64: upload.dataBase64, allowStale: staleOk },
+          })
+          S.data.outline = r.chapters
+          clearWordCountCache()
+          markOutlineSynced()
+          if (typeof r.revision === 'number') S.data.outlineRevision = r.revision
+          S.data.versions = r.versions || S.data.versions
+          S.transient.versionPicks = []
+          setSaveState('saved')
+          S.transient.preview = null
+          const flat = flatten(S.data.outline)
+          if (!S.ui.selectedChapterId || !findChapter(S.data.outline, S.ui.selectedChapterId)) S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
+          closeAllModals()
+          render()
+          const appliedCount = Array.isArray(r.applied) ? r.applied.length : 0
+          const versionLabel = (r.version && r.version.label) || '新版本'
+          toast(`已导入 ${appliedCount} 个章节的外部修改，并生成新版本「${versionLabel}」${gitSyncSuffix(r.git)}`, r.git && !r.git.ok ? 'warn' : '')
+        } catch (e) {
+          applyBtn.disabled = false
+          applyBtn.textContent = '导入并生成新版本'
+          syncApply()
+          toast('导入失败：' + e.message, 'err')
+        }
+      } }, '导入并生成新版本')
+      syncApply()
+      const metaLine = h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } },
+        infoLines.map((line, i) => h('div', { key: i }, line)))
+      const summaryLine = h('div', { style: { marginBottom: '8px', fontSize: '13px' } },
+        h('strong', null, preview.filename || upload.filename || '导入文件'),
+        ` · ${preview.changedCount || 0} 章有修改 · ${preview.unchangedCount || 0} 章未变化${preview.canApply ? '' : '（没有可应用的修改）'}`)
+      showModal({
+        title: '导入外部修改',
+        width: 720,
+        content: h('div', null,
+          metaLine,
+          summaryLine,
+          h('div', { style: { maxHeight: '44vh', overflow: 'auto', paddingRight: '2px' } }, rows.length ? rows : h('div', { class: 'wd-empty' }, '没有可预览的章节')),
+          warningBox,
+          staleRow,
+          notice,
+        ),
+        footer: [
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '取消'),
+          applyBtn,
+        ],
+      })
+    }
+
+    /** 选择导出的 .md / .docx 文件 → 上传预览 → 打开回导预览弹窗。 */
+    async function analyzeImportFile(file) {
+      if (!file) return
+      if (file.size > 30 * 1024 * 1024) { toast('导入文件超过 30 MB 限制', 'err'); return }
+      const filename = file.name || 'export.md'
+      const fmt = /\.docx$/i.test(filename) ? 'docx' : 'md'
+      const note = progressToast({ title: `正在分析「${filename}」…` })
+      try {
+        if (!(await flushSave())) throw new Error('当前修改尚未保存成功')
+        const dataBase64 = await fileToBase64(file)
+        const preview = await api(`/projects/${S.data.project.id}/export/import/preview`, {
+          method: 'POST',
+          body: { filename, format: fmt, dataBase64 },
+        })
+        note.finish('分析完成')
+        const upload = { filename, format: fmt, dataBase64 }
+        if (document.querySelector('.wd-overlay')) closeModal(true)
+        openImportPreview(preview, upload)
+      } catch (e) {
+        note.finish('分析失败：' + e.message, 'err')
+      }
+    }
+
     /**
      * 导出弹窗：可选范围（整书 / 当前章节 / 所选章节）、本次引用样式，先看引用检查与 Markdown 预览，再导出。
      * 范围导出时参考文献按导出范围重新编号。
@@ -291,10 +452,16 @@
             return
           }
           previewKey = key
-          previewBox.replaceChildren(
-            h('div', { class: 'wd-form-hint', style: { marginBottom: '4px' } }, `预览（未下载）· ${r.filename} · 参考文献 ${r.referenceCount} 条${r.warnings.length ? ' · ' + r.warnings[0] : ''}`),
-            h('pre', { class: 'wd-filepre', style: { maxHeight: '30vh' } }, r.markdown),
-          )
+          const previewChildren = [
+            h('div', { class: 'wd-form-hint', style: { marginBottom: '4px' } }, `预览（未下载）· ${r.filename} · 参考文献 ${r.referenceCount} 条 · 章节 ${r.chapterCount || 0} · 约 ${r.wordCount || 0} 字`),
+          ]
+          if (r.warnings && r.warnings.length) {
+            previewChildren.push(h('div', { class: 'wd-form-hint', style: { marginBottom: '4px', color: 'var(--wd-warn)' } },
+              h('div', { style: { fontWeight: 600 } }, `导出检查提醒（${r.warnings.length}）`),
+              h('ul', { style: { margin: '3px 0 0', paddingLeft: '18px' } }, r.warnings.map(w => h('li', null, w)))))
+          }
+          previewChildren.push(h('pre', { class: 'wd-filepre', style: { maxHeight: '30vh' } }, r.markdown))
+          previewBox.replaceChildren(...previewChildren)
         } catch (e) {
           previewBox.replaceChildren(h('div', { class: 'wd-err-text' }, '预览失败：' + e.message))
         } finally { btnPreview.disabled = !versionId && emptyScope() }
@@ -318,8 +485,14 @@
         })
         versionSel.value = versionId
       }).catch(() => { /* 版本列表不可用时保持“当前文献库” */ })
+      const importInput = h('input', {
+        type: 'file', accept: '.md,.markdown,.docx', style: { display: 'none' }, 'aria-hidden': 'true', tabIndex: '-1',
+        onChange: e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; analyzeImportFile(f) },
+      })
+      const importBtn = h('button', { class: 'wd-btn', type: 'button', title: '把导出的 Markdown / Word 文件在外部修改后的内容导回来，逐块合并并生成新版本', onClick: () => importInput.click() }, ic('upload', 13), '导入外部修改…')
       const footer = [
-        h('span', { class: 'wd-form-hint', style: { marginRight: 'auto' } }, '引用样式只影响本次导出，不改动项目设置。'),
+        h('span', { class: 'wd-form-hint', style: { marginRight: 'auto' } }, '引用样式只影响本次导出；外部改过的文件可从这里导回。'),
+        importBtn,
         h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '取消'),
         h('button', { class: 'wd-btn wd-btn-primary', type: 'button', ref: el => { btnDocx = el }, onClick: () => doExport('docx') }, ic('download', 13), '导出 Word'),
         h('button', { class: 'wd-btn', type: 'button', ref: el => { btnMd = el }, onClick: () => doExport('md') }, ic('download', 13), '导出 Markdown'),
@@ -338,6 +511,7 @@
           issueBox,
           h('div', { style: { marginTop: '8px' } }, btnPreview),
           previewBox,
+          importInput,
         ),
         footer,
       })

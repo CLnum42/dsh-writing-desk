@@ -5,6 +5,8 @@ import { normalizeOutline, totalWords, flattenOutline, selectChapters } from '..
 import { collectIssues, formatDocument } from '../citations.js'
 import { buildMarkdown, buildDocx } from '../docx.js'
 import { createSnapshot } from '../versions.js'
+import { buildExportMeta } from '../export-roundtrip.js'
+import { previewExportImport as previewImportFile, applyExportImport as applyImportFile } from '../export-import.js'
 
 /** 文件名里不能出现的字符（macOS 禁止 / 与 NUL，Windows 另有 \:*?"<>|）。 */
 function safeFilePart(name) {
@@ -13,6 +15,18 @@ function safeFilePart(name) {
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 80) || '未命名'
+}
+
+/** 响应头只放不影响导出的小体积摘要；条目过多时截断，避免 HTTP 头超限。 */
+function headerJson(value, maxLen = 3500) {
+  const arr = Array.isArray(value) ? value : []
+  let encoded = encodeURIComponent(JSON.stringify(arr))
+  if (encoded.length <= maxLen) return encoded
+  const short = arr.slice(0, 5).map(x => String(x).slice(0, 120))
+  short.push(`…共 ${arr.length} 条，完整内容请查看导出预览 / 检查`)
+  encoded = encodeURIComponent(JSON.stringify(short))
+  if (encoded.length <= maxLen) return encoded
+  return encodeURIComponent(JSON.stringify({ truncated: true, count: arr.length }))
 }
 
 export function createVersionHandlers(shared) {
@@ -91,6 +105,14 @@ export function createVersionHandlers(shared) {
       return { issues: collectIssues(chapters, refs), refCount: refs.filter(r => r && r.status !== 'missing').length }
     },
 
+    async previewExportImport(id, body) {
+      return previewImportFile(id, body, shared)
+    },
+
+    async applyExportImport(id, body) {
+      return applyImportFile(id, body, shared)
+    },
+
     async exportProject(id, body, res) {
       const project = mustProject(id)
       let allChapters = store.getOutline(id)
@@ -149,6 +171,18 @@ export function createVersionHandlers(shared) {
           }
         }
       } catch { /* 图片读取失败时退化为纯图题导出 */ }
+      const exportMeta = buildExportMeta({
+        projectId: id,
+        projectName: project.name || '',
+        docTitle: single ? '' : docTitle,
+        versionId: body.versionId ? String(body.versionId) : '',
+        format,
+        scope: scope ? 'selected' : 'all',
+        chapters,
+        styleKey,
+        noteStyle,
+      })
+      const report = {}
       const payload = {
         title,
         docTitle: single ? '' : docTitle,
@@ -158,30 +192,51 @@ export function createVersionHandlers(shared) {
         formattedComments: formatted.formattedComments || new Map(),
         noteStyle,
         images,
+        report,
+        exportMeta,
+      }
+      const hasMath = [...formatted.formatted.values()].some(md => /\$\$[^$\n]+\$\$|\$[^$\n]+\$/.test(String(md || '')))
+      const buildExportWarnings = () => {
+        const list = [...(formatted.warnings || [])]
+        if (report.unresolvedXrefs && report.unresolvedXrefs.length) {
+          list.push(`有 ${report.unresolvedXrefs.length} 处交叉引用已失效，导出为【交叉引用已失效】`)
+        }
+        if (report.missingImages && report.missingImages.length) {
+          list.push(`有 ${report.missingImages.length} 张图片原图缺失，已保留图题文字但未导出图片`)
+        }
+        if (format === 'docx' && hasMath) {
+          list.push('Word 导出中的公式以 LaTeX 文本（$...$ / $$...$$）保留，未转换为 Word 原生公式')
+        }
+        return [...new Set(list.filter(Boolean))]
       }
       if (format === 'md') {
         const markdown = buildMarkdown(payload)
+        const warnings = buildExportWarnings()
         return {
           filename: `${baseName}.md`,
           markdown,
           issues,
-          warnings: formatted.warnings,
+          warnings,
           referenceCount: formatted.references.length,
           chapterCount: flat.length,
           wordCount: totalWords(chapters),
           styleKey,
           noteStyle,
+          exportId: exportMeta.exportId,
+          exportedAt: exportMeta.exportedAt,
         }
       }
       const buf = buildDocx(payload)
+      const warnings = buildExportWarnings()
       const fname = `${baseName}.docx`
       res.writeHead(200, {
         'content-type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         'content-length': buf.length,
         'content-disposition': `attachment; filename="writing-desk.docx"; filename*=UTF-8''${encodeURIComponent(fname)}`,
         'x-writing-desk-filename': encodeURIComponent(fname),
-        'x-writing-desk-issues': encodeURIComponent(JSON.stringify(issues)),
-        'x-writing-desk-warnings': encodeURIComponent(JSON.stringify(formatted.warnings)),
+        'x-writing-desk-issues': headerJson(issues),
+        'x-writing-desk-warnings': headerJson(warnings),
+        'x-writing-desk-export-id': encodeURIComponent(exportMeta.exportId),
         'cache-control': 'no-store',
       })
       res.end(buf)
