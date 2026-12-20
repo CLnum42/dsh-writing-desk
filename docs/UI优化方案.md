@@ -209,3 +209,26 @@
 | 8 | ②③④ 左栏重复题目块约占 110px | 题头只进 ② 纸面上方一行 |
 | 9 | 拖拽无把手、无落区 | 静态把手 + 放置带高亮 |
 | 10 | ④ 底栏「3703 / 800 字」口径错位 | 全书字数单独表达 |
+
+---
+
+## P11 · 写作台首页与宿主侧栏协作（2026-12-20）
+
+**目标**：从 DSH 左侧栏点击「写作台」即铺满整窗；首页从「左上角堆信息」变为有明确视觉重心的项目大厅。
+
+### 宿主侧栏自动收起
+- 宿主 `@deepseek-ai/dsh-client-ui-layout` 通过 `ctx.reflect.provide('layout', LayoutController)` 提供服务，`layout.toggleSidebar()` 在宽屏切换 `sidebar: 280 ↔ 0`，窄屏切换 `narrowExpanded`；`AppFrame` 折叠时在 frame 元素上写 `data-sidebar-collapsed`。
+- 插件 `inject` 增加 `layout`（`['slots', 'layout']`），`apply(ctx)` 中捕获 `ctx.layout` 交给 `setHostLayout()`。没有 `layout` 时退化为不自动收起。
+- `mountApp()` 首帧后延时 80ms：若 `[data-sidebar-collapsed]` 不存在则调用一次 `toggleSidebar()` 并记 `autoCollapsedHostSidebar = true`；MutationObserver 监听该属性——用户手动展开后把标记清掉（不再强行收起）。
+- `dispose()` 时断开观察器；仅当侧栏仍是自己收起的状态才 `toggleSidebar()` 还原，用户手动展开过则不动。
+
+### 首页信息架构
+| 层级 | 内容 | 设计说明 |
+|---|---|---|
+| Hero | 强调色圆角笔图标 +「写作项目」标题 + 副标题；右侧 Zotero 状态胶囊 | 品牌由顶栏承担，页标题聚焦「项目」；状态用三态点 + 短语，详细 MCP 地址与错误收进 `title` 与未连接时的 `.wd-home-notice` 说明条 |
+| 工具条 | 左：`全部项目` + 数量徽标；右：刷新（`refresh`）、回收站（`trash`）纯图标按钮 + `＋ 新建写作项目` 主按钮 | 次要动作图标化，主操作唯一 |
+| 项目卡片 | `<button class="wd-card wd-proj-card">`：`book` 图标块 + 标题 + 右箭头 → 五列统计（章节 / 字数 / 文献 / 笔记 / 资料，`tabular-nums` 千分位）→ 底部更新时间与引用样式 | 整卡可点且可键盘聚焦；hover 强调色边框 + `shadow-3` + `translateY(-1px)`，箭头变强调色并右移 2px |
+| 空态 | 虚线边框块 + 主按钮「新建写作项目」 | 调用 `emptyState({ block: true, action })` |
+| 页脚 | 小号 `folder` 图标 + 本机数据目录（省略号 + `title` 全路径） | 从工具栏降为页脚辅助信息 |
+
+网格 `repeat(auto-fill, minmax(330px, 1fr))`，内容区 `max-width: 1040px` 居中，页面顶部 220px 内叠 `accent-soft → transparent` 渐变。`data-narrow="2"` 下 Hero 改纵向、卡片单列。项目内顶栏品牌变为返回项目大厅按钮（`.wd-brand-home`）。

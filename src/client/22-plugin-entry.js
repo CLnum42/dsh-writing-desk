@@ -2,6 +2,10 @@
 
     function apply(ctx) {
       const slots = ctx.slots
+      try {
+        const layoutSvc = (ctx && ctx.layout) || (ctx && typeof ctx.get === 'function' ? ctx.get('layout') : null)
+        setHostLayout(layoutSvc)
+      } catch { setHostLayout(null) }
       ctx.effect(() => {
         const style = document.createElement('style')
         style.id = 'wd-styles'

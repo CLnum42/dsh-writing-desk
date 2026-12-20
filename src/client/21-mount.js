@@ -2,6 +2,56 @@
 
     let accentObserver = null
 
+    /* —— 宿主左侧栏协作：进入写作台时自动收起 DSH 侧栏（退出写作台时若侧栏是自己收起的，再还回去） —— */
+    let hostLayout = null
+    let autoCollapsedHostSidebar = false
+    let hostSidebarObserver = null
+
+    /** 由 plugin entry 注入宿主的 ctx.layout（只用到 toggleSidebar；拿不到就退化为不自动收起）。 */
+    function setHostLayout(layout) {
+      hostLayout = layout && typeof layout.toggleSidebar === 'function' ? layout : null
+    }
+
+    /** 宿主侧栏当前是否处于收起态：宿主在 frame 上写 data-sidebar-collapsed（宽屏=栏宽 0，窄屏=抽屉关闭）。 */
+    function hostSidebarCollapsed() {
+      try { return !!document.querySelector('[data-sidebar-collapsed]') } catch { return false }
+    }
+
+    /**
+     * 从 DSH 左侧栏点击「写作台」进入本页时把宿主侧栏收起，让写作台占满整窗。
+     * 只主动收一次；之后用户自己重新展开侧栏，尊重用户选择，不再强行收起。
+     */
+    function collapseHostSidebarForDesk() {
+      if (disposed || !rootEl || !hostLayout || hostSidebarCollapsed()) return false
+      try {
+        hostLayout.toggleSidebar()
+        autoCollapsedHostSidebar = true
+        return true
+      } catch { return false }
+    }
+
+    function watchHostSidebarState() {
+      if (hostSidebarObserver || typeof MutationObserver === 'undefined' || !document) return
+      try {
+        hostSidebarObserver = new MutationObserver(() => {
+          // 侧栏被用户重新展开：这次收起已不再归本页负责，离开时也不该替用户收起
+          if (autoCollapsedHostSidebar && !hostSidebarCollapsed()) autoCollapsedHostSidebar = false
+        })
+        hostSidebarObserver.observe(document.documentElement || document.body, { attributes: true, attributeFilter: ['data-sidebar-collapsed'], subtree: true })
+      } catch { hostSidebarObserver = null }
+    }
+
+    /** 卸载写作台时：只有侧栏仍保持我们收起的状态，才还原为展开；用户手动展开过则不动。 */
+    function releaseHostSidebarIfNeeded() {
+      const restore = autoCollapsedHostSidebar
+      autoCollapsedHostSidebar = false
+      if (hostSidebarObserver) { try { hostSidebarObserver.disconnect() } catch { /* ignore */ } hostSidebarObserver = null }
+      if (!restore || !hostLayout) return
+      setTimeout(() => {
+        try { if (hostSidebarCollapsed() && hostLayout) hostLayout.toggleSidebar() } catch { /* ignore */ }
+      }, 0)
+    }
+
     /**
      * 宿主主题里的 brand-primary 可能是浅色（深色模式下它等于 label-primary，即近白）。
      * 主按钮用主色做底，文字颜色必须跟着主色亮度走，否则会白底白字。
@@ -91,6 +141,7 @@
       // 宿主可能在上次卸载后重新挂载本组件：必须先复位生命周期标记，否则 render() / bootstrap()
       // 会一直因 disposed === true 直接返回，界面永远停在「正在加载写作台…」。
       disposed = false
+      autoCollapsedHostSidebar = false
       rootEl = el
       rootEl.innerHTML = ''
       rootEl.appendChild(h('div', { class: 'wd-app' }, h('div', { class: 'wd-loading' }, '正在加载写作台…')))
@@ -106,6 +157,13 @@
       try {
         if (typeof ResizeObserver !== 'undefined') { resizeObserver = new ResizeObserver(onWindowResize); resizeObserver.observe(rootEl) }
       } catch { resizeObserver = null }
+      // 宿主布局服务 / data-sidebar-collapsed 在首帧之后才稳定：稍等一拍再收起宿主侧栏
+      setTimeout(() => {
+        if (disposed || !rootEl) return
+        collapseHostSidebarForDesk()
+        watchHostSidebarState()
+        applyNarrowLayout()
+      }, 80)
       bootstrap()
       return {
         dispose() {
@@ -136,6 +194,7 @@
           window.removeEventListener('pagehide', emergencyBackupPending)
           document.removeEventListener('visibilitychange', onVisibilityHide)
           if (resizeObserver) { try { resizeObserver.disconnect() } catch { /* ignore */ } resizeObserver = null }
+          releaseHostSidebarIfNeeded()
           clearTimeout(resizeTimer)
           if (historyEsc) { document.removeEventListener('keydown', historyEsc, true); historyEsc = null }
           clearTimeout(saveTimer)

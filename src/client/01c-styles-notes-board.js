@@ -108,6 +108,8 @@
 .wd-root[data-narrow="2"] .wd-left { width: 184px; }
 .wd-root[data-narrow="2"] .wd-pane-head { gap: 4px; padding: 9px 8px 6px; }
 .wd-root[data-narrow="2"] .wd-home { padding: 20px 14px 36px; }
+.wd-root[data-narrow="2"] .wd-home-hero { flex-direction: column; align-items: flex-start; gap: 10px; }
+.wd-root[data-narrow="2"] .wd-cards { grid-template-columns: 1fr; }
 .wd-root[data-narrow="1"] .wd-flowseg-arrow { display: none; }
 .wd-root[data-narrow="1"] .wd-flowseg-btn { padding: 0 8px; }
 .wd-root[data-narrow="1"] .wd-brand { font-size: 13px; gap: 5px; }

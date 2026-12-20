@@ -272,7 +272,7 @@ const factorySrc = `
   const module = { exports: {} }
   const exports = module.exports
   const React = { createElement: () => ({}), useRef: () => ({ current: null }), useEffect: () => {} }
-  const inject = ['slots']
+  const inject = ['slots', 'layout']
   ${body}
   return {
     S, h, ic, appendChildren,
@@ -288,6 +288,8 @@ const factorySrc = `
     generateNoteSummary,
     openQuickJump, quickJumpEntries, closeModal,
     selectAdjacentChapterUnit, adjacentChapterUnitId, segGoPending, emptyState, fmtDayShort,
+    renderHome, renderTopbar, homeProjectCard,
+    setHostLayout, hostSidebarCollapsed, collapseHostSidebarForDesk, releaseHostSidebarIfNeeded,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -1451,6 +1453,89 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     freshN1 && freshN1.aiSummary)
   delete freshN1.aiSummary
   delete server.notes.find(n => n.id === 'n1').aiSummary
+}
+
+/* ── P11 首页项目大厅 + 宿主侧栏自动收起 ── */
+{
+  const saveHealth = S.data.health, saveProj = S.data.projects, saveDir = S.data.dataDir, savePending = S.transient.healthPending
+  const sample = { id: 'p1', name: '闵福德研究', chapterCount: 9, wordCount: 3703, refCount: 25, noteCount: 211, fileCount: 7, updatedAt: '2026-12-20T08:00:00Z', citationStyle: 'gbt' }
+  S.data.projects = [sample]
+  S.data.dataDir = '/Users/x/data'
+  S.data.health = { zotero: true }
+  S.transient.healthPending = false
+  const home = client.renderHome()
+  check('P11 首页：Hero + 项目工具条 + 语义化项目卡片（整卡 button）',
+    home.classList.contains('wd-home') && !!home.querySelector('.wd-home-logo')
+      && textOf(home.querySelector('.wd-home-status')) === 'Zotero 已连接'
+      && !home.querySelector('.wd-home-status').classList.contains('off')
+      && !home.querySelector('.wd-home-notice')
+      && home.querySelectorAll('.wd-home-tool').length === 2
+      && home.querySelector('.wd-home-bar').textContent.includes('全部项目')
+      && textOf(home.querySelector('.wd-home-count')) === '1'
+      && home.querySelector('.wd-proj-card').tagName === 'BUTTON'
+      && textOf(home.querySelector('.wd-proj-card .wd-card-title')) === '闵福德研究'
+      && home.querySelectorAll('.wd-proj-stat').length === 5
+      && textOf(home.querySelectorAll('.wd-proj-stat')[1]).includes('3,703')
+      && home.querySelector('.wd-home-foot').textContent.includes('/Users/x/data'),
+    textOf(home))
+  S.data.health = { zotero: false, error: 'ECONNREFUSED' }
+  const offHome = client.renderHome()
+  check('P11 首页：Zotero 未连接时状态胶囊变 off，并出现说明条（含 MCP 地址与错误）',
+    offHome.querySelector('.wd-home-status').classList.contains('off')
+      && textOf(offHome.querySelector('.wd-home-status')) === 'Zotero 未连接'
+      && !!offHome.querySelector('.wd-home-notice')
+      && offHome.querySelector('.wd-home-notice').textContent.includes('127.0.0.1:23120/mcp')
+      && offHome.querySelector('.wd-home-notice').textContent.includes('ECONNREFUSED'),
+    textOf(offHome))
+  S.data.health = null; S.transient.healthPending = true
+  const pendingHome = client.renderHome()
+  check('P11 首页：健康检查未返回时状态胶囊为 pending（不误报未连接）',
+    pendingHome.querySelector('.wd-home-status').classList.contains('pending')
+      && !pendingHome.querySelector('.wd-home-notice')
+      && textOf(pendingHome.querySelector('.wd-home-status')).includes('正在检查'))
+  S.transient.healthPending = false
+  S.data.health = { zotero: true }; S.data.projects = []
+  const emptyHome = client.renderHome()
+  check('P11 首页空态：虚线空态块内带主按钮「新建写作项目」',
+    !!emptyHome.querySelector('.wd-home-empty') && !!emptyHome.querySelector('.wd-home-empty .wd-btn-primary')
+      && textOf(emptyHome.querySelector('.wd-home-empty')).includes('还没有写作项目'))
+  S.data.project = { id: 'p1', name: '闵福德研究' }
+  const tb = client.renderTopbar()
+  check('P11 顶栏：项目内品牌「写作台」变成返回首页按钮，首页本身不再是按钮',
+    !!tb.querySelector('.wd-brand-home') && tb.querySelector('.wd-brand-home').tagName === 'BUTTON'
+      && tb.querySelector('.wd-brand-home').title.includes('返回写作台首页'))
+  const homeTb = (() => { const keep = S.data.project; S.data.project = null; const r = client.renderTopbar(); S.data.project = keep; return r })()
+  check('P11 顶栏：首页不渲染返回按钮，品牌保持静态标题',
+    !homeTb.querySelector('.wd-brand-home') && !!homeTb.querySelector('.wd-brand'))
+  S.data.health = saveHealth; S.data.projects = saveProj; S.data.dataDir = saveDir; S.transient.healthPending = savePending
+
+  const keepRoot = S.data.project
+  let calls = 0
+  let collapsed = false
+  const hostFrame = doc.createElement('div')
+  doc.body.appendChild(hostFrame)
+  client.setRoot(doc.body)
+  client.setHostLayout({ toggleSidebar() { calls++; collapsed = !collapsed; if (collapsed) hostFrame.setAttribute('data-sidebar-collapsed', '1'); else hostFrame.removeAttribute('data-sidebar-collapsed') } })
+  const first = client.collapseHostSidebarForDesk()
+  const second = client.collapseHostSidebarForDesk()
+  check('P11 宿主侧栏：进入写作台时收起一次；已折叠时不重复 toggle',
+    first === true && second === false && calls === 1 && client.hostSidebarCollapsed() === true, { first, second, calls })
+  client.releaseHostSidebarIfNeeded()
+  await sleep(10)
+  check('P11 宿主侧栏：离开写作台时若仍是自己收起的状态，恢复展开',
+    calls === 2 && client.hostSidebarCollapsed() === false, { calls })
+  // 用户手动展开后离开：不应再 toggle
+  calls = 0; collapsed = false
+  hostFrame.removeAttribute('data-sidebar-collapsed')
+  client.setHostLayout({ toggleSidebar() { calls++ } })
+  client.collapseHostSidebarForDesk()
+  hostFrame.removeAttribute('data-sidebar-collapsed') // 模拟用户手动展开
+  client.releaseHostSidebarIfNeeded()
+  await sleep(10)
+  check('P11 宿主侧栏：用户手动展开过，离开时不再替用户切换', calls === 1, { calls })
+  client.setHostLayout(null)
+  client.setRoot(null)
+  S.data.project = keepRoot
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)

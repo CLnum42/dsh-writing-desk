@@ -296,8 +296,12 @@
         if (anchor) openMenu(anchor, moreItems)
       } }, ic('more', 15))
 
+      const brandInner = [h('span', { class: 'wd-brand-ic', html: ICONS.pen }), h('span', null, '写作台')]
+      const brandEl = S.data.project
+        ? h('button', { class: 'wd-brand wd-brand-home', type: 'button', title: '返回写作台首页（项目列表）', 'aria-label': '返回写作台首页', onClick: () => backHome() }, ...brandInner)
+        : h('div', { class: 'wd-brand' }, ...brandInner)
       return h('header', { class: 'wd-topbar' },
-        h('div', { class: 'wd-brand' }, h('span', { class: 'wd-brand-ic', html: ICONS.pen }), h('span', null, '写作台')),
+        brandEl,
         S.data.project ? projSel : null,
         savedot,
         h('div', { class: 'wd-topbar-spacer' }),
@@ -347,43 +351,81 @@
       )
     }
 
+    /** 首页项目卡片：标题 + 统计 + 更新时间 / 引用样式，整卡可点并带键盘焦点态。 */
+    function homeProjectCard(p) {
+      const fmtN = v => String(Math.max(0, Number(v) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+      const stat = (label, value) => h('div', { class: 'wd-proj-stat' }, h('b', null, fmtN(value)), h('span', null, label))
+      const stats = [stat('章节', p.chapterCount), stat('字数', p.wordCount), stat('文献', p.refCount), stat('笔记', p.noteCount)]
+      if (p.fileCount) stats.push(stat('资料', p.fileCount))
+      const updated = fmtTime(p.updatedAt)
+      return h('button', { class: 'wd-card wd-proj-card', type: 'button', title: '打开项目：' + p.name, onClick: () => selectProject(p.id) },
+        h('div', { class: 'wd-proj-head' },
+          h('span', { class: 'wd-proj-ic', 'aria-hidden': 'true' }, ic('book', 16)),
+          h('div', { class: 'wd-proj-main' }, h('div', { class: 'wd-card-title' }, p.name)),
+          h('span', { class: 'wd-proj-go', 'aria-hidden': 'true' }, ic('right', 15)),
+        ),
+        h('div', { class: 'wd-proj-stats' }, ...stats),
+        h('div', { class: 'wd-proj-foot' },
+          h('span', { class: 'wd-proj-time', title: updated ? '最近更新：' + updated : '' }, ic('history', 11), h('span', null, updated ? '更新于 ' + updated : '尚未保存修改')),
+          h('span', { class: 'wd-badge', title: '引用样式' }, p.citationStyle === 'apa' ? 'APA 7' : 'GB/T 7714'),
+        ),
+      )
+    }
+
     function renderHome() {
-      const zOk = S.data.health && S.data.health.zotero
-      const zPending = !S.data.health && S.transient.healthPending
+      const health = S.data.health
+      const zOk = !!(health && health.zotero)
+      const zPending = !health && S.transient.healthPending
+      const zErr = health && health.error
+      const projects = Array.isArray(S.data.projects) ? S.data.projects : []
+      const dataDir = S.data.dataDir || (health && health.dataDir) || ''
+      const statusCls = zPending ? ' pending' : zOk ? '' : ' off'
+      const statusLabel = zPending ? '正在检查 Zotero…' : zOk ? 'Zotero 已连接' : 'Zotero 未连接'
+      const statusTip = zPending
+        ? '正在检查本地 Zotero MCP 连接…'
+        : zOk
+          ? '本地 Zotero MCP 已连接，可以创建项目并同步文献。'
+          : '未连接到本地 Zotero MCP 服务（http://127.0.0.1:23120/mcp）。请确认 Zotero 与 Zotero MCP 插件正在运行。'
+      const newBtn = (cls) => h('button', { class: cls, type: 'button', title: '从 Zotero 或空白项目开始写作', onClick: openNewProjectModal }, ic('plus', 15), '新建写作项目')
       return h('div', { class: 'wd-home wd-scroll', 'data-scroll-key': 'home' },
         h('div', { class: 'wd-home-inner' },
-          h('h1', null, '写作台'),
-          h('div', { class: 'wd-sub' }, '把 Zotero 文献、笔记、章节大纲和草稿放在同一张桌面上。'),
-          h('div', { class: 'wd-home-status' + (zOk ? '' : ' off') },
-            h('span', { class: 'dot' }),
-            zPending
-              ? h('span', null, '正在检查本地 Zotero MCP 连接…')
-              : zOk
-                ? h('span', null, '本地 Zotero MCP 已连接，可以创建项目并同步文献。')
-                : h('span', null, '未连接到本地 Zotero MCP 服务（http://127.0.0.1:23120/mcp）。请确认 Zotero 与 Zotero MCP 插件正在运行。', S.data.health?.error ? `（${S.data.health.error}）` : ''),
+          h('div', { class: 'wd-home-hero' },
+            h('div', { class: 'wd-home-head' },
+              h('span', { class: 'wd-home-logo', 'aria-hidden': 'true' }, ic('pen', 20)),
+              h('div', { class: 'wd-home-titles' },
+                h('h1', null, '写作项目'),
+                h('div', { class: 'wd-sub' }, '把 Zotero 文献、笔记、章节大纲和草稿放在同一张桌面上。'),
+              ),
+            ),
+            h('div', { class: 'wd-home-status' + statusCls, role: 'status', title: statusTip, 'aria-label': statusTip }, h('span', { class: 'dot', 'aria-hidden': 'true' }), h('span', null, statusLabel)),
           ),
-          h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px' } },
-            h('button', { class: 'wd-btn wd-btn-primary', onClick: openNewProjectModal }, ic('plus', 15), '新建写作项目'),
-            h('button', { class: 'wd-btn', onClick: loadProjects }, ic('refresh', 14), '刷新'),
-            h('button', { class: 'wd-btn', onClick: openTrashModal }, ic('trash', 14), '回收站'),
-            h('span', { class: 'wd-faint', style: { fontSize: '12px' } }, `数据保存在本机 ${S.data.dataDir || S.data.health?.dataDir || ''}`),
+          !zOk && !zPending ? h('div', { class: 'wd-home-notice', role: 'status' },
+            ic('warn', 15),
+            h('div', { class: 'wd-home-notice-main' },
+              h('div', { class: 'wd-home-notice-t' }, '未连接到本地 Zotero MCP 服务'),
+              h('div', { class: 'wd-home-notice-s' }, '请确认 Zotero 与 Zotero MCP 插件正在运行（http://127.0.0.1:23120/mcp）。' + (zErr ? '（' + zErr + '）' : '')),
+            ),
+          ) : null,
+          h('div', { class: 'wd-home-bar' },
+            h('div', { class: 'wd-home-bar-t' }, h('span', null, '全部项目'), h('span', { class: 'wd-home-count', title: `共 ${projects.length} 个写作项目` }, String(projects.length))),
+            h('div', { class: 'wd-home-bar-a' },
+              h('button', { class: 'wd-iconbtn wd-home-tool', type: 'button', title: '刷新项目列表（重新读取本机项目）', 'aria-label': '刷新项目列表', onClick: () => loadProjects() }, ic('refresh', 15)),
+              h('button', { class: 'wd-iconbtn wd-home-tool', type: 'button', title: '回收站（恢复已删除的项目 / 笔记 / 资料）', 'aria-label': '回收站', onClick: openTrashModal }, ic('trash', 15)),
+              newBtn('wd-btn wd-btn-primary'),
+            ),
           ),
-          S.data.projects.length
-            ? h('div', { class: 'wd-cards' }, S.data.projects.map(p =>
-                h('div', { class: 'wd-card', onClick: () => selectProject(p.id) },
-                  h('div', { class: 'wd-card-title' }, p.name),
-                  h('div', { class: 'wd-card-meta' },
-                    h('span', { class: 'wd-badge' }, `${p.chapterCount || 0} 节`),
-                    h('span', { class: 'wd-badge' }, `${p.wordCount || 0} 字`),
-                    h('span', { class: 'wd-badge' }, `${p.refCount || 0} 文献`),
-                    h('span', { class: 'wd-badge' }, `${p.noteCount || 0} 笔记`),
-                    p.fileCount ? h('span', { class: 'wd-badge' }, `${p.fileCount} 资料`) : null,
-                  ),
-                  h('div', { class: 'wd-card-foot' },
-                    h('span', null, `更新于 ${fmtTime(p.updatedAt)}`),
-                    h('span', null, p.citationStyle === 'apa' ? 'APA 7' : 'GB/T 7714'),
-                  ),
-                )))
-            : emptyState({ icon: 'folder', title: '还没有写作项目', hint: '点击「新建写作项目」开始：项目会自动在 Zotero 的「写作项目」文件夹下建立对应集合。' }),
+          projects.length
+            ? h('div', { class: 'wd-cards wd-home-cards' }, projects.map(homeProjectCard))
+            : h('div', { class: 'wd-home-empty' }, emptyState({
+                icon: 'folder',
+                title: '还没有写作项目',
+                hint: '点击「新建写作项目」开始：项目会自动在 Zotero 的「写作项目」文件夹下建立对应集合，文献、笔记、大纲和草稿都在项目里管理。',
+                block: true,
+                action: newBtn('wd-btn wd-btn-primary wd-btn-sm'),
+              })),
+          h('div', { class: 'wd-home-foot' },
+            h('span', { class: 'wd-home-path', title: dataDir ? '本机数据目录：' + dataDir : '' }, ic('folder', 12), h('span', null, dataDir || '项目数据保存在本机')),
+          ),
         ))
     }
+
