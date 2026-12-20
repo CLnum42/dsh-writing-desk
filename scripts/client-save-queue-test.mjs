@@ -13,7 +13,7 @@ import { draftFingerprint } from '../src/shared/outline-core.js'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const src = sharedSources(root).join('\n') + '\nconst flatten = flattenOutline\n' + fs.readFileSync(path.join(root, 'src', 'client', '06-save-queue.js'), 'utf8') + `
-  return { createSerialQueue, scheduleSave, saveOutlineNow, flushSave, mutateChapter, markOutlineSynced, emergencyBackupPending, recoverEmergencyBackups, clearEmergencyBackupsFor }
+  return { createSerialQueue, scheduleSave, saveOutlineNow, flushSave, mutateChapter, markOutlineSynced, emergencyBackupPending, recoverEmergencyBackups }
 `
 
 const tick = () => new Promise(r => setTimeout(r, 0))

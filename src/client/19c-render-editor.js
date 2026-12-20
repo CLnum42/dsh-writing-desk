@@ -6,18 +6,6 @@
       return hit
     }
 
-    /** 章节页选中上级节点时，子节点变更也要汇总到该上级节点的状态 / 字数。 */
-    function chapterUnitForNode(node) {
-      if (!node) return node
-      const hit = typeof currentDraftRoot === 'function' ? currentDraftRoot() : null
-      const sel = hit && hit.node
-      if (sel && sel.id !== node.id && sel.children && sel.children.length) {
-        const inside = flatten([sel]).some(x => x.node.id === node.id)
-        if (inside) return sel
-      }
-      return node
-    }
-
     /** 刷新章节头部的「版本提交」按钮可用性与文案（不重建中栏 DOM，不打断输入）。 */
     function refreshChapterCommitButton(node) {
       if (!node) return

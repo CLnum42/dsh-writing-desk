@@ -262,10 +262,6 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-comments-empty-d { font-size: 12px; line-height: 1.65; color: var(--wd-text3); }
 .wd-body-tabs { margin-top: 0; }
 .wd-mat-group { margin-top: 6px; }
-/* 笔记组 = 与整理页中栏共用的资料板（设计稿 §6）：卡片直接排在分组头下面。 */
-.wd-mat-board { border-radius: 6px; }
-.wd-mat-board .wd-mat-group { margin-top: 0; }
-.wd-mat-board .wd-bcard { margin-top: 6px; }
 .wd-mat-headextras { flex: none; display: inline-flex; align-items: center; gap: 6px; }
 /* 分组头：左侧是折叠按钮，右侧可放一个次要动作（如「限定范围」）。 */
 .wd-mat-grouphead { display: flex; align-items: center; gap: 4px; width: 100%; padding-right: 4px; }

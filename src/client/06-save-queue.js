@@ -78,18 +78,6 @@
       } catch { /* ignore */ }
     }
 
-    function clearEmergencyBackupsFor(projectId) {
-      try {
-        if (typeof localStorage === 'undefined') return
-        const keys = []
-        for (let i = 0; i < localStorage.length; i++) {
-          const k = localStorage.key(i)
-          if (k && k.startsWith(`${EMERGENCY_PREFIX}${projectId}::`)) keys.push(k)
-        }
-        for (const k of keys) localStorage.removeItem(k)
-      } catch { /* ignore */ }
-    }
-
     /** 打开项目后检查应急备份；能确认磁盘没有更新过就静默恢复，否则询问，绝不静默覆盖新内容。 */
     async function recoverEmergencyBackups(projectId) {
       try {

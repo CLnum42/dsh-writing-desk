@@ -225,7 +225,7 @@
 .wd-org-outline { flex: 0 0 248px; min-width: 190px; min-height: 0; display: flex; flex-direction: column; background: var(--wd-bg1); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-lg); overflow: hidden; }
 /* 整理左栏的章节行与写作页共用 .wd-node-row */
 .wd-org-ch { width: 100%; text-align: left; }
-.wd-org-ch.drop-into, .wd-org-board.drop-into, .wd-mat-board.drop-into { border-color: var(--wd-accent); box-shadow: 0 0 0 2px var(--wd-accent-soft); }
+.wd-org-ch.drop-into, .wd-org-board.drop-into { border-color: var(--wd-accent); box-shadow: 0 0 0 2px var(--wd-accent-soft); }
 .wd-org-empty { padding: 12px 10px; font-size: 12px; line-height: 1.6; color: var(--wd-text3); }
 .wd-org-foot { flex: none; padding: 8px 10px 10px; }
 /* 中栏：本章资料板 */
@@ -271,24 +271,6 @@
 .wd-claim-text { flex: 1 1 auto; min-width: 0; font-size: 13px; line-height: 18px; color: var(--wd-text); word-break: break-word; }
 .wd-claim-del { width: 20px; height: 20px; flex: none; opacity: .45; }
 .wd-claim-row:hover .wd-claim-del, .wd-claim-del:focus-visible { opacity: 1; }
-.wd-board-cards { flex: 1 1 auto; min-height: 36px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 0 8px 8px; }
-.wd-board-empty { flex: none; padding: 10px 10px 12px; text-align: center; font-size: 12px; color: var(--wd-text3); }
-.wd-bcard { position: relative; flex: none; padding: 8px 9px 7px; border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); background: var(--wd-panel); cursor: pointer; transition: var(--wd-t);; }
-.wd-bcard:hover { border-color: var(--wd-border); box-shadow: var(--wd-shadow-2); }
-.wd-bcard.active { border-color: var(--wd-accent); }
-.wd-bcard.selected { background: var(--wd-accent-soft); border-color: var(--wd-accent); }
-.wd-bcard.dragging { opacity: .45; cursor: grabbing; }
-.wd-bcard.drop-before::before, .wd-bcard.drop-after::after { content: ''; position: absolute; left: 6px; right: 6px; height: 2px; border-radius: 4px; background: var(--wd-accent); pointer-events: none; }
-.wd-bcard.drop-before::before { top: -4px; }
-.wd-bcard.drop-after::after { bottom: -4px; }
-.wd-bcard-top { display: flex; align-items: flex-start; gap: 6px; }
-.wd-bcard-top > input[type=checkbox] { flex: none; margin: 2px 0 0; cursor: pointer; }
-.wd-bcard-title { flex: 1; min-width: 0; padding: 0; color: var(--wd-text); font-size: 13px; font-weight: 600; line-height: 1.45; text-align: left; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
-.wd-bcard-x { margin: 3px 0 0; font-size: 12px; line-height: 1.55; color: var(--wd-text2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
-.wd-bcard-meta { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-top: 5px; font-size: 11px; color: var(--wd-text3); }
-.wd-bcard-src { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wd-bcard-acts { position: absolute; top: 4px; right: 4px; display: flex; gap: 1px; padding: 2px; border-radius: 6px; background: var(--wd-panel); box-shadow: var(--wd-shadow-pop); opacity: 0; pointer-events: none; transition: var(--wd-t);; }
-.wd-bcard:hover .wd-bcard-acts, .wd-bcard:focus-within .wd-bcard-acts { opacity: 1; pointer-events: auto; }
 .wd-board-addcol { flex: none; width: 100%; display: flex; align-items: center; justify-content: center; gap: 5px; height: var(--wd-ctl-h); padding: 0 10px; border: 1px dashed var(--wd-border); border-radius: var(--wd-r-sm); background: transparent; color: var(--wd-text3); font-size: 12px; cursor: pointer; transition: var(--wd-t);; }
 .wd-board-addcol:hover { color: var(--wd-accent); border-color: var(--wd-accent); background: var(--wd-accent-soft); }
 .wd-board-addcol.editing { height: auto; padding: 4px; border-style: solid; cursor: default; }
@@ -298,8 +280,8 @@
 .wd-promote .wd-form-row { display: flex; align-items: center; gap: 8px; margin: 0; }
 .wd-promote .wd-form-label { flex: none; min-width: 62px; font-size: 12px; color: var(--wd-text2); }
 .wd-promote .wd-form-row .wd-input, .wd-promote .wd-form-row .wd-select { flex: 1; min-width: 0; }
-.wd-bcard:focus-visible, .wd-board-addcol:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 1px; }
-/* AI 相关性排序：列头按钮的已排序态 + 卡片上的一句理由 */
+.wd-board-addcol:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 1px; }
+/* AI 相关性排序：列头按钮的已排序态 */
 .wd-board-head .wd-board-ai.is-on { color: var(--wd-accent); }
 .wd-board-head .wd-board-insight.is-busy { color: var(--wd-accent); opacity: .6; }
 /* 「生成核心观点」预览弹窗 */
@@ -314,10 +296,6 @@
 .wd-insight-note { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 1px 7px; border: 1px solid var(--wd-border-soft); border-radius: 999px; }
 .wd-insight-note .t { min-width: 0; max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-insight-reason { font-size: 12px; line-height: 1.55; color: var(--wd-text2); }
-.wd-bcard-why { display: flex; align-items: flex-start; gap: 4px; margin-top: 4px; font-size: 11px; line-height: 1.45; color: var(--wd-text2); }
-.wd-bcard-why .wd-ic { flex: none; margin-top: 2px; color: var(--wd-accent); }
-.wd-bcard-why-t { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
-@media (prefers-reduced-motion: reduce) { .wd-bcard-acts { transition: none; } }
 /* —— 大纲中栏：AI 工具条 / 本章设定 / 核心观点（P1 恢复的功能区） —— */
 .wd-board-ai { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 5px; padding: 2px 10px 8px; border-bottom: 1px solid var(--wd-border-soft); }
 .wd-board-ai .wd-btn { gap: 4px; }
