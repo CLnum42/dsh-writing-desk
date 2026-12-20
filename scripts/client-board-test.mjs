@@ -1126,6 +1126,9 @@ function selectChapter(key) {
   check('P7/P10 头部只留来源胶囊（+ 编辑/异常旗标）+ 回链图标 + 溢出菜单 + 关闭；不再显示日期，也不再只写一个泛泛的「笔记」标题',
     !!p7Head && !!p7Prov && textOf(p7Prov).length > 0 && !!p7More && !!p7Head.querySelector('.wd-note-close-btn') && !p7Head.querySelector('.wd-note-updated') && !textOf(p7Head).includes('笔记\n笔记'),
     p7Head && textOf(p7Head))
+  const p7Back = p7Head && p7Head.querySelector('.wd-lib-detail-back')
+  check('P10 返回按钮收成纯图标（左箭头 + title / aria「返回…」），不再用文字挤占来源胶囊宽度',
+    !!p7Back && p7Back.classList.contains('wd-iconbtn') && !textOf(p7Back).trim() && p7Back.querySelectorAll('.wd-ic').length === 1 && /返回/.test(p7Back.getAttribute('aria-label') || ''), p7Back && { cls: p7Back.className, aria: p7Back.getAttribute('aria-label') })
   const p7Title = p7Detail && p7Detail.querySelector('.wd-note-title-input')
   check('P7 标题是无边框自动增高文本域（长 Zotero 标题可换行完整显示），占位提示仍引导写观点',
     !!p7Title && String(p7Title.tagName || '').toLowerCase() === 'textarea' && /观点|结论/.test(p7Title.placeholder || ''),

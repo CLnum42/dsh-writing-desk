@@ -1376,8 +1376,10 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /\.wd-note-detail \.wd-rich-editor \.wd-rich-pm blockquote \{[^}]*border-left: 3px solid var\(--wd-accent\);/.test(css1c)
       && /\.wd-note-aisum \{[^}]*border-radius: 7px;/.test(css1c)
       && /\.wd-note-aisum-preview \{[^}]*text-overflow: ellipsis; white-space: nowrap;/.test(css1c)
+      && /\.wd-note-ai-btn \{ flex: none; width: 24px; height: 24px;/.test(css1c)
       && /\.wd-note-headrefs:empty \{ display: none; \}/.test(css1c)
-      && /\.wd-note-refs-modal \{ display: flex; flex-direction: column;/.test(css1c))
+      && /\.wd-note-refs-modal \{ display: flex; flex-direction: column;/.test(css1c)
+      && /wd-iconbtn wd-lib-detail-back/.test(detailSrc) && /ic\('left', 14\)/.test(detailSrc))
   check('P8 Zotero 关联层样式：统一 .wd-zlink 胶囊（书 + 标签 + ↗，hover 强调色）、截图带（88px 缩略图 + p.N 角标 + 悬停看大图）、批注行跳转小钮默认隐藏',
     /\.wd-zlink \{[^}]*border: 1px solid var\(--wd-border\);[^}]*border-radius: 999px;/.test(css1c)
       && /\.wd-zlink:hover, \.wd-zlink:focus-visible \{[^}]*border-color: var\(--wd-accent\); background: var\(--wd-accent-soft\);/.test(css1c)

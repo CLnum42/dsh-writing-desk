@@ -385,7 +385,7 @@
 .wd-note-prov-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-note-updated { flex: none; font-size: 11.5px; color: var(--wd-text3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .wd-note-headmeta .wd-note-flag { flex: none; font-size: 11px; }
-.wd-note-ai-btn { flex: none; height: 24px; padding: 0 7px; font-size: 11.5px; color: var(--wd-text2); }
+.wd-note-ai-btn { flex: none; width: 24px; height: 24px; color: var(--wd-text2); }
 .wd-note-more-btn, .wd-note-close-btn { flex: none; width: 24px; height: 24px; }
 /* P10：被引用于回链收成头部一枚「链环 + 条数」图标按钮，点开弹窗列出（无回链时不占位） */
 .wd-note-headrefs { flex: none; display: inline-flex; align-items: center; }

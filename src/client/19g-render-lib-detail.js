@@ -874,13 +874,13 @@
         : note && note.source && note.source.kind === 'image-file' ? 'image' : note && note.source ? 'file' : 'note'
       const provTip = noteSourceHint(note) || (note && note.fromAnnotationId ? '这条笔记由一条 Zotero 批注提炼而来：原文已作为引文带入，下面由你写下自己的判断。' : '')
       const aiHeaderBtn = canAiSummary && !aiText ? h('button', {
-        class: 'wd-btn wd-btn-sm wd-btn-ghost wd-note-ai-btn',
+        class: 'wd-iconbtn wd-note-ai-btn',
         type: 'button',
         disabled: aiBusy,
-        title: '用 AI 为这条长笔记生成卡片摘要（只写摘要，不改正文；不会自动批量生成）',
+        title: aiBusy ? '正在生成 AI 摘要…' : '用 AI 为这条长笔记生成卡片摘要（只写摘要，不改正文；不会自动批量生成）',
         'aria-label': '生成 AI 摘要',
         onClick: () => generateNoteSummary(st.id),
-      }, ic('spark', 12), aiBusy ? '生成中…' : 'AI 摘要') : null
+      }, ic('spark', 14)) : null
       // AI 摘要默认收成一行（标签 + 单行预览），点开才展开全文与刷新；给正文让出高度
       const aiBlock = aiText ? h('details', { class: 'wd-note-aisum' + (aiStale ? ' is-stale' : '') },
         h('summary', { class: 'wd-note-aisum-head', title: '展开 / 收起 AI 摘要' },
@@ -936,7 +936,7 @@
 
       const detailEl = h('div', { class: 'wd-lib-detail wd-note-detail', 'data-detail-kind': 'note', 'data-mode': 'edit' },
         h('div', { class: 'wd-lib-detail-head wd-note-head' },
-          h('button', { class: 'wd-btn wd-btn-sm wd-lib-detail-back', onClick: () => closeLibDetail() }, ic('right', 12), backLabel),
+          h('button', { class: 'wd-iconbtn wd-lib-detail-back', title: '返回' + backLabel, 'aria-label': '返回' + backLabel, onClick: () => closeLibDetail() }, ic('left', 14)),
           h('div', { class: 'wd-note-headmeta' },
             provPill,
             note && note.edited ? h('span', { class: 'wd-note-flag is-warn', title: '你手动修改过这条笔记；再次导入时不会被覆盖' }, '已修改') : null,
@@ -1063,7 +1063,7 @@
 
       return h('div', { class: 'wd-lib-detail wd-anno-detail', 'data-detail-kind': 'annotation', dataset: { annoId: note.id } },
         h('div', { class: 'wd-lib-detail-head wd-anno-head' },
-          h('button', { class: 'wd-btn wd-btn-sm wd-lib-detail-back', onClick: () => closeLibDetail() }, ic('right', 12), backLabel || '全部批注'),
+          h('button', { class: 'wd-iconbtn wd-lib-detail-back', title: '返回' + (backLabel || '全部批注'), 'aria-label': '返回' + (backLabel || '全部批注'), onClick: () => closeLibDetail() }, ic('left', 14)),
           h('div', { class: 'wd-note-headmeta' },
             workEl,
             note.updatedAt ? h('span', { class: 'wd-note-updated', title: '最近更新：' + fmtTime(note.updatedAt) }, fmtDayShort(note.updatedAt) || '今天') : null,
@@ -1205,7 +1205,7 @@
 
       return h('div', { class: 'wd-lib-detail', 'data-detail-kind': 'file' },
         h('div', { class: 'wd-lib-detail-head' },
-          h('button', { class: 'wd-btn wd-btn-sm wd-lib-detail-back', onClick: () => closeLibDetail() }, ic('right', 12), backLabel),
+          h('button', { class: 'wd-iconbtn wd-lib-detail-back', title: '返回' + backLabel, 'aria-label': '返回' + backLabel, onClick: () => closeLibDetail() }, ic('left', 14)),
           h('div', { class: 'wd-lib-detail-title', title: file.relPath || file.name }, file.name),
           h('button', { class: 'wd-iconbtn', title: '关闭（Esc）', 'aria-label': '关闭资料预览', onClick: () => closeLibDetail() }, ic('close', 14)),
         ),
