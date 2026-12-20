@@ -189,8 +189,9 @@
       S.ui.noteView = 'list'
       S.ui.noteGroupBy = 'color'
       S.ui.noteCollapsed = {}
-      S.ui.noteStatusFilter = 'all'
-      S.ui.noteTagFilter = ''
+      S.ui.noteScope = 'all'
+      S.ui.noteTagFilters = []
+      S.ui.noteSourceFilters = []
       S.ui.noteChapterFilter = ''
       S.ui.noteKindFilter = 'all'
       S.ui.noteColorFilter = ''
@@ -253,7 +254,7 @@
       pickerPaint = paint
       paint()
       showModal({
-        title: '挑选笔记导入项目',
+        title: '导入笔记：选择要导入的条目',
         width: 1080,
         content: body,
         footer: footHost,
@@ -339,7 +340,7 @@
           h('span', { class: 'wd-picker-label' }, '来源'),
           h('div', { class: 'wd-seg', role: 'group', 'aria-label': '笔记来源' },
             h('button', { class: 'wd-seg-btn' + (!isFile ? ' on' : ''), role: 'tab', 'aria-selected': String(!isFile), title: '从 Zotero 文献的批注和笔记里挑', onClick: () => switchPickerSource(st, 'zotero') }, ic('book', 12), 'Zotero 文献'),
-            h('button', { class: 'wd-seg-btn' + (isFile ? ' on' : ''), role: 'tab', 'aria-selected': String(isFile), title: '从资料库里的 Word / Markdown 文件切出段落来挑', onClick: () => switchPickerSource(st, 'file') }, ic('file', 12), '文件（Word / Markdown）'),
+            h('button', { class: 'wd-seg-btn' + (isFile ? ' on' : ''), role: 'tab', 'aria-selected': String(isFile), title: '从已归档的 Word / Markdown / 文本文件里切段落来挑', onClick: () => switchPickerSource(st, 'file') }, ic('file', 12), '文件（Word / Markdown）'),
           ),
           h('span', { class: 'grow' }),
           st.fetchedAt ? h('span', { class: 'wd-faint' }, `${isFile ? '读取于' : '抓取于'} ${fmtTime(st.fetchedAt)}`) : null,
@@ -475,7 +476,7 @@
       const c = st.candidates.find(x => x.key === st.focusKey)
       if (!c || (st.hideImported && pickerImported(c))) {
         return h('div', { class: 'wd-picker-preview wd-scroll' },
-          h('div', { class: 'wd-picker-empty' }, `点左侧任意一条查看全文。\n勾选后点右下角「采纳所选」把它们导入项目。`),
+          h('div', { class: 'wd-picker-empty' }, `点左侧任意一条查看全文。\n勾选后点右下角「导入所选」把它们导入项目。`),
         )
       }
       const selected = st.sel.has(c.key)
@@ -552,7 +553,7 @@
           disabled: !n || st.adopting || st.loading,
           title: n ? `把这 ${n} 条导入项目` : '先在左侧勾选要导入的条目',
           onClick: () => adoptPicked(),
-        }, st.adopting ? '正在采纳…' : n ? `采纳所选（${n}）` : '采纳所选'),
+        }, st.adopting ? '正在导入…' : n ? `导入所选（${n}）` : '导入所选'),
       ]
     }
 

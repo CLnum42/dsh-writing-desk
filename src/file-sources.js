@@ -448,6 +448,7 @@ export async function adoptFileNotes(store, project, body = {}) {
         },
         createdAt: now,
         updatedAt: now,
+        processedAt: null,
       }
       notes.push(note)
       existing.set(b.blockId, note)

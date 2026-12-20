@@ -160,8 +160,16 @@
         if (typeof resetNoteSearch === 'function') resetNoteSearch()
         S.ui.fileFilter = ''
         S.ui.refFilter = ''
-        S.ui.noteStatusFilter = 'all'
-        S.ui.noteTagFilter = ''
+        S.ui.refCollectionKey = ''
+        S.ui.refTypeFilters = []
+        S.ui.refTagFilters = []
+        S.ui.refOnlyCited = false
+        S.ui.refOnlyChapter = false
+        S.ui.refNavOpen = true
+        S.ui.refCollapsed = {}
+        S.ui.noteScope = 'all'
+        S.ui.noteTagFilters = []
+        S.ui.noteSourceFilters = []
         S.ui.noteChapterFilter = ''
         S.ui.noteNavOpen = true
         S.ui.noteKindFilter = 'all'

@@ -350,6 +350,29 @@
       return out
     }
 
+    /** 批量「标为已整理 / 移回收件箱」：逐条 PUT processedAt，成功后清空勾选并整体重绘笔记区。 */
+    async function batchSetNotesProcessed(notes, processed) {
+      if (!S.data.project || !notes.length) return
+      if (typeof flushLibDetailNote === 'function') {
+        const ok = await flushLibDetailNote()
+        if (!ok) { toast('当前笔记保存失败，请先处理后再标记', 'err'); return }
+      }
+      let ok = 0
+      let failed = 0
+      let lastError = ''
+      for (const n of notes) {
+        try {
+          await setNoteProcessed(n.id, processed)
+          ok++
+        } catch (err) { failed++; lastError = err && err.message ? err.message : String(err) }
+      }
+      S.transient.noteSel.clear()
+      refreshChapterView()
+      if (typeof refreshRegion === 'function') refreshRegion('lib')
+      if (failed) toast(`已更新 ${ok} 条，${failed} 条失败（${lastError}）`, 'warn')
+      else toast(processed ? `已标为已整理 ${ok} 条` : `已移回收件箱 ${ok} 条`)
+    }
+
     /** 批量「打标签」：只改所选笔记的 tags（逐条 PUT /notes/:id），不改标题和正文。 */
     function batchEditNoteTags() {
       if (!S.data.project) return

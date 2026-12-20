@@ -40,6 +40,22 @@ export function collectSubKeys(node, set) {
   }
 }
 
+/** 项目绑定的 Zotero 集合子树（扁平先序）：根在 collectionKey；不含子集合时只留根节点。 */
+export function projectCollectionTree(tree, rootKey, includeSub = true) {
+  const out = []
+  if (!rootKey) return out
+  const root = findCollection(tree, rootKey)
+  if (!root) return out
+  const walk = (c, parentKey, depth) => {
+    if (!c || !c.key) return
+    out.push({ key: c.key, name: c.name || '未命名集合', parentKey: parentKey || null, depth })
+    if (!includeSub) return
+    for (const ch of c.subcollections || []) walk(ch, c.key, depth + 1)
+  }
+  walk(root, null, 0)
+  return out
+}
+
 export function mapRef(item) {
   return {
     key: item.key,
@@ -61,19 +77,19 @@ export function mapRef(item) {
     citationKey: item.citationKey || '',
     shortTitle: item.shortTitle || '',
     language: item.language || '',
+    collectionKeys: [],
   }
 }
 
 export async function syncRefs(store, zotero, project) {
   const z = project.zotero || {}
   const tree = await zotero.getCollections(z.libraryID)
-  const keySet = new Set()
-  if (z.collectionKey) keySet.add(z.collectionKey)
-  if (z.includeSubcollections && z.collectionKey) {
-    const node = findCollection(tree, z.collectionKey)
-    if (node) collectSubKeys(node, keySet)
-  }
+  const includeSub = !!z.includeSubcollections
+  const treeNodes = projectCollectionTree(tree, z.collectionKey, includeSub)
+  const keySet = new Set(treeNodes.map(n => n.key))
+  if (!keySet.size && z.collectionKey) keySet.add(z.collectionKey)
   const byKey = new Map()
+  const membership = new Map()
   for (const ck of keySet) {
     let items = []
     try {
@@ -85,12 +101,15 @@ export async function syncRefs(store, zotero, project) {
       if (!item || !item.key) continue
       if (item.itemType === 'attachment' || item.itemType === 'note') continue
       if (!byKey.has(item.key)) byKey.set(item.key, mapRef(item))
+      if (!membership.has(item.key)) membership.set(item.key, new Set())
+      membership.get(item.key).add(ck)
     }
   }
-  const refs = [...byKey.values()]
+  const refs = [...byKey.values()].map(r => ({ ...r, collectionKeys: [...(membership.get(r.key) || [])] }))
   return store.withProject(project.id, async () => {
     const fresh = store.getProject(project.id) || project
     store.saveRefs(project.id, refs)
+    fresh.zoteroTree = treeNodes
     fresh.lastSyncAt = new Date().toISOString()
     store.saveProject(fresh)
     return refs
@@ -323,6 +342,7 @@ export function writeDrafts(store, projectId, drafts, opts = {}) {
           id: genId('n'),
           createdAt: now(),
           updatedAt: now(),
+          processedAt: null,
         }
         notes.push(note)
         bySource.set(sourceKey, note)

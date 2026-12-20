@@ -20,6 +20,7 @@
           bodyFont: S.ui.bodyFont === 'serif' ? 'serif' : 'sans',
           noteView: S.ui.noteView === 'board' ? 'board' : 'list',
           noteNavOpen: S.ui.noteNavOpen !== false,
+          refNavOpen: S.ui.refNavOpen !== false,
           boardHideUsed: S.ui.boardHideUsed === true,
           orgPicked: S.ui.orgPicked === true,
           orgTab: S.ui.orgTab === 'notes' ? 'notes' : 'plan',
@@ -43,6 +44,7 @@
       S.ui.bodyFont = 'sans'
       S.ui.noteView = 'list'
       S.ui.noteNavOpen = true
+      S.ui.refNavOpen = true
       S.ui.boardHideUsed = false
       S.ui.orgPicked = false
       S.ui.matTab = 'plan'
@@ -55,7 +57,7 @@
           if (p && typeof p === 'object') {
             if (p.mode === 'library' || p.mode === 'body') S.ui.mode = p.mode
             if (p.bodyPane === false) S.ui.bodyPane = false
-            if (['notes', 'refs'].includes(p.libTab)) S.ui.libTab = p.libTab   // 旧偏好里的 'files' 落回「笔记」
+            if (['notes', 'annos', 'refs'].includes(p.libTab)) S.ui.libTab = p.libTab   // 旧偏好里的 'files' 落回「笔记」
             if (p.leftOpen === false) panePrefs.left = false
             if (p.rightOpen === false) panePrefs.right = false
             if (p.focusMode === true) S.ui.focusMode = true
@@ -67,6 +69,7 @@
             if (p.bodyFont === 'serif' || p.bodyFont === 'sans') S.ui.bodyFont = p.bodyFont
             if (p.noteView === 'board' || p.noteView === 'list') S.ui.noteView = p.noteView
             if (p.noteNavOpen === false) S.ui.noteNavOpen = false
+            if (p.refNavOpen === false) S.ui.refNavOpen = false
             if (p.boardHideUsed === true) S.ui.boardHideUsed = true
             if (p.orgPicked === true) S.ui.orgPicked = true
             if (p.orgTab === 'notes' || p.orgTab === 'plan') S.ui.orgTab = p.orgTab
@@ -233,7 +236,7 @@
       const savedot = h('span', { class: 'wd-savedot' + (S.transient.saveState === 'saving' ? ' saving' : S.transient.saveState === 'error' ? ' err' : '') }, h('i'), savedLbl)
       if (!S.data.project) savedot.style.display = 'none'
 
-      // 四段流程导航（设计稿 §3；P6 起文案为 ① 笔记 → ② 大纲 → ③ 章节 → ④ 全文），带派生待办计数
+      // 四段流程导航（设计稿 §3；现文案为 ① 素材 → ② 大纲 → ③ 章节 → ④ 全文），带派生待办计数
       const modeSwitch = renderSegNav()
 
       const historyBtn = S.data.project

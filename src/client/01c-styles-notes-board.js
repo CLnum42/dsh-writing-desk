@@ -64,6 +64,16 @@
 .wd-note-nav-ch { font-size: 11.5px; }
 .wd-note-nav-cand { color: var(--wd-text3); }
 .wd-note-nav-empty { padding: 2px 8px 4px; font-size: 11.5px; color: var(--wd-text3); }
+/* 引用页左栏：Zotero 集合树（带子集合折叠）与同步行 */
+.wd-ref-nav { flex-basis: 220px; }
+.wd-ref-chapter-name { padding: 0 8px 4px; font-size: 11px; color: var(--wd-text3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-ref-tree-row { display: flex; align-items: center; min-width: 0; }
+.wd-ref-tree-row .wd-note-nav-item { flex: 1; min-width: 0; }
+.wd-ref-tree-toggle { flex: none; width: 20px; height: 24px; padding: 0; border: none; border-radius: 5px; background: transparent; color: var(--wd-text3); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.wd-ref-tree-toggle:hover { background: var(--wd-hover); color: var(--wd-text); }
+.wd-ref-tree-spacer { flex: none; width: 20px; }
+.wd-ref-sync-row { align-items: center; padding-top: 0; }
+.wd-ref-sync-lbl { flex: 1; min-width: 0; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-lib-body.notes3 > .wd-left-col { flex: 0 1 380px; min-width: 280px; max-width: 420px; }
 .wd-note-list-head { flex: none; display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 4px 4px 0 2px; }
 .wd-note-list-head-main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px; overflow: hidden; }
@@ -219,15 +229,9 @@
 .wd-org-head .grow { flex: 1; min-width: 4px; }
 /* 左栏：大纲（选择器 + 投放目标） */
 .wd-org-outline { flex: 0 0 248px; min-width: 190px; min-height: 0; display: flex; flex-direction: column; background: var(--wd-bg1); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-lg); overflow: hidden; }
-/* 整理左栏的章节行与写作页共用 .wd-node-row；这里只剩「未归类」这一行投放目标 */
+/* 整理左栏的章节行与写作页共用 .wd-node-row */
 .wd-org-ch { width: 100%; text-align: left; }
 .wd-org-ch.drop-into, .wd-org-board.drop-into, .wd-mat-board.drop-into { border-color: var(--wd-accent); box-shadow: 0 0 0 2px var(--wd-accent-soft); }
-.wd-org-none { margin-top: 6px; padding: 5px 8px 5px 10px; border: 1px dashed var(--wd-border); background: transparent; color: var(--wd-text2); cursor: pointer; flex-wrap: nowrap; }
-.wd-org-none:hover { background: var(--wd-hover); }
-.wd-org-none .wd-node-title { flex: 1; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wd-org-none .wd-mat-count { flex: none; margin-left: 0; }
-.wd-org-none.active { border-color: var(--wd-accent); }
-.wd-org-none.active .wd-node-title { color: var(--wd-accent); }
 .wd-org-empty { padding: 12px 10px; font-size: 12px; line-height: 1.6; color: var(--wd-text3); }
 .wd-org-foot { flex: none; padding: 8px 10px 10px; }
 /* 中栏：本章资料板 */
@@ -340,4 +344,63 @@
 .wd-ai-trigger { color: var(--wd-accent); }
 .wd-ai-trigger:hover { background: var(--wd-accent-soft); border-color: var(--wd-accent); }
 .wd-selbar-sep { flex: none; width: 1px; height: 16px; margin: 0 2px; background: var(--wd-border-soft); }
+
+/* —— ① 笔记：已选筛选筹码 / 叠加筛选分组 / 可折叠的更多筛选 —— */
+.wd-note-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 12px 6px; }
+.wd-note-chips:empty { display: none; }
+.wd-note-chip { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; padding: 2px 8px; border: 1px solid var(--wd-accent); border-radius: 99px; background: var(--wd-accent-soft); color: var(--wd-accent); font-size: 11px; line-height: 1.5; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wd-note-chip:hover { filter: brightness(.96); }
+.wd-note-chip-x { opacity: .7; font-weight: 700; }
+.wd-note-filter-label { padding: 7px 8px 2px; font-size: 11px; color: var(--wd-text3); }
+.wd-note-nav-group { display: flex; flex-direction: column; gap: 1px; }
+.wd-note-nav-group-wrap { flex-direction: row; flex-wrap: wrap; gap: 4px; padding: 2px 6px 4px; }
+.wd-note-nav-src { width: auto; padding: 3px 8px; border: 1px solid var(--wd-border-soft); border-radius: 99px; gap: 4px; }
+.wd-note-nav-src .wd-note-nav-n { margin-left: 0; font-size: 10px; }
+.wd-note-nav-pick { color: var(--wd-text3); }
+.wd-note-nav-more { margin-top: 4px; }
+.wd-note-nav-more > summary { cursor: pointer; list-style: none; }
+.wd-note-nav-more > summary::-webkit-details-marker { display: none; }
+
+/* —— 统一导入面板 —— */
+.wd-import-panel { display: flex; flex-direction: column; gap: 12px; }
+.wd-import-tabs { align-self: flex-start; }
+.wd-import-tabbody { display: flex; flex-direction: column; gap: 10px; }
+.wd-import-lead { font-size: 13px; line-height: 1.65; color: var(--wd-text2); }
+.wd-import-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.wd-import-sub { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-top: 8px; border-top: 1px dashed var(--wd-border-soft); }
+.wd-import-listhead { display: flex; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid var(--wd-border-soft); font-size: 12px; font-weight: 600; color: var(--wd-text2); }
+.wd-import-filelist { display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow: auto; }
+.wd-import-file { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--wd-border-soft); border-radius: 8px; background: var(--wd-panel); }
+.wd-import-file-main { flex: 1; min-width: 0; }
+.wd-import-file-name { font-size: 13px; font-weight: 600; color: var(--wd-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wd-import-file-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 2px; font-size: 11px; color: var(--wd-text3); }
+.wd-import-file-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.wd-import-empty { padding: 18px 10px; white-space: pre-line; }
+.wd-import-foot-hint { flex: 1; }
+
+/* —— ① 笔记：详情就地编辑（标题输入 / 标签 chip / 自动保存提示） —— */
+.wd-note-title-input { font-size: 14px; font-weight: 600; }
+.wd-note-tag-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.wd-note-tagchips { display: contents; }
+.wd-note-tagchip { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px 2px 8px; border-radius: 99px; background: var(--wd-accent-soft); color: var(--wd-accent); font-size: 12px; line-height: 1.5; }
+.wd-note-tagchip-x { padding: 0 3px; border: none; background: transparent; color: inherit; font-size: 13px; line-height: 1; cursor: pointer; opacity: .7; }
+.wd-note-tagchip-x:hover { opacity: 1; }
+.wd-chip-input { flex: 1; min-width: 120px; }
+.wd-note-savehint { white-space: nowrap; }
+
+/* —— ① 批注：Zotero 原始阅读痕迹（只读阅读 + 转为笔记） —— */
+.wd-anno-nav-hint { margin: 6px 8px 4px; padding-top: 8px; border-top: 1px dashed var(--wd-border-soft); font-size: 11px; line-height: 1.6; color: var(--wd-text3); }
+.wd-anno-pool-hint { font-size: 11.5px; color: var(--wd-text3); }
+.wd-anno-row .wd-anno-quote-t { font-weight: 500; color: var(--wd-text); }
+.wd-anno-row .wd-anno-srcline { margin-top: 1px; }
+.wd-anno-detail-body { gap: 10px; }
+.wd-anno-detail-source { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; line-height: 1.5; }
+.wd-anno-detail-label { flex: none; font-size: 11.5px; color: var(--wd-text3); }
+.wd-anno-detail-work { min-width: 0; font-weight: 600; color: var(--wd-text); word-break: break-word; }
+.wd-anno-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.wd-anno-color-chip { display: inline-flex; align-items: center; gap: 4px; }
+.wd-anno-quote { margin-top: 4px; padding: 14px 16px; border: 1px solid var(--wd-border-soft); border-left: 4px solid var(--wd-border); border-radius: 8px; background: var(--wd-bg1); color: var(--wd-text); font-size: 13.5px; line-height: 1.85; white-space: pre-wrap; word-break: break-word; overflow: auto; max-height: 52vh; }
+.wd-anno-detail-hint { line-height: 1.65; }
+.wd-anno-promoted-hint { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 8px 10px; border-radius: 8px; background: var(--wd-accent-soft); font-size: 12px; color: var(--wd-text2); }
+.wd-anno-convert { flex: none; }
 `

@@ -188,7 +188,58 @@ export function createStore(dataDir) {
 
   const listProjects = () => listProjectIds().map(id => getProject(id)).filter(Boolean)
 
-  const getNotes = id => readJson(fileOf(id, 'notes.json'), [])
+  /**
+   * 旧笔记的整理状态（processedAt）一次性推导（2026-12-20 笔记页重构）：
+   * 有用户标题 / 有标签 / 有 AI 摘要 / 已挂章节的旧笔记视为「已整理」，其余落「收件箱」。
+   * 推导后立刻写回，后续缺省字段不再被重新判定；新建笔记一律显式写 processedAt（null = 收件箱）。
+   */
+  function deriveLegacyProcessedAt(note, linked) {
+    if (!note || typeof note !== 'object') return null
+    const stamp = note.updatedAt || note.createdAt || nowIso()
+    if (linked) return stamp
+    if (Array.isArray(note.tags) && note.tags.filter(Boolean).length) return stamp
+    if (note.aiSummary) return stamp
+    if (note.titleEdited === true) return stamp
+    const title = String(note.title || '').trim()
+    if (!title || title === '未命名笔记') return null
+    const src = note.source || {}
+    const kind = src.kind || note.kind || ''
+    if (!src.kind && !src.itemKey && !src.fileName) return stamp   // 手工创建的本地笔记：标题就是用户起的
+    if (kind === 'zotero-annotation' || kind === 'zotero-note') {
+      return /(?: · p\.[^ ]+)? · (?:合并批注（\d+ 条）|批注|笔记)$/.test(title) ? null : stamp
+    }
+    const base = String(src.fileName || '').replace(/\.[^.]+$/, '').trim()
+    if (kind === 'file-block') return base && title.startsWith(base + ' · ') ? null : stamp
+    if (kind === 'image-note' || src.kind === 'image-file') return base && title !== base && title !== String(src.fileName || '') ? stamp : null
+    if (src.kind === 'local-file') return base && title !== base && title !== String(src.fileName || '') ? stamp : null
+    return stamp
+  }
+
+  const getNotes = id => {
+    const notes = readJson(fileOf(id, 'notes.json'), [])
+    if (Array.isArray(notes) && notes.some(n => n && typeof n === 'object' && !Object.prototype.hasOwnProperty.call(n, 'processedAt'))) {
+      let linked = new Set()
+      try {
+        const outline = readJson(fileOf(id, 'outline.json'), [])
+        const walk = nodes => {
+          for (const n of Array.isArray(nodes) ? nodes : []) {
+            if (!n || typeof n !== 'object') continue
+            for (const nid of (Array.isArray(n.noteIds) ? n.noteIds : [])) linked.add(nid)
+            walk(n.children)
+          }
+        }
+        walk(outline)
+      } catch { linked = new Set() }
+      let changed = false
+      for (const n of notes) {
+        if (!n || typeof n !== 'object' || Object.prototype.hasOwnProperty.call(n, 'processedAt')) continue
+        n.processedAt = deriveLegacyProcessedAt(n, linked.has(n.id))
+        changed = true
+      }
+      if (changed) { try { writeJson(fileOf(id, 'notes.json'), notes) } catch { /* 下次读取再试 */ } }
+    }
+    return notes
+  }
   const saveNotes = (id, notes) => writeJson(fileOf(id, 'notes.json'), notes)
 
   /* ── outline: 结构存 outline.json，每章草稿存 chapters/<章节ID>.md ── */

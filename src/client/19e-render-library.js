@@ -1,6 +1,7 @@
     /* ───────────────────────── render: library mode (notes / files / refs) ───────────────────────── */
 
     let libListRefresh = null   // 当前资料库列表的局部重绘（由各 tab 渲染时登记）
+    let libNavRefresh = null    // ① 笔记左栏（视图 / 筛选 / 计数）的局部重绘；整理视图下为 null
     let libBarRefresh = null    // 当前批量操作条的局部重绘
     let noteRowEls = new Map()  // noteId -> { cb, row }（当前笔记列表里已渲染的行，用于就地更新勾选状态）
     let noteGroupEls = new Map() // 分组名 -> { cb, ids }（当前列表里的分组头复选框）
@@ -11,54 +12,50 @@
     }
 
     function buildLibraryInner() {
-      // 资料库只留两层：笔记（唯一的工作对象）+ 同级的「引用」（文献池：同步 / 可引范围 / 引用检查 / 导出参考文献）。
-      // 两个页签相邻放在左侧做成一组分段控件，右侧保留一句随页签变化的说明（引用页不再沿用笔记页的提示语）。
-      // 「资料」（上传的本地文件）不再单独成页：上传入口收进笔记页「更多」，文件只作来源被「挑选笔记」和「回到原文」引用。
+      // ① 素材分三类：笔记（写作者输出）| 批注（Zotero 原始阅读痕迹）| 资料（Zotero 资料池）。
+      // 文件（上传的本机资料）不单独成页：统一在「导入」面板里上传、浏览、导入为笔记或挑选段落。
       const board = S.ui.libTab === 'notes' && S.ui.noteView === 'board'
-      const notesList = S.ui.libTab === 'notes' && !board
+      const onAnnos = S.ui.libTab === 'annos'
       const onRefs = S.ui.libTab === 'refs'
+      const notesList = (S.ui.libTab === 'notes' && !board) || onAnnos
+      const notePool = typeof authorNotes === 'function' ? authorNotes() : (S.data.notes || [])
+      const annoPool = typeof annotationNotes === 'function' ? annotationNotes() : []
       const detail = !board && S.ui.libDetail ? renderLibDetail() : null
-      const detailEmpty = notesList && !S.ui.libDetail ? renderNoteDetailEmpty() : null
+      const detailEmpty = !board && !S.ui.libDetail
+        ? (onRefs ? renderRefDetailEmpty() : onAnnos ? renderAnnoDetailEmpty() : renderNoteDetailEmpty())
+        : null
       const hint = board
         ? '② 大纲：左选章节 · 中写规划、把右栏笔记拖到对应小节挂成笔记链接（点击在右栏打开）· 双击标题改名，回车或双击空白处去 ③ 章节。'
         : onRefs
-          ? '引用：项目文献池——Zotero 同步、本章可引范围、引用检查与导出参考文献；只做引用，不做整理。'
-          : '① 笔记：左栏按状态 / 主题 / 章节 / 类型分拣 · 中间清单 · 右栏阅读编辑；写作时在右侧「资料 · 本节」取用。'
-      const noteCountTip = `全部笔记 ${S.data.notes.length} 条（未归类 ${inboxCounts().unclassified} · 已挂章节 ${inboxCounts().linked}）`
+          ? '资料：左栏按 Zotero 集合 / 类型 / 标签定位资料 · 中间清单 · 右栏资料详情；用于引用与导出参考文献，不做整理。'
+          : onAnnos
+            ? '批注：Zotero 里的原始阅读痕迹（高亮 / 划线 / 摘录），按文献和颜色定位 · 右栏阅读，可转为自己的笔记。'
+            : '① 素材：左栏选视图（全部 / 收件箱 / 已整理）并叠加筛选 · 中间清单 · 右栏就地编辑；写作时在右侧「资料 · 本节」取用。'
+      const counts = inboxCounts()
+      const noteCountTip = `全部笔记 ${notePool.length} 条（收件箱 ${counts.inbox} · 已整理 ${counts.processed} · 已挂章节 ${counts.linked}）`
+      const tabBtn = (key, label, count, tip, extraCls = '', iconName = null) => h('button', {
+        class: 'wd-lib-tab' + extraCls + (S.ui.libTab === key ? ' active' : ''),
+        type: 'button', role: 'tab', 'aria-selected': String(S.ui.libTab === key),
+        title: tip,
+        onClick: () => switchLibTab(key),
+      }, iconName ? ic(iconName, 13) : null, label, h('span', { class: 'wd-lib-count' }, String(count)))
+      const navCollapsed = (S.ui.libTab === 'notes' && S.ui.noteView !== 'board' && S.ui.noteNavOpen === false)
+        || (onRefs && S.ui.refNavOpen === false)
+        || (onAnnos && annoNavOpen === false)
       return [
         h('div', { class: 'wd-lib-nav' },
-          h('div', { class: 'wd-lib-tabs', role: 'tablist', 'aria-label': '资料视图：笔记 / 引用' },
-            h('button', {
-              class: 'wd-lib-tab' + (onRefs ? '' : ' active'),
-              type: 'button', role: 'tab', 'aria-selected': String(!onRefs),
-              title: noteCountTip,
-              onClick: () => switchLibTab('notes'),
-            }, '笔记', h('span', { class: 'wd-lib-count' }, String(S.data.notes.length))),
-            h('button', {
-              class: 'wd-lib-tab wd-lib-tab-ref' + (onRefs ? ' active' : ''),
-              type: 'button', role: 'tab', 'aria-selected': String(onRefs),
-              title: '引用：项目文献池——Zotero 同步、本章可引范围、引用检查与导出参考文献。只做引用，不做整理。',
-              onClick: () => switchLibTab('refs'),
-            }, ic('book', 13), '引用', h('span', { class: 'wd-lib-count' }, String(S.data.refs.length))),
+          h('div', { class: 'wd-lib-tabs', role: 'tablist', 'aria-label': '素材视图：笔记 / 批注 / 资料' },
+            tabBtn('notes', '笔记', notePool.length, noteCountTip, ' wd-lib-tab-notes', 'note'),
+            tabBtn('annos', '批注', annoPool.length, `批注：来自 Zotero 的原始阅读痕迹 ${annoPool.length} 条（高亮 / 划线 / 摘录）。只读作依据；转为笔记后再写成自己的判断。`, ' wd-lib-tab-anno', 'comment'),
+            tabBtn('refs', '资料', S.data.refs.length, '资料：项目资料池——Zotero 同步、所选章节可引范围、引用检查与导出参考文献。只做引用，不做整理。', ' wd-lib-tab-ref', 'book'),
           ),
           h('span', { class: 'grow' }),
           h('span', { class: 'wd-faint' }, hint),
         ),
-        h('div', { class: 'wd-lib-body' + (detail ? ' has-detail' : '') + (board ? ' board' : '') + (notesList ? ' notes3' : '') + (notesList && S.ui.noteNavOpen === false ? ' nav-collapsed' : '') },
-          S.ui.libTab === 'refs' ? renderRefsTab() : renderNotesTab(),
+        h('div', { class: 'wd-lib-body' + ((detail || detailEmpty) ? ' has-detail' : '') + (board ? ' board' : '') + ((notesList || onRefs) ? ' notes3' : '') + (navCollapsed ? ' nav-collapsed' : '') },
+          onRefs ? renderRefsTab() : onAnnos ? renderAnnotationsTab() : renderNotesTab(),
           detail || detailEmpty,
         ),
-      ]
-    }
-
-    /** 笔记页（清单 / 整理共用）「更多」菜单：存档文件 / 文件夹（资料），以及 Zotero 同步 / 全部导入。 */
-    function noteMoreMenuItems() {
-      return [
-        { label: '上传文件…', icon: 'upload', hint: '存档到资料（PDF / 音视频等）', onClick: () => pickFiles(false) },
-        { label: '导入文件夹…', icon: 'folder', hint: '整个文件夹存档到资料', onClick: () => pickFiles(true) },
-        { divider: true },
-        { label: '同步 Zotero 改动…', icon: 'refresh', hint: '先看后更新', onClick: openZoteroSyncModal },
-        { label: '全部导入 Zotero 批注', icon: 'book', hint: '不挑选', onClick: importZoteroNotes },
       ]
     }
 
@@ -83,6 +80,16 @@
         moreShown ? h('button', { class: 'wd-linkbtn', title: '把当前筛选 / 搜索结果里的笔记全部勾上', onClick: () => { for (const id of noteShownIds) sel.add(id); rebuild() } }, `全选当前 ${noteShownIds.length} 条`) : null,
         h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', title: '把选中的项目关联到章节（可多选章节）', onClick: () => openSendToChapterModal(kind) }, ic('link', 12), '发送到章节…'),
         kind === 'note' ? h('button', { class: 'wd-btn wd-btn-sm', title: '给选中的笔记批量添加 / 替换主题标签', onClick: () => batchEditNoteTags() }, ic('tag', 12), '打标签…') : null,
+        kind === 'note' ? (() => {
+          const picked = [...sel].map(id => (S.data.notes || []).find(n => n.id === id)).filter(Boolean)
+          const inboxN = picked.filter(noteInInbox).length
+          return h('button', {
+            class: 'wd-btn wd-btn-sm',
+            disabled: !picked.length,
+            title: inboxN ? `把选中的 ${inboxN} 条标为已整理（离开收件箱）` : '选中的都已整理：点击移回收件箱',
+            onClick: () => batchSetNotesProcessed(picked.filter(n => inboxN ? noteInInbox(n) : !noteInInbox(n)), inboxN > 0),
+          }, ic('check', 12), inboxN ? '标为已整理' : '移回收件箱')
+        })() : null,
         kind === 'note' ? h('button', {
           class: 'wd-btn wd-btn-sm',
           disabled: !mergeCount,
@@ -92,9 +99,9 @@
         kind === 'note' ? h('button', {
           class: 'wd-btn wd-btn-sm',
           disabled: !poolCount,
-          title: poolCount ? `把选中的 ${poolCount} 条来自 Zotero / 资料文件的笔记移出项目，退回候选池（以后在「挑选批注…」里还能重新采纳）` : '选中的都是本地笔记，没有候选池可退',
+          title: poolCount ? `把选中的 ${poolCount} 条来自 Zotero / 本机文件的笔记移出项目（以后可在「导入」面板里重新导入）` : '选中的都是本地笔记，没有可退回的来源',
           onClick: () => batchReturnToPool(),
-        }, ic('up', 12), '退回候选池') : null,
+        }, ic('up', 12), '退回未导入') : null,
         h('button', { class: 'wd-btn wd-btn-sm wd-btn-danger', onClick: () => batchDeleteMaterials(kind) }, ic('trash', 12), '删除'),
         h('span', { class: 'grow' }),
         h('button', { class: 'wd-linkbtn', onClick: () => { sel.clear(); rebuild() } }, '取消选择'),
@@ -120,10 +127,9 @@
 
     const NOTE_TYPE_DEFS = [
       ['zotero-note', 'Zotero 笔记'],
-      ['zotero-annotation', 'Zotero 批注'],
-      ['file', '文件段落'],
+      ['file', '文档'],
       ['image', '图片笔记'],
-      ['local', '本地 / 导入笔记'],
+      ['local', '本地笔记'],
     ]
 
     function noteTypeKeyOf(n) {
@@ -136,53 +142,80 @@
 
     function noteTypeLabelOf(key) {
       const hit = NOTE_TYPE_DEFS.find(x => x[0] === key)
-      return hit ? hit[1] : '本地 / 导入笔记'
+      return hit ? hit[1] : '本地笔记'
     }
 
-    /** ① 笔记左栏的主分类：状态 / 主题标签 / 章节归属 / 类型 / 颜色，同一时间只生效一个。 */
-    function noteActiveFilter() {
-      if (S.ui.noteStatusFilter === 'unused') return { kind: 'status', value: 'unused', label: '待分拣' }
-      if (S.ui.noteStatusFilter === 'linked') return { kind: 'status', value: 'linked', label: '已挂章节' }
-      if (S.ui.noteTagFilter) return { kind: 'tag', value: S.ui.noteTagFilter, label: '主题标签 · ' + (S.ui.noteTagFilter === '__none__' ? '未标主题' : '#' + S.ui.noteTagFilter) }
-      if (S.ui.noteChapterFilter) {
-        const cf = S.ui.noteChapterFilter
-        if (cf === '__none__') return { kind: 'chapter', value: cf, label: '章节归属 · 未挂章节' }
-        const hit = findChapter(S.data.outline || [], cf)
-        return { kind: 'chapter', value: cf, label: '章节归属 · ' + ((hit && hit.node.title) || '未命名章节') }
-      }
-      if (S.ui.noteKindFilter && S.ui.noteKindFilter !== 'all') return { kind: 'type', value: S.ui.noteKindFilter, label: '类型 · ' + noteTypeLabelOf(S.ui.noteKindFilter) }
-      if (S.ui.noteColorFilter) return { kind: 'color', value: S.ui.noteColorFilter, label: '颜色 · ' + colorLabel(S.ui.noteColorFilter === 'none' ? '' : S.ui.noteColorFilter) }
-      return null
+    /* —— 整理状态：收件箱 / 已整理 —— */
+
+    /** 是否在「收件箱」（尚未标为已整理）：processedAt 为空 / 缺省即收件箱。 */
+    function noteInInbox(n) {
+      if (!n) return true
+      const v = n.processedAt
+      return !(typeof v === 'string' && v.trim())
+    }
+
+    /** 标为已整理 / 移回收件箱：走现有 PUT /notes/:nid 写 processedAt，并同步本地摘要缓存。 */
+    async function setNoteProcessed(noteId, processed) {
+      const pid = S.data.project && S.data.project.id
+      if (!pid || !noteId) return null
+      const now = new Date().toISOString()
+      const r = await api(`/projects/${pid}/notes/${noteId}`, { method: 'PUT', body: { processedAt: processed ? now : null } })
+      const stamp = processed ? ((r && r.note && r.note.processedAt) || now) : null
+      const local = (S.data.notes || []).find(n => n.id === noteId)
+      if (local) local.processedAt = stamp
+      const cached = S.cache.noteFull && S.cache.noteFull[noteId]
+      if (cached && typeof cached === 'object') cached.processedAt = stamp
+      return r && r.note
+    }
+
+    /* —— 筛选：视图（全部 / 收件箱 / 已整理）+ 可叠加筛选（主题标签 AND / 章节归属 / 来源 OR / 颜色）+ 搜索 —— */
+
+    function noteFilterCount() {
+      let n = (Array.isArray(S.ui.noteTagFilters) ? S.ui.noteTagFilters.length : 0) + (Array.isArray(S.ui.noteSourceFilters) ? S.ui.noteSourceFilters.length : 0)
+      if (S.ui.noteChapterFilter) n++
+      if (S.ui.noteColorFilter) n++
+      return n
     }
 
     function noteHasPrimaryFilter() {
-      return !!noteActiveFilter()
+      return S.ui.noteScope !== 'all' || noteFilterCount() > 0
     }
 
-    function resetNotePrimaryFilter() {
-      S.ui.noteStatusFilter = 'all'
-      S.ui.noteTagFilter = ''
+    function resetNoteFilters() {
+      S.ui.noteScope = 'all'
+      S.ui.noteTagFilters = []
+      S.ui.noteSourceFilters = []
       S.ui.noteChapterFilter = ''
-      S.ui.noteKindFilter = 'all'
       S.ui.noteColorFilter = ''
     }
 
-    /** 左栏点击：再次点当前项 = 取消，回到全部；否则只保留这一个主分类。 */
-    function setNotePrimaryFilter(kind, value) {
-      const current = noteActiveFilter()
-      if (kind === 'all' || (current && current.kind === kind && String(current.value) === String(value))) {
-        resetNotePrimaryFilter()
-        return
-      }
-      resetNotePrimaryFilter()
-      if (kind === 'status') S.ui.noteStatusFilter = value
-      else if (kind === 'tag') S.ui.noteTagFilter = value
-      else if (kind === 'chapter') S.ui.noteChapterFilter = value
-      else if (kind === 'type') S.ui.noteKindFilter = value
-      else if (kind === 'color') S.ui.noteColorFilter = value
+    function setNoteScope(scope) {
+      S.ui.noteScope = ['all', 'inbox', 'processed'].includes(scope) ? scope : 'all'
     }
 
-    /** ② 大纲右栏只沿用类型 / 颜色 / 搜索，不继承 ① 的状态 / 标签 / 章节筛选。 */
+    function toggleNoteTagFilter(tag) {
+      const arr = Array.isArray(S.ui.noteTagFilters) ? S.ui.noteTagFilters : (S.ui.noteTagFilters = [])
+      if (tag === '__none__') { S.ui.noteTagFilters = arr.includes('__none__') ? [] : ['__none__']; return }
+      S.ui.noteTagFilters = arr.includes(tag) ? arr.filter(x => x !== tag) : arr.filter(x => x !== '__none__').concat(tag)
+    }
+
+    function toggleNoteSourceFilter(src) {
+      const arr = Array.isArray(S.ui.noteSourceFilters) ? S.ui.noteSourceFilters : (S.ui.noteSourceFilters = [])
+      S.ui.noteSourceFilters = arr.includes(src) ? arr.filter(x => x !== src) : arr.concat(src)
+    }
+
+    function setNoteChapterFilter(value) { S.ui.noteChapterFilter = value || '' }
+
+    function toggleNoteColorFilter(key) { S.ui.noteColorFilter = S.ui.noteColorFilter === key ? '' : key }
+
+    function noteSearchPasses(n, q) {
+      if (!q) return true
+      const hits = S.transient.noteSearchHits
+      if (hits && hits.q === q) return hits.ids.includes(n.id)
+      return `${n.title || ''} ${notePlainText(noteText(n))} ${(n.tags || []).join(' ')}`.toLowerCase().includes(q)
+    }
+
+    /** ② 大纲右栏只沿用类型 / 颜色 / 搜索，不继承 ① 的视图 / 标签 / 章节 / 来源筛选。 */
     function notePassesBoardFilter(n, q) {
       const k = S.ui.noteKindFilter
       if (k === 'zotero-note' && n.kind !== 'zotero-note') return false
@@ -192,28 +225,32 @@
       if (k === 'local' && (n.kind === 'zotero-note' || n.kind === 'zotero-annotation' || n.kind === 'file-block' || n.kind === 'image-note')) return false
       const cf = S.ui.noteColorFilter
       if (cf && noteColorKeyOf(n) !== cf) return false
-      if (!q) return true
-      const hits = S.transient.noteSearchHits
-      if (hits && hits.q === q) return hits.ids.includes(n.id)
-      return `${n.title || ''} ${notePlainText(noteText(n))} ${(n.tags || []).join(' ')}`.toLowerCase().includes(q)
+      return noteSearchPasses(n, q)
     }
 
-    /** ① 笔记清单筛选：左栏主分类 + 搜索（标题 / 正文 / 标签）。 */
+    /** ① 笔记清单筛选：视图 + 叠加筛选（组间 AND：来源任一 / 标签全含）+ 搜索。 */
     function notePassesFilter(n, q) {
-      if (!notePassesBoardFilter(n, q)) return false
-      if (S.ui.noteStatusFilter === 'unused' && usageOf('note', n.id).length) return false
-      if (S.ui.noteStatusFilter === 'linked' && !usageOf('note', n.id).length) return false
-      const tf = S.ui.noteTagFilter
+      if (S.ui.noteScope === 'inbox' && !noteInInbox(n)) return false
+      if (S.ui.noteScope === 'processed' && noteInInbox(n)) return false
+      const cf = S.ui.noteColorFilter
+      if (cf && noteColorKeyOf(n) !== cf) return false
+      const kf = S.ui.noteKindFilter
+      if (kf && kf !== 'all' && noteTypeKeyOf(n) !== kf) return false
+      const sources = Array.isArray(S.ui.noteSourceFilters) ? S.ui.noteSourceFilters : []
+      if (sources.length && !sources.includes(noteTypeKeyOf(n))) return false
+      const tfs = Array.isArray(S.ui.noteTagFilters) ? S.ui.noteTagFilters : []
       const tags = Array.isArray(n.tags) ? n.tags : []
-      if (tf === '__none__') { if (tags.length) return false }
-      else if (tf && !tags.includes(tf)) return false
+      for (const tf of tfs) {
+        if (tf === '__none__') { if (tags.length) return false }
+        else if (!tags.includes(tf)) return false
+      }
       const chf = S.ui.noteChapterFilter
       if (chf === '__none__') { if (usageOf('note', n.id).length) return false }
       else if (chf) { if (!usageOf('note', n.id).some(x => x.node.id === chf)) return false }
-      return true
+      return noteSearchPasses(n, q)
     }
 
-    /** 「全部笔记」时按来源（或专门来看颜色时按颜色）分组；选中任一主分类后自动平铺。 */
+    /** 没有生效的视图 / 筛选时按来源（或专门来看颜色时按颜色）分组；有任一筛选后自动平铺。 */
     function noteAutoGroupMode() {
       if (noteHasPrimaryFilter()) return 'none'
       const m = S.ui.noteGroupBy
@@ -256,7 +293,7 @@
     function noteColorBar(host, onPick) {
       host.innerHTML = ''
       const counts = new Map()
-      for (const n of S.data.notes) {
+      for (const n of (typeof authorNotes === 'function' ? authorNotes() : S.data.notes)) {
         const key = noteColorKeyOf(n)
         counts.set(key, (counts.get(key) || 0) + 1)
       }
@@ -272,27 +309,25 @@
       ))
     }
 
-    /** ① 笔记左栏：状态 / 主题标签 / 章节归属 / 类型 / 颜色；每次只选一个主分类。 */
+    /** ① 笔记左栏：视图（全部 / 收件箱 / 已整理） + 可叠加筛选（主题标签 / 章节归属 / 来源 / 颜色）。 */
     function buildNoteNav(onPick) {
-      const notes = S.data.notes || []
+      const notes = typeof authorNotes === 'function' ? authorNotes() : (S.data.notes || [])
       const counts = inboxCounts()
-      const active = noteActiveFilter()
-      const isOn = (kind, value) => kind === 'all'
-        ? !active
-        : !!(active && active.kind === kind && String(active.value) === String(value))
-      const navBtn = (kind, value, label, n, opts = {}) => h('button', {
-        class: 'wd-note-nav-item' + (isOn(kind, value) ? ' active' : '') + (opts.class ? ' ' + opts.class : ''),
+      const tagFilters = Array.isArray(S.ui.noteTagFilters) ? S.ui.noteTagFilters : []
+      const srcFilters = Array.isArray(S.ui.noteSourceFilters) ? S.ui.noteSourceFilters : []
+      const navBtn = (opts) => h('button', {
+        class: 'wd-note-nav-item' + (opts.on ? ' active' : '') + (opts.class ? ' ' + opts.class : ''),
         type: 'button',
-        title: opts.title || label,
+        title: opts.title || opts.label,
         style: opts.style || null,
-        onClick: opts.onClick || (() => onPick(kind, value)),
-        'aria-pressed': String(isOn(kind, value)),
+        onClick: opts.onClick,
+        'aria-pressed': String(!!opts.on),
       },
         opts.swatch || null,
-        h('span', { class: 'wd-note-nav-label' }, label),
-        n === null || n === undefined ? null : h('span', { class: 'wd-note-nav-n' }, String(n)),
+        h('span', { class: 'wd-note-nav-label' }, opts.label),
+        opts.n === null || opts.n === undefined ? null : h('span', { class: 'wd-note-nav-n' }, String(opts.n)),
       )
-      const sec = (title, children) => h('section', { class: 'wd-note-nav-sec' },
+      const sec = (title, children, opts = {}) => h('section', { class: 'wd-note-nav-sec' + (opts.cls ? ' ' + opts.cls : '') },
         h('div', { class: 'wd-note-nav-title' }, title),
         children,
       )
@@ -307,19 +342,15 @@
         }, ic('close', 13)),
       )]
 
-      // 状态：全部 / 待分拣 / 已挂章节 + 候选池入口（动作，不是筛选）
-      out.push(sec('状态', [
-        navBtn('all', 'all', '全部笔记', notes.length),
-        navBtn('status', 'unused', '待分拣', counts.unclassified, { title: '还没有挂到任何章节的笔记' }),
-        navBtn('status', 'linked', '已挂章节', counts.linked, { title: '至少挂到一个章节的笔记' }),
-        navBtn('candidate', null, '候选池', counts.candidate == null ? '…' : counts.candidate, {
-          class: 'wd-note-nav-cand',
-          title: '从 Zotero 项目文献池 / 资料候选池挑选笔记导入（不改变当前筛选）',
-          onClick: openZoteroPicker,
-        }),
+      // 视图：全部 / 收件箱（未标已整理）/ 已整理 —— 单选
+      const scope = S.ui.noteScope
+      out.push(sec('视图', [
+        navBtn({ label: '全部笔记', n: notes.length, on: scope === 'all', title: '全部笔记', onClick: () => onPick('scope', 'all') }),
+        navBtn({ label: '收件箱', n: counts.inbox, on: scope === 'inbox', title: '收件箱：还没标为已整理的笔记（新建 / 新导入的默认在这里）', onClick: () => onPick('scope', 'inbox') }),
+        navBtn({ label: '已整理', n: counts.processed, on: scope === 'processed', title: '已标为已整理的笔记', onClick: () => onPick('scope', 'processed') }),
       ]))
 
-      // 主题标签：沿用 note.tags，不另建主题树
+      // 主题标签：沿用 note.tags，可多选（同时含有选中的标签）
       const tagMap = new Map()
       let untagged = 0
       for (const n of notes) {
@@ -329,39 +360,64 @@
       }
       const tagItems = [...tagMap].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), 'zh'))
       if (tagItems.length || untagged) {
-        out.push(sec('主题标签', [
-          navBtn('tag', '__none__', '未标主题', untagged, { title: '还没有打任何标签的笔记' }),
-          ...tagItems.map(([t, c]) => navBtn('tag', t, '#' + t, c, { title: `主题标签 #${t}：${c} 条` })),
+        out.push(sec('主题标签（可多选）', [
+          navBtn({ label: '未标主题', n: untagged, on: tagFilters.includes('__none__'), title: '还没有打任何标签的笔记', onClick: () => onPick('tag', '__none__') }),
+          ...tagItems.map(([t, c]) => navBtn({ label: '#' + t, n: c, on: tagFilters.includes(t), title: `主题标签 #${t}：${c} 条（可与其它筛选叠加）`, onClick: () => onPick('tag', t) })),
         ]))
       } else {
         out.push(sec('主题标签', h('div', { class: 'wd-note-nav-empty' }, '暂无主题标签')))
       }
 
-      // 章节归属：按大纲顺序列出章节（缩进体现层级）+ 未挂章节
+      // 筛选：章节归属（折叠为选择器） + 来源（可多选）
       const flat = flatten(S.data.outline || [])
       const chapCounts = new Map()
       for (const n of notes) {
         for (const u of usageOf('note', n.id)) chapCounts.set(u.node.id, (chapCounts.get(u.node.id) || 0) + 1)
       }
-      const chapterRows = [
-        navBtn('chapter', '__none__', '未挂章节', counts.unclassified, { title: '还没有挂到任何章节的笔记' }),
-        ...flat.map(x => navBtn('chapter', x.node.id, x.node.title || '未命名章节', chapCounts.get(x.node.id) || 0, {
-          class: 'wd-note-nav-ch',
-          title: `章节归属：${x.node.title || '未命名章节'}`,
-          style: { paddingLeft: (8 + x.depth * 12) + 'px' },
-        })),
-      ]
-      out.push(sec('章节归属', chapterRows))
-
-      // 类型
-      const typeCounts = new Map()
+      const chf = S.ui.noteChapterFilter
+      const activeChapter = chf && chf !== '__none__' ? findChapter(S.data.outline || [], chf) : null
+      const chapterItems = [
+        navBtn({ label: '未挂章节', n: counts.unclassified, on: chf === '__none__', title: '还没有挂到任何章节的笔记', onClick: () => onPick('chapter', '__none__') }),
+        activeChapter ? navBtn({
+          label: '章节：' + (activeChapter.node.title || '未命名章节'),
+          n: chapCounts.get(chf) || 0,
+          on: true,
+          title: '只看挂在这个章节的笔记（再点取消）',
+          onClick: () => onPick('chapter', ''),
+        }) : null,
+        h('button', {
+          class: 'wd-note-nav-item wd-note-nav-pick' + (activeChapter ? ' on' : ''),
+          type: 'button',
+          title: '选择章节，只看挂在该章节的笔记',
+          'aria-haspopup': 'menu',
+          onClick: e => openMenu(e.currentTarget, [
+            { label: '不限章节', checked: !chf, onClick: () => onPick('chapter', '') },
+            { label: '未挂章节', hint: String(counts.unclassified), checked: chf === '__none__', onClick: () => onPick('chapter', '__none__') },
+            ...(flat.length ? [{ divider: true }] : []),
+            ...flat.map(x => ({ label: x.node.title || '未命名章节', hint: String(chapCounts.get(x.node.id) || 0), checked: chf === x.node.id, onClick: () => onPick('chapter', x.node.id) })),
+          ], 'left'),
+        }, h('span', { class: 'wd-note-nav-label' }, '选择章节…')),
+      ].filter(Boolean)
+      const sourceCounts = new Map()
       for (const n of notes) {
         const k = noteTypeKeyOf(n)
-        typeCounts.set(k, (typeCounts.get(k) || 0) + 1)
+        sourceCounts.set(k, (sourceCounts.get(k) || 0) + 1)
       }
-      out.push(sec('类型', NOTE_TYPE_DEFS.map(([k, label]) => navBtn('type', k, label, typeCounts.get(k) || 0))))
+      out.push(sec('筛选', [
+        h('div', { class: 'wd-note-filter-label' }, '章节归属'),
+        h('div', { class: 'wd-note-nav-group' }, chapterItems),
+        h('div', { class: 'wd-note-filter-label' }, '来源（可多选）'),
+        h('div', { class: 'wd-note-nav-group wd-note-nav-group-wrap' }, NOTE_TYPE_DEFS.map(([k, label]) => navBtn({
+          label,
+          n: sourceCounts.get(k) || 0,
+          on: srcFilters.includes(k),
+          class: 'wd-note-nav-src',
+          title: `来源：${label}（可与其它筛选叠加）`,
+          onClick: () => onPick('source', k),
+        }))),
+      ]))
 
-      // 颜色：Zotero 高亮色没有固定语义，放最后；只有出现多种颜色时才显示
+      // 颜色：Zotero 高亮色没有固定语义，收在「更多筛选」里；只有出现多种颜色时才显示
       const colorMap = new Map()
       for (const n of notes) {
         const k = noteColorKeyOf(n)
@@ -369,26 +425,62 @@
       }
       if (colorMap.size >= 2) {
         const colorItems = [...colorMap].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])))
-        out.push(sec('颜色', colorItems.map(([k, c]) => navBtn('color', k, colorLabel(k === 'none' ? '' : k), c, {
-          title: `${colorLabel(k === 'none' ? '' : k)}：${c} 条（点击只看这个颜色）`,
-          swatch: colorSwatch(k === 'none' ? '' : k, 10),
-        }))))
+        out.push(h('details', { class: 'wd-note-nav-more' },
+          h('summary', { class: 'wd-note-nav-title' }, '颜色（更多筛选）'),
+          h('div', { class: 'wd-note-nav-group' }, colorItems.map(([k, c]) => navBtn({
+            label: colorLabel(k === 'none' ? '' : k),
+            n: c,
+            on: S.ui.noteColorFilter === k,
+            swatch: colorSwatch(k === 'none' ? '' : k, 10),
+            title: `${colorLabel(k === 'none' ? '' : k)}：${c} 条（点击只看这个颜色）`,
+            onClick: () => onPick('color', k),
+          }))),
+        ))
       }
       return out
     }
 
+    /** 当前视图名（清单顶部标题）。 */
+    function noteScopeLabel() {
+      return S.ui.noteScope === 'inbox' ? '收件箱' : S.ui.noteScope === 'processed' ? '已整理' : '全部笔记'
+    }
+
+    /** 已生效的筛选筹码（清单顶部）：每个都带移除动作。 */
+    function noteFilterChips() {
+      const chips = []
+      const scope = S.ui.noteScope
+      if (scope === 'inbox') chips.push({ label: '收件箱', title: '视图：收件箱（未整理）', clear: () => { S.ui.noteScope = 'all' } })
+      if (scope === 'processed') chips.push({ label: '已整理', title: '视图：已整理', clear: () => { S.ui.noteScope = 'all' } })
+      for (const t of (Array.isArray(S.ui.noteTagFilters) ? S.ui.noteTagFilters : [])) {
+        chips.push({ label: t === '__none__' ? '未标主题' : '#' + t, title: '主题标签', clear: () => { S.ui.noteTagFilters = S.ui.noteTagFilters.filter(x => x !== t) } })
+      }
+      const chf = S.ui.noteChapterFilter
+      if (chf) {
+        const hit = chf === '__none__' ? null : findChapter(S.data.outline || [], chf)
+        chips.push({ label: chf === '__none__' ? '未挂章节' : '章节：' + ((hit && hit.node.title) || '未命名章节'), title: '章节归属', clear: () => { S.ui.noteChapterFilter = '' } })
+      }
+      for (const s of (Array.isArray(S.ui.noteSourceFilters) ? S.ui.noteSourceFilters : [])) {
+        chips.push({ label: '来源：' + noteTypeLabelOf(s), title: '来源', clear: () => { S.ui.noteSourceFilters = S.ui.noteSourceFilters.filter(x => x !== s) } })
+      }
+      if (S.ui.noteColorFilter) {
+        chips.push({ label: '颜色：' + colorLabel(S.ui.noteColorFilter === 'none' ? '' : S.ui.noteColorFilter), title: '颜色', clear: () => { S.ui.noteColorFilter = '' } })
+      }
+      return chips
+    }
+
     function renderNotesTab() {
       // 整理视图：左大纲 / 中本章资料板 / 右全部笔记（19n-organize-board.js），自己登记局部重绘
-      if (S.ui.noteView === 'board') return buildNoteOrganize()
+      if (S.ui.noteView === 'board') { libNavRefresh = null; return buildNoteOrganize() }
       boardResetHosts()
       const navEl = h('aside', { class: 'wd-note-nav wd-scroll', 'aria-label': '笔记分类' })
       const search = h('input', { class: 'wd-input', placeholder: '筛选笔记（标题 / 内容 / 标签）…', style: { flex: 1, minWidth: '110px' }, value: S.ui.noteFilter, 'data-focus-key': 'filter-notes' })
       const sortSel = libSelect([['updated', '最近更新'], ['title', '标题'], ['page', '页码']], S.ui.noteSort, '排序', v => { S.ui.noteSort = v; renderList() })
       const barHost = h('div', { class: 'wd-batch-host' })
+      const chipsHost = h('div', { class: 'wd-note-chips' })
       const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-notes' })
       const scopeTitle = h('span', { class: 'wd-note-scope-title' })
       const scopeCount = h('span', { class: 'wd-note-scope-count' })
-      const clearBtn = h('button', { class: 'wd-linkbtn', title: '回到全部笔记', onClick: () => { resetNotePrimaryFilter(); paintNav(); renderList(); closeNoteNavDrawer() } }, '清除筛选')
+      const clearBtn = h('button', { class: 'wd-linkbtn', title: '回到全部笔记并清除所有筛选', onClick: () => { resetNoteFilters(); paintNav(); renderList(); closeNoteNavDrawer() } }, '清除筛选')
       const navToggle = h('button', {
         class: 'wd-iconbtn wd-note-nav-toggle',
         type: 'button',
@@ -416,7 +508,20 @@
           btn.setAttribute('aria-expanded', String(S.ui.noteNavOpen))
         },
       }, ic('rows', 14))
-      const shown = () => sortedNotes(S.data.notes.filter(n => notePassesFilter(n, S.ui.noteFilter.trim().toLowerCase())))
+      const shown = () => sortedNotes((typeof authorNotes === 'function' ? authorNotes() : S.data.notes).filter(n => notePassesFilter(n, S.ui.noteFilter.trim().toLowerCase())))
+      const paintChips = () => {
+        chipsHost.innerHTML = ''
+        const chips = noteFilterChips()
+        for (const c of chips) {
+          chipsHost.appendChild(h('button', {
+            class: 'wd-chip wd-note-chip',
+            type: 'button',
+            dataset: { noteChip: c.key || c.label },
+            title: (c.title ? c.title + ' · ' : '') + '点击移除',
+            onClick: () => { c.clear(); paintNav(); renderList(); closeNoteNavDrawer() },
+          }, c.label, h('span', { class: 'wd-note-chip-x', 'aria-hidden': 'true' }, ' ×')))
+        }
+      }
       const renderList = () => {
         const top = listEl.scrollTop
         const left = listEl.scrollLeft
@@ -425,20 +530,25 @@
         noteGroupEls = new Map()
         const visible = shown()
         noteShownIds = visible.map(n => n.id)
-        const active = noteActiveFilter()
+        const active = noteHasPrimaryFilter()
         appendChildren(listEl, [buildNoteItems(visible, active)])
         listEl.scrollTop = top
         listEl.scrollLeft = left
-        scopeTitle.textContent = active ? active.label : '全部笔记'
+        scopeTitle.textContent = noteScopeLabel()
         scopeCount.textContent = `共 ${visible.length} 条`
         clearBtn.style.display = active ? 'inline-flex' : 'none'
+        paintChips()
         if (libBarRefresh) libBarRefresh()
       }
       const paintNav = () => {
         const top = navEl.scrollTop
         navEl.innerHTML = ''
         appendChildren(navEl, [buildNoteNav((kind, value) => {
-          setNotePrimaryFilter(kind, value)
+          if (kind === 'scope') setNoteScope(S.ui.noteScope === value && value !== 'all' ? 'all' : value)
+          else if (kind === 'tag') toggleNoteTagFilter(value)
+          else if (kind === 'source') toggleNoteSourceFilter(value)
+          else if (kind === 'chapter') setNoteChapterFilter(S.ui.noteChapterFilter === value ? '' : value)
+          else if (kind === 'color') toggleNoteColorFilter(value)
           paintNav()
           renderList()
           closeNoteNavDrawer()
@@ -451,6 +561,7 @@
         if (bar) barHost.appendChild(bar)
       }
       libListRefresh = renderList
+      libNavRefresh = paintNav
       libBarRefresh = updateBar
       search.addEventListener('input', () => { S.ui.noteFilter = search.value; if (typeof scheduleNoteSearch === 'function') scheduleNoteSearch(search.value); renderList() })
       paintNav()
@@ -469,25 +580,17 @@
             h('div', { class: 'wd-note-list-head-main' }, scopeTitle, scopeCount),
             clearBtn,
           ),
+          chipsHost,
           h('div', { class: 'wd-left-tools wd-note-tools-row' }, search, sortSel),
           h('div', { class: 'wd-left-tools wd-note-actions-row' },
-            h('button', { class: 'wd-btn wd-btn-sm', title: '新建一条空白笔记，直接开始写', onClick: () => openLibDetail('note', null) }, ic('plus', 13), '新建笔记'),
+            h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', title: '新建一条空白笔记，直接开始写', onClick: () => openLibDetail('note', null) }, ic('plus', 13), '新建'),
             h('button', {
               class: 'wd-btn wd-btn-sm',
-              title: '从本机导入为笔记：Word / Markdown / 文本（各成一条独立笔记，Word 转为完整 Markdown），图片（每张生成一条图片笔记，可改标题和说明）',
-              onClick: importNotesFromLocal,
-            }, ic('download', 13), '导入笔记'),
-            h('button', {
-              class: 'wd-btn wd-btn-sm wd-btn-primary',
-              title: '从 Zotero 项目文献池里按颜色 / 类型 / 关键词挑选要导入的批注（收件箱的主入口）',
-              onClick: openZoteroPicker,
-            }, ic('book', 13), '挑选批注…'),
-            h('button', {
-              class: 'wd-iconbtn',
-              title: '更多：上传文件 / 导入文件夹（存档到资料） / 同步 Zotero 改动 / 全部导入',
-              'aria-label': '更多操作',
-              onClick: e => openMenu(e.currentTarget, noteMoreMenuItems(), 'left'),
-            }, ic('more', 14)),
+              title: '从 Zotero 文献或本机文件导入笔记…',
+              'aria-haspopup': 'dialog',
+              dataset: { openImport: '1' },
+              onClick: () => openImportPanel(),
+            }, ic('download', 13), '导入'),
           ),
           barHost,
           listEl,
@@ -497,8 +600,9 @@
 
     function buildNoteItems(list, activeFilter) {
       if (!list.length) {
-        if (activeFilter) return h('div', { class: 'wd-empty' }, '当前分类下还没有笔记。\n可以点左上角「全部笔记」查看全部，或点上方「清除筛选」。')
-        return h('div', { class: 'wd-empty' }, S.data.notes.length ? '没有匹配的笔记。' : '还没有笔记。\n可以点「新建笔记」从零写一条，点「导入笔记」从本机导入 Word / Markdown / 文本 / 图片，或点「挑选批注…」从 Zotero 只导入有用的那几条。')
+        if (activeFilter) return h('div', { class: 'wd-empty' }, '当前筛选下还没有笔记。\n可以点左上角「全部笔记」查看全部，或点「清除筛选」。')
+        const hasNotes = typeof authorNotes === 'function' ? authorNotes().length : S.data.notes.length
+        return h('div', { class: 'wd-empty' }, hasNotes ? '没有匹配的笔记。' : '还没有笔记。\n点「新建」从零写一条，或点「导入」从 Zotero 文献 / 本机文件导入。')
       }
       const mode = noteAutoGroupMode()
       if (mode === 'none') return h('div', null, list.map(n => noteRow(n)))
@@ -604,61 +708,683 @@
       return row
     }
 
-    /* —— 文献 —— */
+    /* —— 批注：Zotero 原始阅读痕迹（只读依据；可提炼为笔记） —— */
 
-    function renderRefsTab() {
-      const search = h('input', { class: 'wd-input', placeholder: '筛选文献（标题 / 作者 / 年份 / 类型 / 键）…', style: { flex: 1, minWidth: '110px' }, value: S.ui.refFilter, 'data-focus-key': 'filter-refs' })
-      const sortSel = libSelect([['year', '年份（新→旧）'], ['yearAsc', '年份（旧→新）'], ['title', '标题']], S.ui.refSort, '排序', v => { S.ui.refSort = v; renderList() })
-      const syncLbl = h('span', { class: 'wd-faint', style: { fontSize: '11.5px', whiteSpace: 'nowrap' } }, S.data.project && S.data.project.lastSyncAt ? `同步于 ${fmtTime(S.data.project.lastSyncAt)}` : '尚未同步')
-      const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-refs' })
+    let annoNavOpen = true
+    let annoSourceFilter = ''
+    let annoColorFilter = ''
+    let annoCollapsed = {}
+    let annoPid = ''
+    const ANNO_TYPE_LABELS = {
+      highlight: '高亮', underline: '下划线', note: '批注', text: '文本', image: '图片', ink: '手写',
+    }
+
+    function annoTypeOf(n) {
+      return String((n && n.source && n.source.annotationType) || 'highlight').toLowerCase()
+    }
+
+    function annoTypeLabelOf(type) {
+      return ANNO_TYPE_LABELS[type] || '批注'
+    }
+
+    function annoPageOf(n) {
+      const page = Number(n && n.source && n.source.page)
+      return Number.isFinite(page) && page > 0 ? page : 0
+    }
+
+    function annoWorkLabel(n) {
+      const src = (n && n.source) || {}
+      const ref = (S.data.refs || []).find(r => r.key === src.itemKey)
+      if (ref) return ref.shortTitle || ref.title || `条目 ${src.itemKey}`
+      if (src.itemKey) return `条目 ${src.itemKey}`
+      return '未知来源'
+    }
+
+    function annoSourceKeyOf(n) {
+      return String((n && n.source && n.source.itemKey) || '__unknown__')
+    }
+
+    function annoSourceHeading(n) {
+      const work = annoWorkLabel(n)
+      const page = annoPageOf(n)
+      return page ? `${work} · p.${page}` : work
+    }
+
+    function annoColorKeyOf(n) {
+      return noteColorOf(n) || 'none'
+    }
+
+    function annoPlainText(n) {
+      if (!n) return ''
+      return notePlainText(noteText(n)).replace(/\s+/g, ' ').trim()
+    }
+
+    function annoPassesFilter(n, q) {
+      if (annoSourceFilter && annoSourceKeyOf(n) !== annoSourceFilter) return false
+      if (annoColorFilter && annoColorKeyOf(n) !== annoColorFilter) return false
+      if (!q) return true
+      const hits = S.transient.noteSearchHits
+      if (hits && hits.q === q) return hits.ids.includes(n.id)
+      return `${n.title || ''} ${notePlainText(noteText(n))} ${(n.tags || []).join(' ')} ${annoWorkLabel(n)}`.toLowerCase().includes(q)
+    }
+
+    function annoHasFilter() {
+      return !!(annoSourceFilter || annoColorFilter || S.ui.noteFilter.trim())
+    }
+
+    function resetAnnoFilters() {
+      annoSourceFilter = ''
+      annoColorFilter = ''
+      S.ui.noteFilter = ''
+    }
+
+    /** ① 批注左栏：按文献（最常用）/ 按颜色 / 按批注类型定位。 */
+    function buildAnnoNav(onPick) {
+      const annos = annotationNotes()
+      const navBtn = (opts) => h('button', {
+        class: 'wd-note-nav-item' + (opts.on ? ' active' : ''),
+        type: 'button',
+        title: opts.title || opts.label,
+        style: opts.style || null,
+        onClick: opts.onClick,
+        'aria-pressed': String(!!opts.on),
+      },
+        opts.swatch || null,
+        h('span', { class: 'wd-note-nav-label' }, opts.label),
+        opts.n === null || opts.n === undefined ? null : h('span', { class: 'wd-note-nav-n' }, String(opts.n)),
+      )
+      const sec = (title, children) => h('section', { class: 'wd-note-nav-sec' },
+        h('div', { class: 'wd-note-nav-title' }, title),
+        children,
+      )
+      const out = [h('div', { class: 'wd-note-nav-head' },
+        h('span', { class: 'wd-note-nav-heading' }, '分类'),
+        h('button', {
+          class: 'wd-iconbtn wd-note-nav-close', type: 'button',
+          title: '关闭分类目录', 'aria-label': '关闭分类目录',
+          onClick: () => closeNoteNavDrawer(),
+        }, ic('close', 13)),
+      )]
+      out.push(sec('批注', [
+        navBtn({ label: '全部批注', n: annos.length, on: !annoSourceFilter && !annoColorFilter, title: '全部批注（Zotero 阅读痕迹，不含已提炼的笔记）', onClick: () => onPick('all') }),
+      ]))
+      // 按文献：每篇文献下有多少条批注
+      const works = new Map()
+      for (const n of annos) {
+        const key = annoSourceKeyOf(n)
+        if (!works.has(key)) works.set(key, { label: annoWorkLabel(n), n: 0 })
+        works.get(key).n++
+      }
+      if (works.size) {
+        const entries = [...works].sort((a, b) => b[1].n - a[1].n || String(a[1].label).localeCompare(String(b[1].label), 'zh'))
+        out.push(sec('按文献', entries.map(([key, w]) => navBtn({
+          label: w.label,
+          n: w.n,
+          on: annoSourceFilter === key,
+          title: `${w.label}：${w.n} 条批注（可与颜色叠加）`,
+          onClick: () => onPick('source', key),
+        }))))
+      }
+      // 按颜色：Zotero 高亮的颜色常被研究者当作标记体系
+      const colors = new Map()
+      for (const n of annos) {
+        const key = annoColorKeyOf(n)
+        colors.set(key, (colors.get(key) || 0) + 1)
+      }
+      if (colors.size) {
+        const entries = [...colors].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])))
+        out.push(sec('按颜色', entries.map(([key, c]) => navBtn({
+          label: colorLabel(key === 'none' ? '' : key),
+          n: c,
+          on: annoColorFilter === key,
+          swatch: colorSwatch(key === 'none' ? '' : key, 10),
+          title: `${colorLabel(key === 'none' ? '' : key)}：${c} 条批注（点击只看这个颜色）`,
+          onClick: () => onPick('color', key),
+        }))))
+      }
+      // 按类型：目前多为高亮；下划线 / 文本等多类型出现时自动显示
+      const types = new Map()
+      for (const n of annos) {
+        const t = annoTypeOf(n)
+        types.set(t, (types.get(t) || 0) + 1)
+      }
+      if (types.size >= 2) {
+        out.push(sec('按类型', [...types].sort((a, b) => b[1] - a[1]).map(([type, c]) => navBtn({
+          label: annoTypeLabelOf(type),
+          n: c,
+          on: false,
+          title: `${annoTypeLabelOf(type)}：${c} 条`,
+          onClick: () => { onPick('type-info') },
+        }))))
+      }
+      out.push(h('div', { class: 'wd-anno-nav-hint' }, '批注是 Zotero 里的阅读痕迹，不进入写作笔记池；在右栏「转为笔记」后，才会成为你自己的可挂接材料。'))
+      return out
+    }
+
+    function annoAutoGroupMode() {
+      if (annoHasFilter()) return 'none'
+      return 'source'
+    }
+
+    function annoGroupRow(n) {
+      const active = isActiveLibDetail('note', n.id)
+      const prom = promotedNoteOfAnnotation(n.id)
+      const color = noteColorOf(n)
+      const page = annoPageOf(n)
+      const plain = annoPlainText(n)
+      const lead = clipNoteText(plain, 96) || '（空批注）'
+      const row = h('div', {
+        class: 'wd-listitem wd-anno-row' + (active ? ' active' : ''),
+        dataset: { noteId: n.id, annoId: n.id, annoSource: annoSourceKeyOf(n) },
+        title: '阅读这条批注',
+        onClick: () => openLibDetail('note', n.id),
+      },
+        h('div', { class: 'wd-li-main' },
+          h('div', { class: 't wd-anno-quote-t' }, lead),
+          h('div', { class: 'wd-note-srcline wd-anno-srcline' }, annoSourceHeading(n)),
+          h('div', { class: 's' },
+            color ? colorSwatch(color, 9) : null,
+            page ? h('span', { class: 'wd-badge' }, `p.${page}`) : null,
+            h('span', { class: 'wd-badge wd-badge-accent' }, annoTypeLabelOf(annoTypeOf(n))),
+            prom ? h('span', { class: 'wd-badge wd-badge-ok', title: `已提炼为笔记：${prom.title || '未命名笔记'}` }, '已提炼') : null,
+            (n.tags || []).slice(0, 2).map(t => h('span', null, '#' + t)),
+            h('span', null, fmtTime(n.updatedAt)),
+          ),
+        ),
+      )
+      return row
+    }
+
+    function buildAnnoItems(list, activeFilter) {
+      if (!list.length) {
+        if (activeFilter) return h('div', { class: 'wd-empty' }, '当前筛选下没有批注。\n可以点「全部批注」查看全部，或点「清除筛选」。')
+        return h('div', { class: 'wd-empty' }, '还没有批注。\n可以在「导入」里从 Zotero 同步，或到 ② 大纲右栏点「挑选批注…」只采纳需要的几条。')
+      }
+      const mode = annoAutoGroupMode()
+      if (mode === 'none') return h('div', null, list.map(n => annoGroupRow(n)))
+      const groups = new Map()
+      for (const n of list) {
+        const g = annoSourceKeyOf(n)
+        if (!groups.has(g)) groups.set(g, { label: annoWorkLabel(n), items: [] })
+        groups.get(g).items.push(n)
+      }
+      const entries = [...groups].sort((a, b) => b[1].items.length - a[1].items.length || String(a[1].label).localeCompare(String(b[1].label), 'zh'))
+      return h('div', null, entries.map(([key, g]) => {
+        const collapsed = !!annoCollapsed[key]
+        const toggle = () => { annoCollapsed[key] = !collapsed; if (libListRefresh) libListRefresh() }
+        return h('div', { class: 'wd-lib-group wd-anno-group' },
+          h('div', { class: 'wd-lib-grouphead' },
+            h('button', { class: 'wd-node-caret', title: collapsed ? '展开' : '折叠', 'aria-label': collapsed ? '展开文献批注' : '折叠文献批注', onClick: toggle }, ic(collapsed ? 'right' : 'down', 12)),
+            h('span', { class: 'wd-lib-grouptitle', title: g.label, onClick: toggle }, g.label),
+            h('span', { class: 'wd-mat-count' }, String(g.items.length)),
+          ),
+          collapsed ? null : h('div', null, g.items.map(n => annoGroupRow(n))),
+        )
+      }))
+    }
+
+    function renderAnnotationsTab() {
+      boardResetHosts()
+      const pid = S.data.project && S.data.project.id
+      if (annoPid !== pid) { annoPid = pid; annoSourceFilter = ''; annoColorFilter = ''; annoCollapsed = {} }
+      const navEl = h('aside', { class: 'wd-note-nav wd-anno-nav wd-scroll', 'aria-label': '批注分类' })
+      const search = h('input', { class: 'wd-input', placeholder: '筛选批注（原文 / 文献 / 标签）…', style: { flex: 1, minWidth: '100px' }, value: S.ui.noteFilter, 'data-focus-key': 'filter-annos', type: 'search' })
+      const sortSel = libSelect([['updated', '最近更新'], ['page', '页码'], ['title', '文献标题']], S.ui.noteSort, '排序', v => { S.ui.noteSort = v; renderList() })
+      const chipsHost = h('div', { class: 'wd-note-chips' })
+      const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-annos' })
+      const scopeTitle = h('span', { class: 'wd-note-scope-title' })
+      const scopeCount = h('span', { class: 'wd-note-scope-count' })
+      const clearBtn = h('button', { class: 'wd-linkbtn', title: '回到全部批注并清除所有筛选', onClick: () => { resetAnnoFilters(); paintNav(); renderList(); closeNoteNavDrawer() } }, '清除筛选')
+      const navToggle = h('button', {
+        class: 'wd-iconbtn wd-note-nav-toggle', type: 'button',
+        title: '收起 / 展开批注分类', 'aria-label': '收起或展开批注分类',
+        'aria-expanded': String(annoNavOpen !== false),
+        onClick: e => {
+          const btn = e.currentTarget
+          const bodyEl = btn.closest('.wd-lib-body')
+          const root = btn.closest('.wd-root')
+          const narrow = !!(root && root.getAttribute('data-narrow'))
+          if (narrow) {
+            const open = bodyEl && !bodyEl.classList.contains('nav-drawer-open')
+            if (bodyEl) bodyEl.classList.toggle('nav-drawer-open', !!open)
+            btn.setAttribute('aria-expanded', String(!!open))
+            return
+          }
+          annoNavOpen = annoNavOpen === false
+          if (bodyEl) {
+            bodyEl.classList.toggle('nav-collapsed', !annoNavOpen)
+            bodyEl.classList.remove('nav-drawer-open')
+          }
+          btn.setAttribute('aria-expanded', String(annoNavOpen))
+        },
+      }, ic('rows', 14))
+      const shown = () => sortedNotes(annotationNotes().filter(n => annoPassesFilter(n, S.ui.noteFilter.trim().toLowerCase())))
+      const paintChips = () => {
+        chipsHost.innerHTML = ''
+        if (annoSourceFilter) {
+          const sample = annotationNotes().find(n => annoSourceKeyOf(n) === annoSourceFilter)
+          chipsHost.appendChild(h('button', {
+            class: 'wd-chip wd-note-chip', type: 'button', title: '文献筛选 · 点击移除',
+            onClick: () => { annoSourceFilter = ''; paintNav(); renderList(); closeNoteNavDrawer() },
+          }, '文献：' + (sample ? annoWorkLabel(sample) : '所选文献'), h('span', { class: 'wd-note-chip-x', 'aria-hidden': 'true' }, ' ×')))
+        }
+        if (annoColorFilter) {
+          chipsHost.appendChild(h('button', {
+            class: 'wd-chip wd-note-chip', type: 'button', title: '颜色筛选 · 点击移除',
+            onClick: () => { annoColorFilter = ''; paintNav(); renderList(); closeNoteNavDrawer() },
+          }, '颜色：' + colorLabel(annoColorFilter === 'none' ? '' : annoColorFilter), h('span', { class: 'wd-note-chip-x', 'aria-hidden': 'true' }, ' ×')))
+        }
+      }
       const renderList = () => {
         const top = listEl.scrollTop
         listEl.innerHTML = ''
-        appendChildren(listEl, [buildRefItems()])
+        noteRowEls = new Map()
+        noteGroupEls = new Map()
+        const visible = shown()
+        noteShownIds = []
+        appendChildren(listEl, [buildAnnoItems(visible, annoHasFilter())])
         listEl.scrollTop = top
+        const srcKey = annoSourceFilter
+        const sample = srcKey ? annotationNotes().find(n => annoSourceKeyOf(n) === srcKey) : null
+        scopeTitle.textContent = sample ? annoWorkLabel(sample) : (annoColorFilter ? colorLabel(annoColorFilter === 'none' ? '' : annoColorFilter) : '全部批注')
+        scopeCount.textContent = `共 ${visible.length} 条`
+        clearBtn.style.display = annoHasFilter() ? 'inline-flex' : 'none'
+        paintChips()
+      }
+      const paintNav = () => {
+        const top = navEl.scrollTop
+        navEl.innerHTML = ''
+        appendChildren(navEl, [buildAnnoNav((kind, value) => {
+          if (kind === 'all') { annoSourceFilter = ''; annoColorFilter = '' }
+          else if (kind === 'source') annoSourceFilter = annoSourceFilter === value ? '' : value
+          else if (kind === 'color') annoColorFilter = annoColorFilter === value ? '' : value
+          else if (kind === 'type-info') return
+          paintNav(); renderList(); closeNoteNavDrawer()
+        })])
+        navEl.scrollTop = top
       }
       libListRefresh = renderList
+      libNavRefresh = paintNav
       libBarRefresh = null
-      search.addEventListener('input', () => { S.ui.refFilter = search.value; renderList() })
+      search.addEventListener('input', () => { S.ui.noteFilter = search.value; if (typeof scheduleNoteSearch === 'function') scheduleNoteSearch(search.value); renderList() })
+      paintNav()
       renderList()
-      return h('div', { class: 'wd-left-col' },
-        h('div', { class: 'wd-left-tools' },
-          search,
-          sortSel,
-          h('button', { class: 'wd-btn wd-btn-sm', onClick: syncRefsFromZotero, title: '重新从 Zotero 集合同步文献' }, ic('refresh', 13), '同步'),
-          syncLbl,
+      const navBackdrop = h('div', { class: 'wd-note-nav-backdrop', 'aria-hidden': 'true', onClick: () => closeNoteNavDrawer() })
+      return [
+        navEl,
+        navBackdrop,
+        h('div', { class: 'wd-left-col wd-note-list-col wd-anno-list-col' },
+          h('div', { class: 'wd-note-list-head' },
+            navToggle,
+            h('div', { class: 'wd-note-list-head-main' }, scopeTitle, scopeCount),
+            clearBtn,
+          ),
+          chipsHost,
+          h('div', { class: 'wd-left-tools wd-note-tools-row' }, search, sortSel),
+          h('div', { class: 'wd-left-tools wd-note-actions-row' },
+            h('span', { class: 'wd-anno-pool-hint' }, 'Zotero 阅读痕迹，只读'),
+            h('span', { class: 'grow' }),
+            h('button', {
+              class: 'wd-btn wd-btn-sm',
+              title: '从 Zotero 导入阅读笔记与批注…',
+              'aria-haspopup': 'dialog', dataset: { openImport: '1' },
+              onClick: () => openImportPanel(),
+            }, ic('download', 13), '导入'),
+          ),
+          listEl,
         ),
-        listEl,
-      )
+      ]
     }
 
-    function buildRefItems() {
-      const q = S.ui.refFilter.trim().toLowerCase()
-      const workers = (r) => (r.creators || []).map(c => c.lastName || c.name || c.firstName || '').filter(Boolean)
+    /* —— 资料：左栏分类（Zotero 集合树 / 类型 / 标签 / 所选章节）+ 中栏清单 + 右栏详情 —— */
+
+    function refHasPrimaryFilter() {
+      return !!(S.ui.refCollectionKey || (S.ui.refTypeFilters || []).length || (S.ui.refTagFilters || []).length || S.ui.refOnlyCited || S.ui.refOnlyChapter)
+    }
+
+    function resetRefFilters() {
+      S.ui.refCollectionKey = ''
+      S.ui.refTypeFilters = []
+      S.ui.refTagFilters = []
+      S.ui.refOnlyCited = false
+      S.ui.refOnlyChapter = false
+    }
+
+    function refScopeLabel() {
+      const key = S.ui.refCollectionKey
+      if (key) {
+        const node = refTreeNodes().find(n => n.key === key)
+        return node ? node.name : '所选集合'
+      }
+      return '全部资料'
+    }
+
+    function refContext() {
       const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
-      const chapterKeys = new Set(hit ? (hit.node.refKeys || []) : [])
-      const cited = hit ? citedKeysOf(hit.node) : new Set()
-      const list = S.data.refs.filter(r => {
-        if (!q) return true
-        return `${r.title} ${workers(r).join(' ')} ${r.date} ${r.publication} ${r.key} ${refTypeLabel(r.itemType)}`.toLowerCase().includes(q)
-      })
-      list.sort((a, b) => {
+      return {
+        hit,
+        chapterKeys: new Set(hit ? (hit.node.refKeys || []) : []),
+        cited: hit ? citedKeysOf(hit.node) : new Set(),
+        nodes: refTreeNodes(),
+      }
+    }
+
+    function refPassesFilter(r, ctx) {
+      if (!refInCollection(r, S.ui.refCollectionKey, ctx.nodes)) return false
+      const types = S.ui.refTypeFilters || []
+      if (types.length && !types.includes(r.itemType || '')) return false
+      const tags = S.ui.refTagFilters || []
+      if (tags.length) {
+        const own = new Set(Array.isArray(r.tags) ? r.tags : [])
+        for (const t of tags) if (!own.has(t)) return false
+      }
+      if (S.ui.refOnlyCited && !ctx.cited.has(r.key)) return false
+      if (S.ui.refOnlyChapter && !ctx.chapterKeys.has(r.key)) return false
+      return true
+    }
+
+    function refSearchHit(r, q) {
+      if (!q) return true
+      const workers = (r.creators || []).map(c => c.lastName || c.name || c.firstName || '').filter(Boolean)
+      return `${r.title} ${workers.join(' ')} ${r.date} ${r.publication} ${r.key} ${refTypeLabel(r.itemType)}`.toLowerCase().includes(q)
+    }
+
+    function sortedRefs(list) {
+      const arr = [...list]
+      arr.sort((a, b) => {
         if (S.ui.refSort === 'title') return String(a.title || '').localeCompare(String(b.title || ''), 'zh')
         const ya = refYear(a), yb = refYear(b)
         return S.ui.refSort === 'yearAsc' ? ya - yb : yb - ya
       })
-      if (!list.length) {
-        return h('div', { class: 'wd-empty' }, S.data.refs.length ? '没有匹配的文献。' : S.data.project && S.data.project.zotero?.collectionKey
-          ? `Zotero 集合中还没有文献。\n在 Zotero 中给集合「${S.data.project.name}」添加文献后，点击「同步」。`
-          : '暂无文献。')
+      return arr
+    }
+
+    function refVisibleRefs(ctx = refContext()) {
+      const q = S.ui.refFilter.trim().toLowerCase()
+      return sortedRefs(S.data.refs.filter(r => refPassesFilter(r, ctx) && refSearchHit(r, q)))
+    }
+
+    function refFilterChips() {
+      const chips = []
+      const nodes = refTreeNodes()
+      if (S.ui.refCollectionKey) {
+        const node = nodes.find(n => n.key === S.ui.refCollectionKey)
+        chips.push({ key: 'collection', label: '集合：' + (node ? node.name : S.ui.refCollectionKey), title: 'Zotero 集合（含子集合）', clear: () => { S.ui.refCollectionKey = '' } })
       }
-      return list.map(r => h('div', { class: 'wd-listitem' + (isActiveLibDetail('ref', r.key) ? ' active' : ''), onClick: () => openLibDetail('ref', r.key) },
-        h('div', { class: 't' }, r.title || r.key),
-        h('div', { class: 's' },
-          h('span', null, `${workers(r).slice(0, 2).join(', ') || '佚名'} · ${fmtRefDate(r.date)}`),
-          h('span', { class: 'wd-badge', title: r.itemType || '' }, refTypeLabel(r.itemType)),
-          cited.has(r.key) ? h('span', { class: 'wd-badge wd-badge-ok', title: '当前章节正文已引用这篇文献' }, '本章已引') : null,
-          chapterKeys.has(r.key) ? h('span', { class: 'wd-badge wd-badge-accent', title: '当前章节的可引范围包含这篇文献' }, '本章限定') : null,
+      for (const t of (S.ui.refTypeFilters || [])) {
+        chips.push({ key: 'type:' + t, label: '类型：' + refTypeLabel(t), clear: () => { S.ui.refTypeFilters = (S.ui.refTypeFilters || []).filter(x => x !== t) } })
+      }
+      for (const tag of (S.ui.refTagFilters || [])) {
+        chips.push({ key: 'tag:' + tag, label: '#' + tag, clear: () => { S.ui.refTagFilters = (S.ui.refTagFilters || []).filter(x => x !== tag) } })
+      }
+      if (S.ui.refOnlyCited) chips.push({ key: 'cited', label: '章节：已引用', title: '所选章节正文已引用资料', clear: () => { S.ui.refOnlyCited = false } })
+      if (S.ui.refOnlyChapter) chips.push({ key: 'chapter', label: '章节：可引范围', title: '所选章节的可引范围', clear: () => { S.ui.refOnlyChapter = false } })
+      return chips
+    }
+
+    function renderRefsTab() {
+      const navEl = h('aside', { class: 'wd-note-nav wd-ref-nav wd-scroll', 'aria-label': '资料分类' })
+      const search = h('input', { class: 'wd-input', placeholder: '筛选资料（标题 / 作者 / 年份 / 类型 / 键）…', style: { flex: 1, minWidth: '100px' }, value: S.ui.refFilter, 'data-focus-key': 'filter-refs' })
+      const sortSel = libSelect([['year', '年份（新→旧）'], ['yearAsc', '年份（旧→新）'], ['title', '标题']], S.ui.refSort, '排序', v => { S.ui.refSort = v; renderList() })
+      const syncLbl = h('span', { class: 'wd-faint wd-ref-sync-lbl', title: S.data.project && S.data.project.lastSyncAt ? `上次同步：${fmtTime(S.data.project.lastSyncAt)}` : '尚未同步' }, S.data.project && S.data.project.lastSyncAt ? `同步于 ${fmtTime(S.data.project.lastSyncAt)}` : '尚未同步')
+      const chipsHost = h('div', { class: 'wd-note-chips' })
+      const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-refs' })
+      const scopeTitle = h('span', { class: 'wd-note-scope-title' })
+      const scopeCount = h('span', { class: 'wd-note-scope-count' })
+      const clearBtn = h('button', { class: 'wd-linkbtn', title: '回到全部资料并清除所有筛选', onClick: () => { resetRefFilters(); paintNav(); renderList(); closeNoteNavDrawer() } }, '清除筛选')
+      const navToggle = h('button', {
+        class: 'wd-iconbtn wd-note-nav-toggle',
+        type: 'button',
+        title: '收起 / 展开资料分类',
+        'aria-label': '收起或展开资料分类',
+        'aria-expanded': String(S.ui.refNavOpen !== false),
+        onClick: e => {
+          const btn = e.currentTarget
+          const bodyEl = btn.closest('.wd-lib-body')
+          const root = btn.closest('.wd-root')
+          const narrow = !!(root && root.getAttribute('data-narrow'))
+          if (narrow) {
+            const open = bodyEl && !bodyEl.classList.contains('nav-drawer-open')
+            if (bodyEl) bodyEl.classList.toggle('nav-drawer-open', !!open)
+            btn.setAttribute('aria-expanded', String(!!open))
+            return
+          }
+          S.ui.refNavOpen = S.ui.refNavOpen === false
+          saveUiPrefs()
+          if (bodyEl) {
+            bodyEl.classList.toggle('nav-collapsed', !S.ui.refNavOpen)
+            bodyEl.classList.remove('nav-drawer-open')
+          }
+          btn.setAttribute('aria-expanded', String(S.ui.refNavOpen))
+        },
+      }, ic('rows', 14))
+
+      const paintChips = () => {
+        chipsHost.innerHTML = ''
+        const chips = refFilterChips()
+        chipsHost.style.display = chips.length ? '' : 'none'
+        for (const c of chips) {
+          chipsHost.appendChild(h('button', {
+            class: 'wd-chip wd-note-chip',
+            type: 'button',
+            title: (c.title ? c.title + ' · ' : '') + '点击移除',
+            onClick: () => { c.clear(); paintNav(); renderList(); closeNoteNavDrawer() },
+          }, c.label, h('span', { class: 'wd-note-chip-x', 'aria-hidden': 'true' }, ' ×')))
+        }
+      }
+
+      const renderList = () => {
+        const top = listEl.scrollTop
+        listEl.innerHTML = ''
+        const visible = refVisibleRefs()
+        appendChildren(listEl, [buildRefItems(visible)])
+        listEl.scrollTop = top
+        scopeTitle.textContent = refScopeLabel()
+        scopeCount.textContent = `共 ${visible.length} 条`
+        clearBtn.style.display = refHasPrimaryFilter() ? 'inline-flex' : 'none'
+        paintChips()
+      }
+
+      const onPick = (kind, value) => {
+        if (kind === 'collection') S.ui.refCollectionKey = S.ui.refCollectionKey === value ? '' : value
+        else if (kind === 'type') {
+          const cur = new Set(S.ui.refTypeFilters || [])
+          if (cur.has(value)) cur.delete(value); else cur.add(value)
+          S.ui.refTypeFilters = [...cur]
+        } else if (kind === 'tag') {
+          const cur = new Set(S.ui.refTagFilters || [])
+          if (cur.has(value)) cur.delete(value); else cur.add(value)
+          S.ui.refTagFilters = [...cur]
+        } else if (kind === 'chapter') S.ui.refOnlyChapter = !S.ui.refOnlyChapter
+        else if (kind === 'cited') S.ui.refOnlyCited = !S.ui.refOnlyCited
+        paintNav()
+        renderList()
+        closeNoteNavDrawer()
+      }
+
+      const paintNav = () => {
+        const top = navEl.scrollTop
+        navEl.innerHTML = ''
+        const refs = S.data.refs || []
+        const nodes = refTreeNodes()
+        const ctx = refContext()
+        const secs = []
+
+        secs.push(h('div', { class: 'wd-note-nav-sec' },
+          h('div', { class: 'wd-note-nav-title' }, '范围'),
+          h('button', {
+            class: 'wd-note-nav-item' + (!S.ui.refCollectionKey ? ' active' : ''),
+            type: 'button', dataset: { refScope: 'all' },
+            title: '不限集合，显示项目资料池里的全部资料',
+            onClick: () => onPick('collection', ''),
+          }, h('span', { class: 'wd-note-nav-label' }, '全部资料'), h('span', { class: 'wd-note-nav-n' }, String(refs.length))),
+        ))
+
+        const collSec = h('div', { class: 'wd-note-nav-sec' }, h('div', { class: 'wd-note-nav-title' }, 'Zotero 集合'))
+        if (!nodes.length) {
+          collSec.appendChild(h('div', { class: 'wd-note-nav-empty' }, S.data.project && S.data.project.zotero && S.data.project.zotero.collectionKey ? '同步 Zotero 后显示集合目录' : '尚未绑定 Zotero 集合'))
+        } else {
+          const byParent = new Map()
+          for (const node of nodes) {
+            const p = node.parentKey || ''
+            if (!byParent.has(p)) byParent.set(p, [])
+            byParent.get(p).push(node)
+          }
+          const roots = byParent.get('') || []
+          const rows = []
+          const walk = (node, depth) => {
+            const children = byParent.get(node.key) || []
+            const collapsed = !!(S.ui.refCollapsed && S.ui.refCollapsed[node.key])
+            const count = refs.filter(r => refInCollection(r, node.key, nodes)).length
+            rows.push(h('div', { class: 'wd-ref-tree-row', style: { paddingLeft: (depth * 12) + 'px' } },
+              children.length
+                ? h('button', {
+                  class: 'wd-ref-tree-toggle', type: 'button',
+                  title: collapsed ? '展开子集合' : '折叠子集合',
+                  'aria-label': collapsed ? '展开子集合' : '折叠子集合',
+                  'aria-expanded': String(!collapsed),
+                  onClick: e => {
+                    e.stopPropagation()
+                    S.ui.refCollapsed = { ...(S.ui.refCollapsed || {}), [node.key]: !collapsed }
+                    saveUiPrefs()
+                    paintNav()
+                  },
+                }, ic(collapsed ? 'right' : 'down', 12))
+                : h('span', { class: 'wd-ref-tree-spacer', 'aria-hidden': 'true' }),
+              h('button', {
+                class: 'wd-note-nav-item' + (S.ui.refCollectionKey === node.key ? ' active' : ''),
+                type: 'button', dataset: { collectionKey: node.key },
+                title: (node.name || '未命名集合') + (children.length ? '（含子集合）' : ''),
+                onClick: () => onPick('collection', node.key),
+              }, h('span', { class: 'wd-note-nav-label' }, node.name || '未命名集合'), h('span', { class: 'wd-note-nav-n' }, String(count))),
+            ))
+            if (!collapsed) for (const ch of children) walk(ch, depth + 1)
+          }
+          for (const r of roots) walk(r, 0)
+          appendChildren(collSec, rows)
+        }
+        secs.push(collSec)
+
+        const typeCounts = new Map()
+        for (const r of refs) {
+          const k = r.itemType || ''
+          typeCounts.set(k, (typeCounts.get(k) || 0) + 1)
+        }
+        const typeSec = h('div', { class: 'wd-note-nav-sec' }, h('div', { class: 'wd-note-nav-title' }, '类型（可多选）'))
+        if (!typeCounts.size) typeSec.appendChild(h('div', { class: 'wd-note-nav-empty' }, '同步资料后显示类型'))
+        else {
+          const entries = [...typeCounts.entries()].sort((a, b) => b[1] - a[1] || refTypeLabel(a[0]).localeCompare(refTypeLabel(b[0]), 'zh'))
+          for (const [type, count] of entries) {
+            const active = (S.ui.refTypeFilters || []).includes(type)
+            typeSec.appendChild(h('button', {
+              class: 'wd-note-nav-item' + (active ? ' active' : ''),
+              type: 'button', dataset: { refType: type },
+              title: `类型：${refTypeLabel(type)}（可与其它筛选叠加）`,
+              onClick: () => onPick('type', type),
+            }, h('span', { class: 'wd-note-nav-label' }, refTypeLabel(type)), h('span', { class: 'wd-note-nav-n' }, String(count))))
+          }
+        }
+        secs.push(typeSec)
+
+        const tagCounts = new Map()
+        for (const r of refs) {
+          for (const tag of (Array.isArray(r.tags) ? r.tags : [])) {
+            if (typeof tag !== 'string' || !tag) continue
+            tagCounts.set(tag, (tagCounts.get(tag) || 0) + 1)
+          }
+        }
+        const tagSec = h('div', { class: 'wd-note-nav-sec' }, h('div', { class: 'wd-note-nav-title' }, '主题标签（可多选）'))
+        if (!tagCounts.size) tagSec.appendChild(h('div', { class: 'wd-note-nav-empty' }, '资料还没有 Zotero 标签'))
+        else {
+          const entries = [...tagCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh')).slice(0, 30)
+          for (const [tag, count] of entries) {
+            const active = (S.ui.refTagFilters || []).includes(tag)
+            tagSec.appendChild(h('button', {
+              class: 'wd-note-nav-item' + (active ? ' active' : ''),
+              type: 'button', dataset: { refTag: tag },
+              title: `主题标签 #${tag}：${count} 条（多选为同时包含）`,
+              onClick: () => onPick('tag', tag),
+            }, h('span', { class: 'wd-note-nav-label' }, '#' + tag), h('span', { class: 'wd-note-nav-n' }, String(count))))
+          }
+        }
+        secs.push(tagSec)
+
+        const chapterTitle = ctx.hit && ctx.hit.node ? (ctx.hit.node.title || '未命名章节') : ''
+        const chapterSec = h('div', { class: 'wd-note-nav-sec' }, h('div', { class: 'wd-note-nav-title' }, '所选章节'))
+        if (ctx.hit) chapterSec.appendChild(h('div', { class: 'wd-ref-chapter-name', title: chapterTitle }, chapterTitle))
+        else chapterSec.appendChild(h('div', { class: 'wd-note-nav-empty' }, '先在 ② 大纲里选一个章节'))
+        chapterSec.appendChild(h('button', {
+          class: 'wd-note-nav-item' + (S.ui.refOnlyChapter ? ' active' : ''),
+          type: 'button', dataset: { refFlag: 'chapter' },
+          disabled: !ctx.hit,
+          title: ctx.hit ? `只看已加入所选章节「${chapterTitle}」可引范围的资料` : '先选一个章节',
+          onClick: () => onPick('chapter'),
+        }, h('span', { class: 'wd-note-nav-label' }, '可引范围'), h('span', { class: 'wd-note-nav-n' }, String(ctx.chapterKeys.size))))
+        chapterSec.appendChild(h('button', {
+          class: 'wd-note-nav-item' + (S.ui.refOnlyCited ? ' active' : ''),
+          type: 'button', dataset: { refFlag: 'cited' },
+          disabled: !ctx.hit,
+          title: ctx.hit ? `只看所选章节「${chapterTitle}」正文已经引用过的资料` : '先选一个章节',
+          onClick: () => onPick('cited'),
+        }, h('span', { class: 'wd-note-nav-label' }, '已引用'), h('span', { class: 'wd-note-nav-n' }, String(ctx.cited.size))))
+        secs.push(chapterSec)
+
+        appendChildren(navEl, secs)
+        navEl.scrollTop = top
+      }
+
+      libListRefresh = renderList
+      libNavRefresh = paintNav
+      libBarRefresh = null
+      search.addEventListener('input', () => { S.ui.refFilter = search.value; renderList() })
+      paintNav()
+      renderList()
+      const navBackdrop = h('div', { class: 'wd-note-nav-backdrop', 'aria-hidden': 'true', onClick: () => closeNoteNavDrawer() })
+      return [
+        navEl,
+        navBackdrop,
+        h('div', { class: 'wd-left-col wd-note-list-col wd-ref-list-col' },
+          h('div', { class: 'wd-note-list-head' },
+            navToggle,
+            h('div', { class: 'wd-note-list-head-main' }, scopeTitle, scopeCount),
+            clearBtn,
+          ),
+          chipsHost,
+          h('div', { class: 'wd-left-tools wd-note-tools-row' }, search, sortSel),
+          h('div', { class: 'wd-left-tools wd-note-actions-row wd-ref-sync-row' },
+            h('button', { class: 'wd-btn wd-btn-sm', onClick: () => syncRefsFromZotero(), title: '重新从 Zotero 集合同步资料，并刷新集合目录与资料归属' }, ic('refresh', 13), '同步'),
+            syncLbl,
+          ),
+          listEl,
         ),
-      ))
+      ]
+    }
+
+    function buildRefItems(list = refVisibleRefs()) {
+      const ctx = refContext()
+      if (!list.length) {
+        if (S.data.refs.length && (refHasPrimaryFilter() || S.ui.refFilter.trim())) {
+          return h('div', { class: 'wd-empty' }, '当前筛选下还没有资料。\n可以在左栏取消筛选，或点上方「清除筛选」。')
+        }
+        return h('div', { class: 'wd-empty' }, S.data.refs.length ? '没有匹配的资料。' : S.data.project && S.data.project.zotero?.collectionKey
+          ? `Zotero 集合中还没有资料。\n在 Zotero 中给集合「${S.data.project.name}」添加资料后，点击「同步」。`
+          : '暂无资料。')
+      }
+      const chapterTitle = ctx.hit && ctx.hit.node ? (ctx.hit.node.title || '未命名章节') : '所选章节'
+      return list.map(r => {
+        const workers = (r.creators || []).map(c => c.lastName || c.name || c.firstName || '').filter(Boolean)
+        return h('div', {
+          class: 'wd-listitem' + (isActiveLibDetail('ref', r.key) ? ' active' : ''),
+          dataset: { refKey: r.key },
+          onClick: () => openLibDetail('ref', r.key),
+        },
+          h('div', { class: 't' }, r.title || r.key),
+          h('div', { class: 's' },
+            h('span', null, `${workers.slice(0, 2).join(', ') || '佚名'} · ${fmtRefDate(r.date)}`),
+            h('span', { class: 'wd-badge', title: r.itemType || '' }, refTypeLabel(r.itemType)),
+            ctx.cited.has(r.key) ? h('span', { class: 'wd-badge wd-badge-ok', title: `所选章节「${chapterTitle}」正文已引用这条资料` }, '已引用') : null,
+            ctx.chapterKeys.has(r.key) ? h('span', { class: 'wd-badge wd-badge-accent', title: `已加入所选章节「${chapterTitle}」的可引范围` }, '章节可引') : null,
+          ),
+        )
+      })
     }

@@ -219,7 +219,7 @@ export function createMetaHandlers(shared) {
       const project = mustProject(id)
       const refs = await syncRefs(store, zotero, project)
       const fresh = store.getProject(id)
-      return { refs, count: refs.length, lastSyncAt: (fresh && fresh.lastSyncAt) || null }
+      return { refs, count: refs.length, lastSyncAt: (fresh && fresh.lastSyncAt) || null, zoteroTree: (fresh && fresh.zoteroTree) || [] }
     },
 
   }

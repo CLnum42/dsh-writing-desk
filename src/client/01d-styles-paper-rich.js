@@ -134,18 +134,6 @@ h3.wd-body-h { font-size: 1.06em; }
 .wd-tree .wd-node-row[data-editing="1"] .wd-node-grip { opacity: 0; }
 .wd-tree .wd-node-children { margin-left: 11px; padding-left: 6px; border-left: 1px solid var(--wd-border); }
 
-/* 整理页「未归类」：轻量投放行，不再用一整块大虚线框抢视线 */
-.wd-tree .wd-org-none {
-  appearance: none; -webkit-appearance: none; width: 100%; margin: 10px 0 2px; padding: 0 7px 0 10px; height: 32px; min-height: 32px;
-  flex-wrap: nowrap; border: 1px dashed var(--wd-border); border-radius: 8px; background: transparent; color: var(--wd-text2);
-  font: inherit; text-align: left; cursor: pointer;
-}
-.wd-tree .wd-org-none::before { display: none; }
-.wd-tree .wd-org-none:hover { background: var(--wd-hover); border-color: var(--wd-border); }
-.wd-tree .wd-org-none .wd-node-title { flex: 1; display: block; font-size: 12px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: inherit; }
-.wd-tree .wd-org-none .wd-mat-count { flex: none; margin-left: 0; height: 18px; line-height: 18px; background: var(--wd-bg2); color: var(--wd-text2); }
-.wd-tree .wd-org-none.active { background: color-mix(in srgb, var(--wd-accent) 6%, var(--wd-bg)); border-color: var(--wd-accent); }
-
 /* 大纲底部：两枚轻量新建按钮并排 + 主按钮「＋ 新建章节」+ 单行快捷键提示 */
 .wd-outline-foot.wd-org-foot { gap: 7px; padding: 9px 10px 10px; }
 .wd-outline-newrow.wd-org-newrow { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 0; }

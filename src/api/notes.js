@@ -122,8 +122,10 @@ export function createNoteHandlers(shared) {
           kind: 'markdown',
           tags: Array.isArray(body.tags) ? body.tags.filter(t => typeof t === 'string') : [],
           source: null,
+          ...(typeof body?.fromAnnotationId === 'string' && body.fromAnnotationId.trim() ? { fromAnnotationId: body.fromAnnotationId.trim() } : {}),
           createdAt: now,
           updatedAt: now,
+          processedAt: null,
         }
         const notes = store.getNotes(id)
         notes.push(note)
@@ -178,6 +180,13 @@ export function createNoteHandlers(shared) {
           delete note.docVersion
         }
         if (Array.isArray(body.tags)) note.tags = body.tags.filter(t => typeof t === 'string')
+        // 整理状态：processedAt 为 ISO 时间表示已整理，null 表示仍在收件箱；仅当请求显式带上该字段才改。
+        if (Object.prototype.hasOwnProperty.call(body, 'processedAt')) {
+          const v = body.processedAt
+          note.processedAt = typeof v === 'string' && v.trim() ? v.trim() : null
+        } else if (!Object.prototype.hasOwnProperty.call(note, 'processedAt')) {
+          note.processedAt = null
+        }
         // 主题层已并入大纲：body.topics 不再读写（盘上的旧 note.topics 原样保留，无害）
         note.updatedAt = new Date().toISOString()
         store.saveNotes(id, notes)
@@ -270,6 +279,7 @@ export function createNoteHandlers(shared) {
           source: { kind: 'image-file', fileId: file.id, fileName: file.name },
           createdAt: now,
           updatedAt: now,
+          processedAt: null,
         }
         const notes = store.getNotes(id)
         notes.push(note)
@@ -303,6 +313,7 @@ export function createNoteHandlers(shared) {
           source: { kind: 'local-file', fileId: file.id, fileName: file.name, fileKind: file.kind },
           createdAt: now,
           updatedAt: now,
+          processedAt: null,
         }
         const notes = store.getNotes(id)
         notes.push(note)

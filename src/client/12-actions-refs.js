@@ -38,6 +38,46 @@
     }
 
     /** Zotero 日期原样可能是 2017 / 2017-5 / 2017-5-1 / 2017-05-01 12:00:00，统一成 2017 / 2017-05 / 2017-05-01。 */
+    /** 引用左栏的 Zotero 集合树（项目同步时落盘的扁平先序节点：{ key, name, parentKey, depth }）。 */
+    function refTreeNodes() {
+      const p = S.data.project
+      return p && Array.isArray(p.zoteroTree) ? p.zoteroTree.filter(x => x && x.key) : []
+    }
+
+    /** 某集合在项目集合树里的整棵子树键集（含自己与全部后代）。 */
+    function refCollectionSubtreeKeys(key, nodes = refTreeNodes()) {
+      const set = new Set([key])
+      let changed = true
+      while (changed) {
+        changed = false
+        for (const n of nodes) {
+          if (n.parentKey && set.has(n.parentKey) && !set.has(n.key)) { set.add(n.key); changed = true }
+        }
+      }
+      return set
+    }
+
+    /** 文献是否属于某个集合（含其子集合）；key 为空表示不限集合。 */
+    function refInCollection(ref, key, nodes = refTreeNodes()) {
+      if (!key) return true
+      const keys = Array.isArray(ref && ref.collectionKeys) ? ref.collectionKeys : []
+      if (!keys.length) return false
+      const set = refCollectionSubtreeKeys(key, nodes)
+      return keys.some(k => set.has(k))
+    }
+
+    /** 集合在树里的完整路径名（根到该集合，用 / 连接）。 */
+    function refCollectionPath(key, nodes = refTreeNodes()) {
+      const chain = []
+      let cur = nodes.find(n => n.key === key)
+      let guard = 0
+      while (cur && guard++ < 30) {
+        chain.unshift(cur.name || '未命名集合')
+        cur = cur.parentKey ? nodes.find(n => n.key === cur.parentKey) : null
+      }
+      return chain.join(' / ')
+    }
+
     function fmtRefDate(date) {
       const s = String(date || '').trim()
       if (!s) return 'n.d.'
@@ -112,6 +152,8 @@
         const r = await api(`/projects/${S.data.project.id}/sync`, { method: 'POST', body: {} })
         S.data.refs = r.refs || []
         S.data.project.lastSyncAt = r.lastSyncAt
+        if (Array.isArray(r.zoteroTree)) S.data.project.zoteroTree = r.zoteroTree
+        if (S.ui.refCollectionKey && !S.data.project.zoteroTree.some(n => n.key === S.ui.refCollectionKey)) S.ui.refCollectionKey = ''
         refreshChapterView()
         toast(`已同步 ${r.count} 条文献`)
       } catch (e) { toast('同步失败：' + e.message, 'err') } finally { S.transient._syncingRefs = false }

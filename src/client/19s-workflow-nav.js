@@ -2,13 +2,13 @@
      *
      * 四段之间不做门禁：只做提示与计数，全部派生、不落盘。
      * 段位本身也是派生的——由既有的 S.ui.mode + S.ui.noteView 推出来，不新增第四个状态字段。
-     * P6 起顶栏文案是 ① 笔记 / ② 大纲 / ③ 章节 / ④ 全文；对应关系（括号内是设计稿旧称谓）：
-     *   ① 笔记（资料库）= library + 清单      ② 大纲（整理）= library + 整理
+     * P6 起顶栏文案是 ① 素材 / ② 大纲 / ③ 章节 / ④ 全文（2026-12-20 第①段由「笔记」改名为「素材」）；对应关系（括号内是设计稿旧称谓）：
+     *   ① 素材（资料库 / 笔记页）= library + 笔记 / 资料      ② 大纲（整理）= library + 整理
      *   ③ 章节（整合） = write（起草工位：对着本节规划与笔记写正文）   ④ 全文（正文）= body（统稿检查台）
      */
 
     const WORKFLOW_SEGS = [
-      { key: 'inbox', no: '①', label: '笔记', hint: '收集与整理材料：导入笔记、按主题分类、挂到章节' },
+      { key: 'inbox', no: '①', label: '素材', hint: '收集与整理笔记、批注与资料：导入、Zotero 同步、分类、挂到章节' },
       { key: 'organize', no: '②', label: '大纲', hint: '搭好章节结构与每节规划，把笔记挂到对应小节' },
       { key: 'draft', no: '③', label: '章节', hint: '起草工位：对着本节规划与笔记写正文，可把笔记全文拖进正文' },
       { key: 'body', no: '④', label: '全文', hint: '统稿检查台：通读各章、检查引用与衔接、提交版本并导出' },
@@ -36,6 +36,16 @@
       S.transient.peek = null
       // 离开资料库前把右栏未保存的笔记草稿存掉
       if (S.ui.mode === 'library') flushLibDetailNote()
+      // 批注只属于 ① 素材 → 批注页：切到 ② 大纲 / ③ 章节 / ④ 全文（或 ① 的笔记视图）时收掉批注阅读面板，
+      // 避免 ② 右栏「全部笔记」池旁残留一条批注，跨进写作侧。
+      const curDetail = S.ui.libDetail
+      const curDetailNote = curDetail && curDetail.kind === 'note' && curDetail.id
+        ? (S.data.notes || []).find(n => n.id === curDetail.id)
+        : null
+      if (curDetailNote && typeof isAnnotationNote === 'function' && isAnnotationNote(curDetailNote)) {
+        resetLibDetail()
+        S.ui.libDetail = null
+      }
       const wasLib = S.ui.mode === 'library'
       const willLib = target.mode === 'library'
       S.ui.mode = target.mode
@@ -56,13 +66,20 @@
 
     /** 叶子节点（没有子节点的那些）——「待写 / 草稿」只数叶子，章自己不写正文。 */
     function inboxCounts() {
-      const notes = S.data.notes || []
+      // 只统计写作者的「笔记」；Zotero 批注单列在 ① 批注页，不混入收件箱 / 未归类。
+      const notes = typeof authorNotes === 'function' ? authorNotes() : (S.data.notes || [])
       let unclassified = 0
-      for (const n of notes) if (!usageOf('note', n.id).length) unclassified++
+      let inbox = 0
+      for (const n of notes) {
+        if (!usageOf('note', n.id).length) unclassified++
+        if (typeof noteInInbox === 'function' ? noteInInbox(n) : !n.processedAt) inbox++
+      }
       return {
         candidate: S.cache.candidateCount == null ? null : S.cache.candidateCount,
         unclassified,
         linked: notes.length - unclassified,
+        inbox,
+        processed: notes.length - inbox,
       }
     }
 
@@ -85,6 +102,8 @@
         candidate: c.candidate,
         unclassified: c.unclassified,
         linked: c.linked,
+        inbox: c.inbox,
+        processed: c.processed,
         todo: leaves.filter(x => !String(x.node.draft || '').trim()).length,
         // 提交覆盖所有节点（含带子章节但自己也写了正文的节点），未提交计数与提交范围一致
         uncommitted: uncommittedSummary(all).count,
@@ -126,8 +145,8 @@
       const un = uncommittedSummary()
       // 导航按钮只保留序号 + 名称（保持简洁，不显示「XX 条 / XX 节」）；数量细节放在悬停提示里。
       const meta = {
-        inbox: { tip: `未归类 ${c.unclassified} 条（待归类）· 已挂章节 ${c.linked} 条 · 候选池 ${c.candidate == null ? '打开「挑选批注…」后现算' : c.candidate}` },
-        organize: { tip: `未归类 ${c.unclassified} 条笔记还没挂到任何节点（在 ① 笔记里处理）` },
+        inbox: { tip: `收件箱 ${c.inbox} 条（未整理）· 已整理 ${c.processed} 条 · 已挂章节 ${c.linked} 条` },
+        organize: { tip: `未归类 ${c.unclassified} 条笔记还没挂到任何节点（在 ① 素材里处理）` },
         draft: { tip: `${c.todo} 节还没写` },
         body: { tip: `${un.tip} · 引用问题 ${c.issues}` },
       }
@@ -147,34 +166,5 @@
         if (i) kids.push(h('span', { class: 'wd-flowseg-arrow', 'aria-hidden': 'true' }, ic('right', 11)))
         kids.push(btn(s, i))
       })
-      return h('div', { class: 'wd-seg wd-flowseg', role: 'tablist', 'aria-label': '写作流程：笔记 → 大纲 → 章节 → 全文' }, kids)
-    }
-
-    /* —— ① 笔记：inbox 三态分段 —— */
-
-    /**
-     * 清单视图顶部的三态分段（候选池 / 未归类 / 已挂章节）。
-     * onPick(kindFilter) 由调用方负责刷新清单；这里自己重绘分段本身，保证高亮跟上。
-     */
-    function renderInboxTriad(onPick) {
-      const host = h('div', { class: 'wd-triad-host' })
-      const paint = () => {
-        const c = inboxCounts()
-        const k = S.ui.noteKindFilter
-        const item = (label, n, tip, on, onClick) => h('button', {
-          class: 'wd-seg-btn wd-triad-btn' + (on ? ' on' : ''),
-          type: 'button',
-          title: tip,
-          'aria-pressed': String(!!on),
-          onClick,
-        }, h('span', { class: 'wd-triad-label' }, label), h('span', { class: 'wd-flowseg-badge' }, n == null ? '…' : String(n)))
-        host.innerHTML = ''
-        appendChildren(host, [h('div', { class: 'wd-seg wd-triad', role: 'group', 'aria-label': '笔记收件箱：候选池 / 未归类 / 已挂章节' },
-          item('候选池', c.candidate, '还没采纳的 Zotero 批注 / 文件切块（不落盘）：点一下打开「挑选批注…」，数量现算', false, () => openZoteroPicker()),
-          item('未归类', c.unclassified, '已采纳、没挂任何节点：点一下只看这些，再点一下取消', k === 'unused', () => { onPick(k === 'unused' ? 'all' : 'unused'); paint() }),
-          item('已挂章节', c.linked, '已挂到至少一个节点：点一下只看这些，再点一下取消', k === 'linked', () => { onPick(k === 'linked' ? 'all' : 'linked'); paint() }),
-        )])
-      }
-      paint()
-      return host
+      return h('div', { class: 'wd-seg wd-flowseg', role: 'tablist', 'aria-label': '写作流程：素材 → 大纲 → 章节 → 全文' }, kids)
     }

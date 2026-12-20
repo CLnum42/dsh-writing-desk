@@ -14,6 +14,8 @@ import {
   listZoteroCandidates,
   adoptZoteroNotes,
   importZoteroNotes,
+  syncRefs,
+  projectCollectionTree,
 } from '../src/zotero-sync.js'
 import { sanitizeNoteOrder, sanitizeNoteRank, pruneNoteOrder, pruneNoteRank, UNCLASSIFIED_KEY } from '../src/note-order.js'
 import { legacyTopics, migrateTopicsToTags } from '../src/legacy-topics.js'
@@ -28,14 +30,17 @@ function check(name, cond, detail) {
 }
 
 /* ── 假 store / 假 zotero ── */
-function fakeStore(refs, notes = []) {
-  const state = { notes: notes.map(n => ({ ...n })), refs, touched: 0 }
+function fakeStore(refs, notes = [], project = null) {
+  const state = { notes: notes.map(n => ({ ...n })), refs, touched: 0, project: project ? JSON.parse(JSON.stringify(project)) : null }
   return {
     state,
     getNotes: () => state.notes,
     saveNotes: (_id, next) => { state.notes = next },
     getRefs: () => state.refs,
+    saveRefs: (_id, next) => { state.refs = next },
     touchProject: () => { state.touched++ },
+    getProject: () => state.project,
+    saveProject: p => { state.project = p; return p },
     withProject: async (_id, fn) => fn(),
   }
 }
@@ -179,6 +184,45 @@ const project = { id: 'p_test', zotero: { libraryID: 1 } }
   check('没有理由的列与坏数据被丢掉', !('c2' in rank) && !('bad' in rank) && !('c_gone' in rank) && !(UNCLASSIFIED_KEY in rank), rank)
   check('理由限长', sanitizeNoteRank({ c1: { at: '', reasons: { n1: 'x'.repeat(400) } } }, { chapterIds, noteIds }).c1.reasons.n1.length === 160)
   check('pruneNoteRank 对坏数据返回空表', Object.keys(pruneNoteRank(null, { chapterIds, noteIds })).length === 0)
+}
+
+/* ── 7) 引用同步：Zotero 集合子树与文献集合归属 ── */
+{
+  const tree = [
+    { key: 'ROOT', name: '项目集合', subcollections: [
+      { key: 'A', name: '红楼梦', subcollections: [
+        { key: 'A1', name: '合译', subcollections: [] },
+      ] },
+      { key: 'B', name: '访谈', subcollections: [] },
+    ] },
+    { key: 'OTHER', name: '旁支', subcollections: [] },
+  ]
+  const items = {
+    ROOT: [{ key: 'R0', itemType: 'book', title: '总览' }],
+    A: [{ key: 'R1', itemType: 'journalArticle', title: '合译研究' }],
+    A1: [{ key: 'R1', itemType: 'journalArticle', title: '合译研究' }, { key: 'R2', itemType: 'thesis', title: '博士论文' }],
+    B: [{ key: 'R0', itemType: 'book', title: '总览' }, { key: 'R3', itemType: 'journalArticle', title: '访谈录' }],
+    OTHER: [{ key: 'X9', itemType: 'book', title: '不该出现' }],
+  }
+  const fakeZ = {
+    async getCollections() { return tree },
+    async getCollectionItems(key) { return items[key] || [] },
+  }
+  const proj = { id: 'p_sync', name: '测试项目', zotero: { libraryID: 1, collectionKey: 'ROOT', includeSubcollections: true } }
+  const store = fakeStore([], [], proj)
+  const refs = await syncRefs(store, fakeZ, proj)
+  const flat = projectCollectionTree(tree, 'ROOT', true)
+  check('集合树按先序扁平化并保留父子关系（根 + 2 子 + 1 孙）', flat.length === 4 && flat[0].key === 'ROOT' && flat[0].parentKey === null && flat.find(n => n.key === 'A1').parentKey === 'A' && flat.find(n => n.key === 'A1').depth === 2, flat)
+  check('项目集合树落盘到 project.zoteroTree', Array.isArray(store.state.project.zoteroTree) && store.state.project.zoteroTree.length === 4, store.state.project && store.state.project.zoteroTree)
+  const byKey = Object.fromEntries(refs.map(r => [r.key, r]))
+  check('父集合与子集合的文献合并去重（不含项目集合之外的 OTHER）', refs.length === 4 && ['R0', 'R1', 'R2', 'R3'].every(k => byKey[k]) && !byKey.X9, refs.map(r => r.key))
+  check('每篇文献记录所属集合键（可同时属于父集合与子集合）', byKey.R1.collectionKeys.includes('A') && byKey.R1.collectionKeys.includes('A1') && byKey.R2.collectionKeys.join(',') === 'A1' && byKey.R3.collectionKeys.join(',') === 'B', { R1: byKey.R1.collectionKeys, R2: byKey.R2.collectionKeys, R3: byKey.R3.collectionKeys })
+  check('mapRef 保留原有元数据字段并带 collectionKeys 默认值', byKey.R1.title === '合译研究' && byKey.R1.itemType === 'journalArticle' && Array.isArray(byKey.R1.collectionKeys))
+
+  const projNoSub = { id: 'p_sync2', name: '测试项目2', zotero: { libraryID: 1, collectionKey: 'ROOT', includeSubcollections: false } }
+  const store2 = fakeStore([], [], projNoSub)
+  const refs2 = await syncRefs(store2, fakeZ, projNoSub)
+  check('不包含子集合时：集合树只有根节点、只取根集合的文献', store2.state.project.zoteroTree.length === 1 && store2.state.project.zoteroTree[0].key === 'ROOT' && refs2.length === 1 && refs2[0].key === 'R0' && refs2[0].collectionKeys.join(',') === 'ROOT', { tree: store2.state.project.zoteroTree, refs: refs2.map(r => [r.key, r.collectionKeys]) })
 }
 
 if (fails) {

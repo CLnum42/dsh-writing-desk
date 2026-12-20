@@ -38,7 +38,8 @@
     function dockNavList(noteId) {
       const ch = currentChapterForLink()
       const linked = ch ? (ch.noteIds || []).filter(id => S.data.notes.some(n => n.id === id)) : []
-      const base = linked.includes(noteId) && linked.length > 1 ? linked : S.data.notes.map(n => n.id)
+      const fallback = typeof authorNotes === 'function' ? authorNotes().map(n => n.id) : S.data.notes.map(n => n.id)
+      const base = linked.includes(noteId) && linked.length > 1 ? linked : fallback
       return base.includes(noteId) ? base : [noteId, ...base]
     }
 
@@ -55,7 +56,8 @@
         refreshRegion('dock')
         return
       }
-      const list = (Array.isArray(listIds) && listIds.length ? listIds : S.data.notes.map(x => x.id))
+      const fallbackIds = typeof authorNotes === 'function' ? authorNotes().map(x => x.id) : S.data.notes.map(x => x.id)
+      const list = (Array.isArray(listIds) && listIds.length ? listIds : fallbackIds)
         .filter(id => S.data.notes.some(x => x.id === id))
       if (!list.includes(noteId)) list.unshift(noteId)
       S.transient.peek = { kind: 'note', id: noteId, list }

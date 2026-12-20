@@ -201,7 +201,7 @@ function makeFetch() {
     }
     if (method === 'GET' && p === '/projects/p1/notes?summary=1') return json({ notes: JSON.parse(JSON.stringify(server.notes)) })
     if (method === 'POST' && p === '/projects/p1/notes') {
-      const note = { id: 'n_new1', title: body.title || '未命名笔记', content: body.content || '', kind: 'markdown', tags: body.tags || [], source: null, createdAt: '2026-12-18T12:00:00.000Z', updatedAt: '2026-12-18T12:00:00.000Z' }
+      const note = { id: 'n_new1', title: body.title || '未命名笔记', content: body.content || '', kind: 'markdown', tags: body.tags || [], source: null, processedAt: null, createdAt: '2026-12-18T12:00:00.000Z', updatedAt: '2026-12-18T12:00:00.000Z' }
       server.notes.push(note)
       return json({ note })
     }
@@ -212,6 +212,7 @@ function makeFetch() {
       if (typeof body.title === 'string') n.title = body.title
       if (typeof body.content === 'string') n.content = body.content
       if (Array.isArray(body.tags)) n.tags = body.tags.slice()
+      if (Object.prototype.hasOwnProperty.call(body, 'processedAt')) n.processedAt = body.processedAt
       n.updatedAt = '2026-12-19T12:00:00.000Z'
       return json({ note: JSON.parse(JSON.stringify(n)) })
     }
@@ -276,7 +277,7 @@ const factorySrc = `
   return {
     S, h, ic, appendChildren,
     setRoot(el) { rootEl = el },
-    render, currentSeg, setSeg, segCounts, inboxCounts, renderSegNav, renderInboxTriad,
+    render, currentSeg, setSeg, segCounts, inboxCounts, renderSegNav, noteInInbox,
     buildLibraryInner, refreshRegion, notePassesFilter, usageOf, WORKFLOW_SEGS,
     commitHasChanges, chapterHash, commitChangeSummary,
     createCommentAtCurrentPosition, chapterCommentInfo, locateComment, updateReviseBtn, closeSelToolbar,
@@ -312,9 +313,9 @@ const outline = [
   ch('c3', '第三章', '这一章也写好了。'),
 ]
 const notes = [
-  { id: 'n1', title: '已挂的笔记', content: '挂在第一章。', kind: 'local', source: {}, tags: ['方法'], updatedAt: '2026-12-01T10:00:00Z' },
-  { id: 'n2', title: '未归类 A', content: '还没挂。', kind: 'local', source: {}, tags: ['方法', '理论'], updatedAt: '2026-12-02T10:00:00Z' },
-  { id: 'n3', title: '未归类 B', content: '也没挂。', kind: 'local', source: {}, tags: [], updatedAt: '2026-12-03T10:00:00Z' },
+  { id: 'n1', title: '已挂的笔记', content: '挂在第一章。', kind: 'local', source: {}, tags: ['方法'], updatedAt: '2026-12-01T10:00:00Z', processedAt: '2026-12-01T10:00:00Z' },
+  { id: 'n2', title: '未归类 A', content: '还没挂。', kind: 'local', source: {}, tags: ['方法', '理论'], updatedAt: '2026-12-02T10:00:00Z', processedAt: null },
+  { id: 'n3', title: '未归类 B', content: '也没挂。', kind: 'local', source: {}, tags: [], updatedAt: '2026-12-03T10:00:00Z', processedAt: '2026-12-03T10:00:00Z' },
 ]
 server = { project: { id: 'p1', name: '四段导航冒烟' }, notes: JSON.parse(JSON.stringify(notes)), outline: JSON.parse(JSON.stringify(outline)) }
 S.data.project = JSON.parse(JSON.stringify(server.project))
@@ -361,12 +362,12 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
 /* ── 2) 顶栏四段与派生计数 ── */
 {
   const segs = host.querySelectorAll('.wd-flowseg-btn')
-  check('四段按流程顺序排列（笔记 / 大纲 / 章节 / 全文）', segs.length === 4 && textOf(segs[0]).includes('笔记') && textOf(segs[1]).includes('大纲') && textOf(segs[2]).includes('章节') && textOf(segs[3]).includes('全文') && textOf(segs[0]).includes('①') && textOf(segs[1]).includes('②') && textOf(segs[2]).includes('③') && textOf(segs[3]).includes('④'), segs.map(textOf))
+  check('四段按流程顺序排列（素材 / 大纲 / 章节 / 全文）', segs.length === 4 && textOf(segs[0]).includes('素材') && textOf(segs[1]).includes('大纲') && textOf(segs[2]).includes('章节') && textOf(segs[3]).includes('全文') && textOf(segs[0]).includes('①') && textOf(segs[1]).includes('②') && textOf(segs[2]).includes('③') && textOf(segs[3]).includes('④'), segs.map(textOf))
   check('段与段之间有箭头', host.querySelectorAll('.wd-flowseg-arrow').length === 3)
   check('当前段高亮在 ① 资料库', segs[0].classList.contains('on') && !segs[1].classList.contains('on'))
   const badges = segs.map(b => b.querySelector('.wd-flowseg-badge'))
   check('导航按钮保持简洁：不显示「XX 条 / XX 节」数量徽标', badges.every(b => !b), badges.map(x => x ? textOf(x) : null))
-  check('数量细节保留在悬停提示里（未归类 2 条 / 待写 1 节）', String(segs[0].title).includes('未归类 2 条') && String(segs[2].title).includes('1 节还没写'), segs.map(b => b.title))
+  check('数量细节保留在悬停提示里（收件箱 1 条 / 待写 1 节）', String(segs[0].title).includes('收件箱 1 条') && String(segs[0].title).includes('已整理 2 条') && String(segs[2].title).includes('1 节还没写'), segs.map(b => b.title))
   const c = client.segCounts()
   check('计数全部派生：未归类 2 / 已挂 1 / 待写 1 / 未提交 2 / 引用问题 0',
     c.unclassified === 2 && c.linked === 1 && c.todo === 1 && c.uncommitted === 2 && c.issues === 0, c)
@@ -546,7 +547,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('还有待写节也能直接进 ④（不做门禁）', client.segCounts().todo === 1)
 }
 
-/* ── 4) ① 笔记三栏：左分类目录 / 中清单 / 右阅读编辑 ── */
+/* ── 4) ① 笔记三栏：左视图 + 叠加筛选 / 中清单 / 右就地编辑 ── */
 {
   const bodyEl = host.querySelector('.wd-lib-body')
   check('笔记清单是左中右三栏外壳（notes3）', !!bodyEl && bodyEl.classList.contains('notes3') && Array.from(bodyEl.children).filter(c => !c.classList.contains('wd-note-nav-backdrop')).length === 3, bodyEl && bodyEl.children.map(c => c.className))
@@ -555,49 +556,106 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('右栏空状态提示从中间选一条笔记', textOf(bodyEl.querySelector('.wd-lib-detail-empty')).includes('从中间选一条笔记'), bodyEl.querySelector('.wd-lib-detail-empty') && textOf(bodyEl.querySelector('.wd-lib-detail-empty')))
   const nav = bodyEl.querySelector('.wd-note-nav')
   const navText = textOf(nav)
-  check('左栏包含状态 / 主题标签 / 章节归属 / 类型四个分类区', ['状态', '主题标签', '章节归属', '类型'].every(t => navText.includes(t)), navText)
-  check('左栏状态计数：全部 3 / 待分拣 2 / 已挂章节 1 / 候选池 …', navText.includes('全部笔记') && navText.includes('3') && navText.includes('待分拣') && navText.includes('2') && navText.includes('已挂章节') && navText.includes('1') && navText.includes('候选池') && navText.includes('…'), navText)
-  check('主题标签复用 note.tags：未标主题 1 / #方法 2 / #理论 1', navText.includes('未标主题') && navText.includes('#方法') && navText.includes('#理论') && textOf(nav.querySelectorAll('.wd-note-nav-item').find(b => textOf(b).includes('#方法'))).includes('2'), navText)
-  check('章节归属列出大纲章节（第一章）', navText.includes('第一章'), navText)
-  check('默认清单列出全部 3 条并显示范围与计数', listRows().length === 3 && textOf(bodyEl.querySelector('.wd-note-scope-title')) === '全部笔记' && textOf(bodyEl.querySelector('.wd-note-scope-count')) === '共 3 条', bodyEl.querySelector('.wd-note-list-head') && textOf(bodyEl.querySelector('.wd-note-list-head')))
+  check('左栏包含视图 / 主题标签 / 筛选（章节归属 + 来源）', ['视图', '主题标签', '筛选', '章节归属', '来源（可多选）'].every(t => navText.includes(t)), navText)
+  check('左栏不再有「待分拣」「候选池」', !navText.includes('待分拣') && !navText.includes('候选池'), navText)
   const navBtnBy = label => nav.querySelectorAll('.wd-note-nav-item').find(b => textOf(b).startsWith(label))
+  check('视图计数：全部 3 / 收件箱 1 / 已整理 2', textOf(navBtnBy('全部笔记')) === '全部笔记3' && textOf(navBtnBy('收件箱')) === '收件箱1' && textOf(navBtnBy('已整理')) === '已整理2', [textOf(navBtnBy('全部笔记')), textOf(navBtnBy('收件箱')), textOf(navBtnBy('已整理'))])
+  check('主题标签复用 note.tags：未标主题 1 / #方法 2 / #理论 1', navText.includes('未标主题') && textOf(navBtnBy('#方法')) === '#方法2' && textOf(navBtnBy('#理论')) === '#理论1', navText)
+  check('章节归属折叠为选择器，不再把整棵大纲常驻左栏', navText.includes('未挂章节') && navText.includes('选择章节…') && !navText.includes('第一章'), navText)
+  check('来源（原类型）只列笔记类四类（批注已移到批注页签）', ['Zotero 笔记', '文档', '图片笔记', '本地笔记'].every(t => navText.includes(t)) && !navText.includes('Zotero 批注'), navText)
+  const tools = bodyEl.querySelector('.wd-note-actions-row')
+  const toolBtns = tools ? tools.querySelectorAll('.wd-btn') : []
+  check('工具条只留「新建」（主按钮）与「导入」两个入口', toolBtns.length === 2 && textOf(toolBtns[0]) === '新建' && textOf(toolBtns[1]) === '导入' && toolBtns[0].classList.contains('wd-btn-primary') && !tools.querySelector('.wd-iconbtn'), tools && textOf(tools))
+  check('默认清单列出全部 3 条并显示视图名与计数', listRows().length === 3 && textOf(bodyEl.querySelector('.wd-note-scope-title')) === '全部笔记' && textOf(bodyEl.querySelector('.wd-note-scope-count')) === '共 3 条', bodyEl.querySelector('.wd-note-list-head') && textOf(bodyEl.querySelector('.wd-note-list-head')))
   check('当前默认「全部笔记」高亮', navBtnBy('全部笔记').classList.contains('active'))
 
-  // 状态筛选
-  fire(navBtnBy('待分拣'), 'click', { target: navBtnBy('待分拣') })
-  await sleep(10)
-  check('点「待分拣」：只看未归类 2 条（独立状态字段，不再占用 noteKindFilter）', S.ui.noteStatusFilter === 'unused' && S.ui.noteKindFilter === 'all' && listRows().sort().join(',') === 'n2,n3', listRows())
-  check('中栏顶部显示当前分类「待分拣」', textOf(host.querySelector('.wd-note-scope-title')) === '待分拣' && !!host.querySelector('.wd-note-nav .wd-note-nav-item.active'))
-  fire(host.querySelector('.wd-note-nav .wd-note-nav-item.active'), 'click', { target: host.querySelector('.wd-note-nav .wd-note-nav-item.active') })
-  await sleep(10)
-  check('再点一次取消过滤，回到全部 3 条', S.ui.noteStatusFilter === 'all' && listRows().length === 3, listRows())
+  // 统一导入面板
+  fire(toolBtns[1], 'click', { target: toolBtns[1] })
+  await sleep(15)
+  {
+    const modal = doc.body.querySelector('.wd-modal')
+    const mtxt = modal ? textOf(modal) : ''
+    check('点「导入」打开统一导入面板（三个来源页签）', !!modal && ['从 Zotero 文献', '本机文件', '同步 Zotero 改动'].every(t => mtxt.includes(t)), mtxt.slice(0, 120))
+    check('导入面板默认在「从 Zotero 文献」页：有「挑选批注与笔记…」与低频的「全部导入 Zotero 批注…」', mtxt.includes('挑选批注与笔记…') && mtxt.includes('全部导入 Zotero 批注…'), mtxt.slice(0, 200))
+    const tabFiles = modal && modal.querySelector('[data-import-tab="files"]')
+    fire(tabFiles, 'click', { target: tabFiles })
+    await sleep(10)
+    const modal2 = doc.body.querySelector('.wd-modal')
+    const mtxt2 = modal2 ? textOf(modal2) : ''
+    check('切到「本机文件」页：上传 / 导入文件夹按钮与空列表提示', mtxt2.includes('上传文件…') && mtxt2.includes('导入文件夹…') && mtxt2.includes('还没有归档文件'), mtxt2.slice(0, 200))
+    const closeBtn = modal2.querySelector('.wd-modal-head .wd-iconbtn')
+    fire(closeBtn, 'click', { target: closeBtn })
+    await sleep(5)
+    // 放入一条已归档文件，再打开面板验证列表与动作
+    S.data.files = [{ id: 'f_doc', name: '讲义.docx', kind: 'docx', size: 2048, createdAt: '2026-12-20T08:00:00Z', hasText: true }]
+    fire(toolBtns[1], 'click', { target: toolBtns[1] })
+    await sleep(10)
+    const modal3 = doc.body.querySelector('.wd-modal')
+    fire(modal3.querySelector('[data-import-tab="files"]'), 'click', { target: modal3.querySelector('[data-import-tab="files"]') })
+    await sleep(10)
+    const modal4 = doc.body.querySelector('.wd-modal')
+    const ftxt = modal4 ? textOf(modal4) : ''
+    check('已归档文件在导入面板里可见：名称 / 类型 / 整份导入为笔记 / 挑选段落… / 预览 / 删除', ftxt.includes('讲义.docx') && ftxt.includes('Word') && ftxt.includes('整份导入为笔记') && ftxt.includes('挑选段落…') && ftxt.includes('预览') && ftxt.includes('删除'), ftxt.slice(0, 240))
+    const close4 = modal4.querySelector('.wd-modal-head .wd-iconbtn')
+    fire(close4, 'click', { target: close4 })
+    await sleep(5)
+    S.data.files = []
+  }
 
-  // 标签筛选 + 单选主分类互斥
-  const tagBtn = () => host.querySelectorAll('.wd-note-nav .wd-note-nav-item').find(b => textOf(b).startsWith('#方法'))
-  fire(tagBtn(), 'click', { target: tagBtn() })
+  // 视图：收件箱
+  fire(navBtnBy('收件箱'), 'click', { target: navBtnBy('收件箱') })
   await sleep(10)
-  check('点主题标签 #方法：只剩带该标签的 n1 / n2，且平铺不按来源分组', S.ui.noteTagFilter === '方法' && listRows().sort().join(',') === 'n1,n2' && !host.querySelector('.wd-note-list-col .wd-lib-group'), listRows())
-  check('标签筛选时中栏顶部显示「主题标签 · #方法」', textOf(host.querySelector('.wd-note-scope-title')) === '主题标签 · #方法')
-  const theoryBtn = () => host.querySelectorAll('.wd-note-nav .wd-note-nav-item').find(b => textOf(b).startsWith('#理论'))
-  fire(theoryBtn(), 'click', { target: theoryBtn() })
+  check('点「收件箱」：只看未标已整理的 n2（独立于是否挂章节）', S.ui.noteScope === 'inbox' && listRows().join(',') === 'n2', listRows())
+  check('中栏顶部显示「收件箱」并出现同名筹码，清单平铺', textOf(host.querySelector('.wd-note-scope-title')) === '收件箱' && textOf(host.querySelector('.wd-note-chips')).includes('收件箱') && !host.querySelector('.wd-note-list-col .wd-lib-group'), textOf(host.querySelector('.wd-note-chips')))
+  fire(navBtnBy('收件箱'), 'click', { target: navBtnBy('收件箱') })
   await sleep(10)
-  check('切到另一个标签 #理论：只剩 n2，旧标签条件被替换', S.ui.noteTagFilter === '理论' && listRows().join(',') === 'n2', listRows())
+  check('再点一次「收件箱」取消视图，回到全部 3 条', S.ui.noteScope === 'all' && listRows().length === 3, listRows())
+
+  // 标签：可多选（AND），并与其它组叠加
+  const tagBtn = t => host.querySelectorAll('.wd-note-nav .wd-note-nav-item').find(b => textOf(b).startsWith('#' + t))
+  fire(tagBtn('方法'), 'click', { target: tagBtn('方法') })
+  await sleep(10)
+  check('点主题标签 #方法：只剩 n1 / n2，清单平铺并出现 #方法 筹码', S.ui.noteTagFilters.join(',') === '方法' && listRows().sort().join(',') === 'n1,n2' && !host.querySelector('.wd-note-list-col .wd-lib-group') && textOf(host.querySelector('.wd-note-chips')).includes('#方法') && textOf(host.querySelector('.wd-note-scope-title')) === '全部笔记', listRows())
+  fire(tagBtn('理论'), 'click', { target: tagBtn('理论') })
+  await sleep(10)
+  check('再点 #理论：标签组内多选为 AND（同时含有），只剩 n2', S.ui.noteTagFilters.slice().sort().join(',') === '方法,理论' && listRows().join(',') === 'n2', { tags: S.ui.noteTagFilters, rows: listRows() })
+  const inboxBtn2 = () => host.querySelectorAll('.wd-note-nav .wd-note-nav-item').find(b => textOf(b).startsWith('收件箱'))
+  fire(inboxBtn2(), 'click', { target: inboxBtn2() })
+  await sleep(10)
+  check('不同组可叠加：收件箱 + #方法 + #理论 → 仍是 n2', S.ui.noteScope === 'inbox' && listRows().join(',') === 'n2', listRows())
+  const chips = host.querySelectorAll('.wd-note-chips .wd-note-chip')
+  check('已选条件以筹码显示：收件箱 / #方法 / #理论', chips.length === 3 && ['收件箱', '#方法', '#理论'].every(t => textOf(host.querySelector('.wd-note-chips')).includes(t)), textOf(host.querySelector('.wd-note-chips')))
+  const theoryChip = [...chips].find(c => textOf(c).includes('#理论'))
+  fire(theoryChip, 'click', { target: theoryChip })
+  await sleep(10)
+  check('点筹码可单独移除该项：#理论 去掉，#方法 与收件箱保留', S.ui.noteTagFilters.join(',') === '方法' && S.ui.noteScope === 'inbox' && listRows().join(',') === 'n2', { tags: S.ui.noteTagFilters, scope: S.ui.noteScope, rows: listRows() })
+  const clearBtn = host.querySelector('.wd-note-list-head .wd-linkbtn')
+  check('有视图 / 筛选时显示「清除筛选」', !!clearBtn && textOf(clearBtn) === '清除筛选')
+  fire(clearBtn, 'click', { target: clearBtn })
+  await sleep(10)
+  check('点「清除筛选」回到全部并清空视图与筹码', S.ui.noteScope === 'all' && S.ui.noteTagFilters.length === 0 && listRows().length === 3 && !host.querySelector('.wd-note-chips .wd-note-chip'), listRows())
+
+  // 未标主题 + 来源 + 章节选择器
   const noTagBtn = () => host.querySelectorAll('.wd-note-nav .wd-note-nav-item').find(b => textOf(b).startsWith('未标主题'))
   fire(noTagBtn(), 'click', { target: noTagBtn() })
   await sleep(10)
-  check('点「未标主题」：只剩没有标签的 n3', S.ui.noteTagFilter === '__none__' && listRows().join(',') === 'n3', listRows())
-
-  // 章节归属筛选
-  const chBtn = () => host.querySelectorAll('.wd-note-nav .wd-note-nav-item').find(b => textOf(b).trim().startsWith('第一章'))
-  fire(chBtn(), 'click', { target: chBtn() })
+  check('点「未标主题」：只剩没有标签的 n3', S.ui.noteTagFilters.join(',') === '__none__' && listRows().join(',') === 'n3', listRows())
+  const srcBtn = label => host.querySelectorAll('.wd-note-nav-src').find(b => textOf(b).startsWith(label))
+  fire(srcBtn('本地笔记'), 'click', { target: srcBtn('本地笔记') })
   await sleep(10)
-  check('点章节归属「第一章」：只看挂到该章的 n1，标签条件被清空', S.ui.noteChapterFilter === 'c1' && S.ui.noteTagFilter === '' && listRows().join(',') === 'n1', listRows())
-  check('中栏顶部显示「章节归属 · 第一章」', textOf(host.querySelector('.wd-note-scope-title')) === '章节归属 · 第一章')
-  const clearBtn = host.querySelector('.wd-note-list-head .wd-linkbtn')
-  check('有主分类时显示「清除筛选」', !!clearBtn && textOf(clearBtn) === '清除筛选')
+  check('来源可叠加：未标主题 + 本地笔记 → n3', S.ui.noteSourceFilters.join(',') === 'local' && listRows().join(',') === 'n3', listRows())
   fire(clearBtn, 'click', { target: clearBtn })
   await sleep(10)
-  check('点「清除筛选」回到全部，且「全部笔记」重新高亮', S.ui.noteChapterFilter === '' && listRows().length === 3 && host.querySelectorAll('.wd-note-nav .wd-note-nav-item').find(b => textOf(b).startsWith('全部笔记')).classList.contains('active'), listRows())
+  const pickBtn = () => host.querySelectorAll('.wd-note-nav .wd-note-nav-item').find(b => textOf(b).includes('选择章节…'))
+  fire(pickBtn(), 'click', { target: pickBtn() })
+  await sleep(10)
+  const menu = doc.body.querySelector('.wd-menu')
+  check('点「选择章节…」弹出章节菜单（不限章节 + 未挂章节 + 大纲各章）', !!menu && textOf(menu).includes('不限章节') && textOf(menu).includes('第一章') && textOf(menu).includes('研究背景'), menu && textOf(menu).slice(0, 120))
+  const chItem = menu && [...menu.querySelectorAll('.wd-menu-item')].find(b => textOf(b).includes('第一章'))
+  if (chItem) { fire(chItem, 'click', { target: chItem }); await sleep(10) }
+  check('菜单选「第一章」：只看挂到该章的 n1，筹码与左栏都显示「章节：第一章」', S.ui.noteChapterFilter === 'c1' && listRows().join(',') === 'n1' && textOf(host.querySelector('.wd-note-chips')).includes('章节：第一章') && textOf(host.querySelector('.wd-note-nav')).includes('章节：第一章'), { chf: S.ui.noteChapterFilter, rows: listRows(), chips: textOf(host.querySelector('.wd-note-chips')) })
+  fire(clearBtn, 'click', { target: clearBtn })
+  await sleep(10)
 
   // 左栏收起 / 展开
   const toggle = host.querySelector('.wd-note-nav-toggle')
@@ -627,6 +685,26 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('窄窗点遮罩可收起分类抽屉', !host.querySelector('.wd-lib-body').classList.contains('nav-drawer-open'))
   wdRoot.removeAttribute('data-narrow')
 
+  // 批量：标为已整理（只给收件箱里的笔记写 processedAt）
+  S.transient.noteSel.add('n2'); S.transient.noteSel.add('n3')
+  client.refreshRegion('lib')
+  await sleep(10)
+  const bar0 = host.querySelector('.wd-batchbar')
+  const procAct = bar0 && [...bar0.querySelectorAll('.wd-btn')].find(b => textOf(b) === '标为已整理')
+  check('批量条在选中有收件箱笔记时出现「标为已整理」', !!procAct, bar0 && textOf(bar0))
+  if (procAct) {
+    fire(procAct, 'click', { target: procAct })
+    await sleep(80)
+    const n2 = S.data.notes.find(x => x.id === 'n2')
+    const procPuts = calls.filter(c => c.method === 'PUT' && c.path === '/projects/p1/notes/n2' && c.body && Object.prototype.hasOwnProperty.call(c.body, 'processedAt'))
+    const n3Put = calls.filter(c => c.method === 'PUT' && c.path === '/projects/p1/notes/n3')
+    check('批量标为已整理：给收件箱里的 n2 写 processedAt，已整理的 n3 不重复写', !!n2.processedAt && n2.processedAt !== null && S.transient.noteSel.size === 0 && procPuts.length === 1 && n3Put.length === 0, { n2: n2.processedAt, procPuts, n3Put })
+    check('标为已整理走 PUT /notes/:id 的 processedAt 字段', procPuts.length === 1 && typeof procPuts[0].body.processedAt === 'string', procPuts)
+  }
+  // 还原 n2 为收件箱，供后续断言
+  S.data.notes.find(x => x.id === 'n2').processedAt = null
+  const srvN2 = server.notes.find(x => x.id === 'n2'); if (srvN2) srvN2.processedAt = null
+
   // 批量打标签
   S.transient.noteSel.add('n2'); S.transient.noteSel.add('n3')
   client.refreshRegion('lib')
@@ -645,7 +723,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       input.value = '新标签, #方法'
       const beforeCalls = calls.length
       fire(okBtn, 'click', { target: okBtn })
-      await sleep(80)
+      await sleep(120)
       const n2 = S.data.notes.find(n => n.id === 'n2')
       const n3 = S.data.notes.find(n => n.id === 'n3')
       const putCalls = calls.slice(beforeCalls).filter(c => c.method === 'PUT' && /^\/projects\/p1\/notes\//.test(c.path))
@@ -653,11 +731,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       check('打完标签清空选择、关闭弹窗并刷新清单', S.transient.noteSel.size === 0 && !doc.body.querySelector('.wd-modal') && textOf(host.querySelector('.wd-note-nav')).includes('#新标签'), textOf(host.querySelector('.wd-note-nav')))
     }
   }
-
-  S.cache.candidateCount = 7
-  client.refreshRegion('lib')
-  await sleep(10)
-  check('候选池算过之后显示真实数量', textOf(host.querySelector('.wd-note-nav')).includes('候选池') && textOf(host.querySelectorAll('.wd-note-nav .wd-note-nav-item').find(b => textOf(b).startsWith('候选池'))).includes('7'), textOf(host.querySelectorAll('.wd-note-nav .wd-note-nav-item').find(b => textOf(b).startsWith('候选池'))))
+  check('导入入口已收敛：① 笔记页只有面板入口，不再有「更多」菜单 / 候选池导航', !textOf(host.querySelector('.wd-note-nav')).includes('候选池') && !host.querySelector('.wd-note-actions-row .wd-iconbtn') && !host.querySelector('.wd-note-actions-row').textContent.includes('挑选批注'))
 
   // 清理标签改动，避免影响后文断言
   delete server.notes.find(n => n.id === 'n2').tags
@@ -1116,7 +1190,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /noteCardLead\(n/.test(boardSrc) && /noteSourceLabel\(n\)/.test(boardSrc)
       && /noteCardLead\(it/.test(matSrc) && /noteSourceLabel\(it\)/.test(matSrc)
       && /noteCardLead\(note/.test(peekSrc) && /noteSourceLabel\(note\)/.test(peekSrc)
-      && /noteCardLead\(note/.test(detailSrc) && /noteSourceLabel\(note\)/.test(detailSrc))
+      && /noteSourceHint\(note\)/.test(detailSrc))
   check('AI 摘要只按需生成：服务端有独立接口，客户端由长笔记按钮触发，导入流程不调用',
     /summarizeNoteAi/.test(notesApiSrc) && /aiSummary\s*=\s*\{/.test(notesApiSrc)
       && /async function generateNoteSummary/.test(notesActionSrc) && /noteSummaryBusy/.test(notesActionSrc)

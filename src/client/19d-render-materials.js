@@ -381,7 +381,9 @@
       const linkedNote = new Set(chapter.noteIds || [])
       const linkedRef = new Set(chapter.refKeys || [])
       const addRows = []
-      for (const it of S.data.notes) {
+      // 「可添加」的笔记候选只放写作者的笔记；批注不混进章节笔记池（需先在 ① 批注转为笔记）
+      const noteCandidates = typeof authorNotes === 'function' ? authorNotes() : (S.data.notes || [])
+      for (const it of noteCandidates) {
         if (linkedNote.has(it.id) || !matSearchText('note', it).includes(q)) continue
         if (addRows.length >= MAT_SEARCH_LIMIT) break
         addRows.push(matAddRow('note', it))

@@ -3,7 +3,7 @@
     /*
      * ② 大纲三栏（2026-12-20 统一规划稿编辑器）：
      *   · 左栏 = 大纲章节：只显示标题与层级，既是「看哪一章」的选择器，也是投放目标
-     *           （拖到章节行 = 挂到这一章；从选中节点拖来 = 改挂过去；拖到「未归类」= 解除全部章节关联）；
+     *           （拖到章节行 = 挂到这一章；从选中节点拖来 = 改挂过去；解除全部章节关联走菜单）；
      *   · 中栏 = 选中节点及其全部后代合并成的一张连续规划稿（先序展开，每个节点一节）：
      *           - 顶栏（保存 / 撤销 / 重做 + 写作设定浮层 + 章节正文跳转）、工具栏（含「笔记」插入）、ProseMirror 编辑面与底栏，
      *             由 19na-board-plan-rich.js 统一构建；每节正文绑定 node.planDoc（不进入章节 / 全文）；
@@ -739,7 +739,7 @@
 
     /**
      * 左栏：章节大纲（与写作页左栏共用同一套组件与交互，见 19b-render-outline.js）。
-     * 整理页多出的只有两件事：每行同时是笔记的投放目标；底部多一行「未归类」。
+     * 整理页多出的只有一件事：每行同时是笔记的投放目标（解除全部章节关联走「挂到章节…」菜单）。
      */
     function boardOutlineCol() {
       const cols = boardColumns()
@@ -748,25 +748,6 @@
           ? renderOutlineTree(S.data.outline, 0, null, { variant: 'organize' })
           : h('div', { class: 'wd-org-empty' }, '还没有章节。点右上角「＋ 章节」手动添加或导入大纲。'),
       )
-      if (cols.length) {
-        // 「未归类」：投放目标（解除全部章节关联）；点一下 = 右栏只看未归类
-        const noneRow = h('button', {
-          class: 'wd-node-row wd-org-ch wd-org-none' + (S.ui.boardHideUsed ? ' active' : ''),
-          type: 'button',
-          dataset: { chapterId: BOARD_NONE },
-          'aria-current': S.ui.boardHideUsed ? 'true' : null,
-          title: '把笔记拖到这里 = 解除全部章节关联；点一下 = 右栏只看未归类',
-          onClick: () => {
-            S.ui.boardHideUsed = !S.ui.boardHideUsed
-            saveUiPrefs()
-            if (libListRefresh) libListRefresh()
-          },
-        },
-          h('span', { class: 'wd-node-title wd-org-ch-t' }, '未归类'),
-        )
-        boardDropTarget(noneRow, BOARD_NONE)
-        treeHost.appendChild(noneRow)
-      }
       return h('aside', { class: 'wd-org-outline', 'aria-label': '章节大纲' },
         renderOutlineHead('organize'),
         typeof renderOutlineDocTitleBlock === 'function' ? renderOutlineDocTitleBlock() : null,
@@ -1038,12 +1019,15 @@
 
     function boardPoolNotes() {
       const q = S.ui.noteFilter.trim().toLowerCase()
-      const list = sortedNotes(S.data.notes.filter(n => notePassesBoardFilter(n, q)))
+      // ② 大纲右栏「全部笔记」只放写作者的笔记；Zotero 批注留在 ① 批注页，提炼为笔记后才进入这里
+      const pool = typeof authorNotes === 'function' ? authorNotes() : (S.data.notes || [])
+      const list = sortedNotes(pool.filter(n => notePassesBoardFilter(n, q)))
       return S.ui.boardHideUsed ? list.filter(n => !usageOf('note', n.id).length) : list
     }
 
     function boardPoolItems(list, key, canDrop) {
-      if (!S.data.notes.length) return h('div', { class: 'wd-empty' }, '还没有笔记。\n可以点「新建笔记」从零写一条，点「导入笔记」从本机导入 Word / Markdown / 文本 / 图片，或点「挑选批注…」从 Zotero 只导入有用的那几条。')
+      const poolHasNotes = (typeof authorNotes === 'function' ? authorNotes().length : S.data.notes.length) > 0
+      if (!poolHasNotes) return h('div', { class: 'wd-empty' }, '还没有笔记。\n可以点「新建」从零写一条，点「导入」从 Zotero / 本机导入，或先去 ① 素材的「批注」把有用的批注转为笔记。')
       if (!list.length) return h('div', { class: 'wd-empty' }, S.ui.boardHideUsed ? '没有未归类的笔记。' : '没有匹配的笔记。')
       return list.map(n => boardPoolRow(n, key, canDrop))
     }
@@ -1148,7 +1132,8 @@
       const key = orgChapterId()
       const canDrop = !!key
       const search = h('input', { class: 'wd-input', placeholder: '筛选笔记（标题 / 内容 / 标签）…', value: S.ui.noteFilter, 'data-focus-key': 'filter-notes' })
-      const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['zotero-annotation', 'Zotero 批注'], ['file', '文件段落'], ['image', '图片笔记'], ['local', '本地笔记']], S.ui.noteKindFilter, '按类型筛选', v => { S.ui.noteKindFilter = v; boardPaintPool() })
+      const kindVal = S.ui.noteKindFilter === 'zotero-annotation' ? 'all' : S.ui.noteKindFilter
+      const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['file', '文件段落'], ['image', '图片笔记'], ['local', '本地笔记']], kindVal, '按类型筛选（不含批注）', v => { S.ui.noteKindFilter = v; boardPaintPool() })
       const sortSel = libSelect([['updated', '最近更新'], ['title', '标题'], ['page', '页码']], S.ui.noteSort, '排序', v => { S.ui.noteSort = v; boardPaintPool() })
       const colorHost = h('div', { class: 'wd-colorbar-host' })
       const countEl = h('span', { class: 'wd-mat-count' })
@@ -1173,23 +1158,14 @@
           search,
           kindSel,
           sortSel,
-          h('button', { class: 'wd-btn wd-btn-sm', title: '新建一条空白笔记，直接开始写', onClick: () => openLibDetail('note', null) }, ic('plus', 13), '新建笔记'),
+          h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', title: '新建一条空白笔记，直接开始写', onClick: () => openLibDetail('note', null) }, ic('plus', 13), '新建'),
           h('button', {
             class: 'wd-btn wd-btn-sm',
-            title: '从本机导入为笔记：Word / Markdown / 文本（各成一条独立笔记，Word 转为完整 Markdown），图片（每张生成一条图片笔记，可改标题和说明）',
-            onClick: importNotesFromLocal,
-          }, ic('download', 13), '导入笔记'),
-          h('button', {
-            class: 'wd-btn wd-btn-sm wd-btn-primary',
-            title: '从 Zotero 项目文献池里按颜色 / 类型 / 关键词挑选要导入的批注',
-            onClick: openZoteroPicker,
-          }, ic('book', 13), '挑选批注…'),
-          h('button', {
-            class: 'wd-iconbtn',
-            title: '更多：上传文件 / 导入文件夹（存档到资料） / 同步 Zotero 改动 / 全部导入',
-            'aria-label': '更多操作',
-            onClick: e => openMenu(e.currentTarget, noteMoreMenuItems(), 'left'),
-          }, ic('more', 14)),
+            title: '从 Zotero 文献或本机文件导入笔记…',
+            'aria-haspopup': 'dialog',
+            dataset: { openImport: '1' },
+            onClick: () => openImportPanel(),
+          }, ic('download', 13), '导入'),
         ),
         colorHost,
         listEl,

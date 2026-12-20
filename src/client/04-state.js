@@ -27,7 +27,7 @@
         model: null,
         view: 'home',
         mode: 'write',            // 'write' | 'library'
-        libTab: 'notes',          // ① 笔记页签：notes（笔记工作台）| refs（次级入口「引用」）
+        libTab: 'notes',          // ① 素材页签：notes（写作者的笔记）| annos（Zotero 批注）| refs（资料）
         leftOpen: true,
         rightOpen: true,
         focusMode: false,
@@ -39,9 +39,17 @@
         noteFilter: '',
         fileFilter: '',
         refFilter: '',
-        noteStatusFilter: 'all',   // ① 笔记左栏「状态」：all | unused（待分拣）| linked（已挂章节）；与类型 / 标签 / 章节 / 颜色共用「单选一个主分类」
-        noteTagFilter: '',         // ① 笔记左栏「主题标签」：'' = 不限；'__none__' = 未标主题；其它 = note.tags 中的标签
-        noteChapterFilter: '',     // ① 笔记左栏「章节归属」：'' = 不限；'__none__' = 未挂章节；其它 = 章节节点 id
+        refCollectionKey: '',     // 引用左栏：当前选中的 Zotero 集合键；'' = 全部文献
+        refTypeFilters: [],       // 引用左栏：文献类型筛选（多选 OR，Zotero itemType）
+        refTagFilters: [],        // 引用左栏：Zotero 标签筛选（多选 AND）
+        refOnlyCited: false,      // 引用左栏：只看当前章节正文已引
+        refOnlyChapter: false,    // 引用左栏：只看当前章节可引范围
+        refNavOpen: true,         // 引用左栏分类目录是否展开（按项目记住；窄窗口自动改为抽屉）
+        refCollapsed: {},         // 引用左栏集合树折叠：collectionKey -> true
+        noteScope: 'all',          // ① 笔记左栏「视图」：all（全部笔记）| inbox（收件箱，未标已整理）| processed（已整理）
+        noteTagFilters: [],        // ① 笔记主题标签筛选（可多选，组内 AND；'__none__' = 未标主题）
+        noteSourceFilters: [],     // ① 笔记来源筛选（可多选，组内 OR）：zotero-note | file | image | local（批注不在此池）
+        noteChapterFilter: '',     // ① 笔记章节归属筛选：'' = 不限；'__none__' = 未挂章节；其它 = 章节节点 id
         noteNavOpen: true,         // ① 笔记左栏分类目录是否展开（按项目记住；窄窗口自动改为抽屉）
         noteKindFilter: 'all',    // ① 笔记左栏「类型」/ ② 大纲右栏类型筛选：all | zotero-note | zotero-annotation | file | image | local
         noteSort: 'updated',      // ① 笔记排序：updated | title | page

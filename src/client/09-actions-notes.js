@@ -51,6 +51,29 @@
       return String(n.content !== undefined ? n.content : (n.preview || ''))
     }
 
+    /* —— 素材三分类：笔记 / 批注 / 资料 ——
+     * 批注 = Zotero 的原始阅读痕迹（kind === 'zotero-annotation'），只作依据，不算写作者的笔记。
+     * 笔记 = 写作者自己的输出：本地新建、Zotero 独立笔记、文件段落、图片笔记、由批注提炼的笔记。
+     * 资料 = Zotero 文献池（S.data.refs），用于引用与导出参考文献。
+     */
+    function isAnnotationNote(n) {
+      return !!(n && n.kind === 'zotero-annotation')
+    }
+
+    function authorNotes() {
+      return (S.data.notes || []).filter(n => n && !isAnnotationNote(n))
+    }
+
+    function annotationNotes() {
+      return (S.data.notes || []).filter(n => n && isAnnotationNote(n))
+    }
+
+    /** 某条批注是否已经提炼成笔记；有则返回那条笔记（通过 fromAnnotationId 关联）。 */
+    function promotedNoteOfAnnotation(annoId) {
+      if (!annoId) return null
+      return (S.data.notes || []).find(n => n && n.fromAnnotationId === annoId && !isAnnotationNote(n)) || null
+    }
+
     function noteBaseName(fileName) {
       const s = String(fileName || '').trim()
       if (!s) return ''
@@ -227,12 +250,13 @@
       if (S.ui.mode === 'library') { openLibDetail('note', id); return }
       resetLibDetail()
       S.ui.mode = 'library'
-      S.ui.libTab = 'notes'
+      const targetTab = typeof libDetailTabOf === 'function' ? libDetailTabOf('note', id) : 'notes'
+      S.ui.libTab = targetTab
       S.ui.libDetail = { kind: 'note', id }
       syncLibDetailState()
       saveUiPrefs()
       render()
-      if (libDetailState && libDetailState.mode === 'edit') focusLibDetailNote(!id)
+      if (libDetailState && libDetailState.isNew) focusLibDetailNote(true)
     }
 
     async function importZoteroNotes() {
@@ -244,7 +268,7 @@
       const refreshNotes = async () => {
         try { S.data.notes = (await api(`/projects/${S.data.project.id}/notes?summary=1`)).notes || S.data.notes } catch { /* ignore */ }
         S.cache.noteFull = {}
-        S.ui.libTab = 'notes'
+        S.ui.libTab = 'annos'   // 「全部导入 Zotero 批注」只导入批注，导入后停在批注页签
         refreshChapterView()
       }
       let result = null
