@@ -1436,6 +1436,7 @@
             h('span', { class: 'wd-badge', title: r.itemType || '' }, refTypeLabel(r.itemType)),
             r.status === 'leftProject' ? h('span', { class: 'wd-badge wd-badge-warn', title: '仍在你 Zotero 的文献库里，只是不在本项目绑定的集合中；保留在资料池，引用不受影响；移回集合后下次同步自动恢复' }, '已移出项目集合') : null,
             r.status === 'missing' ? h('span', { class: 'wd-badge wd-badge-err', title: 'Zotero 里已查不到这条文献（可能已移入回收站或删除）；记录与引用都保留，恢复条目后下次同步自动回到正常' }, '已不在 Zotero') : null,
+            r.attachmentChangedAt ? h('span', { class: 'wd-badge wd-badge-warn', title: ({ replaced: 'PDF 附件已更换：旧批注的打开链接会改为打开文献条目，不再跳旧 PDF', removed: 'PDF 附件已移除：旧批注的打开链接会改为打开文献条目', modified: 'PDF 附件大小有变，可能已重新识别或增删页：已导入的批注页码可能偏移，请核对' })[r.attachmentChangeKind] || 'PDF 附件有变化，请核对页码与批注位置' }, r.attachmentChangeKind === 'modified' ? '附件可能有变' : '附件已变更') : null,
             ctx.cited.has(r.key) ? h('span', { class: 'wd-badge wd-badge-ok', title: `所选章节「${chapterTitle}」正文已引用这条资料` }, '已引用') : null,
             ctx.chapterKeys.has(r.key) ? h('span', { class: 'wd-badge wd-badge-accent', title: `已加入所选章节「${chapterTitle}」的可引范围` }, '章节可引') : null,
           ),

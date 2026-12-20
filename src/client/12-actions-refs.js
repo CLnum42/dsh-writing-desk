@@ -152,7 +152,7 @@
 
     function refSyncChangeTotal(c) {
       if (!c) return 0
-      return ['added', 'updated', 'moved', 'leftProject', 'missing', 'restored'].reduce((n, k) => n + ((c[k] || []).length), 0)
+      return ['added', 'updated', 'moved', 'leftProject', 'missing', 'restored', 'attachments'].reduce((n, k) => n + ((c[k] || []).length), 0)
     }
 
     /** 文献同步结果弹窗：字段级元信息 diff、移出集合 / 已不在 Zotero / 恢复 / 新增（方案 P0 口径）。 */
@@ -174,6 +174,7 @@
           stat((c.leftProject || []).length, '条已移出项目集合', 'warn'),
           stat((c.missing || []).length, '条已不在 Zotero', 'err'),
           stat((c.restored || []).length, '条恢复'),
+          stat((c.attachments || []).length, '条附件有变化', 'warn'),
           stat(c.unchanged || 0, '条一致'),
         ),
         h('div', { class: 'wd-form-hint' }, '书目元数据以 Zotero 为准，已自动跟随；正文引用与参考文献会按最新文献信息渲染。'),
@@ -184,6 +185,10 @@
         sec('集合归属变化', c.moved, it => h('div', { class: 'wd-sync-inline' },
           h('span', { class: 'wd-sync-title' }, it.title || it.key), ' · ',
           h('span', { class: 'wd-faint' }, `${(it.from || []).length} 个集合 → ${(it.to || []).length} 个集合`))),
+        sec('附件变化', c.attachments, it => h('div', { class: 'wd-sync-inline' },
+          h('span', { class: 'wd-sync-title' }, it.title || it.key), ' · ',
+          h('span', { class: 'wd-faint' }, ({ replaced: 'PDF 附件已更换', removed: 'PDF 附件已移除', modified: 'PDF 附件大小有变，可能已重新识别或增删页' })[it.kind] || '附件有变化'))),
+        (c.attachments || []).length ? h('div', { class: 'wd-form-hint' }, '附件更换或移除后，旧批注的「在 Zotero 中打开」会改为打开文献条目并提示，不再跳失效的旧 PDF；已导入的批注需在笔记同步面板核验（可能列为「Zotero 里已找不到」）。同 key 附件大小变化只作提示，不改批注页码，已有截图照旧保留。') : null,
         (c.leftProject || []).length ? h('div', { class: 'wd-sync-sec' },
           h('div', { class: 'wd-sync-sec-title' }, `已移出项目集合（${c.leftProject.length}）`),
           h('div', { class: 'wd-form-hint' }, '这些文献仍在你的 Zotero 文献库里，只是不在本项目绑定的集合中。记录保留在资料池并标「已移出项目集合」，引用不受影响；移回集合后下次同步自动恢复。'),

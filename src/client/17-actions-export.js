@@ -57,10 +57,11 @@
     }
 
     /** 调导出接口但不下载。返回 { blob, filename, markdown?, warnings, referenceCount }。 */
-    async function requestExport({ format = 'md', chapterIds = null, styleKey, noteStyle = 'footnote', signal } = {}) {
+    async function requestExport({ format = 'md', chapterIds = null, styleKey, noteStyle = 'footnote', versionId, signal } = {}) {
       const payload = { format, noteStyle }
       if (Array.isArray(chapterIds) && chapterIds.length) payload.chapterIds = chapterIds
       if (styleKey) payload.styleKey = styleKey
+      if (versionId) payload.versionId = versionId
       const res = await fetch(BASE + `/projects/${S.data.project.id}/export`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -91,16 +92,16 @@
     }
 
     /** 导出并下载：带进度通知，可取消。成功返回 true。 */
-    async function runExport({ format = 'md', chapterIds = null, styleKey, noteStyle = 'footnote' } = {}) {
+    async function runExport({ format = 'md', chapterIds = null, styleKey, noteStyle = 'footnote', versionId } = {}) {
       if (!S.data.project) return false
       try { await flushSave() } catch { /* ignore */ }
       const ac = new AbortController()
       const note = progressToast({ title: format === 'docx' ? '正在生成 Word 文档…' : '正在生成 Markdown…', onCancel: () => ac.abort() })
       try {
-        const r = await requestExport({ format, chapterIds, styleKey, noteStyle, signal: ac.signal })
+        const r = await requestExport({ format, chapterIds: versionId ? null : chapterIds, styleKey, noteStyle, versionId, signal: ac.signal })
         downloadBlob(r.blob, r.filename)
         if (r.warnings.length) toast(r.warnings[0], 'warn')
-        const scoped = Array.isArray(chapterIds) && chapterIds.length ? '（所选章节）' : ''
+        const scoped = versionId ? '（按历史版本）' : (Array.isArray(chapterIds) && chapterIds.length ? '（所选章节）' : '')
         note.finish(format === 'docx' ? `已导出 Word 文档${scoped}` : `已导出 Markdown${scoped}（${r.referenceCount || 0} 条参考文献）`)
         return true
       } catch (e) {
@@ -135,13 +136,20 @@
       let mode = scope === 'current' && !hit ? 'all' : scope
       let styleKey = S.data.project.citationStyle === 'apa' ? 'apa' : 'gb7714'
       let noteStyle = 'footnote'
+      // P1：按历史版本导出（章节与参考文献都用该版本快照里冻结的内容）
+      let versionId = ''
+      let versionList = []
       const selected = new Set(hit ? subtreeIds(hit.node) : [])
       let focusId = null
       let issuesExpanded = false
+      const versionLabel = () => { const v = versionList.find(x => x.id === versionId); return v ? (v.label || v.id) : versionId }
       let btnMd = null, btnDocx = null, btnPreview = null
       // 上一次预览对应的「范围 + 样式」；变了就撤掉旧预览，免得照着旧内容导出新范围
       let previewKey = null
-      const scopeKey = () => { const ids = idsFor(); return JSON.stringify([mode, ids ? [...ids].sort() : null, styleKey, noteStyle]) }
+      const scopeKey = () => { const ids = idsFor(); return JSON.stringify([mode, ids ? [...ids].sort() : null, styleKey, noteStyle, versionId]) }
+      const versionRow = h('div', { class: 'wd-form-row', style: { marginTop: '10px' } }, h('label', null, '版本'))
+      const versionSel = h('select', { class: 'wd-input', 'aria-label': '导出哪个版本', style: { maxWidth: '420px' } }, h('option', { value: '' }, '当前文献库（最新稿件）'))
+      versionRow.appendChild(versionSel)
       const seg = h('div', { class: 'wd-seg', role: 'group', 'aria-label': '导出范围' })
       const styleSeg = h('div', { class: 'wd-seg', role: 'group', 'aria-label': '引用样式' })
       const noteSeg = h('div', { class: 'wd-seg', role: 'group', 'aria-label': '注释导出方式' })
@@ -156,10 +164,11 @@
         seg.replaceChildren()
         ;[['all', '整书'], ['current', '当前章节'], ['selected', '所选章节']].forEach(([k, label]) => {
           seg.appendChild(h('button', {
-            class: 'wd-seg-btn' + (mode === k ? ' on' : ''),
+            class: 'wd-seg-btn' + (mode === k && !versionId ? ' on' : ''),
             type: 'button',
-            disabled: k === 'current' && !hit,
-            'aria-pressed': mode === k ? 'true' : 'false',
+            disabled: versionId ? true : (k === 'current' && !hit),
+            title: versionId ? '按历史版本导出时固定导出该版本的整份快照' : undefined,
+            'aria-pressed': mode === k && !versionId ? 'true' : 'false',
             onClick: () => { mode = k; refresh() },
           }, label))
         })
@@ -227,7 +236,11 @@
         const flat = nodes ? flatten(nodes) : flatten(S.data.outline)
         // 「所选章节」一个都没勾时 scopeChapters 返回 null（整书），但导出按钮是禁用的，
         // 这里不能显示整书摘要，必须明说「请至少勾选一个章节」。
-        if (emptyScope() || (nodes && !nodes.length)) {
+        if (versionId) {
+          const snap = versionList.find(x => x.id === versionId)
+          summary.textContent = `将按历史版本「${versionLabel()}」导出整份快照${snap && snap.chapterCount ? `（${snap.chapterCount} 个章节` : '（'}${snap && snap.wordCount ? ` · ${snap.wordCount} 字）` : '）'}；章节与参考文献都用该版本冻结的内容，不受之后 Zotero 元信息或正文修改影响`
+          issueBox.replaceChildren()
+        } else if (emptyScope() || (nodes && !nodes.length)) {
           summary.textContent = '请至少勾选一个章节。'
           issueBox.replaceChildren()
         } else {
@@ -254,9 +267,10 @@
             }
           }
         }
-        if (btnMd) btnMd.disabled = emptyScope()
-        if (btnDocx) btnDocx.disabled = emptyScope()
-        if (btnPreview) btnPreview.disabled = emptyScope()
+        const noScope = !versionId && emptyScope()
+        if (btnMd) btnMd.disabled = noScope
+        if (btnDocx) btnDocx.disabled = noScope
+        if (btnPreview) btnPreview.disabled = noScope
         if (previewKey !== null && previewKey !== scopeKey()) {
           previewKey = null
           previewBox.replaceChildren(h('div', { class: 'wd-form-hint' }, '范围或引用样式已变化，上次预览已失效，请重新点击「预览 Markdown」。'))
@@ -264,13 +278,13 @@
       }
 
       btnPreview = h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: async () => {
-        if (emptyScope()) return
+        if (!versionId && emptyScope()) return
         const key = scopeKey()
         btnPreview.disabled = true
         previewBox.replaceChildren(h('div', { class: 'wd-form-hint' }, '正在生成预览…'))
         try {
           try { await flushSave() } catch { /* ignore */ }
-          const r = await requestExport({ format: 'md', chapterIds: idsFor(), styleKey, noteStyle })
+          const r = await requestExport({ format: 'md', chapterIds: versionId ? null : idsFor(), styleKey, noteStyle, versionId: versionId || undefined })
           if (scopeKey() !== key) {
             // 请求在途时范围 / 样式又变了：这份预览已经不对应现在的导出内容
             previewBox.replaceChildren(h('div', { class: 'wd-form-hint' }, '范围或引用样式已变化，上次预览已失效，请重新点击「预览 Markdown」。'))
@@ -283,14 +297,27 @@
           )
         } catch (e) {
           previewBox.replaceChildren(h('div', { class: 'wd-err-text' }, '预览失败：' + e.message))
-        } finally { btnPreview.disabled = emptyScope() }
+        } finally { btnPreview.disabled = !versionId && emptyScope() }
       } }, '预览 Markdown')
 
       const doExport = async format => {
-        if (emptyScope()) return
-        const ok = await runExport({ format, chapterIds: idsFor(), styleKey, noteStyle })
+        if (!versionId && emptyScope()) return
+        const ok = await runExport({ format, chapterIds: versionId ? null : idsFor(), styleKey, noteStyle, versionId: versionId || undefined })
         if (ok) closeModal()
       }
+
+      versionSel.addEventListener('change', () => { versionId = versionSel.value || ''; focusId = null; previewBox.replaceChildren(); previewKey = null; refresh() })
+      // 版本列表按需取；失败不影响当前文献库导出
+      api(`/projects/${S.data.project.id}/versions`).then(r => {
+        versionList = Array.isArray(r && r.versions) ? r.versions : []
+        versionSel.replaceChildren(h('option', { value: '' }, '当前文献库（最新稿件）'))
+        versionList.forEach(v => {
+          const when = String(v.createdAt || '').slice(0, 16).replace('T', ' ')
+          const meta = [when, v.chapterCount ? `${v.chapterCount} 节` : '', v.wordCount ? `${v.wordCount} 字` : ''].filter(Boolean).join(' · ')
+          versionSel.appendChild(h('option', { value: v.id }, `${v.label || v.id}${meta ? '（' + meta + '）' : ''}`))
+        })
+        versionSel.value = versionId
+      }).catch(() => { /* 版本列表不可用时保持“当前文献库” */ })
       const footer = [
         h('span', { class: 'wd-form-hint', style: { marginRight: 'auto' } }, '引用样式只影响本次导出，不改动项目设置。'),
         h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '取消'),
@@ -302,7 +329,8 @@
         title: '导出',
         width: 720,
         content: h('div', null,
-          h('div', { class: 'wd-form-row' }, h('label', null, '范围'), seg),
+          versionRow,
+          h('div', { class: 'wd-form-row', style: { marginTop: '10px' } }, h('label', null, '范围'), seg),
           list,
           h('div', { class: 'wd-form-row', style: { marginTop: '10px' } }, h('label', null, '引用样式'), styleSeg),
           h('div', { class: 'wd-form-row', style: { marginTop: '10px' } }, h('label', null, '注释导出'), noteSeg),

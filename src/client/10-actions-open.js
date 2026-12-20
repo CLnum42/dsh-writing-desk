@@ -10,7 +10,7 @@
           closeModal(true)
           render()
           toast('已读取默认应用中的修改并同步到笔记，随后用默认应用打开')
-        } else if (r && r.mode === 'zotero') toast('已在 Zotero 中打开')
+        } else if (r && r.mode === 'zotero') toast(r.notice || '已在 Zotero 中打开', r.notice ? 'warn' : undefined)
         else if (r && r.mode === 'default-app') toast('已用默认应用打开')
       } catch (e) { toast('打开失败：' + e.message, 'err') }
     }

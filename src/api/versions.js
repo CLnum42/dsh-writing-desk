@@ -86,8 +86,9 @@ export function createVersionHandlers(shared) {
       const format = body.format === 'docx' ? 'docx' : 'md'
       const noteStyle = body.noteStyle === 'endnote' ? 'endnote' : 'footnote'
       // 范围导出：chapterIds 为空表示整书；选中父章节会连同其子章节一起导出，引用按导出范围重新编号
-      const scope = selectChapters(allChapters, body.chapterIds)
-      if (Array.isArray(body.chapterIds) && body.chapterIds.length && (!scope || !scope.length)) {
+      // 按历史版本导出时范围固定为该版本快照的整份章节（当前大纲的章节 id 对旧快照没有意义）
+      const scope = body.versionId ? null : selectChapters(allChapters, body.chapterIds)
+      if (!body.versionId && Array.isArray(body.chapterIds) && body.chapterIds.length && (!scope || !scope.length)) {
         throw new HttpError(400, '所选章节不存在或已被删除')
       }
       const chapters = scope || allChapters

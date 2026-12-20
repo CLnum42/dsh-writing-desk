@@ -1,6 +1,6 @@
 # 写作台 ↔ Zotero 数据交换方案
 
-> 状态：**P0 已落地（2026-12-20），P1 / P2 待实施**。本文回答四个问题——Zotero 端已同步笔记有更新怎么办、写作台笔记改动要不要回写 Zotero、文献文件变化（变更 / 删除 / 移动）怎么办、文献元信息变化要不要同步——并给出原则、数据模型与分期落地路径。现状依据：`src/zotero-sync.js`、`src/zotero-media.js`、`src/open.js`、`src/api/notes.js`、`src/client/19p-zotero-sync.js` 与本机 Zotero MCP 工具清单（2026-12-20 探测，32 个工具，含 `write_note` / `write_tag` / `write_metadata` / `get_item_details` 等）。
+> 状态：**P0、P1 已落地（2026-12-20），P2 待实施**。本文回答四个问题——Zotero 端已同步笔记有更新怎么办、写作台笔记改动要不要回写 Zotero、文献文件变化（变更 / 删除 / 移动）怎么办、文献元信息变化要不要同步——并给出原则、数据模型与分期落地路径。现状依据：`src/zotero-sync.js`、`src/zotero-media.js`、`src/open.js`、`src/api/notes.js`、`src/client/19p-zotero-sync.js` 与本机 Zotero MCP 工具清单（2026-12-20 探测，32 个工具，含 `write_note` / `write_tag` / `write_metadata` / `get_item_details` 等）。
 
 ## 0. 结论速览
 
@@ -264,3 +264,23 @@ remoteMoved = remote ≠ base
 - 旧的「你手动改过」分组字段名仍沿用 `edited`（行内带 `localDirty: true`），接口没有改名以免破坏既有调用与测试。
 - 版本冻结已落盘并支持 `exportProject({ versionId })`，但导出弹窗还没有「导出此版本」入口。
 - 附件 key 变化后的链接回退、截图缺失占位、附件可能变更提示属于 P1；发布为 Zotero 子笔记、本地元数据覆盖、增量同步属于 P2，均未开始。
+
+
+### P1 口径与附件 / 冲突处置（2026-12-20 已落地）
+
+| 编号 | 方案条目 | 落地情况 | 主要位置 |
+| --- | --- | --- | --- |
+| P1-1 | 笔记冲突三选 | 同步面板冲突行（原「你手动改过」→「两边都改过」）提供**保留我的 / 采用 Zotero / 并存两条**：`POST /projects/:pid/notes/:nid/zotero-sync/keep-local`（内容不动，记 `remoteDismissedHash` 为被拒的 Zotero 版本指纹，Zotero 再改前不再提示）、`take-remote`（覆盖为 Zotero 当前版本，覆盖前写 `.sync-backups/notes-*.json`，被覆盖的本地标题 / 正文留在 `note.localBackup`）、`fork-both`（Zotero 新版另存为新笔记并挂同一来源 `forkedFrom`；本地版本保留正文、解除来源改回 `note` 并记 `forkedFromZotero`）。服务端每次重新抓 Zotero 核定，不信任客户端内容；来源已删返回 409 提示转为独立笔记 | `src/zotero-sync.js` `resolveZoteroConflict`、`src/api/notes.js`、`src/router.js`、`src/client/19p-zotero-sync.js` |
+| P1-2 | 笔记差异空白规范化 | 真机实测 45 条「有改动」绝大多数只是 Zotero 抽取文本的空格差异。新增 `normalizeNoteText`：折叠连续空白与换行、去掉两个 CJK 字符之间的空格，仅用于比较（不改存储内容，也不改 `noteBaseHash`，避免已有基线失效） | `src/zotero-sync.js` |
+| P1-3 | 附件健康 | `mapRef` 增记 `attachmentKeys`、`pdfKey`、`pdfSize`（来自集合条目的 `attachments`）。同步时检测：PDF 被替换（key 变）、被移除、同 key 大小有变（可能重新 OCR / 增删页），进 `changes.attachments`（`replaced` / `modified` / `removed`），不算书目元信息更新，只提示不删记录；文献记 `attachmentChangedAt`、`attachmentChangeKind`。资料列表显示「附件已变更 / 附件可能有变」徽标、详情显示说明，同步结果弹窗单列「附件变化」并给出口径说明 | `src/zotero-sync.js`、`src/zotero.js`（无新增调用）、`src/client/12-actions-refs.js`、`19e`、`19g` |
+| P1-4 | 附件 key 失效时打开回退 | `zoteroNoteTarget(note, ref)`：批注笔记记录的 `attachmentKey` 与文献当前 `pdfKey` 不同（或 PDF 已移除）时，不再拼 `open-pdf` 死链，改开 `zotero://select/library/items/<itemKey>`（条目页），`/open` 返回 `notice`，客户端用 warn toast 提示「原批注位置可能失效」。附件未变或文献未同步过附件信息时保持原行为 | `src/open.js`、`src/api/notes.js`、`src/client/10-actions-open.js` |
+| P1-5 | 截图缺失占位 | 已有（P8/P9）：`zotero-media` 逐张返回 `exists`，笔记右栏截图带对缺失图显示灰色「p.N 未找到」占位并提示可在 Zotero 中查看；本轮未改动 | `src/client/19g-render-lib-detail.js` |
+| P1-6 | 导出弹窗按版本导出 | 导出弹窗新增「版本」下拉：当前文献库（最新稿件）或任一历史快照；选中快照后范围固定为该版本整份快照（范围按钮禁用），提示「章节与参考文献都用该版本冻结的内容」，预览 / 导出 Word / Markdown 均带 `versionId`。服务端在带 `versionId` 时忽略 `chapterIds` 与其校验 | `src/client/17-actions-export.js`、`src/api/versions.js` |
+| P1-7 | 测试 | `host-test.mjs` 新增「P1 zotero data exchange ok」：空白规范化、附件三类变化与日志、打开回退、冲突三选各自的结果与日志 / 备份、Zotero 再变重新提示、异常返回、三个新端点 404；按版本导出补测忽略 `chapterIds`。`client-flow-test.mjs` 同步面板用例改为验证三个按钮与 `keep-local` / `take-remote` / `fork-both` 调用，同步结果弹窗补附件分组 | `scripts/host-test.mjs`、`scripts/client-flow-test.mjs` |
+
+**P1 简化与遗留（交给 P2）**
+
+- 合并笔记的成员更新仍只在 `diffDraftAgainstNote` 比对合并后的合并草稿（任一成员变化会显示为整条合并笔记的改动），没有列出「哪个成员变了」的细项；三选对合并笔记可用但 `take-remote` 仅刷新合并内容与基线，不做成员级拆分。
+- `fork-both` 后原本地笔记的 `kind` 一律改回 `note`，不保留批注颜色等展示字段；新副本保留完整来源字段。
+- 附件健康只跟踪 PDF 主附件（`attachmentKeys` 记录全部附件但暂不逐个比较）；Zotero 内批注被删后的清理策略仍只给「转为独立笔记」一个出口。
+- 发布为 Zotero 子笔记、本地元数据覆盖回写、增量同步仍属 P2，未开始。

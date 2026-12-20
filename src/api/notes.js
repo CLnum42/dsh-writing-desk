@@ -11,6 +11,7 @@ import {
   checkZoteroSync as checkZoteroChanges,
   applyZoteroSync as applyZoteroChanges,
   rebaseNoteToLocal,
+  resolveZoteroConflict as resolveZoteroConflictByAction,
   detachZoteroNote as detachZoteroSource,
   looksTruncated,
 } from '../zotero-sync.js'
@@ -385,6 +386,18 @@ export function createNoteHandlers(shared) {
       return { note: r.note, changed: r.changed }
     },
 
+    /** P1 冲突三选：take-remote（采用 Zotero）/ keep-local（保留我的）/ fork-both（并存两条）。 */
+    async resolveZoteroConflict(id, nid, action) {
+      const project = mustProject(id)
+      if (!['take-remote', 'keep-local', 'fork-both'].includes(action)) throw new HttpError(400, '不支持的冲突处置方式')
+      const r = await resolveZoteroConflictByAction(store, zotero, project, nid, action)
+      if (r.reason === 'not-found') throw new HttpError(404, '笔记不存在')
+      if (r.reason === 'not-zotero') throw new HttpError(409, '这条笔记不是来自 Zotero，无需同步')
+      if (r.reason === 'source-gone') throw new HttpError(409, 'Zotero 里已找不到这条笔记的来源，可在同步面板里把它转为独立笔记')
+      if (r.reason === 'item-gone') throw new HttpError(409, '这条笔记所属的文献已不在项目文献池里')
+      return r
+    },
+
     /** 「转为独立笔记」：解除与 Zotero 来源的同步关系，正文 / 标题 / 标签 / 章节关联保留，来源记入 originalSource。 */
     async detachZoteroNote(id, nid) {
       mustProject(id)
@@ -494,7 +507,7 @@ export function createNoteHandlers(shared) {
         const result = await store.withProject(id, async () => prepareLocalNote(store, id, targetId))
         if (result.url) {
           await runOpenCommand(result.url)
-          return { ok: true, mode: 'zotero', target: result.url }
+          return { ok: true, mode: 'zotero', target: result.url, ...(result.notice ? { notice: result.notice } : {}) }
         }
         await runOpenCommand(result.file)
         const out = { ok: true, mode: 'default-app', path: result.file }

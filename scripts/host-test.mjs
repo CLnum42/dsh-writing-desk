@@ -978,7 +978,8 @@ console.log('zotero import unit ok')
   seedRefs[0].title = '后来改过的题名'
   seedRefs[0].date = '2024'
   seed.saveRefs(apid, seedRefs)
-  const mdFrozen = await J('POST', `/projects/${apid}/export`, { format: 'md', versionId: vid })
+  // 按版本导出时忽略当前大纲的 chapterIds（旧快照的章节 id 与当前无关）
+  const mdFrozen = await J('POST', `/projects/${apid}/export`, { format: 'md', versionId: vid, chapterIds: ['not-in-snapshot'] })
   const mdNow = await J('POST', `/projects/${apid}/export`, { format: 'md' })
   const txtFrozen = typeof mdFrozen === 'string' ? mdFrozen : JSON.stringify(mdFrozen)
   const txtNow = typeof mdNow === 'string' ? mdNow : JSON.stringify(mdNow)
@@ -987,6 +988,159 @@ console.log('zotero import unit ok')
   fs.rmSync(dir, { recursive: true, force: true })
   fs.rmSync(path.join('/tmp/wd-test-data', 'projects', apid), { recursive: true, force: true })
   console.log('P0 zotero data exchange ok')
+}
+
+// —— 方案 P1：冲突三选（保留我的 / 采用 Zotero / 并存两条）、空白规范化、附件健康、打开回退 ——
+{
+  const { syncRefs, checkZoteroSync, resolveZoteroConflict, normalizeNoteText, noteBaseHash, diffDraftAgainstNote } = await import('../src/zotero-sync.js')
+  const { zoteroNoteTarget, zoteroNoteUrl } = await import('../src/open.js')
+  const dir = '/tmp/wd-test-data-p1'
+  fs.rmSync(dir, { recursive: true, force: true })
+  const st = createStore(dir)
+  const pid = 'p_p1'
+  const t0 = '2026-01-01T00:00:00.000Z'
+  st.createProject({ id: pid, name: 'P1 测试', createdAt: t0, updatedAt: t0, zotero: { libraryID: 1, collectionKey: 'ROOT', includeSubcollections: false } })
+
+  // — 1. 笔记空白规范化：只差中英文空格不算改动 —
+  {
+    const a = '约为44万，霍译和杨译 said+ 人称代词'
+    const b = '约为 44 万，霍译 和杨译 said+ 人 称代词'
+    if (normalizeNoteText(a) !== normalizeNoteText(b)) throw new Error('空白规范化应把两种写法视为一致：' + JSON.stringify([normalizeNoteText(a), normalizeNoteText(b)]))
+    const n = { title: 't', content: a, tags: [], sourceTags: [], sourceBase: { hash: noteBaseHash('t', a), syncedAt: t0 } }
+    if (diffDraftAgainstNote(n, { title: 't', content: b, tags: [], source: { page: 1, color: '' } }).includes('content')) throw new Error('只差空格的正文不应判为内容改动')
+    if (!diffDraftAgainstNote(n, { title: 't', content: '完全不同的内容', tags: [], source: { page: 1, color: '' } }).includes('content')) throw new Error('真实差异仍应判为改动')
+  }
+
+  // — 2. 文献同步：附件替换 / 大小变化 / 移除，且不算元信息更新 —
+  {
+    const tree = [{ key: 'ROOT', name: '项目', subcollections: [] }]
+    let items = {
+      ROOT: [
+        { key: 'R1', itemType: 'journalArticle', title: '附文献一', date: '2020', attachments: [{ key: 'PDF1', contentType: 'application/pdf', size: 1000 }] },
+        { key: 'R2', itemType: 'journalArticle', title: '附文献二', date: '2020', attachments: [{ key: 'PDF2', contentType: 'application/pdf', size: 2000 }] },
+        { key: 'R3', itemType: 'journalArticle', title: '附文献三', date: '2020', attachments: [{ key: 'PDF3', contentType: 'application/pdf', size: 3000 }] },
+      ],
+    }
+    const fz = { getCollections: async () => tree, getCollectionItems: async k => items[k] || [], getItemDetails: async k => ({ key: k }) }
+    const s1 = await syncRefs(st, fz, st.getProject(pid))
+    const r1 = s1.refs.find(r => r.key === 'R1')
+    if (r1.pdfKey !== 'PDF1' || r1.pdfSize !== 1000 || r1.attachmentKeys.join(',') !== 'PDF1') throw new Error('首轮应记录 PDF 附件 key 与大小：' + JSON.stringify(r1))
+    if (s1.changes.attachments.length || s1.changes.updated.length) throw new Error('首轮新增不该报附件变化')
+    // R1 换 PDF；R2 同 key 大小变化；R3 移除附件
+    items = {
+      ROOT: [
+        { key: 'R1', itemType: 'journalArticle', title: '附文献一', date: '2020', attachments: [{ key: 'PDF1B', contentType: 'application/pdf', size: 1500 }] },
+        { key: 'R2', itemType: 'journalArticle', title: '附文献二', date: '2020', attachments: [{ key: 'PDF2', contentType: 'application/pdf', size: 2500 }] },
+        { key: 'R3', itemType: 'journalArticle', title: '附文献三', date: '2020', attachments: [] },
+      ],
+    }
+    const s2 = await syncRefs(st, fz, st.getProject(pid))
+    const at = s2.changes.attachments
+    if (at.length !== 3) throw new Error('应报告 3 条附件变化：' + JSON.stringify(at))
+    const kindOf = k => (at.find(x => x.key === k) || {}).kind
+    if (kindOf('R1') !== 'replaced' || kindOf('R2') !== 'modified' || kindOf('R3') !== 'removed') throw new Error('附件变化类型不符：' + JSON.stringify(at))
+    if (s2.changes.updated.length) throw new Error('附件变化不应计为书目元信息更新：' + JSON.stringify(s2.changes.updated))
+    const m2 = new Map(s2.refs.map(r => [r.key, r]))
+    if (m2.get('R1').pdfKey !== 'PDF1B' || m2.get('R1').attachmentChangeKind !== 'replaced' || !m2.get('R1').attachmentChangedAt) throw new Error('R1 应更新 pdfKey 并记附件变更标记')
+    if (m2.get('R3').pdfKey !== '' || m2.get('R3').attachmentChangeKind !== 'removed') throw new Error('R3 应记附件已移除')
+    if (!st.getSyncLog(pid).some(e => e.action === 'refs-sync' && e.attachments === 3)) throw new Error('同步日志应记录 attachments=3')
+
+    // — 3. 打开回退：文件换 key / 移除时退回条目页并提示；未变时仍开 PDF 批注 —
+    const ref1 = m2.get('R1')
+    const noteAnn = (attKey) => ({ source: { kind: 'zotero-annotation', itemKey: 'R1', attachmentKey: attKey, annotationId: 'ANN1', page: '3' } })
+    const tgOld = zoteroNoteTarget(noteAnn('PDF1'), ref1)
+    if (tgOld.url !== 'zotero://select/library/items/R1' || !tgOld.notice) throw new Error('附件已更换应回退条目级并提示：' + JSON.stringify(tgOld))
+    const ref3 = m2.get('R3')
+    const tgRemoved = zoteroNoteTarget({ source: { kind: 'zotero-annotation', itemKey: 'R3', attachmentKey: 'PDF3', annotationId: 'ANN3', page: '2' } }, ref3)
+    if (tgRemoved.url !== 'zotero://select/library/items/R3' || !tgRemoved.notice) throw new Error('附件已移除应回退条目级并提示：' + JSON.stringify(tgRemoved))
+    const tgSame = zoteroNoteTarget(noteAnn('PDF1B'), ref1)
+    if (tgSame.url !== 'zotero://open-pdf/library/items/PDF1B?page=3&annotation=ANN1' || tgSame.notice) throw new Error('附件未变应照旧打开批注位置：' + JSON.stringify(tgSame))
+    if (zoteroNoteUrl(noteAnn('PDF1'), ref1) !== 'zotero://select/library/items/R1') throw new Error('zoteroNoteUrl 应复用回退逻辑')
+    if (zoteroNoteTarget(noteAnn('PDF1'), { key: 'R1' }).url !== 'zotero://open-pdf/library/items/PDF1?page=3&annotation=ANN1') throw new Error('未同步过附件信息的旧文献应保持原打开方式')
+  }
+
+  // — 4. 冲突三选：keep-local / take-remote / fork-both —
+  {
+    const np = 'p_p1_notes'
+    st.createProject({ id: np, name: 'P1 笔记测试', createdAt: t0, updatedAt: t0 })
+    st.saveRefs(np, [{ key: 'IT1', title: '条目一' }])
+    const mk = (nid, ann, content, base) => ({
+      id: nid, title: '条目一 · p.3 · 批注', content, kind: 'zotero-annotation', tags: ['甲'], sourceTags: ['甲'],
+      sourceBase: { hash: noteBaseHash('条目一 · p.3 · 批注', base ?? content), syncedAt: t0 },
+      source: { kind: 'zotero-annotation', itemKey: 'IT1', attachmentKey: '', annotationId: ann, annotationType: 'highlight', page: 3, color: '#ffd400' },
+      createdAt: t0, updatedAt: t0,
+    })
+    st.saveNotes(np, [
+      mk('n_ws', 'A1', '约为44万，霍译和杨译'),
+      mk('n_keep', 'A2', '我的版本（保留我的）', '旧原文'),
+      mk('n_take', 'A3', '我的版本（采用 Zotero）', '旧原文'),
+      mk('n_fork', 'A4', '我的版本（并存两条）', '旧原文'),
+    ])
+    let remote = {
+      A1: '约为 44 万，霍译 和杨译',
+      A2: 'Zotero 新版 v2',
+      A3: 'Zotero 新版 v2',
+      A4: 'Zotero 新版 v2',
+    }
+    let nz = { async getAnnotations() { return Object.entries(remote).map(([id, content]) => ({ id, type: 'highlight', content, page: 3, color: '#ffd400', tags: ['甲'] })) } }
+    const proj = st.getProject(np)
+    const c0 = await checkZoteroSync(st, nz, proj)
+    if (c0.changed.some(r => r.noteId === 'n_ws') || c0.edited.some(r => r.noteId === 'n_ws')) throw new Error('只差空格的笔记不应出现在改动或冲突列表：' + JSON.stringify({ changed: c0.changed.map(r => r.noteId), edited: c0.edited.map(r => r.noteId) }))
+    if (c0.edited.map(r => r.noteId).sort().join(',') !== 'n_fork,n_keep,n_take') throw new Error('本地改过且 Zotero 有新版的三条应进冲突组：' + JSON.stringify(c0.edited.map(r => r.noteId)))
+
+    // keep-local：内容不动、记下被拒版本；Zotero 不再变时不再提示；Zotero 再变则重新出现
+    const rk = await resolveZoteroConflict(st, nz, st.getProject(np), 'n_keep', 'keep-local')
+    let nn = st.getNotes(np)
+    let nKeep = nn.find(n => n.id === 'n_keep')
+    if (!rk.changed || nKeep.content !== '我的版本（保留我的）' || !nKeep.remoteDismissedHash || k_hasEdited(nKeep)) throw new Error('keep-local 应保留内容并记下拒绝指纹')
+    function k_hasEdited(n) { return n.edited !== undefined || n.editedAt !== undefined }
+    const c1 = await checkZoteroSync(st, nz, st.getProject(np))
+    if (c1.edited.some(r => r.noteId === 'n_keep') || c1.changed.some(r => r.noteId === 'n_keep')) throw new Error('keep-local 后在 Zotero 再变前不应再提示：' + JSON.stringify({ changed: c1.changed.map(r => r.noteId), edited: c1.edited.map(r => r.noteId) }))
+    remote.A2 = 'Zotero 新版 v3'
+    const c1b = await checkZoteroSync(st, nz, st.getProject(np))
+    if (!c1b.changed.some(r => r.noteId === 'n_keep')) throw new Error('Zotero 再次改动后 n_keep 应重新出现为可更新（基线已是本地内容）：' + JSON.stringify(c1b.changed.map(r => r.noteId)))
+    if (st.getNotes(np).find(n => n.id === 'n_keep').content !== '我的版本（保留我的）') throw new Error('重新出现不应自动改内容')
+
+    // take-remote：覆盖为 Zotero 版本、旧版进 localBackup 与备份文件、基线刷新
+    const rt = await resolveZoteroConflict(st, nz, st.getProject(np), 'n_take', 'take-remote')
+    nn = st.getNotes(np)
+    let nTake = nn.find(n => n.id === 'n_take')
+    if (!rt.changed || nTake.content !== 'Zotero 新版 v2' || !nTake.localBackup || nTake.localBackup.content !== '我的版本（采用 Zotero）') throw new Error('take-remote 应覆盖并保留 localBackup：' + JSON.stringify(nTake).slice(0, 300))
+    if (nTake.sourceBase.hash !== noteBaseHash(nTake.title, 'Zotero 新版 v2') || k_hasEdited(nTake)) throw new Error('take-remote 后应刷新基线并清手动标记')
+    const bfiles = fs.readdirSync(path.join(dir, 'projects', np, '.sync-backups')).filter(f => f.startsWith('notes-'))
+    if (!bfiles.length) throw new Error('take-remote 覆盖前应写笔记备份文件')
+    if (!st.getSyncLog(np).some(e => e.action === 'note-take-remote' && e.noteId === 'n_take')) throw new Error('应记录 note-take-remote 日志')
+
+    // fork-both：新笔记挂同一来源；本地保留正文并解除来源；两边都不再冲突
+    const beforeCount = st.getNotes(np).length
+    const rf = await resolveZoteroConflict(st, nz, st.getProject(np), 'n_fork', 'fork-both')
+    nn = st.getNotes(np)
+    const localF = nn.find(n => n.id === 'n_fork')
+    const copyF = rf.newNote ? nn.find(n => n.id === rf.newNote.id) : null
+    if (!rf.changed || !copyF || nn.length !== beforeCount + 1) throw new Error('fork-both 应新建一条笔记：' + JSON.stringify({ changed: rf.changed, count: nn.length }))
+    if (copyF.content !== 'Zotero 新版 v2' || copyF.source.annotationId !== 'A4' || copyF.forkedFrom !== 'n_fork' || !copyF.sourceBase) throw new Error('并存的新笔记应挂同一来源并带新基线：' + JSON.stringify(copyF).slice(0, 300))
+    if (localF.content !== '我的版本（并存两条）' || localF.source !== null || localF.kind !== 'note' || !localF.forkedFromZotero || localF.forkedFromZotero.noteId !== copyF.id) throw new Error('本地版本应保留正文、解除来源并记 forkedFromZotero：' + JSON.stringify(localF).slice(0, 300))
+    if (!fs.readdirSync(path.join(dir, 'projects', np, '.sync-backups')).some(f => f.startsWith('notes-'))) throw new Error('fork-both 前应备份')
+    const c2 = await checkZoteroSync(st, nz, st.getProject(np))
+    if (c2.edited.some(r => r.noteId === 'n_fork') || c2.changed.some(r => ['n_fork', copyF.id].includes(r.noteId))) throw new Error('并存后本地与副本都不应再出现在冲突 / 改动列表：' + JSON.stringify({ changed: c2.changed.map(r => r.noteId), edited: c2.edited.map(r => r.noteId) }))
+    if (c2.deleted.some(r => r.noteId === 'n_fork')) throw new Error('解除来源的本地笔记不应列为 deleted')
+
+    // 异常口：非 Zotero 笔记 / 来源已被 Zotero 删除
+    const rBad = await resolveZoteroConflict(st, nz, st.getProject(np), 'n_missing_zzz', 'keep-local')
+    if (rBad.changed !== false || rBad.reason !== 'not-found') throw new Error('不存在的笔记应返回 not-found：' + JSON.stringify(rBad))
+    remote.A3 = undefined
+    delete remote.A3
+    const rGone = await resolveZoteroConflict(st, nz, st.getProject(np), 'n_take', 'keep-local')
+    if (rGone.changed !== false || rGone.reason !== 'source-gone') throw new Error('Zotero 已删除来源时应返回 source-gone：' + JSON.stringify(rGone))
+
+    // HTTP：三种动作端点对不存在的笔记返回 404，非法动作 404/400
+    for (const act of ['keep-local', 'take-remote', 'fork-both']) {
+      const rr = await fetch(`${base}/projects/${pid}/notes/n_missing_zzz/zotero-sync/${act}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+      if (rr.status !== 404) throw new Error(`${act} 不存在的笔记应 404，实际 ${rr.status}`)
+    }
+  }
+  fs.rmSync(dir, { recursive: true, force: true })
+  console.log('P1 zotero data exchange ok')
 }
 
 // —— P1d/P1e：同页高亮合并 + AI 相关性排序（纯函数与处理器单测） ——

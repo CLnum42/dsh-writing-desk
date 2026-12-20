@@ -36,18 +36,33 @@ export function zoteroRefUrl(ref) {
   return `zotero://select/library/items/${encodeURIComponent(ref.key)}`
 }
 
-export function zoteroNoteUrl(note) {
+/**
+ * 计算一条 Zotero 来源笔记的打开目标。
+ * P1 附件健康：批注笔记记的是导入时的 PDF 附件 key；若文献当前 PDF 附件已换（ref.pdfKey 不同）或已移除，
+ * 不再拼旧的 open-pdf 死链，退回条目页并给出提示。
+ * 返回 { url, notice }。
+ */
+export function zoteroNoteTarget(note, ref) {
   const s = note && note.source
-  if (!s) return ''
-  if (s.kind !== 'zotero-annotation' && s.kind !== 'zotero-note' && s.kind !== 'zotero') return ''
+  if (!s) return { url: '', notice: '' }
+  if (s.kind !== 'zotero-annotation' && s.kind !== 'zotero-note' && s.kind !== 'zotero') return { url: '', notice: '' }
   if (s.kind === 'zotero-annotation' && s.attachmentKey && s.annotationId) {
+    const itemUrl = s.itemKey ? `zotero://select/library/items/${encodeURIComponent(s.itemKey)}` : ''
+    if (ref && typeof ref.pdfKey === 'string') {
+      if (!ref.pdfKey && itemUrl) return { url: itemUrl, notice: 'PDF 附件已移除，已改为打开 Zotero 文献条目；原批注位置可能失效' }
+      if (ref.pdfKey && ref.pdfKey !== s.attachmentKey && itemUrl) return { url: itemUrl, notice: 'PDF 附件已更换，已改为打开 Zotero 文献条目；原批注位置可能失效' }
+    }
     const q = []
     if (/^\d+$/.test(String(s.page ?? ''))) q.push(`page=${encodeURIComponent(String(s.page))}`)
     q.push(`annotation=${encodeURIComponent(s.annotationId)}`)
-    return `zotero://open-pdf/library/items/${encodeURIComponent(s.attachmentKey)}?${q.join('&')}`
+    return { url: `zotero://open-pdf/library/items/${encodeURIComponent(s.attachmentKey)}?${q.join('&')}`, notice: '' }
   }
   const key = (s.kind === 'zotero-note' && s.annotationId) || s.itemKey || s.annotationId
-  return key ? `zotero://select/library/items/${encodeURIComponent(key)}` : ''
+  return { url: key ? `zotero://select/library/items/${encodeURIComponent(key)}` : '', notice: '' }
+}
+
+export function zoteroNoteUrl(note, ref) {
+  return zoteroNoteTarget(note, ref).url
 }
 
 
@@ -55,8 +70,9 @@ export function zoteroNoteUrl(note) {
 export function prepareLocalNote(store, projectId, noteId) {
   const note = store.getNotes(projectId).find(n => n.id === noteId)
   if (!note) throw new HttpError(404, '笔记不存在')
-  const url = zoteroNoteUrl(note)
-  if (url) return { url }
+  const ref = note.source && note.source.itemKey ? (store.getRefs(projectId) || []).find(r => r.key === note.source.itemKey) : null
+  const target = zoteroNoteTarget(note, ref)
+  if (target.url) return { url: target.url, notice: target.notice }
   const dir = store.notesDir(projectId)
   fs.mkdirSync(dir, { recursive: true })
   const safeId = String(note.id).replace(/[^\w-]/g, '') || noteId

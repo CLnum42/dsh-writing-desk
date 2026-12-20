@@ -57,7 +57,19 @@ export function projectCollectionTree(tree, rootKey, includeSub = true) {
   return out
 }
 
+/** 条目附件摘要（P1 附件健康）：PDF 主附件的 key / 大小，以及全部附件 key。 */
+export function refAttachments(item) {
+  const atts = Array.isArray(item && item.attachments) ? item.attachments.filter(a => a && a.key) : []
+  const pdf = atts.find(a => /pdf/i.test(String(a.contentType || '')) || /\.pdf$/i.test(String(a.filename || a.title || '')))
+  return {
+    attachmentKeys: atts.map(a => String(a.key)),
+    pdfKey: pdf ? String(pdf.key) : '',
+    pdfSize: pdf ? (Number(pdf.size) || 0) : 0,
+  }
+}
+
 export function mapRef(item) {
+  const att = refAttachments(item)
   return {
     key: item.key,
     itemType: item.itemType || '',
@@ -79,6 +91,9 @@ export function mapRef(item) {
     shortTitle: item.shortTitle || '',
     language: item.language || '',
     collectionKeys: [],
+    attachmentKeys: att.attachmentKeys,
+    pdfKey: att.pdfKey,
+    pdfSize: att.pdfSize,
   }
 }
 
@@ -162,7 +177,7 @@ export async function syncRefs(store, zotero, project) {
   const now = new Date().toISOString()
   const oldRefs = store.getRefs(project.id)
   const oldByKey = new Map((oldRefs || []).filter(r => r && r.key).map(r => [r.key, r]))
-  const changes = { added: [], updated: [], moved: [], leftProject: [], missing: [], restored: [], unverified: [], unchanged: 0 }
+  const changes = { added: [], updated: [], moved: [], leftProject: [], missing: [], restored: [], attachments: [], unverified: [], unchanged: 0 }
   const freshNext = new Map()
   for (const r0 of byKey.values()) {
     const r = { ...r0, collectionKeys: [...(membership.get(r0.key) || [])] }
@@ -179,7 +194,22 @@ export async function syncRefs(store, zotero, project) {
       if (movedCols) changes.moved.push({ key: r.key, title: next.title || r.key, from: oldCols, to: newCols })
       const wasOut = old.status === 'leftProject' || old.status === 'missing'
       if (wasOut) changes.restored.push({ key: r.key, title: next.title || r.key, from: old.status })
-      if (!fields.length && !movedCols && !wasOut) changes.unchanged++
+      // 附件健康：PDF 附件被替换 / 移除 / 同 key 但大小变了（可能重新 OCR 或加页）→ 提示，不改批注页码
+      const oldPdf = String(old.pdfKey || '')
+      const newPdf = String(next.pdfKey || '')
+      let attKind = ''
+      if (oldPdf && newPdf && oldPdf !== newPdf) attKind = 'replaced'
+      else if (oldPdf && !newPdf) attKind = 'removed'
+      else if (oldPdf && newPdf && oldPdf === newPdf && old.pdfSize && next.pdfSize && Number(old.pdfSize) !== Number(next.pdfSize)) attKind = 'modified'
+      if (attKind) {
+        changes.attachments.push({ key: r.key, title: next.title || r.key, kind: attKind, from: oldPdf, to: newPdf })
+        next.attachmentChangedAt = now
+        next.attachmentChangeKind = attKind
+      } else if (old.attachmentChangedAt) {
+        next.attachmentChangedAt = old.attachmentChangedAt
+        next.attachmentChangeKind = old.attachmentChangeKind || ''
+      }
+      if (!fields.length && !movedCols && !wasOut && !attKind) changes.unchanged++
     }
     freshNext.set(r.key, next)
   }
@@ -193,6 +223,7 @@ export async function syncRefs(store, zotero, project) {
       else status = verdict
     }
     const next = { ...old, status }
+    if (old.attachmentChangedAt) { next.attachmentChangedAt = old.attachmentChangedAt; next.attachmentChangeKind = old.attachmentChangeKind || '' }
     if (!next.fieldsHash) next.fieldsHash = refFieldsHash(next)
     if (status === 'leftProject') { if (!next.leftAt) next.leftAt = now }
     if (status === 'missing') { if (!next.missingAt) next.missingAt = now }
@@ -208,7 +239,7 @@ export async function syncRefs(store, zotero, project) {
     if (next) { refs.push(next); pushed.add(old.key) }
   }
   for (const [key, next] of freshNext) if (!pushed.has(key)) refs.push(next)
-  const changedCount = changes.added.length + changes.updated.length + changes.moved.length + changes.leftProject.length + changes.missing.length + changes.restored.length
+  const changedCount = changes.added.length + changes.updated.length + changes.moved.length + changes.leftProject.length + changes.missing.length + changes.restored.length + changes.attachments.length
   return store.withProject(project.id, async () => {
     const fresh = store.getProject(project.id) || project
     if (changedCount && typeof store.backupSync === 'function') store.backupSync(project.id, 'refs', oldRefs)
@@ -222,6 +253,7 @@ export async function syncRefs(store, zotero, project) {
         action: 'refs-sync',
         added: changes.added.length, updated: changes.updated.length, moved: changes.moved.length,
         leftProject: changes.leftProject.length, missing: changes.missing.length, restored: changes.restored.length,
+        attachments: changes.attachments.length,
         unchanged: changes.unchanged, unverified: changes.unverified.length,
       })
     }
@@ -436,6 +468,7 @@ function applyDraftToExisting(existing, draft, now) {
     existing.sourceBase = baseOfDraft(draft, now)
     delete existing.edited
     delete existing.editedAt
+    delete existing.remoteDismissedHash
     existing.updatedAt = now
     return true
   }
@@ -445,10 +478,25 @@ function applyDraftToExisting(existing, draft, now) {
   return false
 }
 
+/**
+ * 笔记正文比较前的空白规范化：Zotero 抽取文本常在中文之间 / 标点旁留下多余空格（「约为 44 万」对「约为44万」），
+ * 这类差异不是内容改动。折叠连续空白、统一换行，并去掉两个 CJK 字符之间的空格；不改存储内容。
+ */
+export function normalizeNoteText(text) {
+  return String(text == null ? '' : text)
+    .replace(/\r\n?/g, '\n')
+    .replace(/[ \t\u00a0]+/g, ' ')
+    .replace(/ ?\n ?/g, '\n')
+    .replace(/\n+/g, '\n')
+    .replace(/ ([\u3400-\u9fff])/g, (m, c) => c)
+    .replace(/([\u3400-\u9fff]) /g, '$1')
+    .trim()
+}
+
 /** 一条项目笔记和 Zotero 现在的内容差在哪些字段上（只列同步会改的字段）。 */
 export function diffDraftAgainstNote(note, draft) {
   const changes = []
-  if (note.content !== draft.content) changes.push('content')
+  if (normalizeNoteText(note.content) !== normalizeNoteText(draft.content)) changes.push('content')
   if (note.title !== draft.title) changes.push('title')
   // 标签只比 Zotero 镜像：写作台自己加的标签不算「Zotero 有变化」；旧数据没有镜像时退回整组比对
   if (Array.isArray(note.sourceTags)) {
@@ -629,6 +677,8 @@ export async function checkZoteroSync(store, zotero, project) {
       out.deleted.push({ noteId: n.id, title: n.title || '', page: src.page ?? null, itemKey: src.itemKey, annotationType: src.annotationType || '' })
       continue
     }
+    // P1：「保留我的」之后记住被拒绝的 Zotero 版本指纹；Zotero 没再变就不再提示，真变了才会重新出现
+    if (n.remoteDismissedHash && n.remoteDismissedHash === noteBaseHash(d.title, d.content)) { out.unchanged++; continue }
     const changes = diffDraftAgainstNote(n, d)
     if (!changes.length) { out.unchanged++; continue }
     const row = {
@@ -755,5 +805,97 @@ export function detachZoteroNote(store, projectId, noteId) {
     store.saveNotes(projectId, notes)
     store.touchProject(projectId)
     return { note, changed: true }
+  })
+}
+
+
+/**
+ * P1 冲突三选（服务端重新抓取 Zotero 当前版本，不信任客户端）：
+ *   take-remote — 采用 Zotero：覆盖前把整份旧笔记快照写入 .sync-backups，并把被覆盖的本地标题 / 正文留在 note.localBackup
+ *   keep-local  — 保留我的：内容不动，记下被拒绝的 Zotero 版本指纹（remoteDismissedHash），Zotero 再改前不再提示
+ *   fork-both   — 并存两条：按 Zotero 新版新建一条笔记并挂同一来源；本地这条保留内容，解除来源并记 forkedFrom
+ * 返回 { action, changed, note, newNote? }；Zotero 里已找不到来源时 changed=false, reason='source-gone'。
+ */
+export async function resolveZoteroConflict(store, zotero, project, noteId, action) {
+  const notes = store.getNotes(project.id)
+  const target = notes.find(n => n && n.id === noteId)
+  if (!target) return { action, changed: false, reason: 'not-found' }
+  if (!isZoteroSource(target)) return { action, changed: false, reason: 'not-zotero' }
+  const ref = store.getRefs(project.id).find(r => r.key === target.source.itemKey)
+  if (!ref) return { action, changed: false, reason: 'item-gone' }
+  const { drafts } = await collectAnnotationDrafts(zotero, project, [ref])
+  const src = target.source || {}
+  let d = null
+  if (isMergedNote(target)) {
+    const ids = annotationIdsOf(target)
+    const parts = ids.map(id => drafts.find(x => x.source.itemKey === src.itemKey && x.source.annotationId === id))
+    if (parts.length && parts.every(Boolean)) d = buildMergedFields(parts, target.title || '')
+  } else {
+    d = drafts.find(x => x.source.itemKey === src.itemKey && x.source.annotationId === src.annotationId) || null
+  }
+  if (!d) return { action, changed: false, reason: 'source-gone' }
+  return store.withProject(project.id, async () => {
+    const cur = store.getNotes(project.id)
+    const before = JSON.stringify(cur)
+    const now = new Date().toISOString()
+    const note = cur.find(n => n && n.id === noteId)
+    if (!note) return { action, changed: false, reason: 'not-found' }
+    if (action === 'take-remote') {
+      const prev = { title: note.title || '', content: String(note.content || ''), at: now }
+      if (isMergedNote(note)) { note.title = d.title; note.content = d.content; note.truncated = d.truncated; note.source = { ...(note.source || {}), ...(d.source || {}) }; note.sourceBase = baseOfDraft(d, now); note.localBackup = prev; note.updatedAt = now }
+      else applyDraftToExisting(note, d, now)
+      note.localBackup = prev
+      delete note.edited
+      delete note.editedAt
+      delete note.remoteDismissedHash
+      if (typeof store.backupSync === 'function') store.backupSync(project.id, 'notes', JSON.parse(before))
+      store.saveNotes(project.id, cur)
+      store.touchProject(project.id)
+      if (typeof store.appendSyncLog === 'function') store.appendSyncLog(project.id, { action: 'note-take-remote', noteId, title: note.title || '' })
+      return { action, changed: true, note }
+    }
+    if (action === 'keep-local') {
+      note.sourceBase = { hash: noteBaseHash(note.title, note.content), syncedAt: now }
+      note.remoteDismissedHash = noteBaseHash(d.title, d.content)
+      delete note.edited
+      delete note.editedAt
+      note.updatedAt = now
+      store.saveNotes(project.id, cur)
+      store.touchProject(project.id)
+      if (typeof store.appendSyncLog === 'function') store.appendSyncLog(project.id, { action: 'note-keep-local', noteId, title: note.title || '' })
+      return { action, changed: true, note }
+    }
+    if (action === 'fork-both') {
+      const copy = {
+        ...d,
+        id: genId('n'),
+        createdAt: now,
+        updatedAt: now,
+        processedAt: null,
+        tags: Array.isArray(d.tags) ? [...d.tags] : [],
+        sourceTags: Array.isArray(d.tags) ? [...d.tags] : [],
+        sourceBase: baseOfDraft(d, now),
+        forkedFrom: note.id,
+      }
+      cur.push(copy)
+      note.forkedAt = now
+      note.forkedFromZotero = { title: copy.title || '', noteId: copy.id, at: now }
+      note.originalSource = { ...(note.source || {}), forkedAt: now }
+      note.source = null
+      if (note.kind === 'zotero-annotation' || note.kind === 'zotero-note') note.kind = 'note'
+      delete note.sourceBase
+      delete note.edited
+      delete note.editedAt
+      delete note.sourceTags
+      delete note.hiddenSourceTags
+      delete note.remoteDismissedHash
+      note.updatedAt = now
+      if (typeof store.backupSync === 'function') store.backupSync(project.id, 'notes', JSON.parse(before))
+      store.saveNotes(project.id, cur)
+      store.touchProject(project.id)
+      if (typeof store.appendSyncLog === 'function') store.appendSyncLog(project.id, { action: 'note-fork', noteId, newNoteId: copy.id, title: note.title || '' })
+      return { action, changed: true, note, newNote: copy }
+    }
+    return { action, changed: false, reason: 'unknown-action' }
   })
 }

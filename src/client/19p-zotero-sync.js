@@ -130,18 +130,28 @@
           body.appendChild(list)
         }
         if (d.edited.length) {
-          body.appendChild(sectionHead(`你手动改过（${d.edited.length}）`, '这些笔记你在写作台里改过，同步不会覆盖它们；如果想改用 Zotero 现在的版本，点「取消修改标记」后它会回到上方「有改动」列表，再勾选更新'))
+          body.appendChild(sectionHead(`两边都改过（${d.edited.length}）`, '这些笔记你在写作台里改过，Zotero 也有新版本；默认不会覆盖你。请逐条决定：保留我的 / 采用 Zotero（覆盖前自动备份）/ 并存两条（Zotero 新版另存为新笔记，你的版本转为独立笔记）'))
           body.appendChild(h('div', { class: 'wd-sync-list locked' }, d.edited.map(row => h('div', { class: 'wd-sync-row locked' },
-            h('span', { class: 'wd-sync-lock', title: '你手动改过，保留你的版本' }, ic('pen', 12)),
+            h('span', { class: 'wd-sync-lock', title: '你手动改过，Zotero 也有新版本' }, ic('pen', 12)),
             h('div', { class: 'wd-sync-main' },
               h('div', { class: 'wd-sync-head' }, h('span', { class: 'wd-sync-title' }, row.title || '未命名笔记'), ...badges(row)),
               ...changeDetail(row),
               h('div', { class: 'wd-sync-actions' },
                 h('button', {
+                  class: 'wd-btn wd-btn-sm wd-btn-primary', disabled: st.busy,
+                  title: '保留写作台里的这一版；记下被拒绝的 Zotero 版本，Zotero 再改动前不再提示',
+                  onClick: () => noteAction(row.noteId, 'keep-local', '已保留你的版本；Zotero 再改动前不再提示'),
+                }, '保留我的'),
+                h('button', {
                   class: 'wd-btn wd-btn-sm', disabled: st.busy,
-                  title: '把当前内容设为同步基线并清除手动标记；之后这条笔记会出现在「有改动」里，可再选择更新为 Zotero 版本',
-                  onClick: () => noteAction(row.noteId, 'clear-edited', '已取消修改标记，可重新勾选更新'),
-                }, '取消修改标记'),
+                  title: '用 Zotero 现在的版本覆盖这条笔记；覆盖前自动备份，被覆盖的本地版本留在 localBackup 与 .sync-backups',
+                  onClick: () => noteAction(row.noteId, 'take-remote', '已采用 Zotero 版本（旧版已备份）'),
+                }, '采用 Zotero'),
+                h('button', {
+                  class: 'wd-btn wd-btn-sm', disabled: st.busy,
+                  title: '把 Zotero 新版另存为一条新笔记并挂同一来源；你当前的版本保留为独立笔记',
+                  onClick: () => noteAction(row.noteId, 'fork-both', '已按 Zotero 新版另存为新笔记，你的版本已保留'),
+                }, '并存两条'),
               ),
             ),
           ))))
@@ -204,17 +214,17 @@
           })
       }
 
-      // 单条笔记动作：clear-edited（取消手动修改标记）/ detach（转为独立笔记）
+      // 单条笔记动作：keep-local / take-remote / fork-both（冲突三选）、clear-edited（取消修改标记）、detach（转为独立笔记）
       const noteAction = async (noteId, action, okMsg) => {
         if (st.busy || !noteId) return
         st.busy = true
         paint()
         try {
-          await api(`/projects/${pid}/notes/${noteId}/zotero-sync/${action}`, { method: 'POST', body: {} })
+          const r = await api(`/projects/${pid}/notes/${noteId}/zotero-sync/${action}`, { method: 'POST', body: {} })
           try { S.data.notes = (await api(`/projects/${pid}/notes?summary=1`)).notes || S.data.notes } catch { /* ignore */ }
           S.cache.noteFull = {}
           refreshChapterView()
-          toast(okMsg)
+          toast(okMsg, r && r.changed === false ? 'warn' : undefined)
           await runCheck()
         } catch (e) {
           toast('操作失败：' + (e && e.message ? e.message : String(e)), 'err')
