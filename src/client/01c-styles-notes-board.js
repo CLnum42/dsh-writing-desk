@@ -377,51 +377,66 @@
 .wd-anno-promoted-hint { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 8px 10px; border-radius: 6px; background: var(--wd-accent-soft); font-size: 12px; color: var(--wd-text2); }
 .wd-anno-convert { flex: none; }
 
-/* ── P7 笔记右栏：文档式编辑面板（头部来源 / 标题 / 标签 / AI 摘要 / 工具条与编辑器合一 / 精简页脚） ── */
-.wd-note-detail .wd-note-head { min-height: 44px; padding: 7px 10px 7px 14px; gap: 6px; }
-.wd-note-headmeta { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 8px; overflow: hidden; }
+/* ── P7/P10 笔记右栏：内容优先的文档式编辑面板（紧凑头部 / 标题 / 标签 / 可折叠 AI 摘要 / 编辑区填满剩余高度 / 精简页脚） ── */
+.wd-note-detail .wd-note-head { min-height: 36px; padding: 4px 8px 4px 12px; gap: 4px; }
+.wd-note-headmeta { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 6px; overflow: hidden; }
 .wd-note-prov { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px 0 7px; border-radius: 999px; background: var(--wd-bg1); color: var(--wd-text2); font-size: 11.5px; line-height: 1; }
 .wd-note-prov .wd-ic { flex: none; width: 12px; height: 12px; color: var(--wd-text3); }
 .wd-note-prov-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-note-updated { flex: none; font-size: 11.5px; color: var(--wd-text3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .wd-note-headmeta .wd-note-flag { flex: none; font-size: 11px; }
 .wd-note-ai-btn { flex: none; height: 24px; padding: 0 7px; font-size: 11.5px; color: var(--wd-text2); }
-.wd-note-more-btn, .wd-note-close-btn { flex: none; width: 26px; height: 26px; }
-.wd-note-body { padding: 14px 18px 12px; }
-.wd-note-titlewrap { flex: none; margin-bottom: 2px; }
-.wd-note-detail .wd-note-title-input { display: block; width: 100%; height: auto; min-height: 32px; margin-left: -7px; padding: 2px 6px 6px; border: 1px solid transparent; border-radius: 6px; background: transparent; box-shadow: none; font-size: 17px; font-weight: 600; line-height: 1.45; color: var(--wd-text); resize: none; overflow: hidden; transition: var(--wd-t); }
+.wd-note-more-btn, .wd-note-close-btn { flex: none; width: 24px; height: 24px; }
+/* P10：被引用于回链收成头部一枚「链环 + 条数」图标按钮，点开弹窗列出（无回链时不占位） */
+.wd-note-headrefs { flex: none; display: inline-flex; align-items: center; }
+.wd-note-headrefs:empty { display: none; }
+.wd-note-refs-btn { display: inline-flex; align-items: center; justify-content: center; gap: 1px; width: auto; min-width: 24px; height: 24px; padding: 0 4px; border-radius: 5px; color: var(--wd-text2); }
+.wd-note-refs-btn .wd-ic { width: 13px; height: 13px; }
+.wd-note-refs-btn:hover { color: var(--wd-accent); }
+.wd-note-refs-n { font-size: 10px; line-height: 1; color: inherit; font-variant-numeric: tabular-nums; }
+.wd-note-body { padding: 8px 12px 8px; overflow: hidden; }
+.wd-note-titlewrap { flex: none; margin-bottom: 0; }
+.wd-note-detail .wd-note-title-input { display: block; width: 100%; height: auto; min-height: 24px; max-height: calc(1.4em * 2 + 6px); margin-left: -6px; padding: 1px 5px 3px; border: 1px solid transparent; border-radius: 6px; background: transparent; box-shadow: none; font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--wd-text); resize: none; overflow: hidden; transition: var(--wd-t); }
+.wd-note-titlewrap:focus-within .wd-note-title-input { max-height: 132px; }
 .wd-note-detail .wd-note-title-input:hover { background: var(--wd-bg1); }
 .wd-note-detail .wd-note-title-input:focus { background: var(--wd-bg1); border-color: var(--wd-accent); box-shadow: 0 0 0 3px var(--wd-accent-soft); }
-.wd-note-detail .wd-note-title-input::placeholder { font-size: 15px; font-weight: 400; color: var(--wd-text3); }
-.wd-note-tagrow { flex: none; display: flex; align-items: center; min-height: 26px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--wd-border-soft); }
+.wd-note-detail .wd-note-title-input::placeholder { font-size: 14px; font-weight: 400; color: var(--wd-text3); }
+.wd-note-tagrow { flex: none; display: flex; align-items: center; min-height: 22px; margin-bottom: 6px; padding-bottom: 0; border-bottom: 0; }
 .wd-note-tagrow .wd-note-tag-edit { flex: 1 1 auto; min-width: 0; gap: 5px; }
 .wd-note-detail .wd-note-tagchip { padding: 1px 3px 1px 8px; font-size: 11.5px; }
-.wd-note-detail .wd-note-tags-input { flex: 0 1 100px; min-width: 60px; height: 24px; padding: 0 2px; border: 0; background: transparent; box-shadow: none; font-size: 12px; color: var(--wd-text2); }
+.wd-note-detail .wd-note-tags-input { flex: 0 1 100px; min-width: 60px; height: 22px; padding: 0 2px; border: 0; background: transparent; box-shadow: none; font-size: 12px; color: var(--wd-text2); }
 .wd-note-detail .wd-note-tags-input::placeholder { color: var(--wd-text3); }
 .wd-note-detail .wd-note-tags-input:focus { border: 0; box-shadow: none; }
-.wd-note-origin { flex: none; display: flex; align-items: flex-start; gap: 6px; margin-bottom: 10px; padding: 6px 9px; border-radius: 6px; background: var(--wd-bg1); color: var(--wd-text3); font-size: 11.5px; line-height: 1.55; }
+.wd-note-origin { flex: none; display: flex; align-items: flex-start; gap: 6px; margin-bottom: 6px; padding: 4px 8px; border-radius: 6px; background: var(--wd-bg1); color: var(--wd-text3); font-size: 11.5px; line-height: 1.5; }
 .wd-note-origin .wd-ic { flex: none; margin-top: 2px; }
-.wd-note-aisum { flex: none; margin-bottom: 10px; padding: 8px 10px; border: 1px solid var(--wd-border-soft); border-radius: 8px; background: var(--wd-bg1); }
-.wd-note-aisum-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.wd-note-aisum { flex: none; margin-bottom: 6px; padding: 4px 8px; border: 1px solid var(--wd-border-soft); border-radius: 7px; background: var(--wd-bg1); }
+.wd-note-aisum-head { display: flex; align-items: center; gap: 6px; min-height: 20px; cursor: pointer; list-style: none; user-select: none; }
+.wd-note-aisum-head::-webkit-details-marker { display: none; }
+.wd-note-aisum-head::after { content: ''; flex: none; width: 5px; height: 5px; margin: 0 2px 2px 0; border-right: 1.5px solid var(--wd-text3); border-bottom: 1.5px solid var(--wd-text3); transform: rotate(45deg); transition: var(--wd-t); }
+.wd-note-aisum[open] .wd-note-aisum-head::after { transform: rotate(-135deg); margin-bottom: -2px; }
 .wd-note-aisum-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; letter-spacing: .02em; color: var(--wd-accent); }
 .wd-note-aisum-tag .wd-ic { width: 11px; height: 11px; }
 .wd-note-aisum-stale { font-size: 11px; color: var(--wd-warn); }
-.wd-note-aisum-head .grow { flex: 1; }
+.wd-note-aisum-preview { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--wd-text3); }
+.wd-note-aisum-body { margin-top: 4px; padding-top: 5px; border-top: 1px dashed var(--wd-border-soft); }
+.wd-note-aisum-acts { display: flex; justify-content: flex-end; margin-top: 4px; }
 .wd-note-aisum-refresh { height: 22px; padding: 0 5px; font-size: 11.5px; color: var(--wd-text2); }
 .wd-note-aisum-text { font-size: 12.5px; line-height: 1.65; color: var(--wd-text2); white-space: pre-wrap; word-break: break-word; }
-.wd-note-imagerow { flex: none; margin-bottom: 12px; }
-.wd-note-editorwrap { flex: 1 1 0; min-height: 180px; display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.wd-note-media-host { flex: none; }
+.wd-note-imagerow { flex: none; margin-bottom: 8px; }
+.wd-note-editorwrap { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 6px; margin-bottom: 4px; }
 .wd-note-fieldlabel { flex: none; font-size: 12px; font-weight: 500; color: var(--wd-text2); }
-.wd-note-editorwrap.is-plain .wd-lib-detail-text { border-radius: 8px; }
-.wd-note-richbox { gap: 0; border-radius: 8px; transition: var(--wd-t); }
+.wd-note-editorwrap.is-plain .wd-lib-detail-text { flex: 1 1 0; min-height: 0; border-radius: 8px; resize: none; }
+.wd-note-richbox { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; gap: 0; border-radius: 8px; transition: var(--wd-t); }
 .wd-note-detail .wd-note-richbox:focus-within { box-shadow: 0 0 0 2px var(--wd-accent-ring); }
-.wd-note-detail .wd-note-richbox .wd-rich-toolbar { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; gap: 1px; padding: 4px 6px; border: 1px solid var(--wd-border); border-bottom: 0; border-radius: 8px 8px 0 0; background: var(--wd-bg1); }
+.wd-note-detail .wd-note-richbox .wd-rich-toolbar { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; gap: 1px; padding: 3px 5px; border: 1px solid var(--wd-border); border-bottom: 0; border-radius: 8px 8px 0 0; background: var(--wd-bg1); }
 .wd-note-detail .wd-note-richbox .wd-rich-toolbar::-webkit-scrollbar { display: none; }
-.wd-note-detail .wd-note-richbox .wd-rich-tool { height: 24px; padding: 0 6px; border-radius: 4px; font-size: 11.5px; transition: var(--wd-t); }
+.wd-note-detail .wd-note-richbox .wd-rich-tool { flex: none; height: 24px; padding: 0 6px; border-radius: 4px; font-size: 11.5px; transition: var(--wd-t); }
+.wd-note-detail .wd-note-richbox .wd-rich-tool.wd-rich-tool-ico { display: inline-flex; align-items: center; justify-content: center; width: 24px; padding: 0; }
 .wd-note-detail .wd-note-richbox .wd-rich-tool:hover:not(:disabled) { background: var(--wd-hover); color: var(--wd-text); }
 .wd-note-detail .wd-note-richbox .wd-rich-tool.on { background: var(--wd-accent-soft); color: var(--wd-accent); }
 .wd-note-detail .wd-note-richbox .wd-rich-sep { flex: none; width: 1px; height: 13px; margin: 0 3px; background: var(--wd-border); }
-.wd-note-detail .wd-note-richbox .wd-rich-editor { border: 1px solid var(--wd-border); border-top: 0; border-radius: 0 0 8px 8px; background: var(--wd-panel); padding: 12px 14px 16px; }
+.wd-note-detail .wd-note-richbox .wd-rich-editor { border: 1px solid var(--wd-border); border-top: 0; border-radius: 0 0 8px 8px; background: var(--wd-panel); padding: 10px 12px 14px; }
 .wd-note-detail .wd-note-richbox:focus-within .wd-rich-toolbar, .wd-note-detail .wd-note-richbox .wd-rich-editor:focus-within { border-color: var(--wd-accent); box-shadow: none; }
 .wd-note-detail .wd-rich-editor .wd-rich-pm { font-size: 13.5px; line-height: 1.8; }
 .wd-note-detail .wd-rich-editor .wd-rich-pm h1 { font-size: 1.18em; }
@@ -452,7 +467,7 @@
 .wd-zlink-icon:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--wd-accent-ring); }
 
 /* 笔记右栏：Zotero 截图带（按原文顺序，点开看大图） */
-.wd-note-media-host:empty, .wd-note-refs-host:empty { display: none; }
+.wd-note-media-host:empty { display: none; }
 .wd-note-shots { flex: none; margin-bottom: 10px; padding: 8px 10px 9px; border: 1px solid var(--wd-border-soft); border-radius: 8px; background: var(--wd-bg1); }
 .wd-note-shots-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; margin-bottom: 7px; }
 .wd-shots-label { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; color: var(--wd-text2); }
@@ -478,10 +493,13 @@
 .wd-shotview-nav { display: inline-flex; align-items: center; gap: 6px; }
 .wd-shotview-count { font-size: 11.5px; color: var(--wd-text3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-/* 笔记右栏底部：被引用于（Zotero 回链） */
-.wd-note-refs { margin-top: 8px; }
-.wd-note-refs-head { display: flex; align-items: center; gap: 5px; margin-bottom: 3px; font-size: 11px; font-weight: 600; color: var(--wd-text2); }
-.wd-note-refs-head .wd-ic { width: 11px; height: 11px; color: var(--wd-text3); }
+/* 被引用于（Zotero 回链）弹窗：头部图标按钮点开后列出 */
+.wd-note-refs-modal { display: flex; flex-direction: column; gap: 8px; }
+.wd-note-refs-lead { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--wd-text3); }
+.wd-note-refs-lead .wd-ic { flex: none; color: var(--wd-text3); }
+.wd-note-refs-modal .wd-note-refs-list { max-height: 46vh; overflow: auto; gap: 4px; }
+.wd-note-refs-modal .wd-zref { padding: 7px 8px; border: 1px solid var(--wd-border-soft); border-radius: 6px; font-size: 12px; }
+.wd-note-refs-modal .wd-zref:hover { border-color: var(--wd-accent); }
 .wd-note-refs-list { display: flex; flex-direction: column; gap: 1px; }
 .wd-zref { display: flex; align-items: center; gap: 5px; width: 100%; min-width: 0; padding: 4px 5px; border: 0; border-radius: 5px; background: transparent; color: var(--wd-text2); font: inherit; font-size: 11.5px; line-height: 1.4; text-align: left; cursor: pointer; transition: var(--wd-t); }
 .wd-zref .wd-ic { flex: none; width: 11px; height: 11px; color: var(--wd-text3); transition: var(--wd-t); }

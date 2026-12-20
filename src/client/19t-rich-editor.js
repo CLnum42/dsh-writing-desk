@@ -155,10 +155,10 @@ function insertRichEditorBlock(handle, type, attrs) {
 
 /** 笔记编辑区上方的轻量格式工具条（粗体 / 斜体 / 标题 / 引用 / 列表 / 链接 / 清除）。 */
 function buildRichNoteToolbar(st, opts = {}) {
-  const mk = (cmd, label, title) => {
+  const mk = (cmd, label, title, iconName) => {
     const b = h('button', {
       type: 'button',
-      class: 'wd-rich-tool',
+      class: 'wd-rich-tool' + (iconName ? ' wd-rich-tool-ico' : ''),
       'data-rich-cmd': cmd,
       title,
       'aria-label': title,
@@ -184,7 +184,7 @@ function buildRichNoteToolbar(st, opts = {}) {
         if (opts.onPainted) opts.onPainted()
         try { handle.focus() } catch { /* ignore */ }
       },
-    }, label)
+    }, iconName ? ic(iconName, 13) : label)
     // 点工具条不抢走编辑器里的选区
     b.addEventListener('mousedown', e => e.preventDefault())
     return b
@@ -202,8 +202,8 @@ function buildRichNoteToolbar(st, opts = {}) {
     mk('bullet', '• 列表', '无序列表'),
     mk('ordered', '1. 列表', '有序列表'),
     sep(),
-    mk('link', '链接', '插入或切换链接（⌘K）'),
-    mk('clear', '清除', '清除格式'),
+    mk('link', null, '插入或切换链接（⌘K）', 'link'),
+    mk('clear', null, '清除格式', 'clearFormat'),
   )
   const paint = () => {
     const active = richEditorActiveState(st && st._richEditor)

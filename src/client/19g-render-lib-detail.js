@@ -508,10 +508,8 @@
       ))
     }
 
-    function paintNoteRefs(host, data) {
-      const refs = data && Array.isArray(data.referred) ? data.referred : []
-      host.innerHTML = ''
-      if (!refs.length) return
+    function openNoteRefsModal(refs, note) {
+      if (typeof showModal !== 'function' || !refs || !refs.length) return
       const list = h('div', { class: 'wd-note-refs-list' })
       for (const r of refs) {
         const label = r.label || '引用了这条笔记的 Zotero 笔记'
@@ -520,13 +518,43 @@
           type: 'button',
           title: '在 Zotero 中打开：' + label,
           'aria-label': '在 Zotero 中打开：' + label,
-          onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); openExternal('url', r.url) },
-        }, ic('link', 11), h('span', { class: 'wd-zref-t' }, label), ic('external', 10)))
+          onClick: e => {
+            if (e && e.stopPropagation) e.stopPropagation()
+            openExternal('url', r.url)
+            closeModal()
+          },
+        }, ic('link', 12), h('span', { class: 'wd-zref-t' }, label), ic('external', 11)))
       }
-      host.appendChild(h('div', { class: 'wd-note-refs' },
-        h('div', { class: 'wd-note-refs-head' }, ic('link', 11), '被引用于', h('span', { class: 'wd-shots-hint' }, 'Zotero 回链 · 点击打开对应笔记')),
-        list,
-      ))
+      showModal({
+        title: `被引用于（${refs.length}）`,
+        width: 560,
+        content: h('div', { class: 'wd-note-refs-modal' },
+          h('div', { class: 'wd-note-refs-lead' }, ic('link', 12), h('span', null, '引用了这条笔记的 Zotero 笔记 · 点击在 Zotero 中打开对应位置')),
+          list,
+        ),
+        footer: [
+          (note && note.source && note.source.kind === 'zotero-note')
+            ? zoteroOpenBtn({ kind: 'note', id: note.id, label: '在 Zotero 中打开这条笔记', title: '在 Zotero 中打开这条 Zotero 笔记', className: 'wd-zlink' })
+            : h('span', { class: 'grow' }),
+          h('span', { class: 'grow' }),
+          h('span', { class: 'wd-form-hint' }, 'Esc 关闭'),
+        ],
+      })
+    }
+
+    /** 被引用于（Zotero 回链）不再常驻正文下方：有回链时只在头部放一枚「链环 + 条数」图标按钮，点开弹窗查看。 */
+    function paintNoteRefs(host, data, note) {
+      const refs = data && Array.isArray(data.referred) ? data.referred : []
+      host.innerHTML = ''
+      if (!refs.length) return
+      host.appendChild(h('button', {
+        class: 'wd-iconbtn wd-note-refs-btn',
+        type: 'button',
+        title: `被引用于：${refs.length} 条 Zotero 回链（点击查看）`,
+        'aria-label': `被引用于：${refs.length} 条 Zotero 回链`,
+        'aria-haspopup': 'dialog',
+        onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); openNoteRefsModal(refs, note) },
+      }, ic('link', 13), h('span', { class: 'wd-note-refs-n' }, String(refs.length))))
     }
 
     /** 把 Zotero 媒体数据交给编辑器：截图原位显示在 [图片批注] 占位处、引文变成回链；
@@ -555,7 +583,7 @@
             st._zmedia = data
             const inline = syncNoteZoteroInline(st, note, data, shotsHost)
             if (!inline && shotsHost && (data.images || []).length) paintNoteShots(shotsHost, data, note)
-            if (refsHost && (data.referred || []).length) paintNoteRefs(refsHost, data)
+            if (refsHost && (data.referred || []).length) paintNoteRefs(refsHost, data, note)
           } catch { /* ignore */ }
         })
       }, 0)
@@ -853,25 +881,30 @@
         'aria-label': '生成 AI 摘要',
         onClick: () => generateNoteSummary(st.id),
       }, ic('spark', 12), aiBusy ? '生成中…' : 'AI 摘要') : null
-      const aiBlock = aiText ? h('div', { class: 'wd-note-aisum' + (aiStale ? ' is-stale' : '') },
-        h('div', { class: 'wd-note-aisum-head' },
+      // AI 摘要默认收成一行（标签 + 单行预览），点开才展开全文与刷新；给正文让出高度
+      const aiBlock = aiText ? h('details', { class: 'wd-note-aisum' + (aiStale ? ' is-stale' : '') },
+        h('summary', { class: 'wd-note-aisum-head', title: '展开 / 收起 AI 摘要' },
           h('span', { class: 'wd-note-aisum-tag', title: '清单卡片主行显示的就是这段 AI 内容摘要（只写摘要，不改正文）' }, ic('spark', 11), 'AI 摘要'),
-          aiStale ? h('span', { class: 'wd-note-aisum-stale', title: '生成摘要后正文或标题又改过，可点右侧刷新' }, '待更新') : null,
-          h('span', { class: 'grow' }),
-          h('button', {
-            class: 'wd-btn wd-btn-sm wd-btn-ghost wd-note-aisum-refresh',
-            type: 'button',
-            disabled: aiBusy,
-            title: '重新生成 AI 摘要（只写摘要，不改正文）',
-            onClick: () => generateNoteSummary(st.id),
-          }, ic('refresh', 11), aiBusy ? '生成中…' : '刷新'),
+          aiStale ? h('span', { class: 'wd-note-aisum-stale', title: '生成摘要后正文或标题又改过，可展开后刷新' }, '待更新') : null,
+          h('span', { class: 'wd-note-aisum-preview' }, aiText),
         ),
-        h('div', { class: 'wd-note-aisum-text' }, aiText),
+        h('div', { class: 'wd-note-aisum-body' },
+          h('div', { class: 'wd-note-aisum-text' }, aiText),
+          h('div', { class: 'wd-note-aisum-acts' },
+            h('button', {
+              class: 'wd-btn wd-btn-sm wd-btn-ghost wd-note-aisum-refresh',
+              type: 'button',
+              disabled: aiBusy,
+              title: '重新生成 AI 摘要（只写摘要，不改正文）',
+              onClick: () => generateNoteSummary(st.id),
+            }, ic('refresh', 11), aiBusy ? '生成中…' : '刷新'),
+          ),
+        ),
       ) : null
       const moreBtn = st.id ? h('button', {
         class: 'wd-iconbtn wd-note-more-btn',
         type: 'button',
-        title: '更多：打开来源 / 删除这条笔记',
+        title: '更多：打开来源 / 删除这条笔记' + (note && note.updatedAt ? ' · 更新于 ' + fmtTime(note.updatedAt) : ''),
         'aria-label': '更多笔记操作',
         'aria-haspopup': 'menu',
         onClick: e => {
@@ -898,17 +931,18 @@
         : h('span', { class: 'wd-note-prov', title: provTip }, ic(provIcon, 12), h('span', { class: 'wd-note-prov-t' }, provLabel))
       // 宿主：富文本路径下只用来兜底显示「正文里没有占位符」的残留截图；纯文本退路下放全部截图
       const shotsHost = wantMedia ? h('div', { class: 'wd-note-media-host' }) : null
-      const refsHost = wantMedia ? h('div', { class: 'wd-note-refs-host' }) : null
+      // 被引用于回链只在头部放一枚图标按钮（有回链时才渲染），不再占用正文下方的可视面积
+      const headRefsHost = wantMedia ? h('div', { class: 'wd-note-headrefs' }) : null
 
       const detailEl = h('div', { class: 'wd-lib-detail wd-note-detail', 'data-detail-kind': 'note', 'data-mode': 'edit' },
         h('div', { class: 'wd-lib-detail-head wd-note-head' },
           h('button', { class: 'wd-btn wd-btn-sm wd-lib-detail-back', onClick: () => closeLibDetail() }, ic('right', 12), backLabel),
           h('div', { class: 'wd-note-headmeta' },
             provPill,
-            note && note.updatedAt ? h('span', { class: 'wd-note-updated', title: '最近更新：' + fmtTime(note.updatedAt) }, fmtDayShort(note.updatedAt) || '今天') : null,
             note && note.edited ? h('span', { class: 'wd-note-flag is-warn', title: '你手动修改过这条笔记；再次导入时不会被覆盖' }, '已修改') : null,
             isNoteTruncated(note) ? h('span', { class: 'wd-note-flag is-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常') : null,
           ),
+          headRefsHost,
           aiHeaderBtn,
           moreBtn,
           h('button', { class: 'wd-iconbtn wd-note-close-btn', title: '关闭（Esc）', 'aria-label': '关闭笔记', onClick: () => closeLibDetail() }, ic('close', 14)),
@@ -923,13 +957,12 @@
           h('div', { class: 'wd-note-editorwrap' + (richAvail ? '' : ' is-plain') },
             isImageNote(note) ? h('label', { class: 'wd-note-fieldlabel' }, '说明（Markdown，可留空）') : null,
             richAvail ? richBox : contentArea),
-          refsHost,
           !richAvail && noteLooksHtml(st.content) ? h('div', { class: 'wd-form-hint' }, '这条笔记存的是 Zotero 的 HTML 原文（旧版导入）；重新从 Zotero 导入一次，正文会规范成轻 Markdown。') : null,
           warn,
         ),
         h('div', { class: 'wd-lib-detail-foot wd-note-foot' }, footer),
       )
-      if (wantMedia) hookNoteZoteroMedia(st, note, shotsHost, refsHost)
+      if (wantMedia) hookNoteZoteroMedia(st, note, shotsHost, headRefsHost)
       return detailEl
     }
 

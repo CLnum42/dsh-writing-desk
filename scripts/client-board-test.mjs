@@ -1123,8 +1123,8 @@ function selectChapter(key) {
   const p7Head = p7Detail && p7Detail.querySelector('.wd-note-head')
   const p7Prov = p7Head && p7Head.querySelector('.wd-note-prov')
   const p7More = p7Head && p7Head.querySelector('.wd-note-more-btn')
-  check('P7 头部显示来源胶囊 + 日期 + 溢出菜单 + 关闭；不再只写一个泛泛的「笔记」标题',
-    !!p7Head && !!p7Prov && textOf(p7Prov).length > 0 && !!p7More && !!p7Head.querySelector('.wd-note-close-btn') && !textOf(p7Head).includes('笔记\n笔记'),
+  check('P7/P10 头部只留来源胶囊（+ 编辑/异常旗标）+ 回链图标 + 溢出菜单 + 关闭；不再显示日期，也不再只写一个泛泛的「笔记」标题',
+    !!p7Head && !!p7Prov && textOf(p7Prov).length > 0 && !!p7More && !!p7Head.querySelector('.wd-note-close-btn') && !p7Head.querySelector('.wd-note-updated') && !textOf(p7Head).includes('笔记\n笔记'),
     p7Head && textOf(p7Head))
   const p7Title = p7Detail && p7Detail.querySelector('.wd-note-title-input')
   check('P7 标题是无边框自动增高文本域（长 Zotero 标题可换行完整显示），占位提示仍引导写观点',
@@ -1151,8 +1151,9 @@ function selectChapter(key) {
   rebuild()
   const p7AiDetail = libRegion().querySelector('.wd-lib-detail.wd-note-detail')
   const p7AiBox = p7AiDetail && p7AiDetail.querySelector('.wd-note-aisum')
-  check('P7 有 AI 摘要时在正文上方显示完整摘要块（✦ AI 摘要 + 全文 + 刷新），头部不再重复 AI 按钮',
-    !!p7AiBox && textOf(p7AiBox).includes('AI 摘要') && textOf(p7AiBox).includes('这是一段完整的 AI 内容摘要') && !!p7AiBox.querySelector('.wd-note-aisum-refresh') && !p7AiDetail.querySelector('.wd-note-ai-btn'),
+  check('P7/P10 有 AI 摘要时默认折叠成一行（✦ AI 摘要 + 单行预览），展开后有完整摘要与刷新按钮；头部不再重复 AI 按钮',
+    !!p7AiBox && String(p7AiBox.tagName || '').toLowerCase() === 'details' && !p7AiBox.open && textOf(p7AiBox).includes('AI 摘要') && textOf(p7AiBox.querySelector('.wd-note-aisum-preview') || p7AiBox).includes('这是一段完整的 AI 内容摘要')
+      && textOf(p7AiBox.querySelector('.wd-note-aisum-text') || p7AiBox).includes('这是一段完整的 AI 内容摘要') && !!p7AiBox.querySelector('.wd-note-aisum-body .wd-note-aisum-refresh') && !p7AiDetail.querySelector('.wd-note-ai-btn'),
     p7AiBox && textOf(p7AiBox))
   check('P7 标签紧贴一行（两个标签 chip + 输入框），且 AI 摘要块位于正文编辑器之前',
     p7AiDetail.querySelectorAll('.wd-note-tagrow .wd-note-tagchip').length === 2 && !!p7AiDetail.querySelector('.wd-note-editorwrap')
@@ -1203,13 +1204,21 @@ function selectChapter(key) {
   check('P8 笔记右栏 Zotero 来源胶囊是可点击的 .wd-zlink 按钮（书图标 + 外部箭头）', !!p8Prov && String(p8Prov.tagName).toLowerCase() === 'button' && p8Prov.classList.contains('wd-zlink') && p8Prov.querySelectorAll('.wd-ic').length === 2, p8Prov && { tag: p8Prov.tagName, cls: p8Prov.className, ics: p8Prov.querySelectorAll('.wd-ic').length })
   check('P8 笔记右栏截图带：按原文顺序 3 张（2 张可点、1 张未找到），带 p.N 角标与 zotero-image 图片地址', !!p8Detail.querySelector('.wd-note-shots .wd-shots-label') && textOf(p8Detail.querySelector('.wd-shots-label')).includes('Zotero 截图 · 3 张') && p8Detail.querySelectorAll('.wd-note-shots .wd-shot').length === 3 && p8Detail.querySelectorAll('.wd-note-shots .wd-shot.is-missing').length === 1 && textOf(p8Detail.querySelector('.wd-note-shots .wd-shot.is-missing')).includes('p.7 未找到') && !!p8Detail.querySelector('.wd-note-shots .wd-shot img') && /zotero-image\?key=ANN5&(amp;)?att=ATT5/.test(p8Detail.querySelector('.wd-note-shots .wd-shot img').getAttribute('src') || '') && textOf(p8Detail.querySelector('.wd-note-shots .wd-shot .wd-shot-page')) === 'p.5', p8Detail.querySelector('.wd-note-shots') && textOf(p8Detail.querySelector('.wd-note-shots')))
   check('P8 截图带位于正文编辑器之前', !!(p8Detail.querySelector('.wd-note-shots') && p8Detail.querySelector('.wd-note-editorwrap')) && p8Detail.querySelector('.wd-note-body').children.indexOf(p8Detail.querySelector('.wd-note-shots-host')) < p8Detail.querySelector('.wd-note-body').children.indexOf(p8Detail.querySelector('.wd-note-editorwrap')))
-  const p8Refs = p8Detail.querySelectorAll('.wd-note-refs .wd-zref')
-  check('P8 笔记右栏底部「被引用于」列出 Zotero 回链（标题单行 + 外跳箭头）', p8Refs.length === 1 && textOf(p8Refs[0]).includes('第三章 闵福德的多元观念') && p8Refs[0].querySelectorAll('.wd-ic').length === 2, p8Refs.map(textOf))
+  const p8HeadRefs = p8Detail.querySelector('.wd-note-head .wd-note-headrefs .wd-note-refs-btn')
+  check('P10 被引用于回链收为头部图标按钮（链环 + 条数 1），正文下方不再常驻回链列表',
+    !!p8HeadRefs && textOf(p8HeadRefs).trim() === '1' && p8HeadRefs.querySelectorAll('.wd-ic').length === 1 && !p8Detail.querySelector('.wd-note-body .wd-note-refs') && !p8Detail.querySelector('.wd-note-refs-host'),
+    p8HeadRefs && textOf(p8HeadRefs))
   const p8OpenCalls0 = calls.length
+  fire(p8HeadRefs, 'click', { target: p8HeadRefs })
+  const p8RefsModal = doc.body.querySelector('.wd-note-refs-modal')
+  const p8Refs = p8RefsModal ? p8RefsModal.querySelectorAll('.wd-zref') : []
+  check('P10 点头部回链按钮弹出「被引用于」弹窗，列出 Zotero 回链（标题单行 + 外跳箭头），不占正文高度',
+    !!p8RefsModal && p8Refs.length === 1 && textOf(doc.body.querySelector('.wd-modal') || p8RefsModal).includes('被引用于') && textOf(p8Refs[0]).includes('第三章 闵福德的多元观念') && p8Refs[0].querySelectorAll('.wd-ic').length === 2, p8Refs.map(textOf))
   fire(p8Refs[0], 'click', { target: p8Refs[0] })
   await sleep(10)
   const p8RefCall = calls.slice(p8OpenCalls0).find(c => c.method === 'POST' && c.path === '/projects/p1/open')
   check('P8 点回链调用 open { kind: url, id: zotero://note/… }', !!p8RefCall && p8RefCall.body.kind === 'url' && p8RefCall.body.id === 'zotero://note/u/NOTEK9/?ignore=1&line=85', p8RefCall && p8RefCall.body)
+  closeAllModalsSafe()
   const p8OpenCalls1 = calls.length
   fire(p8Prov, 'click', { target: p8Prov })
   await sleep(10)
@@ -1238,7 +1247,7 @@ function selectChapter(key) {
   rebuild(); await sleep(30)
   const p8Local = libRegion().querySelector('.wd-lib-detail.wd-note-detail')
   const p8LocalProv = p8Local && p8Local.querySelector('.wd-note-prov')
-  check('P8 本地笔记来源胶囊仍是静态 span，不出现 Zotero 跳转样式；无截图带 / 回链宿主', !!p8LocalProv && String(p8LocalProv.tagName).toLowerCase() !== 'button' && !p8LocalProv.classList.contains('wd-zlink') && !p8Local.querySelector('.wd-note-shots') && !p8Local.querySelector('.wd-note-refs') && !p8Local.querySelector('.wd-note-media-host'), p8LocalProv && p8LocalProv.tagName)
+  check('P8 本地笔记来源胶囊仍是静态 span，不出现 Zotero 跳转样式；无截图带 / 回链宿主', !!p8LocalProv && String(p8LocalProv.tagName).toLowerCase() !== 'button' && !p8LocalProv.classList.contains('wd-zlink') && !p8Local.querySelector('.wd-note-shots') && !p8Local.querySelector('.wd-note-headrefs') && !p8Local.querySelector('.wd-note-media-host'), p8LocalProv && p8LocalProv.tagName)
   S.data.notes = S.data.notes.filter(n => n.id !== 'n_p8_zot' && n.id !== 'n_p8_shot')
   server.notes = server.notes.filter(n => n.id !== 'n_p8_zot' && n.id !== 'n_p8_shot')
   server.zoteroMedia = null
