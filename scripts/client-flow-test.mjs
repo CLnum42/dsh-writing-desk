@@ -682,13 +682,14 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   fire(segBtn(2), 'click', { target: segBtn(2) })
   await sleep(10)
   S.ui.selectedChapterId = 'c2'
-  S.ui.matTab = 'notes'
+  S.ui.matTab = 'plan'
   client.render()
   await sleep(10)
   const tabs = host.querySelectorAll('.wd-mat-tabs .wd-mat-tab')
-  check('章节右栏有三个页签（笔记 / 文献 / 注释）',
-    tabs.length === 3 && textOf(tabs[0]).includes('笔记') && textOf(tabs[1]).includes('文献') && textOf(tabs[2]).includes('注释'),
+  check('章节右栏有三个页签（规划 / 文献 / 注释）',
+    tabs.length === 3 && textOf(tabs[0]).includes('规划') && textOf(tabs[1]).includes('文献') && textOf(tabs[2]).includes('注释'),
     tabs.map(textOf))
+  check('「规划」是默认页签，右栏显示当前章节的规划稿', tabs[0].classList.contains('on') && !!host.querySelector('.wd-materials .wd-plan-paper.wd-mat-planpaper') && !!host.querySelector('.wd-materials .wd-plan-sec[data-chapter-id="c2"]'))
   fire(tabs[2], 'click', { target: tabs[2] })
   await sleep(10)
   check('点「注释」页签切过去并显示空态', S.ui.matTab === 'comments' && !!host.querySelector('.wd-comments-empty') && host.querySelectorAll('.wd-mat-tabs .wd-mat-tab')[2].classList.contains('on'))
@@ -736,6 +737,56 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   if (typeof client.updateReviseBtn === 'function') client.updateReviseBtn()
   const bar = doc.body.querySelector('.wd-selbar')
   if (bar) check('选区工具条有「注释」与「引用」按钮', textOf(bar).includes('注释') && textOf(bar).includes('引用'), textOf(bar))
+}
+
+/* ── 6.5) 章节右栏「规划」：点笔记链接在右栏打开，关闭返回规划并保持滚动位置 ── */
+{
+  const prevOutline = JSON.parse(JSON.stringify(S.data.outline))
+  const prevSel = S.ui.selectedChapterId
+  const prevTab = S.ui.matTab
+  S.ui.mode = 'write'
+  S.data.outline[0].plan = '第一章规划正文。'
+  S.data.outline[0].noteIds = ['n1']
+  S.ui.selectedChapterId = 'c1'
+  S.ui.matTab = 'plan'
+  client.render()
+  await sleep(20)
+  const planSecs = host.querySelectorAll('.wd-materials .wd-plan-sec')
+  check('章节右栏规划稿按当前章节范围展开（父节点含下级）',
+    planSecs.map(x => x.getAttribute('data-chapter-id')).join(',') === 'c1,c1a',
+    planSecs.map(x => x.getAttribute('data-chapter-id')))
+  check('规划正文在右栏可编辑', host.querySelector('.wd-materials .wd-plan-sec[data-chapter-id="c1"] .wd-plan-body').value === '第一章规划正文。')
+  const planBody = host.querySelector('.wd-materials .wd-mat-body.is-plan')
+  planBody.scrollTop = 123
+  const link = host.querySelector('.wd-materials .wd-plan-note[data-note-id="n1"]')
+  check('规划小节下显示该节笔记链接', !!link && textOf(link).includes('已挂的笔记'))
+  fire(link, 'click', { target: link })
+  await sleep(20)
+  const dock = host.querySelector('.wd-peek-dock')
+  check('点笔记链接：右栏原地切换为笔记阅读视图，不弹浮层', !!dock && S.ui.dockNote === 'n1' && !host.querySelector('.wd-materials') && !!dock.querySelector('.wd-dock-body') && textOf(dock.querySelector('.wd-peek-title')).includes('已挂的笔记'), { dock: !!dock, dockNote: S.ui.dockNote, mat: !!host.querySelector('.wd-materials') })
+  const back = dock && dock.querySelector('.wd-dock-back')
+  check('笔记阅读视图顶部有「‹ 规划」返回按钮', !!back && textOf(back) === '‹ 规划' && /返回规划/.test(back.getAttribute('aria-label') || ''), back && textOf(back))
+  if (back) fire(back, 'click', { target: back })
+  await sleep(30)
+  check('点返回：右栏回到规划页签', !S.ui.dockNote && S.ui.matTab === 'plan' && !!host.querySelector('.wd-materials .wd-plan-paper') && host.querySelectorAll('.wd-materials .wd-mat-tab')[0].classList.contains('on'))
+  check('返回规划后保留原来的滚动位置', host.querySelector('.wd-materials .wd-mat-body.is-plan').scrollTop === 123, host.querySelector('.wd-materials .wd-mat-body.is-plan').scrollTop)
+
+  // 再打开一次，验证 Esc 也能关闭回到规划
+  const link2 = host.querySelector('.wd-materials .wd-plan-note[data-note-id="n1"]')
+  fire(link2, 'click', { target: link2 })
+  await sleep(20)
+  const dock2 = host.querySelector('.wd-peek-dock')
+  const dockBody = dock2 && dock2.querySelector('.wd-dock-body')
+  check('再次点笔记仍在右栏打开', !!dock2 && S.ui.dockNote === 'n1')
+  if (dockBody) fire(dockBody, 'keydown', { target: dockBody, key: 'Escape' })
+  await sleep(30)
+  check('在笔记阅读区按 Esc 也回到规划', !S.ui.dockNote && !!host.querySelector('.wd-materials .wd-plan-paper'))
+
+  S.data.outline = prevOutline
+  S.ui.selectedChapterId = prevSel
+  S.ui.matTab = prevTab
+  client.render()
+  await sleep(15)
 }
 
 /* ── 7) 引用卡片前缀/后缀空白：保留「参见 」的尾空格，避免预览与正文粘连 ── */

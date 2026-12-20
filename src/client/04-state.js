@@ -32,7 +32,7 @@
         rightOpen: true,
         focusMode: false,
         historyOpen: false,
-        matTab: 'notes',           // ③ 章节右栏「资料 · 本节」页签：notes（笔记，默认）| refs（文献）| comments（注释）
+        matTab: 'plan',            // ③ 章节右栏页签：plan（规划，默认：复用大纲规划稿 + 笔记链接）| refs（文献）| comments（注释）
         nextStepDismissed: false,
         selectedChapterId: null,
         collapsed: {},            // 大纲折叠状态：chapterId -> true

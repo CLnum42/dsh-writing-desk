@@ -1018,7 +1018,7 @@
       if (block.notes.length) {
         const wrap = h('div', { class: 'wd-plan-note-block-notes' })
         block.notes.forEach((n, i) => {
-          wrap.appendChild(boardPlanNoteRow(n, nodeKey))
+          wrap.appendChild(boardPlanNoteRow(n, nodeKey, opts))
           if (i < block.notes.length - 1) wrap.appendChild(boardGapSlot(nodeKey, block.notes[i + 1].id, 'is-between'))
         })
         blockEl.appendChild(wrap)
@@ -1026,13 +1026,17 @@
       return blockEl
     }
 
-    /** 中栏的一条“笔记链接”：比正文更轻，不是卡片；最多两行，点击在右栏打开笔记。 */
-    function boardPlanNoteRow(n, nodeKey) {
+    /** 中栏的一条“笔记链接”：比正文更轻，不是卡片；最多两行，点击在右栏打开笔记。
+     * opts.inMaterial：用在 ③ 章节右栏的「规划」页——点击直接在右栏停靠打开（关闭回到规划），拖动仍可调序 / 拖到正文插摘录。 */
+    function boardPlanNoteRow(n, nodeKey, opts) {
+      const inMat = !!(opts && opts.inMaterial)
       const lead = noteCardLead(n, 160)
       const src = boardSourceLabel(n)
-      const tip = `点击在右侧打开这条笔记${src ? ` · ${src}` : ''}\n拖动可调到别的小节或其它位置`
+      const tip = inMat
+        ? `点击在右栏打开这条笔记（关闭回到规划）${src ? ` · ${src}` : ''}\n拖动可调序，拖到正文可插入摘录`
+        : `点击在右侧打开这条笔记${src ? ` · ${src}` : ''}\n拖动可调到别的小节或其它位置`
       const row = h('div', {
-        class: 'wd-plan-note' + (isActiveLibDetail('note', n.id) ? ' active' : ''),
+        class: 'wd-plan-note' + (!inMat && isActiveLibDetail('note', n.id) ? ' active' : ''),
         draggable: 'true',
         role: 'button',
         tabindex: '0',
@@ -1050,18 +1054,23 @@
           onClick: e => { e.stopPropagation(); boardDetachFromNode(n.id, nodeKey) },
         }, ic('close', 11)),
       )
+      const openRow = () => {
+        if (inMat && typeof openPlanNoteInDock === 'function') openPlanNoteInDock(n.id)
+        else openLibDetail('note', n.id)
+      }
       row.addEventListener('click', e => {
         if (e.target && e.target.closest && e.target.closest('.wd-plan-note-x')) return
-        openLibDetail('note', n.id)
+        openRow()
       })
       row.addEventListener('keydown', e => {
         if (e.target !== row) return
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openLibDetail('note', n.id) }
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openRow() }
       })
       row.addEventListener('dragstart', e => {
         boardDrag = { noteId: n.id, fromKey: nodeKey }
         row.classList.add('dragging')
         boardSetDragging(true)
+        if (inMat && typeof startMaterialDrag === 'function') startMaterialDrag(e, 'note', n)
         try {
           e.dataTransfer.effectAllowed = 'move'
           e.dataTransfer.setData('text/plain', n.id)
@@ -1100,7 +1109,8 @@
     }
 
     /** 规划稿的一节：大纲标题（来自左栏）+ 可编辑正文 + 下方挂载的笔记链接。 */
-    function boardPlanSection(sec) {
+    function boardPlanSection(sec, opts) {
+      const inMat = !!(opts && opts.inMaterial)
       const nodeKey = sec.node.id
       const lvl = levelName(sec.depth)
       const notes = boardColumnAll(nodeKey)
@@ -1121,15 +1131,21 @@
         scheduleSave()
         boardGrowPlanArea(ta)
       })
-      const rows = notes.map(n => boardPlanNoteRow(n, nodeKey))
+      const rows = notes.map(n => boardPlanNoteRow(n, nodeKey, opts))
       let notesEl
       if (!notes.length) {
-        notesEl = h('div', { class: 'wd-plan-notes is-empty' },
-          h('div', { class: 'wd-plan-empty-note' }, ic('plus', 11), '从右侧拖一条笔记挂到这一节'))
+        notesEl = inMat
+          ? h('div', { class: 'wd-plan-notes is-empty is-mat' },
+              h('button', {
+                class: 'wd-linkbtn wd-plan-addnote', type: 'button', title: '从项目笔记中给这一节挂笔记',
+                onClick: e => { e.stopPropagation(); openLinksModal('note', nodeKey) },
+              }, ic('plus', 11), '添加笔记'))
+          : h('div', { class: 'wd-plan-notes is-empty' },
+              h('div', { class: 'wd-plan-empty-note' }, ic('plus', 11), '从右侧拖一条笔记挂到这一节'))
       } else {
         const blocks = boardPlanNoteBlocks(sec.node, notes)
         const hasTail = blocks.some(b => b.gapKey === '$')
-        const blockEls = blocks.map((b, i) => boardPlanNoteBlockEl(b, nodeKey, { showTopSlot: i === 0 && !b.gapKey }))
+        const blockEls = blocks.map((b, i) => boardPlanNoteBlockEl(b, nodeKey, { showTopSlot: i === 0 && !b.gapKey, inMaterial: inMat }))
         if (!hasTail) blockEls.push(boardGapSlot(nodeKey, '$', 'is-bottom'))
         notesEl = h('div', { class: 'wd-plan-notes' }, blockEls)
       }
@@ -1140,6 +1156,10 @@
         h('header', { class: 'wd-plan-sec-head' },
           sec.number ? h('span', { class: 'wd-plan-sec-no' }, sec.number) : null,
           h('h3', { class: 'wd-plan-sec-title' }, sec.title),
+          inMat ? h('button', {
+            class: 'wd-iconbtn wd-plan-addbtn', type: 'button', title: '给这一节添加笔记', 'aria-label': '给这一节添加笔记',
+            onClick: e => { e.stopPropagation(); openLinksModal('note', nodeKey) },
+          }, ic('plus', 12)) : null,
           h('span', { class: 'wd-plan-sec-note-n' }, rows.length ? `${rows.length} 条笔记` : ''),
         ),
         ta,
@@ -1171,19 +1191,10 @@
       return secEl
     }
 
-    function boardMiddleCol() {
-      const key = orgChapterId()
-      if (!key) return boardColumns().length ? boardPickGate() : boardGate()
+    /** 规划稿顶部折叠的「章节设定」：写作要求 / 目标字数 / 主旨（② 中栏与 ③ 右栏「规划」页共用）。 */
+    function boardPlanMetaDetails(rootNode, key) {
       const hit = findChapter(S.data.outline || [], key)
-      if (!hit) return boardPickGate()
-      const lvl = levelName(hit.depth)
-      const title = boardColTitle(key)
-      const sections = boardPlanSections(key)
-      const nums = numberingOf(S.data.outline || [])
-      const rootNum = nums.get(key) ? nums.get(key).number : ''
-      const rootNode = hit.node
-      const totalNotes = sections.reduce((sum, sec) => sum + boardColumnAll(sec.node.id).length, 0)
-
+      const lvl = levelName(hit ? hit.depth : 0)
       // —— 章节设定：收成规划稿顶部的一行折叠项（写作要求 / 目标字数 / 主旨，供 AI 与进度用），不占视觉主位 ——
       const rootNodeNow = () => {
         const h2 = findChapter(S.data.outline || [], key)
@@ -1238,6 +1249,24 @@
           field('主旨', gistInput, 'grow'),
         ),
       )
+
+      return metaDetails
+    }
+
+    function boardMiddleCol() {
+      const key = orgChapterId()
+      if (!key) return boardColumns().length ? boardPickGate() : boardGate()
+      const hit = findChapter(S.data.outline || [], key)
+      if (!hit) return boardPickGate()
+      const lvl = levelName(hit.depth)
+      const title = boardColTitle(key)
+      const sections = boardPlanSections(key)
+      const nums = numberingOf(S.data.outline || [])
+      const rootNum = nums.get(key) ? nums.get(key).number : ''
+      const rootNode = hit.node
+      const totalNotes = sections.reduce((sum, sec) => sum + boardColumnAll(sec.node.id).length, 0)
+
+      const metaDetails = boardPlanMetaDetails(rootNode, key)
 
       const paper = h('div', { class: 'wd-plan-paper wd-scroll', 'data-scroll-key': 'org-plan' },
         metaDetails,

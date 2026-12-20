@@ -243,8 +243,11 @@
 
       const dockLead = noteCardLead(note, 90)
       const dockSrc = noteSourceLabel(note)
+      const backToPlan = S.ui.mode === 'write' && S.ui.matTab === 'plan'
+      const backLabel = backToPlan ? '‹ 规划' : '‹ 材料'
+      const backTitle = backToPlan ? '关闭笔记，回到写作规划' : '取消停靠，回到本节资料板'
       const head = h('div', { class: 'wd-peek-head' },
-        h('button', { class: 'wd-btn wd-btn-sm', title: '取消停靠，回到本节资料板', onClick: unpinNoteDock }, '‹ 材料'),
+        h('button', { class: 'wd-btn wd-btn-sm wd-dock-back', title: backTitle, 'aria-label': backToPlan ? '返回规划' : '返回材料', onClick: unpinNoteDock }, backLabel),
         h('div', { class: 'wd-peek-headmain' },
           h('span', { class: 'wd-peek-kicker' }, '停靠阅读'),
           h('div', { class: 'wd-peek-title', title: dockLead }, dockLead),
@@ -254,7 +257,7 @@
           multi ? h('button', { class: 'wd-iconbtn', title: '上一条（↑ / ←）', 'aria-label': '上一条笔记', onClick: () => peekStep(-1) }, ic('up', 13)) : null,
           multi ? h('span', { class: 'wd-peek-pos' }, `${idx < 0 ? 1 : idx + 1} / ${list.length}`) : null,
           multi ? h('button', { class: 'wd-iconbtn', title: '下一条（↓ / →）', 'aria-label': '下一条笔记', onClick: () => peekStep(1) }, ic('down', 13)) : null,
-          h('button', { class: 'wd-iconbtn wd-dock-unpin', title: '取消停靠（回到本节资料板）', 'aria-label': '取消停靠', onClick: unpinNoteDock }, ic('pin', 13)),
+          h('button', { class: 'wd-iconbtn wd-dock-unpin', title: backTitle, 'aria-label': backToPlan ? '返回规划' : '取消停靠', onClick: unpinNoteDock }, ic('pin', 13)),
         ),
       )
 

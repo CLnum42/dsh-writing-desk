@@ -202,6 +202,30 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-mat-inh-title { font-size: 11.5px; font-weight: 600; color: var(--wd-text2); }
 .wd-mat-inh-sub { margin-left: auto; font-size: 10.5px; color: var(--wd-text3); }
 .wd-mat-body { flex: 1; min-height: 0; padding: 6px 8px 14px; }
+/* ③ 章节右栏「规划」页：复用大纲规划稿，按右栏宽度收窄留白与缩进 */
+.wd-mat-body.is-plan { padding: 0 0 18px; }
+.wd-plan-paper.wd-mat-planpaper { flex: none; min-height: 0; overflow: visible; padding: 4px 12px 18px; }
+.wd-mat-planpaper .wd-plan-meta { margin: 2px 0 6px; padding-bottom: 7px; }
+.wd-mat-planpaper .wd-plan-field.narrow { flex: 0 0 108px; }
+.wd-mat-planpaper .wd-plan-sec { padding: 9px 0 11px; }
+.wd-mat-planpaper .wd-plan-sec.depth-1 { padding-left: 10px; }
+.wd-mat-planpaper .wd-plan-sec.depth-2 { padding-left: 20px; }
+.wd-mat-planpaper .wd-plan-sec.depth-3 { padding-left: 28px; }
+.wd-mat-planpaper .wd-plan-sec-title { font-size: 13px; }
+.wd-mat-planpaper .wd-plan-body { min-height: 44px; font-size: 12.5px; line-height: 1.75; }
+.wd-mat-planpaper .wd-plan-note-t { font-size: 12.5px; }
+.wd-plan-addbtn { flex: none; align-self: center; width: 20px; height: 20px; color: var(--wd-text3); opacity: .55; }
+.wd-plan-addbtn:hover { opacity: 1; color: var(--wd-accent); background: var(--wd-accent-soft); }
+.wd-plan-notes.is-empty.is-mat { margin-top: 3px; padding: 0; }
+.wd-plan-addnote { display: inline-flex; align-items: center; gap: 3px; padding: 2px 0; font-size: 11.5px; color: var(--wd-text3); }
+.wd-plan-addnote:hover { color: var(--wd-accent); }
+.wd-mat-inh.wd-plan-inherited { margin: 2px 12px 0; padding: 7px 0 0; border-top: 1px dashed var(--wd-border-soft); }
+.wd-mat-inh-sum { display: flex; align-items: center; gap: 6px; padding: 3px 2px; cursor: pointer; list-style: none; user-select: none; -webkit-user-select: none; }
+.wd-mat-inh-sum::-webkit-details-marker { display: none; }
+.wd-mat-inh-sum::before { content: '▸'; flex: none; font-size: 10px; color: var(--wd-text3); }
+.wd-plan-inherited[open] .wd-mat-inh-sum::before { content: '▾'; }
+.wd-mat-inh-sum:hover .wd-mat-inh-title { color: var(--wd-text); }
+.wd-mat-inh-list { padding-top: 3px; }
 /* —— 注释：右栏卡片（章节 / 全文共用）。编号按正文出现顺序，色相与引用蓝区分开 —— */
 .wd-comments-summary { display: flex; align-items: center; gap: 4px; padding: 2px 4px 7px; font-size: 11px; color: var(--wd-text3); }
 .wd-comments-orphan-n { color: var(--wd-warn); }

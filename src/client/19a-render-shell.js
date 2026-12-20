@@ -23,7 +23,7 @@
           boardHideUsed: S.ui.boardHideUsed === true,
           orgPicked: S.ui.orgPicked === true,
           orgTab: S.ui.orgTab === 'notes' ? 'notes' : 'plan',
-          matTab: S.ui.matTab === 'refs' ? 'refs' : S.ui.matTab === 'comments' ? 'comments' : 'notes',
+          matTab: S.ui.matTab === 'refs' ? 'refs' : S.ui.matTab === 'comments' ? 'comments' : 'plan',
           bodyRightTab: S.ui.bodyRightTab === 'comments' ? 'comments' : S.ui.bodyRightTab === 'refs' ? 'refs' : 'checks',
         }))
       } catch { /* ignore */ }
@@ -45,7 +45,7 @@
       S.ui.noteNavOpen = true
       S.ui.boardHideUsed = false
       S.ui.orgPicked = false
-      S.ui.matTab = 'notes'
+      S.ui.matTab = 'plan'
       S.ui.bodyRightTab = 'checks'
       S.transient.activeCommentId = null
       S.ui.orgTab = 'plan'
@@ -70,7 +70,9 @@
             if (p.boardHideUsed === true) S.ui.boardHideUsed = true
             if (p.orgPicked === true) S.ui.orgPicked = true
             if (p.orgTab === 'notes' || p.orgTab === 'plan') S.ui.orgTab = p.orgTab
-            if (p.matTab === 'refs' || p.matTab === 'notes' || p.matTab === 'comments') S.ui.matTab = p.matTab
+            // 旧偏好里的 notes 页签已并入「规划」页
+            if (p.matTab === 'refs' || p.matTab === 'comments') S.ui.matTab = p.matTab
+            else if (p.matTab === 'plan' || p.matTab === 'notes') S.ui.matTab = 'plan'
             if (p.bodyRightTab === 'comments' || p.bodyRightTab === 'refs' || p.bodyRightTab === 'checks') S.ui.bodyRightTab = p.bodyRightTab
             // 旧偏好里的整理页选中项（boardChapterId）并入共享选中项：节点还在就沿用，并视为已显式点选过
             if (typeof p.boardChapterId === 'string' && p.boardChapterId && findChapter(S.data.outline || [], p.boardChapterId)) {

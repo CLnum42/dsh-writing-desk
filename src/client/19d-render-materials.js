@@ -3,6 +3,14 @@
     /** 「可引文献」默认只列前若干条，点「展开全部」再看剩下的（未限定时列出的是整个文献池）。 */
     const REF_PREVIEW_N = 10
 
+    /** ③ 章节右栏的页签：规划（默认）| 文献 | 注释（旧偏好里的 notes 统一落到 plan）。 */
+    function matTabNow() {
+      return S.ui.matTab === 'refs' ? 'refs' : S.ui.matTab === 'comments' ? 'comments' : 'plan'
+    }
+
+    /** 从右栏「规划」点开笔记前记下滚动位置，关闭笔记返回规划时还原。 */
+    let matPlanScrollMemo = null
+
     function chapterMaterials(chapter) {
       const notes = (chapter.noteIds || []).map(id => S.data.notes.find(n => n.id === id)).filter(Boolean)
       const files = (chapter.fileIds || []).map(id => S.data.files.find(f => f.id === id)).filter(Boolean)
@@ -32,6 +40,43 @@
           out.push({ kind: 'note', it: n, from })
         }
       }
+      return out
+    }
+
+    /** 在 ③ 章节右栏打开笔记：记下规划面板的滚动位置，然后停靠到右栏阅读（关闭返回规划）。 */
+    function openPlanNoteInDock(noteId) {
+      const hit = currentDraftRoot()
+      const body = rootEl && rootEl.querySelector('.wd-materials .wd-mat-body.is-plan')
+      matPlanScrollMemo = { chapterId: hit ? hit.node.id : null, top: body ? (body.scrollTop || 0) : 0 }
+      pinNoteToDock(noteId)
+    }
+
+    /** ③ 章节右栏「规划」页：复用 ② 大纲的规划稿（章节设定 + 各节规划正文 + 分组笔记链接），下方附继承自上级的只读笔记。 */
+    function buildMaterialsPlanBody(chapter) {
+      const sections = boardPlanSections(chapter.id)
+      if (!sections.length) return h('div', { class: 'wd-empty' }, '这一节还没有可显示的规划。')
+      const paper = h('div', { class: 'wd-plan-paper wd-mat-planpaper' },
+        boardPlanMetaDetails(chapter, chapter.id),
+        sections.map(sec => boardPlanSection(sec, { inMaterial: true })),
+      )
+      // 继承自上级的笔记（只读）：排除当前范围（自己 + 下级）已经展示的笔记
+      const inScope = new Set()
+      for (const sec of sections) for (const id of (sec.node.noteIds || [])) inScope.add(id)
+      const inherited = inheritedMaterials(chapter).filter(x => !inScope.has(x.it.id))
+      const out = [paper]
+      if (inherited.length) {
+        out.push(h('details', { class: 'wd-mat-inh wd-plan-inherited' },
+          h('summary', { class: 'wd-mat-inh-sum' },
+            h('span', { class: 'wd-mat-inh-title' }, '继承自上级'),
+            h('span', { class: 'wd-mat-count' }, String(inherited.length)),
+            h('span', { class: 'wd-mat-inh-sub' }, '只读'),
+          ),
+          h('div', { class: 'wd-mat-inh-list' },
+            inherited.map(x => matItem(x.kind, x.it, { readOnly: true, from: x.from })),
+          ),
+        ))
+      }
+      boardQueueGrowPlan()
       return out
     }
 
@@ -367,14 +412,15 @@
       ]
     }
 
-    /** 本节参考主体（可由 refreshRegion('materials') 就地重绘）：笔记（主）/ 文献 两个页签，下面直接是列表。 */
+    /** 章节右栏主体（可由 refreshRegion('materials') 就地重绘）：规划（默认）/ 文献 / 注释。 */
     function buildMaterialsBody() {
       const hit = currentDraftRoot()
       const chapter = hit ? hit.node : null
-      if (!chapter) return h('div', { class: 'wd-empty' }, '在左侧大纲选择一个章节，\n这里会列出它关联的笔记和可引文献。')
-      const m = chapterMaterials(chapter)
-      const tab = S.ui.matTab === 'refs' ? 'refs' : S.ui.matTab === 'comments' ? 'comments' : 'notes'
+      if (!chapter) return h('div', { class: 'wd-empty' }, '在左侧大纲选择一个章节，\n这里会显示这一节的写作规划和可引文献。')
+      const tab = matTabNow()
+      if (tab === 'plan') return buildMaterialsPlanBody(chapter)
       if (tab === 'comments') return buildChapterCommentsBody(chapter)
+      const m = chapterMaterials(chapter)
       const q = String(S.transient.matQuery || '').trim().toLowerCase()
       if (q) return buildMaterialsSearch(chapter, m, q)
       // 「可引文献」：限定了就列本章选中的；没限定就列整个文献池（计数与列表必须一致）
@@ -417,90 +463,30 @@
           refPool.length ? buildRefSidebarSections(refPool, citedKeysOf(chapter)) : refEmpty,
         ]
       }
-      // —— 笔记页签（默认）：重心 ——
-      const lvl = levelName(hit.depth)
-      // 与整理页中栏共用的卡片：拖拽调序、单击停靠速读、拖到正文插摘录
-      const boardNotes = boardColumnAll(chapter.id)
-      const boardIds = boardNotes.map(n => n.id)
-      const citedNotes = boardNotes.filter(n => noteCitedInDraft(chapter, n)).length
-      const inherited = inheritedMaterials(chapter)
-      const toolbar = h('div', { class: 'wd-mat-toolbar' },
-        h('span', {
-          class: 'wd-mat-cited',
-          title: `本${lvl}挂了 ${boardNotes.length} 条笔记，其中 ${citedNotes} 条的摘录或引用已经写进正文；剩下 ${boardNotes.length - citedNotes} 条还没用上`,
-        }, boardNotes.length ? `已用 ${citedNotes} / ${boardNotes.length}` : '还没有笔记'),
-        h('span', { class: 'grow' }),
-        h('button', { class: 'wd-linkbtn wd-mat-action', type: 'button', title: '从项目笔记中添加或解除本节关联', onClick: () => openLinksModal('note') }, '+ 添加笔记'),
-      )
-      const noteCtx = n => ({
-        selectable: false,          // 写作页右栏没有批量条，不显示勾选框
-        materialDrag: true,         // 拖到正文 = 插摘录；落在另一张卡片上 = 调序
-        onOpen: x => readNote(x.id, boardIds),
-        cited: noteCitedInDraft(chapter, n),
-        title: '单击在右栏阅读（边读边写）· 拖动调序 · 拖到正文插入摘录',
-        ariaHint: '单击在右栏阅读',
-        extraActions: [
-          h('button', {
-            class: 'wd-iconbtn', type: 'button',
-            title: '在正文光标处插入摘录块（改写后作为正文引述）', 'aria-label': '插入摘录',
-            onClick: e => { e.stopPropagation(); insertMaterial('note', n) },
-          }, ic('link', 12)),
-          h('button', {
-            class: 'wd-iconbtn wd-danger', type: 'button',
-            title: `从本${lvl}材料中移除（正文不动）`, 'aria-label': '解除关联',
-            onClick: e => { e.stopPropagation(); unlinkMaterial('note', n.id) },
-          }, ic('close', 12)),
-        ],
-      })
-      const noteBoard = h('div', { class: 'wd-mat-board' },
-        toolbar,
-        boardNotes.length
-          ? boardNotes.map(n => boardCard(n, chapter.id, boardIds, noteCtx(n)))
-          : h('div', { class: 'wd-mat-empty' }, `本${lvl}还没有关联笔记。`,
-              h('button', { class: 'wd-linkbtn', onClick: () => openLinksModal('note') }, '添加笔记')),
-      )
-      // 拖到笔记组的空白处 = 放到本节末尾（卡片之间的落点由卡片自己处理）
-      noteBoard.addEventListener('dragover', e => {
-        if (!boardDrag) return
-        e.preventDefault()
-        boardSetMark(noteBoard, 'drop-into')
-      })
-      noteBoard.addEventListener('drop', e => {
-        if (!boardDrag) return
-        e.preventDefault()
-        const dragged = boardDrag.noteId
-        const fromKey = boardDrag.fromKey
-        boardDrag = null
-        boardClearMark()
-        boardDrop(dragged, chapter.id, null, 'after', fromKey)
-      })
-      return [
-        noteBoard,
-        inherited.length
-          ? h('div', { class: 'wd-mat-group wd-mat-inherited' },
-              h('div', { class: 'wd-mat-grouphead' },
-                h('span', { class: 'wd-mat-inh-title' }, '继承自上级'),
-                h('span', { class: 'wd-mat-count' }, String(inherited.length)),
-                h('span', { class: 'wd-mat-inh-sub' }, '只读'),
-              ),
-              inherited.map(x => matItem(x.kind, x.it, { readOnly: true, from: x.from })),
-            )
-          : null,
-      ]
     }
 
     function renderMaterialsPane() {
       const hit = currentDraftRoot()
       const chapter = hit ? hit.node : null
-      const matTab = S.ui.matTab === 'refs' ? 'refs' : S.ui.matTab === 'comments' ? 'comments' : 'notes'
+      const matTab = matTabNow()
+      const isPlan = matTab === 'plan'
+      const hasChildren = !!(chapter && chapter.children && chapter.children.length)
+      const scopeLabel = isPlan && hasChildren ? '含下级' : '本节'
+      const headTitle = isPlan ? '规划' : '资料'
+      const headTip = isPlan
+        ? '写作规划：当前章节（含下级）的规划正文与分组笔记；点笔记在右栏打开，关闭回到规划'
+        : '资料 · 本节：本节的可引文献和注释'
+      const scopeTip = isPlan
+        ? (hasChildren ? '作用域：本节及全部下级（与章节正文的聚合范围一致）' : '作用域：本节')
+        : '作用域：本节（当前章节的文献 / 注释）'
       const head = h('div', { class: 'wd-mat-head wd-side-head' },
-        h('span', { class: 'wd-mat-title', title: '资料 · 本节：本节挂接的笔记、可引文献和注释；拖拽调序、单击速读、写注都在这里做' }, '资料'),
-        h('span', { class: 'wd-scope-chip', title: '作用域：本节（当前章节的笔记 / 文献 / 注释）' }, '本节'),
+        h('span', { class: 'wd-mat-title', title: headTip }, headTitle),
+        h('span', { class: 'wd-scope-chip', title: scopeTip }, scopeLabel),
         chapter ? h('span', { class: 'wd-side-context', title: chapter.title || '未命名章节' }, chapter.title || '未命名章节') : null,
         h('span', { class: 'grow' }),
         h('button', { class: 'wd-iconbtn', title: '收起材料面板', onClick: () => togglePane('right') }, ic('close', 13)),
       )
-      // 搜索即添加：输入即筛选；「可添加」的结果点一下就关联到本章（搜索框在分区之外，重绘材料区不会丢焦点）
+      // 搜索即添加：只在「文献」页签出现（规划页有自己的「＋」挂笔记，不占搜索条）
       const searchInput = h('input', {
         class: 'wd-input wd-mat-search', type: 'search', value: S.transient.matQuery || '',
         placeholder: '搜索或添加笔记、文献…', 'aria-label': '搜索或添加笔记、文献',
@@ -516,43 +502,57 @@
           if (first) { e.preventDefault(); first.click() }
         }
       })
-      const searchRow = chapter && matTab !== 'comments'
+      const searchRow = chapter && matTab === 'refs'
         ? h('div', { class: 'wd-mat-searchrow' }, h('span', { class: 'wd-mat-searchic' }, ic('search', 13)), searchInput,
             S.transient.matQuery ? h('button', { class: 'wd-linkbtn', onClick: () => { S.transient.matQuery = ''; refreshRegion('materials') } }, '清除') : null)
         : null
+      const bodyCls = 'wd-mat-body wd-scroll' + (isPlan ? ' is-plan' : '')
       const body = chapter
-        ? h('div', { class: 'wd-mat-body wd-scroll', 'data-scroll-key': 'materials', 'data-region': 'materials' }, buildMaterialsBody())
-        : h('div', { class: 'wd-mat-body wd-scroll', 'data-scroll-key': 'materials' }, buildMaterialsBody())
-      // 页签：笔记（默认，重心）/ 文献；左右切换、下面直接是列表，不再用上下折叠留大片空白
+        ? h('div', { class: bodyCls, 'data-scroll-key': 'materials', 'data-region': 'materials' }, buildMaterialsBody())
+        : h('div', { class: bodyCls, 'data-scroll-key': 'materials' }, buildMaterialsBody())
+      // 页签：规划（默认，写作时的施工图）/ 文献 / 注释
       let tabs = null
       if (chapter) {
         const m = chapterMaterials(chapter)
-        const noteN = boardColumnAll(chapter.id).length
+        const planN = boardPlanSections(chapter.id).reduce((sum, sec) => sum + boardColumnAll(sec.node.id).length, 0)
         const refN = m.refLimited ? m.refs.length : S.data.refs.length
-        const tabKey = S.ui.matTab === 'refs' ? 'refs' : S.ui.matTab === 'comments' ? 'comments' : 'notes'
+        const tabKey = matTab
         const commentN = commentsOf(chapter).length
-        const tabBtn = (key, label, n, icon) => h('button', {
+        const tabBtn = (key, label, n, icon, tip) => h('button', {
           class: 'wd-mat-tab' + (tabKey === key ? ' on' : ''),
-          type: 'button', role: 'tab', 'data-mat-tab': key, 'aria-selected': String(tabKey === key),
+          type: 'button', role: 'tab', title: tip || undefined, 'data-mat-tab': key, 'aria-selected': String(tabKey === key),
           onClick: () => { if (tabKey === key) return; S.ui.matTab = key; S.transient.citePinnedKeys = []; saveUiPrefs(); render() },
         }, icon ? ic(icon, 12) : null, h('span', null, label), h('span', { class: 'wd-mat-tab-n' }, String(n)))
-        tabs = h('div', { class: 'wd-mat-tabs', role: 'tablist', 'aria-label': '本节参考：笔记 / 文献 / 注释' },
-          tabBtn('notes', '笔记', noteN, 'note'),
-          tabBtn('refs', '文献', refN, 'book'),
-          tabBtn('comments', '注释', commentN, 'comment'),
+        tabs = h('div', { class: 'wd-mat-tabs', role: 'tablist', 'aria-label': '本节参考：规划 / 文献 / 注释' },
+          tabBtn('plan', '规划', planN, 'pen', '写作规划（当前范围）：规划正文 + 分组笔记'),
+          tabBtn('refs', '文献', refN, 'book', '本节可引文献'),
+          tabBtn('comments', '注释', commentN, 'comment', '本节注释'),
         )
+      }
+      // 从右栏「规划」点开笔记又关闭回来：还原刚才的滚动位置
+      if (isPlan && matPlanScrollMemo) {
+        try {
+          setTimeout(() => {
+            if (!rootEl || !matPlanScrollMemo) return
+            const cur = currentDraftRoot()
+            const b = rootEl.querySelector('.wd-materials .wd-mat-body.is-plan')
+            if (b && cur && matPlanScrollMemo.chapterId === cur.node.id) b.scrollTop = matPlanScrollMemo.top
+            matPlanScrollMemo = null
+            if (typeof boardQueueGrowPlan === 'function') boardQueueGrowPlan()
+          }, 0)
+        } catch { /* ignore */ }
       }
       return h('aside', { class: 'wd-materials', style: { width: paneWidthPx('right') + 'px' } }, head, tabs, searchRow, body)
     }
 
-    /** 切换章节时只重绘材料列表，页签上的条数同步刷新（页签与头部按钮不整块重建，避免输入丢焦）。 */
+    /** 切换章节时只重绘材料列表，页签上的条数与头部上下文同步刷新（页签与头部按钮不整块重建，避免输入丢焦）。 */
     function syncMaterialsChrome() {
       const hit = currentDraftRoot()
       if (!hit || !rootEl) return
       const chapter = hit.node
       const m = chapterMaterials(chapter)
       const counts = {
-        notes: boardColumnAll(chapter.id).length,
+        plan: boardPlanSections(chapter.id).reduce((sum, sec) => sum + boardColumnAll(sec.node.id).length, 0),
         refs: m.refLimited ? m.refs.length : S.data.refs.length,
         comments: commentsOf(chapter).length,
       }
@@ -561,5 +561,12 @@
         if (!Object.prototype.hasOwnProperty.call(counts, k)) continue
         const n = btn.querySelector('.wd-mat-tab-n')
         if (n) n.textContent = String(counts[k])
+      }
+      const ctx = rootEl.querySelector('.wd-materials .wd-side-context')
+      if (ctx) { ctx.textContent = chapter.title || '未命名章节'; ctx.title = chapter.title || '未命名章节' }
+      const chip = rootEl.querySelector('.wd-materials .wd-scope-chip')
+      if (chip) {
+        const isPlan = matTabNow() === 'plan'
+        chip.textContent = isPlan && chapter.children && chapter.children.length ? '含下级' : '本节'
       }
     }

@@ -77,8 +77,8 @@
       toast(kind === 'note' ? '已关联到本章' : kind === 'file' ? '已关联到本章' : '已加入本章可引文献')
     }
 
-    function openLinksModal(kind) {
-      const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
+    function openLinksModal(kind, nodeId) {
+      const hit = findChapter(S.data.outline, nodeId || S.ui.selectedChapterId)
       if (!hit) return
       const chapter = hit.node
       const isNote = kind === 'note'
@@ -156,11 +156,12 @@
         renderList()
       }
       filter.addEventListener('input', renderList)
+      const targetName = chapter.title ? `「${chapter.title}」` : '本章'
       showModal({
-        title: isNote ? '关联笔记到本章' : '关联资料到本章',
+        title: isNote ? `关联笔记到${targetName}` : `关联资料到${targetName}`,
         width: 680,
         content: h('div', null,
-          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, 'AI 生成这一章时会参考已关联的笔记/资料；关联只影响本章，不会修改原始内容。'),
+          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '关联只影响这一节，不会修改笔记/资料的原始内容；在章节右栏的「规划」里也能继续调整笔记分组。'),
           h('div', { class: 'wd-pick-tools' },
             filter,
             h('button', { class: 'wd-btn wd-btn-sm', onClick: () => selectShown(true) }, '全选当前'),
