@@ -23,11 +23,12 @@
       return String(it.name || '').trim()
     }
 
-    /** Drag a material into the draft: refs insert a cite marker, notes/files insert an excerpt block to rewrite. */
-    function startMaterialDrag(e, kind, it) {
+    /** Drag a material into the draft: refs insert a citation, notes insert the full plain text, files insert the file name.
+     * opts.effectAllowed：③ 右栏规划里的笔记链接既要能拖进正文（copy），又要在规划内调序（move），传 'copyMove'。 */
+    function startMaterialDrag(e, kind, it, opts = {}) {
       if (!e.dataTransfer) return
       const text = materialInsertText(kind, it)
-      e.dataTransfer.effectAllowed = 'copy'
+      e.dataTransfer.effectAllowed = (opts && opts.effectAllowed) || 'copy'
       e.dataTransfer.setData('text/plain', text)
       const id = kind === 'ref' ? it.key : it.id
       try { e.dataTransfer.setData('application/x-wd-material', JSON.stringify({ kind, id })) } catch { /* ignore */ }
@@ -54,11 +55,11 @@
       if (handle && typeof insertRichEditorPlainText === 'function' && insertRichEditorPlainText(handle, text)) {
         scheduleSave()
         try { handle.focus() } catch { /* ignore */ }
-        toast(kind === 'note' ? '已插入笔记文字' : '已插入资料名称')
+        toast(kind === 'note' ? `已插入笔记全文（${text.length} 字）· ⌘Z 可撤销` : '已插入资料名称')
         return
       }
       insertDraftText(chapter, text)
-      toast(kind === 'note' ? '已插入笔记文字' : '已插入资料名称')
+      toast(kind === 'note' ? `已插入笔记全文（${text.length} 字）· ⌘Z 可撤销` : '已插入资料名称')
     }
 
     /** 搜索即添加：把资料库里的笔记 / 资料（或已限定范围内的文献）挂到本章，不经过弹窗。 */

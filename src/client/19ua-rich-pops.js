@@ -458,18 +458,24 @@ function buildRefMultiPicker(parent, refs, opts = {}) {
 }
 
 let wdDropCaretEl = null
+let wdDropHintEl = null
 
-/** 隐藏拖放定位光标与夹注落点高亮。 */
+/** 隐藏拖放定位光标、落点说明气泡、编辑框高亮与夹注落点高亮。 */
 function hideMaterialDropCaret() {
   try { if (wdDropCaretEl && wdDropCaretEl.parentNode) wdDropCaretEl.parentNode.removeChild(wdDropCaretEl) } catch { /* ignore */ }
   wdDropCaretEl = null
+  try { if (wdDropHintEl && wdDropHintEl.parentNode) wdDropHintEl.parentNode.removeChild(wdDropHintEl) } catch { /* ignore */ }
+  wdDropHintEl = null
   try {
-    if (typeof document !== 'undefined') document.querySelectorAll('.wd-rd-cite.is-cite-drop').forEach(el => el.classList.remove('is-cite-drop'))
+    if (typeof document !== 'undefined') {
+      document.querySelectorAll('.wd-rd-cite.is-cite-drop').forEach(el => el.classList.remove('is-cite-drop'))
+      document.querySelectorAll('.wd-rich-pm.is-material-drop').forEach(el => el.classList.remove('is-material-drop'))
+    }
   } catch { /* ignore */ }
 }
 
-/** 在拖放落点画一根闪烁的竖直光标（和文字插入光标一致的定位提示）。 */
-function showMaterialDropCaretAt(x, top, height) {
+/** 在拖放落点画一根闪烁的竖直光标（和文字插入光标一致的定位提示）；hint 非空时在旁边显示「插入笔记全文 · N 字」气泡。 */
+function showMaterialDropCaretAt(x, top, height, hint) {
   if (typeof document === 'undefined') return
   try {
     if (!wdDropCaretEl) {
@@ -483,6 +489,21 @@ function showMaterialDropCaretAt(x, top, height) {
     wdDropCaretEl.style.top = Math.round(top) + 'px'
     wdDropCaretEl.style.height = h + 'px'
     wdDropCaretEl.style.display = 'block'
+    const text = String(hint || '').trim()
+    if (text) {
+      if (!wdDropHintEl) {
+        wdDropHintEl = document.createElement('div')
+        wdDropHintEl.className = 'wd-drop-hint'
+        wdDropHintEl.setAttribute('aria-hidden', 'true')
+        document.body.appendChild(wdDropHintEl)
+      }
+      wdDropHintEl.textContent = text
+      wdDropHintEl.style.left = Math.round(x + 10) + 'px'
+      wdDropHintEl.style.top = Math.max(4, Math.round(top - 2)) + 'px'
+      wdDropHintEl.style.display = 'block'
+    } else if (wdDropHintEl) {
+      wdDropHintEl.style.display = 'none'
+    }
   } catch { /* ignore */ }
 }
 

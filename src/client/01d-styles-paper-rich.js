@@ -602,6 +602,10 @@ h3.wd-body-h { font-size: 1.06em; }
 .wd-rich-cite-textin:focus { border-color: var(--wd-accent); box-shadow: 0 0 0 2px var(--wd-accent-soft); }
 .wd-drop-caret { position: fixed; z-index: 10087; width: 2px; background: var(--wd-accent); border-radius: 1px; pointer-events: none; box-shadow: 0 0 0 1px rgba(59,108,245,.15); animation: wd-drop-blink .9s steps(1,end) infinite; }
 @keyframes wd-drop-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+.wd-drop-hint { position: fixed; z-index: 10088; padding: 3px 8px; border-radius: 6px; background: #22345c; color: #fff; font-size: 11px; line-height: 1.45; white-space: nowrap; pointer-events: none; box-shadow: 0 2px 8px rgba(34,52,92,.22); }
+.wd-rich-pm.is-material-drop { border-radius: 8px; box-shadow: 0 0 0 2px var(--wd-accent-ring); background: rgba(59,108,245,.025); }
+.wd-rich-pm.is-material-just-dropped { animation: wd-material-drop-pulse .72s ease-out; }
+@keyframes wd-material-drop-pulse { 0% { box-shadow: 0 0 0 3px var(--wd-accent-ring); } 100% { box-shadow: 0 0 0 0 transparent; } }
 .wd-rich-pm .wd-rd-cite.is-cite-drop { outline: 2px solid var(--wd-accent); outline-offset: 1px; background: var(--wd-accent-soft); }
 
 `

@@ -493,6 +493,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
     })
     hydrateRichMedia(handle.view && handle.view.dom)
     // 拖放落点提示：文献 / 笔记拖进编辑器时在真实插入位置显示光标；拖到夹注上时高亮该夹注（文献并入夹注）
+    const pmDom = handle.view && handle.view.dom
     const materialDropPayload = e => {
       const dt = e && e.dataTransfer
       const dm = S.transient.dragMaterial
@@ -508,17 +509,47 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
       } catch { /* ignore */ }
       return null
     }
+    const noteDropText = note => {
+      if (!note) return ''
+      let plain = ''
+      try {
+        if (typeof materialInsertText === 'function') plain = materialInsertText('note', note)
+        else {
+          const raw = typeof noteText === 'function' ? noteText(note) : String(note.content || '')
+          plain = typeof noteReadableText === 'function' ? noteReadableText(raw) : String(raw || '')
+        }
+      } catch { plain = '' }
+      return String(plain || '').replace(/^>\s?/gm, '').replace(/\n{3,}/g, '\n\n').trim()
+    }
+    const noteDropHint = dm => {
+      if (!dm || dm.kind !== 'note') return ''
+      const note = (S.data.notes || []).find(n => n.id === String(dm.id || ''))
+      if (!note) return '插入笔记全文'
+      const len = note.content !== undefined
+        ? noteDropText(note).length
+        : Number(note.contentLength || (note.preview || '').length || 0)
+      return len ? `插入笔记全文 · ${len} 字` : '插入笔记全文'
+    }
+    const clearMaterialDropUI = () => {
+      hideMaterialDropCaret()
+      if (pmDom) pmDom.classList.remove('is-material-drop')
+      try { host.querySelectorAll('.wd-rd-cite.is-cite-drop').forEach(el => el.classList.remove('is-cite-drop')) } catch { /* ignore */ }
+      // 拖进正文时清掉规划稿里残留的调序插入线
+      if (typeof boardClearMark === 'function') { try { boardClearMark() } catch { /* ignore */ } }
+    }
     host.addEventListener('dragover', e => {
       const dm = materialDropPayload(e)
       if (!dm) return
       e.preventDefault()
       try { e.dataTransfer.dropEffect = 'copy' } catch { /* ignore */ }
+      if (typeof boardClearMark === 'function') { try { boardClearMark() } catch { /* ignore */ } }
+      if (pmDom) pmDom.classList.add('is-material-drop')
       let coords = null
       try { coords = handle.view.posAtCoords({ left: e.clientX, top: e.clientY }) } catch { coords = null }
       if (coords && typeof coords.pos === 'number') {
         try {
           const c = handle.view.coordsAtPos(coords.pos)
-          showMaterialDropCaretAt(c.left, c.top + 1, c.bottom - c.top)
+          showMaterialDropCaretAt(c.left, c.top + 1, c.bottom - c.top, noteDropHint(dm))
         } catch { /* ignore */ }
       }
       const citeEl = dm.kind === 'ref' && e.target && e.target.closest ? e.target.closest('.wd-rd-cite[data-cite-key]') : null
@@ -526,11 +557,11 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
       if (citeEl && host.contains(citeEl)) citeEl.classList.add('is-cite-drop')
     }, true)
     host.addEventListener('dragleave', e => {
-      if (!host.contains(e.relatedTarget)) { hideMaterialDropCaret(); host.querySelectorAll('.wd-rd-cite.is-cite-drop').forEach(el => el.classList.remove('is-cite-drop')) }
+      if (!host.contains(e.relatedTarget)) clearMaterialDropUI()
     }, true)
     host.addEventListener('drop', e => {
       const dm = materialDropPayload(e)
-      hideMaterialDropCaret()
+      clearMaterialDropUI()
       if (!dm) return
       e.preventDefault()
       e.stopPropagation()
@@ -577,16 +608,34 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
         if (typeof refreshRichCitationsInDom === 'function') refreshRichCitationsInDom()
         try { handle.focus() } catch { /* ignore */ }
       } else if (kind === 'note') {
+        const pidAtDrop = S.data.project && S.data.project.id
         const note = (S.data.notes || []).find(n => n.id === id)
-        const raw = note ? (typeof noteText === 'function' ? noteText(note) : String(note.content || '')) : ''
-        let plain = ''
-        try { plain = typeof noteReadableText === 'function' ? noteReadableText(raw) : (typeof notePlainText === 'function' ? notePlainText(raw) : String(raw || '')) } catch { plain = String(raw || '') }
-        plain = String(plain || '').replace(/^>\s?/gm, '').replace(/\n{3,}/g, '\n\n').trim()
-        if (!plain) { try { S.transient.dragMaterial = null } catch { /* ignore */ } return }
-        // 笔记拖入正文只插入纯净文字（不带 > 引用符号 / 摘录标签），多行按普通段落插入
-        if (!insertRichEditorPlainText(handle, plain, pos)) { toast('插入笔记失败', 'err'); try { S.transient.dragMaterial = null } catch { /* ignore */ } return }
-        scheduleSave()
-        try { handle.focus() } catch { /* ignore */ }
+        if (!note) { try { S.transient.dragMaterial = null } catch { /* ignore */ } return }
+        const finishNoteInsert = fullNote => {
+          if (!S.data.project || S.data.project.id !== pidAtDrop) return
+          const plain = noteDropText(fullNote)
+          if (!plain) { toast('这条笔记没有可插入的文字', 'warn'); return }
+          // 笔记拖入正文只插入纯净文字（不带 > 引用符号 / 摘录标签），整条笔记多行按普通段落插入
+          if (!insertRichEditorPlainText(handle, plain, pos)) { toast('插入笔记全文失败', 'err'); return }
+          scheduleSave()
+          try { handle.focus() } catch { /* ignore */ }
+          if (pmDom) {
+            pmDom.classList.add('is-material-just-dropped')
+            setTimeout(() => { try { pmDom.classList.remove('is-material-just-dropped') } catch { /* ignore */ } }, 720)
+          }
+          toast(`已插入笔记全文（${plain.length} 字）· ⌘Z 可撤销`)
+        }
+        if (note.content !== undefined) {
+          finishNoteInsert(note)
+        } else {
+          // 项目笔记列表只带 120 字预览：拖入正文时先按需取回整条笔记全文，再插到刚才的落点
+          const pending = typeof ensureNoteFull === 'function' ? ensureNoteFull(id) : Promise.resolve(null)
+          Promise.resolve(pending).then(got => {
+            const full = got || (S.data.notes || []).find(n => n.id === id)
+            if (!full || full.content === undefined) { toast('读取笔记全文失败', 'err'); return }
+            finishNoteInsert(full)
+          }).catch(() => { toast('读取笔记全文失败', 'err') })
+        }
       } else if (kind === 'file') {
         const file = (S.data.files || []).find(f => f.id === id)
         const name = file ? String(file.name || '') : ''

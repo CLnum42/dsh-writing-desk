@@ -271,7 +271,7 @@
       return h('div', { class: 'wd-mat-item' + (expanded ? ' open' : '') + (readOnly ? ' inherited' : ''), dataset: { matKind: kind, matKey: id } },
         h('div', {
           class: 'wd-mat-row' + (isNote ? ' wd-mat-note' : ''), draggable: 'true',
-          title: isNote ? '点击在右栏阅读（边读边写）；拖到正文里可插入摘录' : '点击展开预览；也可以拖到正文里插入引用/摘录',
+          title: isNote ? '点击在右栏阅读（边读边写）；拖到正文里可插入整条笔记文字' : '点击展开预览；也可以拖到正文里插入引用',
           onClick: () => { if (isNote) readNote(id, noteList); else toggleMatPreview(kind, id) },
           onDragstart: e => startMaterialDrag(e, kind, it),
         },
@@ -293,8 +293,8 @@
             }, ic('eye', 13)),
             h('button', {
               class: 'wd-iconbtn',
-              title: kind === 'ref' ? '在正文光标处插入引用' : '在正文光标处插入摘录块（改写后作为正文引述）',
-              'aria-label': kind === 'ref' ? '插入引用' : '插入摘录',
+              title: kind === 'ref' ? '在正文光标处插入引用' : '在正文光标处插入整条笔记文字（不解析 Markdown，不带摘录符号）',
+              'aria-label': kind === 'ref' ? '插入引用' : '插入笔记全文',
               onClick: e => { e.stopPropagation(); insertMaterial(kind, it) },
             }, ic('link', 13)),
             canUnlink ? h('button', {

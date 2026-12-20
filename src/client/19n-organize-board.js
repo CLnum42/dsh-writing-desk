@@ -671,7 +671,7 @@
         card.classList.add('dragging')
         try {
           if (ctx.materialDrag) {
-            // 写作页：拖到正文 = 插入摘录块；落在另一张卡片上 = 调序
+            // 写作页：拖到正文 = 插入整条笔记文字；落在另一张卡片上 = 调序
             startMaterialDrag(e, 'note', n)
             e.dataTransfer.effectAllowed = 'copyMove'
           } else {
@@ -1027,13 +1027,14 @@
     }
 
     /** 中栏的一条“笔记链接”：比正文更轻，不是卡片；最多两行，点击在右栏打开笔记。
-     * opts.inMaterial：用在 ③ 章节右栏的「规划」页——点击直接在右栏停靠打开（关闭回到规划），拖动仍可调序 / 拖到正文插摘录。 */
+     * opts.inMaterial：用在 ③ 章节右栏的「规划」页——点击直接在右栏停靠打开（关闭回到规划）；
+     * 拖到本规划稿内可调序，拖到中间正文则把整条笔记的纯文本插入到落点。 */
     function boardPlanNoteRow(n, nodeKey, opts) {
       const inMat = !!(opts && opts.inMaterial)
       const lead = noteCardLead(n, 160)
       const src = boardSourceLabel(n)
       const tip = inMat
-        ? `点击在右栏打开这条笔记（关闭回到规划）${src ? ` · ${src}` : ''}\n拖动可调序，拖到正文可插入摘录`
+        ? `点击在右栏打开这条笔记（关闭回到规划）${src ? ` · ${src}` : ''}\n拖到正文可插入整条笔记文字；拖到本规划稿内可调序`
         : `点击在右侧打开这条笔记${src ? ` · ${src}` : ''}\n拖动可调到别的小节或其它位置`
       const row = h('div', {
         class: 'wd-plan-note' + (!inMat && isActiveLibDetail('note', n.id) ? ' active' : ''),
@@ -1070,11 +1071,15 @@
         boardDrag = { noteId: n.id, fromKey: nodeKey }
         row.classList.add('dragging')
         boardSetDragging(true)
-        if (inMat && typeof startMaterialDrag === 'function') startMaterialDrag(e, 'note', n)
-        try {
-          e.dataTransfer.effectAllowed = 'move'
-          e.dataTransfer.setData('text/plain', n.id)
-        } catch { /* ignore */ }
+        if (inMat && typeof startMaterialDrag === 'function') {
+          // 右栏规划：同时允许拖进正文（copy）与规划内调序（move），text/plain 保留整条笔记正文供落点使用
+          startMaterialDrag(e, 'note', n, { effectAllowed: 'copyMove' })
+        } else {
+          try {
+            e.dataTransfer.effectAllowed = 'move'
+            e.dataTransfer.setData('text/plain', n.id)
+          } catch { /* ignore */ }
+        }
       })
       row.addEventListener('dragend', () => {
         boardDrag = null
@@ -1086,6 +1091,7 @@
         if (!boardDrag) return
         e.preventDefault()
         e.stopPropagation()
+        try { if (e.dataTransfer) e.dataTransfer.dropEffect = 'move' } catch { /* ignore */ }
         let where = 'after'
         try {
           const r = row.getBoundingClientRect()
@@ -1169,6 +1175,7 @@
         if (!boardDrag) return
         if (e.target && e.target.closest && e.target.closest('.wd-plan-note')) return
         e.preventDefault()
+        try { if (e.dataTransfer) e.dataTransfer.dropEffect = 'move' } catch { /* ignore */ }
         boardSetMark(secEl, 'drop-into')
       })
       secEl.addEventListener('dragleave', e => {

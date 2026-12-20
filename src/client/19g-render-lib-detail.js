@@ -424,7 +424,7 @@
             onClick: () => generateNoteSummary(st.id),
           }, ic('spark', 13), noteSummaryBusy === st.id ? '生成摘要中…' : noteAiSummaryText(note) ? '刷新 AI 摘要' : '生成 AI 摘要') : null,
           // 整理页只管挂接与顺序，不往正文里写东西
-          st.id && !inOrganizeView() ? h('button', { class: 'wd-btn', title: '把摘录插入当前章节正文的光标处（光标不在正文时插到末尾）', onClick: () => insertNoteExcerpt(note || st, undefined) }, ic('note', 13), '插入摘录') : null,
+          st.id && !inOrganizeView() ? h('button', { class: 'wd-btn', title: '把整条笔记文字插入当前章节正文的光标处（光标不在正文时插到末尾）', onClick: () => insertNoteExcerpt(note || st, undefined) }, ic('note', 13), '插入笔记全文') : null,
           h('button', { class: 'wd-btn wd-btn-primary', onClick: () => setNoteDetailMode('edit') }, ic('pen', 13), '编辑'),
         ),
       )

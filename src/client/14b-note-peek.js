@@ -4,7 +4,7 @@
      * 三个动作分开、各管各的：
      *   查阅      —— 单击笔记 → 右侧「速读抽屉」（本文件的 peek 状态），只读，不写正文也不改关联
      *   挂到本章  —— toggleChapterLinkNote：只进「本章材料」，正文一个字不动
-     *   写入正文  —— insertNoteExcerpt：在光标处（或正文末尾）插入摘录块；速读里选中文字则只插选中的那段
+     *   写入正文  —— insertNoteExcerpt：在光标处（或正文末尾）插入整条笔记纯文本；速读里选中文字则只插选中的那段
      */
 
     function currentChapterForLink() {
@@ -110,7 +110,7 @@
       return !had
     }
 
-    /** 摘录文本：只插入笔记纯文字，不带 > 引用符号与【摘录】标签；pickedText 有值时只摘选中的那段。 */
+    /** 插入正文的笔记文本：只取纯文字、不带 > 引用符号与【摘录】标签；未选中文字时插入整条笔记全文，pickedText 有值时只插选中的那段。 */
     function noteExcerptText(note, pickedText) {
       let body
       if (pickedText !== undefined && pickedText !== null) {
@@ -118,9 +118,9 @@
       } else {
         let raw = noteText(note)
         try { body = noteReadableText(raw) } catch { body = notePlainText(raw) }
-        body = String(body || '').slice(0, 200)
+        body = String(body || '')
       }
-      return String(body || '').replace(/^>\s?/gm, '').trim()
+      return String(body || '').replace(/^>\s?/gm, '').replace(/\n{3,}/g, '\n\n').trim()
     }
 
     /** 在正文光标处插入纯文字；正文没有焦点 / 没有记录光标时插到本章末尾。 */
@@ -139,7 +139,8 @@
       } else {
         insertDraftText(ch, text)
       }
-      toast(pickedText ? '已插入选中的文字' : (hasPos ? '已插入笔记文字' : '已把笔记文字插到正文末尾'))
+      if (pickedText) toast(`已插入选中的文字（${text.length} 字）`)
+      else toast(hasPos ? `已插入笔记全文（${text.length} 字）· ⌘Z 可撤销` : `已把笔记全文（${text.length} 字）插到正文末尾`)
     }
 
     /** 速读正文里当前选中的文字（不在速读正文里选的就不算）。 */
@@ -175,7 +176,7 @@
       const srcHint = noteSourceHint(note)
       if (srcHint) bodyBox.appendChild(h('div', { class: 'wd-form-hint', style: { marginTop: '14px' } }, srcHint))
 
-      const insLabel = h('span', null, '插入摘录')
+      const insLabel = h('span', null, '插入笔记全文')
       const insBtn = h('button', {
         class: 'wd-btn wd-btn-sm',
         title: '插入到当前章节正文的光标处（光标不在正文时插到末尾）。在速读里选中一段文字后，只插入选中的那段。',
@@ -189,7 +190,7 @@
       const syncInsLabel = () => {
         if (!insBtn.isConnected) return
         const picked = peekSelectionText()
-        insLabel.textContent = picked ? '插入选中的文字' : '插入摘录'
+        insLabel.textContent = picked ? '插入选中的文字' : '插入笔记全文'
         insBtn.classList.toggle('wd-btn-primary', !!picked)
       }
       for (const ev of ['mouseup', 'keyup', 'touchend']) bodyBox.addEventListener(ev, () => setTimeout(syncInsLabel, 0))
@@ -272,10 +273,10 @@
       const srcHint = noteSourceHint(note)
       if (srcHint) bodyBox.appendChild(h('div', { class: 'wd-form-hint', style: { marginTop: '14px' } }, srcHint))
 
-      const insLabel = h('span', null, '插入摘录')
+      const insLabel = h('span', null, '插入笔记全文')
       const insBtn = h('button', {
         class: 'wd-btn wd-btn-sm',
-        title: '插入到当前章节正文的光标处（光标不在正文时插到末尾）。在阅读区选中一段文字后，只插入选中的那段。',
+        title: '把整条笔记文字插入到当前章节正文的光标处（光标不在正文时插到末尾）；在阅读区选中一段文字后，只插入选中的那段。',
         onClick: () => {
           const picked = peekSelectionText()
           insertNoteExcerpt(note, picked || undefined)
@@ -285,7 +286,7 @@
       const syncInsLabel = () => {
         if (!insBtn.isConnected) return
         const picked = peekSelectionText()
-        insLabel.textContent = picked ? '插入选中的文字' : '插入摘录'
+        insLabel.textContent = picked ? '插入选中的文字' : '插入笔记全文'
         insBtn.classList.toggle('wd-btn-primary', !!picked)
       }
       for (const ev of ['mouseup', 'keyup', 'touchend']) bodyBox.addEventListener(ev, () => setTimeout(syncInsLabel, 0))

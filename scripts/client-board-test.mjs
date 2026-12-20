@@ -1150,11 +1150,19 @@ function planGapSlots(id) { return planSection(id).querySelectorAll('.wd-plan-ga
   check('规划页默认不显示搜索框（搜索只留给文献页）', !pane.querySelector('.wd-mat-searchrow'))
   check('父节点时右栏范围标为「含下级」', textOf(pane.querySelector('.wd-scope-chip')) === '含下级', textOf(pane.querySelector('.wd-scope-chip')))
 
-  // 拖出规划里的笔记链接：仍带材料载荷（拖到正文可插摘录），同时仍能调序
+  // 拖出规划里的笔记链接：既能拖进正文插入整条笔记纯文本（copy），也能在规划内调序（move）
   const link = secs[0].querySelector('.wd-plan-note')
-  const setDataCalls = []
-  fire(link, 'dragstart', { target: link, dataTransfer: { effectAllowed: '', types: [], setData(k, v) { setDataCalls.push([k, String(v)]) } } })
-  check('规划里的笔记链接可拖到正文插摘录（带不格式化载荷）', setDataCalls.some(([k]) => k === 'application/x-wd-material') && setDataCalls.some(([k, v]) => k === 'text/plain' && v === 'n1' || (k === 'text/plain' && v.includes('霍克思是闵福德唯一的老师'))), setDataCalls)
+  check('右栏规划笔记链接的提示写明可拖到正文插入整条笔记文字，不再写「摘录」',
+    /拖到正文可插入整条笔记文字/.test(String(link.title || '')) && !/摘录/.test(String(link.title || '')), link.title)
+  const dtDrag = { effectAllowed: '', types: [], data: {}, setData(k, v) { this.data[k] = String(v); this.types = Object.keys(this.data) } }
+  fire(link, 'dragstart', { target: link, dataTransfer: dtDrag })
+  check('右栏规划笔记拖拽同时允许 copy（插入正文）与 move（规划内调序）', dtDrag.effectAllowed === 'copyMove', dtDrag.effectAllowed)
+  check('拖拽载荷包含笔记 id 与整条笔记纯文本（不是 id 占位、不是截断预览）',
+    dtDrag.data['application/x-wd-material'] === JSON.stringify({ kind: 'note', id: 'n1' })
+      && dtDrag.data['text/plain'] === '霍克思是闵福德唯一的老师。这句是第二句。', dtDrag.data)
+  const overEv = { target: link, dataTransfer: { dropEffect: '' }, preventDefault() {}, stopPropagation() {} }
+  fire(link, 'dragover', overEv)
+  check('拖到规划稿内的笔记上时落点类型为 move（调序）', overEv.dataTransfer.dropEffect === 'move', overEv.dataTransfer.dropEffect)
   fire(link, 'dragend', { target: link })
 
   // 还原

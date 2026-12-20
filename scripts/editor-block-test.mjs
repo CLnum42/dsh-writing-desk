@@ -60,13 +60,26 @@ const baseDoc = () => richSchema.nodeFromJSON({ type: 'doc', content: [{ type: '
   check('表格后补的空段落是可选中的文本块', last.isTextblock === true && last.textContent === '')
 }
 
-// 3c) 右栏笔记拖入：纯文本按普通段落插入，不带 > 或 Markdown 标记
+// 3c) 右栏笔记拖入：整条笔记纯文本按落点插入普通段落，不带 > 或 Markdown 标记，可一步撤销
 {
   const view = fakeView(EditorState.create({ doc: baseDoc(), schema: richSchema }))
   check('insertRichPlainText 插入多行纯文字', insertRichPlainText(view, '保留完整从句。\n> 适合表达时态对比。'))
   const texts = []
   view.state.doc.forEach(n => { if (n.type.name === 'paragraph') texts.push(n.textContent) })
   check('笔记纯文本按段落插入且自动去掉 > 引用符号', texts.includes('保留完整从句。') && texts.includes('适合表达时态对比。') && !texts.join('').includes('>'), texts)
+
+  const midDoc = () => richSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '开头结尾。' }] }] })
+  const inPara = fakeView(EditorState.create({ doc: midDoc(), schema: richSchema, plugins: [history()] }))
+  // 段落内容从 pos 1 开始：pos 3 位于「开头」与「结尾。」之间
+  check('单行笔记按落点插入段落中间', insertRichPlainText(inPara, '插入文字', 3) && inPara.state.doc.textContent === '开头插入文字结尾。', inPara.state.doc.textContent)
+  check('段落中间插入后可一步撤销', richCanUndo(inPara) && execRichCommand(inPara, 'undo') && inPara.state.doc.textContent === '开头结尾。', inPara.state.doc.textContent)
+
+  const multi = fakeView(EditorState.create({ doc: midDoc(), schema: richSchema, plugins: [history()] }))
+  const fullNote = '第一段：完整笔记的开头，内容很长也不能被截断。\n\n第二段：继续展开论证。\n第三段：结束。'
+  check('多段整条笔记从落点插入（不截断）', insertRichPlainText(multi, fullNote, 3))
+  const all = multi.state.doc.textContent
+  check('插入结果包含整条笔记的三段文字', all.includes('第一段：完整笔记的开头，内容很长也不能被截断。') && all.includes('第二段：继续展开论证。') && all.includes('第三段：结束。') && all.startsWith('开头'), all)
+  check('一次拖入的多段笔记可一步撤销', richCanUndo(multi) && execRichCommand(multi, 'undo') && multi.state.doc.textContent === '开头结尾。', multi.state.doc.textContent)
 }
 
 // 4) 撤销 / 重做命令及按钮可用状态

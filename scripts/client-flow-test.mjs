@@ -789,6 +789,30 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   await sleep(15)
 }
 
+/* ── 6.6) 右栏规划笔记拖入正文：整条笔记全文（按需取回）、落点提示与插入反馈 ── */
+{
+  const uSrc = fs.readFileSync(path.join(dir, '19u-rich-chapter.js'), 'utf8')
+  const matSrc = fs.readFileSync(path.join(dir, '14-actions-materials.js'), 'utf8')
+  const boardSrc = fs.readFileSync(path.join(dir, '19n-organize-board.js'), 'utf8')
+  const peekSrc = fs.readFileSync(path.join(dir, '14b-note-peek.js'), 'utf8')
+  const css = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
+  check('拖拽载荷允许 copyMove，且右栏规划笔记不再用 id 覆盖 text/plain',
+    /startMaterialDrag\(e, 'note', n, \{ effectAllowed: 'copyMove' \}\)/.test(boardSrc)
+      && /e\.dataTransfer\.dropEffect = 'move'/.test(boardSrc)
+      && /e\.dataTransfer\.effectAllowed = \(opts && opts\.effectAllowed\) \|\| 'copy'/.test(matSrc))
+  check('列表只有 120 字预览时，拖入正文先 ensureNoteFull 取回整条笔记再插入',
+    /ensureNoteFull\(id\)/.test(uSrc) && /note\.content !== undefined/.test(uSrc) && /finishNoteInsert/.test(uSrc)
+      && /insertRichEditorPlainText\(handle, plain, pos\)/.test(uSrc))
+  check('拖入正文有落点光标 + 「插入笔记全文 · N 字」提示 + 插入后 toast / 高亮',
+    /noteDropHint\(dm\)/.test(uSrc) && /插入笔记全文 · \$\{len\} 字/.test(uSrc)
+      && /已插入笔记全文（\$\{plain\.length\} 字）· ⌘Z 可撤销/.test(uSrc))
+  check('编辑框拖拽落点样式与提示气泡样式齐全',
+    /\.wd-drop-hint\s*\{/.test(css) && /\.wd-rich-pm\.is-material-drop\s*\{/.test(css) && /is-material-just-dropped/.test(css))
+  check('笔记插入正文统一为「笔记全文」：阅读区按钮 / 详情按钮不再叫「插入摘录」，且不截断 200 字',
+    !/插入摘录/.test(peekSrc) && /插入笔记全文/.test(peekSrc) && /插入笔记全文/.test(fs.readFileSync(path.join(dir, '19g-render-lib-detail.js'), 'utf8'))
+      && !/\.slice\(0, 200\)/.test(peekSrc))
+}
+
 /* ── 7) 引用卡片前缀/后缀空白：保留「参见 」的尾空格，避免预览与正文粘连 ── */
 {
   const popSrc = fs.readFileSync(path.join(dir, '19ua-rich-pops.js'), 'utf8')
