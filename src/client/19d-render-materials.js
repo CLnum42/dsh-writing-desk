@@ -51,12 +51,11 @@
       pinNoteToDock(noteId)
     }
 
-    /** ③ 章节右栏「规划」页：复用 ② 大纲的规划稿（章节设定 + 各节规划正文 + 分组笔记链接），下方附继承自上级的只读笔记。 */
+    /** ③ 章节右栏「规划」页：复用 ② 大纲的规划稿（各节规划正文 + 写作设定 + 分组笔记链接），下方附继承自上级的只读笔记。 */
     function buildMaterialsPlanBody(chapter) {
       const sections = boardPlanSections(chapter.id)
       if (!sections.length) return h('div', { class: 'wd-empty' }, '这一节还没有可显示的规划。')
       const paper = h('div', { class: 'wd-plan-paper wd-mat-planpaper' },
-        boardPlanMetaDetails(chapter, chapter.id),
         sections.map(sec => boardPlanSection(sec, { inMaterial: true })),
       )
       // 继承自上级的笔记（只读）：排除当前范围（自己 + 下级）已经展示的笔记

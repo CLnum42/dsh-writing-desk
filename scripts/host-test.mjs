@@ -980,6 +980,26 @@ console.log('zotero import unit ok')
   if (!builtSec.prompt.includes('写作要求（继承自「第一章」，本节可覆盖）：交代背景')) throw new Error('节级提示词应继承上级写作要求：' + builtSec.prompt.slice(0, 400))
   if (builtSec.stats.notesTotal !== 2) throw new Error('节级汇总范围应是自身 + 后代（2 条）：' + JSON.stringify(builtSec.stats))
 
+  // 规划正文（plan）优先进入 AI 提示词；plan 为空时才回退旧主旨（gist）
+  const { buildRankPrompt, buildInsightPrompt } = await import('../src/prompts.js')
+  chapters[0].plan = '本章规划：先交代背景，再分两类文献。'
+  chapters[0].gist = '旧章主旨'
+  chapters[0].children[0].plan = ''
+  chapters[0].children[0].gist = '旧节主旨'
+  const planCh = buildChapterPrompt({ project: { name: '测试' }, chapters, chapterId: 'ch1', notes, files: [], allowedRefs: [], instruction: '', mode: 'draft' })
+  if (!planCh.prompt.includes('本节规划（作者写作思路') || !planCh.prompt.includes('本章规划：先交代背景') || planCh.prompt.includes('旧章主旨')) throw new Error('章节提示词应优先读 plan 而非 gist：' + planCh.prompt.slice(0, 500))
+  if (!planCh.prompt.includes('｜规划：本章规划：先交代背景')) throw new Error('全书大纲行应带规划摘要：' + planCh.prompt.slice(0, 500))
+  const planSec = buildChapterPrompt({ project: { name: '测试' }, chapters, chapterId: 'ch1a', notes, files: [], allowedRefs: [], instruction: '', mode: 'draft' })
+  if (!planSec.prompt.includes('本节主旨（旧版设定）') || !planSec.prompt.includes('旧节主旨')) throw new Error('plan 为空时应回退旧主旨：' + planSec.prompt.slice(0, 500))
+  const rk = buildRankPrompt({ project: { name: '测试' }, chapters, chapter: { id: 'ch1', title: '第一章', plan: '排序用规划', gist: '不该出现的旧主旨', storyboard: [] }, notes: [] })
+  if (!rk.prompt.includes('【本章规划】排序用规划') || rk.prompt.includes('不该出现的旧主旨')) throw new Error('排序提示词应优先读 plan：' + rk.prompt.slice(0, 500))
+  const rkLegacy = buildRankPrompt({ project: { name: '测试' }, chapters, chapter: { id: 'ch1', title: '第一章', plan: '', gist: '旧版排序主旨', storyboard: [] }, notes: [] })
+  if (!rkLegacy.prompt.includes('【本章主旨】旧版排序主旨')) throw new Error('排序提示词 plan 为空应回退 gist：' + rkLegacy.prompt.slice(0, 500))
+  const ins = buildInsightPrompt({ project: { name: '测试' }, chapters, chapterId: 'ch1', notes: [], usedNoteIds: [] })
+  if (!ins.prompt.includes('【本节规划】本章规划：先交代背景') || ins.prompt.includes('旧章主旨')) throw new Error('核心观点提示词应优先读 plan：' + ins.prompt.slice(0, 500))
+  const insLegacy = buildInsightPrompt({ project: { name: '测试' }, chapters, chapterId: 'ch1a', notes: [], usedNoteIds: [] })
+  if (!insLegacy.prompt.includes('【本节主旨】旧节主旨')) throw new Error('核心观点提示词 plan 为空应回退 gist：' + insLegacy.prompt.slice(0, 500))
+
   // 预算裁剪：超出 24000 字的笔记不整条丢弃，只列标题（设计稿 §8.2）
   const fat = Array.from({ length: 9 }, (_, i) => ({ id: 'fat' + i, title: `长笔记${i + 1}`, content: '字'.repeat(4000), kind: 'zotero-note', source: {} }))
   const fatChapters = [{ id: 'c1', title: '第一章', requirement: '', noteIds: fat.map(n => n.id), fileIds: [], draft: '', storyboard: [], children: [] }]

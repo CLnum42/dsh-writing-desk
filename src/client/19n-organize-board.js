@@ -5,7 +5,7 @@
      *   · 左栏 = 大纲章节：只显示标题与层级，既是「看哪一章」的选择器，也是投放目标
      *           （拖到章节行 = 挂到这一章；从选中节点拖来 = 改挂过去；拖到「未归类」= 解除全部章节关联）；
      *   · 中栏 = 选中节点及其全部后代合并成的一张连续规划稿（先序展开，每个节点一节）：
-     *           - 顶部折叠的「章节设定」（根节点的写作要求 / 目标字数 / 主旨）；
+     *           - 每节规划正文下方折叠的「写作设定」（该节点的写作要求 / 目标字数）；
      *           - 每个节点一节：编号 + 标题 + 可直接编辑的规划正文（绑定 node.plan，不同步到章节 / 全文）；
      *           - 小节下方挂该节点的笔记链接：轻量文本行（图标 + 要点，最多 2 行），不是卡片；
      *             点击 / 回车在右栏打开笔记详情，× 只从当前节点移出，支持拖动调序或拖到别的小节 / 左栏改挂；
@@ -1124,19 +1124,23 @@
         class: 'wd-plan-body',
         rows: 1,
         placeholder: sec.isRoot
-          ? `写本${lvl}思路：先写什么、分几步、每步用哪些材料…`
-          : `写本${lvl}思路…`,
+          ? `写本${lvl}主旨与思路：先写什么、分几步、每步用哪些材料…`
+          : `写本${lvl}主旨与思路…`,
         'aria-label': `${sec.title}内容规划`,
         'data-focus-key': 'org-plan-' + nodeKey,
       })
-      ta.value = sec.node.plan || ''
+      // 旧的「主旨」字段（gist）已并入规划正文：plan 为空时以旧主旨作为初始显示，用户一编辑就写入 plan 并清掉旧 gist
+      const planText = String(sec.node.plan || '').trim()
+      ta.value = planText ? sec.node.plan : (sec.node.gist || '')
       ta.addEventListener('input', () => {
         const h2 = findChapter(S.data.outline || [], nodeKey)
         if (!h2) return
         h2.node.plan = ta.value.slice(0, 50000)
+        if (h2.node.gist) h2.node.gist = ''
         scheduleSave()
         boardGrowPlanArea(ta)
       })
+      const metaDetails = boardPlanMetaDetails(sec.node, nodeKey)
       const rows = notes.map(n => boardPlanNoteRow(n, nodeKey, opts))
       let notesEl
       if (!notes.length) {
@@ -1169,6 +1173,7 @@
           h('span', { class: 'wd-plan-sec-note-n' }, rows.length ? `${rows.length} 条笔记` : ''),
         ),
         ta,
+        metaDetails,
         notesEl,
       )
       secEl.addEventListener('dragover', e => {
@@ -1198,66 +1203,53 @@
       return secEl
     }
 
-    /** 规划稿顶部折叠的「章节设定」：写作要求 / 目标字数 / 主旨（② 中栏与 ③ 右栏「规划」页共用）。 */
-    function boardPlanMetaDetails(rootNode, key) {
+    /** 每节规划正文下方折叠的「写作设定」：该节点的写作要求 / 目标字数（② 中栏与 ③ 右栏「规划」页共用；供 AI 起草与进度参考）。 */
+    function boardPlanMetaDetails(node, key) {
       const hit = findChapter(S.data.outline || [], key)
       const lvl = levelName(hit ? hit.depth : 0)
-      // —— 章节设定：收成规划稿顶部的一行折叠项（写作要求 / 目标字数 / 主旨，供 AI 与进度用），不占视觉主位 ——
-      const rootNodeNow = () => {
+      const nodeNow = () => {
         const h2 = findChapter(S.data.outline || [], key)
         return h2 ? h2.node : null
       }
       const targetInput = h('input', {
         class: 'wd-input', type: 'number', min: '0', step: '100',
         placeholder: '如 3000', 'aria-label': '目标字数',
-        value: rootNode.targetWords ? String(rootNode.targetWords) : '',
+        value: node.targetWords ? String(node.targetWords) : '',
       })
       targetInput.addEventListener('input', () => {
-        const node = rootNodeNow()
-        if (!node) return
-        node.targetWords = Math.max(0, Math.round(Number(targetInput.value) || 0))
+        const n = nodeNow()
+        if (!n) return
+        n.targetWords = Math.max(0, Math.round(Number(targetInput.value) || 0))
         scheduleSave()
         if (typeof refreshDraftMeta === 'function') { try { refreshDraftMeta() } catch { /* ignore */ } }
       })
-      const gistInput = h('input', {
-        class: 'wd-input', type: 'text', maxLength: 600,
-        placeholder: '一句话概括本节主旨（可选，供 AI 参考）', 'aria-label': '主旨',
-        value: rootNode.gist || '',
-      })
-      gistInput.addEventListener('input', () => {
-        const node = rootNodeNow()
-        if (!node) return
-        node.gist = gistInput.value.slice(0, 600)
-        scheduleSave()
-      })
       const reqArea = h('textarea', {
         class: 'wd-textarea wd-plan-req', rows: 2,
-        placeholder: `本${lvl}要回应什么问题、篇幅侧重、哪些内容不展开……（可选，供 AI 生成与排序参考）`,
+        placeholder: `本${lvl}要回应什么问题、侧重什么、哪些不展开（可选，供 AI 起草参考）`,
         'aria-label': '写作要求',
       })
-      reqArea.value = rootNode.requirement || ''
+      reqArea.value = node.requirement || ''
       reqArea.addEventListener('input', () => {
-        const node = rootNodeNow()
-        if (!node) return
-        node.requirement = reqArea.value.slice(0, 5000)
+        const n = nodeNow()
+        if (!n) return
+        n.requirement = reqArea.value.slice(0, 5000)
         scheduleSave()
       })
       const metaBits = []
-      if (rootNode.targetWords) metaBits.push(`目标 ${rootNode.targetWords} 字`)
-      if (rootNode.requirement) metaBits.push('已填写作要求')
-      if (rootNode.gist) metaBits.push('已填主旨')
-      const metaLabel = metaBits.length ? `章节设定 · ${metaBits.join(' · ')}` : '章节设定（写作要求 / 目标字数 / 主旨，可选）'
+      if (node.targetWords) metaBits.push(`目标 ${node.targetWords} 字`)
+      if (node.requirement) metaBits.push('已填写作要求')
+      const metaLabel = metaBits.length ? metaBits.join(' · ') : '写作要求 / 目标字数（可选）'
       const field = (label, control, cls) => h('label', { class: 'wd-plan-field' + (cls ? ' ' + cls : '') }, h('span', null, label), control)
-      const metaDetails = h('details', { class: 'wd-plan-meta' },
-        h('summary', { class: 'wd-plan-meta-sum' }, metaLabel),
+      const hasChildren = Array.isArray(node.children) && node.children.length > 0
+      return h('details', { class: 'wd-plan-meta' },
+        h('summary', { class: 'wd-plan-meta-sum', title: '写作设定：本节写作要求与目标字数（可选，供 AI 起草与进度参考，不进入正文）' },
+          h('span', { class: 'wd-plan-meta-label' }, metaLabel)),
         h('div', { class: 'wd-plan-meta-grid' },
           field('写作要求', reqArea, 'wide'),
           field('目标字数', targetInput, 'narrow'),
-          field('主旨', gistInput, 'grow'),
+          hasChildren ? h('div', { class: 'wd-plan-meta-hint' }, '有子节时，目标字数建议只填在子节或只填在本节，避免进度重复累计。') : null,
         ),
       )
-
-      return metaDetails
     }
 
     function boardMiddleCol() {
@@ -1273,10 +1265,7 @@
       const rootNode = hit.node
       const totalNotes = sections.reduce((sum, sec) => sum + boardColumnAll(sec.node.id).length, 0)
 
-      const metaDetails = boardPlanMetaDetails(rootNode, key)
-
       const paper = h('div', { class: 'wd-plan-paper wd-scroll', 'data-scroll-key': 'org-plan' },
-        metaDetails,
         sections.map(boardPlanSection),
       )
       boardQueueGrowPlan()

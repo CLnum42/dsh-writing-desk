@@ -7,6 +7,16 @@ const clip = (text, max) => {
   return `${s.slice(0, max)}…（已截断）`
 }
 
+/** 节点规划文本：优先用规划正文（plan）；plan 为空时才回退旧版「主旨」（gist）。 */
+function planningOf(node) {
+  const plan = String((node && node.plan) || '').trim()
+  if (plan) return { text: plan, legacy: false }
+  const gist = String((node && node.gist) || '').trim()
+  if (gist) return { text: gist, legacy: true }
+  return null
+}
+const oneLine = text => String(text || '').replace(/\s+/g, ' ').trim()
+
 export function briefRef(ref, maxAbstract = 240) {
   const authors = creatorNames(ref).slice(0, 3).join(', ') || '佚名'
   const kind = ref.itemType ? `[${ref.itemType}]` : ''
@@ -42,9 +52,10 @@ export function buildChapterPrompt({ project, chapters, chapterId, notes, files,
     .map(({ node, depth }) => {
       const mark = node.id === chapterId ? '▶ ' : '- '
       const target = node.targetWords ? `（目标 ${node.targetWords} 字）` : ''
-      const gist = node.gist ? `｜主旨：${clip(String(node.gist).replace(/\s+/g, ' ').trim(), 40)}` : ''
+      const planInfo = planningOf(node)
+      const planBit = planInfo ? `｜规划：${clip(oneLine(planInfo.text), 40)}` : ''
       const num = nums.get(node.id)
-      return `${'  '.repeat(depth)}${mark}${num ? num.number + ' ' : ''}${nodeTitle(node, depth)}${target}${gist}`
+      return `${'  '.repeat(depth)}${mark}${num ? num.number + ' ' : ''}${nodeTitle(node, depth)}${target}${planBit}`
     })
     .join('\n')
 
@@ -133,14 +144,15 @@ export function buildChapterPrompt({ project, chapters, chapterId, notes, files,
   const reqLine = eff.requirement
     ? `写作要求${eff.inheritedFrom ? `（继承自「${eff.inheritedFrom.title || '未命名章节'}」，本节可覆盖）` : ''}：${eff.requirement}`
     : '写作要求：（未填写）'
-  const gistLine = chapter.gist
-    ? `本节主旨（只作规划提示，不是正文，不要照抄）：${clip(String(chapter.gist).replace(/\s+/g, ' ').trim(), 240)}`
-    : '本节主旨：（未填写）'
+  const planInfo = planningOf(chapter)
+  const planLine = planInfo
+    ? `${planInfo.legacy ? '本节主旨（旧版设定）' : '本节规划'}（作者写作思路，只作规划参考，不是正文，不要照抄）：${clip(oneLine(planInfo.text), 600)}`
+    : '本节规划：（未填写）'
 
   const prompt = [
     `【项目名称】${project?.name || ''}`,
     `【全书大纲】\n${outlineLines}`,
-    `【当前章节】${cur.path.join(' / ')}\n${gistLine}\n${reqLine}\n目标字数：${chapter.targetWords || 0} 字`,
+    `【当前章节】${cur.path.join(' / ')}\n${planLine}\n${reqLine}\n目标字数：${chapter.targetWords || 0} 字`,
     instruction ? `【补充指示】${instruction}` : '',
     prevTail ? `【上一部分结尾（仅供衔接参考，勿重复）】\n${clip(prevTail, 500)}` : '',
     isContinue ? `【本章已写正文（结尾部分，仅供衔接，不要重复或改写）】\n${draftTail || '（本章暂无正文，请直接开始撰写）'}` : '',
@@ -220,8 +232,9 @@ export function buildRankPrompt({ project, chapters, chapter, notes }) {
     .map((it, i) => `${i + 1}. ${clip(String((it && it.claim) || '').replace(/\s+/g, ' ').trim() || '（还没写主旨）', 60)}`)
     .join('\n')
   const chapterLines = [`【本章节】${(chapter && chapter.title) || '未命名章节'}`]
-  if (chapter && chapter.gist) {
-    chapterLines.push(`【本章主旨】${clip(String(chapter.gist).replace(/\s+/g, ' ').trim(), 200)}`)
+  const planInfo = planningOf(chapter)
+  if (planInfo) {
+    chapterLines.push(`【${planInfo.legacy ? '本章主旨' : '本章规划'}】${clip(oneLine(planInfo.text), 600)}`)
   }
   if (chapter && chapter.requirement) {
     chapterLines.push(`【本章写作要求】${clip(String(chapter.requirement).replace(/\s+/g, ' ').trim(), 200)}`)
@@ -272,7 +285,7 @@ export function parseRankSuggestion(text, count) {
 
 /* ── 核心观点聚类（设计稿 §5：整理页「✦ 生成核心观点」） ── */
 
-const INSIGHT_SYSTEM = `你是学术写作的资料整合助手。你会拿到一个章节（标题、写作要求、已有计划条目）、项目大纲和挂在这一节的若干条笔记。
+const INSIGHT_SYSTEM = `你是学术写作的资料整合助手。你会拿到一个章节（标题、规划、写作要求、已有计划条目）、项目大纲和挂在这一节的若干条笔记。
 请把这些笔记整合成 K 条「核心观点」：每条观点用一句完整的话写出这一节要论证的判断，挂上支撑它的 2–4 条笔记（给笔记编号），再给一句理由说明这些笔记为什么支撑这条观点。
 规则：
 1. 只能使用给出的笔记：不能新增、编造笔记，也不能写出笔记里没有的事实；每条观点挂的笔记编号必须落在给定范围内。
@@ -318,7 +331,8 @@ export function buildInsightPrompt({ project, chapters, chapterId, notes, usedNo
   }
   const eff = effectiveRequirement(chapters || [], chapterId)
   const chapterLines = [`【本章节】${(hit && hit.node.title) || '未命名章节'}`]
-  if (hit && hit.node.gist) chapterLines.push(`【本节主旨】${clip(String(hit.node.gist).replace(/\s+/g, ' ').trim(), 200)}`)
+  const planInfo = planningOf(hit && hit.node)
+  if (planInfo) chapterLines.push(`【${planInfo.legacy ? '本节主旨' : '本节规划'}】${clip(oneLine(planInfo.text), 600)}`)
   chapterLines.push(eff.requirement
     ? `【本节写作要求】${eff.inheritedFrom ? `（继承自「${eff.inheritedFrom.title || '未命名章节'}」）` : ''}${clip(String(eff.requirement).replace(/\s+/g, ' ').trim(), 200)}`
     : '【本节写作要求】（未填写）')

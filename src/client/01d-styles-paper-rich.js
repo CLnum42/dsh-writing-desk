@@ -191,13 +191,15 @@ h3.wd-body-h { font-size: 1.06em; }
 /* ② 大纲页中栏：一张连续的大纲规划稿（大纲框架 + 可编辑正文 + 笔记链接） */
 .wd-plan-sub { flex: none; padding: 0 12px 7px; font-size: 11px; line-height: 1.55; color: var(--wd-text3); }
 .wd-plan-paper { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 4px 24px 36px; background: var(--wd-bg); }
-.wd-plan-meta { max-width: 760px; margin: 2px auto 8px; padding: 0 0 8px; border-bottom: 1px solid var(--wd-border-soft); font-size: 11.5px; color: var(--wd-text3); }
+.wd-plan-meta { margin: 3px 0 2px; padding: 0; font-size: 11.5px; color: var(--wd-text3); }
 .wd-plan-meta-sum { display: flex; align-items: center; gap: 5px; padding: 3px 0; color: var(--wd-text3); cursor: pointer; list-style: none; user-select: none; -webkit-user-select: none; }
+.wd-plan-meta-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-plan-meta-sum::-webkit-details-marker { display: none; }
 .wd-plan-meta-sum::before { content: '▸'; flex: none; font-size: 10px; }
 .wd-plan-meta[open] .wd-plan-meta-sum::before { content: '▾'; }
 .wd-plan-meta-sum:hover { color: var(--wd-text2); }
-.wd-plan-meta-grid { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 10px; padding: 6px 0 2px; }
+.wd-plan-meta-grid { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 10px; margin-top: 4px; padding: 6px 0 2px; border-top: 1px dashed var(--wd-border-soft); }
+.wd-plan-meta-hint { flex: 1 1 100%; font-size: 10.5px; line-height: 1.5; color: var(--wd-text3); }
 .wd-plan-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .wd-plan-field.wide { flex: 1 1 100%; }
 .wd-plan-field.narrow { flex: 0 0 128px; }
@@ -216,7 +218,7 @@ h3.wd-body-h { font-size: 1.06em; }
 .wd-plan-sec-title { flex: 1; min-width: 0; margin: 0; font-size: 14px; font-weight: 600; line-height: 1.45; color: var(--wd-text); word-break: break-word; }
 .wd-plan-sec:not(.is-root) .wd-plan-sec-title { font-size: 13px; }
 .wd-plan-sec-note-n { flex: none; font-size: 10.5px; color: var(--wd-text3); white-space: nowrap; }
-.wd-plan-body { display: block; width: 100%; min-height: 56px; margin-top: 5px; padding: 0; border: 0; outline: none; resize: none; overflow: hidden; background: transparent; box-shadow: none; color: var(--wd-text); font: inherit; font-size: 13px; line-height: 1.85; }
+.wd-plan-body { display: block; width: 100%; min-height: 30px; margin-top: 5px; padding: 0; border: 0; outline: none; resize: none; overflow: hidden; background: transparent; box-shadow: none; color: var(--wd-text); font: inherit; font-size: 13px; line-height: 1.85; }
 .wd-plan-body::placeholder { color: var(--wd-text3); }
 /* 一节的笔记：按 node.noteGaps 分成若干组；组内相邻笔记共用一条批注区，组与组之间留空。 */
 .wd-plan-notes { display: flex; flex-direction: column; margin-top: 8px; }
