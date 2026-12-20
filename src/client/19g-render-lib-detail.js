@@ -407,19 +407,28 @@
       const inInbox = () => (st.id ? noteInInbox(curNote()) : true)
 
       // 标题：常驻输入框；占位提示引导写观点，而不是主题词
-      const titleInput = h('input', {
+      // 标题：1 行起、自动增高的无边框文本域；长标题（Zotero 笔记常见）能完整换行显示，不截断
+      const titleInput = h('textarea', {
         class: 'wd-input wd-note-title-input',
-        value: st.title,
+        rows: '1',
         placeholder: '用一句自己的话概括这条笔记（观点 / 结论）',
         'aria-label': '笔记标题',
         'data-focus-key': 'lib-detail-title',
       })
+      titleInput.value = st.title
+      const autosizeTitle = () => {
+        try {
+          titleInput.style.height = 'auto'
+          const sh = titleInput.scrollHeight
+          if (sh) titleInput.style.height = Math.min(sh, 132) + 'px'
+        } catch { /* ignore */ }
+      }
 
       // 标签：chip 编辑（已有标签点 × 移除；输入框回车或逗号确认添加）
       const getTags = () => st.tags.split(/[,，]/).map(x => x.trim()).filter(Boolean)
       const setTags = tags => { st.tags = tags.join(', ') }
       const chipsHost = h('div', { class: 'wd-note-tagchips' })
-      const tagsInput = h('input', { class: 'wd-input wd-chip-input', placeholder: '添加标签，回车确认', 'aria-label': '添加标签', 'data-focus-key': 'lib-detail-tags' })
+      const tagsInput = h('input', { class: 'wd-input wd-chip-input wd-note-tags-input', placeholder: '＋ 标签', title: '添加标签：输入后回车或逗号确认；退格删除最后一个', 'aria-label': '添加标签', 'data-focus-key': 'lib-detail-tags' })
 
       const contentArea = richAvail ? null : h('textarea', { class: 'wd-textarea wd-lib-detail-text', placeholder: '开始写…（摘录原文、写下自己的转述和评论都可以）', 'data-focus-key': 'lib-detail-content' })
       if (contentArea) contentArea.value = st.content
@@ -539,8 +548,12 @@
           closeLibDetail()
         }
       }
-      titleInput.addEventListener('input', markDirty)
-      titleInput.addEventListener('keydown', onKey)
+      titleInput.addEventListener('input', () => { autosizeTitle(); markDirty() })
+      titleInput.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); titleInput.blur(); return }
+        onKey(e)
+      })
+      setTimeout(autosizeTitle, 0)
       titleInput.addEventListener('blur', () => { if (st.dirty && !st.saving) saveNow() })
       if (contentArea) {
         contentArea.addEventListener('input', markDirty)
@@ -565,63 +578,51 @@
       })
       tagsInput.addEventListener('blur', () => { commitTagInput(); if (st.dirty && !st.saving) saveNow() })
 
-      const titleNode = st.isNew ? '新建笔记' : '笔记'
       st._postCreateBtns = []
+      // 页脚只放「处理这条笔记」的高频动作：标为已整理 / 挂章节 / 插入正文；删除、打开来源、AI 摘要移到头部与正文上方
+      const inboxBtn = h('button', {
+        class: 'wd-btn wd-btn-sm' + (inInbox() ? ' wd-btn-primary' : ''),
+        title: '整理状态：标为已整理表示这条笔记你已经加工过（与是否挂章节无关）；再点可移回收件箱',
+        onClick: async () => {
+          if (!st.id) return
+          const ok = await saveNow()
+          if (!ok) return
+          try {
+            const wasInbox = inInbox()
+            await setNoteProcessed(st.id, wasInbox)
+            toast(wasInbox ? '已标为已整理' : '已移回收件箱')
+            refreshRegion('lib')
+          } catch (e) { toast('更新整理状态失败：' + (e && e.message ? e.message : e), 'err') }
+        },
+      }, ic('check', 13), inboxLabel)
+      if (!st.id) inboxBtn.style.display = 'none'
+      inboxBtnRef = inboxBtn
+      const chapterTitles = linkedChapterTitles(st.id)
+      const chapterBtn = h('button', {
+        class: 'wd-btn wd-btn-sm',
+        title: chapterTitles.length ? `已挂在：${chapterTitles.join('、')}。点击勾选 / 取消要挂的章节（不写入正文）` : '选择要挂的章节（不写入正文）',
+        'aria-haspopup': 'menu',
+        onClick: e => { if (!st.id) return; openMenu(e.currentTarget, noteChapterMenuItems(st.id), 'right') },
+      }, ic(chapterTitles.length ? 'link' : 'plus', 13), chapterTitles.length ? `已挂 ${chapterTitles.length} 章 ▾` : '挂到章节…')
+      if (!st.id) chapterBtn.style.display = 'none'
+      const insertBtn = st.id && !inOrganizeView() ? h('button', {
+        class: 'wd-btn wd-btn-sm',
+        title: '把整条笔记文字插入当前章节正文的光标处（光标不在正文时插到末尾）',
+        onClick: () => insertNoteExcerpt(note || st, undefined),
+      }, ic('note', 13), '插入笔记全文') : null
       const footer = [
-        st.id ? h('button', { class: 'wd-btn wd-btn-sm wd-btn-ghost wd-btn-danger', title: '删除这条笔记', onClick: deleteNoteFromDetail }, ic('trash', 13)) : null,
-        st.id ? (note && note.source && note.source.kind === 'file-block'
-          ? h('button', { class: 'wd-btn', title: '在原文里定位这一段（黄色标记）', onClick: () => openSourceLocateModal(note) }, ic('file', 13), '回到原文')
-          : note && note.source && note.source.kind === 'image-file'
-            ? h('button', { class: 'wd-btn', title: '用系统默认程序打开原图', onClick: () => openExternal('file', note.source.fileId) }, ic('external', 13), '打开原图')
-            : h('button', { class: 'wd-btn', onClick: () => openExternal('note', st.id) }, ic('external', 13), zoteroSourced ? '在 Zotero 中打开' : '用默认应用打开')) : null,
+        inboxBtn,
+        chapterBtn,
+        insertBtn,
         h('span', { class: 'grow' }),
-        stateHint,
         conflictBtn,
-        (() => {
-          const inboxBtn = h('button', {
-          class: 'wd-btn wd-btn-sm' + (inInbox() ? ' wd-btn-primary' : ''),
-          title: '整理状态：标为已整理表示这条笔记你已经加工过（与是否挂章节无关）；再点可移回收件箱',
-          onClick: async () => {
-            if (!st.id) return
-            const ok = await saveNow()
-            if (!ok) return
-            try {
-              const wasInbox = inInbox()
-              await setNoteProcessed(st.id, wasInbox)
-              toast(wasInbox ? '已标为已整理' : '已移回收件箱')
-              refreshRegion('lib')
-            } catch (e) { toast('更新整理状态失败：' + (e && e.message ? e.message : e), 'err') }
-          },
-          }, ic('check', 13), inboxLabel)
-          if (!st.id) inboxBtn.style.display = 'none'
-          inboxBtnRef = inboxBtn
-          return inboxBtn
-        })(),
-        (() => {
-          const titles = linkedChapterTitles(st.id)
-          const chapterBtn = h('button', {
-            class: 'wd-btn wd-btn-sm',
-            title: titles.length ? `已挂在：${titles.join('、')}。点击勾选 / 取消要挂的章节（不写入正文）` : '选择要挂的章节（不写入正文）',
-            'aria-haspopup': 'menu',
-            onClick: e => { if (!st.id) return; openMenu(e.currentTarget, noteChapterMenuItems(st.id), 'right') },
-          }, ic(titles.length ? 'check' : 'plus', 13), titles.length ? `已挂 ${titles.length} 章 ▾` : '挂到章节…')
-          if (!st.id) chapterBtn.style.display = 'none'
-          return chapterBtn
-        })(),
-        canAiSummary ? h('button', {
-          class: 'wd-btn wd-btn-sm',
-          disabled: noteSummaryBusy === st.id,
-          title: '用 AI 为这条长笔记生成卡片小标题（只写摘要，不改正文；不会自动批量生成）',
-          onClick: () => generateNoteSummary(st.id),
-        }, ic('spark', 13), noteSummaryBusy === st.id ? '生成摘要中…' : noteAiSummaryText(note) ? '刷新 AI 摘要' : '生成 AI 摘要') : null,
-        // ② 大纲只管挂接与顺序，不往正文里写东西
-        st.id && !inOrganizeView() ? h('button', { class: 'wd-btn', title: '把整条笔记文字插入当前章节正文的光标处（光标不在正文时插到末尾）', onClick: () => insertNoteExcerpt(note || st, undefined) }, ic('note', 13), '插入笔记全文') : null,
+        stateHint,
       ]
       st._postCreateBtns = footer.filter(b => b && (b.textContent === '标为已整理' || b.textContent === '移回收件箱' || /挂到章节|已挂/.test(b.textContent || '')))
 
       const editorMount = richAvail ? h('div', { class: 'wd-rich-editor wd-lib-detail-editor' }) : null
       const richTools = richAvail ? buildRichNoteToolbar(st, {}) : null
-      const richBox = richAvail ? h('div', { class: 'wd-rich-box' }, richTools.el, editorMount) : null
+      const richBox = richAvail ? h('div', { class: 'wd-rich-box wd-note-richbox' }, richTools.el, editorMount) : null
       if (richTools) richTools.paint()
 
       // DOM 插入后再挂载 ProseMirror；自动保存只刷新左栏 / 清单，不会重建详情区。
@@ -659,21 +660,83 @@
       paintChips()
       paintState()
 
-      return h('div', { class: 'wd-lib-detail', 'data-detail-kind': 'note', 'data-mode': 'edit' },
-        h('div', { class: 'wd-lib-detail-head' },
+      /* —— P7 右栏信息分层：头部（来源 / 状态 / 溢出菜单）→ 标题 → 标签 → AI 摘要 → 正文（工具条 + 编辑器合一）→ 页脚 —— */
+      const aiText = note ? noteAiSummaryText(note) : ''
+      const aiStale = note ? noteAiSummaryStale(note) : false
+      const aiBusy = noteSummaryBusy === st.id
+      const provLabel = st.isNew ? '新建笔记'
+        : (note && note.fromAnnotationId ? '由批注提炼' : '') || noteSourceLabel(note)
+          || (note && note.kind === 'image-note' ? '图片笔记' : note && note.kind === 'zotero-note' ? 'Zotero 笔记' : note && note.kind === 'zotero-annotation' ? 'Zotero 批注' : '本地笔记')
+      const provIcon = note && note.source && (note.source.kind === 'zotero-note' || note.source.kind === 'zotero-annotation') ? 'book'
+        : note && note.source && note.source.kind === 'image-file' ? 'image' : note && note.source ? 'file' : 'note'
+      const provTip = noteSourceHint(note) || (note && note.fromAnnotationId ? '这条笔记由一条 Zotero 批注提炼而来：原文已作为引文带入，下面由你写下自己的判断。' : '')
+      const aiHeaderBtn = canAiSummary && !aiText ? h('button', {
+        class: 'wd-btn wd-btn-sm wd-btn-ghost wd-note-ai-btn',
+        type: 'button',
+        disabled: aiBusy,
+        title: '用 AI 为这条长笔记生成卡片摘要（只写摘要，不改正文；不会自动批量生成）',
+        'aria-label': '生成 AI 摘要',
+        onClick: () => generateNoteSummary(st.id),
+      }, ic('spark', 12), aiBusy ? '生成中…' : 'AI 摘要') : null
+      const aiBlock = aiText ? h('div', { class: 'wd-note-aisum' + (aiStale ? ' is-stale' : '') },
+        h('div', { class: 'wd-note-aisum-head' },
+          h('span', { class: 'wd-note-aisum-tag', title: '清单卡片主行显示的就是这段 AI 内容摘要（只写摘要，不改正文）' }, ic('spark', 11), 'AI 摘要'),
+          aiStale ? h('span', { class: 'wd-note-aisum-stale', title: '生成摘要后正文或标题又改过，可点右侧刷新' }, '待更新') : null,
+          h('span', { class: 'grow' }),
+          h('button', {
+            class: 'wd-btn wd-btn-sm wd-btn-ghost wd-note-aisum-refresh',
+            type: 'button',
+            disabled: aiBusy,
+            title: '重新生成 AI 摘要（只写摘要，不改正文）',
+            onClick: () => generateNoteSummary(st.id),
+          }, ic('refresh', 11), aiBusy ? '生成中…' : '刷新'),
+        ),
+        h('div', { class: 'wd-note-aisum-text' }, aiText),
+      ) : null
+      const moreBtn = st.id ? h('button', {
+        class: 'wd-iconbtn wd-note-more-btn',
+        type: 'button',
+        title: '更多：打开来源 / 删除这条笔记',
+        'aria-label': '更多笔记操作',
+        'aria-haspopup': 'menu',
+        onClick: e => {
+          if (!st.id) return
+          const cur = curNote()
+          const items = []
+          if (cur && cur.source && cur.source.kind === 'file-block') items.push({ label: '回到原文', icon: 'file', onClick: () => openSourceLocateModal(cur) })
+          else if (cur && cur.source && cur.source.kind === 'image-file') items.push({ label: '打开原图', icon: 'external', onClick: () => openExternal('file', cur.source.fileId) })
+          else items.push({ label: zoteroSourced ? '在 Zotero 中打开' : '用默认应用打开', icon: 'external', onClick: () => openExternal('note', st.id) })
+          items.push({ divider: true }, { label: '删除这条笔记', icon: 'trash', onClick: deleteNoteFromDetail })
+          openMenu(e.currentTarget, items, 'right')
+        },
+      }, ic('more', 15)) : null
+
+      return h('div', { class: 'wd-lib-detail wd-note-detail', 'data-detail-kind': 'note', 'data-mode': 'edit' },
+        h('div', { class: 'wd-lib-detail-head wd-note-head' },
           h('button', { class: 'wd-btn wd-btn-sm wd-lib-detail-back', onClick: () => closeLibDetail() }, ic('right', 12), backLabel),
-          h('div', { class: 'wd-lib-detail-title' }, titleNode),
-          h('button', { class: 'wd-iconbtn', title: '关闭', 'aria-label': '关闭笔记', onClick: () => closeLibDetail() }, ic('close', 14)),
+          h('div', { class: 'wd-note-headmeta' },
+            h('span', { class: 'wd-note-prov', title: provTip }, ic(provIcon, 12), h('span', { class: 'wd-note-prov-t' }, provLabel)),
+            note && note.updatedAt ? h('span', { class: 'wd-note-updated', title: '最近更新：' + fmtTime(note.updatedAt) }, fmtDayShort(note.updatedAt) || '今天') : null,
+            note && note.edited ? h('span', { class: 'wd-note-flag is-warn', title: '你手动修改过这条笔记；再次导入时不会被覆盖' }, '已修改') : null,
+            isNoteTruncated(note) ? h('span', { class: 'wd-note-flag is-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常') : null,
+          ),
+          aiHeaderBtn,
+          moreBtn,
+          h('button', { class: 'wd-iconbtn wd-note-close-btn', title: '关闭（Esc）', 'aria-label': '关闭笔记', onClick: () => closeLibDetail() }, ic('close', 14)),
         ),
-        h('div', { class: 'wd-lib-detail-body col' },
-          isImageNote(note) ? h('div', { class: 'wd-form-row' }, h('label', null, '图片'), buildNoteImage(note, 'wd-note-image-edit')) : null,
-          h('div', { class: 'wd-form-row' }, h('label', null, '标题'), titleInput),
-          h('div', { class: 'wd-form-row' }, h('label', null, '标签'), h('div', { class: 'wd-note-tag-edit' }, chipsHost, tagsInput)),
-          h('div', { class: 'wd-form-row wd-lib-detail-grow' }, h('label', null, isImageNote(note) ? '说明（Markdown，可留空）' : '正文'), richAvail ? richBox : contentArea),
+        h('div', { class: 'wd-lib-detail-body col wd-note-body' },
+          isImageNote(note) ? h('div', { class: 'wd-note-imagerow' }, buildNoteImage(note, 'wd-note-image-edit')) : null,
+          h('div', { class: 'wd-note-titlewrap' }, titleInput),
+          h('div', { class: 'wd-note-tagrow' }, h('div', { class: 'wd-note-tag-edit' }, chipsHost, tagsInput)),
+          note && note.fromAnnotationId ? h('div', { class: 'wd-note-origin', title: provTip }, ic('comment', 12), '这条笔记由一条 Zotero 批注提炼而来：原文已作为引文带入，下面由你写下自己的判断。') : null,
+          aiBlock,
+          h('div', { class: 'wd-note-editorwrap' + (richAvail ? '' : ' is-plain') },
+            isImageNote(note) ? h('label', { class: 'wd-note-fieldlabel' }, '说明（Markdown，可留空）') : null,
+            richAvail ? richBox : contentArea),
           !richAvail && noteLooksHtml(st.content) ? h('div', { class: 'wd-form-hint' }, '这条笔记存的是 Zotero 的 HTML 原文（旧版导入）；重新从 Zotero 导入一次，正文会规范成轻 Markdown。') : null,
-          warn, sourceHint,
+          warn,
         ),
-        h('div', { class: 'wd-lib-detail-foot' }, footer),
+        h('div', { class: 'wd-lib-detail-foot wd-note-foot' }, footer),
       )
     }
 

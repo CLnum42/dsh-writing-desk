@@ -398,4 +398,61 @@
 .wd-anno-detail-hint { line-height: 1.65; }
 .wd-anno-promoted-hint { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 8px 10px; border-radius: 6px; background: var(--wd-accent-soft); font-size: 12px; color: var(--wd-text2); }
 .wd-anno-convert { flex: none; }
+
+/* ── P7 笔记右栏：文档式编辑面板（头部来源 / 标题 / 标签 / AI 摘要 / 工具条与编辑器合一 / 精简页脚） ── */
+.wd-note-detail .wd-note-head { min-height: 44px; padding: 7px 10px 7px 14px; gap: 6px; }
+.wd-note-headmeta { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 8px; overflow: hidden; }
+.wd-note-prov { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px 0 7px; border-radius: 999px; background: var(--wd-bg1); color: var(--wd-text2); font-size: 11.5px; line-height: 1; }
+.wd-note-prov .wd-ic { flex: none; width: 12px; height: 12px; color: var(--wd-text3); }
+.wd-note-prov-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-note-updated { flex: none; font-size: 11.5px; color: var(--wd-text3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wd-note-headmeta .wd-note-flag { flex: none; font-size: 11px; }
+.wd-note-ai-btn { flex: none; height: 24px; padding: 0 7px; font-size: 11.5px; color: var(--wd-text2); }
+.wd-note-more-btn, .wd-note-close-btn { flex: none; width: 26px; height: 26px; }
+.wd-note-body { padding: 14px 18px 12px; }
+.wd-note-titlewrap { flex: none; margin-bottom: 2px; }
+.wd-note-detail .wd-note-title-input { display: block; width: 100%; height: auto; min-height: 32px; margin-left: -7px; padding: 2px 6px 6px; border: 1px solid transparent; border-radius: 6px; background: transparent; box-shadow: none; font-size: 17px; font-weight: 600; line-height: 1.45; color: var(--wd-text); resize: none; overflow: hidden; transition: var(--wd-t); }
+.wd-note-detail .wd-note-title-input:hover { background: var(--wd-bg1); }
+.wd-note-detail .wd-note-title-input:focus { background: var(--wd-bg1); border-color: var(--wd-accent); box-shadow: 0 0 0 3px var(--wd-accent-soft); }
+.wd-note-detail .wd-note-title-input::placeholder { font-size: 15px; font-weight: 400; color: var(--wd-text3); }
+.wd-note-tagrow { flex: none; display: flex; align-items: center; min-height: 26px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--wd-border-soft); }
+.wd-note-tagrow .wd-note-tag-edit { flex: 1 1 auto; min-width: 0; gap: 5px; }
+.wd-note-detail .wd-note-tagchip { padding: 1px 3px 1px 8px; font-size: 11.5px; }
+.wd-note-detail .wd-note-tags-input { flex: 0 1 100px; min-width: 60px; height: 24px; padding: 0 2px; border: 0; background: transparent; box-shadow: none; font-size: 12px; color: var(--wd-text2); }
+.wd-note-detail .wd-note-tags-input::placeholder { color: var(--wd-text3); }
+.wd-note-detail .wd-note-tags-input:focus { border: 0; box-shadow: none; }
+.wd-note-origin { flex: none; display: flex; align-items: flex-start; gap: 6px; margin-bottom: 10px; padding: 6px 9px; border-radius: 6px; background: var(--wd-bg1); color: var(--wd-text3); font-size: 11.5px; line-height: 1.55; }
+.wd-note-origin .wd-ic { flex: none; margin-top: 2px; }
+.wd-note-aisum { flex: none; margin-bottom: 10px; padding: 8px 10px; border: 1px solid var(--wd-border-soft); border-radius: 8px; background: var(--wd-bg1); }
+.wd-note-aisum-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.wd-note-aisum-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; letter-spacing: .02em; color: var(--wd-accent); }
+.wd-note-aisum-tag .wd-ic { width: 11px; height: 11px; }
+.wd-note-aisum-stale { font-size: 11px; color: var(--wd-warn); }
+.wd-note-aisum-head .grow { flex: 1; }
+.wd-note-aisum-refresh { height: 22px; padding: 0 5px; font-size: 11.5px; color: var(--wd-text2); }
+.wd-note-aisum-text { font-size: 12.5px; line-height: 1.65; color: var(--wd-text2); white-space: pre-wrap; word-break: break-word; }
+.wd-note-imagerow { flex: none; margin-bottom: 12px; }
+.wd-note-editorwrap { flex: 1 1 0; min-height: 180px; display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.wd-note-fieldlabel { flex: none; font-size: 12px; font-weight: 500; color: var(--wd-text2); }
+.wd-note-editorwrap.is-plain .wd-lib-detail-text { border-radius: 8px; }
+.wd-note-richbox { gap: 0; border-radius: 8px; transition: var(--wd-t); }
+.wd-note-detail .wd-note-richbox:focus-within { box-shadow: 0 0 0 2px var(--wd-accent-ring); }
+.wd-note-detail .wd-note-richbox .wd-rich-toolbar { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; gap: 1px; padding: 4px 6px; border: 1px solid var(--wd-border); border-bottom: 0; border-radius: 8px 8px 0 0; background: var(--wd-bg1); }
+.wd-note-detail .wd-note-richbox .wd-rich-toolbar::-webkit-scrollbar { display: none; }
+.wd-note-detail .wd-note-richbox .wd-rich-tool { height: 24px; padding: 0 6px; border-radius: 4px; font-size: 11.5px; transition: var(--wd-t); }
+.wd-note-detail .wd-note-richbox .wd-rich-tool:hover:not(:disabled) { background: var(--wd-hover); color: var(--wd-text); }
+.wd-note-detail .wd-note-richbox .wd-rich-tool.on { background: var(--wd-accent-soft); color: var(--wd-accent); }
+.wd-note-detail .wd-note-richbox .wd-rich-sep { flex: none; width: 1px; height: 13px; margin: 0 3px; background: var(--wd-border); }
+.wd-note-detail .wd-note-richbox .wd-rich-editor { border: 1px solid var(--wd-border); border-top: 0; border-radius: 0 0 8px 8px; background: var(--wd-panel); padding: 12px 14px 16px; }
+.wd-note-detail .wd-note-richbox:focus-within .wd-rich-toolbar, .wd-note-detail .wd-note-richbox .wd-rich-editor:focus-within { border-color: var(--wd-accent); box-shadow: none; }
+.wd-note-detail .wd-rich-editor .wd-rich-pm { font-size: 13.5px; line-height: 1.8; }
+.wd-note-detail .wd-rich-editor .wd-rich-pm h1 { font-size: 1.18em; }
+.wd-note-detail .wd-rich-editor .wd-rich-pm h2 { font-size: 1.1em; }
+.wd-note-detail .wd-rich-editor .wd-rich-pm h3 { font-size: 1.03em; }
+.wd-note-detail .wd-rich-editor .wd-rich-pm p { margin: 0 0 0.55em; }
+.wd-note-detail .wd-rich-editor .wd-rich-pm blockquote { padding: 4px 10px; border-left: 3px solid var(--wd-accent); border-radius: 0 4px 4px 0; background: var(--wd-bg1); color: var(--wd-text2); }
+.wd-note-detail .wd-rich-editor .wd-rich-pm a { text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.wd-note-detail .wd-note-foot { padding: 8px 12px; gap: 6px; }
+.wd-note-detail .wd-note-foot .wd-note-savehint { font-size: 11.5px; color: var(--wd-text3); white-space: nowrap; }
 `
+

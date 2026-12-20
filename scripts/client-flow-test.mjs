@@ -1363,6 +1363,13 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /\.wd-note-list-col\.is-selecting \.wd-group-cb \{ display: inline-block;/.test(css1a)
       && /\.wd-note-list-col\.is-selecting \.wd-listitem\.wd-li-sel > input\[type=checkbox\] \{ width: 14px; margin-right: 0; opacity: 1; pointer-events: auto; \}/.test(css1a)
       && /\.wd-note-select-btn\[aria-pressed="true"\] \{ background: var\(--wd-accent-soft\);/.test(css1a))
+  check('P7 笔记右栏样式：标题无边框大字、标签行底线、工具条与编辑器合一卡片、引用块强调色左边线、页脚紧凑',
+    /\.wd-note-detail \.wd-note-title-input \{[^}]*border: 1px solid transparent;[^}]*font-size: 17px; font-weight: 600;/.test(css1c)
+      && /\.wd-note-tagrow \{[^}]*border-bottom: 1px solid var\(--wd-border-soft\);/.test(css1c)
+      && /\.wd-note-detail \.wd-note-richbox \.wd-rich-toolbar \{[^}]*border-bottom: 0; border-radius: 8px 8px 0 0;/.test(css1c)
+      && /\.wd-note-detail \.wd-note-richbox \.wd-rich-editor \{[^}]*border-top: 0; border-radius: 0 0 8px 8px;/.test(css1c)
+      && /\.wd-note-detail \.wd-rich-editor \.wd-rich-pm blockquote \{[^}]*border-left: 3px solid var\(--wd-accent\);/.test(css1c)
+      && /\.wd-note-aisum \{[^}]*border-radius: 8px;/.test(css1c))
   check('P5 源码不再在清单行渲染类型徽标 / 已用于 / 标签（noteRow / annoGroupRow）',
     !/usageBadges\(/.test(listSrc.slice(listSrc.indexOf('function noteRow('), listSrc.indexOf('function renderAnnotationsTab(')))
       && !/wd-anno-tag-badge|annoTypeBadge\(/.test(listSrc.slice(listSrc.indexOf('function annoGroupRow('), listSrc.indexOf('function renderAnnotationsTab('))))

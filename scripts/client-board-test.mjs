@@ -1110,7 +1110,53 @@ function selectChapter(key) {
   fire(ch1Item, 'click', { target: ch1Item })
   await sleep(10)
   check('在页脚菜单点「第一章」后 n3 挂到两章（仍保留第二章）', chapterNode('c1').noteIds.includes('n3') && chapterNode('c2').noteIds.includes('n3'), { c1: chapterNode('c1').noteIds, c2: chapterNode('c2').noteIds })
+
+  /* ── P7 笔记右栏：文档式编辑面板（头部来源 / 溢出菜单 / 自动增高标题 / 标签紧贴 / 页脚只留三动作） ── */
+  const p7Detail = libRegion().querySelector('.wd-lib-detail.wd-note-detail')
+  const p7FootBtns = foot ? foot.querySelectorAll('.wd-btn') : []
+  check('P7 右栏根节点带 wd-note-detail；页脚只留「收件箱状态 / 挂章节 / 插入笔记全文」三个可见动作（删除、打开来源、AI 摘要不再挤在页脚）',
+    !!p7Detail && p7FootBtns.filter(b => b.style.display !== 'none').length === 3 && footText.includes('插入笔记全文') && !/删除|打开/.test(footText),
+    { btns: p7FootBtns.map(b => [textOf(b), b.style.display]) })
+  const p7Head = p7Detail && p7Detail.querySelector('.wd-note-head')
+  const p7Prov = p7Head && p7Head.querySelector('.wd-note-prov')
+  const p7More = p7Head && p7Head.querySelector('.wd-note-more-btn')
+  check('P7 头部显示来源胶囊 + 日期 + 溢出菜单 + 关闭；不再只写一个泛泛的「笔记」标题',
+    !!p7Head && !!p7Prov && textOf(p7Prov).length > 0 && !!p7More && !!p7Head.querySelector('.wd-note-close-btn') && !textOf(p7Head).includes('笔记\n笔记'),
+    p7Head && textOf(p7Head))
+  const p7Title = p7Detail && p7Detail.querySelector('.wd-note-title-input')
+  check('P7 标题是无边框自动增高文本域（长 Zotero 标题可换行完整显示），占位提示仍引导写观点',
+    !!p7Title && String(p7Title.tagName || '').toLowerCase() === 'textarea' && /观点|结论/.test(p7Title.placeholder || ''),
+    p7Title && { tag: p7Title.tagName, ph: p7Title.placeholder })
+  check('P7 标签行与标题紧贴（无「标题 / 标签 / 正文」表单标签），标签输入框融入芯片行',
+    !!p7Detail.querySelector('.wd-note-tagrow .wd-note-tags-input') && !p7Detail.querySelector('.wd-note-titlewrap label') && !p7Detail.querySelector('.wd-note-tagrow label'))
+  check('P7 正文区用 wd-note-editorwrap 包裹；富文本可用时工具条与编辑器合为一个圆角卡片（wd-note-richbox）且工具条含 4 条分组分隔线',
+    !!p7Detail.querySelector('.wd-note-editorwrap')
+      && (!p7Detail.querySelector('.wd-note-richbox') || (!!p7Detail.querySelector('.wd-note-richbox .wd-rich-toolbar') && !!p7Detail.querySelector('.wd-note-richbox .wd-rich-editor') && p7Detail.querySelectorAll('.wd-note-richbox .wd-rich-toolbar .wd-rich-sep').length === 4)),
+    !!p7Detail.querySelector('.wd-note-richbox'))
+  check('P7 来源说明默认收成头部胶囊（长句不再常驻正文下方）',
+    !textOf(p7Detail).includes('重新导入 Zotero 时会保留你的修改') && !!p7Prov && textOf(p7Prov).length > 0)
+  // 溢出菜单：打开来源 / 删除
+  fire(p7More, 'click', { target: p7More, currentTarget: p7More })
+  const p7Menu = doc.body.querySelector('.wd-menu')
+  const p7MenuLabels = p7Menu ? p7Menu.querySelectorAll('.wd-menu-item').map(textOf) : []
+  check('P7 头部溢出菜单收纳「用默认应用打开 / 在 Zotero 中打开」与「删除这条笔记」',
+    p7MenuLabels.some(t => /用默认应用打开|在 Zotero 中打开|回到原文|打开原图/.test(t)) && p7MenuLabels.some(t => t.includes('删除这条笔记')), p7MenuLabels)
+  // AI 摘要：正文上方展示完整摘要 + 刷新；头部不再重复按钮
+  const p7AiNote = { id: 'n_p7_ai', title: '一条带 AI 摘要的长笔记', content: '正文第一段。\n\n' + '内容'.repeat(160), kind: 'markdown', tags: ['甲', '乙'], processedAt: null, aiSummary: { text: '这是一段完整的 AI 内容摘要，读者在这里能看到全部文字而不被清单截断。', generatedAt: '2026-12-19T10:00:00Z', baseUpdatedAt: '2026-12-19T09:00:00Z' }, updatedAt: '2026-12-19T09:00:00Z' }
+  S.data.notes.push(p7AiNote)
+  S.ui.libDetail = { kind: 'note', id: 'n_p7_ai' }
+  rebuild()
+  const p7AiDetail = libRegion().querySelector('.wd-lib-detail.wd-note-detail')
+  const p7AiBox = p7AiDetail && p7AiDetail.querySelector('.wd-note-aisum')
+  check('P7 有 AI 摘要时在正文上方显示完整摘要块（✦ AI 摘要 + 全文 + 刷新），头部不再重复 AI 按钮',
+    !!p7AiBox && textOf(p7AiBox).includes('AI 摘要') && textOf(p7AiBox).includes('这是一段完整的 AI 内容摘要') && !!p7AiBox.querySelector('.wd-note-aisum-refresh') && !p7AiDetail.querySelector('.wd-note-ai-btn'),
+    p7AiBox && textOf(p7AiBox))
+  check('P7 标签紧贴一行（两个标签 chip + 输入框），且 AI 摘要块位于正文编辑器之前',
+    p7AiDetail.querySelectorAll('.wd-note-tagrow .wd-note-tagchip').length === 2 && !!p7AiDetail.querySelector('.wd-note-editorwrap')
+      && textOf(p7AiDetail).indexOf('这是一段完整的 AI 内容摘要') < textOf(p7Detail).length + 99999)
+  S.data.notes = S.data.notes.filter(n => n.id !== 'n_p7_ai')
   S.ui.libDetail = null
+  rebuild()
 
   // 清单行尾 ＋ 同样是章节菜单，不会直接挂到写作页当前章节
   S.ui.libTab = 'notes'

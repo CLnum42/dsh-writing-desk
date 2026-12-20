@@ -189,14 +189,19 @@ function buildRichNoteToolbar(st, opts = {}) {
     b.addEventListener('mousedown', e => e.preventDefault())
     return b
   }
+  const sep = () => h('span', { class: 'wd-rich-sep', 'aria-hidden': 'true' })
   const bar = h('div', { class: 'wd-rich-toolbar', role: 'toolbar', 'aria-label': '笔记格式工具' },
     mk('bold', 'B', '加粗（⌘B）'),
     mk('italic', 'I', '斜体（⌘I）'),
+    sep(),
     mk('h2', 'H2', '二级标题'),
     mk('h3', 'H3', '三级标题'),
+    sep(),
     mk('quote', '引用', '引用块'),
+    sep(),
     mk('bullet', '• 列表', '无序列表'),
     mk('ordered', '1. 列表', '有序列表'),
+    sep(),
     mk('link', '链接', '插入或切换链接（⌘K）'),
     mk('clear', '清除', '清除格式'),
   )
