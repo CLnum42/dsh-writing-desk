@@ -8,7 +8,7 @@ import { HttpError } from './http.js'
  *  - 完整备份包 .wdbackup.zip：manifest.json（逐文件 SHA-256 / size）+ 项目目录文件（store 模式无依赖 ZIP）
  *  - 校验（逐文件 SHA-256 + ZIP CRC）、恢复（默认副本，不覆盖；覆盖模式先写 pre-restore 备份并输入项目名）
  *  - 本机自动滚动备份：30 分钟检查、有变化且 ≥1 小时一份；保留最近 24 份 + 最近 14 天每日一份
- *  - 用户可选异盘 / 云盘备份目录镜像；设置存于数据目录旁边的 <dataDir>.backup-settings.json，数据目录被误删仍可保留路径
+ *  - 设置（保留策略 / 加密 / 健康提醒）存于数据目录旁边的 <dataDir>.backup-settings.json；异地备份由 git-backup.js 的 Git/GitHub 同步负责
  *  - 清空回收站 / 单条永久删除前的 pre-purge 快照
  */
 
@@ -18,9 +18,7 @@ const AUTO_KEEP_RECENT = 24
 const AUTO_KEEP_DAYS = 14
 const AUTO_CHECK_INTERVAL_MS = 30 * 60 * 1000
 const AUTO_MIN_INTERVAL_MS = 60 * 60 * 1000
-const EXTERNAL_WARN_DAYS = 14
 const DEFAULT_SETTINGS = {
-  externalDir: '',
   autoBackup: true,
   includeFiles: true,
   autoKeepRecent: 24,
@@ -383,7 +381,7 @@ export function createBackupService(store) {
     }
   }
 
-  /* ── 设置（旁置文件，数据目录整体丢失后仍保留异盘路径） ── */
+  /* ── 设置（旁置文件：数据目录整体丢失后，备份偏好仍可读取） ── */
 
   function readSettings() {
     const raw = readJsonDirect(settingsFile, {})
@@ -394,7 +392,6 @@ export function createBackupService(store) {
       return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : d
     }
     return {
-      externalDir: typeof s.externalDir === 'string' ? s.externalDir : DEFAULT_SETTINGS.externalDir,
       autoBackup: s.autoBackup !== false,
       includeFiles: s.includeFiles !== false,
       autoKeepRecent: int(s.autoKeepRecent, DEFAULT_SETTINGS.autoKeepRecent, 5, 200),
@@ -404,9 +401,6 @@ export function createBackupService(store) {
       trashRetentionDays: int(s.trashRetentionDays, DEFAULT_SETTINGS.trashRetentionDays, 0, 3650),
       encryptBackups: s.encryptBackups === true,
       state: {
-        lastMirrorAt: st.lastMirrorAt || null,
-        lastMirrorError: st.lastMirrorError || null,
-        lastMirrorFile: st.lastMirrorFile || null,
         lastVerifyAt: st.lastVerifyAt || null,
         lastVerifyOk: typeof st.lastVerifyOk === 'boolean' ? st.lastVerifyOk : null,
         lastVerifyFile: st.lastVerifyFile || null,
@@ -417,13 +411,6 @@ export function createBackupService(store) {
 
   function writeSettings(settings) {
     writeJsonDirect(settingsFile, settings)
-  }
-
-  function updateMirrorState(patch) {
-    const s = readSettings()
-    s.state = { ...s.state, ...patch }
-    writeSettings(s)
-    return s
   }
 
   function recordVerify(result, file) {
@@ -440,16 +427,7 @@ export function createBackupService(store) {
     return s.state
   }
 
-  function externalAvailable(dir) {
-    if (!dir) return false
-    try {
-      if (!fs.statSync(dir).isDirectory()) return false
-      fs.accessSync(dir, fs.constants.W_OK)
-      return true
-    } catch { return false }
-  }
-
-  /** 设置异盘 / 云盘目录、保留策略、加密默认值等；externalDir 必须绝对路径、不能位于数据目录内、必须可写。 */
+  /** 保存备份保留策略、加密默认值、健康提醒开关等（配置错误抛出 400）。 */
   function saveSettings(patch = {}) {
     const s = readSettings()
     if (typeof patch.autoBackup === 'boolean') s.autoBackup = patch.autoBackup
@@ -472,57 +450,12 @@ export function createBackupService(store) {
       }
       s[key] = Math.round(n)
     }
-    if (Object.prototype.hasOwnProperty.call(patch, 'externalDir')) {
-      const raw = typeof patch.externalDir === 'string' ? patch.externalDir.trim() : ''
-      if (!raw) s.externalDir = ''
-      else {
-        if (!path.isAbsolute(raw)) {
-          const err = new HttpError(400, '异盘备份目录必须填写绝对路径（例如 /Volumes/移动硬盘/写作台备份 或云盘同步文件夹）')
-          err.code = 'EXTERNAL_DIR_INVALID'
-          throw err
-        }
-        const dir = path.resolve(raw)
-        const dataResolved = path.resolve(dataDir)
-        if (dir === dataResolved || dir.startsWith(dataResolved + path.sep)) {
-          const err = new HttpError(400, '异盘备份目录不能位于写作台数据目录内，请选择另一块盘或云盘的同步文件夹')
-          err.code = 'EXTERNAL_DIR_INSIDE_DATA'
-          throw err
-        }
-        try {
-          fs.mkdirSync(dir, { recursive: true })
-          const probe = path.join(dir, `.wd-write-test-${process.pid}-${Date.now()}`)
-          fs.writeFileSync(probe, 'ok')
-          fs.unlinkSync(probe)
-        } catch (error) {
-          const err = new HttpError(400, `异盘备份目录不可写：${error && error.message ? error.message : error}`)
-          err.code = 'EXTERNAL_DIR_UNWRITABLE'
-          throw err
-        }
-        s.externalDir = dir
-      }
-    }
     writeSettings(s)
     return settingsPublic(s)
   }
 
   function settingsPublic(s = readSettings()) {
-    const dir = s.externalDir
-    const configured = Boolean(dir)
-    const available = configured && externalAvailable(dir)
-    const lastAt = s.state.lastMirrorAt
-    let daysSince = null
-    if (lastAt) {
-      const t = Date.parse(lastAt)
-      if (!Number.isNaN(t)) daysSince = Math.max(0, (Date.now() - t) / 86400000)
-    }
-    let warning = ''
-    if (!configured) warning = '尚未设置异盘 / 云盘备份目录：当前备份都在本机数据目录，整块硬盘损坏会一起丢失。'
-    else if (!available) warning = `异盘备份目录当前不可用（${dir}）：可能是移动硬盘未连接或云盘未同步。`
-    else if (s.state.lastMirrorError) warning = `最近一次异盘镜像失败：${s.state.lastMirrorError}`
-    else if (!lastAt) warning = '已设置异盘目录但尚未成功镜像过备份。'
-    else if (daysSince > EXTERNAL_WARN_DAYS) warning = `已超过 ${EXTERNAL_WARN_DAYS} 天未成功镜像备份到异盘。`
     return {
-      externalDir: dir,
       autoBackup: s.autoBackup,
       includeFiles: s.includeFiles,
       autoKeepRecent: s.autoKeepRecent,
@@ -531,15 +464,6 @@ export function createBackupService(store) {
       healthReminder: s.healthReminder,
       trashRetentionDays: s.trashRetentionDays,
       encryptBackups: s.encryptBackups,
-      external: {
-        configured,
-        available,
-        lastMirrorAt: lastAt,
-        lastMirrorError: s.state.lastMirrorError,
-        lastMirrorFile: s.state.lastMirrorFile,
-        daysSinceMirror: daysSince == null ? null : Math.round(daysSince * 10) / 10,
-        warning,
-      },
       lastVerify: {
         at: s.state.lastVerifyAt,
         ok: s.state.lastVerifyOk,
@@ -547,10 +471,6 @@ export function createBackupService(store) {
         error: s.state.lastVerifyError,
       },
     }
-  }
-
-  function externalRoot(dir = readSettings().externalDir) {
-    return dir ? path.join(dir, 'writing-desk-backups') : ''
   }
 
   /* ── 完整备份包 ── */
@@ -619,9 +539,7 @@ export function createBackupService(store) {
           id: backupId, backupId, projectId: project.id, projectName: manifest.projectName,
           file: dest, bytes: stat.size, fileCount: manifestFiles.length, includeFiles, encrypted,
         })
-        let mirror = null
-        if (kind === 'manual' || kind === 'auto') mirror = mirrorFile(dest, kind === 'auto' ? 'auto' : 'exports')
-        return { ...info, mirror }
+        return info
       } catch (error) {
         try { fs.unlinkSync(tmp) } catch { /* ignore */ }
         throw error
@@ -727,11 +645,6 @@ export function createBackupService(store) {
     const dirs = [exportsRoot, preRestoreRoot, autoRoot]
     for (const dir of dirs) {
       const hit = findPackageFiles(dir, { recursive: true, maxDepth: 2 }).find(x => x.backupId === backupId || x.name.includes(backupId))
-      if (hit) return hit.file
-    }
-    const ext = externalRoot()
-    if (ext) {
-      const hit = findPackageFiles(ext, { recursive: true, maxDepth: 3 }).find(x => x.backupId === backupId || x.name.includes(backupId))
       if (hit) return hit.file
     }
     return ''
@@ -843,74 +756,6 @@ export function createBackupService(store) {
     })
   }
 
-  /* ── 异盘 / 云盘镜像 ── */
-
-  function mirrorFile(srcFile, subdir = 'exports') {
-    const settings = readSettings()
-    const dir = settings.externalDir
-    if (!dir) return { ok: true, skipped: true }
-    const targetDir = path.join(externalRoot(dir), subdir)
-    const target = path.join(targetDir, path.basename(srcFile))
-    try {
-      if (!externalAvailable(dir)) throw new Error('备份目录不存在或不可写')
-      fs.mkdirSync(targetDir, { recursive: true })
-      const tmp = `${target}.tmp-${process.pid}`
-      fs.copyFileSync(srcFile, tmp)
-      fs.renameSync(tmp, target)
-      updateMirrorState({ lastMirrorAt: nowIso(), lastMirrorError: null, lastMirrorFile: target })
-      appendLog({ kind: 'mirror', file: target, bytes: (() => { try { return fs.statSync(target).size } catch { return 0 } })() })
-      return { ok: true, target }
-    } catch (error) {
-      const message = error && error.message ? error.message : String(error)
-      try { updateMirrorState({ lastMirrorError: message }) } catch { /* ignore */ }
-      try { appendLog({ kind: 'mirror-error', file: target, error: message }) } catch { /* ignore */ }
-      return { ok: false, error: message }
-    }
-  }
-
-  /** 把每个项目最新的手动导出包与最新自动包镜像到异盘目录；失败不抛到写路径，结果给面板。 */
-  function mirrorLatest() {
-    const settings = readSettings()
-    if (!settings.externalDir) {
-      const err = new HttpError(400, '尚未设置异盘 / 云盘备份目录')
-      err.code = 'EXTERNAL_DIR_NOT_SET'
-      throw err
-    }
-    const exportsFiles = findPackageFiles(exportsRoot).sort((a, b) => b.mtimeMs - a.mtimeMs)
-    const latestExportByProject = new Map()
-    for (const item of exportsFiles) {
-      try {
-        let m
-        if (isEncryptedFileName(item.file)) {
-          // 加密包只读外层元数据即可判断所属项目，镜像原样复制密文文件
-          const env = JSON.parse(fs.readFileSync(item.file, 'utf8'))
-          m = env && env.format === 'wd-backup-encrypted' ? { projectId: env.projectId } : null
-        } else {
-          const entries = parseZip(fs.readFileSync(item.file))
-          m = JSON.parse((entries.find(e => e.name === 'manifest.json') || { data: Buffer.from('{}') }).data.toString('utf8'))
-        }
-        if (m && m.projectId && !latestExportByProject.has(m.projectId)) latestExportByProject.set(m.projectId, item.file)
-      } catch { /* skip broken */ }
-    }
-    const toCopy = [...latestExportByProject.values()].map(f => [f, 'exports'])
-    // 自动包
-    let autoDirs = []
-    try { autoDirs = fs.readdirSync(autoRoot, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => path.join(autoRoot, d.name)) } catch { /* ignore */ }
-    for (const dir of autoDirs) {
-      const files = findPackageFiles(dir).sort((a, b) => b.mtimeMs - a.mtimeMs)
-      if (files[0]) toCopy.push([files[0].file, 'auto'])
-    }
-    if (!toCopy.length) return { ok: true, copied: 0, failed: 0, errors: [] }
-    let copied = 0
-    const errors = []
-    for (const [file, subdir] of toCopy) {
-      const r = mirrorFile(file, subdir)
-      if (r && r.ok && !r.skipped) copied++
-      else if (r && !r.ok) errors.push(r.error)
-    }
-    return { ok: errors.length === 0, copied, failed: errors.length, errors }
-  }
-
   /* ── 自动滚动备份 ── */
 
   function readAutoState() {
@@ -942,7 +787,7 @@ export function createBackupService(store) {
 
   /**
    * 自动备份检查（默认 30 分钟一次；每个项目内容有变化且距上次 ≥1 小时才打一份，保留 24 + 14 天每日）。
-   * 自动包只含文本数据（不含 files/ 原件）以控制体积；完整原件靠手动导出与异盘镜像。
+   * 自动包只含文本数据（不含 files/ 原件）以控制体积；完整原件靠手动导出、Git/GitHub 云备份与整目录副本。
    */
   function runAutoBackup(opts = {}) {
     return withBusy(() => {
@@ -980,13 +825,11 @@ export function createBackupService(store) {
             backupAt: new Date(now).toISOString(),
             backupId: pkg.backupId,
             file: pkg.file,
-            mirror: pkg.mirror && pkg.mirror.ok === false ? { error: pkg.mirror.error } : null,
             error: null,
             lastAttemptAt: nowIso(),
           }
           created.push({ projectId: project.id, projectName: project.name, backupId: pkg.backupId, file: pkg.file, bytes: pkg.bytes })
           pruneAutoDir(dir, now, project.important ? settings.importantKeepDays : settings.autoKeepDays, settings.autoKeepRecent)
-          if (pkg.mirror && pkg.mirror.ok === false) errors.push({ projectId: project.id, error: `异盘镜像失败：${pkg.mirror.error}` })
         } catch (error) {
           const message = error && error.message ? error.message : String(error)
           state.projects[project.id] = { ...prev, error: message, lastAttemptAt: nowIso() }
@@ -1093,11 +936,7 @@ export function createBackupService(store) {
     }
     autoList.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
     const preRestore = findPackageFiles(preRestoreRoot).sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, 5).map(x => describePackage(x, 'pre-restore'))
-    let external = []
-    if (settings.externalDir && fs.existsSync(externalRoot(settings.externalDir))) {
-      external = findPackageFiles(externalRoot(settings.externalDir), { recursive: true, maxDepth: 3 }).sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, 8).map(x => describePackage(x, 'external'))
-    }
-    return { exports: exportsList, auto: autoList, preRestore, external }
+    return { exports: exportsList, auto: autoList, preRestore }
   }
 
   function autoInfo() {
@@ -1166,21 +1005,20 @@ export function createBackupService(store) {
       recentExports: exports.slice(0, 5).map(x => ({ name: x.name, bytes: x.bytes, at: x.mtime })),
       recentPrePurger: prePurgers.slice(0, 5),
       settings: {
-        externalDir: settings.externalDir, autoBackup: settings.autoBackup, includeFiles: settings.includeFiles,
+        autoBackup: settings.autoBackup, includeFiles: settings.includeFiles,
         autoKeepRecent: settings.autoKeepRecent, autoKeepDays: settings.autoKeepDays, importantKeepDays: settings.importantKeepDays,
         healthReminder: settings.healthReminder, trashRetentionDays: settings.trashRetentionDays, encryptBackups: settings.encryptBackups,
       },
-      external: settings.external,
       lastVerify: settings.lastVerify,
       log: log.slice(-12).reverse(),
     }
   }
 
-  /** 备份健康检查（只读；首页提醒与数据面板共用）：异盘告警、自动备份失败项目、最近一次人工校验失败。 */
+  /** 本地备份健康检查（只读；首页提醒与数据面板共用）：自动备份失败项目、最近一次人工校验失败。Git 远端健康由 git-backup.js 合并。 */
   function health() {
     const settings = readSettings()
     const pub = settingsPublic(settings)
-    const base = { autoFailed: [], external: pub.external, lastVerify: pub.lastVerify }
+    const base = { autoFailed: [], lastVerify: pub.lastVerify }
     if (!settings.healthReminder) return { enabled: false, ok: true, level: 'ok', messages: [], ...base }
     const messages = []
     const autoFailed = []
@@ -1193,14 +1031,13 @@ export function createBackupService(store) {
       }
     }
     if (autoFailed.length) messages.push(`自动备份失败 ${autoFailed.length} 个项目：${autoFailed.slice(0, 3).map(x => x.projectName).join('、')}`)
-    if (pub.external.warning) messages.push(pub.external.warning)
     if (pub.lastVerify && pub.lastVerify.ok === false) messages.push(`最近一次备份校验失败${pub.lastVerify.file ? `（${path.basename(pub.lastVerify.file)}）` : ''}：${pub.lastVerify.error || '未知原因'}`)
     return { enabled: true, ok: messages.length === 0, level: messages.length ? 'warn' : 'ok', messages, ...base }
   }
 
   return {
     prePurge, quickBackupProject, createPackage, verifyPackage, restorePackage, resolvePackagePath,
-    runAutoBackup, onStoreWrite, mirrorLatest, mirrorFile, recordVerify, health,
+    runAutoBackup, onStoreWrite, recordVerify, health,
     saveSettings, readSettings, settingsPublic, listPackages, status,
     readLog, backupsRoot, exportsRoot, autoRoot, preRestoreRoot, prePurgeRoot,
   }

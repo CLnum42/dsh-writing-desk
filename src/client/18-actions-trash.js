@@ -179,7 +179,7 @@
       })
     }
 
-    /* ── 数据与备份面板（P1：完整备份包、校验与恢复、自动滚动、异盘镜像） ── */
+    /* ── 数据与备份面板（本机数据状态、完整备份包、校验与恢复；Git/GitHub 与备份偏好在设置页） ── */
 
     async function openDataPanel() {
       let data
@@ -339,79 +339,28 @@
       function paint(d) {
         data = d
         body.innerHTML = ''
-        const ext = d.external || {}
         const settings = d.settings || {}
         const pendingFiles = Number((d.trashCounts && d.trashCounts.total) || 0)
+        const g = d.git || null
 
-        // 异盘 / 云盘设置（P1 核心：数据目录之外的备份位置）
-        body.appendChild(h('div', { class: 'wd-data-section-t' }, '异盘 / 云盘备份目录'))
-        const extInput = h('input', { class: 'wd-input', placeholder: '例如 /Volumes/移动硬盘/写作台备份 或云盘同步文件夹的绝对路径', value: ext.externalDir || '' })
-        const autoCk = h('input', { type: 'checkbox' })
-        autoCk.checked = settings.autoBackup !== false
-        const filesCk = h('input', { type: 'checkbox' })
-        filesCk.checked = settings.includeFiles !== false
-        const healthCk = h('input', { type: 'checkbox' })
-        healthCk.checked = settings.healthReminder !== false
-        const encryptDefaultCk = h('input', { type: 'checkbox' })
-        encryptDefaultCk.checked = settings.encryptBackups === true
-        const keepRecentInput = h('input', { class: 'wd-input wd-input-sm wd-input-num', type: 'number', min: '5', max: '200', value: String(settings.autoKeepRecent != null ? settings.autoKeepRecent : 24) })
-        const keepDaysInput = h('input', { class: 'wd-input wd-input-sm wd-input-num', type: 'number', min: '1', max: '365', value: String(settings.autoKeepDays != null ? settings.autoKeepDays : 14) })
-        const importantDaysInput = h('input', { class: 'wd-input wd-input-sm wd-input-num', type: 'number', min: '1', max: '365', value: String(settings.importantKeepDays != null ? settings.importantKeepDays : 30) })
-        const trashDaysInput = h('input', { class: 'wd-input wd-input-sm wd-input-num', type: 'number', min: '0', max: '3650', value: String(settings.trashRetentionDays != null ? settings.trashRetentionDays : 0) })
-        const saveExt = () => runAction('/data/settings', {
-          externalDir: extInput.value.trim(),
-          autoBackup: autoCk.checked,
-          includeFiles: filesCk.checked,
-          healthReminder: healthCk.checked,
-          encryptBackups: encryptDefaultCk.checked,
-          autoKeepRecent: Number(keepRecentInput.value || 24),
-          autoKeepDays: Number(keepDaysInput.value || 14),
-          importantKeepDays: Number(importantDaysInput.value || 30),
-          trashRetentionDays: Number(trashDaysInput.value === '' ? 0 : trashDaysInput.value),
-        }, r => {
-          if (r.mirror && r.mirror.ok === false) return '设置已保存，但异盘镜像失败：' + ((r.mirror.errors || [])[0] || '目录不可写')
-          return r.mirror && r.mirror.copied ? `设置已保存；已镜像 ${r.mirror.copied} 个最新备份包` : '备份设置已保存'
-        }, 'PATCH').then(r => { if (r && typeof refreshBackupHealth === 'function') refreshBackupHealth(); return r })
-        body.appendChild(h('div', { class: 'wd-data-ext-form' },
-          extInput,
-          h('button', { class: 'wd-btn wd-btn-primary wd-btn-sm', onClick: saveExt }, '保存目录'),
-        ))
-        body.appendChild(h('div', { class: 'wd-data-ext-opts' },
-          h('label', null, autoCk, ' 自动滚动备份（本机，有改动且间隔 ≥1 小时；保留份数与天数见下）'),
-          h('label', null, filesCk, ' 手动导出时包含资料原件（files/ 下上传文件）'),
-          h('label', null, healthCk, ' 首页显示备份健康提醒（异盘未设置 / 自动备份失败 / 校验失败时提示细条）'),
-          h('label', null, encryptDefaultCk, ' 手动导出默认勾选加密备份包（自动备份与覆盖前保护始终不加密）'),
-        ))
-        body.appendChild(h('div', { class: 'wd-data-retention' },
-          h('div', { class: 'wd-data-sub' }, '保留策略（重要项目在项目设置里标记；修改后点上方「保存目录」一并生效）'),
-          h('label', null, '自动备份保留最近 ', keepRecentInput, ' 份'),
-          h('label', null, '普通项目每日保留 ', keepDaysInput, ' 天'),
-          h('label', null, '重要项目每日保留 ', importantDaysInput, ' 天'),
-          h('label', null, '回收站超期提示 ', trashDaysInput, ' 天（0 = 不提示；仅统计提示，永不自动删除）'),
-        ))
-        if (ext.warning) {
-          body.appendChild(h('div', { class: 'wd-data-note' }, ic('warn', 14), h('span', null, ext.warning)))
-        } else if (ext.configured) {
-          body.appendChild(h('div', { class: 'wd-data-sub' },
-            `异盘目录可用 · 最近成功镜像：${ext.lastMirrorAt ? fmtTime(ext.lastMirrorAt) : '尚未'}` +
-            (ext.daysSinceMirror != null ? `（${ext.daysSinceMirror} 天前）` : '') +
-            (ext.lastMirrorFile ? ` · ${ext.lastMirrorFile}` : ''),
-          ))
-        }
-        body.appendChild(h('div', { class: 'wd-data-ext-actions' },
-          h('button', { class: 'wd-btn wd-btn-sm', disabled: !ext.externalDir, onClick: () => runAction('/backups/mirror', {}, r => {
-            if (r.copied === 0 && r.failed === 0) return '还没有可镜像的备份包，请先导出一次'
-            if (r.failed) return `镜像完成：成功 ${r.copied}，失败 ${r.failed}（${(r.errors || [])[0] || ''}）`
-            return `已镜像 ${r.copied} 个最新备份包到异盘目录`
-          }) }, ic('upload', 13), '立即镜像到异盘'),
-          h('button', { class: 'wd-btn wd-btn-sm', disabled: !ext.externalDir, onClick: () => runAction('/data/open-external', {}, r => '已打开异盘备份目录：' + r.path) }, ic('folder', 13), '打开异盘目录'),
+        // Git / GitHub 云端备份状态（配置在「设置」页面）
+        body.appendChild(h('div', { class: 'wd-data-section-t' }, 'Git / GitHub 云端备份'))
+        const gitSummary = g && g.configured
+          ? `${g.githubSlug ? 'GitHub 私有仓库 ' + g.githubSlug : '远程仓库 ' + (g.remoteUrl || '')} · 分支 ${g.branch || 'main'}` +
+            (g.state && g.state.lastPushAt ? ` · 最近推送 ${fmtTime(g.state.lastPushAt)}` : ' · 尚未推送') +
+            (g.ahead ? ` · ${g.ahead} 个提交待推送` : '') +
+            (g.state && g.state.lastError ? ` · 异常：${g.state.lastError}` : '')
+          : (g && g.enabled && g.remoteUrl ? `已配置 ${g.remoteUrl}，但本地仓库尚未初始化；请打开设置完成初始化` : '尚未配置 GitHub 私有仓库备份；可在设置页绑定或创建私有仓库（自动 commit + push）')
+        body.appendChild(h('div', { class: 'wd-data-gitbar' },
+          h('div', { class: 'v' }, gitSummary),
+          h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', onClick: () => { closeModal(true); openSettingsPanel('git') } }, ic('settings', 13), '打开设置'),
         ))
 
         // 本机状态
         body.appendChild(h('div', { class: 'wd-data-section-t' }, '本机数据与保护'))
         body.appendChild(row('数据目录', h('span', { class: 'wd-mono' }, d.dataDir || '—'), `本机占用 ${fmtSize(d.totalBytes || 0)}` + (d.freeBytes != null ? ` · 磁盘可用 ${fmtSize(d.freeBytes)}` : '')))
         body.appendChild(row('回收站', `${pendingFiles} 项 · ${fmtSize(d.trashBytes || 0)}` + (d.trashExpiredCount ? ` · ${d.trashExpiredCount} 项超过提示天数` : ''), '删除的项目、章节、笔记和资料在回收站里可恢复；' + (Number(settings.trashRetentionDays) > 0 ? `已设超期提示 ${settings.trashRetentionDays} 天，仅提示、不会自动清理` : '默认永不自动清理，可手动清空（清空前自动生成 pre-purge 快照）')))
-        body.appendChild(row('手动备份包', d.lastBackupAt ? fmtTime(d.lastBackupAt) : '尚未导出过备份包', d.exportCount ? `共 ${d.exportCount} 个 · ${fmtSize(d.exportBytes || 0)}` : '建议在设置异盘目录后至少导出一次完整项目备份包'))
+        body.appendChild(row('手动备份包', d.lastBackupAt ? fmtTime(d.lastBackupAt) : '尚未导出过备份包', d.exportCount ? `共 ${d.exportCount} 个 · ${fmtSize(d.exportBytes || 0)}` : '可在本机自动备份之外，额外导出一份完整项目备份包'))
         body.appendChild(row('自动滚动备份', d.lastAutoAt ? fmtTime(d.lastAutoAt) : '尚未生成自动备份', `共 ${d.autoCount || 0} 份 · ${fmtSize(d.autoBytes || 0)}` + (d.autoLastCheckAt ? ` · 最近检查 ${fmtTime(d.autoLastCheckAt)}` : '')))
         body.appendChild(row('删除前快照（pre-purge）', d.prePurgeCount ? `${d.prePurgeCount} 份 · ${fmtSize(d.prePurgeBytes || 0)}` : '暂无', d.lastPrePurgeAt ? '最近：' + fmtTime(d.lastPrePurgeAt) : '永久删除 / 清空回收站前自动生成'))
         body.appendChild(row('覆盖前保护（pre-restore）', d.preRestoreCount ? `${d.preRestoreCount} 份` : '暂无', d.lastPreRestoreAt ? '最近：' + fmtTime(d.lastPreRestoreAt) : '覆盖恢复前自动生成'))
@@ -431,7 +380,6 @@
         packageSection('手动导出的备份包', pk.exports, '包含 manifest + 逐文件 SHA-256；可校验并恢复为副本。加密包带「加密」标记，需先输入口令。')
         packageSection('自动滚动备份（本机）', pk.auto, `按项目保留最近 ${settings.autoKeepRecent || 24} 份；普通项目每日保留 ${settings.autoKeepDays || 14} 天，重要项目每日保留 ${settings.importantKeepDays || 30} 天；仅文本数据，用于找回误删章节 / 笔记。`)
         packageSection('覆盖前保护（pre-restore）', pk.preRestore, '每次覆盖恢复前自动保存的当前项目。')
-        packageSection('异盘 / 云盘镜像', pk.external, '位于异盘目录 writing-desk-backups/ 下的镜像包。')
 
         // 项目占用
         const projects = d.projects || []
@@ -475,12 +423,11 @@
               const names = list.map(x => `${x.projectName}（${fmtSize(x.bytes)}${x.encrypted ? '，已加密' : ''}）`).join('、')
               let msg = `已导出 ${list.length} 个备份包：${names}`
               if (list.length === 1 && list[0].file) msg += `；保存于 ${list[0].file}`
-              if (r.mirror && r.mirror.ok === false) msg += `；但异盘镜像失败：${r.mirror.error || ''}`
-              else if (r.mirror && r.mirror.ok && !r.mirror.skipped) msg += '；已同步镜像到异盘目录'
               return msg
             })
           } }, ic('download', 13), S.data.project ? '立即导出当前项目备份包' : '立即备份全部项目'),
-          h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭'),
+          h('button', { class: 'wd-btn', onClick: () => { closeModal(true); openSettingsPanel('local') } }, ic('settings', 13), '备份设置'),
+h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭'),
         ],
       })
     }

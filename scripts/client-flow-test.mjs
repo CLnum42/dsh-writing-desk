@@ -187,12 +187,23 @@ function sanitizeRank(raw, noteIds) {
 }
 let server = null   // { project, notes, outline }
 function makeFetch() {
+  const fullGit = () => {
+    const base = {
+      enabled: false, configured: false, remoteUrl: '', githubSlug: '', remotePrivateVerified: false,
+      branch: 'main', autoPush: true, includeFiles: true, repoInitialized: false, dirty: 0, ahead: null, behind: null,
+      lastCommit: null, lastCommitAt: null, lastMessage: null,
+      state: { lastAttemptAt: null, lastSyncAt: null, lastSyncKind: null, lastCommitAt: null, lastCommit: null, lastMessage: null, lastPushAt: null, lastPushOk: null, lastError: null, lastWarning: null, lastLargeSkipped: [] },
+      gh: { available: true, authenticated: true, login: 'testuser' }, log: [], dataDir: '/Users/x/data',
+    }
+    const cur = server.gitStatus && typeof server.gitStatus === 'object' ? server.gitStatus : {}
+    return JSON.parse(JSON.stringify(Object.assign(base, cur, { state: Object.assign(base.state, cur.state || {}) })))
+  }
   return async (url, opts = {}) => {
     const method = opts.method || 'GET'
     const body = opts.body ? JSON.parse(opts.body) : undefined
     const p = String(url).replace(/^.*\/api\/writing-desk/, '')
     calls.push({ method, path: p, body })
-    const json = data => ({ ok: true, status: 200, json: async () => data, text: async () => JSON.stringify(data) })
+    const json = (data, status = 200) => ({ ok: status < 400, status, json: async () => data, text: async () => JSON.stringify(data) })
     const noteIds = server.notes.map(n => n.id)
     if (method === 'PATCH' && p === '/projects/p1') {
       if (body.noteOrder) server.project.noteOrder = sanitizeOrder(body.noteOrder, noteIds)
@@ -217,15 +228,11 @@ function makeFetch() {
     if (method === 'POST' && p === '/trash/restore') return json({ type: body.type, chapterId: 'c_restored', movedToRoot: false })
     if (method === 'GET' && p === '/data/health') return json(JSON.parse(JSON.stringify(server.backupHealth || { enabled: true, ok: true, level: 'ok', messages: [], autoFailed: [], external: {}, lastVerify: { at: null, ok: null, file: null, error: null } })))
     if (method === 'GET' && p === '/data/status') {
-      const settings = Object.assign({ externalDir: '', autoBackup: true, includeFiles: true, healthReminder: true, encryptBackups: false, autoKeepRecent: 24, autoKeepDays: 14, importantKeepDays: 30, trashRetentionDays: 0 }, server.backupSettings || {})
-      const extDir = settings.externalDir || ''
+      const settings = Object.assign({ autoBackup: true, includeFiles: true, healthReminder: true, encryptBackups: false, autoKeepRecent: 24, autoKeepDays: 14, importantKeepDays: 30, trashRetentionDays: 0 }, server.backupSettings || {})
       const defaultPackages = {
         exports: [{ backupId: '四段导航冒烟_20261220-090000-abcd', fileName: '四段导航冒烟_20261220-090000-abcd.wdbackup.zip', file: '/Users/x/data/backups/exports/四段导航冒烟_20261220-090000-abcd.wdbackup.zip', bytes: 4096, kind: 'manual', createdAt: '2026-12-20T09:00:00.000Z', projectId: 'p1', projectName: '四段导航冒烟', includeFiles: true, fileCount: 6 }],
-        auto: [], preRestore: [], external: [],
+        auto: [], preRestore: [],
       }
-      const external = extDir
-        ? { configured: true, available: true, lastMirrorAt: server.mirrorAt || null, lastMirrorError: null, lastMirrorFile: null, daysSinceMirror: 0, warning: '' }
-        : { configured: false, available: false, lastMirrorAt: null, lastMirrorError: null, lastMirrorFile: null, daysSinceMirror: null, warning: '尚未设置异盘 / 云盘备份目录：当前备份都在本机数据目录，整块硬盘损坏会一起丢失。' }
       const defaultStatus = {
         dataDir: '/Users/x/data', totalBytes: 10485760, freeBytes: 107374182400, trashBytes: 2048, trashCounts: { total: 2 },
         lastBackupAt: '2026-12-20T09:00:00.000Z', lastAutoAt: null, lastPrePurgeAt: null, lastPreRestoreAt: null,
@@ -234,7 +241,7 @@ function makeFetch() {
         recentExports: [{ name: 'test.wdbackup.zip', bytes: 4096, at: '2026-12-20T09:00:00.000Z' }], recentPrePurger: [],
         projects: [{ id: 'p1', name: '四段导航冒烟', bytes: 10485760 }],
         settings,
-        external,
+        git: fullGit(),
         packages: server.backupPackages || defaultPackages,
         historyCount: 6, historyBytes: 8192, historyTrims: 1, historyMaxBytes: 52428800, trashExpiredCount: 2,
       }
@@ -252,9 +259,46 @@ function makeFetch() {
     if (method === 'POST' && p === '/data/open') return json({ ok: true, path: '/Users/x/data' })
     if (method === 'POST' && p === '/data/open-backups') return json({ ok: true, path: '/Users/x/data/backups' })
     if (method === 'PATCH' && p === '/data/settings') {
-      server.backupSettings = Object.assign({ externalDir: '', autoBackup: true, includeFiles: true }, server.backupSettings || {}, body)
-      if (body.externalDir) server.mirrorAt = '2026-12-20T11:00:00.000Z'
-      return json({ ok: true, settings: Object.assign({ external: { configured: !!server.backupSettings.externalDir, available: true, warning: '' } }, server.backupSettings), mirror: body.externalDir ? { ok: true, copied: 1, failed: 0, errors: [] } : null })
+      server.backupSettings = Object.assign({ autoBackup: true, includeFiles: true, healthReminder: true, encryptBackups: false, autoKeepRecent: 24, autoKeepDays: 14, importantKeepDays: 30, trashRetentionDays: 0 }, server.backupSettings || {}, body)
+      return json({ ok: true, settings: server.backupSettings })
+    }
+    if (method === 'GET' && p === '/git/status') return json(fullGit())
+    if (method === 'PUT' && p === '/git/settings') {
+      server.gitSettingsCalls = server.gitSettingsCalls || []
+      server.gitSettingsCalls.push(JSON.parse(JSON.stringify(body || {})))
+      if (server.gitSettingsError) return json({ error: server.gitSettingsError.error, code: server.gitSettingsError.code }, server.gitSettingsError.status || 400)
+      const remoteUrl = body && typeof body.remoteUrl === 'string' ? body.remoteUrl.trim() : ''
+      const gm = /github\.com[/:]([^/]+)\/([^/.]+)/.exec(remoteUrl)
+      server.gitStatus = Object.assign(fullGit(), {
+        enabled: !!remoteUrl, configured: !!remoteUrl, remoteUrl,
+        githubSlug: gm ? (gm[1] + '/' + gm[2]) : (server.gitStatus && server.gitStatus.githubSlug) || '',
+        branch: (body && body.branch) || 'main',
+        autoPush: body && typeof body.autoPush === 'boolean' ? body.autoPush : true,
+        includeFiles: body && typeof body.includeFiles === 'boolean' ? body.includeFiles : true,
+        repoInitialized: !!remoteUrl, dirty: 0,
+      })
+      return json({ ok: true, settings: fullGit(), sync: remoteUrl ? (server.gitSaveSync || { ok: true, committed: true, pushed: true, commit: 'abc1234', largeSkipped: [] }) : null })
+    }
+    if (method === 'POST' && p === '/git/repo') {
+      server.gitRepoCalls = server.gitRepoCalls || []
+      server.gitRepoCalls.push(JSON.parse(JSON.stringify(body || {})))
+      if (server.gitRepoError) return json({ error: server.gitRepoError.error, code: server.gitRepoError.code }, server.gitRepoError.status || 400)
+      const name = (body && body.name) || 'writing-desk-data'
+      const slug = 'testuser/' + name
+      server.gitStatus = Object.assign(fullGit(), { enabled: true, configured: true, remoteUrl: 'https://github.com/' + slug + '.git', githubSlug: slug, repoInitialized: true, dirty: 0 })
+      return json({ ok: true, repo: slug, private: true, settings: fullGit(), sync: server.gitRepoResult || { ok: true, committed: true, pushed: true, commit: 'abc1234', largeSkipped: [] } })
+    }
+    if (method === 'POST' && p === '/git/sync') {
+      server.gitSyncCalls = server.gitSyncCalls || []
+      server.gitSyncCalls.push(JSON.parse(JSON.stringify(body || {})))
+      return json(Object.assign({ ok: true, committed: true, pushed: true, commit: 'abc1234', message: '手动备份', largeSkipped: [] }, server.gitSyncResult || {}, { status: fullGit() }))
+    }
+    if (method === 'POST' && p === '/projects/p1/versions') {
+      server.versionCalls = server.versionCalls || []
+      server.versionCalls.push(JSON.parse(JSON.stringify(body || {})))
+      const out = { version: { id: 'v_new', label: (body && body.label) || '未命名提交', reason: (body && body.reason) || 'manual', createdAt: '2026-12-20T15:00:00.000Z', chapterCount: 2, wordCount: 6 }, versions: [{ id: 'v_new', label: (body && body.label) || '未命名提交', reason: (body && body.reason) || 'manual', createdAt: '2026-12-20T15:00:00.000Z' }] }
+      if (body && body.reason === 'commit') out.git = server.versionGit || { ok: true, committed: true, pushed: true, commit: 'abc1234' }
+      return json(out)
     }
     if (method === 'POST' && p === '/backups/verify') {
       const isEncPkg = String((body && body.backupId) || '').includes('enc')
@@ -263,9 +307,7 @@ function makeFetch() {
       return json({ ok: true, issues: [], encrypted: !!isEncPkg, manifest: { format: 'wd-backup', version: 1, fileCount: 6, projectName: '四段导航冒烟', encrypted: !!isEncPkg }, backup: { file: '/Users/x/data/backups/exports/x.wdbackup.zip' } })
     }
     if (method === 'POST' && p === '/backups/restore') return json({ ok: true, projectId: body.mode === 'overwrite' ? 'p1' : 'p_restored', name: body.mode === 'overwrite' ? '四段导航冒烟' : '四段导航冒烟（恢复副本）', mode: body.mode || 'copy', copied: body.mode !== 'overwrite', preRestore: body.mode === 'overwrite' ? { backupId: 'pre-restore-demo', file: '/Users/x/data/backups/pre-restore/pre-restore-demo.wdbackup.zip', bytes: 2048 } : null, manifest: { projectId: 'p1', projectName: '四段导航冒烟', createdAt: '2026-12-20T09:00:00.000Z', fileCount: 6 } })
-    if (method === 'POST' && p === '/backups/mirror') return json({ ok: true, copied: 2, failed: 0, errors: [] })
     if (method === 'POST' && p === '/backups/auto-run') return json({ ok: true, skipped: false, checked: 1, created: [{ projectId: 'p1', projectName: '四段导航冒烟', backupId: 'auto-demo' }], errors: [] })
-    if (method === 'POST' && p === '/data/open-external') return json({ ok: true, path: server.backupSettings && server.backupSettings.externalDir || '/Users/x/ext' })
     const nhRestoreHit = p.match(/^\/projects\/p1\/history\/notes\/([\w-]+)\/restore$/)
     if (method === 'POST' && nhRestoreHit) {
       server.noteHistoryRestores = server.noteHistoryRestores || []
@@ -444,6 +486,7 @@ const factorySrc = `
     openRefOverrideModal, renderRefDetail, openLibDetail, closeLibDetail,
     openProjectSettings, openTrashModal, openDataPanel, deleteProjectFlow, patchProjectFlag,
     openNoteHistoryModal, openChapterHistoryModal, refreshBackupHealth,
+    openSettingsPanel, showSettingsPanel, gitSyncMessage, openCommitDialog,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -1624,7 +1667,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && textOf(home.querySelector('.wd-home-status')) === 'Zotero 已连接'
       && !home.querySelector('.wd-home-status').classList.contains('off')
       && !home.querySelector('.wd-home-notice')
-      && home.querySelectorAll('.wd-home-tool').length === 3
+      && home.querySelectorAll('.wd-home-tool').length === 4
       && home.querySelector('.wd-home-bar').textContent.includes('进行中的项目')
       && textOf(home.querySelector('.wd-home-count')) === '1'
       && home.querySelector('.wd-proj-card').tagName === 'BUTTON'
@@ -2173,17 +2216,18 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     emptyCall ? 'called' : 'no-call')
   client.closeModal(true)
 
-  // 数据与备份面板：目录 / 占用 / 异盘设置 / 备份包列表 / 校验与恢复
+  // 数据与备份面板：目录 / 占用 / Git 状态入口 / 备份包列表 / 校验与恢复（云盘镜像已下线）
   await client.openDataPanel()
   await sleep(20)
   modalP0 = doc.body.querySelector('.wd-modal')
   const dataText = modalP0 ? textOf(modalP0) : ''
-  check('P0/P1 数据与备份面板：显示数据目录、占用、回收站、备份状态、异盘设置与备份包列表',
+  check('P0/P1 数据与备份面板：显示数据目录、占用、回收站、备份状态、Git 入口与备份包列表',
     dataText.includes('数据目录') && dataText.includes('/Users/x/data') && dataText.includes('回收站')
       && dataText.includes('手动备份包') && dataText.includes('删除前快照（pre-purge）')
-      && dataText.includes('异盘 / 云盘备份目录') && dataText.includes('尚未设置异盘')
+      && dataText.includes('Git / GitHub 云端备份') && dataText.includes('尚未配置 GitHub 私有仓库备份')
+      && !dataText.includes('异盘') && !dataText.includes('云盘')
       && dataText.includes('四段导航冒烟_20261220-090000-abcd.wdbackup.zip')
-      && !!byText(modalP0, 'button', '保存目录') && !!byText(modalP0, 'button', '打开数据目录') && !!byText(modalP0, 'button', '立即备份全部项目'),
+      && !!byText(modalP0, 'button', '打开设置') && !!byText(modalP0, 'button', '打开数据目录') && !!byText(modalP0, 'button', '立即备份全部项目'),
     dataText.slice(0, 360))
   const pkgRow = modalP0 && modalP0.querySelector('.wd-data-pkg')
   const verifyBtn = pkgRow && byText(pkgRow, 'button', '校验')
@@ -2237,56 +2281,52 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('P1 数据面板：输入项目名后发送 mode=overwrite + confirmName 并提示覆盖前保护备份',
     !!overwriteCall && overwriteCall.body.confirmName === '四段导航冒烟' && textOf(doc.body).includes('已覆盖恢复') && textOf(doc.body).includes('pre-restore-demo'),
     overwriteCall ? JSON.stringify(overwriteCall.body) : 'no-call')
-  // 设置异盘目录
+  // 异盘 / 云盘镜像已下线：数据面板不再出现异盘输入、镜像按钮或镜像目录
   modalP0 = doc.body.querySelector('.wd-modal')
-  const extInput = modalP0 && modalP0.querySelector('.wd-data-ext-form input.wd-input')
-  if (extInput) {
-    extInput.value = '/Volumes/Backup/wd'
-    fire(extInput, 'input', { target: extInput })
-    const saveBtn = byText(modalP0, 'button', '保存目录')
-    if (saveBtn) fire(saveBtn, 'click', { target: saveBtn })
-  }
+  check('云盘下线：数据面板不再出现异盘目录输入、保存目录、镜像按钮或异盘包分组',
+    !modalP0.querySelector('.wd-data-ext-form') && !modalP0.querySelector('.wd-data-ext-actions')
+      && !byText(modalP0, 'button', '保存目录') && !byText(modalP0, 'button', '立即镜像到异盘')
+      && !textOf(modalP0).includes('异盘 / 云盘镜像'),
+    textOf(modalP0).slice(0, 200))
+  // 点「打开设置」进入设置页 Git 标签
+  const openSettingsBtn = modalP0 && byText(modalP0, 'button', '打开设置')
+  if (openSettingsBtn) fire(openSettingsBtn, 'click', { target: openSettingsBtn })
   await sleep(40)
-  const settingsCall = [...calls].reverse().find(c => c.method === 'PATCH' && c.path === '/data/settings')
-  check('P1 数据面板：保存异盘目录发送 PATCH /data/settings 并显示镜像结果',
-    !!settingsCall && settingsCall.body && settingsCall.body.externalDir === '/Volumes/Backup/wd'
-      && settingsCall.body.autoBackup === true && settingsCall.body.includeFiles === true
-      && textOf(doc.body).includes('设置已保存') && textOf(doc.body).includes('已镜像 1 个最新备份包'),
-    settingsCall ? JSON.stringify(settingsCall.body) + ' | ' + textOf(modalP0 || doc.body).slice(-160) : 'no-call')
-  modalP0 = doc.body.querySelector('.wd-modal')
-  const mirrorBtn = modalP0 && byText(modalP0, 'button', '立即镜像到异盘')
-  if (mirrorBtn) fire(mirrorBtn, 'click', { target: mirrorBtn })
-  await sleep(40)
-  const mirrorCall = [...calls].reverse().find(c => c.method === 'POST' && c.path === '/backups/mirror')
-  check('P1 数据面板：点「立即镜像到异盘」调用 /backups/mirror 并显示镜像数量',
-    !!mirrorCall && textOf(doc.body).includes('已镜像 2 个最新备份包'),
-    mirrorCall ? 'called' : 'no-call')
+  const settingsModalFromData = doc.body.querySelector('.wd-modal')
+  check('设置页面：从数据面板「打开设置」进入设置页默认 Git / GitHub 云备份标签',
+    !!settingsModalFromData && textOf(settingsModalFromData).includes('GitHub 私有仓库备份')
+      && textOf(settingsModalFromData).includes('Git / GitHub 云备份')
+      && textOf(settingsModalFromData).includes('本机备份与提醒'),
+    settingsModalFromData ? textOf(settingsModalFromData).slice(0, 220) : 'none')
+  // 回到数据面板继续测立即备份
+  client.closeModal(true)
+  await client.openDataPanel()
+  await sleep(20)
   modalP0 = doc.body.querySelector('.wd-modal')
   const backupBtn = modalP0 && byText(modalP0, 'button', '立即备份全部项目')
   if (backupBtn) fire(backupBtn, 'click', { target: backupBtn })
   await sleep(40)
   const quickCall = [...calls].reverse().find(c => c.method === 'POST' && c.path === '/data/quick-backup')
-  check('P0/P1 数据面板：点立即备份调用 /data/quick-backup 并显示导出结果路径与镜像状态',
+  check('P0/P1 数据面板：点立即备份调用 /data/quick-backup 并显示导出结果路径',
     !!quickCall && textOf(doc.body).includes('已导出 1 个备份包') && textOf(doc.body).includes('test.wdbackup.zip'),
     quickCall ? textOf(modalP0).slice(-220) : 'no-call')
 
   // ── P2：数据面板扩展（保留策略 / 回收站提示 / 历史占用 / 加密导出与加密包）/ 修订历史弹窗 / 首页备份健康提醒 ──
   client.closeModal(true)
-  server.backupSettings = { externalDir: '', autoBackup: true, includeFiles: true, healthReminder: true, encryptBackups: false, autoKeepRecent: 24, autoKeepDays: 14, importantKeepDays: 30, trashRetentionDays: 0 }
+  server.backupSettings = { autoBackup: true, includeFiles: true, healthReminder: true, encryptBackups: false, autoKeepRecent: 24, autoKeepDays: 14, importantKeepDays: 30, trashRetentionDays: 0 }
   server.encPassword = 'wd-pass'
   const plainPkgP2 = { backupId: '四段导航冒烟_20261220-090000-abcd', fileName: '四段导航冒烟_20261220-090000-abcd.wdbackup.zip', file: '/Users/x/data/backups/exports/四段导航冒烟_20261220-090000-abcd.wdbackup.zip', bytes: 4096, kind: 'manual', createdAt: '2026-12-20T09:00:00.000Z', projectId: 'p1', projectName: '四段导航冒烟', includeFiles: true, fileCount: 6, encrypted: false }
   const encPkgP2 = { backupId: '四段导航冒烟_20261220-120000-enc', fileName: '四段导航冒烟_20261220-120000-enc.wdbackup.enc', file: '/Users/x/data/backups/exports/四段导航冒烟_20261220-120000-enc.wdbackup.enc', bytes: 5120, kind: 'manual', createdAt: '2026-12-20T12:00:00.000Z', projectId: 'p1', projectName: '四段导航冒烟', includeFiles: null, fileCount: null, encrypted: true }
-  server.backupPackages = { exports: [plainPkgP2, encPkgP2], auto: [], preRestore: [], external: [] }
+  server.backupPackages = { exports: [plainPkgP2, encPkgP2], auto: [], preRestore: [] }
   await client.openDataPanel()
   await sleep(20)
   let modalP2 = doc.body.querySelector('.wd-modal')
   const p2Text = modalP2 ? textOf(modalP2) : ''
-  check('P2 数据面板：显示本地修订历史占用、回收站超期提示、保留策略与加密导出选项',
+  check('P2 数据面板：显示本地修订历史占用、回收站超期提示与加密导出选项（备份偏好已移入设置页）',
     p2Text.includes('本地自动修订历史') && p2Text.includes('6 份') && p2Text.includes('8.0 KB')
       && p2Text.includes('2 项超过提示天数') && p2Text.includes('默认永不自动清理')
-      && p2Text.includes('保留策略') && p2Text.includes('自动备份保留最近') && p2Text.includes('重要项目每日保留')
       && p2Text.includes('手动备份包导出选项') && p2Text.includes('加密本次导出的备份包')
-      && Array.from(modalP2.querySelectorAll('.wd-data-retention input')).filter(i => i.type === 'number').length === 4,
+      && !modalP2.querySelector('.wd-data-retention') && !!byText(modalP2, 'button', '备份设置'),
     p2Text.slice(0, 420))
   const encRow = modalP2 && modalP2.querySelector('.wd-data-pkg.is-encrypted')
   check('P2 数据面板：加密备份包带「加密」徽标与独立口令输入框',
@@ -2315,25 +2355,49 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     !!encQuickCall && encQuickCall.body && encQuickCall.body.password === 'wd-pass-2026'
       && textOf(doc.body).includes('已导出 1 个备份包') && textOf(doc.body).includes('已加密'),
     encQuickCall ? JSON.stringify(encQuickCall.body) + ' | ' + textOf(doc.body).slice(-160) : 'no-call')
-  // 保留策略设置保存
+  // 本机备份偏好已迁入设置页「本机备份与提醒」：保存保留策略 / 回收站提示 / 默认加密 / 健康提醒
+  client.closeModal(true)
+  await client.openSettingsPanel('local')
+  await sleep(30)
+  let settingsModal = doc.body.querySelector('.wd-modal')
+  const settingsText = settingsModal ? textOf(settingsModal) : ''
+  client.closeModal(true)
+  await client.openDataPanel()
+  await sleep(20)
   modalP2 = doc.body.querySelector('.wd-modal')
-  const nums = modalP2 ? Array.from(modalP2.querySelectorAll('.wd-data-retention input')).filter(i => i.type === 'number') : []
-  if (nums[0]) nums[0].value = '12'
-  if (nums[1]) nums[1].value = '10'
-  if (nums[2]) nums[2].value = '40'
-  if (nums[3]) nums[3].value = '30'
-  const optCks = modalP2 ? Array.from(modalP2.querySelectorAll('.wd-data-ext-opts input')).filter(i => i.type === 'checkbox') : []
-  if (optCks[3]) optCks[3].checked = true
-  const saveP2Btn = modalP2 && byText(modalP2, 'button', '保存目录')
-  if (saveP2Btn) fire(saveP2Btn, 'click', { target: saveP2Btn })
-  await sleep(60)
+  check('设置页面：本机备份标签显示自动备份、加密默认值、健康提醒与 4 个保留策略输入',
+    settingsText.includes('本机自动备份与提醒') && settingsText.includes('自动滚动备份')
+      && settingsText.includes('手动导出默认勾选加密备份包') && settingsText.includes('备份保留策略')
+      && Array.from(settingsModal.querySelectorAll('.wd-data-retention input')).filter(i => i.type === 'number').length === 4,
+    settingsText.slice(0, 300))
+  client.closeModal(true)
+  await client.openSettingsPanel('local')
+  await sleep(30)
+  settingsModal = doc.body.querySelector('.wd-modal')
+  {
+    const nums = Array.from(settingsModal.querySelectorAll('.wd-data-retention input')).filter(i => i.type === 'number')
+    if (nums[0]) nums[0].value = '12'
+    if (nums[1]) nums[1].value = '10'
+    if (nums[2]) nums[2].value = '40'
+    if (nums[3]) nums[3].value = '30'
+    const optCks = Array.from(settingsModal.querySelectorAll('.wd-settings-stack input')).filter(i => i.type === 'checkbox')
+    if (optCks[2]) optCks[2].checked = true
+    const saveLocalBtn = byText(settingsModal, 'button', '保存本机设置')
+    if (saveLocalBtn) fire(saveLocalBtn, 'click', { target: saveLocalBtn })
+  }
+  await sleep(80)
   const setP2Call = [...calls].reverse().find(c => c.method === 'PATCH' && c.path === '/data/settings')
-  check('P2 数据面板：保存保留策略 / 回收站提示 / 默认加密 / 健康提醒开关',
+  check('设置页面：保存本机设置发送 PATCH /data/settings（保留策略 / 回收站提示 / 默认加密 / 健康提醒）',
     !!setP2Call && setP2Call.body && setP2Call.body.autoKeepRecent === 12 && setP2Call.body.autoKeepDays === 10
       && setP2Call.body.importantKeepDays === 40 && setP2Call.body.trashRetentionDays === 30
       && setP2Call.body.encryptBackups === true && setP2Call.body.healthReminder === true
-      && server.backupSettings.autoKeepRecent === 12,
+      && !('externalDir' in setP2Call.body)
+      && server.backupSettings.autoKeepRecent === 12 && textOf(doc.body).includes('本机备份设置已保存'),
     setP2Call ? JSON.stringify(setP2Call.body) : 'no-call')
+  client.closeModal(true)
+  await client.openDataPanel()
+  await sleep(20)
+  modalP2 = doc.body.querySelector('.wd-modal')
   // 加密包校验：未输口令拦截 → 错口令报错 → 正确口令带 password 校验通过
   modalP2 = doc.body.querySelector('.wd-modal')
   let encRow2 = modalP2 && modalP2.querySelector('.wd-data-pkg.is-encrypted')
@@ -2468,18 +2532,150 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   server.chapterHistoryData = undefined
   if (!prevProjP2) S.data.project = null
 
+  // ── Git / GitHub 云备份设置页面与版本提交自动同步提示 ──
+  {
+    client.closeModal(true)
+    delete server.gitStatus
+    delete server.gitSettingsError
+    delete server.gitSyncCalls
+    delete server.gitRepoCalls
+    await client.openSettingsPanel('git')
+    await sleep(30)
+    let gm = doc.body.querySelector('.wd-modal')
+    const gt = gm ? textOf(gm) : ''
+    check('设置页面：Git 标签显示 gh 登录状态、创建私有仓库与连接已有仓库入口',
+      !!gm && gt.includes('GitHub 私有仓库备份') && gt.includes('已登录 GitHub CLI：testuser')
+        && gt.includes('创建私有仓库并开启备份') && gt.includes('保存并连接')
+        && gt.includes('只允许私有仓库') && gt.includes('不保存 Token')
+        && !!gm.querySelector('.wd-settings-tabs'),
+      gt.slice(0, 320))
+    // 一键创建私有仓库
+    const createRepoBtn = byText(gm, 'button', '创建私有仓库并开启备份')
+    if (createRepoBtn) fire(createRepoBtn, 'click', { target: createRepoBtn })
+    await sleep(80)
+    const repoCall = (server.gitRepoCalls || [])[0]
+    check('设置页面：点「创建私有仓库并开启备份」POST /git/repo（默认 writing-desk-data）并显示已连接状态',
+      !!repoCall && repoCall.name === 'writing-desk-data'
+        && textOf(doc.body).includes('已连接 · testuser/writing-desk-data')
+        && textOf(doc.body).includes('已创建私有仓库 testuser/writing-desk-data')
+        && textOf(doc.body).includes('已提交 abc1234 并推送到 GitHub'),
+      repoCall ? JSON.stringify(repoCall) : 'no-call')
+    // 立即提交并推送
+    gm = doc.body.querySelector('.wd-modal')
+    const syncBtn = gm && gm.querySelector('[data-git-sync-btn]')
+    if (syncBtn) fire(syncBtn, 'click', { target: syncBtn })
+    await sleep(80)
+    check('设置页面：点「立即提交并推送」POST /git/sync 并提示已提交并推送到 GitHub',
+      (server.gitSyncCalls || []).length === 1 && textOf(doc.body).includes('已提交 abc1234 并推送到 GitHub'),
+      JSON.stringify(server.gitSyncCalls || []))
+    // 连接已有仓库：公开仓库被拒后保留错误提示与输入；改为私有后成功保存并同步
+    client.closeModal(true)
+    delete server.gitStatus
+    await client.openSettingsPanel('git')
+    await sleep(30)
+    gm = doc.body.querySelector('.wd-modal')
+    server.gitSettingsError = { status: 400, code: 'GIT_REPO_NOT_PRIVATE', error: '写作台只允许使用 GitHub 私有仓库：testuser/public-demo 当前是公开仓库，请先改为 Private 再连接' }
+    const remoteInput = gm && gm.querySelector('[data-git-remote-input]')
+    if (remoteInput) {
+      remoteInput.value = 'https://github.com/testuser/public-demo.git'
+      fire(remoteInput, 'input', { target: remoteInput })
+      const saveBtn = gm.querySelector('[data-git-save-btn]')
+      if (saveBtn) fire(saveBtn, 'click', { target: saveBtn })
+    }
+    await sleep(80)
+    const badSave = (server.gitSettingsCalls || [])[(server.gitSettingsCalls || []).length - 1]
+    check('设置页面：连接公开仓库被服务端拒绝时显示错误且不误报成功',
+      !!badSave && badSave.remoteUrl === 'https://github.com/testuser/public-demo.git'
+        && textOf(doc.body).includes('只允许使用 GitHub 私有仓库')
+        && textOf(doc.body).includes('public-demo')
+        && server.gitStatus === undefined,
+      badSave ? JSON.stringify(badSave) : 'no-call')
+    delete server.gitSettingsError
+    gm = doc.body.querySelector('.wd-modal')
+    const remoteInput2 = gm && gm.querySelector('[data-git-remote-input]')
+    if (remoteInput2) {
+      remoteInput2.value = 'https://github.com/testuser/my-data.git'
+      fire(remoteInput2, 'input', { target: remoteInput2 })
+      const saveBtn2 = gm.querySelector('[data-git-save-btn]')
+      if (saveBtn2) fire(saveBtn2, 'click', { target: saveBtn2 })
+    }
+    await sleep(80)
+    const goodSave = (server.gitSettingsCalls || [])[(server.gitSettingsCalls || []).length - 1]
+    const autoPushCk = gm && Array.from(gm.querySelectorAll('.wd-settings-check input')).find(i => i.type === 'checkbox')
+    const includeFilesCk = gm && Array.from(gm.querySelectorAll('.wd-settings-check input')).filter(i => i.type === 'checkbox')[1]
+    check('设置页面：连接已有私有仓库 PUT /git/settings 提交 remoteUrl / branch / autoPush / includeFiles 并显示连接成功',
+      !!goodSave && goodSave.remoteUrl === 'https://github.com/testuser/my-data.git' && goodSave.branch === 'main'
+        && goodSave.autoPush === true && goodSave.includeFiles === true
+        && !!autoPushCk && autoPushCk.checked === true && !!includeFilesCk && includeFilesCk.checked === true
+        && textOf(doc.body).includes('已连接 · testuser/my-data')
+        && textOf(doc.body).includes('已提交 abc1234 并推送到 GitHub'),
+      goodSave ? JSON.stringify(goodSave) + ' | ' + textOf(doc.body).slice(0, 200) : 'no-call')
+    client.closeModal(true)
+
+    // gitSyncMessage 文案：成功、只本地提交、推送失败
+    check('Git 同步提示文案：推送成功 / 自动推送关闭 / 推送失败均准确说明',
+      client.gitSyncMessage({ ok: true, committed: true, pushed: true, commit: 'abc1234' }) === '已提交 abc1234 并推送到 GitHub'
+        && client.gitSyncMessage({ ok: true, committed: true, pushed: false, commit: 'abc1234' }).includes('自动推送已关闭')
+        && client.gitSyncMessage({ ok: false, pushError: '远程仓库有本机没有的新提交，已停止推送（不会强制覆盖）' }).includes('推送失败')
+        && client.gitSyncMessage({ ok: false, pushError: '远程仓库有本机没有的新提交，已停止推送（不会强制覆盖）' }).includes('不会强制覆盖'),
+      client.gitSyncMessage({ ok: false, pushError: '远程仓库有本机没有的新提交，已停止推送（不会强制覆盖）' }))
+
+    // 版本提交默认 commit + push：弹窗提交后 toast 显示已同步推送到 GitHub
+    const spPrj = S.data.project, spOut = S.data.outline, spVer = S.data.versions
+    S.data.project = { id: 'p1', name: '四段导航冒烟', archivedAt: null }
+    S.data.outline = [{ id: 'vc1', title: '测试章节', draft: '这是一段待提交的内容', children: [] }]
+    S.data.versions = []
+    delete server.versionCalls
+    delete server.versionGit
+    await client.openCommitDialog()
+    await sleep(20)
+    const commitModal = doc.body.querySelector('.wd-modal')
+    const commitBtn = commitModal && byText(commitModal, 'button', '版本提交')
+    if (commitBtn) fire(commitBtn, 'click', { target: commitBtn })
+    await sleep(60)
+    const vCall = (server.versionCalls || [])[0]
+    check('版本提交：客户端发送 reason=commit，返回 git 推送成功后 toast 说明已同步推送到 GitHub',
+      !!vCall && vCall.reason === 'commit'
+        && textOf(doc.body).includes('已提交版本「未命名提交」，已同步推送到 GitHub')
+        && S.data.versions.length === 1,
+      vCall ? JSON.stringify(vCall) + ' | ' + textOf(doc.body).slice(-180) : 'no-call')
+    // 推送失败不回滚版本：仍关闭弹窗、提示已提交但推送失败
+    client.closeModal(true)
+    S.data.outline = [{ id: 'vc2', title: '另一章节', draft: '另一段内容', children: [] }]
+    S.data.versions = []
+    delete server.versionCalls
+    server.versionGit = { ok: false, committed: true, pushed: false, commit: 'def5678', pushError: '远程仓库有本机没有的新提交，已停止推送（不会强制覆盖）' }
+    await client.openCommitDialog()
+    await sleep(20)
+    const commitModal2 = doc.body.querySelector('.wd-modal')
+    const commitBtn2 = commitModal2 && byText(commitModal2, 'button', '版本提交')
+    if (commitBtn2) fire(commitBtn2, 'click', { target: commitBtn2 })
+    await sleep(60)
+    check('版本提交：Git 推送失败不阻断版本创建，toast 提示本地已提交但推送失败并说明不会强制覆盖',
+      (server.versionCalls || []).length === 1 && S.data.versions.length === 1
+        && textOf(doc.body).includes('已提交版本「未命名提交」')
+        && textOf(doc.body).includes('GitHub 推送失败')
+        && textOf(doc.body).includes('不会强制覆盖'),
+      textOf(doc.body).slice(-220))
+    delete server.versionGit
+    if (spPrj) S.data.project = spPrj
+    if (spOut) S.data.outline = spOut
+    if (spVer) S.data.versions = spVer
+    client.closeModal(true)
+  }
+
   // 首页备份健康提醒细条（可忽略、不阻断）
   {
     const sPrevHealth = S.data.backupHealth, sPrevDismiss = S.transient.backupHealthDismissed, sPrevZ = S.data.health, sPrevPending = S.transient.healthPending
     S.data.health = { zotero: true }
     S.transient.healthPending = false
     S.transient.backupHealthDismissed = false
-    S.data.backupHealth = { enabled: true, ok: false, level: 'warn', messages: ['自动备份失败 1 个项目：四段导航冒烟', '尚未设置异盘 / 云盘备份目录'] }
+    S.data.backupHealth = { enabled: true, ok: false, level: 'warn', messages: ['自动备份失败 1 个项目：四段导航冒烟', 'GitHub 备份异常：远程仓库有本机没有的新提交，已停止推送'] }
     const homeHealth = client.renderHome()
     const strip = homeHealth.querySelector('.wd-home-health')
     check('P2 首页备份健康提醒：有告警时显示非阻断细条，含消息与「查看备份」按钮',
       !!strip && textOf(strip).includes('备份健康提醒') && textOf(strip).includes('自动备份失败 1 个项目')
-        && textOf(strip).includes('尚未设置异盘') && !!byText(strip, 'button', '查看备份')
+        && textOf(strip).includes('GitHub 备份异常') && !!byText(strip, 'button', '查看备份')
         && homeHealth.querySelectorAll('.wd-proj-card').length >= 0,
       strip ? textOf(strip) : 'no strip')
     const dismiss = strip && strip.querySelector('.wd-home-health-x')

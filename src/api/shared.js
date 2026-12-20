@@ -1,6 +1,6 @@
 import { HttpError } from '../http.js'
 
-export function createShared(ctx, store, zotero, trash, backup, history) {
+export function createShared(ctx, store, zotero, trash, backup, history, git) {
   const mustProject = id => {
     if (!/^[\w-]+$/.test(id)) throw new HttpError(400, '无效的项目 ID')
     const project = store.getProject(id)
@@ -33,5 +33,5 @@ export function createShared(ctx, store, zotero, trash, backup, history) {
     }
   }
 
-  return { ctx, store, zotero, trash, backup, history, mustProject, mustWritableProject, projectStats }
+  return { ctx, store, zotero, trash, backup, history, git, mustProject, mustWritableProject, projectStats }
 }

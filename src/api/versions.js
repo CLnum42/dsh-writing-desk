@@ -16,7 +16,7 @@ function safeFilePart(name) {
 }
 
 export function createVersionHandlers(shared) {
-  const { store, zotero, mustProject, mustWritableProject } = shared
+  const { store, zotero, git, mustProject, mustWritableProject } = shared
   return {
     /* ── versions ── */
     async listVersions(id) {
@@ -25,15 +25,25 @@ export function createVersionHandlers(shared) {
     },
 
     async createVersion(id, body) {
-      return store.withProject(id, async () => {
-        mustWritableProject(id)
-        const reason = body.reason || 'manual'
+      const reason = body.reason || 'manual'
+      const out = await store.withProject(id, async () => {
+        const project = mustWritableProject(id)
         const entry = createSnapshot(store, id, { label: body.label, reason })
         if (reason === 'commit' && entry && entry.unchanged) {
           throw new HttpError(409, '当前内容与最新提交一致，没有需要提交的修改')
         }
-        return { version: entry, versions: store.getVersionIndex(id) }
+        return { version: entry, versions: store.getVersionIndex(id), _projectName: project.name || '' }
       })
+      // 配置好 Git 后，项目里的「版本提交」默认 commit + push；Git 失败不回滚版本、不阻断写作，只在结果里说明。
+      if (reason === 'commit' && git) {
+        try {
+          out.git = await git.sync({ kind: 'version', message: `版本提交：${body.label || out._projectName || '未命名项目'}` })
+        } catch (error) {
+          out.git = { ok: false, committed: false, pushed: false, error: error && error.message ? error.message : String(error) }
+        }
+      }
+      delete out._projectName
+      return out
     },
 
     async getVersion(id, vid) {
@@ -45,7 +55,7 @@ export function createVersionHandlers(shared) {
     },
 
     async restoreVersion(id, vid) {
-      return store.withProject(id, async () => {
+      const out = await store.withProject(id, async () => {
         const project = mustWritableProject(id)
         if (!/^[\w-]+$/.test(vid)) throw new HttpError(400, '无效的版本 ID')
         const snap = store.getVersionSnapshot(id, vid)
@@ -59,9 +69,19 @@ export function createVersionHandlers(shared) {
         // 若恢复后的内容已经和最近一次提交完全一致（例如点开的就是当前版本），不重复制造同内容提交。
         const restored = createSnapshot(store, id, { label: `恢复到：${snap.label || vid}`, reason: 'commit' })
         const unchanged = !!restored.unchanged
-        return { chapters, versions: store.getVersionIndex(id), wordCount: totalWords(chapters), revision: project.outlineRevision, version: restored, restoredUnchanged: unchanged }
+        return { chapters, versions: store.getVersionIndex(id), wordCount: totalWords(chapters), revision: project.outlineRevision, version: restored, restoredUnchanged: unchanged, _snapLabel: snap.label || vid }
       })
+      if (git) {
+        try {
+          out.git = await git.sync({ kind: 'version', message: `恢复版本并提交：${out._snapLabel || vid}` })
+        } catch (error) {
+          out.git = { ok: false, committed: false, pushed: false, error: error && error.message ? error.message : String(error) }
+        }
+      }
+      delete out._snapLabel
+      return out
     },
+
 
     /* ── citations & export ── */
     async checkCitations(id) {

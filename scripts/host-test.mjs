@@ -5,6 +5,38 @@ import * as plugin from '../index.js'
 
 const dataDir = '/tmp/wd-test-data'
 fs.rmSync(dataDir, { recursive: true, force: true })
+// 数据目录旁的设置文件不会随目录删除，测试前一并清理，避免上次运行残留影响基线
+fs.rmSync(`${dataDir}.git-settings.json`, { force: true })
+fs.rmSync(`${dataDir}.backup-settings.json`, { force: true })
+fs.rmSync('/tmp/wd-test-gh-mode', { force: true })
+// Git/GitHub 备份测试：允许本地裸仓库作为 remote，并用假 gh 脚本核验私有仓库规则（不访问真实 GitHub）
+process.env.WRITING_DESK_GIT_ALLOW_LOCAL = '1'
+process.env.WRITING_DESK_GIT_LOCAL_REMOTE_DIR = '/tmp/wd-test-github-remotes'
+process.env.WRITING_DESK_GH_BIN = '/tmp/wd-test-fake-gh.sh'
+fs.rmSync('/tmp/wd-test-github-remotes', { recursive: true, force: true })
+fs.rmSync('/tmp/wd-test-gh-created', { force: true })
+fs.writeFileSync('/tmp/wd-test-gh-mode', 'private')
+fs.writeFileSync('/tmp/wd-test-gh-calls.log', '')
+fs.writeFileSync('/tmp/wd-test-fake-gh.sh', `#!/bin/sh
+echo "$@" >> /tmp/wd-test-gh-calls.log
+MODE=$(cat /tmp/wd-test-gh-mode 2>/dev/null || echo private)
+if [ "$1" = "auth" ] && [ "$2" = "status" ]; then echo "Logged in to github.com account testuser" >&2; exit 0; fi
+if [ "$1" = "repo" ] && [ "$2" = "view" ]; then
+  if [ "$MODE" = "public" ]; then echo '{"visibility":"PUBLIC","isPrivate":false}'; exit 0; fi
+  if [ "$MODE" = "auto-create" ]; then
+    if [ "$3" = "testuser/new-private-repo" ]; then
+      if [ -f /tmp/wd-test-gh-created ]; then echo '{"visibility":"PRIVATE","isPrivate":true}'; exit 0; fi
+      echo "Could not resolve to a Repository" >&2; exit 1
+    fi
+  fi
+  echo '{"visibility":"PRIVATE","isPrivate":true}'; exit 0
+fi
+if [ "$1" = "repo" ] && [ "$2" = "create" ]; then
+  touch /tmp/wd-test-gh-created
+  exit 0
+fi
+exit 1
+`, { mode: 0o755 })
 
 let route = null
 let lastLlmPrompt = ''
@@ -765,48 +797,21 @@ console.log('trash project restore ok')
     if (!stAuto.lastAutoAt || !(stAuto.autoCount >= 2) || !(stAuto.packages.auto || []).some(p => p.projectId === spid)) throw new Error('data status missing auto backup info')
     console.log('P1 auto rolling backup + lost notes.json recovery ok', stAuto.autoCount)
 
-    // 7) 异盘 / 云盘备份目录设置、镜像、14 天提醒、不可用不阻塞写作
-    const extDir = '/tmp/wd-test-ext-backup'
-    fs.rmSync(extDir, { recursive: true, force: true })
-    const inside = await fetch(`${base}/data/settings`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ externalDir: `${dataDir}/inside` }) })
-    if (inside.status !== 400) throw new Error('external dir inside data dir should 400')
-    const fileAsDir = '/tmp/wd-test-ext-file'
-    fs.writeFileSync(fileAsDir, 'x')
-    const badDir = await fetch(`${base}/data/settings`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ externalDir: fileAsDir }) })
-    if (badDir.status !== 400) throw new Error('external dir pointing to a file should 400')
-    fs.rmSync(fileAsDir, { force: true })
-    const setExt = await J('PATCH', '/data/settings', { externalDir: extDir })
-    if (!setExt.settings.external.configured || !setExt.settings.external.available) throw new Error('external settings not saved: ' + JSON.stringify(setExt).slice(0, 300))
-    if (!setExt.mirror || setExt.mirror.copied < 1) throw new Error('setting external dir should mirror latest packages: ' + JSON.stringify(setExt.mirror))
-    const extExportsDir = `${extDir}/writing-desk-backups/exports`
-    const mirroredExports = fs.existsSync(extExportsDir) ? fs.readdirSync(extExportsDir).filter(n => n.endsWith('.wdbackup.zip')) : []
-    if (!mirroredExports.length) throw new Error('latest manual backup not mirrored to external dir')
-    if (!fs.existsSync(`${dataDir}.backup-settings.json`)) throw new Error('backup settings file should live next to data dir (survive data dir loss)')
-    const listExt = await J('GET', '/backups')
-    if (!(listExt.packages.external || []).some(p => p.fileName === mirroredExports[0])) throw new Error('backups list missing external mirror')
-    // 14 天未镜像提醒
+    // 7) 云盘 / 异盘镜像已下线：设置、状态、接口与健康检查都不再出现 external / mirror；本机备份设置仍可用
     const sf = `${dataDir}.backup-settings.json`
-    const sObj = JSON.parse(fs.readFileSync(sf, 'utf8'))
-    const firstMirrorAt = sObj.state.lastMirrorAt
-    sObj.state.lastMirrorAt = new Date(Date.now() - 20 * 86400000).toISOString()
-    fs.writeFileSync(sf, JSON.stringify(sObj, null, 2))
-    const stOld = await J('GET', '/data/status')
-    if (!stOld.external.warning || !stOld.external.warning.includes('超过 14 天')) throw new Error('expected 14-day external warning, got: ' + stOld.external.warning)
-    sObj.state.lastMirrorAt = firstMirrorAt
-    fs.writeFileSync(sf, JSON.stringify(sObj, null, 2))
-    // 模拟移动硬盘拔出：写作保存不受影响，备份包仍生成，镜像失败记入状态
-    fs.rmSync(extDir, { recursive: true, force: true })
-    const saveOffline = await J('POST', `/projects/${spid}/notes`, { title: '异盘不可用时的写作保存', content: '本地必须先成功' })
-    if (!saveOffline.note || !saveOffline.note.id) throw new Error('writing save should succeed when external dir unavailable')
-    const backupOffline = await J('POST', `/projects/${spid}/backup`, { includeFiles: false })
-    if (!backupOffline.ok || !fs.existsSync(backupOffline.backup.file)) throw new Error('local backup should succeed even if mirror fails')
-    if (!backupOffline.mirror || backupOffline.mirror.ok !== false) throw new Error('mirror should report failure when external dir missing: ' + JSON.stringify(backupOffline.mirror))
-    const stOffline = await J('GET', '/data/status')
-    if (stOffline.external.available || !stOffline.external.warning) throw new Error('status should warn when external dir unavailable')
-    await J('PATCH', '/data/settings', { externalDir: '' })
-    fs.rmSync(extDir, { recursive: true, force: true })
-    fs.rmSync(sf, { force: true })
-    console.log('P1 external dir settings / mirror / 14-day warning / offline-safe save ok')
+    const noExt = await J('PATCH', '/data/settings', { externalDir: '/tmp/should-be-ignored', autoBackup: true, includeFiles: true })
+    if ('externalDir' in (noExt.settings || {}) || 'external' in (noExt.settings || {}) || 'mirror' in noExt) throw new Error('cloud mirror fields should be removed from settings response')
+    const openExtRes = await fetch(`${base}/data/open-external`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+    const mirrorRes = await fetch(`${base}/backups/mirror`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+    if (openExtRes.status !== 404 || mirrorRes.status !== 404) throw new Error('removed cloud mirror endpoints should 404: ' + openExtRes.status + '/' + mirrorRes.status)
+    const stNoExt = await J('GET', '/data/status')
+    if ('external' in stNoExt || 'external' in (stNoExt.packages || {})) throw new Error('data status should not expose external mirror')
+    const listNoExt = await J('GET', '/backups')
+    if ('external' in (listNoExt.packages || {})) throw new Error('backup list should not expose external mirror')
+    const quickNoExt = await J('POST', `/projects/${spid}/backup`, { includeFiles: false })
+    if ('mirror' in quickNoExt) throw new Error('project backup response should not expose mirror')
+    if (!fs.existsSync(sf)) throw new Error('backup settings file should still live next to data dir (survive data dir loss)')
+    console.log('P1 cloud mirror removed (settings/status/endpoints/health clean) ok')
 
     // ── P2：自动修订历史 / 保留策略 / 加密备份包 / 健康检查 ──
     {
@@ -929,14 +934,25 @@ console.log('trash project restore ok')
       if (!(stExpired.trashExpiredCount >= 1)) throw new Error('trashExpiredCount should count old deleted items, got ' + stExpired.trashExpiredCount)
       if (!fs.existsSync(trashFile)) throw new Error('expired trash item must NOT be auto-deleted')
 
-      // 健康检查：重新校验一个有效包确保 lastVerifyOk=true；未设异盘目录 → 提醒；关闭开关 → enabled:false ok:true
+      // 健康检查：重新校验一个有效包确保 lastVerifyOk=true；未配置 Git 且本机备份正常时不应告警；关闭开关 → enabled:false ok:true
       await J('POST', '/backups/verify', { backupId: full.backupId })
       const healthOn = await J('GET', '/data/health')
-      if (!healthOn.enabled || healthOn.ok || !healthOn.messages.some(m => m.includes('尚未设置异盘'))) throw new Error('health should warn about missing external dir: ' + JSON.stringify(healthOn).slice(0, 300))
+      if (!healthOn.enabled || !healthOn.ok || healthOn.messages.some(m => m.includes('异盘') || m.includes('云盘'))) throw new Error('health should be ok and free of cloud-mirror warnings when local backups are healthy: ' + JSON.stringify(healthOn).slice(0, 300))
       await J('PATCH', '/data/settings', { healthReminder: false })
       const healthOff = await J('GET', '/data/health')
       if (healthOff.enabled !== false || healthOff.ok !== true || healthOff.messages.length !== 0) throw new Error('health should be disabled when healthReminder=false: ' + JSON.stringify(healthOff).slice(0, 200))
       await J('PATCH', '/data/settings', { healthReminder: true })
+      // 本机自动备份失败 → 健康提醒出现（直接写入自动备份状态里的项目错误，等价于自动备份抛错记录）
+      const autoStateFile = `${dataDir}/backups/auto/state.json`
+      const autoStateRaw = fs.existsSync(autoStateFile) ? fs.readFileSync(autoStateFile, 'utf8') : '{}'
+      const autoStateObj = JSON.parse(autoStateRaw)
+      autoStateObj.projects = autoStateObj.projects || {}
+      autoStateObj.projects[spid] = { ...(autoStateObj.projects[spid] || {}), error: 'disk full (test)' }
+      fs.mkdirSync(`${dataDir}/backups/auto`, { recursive: true })
+      fs.writeFileSync(autoStateFile, JSON.stringify(autoStateObj, null, 2))
+      const localHealthFailed = await J('GET', '/data/health')
+      fs.writeFileSync(autoStateFile, autoStateRaw)
+      if (localHealthFailed.ok || !localHealthFailed.messages.some(m => m.includes('自动备份失败'))) throw new Error('health should report auto backup failure: ' + JSON.stringify(localHealthFailed).slice(0, 300))
       // 损坏包校验失败 → 记录 lastVerifyOk=false → 健康提醒出现校验失败
       const badHealthFile = `${dataDir}/backups/bad-health-${Date.now()}.wdbackup.zip`
       fs.writeFileSync(badHealthFile, Buffer.from('not-a-zip'))
@@ -949,6 +965,142 @@ console.log('trash project restore ok')
       if (healthFixed.messages.some(m => m.includes('最近一次备份校验失败'))) throw new Error('health verify failure warning should clear after successful verify')
       console.log('P2 retention settings / trash expired hint / backup health ok')
       fs.rmSync(sf, { force: true })
+    }
+
+    // ── Git / GitHub 私有仓库云备份（本地裸仓库模拟 remote + 假 gh） ──
+    {
+      const { execFileSync } = await import('node:child_process')
+      const git = (args, cwd = dataDir, env = {}) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', env: { ...process.env, GIT_TERMINAL_PROMPT: '0', ...env } }).trim()
+      const remoteDir = '/tmp/wd-test-git-remote.git'
+      fs.rmSync(remoteDir, { recursive: true, force: true })
+      execFileSync('git', ['init', '--bare', remoteDir], { stdio: 'ignore' })
+      const gsFile = `${dataDir}.git-settings.json`
+      fs.rmSync(gsFile, { force: true })
+      fs.writeFileSync('/tmp/wd-test-gh-mode', 'private')
+
+      // 1) 初始状态：gh 可用且已登录，尚未配置；数据状态带 git 字段
+      const g0 = await J('GET', '/git/status')
+      if (g0.configured || g0.enabled || !g0.gh || !g0.gh.available || !g0.gh.authenticated || g0.gh.login !== 'testuser') throw new Error('initial git status mismatch: ' + JSON.stringify(g0).slice(0, 300))
+      const ds0 = await J('GET', '/data/status')
+      if (!ds0.git || ds0.git.configured) throw new Error('data status should include git status')
+
+      // 2) 配置已有远程仓库：本地建 .git、写 .gitignore、首次提交并推送；不把 backups / 回收站 / 历史纳入 Git
+      const savedGit = await J('PUT', '/git/settings', { remoteUrl: remoteDir, branch: 'main', autoPush: true, includeFiles: true })
+      if (!savedGit.settings || !savedGit.settings.configured || savedGit.settings.branch !== 'main') throw new Error('git settings not configured: ' + JSON.stringify(savedGit).slice(0, 300))
+      if (!savedGit.sync || !savedGit.sync.ok || !savedGit.sync.committed || !savedGit.sync.pushed) throw new Error('initial git commit+push failed: ' + JSON.stringify(savedGit.sync))
+      const firstRemote = git(['log', '--oneline', '-1'], remoteDir)
+      if (!firstRemote.includes('配置 Git 备份并首次提交')) throw new Error('remote missing initial commit: ' + firstRemote)
+      const gi = fs.readFileSync(`${dataDir}/.gitignore`, 'utf8')
+      for (const pat of ['backups/', 'trash/', '**/.trash/', '**/.history/', '**/.sync-backups/']) if (!gi.includes(pat)) throw new Error('.gitignore missing ' + pat)
+      const tracked0 = git(['ls-files']).split('\n')
+      if (!tracked0.some(f => f.endsWith('/project.json')) || !tracked0.some(f => f.endsWith('/notes.json')) || !tracked0.some(f => f.endsWith('/outline.json'))) throw new Error('core data not tracked: ' + tracked0.slice(0, 10).join(','))
+      if (tracked0.some(f => f.startsWith('backups/') || f.startsWith('trash/') || f.includes('/.trash/') || f.includes('/.history/') || f.includes('/.sync-backups/'))) throw new Error('runtime data should be ignored: ' + tracked0.filter(f => /backups|trash|history|sync-backups/.test(f)).join(','))
+      console.log('Git config + initial commit/push + gitignore ok')
+
+      // 3) 手动同步：写入后提交并推送
+      await J('POST', `/projects/${spid}/notes`, { title: 'Git 同步笔记', content: '手动同步内容' })
+      const sync1 = await J('POST', '/git/sync', {})
+      if (!sync1.ok || !sync1.committed || !sync1.pushed) throw new Error('manual sync failed: ' + JSON.stringify(sync1).slice(0, 400))
+      const remoteNotes = git(['show', `HEAD:projects/${spid}/notes.json`], remoteDir)
+      if (!remoteNotes.includes('Git 同步笔记')) throw new Error('remote notes.json missing new note')
+      console.log('Git manual sync commit+push ok', sync1.commit)
+
+      // 4) 版本提交默认 commit + push：项目「版本提交」立即同步到 GitHub remote
+      const oGit = (await J('GET', `/projects/${spid}/outline`)).chapters
+      oGit[0].draft = 'Git 版本提交草稿内容'
+      await J('PUT', `/projects/${spid}/outline`, { chapters: oGit })
+      const verRes = await J('POST', `/projects/${spid}/versions`, { label: 'Git版本测试', reason: 'commit' })
+      if (!verRes.version || !verRes.git || !verRes.git.ok || !verRes.git.pushed) throw new Error('version commit should auto commit+push: ' + JSON.stringify(verRes.git))
+      const remoteAfterVer = git(['log', '--format=%s', '-3'], remoteDir)
+      if (!remoteAfterVer.includes('版本提交：Git版本测试')) throw new Error('remote missing version commit message: ' + remoteAfterVer)
+      // 非 commit 快照（before-revise 等）不触发额外 Git 推送（走自动滚动提交）
+      const snapRes = await J('POST', `/projects/${spid}/versions`, { label: '内部快照', reason: 'before-revise' })
+      if (snapRes.git) throw new Error('non-commit internal snapshot should not trigger git sync')
+      console.log('Git version commit auto push ok')
+
+      // 5) 关闭自动推送后：只做本地 commit，不推远程；重新打开后再推
+      const remoteBeforeOff = git(['rev-parse', 'HEAD'], remoteDir)
+      await J('PUT', '/git/settings', { remoteUrl: remoteDir, autoPush: false, includeFiles: true })
+      await J('POST', `/projects/${spid}/notes`, { title: '关闭推送后的笔记', content: '仅本地 commit' })
+      const syncOff = await J('POST', '/git/sync', {})
+      if (!syncOff.ok || !syncOff.committed || syncOff.pushed) throw new Error('autoPush=false should commit locally without pushing: ' + JSON.stringify(syncOff).slice(0, 300))
+      if (git(['rev-parse', 'HEAD'], remoteDir) !== remoteBeforeOff) throw new Error('remote should not change when autoPush=false')
+      await J('PUT', '/git/settings', { autoPush: true })
+      const syncOn = await J('POST', '/git/sync', {})
+      if (!syncOn.ok || !syncOn.pushed) throw new Error('re-enabling autoPush + sync should push pending commit: ' + JSON.stringify(syncOn).slice(0, 300))
+      if (git(['rev-parse', 'HEAD'], remoteDir) === remoteBeforeOff) throw new Error('remote should advance after re-enabling push')
+      console.log('Git autoPush off/on ok')
+
+      // 6) 单文件 >45MB 自动跳过并提示，不进入 Git / 不推送
+      const bigRel = `projects/${spid}/files/oversize-test.bin`
+      const bigAbs = `${dataDir}/${bigRel}`
+      fs.mkdirSync(`${dataDir}/projects/${spid}/files`, { recursive: true })
+      fs.writeFileSync(bigAbs, Buffer.alloc(46 * 1024 * 1024, 1))
+      const syncBig = await J('POST', '/git/sync', {})
+      if (!syncBig.ok || !Array.isArray(syncBig.largeSkipped) || !syncBig.largeSkipped.includes(bigRel)) throw new Error('oversize file should be skipped: ' + JSON.stringify(syncBig.largeSkipped))
+      if (!syncBig.warning || !syncBig.warning.includes('45MB')) throw new Error('oversize skip should return warning, got ' + syncBig.warning)
+      if (git(['ls-files']).includes(bigRel)) throw new Error('oversize file must not be tracked')
+      let remoteHasBig = false
+      try { git(['cat-file', '-e', `HEAD:${bigRel}`], remoteDir) ; remoteHasBig = true } catch { /* expected missing */ }
+      if (remoteHasBig) throw new Error('oversize file must not be pushed')
+      fs.rmSync(bigAbs, { force: true })
+      console.log('Git oversize file skip + warning ok')
+
+      // 7) GitHub 私有仓库规则：创建必须带 --private；公开仓库与带凭据地址都拒绝
+      const badCred = await fetch(`${base}/git/settings`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ remoteUrl: 'https://user:secret@github.com/testuser/demo.git' }) })
+      const badCredJson = await badCred.json().catch(() => ({}))
+      if (badCred.status !== 400 || badCredJson.code !== 'GIT_REMOTE_CREDENTIALS') throw new Error('credential URL should be rejected: ' + badCred.status + ' ' + JSON.stringify(badCredJson))
+      const beforePublic = fs.readFileSync(gsFile, 'utf8')
+      fs.writeFileSync('/tmp/wd-test-gh-mode', 'public')
+      const pubRes = await fetch(`${base}/git/settings`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ remoteUrl: 'https://github.com/testuser/public-demo.git' }) })
+      const pubJson = await pubRes.json().catch(() => ({}))
+      if (pubRes.status !== 400 || pubJson.code !== 'GIT_REPO_NOT_PRIVATE') throw new Error('public repo should be rejected: ' + pubRes.status + ' ' + JSON.stringify(pubJson))
+      if (fs.readFileSync(gsFile, 'utf8') !== beforePublic) throw new Error('rejected public repo must not overwrite saved git settings')
+      // 创建私有仓库：fake gh 记录调用参数；本地 remote 目录避免真实联网
+      fs.writeFileSync('/tmp/wd-test-gh-mode', 'auto-create')
+      const createdRepo = await J('POST', '/git/repo', { name: 'new-private-repo' })
+      if (!createdRepo.ok || !createdRepo.private || createdRepo.repo !== 'testuser/new-private-repo') throw new Error('createPrivateRepo mismatch: ' + JSON.stringify(createdRepo).slice(0, 300))
+      const ghCalls = fs.readFileSync('/tmp/wd-test-gh-calls.log', 'utf8')
+      if (!ghCalls.includes('repo create testuser/new-private-repo --private')) throw new Error('gh repo create must use --private: ' + ghCalls)
+      if (!createdRepo.sync || !createdRepo.sync.ok || !createdRepo.sync.pushed) throw new Error('created private repo should push initial commit: ' + JSON.stringify(createdRepo.sync).slice(0, 300))
+      if (createdRepo.settings.remoteUrl !== 'https://github.com/testuser/new-private-repo.git') throw new Error('created repo should use https URL in settings: ' + createdRepo.settings.remoteUrl)
+      console.log('GitHub private-only repo create/verify ok')
+
+      // 8) 远程有新提交（另一台设备）：推送被拒绝、不 force push、不丢本地版本；健康提醒出现
+      fs.writeFileSync('/tmp/wd-test-gh-mode', 'private')
+      // 把远程切回本地裸仓库（避免真实 GitHub 地址不可达），保留本地历史
+      await J('PUT', '/git/settings', { remoteUrl: remoteDir, autoPush: true })
+      const otherDir = '/tmp/wd-test-git-other'
+      fs.rmSync(otherDir, { recursive: true, force: true })
+      execFileSync('git', ['clone', remoteDir, otherDir], { stdio: 'ignore' })
+      fs.writeFileSync(`${otherDir}/other-device.txt`, 'from other device')
+      git(['add', '-A'], otherDir)
+      git(['-c', 'user.name=Other', '-c', 'user.email=other@example.com', 'commit', '-m', '另一台设备的提交'], otherDir)
+      git(['push', 'origin', 'HEAD:refs/heads/main'], otherDir)
+      const remoteOther = git(['rev-parse', 'HEAD'], remoteDir)
+      await J('POST', `/projects/${spid}/notes`, { title: '远程领先时的笔记', content: '本地版本必须保留' })
+      const oLast = (await J('GET', `/projects/${spid}/outline`)).chapters
+      oLast[0].draft = '远程领先时的版本提交'
+      await J('PUT', `/projects/${spid}/outline`, { chapters: oLast })
+      const conflict = await J('POST', `/projects/${spid}/versions`, { label: '远程冲突版本', reason: 'commit' })
+      if (!conflict.version) throw new Error('version creation must succeed even when git push fails')
+      if (!conflict.git || conflict.git.ok || !conflict.git.pushError || !conflict.git.pushError.includes('不会强制覆盖')) throw new Error('non-fast-forward should return pushError without force: ' + JSON.stringify(conflict.git))
+      if (git(['rev-parse', 'HEAD'], remoteDir) !== remoteOther) throw new Error('remote must not be overwritten on non-fast-forward')
+      const localHead = git(['rev-parse', 'HEAD'])
+      if (localHead === remoteOther) throw new Error('local commit should exist despite push failure')
+      let remoteHasLocal = false
+      try { git(['cat-file', '-e', `${localHead}^{commit}`], remoteDir) ; remoteHasLocal = true } catch { /* expected absent */ }
+      if (remoteHasLocal) throw new Error('remote must not contain local unpushed commit')
+      const healthGitBad = await J('GET', '/data/health')
+      if (healthGitBad.ok || !healthGitBad.messages.some(m => m.includes('GitHub 备份') && m.includes('不会强制覆盖'))) throw new Error('health should surface GitHub push failure: ' + JSON.stringify(healthGitBad).slice(0, 300))
+      console.log('Git non-fast-forward stops without force push + version still saved ok')
+
+      fs.rmSync(otherDir, { recursive: true, force: true })
+      fs.rmSync(remoteDir, { recursive: true, force: true })
+      fs.rmSync('/tmp/wd-test-github-remotes', { recursive: true, force: true })
+      fs.rmSync(gsFile, { force: true })
+      fs.rmSync('/tmp/wd-test-gh-created', { force: true })
+      fs.writeFileSync('/tmp/wd-test-gh-mode', 'private')
     }
 
     // 清理恢复出的副本与测试项目

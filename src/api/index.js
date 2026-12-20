@@ -10,13 +10,21 @@ import { createTrashHandlers } from './trash.js'
 import { createDataHandlers } from './data.js'
 import { createHistoryHandlers } from './history.js'
 import { createHistoryService } from '../history.js'
+import { createGitBackupService } from '../git-backup.js'
+import { createGitHandlers } from './git.js'
 
 export function createHandlers(ctx, store, zotero) {
   const backup = createBackupService(store)
-  if (typeof store.setAfterWrite === 'function') store.setAfterWrite(backup.onStoreWrite)
+  const git = createGitBackupService(store)
+  if (typeof store.addAfterWrite === 'function') {
+    store.addAfterWrite(backup.onStoreWrite)
+    store.addAfterWrite(git.onStoreWrite)
+  } else if (typeof store.setAfterWrite === 'function') {
+    store.setAfterWrite(() => { backup.onStoreWrite(); git.onStoreWrite() })
+  }
   const trash = createTrashService(store, backup)
   const history = createHistoryService(store)
-  const shared = createShared(ctx, store, zotero, trash, backup, history)
+  const shared = createShared(ctx, store, zotero, trash, backup, history, git)
   return {
     ...createMetaHandlers(shared),
     ...createNoteHandlers(shared),
@@ -26,5 +34,6 @@ export function createHandlers(ctx, store, zotero) {
     ...createTrashHandlers(shared),
     ...createDataHandlers(shared),
     ...createHistoryHandlers(shared),
+    ...createGitHandlers(shared),
   }
 }

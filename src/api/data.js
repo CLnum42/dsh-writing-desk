@@ -5,9 +5,9 @@ import { dirSize } from '../backup.js'
 import { str } from '../util.js'
 
 export function createDataHandlers(shared) {
-  const { store, trash, backup, history, mustProject } = shared
+  const { store, trash, backup, history, git, mustProject } = shared
   return {
-    /** 数据与备份面板：数据目录占用、回收站占用、备份日志、自动/异盘状态与可恢复的备份包列表。 */
+    /** 数据与备份面板：数据目录占用、回收站占用、备份日志、自动备份与可恢复的备份包列表。 */
     async dataStatus() {
       try { backup.runAutoBackup() } catch { /* 自动备份失败不影响面板打开 */ }
       const trashData = trash.list()
@@ -38,17 +38,23 @@ export function createDataHandlers(shared) {
           historyTrims += Array.isArray(st.trims) ? st.trims.length : 0
         } catch { /* ignore */ }
       }
+      let gitStatus = null
+      if (git) { try { gitStatus = await git.status() } catch { gitStatus = null } }
       return {
         ...base, projects, packages: backup.listPackages(),
+        git: gitStatus,
         trashExpiredCount,
         historyBytes, historyCount, historyTrims,
         historyMaxBytes: history.HISTORY_MAX_BYTES || (50 * 1024 * 1024),
       }
     },
 
-    /** P2 首页备份健康提醒（只读）：异盘、自动备份失败、最近校验失败；可在设置中关闭。 */
+    /** 首页备份健康提醒（只读）：本机自动备份失败、最近校验失败，以及 Git/GitHub 推送异常；可在设置中关闭本机提醒。 */
     async dataHealth() {
-      return backup.health()
+      const base = backup.health()
+      const gitHealth = git ? git.health() : { messages: [] }
+      const messages = base.enabled === false ? [] : [...(base.messages || []), ...(gitHealth.messages || [])]
+      return { ...base, git: gitHealth, messages, ok: messages.length === 0, level: messages.length === 0 ? 'ok' : (base.level === 'error' ? 'error' : 'warning') }
     },
 
     async openDataDir() {
@@ -85,24 +91,22 @@ export function createDataHandlers(shared) {
         if (error instanceof HttpError) throw error
         throw new HttpError(500, `导出备份包失败：${error && error.message ? error.message : error}`)
       }
-      const failedMirror = backups.find(b => b.mirror && b.mirror.ok === false)
       return {
         ok: true,
         backups,
         backup: backups[0] || null,
-        mirror: failedMirror ? failedMirror.mirror : (backups[0] && backups[0].mirror) || null,
         status: backup.status(trash.list().stats),
       }
     },
 
-    /** P1：POST /projects/:id/backup（写入本机 backups/exports，并尝试镜像异盘）。 */
+    /** P1：POST /projects/:id/backup（写入本机 backups/exports）。 */
     async backupProject(id, body) {
       const project = mustProject(id)
       const includeFiles = body && typeof body.includeFiles === 'boolean' ? body.includeFiles : undefined
       const password = body && typeof body.password === 'string' && body.password ? body.password : undefined
       try {
         const pkg = backup.quickBackupProject(project, { includeFiles, password })
-        return { ok: true, backup: pkg, mirror: pkg.mirror || null }
+        return { ok: true, backup: pkg }
       } catch (error) {
         if (error instanceof HttpError) throw error
         throw new HttpError(500, `导出备份包失败：${error && error.message ? error.message : error}`)
@@ -137,28 +141,10 @@ export function createDataHandlers(shared) {
       return backup.runAutoBackup({ force: !!(body && body.force === true) })
     },
 
-    async mirrorNow() {
-      return backup.mirrorLatest()
-    },
-
     async updateBackupSettings(body) {
       const settings = backup.saveSettings(body || {})
-      let mirror = null
-      if (body && typeof body.externalDir === 'string' && body.externalDir.trim()) {
-        try { mirror = backup.mirrorLatest() } catch (error) { mirror = { ok: false, copied: 0, failed: 1, errors: [error.message || String(error)] } }
-      }
-      return { ok: true, settings, mirror }
+      return { ok: true, settings }
     },
 
-    async openExternalDir() {
-      const settings = backup.settingsPublic()
-      if (!settings.externalDir) throw new HttpError(400, '尚未设置异盘 / 云盘备份目录')
-      try {
-        await runOpenCommand(settings.externalDir)
-      } catch (error) {
-        throw error instanceof HttpError ? error : new HttpError(500, `无法打开异盘备份目录：${error && error.message ? error.message : error}`)
-      }
-      return { ok: true, path: settings.externalDir }
-    },
   }
 }

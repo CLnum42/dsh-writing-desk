@@ -473,4 +473,43 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-hist-detail-meta { font-size: 11.5px; color: var(--wd-text3); margin-top: 2px; }
 .wd-hist-restore-btn { flex: none; }
 .wd-hist-pre { margin: 0; padding: 10px 12px; border: 1px solid var(--wd-border-soft); border-radius: 8px; background: var(--wd-bg1); color: var(--wd-text); font-family: inherit; font-size: 12.5px; line-height: 1.65; white-space: pre-wrap; word-break: break-word; }
+
+.wd-ok-text { color: var(--wd-ok); font-size: 12px; white-space: pre-wrap; }
+.wd-warn-text { color: var(--wd-warn); font-size: 12px; white-space: pre-wrap; }
+.wd-data-gitbar { display: flex; align-items: center; gap: 10px; padding: 8px 10px; margin-bottom: 10px; border: 1px solid var(--wd-border-soft); border-radius: 8px; background: var(--wd-bg1); font-size: 12px; color: var(--wd-text2); }
+.wd-data-gitbar .v { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.wd-data-gitbar .wd-btn { flex: none; }
+.wd-settings-wrap { display: flex; flex-direction: column; }
+.wd-settings-panel { max-height: 60vh; overflow-y: auto; padding-right: 4px; }
+.wd-settings-tabs { display: flex; gap: 4px; padding: 3px; margin-bottom: 10px; border-radius: 9px; background: var(--wd-bg2); }
+.wd-settings-tabbtn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 30px; border: 0; border-radius: 7px; background: transparent; color: var(--wd-text2); font: inherit; font-size: 12.5px; cursor: pointer; }
+.wd-settings-tabbtn:hover { color: var(--wd-text); }
+.wd-settings-tabbtn.is-active { background: var(--wd-panel); color: var(--wd-text); font-weight: 600; box-shadow: var(--wd-shadow-seg); }
+.wd-settings-tab { display: flex; flex-direction: column; }
+.wd-settings-hero { padding: 10px 12px; margin-bottom: 8px; border: 1px solid var(--wd-border-soft); border-radius: 8px; background: var(--wd-bg1); }
+.wd-settings-hero-t { display: flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; color: var(--wd-text); margin-bottom: 4px; }
+.wd-settings-hero-s { font-size: 12px; line-height: 1.6; color: var(--wd-text2); }
+.wd-git-statusbar { display: flex; align-items: center; gap: 10px; padding: 9px 11px; margin-bottom: 6px; border: 1px solid var(--wd-border-soft); border-radius: 8px; background: var(--wd-bg1); }
+.wd-git-statusbar.is-ok { border-color: var(--wd-ok); }
+.wd-git-statusbar.is-err { border-color: var(--wd-error); background: var(--wd-error-soft); }
+.wd-git-statusbar .main { flex: 1; min-width: 0; }
+.wd-git-statusbar .t { font-size: 13px; font-weight: 600; color: var(--wd-text); margin-bottom: 2px; overflow-wrap: anywhere; }
+.wd-git-statusbar .s { font-size: 11.5px; color: var(--wd-text2); line-height: 1.5; overflow-wrap: anywhere; }
+.wd-git-statusbar .acts { flex: none; display: flex; gap: 6px; }
+.wd-settings-inline { display: flex; gap: 8px; align-items: center; margin: 4px 0 2px; }
+.wd-settings-inline .wd-input { flex: 1; min-width: 0; }
+.wd-settings-inline .wd-btn { flex: none; }
+.wd-settings-field { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 8px; }
+.wd-settings-field label { font-size: 12px; color: var(--wd-text2); }
+.wd-settings-branch-row { max-width: 200px; }
+.wd-settings-check { display: flex; align-items: flex-start; gap: 6px; margin: 5px 0; font-size: 12px; line-height: 1.55; color: var(--wd-text2); cursor: pointer; }
+.wd-settings-check input { margin-top: 2px; flex: none; }
+.wd-settings-stack { display: flex; flex-direction: column; margin-bottom: 8px; }
+.wd-settings-actions { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.wd-git-log { display: flex; flex-direction: column; gap: 3px; max-height: 180px; overflow-y: auto; padding: 6px 8px; border: 1px solid var(--wd-border-soft); border-radius: 8px; background: var(--wd-bg1); }
+.wd-git-logline { display: flex; align-items: flex-start; gap: 8px; font-size: 11.5px; line-height: 1.5; }
+.wd-git-logline .t { flex: none; color: var(--wd-text3); white-space: nowrap; }
+.wd-git-logline .k { flex: none; padding: 0 5px; border-radius: 4px; background: var(--wd-bg2); color: var(--wd-text2); font-size: 10.5px; }
+.wd-git-logline .k.is-err { background: var(--wd-error-soft); color: var(--wd-error); }
+.wd-git-logline .m { flex: 1; min-width: 0; color: var(--wd-text); overflow-wrap: anywhere; }
 `
