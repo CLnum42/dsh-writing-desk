@@ -503,16 +503,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-data-gitbar { display: flex; align-items: center; gap: var(--wd-s-u10); padding: var(--wd-s-2) var(--wd-s-u10); margin-bottom: var(--wd-s-u10); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-bg1); font-size: var(--wd-fs-pane); color: var(--wd-text2); }
 .wd-data-gitbar .v { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .wd-data-gitbar .wd-btn { flex: none; }
-.wd-settings-wrap { display: flex; flex-direction: column; }
-.wd-settings-panel { max-height: 60vh; overflow-y: auto; padding-right: var(--wd-s-1); }
-.wd-settings-tabs { display: flex; flex-wrap: wrap; gap: var(--wd-s-1); padding: var(--wd-s-u3); margin-bottom: var(--wd-s-u10); border-radius: var(--wd-r-md); background: var(--wd-bg2); }
-.wd-settings-tabbtn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: var(--wd-s-u5); height: 30px; border: 0; border-radius: var(--wd-r-sm); background: transparent; color: var(--wd-text2); font: inherit; font-size: var(--wd-fs-ui); cursor: pointer; }
-.wd-settings-tabbtn:hover { color: var(--wd-text); }
-.wd-settings-tabbtn.is-active { background: var(--wd-panel); color: var(--wd-text); font-weight: 600; box-shadow: var(--wd-shadow-seg); }
 .wd-settings-tab { display: flex; flex-direction: column; }
-.wd-settings-hero { padding: var(--wd-s-u10) var(--wd-s-3); margin-bottom: var(--wd-s-2); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-bg1); }
-.wd-settings-hero-t { display: flex; align-items: center; gap: var(--wd-s-u5); font-size: var(--wd-fs-ui); font-weight: 600; color: var(--wd-text); margin-bottom: var(--wd-s-1); }
-.wd-settings-hero-s { font-size: var(--wd-fs-pane); line-height: 1.6; color: var(--wd-text2); }
 .wd-git-statusbar { display: flex; align-items: center; gap: var(--wd-s-u10); padding: var(--wd-s-u9) var(--wd-s-u11); margin-bottom: var(--wd-s-u6); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-bg1); }
 .wd-git-statusbar.is-ok { border-color: var(--wd-ok); }
 .wd-git-statusbar.is-err { border-color: var(--wd-error); background: var(--wd-error-soft); }

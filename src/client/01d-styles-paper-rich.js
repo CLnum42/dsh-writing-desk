@@ -960,17 +960,8 @@ h3.wd-body-h { font-size: 1.06em; margin-top: var(--wd-s-u10); margin-bottom: va
 .wd-focus-exit:hover { color: var(--wd-err, #b4533a); border-color: var(--wd-err, #b4533a); background: transparent; }
 
 /* #8 双域设置弹窗 */
-.wd-settings-domains { display: grid; grid-template-columns: 1fr 1fr; gap: var(--wd-s-2); margin-bottom: var(--wd-s-u10); }
-.wd-settings-domain { display: flex; align-items: center; gap: var(--wd-s-2); padding: var(--wd-s-2) var(--wd-s-u10); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); background: var(--wd-bg1); color: var(--wd-text2); font: inherit; text-align: left; cursor: pointer; transition: var(--wd-t); }
-.wd-settings-domain > span { display: flex; flex-direction: column; min-width: 0; gap: var(--wd-s-u2); }
-.wd-settings-domain b { font-size: var(--wd-fs-ui); font-weight: 600; color: var(--wd-text); }
-.wd-settings-domain i { font-style: normal; font-size: var(--wd-fs-micro); color: var(--wd-text3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wd-settings-domain:hover:not(:disabled) { border-color: var(--wd-border); }
-.wd-settings-domain.is-active { border-color: var(--wd-accent); background: var(--wd-accent-soft, var(--wd-bg-soft)); box-shadow: 0 0 0 1px var(--wd-accent) inset; }
-.wd-settings-domain:disabled { opacity: .45; cursor: not-allowed; }
 .wd-settings-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--wd-s-u10) var(--wd-s-3); }
-.wd-settings-tabbtn { white-space: nowrap; }
-@media (max-width: 640px) { .wd-settings-domains, .wd-settings-grid2 { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .wd-settings-grid2 { grid-template-columns: 1fr; } }
 
 /* #16 全局统一 AI 助手抽屉 + AI 对话笔记 */
 .wd-ai-global-btn { display: inline-flex; align-items: center; gap: var(--wd-s-u5); height: 28px; padding: 0 var(--wd-s-u10); border: 1px solid var(--wd-border-soft); border-radius: 999px; background: var(--wd-accent-soft, var(--wd-bg1)); color: var(--wd-accent); font: inherit; font-size: var(--wd-fs-pane); font-weight: 600; cursor: pointer; transition: var(--wd-t); }

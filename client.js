@@ -1601,16 +1601,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-data-gitbar { display: flex; align-items: center; gap: var(--wd-s-u10); padding: var(--wd-s-2) var(--wd-s-u10); margin-bottom: var(--wd-s-u10); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-bg1); font-size: var(--wd-fs-pane); color: var(--wd-text2); }
 .wd-data-gitbar .v { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .wd-data-gitbar .wd-btn { flex: none; }
-.wd-settings-wrap { display: flex; flex-direction: column; }
-.wd-settings-panel { max-height: 60vh; overflow-y: auto; padding-right: var(--wd-s-1); }
-.wd-settings-tabs { display: flex; flex-wrap: wrap; gap: var(--wd-s-1); padding: var(--wd-s-u3); margin-bottom: var(--wd-s-u10); border-radius: var(--wd-r-md); background: var(--wd-bg2); }
-.wd-settings-tabbtn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: var(--wd-s-u5); height: 30px; border: 0; border-radius: var(--wd-r-sm); background: transparent; color: var(--wd-text2); font: inherit; font-size: var(--wd-fs-ui); cursor: pointer; }
-.wd-settings-tabbtn:hover { color: var(--wd-text); }
-.wd-settings-tabbtn.is-active { background: var(--wd-panel); color: var(--wd-text); font-weight: 600; box-shadow: var(--wd-shadow-seg); }
 .wd-settings-tab { display: flex; flex-direction: column; }
-.wd-settings-hero { padding: var(--wd-s-u10) var(--wd-s-3); margin-bottom: var(--wd-s-2); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-bg1); }
-.wd-settings-hero-t { display: flex; align-items: center; gap: var(--wd-s-u5); font-size: var(--wd-fs-ui); font-weight: 600; color: var(--wd-text); margin-bottom: var(--wd-s-1); }
-.wd-settings-hero-s { font-size: var(--wd-fs-pane); line-height: 1.6; color: var(--wd-text2); }
 .wd-git-statusbar { display: flex; align-items: center; gap: var(--wd-s-u10); padding: var(--wd-s-u9) var(--wd-s-u11); margin-bottom: var(--wd-s-u6); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-bg1); }
 .wd-git-statusbar.is-ok { border-color: var(--wd-ok); }
 .wd-git-statusbar.is-err { border-color: var(--wd-error); background: var(--wd-error-soft); }
@@ -3152,17 +3143,8 @@ h3.wd-body-h { font-size: 1.06em; margin-top: var(--wd-s-u10); margin-bottom: va
 .wd-focus-exit:hover { color: var(--wd-err, #b4533a); border-color: var(--wd-err, #b4533a); background: transparent; }
 
 /* #8 双域设置弹窗 */
-.wd-settings-domains { display: grid; grid-template-columns: 1fr 1fr; gap: var(--wd-s-2); margin-bottom: var(--wd-s-u10); }
-.wd-settings-domain { display: flex; align-items: center; gap: var(--wd-s-2); padding: var(--wd-s-2) var(--wd-s-u10); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); background: var(--wd-bg1); color: var(--wd-text2); font: inherit; text-align: left; cursor: pointer; transition: var(--wd-t); }
-.wd-settings-domain > span { display: flex; flex-direction: column; min-width: 0; gap: var(--wd-s-u2); }
-.wd-settings-domain b { font-size: var(--wd-fs-ui); font-weight: 600; color: var(--wd-text); }
-.wd-settings-domain i { font-style: normal; font-size: var(--wd-fs-micro); color: var(--wd-text3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wd-settings-domain:hover:not(:disabled) { border-color: var(--wd-border); }
-.wd-settings-domain.is-active { border-color: var(--wd-accent); background: var(--wd-accent-soft, var(--wd-bg-soft)); box-shadow: 0 0 0 1px var(--wd-accent) inset; }
-.wd-settings-domain:disabled { opacity: .45; cursor: not-allowed; }
 .wd-settings-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--wd-s-u10) var(--wd-s-3); }
-.wd-settings-tabbtn { white-space: nowrap; }
-@media (max-width: 640px) { .wd-settings-domains, .wd-settings-grid2 { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .wd-settings-grid2 { grid-template-columns: 1fr; } }
 
 /* #16 全局统一 AI 助手抽屉 + AI 对话笔记 */
 .wd-ai-global-btn { display: inline-flex; align-items: center; gap: var(--wd-s-u5); height: 28px; padding: 0 var(--wd-s-u10); border: 1px solid var(--wd-border-soft); border-radius: 999px; background: var(--wd-accent-soft, var(--wd-bg1)); color: var(--wd-accent); font: inherit; font-size: var(--wd-fs-pane); font-weight: 600; cursor: pointer; transition: var(--wd-t); }
