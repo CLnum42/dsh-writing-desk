@@ -17,7 +17,7 @@
           dockNote: S.ui.dockNote || null,
           rightWidth: S.ui.rightWidth,
           outlineWidth: S.ui.outlineWidth,
-          paperTheme: ['warm', 'xuan', 'ink'].includes(S.ui.paperTheme) ? S.ui.paperTheme : 'auto',
+          paperTheme: ['warm', 'xuan', 'ink', 'auto-time'].includes(S.ui.paperTheme) ? S.ui.paperTheme : 'auto',
           firstLineIndent: S.ui.firstLineIndent !== false,
           paperGrain: S.ui.paperGrain !== false,
           noteView: S.ui.noteView === 'board' ? 'board' : 'list',
@@ -71,7 +71,7 @@
             if (typeof p.dockNote === 'string' && p.dockNote) S.ui.dockNote = p.dockNote
             if (typeof p.rightWidth === 'number' && isFinite(p.rightWidth)) S.ui.rightWidth = clampPaneWidth('right', p.rightWidth)
             if (typeof p.outlineWidth === 'number' && isFinite(p.outlineWidth)) S.ui.outlineWidth = clampPaneWidth('left', p.outlineWidth)
-            if (['auto', 'warm', 'xuan', 'ink'].includes(p.paperTheme)) S.ui.paperTheme = p.paperTheme
+            if (['auto', 'warm', 'xuan', 'ink', 'auto-time'].includes(p.paperTheme)) S.ui.paperTheme = p.paperTheme
             if (p.firstLineIndent === false) S.ui.firstLineIndent = false
             if (p.paperGrain === false) S.ui.paperGrain = false
             if (p.noteView === 'board' || p.noteView === 'list') S.ui.noteView = p.noteView
@@ -291,6 +291,8 @@
       // 正文字体只随纸面主题（宣纸衬线 = 宋体，其余跟随界面字体），不再单独放「黑体 / 宋体」开关。
       const moreItems = []
       if (S.data.project) {
+        moreItems.push({ label: '快速跳转 / 命令…（⌥⌘K）', icon: 'search', onClick: () => openQuickJump('') })
+        moreItems.push({ divider: true })
         moreItems.push({ label: '项目设置…', icon: 'settings', onClick: openProjectSettings })
         moreItems.push({ divider: true })
         moreItems.push({ label: '外观（纸面主题 / 首行缩进 / 纸纹）…', icon: 'pen', onClick: () => openSettingsPanel('look') })
@@ -325,20 +327,31 @@
     function applyAppearance(app) {
       const el = app || (rootEl && rootEl.querySelector('.wd-app'))
       if (!el || !el.dataset) return
-      el.dataset.paper = S.ui.paperTheme === 'xuan' ? 'xuan' : 'warm'
+      // 时段自动：白天宣纸衬线（宋体）/ 夜间灯下墨；其余偏好按字面（ink 走深色令牌，纸面底仍记 warm）
+      const eff = typeof effectivePaperTheme === 'function' ? effectivePaperTheme(S.ui.paperTheme) : S.ui.paperTheme
+      el.dataset.paper = eff === 'xuan' ? 'xuan' : 'warm'
       el.dataset.indent = S.ui.firstLineIndent !== false ? '1' : '0'
       el.dataset.grain = S.ui.paperGrain !== false ? '1' : '0'
+      if (S.ui.paperTheme === 'auto-time' && el.dataset) el.dataset.paperAutoTime = eff
     }
 
-    /** 纸面主题：auto 跟随宿主明暗；warm / xuan 强制浅色；ink 强制深色（灯下墨）。 */
+    /** 纸面主题：auto 跟随宿主明暗；warm / xuan 强制浅色；ink 强制深色（灯下墨）；auto-time 白天宣纸衬线、夜间灯下墨。 */
     function setPaperTheme(next) {
-      const v = ['warm', 'xuan', 'ink'].includes(next) ? next : 'auto'
+      const v = ['warm', 'xuan', 'ink', 'auto-time'].includes(next) ? next : 'auto'
       if (S.ui.paperTheme === v) return
       S.ui.paperTheme = v
       saveUiPrefs()
       if (typeof applyHostTheme === 'function') applyHostTheme()
       applyAppearance()
-      toast(v === 'ink' ? '纸面主题：灯下墨' : v === 'xuan' ? '纸面主题：宣纸衬线' : v === 'warm' ? '纸面主题：暖纸' : '纸面主题：跟随宿主')
+      let msg = '纸面主题：跟随宿主'
+      if (v === 'ink') msg = '纸面主题：灯下墨'
+      else if (v === 'xuan') msg = '纸面主题：宣纸衬线'
+      else if (v === 'warm') msg = '纸面主题：暖纸'
+      else if (v === 'auto-time') {
+        const night = typeof isNightHour === 'function' ? isNightHour() : false
+        msg = night ? '纸面主题：时段自动 · 现在夜间，用灯下墨（06:00 起回到宣纸衬线）' : '纸面主题：时段自动 · 现在白天，用宣纸衬线（18:00 起转入灯下墨）'
+      }
+      toast(msg)
     }
 
     /** 外观开关（正文首行缩进 / 纸纹）：立即生效，按项目记住。 */

@@ -30,13 +30,52 @@
       } catch { return null }
     }
 
+    /* ───────────────────────── 时段自动主题（白天宣纸衬线 · 夜间灯下墨） ───────────────────────── */
+    /** 夜间口径：18:00 – 次日 06:00。 */
+    const WD_NIGHT_FROM = 18
+    const WD_DAY_FROM = 6
+    function isNightHour(now) {
+      const h = (now instanceof Date ? now : new Date()).getHours()
+      return h >= WD_NIGHT_FROM || h < WD_DAY_FROM
+    }
+
+    /** 把 paperTheme 偏好解析成实际生效的纸面主题：'warm' | 'xuan' | 'ink' | 'auto'（跟随宿主明暗）。 */
+    function effectivePaperTheme(pref) {
+      const v = pref === undefined ? (S && S.ui ? S.ui.paperTheme : 'xuan') : pref
+      if (v === 'auto-time') return isNightHour() ? 'ink' : 'xuan'
+      return v
+    }
+
+    let timeThemeTimer = null
+    /** 时段自动主题：每分钟对一次表（到了 6:00 / 18:00 自动切换），其它主题下不做事。 */
+    function ensureTimeThemeWatch() {
+      if (timeThemeTimer) return
+      try {
+        timeThemeTimer = setInterval(() => {
+          if (!S || !S.ui || S.ui.paperTheme !== 'auto-time') return
+          try { applyHostTheme() } catch { /* ignore */ }
+          try { applyAppearance() } catch { /* ignore */ }
+        }, 60 * 1000)
+        if (timeThemeTimer && typeof timeThemeTimer.unref === 'function') timeThemeTimer.unref()
+        if (typeof document !== 'undefined' && document.addEventListener) {
+          document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState !== 'visible') return
+            if (!S || !S.ui || S.ui.paperTheme !== 'auto-time') return
+            try { applyHostTheme() } catch { /* ignore */ }
+            try { applyAppearance() } catch { /* ignore */ }
+          })
+        }
+      } catch { timeThemeTimer = null }
+    }
+
     function applyHostTheme() {
       try {
         const de = document.documentElement
         if (!de || !de.setAttribute) return
-        // 外观里显式选过主题就以用户选择为准（ink = 灯下墨；warm / xuan = 浅色），否则跟随宿主明暗
+        // 外观里显式选过主题就以用户选择为准（ink = 灯下墨；warm / xuan = 浅色；auto-time 按当前时段取 ink 或 xuan），否则跟随宿主明暗
         const pref = S && S.ui ? S.ui.paperTheme : 'auto'
-        const forced = pref === 'ink' ? 'dark' : (pref === 'warm' || pref === 'xuan') ? 'light' : null
+        const eff = effectivePaperTheme(pref)
+        const forced = eff === 'ink' ? 'dark' : (eff === 'warm' || eff === 'xuan') ? 'light' : null
         const next = forced || detectHostTheme()
         if (!next) {
           if (de.getAttribute('data-wd-theme')) de.removeAttribute('data-wd-theme')
@@ -47,6 +86,7 @@
     }
 
     function watchHostTheme() {
+      ensureTimeThemeWatch()
       if (themeObserver) return
       try {
         themeObserver = new MutationObserver(() => applyHostTheme())

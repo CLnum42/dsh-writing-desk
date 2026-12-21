@@ -388,6 +388,7 @@ function openCommentCitationEditor(anchorEl, commentEditor, comment, chapter, ed
 
 let activeRichCiteCloser = null
 function closeRichCitePicker() {
+  if (typeof closeRichInlineCitePop === 'function') { try { closeRichInlineCitePop() } catch { /* ignore */ } }
   if (typeof activeRichCiteCloser === 'function') { try { activeRichCiteCloser() } catch { /* ignore */ } activeRichCiteCloser = null }
   const old = document.querySelector('.wd-rich-cite-pop')
   if (old) old.remove()

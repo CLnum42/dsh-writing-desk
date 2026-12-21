@@ -435,12 +435,13 @@
           h('div', { class: 'wd-settings-hero-t' }, ic('pen', 16), ' 外观'),
           h('div', { class: 'wd-settings-hero-s' }, '纸面主题、正文首行缩进与纸纹只影响显示，不改文稿内容，也不影响导出；按项目记住。'),
         ))
-        const cur = ['warm', 'xuan', 'ink'].includes(S.ui.paperTheme) ? S.ui.paperTheme : 'auto'
+        const cur = ['warm', 'xuan', 'ink', 'auto-time'].includes(S.ui.paperTheme) ? S.ui.paperTheme : 'auto'
         const themes = [
-          ['auto', '跟随宿主', '跟随 DSH 的明暗', 'linear-gradient(135deg, #F1EDE6 50%, #24221F 50%)'],
-          ['warm', '暖纸', '暖纸 + 黑体正文', '#FFFDF9'],
+          ['auto-time', '时段自动', '白天宋体纸 · 夜间深色纸', 'linear-gradient(135deg, #FFFCF4 50%, #24221F 50%)'],
           ['xuan', '宣纸衬线', '更浅的宣纸 + 宋体正文', '#FFFCF4'],
+          ['warm', '暖纸', '暖纸 + 黑体正文', '#FFFDF9'],
           ['ink', '灯下墨', '深色纸面', '#24221F'],
+          ['auto', '跟随宿主', '跟随 DSH 的明暗', 'linear-gradient(135deg, #F1EDE6 50%, #24221F 50%)'],
         ]
         frag.appendChild(h('div', { class: 'wd-data-section-t' }, '纸面主题'))
         frag.appendChild(h('div', { class: 'wd-look-themes', role: 'radiogroup', 'aria-label': '纸面主题' },
@@ -460,6 +461,7 @@
           h('label', { class: 'wd-settings-check' }, grainCk, ' 纸纹微噪点（纸面加一层极淡的纤维纹理）'),
         ))
         frag.appendChild(h('div', { class: 'wd-data-sub' }, '正文字体随纸面主题：选「宣纸衬线」时正文为宋体，其余主题跟随界面字体（黑体）；原顶栏「更多」里的「正文字体」开关已移除。'))
+        frag.appendChild(h('div', { class: 'wd-data-sub' }, '「时段自动」按本机时间切换：06:00–18:00 用宣纸衬线，18:00–次日 06:00 用灯下墨（灯下墨正文仍是黑体，只换纸底与墨色）。'))
         return frag
       }
 

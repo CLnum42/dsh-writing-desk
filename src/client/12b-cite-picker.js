@@ -92,10 +92,16 @@
       if (ta.selectionStart !== ta.selectionEnd) { closeCitePicker(); return }
       const pos = ta.selectionStart
       const before = ta.value.slice(0, pos)
-      const m = /\[\[([^\[\]\n]*)$/.exec(before)
+      let m = /\[\[([^\[\]\n]*)$/.exec(before)
+      let atMode = false
+      if (!m) {
+        // `@` 触发：前面必须是行首 / 空白 / 常见左括号引号（避免邮箱、代码里的 @ 误触发）
+        const ma = /(^|[\s\u3000（(「『“"'‘《])@([^\s@\[\]{}，。；;、,.!?！？：:()（）“”"'‘’…—]{0,24})$/.exec(before)
+        if (ma) { m = ['@' + ma[2], ma[2]]; atMode = true }
+      }
       if (!m) { closeCitePicker(); return }
       const raw = m[1]
-      const hasPrefix = /^cite:/i.test(raw)
+      const hasPrefix = !atMode && /^cite:/i.test(raw)
       const body = hasPrefix ? raw.slice(5) : raw
       const parts = body.split(/[,，;；]/)
       const query = parts[parts.length - 1].trim()

@@ -886,6 +886,25 @@ export function appendRichCitationKey(view, pos, key) {
   } catch { return false }
 }
 
+/** 把 [from, to) 范围的文字（行内 `[[查询` / `@查询` 触发串）替换成 citation 节点；返回最终 key 串，失败返回 ''。 */
+export function insertRichCitationAtRange(view, from, to, keys) {
+  if (!view) return ''
+  const list = (Array.isArray(keys) ? keys : String(keys || '').split(/[,，;；\s]+/)).map(s => String(s || '').trim()).filter(Boolean)
+  const uniq = [...new Set(list)]
+  if (!uniq.length) return ''
+  try {
+    const { state } = view
+    const size = state.doc.content.size
+    const a = Math.max(0, Math.min(size, Math.round(Number(from))))
+    const b = Math.max(a, Math.min(size, Math.round(Number(to))))
+    const node = richSchema.nodes.citation.create({ key: uniq.join('; ') })
+    const tr = state.tr.replaceWith(a, b, node)
+    tr.setSelection(TextSelection.create(tr.doc, Math.min(tr.doc.content.size, a + node.nodeSize))).scrollIntoView()
+    view.dispatch(tr)
+    return uniq.join('; ')
+  } catch { return '' }
+}
+
 /* —— 查找 / 替换（ProseMirror 文档级，支持高亮与替换） —— */
 export function findRichMatches(view, query) {
   try { return findMatchesInView(view, query) } catch { return [] }

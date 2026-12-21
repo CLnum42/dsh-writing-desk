@@ -70,7 +70,7 @@
         rightWidth: 320,          // 右栏宽度（px，材料面板与停靠阅读共用，可拖动分隔条调整，按项目记住）
         outlineWidth: 260,        // 大纲栏宽度（px，可拖动分隔条调整，按项目记住）
         refsShowAll: false,       // 材料区「可引文献」是否已展开全部（默认只列前 10 条）
-        paperTheme: 'xuan',       // P4 外观 · 纸面主题：'auto'（跟随宿主明暗）| 'warm'（暖纸）| 'xuan'（宣纸衬线，默认）| 'ink'（灯下墨）；正文字体随主题（宣纸衬线 = 宋体，其余跟随界面字体）
+        paperTheme: 'xuan',       // P4 外观 · 纸面主题：'auto'（跟随宿主明暗）| 'auto-time'（时段自动：白天 6–18 点宣纸衬线、夜间灯下墨）| 'warm'（暖纸）| 'xuan'（宣纸衬线，默认）| 'ink'（灯下墨）；正文字体随主题（宣纸衬线 = 宋体，其余跟随界面字体）
         firstLineIndent: true,    // P4 外观 · 正文首行缩进 2 字符（只影响显示）
         paperGrain: true,         // P4 外观 · 纸纹微噪点
         noteNavTagOpen: undefined, // A9：① 左栏主题标签组是否展开（undefined = 默认：有生效筛选时展开）

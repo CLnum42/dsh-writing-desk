@@ -658,7 +658,8 @@ const factorySrc = `
     installEditorFindBar, openCurrentEditorFindBar, richEditorFindBarOpen,
     noteCardLead, noteCardPreview, noteSourceLabel, noteHasUserTitle, noteAiSummaryText, noteAiSummaryStale,
     generateNoteSummary,
-    openQuickJump, quickJumpEntries, closeModal,
+    openQuickJump, quickJumpEntries, closeModal, openShortcutsModal, SHORTCUT_HELP,
+    richInlineCiteMatches, detectInlineCiteToken, isNightHour, effectivePaperTheme,
     selectAdjacentChapterUnit, adjacentChapterUnitId, segGoPending, emptyState, fmtDayShort,
     renderHome, renderTopbar, homeProjectCard,
     setHostLayout, hostSidebarCollapsed, collapseHostSidebarForDesk, releaseHostSidebarIfNeeded,
@@ -1395,6 +1396,25 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('快速跳转：可搜到文献', qjRef.some(x => x.kind === 'ref' && x.id === 'ITEM1'), qjRef.slice(0, 3))
   const qjMulti = client.quickJumpEntries('未归类 也')
   check('快速跳转：空格分词，全部命中才列出', qjMulti.length > 0 && qjMulti.every(x => x.kind === 'note') && qjMulti[0].id === 'n3', qjMulti.map(x => x.id))
+  const qjBody = client.quickJumpEntries('已经写了')
+  const bodyHit = qjBody.find(x => x.kind === 'bodyhit')
+  check('全书搜索：跨章搜正文，正文命中带章节名与高亮片段，排在章节之前',
+    !!bodyHit && bodyHit.id === 'c2' && bodyHit.title.includes('第二章') && String(bodyHit.sub).includes('已经写了一段')
+      && qjBody.indexOf(bodyHit) < qjBody.findIndex(x => x.kind === 'chapter'),
+    qjBody.slice(0, 5).map(x => x.kind + ':' + x.id))
+  const qjBodyMiss = client.quickJumpEntries('根本不存在的句子')
+  check('全书搜索：正文没有命中时不产生正文行', !qjBodyMiss.some(x => x.kind === 'bodyhit'), qjBodyMiss.map(x => x.kind))
+  const qjCmd = client.quickJumpEntries('导出')
+  check('命令面板：关键词可命中命令（导出 Word / Markdown）',
+    qjCmd.some(x => x.kind === 'cmd' && x.id === 'export-docx') && qjCmd.some(x => x.kind === 'cmd' && x.id === 'export-md'),
+    qjCmd.slice(0, 5).map(x => x.kind + ':' + x.id))
+  const qjCmdEmpty = client.quickJumpEntries('')
+  check('命令面板：无关键词时列出 4 条默认命令（导出 / 外观 / 专注 / 版本提交）',
+    ['export-docx', 'look', 'focus', 'commit'].every(id => qjCmdEmpty.some(x => x.kind === 'cmd' && x.id === id))
+      && qjCmdEmpty.filter(x => x.kind === 'cmd').length === 4,
+    qjCmdEmpty.filter(x => x.kind === 'cmd').map(x => x.id))
+  const qjThemeCmd = client.quickJumpEntries('时段')
+  check('命令面板：主题命令可搜到「时段自动」', qjThemeCmd.some(x => x.kind === 'cmd' && x.id === 'theme-auto-time'), qjThemeCmd.slice(0, 5).map(x => x.kind + ':' + x.id))
   client.openQuickJump('')
   await sleep(60)
   const qj = doc.body.querySelector('.wd-qj')
@@ -1409,6 +1429,55 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     if (qjRows2[0]) fire(qjRows2[0], 'click', { target: qjRows2[0] })
     await sleep(120)
     check('点结果跳转：关面板、切到 ③ 章节并选中该章', !doc.body.querySelector('.wd-qj') && S.ui.mode === 'write' && S.ui.selectedChapterId === 'c2', { mode: S.ui.mode, sel: S.ui.selectedChapterId })
+  }
+  // 正文命中 → 面板里带高亮片段，点结果切到命中章节
+  client.openQuickJump('已经写了')
+  await sleep(80)
+  const qj2 = doc.body.querySelector('.wd-qj')
+  const qjHitRow = qj2 ? Array.from(qj2.querySelectorAll('.wd-qj-row')).find(r => r.getAttribute('data-qj-kind') === 'bodyhit') : null
+  const qjHitMark = qjHitRow ? qjHitRow.querySelector('.wd-qj-mark') : null
+  check('快速跳转面板：正文命中行带关键词高亮', !!qjHitRow && !!qjHitMark && textOf(qjHitMark) === '已经写了', qjHitRow && textOf(qjHitRow))
+  if (qjHitRow) fire(qjHitRow, 'click', { target: qjHitRow })
+  await sleep(240)
+  check('点正文命中：关面板并切到命中章节', !doc.body.querySelector('.wd-qj') && S.ui.mode === 'write' && S.ui.selectedChapterId === 'c2', { mode: S.ui.mode, sel: S.ui.selectedChapterId })
+
+  // 快捷键速查（⌘/）：同一弹窗列出跳转 / 命令面板与 ⌘/
+  client.openShortcutsModal()
+  await sleep(30)
+  const scModal = doc.body.querySelector('.wd-modal')
+  const scText = scModal ? textOf(scModal) : ''
+  check('快捷键速查弹窗：列出 ⌘K 跳转 / 命令面板、全书正文与 ⌘/ 速查',
+    !!scModal && scText.includes('⌘K / ⌥⌘K') && scText.includes('命令面板') && scText.includes('全书正文') && scText.includes('⌘/') && scText.includes('快捷键速查'),
+    scText.slice(0, 80))
+  check('快捷键速查：帮助表含 ⌘/ 一行', Array.isArray(client.SHORTCUT_HELP) && client.SHORTCUT_HELP.some(x => x[0] === '⌘/'))
+  client.closeModal(true)
+  check('⌘/ 已绑定到快捷键速查（处理分支同时认 e.code=Slash 与 e.key=/）', /e\.code === 'Slash' \|\| e\.key === '\/'/.test(body) && body.includes('openShortcutsModal()'))
+
+  // 行内 [[ / @ 触发插入引用（检测 + 匹配；编辑器桥接接线）
+  {
+    const mkView = before => ({ state: { selection: { empty: true, $from: { parent: { isTextblock: true, type: { name: 'paragraph' }, textBetween: (a, b) => before.slice(a, b) }, parentOffset: before.length, start: () => 10 } } } })
+    check('行内触发：普通文字不触发', client.detectInlineCiteToken(mkView('参考文献')) === null)
+    const tok1 = client.detectInlineCiteToken(mkView('见[[访谈'))
+    check('行内触发：[[ 后跟查询词识别为引用触发串（位置可替换）', !!tok1 && tok1.mode === 'bracket' && tok1.query === '访谈' && tok1.text === '[[访谈' && tok1.start === 11 && tok1.end === 15, tok1)
+    const tok2 = client.detectInlineCiteToken(mkView('见[[cite:ITEM1, 访'))
+    check('行内触发：[[cite:KEY, 查询 保留已有 key 并以后段文字筛选', !!tok2 && tok2.query === '访' && tok2.existing.length === 1 && tok2.existing[0] === 'ITEM1', tok2)
+    const tok3 = client.detectInlineCiteToken(mkView('见 @访'))
+    check('行内触发：空格后的 @ 触发引用', !!tok3 && tok3.mode === 'at' && tok3.query === '访' && tok3.text === '@访', tok3)
+    check('行内触发：邮箱里的 @ 不触发', client.detectInlineCiteToken(mkView('someone@example')) === null)
+    check('行内触发：非折叠选区不触发', client.detectInlineCiteToken({ state: { selection: { empty: false } } }) === null)
+    const hits0 = client.richInlineCiteMatches('')
+    const hits1 = client.richInlineCiteMatches('访谈')
+    const refsBackup = S.data.refs
+    S.data.refs = [{ key: 'ITEM1', title: '访谈闵福德', creators: [{ lastName: '王宁', firstName: '' }], date: '2020' }]
+    const hits2 = client.richInlineCiteMatches('王宁')
+    const hitsDate = client.richInlineCiteMatches('2020')
+    S.data.refs = refsBackup
+    const hits3 = client.richInlineCiteMatches('zzz不存在')
+    check('行内引用候选：空查询列文献池、标题与作者都能命中、无匹配为空',
+      hits0.length >= 1 && hits1.length >= 1 && hits1[0].key === 'ITEM1' && hits2.some(r => r.key === 'ITEM1') && hitsDate.some(r => r.key === 'ITEM1') && hits3.length === 0,
+      { h0: hits0.length, h1: hits1.map(r => r.key), h2: hits2.map(r => r.key), h3: hits3.length })
+    check('行内触发接线：章节编辑器变更时同步候选、替换触发串为结构化引用、释放时关浮层',
+      body.includes('syncRichInlineCite(handle, current)') && body.includes('replaceRichEditorRangeWithCitation') && body.includes('insertRichCitationAtRange') && body.includes('closeRichInlineCitePop'))
   }
 }
 
@@ -1916,7 +1985,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && !/\.wd-note-state-dot\.is-done/.test(css1a) && !/\.wd-li-done\.linked/.test(css1a))
   check('P5 批注行引文式：左侧批注色竖条 + 轻字重引文，旧 srcline 样式已删',
     /\.wd-anno-row \.wd-li-main \{ border-left: 2px solid var\(--wd-border\); padding-left: 9px; \}/.test(css1c)
-      && /\.wd-anno-row \.wd-anno-quote-t \{ font-size: 12\.5px; font-weight: 400;/.test(css1c)
+      && /\.wd-anno-row \.wd-anno-quote-t \{ font-size: var\(--wd-fs-ui\); font-weight: 400;/.test(css1c)
       && !/\.wd-anno-row \.wd-anno-srcline/.test(css1c))
   check('P6 选择模式样式：默认隐藏分组全选框；is-selecting 时统一显示行前复选框与分组全选框，按钮按下态用强调色软底',
     /\.wd-note-list-col \.wd-group-cb \{ display: none; \}/.test(css1a)
@@ -1930,11 +1999,11 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /\.wd-note-body \{[^}]*padding: 8px 12px 8px; overflow: hidden;/.test(css1c)
       && /\.wd-note-editorwrap \{[^}]*min-height: 0;/.test(css1c)
       && /\.wd-note-richbox \{[^}]*display: flex; flex-direction: column; flex: 1 1 0; min-height: 0;/.test(css1c)
-      && /\.wd-note-detail \.wd-note-richbox \.wd-rich-toolbar \{[^}]*padding: 3px 5px; border: 1px solid var\(--wd-border\); border-bottom: 0; border-radius: 8px 8px 0 0;/.test(css1c)
+      && /\.wd-note-detail \.wd-note-richbox \.wd-rich-toolbar \{[^}]*padding: 3px 5px; border: 1px solid var\(--wd-border\); border-bottom: 0; border-radius: var\(--wd-r-sm\) var\(--wd-r-sm\) 0 0;/.test(css1c)
       && /\.wd-note-detail \.wd-note-richbox \.wd-rich-tool\.wd-rich-tool-ico \{[^}]*width: 24px;/.test(css1c)
-      && /\.wd-note-detail \.wd-note-richbox \.wd-rich-editor \{[^}]*border-top: 0; border-radius: 0 0 8px 8px;/.test(css1c)
+      && /\.wd-note-detail \.wd-note-richbox \.wd-rich-editor \{[^}]*border-top: 0; border-radius: 0 0 var\(--wd-r-sm\) var\(--wd-r-sm\);/.test(css1c)
       && /\.wd-note-detail \.wd-rich-editor \.wd-rich-pm blockquote \{[^}]*border-left: 3px solid var\(--wd-accent\);/.test(css1c)
-      && /\.wd-note-aisum \{[^}]*border-radius: 7px;/.test(css1c)
+      && /\.wd-note-aisum \{[^}]*border-radius: var\(--wd-r-sm\);/.test(css1c)
       && /\.wd-note-aisum-preview \{[^}]*text-overflow: ellipsis; white-space: nowrap;/.test(css1c)
       && /\.wd-note-ai-btn \{ flex: none; width: 24px; height: 24px;/.test(css1c)
       && /\.wd-note-headrefs:empty \{ display: none; \}/.test(css1c)
@@ -1945,9 +2014,9 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /\.wd-zlink:hover, \.wd-zlink:focus-visible \{[^}]*border-color: var\(--wd-accent\); background: var\(--wd-accent-soft\);/.test(css1c)
       && /\.wd-zlink-lg \{ height: 28px;/.test(css1c)
       && /\.wd-shot \{ position: relative; flex: none; height: 88px;/.test(css1c)
-      && /\.wd-shot-page \{[^}]*background: var\(--wd-scrim\); color: var\(--wd-on-accent\);/.test(css1c)
+      && /\.wd-shot-page \{[^}]*background: var\(--wd-scrim\); color: var\(--wd-on-scrim\);/.test(css1c)
       && /\.wd-shot:hover \.wd-shot-zoom/.test(css1c)
-      && /\.wd-note-shots \{[^}]*border-radius: 8px; background: var\(--wd-bg1\);/.test(css1c)
+      && /\.wd-note-shots \{[^}]*border-radius: var\(--wd-r-sm\); background: var\(--wd-bg1\);/.test(css1c)
       && /\.wd-anno-zopen \{[^}]*opacity: 0; pointer-events: none;/.test(css1c)
       && /\.wd-anno-row:hover \.wd-anno-zopen[^{]*\{ opacity: \.9; pointer-events: auto; \}/.test(css1c)
       && /\.wd-note-media-host:empty \{ display: none; \}/.test(css1c))
@@ -2763,8 +2832,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     const lookText = lookModal ? textOf(lookModal) : ''
     const themeBtns = lookModal ? Array.from(lookModal.querySelectorAll('.wd-look-theme')) : []
     const activeTheme = themeBtns.find(b => String(b.className || '').includes('is-active'))
-    check('设置「外观」页签：四个纸面主题，默认选中「宣纸衬线」',
-      themeBtns.length === 4 && activeTheme && textOf(activeTheme).includes('宣纸衬线') && S.ui.paperTheme === 'xuan' && lookText.includes('正文字体随纸面主题'),
+    check('设置「外观」页签：五个纸面主题（含时段自动），默认选中「宣纸衬线」',
+      themeBtns.length === 5 && activeTheme && textOf(activeTheme).includes('宣纸衬线') && S.ui.paperTheme === 'xuan' && lookText.includes('正文字体随纸面主题') && lookText.includes('时段自动'),
       { n: themeBtns.length, active: activeTheme && textOf(activeTheme), theme: S.ui.paperTheme })
     const warmBtn = themeBtns.find(b => textOf(b).includes('暖纸'))
     if (warmBtn) fire(warmBtn, 'click', { target: warmBtn })
@@ -2779,6 +2848,26 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     check('切回「宣纸衬线」：data-paper=xuan',
       S.ui.paperTheme === 'xuan' && hostP0.querySelector('.wd-app') && hostP0.querySelector('.wd-app').getAttribute('data-paper') === 'xuan',
       { theme: S.ui.paperTheme })
+    // 时段自动：白天（06:00–18:00）宣纸衬线 / 夜间灯下墨，随本机小时切换
+    const timeBtn = Array.from(doc.body.querySelectorAll('.wd-modal .wd-look-theme')).find(b => textOf(b).includes('时段自动'))
+    if (timeBtn) fire(timeBtn, 'click', { target: timeBtn })
+    await sleep(20)
+    const nightNow = new Date().getHours() >= 18 || new Date().getHours() < 6
+    const appT = hostP0.querySelector('.wd-app')
+    check('「时段自动」主题：白天宣纸衬线、夜间灯下墨（深度数据与纸面同步）',
+      S.ui.paperTheme === 'auto-time' && !!appT && appT.getAttribute('data-paper') === (nightNow ? 'warm' : 'xuan')
+        && appT.getAttribute('data-paper-auto-time') === (nightNow ? 'ink' : 'xuan')
+        && doc.documentElement.getAttribute('data-wd-theme') === (nightNow ? 'dark' : 'light')
+        && client.effectivePaperTheme('auto-time') === (nightNow ? 'ink' : 'xuan')
+        && client.isNightHour(new Date(2026, 0, 1, 12, 0)) === false && client.isNightHour(new Date(2026, 0, 1, 18, 0)) === true
+        && client.isNightHour(new Date(2026, 0, 1, 5, 59)) === true && client.isNightHour(new Date(2026, 0, 1, 6, 0)) === false,
+      { nightNow, theme: S.ui.paperTheme, paper: appT && appT.getAttribute('data-paper'), wd: doc.documentElement.getAttribute('data-wd-theme') })
+    const xuanBtn3 = Array.from(doc.body.querySelectorAll('.wd-modal .wd-look-theme')).find(b => textOf(b).includes('宣纸衬线'))
+    if (xuanBtn3) fire(xuanBtn3, 'click', { target: xuanBtn3 })
+    await sleep(20)
+    check('从「时段自动」切回「宣纸衬线」：纸面与明暗复位',
+      S.ui.paperTheme === 'xuan' && hostP0.querySelector('.wd-app').getAttribute('data-paper') === 'xuan' && doc.documentElement.getAttribute('data-wd-theme') === 'light',
+      { theme: S.ui.paperTheme, wd: doc.documentElement.getAttribute('data-wd-theme') })
   }
   check('旧「正文字体」入口已从源码移除', !body.includes('setBodyFont') && !body.includes('正文字体：黑体') && !body.includes('data-body-font'))
   client.closeModal(true)

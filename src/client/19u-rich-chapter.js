@@ -173,6 +173,7 @@ function resetRichChapterRuntime() {
   closeRichCommentPopover()
   closeCommentCitationPicker()
   closeRichCitePicker()
+  if (typeof closeRichInlineCitePop === 'function') { try { closeRichInlineCitePop() } catch { /* ignore */ } }
   closeTableMenu()
   richChapterEditors.clear()
   richDocStructureSyncing = false
@@ -460,11 +461,14 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
         }
         paintRef.paint()
         if (entry && typeof syncRichChapterDerived === 'function') { try { syncRichChapterDerived(current, handle, entry) } catch { /* ignore */ } }
+        // 行内触发：正文里打 `[[` 或 `@` 弹出文献候选（筛选、↑↓、Enter 插入）
+        if (typeof syncRichInlineCite === 'function') { try { syncRichInlineCite(handle, current) } catch { /* ignore */ } }
       },
       onSelectionChange() {
         paintRef.paint()
         // 章节正文与全文视图里选中文字都弹出选区浮条（注释 / 引用 / 润色 / AI 改写）
         if (typeof syncRichSelectionBar === 'function') { try { syncRichSelectionBar() } catch { /* ignore */ } }
+        if (typeof syncRichInlineCite === 'function') { try { syncRichInlineCite(handle, current) } catch { /* ignore */ } }
       },
       onFocus() {
         if (isFlow) { activeRichBodyId = cid; paintUnifiedBodyRichToolbar() }
@@ -472,6 +476,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
         if (opts.onFocus) { try { opts.onFocus() } catch { /* ignore */ } }
       },
       onBlur() {
+        if (typeof closeRichInlineCitePop === 'function') { try { closeRichInlineCitePop(handle) } catch { /* ignore */ } }
         if (typeof onRichEditorBlur === 'function') { try { onRichEditorBlur() } catch { /* ignore */ } }
         if (opts.onBlur) { try { opts.onBlur() } catch { /* ignore */ } }
       },

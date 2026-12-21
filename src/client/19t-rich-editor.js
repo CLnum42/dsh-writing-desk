@@ -88,6 +88,7 @@ function mountCommentNoteEditor(mount, opts = {}) {
 /** 销毁容器内（或全部）编辑实例；整树重绘 / refreshRegion 清理 DOM 前调用，防止监听泄漏。 */
 function releaseRichEditorHandle(handle) {
   if (!handle) return
+  if (typeof closeRichInlineCitePop === 'function') { try { closeRichInlineCitePop(handle) } catch { /* ignore */ } }
   try { handle.destroy() } catch { /* ignore */ }
   richEditorHandles.delete(handle)
   if (typeof boardPlanForgetHandle === 'function') { try { boardPlanForgetHandle(handle) } catch { /* ignore */ } }
@@ -487,6 +488,13 @@ function appendRichEditorCitationKey(handle, pos, key) {
   const rt = richEditorRuntime()
   if (!rt || !handle || !handle.view || typeof rt.appendRichCitationKey !== 'function') return false
   try { return rt.appendRichCitationKey(handle.view, pos, key) } catch { return false }
+}
+
+/** 把编辑器里 [from, to) 的触发串（`[[查询` / `@查询`）替换成文献引用节点；返回最终 key 串或 ''。 */
+function replaceRichEditorRangeWithCitation(handle, from, to, keys) {
+  const rt = richEditorRuntime()
+  if (!rt || !handle || !handle.view || typeof rt.insertRichCitationAtRange !== 'function') return ''
+  try { return String(rt.insertRichCitationAtRange(handle.view, from, to, keys) || '') } catch { return '' }
 }
 
 function findRichEditorMatches(handle, query) {
