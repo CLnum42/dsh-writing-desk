@@ -5,7 +5,7 @@
 
     /** ③ 章节右栏的页签：规划（默认）| 文献 | 注释（旧偏好里的 notes 统一落到 plan）。 */
     function matTabNow() {
-      return S.ui.matTab === 'refs' ? 'refs' : S.ui.matTab === 'comments' ? 'comments' : 'plan'
+      return S.ui.matTab === 'refs' ? 'refs' : S.ui.matTab === 'comments' ? 'comments' : S.ui.matTab === 'ai' ? 'ai' : 'plan'
     }
 
     /** 从右栏「规划」点开笔记前记下滚动位置，关闭笔记返回规划时还原。 */
@@ -415,6 +415,7 @@
       const chapter = hit ? hit.node : null
       if (!chapter) return emptyState({ icon: 'rows', title: '在左侧大纲选择一个章节', hint: '这里会显示这一节的写作规划和可引文献。' })
       const tab = matTabNow()
+      if (tab === 'ai') return typeof buildAiChatBody === 'function' ? buildAiChatBody(chapter) : emptyState({ compact: true, title: 'AI 对话不可用。' })
       if (tab === 'plan') return buildMaterialsPlanBody(chapter)
       if (tab === 'comments') return buildChapterCommentsBody(chapter)
       const m = chapterMaterials(chapter)
@@ -467,12 +468,19 @@
       const matTab = matTabNow()
       const isPlan = matTab === 'plan'
       const hasChildren = !!(chapter && chapter.children && chapter.children.length)
-      const scopeLabel = isPlan && hasChildren ? '含下级' : '本节'
-      const headTitle = '资料'
-      const headTip = isPlan
+      const isAi = matTab === 'ai'
+      const scopeLabel = isAi
+        ? (typeof aiChatModeNow === 'function' && aiChatModeNow() === 'notes' ? '问笔记' : '问本节')
+        : (isPlan && hasChildren ? '含下级' : '本节')
+      const headTitle = isAi ? 'AI 助手' : '资料'
+      const headTip = isAi
+        ? 'AI 对话：问这一节（带当前章正文 / 规划 / 选中文字 / 挂接笔记与文献）或问我的笔记（带来源）'
+        : isPlan
         ? '资料 · 本节：当前章节（含下级）的规划正文与行内笔记链接；点笔记在右栏打开，关闭回到规划'
         : '资料 · 本节：本节的可引文献和注释'
-      const scopeTip = isPlan
+      const scopeTip = isAi
+        ? 'AI 对话模式'
+        : isPlan
         ? (hasChildren ? '作用域：本节及全部下级（与章节正文的聚合范围一致）' : '作用域：本节')
         : '作用域：本节（当前章节的文献 / 注释）'
       const head = h('div', { class: 'wd-mat-head wd-side-head' },
@@ -502,7 +510,7 @@
         ? h('div', { class: 'wd-mat-searchrow' }, h('span', { class: 'wd-mat-searchic' }, ic('search', 13)), searchInput,
             S.transient.matQuery ? h('button', { class: 'wd-linkbtn', onClick: () => { S.transient.matQuery = ''; refreshRegion('materials') } }, '清除') : null)
         : null
-      const bodyCls = 'wd-mat-body wd-scroll' + (isPlan ? ' is-plan' : '')
+      const bodyCls = 'wd-mat-body wd-scroll' + (isPlan ? ' is-plan' : '') + (isAi ? ' is-ai' : '')
       const body = chapter
         ? h('div', { class: bodyCls, 'data-scroll-key': 'materials', 'data-region': 'materials' }, buildMaterialsBody())
         : h('div', { class: bodyCls, 'data-scroll-key': 'materials' }, buildMaterialsBody())
@@ -518,11 +526,12 @@
           class: 'wd-mat-tab' + (tabKey === key ? ' on' : ''),
           type: 'button', role: 'tab', title: tip || undefined, 'data-mat-tab': key, 'aria-selected': String(tabKey === key),
           onClick: () => { if (tabKey === key) return; S.ui.matTab = key; S.transient.citePinnedKeys = []; saveUiPrefs(); render() },
-        }, icon ? ic(icon, 12) : null, h('span', null, label), h('span', { class: 'wd-mat-tab-n' }, String(n)))
-        tabs = h('div', { class: 'wd-mat-tabs', role: 'tablist', 'aria-label': '本节参考：规划 / 文献 / 注释' },
+        }, icon ? ic(icon, 12) : null, h('span', null, label), (n === '' || n === null || n === undefined) ? null : h('span', { class: 'wd-mat-tab-n' }, String(n)))
+        tabs = h('div', { class: 'wd-mat-tabs', role: 'tablist', 'aria-label': '本节参考：规划 / 文献 / 注释 / AI' },
           tabBtn('plan', '规划', planN, 'pen', '写作规划（当前范围）：规划正文 + 行内笔记链接'),
           tabBtn('refs', '文献', refN, 'book', '本节可引文献'),
           tabBtn('comments', '注释', commentN, 'comment', '本节注释'),
+          tabBtn('ai', 'AI', '', 'spark', 'AI 对话：问这一节 / 问我的笔记'),
         )
       }
       // 从右栏「规划」点开笔记又关闭回来：还原刚才的滚动位置
@@ -561,7 +570,8 @@
       if (ctx) { ctx.textContent = chapter.title || '未命名章节'; ctx.title = chapter.title || '未命名章节' }
       const chip = rootEl.querySelector('.wd-materials .wd-scope-chip')
       if (chip) {
-        const isPlan = matTabNow() === 'plan'
-        chip.textContent = isPlan && chapter.children && chapter.children.length ? '含下级' : '本节'
+        const tabNow = matTabNow()
+        if (tabNow === 'ai') chip.textContent = typeof aiChatModeNow === 'function' && aiChatModeNow() === 'notes' ? '问笔记' : '问本节'
+        else chip.textContent = tabNow === 'plan' && chapter.children && chapter.children.length ? '含下级' : '本节'
       }
     }

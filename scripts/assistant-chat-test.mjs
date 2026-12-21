@@ -1,0 +1,226 @@
+/**
+ * 写作助手对话测试（第三批 #3：POST /projects/:id/assistant/chat + 共享解析 / 检索）：
+ * 1. extractReviseSuggestions：剥离 wd-revise 代码块、校验改法、容错；
+ * 2. rankNotesForQuery：按标题 / 标签 / 正文加权检索、摘录围绕命中词、空查询回退最近笔记；
+ * 3. 提示词组装：问这一节按「本次参考」勾选裁剪正文 / 规划 / 选中文字 / 笔记 / 文献；问我的笔记编号 + sources；
+ * 4. HTTP SSE：问这一节（start/delta/done，done 带 suggestions）、关掉参考后提示词不带正文、问我的笔记（start 带 sources、[1] 来源）、参数校验。
+ */
+import http from 'node:http'
+import fs from 'node:fs'
+import * as plugin from '../index.js'
+import { extractReviseSuggestions, rankNotesForQuery } from '../src/shared/assistant-format.js'
+import { buildChapterAssistantPrompt, buildNotesAssistantPrompt } from '../src/api/assistant.js'
+
+let passed = 0
+function check(name, cond, extra) {
+  if (!cond) throw new Error('FAIL: ' + name + (extra !== undefined ? ' :: ' + extra : ''))
+  passed++
+  console.log('ok:', name)
+}
+
+/* ── 1. 共享纯函数 ── */
+{
+  const t1 = '这段可以更紧凑。\n\n```wd-revise\n[{"original":"原文一句。","revised":"改写后的一句。","reason":"更紧凑"},{"original":"原文一句。","revised":"改写后的一句。","reason":"重复"},{"original":"","revised":"x"},{"original":"没变","revised":"没变"}]\n```'
+  const r1 = extractReviseSuggestions(t1)
+  check('wd-revise：剥离代码块并保留建议改法（去重、剔除空项与未改项）', r1.displayText === '这段可以更紧凑。' && r1.suggestions.length === 1 && r1.suggestions[0].original === '原文一句。' && r1.suggestions[0].revised === '改写后的一句。' && r1.suggestions[0].reason === '更紧凑', JSON.stringify(r1))
+  const r2 = extractReviseSuggestions('没有代码块的回答')
+  check('无代码块：原样展示、无建议', r2.displayText === '没有代码块的回答' && r2.suggestions.length === 0)
+  const r3 = extractReviseSuggestions('说明文字\n```wd-revise\nnot json\n```')
+  check('非法 JSON：代码块保留在展示文本里，不误删内容', r3.suggestions.length === 0 && r3.displayText.includes('not json'), r3.displayText)
+  const r4 = extractReviseSuggestions('开头\n```wd-revise\n{"suggestions":[{"original":"甲句。","revised":"乙句。"}]}\n```\n结尾')
+  check('对象形式 {suggestions:[…]} 也接受，reason 缺省为空串', r4.suggestions.length === 1 && r4.suggestions[0].original === '甲句。' && r4.suggestions[0].reason === '' && r4.displayText === '开头\n\n结尾', JSON.stringify(r4))
+  const r5 = extractReviseSuggestions('```wd-revise\n[{"original":"a","revised":"b"}]\n```')
+  check('只有代码块时给占位展示文本', r5.displayText === '（改法见下方建议卡）' && r5.suggestions.length === 1, r5.displayText)
+}
+
+{
+  const notes = [
+    { id: 'a', title: '霍克思翻译观', content: '霍克思在《红楼梦》英译中偏好归化式处理。', kind: 'local', tags: ['翻译'], updatedAt: '2026-12-01T00:00:00Z' },
+    { id: 'b', title: '杂记', content: '关于霍克思的会议记录：讨论异化与归化的平衡。', kind: 'zotero-annotation', tags: [], source: { page: 12 }, updatedAt: '2026-12-02T00:00:00Z' },
+    { id: 'c', title: '无关笔记', content: '今天是晴天，适合散步。', kind: 'local', tags: [], updatedAt: '2026-12-03T00:00:00Z' },
+  ]
+  const hits = rankNotesForQuery(notes, '霍克思 归化 翻译', 6)
+  check('笔记检索：标题 + 标签 + 正文命中，最相关笔记排第一', hits.length >= 2 && hits[0].note.id === 'a' && hits[0].score > 0 && hits.some(h => h.note.id === 'b'), JSON.stringify(hits.map(h => [h.note.id, h.score])))
+  check('笔记检索：摘录包含命中词', hits[0].snippet.includes('霍克思') || hits[0].snippet.includes('归化'), hits[0].snippet)
+  const top1 = rankNotesForQuery(notes, '霍克思 归化 翻译', 1)
+  check('笔记检索：limit 生效', top1.length === 1)
+  const none = rankNotesForQuery(notes, '量子力学 超导体', 4)
+  check('无命中时回退最近更新的几条（分数 0）', none.length === 3 && none[0].note.id === 'c' && none.every(h => h.score === 0), JSON.stringify(none.map(h => [h.note.id, h.score])))
+  check('空查询也回退最近更新的笔记', rankNotesForQuery(notes, '', 2).length === 2)
+  check('空笔记库返回空数组', rankNotesForQuery([], '任何问题').length === 0)
+}
+
+{
+  const chapters = [
+    { id: 'c1', title: '导论', draft: '导论正文。', plan: '导论规划', noteIds: ['n1'], refKeys: ['ITEM1'], children: [
+      { id: 'c1a', title: '研究背景', draft: '背景正文。', planDoc: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '研究背景规划' }] }] }, noteIds: ['n2'], children: [] },
+    ] },
+    { id: 'c2', title: '第二章', draft: '第二章正文。', children: [] },
+  ]
+  const notes = [
+    { id: 'n1', title: '笔记一', content: '第一章挂接的笔记内容', kind: 'local' },
+    { id: 'n2', title: '批注二', content: '下级挂接的批注内容', kind: 'zotero-annotation' },
+    { id: 'n3', title: '无关笔记', content: '未挂接内容', kind: 'local' },
+  ]
+  const refs = [{ key: 'ITEM1', title: '相关文献', creators: [{ lastName: '王' }], date: '2020' }, { key: 'ITEM2', title: '另一篇', creators: [{ lastName: '李' }], date: '2021' }]
+  const project = { title: '测试项目' }
+  const all = buildChapterAssistantPrompt({ project, chapters, chapterId: 'c1', notes, refs, include: { draft: true, plan: true, selection: true, notes: true, refs: true }, selectedText: '导论', question: '怎么写？', history: [] })
+  check('问这一节提示词：包含项目 / 章节路径 / 写作要求 / 正文 / 选中文字 / 规划（含下级）/ 挂接笔记 / 可引文献 / 问题',
+    all.prompt.includes('测试项目') && all.prompt.includes('路径：导论') && all.prompt.includes('【当前章节正文】') && all.prompt.includes('导论正文。')
+      && all.prompt.includes('【作者当前选中的文字】') && all.prompt.includes('【规划】') && all.prompt.includes('导论规划') && all.prompt.includes('研究背景规划')
+      && all.prompt.includes('【本节挂接的笔记】') && all.prompt.includes('第一章挂接的笔记内容') && all.prompt.includes('下级挂接的批注内容') && !all.prompt.includes('未挂接内容')
+      && all.prompt.includes('【可引文献】') && all.prompt.includes('相关文献') && !all.prompt.includes('另一篇')
+      && all.prompt.includes('【作者的问题】\n怎么写？'), all.prompt.slice(0, 400))
+  check('问这一节系统提示：要求 wd-revise 代码块与 original 逐字取自正文', all.system.includes('wd-revise') && all.system.includes('original') && all.system.includes('[[cite:'))
+  const clipped = buildChapterAssistantPrompt({ project, chapters, chapterId: 'c1', notes, refs, include: { draft: false, plan: false, selection: false, notes: false, refs: false }, selectedText: '导论', question: '关掉参考', history: [] })
+  check('关掉「本次参考」：正文 / 选中文字 / 规划 / 笔记 / 文献全部不进提示词',
+    !clipped.prompt.includes('【当前章节正文】') && !clipped.prompt.includes('【作者当前选中的文字】') && !clipped.prompt.includes('【规划】') && !clipped.prompt.includes('【本节挂接的笔记】') && !clipped.prompt.includes('【可引文献】')
+      && clipped.prompt.includes('【当前章节】') && clipped.prompt.includes('关掉参考'))
+  const hist = buildChapterAssistantPrompt({ project, chapters, chapterId: 'c1', notes, refs, include: {}, selectedText: '', question: '追问', history: [{ role: 'user', content: '上一个问题' }, { role: 'assistant', content: '上一个回答' }, { role: 'user', content: '追问' }] })
+  check('多轮对话：之前的问题与回答进入提示词', hist.prompt.includes('【之前的对话') && hist.prompt.includes('作者：上一个问题') && hist.prompt.includes('助手：上一个回答'))
+  const notesBuilt = buildNotesAssistantPrompt({ project, notes, question: '霍克思的笔记说了什么', history: [] })
+  check('问我的笔记提示词：检索结果编号 [1]… 并给出 sources（含 kindLabel / snippet）',
+    notesBuilt.sources.length >= 1 && notesBuilt.sources[0].index === 1 && notesBuilt.sources[0].label.startsWith('[1] ') && notesBuilt.sources[0].snippet.length > 0
+      && notesBuilt.prompt.includes('[1] ') && notesBuilt.prompt.includes('【作者的问题】\n霍克思的笔记说了什么'), JSON.stringify(notesBuilt.sources))
+  const notesLabel = buildNotesAssistantPrompt({ project, notes, question: '批注', history: [] })
+  check('来源标签区分 Zotero 批注', notesLabel.sources.some(s => s.kindLabel === 'Zotero 批注'), JSON.stringify(notesLabel.sources))
+}
+
+/* ── 2. HTTP SSE 集成 ── */
+const llmCalls = []
+let llmMode = 'revise'
+const fakeCtx = {
+  llm: {
+    listProviders: () => [{ id: 'mock', name: 'Mock' }],
+    listModels: () => [{ id: 'mock-fast', name: 'Mock Fast' }],
+    async *stream(options) {
+      const sys = String(options && options.system || '')
+      const prompt = String(options && options.messages && options.messages[0] && options.messages[0].content && options.messages[0].content[0] && options.messages[0].content[0].text || '')
+      llmCalls.push({ system: sys, prompt, model: options && options.model, provider: options && options.provider })
+      let text = '好的。'
+      if (llmMode === 'revise') text = '这段可以更紧凑。\n\n```wd-revise\n[{"original":"这是原文一句。","revised":"这是改写后的句子。","reason":"去掉冗词"}]\n```'
+      else if (llmMode === 'reply') text = '这个问题的直接回答。'
+      else if (llmMode === 'notes') text = '根据笔记[1]，霍克思偏好归化；另见 [2]。'
+      else if (llmMode === 'fail') throw new Error('模拟模型失败')
+      for (const ch of text.match(/[\s\S]{1,12}/g) || []) { await new Promise(r => setTimeout(r, 1)); yield { type: 'text-delta', text: ch } }
+      yield { type: 'finish', finish: { reason: { kind: 'stop' } } }
+    },
+  },
+  inject(services, fn) { fn({ effect: f => f(), webServer: { register: r => { route = r; return () => {} } } }) },
+}
+let route = null
+const dataDir = '/tmp/wd-assistant-chat-data'
+fs.rmSync(dataDir, { recursive: true, force: true })
+for (const suffix of ['.git-settings.json', '.backup-settings.json']) fs.rmSync(dataDir + suffix, { force: true })
+plugin.apply(fakeCtx, { dataDir, zoteroMcpUrl: 'http://127.0.0.1:23120/mcp' })
+const server = http.createServer((req, res) => { route.handler(req, res) })
+await new Promise(r => server.listen(0, '127.0.0.1', r))
+const base = `http://127.0.0.1:${server.address().port}/api/writing-desk`
+async function J(method, p, body) {
+  const res = await fetch(base + p, { method, headers: body ? { 'content-type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined })
+  const json = await res.json().catch(() => null)
+  return { status: res.status, json }
+}
+async function SSE(p, body) {
+  const res = await fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'text/event-stream' }, body: JSON.stringify(body) })
+  const raw = await res.text()
+  const events = []
+  for (const frame of raw.split('\n\n')) {
+    for (const line of frame.split('\n')) {
+      if (!line.startsWith('data:')) continue
+      try { events.push(JSON.parse(line.slice(5).trim())) } catch { /* ignore */ }
+    }
+  }
+  return { status: res.status, events, raw }
+}
+
+try {
+  const created = await J('POST', '/projects', { name: '助手测试' })
+  const pid = created.json.project.id
+  await J('PUT', `/projects/${pid}/outline`, { chapters: [
+    { id: 'ch1', title: '导论', requirement: '说明研究缺口', plan: '本节先提出问题，再给研究对象。', draft: '这是原文一句。这是第二句。', noteIds: [], refKeys: [], children: [] },
+    { id: 'ch2', title: '第二章', draft: '第二章内容。', children: [] },
+  ] })
+  const na = await J('POST', `/projects/${pid}/notes`, { title: '霍克思翻译观', content: '霍克思在《红楼梦》英译中偏好归化，强调读者接受。', tags: ['翻译', '霍克思'] })
+  const nb = await J('POST', `/projects/${pid}/notes`, { title: '读书会记录', content: '讨论霍克思与闵福德的差异：一个归化，一个异化。', tags: [] })
+  const nc = await J('POST', `/projects/${pid}/notes`, { title: '菜单', content: '晚饭吃麻婆豆腐。', tags: [] })
+  const noteA = na.json.note.id, noteB = nb.json.note.id
+  // 把 n1 挂到 ch1
+  const out = await J('GET', `/projects/${pid}/outline`)
+  out.json.chapters[0].noteIds = [noteA]
+  await J('PUT', `/projects/${pid}/outline`, { chapters: out.json.chapters })
+
+  /* A. 问这一节：流式回答 + 建议改法解析 */
+  llmCalls.length = 0; llmMode = 'revise'
+  const r1 = await SSE(`/projects/${pid}/assistant/chat`, {
+    mode: 'chapter', chapterId: 'ch1', provider: 'mock', model: 'mock-fast',
+    messages: [{ role: 'user', content: '帮我把第一句改得更紧凑' }],
+    selectedText: '这是原文一句', include: { draft: true, plan: true, selection: true, notes: true, refs: true },
+  })
+  const start1 = r1.events.find(e => e.type === 'start')
+  const done1 = r1.events.find(e => e.type === 'done')
+  const deltas1 = r1.events.filter(e => e.type === 'delta').map(e => e.text).join('')
+  check('问这一节：SSE 有 start / 多个 delta / done，流式拼接为完整回答', r1.status === 200 && !!start1 && start1.mode === 'chapter' && start1.chapterId === 'ch1' && deltas1.length > 0 && !!done1, JSON.stringify(r1.events.map(e => e.type)))
+  check('问这一节：done.displayText 去掉 wd-revise 代码块，suggestions 解析出改法', done1 && done1.displayText === '这段可以更紧凑。' && Array.isArray(done1.suggestions) && done1.suggestions.length === 1 && done1.suggestions[0].original === '这是原文一句。' && done1.suggestions[0].revised === '这是改写后的句子。' && !done1.displayText.includes('wd-revise'), JSON.stringify(done1))
+  check('问这一节：模型调用带正文 / 规划 / 要求 / 选中文字 / 挂接笔记 / 问题', llmCalls.length === 1 && llmCalls[0].model === 'mock-fast' && llmCalls[0].prompt.includes('【当前章节正文】') && llmCalls[0].prompt.includes('这是原文一句。这是第二句。')
+    && llmCalls[0].prompt.includes('【写作要求】') && llmCalls[0].prompt.includes('说明研究缺口') && llmCalls[0].prompt.includes('【规划】') && llmCalls[0].prompt.includes('本节先提出问题')
+    && llmCalls[0].prompt.includes('【作者当前选中的文字】') && llmCalls[0].prompt.includes('【本节挂接的笔记】') && llmCalls[0].prompt.includes('霍克思在《红楼梦》英译中偏好归化')
+    && llmCalls[0].prompt.includes('【作者的问题】\n帮我把第一句改得更紧凑'), llmCalls[0].prompt.slice(0, 500))
+  check('问这一节：system 带项目 AI 偏好且要求 wd-revise', llmCalls[0].system.includes('wd-revise') && llmCalls[0].system.includes('写作助手'))
+
+  /* B. 关闭所有参考 + 普通回答（无代码块 → 无建议） */
+  llmCalls.length = 0; llmMode = 'reply'
+  const r2 = await SSE(`/projects/${pid}/assistant/chat`, {
+    mode: 'chapter', chapterId: 'ch1', provider: 'mock', model: 'mock-fast',
+    messages: [{ role: 'user', content: '随便聊聊' }], include: { draft: false, plan: false, selection: false, notes: false, refs: false },
+  })
+  const done2 = r2.events.find(e => e.type === 'done')
+  check('关闭参考：提示词不再包含正文 / 规划 / 笔记', llmCalls.length === 1 && !llmCalls[0].prompt.includes('【当前章节正文】') && !llmCalls[0].prompt.includes('【规划】') && !llmCalls[0].prompt.includes('【本节挂接的笔记】') && llmCalls[0].prompt.includes('随便聊聊'))
+  check('无代码块回答：suggestions 为空，displayText 为原文', done2 && done2.displayText === '这个问题的直接回答。' && Array.isArray(done2.suggestions) && done2.suggestions.length === 0, JSON.stringify(done2))
+
+  /* C. 多轮：之前的消息进入提示词 */
+  llmCalls.length = 0; llmMode = 'reply'
+  await SSE(`/projects/${pid}/assistant/chat`, { mode: 'chapter', chapterId: 'ch1', provider: 'mock', model: 'mock-fast', messages: [
+    { role: 'user', content: '第一轮问题' }, { role: 'assistant', content: '第一轮回答' }, { role: 'user', content: '第二轮追问' },
+  ] })
+  check('多轮：历史对话进入提示词', llmCalls[0].prompt.includes('【之前的对话') && llmCalls[0].prompt.includes('作者：第一轮问题') && llmCalls[0].prompt.includes('助手：第一轮回答') && llmCalls[0].prompt.includes('【作者的问题】\n第二轮追问'))
+
+  /* D. 问我的笔记：sources 带编号，优先命中相关笔记 */
+  llmCalls.length = 0; llmMode = 'notes'
+  const r3 = await SSE(`/projects/${pid}/assistant/chat`, { mode: 'notes', provider: 'mock', model: 'mock-fast', messages: [{ role: 'user', content: '霍克思的翻译风格笔记里怎么说的？' }] })
+  const start3 = r3.events.find(e => e.type === 'start')
+  const done3 = r3.events.find(e => e.type === 'done')
+  check('问我的笔记：start 事件带 sources（编号从 1 开始、相关笔记排第一、无关笔记不出现）',
+    start3 && Array.isArray(start3.sources) && start3.sources.length >= 1 && start3.sources[0].index === 1 && [noteA, noteB].includes(start3.sources[0].id) && start3.sources.every(s => s.id !== nc || s.score === 0),
+    JSON.stringify(start3 && start3.sources))
+  check('问我的笔记：sources 字段齐全（title / kindLabel / label / snippet）', start3.sources.every(s => typeof s.title === 'string' && s.title && s.kindLabel === '笔记' && s.label.startsWith('[' + s.index + '] ') && s.snippet.length > 0), JSON.stringify(start3.sources[0]))
+  check('问我的笔记：done 带回答与 sources', done3 && done3.displayText === '根据笔记[1]，霍克思偏好归化；另见 [2]。' && Array.isArray(done3.sources) && done3.sources.length === start3.sources.length, JSON.stringify(done3))
+  check('问我的笔记：提示词用 [1] 编号的笔记原文，并要求按编号引用', llmCalls.length === 1 && llmCalls[0].prompt.includes('[1] ') && /霍克思/.test(llmCalls[0].prompt) && llmCalls[0].prompt.includes('【检索到的笔记与批注') && llmCalls[0].system.includes('[1]'))
+  check('问我的笔记：不把正文/大纲当上下文（模式隔离）', !llmCalls[0].prompt.includes('【当前章节正文】') && !llmCalls[0].prompt.includes('【可引文献】'))
+
+  /* E. 错误与校验 */
+  const bad1 = await J('POST', `/projects/${pid}/assistant/chat`, { mode: 'chapter', chapterId: 'nope', messages: [{ role: 'user', content: '问' }] })
+  check('章节不存在：返回 400', bad1.status === 400 && /章节/.test(bad1.json.error || ''), JSON.stringify(bad1))
+  const bad2 = await J('POST', `/projects/${pid}/assistant/chat`, { mode: 'notes', messages: [] })
+  check('缺少提问：返回 400', bad2.status === 400, JSON.stringify(bad2))
+  const bad3 = await J('POST', `/projects/${pid}/assistant/chat`, { mode: 'notes', messages: [{ role: 'assistant', content: '不是用户提问' }] })
+  check('最后一条不是用户消息：返回 400', bad3.status === 400, JSON.stringify(bad3))
+  llmMode = 'fail'
+  const r4 = await SSE(`/projects/${pid}/assistant/chat`, { mode: 'chapter', chapterId: 'ch1', provider: 'mock', model: 'mock-fast', messages: [{ role: 'user', content: '会失败的问题' }] })
+  const err4 = r4.events.find(e => e.type === 'error')
+  check('模型出错：SSE 发 error 事件并带消息（不让连接挂起）', r4.status === 200 && !!err4 && /模拟模型失败/.test(err4.message || ''), JSON.stringify(r4.events))
+  const missing = await J('POST', `/projects/no-such-id/assistant/chat`, { mode: 'notes', messages: [{ role: 'user', content: '问' }] })
+  check('项目不存在：返回 404', missing.status === 404)
+
+  /* F. 空笔记库：notes 模式仍能回答（sources 为空） */
+  const p2 = await J('POST', '/projects', { name: '空笔记项目' })
+  llmMode = 'reply'
+  const r5 = await SSE(`/projects/${p2.json.project.id}/assistant/chat`, { mode: 'notes', provider: 'mock', model: 'mock-fast', messages: [{ role: 'user', content: '我有什么笔记' }] })
+  const start5 = r5.events.find(e => e.type === 'start')
+  const done5 = r5.events.find(e => e.type === 'done')
+  check('空笔记库：sources 为空数组，done 正常返回', start5 && Array.isArray(start5.sources) && start5.sources.length === 0 && done5 && typeof done5.displayText === 'string', JSON.stringify(r5.events.map(e => e.type)))
+} finally {
+  server.close()
+}
+
+console.log(`\nassistant chat ok（${passed} 项）`)

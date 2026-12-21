@@ -26,7 +26,7 @@
           boardHideUsed: S.ui.boardHideUsed === true,
           orgPicked: S.ui.orgPicked === true,
           orgTab: S.ui.orgTab === 'notes' ? 'notes' : 'plan',
-          matTab: S.ui.matTab === 'refs' ? 'refs' : S.ui.matTab === 'comments' ? 'comments' : 'plan',
+          matTab: ['refs', 'comments', 'ai'].includes(S.ui.matTab) ? S.ui.matTab : 'plan',
           bodyRightTab: S.ui.bodyRightTab === 'comments' ? 'comments' : S.ui.bodyRightTab === 'refs' ? 'refs' : 'checks',
         }))
       } catch { /* ignore */ }
@@ -81,7 +81,7 @@
             if (p.orgPicked === true) S.ui.orgPicked = true
             if (p.orgTab === 'notes' || p.orgTab === 'plan') S.ui.orgTab = p.orgTab
             // 旧偏好里的 notes 页签已并入「规划」页
-            if (p.matTab === 'refs' || p.matTab === 'comments') S.ui.matTab = p.matTab
+            if (p.matTab === 'refs' || p.matTab === 'comments' || p.matTab === 'ai') S.ui.matTab = p.matTab
             else if (p.matTab === 'plan' || p.matTab === 'notes') S.ui.matTab = 'plan'
             if (p.bodyRightTab === 'comments' || p.bodyRightTab === 'refs' || p.bodyRightTab === 'checks') S.ui.bodyRightTab = p.bodyRightTab
             // 旧偏好里的整理页选中项（boardChapterId）并入共享选中项：节点还在就沿用，并视为已显式点选过
@@ -119,6 +119,7 @@
     }
 
     function togglePane(which) {
+      const wasFocus = !!S.ui.focusMode
       if (which === 'focus') {
         S.ui.focusMode = !S.ui.focusMode
         if (!S.ui.focusMode) { S.ui.leftOpen = true; S.ui.rightOpen = true; panePrefs.left = true; panePrefs.right = true }
@@ -139,6 +140,7 @@
       // 手动开关之后，纸面预算不再自动恢复 / 收起这一栏（同一宽度下尊重用户的选择）
       if (which === 'left' || which === 'right') notePaneToggled(which)
       saveUiPrefs()
+      if (wasFocus !== !!S.ui.focusMode && typeof focusPlusOnModeChange === 'function') { try { focusPlusOnModeChange(!!S.ui.focusMode) } catch { /* ignore */ } }
       render()
     }
 
@@ -385,6 +387,7 @@
         showLeft ? [renderOutlinePane(), renderPaneSplitter('left')] : renderRail('left'),
         h('div', { class: 'wd-center', 'data-region': 'center' }, renderEditorPane(), renderNotePeekDrawer()),
         showRight ? [renderPaneSplitter('right'), S.ui.dockNote ? renderDockPane() : renderMaterialsPane()] : renderRail('right'),
+        S.ui.focusMode && typeof renderFocusDock === 'function' ? renderFocusDock() : null,
         renderHistoryDrawer(),
       )
     }
@@ -440,6 +443,13 @@
             h('span', { class: 'wd-proj-go', 'aria-hidden': 'true' }, ic('right', 15)),
           ),
           h('div', { class: 'wd-proj-stats' }, ...stats),
+          (Number(p.todayWords) > 0 || Number(p.streakDays) > 0)
+            ? h('div', { class: 'wd-proj-rhythm', title: '写作节奏：今日新增字数与连续写作天数' },
+                ic('spark', 11),
+                h('span', null, (Number(p.todayWords) > 0 ? `今日 +${String(Math.round(Number(p.todayWords))).replace(/\B(?=(\d{3})+(?!\d))/g, ',')} 字` : '今日还没写')
+                  + (Number(p.streakDays) > 0 ? ` · 连续 ${Number(p.streakDays)} 天` : '')),
+              )
+            : null,
           h('div', { class: 'wd-proj-foot' },
             h('span', { class: 'wd-proj-time', title: updated ? '最近更新：' + updated : '' }, ic('history', 11), h('span', null, updated ? '更新于 ' + updated : '尚未保存修改')),
             h('span', { class: 'wd-badge', title: '引用样式' }, p.citationStyle === 'apa' ? 'APA 7' : 'GB/T 7714'),

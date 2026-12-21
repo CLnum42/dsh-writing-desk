@@ -1,4 +1,5 @@
 import { HttpError } from '../http.js'
+import { summarizeWritingStats } from '../shared/writing-stats.js'
 
 export function createShared(ctx, store, zotero, trash, backup, history, git) {
   const mustProject = id => {
@@ -21,6 +22,8 @@ export function createShared(ctx, store, zotero, trash, backup, history, git) {
 
   const projectStats = project => {
     const stats = store.getOutlineStats(project.id)
+    let rhythm = { todayWords: 0, streakDays: 0 }
+    try { rhythm = summarizeWritingStats(store.getWritingStats(project.id)) } catch { /* 统计损坏不影响项目打开 */ }
     return {
       chapterCount: stats.chapterCount,
       writtenCount: stats.writtenCount,
@@ -30,6 +33,8 @@ export function createShared(ctx, store, zotero, trash, backup, history, git) {
       fileCount: store.getFiles(project.id).length,
       refCount: store.getRefs(project.id).length,
       versionCount: store.getVersionIndex(project.id).length,
+      todayWords: rhythm.todayWords || 0,
+      streakDays: rhythm.streakDays || 0,
     }
   }
 

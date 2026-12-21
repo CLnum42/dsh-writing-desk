@@ -7,7 +7,8 @@ import { str } from '../util.js'
 import { listModelChoices } from '../llm.js'
 import { flattenCollections, findCollection, syncRefs, REF_META_FIELDS } from '../zotero-sync.js'
 import { REF_OVERRIDE_FIELD_ORDER, normalizeRefOverrideValue, sameRefOverrideValue } from '../shared/ref-override.js'
-import { flattenOutline } from '../outline.js'
+import { flattenOutline, countWords } from '../outline.js'
+import { summarizeWritingStats } from '../shared/writing-stats.js'
 import { sanitizeNoteOrder, sanitizeNoteRank } from '../note-order.js'
 import { migrateLegacyTopics } from '../legacy-topics.js'
 import { normalizeTerminology } from '../shared/text-health.js'
@@ -186,6 +187,40 @@ export function createMetaHandlers(shared) {
         migrateLegacyTopics(store, project)
         return { project, stats: projectStats(project) }
       })
+    },
+
+    /** 写作节奏与统计：今日字数 / 连续天数 / 近 30 天 / 时段偏好 / 章节字数分布（只读）。 */
+    async projectWritingStats(id) {
+      const project = mustProject(id)
+      const chapters = store.getOutline(id)
+      const flat = flattenOutline(chapters)
+      const summary = summarizeWritingStats(store.getWritingStats(id))
+      const outlineStats = store.getOutlineStats(id)
+      return {
+        projectId: id,
+        generatedAt: new Date().toISOString(),
+        todayKey: summary.todayKey,
+        todayWords: summary.todayWords,
+        streakDays: summary.streakDays,
+        days30: summary.days30,
+        totalWords30: summary.totalWords30,
+        activeDays30: summary.activeDays30,
+        hours: summary.hours,
+        slotTotals: summary.slotTotals,
+        preferredSlot: summary.preferredSlot,
+        preferredHour: summary.preferredHour,
+        bestHourWords: summary.bestHourWords,
+        totalDays: summary.totalDays,
+        totalWords: outlineStats.wordCount,
+        targetWords: outlineStats.targetWords,
+        chapters: flat.map(x => ({
+          id: x.node.id,
+          title: x.node.title || '未命名章节',
+          depth: x.depth,
+          words: countWords(x.node.draft),
+          targetWords: Number(x.node.targetWords) || 0,
+        })),
+      }
     },
 
     async patchProject(id, body) {

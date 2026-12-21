@@ -105,7 +105,16 @@
       add('terminology', '术语表…', '统一术语 / 常见异体与误写', 'book', '术语表 统一 术语 译名 glossary terminology', () => { if (typeof openTerminologyModal === 'function') openTerminologyModal() })
       add('look', '外观设置（纸面主题 / 首行缩进 / 纸纹）…', '设置 → 外观', 'eye', '外观 主题 纸面 宣纸 暖纸 灯下墨 字体 深色 浅色 首行缩进 纸纹 settings theme', () => { if (typeof openSettingsPanel === 'function') openSettingsPanel('look') }, true)
       add('ai-settings', 'AI 设置（默认模型 / 语气 / 术语偏好）…', '设置 → AI 辅助', 'spark', 'ai 设置 模型 语气 术语 人名 偏好', () => { if (typeof openSettingsPanel === 'function') openSettingsPanel('ai') })
-      add('focus', '专注模式', '隐藏顶栏与两侧栏（⌘\\）', 'focus', '专注 focus 沉浸 全屏', () => { if (typeof togglePane === 'function') togglePane('focus') }, true)
+      add('focus', '专注模式', '隐藏顶栏与两侧栏；打字机滚动 / 段落聚焦 / 全屏 / 环境声（⌘\\）', 'focus', '专注 focus 沉浸 全屏 打字机 段落 环境声 白噪音', () => { if (typeof togglePane === 'function') togglePane('focus') }, true)
+      add('writing-stats', '写作统计…', '今日字数 / 连续天数 / 近 30 天节奏 / 章节分布 / 时段偏好', 'refresh', '写作 统计 节奏 字数 连续 打卡 时长 streak stats', () => { if (typeof openWritingStatsModal === 'function') openWritingStatsModal() }, true)
+      add('ai-chat', 'AI 对话（问这一节 / 问我的笔记）', '打开右栏 AI 页签，就当前章节或笔记库提问', 'spark', 'ai 对话 问 助手 聊天 提问 笔记 chat assistant', () => {
+        if (!S.data.project) return
+        if (typeof setMode === 'function' && S.ui.mode !== 'write') setMode('write')
+        S.ui.matTab = 'ai'; S.ui.rightOpen = true; S.transient.citePinnedKeys = []
+        if (typeof saveUiPrefs === 'function') saveUiPrefs()
+        if (typeof render === 'function') render()
+        setTimeout(() => { try { const inp = rootEl && rootEl.querySelector('.wd-ai-input'); if (inp) inp.focus({ preventScroll: true }) } catch { /* ignore */ } }, 50)
+      }, true)
       add('commit', '版本提交…', '整书改动摘要 + 提交说明', 'save', '版本 提交 commit 快照 存档 保存', () => { if (typeof openCommitDialog === 'function') openCommitDialog() }, true)
       add('shortcuts', '快捷键速查', '⌥⌘/ 打开（⌘/ 被宿主占用时）', 'bulb', '快捷键 帮助 键位 shortcut help', () => { if (typeof openShortcutsModal === 'function') openShortcutsModal() })
       add('audit-manuscript', 'AI 统稿（全文只读检查）', '结构 / 引用 / 衔接 / 术语', 'spark', '统稿 检查 全文 audit ai 审读', () => { if (typeof runManuscriptAudit === 'function') runManuscriptAudit() })
@@ -153,7 +162,7 @@
         if (sc >= 0) cmdScored.push({ r, sc, i })
       })
       cmdScored.sort((a, b) => a.sc - b.sc || a.i - b.i)
-      cmdScored.slice(0, tokens.length ? 8 : 4).forEach(x => out.push(x.r))
+      cmdScored.slice(0, tokens.length ? 8 : 6).forEach(x => out.push(x.r))
       // 正文（跨章搜索，仅有关键词时）
       if (tokens.length) for (const r of quickJumpBodyHits(tokens)) out.push(r)
       // 章节

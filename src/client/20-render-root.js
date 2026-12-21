@@ -175,6 +175,7 @@
         )
         if (typeof applyAppearance === 'function') applyAppearance(app)
         rootEl.appendChild(app)
+        if (typeof focusApplyDom === 'function') { try { focusApplyDom() } catch { /* ignore */ } }
       } catch (e) {
         if (typeof destroyRichEditors === 'function') destroyRichEditors(rootEl)
         rootEl.innerHTML = ''

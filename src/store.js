@@ -3,6 +3,7 @@ import path from 'node:path'
 import { createHash, randomBytes } from 'node:crypto'
 import { richDocToMarkdown } from './shared/rich-text.js'
 import { countWords } from './shared/outline-core.js'
+import { normalizeWritingStats, recordWritingDelta } from './shared/writing-stats.js'
 
 export const CURRENT_SCHEMA_VERSION = 1
 
@@ -425,6 +426,7 @@ export function createStore(dataDir) {
     const text = hasDoc ? richDocToMarkdown(doc) : String(draft ?? '')
     const hash = hashDraft(text)
     const words = countWords(text)
+    const prevWords = typeof node.wordCount === 'number' ? node.wordCount : null
     const file = chapterPath(id, cid)
     const hadFile = fs.existsSync(file)
     const prevHash = typeof node.draftHash === 'string' ? node.draftHash : ''
@@ -443,6 +445,13 @@ export function createStore(dataDir) {
     else delete node.draftHash
     node.wordCount = words
     writeJson(fileOf(id, 'outline.json'), structure)
+    // 写作节奏统计：按单章保存的字数增量记到当天 / 当前小时（失败不影响保存）
+    if (prevWords !== null && words !== prevWords) {
+      try {
+        const nextStats = recordWritingDelta(readJson(writingStatsPath(id), null), { delta: words - prevWords })
+        writeJson(writingStatsPath(id), nextStats)
+      } catch { /* ignore */ }
+    }
     return { hash, text }
   }
 
@@ -795,6 +804,40 @@ export function createStore(dataDir) {
 
   const filesDir = id => fileOf(id, 'files')
   const notesDir = id => fileOf(id, 'notes')
+  const writingStatsPath = id => fileOf(id, 'writing-stats.json')
+  /** 项目写作节奏统计（磁盘不存在时返回空结构）。 */
+  function getWritingStats(id) {
+    return normalizeWritingStats(readJson(writingStatsPath(id), null))
+  }
+
+  /* ── AI 统稿增量缓存：按章节保存上一次局部扫描的哈希与问题，重跑时只扫改动过的章节 ── */
+  function getAuditCache(id) {
+    const raw = readJson(fileOf(id, 'audit-cache.json'), null)
+    if (!raw || typeof raw !== 'object' || !raw.entries || typeof raw.entries !== 'object') return { schema: 1, entries: {} }
+    return { schema: 1, entries: raw.entries }
+  }
+  function saveAuditCache(id, cache) {
+    const entries = cache && cache.entries && typeof cache.entries === 'object' ? cache.entries : {}
+    // 只保留当前大纲仍存在的章节，避免删章后缓存无限增长
+    let alive = null
+    try {
+      const ids = new Set()
+      const walk = nodes => { for (const n of (Array.isArray(nodes) ? nodes : [])) { if (n && n.id) ids.add(n.id); walk(n.children) } }
+      walk(readStructure(id))
+      alive = ids
+    } catch { alive = null }
+    const clean = {}
+    let count = 0
+    for (const [cid, entry] of Object.entries(entries)) {
+      if (alive && !alive.has(cid)) continue
+      if (!entry || typeof entry !== 'object' || typeof entry.key !== 'string') continue
+      clean[cid] = { key: entry.key, scannedAt: entry.scannedAt || '', issues: Array.isArray(entry.issues) ? entry.issues : [] }
+      count++
+      if (count >= 200) break
+    }
+    writeJson(fileOf(id, 'audit-cache.json'), { schema: 1, entries: clean })
+    return { schema: 1, entries: clean }
+  }
 
   return {
     dataDir,
@@ -842,6 +885,9 @@ export function createStore(dataDir) {
     saveVersionSnapshot,
     getVersionSnapshot,
     deleteVersionSnapshot,
+    getAuditCache,
+    saveAuditCache,
+    getWritingStats,
     filesDir,
     filesTextDir,
     notesDir,

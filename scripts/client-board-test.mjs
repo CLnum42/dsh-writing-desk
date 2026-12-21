@@ -1518,7 +1518,7 @@ function selectChapter(key) {
 
   const pane = client.renderMaterialsPane()
   const tabs = pane.querySelectorAll('.wd-mat-tabs .wd-mat-tab')
-  check('章节右栏页签改为「规划 / 文献 / 注释」', tabs.length === 3 && textOf(tabs[0]).startsWith('规划') && textOf(tabs[1]).startsWith('文献') && textOf(tabs[2]).startsWith('注释') && tabs[0].classList.contains('on'), tabs.map(textOf))
+  check('章节右栏页签改为「规划 / 文献 / 注释 / AI」', tabs.length === 4 && textOf(tabs[0]).startsWith('规划') && textOf(tabs[1]).startsWith('文献') && textOf(tabs[2]).startsWith('注释') && textOf(tabs[3]).startsWith('AI') && tabs[0].classList.contains('on'), tabs.map(textOf))
   check('规划页默认不显示搜索框（搜索只留给文献页）', !pane.querySelector('.wd-mat-searchrow'))
   check('父节点时右栏范围标为「含下级」', textOf(pane.querySelector('.wd-scope-chip')) === '含下级', textOf(pane.querySelector('.wd-scope-chip')))
 

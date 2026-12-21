@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { normalizeOutline, mergeOutlinePayload, normalizeComments, findChapter, flattenOutline, numberingOf, countWords, totalWords, totalTarget, parseMarkdownHeadings, draftFingerprint, commentFingerprint, scopeFileIds, scopeNoteIds, effectiveRequirement } from '../outline.js'
 import { HttpError } from '../http.js'
 import { openSse } from '../sse.js'
@@ -8,6 +9,11 @@ import { collectIssues, MARKER_RE } from '../citations.js'
 import { normalizeRichDoc, richDocToMarkdown, richDocFingerprint, markdownToRichDoc } from '../shared/rich-text.js'
 import { createSnapshot } from '../versions.js'
 import { parseManuscriptUpload, assembleManuscriptOutline } from '../manuscript-import.js'
+
+/** 统稿局部扫描缓存键：模型 + AI 偏好后的 system + 实际提示词（正文、规划、要求变化都会换键）。 */
+function auditPromptKey(modelKey, system, prompt) {
+  return createHash('sha256').update(`${modelKey}\n${system}\n${prompt}`).digest('hex')
+}
 
 export function createOutlineHandlers(shared) {
   const { ctx, store, history, mustProject, mustWritableProject } = shared
@@ -497,24 +503,24 @@ export function createOutlineHandlers(shared) {
         })
       }
 
-      // 3) 分章局部扫描（受章节数与总正文预算限制）
+      // 3) 分章局部扫描：按提示词哈希增量缓存，只对改动过的章节调用模型；受预算限制的章节留待下一批
       const MAX_SCAN = 10
       const LOCAL_BUDGET = 60000
-      const scanned = []
-      const skippedIds = []
+      const modelKey = `${String((body && body.provider) || '')}|${String((body && body.model) || '')}`
+      const cache = store.getAuditCache(id)
+      const nextEntries = { ...cache.entries }
+      const scanned = []      // 本次真正调用模型的章节
+      const reused = []       // 命中缓存、未再调用模型的章节
+      const deferred = []     // 因篇幅 / 次数预算留待下次扫描的章节
+      const warnings = []
+      const localIssues = []
+      let localPromptChars = 0
       let scanChars = 0
+      let cacheHits = 0
       for (const x of flat) {
         const draft = String(x.node.draft || '').trim()
         if (!draft) continue
         const len = Math.min(draft.length, 16000)
-        if (scanned.length >= MAX_SCAN || scanChars + len > LOCAL_BUDGET) { skippedIds.push(x.node.id); continue }
-        scanned.push(x)
-        scanChars += len
-      }
-      const warnings = []
-      const localIssues = []
-      let localPromptChars = 0
-      for (const x of scanned) {
         const eff = effectiveRequirement(chapters, x.node.id)
         const num = nums.get(x.node.id)
         const built = buildManuscriptLocalPrompt({
@@ -525,18 +531,36 @@ export function createOutlineHandlers(shared) {
           targetWords: x.node.targetWords,
           draft: x.node.draft,
         })
+        const system = applyAiPrefs(built.system, project)
+        const key = auditPromptKey(modelKey, system, built.prompt)
+        const cached = nextEntries[x.node.id]
+        if (cached && cached.key === key && Array.isArray(cached.issues)) {
+          reused.push(x)
+          cacheHits++
+          localIssues.push(...cached.issues)
+          continue
+        }
+        // 预算只约束本次真正要调用模型的章节；本轮尚未扫描任何章时，单章略超预算也先扫完这一章
+        if (scanned.length >= MAX_SCAN || (scanChars + len > LOCAL_BUDGET && scanned.length > 0)) { deferred.push(x); continue }
+        scanned.push(x)
+        scanChars += len
         localPromptChars += built.prompt.length
         try {
           const raw = await streamText(ctx, {
             provider: body && body.provider,
             model: body && body.model,
-            system: applyAiPrefs(built.system, project),
+            system,
             prompt: built.prompt,
           })
-          localIssues.push(...parseManuscriptIssues(raw, { chapters, mode: 'local', fixedChapterId: x.node.id, max: 6 }))
+          const freshIssues = parseManuscriptIssues(raw, { chapters, mode: 'local', fixedChapterId: x.node.id, max: 6 })
+          localIssues.push(...freshIssues)
+          nextEntries[x.node.id] = { key, scannedAt: new Date().toISOString(), issues: freshIssues }
         } catch (e) {
           warnings.push(`第「${x.node.title || '未命名章节'}」局部扫描失败：${e?.message || String(e)}`)
         }
+      }
+      if (scanChars > 0) {
+        try { store.saveAuditCache(id, { schema: 1, entries: nextEntries }) } catch { /* 缓存写入失败不影响本次检查 */ }
       }
 
       // 4) 跨章一致性检查
@@ -564,7 +588,9 @@ export function createOutlineHandlers(shared) {
       const countsByCategory = {}
       for (const k of Object.keys(MANUSCRIPT_CATEGORY_LABELS)) countsByCategory[k] = 0
       for (const i of issues) countsByCategory[i.category] = (countsByCategory[i.category] || 0) + 1
-      const scannedIds = new Set(scanned.map(x => x.node.id))
+      const covered = [...scanned, ...reused]
+      const scannedIds = new Set(covered.map(x => x.node.id))
+      const deferredIds = deferred.map(x => x.node.id)
       const totalWords = flat.reduce((s, x) => s + countWords(x.node.draft), 0)
       return {
         projectId: id,
@@ -575,12 +601,25 @@ export function createOutlineHandlers(shared) {
         warnings,
         coverage: {
           totalChapters: flat.length,
-          scannedChapters: scanned.length,
-          skippedChapters: skippedIds.length,
+          scannedChapters: covered.length,
+          freshChapters: scanned.length,
+          cachedChapters: reused.length,
+          reusedChapters: reused.length,
+          deferredChapters: deferred.length,
+          deferredChapterIds: deferredIds,
+          deferredWords: deferred.reduce((s, x) => s + countWords(x.node.draft), 0),
+          hasMore: deferred.length > 0,
+          skippedChapters: deferred.length,
           scannedChapterIds: [...scannedIds],
-          skippedChapterIds: skippedIds,
+          skippedChapterIds: deferredIds,
           totalWords,
-          scannedWords: scanned.reduce((s, x) => s + countWords(x.node.draft), 0),
+          scannedWords: covered.reduce((s, x) => s + countWords(x.node.draft), 0),
+        },
+        cache: {
+          hits: cacheHits,
+          misses: scanned.length,
+          deferred: deferred.length,
+          hasMore: deferred.length > 0,
         },
         context: {
           promptChars: crossBuilt.prompt.length + localPromptChars,

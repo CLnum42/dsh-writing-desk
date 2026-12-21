@@ -463,9 +463,12 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
         if (entry && typeof syncRichChapterDerived === 'function') { try { syncRichChapterDerived(current, handle, entry) } catch { /* ignore */ } }
         // 行内触发：正文里打 `[[` 或 `@` 弹出文献候选（筛选、↑↓、Enter 插入）
         if (typeof syncRichInlineCite === 'function') { try { syncRichInlineCite(handle, current) } catch { /* ignore */ } }
+        if (typeof focusApplyParagraphDim === 'function' && handle && handle.view) { try { focusApplyParagraphDim(handle.view) } catch { /* ignore */ } }
       },
       onSelectionChange() {
         paintRef.paint()
+        // 专注模式 2.0：打字机滚动 + 当前段之外降噪
+        if (typeof focusTypewriterScroll === 'function') { try { focusTypewriterScroll(handle) } catch { /* ignore */ } }
         // 章节正文与全文视图里选中文字都弹出选区浮条（注释 / 引用 / 润色 / AI 改写）
         if (typeof syncRichSelectionBar === 'function') { try { syncRichSelectionBar() } catch { /* ignore */ } }
         if (typeof syncRichInlineCite === 'function') { try { syncRichInlineCite(handle, current) } catch { /* ignore */ } }

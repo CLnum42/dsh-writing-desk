@@ -13,6 +13,7 @@ import { createHistoryService } from '../history.js'
 import { createGitBackupService } from '../git-backup.js'
 import { createGitHandlers } from './git.js'
 import { createTextHealthHandlers } from './text-health.js'
+import { createAssistantHandlers } from './assistant.js'
 
 export function createHandlers(ctx, store, zotero) {
   const backup = createBackupService(store)
@@ -37,5 +38,6 @@ export function createHandlers(ctx, store, zotero) {
     ...createHistoryHandlers(shared),
     ...createGitHandlers(shared),
     ...createTextHealthHandlers(shared),
+    ...createAssistantHandlers(shared),
   }
 }

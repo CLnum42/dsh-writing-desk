@@ -292,6 +292,10 @@
     }
 
     function renderEditorBody() {
+      if (typeof noteWritingSession === 'function' && typeof currentDraftRoot === 'function') {
+        const _hit = currentDraftRoot()
+        if (_hit && _hit.node) noteWritingSession(_hit.node.id)
+      }
       const hit = currentDraftRoot()
       if (!hit) return renderEditorEmpty()
       const chapter = hit.node
@@ -322,7 +326,7 @@
       const iss = clientIssues()
       const target = targetNow
       // 底栏（与全文共用 buildEditorFoot）：字数 / 目标字数 + 4px 进度条；引用检查只在有问题时出现
-      const foot = buildEditorFoot({ words, target, issues: iss })
+      const foot = buildEditorFoot({ words, target, issues: iss, sessionTimer: true })
 
       const commitReady = commitHasChanges()
       const historyBar = typeof buildRichHistoryBar === 'function'

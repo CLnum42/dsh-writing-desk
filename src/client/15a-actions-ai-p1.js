@@ -538,7 +538,7 @@
       if (st.loading && !st.result) {
         manuscriptAuditBodyEl.replaceChildren(
           h('div', { class: 'wd-audit-loading' }, ic('spark', 14), 'AI 正在分章扫描全文并做跨章一致性检查…'),
-          h('div', { class: 'wd-form-hint' }, '只读检查，不会改动任何正文。章节较多时会分批扫描，可能稍慢。'),
+          h('div', { class: 'wd-form-hint' }, '只读检查，不会改动任何正文。已扫描过且未改动的章节会自动复用缓存，只重扫改动过的章节；章节较多时会分批扫描，可稍后继续。'),
         )
         return
       }
@@ -556,14 +556,23 @@
       for (const it of issues) counts[it.category] = (counts[it.category] || 0) + 1
       const cov = r.coverage || {}
       const warnings = Array.isArray(r.warnings) ? r.warnings : []
+      const cacheInfo = (cov.cachedChapters || cov.freshChapters) ? `（本次新扫 ${cov.freshChapters || 0} 章 · 复用缓存 ${cov.cachedChapters || 0} 章${cov.deferredChapters ? ` · 待下次 ${cov.deferredChapters} 章` : ''}）` : ''
       const meta = h('div', { class: 'wd-audit-meta' },
-        `已扫描 ${cov.scannedChapters || 0}/${cov.totalChapters || 0} 章 · 全文 ${cov.totalWords || 0} 字（扫描 ${cov.scannedWords || 0} 字）· 模型 ${r.modelLabel || r.model || aiModelLabel()}`
-        + (st.loading ? ' · 重新检查中…' : ''),
+        `已扫描 ${cov.scannedChapters || 0}/${cov.totalChapters || 0} 章${cacheInfo} · 全文 ${cov.totalWords || 0} 字（扫描 ${cov.scannedWords || 0} 字）· 模型 ${r.modelLabel || r.model || aiModelLabel()}`
+        + (st.loading ? ' · 正在扫描…' : ''),
       )
       const hint = h('div', { class: 'wd-form-hint' },
         '只读检查，不会改动正文。结构与引用由确定性规则检查，衔接 / 重复 / 术语 / 规划由 AI 判断并已校验章节与引文；点「定位」跳到原句，点「生成修改建议」送入修订预览，确认后才会写入。',
       )
-      const skipNote = cov.skippedChapters ? h('div', { class: 'wd-form-hint wd-ms-warn' }, `受篇幅预算限制，有 ${cov.skippedChapters} 章未做局部 AI 扫描（仍参与跨章一致性、结构与引用检查）。`) : null
+      const deferredN = Number(cov.deferredChapters != null ? cov.deferredChapters : cov.skippedChapters) || 0
+      const skipNote = deferredN ? h('div', { class: 'wd-form-hint wd-ms-warn wd-ms-deferred', dataset: { msDeferred: String(deferredN) } },
+        `受篇幅预算限制，还有 ${deferredN} 章待下次扫描（仍参与跨章一致性、结构与引用检查）。已扫描的章节已写入缓存，继续时不会重复调用模型。`,
+        h('button', {
+          class: 'wd-btn wd-btn-sm wd-ms-continue', type: 'button', dataset: { msAction: 'continue' },
+          disabled: !!st.loading,
+          onClick: () => { if (!manuscriptAuditModal || manuscriptAuditModal.loading) return; executeManuscriptAudit() },
+        }, ic('spark', 12), `继续扫描剩余 ${deferredN} 章`),
+      ) : null
       const warnBlock = warnings.length ? h('div', { class: 'wd-ms-warn' }, warnings.map(w => h('div', null, '· ' + w))) : null
       const filter = st.filter || 'all'
       const chip = (key, label, n) => h('button', {
