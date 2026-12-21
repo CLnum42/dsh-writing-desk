@@ -422,11 +422,11 @@ function makeFetch() {
         meta: { exportedAt: '2026-12-20T09:00:00.000Z', projectName: '四段导航冒烟', versionId: '', scope: 'all', styleKey: 'gb7714', noteStyle: 'footnote', docTitle: '四段导航冒烟' },
         styleKey: 'gb7714', noteStyle: 'footnote',
         chapters: [
-          { id: 'c2', title: '第二章', importedTitle: '第二章（外部修订）', status: 'changed', staleSinceExport: true, titleChanged: true, bodyChanged: true, notesChanged: true, notesUpdated: 1, notesAdded: 0, blocksChanged: 2, preservedStructured: 1, structuredRefsAtRisk: true, oldWords: 7, newWords: 10, deltaWords: 3, foundBy: 'anchor', canApply: true },
-          { id: 'c3', title: '第三章', importedTitle: '第三章', status: 'unchanged', staleSinceExport: false, titleChanged: false, bodyChanged: false, notesChanged: false, notesUpdated: 0, notesAdded: 0, blocksChanged: 0, preservedStructured: 0, structuredRefsAtRisk: false, oldWords: 7, newWords: 7, deltaWords: 0, foundBy: 'anchor', canApply: false },
+          { id: 'c2', title: '第二章', importedTitle: '第二章（外部修订）', status: 'changed', staleSinceExport: true, titleChanged: true, bodyChanged: true, notesChanged: true, notesUpdated: 1, notesAdded: 0, blocksChanged: 2, preservedStructured: 1, restoredStructured: 2, structuredRefsAtRisk: true, oldWords: 7, newWords: 10, deltaWords: 3, foundBy: 'anchor', canApply: true },
+          { id: 'c3', title: '第三章', importedTitle: '第三章', status: 'unchanged', staleSinceExport: false, titleChanged: false, bodyChanged: false, notesChanged: false, notesUpdated: 0, notesAdded: 0, blocksChanged: 0, preservedStructured: 0, restoredStructured: 0, structuredRefsAtRisk: false, oldWords: 7, newWords: 7, deltaWords: 0, foundBy: 'anchor', canApply: false },
         ],
         changedCount: 1, unchangedCount: 1, requiresStaleConfirm: true, canApply: true,
-        warnings: ['部分被修改的段落包含文献引用 / 交叉引用 / 注释锚点'],
+        warnings: ['部分被修改段落里的文献引用 / 交叉引用未能按导出时的显示文字自动还原为结构化对象'],
       }
       return json(JSON.parse(JSON.stringify(fixture)))
     }
@@ -2755,6 +2755,33 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && server.backupSettings.autoKeepRecent === 12 && textOf(doc.body).includes('本机备份设置已保存'),
     setP2Call ? JSON.stringify(setP2Call.body) : 'no-call')
   client.closeModal(true)
+  /* ── 外观页签 + 旧「正文字体」入口已清理 ── */
+  await client.openSettingsPanel('look')
+  await sleep(30)
+  {
+    const lookModal = doc.body.querySelector('.wd-modal')
+    const lookText = lookModal ? textOf(lookModal) : ''
+    const themeBtns = lookModal ? Array.from(lookModal.querySelectorAll('.wd-look-theme')) : []
+    const activeTheme = themeBtns.find(b => String(b.className || '').includes('is-active'))
+    check('设置「外观」页签：四个纸面主题，默认选中「宣纸衬线」',
+      themeBtns.length === 4 && activeTheme && textOf(activeTheme).includes('宣纸衬线') && S.ui.paperTheme === 'xuan' && lookText.includes('正文字体随纸面主题'),
+      { n: themeBtns.length, active: activeTheme && textOf(activeTheme), theme: S.ui.paperTheme })
+    const warmBtn = themeBtns.find(b => textOf(b).includes('暖纸'))
+    if (warmBtn) fire(warmBtn, 'click', { target: warmBtn })
+    await sleep(20)
+    const appEl = hostP0.querySelector('.wd-app')
+    check('切换「暖纸」主题：data-paper=warm 且不再有独立正文字体偏好',
+      S.ui.paperTheme === 'warm' && appEl && appEl.getAttribute('data-paper') === 'warm' && !appEl.getAttribute('data-body-font'),
+      { theme: S.ui.paperTheme, paper: appEl && appEl.getAttribute('data-paper') })
+    const xuanBtn = Array.from(doc.body.querySelectorAll('.wd-modal .wd-look-theme')).find(b => textOf(b).includes('宣纸衬线'))
+    if (xuanBtn) fire(xuanBtn, 'click', { target: xuanBtn })
+    await sleep(20)
+    check('切回「宣纸衬线」：data-paper=xuan',
+      S.ui.paperTheme === 'xuan' && hostP0.querySelector('.wd-app') && hostP0.querySelector('.wd-app').getAttribute('data-paper') === 'xuan',
+      { theme: S.ui.paperTheme })
+  }
+  check('旧「正文字体」入口已从源码移除', !body.includes('setBodyFont') && !body.includes('正文字体：黑体') && !body.includes('data-body-font'))
+  client.closeModal(true)
   await client.openDataPanel()
   await sleep(20)
   modalP2 = doc.body.querySelector('.wd-modal')
@@ -3085,6 +3112,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
         && previewText.includes('未变化') && previewText.includes('导出后本地有修改') && previewText.includes('导入提醒')
         && previewText.includes('1 章有修改') && previewText.includes('1 章未变化'),
       previewText.slice(0, 300))
+    check('回导预览显示已还原的结构化引用数', previewText.includes('已还原结构化引用 2 处'), previewText.slice(0, 400))
     check('回导预览上传的是文件内容与格式', (server.importPreviewCalls || []).length === 1 && server.importPreviewCalls[0].format === 'md' && server.importPreviewCalls[0].dataBase64 === Buffer.from('dummy markdown!!').toString('base64'))
     let applyBtn = prevModal && byText(prevModal, 'button', '导入并生成新版本')
     check('stale 需要确认：未勾选时「导入并生成新版本」禁用', !!applyBtn && applyBtn.disabled === true)

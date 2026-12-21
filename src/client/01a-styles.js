@@ -151,7 +151,7 @@ ${WD_TOKEN_SCOPE} {
   --wd-fs-h: 16px;
   --wd-fs-body: 16px;
   --wd-lh-body: 1.95;
-  /* 正文字体：默认跟随界面字体；偏好里可切到宋体（Songti SC / Noto Serif CJK SC）。 */
+  /* 正文字体：跟随界面字体；「宣纸衬线」纸面主题（[data-paper="xuan"]）改为宋体（Songti SC / Noto Serif CJK SC）。 */
   --wd-font-body: inherit;
   --wd-paper-max: 820px;
   /* 间距标尺：元素内 padding 用 s-2/s-3，组间 gap 用 s-2/s-3，分区之间 s-4/s-6，页面留白 s-8 以上。 */
@@ -172,8 +172,6 @@ ${WD_DARK_SCOPE} {${WD_DARK_TOKENS}}
   ${WD_DARK_SCOPE_MEDIA} {${WD_DARK_TOKENS}}
 }
 .wd-app { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--wd-canvas); }
-/* 正文字体偏好：宋体（学术写作常用）；只改纸面与镜像层，界面字体不变 */
-.wd-app[data-body-font="serif"] { --wd-font-body: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", serif; }
 .wd-iconbtn.on { color: var(--wd-accent); background: var(--wd-accent-soft); }
 .wd-app * { box-sizing: border-box; }
 .wd-app button, .wd-app input, .wd-app select, .wd-app textarea { font-family: inherit; }

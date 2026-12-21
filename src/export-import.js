@@ -223,7 +223,7 @@ async function analyzeInternal(shared, id, body, projectOverride) {
     const baselineMd = normMd(richDocToMarkdown(baseDoc))
     const importedMd = normMd(richDocToMarkdown(importedDoc))
     const bodyChanged = importedMd !== baselineMd
-    let mergeInfo = { doc: originalDoc, changedBlocks: 0, preservedStructured: 0, structuredRefsAtRisk: false }
+    let mergeInfo = { doc: originalDoc, changedBlocks: 0, preservedStructured: 0, restoredStructured: 0, unrestoredStructured: 0, structuredRefsAtRisk: false }
     if (bodyChanged) {
       mergeInfo = mergeImportedRichDoc({ originalDoc, baselineText, importedMarkdown: canon.text })
     }
@@ -265,7 +265,7 @@ async function analyzeInternal(shared, id, body, projectOverride) {
     const staleSinceExport = !!target.localChanged
     if (bodyChanged && mergeInfo.structuredRefsAtRisk && !structuredRiskWarned) {
       structuredRiskWarned = true
-      warnings.push('部分被修改的段落包含文献引用 / 交叉引用 / 注释锚点，这些位置会保留导出文件中的显示文字（变为普通文字）；未修改的段落会保留原结构化对象')
+      warnings.push('部分被修改段落里的文献引用 / 交叉引用未能按导出时的显示文字自动还原为结构化对象（显示文字被改写或拆分），这些位置会保留为普通文字，可在正文中重新插入引用；其余能对应上的引用与未修改段落均保留结构化对象')
     }
     const item = {
       id: chapterId,
@@ -281,6 +281,7 @@ async function analyzeInternal(shared, id, body, projectOverride) {
       notesAdded,
       blocksChanged: mergeInfo.changedBlocks,
       preservedStructured: mergeInfo.preservedStructured,
+      restoredStructured: mergeInfo.restoredStructured || 0,
       structuredRefsAtRisk: !!mergeInfo.structuredRefsAtRisk,
       oldWords,
       newWords,

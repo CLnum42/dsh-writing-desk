@@ -17,7 +17,6 @@
           dockNote: S.ui.dockNote || null,
           rightWidth: S.ui.rightWidth,
           outlineWidth: S.ui.outlineWidth,
-          bodyFont: S.ui.bodyFont === 'serif' ? 'serif' : 'sans',
           paperTheme: ['warm', 'xuan', 'ink'].includes(S.ui.paperTheme) ? S.ui.paperTheme : 'auto',
           firstLineIndent: S.ui.firstLineIndent !== false,
           paperGrain: S.ui.paperGrain !== false,
@@ -44,8 +43,7 @@
       S.ui.rightWidth = PANE_LIMITS.right.def
       S.ui.outlineWidth = PANE_LIMITS.left.def
       S.ui.refsShowAll = false
-      S.ui.bodyFont = 'sans'
-      S.ui.paperTheme = 'auto'
+      S.ui.paperTheme = 'xuan'
       S.ui.firstLineIndent = true
       S.ui.paperGrain = true
       S.ui.noteNavTagOpen = undefined
@@ -73,7 +71,6 @@
             if (typeof p.dockNote === 'string' && p.dockNote) S.ui.dockNote = p.dockNote
             if (typeof p.rightWidth === 'number' && isFinite(p.rightWidth)) S.ui.rightWidth = clampPaneWidth('right', p.rightWidth)
             if (typeof p.outlineWidth === 'number' && isFinite(p.outlineWidth)) S.ui.outlineWidth = clampPaneWidth('left', p.outlineWidth)
-            if (p.bodyFont === 'serif' || p.bodyFont === 'sans') S.ui.bodyFont = p.bodyFont
             if (['auto', 'warm', 'xuan', 'ink'].includes(p.paperTheme)) S.ui.paperTheme = p.paperTheme
             if (p.firstLineIndent === false) S.ui.firstLineIndent = false
             if (p.paperGrain === false) S.ui.paperGrain = false
@@ -289,14 +286,13 @@
           }, ic('focus', 15))
         : null
 
-      // 「更多」按作用域分组：项目（项目设置：题目 / 副标题 / 默认引用样式 / Zotero）→ 外观（正文字体）→ 帮助（快捷键）→ 数据（回收站）。
+      // 「更多」按作用域分组：项目（项目设置：题目 / 副标题 / 默认引用样式 / Zotero）→ 外观（纸面主题 / 首行缩进 / 纸纹）→ 帮助（快捷键）→ 数据（回收站）。
       // 引用样式的项目默认值只在「项目设置」里改；导出时在导出弹窗里单独选（仅本次导出），不再在「更多」里放第二套入口。
+      // 正文字体只随纸面主题（宣纸衬线 = 宋体，其余跟随界面字体），不再单独放「黑体 / 宋体」开关。
       const moreItems = []
       if (S.data.project) {
         moreItems.push({ label: '项目设置…', icon: 'settings', onClick: openProjectSettings })
         moreItems.push({ divider: true })
-        moreItems.push({ label: '正文字体：黑体', icon: 'pen', checked: S.ui.bodyFont !== 'serif', onClick: () => setBodyFont('sans') })
-        moreItems.push({ label: '正文字体：宋体', icon: 'pen', checked: S.ui.bodyFont === 'serif', onClick: () => setBodyFont('serif') })
         moreItems.push({ label: '外观（纸面主题 / 首行缩进 / 纸纹）…', icon: 'pen', onClick: () => openSettingsPanel('look') })
         moreItems.push({ divider: true })
         moreItems.push({ label: '快捷键一览', icon: 'note', onClick: openShortcutsModal })
@@ -308,7 +304,7 @@
       moreItems.push({ label: '设置（Git / GitHub 云备份 / 本机备份 / AI 辅助）…', icon: 'settings', onClick: () => openSettingsPanel('git') })
       moreItems.push({ label: '数据与备份…', icon: 'save', onClick: openDataPanel })
       moreItems.push({ label: '回收站', icon: 'trash', onClick: openTrashModal })
-      const moreBtn = h('button', { class: 'wd-iconbtn', type: 'button', title: '更多（项目设置 / 正文字体 / 快捷键 / 设置 / 数据与备份 / 回收站）', 'aria-label': '更多', 'aria-haspopup': 'menu', dataset: { moreBtn: '1' }, onClick: e => {
+      const moreBtn = h('button', { class: 'wd-iconbtn', type: 'button', title: '更多（项目设置 / 外观 / 快捷键 / 设置 / 数据与备份 / 回收站）', 'aria-label': '更多', 'aria-haspopup': 'menu', dataset: { moreBtn: '1' }, onClick: e => {
         let anchor = e.currentTarget
         if (S.ui.historyOpen) { toggleHistory(false); anchor = rootEl && rootEl.querySelector('[data-more-btn]') }
         if (anchor) openMenu(anchor, moreItems)
@@ -325,22 +321,10 @@
       )
     }
 
-    /** 正文字体偏好：黑体（默认）/ 宋体；只影响纸面与镜像层，按项目记住。 */
-    function setBodyFont(font) {
-      const next = font === 'serif' ? 'serif' : 'sans'
-      if (S.ui.bodyFont === next) return
-      S.ui.bodyFont = next
-      saveUiPrefs()
-      const app = rootEl && rootEl.querySelector('.wd-app')
-      if (app) app.dataset.bodyFont = next
-      toast(next === 'serif' ? '正文字体：宋体' : '正文字体：黑体')
-    }
-
     /** P4 外观：把偏好写到 .wd-app 的 data-* 上（每次整树重绘后由 20-render-root 再调一次）。 */
     function applyAppearance(app) {
       const el = app || (rootEl && rootEl.querySelector('.wd-app'))
       if (!el || !el.dataset) return
-      el.dataset.bodyFont = S.ui.bodyFont === 'serif' ? 'serif' : 'sans'
       el.dataset.paper = S.ui.paperTheme === 'xuan' ? 'xuan' : 'warm'
       el.dataset.indent = S.ui.firstLineIndent !== false ? '1' : '0'
       el.dataset.grain = S.ui.paperGrain !== false ? '1' : '0'

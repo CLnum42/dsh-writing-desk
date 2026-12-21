@@ -459,7 +459,7 @@
           h('label', { class: 'wd-settings-check' }, indentCk, ' 正文首行缩进 2 字符（中文排版惯例；只影响显示）'),
           h('label', { class: 'wd-settings-check' }, grainCk, ' 纸纹微噪点（纸面加一层极淡的纤维纹理）'),
         ))
-        frag.appendChild(h('div', { class: 'wd-data-sub' }, '正文字体（黑体 / 宋体）仍在顶栏「更多」里切换；选「宣纸衬线」时正文固定用宋体。'))
+        frag.appendChild(h('div', { class: 'wd-data-sub' }, '正文字体随纸面主题：选「宣纸衬线」时正文为宋体，其余主题跟随界面字体（黑体）；原顶栏「更多」里的「正文字体」开关已移除。'))
         return frag
       }
 

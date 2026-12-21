@@ -181,12 +181,13 @@
         const badges = []
         badges.push(h('span', { class: 'wd-badge ' + (changed ? 'wd-badge-accent' : 'wd-badge-ok') }, changed ? '有修改' : '未变化'))
         if (item.staleSinceExport) badges.push(h('span', { class: 'wd-badge wd-badge-warn', title: '该章节在导出之后又在本地改过；导入会以文件内容为基准覆盖，未修改段落仍保留本地结构化内容' }, '导出后本地有修改'))
-        if (item.structuredRefsAtRisk) badges.push(h('span', { class: 'wd-badge wd-badge-warn', title: '修改段落中的文献引用 / 交叉引用会变成导出文件里的显示文字；未修改段落保留结构化对象' }, '含结构化引用'))
+        if (item.structuredRefsAtRisk) badges.push(h('span', { class: 'wd-badge wd-badge-warn', title: '部分修改段落里的文献引用 / 交叉引用没能按导出时的显示文字还原为结构化对象，会保留为普通文字；其余引用与未修改段落保留结构化对象' }, '含结构化引用'))
         const detail = []
         if (item.titleChanged) detail.push(`标题：「${item.title}」→「${item.importedTitle}」`)
         if (item.bodyChanged) detail.push(`改动段落 ${item.blocksChanged} 块 · 字数 ${item.deltaWords >= 0 ? '+' : ''}${item.deltaWords}（${item.oldWords} → ${item.newWords}）`)
         if (item.notesAdded || item.notesUpdated) detail.push(`注释：更新 ${item.notesUpdated || 0} 条 / 新增 ${item.notesAdded || 0} 条`)
         if (item.preservedStructured) detail.push(`保留结构化段落 ${item.preservedStructured} 块`)
+        if (item.restoredStructured) detail.push(`已还原结构化引用 ${item.restoredStructured} 处`)
         if (!detail.length) detail.push('内容与导出版本一致')
         return h('div', { class: 'wd-import-preview-row', style: { padding: '8px 10px', border: '1px solid var(--wd-border-soft)', borderRadius: '8px', marginBottom: '6px', background: 'var(--wd-bg)' } },
           h('div', { style: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px' } },

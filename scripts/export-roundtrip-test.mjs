@@ -14,7 +14,8 @@ import * as plugin from '../index.js'
 import { readZip } from '../src/files.js'
 import { formatDocument } from '../src/citations.js'
 import { buildDocx } from '../src/docx.js'
-import { readDocxForImport } from '../src/export-roundtrip.js'
+import { readDocxForImport, mergeImportedRichDoc, toRichDoc } from '../src/export-roundtrip.js'
+import { richDocToMarkdown } from '../src/shared/rich-text.js'
 
 const dataDir = '/tmp/wd-roundtrip-data'
 fs.rmSync(dataDir, { recursive: true, force: true })
@@ -144,9 +145,9 @@ try {
     itemOne && itemOne.status === 'changed' && itemOne.titleChanged && itemOne.bodyChanged && itemOne.notesUpdated === 1 && itemOne.staleSinceExport === false,
     JSON.stringify(itemOne))
   check('外部修改预览：第二章识别改动', itemTwo && itemTwo.status === 'changed' && itemTwo.bodyChanged && !itemTwo.titleChanged)
-  check('修改段落含结构化引用时给出提醒',
-    itemOne.structuredRefsAtRisk && prevEdited.warnings.some(w => w.includes('结构化')) || prevEdited.warnings.some(w => w.includes('普通文字')),
-    JSON.stringify(prevEdited.warnings))
+  check('修改段落中的文献引用 / 交叉引用自动还原，不再降级为普通文字',
+    itemOne.structuredRefsAtRisk === false && itemOne.restoredStructured === 2 && !prevEdited.warnings.some(w => w.includes('结构化') || w.includes('普通文字')),
+    JSON.stringify({ risk: itemOne.structuredRefsAtRisk, restored: itemOne.restoredStructured, warnings: prevEdited.warnings }))
   check('外部修改预览未写入本地', (await J('GET', `/projects/${pid}/outline`)).chapters[0].title === '第一章 导论')
 
   const versionsBefore = await J('GET', `/projects/${pid}/versions`)
@@ -158,8 +159,13 @@ try {
   const c2 = afterMd.chapters.find(c => c.id === 'ch_two')
   check('应用后标题更新', c1.title === '第一章 导论（修订）')
   check('应用后正文含外部修改', c1.draft.includes('（外部补充）') && c1.draft.includes('第三段文末（外部重写）'))
-  check('未修改段落保留文献引用结构化对象', (c1.draft.match(/\[\[cite:/g) || []).length === 1 && c1.draft.includes('第二段不需要修改，再次引用 [[cite:' + ref.key + ']]'))
-  check('修改段落中的引用按导入显示文字保留', !c1.draft.includes('[[cite:' + ref.key + ']][[cite') && c1.draft.split('（外部补充）')[1].includes('[1]'))
+  check('未修改段落保留文献引用结构化对象', (c1.draft.match(/\[\[cite:/g) || []).length === 2 && c1.draft.includes('第二段不需要修改，再次引用 [[cite:' + ref.key + ']]'))
+  check('修改段落中的文献引用 / 交叉引用还原为结构化对象',
+    c1.draft.includes('（外部补充） [[cite:' + ref.key + ']]') && c1.draft.includes('[[xref:no_such_target|见]]'),
+    c1.draft)
+  const c1Doc = (await J('GET', `/projects/${pid}/chapters/ch_one/doc`)).doc
+  const c1DocJson = JSON.stringify(c1Doc)
+  check('章节 doc 中确实写回 citation / xref 结构化节点', c1DocJson.includes('"type":"citation"') && c1DocJson.includes('"type":"xref"') && c1DocJson.includes(ref.key))
   check('注释正文按导入内容更新', Array.isArray(c1.comments) && c1.comments.some(cm => cm.marker === 1 && cm.body === '脚注外部修订内容'))
   check('图题 / 表题 / 表格保持', c1.draft.includes('[[figure:fig1|图标签|图片图题|file_missing]]') && c1.draft.includes('[[tablecap:tab1|表格标题]]') && c1.draft.includes('| 列一 | 列二 |'))
   check('第二章正文更新', c2.draft.includes('第二章原有正文（外部改动）'))
@@ -210,7 +216,11 @@ try {
   check('DOCX 外部修改应用成功并生成版本', appliedDx.applied.length === 1 && appliedDx.version && appliedDx.version.reason === 'commit')
   const afterDx = await J('GET', `/projects/${pid}/outline`)
   const dxC1 = afterDx.chapters.find(c => c.id === 'ch_one')
-  check('DOCX 修改写回且注释/引用保留', dxC1.draft.includes('（Word 外部加字）') && dxC1.draft.includes('[[cite:' + ref.key + ']]') || (dxC1.draft.includes('（Word 外部加字）') && dxC1.draft.includes('（外部补充）')))
+  check('DOCX 修改写回且修改段落引用还原为结构化对象',
+    dxItem1.structuredRefsAtRisk === false && dxItem1.restoredStructured === 1 &&
+    dxC1.draft.includes('（Word 外部加字）（外部补充） [[cite:' + ref.key + ']]') &&
+    (dxC1.draft.match(/\[\[cite:/g) || []).length === 2,
+    JSON.stringify({ restored: dxItem1.restoredStructured, draft: dxC1.draft }))
 
   /* ── 7. 范围导出回导（只动所选章节） ── */
   const mdScoped = await J('POST', `/projects/${pid}/export`, { format: 'md', chapterIds: ['ch_two'] })
@@ -246,6 +256,104 @@ try {
   check('损坏 DOCX 返回 400', badDocx.status === 400 && String(badDocx.json.error).includes('DOCX'))
   const emptyUp = await raw('POST', `/projects/${pid}/export/import/preview`, { filename: 'empty.md', format: 'md', dataBase64: '' })
   check('空上传返回 400', emptyUp.status === 400)
+
+  /* ── 11. 显示文字被改写 / 删除：部分还原 + 降级提醒 ── */
+  const before3 = await J('GET', `/projects/${pid}/outline`)
+  const ch3Draft = [
+    `甲段引用 ${cite} 与 ${cite}。`,
+    '',
+    `乙段引用 ${cite}，并交叉引用 [[xref:ch_two|见]]。`,
+  ].join('\n')
+  await J('PUT', `/projects/${pid}/outline`, { chapters: [...before3.chapters, { id: 'ch_three', title: '第三章 风险用例', draft: ch3Draft, children: [] }] })
+  const md3 = await J('POST', `/projects/${pid}/export`, { format: 'md', chapterIds: ['ch_three'] })
+  const lines3 = md3.markdown.split('\n')
+  const iA = lines3.findIndex(l => l.startsWith('甲段引用'))
+  const iB = lines3.findIndex(l => l.startsWith('乙段引用'))
+  lines3[iA] = lines3[iA].replace(/\[\d+\]/g, '[改写]')        // 甲段两处引用显示文字都被改写 → 无法还原
+  lines3[iB] = lines3[iB].replace(/（见 第 \d+ 节）|【交叉引用已失效】/, '（见前文）') // 乙段交叉引用被改写，文献引用保持
+  const edited3 = lines3.join('\n')
+  const prev3 = await J('POST', `/projects/${pid}/export/import/preview`, { filename: '风险用例.md', format: 'md', dataBase64: b64(edited3) })
+  const item3 = prev3.chapters.find(x => x.id === 'ch_three')
+  check('显示文字被改写的引用无法还原：保留普通文字、给出降级提醒，其余引用仍自动还原',
+    item3 && item3.restoredStructured === 1 && item3.structuredRefsAtRisk === true &&
+    prev3.warnings.some(w => w.includes('结构化') && w.includes('普通文字')),
+    JSON.stringify({ item3, warnings: prev3.warnings }))
+  const applied3 = await J('POST', `/projects/${pid}/export/import/apply`, { filename: '风险用例.md', format: 'md', dataBase64: b64(edited3) })
+  const after3 = await J('GET', `/projects/${pid}/outline`)
+  const c3 = after3.chapters.find(c => c.id === 'ch_three')
+  const c3Lines = c3.draft.split('\n').filter(Boolean)
+  check('甲段引用降级为普通文字，乙段文献引用还原为结构化引用',
+    applied3.applied.length === 1 && c3Lines[0].includes('[改写]') && !c3Lines[0].includes('[[cite:') &&
+    c3Lines[1].includes('[[cite:' + ref.key + ']]') && c3Lines[1].includes('（见前文）') && !c3Lines[1].includes('[[xref:'),
+    c3.draft)
+
+  /* ── 12. mergeImportedRichDoc 单元用例（拆分 / 合并 / 相邻引用 / 前缀后缀） ── */
+  const d1 = mergeImportedRichDoc({
+    originalDoc: toRichDoc('第一段 [[cite:KEY1]] 引用。\n\n第二段 [[xref:ch2|见]] 交叉。'),
+    baselineText: '第一段 [1] 引用。\n\n第二段 （见 第 2 节） 交叉。',
+    importedMarkdown: '第一段 [1] 引用（外部加字）。\n\n第二段 （见 第 2 节） 交叉（改）。',
+  })
+  const draft1 = richDocToMarkdown(d1.doc)
+  check('合并：修改段落的 citation 与 xref 均还原为结构化节点',
+    d1.restoredStructured === 2 && d1.unrestoredStructured === 0 && !d1.structuredRefsAtRisk &&
+    draft1.includes('[[cite:KEY1]]') && draft1.includes('[[xref:ch2|见]]'), draft1)
+
+  const d2 = mergeImportedRichDoc({
+    originalDoc: toRichDoc('一段 [[cite:KEY1]] 引用。'),
+    baselineText: '一段 [1] 引用。',
+    importedMarkdown: '一段 [1] 引用（改）。\n\n新拆出来的一段。',
+  })
+  const draft2 = richDocToMarkdown(d2.doc)
+  check('拆分段落：原引用仍在带显示文字的段里还原', d2.restoredStructured === 1 && !d2.structuredRefsAtRisk && draft2.includes('[[cite:KEY1]]'), draft2)
+
+  const d3 = mergeImportedRichDoc({
+    originalDoc: toRichDoc('甲 [[cite:KEY1]] 乙。'),
+    baselineText: '甲 [1] 乙。',
+    importedMarkdown: '甲\n\n[1] 乙（续）。',
+  })
+  const draft3 = richDocToMarkdown(d3.doc)
+  check('拆分段落：引用落在拆出的新段里也能还原', d3.restoredStructured === 1 && !d3.structuredRefsAtRisk && draft3.includes('[[cite:KEY1]]'), draft3)
+
+  const d4 = mergeImportedRichDoc({
+    originalDoc: toRichDoc('甲段 [[cite:KEY1]] 尾。\n\n乙段 [[cite:KEY2]] 尾。'),
+    baselineText: '甲段 [1] 尾。\n\n乙段 [2] 尾。',
+    importedMarkdown: '甲段 [1] 尾。乙段 [2] 尾。（两段合并）',
+  })
+  const draft4 = richDocToMarkdown(d4.doc)
+  check('合并段落：两段的引用都能还原', d4.restoredStructured === 2 && !d4.structuredRefsAtRisk && draft4.includes('[[cite:KEY1]]') && draft4.includes('[[cite:KEY2]]'), draft4)
+
+  const d5 = mergeImportedRichDoc({
+    originalDoc: toRichDoc('AB [[cite:K1]][[cite:K2]] CD。'),
+    baselineText: 'AB [1][2] CD。',
+    importedMarkdown: 'AB [1][2] CD（改）。',
+  })
+  const draft5 = richDocToMarkdown(d5.doc)
+  check('相邻引用显示文字无法拆分时不误配：保持普通文字并计入风险',
+    d5.restoredStructured === 0 && d5.structuredRefsAtRisk && draft5.includes('[1][2]') && !draft5.includes('[[cite:'), draft5)
+
+  const docPfx = toRichDoc('见 [[cite:K9|参见 |，第3页]] 所述。')
+  const d6 = mergeImportedRichDoc({
+    originalDoc: docPfx,
+    baselineText: '见 参见 [1]，第3页 所述。',
+    importedMarkdown: '见 参见 [1]，第3页 所述（补）。',
+  })
+  const pfxNode = JSON.stringify(d6.doc).match(/"type":"citation"[^}]*/)
+  check('带前缀 / 后缀 / 定位的引用按完整显示文字还原并保留属性',
+    d6.restoredStructured === 1 && !d6.structuredRefsAtRisk && /参见/.test(String(pfxNode)) && /第3页/.test(String(pfxNode)), String(pfxNode))
+
+  const d7 = mergeImportedRichDoc({
+    originalDoc: toRichDoc('见 [[cite:K5]] 所述。'),
+    baselineText: '见 （Author, 2020） 所述。',
+    importedMarkdown: '见 （Author, 2020） 所述（改）。',
+  })
+  check('APA 作者—年份显示文字同样可还原', d7.restoredStructured === 1 && !d7.structuredRefsAtRisk && richDocToMarkdown(d7.doc).includes('[[cite:K5]]'), richDocToMarkdown(d7.doc))
+
+  const d8 = mergeImportedRichDoc({
+    originalDoc: toRichDoc('| 列一 |\n| --- |\n| 见 [[cite:K6]] 文 |'),
+    baselineText: '| 列一 |\n| --- |\n| 见 [1] 文 |',
+    importedMarkdown: '| 列一 |\n| --- |\n| 见 [1] 文（改） |',
+  })
+  check('表格单元格里的引用也能还原', d8.restoredStructured === 1 && !d8.structuredRefsAtRisk && richDocToMarkdown(d8.doc).includes('[[cite:K6]]'), richDocToMarkdown(d8.doc))
 
   console.log(`\nexport roundtrip ok (${passed} checks)`)
 } finally {
