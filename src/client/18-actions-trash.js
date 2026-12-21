@@ -400,7 +400,7 @@
 
       paint(data)
       showModal({
-        title: '数据与备份',
+        title: '备份与恢复',
         width: 700,
         content: h('div', { class: 'wd-data-panel-wrap' }, body, status),
         footer: [

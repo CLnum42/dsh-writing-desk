@@ -365,7 +365,7 @@
           noteSaved('启动设置已保存')
         })
 
-        const shellCk = sw(appPref('shellOverlay', true) !== false, { appShellOverlayCk: '1' }, '占满窗口写作（独立写作台）')
+        const shellCk = sw(appPref('shellOverlay', true) !== false, { appShellOverlayCk: '1' }, '自动收起 DSH 侧栏')
         shellCk.addEventListener('change', () => {
           const on = !!shellCk.checked
           if (typeof setShellOverlay === 'function') setShellOverlay(on)
@@ -393,7 +393,7 @@
 
         frag.appendChild(sec('启动', [
           row('启动时打开', '选择「自动打开上次编辑的项目」会跳过首页；项目不存在或已归档时回首页。', startupSel, 'writing.startup'),
-          row('占满窗口写作（独立写作台）', '开启后进入写作台会收起 DSH 侧栏；关闭后嵌在 DSH 页面中。', shellCk, 'writing.shell'),
+          row('自动收起 DSH 侧栏', '进入写作台时自动收起宿主侧栏，让写作台占满宽度；关闭后保持 DSH 侧栏可见。', shellCk, 'writing.shell'),
         ]))
 
         frag.appendChild(sec('保存与编辑', [

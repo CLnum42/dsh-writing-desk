@@ -58,7 +58,7 @@
 
     /* 注意：不要把这个常量叫 CSS——所有模块共用一个闭包，会遮蔽全局 CSS 对象（CSS.escape 等）。 */
     const STYLE_SHEET_PART_1 = `
-.wd-root { height: 100%; width: 100%; min-height: 0; display: flex; overflow: hidden; }
+.wd-root { position: relative; height: 100%; width: 100%; min-height: 0; display: flex; overflow: hidden; }
 ${WD_TOKEN_SCOPE} {
   /* 材质三层：桌面 canvas → 面板 bg1 → 纸 bg。写作台自带表面色，不再继承宿主 --dsw-alias-*
      （宿主品牌色在当前 DSH 主题下近黑，继承它会让整站只剩黑白）；宿主主题只用于判定明暗，见 21-mount.js 的 applyHostTheme。 */

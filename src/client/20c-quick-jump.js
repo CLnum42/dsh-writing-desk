@@ -117,7 +117,7 @@
       add('shortcuts', '快捷键速查', '⌥⌘/ 打开（⌘/ 被宿主占用时）', 'bulb', '快捷键 帮助 键位 shortcut help', () => { if (typeof openShortcutsModal === 'function') openShortcutsModal() })
       add('audit-manuscript', 'AI 统稿（全文只读检查）', '结构 / 引用 / 衔接 / 术语', 'spark', '统稿 检查 全文 audit ai 审读', () => { if (typeof runManuscriptAudit === 'function') runManuscriptAudit() })
       add('audit-section', '检查本节（AI 只读审稿）', '当前选中章节', 'spark', '检查 本节 审稿 审读 audit ai', () => { if (typeof runSectionAudit === 'function' && S.ui.selectedChapterId) runSectionAudit(S.ui.selectedChapterId) })
-      add('data', '数据与备份…', '本机备份 / 备份包 / Git 状态', 'settings', '数据 备份 backup 恢复 git 状态', () => { if (typeof openDataPanel === 'function') openDataPanel() })
+      add('data', '备份与恢复…', '本机备份 / 备份包 / Git 状态', 'settings', '数据 备份 backup 恢复 git 状态', () => { if (typeof openDataPanel === 'function') openDataPanel() })
       add('trash', '回收站…', '恢复误删的项目 / 章节 / 笔记', 'trash', '回收站 恢复 删除 trash', () => { if (typeof openTrashModal === 'function') openTrashModal() })
       add('project-settings', '项目设置…', '题目 / 引用样式 / Zotero', 'settings', '项目 设置 project zotero 引用样式', () => { if (typeof openProjectSettings === 'function') openProjectSettings() })
       add('home', '返回写作台首页', '项目列表', 'folder', '首页 返回 项目列表 home', () => { if (typeof backHome === 'function') backHome() })

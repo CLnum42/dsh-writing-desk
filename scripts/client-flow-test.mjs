@@ -2427,19 +2427,27 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   S.data.health = { zotero: true }
   S.transient.healthPending = false
   const home = client.renderHome()
-  check('P11 首页：Hero + 项目工具条 + 语义化项目卡片（整卡 button）',
-    home.classList.contains('wd-home') && !!home.querySelector('.wd-home-logo')
+  check('P11 首页（P2 书单改版）：页头 + 全宽书单 + 精简元信息 + 无 hero / 工具图标',
+    home.classList.contains('wd-home') && !!home.querySelector('.wd-home-headrow')
+      && !home.querySelector('.wd-home-logo') && !home.querySelector('.wd-home-hero')
+      && textOf(home.querySelector('h1')) === '写作项目'
+      && textOf(home.querySelector('.wd-home-sub')).includes('1 个进行中')
       && textOf(home.querySelector('.wd-home-status')) === 'Zotero 已连接'
       && !home.querySelector('.wd-home-status').classList.contains('off')
       && !home.querySelector('.wd-home-notice')
-      && home.querySelectorAll('.wd-home-tool').length === 4
-      && home.querySelector('.wd-home-bar').textContent.includes('进行中的项目')
-      && textOf(home.querySelector('.wd-home-count')) === '1'
+      && home.querySelectorAll('.wd-home-tool').length === 0
+      && home.querySelectorAll('.wd-btn-primary').length === 1
+      && home.querySelectorAll('.wd-proj-stat').length === 0
+      && !!home.querySelector('[data-home-group="active"]')
       && home.querySelector('.wd-proj-card').tagName === 'BUTTON'
       && textOf(home.querySelector('.wd-proj-card .wd-card-title')) === '闵福德研究'
-      && home.querySelectorAll('.wd-proj-stat').length === 5
-      && textOf(home.querySelectorAll('.wd-proj-stat')[1]).includes('3,703')
-      && home.querySelector('.wd-home-foot').textContent.includes('/Users/x/data'),
+      && textOf(home.querySelector('.wd-proj-meta1')).includes('9 章')
+      && textOf(home.querySelector('.wd-proj-meta1')).includes('3,703 字')
+      && textOf(home.querySelector('.wd-proj-meta2')).includes('文献 25')
+      && textOf(home.querySelector('.wd-proj-meta2')).includes('资料 7')
+      && textOf(home.querySelector('.wd-proj-style')).includes('GB/T 7714')
+      && home.querySelector('.wd-home-foot').textContent.includes('/Users/x/data')
+      && !!home.querySelector('[data-home-settings-link]') && !!home.querySelector('[data-home-backup-link]'),
     textOf(home))
   S.data.health = { zotero: false, error: 'ECONNREFUSED' }
   const offHome = client.renderHome()
@@ -2501,6 +2509,57 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   S.data.project = keepRoot
 }
 
+/* ── P2 首页书单 + 宿主安全区（--dsh-frame-top-clearance） ── */
+{
+  const stylesP2 = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
+  const styles01aP2 = fs.readFileSync(path.join(dir, '01a-styles.js'), 'utf8')
+  check('P2 宿主安全区：顶栏 padding-top 读 --dsh-frame-top-clearance（基础 / 紧凑 / 窄窗）',
+    stylesP2.includes('.wd-root .wd-topbar { padding-top: calc(var(--wd-s-6) + var(--dsh-frame-top-clearance, 0px)); }')
+      && stylesP2.includes('.wd-root[data-density="compact"] .wd-topbar { padding-top: calc(var(--wd-s-u18) + var(--dsh-frame-top-clearance, 0px)); }')
+      && stylesP2.includes('.wd-root[data-narrow="2"] .wd-topbar { padding-top: calc(var(--wd-s-u26) + var(--dsh-frame-top-clearance, 0px)); }'),
+    'missing safe-area padding rule')
+  check('P2 铺满窗口：不再有 fixed inset:0 覆盖壳；设置胶囊两种状态都显示并 absolute 锚到 root',
+    !stylesP2.includes('.wd-root.wd-shell-overlay { position: fixed')
+      && !stylesP2.includes('wd-corner-settings { display: none')
+      && styles01aP2.includes('.wd-root { position: relative;')
+      && stylesP2.includes('.wd-corner-settings { position: absolute;')
+      && !stylesP2.includes('.wd-root.wd-shell-overlay'),
+    'old fixed overlay / hidden corner settings still present')
+  check('P2 首页书单：列表 / 归档折叠 / 页脚链接的样式与结构齐备',
+    stylesP2.includes('.wd-proj-list { border: 1px solid var(--wd-border-soft);') && stylesP2.includes('.wd-home-archived > summary {')
+      && stylesP2.includes('.wd-home-foot .wd-linkbtn {')
+      && stylesP2.includes('.wd-proj-list .wd-proj-card {'),
+    'home list styles missing')
+
+  const oldProjectsP2 = S.data.projects, oldProjP2 = S.data.project, oldViewP2 = S.ui.view, oldHealthP2 = S.data.health
+  const p2sample = { id: 'pz', name: '书单样例', chapterCount: 9, wordCount: 3703, refCount: 25, noteCount: 211, fileCount: 7, todayWords: 25, streakDays: 1, updatedAt: '2026-12-20T08:00:00Z', citationStyle: 'apa' }
+  const p2arch = { ...p2sample, id: 'pza', name: '旧书稿', archivedAt: '2026-12-19T09:00:00.000Z' }
+  S.data.projects = [p2sample, p2arch]
+  S.data.health = { zotero: true }
+  const h2 = client.renderHome()
+  const arch2 = h2.querySelector('.wd-home-archived')
+  check('P2 首页：已归档默认折叠 details，summary 显示「已归档 · N」；活跃书单行有节奏与计数两行',
+    !!arch2 && arch2.tagName === 'DETAILS' && arch2.getAttribute('open') === null
+      && textOf(arch2.querySelector('summary')).includes('已归档 · 1')
+      && arch2.querySelectorAll('.wd-proj-wrap').length === 1
+      && textOf(h2.querySelector('.wd-home-sub')).includes('1 个进行中') && textOf(h2.querySelector('.wd-home-sub')).includes('1 个已归档')
+      && textOf(h2.querySelector('.wd-proj-meta2')).includes('今日 +25 字 · 连续 1 天')
+      && textOf(h2.querySelector('.wd-proj-style')).includes('APA 7'),
+    arch2 ? textOf(arch2.querySelector('summary')) : 'no archived')
+  S.ui.view = 'home'; S.data.project = null
+  const top2 = client.renderTopbar()
+  const more2 = top2.querySelector('[data-more-btn]')
+  if (more2) fire(more2, 'click', { target: more2 })
+  await sleep(5)
+  const menu2 = doc.body.querySelector('.wd-menu')
+  check('P2 首页：顶栏「更多」提供「刷新项目列表」，不再在首页放 4 枚方框工具图标',
+    !!menu2 && textOf(menu2).includes('刷新项目列表') && textOf(menu2).includes('备份与恢复')
+      && !h2.querySelector('.wd-home-tool'),
+    menu2 ? textOf(menu2).slice(0, 200) : 'no menu')
+  client.closeMenus()
+  S.data.projects = oldProjectsP2; S.data.project = oldProjP2; S.ui.view = oldViewP2; S.data.health = oldHealthP2
+}
+
 /* ── P12 品牌标统一：首页 / 顶栏 / DSH 侧栏入口共用 ICONS.logo ── */
 {
   const constantsSrc = fs.readFileSync(path.join(dir, '01-constants.js'), 'utf8')
@@ -2509,7 +2568,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('P12 品牌标：圆角方底 + 钢笔的 logo 几何在首页、顶栏与 DSH 侧栏入口共用同一份 ICONS.logo',
     /logo: '<svg viewBox="0 0 24 24" fill="none"><rect x="1.6" y="1.6" width="20.8" height="20.8" rx="5.8"/.test(constantsSrc)
       && /function WritingDeskIcon[\s\S]*?__html: ICONS\.logoPen/.test(reactSrc) && /logoPen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"/.test(constantsSrc)
-      && /ic\('logo', 22\)/.test(shellSrc) && /ic\('logo', 40\)/.test(shellSrc))
+      && /ic\('logo', 22\)/.test(shellSrc) && !/ic\('logo', 40\)/.test(shellSrc))
 }
 
 /* ── P13 章节 / 全文右栏优化 ── */
@@ -4510,8 +4569,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   cornerBtn.click()
   await sleep(5)
   const wsMenu = doc.body.querySelector('.wd-menu')
-  check('第二批 #7：左下角设置菜单含项目设置 / 设置 / 占满窗口 / 回到 Agent 模式',
-    !!wsMenu && ['项目设置', '设置…', '数据与备份', '占满窗口写作', '回到 Agent 模式'].every(t => textOf(wsMenu).includes(t))
+  check('第二批 #7：左下角设置菜单含项目设置 / 设置 / 备份与恢复 / 自动收起 DSH 侧栏 / 回到 Agent 模式',
+    !!wsMenu && ['项目设置', '设置…', '备份与恢复', '自动收起 DSH 侧栏', '回到 Agent 模式'].every(t => textOf(wsMenu).includes(t))
       && !textOf(wsMenu).includes('应用设置'),
     wsMenu && textOf(wsMenu).slice(0, 200))
   client.closeMenus()

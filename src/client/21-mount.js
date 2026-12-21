@@ -146,9 +146,9 @@
       }, 0)
     }
 
-    /* —— #6 全窗口写作台壳 / #7 回到 Agent 模式 —— */
+    /* —— 占满宽度（自动收起 DSH 侧栏）/ 回到 Agent 模式 —— */
 
-    /** 把「占满 DSH 窗口」状态同步到根节点（样式层 fixed inset:0 覆盖宿主壳）。 */
+    /** 把「自动收起 DSH 侧栏」状态同步到根节点（只是状态类；不再有 fixed 覆盖层，安全区由 --dsh-frame-top-clearance 驱动）。 */
     function applyShellOverlayDom() {
       if (!rootEl || !rootEl.classList) return
       const on = S.ui.shellOverlay !== false
@@ -184,7 +184,7 @@
       if (!next) toast('已回到 Agent 模式：DSH 侧栏已展开，可在左侧切换会话；点「写作台」可再回来')
     }
 
-    /** 左下角菜单 / 品牌菜单的「回到 Agent 模式」：退出覆盖壳并展开宿主侧栏，用于切回会话或新建。 */
+    /** 左下角菜单 / 品牌菜单的「回到 Agent 模式」：关闭「自动收起」并展开宿主侧栏，用于切回会话或新建。 */
     function returnToAgentMode() {
       if (typeof flushBeforeLeave === 'function' && S.data.project) {
         try { flushLibDetailNote() } catch { /* ignore */ }

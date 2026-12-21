@@ -107,7 +107,6 @@
 .wd-root[data-narrow="2"] .wd-left { width: 184px; }
 .wd-root[data-narrow="2"] .wd-pane-head { gap: var(--wd-s-1); padding: var(--wd-s-u9) var(--wd-s-2) var(--wd-s-u6); }
 .wd-root[data-narrow="2"] .wd-home { padding: var(--wd-s-5) var(--wd-s-u14) var(--wd-s-u36); }
-.wd-root[data-narrow="2"] .wd-home-hero { flex-direction: column; align-items: flex-start; gap: var(--wd-s-u10); }
 .wd-root[data-narrow="2"] .wd-cards { grid-template-columns: 1fr; }
 .wd-root[data-narrow="1"] .wd-flowseg-arrow { display: none; }
 .wd-root[data-narrow="1"] .wd-flowseg-btn { padding: 0 var(--wd-s-2); }
