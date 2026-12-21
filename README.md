@@ -123,7 +123,7 @@ rsync -a --delete --delete-excluded --exclude .git --exclude node_modules ./ ~/.
 
 ### 外观
 
-设置页「外观」（或顶栏「更多 → 外观（纸面主题 / 首行缩进 / 纸纹）…」）可切换纸面主题（跟随宿主 / 暖纸 / 宣纸衬线 / 灯下墨）、正文首行缩进 2 字符与纸纹微噪点；默认宣纸衬线 + 首行缩进 + 纸纹，按项目记住，只影响显示，不改文稿内容，也不影响导出。
+设置页「外观」（或顶栏「更多 → 外观（纸面主题 / 首行缩进 / 纸纹）…」）可切换纸面主题（跟随宿主 / 暖纸 / 宣纸衬线 / 灯下墨）、正文首行缩进 2 字符与纸纹微噪点；默认宣纸衬线 + 首行缩进 + 纸纹，按项目记住，只影响显示，不改文稿内容，也不影响导出。顶栏「更多」里的「正文字体：黑体 / 宋体」是旧入口：宣纸衬线主题下正文固定为宋体，该开关不生效（待清理）。
 
 ## 开发与测试
 
@@ -169,11 +169,11 @@ npm test                          # 构建并运行全部测试（最后运行 h
 - `index.js`：DSH 插件入口，装配存储、Zotero 客户端、路由与 `/api/writing-desk`。
 - `src/router.js`：模块级路由表与统一分发 / 错误处理。
 - `src/store.js`：本地存储、项目级写队列、原子写与损坏隔离、同步前备份、写后钩子。
-- `src/api/`：接口处理器——`shared.js`、`meta.js`（健康检查 / 项目 / 文献同步 / KaTeX 样式）、`notes.js`、`files.js`、`outline.js`、`versions.js`、`trash.js`、`data.js`（数据状态 / 备份设置 / 健康检查）、`git.js`（Git / GitHub 云备份）、`history.js`（修订历史）。
+- `src/api/`：接口处理器——`index.js`（装配各处理器）、`shared.js`、`meta.js`（健康检查 / 项目 / 文献同步 / KaTeX 样式）、`notes.js`、`files.js`、`outline.js`、`versions.js`、`trash.js`、`data.js`（数据状态 / 备份设置 / 健康检查）、`git.js`（Git / GitHub 云备份）、`history.js`（修订历史）。
 - 服务模块：`src/trash.js`（回收站）、`src/versions.js`（版本快照与冻结引用）、`src/backup.js`（备份包 / 自动滚动 / 加密 / 健康检查）、`src/git-backup.js`（Git 仓库 / GitHub 私有仓库 / 自动提交推送）、`src/history.js`（本地自动修订历史）、`src/zotero.js`（MCP 客户端）、`src/zotero-sync.js`（文献 / 笔记同步与冲突处理）、`src/zotero-html.js` / `src/zotero-media.js`（Zotero 笔记 HTML 与内嵌媒体解析）、`src/open.js`（打开 Zotero / 本地应用与外部修改回读）、`src/file-sources.js`（文件切块候选）、`src/note-merge.js` / `src/note-rank.js` / `src/note-order.js`、`src/legacy-topics.js`、`src/outline.js`、`src/files.js`、`src/citations.js`、`src/academic.js`、`src/docx.js`、`src/export-roundtrip.js`（导出清单 / Markdown & DOCX 回导解析 / 基线规范化 / 逐块合并）、`src/export-import.js`（回导预览与应用）、`src/llm.js`、`src/prompts.js`、`src/util.js`、`src/http.js`、`src/config.js`、`src/sse.js`。
 - `src/shared/`：服务端与客户端共用的纯函数（`outline-core.js`、`rich-text.js`、`paste-format.js`、`citations-format.js`、`zotero-note-inline.js`、`ref-override.js`），构建时拼入 `client.js`。
 - `src/editor/`：ProseMirror 编辑器源码（`schema.js`、`index.js`、`paste.js`、`caption-edit.js`），由 `scripts/editor-bundle.mjs` 打包后内嵌进 `client.js`。
-- `src/client/`：客户端源码（按文件名序号拼接）：常量与样式表 `01*`、基础与状态 `02–07`、项目 / 笔记 / 打开 / 导入 / 文献 / 大纲 / 素材 / AI / 版本 / 导出 / 回收站 / 设置 `08–18b`、渲染层 `19*`、快捷键与快速跳转 `20b` / `20c`、挂载与宿主入口 `21*` / `22*`。
+- `src/client/`：客户端源码（按文件名序号拼接）：常量与样式表 `01*`、基础与状态 `02–07`、项目 / 笔记 / 打开 / 导入 / 文献 / 大纲 / 素材 / AI / 版本 / 导出 / 回收站 / 设置 `08–18b`、渲染层 `19*`、渲染根 `20-render-root.js`、快捷键与快速跳转 `20b` / `20c`、挂载与宿主入口 `21*` / `22*`。
 - `src/assets/katex.css`：自包含 KaTeX 样式（由 `scripts/build-katex-css.mjs` 生成），客户端首次出现公式节点时按需加载。
 - `scripts/`：构建脚本、测试脚本与一次性数据修复脚本 `repair-truncated-notes.mjs`。
 - `client.js` / `client.js.map`：构建产物；`cordis.patch.yml`：向宿主 profile 注入插件行。
@@ -189,3 +189,4 @@ npm test                          # 构建并运行全部测试（最后运行 h
 - [docs/笔记页重构方案.md](./docs/笔记页重构方案.md)：① 素材页重构设计与落地
 - [docs/AI辅助功能方案.md](./docs/AI辅助功能方案.md)：四视图 AI 辅助入口、预览协议、分期实施与 P0–P2 落地摘要
 - [docs/UI优化方案.md](./docs/UI优化方案.md)：UI / 交互设计诊断与分期改造记录
+- [docs/UI质感与呼吸感改版方案.md](./docs/UI质感与呼吸感改版方案.md)：「纸与墨」视觉语言、呼吸感标尺、四视图排布调整与 P0–P4 / 第二轮 / 第三轮实施记录（含逐项验收状态）
