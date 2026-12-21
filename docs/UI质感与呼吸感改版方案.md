@@ -432,3 +432,5 @@
 第三轮补记（同日，用户确认后追加，提交 `072b1da`）：④ 右栏「各节状态」的高亮改为跟随当前聚焦节（原先跟随「选中章节」，右栏重绘后才会更新，聚焦换节时会停在旧行）。实现上在 `bodyMarkActive()` 里一并切换 `.wd-body-checks .wd-body-stat-row` 的 `on` class（只切 class，不重绘），无聚焦节时与渲染口径一致回退到第一节；新建注释后左栏大纲的高亮也一并跟到该节。测试：`scripts/client-body-test.mjs` 新增「右栏「各节状态」高亮跟随当前聚焦节（与左栏一致，就地切换）」。实机核对：点左栏「五、讨论」后，左栏大纲与右栏「各节状态」同时高亮该节。
 
 第三轮观察（现行行为，未改）：点左栏大纲行只滚动 + 高亮，不把光标放进正文，因此工具条末尾的「点任意一节正文开始编辑」提示会留着，点进正文后提示消失（两次实机一致）。这是「跳到这一节」与「开始写这一节」的区别；代码层面 `bodyJumpTo` 里的 `focusRichBodyEditor(id)` 要求该节的富文本实例已挂载，而挂载是异步调度的，未挂载时直接返回 false，所以不会自动聚焦。
+
+第三批追加（2026-12-21，提交 `495a333`）：**专注模式 2.0**（`19x-focus-plus.js`）在 .wd-app.is-focus 基础上新增底部低存在感浮条（`.wd-focus-dock` / `.wd-focus-chip`）四项：打字机滚动（光标行固定在滚动视口约 40%）、段落聚焦（当前块以外正文 `.wd-focus-dim` 降噪，opacity 0.3 / hover 0.78）、真正全屏（Fullscreen API，失败退回 `.is-focus-full`，Esc 退出）、环境声（默认关，Web Audio 本地合成白噪音 / 雨声 / 棕色噪声）；偏好存设备级 `localStorage['writing-desk:focus2']`。③ 右栏新增「AI」页签（`.wd-ai-chat` 等样式：模式切换、参考筹码、流式消息、建议卡、来源 chip、输入区），④ 检查页与首页新增写作节奏轻入口（`.wd-proj-rhythm`），③ 底栏新增会话计时。已完全退出重开 DSH 实机核对专注浮条四项、段落聚焦切换、全屏进入与 Esc 退出、AI 页签两模式界面与统计弹窗；真实项目数据未写入。测试：`npm test` 全绿（含 `assistant-chat-test.mjs`、`writing-stats-test.mjs`、`ai-audit-cache-test.mjs`）。

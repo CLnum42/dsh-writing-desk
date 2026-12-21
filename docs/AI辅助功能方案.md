@@ -1,7 +1,7 @@
 # AI 辅助功能设计方案
 
-> 状态：P0、P1、P2 均已实施（2026-12-20）
-> 日期：2026-12-20
+> 状态：P0、P1、P2 均已实施（2026-12-20）；第三批补充「AI 对话抽屉」与「统稿增量缓存」已实施（2026-12-21）
+> 日期：2026-12-20（2026-12-21 补记）
 > 范围：写作台四视图（① 素材 / ② 大纲整理 / ③ 章节 / ④ 全文）的 AI 入口、交互协议、上下文与数据安全边界
 >
 > **P0 实施摘要**：已落地统一预览协议（模型名、字数变化、词句级差异、引用增删与不可用警告、陈旧选段提前提示、本次参考清单）、章节 AI 浮层重排（空章/有正文自适应、去掉重复模型下拉、补充要求按章隔离、检查本节入口）、选区「AI 改写 ▾」预设及全文视图选区改写、只读「检查本节」接口与弹窗（`POST /projects/:pid/chapters/:cid/audit`）、所有应用方式统一预快照与 toast 撤销。
@@ -9,6 +9,8 @@
 > **P1 实施摘要**：② 大纲顶栏新增「✦ AI 规划」（`POST /projects/:pid/chapters/:cid/plan`，输入补充要求 → 可编辑预览 → 替换本节规划 / 追加到末尾 / 插入到光标，替换时保留原有 `note_ref` 与 `noteIds`，写入前 `before-plan` 快照）与「检查大纲」（`POST /projects/:pid/outline/audit`，确定性空材料 + AI 语义校验，只读）；④ 全文顶栏改为「✦ AI 统稿」（`POST /projects/:pid/audit`，结构 / 引用确定性检查 + 分章局部扫描 + 跨章一致性，按类别筛选、定位原句、带原句的问题可转修订预览，写入前仍由作者确认）；① 笔记详情底部新增「✦ 建议挂到…」（`POST /projects/:pid/notes/:nid/link-suggestions`，1–3 个候选章节，勾选后只追加关联，不改正文、不解除已有挂接，写入前 `before-links` 快照，可撤销）。旧大纲页 `insights / rank` 客户端死代码已清理，后端接口保留兼容（无 UI 入口）。P2 亦已落地（见下）。
 >
 > **P2 实施摘要**：设置页新增「AI 辅助」页签（项目默认模型、长期学术语气 ≤500 字、术语与人名偏好 ≤1000 字，`applyAiPrefs` 统一注入全部主要 AI 调用的系统提示末尾；明确数据说明，不自动后台请求）；版本历史新增「AI」筛选（仅 `before-generate / before-revise / before-full-generate / before-plan / before-links`）；① 未挂章节笔记清单新增「✦ 建议归类」（`POST /projects/:pid/notes/classify-suggestions`，只读候选按章节分组、最多 40 条、默认勾选可逐条 / 按章节取消，确认后只追加关联、不改正文、`before-links` 快照可撤销）；笔记详情新增「AI 要点」（`POST /projects/:pid/notes/:nid/keypoints`，3–5 条、独立字段 `aiKeypoints`、不覆盖正文、正文更新后标「待更新」）；批注页新增选择模式与「合并为阅读小结」（`POST /projects/:pid/notes/reading-summary`，2–20 条批注只读预览，可在弹窗编辑标题正文，确认后新建独立笔记，不改原批注）。
+
+> **第三批补充实施摘要（2026-12-21）**：③ 右栏新增「AI」页签（`src/client/19v-ai-chat.js` + `POST /projects/:pid/assistant/chat` SSE，共享 `src/shared/assistant-format.js`），支持「问这一节」（按勾选注入正文 / 规划 / 选中文字 / 挂接笔记 / 可引文献，回答中的 `wd-revise` 建议改法显示为建议卡，一键定位原文并送进修订预览，不直接改正文）与「问我的笔记」（本地检索笔记与批注并编号 `[1]…` 标注来源，点编号或来源打开原笔记）；④ 全文 AI 统稿的局部扫描增加 `audit-cache.json` 按章哈希复用与长书分批（`MAX_SCAN=10` / `LOCAL_BUDGET=60000`，超出部分待下次并可「继续扫描」）。详见 §13，现行实现口径以 [架构与实现现状.md](./架构与实现现状.md) §8 为准。
 
 ## 一、结论先行
 
@@ -396,15 +398,36 @@
 - **引用完整性**：修订丢失引用、生成未知引用键都会在预览中显式警告；无法通过校验的文献键不会被静默写入。
 - **上下文透明**：每次生成 / 规划预览都能看到材料范围、截断情况、可用文献数和模型名。
 - **入口一致**：① 建议归类、② AI 规划、③ AI 辅助 + 选区改写 + 本节检查、④ AI 统稿 + 选区改写，全部符合「A / B / C 三种交互原型」。
-- **不隐式调用**：打开项目、保存、导出、Git 同步都不产生模型请求。
+- **不隐式调用**：打开项目、保存、导出、Git 同步都不产生模型请求；AI 对话只由用户点击发送触发，对话历史仅保存在客户端内存。
+- **对话与缓存**：AI 对话两模式都不直接改写正文或笔记，修改建议必须进入修订预览由作者确认；「问我的笔记」只引用检索到的项目笔记 / 批注编号；统稿缓存命中不调用模型、缓存写入只在单章扫描成功后发生，未命中且超预算的章节明确列为待下次。
 - **可测试**：每个新增端点有解析与校验单测；客户端流程测试覆盖预览、取消、陈旧选段、应用、撤销、上下文清单展示与全文选区改写。
 
 ---
 
 ## 十二、明确不做（非目标）
 
-- 不做通用聊天侧栏或「问整本书」自由对话（除非未来证明任务卡片无法满足需求，再单独设计带引用的只读问答）；
+- 不做无边界的通用聊天侧栏或「问整本书」自由对话：已实现的 AI 对话仅限 ③ 右栏「AI」页签两种受约束模式（「问这一节」按显式勾选注入上下文，「问我的笔记」只在本地笔记 / 批注检索并标编号来源），回答不直接写正文；不扩展为整本书跨章任意问答或自动执行任务；
 - 不做后台自动批量改写、自动挂接、自动连续生成全书；
 - 不让 AI 替作者写「我的判断」类笔记或批注；
 - 不输出、不导入、不伪造项目文献池之外的引用；
 - 不在保存 / 导出 / 同步 / 备份路径中隐式调用 AI。
+
+---
+
+## 十三、第三批补充：AI 对话抽屉与统稿增量缓存（2026-12-21 已实施）
+
+### 13.1 ③ 右栏 AI 对话抽屉
+
+- **入口**：③ 章节右栏页签「AI」（`matTab='ai'`，与规划 / 文献 / 注释并列），页签内顶部切「问这一节 / 问我的笔记」；命令面板新增「AI 对话（问这一节 / 问我的笔记）」直达并聚焦输入框；快捷键速查与 README 同步。
+- **问这一节**：沿用「本次参考」勾选体系（`.wd-ai-chip[data-ai-include]`：正文 / 规划 / 选中文字 / 笔记 / 文献，各显示计数；未选中正文文字时「选中文字」不可勾）。请求体 `{mode:'chapter',chapterId,messages,include,selectedText,provider,model}`；提示词由 `buildChapterAssistantPrompt` 组装：项目名与当前章节编号 / 路径、`【写作要求】`、`【本节要点】`、`【作者当前选中的文字】`（≤2500 字）、`【规划】`（本节及下级 ≤3500 字）、`【当前章节正文】`（≤8000 字）、`【本节挂接的笔记】`（本节含下级最多 8 条、每条 ≤600 字）、`【可引文献】`（按 `refKeys` 限制或全部，最多 14 篇 `briefRef`）、`【之前的对话（供衔接）】`（最近 8 轮）与 `【作者的问题】`。系统提示要求回答末尾附 ` ```wd-revise ` JSON 代码块 `[{original,revised,reason}]`（`original` 必须逐字出现在正文或选中文字，最多 3 条）。
+- **建议改法的安全落地**：服务端 `extractReviseSuggestions` 解析并校验代码块（非空、original ≠ revised、去重、最多 6 条），`done` 事件返回 `displayText` 与 `suggestions`；客户端把每条渲染为建议卡（原句 → 改后 + 理由）。点「送进修订预览」时在当前章正文（再试 trim）定位 `original` 设为选区，调用既有 `reviseSelection('revise', {sel, instruction})` 走预览 / 快照 / 撤销流程；定位不到则提示手动修改。**对话回答本身不写入正文或笔记**。
+- **问我的笔记**：请求体 `{mode:'notes',messages,provider,model}`；共享 `rankNotesForQuery` 本地检索项目笔记与批注（标题 +8 / 标签 +5 / 正文 +2 + 命中次数最多 +5，Zotero 批注 / 笔记 ×0.9，无命中回退最近 4 条，最多 6 条），`buildNotesAssistantPrompt` 组装编号资料与 `sources`（`{index,id,title,kind,kindLabel,label,snippet,score}`），系统提示要求按 `[1]` 标注且不得虚构；回答中 `[n]` 渲染为可点引用，点击或点来源 chip 调 `openNoteModal(noteId)` 打开原笔记（切到 ① 素材并打开详情）。
+- **协议与状态**：`POST /projects/:pid/assistant/chat` 走 SSE，先发 `{type:'start',mode,chapterId,sources}`，随后 `delta`，成功 `done`（chapter 带 `displayText` / `suggestions`，notes 带 `sources`），中止发 `aborted`，异常发 `error`；最后一条消息必须是 user，否则 400。对话线程按 `${projectId}::notes` 或 `${projectId}::chapter::${chapterId}` 存在客户端内存（消息、sources、loading/error、输入草稿），不落盘；「清空」仅清当前线程。
+- **测试**：`scripts/assistant-chat-test.mjs` 覆盖 `extractReviseSuggestions`、`rankNotesForQuery`、两模式提示词与 SSE mock；`client-flow-test.mjs` 覆盖页签 / 勾选切换 / 发送 payload / 流式回答 / 建议卡送进 `/revise` 且正文未改 / 错误行 / 问笔记 `[1]` 来源打开原笔记。
+
+### 13.2 ④ 全文统稿增量缓存与长书分批
+
+- **缓存**：`projects/<id>/audit-cache.json`（`{schema:1,entries:{[chapterId]:{key,scannedAt,issues}}}`）。`auditPromptKey` = sha256(provider|model + system 提示词 + 该章局部扫描提示词)；局部扫描前先查缓存，命中且 key 一致直接复用该章 `issues`，不再调用模型；扫描成功才写缓存，失败记 warning 且不写缓存下次重试；保存时只保留当前大纲仍存在的章节、最多 200 条。
+- **分批预算**：单次局部扫描最多新扫 `MAX_SCAN=10` 章 / `LOCAL_BUDGET=60000` 字（缓存命中和超预算跳过不占新扫预算）；`coverage` 增加 `freshChapters / cachedChapters / reusedChapters / deferredChapters / deferredChapterIds / deferredWords / hasMore`，`cache:{hits,misses,deferred,hasMore}`，`skippedChapters` 等于 `deferredChapters`、`scannedChapters` = covered；跨章一致性每次仍调用模型。
+- **客户端**：弹窗元信息显示「本次新扫 X 章 · 复用缓存 Y 章 · 待下次 Z 章」；有待下次章节时出现「继续扫描」按钮，再次调用 `/audit`，服务端自动复用缓存只补扫剩余章节；状态文案与告警保留在弹窗 `cacheInfo` 中。
+- **测试**：`scripts/ai-audit-cache-test.mjs` 覆盖哈希键、缓存复用、模型 / 提示词变化失效、失败不写缓存、预算待下次、继续扫描只补扫剩余、缓存清理与只读校验。
