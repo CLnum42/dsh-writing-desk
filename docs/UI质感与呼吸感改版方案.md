@@ -460,3 +460,24 @@
 - **已核对（无白底透字 / 低对比度问题）**：① 素材 → 资料页签（列表 + 空详情）；笔记列表；④ 全文视图 + 右栏注释；「提交历史」抽屉（含 AI 筛选徽章与版本列表）；「导出」弹窗；「导入」面板三个页签（从 Zotero 文献 / 本机文件 / 同步 Zotero 改动）；「同步 Zotero 改动」检查弹窗（10 条有改动 · 194 条一致）；设置 → Git / GitHub 云备份（含新增的「一键覆盖恢复」区块）；设置 → 外观；「AI 任务记录」弹窗（临时 fixture 两条记录：成功 + 失败，列表、展开提示词 / 系统提示词 / 回复、清空记录按钮；查看后已删除 fixture，真实项目未留下记录）。
 - **导出保存**：「导出 Markdown」→ 系统保存面板 → 保存 → `~/Downloads/闵福德-霍克思翻译风格比较研究.md`（20,862 字节）成功；随后回导文件选择器在 CUA 下未稳定显示，未取得「外部修改回导」预览弹窗的深色截图（其样式复用弹窗/导出同一批令牌，记为未实机复核）。
 - **结论**：本轮未发现需要在样式层修复的新深色问题；在深色下试过的输入框 / 下拉 / 分段控件 / 警告条 / 危险按钮均可读、可辨。
+
+## 13. 新一轮 UI / UX 精修（2026-12-22）
+
+**设置入口与文案**
+- `renderCornerSettings()` 改为顶栏右侧齿轮 `[data-settings-btn]`（`.wd-settings-btn`，在导出的右边、更多左边）；`.wd-corner-settings` 样式与绝对定位移除；`openWorkspaceMenu` 精简为 4 项（设置 / 备份与恢复 / 自动收起 DSH 侧栏 / 回到 Agent 模式），去掉重复的「项目设置」「快捷键一览」与 hint。
+- 设置中心「少即是多」：删除 `SETTINGS_PANEL_LEADS` 与全部 `wd-set-lead` 渲染；删 15 条 `wd-set-note` 说明块；28 条 `row()` 的行说明清空（`row(label, '', …)`）；5 条 field 的 `wd-set-row-d` 字段说明删除；3 个过长小节标题缩短（应用默认 / 当前项目覆盖 / 本机文字体检）。
+
+**AI 助手：接管原右栏，去掉多余元素**
+- 宽屏（`rootEl.clientWidth ≥1100` 且非专注）：`assistantV2DockedRail()` 为真时，`renderWorkspace` / `renderBodyWorkspace` / `buildNoteOrganize` / `buildLibraryInner` 在**原右栏同一槽位**渲染 `renderAssistantV2DockPane()`（`.wd-aw-layer.is-docked.is-pane`，宽 = `paneWidthPx('right')`）；不再给 `.wd-app` 加 `has-aw-rail` / `padding-right`。`renderAssistantWorkspaceLayer()` 只剩窄屏覆盖层（无 `is-docked`）。关闭后原右栏状态（包括 `dockNote`）原样恢复；专注模式下回退覆盖层。
+- `assistantV2SheetNode()` 为两种形态共用：头部只留「✦ 助手 + 会话下拉（并入 header）+ 新会话 + 关闭」；去掉项目名 / 日期 / 「会话」kicker / 「基线 xxxx」指纹 / 「项目级助手 · 关键词检索 v1…」脚注；对象条只留「在写 + 下拉」，下面 `.wd-aw-ctx-hint` 说明「先检索……最多 6 条」；项目约定条只留条数 + 管理；「本次参考」改为 `<details data-aw-refs>`（summary 显示 采用 / 省略、未命中、尚无回执）；删除消息里的重复 `msg.refs` 芯片。
+- `assistantV2TaskButtons` 依据 `currentSeg()` 与 `ASSISTANT_V2_STEP_TASKS` 只渲染 2 个主任务，其余放 `details.wd-aw-more`；`ASSISTANT_V2_STEP_SUGGESTIONS` 给空会话的 `.wd-aw-suggest` 提问示例（点一下只写入 `assistantV2State.draft`，不发送）。新增 `data-aw-object-follow`「用当前」：当 `assistantV2DefaultObject()` 与当前对象不一致（如切回 ③ 章节而对象还是 全文）时一键对齐。
+- 回答新增 `data-aw-copy`（复制）与 `data-aw-save-note`（`assistantV2SaveMessageAsNote` → `POST /notes`，`kind: 'ai-chat'`，内容 【问】/【答】）；写回正文仍走原来的成果 / 修订预览路径，不经此按钮。
+
+**专注模式**
+- `buildFocusToolbarBtn()` 加入 `buildDocTopbar`（③ / ④）与 ② 大纲工具栏；顶栏右侧不再渲染 focus 按钮（右排变为 助手 / 提交历史 / 导出 / 设置 / 更多）。
+- `.wd-app.is-focus .wd-topbar { display: none }`：顶栏退场不占位；`.wd-center` 专注时 `padding-top: calc(var(--dsh-frame-top-clearance, 0px) + var(--wd-s-2))`（保留宿主安全区）与 `padding-bottom: var(--wd-s-12)`（给底部浮条留位，≤760px 再加）；`is-focus-full` 下 top padding 0。
+- `FOCUS_SOUNDS` = 关 / 雨声 / 炉火 / 溪流 / 海浪 / 风声 / 白噪音 / 棕色噪声；`focusStartSound()` 用 noise buffer + biquad 滤波 + 低通 LFO（`focusLfoBuffer`）合成，炉火另有 `focusCrackleBuffer()` 疏散爆裂颗粒；浮条声音按钮从「轮转」改为 `openFocusSoundMenu(anchor)` 菜单 + `setFocusSound(key)`。
+
+**验证**：`npm test` exit 0；`client-flow-test` 610 项（新增 16 项：设置入口 / 文案精简、专注工具栏 / 留白 / 自然声、助手右栏接管 / 头部精简 / 上下文提示 / 步骤任务 / 建议 / 用当前）；`academic-profile-test` 74 项；`host-test ALL OK`；DSH 重载新客户端后实机走查设置弹窗、助手接管右栏、用当前、专注模式。
+
+**仍然留后**：规范档案「内场」字段布局重排；其他非目标见《架构与实现现状》§9。
