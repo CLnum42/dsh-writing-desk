@@ -1,0 +1,214 @@
+/**
+ * R2：项目级 AI 工作区纯函数测试。
+ * 覆盖：空文档、会话生命周期、跨视图对象快照、参考回执、成果状态机、限额与外部输入净化。
+ */
+import {
+  ASSISTANT_WORKSPACE_SCHEMA,
+  WORKSPACE_SESSIONS_LIMIT,
+  WORKSPACE_MESSAGES_LIMIT,
+  WORKSPACE_ARTIFACTS_LIMIT,
+  normalizeAssistantWorkspace,
+  normalizeWorkspaceObject,
+  createAssistantSession,
+  updateAssistantSession,
+  deleteAssistantSession,
+  appendAssistantMessage,
+  createAssistantArtifact,
+  updateAssistantArtifact,
+  deleteAssistantArtifact,
+  deriveArtifactStatus,
+} from '../src/assistant-workspace.js'
+
+let passed = 0
+function check(name, cond, extra) {
+  if (!cond) throw new Error('FAIL: ' + name + (extra !== undefined ? ' :: ' + JSON.stringify(extra) : ''))
+  passed++
+  console.log('ok:', name)
+}
+
+const t0 = '2026-12-21T12:00:00.000Z'
+const t1 = '2026-12-21T12:01:00.000Z'
+const t2 = '2026-12-21T12:02:00.000Z'
+const t3 = '2026-12-21T12:03:00.000Z'
+
+{
+  const empty = normalizeAssistantWorkspace(null)
+  check('空文档：返回固定 schema / revision=0 / 空会话与成果',
+    empty.schema === ASSISTANT_WORKSPACE_SCHEMA && empty.revision === 0 && empty.activeSessionId === ''
+      && Array.isArray(empty.sessions) && empty.sessions.length === 0 && empty.artifacts.length === 0)
+}
+
+{
+  let a = createAssistantSession(normalizeAssistantWorkspace(null), { title: '章节讨论', id: 'as_a' }, { now: t0 })
+  check('创建会话：默认成为 activeSessionId，revision 递增', a.session.id === 'as_a' && a.workspace.activeSessionId === 'as_a'
+    && a.workspace.revision === 1 && a.session.title === '章节讨论')
+
+  a = { workspace: updateAssistantSession(a.workspace, 'as_a', { title: '引言写作' }, { now: t1 }), session: null }
+  check('重命名会话：标题更新，updatedAt / revision 前进', a.workspace.sessions[0].title === '引言写作'
+    && a.workspace.sessions[0].updatedAt === t1 && a.workspace.revision === 2)
+
+  let b = createAssistantSession(a.workspace, { title: '大纲讨论' }, { now: t2 })
+  const secondId = b.session.id
+  check('第二个会话可创建且成为 active', b.workspace.activeSessionId === secondId && b.workspace.sessions.length === 2)
+
+  b = { workspace: updateAssistantSession(b.workspace, 'as_a', { active: true }, { now: t3 }), session: null }
+  check('同一个项目可切换活动会话', b.workspace.activeSessionId === 'as_a' && b.workspace.revision === 4)
+
+  // 三种视图对象作为同一会话中的三轮，不串对象。
+  const m1 = appendAssistantMessage(b.workspace, 'as_a', {
+    role: 'user', id: 'm_chapter', content: '看这一节',
+    turn: { id: 'turn_ch', object: { kind: 'chapter', targetId: 'c1', title: '一、引言', pathAtTime: '一、引言', baseFingerprint: 'fp_ch1' } },
+  }, { now: t0 })
+  const m2 = appendAssistantMessage(m1.workspace, 'as_a', {
+    role: 'user', id: 'm_note', content: '看这条笔记',
+    turn: { id: 'turn_note', object: { kind: 'note', targetId: 'n1', title: '访谈笔记', baseFingerprint: 'fp_n1' } },
+  }, { now: t1 })
+  const m3 = appendAssistantMessage(m2.workspace, 'as_a', {
+    role: 'user', id: 'm_full', content: '先通读全文',
+    turn: { id: 'turn_full', object: { kind: 'full', title: '全文', baseFingerprint: 'fp_full' } },
+    refs: [
+      { sourceType: 'note', sourceId: 'n1', title: '访谈笔记', locator: '段 2', excerpt: '这是实际送入的摘录。', mode: 'retrieved', included: true },
+      { sourceType: 'ref', sourceId: 'r1', title: '某文献', locator: 'p. 12', excerpt: '这条不进上下文。', mode: 'omitted', included: false, omitReason: 'budget' },
+      { sourceType: 'fileChunk', sourceId: 'f1', chunkId: '0', excerpt: '文件段落', mode: 'fixed', included: true },
+    ],
+  }, { now: t2 })
+  const msgs = m3.workspace.sessions.find(s => s.id === 'as_a').messages
+  check('同一会话保存三种 object 快照（章节 / 笔记 / 全文），旧对象不被后续对象改写',
+    msgs.length === 3 && msgs[0].turn.object.kind === 'chapter' && msgs[0].turn.object.targetId === 'c1'
+      && msgs[1].turn.object.kind === 'note' && msgs[1].turn.object.targetId === 'n1'
+      && msgs[2].turn.object.kind === 'full' && msgs[2].turn.object.baseFingerprint === 'fp_full')
+  check('会话更新时间和 revision 随消息前进', m3.workspace.sessions.find(s => s.id === 'as_a').updatedAt === t2 && m3.workspace.revision > b.workspace.revision)
+  const refs = msgs[2].refs
+  check('ContextRef：保存精确摘录 / 哈希 / 字数，included / omitted 状态明确',
+    refs.length === 3 && refs[0].sourceType === 'note' && refs[0].included === true && refs[0].mode === 'retrieved'
+      && refs[0].chars === refs[0].excerpt.length && refs[0].excerptHash.length === 64
+      && refs[1].included === false && refs[1].mode === 'omitted' && refs[1].omitReason === 'budget'
+      && refs[2].chunkId === '0')
+
+  const assistant = appendAssistantMessage(m3.workspace, 'as_a', { role: 'assistant', content: '先给判断。', turnId: 'turn_full', status: 'done' }, { now: t3 })
+  check('助手消息随 turnId 归属同一轮，不丢失对象快照', assistant.message.role === 'assistant' && assistant.message.turnId === 'turn_full'
+    && assistant.workspace.sessions.find(s => s.id === 'as_a').messages.length === 4)
+
+  const artifact = createAssistantArtifact(assistant.workspace, {
+    id: 'art_review', sessionId: 'as_a', type: 'review_report', title: '本节审阅报告',
+    payload: { summary: '三条问题', __proto__: { polluted: true }, safe: ['a'] },
+    refs: [{ sourceType: 'note', sourceId: 'n1', excerpt: '证据摘录', included: true }],
+    items: [
+      { id: 'i1', status: 'pending', target: { documentType: 'chapterDraft', documentId: 'c1' }, before: '旧句', after: '新句' },
+      { id: 'i2', status: 'pending', target: { documentType: 'chapterDraft', documentId: 'c1' }, before: '旧二', after: '新二' },
+    ],
+  }, { now: t3 })
+  check('创建成果：ready 状态、items / refs 保存，payload 的原型键被剔除',
+    artifact.artifact.status === 'ready' && artifact.artifact.items.length === 2 && artifact.artifact.refs.length === 1
+      && artifact.artifact.payload.summary === '三条问题' && !Object.prototype.hasOwnProperty.call(artifact.artifact.payload, '__proto__')
+      && artifact.workspace.artifacts.length === 1)
+
+  const partial = updateAssistantArtifact(artifact.workspace, 'art_review', {
+    items: artifact.artifact.items.map((it, i) => i === 0 ? { ...it, status: 'applied' } : it),
+  }, { now: t3 })
+  check('成果状态机：一项已应用 + 一项待处理 → partially_applied，version 递增',
+    partial.artifact.status === 'partially_applied' && partial.artifact.version === 2)
+  check('deriveArtifactStatus：全部 applied / 全 rejected / 含 stale 的派生结果',
+    deriveArtifactStatus([{ status: 'applied' }, { status: 'applied' }]) === 'applied'
+      && deriveArtifactStatus([{ status: 'rejected' }, { status: 'rejected' }]) === 'rejected'
+      && deriveArtifactStatus([{ status: 'applied' }, { status: 'stale' }]) === 'stale')
+  const stale = updateAssistantArtifact(partial.workspace, 'art_review', { status: 'stale' }, { now: t3 })
+  check('成果可标 stale（过期）', stale.artifact.status === 'stale' && stale.workspace.artifacts[0].status === 'stale')
+
+  let invalidType = ''
+  try { createAssistantArtifact(artifact.workspace, { sessionId: 'as_a', type: 'not_a_type', payload: {} }, { now: t3 }) } catch (e) { invalidType = e.code }
+  check('成果类型白名单：未知 type 被拒绝', invalidType === 'ASSISTANT_ARTIFACT_INVALID', invalidType)
+
+  let missingSession = ''
+  try { createAssistantArtifact(artifact.workspace, { sessionId: 'missing', type: 'answer', payload: {} }, { now: t3 }) } catch (e) { missingSession = e.code }
+  check('成果必须属于存在的会话', missingSession === 'ASSISTANT_SESSION_NOT_FOUND', missingSession)
+
+  const deleted = deleteAssistantArtifact(partial.workspace, 'art_review', { now: t3 })
+  check('deleteAssistantArtifact 只删指定成果', deleted.artifacts.length === 0 && deleted.revision > partial.workspace.revision)
+
+  const afterDelete = deleteAssistantSession(artifact.workspace, 'as_a', { now: t3 })
+  check('删除活动会话：其成果一并删除，activeSessionId 落到剩余会话',
+    afterDelete.sessions.length === 1 && afterDelete.sessions[0].id === secondId && afterDelete.activeSessionId === secondId
+      && afterDelete.artifacts.length === 0)
+}
+
+{
+  check('对象类型白名单：未知 kind / 缺 targetId / 空章选择均不进入工作区',
+    normalizeWorkspaceObject({ kind: 'invented', targetId: 'x' }) === null
+      && normalizeWorkspaceObject({ kind: 'chapter' }) === null
+      && normalizeWorkspaceObject({ kind: 'selection', targetId: 'c1' }) === null)
+  check('selection 对象保留起止与摘录',
+    normalizeWorkspaceObject({ kind: 'selection', targetId: 'c1', selection: { start: 3, end: 8, excerpt: '五字摘录呀' } }).selection.end === 8)
+  check('chapters / note-group 支持一组 id 并去重',
+    normalizeWorkspaceObject({ kind: 'chapters', targetIds: ['c1', 'c2', 'c1'] }).targetIds.join(',') === 'c1,c2'
+      && normalizeWorkspaceObject({ kind: 'note-group' }) === null)
+}
+
+{
+  const ws = normalizeAssistantWorkspace({
+    schema: 1, revision: 7, activeSessionId: 's1',
+    sessions: [{
+      id: 's1', title: '限额', createdAt: t0, updatedAt: t0,
+      messages: Array.from({ length: WORKSPACE_MESSAGES_LIMIT + 5 }, (_, i) => ({ id: 'm' + i, role: 'user', content: 'x' + i, at: t0 })),
+    }],
+    artifacts: [],
+  }, { now: t0 })
+  check('单会话消息上限：只保留最近 200 条', ws.sessions[0].messages.length === WORKSPACE_MESSAGES_LIMIT
+    && ws.sessions[0].messages[0].id === 'm5' && ws.sessions[0].messages.at(-1).id === 'm204')
+
+  let big = normalizeAssistantWorkspace(null)
+  for (let i = 0; i < WORKSPACE_SESSIONS_LIMIT; i++) {
+    big = createAssistantSession(big, { title: 's' + i }, { id: 's_' + i, now: t0 }).workspace
+  }
+  let limitCode = ''
+  try { createAssistantSession(big, { title: 'overflow' }, { now: t1 }) } catch (e) { limitCode = e.code }
+  check('会话上限：第 51 个会话被拒绝且不破坏原文档', big.sessions.length === WORKSPACE_SESSIONS_LIMIT && limitCode === 'ASSISTANT_WORKSPACE_SESSION_LIMIT', limitCode)
+
+  const manyArts = normalizeAssistantWorkspace({
+    schema: 1, revision: 1, activeSessionId: 's',
+    sessions: [{ id: 's', title: '成果限额', createdAt: t0, updatedAt: t0, messages: [] }],
+    artifacts: Array.from({ length: WORKSPACE_ARTIFACTS_LIMIT + 5 }, (_, i) => {
+      const at = new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString()
+      return { id: 'art_' + i, sessionId: 's', type: 'answer', createdAt: at, updatedAt: at, payload: { n: i } }
+    }),
+  })
+  check('成果上限：超过 200 条时按最近更新保留，最旧成果被裁剪',
+    manyArts.artifacts.length === WORKSPACE_ARTIFACTS_LIMIT && !manyArts.artifacts.some(a => a.id === 'art_0')
+      && manyArts.artifacts.some(a => a.id === 'art_' + (WORKSPACE_ARTIFACTS_LIMIT + 4)))
+}
+
+{
+  const raw = {
+    schema: 999, revision: -5, activeSessionId: 'missing',
+    sessions: [{ id: 'dup', title: 'A', messages: [{ id: 'm1', role: 'user', content: 'ok', at: 'not-date' }] }, { id: 'dup', title: 'B' }],
+    artifacts: [
+      { id: 'bad', sessionId: 'no-session', type: 'review_report' },
+      { id: 'good', sessionId: 'dup', type: 'review_report', payload: { a: 1 } },
+      { id: 'badtype', sessionId: 'dup', type: 'badtype', payload: { a: 1 } },
+    ],
+  }
+  const n = normalizeAssistantWorkspace(raw)
+  check('归一化：schema 回正、非法 active 回落、重复会话只留一条、孤儿 / 未知成果丢弃',
+    n.schema === ASSISTANT_WORKSPACE_SCHEMA && n.revision === 0 && n.activeSessionId === 'dup'
+      && n.sessions.length === 1 && n.sessions[0].title === 'A' && n.artifacts.length === 1 && n.artifacts[0].id === 'good')
+  check('归一化可往返：再次归一化不改变语义内容',
+    JSON.stringify(normalizeAssistantWorkspace(JSON.parse(JSON.stringify(n)))) === JSON.stringify(n))
+}
+
+{
+  const n = normalizeAssistantWorkspace({
+    schema: 1, revision: 1, activeSessionId: 's',
+    sessions: [{ id: 's', title: '无命中', messages: [
+      { id: 'm_old', role: 'user', content: '旧消息没有回执字段' },
+      { id: 'm_empty', role: 'user', content: '检索无命中', refs: [] },
+      { id: 'm_hit', role: 'user', content: '检索有命中', refs: [{ sourceType: 'note', sourceId: 'n1', excerpt: '摘录', included: true }] },
+    ] }],
+    artifacts: [],
+  })
+  const msgs = n.sessions[0].messages
+  check('R4 回执：refs:[] 作为「已检索且 0 条」保留，不和没有回执字段的旧消息混淆',
+    !Object.prototype.hasOwnProperty.call(msgs[0], 'refs') && Array.isArray(msgs[1].refs) && msgs[1].refs.length === 0
+      && msgs[2].refs.length === 1 && msgs[2].refs[0].included === true)
+}
+
+console.log(`\nassistant workspace ok（${passed} 项）`)

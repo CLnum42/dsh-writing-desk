@@ -32,7 +32,12 @@
 
     async function bootstrap() {
       // 1) 先用缓存，保证界面尽快可用（模型列表与 Zotero 状态都在后台刷新）
+      try { if (typeof migrateR6AssistantDefaultOn === 'function') migrateR6AssistantDefaultOn() } catch { /* ignore */ }
       refreshBackupHealth()
+      // R1：把本机的「AI 对话历史随项目保存」同步到服务端；升级前已关闭的用户也立即停止任务记录写入内容。
+      try {
+        if (typeof appPref === 'function') api('/data/settings', { method: 'PATCH', body: { aiRetainChats: appPref('aiRetainChats', true) !== false } }).catch(() => {})
+      } catch { /* 同步失败不阻塞启动 */ }
       try {
         const cached = normalizeModels(JSON.parse(localStorage.getItem(MODELS_CACHE_KEY) || '[]'))
         if (cached.length) {
@@ -222,6 +227,10 @@
         resetLibDetail()
         S.transient.dragChapterId = null
         loadUiPrefs()
+        if (typeof assistantV2HydrateProject === 'function') {
+          try { await assistantV2HydrateProject(id) } catch { /* R3 工作区读取失败不阻塞项目打开 */ }
+        }
+        if (disposed) return
         render()
         if (prunedOrphans > 0 && typeof scheduleSave === 'function') { try { scheduleSave() } catch { /* ignore */ } }
         if (typeof recoverEmergencyBackups === 'function') { try { await recoverEmergencyBackups(S.data.project.id) } catch { /* ignore */ } }
@@ -244,6 +253,7 @@
       markOutlineSynced()
       S.transient.preview = null
       S.transient.sel = null
+      if (typeof assistantV2CloseAndReset === 'function') assistantV2CloseAndReset()
       render()
       loadProjects()
     }

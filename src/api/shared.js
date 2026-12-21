@@ -22,6 +22,9 @@ export function createShared(ctx, store, zotero, trash, backup, history, git) {
 
   const projectStats = project => {
     const stats = store.getOutlineStats(project.id)
+    const notes = store.getNotes(project.id)
+    const annotationCount = notes.filter(n => n && n.kind === 'zotero-annotation').length
+    const noteCount = Math.max(0, notes.length - annotationCount)
     let rhythm = { todayWords: 0, streakDays: 0 }
     try { rhythm = summarizeWritingStats(store.getWritingStats(project.id)) } catch { /* 统计损坏不影响项目打开 */ }
     return {
@@ -29,7 +32,8 @@ export function createShared(ctx, store, zotero, trash, backup, history, git) {
       writtenCount: stats.writtenCount,
       wordCount: stats.wordCount,
       targetWords: stats.targetWords,
-      noteCount: store.getNotes(project.id).length,
+      noteCount,
+      annotationCount,
       fileCount: store.getFiles(project.id).length,
       refCount: store.getRefs(project.id).length,
       versionCount: store.getVersionIndex(project.id).length,

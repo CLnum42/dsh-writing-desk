@@ -221,8 +221,223 @@ function makeFetch() {
     const p = String(url).replace(/^.*\/api\/writing-desk/, '')
     calls.push({ method, path: p, body })
     const json = (data, status = 200) => ({ ok: status < 400, status, json: async () => data, text: async () => JSON.stringify(data) })
+    const awEmpty = () => ({ schema: 1, revision: 0, activeSessionId: '', sessions: [], artifacts: [] })
+    const awDoc = () => { if (!server.aiWorkspace) server.aiWorkspace = awEmpty(); return server.aiWorkspace }
+    const awStamp = () => { server._awSeq = (server._awSeq || 0) + 1; return '2026-12-21T21:00:' + String(server._awSeq).padStart(2, '0') + '.000Z' }
+    const awReply = (doc, extra) => { server.aiWorkspace = doc; return json(Object.assign({ workspace: JSON.parse(JSON.stringify(doc)) }, extra || {})) }
+    if (method === 'GET' && p === '/projects/p1/assistant/workspace') return json({ workspace: JSON.parse(JSON.stringify(awDoc())) })
+    if (method === 'POST' && p === '/projects/p1/assistant/sessions') {
+      const doc = awDoc()
+      if (body.baseRevision != null && Number(body.baseRevision) !== doc.revision) return json({ error: '工作区冲突', code: 'ASSISTANT_WORKSPACE_CONFLICT', currentRevision: doc.revision }, 409)
+      const at = awStamp()
+      const id = body.id || body.sessionId || ('as_mock_' + (++server._awId || (server._awId = 1)))
+      const session = { id, title: body.title || '新对话', createdAt: at, updatedAt: at, messages: [] }
+      doc.sessions.push(session); doc.activeSessionId = id; doc.revision++; doc.updatedAt = at
+      return awReply(doc, { session })
+    }
+    const awSessHit = p.match(/^\/projects\/p1\/assistant\/sessions\/([\w-]+)$/)
+    if (awSessHit && method === 'PATCH') {
+      const doc = awDoc(); const session = doc.sessions.find(s => s.id === awSessHit[1])
+      if (!session) return json({ error: '会话不存在' }, 404)
+      if (body.baseRevision != null && Number(body.baseRevision) !== doc.revision) return json({ error: '工作区冲突', code: 'ASSISTANT_WORKSPACE_CONFLICT', currentRevision: doc.revision }, 409)
+      if (typeof body.title === 'string' && body.title.trim()) session.title = body.title.trim()
+      if (Object.prototype.hasOwnProperty.call(body || {}, 'active')) doc.activeSessionId = body.active ? session.id : ''
+      session.updatedAt = awStamp(); doc.revision++; doc.updatedAt = session.updatedAt
+      return awReply(doc, { session })
+    }
+    const awMsgHit = p.match(/^\/projects\/p1\/assistant\/sessions\/([\w-]+)\/messages$/)
+    if (awMsgHit && method === 'POST') {
+      const doc = awDoc(); const session = doc.sessions.find(s => s.id === awMsgHit[1])
+      if (!session) return json({ error: '会话不存在' }, 404)
+      if (body.baseRevision != null && Number(body.baseRevision) !== doc.revision) return json({ error: '工作区冲突', code: 'ASSISTANT_WORKSPACE_CONFLICT', currentRevision: doc.revision }, 409)
+      const at = awStamp()
+      const n = (++server._awMsgId || (server._awMsgId = 1))
+      const msg = { id: body.id || ('msg_mock_' + n), role: body.role, at, content: String(body.content || ''), status: body.status || 'done' }
+      if (body.turn) { msg.turn = { id: body.turn.id || ('turn_mock_' + n), object: JSON.parse(JSON.stringify(body.turn.object)) }; msg.turnId = msg.turn.id }
+      if (body.turnId) msg.turnId = body.turnId
+      if (body.model) msg.model = JSON.parse(JSON.stringify(body.model))
+      if (Array.isArray(body.refs)) msg.refs = JSON.parse(JSON.stringify(body.refs))
+      if (body.error) msg.error = String(body.error)
+      session.messages.push(msg); session.updatedAt = at; doc.revision++; doc.updatedAt = at
+      return awReply(doc, { message: msg })
+    }
+    if (method === 'POST' && p === '/projects/p1/assistant/artifacts') {
+      const doc = awDoc()
+      if (body.baseRevision != null && Number(body.baseRevision) !== doc.revision) return json({ error: '工作区冲突', code: 'ASSISTANT_WORKSPACE_CONFLICT', currentRevision: doc.revision }, 409)
+      const at = awStamp()
+      const art = { id: body.artifactId || ('art_mock_' + (++server._awArtId || (server._awArtId = 1))), sessionId: body.sessionId, type: body.type, title: body.title || '成果', schemaVersion: 1, version: 1, status: 'ready', createdAt: at, updatedAt: at, base: JSON.parse(JSON.stringify(body.base || {})), payload: JSON.parse(JSON.stringify(body.payload || {})) }
+      if (Array.isArray(body.items)) art.items = JSON.parse(JSON.stringify(body.items))
+      doc.artifacts.push(art); doc.revision++; doc.updatedAt = at
+      return awReply(doc, { artifact: art })
+    }
+    const awArtHit = p.match(/^\/projects\/p1\/assistant\/artifacts\/([\w-]+)$/)
+    if (awArtHit && method === 'PATCH') {
+      const doc = awDoc(); const art = doc.artifacts.find(a => a.id === awArtHit[1])
+      if (!art) return json({ error: '成果不存在' }, 404)
+      if (body.baseRevision != null && Number(body.baseRevision) !== doc.revision) return json({ error: '工作区冲突', code: 'ASSISTANT_WORKSPACE_CONFLICT', currentRevision: doc.revision }, 409)
+      if (typeof body.title === 'string') art.title = body.title
+      if (body.payload) art.payload = JSON.parse(JSON.stringify(body.payload))
+      if (Array.isArray(body.items)) art.items = JSON.parse(JSON.stringify(body.items))
+      if (body.status) art.status = body.status
+      art.version = (art.version || 1) + 1; art.updatedAt = awStamp(); doc.revision++; doc.updatedAt = art.updatedAt
+      return awReply(doc, { artifact: art })
+    }
+    const awFindNode = (nodes, id) => {
+      for (const n of nodes || []) {
+        if (!n) continue
+        if (n.id === id) return n
+        const hit = awFindNode(n.children, id)
+        if (hit) return hit
+      }
+      return null
+    }
+    const awDeriveStatus = items => {
+      const xs = (items || []).map(x => x.status)
+      if (xs.some(x => x === 'stale')) return 'stale'
+      if (xs.length && xs.every(x => x === 'applied')) return 'applied'
+      if (xs.some(x => x === 'applied')) return 'partially_applied'
+      if (xs.length && xs.every(x => x === 'rejected')) return 'rejected'
+      return 'ready'
+    }
+    const awReviewHit = p.match(/^\/projects\/p1\/assistant\/artifacts\/([\w-]+)\/review-item$/)
+    if (awReviewHit && method === 'POST') {
+      const doc = awDoc()
+      const art = doc.artifacts.find(a => a.id === awReviewHit[1])
+      if (!art) return json({ error: '成果不存在' }, 404)
+      if (body.baseRevision != null && Number(body.baseRevision) !== doc.revision) return json({ error: '工作区冲突', code: 'ASSISTANT_WORKSPACE_CONFLICT', currentRevision: doc.revision }, 409)
+      const item = (art.items || []).find(i => i.id === body.itemId)
+      if (!item) return json({ error: '审阅条目不存在' }, 404)
+      item.status = body.status
+      art.status = awDeriveStatus(art.items)
+      art.version = (art.version || 1) + 1
+      art.updatedAt = awStamp()
+      doc.revision++; doc.updatedAt = art.updatedAt
+      return awReply(doc, { artifact: art, item })
+    }
+    const awApplyHit = p.match(/^\/projects\/p1\/assistant\/artifacts\/([\w-]+)\/apply$/)
+    if (awApplyHit && method === 'POST') {
+      const doc = awDoc()
+      const art = doc.artifacts.find(a => a.id === awApplyHit[1])
+      if (!art) return json({ error: '成果不存在' }, 404)
+      const prior = ((art.payload && art.payload.appliedRequests) || []).find(x => x && x.requestId === body.requestId)
+      if (prior) return awReply(doc, { artifact: art, chapters: JSON.parse(JSON.stringify(server.outline || [])), versionId: prior.versionId, appliedItemIds: prior.itemIds, idempotent: true, outlineRevision: revision })
+      if (body.baseRevision != null && Number(body.baseRevision) !== doc.revision) return json({ error: '工作区冲突', code: 'ASSISTANT_WORKSPACE_CONFLICT', currentRevision: doc.revision }, 409)
+      if (!String(body.requestId || '').trim()) return json({ error: '缺少 requestId' }, 400)
+      const ids = [...new Set(Array.isArray(body.itemIds) ? body.itemIds.map(String) : [])]
+      const items = art.items || []
+      const selected = ids.map(id => items.find(i => i.id === id)).filter(Boolean)
+      if (!ids.length || selected.length !== ids.length) return json({ error: '提案条目不存在' }, 404)
+      if (selected.some(i => i.status === 'applied' || i.status === 'rejected' || i.status === 'stale')) return json({ error: '条目状态不能应用', code: 'ASSISTANT_ITEM_STATUS_INVALID' }, 409)
+      const chapters = JSON.parse(JSON.stringify(server.outline || []))
+      const node = awFindNode(chapters, art.payload && art.payload.chapterId)
+      if (!node) return json({ error: '目标章节已不存在' }, 404)
+      if (art.payload && art.payload.kind === 'text_revision') {
+        const sorted = [...selected].sort((a, b) => b.target.anchor.start - a.target.anchor.start)
+        for (const item of sorted) {
+          const a = item.target.anchor
+          node.draft = node.draft.slice(0, a.start) + item.after + node.draft.slice(a.end)
+        }
+      } else if (art.payload && art.payload.kind === 'plan_append') {
+        for (const item of selected) node.plan = (node.plan ? node.plan + '\n\n' : '') + item.after
+      } else return json({ error: '未知提案类型' }, 400)
+      const versionId = 'v_r5_mock_' + (++server._r5Version || (server._r5Version = 1))
+      server._r5Undo = server._r5Undo || {}
+      server._r5Undo[art.id] = JSON.parse(JSON.stringify(server.outline || []))
+      server.outline = chapters
+      for (const item of selected) item.status = 'applied'
+      art.status = awDeriveStatus(art.items)
+      const at = awStamp()
+      art.payload = art.payload || {}
+      art.payload.undo = { versionId, requestId: body.requestId, itemIds: ids, at, undoneAt: '', undoneRequestId: '', afterOutlineHash: 'mock' }
+      art.payload.appliedRequests = [...(art.payload.appliedRequests || []), { requestId: body.requestId, itemIds: ids, at, versionId }]
+      art.version = (art.version || 1) + 1
+      art.updatedAt = at
+      doc.revision++; doc.updatedAt = at
+      return awReply(doc, { artifact: art, chapters, versionId, appliedItemIds: ids, idempotent: false, outlineRevision: revision })
+    }
+    const awUndoHit = p.match(/^\/projects\/p1\/assistant\/artifacts\/([\w-]+)\/undo$/)
+    if (awUndoHit && method === 'POST') {
+      const doc = awDoc()
+      const art = doc.artifacts.find(a => a.id === awUndoHit[1])
+      if (!art) return json({ error: '成果不存在' }, 404)
+      const undo = art.payload && art.payload.undo
+      if (!undo || !undo.versionId) return json({ error: '没有可撤销记录' }, 409)
+      if (undo.undoneAt) {
+        if (undo.undoneRequestId === body.requestId) return awReply(doc, { artifact: art, chapters: JSON.parse(JSON.stringify(server.outline || [])), versionId: undo.versionId, idempotent: true, restored: true, outlineRevision: revision })
+        return json({ error: '已经撤销过' }, 409)
+      }
+      if (body.baseRevision != null && Number(body.baseRevision) !== doc.revision) return json({ error: '工作区冲突', code: 'ASSISTANT_WORKSPACE_CONFLICT', currentRevision: doc.revision }, 409)
+      server.outline = JSON.parse(JSON.stringify((server._r5Undo && server._r5Undo[art.id]) || server.outline || []))
+      const undoIds = new Set(undo.itemIds || [])
+      art.items = (art.items || []).map(i => undoIds.has(i.id) && i.status === 'applied' ? { ...i, status: 'pending' } : i)
+      art.status = awDeriveStatus(art.items)
+      art.payload.undo = { ...undo, undoneAt: awStamp(), undoneRequestId: body.requestId }
+      art.version = (art.version || 1) + 1
+      art.updatedAt = art.payload.undo.undoneAt
+      doc.revision++; doc.updatedAt = art.updatedAt
+      return awReply(doc, { artifact: art, chapters: JSON.parse(JSON.stringify(server.outline || [])), versionId: undo.versionId, idempotent: false, restored: true, outlineRevision: revision })
+    }
+    if (method === 'GET' && p === '/projects/p1/assistant/memory') {
+      return json({ memory: server.memory || { schema: 1, revision: 0, updatedAt: '', items: [] } })
+    }
+    if (method === 'POST' && p === '/projects/p1/assistant/memory') {
+      const doc = server.memory || { schema: 1, revision: 0, updatedAt: '', items: [] }
+      const item = { id: 'mem_mock_' + (++server._memId || (server._memId = 1)), kind: body.kind || 'concept', text: body.text, source: body.source || { type: 'manual', label: '作者手动确认' }, createdAt: awStamp(), updatedAt: awStamp() }
+      doc.items = [...(doc.items || []), item]; doc.revision++; doc.updatedAt = item.updatedAt
+      server.memory = doc
+      return json({ memory: doc, item })
+    }
+    const memHit = p.match(/^\/projects\/p1\/assistant\/memory\/([\w-]+)$/)
+    if (memHit && method === 'DELETE') {
+      const doc = server.memory || { schema: 1, revision: 0, updatedAt: '', items: [] }
+      doc.items = (doc.items || []).filter(x => x.id !== memHit[1]); doc.revision++; doc.updatedAt = awStamp(); server.memory = doc
+      return json({ memory: doc, deletedId: memHit[1] })
+    }
+    if (method === 'POST' && p === '/projects/p1/assistant/retrieve') {
+      const q = String(body.query || '').trim()
+      if (!q) return json({ error: '请输入要检索的问题' }, 400)
+      if (q.includes('无结果') || q.includes('没有命中')) {
+        return json({ receipt: {
+          version: 'r4-keyword-v1', indexVersion: 'r4idx_mock_empty', query: q, queryTokens: [], mode: 'keyword',
+          candidates: [], included: [], omitted: [], groups: [], notFound: true,
+          budget: { maxCandidates: 12, maxIncluded: 6, maxChars: 600, maxTotalChars: 8000, usedChars: 0, includedCount: 0, omittedCount: 0 },
+        } })
+      }
+      const mk = (n, sourceType, sourceId, title, excerpt, included, mode) => ({
+        id: `rctx_mock_${n}`, sourceType, sourceId, chunkId: `mock_chunk_${n}`, title,
+        locator: `字符 0–${excerpt.length}`, excerpt, excerptHash: 'a'.repeat(64), chars: excerpt.length,
+        included, mode: included ? mode : 'omitted', ...(included ? {} : { omitReason: 'budget' }),
+        score: included ? 5 - n * 0.1 : 0.2, rank: n, start: 0, end: excerpt.length,
+      })
+      const chapterId = body.object && body.object.kind === 'chapter' ? String(body.object.targetId || 'c1') : 'c1'
+      const chapterTitle = chapterId === 'c2' ? '第二章' : chapterId === 'c1' ? '一、引言' : '当前章节'
+      const chapterExcerpt = chapterId === 'c2' ? '已经写了一段。' : '第一章正文片段，来自本次对象和检索。'
+      const c1 = mk(1, 'chapter', chapterId, chapterTitle, chapterExcerpt, true, 'fixed')
+      const c2 = mk(2, 'note', 'n1', '已挂的笔记', '笔记里写着本章的关键材料。', true, 'retrieved')
+      const c3 = mk(3, 'annotation', 'a1', '批注：补充证据', '这条批注超出本次预算，没有送入模型。', false, 'omitted')
+      const included = [c1, c2]; const omitted = [c3]; const candidates = [c1, c2, c3]
+      return json({ receipt: {
+        version: 'r4-keyword-v1', indexVersion: 'r4idx_mock_01', query: q, queryTokens: ['这段', '段如'], mode: 'keyword',
+        candidates, included, omitted,
+        groups: [{ sourceType: 'chapter', label: '章节正文', candidateCount: 1, includedCount: 1, omittedCount: 0 }, { sourceType: 'note', label: '作者笔记', candidateCount: 1, includedCount: 1, omittedCount: 0 }, { sourceType: 'annotation', label: '批注', candidateCount: 1, includedCount: 0, omittedCount: 1 }],
+        budget: { maxCandidates: 12, maxIncluded: 6, maxChars: 600, maxTotalChars: 8000, usedChars: c1.chars + c2.chars, includedCount: 2, omittedCount: 1 },
+        notFound: false,
+      } })
+    }
+    if (method === 'POST' && p === '/projects/p1/assistant/reviewer-response') {
+      return json({ text: '回应稿草稿：\n1. 已核对审稿意见。\n2. 后续补强将按任务推进。', model: (body && body.model) || 'mock-fast', generatedAt: '2026-12-21T23:30:00.000Z' })
+    }
     if (method === 'POST' && p === '/projects/p1/assistant/chat') {
       const q = String((body.messages || []).slice(-1)[0]?.content || '')
+      if (body.mode === 'workspace') {
+        const refs = Array.isArray(body.references) ? body.references : []
+        const text = refs.length ? '基于实际参考，建议先补证据。[R1]' : '没有收到参考。'
+        return sseResponse([
+          { type: 'start', mode: 'workspace', sources: refs },
+          { type: 'delta', text },
+          { type: 'done', text, displayText: text, sources: refs },
+        ])
+      }
       if (body.mode === 'notes' || body.mode === 'library') {
         const sources = [{ index: 1, id: 'n1', title: '已挂的笔记', kind: 'local', kindLabel: '笔记', label: '[1] 已挂的笔记（笔记）', snippet: '挂在第一章。', score: 12 }]
         return sseResponse([{ type: 'start', mode: body.mode, sources }, { type: 'delta', text: '根据笔记[1]，' }, { type: 'delta', text: '它挂在第一章。' }, { type: 'done', text: '根据笔记[1]，它挂在第一章。', displayText: '根据笔记[1]，它挂在第一章。', sources }])
@@ -251,6 +466,7 @@ function makeFetch() {
       return json({ ok: true, key: body.key, saved: !!(body.messages && body.messages.length), messageCount: (body.messages || []).length, threadCount: rest.length })
     }
     if (method === 'POST' && p === '/projects/p1/revise') {
+      if (body.stream === false) return json({ text: '改写后的原句' })
       return sseResponse([{ type: 'start' }, { type: 'delta', text: '改写结果' }, { type: 'done', text: '改写结果' }])
     }
     const noteIds = server.notes.map(n => n.id)
@@ -719,14 +935,25 @@ const factorySrc = `
     generateNoteKeypoints, noteAiKeypoints, noteAiKeypointsStale,
     runAnnoReadingSummary, executeReadingSummary, confirmReadingSummary, isAiVersion,
     togglePane, focusPlusGet, toggleFocusPlus, focusApplyParagraphDim, focusTypewriterScroll, focusPlusOnModeChange,
-    buildAiChatBody, aiChatThreads, openAiDrawer, closeAiDrawer, aiDrawerScopeInfo, aiDrawerThreads,
-    setShellOverlay, appPref, saveAppPrefs, focusEscHandler,
+    buildAiChatBody, aiChatThreads, openAiDrawer, closeAiDrawer, aiDrawerScopeInfo, aiDrawerThreads, aiNotesScope,
+    assistantV2State, assistantV2Enabled, assistantV2HydrateProject, assistantV2RunReport, assistantV2Send,
+    toggleAssistantV2, closeAssistantV2, renderAssistantWorkspaceLayer, assistantV2ActiveSession, assistantV2CurrentObject,
+    assistantV2PrefChanged, assistantV2SetActiveSession, assistantV2NewSession, assistantV2RunPlan,
+    assistantV2SaveEvidenceTable, assistantV2LocateReference,
+    assistantV2RecheckReview, assistantV2SetReviewItem, assistantV2MakeRevisionProposal, assistantV2MakePlanProposal,
+    assistantV2ApplyArtifact, assistantV2UndoArtifact, assistantV2ReviewStale, assistantV2ProposalStale,
+    assistantV2ResearchPrompt, assistantV2GenerateResponseLetter, assistantV2RemoveMemory,
+    setShellOverlay, appPref, saveAppPrefs, focusEscHandler, migrateR6AssistantDefaultOn,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
   () => ({ createElement: () => ({}), useRef: () => ({ current: null }), useEffect: () => {} }),
   win, doc, localStorage, makeFetch(), console,
 )
+
+// R6 changed the product default to on. Pin the legacy regression baseline explicitly for the
+// historical tests below; the final R6 block separately exercises default-on + opt-out.
+client.saveAppPrefs({ assistantWorkspaceV2: false })
 const { S } = client
 
 let fails = 0
@@ -4393,6 +4620,19 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   escAi(); await sleep(20)
   check('第三批 #16：Esc 优先关闭 AI 抽屉（不误退出专注 / 不留在背景层）', !host.querySelector('.wd-ai-drawer'), !!host.querySelector('.wd-ai-drawer'))
 
+  {
+    const prevNotes = S.data.notes
+    const authors = prevNotes.filter(n => n.kind !== 'zotero-annotation').length
+    const annos = prevNotes.filter(n => n.kind === 'zotero-annotation').length
+    S.data.notes = [...prevNotes, { id: 'n_r1_count_anno', title: 'R1 计数测试批注', content: '批注', kind: 'zotero-annotation', updatedAt: '2026-12-21T00:00:00.000Z' }]
+    const scope = client.aiNotesScope()
+    const chip = scope.chips.find(c => c.label === '笔记与批注')
+    check('R1：AI 笔记作用域分开显示作者笔记与 Zotero 批注，不把两者合计叫「笔记库」',
+      !!chip && chip.value.includes(`${authors} 条笔记`) && chip.value.includes(`${annos + 1} 条批注`)
+        && !scope.chips.some(c => c.label === '笔记库'), scope.chips)
+    S.data.notes = prevNotes
+  }
+
   // 素材：选中笔记作为上下文
   client.setSeg('inbox'); S.ui.libDetail = { kind: 'note', id: 'n1' }; client.render(); await sleep(20)
   client.openAiDrawer(); await sleep(20)
@@ -4554,6 +4794,500 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('第七轮：Git 设置页签有从 GitHub 覆盖恢复入口与确认框', /gitRestoreBtn/.test(settingsSrc) && /git\/restore/.test(settingsSrc) && /confirmTypedDialog/.test(settingsSrc) && /覆盖恢复/.test(settingsSrc))
   const gitback = fs.readFileSync(path.join(dir, '..', 'git-backup.js'), 'utf8')
   check('第七轮：Git 覆盖恢复服务先备份再换目录，且校验符号链接', /restoreFromRemote/.test(gitback) && /pre-restore-git/.test(gitback) && /isSymbolicLink/.test(gitback))
+}
+
+/* ── R3：assistantWorkspaceV2 单一助手壳（会话 / 对象条 / 参考托盘 / 成果卡 / 旧入口保留） ── */
+{
+  const oldPref = client.appPref('assistantWorkspaceV2', false)
+  const oldRetain = client.appPref('aiRetainChats', true)
+  const oldAiWorkspace = server.aiWorkspace
+  client.saveAppPrefs({ assistantWorkspaceV2: true })
+  server.aiWorkspace = {
+    schema: 1, revision: 2, activeSessionId: 's_r3', updatedAt: '2026-12-21T21:00:00.000Z',
+    sessions: [{
+      id: 's_r3', title: '章节讨论', createdAt: '2026-12-21T20:00:00.000Z', updatedAt: '2026-12-21T20:02:00.000Z',
+      messages: [
+        { id: 'm_r3_u', role: 'user', at: '2026-12-21T20:01:00.000Z', content: '这一节最薄弱处在哪？', status: 'done', turnId: 't_r3', turn: { id: 't_r3', object: { kind: 'chapter', targetId: 'c2', targetIds: [], title: '第二章', pathAtTime: '第二章', baseFingerprint: 'fp_r3' } } },
+        { id: 'm_r3_a', role: 'assistant', at: '2026-12-21T20:02:00.000Z', content: '建议先补证据。', status: 'done', turnId: 't_r3' },
+      ],
+    }],
+    artifacts: [{ id: 'a_r3_existing', sessionId: 's_r3', type: 'review_report', title: '往期审阅', schemaVersion: 1, version: 1, status: 'ready', createdAt: '2026-12-21T20:02:00.000Z', updatedAt: '2026-12-21T20:02:00.000Z', base: {}, payload: { issues: [{ label: '论证与证据', problem: '缺少论据' }] } }],
+  }
+  await client.selectProject('p1'); await sleep(40)
+  check('R3：开关后重开项目从新工作区恢复项目级会话，不读旧 ai-threads 代替',
+    client.assistantV2State.workspace && client.assistantV2State.workspace.activeSessionId === 's_r3'
+      && client.assistantV2State.workspace.sessions[0].messages.length === 2
+      && client.assistantV2ActiveSession() && client.assistantV2ActiveSession().title === '章节讨论'
+      && client.assistantV2CurrentObject().targetId === 'c2')
+  const aiTop = host.querySelector('[data-ai-global-btn]')
+  check('R3：开关后顶栏主入口显示「助手」而非旧「AI」', !!aiTop && aiTop.getAttribute('aria-label') === '助手' && textOf(aiTop).includes('助手'))
+  const chatBeforeOpen = calls.filter(c => c.method === 'POST' && c.path === '/projects/p1/assistant/chat').length
+  client.toggleAssistantV2(); await sleep(20)
+  let layer = host.querySelector('.wd-aw-layer')
+  check('R3：点击顶栏打开项目级助手侧层（单一工作区，含会话标题、消息、对象条、参考托盘与成果卡）',
+    !!layer && !!layer.querySelector('.wd-aw-sheet') && textOf(layer).includes('助手')
+      && textOf(layer).includes('章节讨论') && textOf(layer).includes('这一节最薄弱处在哪？')
+      && !!layer.querySelector('[data-aw-object-select]') && layer.querySelector('[data-aw-object-select]').value === 'chapter:c2'
+      && !!layer.querySelector('[data-aw-refs]') && !!layer.querySelector('[data-aw-artifact]')
+      && textOf(layer).includes('往期审阅'))
+  check('R3：打开助手只读会话与成果，不发起模型调用', calls.filter(c => c.method === 'POST' && c.path === '/projects/p1/assistant/chat').length === chatBeforeOpen)
+
+  for (const seg of ['inbox', 'organize', 'draft', 'body', 'draft', 'inbox', 'body', 'organize', 'draft', 'body']) {
+    client.setSeg(seg); await sleep(5)
+    if (!host.querySelector('.wd-aw-layer')) { /* checked below */ }
+  }
+  check('R3：在四视图间切换 10 次仍是同一活动会话，旧消息对象不被当前视图改写，且不新增模型调用',
+    client.assistantV2State.workspace.activeSessionId === 's_r3'
+      && client.assistantV2State.workspace.sessions[0].messages[0].turn.object.targetId === 'c2'
+      && client.assistantV2CurrentObject().targetId === 'c2'
+      && !!host.querySelector('.wd-aw-layer')
+      && calls.filter(c => c.method === 'POST' && c.path === '/projects/p1/assistant/chat').length === chatBeforeOpen)
+
+  const scroller = host.querySelector('.wd-aw-list')
+  if (scroller) { scroller.scrollTop = 137; fire(scroller, 'scroll', { target: scroller }) }
+  client.render(); await sleep(5)
+  const scroller2 = host.querySelector('.wd-aw-list')
+  check('R3：重绘后助手消息区滚动位置保留', !!scroller2 && scroller2.scrollTop === 137, scroller2 && scroller2.scrollTop)
+  client.closeAssistantV2(); await sleep(5)
+  check('R3：关闭面板只收起侧层，不丢活动会话', !host.querySelector('.wd-aw-layer') && client.assistantV2State.workspace.activeSessionId === 's_r3')
+  client.toggleAssistantV2(); await sleep(10)
+  check('R3：再次打开仍是同一会话与消息', !!host.querySelector('.wd-aw-layer') && textOf(host.querySelector('.wd-aw-layer')).includes('章节讨论') && client.assistantV2State.workspace.sessions[0].messages.length === 2)
+
+  await client.selectProject('p1'); await sleep(30)
+  check('R3：重新打开项目后仍是同一会话与同一对象（不自动开启模型调用）',
+    client.assistantV2State.workspace.activeSessionId === 's_r3' && client.assistantV2State.workspace.sessions[0].messages.length === 2
+      && client.assistantV2CurrentObject().targetId === 'c2')
+  client.toggleAssistantV2(); await sleep(10)
+
+  // 对象条显式切换只影响之后的轮次；旧消息的对象快照仍为 c2。
+  const objectSel = host.querySelector('[data-aw-object-select]')
+  if (objectSel) { objectSel.value = 'chapter:c1'; fire(objectSel, 'change', { target: objectSel }) }
+  check('R3：对象条可显式切换本次对象，旧消息仍保有自己的对象快照',
+    client.assistantV2CurrentObject().targetId === 'c1'
+      && client.assistantV2State.workspace.sessions[0].messages[0].turn.object.targetId === 'c2')
+
+  // R4：先检索回执，再只把 included 送入 /assistant/chat mode=workspace；一问一答各一条。
+  client.assistantV2State.draft = '这段如何更有说服力？'
+  const beforeSendCalls = calls.length
+  await client.assistantV2Send(); await sleep(20)
+  const sendChatCall = calls.slice(beforeSendCalls).find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/chat')
+  const sendRetrieveCall = calls.slice(beforeSendCalls).find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/retrieve')
+  const afterSend = client.assistantV2State.workspace.sessions[0].messages
+  check('R4：发送先检索（query + 对象），只把 included 送入 /assistant/chat mode=workspace；user 消息保存完整回执',
+    !!sendRetrieveCall && sendRetrieveCall.body.query === '这段如何更有说服力？' && sendRetrieveCall.body.object.targetId === 'c1'
+      && !!sendChatCall && sendChatCall.body.mode === 'workspace' && sendChatCall.body.object.targetId === 'c1'
+      && Array.isArray(sendChatCall.body.references) && sendChatCall.body.references.length === 2
+      && sendChatCall.body.references.every(r => r.included === true) && sendChatCall.body.references.every(r => !String(r.id).endsWith('3'))
+      && afterSend.length === 4 && afterSend[2].role === 'user' && afterSend[2].turn.object.targetId === 'c1'
+      && afterSend[2].refs.length === 3 && afterSend[2].refs.filter(r => r.included).length === 2
+      && afterSend[2].refs.some(r => r.included === false && r.omitReason === 'budget')
+      && afterSend[3].role === 'assistant' && afterSend[3].turnId === afterSend[2].turnId
+      && afterSend[3].content.includes('建议先补证据')
+      && client.assistantV2State.lastReceipt && client.assistantV2State.lastReceipt.indexVersion === 'r4idx_mock_01'
+      && !!host.querySelector('[data-aw-refs]') && host.querySelector('[data-aw-refs]').textContent.includes('采用 2 · 省略 1')
+      && !!host.querySelector('[data-aw-evidence]'), afterSend.slice(-2))
+  const artifactCountBefore = client.assistantV2State.workspace.artifacts.length
+  await client.assistantV2RunReport('section'); await sleep(10)
+  await client.assistantV2RunReport('outline'); await sleep(10)
+  await client.assistantV2RunReport('manuscript'); await sleep(10)
+  await client.assistantV2RunPlan(); await sleep(10)
+  const artsAfter = client.assistantV2State.workspace.artifacts
+  check('R3：检查本节 / 检查大纲 / AI 统稿 / AI 规划作为任务发射器，结果存为成果卡（reuse 旧 API，规划不写入）',
+    artsAfter.length === artifactCountBefore + 4
+      && artsAfter.slice(-4, -1).every(a => a.type === 'review_report' && a.sessionId === 's_r3')
+      && artsAfter.slice(-4, -1).some(a => a.payload.kind === 'section_audit')
+      && artsAfter.slice(-4, -1).some(a => a.payload.kind === 'outline_audit')
+      && artsAfter.slice(-4).some(a => a.payload.kind === 'manuscript_audit')
+      && artsAfter.some(a => a.type === 'structure_proposal' && a.payload.kind === 'chapter_plan')
+      && !!host.querySelector('.wd-aw-artifact'))
+
+  // 新会话：项目级第二会话成为 active，再切会话仍能取回原会话。
+  await client.assistantV2NewSession(); await sleep(15)
+  const sessionCount = client.assistantV2State.workspace.sessions.length
+  const newSid = client.assistantV2State.workspace.activeSessionId
+  check('R3：新会话显式创建、成为 active，并保留已有会话', sessionCount === 2 && newSid !== 's_r3')
+  await client.assistantV2SetActiveSession('s_r3'); await sleep(15)
+  check('R3：切回旧会话能恢复历史与成果', client.assistantV2State.workspace.activeSessionId === 's_r3'
+    && client.assistantV2State.workspace.sessions.find(s => s.id === 's_r3').messages.length === 4)
+
+  // 关开关：原顶栏入口回归旧 AI 抽屉路径，新侧层不再渲染。
+  client.saveAppPrefs({ assistantWorkspaceV2: false })
+  client.assistantV2PrefChanged(false)
+  await sleep(260)
+  const legacyTop = host.querySelector('[data-ai-global-btn]')
+  if (legacyTop) legacyTop.click()
+  await sleep(15)
+  check('R3：关闭开关后回原布局：新侧层不渲染，顶栏回到「AI 助手」并打开旧抽屉',
+    !host.querySelector('.wd-aw-layer') && legacyTop && legacyTop.getAttribute('aria-label') === 'AI 助手'
+      && !!host.querySelector('.wd-ai-drawer'))
+  client.closeAiDrawer(); await sleep(5)
+  const wsFetchBefore = calls.filter(c => c.method === 'GET' && c.path === '/projects/p1/assistant/workspace').length
+  client.saveAppPrefs({ assistantWorkspaceV2: true, aiRetainChats: false })
+  await client.selectProject('p1'); await sleep(25)
+  const privacyTop = host.querySelector('[data-ai-global-btn]')
+  check('R3 隐私：关闭对话历史时新工作区开关不生效，不读取 / 保存 ai-workspace，顶栏仍走旧入口',
+    client.assistantV2Enabled() === false && client.assistantV2State.workspace === null
+      && calls.filter(c => c.method === 'GET' && c.path === '/projects/p1/assistant/workspace').length === wsFetchBefore
+      && !!privacyTop && privacyTop.getAttribute('aria-label') === 'AI 助手')
+  client.saveAppPrefs({ assistantWorkspaceV2: oldPref === true, aiRetainChats: oldRetain !== false })
+  if (oldAiWorkspace === undefined) delete server.aiWorkspace
+  else server.aiWorkspace = oldAiWorkspace
+  client.render()
+}
+
+/* ── R4：关键词检索回执 → 真实采用 / 省略 → 证据表成果（先确认） ── */
+{
+  const oldPref = client.appPref('assistantWorkspaceV2', false)
+  const oldRetain = client.appPref('aiRetainChats', true)
+  const oldAiWorkspace = server.aiWorkspace
+  client.saveAppPrefs({ assistantWorkspaceV2: true, aiRetainChats: true })
+  server.aiWorkspace = {
+    schema: 1, revision: 1, activeSessionId: 's_r4', updatedAt: '2026-12-21T22:00:00.000Z',
+    sessions: [{ id: 's_r4', title: '检索测试', createdAt: '2026-12-21T22:00:00.000Z', updatedAt: '2026-12-21T22:00:00.000Z', messages: [] }],
+    artifacts: [],
+  }
+  await client.selectProject('p1'); await sleep(35)
+  client.toggleAssistantV2(); await sleep(20)
+  const objSel = host.querySelector('[data-aw-object-select]')
+  if (objSel) { objSel.value = 'chapter:c2'; fire(objSel, 'change', { target: objSel }); await sleep(5) }
+  check('R4：工作区项目会话可用检索（初始无参考，不假装已带材料）',
+    client.assistantV2State.workspace.activeSessionId === 's_r4'
+      && !!host.querySelector('.wd-aw-layer') && textOf(host.querySelector('[data-aw-refs]')).includes('尚无逐条回执'),
+    { active: client.assistantV2State.workspace && client.assistantV2State.workspace.activeSessionId, layer: !!host.querySelector('[data-aw-layer]'), refs: textOf(host.querySelector('[data-aw-refs]') || host).slice(0, 150) })
+
+  const beforeNoHit = calls.length
+  client.assistantV2State.draft = '这个方向无结果的查询'
+  await client.assistantV2Send(); await sleep(20)
+  const noHitChat = calls.slice(beforeNoHit).filter(c => c.method === 'POST' && c.path === '/projects/p1/assistant/chat')
+  const noHitMsgs = client.assistantV2State.workspace.sessions[0].messages
+  check('R4：无命中 → receipt .notFound，不调用 /assistant/chat，不拿最近条目凑答案；保存为无参考的诚实回复',
+    !!client.assistantV2State.lastReceipt && client.assistantV2State.lastReceipt.notFound === true
+      && noHitChat.length === 0 && noHitMsgs.length === 2
+      && noHitMsgs[0].role === 'user' && noHitMsgs[0].refs.length === 0
+      && noHitMsgs[1].role === 'assistant' && noHitMsgs[1].content.includes('没有检索到')
+      && textOf(host.querySelector('[data-aw-refs]')).includes('本次未命中 · 0 条'))
+
+  const beforeGood = calls.length
+  client.assistantV2State.draft = '这段如何更有说服力？'
+  await client.assistantV2Send(); await sleep(20)
+  const r4Chat = calls.slice(beforeGood).find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/chat')
+  check('R4：有命中 → included 作为 references 送入 workspace 模式；omitted 不入模，但留在消息 refs / 托盘',
+    !!r4Chat && r4Chat.body.mode === 'workspace' && r4Chat.body.references.length === 2
+      && r4Chat.body.references.every(r => r.included === true)
+      && client.assistantV2State.workspace.sessions[0].messages[2].refs.length === 3
+      && !!host.querySelector('[data-aw-ref-locate]')
+      && textOf(host.querySelector('[data-aw-refs]')).includes('未发送 · 超预算')
+      && !!host.querySelector('[data-aw-evidence]'))
+
+  const evBefore = client.assistantV2State.workspace.artifacts.length
+  const beforeEvCalls = calls.length
+  const evBtn = host.querySelector('[data-aw-evidence]')
+  if (evBtn) evBtn.click()
+  await sleep(15)
+  const evModal = doc.body.querySelector('.wd-modal')
+  check('R4：证据表保存先确认——弹窗说明采用 / 省略数量和不改正文；未确认前不新增成果',
+    !!evModal && textOf(evModal).includes('保存证据表') && textOf(evModal).includes('不会修改正文')
+      && textOf(evModal).includes('2 条已采用片段') && textOf(evModal).includes('1 条省略片段')
+      && client.assistantV2State.workspace.artifacts.length === evBefore
+      && calls.slice(beforeEvCalls).filter(c => c.method === 'POST' && c.path === '/projects/p1/assistant/artifacts').length === 0,
+    evModal && textOf(evModal).slice(0, 300))
+  const evOk = evModal && [...evModal.querySelectorAll('button')].find(b => textOf(b).includes('保存证据表'))
+  if (evOk) evOk.click()
+  await sleep(30)
+  const evArt = client.assistantV2State.workspace.artifacts.slice(-1)[0]
+  check('R4：确认后保存 evidence_table 成果（逐条材料 / 来源 / 位置 / 观点 / 关系；省略只记数，不写正文）',
+    client.assistantV2State.workspace.artifacts.length === evBefore + 1
+      && !!evArt && evArt.type === 'evidence_table' && evArt.status === 'ready' && evArt.sessionId === 's_r4'
+      && evArt.payload.kind === 'evidence_table' && evArt.payload.rows.length === 2
+      && evArt.payload.rows[0].claim === '这段如何更有说服力？'
+      && evArt.payload.rows[0].material.includes('已经写了一段')
+      && evArt.payload.rows.every(row => row.locator && row.source && row.relation === '待作者判断')
+      && evArt.payload.indexVersion === 'r4idx_mock_01' && evArt.payload.omittedCount === 1
+      && calls.slice(beforeEvCalls).filter(c => c.method === 'POST' && c.path === '/projects/p1/assistant/artifacts').length === 1
+      && !!host.querySelector('[data-aw-evidence-table]') && textOf(host.querySelector('.wd-aw-layer')).includes('2 条证据')
+      && textOf(host.querySelector('[data-aw-evidence-table]')).includes('关系：待作者判断'))
+
+  const chapterRef = client.assistantV2State.lastReceipt.included.find(r => r.sourceType === 'chapter')
+  await client.assistantV2LocateReference(chapterRef); await sleep(20)
+  const locateSel = client.S.transient.sel
+  check('R4：点击参考「定位」关闭助手并回到章节原文（章节或全文视图）；locator 的字符范围用于恢复选区',
+    ['draft', 'body'].includes(client.currentSeg()) && !host.querySelector('.wd-aw-layer')
+      && !!locateSel && locateSel.chapterId === 'c2' && locateSel.start === 0 && locateSel.end === 7,
+    { seg: client.currentSeg(), layer: !!host.querySelector('.wd-aw-layer'), open: client.assistantV2State.open, locator: chapterRef && chapterRef.locator, sel: locateSel && { chapterId: locateSel.chapterId, start: locateSel.start, end: locateSel.end } })
+
+  client.saveAppPrefs({ assistantWorkspaceV2: oldPref === true, aiRetainChats: oldRetain !== false })
+  client.assistantV2PrefChanged(oldPref === true); await sleep(260)
+  if (oldAiWorkspace === undefined) delete server.aiWorkspace
+  else server.aiWorkspace = oldAiWorkspace
+  client.render()
+}
+
+/* ── R5：审阅逐项处理 / 重查 / 替换提案 / 冲突 / 应用与持久撤销 ── */
+{
+  const oldPref = client.appPref('assistantWorkspaceV2', false)
+  const oldRetain = client.appPref('aiRetainChats', true)
+  const oldAiWorkspace = server.aiWorkspace
+  const oldOutline = JSON.parse(JSON.stringify(server.outline || []))
+  const oldRevision = revision
+  const findR5 = (nodes, id) => {
+    for (const n of nodes || []) {
+      if (!n) continue
+      if (n.id === id) return n
+      const h = findR5(n.children, id)
+      if (h) return h
+    }
+    return null
+  }
+  const c2r5 = findR5(server.outline, 'c2')
+  c2r5.draft = '这里是草稿是需要证据。'
+  c2r5.plan = '旧规划。'
+  delete c2r5.planDoc
+  client.saveAppPrefs({ assistantWorkspaceV2: true, aiRetainChats: true })
+  server.aiWorkspace = {
+    schema: 1, revision: 1, activeSessionId: 's_r5', updatedAt: '2026-12-21T23:00:00.000Z',
+    sessions: [{ id: 's_r5', title: '写回测试', createdAt: '2026-12-21T23:00:00.000Z', updatedAt: '2026-12-21T23:00:00.000Z', messages: [] }],
+    artifacts: [],
+  }
+  await client.selectProject('p1'); await sleep(35)
+  client.toggleAssistantV2(); await sleep(20)
+  const os5 = host.querySelector('[data-aw-object-select]')
+  if (os5) { os5.value = 'chapter:c2'; fire(os5, 'change', { target: os5 }); await sleep(5) }
+
+  await client.assistantV2RunReport('section'); await sleep(30)
+  const review1 = client.assistantV2State.workspace.artifacts.slice(-1)[0]
+  check('R5：审阅报告带逐项 items / anchor / base 指纹；不是只存 issues 文本',
+    !!review1 && review1.type === 'review_report' && review1.payload.kind === 'section_audit'
+      && review1.items.length === 1 && review1.items[0].status === 'pending'
+      && review1.items[0].target.anchor.start === 6 && review1.items[0].target.anchor.end === 11
+      && review1.items[0].target.anchor.quote === '需要证据。'
+      && review1.base.fingerprint === client.chapterHash(findR5(client.S.data.outline, 'c2'))
+      && !!host.querySelector('[data-aw-recheck]') && !!host.querySelector('[data-aw-make-revision="0"]'))
+
+  await client.assistantV2SetReviewItem(review1, review1.items[0], 'accepted'); await sleep(20)
+  const review1b = client.assistantV2State.workspace.artifacts.find(a => a.id === review1.id)
+  check('R5：审阅条目逐项接受会持久化（仍 ready，不改正文）',
+    review1b.items[0].status === 'accepted' && client.assistantV2State.workspace.revision > 1)
+
+  const c2r5b = findR5(client.S.data.outline, 'c2')
+  c2r5b.draft += '！'
+  server.outline = JSON.parse(JSON.stringify(client.S.data.outline))
+  check('R5：审阅后正文变一个字 → 该报告被识别为 stale', client.assistantV2ReviewStale(review1b) === true)
+  await client.assistantV2RecheckReview(review1b); await sleep(35)
+  const review2 = client.assistantV2State.workspace.artifacts.slice(-1)[0]
+  const review1c = client.assistantV2State.workspace.artifacts.find(a => a.id === review1.id)
+  check('R5：重查生成新报告并坚持旧报告标 stale；新报告基线是新正文',
+    review2.id !== review1.id && review2.payload.kind === 'section_audit' && review1c.status === 'stale'
+      && review2.items[0].target.anchor.quote === '需要证据。'
+      && !client.assistantV2ReviewStale(review2))
+
+  await client.assistantV2MakeRevisionProposal(review2, 0); await sleep(30)
+  const revProp = client.assistantV2State.workspace.artifacts.slice(-1)[0]
+  check('R5：由审阅条目生成带精确 offset / 原句 / 上下文的改写提案（模型改写结果先存成果）',
+    revProp.type === 'revision_proposal' && revProp.payload.kind === 'text_revision'
+      && revProp.items[0].after === '改写后的原句'
+      && revProp.items[0].target.anchor.start === 6 && revProp.items[0].target.anchor.end === 11
+      && revProp.items[0].target.anchor.quote === '需要证据。'
+      && revProp.base.fingerprint === client.chapterHash(findR5(client.S.data.outline, 'c2')))
+
+  const beforeDraftR5 = findR5(client.S.data.outline, 'c2').draft
+  const applyPromise = client.assistantV2ApplyArtifact(revProp, [revProp.items[0].id])
+  await sleep(10)
+  const applyModal = doc.body.querySelector('.wd-modal')
+  check('R5：应用正文提案先确认，并说明快照 / 撤销与冲突',
+    !!applyModal && textOf(applyModal).includes('应用到') && textOf(applyModal).includes('自动版本快照')
+      && textOf(applyModal).includes('撤销') && !!textOf(applyModal).match(/写入正文/))
+  const applyOk = applyModal && [...applyModal.querySelectorAll('button')].find(b => textOf(b).includes('写入正文'))
+  if (applyOk) applyOk.click()
+  await sleep(30); await applyPromise; await sleep(5)
+  const revApplied = client.assistantV2State.workspace.artifacts.find(a => a.id === revProp.id)
+  const draftAfterR5 = findR5(client.S.data.outline, 'c2').draft
+  check('R5：确认后按 offset 写入正文，只替换目标句；成果 applied，含 undo 快照',
+    draftAfterR5 === beforeDraftR5.slice(0, 6) + '改写后的原句' + beforeDraftR5.slice(11)
+      && revApplied.status === 'applied' && revApplied.items[0].status === 'applied'
+      && !!revApplied.payload.undo && !!revApplied.payload.undo.versionId
+      && textOf(host.querySelector('.wd-aw-layer')).includes('撤销应用'))
+
+  const undoPromise = client.assistantV2UndoArtifact(revApplied)
+  await sleep(10)
+  const undoModal = doc.body.querySelector('.wd-modal')
+  check('R5：撤销前确认，提示恢复快照并写回待处理',
+    !!undoModal && textOf(undoModal).includes('恢复') && textOf(undoModal).includes('待处理'))
+  const undoOk = undoModal && [...undoModal.querySelectorAll('button')].find(b => textOf(b).includes('撤销应用'))
+  if (undoOk) undoOk.click()
+  await sleep(30); await undoPromise; await sleep(5)
+  const revUndone = client.assistantV2State.workspace.artifacts.find(a => a.id === revProp.id)
+  check('R5：持久撤销恢复应用前正文与待审阅状态，undo 信息仍在',
+    findR5(client.S.data.outline, 'c2').draft === beforeDraftR5
+      && revUndone.status === 'ready' && revUndone.items[0].status === 'pending'
+      && !!revUndone.payload.undo.undoneAt)
+
+  await client.assistantV2RunPlan(); await sleep(20)
+  const planArt = client.assistantV2State.workspace.artifacts.slice(-1)[0]
+  await client.assistantV2MakePlanProposal(planArt); await sleep(20)
+  const planProp = client.assistantV2State.workspace.artifacts.slice(-1)[0]
+  check('R5：规划成果先变成 plan_append 写入提案，保留旧规划基线',
+    planProp.type === 'revision_proposal' && planProp.payload.kind === 'plan_append'
+      && planProp.items[0].target.anchor.mode === 'append'
+      && planProp.items[0].after.includes('本节规划') && !!planProp.base.fingerprint)
+  const beforePlanR5 = findR5(client.S.data.outline, 'c2').plan
+  const planApplyPromise = client.assistantV2ApplyArtifact(planProp)
+  await sleep(10)
+  const planModal = doc.body.querySelector('.wd-modal')
+  const planOk = planModal && [...planModal.querySelectorAll('button')].find(b => textOf(b).includes('写入规划'))
+  if (planOk) planOk.click()
+  await sleep(30); await planApplyPromise; await sleep(5)
+  const planApplied = client.assistantV2State.workspace.artifacts.find(a => a.id === planProp.id)
+  check('R5：确认后把规划追加到本章（保留旧规划），成果 applied',
+    findR5(client.S.data.outline, 'c2').plan.startsWith(beforePlanR5)
+      && findR5(client.S.data.outline, 'c2').plan.includes('本节规划')
+      && planApplied.status === 'applied')
+
+  client.saveAppPrefs({ assistantWorkspaceV2: oldPref === true, aiRetainChats: oldRetain !== false })
+  client.assistantV2PrefChanged(oldPref === true); await sleep(260)
+  server.outline = oldOutline
+  revision = oldRevision
+  if (oldAiWorkspace === undefined) delete server.aiWorkspace
+  else server.aiWorkspace = oldAiWorkspace
+  client.render()
+}
+
+/* ── R6：默认开启、一次性升级迁移、旧右栏 AI 页签收口与显式回退 ── */
+{
+  const key = 'writing-desk:appPrefs'
+  const marker = 'writing-desk:r6AssistantDefaultOn'
+  const savedRaw = localStorage.getItem(key)
+  localStorage.removeItem(key)
+  localStorage.removeItem(marker)
+  check('R6：新安装 / 无旧偏好时项目级助手默认开启',
+    client.appPref('assistantWorkspaceV2', false) === true && client.assistantV2Enabled() === true)
+  client.setSeg('draft')
+  client.S.ui.matTab = 'ai'
+  client.render(); await sleep(5)
+  check('R6：默认开启时旧右栏「AI」页签被新工作区替代（只保留规划 / 文献 / 注释）',
+    !host.querySelector('.wd-mat-tab[data-mat-tab="ai"]')
+      && !!host.querySelector('.wd-mat-tab[data-mat-tab="plan"]')
+      && !!host.querySelector('.wd-mat-tab[data-mat-tab="comments"]'))
+
+  client.saveAppPrefs({ assistantWorkspaceV2: false })
+  client.assistantV2PrefChanged(false); await sleep(260)
+  client.S.ui.matTab = 'ai'; client.render(); await sleep(5)
+  const aiTabBack = host.querySelector('.wd-mat-tab[data-mat-tab="ai"]')
+  check('R6：设置里关闭开关仍能回退旧入口（右栏 AI 页签回来），不是删除性迁移',
+    !!aiTabBack && !!host.querySelector('[data-ai-global-btn]')
+      && host.querySelector('[data-ai-global-btn]').getAttribute('aria-label') === 'AI 助手')
+
+  // 已有用户的旧预览值 false：启动迁移只做一次，之后用户的选择保持。
+  localStorage.removeItem(key); localStorage.removeItem(marker)
+  client.saveAppPrefs({ assistantWorkspaceV2: false })
+  const migrated = client.migrateR6AssistantDefaultOn()
+  check('R6：升级迁移把旧的预览 false 一次性切到默认开并写 marker',
+    migrated === true && client.appPref('assistantWorkspaceV2', false) === true
+      && localStorage.getItem(marker) === '1')
+  client.saveAppPrefs({ assistantWorkspaceV2: false })
+  const migratedAgain = client.migrateR6AssistantDefaultOn()
+  check('R6：迁移只发生一次——用户之后关闭不会再次被强制开启',
+    migratedAgain === false && client.appPref('assistantWorkspaceV2', false) === false)
+
+  localStorage.removeItem(marker)
+  if (savedRaw == null) localStorage.removeItem(key)
+  else localStorage.setItem(key, savedRaw)
+  client.assistantV2PrefChanged(false); await sleep(260)
+  client.render()
+}
+
+/* ── P3：项目记忆、研究缺口 / 框架比较、审稿意见 → 任务 → 回应稿 ── */
+{
+  const oldPref = client.appPref('assistantWorkspaceV2', false)
+  const oldRetain = client.appPref('aiRetainChats', true)
+  const oldMemory = server.memory
+  const oldAiWorkspace = server.aiWorkspace
+  server.memory = {
+    schema: 1, revision: 1, updatedAt: '2026-12-21T23:10:00.000Z',
+    items: [
+      { id: 'mem_thesis', kind: 'thesis', text: '本文的中心论点是合译分工塑造译者风格。', source: { type: 'manual', label: '作者确认：研究提纲' }, createdAt: '2026-12-21T23:00:00.000Z', updatedAt: '2026-12-21T23:00:00.000Z' },
+      { id: 'mem_term', kind: 'term', text: '统一使用「接续式合译」。', source: { type: 'message', label: '作者确认的对话', messageId: 'msg_old', excerpt: '请一致使用这个术语' }, createdAt: '2026-12-21T23:01:00.000Z', updatedAt: '2026-12-21T23:01:00.000Z' },
+    ],
+  }
+  server.aiWorkspace = { schema: 1, revision: 1, activeSessionId: 's_p3', updatedAt: '2026-12-21T23:10:00.000Z', sessions: [{ id: 's_p3', title: '研究支持', createdAt: '2026-12-21T23:10:00.000Z', updatedAt: '2026-12-21T23:10:00.000Z', messages: [] }], artifacts: [] }
+  client.saveAppPrefs({ assistantWorkspaceV2: true, aiRetainChats: true })
+  await client.selectProject('p1'); await sleep(45)
+  check('P3：打开项目会读取 author-confirmed 项目记忆与来源，不是从对话里偷偷推断',
+    client.assistantV2State.memories.length === 2 && client.assistantV2State.memories[0].source.label === '作者确认：研究提纲'
+      && client.assistantV2State.memories[1].text.includes('接续式合译'))
+  client.toggleAssistantV2(); await sleep(20)
+  const p3layer = host.querySelector('.wd-aw-layer')
+  check('P3：工作区显示项目约定条数与「管理」入口，并新增审稿回应 / 研究缺口 / 理论框架比较任务',
+    !!p3layer && !!host.querySelector('[data-aw-memory-strip]')
+      && textOf(host.querySelector('[data-aw-memory-strip]')).includes('2 条已确认')
+      && !!host.querySelector('[data-aw-task="reviewer-response"]') && !!host.querySelector('[data-aw-task="gap"]')
+      && !!host.querySelector('[data-aw-task="framework"]'))
+
+  const beforeGapCalls = calls.length
+  client.assistantV2ResearchPrompt('gap'); await sleep(5)
+  check('P3：研究缺口任务只预填问题，带「没有查到就直说」，不自动调用模型',
+    client.assistantV2State.draft.includes('研究缺口') && client.assistantV2State.draft.includes('没有检索到')
+      && calls.length === beforeGapCalls)
+  client.assistantV2State.draft = ''; client.render()
+  client.assistantV2ResearchPrompt('framework'); await sleep(5)
+  check('P3：理论框架比较任务只预填问题，要求核心概念 / 层次 / 边界和 [R#]',
+    client.assistantV2State.draft.includes('理论框架') && client.assistantV2State.draft.includes('核心概念')
+      && client.assistantV2State.draft.includes('适用边界'))
+  client.assistantV2State.draft = ''; client.render()
+
+  const memOpen = host.querySelector('[data-aw-memory-open]')
+  if (memOpen) memOpen.click()
+  await sleep(20)
+  const memModal = doc.body.querySelector('.wd-modal')
+  check('P3：项目约定管理列出条目 / 类型 / 来源与删除按钮，并声明不是证据',
+    !!memModal && textOf(memModal).includes('中心论点') && textOf(memModal).includes('来源：作者确认：研究提纲')
+      && textOf(memModal).includes('不是证据') && !!memModal.querySelector('[data-aw-memory-delete="mem_thesis"]'))
+  const memText = memModal && memModal.querySelector('[data-aw-memory-text]')
+  const memSource = memModal && memModal.querySelector('[data-aw-memory-source]')
+  const memSave = memModal && memModal.querySelector('[data-aw-memory-save]')
+  if (memText) memText.value = '全文统一使用中文弯引号。'
+  if (memSource) memSource.value = '作者补充'
+  if (memSave) memSave.click()
+  await sleep(50)
+  check('P3：新增约定需作者点保存，保存后带来源、立即出现在列表',
+    client.assistantV2State.memories.length === 3
+      && client.assistantV2State.memories[2].text === '全文统一使用中文弯引号。'
+      && client.assistantV2State.memories[2].source.label === '作者补充'
+      && textOf(host.querySelector('[data-aw-memory-strip]')).includes('3 条已确认'))
+  const addedMem = client.assistantV2State.memories[2].id
+  await client.assistantV2RemoveMemory(addedMem); await sleep(20)
+  check('P3：删除项目约定后列表与持久结果同步（不影响过去已保存回答）',
+    client.assistantV2State.memories.length === 2 && !client.assistantV2State.memories.some(x => x.id === addedMem))
+
+  const beforeDialogArtifacts = client.assistantV2State.workspace.artifacts.length
+  const reviewTaskBtn = host.querySelector('[data-aw-task="reviewer-response"]')
+  if (reviewTaskBtn) reviewTaskBtn.click()
+  await sleep(20)
+  const rrModal = doc.body.querySelector('.wd-modal')
+  const rrArea = rrModal && rrModal.querySelector('[data-aw-reviewer-comments]')
+  const rrPlan = rrModal && rrModal.querySelector('[data-aw-reviewer-plan]')
+  if (rrArea) rrArea.value = '1. 请补充样本量说明。\n2. 请说明理论框架。'
+  if (rrPlan) rrPlan.click()
+  await sleep(40)
+  const rrArt = client.assistantV2State.workspace.artifacts.slice(-1)[0]
+  check('P3：审稿意见按行拆成任务，存 response_plan 成果（不自动改正文）',
+    client.assistantV2State.workspace.artifacts.length === beforeDialogArtifacts + 1
+      && rrArt.type === 'response_plan' && rrArt.payload.kind === 'reviewer_response'
+      && rrArt.payload.tasks.length === 2 && rrArt.payload.tasks[1].text.includes('理论框架')
+      && rrArt.payload.letter === '' && !doc.body.querySelector('.wd-modal'))
+  await client.assistantV2GenerateResponseLetter(rrArt); await sleep(30)
+  const rrArt2 = client.assistantV2State.workspace.artifacts.find(a => a.id === rrArt.id)
+  check('P3：生成回应稿后只更新成果草稿（带来源、任务、模型与时间），不改正文',
+    !!rrArt2 && rrArt2.payload.letter.includes('回应稿草稿') && rrArt2.payload.model === 'mock-fast'
+      && /^\d{4}-\d{2}-\d{2}T/.test(rrArt2.payload.generatedAt || '')
+      && textOf(host.querySelector('.wd-aw-layer')).includes('重新生成回应稿'))
+
+  client.saveAppPrefs({ assistantWorkspaceV2: oldPref === true, aiRetainChats: oldRetain !== false })
+  client.assistantV2PrefChanged(oldPref === true); await sleep(260)
+  if (oldMemory === undefined) delete server.memory
+  else server.memory = oldMemory
+  if (oldAiWorkspace === undefined) delete server.aiWorkspace
+  else server.aiWorkspace = oldAiWorkspace
+  client.render()
 }
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)
 process.exit(fails ? 1 : 0)

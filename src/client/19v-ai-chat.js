@@ -165,16 +165,22 @@
       }
     }
 
-    /** 右栏停靠页签的「问我的笔记」作用域（只在笔记库检索，不带章节上下文）。 */
+    /** 笔记与 Zotero 批注分开计数：S.data.notes 是两类记录的总和，不能整包叫「笔记库」。 */
+    function aiNoteScopeCountText() {
+      const all = Array.isArray(S.data.notes) ? S.data.notes : []
+      const annotations = all.filter(n => n && n.kind === 'zotero-annotation').length
+      return `${Math.max(0, all.length - annotations)} 条笔记 · ${annotations} 条批注`
+    }
+
+    /** 右栏停靠页签的「问我的笔记」作用域（在作者笔记与 Zotero 批注中检索，不带章节上下文）。 */
     function aiNotesScope() {
-      const notesCount = (S.data.notes || []).length
       const projectTitle = S.data.project ? (S.data.project.title || S.data.project.name || '未命名项目') : ''
       return {
         key: aiThreadKey('notes'), surface: 'dock',
         mode: 'notes', chapterId: '', chapterNode: null, note: null,
         label: '笔记 · 全部笔记', shortLabel: '笔记',
-        chips: [{ label: '当前项目', value: projectTitle }, { label: '笔记库', value: `${notesCount} 条，按问题检索` }],
-        ctx: { notesCount },
+        chips: [{ label: '当前项目', value: projectTitle }, { label: '笔记与批注', value: `${aiNoteScopeCountText()}，按问题检索` }],
+        ctx: { notesCount: (S.data.notes || []).length },
       }
     }
 
@@ -198,7 +204,7 @@
       if (mode === 'chapter') return aiChapterScope(S.ui.selectedChapterId || '', 'drawer')
       if (mode === 'library') {
         const note = aiDrawerSelectedNote()
-        const notesCount = (S.data.notes || []).length
+        const noteSummary = aiNoteScopeCountText()
         const projectTitle = S.data.project ? (S.data.project.title || S.data.project.name || '未命名项目') : ''
         return {
           key: aiThreadKey('library', note ? note.id : 'all'), surface: 'drawer',
@@ -206,7 +212,7 @@
           label: note ? `素材 · ${note.title || '未命名笔记'}` : '素材 · 全部笔记', shortLabel: '素材',
           chips: [
             { label: '当前项目', value: projectTitle },
-            { label: note ? '选中笔记' : '笔记库', value: note ? '随问题发送全文' : `${notesCount} 条，按问题检索` },
+            { label: note ? '选中笔记' : '笔记与批注', value: note ? '随问题发送全文' : `${noteSummary}，按问题检索` },
           ],
         }
       }
@@ -629,7 +635,7 @@
       } else if (info.mode === 'notes') {
         wrap.appendChild(h('div', { class: 'wd-ai-context is-notes' },
           h('span', { class: 'wd-ai-context-label' }, ic('search', 11)),
-          h('span', null, `自动检索本项目 ${(S.data.notes || []).length} 条笔记与批注（按你的问题挑最相关的几条，回答用 [1][2] 标出处）`),
+          h('span', null, `自动检索本项目 ${aiNoteScopeCountText()}（按你的问题挑最相关的几条，回答用 [1][2] 标出处）`),
         ))
       }
 
@@ -658,7 +664,7 @@
       const list = h('div', { class: 'wd-ai-list' + (surfaceMode === 'drawer' ? ' wd-ai-drawer-list' : ''), dataset: { aiList: '1' } })
       if (!thread.messages.length) {
         const emptyText = info.mode === 'library'
-          ? '基于当前素材与笔记库回答；引用笔记时用 [1][2] 标出处，点编号可打开原笔记。'
+          ? '基于当前素材与笔记回答；引用笔记时用 [1][2] 标出处，点编号可打开原笔记。'
           : info.mode === 'outline'
             ? '基于全书大纲、当前章节规划与挂接笔记，给出结构、子节与论证缺口的建议。'
             : info.mode === 'notes'

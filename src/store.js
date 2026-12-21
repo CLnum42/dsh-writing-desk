@@ -849,6 +849,24 @@ export function createStore(dataDir) {
     return doc
   }
 
+  /* ── R2：项目级 AI 工作区 ai-workspace.json（规范化和操作在 assistant-workspace.js）── */
+  function getAiWorkspace(id) {
+    return readJson(fileOf(id, 'ai-workspace.json'), null)
+  }
+  function saveAiWorkspace(id, doc) {
+    writeJson(fileOf(id, 'ai-workspace.json'), doc)
+    return doc
+  }
+
+  /* ── P3：作者确认过的项目约定 project-memory.json（规范化在 assistant-memory.js）── */
+  function getAssistantMemory(id) {
+    return readJson(fileOf(id, 'project-memory.json'), null)
+  }
+  function saveAssistantMemory(id, doc) {
+    writeJson(fileOf(id, 'project-memory.json'), doc)
+    return doc
+  }
+
   /* ── AI 任务记录：项目级 ai-tasks.json（接口 / 记录器统一做规范化与上限） ── */
   function getAiTasks(id) {
     return readJson(fileOf(id, 'ai-tasks.json'), null)
@@ -908,6 +926,10 @@ export function createStore(dataDir) {
     saveAuditCache,
     getAiThreads,
     saveAiThreads,
+    getAiWorkspace,
+    saveAiWorkspace,
+    getAssistantMemory,
+    saveAssistantMemory,
     getAiTasks,
     saveAiTasks,
     getWritingStats,

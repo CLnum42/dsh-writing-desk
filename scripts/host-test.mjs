@@ -2867,6 +2867,7 @@ console.log('zotero import unit ok')
   if (oaKinds !== 'duplicate-topic,empty-material,misplaced-note,plan-requirement') throw new Error('大纲检查结果应保留 3 条有效语义问题 + 1 条空材料：' + oaKinds + ' ' + JSON.stringify(oa.issues))
   if (oa.issues.some(i => i.chapterId === 'c_missing' || !i.chapterTitle)) throw new Error('大纲检查应丢弃越界章节条目：' + JSON.stringify(oa.issues))
   if (oa.context.chapters !== 2 || !(oa.context.promptChars > 0)) throw new Error('大纲检查上下文不符：' + JSON.stringify(oa.context))
+  if (oa.context.authorNotes !== oa.context.notes || oa.context.annotations !== 0) throw new Error('大纲检查应单列作者笔记与批注数：' + JSON.stringify(oa.context))
   const oaAgain = await J('GET', `/projects/${p1}/outline`)
   if (JSON.stringify(oaAgain.chapters) !== JSON.stringify(planAfter.chapters)) throw new Error('大纲检查必须只读')
 
@@ -2931,6 +2932,10 @@ console.log('zotero import unit ok')
     { id: 'anno_empty', title: '条目Z · p.6 · 批注', content: '', kind: 'zotero-annotation', tags: [], source: { kind: 'zotero-annotation', itemKey: 'ITEMZ', attachmentKey: 'PDFZ', annotationId: 'ANNO3', annotationType: 'highlight', page: 6 }, createdAt: tAnn, updatedAt: tAnn }
   )
   fs.writeFileSync(p2NotesFile, JSON.stringify(p2NotesArr))
+  {
+    const p2Stats = (await J('GET', `/projects/${p2}`)).stats
+    if (p2Stats.noteCount !== 4 || p2Stats.annotationCount !== 3) throw new Error('项目统计应把作者笔记与 Zotero 批注分开：' + JSON.stringify(p2Stats))
+  }
 
   // 1) 项目级 AI 偏好（模型 / 语气 / 术语）保存与长度限制
   const patched = await J('PATCH', `/projects/${p2}`, { model: { provider: 'mock', model: 'mock-fast' }, aiTone: '  严谨、克制的中文学术书面语  ', aiTerminology: '统一使用「异化 / 归化」；闵福德译名按译本版权页' })
@@ -3180,6 +3185,22 @@ console.log('zotero import unit ok')
   if (!cleared.ok) throw new Error('清空 AI 任务记录失败')
   const empty = await J('GET', `/projects/${pid}/ai-tasks`)
   if (empty.tasks.length !== 0) throw new Error('清空后仍有 AI 任务记录')
+  {
+    // R1 隐私护栏：关闭对话历史保存后，任务记录只写无内容元数据（经真实路由设置传入）。
+    const off = await J('PATCH', '/data/settings', { aiRetainChats: false })
+    if (off.settings.aiRetainChats !== false) throw new Error('aiRetainChats=false 未保存到服务端设置：' + JSON.stringify(off.settings))
+    const redactedAudit = await J('POST', `/projects/${pid}/chapters/${cid}/audit`, { provider: 'mock', model: 'mock-fast' })
+    if (!redactedAudit || !redactedAudit.chapterId) throw new Error('关闭对话历史后 AI 调用本身应仍可完成')
+    const redactedList = await J('GET', `/projects/${pid}/ai-tasks`)
+    const rt = redactedList.tasks && redactedList.tasks[0]
+    if (!rt || rt.route !== 'chapterAudit' || rt.contentRedacted !== true || rt.status !== 'ok'
+      || rt.prompt !== '' || rt.system !== '' || rt.response !== '' || rt.error !== '' || Object.keys(rt.scope || {}).length !== 0
+      || !(rt.promptChars > 0) || !(rt.responseChars > 0)) {
+      throw new Error('关闭对话历史后任务记录仍保存了内容：' + JSON.stringify(rt).slice(0, 500))
+    }
+    const on = await J('PATCH', '/data/settings', { aiRetainChats: true })
+    if (on.settings.aiRetainChats !== true) throw new Error('aiRetainChats=true 未保存到服务端设置')
+  }
   let missing = false
   try { await J('DELETE', `/projects/${pid}/ai-tasks/at_notexist`) } catch (e) { missing = /404|不存在/.test(String(e.message)) }
   if (!missing) throw new Error('删除不存在的 AI 任务记录应报错')
@@ -3187,6 +3208,291 @@ console.log('zotero import unit ok')
   const gr = await fetch(`${base}/git/restore`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
   if (gr.status !== 400) throw new Error('git restore 未配置时应 400，实际 ' + gr.status)
   console.log('P7 git restore route wired ok')
+}
+
+// ── R2：项目级 AI 工作区（ai-workspace.json；小粒度接口、对象快照、成果状态） ──
+{
+  const wpid = (await J('POST', '/projects', { name: 'R2 工作区测试' })).project.id
+  const woutline = await J('PUT', `/projects/${wpid}/outline`, {
+    chapters: [
+      { id: 'wc1', title: '第一章', draft: '第一章原始正文。' },
+      { id: 'wc2', title: '第二章', draft: '第二章原始正文。' },
+    ],
+  })
+  const wc1 = woutline.chapters[0].id
+  const wnote = (await J('POST', `/projects/${wpid}/notes`, { title: '访谈笔记', content: '原始笔记。' })).note
+  let w = await J('GET', `/projects/${wpid}/assistant/workspace`)
+  if (!w.workspace || w.workspace.schema !== 1 || w.workspace.revision !== 0 || w.workspace.sessions.length !== 0 || w.workspace.artifacts.length !== 0) {
+    throw new Error('R2 新项目应返回空工作区：' + JSON.stringify(w).slice(0, 500))
+  }
+  let cs = await J('POST', `/projects/${wpid}/assistant/sessions`, { title: '章节讨论', baseRevision: 0 })
+  let rev = cs.workspace.revision
+  const sid = cs.session.id
+  if (!sid || cs.workspace.activeSessionId !== sid || cs.session.title !== '章节讨论') throw new Error('R2 创建会话失败：' + JSON.stringify(cs).slice(0, 500))
+  let renamed = await J('PATCH', `/projects/${wpid}/assistant/sessions/${sid}`, { title: '引言讨论', baseRevision: rev })
+  rev = renamed.workspace.revision
+  if (renamed.workspace.sessions[0].title !== '引言讨论') throw new Error('R2 重命名会话失败')
+
+  const sendWMsg = async (msg) => {
+    const r = await J('POST', `/projects/${wpid}/assistant/sessions/${sid}/messages`, { ...msg, baseRevision: rev })
+    rev = r.workspace.revision
+    return r
+  }
+  const m1 = await sendWMsg({ role: 'user', id: 'wm_chapter', content: '这一节怎么论证？', turn: { id: 'wturn_ch', object: { kind: 'chapter', targetId: wc1, title: '第一章', pathAtTime: '第一章', baseFingerprint: 'fp_ch' } } })
+  const m2 = await sendWMsg({ role: 'user', id: 'wm_note', content: '这条笔记怎么用？', turn: { id: 'wturn_note', object: { kind: 'note', targetId: wnote.id, title: '访谈笔记', baseFingerprint: 'fp_note' } } })
+  const m3 = await sendWMsg({
+    role: 'user', id: 'wm_full', content: '先通读全文', turn: { id: 'wturn_full', object: { kind: 'full', title: '全文', baseFingerprint: 'fp_full' } },
+    refs: [
+      { id: 'wr1', sourceType: 'note', sourceId: wnote.id, title: '访谈笔记', locator: '段 2', excerpt: '访谈的原文摘录', mode: 'retrieved', included: true },
+      { id: 'wr2', sourceType: 'ref', sourceId: 'some-ref', title: '某文献', locator: 'p. 12', excerpt: '被预算省略的候选', mode: 'omitted', included: false, omitReason: 'budget' },
+    ],
+  })
+  await sendWMsg({ role: 'assistant', id: 'wm_answer', content: '先给判断。', turnId: 'wturn_full', status: 'done' })
+  w = await J('GET', `/projects/${wpid}/assistant/workspace`)
+  const wsess = w.workspace.sessions.find(s => s.id === sid)
+  if (!wsess || wsess.messages.length !== 4) throw new Error('R2 消息未保存或数量不对：' + JSON.stringify(w.workspace.sessions).slice(0, 400))
+  if (wsess.messages[0].turn.object.kind !== 'chapter' || wsess.messages[0].turn.object.targetId !== wc1
+    || wsess.messages[1].turn.object.kind !== 'note' || wsess.messages[1].turn.object.targetId !== wnote.id
+    || wsess.messages[2].turn.object.kind !== 'full') throw new Error('R2 不同视图的对象快照串了')
+  if (wsess.messages[2].refs.length !== 2 || wsess.messages[2].refs[0].excerptHash.length !== 64
+    || wsess.messages[2].refs[1].included !== false || wsess.messages[2].refs[1].omitReason !== 'budget') throw new Error('R2 参考回执字段不符')
+  if (wsess.messages[3].turnId !== 'wturn_full' || wsess.title !== '引言讨论') throw new Error('R2 消息 turnId / 会话标题不符')
+  if (!fs.existsSync(path.join(dataDir, 'projects', wpid, 'ai-workspace.json'))) throw new Error('R2 未写入 ai-workspace.json（可能误写旧 ai-threads）')
+
+  // 旧 ai-threads.json 仍可单独保存，新接口只读返回，不和项目级新文档混用。
+  await J('PUT', `/projects/${wpid}/assistant/threads`, { key: `${wpid}::notes`, messages: [{ role: 'user', content: '旧线程保留' }] })
+  const legacy = await J('GET', `/projects/${wpid}/assistant/legacy-threads`)
+  if (legacy.readOnly !== true || legacy.threads.length !== 1 || legacy.threads[0].messages[0].content !== '旧线程保留') throw new Error('R2 旧 ai-threads 只读历史接口不符')
+  const stillOld = await J('GET', `/projects/${wpid}`)
+  if (!stillOld.assistantThreads || stillOld.assistantThreads.threads.length !== 1) throw new Error('R2 不应改动旧 ai-threads 读取路径')
+  w = await J('GET', `/projects/${wpid}/assistant/workspace`)
+  if (w.workspace.sessions.length !== 1 || w.workspace.sessions[0].messages[0].id !== 'wm_chapter') throw new Error('R2 工作区混入旧线程')
+
+  const extra = await J('POST', `/projects/${wpid}/assistant/sessions`, { title: '临时会话', baseRevision: rev })
+  rev = extra.workspace.revision
+  const afterDel = await J('DELETE', `/projects/${wpid}/assistant/sessions/${extra.session.id}`, { baseRevision: rev })
+  rev = afterDel.workspace.revision
+  if (afterDel.workspace.sessions.length !== 1 || afterDel.workspace.activeSessionId !== sid) throw new Error('R2 删除临时会话后 active 回落不符')
+
+  let art = await J('POST', `/projects/${wpid}/assistant/artifacts`, {
+    artifactId: 'wart1', sessionId: sid, type: 'review_report', title: '本节审阅报告', payload: { summary: '两条问题', extra: { n: 2 } },
+    items: [
+      { id: 'wi1', status: 'pending', target: { documentType: 'chapterDraft', documentId: wc1 }, before: '旧一', after: '新一' },
+      { id: 'wi2', status: 'pending', target: { documentType: 'chapterDraft', documentId: wc1 }, before: '旧二', after: '新二' },
+    ],
+    baseRevision: rev,
+  })
+  rev = art.workspace.revision
+  if (art.artifact.status !== 'ready' || art.artifact.items.length !== 2) throw new Error('R2 成果创建字段不符')
+  art = await J('PATCH', `/projects/${wpid}/assistant/artifacts/wart1`, {
+    items: art.artifact.items.map((it, i) => i === 0 ? { ...it, status: 'applied' } : it), baseRevision: rev,
+  })
+  rev = art.workspace.revision
+  if (art.artifact.status !== 'partially_applied' || art.artifact.version !== 2) throw new Error('R2 成果部分应用状态机不符：' + JSON.stringify(art.artifact).slice(0, 400))
+  const summary = await J('GET', `/projects/${wpid}/assistant/workspace?summary=1`)
+  if (!summary.summary || summary.workspace.sessionCount !== 1 || summary.workspace.artifactCount !== 1 || summary.workspace.activeSessionId !== sid) throw new Error('R2 工作区摘要不符')
+
+  // 并发控制：旧 baseRevision 返回 409 + currentRevision，文档不变。
+  const conflictRes = await fetch(`${base}/projects/${wpid}/assistant/sessions/${sid}`, {
+    method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: '不应写入', baseRevision: 0 }),
+  })
+  const conflictJson = await conflictRes.json()
+  if (conflictRes.status !== 409 || conflictJson.code !== 'ASSISTANT_WORKSPACE_CONFLICT' || conflictJson.currentRevision !== rev) throw new Error('R2 baseRevision 冲突应 409：' + JSON.stringify(conflictJson))
+  const afterConflict = await J('GET', `/projects/${wpid}/assistant/workspace`)
+  if (afterConflict.workspace.sessions.find(s => s.id === sid).title !== '引言讨论') throw new Error('R2 冲突请求不应改动文档')
+
+  // 对象白名单和项目内存在性：坏对象不写入、不 bump revision。
+  const unknownObjRes = await fetch(`${base}/projects/${wpid}/assistant/sessions/${sid}/messages`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ role: 'user', content: '坏对象', turn: { object: { kind: 'chapter', targetId: 'missing-chapter' } } }),
+  })
+  const unknownObj = await unknownObjRes.json()
+  if (unknownObjRes.status !== 400 || unknownObj.code !== 'ASSISTANT_OBJECT_UNKNOWN') throw new Error('R2 未知章节对象应 400：' + JSON.stringify(unknownObj))
+  const badKindRes = await fetch(`${base}/projects/${wpid}/assistant/sessions/${sid}/messages`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ role: 'user', content: '坏类型', turn: { object: { kind: 'invented', targetId: wc1 } } }),
+  })
+  const badKind = await badKindRes.json()
+  if (badKindRes.status !== 400 || badKind.code !== 'ASSISTANT_OBJECT_INVALID') throw new Error('R2 未知对象类型应 400：' + JSON.stringify(badKind))
+  const afterBad = await J('GET', `/projects/${wpid}/assistant/workspace`)
+  if (afterBad.workspace.revision !== rev || afterBad.workspace.sessions.find(s => s.id === sid).messages.length !== 4) throw new Error('R2 坏对象不应写入或 bump revision')
+
+  // 工作区文件损坏：沿用 readJson 的保留损坏副本规则，不能静默当空文档。
+  const wdir = path.join(dataDir, 'projects', wpid)
+  fs.writeFileSync(path.join(wdir, 'ai-workspace.json'), '{broken workspace')
+  let corruptCaught = false
+  try { await J('GET', `/projects/${wpid}/assistant/workspace`) } catch (e) { corruptCaught = /数据文件损坏/.test(e.message) }
+  const corruptBackups = fs.readdirSync(wdir).filter(n => n.startsWith('ai-workspace.json.corrupt-'))
+  if (!corruptCaught || !corruptBackups.length) throw new Error('R2 损坏的 ai-workspace.json 应报错并留 .corrupt 备份')
+  console.log('R2 assistant workspace api ok')
+}
+
+// ── R4：本地证据检索 v1 接口 + workspace 模式只发送 included ──
+{
+  const r4pid = (await J('POST', '/projects', { name: 'R4 检索测试' })).project.id
+  await J('PUT', `/projects/${r4pid}/outline`, {
+    chapters: [{ id: 'r4c1', title: '花架章', draft: '紫藤花架下，作者记录了园林叙事与访谈细节。', children: [] }],
+  })
+  await J('POST', `/projects/${r4pid}/notes`, { title: '紫藤花架访谈', content: '紫藤花架下的访谈说：园林叙事需要重视视角。' })
+  const seed = (await import('../src/store.js')).createStore(dataDir)
+  const r4notes = seed.getNotes(r4pid)
+  const nowR4 = '2026-12-21T22:00:00.000Z'
+  r4notes.push({ id: 'r4a1', title: '批注：紫藤', content: '批注提到紫藤花架的文化缺省。', kind: 'zotero-annotation', tags: [], createdAt: nowR4, updatedAt: nowR4 })
+  seed.saveNotes(r4pid, r4notes)
+  seed.saveRefs(r4pid, [{ key: 'R4REF', itemType: 'journalArticle', title: '紫藤花架与园林叙事', creators: [{ lastName: '林' }], date: '2020', abstractNote: '紫藤花架在园林空间中的象征。' }])
+  seed.saveFiles(r4pid, [{ id: 'r4f1', name: '紫藤观察.txt', kind: 'txt', size: 20, storedName: 'r4f1.txt', hasText: true, createdAt: nowR4 }])
+  seed.saveFileText(r4pid, 'r4f1', '紫藤花架旁的田野记录：园林叙事与访谈。')
+
+  const rr = await J('POST', `/projects/${r4pid}/assistant/retrieve`, { query: '紫藤花架 园林叙事', object: { kind: 'project' } })
+  const rec = rr.receipt
+  if (!rec || rec.version !== 'r4-keyword-v1' || !String(rec.indexVersion || '').startsWith('r4idx_')) throw new Error('R4 retrieve 回执版本 / 索引版本不符：' + JSON.stringify(rr).slice(0, 400))
+  if (!rec.included.length || rec.included.length > 6 || rec.candidates.length > 12 || rec.budget.usedChars !== rec.included.reduce((n, r) => n + r.chars, 0)) throw new Error('R4 retrieve 预算字段不符：' + JSON.stringify(rec.budget))
+  if (!rec.candidates.every(r => r.sourceType && r.sourceId && r.chunkId && r.locator && r.excerpt && String(r.excerptHash || '').length === 64)) throw new Error('R4 retrieve 回执缺定位字段：' + JSON.stringify(rec.candidates[0]))
+  if (!rec.included.some(r => r.sourceType === 'note') || !rec.included.some(r => r.sourceType === 'annotation')
+    || !rec.included.some(r => r.sourceType === 'ref') || !rec.included.some(r => r.sourceType === 'fileChunk')) throw new Error('R4 retrieve 未覆盖四类来源：' + JSON.stringify(rec.included.map(r => r.sourceType)))
+  const rr2 = await J('POST', `/projects/${r4pid}/assistant/retrieve`, { query: '紫藤花架 园林叙事', object: { kind: 'project' } })
+  if (JSON.stringify(rr2.receipt) !== JSON.stringify(rec)) throw new Error('R4 相同查询 / 索引版本应可复现')
+  const emptyR4 = await J('POST', `/projects/${r4pid}/assistant/retrieve`, { query: 'zzzqqq 量子退相干', object: { kind: 'project' } })
+  if (!emptyR4.receipt.notFound || emptyR4.receipt.candidates.length !== 0 || emptyR4.receipt.included.length !== 0) throw new Error('R4 无命中不应退回最近条目')
+  const wAfterRetrieve = await J('GET', `/projects/${r4pid}/assistant/workspace`)
+  if (wAfterRetrieve.workspace.revision !== 0 || wAfterRetrieve.workspace.sessions.length !== 0) throw new Error('R4 检索只读，不应写 ai-workspace')
+
+  const chatRes = await fetch(`${base}/projects/${r4pid}/assistant/chat`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      mode: 'workspace', object: { kind: 'project' }, references: rec.candidates,
+      provider: 'mock', model: 'mock-fast', messages: [{ role: 'user', content: '紫藤花架在园林叙事中有什么作用？' }],
+    }),
+  })
+  const chatText = await chatRes.text()
+  if (!chatRes.ok || !chatText.includes('"type":"done"')) throw new Error('R4 workspace chat 未返回 done：' + chatRes.status + ' ' + chatText.slice(0, 200))
+  if (!lastLlmPrompt.includes('[R1]') || !lastLlmPrompt.includes(rec.included[0].excerpt) || !lastLlmSystem.includes('本次实际参考')) throw new Error('R4 workspace prompt 未使用实际 included / [R1]')
+  if (rec.omitted.length && lastLlmPrompt.includes(rec.omitted[0].excerpt)) throw new Error('R4 workspace prompt 不应包含 omitted 片段')
+  if (!lastLlmPrompt.includes('actual sent') && !lastLlmPrompt.includes('实际送入的全部项目摘录')) throw new Error('R4 workspace prompt 未说明参考的实际范围')
+  console.log('R4 retrieval api + workspace prompt ok')
+}
+
+// ── R5：修改提案的 409 / 幂等 / 持久撤销；审阅报告逐项处理 ──
+{
+  const { buildTextAnchor, reviewBaseFingerprint } = await import('../src/assistant-writeback.js')
+  const { draftFingerprint: r5fp } = await import('../src/outline.js')
+  const p5 = (await J('POST', '/projects', { name: 'R5 写回事务测试' })).project.id
+  const draft5 = '重复原句。中间段落。重复原句。'
+  await J('PUT', `/projects/${p5}/outline`, { chapters: [{ id: 'c5', title: '写回章', draft: draft5, plan: '旧规划句。', children: [] }] })
+  let w5 = await J('GET', `/projects/${p5}/assistant/workspace`)
+  let rev5 = w5.workspace.revision
+  const ss5 = await J('POST', `/projects/${p5}/assistant/sessions`, { title: '写回测试', baseRevision: rev5 })
+  rev5 = ss5.workspace.revision
+  const sid5 = ss5.session.id
+  const second5 = draft5.indexOf('重复原句', draft5.indexOf('重复原句') + 1)
+  const anchor5 = buildTextAnchor(draft5, second5, second5 + 4)
+  const createRev5 = await J('POST', `/projects/${p5}/assistant/artifacts`, {
+    artifactId: 'a5rev', sessionId: sid5, type: 'revision_proposal', title: '改写提案 · 第二处',
+    base: { fingerprint: r5fp(draft5), kind: 'text_revision' },
+    payload: { kind: 'text_revision', chapterId: 'c5' },
+    items: [{ id: 'i1', status: 'pending', before: anchor5.quote, after: '改后的第二处', reason: '更准确', target: { documentType: 'chapterDraft', documentId: 'c5', anchor: anchor5 } }],
+    baseRevision: rev5,
+  })
+  rev5 = createRev5.workspace.revision
+  const staleBaseRevision = rev5
+  const ap5 = await J('POST', `/projects/${p5}/assistant/artifacts/a5rev/apply`, { requestId: 'r5-apply-1', itemIds: ['i1'], baseRevision: rev5 })
+  rev5 = ap5.workspace.revision
+  const afterApply5 = (await J('GET', `/projects/${p5}/outline`)).chapters[0].draft
+  if (afterApply5 !== draft5.slice(0, second5) + '改后的第二处' + draft5.slice(second5 + 4)) throw new Error('R5 文本写回没有只替换第二个重复原句：' + afterApply5)
+  if (ap5.artifact.status !== 'applied' || ap5.artifact.items[0].status !== 'applied' || !ap5.versionId) throw new Error('R5 应用后的成果状态 / 版本快照不符')
+  const allV5 = await J('GET', `/projects/${p5}/versions`)
+  if (!allV5.versions.some(v => v.id === ap5.versionId)) throw new Error('R5 应用前没有进入版本历史')
+  const retry5 = await J('POST', `/projects/${p5}/assistant/artifacts/a5rev/apply`, { requestId: 'r5-apply-1', itemIds: ['i1'], baseRevision: staleBaseRevision })
+  if (!retry5.idempotent || retry5.workspace.revision !== ap5.workspace.revision || (await J('GET', `/projects/${p5}/outline`)).chapters[0].draft !== afterApply5) throw new Error('R5 同 requestId 重放不应重复应用或 bump revision')
+  const ud5 = await J('POST', `/projects/${p5}/assistant/artifacts/a5rev/undo`, { requestId: 'r5-undo-1', baseRevision: rev5 })
+  rev5 = ud5.workspace.revision
+  if (!ud5.restored || ud5.artifact.status !== 'ready' || ud5.artifact.items[0].status !== 'pending'
+    || (await J('GET', `/projects/${p5}/outline`)).chapters[0].draft !== draft5) throw new Error('R5 持久撤销未恢复原文 / 待审阅状态')
+  const undoRetry5 = await J('POST', `/projects/${p5}/assistant/artifacts/a5rev/undo`, { requestId: 'r5-undo-1', baseRevision: rev5 })
+  if (!undoRetry5.idempotent) throw new Error('R5 重复撤销同一 requestId 应幂等')
+  const redo5 = await J('POST', `/projects/${p5}/assistant/artifacts/a5rev/apply`, { requestId: 'r5-apply-2', itemIds: ['i1'], baseRevision: rev5 })
+  rev5 = redo5.workspace.revision
+  if (redo5.artifact.items[0].status !== 'applied') throw new Error('R5 撤销后再次应用失败')
+
+  // 应用前改一字 → 409 / stale，且不会写正文、不会新增快照。
+  const o5 = await J('GET', `/projects/${p5}/outline`)
+  o5.chapters[0].draft = o5.chapters[0].draft.replace('中间段落', '中间段改')
+  await J('PUT', `/projects/${p5}/outline`, { chapters: o5.chapters })
+  const created5b = await J('POST', `/projects/${p5}/assistant/artifacts`, {
+    artifactId: 'a5rev2', sessionId: sid5, type: 'revision_proposal', title: '改写提案 · 已过期',
+    base: { fingerprint: r5fp(o5.chapters[0].draft), kind: 'text_revision' },
+    payload: { kind: 'text_revision', chapterId: 'c5' },
+    items: [{ id: 'i2', status: 'pending', before: '中间段改', after: '中间改后', target: { documentType: 'chapterDraft', documentId: 'c5', anchor: buildTextAnchor(o5.chapters[0].draft, o5.chapters[0].draft.indexOf('中间段改'), o5.chapters[0].draft.indexOf('中间段改') + 4) } }],
+    baseRevision: rev5,
+  })
+  rev5 = created5b.workspace.revision
+  const beforeStaleVersions = (await J('GET', `/projects/${p5}/versions`)).versions.length
+  o5.chapters[0].draft = o5.chapters[0].draft + '!'
+  await J('PUT', `/projects/${p5}/outline`, { chapters: o5.chapters })
+  const stale5 = await fetch(`${base}/projects/${p5}/assistant/artifacts/a5rev2/apply`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ requestId: 'r5-stale-1', itemIds: ['i2'], baseRevision: rev5 }),
+  })
+  const stale5Json = await stale5.json()
+  if (stale5.status !== 409 || stale5Json.code !== 'ASSISTANT_ANCHOR_STALE') throw new Error('R5 应用前改字应 409 ASSISTANT_ANCHOR_STALE：' + stale5.status + ' ' + JSON.stringify(stale5Json))
+  if ((await J('GET', `/projects/${p5}/outline`)).chapters[0].draft !== o5.chapters[0].draft) throw new Error('R5 stale 拒绝时不应写正文')
+  if ((await J('GET', `/projects/${p5}/versions`)).versions.length !== beforeStaleVersions) throw new Error('R5 stale 拒绝时不应创建快照')
+
+  const rv5 = await J('POST', `/projects/${p5}/assistant/artifacts`, {
+    artifactId: 'a5review', sessionId: sid5, type: 'review_report', title: '逐项审阅',
+    base: { kind: 'section_audit', chapterId: 'c5', fingerprint: reviewBaseFingerprint('section_audit', o5.chapters, 'c5') },
+    payload: { kind: 'section_audit', chapterId: 'c5', issues: [{ quote: '中间段改', problem: '测试问题', suggestion: '测试建议' }] },
+    items: [{ id: 'rv0', status: 'pending', before: '中间段改', target: { documentType: 'chapterDraft', documentId: 'c5' } }],
+    baseRevision: rev5,
+  })
+  rev5 = rv5.workspace.revision
+  const accepted5 = await J('POST', `/projects/${p5}/assistant/artifacts/a5review/review-item`, { itemId: 'rv0', status: 'accepted', baseRevision: rev5 })
+  rev5 = accepted5.workspace.revision
+  if (accepted5.artifact.items[0].status !== 'accepted') throw new Error('R5 审阅报告逐项接受未保存')
+  const ws5 = await J('GET', `/projects/${p5}/assistant/workspace`)
+  if (ws5.workspace.artifacts.find(a => a.id === 'a5review').items[0].status !== 'accepted') throw new Error('R5 审阅条目状态重开后没有持久化')
+  const o5c = await J('GET', `/projects/${p5}/outline`)
+  o5c.chapters[0].draft += '?'
+  await J('PUT', `/projects/${p5}/outline`, { chapters: o5c.chapters })
+  const staleReview = await fetch(`${base}/projects/${p5}/assistant/artifacts/a5review/review-item`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ itemId: 'rv0', status: 'rejected', baseRevision: rev5 }),
+  })
+  const staleReviewJson = await staleReview.json()
+  if (staleReview.status !== 409 || staleReviewJson.code !== 'ASSISTANT_REVIEW_STALE') throw new Error('R5 审阅后正文改动应在处理时 409 stale')
+  if ((await J('GET', `/projects/${p5}/assistant/workspace`)).workspace.artifacts.find(a => a.id === 'a5review').status !== 'stale') throw new Error('R5 审阅过期状态未持久化')
+  console.log('R5 writeback apply / idempotent / undo / stale / review-item ok')
+}
+
+// ── P3：项目记忆 CRUD / 提示词带入；审稿意见 → 回应稿模型路由 ──
+{
+  const p6 = (await J('POST', '/projects', { name: 'P3 项目记忆测试' })).project.id
+  const m0 = await J('GET', `/projects/${p6}/assistant/memory`)
+  if (!m0.memory || m0.memory.revision !== 0 || m0.memory.items.length !== 0) throw new Error('P3 空记忆初始值不对')
+  const m1 = await J('POST', `/projects/${p6}/assistant/memory`, { kind: 'thesis', text: '  本文的中心论点是合译分工塑造译者风格。 ', source: { type: 'manual', label: '作者确认：研究提纲' } })
+  if (m1.memory.revision !== 1 || m1.item.text !== '本文的中心论点是合译分工塑造译者风格。' || m1.item.source.label !== '作者确认：研究提纲') throw new Error('P3 项目记忆新增未保存来源 / 文字')
+  if (!fs.existsSync(path.join(dataDir, 'projects', p6, 'project-memory.json'))) throw new Error('P3 项目记忆文件未写入')
+  const m2 = await J('PATCH', `/projects/${p6}/assistant/memory/${m1.item.id}`, { text: '本文的中心论点是接续式合译分工塑造译者风格。', kind: 'concept' })
+  if (m2.item.kind !== 'concept' || m2.memory.revision !== 2) throw new Error('P3 项目记忆修改失败')
+  const m3 = await J('DELETE', `/projects/${p6}/assistant/memory/${m1.item.id}`)
+  if (m3.memory.items.length !== 0 || m3.memory.revision !== 3) throw new Error('P3 项目记忆删除失败')
+  const m4 = await J('POST', `/projects/${p6}/assistant/memory`, { kind: 'term', text: '统一使用「接续式合译」。', source: { type: 'message', label: '作者确认的对话', messageId: 'msg_test' } })
+  if (!m4.item.source.messageId) throw new Error('P3 项目记忆来源 messageId 未保留')
+  const rr = await fetch(`${base}/projects/${p6}/assistant/reviewer-response`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ comments: '请补充样本量。\n请说明理论框架。', provider: 'mock', model: 'mock-fast' }),
+  })
+  if (!rr.ok) throw new Error('P3 reviewer-response 失败：' + rr.status)
+  const rrJson = await rr.json()
+  if (!String(rrJson.text || '').trim() || !lastLlmPrompt.includes('请补充样本量') || !lastLlmPrompt.includes('统一使用「接续式合译」')) throw new Error('P3 审稿回应 prompt 未带审稿意见 / 已确认约定')
+  if (!lastLlmSystem.includes('不得编造')) throw new Error('P3 审稿回应 system 缺不许编造约束')
+  const wc = await fetch(`${base}/projects/${p6}/assistant/chat`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ mode: 'workspace', object: { kind: 'project' }, references: [], provider: 'mock', model: 'mock-fast', messages: [{ role: 'user', content: '该怎么统一术语？' }] }),
+  })
+  const wcText = await wc.text()
+  if (!wc.ok || !wcText.includes('"type":"done"') || !lastLlmPrompt.includes('【作者已确认的项目约定】') || !lastLlmPrompt.includes('统一使用「接续式合译」')) throw new Error('P3 workspace 提示词未带入已确认项目约定')
+  console.log('P3 memory CRUD + reviewer response + memory prompt ok')
 }
 server.close()
 console.log('ALL OK')

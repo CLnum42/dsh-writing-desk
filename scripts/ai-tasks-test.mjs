@@ -110,4 +110,32 @@ const baseTask = (patch = {}) => ({
   check('endAiCall：中止记录 status=aborted', store.peek().tasks[0].status === 'aborted')
 }
 
+// R1 隐私护栏：关闭「AI 对话历史随项目保存」时，任务记录只保留无内容元数据。
+{
+  const raw = normalizeAiTask(baseTask({ contentRedacted: true, prompt: '不该保存的提示词', system: '不该保存的系统', response: '不该保存的回复', error: '不该保存的错误' }))
+  check('normalizeAiTask：contentRedacted 清空内容、作用域，只留计数元数据',
+    raw.contentRedacted === true && raw.prompt === '' && raw.system === '' && raw.response === '' && raw.error === ''
+      && Object.keys(raw.scope).length === 0 && raw.promptChars === 5 && raw.responseChars === 3)
+
+  const store = fakeStore()
+  const meta = aiTaskMetaFor(store, 'assistantChat', ['p1'], { mode: 'chapter' })
+  await runInAiTask(store, meta, async () => {
+    const call = beginAiCall({ provider: 'mock', model: 'mock-fast', system: '私密系统提示词', prompt: '私密项目正文' })
+    check('beginAiCall：retainContent=false 句柄保留原长度、不保留内容', !!call && call.promptChars === 6 && call.prompt === '' && call.retainContent === false)
+    endAiCall(call, { text: '私密回答' })
+  }, { retainContent: false })
+  const redacted = store.peek().tasks[0]
+  check('runInAiTask(retainContent=false)：成功调用也不落盘 system / prompt / response / scope',
+    redacted.contentRedacted === true && redacted.status === 'ok' && redacted.prompt === '' && redacted.system === '' && redacted.response === ''
+      && Object.keys(redacted.scope).length === 0 && redacted.promptChars === 6 && redacted.responseChars === 4 && redacted.route === 'assistantChat')
+
+  await runInAiTask(store, meta, async () => {
+    const call = beginAiCall({ provider: 'mock', model: 'mock-fast', prompt: '私密失败正文' })
+    endAiCall(call, { text: '私密半截回答', error: new Error('模型超时') })
+  }, { retainContent: false })
+  const failedRedacted = store.peek().tasks[0]
+  check('runInAiTask(retainContent=false)：失败仍记状态，错误 / 半截回答不落盘',
+    failedRedacted.status === 'error' && failedRedacted.error === '' && failedRedacted.response === '' && failedRedacted.contentRedacted === true)
+}
+
 console.log(`\nai-tasks ok（${passed} 项）`)

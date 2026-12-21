@@ -556,6 +556,7 @@
     let auditBodyEl = null
 
     function runSectionAudit(chapterId) {
+      if (typeof assistantV2TakeoverLegacyTask === 'function' && assistantV2TakeoverLegacyTask('section', chapterId)) return
       if (!S.data.project || !requireModel()) return
       const hit = findChapter(S.data.outline || [], chapterId)
       if (!hit) return

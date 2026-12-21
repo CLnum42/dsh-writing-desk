@@ -283,6 +283,13 @@ const factorySrc = `
     setRoot(el) { rootEl = el },
   }
 `
+// R6 makes the workspace default-on; this older board regression suite asserts the legacy
+// right-rail ("规划 / 文献 / 注释 / AI") explicitly, so pin the pre-R6 choice for it.
+{
+  const raw = JSON.parse(localStorage.getItem('writing-desk:appPrefs') || '{}')
+  raw.assistantWorkspaceV2 = false
+  localStorage.setItem('writing-desk:appPrefs', JSON.stringify(raw))
+}
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
   () => ({ createElement: () => ({}), useRef: () => ({ current: null }), useEffect: () => {} }),
   win, doc, localStorage, makeFetch(), console,

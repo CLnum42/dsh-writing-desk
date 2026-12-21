@@ -5,7 +5,9 @@
 
     /** ③ 章节右栏的页签：规划（默认）| 文献 | 注释（旧偏好里的 notes 统一落到 plan）。 */
     function matTabNow() {
-      return S.ui.matTab === 'refs' ? 'refs' : S.ui.matTab === 'comments' ? 'comments' : S.ui.matTab === 'ai' ? 'ai' : 'plan'
+      const legacyAi = typeof assistantV2Enabled === 'function' && assistantV2Enabled()
+      if (S.ui.matTab === 'ai' && !legacyAi) return 'ai'
+      return S.ui.matTab === 'refs' ? 'refs' : S.ui.matTab === 'comments' ? 'comments' : 'plan'
     }
 
     /** 从右栏「规划」点开笔记前记下滚动位置，关闭笔记返回规划时还原。 */
@@ -539,11 +541,12 @@
           type: 'button', role: 'tab', title: tip || undefined, 'data-mat-tab': key, 'aria-selected': String(tabKey === key),
           onClick: () => { if (tabKey === key) return; S.ui.matTab = key; S.transient.citePinnedKeys = []; saveUiPrefs(); render() },
         }, icon ? ic(icon, 12) : null, h('span', null, label), (n === '' || n === null || n === undefined) ? null : h('span', { class: 'wd-mat-tab-n' }, String(n)))
-        tabs = h('div', { class: 'wd-mat-tabs', role: 'tablist', 'aria-label': '本节参考：规划 / 文献 / 注释 / AI' },
+        const showLegacyAi = !(typeof assistantV2Enabled === 'function' && assistantV2Enabled())
+        tabs = h('div', { class: 'wd-mat-tabs', role: 'tablist', 'aria-label': '本节参考：规划 / 文献 / 注释' + (showLegacyAi ? ' / AI' : '') },
           tabBtn('plan', '规划', planN, 'pen', '写作规划（当前范围）：规划正文 + 行内笔记链接'),
           tabBtn('refs', '文献', refN, 'book', '本节可引文献'),
           tabBtn('comments', '注释', commentN, 'comment', '本节注释'),
-          tabBtn('ai', 'AI', '', 'spark', 'AI 对话：问这一节 / 问我的笔记'),
+          showLegacyAi ? tabBtn('ai', 'AI', '', 'spark', 'AI 对话：问这一节 / 问我的笔记') : null,
         )
       }
       // 从右栏「规划」点开笔记又关闭回来：还原刚才的滚动位置

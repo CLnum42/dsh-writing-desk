@@ -402,11 +402,18 @@
       // 四段流程导航（设计稿 §3；现文案为 ① 素材 → ② 大纲 → ③ 章节 → ④ 全文），带派生待办计数
       const modeSwitch = renderSegNav()
 
+      const aiWorkspaceOn = typeof assistantV2Enabled === 'function' && assistantV2Enabled()
       const aiBtn = S.data.project
         ? h('button', {
-            class: 'wd-ai-global-btn', type: 'button', title: 'AI 助手（⌥⌘A）· 当前视图上下文', 'aria-label': 'AI 助手', dataset: { aiGlobalBtn: '1' },
-            onClick: e => { e.preventDefault(); if (typeof toggleAiDrawer === 'function') toggleAiDrawer() },
-          }, ic('spark', 14), h('span', null, 'AI'))
+            class: 'wd-ai-global-btn' + (aiWorkspaceOn ? ' is-v2' : ''), type: 'button',
+            title: aiWorkspaceOn ? '助手（⌥⌘A）· 项目级工作区' : 'AI 助手（⌥⌘A）· 当前视图上下文',
+            'aria-label': aiWorkspaceOn ? '助手' : 'AI 助手', dataset: { aiGlobalBtn: '1' },
+            onClick: e => {
+              e.preventDefault()
+              if (aiWorkspaceOn && typeof toggleAssistantV2 === 'function') toggleAssistantV2()
+              else if (typeof toggleAiDrawer === 'function') toggleAiDrawer()
+            },
+          }, ic('spark', 14), h('span', null, aiWorkspaceOn ? '助手' : 'AI'))
         : null
 
       const historyBtn = S.data.project
@@ -600,6 +607,7 @@
       const fmtN = v => String(Math.max(0, Number(v) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
       const stat = (label, value) => h('div', { class: 'wd-proj-stat' }, h('b', null, fmtN(value)), h('span', null, label))
       const stats = [stat('章节', p.chapterCount), stat('字数', p.wordCount), stat('文献', p.refCount), stat('笔记', p.noteCount)]
+      if (p.annotationCount) stats.push(stat('批注', p.annotationCount))
       if (p.fileCount) stats.push(stat('资料', p.fileCount))
       const updated = fmtTime(p.updatedAt)
       const archived = !!p.archivedAt

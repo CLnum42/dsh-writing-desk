@@ -23,7 +23,12 @@
       if (actionId === 'exportMd') { exportProject('md'); return }
       if (actionId === 'quickJump') { if (typeof openQuickJump === 'function') openQuickJump(''); else if (typeof openCitePickerAtCaret === 'function') openCitePickerAtCaret(); return }
       if (actionId === 'focus') { togglePane('focus'); return }
-      if (actionId === 'aiDrawer') { if (S.data.project && typeof toggleAiDrawer === 'function') toggleAiDrawer(); return }
+      if (actionId === 'aiDrawer') {
+        if (!S.data.project) return
+        if (typeof toggleAssistantV2OrDrawer === 'function') toggleAssistantV2OrDrawer()
+        else if (typeof toggleAiDrawer === 'function') toggleAiDrawer()
+        return
+      }
       if (actionId === 'shortcutsHelp') { openShortcutsModal(); return }
       if (/^seg[1-4]$/.test(actionId)) { const i = Number(actionId.slice(3)) - 1; if (WORKFLOW_SEGS[i]) setSeg(WORKFLOW_SEGS[i].key); return }
     }
@@ -127,7 +132,10 @@
       if (mod && !e.shiftKey && (e.code === 'KeyA' || String(e.key).toLowerCase() === 'a')) {
         e.preventDefault()
         if (shortcutMoved('aiDrawer')) return
-        if (S.data.project && typeof toggleAiDrawer === 'function') toggleAiDrawer()
+        if (S.data.project) {
+          if (typeof toggleAssistantV2OrDrawer === 'function') toggleAssistantV2OrDrawer()
+          else if (typeof toggleAiDrawer === 'function') toggleAiDrawer()
+        }
         return
       }
       if (mod && !e.shiftKey && (e.code === 'Slash' || e.key === '/')) {

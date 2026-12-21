@@ -377,6 +377,7 @@ export function createOutlineHandlers(shared) {
       const files = store.getFiles(id)
       const knownNoteIds = new Set(notes.map(n => n.id))
       const knownFileIds = new Set(files.map(f => f.id))
+      const annotationCount = notes.filter(n => n && n.kind === 'zotero-annotation').length
       const deterministic = []
       for (const { node } of flat) {
         const nids = scopeNoteIds(chapters, node.id, 'down').filter(nid => knownNoteIds.has(nid))
@@ -415,6 +416,8 @@ export function createOutlineHandlers(shared) {
         context: {
           chapters: flat.length,
           notes: notes.length,
+          authorNotes: Math.max(0, notes.length - annotationCount),
+          annotations: annotationCount,
           promptChars: built.prompt.length,
         },
       }

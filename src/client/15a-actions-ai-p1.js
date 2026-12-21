@@ -34,6 +34,7 @@
 
     /** 在 ② 大纲页点击「✦ AI 规划」：打开当前选中章节的规划弹窗（先填补充要求，再预览确认）。 */
     function runAiPlanForChapter(chapterId) {
+      if (typeof assistantV2TakeoverLegacyTask === 'function' && assistantV2TakeoverLegacyTask('plan', chapterId)) return
       if (!S.data.project || !requireModel()) return
       const hit = findChapter(S.data.outline || [], chapterId)
       if (!hit) { toast('请先在大纲里选中一个章节', 'warn'); return }
@@ -294,6 +295,7 @@
     let outlineAuditBodyEl = null
 
     function runOutlineAudit() {
+      if (typeof assistantV2TakeoverLegacyTask === 'function' && assistantV2TakeoverLegacyTask('outline')) return
       if (!S.data.project || !requireModel()) return
       if (!flattenOutline(S.data.outline || []).length) { toast('还没有大纲可以检查：先在大纲里建立章节', 'warn'); return }
       outlineAuditModal = { loading: true, error: '', result: null }
@@ -364,8 +366,12 @@
       }
       const r = st.result || {}
       const issues = Array.isArray(r.issues) ? r.issues : []
+      const actx = r.context || {}
+      const noteScope = Number.isFinite(Number(actx.authorNotes))
+        ? `作者笔记 ${actx.authorNotes || 0} 条 · 批注 ${actx.annotations || 0} 条`
+        : `项目笔记 ${actx.notes || 0} 条`
       const meta = h('div', { class: 'wd-audit-meta' },
-        `检查范围：${(r.context && r.context.chapters) || 0} 个节点 · 项目笔记 ${(r.context && r.context.notes) || 0} 条 · 模型 ${r.modelLabel || r.model || aiModelLabel()}`
+        `检查范围：${actx.chapters || 0} 个节点 · ${noteScope} · 模型 ${r.modelLabel || r.model || aiModelLabel()}`
         + (st.loading ? ' · 重新检查中…' : ''),
       )
       const hint = h('div', { class: 'wd-form-hint' }, '只读检查。空材料项由结构统计得出；挂错、主题重复与偏离要求由 AI 判断并已校验章节 / 笔记 ID，仅供参考。')
@@ -441,6 +447,7 @@
     }
 
     function runManuscriptAudit() {
+      if (typeof assistantV2TakeoverLegacyTask === 'function' && assistantV2TakeoverLegacyTask('manuscript')) return
       if (!S.data.project || !requireModel()) return
       const flat = flattenOutline(S.data.outline || [])
       if (!flat.length) { toast('还没有章节：先到 ② 大纲里建立章节并写正文', 'warn'); return }
@@ -941,4 +948,3 @@
         toast('挂接失败：' + ((e && e.message) || String(e)), 'err')
       }
     }
-

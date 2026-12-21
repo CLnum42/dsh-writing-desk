@@ -70,7 +70,7 @@
             if (!st.tasks.length) return
             const ok = await confirmDialog({
               title: '清空 AI 任务记录？',
-              message: `将删除当前项目的 ${st.tasks.length} 条 AI 任务记录（提示词 / 回复快照），不影响正文、版本快照与 AI 对话历史。`,
+              message: `将删除当前项目的 ${st.tasks.length} 条 AI 任务记录（含已保存的提示词 / 回复与调用元数据），不影响正文、版本快照与 AI 对话历史。`,
               confirmText: '清空记录',
               danger: true,
             })
@@ -124,6 +124,7 @@
       )
       const cards = list.map(t => {
         const open = st.expanded === t.id
+        const redacted = t.contentRedacted === true
         return h('div', { class: 'wd-aitask' + (open ? ' is-open' : '') + (t.status === 'ok' ? '' : ' is-bad'), dataset: { aiTaskId: t.id } },
           h('div', { class: 'wd-aitask-head' },
             h('div', { class: 'wd-aitask-main' },
@@ -133,11 +134,11 @@
               ),
               h('div', { class: 'wd-aitask-meta' },
                 [fmtTime(t.at), t.model ? `${t.provider ? t.provider + ' / ' : ''}${t.model}` : '', aiTaskDurationText(t.durationMs),
-                  `提示词 ${t.promptChars || 0} 字`, `回复 ${t.responseChars || 0} 字`].filter(Boolean).join(' · ')),
+                  redacted ? '提示词 / 回复内容未保存' : `提示词 ${t.promptChars || 0} 字`, redacted ? '' : `回复 ${t.responseChars || 0} 字`].filter(Boolean).join(' · ')),
               aiTaskScopeText(t) ? h('div', { class: 'wd-aitask-scope' }, aiTaskScopeText(t)) : null,
             ),
             h('div', { class: 'wd-aitask-acts' },
-              h('button', { class: 'wd-btn wd-btn-sm', type: 'button', 'aria-expanded': String(open), onClick: () => { st.expanded = open ? '' : t.id; paintAiTasksModal() } }, open ? '收起' : '查看提示词 / 回复'),
+              h('button', { class: 'wd-btn wd-btn-sm', type: 'button', 'aria-expanded': String(open), onClick: () => { st.expanded = open ? '' : t.id; paintAiTasksModal() } }, open ? '收起' : (redacted ? '查看元数据' : '查看提示词 / 回复')),
               h('button', { class: 'wd-iconbtn wd-aitask-del', type: 'button', title: '删除这条任务记录', 'aria-label': '删除这条任务记录', onClick: async () => {
                 try {
                   await api(`/projects/${st.pid}/ai-tasks/${t.id}`, { method: 'DELETE' })
@@ -151,11 +152,13 @@
           ),
           open
             ? h('div', { class: 'wd-aitask-detail' },
-                h('div', { class: 'wd-aitask-sec-t' }, '提示词'),
+                redacted
+                  ? h('div', { class: 'wd-form-hint' }, '保存对话历史已关闭：这次调用只保留类型、模型、耗时、状态等元数据，不保存提示词、系统提示词、回复或错误文本。')
+                  : [h('div', { class: 'wd-aitask-sec-t' }, '提示词'),
                 h('pre', { class: 'wd-aitask-pre' }, (t.prompt || '（无）') + (t.promptChars > (t.prompt || '').length ? '' : '')),
                 t.system ? [h('div', { class: 'wd-aitask-sec-t' }, '系统提示词'), h('pre', { class: 'wd-aitask-pre' }, t.system)] : null,
                 h('div', { class: 'wd-aitask-sec-t' }, t.error ? '错误' : '回复'),
-                h('pre', { class: 'wd-aitask-pre' }, t.error || t.response || '（无）'),
+                h('pre', { class: 'wd-aitask-pre' }, t.error || t.response || '（无）')],
               )
             : null,
         )
@@ -163,7 +166,7 @@
       aiTasksBodyEl.replaceChildren(
         h('div', { class: 'wd-aitasks-hero' },
           h('div', { class: 'wd-aitasks-hero-t' }, ic('spark', 15), ' AI 任务记录'),
-          h('div', { class: 'wd-aitasks-hero-s' }, '项目内最近 200 次模型调用的类型、模型、耗时、提示词与回复快照；只存在本机这个项目的数据目录（ai-tasks.json），不进入版本快照。'),
+          h('div', { class: 'wd-aitasks-hero-s' }, '项目内最近 200 次模型调用的类型、模型与耗时；开启保存对话历史时含提示词与回复快照，关闭后只留无内容元数据。只存在本机项目数据目录（ai-tasks.json），不进版本快照。'),
         ),
         h('div', { class: 'wd-aitasks-tools' },
           h('div', { class: 'wd-seg', role: 'group', 'aria-label': '按状态筛选' },
@@ -172,7 +175,7 @@
           routeSel,
         ),
         !all.length
-          ? h('div', { class: 'wd-aitasks-empty' }, '还没有 AI 任务记录。发起一次生成、修订、检查、摘要或对话后，这里会留下模型、耗时与提示词快照。')
+          ? h('div', { class: 'wd-aitasks-empty' }, '还没有 AI 任务记录。发起一次生成、修订、检查、摘要或对话后，这里会留下模型、耗时与调用元数据（是否保存内容取决于对话历史开关）。')
           : (!list.length
               ? h('div', { class: 'wd-aitasks-empty' }, '没有符合筛选条件的任务记录。')
               : h('div', { class: 'wd-aitasks-list' }, cards)),

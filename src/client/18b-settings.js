@@ -355,6 +355,7 @@
         const appNotesCk = h('input', { type: 'checkbox', dataset: { appAiSendNotes: '1' } }); appNotesCk.checked = appPref('aiSendNotes', true) !== false
         const appFullCk = h('input', { type: 'checkbox', dataset: { appAiSendFullText: '1' } }); appFullCk.checked = appPref('aiSendFullText', true) !== false
         const appRetainCk = h('input', { type: 'checkbox', dataset: { appAiRetainChats: '1' } }); appRetainCk.checked = appPref('aiRetainChats', true) !== false
+        const assistantV2Ck = h('input', { type: 'checkbox', dataset: { appAiWorkspaceV2: '1' } }); assistantV2Ck.checked = appPref('assistantWorkspaceV2', true) !== false
         frag.appendChild(h('div', { class: 'wd-data-section-t' }, '应用默认（跨项目 · 仅保存在本机）'))
         frag.appendChild(h('div', { class: 'wd-settings-field' }, h('label', null, '默认模型'), appModelSel,
           h('div', { class: 'wd-data-sub' }, '没有固定项目模型时使用；项目设置的固定模型仍然优先。')))
@@ -366,8 +367,10 @@
         frag.appendChild(h('div', { class: 'wd-settings-stack' },
           h('label', { class: 'wd-settings-check' }, appNotesCk, ' 默认发送挂接笔记（关闭后「笔记」上下文默认不加，仍可在抽屉里临时点选）'),
           h('label', { class: 'wd-settings-check' }, appFullCk, ' 默认发送全稿正文（关闭后 ④ 全文对话只带大纲与要求，不带正文措辞；仍可在抽屉里临时点选）'),
-          h('label', { class: 'wd-settings-check' }, appRetainCk, ' AI 对话历史随项目保存（关闭后不保存 / 不读取，切换项目即清空当前内存线程）'),
+          h('label', { class: 'wd-settings-check' }, appRetainCk, ' AI 对话历史随项目保存（关闭后不保存 / 不读取会话，任务记录也只留无内容元数据；切换项目即清空当前内存线程）'),
+          h('label', { class: 'wd-settings-check' }, assistantV2Ck, ' 项目级助手工作区（默认开；需保留对话历史；关闭回退旧 AI 抽屉与旧入口）'),
         ))
+        frag.appendChild(h('div', { class: 'wd-data-sub' }, '回退说明：默认开启项目级助手；关闭只恢复旧 AI 抽屉 / 右栏 AI 页签与旧入口，不删除已保存的工作区、对话或成果。'))
         frag.appendChild(h('div', { class: 'wd-settings-actions' },
           h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { appAiSaveBtn: '1' }, onClick: async e => {
             const btn = e.currentTarget
@@ -383,10 +386,12 @@
             saveAppPrefs({
               aiDefaultModel: chosen, aiTone: tone, aiTerminology: terms,
               aiSendNotes: !!appNotesCk.checked, aiSendFullText: !!appFullCk.checked, aiRetainChats: !!appRetainCk.checked,
+              assistantWorkspaceV2: !!assistantV2Ck.checked,
             })
+            try { if (typeof assistantV2PrefChanged === 'function') assistantV2PrefChanged(!!assistantV2Ck.checked) } catch { /* ignore */ }
             // 服务端同步：让所有 AI 接口在项目未设置时回落到应用默认语气 / 术语
             try {
-              await api('/data/settings', { method: 'PATCH', body: { aiTone: tone, aiTerminology: terms } })
+              await api('/data/settings', { method: 'PATCH', body: { aiTone: tone, aiTerminology: terms, aiRetainChats: !!appRetainCk.checked } })
               try { data = await api('/data/status') } catch { /* ignore */ }
               setStatus('应用级 AI 默认设置已保存（跨项目生效，服务端已同步）', 'wd-ok-text')
             } catch (err) {
@@ -474,12 +479,12 @@
           h('label', null, 'AI 任务记录'),
           h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
             h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { aiOpenTasks: '1' }, onClick: () => { if (typeof openAiTasksModal === 'function') openAiTasksModal() } }, ic('spark', 13), '查看 AI 任务记录…'),
-            h('span', { class: 'wd-data-sub', style: { margin: '0' } }, '每次模型调用的任务类型、模型、耗时与提示词 / 回复快照；只存在本项目 ai-tasks.json，不进入版本快照。'),
+            h('span', { class: 'wd-data-sub', style: { margin: '0' } }, '每次模型调用的任务类型、模型、耗时；开启保存对话历史时另存提示词 / 回复快照，关闭后只留无内容元数据。仅在本项目 ai-tasks.json，不进版本快照。'),
           ),
         ))
         frag.appendChild(h('div', { class: 'wd-data-section-t' }, '数据说明'))
         frag.appendChild(h('div', { class: 'wd-data-note' }, ic('warn', 14), h('span', null,
-          '触发生成时，所选范围内的章节文字、笔记、所选批注与相关资料会发送给当前模型服务（可在上方默认上下文与抽屉发送范围里收紧）。偏好文本会随每次调用发送；写作台不会在后台自动调用 AI，也不会把偏好写入正文或版本快照；AI 对话只在用户点「另存为笔记」时落盘。')))
+          '触发生成时，所选范围内的章节文字、笔记、所选批注与相关资料会发送给当前模型服务（可在上方默认上下文与抽屉发送范围里收紧）。偏好文本会随每次调用发送；写作台不会在后台自动调用 AI，也不会把偏好写入正文或版本快照；对话历史随项目保存在 ai-threads.json，只有点「另存为笔记」才进入素材库。关闭「AI 对话历史随项目保存」后，会话不落盘，任务记录也不再保存提示词 / 回复内容。')))
         frag.appendChild(h('div', { class: 'wd-settings-actions' },
           h('button', {
             class: 'wd-btn wd-btn-primary', type: 'button', dataset: { aiSaveBtn: '1' },

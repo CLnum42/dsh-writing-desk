@@ -181,7 +181,8 @@
                 ? renderWorkspace()
                 : renderHome(),
           (S.transient.ready && !S.transient.initError) ? renderCornerSettings() : null,
-          (S.transient.ready && !S.transient.initError && typeof renderAiDrawerLayer === 'function') ? renderAiDrawerLayer() : null,
+          (S.transient.ready && !S.transient.initError && !(typeof assistantV2Enabled === 'function' && assistantV2Enabled()) && typeof renderAiDrawerLayer === 'function') ? renderAiDrawerLayer() : null,
+          (S.transient.ready && !S.transient.initError && typeof renderAssistantWorkspaceLayer === 'function') ? renderAssistantWorkspaceLayer() : null,
         )
         if (typeof applyAppearance === 'function') applyAppearance(app)
         rootEl.appendChild(app)

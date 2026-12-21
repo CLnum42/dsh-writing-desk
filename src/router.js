@@ -80,7 +80,25 @@ const ROUTES = [
   ['PUT', /^\/projects\/([\w-]+)\/chapters\/([\w-]+)\/comments$/, 'putChapterComments'],
   ['POST', /^\/projects\/([\w-]+)\/revise$/, 'revise', 'stream'],
   ['POST', /^\/projects\/([\w-]+)\/assistant\/chat$/, 'assistantChat', 'stream'],
+  ['POST', /^\/projects\/([\w-]+)\/assistant\/retrieve$/, 'retrieveAssistantEvidence'],
+  ['POST', /^\/projects\/([\w-]+)\/assistant\/reviewer-response$/, 'reviewerResponseLetter'],
+  ['GET', /^\/projects\/([\w-]+)\/assistant\/memory$/, 'getAssistantMemory'],
+  ['POST', /^\/projects\/([\w-]+)\/assistant\/memory$/, 'addAssistantMemory'],
+  ['PATCH', /^\/projects\/([\w-]+)\/assistant\/memory\/([\w-]+)$/, 'updateAssistantMemory'],
+  ['DELETE', /^\/projects\/([\w-]+)\/assistant\/memory\/([\w-]+)$/, 'deleteAssistantMemory'],
   ['PUT', /^\/projects\/([\w-]+)\/assistant\/threads$/, 'saveAssistantThread'],
+  ['GET', /^\/projects\/([\w-]+)\/assistant\/workspace$/, 'getAssistantWorkspace'],
+  ['GET', /^\/projects\/([\w-]+)\/assistant\/legacy-threads$/, 'listLegacyAssistantThreads'],
+  ['POST', /^\/projects\/([\w-]+)\/assistant\/sessions$/, 'createAssistantSession'],
+  ['PATCH', /^\/projects\/([\w-]+)\/assistant\/sessions\/([\w-]+)$/, 'patchAssistantSession'],
+  ['DELETE', /^\/projects\/([\w-]+)\/assistant\/sessions\/([\w-]+)$/, 'deleteAssistantSession'],
+  ['POST', /^\/projects\/([\w-]+)\/assistant\/sessions\/([\w-]+)\/messages$/, 'appendAssistantMessage'],
+  ['POST', /^\/projects\/([\w-]+)\/assistant\/artifacts$/, 'createAssistantArtifact'],
+  ['PATCH', /^\/projects\/([\w-]+)\/assistant\/artifacts\/([\w-]+)$/, 'patchAssistantArtifact'],
+  ['DELETE', /^\/projects\/([\w-]+)\/assistant\/artifacts\/([\w-]+)$/, 'deleteAssistantArtifact'],
+  ['POST', /^\/projects\/([\w-]+)\/assistant\/artifacts\/([\w-]+)\/review-item$/, 'reviewAssistantArtifactItem'],
+  ['POST', /^\/projects\/([\w-]+)\/assistant\/artifacts\/([\w-]+)\/apply$/, 'applyAssistantArtifact'],
+  ['POST', /^\/projects\/([\w-]+)\/assistant\/artifacts\/([\w-]+)\/undo$/, 'undoAssistantArtifact'],
   ['GET', /^\/projects\/([\w-]+)\/ai-tasks$/, 'listAiTasks'],
   ['DELETE', /^\/projects\/([\w-]+)\/ai-tasks$/, 'clearAiTasks'],
   ['DELETE', /^\/projects\/([\w-]+)\/ai-tasks\/([\w-]+)$/, 'deleteAiTask'],
@@ -151,16 +169,16 @@ export async function dispatch(handlers, req, res, timingLog) {
       result = await handler(req, res, ...hit.params)
     } else if (hit.call === 'stream') {
       const body = await readJsonBody(req)
-      result = await runAiRoute(aiStore, hit, body, () => handler(req, res, ...hit.params, body))
+      result = await runAiRoute(aiStore, hit, body, () => handler(req, res, ...hit.params, body), handlers.__aiRetainContent)
     } else if (hit.call === 'export') {
       const body = await readJsonBody(req)
-      result = await runAiRoute(aiStore, hit, body, () => handler(...hit.params, body, res))
+      result = await runAiRoute(aiStore, hit, body, () => handler(...hit.params, body, res), handlers.__aiRetainContent)
     } else if (hit.method === 'GET') {
       // GET handlers may read query parameters (e.g. notes?summary=1); extra args are ignored otherwise.
       result = await handler(...hit.params, url.searchParams)
     } else {
       const body = await readJsonBody(req)
-      result = await runAiRoute(aiStore, hit, body, () => handler(...hit.params, body))
+      result = await runAiRoute(aiStore, hit, body, () => handler(...hit.params, body), handlers.__aiRetainContent)
     }
     if (result !== undefined && !res.writableEnded && !res.headersSent) {
       sendJson(res, 200, result)
@@ -186,8 +204,12 @@ export async function dispatch(handlers, req, res, timingLog) {
 }
 
 /** 第七轮：模型调用型路由建立 AI 任务记录上下文（只影响 src/ai-tasks.js 的异步本地存储；其他路由直接执行）。 */
-function runAiRoute(store, hit, body, fn) {
+function runAiRoute(store, hit, body, fn, getRetainContent) {
   const meta = aiTaskMetaFor(store, hit.key, hit.params, body)
   if (!meta) return fn()
-  return runInAiTask(store, meta, fn)
+  let retainContent = true
+  try {
+    if (typeof getRetainContent === 'function') retainContent = getRetainContent() !== false
+  } catch { /* 读取设置失败时保持原行为，不影响主请求 */ }
+  return runInAiTask(store, meta, fn, { retainContent })
 }

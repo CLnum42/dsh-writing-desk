@@ -159,6 +159,7 @@
       aiSendNotes: true,        // 默认允许把挂接笔记送给模型
       aiSendFullText: true,     // 默认允许 ④ 全文对话把全稿正文送给模型
       aiRetainChats: true,      // 是否随项目保存 / 恢复 AI 对话历史（关闭则仅当前会话内存，切项目即清空）
+      assistantWorkspaceV2: true, // R6：项目级助手工作区默认开启；关闭回退旧 AI 抽屉与旧入口
       // #8 导出默认（导出弹窗初始化时读取，可在弹窗里逐次覆盖）
       exportFormat: 'docx',     // 'docx' | 'md'
       exportScope: 'all',       // 'all' | 'current' | 'selected'
@@ -206,6 +207,7 @@
         if (typeof raw.aiSendNotes === 'boolean') out.aiSendNotes = raw.aiSendNotes
         if (typeof raw.aiSendFullText === 'boolean') out.aiSendFullText = raw.aiSendFullText
         if (typeof raw.aiRetainChats === 'boolean') out.aiRetainChats = raw.aiRetainChats
+        if (typeof raw.assistantWorkspaceV2 === 'boolean') out.assistantWorkspaceV2 = raw.assistantWorkspaceV2
         if (raw.exportFormat === 'docx' || raw.exportFormat === 'md') out.exportFormat = raw.exportFormat
         if (['all', 'current', 'selected'].includes(raw.exportScope)) out.exportScope = raw.exportScope
         if (typeof raw.exportUseProfile === 'boolean') out.exportUseProfile = raw.exportUseProfile
@@ -249,6 +251,17 @@
     function appPref(key, fallback) {
       const ap = readAppPrefs()
       return Object.prototype.hasOwnProperty.call(ap, key) ? ap[key] : fallback
+    }
+
+    /** R6 升级：把此前默认关闭的 R3 预览开关一次性切到「默认开」。用户之后仍可在设置里关闭并保持。 */
+    function migrateR6AssistantDefaultOn() {
+      try {
+        const marker = 'writing-desk:r6AssistantDefaultOn'
+        if (localStorage.getItem(marker) === '1') return false
+        saveAppPrefs({ assistantWorkspaceV2: true })
+        localStorage.setItem(marker, '1')
+        return true
+      } catch { return false }
     }
 
     function appPrefAutoSaveMs() {

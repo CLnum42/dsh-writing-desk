@@ -35,6 +35,7 @@ export const AI_TASK_LABELS = {
   readingSummary: '批注合并为阅读小结',
   chapterInsights: '章节要点（旧）',
   extractStyleProfile: '规范档案提取',
+  reviewerResponseLetter: '审稿回应',
 }
 
 const CHAPTER_SCOPED = new Set(['generateChapter', 'chapterAudit', 'chapterPlan', 'chapterInsights'])
@@ -76,10 +77,13 @@ export function normalizeAiTask(raw) {
   const at = cleanIso(raw.at)
   if (!at) return null
   const status = raw.status === 'error' || raw.status === 'aborted' ? raw.status : 'ok'
-  const prompt = textOf(raw.prompt)
-  const response = textOf(raw.response)
-  const system = textOf(raw.system)
-  const error = textOf(raw.error)
+  // 「AI 对话历史随项目保存」关闭时，任务记录只保留调用元数据；正文 / 提示词 / 回答不再落盘。
+  // contentRedacted 是服务端生成的标记；归一化时再清空一次，避免旧记录或手改文件把内容带回来。
+  const contentRedacted = raw.contentRedacted === true
+  const prompt = contentRedacted ? '' : textOf(raw.prompt)
+  const response = contentRedacted ? '' : textOf(raw.response)
+  const system = contentRedacted ? '' : textOf(raw.system)
+  const error = contentRedacted ? '' : textOf(raw.error)
   return {
     id: cleanId(raw.id) || genId('at'),
     at,
@@ -95,7 +99,8 @@ export function normalizeAiTask(raw) {
     system: clipAiTaskText(system, AI_TASK_SYSTEM_CHARS),
     response: clipAiTaskText(response, AI_TASK_RESPONSE_CHARS),
     error: clipAiTaskText(error, AI_TASK_ERROR_CHARS),
-    scope: cleanScope(raw.scope),
+    contentRedacted,
+    scope: contentRedacted ? {} : cleanScope(raw.scope),
   }
 }
 
@@ -197,23 +202,28 @@ export function aiTaskMetaFor(store, route, params, body) {
 }
 
 /** 在 AI 任务上下文里执行 handler。没有 store 时退化为直接执行。 */
-export function runInAiTask(store, meta, fn) {
+export function runInAiTask(store, meta, fn, opts = {}) {
   if (!store || !meta || !AI_TASK_LABELS[meta.route]) return fn()
-  return aiTaskAls.run({ store, ...meta }, fn)
+  return aiTaskAls.run({ store, ...meta, retainContent: opts.retainContent !== false }, fn)
 }
 
 /** streamText 开始一次模型调用时调用；不在任务上下文里返回 null（不记录）。 */
 export function beginAiCall({ provider, model, system, prompt } = {}) {
   const ctx = aiTaskAls.getStore()
   if (!ctx || !ctx.projectId) return null
+  const promptText = textOf(prompt)
+  const systemText = textOf(system)
+  const retainContent = ctx.retainContent !== false
   return {
     ctx,
     startedAt: Date.now(),
     at: new Date().toISOString(),
     provider: textOf(provider).trim().slice(0, 120),
     model: textOf(model).trim().slice(0, 200),
-    system: textOf(system),
-    prompt: textOf(prompt),
+    promptChars: promptText.length,
+    retainContent,
+    system: retainContent ? systemText : '',
+    prompt: retainContent ? promptText : '',
   }
 }
 
@@ -222,6 +232,8 @@ export function endAiCall(handle, { text, error, aborted } = {}) {
   if (!handle || !handle.ctx) return null
   const ctx = handle.ctx
   const errText = error ? (error.message || String(error)) : ''
+  const responseText = textOf(text)
+  const retainContent = handle.retainContent !== false
   let status = 'ok'
   if (error) {
     const isAbort = aborted === true || !!error.name && /abort/i.test(String(error.name)) || /abort|中止|取消/i.test(errText)
@@ -236,12 +248,13 @@ export function endAiCall(handle, { text, error, aborted } = {}) {
     provider: handle.provider,
     model: handle.model,
     durationMs: Date.now() - handle.startedAt,
-    promptChars: handle.prompt.length,
-    responseChars: textOf(text).length,
-    prompt: handle.prompt,
-    system: handle.system,
-    response: textOf(text),
-    error: errText || (status === 'aborted' ? '已中止' : ''),
-    scope: ctx.scope || {},
+    promptChars: handle.promptChars ?? handle.prompt.length,
+    responseChars: responseText.length,
+    prompt: retainContent ? handle.prompt : '',
+    system: retainContent ? handle.system : '',
+    response: retainContent ? responseText : '',
+    error: retainContent ? (errText || (status === 'aborted' ? '已中止' : '')) : '',
+    contentRedacted: !retainContent,
+    scope: retainContent ? (ctx.scope || {}) : {},
   })
 }

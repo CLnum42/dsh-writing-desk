@@ -109,7 +109,8 @@
       add('writing-stats', '写作统计…', '今日字数 / 连续天数 / 近 30 天节奏 / 章节分布 / 时段偏好', 'refresh', '写作 统计 节奏 字数 连续 打卡 时长 streak stats', () => { if (typeof openWritingStatsModal === 'function') openWritingStatsModal() }, true)
       add('ai-chat', 'AI 助手（全局抽屉）', '按当前视图带上上下文：素材 / 大纲 / 章节 / 全文（⌥⌘A）', 'spark', 'ai 对话 问 助手 聊天 提问 笔记 大纲 全文 chat assistant', () => {
         if (!S.data.project) return
-        if (typeof openAiDrawer === 'function') openAiDrawer()
+        if (typeof openAssistantV2OrDrawer === 'function') openAssistantV2OrDrawer()
+        else if (typeof openAiDrawer === 'function') openAiDrawer()
       }, true)
       add('commit', '版本提交…', '整书改动摘要 + 提交说明', 'save', '版本 提交 commit 快照 存档 保存', () => { if (typeof openCommitDialog === 'function') openCommitDialog() }, true)
       add('ai-tasks', 'AI 任务记录…', '每次模型调用的类型 / 模型 / 耗时 / 提示词 / 回复快照', 'spark', 'ai 任务 记录 历史 提示词 回复 模型 耗时 audit log tasks', () => { if (typeof openAiTasksModal === 'function') openAiTasksModal() }, true)
