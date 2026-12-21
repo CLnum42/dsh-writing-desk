@@ -416,6 +416,7 @@ function boardPlanBuildChrome(hit, sections) {
     aiPlanBtn,
     outlineAuditBtn,
     metaBtn,
+    typeof buildFocusToolbarBtn === 'function' ? buildFocusToolbarBtn() : null,
     primaryBtn,
   )
   const wordEl = h('span', { class: 'wd-draft-words' }, '0 字')

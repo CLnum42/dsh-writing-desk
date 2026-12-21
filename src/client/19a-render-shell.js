@@ -363,32 +363,30 @@
       return modelSel
     }
 
-    /** 写作台菜单（左下角「设置」按钮与左上角品牌箭头共用）：设置 / 数据 / 占满窗口 / 回到 Agent 模式。 */
+    /** 写作台菜单（顶栏设置齿轮与左上角品牌箭头共用）：设置 / 数据 / 侧栏 / 回到 Agent 模式。 */
     function openWorkspaceMenu(anchor) {
       const items = []
-      if (S.data.project) items.push({ label: '项目设置…', icon: 'book', onClick: () => openSettingsPanel('project-info') })
       items.push({ label: '设置…', icon: 'settings', onClick: () => openSettingsPanel() })
       items.push({ label: '备份与恢复…', icon: 'save', onClick: openDataPanel })
-      items.push({ label: '快捷键一览', icon: 'note', onClick: openShortcutsModal })
       items.push({ divider: true })
       items.push({
         label: '自动收起 DSH 侧栏', icon: 'focus', checked: S.ui.shellOverlay !== false,
         onClick: () => { if (typeof setShellOverlay === 'function') setShellOverlay(S.ui.shellOverlay === false) },
       })
       items.push({
-        label: '回到 Agent 模式', icon: 'left', hint: '展开 DSH 侧栏',
+        label: '回到 Agent 模式', icon: 'left',
         onClick: () => { if (typeof returnToAgentMode === 'function') returnToAgentMode() },
       })
-      openMenu(anchor, items, 'left')
+      openMenu(anchor, items)
     }
 
+    /** 顶栏设置按钮：一个安静的齿轮，和其余顶栏按钮排在同一行（不再浮在左下角）。 */
     function renderCornerSettings() {
       return h('button', {
-        class: 'wd-corner-settings', type: 'button', dataset: { cornerSettings: '1' },
-        title: '写作台设置（项目 / 应用 / 数据备份 / 回到 Agent 模式）',
-        'aria-label': '写作台设置与菜单', 'aria-haspopup': 'menu',
+        class: 'wd-iconbtn wd-settings-btn', type: 'button', dataset: { settingsBtn: '1' },
+        title: '设置', 'aria-label': '设置', 'aria-haspopup': 'menu',
         onClick: e => openWorkspaceMenu(e.currentTarget),
-      }, ic('settings', 14), h('span', null, '设置'), ic('up', 11))
+      }, ic('settings', 15))
     }
 
     function renderTopbar() {
@@ -434,18 +432,8 @@
           } }, ic('download', 15))
         : null
 
-      const focusBtn = S.data.project && S.ui.mode !== 'library'
-        ? h('button', {
-            class: 'wd-iconbtn' + (S.ui.focusMode ? ' on' : ''), type: 'button',
-            title: S.ui.focusMode ? '退出专注模式（⌘\\）' : '专注模式：收起两侧面板（⌘\\）',
-            'aria-label': '专注模式', 'aria-pressed': String(!!S.ui.focusMode),
-            dataset: { focusBtn: '1' },
-            onClick: e => {
-              if (S.ui.historyOpen) { toggleHistory(false); const fresh = rootEl && rootEl.querySelector('[data-focus-btn]'); if (fresh) fresh.focus(); }
-              togglePane('focus')
-            },
-          }, ic('focus', 15))
-        : null
+      // 专注模式按钮已移入 ③ 章节 / ④ 全文 / ② 大纲 的编辑器上工具栏（buildDocTopbar / 规划工具栏），
+      // 与文档操作排在一起；顶栏右侧不再混入视图模式按钮。
 
       // 「更多」按作用域分组：项目（项目设置：题目 / 副标题 / 默认引用样式 / Zotero）→ 外观（纸面主题 / 首行缩进 / 纸纹）→ 帮助（快捷键）→ 数据（回收站）。
       // 引用样式的项目默认值只在「项目设置」里改；导出时在导出弹窗里单独选（仅本次导出），不再在「更多」里放第二套入口。
@@ -484,7 +472,7 @@
       return h('header', { class: 'wd-topbar' },
         h('div', { class: 'wd-topbar-left' }, brandEl, brandMenuBtn, S.data.project ? projSel : null, savedot),
         h('div', { class: 'wd-topbar-center' }, modeSwitch),
-        h('div', { class: 'wd-topbar-right' }, aiBtn, historyBtn, exportBtn, focusBtn, moreBtn),
+        h('div', { class: 'wd-topbar-right' }, aiBtn, historyBtn, exportBtn, renderCornerSettings(), moreBtn),
       )
     }
 
@@ -589,10 +577,12 @@
       const showRight = S.ui.rightOpen && !S.ui.focusMode
       const focusLeft = S.ui.focusMode && S.ui.focusPane === 'left'
       const focusRight = S.ui.focusMode && S.ui.focusPane === 'right'
+      // 宽屏：助手接管右栏的同一个位置（不再在右栏右边再开一栏）
+      const awDock = typeof assistantV2DockedRail === 'function' && assistantV2DockedRail()
       return h('div', { class: 'wd-ws' + (S.ui.focusMode ? ' focus' : '') },
         showLeft ? [renderOutlinePane(), renderPaneSplitter('left')] : renderRail('left'),
         h('div', { class: 'wd-center', 'data-region': 'center' }, renderEditorPane(), renderNotePeekDrawer()),
-        showRight ? [renderPaneSplitter('right'), S.ui.dockNote ? renderDockPane() : renderMaterialsPane()] : renderRail('right'),
+        awDock ? [renderPaneSplitter('right'), renderAssistantV2DockPane()] : (showRight ? [renderPaneSplitter('right'), S.ui.dockNote ? renderDockPane() : renderMaterialsPane()] : renderRail('right')),
         S.ui.focusMode ? renderFocusEdges() : null,
         S.ui.focusMode ? renderFocusOverlay('left', renderOutlinePane()) : null,
         S.ui.focusMode ? renderFocusOverlay('right', S.ui.dockNote ? renderDockPane() : renderMaterialsPane()) : null,

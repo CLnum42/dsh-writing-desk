@@ -60,6 +60,7 @@
     /** 宽屏（内容宽度 ≥1100）：助手工作区常驻右轨，挤占而不是盖住写作内容；窄屏仍是侧滑层。 */
     function assistantV2DockedRail() {
       if (!assistantV2Enabled() || !assistantV2State.open || !S.data.project) return false
+      if (S.ui.focusMode) return false
       const w = (typeof rootEl !== 'undefined' && rootEl && rootEl.clientWidth) || (typeof window !== 'undefined' ? window.innerWidth : 0) || 0
       return w >= 1100
     }
@@ -852,12 +853,8 @@
     function assistantV2MemoryStrip() {
       const items = assistantV2State.memories || []
       return h('div', { class: 'wd-aw-memory', dataset: { awMemoryStrip: '1' } },
-        h('div', { class: 'wd-aw-memory-head' },
-          h('span', { class: 'wd-aw-kicker' }, '项目约定'),
-          h('span', { class: 'wd-aw-muted' }, items.length ? `${items.length} 条已确认 · 每次提问带入` : '尚无 · 作者确认后才记'),
-          h('button', { class: 'wd-aw-mini-btn', type: 'button', dataset: { awMemoryOpen: '1' }, onClick: () => assistantV2OpenMemoryDialog() }, '管理'),
-        ),
-        items.length ? h('div', { class: 'wd-aw-memory-preview' }, ...items.slice(0, 2).map(item => h('div', { class: 'wd-aw-memory-line' }, `[${assistantV2MemoryTypeLabel(item.kind)}] ${String(item.text || '').slice(0, 140)}`))) : null,
+        h('span', { class: 'wd-aw-memory-count' }, items.length ? `项目约定 · ${items.length} 条已确认` : '还没有项目约定'),
+        h('button', { class: 'wd-aw-mini-btn', type: 'button', dataset: { awMemoryOpen: '1' }, onClick: () => assistantV2OpenMemoryDialog() }, items.length ? '管理' : '添加'),
       )
     }
 
@@ -1640,6 +1637,44 @@
       )
     }
 
+    function assistantV2CopyMessage(msg) {
+      const text = String(msg && msg.content || '')
+      if (!text.trim()) return
+      try {
+        if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => toast('已复制回答'), () => toast('复制失败', 'warn'))
+          return
+        }
+      } catch { /* ignore */ }
+      toast('当前环境不支持复制', 'warn')
+    }
+
+    /** 「存为笔记」：把这一条回答（和它前面的问题）存成一条「AI 对话」笔记，收件箱里可再整理。 */
+    async function assistantV2SaveMessageAsNote(msg) {
+      if (!S.data.project || !msg || !String(msg.content || '').trim()) return
+      const session = assistantV2ActiveSession()
+      const msgs = session && Array.isArray(session.messages) ? session.messages : []
+      const at = msgs.indexOf(msg)
+      let q = ''
+      for (let i = at - 1; i >= 0; i--) if (msgs[i] && msgs[i].role === 'user') { q = msgs[i].content || ''; break }
+      const now = new Date()
+      const pad = n => String(n).padStart(2, '0')
+      const stamp = `${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
+      const title = `助手回答 · ${assistantV2ObjectLabel(assistantV2CurrentObject())} · ${stamp}`.slice(0, 80)
+      const content = (q ? `【问】\n${q}\n\n` : '') + `【答】\n${msg.content}`
+      try {
+        const r = await api(`/projects/${S.data.project.id}/notes`, { method: 'POST', body: {
+          title, content, kind: 'ai-chat', tags: ['AI 对话'],
+          source: { kind: 'ai-chat', scope: { mode: 'workspace', range: assistantV2CurrentObject().kind }, contextRefs: [], model: S.ui.model && S.ui.model.model || '', savedAt: now.toISOString() },
+        } })
+        if (r && r.note) {
+          if (!Array.isArray(S.data.notes)) S.data.notes = []
+          if (!S.data.notes.some(n => n.id === r.note.id)) S.data.notes.push(r.note)
+          toast('已存为笔记（收件箱）')
+        }
+      } catch (e) { toast('存为笔记失败：' + ((e && e.message) || String(e)), 'err') }
+    }
+
     function assistantV2RenderMessage(msg) {
       const isUser = msg.role === 'user'
       const object = msg.turn && msg.turn.object
@@ -1651,8 +1686,11 @@
       ))
       if (msg.error) body.push(h('div', { class: 'wd-aw-msg-error' }, msg.error))
       if (msg.content) body.push(h('div', { class: 'wd-aw-text' }, msg.content))
-      if (!isUser && Array.isArray(msg.refs) && msg.refs.length) {
-        body.push(h('div', { class: 'wd-aw-msg-refs' }, ...msg.refs.map(r => h('div', { class: 'wd-aw-msg-ref' }, `参考 · ${r.title || r.sourceId} · ${r.chars || 0} 字`))))
+      if (!isUser && msg.content && !msg.error) {
+        body.push(h('div', { class: 'wd-aw-msg-actions' },
+          h('button', { class: 'wd-aw-msg-act', type: 'button', dataset: { awCopy: '1' }, title: '复制这条回答', onClick: () => assistantV2CopyMessage(msg) }, '复制'),
+          h('button', { class: 'wd-aw-msg-act', type: 'button', dataset: { awSaveNote: '1' }, title: '把这条回答存为一条「AI 对话」笔记（收件箱）', onClick: () => assistantV2SaveMessageAsNote(msg) }, '存为笔记'),
+        ))
       }
       return h('div', { class: 'wd-aw-msg ' + (isUser ? 'is-user' : 'is-assistant') + (msg.error ? ' is-error' : ''), dataset: { awMsg: msg.id || '' } }, ...body)
     }
@@ -1675,142 +1713,67 @@
       return ''
     }
 
-    function assistantV2TaskButtons(session, object) {
-      if (!session) return []
-      const busy = !!assistantV2State.busy
-      const cid = assistantV2ObjectChapterId(object)
-      const tasks = []
-      if (cid) tasks.push({ id: 'section', label: '检查本节', onClick: () => assistantV2RunReport('section'), disabled: busy })
-      if (flattenOutline(S.data.outline || []).length) tasks.push({ id: 'outline', label: '检查大纲', onClick: () => assistantV2RunReport('outline'), disabled: busy })
-      if (flattenOutline(S.data.outline || []).some(x => String(x.node.draft || '').trim())) tasks.push({ id: 'manuscript', label: 'AI 统稿', onClick: () => assistantV2RunReport('manuscript'), disabled: busy })
-      if (cid) tasks.push({ id: 'plan', label: 'AI 规划', onClick: () => assistantV2RunPlan(), disabled: busy })
-      tasks.push({ id: 'reviewer-response', label: '审稿回应', onClick: () => assistantV2OpenReviewerResponseDialog(), disabled: busy })
-      tasks.push({ id: 'gap', label: '研究缺口', onClick: () => assistantV2ResearchPrompt('gap'), disabled: busy })
-      tasks.push({ id: 'framework', label: '理论框架比较', onClick: () => assistantV2ResearchPrompt('framework'), disabled: busy })
-      tasks.push({ id: 'web-search', label: '外部网页检索', onClick: () => assistantV2OpenWebSearchDialog(), disabled: busy })
-      return tasks.map(t => h('button', {
-        class: 'wd-btn wd-btn-sm wd-aw-task', type: 'button', dataset: { awTask: t.id }, disabled: t.disabled, onClick: t.onClick,
-      }, ic('spark', 12), t.label))
+    const ASSISTANT_V2_STEP_TASKS = {
+      inbox: ['gap', 'framework', 'reviewer-response', 'web-search'],
+      organize: ['outline', 'plan', 'gap', 'framework'],
+      draft: ['section', 'plan', 'reviewer-response'],
+      body: ['manuscript', 'reviewer-response', 'web-search'],
+    }
+    const ASSISTANT_V2_STEP_SUGGESTIONS = {
+      inbox: ['这组笔记的主要观点是什么？', '这一领域还有哪些研究缺口？'],
+      organize: ['这一节规划还缺什么？', '相邻章节的规划有没有重复？'],
+      draft: ['这一节最薄弱的地方在哪？', '这一段的论证还缺什么证据？'],
+      body: ['全稿有哪些重复或矛盾？', '各章之间的衔接哪里最生硬？'],
     }
 
-    function renderAssistantWorkspaceLayer() {
-      if (!assistantV2Enabled() || !assistantV2State.open || !S.data.project) return null
-      const st = assistantV2State
-      if (st.projectId !== S.data.project.id) return null
-      const ws = st.workspace
-      const session = assistantV2ActiveSession()
-      const object = assistantV2CurrentObject()
-      const wrap = h('div', { class: 'wd-aw-layer' + (assistantV2DockedRail() ? ' is-docked' : ''), dataset: { assistantV2: '1', awDocked: assistantV2DockedRail() ? '1' : '0' } })
-      wrap.appendChild(h('div', { class: 'wd-aw-backdrop', onClick: () => closeAssistantV2() }))
-      const head = h('div', { class: 'wd-aw-head' },
-        h('div', { class: 'wd-aw-head-main' },
-          h('div', { class: 'wd-aw-title' }, ic('spark', 15), h('span', null, '助手')),
-          h('div', { class: 'wd-aw-project' }, assistantV2ProjectTitle()),
-        ),
-        h('div', { class: 'wd-aw-head-actions' },
-          h('button', { class: 'wd-btn wd-btn-sm wd-aw-new', type: 'button', dataset: { awNew: '1' }, disabled: !ws || !!st.busy || st.loading, onClick: () => assistantV2NewSession() }, ic('plus', 12), '新会话'),
-          h('button', { class: 'wd-iconbtn', type: 'button', title: '关闭助手（Esc）', 'aria-label': '关闭助手', dataset: { awClose: '1' }, onClick: () => closeAssistantV2() }, ic('close', 14)),
-        ),
+    /** 与当前写作步骤最相关的两项任务做成主按钮，其余收进「更多任务」菜单。 */
+    function assistantV2TaskButtons(session, object) {
+      if (!session) return null
+      const busy = !!assistantV2State.busy
+      const cid = assistantV2ObjectChapterId(object)
+      const all = []
+      if (cid) all.push({ id: 'section', label: '检查本节', onClick: () => assistantV2RunReport('section'), disabled: busy })
+      if (flattenOutline(S.data.outline || []).length) all.push({ id: 'outline', label: '检查大纲', onClick: () => assistantV2RunReport('outline'), disabled: busy })
+      if (flattenOutline(S.data.outline || []).some(x => String(x.node.draft || '').trim())) all.push({ id: 'manuscript', label: 'AI 统稿', onClick: () => assistantV2RunReport('manuscript'), disabled: busy })
+      if (cid) all.push({ id: 'plan', label: 'AI 规划', onClick: () => assistantV2RunPlan(), disabled: busy })
+      all.push({ id: 'reviewer-response', label: '审稿回应', onClick: () => assistantV2OpenReviewerResponseDialog(), disabled: busy })
+      all.push({ id: 'gap', label: '研究缺口', onClick: () => assistantV2ResearchPrompt('gap'), disabled: busy })
+      all.push({ id: 'framework', label: '理论框架比较', onClick: () => assistantV2ResearchPrompt('framework'), disabled: busy })
+      all.push({ id: 'web-search', label: '外部网页检索', onClick: () => assistantV2OpenWebSearchDialog(), disabled: busy })
+      if (!all.length) return null
+      const step = typeof currentSeg === 'function' ? currentSeg() : 'draft'
+      const order = ASSISTANT_V2_STEP_TASKS[step] || []
+      const primary = all.filter(t => order.includes(t.id)).slice(0, 2)
+      const rest = all.filter(t => !primary.includes(t))
+      const mk = t => h('button', {
+        class: 'wd-btn wd-btn-sm wd-aw-task' + (primary.includes(t) ? ' is-primary' : ''), type: 'button',
+        dataset: { awTask: t.id }, disabled: t.disabled, onClick: t.onClick,
+      }, t.label)
+      return h('div', { class: 'wd-aw-tasks', dataset: { awTasks: '1' }, role: 'group', 'aria-label': '本步骤的助手任务' },
+        ...primary.map(mk),
+        rest.length ? h('details', { class: 'wd-aw-more', dataset: { awMore: '1' } },
+          h('summary', { class: 'wd-aw-more-sum' }, '更多任务'),
+          h('div', { class: 'wd-aw-more-menu' }, ...rest.map(mk)),
+        ) : null,
       )
-      const body = [head]
-      if (st.loading && !ws) body.push(h('div', { class: 'wd-aw-state' }, '正在读取项目级助手工作区…'))
-      else if (st.error && !ws) body.push(h('div', { class: 'wd-aw-state is-error' },
-        h('div', null, '读取助手工作区失败：' + st.error),
-        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => { assistantV2FetchWorkspace(S.data.project.id).then(() => render()) } }, '重试'),
-      ))
-      else if (!ws) body.push(h('div', { class: 'wd-aw-state' }, '助手工作区尚未加载。'))
-      else {
-        const sessionBar = h('div', { class: 'wd-aw-session-bar' })
-        if ((ws.sessions || []).length) {
-          const sel = h('select', { class: 'wd-aw-select', 'aria-label': '切换助手会话', dataset: { awSessionSelect: '1' }, onChange: e => assistantV2SetActiveSession(e.currentTarget.value) })
-          for (const s of ws.sessions) sel.appendChild(h('option', { value: s.id }, `${s.title || '新对话'} · ${(s.messages || []).length} 条`))
-          sel.value = ws.activeSessionId || ''
-          sessionBar.appendChild(h('span', { class: 'wd-aw-kicker' }, '会话'))
-          sessionBar.appendChild(sel)
-          if (session) sessionBar.appendChild(h('span', { class: 'wd-aw-session-date' }, fmtTime(session.updatedAt || '')))
-        } else {
-          sessionBar.appendChild(h('span', { class: 'wd-aw-kicker' }, '项目会话'))
-          sessionBar.appendChild(h('span', { class: 'wd-aw-muted' }, '还没有会话。新建后，本次对象与参考会随会话保存。'))
-        }
-        body.push(sessionBar)
-        if (session) {
-          const objectOptions = assistantV2ObjectOptions()
-          const objectSel = h('select', { class: 'wd-aw-select wd-aw-object-select', 'aria-label': '本次对象', dataset: { awObjectSelect: '1' }, onChange: e => {
-            const picked = objectOptions.find(o => o.value === e.currentTarget.value)
-            if (picked) { assistantV2State.object = picked.object; assistantV2State.notice = '已切换本次对象；只影响下一轮的提问。'; render() }
-          } })
-          for (const o of objectOptions) objectSel.appendChild(h('option', { value: o.value }, o.label))
-          objectSel.value = assistantV2ObjectValue(object)
-          body.push(h('div', { class: 'wd-aw-object-bar' },
-            h('span', { class: 'wd-aw-kicker' }, '本次对象'),
-            objectSel,
-            h('span', { class: 'wd-aw-object-fp', title: object && object.baseFingerprint ? '本轮对象的内容指纹' : '' }, object && object.baseFingerprint ? `基线 ${String(object.baseFingerprint).slice(0, 8)}` : '未取基线'),
-          ))
-          body.push(assistantV2MemoryStrip())
-          if (st.busy && st.busy !== 'send' && st.busy !== 'session') {
-            body.push(h('div', { class: 'wd-aw-busy', role: 'status' }, ic('refresh', 12), assistantV2BusyText()))
-          }
-          const list = h('div', { class: 'wd-aw-list', dataset: { awList: '1' } })
-          const msgs = Array.isArray(session.messages) ? session.messages : []
-          if (!msgs.length) list.appendChild(h('div', { class: 'wd-aw-empty' },
-            h('div', { class: 'wd-aw-empty-t' }, '从这个对象开始'),
-            h('div', { class: 'wd-aw-empty-s' }, '问一个关于当前材料的问题，或运行一项只读检查。回答与成果会保存在这条项目会话里；切换视图不会切走它。'),
-          ))
-          for (const m of msgs) list.appendChild(assistantV2RenderMessage(m))
-          const arts = (ws.artifacts || []).filter(a => a.sessionId === session.id).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
-          if (arts.length) {
-            list.appendChild(h('div', { class: 'wd-aw-section-title' }, '成果', h('span', null, `${arts.length} 个`)))
-            for (const a of arts) list.appendChild(assistantV2ArtifactCard(a))
-          }
-          if (st.busy === 'send') {
-            list.appendChild(h('div', { class: 'wd-aw-msg is-assistant is-live' },
-              h('div', { class: 'wd-aw-who' }, '助手', h('span', { class: 'wd-aw-model-tag' }, '正在生成')),
-              h('div', { class: 'wd-aw-text wd-aw-live-text' }, st.streamingText || '正在整理回答…'),
-            ))
-          }
-          body.push(list)
-          body.push(assistantV2RefsTray(session, object))
-          if (assistantV2State.notice) body.push(h('div', { class: 'wd-aw-notice' }, assistantV2State.notice))
-          if (assistantV2State.error) body.push(h('div', { class: 'wd-aw-error' }, assistantV2State.error))
-          const tasks = assistantV2TaskButtons(session, object)
-          if (tasks.length) body.push(h('div', { class: 'wd-aw-tasks', dataset: { awTasks: '1' } },
-            h('span', { class: 'wd-aw-kicker' }, '任务'),
-            ...tasks,
-          ))
-          const input = h('textarea', {
-            class: 'wd-aw-input', rows: '3', placeholder: '问点什么…  Enter 发送，Shift+Enter 换行',
-            value: assistantV2State.draft || '', dataset: { awInput: '1' }, 'aria-label': '给助手的消息',
-            onInput: e => { assistantV2State.draft = e.currentTarget.value },
-            onKeyDown: e => {
-              if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !e.defaultPrevented) { e.preventDefault(); assistantV2Send() }
-            },
-          })
-          const send = h('button', {
-            class: 'wd-btn wd-btn-primary wd-aw-send', type: 'button', dataset: { awSend: '1' },
-            disabled: !!(st.busy || assistantV2State.loading), onClick: () => assistantV2Send(),
-          }, st.busy ? (st.busy === 'retrieve' ? '查找中…' : st.busy === 'send' ? '生成中…' : '处理中…') : '发送')
-          body.push(h('div', { class: 'wd-aw-composer' },
-            input,
-            h('div', { class: 'wd-aw-composer-foot' },
-              h('span', { class: 'wd-aw-muted' }, '项目级助手 · 默认开启 · 关键词检索 v1 · 不自动写正文 · 设置中可回退旧版 AI'),
-              h('span', { class: 'grow' }),
-              send,
-            ),
-          ))
-        } else {
-          const actions = [
-            h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { awNewFirst: '1' }, disabled: !!st.busy, onClick: () => assistantV2NewSession() }, ic('plus', 12), '新建会话'),
-            h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => { assistantV2State.open = false; render() } }, '先不用助手'),
-          ]
-          body.push(h('div', { class: 'wd-aw-state wd-aw-state-empty' },
-            h('div', { class: 'wd-aw-empty-t' }, '一个项目，一条连续的工作记录'),
-            h('div', { class: 'wd-aw-empty-s' }, '新建会话会把当前位置记作「本次对象」。切到素材、大纲、章节或全文，会话不变。你的判断仍然在「是否采纳」那一步。'),
-            h('div', { class: 'wd-aw-state-actions' }, ...actions),
-          ))
-        }
-      }
-      const sheet = h('aside', { class: 'wd-aw-sheet', role: 'dialog', 'aria-label': '助手工作区', 'aria-modal': 'false' }, ...body)
-      wrap.appendChild(sheet)
+    }
+
+    /** 空会话时的步骤化提问示例：点一下填入输入框，可再编辑。 */
+    function assistantV2SuggestionButtons() {
+      const step = typeof currentSeg === 'function' ? currentSeg() : 'draft'
+      const list = ASSISTANT_V2_STEP_SUGGESTIONS[step] || []
+      return list.map((text, i) => h('button', {
+        class: 'wd-aw-suggest', type: 'button', dataset: { awSuggest: String(i) },
+        onClick: () => {
+          assistantV2State.draft = text
+          render()
+          setTimeout(() => { try { const inp = rootEl && rootEl.querySelector('[data-aw-input]'); if (inp) inp.focus() } catch { /* ignore */ } }, 20)
+        },
+      }, text))
+    }
+
+    /** 助手面板的滚动位置记忆（侧层和右栏接管两种形态共用）。 */
+    function assistantV2WireListScroll() {
       setTimeout(() => {
         try {
           if (!rootEl) return
@@ -1821,6 +1784,124 @@
           }
         } catch { /* ignore */ }
       }, 0)
+    }
+
+    /** 助手工作区的面板主体：头部 / 上下文 / 消息 / 参考 / 任务 / 输入。 */
+    function assistantV2SheetNode() {
+      const st = assistantV2State
+      const ws = st.workspace
+      const session = assistantV2ActiveSession()
+      const object = assistantV2CurrentObject()
+      let sessionSel = null
+      if ((ws.sessions || []).length) {
+        sessionSel = h('select', { class: 'wd-aw-select wd-aw-session-select', 'aria-label': '切换助手会话', dataset: { awSessionSelect: '1' }, onChange: e => assistantV2SetActiveSession(e.currentTarget.value) })
+        for (const s of ws.sessions) sessionSel.appendChild(h('option', { value: s.id }, `${s.title || '新对话'} · ${(s.messages || []).length} 条`))
+        sessionSel.value = ws.activeSessionId || ''
+      }
+      const head = h('div', { class: 'wd-aw-head' },
+        h('div', { class: 'wd-aw-title' }, ic('spark', 15), h('span', null, '助手')),
+        sessionSel,
+        h('div', { class: 'wd-aw-head-actions' },
+          h('button', { class: 'wd-iconbtn wd-aw-new', type: 'button', title: '新会话', 'aria-label': '新会话', dataset: { awNew: '1' }, disabled: !ws || !!st.busy || st.loading, onClick: () => assistantV2NewSession() }, ic('plus', 14)),
+          h('button', { class: 'wd-iconbtn', type: 'button', title: '关闭助手（Esc）', 'aria-label': '关闭助手', dataset: { awClose: '1' }, onClick: () => closeAssistantV2() }, ic('close', 14)),
+        ),
+      )
+      const body = [head]
+      if (st.loading && !ws) body.push(h('div', { class: 'wd-aw-state' }, '正在读取助手工作区…'))
+      else if (st.error && !ws) body.push(h('div', { class: 'wd-aw-state is-error' },
+        h('div', null, '读取助手工作区失败：' + st.error),
+        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => { assistantV2FetchWorkspace(S.data.project.id).then(() => render()) } }, '重试'),
+      ))
+      else if (!ws) body.push(h('div', { class: 'wd-aw-state' }, '助手工作区尚未加载。'))
+      else if (!session) {
+        body.push(h('div', { class: 'wd-aw-state wd-aw-state-empty' },
+          h('div', { class: 'wd-aw-empty-t' }, '从当前写作步骤开始'),
+          h('div', { class: 'wd-aw-empty-s' }, '新建会话会把当前位置记作「本次对象」。切到素材、大纲、章节或全文，会话不变。'),
+          h('div', { class: 'wd-aw-state-actions' },
+            h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { awNewFirst: '1' }, disabled: !!st.busy, onClick: () => assistantV2NewSession() }, ic('plus', 12), '新建会话'),
+            h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => { assistantV2State.open = false; render() } }, '先不用助手'),
+          ),
+        ))
+      } else {
+        const objectOptions = assistantV2ObjectOptions()
+        const objectSel = h('select', { class: 'wd-aw-select wd-aw-object-select', 'aria-label': '本次对象', title: '本次对象：决定助手回答时参照的写作范围', dataset: { awObjectSelect: '1' }, onChange: e => {
+          const picked = objectOptions.find(o => o.value === e.currentTarget.value)
+          if (picked) { assistantV2State.object = picked.object; assistantV2State.notice = ''; render() }
+        } })
+        for (const o of objectOptions) objectSel.appendChild(h('option', { value: o.value }, o.label))
+        objectSel.value = assistantV2ObjectValue(object)
+        body.push(h('div', { class: 'wd-aw-object-bar' },
+          h('span', { class: 'wd-aw-kicker' }, '在写'),
+          objectSel,
+        ))
+        body.push(h('div', { class: 'wd-aw-ctx-hint' }, '先检索项目里的笔记、文献与正文，只把采用的片段（最多 6 条）交给模型。'))
+        body.push(assistantV2MemoryStrip())
+        if (st.busy && st.busy !== 'send' && st.busy !== 'session') {
+          body.push(h('div', { class: 'wd-aw-busy', role: 'status' }, ic('refresh', 12), assistantV2BusyText()))
+        }
+        const list = h('div', { class: 'wd-aw-list', dataset: { awList: '1' } })
+        const msgs = Array.isArray(session.messages) ? session.messages : []
+        if (!msgs.length) list.appendChild(h('div', { class: 'wd-aw-empty' },
+          h('div', { class: 'wd-aw-empty-t' }, '从这个对象开始'),
+          h('div', { class: 'wd-aw-suggests' }, ...assistantV2SuggestionButtons()),
+        ))
+        for (const m of msgs) list.appendChild(assistantV2RenderMessage(m))
+        const arts = (ws.artifacts || []).filter(a => a.sessionId === session.id).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
+        if (arts.length) {
+          list.appendChild(h('div', { class: 'wd-aw-section-title' }, '成果', h('span', null, `${arts.length} 个`)))
+          for (const a of arts) list.appendChild(assistantV2ArtifactCard(a))
+        }
+        if (st.busy === 'send') {
+          list.appendChild(h('div', { class: 'wd-aw-msg is-assistant is-live' },
+            h('div', { class: 'wd-aw-who' }, '助手', h('span', { class: 'wd-aw-model-tag' }, '正在生成')),
+            h('div', { class: 'wd-aw-text wd-aw-live-text' }, st.streamingText || '正在整理回答…'),
+          ))
+        }
+        body.push(list)
+        body.push(assistantV2RefsTray(session, object))
+        if (assistantV2State.notice) body.push(h('div', { class: 'wd-aw-notice' }, assistantV2State.notice))
+        if (assistantV2State.error) body.push(h('div', { class: 'wd-aw-error' }, assistantV2State.error))
+        body.push(assistantV2TaskButtons(session, object))
+        const input = h('textarea', {
+          class: 'wd-aw-input', rows: '3', placeholder: '问这一节、这一份材料…  Enter 发送，Shift+Enter 换行',
+          value: assistantV2State.draft || '', dataset: { awInput: '1' }, 'aria-label': '给助手的消息',
+          onInput: e => { assistantV2State.draft = e.currentTarget.value },
+          onKeyDown: e => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !e.defaultPrevented) { e.preventDefault(); assistantV2Send() }
+          },
+        })
+        const send = h('button', {
+          class: 'wd-btn wd-btn-primary wd-aw-send', type: 'button', dataset: { awSend: '1' },
+          disabled: !!(st.busy || assistantV2State.loading), onClick: () => assistantV2Send(),
+        }, st.busy ? (st.busy === 'retrieve' ? '查找中…' : st.busy === 'send' ? '生成中…' : '处理中…') : '发送')
+        body.push(h('div', { class: 'wd-aw-composer' },
+          input,
+          h('div', { class: 'wd-aw-composer-foot' },
+            h('span', { class: 'wd-aw-muted' }, 'Enter 发送 · Shift+Enter 换行'),
+            h('span', { class: 'grow' }),
+            send,
+          ),
+        ))
+      }
+      return h('aside', { class: 'wd-aw-sheet', role: 'dialog', 'aria-label': '助手工作区', 'aria-modal': 'false' }, ...body)
+    }
+
+    function renderAssistantWorkspaceLayer() {
+      if (!assistantV2Enabled() || !assistantV2State.open || !S.data.project) return null
+      if (assistantV2State.projectId !== S.data.project.id) return null
+      if (assistantV2DockedRail()) return null   // 宽屏时由工作区右栏就地渲染（见 renderAssistantV2DockPane）
+      const wrap = h('div', { class: 'wd-aw-layer', dataset: { assistantV2: '1', awDocked: '0' } })
+      wrap.appendChild(h('div', { class: 'wd-aw-backdrop', onClick: () => closeAssistantV2() }))
+      wrap.appendChild(assistantV2SheetNode())
+      assistantV2WireListScroll()
+      return wrap
+    }
+
+    /** 宽屏：助手接管右栏（和原来的规划 / 文献 / 注释右栏同一个位置、同一个宽度），不再在右边再长出一栏。 */
+    function renderAssistantV2DockPane() {
+      if (!assistantV2DockedRail()) return null
+      const wrap = h('div', { class: 'wd-aw-layer is-docked is-pane', dataset: { assistantV2: '1', awDocked: '1' }, style: { width: paneWidthPx('right') + 'px' } }, assistantV2SheetNode())
+      assistantV2WireListScroll()
       return wrap
     }
 
@@ -1895,36 +1976,28 @@
     function assistantV2RefsTray(session, object) {
       const latest = assistantV2RefMessage(session)
       const refs = latest ? latest.refs : []
-      const msgs = session && Array.isArray(session.messages) ? session.messages : []
-      const at = latest ? msgs.indexOf(latest) : -1
-      const qMsg = at >= 0 ? msgs.slice(0, at + 1).reverse().find(m => m && m.role === 'user' && String(m.content || '').trim()) : null
-      const question = qMsg ? String(qMsg.content) : ''
-      const receipt = assistantV2State.lastReceipt && assistantV2State.lastReceipt.query === question ? assistantV2State.lastReceipt : null
       const included = refs.filter(r => r && r.included === true)
       const omitted = refs.length - included.length
-      const box = h('section', { class: 'wd-aw-refs', 'aria-label': '本次参考', dataset: { awRefs: '1' } })
-      box.appendChild(h('div', { class: 'wd-aw-sec-h' },
-        h('span', null, '本次参考'),
-        h('span', { class: 'wd-aw-sec-actions' },
-          h('span', { class: 'wd-aw-muted' }, refs.length ? `采用 ${included.length} · 省略 ${omitted}` : latest ? '本次未命中 · 0 条' : '尚无逐条回执'),
-          included.length ? h('button', {
-            class: 'wd-aw-evidence-btn', type: 'button', dataset: { awEvidence: '1' }, disabled: !!assistantV2State.busy,
-            onClick: () => assistantV2SaveEvidenceTable(),
-          }, '存为证据表') : null,
+      const stateText = refs.length ? `采用 ${included.length} · 省略 ${omitted}` : latest ? '本次未命中 · 0 条' : '尚无逐条回执'
+      const box = h('details', { class: 'wd-aw-refs', 'aria-label': '本次参考', dataset: { awRefs: '1' } },
+        h('summary', { class: 'wd-aw-refs-sum' },
+          h('span', { class: 'wd-aw-refs-title' }, '本次参考'),
+          h('span', { class: 'wd-aw-muted' }, stateText),
         ),
-      ))
+      )
       if (refs.length) {
         box.appendChild(h('div', { class: 'wd-aw-ref-list' }, ...refs.map(assistantV2RefNode)))
         box.appendChild(h('div', { class: 'wd-aw-ref-actions' },
-          h('span', { class: 'wd-aw-ref-hint' }, receipt
-            ? `关键词检索 v1 · 候选 ${receipt.candidates.length} · 索引 ${String(receipt.indexVersion || '').slice(-10)} · 共 ${receipt.budget.usedChars} 字`
-            : '逐条回执来自最近一次发送；点击「定位」可回原文。'),
+          h('span', { class: 'wd-aw-ref-hint' }, '标「未发送」的候选没有进入模型。'),
+          included.length ? h('button', {
+            class: 'wd-aw-evidence-btn', type: 'button', dataset: { awEvidence: '1' }, disabled: !!assistantV2State.busy,
+            onClick: e => { try { e.preventDefault(); e.stopPropagation() } catch { /* ignore */ } assistantV2SaveEvidenceTable() },
+          }, '存为证据表') : null,
         ))
-        box.appendChild(h('div', { class: 'wd-aw-ref-hint' }, '只有「已送入」的片段进入了模型上下文；「未发送 · 超预算」保留为回执，未进入。'))
       } else {
         box.appendChild(h('div', { class: 'wd-aw-ref-hint' }, latest
-          ? '本地关键词检索没有命中任何候选；没有调用模型，也没有拿最近条目凑答案。可以换关键词，或把本次对象改成更明确的章节 / 笔记。'
-          : 'R4 起每次提问先做本地关键词检索：这里会列出实际采用、被预算省略的片段及位置；无命中则直说没有查到，不拿无关材料补齐。'))
+          ? '本地检索没有命中任何材料；没有调用模型，也不会拿最近条目凑答案。'
+          : '每次提问先在本项目里做关键词检索；这里会列出采用的片段与被省略的候选。'))
       }
       return box
     }

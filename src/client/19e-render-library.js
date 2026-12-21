@@ -35,6 +35,7 @@
       const leftOpen = S.ui.leftOpen !== false && (onRefs ? S.ui.refNavOpen !== false : onAnnos ? true : S.ui.noteNavOpen !== false)
       const navCollapsed = !leftOpen
       const rightOpen = S.ui.rightOpen !== false
+      const awDock = typeof assistantV2DockedRail === 'function' && assistantV2DockedRail()
       const tabContent = board ? renderNotesTab() : (onRefs ? renderRefsTab() : onAnnos ? renderAnnotationsTab() : renderNotesTab())
       let bodyChildren
       if (board) {
@@ -52,15 +53,17 @@
         }
         const rightTitle = onRefs ? '资料详情' : onAnnos ? '批注详情' : '笔记详情'
         const rightLabel = onRefs ? '资料' : onAnnos ? '批注' : '笔记'
-        const rightPane = rightOpen
-          ? h('div', { class: 'wd-lib-right wd-pane-right', style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' } },
-              renderPaneHeader({
-                title: rightTitle, className: 'wd-lib-right-head',
-                onClose: () => togglePane('right'), closeTitle: '收起右栏面板', closeKey: 'lib-right',
-              }),
-              detail || detailEmpty,
-            )
-          : null
+        const rightPane = awDock
+          ? renderAssistantV2DockPane()
+          : rightOpen
+            ? h('div', { class: 'wd-lib-right wd-pane-right', style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' } },
+                renderPaneHeader({
+                  title: rightTitle, className: 'wd-lib-right-head',
+                  onClose: () => togglePane('right'), closeTitle: '收起右栏面板', closeKey: 'lib-right',
+                }),
+                detail || detailEmpty,
+              )
+            : null
         bodyChildren = [
           navEl,
           backdrop,
@@ -68,7 +71,7 @@
           navCollapsed ? null : renderPaneSplitter('left'),
           listCol,
           ...extraCols,
-          rightOpen ? renderPaneSplitter('right') : null,
+          (awDock || rightOpen) ? renderPaneSplitter('right') : null,
           rightPane || renderRail('right', rightLabel),
         ]
       }
@@ -81,7 +84,7 @@
             tabBtn('refs', '资料', S.data.refs.length, '资料：项目资料池——Zotero 同步、所选章节可引范围、引用检查与导出参考文献。只做引用，不做整理。', ' wd-lib-tab-ref', 'book'),
           ),
         ),
-        h('div', { class: 'wd-lib-body' + ((rightOpen && (detail || detailEmpty)) ? ' has-detail' : '') + (board ? ' board' : '') + ((notesList || onRefs) ? ' notes3' : '') + (navCollapsed ? ' nav-collapsed' : '') + (!rightOpen ? ' right-collapsed' : '') },
+        h('div', { class: 'wd-lib-body' + ((awDock || (rightOpen && (detail || detailEmpty))) ? ' has-detail' : '') + (board ? ' board' : '') + ((notesList || onRefs) ? ' notes3' : '') + (navCollapsed ? ' nav-collapsed' : '') + (!rightOpen ? ' right-collapsed' : '') },
           bodyChildren,
         ),
       ]

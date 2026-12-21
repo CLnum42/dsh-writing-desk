@@ -431,10 +431,11 @@
     function renderBodyWorkspace() {
       const showLeft = S.ui.leftOpen && !S.ui.focusMode
       const showRight = S.ui.bodyPane !== false && S.ui.rightOpen && !S.ui.focusMode
+      const awDock = typeof assistantV2DockedRail === 'function' && assistantV2DockedRail()
       return h('div', { class: 'wd-ws body' + (S.ui.focusMode ? ' focus' : '') },
         showLeft ? [renderBodyOutlineNav(), renderPaneSplitter('left')] : renderRail('left', '大纲'),
         h('div', { class: 'wd-center wd-body-center', 'data-region': 'center' }, renderBodyCenter()),
-        showRight ? [renderPaneSplitter('right'), renderBodyChecks()] : renderRail('right', '检查'),
+        awDock ? [renderPaneSplitter('right'), renderAssistantV2DockPane()] : (showRight ? [renderPaneSplitter('right'), renderBodyChecks()] : renderRail('right', '检查')),
         S.ui.focusMode ? renderFocusEdges() : null,
         S.ui.focusMode ? renderFocusOverlay('left', renderBodyOutlineNav()) : null,
         S.ui.focusMode ? renderFocusOverlay('right', renderBodyChecks()) : null,

@@ -824,10 +824,11 @@
       // 左栏与 ③ / ④ 同一套大纲：可以收起（收起后留一条竖轨），专注模式下同样收起
       const showLeft = S.ui.leftOpen && !S.ui.focusMode
       const showRight = S.ui.rightOpen && !S.ui.focusMode
+      const awDock = typeof assistantV2DockedRail === 'function' && assistantV2DockedRail()
       const org = h('div', { class: 'wd-org' },
         showLeft ? [boardOutlineCol(), renderPaneSplitter('left')] : renderRail('left', '大纲'),
         boardMiddleCol(),
-        showRight ? [renderPaneSplitter('right'), boardPoolCol()] : renderRail('right', '笔记'),
+        awDock ? [renderPaneSplitter('right'), renderAssistantV2DockPane()] : (showRight ? [renderPaneSplitter('right'), boardPoolCol()] : renderRail('right', '笔记')),
       )
       // 右栏不做批量勾选：选中只来自中栏卡片，「全选当前」不出现
       noteShownIds = []

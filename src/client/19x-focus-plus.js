@@ -5,19 +5,25 @@
      *   - 打字机滚动：写作时把光标所在行固定在滚动视口约 40% 处（仅富文本编辑面）；
      *   - 段落聚焦：当前段之外的正文轻微降噪（可关）；
      *   - 真正全屏：对 .wd-app 请求 Fullscreen API（失败时退回隐藏顶栏的沉浸样式）；
-     *   - 环境声：白噪音 / 雨声 / 棕色噪声，本地 Web Audio 合成，默认关；
+     *   - 环境声：雨声 / 炉火 / 溪流 / 海浪 / 风声 / 白噪音 / 棕色噪声，本地 Web Audio 合成，默认关；
      *   - 专注浮条：底部居中小控制条，可逐项开关；偏好保存在 localStorage（设备级）。
+     *   2026-12-22：入口按钮移到编辑器工具栏（buildFocusToolbarBtn）；专注时顶栏 display:none 不占位、
+     *   中栏底部预留浮条高度；声音按钮改为菜单选自然声（openFocusSoundMenu / setFocusSound）。
      */
 
     const FOCUS_PLUS_KEY = 'writing-desk:focus2'
     const FOCUS_SOUNDS = [
       { key: 'off', label: '关' },
-      { key: 'white', label: '白噪音' },
       { key: 'rain', label: '雨声' },
+      { key: 'fire', label: '炉火' },
+      { key: 'stream', label: '溪流' },
+      { key: 'waves', label: '海浪' },
+      { key: 'wind', label: '风声' },
+      { key: 'white', label: '白噪音' },
       { key: 'brown', label: '棕色噪声' },
     ]
     let focusPlusPrefs = null
-    let focusSound = { ctx: null, source: null, gain: null, mode: 'off' }
+    let focusSound = { ctx: null, nodes: [], gain: null, mode: 'off' }
     let focusFullscreenFallback = false
 
     function focusPlusGet() {
@@ -53,14 +59,56 @@
       return hit ? hit.label : '关'
     }
 
-    /* ── 环境声：Web Audio 本地合成，不加载任何音频文件 ── */
+    /* ── 环境声：Web Audio 本地合成，不加载任何音频文件 ──
+     * 雨 / 溪流 / 风声是噪声 + 滤波，炉火另有稀疏的爆裂声颗粒，海浪是慢速潮汐起伏。
+     * 全部用 Web Audio 合成，不依赖音频文件和外网。 */
     function focusStopSound() {
-      try { if (focusSound.source) focusSound.source.stop() } catch { /* ignore */ }
-      try { if (focusSound.source) focusSound.source.disconnect() } catch { /* ignore */ }
+      try { for (const n of (focusSound.nodes || [])) { try { if (n.stop) n.stop() } catch { /* ignore */ } try { if (n.disconnect) n.disconnect() } catch { /* ignore */ } } } catch { /* ignore */ }
       try { if (focusSound.gain) focusSound.gain.disconnect() } catch { /* ignore */ }
       try { if (focusSound.ctx && focusSound.ctx.close) focusSound.ctx.close() } catch { /* ignore */ }
-      focusSound = { ctx: null, source: null, gain: null, mode: 'off' }
+      focusSound = { ctx: null, nodes: [], gain: null, mode: 'off' }
     }
+
+    /** 循环噪声缓冲：white 均匀白噪声 / brown 积分棕噪声。 */
+    function focusNoiseBuffer(ctx, seconds, kind) {
+      const len = Math.max(1, Math.floor(ctx.sampleRate * seconds))
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate)
+      const data = buf.getChannelData(0)
+      if (kind === 'brown') {
+        let last = 0
+        for (let i = 0; i < len; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; data[i] = last * 3.2 }
+      } else {
+        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1
+      }
+      return buf
+    }
+
+    /** 炉火噼啪：4 秒缓冲里撒一些很短的指数衰减颗粒，随机出现、大小不一。 */
+    function focusCrackleBuffer(ctx) {
+      const seconds = 4
+      const len = Math.max(1, Math.floor(ctx.sampleRate * seconds))
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate)
+      const data = buf.getChannelData(0)
+      const pops = Math.round(seconds * 7)
+      for (let p = 0; p < pops; p++) {
+        const start = Math.floor(Math.random() * (len - 1))
+        const span = Math.min(len - start, Math.floor(ctx.sampleRate * (0.004 + Math.random() * 0.03)))
+        const amp = 0.25 + Math.random() * 0.75
+        for (let j = 0; j < span; j++) data[start + j] += (Math.random() * 2 - 1) * amp * Math.pow(1 - j / span, 2.2)
+      }
+      return buf
+    }
+
+    /** 慢速正弦 LFO 的音频缓冲（0.05–0.2 Hz），连到 AudioParam 上做周期起伏。 */
+    function focusLfoBuffer(ctx, hz) {
+      const seconds = 8
+      const len = Math.max(1, Math.floor(ctx.sampleRate * seconds))
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate)
+      const data = buf.getChannelData(0)
+      for (let i = 0; i < len; i++) data[i] = Math.sin((i / ctx.sampleRate) * hz * Math.PI * 2)
+      return buf
+    }
+
     function focusStartSound(mode) {
       focusStopSound()
       if (!mode || mode === 'off') return true
@@ -68,38 +116,75 @@
         const AC = window.AudioContext || window.webkitAudioContext
         if (!AC) { toast('当前环境不支持环境声', 'warn'); return false }
         const ctx = new AC()
-        const seconds = 2
-        const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * seconds), ctx.sampleRate)
-        const data = buffer.getChannelData(0)
-        if (mode === 'brown') {
-          let last = 0
-          for (let i = 0; i < data.length; i++) {
-            const white = Math.random() * 2 - 1
-            last = (last + 0.02 * white) / 1.02
-            data[i] = last * 3.2
-          }
+        const nodes = []
+        const master = ctx.createGain()
+        master.gain.value = 0
+        master.connect(ctx.destination)
+        const source = (buffer) => {
+          const s = ctx.createBufferSource()
+          s.buffer = buffer
+          s.loop = true
+          s.start()
+          nodes.push(s)
+          return s
+        }
+        const filter = (type, freq, q = 0.7) => {
+          const f = ctx.createBiquadFilter()
+          f.type = type
+          f.frequency.value = freq
+          f.Q.value = q
+          return f
+        }
+        const lfo = (param, hz, depth) => {
+          const g = ctx.createGain()
+          g.gain.value = depth
+          source(focusLfoBuffer(ctx, hz)).connect(g)
+          g.connect(param)
+          nodes.push(g)
+        }
+        const noise = kind => focusNoiseBuffer(ctx, 3, kind)
+        let target = 0.05
+        if (mode === 'white') {
+          source(noise('white')).connect(master); target = 0.022
+        } else if (mode === 'brown') {
+          source(noise('brown')).connect(filter('lowpass', 620)).connect(master); target = 0.075
+        } else if (mode === 'rain') {
+          source(noise('white')).connect(filter('highpass', 520)).connect(filter('lowpass', 3200)).connect(master)
+          target = 0.05
+          lfo(master.gain, 0.11, 0.012)
+        } else if (mode === 'stream') {
+          source(noise('white')).connect(filter('bandpass', 1050, 0.55)).connect(filter('highpass', 320)).connect(master)
+          target = 0.06
+          lfo(master.gain, 0.22, 0.014)
+        } else if (mode === 'waves') {
+          source(noise('brown')).connect(filter('lowpass', 900)).connect(master)
+          target = 0.085
+          lfo(master.gain, 0.085, 0.045)
+        } else if (mode === 'wind') {
+          const bp = filter('bandpass', 520, 1.1)
+          const g = ctx.createGain()
+          g.gain.value = 0.085
+          source(noise('white')).connect(bp).connect(g).connect(master)
+          target = 0.06
+          const sweep = source(focusLfoBuffer(ctx, 0.07))
+          const sg = ctx.createGain()
+          sg.gain.value = 320
+          sweep.connect(sg); sg.connect(bp.frequency)
+          nodes.push(sg)
+          lfo(master.gain, 0.16, 0.02)
+        } else if (mode === 'fire') {
+          source(noise('brown')).connect(filter('lowpass', 520)).connect(master)
+          target = 0.055
+          const crackle = ctx.createGain()
+          crackle.gain.value = 0.22
+          source(focusCrackleBuffer(ctx)).connect(filter('highpass', 700)).connect(crackle).connect(master)
+          nodes.push(crackle)
         } else {
-          for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+          return false
         }
-        const source = ctx.createBufferSource()
-        source.buffer = buffer
-        source.loop = true
-        const gain = ctx.createGain()
-        gain.gain.value = mode === 'rain' ? 0.055 : mode === 'brown' ? 0.075 : 0.022
-        let tail = source
-        if (mode === 'rain' || mode === 'brown') {
-          const filter = ctx.createBiquadFilter()
-          filter.type = 'lowpass'
-          filter.frequency.value = mode === 'rain' ? 1300 : 620
-          filter.Q.value = 0.6
-          tail.connect(filter)
-          tail = filter
-        }
-        tail.connect(gain)
-        gain.connect(ctx.destination)
-        source.start()
+        master.gain.value = target
         try { if (ctx.state === 'suspended' && ctx.resume) ctx.resume() } catch { /* ignore */ }
-        focusSound = { ctx, source, gain, mode }
+        focusSound = { ctx, nodes, gain: master, mode }
         return true
       } catch (e) {
         try { toast('环境声启动失败：' + (e && e.message ? e.message : '未知错误'), 'warn') } catch { /* ignore */ }
@@ -278,6 +363,33 @@
       if (!on) focusClearDimming()
     }
 
+    function setFocusSound(key) {
+      const p = focusPlusGet()
+      const next = FOCUS_SOUNDS.some(s => s.key === key) ? key : 'off'
+      if (next === p.sound) return
+      if (next === 'off') {
+        p.sound = 'off'
+        saveFocusPlusPrefs()
+        focusStopSound()
+      } else {
+        const ok = focusStartSound(next)
+        p.sound = ok ? next : 'off'
+        saveFocusPlusPrefs()
+        if (ok) toast(`环境声：${focusSoundLabel(next)}`)
+      }
+      focusApplyDom()
+      syncFocusDock()
+    }
+
+    /** 浮条的声音按钮：展开一个自然声菜单（关 / 雨声 / 炉火 / 溪流 / 海浪 / 风声 / 白噪音 / 棕色噪声）。 */
+    function openFocusSoundMenu(anchor) {
+      if (!anchor || typeof openMenu !== 'function') return
+      const p = focusPlusGet()
+      openMenu(anchor, FOCUS_SOUNDS.map(s => ({
+        label: s.label, checked: p.sound === s.key, onClick: () => setFocusSound(s.key),
+      })))
+    }
+
     function toggleFocusPlus(key) {
       const p = focusPlusGet()
       if (key === 'exit') {
@@ -293,15 +405,8 @@
         if (key === 'typewriter' && p.typewriter) focusSyncCurrentEditor()
       } else if (key === 'sound') {
         const idx = Math.max(0, FOCUS_SOUNDS.findIndex(s => s.key === p.sound))
-        const next = FOCUS_SOUNDS[(idx + 1) % FOCUS_SOUNDS.length].key
-        if (next === 'off') {
-          p.sound = 'off'; saveFocusPlusPrefs(); focusStopSound()
-        } else {
-          const ok = focusStartSound(next)
-          p.sound = ok ? next : 'off'
-          saveFocusPlusPrefs()
-          if (ok) toast(`环境声：${focusSoundLabel(next)}（专注模式下播放，退出专注自动停止）`)
-        }
+        setFocusSound(FOCUS_SOUNDS[(idx + 1) % FOCUS_SOUNDS.length].key)
+        return
       } else if (key === 'fullscreen') {
         if (p.fullscreen || focusFullscreenFallback || document.fullscreenElement) focusExitFullscreen()
         else focusEnterFullscreen()
@@ -346,7 +451,11 @@
         h('span', { class: 'wd-focus-dock-tip', title: '专注模式：两侧面板已收起；移入窗口左右边缘，或按 ⌥⌘[ / ⌥⌘]，可临时呼出覆盖侧栏，再按 Esc 收起' }, '专注'),
         chip('typewriter', p.typewriter, '居中滚动', '居中滚动（打字机）：把正在写的这一行尽量保持在视口约 40% 处，视线不用追着屏幕底部跑', 'pen'),
         chip('dim', p.dim, '弱化其他段', '弱化其他段：把当前段之外的正文调淡（悬停可临时恢复），只看正在写的这一段', 'focus'),
-        chip('sound', p.sound !== 'off', `声音：${focusSoundLabel(p.sound)}`, '环境声：白噪音 / 雨声 / 棕色噪声（本地合成，默认关）', 'spark'),
+        h('button', {
+          class: 'wd-focus-chip' + (p.sound !== 'off' ? ' on' : ''), type: 'button', dataset: { focusPlus: 'sound' },
+          'aria-pressed': String(p.sound !== 'off'), title: '环境声：雨声 / 炉火 / 溪流 / 海浪 / 风声（本地合成）',
+          onClick: e => openFocusSoundMenu(e.currentTarget),
+        }, ic('spark', 12), h('span', { class: 'wd-focus-chip-label' }, `声音：${focusSoundLabel(p.sound)}`)),
         chip('fullscreen', !!p.fullscreen || focusFullscreenFallback, '全屏', '真正全屏（隐藏宿主与写作台顶栏；Esc 逐层退出：先退出全屏，再退专注）', 'eye'),
         h('span', { class: 'wd-focus-dock-sep', 'aria-hidden': 'true' }),
         h('button', {

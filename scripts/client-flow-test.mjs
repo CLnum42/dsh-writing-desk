@@ -1372,8 +1372,10 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
         && left.children.length === 1
         && !actions.querySelector('.wd-commit-state')
         && chCommit.classList.contains('wd-btn-primary') && !!chCommit.querySelector('.wd-ic')
-        && actions.children[actions.children.length - 2] === actions.querySelector('.wd-ai-trigger')
-        && actions.children[actions.children.length - 1] === chCommit,
+        && actions.children[actions.children.length - 3] === actions.querySelector('.wd-ai-trigger')
+        && actions.children[actions.children.length - 2] === chCommit
+        && actions.children[actions.children.length - 1] === actions.querySelector('[data-focus-btn]')
+        && actions.querySelector('[data-focus-btn]').getAttribute('aria-label') === '专注模式',
       actions && Array.from(actions.children).map(x => x.className))
     const chFoot = host.querySelector('.wd-editor-foot')
     check('③ 章节编辑框底部显示字数和引用检查数',
@@ -1403,8 +1405,9 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
         && bodyHist.querySelector('[data-rich-action="redo"]').disabled === true
         && bodyCommit.classList.contains('wd-btn-primary') && !!bodyCommit.querySelector('.wd-ic')
         && textOf(bodyAi).includes('AI 统稿') && bodyAi.dataset.aiAction === 'manuscript-audit'
-        && bar.children[bar.children.length - 2] === bodyAi
-        && bar.children[bar.children.length - 1] === bodyCommit
+        && bar.children[bar.children.length - 3] === bodyAi
+        && bar.children[bar.children.length - 2] === bodyCommit
+        && bar.children[bar.children.length - 1] === bar.querySelector('[data-focus-btn]')
         && !bar.querySelector('.wd-body-total')
         && !bar.querySelector('.wd-commit-state'),
       bar && Array.from(bar.children).map(x => x.className))
@@ -2537,13 +2540,13 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && stylesP2.includes('.wd-root[data-density="compact"] .wd-topbar { padding-top: calc(var(--wd-s-u18) + var(--dsh-frame-top-clearance, 0px)); }')
       && stylesP2.includes('.wd-root[data-narrow="2"] .wd-topbar { padding-top: calc(var(--wd-s-u26) + var(--dsh-frame-top-clearance, 0px)); }'),
     'missing safe-area padding rule')
-  check('P2 铺满窗口：不再有 fixed inset:0 覆盖壳；设置胶囊两种状态都显示并 absolute 锚到 root',
+  check('第二轮：不再有 fixed inset:0 覆盖壳；设置入口并入顶栏右侧（走顶栏 token，不再 absolute 贴左下角）',
     !stylesP2.includes('.wd-root.wd-shell-overlay { position: fixed')
-      && !stylesP2.includes('wd-corner-settings { display: none')
       && styles01aP2.includes('.wd-root { position: relative;')
-      && stylesP2.includes('.wd-corner-settings { position: absolute;')
+      && !stylesP2.includes('wd-corner-settings')
+      && stylesP2.includes('.wd-app .wd-settings-btn {')
       && !stylesP2.includes('.wd-root.wd-shell-overlay'),
-    'old fixed overlay / hidden corner settings still present')
+    'old fixed overlay / corner settings still present')
   check('P2 首页书单：列表 / 归档折叠 / 页脚链接的样式与结构齐备',
     stylesP2.includes('.wd-proj-list { border: 1px solid var(--wd-border-soft);') && stylesP2.includes('.wd-home-archived > summary {')
       && stylesP2.includes('.wd-home-foot .wd-linkbtn {')
@@ -3084,7 +3087,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('P0 项目设置（已并入设置中心）：提供「归档项目」、重要项目勾选与「移到回收站」',
     !!modalP0 && !!modalP0.querySelector('.wd-set-nav[data-settings-panel="project-info"].is-active')
       && !!byText(modalP0, 'button', '归档项目') && !!byText(modalP0, 'button', '移到回收站')
-      && textOf(modalP0).includes('标记为重要项目') && textOf(modalP0).includes('首页置顶，删除时需输入项目名'),
+      && textOf(modalP0).includes('标记为重要项目')
+      && !!modalP0.querySelector('[data-setting-key="project-info.important"]'),
     modalP0 ? textOf(modalP0).slice(0, 260) : 'none')
   client.closeModal(true)
 
@@ -3375,7 +3379,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     const themeBtns = lookModal ? Array.from(lookModal.querySelectorAll('.wd-look-theme')) : []
     const activeTheme = themeBtns.find(b => String(b.className || '').includes('is-active'))
     check('设置「外观」页签：五个纸面主题（含时段自动），默认选中「宣纸衬线」',
-      themeBtns.length === 5 && activeTheme && textOf(activeTheme).includes('宣纸衬线') && S.ui.paperTheme === 'xuan' && lookText.includes('正文字体随纸面主题') && lookText.includes('时段自动'),
+      themeBtns.length === 5 && activeTheme && textOf(activeTheme).includes('宣纸衬线') && S.ui.paperTheme === 'xuan' && lookText.includes('时段自动'),
       { n: themeBtns.length, active: activeTheme && textOf(activeTheme), theme: S.ui.paperTheme })
     const warmBtn = themeBtns.find(b => textOf(b).includes('暖纸'))
     if (warmBtn) fire(warmBtn, 'click', { target: warmBtn })
@@ -4100,8 +4104,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     const navProjAi = setModal && setModal.querySelector('.wd-set-nav[data-settings-panel="project-ai"]')
     check('P1 设置中心：旧 AI 入口落到「助手」，并可从导航进入当前项目「AI 偏好」',
       !!setModal && !!navAssistant && navAssistant.classList.contains('is-active') && !!navProjAi
-        && textOf(setModal).includes('应用默认（跨所有项目 · 仅保存在本机）')
-        && textOf(setModal).includes('会发送给当前模型服务'),
+        && textOf(setModal).includes('应用默认')
+        && !!setModal.querySelector('[data-app-ai-model-sel], [data-ai-model-sel]'),
       setModal ? textOf(setModal).slice(0, 280) : 'none')
     if (navProjAi) fire(navProjAi, 'click', { target: navProjAi })
     await sleep(10)
@@ -4112,7 +4116,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     check('P2 设置中心：AI 偏好（当前项目）展示项目默认模型、长期学术语气、术语偏好与说明',
       !!setModal && !!aiSel && !!toneIn && !!termIn
         && textOf(setModal).includes('AI 偏好') && textOf(setModal).includes('长期学术语气')
-        && textOf(setModal).includes('术语与人名偏好') && textOf(setModal).includes('留空则继承应用默认')
+        && textOf(setModal).includes('术语与人名偏好')
         && Array.from(aiSel.children).some(o => String(textOf(o)).includes('跟随右上角当前模型')),
       setModal ? textOf(setModal).slice(0, 280) : 'none')
     /* 术语表是独立面板：从导航进入，叠加打开术语表弹窗，关闭后回到设置中心 */
@@ -4644,7 +4648,15 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('浮条「全屏」：宿主不支持 Fullscreen API 时退回沉浸样式（is-focus-full），再点退出', fsOn && fsOff)
   const sndBtn = host.querySelector('[data-focus-plus="sound"]')
   sndBtn.click()
-  check('浮条「声音」：无 Web Audio 环境下提示不支持并保持关闭（不崩溃）', client.focusPlusGet().sound === 'off' && sndBtn.getAttribute('aria-pressed') === 'false' && textOf(doc.body).includes('不支持环境声'), { sound: client.focusPlusGet().sound, toast: textOf(doc.body).slice(-120) })
+  await sleep(5)
+  const sndMenu = doc.body.querySelector('.wd-menu')
+  check('浮条「声音」：点开自然声菜单（关 / 雨声 / 炉火 / 溪流 / 海浪 / 风声 / 白噪音 / 棕色噪声）',
+    !!sndMenu && ['关', '雨声', '炉火', '溪流', '海浪', '风声', '白噪音', '棕色噪声'].every(t => textOf(sndMenu).includes(t)),
+    sndMenu && textOf(sndMenu).slice(0, 200))
+  const sndRain = sndMenu && [...sndMenu.querySelectorAll('.wd-menu-item')].find(b => textOf(b).includes('雨声'))
+  if (sndRain) sndRain.click()
+  await sleep(5)
+  check('浮条「声音」：无 Web Audio 环境下提示不支持并保持关闭（不崩溃）', client.focusPlusGet().sound === 'off' && host.querySelector('[data-focus-plus="sound"]').getAttribute('aria-pressed') === 'false' && textOf(doc.body).includes('不支持环境声'), { sound: client.focusPlusGet().sound, toast: textOf(doc.body).slice(-120) })
   client.togglePane('focus')
   await sleep(40)
   const appAfter = host.querySelector('.wd-app')
@@ -4693,15 +4705,18 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   S.ui.shellOverlay = true
   client.render()
   await sleep(20)
-  check('第二批 #6：自动收起 DSH 侧栏给根节点加 wd-auto-sidebar，并渲染左下角「设置」按钮',
-    host.classList.contains('wd-auto-sidebar') && !!host.querySelector('.wd-corner-settings') && textOf(host.querySelector('.wd-corner-settings')).includes('设置'),
+  check('第二轮：设置入口改为顶栏右侧的安静齿轮（不在左下角悬浮）；自动收起 DSH 侧栏的根类仍在',
+    host.classList.contains('wd-auto-sidebar') && !host.querySelector('.wd-corner-settings')
+      && !!host.querySelector('.wd-topbar-right [data-settings-btn]')
+      && host.querySelector('[data-settings-btn]').getAttribute('aria-label') === '设置',
     host.className)
-  const cornerBtn = host.querySelector('.wd-corner-settings')
+  const cornerBtn = host.querySelector('[data-settings-btn]')
   cornerBtn.click()
   await sleep(5)
   const wsMenu = doc.body.querySelector('.wd-menu')
-  check('第二批 #7：左下角设置菜单含项目设置 / 设置 / 备份与恢复 / 自动收起 DSH 侧栏 / 回到 Agent 模式',
-    !!wsMenu && ['项目设置', '设置…', '备份与恢复', '自动收起 DSH 侧栏', '回到 Agent 模式'].every(t => textOf(wsMenu).includes(t))
+  check('第二轮：顶栏设置菜单精简为 设置 / 备份与恢复 / 自动收起 DSH 侧栏 / 回到 Agent 模式（去掉重复入口与提示语）',
+    !!wsMenu && ['设置…', '备份与恢复', '自动收起 DSH 侧栏', '回到 Agent 模式'].every(t => textOf(wsMenu).includes(t))
+      && !textOf(wsMenu).includes('项目设置') && !textOf(wsMenu).includes('快捷键一览') && !textOf(wsMenu).includes('展开 DSH 侧栏')
       && !textOf(wsMenu).includes('应用设置'),
     wsMenu && textOf(wsMenu).slice(0, 200))
   client.closeMenus()
@@ -5138,14 +5153,23 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('R3：打开助手只读会话与成果，不发起模型调用', calls.filter(c => c.method === 'POST' && c.path === '/projects/p1/assistant/chat').length === chatBeforeOpen)
   {
     const appWide = host.querySelector('.wd-app')
-    check('P4 宽屏单右轨：内容宽度 ≥1100 时助手常驻右轨（has-aw-rail / is-docked），不是盖住正文的侧层',
-      !!appWide && appWide.classList.contains('has-aw-rail') && layer.classList.contains('is-docked'))
+    const dockLayer = host.querySelector('.wd-ws .wd-aw-layer.is-pane')
+    check('第二轮：宽屏助手接管原有右栏（同一列，不再多开一栏、不再 padding-right 占位）',
+      !!appWide && !appWide.classList.contains('has-aw-rail')
+        && !!dockLayer && dockLayer.classList.contains('is-docked')
+        && host.querySelectorAll('.wd-aw-layer').length === 1
+        && !host.querySelector('.wd-ws .wd-materials')
+        && !!host.querySelector('.wd-ws .wd-center')
+        && !host.querySelector('.wd-aw-backdrop'))
     const cwBackup = host.clientWidth
     host.clientWidth = 900
     client.render(); await sleep(10)
-    check('P4 宽屏单右轨：窄内容宽度退回覆盖侧层（无 has-aw-rail / is-docked）',
+    const narrowLayer = host.querySelector('.wd-aw-layer')
+    check('第二轮：窄内容宽度退回覆盖侧层（不占右栏；is-docked 关闭）',
       !host.querySelector('.wd-app').classList.contains('has-aw-rail')
-        && !host.querySelector('.wd-aw-layer').classList.contains('is-docked'))
+        && !!narrowLayer && !narrowLayer.classList.contains('is-docked')
+        && !host.querySelector('.wd-ws .wd-aw-layer')
+        && !!narrowLayer.querySelector('.wd-aw-backdrop'))
     host.clientWidth = cwBackup
     client.render(); await sleep(10)
     layer = host.querySelector('.wd-aw-layer')
@@ -5694,5 +5718,108 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   else server.aiWorkspace = oldAiWorkspace
   client.render()
 }
+
+/* ── 新一轮 UI/UX：设置入口 / 专注模式 / 助手单右栏与步骤化 ── */
+{
+  const readNew = rel => fs.readFileSync(path.join(dir, rel), 'utf8')
+  const cssN = readNew('01a-styles.js') + readNew('01d-styles-paper-rich.js')
+  check('新一轮：专注模式顶栏 display:none 不占位，中栏给底部浮条预留空间',
+    /\.wd-app\.is-focus \.wd-topbar \{ display: none; \}/.test(cssN)
+      && /\.wd-app\.is-focus \.wd-center \{[^}]*padding-bottom: var\(--wd-s-12\)/.test(cssN))
+  check('新一轮：专注按钮迁到编辑器工具栏（buildFocusToolbarBtn），顶栏不再有 focus 按钮',
+    /function buildFocusToolbarBtn\(\)/.test(readNew('19q-editor-chrome.js'))
+      && /buildFocusToolbarBtn\(\)/.test(readNew('19na-board-plan-rich.js'))
+      && !/focusBtn/.test(readNew('19a-render-shell.js'))
+      && !/wd-corner-settings/.test(readNew('19a-render-shell.js')))
+  check('新一轮：自然声清单含雨声 / 炉火 / 溪流 / 海浪 / 风声 与白 / 棕噪声',
+    /key: 'rain', label: '雨声'/.test(readNew('19x-focus-plus.js'))
+      && /key: 'fire', label: '炉火'/.test(readNew('19x-focus-plus.js'))
+      && /key: 'stream', label: '溪流'/.test(readNew('19x-focus-plus.js'))
+      && /key: 'waves', label: '海浪'/.test(readNew('19x-focus-plus.js'))
+      && /key: 'wind', label: '风声'/.test(readNew('19x-focus-plus.js'))
+      && /focusCrackleBuffer/.test(readNew('19x-focus-plus.js')))
+
+  S.ui.view = 'project'; S.ui.focusMode = false; S.ui.mode = 'write'; S.ui.selectedChapterId = 'c2'
+  S.ui.leftOpen = true; S.ui.rightOpen = true
+  client.render(); await sleep(20)
+  const fbtn = host.querySelector('.wd-doc-toolbar [data-focus-btn]')
+  check('新一轮：③ 章节编辑器上方工具栏有专注按钮；顶栏不再是设置 / 专注入口',
+    !!fbtn && !host.querySelector('.wd-topbar [data-focus-btn]') && !host.querySelector('.wd-corner-settings')
+      && !!host.querySelector('.wd-topbar-right [data-settings-btn]'))
+  if (fbtn) fbtn.click()
+  await sleep(20)
+  check('新一轮：点工具栏专注按钮进入专注（aria-pressed=true 还在工具栏里）',
+    S.ui.focusMode === true && !!host.querySelector('.wd-doc-toolbar [data-focus-btn]')
+      && host.querySelector('.wd-doc-toolbar [data-focus-btn]').getAttribute('aria-pressed') === 'true')
+  if (S.ui.focusMode) { client.togglePane('focus'); await sleep(20) }
+
+  await client.openSettingsPanel('appearance'); await sleep(20)
+  const smNew = doc.body.querySelector('.wd-modal')
+  check('新一轮：设置面板精简（无导语 / 说明块 / 行说明），只留标签 + 控件',
+    !!smNew && !smNew.querySelector('.wd-set-lead') && !smNew.querySelector('.wd-set-note') && !smNew.querySelector('.wd-set-row-d'),
+    smNew && textOf(smNew).slice(0, 120))
+  client.closeModal(true)
+
+  const oldPrefN = client.appPref('assistantWorkspaceV2', false)
+  const oldRetainN = client.appPref('aiRetainChats', true)
+  const oldWsN = server.aiWorkspace
+  client.saveAppPrefs({ assistantWorkspaceV2: true, aiRetainChats: true })
+  server.aiWorkspace = {
+    schema: 1, revision: 3, activeSessionId: 's_ux', updatedAt: '2026-12-22T00:00:00.000Z',
+    sessions: [{
+      id: 's_ux', title: '体验', createdAt: '2026-12-22T00:00:00.000Z', updatedAt: '2026-12-22T00:00:00.000Z',
+      messages: [
+        { id: 'm_ux_1', role: 'user', at: '2026-12-22T00:00:00.000Z', content: '这一节如何？', turnId: 't_ux', status: 'done', turn: { id: 't_ux', object: { kind: 'chapter', targetId: 'c2', targetIds: [], title: '第二章', pathAtTime: '第二章', baseFingerprint: 'fp_ux' } } },
+        { id: 'm_ux_2', role: 'assistant', at: '2026-12-22T00:00:01.000Z', content: '建议先补证据。', turnId: 't_ux', status: 'done' },
+      ],
+    }],
+    artifacts: [],
+  }
+  const cwBackupN = host.clientWidth
+  host.clientWidth = 1200
+  await client.selectProject('p1'); await sleep(40)
+  if (!client.assistantV2State.open) client.toggleAssistantV2()
+  await sleep(20)
+  const awLayerN = host.querySelector('.wd-ws .wd-aw-layer.is-pane')
+  check('新一轮：宽屏助手接管同一根右栏（.wd-ws 内的 is-pane）；根节点无 has-aw-rail、本栏无 backdrop',
+    !!awLayerN && awLayerN.classList.contains('is-docked') && !host.querySelector('.wd-aw-backdrop')
+      && !host.querySelector('.wd-app').classList.contains('has-aw-rail')
+      && host.querySelectorAll('.wd-aw-layer').length === 1)
+  check('新一轮：助手头部精简（会话选择并入头部；无项目名、无基线指纹）；对象条只剩「在写」',
+    !!host.querySelector('.wd-aw-head .wd-aw-session-select') && !host.querySelector('.wd-aw-project')
+      && !host.querySelector('.wd-aw-object-fp') && !!host.querySelector('[data-aw-object-select]'))
+  check('新一轮：上下文提示写明先检索、只带采用的片段（最多 6 条）',
+    !!host.querySelector('.wd-aw-ctx-hint') && textOf(host.querySelector('.wd-aw-ctx-hint')).includes('最多 6 条'))
+  check('新一轮：助手回答带「复制 / 存为笔记」操作', !!host.querySelector('[data-aw-copy]') && !!host.querySelector('[data-aw-save-note]'))
+
+  client.setSeg('draft'); await sleep(20)
+  const primDraft = Array.from(host.querySelectorAll('.wd-aw-task.is-primary')).map(b => b.dataset.awTask)
+  check('新一轮：③ 章节步骤的主任务 = 检查本节 / AI 规划（其余收进更多）',
+    primDraft.includes('section') && primDraft.includes('plan')
+      && !!host.querySelector('details.wd-aw-more [data-aw-task="reviewer-response"]')
+      && textOf(host.querySelector('details.wd-aw-more summary')).includes('更多任务'), primDraft.join(','))
+  client.setSeg('body'); await sleep(20)
+  const primBody = Array.from(host.querySelectorAll('.wd-aw-task.is-primary')).map(b => b.dataset.awTask)
+  check('新一轮：④ 全文步骤的主任务随步骤改为 AI 统稿', primBody.includes('manuscript'), primBody.join(','))
+
+  client.assistantV2State.workspace.sessions[0].messages = []
+  client.render(); await sleep(10)
+  const sugN = host.querySelector('.wd-aw-suggest')
+  const callsBeforeSug = calls.length
+  check('新一轮：空会话显示本步骤的提问示例', !!sugN && textOf(sugN).includes('全稿'))
+  if (sugN) sugN.click()
+  await sleep(10)
+  check('新一轮：点示例只填入输入框（可编辑），不自动发送',
+    !!client.assistantV2State.draft && client.assistantV2State.draft === textOf(sugN) && calls.length === callsBeforeSug)
+
+  client.closeAssistantV2(); await sleep(5)
+  host.clientWidth = cwBackupN
+  client.saveAppPrefs({ assistantWorkspaceV2: oldPrefN === true, aiRetainChats: oldRetainN !== false })
+  if (oldWsN === undefined) delete server.aiWorkspace
+  else server.aiWorkspace = oldWsN
+  client.assistantV2PrefChanged(oldPrefN === true); await sleep(260)
+  S.ui.mode = 'write'; client.render(); await sleep(10)
+}
+
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)
 process.exit(fails ? 1 : 0)

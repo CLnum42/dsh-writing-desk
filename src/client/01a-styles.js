@@ -719,14 +719,12 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
 .wd-topbar .wd-savedot.compact .wd-savedot-txt { display: none; }
 .wd-topbar .wd-savedot.compact.saving .wd-savedot-txt, .wd-topbar .wd-savedot.compact.err .wd-savedot-txt { display: inline; }
 
-/* —— A12 专注模式增强：顶栏与侧栏轨道淡出（悬停 / 键盘聚焦时回来），纸面独自居中 —— */
-.wd-app.is-focus .wd-topbar { opacity: 0; transition: opacity 220ms var(--wd-ease); }
-.wd-app.is-focus .wd-topbar:hover,
-.wd-app.is-focus .wd-topbar:focus-within { opacity: 1; }
+/* —— A12 专注模式增强：顶栏退场（不再留下整条空位），侧栏轨道淡出；底部浮条占位不压正文 —— */
+.wd-app.is-focus .wd-topbar { display: none; }
 .wd-app.is-focus .wd-ws > .wd-rail { opacity: 0; transition: opacity 220ms var(--wd-ease); }
 .wd-app.is-focus .wd-ws > .wd-rail:hover,
 .wd-app.is-focus .wd-ws > .wd-rail:focus-visible { opacity: 1; }
-.wd-app.is-focus .wd-center { padding-top: var(--wd-s-2); }
+.wd-app.is-focus .wd-center { padding-top: var(--wd-s-2); padding-bottom: var(--wd-s-12); }
 
 /* —— P4 外观 · 纸面主题：宣纸衬线（更浅更暖的纸 + 宋体正文） —— */
 .wd-app[data-paper="xuan"] {

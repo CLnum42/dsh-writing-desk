@@ -8,7 +8,22 @@
      * 共享的是外框、工具条与交互反馈，不把整部书稿迁进一个巨型编辑器。
      */
 
-    /** 章节页 / 全文页一致的文稿级顶行：历史按钮 ｜ 格式工具条槽 ｜ AI 辅助 + 版本提交（并为一行）。 */
+    /** 编辑器工具栏里的专注模式开关（原先挤在顶栏导出右侧）：和文档操作在同一行。 */
+    function buildFocusToolbarBtn() {
+      const on = !!S.ui.focusMode
+      return h('button', {
+        class: 'wd-iconbtn wd-focus-toggle' + (on ? ' on' : ''), type: 'button',
+        title: on ? '退出专注模式（⌘\\）' : '专注模式（⌘\\）',
+        'aria-label': '专注模式', 'aria-pressed': String(on),
+        dataset: { focusBtn: '1' },
+        onClick: () => {
+          if (S.ui.historyOpen) toggleHistory(false)
+          togglePane('focus')
+        },
+      }, ic('focus', 15))
+    }
+
+    /** 章节页 / 全文页一致的文稿级顶行：历史按钮 ｜ 格式工具条槽 ｜ AI 辅助 + 版本提交 + 专注（并为一行）。 */
     function buildDocTopbar(opts) {
       const o = opts || {}
       const ready = !!o.commitReady
@@ -29,6 +44,7 @@
         h('span', { class: 'grow' }),
         o.aiTrigger || null,
         commitBtn,
+        buildFocusToolbarBtn(),
       )
     }
 

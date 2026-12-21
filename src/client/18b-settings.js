@@ -72,20 +72,6 @@
       return out
     })()
 
-    const SETTINGS_PANEL_LEADS = {
-      appearance: '只影响写作台的显示，不改文稿，也不影响导出。',
-      writing: '影响写作台的默认行为；只保存在本机。',
-      checks: '本机文字体检与默认规范；不调用 AI，不改正文。',
-      assistant: '所有项目的 AI 默认；当前项目可在「AI 偏好」中覆盖。',
-      export: '导出弹窗打开时的默认值；每次导出仍可临时更改。',
-      'project-info': '只属于当前项目；修改即保存。',
-      'style-profile': '同一份规范档案同时驱动 ④ 检查、Word 导出与版式预览。',
-      terminology: '用于 ④ 全文的本机文字体检，也会作为 AI 术语偏好。',
-      'project-ai': '只影响当前项目；留空则继承应用默认。',
-      backup: '本机自动备份与 Git / GitHub 异地备份。',
-      shortcuts: '写作台内的高频动作键位。',
-      about: '版本、数据目录与排障信息。',
-    }
 
     /** 设置行 key → appPref 键（用于逐项 ↺ 恢复默认）。 */
     const SETTING_KEY_TO_PREF = {
@@ -484,7 +470,6 @@
               onClick: () => { setPaperTheme(k); renderPanel() },
             }, h('i', { class: 'wd-look-swatch', style: { background: swatch } }), h('b', null, label), h('span', null, hint))),
           ),
-          h('div', { class: 'wd-set-note' }, '正文字体随纸面主题：宣纸衬线 = 宋体，其余主题跟随界面字体。「时段自动」06:00–18:00 宣纸衬线，18:00–06:00 灯下墨。'),
         ]))
 
         const densityCur = appPref('uiDensity', 'comfortable') === 'compact' ? 'compact' : 'comfortable'
@@ -496,7 +481,6 @@
               onClick: () => { if (typeof setUiDensity === 'function') setUiDensity(k); renderPanel() },
             }, h('b', null, label), h('span', null, hint))),
           ),
-          h('div', { class: 'wd-set-note' }, '只影响写作台界面的显示密度（立即生效、跨项目生效），不会改动文稿内容与 Word 导出。'),
         ]))
 
         const indentCk = sw(S.ui.firstLineIndent !== false, { appearanceIndentCk: '1' }, '正文首行缩进 2 字符')
@@ -504,8 +488,8 @@
         const grainCk = sw(S.ui.paperGrain !== false, { appearanceGrainCk: '1' }, '纸纹微噪点')
         grainCk.addEventListener('change', () => { setAppearancePref('paperGrain', grainCk.checked); noteSaved('外观已保存') })
         frag.appendChild(sec('纸面', [
-          row('正文首行缩进 2 字符', '中文排版惯例；只影响显示。', indentCk, 'appearance.indent'),
-          row('纸纹微噪点', '纸面上加一层极淡的纤维纹理。', grainCk, 'appearance.grain'),
+          row('正文首行缩进 2 字符', '', indentCk, 'appearance.indent'),
+          row('纸纹微噪点', '', grainCk, 'appearance.grain'),
         ]))
         return frag
       }
@@ -552,14 +536,14 @@
         wireNumber(targetIn, v => { saveAppPrefs({ defaultChapterTarget: v }); noteSaved('编辑器默认设置已保存'); return true }, { min: 0, max: 1000000, fallback: 0 })
 
         frag.appendChild(sec('启动', [
-          row('启动时打开', '选择「自动打开上次编辑的项目」会跳过首页；项目不存在或已归档时回首页。', startupSel, 'writing.startup'),
-          row('自动收起 DSH 侧栏', '进入写作台时自动收起宿主侧栏，让写作台占满宽度；关闭后保持 DSH 侧栏可见。', shellCk, 'writing.shell'),
+          row('启动时打开', '', startupSel, 'writing.startup'),
+          row('自动收起 DSH 侧栏', '', shellCk, 'writing.shell'),
         ]))
 
         frag.appendChild(sec('保存与编辑', [
-          row('自动保存延迟', '停止输入后多久写入本机；查找、版本提交与关闭前都会强制落盘。', delaySel, 'writing.autoSaveDelay'),
-          row('智能引号', '直引号自动替换为中文弯引号 “ ” ‘ ’；代码块与行内代码内不转换。', sqCk, 'writing.smartQuotes'),
-          row('新建章节默认目标字数', '0 = 不预设；已写在大纲章节里的目标字数不会被覆盖。', targetIn, 'writing.defaultChapterTarget'),
+          row('自动保存延迟', '', delaySel, 'writing.autoSaveDelay'),
+          row('智能引号', '', sqCk, 'writing.smartQuotes'),
+          row('新建章节默认目标字数', '', targetIn, 'writing.defaultChapterTarget'),
         ]))
 
         const twCk = sw(appPref('focusTypewriter', false) === true, { appFocusTypewriterCk: '1' }, '默认开启居中滚动（打字机）')
@@ -572,9 +556,8 @@
         twCk.addEventListener('change', () => { saveAppPrefs({ focusTypewriter: !!twCk.checked }); afterFocus() })
         dimCk.addEventListener('change', () => { saveAppPrefs({ focusDim: !!dimCk.checked }); afterFocus() })
         frag.appendChild(sec('专注模式默认', [
-          row('居中滚动（打字机）', '光标所在行尽量保持在屏幕中部。', twCk, 'writing.focusTypewriter'),
-          row('弱化其他段落', '把非当前段落调淡，只看正在写的这一段。', dimCk, 'writing.focusDim'),
-          h('div', { class: 'wd-set-note' }, '进入专注模式后仍可随时在底部浮条切换；按 Esc 逐层退出。'),
+          row('居中滚动（打字机）', '', twCk, 'writing.focusTypewriter'),
+          row('弱化其他段落', '', dimCk, 'writing.focusDim'),
         ]))
         return frag
       }
@@ -594,7 +577,7 @@
           noteSaved('规范与检查设置已保存')
         })
         frag.appendChild(sec('默认规范档案', [
-          row('默认 Style Profile 预设', '项目没有保存自己的规范档案时，检查、Word 导出与版式预览使用这份预设；项目保存过档案则项目优先。', presetSel, 'checks.defaultStylePreset'),
+          row('默认 Style Profile 预设', '', presetSel, 'checks.defaultStylePreset'),
         ]))
 
         const rules0 = appPref('lintRules', { terminology: true, punctuation: true, typo: true }) || {}
@@ -623,7 +606,7 @@
           return true
         })
 
-        frag.appendChild(sec('本机文字体检（只读 · 不调用 AI）', [
+        frag.appendChild(sec('本机文字体检', [
           mkRule('terminology', '术语不一致', '按项目术语表检查统一用法'),
           mkRule('punctuation', '中文标点与重复标点', '例如英文标点混用、重复标点'),
           mkRule('typo', '常见重复用字', '例如「的的」「了了」这类明显重复'),
@@ -636,7 +619,6 @@
         if (S.data.project) {
           frag.appendChild(sec('当前项目', [
             h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { checksOpenTerminology: '1' }, onClick: () => go('terminology') }, ic('book', 13), '管理当前项目术语表…'),
-            h('span', { class: 'wd-set-note' }, '术语表同时在 ④ 全文 → 检查 → 本机文字体检 使用。'),
           ]))
         }
         return frag
@@ -704,12 +686,10 @@
           ta.addEventListener('blur', focusFlush)
         }
 
-        frag.appendChild(sec('应用默认（跨所有项目 · 仅保存在本机）', [
-          row('默认模型', '没有固定项目模型时使用；项目设置的固定模型仍然优先。', appModelSel, 'assistant.defaultModel'),
-          h('div', { class: 'wd-set-field', dataset: { settingKey: 'assistant.tone' } }, h('label', null, '默认学术语气（最多 500 字）', resetGlyph('aiTone', '默认学术语气')), appToneIn,
-            h('div', { class: 'wd-set-row-d' }, '项目未填写语气时作为所有 AI 调用的默认语气；同步到本机数据设置，服务端提示词直接生效。')),
-          h('div', { class: 'wd-set-field', dataset: { settingKey: 'assistant.terminology' } }, h('label', null, '默认术语与人名偏好（最多 1000 字）', resetGlyph('aiTerminology', '默认术语与人名偏好')), appTermIn,
-            h('div', { class: 'wd-set-row-d' }, '项目未填写术语偏好时生效；用于统一译名、理论术语与引证习惯。')),
+        frag.appendChild(sec('应用默认', [
+          row('默认模型', '', appModelSel, 'assistant.defaultModel'),
+          h('div', { class: 'wd-set-field', dataset: { settingKey: 'assistant.tone' } }, h('label', null, '默认学术语气（最多 500 字）', resetGlyph('aiTone', '默认学术语气')), appToneIn),
+          h('div', { class: 'wd-set-field', dataset: { settingKey: 'assistant.terminology' } }, h('label', null, '默认术语与人名偏好（最多 1000 字）', resetGlyph('aiTerminology', '默认术语与人名偏好')), appTermIn),
         ]))
 
         const appNotesCk = sw(appPref('aiSendNotes', true) !== false, { appAiSendNotes: '1' }, '默认发送挂接笔记')
@@ -729,15 +709,14 @@
         })
 
         frag.appendChild(sec('上下文与隐私', [
-          row('默认发送挂接笔记', '关闭后「笔记」上下文默认不加，仍可在对话里临时点选。', appNotesCk, 'assistant.sendNotes'),
-          row('默认发送全稿正文', '关闭后 ④ 全文对话只带大纲与要求，不带正文措辞；仍可临时点选。', appFullCk, 'assistant.sendFullText'),
-          row('AI 对话历史随项目保存', '关闭后不保存 / 不读取会话，任务记录也只留无内容元数据；切换项目即清空当前内存线程。', appRetainCk, 'assistant.retainChats'),
-          row('项目级助手工作区', '默认开启；需保留对话历史。关闭回退旧 AI 抽屉与旧入口，不删除已保存的工作区、对话或成果。', assistantV2Ck, 'assistant.workspaceV2'),
+          row('默认发送挂接笔记', '', appNotesCk, 'assistant.sendNotes'),
+          row('默认发送全稿正文', '', appFullCk, 'assistant.sendFullText'),
+          row('AI 对话历史随项目保存', '', appRetainCk, 'assistant.retainChats'),
+          row('项目级助手工作区', '', assistantV2Ck, 'assistant.workspaceV2'),
         ]))
         frag.appendChild(sec('任务与记录', [
           h('div', { class: 'wd-set-inline' },
             h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { aiOpenTasks: '1' }, onClick: () => { if (typeof openAiTasksModal === 'function') openAiTasksModal() } }, ic('spark', 13), '查看 AI 任务记录…'),
-            h('span', { class: 'wd-set-note' }, '每次模型调用的任务类型、模型、耗时；开启保存对话历史时另存提示词 / 回复快照，关闭后只留无内容元数据。'),
           ),
         ]))
         if (S.data.project) {
@@ -745,7 +724,6 @@
             h('button', { class: 'wd-btn wd-btn-sm wd-btn-ghost', type: 'button', dataset: { assistantOpenProjectAi: '1' }, onClick: () => go('project-ai') }, '当前项目的 AI 偏好 →'),
           ))
         }
-        frag.appendChild(h('div', { class: 'wd-set-note' }, '触发生成时，所选范围内的章节文字、笔记、所选批注与相关资料会发送给当前模型服务。偏好只影响之后发起的 AI 调用，不会自动改写正文，也不在后台自动请求。对话历史随项目保存在 ai-threads.json；关闭「AI 对话历史随项目保存」后不落盘。'))
         return frag
       }
 
@@ -786,23 +764,21 @@
         tplSel.addEventListener('change', () => { saveAppPrefs({ exportTemplate: ['standard', 'thesis', 'manuscript'].includes(tplSel.value) ? tplSel.value : 'standard' }); noteSaved('导出默认设置已保存') })
 
         frag.appendChild(sec('默认格式与范围', [
-          row('默认导出格式', '只决定导出弹窗里哪个按钮是主按钮；两种格式始终都能导出。', fmtSel, 'export.format'),
-          row('默认导出范围', '顶栏「导出…」与命令面板打开时可使用；「导出当前章节…」仍固定当前章节。', scopeSel, 'export.scope'),
+          row('默认导出格式', '', fmtSel, 'export.format'),
+          row('默认导出范围', '', scopeSel, 'export.scope'),
         ]))
         frag.appendChild(sec('默认 Word 排版', [
-          row('按项目规范档案排版', '字体 / 字号 / 行距 / 页边距 / 三线表 / 行号 / 匿名等由规范档案驱动。推荐开启。', useProfileCk, 'export.useProfile'),
-          row('自动目录', '在题名后插入 Word TOC 域。', tocCk, 'export.toc'),
-          row('页脚页码', '居中 PAGE 域。', pageCk, 'export.pageNumbers'),
+          row('按项目规范档案排版', '', useProfileCk, 'export.useProfile'),
+          row('自动目录', '', tocCk, 'export.toc'),
+          row('页脚页码', '', pageCk, 'export.pageNumbers'),
         ]))
         frag.appendChild(sec('导出之后', [
-          row('导出后自动打开', '另存一份副本到项目目录 exports/，用系统默认应用打开；浏览器下载仍保留。', openCk, 'export.openAfter'),
+          row('导出后自动打开', '', openCk, 'export.openAfter'),
         ]))
         frag.appendChild(h('details', { class: 'wd-set-adv' },
           h('summary', null, '高级：取消「按规范档案」时使用的旧模板'),
           h('div', { class: 'wd-set-field' }, tplSel),
-          h('div', { class: 'wd-set-note' }, '仅当导出弹窗里取消勾选「按规范档案排版」时生效。'),
         ))
-        frag.appendChild(h('div', { class: 'wd-set-note' }, '默认范围选「当前章节 / 所选章节」时，如果当前未选中章节会自动回落为整书；导出前预览与检查仍以弹窗中实际选择为准。'))
         frag.appendChild(h('div', { class: 'wd-set-inline' },
           h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { appExportOpenModal: '1' }, onClick: () => { if (!S.data.project) { toast('请先打开一个写作项目', 'warn'); return } closeModal(true); if (typeof openExportModal === 'function') openExportModal({}) } }, ic('download', 13), '打开导出弹窗试用…'),
         ))
@@ -901,7 +877,7 @@
             h('div', { class: 'wd-set-field' }, h('label', null, '文体 / 写作类型'), kindSel),
             h('div', { class: 'wd-set-field' }, h('label', null, '全书目标字数'), targetIn),
           ),
-          h('div', { class: 'wd-set-field' }, h('label', null, '关键词 / 主题词'), kwIn, h('div', { class: 'wd-set-row-d' }, '写作台用它做全文检查与笔记挂接的相关性提示，不会自动改写正文。')),
+          h('div', { class: 'wd-set-field' }, h('label', null, '关键词 / 主题词'), kwIn),
           h('div', { class: 'wd-set-field' }, h('label', null, '基金 / 项目资助（可选）'), fundIn),
         ]))
         frag.appendChild(sec('计划与体例', [
@@ -910,8 +886,7 @@
             h('div', { class: 'wd-set-field' }, h('label', null, '默认引用样式'), styleSel),
           ),
           row('同步时包含 Zotero 子集合中的文献', '', includeChk, 'project-info.includeSubcollections'),
-          row('标记为重要项目', '首页置顶，删除时需输入项目名。', importantChk, 'project-info.important'),
-          h('div', { class: 'wd-set-note' }, `Zotero 集合键：${proj.zotero?.collectionKey || '—'}（文库 ${proj.zotero?.libraryID ?? '—'}）`),
+          row('标记为重要项目', '', importantChk, 'project-info.important'),
         ]))
 
         const syncBtn = h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { projectSyncNowBtn: '1' }, disabled: archived, onClick: async e => {
@@ -953,7 +928,6 @@
         } }, '移到回收站')
         frag.appendChild(sec('操作', [
           h('div', { class: 'wd-set-inline' }, archiveBtn, deleteBtn),
-          h('div', { class: 'wd-set-note' }, '归档项目为只读，可随时取消；移到回收站后可在回收站恢复。'),
         ]))
         return frag
       }
@@ -986,10 +960,8 @@
         } }, ic('book', 13), `管理术语表（${termCount()} 条）…`)
         frag.appendChild(sec('术语表', [
           countEl,
-          h('div', { class: 'wd-set-note' }, '每行「统一术语 / 误写变体 / 备注」；保存后自动重新体检，并在之后 AI 调用的术语偏好里生效。'),
           h('div', { class: 'wd-set-inline' }, openBtn),
         ]))
-        frag.appendChild(h('div', { class: 'wd-set-note' }, '同一份术语表也在 ④ 全文 →「本机文字体检 → 术语表」维护。'))
         return frag
       }
 
@@ -1058,14 +1030,11 @@
         termIn.placeholder = appTerms ? `留空则继承应用默认：${appTerms.slice(0, 40)}…` : '例如：统一使用「异化 / 归化」；人名译名以译本版权页为准；引用格式只写作者与页码。'
         wireText(termIn, v => patchAiField({ aiTerminology: String(v || '') }, 'AI 偏好已保存'))
 
-        frag.appendChild(sec('当前项目覆盖（留空则继承应用默认）', [
-          row('项目默认模型', '选择固定模型后，进入这个项目会自动切换到该模型；留空则继承应用默认。', modelSel, 'project-ai.model'),
-          h('div', { class: 'wd-set-field' }, h('label', null, '长期学术语气（最多 500 字）'), toneIn,
-            h('div', { class: 'wd-set-row-d' }, '会附加到生成、修订、检查、规划、笔记摘要 / 要点、挂接建议与阅读小结的系统提示末尾；留空则使用应用默认。')),
-          h('div', { class: 'wd-set-field' }, h('label', null, '术语与人名偏好（最多 1000 字）'), termIn,
-            h('div', { class: 'wd-set-row-d' }, '用来统一译名、理论术语、体例与引证习惯；请只写长期稳定的偏好，不要把单次任务要求写在这里。')),
+        frag.appendChild(sec('当前项目覆盖', [
+          row('项目默认模型', '', modelSel, 'project-ai.model'),
+          h('div', { class: 'wd-set-field' }, h('label', null, '长期学术语气（最多 500 字）'), toneIn),
+          h('div', { class: 'wd-set-field' }, h('label', null, '术语与人名偏好（最多 1000 字）'), termIn),
         ]))
-        frag.appendChild(h('div', { class: 'wd-set-note' }, '偏好只影响之后发起的 AI 调用，不会自动改写任何正文、规划或笔记。'))
         return frag
       }
 
@@ -1115,10 +1084,10 @@
           const impDays = wireNumber(numInput(settings.importantKeepDays != null ? settings.importantKeepDays : 30, { appImportantKeepDays: '1' }, 1, 365, 1), v => patchDataSettings({ importantKeepDays: v }, '本机备份设置已保存'), { min: 1, max: 365, fallback: 30 })
           const trashDays = wireNumber(numInput(settings.trashRetentionDays != null ? settings.trashRetentionDays : 0, { appTrashRetentionDays: '1' }, 0, 3650, 1), v => patchDataSettings({ trashRetentionDays: v }, '本机备份设置已保存'), { min: 0, max: 3650, fallback: 0 })
           return [
-            row('自动滚动备份', '有改动且间隔 ≥1 小时，在本机滚动保存；仅文本数据。', autoCk, 'backup.autoBackup'),
-            row('手动导出默认包含资料原件', 'files/ 下上传的 PDF、图片等。', filesCk, 'backup.includeFiles'),
-            row('手动导出默认加密备份包', '自动备份与覆盖前保护始终不加密。', encryptCk, 'backup.encrypt'),
-            row('首页显示备份健康提醒', '本机自动备份失败 / 校验失败 / GitHub 推送失败时提示细条。', healthCk, 'backup.healthReminder'),
+            row('自动滚动备份', '', autoCk, 'backup.autoBackup'),
+            row('手动导出默认包含资料原件', '', filesCk, 'backup.includeFiles'),
+            row('手动导出默认加密备份包', '', encryptCk, 'backup.encrypt'),
+            row('首页显示备份健康提醒', '', healthCk, 'backup.healthReminder'),
             h('div', { class: 'wd-set-sec-t wd-set-subsec' }, '备份保留策略'),
             h('div', { class: 'wd-set-numgrid' },
               h('label', null, '自动备份保留最近 ', keepRecent, ' 份'),
@@ -1126,7 +1095,6 @@
               h('label', null, '重要项目每日保留 ', impDays, ' 天'),
               h('label', null, '回收站超期提示 ', trashDays, ' 天（0 = 不提示，仅提示、不自动删除）'),
             ),
-            h('div', { class: 'wd-set-note' }, '重要项目在「当前项目 → 项目信息」里标记；修改后自动保存。'),
           ]
         })()))
 
@@ -1656,7 +1624,6 @@
         })
         if (!hits.length) return h('div', { class: 'wd-set-empty' }, `没有找到匹配「${q}」的设置项。`)
         return h('div', { class: 'wd-set-results' },
-          h('div', { class: 'wd-set-note' }, `找到 ${hits.length} 项；点击跳到对应设置。`),
           hits.slice(0, 60).map(e => h('button', {
             class: 'wd-set-result', type: 'button', dataset: { settingsResult: e.key || e.label },
             onClick: () => jumpSetting(e),
@@ -1722,7 +1689,6 @@
           mainEl.setAttribute('data-search-results', '1')
           mainEl.appendChild(h('div', { class: 'wd-set-head' },
             h('h2', { class: 'wd-set-title' }, '搜索设置'),
-            h('p', { class: 'wd-set-lead' }, `「${sq}」的搜索结果`),
           ))
           const sscroll = h('div', { class: 'wd-settings-panel' }, buildSearchResults(sq))
           mainEl.appendChild(sscroll)
@@ -1733,7 +1699,6 @@
         mainEl.dataset.settingsPanel = panel
         mainEl.appendChild(h('div', { class: 'wd-set-head' },
           h('h2', { class: 'wd-set-title' }, SETTINGS_PANEL_LABELS[panel] || '设置'),
-          SETTINGS_PANEL_LEADS[panel] ? h('p', { class: 'wd-set-lead' }, SETTINGS_PANEL_LEADS[panel]) : null,
         ))
         const scroll = h('div', { class: 'wd-settings-panel' })
         let built
