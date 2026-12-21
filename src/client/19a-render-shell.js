@@ -248,24 +248,12 @@
     }
 
     function renderTopbar() {
-      const projSel = h('select', { class: 'wd-select wd-proj-select', title: '切换项目' },
-        h('option', { value: '' }, S.data.projects.length ? '切换项目…' : '暂无项目'),
-        S.data.projects.map(p => h('option', { value: p.id }, p.name)),
-      )
-      projSel.value = S.data.project ? S.data.project.id : ''
-      projSel.addEventListener('change', () => {
-        const id = projSel.value
-        if (!id) {
-          if (S.ui.view === 'project') backHome()
-          return
-        }
-        if (S.data.project && id === S.data.project.id) return
-        selectProject(id)
-      })
+      // 文章标题 = 项目名称：完整显示、可就地修改（同步首页项目名）；切换项目收进标题右侧的小箭头菜单
+      const projSel = renderProjectTitle()
 
       // 保存状态用一枚圆点表达（绿 = 已保存 · 橙 = 保存中 · 红 = 失败），时间与说明只在悬停提示里；失败时才带文字。
-      // A2：保存状态移到纸面底栏（②③④）；① 素材没有纸面，保留在顶栏
-      const savedot = S.data.project && S.ui.mode === 'library' ? renderSaveDot() : null
+      // A2：保存状态移到纸面底栏（②③④）；只有 ① 素材没有底栏，保留在顶栏（② 大纲底栏已有，顶栏再放一份会挤掉文章标题）
+      const savedot = S.data.project && S.ui.mode === 'library' && S.ui.noteView !== 'board' ? renderSaveDot({ compact: true }) : null
 
       // 四段流程导航（设计稿 §3；现文案为 ① 素材 → ② 大纲 → ③ 章节 → ④ 全文），带派生待办计数
       const modeSwitch = renderSegNav()

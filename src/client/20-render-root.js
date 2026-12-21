@@ -43,7 +43,7 @@
 
     const REGION_BUILDERS = {
       lib: () => buildLibraryInner(),
-      outline: () => buildOutlineRegion(),
+      outline: () => (S.ui.mode === 'body' ? buildBodyOutlineRegion() : buildOutlineRegion()),
       materials: () => { const body = buildMaterialsBody(); if (typeof syncMaterialsChrome === 'function') syncMaterialsChrome(); return body },
       center: () => (S.ui.mode === 'body' ? renderBodyCenter() : [renderEditorPane(), renderNotePeekDrawer()]),
       history: () => renderVersionsTab(),

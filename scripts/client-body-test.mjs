@@ -351,9 +351,16 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
     !!host.querySelector('.wd-body-nav') && !!host.querySelector('.wd-body-center') && !!checksEl(),
     [!!host.querySelector('.wd-body-nav'), !!host.querySelector('.wd-body-center'), !!checksEl()])
   check('中栏挂 data-region="center"，沿用既有分区重绘入口', !!host.querySelector('[data-region="center"].wd-body-center'))
-  check('左栏是大纲导航（没有拖拽手柄 / 没有增删按钮）',
-    host.querySelectorAll('.wd-body-nav .wd-grip').length === 0 && host.querySelectorAll('.wd-body-nav .wd-node-row input').length === 0)
-  check('④ 左栏不再重复题目块（题目只在 ② 大纲左栏编辑一次）', !host.querySelector('.wd-body-nav .wd-outline-doc-title') && !host.querySelector('.wd-body-nav .wd-outline-doc'))
+  check('左栏与 ② / ③ 共用同一套大纲（同一头部 / .wd-tree 行；行内不放输入框）',
+    !!host.querySelector('.wd-body-nav[data-region="outline"]')
+      && !!host.querySelector('.wd-body-nav .wd-pane-head .wd-outline-title')
+      && !!host.querySelector('.wd-body-nav .wd-tree .wd-node-row.wd-body-nav-row')
+      && host.querySelectorAll('.wd-body-nav .wd-node-row input').length === 0)
+  check('④ 左栏不再放题目块（文章标题 = 项目名称，在顶栏与纸面开头）', !host.querySelector('.wd-body-nav .wd-outline-doc-title') && !host.querySelector('.wd-body-nav .wd-outline-doc'))
+  check('④ 纸面开头有文章 / 书籍标题（= 项目名称）', (() => {
+    const t = host.querySelector('.wd-body-paper .wd-book-head .wd-book-title')
+    return !!t && textOf(t) === String(S.data.project.name || '') && !!host.querySelector('.wd-topbar .wd-proj-title') && textOf(host.querySelector('.wd-topbar .wd-proj-title')) === String(S.data.project.name || '')
+  })())
   check('左栏只显示章节标题，不显示字数 / 笔记数', (() => {
     const nav = host.querySelector('.wd-body-nav')
     const row = nav.querySelector('.wd-body-nav-row')

@@ -112,7 +112,7 @@
 .wd-root[data-narrow="1"] .wd-flowseg-arrow { display: none; }
 .wd-root[data-narrow="1"] .wd-flowseg-btn { padding: 0 8px; }
 .wd-root[data-narrow="1"] .wd-brand { font-size: 13px; gap: 5px; }
-.wd-root[data-narrow="1"] .wd-proj-select { min-width: 84px !important; max-width: 132px !important; }
+.wd-root[data-narrow="1"] .wd-proj-title { font-size: 14px; padding: 2px 6px; }
 .wd-root[data-narrow="2"] .wd-topbar { gap: 5px; padding: 26px 8px 10px; }
 .wd-root[data-narrow="2"] .wd-topbar .wd-seg-btn { padding: 0 7px; }
 .wd-root[data-narrow="2"] .wd-flowseg-no { display: none; }

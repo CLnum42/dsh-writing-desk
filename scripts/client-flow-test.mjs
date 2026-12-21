@@ -1034,7 +1034,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('③ 章节页有大纲栏与纸面', !!host.querySelector('.wd-outline') && !!host.querySelector('.wd-draft'))
   {
     const chapterTitle = host.querySelector('.wd-paper .wd-chapter-title-editor')
-    check('③ 章节左栏不再重复题目块（题目只在 ② 大纲里编辑）', !host.querySelector('.wd-outline .wd-outline-doc-title') && !host.querySelector('.wd-outline .wd-outline-doc'))
+    check('③ 章节左栏不再重复题目块（文章标题 = 项目名称，在顶栏与 ④ 纸面开头）', !host.querySelector('.wd-outline .wd-outline-doc-title') && !host.querySelector('.wd-outline .wd-outline-doc'))
     check('③ 章节编辑框上边不再放题目与章节标题', !host.querySelector('.wd-chapter-head input') && !host.querySelector('.wd-doctitle') && !!host.querySelector('.wd-chapter-head-actions'))
     check('③ 顶行为单行结构（纸签｜历史｜格式工具条槽位｜AI+提交），左栏底部不再孤立「…」', !!host.querySelector('.wd-chapter-head .wd-doc-toolbar-tools') && !host.querySelector('.wd-outline-foot') && !!host.querySelector('.wd-outline .wd-iconbtn[aria-label="更多"]'))
     check('③ 章节标题在编辑框内部，位于正文之前（可编辑）', !!chapterTitle && chapterTitle.value.length > 0 && !!host.querySelector('.wd-paper .wd-pf-write .wd-chapter-title-editor'))

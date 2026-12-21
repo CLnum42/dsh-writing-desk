@@ -236,7 +236,15 @@ ${WD_DARK_SCOPE} {${WD_DARK_TOKENS}}
 .wd-savedot.err i { background: var(--wd-error); }
 .wd-savedot-txt { font-size: 11px; color: var(--wd-error); white-space: nowrap; }
 .wd-topbar .wd-select { max-width: 200px; }
-.wd-topbar .wd-select.wd-proj-select { max-width: 190px; min-width: 96px; flex: 0 1 auto; }
+/* 文章标题 = 项目名称：完整显示（不截断，过长时折行）、可就地修改；切换项目收进右侧小箭头菜单 */
+.wd-proj-title-wrap { display: flex; align-items: center; gap: 2px; min-width: 0; flex: 0 1 auto; }
+/* 选择器带 .wd-app 前缀：压过「.wd-app button { font: inherit }」（否则标题会退回继承的 13px 界面字体） */
+.wd-app .wd-proj-title { min-width: 0; max-width: 100%; margin: 0; padding: 3px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--wd-text); font-family: var(--wd-font-body); font-size: 16px; font-weight: 600; line-height: 1.4; letter-spacing: .2px; text-align: left; white-space: normal; overflow-wrap: anywhere; cursor: text; }
+.wd-app .wd-proj-title:hover { background: var(--wd-hover); }
+.wd-app .wd-proj-title:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 1px; }
+.wd-app .wd-proj-switch { flex: none; width: 22px; height: 22px; color: var(--wd-text3); }
+.wd-app .wd-proj-switch:hover { color: var(--wd-accent); }
+.wd-app .wd-proj-title-edit { display: block; width: 100%; box-sizing: border-box; margin: 0; padding: 3px 8px; border: 1px solid var(--wd-accent); border-radius: 6px; background: var(--wd-bg); box-shadow: 0 0 0 2px var(--wd-accent-soft); color: var(--wd-text); font-family: var(--wd-font-body); font-size: 16px; font-weight: 600; line-height: 1.4; letter-spacing: .2px; resize: none; overflow: hidden; outline: none; cursor: text; }
 
 /* home（P11 首页改版：标题 + Zotero 状态胶囊 / 项目工具条 / 信息更完整的项目卡片） */
 .wd-brand-home { border: 0; padding: 0; background: transparent; color: inherit; cursor: pointer; border-radius: 6px; }
@@ -501,15 +509,7 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
 .wd-chapter-title-editor:focus { border-bottom-color: var(--wd-accent); background: var(--wd-bg); box-shadow: inset 0 -2px 0 var(--wd-accent-soft); }
 .wd-chapter-title-editor::placeholder { color: var(--wd-text3); }
 /* 章节大纲题目框：位于左栏顶部，默认项目名称，独立于 project.name */
-.wd-outline-doc { flex: none; display: flex; flex-direction: column; gap: 2px; padding: 0 10px 9px; border-bottom: 1px solid var(--wd-border-soft); }
-.wd-outline-doc-h { display: flex; align-items: center; justify-content: space-between; min-height: 16px; padding: 0 2px; }
-.wd-outline-doc-lbl { font-size: 11px; font-weight: 600; letter-spacing: .4px; color: var(--wd-text3); }
-.wd-outline-doc-title { width: 100%; box-sizing: border-box; height: 28px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--wd-text); font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1.4; padding: 3px 6px; outline: none; }
-.wd-outline-doc-subtitle { width: 100%; box-sizing: border-box; height: 22px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--wd-text2); font-family: inherit; font-size: 12px; line-height: 1.45; padding: 2px 6px; outline: none; }
-.wd-outline-doc-title:hover, .wd-outline-doc-subtitle:hover { background: var(--wd-hover); }
-.wd-outline-doc-title:focus, .wd-outline-doc-subtitle:focus { border-color: var(--wd-accent); background: var(--wd-bg); box-shadow: 0 0 0 2px var(--wd-accent-soft); }
-.wd-outline-doc-title::placeholder, .wd-outline-doc-subtitle::placeholder { color: var(--wd-text3); }
-.wd-outline-doc-savedtip { font-size: 11px; color: var(--wd-text3); pointer-events: none; }
+/* 文章标题（= 项目名称）已改到顶栏与 ④ 纸面：大纲左栏不再放题目 / 副标题输入框 */
 /* 写作设定 / AI 辅助折叠区（默认收起） */
 .wd-helper { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 10px; border: 1px solid var(--wd-border-soft); border-radius: 10px; background: var(--wd-bg1); }
 .wd-helper-group { display: flex; flex-direction: column; gap: 6px; }
@@ -669,6 +669,9 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
 .wd-savedot.saving .wd-savedot-txt { color: var(--wd-warn); }
 .wd-savedot.err .wd-savedot-txt { color: var(--wd-error); }
 .wd-editor-foot .wd-savedot { flex: none; }
+/* 顶栏（① 素材）里的保存状态只留圆点：时间在悬停提示里，保存中 / 失败时才出文字，避免挤掉文章标题 */
+.wd-topbar .wd-savedot.compact .wd-savedot-txt { display: none; }
+.wd-topbar .wd-savedot.compact.saving .wd-savedot-txt, .wd-topbar .wd-savedot.compact.err .wd-savedot-txt { display: inline; }
 
 /* —— A12 专注模式增强：顶栏与侧栏轨道淡出（悬停 / 键盘聚焦时回来），纸面独自居中 —— */
 .wd-app.is-focus .wd-topbar { opacity: 0; transition: opacity 220ms var(--wd-ease); }

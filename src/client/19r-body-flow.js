@@ -32,34 +32,23 @@
       return S.transient.bodyFocusId || S.ui.selectedChapterId || null
     }
 
-    /* —— 左栏：大纲只读导航 —— */
+    /* —— 左栏：与 ② 大纲 / ③ 章节共用同一套大纲（同一头部 / 进度 / 行），差别只在点击行 = 跳到这一节 —— */
+
+    /** 左栏主体（可由 refreshRegion('outline') 就地重绘）。 */
+    function buildBodyOutlineRegion() {
+      return [
+        renderOutlineHead('write'),
+        renderOutlineProgress(),
+        h('div', { class: 'wd-tree wd-scroll', 'data-scroll-key': 'body-nav' },
+          S.data.outline.length
+            ? renderOutlineTree(S.data.outline, 0, null, { variant: 'body' })
+            : emptyState({ compact: true, title: '还没有章节：先到「大纲」里搭出章节，正文会按大纲顺序连起来。' }),
+        ),
+      ]
+    }
 
     function renderBodyOutlineNav() {
-      const flat = bodyFlat()
-      const nums = bodyNums()
-      const active = bodyActiveId()
-      const rows = flat.map(x => {
-        const num = nums.get(x.node.id)
-        return h('button', {
-          class: 'wd-node-row wd-body-nav-row' + (active === x.node.id ? ' active' : ''),
-          type: 'button',
-          dataset: { chapterId: x.node.id },
-          style: { paddingLeft: (10 + x.depth * 14) + 'px' },
-          title: `跳到「${nodeTitle(x.node, x.depth)}」`,
-          onClick: () => bodyJumpTo(x.node.id),
-        },
-          h('span', { class: 'wd-node-num' }, num && !bodyTitleHasOwnNumber(nodeTitle(x.node, x.depth)) ? num.number : ''),
-          h('span', { class: 'wd-body-nav-t' }, nodeTitle(x.node, x.depth)),
-        )
-      })
-      return h('div', { class: 'wd-outline wd-body-nav', style: { width: paneWidthPx('left') + 'px' } },
-        h('div', { class: 'wd-pane-head' },
-          h('span', { class: 'wd-pane-title' }, '章节大纲'),
-        ),
-        h('div', { class: 'wd-body-nav-body wd-scroll', 'data-scroll-key': 'body-nav' },
-          rows.length ? rows : emptyState({ compact: true, title: '还没有章节：先到「大纲」里搭出章节，正文会按大纲顺序连起来。' }),
-        ),
-      )
+      return h('div', { class: 'wd-outline wd-body-nav', 'data-region': 'outline', style: { width: paneWidthPx('left') + 'px' } }, buildBodyOutlineRegion())
     }
 
     /* —— 中栏：连续纸面 —— */
@@ -223,6 +212,22 @@
       return hit ? hit.node : null
     }
 
+    /** 纸面开头的文章 / 书籍标题（= 项目名称）：与顶栏同一个数据源，点一下就地改，改完两处一起变。 */
+    function renderBodyTitleBlock() {
+      const proj = S.data.project
+      if (!proj) return null
+      const sub = String(proj.subtitle || '').trim()
+      const titleEl = h('button', {
+        class: 'wd-book-title',
+        type: 'button',
+        title: proj.archivedAt ? '文章标题（项目已归档，只读）' : '文章标题（点击修改；与顶栏、写作台首页的项目名称是同一个）',
+        'aria-label': '文章标题：' + proj.name,
+        dataset: { projTitle: '1' },
+        onClick: () => { if (typeof beginProjectTitleEdit === 'function') beginProjectTitleEdit(titleEl) },
+      }, proj.name)
+      return h('div', { class: 'wd-book-head' }, titleEl, sub ? h('div', { class: 'wd-book-subtitle' }, sub) : null)
+    }
+
     function renderBodyCenter() {
       const flat = bodyFlat()
       const cacheKey = S.data.project && S.data.project.id ? String(S.data.project.id) : ''
@@ -233,6 +238,7 @@
       }
       const scroller = h('div', { class: 'wd-body-scroll wd-scroll', 'data-scroll-key': 'body' },
         h('div', { class: 'wd-body-paper' },
+          renderBodyTitleBlock(),
           flat.length
             ? flat.map(x => renderBodySection(x.node.id))
             : emptyState({ icon: 'file', title: '还没有章节', hint: '先到「大纲」里搭出章节，正文会按大纲顺序连起来。' }),
@@ -444,8 +450,15 @@
     function bodyMarkActive() {
       if (!rootEl) return
       const id = bodyActiveId()
+      let found = false
       for (const row of rootEl.querySelectorAll('.wd-body-nav-row')) {
-        row.classList.toggle('active', row.getAttribute('data-chapter-id') === id)
+        const on = row.getAttribute('data-chapter-id') === id
+        row.classList.toggle('active', on)
+        if (on) found = true
+      }
+      // 活动节被折叠的父节点挡住了：只重画左栏大纲（不动纸面），让这一行重新出现
+      if (id && !found && rootEl.querySelector('[data-region="outline"]')) {
+        try { refreshRegion('outline') } catch { /* ignore */ }
       }
     }
 

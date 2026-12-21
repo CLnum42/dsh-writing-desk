@@ -69,12 +69,8 @@ h3.wd-body-h { font-size: 1.06em; }
 .wd-body-write:focus-within { box-shadow: inset 0 0 0 1px var(--wd-accent-soft); border-radius: 6px; }
 .wd-body-write .wd-draft { display: block; overflow: hidden; resize: none; padding: 4px 8px; min-height: 132px; }
 .wd-body-write .wd-paper-mirror { padding: 4px 8px; }
-.wd-body-nav-body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 6px 14px; }
-.wd-body-nav-row { display: flex; align-items: center; gap: 6px; width: 100%; padding: 5px 8px; border: 0; background: transparent; border-radius: 6px; font: inherit; font-size: 13px; color: var(--wd-text2); text-align: left; cursor: pointer; }
-.wd-body-nav-row:hover { background: var(--wd-bg3); }
-.wd-body-nav-row.active { background: var(--wd-accent-soft); color: var(--wd-accent); font-weight: 600; box-shadow: inset 3px 0 0 var(--wd-accent); }
+/* ④ 左栏已与 ② / ③ 共用同一套大纲（头部 / 进度 / .wd-tree 行），这里只留右栏统计行用到的标题样式 */
 .wd-body-nav-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wd-body-nav-w { flex: none; font-size: 11px; color: var(--wd-text3); font-variant-numeric: tabular-nums; }
 .wd-body-checks > .wd-pane-body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 10px 18px; display: flex; flex-direction: column; gap: 10px; }
 .wd-body-card { border: 1px solid var(--wd-border-soft); border-radius: 10px; padding: 9px 10px; background: var(--wd-bg); display: flex; flex-direction: column; gap: 6px; }
 .wd-body-card-h { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--wd-text2); }
@@ -383,10 +379,14 @@ h3.wd-body-h { font-size: 1.06em; }
 
 
 /* 统一工具条并入全文顶栏一行（与 ②③ 同一结构）：失去焦点时整条淡显，点击正文后恢复 */
-.wd-body-rich-toolbar.is-idle .wd-rich-tool { opacity: .32; pointer-events: none; }
-.wd-body-rich-toolbar.is-idle .wd-rich-sep { opacity: .4; }
-.wd-doc-toolbar-tools .wd-body-rich-toolbar .wd-rich-tool:disabled { opacity: .34; cursor: default; }
-.wd-doc-toolbar-tools .wd-body-rich-toolbar .wd-rich-tool:disabled:hover { background: transparent; color: inherit; }
+/* A7 ④ 未聚焦工具栏：不再整行压暗（像坏掉），保持可见、颜色退到 text3，并在工具条末尾给一行提示 */
+.wd-body-rich-toolbar.is-idle .wd-rich-tool { opacity: 1; color: var(--wd-text3); pointer-events: none; }
+.wd-body-rich-toolbar.is-idle .wd-rich-tool.wd-rich-primary { color: var(--wd-text3); background: transparent; }
+.wd-body-rich-toolbar.is-idle .wd-rich-sep { opacity: .7; }
+.wd-doc-toolbar-tools .wd-body-rich-toolbar .wd-rich-tool:disabled { opacity: 1; color: var(--wd-text3); cursor: default; }
+.wd-doc-toolbar-tools .wd-body-rich-toolbar .wd-rich-tool:disabled:hover { background: transparent; color: var(--wd-text3); }
+.wd-body-idle-hint { display: none; align-items: center; flex: none; margin-left: 10px; padding-left: 12px; border-left: 1px solid var(--wd-border-soft); font-size: 12px; line-height: 1; color: var(--wd-text3); white-space: nowrap; }
+.wd-body-rich-toolbar.is-idle .wd-body-idle-hint { display: inline-flex; }
 .wd-rich-body-editor { gap: 0; }
 .wd-rich-body-editor .wd-rich-chapter-mount .wd-rich-pm { min-height: 96px; padding-top: 2px; }
 
@@ -693,6 +693,14 @@ h3.wd-body-h { font-size: 1.06em; }
 }
 .wd-plan-rich-mount .wd-rd-note:hover,
 .wd-plan-static .wd-rd-note:hover { color: var(--wd-comment); background: var(--wd-comment-soft); }
+/* —— ④ 全文纸面开头的文章 / 书籍标题（= 项目名称，可就地修改，与顶栏同一数据源） —— */
+.wd-book-head { padding: 10px 0 26px; text-align: center; }
+/* 选择器带 .wd-app 前缀：压过「.wd-app button { font: inherit }」（否则书名会退回继承的 16px 正文字号） */
+.wd-app .wd-book-title { display: inline-block; max-width: 100%; margin: 0; padding: 4px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--wd-text); font-family: var(--wd-font-body); font-size: 26px; font-weight: 650; line-height: 1.4; letter-spacing: .5px; text-align: center; white-space: normal; overflow-wrap: anywhere; cursor: text; }
+.wd-app .wd-book-title:hover { background: var(--wd-hover); }
+.wd-app .wd-book-title:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 2px; }
+.wd-app .wd-book-title.wd-proj-title-edit { display: block; width: 100%; font-size: 26px; font-weight: 650; letter-spacing: .5px; text-align: center; }
+.wd-book-subtitle { margin-top: 8px; font-family: var(--wd-font-body); font-size: 15px; line-height: 1.6; color: var(--wd-text2); }
 `
 
     /* 样式表按区域拆成 4 个源文件（01a–01d），按上面的顺序直接拼接；顺序即 CSS 级联顺序。 */

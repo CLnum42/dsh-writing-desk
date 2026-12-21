@@ -34,10 +34,10 @@
     function saveStateTip() {
       return S.transient.saveState === 'saving' ? '正在自动保存…' : S.transient.saveState === 'error' ? '保存失败' : `已自动保存 ${fmtTime(S.transient.lastSavedAt)}`
     }
-    /** 保存状态点：① 素材（没有纸面）留在顶栏，②③④ 放在纸面底栏右侧。 */
-    function renderSaveDot() {
+    /** 保存状态点：① 素材（没有纸面）留在顶栏，②③④ 放在纸面底栏右侧。compact = 顶栏里只留圆点（时间在悬停提示里）。 */
+    function renderSaveDot(opts = {}) {
       const st = S.transient.saveState
-      return h('span', { class: 'wd-savedot' + (st === 'saving' ? ' saving' : st === 'error' ? ' err' : ''), title: saveStateTip(), 'aria-label': saveStateTip() },
+      return h('span', { class: 'wd-savedot' + (opts.compact ? ' compact' : '') + (st === 'saving' ? ' saving' : st === 'error' ? ' err' : ''), title: saveStateTip(), 'aria-label': saveStateTip() },
         h('i'),
         h('span', { class: 'wd-savedot-txt' }, saveStateLabel()))
     }

@@ -252,3 +252,115 @@
         ],
       })
     }
+
+    /* —— 文章标题 = 项目名称（2026-12-21）——
+     *
+     * 标题只有一个数据源：project.name。顶栏标题、④ 全文纸面开头的书名、写作台首页的项目卡片、
+     * 导出题名都读它；大纲左栏不再单独放「题目 / 副标题」输入框（副标题仍在项目设置里）。
+     */
+
+    /** 改项目名（= 文章标题）：PATCH name，同步当前项目、首页项目列表与页面上所有标题节点。 */
+    async function commitProjectName(raw) {
+      const proj = S.data.project
+      if (!proj) return false
+      const clean = String(raw || '').replace(/\s+/g, ' ').trim()
+      if (!clean) { toast('标题不能为空', 'err'); return false }
+      if (clean === proj.name) return false
+      try {
+        const r = await api(`/projects/${proj.id}`, { method: 'PATCH', body: { name: clean } })
+        S.data.project = r.project
+        if (r.stats) S.data.stats = r.stats
+        const pi = (S.data.projects || []).findIndex(p => p.id === proj.id)
+        if (pi >= 0) S.data.projects[pi] = { ...S.data.projects[pi], name: r.project.name }
+        syncProjectTitleDom()
+        return true
+      } catch (e) {
+        toast(e.message || '修改标题失败', 'err')
+        return false
+      }
+    }
+
+    /** 不重绘整树，只把页面上所有「文章标题」节点改成最新项目名（顶栏 + ④ 纸面）。 */
+    function syncProjectTitleDom() {
+      if (!rootEl || !S.data.project) return
+      const name = String(S.data.project.name || '')
+      for (const el of rootEl.querySelectorAll('[data-proj-title]')) {
+        if (el.tagName === 'TEXTAREA') { if (el.value !== name) el.value = name; continue }
+        el.textContent = name
+        if (el.getAttribute('aria-label')) el.setAttribute('aria-label', '文章标题：' + name)
+      }
+    }
+
+    /** 就地编辑文章标题：把标题节点换成自动增高的文本框，Enter / 失焦提交，Esc 取消。 */
+    function beginProjectTitleEdit(el) {
+      if (!el || !S.data.project) return false
+      if (S.data.project.archivedAt) { toast('项目已归档，当前为只读；取消归档后才能修改标题'); return false }
+      if (el.dataset && el.dataset.editing === '1') return false
+      if (el.dataset) el.dataset.editing = '1'
+      const ta = h('textarea', {
+        class: el.className + ' wd-proj-title-edit',
+        rows: '1',
+        spellcheck: 'false',
+        'aria-label': '文章标题',
+        dataset: { projTitle: '1', focusKey: 'proj-title' },
+      })
+      ta.value = String(S.data.project.name || '')
+      const grow = () => { ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 2) + 'px' }
+      let done = false
+      const close = async commit => {
+        if (done) return
+        done = true
+        const next = ta.value
+        try { ta.replaceWith(el) } catch { /* ignore */ }
+        try { delete el.dataset.editing } catch { /* ignore */ }
+        if (commit) {
+          const ok = await commitProjectName(next)
+          if (!ok) syncProjectTitleDom()
+        } else syncProjectTitleDom()
+        if (el.tagName === 'BUTTON') { try { el.focus({ preventScroll: true }) } catch { /* ignore */ } }
+      }
+      ta.addEventListener('input', grow)
+      ta.addEventListener('keydown', e => {
+        e.stopPropagation()
+        if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); close(true) }
+        else if (e.key === 'Escape') { e.preventDefault(); close(false) }
+      })
+      ta.addEventListener('blur', () => close(true))
+      el.replaceWith(ta)
+      setTimeout(() => { try { ta.focus(); ta.select(); grow() } catch { /* ignore */ } }, 0)
+      return true
+    }
+
+    /** 顶栏的文章标题（= 项目名称，完整显示、可就地修改）+ 切换项目菜单。 */
+    function renderProjectTitle() {
+      const proj = S.data.project
+      if (!proj) return null
+      const archived = !!proj.archivedAt
+      const titleEl = h('button', {
+        class: 'wd-proj-title',
+        type: 'button',
+        title: archived ? '文章标题（项目已归档，只读）' : '文章标题（点击修改；改完同步到写作台首页的项目名称）',
+        'aria-label': '文章标题：' + proj.name,
+        dataset: { projTitle: '1' },
+        onClick: () => beginProjectTitleEdit(titleEl),
+      }, proj.name)
+      const switchBtn = h('button', {
+        class: 'wd-iconbtn wd-proj-switch',
+        type: 'button',
+        title: '切换项目 / 返回写作台首页',
+        'aria-label': '切换项目',
+        'aria-haspopup': 'menu',
+        onClick: e => {
+          const items = (S.data.projects || []).map(p => ({
+            icon: 'book',
+            label: p.name + (p.archivedAt ? '（已归档）' : ''),
+            checked: p.id === proj.id,
+            onClick: () => { if (p.id !== proj.id) selectProject(p.id) },
+          }))
+          items.push({ divider: true })
+          items.push({ icon: 'folder', label: '返回写作台首页', onClick: () => backHome() })
+          openMenu(e.currentTarget, items, 'left')
+        },
+      }, ic('down', 12))
+      return h('div', { class: 'wd-proj-title-wrap' }, titleEl, switchBtn)
+    }

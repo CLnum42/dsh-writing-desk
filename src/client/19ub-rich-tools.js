@@ -593,11 +593,14 @@ function paintUnifiedBodyRichToolbar() {
   paintRichHistoryBars()
 }
 
-/** 全文视图顶部唯一一条编辑器工具条：禁用态表示还没有激活任何一节，点击正文后自动作用于那一节。 */
+/** 全文视图顶部唯一一条编辑器工具条：未聚焦时不再整行压暗（像坏掉），颜色退到 text3 并在末尾给一行提示。 */
 function buildUnifiedBodyRichToolbar(ariaLabel, titleText) {
   const paintRef = { paint: () => {} }
   const bar = buildRichCommandToolbar(() => activeRichBodyEntry(), paintRef, 'wd-body-rich-toolbar', ariaLabel || '全文格式工具').el
   bar.title = titleText || '全文格式工具：点击任意一节正文后可用'
+  // A7：未聚焦时的提示（点任意一节正文开始编辑），随 is-idle 显示 / 隐藏，不占额外一行
+  const hint = h('span', { class: 'wd-body-idle-hint' }, '点任意一节正文开始编辑')
+  bar.appendChild(hint)
   const basePaint = paintRef.paint
   bar._paint = () => {
     try { basePaint() } catch { /* ignore */ }

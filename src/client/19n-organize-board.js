@@ -393,7 +393,6 @@
       )
       return h('aside', { class: 'wd-org-outline', 'aria-label': '章节大纲' },
         renderOutlineHead('organize'),
-        typeof renderOutlineDocTitleBlock === 'function' ? renderOutlineDocTitleBlock() : null,
         renderOutlineProgress(),
         treeHost,
       )
@@ -819,7 +818,9 @@
 
     function buildNoteOrganize() {
       boardResetHosts()
-      const org = h('div', { class: 'wd-org' }, boardOutlineCol(), boardMiddleCol(), boardPoolCol())
+      // 左栏与 ③ / ④ 同一套大纲：可以收起（收起后留一条竖轨），专注模式下同样收起
+      const showLeft = S.ui.leftOpen && !S.ui.focusMode
+      const org = h('div', { class: 'wd-org' }, showLeft ? boardOutlineCol() : renderRail('left', '大纲'), boardMiddleCol(), boardPoolCol())
       // 右栏不做批量勾选：选中只来自中栏卡片，「全选当前」不出现
       noteShownIds = []
       libListRefresh = () => refreshRegion('lib')

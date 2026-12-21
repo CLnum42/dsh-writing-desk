@@ -145,8 +145,8 @@ export function createVersionHandlers(shared) {
       const flat = flattenOutline(chapters)
       // 只选了一个章节（即使它带子章节）时，标题与文件名都用这个章节的名字
       const single = scope && scope.length === 1 ? scope[0] : null
-      // 整书题名：优先使用章节大纲顶部独立编辑的文稿题目（旧项目回退项目名称），再拼可选副标题
-      const manuscriptTitle = project.docTitle || project.name
+      // 整书题名：文章标题 = 项目名称（2026-12-21 起不再读独立的 docTitle 字段，旧数据原样留在盘上），再拼可选副标题
+      const manuscriptTitle = project.name
       const docTitle = project.subtitle ? `${manuscriptTitle}：${project.subtitle}` : manuscriptTitle
       const title = single ? single.title : docTitle
       const baseName = safeFilePart(single ? `${manuscriptTitle}-${single.title}` : scope ? `${manuscriptTitle}-节选` : docTitle)

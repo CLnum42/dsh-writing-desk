@@ -282,65 +282,6 @@
         ))
     }
 
-    /** 文稿题目：默认取项目名称；写作者在左栏「章节大纲」顶部自由改动，存 project.docTitle，不改 project.name。 */
-    function projectManuscriptTitle(p) {
-      if (!p) return ''
-      return p.docTitle != null ? p.docTitle : (p.name || '')
-    }
-
-    function renderOutlineDocTitleBlock() {
-      const p = S.data.project
-      if (!p) return null
-      const nameInput = h('input', { class: 'wd-outline-doc-title', value: projectManuscriptTitle(p), placeholder: '论文 / 专著题目', title: '文稿题目（不影响项目名称）', 'aria-label': '论文或专著题目', 'data-focus-key': 'project-title', spellcheck: 'false' })
-      const subInput = h('input', { class: 'wd-outline-doc-subtitle', value: p.subtitle || '', placeholder: '副标题（可选）', title: '副标题（可选）', 'aria-label': '副标题（可选）', 'data-focus-key': 'project-subtitle', spellcheck: 'false' })
-      const savedTip = h('span', { class: 'wd-outline-doc-savedtip' })
-      const commit = async () => {
-        const cur = S.data.project
-        if (!cur) return
-        const docTitle = nameInput.value.trim() || cur.name
-        const subtitle = subInput.value.trim()
-        if (docTitle === projectManuscriptTitle(cur) && subtitle === (cur.subtitle || '')) { nameInput.value = docTitle; subInput.value = subtitle; return }
-        try {
-          const r = await api(`/projects/${cur.id}`, { method: 'PATCH', body: { docTitle, subtitle } })
-          if (S.data.project && S.data.project.id === cur.id) {
-            S.data.project = r.project
-            if (r.stats) S.data.stats = r.stats
-          }
-          const pi = S.data.projects.findIndex(x => x.id === cur.id)
-          if (pi >= 0) S.data.projects[pi] = { ...S.data.projects[pi], docTitle: r.project.docTitle != null ? r.project.docTitle : r.project.name }
-          nameInput.value = projectManuscriptTitle(r.project)
-          subInput.value = r.project.subtitle || ''
-          savedTip.textContent = '已保存'
-          setTimeout(() => { if (savedTip.isConnected) savedTip.textContent = '' }, 1600)
-        } catch (e) {
-          toast('题目保存失败：' + e.message, 'err')
-          nameInput.value = projectManuscriptTitle(cur)
-          subInput.value = cur.subtitle || ''
-        }
-      }
-      for (const inp of [nameInput, subInput]) {
-        inp.addEventListener('blur', commit)
-        inp.addEventListener('keydown', e => {
-          if (e.key === 'Enter') { e.preventDefault(); inp.blur() }
-          else if (e.key === 'Escape') {
-            e.preventDefault()
-            const cur = S.data.project || p
-            nameInput.value = projectManuscriptTitle(cur)
-            subInput.value = cur.subtitle || ''
-            inp.blur()
-          }
-        })
-      }
-      return h('div', { class: 'wd-outline-doc' },
-        h('div', { class: 'wd-outline-doc-h' },
-          h('span', { class: 'wd-outline-doc-lbl' }, '题目'),
-          savedTip,
-        ),
-        nameInput,
-        subInput,
-      )
-    }
-
     /** 把焦点放到正文最后一段（「开始写 / 写下一节」和空章节引导用）；折叠态会先展开最后一段到 L3。 */
     function focusDraftInput() {
       if (typeof focusPaperInput === 'function') focusPaperInput()

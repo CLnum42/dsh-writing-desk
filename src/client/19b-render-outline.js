@@ -46,13 +46,27 @@
         setTimeout(focusOutlineRow, 20)
         return
       }
+      if (S.ui.mode === 'body' && typeof bodyJumpTo === 'function') {
+        // 全文页：↑↓ 沿大纲顺序跳到上一节 / 下一节（与 ③ 同一份大纲顺序与折叠规则）
+        const flatB = flatten(S.data.outline)
+        if (!flatB.length) return
+        const cur = (typeof bodyActiveId === 'function' && bodyActiveId()) || S.ui.selectedChapterId
+        const iB = flatB.findIndex(x => x.node.id === cur)
+        const jB = iB < 0 ? 0 : Math.min(flatB.length - 1, Math.max(0, iB + dir))
+        if (flatB[jB].node.id !== cur) bodyJumpTo(flatB[jB].node.id)
+        return
+      }
       selectAdjacentChapter(dir, true)
     }
 
-    /** Enter / 双击：章节页聚焦编辑面，整理页打开 ③ 章节写这一章。 */
+    /** Enter / 双击：章节页聚焦编辑面，整理页打开 ③ 章节写这一章，全文页跳到这一节。 */
     function outlineOpenNode(node, variant) {
       if (variant === 'organize') {
         if (typeof boardOpenChapter === 'function') boardOpenChapter(node)
+        return
+      }
+      if (variant === 'body') {
+        if (typeof bodyJumpTo === 'function') bodyJumpTo(node.id)
         return
       }
       setTimeout(focusSelectedChapter, 20)
@@ -140,14 +154,18 @@
     function renderOutlineTree(nodes, depth = 0, numMap = null, opts = {}) {
       const variant = opts.variant || 'write'
       const isOrg = variant === 'organize'
+      const isBody = variant === 'body'
       const flatAll = opts.flatAll || flatten(S.data.outline)
       const flatIdxMap = opts.flatIdxMap || new Map(flatAll.map((x, i) => [x.node.id, i]))
       const childOpts = opts.flatAll ? opts : { ...opts, flatAll, flatIdxMap }
       const nums = numMap || numberingOf(S.data.outline)
       return h('div', { class: depth ? 'wd-node-children' : null }, (nodes || []).map(node => {
         const flatIdx = flatIdxMap.has(node.id) ? flatIdxMap.get(node.id) : -1
-        // 整理页的「选中」以 orgPicked 为准（与 orgChapterId 一致）：只是从别的页切过来、没显式点过时不高亮
-        const active = S.ui.selectedChapterId === node.id && (!isOrg || S.ui.orgPicked)
+        // 整理页的「选中」以 orgPicked 为准（与 orgChapterId 一致）：只是从别的页切过来、没显式点过时不高亮；
+        // 全文页的「选中」= 当前聚焦的那一节（随滚动 / 点击变化）
+        const active = isBody
+          ? (typeof bodyActiveId === 'function' && bodyActiveId() === node.id)
+          : S.ui.selectedChapterId === node.id && (!isOrg || S.ui.orgPicked)
         const hasKids = node.children && node.children.length > 0
         const collapsed = !!S.ui.collapsed[node.id]
         const num = nums.get(node.id)
@@ -161,10 +179,12 @@
         }, ic(collapsed ? 'right' : 'down', 12))
         const rowTip = isOrg
           ? '单击选中（键盘焦点留在大纲）；双击标题或 F2 重命名，Enter 去 ③ 章节写这一章，⇧Enter 新建同级，⌥↑/⌥↓ 移动，⌘⌫ 删除，Space 折叠；把笔记拖到这里 = 挂到这一章'
-          : '单击选中（键盘焦点留在大纲）；双击标题或 F2 重命名，Enter 进入正文，⇧Enter 新建同级，⌥↑/⌥↓ 上下移动，⌘⌫ 删除，Space 折叠'
+          : isBody
+            ? '单击跳到这一节；双击标题或 F2 重命名，Enter 进入正文，⇧Enter 新建同级，⌥↑/⌥↓ 上下移动，⌘⌫ 删除，Space 折叠'
+            : '单击选中（键盘焦点留在大纲）；双击标题或 F2 重命名，Enter 进入正文，⇧Enter 新建同级，⌥↑/⌥↓ 上下移动，⌘⌫ 删除，Space 折叠'
         const titleEl = h('span', { class: 'wd-node-title', title: nodeTitle(node, depth) }, nodeTitle(node, depth))
         const row = h('div', {
-          class: 'wd-node-row' + (active ? ' active' : '') + (isOrg ? ' wd-org-ch' : ''),
+          class: 'wd-node-row' + (active ? ' active' : '') + (isOrg ? ' wd-org-ch' : '') + (isBody ? ' wd-body-nav-row' : ''),
           style: { paddingLeft: '2px' },
           tabindex: '0',
           role: 'treeitem',
@@ -185,6 +205,10 @@
               return
             }
             outlineLastTitleClick = onTitle ? { id: node.id, t: now } : null
+            if (isBody) {
+              if (typeof bodyJumpTo === 'function') bodyJumpTo(node.id)
+              return
+            }
             outlinePick(node.id, true)
           },
           // 双击标题 = 就地改名；双击行空白处 = 打开（章节页聚焦编辑面 / 整理页去 ③ 章节）
@@ -199,7 +223,8 @@
           },
           onContextmenu: e => {
             e.preventDefault(); e.stopPropagation()
-            outlinePick(node.id, false)
+            // 全文页只开菜单、不改选中（选中会整页重绘纸面）；菜单项都直接作用于这一行
+            if (!isBody) outlinePick(node.id, false)
             openMenu(row, outlineNodeMenuItems(row, titleEl, node, canAddChild, flatIdx, flatAll), 'left')
           },
           onKeydown: e => {
@@ -248,7 +273,7 @@
         : emptyState({ icon: 'file', title: '还没有章节', hint: '点右上角「＋ 章节」手动添加，或粘贴 Markdown 大纲导入。' })
     }
 
-    /** 大纲头部（两种视图同一套：标题 + 「＋ 章节」菜单，新建 / 导入都收在这里；写作页多一个收起按钮）。 */
+    /** 大纲头部（三种视图同一套：标题 + 「＋ 章节」菜单（新建 / 导入都收在这里）+ 更多 + 收起大纲）。 */
     function renderOutlineHead(variant = 'write') {
       const isOrg = variant === 'organize'
       const selId = S.ui.mode === 'library'
@@ -284,7 +309,7 @@
             { icon: 'warn', label: issues.total ? `引用检查（${issues.total} 处待处理）` : '引用检查', onClick: checkIssuesDialog },
           ], 'right'),
         }, ic('more', 14)),
-        isOrg ? null : h('button', { class: 'wd-iconbtn', type: 'button', title: '收起大纲', 'aria-label': '收起大纲', onClick: () => togglePane('left') }, ic('close', 13)),
+        h('button', { class: 'wd-iconbtn', type: 'button', title: '收起大纲', 'aria-label': '收起大纲', onClick: () => togglePane('left') }, ic('close', 13)),
       )
     }
 
