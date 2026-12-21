@@ -2560,6 +2560,73 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   S.data.projects = oldProjectsP2; S.data.project = oldProjP2; S.ui.view = oldViewP2; S.data.health = oldHealthP2
 }
 
+/* ── P3 设置中心：设置搜索 / 恢复默认 / 左导航键盘 ── */
+{
+  await client.openSettingsPanel('appearance')
+  await sleep(30)
+  let sm3 = doc.body.querySelector('.wd-modal')
+  const search3 = sm3 && sm3.querySelector('[data-settings-search]')
+  check('P3 设置中心：头部有搜索框，左导航是 navigation 地标',
+    !!search3 && !!sm3.querySelector('.wd-set-side[role="navigation"]'), sm3 ? textOf(sm3).slice(0, 120) : 'none')
+  if (search3) { search3.value = '模型'; fire(search3, 'input', { target: search3 }) }
+  await sleep(10)
+  sm3 = doc.body.querySelector('.wd-modal')
+  const results3 = sm3 ? Array.from(sm3.querySelectorAll('.wd-set-result')) : []
+  check('P3 设置搜索：输入「模型」跨面板出结果并带面板名', results3.length > 0
+    && results3.some(b => textOf(b).includes('默认模型')) && results3.some(b => textOf(b).includes('助手')),
+    results3.slice(0, 5).map(textOf))
+  const hit3 = results3.find(b => textOf(b).includes('默认模型'))
+  if (hit3) fire(hit3, 'click', { target: hit3 })
+  await sleep(20)
+  sm3 = doc.body.querySelector('.wd-modal')
+  check('P3 设置搜索：点结果切到对应面板并定位 / 高亮到设置行，搜索框清空',
+    !!sm3.querySelector('.wd-set-nav[data-settings-panel="assistant"].is-active')
+      && !!sm3.querySelector('[data-setting-key="assistant.defaultModel"].is-found')
+      && search3.value === '',
+    sm3 ? textOf(sm3).slice(0, 140) : 'none')
+  if (search3) { search3.value = '不存在的配置项xyz'; fire(search3, 'input', { target: search3 }) }
+  await sleep(10)
+  check('P3 设置搜索：无匹配时给出空结果提示', textOf(doc.body.querySelector('.wd-modal')).includes('没有找到匹配'))
+  if (search3) { search3.value = ''; fire(search3, 'input', { target: search3 }) }
+  await sleep(10)
+
+  // 恢复默认：只重置勾选分域
+  client.closeModal(true)
+  client.saveAppPrefs({ paperTheme: 'warm', uiDensity: 'compact', smartQuotes: false, exportFormat: 'md' })
+  await client.openSettingsPanel('appearance')
+  await sleep(20)
+  sm3 = doc.body.querySelector('.wd-modal')
+  const resetLink = sm3 && sm3.querySelector('[data-settings-reset-all]')
+  check('P3 设置中心：侧栏底部有「恢复默认设置…」入口', !!resetLink && textOf(resetLink).includes('恢复默认设置'))
+  if (resetLink) fire(resetLink, 'click', { target: resetLink })
+  await sleep(10)
+  const resetModal = [...doc.body.querySelectorAll('.wd-modal')].pop()
+  const resetBoxes = resetModal ? Array.from(resetModal.querySelectorAll('[data-settings-reset-group]')) : []
+  check('P3 恢复默认：弹窗带 6 个分域勾选且默认全选', resetBoxes.length === 6 && resetBoxes.every(c => c.checked), resetBoxes.map(c => c.dataset.settingsResetGroup))
+  for (const cb of resetBoxes) cb.checked = cb.dataset.settingsResetGroup === 'appearance'
+  const applyReset3 = resetModal && resetModal.querySelector('[data-settings-reset-apply]')
+  if (applyReset3) fire(applyReset3, 'click', { target: applyReset3 })
+  await sleep(30)
+  check('P3 恢复默认：只重置勾选的外观分域，未选中的导出格式保持 md',
+    client.appPref('paperTheme', '') === 'xuan' && client.appPref('uiDensity', '') === 'comfortable'
+      && client.appPref('smartQuotes', true) === false && client.appPref('exportFormat', '') === 'md'
+      && doc.body.querySelectorAll('.wd-modal').length === 1
+      && textOf(doc.body).includes('已恢复默认设置'),
+    { theme: client.appPref('paperTheme'), density: client.appPref('uiDensity'), quotes: client.appPref('smartQuotes'), fmt: client.appPref('exportFormat') })
+  client.saveAppPrefs({ paperTheme: 'xuan', uiDensity: 'comfortable', smartQuotes: true, exportFormat: 'docx' })
+
+  sm3 = doc.body.querySelector('.wd-modal')
+  const navs3 = sm3 ? Array.from(sm3.querySelectorAll('.wd-set-nav')) : []
+  if (navs3.length > 1) {
+    navs3[0].focus()
+    fire(sm3.querySelector('.wd-set-side'), 'keydown', { key: 'ArrowDown', target: navs3[0] })
+    const downOk = doc.activeElement === navs3[1]
+    fire(sm3.querySelector('.wd-set-side'), 'keydown', { key: 'ArrowUp', target: navs3[1] })
+    check('P3 设置中心：左导航 ↑↓ 键移动焦点', downOk && doc.activeElement === navs3[0])
+  }
+  client.closeModal(true)
+}
+
 /* ── P12 品牌标统一：首页 / 顶栏 / DSH 侧栏入口共用 ICONS.logo ── */
 {
   const constantsSrc = fs.readFileSync(path.join(dir, '01-constants.js'), 'utf8')

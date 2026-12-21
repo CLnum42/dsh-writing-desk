@@ -89,6 +89,75 @@
 
     const SETTINGS_PROJECT_PANELS = { 'project-info': 1, 'style-profile': 1, terminology: 1, 'project-ai': 1 }
     let lastSettingsPanel = ''
+    /** 设置搜索索引：面板 + 行标签 / 关键词（小写匹配用中文原串）。 */
+    const SETTINGS_SEARCH_ENTRIES = [
+      { panel: 'appearance', label: '纸面主题', text: '宣纸衬线 暖纸 灯下墨 时段自动 跟随宿主 主题 纸面 深色 浅色 字体' },
+      { panel: 'appearance', label: '界面密度', text: '舒适 紧凑 密度 间距' },
+      { panel: 'appearance', label: '正文首行缩进 2 字符', text: '首行缩进 缩进', key: 'appearance.indent' },
+      { panel: 'appearance', label: '纸纹微噪点', text: '纸纹 噪声 纹理', key: 'appearance.grain' },
+      { panel: 'writing', label: '启动时打开', text: '启动 首页 上次项目', key: 'writing.startup' },
+      { panel: 'writing', label: '自动收起 DSH 侧栏', text: '占满窗口 侧栏 收起 全宽', key: 'writing.shell' },
+      { panel: 'writing', label: '自动保存延迟', text: '自动保存 延迟 保存', key: 'writing.autoSaveDelay' },
+      { panel: 'writing', label: '智能引号', text: '引号 标点 弯引号', key: 'writing.smartQuotes' },
+      { panel: 'writing', label: '新建章节默认目标字数', text: '目标字数 章节 字数', key: 'writing.defaultChapterTarget' },
+      { panel: 'writing', label: '居中滚动（打字机）', text: '专注 打字机 居中 滚动', key: 'writing.focusTypewriter' },
+      { panel: 'writing', label: '弱化其他段落', text: '专注 弱化 段落 降噪', key: 'writing.focusDim' },
+      { panel: 'checks', label: '默认 Style Profile 预设', text: '规范 档案 预设 默认', key: 'checks.defaultStylePreset' },
+      { panel: 'checks', label: '术语不一致', text: '文字体检 术语 规则', key: 'checks.lintRule.terminology' },
+      { panel: 'checks', label: '中文标点与重复标点', text: '文字体检 标点 规则', key: 'checks.lintRule.punctuation' },
+      { panel: 'checks', label: '常见重复用字', text: '文字体检 用字 重复 规则', key: 'checks.lintRule.typo' },
+      { panel: 'checks', label: '忽略词', text: '文字体检 忽略词 lintIgnoreWords', key: 'checks.ignoreWords' },
+      { panel: 'checks', label: '术语表', text: '术语 词汇 术语表 glossary terminology' },
+      { panel: 'assistant', label: '默认模型', text: '助手 AI 模型 默认', key: 'assistant.defaultModel' },
+      { panel: 'assistant', label: '默认学术语气', text: '助手 AI 语气 学术 默认', key: 'assistant.tone' },
+      { panel: 'assistant', label: '默认术语与人名偏好', text: '助手 AI 术语 人名 偏好', key: 'assistant.terminology' },
+      { panel: 'assistant', label: '默认发送挂接笔记', text: '助手 笔记 上下文 隐私', key: 'assistant.sendNotes' },
+      { panel: 'assistant', label: '默认发送全稿正文', text: '助手 全稿 正文 上下文 隐私', key: 'assistant.sendFullText' },
+      { panel: 'assistant', label: 'AI 对话历史随项目保存', text: '对话 历史 保存 隐私', key: 'assistant.retainChats' },
+      { panel: 'assistant', label: '项目级助手工作区', text: '工作区 助手 回退 旧入口', key: 'assistant.workspaceV2' },
+      { panel: 'assistant', label: 'AI 任务记录', text: '任务 记录 模型调用' },
+      { panel: 'export', label: '默认导出格式', text: '导出 word docx markdown md 格式', key: 'export.format' },
+      { panel: 'export', label: '默认导出范围', text: '导出 范围 整书 当前章节 所选章节', key: 'export.scope' },
+      { panel: 'export', label: '按项目规范档案排版', text: '导出 排版 profile 规范', key: 'export.useProfile' },
+      { panel: 'export', label: '自动目录', text: '导出 目录 toc', key: 'export.toc' },
+      { panel: 'export', label: '页脚页码', text: '导出 页码 页脚', key: 'export.pageNumbers' },
+      { panel: 'export', label: '导出后自动打开', text: '导出 打开 自动', key: 'export.openAfter' },
+      { panel: 'export', label: '旧模板', text: '导出 模板 标准 学位论文 投稿稿件' },
+      { panel: 'project-info', label: '题名', text: '题目 项目名称 标题 name' },
+      { panel: 'project-info', label: '副标题', text: 'subtitle' },
+      { panel: 'project-info', label: '作者', text: '作者 author 机构 单位' },
+      { panel: 'project-info', label: '关键词', text: '关键词 keywords 主题词' },
+      { panel: 'project-info', label: '基金 / 项目资助', text: '基金 资助 funding' },
+      { panel: 'project-info', label: '计划完成日期', text: '日期 计划 due' },
+      { panel: 'project-info', label: '文体 / 写作类型', text: '文体 类型 docKind' },
+      { panel: 'project-info', label: '全书目标字数', text: '目标字数 target' },
+      { panel: 'project-info', label: '默认引用样式', text: '引用 样式 APA GB/T 7714' },
+      { panel: 'project-info', label: '同步时包含 Zotero 子集合中的文献', text: 'Zotero 子集合 文献', key: 'project-info.includeSubcollections' },
+      { panel: 'project-info', label: '标记为重要项目', text: '重要 置顶', key: 'project-info.important' },
+      { panel: 'project-info', label: '立即同步文献', text: 'Zotero 同步 文献' },
+      { panel: 'project-info', label: '归档项目', text: '归档 只读' },
+      { panel: 'project-info', label: '移到回收站', text: '删除 回收站' },
+      { panel: 'style-profile', label: '规范档案', text: 'Style Profile 规范 预设 检查规则 版式 作者指南' },
+      { panel: 'terminology', label: '项目术语表', text: '术语 术语表 统一术语 误写 变体' },
+      { panel: 'project-ai', label: '项目默认模型', text: 'AI 模型 项目 覆盖', key: 'project-ai.model' },
+      { panel: 'project-ai', label: '长期学术语气', text: 'AI 语气 项目 覆盖' },
+      { panel: 'project-ai', label: '术语与人名偏好', text: 'AI 术语 人名 项目 覆盖' },
+      { panel: 'backup', label: '自动滚动备份', text: '备份 自动 本机', key: 'backup.autoBackup' },
+      { panel: 'backup', label: '手动导出默认包含资料原件', text: '导出 资料 原件 includeFiles', key: 'backup.includeFiles' },
+      { panel: 'backup', label: '手动导出默认加密备份包', text: '加密 备份 口令 encrypt', key: 'backup.encrypt' },
+      { panel: 'backup', label: '首页显示备份健康提醒', text: '健康 提醒 备份 首页', key: 'backup.healthReminder' },
+      { panel: 'backup', label: '备份保留策略', text: '保留 份数 天数 回收站 超期', key: 'backup.retention' },
+      { panel: 'backup', label: '备份与恢复', text: '备份包 校验 恢复 pre-restore' },
+      { panel: 'backup', label: 'Git / GitHub 云备份', text: 'GitHub git 云备份 私有仓库 推送 同步', key: 'backup.git' },
+      { panel: 'backup', label: '创建私有仓库', text: 'GitHub 仓库 创建' },
+      { panel: 'backup', label: '从 GitHub 覆盖恢复', text: 'GitHub 恢复 覆盖 换机' },
+      { panel: 'shortcuts', label: '快捷键', text: '快捷键 改键 组合键 键盘' },
+      { panel: 'about', label: '关于与诊断', text: '版本 诊断 数据目录' },
+      { panel: 'about', label: '应用设置导入导出', text: '导入 导出 设置 JSON' },
+      { panel: 'about', label: '重置布局偏好', text: '布局 重置 侧栏 宽度' },
+      { panel: 'about', label: '清理缓存', text: '缓存 清理' },
+    ]
+
 
     function settingsNormalizePanel(id) {
       const v = SETTINGS_PANEL_ALIASES[id] || id
@@ -126,9 +195,11 @@
       let includeFilesDraft = git ? git.includeFiles !== false : true
       let statusTimer = 0
       const panelScroll = {}
+      let searchQuery = ''
+      let searchInput = null
 
       const statusEl = h('span', { class: 'wd-set-status', role: 'status', 'aria-live': 'polite' }, '所有更改自动保存')
-      const sideEl = h('div', { class: 'wd-set-side' })
+      const sideEl = h('div', { class: 'wd-set-side', role: 'navigation', 'aria-label': '设置分类' })
       const mainEl = h('div', { class: 'wd-set-main' })
       const centerEl = h('div', { class: 'wd-set' }, sideEl, mainEl)
 
@@ -1385,11 +1456,84 @@
             }, label))
           }
         }
+        sideEl.appendChild(h('div', { class: 'wd-set-side-foot' },
+          h('button', { class: 'wd-linkbtn', type: 'button', dataset: { settingsResetAll: '1' }, onClick: () => openResetDefaultsDialog() }, '恢复默认设置…'),
+        ))
+      }
+
+      function applyDefaultGroups(groups) {
+        const patch = {}
+        const take = keys => { for (const k of keys) { const v = DEFAULT_APP_PREFS[k]; patch[k] = v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : v } }
+        if (groups.appearance) take(['paperTheme', 'firstLineIndent', 'paperGrain', 'uiDensity'])
+        if (groups.writing) take(['startup', 'autoSaveDelay', 'shellOverlay', 'focusTypewriter', 'focusDim', 'smartQuotes', 'defaultChapterTarget'])
+        if (groups.checks) take(['defaultStylePreset', 'lintRules', 'lintIgnoreWords'])
+        if (groups.assistant) take(['aiDefaultModel', 'aiTone', 'aiTerminology', 'aiSendNotes', 'aiSendFullText', 'aiRetainChats', 'assistantWorkspaceV2'])
+        if (groups.export) take(['exportFormat', 'exportScope', 'exportUseProfile', 'exportTemplate', 'exportToc', 'exportPageNumbers', 'exportOpenAfter'])
+        if (groups.shortcuts) take(['shortcutOverrides'])
+        if (!Object.keys(patch).length) return
+        const prevShell = S.ui.shellOverlay !== false
+        saveAppPrefs(patch)
+        if (groups.appearance) {
+          S.ui.paperTheme = patch.paperTheme
+          S.ui.firstLineIndent = patch.firstLineIndent !== false
+          S.ui.paperGrain = patch.paperGrain !== false
+          if (typeof applyAppearance === 'function') applyAppearance()
+          if (typeof applyHostTheme === 'function') applyHostTheme()
+          if (typeof applyDensityDom === 'function') applyDensityDom()
+        }
+        if (groups.writing) {
+          if (typeof focusInvalidatePrefsCache === 'function') focusInvalidatePrefsCache()
+          if (typeof syncFocusDock === 'function') { try { syncFocusDock() } catch { /* ignore */ } }
+          if (prevShell !== (patch.shellOverlay !== false) && typeof setShellOverlay === 'function') setShellOverlay(patch.shellOverlay !== false)
+        }
+        if (groups.checks && typeof textLintReset === 'function') textLintReset()
+        if (groups.assistant) {
+          try { if (typeof assistantV2PrefChanged === 'function') assistantV2PrefChanged(patch.assistantWorkspaceV2 === true) } catch { /* ignore */ }
+          patchDataSettings({ aiTone: patch.aiTone || '', aiTerminology: patch.aiTerminology || '', aiRetainChats: patch.aiRetainChats !== false }, '已恢复默认设置')
+        }
+        renderPanel()
+        noteSaved('已恢复默认设置')
+        toast('已恢复默认设置')
+      }
+
+      function openResetDefaultsDialog() {
+        const defs = [
+          ['appearance', '外观', '纸面主题、界面密度、首行缩进、纸纹'],
+          ['writing', '写作习惯', '启动时打开、自动保存延迟、智能引号、专注默认等'],
+          ['checks', '检查与规范', '默认规范预设、文字体检规则、忽略词'],
+          ['assistant', '助手', '应用默认模型 / 语气 / 术语，上下文与隐私'],
+          ['export', '导出', '默认格式、范围、排版与导出后打开'],
+          ['shortcuts', '快捷键', '全部恢复默认键位'],
+        ]
+        const boxes = {}
+        const content = h('div', null,
+          h('p', { class: 'wd-data-sub' }, '只重置应用偏好；不会改动项目数据、正文或备份。'),
+          defs.map(([id, label, desc]) => {
+            const cb = h('input', { type: 'checkbox', dataset: { settingsResetGroup: id } })
+            cb.checked = true
+            boxes[id] = cb
+            return h('label', { class: 'wd-set-reset-group' }, cb, h('span', null, h('b', null, label), h('span', { class: 'wd-set-row-d' }, desc)))
+          }),
+        )
+        showModal({
+          title: '恢复默认设置', width: 460, content,
+          footer: [
+            h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '取消'),
+            h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { settingsResetApply: '1' }, onClick: () => {
+              const groups = {}
+              for (const id of Object.keys(boxes)) groups[id] = !!boxes[id].checked
+              if (!Object.keys(groups).some(k => groups[k])) return
+              closeModal(true)
+              applyDefaultGroups(groups)
+            } }, '恢复所选项'),
+          ],
+        })
       }
 
       function syncNav() {
+        const searching = !!(searchQuery && String(searchQuery).trim())
         for (const b of sideEl.querySelectorAll('[data-settings-panel]')) {
-          const on = b.dataset.settingsPanel === panel
+          const on = !searching && b.dataset.settingsPanel === panel
           b.classList.toggle('is-active', on)
           if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current')
         }
@@ -1400,7 +1544,45 @@
         if (!S.data.project && SETTINGS_PROJECT_PANELS[next]) return
         panel = next
         lastSettingsPanel = next
+        searchQuery = ''
+        if (searchInput) searchInput.value = ''
         renderPanel()
+      }
+
+      function buildSearchResults(q) {
+        const ql = q.toLowerCase()
+        const tokens = ql.split(/\s+/).filter(Boolean)
+        const hits = SETTINGS_SEARCH_ENTRIES.filter(e => {
+          const blob = (e.label + ' ' + (e.text || '')).toLowerCase()
+          return tokens.every(t => blob.indexOf(t) >= 0)
+        })
+        if (!hits.length) return h('div', { class: 'wd-set-empty' }, `没有找到匹配「${q}」的设置项。`)
+        return h('div', { class: 'wd-set-results' },
+          h('div', { class: 'wd-set-note' }, `找到 ${hits.length} 项；点击跳到对应设置。`),
+          hits.slice(0, 60).map(e => h('button', {
+            class: 'wd-set-result', type: 'button', dataset: { settingsResult: e.key || e.label },
+            onClick: () => jumpSetting(e),
+          }, h('span', { class: 'wd-set-result-t' }, e.label), h('span', { class: 'wd-set-result-p' }, SETTINGS_PANEL_LABELS[e.panel] || ''))),
+        )
+      }
+
+      function jumpSetting(e) {
+        searchQuery = ''
+        if (searchInput) searchInput.value = ''
+        go(e.panel)
+        let target = null
+        if (e.key) target = mainEl.querySelector(`[data-setting-key="${e.key}"]`)
+        if (!target) {
+          const nodes = mainEl.querySelectorAll('.wd-set-row-t, .wd-set-field > label, .wd-set-sec-t, summary')
+          for (const n of nodes) {
+            if ((n.textContent || '').indexOf(e.label) >= 0) { target = n.closest('.wd-set-row, .wd-set-field, .wd-set-sec, details') || n; break }
+          }
+        }
+        if (target) {
+          try { target.scrollIntoView({ block: 'center' }) } catch { /* ignore */ }
+          target.classList.add('is-found')
+          setTimeout(() => { try { target.classList.remove('is-found') } catch { /* ignore */ } }, 1800)
+        }
       }
 
       function buildPanel(id) {
@@ -1423,9 +1605,23 @@
 
       function renderPanel() {
         if (!mainEl) return
+        const sq = String(searchQuery || '').trim()
         const prevScroll = mainEl.querySelector('.wd-settings-panel')
         if (prevScroll && mainEl.dataset.settingsPanel === panel) panelScroll[panel] = prevScroll.scrollTop
         mainEl.innerHTML = ''
+        if (sq) {
+          mainEl.dataset.settingsPanel = 'search'
+          mainEl.setAttribute('data-search-results', '1')
+          mainEl.appendChild(h('div', { class: 'wd-set-head' },
+            h('h2', { class: 'wd-set-title' }, '搜索设置'),
+            h('p', { class: 'wd-set-lead' }, `「${sq}」的搜索结果`),
+          ))
+          const sscroll = h('div', { class: 'wd-settings-panel' }, buildSearchResults(sq))
+          mainEl.appendChild(sscroll)
+          syncNav()
+          return
+        }
+        mainEl.removeAttribute('data-search-results')
         mainEl.dataset.settingsPanel = panel
         mainEl.appendChild(h('div', { class: 'wd-set-head' },
           h('h2', { class: 'wd-set-title' }, SETTINGS_PANEL_LABELS[panel] || '设置'),
@@ -1453,8 +1649,42 @@
       })
       const modalEl = overlay && overlay.querySelector ? overlay.querySelector('.wd-modal') : null
       if (modalEl) modalEl.classList.add('wd-settings-center-modal')
+      const headEl = modalEl && modalEl.querySelector ? modalEl.querySelector('.wd-modal-head') : null
+      if (headEl) {
+        searchInput = h('input', { class: 'wd-input wd-set-search', type: 'search', placeholder: '搜索设置…', 'aria-label': '搜索设置', dataset: { settingsSearch: '1' } })
+        searchInput.addEventListener('input', () => { searchQuery = searchInput.value; renderPanel() })
+        headEl.insertBefore(searchInput, headEl.lastElementChild)
+        const onSettingsKey = ev => {
+          if (!document.body.contains(searchInput)) { try { window.removeEventListener('keydown', onSettingsKey, true) } catch { /* ignore */ } return }
+          if ((ev.metaKey || ev.ctrlKey) && !ev.altKey && String(ev.key).toLowerCase() === 'f') {
+            ev.preventDefault(); ev.stopPropagation()
+            try { searchInput.focus(); searchInput.select() } catch { /* ignore */ }
+          } else if (ev.key === 'Escape' && searchInput.value) {
+            ev.preventDefault(); ev.stopPropagation()
+            searchInput.value = ''; searchQuery = ''; renderPanel()
+            try { searchInput.focus() } catch { /* ignore */ }
+          }
+        }
+        try { window.addEventListener('keydown', onSettingsKey, true) } catch { /* ignore */ }
+      }
       buildNav()
       renderPanel()
+      sideEl.addEventListener('keydown', ev => {
+        if (['ArrowDown', 'ArrowUp', 'Home', 'End'].indexOf(ev.key) < 0) return
+        const btns = Array.from(sideEl.querySelectorAll('.wd-set-nav'))
+        if (!btns.length) return
+        const cur = (document.activeElement && btns.indexOf(document.activeElement) >= 0) ? document.activeElement : ev.target
+        let i = btns.indexOf(cur)
+        if (i < 0) i = btns.indexOf(sideEl.querySelector('.wd-set-nav.is-active'))
+        if (i < 0) i = 0
+        let j = i
+        if (ev.key === 'ArrowDown') j = (i + 1) % btns.length
+        else if (ev.key === 'ArrowUp') j = (i - 1 + btns.length) % btns.length
+        else if (ev.key === 'Home') j = 0
+        else if (ev.key === 'End') j = btns.length - 1
+        ev.preventDefault()
+        try { btns[j].focus() } catch { /* ignore */ }
+      })
 
       // 面板（或项目）在打开期间被归档 / 取消归档后，导航里「当前项目」是否存在不变（项目仍存在）。
       // 关闭后重新打开时由 showSettingsPanel 重新解析面板与数据。

@@ -1317,6 +1317,23 @@ button.wd-note-ai-ref:hover { color: var(--wd-accent); border-color: var(--wd-ac
 .wd-root[data-narrow="2"] .wd-home-headrow { flex-direction: column; align-items: flex-start; gap: var(--wd-s-u10); }
 .wd-root[data-narrow="2"] .wd-home-actions { flex-wrap: wrap; padding-top: 0; }
 .wd-root[data-narrow="2"] .wd-home-sub { margin-top: var(--wd-s-u2); }
+
+/* P3：设置搜索 · 恢复默认 · 找键高亮 */
+.wd-modal-head .wd-set-search { margin-left: auto; margin-right: var(--wd-s-u6); width: 220px; max-width: 40vw; height: 26px; padding: 0 var(--wd-s-2); font-size: var(--wd-fs-pane); }
+.wd-set-results { display: flex; flex-direction: column; }
+.wd-set-result { display: flex; align-items: baseline; justify-content: space-between; gap: var(--wd-s-3); width: 100%; padding: var(--wd-s-2) var(--wd-s-u10); border: 0; border-bottom: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.wd-set-result:hover, .wd-set-result:focus-visible { background: var(--wd-hover); }
+.wd-set-result-t { font-size: var(--wd-fs-ui); color: var(--wd-text); }
+.wd-set-result-p { flex: none; font-size: var(--wd-fs-caption); color: var(--wd-text3); white-space: nowrap; }
+.wd-set-empty { padding: var(--wd-s-6) 0; color: var(--wd-text3); font-size: var(--wd-fs-ui); }
+.wd-set-row.is-found, .wd-set-field.is-found, .wd-set-sec.is-found, details.is-found { background: var(--wd-accent-soft); transition: background-color .18s var(--wd-ease); }
+.wd-set-side-foot { margin-top: auto; padding-top: var(--wd-s-3); }
+.wd-set-side-foot .wd-linkbtn { margin-left: 0; color: var(--wd-text3); font-size: var(--wd-fs-pane); }
+.wd-set-side-foot .wd-linkbtn:hover { color: var(--wd-text); }
+.wd-set-reset-group { display: flex; align-items: flex-start; gap: var(--wd-s-2); padding: var(--wd-s-2) 0; border-bottom: 1px solid var(--wd-border-soft); font-size: var(--wd-fs-ui); color: var(--wd-text); cursor: pointer; }
+.wd-set-reset-group input { margin-top: var(--wd-s-u2); accent-color: var(--wd-accent); }
+.wd-set-reset-group b { margin-right: var(--wd-s-u6); }
+.wd-set-reset-group .wd-set-row-d { display: inline; }
 `
 
 
