@@ -158,7 +158,7 @@
       aiTerminology: '',        // 默认术语偏好
       aiSendNotes: true,        // 默认允许把挂接笔记送给模型
       aiSendFullText: true,     // 默认允许 ④ 全文对话把全稿正文送给模型
-      aiRetainChats: true,      // 切换项目时是否保留内存里的 AI 对话线程
+      aiRetainChats: true,      // 是否随项目保存 / 恢复 AI 对话历史（关闭则仅当前会话内存，切项目即清空）
       // #8 导出默认（导出弹窗初始化时读取，可在弹窗里逐次覆盖）
       exportFormat: 'docx',     // 'docx' | 'md'
       exportScope: 'all',       // 'all' | 'current' | 'selected'

@@ -79,6 +79,7 @@ const ROUTES = [
   ['PUT', /^\/projects\/([\w-]+)\/chapters\/([\w-]+)\/comments$/, 'putChapterComments'],
   ['POST', /^\/projects\/([\w-]+)\/revise$/, 'revise', 'stream'],
   ['POST', /^\/projects\/([\w-]+)\/assistant\/chat$/, 'assistantChat', 'stream'],
+  ['PUT', /^\/projects\/([\w-]+)\/assistant\/threads$/, 'saveAssistantThread'],
   ['GET', /^\/projects\/([\w-]+)\/history\/notes\/([\w-]+)$/, 'listNoteHistory'],
   ['GET', /^\/projects\/([\w-]+)\/history\/notes\/([\w-]+)\/([A-Za-z0-9_-]+)$/, 'getNoteHistoryEntry'],
   ['POST', /^\/projects\/([\w-]+)\/history\/notes\/([\w-]+)\/restore$/, 'restoreNoteHistory'],

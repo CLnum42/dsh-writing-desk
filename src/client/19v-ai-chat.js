@@ -5,7 +5,8 @@
      *   - dock：③ 右栏停靠形态，固定问这一节 / 问我的笔记两种模式，与抽屉共用同一份线程池（同 scope 同一条会话）。
      * 章节模式下可点「本次参考」chips 增删 正文 / 规划 / 选中文字 / 笔记 / 文献 / 相邻小节；
      * 发送前用上下文 chips 明示范围；快捷任务只预填问题、不自动发送；回答可另存为 ai-chat 笔记。
-     * 对话历史只存客户端内存（每个 scope 一条线程），不落盘。 */
+     * 对话历史按项目存 ai-threads.json（每个 scope 一条线程）；同时仍保留内存线程池，
+     * 右栏与抽屉共享。关闭「AI 对话历史随项目保存」后只在当前会话内存保留。 */
 
     let aiChatMode = 'chapter'   // 右栏停靠页签模式：'chapter' | 'notes'
     /** 统一线程池：抽屉与右栏停靠页签共用同一份会话（同 scope key 即同一条线程）。 */
@@ -22,6 +23,71 @@
       if (mode === 'notes') return `${pid}::notes`
       if (mode === 'body') return `${pid}::body`
       return `${pid}::${mode}::${scopeId || ''}`
+    }
+
+    /** 对话历史保存给服务端前只带可还原的消息字段（不保存 AbortController / loading 等运行时状态）。 */
+    function aiThreadPersistSnapshot(thread) {
+      const messages = Array.isArray(thread && thread.messages) ? thread.messages : []
+      return {
+        messages: messages
+          .filter(m => m && !m.streaming && (String(m.content || '').trim() || String(m.error || '').trim()))
+          .map(m => {
+            const out = { role: m.role, content: String(m.content || '') }
+            if (m.mode) out.mode = m.mode
+            if (m.at) out.at = m.at
+            if (m.error) out.error = String(m.error)
+            if (Array.isArray(m.sources) && m.sources.length) out.sources = m.sources
+            if (Array.isArray(m.suggestions) && m.suggestions.length) out.suggestions = m.suggestions
+            return out
+          }),
+        include: { ...((thread && thread.include) || {}) },
+      }
+    }
+
+    const aiThreadSaveChains = new Map()
+    let aiHistorySaveWarned = false
+
+    /** 串行保存当前线程（空消息数组即删除）；失败只提示一次，不打断已完成的回答。 */
+    function aiPersistThread(pid, key, thread) {
+      if (!pid || !key) return Promise.resolve()
+      if (typeof appPref === 'function' && appPref('aiRetainChats', true) === false) return Promise.resolve()
+      const snapshot = aiThreadPersistSnapshot(thread)
+      const prior = aiThreadSaveChains.get(key) || Promise.resolve()
+      const next = prior.catch(() => {}).then(() => api(`/projects/${pid}/assistant/threads`, {
+        method: 'PUT', body: { key, ...snapshot },
+      })).then(() => { aiHistorySaveWarned = false }).catch(err => {
+        if (!aiHistorySaveWarned) {
+          aiHistorySaveWarned = true
+          try { toast('AI 对话历史保存失败：' + ((err && err.message) || '未知错误'), 'warn') } catch { /* ignore */ }
+        }
+      })
+      aiThreadSaveChains.set(key, next)
+      next.finally(() => { if (aiThreadSaveChains.get(key) === next) aiThreadSaveChains.delete(key) })
+      return next
+    }
+
+    /** 打开项目时恢复线程：服务端存相对作用域键，客户端拼回 `${pid}::scope`。关闭历史保存时不读取。 */
+    function aiHydrateThreads(pid, doc) {
+      if (!pid) return
+      for (const key of [...aiThreads.keys()]) if (key.startsWith(pid + '::')) aiThreads.delete(key)
+      if (typeof appPref === 'function' && appPref('aiRetainChats', true) === false) return
+      const list = doc && Array.isArray(doc.threads) ? doc.threads : []
+      for (const item of list) {
+        if (!item || typeof item.key !== 'string' || !Array.isArray(item.messages)) continue
+        const messages = item.messages
+          .filter(m => m && (m.role === 'user' || m.role === 'assistant') && (String(m.content || '').trim() || String(m.error || '').trim()))
+          .map(m => ({ ...m, streaming: false }))
+        if (!messages.length) continue
+        aiThreads.set(pid + '::' + item.key, {
+          messages,
+          sources: [],
+          error: '',
+          streaming: false,
+          controller: null,
+          draftText: '',
+          include: { ...aiDrawerDefaultInclude(), ...((item.include && typeof item.include === 'object') ? item.include : {}) },
+        })
+      }
     }
 
     /** 相邻小节（上一节 / 下一节，按全书展开顺序取紧邻单元），供衔接检查与上下文 chips。 */
@@ -301,10 +367,11 @@
       if (!text) { toast('先写下你想问的问题', 'warn'); return }
       if (typeof requireModel === 'function' && !requireModel()) return
       const mode = info.mode === 'notes' ? 'notes' : info.mode
-      const history = thread.messages.filter(m => !m.streaming && m.content && !m.error).map(m => ({ role: m.role, content: m.content }))
+      const history = thread.messages.filter(m => !m.streaming && m.content && !m.error).slice(-15).map(m => ({ role: m.role, content: m.content }))
       thread.error = ''
-      thread.messages.push({ role: 'user', content: text, mode })
-      const live = { role: 'assistant', content: '', streaming: true, suggestions: [], sources: [], mode }
+      const at = new Date().toISOString()
+      thread.messages.push({ role: 'user', content: text, mode, at })
+      const live = { role: 'assistant', content: '', streaming: true, suggestions: [], sources: [], mode, at }
       thread.messages.push(live)
       thread.draftText = ''
       thread.streaming = true
@@ -324,6 +391,7 @@
           aiRepaintSurface(surface)
           aiFocusInput(surface, 30)
         }
+        aiPersistThread(pid, info.key, thread)
       }
       const payload = aiDrawerPayload(info, [...history, { role: 'user', content: text }], thread)
       try {
@@ -534,6 +602,7 @@
                 btn.classList.toggle('is-on', !now)
                 btn.setAttribute('aria-pressed', String(!now))
                 btn.title = !now ? `点一下移除「${d.label}」` : `点一下加入「${d.label}」`
+                if (thread.messages.length) aiPersistThread(aiProjectId(), info.key, thread)
               },
             }, h('span', null, d.label), h('span', { class: 'wd-ai-chip-n' }, d.cnt))
             return btn
@@ -552,6 +621,7 @@
             btn.classList.toggle('is-on', !now)
             btn.setAttribute('aria-pressed', String(!now))
             btn.title = !now ? '点一下移除「全稿正文」' : '点一下加入「全稿正文」'
+            if (thread.messages.length) aiPersistThread(aiProjectId(), info.key, thread)
           },
         }, h('span', null, '全稿正文'), h('span', { class: 'wd-ai-chip-n' }, '全文'))
         wrap.appendChild(h('div', { class: 'wd-ai-context', role: 'group', 'aria-label': '本次发送的上下文' },
@@ -640,9 +710,16 @@
       const clearBtn = thread.messages.length
         ? h('button', {
             class: 'wd-iconbtn wd-ai-clear', type: 'button', title: surfaceMode === 'drawer' ? '清空当前对话' : '清空对话，重新开始', 'aria-label': '清空对话',
-            onClick: () => {
+            onClick: async () => {
+              const ok = await confirmDialog({
+                title: '清空当前对话？',
+                message: '当前线程的问答、来源与已保存的对话历史都会被删除，无法恢复。',
+                confirmText: '清空并删除', cancelText: '取消', danger: true,
+              })
+              if (!ok) return
               if (thread.streaming) aiStopThread(thread)
               thread.messages = []; thread.sources = []; thread.error = ''; thread.draftText = ''
+              aiPersistThread(aiProjectId(), info.key, thread)
               aiRepaintSurface(surfaceMode)
             },
           }, ic('trash', 13))
@@ -651,10 +728,11 @@
         : info.mode === 'notes' ? '只在你的笔记里检索'
           : info.mode === 'chapter' ? (surfaceMode === 'drawer' ? '回答仅供参考；不会自动写入正文' : '回答仅供参考；改动先进修订预览')
             : '回答仅供参考；不会自动写入正文'
+      const hintWithHistory = hintText + (thread.streaming || typeof appPref !== 'function' || appPref('aiRetainChats', true) === false ? '' : ' · 对话历史随项目保存')
       wrap.appendChild(h('div', { class: 'wd-ai-composer' },
         input,
         h('div', { class: 'wd-ai-composer-foot' },
-          h('span', { class: 'wd-ai-hint' }, hintText),
+          h('span', { class: 'wd-ai-hint' }, hintWithHistory),
           h('span', { class: 'grow' }),
           clearBtn,
           sendBtn,

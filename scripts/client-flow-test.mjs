@@ -238,6 +238,18 @@ function makeFetch() {
         { type: 'done', text: '这一段可以更紧凑。\n\n```wd-revise\n[]\n```', displayText: '这一段可以更紧凑。', suggestions: [{ original: '已经写了一段。', revised: '已经写了一段，更紧凑。', reason: '更紧凑' }] },
       ])
     }
+    if (method === 'PUT' && p === '/projects/p1/assistant/threads') {
+      if (!String(body.key || '').startsWith('p1::')) return json({ error: '无效的对话线程标识' }, 400)
+      const rel = String(body.key).slice('p1::'.length)
+      const rest = (server.aiThreads || []).filter(t => t.key !== rel)
+      if (Array.isArray(body.messages) && body.messages.length) {
+        rest.push({ key: rel, updatedAt: '2026-12-21T19:30:00.000Z', include: JSON.parse(JSON.stringify(body.include || {})), messages: JSON.parse(JSON.stringify(body.messages)) })
+      }
+      server.aiThreads = rest
+      server.aiThreadWrites = server.aiThreadWrites || []
+      server.aiThreadWrites.push(JSON.parse(JSON.stringify(body)))
+      return json({ ok: true, key: body.key, saved: !!(body.messages && body.messages.length), messageCount: (body.messages || []).length, threadCount: rest.length })
+    }
     if (method === 'POST' && p === '/projects/p1/revise') {
       return sseResponse([{ type: 'start' }, { type: 'delta', text: '改写结果' }, { type: 'done', text: '改写结果' }])
     }
@@ -258,7 +270,7 @@ function makeFetch() {
     }
     if (method === 'DELETE' && p === '/projects/p1') { server.projects = (server.projects || []).filter(x => x.id !== 'p1'); return json({ ok: true, backupId: 'p1-123', projectId: 'p1', name: server.project.name }) }
     if (method === 'GET' && p === '/projects') return json({ projects: JSON.parse(JSON.stringify(server.projects || [server.project])), dataDir: '/Users/x/data' })
-    if (method === 'GET' && p === '/projects/p1') return json({ project: JSON.parse(JSON.stringify(server.project)), stats: { chapterCount: 3, wordCount: 3703, noteCount: 3, fileCount: 0, refCount: 1 } })
+    if (method === 'GET' && p === '/projects/p1') return json({ project: JSON.parse(JSON.stringify(server.project)), stats: { chapterCount: 3, wordCount: 3703, noteCount: 3, fileCount: 0, refCount: 1 }, assistantThreads: { schema: 1, threads: JSON.parse(JSON.stringify(server.aiThreads || [])) } })
     if (method === 'GET' && p === '/models') return json({ models: server.models || [{ provider: 'mock', model: 'mock-fast', name: 'Mock Fast' }, { provider: 'mock2', model: 'mock-second', name: 'Mock Second' }] })
     if (method === 'GET' && p === '/projects/p1/outline') return json({ chapters: JSON.parse(JSON.stringify(server.outline || [])), revision })
     if (method === 'GET' && p === '/trash') return json(JSON.parse(JSON.stringify(server.trashData || { projects: [], notes: [], files: [], chapters: [], stats: { counts: { total: 0 }, bytes: 0 } })))
@@ -676,7 +688,7 @@ const factorySrc = `
   ${body}
   return {
     S, h, ic, appendChildren,
-    setRoot(el) { rootEl = el },
+    setRoot(el) { rootEl = el }, refreshChapterView, selectProject,
     render, currentSeg, setSeg, segCounts, inboxCounts, renderSegNav, noteInInbox,
     buildLibraryInner, refreshRegion, notePassesFilter, usageOf, WORKFLOW_SEGS,
     commitHasChanges, chapterHash, commitChangeSummary,
@@ -1071,6 +1083,32 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     check('③ 顶行为单行结构（纸签｜历史｜格式工具条槽位｜AI+提交），左栏底部不再孤立「…」', !!host.querySelector('.wd-chapter-head .wd-doc-toolbar-tools') && !host.querySelector('.wd-outline-foot') && !!host.querySelector('.wd-outline .wd-iconbtn[aria-label="更多"]'))
     check('③ 章节标题在编辑框内部，位于正文之前（可编辑）', !!chapterTitle && chapterTitle.value.length > 0 && !!host.querySelector('.wd-paper .wd-pf-write .wd-chapter-title-editor'))
     check('③ 章节标题与正文同在 .wd-pf-write 编辑容器内', !!host.querySelector('.wd-paper .wd-pf-write .wd-chapter-title-editor') && !!host.querySelector('.wd-paper .wd-pf-write .wd-draft-wrap'))
+  }
+  /* 批次一：纸面底部「下一节预告」——显示下一节标题、点击跳转；最后一节不渲染 */
+  {
+    S.ui.selectedChapterId = 'c2'
+    client.refreshChapterView()
+    await sleep(10)
+    const prev2 = host.querySelector('.wd-paper .wd-next-sec-preview')
+    const prevTitle = prev2 ? textOf(prev2.querySelector('.wd-next-sec-t')) : ''
+    check('批次一：③ 纸面底部显示「下一节预告」并带下一节标题（c2 → 第三章）',
+      !!prev2 && prev2.dataset.nextChapterPreview === 'c3' && textOf(prev2).includes('下一节预告')
+        && prevTitle === '第三章' && prevTitle !== '', prev2 && textOf(prev2))
+    if (prev2) fire(prev2, 'click', { target: prev2 })
+    await sleep(15)
+    check('批次一：点击「下一节预告」切到下一节，最后一节不再显示预告',
+      S.ui.selectedChapterId === 'c3' && !host.querySelector('.wd-next-sec-preview'),
+      { sel: S.ui.selectedChapterId, hasPreview: !!host.querySelector('.wd-next-sec-preview') })
+    S.ui.selectedChapterId = 'c1'
+    client.refreshChapterView()
+    await sleep(10)
+    const prev1 = host.querySelector('.wd-paper .wd-next-sec-preview')
+    check('批次一：含子节的章（c1 含 研究背景）整块算一节，预告指向下一节 第二章',
+      !!prev1 && prev1.dataset.nextChapterPreview === 'c2' && textOf(prev1.querySelector('.wd-next-sec-t')) === '第二章',
+      prev1 && textOf(prev1))
+    S.ui.selectedChapterId = 'c2'
+    client.refreshChapterView()
+    await sleep(10)
   }
   {
     const actions = host.querySelector('.wd-chapter-actions')
@@ -1999,6 +2037,35 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /--wd-error-soft:\s*color-mix\(/.test(css1a) && /--wd-shadow-menu:/.test(css1a) && /--wd-scrim:/.test(css1a)
       && /@media \(prefers-color-scheme: dark\)/.test(css1a)
       && !/#ffe873|#fff3b0|#22345c|rgba\(20, 24, 31|var\(--wd-danger/.test(cssAll.slice(1).join('\n') + parts.filter(t => !t.includes('--wd-t: background-color var(--wd-dur)')).join('\n')))
+  /* ── 批次一：令牌补齐 / 深色低频界面 / 标尺接入 ── */
+  {
+    const cssJoined = cssAll.join('\n')
+    const usedVars = [...new Set([...cssJoined.matchAll(/var\((--wd-[a-z0-9-]+)/g)].map(m => m[1]))]
+    const defVars = new Set([...cssJoined.matchAll(/(--wd-[a-z0-9-]+)\s*:/g)].map(m => m[1]))
+    const missingVars = usedVars.filter(v => !defVars.has(v))
+    check('批次一：样式引用的 CSS 令牌全部有定义（补齐 --wd-bg-soft / --wd-bg-elev / --wd-panel2 / --wd-err / --wd-fs-sm）',
+      missingVars.length === 0
+        && /--wd-panel2:\s*var\(--wd-bg1\)/.test(css1a) && /--wd-bg-soft:\s*var\(--wd-bg2\)/.test(css1a)
+        && /--wd-bg-elev:\s*var\(--wd-bg\)/.test(css1a) && /--wd-err:\s*var\(--wd-error\)/.test(css1a)
+        && /--wd-fs-sm:\s*var\(--wd-fs-pane\)/.test(css1a), missingVars)
+    const cssRich = cssAll[3]
+    check('批次一：深色低频界面修正（严重度徽章走 --wd-on-accent、浮层阴影走阴影令牌、纸纹深色媒体兜底）',
+      /\.wd-ac-sev\.is-block \{[^}]*color: var\(--wd-on-accent\)/.test(cssRich)
+        && /\.wd-ac-sev\.is-warn \{[^}]*color: var\(--wd-on-accent\)/.test(cssRich)
+        && /\.wd-focus-dock \{[^}]*box-shadow: var\(--wd-shadow-3\)/.test(cssRich)
+        && /\.wd-ai-drawer \{[^}]*box-shadow: var\(--wd-shadow-drawer\)/.test(cssRich)
+        && /\.wd-focus-pane \{[^}]*box-shadow: var\(--wd-shadow-3\)/.test(cssRich)
+        && /:root:not\(\[data-wd-theme\]\) \.wd-app\[data-grain="1"\] \.wd-paper::before/.test(css1a)
+        && !/\.wd-ac-sev\.is-(block|warn) \{[^}]*color: #fff/.test(cssRich))
+    const residualDecls = []
+    for (const m of cssJoined.matchAll(/(^|[;{\s])(font-size|gap|row-gap|column-gap|padding(?:-(?:top|right|bottom|left))?|margin(?:-(?:top|right|bottom|left))?)\s*:\s*([^;}{]+)/g)) {
+      const prop = m[2], val = m[3]
+      if (prop === 'font-size' && /^\s*(11|12|13|14|16)px\s*$/.test(val)) residualDecls.push(m[0].trim().slice(0, 80))
+      else if (prop !== 'font-size' && /(^|\s)-?(4|8|12|16|20|24|32|40|56)px(\s|$)/.test(val)) residualDecls.push(m[0].trim().slice(0, 80))
+    }
+    check('批次一：UI 标尺令牌接入（样式表字号 11/12/13/14/16px 与标尺间距 4/8/12/16/20/24/32/40/56px 字面量已清零）',
+      residualDecls.length === 0 && /--wd-fs-pane:\s*12px/.test(css1a) && /--wd-s-3:\s*12px/.test(css1a), residualDecls.slice(0, 6))
+  }
   check('P4 空态统一：样式与源码里不再有旧空态类（wd-mat-empty / wd-mat-refempty / wd-note-nav-empty / wd-note-detail-empty）',
     !/wd-mat-empty|wd-mat-refempty|wd-note-nav-empty|wd-note-detail-empty/.test(parts.join('\n') + cssAll.join('\n')))
   const emptyDom = client.emptyState({ icon: 'note', title: '还没有笔记', hint: '点「新建」从零写一条。', action: client.h('button', { class: 'wd-btn' }, '新建') })
@@ -2027,7 +2094,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     /\.wd-note-detail \.wd-note-title-input \{[^}]*min-height: 24px; max-height: calc\(1\.4em \* 2 \+ 6px\);[^}]*font-size: 15px; font-weight: 600;/.test(css1c)
       && /\.wd-note-titlewrap:focus-within \.wd-note-title-input \{ max-height: 132px; \}/.test(css1c)
       && /\.wd-note-tagrow \{[^}]*border-bottom: 0;/.test(css1c)
-      && /\.wd-note-body \{[^}]*padding: 8px 12px 8px; overflow: hidden;/.test(css1c)
+      && /\.wd-note-body \{[^}]*padding: var\(--wd-s-2\) var\(--wd-s-3\) var\(--wd-s-2\); overflow: hidden;/.test(css1c)
       && /\.wd-note-editorwrap \{[^}]*min-height: 0;/.test(css1c)
       && /\.wd-note-richbox \{[^}]*display: flex; flex-direction: column; flex: 1 1 0; min-height: 0;/.test(css1c)
       && /\.wd-note-detail \.wd-note-richbox \.wd-rich-toolbar \{[^}]*padding: 3px 5px; border: 1px solid var\(--wd-border\); border-bottom: 0; border-radius: var\(--wd-r-sm\) var\(--wd-r-sm\) 0 0;/.test(css1c)
@@ -3595,6 +3662,25 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
         && textOf(setModal).includes('术语与人名偏好') && textOf(setModal).includes('会发送给当前模型服务')
         && Array.from(aiSel.children).some(o => String(textOf(o)).includes('跟随右上角当前模型')),
       setModal && textOf(setModal).slice(0, 280))
+    /* 批次一：术语表入口收进「设置 → AI 辅助」，叠加打开并与 ④ 检查页共用同一弹窗 */
+    {
+      const termOpenBtn = setModal && setModal.querySelector('[data-ai-open-terminology]')
+      check('批次一：项目设置「AI 辅助」提供术语表入口按钮（显示当前条数）',
+        !!termOpenBtn && textOf(termOpenBtn).includes('管理术语表'), termOpenBtn && textOf(termOpenBtn))
+      if (termOpenBtn) {
+        fire(termOpenBtn, 'click', { target: termOpenBtn })
+        await sleep(10)
+        const mods = doc.body.querySelectorAll('.wd-modal')
+        const topTerm = mods[mods.length - 1]
+        check('批次一：点击术语表入口在设置弹窗上方叠加打开「术语表」弹窗（行编辑器可用）',
+          mods.length === 2 && !!topTerm && textOf(topTerm).includes('术语表')
+            && !!topTerm.querySelector('.wd-term-row') && !!topTerm.querySelectorAll('button').some(b => textOf(b).includes('保存术语表')), mods.length)
+        client.closeModal(true)
+        await sleep(5)
+        check('批次一：关闭术语表后回到设置弹窗（不丢设置页状态）',
+          doc.body.querySelectorAll('.wd-modal').length === 1 && !!doc.body.querySelector('.wd-settings-panel') && doc.body.contains(setModal))
+      }
+    }
     if (aiSel && toneIn && termIn) {
       const opt = Array.from(aiSel.children).find(o => String(textOf(o)).includes('Mock Fast'))
       aiSel.value = opt ? opt.value : ''
@@ -3971,6 +4057,26 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && payload.include && payload.include.draft === true && payload.include.plan === true && payload.include.selection === true && payload.include.adjacent === true
       && payload.selectedText === '已经写了一段。' && payload.messages.length === 1 && payload.messages[0].role === 'user' && payload.messages[0].content === '帮我改得更紧凑',
     payload)
+  const historySaveCall = calls.slice(beforeSend).find(c => c.method === 'PUT' && c.path === '/projects/p1/assistant/threads')
+  check('批次二：一轮对话完成后落盘（完整 key、两条消息、include 与建议改法随行）',
+    !!historySaveCall && historySaveCall.body.key === 'p1::chapter::c2' && historySaveCall.body.messages.length === 2
+      && historySaveCall.body.messages[0].role === 'user' && historySaveCall.body.messages[1].role === 'assistant'
+      && historySaveCall.body.messages[1].content === '这一段可以更紧凑。'
+      && historySaveCall.body.messages[1].suggestions[0].original === '已经写了一段。' && historySaveCall.body.messages[1].suggestions[0].revised === '已经写了一段，更紧凑。'
+      && historySaveCall.body.include && historySaveCall.body.include.draft === true && !('streaming' in historySaveCall.body.messages[1]),
+    historySaveCall && historySaveCall.body)
+  {
+    const chipAfter = host.querySelector('[data-ai-include="draft"]')
+    if (chipAfter) chipAfter.click()
+    await sleep(15)
+    const offSave = calls.filter(c => c.method === 'PUT' && c.path === '/projects/p1/assistant/threads').at(-1)
+    if (chipAfter) chipAfter.click()
+    await sleep(15)
+    const onSave = calls.filter(c => c.method === 'PUT' && c.path === '/projects/p1/assistant/threads').at(-1)
+    check('批次二：有消息的线程切换 include 也会落盘，重开后保留上下文选择',
+      !!offSave && offSave.body.include.draft === false && !!onSave && onSave.body.include.draft === true,
+      { off: offSave && offSave.body.include, on: onSave && onSave.body.include })
+  }
   check('流式回答渲染：用户气泡 + 助手回答正文（去掉代码块后的展示文本）',
     !!host.querySelector('.wd-ai-msg.is-user') && textOf(host.querySelector('.wd-ai-msg.is-user')).includes('帮我改得更紧凑')
       && !!host.querySelector('.wd-ai-msg.is-assistant .wd-ai-text') && textOf(host.querySelector('.wd-ai-msg.is-assistant .wd-ai-text')) === '这一段可以更紧凑。'
@@ -3993,6 +4099,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     { rev: revCall && revCall.body, preview: S.transient.preview && S.transient.preview.text })
 
   // 错误提示
+  const beforeErrSend = calls.length
   const inpErr = host.querySelector('.wd-ai-input')
   inpErr.value = 'ERROR 请失败'
   fire(inpErr, 'input', { target: inpErr })
@@ -4002,6 +4109,11 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     !!host.querySelector('.wd-ai-err') && textOf(host.querySelector('.wd-ai-err')).includes('模拟对话失败')
       && !!host.querySelector('.wd-ai-send') && textOf(host.querySelector('.wd-ai-send')) === '发送',
     host.querySelector('.wd-ai-err') && textOf(host.querySelector('.wd-ai-err')))
+  const errHistoryCall = calls.slice(beforeErrSend).find(c => c.method === 'PUT' && c.path === '/projects/p1/assistant/threads')
+  check('批次二：模型报错也把该轮错误记录落盘（不把它误当成功回答）',
+    !!errHistoryCall && errHistoryCall.body.messages.length === 4 && errHistoryCall.body.messages[3].role === 'assistant'
+      && errHistoryCall.body.messages[3].error === '模拟对话失败' && errHistoryCall.body.messages[3].content === '',
+    errHistoryCall && errHistoryCall.body.messages)
 
   // 切「问我的笔记」
   host.querySelector('[data-ai-mode="notes"]').click()
@@ -4316,6 +4428,84 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   // 素材列表类型筛选含「AI 对话」
   const libSrcForAi = fs.readFileSync(path.join(dir, '19e-render-library.js'), 'utf8')
   check('第三批 #16：笔记类型定义与筛选新增 AI 对话（独立于本地笔记）', /\['ai-chat', 'AI 对话'\]/.test(libSrcForAi) && /if \(n\.kind === 'ai-chat'\) return 'ai-chat'/.test(libSrcForAi) && /k === 'ai-chat'/.test(libSrcForAi), '')
+
+  /* ── 批次二：AI 对话历史恢复与清空确认 ── */
+  {
+    client.closeAiDrawer(); await sleep(5)
+    while (doc.body.querySelector('.wd-modal')) client.closeModal(true)
+    server.aiThreads = [{
+      key: 'chapter::c2',
+      updatedAt: '2026-12-21T19:31:00.000Z',
+      include: { draft: true, plan: true, selection: true, notes: false, refs: true, adjacent: true, body: true },
+      messages: [
+        { role: 'user', content: '重开前的问题', mode: 'chapter', at: '2026-12-21T19:30:00.000Z' },
+        {
+          role: 'assistant', content: '重开前的回答。[1]', mode: 'chapter', at: '2026-12-21T19:30:01.000Z',
+          sources: [{ index: 1, id: 'n1', title: '已挂的笔记', kind: 'local', kindLabel: '笔记', label: '[1] 已挂的笔记（笔记）', snippet: '挂在第一章。', score: 12 }],
+          suggestions: [{ original: '已经写了一段。', revised: '这是重开后的改法。', reason: '恢复测试' }],
+        },
+      ],
+    }]
+    client.aiChatThreads.clear()
+    await client.selectProject('p1')
+    await sleep(40)
+    const restored = client.aiChatThreads.get('p1::chapter::c2')
+    check('批次二：打开项目从 assistantThreads 恢复线程（相对 key → p1 前缀），保留 include 选择',
+      !!restored && restored.messages.length === 2 && restored.messages[1].content === '重开前的回答。[1]'
+        && restored.include.notes === false && restored.include.draft === true && restored.streaming === false,
+      restored && { messages: restored.messages.length, include: restored.include })
+    S.ui.mode = 'write'; S.ui.selectedChapterId = 'c2'; S.ui.rightOpen = true; S.ui.leftOpen = true; S.ui.focusMode = false
+    client.render(); await sleep(20)
+    client.openAiDrawer(); await sleep(20)
+    const drawerR = host.querySelector('.wd-ai-drawer')
+    check('批次二：恢复后的抽屉能渲染问答、来源与建议改法',
+      !!drawerR && drawerR.querySelectorAll('.wd-ai-msg').length === 2 && textOf(drawerR).includes('重开前的问题')
+        && textOf(drawerR).includes('重开前的回答。') && !!drawerR.querySelector('.wd-ai-source') && !!drawerR.querySelector('.wd-ai-suggest'),
+      drawerR && textOf(drawerR).slice(0, 260))
+    const beforeResume = calls.length
+    const resumeInp = host.querySelector('.wd-ai-drawer .wd-ai-input')
+    if (resumeInp) {
+      resumeInp.value = '恢复后追问'
+      fire(resumeInp, 'input', { target: resumeInp })
+      fire(resumeInp, 'keydown', { key: 'Enter', shiftKey: false })
+    }
+    await sleep(100)
+    const resumeCall = calls.slice(beforeResume).find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/chat')
+    check('批次二：恢复后继续追问会把已存历史带入请求',
+      !!resumeCall && resumeCall.body.messages.length === 3 && resumeCall.body.messages[0].content === '重开前的问题'
+        && resumeCall.body.messages[1].content === '重开前的回答。[1]' && resumeCall.body.messages[2].content === '恢复后追问',
+      resumeCall && resumeCall.body.messages)
+    const clearR = host.querySelector('.wd-ai-clear')
+    if (clearR) clearR.click()
+    await sleep(10)
+    const confirmR = doc.body.querySelector('.wd-modal')
+    check('批次二：清空已保存的对话历史先弹出破坏性确认',
+      !!confirmR && textOf(confirmR).includes('清空当前对话') && !!confirmR.querySelector('.wd-btn-danger'),
+      confirmR && textOf(confirmR).slice(0, 160))
+    const confirmRBtn = confirmR && confirmR.querySelectorAll('button').find(b => textOf(b).includes('清空并删除'))
+    if (confirmRBtn) confirmRBtn.click()
+    await sleep(40)
+    const lastWrite = calls.filter(c => c.method === 'PUT' && c.path === '/projects/p1/assistant/threads').at(-1)
+    check('批次二：确认后清空线程、重绘为空白，并发送空 messages 删除服务器历史',
+      restored.messages.length === 0 && !server.aiThreads.some(t => t.key === 'chapter::c2')
+        && !!lastWrite && Array.isArray(lastWrite.body.messages) && lastWrite.body.messages.length === 0
+        && !!host.querySelector('.wd-ai-drawer .wd-ai-empty'),
+      { count: restored.messages.length, last: lastWrite && lastWrite.body.messages.length })
+    client.closeAiDrawer(); await sleep(5)
+
+    server.aiThreads = [{ key: 'chapter::c2', updatedAt: '2026-12-21T19:32:00.000Z', include: {}, messages: [{ role: 'user', content: '关闭保存时不应恢复' }] }]
+    client.saveAppPrefs({ aiRetainChats: false })
+    client.aiChatThreads.clear()
+    await client.selectProject('p1')
+    await sleep(30)
+    check('批次二：关闭「AI 对话历史随项目保存」后，打开项目不读取已存历史',
+      !client.aiChatThreads.has('p1::chapter::c2'), [...client.aiChatThreads.keys()])
+    client.saveAppPrefs({ aiRetainChats: true })
+    await client.selectProject('p1')
+    await sleep(30)
+    check('批次二：重新开启后同一项目历史可再次恢复',
+      !!client.aiChatThreads.get('p1::chapter::c2') && client.aiChatThreads.get('p1::chapter::c2').messages[0].content === '关闭保存时不应恢复')
+  }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)
 process.exit(fails ? 1 : 0)

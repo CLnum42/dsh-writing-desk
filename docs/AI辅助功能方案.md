@@ -1,6 +1,6 @@
 # AI 辅助功能设计方案
 
-> 状态：P0、P1、P2 均已实施（2026-12-20）；第三批补充「AI 对话抽屉」与「统稿增量缓存」已实施（2026-12-21）；#16 收尾——右栏 AI 页签与全局 `✦ AI` 抽屉统一为同一渲染函数与共享线程池，并新增「相邻小节」上下文（2026-12-21）
+> 状态：P0、P1、P2 均已实施（2026-12-20）；第三批补充「AI 对话抽屉」与「统稿增量缓存」已实施（2026-12-21）；#16 收尾——右栏 AI 页签与全局 `✦ AI` 抽屉统一为同一渲染函数与共享线程池，并新增「相邻小节」上下文（2026-12-21）；AI 对话历史已改为按项目持久化（2026-12-21 晚，见 §13.4）
 > 日期：2026-12-20（2026-12-21 补记）
 > 范围：写作台四视图（① 素材 / ② 大纲整理 / ③ 章节 / ④ 全文）的 AI 入口、交互协议、上下文与数据安全边界
 >
@@ -11,6 +11,8 @@
 > **P2 实施摘要**：设置页新增「AI 辅助」页签（项目默认模型、长期学术语气 ≤500 字、术语与人名偏好 ≤1000 字，`applyAiPrefs` 统一注入全部主要 AI 调用的系统提示末尾；明确数据说明，不自动后台请求）；版本历史新增「AI」筛选（仅 `before-generate / before-revise / before-full-generate / before-plan / before-links`）；① 未挂章节笔记清单新增「✦ 建议归类」（`POST /projects/:pid/notes/classify-suggestions`，只读候选按章节分组、最多 40 条、默认勾选可逐条 / 按章节取消，确认后只追加关联、不改正文、`before-links` 快照可撤销）；笔记详情新增「AI 要点」（`POST /projects/:pid/notes/:nid/keypoints`，3–5 条、独立字段 `aiKeypoints`、不覆盖正文、正文更新后标「待更新」）；批注页新增选择模式与「合并为阅读小结」（`POST /projects/:pid/notes/reading-summary`，2–20 条批注只读预览，可在弹窗编辑标题正文，确认后新建独立笔记，不改原批注）。
 
 > **第三批补充实施摘要（2026-12-21）**：③ 右栏新增「AI」页签（`src/client/19v-ai-chat.js` + `POST /projects/:pid/assistant/chat` SSE，共享 `src/shared/assistant-format.js`），支持「问这一节」（按勾选注入正文 / 规划 / 选中文字 / 挂接笔记 / 可引文献 / 相邻小节，回答中的 `wd-revise` 建议改法显示为建议卡，一键定位原文并送进修订预览，不直接改正文）与「问我的笔记」（本地检索笔记与批注并编号 `[1]…` 标注来源，点编号或来源打开原笔记）；④ 全文 AI 统稿的局部扫描增加 `audit-cache.json` 按章哈希复用与长书分批（`MAX_SCAN=10` / `LOCAL_BUDGET=60000`，超出部分待下次并可「继续扫描」）。#16 收尾后，③ 右栏「AI」页签与全局 `✦ AI` 抽屉是同一组件的停靠 / 抽屉两种形态（同一 `renderAiConversation` 与共享线程池 `aiThreads`）。详见 §13，现行实现口径以 [架构与实现现状.md](./架构与实现现状.md) §8 为准。
+
+> **对话历史持久化摘要（2026-12-21 晚）**：每个项目新增 `ai-threads.json`（相对作用域 key；单线程 60 条 / 80 线程 / 300 万字总额），打开项目恢复消息、来源、建议改法与上下文勾选；回答完成 / 报错 / 停止后串行 `PUT /projects/:pid/assistant/threads`，清空需确认并以 `messages:[]` 删除；设置「AI 对话历史随项目保存」默认开，关闭后不保存 / 不读取。详见 §13.4。
 
 ## 一、结论先行
 
@@ -398,7 +400,7 @@
 - **引用完整性**：修订丢失引用、生成未知引用键都会在预览中显式警告；无法通过校验的文献键不会被静默写入。
 - **上下文透明**：每次生成 / 规划预览都能看到材料范围、截断情况、可用文献数和模型名。
 - **入口一致**：① 建议归类、② AI 规划、③ AI 辅助 + 选区改写 + 本节检查、④ AI 统稿 + 选区改写，全部符合「A / B / C 三种交互原型」。
-- **不隐式调用**：打开项目、保存、导出、Git 同步都不产生模型请求；AI 对话只由用户点击发送触发，对话历史仅保存在客户端内存。
+- **不隐式调用**：打开项目、保存、导出、Git 同步都不产生模型请求；AI 对话只由用户点击发送触发。对话历史默认随项目保存在本机 `ai-threads.json`（会进入备份与 Git），不会额外发送给模型，关闭「AI 对话历史随项目保存」后不写盘。
 - **对话与缓存**：AI 对话两模式都不直接改写正文或笔记，修改建议必须进入修订预览由作者确认；「问我的笔记」只引用检索到的项目笔记 / 批注编号；统稿缓存命中不调用模型、缓存写入只在单章扫描成功后发生，未命中且超预算的章节明确列为待下次。
 - **可测试**：每个新增端点有解析与校验单测；客户端流程测试覆盖预览、取消、陈旧选段、应用、撤销、上下文清单展示与全文选区改写。
 
@@ -422,7 +424,7 @@
 - **问这一节**：沿用「本次参考」勾选体系（`.wd-ai-chip[data-ai-include]`：正文 / 规划 / 选中文字 / 笔记 / 文献，各显示计数；未选中正文文字时「选中文字」不可勾）。请求体 `{mode:'chapter',chapterId,messages,include,selectedText,provider,model}`；提示词由 `buildChapterAssistantPrompt` 组装：项目名与当前章节编号 / 路径、`【写作要求】`、`【本节要点】`、`【作者当前选中的文字】`（≤2500 字）、`【规划】`（本节及下级 ≤3500 字）、`【当前章节正文】`（≤8000 字）、`【本节挂接的笔记】`（本节含下级最多 8 条、每条 ≤600 字）、`【可引文献】`（按 `refKeys` 限制或全部，最多 14 篇 `briefRef`）、`【之前的对话（供衔接）】`（最近 8 轮）与 `【作者的问题】`。系统提示要求回答末尾附 ` ```wd-revise ` JSON 代码块 `[{original,revised,reason}]`（`original` 必须逐字出现在正文或选中文字，最多 3 条）。
 - **建议改法的安全落地**：服务端 `extractReviseSuggestions` 解析并校验代码块（非空、original ≠ revised、去重、最多 6 条），`done` 事件返回 `displayText` 与 `suggestions`；客户端把每条渲染为建议卡（原句 → 改后 + 理由）。点「送进修订预览」时在当前章正文（再试 trim）定位 `original` 设为选区，调用既有 `reviseSelection('revise', {sel, instruction})` 走预览 / 快照 / 撤销流程；定位不到则提示手动修改。**对话回答本身不写入正文或笔记**。
 - **问我的笔记**：请求体 `{mode:'notes',messages,provider,model}`；共享 `rankNotesForQuery` 本地检索项目笔记与批注（标题 +8 / 标签 +5 / 正文 +2 + 命中次数最多 +5，Zotero 批注 / 笔记 ×0.9，无命中回退最近 4 条，最多 6 条），`buildNotesAssistantPrompt` 组装编号资料与 `sources`（`{index,id,title,kind,kindLabel,label,snippet,score}`），系统提示要求按 `[1]` 标注且不得虚构；回答中 `[n]` 渲染为可点引用，点击或点来源 chip 调 `openNoteModal(noteId)` 打开原笔记（切到 ① 素材并打开详情）。
-- **协议与状态**：`POST /projects/:pid/assistant/chat` 走 SSE，先发 `{type:'start',mode,chapterId,sources}`，随后 `delta`，成功 `done`（chapter 带 `displayText` / `suggestions`，notes 带 `sources`），中止发 `aborted`，异常发 `error`；最后一条消息必须是 user，否则 400。对话线程按 `${projectId}::notes` 或 `${projectId}::chapter::${chapterId}` 存在客户端内存（消息、sources、loading/error、输入草稿），不落盘；「清空」仅清当前线程。
+- **协议与状态**：`POST /projects/:pid/assistant/chat` 走 SSE，先发 `{type:'start',mode,chapterId,sources}`，随后 `delta`，成功 `done`（chapter 带 `displayText` / `suggestions`，notes 带 `sources`），中止发 `aborted`，异常发 `error`；最后一条消息必须是 user，否则 400。客户端内存线程按 `${projectId}::notes` 或 `${projectId}::chapter::${chapterId}` 组织（`streaming/controller/draftText` 等只在内存）；持久化的问答历史见 §13.4，不再只存内存。
 - **测试**：`scripts/assistant-chat-test.mjs` 覆盖 `extractReviseSuggestions`、`rankNotesForQuery`、两模式提示词与 SSE mock；`client-flow-test.mjs` 覆盖页签 / 勾选切换 / 发送 payload / 流式回答 / 建议卡送进 `/revise` 且正文未改 / 错误行 / 问笔记 `[1]` 来源打开原笔记。
 
 ### 13.2 ④ 全文统稿增量缓存与长书分批
@@ -437,3 +439,11 @@
 - **单一渲染函数**：`19v-ai-chat.js` 重写为 `renderAiConversation(info, surface, opts)`，`surface` 为 `'dock'`（③ 右栏 AI 页签）或 `'drawer'`（全局 `✦ AI` 抽屉）；`buildAiChatBody` 与 `renderAiDrawerLayer` 都调用它。线程池 `aiThreads = new Map()`，`aiChatThreads` / `aiDrawerThreads` 指向同一 Map，key 为 `pid::mode::scopeId`，右栏与抽屉同一 scope 即同一条会话；`aiChapterScope` / `aiAssistantSend` / `aiNotesScope` 统一两侧的上下文组装、发送、SSE 流式回填、停止与清空。
 - **相邻小节上下文**：客户端 `aiAdjacentSections(chapterId)` 按 `flattenOutline` 顺序取上一节 / 下一节（首节无上一节、末节无下一节）；章节「本次参考」新增第 6 个可点 chip `adjacent`，抽屉顶部作用域 chips 明示「相邻小节：上一节 … · 下一节 …」；默认 `include.adjacent: true`（旧线程自动补键，可取消勾选）。服务端 `adjacentChapterUnits(chapters, chapterId)` 返回 `{prev, next}`（`id / title / number / depth / draft`），`buildChapterAssistantPrompt` 仅在 `include.adjacent === true` 时追加「【相邻小节（供衔接参考）】」，上一节 / 下一节正文各截断 1500 字、合计 ≤3500 字；未勾选不发送，旧调用行为不变。
 - **测试**：`assistant-chat-test.mjs` 覆盖相邻单元顺序 / 边界、提示词开关与 SSE `include.adjacent`；`client-flow-test.mjs` 覆盖右栏 6 chips、抽屉相邻 chip 可开关、`aiChatThreads === aiDrawerThreads` 与同 scope key 共享会话；`academic-profile-test.mjs` 覆盖统一渲染与相邻小节接线。
+
+### 13.4 AI 对话历史持久化（2026-12-21 晚，已实施）
+
+- **数据文件**：`projects/<pid>/ai-threads.json`，`{schema:1,threads:[{key,updatedAt,include,messages}]}`。`key` 在文件里是相对作用域（`chapter::c2` / `notes` / `body` / `outline::<cid>` / `library::<noteId|all>`），`selectProject` 调用 `aiHydrateThreads` 拼回 `${pid}::scope`；项目备份恢复成副本后仍沿用历史。`messages` 只保留 `role / content / mode / at`（assistant 另可带 `error / sources / suggestions`），`include` 只保留 7 个白名单布尔键，不保存 `streaming / controller / AbortController`。`src/ai-threads.js` 负责规范化、去重、相对作用域键校验和上限：每线程最近 60 条消息、项目最近 80 条线程、单条消息 ≤12000 字、项目内容总字数预算 300 万，按 `updatedAt` 倒序淘汰更旧线程。对话历史随项目进入备份包 / Git，和笔记一样是本机明文数据。
+- **读写协议**：`GET /projects/:pid` 的响应带 `assistantThreads`；客户端 `selectProject` 先 `aiHydrateThreads` 再渲染。`aiAssistantSend` 在 `done` / `error` / `aborted` 收尾时调用 `aiPersistThread`，后者按线程 key 串行 `PUT /projects/:pid/assistant/threads`（body `{key,messages,include}`）；请求只带最近 15 条非错误历史消息（再加本轮提问，服务端仍截最近 16 条）。messages 为空数组即删除该线程；清空对话前弹 `confirmDialog`（「清空当前对话？」→ 取消 / 清空并删除），确认后才清内存并发送空 messages。保存失败只 toast 一次，不打断已完成的回答；页面在流式生成中刷新时，该轮不保证保存（尚未 `finish`）。
+- **恢复内容**：重新打开项目后，右栏页签 / 全局抽屉的同一 scope 线程显示历史问答，恢复 `sources`（点击来源仍打开原笔记）、`suggestions`（仍可「送进修订预览」，仍走当前正文的原句定位）和每个线程的 `include` 勾选（缺省按 app 默认补齐）。每条消息新增可选 `at`；`thread.error` 仅内存，但 assistant 消息的 `error` 会随历史保存并可恢复显示。
+- **设置与隐私**：设置 → AI 辅助 的应用默认改为「AI 对话历史随项目保存」（沿用 `aiRetainChats` 偏好，默认开）。关闭后 `aiPersistThread` 不写入、`aiHydrateThreads` 不读取；原切换项目时清空内存线程的代码保留。关闭不会自动删除以前已保存的历史文件，重新开启可再次恢复；用户在当前对话里「清空」会删除磁盘上的该线程历史。对话历史仍不会进入导出 / 引文检查，也不会在任何后台操作中发模型请求。
+- **测试**：`assistant-chat-test.mjs` 覆盖 `aiThreadScopeKey` / 规范化上限（80 线程、60 消息）、PUT 保存 / 来源与 suggestions 保留 / 跨 scope、GET 项目恢复字段、`messages:[]` 删除、跨项目 key 与非数组 messages 400；`client-flow-test.mjs` 覆盖一轮对话后落盘、include 变化落盘、错误轮落盘、打开项目从 `assistantThreads` 恢复并渲染来源 / 建议、清空确认与删除、关闭开关不读取 / 重新开启恢复。

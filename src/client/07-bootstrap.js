@@ -152,6 +152,7 @@
         S.data.files = files.files || []
         S.data.versions = versions.versions || []
         S.data.outline = outline.chapters || []
+        if (typeof aiHydrateThreads === 'function') aiHydrateThreads(id, pr.assistantThreads)
         clearWordCountCache()
         S.data.outlineRevision = typeof outline.revision === 'number' ? outline.revision : (typeof S.data.project.outlineRevision === 'number' ? S.data.project.outlineRevision : 0)
         if (typeof clearRemovedCommentCache === 'function') { try { clearRemovedCommentCache() } catch { /* ignore */ } }

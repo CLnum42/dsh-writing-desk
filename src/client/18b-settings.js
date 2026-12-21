@@ -328,7 +328,7 @@
         frag.appendChild(h('div', { class: 'wd-settings-stack' },
           h('label', { class: 'wd-settings-check' }, appNotesCk, ' 默认发送挂接笔记（关闭后「笔记」上下文默认不加，仍可在抽屉里临时点选）'),
           h('label', { class: 'wd-settings-check' }, appFullCk, ' 默认发送全稿正文（关闭后 ④ 全文对话只带大纲与要求，不带正文措辞；仍可在抽屉里临时点选）'),
-          h('label', { class: 'wd-settings-check' }, appRetainCk, ' 切换项目时保留内存里的 AI 对话线程（关闭后切换项目即清空，任何情况都不自动落盘）'),
+          h('label', { class: 'wd-settings-check' }, appRetainCk, ' AI 对话历史随项目保存（关闭后不保存 / 不读取，切换项目即清空当前内存线程）'),
         ))
         frag.appendChild(h('div', { class: 'wd-settings-actions' },
           h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { appAiSaveBtn: '1' }, onClick: async e => {
@@ -404,6 +404,33 @@
           termIn,
           h('div', { class: 'wd-data-sub' }, '用来统一译名、理论术语、体例与引证习惯；请只写长期稳定的偏好，不要把单次任务要求写在这里。'),
         ))
+        // 项目术语表入口收进「AI 辅助」：与 ④ 检查页「本机文字体检 → 术语表」、命令面板共用同一份数据与弹窗（叠在设置弹窗上方）
+        {
+          const termCount = typeof textLintTermsOfProject === 'function'
+            ? textLintTermsOfProject().length
+            : (Array.isArray(proj.terminology) ? proj.terminology.length : 0)
+          const termOpenBtn = h('button', {
+            class: 'wd-btn wd-btn-sm', type: 'button', dataset: { aiOpenTerminology: '1' },
+            title: '维护统一术语与常见异体 / 误写；保存后 ④ 检查页会重新体检，之后的 AI 调用也会把它作为术语偏好发送',
+            onClick: () => {
+              if (typeof openTerminologyModal !== 'function') return
+              openTerminologyModal({
+                onSaved: list => {
+                  const n = Array.isArray(list) ? list.length : 0
+                  termOpenBtn.textContent = `管理术语表（${n} 条）…`
+                  setStatus(`项目术语表已保存（${n} 条），之后发起的 AI 调用会按术语表发送偏好`, 'wd-ok-text')
+                },
+              })
+            },
+          }, ic('book', 13), `管理术语表（${termCount} 条）…`)
+          frag.appendChild(h('div', { class: 'wd-settings-field' },
+            h('label', null, '项目术语表（本机文字体检与 AI 术语偏好共用）'),
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
+              termOpenBtn,
+              h('span', { class: 'wd-data-sub', style: { margin: '0' } }, '每行「统一术语 / 误写变体 / 备注」；保存后自动重新体检，并在之后 AI 调用的术语偏好里生效。'),
+            ),
+          ))
+        }
         frag.appendChild(h('div', { class: 'wd-data-section-t' }, '数据说明'))
         frag.appendChild(h('div', { class: 'wd-data-note' }, ic('warn', 14), h('span', null,
           '触发生成时，所选范围内的章节文字、笔记、所选批注与相关资料会发送给当前模型服务（可在上方默认上下文与抽屉发送范围里收紧）。偏好文本会随每次调用发送；写作台不会在后台自动调用 AI，也不会把偏好写入正文或版本快照；AI 对话只在用户点「另存为笔记」时落盘。')))

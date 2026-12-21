@@ -13,6 +13,7 @@ import { sanitizeNoteOrder, sanitizeNoteRank } from '../note-order.js'
 import { migrateLegacyTopics } from '../legacy-topics.js'
 import { normalizeTerminology } from '../shared/text-health.js'
 import { normalizeStyleProfile } from '../shared/style-profiles.js'
+import { normalizeAiThreads } from '../ai-threads.js'
 
 const ROOT_COLLECTION_NAME = '写作项目'
 
@@ -197,7 +198,7 @@ export function createMetaHandlers(shared) {
       return store.withProject(id, async () => {
         const project = mustProject(id)
         migrateLegacyTopics(store, project)
-        return { project, stats: projectStats(project) }
+        return { project, stats: projectStats(project), assistantThreads: normalizeAiThreads(store.getAiThreads(id)) }
       })
     },
 

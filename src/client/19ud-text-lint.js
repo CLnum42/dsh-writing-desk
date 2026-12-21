@@ -197,9 +197,10 @@
         head, main))
     }
 
-    /** 术语表编辑弹窗：每行 = 统一术语 + 常见异体 / 误写（逗号分隔）+ 备注。 */
-    function openTerminologyModal() {
+    /** 术语表编辑弹窗：每行 = 统一术语 + 常见异体 / 误写（逗号分隔）+ 备注。opts.onSaved(list) 在保存成功后回调。 */
+    function openTerminologyModal(opts) {
       if (!S.data.project) return
+      const onSaved = opts && typeof opts.onSaved === 'function' ? opts.onSaved : null
       const draft = textLintTermsOfProject().map(t => ({ term: t.term, variants: t.variants.join('，'), note: t.note || '' }))
       const rows = h('div', { class: 'wd-term-rows' })
       const status = h('div', { class: 'wd-form-hint' })
@@ -238,6 +239,10 @@
           closeModal(true)
           textLintState = null
           runTextLint()
+          if (onSaved) {
+            const nextTerms = r && r.project && r.project.terminology ? r.project.terminology : payload
+            try { onSaved(Array.isArray(nextTerms) ? nextTerms : payload) } catch { /* ignore */ }
+          }
           toast(`术语表已保存（${payload.length} 条），已重新体检`)
         } catch (e) {
           status.className = 'wd-err-text'

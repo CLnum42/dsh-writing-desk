@@ -313,6 +313,7 @@
       if (nextUnitId && paper && typeof paper.appendChild === 'function') {
         const nh = findChapter(S.data.outline || [], nextUnitId)
         const nextTitle = nh ? nodeTitle(nh.node, nh.depth) : ''
+        const nextLabel = String(nextTitle || '').trim() || (nh ? '未命名章节' : '下一节')
         paper.appendChild(h('button', {
           class: 'wd-next-sec-btn', type: 'button',
           title: `下一节${nextTitle ? '：' + nextTitle : ''}（⌥↓）`,
@@ -320,6 +321,17 @@
           dataset: { nextChapter: nextUnitId },
           onClick: e => { e.preventDefault(); e.stopPropagation(); selectAdjacentChapterUnit(1) },
         }, h('span', null, '下一节'), ic('right', 12)))
+        // 纸面底部「下一节预告」：滚动到文末也能看到下一节标题，点击直接续写；最后一节不渲染
+        paper.appendChild(h('button', {
+          class: 'wd-next-sec-preview', type: 'button',
+          title: `跳到下一节：${nextLabel}（⌥↓）`,
+          dataset: { nextChapterPreview: nextUnitId },
+          onClick: e => { e.preventDefault(); e.stopPropagation(); selectAdjacentChapterUnit(1) },
+        },
+          h('span', { class: 'wd-next-sec-k' }, '下一节预告'),
+          h('span', { class: 'wd-next-sec-t' }, nextLabel),
+          h('span', { class: 'wd-next-sec-go' }, '继续写', ic('right', 11)),
+        ))
       }
 
       const words = chapterUnitWords(chapter)

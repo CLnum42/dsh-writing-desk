@@ -5,6 +5,7 @@ import { applyAiPrefs, briefRef } from '../prompts.js'
 import { findChapter, flattenOutline, numberingOf, nodeTitle, scopeNoteIds, effectiveRequirement, countWords } from '../outline.js'
 import { richDocToPlainText } from '../shared/rich-text.js'
 import { extractReviseSuggestions, rankNotesForQuery } from '../shared/assistant-format.js'
+import { normalizeAiThreads, upsertAiThread, aiThreadScopeKey } from '../ai-threads.js'
 
 /* 第三批 #3：写作台里的 AI 对话（右栏「AI」页签）。
  * 两个模式：
@@ -314,7 +315,7 @@ export function buildBodyAssistantPrompt({ project, chapters, question, history,
 }
 
 export function createAssistantHandlers(shared) {
-  const { ctx, store, mustProject, getAppAiPrefs } = shared
+  const { ctx, store, mustProject, mustWritableProject, getAppAiPrefs } = shared
   return {
     async assistantChat(req, res, id, body) {
       const project = mustProject(id)
@@ -380,6 +381,27 @@ export function createAssistantHandlers(shared) {
         else sse.send({ type: 'error', message: error?.message || String(error) })
       }
       sse.close()
+    },
+
+    /** 保存 / 清空一条 AI 对话线程。messages 为空数组即删除该线程。 */
+    async saveAssistantThread(id, body) {
+      const b = body && typeof body === 'object' ? body : {}
+      mustWritableProject(id)
+      const scopeKey = aiThreadScopeKey(id, b.key)
+      if (!scopeKey) throw new HttpError(400, '无效的对话线程标识')
+      if (!Array.isArray(b.messages)) throw new HttpError(400, 'messages 必须是数组')
+      return store.withProject(id, async () => {
+        const current = normalizeAiThreads(store.getAiThreads(id))
+        const next = upsertAiThread(current, {
+          key: scopeKey,
+          messages: b.messages,
+          include: b.include,
+          updatedAt: new Date().toISOString(),
+        })
+        store.saveAiThreads(id, next)
+        const saved = next.threads.find(t => t.key === scopeKey)
+        return { ok: true, key: b.key, saved: !!saved, messageCount: saved ? saved.messages.length : 0, threadCount: next.threads.length }
+      })
     },
   }
 }

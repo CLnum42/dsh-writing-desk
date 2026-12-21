@@ -7,16 +7,36 @@
  */
 import http from 'node:http'
 import fs from 'node:fs'
+import path from 'node:path'
 import * as plugin from '../index.js'
 import { extractReviseSuggestions, rankNotesForQuery } from '../src/shared/assistant-format.js'
 import { buildChapterAssistantPrompt, buildNotesAssistantPrompt, buildOutlineAssistantPrompt, buildLibraryAssistantPrompt, buildBodyAssistantPrompt, adjacentChapterUnits } from '../src/api/assistant.js'
 import { applyAiPrefs } from '../src/prompts.js'
+import { AI_THREADS_LIMIT, AI_THREAD_MESSAGES_LIMIT, normalizeAiThreads, aiThreadScopeKey } from '../src/ai-threads.js'
 
 let passed = 0
 function check(name, cond, extra) {
   if (!cond) throw new Error('FAIL: ' + name + (extra !== undefined ? ' :: ' + extra : ''))
   passed++
   console.log('ok:', name)
+}
+
+/* ── AI 对话历史的键与上限（纯函数） ── */
+{
+  check('对话历史：相对作用域键只接受当前项目前缀与白名单模式',
+    aiThreadScopeKey('p1', 'p1::chapter::c1') === 'chapter::c1'
+      && aiThreadScopeKey('p1', 'p1::notes') === 'notes' && aiThreadScopeKey('p1', 'p1::outline::') === 'outline::'
+      && aiThreadScopeKey('p2', 'p1::chapter::c1') === '' && aiThreadScopeKey('p1', 'p1::__proto__') === '')
+  const manyThreads = Array.from({ length: AI_THREADS_LIMIT + 5 }, (_, i) => ({
+    key: `chapter::c${i}`, updatedAt: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(),
+    messages: [{ role: 'user', content: 'q' + i }],
+  }))
+  const bounded = normalizeAiThreads({ threads: manyThreads })
+  check('对话历史：最多保留最近 80 条线程，按 updatedAt 倒序淘汰更旧的',
+    bounded.threads.length === AI_THREADS_LIMIT && bounded.threads[0].key === `chapter::c${AI_THREADS_LIMIT + 4}`
+      && !bounded.threads.some(t => t.key === 'chapter::c0'), bounded.threads.length)
+  const bad = normalizeAiThreads({ threads: [{ key: '__proto__', messages: [{ role: 'user', content: 'x' }] }, { key: 'chapter::ok', messages: [{ role: 'user', content: 'x' }] }] })
+  check('对话历史：规范化丢弃非法 / 原型污染键与无消息线程', bad.threads.length === 1 && bad.threads[0].key === 'chapter::ok')
 }
 
 /* ── 0. 应用级 AI 偏好（#16 收敛）与全文发送开关 ── */
@@ -272,6 +292,44 @@ try {
     JSON.stringify(createdAi))
   const listAi = await J('GET', `/projects/${pid}/notes?summary=1&q=${encodeURIComponent('AI 对话')}`)
   check('AI 对话笔记：可被搜索到，列表摘要保留 kind / source', Array.isArray(listAi.json.notes) && listAi.json.notes.some(n => n.id === aiNote.id && n.kind === 'ai-chat' && n.source.kind === 'ai-chat'))
+
+  /* H. 对话历史持久化（ai-threads.json） */
+  {
+    const threadKey = `${pid}::chapter::ch1`
+    const saved = await J('PUT', `/projects/${pid}/assistant/threads`, {
+      key: threadKey,
+      include: { draft: true, plan: false, selection: true, notes: false, refs: true, adjacent: false, body: true, bogus: true },
+      messages: [
+        { role: 'user', content: '第一问', mode: 'chapter' },
+        { role: 'assistant', content: '第一答', mode: 'chapter', sources: [{ index: 1, id: noteA, title: '霍克思翻译观', kind: 'zotero-note', kindLabel: 'Zotero 笔记', label: '[1] 霍克思翻译观', snippet: '霍克思偏好归化', score: 3 }], suggestions: [{ original: '这是原文一句。', revised: '这是改写后的句子。', reason: '去掉冗词' }] },
+        { role: 'bad', content: '应忽略' },
+        { role: 'assistant', content: '' },
+      ],
+    })
+    check('对话历史：PUT 保存线程、丢弃非法 role / 空 assistant，保留来源与建议改法', saved.status === 200 && saved.json.saved === true && saved.json.messageCount === 2 && saved.json.threadCount === 1, JSON.stringify(saved.json))
+    const file = path.join(dataDir, 'projects', pid, 'ai-threads.json')
+    const disk = JSON.parse(fs.readFileSync(file, 'utf8'))
+    check('对话历史：落盘到项目 ai-threads.json，线程键存相对作用域（chapter::ch1）', disk.schema === 1 && disk.threads.length === 1 && disk.threads[0].key === 'chapter::ch1' && !JSON.stringify(disk).includes(`"${pid}::`), JSON.stringify(disk).slice(0, 200))
+    const got = await J('GET', `/projects/${pid}`)
+    const th = got.json.assistantThreads && got.json.assistantThreads.threads.find(t => t.key === 'chapter::ch1')
+    check('对话历史：打开项目带 assistantThreads，include 只留白名单布尔项，来源与 suggestions 可恢复',
+      !!th && th.include.draft === true && th.include.plan === false && th.include.notes === false && th.include.adjacent === false && th.include.bogus === undefined
+        && th.messages.length === 2 && th.messages[1].sources[0].id === noteA && th.messages[1].suggestions[0].revised === '这是改写后的句子。',
+      th && JSON.stringify(th).slice(0, 300))
+    await J('PUT', `/projects/${pid}/assistant/threads`, { key: `${pid}::notes`, include: {}, messages: [{ role: 'user', content: '笔记问题' }, { role: 'assistant', content: '笔记回答' }] })
+    check('对话历史：不同 scope 各存一条线程，threadCount 为 2', (await J('GET', `/projects/${pid}`)).json.assistantThreads.threads.length === 2)
+    const many = Array.from({ length: AI_THREAD_MESSAGES_LIMIT + 5 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: `第${i}条` }))
+    const capped = await J('PUT', `/projects/${pid}/assistant/threads`, { key: `${pid}::body`, messages: many })
+    const bodyThread = (await J('GET', `/projects/${pid}`)).json.assistantThreads.threads.find(t => t.key === 'body')
+    check('对话历史：单线程只留最近 60 条消息（淘汰更早的）', capped.status === 200 && bodyThread.messages.length === AI_THREAD_MESSAGES_LIMIT && bodyThread.messages[0].content === '第5条' && bodyThread.messages.at(-1).content === `第${AI_THREAD_MESSAGES_LIMIT + 4}条`, bodyThread && bodyThread.messages.length)
+    const cleared = await J('PUT', `/projects/${pid}/assistant/threads`, { key: threadKey, messages: [] })
+    const after = (await J('GET', `/projects/${pid}`)).json.assistantThreads
+    check('对话历史：messages=[] 删除当前线程，不影响其它线程', cleared.status === 200 && cleared.json.saved === false && !after.threads.some(t => t.key === 'chapter::ch1') && after.threads.some(t => t.key === 'notes'), JSON.stringify({ cleared: cleared.json, keys: after.threads.map(t => t.key) }))
+    const wrongKey = await J('PUT', `/projects/${pid}/assistant/threads`, { key: 'other::chapter::ch1', messages: [] })
+    const badMessages = await J('PUT', `/projects/${pid}/assistant/threads`, { key: threadKey, messages: 'bad' })
+    const missingProject = await J('PUT', '/projects/no-such-id/assistant/threads', { key: threadKey, messages: [] })
+    check('对话历史校验：跨项目 key / 非数组 messages 400，未知项目 404', wrongKey.status === 400 && badMessages.status === 400 && missingProject.status === 404, JSON.stringify({ wrongKey: wrongKey.status, badMessages: badMessages.status, missingProject: missingProject.status }))
+  }
 
   /* E. 错误与校验 */
   const bad1 = await J('POST', `/projects/${pid}/assistant/chat`, { mode: 'chapter', chapterId: 'nope', messages: [{ role: 'user', content: '问' }] })

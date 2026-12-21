@@ -303,11 +303,11 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
   check('规划 / 正文 / 全文纸签已移除，样式表不再保留 .wd-paper-tag',
     !/\.wd-paper-tag\b/.test(allClient) && !/tag: '(正文|全文)'/.test(allClient) && !/wd-paper-tag/.test(read('19na-board-plan-rich.js')))
   check('全文章节间距收紧为紧凑值（章约 44px / 小节约 26px）',
-    /\.wd-body-sec \{ padding: 0 0 12px; \}/.test(style) && /\.wd-body-h \{[^}]*margin: 28px 0 10px;/.test(style)
+    /\.wd-body-sec \{ padding: 0 0 var\(--wd-s-3\); \}/.test(style) && /\.wd-body-h \{[^}]*margin: 28px 0 10px;/.test(style)
       && /\.wd-body-sec \.wd-rich-pm > :last-child, \.wd-subtree-sec \.wd-rich-pm > :last-child \{ margin-bottom: 0; \}/.test(style)
-      && /\.wd-rich-body-editor \.wd-rich-chapter-mount \.wd-rich-pm \{[^}]*padding: 2px 8px 4px;/.test(style)
+      && /\.wd-rich-body-editor \.wd-rich-chapter-mount \.wd-rich-pm \{[^}]*padding: 2px var\(--wd-s-2\) var\(--wd-s-1\);/.test(style)
       && /h2\.wd-body-h \{[^}]*margin-top: 10px;/.test(style)
-      && /\.wd-subtree-sec \{ padding: 0 0 12px; \}/.test(style))
+      && /\.wd-subtree-sec \{ padding: 0 0 var\(--wd-s-3\); \}/.test(style))
   check('项目标题与大纲重命名支持点击外部提交（不只依赖 blur）',
     /function bindOutsidePointer/.test(read('02-dom.js'))
       && /bindOutsidePointer\(ta, \(\) => close\(true\)\)/.test(read('08-actions-projects.js'))

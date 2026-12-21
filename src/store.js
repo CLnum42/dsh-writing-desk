@@ -840,6 +840,15 @@ export function createStore(dataDir) {
     return { schema: 1, entries: clean }
   }
 
+  /* ── AI 对话历史：项目级 ai-threads.json，接口层统一做规范化与上限 ── */
+  function getAiThreads(id) {
+    return readJson(fileOf(id, 'ai-threads.json'), null)
+  }
+  function saveAiThreads(id, doc) {
+    writeJson(fileOf(id, 'ai-threads.json'), doc)
+    return doc
+  }
+
   return {
     dataDir,
     dirOf,
@@ -888,6 +897,8 @@ export function createStore(dataDir) {
     deleteVersionSnapshot,
     getAuditCache,
     saveAuditCache,
+    getAiThreads,
+    saveAiThreads,
     getWritingStats,
     filesDir,
     exportsDir,
