@@ -1371,6 +1371,7 @@ button.wd-note-ai-ref:hover { color: var(--wd-accent); border-color: var(--wd-ac
 /* ── 新一轮：助手收起冗余元素（无指纹 / 无技术脚注），按写作步骤给任务与提问示例 ── */
 .wd-aw-head { align-items: center; padding: var(--wd-s-2) var(--wd-s-3); gap: var(--wd-s-2); }
 .wd-aw-session-select { flex: 1 1 auto; width: auto; min-width: 0; height: 28px; font-size: var(--wd-fs-pane); }
+.wd-aw-object-follow { flex: none; font-size: var(--wd-fs-caption); }
 .wd-aw-ctx-hint { flex: none; padding: 0 var(--wd-s-3) var(--wd-s-u5); color: var(--wd-text3); font-size: var(--wd-fs-caption); line-height: 1.45; }
 .wd-aw-object-bar { padding-top: var(--wd-s-u5); padding-bottom: var(--wd-s-u5); border-bottom: 0; }
 .wd-aw-memory { display: flex; align-items: center; justify-content: space-between; gap: var(--wd-s-2); padding: var(--wd-s-u5) var(--wd-s-3); font-size: var(--wd-fs-caption); }

@@ -1830,9 +1830,19 @@
         } })
         for (const o of objectOptions) objectSel.appendChild(h('option', { value: o.value }, o.label))
         objectSel.value = assistantV2ObjectValue(object)
+        // 切了写作步骤之后对象可能还停在上一节 / 全文：给一个一键「用当前」，把本次对象设为当前步骤的默认。
+        const defObj = typeof assistantV2DefaultObject === 'function' ? assistantV2DefaultObject() : null
+        const followBtn = defObj && assistantV2ObjectValue(defObj) !== assistantV2ObjectValue(object)
+          ? h('button', {
+              class: 'wd-linkbtn wd-aw-object-follow', type: 'button', dataset: { awObjectFollow: '1' },
+              title: `把本次对象设为当前步骤的默认：${assistantV2ObjectLabel(defObj)}`,
+              onClick: () => { assistantV2State.object = defObj; assistantV2State.notice = ''; render() },
+            }, '用当前')
+          : null
         body.push(h('div', { class: 'wd-aw-object-bar' },
           h('span', { class: 'wd-aw-kicker' }, '在写'),
           objectSel,
+          followBtn,
         ))
         body.push(h('div', { class: 'wd-aw-ctx-hint' }, '先检索项目里的笔记、文献与正文，只把采用的片段（最多 6 条）交给模型。'))
         body.push(assistantV2MemoryStrip())

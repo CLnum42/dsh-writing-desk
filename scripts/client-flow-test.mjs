@@ -5799,6 +5799,17 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     primDraft.includes('section') && primDraft.includes('plan')
       && !!host.querySelector('details.wd-aw-more [data-aw-task="reviewer-response"]')
       && textOf(host.querySelector('details.wd-aw-more summary')).includes('更多任务'), primDraft.join(','))
+  client.assistantV2State.object = { kind: 'full', targetId: '', targetIds: [], title: '全文', pathAtTime: '全文', baseFingerprint: 'fp_ux_full' }
+  client.render(); await sleep(10)
+  const followN = host.querySelector('[data-aw-object-follow]')
+  check('新一轮：对象与当前步骤不一致时给「用当前」一键跟随', !!followN)
+  if (followN) followN.click()
+  await sleep(10)
+  check('新一轮：点「用当前」把本次对象设回当前步骤的章节（主任务随之回来）',
+    client.assistantV2CurrentObject().kind === 'chapter' && client.assistantV2CurrentObject().targetId === (S.ui.selectedChapterId || '')
+      && !!host.querySelector('.wd-aw-task.is-primary[data-aw-task="section"]'),
+    { obj: client.assistantV2CurrentObject(), sel: S.ui.selectedChapterId, prim: Array.from(host.querySelectorAll('.wd-aw-task.is-primary')).map(b => b.dataset.awTask) })
+
   client.setSeg('body'); await sleep(20)
   const primBody = Array.from(host.querySelectorAll('.wd-aw-task.is-primary')).map(b => b.dataset.awTask)
   check('新一轮：④ 全文步骤的主任务随步骤改为 AI 统稿', primBody.includes('manuscript'), primBody.join(','))
