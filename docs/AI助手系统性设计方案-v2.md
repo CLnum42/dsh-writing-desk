@@ -310,7 +310,7 @@ UNDO      恢复版本，并把受影响成果还原到可再审阅状态；重�
 
 ## 8. R3 实施记录（2026-12-21）
 
-- **开关与回退**：应用设置 → AI 辅助新增「启用项目级助手工作区（R3 预览）」(`assistantWorkspaceV2`，默认关)。开启后顶栏「AI」→「助手」，顶栏按钮 / `⌥⌘A` / 命令面板的 AI 入口打开新工作区；`⌥⌘A` 仍可切换。关闭后立即隐藏新侧层、清除内存状态；旧 AI 抽屉、右栏 AI 页签与编辑器 AI 辅助等原入口仍可用。**隐私前置门**：`aiRetainChats=false` 时新工作区开关不生效，不读取 / 写入 `ai-workspace.json`，仍走旧入口；设置标签注明该依赖。
+- **开关与回退**：应用设置 → AI 辅助新增「启用项目级助手工作区（R3 预览）」(`assistantWorkspaceV2`，R3 时默认关、R6 起默认开)。开启后顶栏「AI」→「助手」，顶栏按钮 / `⌥⌘A` / 命令面板的 AI 入口打开新工作区；`⌥⌘A` 仍可切换。关闭后立即隐藏新侧层、清除内存状态；旧 AI 抽屉、右栏 AI 页签与编辑器 AI 辅助等原入口仍可用。**隐私前置门**：`aiRetainChats=false` 时新工作区开关不生效，不读取 / 写入 `ai-workspace.json`，仍走旧入口；设置标签注明该依赖。
 - **项目级壳**：新增 `src/client/19z-ai-workspace.js` 与配套样式。全局右侧侧层（460px；当前 1280 窗口落在中档断点）在素材 / 大纲 / 章节 / 全文四视图保持同一会话；包含会话下拉 / 新会话、本次对象条、消息、参考托盘与成果卡。直接改视图不改对象；对象只能由对象条显式切换，旧消息保存旧对象快照。
 - **加载与持久化**：`selectProject` 仅在开关生效时并行请求 `GET /assistant/workspace`，`backHome` / 切项目清空状态。打开 / 切视图 / 折叠面板不调用模型；重新打开项目后恢复原 active session、消息、对象、滚动位置与成果。
 - **发送**：R3 仍复用旧 `POST /assistant/chat` 的 SSE；按对象映射到 chapter / library / outline / body。用户消息经新接口带 `turn.object` 落盘；完成后另存一条 assistant 消息（带同 `turnId`、模型，以及 note 模式实际返回的 sources 映射 refs）。R4 会替换为真正的统一检索 / 回执。
@@ -332,7 +332,7 @@ UNDO      恢复版本，并把受影响成果还原到可再审阅状态；重�
 - **证据表成果**：本次回执底部新增「存为证据表」按钮 → `confirmDialog` 确认（写明确采用 / 省略数和不会改正文）→ `POST /assistant/artifacts` 新增 `type:"evidence_table", payload.kind:"evidence_table"`。payload 带 query / indexVersion / columns / rows（claim=问题、material=摘录、source、locator、relation=`待作者判断`）/ candidateCount / omittedCount / budget；省略候选只记数量，不写成证据。成果卡可展开逐行阅读；「关系」不自动推断，也不写回任何材料。
 - **隐私 / 只读**：retrieve 不改 `ai-workspace.json`；发送仍受 `assistantWorkspaceV2 && aiRetainChats` 前置门约束（关闭对话历史时开关不生效、不读取也不落盘）。R4 没有新增项目数据文件。
 - **评测**：新增 [`scripts/assistant-retrieval-test.mjs`](../scripts/assistant-retrieval-test.mjs) 15 项，含 21 个有答案查询（note / annotation / ref / fileChunk 各覆盖）和 5 个无答案查询。目标来源 Top-1 **21/21**；5/5 无答案得到空 candidates / included；预算、omitted reason、indexVersion 复现、indexVersion 变化、固定对象、选区、prompt 只含 included 均有断言。`client-flow-test` **526 项**（含 R4 的 retrieve → included-only workspace → evidence_table 确认保存 → 定位选区）；`host-test` 新增真实路由 retrieve、四来源、无命中、只读与 workspace prompt 断言并 ALL OK。完整 `npm test` 通过（exit 0；assistant-workspace 26、ai-tasks 24、omml 14）。
-- **实机验证**：在真实项目开启预览（开关仍默认关）并新建会话；以「报道动词的选择如何体现译者风格？」在实际项目上检索：回执显示候选 12 / 采用 6 / 省略 6，索引版本显示为 `r4idx_ecf4c36f9a0e6d8422cc`，采用 6 条来源均为批注 / 文献摘要 / 大纲并带 locator；回答带 `[R1]–[R6]`。确认「存为证据表」后出现 6 行证据卡（每行含问题 / 材料 / 来源 / 位置 / 关系：待作者判断，明确「另有 6 条超出预算未写成证据」），未写正文。点击参考「定位」后助手关闭、切回素材 → 对应 Zotero 批注 p.1 的详情。以「整个项目」为对象输入 `zzzzqqqq9999`：无命中回执，托盘显示「本次未命中 · 0 条」，直接得到「没有检索到…未调用模型」回复，未增加 assistantChat 任务记录。插件重载后同一会话 / 消息 / 对象 / 成果恢复。验证结束已把关掉开关并清理验证用的 `ai-workspace.json` / `ai-tasks.json`。
+- **实机验证**：在真实项目开启预览（当时开关仍默认关）并新建会话；以「报道动词的选择如何体现译者风格？」在实际项目上检索：回执显示候选 12 / 采用 6 / 省略 6，索引版本显示为 `r4idx_ecf4c36f9a0e6d8422cc`，采用 6 条来源均为批注 / 文献摘要 / 大纲并带 locator；回答带 `[R1]–[R6]`。确认「存为证据表」后出现 6 行证据卡（每行含问题 / 材料 / 来源 / 位置 / 关系：待作者判断，明确「另有 6 条超出预算未写成证据」），未写正文。点击参考「定位」后助手关闭、切回素材 → 对应 Zotero 批注 p.1 的详情。以「整个项目」为对象输入 `zzzzqqqq9999`：无命中回执，托盘显示「本次未命中 · 0 条」，直接得到「没有检索到…未调用模型」回复，未增加 assistantChat 任务记录。插件重载后同一会话 / 消息 / 对象 / 成果恢复。验证结束已把关掉开关并清理验证用的 `ai-workspace.json` / `ai-tasks.json`。
 - **已知边界（留 R5–R6）**：没有 embeddings / 语义重排或 learn-to-rank；纯本地 bigram 关键词在词形 / 同义词上会漏召回，评测只作为 v1 校准。索引每次请求重建、不缓存。证据表只有「待作者判断」的关系列，没有逐项编辑验收；写回事务、过期待重查、旧弹窗回收入 R5；单右轨布局收口在 R6。
 
 ---
