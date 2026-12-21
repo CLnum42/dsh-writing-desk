@@ -5,7 +5,7 @@
      *     + 匹配命令 + 章节 / 笔记 / 文献
      *   · 不看关键词只用命令：导出、纸面主题、专注模式、版本提交、AI 检查、外观 / AI 设置、数据与备份、回收站…
      *   · 正文搜索扫全书章节草稿，空格分词全部命中；每章最多 3 条、整组最多 12 条
-     * ⌘K 在 DSH 宿主里被「搜索会话」占用时用 ⌥⌘K；插入文献引用用 ⇧⌘K 或正文里打 [[；⌘/ 快捷键速查。
+     * ⌘K 在 DSH 宿主里被「搜索会话」占用时用 ⌥⌘K；插入文献引用用 ⇧⌘K 或正文里打 [[；⌥⌘/ 快捷键速查（⌘/ 可能被宿主占用）。
      */
 
     let qiSeq = 0
@@ -104,7 +104,7 @@
       add('ai-settings', 'AI 设置（默认模型 / 语气 / 术语偏好）…', '设置 → AI 辅助', 'spark', 'ai 设置 模型 语气 术语 人名 偏好', () => { if (typeof openSettingsPanel === 'function') openSettingsPanel('ai') })
       add('focus', '专注模式', '隐藏顶栏与两侧栏（⌘\\）', 'focus', '专注 focus 沉浸 全屏', () => { if (typeof togglePane === 'function') togglePane('focus') }, true)
       add('commit', '版本提交…', '整书改动摘要 + 提交说明', 'save', '版本 提交 commit 快照 存档 保存', () => { if (typeof openCommitDialog === 'function') openCommitDialog() }, true)
-      add('shortcuts', '快捷键速查', '⌘/ 打开', 'bulb', '快捷键 帮助 键位 shortcut help', () => { if (typeof openShortcutsModal === 'function') openShortcutsModal() })
+      add('shortcuts', '快捷键速查', '⌥⌘/ 打开（⌘/ 被宿主占用时）', 'bulb', '快捷键 帮助 键位 shortcut help', () => { if (typeof openShortcutsModal === 'function') openShortcutsModal() })
       add('audit-manuscript', 'AI 统稿（全文只读检查）', '结构 / 引用 / 衔接 / 术语', 'spark', '统稿 检查 全文 audit ai 审读', () => { if (typeof runManuscriptAudit === 'function') runManuscriptAudit() })
       add('audit-section', '检查本节（AI 只读审稿）', '当前选中章节', 'spark', '检查 本节 审稿 审读 audit ai', () => { if (typeof runSectionAudit === 'function' && S.ui.selectedChapterId) runSectionAudit(S.ui.selectedChapterId) })
       add('data', '数据与备份…', '本机备份 / 备份包 / Git 状态', 'settings', '数据 备份 backup 恢复 git 状态', () => { if (typeof openDataPanel === 'function') openDataPanel() })
@@ -303,7 +303,7 @@
         h('span', null, h('kbd', null, '↑↓'), ' 选择'),
         h('span', null, h('kbd', null, 'Enter'), ' 跳转 / 执行'),
         h('span', null, h('kbd', null, 'Esc'), ' 关闭'),
-        h('span', null, h('kbd', null, '⌘/'), ' 快捷键速查'),
+        h('span', null, h('kbd', null, '⌥⌘/'), ' 快捷键速查'),
       )
       const paintSel = () => {
         state.rows.forEach((r, i) => { if (r && r.classList) r.classList.toggle('on', i === state.idx) })

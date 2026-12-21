@@ -1441,17 +1441,17 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   await sleep(240)
   check('点正文命中：关面板并切到命中章节', !doc.body.querySelector('.wd-qj') && S.ui.mode === 'write' && S.ui.selectedChapterId === 'c2', { mode: S.ui.mode, sel: S.ui.selectedChapterId })
 
-  // 快捷键速查（⌘/）：同一弹窗列出跳转 / 命令面板与 ⌘/
+  // 快捷键速查（⌥⌘/，备用 ⌘/）：同一弹窗列出跳转 / 命令面板与快捷键速查
   client.openShortcutsModal()
   await sleep(30)
   const scModal = doc.body.querySelector('.wd-modal')
   const scText = scModal ? textOf(scModal) : ''
   check('快捷键速查弹窗：列出 ⌘K 跳转 / 命令面板、全书正文与 ⌘/ 速查',
-    !!scModal && scText.includes('⌘K / ⌥⌘K') && scText.includes('命令面板') && scText.includes('全书正文') && scText.includes('⌘/') && scText.includes('快捷键速查'),
+    !!scModal && scText.includes('⌘K / ⌥⌘K') && scText.includes('命令面板') && scText.includes('全书正文') && scText.includes('⌥⌘/') && scText.includes('快捷键速查'),
     scText.slice(0, 80))
-  check('快捷键速查：帮助表含 ⌘/ 一行', Array.isArray(client.SHORTCUT_HELP) && client.SHORTCUT_HELP.some(x => x[0] === '⌘/'))
+  check('快捷键速查：帮助表含 ⌥⌘/（⌘/）一行', Array.isArray(client.SHORTCUT_HELP) && client.SHORTCUT_HELP.some(x => x[0] === '⌥⌘/（⌘/）'))
   client.closeModal(true)
-  check('⌘/ 已绑定到快捷键速查（处理分支同时认 e.code=Slash 与 e.key=/）', /e\.code === 'Slash' \|\| e\.key === '\/'/.test(body) && body.includes('openShortcutsModal()'))
+  check('⌥⌘/（含 ⌘/）已绑定到快捷键速查（处理分支同时认 e.code=Slash 与 e.key=/，且不再排除 alt）', /e\.code === 'Slash' \|\| e\.key === '\/'/.test(body) && /mod && !e\.shiftKey && \(e\.code === 'Slash'/.test(body) && body.includes('openShortcutsModal()'))
 
   // 行内 [[ / @ 触发插入引用（检测 + 匹配；编辑器桥接接线）
   {
