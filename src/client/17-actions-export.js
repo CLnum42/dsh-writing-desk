@@ -57,11 +57,12 @@
     }
 
     /** 调导出接口但不下载。返回 { blob, filename, markdown?, warnings, referenceCount }。 */
-    async function requestExport({ format = 'md', chapterIds = null, styleKey, noteStyle = 'footnote', versionId, signal } = {}) {
+    async function requestExport({ format = 'md', chapterIds = null, styleKey, noteStyle = 'footnote', versionId, layout, signal } = {}) {
       const payload = { format, noteStyle }
       if (Array.isArray(chapterIds) && chapterIds.length) payload.chapterIds = chapterIds
       if (styleKey) payload.styleKey = styleKey
       if (versionId) payload.versionId = versionId
+      if (format === 'docx' && layout && typeof layout === 'object') payload.layout = layout
       const res = await fetch(BASE + `/projects/${S.data.project.id}/export`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -106,13 +107,13 @@
     }
 
     /** 导出并下载：带进度通知，可取消。成功返回 true。 */
-    async function runExport({ format = 'md', chapterIds = null, styleKey, noteStyle = 'footnote', versionId } = {}) {
+    async function runExport({ format = 'md', chapterIds = null, styleKey, noteStyle = 'footnote', versionId, layout } = {}) {
       if (!S.data.project) return false
       try { await flushSave() } catch { /* ignore */ }
       const ac = new AbortController()
       const note = progressToast({ title: format === 'docx' ? '正在生成 Word 文档…' : '正在生成 Markdown…', onCancel: () => ac.abort() })
       try {
-        const r = await requestExport({ format, chapterIds: versionId ? null : chapterIds, styleKey, noteStyle, versionId, signal: ac.signal })
+        const r = await requestExport({ format, chapterIds: versionId ? null : chapterIds, styleKey, noteStyle, versionId, layout, signal: ac.signal })
         downloadBlob(r.blob, r.filename)
         if (r.warnings.length) toast(r.warnings[0], 'warn')
         const scoped = versionId ? '（按历史版本）' : (Array.isArray(chapterIds) && chapterIds.length ? '（所选章节）' : '')
@@ -312,6 +313,10 @@
       let mode = scope === 'current' && !hit ? 'all' : scope
       let styleKey = S.data.project.citationStyle === 'apa' ? 'apa' : 'gb7714'
       let noteStyle = 'footnote'
+      // DOCX 排版：模板 + 自动目录 + 页码（只对「导出 Word」生效；Markdown 保持纯文本）
+      let docxTemplate = 'standard'
+      let docxToc = true
+      let docxPageNumbers = true
       // P1：按历史版本导出（章节与参考文献都用该版本快照里冻结的内容）
       let versionId = ''
       let versionList = []
@@ -329,6 +334,10 @@
       const seg = h('div', { class: 'wd-seg', role: 'group', 'aria-label': '导出范围' })
       const styleSeg = h('div', { class: 'wd-seg', role: 'group', 'aria-label': '引用样式' })
       const noteSeg = h('div', { class: 'wd-seg', role: 'group', 'aria-label': '注释导出方式' })
+      const tplSeg = h('div', { class: 'wd-seg', role: 'group', 'aria-label': 'DOCX 排版模板' })
+      const tplDesc = h('div', { class: 'wd-form-hint', style: { marginTop: '4px' } })
+      const tocCb = h('input', { type: 'checkbox', checked: docxToc, onChange: e => { docxToc = !!e.target.checked } })
+      const pageCb = h('input', { type: 'checkbox', checked: docxPageNumbers, onChange: e => { docxPageNumbers = !!e.target.checked } })
       const list = h('div', { class: 'wd-pick-list', style: { maxHeight: '32vh', overflow: 'auto' } })
       const summary = h('div', { class: 'wd-form-hint', style: { marginTop: '8px' } })
       const issueBox = h('div', { class: 'wd-form-hint', style: { marginTop: '6px' } })
@@ -366,6 +375,20 @@
             onClick: () => { noteStyle = k; refresh() },
           }, label))
         })
+        tplSeg.replaceChildren()
+        ;[['standard', '标准文稿'], ['thesis', '学位论文'], ['manuscript', '投稿稿件']].forEach(([k, label]) => {
+          tplSeg.appendChild(h('button', {
+            class: 'wd-seg-btn' + (docxTemplate === k ? ' on' : ''),
+            type: 'button',
+            'aria-pressed': docxTemplate === k ? 'true' : 'false',
+            onClick: () => { docxTemplate = k; refresh() },
+          }, label))
+        })
+        tplDesc.textContent = ({
+          standard: 'A4 · 页边距 2.54cm · 1.5 倍行距 · 正文宋体 12pt',
+          thesis: 'A4 · 上下 2.54cm、左 3cm、右 2.5cm · 1.5 倍行距 · 正文小四宋体 + 首行缩进 2 字符 · 黑体标题',
+          manuscript: 'A4 · 页边距 2.54cm · 2 倍行距 · 左对齐 · 正文宋体 / Times New Roman 12pt · 便于审稿批注',
+        })[docxTemplate] || ''
         const ids = idsFor()
         const locked = mode !== 'selected'
         const curIds = hit ? new Set(subtreeIds(hit.node)) : new Set()
@@ -484,7 +507,8 @@
 
       const doExport = async format => {
         if (!versionId && emptyScope()) return
-        const ok = await runExport({ format, chapterIds: versionId ? null : idsFor(), styleKey, noteStyle, versionId: versionId || undefined })
+        const layout = format === 'docx' ? { template: docxTemplate, toc: docxToc, pageNumbers: docxPageNumbers } : undefined
+        const ok = await runExport({ format, chapterIds: versionId ? null : idsFor(), styleKey, noteStyle, versionId: versionId || undefined, layout })
         if (ok) closeModal()
       }
 
@@ -506,7 +530,7 @@
       })
       const importBtn = h('button', { class: 'wd-btn', type: 'button', title: '把导出的 Markdown / Word 文件在外部修改后的内容导回来，逐块合并并生成新版本', onClick: () => importInput.click() }, ic('upload', 13), '导入外部修改…')
       const footer = [
-        h('span', { class: 'wd-form-hint', style: { marginRight: 'auto' } }, '引用样式只影响本次导出；外部改过的文件可从这里导回。'),
+        h('span', { class: 'wd-form-hint', style: { marginRight: 'auto' } }, '引用样式与 Word 排版模板只影响本次导出；外部改过的文件可从这里导回。'),
         importBtn,
         h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '取消'),
         h('button', { class: 'wd-btn wd-btn-primary', type: 'button', ref: el => { btnDocx = el }, onClick: () => doExport('docx') }, ic('download', 13), '导出 Word'),
@@ -522,6 +546,12 @@
           list,
           h('div', { class: 'wd-form-row', style: { marginTop: '10px' } }, h('label', null, '引用样式'), styleSeg),
           h('div', { class: 'wd-form-row', style: { marginTop: '10px' } }, h('label', null, '注释导出'), noteSeg),
+          h('div', { class: 'wd-form-row', style: { marginTop: '10px' } }, h('label', null, 'Word 排版模板'), tplSeg, tplDesc,
+            h('div', { class: 'wd-form-checkline', style: { display: 'flex', alignItems: 'center', gap: '14px', marginTop: '6px', fontSize: '12px', color: 'var(--wd-text2)' } },
+              h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: 'pointer' } }, tocCb, '自动目录（Word 中右键目录 →「更新域」生成页码）'),
+              h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: 'pointer' } }, pageCb, '页脚页码'),
+              h('span', { style: { opacity: .7 } }, '仅影响 Word 导出'),
+            )),
           summary,
           issueBox,
           h('div', { style: { marginTop: '8px' } }, btnPreview),

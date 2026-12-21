@@ -154,6 +154,38 @@ export function parseBlocks(markdown) {
 
 /* ───────────────────────── DOCX 生成 ───────────────────────── */
 
+/** DOCX 排版模板：只影响 Word 文件的版式（页边距 / 行距 / 字体 / 首行缩进 / 对齐），不改 Markdown 导出。 */
+export const DOCX_TEMPLATES = {
+  standard: {
+    id: 'standard', label: '标准文稿', desc: 'A4 · 页边距 2.54cm · 1.5 倍行距 · 正文宋体 12pt',
+    latinFont: 'Calibri', headingFont: '黑体', headingBold: true, titleSize: 40, titleFont: '',
+    sizes: { 1: 32, 2: 28, 3: 26, 4: 24, 5: 22, 6: 22 },
+    spacing: { after: 120, line: 360 }, firstLine: false, bodyAlign: 'both',
+    margins: { top: 1440, right: 1440, bottom: 1440, left: 1440 },
+  },
+  thesis: {
+    id: 'thesis', label: '学位论文', desc: 'A4 · 上下 2.54cm、左 3cm、右 2.5cm · 1.5 倍行距 · 正文小四宋体 + 首行缩进 2 字符 · 黑体标题',
+    latinFont: 'Times New Roman', headingFont: '黑体', headingBold: false, titleSize: 44, titleFont: '黑体',
+    sizes: { 1: 32, 2: 30, 3: 28, 4: 24, 5: 24, 6: 24 },
+    spacing: { after: 0, line: 360 }, firstLine: true, bodyAlign: 'both',
+    margins: { top: 1440, right: 1418, bottom: 1440, left: 1701 },
+  },
+  manuscript: {
+    id: 'manuscript', label: '投稿稿件', desc: 'A4 · 页边距 2.54cm · 2 倍行距 · 左对齐 · 正文宋体 / Times New Roman 12pt · 便于审稿批注',
+    latinFont: 'Times New Roman', headingFont: '黑体', headingBold: true, titleSize: 36, titleFont: '黑体',
+    sizes: { 1: 32, 2: 28, 3: 26, 4: 24, 5: 24, 6: 24 },
+    spacing: { after: 240, line: 480 }, firstLine: false, bodyAlign: 'left',
+    margins: { top: 1440, right: 1440, bottom: 1440, left: 1440 },
+  },
+}
+
+/** 规范化导出排版选项；缺省 = 旧行为（标准文稿、无目录、无页码），保证历史调用与测试不变。 */
+export function normalizeDocxLayout(layout) {
+  const l = layout && typeof layout === 'object' ? layout : {}
+  const template = DOCX_TEMPLATES[l.template] ? l.template : 'standard'
+  return { template, toc: l.toc === true, pageNumbers: l.pageNumbers === true }
+}
+
 function escXml(s) {
   return String(s)
     .replace(/&/g, '&amp;')
@@ -185,7 +217,7 @@ function runsXml(text, base = {}, linkCtx = null) {
       runOut.push(
         '<w:r><w:rPr>' +
         linkStyle +
-        `<w:rFonts w:ascii="${code ? 'Consolas' : 'Calibri'}" w:hAnsi="${code ? 'Consolas' : 'Calibri'}" w:eastAsia="宋体"/>` +
+        `<w:rFonts w:ascii="${code ? 'Consolas' : (base.font || (linkCtx && linkCtx.latinFont) || 'Calibri')}" w:hAnsi="${code ? 'Consolas' : (base.font || (linkCtx && linkCtx.latinFont) || 'Calibri')}" w:eastAsia="宋体"/>` +
         (bold ? '<w:b/>' : '') +
         (italic ? '<w:i/>' : '') +
         (strike ? '<w:strike/>' : '') +
@@ -211,6 +243,7 @@ function pXml(inner, opts = {}) {
   const pPr = []
   if (opts.style) pPr.push(`<w:pStyle w:val="${opts.style}"/>`)
   if (opts.indentLeft) pPr.push(`<w:ind w:left="${opts.indentLeft}"/>`)
+  if (opts.firstLine) pPr.push('<w:ind w:firstLineChars="200" w:firstLine="480"/>')
   if (opts.align) pPr.push(`<w:jc w:val="${opts.align}"/>`)
   if (opts.spacing) pPr.push(opts.spacing)
   return `<w:p>${pPr.length ? `<w:pPr>${pPr.join('')}</w:pPr>` : ''}${inner}</w:p>`
@@ -229,17 +262,28 @@ function lineBreakRuns(text, linkCtx = null) {
 const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 const R_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 
-function stylesXml() {
+function stylesXml(layout) {
+  const L = normalizeDocxLayout(layout)
+  const T = DOCX_TEMPLATES[L.template]
   const heading = n => {
-    const sizes = { 1: 32, 2: 28, 3: 26, 4: 24, 5: 22, 6: 22 }
-    return `<w:style w:type="paragraph" w:styleId="Heading${n}"><w:name w:val="heading ${n}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="120"/><w:outlineLvl w:val="${n - 1}"/></w:pPr><w:rPr><w:b/><w:sz w:val="${sizes[n]}"/><w:szCs w:val="${sizes[n]}"/></w:rPr></w:style>`
+    const size = T.sizes[n] || 24
+    const fonts = T.headingFont ? `<w:rFonts w:ascii="${T.latinFont}" w:hAnsi="${T.latinFont}" w:eastAsia="${T.headingFont}"/>` : ''
+    const bold = T.headingBold ? '<w:b/>' : ''
+    return `<w:style w:type="paragraph" w:styleId="Heading${n}"><w:name w:val="heading ${n}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="120"/><w:outlineLvl w:val="${n - 1}"/></w:pPr><w:rPr>${fonts}${bold}<w:sz w:val="${size}"/><w:szCs w:val="${size}"/></w:rPr></w:style>`
   }
+  const defaultRFonts = `<w:rFonts w:ascii="${T.latinFont}" w:hAnsi="${T.latinFont}" w:eastAsia="宋体" w:cs="Times New Roman"/>`
+  const defaultSpacing = `<w:spacing w:after="${T.spacing.after}" w:line="${T.spacing.line}" w:lineRule="auto"/>`
+  const titleFonts = T.titleFont ? `<w:rFonts w:ascii="${T.latinFont}" w:hAnsi="${T.latinFont}" w:eastAsia="${T.titleFont}"/>` : ''
+  const titleBold = T.headingBold || T.titleFont ? '<w:b/>' : '<w:b/>'
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:styles xmlns:w="${W_NS}">
-<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="宋体" w:cs="Times New Roman"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="360" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>
+<w:docDefaults><w:rPrDefault><w:rPr>${defaultRFonts}<w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr>${defaultSpacing}</w:pPr></w:pPrDefault></w:docDefaults>
 <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>
-<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:jc w:val="center"/><w:spacing w:before="240" w:after="360"/></w:pPr><w:rPr><w:b/><w:sz w:val="40"/><w:szCs w:val="40"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:jc w:val="center"/><w:spacing w:before="240" w:after="360"/></w:pPr><w:rPr>${titleFonts}${titleBold}<w:sz w:val="${T.titleSize}"/><w:szCs w:val="${T.titleSize}"/></w:rPr></w:style>
 ${[1, 2, 3, 4, 5, 6].map(heading).join('\n')}
+<w:style w:type="paragraph" w:styleId="TOCHeading"><w:name w:val="TOC Heading"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:jc w:val="center"/><w:spacing w:before="240" w:after="240"/></w:pPr><w:rPr>${titleFonts}<w:b/><w:sz w:val="32"/><w:szCs w:val="32"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="TOC1"><w:name w:val="toc 1"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="60"/></w:pPr></w:style>
+<w:style w:type="paragraph" w:styleId="Footer"><w:name w:val="footer"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="0"/></w:pPr><w:rPr><w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:ind w:left="720"/><w:jc w:val="both"/></w:pPr><w:rPr><w:i/><w:color w:val="595959"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="ListParagraph"><w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:ind w:left="720"/></w:pPr></w:style>
 <w:style w:type="paragraph" w:styleId="FootnoteText"><w:name w:val="footnote text"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="0"/></w:pPr><w:rPr><w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr></w:style>
@@ -291,13 +335,16 @@ function tableXml(rows, linkCtx = null) {
   return `<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/>${border}</w:tblPr><w:tblGrid>${grid}</w:tblGrid>${body}</w:tbl>`
 }
 
-function documentXml({ title, docTitle, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta }) {
+function documentXml({ title, docTitle, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta, layout }) {
   const body = []
   const embedded = []
   const ctx = createAcademicContext(chapters)
   const ns = noteStyle === 'endnote' ? 'endnote' : 'footnote'
+  const L = normalizeDocxLayout(layout)
+  const T = DOCX_TEMPLATES[L.template]
   const markerFor = (style, id) => `[[${style === 'footnote' ? 'fn' : 'en'}:${id}]]`
   const linkCtx = {
+    latinFont: T.latinFont,
     links: [],
     addLink(target) {
       const id = `rIdL${this.links.length + 1}`
@@ -308,7 +355,13 @@ function documentXml({ title, docTitle, chapters, formatted, references, noteSty
   // docTitle 显式传空字符串表示节选 / 单章导出不带文稿题名；旧调用未传 docTitle 时沿用 title
   const titleText = docTitle === undefined ? title : docTitle
   if (titleText) {
-    body.push(pXml(runsXml(titleText, { bold: true, size: 40 }, linkCtx), { style: 'Title' }))
+    body.push(pXml(runsXml(titleText, { bold: true, size: T.titleSize, font: T.titleFont ? T.latinFont : undefined }, linkCtx), { style: 'Title' }))
+  }
+  if (L.toc) {
+    // 自动目录：插入 Word 的 TOC 域（打开后右键 → 更新域即可生成带页码的目录）；占位文字提示用户如何更新
+    body.push(pXml(runsXml('目录', {}, linkCtx), { style: 'TOCHeading' }))
+    body.push('<w:p><w:pPr><w:pStyle w:val="TOC1"/></w:pPr><w:r><w:fldChar w:fldCharType="begin" w:dirty="true"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \\o "1-3" \\h \\z \\u </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>（在 Word 中右键此处 →「更新域」生成目录）</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>')
+    body.push('<w:p><w:r><w:br w:type="page"/></w:r></w:p>')
   }
   let chapterIndex = 0
   for (const { node, depth } of flattenOutline(chapters || [])) {
@@ -369,7 +422,7 @@ function documentXml({ title, docTitle, chapters, formatted, references, noteSty
       } else if (/^\**表\s*\d+\**/.test(String(block.text || '').trim())) {
         body.push(pXml(runsXml(String(block.text || '').trim(), {}, linkCtx), { style: 'Normal', align: 'center' }))
       } else {
-        body.push(pXml(lineBreakRuns(block.text, linkCtx), { style: 'Normal', align: 'both' }))
+        body.push(pXml(lineBreakRuns(block.text, linkCtx), { style: 'Normal', align: T.bodyAlign, firstLine: T.firstLine }))
       }
     }
   }
@@ -379,8 +432,10 @@ function documentXml({ title, docTitle, chapters, formatted, references, noteSty
       body.push(pXml(runsXml(ref, {}, linkCtx), { style: 'Normal' }))
     }
   }
+  const M = T.margins
+  const footerRef = L.pageNumbers ? '<w:footerReference w:type="default" r:id="rIdFooter1"/>' : ''
   const xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="${W_NS}" xmlns:r="${R_NS}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>${body.join('')}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`
+<w:document xmlns:w="${W_NS}" xmlns:r="${R_NS}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>${body.join('')}<w:sectPr>${footerRef}<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="${M.top}" w:right="${M.right}" w:bottom="${M.bottom}" w:left="${M.left}" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`
   if (report) Object.assign(report, {
     unresolvedXrefs: ctx.stats.unresolvedXrefs.slice(),
     missingImages: ctx.stats.missingFigures.slice(),
@@ -488,8 +543,14 @@ function customPropsXml(meta) {
 <Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="wd_export_meta"><vt:lpwstr>${payload}</vt:lpwstr></property></Properties>`
 }
 
-export function buildDocx({ title, docTitle, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta }) {
-  const doc = documentXml({ title, docTitle, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta })
+function footerXml() {
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:ftr xmlns:w="${W_NS}"><w:p><w:pPr><w:pStyle w:val="Footer"/><w:jc w:val="center"/></w:pPr><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:ftr>`
+}
+
+export function buildDocx({ title, docTitle, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta, layout }) {
+  const L = normalizeDocxLayout(layout)
+  const doc = documentXml({ title, docTitle, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta, layout: L })
   const embedded = doc.embedded || []
   const links = doc.links || []
   const imgExts = [...new Set(embedded.map(x => x.ext))]
@@ -499,6 +560,7 @@ export function buildDocx({ title, docTitle, chapters, formatted, references, no
     imgContentTypes.push(`<Default Extension="${ext}" ContentType="image/${ct}"/>`)
   }
   const customType = exportMeta ? '\n<Override PartName="/docProps/custom.xml" ContentType="application/vnd.openxmlformats-officedocument.custom-properties+xml"/>' : ''
+  const footerType = L.pageNumbers ? '\n<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' : ''
   const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
@@ -506,7 +568,7 @@ export function buildDocx({ title, docTitle, chapters, formatted, references, no
 <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
 <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
 <Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/>
-<Override PartName="/word/endnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.endnotes+xml"/>${customType}
+<Override PartName="/word/endnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.endnotes+xml"/>${customType}${footerType}
 ${imgContentTypes.join('\n')}
 </Types>`
   const customRel = exportMeta ? '\n<Relationship Id="rIdCustom" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties" Target="docProps/custom.xml"/>' : ''
@@ -518,7 +580,7 @@ ${imgContentTypes.join('\n')}
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
 <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/>
-<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/endnotes" Target="endnotes.xml"/>
+<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/endnotes" Target="endnotes.xml"/>${L.pageNumbers ? '\n<Relationship Id="rIdFooter1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>' : ''}
 ${embedded.map(x => `<Relationship Id="${x.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image${embedded.indexOf(x) + 1}.${x.ext}"/>`).join('\n')}
 ${links.map(x => `<Relationship Id="${x.id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${escXml(x.target)}" TargetMode="External"/>`).join('\n')}
 </Relationships>`
@@ -526,12 +588,13 @@ ${links.map(x => `<Relationship Id="${x.id}" Type="http://schemas.openxmlformats
     { name: '[Content_Types].xml', data: contentTypes },
     { name: '_rels/.rels', data: rels },
     { name: 'word/document.xml', data: doc.xml },
-    { name: 'word/styles.xml', data: stylesXml() },
+    { name: 'word/styles.xml', data: stylesXml(L) },
     { name: 'word/footnotes.xml', data: notesPartXml(doc.notes, 'footnote') },
     { name: 'word/endnotes.xml', data: notesPartXml(doc.notes, 'endnote') },
     { name: 'word/_rels/document.xml.rels', data: docRels },
     ...embedded.map((x, idx) => ({ name: `word/media/image${idx + 1}.${x.ext}`, data: x.data })),
   ]
+  if (L.pageNumbers) files.push({ name: 'word/footer1.xml', data: footerXml() })
   if (exportMeta) files.push({ name: 'docProps/custom.xml', data: customPropsXml(exportMeta) })
   return zipStore(files)
 }

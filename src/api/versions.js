@@ -3,7 +3,7 @@ import path from 'node:path'
 import { HttpError } from '../http.js'
 import { normalizeOutline, totalWords, flattenOutline, selectChapters } from '../outline.js'
 import { collectIssues, formatDocument } from '../citations.js'
-import { buildMarkdown, buildDocx } from '../docx.js'
+import { buildMarkdown, buildDocx, normalizeDocxLayout } from '../docx.js'
 import { createSnapshot } from '../versions.js'
 import { buildExportMeta } from '../export-roundtrip.js'
 import { previewExportImport as previewImportFile, applyExportImport as applyImportFile } from '../export-import.js'
@@ -127,6 +127,8 @@ export function createVersionHandlers(shared) {
       }
       const format = body.format === 'docx' ? 'docx' : 'md'
       const noteStyle = body.noteStyle === 'endnote' ? 'endnote' : 'footnote'
+      // DOCX 排版选项：模板（标准 / 学位论文 / 投稿稿件）+ 自动目录 + 页码；不传时保持旧行为
+      const layout = normalizeDocxLayout(body.layout && typeof body.layout === 'object' ? body.layout : { template: body.template, toc: body.toc, pageNumbers: body.pageNumbers })
       // 范围导出：chapterIds 为空表示整书；选中父章节会连同其子章节一起导出，引用按导出范围重新编号
       // 按历史版本导出时范围固定为该版本快照的整份章节（当前大纲的章节 id 对旧快照没有意义）
       const scope = body.versionId ? null : selectChapters(allChapters, body.chapterIds)
@@ -194,6 +196,7 @@ export function createVersionHandlers(shared) {
         images,
         report,
         exportMeta,
+        layout,
       }
       const hasMath = [...formatted.formatted.values()].some(md => /\$\$[^$\n]+\$\$|\$[^$\n]+\$/.test(String(md || '')))
       const buildExportWarnings = () => {
@@ -239,6 +242,7 @@ export function createVersionHandlers(shared) {
         'x-writing-desk-export-id': encodeURIComponent(exportMeta.exportId),
         'x-writing-desk-chapter-count': String(flat.length),
         'x-writing-desk-word-count': String(totalWords(chapters)),
+        'x-writing-desk-template': encodeURIComponent(layout.template),
         'cache-control': 'no-store',
       })
       res.end(buf)

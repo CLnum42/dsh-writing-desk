@@ -709,7 +709,36 @@ h3.wd-body-h { font-size: 1.06em; }
 .wd-app .wd-book-title:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 2px; }
 .wd-app .wd-book-title.wd-proj-title-edit { display: block; width: 100%; font-size: 26px; font-weight: 650; letter-spacing: .5px; text-align: center; }
 .wd-book-subtitle { margin-top: 8px; font-family: var(--wd-font-body); font-size: 15px; line-height: 1.6; color: var(--wd-text2); }
+/* ── 本机文字体检 + 术语表（第二批 #5） ── */
+.wd-lint-head .wd-side-count.is-warn { color: var(--wd-warn); }
+.wd-lint-hint { padding: 4px 2px; font-size: var(--wd-fs-pane); color: var(--wd-text2); line-height: 1.6; }
+.wd-lint-list { display: flex; flex-direction: column; gap: 4px; }
+.wd-app .wd-lint-row { display: flex; flex-direction: column; align-items: stretch; gap: 2px; width: 100%; padding: 6px 8px; border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-bg); color: var(--wd-text); font: inherit; font-size: var(--wd-fs-pane); line-height: 1.5; text-align: left; cursor: pointer; transition: var(--wd-t); }
+.wd-app .wd-lint-row:hover { border-color: var(--wd-accent-ring); background: var(--wd-accent-soft); }
+.wd-app .wd-lint-row:focus-visible { outline: 2px solid var(--wd-accent-ring); outline-offset: 1px; }
+.wd-app .wd-lint-row.is-compact { padding: 5px 7px; }
+.wd-lint-row-top { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.wd-lint-tag { flex: 0 0 auto; padding: 0 5px; border-radius: var(--wd-r-xs); font-size: var(--wd-fs-micro); line-height: 1.7; font-weight: 600; }
+.wd-lint-tag.is-terminology { color: var(--wd-accent); background: var(--wd-accent-soft); }
+.wd-lint-tag.is-punctuation { color: var(--wd-warn); background: color-mix(in srgb, var(--wd-warn) 14%, transparent); }
+.wd-lint-tag.is-typo { color: var(--wd-comment); background: var(--wd-comment-soft); }
+.wd-lint-chap { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--wd-fs-micro); color: var(--wd-text2); }
+.wd-lint-match { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--wd-text); }
+.wd-lint-problem { color: var(--wd-text); overflow-wrap: anywhere; }
+.wd-lint-suggest { color: var(--wd-text2); font-size: var(--wd-fs-pane); overflow-wrap: anywhere; }
+.wd-lint-quote { color: var(--wd-text3, var(--wd-text2)); font-size: var(--wd-fs-micro); line-height: 1.5; overflow-wrap: anywhere; }
+.wd-lint-more { display: flex; align-items: center; gap: 8px; margin-top: 5px; }
+.wd-lint-more-hint { font-size: var(--wd-fs-micro); color: var(--wd-text2); }
+.wd-lint-modal-inner { display: flex; flex-direction: column; min-height: 120px; }
+.wd-lint-modal-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.wd-lint-modal-list { display: flex; flex-direction: column; gap: 6px; max-height: 52vh; overflow: auto; padding-right: 2px; }
+.wd-lint-empty { padding: 22px 8px; text-align: center; font-size: var(--wd-fs-ui); color: var(--wd-text2); }
+.wd-term-rows { display: flex; flex-direction: column; gap: 6px; max-height: 46vh; overflow: auto; padding-right: 2px; }
+.wd-term-row { display: flex; align-items: center; gap: 6px; }
+.wd-term-row .wd-input { flex: 1 1 0; min-width: 0; font-size: var(--wd-fs-pane); }
+.wd-term-row .wd-input[data-term-field="term"] { flex: 0 0 150px; font-weight: 600; }
 `
+
 
     /* 样式表按区域拆成 4 个源文件（01a–01d），按上面的顺序直接拼接；顺序即 CSS 级联顺序。 */
     const STYLE_SHEET = [STYLE_SHEET_PART_1, STYLE_SHEET_PART_2, STYLE_SHEET_PART_3, STYLE_SHEET_PART_4].join('')

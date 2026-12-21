@@ -1,6 +1,7 @@
 import { creatorNames, refYear } from './citations.js'
 import { flattenOutline, numberingOf, nodeTitle, scopeNodes, effectiveRequirement, countWords, findChapter } from './outline.js'
 import { notePreviewText } from './util.js'
+import { terminologyPromptLines } from './shared/text-health.js'
 
 const clip = (text, max) => {
   const s = String(text || '').trim()
@@ -1026,10 +1027,12 @@ export function parseNoteLinkSuggestions(text, { chapters, alreadyLinkedIds }) {
 export function applyAiPrefs(system, project) {
   const tone = String((project && project.aiTone) || '').replace(/\s+/g, ' ').trim()
   const terms = String((project && project.aiTerminology) || '').trim()
-  if (!tone && !terms) return system
+  const glossary = terminologyPromptLines(project && project.terminology)
+  if (!tone && !terms && !glossary.length) return system
   const lines = ['【作者的长期 AI 偏好（所有生成与审查都应遵守；与本次任务的具体要求冲突时，以本次明确要求为先）】']
   if (tone) lines.push(`- 语气与文风：${clip(tone, 600)}`)
   if (terms) lines.push(`- 术语与译名偏好：${clip(terms, 1200)}`)
+  if (glossary.length) lines.push('- 术语表（统一用法；写作与审查时请优先采用，避免使用括号里的异体 / 误写）：\n' + glossary.join('\n'))
   return `${system}\n\n${lines.join('\n')}`
 }
 

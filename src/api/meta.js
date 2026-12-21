@@ -10,6 +10,7 @@ import { REF_OVERRIDE_FIELD_ORDER, normalizeRefOverrideValue, sameRefOverrideVal
 import { flattenOutline } from '../outline.js'
 import { sanitizeNoteOrder, sanitizeNoteRank } from '../note-order.js'
 import { migrateLegacyTopics } from '../legacy-topics.js'
+import { normalizeTerminology } from '../shared/text-health.js'
 
 const ROOT_COLLECTION_NAME = '写作项目'
 
@@ -154,6 +155,7 @@ export function createMetaHandlers(shared) {
         model: body.model && body.model.provider && body.model.model ? { provider: String(body.model.provider), model: String(body.model.model) } : null,
         aiTone: sanitizeAiText(body.aiTone, 500),
         aiTerminology: sanitizeAiText(body.aiTerminology, 1000),
+        terminology: normalizeTerminology(body.terminology),
         zotero: {
           libraryID,
           collectionKey,
@@ -189,7 +191,7 @@ export function createMetaHandlers(shared) {
     async patchProject(id, body) {
       return store.withProject(id, async () => {
         const project = mustProject(id)
-        const contentFields = ['name', 'docTitle', 'subtitle', 'citationStyle', 'includeSubcollections', 'model', 'noteOrder', 'noteRank', 'aiTone', 'aiTerminology']
+        const contentFields = ['name', 'docTitle', 'subtitle', 'citationStyle', 'includeSubcollections', 'model', 'noteOrder', 'noteRank', 'aiTone', 'aiTerminology', 'terminology']
         const touchesContent = contentFields.some(k => Object.prototype.hasOwnProperty.call(body, k))
         const unarchiving = Object.prototype.hasOwnProperty.call(body, 'archivedAt') && body.archivedAt === null
         if (project.archivedAt && touchesContent && !unarchiving) {
@@ -219,6 +221,7 @@ export function createMetaHandlers(shared) {
         }
         if (typeof body.aiTone === 'string') project.aiTone = sanitizeAiText(body.aiTone, 500)
         if (typeof body.aiTerminology === 'string') project.aiTerminology = sanitizeAiText(body.aiTerminology, 1000)
+        if (Object.prototype.hasOwnProperty.call(body, 'terminology')) project.terminology = normalizeTerminology(body.terminology)
         // 整理视图（卡片墙）的列顺序：列 = 大纲章节（+「未归类」），只保留真实存在的章节与笔记。
         if (body.noteOrder && typeof body.noteOrder === 'object' && !Array.isArray(body.noteOrder)) {
           const notes = store.getNotes(id)

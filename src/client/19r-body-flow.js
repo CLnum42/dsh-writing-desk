@@ -383,6 +383,7 @@
               h('div', { class: 'wd-side-issues-list' }, iss.details.slice(0, 4).map(d => h('div', { class: 'wd-side-issue' }, d))),
             )
           : h('div', { class: 'wd-side-ok' }, ic('check', 12), h('span', null, '引用检查正常，没有需要处理的文献问题'))
+        const lintBlock = typeof renderTextHealthBlock === 'function' ? renderTextHealthBlock() : null
         content = [
           h('div', { class: 'wd-side-summary' },
             h('div', { class: 'wd-side-summary-top' },
@@ -392,6 +393,7 @@
             ),
             target ? h('div', { class: 'wd-draft-progress wd-side-progress' }, h('i', { style: { width: Math.min(100, Math.round(total / target * 100)) + '%' } })) : null,
           ),
+          lintBlock,
           issueBlock,
           h('div', { class: 'wd-side-section wd-side-status' },
             h('div', { class: 'wd-side-section-h' }, h('span', null, '各节状态')),

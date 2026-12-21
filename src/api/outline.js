@@ -6,6 +6,8 @@ import { streamText } from '../llm.js'
 import { applyAiPrefs, buildChapterPrompt, buildRevisePrompt, buildAuditPrompt, parseAuditSuggestion, buildInsightPrompt, parseInsightSuggestion, buildPlanPrompt, parsePlanText, buildOutlineAuditPrompt, parseOutlineAuditSuggestion, OUTLINE_AUDIT_KIND_LABELS, buildManuscriptLocalPrompt, buildManuscriptCrossPrompt, parseManuscriptIssues, MANUSCRIPT_CATEGORY_LABELS } from '../prompts.js'
 import { collectIssues, MARKER_RE } from '../citations.js'
 import { normalizeRichDoc, richDocToMarkdown, richDocFingerprint, markdownToRichDoc } from '../shared/rich-text.js'
+import { createSnapshot } from '../versions.js'
+import { parseManuscriptUpload, assembleManuscriptOutline } from '../manuscript-import.js'
 
 export function createOutlineHandlers(shared) {
   const { ctx, store, history, mustProject, mustWritableProject } = shared
@@ -185,6 +187,42 @@ export function createOutlineHandlers(shared) {
         project.outlineRevision = currentRevision + 1
         store.saveProject(project)
         return { chapters, imported: parsed.length, wordCount: totalWords(chapters), revision: project.outlineRevision }
+      })
+    },
+
+    /** 导入完整稿件（Word / Markdown）：保留标题层级、正文、脚注 → 注释；replace 前自动留 before-import 快照。 */
+    async importManuscript(id, body) {
+      return store.withProject(id, async () => {
+        const project = mustWritableProject(id)
+        const currentRevision = typeof project.outlineRevision === 'number' ? project.outlineRevision : 0
+        if (typeof body.baseRevision === 'number' && body.baseRevision !== currentRevision) {
+          const err = new HttpError(409, '大纲已在其他地方被修改，请刷新项目后再导入')
+          err.code = 'OUTLINE_CONFLICT'
+          err.currentRevision = currentRevision
+          throw err
+        }
+        const parsed = parseManuscriptUpload(body, { docTitle: project.name || '', projectName: project.name || '' })
+        const mode = body && body.mode === 'replace' ? 'replace' : 'append'
+        if (mode === 'replace') {
+          try { createSnapshot(store, id, { label: '导入完整稿件前自动备份', reason: 'before-import' }) } catch { /* 快照失败不阻塞导入 */ }
+        }
+        const existing = mode === 'append' ? store.getOutline(id) : []
+        const built = assembleManuscriptOutline({ existing, parsed, mode })
+        store.saveOutline(id, built.chapters)
+        project.outlineRevision = currentRevision + 1
+        store.saveProject(project)
+        return {
+          chapters: built.chapters,
+          imported: built.imported,
+          flattened: built.flattened,
+          mode,
+          stats: parsed.stats,
+          warnings: parsed.warnings || [],
+          filename: parsed.filename,
+          format: parsed.format,
+          wordCount: totalWords(built.chapters),
+          revision: project.outlineRevision,
+        }
       })
     },
 

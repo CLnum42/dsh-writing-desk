@@ -270,7 +270,7 @@
     function buildOutlineTreeRegion(variant = 'write') {
       return S.data.outline.length
         ? renderOutlineTree(S.data.outline, 0, null, { variant })
-        : emptyState({ icon: 'file', title: '还没有章节', hint: '点右上角「＋ 章节」手动添加，或粘贴 Markdown 大纲导入。' })
+        : emptyState({ icon: 'file', title: '还没有章节', hint: '点右上角「＋ 章节」手动添加，或导入 Markdown 大纲 / 完整稿件（Word / Markdown）。' })
     }
 
     /** 大纲头部（三种视图同一套：标题 + 「＋ 章节」菜单（新建 / 导入都收在这里）+ 更多 + 收起大纲）。 */
@@ -289,6 +289,7 @@
       }
       items.push({ icon: 'plus', label: hit ? '在末尾新建一级章' : '新建一级章节', onClick: () => addChapter(null) })
       items.push({ icon: 'upload', label: '导入大纲（Markdown）', onClick: openImportOutlineModal })
+      items.push({ icon: 'upload', label: '导入完整稿件（Word / Markdown）', onClick: openImportManuscriptModal })
       const issues = typeof clientIssues === 'function' ? clientIssues() : { total: 0 }
       return h('div', { class: 'wd-pane-head wd-org-head' },
         h('span', { class: 'wd-pane-title wd-outline-title wd-org-head-t' }, '章节大纲'),
@@ -296,7 +297,7 @@
         h('button', {
           class: 'wd-btn wd-btn-sm',
           type: 'button',
-          title: '新建章节 / 导入大纲（选中章节时可在菜单里新建同级或子级）',
+          title: '新建章节 / 导入大纲 / 导入完整稿件（选中章节时可在菜单里新建同级或子级）',
           onClick: e => openMenu(e.currentTarget, items, 'left'),
         }, ic('plus', 13), '章节', ic('down', 11)),
         h('button', {

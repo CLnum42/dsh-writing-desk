@@ -574,7 +574,7 @@ export function readDocxForImport(buffer) {
   return { meta, blocks, footnotes, endnotes }
 }
 
-function docxBlocksToBodyMarkdown(blocks) {
+export function docxBlocksToBodyMarkdown(blocks) {
   const chunks = []
   let listBuf = []
   const flushList = () => {

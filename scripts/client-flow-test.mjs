@@ -3804,5 +3804,35 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   client.setRoot(null)
 }
 
+
+/* ── 第二批：完整稿件导入 / DOCX 排版模板 / 术语表 + 本机文字体检（源码级接线断言） ── */
+{
+  const impSrc = fs.readFileSync(path.join(dir, '13b-actions-manuscript-import.js'), 'utf8')
+  const expSrc = fs.readFileSync(path.join(dir, '17-actions-export.js'), 'utf8')
+  const lintSrc = fs.readFileSync(path.join(dir, '19ud-text-lint.js'), 'utf8')
+  const outlineSrc = fs.readFileSync(path.join(dir, '19b-render-outline.js'), 'utf8')
+  const quickSrc = fs.readFileSync(path.join(dir, '20c-quick-jump.js'), 'utf8')
+  const bodySrc2 = fs.readFileSync(path.join(dir, '19r-body-flow.js'), 'utf8')
+  const richCss2 = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
+  check('完整稿件导入：弹窗、文件 / 粘贴两种输入、追加 / 替换两种方式与自动备份说明齐全',
+    /function openImportManuscriptModal\(/.test(impSrc) && /\/manuscript\/import/.test(impSrc)
+      && /导入完整稿件（Word \/ Markdown）/.test(impSrc) && /dataBase64/.test(impSrc) && /\.md,\.markdown,\.docx/.test(impSrc)
+      && /追加到现有大纲末尾/.test(impSrc) && /替换现有大纲（导入前自动备份）/.test(impSrc)
+      && /baseRevision/.test(impSrc) && /textarea/.test(impSrc) && /toast\(/.test(impSrc))
+  check('大纲菜单与命令面板接入完整稿件导入', /openImportManuscriptModal/.test(outlineSrc) && /导入完整稿件（Word \/ Markdown）/.test(outlineSrc) && /import-manuscript/.test(quickSrc))
+  check('DOCX 排版模板：导出弹窗三套模板、自动目录与页脚页码勾选、layout 透传导出接口',
+    /Word 排版模板/.test(expSrc) && /docxTemplate/.test(expSrc) && /docxToc/.test(expSrc) && /docxPageNumbers/.test(expSrc)
+      && /自动目录/.test(expSrc) && /页脚页码/.test(expSrc) && /template: docxTemplate/.test(expSrc)
+)
+  check('导出客户端：runExport / requestExport 透传 layout 到 DOCX 导出', /layout/.test(expSrc) && /format === 'docx'/.test(expSrc))
+  check('本机文字体检：右栏区块、结果弹窗、术语表弹窗与保存后自动重跑', 
+    /function renderTextHealthBlock\(/.test(lintSrc) && /function openTextLintModal\(/.test(lintSrc) && /function openTerminologyModal\(/.test(lintSrc)
+      && /function runTextLint\(/.test(lintSrc) && /\/lint/.test(lintSrc) && /本机文字体检/.test(lintSrc) && /术语表/.test(lintSrc)
+      && /PATCH/.test(lintSrc) && /terminology/.test(lintSrc) && /jumpToTextLintIssue\(/.test(lintSrc))
+  check('④ 检查页接入文字体检区块，命令面板新增体检与术语表命令', /renderTextHealthBlock\(\)/.test(bodySrc2) && /text-lint/.test(lintSrc) && /lint/.test(quickSrc) && /terminology/.test(quickSrc))
+  check('文字体检样式使用设计令牌', /\.wd-lint-/.test(richCss2) && /\.wd-term-/.test(richCss2))
+}
+
+
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)
 process.exit(fails ? 1 : 0)
