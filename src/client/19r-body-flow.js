@@ -446,7 +446,7 @@
       bodyMarkActive()
     }
 
-    /** 只切换左栏高亮，不重绘（输入时不能重建 DOM）。 */
+    /** 只切换左栏大纲与右栏「各节状态」的高亮，不重绘（输入时不能重建 DOM）。 */
     function bodyMarkActive() {
       if (!rootEl) return
       const id = bodyActiveId()
@@ -455,6 +455,12 @@
         const on = row.getAttribute('data-chapter-id') === id
         row.classList.toggle('active', on)
         if (on) found = true
+      }
+      // 右栏「各节状态」同样跟随当前聚焦节（只切 class，不重绘）；没有聚焦节时与渲染口径一致，回退到第一节
+      let rid = id
+      if (!rid) { const flat = bodyFlat(); rid = flat.length ? flat[0].node.id : null }
+      for (const row of rootEl.querySelectorAll('.wd-body-checks .wd-body-stat-row')) {
+        row.classList.toggle('on', row.getAttribute('data-chapter-id') === rid)
       }
       // 活动节被折叠的父节点挡住了：只重画左栏大纲（不动纸面），让这一行重新出现
       if (id && !found && rootEl.querySelector('[data-region="outline"]')) {

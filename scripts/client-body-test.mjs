@@ -431,6 +431,10 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
   check('聚焦某节：selectedChapterId 跟到这一节', S.ui.selectedChapterId === 'c1b', S.ui.selectedChapterId)
   check('聚焦某节：bodyFocusId 同步', S.transient.bodyFocusId === 'c1b', S.transient.bodyFocusId)
   check('左栏高亮就地切换（不重建 DOM）', navRow('c1b').classList.contains('active') && !navRow('c1').classList.contains('active'))
+  const statRow = id => checksEl().querySelector(`.wd-body-stat-row[data-chapter-id="${id}"]`)
+  check('右栏「各节状态」高亮跟随当前聚焦节（与左栏一致，就地切换）',
+    !!statRow('c1b') && statRow('c1b').classList.contains('on') && !statRow('c1').classList.contains('on'),
+    { c1b: statRow('c1b') && statRow('c1b').className, c1: statRow('c1') && statRow('c1').className })
   check('聚焦不丢内容（编辑面仍在）', !!taOf('c1b') && taOf('c1b').value.includes('[[cite:ITEM1]]'))
 }
 

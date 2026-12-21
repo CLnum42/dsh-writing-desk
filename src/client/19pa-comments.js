@@ -268,6 +268,8 @@
           if (rootEl.querySelector(`.wd-body-sec[data-chapter-id="${chapter.id}"]`)) refreshRegion('body:' + chapter.id)
           else bodyJumpTo(chapter.id)
           refreshRegion('body-checks')
+          // 右栏重绘后，左栏大纲与右栏「各节状态」的高亮一起跟到新注释所在的那一节
+          if (typeof bodyMarkActive === 'function') bodyMarkActive()
         }
       } else {
         S.ui.matTab = 'comments'
