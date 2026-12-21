@@ -202,6 +202,13 @@ const fakeCtx = {
         yield { type: 'finish', finish: { reason: { kind: 'stop' } } }
         return
       }
+      // 规范提取（#11）：返回带代码块围栏的 JSON，验证服务端合并到 Profile
+      if (userText.includes('作者指南原文')) {
+        const text = '```json\n' + JSON.stringify({ name: '模型提取档案', 'citation.style': 'apa', 'structure.abstract.chars': { min: 120, max: 260 } }) + '\n```'
+        for (const ch of text.match(/[\s\S]{1,16}/g) || []) { await new Promise(r => setTimeout(r, 1)); yield { type: 'text-delta', text: ch } }
+        yield { type: 'finish', finish: { reason: { kind: 'stop' } } }
+        return
+      }
       // 笔记 AI 摘要：验证服务端会清掉模型返回的引号
       if (userText.includes('卡片小标题')) {
         const text = '“测试摘要小标题”'
@@ -2899,6 +2906,168 @@ console.log('zotero import unit ok')
   const kpPlan = await J('POST', `/projects/${p2}/chapters/p2c1/plan`, { provider: 'mock', model: 'mock-fast' })
   if (!kpPlan.text || !lastLlmSystem.includes('严谨、克制的中文学术书面语') || !lastLlmSystem.includes('统一使用「异化 / 归化」')) throw new Error('规划接口未注入项目 AI 偏好')
   console.log('P2 AI prefs / note keypoints / classify suggestions / reading summary ok')
+}
+
+// ── #11 / #12 规范档案 + 学术检查 + Word 版式预览 / 导出 ──
+{
+  const p4 = (await J('POST', '/projects', { name: '第四批规范检查测试' })).project.id
+  await J('PUT', `/projects/${p4}/outline`, { chapters: [
+    { id: 'p4c1', title: '引言', draft: '这是引言正文，引用一处 [[cite:KEYMISSING]]。' },
+    { id: 'p4c2', title: '结论', draft: '' },
+  ] })
+  const profBase = { basedOn: 'zh-journal-gb7714', name: '测试规范档案', checks: { disabled: ['structure.abstract.missing'], ignoreWords: ['文献未被正文引用'] } }
+  const patched = await J('PATCH', `/projects/${p4}`, { styleProfile: profBase })
+  if (!patched.project || !patched.project.styleProfile || patched.project.styleProfile.name !== '测试规范档案' || patched.project.styleProfile.basedOn !== 'zh-journal-gb7714') throw new Error('PATCH styleProfile 未保存：' + JSON.stringify(patched.project && patched.project.styleProfile))
+  if (!patched.project.styleProfile.checks.disabled.includes('structure.abstract.missing')) throw new Error('Profile checks.disabled 未保留')
+
+  // 学术检查：忽略规则生效、忽略词生效、分组与 counts 一致
+  const ac = await J('POST', `/projects/${p4}/academic-checks`, {})
+  if (!Array.isArray(ac.issues) || !Array.isArray(ac.groups) || !ac.counts || !ac.summary) throw new Error('academic-checks 响应结构不符：' + JSON.stringify(ac).slice(0, 200))
+  if (!ac.profile || ac.profile.name !== '测试规范档案') throw new Error('academic-checks 未返回生效 Profile')
+  if (ac.issues.some(i => i.ruleId === 'structure.abstract.missing')) throw new Error('已禁用的摘要缺失规则不应出现')
+  if (ac.issues.some(i => String(i.title + ' ' + i.detail).includes('文献未被正文引用'))) throw new Error('ignoreWords 命中的条目不应出现')
+  const sumSev = (ac.counts.block || 0) + (ac.counts.warn || 0) + (ac.counts.info || 0)
+  if (sumSev !== ac.counts.total || ac.counts.total !== ac.issues.length) throw new Error('academic-checks counts 不一致：' + JSON.stringify(ac.counts) + ' issues=' + ac.issues.length)
+  if (ac.groups.reduce((n, g) => n + g.items.length, 0) !== ac.issues.length) throw new Error('academic-checks 分组条目总数不等于 issues')
+  // 临时传入其他 Profile（英文期刊匿名）应生效
+  const enProf = { basedOn: 'en-journal-manuscript', submission: { anonymize: true, requiredChecklist: ['Title Page'] } }
+  const acEn = await J('POST', `/projects/${p4}/academic-checks`, { styleProfile: enProf })
+  if (!acEn.issues.some(i => i.ruleId === 'structure.abstract.missing')) throw new Error('传入英文期刊 Profile 后应报告 Abstract 缺失')
+  if (!acEn.profile.layout.lineNumbers) throw new Error('英文期刊档案应带行号')
+
+  // 粘贴作者指南提取：无模型走本地规则；带模型走 mock LLM（返回 JSON）
+  const guideText = '摘要 150–300 字，关键词 3–5 个。正文宋体小四，1.5 倍行距，首行缩进 2 字符。页边距上下 2.54cm，左右 3cm。GB/T 7714，三线表，匿名评审，行号。'
+  const extRules = await J('POST', `/projects/${p4}/style-profile/extract`, { text: guideText, baseProfile: profBase })
+  if (extRules.method !== 'rules' || !extRules.profile || extRules.profile.structure.abstract.chars.max !== 300 || extRules.profile.layout.body.sizePt !== 12 || extRules.profile.layout.lineNumbers !== true || extRules.profile.submission.anonymize !== true) throw new Error('规则提取结果不符：' + JSON.stringify(extRules.profile && extRules.profile.layout))
+  if (!Array.isArray(extRules.found) || !extRules.found.includes('摘要字数') || !extRules.found.includes('页边距')) throw new Error('规则提取命中项不符：' + JSON.stringify(extRules.found))
+  const extEmpty = await fetch(`${base}/projects/${p4}/style-profile/extract`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: '   ' }) })
+  if (extEmpty.status !== 400) throw new Error('空指南文本应 400：' + extEmpty.status)
+  // 带 mock 模型：让 mock 返回带围栏的 JSON（通用 fallback 是普通文本 → 应回退到 rules）
+  const extModel = await J('POST', `/projects/${p4}/style-profile/extract`, { text: guideText, provider: 'mock', model: 'mock-fast' })
+  if (extModel.method !== 'ai' || extModel.profile.name !== '模型提取档案' || extModel.profile.citation.style !== 'apa' || extModel.profile.structure.abstract.chars.max !== 260) throw new Error('带模型提取结果不符：' + JSON.stringify(extModel))
+
+  // Word 版式预览：返回 tokens / blocks / warnings / issues
+  const lp = await J('POST', `/projects/${p4}/export/layout-preview`, { styleProfile: patched.project.styleProfile, styleKey: 'gb7714', noteStyle: 'footnote' })
+  if (!lp.tokens || !lp.tokens.body || !lp.tokens.page || !Array.isArray(lp.blocks) || !Array.isArray(lp.warnings)) throw new Error('layout-preview 响应结构不符')
+  if (lp.profileName !== '测试规范档案' || lp.tokens.body.sizePt !== 12 || lp.tokens.tableStyle !== 'three-line') throw new Error('layout-preview tokens 不符：' + JSON.stringify(lp.tokens && lp.tokens.body))
+  if (!lp.blocks.length) throw new Error('layout-preview 应返回样张块')
+  if (!lp.issues || typeof lp.issues.total !== 'number') throw new Error('layout-preview 应附导出前检查计数')
+  const lpEn = await J('POST', `/projects/${p4}/export/layout-preview`, { styleProfile: enProf })
+  if (!lpEn.warnings.some(w => w.includes('匿名')) || !lpEn.tokens.lineNumbers) throw new Error('英文期刊预览缺少匿名 / 行号提示')
+
+  // 导出 DOCX 带 styleProfile：行号 + 匿名 + 三线表路径生效（响应头模板为 profile）
+  const exRes = await fetch(`${base}/projects/${p4}/export`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ format: 'docx', layout: { styleProfile: enProf, toc: false, pageNumbers: true } }),
+  })
+  if (!exRes.ok) throw new Error('按 Profile 导出 DOCX 失败：' + exRes.status)
+  const tplHdr = decodeURIComponent(exRes.headers.get('x-writing-desk-template') || '')
+  if (tplHdr !== 'profile') throw new Error('导出应以 profile 模板运行：' + tplHdr)
+  const exBuf = Buffer.from(await exRes.arrayBuffer())
+  if (exBuf.length < 1000) throw new Error('导出 DOCX 过小')
+  const { readZip } = await import('../src/files.js')
+  const zip = readZip(exBuf)
+  const docXml = zip.read('word/document.xml').toString('utf8')
+  if (!docXml.includes('w:lnNumType') && !(zip.read('word/styles.xml') || Buffer.alloc(0)).toString('utf8').includes('lnNumType')) throw new Error('英文期刊 Profile 导出缺少行号设置')
+  if (!docXml.includes('<w:body>')) throw new Error('导出 DOCX document.xml 不完整')
+  // #16 应用级 AI 默认（/data/settings 持久化，供所有 AI 接口回落）
+  const setAi = await J('PATCH', '/data/settings', { aiTone: '  应用级默认语气  ', aiTerminology: '应用级默认术语' })
+  if (!setAi.settings || setAi.settings.aiTone !== '应用级默认语气' || setAi.settings.aiTerminology !== '应用级默认术语') throw new Error('应用级 AI 偏好未保存：' + JSON.stringify(setAi))
+  const stAi = await J('GET', '/data/status')
+  if (!stAi.settings || stAi.settings.aiTone !== '应用级默认语气') throw new Error('/data/status 未返回应用级 AI 偏好')
+  const clrAi = await J('PATCH', '/data/settings', { aiTone: '', aiTerminology: '' })
+  if (clrAi.settings.aiTone !== '' || clrAi.settings.aiTerminology !== '') throw new Error('应用级 AI 偏好未清空')
+  console.log('P4 style profile / academic checks / layout preview / profile DOCX ok', ac.counts.total, lp.blocks.length)
+}
+
+// ── #4 收尾：DOCX 单元格底色（读章节 doc）+ 表格规范检查（端到端） ──
+{
+  const tp = (await J('POST', '/projects', { name: '表格底色与检查测试' })).project.id
+  await J('PUT', `/projects/${tp}/outline`, { chapters: [{ id: 'tc1', title: '表格章', draft: '' }] })
+  const cellP = (text, extra = {}) => ({ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] })
+  const tableDoc = { type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: '下面是一张带底色的表。' }] },
+    { type: 'table_caption', attrs: { id: 'tbl_bg1', caption: '带底色的表' } },
+    { type: 'table', content: [
+      { type: 'table_row', content: [
+        { type: 'table_header', content: [cellP('指标')] },
+        { type: 'table_header', attrs: { background: '#ffd966' }, content: [cellP('数值')] },
+      ] },
+      { type: 'table_row', content: [
+        { type: 'table_cell', attrs: { background: '#e7f3e7' }, content: [cellP('甲')] },
+        { type: 'table_cell', content: [cellP('1')] },
+      ] },
+    ] },
+    { type: 'table_note', attrs: { id: 'tbl_bg1', note: '数据来源：测试。' } },
+    { type: 'paragraph', content: [{ type: 'text', text: '下面是一张没有表题的表。' }] },
+    { type: 'table', content: [
+      { type: 'table_row', content: [
+        { type: 'table_header', content: [cellP('')] },
+        { type: 'table_header', content: [cellP('列二')] },
+      ] },
+      { type: 'table_row', content: [
+        { type: 'table_cell', content: [cellP('x')] },
+        { type: 'table_cell', content: [cellP('y')] },
+      ] },
+    ] },
+  ] }
+  const savedDoc = await J('PUT', `/projects/${tp}/chapters/tc1/doc`, { doc: tableDoc })
+  if (typeof savedDoc.hash !== 'string') throw new Error('保存带底色章节 doc 失败：' + JSON.stringify(savedDoc).slice(0, 200))
+  const outl = await J('GET', `/projects/${tp}/outline`)
+  if (!outl.chapters[0].hasDoc) throw new Error('保存 doc 后大纲应标记 hasDoc')
+  const ex = await fetch(`${base}/projects/${tp}/export`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ format: 'docx' }) })
+  if (!ex.ok) throw new Error('导出带底色 DOCX 失败：' + ex.status)
+  const exBuf = Buffer.from(await ex.arrayBuffer())
+  const { readZip: rz } = await import('../src/files.js')
+  const xdoc = rz(exBuf).read('word/document.xml').toString('utf8')
+  const xshd = xdoc.match(/<w:shd[^>]*\/>/g) || []
+  if (!xdoc.includes('w:fill="FFD966"') || !xdoc.includes('w:fill="E7F3E7"')) throw new Error('导出 DOCX 缺少单元格自定义底色：' + xshd.join(' '))
+  // 自定义底色覆盖表头默认浅灰：第二列（FFD966）与第一行第一列（E7F3E7）不应再出现多余的 F2F2F2 覆盖同一格
+  if (!/w:fill="FFD966"\/><\/w:tcPr><w:p>(?:(?!<\/w:tc>)[\s\S])*?数值/.test(xdoc)) throw new Error('表头自定义底色未落在对应单元格：' + xdoc.slice(xdoc.indexOf('FFD966') - 160, xdoc.indexOf('FFD966') + 80))
+  if (!/w:fill="E7F3E7"\/><\/w:tcPr><w:p>(?:(?!<\/w:tc>)[\s\S])*?甲/.test(xdoc)) throw new Error('数据格自定义底色未落在对应单元格')
+  if (!xdoc.includes('注：数据来源：测试。')) throw new Error('表注丢失')
+  // 表格规范检查：无表题的表格 + 表头空单元格被报出；有表题的规整表不报表格规则
+  const acT = await J('POST', `/projects/${tp}/academic-checks`, {})
+  const tIssues = (acT.issues || []).filter(i => String(i.ruleId).startsWith('format.table.'))
+  if (!tIssues.some(i => i.ruleId === 'format.table.caption') || !tIssues.some(i => i.ruleId === 'format.table.header.empty')) throw new Error('表格检查未报出缺表题 / 表头空：' + JSON.stringify(tIssues.map(i => i.title)))
+  if (tIssues.some(i => String(i.title).startsWith('表 1 '))) throw new Error('有表题的规整表不应报表格规则：' + JSON.stringify(tIssues.map(i => i.title)))
+  if (!String(tIssues.find(i => i.ruleId === 'format.table.caption').title).includes('表 2 表题为空')) throw new Error('富文本自动生成的空表题应报「表题为空」：' + tIssues.find(i => i.ruleId === 'format.table.caption').title)
+  if (acT.summary.tableCount !== 2) throw new Error('summary.tableCount 应为 2：' + acT.summary.tableCount)
+  const capIssue = tIssues.find(i => i.ruleId === 'format.table.caption')
+  if (capIssue.chapterId !== 'tc1' || !String(capIssue.location).includes('表格章')) throw new Error('表格问题未定位到章节：' + JSON.stringify(capIssue))
+  // 规则开关：禁用缺表题规则后不再报，表头空仍报
+  const pT = (await J('GET', `/projects/${tp}`))
+  const projT = pT.project || pT
+  await J('PATCH', `/projects/${tp}`, { styleProfile: { ...(projT.styleProfile || { basedOn: 'zh-journal-gb7714' }), checks: { ...((projT.styleProfile && projT.styleProfile.checks) || {}), disabled: ['format.table.caption'] } } })
+  const acT2 = await J('POST', `/projects/${tp}/academic-checks`, {})
+  const t2 = (acT2.issues || []).filter(i => String(i.ruleId).startsWith('format.table.'))
+  if (t2.some(i => i.ruleId === 'format.table.caption') || !t2.some(i => i.ruleId === 'format.table.header.empty')) throw new Error('禁用 format.table.caption 未生效：' + JSON.stringify(t2.map(i => i.ruleId)))
+  // Markdown 导出不因单元格底色报错，且仍保留表格与表注文本
+  const mdT = await J('POST', `/projects/${tp}/export`, { format: 'md' })
+  if (!mdT.markdown.includes('带底色的表') || !mdT.markdown.includes('注：数据来源：测试。')) throw new Error('Markdown 导出丢失表格内容')
+  console.log('P5 table fills docx + table checks ok', xshd.length, tIssues.map(i => i.ruleId).join(','))
+}
+
+// ── #8 零散项：导出后自动打开（openAfter 另存项目 exports/ + 响应 savedPath） ──
+{
+  const op = (await J('POST', '/projects', { name: '导出自动打开测试' })).project.id
+  await J('PUT', `/projects/${op}/outline`, { chapters: [{ id: 'oc1', title: '第一章', draft: '正文内容。' }] })
+  const mdO = await J('POST', `/projects/${op}/export`, { format: 'md', openAfter: true })
+  if (!mdO.savedPath || !fs.existsSync(mdO.savedPath)) throw new Error('md openAfter 未返回/写入 savedPath：' + JSON.stringify(mdO.savedPath))
+  if (!mdO.savedPath.includes('/exports/') || !String(mdO.savedPath).endsWith('.md') || !fs.readFileSync(mdO.savedPath, 'utf8').includes('正文内容')) throw new Error('md exports 副本内容不符：' + mdO.savedPath)
+  const dxO = await fetch(`${base}/projects/${op}/export`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ format: 'docx', openAfter: true }) })
+  if (!dxO.ok) throw new Error('docx openAfter 导出失败：' + dxO.status)
+  const savedRaw = dxO.headers.get('x-writing-desk-saved-path')
+  const saved = savedRaw ? decodeURIComponent(savedRaw) : ''
+  if (!saved || !fs.existsSync(saved) || !saved.includes('/exports/') || !saved.endsWith('.docx')) throw new Error('docx openAfter 未写入 exports 副本：' + saved)
+  const zipO = (await import('../src/files.js')).readZip(fs.readFileSync(saved))
+  if (!zipO.read('word/document.xml').toString('utf8').includes('正文内容')) throw new Error('docx exports 副本内容不符')
+  // 不带 openAfter：不写 exports 副本、不返回 savedPath
+  const mdN = await J('POST', `/projects/${op}/export`, { format: 'md' })
+  if (mdN.savedPath) throw new Error('未传 openAfter 不应写 exports 副本：' + mdN.savedPath)
+  const dxN = await fetch(`${base}/projects/${op}/export`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ format: 'docx' }) })
+  if (dxN.headers.get('x-writing-desk-saved-path')) throw new Error('未传 openAfter 的 docx 不应带 saved-path 头')
+  console.log('P6 export openAfter ok', saved.replace(/^.*\/exports\//, 'exports/'))
 }
 
 server.close()

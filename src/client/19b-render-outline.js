@@ -91,9 +91,11 @@
       })
       titleEl.replaceWith(input)
       let done = false
+      let offOutside = null
       const close = commit => {
         if (done) return
         done = true
+        if (offOutside) { try { offOutside() } catch { /* ignore */ } offOutside = null }
         delete row.dataset.editing
         const next = String(input.value || '').replace(/\s+/g, ' ').trim()
         const changed = commit && next && next !== oldTitle
@@ -119,6 +121,7 @@
         else if (e.key === 'Escape') { e.preventDefault(); close(false) }
       })
       input.addEventListener('blur', () => close(true))
+      offOutside = bindOutsidePointer(input, () => close(true))
       setTimeout(() => { try { input.focus(); input.select() } catch { /* ignore */ } }, 0)
       return true
     }

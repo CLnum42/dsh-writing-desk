@@ -27,6 +27,8 @@ const DEFAULT_SETTINGS = {
   healthReminder: true,
   trashRetentionDays: 0,
   encryptBackups: false,
+  aiTone: '',
+  aiTerminology: '',
 }
 const SCRYPT_PARAMS = { N: 16384, r: 8, p: 1, keylen: 32 }
 const ENC_EXT = '.wdbackup.enc'
@@ -400,6 +402,8 @@ export function createBackupService(store) {
       healthReminder: s.healthReminder !== false,
       trashRetentionDays: int(s.trashRetentionDays, DEFAULT_SETTINGS.trashRetentionDays, 0, 3650),
       encryptBackups: s.encryptBackups === true,
+      aiTone: typeof s.aiTone === 'string' ? s.aiTone.replace(/\s+/g, ' ').trim().slice(0, 500) : '',
+      aiTerminology: typeof s.aiTerminology === 'string' ? s.aiTerminology.trim().slice(0, 1000) : '',
       state: {
         lastVerifyAt: st.lastVerifyAt || null,
         lastVerifyOk: typeof st.lastVerifyOk === 'boolean' ? st.lastVerifyOk : null,
@@ -434,6 +438,8 @@ export function createBackupService(store) {
     if (typeof patch.includeFiles === 'boolean') s.includeFiles = patch.includeFiles
     if (typeof patch.healthReminder === 'boolean') s.healthReminder = patch.healthReminder
     if (typeof patch.encryptBackups === 'boolean') s.encryptBackups = patch.encryptBackups
+    if (typeof patch.aiTone === 'string') s.aiTone = patch.aiTone.replace(/\s+/g, ' ').trim().slice(0, 500)
+    if (typeof patch.aiTerminology === 'string') s.aiTerminology = patch.aiTerminology.trim().slice(0, 1000)
     const numeric = [
       ['autoKeepRecent', 5, 200, '自动备份保留份数需在 5–200 之间'],
       ['autoKeepDays', 1, 365, '每日自动备份保留天数需在 1–365 之间'],
@@ -464,6 +470,8 @@ export function createBackupService(store) {
       healthReminder: s.healthReminder,
       trashRetentionDays: s.trashRetentionDays,
       encryptBackups: s.encryptBackups,
+      aiTone: s.aiTone || '',
+      aiTerminology: s.aiTerminology || '',
       lastVerify: {
         at: s.state.lastVerifyAt,
         ok: s.state.lastVerifyOk,
@@ -1008,6 +1016,7 @@ export function createBackupService(store) {
         autoBackup: settings.autoBackup, includeFiles: settings.includeFiles,
         autoKeepRecent: settings.autoKeepRecent, autoKeepDays: settings.autoKeepDays, importantKeepDays: settings.importantKeepDays,
         healthReminder: settings.healthReminder, trashRetentionDays: settings.trashRetentionDays, encryptBackups: settings.encryptBackups,
+        aiTone: settings.aiTone, aiTerminology: settings.aiTerminology,
       },
       lastVerify: settings.lastVerify,
       log: log.slice(-12).reverse(),

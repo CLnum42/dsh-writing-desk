@@ -6,12 +6,13 @@ import { keymap } from 'prosemirror-keymap'
 import { history, undo, redo, undoDepth, redoDepth } from 'prosemirror-history'
 import { inputRules, wrappingInputRule, textblockTypeInputRule, undoInputRule, InputRule } from 'prosemirror-inputrules'
 import { wrapInList, splitListItem, liftListItem, sinkListItem } from 'prosemirror-schema-list'
-import { addRowBefore, addRowAfter, addColumnBefore, addColumnAfter, deleteRow, deleteColumn, deleteTable, isInTable } from 'prosemirror-tables'
+import { addRowBefore, addRowAfter, addColumnBefore, addColumnAfter, deleteRow, deleteColumn, deleteTable, isInTable, mergeCells, splitCell, toggleHeaderRow, toggleHeaderColumn, setCellAttr, goToNextCell, columnResizing, tableEditing, moveTableRow, moveTableColumn, selectedRect } from 'prosemirror-tables'
 import { richSchema, commentSchema, renderMathHtml } from './schema.js'
 import { normalizeCommentDoc } from '../shared/citations-format.js'
 import { normalizeRichDoc, richDocIsEmpty } from '../shared/rich-text.js'
 import { createPastePlugin } from './paste.js'
 import { normalizePasteText } from '../shared/paste-format.js'
+import { smartQuoteChar } from '../shared/smart-quotes.js'
 import { planZoteroNoteInline } from '../shared/zotero-note-inline.js'
 import { captionTargetFromEvent, openCaptionEditor, closeCaptionEditor } from './caption-edit.js'
 
@@ -185,6 +186,8 @@ function clipboardPlugin(opts) {
       clipboardTextSerializer(slice) {
         try {
           const fragment = slice && slice.content ? slice.content : slice
+          const tsv = fragmentToTsv(fragment)
+          if (tsv) return tsv
           return fragment.textBetween(0, fragment.size, '\n\n', leafText)
         } catch { return '' }
       },
@@ -313,6 +316,38 @@ function noteZoteroPlugin(holder, opts) {
   })
 }
 
+/** #8 智能引号：把直接输入（非输入法）的 ASCII 直引号 " ' 替换为中文弯引号 “ ” ‘ ’；代码块 / 行内代码不转换。 */
+function smartQuotesPlugin(enabled) {
+  const isOn = () => {
+    try { return typeof enabled === 'function' ? !!enabled() : enabled !== false } catch { return false }
+  }
+  return new Plugin({
+    props: {
+      handleTextInput(view, from, to, text) {
+        if (!isOn()) return false
+        if (text !== '"' && text !== "'") return false
+        let $pos
+        try { $pos = view.state.doc.resolve(from) } catch { return false }
+        const parent = $pos.parent
+        if (!parent) return false
+        if (parent.type.name === 'code_block' || (parent.type.spec && parent.type.spec.code)) return false
+        // 行内代码 mark 内不转换
+        try {
+          const marks = typeof $pos.marks === 'function' ? $pos.marks() : []
+          if (Array.isArray(marks) && marks.some(m => m && m.type && m.type.name === 'code')) return false
+        } catch { /* ignore */ }
+        const before = typeof parent.textBetween === 'function'
+          ? parent.textBetween(0, Math.max(0, Math.min($pos.parentOffset, parent.content.size)), '', '\ufffc')
+          : ''
+        const ch = smartQuoteChar(text, before)
+        if (!ch || ch === text) return false
+        try { view.dispatch(view.state.tr.insertText(ch, from, to)) } catch { return false }
+        return true
+      },
+    },
+  })
+}
+
 function buildPlugins(opts) {
   const rules = [
     textblockTypeInputRule(/^(#{1,4})\s$/, richSchema.nodes.heading, match => ({ level: match[1].length })),
@@ -350,18 +385,27 @@ function buildPlugins(opts) {
     return false
   }
   keys['Tab'] = (state, dispatch, view) => {
+    // 表格内 Tab：跳到下一格；最后一格自动在表格末尾新增一行并落到新行第一格（#4）
+    if (isInTable(state)) {
+      if (goToNextCell(1)(state, dispatch, view)) return true
+      if (addRowAfter(state, dispatch) && view && view.state) {
+        try { goToNextCell(1)(view.state, view.dispatch, view) } catch { /* ignore */ }
+      }
+      return true
+    }
     const inList = state.selection.$from.depth > 1 && state.selection.$from.node(-1).type.name === 'list_item'
     if (inList) return sinkListItem(richSchema.nodes.list_item)(state, dispatch, view)
     return false
   }
   keys['Shift-Tab'] = (state, dispatch, view) => {
+    if (isInTable(state)) { goToNextCell(-1)(state, dispatch, view); return true }
     const inList = state.selection.$from.depth > 1 && state.selection.$from.node(-1).type.name === 'list_item'
     if (inList) return liftListItem(richSchema.nodes.list_item)(state, dispatch, view)
     return false
   }
   if (opts.onSave) keys['Mod-s'] = () => { opts.onSave(); return true }
   if (opts.onEscape) keys['Escape'] = () => { opts.onEscape(); return true }
-  const plugins = [history(), inputRules({ rules }), keymap(keys), keymap(baseKeymap), searchPlugin()]
+  const plugins = [history(), inputRules({ rules }), columnResizing({ handleWidth: 5, cellMinWidth: 48, defaultCellMinWidth: 90 }), keymap(keys), keymap(baseKeymap), searchPlugin()]
   const cp = clipboardPlugin(opts)
   if (cp) plugins.push(cp)
   plugins.push(createPastePlugin({
@@ -371,6 +415,8 @@ function buildPlugins(opts) {
     onPasteStart: opts.onPasteStart,
   }))
   if (opts.noteZotero && opts.noteZHolder) plugins.push(noteZoteroPlugin(opts.noteZHolder, opts.noteZotero))
+  plugins.push(smartQuotesPlugin(opts.smartQuotes))
+  plugins.push(tableEditing())
   return plugins
 }
 
@@ -386,11 +432,71 @@ function emptyDocPlugin() {
   })
 }
 
-export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '笔记正文', focusKey = 'lib-detail-content', onChange, onSelectionChange, onSave, onEscape, onFocus, onBlur, onPasteImage, onPasted, onPasteError, onPasteStart, onMathEdit, onNoteRefClick, noteZotero }) {
+function pmDocIsEmpty(node) {
+  if (!node) return true
+  if (node.isText) return !String(node.text || '').trim()
+  const name = node.type && node.type.name
+  if (name === 'hard_break' || name === 'horizontal_rule' || name === 'comment_ref' || name === 'note_ref' || name === 'citation' || name === 'xref' || name === 'figure' || name === 'table_caption' || name === 'table_note' || name === 'math_inline' || name === 'math_block') return false
+  if (node.isAtom) return false
+  let empty = true
+  node.forEach(child => { if (empty) empty = pmDocIsEmpty(child) })
+  return empty
+}
+
+function richEditorBlankClick(view, event) {
+  if (!view || !view.dom || !event) return false
+  const root = view.dom
+  const t = event.target
+  if (t === root) return true
+  // 点击在正文文本 / 块级内容上，交给 ProseMirror 自己定位光标
+  if (t && t.nodeType === 1 && root.contains && root.contains(t)) {
+    const block = typeof t.closest === 'function' ? t.closest('p,li,h1,h2,h3,h4,h5,h6,blockquote,pre,td,th,figure,table,hr') : null
+    if (block && root.contains(block)) return false
+  }
+  return false
+}
+
+/** 把选中的查找范围滚到最近滚动容器视口内（约 38% 高度处），不依赖浏览器对失焦选区的自动滚动。 */
+function scrollRichRangeIntoView(view, from, to) {
+  try {
+    const doc = view && view.state && view.state.doc
+    if (!doc) return
+    const max = doc.content.size
+    const f = Math.max(0, Math.min(max, from))
+    const t = Math.max(f, Math.min(max, to))
+    const a = view.coordsAtPos(f)
+    const b = view.coordsAtPos(t)
+    if (!a || !b) return
+    const top = Math.min(a.top, b.top)
+    const bottom = Math.max(a.bottom, b.bottom)
+    const win = typeof window !== 'undefined' ? window : null
+    let scroller = view.dom && view.dom.parentElement
+    const body = win && win.document && win.document.body
+    while (scroller && scroller.nodeType === 1 && scroller !== body) {
+      let oy = ''
+      try { oy = typeof getComputedStyle === 'function' ? String(getComputedStyle(scroller).overflowY || '') : '' } catch { oy = '' }
+      if (/(auto|scroll|overlay)/.test(oy) && scroller.scrollHeight > scroller.clientHeight + 2) break
+      scroller = scroller.parentElement
+    }
+    if (scroller && scroller.nodeType === 1 && scroller !== body) {
+      const rect = scroller.getBoundingClientRect()
+      if (top >= rect.top + 12 && bottom <= rect.bottom - 12) return
+      const desired = rect.top + Math.max(56, Math.min(scroller.clientHeight * 0.38, scroller.clientHeight - 56))
+      scroller.scrollTop += top - desired
+    } else if (win && typeof win.scrollBy === 'function') {
+      const h = win.innerHeight || 800
+      if (top < 72 || bottom > h - 72) win.scrollBy(0, top - h * 0.38)
+    }
+  } catch { /* ignore */ }
+}
+
+export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '笔记正文', focusKey = 'lib-detail-content', placeholder = '', onChange, onSelectionChange, onSave, onEscape, onFocus, onBlur, onPasteImage, onPasted, onPasteError, onPasteStart, onMathEdit, onNoteRefClick, onXrefClick, noteZotero, smartQuotes }) {
   const initial = docFromJSON(doc)
   const noteZHolder = noteZotero ? { data: null } : null
-  const pluginOpts = { onSave, onEscape, onPasteImage, onPasted, onPasteError, onPasteStart, noteZotero, noteZHolder }
+  const pluginOpts = { onSave, onEscape, onPasteImage, onPasted, onPasteError, onPasteStart, noteZotero, noteZHolder, smartQuotes }
   let view
+  let placeholderEl = null
+  let syncEmpty = () => {}
   const state = EditorState.create({
     doc: initial,
     schema: richSchema,
@@ -411,6 +517,7 @@ export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '�
       const next = view.state.apply(tr)
       view.updateState(next)
       if (tr.docChanged) {
+        syncEmpty()
         if (onChange) onChange(view.state.doc.toJSON())
       }
       if (tr.docChanged || tr.selectionSet) {
@@ -431,6 +538,11 @@ export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '�
         if (onNoteRefClick) onNoteRefClick(node.attrs || {}, nodePos, event)
         return true
       }
+      if (node && node.type.name === 'xref' && onXrefClick) {
+        if (event && typeof event.preventDefault === 'function') { try { event.preventDefault() } catch { /* ignore */ } }
+        onXrefClick(node.attrs || {}, nodePos, event)
+        return true
+      }
       if (!node || (node.type.name !== 'math_inline' && node.type.name !== 'math_block')) return false
       if (event && event.detail >= 2 && onMathEdit) { onMathEdit(node, nodePos); return true }
       return false
@@ -441,18 +553,77 @@ export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '�
       mousedown(view, event) {
         if (!event || event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false
         const cap = captionTargetFromEvent(view, event, null, -1)
-        if (!cap) return false
-        const opened = openCaptionEditor(view, cap.pos, { clickX: event.clientX, clickY: event.clientY })
-        if (opened) {
+        if (cap) {
+          const opened = openCaptionEditor(view, cap.pos, { clickX: event.clientX, clickY: event.clientY })
+          if (opened) {
+            try { event.preventDefault() } catch { /* ignore */ }
+            return true
+          }
+        }
+        // 点击正文末尾下方 / 空白区：聚焦到当前文档末尾，不新建段落
+        if (!readOnly && richEditorBlankClick(view, event)) {
           try { event.preventDefault() } catch { /* ignore */ }
+          focusEditorEnd()
           return true
         }
         return false
       },
     },
   })
-  // 让外部容器知道初始是否为空
-  const syncEmpty = () => { if (mount && mount.classList) mount.classList.toggle('is-empty', richDocIsEmpty(view.state.doc.toJSON())) }
+  function focusEditorEnd() {
+    if (readOnly) return
+    try { view.focus() } catch { /* ignore */ }
+    try {
+      const sel = Selection.atEnd(view.state.doc)
+      view.dispatch(view.state.tr.setSelection(sel).scrollIntoView())
+    } catch { /* ignore */ }
+  }
+
+  // 占位文案统一由外层容器的独立节点渲染：不进入 contenteditable，随空态实时显示 / 隐藏
+  if (placeholder && typeof document !== 'undefined') {
+    try {
+      const docNode = mount && mount.ownerDocument ? mount.ownerDocument : document
+      placeholderEl = docNode.createElement('div')
+      placeholderEl.className = 'wd-rich-placeholder'
+      placeholderEl.setAttribute('aria-hidden', 'true')
+      placeholderEl.textContent = String(placeholder)
+      mount.appendChild(placeholderEl)
+    } catch { placeholderEl = null }
+  }
+  const positionPlaceholder = () => {
+    if (!placeholderEl || !view || !view.dom) return
+    try {
+      const cs = typeof getComputedStyle === 'function' ? getComputedStyle(view.dom) : null
+      const pt = cs ? parseFloat(cs.paddingTop) || 0 : 0
+      const pl = cs ? parseFloat(cs.paddingLeft) || 0 : 0
+      const pr = cs ? parseFloat(cs.paddingRight) || 0 : 0
+      const dom = view.dom
+      const mountW = mount && typeof mount.clientWidth === 'number' ? mount.clientWidth : 0
+      const domL = dom.offsetLeft || 0
+      const domT = dom.offsetTop || 0
+      const domW = dom.offsetWidth || 0
+      placeholderEl.style.top = `${domT + pt}px`
+      placeholderEl.style.left = `${domL + pl}px`
+      placeholderEl.style.right = `${Math.max(0, mountW - domL - domW + pr)}px`
+    } catch { /* ignore */ }
+  }
+  // 点击挂载容器里 ProseMirror 之外的 padding / 空白区，也聚焦到正文末尾
+  const onMountMouseDown = event => {
+    if (readOnly || !event || event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+    if (!view.dom || event.target === view.dom || (view.dom.contains && view.dom.contains(event.target))) return
+    const t = event.target
+    const interactive = t && typeof t.closest === 'function' ? t.closest('button,input,textarea,select,a,label,[contenteditable="true"]') : null
+    if (interactive) return
+    try { event.preventDefault() } catch { /* ignore */ }
+    focusEditorEnd()
+  }
+  if (mount && typeof mount.addEventListener === 'function') mount.addEventListener('mousedown', onMountMouseDown)
+  // 让外部容器知道当前是否为空（在任意文档变动 / 撤销重做 / setDoc 后都刷新）
+  syncEmpty = () => {
+    const empty = !readOnly && pmDocIsEmpty(view.state.doc)
+    if (mount && mount.classList) mount.classList.toggle('is-empty', empty)
+    if (empty) positionPlaceholder()
+  }
   syncEmpty()
   return {
     view,
@@ -463,6 +634,7 @@ export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '�
       view.updateState(next)
       syncEmpty()
     },
+    focusEnd: focusEditorEnd,
     /** Zotero 媒体数据（截图 + 引文回链）到位后调用：在正文里原位画出截图、把引文变成可点的回链。 */
     setNoteZotero(data) {
       if (!noteZHolder) return
@@ -470,9 +642,73 @@ export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '�
       try { view.dispatch(view.state.tr.setMeta(WD_NOTE_ZOTERO_KEY, { data: noteZHolder.data })) } catch { /* ignore */ }
     },
     focus() { try { view.focus() } catch { /* ignore */ } },
-    destroy() { closeCaptionEditor(false, view); try { view.destroy() } catch { /* ignore */ } },
+    destroy() {
+      closeCaptionEditor(false, view)
+      if (mount && typeof mount.removeEventListener === 'function') mount.removeEventListener('mousedown', onMountMouseDown)
+      if (placeholderEl && placeholderEl.parentNode) { try { placeholderEl.parentNode.removeChild(placeholderEl) } catch { /* ignore */ } }
+      placeholderEl = null
+      try { view.destroy() } catch { /* ignore */ }
+    },
     syncEmpty,
   }
+}
+
+/* ── #4 表格编辑辅助命令：移动当前行 / 列，设置单元格对齐 ── */
+function moveCurrentTableRow(dir) {
+  return (state, dispatch, view) => {
+    if (!isInTable(state)) return false
+    try {
+      const rect = selectedRect(state)
+      // selectedRect 的 bottom/right 是开区间上界：单格时 bottom = 所在行 + 1
+      const from = dir < 0 ? rect.top : rect.bottom - 1
+      const to = from + dir
+      if (from < 0 || to < 0 || to >= rect.map.height) return false
+      return moveTableRow({ from, to })(state, dispatch, view)
+    } catch { return false }
+  }
+}
+function moveCurrentTableColumn(dir) {
+  return (state, dispatch, view) => {
+    if (!isInTable(state)) return false
+    try {
+      const rect = selectedRect(state)
+      const from = dir < 0 ? rect.left : rect.right - 1
+      const to = from + dir
+      if (from < 0 || to < 0 || to >= rect.map.width) return false
+      return moveTableColumn({ from, to })(state, dispatch, view)
+    } catch { return false }
+  }
+}
+function setCurrentTableCellAlign(align) {
+  return (state, dispatch, view) => {
+    if (!isInTable(state)) return false
+    return setCellAttr('align', align)(state, dispatch, view)
+  }
+}
+function setCurrentTableCellBackground(color) {
+  return (state, dispatch, view) => {
+    if (!isInTable(state)) return false
+    return setCellAttr('background', color || '')(state, dispatch, view)
+  }
+}
+
+/** 把片段里的表格序列化为 TSV（Tab 分列、换行分行），用于复制表格到 Excel / 其他表格软件。 */
+function fragmentToTsv(fragment) {
+  try {
+    const nodes = []
+    fragment.forEach(n => nodes.push(n))
+    if (nodes.length !== 1 || nodes[0].type.name !== 'table') return ''
+    const rows = []
+    nodes[0].forEach(row => {
+      const cells = []
+      row.forEach(cell => {
+        const text = String(cell.textContent || '').replace(/\s+/g, ' ').trim()
+        cells.push(text)
+      })
+      rows.push(cells.join('\t'))
+    })
+    return rows.join('\n')
+  } catch { return '' }
 }
 
 export function execRichCommand(view, name, arg) {
@@ -527,6 +763,25 @@ export function execRichCommand(view, name, arg) {
     case 'table_del_row': return run(deleteRow)
     case 'table_del_col': return run(deleteColumn)
     case 'table_del': return run(deleteTable)
+    case 'table_row_up': return run(moveCurrentTableRow(-1))
+    case 'table_row_down': return run(moveCurrentTableRow(1))
+    case 'table_col_left': return run(moveCurrentTableColumn(-1))
+    case 'table_col_right': return run(moveCurrentTableColumn(1))
+    case 'table_merge': return run(mergeCells)
+    case 'table_split': return run(splitCell)
+    case 'table_header_row': return run(toggleHeaderRow)
+    case 'table_header_col': return run(toggleHeaderColumn)
+    case 'table_align_left': return run(setCurrentTableCellAlign('left'))
+    case 'table_align_center': return run(setCurrentTableCellAlign('center'))
+    case 'table_align_right': return run(setCurrentTableCellAlign('right'))
+    case 'table_align_clear': return run(setCurrentTableCellAlign(''))
+    case 'table_bg_clear': return run(setCurrentTableCellBackground(''))
+    case 'table_bg_gray': return run(setCurrentTableCellBackground('#f2f2f2'))
+    case 'table_bg_blue': return run(setCurrentTableCellBackground('#e8eef7'))
+    case 'table_bg_yellow': return run(setCurrentTableCellBackground('#fdf3d8'))
+    case 'table_bg_green': return run(setCurrentTableCellBackground('#e7f3e7'))
+    case 'table_note': return insertRichTableNote(view)
+    case 'table_caption': return insertRichTableCaption(view)
     case 'hr': return run(chainCommands(schema.nodes.horizontal_rule.create() ? (s, d) => { const n = schema.nodes.horizontal_rule.create(); d(s.tr.replaceSelectionWith(n).scrollIntoView()); return true } : () => false))
     case 'undo': return run(undo)
     case 'redo': return run(redo)
@@ -797,6 +1052,44 @@ export function insertRichTableCaption(view, attrs) {
   } catch { return false }
 }
 
+/** 当前表格正下方插入（或打开编辑）表注；表注 id 与表题 id 保持一致，便于导出 / 回导配对。 */
+export function insertRichTableNote(view, attrs) {
+  if (!view || !view.state) return false
+  const nodeType = richSchema.nodes.table_note
+  if (!nodeType) return false
+  try {
+    const { state } = view
+    const { $from } = state.selection
+    let tableDepth = -1
+    for (let d = $from.depth; d >= 1; d--) {
+      if ($from.node(d).type === richSchema.nodes.table) { tableDepth = d; break }
+    }
+    if (tableDepth < 0) return false
+    const tablePos = $from.before(tableDepth)
+    const tableNode = state.doc.nodeAt(tablePos)
+    const afterPos = tablePos + (tableNode ? tableNode.nodeSize : 0)
+    const next = state.doc.nodeAt(afterPos)
+    if (next && next.type === nodeType) return openCaptionEditor(view, afterPos)
+    let id = String(attrs && attrs.id || '')
+    if (!id) {
+      try {
+        const before = state.doc.resolve(tablePos).nodeBefore
+        if (before && before.type === richSchema.nodes.table_caption) id = String(before.attrs && before.attrs.id || '')
+      } catch { /* ignore */ }
+    }
+    if (!id) id = 'tblnote_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
+    const node = nodeType.create({ id, note: String(attrs && attrs.note || '') })
+    const tr = state.tr.insert(afterPos, node)
+    try {
+      const sel = caretAfterBlock(tr, afterPos + node.nodeSize)
+      if (sel) tr.setSelection(sel)
+    } catch { /* ignore */ }
+    view.dispatch(tr.scrollIntoView())
+    openCaptionEditor(view, afterPos)
+    return true
+  } catch { return false }
+}
+
 /** 按 id 找到图题 / 表题并打开原位编辑（供插入图片、插入图题等外部入口调用）。 */
 export function openRichCaptionEditor(view, kind, id) {
   if (!view || !view.state) return false
@@ -926,6 +1219,17 @@ export function selectRichRange(view, from, to, isAtom) {
     const t = Math.max(f, Math.min(doc.content.size, to))
     const sel = isAtom ? NodeSelection.create(doc, f) : TextSelection.create(doc, f, t)
     view.dispatch(view.state.tr.setSelection(sel).scrollIntoView())
+    scrollRichRangeIntoView(view, f, t)
+    // 查找框保持焦点时浏览器可能延后一轮布局，再补一次滚动避免高亮到了但视口没跟上
+    if (typeof requestAnimationFrame === 'function') {
+      try {
+        if (view._wdFindScrollRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(view._wdFindScrollRaf)
+        view._wdFindScrollRaf = requestAnimationFrame(() => {
+          view._wdFindScrollRaf = 0
+          scrollRichRangeIntoView(view, f, t)
+        })
+      } catch { /* ignore */ }
+    }
     return true
   } catch { return false }
 }

@@ -50,7 +50,7 @@
       dock: () => (S.ui.dockNote ? buildDockParts(S.data.notes.find(x => x.id === S.ui.dockNote)) : null),
     }
 
-    /** 正文视图里的动态分区：body:<节点 id>（单节）与 body-checks（右栏全书检查）。 */
+    /** 正文视图里的动态分区：body:<节点 id>（单节）与 body-checks（右栏全稿检查）。 */
     function regionBuilder(name) {
       if (REGION_BUILDERS[name]) return REGION_BUILDERS[name]
       if (typeof name === 'string' && name.startsWith('body')) return () => renderBodyRegion(name)
@@ -151,6 +151,14 @@
 
     function render() {
       if (!rootEl || disposed) return
+      // #8 界面密度：每次渲染同步根节点 data-density（紧凑 / 舒适）
+      try { if (typeof applyDensityDom === 'function') applyDensityDom() } catch { /* ignore */ }
+      // #9 切换视图（①/②/③/④）时自动切换该视图自己的布局偏好
+      try {
+        if (typeof syncPaneLayoutForView === 'function' && syncPaneLayoutForView()) {
+          if (typeof invalidateNarrowLayout === 'function') invalidateNarrowLayout()
+        }
+      } catch { /* ignore */ }
       closeMenus()
       closeCitePicker()
       closeSelToolbar()
@@ -172,9 +180,12 @@
               : S.ui.view === 'project' && S.data.project
                 ? renderWorkspace()
                 : renderHome(),
+          (S.transient.ready && !S.transient.initError) ? renderCornerSettings() : null,
+          (S.transient.ready && !S.transient.initError && typeof renderAiDrawerLayer === 'function') ? renderAiDrawerLayer() : null,
         )
         if (typeof applyAppearance === 'function') applyAppearance(app)
         rootEl.appendChild(app)
+        if (typeof applyShellOverlayDom === 'function') applyShellOverlayDom()
         if (typeof focusApplyDom === 'function') { try { focusApplyDom() } catch { /* ignore */ } }
       } catch (e) {
         if (typeof destroyRichEditors === 'function') destroyRichEditors(rootEl)

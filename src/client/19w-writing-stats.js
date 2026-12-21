@@ -112,7 +112,7 @@
           h('b', null, d.todayWords > 0 ? `今日 +${writingStatsFmt(d.todayWords)} 字` : '今日还没写'),
           d.streakDays > 0 ? h('span', { class: 'wd-ws-streak' }, ic('spark', 12), `连续 ${d.streakDays} 天`) : h('span', { class: 'wd-ws-streak idle' }, '写下第一段，就开始连续记录'),
         ),
-        h('div', { class: 'wd-ws-sub' }, `近 30 天共写 ${writingStatsFmt(d.totalWords30)} 字 · 活跃 ${d.activeDays30 || 0} 天 · 全书 ${writingStatsFmt(d.totalWords)} 字${d.targetWords ? ` / 目标 ${writingStatsFmt(d.targetWords)} 字` : ''}`),
+        h('div', { class: 'wd-ws-sub' }, `近 30 天共写 ${writingStatsFmt(d.totalWords30)} 字 · 活跃 ${d.activeDays30 || 0} 天 · 全稿 ${writingStatsFmt(d.totalWords)} 字${d.targetWords ? ` / 目标 ${writingStatsFmt(d.targetWords)} 字` : ''}`),
       )
       const hasAny = (d.totalWords30 || 0) > 0 || (d.totalDays || 0) > 0
       const bars = h('div', { class: 'wd-ws-bars', role: 'img', 'aria-label': '近 30 天每日写作字数柱状图' },

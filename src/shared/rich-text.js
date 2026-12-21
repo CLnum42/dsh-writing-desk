@@ -8,7 +8,7 @@ export const RICH_MAX_DEPTH = 30
 export const RICH_MAX_NODES = 50000
 export const RICH_MAX_TEXT = 1000000
 
-const RICH_BLOCK_TYPES = new Set(['paragraph', 'heading', 'blockquote', 'bullet_list', 'ordered_list', 'list_item', 'code_block', 'horizontal_rule', 'table', 'table_row', 'table_cell', 'table_header', 'figure', 'table_caption', 'math_block'])
+const RICH_BLOCK_TYPES = new Set(['paragraph', 'heading', 'blockquote', 'bullet_list', 'ordered_list', 'list_item', 'code_block', 'horizontal_rule', 'table', 'table_row', 'table_cell', 'table_header', 'figure', 'table_caption', 'table_note', 'math_block'])
 const RICH_MARK_TYPES = new Set(['strong', 'em', 'code', 'link'])
 const RICH_HEADING_MAX = 4
 
@@ -213,6 +213,11 @@ function richNormalizeBlock(raw, depth, budget) {
     const caption = String(raw.attrs && raw.attrs.caption != null ? raw.attrs.caption : '').replace(/\s+/g, ' ').trim().slice(0, 500)
     return { type: 'table_caption', attrs: { id, caption } }
   }
+  if (type === 'table_note') {
+    const id = String(raw.attrs && raw.attrs.id != null ? raw.attrs.id : '').replace(/[|\]\n]/g, '').trim().slice(0, 120) || `tblnote_${Math.max(1, Math.round(Number(raw.attrs && raw.attrs.seq) || 1))}`
+    const note = String(raw.attrs && raw.attrs.note != null ? raw.attrs.note : (raw.attrs && raw.attrs.text != null ? raw.attrs.text : '')).replace(/[|\]\n]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 1000)
+    return { type: 'table_note', attrs: { id, note } }
+  }
   if (type === 'math_block') {
     const tex = String(raw.attrs && raw.attrs.tex != null ? raw.attrs.tex : '').replace(/\r/g, '').trim().slice(0, 8000)
     return tex ? { type: 'math_block', attrs: { tex } } : null
@@ -222,13 +227,13 @@ function richNormalizeBlock(raw, depth, budget) {
     return { type: 'blockquote', content: content.length ? content : [{ type: 'paragraph' }] }
   }
   if (type === 'bullet_list' || type === 'ordered_list') {
-    const items = richNormalizeBlocks(raw.content, depth + 1, budget).map(n => n.type === 'list_item' ? n : { type: 'list_item', content: [n.type === 'paragraph' || n.type === 'heading' || n.type === 'blockquote' || n.type === 'code_block' || n.type === 'bullet_list' || n.type === 'ordered_list' || n.type === 'table' || n.type === 'table_caption' || n.type === 'figure' || n.type === 'math_block' ? n : { type: 'paragraph' }] })
+    const items = richNormalizeBlocks(raw.content, depth + 1, budget).map(n => n.type === 'list_item' ? n : { type: 'list_item', content: [n.type === 'paragraph' || n.type === 'heading' || n.type === 'blockquote' || n.type === 'code_block' || n.type === 'bullet_list' || n.type === 'ordered_list' || n.type === 'table' || n.type === 'table_caption' || n.type === 'table_note' || n.type === 'figure' || n.type === 'math_block' ? n : { type: 'paragraph' }] })
     const attrs = type === 'ordered_list' ? { start: Math.max(1, Math.round(Number(raw.attrs && raw.attrs.start) || 1)) } : undefined
     return { type, ...(attrs ? { attrs } : {}), content: items.length ? items : [{ type: 'list_item', content: [{ type: 'paragraph' }] }] }
   }
   if (type === 'list_item') {
     const content = richNormalizeBlocks(raw.content, depth + 1, budget)
-    const safe = content.filter(n => n.type === 'paragraph' || n.type === 'heading' || n.type === 'blockquote' || n.type === 'code_block' || n.type === 'bullet_list' || n.type === 'ordered_list' || n.type === 'table' || n.type === 'table_caption' || n.type === 'figure' || n.type === 'math_block')
+    const safe = content.filter(n => n.type === 'paragraph' || n.type === 'heading' || n.type === 'blockquote' || n.type === 'code_block' || n.type === 'bullet_list' || n.type === 'ordered_list' || n.type === 'table' || n.type === 'table_caption' || n.type === 'table_note' || n.type === 'figure' || n.type === 'math_block')
     return { type: 'list_item', content: safe.length ? safe : [{ type: 'paragraph' }] }
   }
   const normTableCell = c => {
@@ -245,6 +250,8 @@ function richNormalizeBlock(raw, depth, budget) {
       if (Array.isArray(ca.colwidth) && ca.colwidth.length === colspan && ca.colwidth.every(v => Number.isFinite(Number(v)) && Number(v) > 0)) {
         attrs.colwidth = ca.colwidth.map(v => Math.round(Number(v)))
       }
+      const bg = String(ca.background || '').trim().toLowerCase()
+      if (/^#[0-9a-f]{3,8}$/.test(bg)) attrs.background = bg
     }
     return { type: c.type, ...(Object.keys(attrs).length ? { attrs } : {}), content: inner.length ? inner : [{ type: 'paragraph' }] }
   }
@@ -418,7 +425,7 @@ export function richDocIsEmpty(doc) {
   const walk = nodes => (nodes || []).every(n => {
     if (!n) return true
     if (n.type === 'text') return !String(n.text || '').trim()
-    if (n.type === 'hard_break' || n.type === 'horizontal_rule' || n.type === 'comment_ref' || n.type === 'note_ref' || n.type === 'citation' || n.type === 'xref' || n.type === 'figure' || n.type === 'table_caption' || n.type === 'math_inline' || n.type === 'math_block') return false
+    if (n.type === 'hard_break' || n.type === 'horizontal_rule' || n.type === 'comment_ref' || n.type === 'note_ref' || n.type === 'citation' || n.type === 'xref' || n.type === 'figure' || n.type === 'table_caption' || n.type === 'table_note' || n.type === 'math_inline' || n.type === 'math_block') return false
     return walk(n.content)
   })
   return walk(d.content)
@@ -482,6 +489,19 @@ function richInlineToMarkdown(nodes) {
   return out
 }
 
+/** 表格单元格 → 行内 Markdown：保留引用 / 脚注 / 交叉引用 / 公式 / 强调等结构化行内节点。 */
+function richTableCellToMarkdown(cell) {
+  const blocks = Array.isArray(cell && cell.content) ? cell.content : []
+  const parts = []
+  for (const b of blocks) {
+    if (!b) continue
+    if (b.type === 'paragraph' || b.type === 'heading') parts.push(richInlineToMarkdown(b.content))
+    else if (b.type === 'code_block') parts.push('`' + richTextFromInline(b.content).replace(/`/g, "'") + '`')
+    else parts.push(richBlockPlainList(b.content || []))
+  }
+  return parts.join(' ').replace(/\n+/g, ' ').replace(/\s+/g, ' ').trim()
+}
+
 function richBlockToMarkdown(block, indent = '') {
   if (!block) return ''
   const lines = []
@@ -543,6 +563,12 @@ function richBlockToMarkdown(block, indent = '') {
       push(`[[tablecap:${id}|${caption}]]`)
       break
     }
+    case 'table_note': {
+      const id = String(block.attrs && block.attrs.id || '').replace(/[|\]\n]/g, '')
+      const note = String(block.attrs && block.attrs.note || '').replace(/[|\]\n]/g, ' ').replace(/\s+/g, ' ').trim()
+      push(`[[tablenote:${id}|${note}]]`)
+      break
+    }
     case 'math_block': {
       const tex = String(block.attrs && block.attrs.tex || '').replace(/\n/g, ' ').trim()
       if (tex) push(`$$${tex}$$`)
@@ -550,7 +576,7 @@ function richBlockToMarkdown(block, indent = '') {
     }
     case 'table': {
       const rowNodes = block.content || []
-      const rows = rowNodes.map(r => (r.content || []).map(c => richBlockPlainList(c.content).replace(/\s+/g, ' ').trim()))
+      const rows = rowNodes.map(r => (r.content || []).map(c => richTableCellToMarkdown(c)))
       if (!rows.length) break
       const width = Math.max(...rows.map(r => r.length))
       const fmt = cells => '| ' + Array.from({ length: width }, (_, i) => String(cells[i] ?? '').replace(/\n/g, ' ').replace(/\|/g, '\\|')) .join(' | ') + ' |'
@@ -588,6 +614,59 @@ function richBlocksToMarkdown(blocks) {
   return out.join('\n\n')
 }
 
+/** 把单元格 / 文本底色规整成 6 位大写十六进制（Word w:fill 用）；无效返回空串。 */
+function richNormalizeHexFill(raw) {
+  const s = String(raw || '').trim().toLowerCase()
+  const m = /^(?:#|0x)?([0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3})$/.exec(s)
+  if (!m) return ''
+  let h = m[1]
+  if (h.length === 8) h = h.slice(0, 6)
+  if (h.length === 3) h = h.split('').map(c => c + c).join('')
+  return h.toUpperCase()
+}
+
+/**
+ * 从富文本 doc 提取每张表格的单元格底色矩阵（按表格出现顺序）。
+ * Markdown 表格本身不携带单元格样式，导出 Word 时由服务端读取章节 doc 还原 w:shd。
+ * 合并单元格的底色铺满它覆盖的网格；返回值形如 fills[tableIdx][row][col] = 'F2F2F2' | ''。
+ */
+export function richDocTableFills(doc) {
+  const out = []
+  const blocks = Array.isArray(doc && doc.content) ? doc.content : []
+  for (const block of blocks) {
+    if (!block || block.type !== 'table') continue
+    const rows = Array.isArray(block.content) ? block.content : []
+    const grid = []
+    rows.forEach((row, ri) => {
+      if (!grid[ri]) grid[ri] = []
+      let c = 0
+      const cells = Array.isArray(row && row.content) ? row.content : []
+      for (const cell of cells) {
+        if (!cell) continue
+        while (grid[ri][c] !== undefined) c++
+        const attrs = cell.attrs && typeof cell.attrs === 'object' ? cell.attrs : {}
+        const cs = Math.max(1, Math.min(64, Math.round(Number(attrs.colspan) || 1)))
+        const rs = Math.max(1, Math.min(64, Math.round(Number(attrs.rowspan) || 1)))
+        const bg = richNormalizeHexFill(attrs.background)
+        for (let r = ri; r < ri + rs; r++) {
+          if (!grid[r]) grid[r] = []
+          for (let k = c; k < c + cs; k++) grid[r][k] = bg
+        }
+        c += cs
+      }
+    })
+    const cols = grid.reduce((m, r) => Math.max(m, r.length), 0)
+    const table = []
+    for (let r = 0; r < grid.length; r++) {
+      const line = []
+      for (let k = 0; k < cols; k++) line.push(grid[r] && grid[r][k] !== undefined ? grid[r][k] : '')
+      table.push(line)
+    }
+    out.push(table)
+  }
+  return out
+}
+
 /** 富文本 doc → 规范化 Markdown（供派生 content、导出、兼容旧逻辑）。 */
 export function richDocToMarkdown(doc) {
   return richBlocksToMarkdown(normalizeRichDoc(doc).content)
@@ -602,6 +681,7 @@ function richBlockToPlain(block) {
     case 'horizontal_rule': return ''
     case 'figure': return String(block.attrs && block.attrs.caption || '')
     case 'table_caption': return String(block.attrs && block.attrs.caption || '')
+    case 'table_note': return String(block.attrs && block.attrs.note || '')
     case 'math_block': return String(block.attrs && block.attrs.tex || '')
     case 'blockquote': return richBlockPlainList(block.content)
     case 'bullet_list':
@@ -747,6 +827,12 @@ function richBlockToHtml(block) {
       const capHtml = caption ? `　${caption}` : ''
       return `<div class="wd-rd-tablecap" data-tablecap-id="${id}"><span class="wd-tbl-num"></span>${capHtml}</div>`
     }
+    case 'table_note': {
+      const id = String(block.attrs && block.attrs.id || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+      const note = String(block.attrs && block.attrs.note || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      const body = note ? `${note}` : ''
+      return `<div class="wd-rd-tablenote" data-tablenote-id="${id}"><span class="wd-tbl-note-label">注：</span>${body}</div>`
+    }
     case 'math_block': {
       const tex = String(block.attrs && block.attrs.tex || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
       return `<div class="wd-rd-mathblock" data-math-display="1" data-math-tex="${tex}">${tex}</div>`
@@ -760,7 +846,12 @@ function richBlockToHtml(block) {
       const al = a.align === 'center' || a.align === 'right' || a.align === 'left' ? a.align : ''
       const cs = Math.max(1, Math.round(Number(a.colspan) || 1))
       const rs = Math.max(1, Math.round(Number(a.rowspan) || 1))
-      const attrs = `${cs > 1 ? ` colspan="${cs}"` : ''}${rs > 1 ? ` rowspan="${rs}"` : ''}${al ? ` style="text-align:${al}"` : ''}`
+      const bg = /^#[0-9a-f]{3,8}$/i.test(String(a.background || '')) ? String(a.background) : ''
+      const styles = []
+      if (al) styles.push(`text-align:${al}`)
+      if (bg) styles.push(`background-color:${bg}`)
+      const style = styles.join(';')
+      const attrs = `${cs > 1 ? ` colspan="${cs}"` : ''}${rs > 1 ? ` rowspan="${rs}"` : ''}${style ? ` style="${style}"` : ''}`
       return `<${tag}${attrs}>${(block.content || []).map(richBlockToHtml).join('')}</${tag}>`
     }
     default: return (block.content || []).map(richBlockToHtml).join('')
@@ -903,7 +994,19 @@ function richSplitTableRow(line) {
   let s = line.trim()
   if (s.startsWith('|')) s = s.slice(1)
   if (s.endsWith('|')) s = s.slice(0, -1)
-  return s.split(/(?<!\\)\|/).map(c => c.replace(/\\\|/g, '|').trim())
+  const out = []
+  let cur = ''
+  let depth = 0
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i]
+    if (ch === '\\' && s[i + 1] === '|') { cur += '|'; i++; continue }
+    if (ch === '[' && s[i + 1] === '[') { depth++; cur += '[['; i++; continue }
+    if (depth > 0 && ch === ']' && s[i + 1] === ']') { depth--; cur += ']]'; i++; continue }
+    if (ch === '|' && depth === 0) { out.push(cur.trim()); cur = ''; continue }
+    cur += ch
+  }
+  out.push(cur.trim())
+  return out
 }
 
 /** Markdown（含旧笔记轻 Markdown）→ 富文本 doc。 */
@@ -946,6 +1049,12 @@ export function markdownToRichDoc(input) {
     if ((m = /^\s*\[\[tablecap:([^|\]\n]+)\|(.*?)\]\]\s*$/.exec(line))) {
       flushPara()
       blocks.push({ type: 'table_caption', attrs: { id: m[1], caption: m[2] } })
+      i++
+      continue
+    }
+    if ((m = /^\s*\[\[tablenote:([^|\]\n]+)\|(.*?)\]\]\s*$/.exec(line))) {
+      flushPara()
+      blocks.push({ type: 'table_note', attrs: { id: m[1], note: m[2] } })
       i++
       continue
     }

@@ -33,6 +33,26 @@
       return el
     }
 
+    /** 点击目标之外（包括空白背景）时回调一次；返回解绑函数。用于就地编辑框外部点击提交。 */
+    function bindOutsidePointer(target, cb) {
+      if (!target || typeof document === 'undefined' || typeof document.addEventListener !== 'function') return () => {}
+      let off = false
+      const handler = e => {
+        if (off || !e) return
+        const t = e.target
+        if (t === target || (target.contains && typeof target.contains === 'function' && target.contains(t))) return
+        try { cb(e) } catch { /* ignore */ }
+      }
+      try { document.addEventListener('pointerdown', handler, true) } catch { /* ignore */ }
+      try { document.addEventListener('mousedown', handler, true) } catch { /* ignore */ }
+      return () => {
+        if (off) return
+        off = true
+        try { document.removeEventListener('pointerdown', handler, true) } catch { /* ignore */ }
+        try { document.removeEventListener('mousedown', handler, true) } catch { /* ignore */ }
+      }
+    }
+
     function ic(name, size = 15) {
       const s = document.createElement('span')
       s.className = 'wd-ic'
@@ -92,11 +112,13 @@
     const flatten = flattenOutline
 
     function newChapter(title = '新章节') {
-      return { id: 'c_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), title, requirement: '', gist: '', plan: '', targetWords: 0, draft: '', noteIds: [], fileIds: [], refKeys: [], storyboard: [], children: [] }
+      // #8 应用设置：新建章节默认目标字数（0 = 不预设）
+      const defTarget = typeof appPref === 'function' ? Math.max(0, Math.round(Number(appPref('defaultChapterTarget', 0)) || 0)) : 0
+      return { id: 'c_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), title, requirement: '', gist: '', plan: '', targetWords: defTarget, draft: '', noteIds: [], fileIds: [], refKeys: [], storyboard: [], children: [] }
     }
 
     /* 章节字数缓存：按章节 id + draft 字符串引用命中。输入时 draft 会被换成新字符串，
-       旧缓存自动失效；其它没变的章节不必每次在全文章节列表 / 全书统计里重扫 500k 字。 */
+       旧缓存自动失效；其它没变的章节不必每次在全文章节列表 / 全稿统计里重扫 500k 字。 */
     const wordCountCache = new Map()
     function chapterWords(node) {
       if (!node || typeof node !== 'object') return 0

@@ -804,6 +804,7 @@ export function createStore(dataDir) {
 
   const filesDir = id => fileOf(id, 'files')
   const notesDir = id => fileOf(id, 'notes')
+  const exportsDir = id => fileOf(id, 'exports')
   const writingStatsPath = id => fileOf(id, 'writing-stats.json')
   /** 项目写作节奏统计（磁盘不存在时返回空结构）。 */
   function getWritingStats(id) {
@@ -889,6 +890,7 @@ export function createStore(dataDir) {
     saveAuditCache,
     getWritingStats,
     filesDir,
+    exportsDir,
     filesTextDir,
     notesDir,
   }

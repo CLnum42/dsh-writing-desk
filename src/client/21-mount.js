@@ -116,7 +116,7 @@
      * 只主动收一次；之后用户自己重新展开侧栏，尊重用户选择，不再强行收起。
      */
     function collapseHostSidebarForDesk() {
-      if (disposed || !rootEl || !hostLayout || hostSidebarCollapsed()) return false
+      if (disposed || !rootEl || !hostLayout || hostSidebarCollapsed() || S.ui.shellOverlay === false) return false
       try {
         hostLayout.toggleSidebar()
         autoCollapsedHostSidebar = true
@@ -144,6 +144,53 @@
       setTimeout(() => {
         try { if (hostSidebarCollapsed() && hostLayout) hostLayout.toggleSidebar() } catch { /* ignore */ }
       }, 0)
+    }
+
+    /* —— #6 全窗口写作台壳 / #7 回到 Agent 模式 —— */
+
+    /** 把「占满 DSH 窗口」状态同步到根节点（样式层 fixed inset:0 覆盖宿主壳）。 */
+    function applyShellOverlayDom() {
+      if (!rootEl || !rootEl.classList) return
+      const on = S.ui.shellOverlay !== false
+      rootEl.classList.toggle('wd-shell-overlay', on)
+      rootEl.classList.toggle('wd-shell-embedded', !on)
+    }
+
+    /** #8 界面密度：把偏好写到根节点 data-density（CSS 层只收紧间距/控件高度，不改内容与排版 token）。 */
+    function applyDensityDom() {
+      if (!rootEl || !rootEl.getAttribute) return
+      const mode = (typeof appPref === 'function' && appPref('uiDensity', 'comfortable') === 'compact') ? 'compact' : 'comfortable'
+      if (rootEl.getAttribute('data-density') !== mode) rootEl.setAttribute('data-density', mode)
+    }
+
+    function setUiDensity(mode) {
+      const next = mode === 'compact' ? 'compact' : 'comfortable'
+      saveAppPrefs({ uiDensity: next })
+      applyDensityDom()
+      try { toast(next === 'compact' ? '界面密度：紧凑' : '界面密度：舒适') } catch { /* ignore */ }
+    }
+
+    function setShellOverlay(on) {
+      const next = !!on
+      S.ui.shellOverlay = next
+      saveAppPrefs({ shellOverlay: next })
+      applyShellOverlayDom()
+      if (next) {
+        collapseHostSidebarForDesk()
+      } else if (hostLayout && hostSidebarCollapsed()) {
+        try { hostLayout.toggleSidebar(); autoCollapsedHostSidebar = false } catch { /* ignore */ }
+      }
+      render()
+      if (!next) toast('已回到 Agent 模式：DSH 侧栏已展开，可在左侧切换会话；点「写作台」可再回来')
+    }
+
+    /** 左下角菜单 / 品牌菜单的「回到 Agent 模式」：退出覆盖壳并展开宿主侧栏，用于切回会话或新建。 */
+    function returnToAgentMode() {
+      if (typeof flushBeforeLeave === 'function' && S.data.project) {
+        try { flushLibDetailNote() } catch { /* ignore */ }
+        try { flushSave() } catch { /* ignore */ }
+      }
+      setShellOverlay(false)
     }
 
     /**
@@ -198,7 +245,7 @@
      * 窄窗口：按插件面板的实际宽度写 data-narrow（1 ≤940，2 ≤760），只做 CSS 层的收紧
      * （内边距、字号、素材页主从栏合并等）。面板的开关与宽度交给纸面预算（19i-pane-resize.js）统一决定，
      * 这里不再自动收栏——两套阈值同时管一件事，会在常见宽度（1100 上下）来回跳。
-     * 返回是否改动了状态（只影响 data-narrow / data-flush，不需要重绘）。
+     * 返回是否改动了状态（只影响 data-narrow，不需要重绘）。
      */
     function applyNarrowLayout() {
       const w = (rootEl && rootEl.clientWidth) || window.innerWidth || 0
@@ -207,11 +254,7 @@
         const cur = rootEl.getAttribute('data-narrow')
         const next = level ? String(level) : null
         if (cur !== next) { if (next) rootEl.setAttribute('data-narrow', next); else rootEl.removeAttribute('data-narrow') }
-        // 宿主收起侧栏时，写作台面板贴到窗口左缘：左上角是宿主的红绿灯 + 侧栏开关 / 新建会话按钮，
-        // 顶栏要往下让位，否则「写作台」和项目下拉会和它们叠在一起。
-        let flush = false
-        try { flush = rootEl.getBoundingClientRect().left < 16 } catch { flush = false }
-        if (flush) rootEl.setAttribute('data-flush', '1'); else rootEl.removeAttribute('data-flush')
+        // #6：覆盖壳下的红绿灯安全区由顶栏自己的 padding-top / 可拖拽区域处理，不再使用旧的顶栏补丁
       }
       return false
     }

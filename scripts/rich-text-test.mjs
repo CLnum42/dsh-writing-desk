@@ -1,11 +1,12 @@
 // 富文本转换层回归测试（纯 Node，不依赖浏览器）
 import {
   emptyRichDoc, normalizeRichDoc, richDocIsEmpty, richDocToMarkdown, richDocToPlainText,
-  richDocWordCount, richDocFingerprint, richDocToDisplayHtml, markdownToRichDoc,
+  richDocWordCount, richDocFingerprint, richDocToDisplayHtml, markdownToRichDoc, richDocTableFills,
   htmlToRichDoc, legacyContentToRichDoc, richSafeHref, richCitationKeysOfDoc, planRichCommentSync,
 } from '../src/shared/rich-text.js'
 import { resolveAllCommentCitations, commentDocOf, commentDocIsEmpty, commentCitationKeysOf, normalizeCommentDoc, formatCitationPreview, formatCitationLocator, formatCitationMarkersInText, citationMarkerParts, buildCitationRaw } from '../src/shared/citations-format.js'
 import { normalizePasteText, parsePastedPlainText, parseTsvTable, normalizePasteTableRows } from '../src/shared/paste-format.js'
+import { smartQuoteChar } from '../src/shared/smart-quotes.js'
 
 let fails = 0
 let total = 0
@@ -160,6 +161,23 @@ check('循环结构不抛异常（深度保护）', survived)
   check('所有 figure 节点自带 caption 字段并由 schema 固定输出 figcaption', bareFigure.content[0].attrs.caption === '' && bareFigureHtml.includes('<figcaption>') && bareFigureHtml.includes('wd-fig-num'), bareFigureHtml)
 }
 
+
+// P11：表注与单元格内引用 / 脚注 / 公式（#4）
+{
+  const noteMd = '[[tablecap:tbl_n|样本信息]]\n\n| 变量 | 取值 |\n| --- | --- |\n| X | 1 |\n\n[[tablenote:tbl_n|数据来源：作者整理；*** p<0.01。]]'
+  const noteDoc = markdownToRichDoc(noteMd)
+  check('表注解析为 table_note 并保真往返', JSON.stringify(noteDoc).includes('"type":"table_note"') && noteDoc.content[2].attrs.note === '数据来源：作者整理；*** p<0.01。' && richDocToMarkdown(noteDoc) === noteMd, richDocToMarkdown(noteDoc))
+  const noteHtml = richDocToDisplayHtml(noteDoc)
+  check('表注展示 HTML 输出注：前缀与 data 标记', noteHtml.includes('class="wd-rd-tablenote"') && noteHtml.includes('data-tablenote-id="tbl_n"') && noteHtml.includes('注：') && noteHtml.includes('数据来源'), noteHtml)
+  check('空表注 Markdown 往返仍为空表注', richDocToMarkdown(markdownToRichDoc('[[tablenote:tbl_x|]]')) === '[[tablenote:tbl_x|]]')
+  // 单元格内文献引用 / 脚注 / 交叉引用 / 行内公式 / 强调都要保留，不能退化成纯文字
+  const cellMd = '[[tablecap:tbl_r|引用表]]\n\n| 变量 | 说明 |\n| --- | --- |\n| A | 甲[[cite:K1]][^2]见表[[xref:tbl_r|表 1]] $x^2$ **重要** |'
+  const cellDoc = markdownToRichDoc(cellMd)
+  const cell = cellDoc.content[1].content[1].content[1].content[0]
+  check('表格单元格内支持引用 / 脚注 / 交叉引用 / 行内公式 / 强调', cell.content.some(n => n.type === 'citation') && cell.content.some(n => n.type === 'comment_ref') && cell.content.some(n => n.type === 'xref') && cell.content.some(n => n.type === 'math_inline') && cell.content.some(n => Array.isArray(n.marks) && n.marks.some(m => m.type === 'strong')), JSON.stringify(cell))
+  const cellOut = richDocToMarkdown(cellDoc)
+  check('单元格内结构化行内节点随 Markdown 往返保留（标记内竖线转义不破列）', cellOut.includes('[[cite:K1]]') && cellOut.includes('[^2]') && cellOut.includes('[[xref:tbl_r\\|表 1]]') && cellOut.includes('$x^2$') && cellOut.includes('**重要**') && richDocToMarkdown(markdownToRichDoc(cellOut)) === cellOut, cellOut)
+}
 
 // P7：注释结构化引用与上下文解析（完整引 / 同上·Ibid. / 前引短引）
 {
@@ -322,6 +340,48 @@ check('循环结构不抛异常（深度保护）', survived)
   check('旧版笔记摘录标题段落被清理，正文段去掉 > 引用前缀', legacy.content.length === 3 && legacy.content[2].content[0].text === '保留完整从句，适合表达时态对比。', JSON.stringify(legacy))
   const legacyMd = markdownToRichDoc('> 【摘录 · 副词从句压缩与降级专题讲义】\n\n> 保留完整从句，适合表达时态对比。')
   check('旧版摘录在 Markdown 中拆成两个引用块时也迁移为纯文字段落', legacyMd.content.length === 1 && legacyMd.content[0].type === 'paragraph' && legacyMd.content[0].content[0].text === '保留完整从句，适合表达时态对比。', JSON.stringify(legacyMd))
+}
+
+// P12：DOCX 单元格底色来源（richDocTableFills）
+{
+  const fdoc = { type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: '前文' }] },
+    { type: 'table', content: [
+      { type: 'table_row', content: [
+        { type: 'table_header', content: [{ type: 'paragraph' }] },
+        { type: 'table_header', attrs: { background: '#ffd966' }, content: [{ type: 'paragraph' }] },
+        { type: 'table_header', content: [{ type: 'paragraph' }] },
+      ] },
+      { type: 'table_row', content: [
+        { type: 'table_cell', attrs: { background: '#e7f3e7' }, content: [{ type: 'paragraph' }] },
+        { type: 'table_cell', attrs: { background: '#ABC', colspan: 2 }, content: [{ type: 'paragraph' }] },
+      ] },
+      { type: 'table_row', content: [
+        { type: 'table_cell', attrs: { background: '#11223344', rowspan: 2 }, content: [{ type: 'paragraph' }] },
+        { type: 'table_cell', content: [{ type: 'paragraph' }] },
+        { type: 'table_cell', content: [{ type: 'paragraph' }] },
+      ] },
+      { type: 'table_row', content: [
+        { type: 'table_cell', content: [{ type: 'paragraph' }] },
+        { type: 'table_cell', content: [{ type: 'paragraph' }] },
+      ] },
+    ] },
+    { type: 'paragraph', content: [{ type: 'text', text: '中间' }] },
+    { type: 'table', content: [
+      { type: 'table_row', content: [{ type: 'table_cell', content: [{ type: 'paragraph' }] }] },
+    ] },
+  ] }
+  const fills = richDocTableFills(fdoc)
+  check('richDocTableFills：只提取表格，底色规整为 6 位大写 hex', fills.length === 2 && fills[0].length === 4 && fills[0][0].length === 3 && fills[0][0][1] === 'FFD966' && fills[0][1][0] === 'E7F3E7' && fills[0][0][0] === '' && fills[0][0][2] === '', JSON.stringify(fills))
+  check('richDocTableFills：合并格底色铺满网格，3 位 hex / 8 位带 alpha 正确规整', fills[0][1][1] === 'AABBCC' && fills[0][1][2] === 'AABBCC' && fills[0][2][0] === '112233' && fills[0][3][0] === '112233' && fills[0][2][1] === '' && fills[0][3][1] === '', JSON.stringify(fills))
+  check('richDocTableFills：无底色表格返回空矩阵，非富文本输入不报错', JSON.stringify(fills[1]) === '[[""]]' && richDocTableFills(null).length === 0 && richDocTableFills({}).length === 0)
+}
+
+// P13：智能引号（#8）
+{
+  check('智能引号：中文语境按段落配对判断开闭', smartQuoteChar('"', '他说') === '“' && smartQuoteChar('"', '他说“你好') === '”' && smartQuoteChar('"', '') === '“' && smartQuoteChar("'", '他说') === '‘' && smartQuoteChar("'", '他说‘好') === '’', JSON.stringify([smartQuoteChar('"', '他说'), smartQuoteChar('"', '他说“你好')]))
+  check('智能引号：英文引号成对、缩写撇号用右单引号', smartQuoteChar('"', 'He said ') === '“' && smartQuoteChar('"', 'He said “hi') === '”' && smartQuoteChar("'", "don") === '’' && smartQuoteChar("'", "don't") === '’' && smartQuoteChar("'", 'She said ') === '‘' && smartQuoteChar("'", 'She said ‘hi') === '’', JSON.stringify([smartQuoteChar("'", 'don'), smartQuoteChar("'", 'She said ‘hi')]))
+  check('智能引号：非直引号原样返回（中文弯引号 / 普通字符不受影响）', smartQuoteChar('a', 'x') === 'a' && smartQuoteChar('“', '') === '“' && smartQuoteChar('。', '他说') === '。')
 }
 
 if (fails) { console.error(`\n${fails} / ${total} 项失败`); process.exit(1) }

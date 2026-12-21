@@ -696,11 +696,13 @@ function stripOuterEmphasis(s) {
  * - 去掉残留的 wd 注释
  * @returns {{ text: string, localNoteBodies: Map<number,string> }}
  */
-export function canonicalizeImportedBody(raw, { chapterId, snapshot, chapterTitle, translateNote, warnings, noteDefs }) {
+export function canonicalizeImportedBody(raw, { chapterId, snapshot, chapterTitle, translateNote, warnings, noteDefs, tableSeqOffset = 0 }) {
   const h = (text) => sha256(text).slice(0, 8)
   const lines = String(raw || '').replace(/\r\n?/g, '\n').split('\n')
   const out = []
   let imageSeq = 0
+  let lastTableId = ''
+  let prevWasTable = false
   const localNoteBodies = new Map()
   const warn = (msg) => { if (warnings) warnings.push(msg) }
   const chapterLabel = chapterTitle ? `章节「${chapterTitle}」` : '导入文件'
@@ -746,11 +748,25 @@ export function canonicalizeImportedBody(raw, { chapterId, snapshot, chapterTitl
     }
     const tcap = matchTableCaption(trimmed)
     if (tcap) {
-      const c = tableCanonical(chapterId, snapshot, tcap.seq, tcap.caption)
+      const localSeq = tcap.seq - Math.max(0, Number(tableSeqOffset) || 0)
+      const c = tableCanonical(chapterId, snapshot, localSeq, tcap.caption)
       if (!c.matched) warn(`${chapterLabel}中的表 ${tcap.seq} 在导出清单中不存在，已按新表题导入`)
+      const idM = /^\[\[tablecap:([^|\]]+)\|/.exec(c.marker)
+      lastTableId = idM ? idM[1] : ''
+      prevWasTable = false
       out.push(c.marker)
       continue
     }
+    // 紧跟在表格后的「注：…」段落还原为结构化表注，回导比对与后续编辑才能识别
+    const tnM = /^注[：:]\s*(.+)$/.exec(trimmed)
+    if (tnM && prevWasTable && lastTableId) {
+      const note = String(tnM[1] || '').replace(/\s+/g, ' ').replace(/[|\]\n]/g, ' ').trim()
+      if (note) out.push(`[[tablenote:${lastTableId}|${note}]]`)
+      prevWasTable = false
+      continue
+    }
+    if (/^\s*\|.*\|\s*$/.test(trimmed)) prevWasTable = true
+    else prevWasTable = false
     line = line.replace(/<sup>\s*(\d+)\s*<\/sup>/g, (_, d) => `[^${Number(d)}]`)
     const translated = String(line).replace(/\[\^(\d+)\]/g, (all, d) => {
       const gid = Number(d)
@@ -786,7 +802,7 @@ function noteMarkerFor(noteByGlobal) {
  */
 export function buildCanonicalBaseline({ chapters, formatted, noteStyle, snapshots }) {
   const fmtMap = formatted && typeof formatted.get === 'function' ? formatted : (formatted && formatted.formatted) || new Map()
-  const ctx = createAcademicContext(chapters)
+  const ctx = createAcademicContext(chapters, { formatted: fmtMap })
   const ns = noteStyle === 'endnote' ? 'endnote' : 'footnote'
   // 第一遍先产生注释映射（顺序与导出时一致：全书章节顺序）
   for (const { node } of flattenOutline(chapters || [])) {
@@ -799,9 +815,10 @@ export function buildCanonicalBaseline({ chapters, formatted, noteStyle, snapsho
   for (const { node } of flattenOutline(chapters || [])) {
     const raw = String(fmtMap.get(node.id) ?? node.draft ?? '')
     const snap = snapshots.get(node.id) || { figures: [], tables: [] }
-    const ctx2 = createAcademicContext(chapters)
+    const ctx2 = createAcademicContext(chapters, { formatted: fmtMap })
     const figMap = new Map((snap.figures || []).map(f => [Number(f.seq), f]))
     const tblMap = new Map((snap.tables || []).map(t => [Number(t.seq), t]))
+    const tblById = new Map((snap.tables || []).map(t => [String(t.id), t]))
     const { text } = transformAcademicMarkdown(raw, node, ctx2, {
       noteStyle: ns,
       markerFor: noteMarkerFor(noteByGlobal),
@@ -810,11 +827,13 @@ export function buildCanonicalBaseline({ chapters, formatted, noteStyle, snapsho
         if (f) return figureCanonical(node.id, snap, seq, f.caption, f.fileId).marker
         return figureCanonical(node.id, snap, seq, caption, '').marker
       },
-      tablecapMarker: (seq, caption) => {
-        const t = tblMap.get(Number(seq))
-        if (t) return tableCanonical(node.id, snap, seq, t.caption).marker
+      tablecapMarker: (seq, caption, id) => {
+        const t = tblById.get(String(id)) || tblMap.get(Number(seq))
+        if (t) return tableCanonical(node.id, snap, Number(t.seq), t.caption).marker
         return tableCanonical(node.id, snap, seq, caption).marker
       },
+      // 表注在基线里保持规范标记，与回导后的规范文本同构（正常导出仍是「注：…」段落）
+      tablenoteMarker: (id, note) => `[[tablenote:${id}|${note}]]`,
     })
     baseline.set(node.id, text.trim())
   }
@@ -887,7 +906,7 @@ const INLINE_SEP = '\u0000'
 function collectInlineNodes(node, out = []) {
   if (!node || typeof node !== 'object') return out
   if (RESTORE_INLINE_TYPES.has(node.type)) { out.push(node); return out }
-  if (node.type === 'code_block' || node.type === 'figure' || node.type === 'table_caption' || node.type === 'math_block' || node.type === 'horizontal_rule') return out
+  if (node.type === 'code_block' || node.type === 'figure' || node.type === 'table_caption' || node.type === 'table_note' || node.type === 'math_block' || node.type === 'horizontal_rule') return out
   if (Array.isArray(node.content)) for (const child of node.content) collectInlineNodes(child, out)
   return out
 }

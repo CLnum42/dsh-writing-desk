@@ -307,9 +307,11 @@
       ta.value = String(S.data.project.name || '')
       const grow = () => { ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 2) + 'px' }
       let done = false
+      let offOutside = null
       const close = async commit => {
         if (done) return
         done = true
+        if (offOutside) { try { offOutside() } catch { /* ignore */ } offOutside = null }
         const next = ta.value
         try { ta.replaceWith(el) } catch { /* ignore */ }
         try { delete el.dataset.editing } catch { /* ignore */ }
@@ -327,6 +329,7 @@
       })
       ta.addEventListener('blur', () => close(true))
       el.replaceWith(ta)
+      offOutside = bindOutsidePointer(ta, () => close(true))
       setTimeout(() => { try { ta.focus(); ta.select(); grow() } catch { /* ignore */ } }, 0)
       return true
     }

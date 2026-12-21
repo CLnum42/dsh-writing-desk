@@ -408,9 +408,8 @@ function boardPlanBuildChrome(hit, sections) {
       if (typeof runOutlineAudit === 'function') runOutlineAudit()
     },
   }, h('span', null, '检查大纲'))
-  // 顶行并为一行：规划纸签 ｜ 保存/撤销/重做 ｜ 格式工具条 ｜ AI 规划 / 检查大纲 ｜ 写作设定 ｜ 章节正文
+  // 顶行并为一行：保存/撤销/重做 ｜ 格式工具条 ｜ AI 规划 / 检查大纲 ｜ 写作设定 ｜ 章节正文
   const topbar = h('div', { class: 'wd-doc-toolbar wd-chapter-actions wd-plan-toolbar' },
-    h('span', { class: 'wd-paper-tag' }, '规划'),
     h('div', { class: 'wd-doc-toolbar-left wd-chapter-actions-left' }, historyBar),
     h('div', { class: 'wd-doc-toolbar-tools', dataset: { docTools: '1' } }, toolbar ? toolbar.el : null),
     h('span', { class: 'grow' }),
@@ -425,7 +424,6 @@ function boardPlanBuildChrome(hit, sections) {
     wordEl,
     noteEl,
     h('span', { class: 'grow' }),
-    renderSaveDot(),
   )
   const chrome = {
     el: null, rootId: hit.node.id, sections: sections || [],
@@ -782,11 +780,13 @@ function boardPlanMountHost(host, context) {
     host.appendChild(boardPlanStaticBlock(doc, ctx, nodeId))
     return null
   }
-  const mountEl = h('div', { class: 'wd-plan-rich-mount', 'data-placeholder': `写本${levelName(hit.depth)}主旨与思路：先写什么、分几步、每步用哪些材料…` })
+  const placeholderText = `写本${levelName(hit.depth)}主旨与思路：先写什么、分几步、每步用哪些材料…`
+  const mountEl = h('div', { class: 'wd-plan-rich-mount' })
   host.appendChild(mountEl)
   let entry = null
   const handle = mountRichEditor(mountEl, {
     doc,
+    placeholder: placeholderText,
     ariaLabel: `${nodeTitle(node, hit.depth)}内容规划`,
     focusKey: `org-plan-${ctx}-${nodeId}`,
     onChange(nextDoc) {

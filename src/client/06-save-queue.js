@@ -27,14 +27,14 @@
       updateSaveIndicator()
     }
 
-    /** 保存状态文案（顶栏与纸面底栏共用）。 */
+    /** 保存状态文案（顶栏保存状态共用）。 */
     function saveStateLabel() {
       return S.transient.saveState === 'saving' ? '保存中…' : S.transient.saveState === 'error' ? '保存失败' : `已保存 ${fmtTime(S.transient.lastSavedAt)}`
     }
     function saveStateTip() {
       return S.transient.saveState === 'saving' ? '正在自动保存…' : S.transient.saveState === 'error' ? '保存失败' : `已自动保存 ${fmtTime(S.transient.lastSavedAt)}`
     }
-    /** 保存状态点：① 素材（没有纸面）留在顶栏，②③④ 放在纸面底栏右侧。compact = 顶栏里只留圆点（时间在悬停提示里）。 */
+    /** 保存状态点：四段流程统一放在顶栏，不再随视图挪到底栏。compact = 只留圆点（时间在悬停提示里）。 */
     function renderSaveDot(opts = {}) {
       const st = S.transient.saveState
       return h('span', { class: 'wd-savedot' + (opts.compact ? ' compact' : '') + (st === 'saving' ? ' saving' : st === 'error' ? ' err' : ''), title: saveStateTip(), 'aria-label': saveStateTip() },
@@ -167,7 +167,8 @@
       saveDirty = true
       setSaveState('saving')
       clearTimeout(saveTimer)
-      saveTimer = setTimeout(() => { saveTimer = null; flushSave() }, 700)
+      const delay = typeof appPrefAutoSaveMs === 'function' ? appPrefAutoSaveMs() : 700
+      saveTimer = setTimeout(() => { saveTimer = null; flushSave() }, delay)
     }
 
     /* —— 同步快照：结构变了走整棵 PUT，只有草稿变了就逐章 PUT —— */

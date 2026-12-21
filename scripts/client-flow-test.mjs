@@ -223,9 +223,13 @@ function makeFetch() {
     const json = (data, status = 200) => ({ ok: status < 400, status, json: async () => data, text: async () => JSON.stringify(data) })
     if (method === 'POST' && p === '/projects/p1/assistant/chat') {
       const q = String((body.messages || []).slice(-1)[0]?.content || '')
-      if (body.mode === 'notes') {
+      if (body.mode === 'notes' || body.mode === 'library') {
         const sources = [{ index: 1, id: 'n1', title: '已挂的笔记', kind: 'local', kindLabel: '笔记', label: '[1] 已挂的笔记（笔记）', snippet: '挂在第一章。', score: 12 }]
-        return sseResponse([{ type: 'start', mode: 'notes', sources }, { type: 'delta', text: '根据笔记[1]，' }, { type: 'delta', text: '它挂在第一章。' }, { type: 'done', text: '根据笔记[1]，它挂在第一章。', displayText: '根据笔记[1]，它挂在第一章。', sources }])
+        return sseResponse([{ type: 'start', mode: body.mode, sources }, { type: 'delta', text: '根据笔记[1]，' }, { type: 'delta', text: '它挂在第一章。' }, { type: 'done', text: '根据笔记[1]，它挂在第一章。', displayText: '根据笔记[1]，它挂在第一章。', sources }])
+      }
+      if (body.mode === 'outline' || body.mode === 'body') {
+        const text = body.mode === 'outline' ? '大纲建议：补足第二章的规划缺口。' : '统稿建议：第三章与第四章之间需要过渡。'
+        return sseResponse([{ type: 'start', mode: body.mode, sources: [] }, { type: 'delta', text }, { type: 'done', text, displayText: text, sources: [] }])
       }
       if (q.includes('ERROR')) return sseResponse([{ type: 'start', mode: 'chapter', sources: [] }, { type: 'error', message: '模拟对话失败' }])
       return sseResponse([
@@ -248,6 +252,7 @@ function makeFetch() {
       if (Object.prototype.hasOwnProperty.call(body, 'model')) server.project.model = body.model ? JSON.parse(JSON.stringify(body.model)) : null
       if (typeof body.aiTone === 'string') server.project.aiTone = body.aiTone
       if (typeof body.aiTerminology === 'string') server.project.aiTerminology = body.aiTerminology
+      if (body.meta && typeof body.meta === 'object') server.project.meta = { ...(server.project.meta || {}), ...JSON.parse(JSON.stringify(body.meta)) }
       server.projects = (server.projects || []).map(x => x.id === 'p1' ? { ...x, ...JSON.parse(JSON.stringify(server.project)) } : x)
       return json({ project: JSON.parse(JSON.stringify(server.project)), stats: {} })
     }
@@ -509,7 +514,7 @@ function makeFetch() {
     if (method === 'GET' && chListHit) return json({ chapterId: chListHit[1], entries: JSON.parse(JSON.stringify(server.chapterHistory || [])) })
     if (method === 'GET' && p === '/projects/p1/notes?summary=1') return json({ notes: JSON.parse(JSON.stringify(server.notes)) })
     if (method === 'POST' && p === '/projects/p1/notes') {
-      const note = { id: 'n_new1', title: body.title || '未命名笔记', content: body.content || '', kind: 'markdown', tags: body.tags || [], source: null, processedAt: null, createdAt: '2026-12-18T12:00:00.000Z', updatedAt: '2026-12-18T12:00:00.000Z' }
+      const note = { id: 'n_new1', title: body.title || '未命名笔记', content: body.content || '', kind: body.kind || 'markdown', tags: body.tags || [], source: body.source || null, processedAt: null, createdAt: '2026-12-18T12:00:00.000Z', updatedAt: '2026-12-18T12:00:00.000Z' }
       server.notes.push(note)
       return json({ note })
     }
@@ -702,7 +707,8 @@ const factorySrc = `
     generateNoteKeypoints, noteAiKeypoints, noteAiKeypointsStale,
     runAnnoReadingSummary, executeReadingSummary, confirmReadingSummary, isAiVersion,
     togglePane, focusPlusGet, toggleFocusPlus, focusApplyParagraphDim, focusTypewriterScroll, focusPlusOnModeChange,
-    buildAiChatBody, aiChatThreads,
+    buildAiChatBody, aiChatThreads, openAiDrawer, closeAiDrawer, aiDrawerScopeInfo, aiDrawerThreads,
+    setShellOverlay, appPref, saveAppPrefs, focusEscHandler,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -1137,7 +1143,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
 /* ── 4) ① 笔记三栏：左视图 + 叠加筛选 / 中清单 / 右就地编辑 ── */
 {
   const bodyEl = host.querySelector('.wd-lib-body')
-  check('笔记清单是左中右三栏外壳（notes3）', !!bodyEl && bodyEl.classList.contains('notes3') && Array.from(bodyEl.children).filter(c => !c.classList.contains('wd-note-nav-backdrop')).length === 3, bodyEl && bodyEl.children.map(c => c.className))
+  check('笔记清单是左中右三栏外壳（notes3）', !!bodyEl && bodyEl.classList.contains('notes3') && Array.from(bodyEl.children).filter(c => !c.classList.contains('wd-note-nav-backdrop') && !c.classList.contains('wd-rail') && !c.classList.contains('wd-split')).length === 3 && !!bodyEl.querySelector('.wd-lib-right'), bodyEl && bodyEl.children.map(c => c.className))
   check('三栏依次是分类目录 / 笔记清单 / 右侧阅读空状态', !!bodyEl && !!bodyEl.querySelector('.wd-note-nav') && !!bodyEl.querySelector('.wd-note-list-col') && !!bodyEl.querySelector('.wd-lib-detail-empty') && !!bodyEl.querySelector('.wd-note-nav-backdrop') && !!bodyEl.querySelector('.wd-note-nav-close'), bodyEl && bodyEl.children.map(c => c.className))
   check('顶部不再有旧的三态分段', !host.querySelector('.wd-triad'))
   check('右栏空状态提示从中间选一条笔记', textOf(bodyEl.querySelector('.wd-lib-detail-empty')).includes('从中间选一条笔记'), bodyEl.querySelector('.wd-lib-detail-empty') && textOf(bodyEl.querySelector('.wd-lib-detail-empty')))
@@ -1471,8 +1477,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   await sleep(30)
   const scModal = doc.body.querySelector('.wd-modal')
   const scText = scModal ? textOf(scModal) : ''
-  check('快捷键速查弹窗：列出 ⌘K 跳转 / 命令面板、全书正文与 ⌘/ 速查',
-    !!scModal && scText.includes('⌘K / ⌥⌘K') && scText.includes('命令面板') && scText.includes('全书正文') && scText.includes('⌥⌘/') && scText.includes('快捷键速查'),
+  check('快捷键速查弹窗：列出 ⌘K 跳转 / 命令面板、全稿正文与 ⌘/ 速查',
+    !!scModal && scText.includes('⌘K / ⌥⌘K') && scText.includes('命令面板') && scText.includes('全稿正文') && scText.includes('⌥⌘/') && scText.includes('快捷键速查'),
     scText.slice(0, 80))
   check('快捷键速查：帮助表含 ⌥⌘/（⌘/）一行', Array.isArray(client.SHORTCUT_HELP) && client.SHORTCUT_HELP.some(x => x[0] === '⌥⌘/（⌘/）'))
   client.closeModal(true)
@@ -3912,7 +3918,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /openSse/.test(assistantApi) && /extractReviseSuggestions/.test(assistantApi) && /rankNotesForQuery/.test(assistantApi)
       && /assistant.*chat/.test(routerSrc) && /createAssistantHandlers/.test(fs.readFileSync(path.join(dir, '..', 'api', 'index.js'), 'utf8'))
       && /wd-ai-chat/.test(css) && /wd-ai-suggest/.test(css) && /wd-ai-source/.test(css))
-  check('第三批命令面板与快捷键表：写作统计 / AI 对话 / 专注 2.0 说明', /writing-stats/.test(quick3) && /ai-chat/.test(quick3) && /专注模式 2\.0/.test(short3))
+  check('第三批命令面板与快捷键表：写作统计 / AI 对话 / 专注 2.0 说明', /writing-stats/.test(quick3) && /ai-chat/.test(quick3) && /专注模式 2\.1/.test(short3) && /Esc/.test(short3))
   check('第三批测试已接入 npm test', /ai-audit-cache-test\.mjs/.test(pkg.scripts.test) && /writing-stats-test\.mjs/.test(pkg.scripts.test) && /assistant-chat-test\.mjs/.test(pkg.scripts.test))
 }
 
@@ -3936,12 +3942,14 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && textOf(host.querySelectorAll('.wd-ai-mode')[0]).includes('问这一节') && textOf(host.querySelectorAll('.wd-ai-mode')[1]).includes('问我的笔记'), { tab: !!aiTab, title: host.querySelector('.wd-mat-title') && textOf(host.querySelector('.wd-mat-title')) })
   const timerEl = host.querySelector('.wd-session-timer')
   check('#6 底栏会话计时首屏即有文字（无需等 15 秒 interval）', !!timerEl && /^本节 \d+ (分钟|小时)/.test(textOf(timerEl)), timerEl && textOf(timerEl))
-  check('AI 页签「本次参考」五个勾选齐全且带上下文计数（正文 / 规划 / 选中文字 / 笔记 / 文献）',
-    host.querySelectorAll('.wd-ai-chip').length === 5 && host.querySelectorAll('.wd-ai-chip').every(c => c.classList.contains('on'))
+  check('AI 页签「本次参考」六个勾选齐全且带上下文计数（正文 / 规划 / 选中文字 / 笔记 / 文献 / 相邻小节）',
+    host.querySelectorAll('.wd-ai-chip').length === 6 && host.querySelectorAll('.wd-ai-chip').every(c => c.classList.contains('on'))
       && textOf(host.querySelector('[data-ai-include="draft"]')).includes('字')
       && textOf(host.querySelector('[data-ai-include="selection"]')).includes('7 字')
       && textOf(host.querySelector('[data-ai-include="notes"]')).includes('条')
-      && textOf(host.querySelector('[data-ai-include="refs"]')).includes('篇'),
+      && textOf(host.querySelector('[data-ai-include="refs"]')).includes('篇')
+      && textOf(host.querySelector('[data-ai-include="adjacent"]')).includes('相邻小节')
+      && textOf(host.querySelector('[data-ai-include="adjacent"]')).includes('2 节'),
     host.querySelectorAll('.wd-ai-chip').map(textOf))
   const draftChip = host.querySelector('[data-ai-include="draft"]')
   draftChip.click()
@@ -3960,7 +3968,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const payload = chatCalls[0] && chatCalls[0].body
   check('发送问题：POST /assistant/chat 带 mode=chapter / chapterId / include / 选中文字 / 模型与消息',
     chatCalls.length === 1 && payload.mode === 'chapter' && payload.chapterId === 'c2' && payload.provider === 'mock' && payload.model === 'mock-fast'
-      && payload.include && payload.include.draft === true && payload.include.plan === true && payload.include.selection === true
+      && payload.include && payload.include.draft === true && payload.include.plan === true && payload.include.selection === true && payload.include.adjacent === true
       && payload.selectedText === '已经写了一段。' && payload.messages.length === 1 && payload.messages[0].role === 'user' && payload.messages[0].content === '帮我改得更紧凑',
     payload)
   check('流式回答渲染：用户气泡 + 助手回答正文（去掉代码块后的展示文本）',
@@ -4033,8 +4041,10 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   client.togglePane('focus')
   await sleep(50)
   const app = host.querySelector('.wd-app')
-  check('专注模式 2.0：进入专注后底部出现浮条（打字机 / 段落聚焦 / 声音：关 / 全屏），应用根带 is-focus-plus 等类',
-    S.ui.focusMode === true && !!host.querySelector('.wd-focus-dock') && host.querySelectorAll('.wd-focus-chip').length === 4
+  check('专注模式 2.1：进入专注后底部出现浮条（居中滚动 / 弱化其他段 / 声音：关 / 全屏 / 退出专注），应用根带 is-focus-plus 等类',
+    S.ui.focusMode === true && !!host.querySelector('.wd-focus-dock') && host.querySelectorAll('.wd-focus-chip').length === 5
+      && !!host.querySelector('[data-focus-exit-btn]') && textOf(host.querySelector('[data-focus-exit-btn]')).includes('退出专注')
+      && textOf(host.querySelector('[data-focus-plus="typewriter"]')).includes('居中滚动') && textOf(host.querySelector('[data-focus-plus="dim"]')).includes('弱化其他段')
       && textOf(host.querySelector('[data-focus-plus="sound"]')).includes('声音：关')
       && !!app && app.classList.contains('is-focus') && app.classList.contains('is-focus-plus') && app.classList.contains('is-focus-typewriter') && app.classList.contains('is-focus-dim'),
     { focus: S.ui.focusMode, dock: !!host.querySelector('.wd-focus-dock'), cls: app && app.className })
@@ -4046,7 +4056,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('浮条「段落聚焦」可开关并即时同步类名 / aria-pressed / 偏好', dimOff && dimOn)
   let saved = null
   try { saved = JSON.parse(localStorage.getItem('writing-desk:focus2') || 'null') } catch { saved = null }
-  check('专注 2.0 偏好写入 localStorage（writing-desk:focus2）', !!saved && saved.dim === true && saved.typewriter === true && saved.sound === 'off', saved)
+  check('专注 2.1 偏好写入 localStorage（writing-desk:focus2）', !!saved && saved.dim === true && saved.typewriter === true && saved.sound === 'off', saved)
   const fsBtn = host.querySelector('[data-focus-plus="fullscreen"]')
   fsBtn.click()
   const fsOn = app.classList.contains('is-focus-full') && client.focusPlusGet().fullscreen === true && fsBtn.getAttribute('aria-pressed') === 'true'
@@ -4098,6 +4108,214 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   await sleep(30)
 }
 
+
+  /* ── 第二批：全窗口壳 / 左下角设置 / 双域设置 / 专注 Esc ── */
+  S.ui.mode = 'write'; S.ui.focusMode = false; S.ui.view = 'project'
+  S.ui.shellOverlay = true
+  client.render()
+  await sleep(20)
+  check('第二批 #6：占满窗口壳给根节点加 wd-shell-overlay，并渲染左下角「设置」按钮',
+    host.classList.contains('wd-shell-overlay') && !!host.querySelector('.wd-corner-settings') && textOf(host.querySelector('.wd-corner-settings')).includes('设置'),
+    host.className)
+  const cornerBtn = host.querySelector('.wd-corner-settings')
+  cornerBtn.click()
+  await sleep(5)
+  const wsMenu = doc.body.querySelector('.wd-menu')
+  check('第二批 #7：左下角设置菜单含项目设置 / 应用设置 / 占满窗口 / 回到 Agent 模式',
+    !!wsMenu && ['项目设置', '应用设置', '数据与备份', '占满窗口写作', '回到 Agent 模式'].every(t => textOf(wsMenu).includes(t)),
+    wsMenu && textOf(wsMenu).slice(0, 200))
+  client.closeMenus()
+  client.setShellOverlay(false)
+  await sleep(10)
+  check('第二批 #6：回到 Agent 模式关闭覆盖壳并写入应用偏好 shellOverlay=false',
+    !host.classList.contains('wd-shell-overlay') && host.classList.contains('wd-shell-embedded') && client.appPref('shellOverlay', true) === false,
+    host.className)
+  client.setShellOverlay(true)
+  await sleep(10)
+
+  await client.openSettingsPanel('general')
+  await sleep(20)
+  let sm = doc.body.querySelector('.wd-modal')
+  check('第二批 #8：设置弹窗有「应用设置 / 项目设置」双域切换与通用页签',
+    !!sm && textOf(sm).includes('应用设置') && textOf(sm).includes('项目设置') && !!sm.querySelector('[data-settings-domain="app"]')
+      && !!sm.querySelector('[data-settings-domain="project"]') && !!sm.querySelector('[data-app-startup-sel]')
+      && !!sm.querySelector('[data-app-auto-save-sel]') && !!sm.querySelector('[data-app-shell-overlay-ck]')
+      && !!sm.querySelector('[data-app-focus-typewriter-ck]') && !!sm.querySelector('[data-app-focus-dim-ck]'),
+    sm && textOf(sm).slice(0, 220))
+  const startupSel = sm && sm.querySelector('[data-app-startup-sel]')
+  const delaySel = sm && sm.querySelector('[data-app-auto-save-sel]')
+  const shellCk = sm && sm.querySelector('[data-app-shell-overlay-ck]')
+  const appSave = sm && sm.querySelector('[data-app-settings-save-btn]')
+  if (startupSel) startupSel.value = 'lastProject'
+  if (delaySel) delaySel.value = '1500'
+  if (shellCk) shellCk.checked = false
+  if (appSave) appSave.click()
+  await sleep(20)
+  check('第二批 #8：保存应用设置写入本机应用偏好（启动 / 自动保存延迟 / 壳模式），并即时切回嵌入模式',
+    client.appPref('startup', '') === 'lastProject' && client.appPref('autoSaveDelay', 0) === 1500 && client.appPref('shellOverlay', true) === false
+      && !host.classList.contains('wd-shell-overlay'),
+    { startup: client.appPref('startup', ''), delay: client.appPref('autoSaveDelay', 0), shell: client.appPref('shellOverlay', true) })
+  sm = doc.body.querySelector('.wd-modal')
+  const projDomain = sm && sm.querySelector('[data-settings-domain="project"]')
+  if (projDomain) projDomain.click()
+  await sleep(5)
+  sm = doc.body.querySelector('.wd-modal')
+  check('第二批 #8：项目设置域含项目信息页签（作者 / 机构 / 体裁 / 关键词 / 目标字数 / 日期）',
+    !!sm && !!sm.querySelector('[data-settings-tab="project"]') && !!sm.querySelector('[data-project-author-input]')
+      && !!sm.querySelector('[data-project-affiliation-input]') && !!sm.querySelector('[data-project-doc-kind-sel]')
+      && !!sm.querySelector('[data-project-keywords-input]') && !!sm.querySelector('[data-project-target-words-input]')
+      && !!sm.querySelector('[data-project-due-date-input]'),
+    sm && textOf(sm).slice(0, 240))
+  const authorIn = sm && sm.querySelector('[data-project-author-input]')
+  const kindIn = sm && sm.querySelector('[data-project-doc-kind-sel]')
+  const kwIn = sm && sm.querySelector('[data-project-keywords-input]')
+  if (authorIn) authorIn.value = '陈林'
+  if (kindIn) kindIn.value = '学术论文'
+  if (kwIn) kwIn.value = '翻译研究；语料库'
+  const projSave = sm && sm.querySelector('[data-project-settings-save-btn]')
+  const beforeMeta = calls.length
+  if (projSave) projSave.click()
+  await sleep(30)
+  const metaCall = calls.slice(beforeMeta).find(c => c.method === 'PATCH' && c.path === '/projects/p1' && c.body && c.body.meta)
+  check('第二批 #8：保存项目设置 PATCH /projects/:id 带 meta（作者 / 体裁 / 关键词）并回写项目',
+    !!metaCall && metaCall.body.meta.author === '陈林' && metaCall.body.meta.docKind === '学术论文' && metaCall.body.meta.keywords === '翻译研究；语料库'
+      && S.data.project.meta && S.data.project.meta.author === '陈林',
+    metaCall && metaCall.body)
+  client.closeModal(true)
+  client.setShellOverlay(true)
+  client.saveAppPrefs({ shellOverlay: true, startup: 'home', autoSaveDelay: 700 })
+
+  // 专注模式 2.1：Esc 分层退出（先关覆盖侧栏 / 全屏，再退专注）
+  S.ui.mode = 'write'; S.ui.focusMode = false; client.render(); await sleep(10)
+  client.togglePane('focus'); await sleep(30)
+  client.togglePane('left'); await sleep(20)
+  check('第二批 #17：专注模式可呼出左栏覆盖面板（focusPane=left，不退出专注）',
+    S.ui.focusMode === true && S.ui.focusPane === 'left' && !!host.querySelector('.wd-focus-overlay.is-left') && !!host.querySelector('.wd-focus-edge.is-left'),
+    { focus: S.ui.focusMode, pane: S.ui.focusPane })
+  const escEvt = () => client.focusEscHandler({ key: 'Escape', defaultPrevented: false, preventDefault() {} })
+  escEvt(); await sleep(20)
+  check('第二批 #17：Esc 第一层只关覆盖侧栏，仍停留在专注模式',
+    S.ui.focusMode === true && S.ui.focusPane === '' && !host.querySelector('.wd-focus-overlay'),
+    { focus: S.ui.focusMode, pane: S.ui.focusPane })
+  escEvt(); await sleep(20)
+  check('第二批 #17：再按 Esc 退出专注模式并收起浮条', S.ui.focusMode === false && !host.querySelector('.wd-focus-dock'), S.ui.focusMode)
+  client.togglePane('focus'); await sleep(30)
+  const exitBtn = host.querySelector('[data-focus-exit-btn]')
+  if (exitBtn) exitBtn.click()
+  await sleep(20)
+  check('第二批 #17：浮条「退出专注（Esc）」按钮一键退出专注', S.ui.focusMode === false && !host.querySelector('.wd-focus-dock'), S.ui.focusMode)
+
+
+
+  /* ── 第三批 #16：全局统一 AI 助手抽屉 + AI 对话笔记 ── */
+  client.closeModal(true)
+  client.setShellOverlay(true)
+  client.setSeg('body'); await sleep(30)
+  check('第三批 #16：全窗口壳顶栏常驻 ✦ AI 全局按钮（四视图共用一个入口）',
+    !!host.querySelector('[data-ai-global-btn]') && textOf(host.querySelector('[data-ai-global-btn]')).includes('AI'),
+    host.querySelector('[data-ai-global-btn]') && textOf(host.querySelector('[data-ai-global-btn]')))
+  const aiGlobal = host.querySelector('[data-ai-global-btn]')
+  if (aiGlobal) aiGlobal.click()
+  await sleep(30)
+  let drawer = host.querySelector('.wd-ai-drawer')
+  check('第三批 #16：点击全局 AI 打开统一抽屉，全文视图自动带「全文」作用域与上下文 chips',
+    !!drawer && textOf(drawer).includes('AI 助手') && textOf(drawer).includes('全文') && textOf(drawer).includes('当前项目')
+      && !!drawer.querySelector('.wd-ai-ctx-chip') && !!drawer.querySelector('.wd-ai-drawer-save') === false,
+    drawer && textOf(drawer).slice(0, 240))
+  const fullTask = drawer && drawer.querySelector('.wd-ai-quick-task')
+  if (fullTask) fullTask.click()
+  await sleep(10)
+  const fullInput = drawer && drawer.querySelector('.wd-ai-input')
+  check('第三批 #16：快捷任务只预填问题，不自动发送（可再编辑）',
+    !!fullInput && /通读全稿/.test(fullInput.value) && !drawer.querySelector('.wd-ai-msg'),
+    fullInput && fullInput.value)
+  const beforeBodySend = calls.length
+  const fullSend = drawer && drawer.querySelector('[data-ai-drawer-send]')
+  if (fullSend) fullSend.click()
+  await sleep(40)
+  const bodyCall = calls.slice(beforeBodySend).find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/chat')
+  drawer = host.querySelector('.wd-ai-drawer')
+  check('第三批 #16：全文视图发送 mode=body，回答渲染在统一抽屉里并带上下文 chip', !!bodyCall && bodyCall.body.mode === 'body' && !!bodyCall.body.messages && !!drawer && textOf(drawer).includes('统稿建议：第三章与第四章之间需要过渡。'), bodyCall && bodyCall.body.mode)
+  const saveBtn = drawer && drawer.querySelector('[data-ai-save-thread]')
+  if (saveBtn) saveBtn.click()
+  await sleep(30)
+  const saveCall = calls.slice(-6).find(c => c.method === 'POST' && c.path === '/projects/p1/notes' && c.body && c.body.kind === 'ai-chat')
+  check('第三批 #16：另存为笔记写入 kind=ai-chat、结构化 source（scope.mode=body / contextRefs / model）与收件箱状态',
+    !!saveCall && saveCall.body.kind === 'ai-chat' && saveCall.body.source.scope.mode === 'body' && saveCall.body.source.contextRefs.some(r => r.kind === 'project')
+      && saveCall.body.source.model.includes('mock') && /【问】/.test(saveCall.body.content) && /【答】/.test(saveCall.body.content)
+      && S.data.notes.some(n => n.id === 'n_new1' && n.kind === 'ai-chat' && !n.processedAt),
+    saveCall && saveCall.body)
+  const escAi = () => client.focusEscHandler({ key: 'Escape', defaultPrevented: false, preventDefault() {} })
+  escAi(); await sleep(20)
+  check('第三批 #16：Esc 优先关闭 AI 抽屉（不误退出专注 / 不留在背景层）', !host.querySelector('.wd-ai-drawer'), !!host.querySelector('.wd-ai-drawer'))
+
+  // 素材：选中笔记作为上下文
+  client.setSeg('inbox'); S.ui.libDetail = { kind: 'note', id: 'n1' }; client.render(); await sleep(20)
+  client.openAiDrawer(); await sleep(20)
+  drawer = host.querySelector('.wd-ai-drawer')
+  check('第三批 #16：素材视图抽屉带选中笔记作用域与「选中笔记」上下文 chip',
+    !!drawer && textOf(drawer).includes('素材 ·') && textOf(drawer).includes('选中笔记') && textOf(drawer).includes('随问题发送全文'),
+    drawer && textOf(drawer).slice(0, 220))
+  const libIn = drawer && drawer.querySelector('.wd-ai-input')
+  if (libIn) libIn.value = '这条笔记能归到哪一节？'
+  const beforeLib = calls.length
+  const libSend = drawer && drawer.querySelector('[data-ai-drawer-send]')
+  if (libSend) libSend.click()
+  await sleep(40)
+  const libCall = calls.slice(beforeLib).find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/chat')
+  check('第三批 #16：素材视图发送 mode=library + selectedNoteIds=[n1]，来源 [1] 可点',
+    !!libCall && libCall.body.mode === 'library' && Array.isArray(libCall.body.selectedNoteIds) && libCall.body.selectedNoteIds[0] === 'n1'
+      && !!host.querySelector('.wd-ai-drawer .wd-ai-cite') && !!host.querySelector('.wd-ai-drawer [data-ai-save-this]'),
+    libCall && libCall.body)
+  client.closeAiDrawer(); await sleep(10)
+
+  // 大纲：当前章节规划 + 大纲树
+  S.ui.libDetail = null
+  client.setSeg('organize'); await sleep(30)
+  client.openAiDrawer(); await sleep(20)
+  drawer = host.querySelector('.wd-ai-drawer')
+  check('第三批 #16：大纲视图抽屉带「大纲 · 当前章节」作用域与规划快捷任务',
+    !!drawer && textOf(drawer).includes('大纲 ·') && textOf(drawer).includes('全书大纲') && !!drawer.querySelector('[data-ai-task="检查规划缺口"]'),
+    drawer && textOf(drawer).slice(0, 220))
+  const planIn = drawer && drawer.querySelector('.wd-ai-input')
+  if (planIn) planIn.value = '检查规划缺口'
+  const beforePlan = calls.length
+  const planSend = drawer && drawer.querySelector('[data-ai-drawer-send]')
+  if (planSend) planSend.click()
+  await sleep(40)
+  const planCall = calls.slice(beforePlan).find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/chat')
+  check('第三批 #16：大纲视图发送 mode=outline + 当前章节 id，回答不回写规划',
+    !!planCall && planCall.body.mode === 'outline' && !!planCall.body.chapterId && textOf(host.querySelector('.wd-ai-drawer')).includes('补足第二章'),
+    planCall && planCall.body)
+  client.closeAiDrawer(); await sleep(10)
+
+  // 章节：与右栏 AI 页签共享同一套会话能力（全局按钮打开抽屉、默认章节上下文）
+  client.setSeg('draft'); await sleep(30)
+  client.openAiDrawer(); await sleep(20)
+  drawer = host.querySelector('.wd-ai-drawer')
+  check('第三批 #16：章节视图抽屉带当前章节作用域与正文/规划/笔记/文献上下文提示',
+    !!drawer && textOf(drawer).includes('章节 ·') && textOf(drawer).includes('正文 / 规划 / 笔记 / 文献'),
+    drawer && textOf(drawer).slice(0, 220))
+  const adjChip = drawer && drawer.querySelector('[data-ai-drawer-inc="adjacent"]')
+  const adjCtx = drawer && Array.from(drawer.querySelectorAll('.wd-ai-ctx-chip')).find(x => textOf(x).includes('相邻小节'))
+  check('#16 收尾：抽屉章节上下文含「相邻小节」chip（可点选），作用域 chips 明示上一节 / 下一节',
+    !!adjChip && textOf(adjChip).includes('相邻小节') && adjChip.classList.contains('on') && !!adjCtx && textOf(adjCtx).includes('上一节') && textOf(adjCtx).includes('下一节'),
+    { adjChip: adjChip && textOf(adjChip), adjCtx: adjCtx && textOf(adjCtx) })
+  if (adjChip) {
+    adjChip.click()
+    const offAdj = adjChip.getAttribute('aria-pressed') === 'false' && !adjChip.classList.contains('on')
+    const drawerKey = client.aiDrawerScopeInfo().key
+    const dockKeyThread = client.aiChatThreads.get(drawerKey)
+    adjChip.click()
+    const onAdj = adjChip.getAttribute('aria-pressed') === 'true' && adjChip.classList.contains('on')
+    check('#16 收尾：抽屉与右栏停靠页签共用同一线程池（同 scope key 同一条会话）且相邻小节可关 / 开',
+      offAdj && onAdj && !!dockKeyThread && drawerKey.includes('::chapter::') && client.aiChatThreads === client.aiDrawerThreads,
+      { key: drawerKey, offAdj, onAdj })
+  }
+  client.closeAiDrawer(); await sleep(10)
+  // 素材列表类型筛选含「AI 对话」
+  const libSrcForAi = fs.readFileSync(path.join(dir, '19e-render-library.js'), 'utf8')
+  check('第三批 #16：笔记类型定义与筛选新增 AI 对话（独立于本地笔记）', /\['ai-chat', 'AI 对话'\]/.test(libSrcForAi) && /if \(n\.kind === 'ai-chat'\) return 'ai-chat'/.test(libSrcForAi) && /k === 'ai-chat'/.test(libSrcForAi), '')
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)
 process.exit(fails ? 1 : 0)

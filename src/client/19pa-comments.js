@@ -757,7 +757,7 @@
       return n
     }
 
-    /** 全文右栏「全书注释」页签内容：按大纲顺序分组，支持跨章定位。 */
+    /** 全文右栏「全稿注释」页签内容：按大纲顺序分组，支持跨章定位。 */
     function buildBookCommentsInner() {
       const groups = []
       const nums = numberingOf(S.data.outline || [])

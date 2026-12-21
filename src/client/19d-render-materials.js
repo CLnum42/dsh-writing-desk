@@ -85,7 +85,7 @@
     }
 
     function noteKindLabel(n) {
-      return n.kind === 'zotero-annotation' ? 'Zotero 批注' : n.kind === 'zotero-note' ? 'Zotero 笔记' : n.kind === 'file-block' ? '文件段落' : '笔记'
+      return n.kind === 'zotero-annotation' ? 'Zotero 批注' : n.kind === 'zotero-note' ? 'Zotero 笔记' : n.kind === 'file-block' ? '文件段落' : n.kind === 'ai-chat' ? 'AI 对话' : '笔记'
     }
 
     function unlinkMaterial(kind, id) {
@@ -462,34 +462,46 @@
       }
     }
 
+    function materialsHeadTitle(tab) {
+      if (tab === 'ai') return 'AI 助手'
+      if (tab === 'plan') return '规划'
+      if (tab === 'refs') return '文献'
+      return '注释'
+    }
+    function materialsHeadTip(tab) {
+      if (tab === 'ai') return 'AI 对话：问这一节（带当前章正文 / 规划 / 选中文字 / 挂接笔记与文献）或问我的笔记（带来源）'
+      if (tab === 'plan') return '当前范围的规划正文与行内笔记链接；点笔记在右栏打开，关闭回到规划'
+      if (tab === 'refs') return '当前范围的可引文献'
+      return '当前范围的注释'
+    }
+    function materialsScopeLabel(chapter, tab) {
+      if (tab === 'ai' && typeof aiChatModeNow === 'function' && aiChatModeNow() === 'notes') return '全部笔记'
+      const n = chapter && Array.isArray(chapter.children) ? chapter.children.length : 0
+      return n ? `含 ${n} 个小节` : '本节'
+    }
+    function materialsScopeTip(chapter, tab) {
+      if (tab === 'ai' && typeof aiChatModeNow === 'function' && aiChatModeNow() === 'notes') return '范围：全部笔记（跨章节检索）'
+      const n = chapter && Array.isArray(chapter.children) ? chapter.children.length : 0
+      return n ? `范围：本节及全部下级（共 ${n} 个小节）` : '范围：本节（当前章节）'
+    }
+
     function renderMaterialsPane() {
       const hit = currentDraftRoot()
       const chapter = hit ? hit.node : null
       const matTab = matTabNow()
       const isPlan = matTab === 'plan'
-      const hasChildren = !!(chapter && chapter.children && chapter.children.length)
       const isAi = matTab === 'ai'
-      const scopeLabel = isAi
-        ? (typeof aiChatModeNow === 'function' && aiChatModeNow() === 'notes' ? '问笔记' : '问本节')
-        : (isPlan && hasChildren ? '含下级' : '本节')
-      const headTitle = isAi ? 'AI 助手' : '资料'
-      const headTip = isAi
-        ? 'AI 对话：问这一节（带当前章正文 / 规划 / 选中文字 / 挂接笔记与文献）或问我的笔记（带来源）'
-        : isPlan
-        ? '资料 · 本节：当前章节（含下级）的规划正文与行内笔记链接；点笔记在右栏打开，关闭回到规划'
-        : '资料 · 本节：本节的可引文献和注释'
-      const scopeTip = isAi
-        ? 'AI 对话模式'
-        : isPlan
-        ? (hasChildren ? '作用域：本节及全部下级（与章节正文的聚合范围一致）' : '作用域：本节')
-        : '作用域：本节（当前章节的文献 / 注释）'
-      const head = h('div', { class: 'wd-mat-head wd-side-head' },
-        h('span', { class: 'wd-mat-title', title: headTip }, headTitle),
-        h('span', { class: 'wd-scope-chip', title: scopeTip }, scopeLabel),
-        chapter ? h('span', { class: 'wd-side-context', title: chapter.title || '未命名章节' }, chapter.title || '未命名章节') : null,
-        h('span', { class: 'grow' }),
-        h('button', { class: 'wd-iconbtn', title: '收起材料面板', onClick: () => togglePane('right') }, ic('close', 13)),
-      )
+      const headTitle = materialsHeadTitle(matTab)
+      const headTip = materialsHeadTip(matTab)
+      const scopeLabel = materialsScopeLabel(chapter, matTab)
+      const scopeTip = materialsScopeTip(chapter, matTab)
+      const head = renderPaneHeader({
+        title: headTitle, titleTitle: headTip, titleClass: 'wd-mat-title',
+        scope: scopeLabel, scopeTitle: scopeTip,
+        meta: chapter ? h('span', { class: 'wd-side-context', title: chapter.title || '未命名章节' }, chapter.title || '未命名章节') : null,
+        className: 'wd-side-head',
+        onClose: () => togglePane('right'), closeTitle: '收起右栏面板', closeKey: 'materials-right',
+      })
       // 搜索即添加：只在「文献」页签出现（规划页有自己的「＋」挂笔记，不占搜索条）
       const searchInput = h('input', {
         class: 'wd-input wd-mat-search', type: 'search', value: S.transient.matQuery || '',
@@ -568,10 +580,16 @@
       }
       const ctx = rootEl.querySelector('.wd-materials .wd-side-context')
       if (ctx) { ctx.textContent = chapter.title || '未命名章节'; ctx.title = chapter.title || '未命名章节' }
+      const tabNow = matTabNow()
+      const titleEl = rootEl.querySelector('.wd-materials .wd-mat-title')
+      if (titleEl) {
+        const t = materialsHeadTitle(tabNow)
+        titleEl.textContent = t
+        titleEl.title = materialsHeadTip(tabNow)
+      }
       const chip = rootEl.querySelector('.wd-materials .wd-scope-chip')
       if (chip) {
-        const tabNow = matTabNow()
-        if (tabNow === 'ai') chip.textContent = typeof aiChatModeNow === 'function' && aiChatModeNow() === 'notes' ? '问笔记' : '问本节'
-        else chip.textContent = tabNow === 'plan' && chapter.children && chapter.children.length ? '含下级' : '本节'
+        chip.textContent = materialsScopeLabel(chapter, tabNow)
+        chip.title = materialsScopeTip(chapter, tabNow)
       }
     }

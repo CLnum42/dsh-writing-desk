@@ -9,13 +9,26 @@ import http from 'node:http'
 import fs from 'node:fs'
 import * as plugin from '../index.js'
 import { extractReviseSuggestions, rankNotesForQuery } from '../src/shared/assistant-format.js'
-import { buildChapterAssistantPrompt, buildNotesAssistantPrompt } from '../src/api/assistant.js'
+import { buildChapterAssistantPrompt, buildNotesAssistantPrompt, buildOutlineAssistantPrompt, buildLibraryAssistantPrompt, buildBodyAssistantPrompt, adjacentChapterUnits } from '../src/api/assistant.js'
+import { applyAiPrefs } from '../src/prompts.js'
 
 let passed = 0
 function check(name, cond, extra) {
   if (!cond) throw new Error('FAIL: ' + name + (extra !== undefined ? ' :: ' + extra : ''))
   passed++
   console.log('ok:', name)
+}
+
+/* ── 0. 应用级 AI 偏好（#16 收敛）与全文发送开关 ── */
+{
+  const sys = applyAiPrefs('BASE', { name: 'p' }, { aiTone: '应用默认语气', aiTerminology: '应用默认术语' })
+  check('应用级 AI 偏好：项目未设置时回落到应用默认语气与术语', sys.includes('BASE') && sys.includes('应用默认语气') && sys.includes('应用默认术语'), sys.slice(0, 200))
+  const sys2 = applyAiPrefs('BASE', { aiTone: '项目语气', aiTerminology: '项目术语' }, { aiTone: '应用默认语气', aiTerminology: '应用默认术语' })
+  check('项目级 AI 偏好优先于应用默认', sys2.includes('项目语气') && sys2.includes('项目术语') && !sys2.includes('应用默认语气') && !sys2.includes('应用默认术语'), sys2.slice(0, 200))
+  const bodyOff = buildBodyAssistantPrompt({ project: { name: 'p' }, chapters: [{ id: 'c1', title: '导论', draft: '秘密正文内容' }], question: '统稿', history: [], include: { fullText: false } })
+  check('全文模式 include.fullText=false：不发送正文措辞，只给大纲与说明', bodyOff.prompt.includes('已关闭发送全稿正文') && !bodyOff.prompt.includes('秘密正文内容'), bodyOff.prompt.slice(0, 300))
+  const bodyOn = buildBodyAssistantPrompt({ project: { name: 'p' }, chapters: [{ id: 'c1', title: '导论', draft: '秘密正文内容' }], question: '统稿', history: [], include: { fullText: true } })
+  check('全文模式 include.fullText=true（默认）：照常带全稿正文', bodyOn.prompt.includes('秘密正文内容'))
 }
 
 /* ── 1. 共享纯函数 ── */
@@ -78,6 +91,22 @@ function check(name, cond, extra) {
       && clipped.prompt.includes('【当前章节】') && clipped.prompt.includes('关掉参考'))
   const hist = buildChapterAssistantPrompt({ project, chapters, chapterId: 'c1', notes, refs, include: {}, selectedText: '', question: '追问', history: [{ role: 'user', content: '上一个问题' }, { role: 'assistant', content: '上一个回答' }, { role: 'user', content: '追问' }] })
   check('多轮对话：之前的问题与回答进入提示词', hist.prompt.includes('【之前的对话') && hist.prompt.includes('作者：上一个问题') && hist.prompt.includes('助手：上一个回答'))
+  // #16 相邻小节：按全书展开顺序取上一节 / 下一节（偏序兄弟 / 相邻单元），供衔接检查
+  const adjC1 = adjacentChapterUnits(chapters, 'c1')
+  const adjC1a = adjacentChapterUnits(chapters, 'c1a')
+  const adjC2 = adjacentChapterUnits(chapters, 'c2')
+  check('相邻小节：c1 无上一节、下一节为子节 c1a；c1a 上一节 c1 下一节 c2；c2 上一节 c1a 无下一节',
+    !adjC1.prev && adjC1.next && adjC1.next.id === 'c1a' && adjC1a.prev && adjC1a.prev.id === 'c1' && adjC1a.next && adjC1a.next.id === 'c2' && adjC2.prev && adjC2.prev.id === 'c1a' && !adjC2.next,
+    JSON.stringify({ adjC1, adjC1a, adjC2 }))
+  const withAdj = buildChapterAssistantPrompt({ project, chapters, chapterId: 'c1a', notes, refs, include: { draft: true, adjacent: true }, selectedText: '', question: '衔接检查', history: [] })
+  const noAdj = buildChapterAssistantPrompt({ project, chapters, chapterId: 'c1a', notes, refs, include: { draft: true }, selectedText: '', question: '衔接检查', history: [] })
+  const adjFalse = buildChapterAssistantPrompt({ project, chapters, chapterId: 'c1a', notes, refs, include: { draft: true, adjacent: false }, selectedText: '', question: '衔接检查', history: [] })
+  check('相邻小节提示词：include.adjacent=true 时带上一节与下一节正文（含标题），未勾选 / 关闭时不带',
+    withAdj.prompt.includes('【相邻小节（供衔接参考）】') && /上一节：[^\n]*导论/.test(withAdj.prompt) && withAdj.prompt.includes('导论正文。') && /下一节：[^\n]*第二章/.test(withAdj.prompt) && withAdj.prompt.includes('第二章正文。')
+      && withAdj.prompt.indexOf('【相邻小节') < withAdj.prompt.indexOf('【作者的问题】')
+      && !noAdj.prompt.includes('【相邻小节') && !adjFalse.prompt.includes('【相邻小节'), withAdj.prompt.slice(0, 600))
+  const adjEdge = buildChapterAssistantPrompt({ project, chapters, chapterId: 'c1', notes, refs, include: { adjacent: true }, selectedText: '', question: 'q' })
+  check('相邻小节提示词：首节只有下一节时仍输出相邻小节段', adjEdge.prompt.includes('【相邻小节') && /下一节：[^\n]*研究背景/.test(adjEdge.prompt) && adjEdge.prompt.includes('背景正文。') && !adjEdge.prompt.includes('上一节：'), adjEdge.prompt.slice(0, 400))
   const notesBuilt = buildNotesAssistantPrompt({ project, notes, question: '霍克思的笔记说了什么', history: [] })
   check('问我的笔记提示词：检索结果编号 [1]… 并给出 sources（含 kindLabel / snippet）',
     notesBuilt.sources.length >= 1 && notesBuilt.sources[0].index === 1 && notesBuilt.sources[0].label.startsWith('[1] ') && notesBuilt.sources[0].snippet.length > 0
@@ -167,6 +196,14 @@ try {
     && llmCalls[0].prompt.includes('【作者当前选中的文字】') && llmCalls[0].prompt.includes('【本节挂接的笔记】') && llmCalls[0].prompt.includes('霍克思在《红楼梦》英译中偏好归化')
     && llmCalls[0].prompt.includes('【作者的问题】\n帮我把第一句改得更紧凑'), llmCalls[0].prompt.slice(0, 500))
   check('问这一节：system 带项目 AI 偏好且要求 wd-revise', llmCalls[0].system.includes('wd-revise') && llmCalls[0].system.includes('写作助手'))
+  llmCalls.length = 0; llmMode = 'reply'
+  const r1b = await SSE(`/projects/${pid}/assistant/chat`, {
+    mode: 'chapter', chapterId: 'ch1', provider: 'mock', model: 'mock-fast',
+    messages: [{ role: 'user', content: '和下一章衔接得怎么样' }],
+    include: { draft: true, adjacent: true },
+  })
+  check('问这一节 SSE：include.adjacent=true 时模型提示词带上相邻小节（下一章）正文',
+    r1b.status === 200 && llmCalls.length === 1 && llmCalls[0].prompt.includes('【相邻小节（供衔接参考）】') && /下一节：[^\n]*第二章/.test(llmCalls[0].prompt) && llmCalls[0].prompt.includes('第二章内容。'), llmCalls[0] && llmCalls[0].prompt.slice(0, 400))
 
   /* B. 关闭所有参考 + 普通回答（无代码块 → 无建议） */
   llmCalls.length = 0; llmMode = 'reply'
@@ -197,6 +234,44 @@ try {
   check('问我的笔记：done 带回答与 sources', done3 && done3.displayText === '根据笔记[1]，霍克思偏好归化；另见 [2]。' && Array.isArray(done3.sources) && done3.sources.length === start3.sources.length, JSON.stringify(done3))
   check('问我的笔记：提示词用 [1] 编号的笔记原文，并要求按编号引用', llmCalls.length === 1 && llmCalls[0].prompt.includes('[1] ') && /霍克思/.test(llmCalls[0].prompt) && llmCalls[0].prompt.includes('【检索到的笔记与批注') && llmCalls[0].system.includes('[1]'))
   check('问我的笔记：不把正文/大纲当上下文（模式隔离）', !llmCalls[0].prompt.includes('【当前章节正文】') && !llmCalls[0].prompt.includes('【可引文献】'))
+
+  /* D2. 统一 AI 抽屉的新模式：outline / library / body + AI 对话笔记 */
+  llmMode = 'reply'; llmCalls.length = 0
+  const ro = await SSE(`/projects/${pid}/assistant/chat`, { mode: 'outline', chapterId: 'ch1', provider: 'mock', model: 'mock-fast', messages: [{ role: 'user', content: '检查规划缺口' }] })
+  const doneo = ro.events.find(e => e.type === 'done')
+  check('大纲模式：SSE 正常返回，提示词含全书大纲 / 当前章节规划 / 挂接笔记',
+    ro.status === 200 && !!doneo && llmCalls.length === 1 && llmCalls[0].prompt.includes('【全书大纲】') && llmCalls[0].prompt.includes('【当前章节规划】') && llmCalls[0].prompt.includes('本节先提出问题') && llmCalls[0].system.includes('大纲'),
+    JSON.stringify({ status: ro.status, prompt: llmCalls[0] && llmCalls[0].prompt.slice(0, 200) }))
+  llmCalls.length = 0; llmMode = 'notes'
+  const rl = await SSE(`/projects/${pid}/assistant/chat`, { mode: 'library', selectedNoteIds: [na.json.note.id], provider: 'mock', model: 'mock-fast', messages: [{ role: 'user', content: '这条笔记能归到哪一节' }] })
+  const startl = rl.events.find(e => e.type === 'start')
+  check('素材模式：优先使用选中笔记，sources 首项为选中笔记，提示词标注「作者选中的笔记」',
+    rl.status === 200 && startl && startl.sources[0] && startl.sources[0].id === na.json.note.id && llmCalls[0].prompt.includes('【作者选中的笔记') && llmCalls[0].prompt.includes('霍克思在《红楼梦》英译中偏好归化'),
+    JSON.stringify({ sources: startl && startl.sources.slice(0, 2) }))
+  llmCalls.length = 0; llmMode = 'reply'
+  const rb = await SSE(`/projects/${pid}/assistant/chat`, { mode: 'body', provider: 'mock', model: 'mock-fast', messages: [{ role: 'user', content: '统稿检查' }] })
+  const doneb = rb.events.find(e => e.type === 'done')
+  // #16 隐私：全文发送开关关闭时不带正文
+  llmCalls.length = 0
+  const rbOff = await SSE(`/projects/${pid}/assistant/chat`, { mode: 'body', include: { fullText: false }, provider: 'mock', model: 'mock-fast', messages: [{ role: 'user', content: '只按大纲看结构' }] })
+  check('全文模式 include.fullText=false：提示词不带正文，服务端正常返回',
+    rbOff.status === 200 && llmCalls.length === 1 && llmCalls[0].prompt.includes('已关闭发送全稿正文') && !llmCalls[0].prompt.includes('这是原文一句'),
+    llmCalls[0] && llmCalls[0].prompt.slice(0, 220))
+  llmCalls.length = 0; llmMode = 'reply'
+  const rb2 = await SSE(`/projects/${pid}/assistant/chat`, { mode: 'body', provider: 'mock', model: 'mock-fast', messages: [{ role: 'user', content: '统稿检查' }] })
+  check('全文模式：带全书大纲与各章正文，正常返回',
+    rb.status === 200 && !!doneb && llmCalls[0].prompt.includes('【全稿正文') && llmCalls[0].prompt.includes('这是原文一句') && llmCalls[0].system.includes('统稿'),
+    JSON.stringify({ status: rb.status, prompt: llmCalls[0] && llmCalls[0].prompt.slice(0, 200) }))
+  const createdAi = await J('POST', `/projects/${pid}/notes`, {
+    title: 'AI 对话 · 章节 · 导论', content: '【问】怎么写？\n\n【答】先给结论。', kind: 'ai-chat', tags: ['AI 对话'],
+    source: { kind: 'ai-chat', threadId: 'p::drawer::chapter::ch1', scope: { mode: 'chapter', chapterId: 'ch1', noteId: '', range: 'chapter' }, contextRefs: [{ kind: 'chapter', id: 'ch1', label: '导论' }], model: 'mock/mock-fast', savedAt: '2026-12-21T10:00:00.000Z' },
+  })
+  const aiNote = createdAi.json && createdAi.json.note
+  check('AI 对话笔记：可创建 kind=ai-chat，保留结构化 source（scope/contextRefs/model），默认在收件箱',
+    createdAi.status === 200 && aiNote && aiNote.kind === 'ai-chat' && aiNote.source && aiNote.source.kind === 'ai-chat' && aiNote.source.scope.chapterId === 'ch1' && aiNote.source.contextRefs[0].id === 'ch1' && aiNote.source.model === 'mock/mock-fast' && !aiNote.processedAt,
+    JSON.stringify(createdAi))
+  const listAi = await J('GET', `/projects/${pid}/notes?summary=1&q=${encodeURIComponent('AI 对话')}`)
+  check('AI 对话笔记：可被搜索到，列表摘要保留 kind / source', Array.isArray(listAi.json.notes) && listAi.json.notes.some(n => n.id === aiNote.id && n.kind === 'ai-chat' && n.source.kind === 'ai-chat'))
 
   /* E. 错误与校验 */
   const bad1 = await J('POST', `/projects/${pid}/assistant/chat`, { mode: 'chapter', chapterId: 'nope', messages: [{ role: 'user', content: '问' }] })

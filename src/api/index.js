@@ -14,6 +14,7 @@ import { createGitBackupService } from '../git-backup.js'
 import { createGitHandlers } from './git.js'
 import { createTextHealthHandlers } from './text-health.js'
 import { createAssistantHandlers } from './assistant.js'
+import { createAcademicHandlers } from './academic.js'
 
 export function createHandlers(ctx, store, zotero) {
   const backup = createBackupService(store)
@@ -39,5 +40,6 @@ export function createHandlers(ctx, store, zotero) {
     ...createGitHandlers(shared),
     ...createTextHealthHandlers(shared),
     ...createAssistantHandlers(shared),
+    ...createAcademicHandlers(shared),
   }
 }

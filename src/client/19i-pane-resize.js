@@ -54,8 +54,19 @@
     }
 
     function paneSelector(side) {
-      if (side === 'left') return '.wd-outline'
+      if (side === 'left') {
+        if (S.ui.mode === 'library') return S.ui.noteView === 'board' ? '.wd-org-outline' : '.wd-note-nav'
+        return '.wd-outline'
+      }
+      if (S.ui.mode === 'body') return '.wd-body-checks'
+      if (S.ui.mode === 'library') return S.ui.noteView === 'board' ? '.wd-org-pool' : '.wd-lib-right'
       return S.ui.dockNote ? '.wd-peek-dock' : '.wd-materials'
+    }
+
+    /** 各视图中间列的硬下限（用于拖动时不让中间列被挤没）。 */
+    function resizeCenterFloor() {
+      if (S.ui.mode === 'library') return S.ui.noteView === 'board' ? 360 : 360
+      return paperFloor()
     }
 
     function commitPaneWidth(side) {
@@ -151,13 +162,16 @@
       const lim = PANE_LIMITS[side]
       const name = side === 'left' ? '大纲栏' : '右栏'
       return h('div', {
-        class: 'wd-split', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': `拖动调整${name}宽度`,
+        class: 'wd-split wd-split-' + side, role: 'separator', 'aria-orientation': 'vertical', 'aria-label': `拖动调整${name}宽度`,
         title: `拖动调整${name}宽度（${lim.min}–${lim.max}px）；双击恢复默认 ${lim.def}px`,
         onPointerdown: e => startPaneResize(e, side),
         onDblclick: () => {
-          setPaneWidth(side, lim.def)
+          const key = typeof currentPaneLayoutKey === 'function' ? currentPaneLayoutKey() : 'write'
+          const viewDef = (typeof VIEW_PANE_DEFAULTS === 'object' && VIEW_PANE_DEFAULTS[key]) ? VIEW_PANE_DEFAULTS[key] : null
+          const defW = viewDef ? (side === 'left' ? viewDef.outlineWidth : viewDef.rightWidth) : lim.def
+          setPaneWidth(side, defW)
           const pane = rootEl && rootEl.querySelector(paneSelector(side))
-          if (pane) pane.style.width = lim.def + 'px'
+          if (pane) { pane.style.width = defW + 'px'; pane.style.flexBasis = defW + 'px' }
           commitPaneWidth(side)
           if (applyWidthBudget()) render()
         },
@@ -167,14 +181,16 @@
     function startPaneResize(e, side) {
       if (!e || (e.button !== undefined && e.button !== 0)) return
       e.preventDefault()
-      const ws = rootEl && rootEl.querySelector('.wd-ws')
+      const ws = rootEl && (S.ui.mode === 'library'
+        ? (rootEl.querySelector('.wd-org') || rootEl.querySelector('.wd-lib-body'))
+        : rootEl.querySelector('.wd-ws'))
       const pane = rootEl && rootEl.querySelector(paneSelector(side))
       if (!ws || !pane) return
       const lim = PANE_LIMITS[side]
       const rect = ws.getBoundingClientRect()
       const other = side === 'left' ? (S.ui.rightOpen ? paneWidthPx('right') : 0) : (S.ui.leftOpen ? paneWidthPx('left') : 0)
       // 拖动中不让纸面被挤到最小宽度以下：上限同时受「面板上限」与「纸面预算」约束
-      const maxByBudget = Math.round(rect.width - other - paperFloor() - CENTER_PAD)
+      const maxByBudget = Math.round(rect.width - other - resizeCenterFloor() - CENTER_PAD)
       const max = Math.max(lim.min, Math.min(lim.max, maxByBudget))
       try { if (e.currentTarget && e.currentTarget.setPointerCapture && e.pointerId !== undefined) e.currentTarget.setPointerCapture(e.pointerId) } catch { /* ignore */ }
       document.body.classList.add('wd-col-resizing')
@@ -183,6 +199,7 @@
         const w = Math.round(Math.max(lim.min, Math.min(max, raw)))
         setPaneWidth(side, w)
         pane.style.width = w + 'px'
+        pane.style.flexBasis = w + 'px'
       }
       const onUp = () => {
         window.removeEventListener('pointermove', onMove)

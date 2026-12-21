@@ -173,7 +173,13 @@ async function analyzeInternal(shared, id, body, projectOverride) {
     throw new HttpError(500, `重建导出版基线失败：${safeMsg(e)}`)
   }
   const snapshots = new Map()
-  for (const t of targets) snapshots.set(t.id, t.snapshot)
+  const tableOffsets = new Map()
+  let tablesBefore = 0
+  for (const t of targets) {
+    snapshots.set(t.id, t.snapshot)
+    tableOffsets.set(t.id, tablesBefore)
+    tablesBefore += Array.isArray(t.snapshot && t.snapshot.tables) ? t.snapshot.tables.length : 0
+  }
   const base = buildCanonicalBaseline({ chapters: baseScopeChapters, formatted, noteStyle, snapshots })
   const { baseline, noteByGlobal } = base
 
@@ -215,6 +221,7 @@ async function analyzeInternal(shared, id, body, projectOverride) {
       translateNote,
       warnings,
       noteDefs,
+      tableSeqOffset: tableOffsets.get(chapterId) || 0,
     })
 
     const importedTitle = String(section.title || '').trim() || String(node.title || '')

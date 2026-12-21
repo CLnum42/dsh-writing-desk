@@ -184,13 +184,44 @@ function richTableOpItems(target) {
       paintUnifiedBodyRichToolbar()
     }
   }
+  const runNote = () => {
+    const live = target()
+    if (!live || !live.handle) return
+    if (insertRichEditorTableNote(live.handle)) {
+      scheduleSave()
+      paintUnifiedBodyRichToolbar()
+    }
+  }
   return [
+    { label: '添加 / 编辑表注', action: runNote, desc: '在表格下方添加「注：」说明（数据来源、显著性等）' },
+    { separator: true },
     { label: '下方插入行', action: runCmd('table_add_row') },
     { label: '上方插入行', action: runCmd('table_add_row_before') },
     { label: '右侧插入列', action: runCmd('table_add_col') },
     { label: '左侧插入列', action: runCmd('table_add_col_before') },
     { label: '删除当前行', action: runCmd('table_del_row') },
     { label: '删除当前列', action: runCmd('table_del_col') },
+    { separator: true },
+    { label: '上移本行', action: runCmd('table_row_up') },
+    { label: '下移本行', action: runCmd('table_row_down') },
+    { label: '左移本列', action: runCmd('table_col_left') },
+    { label: '右移本列', action: runCmd('table_col_right') },
+    { separator: true },
+    { label: '合并单元格', action: runCmd('table_merge') },
+    { label: '拆分单元格', action: runCmd('table_split') },
+    { label: '切换表头行', action: runCmd('table_header_row'), title: '首行作为表头（加粗并参与跨页重复）；拖动选中多格后点合并可合并单元格' },
+    { label: '切换表头列', action: runCmd('table_header_col') },
+    { separator: true },
+    { label: '单元格左对齐', action: runCmd('table_align_left') },
+    { label: '单元格居中', action: runCmd('table_align_center') },
+    { label: '单元格右对齐', action: runCmd('table_align_right') },
+    { label: '清除对齐', action: runCmd('table_align_clear') },
+    { separator: true },
+    { label: '单元格底色：浅灰', action: runCmd('table_bg_gray') },
+    { label: '单元格底色：浅蓝', action: runCmd('table_bg_blue') },
+    { label: '单元格底色：浅黄', action: runCmd('table_bg_yellow') },
+    { label: '单元格底色：浅绿', action: runCmd('table_bg_green') },
+    { label: '清除单元格底色', action: runCmd('table_bg_clear') },
     { separator: true },
     { label: '删除整个表格', danger: true, action: runCmd('table_del') },
   ]
@@ -611,13 +642,13 @@ function buildUnifiedBodyRichToolbar(ariaLabel, titleText) {
   return bar
 }
 
-/** 给一个富文本编辑器装查找 / 替换条：⌘F 打开，Enter 下一个，Shift+Enter 上一个，Esc 关闭；工具条按钮可再次点击切换关闭。 */
+/** 给一个富文本编辑器装查找 / 替换条：⌘F 打开，Enter / ↓ 下一个，Shift+Enter / ↑ 上一个，Esc 关闭；工具条按钮可再次点击切换关闭。 */
 function installEditorFindBar(wrapEl, mountEl, getHandle, onOpenChange) {
   const searchIn = h('input', { type: 'text', class: 'wd-find-input', placeholder: '查找…', 'aria-label': '查找', autocomplete: 'off' })
   const replaceIn = h('input', { type: 'text', class: 'wd-find-input', placeholder: '替换为…', 'aria-label': '替换为', autocomplete: 'off' })
   const countEl = h('span', { class: 'wd-find-count' }, '')
-  const btnPrev = h('button', { type: 'button', class: 'wd-find-btn wd-find-icon', title: '上一个（Shift+Enter）', 'aria-label': '上一个' }, ic('up', 13))
-  const btnNext = h('button', { type: 'button', class: 'wd-find-btn wd-find-icon', title: '下一个（Enter）', 'aria-label': '下一个' }, ic('down', 13))
+  const btnPrev = h('button', { type: 'button', class: 'wd-find-btn wd-find-icon', title: '上一个（Shift+Enter / ↑）', 'aria-label': '上一个' }, ic('up', 13))
+  const btnNext = h('button', { type: 'button', class: 'wd-find-btn wd-find-icon', title: '下一个（Enter / ↓）', 'aria-label': '下一个' }, ic('down', 13))
   const btnReplace = h('button', { type: 'button', class: 'wd-find-btn' }, '替换')
   const btnAll = h('button', { type: 'button', class: 'wd-find-btn' }, '全部替换')
   const btnClose = h('button', { type: 'button', class: 'wd-find-btn wd-find-icon', title: '关闭（Esc）', 'aria-label': '关闭查找' }, ic('close', 13))
@@ -732,6 +763,8 @@ function installEditorFindBar(wrapEl, mountEl, getHandle, onOpenChange) {
   searchIn.addEventListener('keydown', e => {
     if (e.isComposing) return
     if (e.key === 'Enter') { e.preventDefault(); if (e.shiftKey) jump(-1); else jump(1) }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); jump(1) }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); jump(-1) }
     else if (e.key === 'Escape') { e.preventDefault(); close(); const h = getHandle(); if (h) h.focus() }
   })
   replaceIn.addEventListener('keydown', e => {
@@ -739,6 +772,8 @@ function installEditorFindBar(wrapEl, mountEl, getHandle, onOpenChange) {
     if (e.key === 'Enter') { e.preventDefault(); doReplace() }
     else if (e.key === 'Escape') { e.preventDefault(); close(); const h = getHandle(); if (h) h.focus() }
   })
+  // 按钮按下时不让输入框失焦（否则点击后还要手动把焦点抢回来）
+  for (const b of [btnPrev, btnNext]) b.addEventListener('mousedown', e => { try { e.preventDefault() } catch { /* ignore */ } })
   btnPrev.addEventListener('click', () => { jump(-1); searchIn.focus() })
   btnNext.addEventListener('click', () => { jump(1); searchIn.focus() })
   btnReplace.addEventListener('click', doReplace)

@@ -674,6 +674,24 @@ function openRichReferencePicker(anchorEl, handle, chapter, edit = null) {
            h('span', { class: 's' }, `显示为：（见 ${label}）`)))
       }
     }
+    const tableRefs = typeof collectProjectTableRefs === 'function' ? collectProjectTableRefs() : []
+    if (tableRefs.length) {
+      body.appendChild(h('div', { class: 'wd-rich-cite-section' }, '表格（交叉引用）'))
+      for (const t of tableRefs) {
+        const label = `表 ${t.seq}`
+        body.appendChild(h('button', {
+          type: 'button', class: 'wd-rich-cite-item', role: 'option',
+          onMousedown: e => e.preventDefault(),
+          onClick: () => {
+            if (!insertRichEditorMarker(handle, 'xref', { targetId: t.id, label })) return
+            close()
+            scheduleSave()
+            try { handle.focus() } catch { /* ignore */ }
+          },
+        }, h('span', { class: 't' }, `${label}　${t.caption || '（未填写表题）'}`),
+           h('span', { class: 's' }, `${t.chapterTitle} · 显示为：（见 ${label}）`)))
+      }
+    }
   }
   pop.appendChild(body)
   const foot = h('div', { class: 'wd-rich-cite-foot' }, footCount, h('span', { class: 'grow' }), insertBtn)

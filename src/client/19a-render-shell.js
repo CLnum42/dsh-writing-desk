@@ -7,8 +7,89 @@
        所以切标签页、关引导条等任何 saveUiPrefs() 都不会把「自动收起」写进偏好。 */
     let panePrefs = { left: true, right: true, outlineWidth: 260, rightWidth: 320 }
 
+    /* #9 设备级布局偏好：四个视图各记一套开关 / 宽度；保留各自默认宽度差异。 */
+    const PANE_LAYOUT_KEY = 'writing-desk:layout'
+    const VIEW_PANE_DEFAULTS = {
+      lib:     { leftOpen: true, rightOpen: true, outlineWidth: 240, rightWidth: 420 },
+      outline: { leftOpen: true, rightOpen: true, outlineWidth: 248, rightWidth: 340 },
+      write:   { leftOpen: true, rightOpen: true, outlineWidth: 260, rightWidth: 320 },
+      body:    { leftOpen: true, rightOpen: true, outlineWidth: 260, rightWidth: 320 },
+    }
+    let activePaneLayoutKey = ''
+
+    function currentPaneLayoutKey() {
+      if (S.ui.mode === 'library') return S.ui.noteView === 'board' ? 'outline' : 'lib'
+      if (S.ui.mode === 'body') return 'body'
+      return 'write'
+    }
+
+    function readPaneLayouts() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(PANE_LAYOUT_KEY) || 'null')
+        return raw && typeof raw === 'object' ? raw : {}
+      } catch { return {} }
+    }
+
+    function savePaneLayoutSnapshot(key) {
+      if (!key) return
+      const all = readPaneLayouts()
+      all[key] = {
+        leftOpen: panePrefs.left !== false,
+        rightOpen: panePrefs.right !== false,
+        outlineWidth: S.ui.outlineWidth,
+        rightWidth: S.ui.rightWidth,
+      }
+      try { localStorage.setItem(PANE_LAYOUT_KEY, JSON.stringify(all)) } catch { /* ignore */ }
+    }
+
+    function applyPaneLayout(key) {
+      const def = VIEW_PANE_DEFAULTS[key] || VIEW_PANE_DEFAULTS.write
+      const saved = readPaneLayouts()[key] || {}
+      const lw = typeof saved.outlineWidth === 'number' && isFinite(saved.outlineWidth) ? clampPaneWidth('left', saved.outlineWidth) : def.outlineWidth
+      const rw = typeof saved.rightWidth === 'number' && isFinite(saved.rightWidth) ? clampPaneWidth('right', saved.rightWidth) : def.rightWidth
+      const lo = saved.leftOpen !== false
+      const ro = saved.rightOpen !== false
+      panePrefs = { left: lo, right: ro, outlineWidth: lw, rightWidth: rw }
+      S.ui.outlineWidth = lw
+      S.ui.rightWidth = rw
+      S.ui.leftOpen = lo
+      S.ui.rightOpen = ro
+      if (key === 'lib') {
+        S.ui.noteNavOpen = lo
+        S.ui.refNavOpen = lo
+      } else if (key === 'outline') {
+        S.ui.leftOpen = lo
+        S.ui.rightOpen = ro
+      } else if (key === 'body') {
+        S.ui.bodyPane = ro
+      }
+      if (typeof resetPaneBudget === 'function') resetPaneBudget()
+    }
+
+    function saveCurrentPaneLayout(key) {
+      if (!key) return
+      if (key === 'lib') {
+        // ① 素材：当前页签的左栏开关作为本视图的左栏偏好
+        if (S.ui.libTab === 'refs') panePrefs.left = S.ui.refNavOpen !== false
+        else if (S.ui.libTab === 'annos') panePrefs.left = S.ui.leftOpen !== false
+        else panePrefs.left = S.ui.noteNavOpen !== false
+      }
+      savePaneLayoutSnapshot(key)
+    }
+
+    /** 切换视图时把上一视图的开关/宽度收好，再载入目标视图的布局偏好。 */
+    function syncPaneLayoutForView(force) {
+      const key = currentPaneLayoutKey()
+      if (!force && activePaneLayoutKey === key) return false
+      if (activePaneLayoutKey && activePaneLayoutKey !== key) saveCurrentPaneLayout(activePaneLayoutKey)
+      activePaneLayoutKey = key
+      applyPaneLayout(key)
+      return true
+    }
+
     function saveUiPrefs() {
       if (!S.data.project) return
+      if (activePaneLayoutKey) saveCurrentPaneLayout(activePaneLayoutKey)
       try {
         localStorage.setItem(uiPrefsKey(S.data.project.id), JSON.stringify({
           mode: S.ui.mode, libTab: S.ui.libTab, bodyPane: S.ui.bodyPane !== false, leftOpen: panePrefs.left, rightOpen: panePrefs.right, focusMode: S.ui.focusMode,
@@ -43,9 +124,12 @@
       S.ui.rightWidth = PANE_LIMITS.right.def
       S.ui.outlineWidth = PANE_LIMITS.left.def
       S.ui.refsShowAll = false
-      S.ui.paperTheme = 'xuan'
-      S.ui.firstLineIndent = true
-      S.ui.paperGrain = true
+      const apLoad = readAppPrefs()
+      S.ui.paperTheme = apLoad.paperTheme
+      S.ui.firstLineIndent = apLoad.firstLineIndent
+      S.ui.paperGrain = apLoad.paperGrain
+      S.ui.shellOverlay = apLoad.shellOverlay
+      S.ui.focusPane = ''
       S.ui.noteNavTagOpen = undefined
       S.ui.noteView = 'list'
       S.ui.noteNavOpen = true
@@ -71,9 +155,9 @@
             if (typeof p.dockNote === 'string' && p.dockNote) S.ui.dockNote = p.dockNote
             if (typeof p.rightWidth === 'number' && isFinite(p.rightWidth)) S.ui.rightWidth = clampPaneWidth('right', p.rightWidth)
             if (typeof p.outlineWidth === 'number' && isFinite(p.outlineWidth)) S.ui.outlineWidth = clampPaneWidth('left', p.outlineWidth)
-            if (['auto', 'warm', 'xuan', 'ink', 'auto-time'].includes(p.paperTheme)) S.ui.paperTheme = p.paperTheme
-            if (p.firstLineIndent === false) S.ui.firstLineIndent = false
-            if (p.paperGrain === false) S.ui.paperGrain = false
+            if (!hasAppPref('paperTheme') && ['auto', 'warm', 'xuan', 'ink', 'auto-time'].includes(p.paperTheme)) { S.ui.paperTheme = p.paperTheme; saveAppPrefs({ paperTheme: p.paperTheme }) }
+            if (!hasAppPref('firstLineIndent') && p.firstLineIndent === false) { S.ui.firstLineIndent = false; saveAppPrefs({ firstLineIndent: false }) }
+            if (!hasAppPref('paperGrain') && p.paperGrain === false) { S.ui.paperGrain = false; saveAppPrefs({ paperGrain: false }) }
             if (p.noteView === 'board' || p.noteView === 'list') S.ui.noteView = p.noteView
             if (p.noteNavOpen === false) S.ui.noteNavOpen = false
             if (p.refNavOpen === false) S.ui.refNavOpen = false
@@ -96,6 +180,11 @@
       panePrefs.rightWidth = S.ui.rightWidth
       S.ui.leftOpen = panePrefs.left
       S.ui.rightOpen = panePrefs.right
+      // #9 设备级布局优先：若该视图已有保存，覆盖旧项目偏好；否则沿用旧偏好作为迁移基线
+      activePaneLayoutKey = currentPaneLayoutKey()
+      const savedLayoutAll = readPaneLayouts()
+      if (savedLayoutAll[activePaneLayoutKey]) applyPaneLayout(activePaneLayoutKey)
+      else savePaneLayoutSnapshot(activePaneLayoutKey)
       // 换了项目 / 重新读了偏好：让窄窗口布局与纸面预算按当前宽度重新判定一次（即使宽度档位没变）
       invalidateNarrowLayout()
       resetPaneBudget()
@@ -103,6 +192,7 @@
 
     function setMode(mode) {
       if (S.ui.mode === mode) return
+      if (activePaneLayoutKey) saveCurrentPaneLayout(activePaneLayoutKey)
       S.transient.peek = null
       // 离开素材页前把右栏未保存的笔记草稿存掉（失败会 toast，草稿仍留在内存里，切回来还在）
       if (S.ui.mode === 'library') flushLibDetailNote()
@@ -118,24 +208,51 @@
       render()
     }
 
+    let focusPaneSnapshot = null
+
     function togglePane(which) {
       const wasFocus = !!S.ui.focusMode
       if (which === 'focus') {
         S.ui.focusMode = !S.ui.focusMode
-        if (!S.ui.focusMode) { S.ui.leftOpen = true; S.ui.rightOpen = true; panePrefs.left = true; panePrefs.right = true }
+        if (S.ui.focusMode) {
+          // #17：进入专注时记住专注前的栏位，退出时原样恢复（不再一律强制展开）
+          focusPaneSnapshot = { left: panePrefs.left, right: panePrefs.right, outlineWidth: S.ui.outlineWidth, rightWidth: S.ui.rightWidth }
+          S.ui.focusPane = ''
+        } else {
+          S.ui.focusPane = ''
+          if (focusPaneSnapshot) {
+            panePrefs.left = focusPaneSnapshot.left
+            panePrefs.right = focusPaneSnapshot.right
+            S.ui.outlineWidth = focusPaneSnapshot.outlineWidth
+            S.ui.rightWidth = focusPaneSnapshot.rightWidth
+            focusPaneSnapshot = null
+          }
+          S.ui.leftOpen = panePrefs.left
+          S.ui.rightOpen = panePrefs.right
+          if (S.ui.mode === 'body') S.ui.bodyPane = panePrefs.right
+          if (S.ui.mode === 'library') {
+            if (S.ui.libTab === 'refs') S.ui.refNavOpen = panePrefs.left
+            else if (S.ui.libTab === 'notes') S.ui.noteNavOpen = panePrefs.left
+          }
+        }
       } else if (S.ui.focusMode) {
-        // Clicking a rail while focused leaves focus mode and opens just that pane.
-        S.ui.focusMode = false
-        S.ui.leftOpen = which === 'left'
-        S.ui.rightOpen = which === 'right'
-        panePrefs.left = S.ui.leftOpen
-        panePrefs.right = S.ui.rightOpen
+        // #17：专注模式下点轨道 / 边缘把手不再直接退出，而是开合覆盖侧栏；再点一次或 Esc 收起
+        S.ui.focusPane = S.ui.focusPane === which ? '' : which
+        render()
+        return
+      } else if (S.ui.mode === 'library' && S.ui.noteView !== 'board' && which === 'left') {
+        const next = !(S.ui.leftOpen !== false)
+        S.ui.leftOpen = next
+        panePrefs.left = next
+        if (S.ui.libTab === 'refs') S.ui.refNavOpen = next
+        else if (S.ui.libTab === 'notes') S.ui.noteNavOpen = next
       } else if (which === 'left') {
         S.ui.leftOpen = !S.ui.leftOpen
         panePrefs.left = S.ui.leftOpen
       } else if (which === 'right') {
         S.ui.rightOpen = !S.ui.rightOpen
         panePrefs.right = S.ui.rightOpen
+        if (S.ui.mode === 'body') S.ui.bodyPane = S.ui.rightOpen
       }
       // 手动开关之后，纸面预算不再自动恢复 / 收起这一栏（同一宽度下尊重用户的选择）
       if (which === 'left' || which === 'right') notePaneToggled(which)
@@ -246,16 +363,51 @@
       return modelSel
     }
 
+    /** 写作台菜单（左下角「设置」按钮与左上角品牌箭头共用）：设置 / 数据 / 占满窗口 / 回到 Agent 模式。 */
+    function openWorkspaceMenu(anchor) {
+      const items = []
+      if (S.data.project) items.push({ label: '项目设置…（当前项目：作者 / 体裁 / AI）', icon: 'book', onClick: () => openSettingsPanel('project') })
+      items.push({ label: '应用设置…（通用 / 外观 / 自动保存 / 专注）', icon: 'settings', onClick: () => openSettingsPanel('general') })
+      items.push({ label: '数据与备份…', icon: 'save', onClick: openDataPanel })
+      items.push({ label: '快捷键一览', icon: 'note', onClick: openShortcutsModal })
+      items.push({ divider: true })
+      items.push({
+        label: '占满窗口写作（独立写作台）', icon: 'focus', checked: S.ui.shellOverlay !== false,
+        onClick: () => { if (typeof setShellOverlay === 'function') setShellOverlay(S.ui.shellOverlay === false) },
+      })
+      items.push({
+        label: '回到 Agent 模式', icon: 'left', hint: '展开 DSH 侧栏',
+        onClick: () => { if (typeof returnToAgentMode === 'function') returnToAgentMode() },
+      })
+      openMenu(anchor, items, 'left')
+    }
+
+    function renderCornerSettings() {
+      return h('button', {
+        class: 'wd-corner-settings', type: 'button', dataset: { cornerSettings: '1' },
+        title: '写作台设置（项目 / 应用 / 数据备份 / 回到 Agent 模式）',
+        'aria-label': '写作台设置与菜单', 'aria-haspopup': 'menu',
+        onClick: e => openWorkspaceMenu(e.currentTarget),
+      }, ic('settings', 14), h('span', null, '设置'), ic('up', 11))
+    }
+
     function renderTopbar() {
       // 文章标题 = 项目名称：完整显示、可就地修改（同步首页项目名）；切换项目收进标题右侧的小箭头菜单
       const projSel = renderProjectTitle()
 
       // 保存状态用一枚圆点表达（绿 = 已保存 · 橙 = 保存中 · 红 = 失败），时间与说明只在悬停提示里；失败时才带文字。
-      // A2：保存状态移到纸面底栏（②③④）；只有 ① 素材没有底栏，保留在顶栏（② 大纲底栏已有，顶栏再放一份会挤掉文章标题）
-      const savedot = S.data.project && S.ui.mode === 'library' && S.ui.noteView !== 'board' ? renderSaveDot({ compact: true }) : null
+      // ① 素材 / ② 大纲 / ③ 章节 / ④ 全文 统一放在顶栏，位置保持一致
+      const savedot = S.data.project ? renderSaveDot({ compact: true }) : null
 
       // 四段流程导航（设计稿 §3；现文案为 ① 素材 → ② 大纲 → ③ 章节 → ④ 全文），带派生待办计数
       const modeSwitch = renderSegNav()
+
+      const aiBtn = S.data.project
+        ? h('button', {
+            class: 'wd-ai-global-btn', type: 'button', title: 'AI 助手（⌥⌘A）· 当前视图上下文', 'aria-label': 'AI 助手', dataset: { aiGlobalBtn: '1' },
+            onClick: e => { e.preventDefault(); if (typeof toggleAiDrawer === 'function') toggleAiDrawer() },
+          }, ic('spark', 14), h('span', null, 'AI'))
+        : null
 
       const historyBtn = S.data.project
         ? h('button', { class: 'wd-iconbtn', type: 'button', title: '提交历史（对比 / 恢复）', 'aria-label': '提交历史', 'aria-haspopup': 'dialog', 'aria-expanded': String(!!S.ui.historyOpen), dataset: { historyBtn: '1' }, onClick: () => toggleHistory() }, ic('history', 15))
@@ -264,7 +416,7 @@
       // 导出菜单只保留「进入导出弹窗」的两个入口；范围（整书 / 当前章节 / 所选章节）统一在弹窗里切换。
       // 若历史抽屉正开着，先关掉再开菜单（避免菜单浮在抽屉上叠两层）。
       const openExportMenu = anchor => openMenu(anchor, [
-        { label: '导出…（范围 / 预览）', icon: 'download', onClick: () => openExportModal({ scope: 'all' }) },
+        { label: '导出…（范围 / 预览）', icon: 'download', onClick: () => openExportModal({}) },
         { label: '导出当前章节…', icon: 'download', disabled: !S.ui.selectedChapterId, hint: S.ui.selectedChapterId ? '' : '先选章节', onClick: () => openExportModal({ scope: 'current' }) },
       ])
       const exportBtn = S.data.project
@@ -275,7 +427,7 @@
           } }, ic('download', 15))
         : null
 
-      const focusBtn = S.data.project
+      const focusBtn = S.data.project && S.ui.mode !== 'library'
         ? h('button', {
             class: 'wd-iconbtn' + (S.ui.focusMode ? ' on' : ''), type: 'button',
             title: S.ui.focusMode ? '退出专注模式（⌘\\）' : '专注模式：收起两侧面板（⌘\\）',
@@ -297,7 +449,7 @@
         moreItems.push({ divider: true })
         moreItems.push({ label: '项目设置…', icon: 'settings', onClick: openProjectSettings })
         moreItems.push({ divider: true })
-        moreItems.push({ label: '外观（纸面主题 / 首行缩进 / 纸纹）…', icon: 'pen', onClick: () => openSettingsPanel('look') })
+        moreItems.push({ label: '应用设置（通用 / 外观 / 编辑器 / 专注）…', icon: 'pen', onClick: () => openSettingsPanel('general') })
         moreItems.push({ divider: true })
         moreItems.push({ label: '快捷键一览', icon: 'note', onClick: openShortcutsModal })
         moreItems.push({ divider: true })
@@ -305,7 +457,7 @@
         moreItems.push({ label: '快捷键一览', icon: 'note', onClick: openShortcutsModal })
         moreItems.push({ divider: true })
       }
-      moreItems.push({ label: '设置（Git / GitHub 云备份 / 本机备份 / AI 辅助）…', icon: 'settings', onClick: () => openSettingsPanel('git') })
+      moreItems.push({ label: '设置（应用 / 项目 / 备份与同步）…', icon: 'settings', onClick: () => openSettingsPanel('general') })
       moreItems.push({ label: '数据与备份…', icon: 'save', onClick: openDataPanel })
       moreItems.push({ label: '回收站', icon: 'trash', onClick: openTrashModal })
       const moreBtn = h('button', { class: 'wd-iconbtn', type: 'button', title: '更多（项目设置 / 外观 / 快捷键 / 设置 / 数据与备份 / 回收站）', 'aria-label': '更多', 'aria-haspopup': 'menu', dataset: { moreBtn: '1' }, onClick: e => {
@@ -318,10 +470,15 @@
       const brandEl = S.data.project
         ? h('button', { class: 'wd-brand wd-brand-home', type: 'button', title: '返回写作台首页（项目列表）', 'aria-label': '返回写作台首页', onClick: () => backHome() }, ...brandInner)
         : h('div', { class: 'wd-brand' }, ...brandInner)
+      const brandMenuBtn = h('button', {
+        class: 'wd-iconbtn wd-brand-menu-btn', type: 'button', title: '写作台菜单（设置 / 占满窗口 / 回到 Agent 模式）',
+        'aria-label': '写作台菜单', 'aria-haspopup': 'menu', dataset: { brandMenu: '1' },
+        onClick: e => openWorkspaceMenu(e.currentTarget),
+      }, ic('down', 11))
       return h('header', { class: 'wd-topbar' },
-        h('div', { class: 'wd-topbar-left' }, brandEl, S.data.project ? projSel : null, savedot),
+        h('div', { class: 'wd-topbar-left' }, brandEl, brandMenuBtn, S.data.project ? projSel : null, savedot),
         h('div', { class: 'wd-topbar-center' }, modeSwitch),
-        h('div', { class: 'wd-topbar-right' }, historyBtn, exportBtn, focusBtn, moreBtn),
+        h('div', { class: 'wd-topbar-right' }, aiBtn, historyBtn, exportBtn, focusBtn, moreBtn),
       )
     }
 
@@ -342,6 +499,7 @@
       const v = ['warm', 'xuan', 'ink', 'auto-time'].includes(next) ? next : 'auto'
       if (S.ui.paperTheme === v) return
       S.ui.paperTheme = v
+      saveAppPrefs({ paperTheme: v })
       saveUiPrefs()
       if (typeof applyHostTheme === 'function') applyHostTheme()
       applyAppearance()
@@ -360,17 +518,57 @@
     function setAppearancePref(key, val) {
       if (key !== 'firstLineIndent' && key !== 'paperGrain') return
       S.ui[key] = !!val
+      saveAppPrefs({ [key]: !!val })
       saveUiPrefs()
       applyAppearance()
     }
 
+    /** 统一栏头（#9）：标题 + 范围芯片 + 操作 + 收起按钮。 */
+    function renderPaneHeader(opts = {}) {
+      const title = opts.title != null ? String(opts.title) : ''
+      const scope = opts.scope ? String(opts.scope) : ''
+      return h('div', { class: 'wd-mat-head wd-side-head wd-pane-head-u' + (opts.className ? ' ' + opts.className : '') },
+        title ? h('span', { class: 'wd-pane-title' + (opts.titleClass ? ' ' + opts.titleClass : ''), title: opts.titleTitle || opts.title }, title) : null,
+        scope ? h('span', { class: 'wd-scope-chip', title: opts.scopeTitle || ('范围：' + scope) }, scope) : null,
+        opts.meta || null,
+        h('span', { class: 'grow' }),
+        opts.actions || null,
+        opts.onClose ? h('button', {
+          class: 'wd-iconbtn wd-pane-close' + (opts.closeClass ? ' ' + opts.closeClass : ''), type: 'button',
+          title: opts.closeTitle || '收起面板', 'aria-label': opts.closeTitle || '收起面板',
+          dataset: { paneClose: opts.closeKey || '1' },
+          onClick: opts.onClose,
+        }, ic('close', 13)) : null,
+      )
+    }
+
     function renderRail(side, label) {
       const txt = label || (side === 'left' ? '大纲' : '材料')
+      const name = side === 'left' ? (label === '分类' ? '分类目录' : '章节大纲') : (label === '检查' ? '全稿检查' : label === '大纲' ? '章节大纲' : label === '笔记' ? '笔记详情' : label === '资料' ? '资料详情' : label === '批注' ? '批注详情' : '本节资料板')
       return h('button', {
-        class: 'wd-rail',
-        title: '展开' + (side === 'left' ? '章节大纲' : (label ? '全书检查' : '本节资料板')),
+        class: 'wd-rail wd-rail-u', type: 'button', dataset: { paneRail: side },
+        title: '展开' + name + '（⌥⌘' + (side === 'left' ? '[' : ']') + '）',
+        'aria-label': '展开' + name,
         onClick: () => togglePane(side),
       }, txt)
+    }
+
+    /** #17：专注模式下可被边缘把手 / 快捷键 / 浮条调出的覆盖侧栏。 */
+    function renderFocusOverlay(side, content) {
+      if (!S.ui.focusMode || S.ui.focusPane !== side) return null
+      const label = side === 'left' ? '大纲' : '右栏'
+      return h('div', { class: 'wd-focus-overlay is-' + side, dataset: { focusOverlay: side } },
+        h('button', { class: 'wd-focus-overlay-backdrop', type: 'button', title: '收起' + label, 'aria-label': '收起' + label, onClick: () => { S.ui.focusPane = ''; render() } }),
+        h('div', { class: 'wd-focus-pane wd-pane-' + side, role: 'complementary', 'aria-label': label + '（专注覆盖面板）' }, content),
+      )
+    }
+
+    function renderFocusEdges() {
+      if (!S.ui.focusMode) return null
+      return [
+        h('button', { class: 'wd-focus-edge is-left' + (S.ui.focusPane === 'left' ? ' on' : ''), type: 'button', title: '调出大纲（⌥⌘[）', 'aria-label': '调出大纲', onClick: () => togglePane('left') }, '大纲'),
+        h('button', { class: 'wd-focus-edge is-right' + (S.ui.focusPane === 'right' ? ' on' : ''), type: 'button', title: '调出右栏（⌥⌘]）', 'aria-label': '调出右栏', onClick: () => togglePane('right') }, '右栏'),
+      ]
     }
 
     function renderWorkspace() {
@@ -383,10 +581,15 @@
       if (S.ui.mode === 'body') return renderBodyWorkspace()
       const showLeft = S.ui.leftOpen && !S.ui.focusMode
       const showRight = S.ui.rightOpen && !S.ui.focusMode
+      const focusLeft = S.ui.focusMode && S.ui.focusPane === 'left'
+      const focusRight = S.ui.focusMode && S.ui.focusPane === 'right'
       return h('div', { class: 'wd-ws' + (S.ui.focusMode ? ' focus' : '') },
         showLeft ? [renderOutlinePane(), renderPaneSplitter('left')] : renderRail('left'),
         h('div', { class: 'wd-center', 'data-region': 'center' }, renderEditorPane(), renderNotePeekDrawer()),
         showRight ? [renderPaneSplitter('right'), S.ui.dockNote ? renderDockPane() : renderMaterialsPane()] : renderRail('right'),
+        S.ui.focusMode ? renderFocusEdges() : null,
+        S.ui.focusMode ? renderFocusOverlay('left', renderOutlinePane()) : null,
+        S.ui.focusMode ? renderFocusOverlay('right', S.ui.dockNote ? renderDockPane() : renderMaterialsPane()) : null,
         S.ui.focusMode && typeof renderFocusDock === 'function' ? renderFocusDock() : null,
         renderHistoryDrawer(),
       )
@@ -539,7 +742,7 @@
             h('div', { class: 'wd-home-bar-a' },
               h('button', { class: 'wd-iconbtn wd-home-tool', type: 'button', title: '刷新项目列表（重新读取本机项目）', 'aria-label': '刷新项目列表', dataset: { homeRefresh: '1' }, onClick: () => loadProjects() }, ic('refresh', 15)),
               h('button', { class: 'wd-iconbtn wd-home-tool', type: 'button', title: '数据与备份（数据目录 / 回收站 / 备份包）', 'aria-label': '数据与备份', dataset: { dataPanelBtn: '1' }, onClick: openDataPanel }, ic('save', 15)),
-              h('button', { class: 'wd-iconbtn wd-home-tool', type: 'button', title: '设置（Git / GitHub 私有仓库云备份 / 本机备份偏好 / AI 辅助）', 'aria-label': '设置', dataset: { settingsBtn: '1' }, onClick: () => openSettingsPanel('git') }, ic('settings', 15)),
+              h('button', { class: 'wd-iconbtn wd-home-tool', type: 'button', title: '设置（应用 / 项目 / 备份与同步）', 'aria-label': '设置', dataset: { settingsBtn: '1' }, onClick: () => openSettingsPanel('git') }, ic('settings', 15)),
               h('button', { class: 'wd-iconbtn wd-home-tool', type: 'button', title: '回收站（恢复已删除的项目 / 笔记 / 资料 / 章节）', 'aria-label': '回收站', onClick: openTrashModal }, ic('trash', 15)),
               newBtn('wd-btn wd-btn-primary'),
             ),

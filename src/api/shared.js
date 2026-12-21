@@ -38,5 +38,13 @@ export function createShared(ctx, store, zotero, trash, backup, history, git) {
     }
   }
 
-  return { ctx, store, zotero, trash, backup, history, git, mustProject, mustWritableProject, projectStats }
+  /** 应用级 AI 默认偏好（跨项目；项目设置优先覆盖）。 */
+  const getAppAiPrefs = () => {
+    try {
+      const st = backup.settingsPublic()
+      return { aiTone: st.aiTone || '', aiTerminology: st.aiTerminology || '' }
+    } catch { return { aiTone: '', aiTerminology: '' } }
+  }
+
+  return { ctx, store, zotero, trash, backup, history, git, mustProject, mustWritableProject, projectStats, getAppAiPrefs }
 }

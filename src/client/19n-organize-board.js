@@ -10,7 +10,7 @@
      *           - 每节笔记是规划正文中的行内原子节点 note_ref（点击右栏打开、可拖动、可退格解除），
      *             node.noteIds 由文档中的链接同步派生；旧 plan / noteGaps 由 boardPlanEnsureDoc 迁移；
      *           - 不再设「核心观点」编辑区（storyboard 数据与旧后端接口仅保留兼容，② 无入口）；
-     *   · 右栏 = 全部笔记清单（作用域「全书」）：搜索 / 类型 / 颜色 / 排序 / 只看未归类；
+     *   · 右栏 = 素材笔记清单（范围「全部章节」）：搜索 / 类型 / 颜色 / 排序 / 只看未归类；
      *           拖到中栏规划稿按落点插入笔记链接；行尾 ＋ / ✓ 只切换当前选中根节点的挂接；
      *           点开某条笔记时右栏换成阅读 / 编辑区。
      * 还没有大纲时：中栏提示先在大纲里搭章节，右栏仍可浏览，但不提供投放目标。
@@ -391,7 +391,7 @@
           ? renderOutlineTree(S.data.outline, 0, null, { variant: 'organize' })
           : h('div', { class: 'wd-org-empty' }, '还没有章节。点右上角「＋ 章节」手动添加或导入大纲。'),
       )
-      return h('aside', { class: 'wd-org-outline', 'aria-label': '章节大纲' },
+      return h('aside', { class: 'wd-org-outline', 'aria-label': '章节大纲', style: { width: paneWidthPx('left') + 'px', flexBasis: paneWidthPx('left') + 'px' } },
         renderOutlineHead('organize'),
         renderOutlineProgress(),
         treeHost,
@@ -767,13 +767,16 @@
 
     function boardPoolCol() {
       if (S.ui.libDetail) {
-        return h('section', { class: 'wd-org-pool detail', 'aria-label': '阅读 / 编辑' }, renderLibDetail({ backLabel: '全部笔记' }))
+        return h('section', { class: 'wd-org-pool detail wd-pane-right', 'aria-label': '阅读 / 编辑', style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' } },
+          renderPaneHeader({ title: '笔记详情', onClose: () => togglePane('right'), closeTitle: '收起右栏面板', closeKey: 'board-pool' }),
+          renderLibDetail({ backLabel: '素材笔记' }),
+        )
       }
       const key = orgChapterId()
       const canDrop = !!key
       const search = h('input', { class: 'wd-input', placeholder: '筛选笔记（标题 / 内容 / 标签）…', value: S.ui.noteFilter, 'data-focus-key': 'filter-notes' })
       const kindVal = S.ui.noteKindFilter === 'zotero-annotation' ? 'all' : S.ui.noteKindFilter
-      const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['file', '文件段落'], ['image', '图片笔记'], ['local', '本地笔记']], kindVal, '按类型筛选（不含批注）', v => { S.ui.noteKindFilter = v; boardPaintPool() })
+      const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['file', '文件段落'], ['image', '图片笔记'], ['ai-chat', 'AI 对话'], ['local', '本地笔记']], kindVal, '按类型筛选（不含批注）', v => { S.ui.noteKindFilter = v; boardPaintPool() })
       const sortSel = libSelect([['updated', '最近更新'], ['title', '标题'], ['page', '页码']], S.ui.noteSort, '排序', v => { S.ui.noteSort = v; boardPaintPool() })
       const colorHost = h('div', { class: 'wd-colorbar-host' })
       const countEl = h('span', { class: 'wd-mat-count' })
@@ -786,14 +789,14 @@
         saveUiPrefs()
         if (libListRefresh) libListRefresh()
       })
-      const col = h('section', { class: 'wd-org-pool', 'aria-label': '全部笔记' },
-        h('header', { class: 'wd-pane-head wd-org-head' },
-          h('span', { class: 'wd-pane-title wd-org-head-t' }, '全部笔记'),
-          h('span', { class: 'wd-scope-chip', title: '作用域：全书（所有章节可用的笔记）' }, '全书'),
-          countEl,
-          h('span', { class: 'grow' }),
-          h('label', { class: 'wd-picker-check' }, hideUsed, '只看未归类'),
-        ),
+      const col = h('section', { class: 'wd-org-pool', 'aria-label': '素材笔记', style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' } },
+        renderPaneHeader({
+          title: '素材笔记', titleClass: 'wd-org-head-t', className: 'wd-org-head',
+          scope: '全部章节', scopeTitle: '范围：全部章节（所有章节可用的笔记）',
+          meta: countEl,
+          actions: h('label', { class: 'wd-picker-check' }, hideUsed, '只看未归类'),
+          onClose: () => togglePane('right'), closeTitle: '收起右栏面板', closeKey: 'board-pool',
+        }),
         h('div', { class: 'wd-left-tools' },
           search,
           kindSel,
@@ -820,7 +823,12 @@
       boardResetHosts()
       // 左栏与 ③ / ④ 同一套大纲：可以收起（收起后留一条竖轨），专注模式下同样收起
       const showLeft = S.ui.leftOpen && !S.ui.focusMode
-      const org = h('div', { class: 'wd-org' }, showLeft ? boardOutlineCol() : renderRail('left', '大纲'), boardMiddleCol(), boardPoolCol())
+      const showRight = S.ui.rightOpen && !S.ui.focusMode
+      const org = h('div', { class: 'wd-org' },
+        showLeft ? [boardOutlineCol(), renderPaneSplitter('left')] : renderRail('left', '大纲'),
+        boardMiddleCol(),
+        showRight ? [renderPaneSplitter('right'), boardPoolCol()] : renderRail('right', '笔记'),
+      )
       // 右栏不做批量勾选：选中只来自中栏卡片，「全选当前」不出现
       noteShownIds = []
       libListRefresh = () => refreshRegion('lib')

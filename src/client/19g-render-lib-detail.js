@@ -213,6 +213,8 @@
       }
       S.ui.libDetail = { kind, id: targetId }
       S.ui.libTab = nextTab
+      // 打开详情时若右栏被收起，自动展开（保持三栏统一的「有内容即出现」）
+      if (S.ui.rightOpen === false) { S.ui.rightOpen = true; if (typeof panePrefs === 'object' && panePrefs) panePrefs.right = true }
       syncLibDetailState()
       refreshRegion('lib')
       if (kind === 'note' && libDetailState && libDetailState.isNew) focusLibDetailNote(true)
@@ -233,6 +235,10 @@
       resetLibDetail()
       S.ui.libDetail = null
       S.ui.libTab = nextTab
+      // ① 三个标签共用同一套左栏开关偏好
+      const navOn = S.ui.leftOpen !== false
+      S.ui.noteNavOpen = navOn
+      S.ui.refNavOpen = navOn
       if (nextTab !== 'notes' && S.transient.noteSelectMode) { S.transient.noteSelectMode = false; S.transient.noteSel.clear() }
       if (nextTab !== 'annos' && S.transient.annoSelectMode) { S.transient.annoSelectMode = false; if (S.transient.annoSel && S.transient.annoSel.clear) S.transient.annoSel.clear() }
       // 在 ② 大纲里点子页签 = 回到 ① 素材的对应页签（否则顶栏还停在「大纲」而内容已经变成资料 / 批注）
@@ -338,6 +344,11 @@
 
     function noteSourceHint(note) {
       if (!note || !note.source) return ''
+      if (note.source.kind === 'ai-chat') {
+        const src = note.source || {}
+        const mode = src.scope && src.scope.mode ? ({ body: '全文', chapter: '章节', outline: '大纲', library: '素材', notes: '笔记' }[src.scope.mode] || src.scope.mode) : '对话'
+        return `来自 AI 助手对话（${mode}${src.model ? ' · ' + src.model : ''}${src.savedAt ? ' · ' + String(src.savedAt).slice(0, 16).replace('T', ' ') : ''}）；AI 回答仅供参考，不是文献来源，不参与 Word 导出与引文检查`
+      }
       const desc = note.source.kind === 'zotero-annotation'
         ? `来自 Zotero 批注（条目 ${note.source.itemKey}${note.source.page ? '，第 ' + note.source.page + ' 页' : ''}）`
         : note.source.kind === 'zotero-note' ? `来自 Zotero 笔记（条目 ${note.source.itemKey}）`
@@ -366,13 +377,51 @@
         : note && note.kind === 'zotero-note' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 笔记')
           : note && note.kind === 'file-block' ? h('span', { class: 'wd-badge wd-badge-accent', title: (note.source && note.source.fileName) || '' }, '文件段落')
             : note && note.kind === 'image-note' ? h('span', { class: 'wd-badge wd-badge-accent', title: (note.source && note.source.fileName) || '' }, '图片')
-              : note && note.source && note.source.kind === 'local-file' ? h('span', { class: 'wd-badge wd-badge-accent', title: (note.source && note.source.fileName) || '' }, '导入文档')
+              : note && note.kind === 'ai-chat' ? h('span', { class: 'wd-badge wd-badge-accent', title: `AI 对话记录${note.source && note.source.model ? ' · ' + note.source.model : ''}` }, 'AI 对话')
+                : note && note.source && note.source.kind === 'local-file' ? h('span', { class: 'wd-badge wd-badge-accent', title: (note.source && note.source.fileName) || '' }, '导入文档')
                 : h('span', { class: 'wd-badge' }, '笔记'))
       if (isNoteTruncated(note)) bits.push(h('span', { class: 'wd-badge wd-badge-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常'))
       if (note && note.edited) bits.push(h('span', { class: 'wd-badge wd-badge-warn', title: note.source && note.source.kind === 'file-block' ? '你手动修改过，再次从这份文件导入时会保留你的修改' : '你手动修改过，重新导入 Zotero 时会保留你的修改' }, '已修改'))
       for (const t of (note && note.tags) || []) bits.push(h('span', { class: 'wd-note-tag' }, '#' + t))
       if (note && note.updatedAt) bits.push(h('span', { class: 'wd-note-time' }, '更新于 ' + fmtTime(note.updatedAt)))
       return h('div', { class: 'wd-note-meta' }, bits)
+    }
+
+    /** #16 AI 对话笔记：详情页展示来源、上下文范围、模型与保存时间（只读）。 */
+    function noteAiChatSourceBlock(note) {
+      if (!note || note.kind !== 'ai-chat') return null
+      const src = note.source && typeof note.source === 'object' ? note.source : {}
+      const scope = src.scope && typeof src.scope === 'object' ? src.scope : {}
+      const modeLabel = { body: '全稿', chapter: '当前章节', outline: '大纲与规划', library: '素材 / 笔记', notes: '笔记检索' }[scope.mode] || scope.mode || '未知范围'
+      const refs = Array.isArray(src.contextRefs) ? src.contextRefs : []
+      const refNode = r => {
+        const kindLabel = r.kind === 'chapter' ? '章节' : r.kind === 'note' ? '笔记' : r.kind === 'project' ? '项目' : r.kind || '上下文'
+        const label = String(r.label || r.id || '').trim() || kindLabel
+        const canOpen = (r.kind === 'chapter' && r.id) || (r.kind === 'note' && r.id && typeof openLibDetail === 'function')
+        const onClick = () => {
+          try {
+            if (r.kind === 'note' && r.id) { if (typeof openLibDetail === 'function') openLibDetail('note', r.id) }
+            else if (r.kind === 'chapter' && r.id) {
+              if (S.ui.mode === 'body' && typeof bodyJumpTo === 'function') bodyJumpTo(r.id)
+              else if (typeof selectChapter === 'function') selectChapter(r.id)
+            }
+          } catch { /* ignore */ }
+        }
+        return canOpen
+          ? h('button', { class: 'wd-note-ai-ref', type: 'button', title: `打开${kindLabel}：${label}`, onClick }, `${kindLabel} · ${label}`)
+          : h('span', { class: 'wd-note-ai-ref' }, `${kindLabel} · ${label}`)
+      }
+      const rows = []
+      rows.push(h('div', { class: 'wd-note-ai-row' }, h('span', { class: 'k' }, '上下文范围'), h('span', { class: 'v' }, modeLabel)))
+      if (src.model) rows.push(h('div', { class: 'wd-note-ai-row' }, h('span', { class: 'k' }, '模型'), h('span', { class: 'v' }, String(src.model))))
+      if (src.savedAt) rows.push(h('div', { class: 'wd-note-ai-row' }, h('span', { class: 'k' }, '保存时间'), h('span', { class: 'v' }, fmtTime(src.savedAt) || String(src.savedAt))))
+      if (refs.length) rows.push(h('div', { class: 'wd-note-ai-row' }, h('span', { class: 'k' }, '参考'), h('span', { class: 'v wd-note-ai-refs' }, ...refs.map(refNode))))
+      return h('details', { class: 'wd-note-ai-src', dataset: { aiChatSource: '1' } },
+        h('summary', null, ic('spark', 11), ' AI 对话来源与上下文'),
+        h('div', { class: 'wd-note-ai-src-body' }, ...rows,
+          h('div', { class: 'wd-note-ai-src-note' }, 'AI 回答不是文献来源；可检索、打标签、归到章节，但不参与 Word 导出与引文检查。'),
+        ),
+      )
     }
 
     async function deleteNoteFromDetail() {
@@ -1002,6 +1051,7 @@
           if (st._richEditor) { releaseRichEditorHandle(st._richEditor); st._richEditor = null }
           const handle = mountRichEditor(editorMount, {
             doc: st.doc,
+            placeholder: '在这里写笔记…',
             onChange: nextDoc => {
               st.doc = nextDoc
               st.content = richDocToMarkdown(nextDoc)
@@ -1043,9 +1093,9 @@
       const aiBusy = noteSummaryBusy === st.id
       const provLabel = st.isNew ? '新建笔记'
         : (note && note.fromAnnotationId ? '由批注提炼' : '') || noteSourceLabel(note)
-          || (note && note.kind === 'image-note' ? '图片笔记' : note && note.kind === 'zotero-note' ? 'Zotero 笔记' : note && note.kind === 'zotero-annotation' ? 'Zotero 批注' : '本地笔记')
+          || (note && note.kind === 'image-note' ? '图片笔记' : note && note.kind === 'zotero-note' ? 'Zotero 笔记' : note && note.kind === 'zotero-annotation' ? 'Zotero 批注' : note && note.kind === 'ai-chat' ? 'AI 对话' : '本地笔记')
       const provIcon = note && note.source && (note.source.kind === 'zotero-note' || note.source.kind === 'zotero-annotation') ? 'book'
-        : note && note.source && note.source.kind === 'image-file' ? 'image' : note && note.source ? 'file' : 'note'
+        : note && note.source && note.source.kind === 'image-file' ? 'image' : note && note.kind === 'ai-chat' ? 'spark' : note && note.source ? 'file' : 'note'
       const provTip = noteSourceHint(note) || (note && note.fromAnnotationId ? '这条笔记由一条 Zotero 批注提炼而来：原文已作为引文带入，下面由你写下自己的判断。' : '')
       const aiHeaderBtn = canAiSummary && !aiText ? h('button', {
         class: 'wd-iconbtn wd-note-ai-btn',
@@ -1165,6 +1215,7 @@
           isImageNote(note) ? h('div', { class: 'wd-note-imagerow' }, buildNoteImage(note, 'wd-note-image-edit')) : null,
           h('div', { class: 'wd-note-titlewrap' }, titleInput),
           h('div', { class: 'wd-note-tagrow' }, h('div', { class: 'wd-note-tag-edit' }, chipsHost, tagsInput)),
+          noteAiChatSourceBlock(note),
           note && note.fromAnnotationId ? h('div', { class: 'wd-note-origin', title: provTip }, ic('comment', 12), '这条笔记由一条 Zotero 批注提炼而来：原文已作为引文带入，下面由你写下自己的判断。') : null,
           aiBlock,
           kpBlock,

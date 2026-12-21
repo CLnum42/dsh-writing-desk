@@ -56,7 +56,7 @@ function richDocFromPayload(raw, fallbackContent) {
 }
 
 export function createNoteHandlers(shared) {
-  const { ctx, store, trash, zotero, history, mustProject, mustWritableProject } = shared
+  const { ctx, store, trash, zotero, history, mustProject, mustWritableProject, getAppAiPrefs } = shared
   return {
     /* ── notes ── */
     async listNotes(id, query) {
@@ -92,7 +92,7 @@ export function createNoteHandlers(shared) {
       if (!plain) throw new HttpError(400, '这条笔记没有可摘要的文字内容')
       const system = '你是学术写作助手。只输出一个简短的中文摘要小标题，用来帮助用户在笔记卡片上快速识别这条笔记的内容；必须忠实于原文，保留关键术语和限定条件，不要编造，不要用引号或 Markdown。'
       const prompt = `请为下面这条学术笔记生成一个卡片小标题：12–24 个汉字，直接点出这条笔记的核心内容或论点；不要以“本文”“这条笔记”开头；只输出标题本身，不要解释。\n\n笔记内容：\n${plain}`
-      const raw = await streamText(ctx, { provider: body && body.provider, model: body && body.model, system: applyAiPrefs(system, project), prompt })
+      const raw = await streamText(ctx, { provider: body && body.provider, model: body && body.model, system: applyAiPrefs(system, project, getAppAiPrefs()), prompt })
       let summary = String(raw || '')
         .replace(/```[a-zA-Z]*\n?/g, '').replace(/```/g, '')
         .replace(/^[\s"'“”‘’「」]+|[\s"'“”‘’「」]+$/g, '')
@@ -130,7 +130,7 @@ export function createNoteHandlers(shared) {
       const raw = await streamText(ctx, {
         provider: body && body.provider,
         model: body && body.model,
-        system: applyAiPrefs(built.system, project),
+        system: applyAiPrefs(built.system, project, getAppAiPrefs()),
         prompt: built.prompt,
       })
       const suggestions = parseNoteLinkSuggestions(raw, { chapters, alreadyLinkedIds: currentChapterIds })
@@ -163,7 +163,7 @@ export function createNoteHandlers(shared) {
       const raw = await streamText(ctx, {
         provider: body && body.provider,
         model: body && body.model,
-        system: applyAiPrefs(built.system, project),
+        system: applyAiPrefs(built.system, project, getAppAiPrefs()),
         prompt: built.prompt,
       })
       const items = parseNoteKeypoints(raw)
@@ -206,7 +206,7 @@ export function createNoteHandlers(shared) {
       const raw = await streamText(ctx, {
         provider: body && body.provider,
         model: body && body.model,
-        system: applyAiPrefs(built.system, project),
+        system: applyAiPrefs(built.system, project, getAppAiPrefs()),
         prompt: built.prompt,
       })
       const parsed = parseClassifySuggestions(raw, { chapters, notes: selected })
@@ -299,7 +299,7 @@ export function createNoteHandlers(shared) {
       const raw = await streamText(ctx, {
         provider: body && body.provider,
         model: body && body.model,
-        system: applyAiPrefs(built.system, project),
+        system: applyAiPrefs(built.system, project, getAppAiPrefs()),
         prompt: built.prompt,
       })
       const parsed = parseReadingSummary(raw)
@@ -325,14 +325,39 @@ export function createNoteHandlers(shared) {
         const now = new Date().toISOString()
         const rich = body && body.doc !== undefined && body.doc !== null
         const doc = rich ? richDocFromPayload(body.doc, body.content) : null
+        const isAiChat = body && body.kind === 'ai-chat'
+        let aiSource = null
+        if (isAiChat) {
+          const src = body.source && typeof body.source === 'object' ? body.source : {}
+          const scopeRaw = src.scope && typeof src.scope === 'object' ? src.scope : {}
+          const refsRaw = Array.isArray(src.contextRefs) ? src.contextRefs : []
+          aiSource = {
+            kind: 'ai-chat',
+            threadId: str(src.threadId).slice(0, 80),
+            scope: {
+              mode: str(scopeRaw.mode).slice(0, 24) || 'chapter',
+              ...(str(scopeRaw.chapterId) ? { chapterId: str(scopeRaw.chapterId).slice(0, 80) } : {}),
+              ...(str(scopeRaw.noteId) ? { noteId: str(scopeRaw.noteId).slice(0, 80) } : {}),
+              ...(str(scopeRaw.range) ? { range: str(scopeRaw.range).slice(0, 24) } : {}),
+            },
+            contextRefs: refsRaw.slice(0, 24).map(r => ({
+              kind: str(r && r.kind).slice(0, 24) || 'note',
+              id: str(r && r.id).slice(0, 120) || str(r && r.key).slice(0, 120),
+              ...(str(r && r.key) ? { key: str(r.key).slice(0, 200) } : {}),
+              ...(str(r && r.label) ? { label: str(r.label).slice(0, 200) } : {}),
+            })).filter(r => r.id),
+            model: str(src.model).slice(0, 160),
+            savedAt: str(src.savedAt).slice(0, 40) || now,
+          }
+        }
         const note = {
           id: genId('n'),
           title: str(body.title).trim() || '未命名笔记',
           content: rich ? richDocToMarkdown(doc) : str(body.content),
           ...(rich ? { doc, docVersion: RICH_DOC_VERSION } : {}),
-          kind: 'markdown',
+          kind: isAiChat ? 'ai-chat' : 'markdown',
           tags: Array.isArray(body.tags) ? body.tags.filter(t => typeof t === 'string') : [],
-          source: null,
+          source: aiSource,
           ...(typeof body?.fromAnnotationId === 'string' && body.fromAnnotationId.trim() ? { fromAnnotationId: body.fromAnnotationId.trim() } : {}),
           createdAt: now,
           updatedAt: now,

@@ -48,6 +48,12 @@
       }
       const wasLib = S.ui.mode === 'library'
       const willLib = target.mode === 'library'
+      // 专注模式只作用于 ③ 章节 / ④ 全文；进入 ①/② 时静默退出，避免把专注壳带进资料库
+      if (willLib && S.ui.focusMode) {
+        S.ui.focusMode = false
+        S.ui.focusPane = ''
+        if (typeof focusPlusOnModeChange === 'function') { try { focusPlusOnModeChange(false) } catch { /* ignore */ } }
+      }
       S.ui.mode = target.mode
       if (target.libTab) S.ui.libTab = target.libTab
       if (target.noteView) S.ui.noteView = target.noteView

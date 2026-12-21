@@ -1024,9 +1024,10 @@ export function parseNoteLinkSuggestions(text, { chapters, alreadyLinkedIds }) {
 /* ── P2：作者的长期 AI 偏好注入（设置页「AI」） ── */
 
 /** 把项目级 AI 偏好（默认语气 / 术语偏好）拼到系统提示末尾；未设置时原样返回，保持旧提示词可测试。 */
-export function applyAiPrefs(system, project) {
-  const tone = String((project && project.aiTone) || '').replace(/\s+/g, ' ').trim()
-  const terms = String((project && project.aiTerminology) || '').trim()
+export function applyAiPrefs(system, project, appPrefs) {
+  const app = appPrefs && typeof appPrefs === 'object' ? appPrefs : {}
+  const tone = String((project && project.aiTone) || app.aiTone || '').replace(/\s+/g, ' ').trim()
+  const terms = String((project && project.aiTerminology) || app.aiTerminology || '').trim()
   const glossary = terminologyPromptLines(project && project.terminology)
   if (!tone && !terms && !glossary.length) return system
   const lines = ['【作者的长期 AI 偏好（所有生成与审查都应遵守；与本次任务的具体要求冲突时，以本次明确要求为先）】']

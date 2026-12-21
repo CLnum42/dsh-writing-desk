@@ -18,6 +18,31 @@
       return pid && textLintState && textLintState.projectId === pid ? textLintState : null
     }
 
+    /** #8 应用设置：按体检规则开关与忽略词过滤结果，并重算 counts / total。 */
+    function textLintApplyPrefs(res) {
+      if (!res || typeof res !== 'object') return res
+      const rules = typeof appPref === 'function' ? appPref('lintRules', { terminology: true, punctuation: true, typo: true }) : { terminology: true, punctuation: true, typo: true }
+      const ignore = (typeof appPref === 'function' ? appPref('lintIgnoreWords', []) : []).map(x => String(x || '').trim().toLowerCase()).filter(Boolean)
+      const issues = (Array.isArray(res.issues) ? res.issues : []).filter(it => {
+        const cat = it && it.category
+        if (cat && rules && rules[cat] === false) return false
+        if (ignore.length) {
+          const hay = `${it.match || ''} ${it.problem || ''} ${it.suggestion || ''} ${it.quote || ''}`.toLowerCase()
+          if (ignore.some(w => hay.includes(w))) return false
+        }
+        return true
+      })
+      const counts = { terminology: 0, punctuation: 0, typo: 0 }
+      for (const it of issues) if (it && it.category && counts[it.category] != null) counts[it.category]++
+      return { ...res, issues, counts, total: issues.length }
+    }
+
+    /** 设置里的体检规则 / 忽略词变更后调用：让下一次进入检查页重新体检。 */
+    function textLintReset() {
+      textLintState = null
+      try { if (S.ui.mode === 'body' && typeof refreshRegion === 'function') refreshRegion('body-checks') } catch { /* ignore */ }
+    }
+
     /** 运行本机体检（force 时即使已有结果也重跑）。完成后刷新 ④ 检查页与已打开的弹窗。 */
     function runTextLint() {
       if (!S.data.project || S.ui.view !== 'project') return Promise.resolve(null)
@@ -31,9 +56,10 @@
       setTimeout(paint, 0)
       return api(`/projects/${pid}/lint`, { method: 'POST', body: {} }).then(r => {
         if (!S.data.project || S.data.project.id !== pid) return null
-        textLintState = { projectId: pid, loading: false, result: r || null, error: '' }
+        const filtered = textLintApplyPrefs(r || null)
+        textLintState = { projectId: pid, loading: false, result: filtered, error: '' }
         paint()
-        return r
+        return filtered
       }).catch(e => {
         if (!S.data.project || S.data.project.id !== pid) return null
         textLintState = { projectId: pid, loading: false, result: prev ? prev.result : null, error: (e && e.message) || String(e) }
@@ -96,7 +122,7 @@
       if (st && st.error) {
         kids.push(h('div', { class: 'wd-side-issues-list' }, h('div', { class: 'wd-side-issue' }, `体检失败：${st.error}`)))
       } else if (!res) {
-        kids.push(h('div', { class: 'wd-lint-hint' }, loading ? '正在体检全书正文（术语 / 标点 / 用字）…' : '进入本页后会自动做一次只读体检'))
+        kids.push(h('div', { class: 'wd-lint-hint' }, loading ? '正在体检全稿正文（术语 / 标点 / 用字）…' : '进入本页后会自动做一次只读体检'))
       } else if (!res.total) {
         kids.push(h('div', { class: 'wd-side-ok' }, ic('check', 12), h('span', null,
           termsCount ? '未发现术语不一致、中文标点或重复用字问题' : '未发现标点或重复用字问题；还没有术语表，可点「术语表」添加统一译名')))
@@ -157,11 +183,11 @@
       )
       let main
       if (!res) {
-        main = h('div', { class: 'wd-lint-empty' }, loading ? '正在扫描全书正文…' : (st && st.error ? `体检失败：${st.error}` : '还没有体检结果'))
+        main = h('div', { class: 'wd-lint-empty' }, loading ? '正在扫描全稿正文…' : (st && st.error ? `体检失败：${st.error}` : '还没有体检结果'))
       } else {
         const list = textLintFilter === 'all' ? res.issues : res.issues.filter(x => x.category === textLintFilter)
         if (!list.length) {
-          main = h('div', { class: 'wd-lint-empty' }, textLintFilter === 'all' ? '全书没有发现术语不一致、中文标点或重复用字问题。' : '这一类没有问题。')
+          main = h('div', { class: 'wd-lint-empty' }, textLintFilter === 'all' ? '全稿没有发现术语不一致、中文标点或重复用字问题。' : '这一类没有问题。')
         } else {
           main = h('div', { class: 'wd-lint-modal-list' }, list.map(it => textLintIssueRow(it, false)))
         }

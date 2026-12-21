@@ -599,7 +599,7 @@
         const title = hit ? (hit.node.title || '未命名章节') : (issue.chapterTitle || '')
         const rel = issue.relatedChapterId ? findChapter(S.data.outline || [], issue.relatedChapterId) : null
         const relTitle = rel ? (rel.node.title || '未命名章节') : (issue.relatedChapterTitle || '')
-        let where = '全书 · 文献池'
+        let where = '全稿 · 文献池'
         if (title && relTitle) where = `${title} ↔ ${relTitle}`
         else if (title) where = title
         const canRevise = !!(issue.chapterId && issue.quote)

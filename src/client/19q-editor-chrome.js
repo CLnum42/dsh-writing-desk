@@ -3,12 +3,12 @@
      * 章节页与全文页在「可见的编辑器外壳」上使用同一套模块：
      *   - buildDocTopbar：最左保存 / 撤销 / 重做，最右 ✦ AI 辅助 + 版本提交；
      *   - buildEditorFoot：左下角字数 / 目标字数 + 进度条，右下角引用检查问题数（点击查看详情）。
-     * 两页的差异只在上下文类名与数据来源：章节取当前章，全文取全书汇总。
+     * 两页的差异只在上下文类名与数据来源：章节取当前章，全文取全稿汇总。
      * 正文持久化仍是「章节页整章一个 ProseMirror，全文页每节一个懒挂载 ProseMirror」，
-     * 共享的是外框、工具条与交互反馈，不把全书迁进一个巨型编辑器。
+     * 共享的是外框、工具条与交互反馈，不把整部书稿迁进一个巨型编辑器。
      */
 
-    /** 章节页 / 全文页一致的文稿级顶行：纸签 ｜ 历史按钮 ｜ 格式工具条槽 ｜ AI 辅助 + 版本提交（并为一行）。 */
+    /** 章节页 / 全文页一致的文稿级顶行：历史按钮 ｜ 格式工具条槽 ｜ AI 辅助 + 版本提交（并为一行）。 */
     function buildDocTopbar(opts) {
       const o = opts || {}
       const ready = !!o.commitReady
@@ -22,7 +22,6 @@
       const cls = 'wd-doc-toolbar' + (o.className ? ' ' + o.className : '')
       const leftCls = 'wd-doc-toolbar-left' + (o.leftClass ? ' ' + o.leftClass : '')
       return h('div', { class: cls },
-        o.tag ? h('span', { class: 'wd-paper-tag' }, o.tag) : null,
         h('div', { class: leftCls },
           o.historyBar || null,
         ),
@@ -79,7 +78,6 @@
         target ? h('span', { class: 'wd-draft-progress', title: `目标 ${target} 字，已完成 ${pct}%` }, h('i', { style: { width: `${pct}%` } })) : null,
         h('span', { class: 'grow' }),
         o.sessionTimer ? h('span', { class: 'wd-session-timer', 'aria-live': 'off', title: '本次进入本节后的会话计时（只安静记录，不打扰写作；切到别的章节重新计时）' }, typeof writingSessionLabel === 'function' ? writingSessionLabel() : '') : null,
-        renderSaveDot(),
         h('span', {
           class: 'wd-draft-issues wd-issue-link',
           title: '点击查看引用检查',

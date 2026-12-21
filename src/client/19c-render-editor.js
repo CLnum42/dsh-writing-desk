@@ -25,13 +25,13 @@
         const rw = row.querySelector('.wd-node-words')
         if (rw) rw.textContent = words ? `${words} 字` : ''
       }
-      // 引用检查与全书字数要扫整棵大纲：每键都算太贵，改成防抖（第 17 章：写作时每次击键不该重算全书）
+      // 引用检查与全稿字数要扫整棵大纲：每键都算太贵，改成防抖（第 17 章：写作时每次击键不该重算全稿）
       scheduleHeavyMeta()
     }
 
     let heavyMetaTimer = null
 
-    /** 引用检查（扫全书草稿）+ 大纲总字数（扫全书）：防抖 400ms。 */
+    /** 引用检查（扫全稿草稿）+ 大纲总字数（扫全稿）：防抖 400ms。 */
     function scheduleHeavyMeta() {
       if (heavyMetaTimer) clearTimeout(heavyMetaTimer)
       heavyMetaTimer = setTimeout(() => {
@@ -348,10 +348,10 @@
             dataset: { aiBtn: '1' }, 'aria-haspopup': 'dialog',
             onClick: e => toggleAiPopover(e.currentTarget, chapter),
           }, ic('spark', 13), 'AI 辅助')
-      // 顶行（与全文共用 buildDocTopbar）：纸签 ｜ 保存/撤销/重做 ｜ 格式工具条槽 ｜ AI 辅助 + 版本提交，并为一行
+      // 顶行（与全文共用 buildDocTopbar）：保存/撤销/重做 ｜ 格式工具条槽 ｜ AI 辅助 + 版本提交，并为一行
       const topbar = buildDocTopbar({
         className: 'wd-chapter-actions', leftClass: 'wd-chapter-actions-left',
-        tag: '正文', historyBar, aiTrigger, commitReady,
+        historyBar, aiTrigger, commitReady,
       })
       const editor = h('div', { class: 'wd-editor' },
         h('div', { class: 'wd-chapter-head wd-chapter-head-actions' }, topbar),

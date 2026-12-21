@@ -3,9 +3,13 @@ import path from 'node:path'
 import { HttpError } from '../http.js'
 import { normalizeOutline, totalWords, flattenOutline, selectChapters } from '../outline.js'
 import { collectIssues, formatDocument } from '../citations.js'
-import { buildMarkdown, buildDocx, normalizeDocxLayout } from '../docx.js'
+import { buildMarkdown, buildDocx, normalizeDocxLayout, parseBlocks } from '../docx.js'
+import { normalizeStyleProfile, resolveStyleProfile, layoutTokens } from '../shared/style-profiles.js'
+import { runAcademicChecks } from '../shared/academic-checks.js'
 import { createSnapshot } from '../versions.js'
 import { buildExportMeta } from '../export-roundtrip.js'
+import { richDocTableFills } from '../shared/rich-text.js'
+import { runOpenCommand } from '../open.js'
 import { previewExportImport as previewImportFile, applyExportImport as applyImportFile } from '../export-import.js'
 
 /** 文件名里不能出现的字符（macOS 禁止 / 与 NUL，Windows 另有 \:*?"<>|）。 */
@@ -113,6 +117,50 @@ export function createVersionHandlers(shared) {
       return applyImportFile(id, body, shared)
     },
 
+    /** #12 Word 版式预览：与 DOCX 导出共用 Style Profile → layoutTokens → Markdown 块，返回近似样张数据。 */
+    async previewExportLayout(id, body) {
+      const project = mustProject(id)
+      const chaptersAll = store.getOutline(id)
+      const refs = store.getEffectiveRefs(id)
+      const scope = selectChapters(chaptersAll, body && body.chapterIds)
+      const chapters = scope && scope.length ? scope : chaptersAll
+      const single = scope && scope.length === 1 ? scope[0] : null
+      const profile = normalizeStyleProfile((body && body.styleProfile) || resolveStyleProfile(project))
+      const tokens = layoutTokens(profile)
+      const styleKey = (body && (body.styleKey === 'apa' || body.styleKey === 'gb7714')) ? body.styleKey : (project.citationStyle || profile.citation.style || 'gb7714')
+      const noteStyle = body && body.noteStyle === 'endnote' ? 'endnote' : 'footnote'
+      const formatted = await formatDocument({ chapters, refs, styleKey, zotero })
+      const manuscriptTitle = project.name
+      const docTitle = project.subtitle ? `${manuscriptTitle}：${project.subtitle}` : manuscriptTitle
+      const meta = project.meta && typeof project.meta === 'object' ? project.meta : {}
+      const frontMatter = single ? null : {
+        author: meta.author || '', affiliation: meta.affiliation || '', abstract: meta.abstract || '',
+        abstractLabel: (profile.structure && profile.structure.abstract && profile.structure.abstract.label) || '摘要',
+        keywords: meta.keywords || '', funding: meta.funding || '',
+        anonymize: !!(profile.submission && profile.submission.anonymize),
+      }
+      const markdown = buildMarkdown({
+        title: single ? single.title : docTitle, docTitle: single ? '' : docTitle,
+        chapters, formatted: formatted.formatted, references: formatted.references,
+        noteStyle, images: new Map(), formattedComments: formatted.formattedComments || new Map(),
+        frontMatter,
+      })
+      const blocks = parseBlocks(markdown).slice(0, 160)
+      const warnings = []
+      const known = new Set(['宋体', '黑体', '仿宋', '楷体', '微软雅黑', 'Times New Roman', 'Arial', 'Calibri', 'Georgia'])
+      if (!known.has(tokens.body.eastAsia)) warnings.push(`系统中文字体「${tokens.body.eastAsia}」不一定已安装，Word 打开时可能用替代字体；预览按近似字形显示。`)
+      if (!known.has(tokens.body.latin)) warnings.push(`西文字体「${tokens.body.latin}」不一定已安装，Word 打开时可能用替代字体。`)
+      warnings.push('此预览与 Word 导出共用同一套 Style Profile / 排版 tokens；分页、表格换行与图题位置由 Word 排版引擎最终决定，预览为近似样张（最多约 4 页）。')
+      if (tokens.anonymize) warnings.push('当前档案要求匿名评审：导出时会隐藏作者、单位与基金信息，正文身份信息仍请用检查栏核对。')
+      const checks = runAcademicChecks({ project, chapters: chaptersAll, notes: store.getNotes(id), refs, profile })
+      return {
+        profileName: profile.name, tokens, markdown, blocks, frontMatter,
+        warnings, issues: checks.counts, styleKey, noteStyle,
+        chapterCount: flattenOutline(chapters).length,
+        referenceCount: (formatted.references || []).length,
+      }
+    },
+
     async exportProject(id, body, res) {
       const project = mustProject(id)
       let allChapters = store.getOutline(id)
@@ -127,8 +175,14 @@ export function createVersionHandlers(shared) {
       }
       const format = body.format === 'docx' ? 'docx' : 'md'
       const noteStyle = body.noteStyle === 'endnote' ? 'endnote' : 'footnote'
-      // DOCX 排版选项：模板（标准 / 学位论文 / 投稿稿件）+ 自动目录 + 页码；不传时保持旧行为
-      const layout = normalizeDocxLayout(body.layout && typeof body.layout === 'object' ? body.layout : { template: body.template, toc: body.toc, pageNumbers: body.pageNumbers })
+      // DOCX 排版选项：传入 layout.styleProfile 时完全由 Style Profile tokens 驱动；
+      // 未传时保持旧模板行为（历史调用与旧测试兼容）。客户端导出默认会带上项目 Profile。
+      const rawLayout = body.layout && typeof body.layout === 'object' ? body.layout : { template: body.template, toc: body.toc, pageNumbers: body.pageNumbers }
+      const layoutInput = rawLayout && rawLayout.styleProfile
+        ? { ...rawLayout, styleProfile: normalizeStyleProfile(rawLayout.styleProfile) }
+        : rawLayout
+      const layout = normalizeDocxLayout(layoutInput)
+      const activeProfile = layout.profile || null
       // 范围导出：chapterIds 为空表示整书；选中父章节会连同其子章节一起导出，引用按导出范围重新编号
       // 按历史版本导出时范围固定为该版本快照的整份章节（当前大纲的章节 id 对旧快照没有意义）
       const scope = body.versionId ? null : selectChapters(allChapters, body.chapterIds)
@@ -152,6 +206,13 @@ export function createVersionHandlers(shared) {
       const docTitle = project.subtitle ? `${manuscriptTitle}：${project.subtitle}` : manuscriptTitle
       const title = single ? single.title : docTitle
       const baseName = safeFilePart(single ? `${manuscriptTitle}-${single.title}` : scope ? `${manuscriptTitle}-节选` : docTitle)
+      const meta = project.meta && typeof project.meta === 'object' ? project.meta : {}
+      const frontMatter = single ? null : {
+        author: meta.author || '', affiliation: meta.affiliation || '', abstract: meta.abstract || '',
+        abstractLabel: (activeProfile && activeProfile.structure && activeProfile.structure.abstract && activeProfile.structure.abstract.label) || '摘要',
+        keywords: meta.keywords || '', funding: meta.funding || '',
+        anonymize: !!(activeProfile && activeProfile.submission && activeProfile.submission.anonymize),
+      }
       // 图片图题引用的资料：导出时内嵌进 Markdown（data URI）或 Word（word/media）。
       const images = new Map()
       try {
@@ -185,11 +246,25 @@ export function createVersionHandlers(shared) {
         noteStyle,
       })
       const report = {}
+      // 单元格底色只存在富文本 doc（chapters/<id>.json）里：导出 Word 前按章节读取并提取底色矩阵
+      const tableFills = new Map()
+      if (!body.versionId) {
+        for (const { node } of flat) {
+          if (!node || !node.id) continue
+          try {
+            const doc = store.readChapterDoc(id, node.id)
+            if (!doc) continue
+            const fills = richDocTableFills(doc)
+            if (fills.some(t => t.some(r => r.some(c => c)))) tableFills.set(node.id, fills)
+          } catch { /* 单章 doc 读取失败不影响其余章节导出 */ }
+        }
+      }
       const payload = {
         title,
         docTitle: single ? '' : docTitle,
         chapters,
         formatted: formatted.formatted,
+        tableFills,
         references: formatted.references,
         formattedComments: formatted.formattedComments || new Map(),
         noteStyle,
@@ -197,6 +272,7 @@ export function createVersionHandlers(shared) {
         report,
         exportMeta,
         layout,
+        frontMatter,
       }
       const hasMath = [...formatted.formatted.values()].some(md => /\$\$[^$\n]+\$\$|\$[^$\n]+\$/.test(String(md || '')))
       const buildExportWarnings = () => {
@@ -212,9 +288,24 @@ export function createVersionHandlers(shared) {
         }
         return [...new Set(list.filter(Boolean))]
       }
+      // #8 导出后自动打开：把导出的那份文件另存到项目 exports/ 并调用系统默认应用打开
+      const saveExportCopy = (fileName, data) => {
+        try {
+          const dir = store.exportsDir(id)
+          fs.mkdirSync(dir, { recursive: true })
+          const file = path.join(dir, fileName)
+          fs.writeFileSync(file, data)
+          return file
+        } catch { return '' }
+      }
       if (format === 'md') {
         const markdown = buildMarkdown(payload)
         const warnings = buildExportWarnings()
+        let savedPath = ''
+        if (body.openAfter === true) {
+          savedPath = saveExportCopy(`${baseName}.md`, markdown)
+          if (savedPath) { try { runOpenCommand(savedPath).catch(() => {}) } catch { /* ignore */ } }
+        }
         return {
           filename: `${baseName}.md`,
           markdown,
@@ -225,13 +316,16 @@ export function createVersionHandlers(shared) {
           wordCount: totalWords(chapters),
           styleKey,
           noteStyle,
+          profileName: activeProfile ? activeProfile.name : '',
           exportId: exportMeta.exportId,
           exportedAt: exportMeta.exportedAt,
+          ...(savedPath ? { savedPath } : {}),
         }
       }
       const buf = buildDocx(payload)
       const warnings = buildExportWarnings()
       const fname = `${baseName}.docx`
+      const savedDocx = body.openAfter === true ? saveExportCopy(fname, buf) : ''
       res.writeHead(200, {
         'content-type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         'content-length': buf.length,
@@ -243,9 +337,11 @@ export function createVersionHandlers(shared) {
         'x-writing-desk-chapter-count': String(flat.length),
         'x-writing-desk-word-count': String(totalWords(chapters)),
         'x-writing-desk-template': encodeURIComponent(layout.template),
+        ...(savedDocx ? { 'x-writing-desk-saved-path': encodeURIComponent(savedDocx) } : {}),
         'cache-control': 'no-store',
       })
       res.end(buf)
+      if (savedDocx) { try { runOpenCommand(savedDocx).catch(() => {}) } catch { /* ignore */ } }
       return undefined
     },
   }

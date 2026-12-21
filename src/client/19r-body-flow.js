@@ -246,7 +246,7 @@
       )
       setTimeout(() => bodyObserve(scroller), 0)
       const totalW = flat.reduce((sum, x) => sum + chapterWords(x.node), 0)
-      // 只有全部节点都设了目标字数才把「目标」加起来当全书目标；只设了某一节时不能拿单节目标跟全书字数并排
+      // 只有全部节点都设了目标字数才把「目标」加起来当全稿目标；只设了某一节时不能拿单节目标跟全稿字数并排
       const allTargeted = flat.length > 0 && flat.every(x => (Number(x.node.targetWords) || 0) > 0)
       const totalTarget = allTargeted ? flat.reduce((sum, x) => sum + (Number(x.node.targetWords) || 0), 0) : 0
       const commitReady = commitHasChanges(flat)
@@ -268,17 +268,17 @@
       const editToolbar = (typeof richEditorAvailable === 'function' && richEditorAvailable() && typeof buildUnifiedBodyRichToolbar === 'function')
         ? buildUnifiedBodyRichToolbar()
         : null
-      // 与章节页共用 buildDocTopbar：纸签 ｜ 历史按钮 ｜ 格式工具条 ｜ AI 统稿 + 版本提交，并为一行
+      // 与章节页共用 buildDocTopbar：历史按钮 ｜ 格式工具条 ｜ AI 统稿 + 版本提交，并为一行
       const totalBar = buildDocTopbar({
         className: 'wd-body-totalbar', leftClass: 'wd-body-total-left',
-        tag: '全文', historyBar, aiTrigger, commitReady, tools: editToolbar,
+        historyBar, aiTrigger, commitReady, tools: editToolbar,
       })
       // 底栏与章节页共用 buildEditorFoot：字数 / 目标字数 + 进度条 + 引用检查数
       const foot = buildEditorFoot({ words: totalW, target: totalTarget, issues: clientIssues(), className: 'wd-body-foot' })
       return [totalBar, h('div', { class: 'wd-body-main' }, scroller, renderPreview()), foot]
     }
 
-    /* —— 右栏：全书检查 —— */
+    /* —— 右栏：全稿检查 —— */
 
     /** 正文右栏页签：检查（默认）/ 注释；badge 只显示真正需要处理的数量，0 不占视觉。 */
     function renderBodyRightTabs() {
@@ -310,7 +310,7 @@
       const flat = bodyFlat()
       const nums = bodyNums()
       const total = flat.reduce((s, x) => s + chapterWords(x.node), 0)
-      // 与正文页眉/底栏同口径：只有所有章节都设了目标才把目标之和当「全书目标」，否则只显示实际字数
+      // 与正文页眉/底栏同口径：只有所有章节都设了目标才把目标之和当「全稿目标」，否则只显示实际字数
       const allTargeted = flat.length > 0 && flat.every(x => (Number(x.node.targetWords) || 0) > 0)
       const target = allTargeted ? flat.reduce((s, x) => s + (Number(x.node.targetWords) || 0), 0) : 0
       const iss = clientIssues()
@@ -318,13 +318,13 @@
       const blank = flat.filter(x => !String(x.node.draft || '').trim()).length
       const tab = S.ui.bodyRightTab === 'comments' ? 'comments' : S.ui.bodyRightTab === 'refs' ? 'refs' : 'checks'
       const activeId = bodyActiveId() || (flat.length ? flat[0].node.id : null)
-      const header = h('div', { class: 'wd-mat-head wd-side-head' },
-        h('span', { class: 'wd-pane-title', title: '资料 · 全书：检查 / 文献 / 注释' }, '资料'),
-        h('span', { class: 'wd-scope-chip', title: '作用域：全书（检查 / 文献 / 注释）' }, '全书'),
-        h('span', { class: 'wd-side-context' }, `${flat.length} 节 · ${total} 字`),
-        h('span', { class: 'grow' }),
-        h('button', { class: 'wd-iconbtn', type: 'button', title: '收起检查面板', onClick: () => togglePane('right') }, ic('close', 13)),
-      )
+      const tabTitle = tab === 'refs' ? '文献' : tab === 'comments' ? '注释' : '检查'
+      const header = renderPaneHeader({
+        title: tabTitle, titleTitle: `${tabTitle} · 全稿（检查 / 文献 / 注释）`,
+        scope: '全稿', scopeTitle: '范围：全稿（当前项目所有章节）',
+        className: 'wd-side-head',
+        onClose: () => togglePane('right'), closeTitle: '收起右栏面板', closeKey: 'body-right',
+      })
       const tabs = renderBodyRightTabs()
       let content
       if (tab === 'refs') {
@@ -338,7 +338,7 @@
         const cN = bookCommentsCount()
         content = [
           h('div', { class: 'wd-side-actionrow' },
-            h('span', { class: 'wd-side-actionmeta' }, `全书 ${cN} 条注释`),
+            h('span', { class: 'wd-side-actionmeta' }, `全稿 ${cN} 条注释`),
             h('span', { class: 'grow' }),
             h('button', {
               class: 'wd-linkbtn wd-mat-action', type: 'button',
@@ -385,16 +385,18 @@
           : h('div', { class: 'wd-side-ok' }, ic('check', 12), h('span', null, '引用检查正常，没有需要处理的文献问题'))
         const lintBlock = typeof renderTextHealthBlock === 'function' ? renderTextHealthBlock() : null
         const rhythmBlock = typeof renderWritingStatsCheckBlock === 'function' ? renderWritingStatsCheckBlock() : null
+        const acBlock = typeof renderAcademicChecksBlock === 'function' ? renderAcademicChecksBlock() : null
         content = [
           h('div', { class: 'wd-side-summary' },
             h('div', { class: 'wd-side-summary-top' },
-              h('span', { class: 'wd-side-stat', title: target ? '全书字数 / 全书目标字数' : '全书字数（未给所有章节设目标时不显示目标）' }, h('b', null, String(total)), target ? ' / ' + target + ' 字' : ' 字'),
+              h('span', { class: 'wd-side-stat', title: target ? '全稿字数 / 全稿目标字数' : '全稿字数（未给所有章节设目标时不显示目标）' }, h('b', null, String(total)), target ? ' / ' + target + ' 字' : ' 字'),
               h('span', { class: 'grow' }),
               h('span', { class: 'wd-side-stat-muted', title: '按大纲全部节点统计，与下方列表「空白」一致' }, `${flat.length} 节${blank ? ' · ' + blank + ' 节空白' : ' · 都有正文'}`),
             ),
             target ? h('div', { class: 'wd-draft-progress wd-side-progress' }, h('i', { style: { width: Math.min(100, Math.round(total / target * 100)) + '%' } })) : null,
           ),
           rhythmBlock,
+          acBlock,
           lintBlock,
           issueBlock,
           h('div', { class: 'wd-side-section wd-side-status' },
@@ -430,9 +432,13 @@
       const showLeft = S.ui.leftOpen && !S.ui.focusMode
       const showRight = S.ui.bodyPane !== false && S.ui.rightOpen && !S.ui.focusMode
       return h('div', { class: 'wd-ws body' + (S.ui.focusMode ? ' focus' : '') },
-        showLeft ? renderBodyOutlineNav() : renderRail('left', '大纲'),
+        showLeft ? [renderBodyOutlineNav(), renderPaneSplitter('left')] : renderRail('left', '大纲'),
         h('div', { class: 'wd-center wd-body-center', 'data-region': 'center' }, renderBodyCenter()),
-        showRight ? renderBodyChecks() : renderRail('right', '检查'),
+        showRight ? [renderPaneSplitter('right'), renderBodyChecks()] : renderRail('right', '检查'),
+        S.ui.focusMode ? renderFocusEdges() : null,
+        S.ui.focusMode ? renderFocusOverlay('left', renderBodyOutlineNav()) : null,
+        S.ui.focusMode ? renderFocusOverlay('right', renderBodyChecks()) : null,
+        S.ui.focusMode && typeof renderFocusDock === 'function' ? renderFocusDock() : null,
         renderHistoryDrawer(),
       )
     }
@@ -614,7 +620,7 @@
         refreshEditorFootWords(rootEl.querySelector('.wd-body-foot'), totalW, totalTarget)
         syncCommitButton(rootEl.querySelector('.wd-body-totalbar .wd-commit-btn'), commitHasChanges(flatNow))
       }
-      // 引用检查 / 全书字数要扫全部章节：防抖后刷新底栏检查数与右栏（写注释正文时跳过，避免重建卡片打断输入）
+      // 引用检查 / 全稿字数要扫全部章节：防抖后刷新底栏检查数与右栏（写注释正文时跳过，避免重建卡片打断输入）
       if (opts.skipPane) return
       if (bodyChecksTimer) clearTimeout(bodyChecksTimer)
       bodyChecksTimer = setTimeout(() => {

@@ -15,6 +15,21 @@ function readCellAlign(dom) {
   return ''
 }
 
+function readCellBackground(dom) {
+  try {
+    const st = String(dom.getAttribute('style') || '')
+    const m = /background(?:-color)?\s*:\s*([^;]+)/i.exec(st)
+    const raw = String((m && m[1]) || '').trim().toLowerCase()
+    return /^#[0-9a-f]{3,8}$/.test(raw) ? raw : ''
+  } catch { /* ignore */ }
+  return ''
+}
+
+function appendCellStyle(attrs, rule) {
+  const cur = String(attrs.style || '').trim()
+  attrs.style = cur ? `${cur.replace(/;\s*$/, '')};${rule}` : rule
+}
+
 const table = tableNodes({
   tableGroup: 'block',
   cellContent: 'block+',
@@ -23,9 +38,14 @@ const table = tableNodes({
       default: '',
       getFromDOM: readCellAlign,
       setDOMAttr(value, attrs) {
-        if (value === 'left' || value === 'center' || value === 'right') {
-          attrs.style = `text-align:${value}`
-        }
+        if (value === 'left' || value === 'center' || value === 'right') appendCellStyle(attrs, `text-align:${value}`)
+      },
+    },
+    background: {
+      default: '',
+      getFromDOM: readCellBackground,
+      setDOMAttr(value, attrs) {
+        if (/^#[0-9a-f]{3,8}$/i.test(String(value || ''))) appendCellStyle(attrs, `background-color:${value}`)
       },
     },
   },
@@ -237,6 +257,30 @@ export const richSchema = new Schema({
           : ['span', { class: 'wd-caption-ph' }, '点击添加表题']
         return ['div', { class: 'wd-rd-tablecap', 'data-tablecap-id': id, 'data-tablecap-caption': caption, 'data-caption-empty': caption ? 'false' : 'true' },
           ['span', { class: 'wd-tbl-num' }], '　', capNode]
+      },
+    },
+    table_note: {
+      group: 'block',
+      atom: true,
+      selectable: true,
+      draggable: true,
+      attrs: { id: { default: '' }, note: { default: '' } },
+      parseDOM: [{
+        tag: 'div[data-tablenote-id]',
+        getAttrs(dom) {
+          const id = dom.getAttribute('data-tablenote-id') || ''
+          let note = ''
+          if (dom.hasAttribute && dom.hasAttribute('data-tablenote-text')) note = dom.getAttribute('data-tablenote-text') || ''
+          else note = String(dom.textContent || '').replace(/^\s*注[：:]\s*/, '').replace(/^\s*点击添加表注\s*$/, '').trim()
+          return { id, note }
+        },
+      }],
+      toDOM(node) {
+        const id = String(node.attrs.id || '')
+        const note = String(node.attrs.note || '')
+        const body = note ? ['span', { class: 'wd-tbl-note-text' }, note] : ['span', { class: 'wd-tbl-note-ph' }, '点击添加表注']
+        return ['div', { class: 'wd-rd-tablenote', 'data-tablenote-id': id, 'data-tablenote-text': note, 'data-caption-empty': note ? 'false' : 'true' },
+          ['span', { class: 'wd-tbl-note-label' }, '注：'], body]
       },
     },
     math_inline: {

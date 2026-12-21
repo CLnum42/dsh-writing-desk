@@ -396,6 +396,20 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
     if (old && old.handle) releaseRichEditorHandle(old.handle)
     host.innerHTML = ''
     const wrapEl = h('div', { class: 'wd-rich-chapter-editor' + (isFlow ? ' wd-rich-body-editor' : '') })
+    // 表号全书连续：当前章节编辑器里的表题计数器从前面章节已用的表格数继续（与导出编号一致）
+    let tableOffsetBefore = 0
+    try {
+      const flatNow = flatten(S.data.outline || [])
+      for (const x of flatNow) {
+        if (x.node.id === cid) break
+        const md = String(x.node.draft || '')
+        const re = /^\s*\[\[tablecap:[^|\]\n]+\|.*?\]\]\s*$/gm
+        let tm
+        while ((tm = re.exec(md))) tableOffsetBefore++
+      }
+    } catch { tableOffsetBefore = 0 }
+    wrapEl.setAttribute('data-tbl-offset', String(tableOffsetBefore))
+    if (tableOffsetBefore > 0) wrapEl.style.counterReset = `wd-tbl ${tableOffsetBefore}`
     const mountEl = h('div', { class: 'wd-rich-chapter-mount' })
     const paintRef = { paint: () => {} }
     let handle = null
@@ -408,6 +422,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
     host.appendChild(wrapEl)
     handle = mountRichEditor(mountEl, {
       doc: current.doc,
+      placeholder: isBody ? '在这里写这一节的正文…' : '在这里写这一章的正文…',
       ariaLabel: opts.ariaLabel || '本章正文',
       focusKey: opts.focusKey || 'draft',
       commentClipboard: {
@@ -421,6 +436,10 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
           } catch { return null }
         },
         onPaste(payload, oldMarker) { try { return materializePastedComment(current, cid, payload, oldMarker) } catch { return 0 } },
+      },
+      onXrefClick: (attrs) => {
+        if (!attrs || !attrs.targetId) return
+        try { if (typeof jumpToXrefTarget === 'function') jumpToXrefTarget(attrs.targetId, attrs.label || '') } catch { /* ignore */ }
       },
       onPasteImage: async (file) => {
         if (!file || !file.type || !/^image\/(png|jpe?g|webp)$/i.test(file.type)) {
@@ -489,7 +508,11 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
     // 章节标题放进编辑框内部（与正文同一个滚动区，随正文一起滚动）；工具栏在其上方，是编辑框最顶部的操作区
     if (!isFlow && typeof makeChapterTitleInput === 'function') {
       const titleInput = makeChapterTitleInput(current, { variant: 'chapter', focusKey: 'chapter-title' })
-      if (titleInput) mountEl.insertBefore(titleInput, mountEl.firstChild)
+      if (titleInput) {
+        mountEl.insertBefore(titleInput, mountEl.firstChild)
+        // 标题插到正文前以后，空态占位需要按新的正文起点重新定位
+        try { handle.syncEmpty() } catch { /* ignore */ }
+      }
     }
     let liveHandle = handle
     const findBar = installEditorFindBar(wrapEl, mountEl, () => liveHandle, () => {
@@ -657,6 +680,18 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
       lastCiteSig: richDraftCiteSig(current.draft),
     }
     richChapterEditors.set(cid, entry)
+    // 点击正文末尾下方 / 宿主空白区：聚焦到当前文档末尾（不新建段落）
+    if (host && typeof host.addEventListener === 'function' && !host._wdBlankClickBound) {
+      host._wdBlankClickBound = true
+      host.addEventListener('mousedown', e => {
+        if (!e || e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
+        if (e.target !== host) return
+        const cur = richChapterEditors.get(cid)
+        if (!cur || !cur.handle || typeof cur.handle.focusEnd !== 'function') return
+        try { e.preventDefault() } catch { /* ignore */ }
+        cur.handle.focusEnd()
+      })
+    }
     handle.view.dom.addEventListener('click', e => {
       const cite = e.target && e.target.closest ? e.target.closest('.wd-rd-cite[data-cite-key]') : null
       if (cite && typeof activateCitationReference === 'function') {

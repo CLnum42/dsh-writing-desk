@@ -32,9 +32,46 @@
         title: tip,
         onClick: () => switchLibTab(key),
       }, iconName ? ic(iconName, 13) : null, label, h('span', { class: 'wd-lib-count' }, String(count)))
-      const navCollapsed = (S.ui.libTab === 'notes' && S.ui.noteView !== 'board' && S.ui.noteNavOpen === false)
-        || (onRefs && S.ui.refNavOpen === false)
-        || (onAnnos && annoNavOpen === false)
+      const leftOpen = S.ui.leftOpen !== false && (onRefs ? S.ui.refNavOpen !== false : onAnnos ? true : S.ui.noteNavOpen !== false)
+      const navCollapsed = !leftOpen
+      const rightOpen = S.ui.rightOpen !== false
+      const tabContent = board ? renderNotesTab() : (onRefs ? renderRefsTab() : onAnnos ? renderAnnotationsTab() : renderNotesTab())
+      let bodyChildren
+      if (board) {
+        bodyChildren = [tabContent]
+      } else {
+        // #9 统一三栏壳：分类目录（左）｜清单（中）｜详情（右），栏头 / 竖轨 / 分隔条 / 收起行为与 ②③④ 同构
+        const cols = Array.isArray(tabContent) ? tabContent : [tabContent]
+        const navEl = cols[0]
+        const backdrop = cols[1]
+        const listCol = cols[2]
+        const extraCols = cols.slice(3)
+        if (navEl && navEl.style) {
+          navEl.style.width = paneWidthPx('left') + 'px'
+          navEl.style.flexBasis = paneWidthPx('left') + 'px'
+        }
+        const rightTitle = onRefs ? '资料详情' : onAnnos ? '批注详情' : '笔记详情'
+        const rightLabel = onRefs ? '资料' : onAnnos ? '批注' : '笔记'
+        const rightPane = rightOpen
+          ? h('div', { class: 'wd-lib-right wd-pane-right', style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' } },
+              renderPaneHeader({
+                title: rightTitle, className: 'wd-lib-right-head',
+                onClose: () => togglePane('right'), closeTitle: '收起右栏面板', closeKey: 'lib-right',
+              }),
+              detail || detailEmpty,
+            )
+          : null
+        bodyChildren = [
+          navEl,
+          backdrop,
+          renderRail('left', '分类'),
+          navCollapsed ? null : renderPaneSplitter('left'),
+          listCol,
+          ...extraCols,
+          rightOpen ? renderPaneSplitter('right') : null,
+          rightPane || renderRail('right', rightLabel),
+        ]
+      }
       return [
         // 页签行只放页签：操作引导不再以整句文字常驻（② 大纲没有子页签，整行省略）
         board ? null : h('div', { class: 'wd-lib-nav' },
@@ -44,9 +81,8 @@
             tabBtn('refs', '资料', S.data.refs.length, '资料：项目资料池——Zotero 同步、所选章节可引范围、引用检查与导出参考文献。只做引用，不做整理。', ' wd-lib-tab-ref', 'book'),
           ),
         ),
-        h('div', { class: 'wd-lib-body' + ((detail || detailEmpty) ? ' has-detail' : '') + (board ? ' board' : '') + ((notesList || onRefs) ? ' notes3' : '') + (navCollapsed ? ' nav-collapsed' : '') },
-          onRefs ? renderRefsTab() : onAnnos ? renderAnnotationsTab() : renderNotesTab(),
-          detail || detailEmpty,
+        h('div', { class: 'wd-lib-body' + ((rightOpen && (detail || detailEmpty)) ? ' has-detail' : '') + (board ? ' board' : '') + ((notesList || onRefs) ? ' notes3' : '') + (navCollapsed ? ' nav-collapsed' : '') + (!rightOpen ? ' right-collapsed' : '') },
+          bodyChildren,
         ),
       ]
     }
@@ -112,6 +148,7 @@
       ['zotero-note', 'Zotero 笔记'],
       ['file', '文档'],
       ['image', '图片笔记'],
+      ['ai-chat', 'AI 对话'],
       ['local', '本地笔记'],
     ]
 
@@ -120,6 +157,7 @@
       if (n.kind === 'file-block') return 'file'
       if (n.kind === 'image-note') return 'image'
       if (n.kind === 'zotero-note' || n.kind === 'zotero-annotation') return n.kind
+      if (n.kind === 'ai-chat') return 'ai-chat'
       return 'local'
     }
 
@@ -205,7 +243,8 @@
       if (k === 'zotero-annotation' && n.kind !== 'zotero-annotation') return false
       if (k === 'file' && n.kind !== 'file-block') return false
       if (k === 'image' && n.kind !== 'image-note') return false
-      if (k === 'local' && (n.kind === 'zotero-note' || n.kind === 'zotero-annotation' || n.kind === 'file-block' || n.kind === 'image-note')) return false
+      if (k === 'ai-chat' && n.kind !== 'ai-chat') return false
+      if (k === 'local' && (n.kind === 'zotero-note' || n.kind === 'zotero-annotation' || n.kind === 'file-block' || n.kind === 'image-note' || n.kind === 'ai-chat')) return false
       const cf = S.ui.noteColorFilter
       if (cf && noteColorKeyOf(n) !== cf) return false
       return noteSearchPasses(n, q)
@@ -251,6 +290,13 @@
         const btn = b.querySelector('.wd-note-nav-toggle')
         if (btn) btn.setAttribute('aria-expanded', 'false')
       }
+    }
+
+    /** #9 统一左栏统一关闭：窄窗关抽屉，宽屏收栏（走 togglePane 写布局偏好）。 */
+    function closeOrCollapseLibNav() {
+      const narrow = !!(rootEl && rootEl.getAttribute('data-narrow'))
+      if (narrow) closeNoteNavDrawer()
+      else if (typeof togglePane === 'function') togglePane('left')
     }
 
     function sortedNotes(list) {
@@ -314,16 +360,10 @@
         h('div', { class: 'wd-note-nav-title' }, title),
         children,
       )
-      const out = [h('div', { class: 'wd-note-nav-head' },
-        h('span', { class: 'wd-note-nav-heading' }, '分类'),
-        h('button', {
-          class: 'wd-iconbtn wd-note-nav-close',
-          type: 'button',
-          title: '关闭分类目录',
-          'aria-label': '关闭分类目录',
-          onClick: () => closeNoteNavDrawer(),
-        }, ic('close', 13)),
-      )]
+      const out = [renderPaneHeader({
+        title: '分类', className: 'wd-note-nav-head-u',
+        onClose: () => closeOrCollapseLibNav(), closeTitle: '收起分类目录', closeClass: 'wd-note-nav-close', closeKey: 'lib-left',
+      })]
 
       // 视图：全部 / 收件箱（未标已整理）/ 已整理 —— 单选
       const scope = S.ui.noteScope
@@ -491,6 +531,8 @@
             return
           }
           S.ui.noteNavOpen = S.ui.noteNavOpen === false
+          S.ui.leftOpen = S.ui.noteNavOpen
+          if (typeof panePrefs === 'object' && panePrefs) panePrefs.left = S.ui.leftOpen
           saveUiPrefs()
           if (bodyEl) {
             bodyEl.classList.toggle('nav-collapsed', !S.ui.noteNavOpen)
@@ -588,7 +630,7 @@
             S.ui.noteChapterFilter === '__none__' && authorNotes().some(n => !usageOf('note', n.id).length && String(n.content || '').trim())
               ? h('button', {
                 class: 'wd-btn wd-btn-sm wd-ai-classify-btn', type: 'button', dataset: { aiAction: 'notes-classify' },
-                title: 'AI 根据全书大纲与未挂章节笔记，批量建议可挂到的章节（只读生成候选；确认后只改关联，不改正文；应用前自动保存快照）',
+                title: 'AI 根据全稿大纲与未挂章节笔记，批量建议可挂到的章节（只读生成候选；确认后只改关联，不改正文；应用前自动保存快照）',
                 onClick: () => { if (typeof runNoteClassifySuggest === 'function') runNoteClassifySuggest() },
               }, ic('spark', 13), '建议归类')
               : null,
@@ -857,14 +899,10 @@
         h('div', { class: 'wd-note-nav-title' }, title),
         children,
       )
-      const out = [h('div', { class: 'wd-note-nav-head' },
-        h('span', { class: 'wd-note-nav-heading' }, '分类'),
-        h('button', {
-          class: 'wd-iconbtn wd-note-nav-close', type: 'button',
-          title: '关闭分类目录', 'aria-label': '关闭分类目录',
-          onClick: () => closeNoteNavDrawer(),
-        }, ic('close', 13)),
-      )]
+      const out = [renderPaneHeader({
+        title: '分类', className: 'wd-note-nav-head-u',
+        onClose: () => closeOrCollapseLibNav(), closeTitle: '收起分类目录', closeClass: 'wd-note-nav-close', closeKey: 'lib-left',
+      })]
       out.push(sec('批注', [
         navBtn({ label: '全部批注', n: annos.length, on: !annoSourceFilter && !annoColorFilter, title: '全部批注（Zotero 阅读痕迹，不含已提炼的笔记）', onClick: () => onPick('all') }),
       ]))
@@ -1013,6 +1051,7 @@
     }
 
     function renderAnnotationsTab() {
+      annoNavOpen = S.ui.leftOpen !== false
       boardResetHosts()
       const pid = S.data.project && S.data.project.id
       if (annoPid !== pid) {
@@ -1051,6 +1090,11 @@
             return
           }
           annoNavOpen = annoNavOpen === false
+          S.ui.leftOpen = annoNavOpen
+          S.ui.noteNavOpen = annoNavOpen
+          S.ui.refNavOpen = annoNavOpen
+          if (typeof panePrefs === 'object' && panePrefs) panePrefs.left = annoNavOpen
+          saveUiPrefs()
           if (bodyEl) {
             bodyEl.classList.toggle('nav-collapsed', !annoNavOpen)
             bodyEl.classList.remove('nav-drawer-open')
@@ -1303,6 +1347,8 @@
             return
           }
           S.ui.refNavOpen = S.ui.refNavOpen === false
+          S.ui.leftOpen = S.ui.refNavOpen
+          if (typeof panePrefs === 'object' && panePrefs) panePrefs.left = S.ui.leftOpen
           saveUiPrefs()
           if (bodyEl) {
             bodyEl.classList.toggle('nav-collapsed', !S.ui.refNavOpen)
@@ -1361,7 +1407,10 @@
         const refs = S.data.refs || []
         const nodes = refTreeNodes()
         const ctx = refContext()
-        const secs = []
+        const secs = [renderPaneHeader({
+          title: '分类', className: 'wd-note-nav-head-u',
+          onClose: () => closeOrCollapseLibNav(), closeTitle: '收起分类目录', closeClass: 'wd-note-nav-close', closeKey: 'lib-left',
+        })]
 
         secs.push(h('div', { class: 'wd-note-nav-sec' },
           h('div', { class: 'wd-note-nav-title' }, '范围'),

@@ -16,7 +16,7 @@ function auditPromptKey(modelKey, system, prompt) {
 }
 
 export function createOutlineHandlers(shared) {
-  const { ctx, store, history, mustProject, mustWritableProject } = shared
+  const { ctx, store, history, mustProject, mustWritableProject, getAppAiPrefs } = shared
   return {
     /* ── outline ── */
     async getOutline(id) {
@@ -254,7 +254,7 @@ export function createOutlineHandlers(shared) {
       const text = await streamText(ctx, {
         provider: body && body.provider,
         model: body && body.model,
-        system: applyAiPrefs(system, project),
+        system: applyAiPrefs(system, project, getAppAiPrefs()),
         prompt,
       })
       const parsed = parseInsightSuggestion(text, scoped.length)
@@ -296,7 +296,7 @@ export function createOutlineHandlers(shared) {
       const text = await streamText(ctx, {
         provider: body && body.provider,
         model: body && body.model,
-        system: applyAiPrefs(built.system, project),
+        system: applyAiPrefs(built.system, project, getAppAiPrefs()),
         prompt: built.prompt,
       })
       const issues = parseAuditSuggestion(text, draft)
@@ -347,7 +347,7 @@ export function createOutlineHandlers(shared) {
       const raw = await streamText(ctx, {
         provider: body && body.provider,
         model: body && body.model,
-        system: applyAiPrefs(built.system, project),
+        system: applyAiPrefs(built.system, project, getAppAiPrefs()),
         prompt: built.prompt,
       })
       const text = parsePlanText(raw)
@@ -396,7 +396,7 @@ export function createOutlineHandlers(shared) {
       const raw = await streamText(ctx, {
         provider: body && body.provider,
         model: body && body.model,
-        system: applyAiPrefs(built.system, project),
+        system: applyAiPrefs(built.system, project, getAppAiPrefs()),
         prompt: built.prompt,
       })
       const semantic = parseOutlineAuditSuggestion(raw, { chapters, notes })
@@ -531,7 +531,7 @@ export function createOutlineHandlers(shared) {
           targetWords: x.node.targetWords,
           draft: x.node.draft,
         })
-        const system = applyAiPrefs(built.system, project)
+        const system = applyAiPrefs(built.system, project, getAppAiPrefs())
         const key = auditPromptKey(modelKey, system, built.prompt)
         const cached = nextEntries[x.node.id]
         if (cached && cached.key === key && Array.isArray(cached.issues)) {
@@ -570,7 +570,7 @@ export function createOutlineHandlers(shared) {
         const raw = await streamText(ctx, {
           provider: body && body.provider,
           model: body && body.model,
-          system: applyAiPrefs(crossBuilt.system, project),
+          system: applyAiPrefs(crossBuilt.system, project, getAppAiPrefs()),
           prompt: crossBuilt.prompt,
         })
         crossIssues = parseManuscriptIssues(raw, { chapters, mode: 'cross', max: 10 })
@@ -672,7 +672,7 @@ export function createOutlineHandlers(shared) {
         const text = await streamText(ctx, {
           provider: body.provider,
           model: body.model,
-          system: applyAiPrefs(built.system, project),
+          system: applyAiPrefs(built.system, project, getAppAiPrefs()),
           prompt: built.prompt,
           signal: sse.signal,
           onDelta: delta => sse.send({ type: 'delta', text: delta }),
@@ -698,7 +698,7 @@ export function createOutlineHandlers(shared) {
         contextBefore: str(body.contextBefore),
         contextAfter: str(body.contextAfter),
       })
-      const system = applyAiPrefs(builtRevise.system, project)
+      const system = applyAiPrefs(builtRevise.system, project, getAppAiPrefs())
       const prompt = builtRevise.prompt
       const wantsStream = body.stream === true || String(req.headers?.accept || '').includes('text/event-stream')
       if (!wantsStream) {

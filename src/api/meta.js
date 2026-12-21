@@ -12,6 +12,7 @@ import { summarizeWritingStats } from '../shared/writing-stats.js'
 import { sanitizeNoteOrder, sanitizeNoteRank } from '../note-order.js'
 import { migrateLegacyTopics } from '../legacy-topics.js'
 import { normalizeTerminology } from '../shared/text-health.js'
+import { normalizeStyleProfile } from '../shared/style-profiles.js'
 
 const ROOT_COLLECTION_NAME = '写作项目'
 
@@ -157,6 +158,17 @@ export function createMetaHandlers(shared) {
         aiTone: sanitizeAiText(body.aiTone, 500),
         aiTerminology: sanitizeAiText(body.aiTerminology, 1000),
         terminology: normalizeTerminology(body.terminology),
+        styleProfile: normalizeStyleProfile(body.styleProfile && typeof body.styleProfile === 'object' ? body.styleProfile : { basedOn: 'zh-journal-gb7714' }),
+        meta: {
+          docKind: sanitizeAiText((body.meta && body.meta.docKind) || '', 40),
+          author: sanitizeAiText((body.meta && body.meta.author) || '', 120),
+          affiliation: sanitizeAiText((body.meta && body.meta.affiliation) || '', 200),
+          keywords: sanitizeAiText((body.meta && body.meta.keywords) || '', 300),
+          abstract: sanitizeAiText((body.meta && body.meta.abstract) || '', 5000),
+          funding: sanitizeAiText((body.meta && body.meta.funding) || '', 300),
+          dueDate: sanitizeAiText((body.meta && body.meta.dueDate) || '', 20),
+          projectTargetWords: Math.max(0, Math.min(50000000, Number(body.meta && body.meta.projectTargetWords) || 0)),
+        },
         zotero: {
           libraryID,
           collectionKey,
@@ -226,7 +238,7 @@ export function createMetaHandlers(shared) {
     async patchProject(id, body) {
       return store.withProject(id, async () => {
         const project = mustProject(id)
-        const contentFields = ['name', 'docTitle', 'subtitle', 'citationStyle', 'includeSubcollections', 'model', 'noteOrder', 'noteRank', 'aiTone', 'aiTerminology', 'terminology']
+        const contentFields = ['name', 'docTitle', 'subtitle', 'citationStyle', 'includeSubcollections', 'model', 'noteOrder', 'noteRank', 'aiTone', 'aiTerminology', 'terminology', 'styleProfile', 'meta']
         const touchesContent = contentFields.some(k => Object.prototype.hasOwnProperty.call(body, k))
         const unarchiving = Object.prototype.hasOwnProperty.call(body, 'archivedAt') && body.archivedAt === null
         if (project.archivedAt && touchesContent && !unarchiving) {
@@ -257,6 +269,23 @@ export function createMetaHandlers(shared) {
         if (typeof body.aiTone === 'string') project.aiTone = sanitizeAiText(body.aiTone, 500)
         if (typeof body.aiTerminology === 'string') project.aiTerminology = sanitizeAiText(body.aiTerminology, 1000)
         if (Object.prototype.hasOwnProperty.call(body, 'terminology')) project.terminology = normalizeTerminology(body.terminology)
+        if (body.styleProfile && typeof body.styleProfile === 'object' && !Array.isArray(body.styleProfile)) {
+          project.styleProfile = normalizeStyleProfile(body.styleProfile)
+        } else if (body.styleProfilePreset && typeof body.styleProfilePreset === 'string') {
+          project.styleProfile = normalizeStyleProfile({ basedOn: body.styleProfilePreset })
+        }
+        // 项目信息（体裁 / 作者 / 机构 / 关键词 / 摘要 / 基金 / 计划完成日期 / 全书目标字数）：跨设置弹窗与导出复用
+        if (body.meta && typeof body.meta === 'object' && !Array.isArray(body.meta)) {
+          const m = { ...(project.meta || {}) }
+          for (const [k, max] of [['docKind', 40], ['author', 120], ['affiliation', 200], ['keywords', 300], ['abstract', 5000], ['funding', 300], ['dueDate', 20]]) {
+            if (typeof body.meta[k] === 'string') m[k] = sanitizeAiText(body.meta[k], max)
+          }
+          if (body.meta.projectTargetWords !== undefined) {
+            const n = Number(body.meta.projectTargetWords)
+            m.projectTargetWords = Number.isFinite(n) && n > 0 ? Math.min(Math.round(n), 50000000) : 0
+          }
+          project.meta = m
+        }
         // 整理视图（卡片墙）的列顺序：列 = 大纲章节（+「未归类」），只保留真实存在的章节与笔记。
         if (body.noteOrder && typeof body.noteOrder === 'object' && !Array.isArray(body.noteOrder)) {
           const notes = store.getNotes(id)

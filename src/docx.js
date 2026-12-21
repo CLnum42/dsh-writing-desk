@@ -1,14 +1,19 @@
 import { flattenOutline } from './outline.js'
 import { createAcademicContext, transformAcademicMarkdown, markdownNotesSection } from './academic.js'
+import { normalizeStyleProfile, layoutTokens } from './shared/style-profiles.js'
 
 /* ───────────────────────── Markdown 构建 ───────────────────────── */
 
-export function buildMarkdown({ title, docTitle, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta }) {
+export function buildMarkdown({ title, docTitle, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta, frontMatter }) {
   const blocks = []
-  const ctx = createAcademicContext(chapters)
+  const ctx = createAcademicContext(chapters, { formatted })
   const ns = noteStyle === 'endnote' ? 'endnote' : 'footnote'
   // 整书导出把题名放在最前面，章节标题整体降一级（## 起）；节选 / 单章导出没有题名，章节从 # 起。
   if (docTitle) blocks.push(`# ${docTitle}`)
+  if (frontMatter && typeof frontMatter === 'object') {
+    if (frontMatter.abstract && !frontMatter.anonymize) blocks.push(`**${frontMatter.abstractLabel || '摘要'}**：${frontMatter.abstract}`)
+    if (frontMatter.keywords) blocks.push(`**关键词**：${frontMatter.keywords}`)
+  }
   const base = docTitle ? 2 : 1
   for (const { node, depth } of flattenOutline(chapters || [])) {
     const level = Math.min(6, depth + base)
@@ -32,6 +37,7 @@ export function buildMarkdown({ title, docTitle, chapters, formatted, references
     missingImages: ctx.stats.missingFigures.slice(),
     figureCount: ctx.figures.length,
     tableCaptionCount: ctx.tableCaptions.length,
+    tableNoteCount: (ctx.tableNotes || []).length,
     noteCount: ctx.notes.length,
   })
   return blocks.join('\n\n') + '\n'
@@ -60,6 +66,26 @@ export function parseInline(text) {
   }
   if (last < src.length) runs.push({ text: src.slice(last) })
   return runs.length ? runs : [{ text: src }]
+}
+
+/** 拆分 pipe 表格行：`\|` 还原为字面竖线，`[[...]]` 结构化标记内部的 `|` 不作列分隔。 */
+function splitPipeRow(ln) {
+  let s = String(ln || '').trim()
+  if (s.startsWith('|')) s = s.slice(1)
+  if (s.endsWith('|')) s = s.slice(0, -1)
+  const out = []
+  let cur = ''
+  let depth = 0
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i]
+    if (ch === '\\' && s[i + 1] === '|') { cur += '|'; i++; continue }
+    if (ch === '[' && s[i + 1] === '[') { depth++; cur += '[['; i++; continue }
+    if (depth > 0 && ch === ']' && s[i + 1] === ']') { depth--; cur += ']]'; i++; continue }
+    if (ch === '|' && depth === 0) { out.push(cur.trim()); cur = ''; continue }
+    cur += ch
+  }
+  out.push(cur.trim())
+  return out
 }
 
 /** Parse block markdown into a simple block list for DOCX rendering. */
@@ -123,12 +149,20 @@ export function parseBlocks(markdown) {
     // pipe 表格：当前行以 | 开头且下一行是 | --- | 分隔行时收集表格
     if (/^\s*\|.*\|\s*$/.test(line) && i + 1 < lines.length && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1]) && lines[i + 1].includes('-')) {
       flush()
-      const splitRow = ln => ln.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, '|'))
+      const splitRow = ln => splitPipeRow(ln)
       const rows = [splitRow(line)]
       i += 2
       while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) { rows.push(splitRow(lines[i])); i++ }
       const width = Math.max(...rows.map(r => r.length))
       blocks.push({ type: 'table', rows: rows.map(r => Array.from({ length: width }, (_, k) => r[k] || '')) })
+      continue
+    }
+    // 表注：紧跟在表格后的「注：…」段落单独成块，DOCX 里用小字号左对齐
+    const prevBlk = blocks[blocks.length - 1]
+    if (prevBlk && prevBlk.type === 'table' && /^\s*注[：:]\s*\S/.test(line)) {
+      flush()
+      blocks.push({ type: 'tablenote', text: line.trim() })
+      i++
       continue
     }
     const bullet = line.match(/^\s*[-*+]\s+(.*)$/)
@@ -182,6 +216,20 @@ export const DOCX_TEMPLATES = {
 /** 规范化导出排版选项；缺省 = 旧行为（标准文稿、无目录、无页码），保证历史调用与测试不变。 */
 export function normalizeDocxLayout(layout) {
   const l = layout && typeof layout === 'object' ? layout : {}
+  // Style Profile（#12）：提供 profile 时字体 / 字号 / 行距 / 页边距 / 行号 / 目录 / 三线表全部由共享 tokens 驱动
+  if (l.styleProfile && typeof l.styleProfile === 'object' && !Array.isArray(l.styleProfile)) {
+    const profile = normalizeStyleProfile(l.styleProfile)
+    const tokens = layoutTokens(profile)
+    return {
+      template: 'profile', profile, tokens,
+      toc: l.toc === undefined ? tokens.toc === true : l.toc === true,
+      pageNumbers: l.pageNumbers === undefined ? true : l.pageNumbers === true,
+    }
+  }
+  // 已规范化的 Profile 排版（buildDocx 内部会再次 normalize）：原样返回，避免 tokens 被二次归一化丢掉
+  if (l.template === 'profile' && l.tokens && l.profile) {
+    return { template: 'profile', profile: l.profile, tokens: l.tokens, toc: l.toc === true, pageNumbers: l.pageNumbers === true }
+  }
   const template = DOCX_TEMPLATES[l.template] ? l.template : 'standard'
   return { template, toc: l.toc === true, pageNumbers: l.pageNumbers === true }
 }
@@ -217,7 +265,7 @@ function runsXml(text, base = {}, linkCtx = null) {
       runOut.push(
         '<w:r><w:rPr>' +
         linkStyle +
-        `<w:rFonts w:ascii="${code ? 'Consolas' : (base.font || (linkCtx && linkCtx.latinFont) || 'Calibri')}" w:hAnsi="${code ? 'Consolas' : (base.font || (linkCtx && linkCtx.latinFont) || 'Calibri')}" w:eastAsia="宋体"/>` +
+        `<w:rFonts w:ascii="${code ? 'Consolas' : (base.font || (linkCtx && linkCtx.latinFont) || 'Calibri')}" w:hAnsi="${code ? 'Consolas' : (base.font || (linkCtx && linkCtx.latinFont) || 'Calibri')}" w:eastAsia="${base.eastAsia || (linkCtx && linkCtx.eastAsia) || '宋体'}"/>` +
         (bold ? '<w:b/>' : '') +
         (italic ? '<w:i/>' : '') +
         (strike ? '<w:strike/>' : '') +
@@ -243,7 +291,10 @@ function pXml(inner, opts = {}) {
   const pPr = []
   if (opts.style) pPr.push(`<w:pStyle w:val="${opts.style}"/>`)
   if (opts.indentLeft) pPr.push(`<w:ind w:left="${opts.indentLeft}"/>`)
-  if (opts.firstLine) pPr.push('<w:ind w:firstLineChars="200" w:firstLine="480"/>')
+  if (opts.firstLine) {
+    const chars = Math.max(1, Math.min(4, Number(opts.firstLine) || 2))
+    pPr.push(`<w:ind w:firstLineChars="${chars * 100}" w:firstLine="${chars * 240}"/>`)
+  }
   if (opts.align) pPr.push(`<w:jc w:val="${opts.align}"/>`)
   if (opts.spacing) pPr.push(opts.spacing)
   return `<w:p>${pPr.length ? `<w:pPr>${pPr.join('')}</w:pPr>` : ''}${inner}</w:p>`
@@ -264,20 +315,32 @@ const R_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationship
 
 function stylesXml(layout) {
   const L = normalizeDocxLayout(layout)
-  const T = DOCX_TEMPLATES[L.template]
+  const PT = L.tokens || null
+  const T = PT ? {
+    latinFont: PT.body.latin, headingFont: PT.heading.eastAsia, headingBold: PT.heading.bold,
+    titleSize: Math.max(40, (PT.heading.sizesHalfPt[1] || 32) + 4), titleFont: PT.heading.eastAsia,
+    sizes: PT.heading.sizesHalfPt,
+    spacing: { after: 120, line: PT.body.lineTwip },
+    firstLine: PT.body.firstLineIndentChars > 0, bodyAlign: PT.body.align,
+    margins: PT.marginsTwip,
+  } : DOCX_TEMPLATES[L.template]
+  const bodyEastAsia = PT ? PT.body.eastAsia : '宋体'
+  const bodySizeHalf = PT ? PT.body.sizeHalfPt : 24
+  const headingLatin = PT ? PT.heading.latin : T.latinFont
+  const headingEastAsia = PT ? PT.heading.eastAsia : T.headingFont
   const heading = n => {
     const size = T.sizes[n] || 24
-    const fonts = T.headingFont ? `<w:rFonts w:ascii="${T.latinFont}" w:hAnsi="${T.latinFont}" w:eastAsia="${T.headingFont}"/>` : ''
+    const fonts = headingEastAsia ? `<w:rFonts w:ascii="${headingLatin}" w:hAnsi="${headingLatin}" w:eastAsia="${headingEastAsia}"/>` : ''
     const bold = T.headingBold ? '<w:b/>' : ''
     return `<w:style w:type="paragraph" w:styleId="Heading${n}"><w:name w:val="heading ${n}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="120"/><w:outlineLvl w:val="${n - 1}"/></w:pPr><w:rPr>${fonts}${bold}<w:sz w:val="${size}"/><w:szCs w:val="${size}"/></w:rPr></w:style>`
   }
-  const defaultRFonts = `<w:rFonts w:ascii="${T.latinFont}" w:hAnsi="${T.latinFont}" w:eastAsia="宋体" w:cs="Times New Roman"/>`
+  const defaultRFonts = `<w:rFonts w:ascii="${T.latinFont}" w:hAnsi="${T.latinFont}" w:eastAsia="${bodyEastAsia}" w:cs="Times New Roman"/>`
   const defaultSpacing = `<w:spacing w:after="${T.spacing.after}" w:line="${T.spacing.line}" w:lineRule="auto"/>`
   const titleFonts = T.titleFont ? `<w:rFonts w:ascii="${T.latinFont}" w:hAnsi="${T.latinFont}" w:eastAsia="${T.titleFont}"/>` : ''
   const titleBold = T.headingBold || T.titleFont ? '<w:b/>' : '<w:b/>'
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:styles xmlns:w="${W_NS}">
-<w:docDefaults><w:rPrDefault><w:rPr>${defaultRFonts}<w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr>${defaultSpacing}</w:pPr></w:pPrDefault></w:docDefaults>
+<w:docDefaults><w:rPrDefault><w:rPr>${defaultRFonts}<w:sz w:val="${bodySizeHalf}"/><w:szCs w:val="${bodySizeHalf}"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr>${defaultSpacing}</w:pPr></w:pPrDefault></w:docDefaults>
 <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>
 <w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:jc w:val="center"/><w:spacing w:before="240" w:after="360"/></w:pPr><w:rPr>${titleFonts}${titleBold}<w:sz w:val="${T.titleSize}"/><w:szCs w:val="${T.titleSize}"/></w:rPr></w:style>
 ${[1, 2, 3, 4, 5, 6].map(heading).join('\n')}
@@ -319,32 +382,61 @@ function drawingXml({ rid, docId, cx, cy, name }) {
   return `<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${docId}" name="Picture ${docId}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${docId}" name="${safe}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`
 }
 
-function tableXml(rows, linkCtx = null) {
+/** Word 底色：规整成 6 位大写十六进制（w:shd/@w:fill），无效返回空串。 */
+function normalizeDocxFill(raw) {
+  const m = /^(?:#|0x)?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(raw || '').trim())
+  if (!m) return ''
+  let h = m[1]
+  if (h.length === 3) h = h.split('').map(c => c + c).join('')
+  return h.toUpperCase()
+}
+
+function tableXml(rows, linkCtx = null, tableOpts = {}) {
   const list = Array.isArray(rows) ? rows.filter(r => Array.isArray(r) && r.length) : []
   if (!list.length) return ''
   const cols = Math.max(...list.map(r => r.length))
+  const fills = Array.isArray(tableOpts.fills) ? tableOpts.fills : []
   const total = 9026
   const colW = Math.floor(total / cols)
-  const border = '<w:tblBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="808080"/><w:left w:val="single" w:sz="4" w:space="0" w:color="808080"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="808080"/><w:right w:val="single" w:sz="4" w:space="0" w:color="808080"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="808080"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="808080"/></w:tblBorders>'
+  const threeLine = tableOpts.style === 'three-line'
+  const border = threeLine
+    ? '<w:tblBorders><w:top w:val="single" w:sz="8" w:space="0" w:color="000000"/><w:left w:val="nil"/><w:bottom w:val="single" w:sz="8" w:space="0" w:color="000000"/><w:right w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="nil"/></w:tblBorders>'
+    : '<w:tblBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="808080"/><w:left w:val="single" w:sz="4" w:space="0" w:color="808080"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="808080"/><w:right w:val="single" w:sz="4" w:space="0" w:color="808080"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="808080"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="808080"/></w:tblBorders>'
   const grid = Array.from({ length: cols }, () => `<w:gridCol w:w="${colW}"/>`).join('')
-  const body = list.map((r, ri) => `<w:tr>${Array.from({ length: cols }, (_, ci) => {
+  const body = list.map((r, ri) => {
     const header = ri === 0
-    const shade = header ? '<w:shd w:val="clear" w:color="auto" w:fill="F2F2F2"/>' : ''
-    return `<w:tc><w:tcPr><w:tcW w:w="${colW}" w:type="dxa"/>${shade}</w:tcPr>${pXml(runsXml(String(r[ci] || ''), { bold: header }, linkCtx), { style: 'Normal', align: 'left', spacing: '<w:spacing w:after="0"/>' })}</w:tc>`
-  }).join('')}</w:tr>`).join('')
+    const trPr = header && tableOpts.repeatHeaderRow ? '<w:trPr><w:tblHeader/></w:trPr>' : ''
+    return `<w:tr>${trPr}${Array.from({ length: cols }, (_, ci) => {
+      const customFill = normalizeDocxFill(fills[ri] && fills[ri][ci])
+      const shade = customFill
+        ? `<w:shd w:val="clear" w:color="auto" w:fill="${customFill}"/>`
+        : (header && !threeLine ? '<w:shd w:val="clear" w:color="auto" w:fill="F2F2F2"/>' : '')
+      const tcBorder = threeLine && header ? '<w:tcBorders><w:bottom w:val="single" w:sz="4" w:space="0" w:color="000000"/></w:tcBorders>' : ''
+      return `<w:tc><w:tcPr><w:tcW w:w="${colW}" w:type="dxa"/>${tcBorder}${shade}</w:tcPr>${pXml(runsXml(String(r[ci] || ''), { bold: header }, linkCtx), { style: 'Normal', align: 'left', spacing: '<w:spacing w:after="0"/>' })}</w:tc>`
+    }).join('')}</w:tr>`
+  }).join('')
   return `<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/>${border}</w:tblPr><w:tblGrid>${grid}</w:tblGrid>${body}</w:tbl>`
 }
 
-function documentXml({ title, docTitle, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta, layout }) {
+function documentXml({ title, docTitle, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta, layout, frontMatter, tableFills }) {
   const body = []
   const embedded = []
-  const ctx = createAcademicContext(chapters)
+  const ctx = createAcademicContext(chapters, { formatted })
   const ns = noteStyle === 'endnote' ? 'endnote' : 'footnote'
   const L = normalizeDocxLayout(layout)
-  const T = DOCX_TEMPLATES[L.template]
+  const PT = L.tokens || null
+  const T = PT ? {
+    latinFont: PT.body.latin, headingFont: PT.heading.eastAsia, headingBold: PT.heading.bold,
+    titleSize: Math.max(40, (PT.heading.sizesHalfPt[1] || 32) + 4), titleFont: PT.heading.eastAsia,
+    sizes: PT.heading.sizesHalfPt,
+    spacing: { after: 120, line: PT.body.lineTwip },
+    firstLine: PT.body.firstLineIndentChars > 0, bodyAlign: PT.body.align,
+    margins: PT.marginsTwip,
+  } : DOCX_TEMPLATES[L.template]
   const markerFor = (style, id) => `[[${style === 'footnote' ? 'fn' : 'en'}:${id}]]`
   const linkCtx = {
     latinFont: T.latinFont,
+    eastAsia: PT ? PT.body.eastAsia : '宋体',
     links: [],
     addLink(target) {
       const id = `rIdL${this.links.length + 1}`
@@ -357,6 +449,25 @@ function documentXml({ title, docTitle, chapters, formatted, references, noteSty
   if (titleText) {
     body.push(pXml(runsXml(titleText, { bold: true, size: T.titleSize, font: T.titleFont ? T.latinFont : undefined }, linkCtx), { style: 'Title' }))
   }
+  // 前置信息：作者 / 单位（匿名稿隐藏）、摘要、关键词；中文期刊与学位论文投稿必需，专著不传摘要则不输出
+  const fm = frontMatter && typeof frontMatter === 'object' ? frontMatter : null
+  const anonymize = !!(fm && (fm.anonymize || (PT && PT.anonymize)))
+  if (fm && !anonymize && String(fm.author || '').trim()) {
+    body.push(pXml(runsXml(String(fm.author).trim(), {}, linkCtx), { style: 'Normal', align: 'center', spacing: '<w:spacing w:after="60"/>' }))
+  }
+  if (fm && !anonymize && String(fm.affiliation || '').trim()) {
+    body.push(pXml(runsXml(String(fm.affiliation).trim(), {}, linkCtx), { style: 'Normal', align: 'center', spacing: '<w:spacing w:after="120"/>' }))
+  }
+  if (fm && String(fm.abstract || '').trim()) {
+    body.push(pXml(runsXml(`【${String(fm.abstractLabel || '摘要')}】`, { bold: true }, linkCtx), { style: 'Normal', spacing: '<w:spacing w:after="40"/>' }))
+    body.push(pXml(lineBreakRuns(String(fm.abstract).trim(), linkCtx), { style: 'Normal', align: T.bodyAlign, firstLine: PT ? PT.body.firstLineIndentChars : T.firstLine }))
+  }
+  if (fm && String(fm.keywords || '').trim()) {
+    body.push(pXml(runsXml(`【关键词】${String(fm.keywords).trim()}`, {}, linkCtx), { style: 'Normal', spacing: '<w:spacing w:after="120"/>' }))
+  }
+  if (fm && !anonymize && String(fm.funding || '').trim()) {
+    body.push(pXml(runsXml(`【基金项目】${String(fm.funding).trim()}`, {}, linkCtx), { style: 'Normal', spacing: '<w:spacing w:after="120"/>' }))
+  }
   if (L.toc) {
     // 自动目录：插入 Word 的 TOC 域（打开后右键 → 更新域即可生成带页码的目录）；占位文字提示用户如何更新
     body.push(pXml(runsXml('目录', {}, linkCtx), { style: 'TOCHeading' }))
@@ -366,6 +477,9 @@ function documentXml({ title, docTitle, chapters, formatted, references, noteSty
   let chapterIndex = 0
   for (const { node, depth } of flattenOutline(chapters || [])) {
     const level = Math.min(6, depth + 1)
+    if (chapterIndex > 0 && PT && PT.chapterPageBreak && depth === 0) {
+      body.push('<w:p><w:r><w:br w:type="page"/></w:r></w:p>')
+    }
     const headingRuns = runsXml(node.title, {}, linkCtx)
     if (exportMeta) {
       // 回导书签：Word 修改正文后通常仍保留；书签名固定前缀 _wd_ch_，后接章节 id
@@ -389,6 +503,7 @@ function documentXml({ title, docTitle, chapters, formatted, references, noteSty
     }
     const md = transformAcademicMarkdown(raw, node, ctx, { noteStyle: ns, markerFor, figureMarker, formattedComments }).text.trim()
     if (!md) continue
+    let tableIdx = 0
     for (const block of parseBlocks(md)) {
       const figM = /^@@WD_FIGURE:(\d+):(\d+):([A-Za-z0-9+/=]+)@@$/.exec(String(block.text || '').trim())
       if (figM) {
@@ -406,7 +521,19 @@ function documentXml({ title, docTitle, chapters, formatted, references, noteSty
         continue
       }
       if (block.type === 'table') {
-        body.push(tableXml(block.rows, linkCtx))
+        // 单元格底色存在章节富文本 doc 里（Markdown 表格不带样式）：按章节内表格顺序取矩阵
+        let chapterFills = null
+        if (tableFills) {
+          try {
+            if (typeof tableFills.get === 'function') chapterFills = tableFills.get(node.id) || null
+            else chapterFills = tableFills[node.id] || null
+          } catch { chapterFills = null }
+        }
+        const fills = chapterFills && chapterFills[tableIdx] ? chapterFills[tableIdx] : null
+        tableIdx++
+        body.push(tableXml(block.rows, linkCtx, { style: PT ? PT.tableStyle : 'grid', repeatHeaderRow: PT ? PT.repeatHeaderRow : false, fills }))
+      } else if (block.type === 'tablenote') {
+        body.push(pXml(runsXml(String(block.text || '').trim(), { size: 18 }, linkCtx), { style: 'Normal', align: 'left', spacing: '<w:spacing w:before="40" w:after="120"/>' }))
       } else if (block.type === 'h') {
         const lv = Math.min(6, block.level)
         body.push(pXml(runsXml(block.text, {}, linkCtx), { style: `Heading${lv}` }))
@@ -422,25 +549,33 @@ function documentXml({ title, docTitle, chapters, formatted, references, noteSty
       } else if (/^\**表\s*\d+\**/.test(String(block.text || '').trim())) {
         body.push(pXml(runsXml(String(block.text || '').trim(), {}, linkCtx), { style: 'Normal', align: 'center' }))
       } else {
-        body.push(pXml(lineBreakRuns(block.text, linkCtx), { style: 'Normal', align: T.bodyAlign, firstLine: T.firstLine }))
+        body.push(pXml(lineBreakRuns(block.text, linkCtx), { style: 'Normal', align: T.bodyAlign, firstLine: PT ? PT.body.firstLineIndentChars : T.firstLine ? 2 : 0 }))
       }
     }
   }
   if (references && references.length) {
     body.push(pXml(runsXml('参考文献', {}, linkCtx), { style: 'Heading1' }))
     for (const ref of references) {
-      body.push(pXml(runsXml(ref, {}, linkCtx), { style: 'Normal' }))
+      if (PT && PT.referencesHanging) {
+        body.push(`<w:p><w:pPr><w:pStyle w:val="Normal"/><w:ind w:left="480" w:hanging="480"/></w:pPr>${runsXml(ref, {}, linkCtx)}</w:p>`)
+      } else {
+        body.push(pXml(runsXml(ref, {}, linkCtx), { style: 'Normal' }))
+      }
     }
   }
   const M = T.margins
   const footerRef = L.pageNumbers ? '<w:footerReference w:type="default" r:id="rIdFooter1"/>' : ''
+  const pgW = PT ? PT.page.w : 11906
+  const pgH = PT ? PT.page.h : 16838
+  const lineNum = PT && PT.lineNumbers ? '<w:lnNumType w:countBy="1" w:restart="continuous"/>' : ''
   const xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="${W_NS}" xmlns:r="${R_NS}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>${body.join('')}<w:sectPr>${footerRef}<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="${M.top}" w:right="${M.right}" w:bottom="${M.bottom}" w:left="${M.left}" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`
+<w:document xmlns:w="${W_NS}" xmlns:r="${R_NS}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>${body.join('')}<w:sectPr>${footerRef}${lineNum}<w:pgSz w:w="${pgW}" w:h="${pgH}"/><w:pgMar w:top="${M.top}" w:right="${M.right}" w:bottom="${M.bottom}" w:left="${M.left}" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`
   if (report) Object.assign(report, {
     unresolvedXrefs: ctx.stats.unresolvedXrefs.slice(),
     missingImages: ctx.stats.missingFigures.slice(),
     figureCount: ctx.figures.length,
     tableCaptionCount: ctx.tableCaptions.length,
+    tableNoteCount: (ctx.tableNotes || []).length,
     noteCount: ctx.notes.length,
   })
   return { xml, notes: ctx.notes, noteStyle: ns, embedded, links: linkCtx.links }
@@ -548,9 +683,9 @@ function footerXml() {
 <w:ftr xmlns:w="${W_NS}"><w:p><w:pPr><w:pStyle w:val="Footer"/><w:jc w:val="center"/></w:pPr><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:ftr>`
 }
 
-export function buildDocx({ title, docTitle, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta, layout }) {
+export function buildDocx({ title, docTitle, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta, layout, frontMatter, tableFills }) {
   const L = normalizeDocxLayout(layout)
-  const doc = documentXml({ title, docTitle, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta, layout: L })
+  const doc = documentXml({ title, docTitle, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta, layout: L, frontMatter, tableFills })
   const embedded = doc.embedded || []
   const links = doc.links || []
   const imgExts = [...new Set(embedded.map(x => x.ext))]

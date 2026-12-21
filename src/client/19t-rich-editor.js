@@ -52,6 +52,8 @@ function mountRichEditor(mount, opts) {
     handle = rt.createRichEditor({
       mount,
       ...opts,
+      // #8 智能引号：默认跟随应用偏好（可在 设置 → 编辑器 关闭）；调用方显式传入时优先
+      smartQuotes: opts.smartQuotes || (() => { try { return typeof appPref !== 'function' || appPref('smartQuotes', true) !== false } catch { return true } }),
       readOnly: opts.readOnly === true || !!(S.data.project && S.data.project.archivedAt),
       onChange(...args) {
         if (handle && handle.view) ensureKatexCssIfMath(handle.view.dom)
@@ -451,6 +453,13 @@ function richEditorInTable(handle) {
   const rt = richEditorRuntime()
   if (!rt || !handle || !handle.view || typeof rt.richInTable !== 'function') return false
   try { return !!rt.richInTable(handle.view) } catch { return false }
+}
+
+/** 在当前表格下方插入或打开表注原位编辑（光标需在表格内）。 */
+function insertRichEditorTableNote(handle, attrs) {
+  const rt = richEditorRuntime()
+  if (!rt || !handle || !handle.view || typeof rt.insertRichTableNote !== 'function') return false
+  try { return !!rt.insertRichTableNote(handle.view, attrs || {}) } catch { return false }
 }
 
 function openRichEditorCaption(handle, kind, id) {

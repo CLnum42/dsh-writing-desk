@@ -4,7 +4,7 @@
      *   · 输入关键词：跨章搜正文（去 Markdown 记号后匹配，片段高亮，Enter 定位到原句并选中）
      *     + 匹配命令 + 章节 / 笔记 / 文献
      *   · 不看关键词只用命令：导出、纸面主题、专注模式、版本提交、AI 检查、外观 / AI 设置、数据与备份、回收站…
-     *   · 正文搜索扫全书章节草稿，空格分词全部命中；每章最多 3 条、整组最多 12 条
+     *   · 正文搜索扫全稿章节草稿，空格分词全部命中；每章最多 3 条、整组最多 12 条
      * ⌘K 在 DSH 宿主里被「搜索会话」占用时用 ⌥⌘K；插入文献引用用 ⇧⌘K 或正文里打 [[；⌥⌘/ 快捷键速查（⌘/ 可能被宿主占用）。
      */
 
@@ -20,7 +20,7 @@
       let s = draft
       s = s.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
       s = s.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-      s = s.replace(/\[\[(?:cite|xref|note|figure|tablecap|math)[^\]]*\]\]/g, ' ')
+      s = s.replace(/\[\[(?:cite|xref|note|figure|tablecap|tablenote|math)[^\]]*\]\]/g, ' ')
       s = s.replace(/\[\^\d+\]/g, ' ')
       s = s.replace(/^\s{0,3}#{1,6}\s+/gm, '')
       s = s.replace(/^\s{0,3}>\s?/gm, '')
@@ -98,7 +98,7 @@
     function quickJumpCommands() {
       const cmds = []
       const add = (id, title, sub, icon, hay, run, suggest) => cmds.push({ kind: 'cmd', id, icon, kindLabel: '命令', title, sub: sub || '', hay: (title + ' ' + (sub || '') + ' ' + hay).toLowerCase(), run, suggest: !!suggest })
-      add('export-docx', '导出 Word（DOCX）…', '导出弹窗：范围 / 引用样式 / 预览', 'download', '导出 word docx 文档 投稿 排版', () => { if (typeof openExportModal === 'function') openExportModal({ scope: 'all' }) }, true)
+      add('export-docx', '导出 Word（DOCX）…', '导出弹窗：范围 / 引用样式 / 预览', 'download', '导出 word docx 文档 投稿 排版', () => { if (typeof openExportModal === 'function') openExportModal({}) }, true)
       add('export-md', '导出 Markdown', '按当前范围直接导出 .md（⌘E）', 'download', '导出 markdown md 文本', () => { if (typeof exportProject === 'function') exportProject('md') })
       add('import-manuscript', '导入完整稿件（Word / Markdown）…', '标题层级 / 正文 / 脚注 → 章节、草稿与注释', 'upload', '导入 稿件 全文 章节 正文 word docx markdown md 迁移', () => { if (typeof openImportManuscriptModal === 'function') openImportManuscriptModal() })
       add('lint', '本机文字体检（术语 / 标点 / 用字）…', '只读、不调用 AI；可管理术语表', 'check', '体检 检查 术语 标点 错字 lint 校对 text', () => { if (typeof openTextLintModal === 'function') openTextLintModal() })
@@ -107,13 +107,9 @@
       add('ai-settings', 'AI 设置（默认模型 / 语气 / 术语偏好）…', '设置 → AI 辅助', 'spark', 'ai 设置 模型 语气 术语 人名 偏好', () => { if (typeof openSettingsPanel === 'function') openSettingsPanel('ai') })
       add('focus', '专注模式', '隐藏顶栏与两侧栏；打字机滚动 / 段落聚焦 / 全屏 / 环境声（⌘\\）', 'focus', '专注 focus 沉浸 全屏 打字机 段落 环境声 白噪音', () => { if (typeof togglePane === 'function') togglePane('focus') }, true)
       add('writing-stats', '写作统计…', '今日字数 / 连续天数 / 近 30 天节奏 / 章节分布 / 时段偏好', 'refresh', '写作 统计 节奏 字数 连续 打卡 时长 streak stats', () => { if (typeof openWritingStatsModal === 'function') openWritingStatsModal() }, true)
-      add('ai-chat', 'AI 对话（问这一节 / 问我的笔记）', '打开右栏 AI 页签，就当前章节或笔记库提问', 'spark', 'ai 对话 问 助手 聊天 提问 笔记 chat assistant', () => {
+      add('ai-chat', 'AI 助手（全局抽屉）', '按当前视图带上上下文：素材 / 大纲 / 章节 / 全文（⌥⌘A）', 'spark', 'ai 对话 问 助手 聊天 提问 笔记 大纲 全文 chat assistant', () => {
         if (!S.data.project) return
-        if (typeof setMode === 'function' && S.ui.mode !== 'write') setMode('write')
-        S.ui.matTab = 'ai'; S.ui.rightOpen = true; S.transient.citePinnedKeys = []
-        if (typeof saveUiPrefs === 'function') saveUiPrefs()
-        if (typeof render === 'function') render()
-        setTimeout(() => { try { const inp = rootEl && rootEl.querySelector('.wd-ai-input'); if (inp) inp.focus({ preventScroll: true }) } catch { /* ignore */ } }, 50)
+        if (typeof openAiDrawer === 'function') openAiDrawer()
       }, true)
       add('commit', '版本提交…', '整书改动摘要 + 提交说明', 'save', '版本 提交 commit 快照 存档 保存', () => { if (typeof openCommitDialog === 'function') openCommitDialog() }, true)
       add('shortcuts', '快捷键速查', '⌥⌘/ 打开（⌘/ 被宿主占用时）', 'bulb', '快捷键 帮助 键位 shortcut help', () => { if (typeof openShortcutsModal === 'function') openShortcutsModal() })
@@ -273,6 +269,69 @@
       if (currentSeg() !== 'draft') setSeg('draft')
       else if (typeof refreshChapterView === 'function') refreshChapterView()
       setTimeout(() => { try { quickJumpRevealInEditor(it.id, it.needle || '') } catch { /* ignore */ } }, 140)
+    }
+
+    /** 全书表格清单（按章节与出现顺序全局编号，与导出表号一致），供交叉引用选择与跳转。 */
+    function collectProjectTableRefs() {
+      const out = []
+      let seq = 0
+      const flat = typeof flatten === 'function' ? flatten(S.data.outline || []) : []
+      for (const x of flat) {
+        const n = x.node || {}
+        let md = String(n.draft || '')
+        if (!md && n.doc && typeof richDocToMarkdown === 'function') { try { md = richDocToMarkdown(n.doc) } catch { md = '' } }
+        const re = /^\s*\[\[tablecap:([^|\]\n]+)\|(.*?)\]\]\s*$/gm
+        let m
+        while ((m = re.exec(md))) {
+          seq++
+          out.push({ id: m[1], seq, caption: String(m[2] || '').trim(), chapterId: n.id, chapterTitle: String(n.title || '未命名章节') })
+        }
+      }
+      return out
+    }
+
+    /** 点击正文里的交叉引用：跳到目标章节；目标是表题时滚到表格并短暂高亮。 */
+    function jumpToXrefTarget(targetId, label) {
+      const tid = String(targetId || '').trim()
+      if (!tid || !S.data.project) return false
+      const flat = typeof flatten === 'function' ? flatten(S.data.outline || []) : []
+      let chapterId = ''
+      let isTable = false
+      if (flat.some(x => x.node && x.node.id === tid)) chapterId = tid
+      else {
+        const hit = collectProjectTableRefs().find(t => t.id === tid)
+        if (hit) { chapterId = hit.chapterId; isTable = true }
+      }
+      if (!chapterId) { try { toast('交叉引用的目标已不存在' + (label ? `（${label}）` : ''), 'warn') } catch { /* ignore */ } return false }
+      try { if (typeof expandAncestors === 'function') expandAncestors(chapterId) } catch { /* ignore */ }
+      if (S.ui.mode === 'body') {
+        if (typeof bodyJumpTo === 'function') bodyJumpTo(chapterId)
+      } else {
+        S.ui.selectedChapterId = chapterId
+        S.transient.peek = null
+        S.transient.sel = null
+        S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
+        if (typeof currentSeg === 'function' && currentSeg() !== 'draft' && typeof setSeg === 'function') setSeg('draft')
+        else if (typeof refreshChapterView === 'function') refreshChapterView()
+      }
+      if (!isTable) return true
+      const safeId = tid.replace(/["\\]/g, '')
+      const flash = tries => {
+        let el = null
+        try { el = document.querySelector(`.wd-rd-tablecap[data-tablecap-id="${safeId}"]`) } catch { el = null }
+        if (el) {
+          try { el.scrollIntoView({ block: 'center' }) } catch { /* ignore */ }
+          try {
+            el.classList.add('is-xref-target')
+            setTimeout(() => { try { el.classList.remove('is-xref-target') } catch { /* ignore */ } }, 1600)
+          } catch { /* ignore */ }
+          return true
+        }
+        if (tries > 0) setTimeout(() => flash(tries - 1), 90)
+        return false
+      }
+      setTimeout(() => flash(12), S.ui.mode === 'body' ? 60 : 120)
+      return true
     }
 
     async function quickJumpGoNote(id) {

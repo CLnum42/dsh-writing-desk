@@ -366,16 +366,20 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
     const row = nav.querySelector('.wd-body-nav-row')
     return textOf(nav).includes('章节大纲') && !/\d+\s*字|笔记/.test(textOf(row)) && !row.querySelector('.wd-body-nav-w') && !row.querySelector('.wd-node-dot')
   })())
+  check('保存状态圆点统一在顶栏（④ 全文），底栏不再放一份',
+    !!host.querySelector('.wd-topbar .wd-savedot.compact') && !host.querySelector('.wd-editor-foot .wd-savedot'))
   const bodyFoot = host.querySelector('.wd-body-center .wd-body-foot.wd-editor-foot')
   check('④ 顶行与格式工具条并为一行（顶栏内留工具条槽位，不再有单独一行的 .wd-body-editbar）',
-    !!host.querySelector('.wd-body-totalbar.wd-doc-toolbar .wd-doc-toolbar-tools') && !!host.querySelector('.wd-body-totalbar .wd-paper-tag') && !host.querySelector('.wd-body-editbar'))
+    !!host.querySelector('.wd-body-totalbar.wd-doc-toolbar .wd-doc-toolbar-tools') && !host.querySelector('.wd-body-totalbar .wd-paper-tag') && !host.querySelector('.wd-body-editbar'))
   check('正文中栏底部显示全书总字数与引用检查数（与章节页脚一致，不在顶栏重复）',
     !!bodyFoot && !!bodyFoot.querySelector('.wd-draft-words')
       && /^\d+(\s*\/\s*\d+)?\s*字$/.test(textOf(bodyFoot.querySelector('.wd-draft-words')))
       && !!bodyFoot.querySelector('.wd-draft-issues')
       && !host.querySelector('.wd-body-totalbar .wd-body-total'),
     bodyFoot && textOf(bodyFoot))
-  check('右栏标题统一为「资料」+ 作用域「全书」（稳定头部）', textOf(checksEl()).includes('资料') && textOf(checksEl()).includes('全书'))
+  check('右栏标题随页签为「检查」+ 作用域「全稿」（稳定头部）',
+    textOf(checksEl().querySelector('.wd-mat-head .wd-pane-title')) === '检查'
+      && textOf(checksEl().querySelector('.wd-mat-head .wd-scope-chip')) === '全稿')
 }
 
 /* ── 2) 纸面顺序 = 大纲顺序，标题与编号只读 ── */

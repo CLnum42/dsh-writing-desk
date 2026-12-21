@@ -124,7 +124,7 @@
       }
       if (st.loading && !st.result) {
         classifyBodyEl.replaceChildren(
-          h('div', { class: 'wd-audit-loading' }, ic('spark', 14), 'AI 正在阅读全书大纲与未挂章节的笔记，给出建议挂接…'),
+          h('div', { class: 'wd-audit-loading' }, ic('spark', 14), 'AI 正在阅读全稿大纲与未挂章节的笔记，给出建议挂接…'),
           h('div', { class: 'wd-form-hint' }, '只读生成候选，不会自动挂接、不会改动正文。'),
         )
         return

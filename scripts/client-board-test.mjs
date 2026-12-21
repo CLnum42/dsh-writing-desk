@@ -385,7 +385,7 @@ function selectChapter(key) {
   rebuild(); await sleep(20)
 
   const org = libRegion().querySelector('.wd-org')
-  check('整理视图是左中右三栏', !!org && org.children.length === 3, org && org.children.map(c => c.className))
+  check('整理视图是左中右三栏（含统一分隔条）', !!org && Array.from(org.children).filter(c => !c.classList.contains('wd-split')).length === 3 && org.querySelectorAll(':scope > .wd-split').length === 2, org && org.children.map(c => c.className))
   check('左栏是大纲、中栏是规划稿、右栏是全部笔记', !!libRegion().querySelector('.wd-org-outline') && !!middleEl() && !!libRegion().querySelector('.wd-org-pool'))
   check('资料库主体带上 board 修饰类', !!libRegion().querySelector('.wd-lib-body.board'))
   check('不再有旧的横向卡片墙', libRegion().querySelectorAll('.wd-board-col').length === 0 && !libRegion().querySelector('.wd-board'))
@@ -863,8 +863,8 @@ function selectChapter(key) {
   await sleep(10)
   check('整理页右栏点「导入」打开同一个统一导入面板', !!doc.body.querySelector('.wd-modal .wd-import-panel'))
   client.closeAllModals()
-  // 整理页右栏标题已改为「全部笔记」
-  check('整理页右栏标题是「全部笔记」', textOf(libRegion().querySelector('.wd-org-pool .wd-org-head-t')) === '全部笔记' && libRegion().querySelector('.wd-org-pool').getAttribute('aria-label') === '全部笔记')
+  // 整理页右栏标题是「素材笔记」，范围写「全部章节」
+  check('整理页右栏标题是「素材笔记」、范围是「全部章节」', textOf(libRegion().querySelector('.wd-org-pool .wd-org-head-t')) === '素材笔记' && libRegion().querySelector('.wd-org-pool').getAttribute('aria-label') === '素材笔记' && textOf(libRegion().querySelector('.wd-org-pool .wd-scope-chip')) === '全部章节')
   S.ui.noteView = 'list'
   rebuild()
 
@@ -1520,7 +1520,7 @@ function selectChapter(key) {
   const tabs = pane.querySelectorAll('.wd-mat-tabs .wd-mat-tab')
   check('章节右栏页签改为「规划 / 文献 / 注释 / AI」', tabs.length === 4 && textOf(tabs[0]).startsWith('规划') && textOf(tabs[1]).startsWith('文献') && textOf(tabs[2]).startsWith('注释') && textOf(tabs[3]).startsWith('AI') && tabs[0].classList.contains('on'), tabs.map(textOf))
   check('规划页默认不显示搜索框（搜索只留给文献页）', !pane.querySelector('.wd-mat-searchrow'))
-  check('父节点时右栏范围标为「含下级」', textOf(pane.querySelector('.wd-scope-chip')) === '含下级', textOf(pane.querySelector('.wd-scope-chip')))
+  check('父节点时右栏范围标为「含 1 个小节」', textOf(pane.querySelector('.wd-scope-chip')) === '含 1 个小节', textOf(pane.querySelector('.wd-scope-chip')))
 
   // 拖出规划里的行内笔记链接：可拖进章节正文插入整条笔记纯文本
   const host = secs[0].querySelector('.wd-plan-rich-host')
@@ -1739,7 +1739,7 @@ function selectChapter(key) {
   check('切到 ② 大纲时自动收掉批注详情，不把批注带进大纲右栏', S.ui.mode === 'library' && S.ui.noteView === 'board' && S.ui.libDetail === null && !libRegion().querySelector('.wd-lib-detail[data-detail-kind="annotation"]'), { mode: S.ui.mode, view: S.ui.noteView, detail: S.ui.libDetail })
   check('切到 ② 大纲后素材导航条整行省略，不再出现子页签', libRegion().querySelectorAll('.wd-lib-tab').length === 0 && !libRegion().querySelector('.wd-lib-nav'))
   const poolElAfterSeg = libRegion().querySelector('.wd-org-pool')
-  check('② 大纲右栏仍是「全部笔记」池，且没有批注行', !!poolElAfterSeg && textOf(poolElAfterSeg).includes('全部笔记') && !libRegion().querySelector('.wd-org-row[data-note-id="a1"]') && !libRegion().querySelector('.wd-org-row[data-note-id="n5"]'), poolElAfterSeg && textOf(poolElAfterSeg).slice(0, 80))
+  check('② 大纲右栏仍是「素材笔记」池，且没有批注行', !!poolElAfterSeg && textOf(poolElAfterSeg).includes('素材笔记') && !libRegion().querySelector('.wd-org-row[data-note-id="a1"]') && !libRegion().querySelector('.wd-org-row[data-note-id="n5"]'), poolElAfterSeg && textOf(poolElAfterSeg).slice(0, 80))
   await client.switchLibTab('annos'); rebuild(); await sleep(20)
   check('在 ② 大纲里点「批注」子页签会回到 ① 素材（noteView=list，顶栏不再停在大纲）', S.ui.libTab === 'annos' && S.ui.noteView === 'list' && S.ui.mode === 'library', { tab: S.ui.libTab, view: S.ui.noteView })
 

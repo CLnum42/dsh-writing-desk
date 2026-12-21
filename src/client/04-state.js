@@ -75,7 +75,9 @@
         paperGrain: true,         // P4 外观 · 纸纹微噪点
         noteNavTagOpen: undefined, // A9：① 左栏主题标签组是否展开（undefined = 默认：有生效筛选时展开）
         bodyPane: true,            // ④ 全文视图右栏是否展开（按项目记住）
-        bodyRightTab: 'checks',    // ④ 全文右栏「资料 · 全书」页签：checks（检查，默认）| refs（文献）| comments（全书注释）
+        bodyRightTab: 'checks',    // ④ 全文右栏「资料 · 全稿」页签：checks（检查，默认）| refs（文献）| comments（全稿注释）
+        shellOverlay: true,        // #6 占满 DSH 窗口的视觉独立写作台壳（可用「回到 Agent 模式」退出）
+        focusPane: '',             // #17 专注模式覆盖面板：'' | 'left' | 'right'
       },
       transient: {
         ready: false,
@@ -131,6 +133,128 @@
     let toastTimer = null
     const modalStack = []
     const els = {}
+
+    /* ───────────────────────── device / app preferences (#8) ───────────────────────── */
+
+    /**
+     * 跨项目的设备级偏好（localStorage）：外观、启动、自动保存延迟、写作台壳。
+     * 项目级偏好仍按项目存 writing-desk:ui:<id>；旧偏好第一次读取时自动迁移到本对象。
+     */
+    const APP_PREFS_KEY = 'writing-desk:appPrefs'
+    const DEFAULT_APP_PREFS = Object.freeze({
+      paperTheme: 'xuan',
+      firstLineIndent: true,
+      paperGrain: true,
+      startup: 'home',          // 'home' | 'lastProject'
+      autoSaveDelay: 700,       // 700 | 1500 | 3000
+      shellOverlay: true,
+      lastProjectId: '',
+      focusTypewriter: true,    // 专注模式：默认居中滚动（打字机）
+      focusDim: true,           // 专注模式：默认弱化非当前段
+      focusHintSeen: false,     // 首次进入专注是否已提示
+      // #16 AI 应用级默认（跨项目；项目设置的模型 / 语气 / 术语会覆盖）
+      aiDefaultModel: null,     // { provider, model } | null
+      aiTone: '',               // 默认学术语气（与 /data/settings 同步，服务端提示词生效）
+      aiTerminology: '',        // 默认术语偏好
+      aiSendNotes: true,        // 默认允许把挂接笔记送给模型
+      aiSendFullText: true,     // 默认允许 ④ 全文对话把全稿正文送给模型
+      aiRetainChats: true,      // 切换项目时是否保留内存里的 AI 对话线程
+      // #8 导出默认（导出弹窗初始化时读取，可在弹窗里逐次覆盖）
+      exportFormat: 'docx',     // 'docx' | 'md'
+      exportScope: 'all',       // 'all' | 'current' | 'selected'
+      exportUseProfile: true,   // 默认按项目 Style Profile 排版
+      exportTemplate: 'standard', // 取消 Profile 时的旧模板：standard | thesis | manuscript
+      exportToc: true,
+      exportPageNumbers: true,
+      // #8 写作规范与检查：默认 Style Profile 预设（空 = 按项目体裁自动）
+      defaultStylePreset: '',
+      // #8 编辑器与写作：新建章节默认目标字数
+      defaultChapterTarget: 0,
+      // #8 本机文字体检规则开关与忽略词
+      lintRules: { terminology: true, punctuation: true, typo: true },
+      lintIgnoreWords: [],
+      // #8 界面密度 / 语言 / 智能引号 / 导出后自动打开 / 快捷键自定义
+      uiDensity: 'comfortable',  // 'comfortable' | 'compact'
+      uiLanguage: 'zh-CN',       // 暂只简体中文
+      smartQuotes: true,         // 直引号自动替换为中文弯引号
+      exportOpenAfter: false,    // 导出后把副本写到项目 exports/ 并用系统默认应用打开
+      shortcutOverrides: {},     // { [actionId]: 'Mod+Alt+KeyK' }
+    })
+
+    function readAppPrefs(source) {
+      let raw = null
+      if (source !== undefined) raw = source && typeof source === 'object' ? source : null
+      else { try { raw = JSON.parse(localStorage.getItem(APP_PREFS_KEY) || 'null') } catch { raw = null } }
+      const out = { ...DEFAULT_APP_PREFS }
+      out.shortcutOverrides = {}
+      if (raw && typeof raw === 'object') {
+        if (['auto', 'warm', 'xuan', 'ink', 'auto-time'].includes(raw.paperTheme)) out.paperTheme = raw.paperTheme
+        if (typeof raw.firstLineIndent === 'boolean') out.firstLineIndent = raw.firstLineIndent
+        if (typeof raw.paperGrain === 'boolean') out.paperGrain = raw.paperGrain
+        if (raw.startup === 'home' || raw.startup === 'lastProject') out.startup = raw.startup
+        if ([700, 1500, 3000].includes(Number(raw.autoSaveDelay))) out.autoSaveDelay = Number(raw.autoSaveDelay)
+        if (typeof raw.shellOverlay === 'boolean') out.shellOverlay = raw.shellOverlay
+        if (typeof raw.lastProjectId === 'string') out.lastProjectId = raw.lastProjectId
+        if (typeof raw.focusTypewriter === 'boolean') out.focusTypewriter = raw.focusTypewriter
+        if (typeof raw.focusDim === 'boolean') out.focusDim = raw.focusDim
+        if (typeof raw.focusHintSeen === 'boolean') out.focusHintSeen = raw.focusHintSeen
+        if (raw.aiDefaultModel && typeof raw.aiDefaultModel === 'object' && raw.aiDefaultModel.provider && raw.aiDefaultModel.model) {
+          out.aiDefaultModel = { provider: String(raw.aiDefaultModel.provider), model: String(raw.aiDefaultModel.model) }
+        } else out.aiDefaultModel = null
+        if (typeof raw.aiTone === 'string') out.aiTone = raw.aiTone.slice(0, 500)
+        if (typeof raw.aiTerminology === 'string') out.aiTerminology = raw.aiTerminology.slice(0, 1000)
+        if (typeof raw.aiSendNotes === 'boolean') out.aiSendNotes = raw.aiSendNotes
+        if (typeof raw.aiSendFullText === 'boolean') out.aiSendFullText = raw.aiSendFullText
+        if (typeof raw.aiRetainChats === 'boolean') out.aiRetainChats = raw.aiRetainChats
+        if (raw.exportFormat === 'docx' || raw.exportFormat === 'md') out.exportFormat = raw.exportFormat
+        if (['all', 'current', 'selected'].includes(raw.exportScope)) out.exportScope = raw.exportScope
+        if (typeof raw.exportUseProfile === 'boolean') out.exportUseProfile = raw.exportUseProfile
+        if (['standard', 'thesis', 'manuscript'].includes(raw.exportTemplate)) out.exportTemplate = raw.exportTemplate
+        if (typeof raw.exportToc === 'boolean') out.exportToc = raw.exportToc
+        if (typeof raw.exportPageNumbers === 'boolean') out.exportPageNumbers = raw.exportPageNumbers
+        if (typeof raw.defaultStylePreset === 'string') out.defaultStylePreset = raw.defaultStylePreset.slice(0, 80)
+        if (Number.isFinite(Number(raw.defaultChapterTarget)) && Number(raw.defaultChapterTarget) >= 0) out.defaultChapterTarget = Math.min(1000000, Math.round(Number(raw.defaultChapterTarget)))
+        if (raw.lintRules && typeof raw.lintRules === 'object') {
+          out.lintRules = {
+            terminology: raw.lintRules.terminology !== false,
+            punctuation: raw.lintRules.punctuation !== false,
+            typo: raw.lintRules.typo !== false,
+          }
+        }
+        if (Array.isArray(raw.lintIgnoreWords)) out.lintIgnoreWords = raw.lintIgnoreWords.map(x => String(x || '').trim()).filter(Boolean).slice(0, 200)
+        if (raw.uiDensity === 'compact' || raw.uiDensity === 'comfortable') out.uiDensity = raw.uiDensity
+        out.uiLanguage = 'zh-CN'
+        if (typeof raw.smartQuotes === 'boolean') out.smartQuotes = raw.smartQuotes
+        if (typeof raw.exportOpenAfter === 'boolean') out.exportOpenAfter = raw.exportOpenAfter
+        if (raw.shortcutOverrides && typeof raw.shortcutOverrides === 'object') {
+          out.shortcutOverrides = typeof sanitizeShortcutOverrides === 'function' ? sanitizeShortcutOverrides(raw.shortcutOverrides) : {}
+        }
+      }
+      return out
+    }
+
+    function hasAppPref(key) {
+      try {
+        const raw = JSON.parse(localStorage.getItem(APP_PREFS_KEY) || 'null')
+        return !!(raw && typeof raw === 'object' && Object.prototype.hasOwnProperty.call(raw, key))
+      } catch { return false }
+    }
+
+    function saveAppPrefs(patch) {
+      const next = { ...readAppPrefs(), ...(patch || {}) }
+      try { localStorage.setItem(APP_PREFS_KEY, JSON.stringify(next)) } catch { /* ignore */ }
+      return next
+    }
+
+    function appPref(key, fallback) {
+      const ap = readAppPrefs()
+      return Object.prototype.hasOwnProperty.call(ap, key) ? ap[key] : fallback
+    }
+
+    function appPrefAutoSaveMs() {
+      const ap = readAppPrefs()
+      return [700, 1500, 3000].includes(Number(ap.autoSaveDelay)) ? Number(ap.autoSaveDelay) : 700
+    }
 
     function modelValue(m) {
       return m ? `${m.provider}\u0000${m.model}` : ''

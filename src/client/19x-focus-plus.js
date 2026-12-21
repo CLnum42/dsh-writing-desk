@@ -1,4 +1,6 @@
-    /* ───────────────────────── 专注模式 2.0（第三批 #7） ─────────────────────────
+    /* ───────────────────────── 专注模式 2.1（第三批 #7 + 第二批 #17） ─────────────────────────
+     * 2.1 升级：Esc 分层退出（浮层弹窗 → 覆盖侧栏 → 全屏 → 专注），浮条显式「退出专注（Esc）」按钮，
+     * 「居中滚动（打字机）」「弱化其他段」改名并补充说明 / 首次提示；默认值读取应用设置。
      * 在原有「隐藏两侧栏 + 顶栏淡出」之上增加：
      *   - 打字机滚动：写作时把光标所在行固定在滚动视口约 40% 处（仅富文本编辑面）；
      *   - 段落聚焦：当前段之外的正文轻微降噪（可关）；
@@ -20,12 +22,16 @@
 
     function focusPlusGet() {
       if (focusPlusPrefs) return focusPlusPrefs
-      const def = { typewriter: true, dim: true, sound: 'off', fullscreen: false }
+      const def = {
+        typewriter: typeof appPref === 'function' ? appPref('focusTypewriter', false) === true : false,
+        dim: typeof appPref === 'function' ? appPref('focusDim', true) !== false : true,
+        sound: 'off', fullscreen: false,
+      }
       try {
         const raw = JSON.parse(localStorage.getItem(FOCUS_PLUS_KEY) || 'null')
         if (raw && typeof raw === 'object') {
-          def.typewriter = raw.typewriter !== false
-          def.dim = raw.dim !== false
+          if (typeof raw.typewriter === 'boolean') def.typewriter = raw.typewriter
+          if (typeof raw.dim === 'boolean') def.dim = raw.dim
           def.sound = FOCUS_SOUNDS.some(s => s.key === raw.sound) ? raw.sound : 'off'
           def.fullscreen = raw.fullscreen === true
         }
@@ -34,8 +40,14 @@
       return focusPlusPrefs
     }
     function saveFocusPlusPrefs() {
-      try { localStorage.setItem(FOCUS_PLUS_KEY, JSON.stringify(focusPlusGet())) } catch { /* ignore */ }
+      const p = focusPlusGet()
+      try { localStorage.setItem(FOCUS_PLUS_KEY, JSON.stringify(p)) } catch { /* ignore */ }
+      // 同步到应用设置（通用页签的专注默认行为），两边保持一致
+      if (typeof saveAppPrefs === 'function') { try { saveAppPrefs({ focusTypewriter: !!p.typewriter, focusDim: !!p.dim }) } catch { /* ignore */ } }
+      // 应用设置里改了默认值后，下次进入/刷新时重新读取（这里不缓存失效，改由 focusSyncPrefsFromApp 调用）
     }
+    /** #8 通用设置改了专注默认值后，丢弃内存缓存，让浮条读取新默认值。 */
+    function focusInvalidatePrefsCache() { focusPlusPrefs = null }
     function focusSoundLabel(mode) {
       const hit = FOCUS_SOUNDS.find(s => s.key === mode)
       return hit ? hit.label : '关'
@@ -141,12 +153,37 @@
         syncFocusDock()
       }
     })
-    document.addEventListener('keydown', e => {
-      if (e.key !== 'Escape') return
-      if (!focusPlusPrefs || !focusPlusPrefs.fullscreen) return
-      if (document.querySelector && document.querySelector('.wd-overlay')) return
-      focusExitFullscreen()
-    })
+    /** #17 Esc 分层退出：弹窗 / 菜单 / 查找条先由各自处理器关闭；然后依次关专注覆盖侧栏、退出全屏、最后退出专注模式。 */
+    function focusEscHandler(e) {
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      if (typeof aiDrawer !== 'undefined' && aiDrawer.open) {
+        e.preventDefault()
+        if (typeof closeAiDrawer === 'function') closeAiDrawer()
+        return
+      }
+      if (document.querySelector && document.querySelector('.wd-overlay, .wd-menu')) return
+      if (typeof rootEl !== 'undefined' && rootEl) {
+        const fb = rootEl.querySelector('.wd-findbar')
+        if (fb && fb.getClientRects && fb.getClientRects().length) return
+      }
+      const inFocus = !!(S.ui && S.ui.focusMode)
+      if (!inFocus && !document.fullscreenElement && !(focusPlusPrefs && focusPlusPrefs.fullscreen)) return
+      if (inFocus && S.ui.focusPane) {
+        e.preventDefault()
+        togglePane(S.ui.focusPane)
+        return
+      }
+      if (document.fullscreenElement || (focusPlusPrefs && focusPlusPrefs.fullscreen) || focusFullscreenFallback) {
+        e.preventDefault()
+        focusExitFullscreen()
+        return
+      }
+      if (inFocus) {
+        e.preventDefault()
+        togglePane('focus')
+      }
+    }
+    document.addEventListener('keydown', focusEscHandler)
 
     /* ── 打字机滚动 + 段落聚焦 ── */
     function focusScrollParent(el) {
@@ -238,6 +275,12 @@
 
     function toggleFocusPlus(key) {
       const p = focusPlusGet()
+      if (key === 'exit') {
+        // 先退全屏（若在），再退出专注；一次点击直接回到普通写作视图
+        if (p.fullscreen || focusFullscreenFallback || document.fullscreenElement) focusExitFullscreen()
+        if (S.ui.focusMode) togglePane('focus')
+        return
+      }
       if (key === 'typewriter' || key === 'dim') {
         p[key] = !p[key]
         saveFocusPlusPrefs()
@@ -274,6 +317,12 @@
           if (!ok) { p.sound = 'off'; saveFocusPlusPrefs() }
         }
         setTimeout(() => { focusApplyDom(); syncFocusDock(); focusSyncCurrentEditor() }, 80)
+        try {
+          if (typeof appPref === 'function' && !appPref('focusHintSeen', false)) {
+            saveAppPrefs({ focusHintSeen: true })
+            setTimeout(() => { try { toast('专注模式：Esc 退出 · 移到左右边缘或按 ⌥⌘[ / ⌥⌘] 呼出两侧面板 · 底部浮条可切换居中滚动 / 弱化其他段') } catch { /* ignore */ } }, 120)
+          }
+        } catch { /* ignore */ }
       } else {
         focusStopSound()
         focusClearDimming()
@@ -288,11 +337,17 @@
         'aria-pressed': String(!!on), title,
         onClick: () => toggleFocusPlus(key),
       }, ic(iconName, 12), h('span', { class: 'wd-focus-chip-label' }, label))
-      return h('div', { class: 'wd-focus-dock', role: 'toolbar', 'aria-label': '专注模式设置（⌘\\ 退出）' },
-        chip('typewriter', p.typewriter, '打字机', '打字机滚动：把正在写的这一行固定在视口约 40% 处', 'pen'),
-        chip('dim', p.dim, '段落聚焦', '段落聚焦：当前段之外的正文轻微降噪', 'focus'),
+      return h('div', { class: 'wd-focus-dock', role: 'toolbar', 'aria-label': '专注模式设置（Esc 退出专注）' },
+        h('span', { class: 'wd-focus-dock-tip', title: '专注模式：两侧面板已收起；移入窗口左右边缘，或按 ⌥⌘[ / ⌥⌘]，可临时呼出覆盖侧栏，再按 Esc 收起' }, '专注'),
+        chip('typewriter', p.typewriter, '居中滚动', '居中滚动（打字机）：把正在写的这一行尽量保持在视口约 40% 处，视线不用追着屏幕底部跑', 'pen'),
+        chip('dim', p.dim, '弱化其他段', '弱化其他段：把当前段之外的正文调淡（悬停可临时恢复），只看正在写的这一段', 'focus'),
         chip('sound', p.sound !== 'off', `声音：${focusSoundLabel(p.sound)}`, '环境声：白噪音 / 雨声 / 棕色噪声（本地合成，默认关）', 'spark'),
-        chip('fullscreen', !!p.fullscreen || focusFullscreenFallback, '全屏', '真正全屏（隐藏宿主与写作台顶栏；Esc 或再点退出）', 'eye'),
+        chip('fullscreen', !!p.fullscreen || focusFullscreenFallback, '全屏', '真正全屏（隐藏宿主与写作台顶栏；Esc 逐层退出：先退出全屏，再退专注）', 'eye'),
+        h('span', { class: 'wd-focus-dock-sep', 'aria-hidden': 'true' }),
+        h('button', {
+          class: 'wd-focus-chip wd-focus-exit', type: 'button', dataset: { focusExitBtn: '1' },
+          title: '退出专注模式（Esc）', onClick: () => { try { toggleFocusPlus('exit') } catch { /* ignore */ } },
+        }, ic('close', 12), h('span', { class: 'wd-focus-chip-label' }, '退出专注（Esc）')),
       )
     }
 

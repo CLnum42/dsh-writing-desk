@@ -5,7 +5,7 @@
  */
 import { DOMParser as PMDOMParser, Fragment, Slice } from 'prosemirror-model'
 import { Plugin, Selection, TextSelection } from 'prosemirror-state'
-import { isInTable } from 'prosemirror-tables'
+import { isInTable, TableMap, selectedRect } from 'prosemirror-tables'
 import { richSchema } from './schema.js'
 import { normalizeRichDoc, markdownToRichDoc, richSafeHref } from '../shared/rich-text.js'
 import { parsePastedPlainText, normalizePasteText } from '../shared/paste-format.js'
@@ -708,6 +708,101 @@ function pasteImageFiles(view, files, opts) {
   return true
 }
 
+/**
+ * #4 把粘贴进来的 TSV / Excel / Markdown 表格填进当前表格（从光标所在格开始向右向下覆盖）。
+ * 目标表格行不够时按末行结构补行；列不够时只填已有列，超出的列忽略。
+ */
+export function fillTableFromPastedTable(view, tableJson) {
+  try {
+    if (!view || !view.state || !tableJson || tableJson.type !== 'table') return false
+    let state = view.state
+    if (!isInTable(state)) return false
+    let rect = selectedRect(state)
+    let tablePos = rect.tableStart - 1
+    let tableNode = state.doc.nodeAt(tablePos)
+    if (!tableNode || tableNode.type.name !== 'table') return false
+    const cellInline = c => {
+      const paras = []
+      for (const p of (Array.isArray(c.content) ? c.content : [])) {
+        if (!p || (p.type !== 'paragraph' && p.type !== 'heading')) continue
+        paras.push(Array.isArray(p.content) ? p.content : [])
+      }
+      return paras.length ? paras : [[]]
+    }
+    const rowsData = []
+    for (const r of (Array.isArray(tableJson.content) ? tableJson.content : [])) {
+      if (!r || r.type !== 'table_row') continue
+      const cells = []
+      for (const c of (Array.isArray(r.content) ? r.content : [])) {
+        if (!c || (c.type !== 'table_cell' && c.type !== 'table_header')) continue
+        cells.push(cellInline(c))
+      }
+      if (cells.length) rowsData.push(cells)
+    }
+    if (!rowsData.length) return false
+    const rowCount = rowsData.length
+    const colCount = Math.max(...rowsData.map(r => r.length))
+    // 行不够：按末行结构在表格末尾补行（保持表头 / 对齐 / 底色等属性）
+    const needRows = Math.max(0, rect.top + rowCount - rect.map.height)
+    if (needRows > 0) {
+      const tr = state.tr
+      const template = tableNode.lastChild
+      if (!template) return false
+      const newRows = []
+      for (let i = 0; i < needRows; i++) {
+        const cells = []
+        template.forEach(cell => {
+          const attrs = { ...cell.attrs, rowspan: 1, colspan: 1, colwidth: cell.attrs.colwidth ? cell.attrs.colwidth.map(() => null) : null }
+          cells.push(cell.type.create(attrs, [richSchema.nodes.paragraph.create()]))
+        })
+        newRows.push(richSchema.nodes.table_row.create(null, cells))
+      }
+      tr.insert(tablePos + tableNode.nodeSize - 1, newRows)
+      view.dispatch(tr)
+      state = view.state
+      rect = selectedRect(state)
+      tableNode = state.doc.nodeAt(tablePos)
+      if (!tableNode) return false
+    }
+    const map = TableMap.get(tableNode)
+    const tr = state.tr
+    let changed = false
+    for (let i = 0; i < rowCount; i++) {
+      for (let j = 0; j < rowsData[i].length; j++) {
+        if (j >= colCount) break
+        const r = rect.top + i
+        const c = rect.left + j
+        if (r >= map.height || c >= map.width) continue
+        const idx = r * map.width + c
+        const offset = map.map[idx]
+        if (offset == null || offset < 0) continue
+        // 合并单元格在 map 中会重复出现：只处理该格首次出现的位置
+        if (idx > 0 && map.map[idx - 1] === offset) continue
+        // 前面单元格改字后长度会变，后续格子的绝对位置要用 mapping 映射
+        const cellPos = tr.mapping.map(rect.tableStart + offset)
+        const cell = tr.doc.nodeAt(cellPos)
+        if (!cell || (cell.type.name !== 'table_cell' && cell.type.name !== 'table_header')) continue
+        const paras = rowsData[i][j]
+        const nodes = paras.map(inline => {
+          const content = []
+          for (const n of inline) {
+            if (!n || typeof n !== 'object') continue
+            if (n.type === 'text' && n.text) content.push(richSchema.text(String(n.text)))
+            else if (n.type === 'hard_break') content.push(richSchema.nodes.hard_break.create())
+          }
+          return richSchema.nodes.paragraph.create(null, content)
+        })
+        const frag = Fragment.fromArray(nodes.length ? nodes : [richSchema.nodes.paragraph.create()])
+        tr.replaceWith(cellPos + 1, cellPos + cell.nodeSize - 1, frag)
+        changed = true
+      }
+    }
+    if (!changed) return false
+    view.dispatch(tr.scrollIntoView())
+    return true
+  } catch { return false }
+}
+
 export function createPastePlugin(opts = {}) {
   return new Plugin({
     props: {
@@ -735,6 +830,21 @@ export function createPastePlugin(opts = {}) {
 
         // 写作台内部复制（ProseMirror 会带 data-pm-slice）：走默认粘贴与 clipboardPlugin
         if (/data-pm-slice/i.test(rawHtml)) return false
+
+        // #4 表格内粘贴 TSV / Excel / Markdown 表格：从当前格开始填入已有表格，不另插新表
+        if (isInTable(view.state)) {
+          let pastedTable = null
+          if (rawText && rawText.trim()) {
+            try {
+              const parsed = parsePastedPlainText(rawText)
+              pastedTable = blocksFromParsedText(parsed).find(b => b && b.type === 'table') || null
+            } catch { pastedTable = null }
+          }
+          if (pastedTable && fillTableFromPastedTable(view, pastedTable)) {
+            event.preventDefault()
+            return true
+          }
+        }
 
         const imgFiles = clipboardImageFiles(cd)
         const htmlText = (() => {

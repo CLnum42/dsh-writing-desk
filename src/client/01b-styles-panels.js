@@ -497,7 +497,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-data-gitbar .wd-btn { flex: none; }
 .wd-settings-wrap { display: flex; flex-direction: column; }
 .wd-settings-panel { max-height: 60vh; overflow-y: auto; padding-right: 4px; }
-.wd-settings-tabs { display: flex; gap: 4px; padding: 3px; margin-bottom: 10px; border-radius: var(--wd-r-md); background: var(--wd-bg2); }
+.wd-settings-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 3px; margin-bottom: 10px; border-radius: var(--wd-r-md); background: var(--wd-bg2); }
 .wd-settings-tabbtn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 30px; border: 0; border-radius: var(--wd-r-sm); background: transparent; color: var(--wd-text2); font: inherit; font-size: var(--wd-fs-ui); cursor: pointer; }
 .wd-settings-tabbtn:hover { color: var(--wd-text); }
 .wd-settings-tabbtn.is-active { background: var(--wd-panel); color: var(--wd-text); font-weight: 600; box-shadow: var(--wd-shadow-seg); }

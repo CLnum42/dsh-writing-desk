@@ -149,7 +149,6 @@
 .wd-root[data-narrow="2"] .wd-org-bar .wd-faint { display: none; }
 .wd-root[data-narrow="2"] .wd-modal { max-width: calc(100vw - 24px); }
 /* 宿主侧栏收起时面板贴到窗口左缘：左上角是宿主的红绿灯与侧栏/新建会话按钮，顶栏整体下移让位 */
-.wd-root[data-flush] .wd-topbar { padding-top: 54px; }
 
 /* 可访问性：键盘焦点可见、减少动效 */
 .wd-btn:focus-visible, .wd-iconbtn:focus-visible, .wd-seg-btn:focus-visible, .wd-tab:focus-visible, .wd-menu-item:focus-visible, .wd-toast-btn:focus-visible, .wd-toast-close:focus-visible, .wd-rail:focus-visible, .wd-modal .wd-iconbtn:focus-visible, .wd-sb-railrow:focus-visible, .wd-gutter-dot:focus-visible, .wd-preview-minbar:focus-visible, .wd-preview-grip:focus-visible, .wd-mat-addrow:focus-visible, .wd-node-caret:focus-visible, .wd-linkbtn:focus-visible, .wd-lib-tab:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 1px; }

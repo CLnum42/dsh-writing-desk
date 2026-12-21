@@ -7,7 +7,20 @@
  */
 import { flattenOutline, numberingOf } from './outline.js'
 
-export function createAcademicContext(chapters) {
+export function createAcademicContext(chapters, opts = {}) {
+  const formatted = opts && opts.formatted && typeof opts.formatted.get === 'function' ? opts.formatted : null
+  // 表号全书连续编号：先按章节顺序扫描表题 id → 表号，供后文及前文的 [[xref:tbl_...]] 解析
+  const tableSeqById = new Map()
+  let tableCount = 0
+  for (const { node } of flattenOutline(chapters || [])) {
+    const raw = String((formatted && formatted.get(node.id)) ?? node.draft ?? '')
+    const re = /^[ \t]*\[\[tablecap:([^|\]\n]+)\|(.*?)\]\][ \t]*$/gm
+    let m
+    while ((m = re.exec(raw))) {
+      tableCount++
+      if (!tableSeqById.has(m[1])) tableSeqById.set(m[1], tableCount)
+    }
+  }
   return {
     numbers: numberingOf(chapters || []),
     byId: new Map(flattenOutline(chapters || []).map(x => [x.node.id, x.node])),
@@ -15,12 +28,15 @@ export function createAcademicContext(chapters) {
     notes: [],
     figures: [],
     tableCaptions: [],
+    tableNotes: [],
+    tableSeqById,
     nextNoteId: 1,
     stats: { unresolvedXrefs: [], missingFigures: [] },
   }
 }
 
 function resolveXref(targetId, ctx) {
+  if (ctx.tableSeqById && ctx.tableSeqById.has(targetId)) return `（见表 ${ctx.tableSeqById.get(targetId)}）`
   const num = ctx.numbers.get(targetId)
   if (!num) {
     if (ctx.stats && Array.isArray(ctx.stats.unresolvedXrefs)) ctx.stats.unresolvedXrefs.push(targetId)
@@ -65,13 +81,24 @@ export function transformAcademicMarkdown(md, node, ctx, opts = {}) {
   const markerFor = opts.markerFor || ((style, id) => (style === 'footnote' ? `[^${id}]` : `<sup>${id}</sup>`))
   let text = String(md || '')
   text = resolveFigures(text, ctx, opts)
-  let tblSeq = 0
   text = text.replace(/^[ \t]*\[\[tablecap:([^|\]\n]+)\|(.*?)\]\][ \t]*$/gm, (all, id, caption) => {
-    tblSeq++
+    let seq = ctx.tableSeqById && ctx.tableSeqById.get(id)
+    if (!seq) {
+      seq = ctx.tableCaptions.length + 1
+      if (ctx.tableSeqById) ctx.tableSeqById.set(id, seq)
+    }
     const cap = String(caption || '').replace(/\s+/g, ' ').trim()
-    ctx.tableCaptions.push({ seq: tblSeq, id, caption: cap })
-    if (typeof opts.tablecapMarker === 'function') return opts.tablecapMarker(tblSeq, cap, id)
-    return cap ? `**表 ${tblSeq}**　${cap}` : `**表 ${tblSeq}**`
+    ctx.tableCaptions.push({ seq, id, caption: cap })
+    if (typeof opts.tablecapMarker === 'function') return opts.tablecapMarker(seq, cap, id)
+    return cap ? `**表 ${seq}**　${cap}` : `**表 ${seq}**`
+  })
+  // 表注：导出成「注：…」段落（Markdown 可读、Word 小字号左对齐）；baseline 构建可自定义标记保持回导对齐
+  text = text.replace(/^[ \t]*\[\[tablenote:([^|\]\n]+)\|(.*?)\]\][ \t]*$/gm, (all, id, note) => {
+    const clean = String(note || '').replace(/\s+/g, ' ').trim()
+    if (Array.isArray(ctx.tableNotes)) ctx.tableNotes.push({ id, note: clean })
+    if (!clean) return ''
+    if (typeof opts.tablenoteMarker === 'function') return opts.tablenoteMarker(id, clean)
+    return `注：${clean}`
   })
   text = text.replace(/\[\[xref:([^|\]\n]+)\|([^\]\n]*)\]\]/g, (all, targetId) => resolveXref(targetId, ctx))
 

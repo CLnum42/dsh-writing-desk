@@ -1,6 +1,8 @@
 import { buildMarkdown, buildDocx } from '../src/docx.js'
 import { createAcademicContext, transformAcademicMarkdown } from '../src/academic.js'
 import { formatDocument } from '../src/citations.js'
+import { readZip } from '../src/files.js'
+import { buildCanonicalBaseline, canonicalizeImportedBody } from '../src/export-roundtrip.js'
 
 let fails = 0
 function check(name, cond, extra) { if (!cond) { fails++; console.error('FAIL:', name, extra ?? '') } else console.log('ok:', name) }
@@ -95,6 +97,53 @@ check('DOCX 尾注正文内引用按样式格式化', nDocx.includes('参见 [1]
   check('导出 APA：前缀/页码范围/后缀进入圆括号', apaDoc.formatted.get('c1') === '甲(参见 王宁, 2020, pp. 12-15，转引)。', apaDoc.formatted.get('c1'))
   const gbDoc = await formatDocument({ chapters: ach, refs, styleKey: 'gb7714' })
   check('导出 GB/T：页码范围紧跟方括号、前后文字在外', gbDoc.formatted.get('c1') === '甲参见 [1]12-15，转引。', gbDoc.formatted.get('c1'))
+}
+
+// 表注 / 全书连续表号 / 表格交叉引用 / 单元格内引用与脚注（#4）
+{
+  const chA = { id: 'ca', title: '一', draft: '', comments: [{ id: 'cmA', marker: 1, body: '单元格脚注内容', exportable: true }], children: [] }
+  const chB = { id: 'cb', title: '二', draft: '', comments: [], children: [] }
+  const fA = '[[tablecap:ta|甲表]]\n\n| 指标 | 值 |\n| --- | --- |\n| X | 1[^1] |\n\n[[tablenote:ta|数据来源：作者整理。]]\n\n见表[[xref:tb|表 2]]和[[xref:ta|表 1]]。'
+  const fB = '[[tablecap:tb|乙表]]\n\n| 指标 | 值 |\n| --- | --- |\n| Y | 2 |\n\n[[tablenote:tb|样本 N=100。]]'
+  const fmt2 = new Map([['ca', fA], ['cb', fB]])
+  const outMd2 = buildMarkdown({ docTitle: '书', chapters: [chA, chB], formatted: fmt2, references: [], noteStyle: 'footnote' })
+  check('Markdown 表注导出为「注：」段落', outMd2.includes('注：数据来源：作者整理。') && outMd2.includes('注：样本 N=100。'), outMd2)
+  check('表号全书连续编号（跨章不重置）', outMd2.includes('**表 1**　甲表') && outMd2.includes('**表 2**　乙表'), outMd2)
+  check('表格交叉引用按表号解析（含前向引用），不再显示失效', outMd2.includes('见表（见表 2）和（见表 1）') && !outMd2.includes('【交叉引用已失效】'), outMd2)
+  const buf2 = buildDocx({ title: '书', docTitle: '书', chapters: [chA, chB], formatted: fmt2, references: [], noteStyle: 'footnote', formattedComments: new Map([['ca:cmA', '单元格脚注内容']]) })
+  const z2 = readZip(buf2)
+  const xml2 = z2.read('word/document.xml').toString('utf8')
+  const fn2 = z2.read('word/footnotes.xml').toString('utf8')
+  const tblSeg = (xml2.match(/<w:tbl>[\s\S]*?<\/w:tbl>/g) || [])[0] || ''
+  check('DOCX 表注：注：段落紧跟在表格之后，小字号左对齐且不残留标记', xml2.indexOf('注：数据来源：作者整理。') > xml2.indexOf('</w:tbl>') && /<w:r><w:rPr>(?:(?!<\/w:rPr>)[\s\S])*?<w:sz w:val="18"\/>(?:(?!<\/w:rPr>)[\s\S])*?<\/w:rPr><w:t xml:space="preserve">注：数据来源：作者整理。<\/w:t><\/w:r>/.test(xml2) && /<w:jc w:val="left"\/>/.test(xml2) && !xml2.includes('tablenote'), xml2.match(/.{0,120}注：数据来源.{0,40}/)?.[0])
+  check('DOCX 表格单元格内脚注输出 footnoteReference 且进脚注部件', tblSeg.includes('<w:footnoteReference w:id="1"/>') && fn2.includes('单元格脚注内容'), tblSeg.slice(0, 200))
+  check('DOCX 表格交叉引用解析为（见表 N）', xml2.includes('（见表 2）') && xml2.includes('（见表 1）'))
+  // 回导基线：表注保持规范标记、跨章表号偏移匹配；外部文件未修改时不判为变更
+  const snapshots2 = new Map([
+    ['ca', { figures: [], tables: [{ id: 'ta', seq: 1, caption: '甲表' }] }],
+    ['cb', { figures: [], tables: [{ id: 'tb', seq: 1, caption: '乙表' }] }],
+  ])
+  const base2 = buildCanonicalBaseline({ chapters: [chA, chB], formatted: fmt2, noteStyle: 'footnote', snapshots: snapshots2 })
+  check('回导基线保留表注规范标记与表题 id', base2.baseline.get('ca').includes('[[tablenote:ta|数据来源：作者整理。]]') && base2.baseline.get('cb').includes('[[tablenote:tb|样本 N=100。]]') && base2.baseline.get('cb').includes('[[tablecap:tb|乙表]]'), base2.baseline.get('ca'))
+  const canonB = canonicalizeImportedBody('**表 2**　乙表\n\n| 指标 | 值 |\n| --- | --- |\n| Y | 2 |\n\n注：样本 N=100。', { chapterId: 'cb', snapshot: snapshots2.get('cb'), tableSeqOffset: 1, warnings: [] })
+  check('回导：外部文件「注：」还原为表注并匹配第二章表题', canonB.text.trim() === base2.baseline.get('cb').trim() && canonB.text.includes('[[tablenote:tb|样本 N=100。]]') && canonB.text.includes('[[tablecap:tb|乙表]]'), canonB.text)
+}
+
+// 单元格底色（#4 收尾）：Markdown 表格不带样式，导出 Word 时由章节 doc 的底色矩阵还原 w:shd
+{
+  const fCh = [{ id: 'c1', title: '导论', draft: '', comments: [], children: [] }]
+  const fMd = new Map([['c1', '[[tablecap:t1|带底色的表]]\n\n| 指标 | 数值 |\n| --- | --- |\n| 甲 | 1 |\n\n| X |\n| --- |\n| y |']])
+  const fFills = new Map([['c1', [[['', '#ffd966'], ['E7F3E7', '']], []]]])
+  const fBuf = buildDocx({ title: '测试', docTitle: '测试', chapters: fCh, formatted: fMd, references: [], noteStyle: 'footnote', tableFills: fFills })
+  const fXml = readZip(fBuf).read('word/document.xml').toString('utf8')
+  const fShd = (fXml.match(/<w:shd w:val="clear" w:color="auto" w:fill="[0-9A-F]{6}"\/>/g) || [])
+  check('DOCX 输出自定义单元格底色（w:shd，颜色规整为大写 6 位）', fXml.includes('<w:shd w:val="clear" w:color="auto" w:fill="FFD966"/>') && fXml.includes('<w:shd w:val="clear" w:color="auto" w:fill="E7F3E7"/>') && fXml.includes('<w:shd w:val="clear" w:color="auto" w:fill="F2F2F2"/>'), fShd.join(' '))
+  const fNo = buildDocx({ title: '测试', docTitle: '测试', chapters: fCh, formatted: fMd, references: [], noteStyle: 'footnote' }).toString('utf8')
+  check('不传 tableFills 时保持旧行为（仅表头浅灰，不含自定义底色）', !fNo.includes('FFD966') && !fNo.includes('E7F3E7'))
+  // 三线表 Profile：自定义底色仍输出，未设底色的表头不再自动铺浅灰
+  const fTpl = buildDocx({ title: '测试', docTitle: '测试', chapters: fCh, formatted: fMd, references: [], noteStyle: 'footnote', layout: { styleProfile: { basedOn: 'zh-journal-gb7714' } }, tableFills: fFills })
+  const fTplXml = readZip(fTpl).read('word/document.xml').toString('utf8')
+  check('三线表下自定义底色仍保留', fTplXml.includes('w:fill="FFD966"') && fTplXml.includes('w:fill="E7F3E7"') && !fTplXml.includes('w:fill="F2F2F2"'), (fTplXml.match(/<w:shd[^>]*>/g) || []).join(' '))
 }
 
 if (fails) { console.error(`academic test failed: ${fails}`); process.exit(1) }

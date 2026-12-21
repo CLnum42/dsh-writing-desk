@@ -8,13 +8,24 @@ function captionKindOf(node) {
   if (!node) return ''
   if (node.type.name === 'figure') return 'figure'
   if (node.type.name === 'table_caption') return 'table_caption'
+  if (node.type.name === 'table_note') return 'table_note'
   return ''
+}
+
+function captionIdAttr(kind) {
+  if (kind === 'figure') return 'data-figure-id'
+  if (kind === 'table_note') return 'data-tablenote-id'
+  return 'data-tablecap-id'
+}
+
+function captionAttrName(kind) {
+  return kind === 'table_note' ? 'note' : 'caption'
 }
 
 function locateCaptionPosByDom(view, el, kind, fallbackNode, fallbackPos) {
   if (fallbackNode && captionKindOf(fallbackNode) === kind) return fallbackPos
   if (!view || !el) return -1
-  const targetId = (el.getAttribute && el.getAttribute(kind === 'figure' ? 'data-figure-id' : 'data-tablecap-id')) || ''
+  const targetId = (el.getAttribute && el.getAttribute(captionIdAttr(kind))) || ''
   const match = (node, p) => node && node.type.name === kind && (!targetId || String(node.attrs && node.attrs.id || '') === targetId)
   let base = -1
   try { base = view.posAtDOM(el, 0) } catch { /* ignore */ }
@@ -61,6 +72,12 @@ export function captionTargetFromEvent(view, event, node, nodePos) {
   const el = raw && raw.nodeType === 1 ? raw : raw && raw.parentElement
   if (!el || typeof el.closest !== 'function' || !view || !view.dom) return null
   if (!view.dom.contains(el)) return null
+  const tblNote = el.closest('.wd-rd-tablenote')
+  if (tblNote) {
+    let pos = locateCaptionPosByDom(view, tblNote, 'table_note', node, nodePos)
+    if (pos < 0) pos = locateByEventCoords(view, event, 'table_note')
+    if (pos >= 0) return { kind: 'table_note', pos, lineEl: tblNote }
+  }
   const tbl = el.closest('.wd-rd-tablecap')
   if (tbl) {
     let pos = locateCaptionPosByDom(view, tbl, 'table_caption', node, nodePos)
@@ -106,6 +123,15 @@ function captionSeq(view, pos, kind) {
   return found || seq || 1
 }
 
+/** 章节编辑器挂在全文连续纸面里时，表号要延续前面章节已用的表格数（与导出编号一致）。 */
+function captionTableOffset(view) {
+  try {
+    const el = view && view.dom && typeof view.dom.closest === 'function' ? view.dom.closest('[data-tbl-offset]') : null
+    const n = el ? Number(el.getAttribute('data-tbl-offset')) : 0
+    return Number.isFinite(n) && n > 0 ? Math.round(n) : 0
+  } catch { return 0 }
+}
+
 function cleanCaption(text) {
   return normalizePasteText(text).replace(/\s+/g, ' ').trim().slice(0, 500)
 }
@@ -149,7 +175,17 @@ export function openCaptionEditor(view, pos, opts = {}) {
   try { host = view.nodeDOM(pos) } catch { host = null }
   if (host && host.nodeType !== 1) host = host.parentElement || null
   let lineEl = null
-  if (kind === 'table_caption') {
+  if (kind === 'table_note') {
+    if (host && host.matches && host.matches('.wd-rd-tablenote')) lineEl = host
+    else if (host && host.querySelector) lineEl = host.querySelector('.wd-rd-tablenote')
+    if (!lineEl) {
+      const all = view.dom.querySelectorAll('.wd-rd-tablenote')
+      for (const el of Array.from(all)) {
+        const id = String(node.attrs && node.attrs.id || '')
+        if (!id || el.getAttribute('data-tablenote-id') === id) { lineEl = el; break }
+      }
+    }
+  } else if (kind === 'table_caption') {
     if (host && host.matches && host.matches('.wd-rd-tablecap')) lineEl = host
     else if (host && host.querySelector) lineEl = host.querySelector('.wd-rd-tablecap')
     if (!lineEl) {
@@ -172,13 +208,16 @@ export function openCaptionEditor(view, pos, opts = {}) {
   }
   if (!lineEl) return false
 
-  const oldCaption = String(node.attrs && node.attrs.caption || '')
-  const seq = captionSeq(view, pos, kind)
-  const prefixText = `${kind === 'figure' ? '图' : '表'} ${seq}\u3000`
-  const placeholder = kind === 'figure' ? '点击添加图题' : '点击添加表题'
+  const attrName = captionAttrName(kind)
+  const oldCaption = String(node.attrs && node.attrs[attrName] || '')
+  const tableOffset = kind === 'table_caption' ? captionTableOffset(view) : 0
+  const seq = captionSeq(view, pos, kind) + tableOffset
+  const prefixText = kind === 'table_note' ? '注：' : `${kind === 'figure' ? '图' : '表'} ${seq}\u3000`
+  const placeholder = kind === 'figure' ? '点击添加图题' : (kind === 'table_note' ? '点击添加表注' : '点击添加表题')
+  const kindClass = kind === 'figure' ? 'is-figure' : (kind === 'table_note' ? 'is-tablenote' : 'is-table')
 
   const overlay = doc.createElement('div')
-  overlay.className = `wd-caption-editor ${kind === 'figure' ? 'is-figure' : 'is-table'}`
+  overlay.className = `wd-caption-editor ${kindClass}`
   overlay.setAttribute('data-caption-editor', kind)
   const prefixEl = doc.createElement('span')
   prefixEl.className = 'wd-caption-edit-prefix'
@@ -188,7 +227,7 @@ export function openCaptionEditor(view, pos, opts = {}) {
   editEl.className = 'wd-caption-edit-text' + (oldCaption ? '' : ' is-empty')
   editEl.setAttribute('contenteditable', 'true')
   editEl.setAttribute('role', 'textbox')
-  editEl.setAttribute('aria-label', kind === 'figure' ? '图题' : '表题')
+  editEl.setAttribute('aria-label', kind === 'figure' ? '图题' : (kind === 'table_note' ? '表注' : '表题'))
   editEl.setAttribute('data-placeholder', placeholder)
   editEl.setAttribute('spellcheck', 'false')
   editEl.textContent = oldCaption
@@ -369,7 +408,7 @@ export function openCaptionEditor(view, pos, opts = {}) {
         try {
           const cur = view.state.doc.nodeAt(pos)
           if (cur && cur.type.name === kind) {
-            view.dispatch(view.state.tr.setNodeMarkup(pos, null, { ...cur.attrs, caption: next }))
+            view.dispatch(view.state.tr.setNodeMarkup(pos, null, { ...cur.attrs, [attrName]: next }))
           }
         } catch { /* ignore */ }
       }

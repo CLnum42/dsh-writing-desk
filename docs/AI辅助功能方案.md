@@ -1,6 +1,6 @@
 # AI 辅助功能设计方案
 
-> 状态：P0、P1、P2 均已实施（2026-12-20）；第三批补充「AI 对话抽屉」与「统稿增量缓存」已实施（2026-12-21）
+> 状态：P0、P1、P2 均已实施（2026-12-20）；第三批补充「AI 对话抽屉」与「统稿增量缓存」已实施（2026-12-21）；#16 收尾——右栏 AI 页签与全局 `✦ AI` 抽屉统一为同一渲染函数与共享线程池，并新增「相邻小节」上下文（2026-12-21）
 > 日期：2026-12-20（2026-12-21 补记）
 > 范围：写作台四视图（① 素材 / ② 大纲整理 / ③ 章节 / ④ 全文）的 AI 入口、交互协议、上下文与数据安全边界
 >
@@ -10,7 +10,7 @@
 >
 > **P2 实施摘要**：设置页新增「AI 辅助」页签（项目默认模型、长期学术语气 ≤500 字、术语与人名偏好 ≤1000 字，`applyAiPrefs` 统一注入全部主要 AI 调用的系统提示末尾；明确数据说明，不自动后台请求）；版本历史新增「AI」筛选（仅 `before-generate / before-revise / before-full-generate / before-plan / before-links`）；① 未挂章节笔记清单新增「✦ 建议归类」（`POST /projects/:pid/notes/classify-suggestions`，只读候选按章节分组、最多 40 条、默认勾选可逐条 / 按章节取消，确认后只追加关联、不改正文、`before-links` 快照可撤销）；笔记详情新增「AI 要点」（`POST /projects/:pid/notes/:nid/keypoints`，3–5 条、独立字段 `aiKeypoints`、不覆盖正文、正文更新后标「待更新」）；批注页新增选择模式与「合并为阅读小结」（`POST /projects/:pid/notes/reading-summary`，2–20 条批注只读预览，可在弹窗编辑标题正文，确认后新建独立笔记，不改原批注）。
 
-> **第三批补充实施摘要（2026-12-21）**：③ 右栏新增「AI」页签（`src/client/19v-ai-chat.js` + `POST /projects/:pid/assistant/chat` SSE，共享 `src/shared/assistant-format.js`），支持「问这一节」（按勾选注入正文 / 规划 / 选中文字 / 挂接笔记 / 可引文献，回答中的 `wd-revise` 建议改法显示为建议卡，一键定位原文并送进修订预览，不直接改正文）与「问我的笔记」（本地检索笔记与批注并编号 `[1]…` 标注来源，点编号或来源打开原笔记）；④ 全文 AI 统稿的局部扫描增加 `audit-cache.json` 按章哈希复用与长书分批（`MAX_SCAN=10` / `LOCAL_BUDGET=60000`，超出部分待下次并可「继续扫描」）。详见 §13，现行实现口径以 [架构与实现现状.md](./架构与实现现状.md) §8 为准。
+> **第三批补充实施摘要（2026-12-21）**：③ 右栏新增「AI」页签（`src/client/19v-ai-chat.js` + `POST /projects/:pid/assistant/chat` SSE，共享 `src/shared/assistant-format.js`），支持「问这一节」（按勾选注入正文 / 规划 / 选中文字 / 挂接笔记 / 可引文献 / 相邻小节，回答中的 `wd-revise` 建议改法显示为建议卡，一键定位原文并送进修订预览，不直接改正文）与「问我的笔记」（本地检索笔记与批注并编号 `[1]…` 标注来源，点编号或来源打开原笔记）；④ 全文 AI 统稿的局部扫描增加 `audit-cache.json` 按章哈希复用与长书分批（`MAX_SCAN=10` / `LOCAL_BUDGET=60000`，超出部分待下次并可「继续扫描」）。#16 收尾后，③ 右栏「AI」页签与全局 `✦ AI` 抽屉是同一组件的停靠 / 抽屉两种形态（同一 `renderAiConversation` 与共享线程池 `aiThreads`）。详见 §13，现行实现口径以 [架构与实现现状.md](./架构与实现现状.md) §8 为准。
 
 ## 一、结论先行
 
@@ -431,3 +431,9 @@
 - **分批预算**：单次局部扫描最多新扫 `MAX_SCAN=10` 章 / `LOCAL_BUDGET=60000` 字（缓存命中和超预算跳过不占新扫预算）；`coverage` 增加 `freshChapters / cachedChapters / reusedChapters / deferredChapters / deferredChapterIds / deferredWords / hasMore`，`cache:{hits,misses,deferred,hasMore}`，`skippedChapters` 等于 `deferredChapters`、`scannedChapters` = covered；跨章一致性每次仍调用模型。
 - **客户端**：弹窗元信息显示「本次新扫 X 章 · 复用缓存 Y 章 · 待下次 Z 章」；有待下次章节时出现「继续扫描」按钮，再次调用 `/audit`，服务端自动复用缓存只补扫剩余章节；状态文案与告警保留在弹窗 `cacheInfo` 中。
 - **测试**：`scripts/ai-audit-cache-test.mjs` 覆盖哈希键、缓存复用、模型 / 提示词变化失效、失败不写缓存、预算待下次、继续扫描只补扫剩余、缓存清理与只读校验。
+
+### 13.3 #16 收尾：统一 AI 组件与相邻小节（2026-12-21 已实施）
+
+- **单一渲染函数**：`19v-ai-chat.js` 重写为 `renderAiConversation(info, surface, opts)`，`surface` 为 `'dock'`（③ 右栏 AI 页签）或 `'drawer'`（全局 `✦ AI` 抽屉）；`buildAiChatBody` 与 `renderAiDrawerLayer` 都调用它。线程池 `aiThreads = new Map()`，`aiChatThreads` / `aiDrawerThreads` 指向同一 Map，key 为 `pid::mode::scopeId`，右栏与抽屉同一 scope 即同一条会话；`aiChapterScope` / `aiAssistantSend` / `aiNotesScope` 统一两侧的上下文组装、发送、SSE 流式回填、停止与清空。
+- **相邻小节上下文**：客户端 `aiAdjacentSections(chapterId)` 按 `flattenOutline` 顺序取上一节 / 下一节（首节无上一节、末节无下一节）；章节「本次参考」新增第 6 个可点 chip `adjacent`，抽屉顶部作用域 chips 明示「相邻小节：上一节 … · 下一节 …」；默认 `include.adjacent: true`（旧线程自动补键，可取消勾选）。服务端 `adjacentChapterUnits(chapters, chapterId)` 返回 `{prev, next}`（`id / title / number / depth / draft`），`buildChapterAssistantPrompt` 仅在 `include.adjacent === true` 时追加「【相邻小节（供衔接参考）】」，上一节 / 下一节正文各截断 1500 字、合计 ≤3500 字；未勾选不发送，旧调用行为不变。
+- **测试**：`assistant-chat-test.mjs` 覆盖相邻单元顺序 / 边界、提示词开关与 SSE `include.adjacent`；`client-flow-test.mjs` 覆盖右栏 6 chips、抽屉相邻 chip 可开关、`aiChatThreads === aiDrawerThreads` 与同 scope key 共享会话；`academic-profile-test.mjs` 覆盖统一渲染与相邻小节接线。
