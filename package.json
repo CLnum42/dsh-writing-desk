@@ -7,7 +7,8 @@
   "main": "./index.js",
   "scripts": {
     "build:client": "node scripts/build-client.mjs",
-    "test": "node scripts/build-client.mjs && node --check client.js && node scripts/client-state-test.mjs && node scripts/rich-text-test.mjs && node scripts/rich-inline-test.mjs && node scripts/editor-block-test.mjs && node scripts/academic-test.mjs && node scripts/export-roundtrip-test.mjs && node scripts/client-save-queue-test.mjs && node scripts/longtext-test.mjs && node scripts/client-outline-test.mjs && node scripts/client-phase4-test.mjs && node scripts/client-board-test.mjs && node scripts/client-budget-test.mjs && node scripts/client-paper-test.mjs && node scripts/client-body-test.mjs && node scripts/manuscript-import-test.mjs && node scripts/docx-layout-test.mjs && node scripts/text-health-test.mjs && node scripts/academic-profile-test.mjs && node scripts/client-flow-test.mjs && node scripts/client-source-locate-test.mjs && node scripts/file-sources-test.mjs && node scripts/zotero-adopt-test.mjs && node scripts/ai-audit-cache-test.mjs && node scripts/writing-stats-test.mjs && node scripts/assistant-chat-test.mjs && WRITING_DESK_DISABLE_OPEN=1 node scripts/host-test.mjs"
+    "build:omml": "node scripts/build-omml.mjs",
+    "test": "node scripts/build-client.mjs && node scripts/build-omml.mjs && node --check client.js && node scripts/client-state-test.mjs && node scripts/rich-text-test.mjs && node scripts/rich-inline-test.mjs && node scripts/editor-block-test.mjs && node scripts/academic-test.mjs && node scripts/export-roundtrip-test.mjs && node scripts/client-save-queue-test.mjs && node scripts/longtext-test.mjs && node scripts/client-outline-test.mjs && node scripts/client-phase4-test.mjs && node scripts/client-board-test.mjs && node scripts/client-budget-test.mjs && node scripts/client-paper-test.mjs && node scripts/client-body-test.mjs && node scripts/manuscript-import-test.mjs && node scripts/docx-layout-test.mjs && node scripts/text-health-test.mjs && node scripts/academic-profile-test.mjs && node scripts/client-flow-test.mjs && node scripts/client-source-locate-test.mjs && node scripts/file-sources-test.mjs && node scripts/zotero-adopt-test.mjs && node scripts/ai-audit-cache-test.mjs && node scripts/writing-stats-test.mjs && node scripts/assistant-chat-test.mjs && WRITING_DESK_DISABLE_OPEN=1 node scripts/host-test.mjs && node scripts/omml-test.mjs"
   },
   "exports": {
     ".": "./index.js",
@@ -68,6 +69,8 @@
     "prosemirror-view": "^1.44.4"
   },
   "dependencies": {
-    "katex": "^0.16.11"
+    "dwml-ts": "^0.5.3",
+    "katex": "^0.16.11",
+    "tex2omml": "^0.3.1"
   }
 }

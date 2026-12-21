@@ -30,8 +30,32 @@
         h('div', { class: 'wd-sync-new', title: 'Zotero 里的（新）' }, syncClip(newText, 360) || '（空）'),
       )
 
+      const memberChangeDetail = m => {
+        const ch = Array.isArray(m.changes) ? m.changes : []
+        const out = [h('div', { class: 'wd-sync-member-head' },
+          h('span', { class: 'wd-badge wd-badge-accent' }, `成员 ${m.index}`),
+          h('span', { class: 'wd-sync-title', title: m.annotationId || '' }, syncClip(m.title || m.annotationId || '', 70)),
+          ...ch.map(c => h('span', { class: 'wd-badge' }, SYNC_CHANGE_LABEL[c] || c)),
+        )]
+        if (m.legacy) out.push(h('div', { class: 'wd-form-hint' }, '旧合并笔记没有逐成员快照：只比较了成员内容'))
+        if (ch.includes('content')) out.push(diffBlock(m.from.content, m.to.content))
+        if (ch.includes('title')) out.push(h('div', { class: 'wd-sync-inline' }, h('span', { class: 'wd-sync-old' }, syncClip(m.from.title, 90)), ' → ', h('span', { class: 'wd-sync-new' }, syncClip(m.to.title, 90))))
+        if (ch.includes('color')) out.push(h('div', { class: 'wd-sync-inline' }, '颜色：', colorSwatch(m.from.color, 11), ' ', h('span', { class: 'wd-faint' }, colorLabel(m.from.color)), ' → ', colorSwatch(m.to.color, 11), ' ', h('span', null, colorLabel(m.to.color))))
+        if (ch.includes('page')) out.push(h('div', { class: 'wd-sync-inline' }, `页码：${m.from.page === null || m.from.page === undefined ? '无' : 'p.' + m.from.page} → ${m.to.page === null || m.to.page === undefined ? '无' : 'p.' + m.to.page}`))
+        if (ch.includes('tags')) out.push(h('div', { class: 'wd-sync-inline' }, `标签：${(m.from.tags || []).join('、') || '无'} → ${(m.to.tags || []).join('、') || '无'}`))
+        if (ch.includes('type')) out.push(h('div', { class: 'wd-sync-inline' }, '类型（批注 / 笔记）有变化'))
+        return h('div', { class: 'wd-sync-member' }, ...out)
+      }
+
       const changeDetail = row => {
         const out = []
+        if (Array.isArray(row.memberDiffs) && row.memberDiffs.length) {
+          out.push(h('div', { class: 'wd-sync-members' },
+            h('div', { class: 'wd-sync-members-head' }, `Zotero 成员变化（${row.memberDiffs.length}）：`),
+            ...row.memberDiffs.map(memberChangeDetail),
+          ))
+          return out
+        }
         if (row.changes.includes('content')) out.push(diffBlock(row.from.content, row.to.content))
         if (row.changes.includes('title')) out.push(h('div', { class: 'wd-sync-inline' }, h('span', { class: 'wd-sync-old' }, syncClip(row.from.title, 90)), ' → ', h('span', { class: 'wd-sync-new' }, syncClip(row.to.title, 90))))
         if (row.changes.includes('color')) out.push(h('div', { class: 'wd-sync-inline' }, '颜色：', colorSwatch(row.from.color, 11), ' ', h('span', { class: 'wd-faint' }, colorLabel(row.from.color)), ' → ', colorSwatch(row.to.color, 11), ' ', h('span', null, colorLabel(row.to.color))))
@@ -162,6 +186,7 @@
             h('span', { class: 'wd-sync-lock' }, ic('warn', 12)),
             h('div', { class: 'wd-sync-main' },
               h('div', { class: 'wd-sync-head' }, h('span', { class: 'wd-sync-title' }, row.title || '未命名笔记'), row.page !== null && row.page !== undefined ? h('span', { class: 'wd-badge' }, 'p.' + row.page) : null),
+              (row.missingMemberIds && row.missingMemberIds.length) ? h('div', { class: 'wd-form-hint' }, `缺少成员：${row.missingMemberIds.join('、')}`) : null,
               h('div', { class: 'wd-sync-actions' },
                 h('button', {
                   class: 'wd-btn wd-btn-sm', disabled: st.busy,

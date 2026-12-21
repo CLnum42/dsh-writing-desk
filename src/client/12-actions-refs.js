@@ -98,7 +98,7 @@
     function openRefModal(refKey) {
       const ref = S.data.refs.find(r => r.key === refKey)
       if (!ref) return
-      const authors = (ref.creators || []).map(c => (c.lastName && c.firstName ? `${c.lastName} ${c.firstName}` : c.lastName || c.name || c.firstName || '')).filter(Boolean).join('; ')
+      const authors = (ref.creators || []).map(refCreatorDisplayLine).filter(Boolean).join('; ')
       const row = (k, v) => (v ? h('div', { class: 'row' }, h('span', { class: 'k' }, k), String(v)) : null)
       showModal({
         title: '文献详情',
@@ -151,9 +151,43 @@
           control.value = cur
           initialValue = cur
         } else if (field === 'creators') {
+          const originalCreators = Array.isArray(ref[field]) ? ref[field] : []
+          const initialCreators = parseOverrideCreators(overrideDisplayValue(field, originalCreators), originalCreators)
           control = h('textarea', { class: 'wd-input', rows: '3', 'aria-label': label, placeholder: '每行一位作者；外文写「姓, 名」，中文直接写姓名' })
           control.value = overrideDisplayValue(field, ref[field])
-          initialValue = control.value
+          initialValue = initialCreators
+          const typesWrap = h('div', { class: 'wd-creator-types' })
+          let typeSelects = []
+          let creatorTypes = initialCreators.map(c => c.creatorType || 'author')
+          const paintTypes = () => {
+            typesWrap.innerHTML = ''
+            typeSelects = []
+            const lines = String(control.value || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)
+            lines.forEach((line, i) => {
+              const cur = creatorTypes[i] || 'author'
+              const sel = h('select', { class: 'wd-input', 'aria-label': `第 ${i + 1} 位作者类型` })
+              const opts = REF_CREATOR_TYPE_OPTIONS.slice()
+              if (!opts.some(o => o.value === cur)) opts.push({ value: cur, label: cur })
+              for (const o of opts) sel.appendChild(h('option', { value: o.value }, o.label))
+              sel.value = cur
+              sel.addEventListener('change', () => { creatorTypes[i] = sel.value })
+              typeSelects.push(sel)
+              typesWrap.appendChild(h('div', { class: 'wd-creator-type-row' },
+                h('span', { class: 'wd-creator-type-name' }, `${i + 1}. ${line}`), sel))
+            })
+          }
+          control.addEventListener('input', () => {
+            creatorTypes = typeSelects.map(s => s.value)
+            paintTypes()
+          })
+          paintTypes()
+          controls.set(field, {
+            el: control, initial: initialCreators, extra: typesWrap,
+            read: () => {
+              const lines = String(control.value || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)
+              return parseOverrideCreators(lines.join('\n'), typeSelects.map(s => ({ creatorType: s.value })))
+            },
+          })
         } else if (field === 'abstractNote') {
           control = h('textarea', { class: 'wd-input', rows: '4', 'aria-label': label, placeholder: ov ? '留空恢复 Zotero 原值' : '与 Zotero 一致' })
           control.value = overrideDisplayValue(field, ref[field])
@@ -167,14 +201,15 @@
           control.value = overrideDisplayValue(field, ref[field])
           initialValue = control.value
         }
-        controls.set(field, { el: control, initial: initialValue })
-        const helper = field === 'creators' ? '每行一位作者；外文写「姓, 名」（如 Hawkes, David），中文直接写姓名'
+        if (!controls.has(field)) controls.set(field, { el: control, initial: initialValue })
+        const helper = field === 'creators' ? '每行一位作者；外文写「姓, 名」（如 Hawkes, David），中文直接写姓名；下方可按作者逐位选择作者类型（作者 / 编者 / 译者 / 丛书编者等）'
           : field === 'tags' ? '多个标签用分号（；）分隔，标签内部的逗号会保留'
             : ''
         box.appendChild(h('div', { class: 'wd-form-row' },
           h('label', { title: label }, label),
           h('div', { style: { flex: '1' } },
             control,
+            controls.get(field).extra || null,
             helper ? h('div', { class: 'wd-form-hint' }, helper) : null,
             ov ? h('div', { class: 'wd-form-hint' }, 'Zotero 原值：' + refOverrideHintText(field, (ref.localOverrideOriginals || {})[field]) + ' · 本地已修正，' + (field === 'itemType' ? '选回原值保存即恢复' : '留空保存即恢复')) : null,
           ),
@@ -196,9 +231,13 @@
             try {
               for (const field of REF_OVERRIDE_FIELDS) {
                 const c = controls.get(field)
-                const val = String(c.el.value == null ? '' : c.el.value).trim()
-                if (val === String(c.initial == null ? '' : c.initial).trim()) continue
-                await api(`/projects/${pid}/refs/${encodeURIComponent(ref.key)}/override`, { method: 'PATCH', body: { field, value: val === '' ? null : val } })
+                const val = c.read ? c.read() : String(c.el.value == null ? '' : c.el.value).trim()
+                const same = Array.isArray(val)
+                  ? JSON.stringify(val) === JSON.stringify(c.initial)
+                  : val === String(c.initial == null ? '' : c.initial).trim()
+                if (same) continue
+                const value = Array.isArray(val) ? (val.length ? val : null) : (val === '' ? null : val)
+                await api(`/projects/${pid}/refs/${encodeURIComponent(ref.key)}/override`, { method: 'PATCH', body: { field, value } })
                 n++
               }
             } catch (e) { toast('保存修正失败：' + e.message, 'err'); return }
@@ -279,10 +318,24 @@
         sec('集合归属变化', c.moved, it => h('div', { class: 'wd-sync-inline' },
           h('span', { class: 'wd-sync-title' }, it.title || it.key), ' · ',
           h('span', { class: 'wd-faint' }, `${(it.from || []).length} 个集合 → ${(it.to || []).length} 个集合`))),
-        sec('附件变化', c.attachments, it => h('div', { class: 'wd-sync-inline' },
-          h('span', { class: 'wd-sync-title' }, it.title || it.key), ' · ',
-          h('span', { class: 'wd-faint' }, ({ replaced: 'PDF 附件已更换', removed: 'PDF 附件已移除', modified: 'PDF 附件大小有变，可能已重新识别或增删页' })[it.kind] || '附件有变化'))),
-        (c.attachments || []).length ? h('div', { class: 'wd-form-hint' }, '附件更换或移除后，旧批注的「在 Zotero 中打开」会改为打开文献条目并提示，不再跳失效的旧 PDF；已导入的批注需在笔记同步面板核验（可能列为「Zotero 里已找不到」）。同 key 附件大小变化只作提示，不改批注页码，已有截图照旧保留。') : null,
+        sec('附件变化', c.attachments, it => {
+          const d = it.details || {}
+          const bits = []
+          for (const a of d.removed || []) bits.push(`移除：${a.filename || a.title || a.key}`)
+          for (const a of d.added || []) bits.push(`新增：${a.filename || a.title || a.key}`)
+          for (const a of d.modified || []) {
+            const size = a.before && a.after && a.before.size && a.after.size && a.before.size !== a.after.size
+              ? `（${a.before.size} → ${a.after.size} 字节）` : ''
+            bits.push(`变更：${a.filename || a.title || a.key}${size}`)
+          }
+          return h('div', null,
+            h('div', { class: 'wd-sync-inline' },
+              h('span', { class: 'wd-sync-title' }, it.title || it.key), ' · ',
+              h('span', { class: 'wd-faint' }, ({ replaced: 'PDF 附件已更换', removed: '有附件被移除', modified: '附件有变化', added: '新增了附件' })[it.kind] || '附件有变化')),
+            bits.length ? h('div', { class: 'wd-form-hint' }, bits.join('；')) : null,
+          )
+        }),
+        (c.attachments || []).length ? h('div', { class: 'wd-form-hint' }, '附件更换或移除后，旧批注的「在 Zotero 中打开」可能改为打开文献条目并提示，不再跳失效的旧附件；已导入的批注需在笔记同步面板核验（可能列为「Zotero 里已找不到」）。同 key 附件大小 / 类型变化只作提示，不改批注页码，已有截图照旧保留。') : null,
         (c.leftProject || []).length ? h('div', { class: 'wd-sync-sec' },
           h('div', { class: 'wd-sync-sec-title' }, `已移出项目集合（${c.leftProject.length}）`),
           h('div', { class: 'wd-form-hint' }, '这些文献仍在你的 Zotero 文献库里，只是不在本项目绑定的集合中。记录保留在资料池并标「已移出项目集合」，引用不受影响；移回集合后下次同步自动恢复。'),

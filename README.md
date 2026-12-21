@@ -11,9 +11,9 @@
 ### 项目与 Zotero
 
 - **项目 ↔ Zotero 集合**：新建项目时自动在 Zotero 根目录「写作项目」下创建同名集合（可选包含子集合），也可绑定已有集合；插件不会擅自改动 Zotero 文献内容。
-- **资料池（资料页签）**：从绑定集合（含子集合）同步条目，比较合并后保留移出集合 / 已不在 Zotero 的文献并标记状态（`已移出项目集合` / `已不在 Zotero`），同步结果弹窗列出字段级变化与附件变化。
+- **资料池（资料页签）**：从绑定集合（含子集合）同步条目，比较合并后保留移出集合 / 已不在 Zotero 的文献并标记状态（`已移出项目集合` / `已不在 Zotero`），同步结果弹窗列出字段级变化与附件变化；附件健康比较全部附件（PDF 主附件之外的新增 / 移除 / 大小 / 类型变化也会提示并列出明细）。Zotero 改动同步对合并笔记额外给出成员级差异（第 N 位 / 哪个批注 / 内容、标题、颜色、页码等哪项变了），不再只显示一整条聚合差异。
 - **只读引用与回源**：资料、批注、Zotero 笔记均可跳转到 Zotero 对应条目 / 深链；Zotero 笔记里的内嵌截图从 `~/Zotero/storage`（或 `~/Zotero/cache/library`）按 key 解析，不复制附件。
-- **显式回写**：写作台笔记默认不回写 Zotero；Zotero 来源笔记可手动「发布到 Zotero / 更新 Zotero 子笔记」。文献元信息可在本地做字段覆盖（文字书目字段、作者、类型、标签、摘要），不写回 Zotero。
+- **显式回写**：写作台笔记默认不回写 Zotero；Zotero 来源笔记可手动「发布到 Zotero / 更新 Zotero 子笔记」。文献元信息可在本地做字段覆盖（文字书目字段、作者、类型、标签、摘要）；作者逐位可选择作者 / 编者 / 译者等类型（`creatorType`），不写回 Zotero。
 
 ### 四个工作视图
 
@@ -74,7 +74,7 @@
 
 - **保存与版本**：编辑自动保存，`⌘S` 立即落盘，`⇧⌘S` 手动创建版本快照；版本提交汇总整书，历史抽屉支持按来源（提交 / 自动 / AI / 手动）筛选、两版本比对或与当前内容比对、恢复到旧版本（恢复前自动留快照，不删除历史版本）。
 - **版本冻结引用**：版本快照冻结当时的引用文献表，后续 Zotero 元信息变化不影响历史版本；导出弹窗可按历史版本导出。
-- **导出**：Markdown 与 DOCX（Word），支持 GB/T 7714-2015（顺序编码制）与 APA 7；导出弹窗可选范围（整书 / 当前章节 / 所选章节）、引用样式与历史版本。预览显示章节数、字数与完整 Markdown，并列出引用问题及导出检查提醒（失效交叉引用 / 缺图 / Word 公式为 LaTeX 文本说明），参考文献按范围或快照重新编号。Word 输出真实脚注 / 尾注部件与可点击超链接，单章 / 节选不再重复题名。导出默认由项目 **Style Profile** 驱动（`layout.styleProfile`）：字体 / 字号 / 行距 / 首行缩进 / 页边距 / 标题层级 / 三线表 / 表头跨页重复 / 行号 / 分章分页 / 参考文献悬挂缩进 / 目录 / 页码 / 匿名隐藏作者单位基金等全部来自同一份 `layoutTokens`；导出弹窗可本次临时切换预设或取消勾选退回旧三套「Word 排版模板」：**标准文稿**（Calibri / 黑体标题、1.5 倍行距、页边距 2.54cm）、**学位论文**（Times New Roman、黑体标题、正文首行缩进 2 字符、左 3cm 右 2.5cm）、**投稿稿件**（Times New Roman、2 倍行距、左对齐、段后 12pt）；可另勾「自动目录」（在题名后插入 Word TOC 域，打开后右键目录 →「更新域」生成带页码目录并自动分页）与「页脚页码」（居中 PAGE 域）；默认不传排版选项时保持旧输出。**Word 版式近似预览**：导出弹窗「预览 Word 版式」调用 `POST /projects/:pid/export/layout-preview`，按同一份 layoutTokens 渲染 A4/Letter 纸张、页边距、正文字体字号行距、标题层级、三线表、行号、目录与页脚位置，并列导出前检查计数与字体替代 / 匿名 / 近似分页提示，样张最多约 4 页。
+- **导出**：Markdown 与 DOCX（Word），支持 GB/T 7714-2015（顺序编码制）与 APA 7；导出弹窗可选范围（整书 / 当前章节 / 所选章节）、引用样式与历史版本。预览显示章节数、字数与完整 Markdown，并列出引用问题及导出检查提醒（失效交叉引用 / 缺图 / 公式语法失败），参考文献按范围或快照重新编号。Word 输出真实脚注 / 尾注部件与可点击超链接，单章 / 节选不再重复题名。导出默认由项目 **Style Profile** 驱动（`layout.styleProfile`）：字体 / 字号 / 行距 / 首行缩进 / 页边距 / 标题层级 / 三线表 / 表头跨页重复 / 行号 / 分章分页 / 参考文献悬挂缩进 / 目录 / 页码 / 匿名隐藏作者单位基金等全部来自同一份 `layoutTokens`；导出弹窗可本次临时切换预设或取消勾选退回旧三套「Word 排版模板」：**标准文稿**（Calibri / 黑体标题、1.5 倍行距、页边距 2.54cm）、**学位论文**（Times New Roman、黑体标题、正文首行缩进 2 字符、左 3cm 右 2.5cm）、**投稿稿件**（Times New Roman、2 倍行距、左对齐、段后 12pt）；可另勾「自动目录」（在题名后插入 Word TOC 域，打开后右键目录 →「更新域」生成带页码目录并自动分页）与「页脚页码」（居中 PAGE 域）；默认不传排版选项时保持旧输出。**Word 版式近似预览**：导出弹窗「预览 Word 版式」调用 `POST /projects/:pid/export/layout-preview`，按同一份 layoutTokens 渲染 A4/Letter 纸张、页边距、正文字体字号行距、标题层级、三线表、行号、目录与页脚位置，并列导出前检查计数与字体替代 / 匿名 / 近似分页提示，样张最多约 4 页。**Word 原生公式（OMML）**：`math_inline` / `math_block` 导出为 `<m:oMath>` / `<m:oMathPara>`（分式、上下标、根号、求和积分、矩阵、重音等，基于 tex2omml），不再作为 LaTeX 文本输出；语法错误时安全回退为原文并给出 `x-writing-desk-math-failures` / 导出告警，成功数量见 `x-writing-desk-math-count`。导出清单同时保存每章原始 TeX；DOCX 回导把 OMML 转回 LaTeX，未改公式还原原始写法，Word 中改过的公式保留改动。
 - **外部修改回导**：导出的 Markdown / Word 内嵌不可见导出清单（项目、版本、导出时间、格式 / 范围 / 引用样式 / 注释方式、章节锚点 / 书签、图题表题清单、草稿指纹）。在导出弹窗点「导入外部修改…」选择外部改过的 `.md` / `.docx`：预览显示来源元信息、分章状态（有修改 / 未变化）、标题变化、改动段落数与字数变化、注释更新 / 新增数、保留的结构化段落数、已还原的结构化引用数，以及缺章 / 结构降级等提醒。回导按块合并——**未修改段落保留当前引用、交叉引用、注释锚点等结构化对象**；修改 / 新增的段落按导入文本重建时，会按导出时的显示文字（如 `[1]`、`（Author, 2020）`、`（见 第 3 节）`）把段落里的文献引用 / 交叉引用自动还原回结构化节点并保留原属性（前缀、定位、作者—年份等），段落拆分 / 合并也会按块相似度配对还原。只有显示文字被改写、删除或相邻引用无法拆分的位置才保留为普通文字，并在预览里以「含结构化引用」标出提醒；同时更新导入文件里的注释正文。导出后本地又改过的章节会标出「导出后本地有修改」，必须勾选确认才能应用；应用前自动保存「导入外部修改前」快照，应用后生成新的版本提交并默认同步 Git。导入只更新文件中出现的章节，不删除本地章节；旧文件无导出标记时按章节标题回退匹配并提示。
 - **Git 同步**：配置 Git 后，「版本提交」默认立即 `git commit` 并推送到 GitHub 私有仓库；推送失败不回滚版本，界面会提示并在之后自动重试。
 
@@ -161,6 +161,7 @@ rsync -a --delete --delete-excluded --exclude .git --exclude node_modules ./ ~/.
 
 ```bash
 node scripts/build-client.mjs     # 拼接 src/shared + src/client + 编辑器 bundle，esbuild 压缩并生成 sourcemap；--no-minify 可输出未压缩版
+node scripts/build-omml.mjs       # 把 tex2omml + dwml-ts 打成 src/assets/math-omml.bundle.mjs（安装副本无 node_modules）；npm test 会自动运行
 npm test                          # 构建并运行全部测试（最后运行 host-test，应输出 ALL OK）
 ```
 
@@ -172,6 +173,7 @@ npm test                          # 构建并运行全部测试（最后运行 h
 | `ai-audit-cache-test.mjs` / `writing-stats-test.mjs` / `assistant-chat-test.mjs` | AI 统稿增量缓存与长书分批（章节哈希复用、预算待下次、继续扫描）；写作统计纯函数与存储（增量记录、连续天数、30 天、时段偏好）；AI 对话（`wd-revise` 建议解析、笔记检索排序、两模式提示词与 SSE 接口） |
 | `rich-text-test.mjs` / `rich-inline-test.mjs` / `editor-block-test.mjs` / `academic-test.mjs` | 富文本纯函数（含 `richDocTableFills` 表格底色矩阵、智能引号）、行内 `[[` / `@` 替换为结构化引用（多 key 去重 / 空 keys 不改文档）、块级对象插入与光标、引用样式与题注导出、表注 / 全书表号 / 表格交叉引用 / 表格内引用与脚注、DOCX 单元格底色与表注 |
 | `export-roundtrip-test.mjs` | 导出完备性与外部修改回导：DOCX 脚注 / 超链接 / 书签 / 清单结构、导出告警与统计响应头、Markdown / DOCX 往返、结构化引用保留、stale 确认、范围 / 无标记回退 / 跨项目校验 |
+| `omml-test.mjs` | Word 原生公式：LaTeX → OMML 常见结构、数学扫描跳过代码 / 转义美元、DOCX 行内 / 块级 OMML、粗体内公式、OMML → LaTeX 回读、原始 TeX 恢复、修改公式不被覆盖、无效 LaTeX 回退与失败计数 |
 | `manuscript-import-test.mjs` | 完整稿件导入：Markdown / DOCX 解析（标题树、前言、脚注 / 尾注→注释按章编号、`[[cite:]]` 保留、导出注释过滤、缺定义告警）、大纲装配与追加 / 替换、HTTP 导入接口（`baseRevision` 冲突 409、替换前 `before-import` 快照）及术语表 PATCH + `/lint` 只读校验 |
 | `docx-layout-test.mjs` | DOCX 排版模板：三套模板的字体 / 字号 / 行距 / 页边距 / 对齐 / 首行缩进差异，自动目录（TOC 域 + 分页符）与页脚页码（`footer1.xml` / 关系 / Content_Types），默认不传 layout 的向后兼容 |
 | `text-health-test.mjs` | 本机文字体检纯函数：术语表规范化、术语不一致（不误报统一术语与短变体）、中文标点 / 重复标点、重复用字、代码块 / 引用标记 / 链接地址跳过、全书汇总计数 |
@@ -182,7 +184,7 @@ npm test                          # 构建并运行全部测试（最后运行 h
 | `client-budget-test.mjs` / `client-source-locate-test.mjs` / `longtext-test.mjs` | 宽度预算、回到原文定位、长文性能回归 |
 | `client-flow-test.mjs` | 端到端客户端流程：四段导航、全书搜索 / 命令面板（正文命中高亮与跳转、命令过滤、`⌥⌘/` 速查）、外观五档主题与时段自动切换、行内引用触发检测、素材 / 大纲 / 章节 / 全文交互、AI 辅助 P0/P1/P2（预览协议、本节检查、AI 规划 / 检查大纲、AI 统稿、建议挂到…、AI 设置、版本历史 AI 筛选、批量建议归类、笔记要点、批注合并阅读小结及快照撤销）、AI 对话抽屉（问这一节 / 问我的笔记、建议卡送进修订预览、编号来源打开笔记）、AI 对话历史持久化（落盘 / 恢复 / 清空确认 / 关闭保存）、写作节奏与统计（底栏计时 / 统计弹窗 / 首页与检查页入口）、专注模式 2.0（浮条四项、段落降噪、打字机滚动、全屏回退、环境声降级）、Zotero 同步面板、版本与导出（含预览章节数 / 字数、回导预览 / stale 确认 / 应用、Word 排版模板与自动目录 / 页码）、完整稿件导入弹窗、本机文字体检与术语表（含源码级接线断言）、设置页与 Git 云备份、修订历史 / 加密备份 / 健康提醒 |
 | `file-sources-test.mjs` / `zotero-adopt-test.mjs` | Word / Markdown 切块候选与旧数据迁移 / Zotero 采纳 |
-| `host-test.mjs` | 服务端 HTTP 全流程：存储与保存协议、Zotero 同步与数据交换、富文本 / 导出、回收站与备份恢复、修订历史、Git / GitHub 备份（本地裸仓库与假 `gh` 模拟，不访问真实 GitHub）、AI 辅助 P0/P1/P2 接口（规划 / 大纲检查 / 全文统稿 / 笔记挂接建议 / 项目 AI 偏好注入 / 笔记要点 / 批量建议归类 / 阅读小结及只读与校验规则）、AI 对话 SSE 接口（含相邻小节）、写作统计接口、规范档案 / 学术检查接口 / 指南提取（规则 + 模型）/ Word 版式预览 / Profile 导出 DOCX（含单元格底色与表注）/ 应用级 AI 偏好持久化 / 导出后自动打开（副本落 `exports/`） |
+| `host-test.mjs` | 服务端 HTTP 全流程：存储与保存协议、Zotero 同步与数据交换、富文本 / 导出、回收站与备份恢复、修订历史、Git / GitHub 备份（本地裸仓库与假 `gh` 模拟，不访问真实 GitHub）、AI 辅助 P0/P1/P2 接口（规划 / 大纲检查 / 全文统稿 / 笔记挂接建议 / 项目 AI 偏好注入 / 笔记要点 / 批量建议归类 / 阅读小结及只读与校验规则）、AI 对话 SSE 接口（含相邻小节）、写作统计接口、规范档案 / 学术检查接口 / 指南提取（规则 + 模型）/ Word 版式预览 / Profile 导出 DOCX（含单元格底色与表注）/ 应用级 AI 偏好持久化 / 导出后自动打开（副本落 `exports/`）、Word 原生 OMML、全部附件健康、合并笔记成员级差异、逐作者 `creatorType` |
 
 - 测试使用独立临时目录（`/tmp/wd-test-data` 等），**不要改动真实数据目录 `~/.dsh/writing-desk`**；手工验证可用 `WRITING_DESK_DATA_DIR=/tmp/wd-dev-data`。
 - 常用开关：`WRITING_DESK_DISABLE_OPEN=1`（测试中不调用系统打开）、`WRITING_DESK_DISABLE_PDFTOTEXT=1`；Git 备份可执行文件可用 `WRITING_DESK_GIT_BIN` / `WRITING_DESK_GH_BIN` 覆盖，`WRITING_DESK_GIT_ALLOW_LOCAL=1` 与 `WRITING_DESK_GIT_LOCAL_REMOTE_DIR` 仅用于测试模拟本地远程仓库。
@@ -209,7 +211,7 @@ npm test                          # 构建并运行全部测试（最后运行 h
 - `src/shared/`：服务端与客户端共用的纯函数（`outline-core.js`、`rich-text.js`、`paste-format.js`、`citations-format.js`、`zotero-note-inline.js`、`ref-override.js`、`writing-stats.js`、`assistant-format.js`、`text-health.js`、`style-profiles.js`、`academic-checks.js`、`smart-quotes.js`、`shortcut-utils.js`），构建时拼入 `client.js`。
 - `src/editor/`：ProseMirror 编辑器源码（`schema.js`、`index.js`、`paste.js`、`caption-edit.js`；智能引号插件在 `index.js`），由 `scripts/editor-bundle.mjs` 打包后内嵌进 `client.js`。
 - `src/client/`：客户端源码（按文件名序号拼接）：常量与样式表 `01*`、基础与状态 `02–07`、项目 / 笔记 / 打开 / 导入 / 文献 / 大纲 / 素材 / AI / 版本 / 导出 / 回收站 / 设置 `08–18b`、规范档案与检查栏 `18c`、渲染层 `19*`、渲染根 `20-render-root.js`、快捷键与快速跳转 `20b` / `20c`、挂载与宿主入口 `21*` / `22*`。
-- `src/assets/katex.css`：自包含 KaTeX 样式（由 `scripts/build-katex-css.mjs` 生成），客户端首次出现公式节点时按需加载。
+- `src/math-omml.js` / `src/math-markdown.js`：服务端 LaTeX ↔ OMML 转换入口（构建为 `src/assets/math-omml.bundle.mjs`，含第三方许可文本 `src/assets/math-omml.LICENSES.txt`）与数学标记扫描 / 原始 TeX 恢复；`src/assets/katex.css`：自包含 KaTeX 样式（由 `scripts/build-katex-css.mjs` 生成），客户端首次出现公式节点时按需加载。
 - `scripts/`：构建脚本、测试脚本与一次性数据修复脚本 `repair-truncated-notes.mjs`。
 - `client.js` / `client.js.map`：构建产物；`cordis.patch.yml`：向宿主 profile 注入插件行。
 - `docs/`：文档索引见 [docs/README.md](./docs/README.md)。

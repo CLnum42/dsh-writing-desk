@@ -1765,6 +1765,48 @@ console.log('zotero import unit ok')
     if (zoteroNoteTarget(noteAnn('PDF1'), { key: 'R1' }).url !== 'zotero://open-pdf/library/items/PDF1?page=3&annotation=ANN1') throw new Error('未同步过附件信息的旧文献应保持原打开方式')
   }
 
+  // — 2b. 非 PDF 附件也进入健康检查（大小 / 移除 / 新增），且不依赖 PDF 主附件 —
+  {
+    const pAtt = 'p_p1_all_attachments'
+    st.createProject({ id: pAtt, name: '全附件健康', createdAt: t0, updatedAt: t0, zotero: { libraryID: 1, collectionKey: 'ROOT', includeSubcollections: false } })
+    const aTree = [{ key: 'ROOT', name: '项目', subcollections: [] }]
+    const aItems = { ROOT: [
+      { key: 'AT1', itemType: 'journalArticle', title: '只有网页快照', date: '2020', attachments: [{ key: 'SNAP1', contentType: 'text/html', size: 500, filename: '快照.html', title: '网页快照' }] },
+      { key: 'AT2', itemType: 'journalArticle', title: 'PDF 加补充附件', date: '2020', attachments: [
+        { key: 'PDF9', contentType: 'application/pdf', size: 900, filename: '正文.pdf', title: '正文' },
+        { key: 'SUP1', contentType: 'application/pdf', size: 300, filename: '附录.pdf', title: '附录' },
+        { key: 'IMG9', contentType: 'image/png', size: 200, filename: '图.png', title: '图片' },
+      ] },
+    ] }
+    const afz = { getCollections: async () => aTree, getCollectionItems: async k => aItems[k] || [], getItemDetails: async k => ({ key: k }) }
+    const a0 = await syncRefs(st, afz, st.getProject(pAtt))
+    if (a0.changes.attachments.length) throw new Error('全附件首轮同步不应报附件变化')
+    const aRef1 = a0.refs.find(r => r.key === 'AT1')
+    if (!Array.isArray(aRef1.attachments) || aRef1.attachments.length !== 1 || aRef1.attachments[0].key !== 'SNAP1' || aRef1.attachments[0].contentType !== 'text/html') {
+      throw new Error('文献应记录全部附件快照：' + JSON.stringify(aRef1 && aRef1.attachments))
+    }
+    aItems.ROOT[0].attachments[0].size = 520
+    aItems.ROOT[1].attachments = aItems.ROOT[1].attachments.filter(x => x.key !== 'IMG9')
+    const a1 = await syncRefs(st, afz, st.getProject(pAtt))
+    const aAt = a1.changes.attachments
+    if (aAt.length !== 2 || aAt.find(x => x.key === 'AT1').kind !== 'modified' || aAt.find(x => x.key === 'AT2').kind !== 'removed') {
+      throw new Error('非 PDF 附件的大小变化 / 移除应被报告：' + JSON.stringify(aAt))
+    }
+    const aDetail1 = aAt.find(x => x.key === 'AT1').details
+    if (!aDetail1 || aDetail1.modified[0].key !== 'SNAP1' || aDetail1.modified[0].before.size !== 500 || aDetail1.modified[0].after.size !== 520) {
+      throw new Error('非 PDF 附件变化应带具体哪个附件及前后大小：' + JSON.stringify(aDetail1))
+    }
+    const aDetail2 = aAt.find(x => x.key === 'AT2').details
+    if (!aDetail2 || !aDetail2.removed.some(x => x.key === 'IMG9')) throw new Error('应指出被移除的是非 PDF 附件 IMG9：' + JSON.stringify(aDetail2))
+    const aRefs2 = new Map(a1.refs.map(r => [r.key, r]))
+    if (aRefs2.get('AT2').pdfKey !== 'PDF9' || aRefs2.get('AT2').attachmentChangeKind !== 'removed') throw new Error('PDF 未变时仍应保留原 PDF 并标附件变化')
+    aItems.ROOT[0].attachments.push({ key: 'SNAP2', contentType: 'text/html', size: 80, filename: '补充.html', title: '补充快照' })
+    const a2 = await syncRefs(st, afz, st.getProject(pAtt))
+    if (a2.changes.attachments.length !== 1 || a2.changes.attachments[0].kind !== 'added' || !a2.changes.attachments[0].details.added.some(x => x.key === 'SNAP2')) {
+      throw new Error('非 PDF 新增附件也应报告：' + JSON.stringify(a2.changes.attachments))
+    }
+  }
+
   // — 4. 冲突三选：keep-local / take-remote / fork-both —
   {
     const np = 'p_p1_notes'
@@ -1939,6 +1981,21 @@ console.log('zotero import unit ok')
   await J('PATCH', `/projects/${opid}/refs/RO/override`, { field: 'title', value: '本地修正题名' })
   const co = await J('PATCH', `/projects/${opid}/refs/RO/override`, { field: 'creators', value: '朱振武\nHawkes, David' })
   if (!Array.isArray(co.ref.creators) || co.ref.creators.length !== 2 || co.ref.creators[0].lastName !== '朱振武' || co.ref.creators[0].firstName !== '' || co.ref.creators[1].lastName !== 'Hawkes' || co.ref.creators[1].firstName !== 'David' || co.ref.creators[1].creatorType !== 'author') throw new Error('作者覆盖归一化不符：' + JSON.stringify(co.ref.creators))
+  // 逐作者 creatorType：数组覆盖保留每位作者类型；只剩类型不同也应存为本地修正，并随有效文献 / 快照冻结
+  const typedCo = await J('PATCH', `/projects/${opid}/refs/RO/override`, { field: 'creators', value: [
+    { lastName: '朱振武', firstName: '', creatorType: 'author' },
+    { lastName: 'Hawkes', firstName: 'David', creatorType: 'translator' },
+  ] })
+  if (typedCo.ref.creators[1].creatorType !== 'translator' || !typedCo.fields.includes('creators')) throw new Error('逐作者 creatorType 覆盖不符：' + JSON.stringify(typedCo.ref.creators))
+  const sameNamesDifferentType = await J('PATCH', `/projects/${opid}/refs/RO/override`, { field: 'creators', value: [
+    { lastName: '朱振武', firstName: '', creatorType: 'author' },
+    { lastName: 'Hawkes', firstName: 'David', creatorType: 'editor' },
+  ] })
+  if (sameNamesDifferentType.ref.creators[1].creatorType !== 'editor' || !sameNamesDifferentType.fields.includes('creators')) throw new Error('只有 creatorType 不同仍应作为有效的作者覆盖')
+  await J('PATCH', `/projects/${opid}/refs/RO/override`, { field: 'creators', value: [
+    { lastName: '朱振武', firstName: '', creatorType: 'author' },
+    { lastName: 'Hawkes', firstName: 'David', creatorType: 'translator' },
+  ] })
   if (co.ref.localOverrideOriginals.creators[0].lastName !== '张' || co.ref.localOverrideOriginals.creators[0].firstName !== '三') throw new Error('作者覆盖应保留 Zotero 原值')
   const io = await J('PATCH', `/projects/${opid}/refs/RO/override`, { field: 'itemType', value: 'bookSection' })
   if (io.ref.itemType !== 'bookSection' || io.ref.localOverrideOriginals.itemType !== 'journalArticle') throw new Error('类型覆盖不符：' + JSON.stringify({ itemType: io.ref.itemType, orig: io.ref.localOverrideOriginals }))
@@ -1967,7 +2024,7 @@ console.log('zotero import unit ok')
   const snapAll = await J('POST', `/projects/${opid}/versions`, { reason: 'manual', label: '扩展修正版' })
   const snapAllRefs = seed.getVersionSnapshot(opid, snapAll.version.id).refs
   const sr = snapAllRefs[0]
-  if (sr.title !== '本地修正题名' || sr.itemType !== 'bookSection' || sr.creators[1].lastName !== 'Hawkes' || sr.tags.join('|') !== '原标签|重要参考' || sr.abstractNote !== '本地摘要' || sr.localCorrected !== true) throw new Error('版本快照应冻结扩展修正值并标 localCorrected：' + JSON.stringify(sr).slice(0, 260))
+  if (sr.title !== '本地修正题名' || sr.itemType !== 'bookSection' || sr.creators[1].lastName !== 'Hawkes' || sr.creators[1].creatorType !== 'translator' || sr.tags.join('|') !== '原标签|重要参考' || sr.abstractNote !== '本地摘要' || sr.localCorrected !== true) throw new Error('版本快照应冻结扩展修正值（含逐作者 creatorType）并标 localCorrected：' + JSON.stringify(sr).slice(0, 260))
   const fakeZ3 = { calls: [], async getCitation(o) { this.calls.push(o); return { content: '不应出现' } } }
   const fdSnap = await formatDocument({ chapters: seed.getOutline(opid), refs: snapAllRefs, styleKey: 'gb7714', zotero: fakeZ3 })
   if (fakeZ3.calls.length !== 0 || !fdSnap.references[0].includes('本地修正题名')) throw new Error('按版本导出应使用冻结的修正文献并绕开 Zotero：' + fdSnap.references[0])
@@ -2065,13 +2122,20 @@ console.log('zotero import unit ok')
   if (res2.merged.length !== 1 || JSON.stringify(annotationIdsOf(kept2)) !== JSON.stringify(['B1', 'B2', 'B3', 'B5']) || kept2.title !== '条目一 · p.12 · 合并批注（4 条）' || !kept2.content.endsWith('第四条')) {
     throw new Error('再次合并应顺延批注 id 并更新标题：' + JSON.stringify({ ids: annotationIdsOf(kept2), t: kept2.title }))
   }
+  if (!Array.isArray(kept2.source.memberSnapshots) || kept2.source.memberSnapshots.length !== 4 || kept2.source.memberSnapshots[2].annotationId !== 'B3' || kept2.source.memberSnapshots[1].content !== '第二条高亮') {
+    throw new Error('合并笔记应保存逐成员快照（再次合并顺延）：' + JSON.stringify(kept2.source.memberSnapshots))
+  }
   // 合并笔记与 Zotero 改动同步：一致算 unchanged；成员变了算 edited（不覆盖）；成员被删不算自动删
   const sp = 'p_unit_merge_sync'
   st.createProject({ id: sp, name: '合并同步', createdAt: t0, updatedAt: t0 })
   st.saveRefs(sp, [{ key: 'IT1', title: '条目一' }])
   st.saveNotes(sp, [{
     id: 'nm', title: '条目一 · p.3 · 合并批注（2 条）', content: '第一条\n\n第二条', kind: 'zotero-annotation', tags: [],
-    source: { kind: 'zotero-annotation', itemKey: 'IT1', attachmentKey: '', annotationId: 'A1', annotationIds: ['A1', 'A2'], annotationType: 'highlight', page: 3, color: '#ffd400', merged: true },
+    source: { kind: 'zotero-annotation', itemKey: 'IT1', attachmentKey: '', annotationId: 'A1', annotationIds: ['A1', 'A2'], annotationType: 'highlight', page: 3, color: '#ffd400', merged: true,
+      memberSnapshots: [
+        { annotationId: 'A1', title: '条目一 · p.3 · 批注', content: '第一条', tags: [], color: '#ffd400', page: 3, annotationType: 'highlight', attachmentKey: '' },
+        { annotationId: 'A2', title: '条目一 · p.3 · 批注', content: '第二条', tags: [], color: '#ffd400', page: 3, annotationType: 'highlight', attachmentKey: '' },
+      ] },
     edited: true, createdAt: t0, updatedAt: t0,
   }])
   const zmap = { A1: { type: 'highlight', content: '第一条', page: 3, color: '#ffd400' }, A2: { type: 'highlight', content: '第二条', page: 3, color: '#ffd400' } }
@@ -2081,11 +2145,23 @@ console.log('zotero import unit ok')
   zmap.A2.content = '第二条（Zotero 里改过）'
   const c2 = await checkZoteroSync(st, zmock, st.getProject(sp))
   if (c2.edited.length !== 1 || c2.edited[0].noteId !== 'nm' || c2.edited[0].changes[0] !== 'content') throw new Error('成员内容变了：合并笔记只对照、归入「手动改过」保护：' + JSON.stringify(c2.edited))
+  if (!Array.isArray(c2.edited[0].memberDiffs) || c2.edited[0].memberDiffs.length !== 1 || c2.edited[0].memberDiffs[0].annotationId !== 'A2'
+    || c2.edited[0].memberDiffs[0].index !== 2 || !c2.edited[0].memberDiffs[0].changes.includes('content')) {
+    throw new Error('合并笔记应列出哪个成员变了（成员 2 / A2 / 内容）：' + JSON.stringify(c2.edited[0].memberDiffs))
+  }
   const ap = await applyZoteroSync(st, zmock, st.getProject(sp), { noteIds: ['nm'] })
   if (ap.updated !== 0 || ap.skipped !== 1 || st.getNotes(sp).find(n => n.id === 'nm').content !== '第一条\n\n第二条') throw new Error('合并笔记不能被同步覆盖：' + JSON.stringify(ap))
+  zmap.A2.content = '第二条'
+  zmap.A2.color = '#5fb236'
+  const cColor = await checkZoteroSync(st, zmock, st.getProject(sp))
+  if (cColor.edited.length !== 1 || !Array.isArray(cColor.edited[0].memberDiffs) || !cColor.edited[0].memberDiffs[0].changes.includes('color')) {
+    throw new Error('仅非首位成员的颜色有变，也应由成员级 diff 检出：' + JSON.stringify(cColor.edited))
+  }
+  zmap.A2.color = '#ffd400'
   delete zmap.A2
   const c3 = await checkZoteroSync(st, zmock, st.getProject(sp))
   if (c3.deleted.length !== 1 || c3.deleted[0].noteId !== 'nm' || !st.getNotes(sp).some(n => n.id === 'nm')) throw new Error('某个成员批注在 Zotero 里找不到：应列入已找不到、不自动删：' + JSON.stringify(c3.deleted))
+  if (JSON.stringify(c3.deleted[0].missingMemberIds) !== JSON.stringify(['A2'])) throw new Error('已找不到的合并笔记应带缺失成员：' + JSON.stringify(c3.deleted[0]))
   // AI 排序解析 / 提示词 / 理由清洗
   const parsed = parseRankSuggestion('```json\n{"order":[{"i":2,"reason":"更贴题"},{"i":1,"reason":"次之"}]}\n```', 3)
   if (parsed.length !== 3 || parsed[0].i !== 2 || parsed[0].reason !== '更贴题' || parsed[1].i !== 1 || parsed[2].i !== 3 || parsed[2].reason !== '') throw new Error('排序解析不符：' + JSON.stringify(parsed))

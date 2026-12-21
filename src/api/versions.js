@@ -274,7 +274,6 @@ export function createVersionHandlers(shared) {
         layout,
         frontMatter,
       }
-      const hasMath = [...formatted.formatted.values()].some(md => /\$\$[^$\n]+\$\$|\$[^$\n]+\$/.test(String(md || '')))
       const buildExportWarnings = () => {
         const list = [...(formatted.warnings || [])]
         if (report.unresolvedXrefs && report.unresolvedXrefs.length) {
@@ -283,8 +282,8 @@ export function createVersionHandlers(shared) {
         if (report.missingImages && report.missingImages.length) {
           list.push(`有 ${report.missingImages.length} 张图片原图缺失，已保留图题文字但未导出图片`)
         }
-        if (format === 'docx' && hasMath) {
-          list.push('Word 导出中的公式以 LaTeX 文本（$...$ / $$...$$）保留，未转换为 Word 原生公式')
+        if (format === 'docx' && Array.isArray(report.mathFailures) && report.mathFailures.length) {
+          list.push(`有 ${report.mathFailures.length} 处公式未能转换为 Word 原生公式，已保留为 LaTeX 文本；请检查公式语法后重新导出`)
         }
         return [...new Set(list.filter(Boolean))]
       }
@@ -337,6 +336,8 @@ export function createVersionHandlers(shared) {
         'x-writing-desk-chapter-count': String(flat.length),
         'x-writing-desk-word-count': String(totalWords(chapters)),
         'x-writing-desk-template': encodeURIComponent(layout.template),
+        'x-writing-desk-math-count': String(report.mathCount || 0),
+        ...(Array.isArray(report.mathFailures) && report.mathFailures.length ? { 'x-writing-desk-math-failures': String(report.mathFailures.length) } : {}),
         ...(savedDocx ? { 'x-writing-desk-saved-path': encodeURIComponent(savedDocx) } : {}),
         'cache-control': 'no-store',
       })

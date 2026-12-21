@@ -1485,7 +1485,7 @@
     function renderRefDetail(refKey, backLabel = '列表') {
       const ref = S.data.refs.find(r => r.key === refKey)
       if (!ref) { S.ui.libDetail = null; return null }
-      const authors = (ref.creators || []).map(c => (c.lastName && c.firstName ? `${c.lastName} ${c.firstName}` : c.lastName || c.name || c.firstName || '')).filter(Boolean).join('; ')
+      const authors = (ref.creators || []).map(refCreatorDisplayLine).filter(Boolean).join('; ')
       const row = (k, v) => (v ? h('div', { class: 'row' }, h('span', { class: 'k' }, k), String(v)) : null)
       const nodes = refTreeNodes()
       const collPaths = (Array.isArray(ref.collectionKeys) ? ref.collectionKeys : []).map(k => refCollectionPath(k, nodes)).filter(Boolean)
@@ -1499,7 +1499,7 @@
           ref.status === 'leftProject' ? h('div', { class: 'wd-form-hint', title: '文献仍在 Zotero，只是不在本项目绑定的集合中' }, '已移出项目集合：仍在你的 Zotero 文献库里，记录保留、引用不受影响；移回集合后下次同步自动恢复。') : null,
           ref.status === 'missing' ? h('div', { class: 'wd-form-hint', style: { color: 'var(--wd-error)' } }, '已不在 Zotero：Zotero 里已查不到这条文献（可能已移入回收站或删除）。记录与引用都保留，引用检查会提示；恢复条目后下次同步自动恢复。') : null,
           ovFields.length ? h('div', { class: 'wd-form-hint' }, '本地已修正：' + ovFields.map(f => REF_OVERRIDE_LABELS[f] || f).join('、') + '。引用与导出以修正值为准，Zotero 原值保留，可在「修正引用字段」里留空恢复。') : null,
-          ref.attachmentChangedAt ? h('div', { class: 'wd-form-hint' }, '附件已变更：' + (({ replaced: 'PDF 附件已更换。旧批注的「在 Zotero 中打开」会改为打开文献条目并提示；建议在笔记同步面板核验已导入的批注。', removed: 'PDF 附件已移除。旧批注的打开链接会改为打开文献条目。', modified: 'PDF 附件大小有变，可能已重新识别或增删页；已导入的批注页码可能偏移，请核对（截图照旧保留）。' })[ref.attachmentChangeKind] || 'PDF 附件有变化，请核对批注页码与位置。')) : null,
+          ref.attachmentChangedAt ? h('div', { class: 'wd-form-hint' }, '附件已变更：' + (({ replaced: 'PDF 附件已更换。旧批注的「在 Zotero 中打开」会改为打开文献条目并提示；建议在笔记同步面板核验已导入的批注。', removed: '有附件被移除。旧批注的打开链接可能改为打开文献条目，请核对。', modified: '附件大小或类型有变，可能已重新识别或增删页；已导入的批注页码可能偏移，请核对（截图照旧保留）。', added: '新增了附件；已导入的批注与截图不受影响。' })[ref.attachmentChangeKind] || '附件有变化，请核对批注与附件位置。')) : null,
           row('标题：', ref.title),
           row('作者：', authors),
           row('年份：', fmtRefDate(ref.date)),

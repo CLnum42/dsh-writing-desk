@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { genId } from './store.js'
 import { str } from './util.js'
 import { zoteroHtmlToText, tidyExtractedText } from './zotero-html.js'
-import { annotationIdsOf, isMergedNote, buildMergedFields } from './note-merge.js'
+import { annotationIdsOf, isMergedNote, buildMergedFields, memberSnapshotsOf } from './note-merge.js'
 
 export function flattenCollections(nodes, parents = [], out = []) {
   for (const c of nodes || []) {
@@ -57,12 +57,19 @@ export function projectCollectionTree(tree, rootKey, includeSub = true) {
   return out
 }
 
-/** 条目附件摘要（P1 附件健康）：PDF 主附件的 key / 大小，以及全部附件 key。 */
+/** 条目附件摘要（P1 附件健康）：全部附件的 key / 标题 / 类型 / 大小，并保留旧 PDF 主附件字段。 */
 export function refAttachments(item) {
   const atts = Array.isArray(item && item.attachments) ? item.attachments.filter(a => a && a.key) : []
   const pdf = atts.find(a => /pdf/i.test(String(a.contentType || '')) || /\.pdf$/i.test(String(a.filename || a.title || '')))
   return {
     attachmentKeys: atts.map(a => String(a.key)),
+    attachments: atts.map(a => ({
+      key: String(a.key),
+      title: String(a.title || a.filename || '').slice(0, 400),
+      filename: String(a.filename || '').slice(0, 400),
+      contentType: String(a.contentType || '').slice(0, 120),
+      size: Math.max(0, Math.round(Number(a.size) || 0)),
+    })),
     pdfKey: pdf ? String(pdf.key) : '',
     pdfSize: pdf ? (Number(pdf.size) || 0) : 0,
   }
@@ -92,9 +99,66 @@ export function mapRef(item) {
     language: item.language || '',
     collectionKeys: [],
     attachmentKeys: att.attachmentKeys,
+    attachments: att.attachments,
     pdfKey: att.pdfKey,
     pdfSize: att.pdfSize,
   }
+}
+
+function attachmentSnapshotOfRef(ref) {
+  if (Array.isArray(ref && ref.attachments)) {
+    return ref.attachments.filter(a => a && a.key).map(a => ({
+      key: String(a.key), title: String(a.title || a.filename || ''), filename: String(a.filename || ''),
+      contentType: String(a.contentType || ''), size: Math.max(0, Math.round(Number(a.size) || 0)),
+    }))
+  }
+  if (Array.isArray(ref && ref.attachmentKeys)) {
+    return ref.attachmentKeys.filter(Boolean).map(key => ({
+      key: String(key), title: '', filename: '',
+      contentType: String(key) === String(ref.pdfKey || '') ? 'application/pdf' : '',
+      size: String(key) === String(ref.pdfKey || '') ? (Number(ref.pdfSize) || 0) : 0,
+    }))
+  }
+  return null
+}
+
+/**
+ * Compare every attachment (not just the primary PDF). Returns null when the old
+ * record predates attachment snapshots, so the first sync after upgrade is silent.
+ */
+export function diffRefAttachments(oldRef, nextRef) {
+  const from = attachmentSnapshotOfRef(oldRef)
+  const to = attachmentSnapshotOfRef(nextRef)
+  if (from === null || to === null) return null
+  const fromBy = new Map(from.map(a => [a.key, a]))
+  const toBy = new Map(to.map(a => [a.key, a]))
+  const removed = from.filter(a => !toBy.has(a.key))
+  const added = to.filter(a => !fromBy.has(a.key))
+  const modified = to.filter(a => {
+    const b = fromBy.get(a.key)
+    if (!b) return false
+    return (b.size > 0 && a.size > 0 && b.size !== a.size)
+      || (!!b.contentType && !!a.contentType && b.contentType !== a.contentType)
+      || (!!b.filename && !!a.filename && b.filename !== a.filename)
+      || (!!b.title && !!a.title && b.title !== a.title)
+  }).map(a => {
+    const b = fromBy.get(a.key)
+    return {
+      key: a.key, title: a.title || b.title || a.key,
+      before: { size: b.size, contentType: b.contentType, filename: b.filename, title: b.title },
+      after: { size: a.size, contentType: a.contentType, filename: a.filename, title: a.title },
+    }
+  })
+  const oldPdf = String(oldRef.pdfKey || '')
+  const newPdf = String(nextRef.pdfKey || '')
+  let kind = ''
+  if (oldPdf && newPdf && oldPdf !== newPdf) kind = 'replaced'
+  else if (oldPdf && !newPdf) kind = 'removed'
+  else if (oldPdf && newPdf && oldPdf === newPdf && oldRef.pdfSize && nextRef.pdfSize && Number(oldRef.pdfSize) !== Number(nextRef.pdfSize)) kind = 'modified'
+  else if (removed.length) kind = 'removed'
+  else if (modified.length) kind = 'modified'
+  else if (added.length) kind = 'added'
+  return { kind, removed, added, modified }
 }
 
 /** 书目元数据字段（变化时触发「元信息有更新」，比较与哈希只看这些字段；集合归属另算）。 */
@@ -196,15 +260,15 @@ export async function syncRefs(store, zotero, project) {
       if (movedCols) changes.moved.push({ key: r.key, title: next.title || r.key, from: oldCols, to: newCols })
       const wasOut = old.status === 'leftProject' || old.status === 'missing'
       if (wasOut) changes.restored.push({ key: r.key, title: next.title || r.key, from: old.status })
-      // 附件健康：PDF 附件被替换 / 移除 / 同 key 但大小变了（可能重新 OCR 或加页）→ 提示，不改批注页码
-      const oldPdf = String(old.pdfKey || '')
-      const newPdf = String(next.pdfKey || '')
-      let attKind = ''
-      if (oldPdf && newPdf && oldPdf !== newPdf) attKind = 'replaced'
-      else if (oldPdf && !newPdf) attKind = 'removed'
-      else if (oldPdf && newPdf && oldPdf === newPdf && old.pdfSize && next.pdfSize && Number(old.pdfSize) !== Number(next.pdfSize)) attKind = 'modified'
+      // 附件健康：比较全部附件（PDF 主附件 + 其他附件）；只提示，不改批注页码
+      const attDiff = diffRefAttachments(old, next)
+      const attKind = attDiff ? attDiff.kind : ''
       if (attKind) {
-        changes.attachments.push({ key: r.key, title: next.title || r.key, kind: attKind, from: oldPdf, to: newPdf })
+        changes.attachments.push({
+          key: r.key, title: next.title || r.key, kind: attKind,
+          from: String(old.pdfKey || ''), to: String(next.pdfKey || ''),
+          details: { removed: attDiff.removed, added: attDiff.added, modified: attDiff.modified },
+        })
         next.attachmentChangedAt = now
         next.attachmentChangeKind = attKind
       } else if (old.attachmentChangedAt) {
@@ -516,6 +580,46 @@ export function diffDraftAgainstNote(note, draft) {
   return changes
 }
 
+function mergedMemberChanges(snapshot, draft) {
+  const changes = []
+  if (normalizeNoteText(snapshot.content) !== normalizeNoteText(draft.content)) changes.push('content')
+  if (snapshot.legacy === true) return changes
+  if (String(snapshot.title || '') !== String(draft.title || '')) changes.push('title')
+  if (JSON.stringify(snapshot.tags || []) !== JSON.stringify(draft.tags || [])) changes.push('tags')
+  const src = draft.source || {}
+  if ((snapshot.color || '') !== (src.color || '')) changes.push('color')
+  if ((snapshot.page ?? null) !== (src.page ?? null)) changes.push('page')
+  if ((snapshot.annotationType || '') !== (src.annotationType || '')) changes.push('type')
+  return changes
+}
+
+/** Per-annotation changes for a merged note: answer 「which member changed?」 before the aggregate diff. */
+export function mergedMemberDiffs(note, ids, byKey, itemKey) {
+  const snapshots = memberSnapshotsOf(note)
+  if (!snapshots.length) return []
+  const snapById = new Map(snapshots.map(s => [s.annotationId, s]))
+  const out = []
+  for (let i = 0; i < ids.length; i++) {
+    const id = ids[i]
+    const snapshot = snapById.get(id)
+    const draft = byKey.get(`${itemKey}::${id}`)
+    if (!snapshot || !draft) continue
+    const changes = mergedMemberChanges(snapshot, draft)
+    if (!changes.length) continue
+    const src = draft.source || {}
+    out.push({
+      annotationId: id,
+      index: i + 1,
+      title: draft.title || snapshot.title || '',
+      legacy: snapshot.legacy === true,
+      changes,
+      from: { title: snapshot.title || '', content: snapshot.content || '', color: snapshot.color || '', page: snapshot.page ?? null, tags: snapshot.tags || [] },
+      to: { title: draft.title || '', content: draft.content || '', color: src.color || '', page: src.page ?? null, tags: draft.tags || [] },
+    })
+  }
+  return out
+}
+
 /**
  * 把草稿合并进项目笔记。读 → 改 → 写整个过程在 withProject 锁内完成，
  * 抓取期间用户新建 / 改过的笔记不会被覆盖。
@@ -666,22 +770,26 @@ export async function checkZoteroSync(store, zotero, project) {
     out.checked++
     const src = n.source || {}
     let d
+    let missingMemberIds = []
     if (isMergedNote(n)) {
       // 同页合并的笔记：把成员的现内容按 annotationIds 顺序拼回「合并后的样子」再对照
       const ids = annotationIdsOf(n)
       const parts = ids.map(id => byKey.get(`${src.itemKey}::${id}`))
-      if (!parts.some(p => !p)) d = buildMergedFields(parts, '')
+      missingMemberIds = ids.filter((id, i) => !parts[i])
+      if (!missingMemberIds.length) d = buildMergedFields(parts, '')
       else d = null
     } else {
       d = byKey.get(`${src.itemKey}::${src.annotationId}`)
     }
     if (!d) {
-      out.deleted.push({ noteId: n.id, title: n.title || '', page: src.page ?? null, itemKey: src.itemKey, annotationType: src.annotationType || '' })
+      out.deleted.push({ noteId: n.id, title: n.title || '', page: src.page ?? null, itemKey: src.itemKey, annotationType: src.annotationType || '', ...(missingMemberIds.length ? { missingMemberIds } : {}) })
       continue
     }
+    const memberDiffs = isMergedNote(n) ? mergedMemberDiffs(n, annotationIdsOf(n), byKey, src.itemKey) : []
     // P1：「保留我的」之后记住被拒绝的 Zotero 版本指纹；Zotero 没再变就不再提示，真变了才会重新出现
-    if (n.remoteDismissedHash && n.remoteDismissedHash === noteBaseHash(d.title, d.content)) { out.unchanged++; continue }
-    const changes = diffDraftAgainstNote(n, d)
+    if (n.remoteDismissedHash && n.remoteDismissedHash === noteBaseHash(d.title, d.content) && !memberDiffs.length) { out.unchanged++; continue }
+    let changes = diffDraftAgainstNote(n, d)
+    if (memberDiffs.length) changes = [...new Set([...changes, ...memberDiffs.flatMap(m => m.changes)])]
     if (!changes.length) { out.unchanged++; continue }
     const row = {
       noteId: n.id,
@@ -689,6 +797,7 @@ export async function checkZoteroSync(store, zotero, project) {
       changes,
       from: { title: n.title || '', content: String(n.content || ''), color: src.color || '', page: src.page ?? null, tags: n.tags || [] },
       to: { title: d.title || '', content: String(d.content || ''), color: (d.source && d.source.color) || '', page: (d.source && d.source.page) ?? null, tags: d.tags || [] },
+      ...(memberDiffs.length ? { memberDiffs } : {}),
     }
     // 本地改过（有基线比指纹，旧数据看 edited）且 Zotero 也变了 → 冲突 / 保留我的（兼容字段名 edited）
     if (isNoteLocallyDirty(n)) out.edited.push({ ...row, localDirty: true })
@@ -857,6 +966,9 @@ export async function resolveZoteroConflict(store, zotero, project, noteId, acti
       return { action, changed: true, note }
     }
     if (action === 'keep-local') {
+      if (isMergedNote(note) && d.source && Array.isArray(d.source.memberSnapshots)) {
+        note.source = { ...(note.source || {}), memberSnapshots: d.source.memberSnapshots }
+      }
       note.sourceBase = { hash: noteBaseHash(note.title, note.content), syncedAt: now }
       note.remoteDismissedHash = noteBaseHash(d.title, d.content)
       delete note.edited

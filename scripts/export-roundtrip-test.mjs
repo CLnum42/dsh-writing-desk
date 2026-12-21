@@ -1,7 +1,7 @@
 /**
  * 导出完备性与「外部修改回导」测试：
  * 1. DOCX 结构校验（脚注 / 尾注 XML 合法性、超链接、书签、自定义导出清单、单章题名不重复）；
- * 2. 导出质量告警（交叉引用失效、图片缺失、Word 公式说明）；
+ * 2. 导出质量告警（交叉引用失效、图片缺失）与 Word 原生 OMML 公式；
  * 3. Markdown / DOCX 原样往返（未修改 → 基线完全一致）；
  * 4. Markdown 外部修改 → 预览 → 应用：保留未修改段落的文献引用结构化节点、更新注释、生成新版本与 before-import 快照；
  * 5. stale（导出后本地又改过）确认流程；
@@ -82,7 +82,7 @@ try {
     '',
     '第三段文末，含失效引用 [[xref:no_such_target|见]]。',
   ].join('\n')
-  const ch2Draft = '第二章原有正文，含公式 $x^2$。'
+  const ch2Draft = '第二章原有正文，含公式 $x^2$。\n\n$$\\frac{a}{b}$$\n\n公式段落之后的正文。'
   const saved = await J('PUT', `/projects/${pid}/outline`, {
     chapters: [
       { id: 'ch_one', title: '第一章 导论', draft: ch1Draft, comments: [{ id: 'cm1', marker: 1, body: '脚注初始内容', exportable: true }], children: [] },
@@ -107,10 +107,21 @@ try {
   check('DOCX 含章节回导书签', docXml.includes('_wd_ch_ch_one') && docXml.includes('_wd_ch_ch_two'))
   check('DOCX 嵌入导出清单自定义属性', customXml.includes('wd_export_meta') && customXml.includes('导出回导测试'))
   check('DOCX 文档题名不重复输出', (docXml.match(/第一章 导论/g) || []).length === 1 && docXml.includes('>导出回导测试<'))
+  check('DOCX 公式导出为 Word 原生 OMML（行内 m:oMath / 块级 m:oMathPara）',
+    /<m:oMath\b/.test(docXml) && /<m:oMathPara\b/.test(docXml) && /<m:f>/.test(docXml) && /<m:sSup>/.test(docXml),
+    docXml.slice(Math.max(0, docXml.indexOf('m:oMath') - 100), docXml.indexOf('m:oMath') + 260))
+  check('DOCX 导出响应带公式计数，成功转换不再报「LaTeX 文本」降级告警',
+    dxWhole.res.headers.get('x-writing-desk-math-count') === '2' && !dxWhole.res.headers.get('x-writing-desk-math-failures'),
+    JSON.stringify({ count: dxWhole.res.headers.get('x-writing-desk-math-count'), failures: dxWhole.res.headers.get('x-writing-desk-math-failures') }))
+  const mathMeta = readDocxForImport(dxWhole.buf).meta
+  const mathSnap = mathMeta && mathMeta.chapters.find(c => c.id === 'ch_two')?.math
+  check('导出清单保存每章原始 TeX（回导时可还原未改公式的写法）',
+    Array.isArray(mathSnap) && mathSnap.length === 2 && mathSnap[0].tex === 'x^2' && !mathSnap[0].display
+      && mathSnap[1].tex === '\\frac{a}{b}' && mathSnap[1].display === true, JSON.stringify(mathSnap))
   const warnHeader = dxWhole.res.headers.get('x-writing-desk-warnings') || ''
   const dxWarnings = JSON.parse(decodeURIComponent(warnHeader))
-  check('DOCX 导出告警含失效交叉引用 / 缺图 / 公式说明',
-    dxWarnings.some(w => w.includes('交叉引用')) && dxWarnings.some(w => w.includes('图片')) && dxWarnings.some(w => w.includes('公式')),
+  check('DOCX 导出告警含失效交叉引用 / 缺图，且不误报公式降级',
+    dxWarnings.some(w => w.includes('交叉引用')) && dxWarnings.some(w => w.includes('图片')) && !dxWarnings.some(w => w.includes('公式')),
     JSON.stringify(dxWarnings))
 
   const dxSingle = await raw('POST', `/projects/${pid}/export`, { format: 'docx', chapterIds: ['ch_two'] })

@@ -2332,7 +2332,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const savedRefs = S.data.refs
   server.syncData = {
     checkedAt: '', checked: 2, unchanged: 0, changed: [], orphaned: 0, failed: 0, errors: [],
-    edited: [{ noteId: 'n_edit1', title: '改过的批注', changes: ['content'], localDirty: true, from: { content: '旧内容', title: '改过的批注', color: '', page: 1, tags: [] }, to: { content: '新内容', title: '改过的批注', color: '', page: 1, tags: [] } }],
+    edited: [{ noteId: 'n_edit1', title: '改过的批注', changes: ['content'], localDirty: true, from: { content: '旧内容', title: '改过的批注', color: '', page: 1, tags: [] }, to: { content: '新内容', title: '改过的批注', color: '', page: 1, tags: [] },
+      memberDiffs: [{ annotationId: 'A2', index: 2, title: '条目一 · p.3 · 批注', changes: ['content'], from: { content: '第二条（旧快照）', title: '条目一 · p.3 · 批注', color: '', page: 3, tags: [] }, to: { content: '第二条（Zotero 里改过）', title: '条目一 · p.3 · 批注', color: '', page: 3, tags: [] } }] }],
     deleted: [{ noteId: 'n_gone1', title: '被删的批注', page: 2 }],
   }
   server.syncCalls = []
@@ -2341,6 +2342,9 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   let modal = doc.body.querySelector('.wd-modal')
   let mtxt = modal ? textOf(modal) : ''
   check('同步面板 P1：两边都改过的行带「保留我的 / 采用 Zotero / 并存两条」、已找不到的行带「转为独立笔记」', !!modal && mtxt.includes('保留我的') && mtxt.includes('采用 Zotero') && mtxt.includes('并存两条') && mtxt.includes('转为独立笔记'), mtxt.slice(0, 260))
+  check('同步面板：合并笔记逐成员 diff（成员 2 / A2 / 内容）显示在聚合对比之前',
+    !!modal && mtxt.includes('Zotero 成员变化（1）') && mtxt.includes('成员 2') && mtxt.includes('第二条（旧快照）') && mtxt.includes('第二条（Zotero 里改过）'),
+    mtxt.slice(0, 500))
   const btnByText = (root, text) => root.querySelectorAll('button').find(b => textOf(b) === text)
   const keepBtn = btnByText(modal, '保留我的')
   if (keepBtn) fire(keepBtn, 'click', { target: keepBtn })
@@ -2365,7 +2369,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   await sleep(5)
   check('关闭同步面板后弹窗移除', !doc.body.querySelector('.wd-modal'))
   // 文献同步结果弹窗：字段级 diff、移出集合 / 已不在 Zotero 分组
-  const changes = { added: [{ key: 'K1', title: '新文献' }], updated: [{ key: 'K2', title: '旧文献', fields: ['title', 'date'] }], moved: [], leftProject: [{ key: 'K3', title: '移出的文献' }], missing: [{ key: 'K4', title: '删掉的文献' }], restored: [], attachments: [{ key: 'K5', title: '换了附件的文献', kind: 'replaced' }], unverified: [], unchanged: 2 }
+  const changes = { added: [{ key: 'K1', title: '新文献' }], updated: [{ key: 'K2', title: '旧文献', fields: ['title', 'date'] }], moved: [], leftProject: [{ key: 'K3', title: '移出的文献' }], missing: [{ key: 'K4', title: '删掉的文献' }], restored: [], attachments: [{ key: 'K5', title: '换了附件的文献', kind: 'replaced', details: { removed: [{ key: 'OLDPDF', filename: '旧.pdf' }], added: [{ key: 'NEWPDF', filename: '新.pdf' }], modified: [] } }], unverified: [], unchanged: 2 }
   check('文献 changes 变更总数：新增 + 元信息 + 移动 + 移出 + 缺失 + 恢复 + 附件', client.refSyncChangeTotal(changes) === 5, client.refSyncChangeTotal(changes))
   client.openRefSyncResultModal({ changes, count: 6 })
   await sleep(10)
@@ -2373,6 +2377,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const rtxt = rm ? textOf(rm) : ''
   check('文献同步结果弹窗列出元信息字段、附件变化、移出集合与已不在 Zotero 说明',
     !!rm && rtxt.includes('文献同步结果') && rtxt.includes('题名、年份') && rtxt.includes('附件变化') && rtxt.includes('PDF 附件已更换') && rtxt.includes('换了附件的文献') && rtxt.includes('已移出项目集合') && rtxt.includes('已不在 Zotero') && rtxt.includes('新文献') && rtxt.includes('删掉的文献'), rtxt.slice(0, 360))
+  check('文献同步结果弹窗列出具体附件移除 / 新增的详情（不只看 PDF 主附件）',
+    !!rm && rtxt.includes('移除：旧.pdf') && rtxt.includes('新增：新.pdf'), rtxt.slice(0, 500))
   const okBtn = rm && btnByText(rm, '知道了')
   if (okBtn) fire(okBtn, 'click', { target: okBtn })
   await sleep(5)
@@ -2477,7 +2483,16 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && textOf(ovModal).includes('每行一位作者') && textOf(ovModal).includes('多个标签用分号'),
     { tags: [cCre && cCre.tagName, cType && cType.tagName, cAbs && cAbs.tagName], text: ovModal ? textOf(ovModal).slice(0, 240) : '' })
   if (cTitle) cTitle.value = '本地修正题名'
-  if (cCre) cCre.value = '朱振武, Zhenwu\nHawkes, David'
+  if (cCre) {
+    cCre.value = '朱振武, Zhenwu\nHawkes, David'
+    fire(cCre, 'input', { target: cCre })
+  }
+  const cTypeSels = ovModal ? [...ovModal.querySelectorAll('select')].filter(s => /^第 \d+ 位作者类型$/.test(s.getAttribute('aria-label') || '')) : []
+  check('P2 前端：作者逐位显示 creatorType 下拉（默认作者，可改成译者）',
+    cTypeSels.length === 2 && cTypeSels[0].value === 'author' && cTypeSels[1].value === 'author'
+      && [...cTypeSels[0].querySelectorAll('option')].some(o => o.value === 'translator' && textOf(o) === '译者'),
+    cTypeSels.map(s => ({ label: s.getAttribute('aria-label'), value: s.value })))
+  if (cTypeSels[1]) cTypeSels[1].value = 'translator'
   if (cType) cType.value = 'bookSection'
   if (cTags) cTags.value = '重要参考；方法；重要参考'
   if (cAbs) cAbs.value = '本地摘要'
@@ -2488,7 +2503,9 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('P2 前端：保存只提交改动字段（题名 / 作者 / 类型 / 标签 / 摘要），请求体正确，保存后弹窗关闭并从 /refs 刷新',
     ovFields.join(',') === 'title,creators,itemType,tags,abstractNote'
       && server.overrideCalls[0].value === '本地修正题名'
-      && server.overrideCalls[1].value === '朱振武, Zhenwu\nHawkes, David'
+      && Array.isArray(server.overrideCalls[1].value)
+      && server.overrideCalls[1].value[0].lastName === '朱振武' && server.overrideCalls[1].value[0].creatorType === 'author'
+      && server.overrideCalls[1].value[1].lastName === 'Hawkes' && server.overrideCalls[1].value[1].creatorType === 'translator'
       && server.overrideCalls[2].value === 'bookSection'
       && server.overrideCalls[3].value === '重要参考；方法；重要参考'
       && server.overrideCalls[4].value === '本地摘要'
@@ -2500,11 +2517,11 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const effRef = {
     ...JSON.parse(JSON.stringify(baseRef)),
     title: '本地修正题名',
-    creators: [{ lastName: '朱振武', firstName: 'Zhenwu', creatorType: 'author' }, { lastName: 'Hawkes', firstName: 'David', creatorType: 'author' }],
+    creators: [{ lastName: '朱振武', firstName: 'Zhenwu', creatorType: 'author' }, { lastName: 'Hawkes', firstName: 'David', creatorType: 'translator' }],
     itemType: 'bookSection', tags: ['重要参考', '方法'], abstractNote: '本地摘要',
     localOverrides: {
       title: '本地修正题名',
-      creators: [{ lastName: '朱振武', firstName: 'Zhenwu', creatorType: 'author' }, { lastName: 'Hawkes', firstName: 'David', creatorType: 'author' }],
+      creators: [{ lastName: '朱振武', firstName: 'Zhenwu', creatorType: 'author' }, { lastName: 'Hawkes', firstName: 'David', creatorType: 'translator' }],
       itemType: 'bookSection', abstractNote: '本地摘要', tags: ['重要参考', '方法'],
     },
     localOverrideOriginals: {
@@ -2516,7 +2533,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const detTxt = detEl ? textOf(detEl) : ''
   check('P2 前端：资料详情显示「本地已修正」全部字段、修正后的作者 / 类型 / 标签 / 摘要与「修正引用字段（5）」',
     !!detEl && detTxt.includes('本地已修正：题名、作者、类型、摘要、标签')
-      && detTxt.includes('朱振武 Zhenwu; Hawkes David') && detTxt.includes('图书章节') && detTxt.includes('重要参考；方法')
+      && detTxt.includes('朱振武 Zhenwu; Hawkes David（译者）') && detTxt.includes('图书章节') && detTxt.includes('重要参考；方法')
       && detTxt.includes('修正引用字段（5）'), detTxt.slice(0, 360))
   client.openRefOverrideModal(effRef)
   await sleep(10)
@@ -2527,6 +2544,10 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && ovTxt.includes('Zotero 原值：重要参考') && ovTxt.includes('Zotero 原值：Zotero 摘要')
       && p2Ctl(ovModal, '作者').value === '朱振武, Zhenwu\nHawkes, David' && p2Ctl(ovModal, '标签').value === '重要参考；方法',
     ovTxt.slice(0, 500))
+  const ovTypeSels = [...ovModal.querySelectorAll('select')].filter(s => /^第 \d+ 位作者类型$/.test(s.getAttribute('aria-label') || ''))
+  check('P2 前端：已覆盖作者的类型下拉回显（第二位为译者），不改字段时不会误提交 creators',
+    ovTypeSels.length === 2 && ovTypeSels[0].value === 'author' && ovTypeSels[1].value === 'translator',
+    ovTypeSels.map(s => s.value))
   server.overrideCalls = []
   const cTitle2 = ovModal && p2Ctl(ovModal, '题名')
   if (cTitle2) cTitle2.value = ''

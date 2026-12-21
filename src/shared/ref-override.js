@@ -23,6 +23,36 @@ export const REF_OVERRIDE_FIELD_LABELS = {
 
 export const REF_OVERRIDE_FIELD_ORDER = Object.keys(REF_OVERRIDE_FIELD_LABELS)
 
+/** Common Zotero creatorType values for per-author editing in the override modal. */
+export const REF_CREATOR_TYPE_OPTIONS = [
+  { value: 'author', label: '作者' },
+  { value: 'editor', label: '编者' },
+  { value: 'translator', label: '译者' },
+  { value: 'contributor', label: '贡献者' },
+  { value: 'seriesEditor', label: '丛书编者' },
+  { value: 'bookAuthor', label: '书作者' },
+  { value: 'reviewedAuthor', label: '被评作者' },
+  { value: 'compiler', label: '编纂者' },
+  { value: 'director', label: '导演' },
+  { value: 'interviewer', label: '访谈者' },
+  { value: 'recipient', label: '收件人' },
+  { value: 'performer', label: '表演者' },
+]
+
+export function refCreatorTypeLabel(type) {
+  const hit = REF_CREATOR_TYPE_OPTIONS.find(x => x.value === String(type || ''))
+  return hit ? hit.label : String(type || 'author')
+}
+
+/** Display form for reference details: default authors stay bare; other roles get a short label. */
+export function refCreatorDisplayLine(c) {
+  if (!c || typeof c !== 'object') return ''
+  const name = (c.lastName && c.firstName ? `${c.lastName} ${c.firstName}` : c.lastName || c.name || c.firstName || '').trim()
+  if (!name) return ''
+  const type = String(c.creatorType || 'author')
+  return type === 'author' ? name : `${name}（${refCreatorTypeLabel(type)}）`
+}
+
 /** 单条 Zotero 作者对象 → 弹窗里的一行文本（外文「姓, 名」，中文单字段直接写姓名）。 */
 export function overrideCreatorLine(c) {
   if (!c || typeof c !== 'object') return ''

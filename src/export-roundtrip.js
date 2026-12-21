@@ -15,6 +15,8 @@ import { flattenOutline, draftFingerprint } from './outline.js'
 import { markdownToRichDoc, richDocToMarkdown, normalizeRichDoc, richDocWordCount, richSafeHref } from './shared/rich-text.js'
 import { createAcademicContext, transformAcademicMarkdown } from './academic.js'
 import { readZip } from './files.js'
+import { ommlXmlToLatex, canonicalMathTex } from './assets/math-omml.bundle.mjs'
+import { collectMathSnapshot, normalizeMathSnapshot, restoreOriginalMath } from './math-markdown.js'
 
 export const EXPORT_META_SCHEMA = 'writing-desk-export@1'
 
@@ -64,6 +66,7 @@ export function chapterAssetSnapshot(node) {
   return {
     figures: parseFigureMarkers(draft),
     tables: parseTableCaptionMarkers(draft),
+    math: collectMathSnapshot(draft),
   }
 }
 
@@ -125,6 +128,7 @@ export function buildExportMeta({ projectId, projectName, docTitle, versionId, f
       draftHash: draftFingerprint(draft),
       figures: snap.figures,
       tables: snap.tables,
+      math: snap.math || [],
     }
   })
   return {
@@ -161,6 +165,7 @@ function normalizeMeta(m) {
     draftHash: String(c.draftHash || ''),
     figures: Array.isArray(c.figures) ? c.figures : [],
     tables: Array.isArray(c.tables) ? c.tables : [],
+    math: normalizeMathSnapshot(c.math),
   }))
   return {
     schema: m.schema,
@@ -390,7 +395,7 @@ function runToMarkdown(runInner, rels) {
 /** 把一段段落 XML 转为行内 Markdown（支持粗斜体、删除线、行内代码、链接、脚注 / 尾注引用）。 */
 function inlineMarkdown(pXml, rels) {
   let out = ''
-  const re = /<w:hyperlink\b([^>]*)>([\s\S]*?)<\/w:hyperlink>|<w:r\b[^>]*>([\s\S]*?)<\/w:r>|<w:footnoteReference\b[^>]*w:id="(-?\d+)"[^>]*\/>|<w:endnoteReference\b[^>]*w:id="(-?\d+)"[^>]*\/>/g
+  const re = /<w:hyperlink\b([^>]*)>([\s\S]*?)<\/w:hyperlink>|<w:r\b[^>]*>([\s\S]*?)<\/w:r>|<w:footnoteReference\b[^>]*w:id="(-?\d+)"[^>]*\/>|<w:endnoteReference\b[^>]*w:id="(-?\d+)"[^>]*\/>|<m:oMathPara\b[^>]*>[\s\S]*?<\/m:oMathPara>|<m:oMath\b[^>]*>[\s\S]*?<\/m:oMath>/g
   let m
   while ((m = re.exec(pXml))) {
     if (m[0].startsWith('<w:hyperlink')) {
@@ -406,6 +411,12 @@ function inlineMarkdown(pXml, rels) {
       out += `[^${Number(m[4])}]`
     } else if (m[5] !== undefined) {
       out += `[^${Number(m[5])}]`
+    } else if (m[0].startsWith('<m:oMathPara')) {
+      const tex = ommlXmlToLatex(m[0]).trim()
+      if (tex) out += `$$${tex}$$`
+    } else if (m[0].startsWith('<m:oMath')) {
+      const tex = ommlXmlToLatex(m[0]).trim()
+      if (tex) out += `$${tex}$`
     }
   }
   return out

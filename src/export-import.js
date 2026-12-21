@@ -27,6 +27,8 @@ import {
   mergeImportedRichDoc,
   toRichDoc,
 } from './export-roundtrip.js'
+import { restoreOriginalMath } from './math-markdown.js'
+import { canonicalMathTex } from './assets/math-omml.bundle.mjs'
 
 const MAX_IMPORT_BYTES = 30 * 1024 * 1024
 
@@ -141,6 +143,16 @@ async function analyzeInternal(shared, id, body, projectOverride) {
     sections = parsed.sections
     noteDefs = new Map([...docxParsed.footnotes, ...docxParsed.endnotes])
     warnings.push(...parsed.warnings)
+    // 导出清单里保存了原始 TeX；OMML 回读的是规范化后的 LaTeX。未改动的公式还原原始 TeX，避免误报与丢失写法。
+    if (meta && Array.isArray(meta.chapters)) {
+      const mathByChapter = new Map(meta.chapters.map(c => [c.id, c.math]))
+      for (const [id, section] of sections) {
+        const saved = mathByChapter.get(id)
+        if (!Array.isArray(saved) || !saved.length) continue
+        const matched = restoreOriginalMath(section.body, saved, (tex, display) => canonicalMathTex(tex, { display }))
+        if (matched.restored) section.body = matched.text
+      }
+    }
   }
   if (!sections.size) {
     throw new HttpError(400, '导入文件中没有找到可以与当前项目匹配的章节内容')

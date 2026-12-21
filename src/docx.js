@@ -1,6 +1,8 @@
 import { flattenOutline } from './outline.js'
 import { createAcademicContext, transformAcademicMarkdown, markdownNotesSection } from './academic.js'
 import { normalizeStyleProfile, layoutTokens } from './shared/style-profiles.js'
+import { latexToDocxMathXml } from './assets/math-omml.bundle.mjs'
+import { protectInlineMath } from './math-markdown.js'
 
 /* ───────────────────────── Markdown 构建 ───────────────────────── */
 
@@ -106,6 +108,13 @@ export function parseBlocks(markdown) {
     if (heading) {
       flush()
       blocks.push({ type: 'h', level: heading[1].length, text: heading[2] })
+      i++
+      continue
+    }
+    const displayMath = /^\s*\$\$([^\n]+?)\$\$\s*$/.exec(line)
+    if (displayMath && displayMath[1].trim()) {
+      flush()
+      blocks.push({ type: 'math', tex: displayMath[1].trim() })
       i++
       continue
     }
@@ -242,13 +251,47 @@ function escXml(s) {
     .replace(/"/g, '&quot;')
 }
 
+function styledRunXml(piece, r, base = {}, linkCtx = null) {
+  const bold = r.bold || base.bold
+  const italic = r.italic || base.italic
+  const code = r.code
+  const strike = r.strike
+  const linkStyle = r.href && linkCtx ? '<w:rStyle w:val="Hyperlink"/>' : ''
+  return (
+    '<w:r><w:rPr>' +
+    linkStyle +
+    `<w:rFonts w:ascii="${code ? 'Consolas' : (base.font || (linkCtx && linkCtx.latinFont) || 'Calibri')}" w:hAnsi="${code ? 'Consolas' : (base.font || (linkCtx && linkCtx.latinFont) || 'Calibri')}" w:eastAsia="${base.eastAsia || (linkCtx && linkCtx.eastAsia) || '宋体'}"/>` +
+    (bold ? '<w:b/>' : '') +
+    (italic ? '<w:i/>' : '') +
+    (strike ? '<w:strike/>' : '') +
+    (code ? '<w:shd w:val="clear" w:color="auto" w:fill="F2F2F2"/>' : '') +
+    (base.size ? `<w:sz w:val="${base.size}"/><w:szCs w:val="${base.size}"/>` : '') +
+    (base.color ? `<w:color w:val="${base.color}"/>` : '') +
+    '</w:rPr>' +
+    `<w:t xml:space="preserve">${escXml(piece)}</w:t></w:r>`
+  )
+}
+
 function runsXml(text, base = {}, linkCtx = null) {
   const out = []
-  for (const r of parseInline(text)) {
+  const protectedMath = protectInlineMath(text)
+  for (const r of parseInline(protectedMath.text)) {
     const runOut = []
-    const pieces = String(r.text == null ? '' : r.text).split(/(\[\[(?:fn|en):\d+\]\])/g)
+    const pieces = String(r.text == null ? '' : r.text).split(/(\uE000\d+\uE001|\[\[(?:fn|en):\d+\]\])/g)
     for (const piece of pieces) {
       if (!piece) continue
+      const mathRef = /^\uE000(\d+)\uE001$/.exec(piece)
+      if (mathRef) {
+        const tex = protectedMath.math[Number(mathRef[1])] || ''
+        try {
+          runOut.push(latexToDocxMathXml(tex, { display: false }))
+          if (linkCtx && linkCtx.mathState) linkCtx.mathState.converted++
+        } catch (error) {
+          if (linkCtx && linkCtx.mathState) linkCtx.mathState.failures.push({ tex, display: false, message: String((error && error.message) || error).slice(0, 300) })
+          runOut.push(styledRunXml(`$${tex}$`, r, base, linkCtx))
+        }
+        continue
+      }
       const ref = /^\[\[(fn|en):(\d+)\]\]$/.exec(piece)
       if (ref) {
         const isNote = ref[1] === 'fn'
@@ -257,24 +300,7 @@ function runsXml(text, base = {}, linkCtx = null) {
         runOut.push(`<w:r><w:rPr><w:rStyle w:val="${style}"/></w:rPr><w:${tag} w:id="${Number(ref[2])}"/></w:r>`)
         continue
       }
-      const bold = r.bold || base.bold
-      const italic = r.italic || base.italic
-      const code = r.code
-      const strike = r.strike
-      const linkStyle = r.href && linkCtx ? '<w:rStyle w:val="Hyperlink"/>' : ''
-      runOut.push(
-        '<w:r><w:rPr>' +
-        linkStyle +
-        `<w:rFonts w:ascii="${code ? 'Consolas' : (base.font || (linkCtx && linkCtx.latinFont) || 'Calibri')}" w:hAnsi="${code ? 'Consolas' : (base.font || (linkCtx && linkCtx.latinFont) || 'Calibri')}" w:eastAsia="${base.eastAsia || (linkCtx && linkCtx.eastAsia) || '宋体'}"/>` +
-        (bold ? '<w:b/>' : '') +
-        (italic ? '<w:i/>' : '') +
-        (strike ? '<w:strike/>' : '') +
-        (code ? '<w:shd w:val="clear" w:color="auto" w:fill="F2F2F2"/>' : '') +
-        (base.size ? `<w:sz w:val="${base.size}"/><w:szCs w:val="${base.size}"/>` : '') +
-        (base.color ? `<w:color w:val="${base.color}"/>` : '') +
-        '</w:rPr>' +
-        `<w:t xml:space="preserve">${escXml(piece)}</w:t></w:r>`
-      )
+      runOut.push(styledRunXml(piece, r, base, linkCtx))
     }
     const href = String(r.href || '').trim()
     if (href && linkCtx && /^(?:https?:\/\/|mailto:)/i.test(href) && runOut.length) {
@@ -438,6 +464,7 @@ function documentXml({ title, docTitle, chapters, formatted, references, noteSty
     latinFont: T.latinFont,
     eastAsia: PT ? PT.body.eastAsia : '宋体',
     links: [],
+    mathState: { converted: 0, failures: [] },
     addLink(target) {
       const id = `rIdL${this.links.length + 1}`
       this.links.push({ id, target })
@@ -532,6 +559,14 @@ function documentXml({ title, docTitle, chapters, formatted, references, noteSty
         const fills = chapterFills && chapterFills[tableIdx] ? chapterFills[tableIdx] : null
         tableIdx++
         body.push(tableXml(block.rows, linkCtx, { style: PT ? PT.tableStyle : 'grid', repeatHeaderRow: PT ? PT.repeatHeaderRow : false, fills }))
+      } else if (block.type === 'math') {
+        try {
+          body.push(pXml(latexToDocxMathXml(block.tex, { display: true }), { style: 'Normal', align: 'center' }))
+          linkCtx.mathState.converted++
+        } catch (error) {
+          linkCtx.mathState.failures.push({ tex: block.tex, display: true, message: String((error && error.message) || error).slice(0, 300) })
+          body.push(pXml(styledRunXml(`$$${block.tex}$$`, {}, {}, linkCtx), { style: 'Normal', align: 'center' }))
+        }
       } else if (block.type === 'tablenote') {
         body.push(pXml(runsXml(String(block.text || '').trim(), { size: 18 }, linkCtx), { style: 'Normal', align: 'left', spacing: '<w:spacing w:before="40" w:after="120"/>' }))
       } else if (block.type === 'h') {
@@ -569,7 +604,7 @@ function documentXml({ title, docTitle, chapters, formatted, references, noteSty
   const pgH = PT ? PT.page.h : 16838
   const lineNum = PT && PT.lineNumbers ? '<w:lnNumType w:countBy="1" w:restart="continuous"/>' : ''
   const xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="${W_NS}" xmlns:r="${R_NS}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>${body.join('')}<w:sectPr>${footerRef}${lineNum}<w:pgSz w:w="${pgW}" w:h="${pgH}"/><w:pgMar w:top="${M.top}" w:right="${M.right}" w:bottom="${M.bottom}" w:left="${M.left}" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`
+<w:document xmlns:w="${W_NS}" xmlns:r="${R_NS}" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>${body.join('')}<w:sectPr>${footerRef}${lineNum}<w:pgSz w:w="${pgW}" w:h="${pgH}"/><w:pgMar w:top="${M.top}" w:right="${M.right}" w:bottom="${M.bottom}" w:left="${M.left}" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`
   if (report) Object.assign(report, {
     unresolvedXrefs: ctx.stats.unresolvedXrefs.slice(),
     missingImages: ctx.stats.missingFigures.slice(),
@@ -577,6 +612,8 @@ function documentXml({ title, docTitle, chapters, formatted, references, noteSty
     tableCaptionCount: ctx.tableCaptions.length,
     tableNoteCount: (ctx.tableNotes || []).length,
     noteCount: ctx.notes.length,
+    mathCount: linkCtx.mathState.converted,
+    mathFailures: linkCtx.mathState.failures.slice(0, 100),
   })
   return { xml, notes: ctx.notes, noteStyle: ns, embedded, links: linkCtx.links }
 }

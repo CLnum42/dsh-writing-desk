@@ -32,6 +32,48 @@ export function isMergedNote(note) {
   return src.merged === true || (Array.isArray(src.annotationIds) && src.annotationIds.length > 1)
 }
 
+/** A per-annotation snapshot: enough to tell later which member of a merged note changed in Zotero. */
+export function memberSnapshotOf(note, annotationId) {
+  const src = (note && note.source) || {}
+  return {
+    annotationId: String(annotationId || src.annotationId || ''),
+    title: String((note && note.title) || ''),
+    content: String((note && note.content) || ''),
+    tags: Array.isArray(note && note.tags) ? note.tags.filter(t => typeof t === 'string') : [],
+    color: String(src.color || ''),
+    page: src.page ?? null,
+    annotationType: String(src.annotationType || ''),
+    attachmentKey: String(src.attachmentKey || ''),
+  }
+}
+
+/**
+ * All member snapshots for a note. New merged notes carry source.memberSnapshots.
+ * Old merged notes did not: when their content splits cleanly into one paragraph
+ * group per annotation, use a content-only legacy fallback (never guess titles/tags).
+ */
+export function memberSnapshotsOf(note) {
+  const src = (note && note.source) || {}
+  const ids = annotationIdsOf(note)
+  if (Array.isArray(src.memberSnapshots) && src.memberSnapshots.length) {
+    return src.memberSnapshots.filter(s => s && s.annotationId).map(s => ({
+      annotationId: String(s.annotationId),
+      title: String(s.title || ''),
+      content: String(s.content || ''),
+      tags: Array.isArray(s.tags) ? s.tags.filter(t => typeof t === 'string') : [],
+      color: String(s.color || ''),
+      page: s.page ?? null,
+      annotationType: String(s.annotationType || ''),
+      attachmentKey: String(s.attachmentKey || ''),
+      ...(s.legacy === true ? { legacy: true } : {}),
+    }))
+  }
+  if (ids.length <= 1) return ids.length ? [memberSnapshotOf(note, ids[0])] : []
+  const parts = String((note && note.content) || '').split(/\n{2,}/).map(s => s.trim()).filter(Boolean)
+  if (parts.length !== ids.length) return []
+  return ids.map((id, i) => ({ ...memberSnapshotOf(note, id), title: '', tags: [], content: parts[i], legacy: true }))
+}
+
 /** 同页合并键；不可合并的返回 ''。 */
 export function mergeKeyOf(note) {
   if (!note || note.kind !== 'zotero-annotation') return ''
@@ -79,6 +121,12 @@ export function buildMergedFields(members, now) {
   const color = list.map(m => (m.source && m.source.color) || '').find(Boolean) || ''
   const firstSrc = first.source || {}
   const count = ids.length || list.length
+  const memberSnapshots = []
+  for (const m of list) {
+    for (const snap of memberSnapshotsOf(m)) {
+      if (!memberSnapshots.some(x => x.annotationId === snap.annotationId)) memberSnapshots.push(snap)
+    }
+  }
   return {
     title: mergedTitle(first.title, count),
     content,
@@ -97,6 +145,7 @@ export function buildMergedFields(members, now) {
       color,
       page: firstSrc.page ?? null,
       merged: true,
+      ...(memberSnapshots.length ? { memberSnapshots } : {}),
     },
   }
 }
