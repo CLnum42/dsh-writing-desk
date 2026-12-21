@@ -2891,9 +2891,10 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   client.openProjectSettings()
   await sleep(10)
   let modalP0 = doc.body.querySelector('.wd-modal')
-  check('P0 项目设置：提供「归档项目」、重要项目勾选与危险区「移到回收站」',
-    !!modalP0 && !!byText(modalP0, 'button', '归档项目') && !!byText(modalP0, 'button', '移到回收站')
-      && textOf(modalP0).includes('标记为重要项目（首页置顶，删除时需输入项目名）'),
+  check('P0 项目设置（已并入设置中心）：提供「归档项目」、重要项目勾选与「移到回收站」',
+    !!modalP0 && !!modalP0.querySelector('.wd-set-nav[data-settings-panel="project-info"].is-active')
+      && !!byText(modalP0, 'button', '归档项目') && !!byText(modalP0, 'button', '移到回收站')
+      && textOf(modalP0).includes('标记为重要项目') && textOf(modalP0).includes('首页置顶，删除时需输入项目名'),
     modalP0 ? textOf(modalP0).slice(0, 260) : 'none')
   client.closeModal(true)
 
@@ -3079,11 +3080,11 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   if (openSettingsBtn) fire(openSettingsBtn, 'click', { target: openSettingsBtn })
   await sleep(40)
   const settingsModalFromData = doc.body.querySelector('.wd-modal')
-  check('设置页面：从数据面板「打开设置」进入设置页默认 Git / GitHub 云备份标签',
-    !!settingsModalFromData && textOf(settingsModalFromData).includes('GitHub 私有仓库备份')
+  check('设置页面：从数据面板「打开设置」进入「备份与同步」面板（本机备份 + Git / GitHub 云备份）',
+    !!settingsModalFromData && textOf(settingsModalFromData).includes('备份与同步')
       && textOf(settingsModalFromData).includes('Git / GitHub 云备份')
-      && textOf(settingsModalFromData).includes('本机备份与提醒'),
-    settingsModalFromData ? textOf(settingsModalFromData).slice(0, 220) : 'none')
+      && textOf(settingsModalFromData).includes('本机自动备份'),
+    settingsModalFromData ? textOf(settingsModalFromData).slice(0, 260) : 'none')
   // 回到数据面板继续测立即备份
   client.closeModal(true)
   await client.openDataPanel()
@@ -3141,45 +3142,39 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     !!encQuickCall && encQuickCall.body && encQuickCall.body.password === 'wd-pass-2026'
       && textOf(doc.body).includes('已导出 1 个备份包') && textOf(doc.body).includes('已加密'),
     encQuickCall ? JSON.stringify(encQuickCall.body) + ' | ' + textOf(doc.body).slice(-160) : 'no-call')
-  // 本机备份偏好已迁入设置页「本机备份与提醒」：保存保留策略 / 回收站提示 / 默认加密 / 健康提醒
+  // 设置中心「备份与同步」：本机备份偏好改了就存（无「保存本机设置」按钮）
   client.closeModal(true)
   await client.openSettingsPanel('local')
   await sleep(30)
   let settingsModal = doc.body.querySelector('.wd-modal')
   const settingsText = settingsModal ? textOf(settingsModal) : ''
-  client.closeModal(true)
-  await client.openDataPanel()
-  await sleep(20)
-  modalP2 = doc.body.querySelector('.wd-modal')
-  check('设置页面：本机备份标签显示自动备份、加密默认值、健康提醒与 4 个保留策略输入',
-    settingsText.includes('本机自动备份与提醒') && settingsText.includes('自动滚动备份')
-      && settingsText.includes('手动导出默认勾选加密备份包') && settingsText.includes('备份保留策略')
-      && Array.from(settingsModal.querySelectorAll('.wd-data-retention input')).filter(i => i.type === 'number').length === 4,
+  const keepRecentIn = settingsModal && settingsModal.querySelector('[data-app-auto-keep-recent]')
+  const keepDaysIn = settingsModal && settingsModal.querySelector('[data-app-auto-keep-days]')
+  const impDaysIn = settingsModal && settingsModal.querySelector('[data-app-important-keep-days]')
+  const trashDaysIn = settingsModal && settingsModal.querySelector('[data-app-trash-retention-days]')
+  const encLocalCk = settingsModal && settingsModal.querySelector('[data-app-backup-encrypt-ck]')
+  check('设置中心「备份与同步」：显示自动备份、保留策略 4 个数值输入与加密默认值',
+    settingsText.includes('备份与同步') && settingsText.includes('自动滚动备份')
+      && settingsText.includes('手动导出默认加密备份包') && settingsText.includes('备份保留策略')
+      && !!keepRecentIn && !!keepDaysIn && !!impDaysIn && !!trashDaysIn && !!encLocalCk,
     settingsText.slice(0, 300))
-  client.closeModal(true)
-  await client.openSettingsPanel('local')
-  await sleep(30)
-  settingsModal = doc.body.querySelector('.wd-modal')
-  {
-    const nums = Array.from(settingsModal.querySelectorAll('.wd-data-retention input')).filter(i => i.type === 'number')
-    if (nums[0]) nums[0].value = '12'
-    if (nums[1]) nums[1].value = '10'
-    if (nums[2]) nums[2].value = '40'
-    if (nums[3]) nums[3].value = '30'
-    const optCks = Array.from(settingsModal.querySelectorAll('.wd-settings-stack input')).filter(i => i.type === 'checkbox')
-    if (optCks[2]) optCks[2].checked = true
-    const saveLocalBtn = byText(settingsModal, 'button', '保存本机设置')
-    if (saveLocalBtn) fire(saveLocalBtn, 'click', { target: saveLocalBtn })
-  }
-  await sleep(80)
-  const setP2Call = [...calls].reverse().find(c => c.method === 'PATCH' && c.path === '/data/settings')
-  check('设置页面：保存本机设置发送 PATCH /data/settings（保留策略 / 回收站提示 / 默认加密 / 健康提醒）',
-    !!setP2Call && setP2Call.body && setP2Call.body.autoKeepRecent === 12 && setP2Call.body.autoKeepDays === 10
-      && setP2Call.body.importantKeepDays === 40 && setP2Call.body.trashRetentionDays === 30
-      && setP2Call.body.encryptBackups === true && setP2Call.body.healthReminder === true
-      && !('externalDir' in setP2Call.body)
-      && server.backupSettings.autoKeepRecent === 12 && textOf(doc.body).includes('本机备份设置已保存'),
-    setP2Call ? JSON.stringify(setP2Call.body) : 'no-call')
+  const beforeLocalSettings = calls.length
+  if (keepRecentIn) { keepRecentIn.value = '12'; fire(keepRecentIn, 'change', { target: keepRecentIn }) }
+  if (keepDaysIn) { keepDaysIn.value = '10'; fire(keepDaysIn, 'change', { target: keepDaysIn }) }
+  if (impDaysIn) { impDaysIn.value = '40'; fire(impDaysIn, 'change', { target: impDaysIn }) }
+  if (trashDaysIn) { trashDaysIn.value = '30'; fire(trashDaysIn, 'change', { target: trashDaysIn }) }
+  if (encLocalCk) { encLocalCk.checked = true; fire(encLocalCk, 'change', { target: encLocalCk }) }
+  await sleep(120)
+  const localSetCalls = calls.slice(beforeLocalSettings).filter(c => c.method === 'PATCH' && c.path === '/data/settings')
+  const lsMerged = Object.assign({}, ...localSetCalls.map(c => c.body || {}))
+  check('设置中心「备份与同步」：改保留策略 / 默认加密即自动 PATCH /data/settings（不再有「保存本机设置」按钮）',
+    localSetCalls.length >= 5 && lsMerged.autoKeepRecent === 12 && lsMerged.autoKeepDays === 10
+      && lsMerged.importantKeepDays === 40 && lsMerged.trashRetentionDays === 30 && lsMerged.encryptBackups === true
+      && !('externalDir' in lsMerged)
+      && server.backupSettings.autoKeepRecent === 12
+      && textOf(doc.body).includes('本机备份设置已保存')
+      && !byText(settingsModal, 'button', '保存本机设置'),
+    localSetCalls.length ? JSON.stringify(lsMerged) : 'no-call')
   client.closeModal(true)
   /* ── 外观页签 + 旧「正文字体」入口已清理 ── */
   await client.openSettingsPanel('look')
@@ -3376,11 +3371,11 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     await sleep(30)
     let gm = doc.body.querySelector('.wd-modal')
     const gt = gm ? textOf(gm) : ''
-    check('设置页面：Git 标签显示 gh 登录状态、创建私有仓库与连接已有仓库入口',
-      !!gm && gt.includes('GitHub 私有仓库备份') && gt.includes('已登录 GitHub CLI：testuser')
+    check('设置中心「备份与同步」：Git 区显示 gh 登录状态、创建私有仓库与连接已有仓库入口',
+      !!gm && gt.includes('Git / GitHub 云备份') && gt.includes('已登录 GitHub CLI：testuser')
         && gt.includes('创建私有仓库并开启备份') && gt.includes('保存并连接')
         && gt.includes('只允许私有仓库') && gt.includes('不保存 Token')
-        && !!gm.querySelector('.wd-settings-tabs'),
+        && !!gm.querySelector('.wd-settings-panel') && !!gm.querySelector('[data-settings-panel="backup"]'),
       gt.slice(0, 320))
     // 一键创建私有仓库
     const createRepoBtn = byText(gm, 'button', '创建私有仓库并开启备份')
@@ -3907,58 +3902,81 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     delete server.keypointsCalls; delete server.classifyCalls; delete server.readingSummaryCalls
     delete server.classifyResult; delete server.readingSummaryResult; delete server.keypointsItems; delete server.models
 
-    // ── ① 设置 → AI 辅助：默认模型 / 学术语气 / 术语偏好 ──
+    // ── ① 设置中心：助手（应用默认）与 当前项目 → AI 偏好 ──
     await client.openSettingsPanel('ai')
     await sleep(50)
     let setModal = doc.body.querySelector('.wd-modal')
-    const aiTabBtn = setModal && setModal.querySelector('[data-settings-tab="ai"]')
+    const navAssistant = setModal && setModal.querySelector('.wd-set-nav[data-settings-panel="assistant"]')
+    const navProjAi = setModal && setModal.querySelector('.wd-set-nav[data-settings-panel="project-ai"]')
+    check('P1 设置中心：旧 AI 入口落到「助手」，并可从导航进入当前项目「AI 偏好」',
+      !!setModal && !!navAssistant && navAssistant.classList.contains('is-active') && !!navProjAi
+        && textOf(setModal).includes('应用默认（跨所有项目 · 仅保存在本机）')
+        && textOf(setModal).includes('会发送给当前模型服务'),
+      setModal ? textOf(setModal).slice(0, 280) : 'none')
+    if (navProjAi) fire(navProjAi, 'click', { target: navProjAi })
+    await sleep(10)
+    setModal = doc.body.querySelector('.wd-modal')
     const aiSel = setModal && setModal.querySelector('[data-ai-model-sel]')
     const toneIn = setModal && setModal.querySelector('[data-ai-tone-input]')
     const termIn = setModal && setModal.querySelector('[data-ai-terminology-input]')
-    check('P2 设置页：新增「AI 辅助」页签，展示项目默认模型、长期学术语气、术语偏好与数据说明',
-      !!setModal && !!aiTabBtn && !!aiSel && !!toneIn && !!termIn
-        && textOf(setModal).includes('AI 辅助偏好') && textOf(setModal).includes('长期学术语气')
-        && textOf(setModal).includes('术语与人名偏好') && textOf(setModal).includes('会发送给当前模型服务')
+    check('P2 设置中心：AI 偏好（当前项目）展示项目默认模型、长期学术语气、术语偏好与说明',
+      !!setModal && !!aiSel && !!toneIn && !!termIn
+        && textOf(setModal).includes('AI 偏好') && textOf(setModal).includes('长期学术语气')
+        && textOf(setModal).includes('术语与人名偏好') && textOf(setModal).includes('留空则继承应用默认')
         && Array.from(aiSel.children).some(o => String(textOf(o)).includes('跟随右上角当前模型')),
-      setModal && textOf(setModal).slice(0, 280))
-    /* 批次一：术语表入口收进「设置 → AI 辅助」，叠加打开并与 ④ 检查页共用同一弹窗 */
+      setModal ? textOf(setModal).slice(0, 280) : 'none')
+    /* 术语表是独立面板：从导航进入，叠加打开术语表弹窗，关闭后回到设置中心 */
     {
+      const navTerm = setModal && setModal.querySelector('.wd-set-nav[data-settings-panel="terminology"]')
+      if (navTerm) fire(navTerm, 'click', { target: navTerm })
+      await sleep(5)
       const termOpenBtn = setModal && setModal.querySelector('[data-ai-open-terminology]')
-      check('批次一：项目设置「AI 辅助」提供术语表入口按钮（显示当前条数）',
-        !!termOpenBtn && textOf(termOpenBtn).includes('管理术语表'), termOpenBtn && textOf(termOpenBtn))
+      check('P1 设置中心：当前项目「术语表」面板提供管理入口并显示当前条数',
+        !!navTerm && !!termOpenBtn && textOf(termOpenBtn).includes('管理术语表') && textOf(setModal).includes('条术语'),
+        termOpenBtn && textOf(termOpenBtn))
       if (termOpenBtn) {
         fire(termOpenBtn, 'click', { target: termOpenBtn })
         await sleep(10)
         const mods = doc.body.querySelectorAll('.wd-modal')
         const topTerm = mods[mods.length - 1]
-        check('批次一：点击术语表入口在设置弹窗上方叠加打开「术语表」弹窗（行编辑器可用）',
+        check('P1 设置中心：点击术语表入口在设置弹窗上方叠加打开「术语表」弹窗（行编辑器可用）',
           mods.length === 2 && !!topTerm && textOf(topTerm).includes('术语表')
             && !!topTerm.querySelector('.wd-term-row') && !!topTerm.querySelectorAll('button').some(b => textOf(b).includes('保存术语表')), mods.length)
         client.closeModal(true)
         await sleep(5)
-        check('批次一：关闭术语表后回到设置弹窗（不丢设置页状态）',
+        check('P1 设置中心：关闭术语表后回到设置弹窗（不丢设置页状态）',
           doc.body.querySelectorAll('.wd-modal').length === 1 && !!doc.body.querySelector('.wd-settings-panel') && doc.body.contains(setModal))
       }
+      const navBack = setModal && setModal.querySelector('.wd-set-nav[data-settings-panel="project-ai"]')
+      if (navBack) fire(navBack, 'click', { target: navBack })
+      await sleep(10)
     }
-    if (aiSel && toneIn && termIn) {
-      const opt = Array.from(aiSel.children).find(o => String(textOf(o)).includes('Mock Fast'))
-      aiSel.value = opt ? opt.value : ''
-      toneIn.value = '  严谨、克制的中文学术书面语  '
-      fire(toneIn, 'input', { target: toneIn })
-      termIn.value = '统一使用「异化 / 归化」；人名按译本版权页'
-      fire(termIn, 'input', { target: termIn })
-      const saveAi = setModal.querySelector('[data-ai-save-btn]')
-      if (saveAi) fire(saveAi, 'click', { target: saveAi })
-      await sleep(70)
-      const patchCall = [...calls].reverse().find(c => c.method === 'PATCH' && c.path === '/projects/p1' && c.body && Object.prototype.hasOwnProperty.call(c.body, 'aiTone'))
-      check('P2 设置页：保存 AI 设置 PATCH /projects/:id 提交 model / aiTone / aiTerminology，并回写项目与当前模型',
-        !!patchCall && !!patchCall.body.model && patchCall.body.model.provider === 'mock' && patchCall.body.model.model === 'mock-fast'
-          && patchCall.body.aiTone === '  严谨、克制的中文学术书面语  ' && patchCall.body.aiTerminology === '统一使用「异化 / 归化」；人名按译本版权页'
+    setModal = doc.body.querySelector('.wd-modal')
+    const aiSel2 = setModal && setModal.querySelector('[data-ai-model-sel]')
+    const toneIn2 = setModal && setModal.querySelector('[data-ai-tone-input]')
+    const termIn2 = setModal && setModal.querySelector('[data-ai-terminology-input]')
+    if (aiSel2 && toneIn2 && termIn2) {
+      const opt = Array.from(aiSel2.children).find(o => String(textOf(o)).includes('Mock Fast'))
+      aiSel2.value = opt ? opt.value : ''
+      fire(aiSel2, 'change', { target: aiSel2 })
+      toneIn2.value = '  严谨、克制的中文学术书面语  '
+      fire(toneIn2, 'change', { target: toneIn2 })
+      termIn2.value = '统一使用「异化 / 归化」；人名按译本版权页'
+      fire(termIn2, 'change', { target: termIn2 })
+      await sleep(100)
+      const aiPatchCalls = calls.filter(c => c.method === 'PATCH' && c.path === '/projects/p1' && c.body)
+      const mPatch = [...aiPatchCalls].reverse().find(c => c.body.model)
+      const tPatch = [...aiPatchCalls].reverse().find(c => Object.prototype.hasOwnProperty.call(c.body, 'aiTone'))
+      const nPatch = [...aiPatchCalls].reverse().find(c => Object.prototype.hasOwnProperty.call(c.body, 'aiTerminology'))
+      check('P2 设置中心：改 AI 偏好即自动 PATCH /projects/:id（model / aiTone / aiTerminology），并回写项目与当前模型',
+        !!mPatch && mPatch.body.model.provider === 'mock' && mPatch.body.model.model === 'mock-fast'
+          && !!tPatch && tPatch.body.aiTone === '  严谨、克制的中文学术书面语  '
+          && !!nPatch && nPatch.body.aiTerminology === '统一使用「异化 / 归化」；人名按译本版权页'
           && S.data.project.aiTerminology === '统一使用「异化 / 归化」；人名按译本版权页'
           && (!S.data.project.model || (S.data.project.model.provider === 'mock' && S.data.project.model.model === 'mock-fast'))
           && S.ui.model && S.ui.model.provider === 'mock' && S.ui.model.model === 'mock-fast'
           && textOf(doc.body).includes('AI 偏好已保存'),
-        { call: patchCall && patchCall.body, proj: S.data.project, model: S.ui.model, text: textOf(doc.body).slice(-180) })
+        { model: mPatch && mPatch.body.model, tone: tPatch && tPatch.body.aiTone, term: nPatch && nPatch.body.aiTerminology, proj: S.data.project, modelNow: S.ui.model, text: textOf(doc.body).slice(-160) })
     }
     client.closeModal(true)
     await sleep(10)
@@ -4492,8 +4510,9 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   cornerBtn.click()
   await sleep(5)
   const wsMenu = doc.body.querySelector('.wd-menu')
-  check('第二批 #7：左下角设置菜单含项目设置 / 应用设置 / 占满窗口 / 回到 Agent 模式',
-    !!wsMenu && ['项目设置', '应用设置', '数据与备份', '占满窗口写作', '回到 Agent 模式'].every(t => textOf(wsMenu).includes(t)),
+  check('第二批 #7：左下角设置菜单含项目设置 / 设置 / 占满窗口 / 回到 Agent 模式',
+    !!wsMenu && ['项目设置', '设置…', '数据与备份', '占满窗口写作', '回到 Agent 模式'].every(t => textOf(wsMenu).includes(t))
+      && !textOf(wsMenu).includes('应用设置'),
     wsMenu && textOf(wsMenu).slice(0, 200))
   client.closeMenus()
   client.setShellOverlay(false)
@@ -4507,32 +4526,33 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   await client.openSettingsPanel('general')
   await sleep(20)
   let sm = doc.body.querySelector('.wd-modal')
-  check('第二批 #8：设置弹窗有「应用设置 / 项目设置」双域切换与通用页签',
-    !!sm && textOf(sm).includes('应用设置') && textOf(sm).includes('项目设置') && !!sm.querySelector('[data-settings-domain="app"]')
-      && !!sm.querySelector('[data-settings-domain="project"]') && !!sm.querySelector('[data-app-startup-sel]')
-      && !!sm.querySelector('[data-app-auto-save-sel]') && !!sm.querySelector('[data-app-shell-overlay-ck]')
-      && !!sm.querySelector('[data-app-focus-typewriter-ck]') && !!sm.querySelector('[data-app-focus-dim-ck]'),
+  check('P1 设置中心：4 组导航 + 写作习惯默认面板（无二层域切换 / 无页签条）',
+    !!sm && sm.querySelectorAll('.wd-set-nav').length === 12
+      && !!sm.querySelector('.wd-set-nav[data-settings-panel="writing"].is-active')
+      && !!sm.querySelector('[data-app-startup-sel]') && !!sm.querySelector('[data-app-auto-save-sel]')
+      && !!sm.querySelector('[data-app-shell-overlay-ck]') && !!sm.querySelector('[data-app-focus-typewriter-ck]')
+      && !!sm.querySelector('[data-app-focus-dim-ck]')
+      && !sm.querySelector('[data-settings-domain]') && !sm.querySelector('.wd-settings-tabs'),
     sm && textOf(sm).slice(0, 220))
   const startupSel = sm && sm.querySelector('[data-app-startup-sel]')
   const delaySel = sm && sm.querySelector('[data-app-auto-save-sel]')
   const shellCk = sm && sm.querySelector('[data-app-shell-overlay-ck]')
-  const appSave = sm && sm.querySelector('[data-app-settings-save-btn]')
-  if (startupSel) startupSel.value = 'lastProject'
-  if (delaySel) delaySel.value = '1500'
-  if (shellCk) shellCk.checked = false
-  if (appSave) appSave.click()
-  await sleep(20)
-  check('第二批 #8：保存应用设置写入本机应用偏好（启动 / 自动保存延迟 / 壳模式），并即时切回嵌入模式',
+  if (startupSel) { startupSel.value = 'lastProject'; fire(startupSel, 'change', { target: startupSel }) }
+  if (delaySel) { delaySel.value = '1500'; fire(delaySel, 'change', { target: delaySel }) }
+  if (shellCk) { shellCk.checked = false; fire(shellCk, 'change', { target: shellCk }) }
+  await sleep(30)
+  check('第二批 #8：改写作习惯即自动保存（启动 / 自动保存延迟 / 壳模式），并即时切回嵌入模式',
     client.appPref('startup', '') === 'lastProject' && client.appPref('autoSaveDelay', 0) === 1500 && client.appPref('shellOverlay', true) === false
       && !host.classList.contains('wd-shell-overlay'),
     { startup: client.appPref('startup', ''), delay: client.appPref('autoSaveDelay', 0), shell: client.appPref('shellOverlay', true) })
   sm = doc.body.querySelector('.wd-modal')
-  const projDomain = sm && sm.querySelector('[data-settings-domain="project"]')
-  if (projDomain) projDomain.click()
+  const navProjectInfo = sm && sm.querySelector('.wd-set-nav[data-settings-panel="project-info"]')
+  if (navProjectInfo) fire(navProjectInfo, 'click', { target: navProjectInfo })
   await sleep(5)
   sm = doc.body.querySelector('.wd-modal')
-  check('第二批 #8：项目设置域含项目信息页签（作者 / 机构 / 体裁 / 关键词 / 目标字数 / 日期）',
-    !!sm && !!sm.querySelector('[data-settings-tab="project"]') && !!sm.querySelector('[data-project-author-input]')
+  check('P1 设置中心：当前项目 → 项目信息面板（作者 / 机构 / 体裁 / 关键词 / 目标字数 / 日期）',
+    !!sm && !!sm.querySelector('.wd-set-nav[data-settings-panel="project-info"].is-active')
+      && !!sm.querySelector('[data-project-author-input]')
       && !!sm.querySelector('[data-project-affiliation-input]') && !!sm.querySelector('[data-project-doc-kind-sel]')
       && !!sm.querySelector('[data-project-keywords-input]') && !!sm.querySelector('[data-project-target-words-input]')
       && !!sm.querySelector('[data-project-due-date-input]'),
@@ -4540,19 +4560,114 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const authorIn = sm && sm.querySelector('[data-project-author-input]')
   const kindIn = sm && sm.querySelector('[data-project-doc-kind-sel]')
   const kwIn = sm && sm.querySelector('[data-project-keywords-input]')
-  if (authorIn) authorIn.value = '陈林'
-  if (kindIn) kindIn.value = '学术论文'
-  if (kwIn) kwIn.value = '翻译研究；语料库'
-  const projSave = sm && sm.querySelector('[data-project-settings-save-btn]')
   const beforeMeta = calls.length
-  if (projSave) projSave.click()
-  await sleep(30)
-  const metaCall = calls.slice(beforeMeta).find(c => c.method === 'PATCH' && c.path === '/projects/p1' && c.body && c.body.meta)
-  check('第二批 #8：保存项目设置 PATCH /projects/:id 带 meta（作者 / 体裁 / 关键词）并回写项目',
-    !!metaCall && metaCall.body.meta.author === '陈林' && metaCall.body.meta.docKind === '学术论文' && metaCall.body.meta.keywords === '翻译研究；语料库'
+  if (authorIn) { authorIn.value = '陈林'; fire(authorIn, 'change', { target: authorIn }) }
+  if (kindIn) { kindIn.value = '学术论文'; fire(kindIn, 'change', { target: kindIn }) }
+  if (kwIn) { kwIn.value = '翻译研究；语料库'; fire(kwIn, 'change', { target: kwIn }) }
+  await sleep(100)
+  const metaCalls = calls.slice(beforeMeta).filter(c => c.method === 'PATCH' && c.path === '/projects/p1' && c.body && c.body.meta)
+  const metaMerged = Object.assign({}, ...metaCalls.map(c => c.body.meta || {}))
+  check('第二批 #8：改项目信息即自动 PATCH /projects/:id 带 meta（作者 / 体裁 / 关键词）并回写项目',
+    metaCalls.length >= 3 && metaMerged.author === '陈林' && metaMerged.docKind === '学术论文' && metaMerged.keywords === '翻译研究；语料库'
       && S.data.project.meta && S.data.project.meta.author === '陈林',
-    metaCall && metaCall.body)
+    metaCalls.length ? JSON.stringify(metaMerged) : 'no-call')
+  // P1 设置中心：12 个面板都能渲染；旧 id 映射；上次面板
+  {
+    const panelIds = Array.from(sm.querySelectorAll('.wd-set-nav')).map(b => b.dataset.settingsPanel)
+    check('P1 设置中心：左导航 4 组 12 面板（无旧的域切换 / 页签条）',
+      panelIds.length === 12
+        && ['appearance', 'writing', 'checks', 'assistant', 'export', 'project-info', 'style-profile', 'terminology', 'project-ai', 'backup', 'shortcuts', 'about'].every(x => panelIds.includes(x))
+        && !sm.querySelector('[data-settings-domain]') && !sm.querySelector('.wd-settings-tabs'),
+      panelIds)
+    const badPanels = []
+    for (const id of panelIds) {
+      const nb = sm.querySelector(`.wd-set-nav[data-settings-panel="${id}"]`)
+      if (nb) fire(nb, 'click', { target: nb })
+      await sleep(5)
+      const mm = doc.body.querySelector('.wd-modal')
+      if (!mm || !mm.querySelector('.wd-settings-panel') || textOf(mm).includes('设置渲染失败')) badPanels.push(id)
+      else if (!mm.querySelector(`.wd-set-nav[data-settings-panel="${id}"].is-active`)) badPanels.push(id + ':not-active')
+    }
+    check('P1 设置中心：12 个面板逐一切换均可渲染（含规范档案 / 备份与同步 / 关于与诊断）', badPanels.length === 0, badPanels)
+  }
   client.closeModal(true)
+  await client.openSettingsPanel('style')
+  await sleep(20)
+  sm = doc.body.querySelector('.wd-modal')
+  check('P1 设置中心：旧 id 映射仍可用（style → 规范档案）',
+    !!sm && !!sm.querySelector('.wd-set-nav[data-settings-panel="style-profile"].is-active')
+      && textOf(sm).includes('规范档案') && !!sm.querySelector('[data-style-preset-sel]') && !!sm.querySelector('[data-style-profile-save-btn]'),
+    sm ? textOf(sm).slice(0, 180) : 'none')
+  client.closeModal(true)
+  await client.openSettingsPanel()
+  await sleep(20)
+  sm = doc.body.querySelector('.wd-modal')
+  check('P1 设置中心：通用无参入口沿用上次面板（lastSettingsPanel）',
+    !!sm && !!sm.querySelector('.wd-set-nav[data-settings-panel="style-profile"].is-active'), sm ? textOf(sm).slice(0, 80) : 'none')
+  check('P1 设置中心：底栏有「所有更改自动保存」状态且已无旧「保存应用设置」类按钮',
+    !!sm && textOf(sm).includes('所有更改自动保存') && !textOf(sm).includes('保存应用设置') && !textOf(sm).includes('保存项目设置'),
+    sm ? textOf(sm).slice(-120) : 'none')
+
+  client.closeModal(true)
+  {
+    const oldDefaultStylePreset = client.appPref('defaultStylePreset', '')
+    const oldLintRules = JSON.stringify(client.appPref('lintRules', {}))
+    const oldIgnoreWords = JSON.stringify(client.appPref('lintIgnoreWords', []))
+    const oldExportFormat = client.appPref('exportFormat', 'docx')
+    const oldExportToc = client.appPref('exportToc', true)
+    const oldAiTone = client.appPref('aiTone', '')
+    await client.openSettingsPanel('checks')
+    await sleep(20)
+    let mm = doc.body.querySelector('.wd-modal')
+    const presetSel2 = mm && mm.querySelector('[data-app-default-style-preset]')
+    const punctCk = mm && mm.querySelector('[data-app-lint-rule="punctuation"]')
+    const ignoreIn2 = mm && mm.querySelector('[data-app-lint-ignore-words]')
+    let chosenPreset = ''
+    if (presetSel2) {
+      const opt = Array.from(presetSel2.children).find(o => o.value)
+      chosenPreset = opt ? opt.value : ''
+      presetSel2.value = chosenPreset
+      fire(presetSel2, 'change', { target: presetSel2 })
+    }
+    if (punctCk) { punctCk.checked = false; fire(punctCk, 'change', { target: punctCk }) }
+    if (ignoreIn2) { ignoreIn2.value = '研究研究'; fire(ignoreIn2, 'input', { target: ignoreIn2 }) }
+    await sleep(450)
+    check('P1 自动保存：检查与规范的默认预设 / 规则开关 / 忽略词改动即写入偏好',
+      (!!chosenPreset ? client.appPref('defaultStylePreset', '') === chosenPreset : true)
+        && client.appPref('lintRules', {}).punctuation === false
+        && (client.appPref('lintIgnoreWords', []) || []).includes('研究研究'),
+      { preset: client.appPref('defaultStylePreset', ''), rules: client.appPref('lintRules', {}), words: client.appPref('lintIgnoreWords', []) })
+    client.closeModal(true)
+    await client.openSettingsPanel('export')
+    await sleep(20)
+    mm = doc.body.querySelector('.wd-modal')
+    const fmtSel = mm && mm.querySelector('[data-app-export-format]')
+    const tocCk = mm && mm.querySelector('[data-app-export-toc]')
+    if (fmtSel) { fmtSel.value = 'md'; fire(fmtSel, 'change', { target: fmtSel }) }
+    if (tocCk) { tocCk.checked = false; fire(tocCk, 'change', { target: tocCk }) }
+    await sleep(20)
+    check('P1 自动保存：导出默认 的格式 / 目录开关即写入 appPref（无保存按钮；旧模板收进高级）',
+      client.appPref('exportFormat', 'docx') === 'md' && client.appPref('exportToc', true) === false
+        && !textOf(mm).includes('保存导出默认') && !!mm.querySelector('.wd-set-adv'),
+      { fmt: client.appPref('exportFormat'), toc: client.appPref('exportToc') })
+    client.closeModal(true)
+    await client.openSettingsPanel('assistant')
+    await sleep(20)
+    mm = doc.body.querySelector('.wd-modal')
+    const appToneIn = mm && mm.querySelector('[data-app-ai-tone-input]')
+    if (appToneIn) { appToneIn.value = '温和而克制的学术书面语'; fire(appToneIn, 'change', { target: appToneIn }) }
+    await sleep(40)
+    const toneCall = [...calls].reverse().find(c => c.method === 'PATCH' && c.path === '/data/settings' && c.body && c.body.aiTone === '温和而克制的学术书面语')
+    check('P1 自动保存：助手应用默认语气改了就写 appPref 并 PATCH /data/settings',
+      client.appPref('aiTone', '') === '温和而克制的学术书面语' && !!toneCall,
+      { tone: client.appPref('aiTone', ''), called: !!toneCall })
+    client.closeModal(true)
+    client.saveAppPrefs({
+      defaultStylePreset: oldDefaultStylePreset, lintRules: JSON.parse(oldLintRules), lintIgnoreWords: JSON.parse(oldIgnoreWords),
+      exportFormat: oldExportFormat, exportToc: oldExportToc, aiTone: oldAiTone,
+    })
+  }
+
   client.setShellOverlay(true)
   client.saveAppPrefs({ shellOverlay: true, startup: 'home', autoSaveDelay: 700 })
 

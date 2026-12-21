@@ -353,7 +353,7 @@
           : (g && g.enabled && g.remoteUrl ? `已配置 ${g.remoteUrl}，但本地仓库尚未初始化；请打开设置完成初始化` : '尚未配置 GitHub 私有仓库备份；可在设置页绑定或创建私有仓库（自动 commit + push）')
         body.appendChild(h('div', { class: 'wd-data-gitbar' },
           h('div', { class: 'v' }, gitSummary),
-          h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', onClick: () => { closeModal(true); openSettingsPanel('git') } }, ic('settings', 13), '打开设置'),
+          h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', onClick: () => { closeModal(true); openSettingsPanel('backup') } }, ic('settings', 13), '打开设置'),
         ))
 
         // 本机状态
@@ -426,7 +426,7 @@
               return msg
             })
           } }, ic('download', 13), S.data.project ? '立即导出当前项目备份包' : '立即备份全部项目'),
-          h('button', { class: 'wd-btn', onClick: () => { closeModal(true); openSettingsPanel('local') } }, ic('settings', 13), '备份设置'),
+          h('button', { class: 'wd-btn', onClick: () => { closeModal(true); openSettingsPanel('backup') } }, ic('settings', 13), '备份设置'),
 h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭'),
         ],
       })

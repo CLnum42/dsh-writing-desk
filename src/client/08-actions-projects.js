@@ -171,86 +171,10 @@
       }
     }
 
+    /** 项目设置已并入设置中心「当前项目 → 项目信息」；保留旧函数名作为调用入口。 */
     function openProjectSettings() {
       if (!S.data.project) return
-      const project = S.data.project
-      const archived = !!project.archivedAt
-      const nameInput = h('input', { class: 'wd-input', value: project.name, style: { width: '100%' }, disabled: archived })
-      const subInput = h('input', { class: 'wd-input', value: project.subtitle || '', placeholder: '可选', style: { width: '100%' }, disabled: archived })
-      const includeChk = h('input', { type: 'checkbox', checked: !!project.zotero?.includeSubcollections, disabled: archived })
-      const importantChk = h('input', { type: 'checkbox', checked: project.important === true, disabled: archived })
-      const styleSel = h('select', { class: 'wd-select', disabled: archived },
-        h('option', { value: 'gb7714' }, 'GB/T 7714-2015（顺序编码制）'),
-        h('option', { value: 'apa' }, 'APA 7'),
-      )
-      styleSel.value = project.citationStyle || 'gb7714'
-      const status = h('div', { class: 'wd-form-hint' }, archived ? '项目已归档，当前为只读；取消归档后可恢复编辑。' : '')
-
-      const archiveBtn = h('button', { class: 'wd-btn', onClick: async () => {
-        if (!archived) {
-          const ok = await confirmDialog({
-            title: '归档项目',
-            message: `归档「${project.name}」后，项目会从首页「进行中的项目」移到「已归档」分组，并默认只读；可随时取消归档。`,
-            confirmText: '归档项目',
-          })
-          if (!ok) return
-        }
-        try {
-          const r = await api(`/projects/${project.id}`, { method: 'PATCH', body: { archivedAt: archived ? null : new Date().toISOString() } })
-          S.data.project = r.project
-          closeModal(true)
-          render()
-          toast(archived ? '已取消归档，可以继续编辑' : '项目已归档，当前为只读')
-        } catch (e) { status.textContent = e.message; status.className = 'wd-err-text' }
-      } }, archived ? '取消归档' : '归档项目')
-
-      const deleteBtn = h('button', { class: 'wd-btn wd-btn-danger', onClick: async () => {
-        await deleteProjectFlow({ ...project, ...(S.data.stats || {}) }, { current: true })
-      } }, '移到回收站')
-
-      showModal({
-        title: '项目设置',
-        width: 520,
-        guard: true,
-        content: h('div', null,
-          archived ? h('div', { class: 'wd-archive-note' }, ic('archive', 14), h('span', null, '此项目已归档，设置为只读。取消归档后可修改，或继续保留归档状态。')) : null,
-          h('div', { class: 'wd-form-row' }, h('label', null, '题目'), nameInput),
-          h('div', { class: 'wd-form-row' }, h('label', null, '副标题（可选）'), subInput),
-          h('div', { class: 'wd-form-row' }, h('label', null, '默认引用样式'), styleSel),
-          h('div', { class: 'wd-form-row' },
-            h('label', { class: 'wd-radio-row' }, includeChk, h('span', null, '同步时包含 Zotero 子集合中的文献')),
-            h('div', { class: 'wd-form-hint' }, `Zotero 集合键：${project.zotero?.collectionKey || '—'}（文库 ${project.zotero?.libraryID ?? '—'}）`),
-          ),
-          h('div', { class: 'wd-form-row' },
-            h('label', { class: 'wd-radio-row' }, importantChk, h('span', null, '标记为重要项目（首页置顶，删除时需输入项目名）')),
-          ),
-          status,
-        ),
-        footer: [
-          h('div', { class: 'wd-modal-foot-left' }, archiveBtn, deleteBtn),
-          h('button', { class: 'wd-btn', disabled: archived, onClick: async () => {
-            status.textContent = '正在同步 Zotero 文献…'; status.className = 'wd-form-hint'
-            try {
-              const r = await api(`/projects/${project.id}/sync`, { method: 'POST', body: {} })
-              S.data.refs = r.refs || []
-              S.data.project.lastSyncAt = r.lastSyncAt
-              status.textContent = `已同步 ${r.count} 条文献`
-              render()
-            } catch (e) { status.textContent = '同步失败：' + e.message; status.className = 'wd-err-text' }
-          } }, '立即同步文献'),
-          h('button', { class: 'wd-btn wd-btn-primary', disabled: archived, onClick: async () => {
-            try {
-              const body = { name: nameInput.value.trim() || project.name, subtitle: subInput.value.trim(), includeSubcollections: includeChk.checked, citationStyle: styleSel.value, important: importantChk.checked }
-              const r = await api(`/projects/${project.id}`, { method: 'PATCH', body })
-              S.data.project = r.project
-              S.data.stats = r.stats || S.data.stats
-              closeModal(true)
-              render()
-              toast('已保存项目设置')
-            } catch (e) { status.textContent = e.message; status.className = 'wd-err-text' }
-          } }, '保存'),
-        ],
-      })
+      if (typeof openSettingsPanel === 'function') openSettingsPanel('project-info')
     }
 
     /* —— 文章标题 = 项目名称（2026-12-21）——

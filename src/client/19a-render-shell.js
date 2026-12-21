@@ -366,8 +366,8 @@
     /** 写作台菜单（左下角「设置」按钮与左上角品牌箭头共用）：设置 / 数据 / 占满窗口 / 回到 Agent 模式。 */
     function openWorkspaceMenu(anchor) {
       const items = []
-      if (S.data.project) items.push({ label: '项目设置…（当前项目：作者 / 体裁 / AI）', icon: 'book', onClick: () => openSettingsPanel('project') })
-      items.push({ label: '应用设置…（通用 / 外观 / 自动保存 / 专注）', icon: 'settings', onClick: () => openSettingsPanel('general') })
+      if (S.data.project) items.push({ label: '项目设置…', icon: 'book', onClick: () => openSettingsPanel('project-info') })
+      items.push({ label: '设置…', icon: 'settings', onClick: () => openSettingsPanel() })
       items.push({ label: '数据与备份…', icon: 'save', onClick: openDataPanel })
       items.push({ label: '快捷键一览', icon: 'note', onClick: openShortcutsModal })
       items.push({ divider: true })
@@ -454,9 +454,7 @@
       if (S.data.project) {
         moreItems.push({ label: '快速跳转 / 命令…（⌥⌘K）', icon: 'search', onClick: () => openQuickJump('') })
         moreItems.push({ divider: true })
-        moreItems.push({ label: '项目设置…', icon: 'settings', onClick: openProjectSettings })
-        moreItems.push({ divider: true })
-        moreItems.push({ label: '应用设置（通用 / 外观 / 编辑器 / 专注）…', icon: 'pen', onClick: () => openSettingsPanel('general') })
+        moreItems.push({ label: '项目设置…', icon: 'book', onClick: () => openSettingsPanel('project-info') })
         moreItems.push({ divider: true })
         moreItems.push({ label: '快捷键一览', icon: 'note', onClick: openShortcutsModal })
         moreItems.push({ divider: true })
@@ -464,7 +462,7 @@
         moreItems.push({ label: '快捷键一览', icon: 'note', onClick: openShortcutsModal })
         moreItems.push({ divider: true })
       }
-      moreItems.push({ label: '设置（应用 / 项目 / 备份与同步）…', icon: 'settings', onClick: () => openSettingsPanel('general') })
+      moreItems.push({ label: '设置…', icon: 'settings', onClick: () => openSettingsPanel() })
       moreItems.push({ label: '数据与备份…', icon: 'save', onClick: openDataPanel })
       moreItems.push({ label: '回收站', icon: 'trash', onClick: openTrashModal })
       const moreBtn = h('button', { class: 'wd-iconbtn', type: 'button', title: '更多（项目设置 / 外观 / 快捷键 / 设置 / 数据与备份 / 回收站）', 'aria-label': '更多', 'aria-haspopup': 'menu', dataset: { moreBtn: '1' }, onClick: e => {
@@ -750,7 +748,7 @@
             h('div', { class: 'wd-home-bar-a' },
               h('button', { class: 'wd-iconbtn wd-home-tool', type: 'button', title: '刷新项目列表（重新读取本机项目）', 'aria-label': '刷新项目列表', dataset: { homeRefresh: '1' }, onClick: () => loadProjects() }, ic('refresh', 15)),
               h('button', { class: 'wd-iconbtn wd-home-tool', type: 'button', title: '数据与备份（数据目录 / 回收站 / 备份包）', 'aria-label': '数据与备份', dataset: { dataPanelBtn: '1' }, onClick: openDataPanel }, ic('save', 15)),
-              h('button', { class: 'wd-iconbtn wd-home-tool', type: 'button', title: '设置（应用 / 项目 / 备份与同步）', 'aria-label': '设置', dataset: { settingsBtn: '1' }, onClick: () => openSettingsPanel('git') }, ic('settings', 15)),
+              h('button', { class: 'wd-iconbtn wd-home-tool', type: 'button', title: '设置', 'aria-label': '设置', dataset: { settingsBtn: '1' }, onClick: () => openSettingsPanel() }, ic('settings', 15)),
               h('button', { class: 'wd-iconbtn wd-home-tool', type: 'button', title: '回收站（恢复已删除的项目 / 笔记 / 资料 / 章节）', 'aria-label': '回收站', onClick: openTrashModal }, ic('trash', 15)),
               newBtn('wd-btn wd-btn-primary'),
             ),

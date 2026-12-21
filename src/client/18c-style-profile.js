@@ -114,10 +114,7 @@
           return sel
         }
 
-        frag.appendChild(h('div', { class: 'wd-settings-hero' },
-          h('div', { class: 'wd-settings-hero-t' }, ic('book', 16), ' 规范与引用（Style Profile）'),
-          h('div', { class: 'wd-settings-hero-s' }, '同一份规范档案同时驱动 ④ 检查栏、Word 导出与 Word 版式预览。内置中文期刊 / 英文期刊 / 国内基金申报 / 学术专著 / 中文学位论文五类预设；特定期刊要求可粘贴作者指南提取字段后微调。仅影响当前项目。'),
-        ))
+        frag.appendChild(h('div', { class: 'wd-set-note' }, '内置中文期刊 / 英文期刊 / 国内基金申报 / 学术专著 / 中文学位论文五类预设；可粘贴作者指南提取字段后微调。仅影响当前项目。'))
 
         const presetSel = selIn(draft.basedOn, STYLE_PRESETS.map(p => [p.id, p.label]), { stylePresetSel: '1' }, v => {
           const base = normalizeStyleProfile({ basedOn: v })
@@ -414,12 +411,12 @@
 
     function acIssueAction(it, opts = {}) {
       const st = academicStateForProject()
-      if (it.action === 'project-settings') return () => { closeModal(true); if (typeof openSettingsPanel === 'function') openSettingsPanel('project') }
-      if (it.action === 'style-profile') return () => { closeModal(true); if (typeof openSettingsPanel === 'function') openSettingsPanel('style') }
+      if (it.action === 'project-settings') return () => { closeModal(true); if (typeof openSettingsPanel === 'function') openSettingsPanel('project-info') }
+      if (it.action === 'style-profile') return () => { closeModal(true); if (typeof openSettingsPanel === 'function') openSettingsPanel('style-profile') }
       if (it.action === 'refs') return () => {
         if (opts.onModalClose) opts.onModalClose()
         if (S.ui.mode === 'body') { S.ui.bodyRightTab = 'refs'; if (rootEl && rootEl.querySelector('[data-region="body-checks"]')) refreshRegion('body-checks'); else render() }
-        else if (typeof openSettingsPanel === 'function') openSettingsPanel('project')
+        else if (typeof openSettingsPanel === 'function') openSettingsPanel('project-info')
       }
       if (it.action === 'export-preview') return () => { closeModal(true); if (typeof openExportModal === 'function') openExportModal({ scope: 'all' }) }
       if (it.action === 'text-lint') return () => { if (typeof openTextLintModal === 'function') openTextLintModal() }
@@ -491,7 +488,7 @@
         width: 860,
         content: box,
         footer: [
-          h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => { closeModal(true); if (typeof openSettingsPanel === 'function') openSettingsPanel('style') } }, ic('settings', 12), '编辑规范档案…'),
+          h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => { closeModal(true); if (typeof openSettingsPanel === 'function') openSettingsPanel('style-profile') } }, ic('settings', 12), '编辑规范档案…'),
           h('span', { class: 'grow' }),
           h('button', { class: 'wd-btn', type: 'button', onClick: () => { paint(); if (rootEl && rootEl.querySelector('[data-region="body-checks"]')) refreshRegion('body-checks') } }, ic('refresh', 13), '重新检查'),
           h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭'),
@@ -515,7 +512,7 @@
         h('span', null, '规范检查'),
         h('span', { class: 'wd-side-count' + (res.counts.total ? ' is-warn' : '') }, String(res.counts.total)),
         h('span', { class: 'grow' }),
-        h('button', { class: 'wd-linkbtn', type: 'button', title: '编辑项目规范档案（预设 / 字段 / 规则开关 / 粘贴指南提取）', onClick: () => { if (typeof openSettingsPanel === 'function') openSettingsPanel('style') } }, '规范'),
+        h('button', { class: 'wd-linkbtn', type: 'button', title: '编辑项目规范档案（预设 / 字段 / 规则开关 / 粘贴指南提取）', onClick: () => { if (typeof openSettingsPanel === 'function') openSettingsPanel('style-profile') } }, '规范'),
         h('button', { class: 'wd-linkbtn', type: 'button', title: '按类别查看全部规范检查问题', onClick: () => openAcademicChecksModal('all') }, '查看全部'),
       )
       const kids = [head,

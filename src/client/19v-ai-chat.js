@@ -849,7 +849,7 @@
         h('span', { class: 'grow' }),
         h('button', {
           class: 'wd-iconbtn', type: 'button', title: 'AI 设置（默认模型 / 语气 / 术语偏好）', 'aria-label': 'AI 设置',
-          onClick: () => { closeAiDrawer(); if (typeof openSettingsPanel === 'function') openSettingsPanel('ai') },
+          onClick: () => { closeAiDrawer(); if (typeof openSettingsPanel === 'function') openSettingsPanel('assistant') },
         }, ic('settings', 14)),
         h('button', { class: 'wd-iconbtn', type: 'button', title: '关闭（Esc）', 'aria-label': '关闭 AI 助手', dataset: { aiDrawerClose: '1' }, onClick: () => closeAiDrawer() }, ic('close', 14)),
       )

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>写作台 · 首页</title>
+<style>
+  :root{
+    --canvas:#F1EDE6; --bg:#FFFDF9; --bg1:#F8F5F0; --bg2:#EFEBE4;
+    --border:rgba(36,33,29,.14); --border-soft:rgba(36,33,29,.08);
+    --text:#24211D; --text2:#5C574F; --text3:#787268;
+    --accent:#2F5AA8; --accent-soft:rgba(47,90,168,.10); --hover:rgba(36,33,29,.05);
+    --ok:#2F7D5B; --warn:#B7791F;
+    --font:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;width:1470px;height:869px;overflow:hidden}
+  body{font-family:var(--font);font-size:13px;line-height:1.5;color:var(--text);background:var(--canvas);-webkit-font-smoothing:antialiased}
+  .host-strip{height:48px;display:flex;align-items:center;gap:12px;padding:0 16px;background:#F4F0E9;color:var(--text2);position:relative}
+  .lights{display:flex;gap:8px;align-items:center}
+  .light{width:12px;height:12px;border-radius:50%}
+  .l1{background:#FF5F57}.l2{background:#FEBC2E}.l3{background:#28C840}
+  .host-ctl{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;color:rgba(36,33,29,.55);font-size:16px;margin-left:14px}
+  .host-ctl + .host-ctl{margin-left:-6px}
+  .topbar{height:48px;flex:none;display:flex;align-items:center;padding:0 20px;border-bottom:1px solid var(--border-soft);background:var(--canvas)}
+  .brand{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--text)}
+  .brand svg{width:22px;height:22px;color:var(--accent)}
+  .brand .cv{color:var(--text3);font-size:10px;margin-left:1px}
+  .topbar .spacer{flex:1}
+  .dots{color:var(--text2);font-size:18px;letter-spacing:2px;line-height:1}
+  .wrap{width:960px;margin:0 auto;padding-top:30px}
+  .head{display:flex;align-items:flex-start;justify-content:space-between;gap:24px}
+  h1{margin:0;font-size:22px;line-height:1.35;font-weight:600;letter-spacing:.2px}
+  .sub{margin-top:4px;color:var(--text3);font-size:12px}
+  .right{display:flex;align-items:center;gap:18px;padding-top:2px}
+  .zotero{display:inline-flex;align-items:center;gap:6px;color:var(--text2);font-size:12px}
+  .zdot{width:6px;height:6px;border-radius:50%;background:var(--ok)}
+  .newbtn{height:30px;padding:0 14px;border:0;border-radius:8px;background:var(--accent);color:#fff;font-size:12.5px;font-weight:600;display:inline-flex;align-items:center;gap:5px}
+  .listwrap{margin-top:26px;border:1px solid var(--border-soft);border-radius:12px;background:var(--bg);overflow:hidden}
+  .proj{position:relative;padding:18px 22px 16px;display:block}
+  .proj+.proj{border-top:1px solid var(--border-soft)}
+  .ptitle{font-size:16px;font-weight:600;line-height:1.45;margin:0;padding-right:150px}
+  .pmeta{margin-top:5px;color:var(--text2);font-size:12px}
+  .pline3{margin-top:9px;display:flex;gap:14px;align-items:center;color:var(--text3);font-size:11.5px}
+  .rhythm{color:var(--accent);font-weight:500}
+  .rhythm .sp{font-size:11px}
+  .rightcol{position:absolute;top:19px;right:18px;display:flex;align-items:center;gap:10px}
+  .style{font-size:11px;color:var(--text3);background:var(--bg1);border-radius:5px;padding:1px 6px}
+  .more{width:24px;height:24px;border:0;background:transparent;color:var(--text3);font-size:16px;letter-spacing:1px}
+  .bodyrow{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:18px}
+  .count{font-size:12px;color:var(--text3)}
+  .ghost{display:inline-flex;align-items:center;gap:5px;color:var(--text3);font-size:12px}
+  .foot{margin-top:30px;display:flex;justify-content:space-between;align-items:center;color:var(--text3);font-size:11.5px}
+  .foot .links{display:flex;gap:16px}
+  .corner{position:absolute;left:14px;bottom:12px;display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border:1px solid var(--border-soft);border-radius:999px;background:var(--bg);color:var(--text2);font-size:11.5px;box-shadow:0 1px 3px rgba(58,45,25,.08)}
+  .corner .ic{opacity:.65}
+  .wrap2{position:relative;height:calc(869px - 48px - 48px);overflow:hidden}
+  .sep-note{font-size:11px;color:var(--text3);margin-top:22px}
+</style></head>
+<body>
+  <div class="host-strip">
+    <div class="lights"><span class="light l1"></span><span class="light l2"></span><span class="light l3"></span></div>
+    <span class="host-ctl">▤</span><span class="host-ctl">⊕</span>
+    <span style="margin-left:auto;font-size:11px;color:rgba(36,33,29,.28)"></span>
+  </div>
+  <div class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" fill="none" style="color:var(--accent)"><rect x="1.6" y="1.6" width="20.8" height="20.8" rx="5.8" fill="currentColor" fill-opacity="0.10" stroke="currentColor" stroke-opacity="0.24" stroke-width="1.1"/><g stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.2 17.8l.7-2.9L14.9 7l2.2 2.2L9.1 17z"/><path d="M13.4 8.5l2.2 2.2"/></g></svg>
+      <span>写作台</span><span class="cv">▾</span>
+    </div>
+    <div class="spacer"></div>
+    <div class="dots">⋯</div>
+  </div>
+  <div class="wrap2">
+    <div class="wrap">
+      <div class="head">
+        <div>
+          <h1>写作项目</h1>
+          <div class="sub">1 个进行中 · 1 个已归档</div>
+        </div>
+        <div class="right">
+          <span class="zotero"><span class="zdot"></span>Zotero 已连接</span>
+          <button class="newbtn">＋ 新建写作项目</button>
+        </div>
+      </div>
+
+      <div class="listwrap">
+        <div class="proj">
+          <h2 class="ptitle">闵福德-霍克思翻译风格比较研究</h2>
+          <div class="pmeta">9 章 · 3,692 字 · 更新于 12-21 22:47</div>
+          <div class="pline3">
+            <span class="rhythm"><span class="sp">✦</span> 今日 +25 字 · 连续 1 天</span>
+            <span>25 文献</span><span>25 笔记</span><span>186 批注</span><span>7 资料</span>
+          </div>
+          <div class="rightcol"><span class="style">APA 7</span><button class="more">⋯</button></div>
+        </div>
+      </div>
+
+      <div class="bodyrow"><span class="count">已归档 · 1</span><span class="ghost">↻ 刷新列表</span></div>
+
+      <div class="foot">
+        <span>数据保存在本机&nbsp;&nbsp;/Users/chenlin/.dsh/writing-desk</span>
+        <span class="links"><span>备份与恢复</span><span>设置</span></span>
+      </div>
+    </div>
+    <div class="corner"><span class="ic">⚙</span>设置 <span style="opacity:.5;font-size:9px">⌃</span></div>
+  </div>
+</body></html>

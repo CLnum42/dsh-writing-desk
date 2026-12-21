@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>设置中心 · 外观</title>
+<style>
+  :root{
+    --canvas:#F1EDE6; --bg:#FFFDF9; --bg1:#F8F5F0; --bg2:#EFEBE4;
+    --border:rgba(36,33,29,.14); --border-soft:rgba(36,33,29,.08);
+    --text:#24211D; --text2:#5C574F; --text3:#787268;
+    --accent:#2F5AA8; --accent-soft:rgba(47,90,168,.10); --accent-ring:rgba(47,90,168,.24);
+    --hover:rgba(36,33,29,.05); --ok:#2F7D5B;
+    --font:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;width:960px;height:720px;overflow:hidden}
+  body{font-family:var(--font);font-size:13px;line-height:1.5;color:var(--text);-webkit-font-smoothing:antialiased;
+    background:var(--canvas);display:flex;align-items:center;justify-content:center}
+  .dialog{width:920px;height:680px;background:var(--bg);border:1px solid var(--border);border-radius:16px;
+    box-shadow:0 14px 40px rgba(58,45,25,.20);display:flex;flex-direction:column;overflow:hidden;position:relative}
+  .top{flex:none;height:52px;display:flex;align-items:center;gap:12px;padding:0 14px 0 22px;border-bottom:1px solid var(--border-soft)}
+  .top .t{font-size:15px;font-weight:600;letter-spacing:.2px}
+  .search{margin-left:auto;display:flex;align-items:center;gap:8px;width:220px;height:28px;padding:0 10px;border:1px solid var(--border-soft);
+    border-radius:8px;color:var(--text3);font-size:12px;background:var(--bg1)}
+  .search .k{margin-left:auto;font-size:10.5px;color:var(--text3);opacity:.8}
+  .x{width:26px;height:26px;border:0;background:transparent;border-radius:6px;color:var(--text3);font-size:16px;line-height:1}
+  .x:hover{background:var(--hover)}
+  .body{flex:1;min-height:0;display:flex}
+  nav{flex:none;width:196px;padding:14px 10px 12px;border-right:1px solid var(--border-soft);background:var(--bg1);overflow:hidden;display:flex;flex-direction:column}
+  .g{margin:14px 10px 5px;font-size:11px;color:var(--text3);letter-spacing:.02em}
+  .g:first-child{margin-top:2px}
+  .gn{display:flex;justify-content:space-between;align-items:center;gap:6px}
+  .gn .proj{font-size:10.5px;color:var(--text3);max-width:110px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .item{height:29px;display:flex;align-items:center;padding:0 10px;border-radius:6px;color:var(--text2);font-size:13px;cursor:pointer}
+  .item:hover{background:var(--hover);color:var(--text)}
+  .item.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+  .navfoot{margin-top:auto;padding:12px 10px 0;border-top:1px solid var(--border-soft);font-size:12px;color:var(--text3)}
+  main{flex:1;min-width:0;overflow:hidden;padding:26px 32px 0 36px}
+  .scroll{height:100%;overflow:hidden;padding-right:14px}
+  h2{margin:0 0 4px;font-size:19px;font-weight:600;letter-spacing:.2px}
+  .lead{margin:0 0 24px;color:var(--text2);font-size:12.5px}
+  section{padding:18px 0 6px;border-top:1px solid var(--border-soft)}
+  section:first-of-type{border-top:0;padding-top:0}
+  .st{font-size:12px;font-weight:600;color:var(--text3);margin:0 0 12px;letter-spacing:.02em}
+  .themes{display:flex;gap:8px;margin-bottom:10px}
+  .theme{flex:1;min-width:0;border:1px solid var(--border-soft);border-radius:8px;padding:0;overflow:hidden;background:var(--bg);cursor:pointer}
+  .theme .sw{height:28px;border-bottom:1px solid var(--border-soft)}
+  .theme .nm{display:flex;align-items:center;justify-content:center;gap:4px;height:28px;font-size:11.5px;color:var(--text2)}
+  .theme.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+  .theme.on .nm{color:var(--accent);font-weight:600}
+  .hint{font-size:11.5px;color:var(--text3);margin:0 0 16px}
+  .row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:24px;padding:11px 0;border-bottom:1px solid var(--border-soft)}
+  .row:last-child{border-bottom:0}
+  .rl{font-size:13px;color:var(--text);font-weight:500}
+  .rd{font-size:11.5px;color:var(--text3);margin-top:2px;line-height:1.55}
+  .seg{display:inline-flex;padding:2px;border-radius:8px;background:var(--bg2);gap:2px}
+  .seg button{height:24px;padding:0 12px;border:0;border-radius:6px;background:transparent;color:var(--text2);font:inherit;font-size:12px;cursor:pointer}
+  .seg button.on{background:var(--bg);color:var(--text);font-weight:600;box-shadow:0 1px 2px rgba(58,45,25,.08)}
+  .sw-wrap{display:inline-flex;align-items:center;gap:10px}
+  .toggle{width:30px;height:18px;border-radius:999px;background:var(--accent);position:relative}
+  .toggle:after{content:"";position:absolute;width:14px;height:14px;border-radius:50%;background:#fff;top:2px;left:14px;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+  .toggle.off{background:var(--bg2)}
+  .toggle.off:after{left:2px}
+  bottom{}
+  .foot{flex:none;height:44px;border-top:1px solid var(--border-soft);display:flex;align-items:center;padding:0 16px 0 22px;gap:10px;font-size:11.5px;color:var(--text3)}
+  .foot .dot{width:5px;height:5px;border-radius:50%;background:var(--ok);margin-right:2px}
+  .foot .btn{margin-left:auto;height:26px;padding:0 14px;border:1px solid var(--border-soft);border-radius:8px;background:var(--bg);font:inherit;font-size:12px;color:var(--text2)}
+</style></head>
+<body>
+  <div class="dialog">
+    <div class="top">
+      <div class="t">设置</div>
+      <div class="search"><span>⌕</span><span>搜索设置…</span><span class="k">⌘F</span></div>
+      <button class="x">×</button>
+    </div>
+    <div class="body">
+      <nav>
+        <div class="g">写作台</div>
+        <div class="item on">外观</div>
+        <div class="item">写作习惯</div>
+        <div class="item">检查与规范</div>
+        <div class="item">助手</div>
+        <div class="item">导出</div>
+        <div class="g gn"><span>当前项目</span><span class="proj">闵福德-霍克思…</span></div>
+        <div class="item">项目信息</div>
+        <div class="item">规范档案</div>
+        <div class="item">术语表</div>
+        <div class="item">AI 偏好</div>
+        <div class="g">数据</div>
+        <div class="item">备份与同步</div>
+        <div class="g">其他</div>
+        <div class="item">快捷键</div>
+        <div class="item">关于与诊断</div>
+        <div class="navfoot">恢复默认设置…</div>
+      </nav>
+      <main><div class="scroll">
+        <h2>外观</h2>
+        <p class="lead">只影响写作台的显示，不改文稿，也不影响导出。</p>
+
+        <section>
+          <p class="st">纸面主题</p>
+          <div class="themes">
+            <button class="theme on"><div class="sw" style="background:#FFFCF4"></div><div class="nm">✓ 宣纸衬线</div></button>
+            <button class="theme"><div class="sw" style="background:#FFFDF9"></div><div class="nm">暖纸</div></button>
+            <button class="theme"><div class="sw" style="background:#24221F"></div><div class="nm">灯下墨</div></button>
+            <button class="theme"><div class="sw" style="background:linear-gradient(135deg,#FFFCF4 50%,#24221F 50%)"></div><div class="nm">时段自动</div></button>
+            <button class="theme"><div class="sw" style="background:linear-gradient(135deg,#F1EDE6 50%,#24221F 50%)"></div><div class="nm">跟随宿主</div></button>
+          </div>
+          <p class="hint">宣纸衬线 · 宋体正文，浅宣纸底。时段自动会在 18:00–06:00 切到灯下墨。</p>
+        </section>
+
+        <section>
+          <p class="st">界面</p>
+          <div class="row">
+            <div><div class="rl">界面密度</div><div class="rd">紧凑会收紧界面间距；不影响纸面排版与导出。</div></div>
+            <div class="seg"><button>舒适</button><button class="on">紧凑</button></div>
+          </div>
+          <div class="row">
+            <div><div class="rl">正文首行缩进 2 字符</div><div class="rd">只影响纸面上的显示。</div></div>
+            <span class="toggle"></span>
+          </div>
+          <div class="row">
+            <div><div class="rl">纸纹微噪点</div><div class="rd">纸面上一层极淡的纤维纹理。</div></div>
+            <span class="toggle"></span>
+          </div>
+        </section>
+
+
+      </div></main>
+    </div>
+    <div class="foot"><span class="dot"></span><span>所有更改自动保存</span><button class="btn">关闭</button></div>
+  </div>
+</body></html>

@@ -103,8 +103,8 @@
       add('import-manuscript', '导入完整稿件（Word / Markdown）…', '标题层级 / 正文 / 脚注 → 章节、草稿与注释', 'upload', '导入 稿件 全文 章节 正文 word docx markdown md 迁移', () => { if (typeof openImportManuscriptModal === 'function') openImportManuscriptModal() })
       add('lint', '本机文字体检（术语 / 标点 / 用字）…', '只读、不调用 AI；可管理术语表', 'check', '体检 检查 术语 标点 错字 lint 校对 text', () => { if (typeof openTextLintModal === 'function') openTextLintModal() })
       add('terminology', '术语表…', '统一术语 / 常见异体与误写', 'book', '术语表 统一 术语 译名 glossary terminology', () => { if (typeof openTerminologyModal === 'function') openTerminologyModal() })
-      add('look', '外观设置（纸面主题 / 首行缩进 / 纸纹）…', '设置 → 外观', 'eye', '外观 主题 纸面 宣纸 暖纸 灯下墨 字体 深色 浅色 首行缩进 纸纹 settings theme', () => { if (typeof openSettingsPanel === 'function') openSettingsPanel('look') }, true)
-      add('ai-settings', 'AI 设置（默认模型 / 语气 / 术语偏好）…', '设置 → AI 辅助', 'spark', 'ai 设置 模型 语气 术语 人名 偏好', () => { if (typeof openSettingsPanel === 'function') openSettingsPanel('ai') })
+      add('look', '外观设置（纸面主题 / 首行缩进 / 纸纹）…', '设置 → 外观', 'eye', '外观 主题 纸面 宣纸 暖纸 灯下墨 字体 深色 浅色 首行缩进 纸纹 settings theme', () => { if (typeof openSettingsPanel === 'function') openSettingsPanel('appearance') }, true)
+      add('ai-settings', 'AI 设置（默认模型 / 语气 / 术语偏好）…', '设置 → 助手', 'spark', 'ai 设置 模型 语气 术语 人名 偏好', () => { if (typeof openSettingsPanel === 'function') openSettingsPanel('assistant') })
       add('focus', '专注模式', '隐藏顶栏与两侧栏；打字机滚动 / 段落聚焦 / 全屏 / 环境声（⌘\\）', 'focus', '专注 focus 沉浸 全屏 打字机 段落 环境声 白噪音', () => { if (typeof togglePane === 'function') togglePane('focus') }, true)
       add('writing-stats', '写作统计…', '今日字数 / 连续天数 / 近 30 天节奏 / 章节分布 / 时段偏好', 'refresh', '写作 统计 节奏 字数 连续 打卡 时长 streak stats', () => { if (typeof openWritingStatsModal === 'function') openWritingStatsModal() }, true)
       add('ai-chat', 'AI 助手（全局抽屉）', '按当前视图带上上下文：素材 / 大纲 / 章节 / 全文（⌥⌘A）', 'spark', 'ai 对话 问 助手 聊天 提问 笔记 大纲 全文 chat assistant', () => {
