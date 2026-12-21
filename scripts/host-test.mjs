@@ -1145,10 +1145,18 @@ console.log('trash project restore ok')
       const firstRemote = git(['log', '--oneline', '-1'], remoteDir)
       if (!firstRemote.includes('配置 Git 备份并首次提交')) throw new Error('remote missing initial commit: ' + firstRemote)
       const gi = fs.readFileSync(`${dataDir}/.gitignore`, 'utf8')
-      for (const pat of ['backups/', 'trash/', '**/.trash/', '**/.history/', '**/.sync-backups/']) if (!gi.includes(pat)) throw new Error('.gitignore missing ' + pat)
+      for (const pat of ['backups/', 'trash/', '**/.trash/', '**/.history/', '**/.sync-backups/', '**/exports/']) if (!gi.includes(pat)) throw new Error('.gitignore missing ' + pat)
       const tracked0 = git(['ls-files']).split('\n')
       if (!tracked0.some(f => f.endsWith('/project.json')) || !tracked0.some(f => f.endsWith('/notes.json')) || !tracked0.some(f => f.endsWith('/outline.json'))) throw new Error('core data not tracked: ' + tracked0.slice(0, 10).join(','))
       if (tracked0.some(f => f.startsWith('backups/') || f.startsWith('trash/') || f.includes('/.trash/') || f.includes('/.history/') || f.includes('/.sync-backups/'))) throw new Error('runtime data should be ignored: ' + tracked0.filter(f => /backups|trash|history|sync-backups/.test(f)).join(','))
+      // 项目 exports/（导出后自动打开的副本）不进入 Git
+      const expRel = `projects/${spid}/exports/ignored.md`
+      fs.mkdirSync(`${dataDir}/projects/${spid}/exports`, { recursive: true })
+      fs.writeFileSync(`${dataDir}/${expRel}`, '自动打开的导出副本')
+      const syncExp = await J('POST', '/git/sync', {})
+      if (!syncExp.ok || syncExp.committed) throw new Error('exports-only change should not produce a git commit: ' + JSON.stringify(syncExp).slice(0, 200))
+      if (git(['ls-files']).includes(expRel)) throw new Error('project exports/ should be ignored by git')
+      fs.rmSync(`${dataDir}/projects/${spid}/exports`, { recursive: true, force: true })
       console.log('Git config + initial commit/push + gitignore ok')
 
       // 3) 手动同步：写入后提交并推送
@@ -3067,6 +3075,11 @@ console.log('zotero import unit ok')
   if (mdN.savedPath) throw new Error('未传 openAfter 不应写 exports 副本：' + mdN.savedPath)
   const dxN = await fetch(`${base}/projects/${op}/export`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ format: 'docx' }) })
   if (dxN.headers.get('x-writing-desk-saved-path')) throw new Error('未传 openAfter 的 docx 不应带 saved-path 头')
+  // exports/ 不进备份包（manifest.files 不应包含 exports）
+  const opPkg = (await J('POST', `/projects/${op}/backup`, { includeFiles: false })).backup
+  const opVer = await J('POST', '/backups/verify', { backupId: opPkg.backupId })
+  if (!opVer.ok || !opVer.manifest || !Array.isArray(opVer.manifest.files)) throw new Error('exports 测试备份校验失败: ' + JSON.stringify(opVer).slice(0, 200))
+  if (opVer.manifest.files.some(x => x.path === 'exports' || x.path.startsWith('exports/'))) throw new Error('backup manifest should exclude project exports/: ' + opVer.manifest.files.filter(x => /^exports\//.test(x.path)).map(x => x.path).join(','))
   console.log('P6 export openAfter ok', saved.replace(/^.*\/exports\//, 'exports/'))
 }
 

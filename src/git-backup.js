@@ -6,7 +6,7 @@ import { HttpError } from './http.js'
 /**
  * Git / GitHub 云端备份服务（替代原异盘 / 云盘目录镜像）：
  *  - 直接把写作台数据目录作为 Git 工作区（.git 在数据目录根），只跟踪写作核心数据；
- *    backups/、trash/、项目 .trash/.history/.sync-backups 等运行数据由 .gitignore 排除。
+ *    backups/、trash/、项目 .trash/.history/.sync-backups/exports 等运行数据由 .gitignore 排除。
  *  - 只在 GitHub 私有仓库上工作：创建仓库用 `gh repo create --private`；绑定 GitHub 地址时用 `gh repo view` 核验私有可见性。
  *  - 自动备份：store 写入后防抖，最多每 10 分钟自动 commit + push 一次；「版本提交」时立即 commit + push。
  *  - 永不 force push；远程领先时只记录错误，等待人工处理，避免覆盖另一台设备的提交。
@@ -267,6 +267,7 @@ export function createGitBackupService(store) {
       '**/.trash/',
       '**/.history/',
       '**/.sync-backups/',
+      '**/exports/',
       '**/*.corrupt-*',
       '**/*.tmp-*',
       '.DS_Store',

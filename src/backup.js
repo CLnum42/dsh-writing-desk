@@ -285,7 +285,7 @@ function decryptEnvelopeBuffer(buf, password) {
   }
 }
 
-/** 递归收集项目目录文件（跳过 .trash 和临时文件；includeFiles=false 时跳过 files/ 原件目录）。 */
+/** 递归收集项目目录文件（跳过 .trash / .history / exports 与临时文件；includeFiles=false 时跳过 files/ 原件目录）。 */
 function collectProjectFiles(root, { includeFiles = true } = {}) {
   const out = []
   const walk = (dir, base) => {
@@ -296,6 +296,7 @@ function collectProjectFiles(root, { includeFiles = true } = {}) {
       if (entry.name === '.trash' || entry.name === '.history' || entry.name.includes('.tmp-')) continue
       const full = path.join(dir, entry.name)
       const rel = base ? `${base}/${entry.name}` : entry.name
+      if (rel === 'exports' && entry.isDirectory()) continue
       if (rel === '.DS_Store') continue
       if (!includeFiles && (rel === 'files' || rel.startsWith('files/'))) continue
       if (entry.isDirectory()) walk(full, rel)
@@ -321,6 +322,7 @@ function fingerprintProject(projectDir) {
       if (entry.name === '.trash' || entry.name === '.history' || entry.name.includes('.tmp-') || entry.name === '.DS_Store') continue
       const full = path.join(dir, entry.name)
       const rel = base ? `${base}/${entry.name}` : entry.name
+      if (rel === 'exports' && entry.isDirectory()) continue
       if (entry.isDirectory()) walk(full, rel)
       else if (entry.isFile()) {
         try {
@@ -527,7 +529,7 @@ export function createBackupService(store) {
         fileCount: manifestFiles.length,
         totalBytes: manifestFiles.reduce((n, x) => n + x.size, 0),
         files: manifestFiles,
-        note: (encrypted ? '加密项目备份：需要口令才能校验或恢复（scrypt + AES-256-GCM）；忘记口令无法恢复。' : includeFiles ? '完整项目备份：含笔记、章节、版本、文献覆盖与上传资料原件；逐文件 SHA-256 见 files' : '项目文本备份：含笔记、章节、版本、文献覆盖与资料元数据/提取文字，不含 files/ 下上传原件；本地自动修订历史 .history 不随包导出'),
+        note: (encrypted ? '加密项目备份：需要口令才能校验或恢复（scrypt + AES-256-GCM）；忘记口令无法恢复。' : includeFiles ? '完整项目备份：含笔记、章节、版本、文献覆盖与上传资料原件；逐文件 SHA-256 见 files；本地自动修订历史 .history 与导出副本 exports 不随包导出' : '项目文本备份：含笔记、章节、版本、文献覆盖与资料元数据/提取文字，不含 files/ 下上传原件；本地自动修订历史 .history 与导出副本 exports 不随包导出'),
       }
       try {
         const zip = buildZip([{ name: 'manifest.json', data: JSON.stringify(manifest, null, 2), mtime: now }, ...zipEntries])
