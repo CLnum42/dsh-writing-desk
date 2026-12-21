@@ -13,6 +13,7 @@ import * as AssistantWriteback from '../assistant-writeback.js'
 import * as AssistantMemory from '../assistant-memory.js'
 import * as AssistantP3 from '../assistant-p3.js'
 import { createSnapshot } from '../versions.js'
+import { searchWeb } from '../assistant-web.js'
 
 /* 第三批 #3：写作台里的 AI 对话（右栏「AI」页签）。
  * 两个模式：
@@ -554,6 +555,19 @@ export function createAssistantHandlers(shared) {
         store.saveAssistantMemory(id, result.memory)
         return result
       })
+    },
+
+    async assistantWebSearch(id, body) {
+      mustProject(id)
+      const query = String((body && body.query) || '').trim()
+      if (!query) throw new HttpError(400, '请输入检索关键词')
+      if (query.length > 200) throw new HttpError(400, '检索关键词最多 200 字')
+      try {
+        const r = await searchWeb(query, { limit: 5 })
+        return { ok: true, query: r.query, provider: r.provider, results: r.results, fetchedAt: r.fetchedAt }
+      } catch (e) {
+        throw new HttpError(502, '外部检索失败：' + ((e && e.message) || String(e)))
+      }
     },
 
     async reviewerResponseLetter(id, body) {

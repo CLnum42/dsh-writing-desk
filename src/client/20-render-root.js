@@ -170,7 +170,7 @@
       try {
         if (typeof destroyRichEditors === 'function') destroyRichEditors(rootEl)
         rootEl.innerHTML = ''
-        const app = h('div', { class: 'wd-app' + (S.ui.focusMode && S.ui.mode !== 'library' && S.ui.view === 'project' ? ' is-focus' : '') },
+        const app = h('div', { class: 'wd-app' + (S.ui.focusMode && S.ui.mode !== 'library' && S.ui.view === 'project' ? ' is-focus' : '') + (typeof assistantV2DockedRail === 'function' && assistantV2DockedRail() ? ' has-aw-rail' : '') },
           renderTopbar(),
           (S.ui.view === 'project' && S.data.project) ? renderArchiveBanner() : null,
           !S.transient.ready

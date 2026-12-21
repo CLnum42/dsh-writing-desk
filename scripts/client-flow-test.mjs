@@ -377,6 +377,16 @@ function makeFetch() {
       doc.revision++; doc.updatedAt = art.updatedAt
       return awReply(doc, { artifact: art, chapters: JSON.parse(JSON.stringify(server.outline || [])), versionId: undo.versionId, idempotent: false, restored: true, outlineRevision: revision })
     }
+    if (method === 'POST' && p === '/projects/p1/assistant/web-search') {
+      server.webSearchCalls = server.webSearchCalls || []
+      server.webSearchCalls.push(JSON.parse(JSON.stringify(body || {})))
+      const q = String((body && body.query) || '').trim()
+      if (!q) return json({ error: '请输入检索关键词' }, 400)
+      return json({ ok: true, query: q, provider: 'bing-rss', fetchedAt: awStamp(), results: [
+        { title: '外部网页 A · 学术写作指南', url: 'https://example.org/a', snippet: '关于学术写作的公开网页摘要。' },
+        { title: '外部网页 B · 反例', url: 'https://example.org/b', snippet: '另一条外部线索。' },
+      ] })
+    }
     if (method === 'GET' && p === '/projects/p1/assistant/memory') {
       return json({ memory: server.memory || { schema: 1, revision: 0, updatedAt: '', items: [] } })
     }
@@ -392,6 +402,15 @@ function makeFetch() {
       const doc = server.memory || { schema: 1, revision: 0, updatedAt: '', items: [] }
       doc.items = (doc.items || []).filter(x => x.id !== memHit[1]); doc.revision++; doc.updatedAt = awStamp(); server.memory = doc
       return json({ memory: doc, deletedId: memHit[1] })
+    }
+    if (memHit && method === 'PATCH') {
+      const doc = server.memory || { schema: 1, revision: 0, updatedAt: '', items: [] }
+      const it = (doc.items || []).find(x => x.id === memHit[1])
+      if (!it) return json({ error: '这条项目约定不存在' }, 404)
+      if (body && typeof body.text === 'string') it.text = body.text.trim().slice(0, 1000)
+      if (body && typeof body.kind === 'string') it.kind = body.kind
+      it.updatedAt = awStamp(); doc.revision++; doc.updatedAt = it.updatedAt; server.memory = doc
+      return json({ memory: doc, item: it })
     }
     if (method === 'POST' && p === '/projects/p1/assistant/retrieve') {
       const q = String(body.query || '').trim()
@@ -2627,6 +2646,51 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   client.closeModal(true)
 }
 
+/* ── P3 补齐：逐项恢复默认 + 撤销、focusRow、窄窗 select ── */
+{
+  await client.openSettingsPanel('writing')
+  await sleep(20)
+  let sm4 = doc.body.querySelector('.wd-modal')
+  const sqCk4 = sm4 && sm4.querySelector('[data-app-smart-quotes]')
+  if (sqCk4) { sqCk4.checked = false; fire(sqCk4, 'change', { target: sqCk4 }) }
+  await sleep(10)
+  const sqReset4 = sm4 && sm4.querySelector('[data-setting-key="writing.smartQuotes"] .wd-set-reset')
+  check('P3 补齐：改过的行有 ↺ 恢复默认按钮（smartQuotes 已改 false）',
+    client.appPref('smartQuotes', true) === false && !!sqReset4, { pref: client.appPref('smartQuotes', true), has: !!sqReset4 })
+  if (sqReset4) fire(sqReset4, 'click', { target: sqReset4 })
+  await sleep(20)
+  const undoToastBtn4 = Array.from(doc.body.querySelectorAll('.wd-toast-btn')).reverse().find(b => textOf(b).includes('撤销'))
+  check('P3 补齐：点行级 ↺ 恢复默认并 toast 带「撤销」', client.appPref('smartQuotes', true) === true
+    && textOf(doc.body).includes('已恢复默认：智能引号') && !!undoToastBtn4)
+  if (undoToastBtn4) fire(undoToastBtn4, 'click', { target: undoToastBtn4 })
+  await sleep(10)
+  check('P3 补齐：toast 撤销把行级恢复改回原值', client.appPref('smartQuotes', true) === false)
+  client.saveAppPrefs({ smartQuotes: true })
+  client.closeModal(true)
+
+  await client.openSettingsPanel('assistant', { focusRow: 'assistant.defaultModel' })
+  await sleep(20)
+  sm4 = doc.body.querySelector('.wd-modal')
+  check('P3 补齐：openSettingsPanel(id,{focusRow}) 直接到时对应面板并高亮行',
+    !!sm4 && !!sm4.querySelector('.wd-set-nav[data-settings-panel="assistant"].is-active')
+      && !!sm4.querySelector('[data-setting-key="assistant.defaultModel"].is-found'))
+  const navSelect4 = sm4 && sm4.querySelector('[data-settings-panel-select]')
+  check('P3 补齐：窄窗用 select 导航（与侧栏面板同集合）',
+    !!navSelect4 && navSelect4.querySelectorAll('option').length === sm4.querySelectorAll('.wd-set-nav').length)
+  if (navSelect4) { navSelect4.value = 'export'; fire(navSelect4, 'change', { target: navSelect4 }) }
+  await sleep(10)
+  check('P3 补齐：select 切换面板并同步选中态', !!doc.body.querySelector('.wd-modal .wd-set-nav[data-settings-panel="export"].is-active'))
+  client.closeModal(true)
+
+  const src18b = fs.readFileSync(path.join(dir, '18b-settings.js'), 'utf8')
+  const mapPart = src18b.slice(src18b.indexOf('const SETTING_KEY_TO_PREF'), src18b.indexOf('const SETTINGS_PROJECT_PANELS'))
+  const idxStart = src18b.indexOf('const SETTINGS_SEARCH_ENTRIES')
+  const idxPart = src18b.slice(idxStart, src18b.indexOf('const SETTINGS_PROJECT_PANELS', idxStart))
+  const resetKeys = [...mapPart.matchAll(/'([\w.-]+)':/g)].map(m => m[1]).filter(k => k.includes('.'))
+  check('P3 补齐：每个逐项 ↺ 的 settingKey 都有搜索索引（索引维护检查）',
+    resetKeys.length >= 20 && resetKeys.every(k => idxPart.includes("'" + k + "'")), { n: resetKeys.length, missing: resetKeys.filter(k => !idxPart.includes("'" + k + "'")) })
+}
+
 /* ── P12 品牌标统一：首页 / 顶栏 / DSH 侧栏入口共用 ICONS.logo ── */
 {
   const constantsSrc = fs.readFileSync(path.join(dir, '01-constants.js'), 'utf8')
@@ -3555,8 +3619,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     }
     await sleep(80)
     const goodSave = (server.gitSettingsCalls || [])[(server.gitSettingsCalls || []).length - 1]
-    const autoPushCk = gm && Array.from(gm.querySelectorAll('.wd-settings-check input')).find(i => i.type === 'checkbox')
-    const includeFilesCk = gm && Array.from(gm.querySelectorAll('.wd-settings-check input')).filter(i => i.type === 'checkbox')[1]
+    const autoPushCk = gm && Array.from(gm.querySelectorAll('.wd-set-check input')).find(i => i.type === 'checkbox')
+    const includeFilesCk = gm && Array.from(gm.querySelectorAll('.wd-set-check input')).filter(i => i.type === 'checkbox')[1]
     check('设置页面：连接已有私有仓库 PUT /git/settings 提交 remoteUrl / branch / autoPush / includeFiles 并显示连接成功',
       !!goodSave && goodSave.remoteUrl === 'https://github.com/testuser/my-data.git' && goodSave.branch === 'main'
         && goodSave.autoPush === true && goodSave.includeFiles === true
@@ -4629,8 +4693,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   S.ui.shellOverlay = true
   client.render()
   await sleep(20)
-  check('第二批 #6：占满窗口壳给根节点加 wd-shell-overlay，并渲染左下角「设置」按钮',
-    host.classList.contains('wd-shell-overlay') && !!host.querySelector('.wd-corner-settings') && textOf(host.querySelector('.wd-corner-settings')).includes('设置'),
+  check('第二批 #6：自动收起 DSH 侧栏给根节点加 wd-auto-sidebar，并渲染左下角「设置」按钮',
+    host.classList.contains('wd-auto-sidebar') && !!host.querySelector('.wd-corner-settings') && textOf(host.querySelector('.wd-corner-settings')).includes('设置'),
     host.className)
   const cornerBtn = host.querySelector('.wd-corner-settings')
   cornerBtn.click()
@@ -4644,7 +4708,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   client.setShellOverlay(false)
   await sleep(10)
   check('第二批 #6：回到 Agent 模式关闭覆盖壳并写入应用偏好 shellOverlay=false',
-    !host.classList.contains('wd-shell-overlay') && host.classList.contains('wd-shell-embedded') && client.appPref('shellOverlay', true) === false,
+    !host.classList.contains('wd-auto-sidebar') && client.appPref('shellOverlay', true) === false,
     host.className)
   client.setShellOverlay(true)
   await sleep(10)
@@ -4669,7 +4733,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   await sleep(30)
   check('第二批 #8：改写作习惯即自动保存（启动 / 自动保存延迟 / 壳模式），并即时切回嵌入模式',
     client.appPref('startup', '') === 'lastProject' && client.appPref('autoSaveDelay', 0) === 1500 && client.appPref('shellOverlay', true) === false
-      && !host.classList.contains('wd-shell-overlay'),
+      && !host.classList.contains('wd-auto-sidebar'),
     { startup: client.appPref('startup', ''), delay: client.appPref('autoSaveDelay', 0), shell: client.appPref('shellOverlay', true) })
   sm = doc.body.querySelector('.wd-modal')
   const navProjectInfo = sm && sm.querySelector('.wd-set-nav[data-settings-panel="project-info"]')
@@ -5072,6 +5136,20 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && !!layer.querySelector('[data-aw-refs]') && !!layer.querySelector('[data-aw-artifact]')
       && textOf(layer).includes('往期审阅'))
   check('R3：打开助手只读会话与成果，不发起模型调用', calls.filter(c => c.method === 'POST' && c.path === '/projects/p1/assistant/chat').length === chatBeforeOpen)
+  {
+    const appWide = host.querySelector('.wd-app')
+    check('P4 宽屏单右轨：内容宽度 ≥1100 时助手常驻右轨（has-aw-rail / is-docked），不是盖住正文的侧层',
+      !!appWide && appWide.classList.contains('has-aw-rail') && layer.classList.contains('is-docked'))
+    const cwBackup = host.clientWidth
+    host.clientWidth = 900
+    client.render(); await sleep(10)
+    check('P4 宽屏单右轨：窄内容宽度退回覆盖侧层（无 has-aw-rail / is-docked）',
+      !host.querySelector('.wd-app').classList.contains('has-aw-rail')
+        && !host.querySelector('.wd-aw-layer').classList.contains('is-docked'))
+    host.clientWidth = cwBackup
+    client.render(); await sleep(10)
+    layer = host.querySelector('.wd-aw-layer')
+  }
 
   for (const seg of ['inbox', 'organize', 'draft', 'body', 'draft', 'inbox', 'body', 'organize', 'draft', 'body']) {
     client.setSeg(seg); await sleep(5)
@@ -5499,6 +5577,35 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('P3：删除项目约定后列表与持久结果同步（不影响过去已保存回答）',
     client.assistantV2State.memories.length === 2 && !client.assistantV2State.memories.some(x => x.id === addedMem))
 
+  // 单条项目约定的 GUI 编辑（PATCH 已有接口，本次接上管理弹窗）
+  client.render(); await sleep(5)
+  const memOpen2 = host.querySelector('[data-aw-memory-open]')
+  if (memOpen2) memOpen2.click()
+  await sleep(20)
+  const memModalEdit = doc.body.querySelector('.wd-modal')
+  const editMemBtn = memModalEdit && memModalEdit.querySelector('[data-aw-memory-edit="mem_thesis"]')
+  check('P3 补齐：项目约定每条有「编辑」按钮', !!editMemBtn)
+  if (editMemBtn) fire(editMemBtn, 'click', { target: editMemBtn })
+  await sleep(20)
+  const editMemModal = doc.body.querySelectorAll('.wd-modal')
+  const editMemTop = editMemModal[editMemModal.length - 1]
+  const editMemText = editMemTop && editMemTop.querySelector('[data-aw-memory-edit-text]')
+  const editMemKind = editMemTop && editMemTop.querySelector('[data-aw-memory-edit-kind]')
+  check('P3 补齐：编辑项目约定弹窗回显原文与类型', !!editMemTop && textOf(editMemTop).includes('编辑项目约定')
+    && !!editMemText && editMemText.value.includes('合译分工') && !!editMemKind && editMemKind.value === 'thesis')
+  if (editMemText) editMemText.value = '修改后的中心论点：分工—接续—风格。'
+  if (editMemKind) editMemKind.value = 'concept'
+  const editMemSave = editMemTop && editMemTop.querySelector('[data-aw-memory-edit-save]')
+  if (editMemSave) fire(editMemSave, 'click', { target: editMemSave })
+  await sleep(40)
+  const editedMem = client.assistantV2State.memories.find(x => x.id === 'mem_thesis')
+  check('P3 补齐：编辑项目约定 PATCH 成功、类型与文字更新、来源保留、仍留在管理弹窗',
+    !!editedMem && editedMem.text === '修改后的中心论点：分工—接续—风格。' && editedMem.kind === 'concept'
+      && editedMem.source && editedMem.source.label === '作者确认：研究提纲'
+      && !!doc.body.querySelector('.wd-modal') && textOf(doc.body.querySelector('.wd-modal')).includes('修改后的中心论点'),
+    editedMem)
+  client.closeModal(true)
+
   const beforeDialogArtifacts = client.assistantV2State.workspace.artifacts.length
   const reviewTaskBtn = host.querySelector('[data-aw-task="reviewer-response"]')
   if (reviewTaskBtn) reviewTaskBtn.click()
@@ -5515,12 +5622,69 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && rrArt.type === 'response_plan' && rrArt.payload.kind === 'reviewer_response'
       && rrArt.payload.tasks.length === 2 && rrArt.payload.tasks[1].text.includes('理论框架')
       && rrArt.payload.letter === '' && !doc.body.querySelector('.wd-modal'))
+  {
+    const rrToggle = host.querySelector('[data-aw-response-task-toggle="0"]')
+    check('P3 补齐：审稿回应每条任务有完成状态开关', !!rrToggle)
+    if (rrToggle) fire(rrToggle, 'click', { target: rrToggle })
+    await sleep(60)
+    const rrDone = client.assistantV2State.workspace.artifacts.find(a => a.id === rrArt.id)
+    check('P3 补齐：点「标为完成」把审稿任务状态写入成果 payload，显示已完成 1/2 并可标为待办',
+      !!rrDone && rrDone.payload.tasks[0].status === 'done'
+        && textOf(host.querySelector('.wd-aw-layer')).includes('已完成 1/2')
+        && textOf(host.querySelector('.wd-aw-layer')).includes('标为待办'))
+  }
   await client.assistantV2GenerateResponseLetter(rrArt); await sleep(30)
   const rrArt2 = client.assistantV2State.workspace.artifacts.find(a => a.id === rrArt.id)
   check('P3：生成回应稿后只更新成果草稿（带来源、任务、模型与时间），不改正文',
     !!rrArt2 && rrArt2.payload.letter.includes('回应稿草稿') && rrArt2.payload.model === 'mock-fast'
       && /^\d{4}-\d{2}-\d{2}T/.test(rrArt2.payload.generatedAt || '')
       && textOf(host.querySelector('.wd-aw-layer')).includes('重新生成回应稿'))
+
+  // 研究缺口 / 理论框架比较：回答完成后保存为结构化成果（question / answer / points）
+  client.assistantV2ResearchPrompt('gap'); await sleep(5)
+  await client.assistantV2Send(); await sleep(50)
+  const gapArt = client.assistantV2State.workspace.artifacts.slice(-1)[0]
+  check('P3 补齐：研究缺口回答保存为 research_gap 结构化成果（问题 / 回答 / points）',
+    !!gapArt && gapArt.type === 'research_gap' && gapArt.payload.kind === 'research_gap'
+      && gapArt.payload.question.includes('研究缺口') && String(gapArt.payload.answer || '').length > 0
+      && Array.isArray(gapArt.payload.points) && gapArt.payload.points.length > 0
+      && !!host.querySelector('.wd-aw-research-artifact')
+      && textOf(host.querySelector('.wd-aw-research-artifact')).includes('研究缺口'))
+  client.assistantV2ResearchPrompt('framework'); await sleep(5)
+  await client.assistantV2Send(); await sleep(50)
+  const fwArt = client.assistantV2State.workspace.artifacts.slice(-1)[0]
+  check('P3 补齐：理论框架比较回答保存为 framework_compare 结构化成果',
+    !!fwArt && fwArt.type === 'framework_compare' && fwArt.payload.kind === 'framework_compare'
+      && fwArt.payload.question.includes('理论框架') && Array.isArray(fwArt.payload.points) && fwArt.payload.points.length > 0)
+
+  // 外部网页检索：作者显式发起，只发送关键词；结果先看，勾选后保存为成果
+  const webTask = host.querySelector('[data-aw-task="web-search"]')
+  check('P4 外部网页检索：任务栏有入口（单独动作）', !!webTask)
+  if (webTask) webTask.click()
+  await sleep(20)
+  let webModal = doc.body.querySelector('.wd-modal')
+  const webQ = webModal && webModal.querySelector('[data-aw-web-query]')
+  const webSearchBtn = webModal && webModal.querySelector('[data-aw-web-search-btn]')
+  check('P4 外部网页检索：弹窗明示只发送关键词、不发送正文 / 笔记',
+    !!webModal && textOf(webModal).includes('只把关键词发送给 Bing 搜索') && !!webQ && !!webSearchBtn)
+  if (webQ) webQ.value = '翻译研究'
+  if (webSearchBtn) fire(webSearchBtn, 'click', { target: webSearchBtn })
+  await sleep(30)
+  webModal = doc.body.querySelector('.wd-modal')
+  const webResults = webModal ? Array.from(webModal.querySelectorAll('[data-aw-web-result]')) : []
+  check('P4 外部网页检索：返回网页线索（标题 / 地址 / 摘要），可勾选并可保存为成果',
+    webResults.length === 2 && textOf(webModal).includes('外部网页 A') && textOf(webModal).includes('https://example.org/a')
+      && !!webModal.querySelector('[data-aw-web-save]')
+      && server.webSearchCalls && server.webSearchCalls.slice(-1)[0].query === '翻译研究')
+  const webSave = webModal && webModal.querySelector('[data-aw-web-save]')
+  if (webSave) fire(webSave, 'click', { target: webSave })
+  await sleep(30)
+  const webArt = client.assistantV2State.workspace.artifacts.slice(-1)[0]
+  check('P4 外部网页检索：确认后保存 web_search 成果（questions / results），不写正文',
+    !!webArt && webArt.type === 'web_search' && webArt.payload.kind === 'web_search'
+      && webArt.payload.query === '翻译研究' && webArt.payload.results.length === 2
+      && !!host.querySelector('[data-aw-web-search-detail]'))
+
 
   client.saveAppPrefs({ assistantWorkspaceV2: oldPref === true, aiRetainChats: oldRetain !== false })
   client.assistantV2PrefChanged(oldPref === true); await sleep(260)

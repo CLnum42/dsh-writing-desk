@@ -24,7 +24,7 @@ export const WORKSPACE_REF_MODES = Object.freeze(['fixed', 'retrieved', 'omitted
 export const WORKSPACE_OMIT_REASONS = Object.freeze(['off', 'budget', 'duplicate', 'notRelevant', 'other'])
 export const WORKSPACE_ARTIFACT_TYPES = Object.freeze([
   'answer', 'evidence_table', 'structure_proposal', 'work_draft', 'review_report', 'revision_proposal',
-  'response_plan',
+  'response_plan', 'research_gap', 'framework_compare', 'web_search',
 ])
 export const WORKSPACE_ARTIFACT_STATUSES = Object.freeze(['ready', 'applied', 'partially_applied', 'rejected', 'stale'])
 export const WORKSPACE_ITEM_STATUSES = Object.freeze(['pending', 'accepted', 'rejected', 'applied', 'stale'])
@@ -37,6 +37,9 @@ const ARTIFACT_TYPE_LABELS = {
   review_report: '审阅报告',
   revision_proposal: '修改提案',
   response_plan: '审稿回应',
+  research_gap: '研究缺口',
+  framework_compare: '理论框架比较',
+  web_search: '外部检索',
 }
 
 export class AssistantWorkspaceError extends Error {

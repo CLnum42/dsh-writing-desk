@@ -11,6 +11,7 @@
       error: '',
       busy: '',
       draft: '',
+      researchKind: '',
       object: null,
       scrollTop: 0,
       streamingText: '',
@@ -29,6 +30,9 @@
       review_report: '审阅报告',
       revision_proposal: '修改提案',
       response_plan: '审稿回应',
+      research_gap: '研究缺口',
+      framework_compare: '理论框架比较',
+      web_search: '外部检索',
     }
     const ASSISTANT_V2_OBJECT_LABELS = {
       chapter: '章节', subtree: '子树', chapters: '多节', selection: '选区',
@@ -51,6 +55,13 @@
     function assistantV2Enabled() {
       // 保留对话历史的开关是 R3 新工作区的前置门：关闭时完全不读取 / 写入 ai-workspace，旧入口仍可按原行为工作。
       return typeof appPref === 'function' && appPref('assistantWorkspaceV2', true) !== false && appPref('aiRetainChats', true) !== false
+    }
+
+    /** 宽屏（内容宽度 ≥1100）：助手工作区常驻右轨，挤占而不是盖住写作内容；窄屏仍是侧滑层。 */
+    function assistantV2DockedRail() {
+      if (!assistantV2Enabled() || !assistantV2State.open || !S.data.project) return false
+      const w = (typeof rootEl !== 'undefined' && rootEl && rootEl.clientWidth) || (typeof window !== 'undefined' ? window.innerWidth : 0) || 0
+      return w >= 1100
     }
 
     function assistantV2IsOpen() {
@@ -526,6 +537,26 @@
         st.streamingText = ''
         st.scrollTop = 1e9
         st.notice = `回答已保存到当前会话。${st.memories && st.memories.length ? `本次带入 ${Math.min(st.memories.length, 30)} 条项目约定。` : ''}`
+        const researchKind = (st.researchKind === 'gap' || st.researchKind === 'framework') ? st.researchKind : ''
+        if (researchKind) st.researchKind = ''
+        if (researchKind) {
+          const artType = researchKind === 'gap' ? 'research_gap' : 'framework_compare'
+          const artLabel = researchKind === 'gap' ? '研究缺口' : '理论框架比较'
+          try {
+            const created = await api(`/projects/${pid}/assistant/artifacts`, {
+              method: 'POST',
+              body: {
+                sessionId: session.id, type: artType, title: `${artLabel} · ${text.slice(0, 28)}`,
+                payload: { kind: artType, question: text, answer: finalText, points: assistantV2ResearchPoints(finalText), model: usedModel ? usedModel.model : '', generatedAt: new Date().toISOString() },
+                baseRevision: st.workspace.revision,
+              },
+            })
+            if (!sameProject()) return
+            st.workspace = created.workspace
+            st.expandedArtifactId = created.artifact ? created.artifact.id : ''
+            st.notice += ` 已保存为「${artLabel}」成果卡。`
+          } catch (e) { st.error = '研究结论保存为成果失败：' + ((e && e.message) || String(e)) }
+        }
       } catch (e) {
         st.error = (e && e.message) || String(e)
         st.streamingText = ''
@@ -724,6 +755,43 @@
       } catch (e) { toast('删除项目约定失败：' + ((e && e.message) || String(e)), 'err'); return false }
     }
 
+    function assistantV2EditMemoryDialog(item) {
+      if (typeof showModal !== 'function' || !S.data.project || !item) return
+      const pid = S.data.project.id
+      const kindSel = h('select', { class: 'wd-input', 'aria-label': '约定类型', dataset: { awMemoryEditKind: '1' } },
+        ...Object.entries({ question: '核心研究问题', thesis: '中心论点', concept: '概念定义', term: '术语约定', counterargument: '反例及拟回应', constraint: '写作要求' })
+          .map(([value, label]) => h('option', { value }, label)))
+      kindSel.value = item.kind || 'thesis'
+      const textIn = h('textarea', { class: 'wd-input wd-form-textarea', rows: '3', maxlength: '1000', dataset: { awMemoryEditText: '1' } })
+      textIn.value = String(item.text || '')
+      const saveBtn = h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { awMemoryEditSave: '1' }, onClick: async () => {
+        const text = String(textIn.value || '').trim()
+        if (!text) { toast('项目约定内容不能为空', 'warn'); return }
+        saveBtn.disabled = true
+        try {
+          const r = await api(`/projects/${S.data.project.id}/assistant/memory/${item.id}`, { method: 'PATCH', body: { kind: kindSel.value, text } })
+          assistantV2State.memories = r && r.memory && Array.isArray(r.memory.items) ? r.memory.items : assistantV2State.memories
+          closeModal(true)
+          closeModal(true)
+          assistantV2OpenMemoryDialog()
+          render()
+          toast('已更新这条项目约定；来源保留不变，不影响过去已保存的回答。')
+        } catch (e) { toast('更新项目约定失败：' + ((e && e.message) || String(e)), 'err'); saveBtn.disabled = false }
+      } }, '保存修改')
+      showModal({
+        title: '编辑项目约定', width: 560,
+        content: h('div', { class: 'wd-aw-memory-dialog' },
+          h('div', { class: 'wd-data-sub' }, '只修改这条约定的类型 / 文字；来源保留不变。'),
+          kindSel, textIn,
+          h('div', { class: 'wd-data-sub' }, '来源：' + ((item.source && item.source.label) || '作者手动确认') + '。作者明确确认的约定才会被带入，不是证据。'),
+        ),
+        footer: [
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '取消'),
+          saveBtn,
+        ],
+      })
+    }
+
     function assistantV2OpenMemoryDialog() {
       if (typeof showModal !== 'function' || !S.data.project) return
       const pid = S.data.project.id
@@ -739,10 +807,16 @@
           h('span', { class: 'wd-aw-memory-text' }, String(item.text || '').slice(0, 500)),
           h('span', { class: 'wd-aw-muted' }, `来源：${(item.source && item.source.label) || '作者手动确认'}`),
         ),
-        h('button', {
-          class: 'wd-aw-mini-btn', type: 'button', dataset: { awMemoryDelete: item.id },
-          onClick: async () => { const ok = await assistantV2RemoveMemory(item.id); if (ok) { closeModal(); assistantV2OpenMemoryDialog() } },
-        }, '删除'),
+        h('span', { class: 'wd-aw-memory-acts' },
+          h('button', {
+            class: 'wd-aw-mini-btn', type: 'button', dataset: { awMemoryEdit: item.id },
+            onClick: () => assistantV2EditMemoryDialog(item),
+          }, '编辑'),
+          h('button', {
+            class: 'wd-aw-mini-btn', type: 'button', dataset: { awMemoryDelete: item.id },
+            onClick: async () => { const ok = await assistantV2RemoveMemory(item.id); if (ok) { closeModal(); assistantV2OpenMemoryDialog() } },
+          }, '删除'),
+        ),
       ))
       const saveBtn = h('button', {
         class: 'wd-btn wd-btn-primary', type: 'button', dataset: { awMemorySave: '1' },
@@ -863,6 +937,115 @@
       }
     }
 
+    async function assistantV2SetResponseTaskStatus(art, index, status) {
+      const st = assistantV2State
+      if (st.busy || !st.workspace || !art || !S.data.project) return
+      if (!art.payload || art.payload.kind !== 'reviewer_response') return
+      const tasks = Array.isArray(art.payload.tasks) ? art.payload.tasks : []
+      if (!tasks[index]) return
+      const nextStatus = status === 'done' ? 'done' : 'pending'
+      const nextTasks = tasks.map((t, i) => i === index ? { ...t, status: nextStatus } : t)
+      st.busy = 'responseTask'; st.error = ''; st.notice = ''
+      render()
+      try {
+        const r = await api(`/projects/${S.data.project.id}/assistant/artifacts/${art.id}`, {
+          method: 'PATCH',
+          body: { payload: { ...art.payload, tasks: nextTasks }, baseRevision: st.workspace.revision },
+        })
+        st.workspace = r.workspace
+        st.notice = nextStatus === 'done' ? '已把这条审稿任务标为「已完成」；只是任务状态，不改正文，也不代表修改已实际完成。'
+          : '已把这条审稿任务恢复为「待处理」。'
+      } catch (e) {
+        st.error = (e && e.message) || String(e)
+        toast('审稿任务状态更新失败：' + st.error, 'err')
+      } finally {
+        st.busy = ''
+        render()
+      }
+    }
+
+    function assistantV2OpenWebSearchDialog() {
+      if (typeof showModal !== 'function' || !S.data.project) return
+      const pid = S.data.project.id
+      const qIn = h('input', { class: 'wd-input', type: 'search', placeholder: '输入要检索的关键词（最多 200 字）', maxlength: '200', dataset: { awWebQuery: '1' }, 'aria-label': '外部检索关键词' })
+      const resultBox = h('div', { class: 'wd-aw-web-results' })
+      let results = []
+      const searchBtn = h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { awWebSearchBtn: '1' }, onClick: async () => {
+        const q = String(qIn.value || '').trim()
+        if (!q) { toast('先输入检索关键词', 'warn'); return }
+        searchBtn.disabled = true
+        resultBox.replaceChildren(h('div', { class: 'wd-aw-muted' }, '正在检索…（只发送关键词，不发送正文或笔记）'))
+        try {
+          const r = await api(`/projects/${pid}/assistant/web-search`, { method: 'POST', body: { query: q } })
+          results = Array.isArray(r && r.results) ? r.results : []
+          lastWebQuery = String(r && r.query || q)
+          const rows = results.map((it, i) => h('label', { class: 'wd-aw-web-result', dataset: { awWebResult: String(i) } },
+            h('input', { type: 'checkbox', checked: true, dataset: { awWebResultCk: String(i) } }),
+            h('span', null,
+              h('b', null, String(it.title || '').slice(0, 240)),
+              h('span', { class: 'wd-aw-muted' }, String(it.url || '').slice(0, 400)),
+              it.snippet ? h('span', null, String(it.snippet).slice(0, 400)) : null),
+          ))
+          resultBox.replaceChildren(...(rows.length ? rows : [h('div', { class: 'wd-aw-muted' }, '没有返回网页线索；可换一个关键词再试。')]))
+          if (rows.length) resultBox.appendChild(h('div', { class: 'wd-aw-item-actions' },
+            h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { awWebSave: '1' }, onClick: async () => {
+              const chosen = results.filter((_, i) => { const ck = resultBox.querySelector(`[data-aw-web-result-ck="${i}"]`); return ck && ck.checked })
+              if (!chosen.length) { toast('先勾选要保留的网页线索', 'warn'); return }
+              try {
+                let session = assistantV2ActiveSession()
+                if (!session) session = await assistantV2EnsureServerSession()
+                if (!session) throw new Error('没有可用的助手会话')
+                const created = await api(`/projects/${pid}/assistant/artifacts`, {
+                  method: 'POST',
+                  body: { sessionId: session.id, type: 'web_search', title: `外部检索 · ${lastWebQuery.slice(0, 28)}`,
+                    payload: { kind: 'web_search', query: lastWebQuery, provider: 'bing-rss', results: chosen, generatedAt: new Date().toISOString() },
+                    baseRevision: assistantV2State.workspace.revision },
+                })
+                assistantV2State.workspace = created.workspace
+                assistantV2State.expandedArtifactId = created.artifact ? created.artifact.id : ''
+                assistantV2State.notice = '已把所选网页线索保存为外部检索成果（只作线索，不是证据，未改动正文）。'
+                closeModal()
+                render()
+                toast('已保存外部检索成果')
+              } catch (e) { toast('保存外部检索成果失败：' + ((e && e.message) || String(e)), 'err') }
+            } }, '保存所选线索为成果'),
+          ))
+        } catch (e) {
+          resultBox.replaceChildren(h('div', { class: 'wd-aw-error' }, (e && e.message) || String(e)))
+        }
+        searchBtn.disabled = false
+      } }, '检索')
+      qIn.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); searchBtn.click() } })
+      const modal = showModal({
+        title: '外部网页检索', width: 660,
+        content: h('div', { class: 'wd-aw-memory-dialog' },
+          h('div', { class: 'wd-data-sub' }, '这是作者显式发起的单独动作：只把关键词发送给 Bing 搜索，不发送正文、笔记或项目数据。返回的网页线索需作者核对；不会自动当证据，也不会自动入库或改正文。'),
+          h('div', { class: 'wd-set-inline' }, qIn, searchBtn),
+          resultBox,
+        ),
+        footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭')],
+      })
+      try { if (modal && modal.querySelector) setTimeout(() => { try { qIn.focus() } catch { /* ignore */ } }, 30) } catch { /* ignore */ }
+    }
+
+    function assistantV2WebSearchDetail(payload) {
+      const results = Array.isArray(payload.results) ? payload.results : []
+      return h('div', { class: 'wd-aw-web-search', dataset: { awWebSearchDetail: '1' } },
+        h('div', { class: 'wd-aw-muted' }, `检索词：${String(payload.query || '').slice(0, 200)} · 仅线索，需作者核对，不是证据`),
+        results.length ? h('ol', { class: 'wd-aw-research-points' }, ...results.map(it => h('li', null,
+          h('b', null, String(it.title || '').slice(0, 240)),
+          h('div', { class: 'wd-aw-muted' }, String(it.url || '').slice(0, 500)),
+          it.snippet ? h('div', null, String(it.snippet).slice(0, 400)) : null,
+        ))) : h('div', { class: 'wd-aw-muted' }, '没有网页线索。'),
+      )
+    }
+
+    let lastWebQuery = ''
+
+    function assistantV2ResearchPoints(text) {
+      return String(text || '').split(/\r?\n/).map(s => s.replace(/^\s*(?:[-*·•]|\d+[.)、])\s*/, '').trim()).filter(s => s.length >= 4).slice(0, 40)
+    }
+
     function assistantV2ResearchPrompt(kind) {
       const prompts = {
         gap: '请基于本次实际参考，比较这些材料里的研究缺口：已有研究解决了什么、还没有解决什么、我的增量在哪里。用 [R#] 标出依据；没有检索到的部分直接说没查到，不要编造。',
@@ -870,6 +1053,7 @@
       }
       const text = prompts[kind]
       if (!text) return
+      assistantV2State.researchKind = kind
       assistantV2State.draft = text
       assistantV2State.notice = kind === 'gap'
         ? '已把「研究缺口」的提问写进输入框；可补充范围后发送，不会自动调用模型。'
@@ -1349,15 +1533,24 @@
     function assistantV2ResponsePlanDetail(art, payload) {
       const tasks = Array.isArray(payload.tasks) ? payload.tasks : []
       const letter = String(payload.letter || '')
+      const doneCount = tasks.filter(t => t && t.status === 'done').length
       return h('div', { class: 'wd-aw-response-plan', dataset: { awResponsePlan: '1' } },
-        h('div', { class: 'wd-aw-muted' }, `审稿意见 ${String(payload.comments || '').length} 字 → ${tasks.length} 条任务。回应稿是待作者核对的草稿；它不会改正文，也不代表所列修改已完成。`),
-        h('div', { class: 'wd-aw-response-tasks' }, ...tasks.map((task, i) => h('div', { class: 'wd-aw-art-issue' },
-          h('div', { class: 'wd-aw-art-issue-head' },
-            h('span', { class: 'wd-aw-art-tag' }, `任务 ${i + 1}`),
-            h('span', { class: 'wd-aw-item-state is-pending' }, '待处理'),
-          ),
-          h('div', null, String(task.text || '').slice(0, 3000)),
-        ))),
+        h('div', { class: 'wd-aw-muted' }, `审稿意见 ${String(payload.comments || '').length} 字 → ${tasks.length} 条任务 · 已完成 ${doneCount}/${tasks.length}。回应稿是待作者核对的草稿；它不会改正文，也不代表所列修改已完成。`),
+        h('div', { class: 'wd-aw-response-tasks' }, ...tasks.map((task, i) => {
+          const done = !!(task && task.status === 'done')
+          return h('div', { class: 'wd-aw-art-issue' + (done ? ' is-done' : ''), dataset: { awResponseTask: String(i) } },
+            h('div', { class: 'wd-aw-art-issue-head' },
+              h('span', { class: 'wd-aw-art-tag' }, `任务 ${i + 1}`),
+              h('span', { class: 'wd-aw-item-state ' + (done ? 'is-done' : 'is-pending') }, done ? '已完成' : '待处理'),
+              h('button', {
+                class: 'wd-aw-mini-btn', type: 'button', dataset: { awResponseTaskToggle: String(i) },
+                disabled: !!assistantV2State.busy,
+                onClick: () => assistantV2SetResponseTaskStatus(art, i, done ? 'pending' : 'done'),
+              }, done ? '标为待办' : '标为完成'),
+            ),
+            h('div', null, String(task.text || '').slice(0, 3000)),
+          )
+        })),
         h('div', { class: 'wd-aw-art-actions' },
           h('button', {
             class: 'wd-aw-mini-btn', type: 'button', dataset: { awResponseLetter: '1' },
@@ -1369,6 +1562,17 @@
       )
     }
 
+    function assistantV2ResearchArtifactDetail(payload) {
+      const points = Array.isArray(payload.points) ? payload.points : []
+      const label = payload.kind === 'research_gap' ? '研究缺口' : '理论框架比较'
+      return h('div', { class: 'wd-aw-research-artifact', dataset: { awResearchArtifact: payload.kind || '1' } },
+        h('div', { class: 'wd-aw-muted' }, `问题：${String(payload.question || '').slice(0, 500)}`),
+        points.length ? h('ol', { class: 'wd-aw-research-points' }, ...points.map(p => h('li', null, String(p).slice(0, 1200)))) : null,
+        h('div', { class: 'wd-aw-plan-text' }, String(payload.answer || '').slice(0, 8000) + (String(payload.answer || '').length > 8000 ? '\n…（后续见成果记录）' : '')),
+        h('div', { class: 'wd-aw-muted' }, `${label}由当前模型基于本轮检索回执生成，需作者核对；不是确定事实，不自动当证据或改正文。`),
+      )
+    }
+
     function assistantV2ArtifactDetail(art) {
       const payload = art.payload || {}
       if (payload.kind === 'evidence_table') return assistantV2EvidenceTableDetail(payload)
@@ -1376,6 +1580,8 @@
       if (art.type === 'review_report' && typeof payload.kind === 'string' && payload.kind.endsWith('_audit')) return assistantV2ReviewReportDetail(art, payload)
       if (art.type === 'revision_proposal') return assistantV2RevisionProposalDetail(art, payload)
       if (payload.kind === 'chapter_plan') return assistantV2ChapterPlanDetail(art, payload)
+      if (payload.kind === 'research_gap' || payload.kind === 'framework_compare') return assistantV2ResearchArtifactDetail(payload)
+      if (payload.kind === 'web_search') return assistantV2WebSearchDetail(payload)
       const issues = Array.isArray(payload.issues) ? payload.issues : []
       if (!issues.length) {
         const summary = payload.summary || payload.text || ''
@@ -1412,7 +1618,7 @@
           h('span', { class: 'wd-aw-art-ic' }, ic('spark', 13)),
           h('span', { class: 'wd-aw-art-title' }, art.title || ASSISTANT_V2_ARTIFACT_LABELS[art.type] || '成果'),
           h('span', { class: 'wd-aw-art-state is-' + displayStatus }, ASSISTANT_V2_ARTIFACT_STATUS_LABELS[displayStatus] || displayStatus || '待审阅'),
-          h('span', { class: 'wd-aw-art-count' }, issues.length ? `${issues.length} 项` : evidenceRows ? `${evidenceRows.length} 条证据` : art.type === 'revision_proposal' && itemCount ? `${itemCount} 条提案` : (ASSISTANT_V2_ARTIFACT_LABELS[art.type] || '成果')),
+          h('span', { class: 'wd-aw-art-count' }, issues.length ? `${issues.length} 项` : evidenceRows ? `${evidenceRows.length} 条证据` : art.type === 'revision_proposal' && itemCount ? `${itemCount} 条提案` : ((art.type === 'research_gap' || art.type === 'framework_compare') && art.payload && Array.isArray(art.payload.points) ? `${art.payload.points.length} 条要点` : (art.type === 'web_search' && art.payload && Array.isArray(art.payload.results) ? `${art.payload.results.length} 条结果` : (ASSISTANT_V2_ARTIFACT_LABELS[art.type] || '成果')))),
           h('span', { class: 'wd-aw-art-open' }, openLabel),
         ),
         open ? h('div', { class: 'wd-aw-art-body' },
@@ -1420,11 +1626,15 @@
             ? `来源：关键词检索 v1 的真实回执 · ${art.payload.indexVersion || '索引版本未记录'} · 不改正文 · R4 成果卡`
             : art.type === 'response_plan'
               ? '来源：审稿意见 → 任务 → 回应稿 · 模型草稿，需作者核对 · P3'
-            : art.type === 'revision_proposal'
-              ? `来源：可审阅的写回提案 · ${art.payload && art.payload.kind === 'plan_append' ? '追加章节规划' : '替换正文选段'} · 写前建快照 · R5`
-              : art.type === 'review_report'
-                ? `来源：审阅报告 · 逐项处理不会改正文 · ${art.base && art.base.label || '审阅基线'}`
-            : `来源：旧只读检查接口保存为成果 · 不改正文 · ${art.base && art.base.label || 'R3 成果卡'}`),
+              : (art.type === 'research_gap' || art.type === 'framework_compare')
+                ? '来源：题目任务 + 本轮检索回执 → 模型结构化分析，需作者核对 · P3'
+                : art.type === 'web_search'
+                  ? '来源：作者发起的外部网页检索（Bing RSS） · 只发送查询词 · 线索需作者核对'
+                : art.type === 'revision_proposal'
+                  ? `来源：可审阅的写回提案 · ${art.payload && art.payload.kind === 'plan_append' ? '追加章节规划' : '替换正文选段'} · 写前建快照 · R5`
+                  : art.type === 'review_report'
+                    ? `来源：审阅报告 · 逐项处理不会改正文 · ${art.base && art.base.label || '审阅基线'}`
+                    : `来源：旧只读检查接口保存为成果 · 不改正文 · ${art.base && art.base.label || 'R3 成果卡'}`),
           assistantV2ArtifactDetail(art),
         ) : null,
       )
@@ -1477,6 +1687,7 @@
       tasks.push({ id: 'reviewer-response', label: '审稿回应', onClick: () => assistantV2OpenReviewerResponseDialog(), disabled: busy })
       tasks.push({ id: 'gap', label: '研究缺口', onClick: () => assistantV2ResearchPrompt('gap'), disabled: busy })
       tasks.push({ id: 'framework', label: '理论框架比较', onClick: () => assistantV2ResearchPrompt('framework'), disabled: busy })
+      tasks.push({ id: 'web-search', label: '外部网页检索', onClick: () => assistantV2OpenWebSearchDialog(), disabled: busy })
       return tasks.map(t => h('button', {
         class: 'wd-btn wd-btn-sm wd-aw-task', type: 'button', dataset: { awTask: t.id }, disabled: t.disabled, onClick: t.onClick,
       }, ic('spark', 12), t.label))
@@ -1489,7 +1700,7 @@
       const ws = st.workspace
       const session = assistantV2ActiveSession()
       const object = assistantV2CurrentObject()
-      const wrap = h('div', { class: 'wd-aw-layer', dataset: { assistantV2: '1' } })
+      const wrap = h('div', { class: 'wd-aw-layer' + (assistantV2DockedRail() ? ' is-docked' : ''), dataset: { assistantV2: '1', awDocked: assistantV2DockedRail() ? '1' : '0' } })
       wrap.appendChild(h('div', { class: 'wd-aw-backdrop', onClick: () => closeAssistantV2() }))
       const head = h('div', { class: 'wd-aw-head' },
         h('div', { class: 'wd-aw-head-main' },

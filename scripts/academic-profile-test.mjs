@@ -159,7 +159,7 @@ check('④ 检查栏接入规范检查区块（位于写作节奏之后、各节
 check('规范检查块：分组折叠 / 定位 / 忽略 / 忽略本规则 / 投稿清单勾选', ['openAcademicChecksModal', 'acIgnoreRule', 'acIssueRow', '已确认', '忽略本规则'].every(k => mod.includes(k)))
 check('导出弹窗默认按项目 Profile 排版，传 layout.styleProfile，并支持本次临时换预设 / 回退旧模板', exp.includes("appPref('exportUseProfile', true)") && exp.includes('styleProfile: profileForExport()') && exp.includes('exportProfileSel') && exp.includes('exportUseProfile') && exp.includes('template: docxTemplate'))
 check('导出弹窗：预览 Word 版式调用 layout-preview 并打开近似样张弹窗', exp.includes('/export/layout-preview') && exp.includes('openWordLayoutPreviewModal') && mod.includes('wordPreviewTokensCss') && mod.includes('同一份 layoutTokens'))
-check('样式表补齐规范检查 / Word 预览 / 规范表单样式', ['.wd-ac-issue', '.wd-ac-group', '.wd-wp-sheet', '.wd-settings-inline', '.wd-style-rule-grid'].every(c => styles.includes(c)))
+check('样式表补齐规范检查 / Word 预览 / 规范表单样式', ['.wd-ac-issue', '.wd-ac-group', '.wd-wp-sheet', '.wd-set-inline', '.wd-style-rule-grid'].every(c => styles.includes(c)))
 const built = fs.readFileSync(path.join(root, 'client.js'), 'utf8')
 check('构建产物 client.js 含第四批接线（共享函数已拼入闭包）', built.includes('renderAcademicChecksBlock') && built.includes('buildStyleProfileSettingsTab') && built.includes('runAcademicChecks') && built.includes('extractStyleProfileHeuristics'))
 

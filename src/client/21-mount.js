@@ -152,8 +152,7 @@
     function applyShellOverlayDom() {
       if (!rootEl || !rootEl.classList) return
       const on = S.ui.shellOverlay !== false
-      rootEl.classList.toggle('wd-shell-overlay', on)
-      rootEl.classList.toggle('wd-shell-embedded', !on)
+      rootEl.classList.toggle('wd-auto-sidebar', on)
     }
 
     /** #8 界面密度：把偏好写到根节点 data-density（CSS 层只收紧间距/控件高度，不改内容与排版 token）。 */
@@ -264,6 +263,7 @@
       resizeTimer = setTimeout(() => {
         applyNarrowLayout()
         if (applyWidthBudget()) render()
+        else if (typeof assistantV2State !== 'undefined' && assistantV2State.open) render()
         // 宽度变化会改变正文折行：镜像层（引用胶囊 / 段落槽标记）需要重新对齐
         else if (S.ui.mode === 'body' && typeof refreshBodyMirrors === 'function') refreshBodyMirrors()
         else if (typeof scheduleMirrorRefresh === 'function') scheduleMirrorRefresh()

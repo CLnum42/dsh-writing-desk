@@ -87,6 +87,36 @@
       about: '版本、数据目录与排障信息。',
     }
 
+    /** 设置行 key → appPref 键（用于逐项 ↺ 恢复默认）。 */
+    const SETTING_KEY_TO_PREF = {
+      'appearance.indent': 'firstLineIndent',
+      'appearance.grain': 'paperGrain',
+      'writing.startup': 'startup',
+      'writing.shell': 'shellOverlay',
+      'writing.autoSaveDelay': 'autoSaveDelay',
+      'writing.smartQuotes': 'smartQuotes',
+      'writing.defaultChapterTarget': 'defaultChapterTarget',
+      'writing.focusTypewriter': 'focusTypewriter',
+      'writing.focusDim': 'focusDim',
+      'checks.defaultStylePreset': 'defaultStylePreset',
+      'checks.lintRule.terminology': 'lintRules',
+      'checks.lintRule.punctuation': 'lintRules',
+      'checks.lintRule.typo': 'lintRules',
+      'checks.ignoreWords': 'lintIgnoreWords',
+      'assistant.defaultModel': 'aiDefaultModel',
+      'assistant.tone': 'aiTone',
+      'assistant.terminology': 'aiTerminology',
+      'assistant.sendNotes': 'aiSendNotes',
+      'assistant.sendFullText': 'aiSendFullText',
+      'assistant.retainChats': 'aiRetainChats',
+      'assistant.workspaceV2': 'assistantWorkspaceV2',
+      'export.format': 'exportFormat',
+      'export.scope': 'exportScope',
+      'export.useProfile': 'exportUseProfile',
+      'export.toc': 'exportToc',
+      'export.pageNumbers': 'exportPageNumbers',
+      'export.openAfter': 'exportOpenAfter',
+    }
     const SETTINGS_PROJECT_PANELS = { 'project-info': 1, 'style-profile': 1, terminology: 1, 'project-ai': 1 }
     let lastSettingsPanel = ''
     /** 设置搜索索引：面板 + 行标签 / 关键词（小写匹配用中文原串）。 */
@@ -164,7 +194,7 @@
       return v && SETTINGS_PANEL_LABELS[v] ? v : ''
     }
 
-    async function openSettingsPanel(tab) {
+    async function openSettingsPanel(tab, opts) {
       let gitStatus = null
       let dataStatus = null
       let gitError = ''
@@ -177,10 +207,10 @@
           if (list.length) S.data.models = list
         } catch { /* 模型列表读取失败时仍可填写偏好 */ }
       }
-      showSettingsPanel(gitStatus, dataStatus, tab, gitError)
+      showSettingsPanel(gitStatus, dataStatus, tab, gitError, opts || null)
     }
 
-    function showSettingsPanel(initialGit, initialData, initialTab, initialGitError) {
+    function showSettingsPanel(initialGit, initialData, initialTab, initialGitError, initialOpts) {
       let git = initialGit || null
       let data = initialData || {}
       let gitError = initialGitError || ''
@@ -217,13 +247,72 @@
       function noteSaved(text) { setStatus(text || '已保存', 'wd-ok-text') }
 
       /** 设置行：左标签 + 至多一行说明，右侧控件。 */
-      function row(label, desc, ctl, key) {
+      function row(label, desc, ctl, key, reset) {
+        const titleNode = h('div', { class: 'wd-set-row-t' }, label)
+        const prefKey = key && SETTING_KEY_TO_PREF[key]
+        const doReset = reset || (prefKey ? () => resetAppPref(prefKey, label) : null)
+        if (doReset) titleNode.appendChild(h('button', {
+          class: 'wd-set-reset', type: 'button', title: '恢复默认', 'aria-label': '恢复默认：' + label,
+          dataset: { settingReset: prefKey || key || label },
+          onClick: ev => { if (ev) { ev.preventDefault(); ev.stopPropagation() } doReset() },
+        }, '↺'))
         return h('div', { class: 'wd-set-row', dataset: key ? { settingKey: key } : undefined },
-          h('div', { class: 'wd-set-row-main' },
-            h('div', { class: 'wd-set-row-t' }, label),
+          h('div', { class: 'wd-set-row-main' }, titleNode,
             desc ? h('div', { class: 'wd-set-row-d' }, desc) : null),
           h('div', { class: 'wd-set-row-ctl' }, ctl),
         )
+      }
+
+      function resetGlyph(prefKey, label) {
+        return h('button', {
+          class: 'wd-set-reset', type: 'button', title: '恢复默认', 'aria-label': '恢复默认：' + label,
+          dataset: { settingReset: prefKey },
+          onClick: ev => { if (ev) { ev.preventDefault(); ev.stopPropagation() } resetAppPref(prefKey, label) },
+        }, '↺')
+      }
+
+      function applyPrefSideEffect(key, val) {
+        if (key === 'paperTheme') {
+          S.ui.paperTheme = val
+          if (typeof applyAppearance === 'function') applyAppearance()
+          if (typeof applyHostTheme === 'function') applyHostTheme()
+        } else if (key === 'firstLineIndent' || key === 'paperGrain') {
+          S.ui[key] = val !== false
+          if (typeof applyAppearance === 'function') applyAppearance()
+        } else if (key === 'uiDensity') {
+          if (typeof applyDensityDom === 'function') applyDensityDom()
+        } else if (key === 'shellOverlay') {
+          if (typeof setShellOverlay === 'function') setShellOverlay(val !== false)
+        } else if (key === 'focusTypewriter' || key === 'focusDim') {
+          if (typeof focusInvalidatePrefsCache === 'function') focusInvalidatePrefsCache()
+          if (typeof syncFocusDock === 'function') { try { syncFocusDock() } catch { /* ignore */ } }
+        } else if (key === 'defaultStylePreset' || key === 'lintRules' || key === 'lintIgnoreWords') {
+          if (typeof textLintReset === 'function') textLintReset()
+        } else if (key === 'assistantWorkspaceV2') {
+          if (typeof assistantV2PrefChanged === 'function') assistantV2PrefChanged(val === true)
+        } else if (key === 'aiTone' || key === 'aiTerminology' || key === 'aiRetainChats') {
+          api('/data/settings', { method: 'PATCH', body: { aiTone: appPref('aiTone', ''), aiTerminology: appPref('aiTerminology', ''), aiRetainChats: appPref('aiRetainChats', true) } }).catch(() => {})
+        }
+      }
+
+      /** 逐项 ↺：改回 DEFAULT_APP_PREFS 的默认值，toast 带撤销（撤销会恢复原值并重施副作用）。 */
+      function resetAppPref(key, label) {
+        if (!Object.prototype.hasOwnProperty.call(DEFAULT_APP_PREFS, key)) return false
+        const prev = appPref(key)
+        const dv = DEFAULT_APP_PREFS[key]
+        const def = dv && typeof dv === 'object' ? JSON.parse(JSON.stringify(dv)) : dv
+        if (JSON.stringify(prev) === JSON.stringify(def)) { noteSaved('已是默认值'); return false }
+        saveAppPrefs({ [key]: def })
+        try { applyPrefSideEffect(key, def) } catch { /* ignore */ }
+        const text = '已恢复默认：' + (label || key)
+        noteSaved(text)
+        toast(text, '', { action: { label: '撤销', onClick: () => {
+          saveAppPrefs({ [key]: prev })
+          try { applyPrefSideEffect(key, prev) } catch { /* ignore */ }
+          renderPanel()
+        } } })
+        renderPanel()
+        return true
       }
 
       function sec(title, children) {
@@ -538,8 +627,8 @@
           mkRule('terminology', '术语不一致', '按项目术语表检查统一用法'),
           mkRule('punctuation', '中文标点与重复标点', '例如英文标点混用、重复标点'),
           mkRule('typo', '常见重复用字', '例如「的的」「了了」这类明显重复'),
-          h('div', { class: 'wd-set-field' },
-            h('label', null, '忽略词（每行一个）'),
+          h('div', { class: 'wd-set-field', dataset: { settingKey: 'checks.ignoreWords' } },
+            h('label', null, '忽略词（每行一个）', resetGlyph('lintIgnoreWords', '忽略词')),
             ignoreIn,
           ),
         ]))
@@ -617,9 +706,9 @@
 
         frag.appendChild(sec('应用默认（跨所有项目 · 仅保存在本机）', [
           row('默认模型', '没有固定项目模型时使用；项目设置的固定模型仍然优先。', appModelSel, 'assistant.defaultModel'),
-          h('div', { class: 'wd-set-field' }, h('label', null, '默认学术语气（最多 500 字）'), appToneIn,
+          h('div', { class: 'wd-set-field', dataset: { settingKey: 'assistant.tone' } }, h('label', null, '默认学术语气（最多 500 字）', resetGlyph('aiTone', '默认学术语气')), appToneIn,
             h('div', { class: 'wd-set-row-d' }, '项目未填写语气时作为所有 AI 调用的默认语气；同步到本机数据设置，服务端提示词直接生效。')),
-          h('div', { class: 'wd-set-field' }, h('label', null, '默认术语与人名偏好（最多 1000 字）'), appTermIn,
+          h('div', { class: 'wd-set-field', dataset: { settingKey: 'assistant.terminology' } }, h('label', null, '默认术语与人名偏好（最多 1000 字）', resetGlyph('aiTerminology', '默认术语与人名偏好')), appTermIn,
             h('div', { class: 'wd-set-row-d' }, '项目未填写术语偏好时生效；用于统一译名、理论术语与引证习惯。')),
         ]))
 
@@ -1095,23 +1184,23 @@
           }
           createBtn.disabled = false
         } }, ic('plus', 13), '创建私有仓库并开启备份')
-        gitKids.push(h('div', { class: 'wd-settings-inline' }, repoInput, createBtn))
+        gitKids.push(h('div', { class: 'wd-set-inline' }, repoInput, createBtn))
         gitKids.push(h('div', { class: 'wd-data-sub' }, '在已登录的 GitHub 账号下创建同名仓库；如果仓库已存在，只有私有仓库会被重新连接，公开仓库会被拒绝。'))
 
         gitKids.push(h('div', { class: 'wd-data-section-t' }, '方式二：连接已有的 GitHub 私有仓库'))
         const remoteInput = h('input', { class: 'wd-input', placeholder: 'https://github.com/owner/repo.git 或 owner/repo', value: remoteDraft, dataset: { gitRemoteInput: '1' } })
         remoteInput.addEventListener('input', () => { remoteDraft = remoteInput.value })
-        const branchInput = h('input', { class: 'wd-input wd-input-sm wd-settings-branch', value: branchDraft, placeholder: 'main', dataset: { gitBranchInput: '1' } })
+        const branchInput = h('input', { class: 'wd-input wd-input-sm wd-set-branch', value: branchDraft, placeholder: 'main', dataset: { gitBranchInput: '1' } })
         branchInput.addEventListener('input', () => { branchDraft = branchInput.value })
         const autoPushCk = sw(autoPushDraft, { gitAutoPushCk: '1' }, '自动推送到 GitHub')
         autoPushCk.addEventListener('change', () => { autoPushDraft = autoPushCk.checked })
         const includeFilesCk = sw(includeFilesDraft, { gitIncludeFilesCk: '1' }, '同步资料原件')
         includeFilesCk.addEventListener('change', () => { includeFilesDraft = includeFilesCk.checked })
         gitKids.push(h('div', { class: 'wd-set-field' }, h('label', null, '远程仓库地址'), remoteInput))
-        gitKids.push(h('div', { class: 'wd-set-field wd-settings-branch-row' }, h('label', null, '分支'), branchInput))
-        gitKids.push(h('label', { class: 'wd-settings-check' }, autoPushCk, ' 自动推送到 GitHub（版本提交和自动备份默认 commit + push；关闭后只做本地 commit）'))
-        gitKids.push(h('label', { class: 'wd-settings-check' }, includeFilesCk, ' 同步资料原件（项目 files/ 下上传的 PDF、图片等；单个文件超过 45MB 会自动跳过并提示）'))
-        const saveRow = h('div', { class: 'wd-settings-actions' },
+        gitKids.push(h('div', { class: 'wd-set-field wd-set-branch-row' }, h('label', null, '分支'), branchInput))
+        gitKids.push(h('label', { class: 'wd-set-check' }, autoPushCk, ' 自动推送到 GitHub（版本提交和自动备份默认 commit + push；关闭后只做本地 commit）'))
+        gitKids.push(h('label', { class: 'wd-set-check' }, includeFilesCk, ' 同步资料原件（项目 files/ 下上传的 PDF、图片等；单个文件超过 45MB 会自动跳过并提示）'))
+        const saveRow = h('div', { class: 'wd-set-actions' },
           h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { gitSaveBtn: '1' }, onClick: async e => {
             const btn = e.currentTarget
             btn.disabled = true
@@ -1177,7 +1266,7 @@
           '把指定 GitHub 私有仓库的最新提交 clone 到本机并覆盖当前全部写作数据（项目 / 章节 / 笔记 / 版本 / 设置）。覆盖前会把当前数据整目录移到新数据目录的 backups/pre-restore-git/<时间戳>/；需要输入确认文字，恢复后页面会自动重新载入。'))
         {
           const restoreRemoteInput = h('input', { class: 'wd-input', placeholder: 'owner/repo 或 https://github.com/owner/repo.git', value: remoteDraft || '', dataset: { gitRestoreRemote: '1' } })
-          const restoreBranchInput = h('input', { class: 'wd-input wd-input-sm wd-settings-branch', value: branchDraft || 'main', placeholder: 'main', dataset: { gitRestoreBranch: '1' } })
+          const restoreBranchInput = h('input', { class: 'wd-input wd-input-sm wd-set-branch', value: branchDraft || 'main', placeholder: 'main', dataset: { gitRestoreBranch: '1' } })
           const restoreBtn = h('button', { class: 'wd-btn wd-btn-danger', type: 'button', dataset: { gitRestoreBtn: '1' }, onClick: async () => {
             const url = String(restoreRemoteInput.value || '').trim()
             const br = String(restoreBranchInput.value || '').trim() || 'main'
@@ -1204,8 +1293,8 @@
             }
           } }, ic('refresh', 13), '从 GitHub 覆盖恢复…')
           restoreKids.push(h('div', { class: 'wd-set-field' }, h('label', null, '要恢复的仓库（默认当前连接）'), restoreRemoteInput))
-          restoreKids.push(h('div', { class: 'wd-set-field wd-settings-branch-row' }, h('label', null, '分支'), restoreBranchInput))
-          restoreKids.push(h('div', { class: 'wd-settings-actions' }, restoreBtn))
+          restoreKids.push(h('div', { class: 'wd-set-field wd-set-branch-row' }, h('label', null, '分支'), restoreBranchInput))
+          restoreKids.push(h('div', { class: 'wd-set-actions' }, restoreBtn))
         }
         gitKids.push(h('details', { class: 'wd-set-adv wd-set-danger' },
           h('summary', null, '危险操作：换机 / 从 GitHub 覆盖恢复'),
@@ -1285,7 +1374,7 @@
         }
         paintRows()
         frag.appendChild(h('div', { class: 'wd-data-note', style: { marginTop: '8px' } }, ic('warn', 14), h('span', null, '实测提示：覆盖壳内 ⌘/、⌘K、⌘N 会被 DSH 宿主优先响应（⌘/ 弹宿主快捷键面板、⌘N 新建会话切走写作台、⌘K 无响应）；改键时优先用带 ⌥ 的组合（默认备用键 ⌥⌘/、⌥⌘K、⌥1–⌥4 仍可用）。⌘W / ⌘Q 是 macOS 关窗 / 退出快捷键，不建议占用。')))
-        frag.appendChild(h('div', { class: 'wd-settings-actions' },
+        frag.appendChild(h('div', { class: 'wd-set-actions' },
           h('button', { class: 'wd-btn', type: 'button', dataset: { appKeysResetAll: '1' }, onClick: () => {
             saveAppPrefs({ shortcutOverrides: {} })
             for (const a of SHORTCUT_ACTION_DEFS) delete draft[a.id]
@@ -1364,7 +1453,7 @@
         frag.appendChild(h('details', { class: 'wd-set-adv' },
           h('summary', null, '诊断信息'),
           ta,
-          h('div', { class: 'wd-settings-actions' },
+          h('div', { class: 'wd-set-actions' },
             h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { appAboutCopyDiag: '1' }, onClick: async () => {
               try {
                 if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(diagText())
@@ -1397,7 +1486,7 @@
           try { importInput.value = '' } catch { /* ignore */ }
         })
         frag.appendChild(importInput)
-        frag.appendChild(h('div', { class: 'wd-settings-actions' },
+        frag.appendChild(h('div', { class: 'wd-set-actions' },
           h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { appSettingsExportBtn: '1' }, onClick: async () => {
             try {
               let serverSettings = {}
@@ -1412,7 +1501,7 @@
         frag.appendChild(h('div', { class: 'wd-data-sub' }, '导入后：外观主题 / 界面密度 / 窗口壳立即生效；导出默认、智能引号、快捷键、AI 默认与检查规则在对应功能下一次读取时生效。'))
 
         frag.appendChild(sec('重置与清理', [
-          h('div', { class: 'wd-settings-actions' },
+          h('div', { class: 'wd-set-actions' },
             h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { appAboutResetLayout: '1' }, onClick: async () => {
               const ok = await confirmDialog({ title: '重置布局偏好？', message: '会把四个视图的侧栏开关与宽度恢复默认（清除 writing-desk:layout）。不会改动任何文稿、笔记或外观主题。', confirmText: '重置布局' })
               if (!ok) return
@@ -1441,6 +1530,13 @@
 
       function buildNav() {
         sideEl.innerHTML = ''
+        const navSelect = h('select', { class: 'wd-set-navselect', 'aria-label': '设置分类', dataset: { settingsPanelSelect: '1' }, onChange: e => go(e.currentTarget.value) })
+        for (const g of SETTINGS_PANEL_GROUPS) {
+          if (g.id === 'project' && !S.data.project) continue
+          for (const [id, label] of g.items) navSelect.appendChild(h('option', { value: id }, `${g.label} · ${label}`))
+        }
+        navSelect.value = panel
+        sideEl.appendChild(navSelect)
         for (const g of SETTINGS_PANEL_GROUPS) {
           if (g.id === 'project' && !S.data.project) continue
           const head = h('div', { class: 'wd-set-group' },
@@ -1537,6 +1633,8 @@
           b.classList.toggle('is-active', on)
           if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current')
         }
+        const ns = sideEl.querySelector('[data-settings-panel-select]')
+        if (ns) ns.value = panel
       }
 
       function go(id) {
@@ -1566,17 +1664,27 @@
         )
       }
 
+      function focusSettingRow(key) {
+        if (!key) return false
+        let target = null
+        const all = mainEl.querySelectorAll('[data-setting-key]')
+        for (const n of all) { if (n.dataset && n.dataset.settingKey === key) { target = n; break } }
+        if (!target) return false
+        try { target.scrollIntoView({ block: 'center' }) } catch { /* ignore */ }
+        target.classList.add('is-found')
+        setTimeout(() => { try { target.classList.remove('is-found') } catch { /* ignore */ } }, 1800)
+        return true
+      }
+
       function jumpSetting(e) {
         searchQuery = ''
         if (searchInput) searchInput.value = ''
         go(e.panel)
+        if (e.key && focusSettingRow(e.key)) return
         let target = null
-        if (e.key) target = mainEl.querySelector(`[data-setting-key="${e.key}"]`)
-        if (!target) {
-          const nodes = mainEl.querySelectorAll('.wd-set-row-t, .wd-set-field > label, .wd-set-sec-t, summary')
-          for (const n of nodes) {
-            if ((n.textContent || '').indexOf(e.label) >= 0) { target = n.closest('.wd-set-row, .wd-set-field, .wd-set-sec, details') || n; break }
-          }
+        const nodes = mainEl.querySelectorAll('.wd-set-row-t, .wd-set-field > label, .wd-set-sec-t, summary')
+        for (const n of nodes) {
+          if ((n.textContent || '').indexOf(e.label) >= 0) { target = n.closest('.wd-set-row, .wd-set-field, .wd-set-sec, details') || n; break }
         }
         if (target) {
           try { target.scrollIntoView({ block: 'center' }) } catch { /* ignore */ }
@@ -1669,6 +1777,7 @@
       }
       buildNav()
       renderPanel()
+      if (initialOpts && initialOpts.focusRow) { try { focusSettingRow(String(initialOpts.focusRow)) } catch { /* ignore */ } }
       sideEl.addEventListener('keydown', ev => {
         if (['ArrowDown', 'ArrowUp', 'Home', 'End'].indexOf(ev.key) < 0) return
         const btns = Array.from(sideEl.querySelectorAll('.wd-set-nav'))

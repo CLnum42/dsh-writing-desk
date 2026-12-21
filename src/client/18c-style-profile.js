@@ -90,7 +90,7 @@
     /** 项目设置 → 规范与引用：可编辑 Profile 表单（预设 / 导入导出 / 粘贴指南提取）。 */
     function buildStyleProfileSettingsTab() {
       const proj = S.data.project
-      const frag = h('div', { class: 'wd-settings-tab wd-style-tab' })
+      const frag = h('div', { class: 'wd-set-tab wd-style-tab' })
       if (!proj) {
         frag.appendChild(h('div', { class: 'wd-data-note' }, ic('warn', 14), h('span', null, '当前没有打开写作项目；请先进入项目再配置规范档案。')))
         return frag
@@ -103,10 +103,10 @@
       const paint = () => {
         frag.replaceChildren()
         const summaryBox = h('div', { class: 'wd-data-sub', style: { margin: '4px 0 8px' } }, styleProfileSummaryLine(draft))
-        const mkField = (label, node, hint) => h('div', { class: 'wd-settings-field' }, h('label', null, label), node, hint ? h('div', { class: 'wd-data-sub' }, hint) : null)
+        const mkField = (label, node, hint) => h('div', { class: 'wd-set-field' }, h('label', null, label), node, hint ? h('div', { class: 'wd-data-sub' }, hint) : null)
         const textIn = (value, dataset, onChange, placeholder) => h('input', { class: 'wd-input', value: value == null ? '' : String(value), placeholder: placeholder || '', dataset, onChange: e => { onChange(e.target.value) } })
         const numIn = (value, dataset, onChange, step = '0.1') => h('input', { class: 'wd-input wd-input-num', type: 'number', step, value: value == null ? '' : String(value), dataset, style: { maxWidth: '150px' }, onChange: e => { onChange(Number(e.target.value) || 0) } })
-        const chkIn = (checked, dataset, onChange, label) => h('label', { class: 'wd-settings-check' }, h('input', { type: 'checkbox', checked: !!checked, dataset, onChange: e => onChange(!!e.target.checked) }), ' ' + label)
+        const chkIn = (checked, dataset, onChange, label) => h('label', { class: 'wd-set-check' }, h('input', { type: 'checkbox', checked: !!checked, dataset, onChange: e => onChange(!!e.target.checked) }), ' ' + label)
         const selIn = (value, options, dataset, onChange) => {
           const sel = h('select', { class: 'wd-input', dataset, onChange: e => onChange(e.target.value) })
           for (const [k, label] of options) sel.appendChild(h('option', { value: k }, label))
@@ -128,7 +128,7 @@
           setStatus('已切换预设，点击下方「保存规范档案」生效。')
         })
         const presetDesc = (STYLE_PRESETS.find(p => p.id === draft.basedOn) || STYLE_PRESETS[0] || {}).desc || ''
-        frag.appendChild(h('div', { class: 'wd-settings-field' }, h('label', null, '起点预设'), presetSel, h('div', { class: 'wd-data-sub' }, presetDesc)))
+        frag.appendChild(h('div', { class: 'wd-set-field' }, h('label', null, '起点预设'), presetSel, h('div', { class: 'wd-data-sub' }, presetDesc)))
 
         const fileIn = h('input', { type: 'file', accept: '.json,application/json', style: { display: 'none' }, onChange: e => {
           const f = e.target.files && e.target.files[0]
@@ -145,7 +145,7 @@
           }
           rd.readAsText(f)
         } })
-        frag.appendChild(h('div', { class: 'wd-settings-actions', style: { justifyContent: 'flex-start', flexWrap: 'wrap', margin: '4px 0 8px' } },
+        frag.appendChild(h('div', { class: 'wd-set-actions', style: { justifyContent: 'flex-start', flexWrap: 'wrap', margin: '4px 0 8px' } },
           h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { styleResetPreset: '1' }, onClick: () => {
             draft = normalizeStyleProfile({ basedOn: draft.basedOn })
             extractedNote = ''
@@ -159,7 +159,7 @@
 
         // ── 基本
         frag.appendChild(h('div', { class: 'wd-data-section-t' }, '档案名称与来源'))
-        frag.appendChild(h('div', { class: 'wd-settings-grid2' },
+        frag.appendChild(h('div', { class: 'wd-set-grid2' },
           mkField('档案名称', textIn(draft.name, { styleNameInput: '1' }, v => { draft.name = v }, '如：某学报 2026 投稿规范')),
           mkField('来源说明 / 依据', textIn(draft.sourceNote, { styleSourceNoteInput: '1' }, v => { draft.sourceNote = v }, '如：作者须知 2026-03 §2.3')),
         ))
@@ -167,23 +167,23 @@
 
         // ── 结构
         frag.appendChild(h('div', { class: 'wd-data-section-t' }, '结构与篇幅'))
-        frag.appendChild(h('div', { class: 'wd-settings-grid2' },
-          mkField('摘要要求', h('div', { class: 'wd-settings-inline' },
+        frag.appendChild(h('div', { class: 'wd-set-grid2' },
+          mkField('摘要要求', h('div', { class: 'wd-set-inline' },
             chkIn(draft.structure.abstract.required, { styleAbstractRequired: '1' }, v => { draft.structure.abstract.required = v }, '必须填写'),
             textIn(draft.structure.abstract.label, { styleAbstractLabel: '1' }, v => { draft.structure.abstract.label = v }, '摘要'),
             numIn(draft.structure.abstract.chars.min, { styleAbstractMin: '1' }, v => { draft.structure.abstract.chars.min = v }, '1'),
             h('span', null, '–'),
             numIn(draft.structure.abstract.chars.max, { styleAbstractMax: '1' }, v => { draft.structure.abstract.chars.max = v }, '1'),
           ), '字 / 词数范围（min–max）'),
-          mkField('关键词要求', h('div', { class: 'wd-settings-inline' },
+          mkField('关键词要求', h('div', { class: 'wd-set-inline' },
             chkIn(draft.structure.keywords.required, { styleKeywordsRequired: '1' }, v => { draft.structure.keywords.required = v }, '必须填写'),
             numIn(draft.structure.keywords.min, { styleKeywordsMin: '1' }, v => { draft.structure.keywords.min = v }, '1'),
             h('span', null, '–'),
             numIn(draft.structure.keywords.max, { styleKeywordsMax: '1' }, v => { draft.structure.keywords.max = v }, '1'),
           ), '个数范围'),
         ))
-        frag.appendChild(h('div', { class: 'wd-settings-grid2' },
-          mkField('全稿字数下限 / 上限（0 = 不限制）', h('div', { class: 'wd-settings-inline' },
+        frag.appendChild(h('div', { class: 'wd-set-grid2' },
+          mkField('全稿字数下限 / 上限（0 = 不限制）', h('div', { class: 'wd-set-inline' },
             numIn(draft.structure.wordRange ? draft.structure.wordRange.min : 0, { styleWordMin: '1' }, v => { if (!draft.structure.wordRange) draft.structure.wordRange = { min: 0, max: 0 }; draft.structure.wordRange.min = v }, '1000'),
             h('span', null, '–'),
             numIn(draft.structure.wordRange ? draft.structure.wordRange.max : 0, { styleWordMax: '1' }, v => { if (!draft.structure.wordRange) draft.structure.wordRange = { min: 0, max: 0 }; draft.structure.wordRange.max = v }, '1000'),
@@ -194,7 +194,7 @@
             onChange: e => { draft.structure.sections.recommended = String(e.target.value || '').split(/\n|[,，、;；]/).map(s => s.trim()).filter(Boolean) },
           })),
         ))
-        frag.appendChild(h('div', { class: 'wd-settings-stack' },
+        frag.appendChild(h('div', { class: 'wd-set-stack' },
           chkIn(draft.structure.sections.requireEmptyCheck, { styleEmptyCheck: '1' }, v => { draft.structure.sections.requireEmptyCheck = v }, '检查空白章节'),
           chkIn(draft.structure.frontMatter.fundFootnote, { styleFundFootnote: '1' }, v => { draft.structure.frontMatter.fundFootnote = v }, '题名页带基金脚注'),
           chkIn(draft.structure.frontMatter.bilingualTitle, { styleBilingualTitle: '1' }, v => { draft.structure.frontMatter.bilingualTitle = v }, '要求中英文题名'),
@@ -203,16 +203,16 @@
 
         // ── 引文与注释
         frag.appendChild(h('div', { class: 'wd-data-section-t' }, '引文、注释与参考文献'))
-        frag.appendChild(h('div', { class: 'wd-settings-grid2' },
+        frag.appendChild(h('div', { class: 'wd-set-grid2' },
           mkField('引用样式', selIn(draft.citation.style, [['gb7714', 'GB/T 7714-2015（顺序编码制）'], ['apa', 'APA 7（著者-出版年）'], ['chicago', 'Chicago（注释体）'], ['mla', 'MLA']], { styleCitationSel: '1' }, v => { draft.citation.style = v })),
           mkField('正文引用形式', selIn(draft.citation.inText, [['numeric', '数字上标 / 顺序编码'], ['author-date', '著者-出版年'], ['notes', '脚注 / 尾注']], { styleInTextSel: '1' }, v => { draft.citation.inText = v })),
         ))
-        frag.appendChild(h('div', { class: 'wd-settings-grid2' },
-          mkField('注释方式', h('div', { class: 'wd-settings-inline' },
+        frag.appendChild(h('div', { class: 'wd-set-grid2' },
+          mkField('注释方式', h('div', { class: 'wd-set-inline' },
             selIn(draft.notes.style, [['footnote', '脚注（页下注）'], ['endnote', '尾注'], ['none', '不要求']], { styleNotesSel: '1' }, v => { draft.notes.style = v }),
             selIn(draft.notes.numbering, [['continuous', '全书连续编号'], ['chapter', '按章重新编号']], { styleNotesNumberingSel: '1' }, v => { draft.notes.numbering = v }),
           )),
-          mkField('参考文献元数据要求', h('div', { class: 'wd-settings-inline' },
+          mkField('参考文献元数据要求', h('div', { class: 'wd-set-inline' },
             chkIn(draft.reference.requireAuthors, { styleRefAuthors: '1' }, v => { draft.reference.requireAuthors = v }, '作者'),
             chkIn(draft.reference.requireYear, { styleRefYear: '1' }, v => { draft.reference.requireYear = v }, '年份'),
             chkIn(draft.reference.requireTitle, { styleRefTitle: '1' }, v => { draft.reference.requireTitle = v }, '题名'),
@@ -224,50 +224,50 @@
 
         // ── 版式
         frag.appendChild(h('div', { class: 'wd-data-section-t' }, '版式（Word 导出与预览共用同一份 tokens）'))
-        frag.appendChild(h('div', { class: 'wd-settings-grid2' },
+        frag.appendChild(h('div', { class: 'wd-set-grid2' },
           mkField('纸张', selIn(draft.layout.page, [['A4', 'A4'], ['Letter', 'Letter']], { stylePageSel: '1' }, v => { draft.layout.page = v })),
-          mkField('页边距 mm（上 / 下 / 左 / 右）', h('div', { class: 'wd-settings-inline' },
+          mkField('页边距 mm（上 / 下 / 左 / 右）', h('div', { class: 'wd-set-inline' },
             numIn(draft.layout.marginsMm.top, { styleMarginTop: '1' }, v => { draft.layout.marginsMm.top = v }, '0.1'),
             numIn(draft.layout.marginsMm.bottom, { styleMarginBottom: '1' }, v => { draft.layout.marginsMm.bottom = v }, '0.1'),
             numIn(draft.layout.marginsMm.left, { styleMarginLeft: '1' }, v => { draft.layout.marginsMm.left = v }, '0.1'),
             numIn(draft.layout.marginsMm.right, { styleMarginRight: '1' }, v => { draft.layout.marginsMm.right = v }, '0.1'),
           )),
         ))
-        frag.appendChild(h('div', { class: 'wd-settings-grid2' },
-          mkField('正文字体（中文 / 西文）', h('div', { class: 'wd-settings-inline' },
+        frag.appendChild(h('div', { class: 'wd-set-grid2' },
+          mkField('正文字体（中文 / 西文）', h('div', { class: 'wd-set-inline' },
             textIn(draft.layout.body.eastAsia, { styleBodyEastAsia: '1' }, v => { draft.layout.body.eastAsia = v }),
             textIn(draft.layout.body.latin, { styleBodyLatin: '1' }, v => { draft.layout.body.latin = v }),
           )),
-          mkField('正文排版', h('div', { class: 'wd-settings-inline' },
+          mkField('正文排版', h('div', { class: 'wd-set-inline' },
             h('span', null, '字号'), numIn(draft.layout.body.sizePt, { styleBodySize: '1' }, v => { draft.layout.body.sizePt = v }, '0.5'), h('span', null, 'pt'),
             h('span', null, '行距'), numIn(draft.layout.body.lineHeight, { styleBodyLineHeight: '1' }, v => { draft.layout.body.lineHeight = v }, '0.1'), h('span', null, '倍'),
             h('span', null, '首行缩进'), numIn(draft.layout.body.firstLineIndentChars, { styleBodyIndent: '1' }, v => { draft.layout.body.firstLineIndentChars = v }, '1'), h('span', null, '字符'),
           )),
         ))
-        frag.appendChild(h('div', { class: 'wd-settings-grid2' },
-          mkField('标题字体', h('div', { class: 'wd-settings-inline' },
+        frag.appendChild(h('div', { class: 'wd-set-grid2' },
+          mkField('标题字体', h('div', { class: 'wd-set-inline' },
             textIn(draft.layout.heading.eastAsia, { styleHeadingEastAsia: '1' }, v => { draft.layout.heading.eastAsia = v }),
             textIn(draft.layout.heading.latin, { styleHeadingLatin: '1' }, v => { draft.layout.heading.latin = v }),
             chkIn(draft.layout.heading.bold, { styleHeadingBold: '1' }, v => { draft.layout.heading.bold = v }, '加粗'),
           )),
-          mkField('标题字号 pt（H1 / H2 / H3）', h('div', { class: 'wd-settings-inline' },
+          mkField('标题字号 pt（H1 / H2 / H3）', h('div', { class: 'wd-set-inline' },
             numIn(draft.layout.heading.sizes.h1, { styleH1Size: '1' }, v => { draft.layout.heading.sizes.h1 = v }, '0.5'),
             numIn(draft.layout.heading.sizes.h2, { styleH2Size: '1' }, v => { draft.layout.heading.sizes.h2 = v }, '0.5'),
             numIn(draft.layout.heading.sizes.h3, { styleH3Size: '1' }, v => { draft.layout.heading.sizes.h3 = v }, '0.5'),
           )),
         ))
-        frag.appendChild(h('div', { class: 'wd-settings-stack' },
+        frag.appendChild(h('div', { class: 'wd-set-stack' },
           chkIn(draft.layout.lineNumbers, { styleLineNumbers: '1' }, v => { draft.layout.lineNumbers = v }, 'Word 连续行号（英文期刊常见）'),
           chkIn(draft.layout.toc, { styleToc: '1' }, v => { draft.layout.toc = v }, '自动目录（Word TOC 域）'),
           chkIn(draft.layout.chapterPageBreak, { styleChapterPageBreak: '1' }, v => { draft.layout.chapterPageBreak = v }, '每章另起一页'),
           chkIn(draft.layout.referencesHanging, { styleRefsHanging: '1' }, v => { draft.layout.referencesHanging = v }, '参考文献悬挂缩进'),
         ))
-        frag.appendChild(h('div', { class: 'wd-settings-grid2' },
-          mkField('表格样式', h('div', { class: 'wd-settings-inline' },
+        frag.appendChild(h('div', { class: 'wd-set-grid2' },
+          mkField('表格样式', h('div', { class: 'wd-set-inline' },
             selIn(draft.tables.style, [['three-line', '三线表'], ['grid', '网格表']], { styleTableStyle: '1' }, v => { draft.tables.style = v }),
             chkIn(draft.tables.repeatHeaderRow, { styleTableRepeatHeader: '1' }, v => { draft.tables.repeatHeaderRow = v }, '表头跨页重复'),
           )),
-          mkField('投稿与匿名', h('div', { class: 'wd-settings-inline' },
+          mkField('投稿与匿名', h('div', { class: 'wd-set-inline' },
             chkIn(draft.submission.anonymize, { styleAnonymize: '1' }, v => { draft.submission.anonymize = v }, '匿名评审（导出隐藏作者 / 单位 / 基金）'),
           )),
         ))
@@ -280,7 +280,7 @@
         // ── 检查规则
         frag.appendChild(h('div', { class: 'wd-data-section-t' }, '检查规则开关与忽略词'))
         const disabledSet = new Set(draft.checks.disabled || [])
-        const ruleGrid = h('div', { class: 'wd-style-rule-grid' }, ...Object.entries(AC_RULE_LABELS).map(([ruleId, label]) => h('label', { class: 'wd-settings-check', title: ruleId }, h('input', {
+        const ruleGrid = h('div', { class: 'wd-style-rule-grid' }, ...Object.entries(AC_RULE_LABELS).map(([ruleId, label]) => h('label', { class: 'wd-set-check', title: ruleId }, h('input', {
           type: 'checkbox', checked: !disabledSet.has(ruleId), dataset: { styleRuleToggle: ruleId },
           onChange: e => {
             const next = new Set(draft.checks.disabled || [])
@@ -325,12 +325,12 @@
           } finally { btn.disabled = false; btn.textContent = old }
         } }, ic('spark', 12), '提取字段（AI / 本地规则）')
         frag.appendChild(guideIn)
-        frag.appendChild(h('div', { class: 'wd-settings-actions', style: { justifyContent: 'flex-start', margin: '4px 0 6px' } }, extractBtn))
+        frag.appendChild(h('div', { class: 'wd-set-actions', style: { justifyContent: 'flex-start', margin: '4px 0 6px' } }, extractBtn))
         if (extractedNote || extractedFound.length) {
           frag.appendChild(h('div', { class: 'wd-data-sub' }, `${extractedNote}${extractedFound.length ? ` 命中：${extractedFound.join('、')}。` : ''}`))
         }
 
-        frag.appendChild(h('div', { class: 'wd-settings-actions' },
+        frag.appendChild(h('div', { class: 'wd-set-actions' },
           h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { styleProfileSaveBtn: '1' }, onClick: async e => {
             const btn = e.currentTarget
             btn.disabled = true

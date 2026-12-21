@@ -382,4 +382,17 @@ UNDO      恢复版本，并把受影响成果还原到可再审阅状态；重�
 - **研究缺口 / 理论框架比较**：任务栏新增两个入口，只把提问写进输入框（不自动发送 / 不自动调模型）；提问要求基于本次实际参考，核心概念 / 分析层次 / 适用边界与 [R#] 来源，并写明「没有检索到就直说，不要编造」。复用 R4 receipt。
 - **测试**：新 `assistant-p3-test.mjs` **12 项**（记忆规范化 / 新增 / 修改 / 删除 / 上限 / 来源、prompt 带 [M] 且非证据、审稿任务拆分与回应稿提示词）；`client-flow-test` **551 项**（P3 新增 9 项：读回记忆、管理弹窗 / 增删、研究缺口 / 框架预填不调用模型、审稿拆任务、生成回应稿只更新成果）；`host-test` 新增 P3 CRUD、来源保留、reviewer-response 与 workspace prompt 真实注入断言；完整 `npm test` exit 0（`assistant-workspace-test 26`、`assistant-retrieval-test 15`、`assistant-writeback-test 16`、`ai-tasks-test 24`、`omml-test 14`、`host-test ALL OK`）。
 - **实机验证**：在工作区通过「管理」新增一条带来源的文字约定 → 条数 1 且 `project-memory.json` 落盘；点「研究缺口」只见输入框预填与提示，不调用模型；`审稿回应` 粘贴 2 条意见 → 2 条 task 成果 → 点「生成回应稿」约 8 秒返回回应稿（提到中文弯引号约定），提示「回应稿草稿已保存到成果」；全程正文未变（依旧 3692 字，未改用户刚输入的正文）。验证后已删除本次 `ai-workspace.json` / `ai-tasks.json` / `project-memory.json` 并重载插件，回到写作台。
-- **边界（未冒充完成）**：项目记忆目前只有 GUI「新增 / 删除」，单条编辑的 PATCH 接口与纯函数已具备但管理弹窗未接编辑；没有自动从对话 / 文件提取记忆（符合「不自动推断」）。审稿任务只读展示 pending，尚无逐条完成状态或重排；回应稿是草稿而非写回正文。研究缺口 / 理论框架比较本轮只是预填提问入口，不是持久的结构化比较成果；外部网页检索仍单独立项。
+- **边界（未冒充完成；P3 早先边界已由 §13 补齐）**：项目记忆目前只有 GUI「新增 / 删除」，单条编辑的 PATCH 接口与纯函数已具备但管理弹窗未接编辑；没有自动从对话 / 文件提取记忆（符合「不自动推断」）。审稿任务只读展示 pending，尚无逐条完成状态或重排；回应稿是草稿而非写回正文。研究缺口 / 理论框架比较本轮只是预填提问入口，不是持久的结构化比较成果；外部网页检索仍单独立项。
+
+
+---
+
+## 13. P3 遗留补齐 + P4 首版（2026-12-21）
+
+- **项目记忆单条编辑**：管理弹窗每条约定旁新增「编辑」（`data-aw-memory-edit`）→ `assistantV2EditMemoryDialog()`；回显 `kind` / `text`，保存走已有 PATCH `.../assistant/memory/:mid`（body `{ kind, text }`），来源保留；更新后状态、总条数和弹窗同步。没有自动从对话提取记忆（仍遵守只由作者确认）。
+- **审稿回应逐条任务状态**：`response_plan.payload.tasks[i].status` 支持 `pending` / `done`；`assistantV2SetResponseTaskStatus()` PATCH 成果 payload（带 baseRevision），头部显示「已完成 N/M」，每条有「标为完成 / 标为待办」按钮（`data-aw-response-task-toggle`）——只改任务状态，不改正文，也不代表实际修改已完成。
+- **研究缺口 / 框架比较结构化成果**：新增成果类型 `research_gap` / `framework_compare`（server `WORKSPACE_ARTIFACT_TYPES` + labels 同步）。从 `assistantV2ResearchPrompt(kind)` 进入的提问（`assistantV2State.researchKind`）在回答保存后将 answer 存成新成果：payload `{ kind, question, answer, points: string[], model, generatedAt }`；`points` 按行/列表前缀切分；`assistantV2ResearchArtifactDetail` 展示问题、要点、原回答与「模型分析、不是证据」提示。不自动发问、不自动调模型（仍由作者点发送）。
+- **外部网页检索（P4 首版）**：`src/assistant-web.js` 的 `searchWeb()` 用 Bing RSS（`https://www.bing.com/search?format=rss&q=`，只发送查询词，带 UA / timeout），`parseBingRss` 解码 HTML 实体、去标签、去重、限 5 条；`POST /projects/:pid/assistant/web-search`（`assistantWebSearch`）只做检索、不存盘。客户端任务栏新增「外部网页检索」→ 弹窗输入关键词 → 显示标题 / URL / 摘要 → 作者勾选后点「保存所选线索为成果」才 `POST assistant/artifacts` 为 `web_search` 成果（payload `{ kind:'web_search', query, provider:'bing-rss', results, generatedAt }`）。明示不外发正文 / 笔记，结果只作线索不当证据，不写正文。新增 `scripts/assistant-web-test.mjs` 8 项（RSS 解析 / 空查询 / 超长 / 非 2xx / 网络异常）。
+- **宽屏常驻单右轨**：`assistantV2DockedRail()`（内容宽度 `rootEl.clientWidth ≥1100`）；`render` 给 `.wd-app` 加 `has-aw-rail`，`.wd-aw-layer.is-docked`。CSS 给 `.wd-app.has-aw-rail` 预留 `--wd-aw-rail-w: clamp(380px, 34vw, 460px)` 的 `padding-right`，隐藏 backdrop，layer `pointer-events:none`、sheet `pointer-events:auto` + 同宽——助手常驻右侧而不盖正文；窄宽度回退覆盖侧层。窗口 resize 触发重绘以切回/切出右轨。
+- **测试**：`client-flow-test` 593 项；`academic-profile-test` 74 项；`assistant-web-test` 8 项；`host-test ALL OK`；`npm test` exit 0。
+- **边界**：外部网页检索首版仅 Bing RSS（不保证中文全量）；没有网页正文抓取 / 引用自动带进模型。宽屏右轨阈值用插件内容宽度（宿主展开侧栏时可能回退侧层）。规范档案内场布局重排仍留后。
