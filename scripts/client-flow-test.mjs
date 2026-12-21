@@ -2065,6 +2065,17 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     }
     check('批次一：UI 标尺令牌接入（样式表字号 11/12/13/14/16px 与标尺间距 4/8/12/16/20/24/32/40/56px 字面量已清零）',
       residualDecls.length === 0 && /--wd-fs-pane:\s*12px/.test(css1a) && /--wd-s-3:\s*12px/.test(css1a), residualDecls.slice(0, 6))
+    // 第七轮：离档字号与微距间距也全部令牌化（--wd-fs-* 专项字号 + --wd-s-u* 微距令牌），声明内的 px 字面量彻底清零。
+    const leftoverPx = []
+    for (const m of cssJoined.matchAll(/(^|[;{\s])(font-size|gap|row-gap|column-gap|padding(?:-(?:top|right|bottom|left))?|margin(?:-(?:top|right|bottom|left))?)\s*:\s*([^;}{]+)/g)) {
+      const bare = m[3].replace(/var\([^)]*\)/g, '')
+      if (/\d(?:\.\d+)?px/.test(bare)) leftoverPx.push(m[0].trim().slice(0, 80))
+    }
+    check('第七轮：UI 标尺彻底令牌化（字号与间距声明中不再出现 px 字面量，专项字号和微距令牌均有定义）',
+      leftoverPx.length === 0
+        && /--wd-fs-caption:\s*11\.5px/.test(css1a) && /--wd-fs-lead:\s*15px/.test(css1a) && /--wd-fs-stat:\s*17px/.test(css1a)
+        && /--wd-s-u6:\s*6px/.test(css1a) && /--wd-s-u10:\s*10px/.test(css1a) && /--wd-s-u14:\s*14px/.test(css1a),
+      leftoverPx.slice(0, 6))
   }
   check('P4 空态统一：样式与源码里不再有旧空态类（wd-mat-empty / wd-mat-refempty / wd-note-nav-empty / wd-note-detail-empty）',
     !/wd-mat-empty|wd-mat-refempty|wd-note-nav-empty|wd-note-detail-empty/.test(parts.join('\n') + cssAll.join('\n')))
@@ -2082,7 +2093,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && !/\.wd-listitem\.wd-li-sel\.selected > input\[type=checkbox\]/.test(css1a)
       && !/\.wd-note-state-dot\.is-done/.test(css1a) && !/\.wd-li-done\.linked/.test(css1a))
   check('P5 批注行引文式：左侧批注色竖条 + 轻字重引文，旧 srcline 样式已删',
-    /\.wd-anno-row \.wd-li-main \{ border-left: 2px solid var\(--wd-border\); padding-left: 9px; \}/.test(css1c)
+    /\.wd-anno-row \.wd-li-main \{ border-left: 2px solid var\(--wd-border\); padding-left: var\(--wd-s-u9\); \}/.test(css1c)
       && /\.wd-anno-row \.wd-anno-quote-t \{ font-size: var\(--wd-fs-ui\); font-weight: 400;/.test(css1c)
       && !/\.wd-anno-row \.wd-anno-srcline/.test(css1c))
   check('P6 选择模式样式：默认隐藏分组全选框；is-selecting 时统一显示行前复选框与分组全选框，按钮按下态用强调色软底',
@@ -2091,13 +2102,13 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /\.wd-note-list-col\.is-selecting \.wd-listitem\.wd-li-sel > input\[type=checkbox\] \{ width: 14px; margin-right: 0; opacity: 1; pointer-events: auto; \}/.test(css1a)
       && /\.wd-note-select-btn\[aria-pressed="true"\] \{ background: var\(--wd-accent-soft\);/.test(css1a))
   check('P7/P10 笔记右栏样式：标题两行封顶（聚焦展开）、标签行无底线、工具条与编辑器合一并填满剩余高度、引用块强调色左边线、可折叠 AI 摘要、回链收进头部弹窗',
-    /\.wd-note-detail \.wd-note-title-input \{[^}]*min-height: 24px; max-height: calc\(1\.4em \* 2 \+ 6px\);[^}]*font-size: 15px; font-weight: 600;/.test(css1c)
+    /\.wd-note-detail \.wd-note-title-input \{[^}]*min-height: 24px; max-height: calc\(1\.4em \* 2 \+ 6px\);[^}]*font-size: var\(--wd-fs-lead\); font-weight: 600;/.test(css1c)
       && /\.wd-note-titlewrap:focus-within \.wd-note-title-input \{ max-height: 132px; \}/.test(css1c)
       && /\.wd-note-tagrow \{[^}]*border-bottom: 0;/.test(css1c)
       && /\.wd-note-body \{[^}]*padding: var\(--wd-s-2\) var\(--wd-s-3\) var\(--wd-s-2\); overflow: hidden;/.test(css1c)
       && /\.wd-note-editorwrap \{[^}]*min-height: 0;/.test(css1c)
       && /\.wd-note-richbox \{[^}]*display: flex; flex-direction: column; flex: 1 1 0; min-height: 0;/.test(css1c)
-      && /\.wd-note-detail \.wd-note-richbox \.wd-rich-toolbar \{[^}]*padding: 3px 5px; border: 1px solid var\(--wd-border\); border-bottom: 0; border-radius: var\(--wd-r-sm\) var\(--wd-r-sm\) 0 0;/.test(css1c)
+      && /\.wd-note-detail \.wd-note-richbox \.wd-rich-toolbar \{[^}]*padding: var\(--wd-s-u3\) var\(--wd-s-u5\); border: 1px solid var\(--wd-border\); border-bottom: 0; border-radius: var\(--wd-r-sm\) var\(--wd-r-sm\) 0 0;/.test(css1c)
       && /\.wd-note-detail \.wd-note-richbox \.wd-rich-tool\.wd-rich-tool-ico \{[^}]*width: 24px;/.test(css1c)
       && /\.wd-note-detail \.wd-note-richbox \.wd-rich-editor \{[^}]*border-top: 0; border-radius: 0 0 var\(--wd-r-sm\) var\(--wd-r-sm\);/.test(css1c)
       && /\.wd-note-detail \.wd-rich-editor \.wd-rich-pm blockquote \{[^}]*border-left: 3px solid var\(--wd-accent\);/.test(css1c)
@@ -2278,7 +2289,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
 {
   const cssPanels = fs.readFileSync(path.join(dir, '01b-styles-panels.js'), 'utf8')
   check('P13 文献行：引用按钮不再压住标题（三元类 padding-right 压过 .wd-mat-row 简写）',
-    cssPanels.includes('.wd-mat-item .wd-mat-row.wd-mat-refrow { padding-right: 38px; }'))
+    cssPanels.includes('.wd-mat-item .wd-mat-row.wd-mat-refrow { padding-right: var(--wd-s-u38); }'))
   check('P13 文献行按钮：纯图标 24×24（不再是文字「引用」）',
     cssPanels.includes('.wd-mat-citebtn { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0;'))
   const refs = [
@@ -4528,5 +4539,21 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       !!client.aiChatThreads.get('p1::chapter::c2') && client.aiChatThreads.get('p1::chapter::c2').messages[0].content === '关闭保存时不应恢复')
   }
 
+/* ── 第七轮：AI 任务记录 / Zotero 增量提示 / GitHub 一键恢复入口 ── */
+{
+  const aiTasksSrc = fs.readFileSync(path.join(dir, '19y-ai-tasks.js'), 'utf8')
+  const css1d = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
+  const settingsSrc = fs.readFileSync(path.join(dir, '18b-settings.js'), 'utf8')
+  check('第七轮：AI 任务记录入口（命令面板 / 设置 → AI 辅助）与弹窗实现存在',
+    client.quickJumpEntries('ai 任务 记录').some(it => it.id === 'ai-tasks')
+      && /aiOpenTasks/.test(settingsSrc)
+      && /function openAiTasksModal/.test(aiTasksSrc) && /提示词/.test(aiTasksSrc) && /清空记录/.test(aiTasksSrc),
+    client.quickJumpEntries('ai 任务 记录').map(x => x.id))
+  check('第七轮：AI 任务记录样式走令牌（--wd-fs / --wd-s / --wd-bg1）', /\.wd-aitasks/.test(css1d) && /\.wd-aitask/.test(css1d) && /var\(--wd-fs-lead\)|var\(--wd-fs-pane\)/.test(css1d))
+  check('第七轮：Zotero 增量检查提示（文献 toast 与批注检查弹窗）', /r\.incremental/.test(fs.readFileSync(path.join(dir, '12-actions-refs.js'), 'utf8')) && /d\.incremental/.test(fs.readFileSync(path.join(dir, '19p-zotero-sync.js'), 'utf8')))
+  check('第七轮：Git 设置页签有从 GitHub 覆盖恢复入口与确认框', /gitRestoreBtn/.test(settingsSrc) && /git\/restore/.test(settingsSrc) && /confirmTypedDialog/.test(settingsSrc) && /覆盖恢复/.test(settingsSrc))
+  const gitback = fs.readFileSync(path.join(dir, '..', 'git-backup.js'), 'utf8')
+  check('第七轮：Git 覆盖恢复服务先备份再换目录，且校验符号链接', /restoreFromRemote/.test(gitback) && /pre-restore-git/.test(gitback) && /isSymbolicLink/.test(gitback))
+}
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)
 process.exit(fails ? 1 : 0)

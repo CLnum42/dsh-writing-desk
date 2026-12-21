@@ -3,6 +3,7 @@ import { genId } from './store.js'
 import { str } from './util.js'
 import { zoteroHtmlToText, tidyExtractedText } from './zotero-html.js'
 import { annotationIdsOf, isMergedNote, buildMergedFields, memberSnapshotsOf } from './note-merge.js'
+import { zoteroLocalBase, fetchLocalVersion, fetchLocalChangedSince, localItemTouchesRefs, localItemTouchesNotes } from './zotero-local.js'
 
 export function flattenCollections(nodes, parents = [], out = []) {
   for (const c of nodes || []) {
@@ -210,6 +211,51 @@ async function classifyLeftRef(zotero, key, libraryID) {
   }
 }
 
+
+/* ── 第七轮：Zotero 本机 API 增量同步（version / since） ───────────────────────────── */
+
+function incrementalOf(project) {
+  const inc = project && project.zoteroSync && project.zoteroSync.incremental
+  return inc && typeof inc === 'object' ? inc : {}
+}
+
+function refKeySets(refs) {
+  const refKeys = new Set()
+  const attachmentKeys = new Set()
+  for (const r of refs || []) {
+    if (!r || !r.key) continue
+    refKeys.add(String(r.key))
+    if (Array.isArray(r.attachments)) for (const a of r.attachments) if (a && a.key) attachmentKeys.add(String(a.key))
+    if (Array.isArray(r.attachmentKeys)) for (const k of r.attachmentKeys) if (k) attachmentKeys.add(String(k))
+  }
+  return { refKeys, attachmentKeys }
+}
+
+function incrementalLogCounts(changes) {
+  return {
+    added: changes.added.length, updated: changes.updated.length, moved: changes.moved.length,
+    leftProject: changes.leftProject.length, missing: changes.missing.length, restored: changes.restored.length,
+    attachments: changes.attachments.length, unchanged: changes.unchanged, unverified: changes.unverified.length,
+  }
+}
+
+/** 记录增量游标（refsVersion / notesVersion）并保留 zoteroSync 的其他字段。 */
+function withIncremental(project, patch) {
+  const cur = freshIncremental(project)
+  const merged = { ...cur }
+  for (const [k, v] of Object.entries(patch || {})) {
+    if (v === null || v === undefined) delete merged[k]
+    else merged[k] = v
+  }
+  project.zoteroSync = { ...(project.zoteroSync || {}), incremental: merged }
+  return merged
+}
+
+function freshIncremental(project) {
+  const inc = project && project.zoteroSync && project.zoteroSync.incremental
+  return inc && typeof inc === 'object' ? { ...inc } : {}
+}
+
 /**
  * 同步项目文献池（方案 P0：比较合并，不再整表替换）。
  * - 本次集合遍历返回的文献 → status:'active'，记录 fieldsHash / lastSeenAt；逐条产出 added / updated（元信息字段）/ moved / restored。
@@ -223,6 +269,49 @@ export async function syncRefs(store, zotero, project) {
   const treeNodes = projectCollectionTree(tree, z.collectionKey, includeSub)
   const keySet = new Set(treeNodes.map(n => n.key))
   if (!keySet.size && z.collectionKey) keySet.add(z.collectionKey)
+
+  /* 增量探测：已有游标时，先看本机 API 从上次版本之后有没有改过本项目相关的东西。
+     完全没有 → 不调用 MCP 的逐集合 / 逐条抓取，直接记一次「已是最新」；有改动或本机 API
+     不可用 / 改动太多 → 仍走原来的全量比较合并（语义不变），同步成功后刷新游标。 */
+  let observedVersion = null
+  {
+    const prevVersion = Number(incrementalOf(project).refsVersion)
+    if (Number.isFinite(prevVersion) && prevVersion >= 0) {
+      const probe = await fetchLocalChangedSince(prevVersion, zoteroLocalBase())
+      if (probe.ok) {
+        observedVersion = probe.lastModifiedVersion
+        if (!probe.truncated) {
+          const oldRefsProbe = store.getRefs(project.id) || []
+          const sets = refKeySets(oldRefsProbe)
+          const oldTree = new Set((project.zoteroTree || []).map(n => n && n.key).filter(Boolean))
+          const newTree = new Set(treeNodes.map(n => n.key))
+          const treeChanged = oldTree.size !== newTree.size || [...newTree].some(k => !oldTree.has(k))
+          const relevant = probe.items.some(it => localItemTouchesRefs(it, { ...sets, collectionKeys: keySet }))
+          if (!relevant && !treeChanged) {
+            const nowFast = new Date().toISOString()
+            const changesFast = { added: [], updated: [], moved: [], leftProject: [], missing: [], restored: [], attachments: [], unverified: [], unchanged: oldRefsProbe.length }
+            return store.withProject(project.id, async () => {
+              const fresh = store.getProject(project.id) || project
+              fresh.zoteroTree = treeNodes
+              fresh.lastSyncAt = nowFast
+              withIncremental(fresh, { refsVersion: observedVersion })
+              fresh.zoteroSync = { ...(fresh.zoteroSync || {}), lastRefSyncAt: nowFast }
+              store.saveProject(fresh)
+              if (typeof store.appendSyncLog === 'function') {
+                store.appendSyncLog(project.id, { action: 'refs-sync', ...incrementalLogCounts(changesFast), incremental: true })
+              }
+              return { refs: oldRefsProbe, changes: changesFast, incremental: true, version: observedVersion }
+            })
+          }
+        }
+      }
+    }
+    if (observedVersion === null) {
+      const v = await fetchLocalVersion(zoteroLocalBase())
+      if (v.ok) observedVersion = v.version
+    }
+  }
+
   const byKey = new Map()
   const membership = new Map()
   for (const ck of keySet) {
@@ -312,15 +401,13 @@ export async function syncRefs(store, zotero, project) {
     store.saveRefs(project.id, refs)
     fresh.zoteroTree = treeNodes
     fresh.lastSyncAt = now
+    withIncremental(fresh, observedVersion === null ? {} : { refsVersion: observedVersion })
     fresh.zoteroSync = { ...(fresh.zoteroSync || {}), lastRefSyncAt: now }
     store.saveProject(fresh)
     if (typeof store.appendSyncLog === 'function') {
       store.appendSyncLog(project.id, {
         action: 'refs-sync',
-        added: changes.added.length, updated: changes.updated.length, moved: changes.moved.length,
-        leftProject: changes.leftProject.length, missing: changes.missing.length, restored: changes.restored.length,
-        attachments: changes.attachments.length,
-        unchanged: changes.unchanged, unverified: changes.unverified.length,
+        ...incrementalLogCounts(changes),
       })
     }
     return { refs, changes }
@@ -752,6 +839,36 @@ export async function checkZoteroSync(store, zotero, project) {
   const znotes = store.getNotes(project.id).filter(isZoteroSource)
   const out = { checkedAt: new Date().toISOString(), checked: 0, unchanged: 0, changed: [], edited: [], deleted: [], orphaned: 0, failed: 0, errors: [] }
   if (!znotes.length) return out
+
+  /* 第七轮增量快路径：本机 API 的 since 版本没有相关改动 → 不必逐条 get_annotations。
+     有任何相关改动（批注 / 附件 / 书目条目 / 所属集合变化）→ 走原全量检查，语义不变。 */
+  {
+    const prevNotesVersion = Number(incrementalOf(project).notesVersion)
+    if (Number.isFinite(prevNotesVersion) && prevNotesVersion >= 0) {
+      const probe = await fetchLocalChangedSince(prevNotesVersion, zoteroLocalBase())
+      if (probe.ok && !probe.truncated) {
+        const oldRefsProbe = store.getRefs(project.id) || []
+        const sets = refKeySets(oldRefsProbe)
+        const colKeys = new Set((project.zoteroTree || []).map(n => n && n.key).filter(Boolean))
+        if (!colKeys.size && project.zotero && project.zotero.collectionKey) colKeys.add(project.zotero.collectionKey)
+        const relevant = probe.items.some(it => localItemTouchesNotes(it, { ...sets, collectionKeys: colKeys }))
+        if (!relevant) {
+          out.checked = znotes.length
+          out.unchanged = znotes.length
+          out.incremental = true
+          try {
+            await store.withProject(project.id, async () => {
+              const fresh = store.getProject(project.id) || project
+              withIncremental(fresh, { notesVersion: probe.lastModifiedVersion })
+              store.saveProject(fresh)
+            })
+          } catch { /* 游标写失败不影响本次检查结果 */ }
+          return out
+        }
+      }
+    }
+  }
+
   const refs = store.getRefs(project.id)
   const refByKey = new Map(refs.map(r => [r.key, r]))
   const itemKeys = new Set()
@@ -803,6 +920,20 @@ export async function checkZoteroSync(store, zotero, project) {
     if (isNoteLocallyDirty(n)) out.edited.push({ ...row, localDirty: true })
     else out.changed.push(row)
   }
+  // 没有待处理的差异时，记下本轮看到的本机版本号 → 下次只看此后的改动。
+  // 有差异时不推进，直到 /apply 成功（或用户处理）为止，免得未解决的差异在下次「增量未变」里消失。
+  if (!out.changed.length && !out.edited.length && !out.deleted.length && out.failed === 0 && out.orphaned === 0) {
+    try {
+      const v = await fetchLocalVersion(zoteroLocalBase())
+      if (v.ok) {
+        await store.withProject(project.id, async () => {
+          const fresh = store.getProject(project.id) || project
+          withIncremental(fresh, { notesVersion: v.version })
+          store.saveProject(fresh)
+        })
+      }
+    } catch { /* ignore */ }
+  }
   return out
 }
 
@@ -846,6 +977,19 @@ export async function applyZoteroSync(store, zotero, project, body = {}) {
     return { updated, skipped }
   })
   res.errors = errors.map(e => ({ key: e.key, title: e.title || '', message: e.message }))
+  // 应用成功且没有跳过项时推进批注增量游标；有任何跳过 / 错误都保留旧游标，下次检查仍能看见未解决差异。
+  if (!res.errors.length && res.skipped === 0) {
+    try {
+      const v = await fetchLocalVersion(zoteroLocalBase())
+      if (v.ok) {
+        await store.withProject(project.id, async () => {
+          const fresh = store.getProject(project.id) || project
+          withIncremental(fresh, { notesVersion: v.version })
+          store.saveProject(fresh)
+        })
+      }
+    } catch { /* ignore */ }
+  }
   return res
 }
 

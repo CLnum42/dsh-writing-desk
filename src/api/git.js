@@ -39,6 +39,16 @@ export function createGitHandlers(shared) {
       }
     },
 
+    /** 第七轮：从 GitHub 私有仓库一键 clone 覆盖恢复（整目录换入，旧数据留 backups/pre-restore-git/）。 */
+    async restoreGitFromRemote(body) {
+      try {
+        return await git.restoreFromRemote(body || {})
+      } catch (error) {
+        if (error instanceof HttpError) throw error
+        throw new HttpError(500, `从 GitHub 恢复失败：${error && error.message ? error.message : error}`)
+      }
+    },
+
     async syncGit(body) {
       let result
       try {

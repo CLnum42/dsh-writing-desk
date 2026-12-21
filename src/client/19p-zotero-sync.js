@@ -131,6 +131,9 @@
           d.failed ? chip(d.failed, '条所属文献抓取失败') : null,
           d.orphaned ? chip(d.orphaned, '条所属文献不在项目里') : null,
         ))
+        if (d.incremental) {
+          body.appendChild(h('div', { class: 'wd-form-hint' }, '增量检查：本机 Zotero 版本比对没有发现相关改动，这次没有逐条重新抓取批注。'))
+        }
         if (d.errors && d.errors.length) {
           body.appendChild(h('div', { class: 'wd-form-hint' }, `${d.errors.length} 篇文献这次没抓到：${d.errors.slice(0, 3).map(e => e.title || e.key).join('、')}${d.errors.length > 3 ? ' 等' : ''}（这些文献下的笔记没有参与检查）`))
         }

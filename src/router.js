@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import { HttpError, sendJson, readJsonBody } from './http.js'
+import { aiTaskMetaFor, runInAiTask } from './ai-tasks.js'
 
 export const API_PREFIX = '/api/writing-desk'
 
@@ -80,6 +81,9 @@ const ROUTES = [
   ['POST', /^\/projects\/([\w-]+)\/revise$/, 'revise', 'stream'],
   ['POST', /^\/projects\/([\w-]+)\/assistant\/chat$/, 'assistantChat', 'stream'],
   ['PUT', /^\/projects\/([\w-]+)\/assistant\/threads$/, 'saveAssistantThread'],
+  ['GET', /^\/projects\/([\w-]+)\/ai-tasks$/, 'listAiTasks'],
+  ['DELETE', /^\/projects\/([\w-]+)\/ai-tasks$/, 'clearAiTasks'],
+  ['DELETE', /^\/projects\/([\w-]+)\/ai-tasks\/([\w-]+)$/, 'deleteAiTask'],
   ['GET', /^\/projects\/([\w-]+)\/history\/notes\/([\w-]+)$/, 'listNoteHistory'],
   ['GET', /^\/projects\/([\w-]+)\/history\/notes\/([\w-]+)\/([A-Za-z0-9_-]+)$/, 'getNoteHistoryEntry'],
   ['POST', /^\/projects\/([\w-]+)\/history\/notes\/([\w-]+)\/restore$/, 'restoreNoteHistory'],
@@ -110,6 +114,7 @@ const ROUTES = [
   ['PUT', /^\/git\/settings$/, 'saveGitSettings'],
   ['POST', /^\/git\/repo$/, 'createGithubRepo'],
   ['POST', /^\/git\/sync$/, 'syncGit'],
+  ['POST', /^\/git\/restore$/, 'restoreGitFromRemote'],
   ['GET', /^\/trash$/, 'listTrash'],
   ['POST', /^\/trash\/restore$/, 'restoreTrash'],
   ['POST', /^\/trash\/purge$/, 'purgeTrash'],
@@ -140,18 +145,22 @@ export async function dispatch(handlers, req, res, timingLog) {
   }
   try {
     const handler = handlers[hit.key]
+    const aiStore = handlers.__store || null
     let result
     if (hit.call === 'raw') {
       result = await handler(req, res, ...hit.params)
     } else if (hit.call === 'stream') {
-      result = await handler(req, res, ...hit.params, await readJsonBody(req))
+      const body = await readJsonBody(req)
+      result = await runAiRoute(aiStore, hit, body, () => handler(req, res, ...hit.params, body))
     } else if (hit.call === 'export') {
-      result = await handler(...hit.params, await readJsonBody(req), res)
+      const body = await readJsonBody(req)
+      result = await runAiRoute(aiStore, hit, body, () => handler(...hit.params, body, res))
     } else if (hit.method === 'GET') {
       // GET handlers may read query parameters (e.g. notes?summary=1); extra args are ignored otherwise.
       result = await handler(...hit.params, url.searchParams)
     } else {
-      result = await handler(...hit.params, await readJsonBody(req))
+      const body = await readJsonBody(req)
+      result = await runAiRoute(aiStore, hit, body, () => handler(...hit.params, body))
     }
     if (result !== undefined && !res.writableEnded && !res.headersSent) {
       sendJson(res, 200, result)
@@ -174,4 +183,11 @@ export async function dispatch(handlers, req, res, timingLog) {
   } finally {
     try { if (timingLog) fs.appendFileSync(timingLog, `${new Date().toISOString()} ${req.method} ${req.url} ${Date.now() - t0}ms\n`) } catch {}
   }
+}
+
+/** 第七轮：模型调用型路由建立 AI 任务记录上下文（只影响 src/ai-tasks.js 的异步本地存储；其他路由直接执行）。 */
+function runAiRoute(store, hit, body, fn) {
+  const meta = aiTaskMetaFor(store, hit.key, hit.params, body)
+  if (!meta) return fn()
+  return runInAiTask(store, meta, fn)
 }

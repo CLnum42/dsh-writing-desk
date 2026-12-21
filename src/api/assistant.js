@@ -6,6 +6,7 @@ import { findChapter, flattenOutline, numberingOf, nodeTitle, scopeNoteIds, effe
 import { richDocToPlainText } from '../shared/rich-text.js'
 import { extractReviseSuggestions, rankNotesForQuery } from '../shared/assistant-format.js'
 import { normalizeAiThreads, upsertAiThread, aiThreadScopeKey } from '../ai-threads.js'
+import { normalizeAiTasks, AI_TASKS_SCHEMA, AI_TASK_LABELS } from '../ai-tasks.js'
 
 /* 第三批 #3：写作台里的 AI 对话（右栏「AI」页签）。
  * 两个模式：
@@ -401,6 +402,33 @@ export function createAssistantHandlers(shared) {
         store.saveAiThreads(id, next)
         const saved = next.threads.find(t => t.key === scopeKey)
         return { ok: true, key: b.key, saved: !!saved, messageCount: saved ? saved.messages.length : 0, threadCount: next.threads.length }
+      })
+    },
+
+    /* ── 第七轮：AI 任务记录（项目内独立页面） ── */
+
+    async listAiTasks(id) {
+      mustProject(id)
+      const doc = normalizeAiTasks(store.getAiTasks(id))
+      return { schema: AI_TASKS_SCHEMA, tasks: doc.tasks, count: doc.tasks.length, labels: AI_TASK_LABELS }
+    },
+
+    async deleteAiTask(id, tid) {
+      mustWritableProject(id)
+      return store.withProject(id, async () => {
+        const doc = normalizeAiTasks(store.getAiTasks(id))
+        const tasks = doc.tasks.filter(t => t.id !== tid)
+        if (tasks.length === doc.tasks.length) throw new HttpError(404, '这条 AI 任务记录不存在')
+        store.saveAiTasks(id, { schema: AI_TASKS_SCHEMA, tasks })
+        return { ok: true, count: tasks.length }
+      })
+    },
+
+    async clearAiTasks(id) {
+      mustWritableProject(id)
+      return store.withProject(id, async () => {
+        store.saveAiTasks(id, { schema: AI_TASKS_SCHEMA, tasks: [] })
+        return { ok: true, count: 0 }
       })
     },
   }

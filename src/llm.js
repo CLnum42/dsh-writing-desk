@@ -1,4 +1,5 @@
 /** Thin adapter over DSH's `llm` service (Cordis service, resolved through ctx.get). */
+import { beginAiCall, endAiCall } from './ai-tasks.js'
 
 function getLlm(ctx) {
   if (!ctx) return undefined
@@ -88,21 +89,29 @@ export async function streamText(ctx, { provider, model, system, prompt, signal,
   let failure = null
   const options = { provider, model, messages, signal }
   if (system) options.system = system
-  for await (const chunk of llm.stream(options)) {
-    if (!chunk || !chunk.type) continue
-    if (chunk.type === 'text-delta') {
-      const delta = chunk.text ?? chunk.delta ?? ''
-      text += delta
-      if (onDelta) onDelta(delta)
-    } else if (chunk.type === 'finish') {
-      const reason = chunk.reason ?? chunk.finish?.reason
-      if (reason && reason.kind === 'error') {
-        failure = reason.failure?.message || '模型调用失败'
-      } else if (reason && reason.kind === 'aborted' && !signal?.aborted) {
-        failure = reason.failure?.message || '模型调用被中断'
+  // 第七轮：AI 任务记录。只有 router 用 runInAiTask 包住 AI 路由时才有上下文；不在上下文里 beginAiCall 返回 null（零开销、零行为变化）。
+  const call = beginAiCall({ provider, model, system, prompt })
+  try {
+    for await (const chunk of llm.stream(options)) {
+      if (!chunk || !chunk.type) continue
+      if (chunk.type === 'text-delta') {
+        const delta = chunk.text ?? chunk.delta ?? ''
+        text += delta
+        if (onDelta) onDelta(delta)
+      } else if (chunk.type === 'finish') {
+        const reason = chunk.reason ?? chunk.finish?.reason
+        if (reason && reason.kind === 'error') {
+          failure = reason.failure?.message || '模型调用失败'
+        } else if (reason && reason.kind === 'aborted' && !signal?.aborted) {
+          failure = reason.failure?.message || '模型调用被中断'
+        }
       }
     }
+    if (failure) throw new Error(failure)
+    endAiCall(call, { text })
+    return text
+  } catch (error) {
+    endAiCall(call, { text, error, aborted: !!signal?.aborted })
+    throw error
   }
-  if (failure) throw new Error(failure)
-  return text
 }

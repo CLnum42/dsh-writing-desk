@@ -365,6 +365,6 @@
         if (S.ui.refCollectionKey && !S.data.project.zoteroTree.some(n => n.key === S.ui.refCollectionKey)) S.ui.refCollectionKey = ''
         refreshChapterView()
         if (refSyncChangeTotal(r.changes)) openRefSyncResultModal(r)
-        else toast(`已同步 ${r.count} 条文献${r.changes ? '，没有变化' : ''}`)
+        else toast(`已同步 ${r.count} 条文献${r.incremental ? '（增量检查：无改动）' : (r.changes ? '，没有变化' : '')}`)
       } catch (e) { toast('同步失败：' + e.message, 'err') } finally { S.transient._syncingRefs = false }
     }

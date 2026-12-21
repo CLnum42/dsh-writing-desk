@@ -163,6 +163,7 @@ export function createGitBackupService(store) {
   let ghCache = null
   let writeTimer = null
   let syncQueue = Promise.resolve()
+  let restoring = false
 
   function readSettings() {
     const raw = readJsonDirect(settingsFile, {})
@@ -663,12 +664,137 @@ export function createGitBackupService(store) {
     return sync({ kind: 'manual', message: body.message || `手动备份：${localStamp()}` })
   }
 
+  /**
+   * 第七轮：从 GitHub 私有仓库一键 clone 覆盖恢复。
+   * 流程：验私有 → clone --depth 1 到数据目录旁的临时文件夹 → 校验像写作台数据（有 projects/*\/project.json、无符号链接）
+   * → 把当前数据目录整体改名移走 → 把 clone 换到数据目录 → 旧数据移进新目录 backups/pre-restore-git/<时间戳>/ → 写回 Git 设置。
+   * 任何一步失败都回滚到原目录；覆盖前保护是整目录（含 .history / .sync-backups / exports）。
+   */
+  async function restoreFromRemote(input = {}) {
+    if (restoring) throw new HttpError(409, '已有一次从 GitHub 恢复正在进行，请稍候再试')
+    const cur = readSettings()
+    const rawRemote = (typeof input.remoteUrl === 'string' && input.remoteUrl.trim()) || cur.remoteUrl
+    if (!rawRemote) throw new HttpError(400, '请先填写要恢复的 GitHub 私有仓库地址（或 owner/repo）')
+    const parsed = normalizeGitRemote(rawRemote)
+    if (!parsed.url) throw new HttpError(400, '仓库地址无效')
+    if (parsed.github) await verifyGithubPrivate(parsed.github.slug)
+    const branch = validateBranch(input.branch || cur.branch || DEFAULT_BRANCH)
+    restoring = true
+    let tempDir = ''
+    let oldDir = ''
+    let swapped = false
+    try {
+      tempDir = fs.mkdtempSync(path.join(path.dirname(dataDir), '.wd-restore-clone-'))
+      const clone = await execCmd(gitBin(), ['clone', '--depth', '1', '--branch', branch, parsed.url, tempDir], {
+        cwd: path.dirname(dataDir), timeout: GIT_TIMEOUT_MS,
+      })
+      if (!clone.ok) throw new HttpError(400, `无法 clone 远程仓库：${mapGitError(clone, 'git clone 失败')}`)
+
+      // 校验：像写作台数据仓库；遍历时拒绝符号链接（避免把数据写到仓库外）。
+      const projRoot = path.join(tempDir, 'projects')
+      if (!fs.existsSync(projRoot) || !fs.statSync(projRoot).isDirectory()) {
+        throw new HttpError(400, '这个仓库不像是写作台数据（缺少 projects/ 目录），已中止恢复')
+      }
+      const stack = [tempDir]
+      while (stack.length) {
+        const dir = stack.pop()
+        for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+          if (ent.name === '.git') continue
+          const full = path.join(dir, ent.name)
+          const st = fs.lstatSync(full)
+          if (st.isSymbolicLink()) throw new HttpError(400, `仓库里含符号链接（${path.relative(tempDir, full)}），已中止恢复`)
+          if (st.isDirectory()) stack.push(full)
+        }
+      }
+      const projectDirs = fs.readdirSync(projRoot, { withFileTypes: true }).filter(e => e.isDirectory() && fs.existsSync(path.join(projRoot, e.name, 'project.json')))
+      if (!projectDirs.length) throw new HttpError(400, '这个仓库的 projects/ 里没有可恢复的项目（缺少 project.json），已中止恢复')
+      // 目录换位之前先读出项目名（换位后 tempDir 路径就失效了）。
+      const projectSummaries = projectDirs.map(e => {
+        let name = e.name
+        try { name = JSON.parse(fs.readFileSync(path.join(projRoot, e.name, 'project.json'), 'utf8')).name || e.name } catch { /* ignore */ }
+        return { id: e.name, name }
+      })
+
+      const oldHead = await runGit(['rev-parse', '--short', 'HEAD'], { timeout: 10000 })
+      const stamp = `${localStamp().replace(/[: ]/g, '-')}-${Date.now().toString(36)}`
+      oldDir = `${dataDir}.pre-restore-git-${stamp}`
+      // 同文件系统内两次 rename：先移走现数据，再把 clone 换到数据目录；失败则立即换回。
+      fs.renameSync(dataDir, oldDir)
+      try {
+        fs.renameSync(tempDir, dataDir)
+        tempDir = ''
+        swapped = true
+      } catch (error) {
+        try { fs.renameSync(oldDir, dataDir) } catch { /* 尽力回滚 */ }
+        oldDir = ''
+        throw error
+      }
+      // 旧数据留在新数据目录的 backups/pre-restore-git/<stamp>/（backups/ 被 Git 忽略，也不进备份包）。
+      let preRestorePath = ''
+      try {
+        const keepRoot = path.join(dataDir, 'backups', 'pre-restore-git')
+        fs.mkdirSync(keepRoot, { recursive: true })
+        preRestorePath = path.join(keepRoot, stamp)
+        fs.renameSync(oldDir, preRestorePath)
+        oldDir = ''
+      } catch {
+        preRestorePath = oldDir // 跨盘等情况：保留在同级目录，路径照实返回
+        oldDir = ''
+      }
+      // 恢复后把 Git 设置接上这个仓库：继续自动备份，下次写入时提交到同一分支。
+      const nextSettings = { ...cur, enabled: true, remoteUrl: parsed.url, remotePrivateVerified: !!parsed.github || cur.remotePrivateVerified, branch }
+      if (parsed.github) nextSettings.githubSlug = parsed.github.slug
+      nextSettings.state = { ...cur.state, lastError: null, lastAttemptAt: nowIso(), lastSyncAt: nowIso() }
+      nextSettings.state.lastCommit = null
+      nextSettings.state.lastCommitAt = null
+      nextSettings.state.lastMessage = null
+      nextSettings.state.lastPushAt = null
+      nextSettings.state.lastPushOk = null
+      nextSettings.state.lastSyncKind = 'restore-clone'
+      nextSettings.state.lastWarning = null
+      writeSettings(nextSettings)
+      // 清理可能排队中的延迟自动同步，让恢复后的首次同步由用户 / 自动写入自然触发。
+      if (writeTimer) { try { clearTimeout(writeTimer) } catch { /* ignore */ } writeTimer = null }
+      appendLog({ kind: 'restore-clone', ok: true, branch, projects: projectDirs.length })
+      return {
+        ok: true,
+        restoredAt: nowIso(),
+        branch,
+        remoteUrl: parsed.url,
+        projectCount: projectDirs.length,
+        projects: projectSummaries,
+        previousHead: oldHead.ok ? oldHead.stdout.trim() : null,
+        preRestorePath,
+        settings: await status(),
+      }
+    } catch (error) {
+      if (swapped) {
+        // clone 已就位但后处理失败：尽量把旧数据换回来。
+        try {
+          if (oldDir && fs.existsSync(oldDir)) {
+            const bad = `${dataDir}.restore-failed-${Date.now().toString(36)}`
+            fs.renameSync(dataDir, bad)
+            fs.renameSync(oldDir, dataDir)
+            oldDir = ''
+            try { fs.rmSync(bad, { recursive: true, force: true }) } catch { /* ignore */ }
+          }
+        } catch { /* 回滚失败时保留现场，错误照常抛出 */ }
+      }
+      if (tempDir) { try { fs.rmSync(tempDir, { recursive: true, force: true }) } catch { /* ignore */ } }
+      appendLog({ kind: 'restore-clone', ok: false, error: truncate(error && error.message ? error.message : String(error), 300) })
+      if (error instanceof HttpError) throw error
+      throw new HttpError(500, `从 GitHub 恢复失败：${(error && error.message) || error}`)
+    } finally {
+      restoring = false
+    }
+  }
+
   function dispose() {
     if (writeTimer) { try { clearTimeout(writeTimer) } catch { /* ignore */ } writeTimer = null }
   }
 
   return {
-    readSettings, saveSettings, createPrivateRepo, sync, syncNow, tickAuto, onStoreWrite, status, settingsPublic, health, dispose,
+    readSettings, saveSettings, createPrivateRepo, sync, syncNow, tickAuto, onStoreWrite, status, settingsPublic, health, dispose, restoreFromRemote,
     settingsFile, _normalizeGitRemote: normalizeGitRemote,
   }
 }

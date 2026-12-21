@@ -41,5 +41,7 @@ export function createHandlers(ctx, store, zotero) {
     ...createTextHealthHandlers(shared),
     ...createAssistantHandlers(shared),
     ...createAcademicHandlers(shared),
+    // 路由层用它在 AI 路由上建立任务记录上下文（见 src/ai-tasks.js / router.js）；不属于 HTTP handler。
+    __store: store,
   }
 }

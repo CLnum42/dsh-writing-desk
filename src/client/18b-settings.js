@@ -280,9 +280,47 @@
           frag.appendChild(h('div', { class: 'wd-data-section-t' }, '最近 Git 同步记录'))
           frag.appendChild(h('div', { class: 'wd-git-log' }, g.log.slice(0, 12).map(gitLogLine)))
         }
-        frag.appendChild(h('div', { class: 'wd-data-section-t' }, '换一台电脑怎么恢复'))
+        frag.appendChild(h('div', { class: 'wd-data-section-t' }, '换一台电脑 / 从 GitHub 一键覆盖恢复'))
         frag.appendChild(h('div', { class: 'wd-data-sub' },
-          '在新电脑退出写作台后，把私有仓库 clone 到写作台数据目录（或先备份原目录再 clone）；打开写作台后在「设置」里重新连接该私有仓库即可继续同步。GitHub 是异地副本，本机自动备份、覆盖前保护、删除前快照与修订历史仍会保留。'))
+          '把指定 GitHub 私有仓库的最新提交 clone 到本机并覆盖当前全部写作数据（项目 / 章节 / 笔记 / 版本 / 设置）。覆盖前会把当前数据整目录移到新数据目录的 backups/pre-restore-git/<时间戳>/；需要输入确认文字，恢复后页面会自动重新载入。GitHub 是异地副本，本机自动备份、覆盖前保护、删除前快照与修订历史仍会保留。'))
+        {
+          const restoreRemoteInput = h('input', { class: 'wd-input', placeholder: 'owner/repo 或 https://github.com/owner/repo.git', value: remoteDraft || '', dataset: { gitRestoreRemote: '1' } })
+          const restoreBranchInput = h('input', { class: 'wd-input wd-input-sm wd-settings-branch', value: branchDraft || 'main', placeholder: 'main', dataset: { gitRestoreBranch: '1' } })
+          const restoreBtn = h('button', { class: 'wd-btn wd-btn-danger', type: 'button', dataset: { gitRestoreBtn: '1' }, onClick: async () => {
+            const url = String(restoreRemoteInput.value || '').trim()
+            const br = String(restoreBranchInput.value || '').trim() || 'main'
+            if (!url) { setStatus('请先填写要恢复的 GitHub 私有仓库地址', 'wd-err-text'); toast('请先填写要恢复的仓库地址', 'warn'); return }
+            const ok = await confirmTypedDialog({
+              title: '从 GitHub 覆盖恢复',
+              message: `将把 ${url}（分支 ${br}）clone 到本机，并覆盖当前全部写作数据。覆盖前当前数据会整目录保留到 backups/pre-restore-git/ 里。请确认这个仓库是你要恢复的那一个。`,
+              expected: '覆盖恢复',
+              confirmText: '覆盖恢复',
+              hint: '请输入「覆盖恢复」确认。恢复完成后页面会重新载入。',
+            })
+            if (!ok) return
+            restoreBtn.disabled = true
+            setStatus('正在从 GitHub clone 并恢复（期间请勿编辑）…')
+            try {
+              const r = await api('/git/restore', { method: 'POST', body: { remoteUrl: url, branch: br } })
+              setStatus(`已从 GitHub 恢复 ${r.projectCount} 个项目，旧数据备份在 ${r.preRestorePath || 'backups/pre-restore-git/'}；即将重新载入…`, 'wd-ok-text')
+              toast(`已从 GitHub 恢复 ${r.projectCount} 个项目`)
+              setTimeout(() => { try { location.reload() } catch { /* ignore */ } }, 900)
+            } catch (err) {
+              restoreBtn.disabled = false
+              setStatus((err && err.message) || '从 GitHub 恢复失败', 'wd-err-text')
+              toast((err && err.message) || '从 GitHub 恢复失败', 'err')
+            }
+          } }, ic('refresh', 13), '从 GitHub 覆盖恢复…')
+          frag.appendChild(h('div', { class: 'wd-settings-field' },
+            h('label', null, '要恢复的仓库（默认当前连接）'),
+            restoreRemoteInput,
+          ))
+          frag.appendChild(h('div', { class: 'wd-settings-field wd-settings-branch-row' },
+            h('label', null, '分支'),
+            restoreBranchInput,
+          ))
+          frag.appendChild(h('div', { class: 'wd-settings-actions' }, restoreBtn))
+        }
         return frag
       }
 
@@ -431,6 +469,14 @@
             ),
           ))
         }
+        // 第七轮：AI 任务记录入口（独立弹窗页面；记录每次模型调用的类型 / 模型 / 耗时 / 提示词与回复快照）
+        frag.appendChild(h('div', { class: 'wd-settings-field' },
+          h('label', null, 'AI 任务记录'),
+          h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
+            h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { aiOpenTasks: '1' }, onClick: () => { if (typeof openAiTasksModal === 'function') openAiTasksModal() } }, ic('spark', 13), '查看 AI 任务记录…'),
+            h('span', { class: 'wd-data-sub', style: { margin: '0' } }, '每次模型调用的任务类型、模型、耗时与提示词 / 回复快照；只存在本项目 ai-tasks.json，不进入版本快照。'),
+          ),
+        ))
         frag.appendChild(h('div', { class: 'wd-data-section-t' }, '数据说明'))
         frag.appendChild(h('div', { class: 'wd-data-note' }, ic('warn', 14), h('span', null,
           '触发生成时，所选范围内的章节文字、笔记、所选批注与相关资料会发送给当前模型服务（可在上方默认上下文与抽屉发送范围里收紧）。偏好文本会随每次调用发送；写作台不会在后台自动调用 AI，也不会把偏好写入正文或版本快照；AI 对话只在用户点「另存为笔记」时落盘。')))

@@ -359,10 +359,10 @@ export function createMetaHandlers(shared) {
 
     async syncProject(id) {
       const project = mustWritableProject(id)
-      const { refs, changes } = await syncRefs(store, zotero, project)
+      const { refs, changes, incremental } = await syncRefs(store, zotero, project)
       const fresh = store.getProject(id)
       // 返回给客户端的是叠加了本地修正的有效文献（refs.json 里仍是 Zotero 原始投影）
-      return { refs: store.getEffectiveRefs(id), count: refs.length, lastSyncAt: (fresh && fresh.lastSyncAt) || null, zoteroTree: (fresh && fresh.zoteroTree) || [], changes }
+      return { refs: store.getEffectiveRefs(id), count: refs.length, lastSyncAt: (fresh && fresh.lastSyncAt) || null, zoteroTree: (fresh && fresh.zoteroTree) || [], changes, incremental: !!incremental }
     },
 
   }

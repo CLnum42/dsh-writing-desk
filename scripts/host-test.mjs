@@ -11,6 +11,8 @@ fs.rmSync(`${dataDir}.backup-settings.json`, { force: true })
 fs.rmSync('/tmp/wd-test-gh-mode', { force: true })
 // Git/GitHub 备份测试：允许本地裸仓库作为 remote，并用假 gh 脚本核验私有仓库规则（不访问真实 GitHub）
 process.env.WRITING_DESK_GIT_ALLOW_LOCAL = '1'
+// 第七轮：本机 Zotero API 增量探测在自动化测试里默认指向不可用地址（各测试用自己的假 Zotero）。
+process.env.WRITING_DESK_ZOTERO_LOCAL_URL = 'http://127.0.0.1:1'
 process.env.WRITING_DESK_GIT_LOCAL_REMOTE_DIR = '/tmp/wd-test-github-remotes'
 process.env.WRITING_DESK_GH_BIN = '/tmp/wd-test-fake-gh.sh'
 fs.rmSync('/tmp/wd-test-github-remotes', { recursive: true, force: true })
@@ -3159,5 +3161,32 @@ console.log('zotero import unit ok')
   console.log('P6 export openAfter ok', saved.replace(/^.*\/exports\//, 'exports/'))
 }
 
+// ── 第七轮：AI 任务记录（ai-tasks.json / GET DELETE 接口） ──
+{
+  const tr = await J('GET', `/projects/${pid}/ai-tasks`)
+  if (!Array.isArray(tr.tasks) || !tr.tasks.length) throw new Error('AI 任务记录为空：未在模型调用后落盘')
+  if (!fs.existsSync(path.join(dataDir, 'projects', pid, 'ai-tasks.json'))) throw new Error('ai-tasks.json 缺失')
+  const genTask = tr.tasks.find(x => x.route === 'generateChapter')
+  if (!genTask || !genTask.prompt || !genTask.response || !genTask.model || !genTask.scope.chapterTitle) throw new Error('生成任务记录缺字段：' + JSON.stringify(genTask).slice(0, 300))
+  if (!tr.tasks.some(x => x.route === 'chapterAudit' && x.scope.chapterId) || !tr.tasks.some(x => x.route === 'revise')) throw new Error('缺少检查 / 修订任务记录')
+  if (!tr.labels || tr.labels.generateChapter !== '生成章节正文') throw new Error('AI_TASK_LABELS 未随列表返回')
+  if (!(genTask.promptChars >= genTask.prompt.length)) throw new Error('promptChars 应不少于截断后的提示词长度')
+  const targetId = tr.tasks[0].id
+  const del = await J('DELETE', `/projects/${pid}/ai-tasks/${targetId}`)
+  if (!del.ok) throw new Error('删除单条 AI 任务记录失败')
+  const after = await J('GET', `/projects/${pid}/ai-tasks`)
+  if (after.tasks.some(x => x.id === targetId) || after.tasks.length !== tr.tasks.length - 1) throw new Error('删除单条 AI 任务记录后数量不对')
+  const cleared = await J('DELETE', `/projects/${pid}/ai-tasks`)
+  if (!cleared.ok) throw new Error('清空 AI 任务记录失败')
+  const empty = await J('GET', `/projects/${pid}/ai-tasks`)
+  if (empty.tasks.length !== 0) throw new Error('清空后仍有 AI 任务记录')
+  let missing = false
+  try { await J('DELETE', `/projects/${pid}/ai-tasks/at_notexist`) } catch (e) { missing = /404|不存在/.test(String(e.message)) }
+  if (!missing) throw new Error('删除不存在的 AI 任务记录应报错')
+  console.log('P7 ai tasks api ok')
+  const gr = await fetch(`${base}/git/restore`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+  if (gr.status !== 400) throw new Error('git restore 未配置时应 400，实际 ' + gr.status)
+  console.log('P7 git restore route wired ok')
+}
 server.close()
 console.log('ALL OK')

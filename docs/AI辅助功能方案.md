@@ -447,3 +447,12 @@
 - **恢复内容**：重新打开项目后，右栏页签 / 全局抽屉的同一 scope 线程显示历史问答，恢复 `sources`（点击来源仍打开原笔记）、`suggestions`（仍可「送进修订预览」，仍走当前正文的原句定位）和每个线程的 `include` 勾选（缺省按 app 默认补齐）。每条消息新增可选 `at`；`thread.error` 仅内存，但 assistant 消息的 `error` 会随历史保存并可恢复显示。
 - **设置与隐私**：设置 → AI 辅助 的应用默认改为「AI 对话历史随项目保存」（沿用 `aiRetainChats` 偏好，默认开）。关闭后 `aiPersistThread` 不写入、`aiHydrateThreads` 不读取；原切换项目时清空内存线程的代码保留。关闭不会自动删除以前已保存的历史文件，重新开启可再次恢复；用户在当前对话里「清空」会删除磁盘上的该线程历史。对话历史仍不会进入导出 / 引文检查，也不会在任何后台操作中发模型请求。
 - **测试**：`assistant-chat-test.mjs` 覆盖 `aiThreadScopeKey` / 规范化上限（80 线程、60 消息）、PUT 保存 / 来源与 suggestions 保留 / 跨 scope、GET 项目恢复字段、`messages:[]` 删除、跨项目 key 与非数组 messages 400；`client-flow-test.mjs` 覆盖一轮对话后落盘、include 变化落盘、错误轮落盘、打开项目从 `assistantThreads` 恢复并渲染来源 / 建议、清空确认与删除、关闭开关不读取 / 重新开启恢复。
+
+### 14. AI 任务记录独立页面（2026-12-21 第七轮，已实施）
+
+- **记录时机**：`src/router.js` 的 dispatch 对 14 条会调用模型的 POST 路由用 `runInAiTask` 包住（`src/ai-tasks.js` 的 `AsyncLocalStorage` 上下文）；`llm.streamText` 在 `beginAiCall / endAiCall` 钩子里落一条记录，成功、失败（模型报错）、中止都记。没有任务上下文时不记录（不改变其他调用）。
+- **记录内容**：`projects/<pid>/ai-tasks.json`（`{schema:1,tasks}`，最新在前）：`id / at / route / label / status(ok|error|aborted) / provider / model / durationMs / promptChars / responseChars / prompt / system / response / error / scope{chapterId,chapterTitle,noteId,noteTitle,mode}`。作用域标题在记录时从大纲 / 笔记取；`promptChars` 是截断前原文字数。单字段上限：prompt 8000 / system 2000 / response 8000 / error 500 字，超出加「…（已截断，原文共 N 字）」；每条任务最多 200 条、全部文本合计 120 万字符，超出按时间裁最旧。
+- **接口**：`GET /projects/:pid/ai-tasks`（`{schema, tasks, count, labels}`）、`DELETE /projects/:pid/ai-tasks/:tid`、`DELETE /projects/:pid/ai-tasks`。
+- **界面**：`src/client/19y-ai-tasks.js` 的「AI 任务记录」弹窗页面（`openAiTasksModal`）：顶部说明与本项目最近调用；按状态（全部 / 成功 / 失败 / 已中止）与任务类型筛选；每条显示类型、状态、时间、模型、耗时、字数、作用域；展开看提示词、系统提示词、回复或错误；删除单条、清空全部（确认）。入口：「设置 → AI 辅助 → 查看 AI 任务记录…」与命令面板「AI 任务记录…」。
+- **与版本历史的分工**：版本历史的「AI」筛选仍是「AI 写入前自动保存的版本快照」；AI 任务记录是「每次模型调用的输入输出审计」，不存版本、不改正文，独立文件、独立上限。不进版本快照；随备份包与 Git 保存（和 `ai-threads.json` 同一口径，明文）。
+- **测试**：`scripts/ai-tasks-test.mjs`（规范化 / 路由白名单 / 截断 / 200 条与 120 万字符上限 / 作用域标题 / 上下文成功·失败·中止 / 上下文外不记录）；`host-test.mjs`（生成 / 检查 / 修订任务记录、`labels`、删除单条、清空、404）；`client-flow-test.mjs`（入口、弹窗源码、样式令牌）。

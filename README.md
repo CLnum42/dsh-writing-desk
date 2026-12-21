@@ -66,6 +66,7 @@
 - **① 笔记建议挂到…**：笔记详情底部「✦ 建议挂到…」根据笔记与大纲给出 1–3 个候选章节 + 理由；勾选确认后只追加关联（同步 `planDoc` 的 `note_ref` 与 `noteIds`，不改正文、不解除已有挂接），写入前自动建 `before-links` 快照，可撤销。
 - **按需 AI 摘要**：约 240 字以上的长笔记（或已有摘要的笔记）可在详情页手动生成 12–24 字卡片摘要，写入独立字段 `aiSummary`，不覆盖正文。
 - **AI 设置与审计（P2）**：设置页新增「AI 辅助」页签，可为当前项目固定默认模型（或跟随右上角当前模型），并设置长期学术语气（≤500 字）与术语 / 人名偏好（≤1000 字）；项目「术语表」（在 ④ 检查页、命令面板或「设置 → AI 辅助」维护）也会以「统一术语 + 误写变体」形式一并注入 AI 偏好提示；偏好随之后发起的 AI 调用（规划、生成、修订、检查、笔记摘要 / 要点、挂接 / 归类、阅读小结）的系统提示发送，不自动改写任何内容。版本历史支持按「AI」筛选，查看 AI 写入前自动保存的快照。
+- **AI 任务记录（第七轮，独立页面）**：每次模型调用（生成 / 修订 / 检查本节 / 规划 / 检查大纲 / 统稿 / 笔记摘要 / 要点 / 挂接 / 归类 / 阅读小结 / 规范提取 / AI 对话）记一条：任务类型、模型与提供方、耗时、状态（成功 / 失败 / 已中止）、作用域（章节 / 笔记标题）、提示词与回复快照（超长截断并写明原文字数）与错误。入口是「设置 → AI 辅助 → 查看 AI 任务记录…」与命令面板「AI 任务记录…」；可筛任务类型 / 状态、展开看提示词与回复、删除单条或清空。记录存项目 `ai-tasks.json`（最多 200 条、总字符约 120 万，不进版本快照，随备份包与 Git 保存）。
 - **未挂章节笔记批量建议归类（P2）**：素材页「未挂章节」筛选下出现「✦ 建议归类」；AI 根据大纲与笔记给出按章节分组的候选，弹窗可逐条或按章节取消勾选，确认后只追加章节关联（不改正文、不解除已有挂接），写入前自动建 `before-links` 快照，可撤销。
 - **笔记 AI 要点（P2）**：正文纯文字约 120 字以上（或已有点要）的笔记，可在详情右上角点「✦」手动提炼 3–5 条要点，保存在独立字段 `aiKeypoints`，不覆盖正文；正文更新后会标「要点待更新」，需手动刷新。
 - **批注合并为阅读小结（P2）**：批注页「选择」进入多选模式，勾选 2–20 条批注后可「合并为阅读小结」；先展示只读预览并可修改标题与正文，确认后新建一条独立笔记，不修改或删除原批注。
@@ -124,6 +125,7 @@ rsync -a --delete --delete-excluded --exclude .git --exclude node_modules ./ ~/.
 - 默认连接 `http://127.0.0.1:23120/mcp`；可用 `WRITING_DESK_ZOTERO_MCP` 覆盖。
 - Zotero 笔记截图默认从 `~/Zotero` 读取本地附件；可用 `WRITING_DESK_ZOTERO_DATA_DIR` 指定 Zotero 数据目录（需已开启本地文件同步）。
 - PDF 文本提取可设 `PDFTOTEXT_PATH`；设 `WRITING_DESK_DISABLE_PDFTOTEXT=1` 可禁用。
+- 增量同步：用 Zotero 7 本机 HTTP API（默认 `http://127.0.0.1:23119`，`WRITING_DESK_ZOTERO_LOCAL_URL` 可覆盖）的版本游标（`Last-Modified-Version` / `?since=`）判断自上次之后有没有相关改动——没有改动就直接跳过逐条抓取，有改动才回退全量比较合并；首次 / 本机 API 不可用时与原行为一致。文献池与批注检查各用独立游标（`project.zoteroSync.incremental.refsVersion / notesVersion`）。
 
 ### Git / GitHub 云备份
 
@@ -133,7 +135,7 @@ rsync -a --delete --delete-excluded --exclude .git --exclude node_modules ./ ~/.
 4. 方式二：把已有 GitHub 私有仓库地址（`owner/repo` 或 HTTPS / SSH 地址）填入并保存。写作台会核验仓库为私有，公开仓库、带用户名 / 口令的 URL 都会被拒绝；凭证仅由 `gh` / 系统钥匙串保存，不写入设置或日志。若该仓库已有与本地无关的历史，首次推送会被拒绝（不会强制覆盖），换机场景请先按第 7 步 clone 到数据目录。
 5. 默认开启「自动推送」与「同步资料原件」（`files/`）；可只做本地提交，或关闭原件纳入 Git。`backups/`、`trash/`、`.history/`、`.sync-backups/`、项目 `exports/` 等运行数据不进入 Git；单个超过 45 MB 的文件会自动跳过并提示。
 6. 同步规则：数据写入后自动等待 30 秒，最多每 10 分钟 `commit + push` 一次；版本提交立即触发同步。推送失败不阻断写作，也不回滚版本；远程有新提交时停止推送并提示，**不会强制推送或自动合并**。
-7. 换机恢复：在新电脑安装并登录 GitHub CLI 后，把私有仓库 `git clone` 到写作台数据目录（默认 `~/.dsh/writing-desk`，先退出写作台并备份原目录），再启动写作台并在设置页连接同一仓库。
+7. 换机 / 一键覆盖恢复：在「设置 → Git / GitHub 云备份 → 换一台电脑 / 从 GitHub 一键覆盖恢复」填仓库地址（默认当前连接）与分支，点「从 GitHub 覆盖恢复…」，输入确认文字「覆盖恢复」。写作台会把该分支最新提交 `git clone` 到临时目录，校验是写作台数据（含 `projects/*/project.json`、无符号链接）后整目录换入数据目录；当前数据会整目录保留在新目录 `backups/pre-restore-git/<时间戳>/`。恢复后 Git 设置自动接着该仓库，页面自动重新载入。也可以照旧退出写作台后手动 clone 到数据目录，再重新连接。
 
 ### 本机备份与提醒
 
@@ -153,7 +155,7 @@ rsync -a --delete --delete-excluded --exclude .git --exclude node_modules ./ ~/.
 
 ### 外观
 
-设置页「外观」（或顶栏「更多 → 外观（纸面主题 / 首行缩进 / 纸纹）…」）可选五档纸面主题：**时段自动**（按本机时间切换：06:00–18:00 宣纸衬线，18:00–次日 06:00 灯下墨）、**宣纸衬线**、**暖纸**、**灯下墨**、**跟随宿主**，并调整正文首行缩进 2 字符与纸纹微噪点；默认宣纸衬线 + 首行缩进 + 纸纹，按项目记住，只影响显示，不改文稿内容，也不影响导出。正文字体随纸面主题（宣纸衬线 / 时段自动白天 = 宋体，其余主题跟随界面字体）；原顶栏「更多」里与主题重叠的「正文字体：黑体 / 宋体」旧入口已移除。间距标尺 `--wd-s-*` 已接入样式规则（4/8/12/16/20/24/32/40/56px 档与字号 11/12/13/14/16px 的精确字面量已改用令牌）；仍有 11.5 / 12.5 / 15 / 17px 等专项字号及 5/6/7/10px 等间距字面量，后续可继续收敛。深色「灯下墨」的浮层、批注与截图预览对比度通过 `--wd-on-comment` / `--wd-on-scrim` 令牌保证。
+设置页「外观」（或顶栏「更多 → 外观（纸面主题 / 首行缩进 / 纸纹）…」）可选五档纸面主题：**时段自动**（按本机时间切换：06:00–18:00 宣纸衬线，18:00–次日 06:00 灯下墨）、**宣纸衬线**、**暖纸**、**灯下墨**、**跟随宿主**，并调整正文首行缩进 2 字符与纸纹微噪点；默认宣纸衬线 + 首行缩进 + 纸纹，按项目记住，只影响显示，不改文稿内容，也不影响导出。正文字体随纸面主题（宣纸衬线 / 时段自动白天 = 宋体，其余主题跟随界面字体）；原顶栏「更多」里与主题重叠的「正文字体：黑体 / 宋体」旧入口已移除。字号与间距已全面令牌化：主标尺 `--wd-s-1..12`（4–56px）之外，离档间距收进 `--wd-s-u*` 微距令牌（按像素值命名），专项字号收进 `--wd-fs-lead / stat / caption / display` 等令牌；四个样式文件的 font-size 与 padding / margin / gap 声明中不再有 px 字面量（`client-flow-test` 断言）。深色「灯下墨」的浮层、批注与截图预览对比度通过 `--wd-on-comment` / `--wd-on-scrim` 令牌保证，并已逐屏走查资料页签、导出 / 回导、版本历史、导入面板、Zotero 同步弹窗（第七轮）。
 
 ## 开发与测试
 
@@ -174,6 +176,7 @@ npm test                          # 构建并运行全部测试（最后运行 h
 | `rich-text-test.mjs` / `rich-inline-test.mjs` / `editor-block-test.mjs` / `academic-test.mjs` | 富文本纯函数（含 `richDocTableFills` 表格底色矩阵、智能引号）、行内 `[[` / `@` 替换为结构化引用（多 key 去重 / 空 keys 不改文档）、块级对象插入与光标、引用样式与题注导出、表注 / 全书表号 / 表格交叉引用 / 表格内引用与脚注、DOCX 单元格底色与表注 |
 | `export-roundtrip-test.mjs` | 导出完备性与外部修改回导：DOCX 脚注 / 超链接 / 书签 / 清单结构、导出告警与统计响应头、Markdown / DOCX 往返、结构化引用保留、stale 确认、范围 / 无标记回退 / 跨项目校验 |
 | `omml-test.mjs` | Word 原生公式：LaTeX → OMML 常见结构、数学扫描跳过代码 / 转义美元、DOCX 行内 / 块级 OMML、粗体内公式、OMML → LaTeX 回读、原始 TeX 恢复、修改公式不被覆盖、无效 LaTeX 回退与失败计数 |
+| `ai-tasks-test.mjs` / `zotero-incremental-test.mjs` / `git-restore-test.mjs` | 第七轮：AI 任务记录（规范化 / 截断 / 200 条与 120 万字符预算 / 作用域 / 成功·失败·中止上下文）、Zotero 本机 API 增量（版本游标 / 无改动快路径 / 相关改动回退全量 / 双游标）、GitHub 一键 clone 覆盖恢复（校验 / 整目录换入 / 旧数据保留 / 恢复后续同步）；host-test 覆盖 AI 任务接口与 `/git/restore` 路由。 |
 | `manuscript-import-test.mjs` | 完整稿件导入：Markdown / DOCX 解析（标题树、前言、脚注 / 尾注→注释按章编号、`[[cite:]]` 保留、导出注释过滤、缺定义告警）、大纲装配与追加 / 替换、HTTP 导入接口（`baseRevision` 冲突 409、替换前 `before-import` 快照）及术语表 PATCH + `/lint` 只读校验 |
 | `docx-layout-test.mjs` | DOCX 排版模板：三套模板的字体 / 字号 / 行距 / 页边距 / 对齐 / 首行缩进差异，自动目录（TOC 域 + 分页符）与页脚页码（`footer1.xml` / 关系 / Content_Types），默认不传 layout 的向后兼容 |
 | `text-health-test.mjs` | 本机文字体检纯函数：术语表规范化、术语不一致（不误报统一术语与短变体）、中文标点 / 重复标点、重复用字、代码块 / 引用标记 / 链接地址跳过、全书汇总计数 |
@@ -187,7 +190,7 @@ npm test                          # 构建并运行全部测试（最后运行 h
 | `host-test.mjs` | 服务端 HTTP 全流程：存储与保存协议、Zotero 同步与数据交换、富文本 / 导出、回收站与备份恢复、修订历史、Git / GitHub 备份（本地裸仓库与假 `gh` 模拟，不访问真实 GitHub）、AI 辅助 P0/P1/P2 接口（规划 / 大纲检查 / 全文统稿 / 笔记挂接建议 / 项目 AI 偏好注入 / 笔记要点 / 批量建议归类 / 阅读小结及只读与校验规则）、AI 对话 SSE 接口（含相邻小节）、写作统计接口、规范档案 / 学术检查接口 / 指南提取（规则 + 模型）/ Word 版式预览 / Profile 导出 DOCX（含单元格底色与表注）/ 应用级 AI 偏好持久化 / 导出后自动打开（副本落 `exports/`）、Word 原生 OMML、全部附件健康、合并笔记成员级差异、逐作者 `creatorType` |
 
 - 测试使用独立临时目录（`/tmp/wd-test-data` 等），**不要改动真实数据目录 `~/.dsh/writing-desk`**；手工验证可用 `WRITING_DESK_DATA_DIR=/tmp/wd-dev-data`。
-- 常用开关：`WRITING_DESK_DISABLE_OPEN=1`（测试中不调用系统打开）、`WRITING_DESK_DISABLE_PDFTOTEXT=1`；Git 备份可执行文件可用 `WRITING_DESK_GIT_BIN` / `WRITING_DESK_GH_BIN` 覆盖，`WRITING_DESK_GIT_ALLOW_LOCAL=1` 与 `WRITING_DESK_GIT_LOCAL_REMOTE_DIR` 仅用于测试模拟本地远程仓库。
+- 常用开关：`WRITING_DESK_DISABLE_OPEN=1`（测试中不调用系统打开）、`WRITING_DESK_DISABLE_PDFTOTEXT=1`、`WRITING_DESK_ZOTERO_LOCAL_URL`（Zotero 本机 API 地址，默认 `http://127.0.0.1:23119`）；Git 备份可执行文件可用 `WRITING_DESK_GIT_BIN` / `WRITING_DESK_GH_BIN` 覆盖，`WRITING_DESK_GIT_ALLOW_LOCAL=1` 与 `WRITING_DESK_GIT_LOCAL_REMOTE_DIR` 仅用于测试模拟本地远程仓库。
 
 ## 开发约定
 
@@ -207,7 +210,7 @@ npm test                          # 构建并运行全部测试（最后运行 h
 - `src/router.js`：模块级路由表与统一分发 / 错误处理。
 - `src/store.js`：本地存储、项目级写队列、原子写与损坏隔离、同步前备份、写后钩子。
 - `src/api/`：接口处理器——`index.js`（装配各处理器）、`shared.js`、`meta.js`（健康检查 / 项目 / 文献同步 / 写作统计 / KaTeX 样式）、`notes.js`、`files.js`、`outline.js`、`versions.js`（版本 / 检查 / 导出 / Word 版式预览）、`academic.js`（规范检查 / 指南提取）、`assistant.js`（AI 对话 SSE）、`trash.js`、`data.js`（数据状态 / 备份设置 / 健康检查）、`git.js`（Git / GitHub 云备份）、`history.js`（修订历史）。
-- 服务模块：`src/trash.js`（回收站）、`src/versions.js`（版本快照与冻结引用）、`src/backup.js`（备份包 / 自动滚动 / 加密 / 健康检查）、`src/git-backup.js`（Git 仓库 / GitHub 私有仓库 / 自动提交推送）、`src/history.js`（本地自动修订历史）、`src/zotero.js`（MCP 客户端）、`src/zotero-sync.js`（文献 / 笔记同步与冲突处理）、`src/zotero-html.js` / `src/zotero-media.js`（Zotero 笔记 HTML 与内嵌媒体解析）、`src/open.js`（打开 Zotero / 本地应用与外部修改回读）、`src/file-sources.js`（文件切块候选）、`src/note-merge.js` / `src/note-rank.js` / `src/note-order.js`、`src/legacy-topics.js`、`src/outline.js`、`src/files.js`、`src/citations.js`、`src/academic.js`、`src/ai-threads.js`（AI 对话历史的规范化与容量上限）、`src/docx.js`、`src/export-roundtrip.js`（导出清单 / Markdown & DOCX 回导解析 / 基线规范化 / 逐块合并）、`src/export-import.js`（回导预览与应用）、`src/llm.js`、`src/prompts.js`、`src/util.js`、`src/http.js`、`src/config.js`、`src/sse.js`。
+- 服务模块：`src/trash.js`（回收站）、`src/versions.js`（版本快照与冻结引用）、`src/backup.js`（备份包 / 自动滚动 / 加密 / 健康检查）、`src/git-backup.js`（Git 仓库 / GitHub 私有仓库 / 自动提交推送）、`src/history.js`（本地自动修订历史）、`src/zotero.js`（MCP 客户端）、`src/zotero-local.js`（Zotero 7 本机 HTTP API：版本 / 增量改动探测）、`src/zotero-sync.js`（文献 / 笔记同步与冲突处理）、`src/zotero-html.js` / `src/zotero-media.js`（Zotero 笔记 HTML 与内嵌媒体解析）、`src/open.js`（打开 Zotero / 本地应用与外部修改回读）、`src/file-sources.js`（文件切块候选）、`src/note-merge.js` / `src/note-rank.js` / `src/note-order.js`、`src/legacy-topics.js`、`src/outline.js`、`src/files.js`、`src/citations.js`、`src/academic.js`、`src/ai-threads.js`（AI 对话历史的规范化与容量上限）、`src/ai-tasks.js`（AI 任务记录的规范化、容量上限与请求异步上下文）、`src/docx.js`、`src/export-roundtrip.js`（导出清单 / Markdown & DOCX 回导解析 / 基线规范化 / 逐块合并）、`src/export-import.js`（回导预览与应用）、`src/llm.js`、`src/prompts.js`、`src/util.js`、`src/http.js`、`src/config.js`、`src/sse.js`。
 - `src/shared/`：服务端与客户端共用的纯函数（`outline-core.js`、`rich-text.js`、`paste-format.js`、`citations-format.js`、`zotero-note-inline.js`、`ref-override.js`、`writing-stats.js`、`assistant-format.js`、`text-health.js`、`style-profiles.js`、`academic-checks.js`、`smart-quotes.js`、`shortcut-utils.js`），构建时拼入 `client.js`。
 - `src/editor/`：ProseMirror 编辑器源码（`schema.js`、`index.js`、`paste.js`、`caption-edit.js`；智能引号插件在 `index.js`），由 `scripts/editor-bundle.mjs` 打包后内嵌进 `client.js`。
 - `src/client/`：客户端源码（按文件名序号拼接）：常量与样式表 `01*`、基础与状态 `02–07`、项目 / 笔记 / 打开 / 导入 / 文献 / 大纲 / 素材 / AI / 版本 / 导出 / 回收站 / 设置 `08–18b`、规范档案与检查栏 `18c`、渲染层 `19*`、渲染根 `20-render-root.js`、快捷键与快速跳转 `20b` / `20c`、挂载与宿主入口 `21*` / `22*`。

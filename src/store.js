@@ -849,6 +849,15 @@ export function createStore(dataDir) {
     return doc
   }
 
+  /* ── AI 任务记录：项目级 ai-tasks.json（接口 / 记录器统一做规范化与上限） ── */
+  function getAiTasks(id) {
+    return readJson(fileOf(id, 'ai-tasks.json'), null)
+  }
+  function saveAiTasks(id, doc) {
+    writeJson(fileOf(id, 'ai-tasks.json'), doc)
+    return doc
+  }
+
   return {
     dataDir,
     dirOf,
@@ -899,6 +908,8 @@ export function createStore(dataDir) {
     saveAuditCache,
     getAiThreads,
     saveAiThreads,
+    getAiTasks,
+    saveAiTasks,
     getWritingStats,
     filesDir,
     exportsDir,
