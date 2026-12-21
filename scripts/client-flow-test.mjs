@@ -5725,7 +5725,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const cssN = readNew('01a-styles.js') + readNew('01d-styles-paper-rich.js')
   check('新一轮：专注模式顶栏 display:none 不占位，中栏给底部浮条预留空间',
     /\.wd-app\.is-focus \.wd-topbar \{ display: none; \}/.test(cssN)
-      && /\.wd-app\.is-focus \.wd-center \{[^}]*padding-bottom: var\(--wd-s-12\)/.test(cssN))
+      && /\.wd-app\.is-focus \.wd-center \{[^}]*padding-bottom: var\(--wd-s-12\)/.test(cssN)
+      && /\.wd-app\.is-focus \.wd-center \{[^}]*padding-top: calc\(var\(--dsh-frame-top-clearance, 0px\) \+ var\(--wd-s-2\)\)/.test(cssN))
   check('新一轮：专注按钮迁到编辑器工具栏（buildFocusToolbarBtn），顶栏不再有 focus 按钮',
     /function buildFocusToolbarBtn\(\)/.test(readNew('19q-editor-chrome.js'))
       && /buildFocusToolbarBtn\(\)/.test(readNew('19na-board-plan-rich.js'))

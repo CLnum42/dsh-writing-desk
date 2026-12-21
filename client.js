@@ -1043,7 +1043,7 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
 .wd-app.is-focus .wd-ws > .wd-rail { opacity: 0; transition: opacity 220ms var(--wd-ease); }
 .wd-app.is-focus .wd-ws > .wd-rail:hover,
 .wd-app.is-focus .wd-ws > .wd-rail:focus-visible { opacity: 1; }
-.wd-app.is-focus .wd-center { padding-top: var(--wd-s-2); padding-bottom: var(--wd-s-12); }
+.wd-app.is-focus .wd-center { padding-top: calc(var(--dsh-frame-top-clearance, 0px) + var(--wd-s-2)); padding-bottom: var(--wd-s-12); }
 
 /* —— P4 外观 · 纸面主题：宣纸衬线（更浅更暖的纸 + 宋体正文） —— */
 .wd-app[data-paper="xuan"] {
