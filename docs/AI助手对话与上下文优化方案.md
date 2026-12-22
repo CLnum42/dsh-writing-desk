@@ -2,8 +2,10 @@
 
 > 状态：**已实施（2026-12-22，B1–B3 全部落地并合入 `main` @ `31f5267`）** · 设计定稿 2026-12-22 · 设计基线 `main` @ `11d7e8f`（实施期间另一 agent 的《文献全文与资料池方案》P1/P2 已合入 `7759de4`，本方案分支 rebase 后再合并；实施记录与偏差见文末 §13）
 > 范围：助手 v2 工作区（`19z-ai-workspace.js`）的六项反馈：① 右栏拖宽 ② 回答 Markdown 渲染 ③ 引用素材可点、弹窗预览 ④ 上下文管理（核心）⑤ 窗口放大与精简 ⑥ 素材新增「对话」类型。
-> 依据：`src/client/19z-ai-workspace.js`、`src/client/19i-pane-resize.js`、`src/client/19d-render-materials.js`、`src/client/19e-render-library.js`、`src/client/19g-render-lib-detail.js`、`src/client/09a-note-render.js`、`src/client/12d-fulltext.js`（全文层 P0，进行中）、`src/assistant-workspace.js`、`src/assistant-retrieval.js`、`src/api/assistant.js`、`src/llm.js`、`docs/AI助手系统性设计方案-v2.md`。
+> 依据：`src/client/19z-ai-workspace.js`、`src/client/19i-pane-resize.js`、`src/client/19d-render-materials.js`、`src/client/19e-render-library.js`、`src/client/19g-render-lib-detail.js`、`src/client/09a-note-render.js`、`src/assistant-workspace.js`、`src/assistant-retrieval.js`、`src/api/assistant.js`、`src/llm.js`、`docs/AI助手系统性设计方案-v2.md`。
 > 本文只谈方案，不改代码；实施另起分支 / 提交。旧版 AI 抽屉（`19v-ai-chat.js`）不在本轮改造范围（保留为回退路径）。
+>
+> 后续调整（2026-12-22）：文献全文（`refFulltext` / 全文阅读层 / 摘要卡）与素材「资料」池（`fileChunk` / 资料文件）已整体下线并摘除；助手当前只覆盖 chapter / plan / outline / note / annotation / ref，证据检索为纯关键词 BM25 并把索引缓存到 `derived/index/`。文中涉及全文 / 资料的类型与入口为设计期记录，现行口径见 [架构与实现现状.md](./架构与实现现状.md) §8。
 
 ---
 
