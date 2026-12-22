@@ -2876,6 +2876,27 @@ console.log('zotero import unit ok')
   if (cacheRes.status !== 200) throw new Error('zotero-image 应支持 cache/library 兜底：' + cacheRes.status)
   const missRes = await fetch(`${base}/projects/${zp}/zotero-image?key=NOPE&att=NOPE`)
   if (missRes.status !== 404) throw new Error('zotero-image 缺失应 404：' + missRes.status)
+  // 批次 11：Zotero 截图按需固化到项目文件库（懒落盘：只有显式 materialize 才复制；按截图标识去重；固化后可当项目图片读 raw）
+  const filesBefore11 = (await J('GET', `/projects/${zp}/files`)).files
+  const mat1 = await J('POST', `/projects/${zp}/zotero-image/materialize`, { key: 'ANN123', att: 'ATT123', page: '5', itemKey: 'ITEM1' })
+  const matFile = mat1.file || {}
+  if (mat1.reused !== false || matFile.kind !== 'image' || matFile.mime !== 'image/png' || matFile.size !== 7 || matFile.name !== 'Zotero截图-p5-ANN123.png' || !matFile.zoteroShot || matFile.zoteroShot.sig !== 'ANN123' || matFile.zoteroShot.key !== 'ANN123' || matFile.zoteroShot.att !== 'ATT123' || matFile.zoteroShot.page !== '5' || matFile.zoteroShot.itemKey !== 'ITEM1') throw new Error('materialize 返回文件记录不符：' + JSON.stringify(mat1))
+  const filesAfter11 = (await J('GET', `/projects/${zp}/files`)).files
+  if (filesAfter11.length !== filesBefore11.length + 1 || !filesAfter11.some(f => f.id === matFile.id && f.kind === 'image')) throw new Error('固化后项目文件库应多出一张图片文件')
+  const matRaw = await fetch(`${base}/projects/${zp}/files/${matFile.id}/raw`)
+  const matBuf = Buffer.from(await matRaw.arrayBuffer())
+  if (matRaw.status !== 200 || matBuf.length !== 7 || matBuf[0] !== 0x89 || matBuf[3] !== 0x47) throw new Error('固化后的项目图片 raw 应可读且字节一致：' + matRaw.status)
+  const mat2 = await J('POST', `/projects/${zp}/zotero-image/materialize`, { key: 'ANN123', att: 'ATT123', page: '5' })
+  if (mat2.reused !== true || !mat2.file || mat2.file.id !== matFile.id) throw new Error('重复固化应复用同一项目文件：' + JSON.stringify(mat2))
+  if ((await J('GET', `/projects/${zp}/files`)).files.length !== filesAfter11.length) throw new Error('重复固化不应新增文件')
+  const matMiss = await fetch(`${base}/projects/${zp}/zotero-image/materialize`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: 'NOPE', att: 'NOPE' }) })
+  if (matMiss.status !== 404) throw new Error('找不到原图时固化应 404：' + matMiss.status)
+  const matBad = await fetch(`${base}/projects/${zp}/zotero-image/materialize`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({}) })
+  if (matBad.status !== 400) throw new Error('缺少截图标识时固化应 400：' + matBad.status)
+  const matBad2 = await fetch(`${base}/projects/${zp}/zotero-image/materialize`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: '../evil' }) })
+  if (matBad2.status !== 400) throw new Error('非法截图标识时固化应 400：' + matBad2.status)
+  const matCache = await J('POST', `/projects/${zp}/zotero-image/materialize`, { key: 'CACHE1' })
+  if (!matCache.file || matCache.file.zoteroShot.sig !== 'CACHE1' || matCache.file.name !== 'Zotero截图-CACHE1.png' || matCache.file.size !== 5) throw new Error('cache/library 兜底截图也应可固化：' + JSON.stringify(matCache))
   const okUrl = await J('POST', `/projects/${zp}/open`, { kind: 'url', id: 'zotero://note/u/NOTEK9/?ignore=1&line=85' })
   if (okUrl.mode !== 'zotero' || okUrl.target !== 'zotero://note/u/NOTEK9/?ignore=1&line=85') throw new Error('open url 应放行 zotero:// 链接：' + JSON.stringify(okUrl))
   let rejected = false

@@ -58,6 +58,77 @@ function insertRichImageFigure(handle) {
   input.click()
 }
 
+/**
+ * 批次 11：编辑器「插入 → Zotero 截图…」——列出本章挂着的 Zotero 笔记里的截图，
+ * 点选一张时才把它固化到项目文件库并插入当前光标处（平时笔记里的截图仍走实时路由，不占项目文件）。
+ */
+function openZoteroShotPicker(target) {
+  const cur = typeof target === 'function' ? target() : null
+  const handle = cur && cur.handle
+  const chapter = cur && cur.chapter
+  if (!handle || !handle.view || !chapter) { toast('请先把光标放在章节正文里再插入', 'warn'); return }
+  const ids = Array.isArray(chapter.noteIds) ? chapter.noteIds : []
+  const notes = ids.map(id => (S.data.notes || []).find(n => n && n.id === id)).filter(n => n && isZoteroSourcedNote(n))
+  const body = h('div', { class: 'wd-zshot-pick' })
+  showModal({
+    title: '插入 Zotero 截图',
+    width: 720,
+    content: body,
+    footer: [
+      h('span', { class: 'wd-form-hint' }, '点选一张时才固化到项目文件库（并进「资料」里可复用）'),
+      h('span', { class: 'grow' }),
+      h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭'),
+    ],
+  })
+  if (!notes.length) {
+    body.appendChild(h('div', { class: 'wd-empty' }, '本章还没有挂 Zotero 笔记。先把带截图的笔记挂到本章，或在笔记详情的大图弹窗里点「插入到正文」。'))
+    return
+  }
+  body.appendChild(h('div', { class: 'wd-form-hint' }, '正在读取本章笔记里的 Zotero 截图…'))
+  const pid = S.data.project && S.data.project.id
+  Promise.all(notes.map(n => fetchNoteZoteroMedia(n.id, n.updatedAt).then(d => ({
+    note: n,
+    images: (d && Array.isArray(d.images) ? d.images : []).filter(im => im && im.exists),
+  })).catch(() => ({ note: n, images: [] })))).then(groups => {
+    if (!S.data.project || S.data.project.id !== pid) return
+    if (body.isConnected === false) return
+    body.innerHTML = ''
+    const total = groups.reduce((sum, g) => sum + g.images.length, 0)
+    if (!total) {
+      body.appendChild(h('div', { class: 'wd-empty' }, '本章的 Zotero 笔记里没找到可用的截图（可能本机 Zotero 数据目录里没有原图，或 Zotero 当前离线）。'))
+      return
+    }
+    body.appendChild(h('div', { class: 'wd-form-hint' }, `本章笔记里有 ${total} 张 Zotero 截图，点一张插入当前光标处：`))
+    const grid = h('div', { class: 'wd-zshot-grid' })
+    for (const g of groups) {
+      for (const im of g.images) {
+        const noteTitle = g.note.title || '未命名笔记'
+        const cap = `p.${im.page || '?'} · ${noteTitle}`
+        const tile = h('button', {
+          class: 'wd-zshot-tile', type: 'button', title: '插入当前光标处：' + cap,
+          onClick: async () => {
+            if (tile.disabled) return
+            tile.disabled = true
+            tile.classList.add('is-busy')
+            if (!S.data.project || S.data.project.id !== pid) return
+            const ok = await insertZoteroShotAtHandle(handle, im, g.note)
+            if (ok) { try { closeModal() } catch { /* ignore */ } }
+            else { tile.disabled = false; tile.classList.remove('is-busy') }
+          },
+        },
+          h('span', { class: 'wd-zshot-thumb' }, h('img', { src: zoteroShotUrl(im), alt: cap, loading: 'lazy', draggable: 'false' })),
+          h('span', { class: 'wd-zshot-meta' },
+            im.page ? h('span', { class: 'wd-zshot-page' }, 'p.' + im.page) : null,
+            h('span', { class: 'wd-zshot-note' }, noteTitle),
+          ),
+        )
+        grid.appendChild(tile)
+      }
+    }
+    body.appendChild(grid)
+  })
+}
+
 
 function insertRichLinkAtTarget(handle) {
   if (!handle) return
@@ -574,6 +645,10 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
         { label: '独立公式', desc: '在当前段落后单独成块', action: () => {
           const live = target()
           if (live && live.handle) insertRichMathAtTarget(live.handle, true)
+        } },
+        { label: 'Zotero', desc: '从本章笔记的 Zotero 截图里选一张插入（点选时才固化到项目文件库）', action: () => {
+          const live = target()
+          if (live && live.handle) openZoteroShotPicker(target)
         } },
       ]
       if (inTable) {

@@ -51,6 +51,7 @@ const ROUTES = [
   ['POST', /^\/projects\/([\w-]+)\/notes\/([\w-]+)\/keypoints$/, 'noteKeypoints'],
   ['GET', /^\/projects\/([\w-]+)\/notes\/([\w-]+)\/zotero-media$/, 'noteZoteroMedia'],
   ['GET', /^\/projects\/([\w-]+)\/zotero-image$/, 'zoteroImage', 'raw'],
+  ['POST', /^\/projects\/([\w-]+)\/zotero-image\/materialize$/, 'zoteroImageMaterialize'],
   ['GET', /^\/projects\/([\w-]+)\/notes\/([\w-]+)$/, 'getNote'],
   ['PUT', /^\/projects\/([\w-]+)\/notes\/([\w-]+)$/, 'updateNote'],
   ['DELETE', /^\/projects\/([\w-]+)\/notes\/([\w-]+)$/, 'deleteNote'],

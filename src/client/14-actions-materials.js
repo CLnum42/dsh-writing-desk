@@ -101,6 +101,11 @@
       const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
       if (!hit) { toast('请先选择一个章节', 'warn'); return }
       if (kind === 'ref') { insertCitation(it.key); return }
+      // 批次 11：Zotero 笔记整条插入走异步助手（截图占位按需固化替换为 figure 图片块）
+      if (kind === 'note' && isZoteroSourcedNote(it) && typeof insertNoteFullIntoChapter === 'function') {
+        insertNoteFullIntoChapter(it, { chapter: hit.node })
+        return
+      }
       const chapter = hit.node
       const text = materialInsertText(kind, it)
       if (!text) { toast(kind === 'note' ? '这条笔记没有可插入的文字' : '这条资料没有可插入的文件名', 'warn'); return }

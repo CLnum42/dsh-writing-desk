@@ -724,6 +724,61 @@ export function createNoteHandlers(shared) {
       return undefined
     },
 
+    /**
+     * 批次 11：Zotero 截图按需固化到项目文件库。
+     * 展示仍走 /zotero-image 实时路由（不批量复制）；只有用户把截图 / 带截图的笔记插入正文时，
+     * 才把本机 Zotero 数据目录里的原图复制成项目自己的图片文件（kind=image），
+     * 供 figure 节点、离线阅读与导出使用。按截图标识（批注 key，退化为附件 key）去重，重复插入复用同一文件。
+     */
+    async zoteroImageMaterialize(id, body) {
+      return store.withProject(id, async () => {
+        mustWritableProject(id)
+        const key = str(body && body.key).trim()
+        const att = str(body && body.att).trim()
+        const page = str(body && body.page).trim().slice(0, 40)
+        const itemKey = str(body && body.itemKey).trim().slice(0, 64)
+        if (!key && !att) throw new HttpError(400, '缺少截图标识')
+        if (!/^[A-Za-z0-9]{1,64}$/.test(key) && key) throw new HttpError(400, '截图标识不合法')
+        if (!/^[A-Za-z0-9]{1,64}$/.test(att) && att) throw new HttpError(400, '截图标识不合法')
+        const sig = key || ('att:' + att)
+        const files = store.getFiles(id)
+        const dir = store.filesDir(id)
+        const onDisk = rec => { try { return !!rec && fs.existsSync(path.join(dir, rec.storedName || rec.id)) } catch { return false } }
+        const existing = files.find(f => f && f.kind === 'image' && f.zoteroShot && f.zoteroShot.sig === sig)
+        if (existing && onDisk(existing)) return { file: existing, reused: true }
+        const hit = locateZoteroImage(key, att)
+        if (!hit) throw new HttpError(404, '本机 Zotero 数据目录里找不到这张截图；可在 Zotero 中打开确认原图仍在本地')
+        const extMatch = String(hit.path || '').toLowerCase().match(/\.[a-z0-9]{1,8}$/)
+        const ext = extMatch ? extMatch[0] : '.png'
+        let size = 0
+        try { size = fs.statSync(hit.path).size } catch { size = 0 }
+        const fid = genId('f')
+        const storedName = `${fid}${ext}`
+        const safeKey = key || att
+        const nameBase = `Zotero截图${page ? '-p' + page.replace(/[^\w.-]+/g, '_') : ''}-${safeKey}`
+        const record = {
+          id: fid,
+          name: nameBase + ext,
+          relPath: nameBase + ext,
+          kind: 'image',
+          mime: hit.mime,
+          size,
+          storedName,
+          hasText: false,
+          headings: [],
+          createdAt: new Date().toISOString(),
+          zoteroShot: { sig, key, att, page, itemKey },
+        }
+        fs.mkdirSync(dir, { recursive: true })
+        fs.copyFileSync(hit.path, path.join(dir, storedName))
+        const next = existing ? files.filter(f => f !== existing) : files.slice()
+        next.push(record)
+        store.saveFiles(id, next)
+        store.touchProject(id)
+        return { file: record, reused: false }
+      })
+    },
+
     async openTarget(id, body) {
       mustProject(id)
       const kind = str(body.kind)

@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import { EditorState, TextSelection } from 'prosemirror-state'
 import { history } from 'prosemirror-history'
 import { richSchema } from '../src/editor/schema.js'
-import { insertRichBlock, insertRichTable, insertRichPlainText, insertRichMarker, insertRichTableNote, execRichCommand, richCanUndo, richCanRedo, focusRichMarker, updateRichMarker, selectRichRange } from '../src/editor/index.js'
+import { insertRichBlock, insertRichBlocks, insertRichTable, insertRichPlainText, insertRichMarker, insertRichTableNote, execRichCommand, richCanUndo, richCanRedo, focusRichMarker, updateRichMarker, selectRichRange } from '../src/editor/index.js'
 import { insertPastedBlocks, fillTableFromPastedTable } from '../src/editor/paste.js'
 import { normalizeRichDoc, markdownToRichDoc, richDocToMarkdown, richDocToDisplayHtml } from '../src/shared/rich-text.js'
 import { planZoteroNoteInline } from '../src/shared/zotero-note-inline.js'
@@ -83,6 +83,37 @@ const baseDoc = () => richSchema.nodeFromJSON({ type: 'doc', content: [{ type: '
   const all = multi.state.doc.textContent
   check('插入结果包含整条笔记的三段文字', all.includes('第一段：完整笔记的开头，内容很长也不能被截断。') && all.includes('第二段：继续展开论证。') && all.includes('第三段：结束。') && all.startsWith('开头'), all)
   check('一次拖入的多段笔记可一步撤销', richCanUndo(multi) && execRichCommand(multi, 'undo') && multi.state.doc.textContent === '开头结尾。', multi.state.doc.textContent)
+}
+
+// 3d) 批次 11：insertRichBlocks 一次插入「段落 + Zotero 截图 figure + 段落」，按落点定位、一步撤销、光标可继续输入
+{
+  const view = fakeView(EditorState.create({ doc: richSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '开头结尾。' }] }] }), schema: richSchema, plugins: [history()] }))
+  const ok = insertRichBlocks(view, [
+    { type: 'paragraph', text: '图前一段' },
+    { type: 'figure', attrs: { id: 'fig_z1', label: '', caption: '', fileId: 'f_z1' } },
+    { type: 'paragraph', text: '图后一段' },
+  ], 3)
+  const seq = []
+  view.state.doc.forEach(n => seq.push(n.type.name + ':' + (n.type.name === 'figure' ? n.attrs.fileId : n.textContent)))
+  const joined = seq.join('|')
+  check('批次11 insertRichBlocks 按落点一次插入 段落 + figure + 段落', ok && joined.includes('figure:f_z1') && joined.indexOf('图前一段') >= 0 && joined.indexOf('图前一段') < joined.indexOf('figure:f_z1') && joined.indexOf('figure:f_z1') < joined.indexOf('图后一段') && joined.startsWith('paragraph:开头|') && joined.endsWith('|paragraph:结尾。'), joined)
+  check('批次11 insertRichBlocks 一组块一个事务、可一步撤销', richCanUndo(view) && execRichCommand(view, 'undo') && view.state.doc.textContent === '开头结尾。' && !JSON.stringify(view.state.doc.toJSON()).includes('fig_z1'), view.state.doc.textContent)
+
+  const tail = fakeView(EditorState.create({ doc: baseDoc(), schema: richSchema }))
+  const okTail = insertRichBlocks(tail, [
+    { type: 'paragraph', text: '文字段' },
+    { type: 'figure', attrs: { id: 'fig_z2', label: '', caption: '', fileId: 'f_z2' } },
+  ])
+  const names = []
+  tail.state.doc.forEach(n => names.push(n.type.name))
+  check('批次11 insertRichBlocks 以图片块结尾时自动补可输入段落，光标在文本块内', okTail && names.includes('paragraph') && names.includes('figure') && tail.state.selection.$from.parent.inlineContent === true, { names, sel: tail.state.selection.$from.parent.type.name })
+
+  const single = fakeView(EditorState.create({ doc: richSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '开头结尾。' }] }] }), schema: richSchema }))
+  const okOne = insertRichBlocks(single, [{ type: 'figure', attrs: { id: 'fig_z3', label: '', caption: '', fileId: 'f_z3' } }], 3)
+  const singleSeq = []
+  single.state.doc.forEach(n => singleSeq.push(n.type.name))
+  check('批次11 insertRichBlocks 单张 figure 也按落点成块插入，不吞掉前后文字', okOne && singleSeq.includes('figure') && single.state.doc.textContent.includes('开头结尾。'), singleSeq)
+  check('批次11 insertRichBlocks 空输入 / 空数组返回 false', insertRichBlocks(single, []) === false && insertRichBlocks(single, [{ type: 'paragraph', text: '  ' }]) === false)
 }
 
 // 4) 撤销 / 重做命令及按钮可用状态

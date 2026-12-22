@@ -644,6 +644,8 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
           if (!S.data.project || S.data.project.id !== pidAtDrop) return
           const plain = noteDropText(fullNote)
           if (!plain) { toast('这条笔记没有可插入的文字', 'warn'); return }
+          // 批次 11：含 Zotero 截图占位的笔记由异步助手按需固化截图并替换为真实图片块；返回 false 时继续走下面的纯文字插入
+          if (typeof noteDropWithZoteroShots === 'function' && noteDropWithZoteroShots(handle, fullNote, plain, pos, pmDom)) return
           // 笔记拖入正文只插入纯净文字（不带 > 引用符号 / 摘录标签），整条笔记多行按普通段落插入
           if (!insertRichEditorPlainText(handle, plain, pos)) { toast('插入笔记全文失败', 'err'); return }
           scheduleSave()

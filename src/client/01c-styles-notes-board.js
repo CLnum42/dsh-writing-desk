@@ -523,6 +523,20 @@
 .wd-shotview-nav { display: inline-flex; align-items: center; gap: var(--wd-s-u6); }
 .wd-shotview-count { font-size: var(--wd-fs-pane); color: var(--wd-text3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
+/* 批次 11：编辑器「插入 → Zotero 截图…」挑选弹窗 + 大图弹窗「插入到正文」 */
+.wd-zshot-pick { display: flex; flex-direction: column; gap: var(--wd-s-2); min-height: 200px; }
+.wd-zshot-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--wd-s-2); max-height: 52vh; overflow: auto; padding: var(--wd-s-u2); }
+.wd-zshot-tile { display: flex; flex-direction: column; gap: var(--wd-s-1); min-width: 0; padding: var(--wd-s-u4); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-panel); color: var(--wd-text2); font: inherit; text-align: left; cursor: pointer; transition: var(--wd-t); }
+.wd-zshot-tile:hover, .wd-zshot-tile:focus-visible { border-color: var(--wd-accent); box-shadow: var(--wd-shadow-1); }
+.wd-zshot-tile:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--wd-accent-ring); }
+.wd-zshot-tile.is-busy { opacity: .55; cursor: progress; }
+.wd-zshot-thumb { display: flex; align-items: center; justify-content: center; height: 104px; border-radius: var(--wd-r-xs); background: var(--wd-media-bg); overflow: hidden; }
+.wd-zshot-thumb img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
+.wd-zshot-meta { display: flex; align-items: center; gap: var(--wd-s-u5); min-width: 0; }
+.wd-zshot-page { flex: none; padding: var(--wd-s-u1) var(--wd-s-u5); border-radius: var(--wd-r-xs); background: var(--wd-fill-subtle); font-size: var(--wd-fs-micro); font-variant-numeric: tabular-nums; }
+.wd-zshot-note { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--wd-fs-pane); color: var(--wd-text2); }
+.wd-shotview-insert { flex: none; }
+
 /* 被引用于（Zotero 回链）弹窗：头部图标按钮点开后列出 */
 .wd-note-refs-modal { display: flex; flex-direction: column; gap: var(--wd-s-2); }
 .wd-note-refs-lead { display: flex; align-items: center; gap: var(--wd-s-u5); font-size: var(--wd-fs-pane); color: var(--wd-text3); }

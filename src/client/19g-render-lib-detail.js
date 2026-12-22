@@ -614,12 +614,24 @@
         }
       }
       paint()
+      // 批次 11：把当前这张截图按需固化到项目文件库并插入当前章节正文（插入时才复制原图，平时仍走实时路由）
+      const insertBtn = h('button', {
+        class: 'wd-btn wd-btn-sm wd-btn-primary wd-shotview-insert',
+        type: 'button',
+        title: '把当前这张截图固化到项目文件库，并插入当前章节正文（正文编辑器打开时插在光标处，否则追加到本章末尾）',
+        onClick: async () => {
+          if (insertBtn.disabled) return
+          insertBtn.disabled = true
+          try { await insertZoteroShotIntoChapter(okShots[idx], note) } finally { insertBtn.disabled = false }
+        },
+      }, ic('image', 13), '插入到正文')
       showModal({
         title: 'Zotero 截图',
         width: 760,
         content: host,
         footer: [
           footJump,
+          insertBtn,
           h('span', { class: 'grow' }),
           h('span', { class: 'wd-form-hint' }, 'Esc 关闭'),
         ],

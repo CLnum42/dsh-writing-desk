@@ -164,6 +164,13 @@ function insertRichEditorTextWithCitation(handle, text, citationAttrs, pos) {
   try { return !!rt.insertRichTextWithCitation(handle.view, text, citationAttrs, pos) } catch { return false }
 }
 
+/** 批次 11：在光标 / 指定位置一次插入多个块（段落 + figure），用于带 Zotero 截图的笔记整条插入。 */
+function insertRichEditorBlocks(handle, blocks, pos) {
+  const rt = richEditorRuntime()
+  if (!rt || !handle || !handle.view || typeof rt.insertRichBlocks !== 'function') return false
+  try { return !!rt.insertRichBlocks(handle.view, blocks, pos) } catch { return false }
+}
+
 function insertRichEditorBlock(handle, type, attrs) {
   const rt = richEditorRuntime()
   if (!rt || !handle || !handle.view || typeof rt.insertRichBlock !== 'function') return false

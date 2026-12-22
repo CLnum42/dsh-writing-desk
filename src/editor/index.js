@@ -995,6 +995,54 @@ export function insertRichTextWithCitation(view, text, citationAttrs, rawPos) {
   } catch { return false }
 }
 
+/**
+ * 批次 11：一次插入一组块（段落 + figure 图片块），用于把带 Zotero 截图的笔记整条插入正文：
+ * blocks = [{ type:'paragraph', text }, { type:'figure', attrs:{ id, label, caption, fileId } }, ...]
+ * 与 insertRichPlainText 相同按落点（rawPos 或当前光标）插入；整组一个事务，可一步撤销。
+ */
+export function insertRichBlocks(view, blocks, rawPos) {
+  if (!view || !view.state || !Array.isArray(blocks) || !blocks.length) return false
+  const nodes = []
+  try {
+    for (const b of blocks) {
+      if (!b) continue
+      if (b.type === 'figure') {
+        const fig = richSchema.nodes.figure.create(b.attrs || {})
+        if (fig) nodes.push(fig)
+        continue
+      }
+      const text = String(b.text == null ? '' : b.text).replace(/\r\n?/g, '\n').trim()
+      if (!text) continue
+      nodes.push(richSchema.nodes.paragraph.create(null, [richSchema.text(text)]))
+    }
+  } catch { return false }
+  if (!nodes.length) return false
+  try {
+    const state = view.state
+    const tr = state.tr
+    let pos = state.selection.to
+    if (typeof rawPos === 'number' && isFinite(rawPos)) pos = Math.max(0, Math.min(state.doc.content.size, Math.round(rawPos)))
+    const $pos = tr.doc.resolve(pos)
+    if (!$pos.parent.inlineContent) pos = Selection.near($pos, 1).from
+    tr.setSelection(TextSelection.create(tr.doc, pos))
+    if (nodes.length === 1 && nodes[0].type.name === 'paragraph') {
+      tr.replaceSelection(new Slice(nodes[0].content, 0, 0))
+    } else {
+      tr.replaceSelection(new Slice(Fragment.fromArray(nodes), 0, 0))
+    }
+    // 末尾是图片块 / 公式块时把光标落到可输入的文本块里，避免看不见光标
+    try {
+      const sel = tr.selection
+      if (!sel.$from.parent.inlineContent) {
+        const fixed = caretAfterBlock(tr, sel.to)
+        if (fixed) tr.setSelection(fixed)
+      }
+    } catch { /* ignore */ }
+    view.dispatch(tr.scrollIntoView())
+    return true
+  } catch { return false }
+}
+
 export function richCanUndo(view) {
   try { return !!view && !!view.state && undoDepth(view.state) > 0 } catch { return false }
 }

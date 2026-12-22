@@ -132,6 +132,11 @@
     function insertNoteExcerpt(note, pickedText) {
       const ch = currentChapterForLink()
       if (!ch) { toast('请先在左侧大纲选择一个章节', 'warn'); return }
+      // 批次 11：Zotero 来源笔记的整条插入交给异步助手——含 [图片批注 · p.N] 截图占位时先按需固化截图并替换为 figure 块；其余仍走纯文字
+      if (!pickedText && isZoteroSourcedNote(note) && typeof insertNoteFullIntoChapter === 'function') {
+        insertNoteFullIntoChapter(note)
+        return
+      }
       const text = noteExcerptText(note, pickedText)
       if (!text) { toast('这条笔记没有可插入的文字', 'warn'); return }
       const ta = typeof draftTextarea === 'function' ? draftTextarea() : null

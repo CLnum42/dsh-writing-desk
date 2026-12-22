@@ -1105,7 +1105,23 @@ function makeFetch() {
       return json({ note: JSON.parse(JSON.stringify(n)), changed: true, same: false, mode, recreated: false })
     }
     const mediaHit = p.match(/^\/projects\/p1\/notes\/([\w-]+)\/zotero-media$/)
-    if (method === 'GET' && mediaHit) return json({ images: [], citations: [], referred: [] })
+    if (method === 'GET' && mediaHit) return json((server.zoteroMedia && server.zoteroMedia[mediaHit[1]]) || { images: [], citations: [], referred: [] })
+    // 批次 11：Zotero 截图按需固化到项目文件库（按截图标识去重，重复插入复用同一文件）
+    if (method === 'POST' && p === '/projects/p1/zotero-image/materialize') {
+      const b = body || {}
+      if (!b.key && !b.att) return json({ error: '缺少截图标识' }, 400)
+      const sig = b.key || ('att:' + b.att)
+      if (!server.files) server.files = []
+      let rec = server.files.find(f => f && f.zoteroShot && f.zoteroShot.sig === sig)
+      const reused = !!rec
+      if (!rec) {
+        rec = { id: 'f_zmat' + (server.files.length + 1), name: 'Zotero截图' + (b.page ? '-p' + b.page : '') + '-' + sig + '.png', relPath: '', kind: 'image', mime: 'image/png', size: 7, hasText: false, headings: [], createdAt: '2026-12-22T00:00:00.000Z', zoteroShot: { sig, key: b.key || '', att: b.att || '', page: b.page || '', itemKey: b.itemKey || '' } }
+        server.files.push(rec)
+      }
+      server.materializeCalls = server.materializeCalls || []
+      server.materializeCalls.push({ body: b, reused, id: rec.id })
+      return json({ file: JSON.parse(JSON.stringify(rec)), reused })
+    }
     const noteFullHit = p.match(/^\/projects\/p1\/notes\/([\w-]+)$/)
     if (method === 'GET' && noteFullHit) {
       const n = server.notes.find(x => x.id === noteFullHit[1])
@@ -1440,6 +1456,7 @@ const factorySrc = `
     assistantV2TakeoverLegacyTask, prefetchNoteZoteroMedia, prefetchNoteZoteroMediaList, noteZoteroMediaCached, renderChatDetail,
     buildArgumentStructure, argumentTopicSentence, openArgumentDiagnosis, renderArgumentStructureBlock, renderBodyRightTabs, bodyRightTabKey,
     boardRightTabKey, boardAnnoList, boardChatList, boardPlanApplyMaterialDrop, annotationCitationFor, annotationQuoteText, chatSessionInsertText,
+    isZoteroSourcedNote, noteHasShotPlaceholder, newZoteroFigureId, materializeZoteroShotFile, buildNoteInsertBlocks, insertNoteFullIntoChapter, insertZoteroShotIntoChapter, insertZoteroShotAtHandle, noteDropWithZoteroShots, openZoteroShotPicker,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -2667,14 +2684,15 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   await sleep(5)
   let menu = doc.body.querySelector('.wd-rich-tool-menu')
   const menuLabels = menu ? menu.querySelectorAll('.wd-rich-tool-menu-label').map(el => textOf(el)) : []
-  check('点插入图标弹出菜单，按表 → 图 → 公式顺序提供行内 / 独立公式',
+  check('点插入图标弹出菜单，按表 → 图 → 公式（行内 / 独立）→ Zotero 截图顺序排列',
     !!menu
-      && menuLabels.join('|') === '表|图|行内公式|独立公式'
+      && menuLabels.join('|') === '表|图|行内公式|独立公式|Zotero'
       && textOf(menu).includes('自动绑定表题')
       && textOf(menu).includes('自动绑定图题')
       && textOf(menu).includes('公式')
       && textOf(menu).indexOf('表') < textOf(menu).indexOf('图')
       && textOf(menu).indexOf('图') < textOf(menu).indexOf('公式')
+      && textOf(menu).indexOf('独立公式') < textOf(menu).indexOf('Zotero')
       && insertBtnEl.getAttribute('aria-expanded') === 'true',
     menuLabels.join('|'))
   check('插入菜单不再提供单独的图题 / 表题占位入口',
@@ -8437,6 +8455,125 @@ function cardsBeforeProjects(home) {
     [orgB9 && orgB9.className, paperB9 && paperB9.children && paperB9.children.map(c => c.className)])
   S.ui.mode = 'write'; S.ui.selectedChapterId = 'c1'
   client.render(); await sleep(10)
+}
+
+/* ── 批次 11：Zotero 截图按需固化到项目文件库 + 编辑器图片插入入口 ── */
+{
+  const shotSrc = fs.readFileSync(path.join(dir, '14c-zotero-shots.js'), 'utf8')
+  const toolsSrc11 = fs.readFileSync(path.join(dir, '19ub-rich-tools.js'), 'utf8')
+  const detailSrc11 = fs.readFileSync(path.join(dir, '19g-render-lib-detail.js'), 'utf8')
+  const uSrc11 = fs.readFileSync(path.join(dir, '19u-rich-chapter.js'), 'utf8')
+  const matSrc11 = fs.readFileSync(path.join(dir, '14-actions-materials.js'), 'utf8')
+  const peekSrc11 = fs.readFileSync(path.join(dir, '14b-note-peek.js'), 'utf8')
+  const css11 = fs.readFileSync(path.join(dir, '01c-styles-notes-board.js'), 'utf8')
+  const editorSrc11 = fs.readFileSync(path.join(root, 'src/editor/index.js'), 'utf8')
+  const routeSrc11 = fs.readFileSync(path.join(root, 'src/router.js'), 'utf8')
+  const notesApiSrc11 = fs.readFileSync(path.join(root, 'src/api/notes.js'), 'utf8')
+
+  check('批次11 服务端：新增 POST /projects/:id/zotero-image/materialize，按截图标识（key/att）去重并复制进项目文件库',
+    /zotero-image\\\/materialize\$\/, 'zoteroImageMaterialize'/.test(routeSrc11)
+      && /async zoteroImageMaterialize\(id, body\)[\s\S]*?locateZoteroImage\(key, att\)[\s\S]*?zoteroShot: \{ sig, key, att, page, itemKey \}/.test(notesApiSrc11)
+      && /f\.zoteroShot && f\.zoteroShot\.sig === sig[\s\S]*?return \{ file: existing, reused: true \}/.test(notesApiSrc11)
+      && /fs\.copyFileSync\(hit\.path, path\.join\(dir, storedName\)\)/.test(notesApiSrc11))
+  check('批次11 编辑器：新增 insertRichBlocks 一次事务插入段落 + figure；19t 暴露 insertRichEditorBlocks',
+    /export function insertRichBlocks\(view, blocks, rawPos\)/.test(editorSrc11)
+      && /function insertRichEditorBlocks\(handle, blocks, pos\)/.test(fs.readFileSync(path.join(dir, '19t-rich-editor.js'), 'utf8')))
+  check('批次11 客户端固化助手：单张截图插入 / 整条笔记占位替换为 figure / 拖入接管 / 富文本缺失退回 Markdown 落盘',
+    shotSrc.includes('/zotero-image/materialize') && /async function materializeZoteroShotFile\(im, note\)/.test(shotSrc)
+      && /async function insertZoteroShotIntoChapter\(im, note\)/.test(shotSrc)
+      && /async function buildNoteInsertBlocks\(note, text\)/.test(shotSrc)
+      && /async function insertNoteFullIntoChapter\(noteArg, opts = \{\}\)/.test(shotSrc)
+      && /function noteDropWithZoteroShots\(handle, note, plain, pos, pmDom\)/.test(shotSrc)
+      && shotSrc.includes("[[figure:${b.attrs && b.attrs.id || ''}|||${b.attrs && b.attrs.fileId || ''}]]")
+      && /insertRichEditorBlocks\(handle, blocks, opts\.pos\)/.test(shotSrc))
+  check('批次11 三个插入入口都接上：截图大图弹窗「插入到正文」/ 编辑器插入菜单「Zotero 截图…」/ 插入笔记全文与拖入正文',
+    /wd-shotview-insert[\s\S]*?insertZoteroShotIntoChapter\(okShots\[idx\], note\)/.test(detailSrc11)
+      && /label: 'Zotero', desc: '从本章笔记的 Zotero 截图里选一张插入/.test(toolsSrc11)
+      && /function openZoteroShotPicker\(target\)/.test(toolsSrc11) && /insertZoteroShotAtHandle\(handle, im, g\.note\)/.test(toolsSrc11)
+      && /noteDropWithZoteroShots\(handle, fullNote, plain, pos, pmDom\)/.test(uSrc11)
+      && /insertNoteFullIntoChapter\(note\)/.test(peekSrc11)
+      && /insertNoteFullIntoChapter\(it, \{ chapter: hit\.node \}\)/.test(matSrc11))
+  check('批次11 样式：截图挑选弹窗网格 / 缩略图 / 页码与笔记标题；只点选时才固化',
+    /\.wd-zshot-grid \{[^}]*display: grid;[^}]*grid-template-columns: repeat\(auto-fill, minmax\(150px, 1fr\)\)/.test(css11)
+      && /\.wd-zshot-tile \{[^}]*cursor: pointer;/.test(css11)
+      && /\.wd-zshot-thumb \{[^}]*height: 104px;/.test(css11)
+      && /\.wd-shotview-insert \{ flex: none; \}/.test(css11))
+
+  /* 运行时：数据层固化 + 整条笔记占位 → figure */
+  const oldZMedia11 = server.zoteroMedia
+  const oldNotes11 = S.data.notes
+  const oldFiles11 = S.data.files
+  const zShotNote = {
+    id: 'n_zshot1', title: '访谈笔记', kind: 'zotero-note',
+    content: '# 标题\n\n第一段文字\n\n[图片批注 · p.5]\n(朱振武 和 闵福德, 2017, p. 5)\n\n[图片批注 · p.6]\n\n结尾文字',
+    tags: [], source: { kind: 'zotero-note', itemKey: 'ITEMZ', annotationId: 'ANNZ' },
+    createdAt: '2026-12-22T00:00:00.000Z', updatedAt: '2026-12-22T01:00:00.000Z',
+  }
+  server.zoteroMedia = { ...(server.zoteroMedia || {}), n_zshot1: { images: [
+    { index: 0, page: '5', key: 'ANNZ5', att: 'ATTZ5', exists: true },
+    { index: 1, page: '6', key: 'ANNZ6', att: 'ATTZ6', exists: false },
+  ], citations: [], referred: [] } }
+  server.materializeCalls = []
+  S.data.notes = [...(S.data.notes || []), zShotNote]
+  check('批次11 识别 Zotero 来源笔记与截图占位行', client.isZoteroSourcedNote(zShotNote) === true && client.isZoteroSourcedNote({ source: { kind: 'markdown' } }) === false
+    && client.noteHasShotPlaceholder('正文\n[图片批注 · p.5]\n') === true && client.noteHasShotPlaceholder('普通正文没有占位') === false)
+
+  const plainZ = '标题\n\n第一段文字\n\n[图片批注 · p.5]\n(朱振武 和 闵福德, 2017, p. 5)\n\n[图片批注 · p.6]\n\n结尾文字'
+  const prep11 = await client.buildNoteInsertBlocks(zShotNote, plainZ)
+  const figBlock = prep11 && prep11.blocks.find(b => b.type === 'figure')
+  const matRec = figBlock && (S.data.files || []).find(f => f.id === figBlock.attrs.fileId)
+  const p6Block = prep11 && prep11.blocks.find(b => b.type === 'paragraph' && b.text === '[图片批注 · p.6]')
+  check('批次11 整条笔记拆分：p.5 占位按需固化成 figure 块（段落→图片→引文段），p.6 原图缺失保留占位文字',
+    !!prep11 && prep11.shots === 1 && !!figBlock && !!matRec && matRec.kind === 'image' && matRec.zoteroShot && matRec.zoteroShot.sig === 'ANNZ5'
+      && !!p6Block && prep11.blocks.some(b => b.type === 'paragraph' && b.text === '第一段文字') && prep11.blocks.some(b => b.type === 'paragraph' && b.text === '结尾文字')
+      && server.materializeCalls.length === 1 && server.materializeCalls[0].body.key === 'ANNZ5' && server.materializeCalls[0].body.att === 'ATTZ5' && server.materializeCalls[0].body.page === '5' && server.materializeCalls[0].body.itemKey === 'ITEMZ' && server.materializeCalls[0].reused === false,
+    { prep: prep11 && prep11.shots, calls: server.materializeCalls })
+  const prep11b = await client.buildNoteInsertBlocks(zShotNote, plainZ)
+  check('批次11 再次固化同一张截图：服务端去重复用同一项目文件（reused），不产生重复资产',
+    !!prep11b && prep11b.shots === 1 && prep11b.blocks.find(b => b.type === 'figure').attrs.fileId === figBlock.attrs.fileId && server.materializeCalls[1] && server.materializeCalls[1].reused === true,
+    server.materializeCalls)
+
+  const hitC1 = (function findC(list) { for (const n of list || []) { if (n && n.id === 'c1') return n; const r = findC(n.children); if (r) return r } return null })(S.data.outline)
+  if (hitC1) {
+    const oldDraft11 = hitC1.draft
+    const oldSel11 = S.ui.selectedChapterId
+    const oldMode11 = S.ui.mode
+    S.ui.selectedChapterId = 'c1'
+    S.ui.mode = 'write'
+    const okShotIns = await client.insertZoteroShotIntoChapter({ exists: true, page: '8', key: 'ANNZ8', att: 'ATTZ8' }, zShotNote)
+    const z8 = (S.data.files || []).find(f => f.zoteroShot && f.zoteroShot.sig === 'ANNZ8')
+    check('批次11 单张截图插入：POST materialize → 项目文件库新增图片 → 章节正文写入 figure 标记（含 fileId）',
+      okShotIns === true && !!z8 && z8.kind === 'image' && new RegExp('\\[\\[figure:fig_[a-z0-9]+\\|\\|\\|' + z8.id + '\\]\\]').test(String(hitC1.draft || '')),
+      { okShotIns, draft: String(hitC1.draft || '').slice(-160), z8: z8 && z8.id })
+    hitC1.draft = oldDraft11
+    const okNoteIns = await client.insertNoteFullIntoChapter(zShotNote)
+    const dNote = String(hitC1.draft || '')
+    check('批次11 插入笔记全文：截图占位替换成 figure 块插入正文，其余文字按段落落盘，截图进入项目文件库',
+      okNoteIns === true && /\[\[figure:fig_[a-z0-9]+\|\|\|f_zmat\d+\]\]/.test(dNote) && dNote.includes('第一段文字') && dNote.includes('结尾文字') && !/\[图片批注 · p\.5\]/.test(dNote) && dNote.includes('[图片批注 · p.6]'),
+      dNote.slice(-260))
+    hitC1.draft = oldDraft11
+    S.ui.selectedChapterId = oldSel11
+    S.ui.mode = oldMode11
+  } else {
+    check('批次11 单张截图插入 / 插入笔记全文（夹具无 c1 章节，跳过）', true)
+    check('批次11 插入笔记全文：截图占位替换成 figure 块（夹具无 c1 章节，跳过）', true)
+  }
+
+  /* 运行时：编辑器插入菜单的 Zotero 截图挑选弹窗（本章笔记里的可用截图列成网格） */
+  client.openZoteroShotPicker(() => ({ handle: { view: { dom: null } }, chapter: { id: 'c_pick', title: '挑选测试', noteIds: ['n_zshot1'] } }))
+  await sleep(40)
+  const pickModal = doc.body.querySelector('.wd-modal')
+  const pickTiles = pickModal ? pickModal.querySelectorAll('.wd-zshot-tile') : []
+  const pickImg = pickTiles[0] ? pickTiles[0].querySelector('.wd-zshot-thumb img') : null
+  check('批次11 编辑器「Zotero 截图…」挑选弹窗：列出本章笔记里可用的截图（缺失原图不列），缩略图走 zotero-image、显示页码与笔记标题',
+    !!pickModal && textOf(pickModal).includes('插入 Zotero 截图') && pickTiles.length === 1 && !!pickImg
+      && /zotero-image\?key=ANNZ5&(amp;)?att=ATTZ5/.test(pickImg.getAttribute('src') || '')
+      && textOf(pickTiles[0]).includes('p.5') && textOf(pickTiles[0]).includes('访谈笔记'),
+    pickModal && textOf(pickModal).slice(0, 120))
+  client.closeModal()
+  S.data.notes = oldNotes11
+  S.data.files = oldFiles11
+  server.zoteroMedia = oldZMedia11
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)

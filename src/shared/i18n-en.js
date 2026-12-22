@@ -1977,6 +1977,20 @@ export const I18N_EN = {
   "插入批注失败": "Failed to insert annotation",
   "插入对话失败": "Failed to insert chat",
   "拖入的内容已不存在": "The dragged item no longer exists",
+  "正在把 Zotero 截图固化到项目文件库…": "Saving the Zotero screenshot into the project files…",
+  "这张 Zotero 截图在本机找不到，无法插入": "This Zotero screenshot can't be found on this computer, so it can't be inserted",
+  "插入 Zotero 截图失败": "Failed to insert the Zotero screenshot",
+  "请先把光标放在章节正文里再插入": "Place the cursor in the chapter text before inserting",
+  "插入 Zotero 截图": "Insert a Zotero screenshot",
+  "点选一张时才固化到项目文件库（并进「资料」里可复用）": "Only the screenshot you pick is saved into the project files (reusable from Materials)",
+  "本章还没有挂 Zotero 笔记。先把带截图的笔记挂到本章，或在笔记详情的大图弹窗里点「插入到正文」。": "No Zotero notes are linked to this chapter yet. Link a note with screenshots first, or click “Insert into text” in the note's screenshot viewer.",
+  "正在读取本章笔记里的 Zotero 截图…": "Loading Zotero screenshots from this chapter's notes…",
+  "本章的 Zotero 笔记里没找到可用的截图（可能本机 Zotero 数据目录里没有原图，或 Zotero 当前离线）。": "No usable screenshots were found in this chapter's Zotero notes (the originals may be missing locally, or Zotero is offline).",
+  "未命名笔记": "Untitled note",
+  "插入到正文": "Insert into text",
+  "把当前这张截图固化到项目文件库，并插入当前章节正文（正文编辑器打开时插在光标处，否则追加到本章末尾）": "Save this screenshot into the project files and insert it into the current chapter (at the cursor when the editor is open, otherwise appended to the end of the chapter)",
+  "从本章笔记的 Zotero 截图里选一张插入（点选时才固化到项目文件库）": "Pick a Zotero screenshot from this chapter's notes (saved into the project files only when picked)",
+  "从本章笔记的 Zotero 截图里选一张插入": "Insert a Zotero screenshot from this chapter's notes",
 }
 
 /* 动态文本模式：用于尚未显式 t() 的拼接文案（translateText / t 回退时按顺序匹配）。 */
