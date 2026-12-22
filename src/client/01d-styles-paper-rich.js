@@ -1470,6 +1470,21 @@ button.wd-note-ai-ref:hover { color: var(--wd-accent); border-color: var(--wd-ac
 .wd-aw-composer:focus-within { border-color: var(--wd-accent-ring); }
 .wd-aw-input { width: 100%; min-height: 40px; max-height: 160px; resize: none; overflow-y: auto; border: 0; background: transparent; color: var(--wd-text); font: inherit; font-size: var(--wd-fs-ui); line-height: 1.55; outline: none; }
 .wd-aw-composer-foot { display: flex; align-items: center; gap: var(--wd-s-u6); margin-top: var(--wd-s-u3); }
+/* ── B2：钉住参考（面板钉住区 / 钉住按钮 / 添加参考选择器） ── */
+.wd-aw-pinbox { flex: none; margin-bottom: var(--wd-s-u6); padding: var(--wd-s-u6); border: 1px dashed var(--wd-border-soft); border-radius: var(--wd-r-md); background: var(--wd-bg); }
+.wd-aw-pinbox-head { display: flex; align-items: center; justify-content: space-between; gap: var(--wd-s-2); }
+.wd-aw-pinbox-head .wd-aw-sec-h { margin-top: 0; }
+.wd-aw-pinbox .wd-aw-ref-hint { margin-top: var(--wd-s-u5); line-height: 1.5; }
+.wd-aw-pinlist { display: flex; flex-direction: column; gap: var(--wd-s-u3); margin-top: var(--wd-s-u5); }
+.wd-aw-pinrow { display: flex; align-items: center; gap: var(--wd-s-u5); min-width: 0; }
+.wd-aw-pin-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--wd-text2); font-size: var(--wd-fs-pane); }
+.wd-aw-ref-pin { flex: none; height: 22px; padding: 0 var(--wd-s-2); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: transparent; color: var(--wd-text3); font: inherit; font-size: var(--wd-fs-caption); cursor: pointer; }
+.wd-aw-ref-pin:hover { border-color: var(--wd-accent-ring); color: var(--wd-accent); }
+.wd-aw-ref-pinmark { flex: none; padding: 0 var(--wd-s-u5); border-radius: 999px; background: var(--wd-accent-soft); color: var(--wd-accent); font-size: var(--wd-fs-caption); line-height: 18px; white-space: nowrap; }
+.wd-aw-pinpicker-list { display: flex; flex-direction: column; gap: var(--wd-s-u2); max-height: 46vh; overflow-y: auto; margin-top: var(--wd-s-u6); padding: var(--wd-s-u5); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); }
+.wd-aw-pinpick-row { display: flex; align-items: center; gap: var(--wd-s-2); padding: var(--wd-s-u3) var(--wd-s-u5); border-radius: var(--wd-r-sm); cursor: pointer; font-size: var(--wd-fs-pane); }
+.wd-aw-pinpick-row:hover { background: var(--wd-hover); }
+.wd-aw-pinpick-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 760px) { .wd-app.is-focus .wd-center { padding-bottom: calc(var(--wd-s-12) + var(--wd-s-6)); } }
 
 /* ═══ P0 文献全文派生层：资料详情附件全文区（12d）+ 只读阅读层（12d） ═══ */

@@ -17,11 +17,16 @@ import { cosineSimilarity } from './embeddings.js'
 export const RETRIEVAL_VERSION = 'r4-keyword-v2'
 export const RETRIEVAL_MAX_CANDIDATES = 12
 export const RETRIEVAL_MAX_INCLUDED = 6
+export const RETRIEVAL_MAX_INCLUDED_READ = 12
 export const RETRIEVAL_CHUNK_CHARS = 600
 export const RETRIEVAL_TOTAL_CHARS = 8000
 export const RETRIEVAL_OVERLAP_CHARS = 80
 /** 同一个文献全文附件最多进入候选的片段数：避免一篇长文把笔记 / 章节 / 其它文献全挤掉（全文层 P0）。 */
 export const RETRIEVAL_MAX_PER_FULLTEXT_SOURCE = 2
+/** B2：每来源（同 sourceType + sourceId）最多 2 条候选，避免任一长来源把其它来源挤掉。 */
+export const RETRIEVAL_MAX_PER_SOURCE = 2
+/** 同一对象 / 钉住来源的候选分数加权（不排除范围外候选）。 */
+export const RETRIEVAL_SCOPE_BOOST = 1.2
 /** 混合召回（P2）：RRF 平滑常数（越大，排名差的影响越平）。 */
 export const RETRIEVAL_RRF_K = 60
 
@@ -266,10 +271,38 @@ export function rankRetrievalChunks(index, query, { limit = RETRIEVAL_MAX_CANDID
   return hits.slice(0, Math.max(0, Math.round(Number(limit) || RETRIEVAL_MAX_CANDIDATES)))
 }
 
-/**
- * 向量召回（P2 混合召回用）：对 chunkVectors（Map<chunkId, number[]>）里的块算余弦相似度，
- * 低于 minScore 的丢弃（避免语义无关的片段凑数）；无命中返回空。
- */
+function selectionChunk(object) {
+  const selection = object && object.selection
+  if (!object || object.kind !== 'selection' || !selection || !String(selection.excerpt || '').trim()) return null
+  const full = String(selection.excerpt)
+  const text = full.slice(0, RETRIEVAL_CHUNK_CHARS)
+  const start = Number(selection.start) || 0
+  const end = Number(selection.end) || start + full.length
+  return {
+    chunkId: `selection_${sha256(`${object.targetId || ''}|${start}|${end}|${sha256(text)}`).slice(0, 20)}`,
+    sourceType: 'chapter', sourceId: String(object.targetId || ''), title: cleanLabel(object.title || '选区', 300),
+    locator: `选区 字符 ${start}–${start + full.length}`, text, hash: sha256(text), start, end,
+    ...(full.length > text.length ? { truncated: true, sourceChars: full.length } : {}),
+  }
+}
+
+/** 本次对象带进来的固定片段：只放有限量，避免一个长章把检索结果全部挤掉。 */
+function fixedChunksForObject(index, object) {
+  if (!object || !object.kind) return []
+  if (object.kind === 'selection') {
+    const one = selectionChunk(object)
+    return one ? [one] : []
+  }
+  if (object.kind === 'chapter' || object.kind === 'note') {
+    const allowed = object.kind === 'chapter' ? ['chapter'] : ['note', 'annotation']
+    return index.chunks
+      .filter(c => allowed.includes(c.sourceType) && c.sourceId === String(object.targetId || ''))
+      .sort((a, b) => a.start - b.start || a.chunkId.localeCompare(b.chunkId))
+      .slice(0, 2)
+  }
+  return []
+}
+
 export function rankRetrievalChunksByVector(index, queryVector, chunkVectors, { limit = RETRIEVAL_MAX_CANDIDATES, minScore = 0 } = {}) {
   const docs = index && Array.isArray(index.chunks) ? index.chunks : []
   if (!Array.isArray(queryVector) || !queryVector.length || !chunkVectors || typeof chunkVectors.get !== 'function') return []
@@ -326,113 +359,147 @@ export function fuseRetrievalHits(bm25Hits, vectorHits, { k = RETRIEVAL_RRF_K } 
   return out
 }
 
-function selectionChunk(object) {
-  const selection = object && object.selection
-  if (!object || object.kind !== 'selection' || !selection || !String(selection.excerpt || '').trim()) return null
-  const text = String(selection.excerpt).slice(0, RETRIEVAL_CHUNK_CHARS)
-  const start = Number(selection.start) || 0
-  const end = Number(selection.end) || start + text.length
-  return {
-    chunkId: `selection_${sha256(`${object.targetId || ''}|${start}|${end}|${sha256(text)}`).slice(0, 20)}`,
-    sourceType: 'chapter', sourceId: String(object.targetId || ''), title: cleanLabel(object.title || '选区', 300),
-    locator: `选区 字符 ${start}–${end}`, text, hash: sha256(text), start, end,
-  }
-}
-
 /** 本次对象带进来的固定片段：只放有限量，避免一个长章把检索结果全部挤掉。 */
-function fixedChunksForObject(index, object) {
-  if (!object || !object.kind) return []
-  if (object.kind === 'selection') {
-    const one = selectionChunk(object)
-    return one ? [one] : []
-  }
-  if (object.kind === 'chapter' || object.kind === 'note') {
-    const allowed = object.kind === 'chapter' ? ['chapter'] : ['note', 'annotation']
-    return index.chunks
-      .filter(c => allowed.includes(c.sourceType) && c.sourceId === String(object.targetId || ''))
-      .sort((a, b) => a.start - b.start || a.chunkId.localeCompare(b.chunkId))
-      .slice(0, 2)
-  }
-  return []
-}
 
-function candidateFromChunk(chunk, baseMode, rank, score) {
-  const excerpt = String(chunk.text || '').slice(0, RETRIEVAL_CHUNK_CHARS)
-  const out = {
+function candidateFromChunk(chunk, baseMode, rank, score, origin) {
+  const fullText = String(chunk.text || '')
+  const excerpt = fullText.slice(0, RETRIEVAL_CHUNK_CHARS)
+  return {
     id: `rctx_${sha256(`${chunk.chunkId}|${chunk.hash}|${chunk.text}`).slice(0, 20)}`,
     sourceType: chunk.sourceType, sourceId: chunk.sourceId, chunkId: chunk.chunkId,
     title: chunk.title, locator: chunk.locator, excerpt,
     excerptHash: sha256(excerpt), chars: excerpt.length,
     included: false, mode: 'omitted', omitReason: 'budget',
-    baseMode, rank, score: score == null ? null : score,
+    baseMode, origin: origin || (baseMode === 'fixed' ? 'object' : 'retrieval'), rank, score: score == null ? null : score,
     start: chunk.start == null ? null : chunk.start, end: chunk.end == null ? null : chunk.end,
+    ...(chunk.truncated || fullText.length > excerpt.length
+      ? { truncated: true, sourceChars: Number(chunk.sourceChars) || fullText.length }
+      : { truncated: false }),
   }
-  if (chunk.match) out.match = chunk.match
-  return out
 }
 
 /**
- * 生成一次可核对的回执：固定对象片段 + 关键词命中 → 预算裁剪（每条≤600、最多 6 条、总≤8000）。
- * 候选最多 12 条，未采用的保留为 omitted / budget；未命中的低分文档不补位。
+ * 生成一次可核对的回执：钉住（固定，优先） + 对象固定片段 + 多查询 BM25 合并命中 → 预算裁剪。
+ * 预算：qa（候选 12 / 采用 6 / 每条 600 / 总 8000）；read（候选 12 / 采用 12 / 每条 600 / 总 8000）。
+ * 每条候选带 origin：pin / object / retrieval（延伸阅读回的参考由 API 标 read）。
+ * 未采用的保留为 omitted / budget；未命中的低分文档不补位。
  */
 export function buildRetrievalReceipt(index, {
-  query = '', object = null, maxCandidates = RETRIEVAL_MAX_CANDIDATES,
-  maxIncluded = RETRIEVAL_MAX_INCLUDED, maxChars = RETRIEVAL_CHUNK_CHARS,
+  query = '', queries = null, object = null, pins = null, budgetMode = 'qa',
+  maxCandidates = RETRIEVAL_MAX_CANDIDATES, maxIncluded = null, maxChars = RETRIEVAL_CHUNK_CHARS,
   maxTotalChars = RETRIEVAL_TOTAL_CHARS, vector = null,
 } = {}) {
+  const mode = budgetMode === 'read' ? 'read' : 'qa'
   const q = cleanText(query).trim().slice(0, 2000)
+  const qList = []
+  for (const raw of (Array.isArray(queries) && queries.length ? queries : [q])) {
+    const t = cleanText(raw).trim().slice(0, 2000)
+    if (t && !qList.includes(t)) qList.push(t)
+    if (qList.length >= 3) break
+  }
   const capCand = Math.max(1, Math.min(50, Math.round(Number(maxCandidates) || RETRIEVAL_MAX_CANDIDATES)))
-  const capInc = Math.max(1, Math.min(capCand, Math.round(Number(maxIncluded) || RETRIEVAL_MAX_INCLUDED)))
+  const defaultInc = mode === 'read' ? RETRIEVAL_MAX_INCLUDED_READ : RETRIEVAL_MAX_INCLUDED
+  const capInc = Math.max(1, Math.min(capCand, Math.round(Number(maxIncluded == null ? defaultInc : maxIncluded) || defaultInc)))
   const capChar = Math.max(100, Math.min(RETRIEVAL_CHUNK_CHARS, Math.round(Number(maxChars) || RETRIEVAL_CHUNK_CHARS)))
   const capTotal = Math.max(600, Math.min(RETRIEVAL_TOTAL_CHARS, Math.round(Number(maxTotalChars) || RETRIEVAL_TOTAL_CHARS)))
   const queryTokens = [...retrievalTokens(q).keys()]
-  if (!q) {
-    return {
-      version: RETRIEVAL_VERSION, indexVersion: index.indexVersion, query: '', queryTokens: [], mode: 'keyword',
-      candidates: [], included: [], omitted: [], groups: [],
-      budget: { maxCandidates: capCand, maxIncluded: capInc, maxChars: capChar, maxTotalChars: capTotal, usedChars: 0, includedCount: 0, omittedCount: 0 },
-      notFound: true,
-    }
-  }
-  const fixed = fixedChunksForObject(index, object)
-  const fixedIds = new Set(fixed.map(c => c.chunkId))
-  const bm25Raw = rankRetrievalChunks(index, q, { limit: capCand * 2 }).filter(c => !fixedIds.has(c.chunkId))
   // 混合召回（P2，默认关）：BM25 ∪ 向量 Top-K，按 RRF 融合；向量不可用 / 无命中时保持纯 BM25 结果
   const vectorReady = !!(vector && vector.ok && Array.isArray(vector.queryVector) && vector.chunkVectors)
-  let rankedRaw = bm25Raw
+  const vectorMeta = (bm25Count, vecHits, hybridMode) => ({
+    ok: !!vector.ok, model: vector.model || '', dim: Number(vector.dim) || 0,
+    bm25Hits: bm25Count, vectorHits: vecHits.length, fused: hybridMode, computed: Number(vector.computed) || 0,
+    ...(vector.ok ? {} : { message: vector.message || '向量检索不可用，已回落到关键词检索' }),
+  })
+  if (!q) {
+    return {
+      version: RETRIEVAL_VERSION, indexVersion: index.indexVersion, query: '', queries: [], queryTokens: [], mode: 'keyword', budgetMode: mode,
+      candidates: [], included: [], omitted: [], groups: [],
+      budget: { maxCandidates: capCand, maxIncluded: capInc, maxChars: capChar, maxTotalChars: capTotal, usedChars: 0, includedCount: 0, omittedCount: 0, budgetMode: mode },
+      notFound: true, truncatedCount: 0, pinnedCount: 0,
+      ...(vector ? { vector: vectorMeta(0, [], false) } : {}),
+    }
+  }
+  // 钉住参考：作者显式固定，排最前、优先占「采用」预算（条目已由 assistant-context 解析并裁到 ≤600 字）
+  const pinChunks = []
+  const pinSeen = new Set()
+  for (const p of (Array.isArray(pins) ? pins : []).slice(0, 60)) {
+    if (!p || !p.sourceType || !p.sourceId) continue
+    const full = cleanText(p.excerpt).trim()
+    if (!full) continue
+    const text = full.slice(0, capChar)
+    const chunkId = `pin_${sha256(`${p.sourceType}|${p.sourceId}|${p.locator || ''}|${text}`).slice(0, 20)}`
+    if (pinSeen.has(chunkId)) continue
+    pinSeen.add(chunkId)
+    pinChunks.push({
+      chunkId, sourceType: p.sourceType, sourceId: String(p.sourceId), title: cleanLabel(p.title || p.sourceId, 400),
+      locator: cleanLabel(p.locator || '开头', 300), text, hash: sha256(text), start: null, end: null,
+      ...(p.truncated || full.length > text.length ? { truncated: true, sourceChars: Number(p.sourceChars) || full.length } : {}),
+    })
+  }
+  const fixed = fixedChunksForObject(index, object).filter(c => !pinSeen.has(c.chunkId))
+  const skipIds = new Set([...pinSeen, ...fixed.map(c => c.chunkId)])
+  // 多查询：各自 BM25 取候选，按 chunkId 去重保留最高分
+  const bestByChunk = new Map()
+  for (const qq of qList) {
+    for (const c of rankRetrievalChunks(index, qq, { limit: capCand * 3 })) {
+      if (skipIds.has(c.chunkId)) continue
+      const prev = bestByChunk.get(c.chunkId)
+      if (!prev || c.score > prev.score) bestByChunk.set(c.chunkId, c)
+    }
+  }
+  const sortRanked = (a, b) =>
+    b.score - a.score
+    || RETRIEVAL_SOURCE_ORDER.indexOf(a.sourceType) - RETRIEVAL_SOURCE_ORDER.indexOf(b.sourceType)
+    || String(a.sourceId).localeCompare(String(b.sourceId))
+    || (a.start - b.start)
+    || a.chunkId.localeCompare(b.chunkId)
+  const bm25List = [...bestByChunk.values()].sort(sortRanked)
+  // 向量召回（单查询向量；与多查询 BM25 合并结果做 RRF）
   let vecHits = []
   if (vectorReady) {
     vecHits = rankRetrievalChunksByVector(index, vector.queryVector, vector.chunkVectors, {
       limit: capCand * 2, minScore: vector.minScore == null ? 0 : vector.minScore,
-    }).filter(c => !fixedIds.has(c.chunkId))
-    if (vecHits.length) rankedRaw = fuseRetrievalHits(bm25Raw, vecHits)
-  }
-  // 同一篇文献全文最多 2 条候选：全文进来后不让长文挤掉笔记 / 章节 / 其它文献
-  const ranked = []
-  const fulltextCounts = new Map()
-  for (const c of rankedRaw) {
-    if (c.sourceType === 'refFulltext') {
-      const n = fulltextCounts.get(c.sourceId) || 0
-      if (n >= RETRIEVAL_MAX_PER_FULLTEXT_SOURCE) continue
-      fulltextCounts.set(c.sourceId, n + 1)
-    }
-    ranked.push(c)
+    }).filter(c => !skipIds.has(c.chunkId))
   }
   const hybridMode = vectorReady && vecHits.length > 0
+  const fused = hybridMode ? fuseRetrievalHits(bm25List, vecHits) : bm25List
+  // 范围加权（不排除）：本轮对象本身与已钉住来源 ×1.2，范围外仍保留机会
+  const scopeIds = new Set()
+  if (object && object.targetId) scopeIds.add(String(object.targetId))
+  if (object && Array.isArray(object.targetIds)) for (const x of object.targetIds) scopeIds.add(String(x))
+  const pinKeys = new Set(pinChunks.map(c => `${c.sourceType}|${c.sourceId}`))
+  const rankedRaw = fused.map(c => {
+    const inScope = scopeIds.has(String(c.sourceId)) || pinKeys.has(`${c.sourceType}|${c.sourceId}`)
+    return inScope ? { ...c, score: Math.round(c.score * RETRIEVAL_SCOPE_BOOST * 10000) / 10000 } : c
+  })
+  rankedRaw.sort(sortRanked)
+  // 每来源（同类型同来源）最多 2 条候选：任一长来源（含全文）都不挤掉笔记 / 章节 / 其它文献
+  const perSource = new Map()
+  const ranked = []
+  for (const c of rankedRaw) {
+    const k = `${c.sourceType}|${c.sourceId}`
+    const n = perSource.get(k) || 0
+    if (n >= RETRIEVAL_MAX_PER_SOURCE) continue
+    perSource.set(k, n + 1)
+    ranked.push(c)
+  }
   const mergedRaw = [
-    ...fixed.map(c => ({ chunk: c, baseMode: 'fixed', score: null })),
-    ...ranked.map(c => ({ chunk: c, baseMode: 'retrieved', score: c.score })),
+    ...pinChunks.map(c => ({ chunk: c, baseMode: 'fixed', origin: 'pin', score: null })),
+    ...fixed.map(c => ({ chunk: c, baseMode: 'fixed', origin: 'object', score: null })),
+    ...ranked.map(c => ({ chunk: c, baseMode: 'retrieved', origin: 'retrieval', score: c.score })),
   ].slice(0, capCand)
   let usedChars = 0
   let includedCount = 0
   let rank = 0
   const candidates = []
   for (const item of mergedRaw) {
-    const c = candidateFromChunk(item.chunk, item.baseMode, ++rank, item.score)
+    const c = candidateFromChunk(item.chunk, item.baseMode, ++rank, item.score, item.origin)
     if (c.chars > capChar) {
       c.excerpt = c.excerpt.slice(0, capChar)
       c.chars = c.excerpt.length
       c.excerptHash = sha256(c.excerpt)
+      c.truncated = true
+      c.sourceChars = Number(c.sourceChars) || String(item.chunk.text || '').length
     }
     const canInclude = includedCount < capInc && usedChars + c.chars <= capTotal
     if (canInclude) {
@@ -457,19 +524,14 @@ export function buildRetrievalReceipt(index, {
     omittedCount: omitted.filter(c => c.sourceType === sourceType).length,
   }))
   const receipt = {
-    version: RETRIEVAL_VERSION, indexVersion: index.indexVersion, query: q, queryTokens: queryTokens.slice(0, 40), mode: hybridMode ? 'hybrid' : 'keyword',
+    version: RETRIEVAL_VERSION, indexVersion: index.indexVersion, query: q, queries: qList, queryTokens: queryTokens.slice(0, 40), mode: hybridMode ? 'hybrid' : 'keyword', budgetMode: mode,
     candidates, included, omitted, groups,
-    budget: { maxCandidates: capCand, maxIncluded: capInc, maxChars: capChar, maxTotalChars: capTotal, usedChars, includedCount, omittedCount: omitted.length },
+    budget: { maxCandidates: capCand, maxIncluded: capInc, maxChars: capChar, maxTotalChars: capTotal, usedChars, includedCount, omittedCount: omitted.length, budgetMode: mode },
     notFound: included.length === 0,
+    truncatedCount: candidates.filter(c => c.truncated).length,
+    pinnedCount: candidates.filter(c => c.origin === 'pin').length,
   }
-  if (vector) {
-    receipt.vector = {
-      ok: !!vector.ok, model: vector.model || '', dim: Number(vector.dim) || 0,
-      bm25Hits: bm25Raw.length, vectorHits: vecHits.length,
-      fused: hybridMode, computed: Number(vector.computed) || 0,
-      ...(vector.ok ? {} : { message: vector.message || '向量检索不可用，已回落到关键词检索' }),
-    }
-  }
+  if (vector) receipt.vector = vectorMeta(bm25List.length, vecHits, hybridMode)
   return receipt
 }
 
@@ -483,18 +545,28 @@ export function retrievalObjectLabel(object) {
 }
 
 /** 真正发给模型的只包含 receipt.included；不再回灌旧版 8000 字正文 / 8 条笔记等隐式上下文。 */
-export function buildWorkspaceAssistantPrompt({ project, object, references, question, history = [], memories = [] }) {
-  const inc = (Array.isArray(references) ? references : []).filter(r => r && r.included === true && String(r.excerpt || '').trim()).slice(0, RETRIEVAL_MAX_INCLUDED)
+export function buildWorkspaceAssistantPrompt({ project, object, references, question, history = [], memories = [], projectMap = '', allowRead = false }) {
+  const inc = (Array.isArray(references) ? references : []).filter(r => r && r.included === true && String(r.excerpt || '').trim()).slice(0, RETRIEVAL_MAX_INCLUDED_READ)
   const refs = inc.map((r, i) => {
     const kind = RETRIEVAL_SOURCE_LABELS[r.sourceType] || r.sourceType || '来源'
-    return `[R${i + 1}] ${kind} · ${String(r.title || r.sourceId || '未命名来源').replace(/\s+/g, ' ')}\n位置：${String(r.locator || '未记录').replace(/\s+/g, ' ')}（${r.chars || String(r.excerpt || '').length} 字，按预算仅为片段）\n${String(r.excerpt || '')}`
+    return `[R${i + 1}] ${kind} · ${String(r.title || r.sourceId || '未命名来源').replace(/\s+/g, ' ')}${r.origin === 'pin' ? '（钉住）' : r.origin === 'read' ? '（延伸阅读）' : ''}${r.truncated ? `（共 ${Number(r.sourceChars) || '?'} 字，仅送前 ${r.chars || String(r.excerpt || '').length} 字）` : ''}\n位置：${String(r.locator || '未记录').replace(/\s+/g, ' ')}（${r.chars || String(r.excerpt || '').length} 字，按预算仅为片段）\n${String(r.excerpt || '')}`
   }).join('\n\n') || '（本次没有检索到可用的项目参考。不要使用未提供的材料补齐事实。）'
   const hist = (Array.isArray(history) ? history : []).filter(m => m && (m.role === 'user' || m.role === 'assistant') && String(m.content || '').trim()).slice(-8)
     .map(m => `${m.role === 'user' ? '作者' : '助手'}：${String(m.content).replace(/\s+/g, ' ').slice(0, 500)}`).join('\n') || '（无）'
   const mems = (Array.isArray(memories) ? memories : []).filter(m => m && String(m.text || '').trim()).slice(0, 30)
     .map((m, i) => `[M${i + 1}] ${ASSISTANT_MEMORY_LABELS[m.kind] || '项目约定'}：${String(m.text).replace(/\s+/g, ' ').slice(0, 1000)}（来源：${String(m.source && m.source.label || '作者确认').slice(0, 120)}）`).join('\n') || '（无）'
   const projectName = project && (project.title || project.name) ? (project.title || project.name) : '未命名项目'
-  const system = `你是写作台里的项目级学术写作助手。只能依据下面「本次实际参考」里的项目材料回答，不能用记忆、猜测或未提供的材料冒充项目证据。
+  const mapBlock = String(projectMap || '').trim()
+  const mapRule = `- 「项目地图」只是目录（章节结构 / 素材概况 / 可读取清单），不是证据：不能凭目录或常识编造 [R#]；要引用必须来自「本次实际参考」。`
+  const readRule = allowRead
+    ? mapRule + `
+- 当项目地图或本轮参考显示材料不足、而你需要读某份材料才能回答时，不要猜测，也不要用未读到的内容作答；在回答末尾输出一个 wd-need 代码块申请读取（最多 3 项，只能从项目地图「可读取（kind:id）」清单里选 kind 与 id）：
+\`\`\`wd-need
+{"read":[{"kind":"chapter","id":"c12"},{"kind":"refFulltext","id":"ATTKEY","locator":"PDF 第 12 页"}],"question":"为什么需要读"}
+\`\`\`
+系统会把申请交给作者确认；在拿到读取结果之前，不要假装已经读过。`
+    : mapRule
+  const system = `${mapBlock ? mapBlock + '\n\n' : ''}你是写作台里的项目级学术写作助手。只能依据下面「本次实际参考」里的项目材料回答，不能用记忆、猜测或未提供的材料冒充项目证据。${readRule}
 - 关键判断在该句末尾附上对应的 [R1]、[R2] 标记；标记必须来自下面列出的编号，不能编造。
 - 每条参考是检索采用的片段，不是全文；材料不足或没有覆盖时就直说，不要假装读完了全部。
 - 回答直接、可执行：先给判断，再给理由或改法。不要写空泛鼓励，不要假装已改文件。

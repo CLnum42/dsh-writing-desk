@@ -21,6 +21,10 @@ export const WORKSPACE_OBJECT_KINDS = Object.freeze([
 ])
 export const WORKSPACE_REF_TYPES = Object.freeze(['chapter', 'plan', 'outline', 'note', 'annotation', 'ref', 'refFulltext', 'fileChunk'])
 export const WORKSPACE_REF_MODES = Object.freeze(['fixed', 'retrieved', 'omitted'])
+export const WORKSPACE_REF_ORIGINS = Object.freeze(['object', 'pin', 'retrieval', 'read'])
+export const WORKSPACE_PINS_LIMIT = 20
+export const WORKSPACE_READ_REQUESTS_LIMIT = 3
+export const WORKSPACE_READABLE_KINDS = Object.freeze(['chapter', 'plan', 'note', 'annotation', 'ref', 'refFulltext', 'fileChunk'])
 export const WORKSPACE_OMIT_REASONS = Object.freeze(['off', 'budget', 'duplicate', 'notRelevant', 'other'])
 export const WORKSPACE_ARTIFACT_TYPES = Object.freeze([
   'answer', 'evidence_table', 'structure_proposal', 'work_draft', 'review_report', 'revision_proposal',
@@ -170,6 +174,44 @@ export function normalizeContextRef(raw) {
   // 引用编号（included 的 1 起始序号，对应回答里的 [R#]）；旧数据没有该字段，客户端按 included 顺序回退编号。
   const citeIndex = Math.floor(Number(raw.citeIndex))
   if (included && Number.isFinite(citeIndex) && citeIndex >= 1 && citeIndex <= 100) out.citeIndex = citeIndex
+  // B2：来源（object / pin / retrieval / read）；旧数据缺省按 mode 推断（fixed→object，其余→retrieval）。
+  out.origin = WORKSPACE_REF_ORIGINS.includes(raw.origin) ? raw.origin : (mode === 'fixed' ? 'object' : 'retrieval')
+  // 被预算截断的片段：truncated + 原文总字数（选区 / 长文）
+  if (raw.truncated === true) {
+    out.truncated = true
+    const sourceChars = Math.floor(Number(raw.sourceChars))
+    if (Number.isFinite(sourceChars) && sourceChars > excerpt.length) out.sourceChars = sourceChars
+  }
+  return out
+}
+
+/** 会话级「钉住」参考：只存定位信息（sourceType / sourceId / title / locator），原文每轮按当前内容重取。 */
+export function normalizePinRef(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const sourceType = String(raw.sourceType || '')
+  if (!WORKSPACE_READABLE_KINDS.includes(sourceType)) return null
+  const sourceId = cleanId(raw.sourceId, 200)
+  if (!sourceId) return null
+  return {
+    sourceType,
+    sourceId,
+    title: trimText(raw.title, 400),
+    locator: trimText(raw.locator, 300),
+  }
+}
+
+function normalizePinList(raw, { limit = WORKSPACE_PINS_LIMIT } = {}) {
+  const out = []
+  const seen = new Set()
+  for (const r of Array.isArray(raw) ? raw : []) {
+    const p = normalizePinRef(r)
+    if (!p) continue
+    const key = `${p.sourceType}|${p.sourceId}|${p.locator}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(p)
+    if (out.length >= limit) break
+  }
   return out
 }
 
@@ -209,6 +251,27 @@ function normalizeMessage(raw, now) {
     const ids = [...new Set(raw.artifactIds.map(x => cleanId(x, 160)).filter(Boolean))].slice(0, 50)
     if (ids.length) out.artifactIds = ids
   }
+  // B2-2：延伸阅读申请（wd-need）与状态；旧消息没有这两个字段。
+  if (Array.isArray(raw.readRequests)) {
+    const reqs = []
+    const seenReq = new Set()
+    for (const r of raw.readRequests) {
+      if (!r || typeof r !== 'object') continue
+      const kind = String(r.kind || '')
+      const id = cleanId(r.id, 200)
+      if (!WORKSPACE_READABLE_KINDS.includes(kind) || !id) continue
+      const key = `${kind}|${id}|${r.locator || ''}`
+      if (seenReq.has(key)) continue
+      seenReq.add(key)
+      reqs.push({ kind, id, locator: trimText(r.locator, 120), ...(trimText(r.question, 500) ? { question: trimText(r.question, 500) } : {}) })
+      if (reqs.length >= WORKSPACE_READ_REQUESTS_LIMIT) break
+    }
+    if (reqs.length) {
+      out.readRequests = reqs
+      out.readState = ['pending', 'done', 'dismissed'].includes(raw.readState) ? raw.readState : 'pending'
+    }
+  }
+  if (raw.origin === 'read') out.origin = 'read'
   if (raw.model && typeof raw.model === 'object') {
     const provider = cleanId(raw.model.provider, 120)
     const model = cleanId(raw.model.model, 200)
@@ -315,13 +378,16 @@ export function normalizeAssistantWorkspace(raw, { now = nowIso() } = {}) {
       seenMessages.add(m.id)
       messages.push(m)
     }
-    sessions.push({
+    const sessionOut = {
       id,
       title: trimText(rs.title, 120) || '新对话',
       createdAt,
       updatedAt: cleanIso(rs.updatedAt, createdAt),
       messages: messages.slice(-WORKSPACE_MESSAGES_LIMIT),
-    })
+    }
+    const pins = normalizePinList(rs.pins)
+    if (pins.length) sessionOut.pins = pins
+    sessions.push(sessionOut)
   }
   if (sessions.length > WORKSPACE_SESSIONS_LIMIT) {
     const keep = new Set(recentFirstByUpdatedAt(sessions).slice(0, WORKSPACE_SESSIONS_LIMIT).map(s => s.id))
@@ -386,11 +452,22 @@ export function updateAssistantSession(workspace, sid, patch = {}, { now = nowIs
   if (i < 0) fail('ASSISTANT_SESSION_NOT_FOUND', '会话不存在', 404)
   const hasTitle = Object.prototype.hasOwnProperty.call(patch, 'title')
   const hasActive = Object.prototype.hasOwnProperty.call(patch, 'active')
-  if (!hasTitle && !hasActive) fail('ASSISTANT_SESSION_PATCH_EMPTY', '没有可更新的会话字段')
+  const hasPins = Object.prototype.hasOwnProperty.call(patch, 'pins')
+  if (!hasTitle && !hasActive && !hasPins) fail('ASSISTANT_SESSION_PATCH_EMPTY', '没有可更新的会话字段')
   if (hasTitle && !String(patch.title || '').trim()) fail('ASSISTANT_SESSION_TITLE_EMPTY', '会话标题不能为空')
+  let pins = null
+  if (hasPins) {
+    if (!Array.isArray(patch.pins)) fail('ASSISTANT_PINS_INVALID', '钉住参考必须是数组')
+    pins = normalizePinList(patch.pins, { limit: WORKSPACE_PINS_LIMIT + 1 })
+    if (pins.length > WORKSPACE_PINS_LIMIT) fail('ASSISTANT_PINS_LIMIT', `每个会话最多钉住 ${WORKSPACE_PINS_LIMIT} 条参考`, 409)
+  }
   const at = now
   const next = fresh(doc, at)
   if (hasTitle) next.sessions[i].title = trimText(patch.title, 120)
+  if (hasPins) {
+    if (pins.length) next.sessions[i].pins = pins
+    else delete next.sessions[i].pins
+  }
   next.sessions[i].updatedAt = at
   if (hasActive) {
     if (patch.active) next.activeSessionId = sid
@@ -423,6 +500,37 @@ export function appendAssistantMessage(workspace, sid, rawMessage, { now = nowIs
   const cur = doc.sessions[i]
   next.sessions[i] = { ...cur, updatedAt: msg.at, messages: [...cur.messages, msg].slice(-WORKSPACE_MESSAGES_LIMIT) }
   return { workspace: normalizeAssistantWorkspace(next, { now }), message: msg }
+}
+
+/** 更新单条消息的受限字段（B2-2：阅读申请处理状态；readState 只允许 pending / done / dismissed）。 */
+export function updateAssistantMessage(workspace, sid, mid, patch = {}, { now = nowIso() } = {}) {
+  const doc = normalizeAssistantWorkspace(workspace, { now })
+  const i = sessionIndex(doc, sid)
+  if (i < 0) fail('ASSISTANT_SESSION_NOT_FOUND', '会话不存在', 404)
+  const mi = doc.sessions[i].messages.findIndex(m => m.id === mid)
+  if (mi < 0) fail('ASSISTANT_MESSAGE_NOT_FOUND', '消息不存在', 404)
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) fail('ASSISTANT_MESSAGE_PATCH_INVALID', '消息更新无效')
+  const cur = doc.sessions[i].messages[mi]
+  const merged = { ...cur }
+  let changed = false
+  if (Object.prototype.hasOwnProperty.call(patch, 'readState')) {
+    if (!['pending', 'done', 'dismissed'].includes(patch.readState)) fail('ASSISTANT_READ_STATE_INVALID', '阅读申请状态无效')
+    if (!cur.readRequests || !cur.readRequests.length) fail('ASSISTANT_READ_NOT_FOUND', '这条消息没有阅读申请', 400)
+    merged.readState = patch.readState
+    changed = true
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, 'content')) {
+    const content = cleanText(patch.content, WORKSPACE_MESSAGE_CHARS_LIMIT)
+    if (!content.trim()) fail('ASSISTANT_MESSAGE_EMPTY', '消息内容不能为空')
+    merged.content = content
+    merged.editedAt = cleanIso(patch.at, now)
+    changed = true
+  }
+  if (!changed) fail('ASSISTANT_MESSAGE_PATCH_EMPTY', '没有可更新的消息字段')
+  const next = fresh(doc, now)
+  next.sessions[i].messages[mi] = normalizeMessage(merged, now)
+  next.sessions[i].updatedAt = now
+  return { workspace: normalizeAssistantWorkspace(next, { now }), message: next.sessions[i].messages[mi] }
 }
 
 /** 根据成果项状态派生成果的汇总状态。单项已应用而仍有待处理项 → partially_applied。 */

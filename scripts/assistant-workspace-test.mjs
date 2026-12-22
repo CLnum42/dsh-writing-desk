@@ -10,6 +10,9 @@ import {
   normalizeAssistantWorkspace,
   normalizeWorkspaceObject,
   normalizeContextRef,
+  normalizePinRef,
+  updateAssistantMessage,
+  WORKSPACE_PINS_LIMIT,
   createAssistantSession,
   updateAssistantSession,
   deleteAssistantSession,
@@ -230,6 +233,48 @@ const t3 = '2026-12-21T12:03:00.000Z'
       && normalizeContextRef({ sourceType: 'note', sourceId: 'n3', excerpt: '旧数据', included: true }).citeIndex === undefined
       && normalizeContextRef({ sourceType: 'note', sourceId: 'n4', excerpt: '非法值', included: true, citeIndex: 'x' }).citeIndex === undefined,
     refs.map(r => r.citeIndex))
+}
+
+{
+  // B2-1：钉住参考（pins）归一化与更新、origin / truncated 透传
+  const base = { schema: 1, revision: 1, activeSessionId: 's', sessions: [{ id: 's', title: '钉住', messages: [] }], artifacts: [] }
+  const p1 = normalizePinRef({ sourceType: 'note', sourceId: 'n1', title: '笔记一', locator: 'x' })
+  const pinAdded = updateAssistantSession(base, 's', { pins: [
+    p1, { sourceType: 'ref', sourceId: 'K1', title: '文献一' }, { sourceType: 'bogus', sourceId: 'z' }, { sourceType: 'note', sourceId: '' }, p1,
+  ] }, { now: '2026-12-22T01:00:00.000Z' })
+  const gotPins = pinAdded.sessions[0].pins
+  check('B2-1：会话 pins 只保留合法 sourceType / sourceId，去重，最多 20 条；空数组清掉字段',
+    gotPins.length === 2 && gotPins[0].sourceType === 'note' && gotPins[0].sourceId === 'n1' && gotPins[1].sourceType === 'ref'
+      && updateAssistantSession(pinAdded, 's', { pins: [] }).sessions[0].pins === undefined
+      && WORKSPACE_PINS_LIMIT === 20,
+    gotPins)
+  let over = null
+  try { updateAssistantSession(base, 's', { pins: Array.from({ length: 21 }, (_, i) => ({ sourceType: 'note', sourceId: `n${i}` })) }) } catch (e) { over = e }
+  check('B2-1：pins 超过 20 条报 ASSISTANT_PINS_LIMIT（409）', !!over && over.code === 'ASSISTANT_PINS_LIMIT' && over.status === 409, over && over.code)
+
+  const ws = normalizeAssistantWorkspace({ ...base, sessions: [{ id: 's', title: 't', pins: gotPins, messages: [] }] })
+  const withRef = normalizeContextRef({ sourceType: 'note', sourceId: 'n1', excerpt: '摘录', included: true, mode: 'fixed', origin: 'pin', truncated: true, sourceChars: 5000 })
+  const oldRef = normalizeContextRef({ sourceType: 'note', sourceId: 'n2', excerpt: '旧', included: true, mode: 'fixed' })
+  const retRef = normalizeContextRef({ sourceType: 'note', sourceId: 'n3', excerpt: '旧', included: true, mode: 'retrieved' })
+  check('B2-1：ContextRef 归一带 origin（缺省按 mode 推断）与 truncated / sourceChars',
+    ws.sessions[0].pins.length === 2 && withRef.origin === 'pin' && withRef.truncated === true && withRef.sourceChars === 5000
+      && oldRef.origin === 'object' && retRef.origin === 'retrieval' && oldRef.truncated === undefined, [withRef, oldRef.origin, retRef.origin])
+
+  // B2-2：阅读申请字段与 updateAssistantMessage
+  const wdoc = { ...base, sessions: [{ id: 's', title: 't', messages: [
+    { id: 'a1', role: 'assistant', content: '想读一下', readRequests: [{ kind: 'chapter', id: 'c1' }, { kind: 'bad', id: 'x' }, { kind: 'refFulltext', id: 'ATT1', locator: 'PDF 第 12 页', question: '为什么' }] },
+    { id: 'a2', role: 'assistant', content: '无申请' },
+  ] }], artifacts: [] }
+  const nw = normalizeAssistantWorkspace(wdoc)
+  const ra = nw.sessions[0].messages[0]
+  check('B2-2：消息 readRequests 只留合法 kind / id（≤3），缺省 readState=pending；无申请消息不带字段',
+    ra.readRequests.length === 2 && ra.readState === 'pending' && ra.readRequests[1].kind === 'refFulltext' && ra.readRequests[1].question === '为什么'
+      && nw.sessions[0].messages[1].readRequests === undefined)
+  const upd = updateAssistantMessage(nw, 's', 'a1', { readState: 'done' }, { now: '2026-12-22T02:00:00.000Z' })
+  check('B2-2：updateAssistantMessage 可把 readState 改为 done / dismissed，拒绝非法值',
+    upd.message.readState === 'done' && upd.workspace.sessions[0].messages[0].readState === 'done'
+      && (() => { try { updateAssistantMessage(nw, 's', 'a1', { readState: 'weird' }) } catch (e) { return e.code === 'ASSISTANT_READ_STATE_INVALID' } return false })()
+      && (() => { try { updateAssistantMessage(nw, 's', 'a2', { readState: 'done' }) } catch (e) { return e.code === 'ASSISTANT_READ_NOT_FOUND' } return false })())
 }
 
 console.log(`\nassistant workspace ok（${passed} 项）`)

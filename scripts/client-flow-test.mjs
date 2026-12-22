@@ -242,6 +242,19 @@ function makeFetch() {
       if (body.baseRevision != null && Number(body.baseRevision) !== doc.revision) return json({ error: '工作区冲突', code: 'ASSISTANT_WORKSPACE_CONFLICT', currentRevision: doc.revision }, 409)
       if (typeof body.title === 'string' && body.title.trim()) session.title = body.title.trim()
       if (Object.prototype.hasOwnProperty.call(body || {}, 'active')) doc.activeSessionId = body.active ? session.id : ''
+      if (Array.isArray(body.pins)) {
+        const seenPin = new Set(); const pins = []
+        for (const p of body.pins) {
+          if (!p || !['chapter', 'plan', 'note', 'annotation', 'ref', 'refFulltext', 'fileChunk'].includes(p.sourceType) || !p.sourceId) continue
+          const key = `${p.sourceType}|${p.sourceId}|${p.locator || ''}`
+          if (seenPin.has(key)) continue
+          seenPin.add(key); pins.push({ sourceType: p.sourceType, sourceId: String(p.sourceId), title: String(p.title || ''), locator: String(p.locator || '') })
+          if (pins.length > 20) break
+        }
+        if (pins.length > 20) return json({ error: '每个会话最多钉住 20 条参考', code: 'ASSISTANT_PINS_LIMIT' }, 409)
+        if (pins.length) session.pins = pins
+        else delete session.pins
+      }
       session.updatedAt = awStamp(); doc.revision++; doc.updatedAt = session.updatedAt
       return awReply(doc, { session })
     }
@@ -440,7 +453,35 @@ function makeFetch() {
       const c1 = mk(1, 'chapter', chapterId, chapterTitle, chapterExcerpt, true, 'fixed')
       const c2 = mk(2, 'note', 'n1', '已挂的笔记', '笔记里写着本章的关键材料。', true, 'retrieved')
       const c3 = mk(3, 'annotation', 'a1', '批注：补充证据', '这条批注超出本次预算，没有送入模型。', false, 'omitted')
-      const included = [c1, c2]; const omitted = [c3]; const candidates = [c1, c2, c3]
+      let included = [c1, c2]; let omitted = [c3]; let candidates = [c1, c2, c3]
+      const pinReqs = Array.isArray(body.pins) ? body.pins.slice(0, 20) : []
+      if (pinReqs.length) {
+        const pinCands = pinReqs.map((p, i) => {
+          const pinEx = `钉住摘录：${p.title || p.sourceId}`
+          return {
+            id: `rctx_pin_${i + 1}`, sourceType: p.sourceType, sourceId: String(p.sourceId), chunkId: `mock_pin_${i + 1}`,
+            title: p.title || p.sourceId, locator: p.locator || '开头', excerpt: pinEx, excerptHash: 'b'.repeat(64), chars: pinEx.length,
+            included: i < 6, mode: i < 6 ? 'fixed' : 'omitted', origin: 'pin', ...(i < 6 ? {} : { omitReason: 'budget' }),
+            score: null, rank: i + 1, start: null, end: null,
+          }
+        })
+        const incRaw = [...pinCands.filter(c => c.included), c1, c2].slice(0, 6)
+        incRaw.forEach((c, i) => { c.included = true; c.citeIndex = i + 1 })
+        const candRaw = [...pinCands, c1, c2, c3]
+        candRaw.forEach((c, i) => { c.rank = i + 1 })
+        included = incRaw
+        candidates = candRaw
+        omitted = candRaw.filter(c => !c.included)
+        omitted.forEach(c => { c.included = false; c.mode = 'omitted'; c.omitReason = c.omitReason || 'budget' })
+        return json({ receipt: {
+          version: 'r4-keyword-v2', indexVersion: 'r4idx_mock_01', query: q, queries: [q, `${chapterTitle} ${q}`], queryTokens: ['这段', '段如'], mode: 'keyword',
+          budgetMode: 'qa', mapVersion: 'map_mock_0001', pinnedCount: pinCands.filter(c => c.included).length, truncatedCount: 0,
+          candidates, included, omitted,
+          groups: [],
+          budget: { maxCandidates: 12, maxIncluded: 6, maxChars: 600, maxTotalChars: 8000, usedChars: included.reduce((n, c) => n + c.chars, 0), includedCount: included.length, omittedCount: omitted.length, budgetMode: 'qa' },
+          notFound: false,
+        } })
+      }
       return json({ receipt: {
         version: 'r4-keyword-v1', indexVersion: 'r4idx_mock_01', query: q, queryTokens: ['这段', '段如'], mode: 'keyword',
         candidates, included, omitted,
@@ -1182,6 +1223,7 @@ const factorySrc = `
     assistantV2FillMarkdown, assistantV2MessageTextNode, assistantV2PaintLive, assistantV2ListStuck, aiMarkdownNodes, renderChatMarkdown,
     assistantV2DecorateCitation, assistantV2OpenRefPreview, assistantV2CiteMapFromRefs, assistantV2RefCiteNumbers,
     openMaterialPeek, materialPeekPreviewable, materialPeekPageOf, openNotePeekModal,
+    assistantV2PinCandidates, assistantV2PinFromRef, assistantV2PinKey, assistantV2AddPins, assistantV2RemovePin,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -5751,6 +5793,123 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   client.assistantV2State.open = true
   client.render(); await sleep(10)
 
+  client.saveAppPrefs({ assistantWorkspaceV2: oldPref === true, aiRetainChats: oldRetain !== false })
+  client.assistantV2PrefChanged(oldPref === true); await sleep(260)
+  if (oldAiWorkspace === undefined) delete server.aiWorkspace
+  else server.aiWorkspace = oldAiWorkspace
+  client.render()
+}
+
+/* ── B2-1：钉住参考 pins（选择器 / 参考面板钉住区 / 下一轮 retrieve 自动带 pins） ── */
+{
+  const oldPref = client.appPref('assistantWorkspaceV2', false)
+  const oldRetain = client.appPref('aiRetainChats', true)
+  const oldAiWorkspace = server.aiWorkspace
+  client.saveAppPrefs({ assistantWorkspaceV2: true, aiRetainChats: true })
+  server.aiWorkspace = {
+    schema: 1, revision: 1, activeSessionId: 's_b2', updatedAt: '2026-12-22T01:00:00.000Z',
+    sessions: [{ id: 's_b2', title: '钉住测试', createdAt: '2026-12-22T01:00:00.000Z', updatedAt: '2026-12-22T01:00:00.000Z', messages: [] }],
+    artifacts: [],
+  }
+  await client.selectProject('p1'); await sleep(35)
+  client.toggleAssistantV2(); await sleep(20)
+  const objSelB2 = host.querySelector('[data-aw-object-select]')
+  if (objSelB2) { objSelB2.value = 'chapter:c2'; fire(objSelB2, 'change', { target: objSelB2 }); await sleep(5) }
+  const cands = client.assistantV2PinCandidates()
+  check('B2-1：钉住选择器候选来自本项目章节正文 / 笔记 / 文献（只列真实存在的）',
+    Array.isArray(cands) && cands.length > 0 && cands.every(x => x.sourceType && x.sourceId && x.title)
+      && cands.some(x => x.sourceType === 'chapter' && x.sourceId === 'c2') && cands.some(x => x.sourceType === 'note'),
+    cands.slice(0, 6).map(x => `${x.sourceType}:${x.sourceId}`))
+
+  client.assistantV2State.draft = '这段如何更有说服力？'
+  await client.assistantV2Send(); await sleep(20)
+  const b2Toggle = host.querySelector('[data-aw-refs-toggle]')
+  if (b2Toggle && !host.querySelector('[data-aw-refs-panel]')) { b2Toggle.click(); await sleep(10) }
+  const b2Panel = host.querySelector('[data-aw-refs-panel]')
+  const pinBox0 = b2Panel && b2Panel.querySelector('[data-aw-pins]')
+  check('B2-1：参考面板顶部有钉住区（0/20）与「＋ 添加参考」，未钉住时给出说明',
+    !!pinBox0 && textOf(pinBox0).includes('钉住（0/20）') && !!pinBox0.querySelector('[data-aw-pin-add]')
+      && textOf(pinBox0).includes('还没有钉住参考'))
+
+  const pinBtn0 = b2Panel && b2Panel.querySelector('[data-aw-ref-pin]')
+  const beforePinPatch = calls.length
+  if (pinBtn0) pinBtn0.click()
+  await sleep(25)
+  const pinPatchCall = calls.slice(beforePinPatch).find(c => c.method === 'PATCH' && c.path === '/projects/p1/assistant/sessions/s_b2' && c.body && Array.isArray(c.body.pins))
+  const pinnedSession = client.assistantV2State.workspace.sessions.find(s => s.id === 's_b2')
+  check('B2-1：点已读参考的「钉住」→ PATCH 会话 pins（带 baseRevision），面板钉住区计数变成 1/20',
+    !!pinBtn0 && !!pinPatchCall && pinPatchCall.body.pins.length === 1 && pinPatchCall.body.baseRevision != null
+      && pinnedSession && pinnedSession.pins && pinnedSession.pins.length === 1
+      && !!host.querySelector('[data-aw-pin]') && textOf(host.querySelector('[data-aw-pins]')).includes('钉住（1/20）'),
+    pinPatchCall && pinPatchCall.body.pins)
+
+  if (!host.querySelector('[data-aw-refs-panel]')) { const t = host.querySelector('[data-aw-refs-toggle]'); if (t) { t.click(); await sleep(10) } }
+  const pinAddBtn = host.querySelector('[data-aw-pin-add]')
+  if (pinAddBtn) pinAddBtn.click()
+  await sleep(10)
+  const pickerList = doc.body.querySelector('[data-aw-pin-list]')
+  const pinSearch = doc.body.querySelector('[data-aw-pin-search]')
+  check('B2-1：添加参考弹窗列出可钉住材料（排除已钉住），带搜索框与「钉住所选」',
+    !!pickerList && !!pinSearch && !!doc.body.querySelector('[data-aw-pin-save]')
+      && pickerList.querySelectorAll('[data-aw-pin-pick]').length > 0
+      && pickerList.querySelectorAll('[data-aw-pin-pick]').length < cands.length)
+  const firstPinKey = pinnedSession && pinnedSession.pins && pinnedSession.pins[0] ? `${pinnedSession.pins[0].sourceType}|${pinnedSession.pins[0].sourceId}` : ''
+  const pickEls = pickerList ? pickerList.querySelectorAll('[data-aw-pin-pick]') : []
+  const pickOne = pickEls.find(x => x.dataset.awPinPick !== firstPinKey) || pickEls[0]
+  const pickKey = pickOne && pickOne.dataset.awPinPick
+  if (pinSearch) { pinSearch.value = '不存在的标题 zzz'; fire(pinSearch, 'input', { target: pinSearch }) }
+  await sleep(5)
+  check('B2-1：选择器搜索过滤（无匹配时给出说明、无勾选项）',
+    !!pickerList && pickerList.querySelectorAll('[data-aw-pin-pick]').length === 0 && textOf(pickerList).includes('没有匹配的可钉住材料'))
+  if (pinSearch) { pinSearch.value = ''; fire(pinSearch, 'input', { target: pinSearch }) }
+  await sleep(5)
+  const pickOne2 = pickerList.querySelector(`[data-aw-pin-pick="${pickKey}"]`)
+  if (pickOne2) { pickOne2.checked = true; fire(pickOne2, 'change', { target: pickOne2 }) }
+  const beforePickerSave = calls.length
+  const pinSaveBtn = doc.body.querySelector('[data-aw-pin-save]')
+  if (pinSaveBtn && pinSaveBtn.click) pinSaveBtn.click()
+  await sleep(30)
+  const pickerPatch = calls.slice(beforePickerSave).find(c => c.method === 'PATCH' && c.path === '/projects/p1/assistant/sessions/s_b2')
+  const sessionAfterPick = client.assistantV2State.workspace.sessions.find(s => s.id === 's_b2')
+  check('B2-1：选择器保存 → 合并进会话 pins（已有 + 所选，不重复），弹窗关闭',
+    !!pickerPatch && Array.isArray(pickerPatch.body.pins) && pickerPatch.body.pins.length === 2
+      && !doc.body.querySelector('[data-aw-pin-list]')
+      && sessionAfterPick.pins.length === 2
+      && sessionAfterPick.pins.some(p => `${p.sourceType}|${p.sourceId}` === pickKey),
+    pickerPatch && pickerPatch.body.pins)
+
+  client.assistantV2State.draft = '再说说这一节的论证？'
+  const beforePinnedSend = calls.length
+  await client.assistantV2Send(); await sleep(25)
+  const pinnedRetrieve = calls.slice(beforePinnedSend).find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/retrieve')
+  const pinnedReceipt = client.assistantV2State.lastReceipt
+  check('B2-1：下一轮 retrieve 自动带会话 pins 与上一句 lastUser；回执 included 前两条是 origin:pin（citeIndex 1–2）',
+    !!pinnedRetrieve && Array.isArray(pinnedRetrieve.body.pins) && pinnedRetrieve.body.pins.length === 2
+      && typeof pinnedRetrieve.body.lastUser === 'string' && pinnedRetrieve.body.lastUser.includes('这段如何更有说服力')
+      && pinnedReceipt && pinnedReceipt.included[0].origin === 'pin' && pinnedReceipt.included[1].origin === 'pin'
+      && pinnedReceipt.included[0].citeIndex === 1 && pinnedReceipt.included[1].citeIndex === 2,
+    { pins: pinnedRetrieve && pinnedRetrieve.body.pins && pinnedRetrieve.body.pins.length, rec: pinnedReceipt && pinnedReceipt.included.slice(0, 3).map(x => [x.citeIndex, x.origin]) })
+  const b2Row = host.querySelector('[data-aw-refs-toggle]')
+  check('B2-1：参考细行主文本显示「钉住 2」', !!b2Row && textOf(b2Row).includes('钉住 2'), b2Row && textOf(b2Row))
+  if (b2Row && !host.querySelector('[data-aw-refs-panel]')) { b2Row.click(); await sleep(10) }
+  const b2Panel3 = host.querySelector('[data-aw-refs-panel]')
+  check('B2-1：展开面板：钉住区列出 2 条（类型 + 标题 + 移除）；origin:pin 的参考带「钉住」徽章、不再重复给钉住按钮',
+    !!b2Panel3 && textOf(b2Panel3.querySelector('[data-aw-pins]')).includes('钉住（2/20）')
+      && b2Panel3.querySelectorAll('[data-aw-pin]').length === 2 && b2Panel3.querySelectorAll('[data-aw-pin-remove]').length === 2
+      && b2Panel3.querySelectorAll('[data-aw-ref-pinned]').length >= 2
+      && b2Panel3.querySelectorAll('[data-aw-ref-pin]').length === 1
+      && b2Panel3.querySelectorAll('[data-aw-ref]').filter(r => r.querySelector('[data-aw-ref-pinned]')).every(r => !r.querySelector('[data-aw-ref-pin]')),
+    b2Panel3 && { pins: b2Panel3.querySelectorAll('[data-aw-pin]').length, pinBtns: b2Panel3.querySelectorAll('[data-aw-ref-pin]').length })
+  const removeBtns = b2Panel3 ? b2Panel3.querySelectorAll('[data-aw-pin-remove]') : []
+  const beforeRemove = calls.length
+  if (removeBtns[0]) removeBtns[0].click()
+  await sleep(25)
+  const removePatch = calls.slice(beforeRemove).find(c => c.method === 'PATCH' && c.path === '/projects/p1/assistant/sessions/s_b2')
+  check('B2-1：钉住区点「移除」→ PATCH 会话 pins 去掉该条（剩 1 条）',
+    !!removePatch && Array.isArray(removePatch.body.pins) && removePatch.body.pins.length === 1
+      && client.assistantV2State.workspace.sessions.find(s => s.id === 's_b2').pins.length === 1)
+
+  client.closeAssistantV2(); await sleep(5)
   client.saveAppPrefs({ assistantWorkspaceV2: oldPref === true, aiRetainChats: oldRetain !== false })
   client.assistantV2PrefChanged(oldPref === true); await sleep(260)
   if (oldAiWorkspace === undefined) delete server.aiWorkspace

@@ -9,6 +9,7 @@ import { normalizeAiThreads, upsertAiThread, aiThreadScopeKey } from '../ai-thre
 import { normalizeAiTasks, AI_TASKS_SCHEMA, AI_TASK_LABELS } from '../ai-tasks.js'
 import * as AssistantWorkspace from '../assistant-workspace.js'
 import * as AssistantRetrieval from '../assistant-retrieval.js'
+import * as AssistantContext from '../assistant-context.js'
 import * as ProjectRetrievalIndex from '../retrieval-index.js'
 import * as AssistantWriteback from '../assistant-writeback.js'
 import * as AssistantMemory from '../assistant-memory.js'
@@ -404,8 +405,18 @@ export function createAssistantHandlers(shared) {
         const references = (Array.isArray(b.references) ? b.references : [])
           .map(AssistantWorkspace.normalizeContextRef).filter(ref => ref && ref.included === true).slice(0, AssistantRetrieval.RETRIEVAL_MAX_INCLUDED)
         const memories = AssistantMemory.assistantMemoryForPrompt(AssistantMemory.normalizeAssistantMemory(store.getAssistantMemory(id)))
+        // B2：项目地图（目录，只读元数据）+ wd-need 规则；地图不是证据，不占参考预算
+        let projectMap = ''
+        try {
+          const ctxData = AssistantContext.collectAssistantContextData(store, id)
+          const wsDoc = AssistantWorkspace.normalizeAssistantWorkspace(store.getAiWorkspace(id))
+          const activeSess = wsDoc.sessions.find(x => x.id === wsDoc.activeSessionId) || null
+          projectMap = AssistantContext.buildAssistantProjectMap({
+            ...ctxData, object, pins: (activeSess && activeSess.pins) || [],
+          }).text
+        } catch { projectMap = '' }
         built = AssistantRetrieval.buildWorkspaceAssistantPrompt({
-          project, object, references, question, history: messages.slice(0, -1), memories,
+          project, object, references, question, history: messages.slice(0, -1), memories, projectMap, allowRead: true,
         })
         sources = references
       } else if (mode === 'chapter') {
@@ -496,6 +507,22 @@ export function createAssistantHandlers(shared) {
       const object = b.object == null ? null : AssistantWorkspace.normalizeWorkspaceObject(b.object)
       if (b.object != null && !object) throw workspaceHttpError('ASSISTANT_OBJECT_INVALID', '本轮对象类型或结构无效')
       if (object) assertWorkspaceObject(id, object)
+      // B2：钉住参考（会话级，作者显式）与多查询扩展；地图版本写进回执便于排查
+      const rawPins = Array.isArray(b.pins) ? b.pins : []
+      const pins = rawPins.map(AssistantWorkspace.normalizePinRef).filter(Boolean).slice(0, AssistantWorkspace.WORKSPACE_PINS_LIMIT)
+      const budgetMode = b.budgetMode === 'read' ? 'read' : 'qa'
+      const queries = AssistantContext.expandQueries(query, object, typeof b.lastUser === 'string' ? b.lastUser : '')
+      let ctxData = null
+      let resolvedPins = []
+      let droppedPins = 0
+      let mapVersion = ''
+      try {
+        ctxData = AssistantContext.collectAssistantContextData(store, id)
+        const resolved = AssistantContext.resolvePinRefs(pins, ctxData)
+        resolvedPins = resolved.refs
+        droppedPins = resolved.dropped
+        mapVersion = AssistantContext.buildAssistantProjectMap({ ...ctxData, object, pins }).mapVersion
+      } catch { ctxData = null }
       // 全文层 P0：索引与分词表走 <dataDir>/derived/index/<pid>.json 持久缓存（见 src/retrieval-index.js）
       const index = ProjectRetrievalIndex.buildProjectRetrievalIndex(store, id)
       // P2 混合召回（默认关）：开关打开且端点可用时，BM25 ∪ 向量 Top-K 按 RRF 融合；失败只回落 BM25，不让检索报错
@@ -505,12 +532,14 @@ export function createAssistantHandlers(shared) {
         if (vector && vector.ok) vector.minScore = Embeddings.EMBEDDING_MIN_SCORE
       } catch (e) { vector = { ok: false, model: '', message: (e && e.message) || '向量检索不可用' } }
       const receipt = AssistantRetrieval.buildRetrievalReceipt(index, {
-        query, object, vector,
+        query, queries, object, pins: resolvedPins, budgetMode, vector,
         ...(b.maxCandidates != null ? { maxCandidates: b.maxCandidates } : {}),
         ...(b.maxIncluded != null ? { maxIncluded: b.maxIncluded } : {}),
         ...(b.maxChars != null ? { maxChars: b.maxChars } : {}),
         ...(b.maxTotalChars != null ? { maxTotalChars: b.maxTotalChars } : {}),
       })
+      receipt.mapVersion = mapVersion
+      receipt.droppedPins = droppedPins
       return { receipt }
     },
 
@@ -614,6 +643,7 @@ export function createAssistantHandlers(shared) {
         const workspace = AssistantWorkspace.updateAssistantSession(doc, sid, {
           ...(Object.prototype.hasOwnProperty.call(b, 'title') ? { title: b.title } : {}),
           ...(Object.prototype.hasOwnProperty.call(b, 'active') ? { active: !!b.active } : {}),
+          ...(Object.prototype.hasOwnProperty.call(b, 'pins') ? { pins: b.pins } : {}),
         })
         return { workspace, session: workspace.sessions.find(s => s.id === sid) || null }
       })

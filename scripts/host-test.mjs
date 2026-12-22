@@ -3372,6 +3372,65 @@ console.log('zotero import unit ok')
   console.log('R4 retrieval api + workspace prompt ok')
 }
 
+// ── B2-1：钉住 pins（PATCH 会话）+ retrieve 钉住优先 / 多查询 / 地图版本 + 项目地图注入 workspace prompt ──
+{
+  const b2pid = (await J('POST', '/projects', { name: 'B2 上下文测试' })).project.id
+  await J('PUT', `/projects/${b2pid}/outline`, { chapters: [
+    { id: 'b2c1', title: '绪论', draft: '绪论正文：研究缘起与问题意识。', plan: '绪论规划：先写背景，再提问题。', children: [{ id: 'b2c1a', title: '研究问题', draft: '研究问题正文内容。', children: [] }] },
+    { id: 'b2c2', title: '综述', draft: '', children: [] },
+  ] })
+  await J('POST', `/projects/${b2pid}/notes`, { title: '绪论笔记', content: '绪论笔记：问题意识来自课堂观察。' })
+  const bstore = (await import('../src/store.js')).createStore(dataDir)
+  const bnotes = bstore.getNotes(b2pid)
+  bstore.saveRefs(b2pid, [{ key: 'B2REF', itemType: 'journalArticle', title: '问题意识与学术写作', creators: [{ lastName: '周' }], date: '2021', abstractNote: '问题意识的形成。' }])
+  const bnoteId = bnotes[0].id
+  const created = await J('POST', `/projects/${b2pid}/assistant/sessions`, { title: '上下文会话' })
+  const bsid = created.session.id
+  let brev = created.workspace.revision
+  const overPins = await fetch(`${base}/projects/${b2pid}/assistant/sessions/${bsid}`, {
+    method: 'PATCH', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ pins: Array.from({ length: 21 }, (_, i) => ({ sourceType: 'note', sourceId: `n${i}` })), baseRevision: brev }),
+  })
+  const overJson = await overPins.json()
+  if (overPins.status !== 409 || overJson.code !== 'ASSISTANT_PINS_LIMIT') throw new Error('B2-1：钉住 > 20 应 409：' + JSON.stringify(overJson))
+  const pinPatch = await J('PATCH', `/projects/${b2pid}/assistant/sessions/${bsid}`, {
+    pins: [
+      { sourceType: 'note', sourceId: bnoteId, title: '绪论笔记' },
+      { sourceType: 'ref', sourceId: 'B2REF', title: '问题意识与学术写作' },
+      { sourceType: 'chapter', sourceId: 'b2c1', title: '绪论' },
+      { sourceType: 'note', sourceId: 'ghost', title: '不存在' },
+      { sourceType: 'bogus', sourceId: 'x' },
+    ],
+    baseRevision: brev,
+  })
+  brev = pinPatch.workspace.revision
+  const savedPins = pinPatch.workspace.sessions.find(s => s.id === bsid).pins
+  if (!savedPins || savedPins.length !== 4 || savedPins[3].sourceId !== 'ghost') throw new Error('B2-1：pins 应保存 4 条（非法 sourceType 丢弃，存在性在读取时再校验）：' + JSON.stringify(savedPins))
+
+  const rB2 = await J('POST', `/projects/${b2pid}/assistant/retrieve`, {
+    query: '这节还缺什么论证？', object: { kind: 'chapter', targetId: 'b2c1a', title: '研究问题' },
+    pins: savedPins, lastUser: '上一轮问的是问题意识',
+  })
+  const recB2 = rB2.receipt
+  if (!/^map_/.test(String(recB2.mapVersion || ''))) throw new Error('B2-1：retrieve 回执应带 mapVersion：' + JSON.stringify(recB2.mapVersion))
+  if (!Array.isArray(recB2.queries) || recB2.queries.length < 2 || recB2.queries.length > 3) throw new Error('B2-1：retrieve 应返回多查询 queries（2–3 条）：' + JSON.stringify(recB2.queries))
+  if (recB2.droppedPins !== 1) throw new Error('B2-1：不存在的钉住项应在解析时丢弃并计数：' + recB2.droppedPins)
+  const pinCands = recB2.candidates.filter(c => c.origin === 'pin')
+  if (pinCands.length < 3 || recB2.candidates[0].origin !== 'pin' || recB2.included[0].origin !== 'pin' || recB2.included[0].citeIndex !== 1
+    || !recB2.included.some(x => x.origin === 'pin' && x.sourceId === bnoteId)) throw new Error('B2-1：钉住项应排最前、进入 included 且 citeIndex=1：' + JSON.stringify(recB2.included.map(x => [x.citeIndex, x.origin, x.sourceId])))
+  if (!recB2.included.some(x => x.sourceType === 'chapter' && x.sourceId === 'b2c1a' && x.origin === 'object')) throw new Error('B2-1：对象固定片段应带 origin:object：' + JSON.stringify(recB2.included.map(x => [x.origin, x.sourceType, x.sourceId])))
+
+  const b2chat = await fetch(`${base}/projects/${b2pid}/assistant/chat`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ mode: 'workspace', object: { kind: 'chapter', targetId: 'b2c1a', title: '研究问题' }, references: recB2.candidates, provider: 'mock', model: 'mock-fast', messages: [{ role: 'user', content: '这节还缺什么论证？' }] }),
+  })
+  if (!b2chat.ok) throw new Error('B2-1：workspace chat 失败：' + b2chat.status)
+  if (!lastLlmSystem.startsWith('【项目地图】') || !lastLlmSystem.includes('不是证据') || !lastLlmSystem.includes('wd-need')) throw new Error('B2-1：system 开头应注入项目地图 + 不是证据规则 + wd-need 读取规则')
+  if (!lastLlmSystem.includes('绪论') || !lastLlmSystem.includes('研究问题') || !lastLlmSystem.includes('可读取（kind:id）：')) throw new Error('B2-1：项目地图应含章节结构（含目标章节）与可读取清单：' + lastLlmSystem.slice(0, 400))
+  if (!lastLlmPrompt.includes('（钉住）') || !lastLlmPrompt.includes('[R1] 作者笔记 · 绪论笔记（钉住）')) throw new Error('B2-1：prompt 的 [R1] 应是钉住项并带（钉住）标记：' + lastLlmPrompt.slice(0, 300))
+  console.log('B2-1 pins + project map + retrieve ok')
+}
+
 // ── 全文层 P0：/fulltext 状态 / 提取 / 读全文 / 删除 / 清理 + refFulltext 检索 + 归档只读 ──
 {
   const ftBin = '/tmp/wd-test-fulltext-bin'

@@ -589,7 +589,13 @@
       let session = assistantV2ActiveSession()
       render()
       try {
-        const rr = await api(`/projects/${pid}/assistant/retrieve`, { method: 'POST', body: { query: text, object } })
+        const pinList = session && Array.isArray(session.pins) ? session.pins : []
+        const prevUsers = session && Array.isArray(session.messages) ? session.messages.filter(m => m && m.role === 'user' && String(m.content || '').trim()) : []
+        const lastUser = prevUsers.length ? String(prevUsers[prevUsers.length - 1].content || '').slice(-500) : ''
+        const rr = await api(`/projects/${pid}/assistant/retrieve`, {
+          method: 'POST',
+          body: { query: text, object, ...(pinList.length ? { pins: pinList } : {}), ...(lastUser ? { lastUser } : {}) },
+        })
         if (!sameProject()) return
         const receipt = rr && rr.receipt
         if (!receipt) throw new Error('没有收到检索回执')
@@ -1459,6 +1465,7 @@
 
     function assistantV2RefNode(ref, citeNo) {
       const omitted = ref && ref.included === false
+      const pinnedOrigin = !!ref && ref.origin === 'pin'
       const canLocate = ref && ['chapter', 'plan', 'outline', 'note', 'annotation', 'ref', 'refFulltext', 'fileChunk'].includes(ref.sourceType)
       const previewable = ref && typeof materialPeekPreviewable === 'function' && materialPeekPreviewable(ref)
       const titleText = (ref && (ref.title || ref.sourceId)) || '未命名来源'
@@ -1468,12 +1475,21 @@
             onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); assistantV2OpenRefPreview(ref) },
           }, titleText)
         : h('span', { class: 'wd-aw-ref-title' }, titleText)
+      const session = assistantV2ActiveSession()
+      const pinCandidate = !omitted ? assistantV2PinFromRef(ref) : null
+      const pinnedNow = pinnedOrigin || (pinCandidate && assistantV2PinList(session).some(p => assistantV2PinKey(p) === assistantV2PinKey(pinCandidate)))
+      const metaText = `${ref.locator ? `${ref.locator} · ` : ''}${omitted ? `未发送 · ${ASSISTANT_V2_OMIT_LABELS[ref.omitReason] || '省略'}` : `${ref.chars || 0} 字 · 已送入`}${ref.truncated && !omitted ? `（共 ${Number(ref.sourceChars) || '?'} 字，仅送前 ${ref.chars || 0} 字）` : ''}`
       return h('div', { class: 'wd-aw-ref' + (omitted ? ' is-omitted' : ''), dataset: { awRef: '1' } },
         h('div', { class: 'wd-aw-ref-line' },
           citeNo ? h('span', { class: 'wd-aw-cite wd-aw-ref-cite', dataset: { awRefCite: '1' } }, 'R' + citeNo) : null,
           h('span', { class: 'wd-aw-ref-kind' }, ASSISTANT_V2_REF_LABELS[ref.sourceType] || ref.sourceType || '来源'),
           titleNode,
-          h('span', { class: 'wd-aw-ref-meta' }, ref.locator ? `${ref.locator} · ` : '', omitted ? `未发送 · ${ASSISTANT_V2_OMIT_LABELS[ref.omitReason] || '省略'}` : `${ref.chars || 0} 字 · 已送入`),
+          pinnedOrigin ? h('span', { class: 'wd-aw-ref-pinmark', dataset: { awRefPinned: '1' }, title: '作者钉住：每一轮都优先送入（预算内）' }, '钉住') : null,
+          h('span', { class: 'wd-aw-ref-meta' }, metaText),
+          !omitted && !pinnedNow ? h('button', {
+            class: 'wd-aw-ref-pin', type: 'button', dataset: { awRefPin: '1' }, title: '钉住：之后每一轮都优先送入这条参考（每会话最多 20 条）',
+            onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); assistantV2AddPins(session, [ref]) },
+          }, '钉住') : null,
           canLocate ? h('button', {
             class: 'wd-aw-ref-locate', type: 'button', dataset: { awRefLocate: '1' }, title: '定位到对应的原文 / 资料',
             onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); assistantV2LocateReference(ref) },
@@ -2163,6 +2179,190 @@
       }
     }
 
+    /* ── B2：钉住参考（会话级 pins，跨轮保留；每轮优先占「采用」预算） ── */
+    const ASSISTANT_V2_PINS_LIMIT = 20
+
+    function assistantV2PinList(session) {
+      return session && Array.isArray(session.pins) ? session.pins : []
+    }
+
+    function assistantV2PinKey(p) {
+      return `${(p && p.sourceType) || ''}|${(p && p.sourceId) || ''}|${(p && p.locator) || ''}`
+    }
+
+    /** 钉住只存定位信息；全文类保留「PDF 第 N 页」定位，其余不存字符偏移（每轮按当前内容重取开头）。 */
+    function assistantV2PinLocatorOf(ref) {
+      const m = String((ref && ref.locator) || '').match(/PDF\s*第\s*\d+\s*页/)
+      return m ? m[0].replace(/\s+/g, ' ') : ''
+    }
+
+    function assistantV2PinFromRef(ref) {
+      if (!ref || !ref.sourceType || !ref.sourceId) return null
+      return { sourceType: ref.sourceType, sourceId: String(ref.sourceId), title: String(ref.title || ''), locator: assistantV2PinLocatorOf(ref) }
+    }
+
+    async function assistantV2SavePins(session, pins) {
+      const st = assistantV2State
+      if (!session || st.busy || !S.data.project || !st.workspace) return false
+      const pid = S.data.project.id
+      try {
+        const r = await api(`/projects/${pid}/assistant/sessions/${session.id}`, {
+          method: 'PATCH',
+          body: { pins, baseRevision: st.workspace.revision },
+        })
+        if (!S.data.project || S.data.project.id !== pid || st.projectId !== pid) return false
+        if (r && r.workspace) st.workspace = r.workspace
+        render()
+        return true
+      } catch (e) {
+        toast('保存钉住参考失败：' + ((e && e.message) || String(e)), 'err')
+        return false
+      }
+    }
+
+    async function assistantV2AddPins(session, refs) {
+      if (!session) { toast('先发一个问题或新建会话，再钉住参考', 'warn'); return false }
+      const cur = assistantV2PinList(session).slice()
+      const seen = new Set(cur.map(assistantV2PinKey))
+      let added = 0
+      let full = false
+      for (const ref of (Array.isArray(refs) ? refs : [])) {
+        const pin = assistantV2PinFromRef(ref)
+        if (!pin) continue
+        const key = assistantV2PinKey(pin)
+        if (seen.has(key)) continue
+        if (cur.length >= ASSISTANT_V2_PINS_LIMIT) { full = true; break }
+        seen.add(key)
+        cur.push(pin)
+        added += 1
+      }
+      if (!added) {
+        toast(full ? `每个会话最多钉住 ${ASSISTANT_V2_PINS_LIMIT} 条参考` : '所选参考已在钉住列表里', 'warn')
+        return false
+      }
+      const ok = await assistantV2SavePins(session, cur)
+      if (ok) toast(full ? `已钉住 ${added} 条（已达上限 ${ASSISTANT_V2_PINS_LIMIT} 条，其余未加入）` : `已钉住 ${added} 条参考：之后每轮优先送入`)
+      return ok
+    }
+
+    async function assistantV2RemovePin(session, pin) {
+      if (!session) return false
+      const next = assistantV2PinList(session).filter(p => assistantV2PinKey(p) !== assistantV2PinKey(pin))
+      const ok = await assistantV2SavePins(session, next)
+      if (ok) toast('已移除钉住参考：下一轮不再优先送入')
+      return ok
+    }
+
+    /** 参考面板顶部「钉住」区：每条 类型 · 标题 · 移除；＋ 添加参考 打开选择器。 */
+    function assistantV2PinBox(session) {
+      const pins = assistantV2PinList(session)
+      const addBtn = h('button', {
+        class: 'wd-aw-mini-btn', type: 'button', dataset: { awPinAdd: '1' }, title: '从章节 / 笔记 / 文献 / 资料里挑要一直看的参考（每会话最多 20 条）',
+        onClick: () => assistantV2OpenPinPicker(),
+      }, '＋ 添加参考')
+      const box = h('div', { class: 'wd-aw-pinbox', dataset: { awPins: '1' } },
+        h('div', { class: 'wd-aw-pinbox-head' },
+          h('span', { class: 'wd-aw-sec-h' }, `钉住（${pins.length}/${ASSISTANT_V2_PINS_LIMIT}）`),
+          addBtn,
+        ),
+      )
+      if (!pins.length) {
+        box.appendChild(h('div', { class: 'wd-aw-ref-hint' }, '还没有钉住参考。钉住的是之后每一轮都会优先送入模型（预算内）的少量「必读」材料；也可以在下面已读列表里点「钉住」。'))
+        return box
+      }
+      box.appendChild(h('div', { class: 'wd-aw-pinlist' }, ...pins.map(p => h('div', { class: 'wd-aw-pinrow', dataset: { awPin: `${p.sourceType}|${p.sourceId}|${p.locator || ''}` } },
+        h('span', { class: 'wd-aw-ref-kind' }, ASSISTANT_V2_REF_LABELS[p.sourceType] || p.sourceType || '来源'),
+        h('span', { class: 'wd-aw-pin-title' }, String(p.title || p.sourceId || '未命名') + (p.locator ? ` · ${p.locator}` : '')),
+        h('button', {
+          class: 'wd-aw-ref-locate', type: 'button', dataset: { awPinRemove: `${p.sourceType}|${p.sourceId}|${p.locator || ''}` }, title: '移除后下一轮回执不再含它',
+          onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); assistantV2RemovePin(session, p) },
+        }, '移除'),
+      ))))
+      return box
+    }
+
+    /** 可钉住的候选（来自客户端已加载的项目数据：章节正文 / 章节规划 / 笔记 / 批注 / 文献 / 资料）。 */
+    function assistantV2PinCandidates() {
+      const out = []
+      const seen = new Set()
+      const push = (type, id, title, hint) => {
+        const key = `${type}|${id}`
+        if (!id || seen.has(key)) return
+        seen.add(key)
+        out.push({ sourceType: type, sourceId: String(id), title: String(title || '未命名'), locator: '', hint: hint || '' })
+      }
+      const nodes = S.data.outline || []
+      const flat = typeof flattenOutline === 'function' ? flattenOutline(nodes) : []
+      const nums = typeof numberingOf === 'function' ? numberingOf(nodes) : new Map()
+      for (const item of flat) {
+        const node = item && item.node
+        if (!node || !node.id) continue
+        const num = nums && nums.get ? nums.get(node.id) : null
+        const name = `${num ? num.number + ' ' : ''}${node.title || '未命名章节'}`
+        if (String(node.draft || '').trim()) push('chapter', node.id, name, '章节正文')
+        if (String(node.plan || '').trim() || (node.planDoc && node.planDoc.type === 'doc')) push('plan', node.id, '规划 · ' + name, '章节规划')
+      }
+      for (const n of (S.data.notes || [])) {
+        if (!n || !n.id) continue
+        const isAnn = n.kind === 'zotero-annotation'
+        push(isAnn ? 'annotation' : 'note', n.id, n.title || '未命名笔记', isAnn ? '批注' : '笔记')
+      }
+      for (const r of (S.data.refs || [])) {
+        if (!r || !r.key || r.status === 'missing') continue
+        push('ref', r.key, r.title || '未命名文献', '文献')
+      }
+      for (const f of (S.data.files || [])) {
+        if (!f || !f.id) continue
+        push('fileChunk', f.id, f.name || f.fileName || '资料', '资料')
+      }
+      return out
+    }
+
+    function assistantV2OpenPinPicker() {
+      if (typeof showModal !== 'function' || !S.data.project) return
+      const session = assistantV2ActiveSession()
+      if (!session) { toast('先发一个问题或新建会话，再钉住参考', 'warn'); return }
+      const existing = new Set(assistantV2PinList(session).map(assistantV2PinKey))
+      const room = Math.max(0, ASSISTANT_V2_PINS_LIMIT - existing.size)
+      const all = assistantV2PinCandidates()
+      const qIn = h('input', { class: 'wd-input', type: 'search', placeholder: '搜索章节 / 笔记 / 文献 / 资料标题…', dataset: { awPinSearch: '1' }, 'aria-label': '搜索要钉住的参考' })
+      const listBox = h('div', { class: 'wd-aw-pinpicker-list', dataset: { awPinList: '1' } })
+      const picked = new Map()
+      const paint = () => {
+        const q = String(qIn.value || '').trim().toLowerCase()
+        const rows = all.filter(x => {
+          if (existing.has(`${x.sourceType}|${x.sourceId}|`)) return false
+          if (!q) return true
+          return `${x.title} ${x.hint} ${x.sourceId}`.toLowerCase().includes(q)
+        }).slice(0, 80)
+        listBox.replaceChildren(...(rows.length ? rows.map(x => {
+          const key = `${x.sourceType}|${x.sourceId}`
+          const ck = h('input', { type: 'checkbox', checked: picked.has(key), dataset: { awPinPick: key } })
+          ck.addEventListener('change', () => { if (ck.checked) picked.set(key, x); else picked.delete(key) })
+          return h('label', { class: 'wd-aw-pinpick-row' }, ck,
+            h('span', { class: 'wd-aw-ref-kind' }, x.hint),
+            h('span', { class: 'wd-aw-pinpick-title' }, x.title))
+        }) : [h('div', { class: 'wd-aw-muted' }, q ? '没有匹配的可钉住材料' : '项目里还没有可钉住的材料')]))
+      }
+      qIn.addEventListener('input', paint)
+      paint()
+      const saveBtn = h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { awPinSave: '1' }, onClick: async () => {
+        const refs = [...picked.values()]
+        if (!refs.length) { toast('先勾选要钉住的参考', 'warn'); return }
+        saveBtn.disabled = true
+        const ok = await assistantV2AddPins(session, refs)
+        saveBtn.disabled = false
+        if (ok) closeModal()
+      } }, '钉住所选')
+      showModal({
+        title: '添加钉住参考', width: 640,
+        content: h('div', { class: 'wd-aw-memory-dialog' },
+          h('div', { class: 'wd-data-sub' }, `钉住的参考会在之后每一轮优先送入模型（占「采用」名额）；当前已钉住 ${existing.size} 条，还可添加 ${room} 条（每会话最多 ${ASSISTANT_V2_PINS_LIMIT} 条）。`),
+          qIn, listBox),
+        footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '取消'), saveBtn],
+      })
+    }
+
     /**
      * B1-4：本次参考收进消息区顶部一条贴顶细行（无回执时不显示）：
      *   「已读 2 段 · 1,200 字 · 省略 1 ▾」→ 点开展开内联面板（逐条编号与正文 [R#] 一致 / 存为证据表）。
@@ -2175,8 +2375,9 @@
       const omitted = refs.length - included.length
       const chars = included.reduce((n, r) => n + (Number(r.chars) || 0), 0)
       const expanded = !!assistantV2State.refsOpen
+      const pinCount = included.filter(r => r && r.origin === 'pin').length
       const main = refs.length
-        ? `已读 ${included.length} 段 · ${chars} 字${omitted ? ` · 省略 ${omitted}` : ''}`
+        ? `已读 ${included.length} 段 · ${chars} 字${pinCount ? ` · 钉住 ${pinCount}` : ''}${omitted ? ` · 省略 ${omitted}` : ''}`
         : '本次未命中 · 0 条'
       const row = h('div', { class: 'wd-aw-refrow' + (expanded ? ' is-open' : ''), dataset: { awRefs: '1' } },
         h('button', {
@@ -2190,6 +2391,7 @@
       )
       if (!expanded) return row
       const panel = h('div', { class: 'wd-aw-refrow-panel', dataset: { awRefsPanel: '1' } })
+      panel.appendChild(assistantV2PinBox(session))
       if (refs.length) {
         const citeNos = assistantV2RefCiteNumbers(refs)
         panel.appendChild(h('div', { class: 'wd-aw-ref-list' }, ...refs.map((r, i) => assistantV2RefNode(r, citeNos[i]))))
