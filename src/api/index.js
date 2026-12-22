@@ -15,6 +15,7 @@ import { createGitHandlers } from './git.js'
 import { createTextHealthHandlers } from './text-health.js'
 import { createAssistantHandlers } from './assistant.js'
 import { createAcademicHandlers } from './academic.js'
+import { createFulltextHandlers } from './fulltext.js'
 
 export function createHandlers(ctx, store, zotero) {
   const backup = createBackupService(store)
@@ -41,6 +42,7 @@ export function createHandlers(ctx, store, zotero) {
     ...createTextHealthHandlers(shared),
     ...createAssistantHandlers(shared),
     ...createAcademicHandlers(shared),
+    ...createFulltextHandlers(shared),
     // 路由层用它在 AI 路由上建立任务记录上下文（见 src/ai-tasks.js / router.js）；不属于 HTTP handler。
     __store: store,
     // 关闭「AI 对话历史随项目保存」时，任务记录仅保存无内容元数据；由 router 传给 runInAiTask。

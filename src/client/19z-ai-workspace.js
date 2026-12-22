@@ -40,7 +40,7 @@
     }
     const ASSISTANT_V2_REF_LABELS = {
       chapter: '正文', plan: '规划', outline: '大纲', note: '笔记',
-      annotation: '批注', ref: '文献', fileChunk: '文件片段',
+      annotation: '批注', ref: '文献', refFulltext: '文献全文', fileChunk: '文件片段',
     }
     const ASSISTANT_V2_ARTIFACT_STATUS_LABELS = {
       ready: '待审阅', applied: '已应用', partially_applied: '部分应用', rejected: '已拒绝', stale: '已过期',
@@ -1332,7 +1332,7 @@
 
     function assistantV2RefNode(ref) {
       const omitted = ref && ref.included === false
-      const canLocate = ref && ['chapter', 'plan', 'outline', 'note', 'annotation', 'ref', 'fileChunk'].includes(ref.sourceType)
+      const canLocate = ref && ['chapter', 'plan', 'outline', 'note', 'annotation', 'ref', 'refFulltext', 'fileChunk'].includes(ref.sourceType)
       return h('div', { class: 'wd-aw-ref' + (omitted ? ' is-omitted' : ''), dataset: { awRef: '1' } },
         h('div', { class: 'wd-aw-ref-line' },
           h('span', { class: 'wd-aw-ref-kind' }, ASSISTANT_V2_REF_LABELS[ref.sourceType] || ref.sourceType || '来源'),
@@ -1368,6 +1368,14 @@
         if (ref.sourceType === 'ref') {
           if (S.ui.mode !== 'library' && typeof setSeg === 'function') setSeg('inbox')
           if (typeof openLibDetail === 'function') await openLibDetail('ref', ref.sourceId)
+          return
+        }
+        if (ref.sourceType === 'refFulltext') {
+          // 文献全文参考：sourceId 是附件 key；打开只读阅读层并跳到命中页 / 章节
+          if (S.ui.mode !== 'library' && typeof setSeg === 'function') setSeg('inbox')
+          if (typeof openFulltextReaderForAttachment === 'function') {
+            await openFulltextReaderForAttachment(ref.sourceId, { locator: ref.locator || '', page: ref.page || 0 })
+          }
           return
         }
         if (ref.sourceType === 'fileChunk') {

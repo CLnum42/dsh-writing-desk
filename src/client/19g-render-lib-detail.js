@@ -1511,6 +1511,7 @@
           row('所属集合：', collPaths.join('；')),
           row('标签：', (ref.tags || []).join('；')),
           ref.abstractNote ? h('div', { class: 'row', style: { marginTop: '8px' } }, h('span', { class: 'k' }, '摘要：'), h('div', null, ref.abstractNote)) : null,
+          typeof refFulltextPanel === 'function' ? refFulltextPanel(ref) : null,
         ),
         h('div', { class: 'wd-lib-detail-foot' },
           h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '修正这篇文献在写作台里的引用字段（不会写回 Zotero）', onClick: () => openRefOverrideModal(ref) }, ic('pen', 13), ovFields.length ? `修正引用字段（${ovFields.length}）` : '修正引用字段'),

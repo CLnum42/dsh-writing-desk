@@ -9,6 +9,7 @@ import { normalizeAiThreads, upsertAiThread, aiThreadScopeKey } from '../ai-thre
 import { normalizeAiTasks, AI_TASKS_SCHEMA, AI_TASK_LABELS } from '../ai-tasks.js'
 import * as AssistantWorkspace from '../assistant-workspace.js'
 import * as AssistantRetrieval from '../assistant-retrieval.js'
+import * as ProjectRetrievalIndex from '../retrieval-index.js'
 import * as AssistantWriteback from '../assistant-writeback.js'
 import * as AssistantMemory from '../assistant-memory.js'
 import * as AssistantP3 from '../assistant-p3.js'
@@ -494,12 +495,8 @@ export function createAssistantHandlers(shared) {
       const object = b.object == null ? null : AssistantWorkspace.normalizeWorkspaceObject(b.object)
       if (b.object != null && !object) throw workspaceHttpError('ASSISTANT_OBJECT_INVALID', '本轮对象类型或结构无效')
       if (object) assertWorkspaceObject(id, object)
-      const files = store.getFiles(id).map(f => ({
-        id: f.id, name: f.name || f.fileName || f.storedName || '资料', text: store.getFileText(id, f.id),
-      })).filter(f => f.text && f.text.trim())
-      const index = AssistantRetrieval.buildRetrievalIndex({
-        chapters: store.getOutline(id), notes: store.getNotes(id), refs: store.getEffectiveRefs(id), files,
-      })
+      // 全文层 P0：索引与分词表走 <dataDir>/derived/index/<pid>.json 持久缓存（见 src/retrieval-index.js）
+      const index = ProjectRetrievalIndex.buildProjectRetrievalIndex(store, id)
       const receipt = AssistantRetrieval.buildRetrievalReceipt(index, {
         query, object,
         ...(b.maxCandidates != null ? { maxCandidates: b.maxCandidates } : {}),

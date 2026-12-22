@@ -13,6 +13,12 @@ export const config = Object.freeze({
   pdftotextPath: env.PDFTOTEXT_PATH || '',
   /** 设为 1 时不调用 pdftotext（PDF 一律当作无法提取正文） */
   disablePdftotext: env.WRITING_DESK_DISABLE_PDFTOTEXT === '1',
+  /** pandoc 可执行文件路径（EPUB → Markdown 提取全文用）；留空则按常见安装位置查找 */
+  pandocPath: env.WRITING_DESK_PANDOC_PATH || '',
+  /** qpdf 可执行文件路径（拆分 OCR 页批次用，P1）；留空则按常见安装位置查找 */
+  qpdfPath: env.WRITING_DESK_QPDF_PATH || '',
+  /** 设为 1 时不提供文献全文提取（无工具环境 / 自动化测试用） */
+  disableFulltext: env.WRITING_DESK_DISABLE_FULLTEXT === '1',
   /** 设为 1 时不调用系统的「打开」命令（自动化测试用） */
   disableOpen: env.WRITING_DESK_DISABLE_OPEN === '1',
 })

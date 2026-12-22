@@ -1,0 +1,612 @@
+/* ───────────────────────── P0 文献全文派生层：资料详情附件区 + 只读阅读层（见 docs/文献全文与资料池方案.md §4 / §6） ───────────────────────── */
+
+    const FULLTEXT_STATUS_TTL = 12000
+    const fulltextStatusCache = new Map()      // `${pid}:${refKey}` -> { at, rows }
+    const fulltextStatusInflight = new Map()   // `${pid}:${refKey}` -> Promise
+    const fulltextDocCache = new Map()         // `${pid}:${attachmentKey}` -> doc
+    const fulltextExtractInflight = new Set()  // attachmentKey
+
+    const FULLTEXT_STATUS_META = {
+      converted: { label: '已转全文', tone: 'ok' },
+      extractable: { label: '可提取全文', tone: 'info' },
+      needsOcr: { label: '需 OCR（扫描版）', tone: 'warn' },
+      stale: { label: '源文件有变化', tone: 'warn' },
+      running: { label: '转换中…', tone: 'mute' },
+      missing: { label: '找不到附件', tone: 'mute' },
+      unsupported: { label: '暂不支持', tone: 'mute' },
+      failed: { label: '提取失败', tone: 'err' },
+      unknown: { label: '待检查', tone: 'mute' },
+    }
+    const FULLTEXT_EXTRACTOR_LABELS = {
+      pdftotext: '文字层提取',
+      'epub-pandoc': 'EPUB 转写',
+      'deepseek-ocr': 'OCR 识别',
+      'local-ocr': '本机 OCR',
+    }
+
+    /** 清空节点子元素（兼容仅实现 textContent 的最小假 DOM；真实 DOM 同样会移除全部子节点）。 */
+    function fulltextClearEl(el) {
+      if (!el) return
+      try { el.textContent = '' } catch { /* ignore */ }
+    }
+
+    function fulltextProjectId() {
+      return (S.data.project && S.data.project.id) || ''
+    }
+
+    function fulltextFmtChars(n) {
+      const v = Number(n) || 0
+      if (v <= 0) return '0 字'
+      if (v < 10000) return `${v} 字`
+      return `${(v / 10000).toFixed(1)} 万字`
+    }
+
+    function fulltextStatusMeta(status) {
+      return FULLTEXT_STATUS_META[status] || { label: String(status || '未知'), tone: 'mute' }
+    }
+
+    /** 一行状态说明：附件类型 + 页 / 字数 / 提取方式，或该状态的提示文案。 */
+    function fulltextRowDetail(row) {
+      const r = row || {}
+      const kindLabel = r.kind === 'pdf' ? 'PDF' : r.kind === 'epub' ? 'EPUB' : '附件'
+      const unit = r.unit === 'section' ? '节' : '页'
+      const bits = [kindLabel]
+      if (r.status === 'converted') {
+        if (r.pages) bits.push(`${r.pages} ${unit}`)
+        if (r.chars) bits.push(fulltextFmtChars(r.chars))
+        if (r.extractor) bits.push(FULLTEXT_EXTRACTOR_LABELS[r.extractor] || r.extractor)
+        if (r.sourceMissing) bits.push('源文件已不在本机，读的是缓存')
+      } else if (r.status === 'extractable') {
+        if (r.kind === 'pdf' && r.pageCount) bits.push(`${r.pageCount} 页`, '有文字层')
+        else bits.push('可直接转 Markdown')
+      } else if (r.status === 'needsOcr') {
+        if (r.pageCount) bits.push(`${r.pageCount} 页`)
+        bits.push(r.message || '文字层不足，疑似扫描版')
+      } else if (r.message) {
+        bits.push(String(r.message))
+      }
+      return bits.join(' · ')
+    }
+
+    function fulltextDocMetaText(meta, unit, blocks) {
+      const m = meta || {}
+      const u = unit === 'section' ? '节' : '页'
+      const bits = []
+      if (m.pages) bits.push(`${m.pages} ${u}`)
+      if (m.chars) bits.push(fulltextFmtChars(m.chars))
+      if (m.extractor) bits.push(FULLTEXT_EXTRACTOR_LABELS[m.extractor] || m.extractor)
+      if (!bits.length && Array.isArray(blocks)) bits.push(`${blocks.length} 段`)
+      return bits.join(' · ')
+    }
+
+    function fulltextInvalidateAttachment(attachmentKey) {
+      const pid = fulltextProjectId()
+      const key = String(attachmentKey || '')
+      for (const k of Array.from(fulltextDocCache.keys())) {
+        if (!key || k.endsWith(':' + key)) fulltextDocCache.delete(k)
+      }
+      for (const k of Array.from(fulltextStatusCache.keys())) {
+        if (!pid || k.startsWith(pid + ':')) fulltextStatusCache.delete(k)
+      }
+    }
+
+    /** 取某篇文献附件的全文状态（带 TTL 缓存 + 同键请求合并）。只探测这一篇的附件，不整库探测。 */
+    async function fulltextFetchStatus(refKey, { force = false } = {}) {
+      const pid = fulltextProjectId()
+      if (!pid || !refKey) return { attachments: [], error: '' }
+      const key = pid + ':' + refKey
+      if (!force) {
+        const hit = fulltextStatusCache.get(key)
+        if (hit && Date.now() - hit.at < FULLTEXT_STATUS_TTL) return { attachments: hit.rows, error: '' }
+        const pend = fulltextStatusInflight.get(key)
+        if (pend) return pend
+      }
+      const req = (async () => {
+        try {
+          const data = await api(`/projects/${pid}/fulltext/status?refKey=${encodeURIComponent(refKey)}`)
+          const rows = Array.isArray(data && data.attachments) ? data.attachments : []
+          fulltextStatusCache.set(key, { at: Date.now(), rows })
+          return { attachments: rows, error: '' }
+        } catch (e) {
+          return { attachments: [], error: (e && e.message) || '读取全文状态失败' }
+        } finally {
+          fulltextStatusInflight.delete(key)
+        }
+      })()
+      fulltextStatusInflight.set(key, req)
+      return req
+    }
+
+    async function fulltextFetchDoc(attachmentKey, { force = false } = {}) {
+      const pid = fulltextProjectId()
+      if (!pid || !attachmentKey) return null
+      const key = pid + ':' + attachmentKey
+      if (!force && fulltextDocCache.has(key)) return fulltextDocCache.get(key)
+      const doc = await api(`/projects/${pid}/fulltext/doc?attachmentKey=${encodeURIComponent(attachmentKey)}`)
+      if (doc && doc.meta) fulltextDocCache.set(key, doc)
+      return doc
+    }
+
+    /* ── 资料详情：附件全文状态区 ─────────────────────────────── */
+
+    /** 资料详情正文里的「附件全文」区块（异步填充状态；不改动详情其它字段）。 */
+    function refFulltextPanel(ref) {
+      const panel = h('div', { class: 'wd-ft-panel', dataset: { ftPanel: String((ref && ref.key) || '') } },
+        h('div', { class: 'wd-ft-panel-head' },
+          h('div', { class: 'wd-ft-panel-title' }, '附件全文'),
+          h('div', { class: 'wd-ft-panel-hint' }, '转成 Markdown 缓存后可在写作台内阅读、并参与 AI 素材检索；原文件仍在 Zotero。'),
+        ),
+        h('div', { class: 'wd-ft-att-list', dataset: { ftList: String((ref && ref.key) || '') } },
+          h('div', { class: 'wd-ft-empty' }, '正在检查附件全文状态…'),
+        ),
+      )
+      if (ref && ref.key) loadRefFulltextPanel(ref, panel, { force: false })
+      return panel
+    }
+
+    async function loadRefFulltextPanel(ref, panel, { force = false } = {}) {
+      if (!ref || !panel) return
+      const listEl = typeof panel.querySelector === 'function' ? panel.querySelector('.wd-ft-att-list') : null
+      if (!listEl) return
+      const { attachments, error } = await fulltextFetchStatus(ref.key, { force })
+      if (panel.isConnected === false) return
+      fulltextClearEl(listEl)
+      if (error) {
+        listEl.appendChild(h('div', { class: 'wd-ft-empty' }, '读取全文状态失败：' + error))
+        return
+      }
+      if (!attachments.length) {
+        const hasAtt = (Array.isArray(ref.attachments) && ref.attachments.length > 0) || (Array.isArray(ref.attachmentKeys) && ref.attachmentKeys.length > 0)
+        listEl.appendChild(h('div', { class: 'wd-ft-empty' }, hasAtt
+          ? '这篇文献的附件已不在项目中，或没有可读附件。'
+          : '这篇文献没有附件（无 PDF / EPUB），只有题录与摘要。'))
+        return
+      }
+      for (const row of attachments) listEl.appendChild(fulltextAttRow(ref, row, panel))
+    }
+
+    function fulltextAttRow(ref, row, panel) {
+      const r = row || {}
+      const key = String(r.attachmentKey || '')
+      const meta = fulltextStatusMeta(r.status)
+      const filename = r.filename || '附件'
+      const detail = fulltextRowDetail(r)
+      const busy = fulltextExtractInflight.has(key)
+      const running = busy || r.status === 'running'
+      const actionKids = []
+      if (running) {
+        actionKids.push(h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftExtract: key }, disabled: true, title: '正在提取全文…' }, '提取中…'))
+      } else if (r.status === 'converted') {
+        actionKids.push(h('button', {
+          class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { ftRead: key },
+          title: '在写作台里只读打开提取出的全文',
+          onClick: () => { openFulltextReader(key) },
+        }, ic('book', 12), '读全文'))
+        actionKids.push(h('button', {
+          class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftReextract: key },
+          title: '源文件有变化，或想重新生成派生全文缓存',
+          onClick: () => { fulltextExtractForPanel(ref, key, panel, { reextract: true }) },
+        }, '重新提取'))
+      } else if (r.status === 'extractable' || r.status === 'unknown') {
+        actionKids.push(h('button', {
+          class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { ftExtract: key },
+          title: '从本机 Zotero 附件提取全文（只写写作台缓存，不改 Zotero）',
+          onClick: () => { fulltextExtractForPanel(ref, key, panel) },
+        }, '提取全文'))
+      } else if (r.status === 'stale') {
+        actionKids.push(h('button', {
+          class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { ftExtract: key },
+          title: '源文件有变化，重新提取派生全文',
+          onClick: () => { fulltextExtractForPanel(ref, key, panel) },
+        }, '重新提取'))
+      } else if (r.status === 'failed') {
+        actionKids.push(h('button', {
+          class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftExtract: key },
+          title: '再试一次提取全文',
+          onClick: () => { fulltextExtractForPanel(ref, key, panel) },
+        }, '重试提取'))
+      } else if (r.status === 'needsOcr') {
+        actionKids.push(h('button', {
+          class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftZoteroRef: key },
+          title: '在 Zotero 里查看扫描版原文（P0 不自动跑 OCR）',
+          onClick: () => openExternal('ref', ref.key),
+        }, ic('book', 12), '在 Zotero 中查看'))
+      }
+      return h('div', { class: 'wd-ft-att', dataset: { ftAtt: key, ftStatus: String(r.status || '') } },
+        h('div', { class: 'wd-ft-att-top' },
+          h('div', { class: 'wd-ft-att-name', title: filename }, ic('file', 13), filename),
+          h('span', { class: 'wd-ft-pill is-' + meta.tone }, meta.label),
+        ),
+        detail ? h('div', { class: 'wd-ft-att-meta' }, detail) : null,
+        actionKids.length ? h('div', { class: 'wd-ft-att-actions', dataset: { ftActions: key } }, ...actionKids) : null,
+      )
+    }
+
+    /** 点「提取全文 / 重新提取 / 重试提取」：POST 提取 → 提示 → 刷新该文献的附件区。 */
+    async function fulltextExtractForPanel(ref, attachmentKey, panel, opts = {}) {
+      const pid = fulltextProjectId()
+      const key = String(attachmentKey || '')
+      if (!pid || !key || fulltextExtractInflight.has(key)) return null
+      fulltextExtractInflight.add(key)
+      let res = null
+      let err = null
+      try {
+        res = await api(`/projects/${pid}/fulltext/extract`, { method: 'POST', body: { attachmentKey: key, mode: 'auto' } })
+      } catch (e) { err = e }
+      fulltextExtractInflight.delete(key)
+      if (err) toast('提取全文失败：' + ((err && err.message) || String(err)), 'err')
+      else if (res && res.status === 'converted') {
+        const m = res.meta || {}
+        const u = m.unit === 'section' ? '节' : '页'
+        toast(`${opts.reextract ? '已重新提取全文' : '已提取全文'}：${m.pages || 0} ${u} · ${fulltextFmtChars(m.chars || 0)}`)
+      } else if (res && res.status === 'needsOcr') {
+        toast((res.message || '疑似扫描版') + '：P0 暂不自动 OCR，可在 Zotero 里看原文', 'warn')
+      } else if (res && res.status) toast('提取完成（' + res.status + '）')
+      fulltextInvalidateAttachment(key)
+      if (panel && ref) await loadRefFulltextPanel(ref, panel, { force: true })
+      return res
+    }
+
+    /* ── 全文定位：locator 解析（workspace 证据表 / 检索回执 的「定位」） ── */
+
+    function fulltextLocatorPage(locator) {
+      const m = String(locator || '').match(/第\s*(\d+)\s*页/)
+      return m ? Number(m[1]) : 0
+    }
+
+    function fulltextLocatorSection(locator) {
+      const m = String(locator || '').match(/^§\s*(.+?)\s*·/)
+      if (!m) return ''
+      const s = m[1].trim()
+      return s === '正文' ? '' : s
+    }
+
+    /** 按附件 key 打开全文阅读层并定位到 locator / page（供 workspace 定位使用，sourceId 即 attachmentKey）。 */
+    async function openFulltextReaderForAttachment(attachmentKey, opts = {}) {
+      const key = String(attachmentKey || '').trim()
+      if (!key) { toast('这条全文参考缺少附件标识', 'warn'); return null }
+      return openFulltextReader(key, opts)
+    }
+
+    /* ── 只读阅读层：Markdown 解析（纯函数） ─────────────────────── */
+
+    function fulltextCleanInline(text) {
+      return String(text || '')
+        .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+        .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+        .replace(/\*\*([^*]+)\*\*/g, '$1')
+        .replace(/__([^_]+)__/g, '$1')
+        .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1$2')
+        .replace(/`([^`]+)`/g, '$1')
+        .replace(/[ \t]+/g, ' ')
+        .trim()
+    }
+
+    /** pdftotext 的折行：英文断词接回去，CJK 直接相连，其余补空格。 */
+    function fulltextJoinLines(linesArr) {
+      let out = ''
+      for (const raw of linesArr) {
+        const s = String(raw || '').trim()
+        if (!s) continue
+        if (!out) { out = s; continue }
+        const prev = out[out.length - 1]
+        const next = s[0]
+        if (prev === '-' && /[a-z]/.test(next)) { out = out.slice(0, -1) + s; continue }
+        const cjk = /[\u3000-\u303f\u3400-\u9fff\uff00-\uffef]/
+        if (cjk.test(prev) && cjk.test(next)) { out += s; continue }
+        out += ' ' + s
+      }
+      return out
+    }
+
+    /** 把派生 doc.md 解析成块：页锚点（<!-- wd:page:N -->）/ 标题 / 段落 / 引用 / 列表 / 代码。 */
+    function fulltextParseMarkdown(markdown) {
+      const lines = String(markdown || '').replace(/\r\n?/g, '\n').split('\n')
+      const blocks = []
+      let page = 0
+      let para = []
+      const flushPara = () => {
+        if (!para.length) return
+        const text = fulltextCleanInline(fulltextJoinLines(para))
+        para = []
+        if (text) blocks.push({ type: 'p', text, page })
+      }
+      let i = 0
+      while (i < lines.length) {
+        const line = lines[i]
+        const pageM = line.match(/^\s*<!--\s*wd:page:(\d+)\s*-->\s*$/)
+        if (pageM) { flushPara(); page = Number(pageM[1]); blocks.push({ type: 'page', page }); i++; continue }
+        if (!line.trim()) { flushPara(); i++; continue }
+        const headM = line.match(/^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/)
+        if (headM) {
+          flushPara()
+          const text = fulltextCleanInline(headM[2])
+          if (text) blocks.push({ type: 'heading', level: headM[1].length, text, page })
+          i++; continue
+        }
+        if (/^\s*```/.test(line)) {
+          flushPara()
+          const buf = []
+          i++
+          while (i < lines.length && !/^\s*```/.test(lines[i])) { buf.push(lines[i]); i++ }
+          i++
+          blocks.push({ type: 'code', text: buf.join('\n'), page })
+          continue
+        }
+        if (/^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/.test(line)) { flushPara(); i++; continue }
+        if (/^\s{0,3}>\s?/.test(line)) {
+          flushPara()
+          const buf = []
+          while (i < lines.length && /^\s{0,3}>\s?/.test(lines[i])) { buf.push(lines[i].replace(/^\s{0,3}>\s?/, '')); i++ }
+          const text = fulltextCleanInline(fulltextJoinLines(buf))
+          if (text) blocks.push({ type: 'quote', text, page })
+          continue
+        }
+        if (/^\s*([-*+]|\d+[.)])\s+/.test(line)) {
+          flushPara()
+          const items = []
+          while (i < lines.length) {
+            const m = lines[i].match(/^\s*([-*+]|\d+[.)])\s+(.*)$/)
+            if (!m) break
+            items.push(fulltextCleanInline(m[2])); i++
+            while (i < lines.length && lines[i].trim() && !/^\s*([-*+]|\d+[.)])\s+/.test(lines[i]) && /^\s{2,}/.test(lines[i])) {
+              items[items.length - 1] = fulltextCleanInline(fulltextJoinLines([items[items.length - 1], lines[i].trim()]))
+              i++
+            }
+          }
+          if (items.length) blocks.push({ type: 'list', items, page })
+          continue
+        }
+        para.push(line.trim()); i++
+      }
+      flushPara()
+      return blocks
+    }
+
+    /* ── 只读阅读层：设备级阅读位置（localStorage，不进项目数据） ── */
+
+    function fulltextPosKey(attachmentKey) {
+      return 'wd-ft-pos:' + fulltextProjectId() + ':' + String(attachmentKey || '')
+    }
+
+    function fulltextReadPos(attachmentKey) {
+      try {
+        const v = localStorage.getItem(fulltextPosKey(attachmentKey))
+        const n = Number(v)
+        return Number.isFinite(n) && n > 0 ? n : 0
+      } catch { return 0 }
+    }
+
+    function fulltextWritePos(attachmentKey, page) {
+      try { if (Number(page) > 0) localStorage.setItem(fulltextPosKey(attachmentKey), String(Number(page))) } catch { /* ignore */ }
+    }
+
+    function fulltextOpenZoteroPage(pdfKey, page) {
+      const key = String(pdfKey || '').trim()
+      const p = Math.max(1, Number(page) || 1)
+      if (!key) { toast('缺少 PDF 附件标识，无法定位到 Zotero', 'warn'); return }
+      if (typeof openExternal === 'function') openExternal('url', `zotero://open-pdf/library/items/${encodeURIComponent(key)}?page=${p}`)
+    }
+
+    function fulltextScrollToEl(el) {
+      if (!el) return
+      try { if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'start', behavior: 'smooth' }) } catch { /* ignore */ }
+    }
+
+    /**
+     * 只读阅读层（宽弹窗）：左侧目录 + 顶部工具行（题名信息 / 页内搜索）+ 正文纸面（页锚点 · 在 Zotero 中打开第 N 页）。
+     * opts: { locator, page } —— 从检索回执 / 证据表定位时带页码或章节。
+     */
+    async function openFulltextReader(attachmentKey, opts = {}) {
+      const pid = fulltextProjectId()
+      const key = String(attachmentKey || '').trim()
+      if (!pid || !key) return null
+      let doc
+      try {
+        doc = await fulltextFetchDoc(key, { force: !!opts.reload })
+      } catch (e) {
+        if (e && e.status === 404) toast('这篇附件还没有提取全文，请先在资料详情里点「提取全文」', 'warn')
+        else toast('读取全文失败：' + ((e && e.message) || String(e)), 'err')
+        return null
+      }
+      if (!doc) { toast('读取全文失败', 'err'); return null }
+      const meta = doc.meta || {}
+      const unit = meta.unit === 'section' ? 'section' : 'page'
+      const blocks = fulltextParseMarkdown(doc.markdown || '')
+      const pdfKey = String(doc.pdfKey || key)
+      const useHeadingToc = blocks.some(b => b.type === 'heading' && b.level <= 3)
+
+      const paperEl = h('div', { class: 'wd-ft-paper' })
+      const scrollEl = h('div', { class: 'wd-ft-scroll', dataset: { ftScroll: '1' } }, paperEl)
+      const tocList = h('div', { class: 'wd-ft-toc-list' })
+      const tocEl = h('div', { class: 'wd-ft-toc', dataset: { ftToc: '1' } }, h('div', { class: 'wd-ft-toc-title' }, '目录'), tocList)
+
+      const tocEntries = []
+      let activeTocEl = null
+      const setActiveToc = el => {
+        if (activeTocEl && activeTocEl.classList) activeTocEl.classList.remove('is-active')
+        activeTocEl = el || null
+        if (activeTocEl && activeTocEl.classList) activeTocEl.classList.add('is-active')
+      }
+      const addToc = entry => { tocEntries.push(entry); tocList.appendChild(entry.el) }
+
+      const searchables = []      // { el, text }
+      const pageEls = new Map()   // page -> pagebar element
+      const pageTocByPage = new Map()
+      const headingEls = []       // { el, text, itemEl }
+      let curPage = 0
+      let firstPageBar = true
+
+      for (const b of blocks) {
+        if (b.type === 'page') {
+          curPage = b.page
+          const bar = h('div', { class: 'wd-ft-pagebar' + (firstPageBar ? ' is-first' : ''), dataset: { ftPage: String(b.page) } },
+            h('span', { class: 'wd-ft-pagelabel' }, `第 ${b.page} 页`),
+            h('button', {
+              class: 'wd-ft-zopen', type: 'button', dataset: { ftZopen: String(b.page) },
+              title: `在 Zotero 中打开第 ${b.page} 页`,
+              onClick: () => fulltextOpenZoteroPage(pdfKey, b.page),
+            }, '在 Zotero 中打开', ic('external', 10)),
+          )
+          firstPageBar = false
+          paperEl.appendChild(bar)
+          pageEls.set(b.page, bar)
+          if (!useHeadingToc) {
+            const snipEl = h('span', { class: 'wd-ft-toc-snip' })
+            const itemEl = h('button', {
+              class: 'wd-ft-toc-item', type: 'button', dataset: { ftTocPage: String(b.page) }, title: `跳到第 ${b.page} 页`,
+              onClick: () => { setActiveToc(itemEl); curPage = b.page; fulltextWritePos(key, b.page); fulltextScrollToEl(bar) },
+            }, h('span', { class: 'wd-ft-toc-label' }, `第 ${b.page} 页`), snipEl)
+            pageTocByPage.set(b.page, { itemEl, snipEl })
+            addToc({ el: itemEl, page: b.page })
+          }
+          continue
+        }
+        if (b.type === 'heading') {
+          const el = h('div', { class: 'wd-ft-h', dataset: { ftLevel: String(b.level) } }, b.text)
+          paperEl.appendChild(el)
+          searchables.push({ el, text: b.text })
+          if (useHeadingToc && b.level <= 3) {
+            const itemEl = h('button', {
+              class: 'wd-ft-toc-item', type: 'button', dataset: { ftLevel: String(b.level), ftTocHeading: String(headingEls.length) }, title: b.text,
+              onClick: () => { setActiveToc(itemEl); fulltextScrollToEl(el) },
+            }, b.text)
+            headingEls.push({ el, text: b.text, itemEl })
+            addToc({ el: itemEl })
+          }
+          if (curPage && pageTocByPage.has(curPage)) {
+            const pt = pageTocByPage.get(curPage)
+            if (!pt.snipEl.textContent) pt.snipEl.textContent = ' · ' + b.text.slice(0, 18)
+          }
+          continue
+        }
+        if (b.type === 'p') {
+          const el = h('p', { class: 'wd-ft-p' }, b.text)
+          paperEl.appendChild(el)
+          searchables.push({ el, text: b.text })
+          if (curPage && pageTocByPage.has(curPage)) {
+            const pt = pageTocByPage.get(curPage)
+            if (!pt.snipEl.textContent) pt.snipEl.textContent = ' · ' + b.text.slice(0, 18) + (b.text.length > 18 ? '…' : '')
+          }
+          continue
+        }
+        if (b.type === 'quote') {
+          const el = h('blockquote', { class: 'wd-ft-quote' }, b.text)
+          paperEl.appendChild(el)
+          searchables.push({ el, text: b.text })
+          continue
+        }
+        if (b.type === 'list') {
+          const ul = h('ul', { class: 'wd-ft-list' })
+          for (const it of b.items) {
+            const li = h('li', null, it)
+            ul.appendChild(li)
+            searchables.push({ el: li, text: it })
+          }
+          paperEl.appendChild(ul)
+          continue
+        }
+        if (b.type === 'code') {
+          paperEl.appendChild(h('pre', { class: 'wd-ft-code' }, b.text))
+          continue
+        }
+      }
+      if (!tocEntries.length) {
+        const itemEl = h('button', { class: 'wd-ft-toc-item', type: 'button', onClick: () => fulltextScrollToEl(paperEl) }, '全文')
+        addToc({ el: itemEl })
+      }
+
+      /* 页内搜索（仅作用于本层正文块，不碰全局查找条） */
+      let hits = []
+      let hitIndex = -1
+      let lastQuery = ''
+      const fillSearchable = (item, query) => {
+        const el = item.el
+        const text = item.text
+        fulltextClearEl(el)
+        if (!query) { el.appendChild(document.createTextNode(text)); return }
+        const lower = text.toLowerCase()
+        const ql = query.toLowerCase()
+        let from = 0
+        let idx = lower.indexOf(ql, from)
+        if (idx < 0) { el.appendChild(document.createTextNode(text)); return }
+        while (idx >= 0) {
+          if (idx > from) el.appendChild(document.createTextNode(text.slice(from, idx)))
+          const mark = document.createElement('mark')
+          mark.className = 'wd-ft-hit'
+          mark.textContent = text.slice(idx, idx + query.length)
+          el.appendChild(mark)
+          hits.push({ mark, el })
+          from = idx + query.length
+          idx = lower.indexOf(ql, from)
+        }
+        if (from < text.length) el.appendChild(document.createTextNode(text.slice(from)))
+      }
+      const searchCountEl = h('span', { class: 'wd-ft-searchcount', dataset: { ftSearchCount: '1' } })
+      const focusHit = i => {
+        hits.forEach((hObj, k) => { if (hObj.mark.classList) hObj.mark.classList.toggle('is-cur', k === i) })
+        if (i >= 0 && hits[i]) fulltextScrollToEl(hits[i].mark)
+      }
+      const updateSearchCount = () => {
+        if (!lastQuery) { searchCountEl.textContent = ''; return }
+        searchCountEl.textContent = hits.length ? `${hitIndex + 1}/${hits.length}` : '0/0'
+      }
+      const stepHit = delta => {
+        if (!hits.length) return
+        hitIndex = (hitIndex + delta + hits.length) % hits.length
+        focusHit(hitIndex)
+        updateSearchCount()
+      }
+      const runSearch = raw => {
+        const query = String(raw || '').trim()
+        if (query === lastQuery) return
+        lastQuery = query
+        hits = []
+        hitIndex = -1
+        for (const item of searchables) fillSearchable(item, query)
+        if (hits.length) { hitIndex = 0; focusHit(0) }
+        updateSearchCount()
+      }
+      const searchInput = h('input', {
+        class: 'wd-ft-searchinput', type: 'search', placeholder: '页内搜索', 'aria-label': '页内搜索', dataset: { ftSearch: '1' },
+        onInput: e => runSearch(e && e.target && typeof e.target.value === 'string' ? e.target.value : searchInput.value),
+        onKeydown: e => { if (e && e.key === 'Enter') { if (e.preventDefault) e.preventDefault(); stepHit(e.shiftKey ? -1 : 1) } },
+      })
+      const searchBox = h('div', { class: 'wd-ft-search' },
+        ic('search', 13), searchInput,
+        h('button', { class: 'wd-ft-searchgo', type: 'button', title: '上一处', 'aria-label': '上一处', dataset: { ftSearchPrev: '1' }, onClick: () => stepHit(-1) }, '‹'),
+        h('button', { class: 'wd-ft-searchgo', type: 'button', title: '下一处', 'aria-label': '下一处', dataset: { ftSearchNext: '1' }, onClick: () => stepHit(1) }, '›'),
+        searchCountEl,
+      )
+      const toolbar = h('div', { class: 'wd-ft-toolbar' },
+        h('span', { class: 'wd-ft-badge' }, FULLTEXT_EXTRACTOR_LABELS[meta.extractor] || '全文'),
+        h('span', { class: 'wd-ft-meta', dataset: { ftMeta: '1' } }, fulltextDocMetaText(meta, unit, blocks)),
+        searchBox,
+      )
+
+      const readerEl = h('div', { class: 'wd-ft-reader', dataset: { ftReader: '1', ftAttachment: key } },
+        tocEl,
+        h('div', { class: 'wd-ft-main' }, toolbar, scrollEl),
+      )
+
+      let currentPage = 0
+      const locateSection = fulltextLocatorSection(opts.locator || '')
+      const startPage = Number(opts.page) || fulltextLocatorPage(opts.locator || '') || (opts.restore === false ? 0 : fulltextReadPos(key))
+      showModal({
+        title: '全文 · ' + (doc.refTitle || '未命名文献'),
+        content: readerEl,
+        width: 980,
+        onClose: () => { if (currentPage > 0) fulltextWritePos(key, currentPage) },
+      })
+      if (locateSection && headingEls.length) {
+        const hit = headingEls.find(hd => hd.text === locateSection)
+          || headingEls.find(hd => hd.text.includes(locateSection) || locateSection.includes(hd.text))
+        if (hit) { setActiveToc(hit.itemEl); fulltextScrollToEl(hit.el) }
+      } else if (startPage && pageEls.has(startPage)) {
+        currentPage = startPage
+        fulltextScrollToEl(pageEls.get(startPage))
+        const pt = pageTocByPage.get(startPage)
+        if (pt) setActiveToc(pt.itemEl)
+      }
+      return readerEl
+    }

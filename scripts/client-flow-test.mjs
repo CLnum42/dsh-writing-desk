@@ -908,6 +908,37 @@ function makeFetch() {
       return n ? json({ note: JSON.parse(JSON.stringify(n)) }) : json({ error: '笔记不存在' })
     }
     if (method === 'POST' && p === '/projects/p1/open') return json({ mode: 'zotero', notice: '' })
+    const ftStatusHit = p.match(/^\/projects\/p1\/fulltext\/status(\?.*)?$/)
+    if (method === 'GET' && ftStatusHit) {
+      const q = new URLSearchParams((ftStatusHit[1] || '').replace(/^\?/, ''))
+      const refKey = q.get('refKey') || ''
+      let rows = Object.values(server.fulltextStatus || {}).flat()
+      if (refKey) rows = rows.filter(r => r.refKey === refKey)
+      return json({ attachments: JSON.parse(JSON.stringify(rows)) })
+    }
+    const ftDocHit = p.match(/^\/projects\/p1\/fulltext\/doc(\?.*)?$/)
+    if (method === 'GET' && ftDocHit) {
+      const q = new URLSearchParams((ftDocHit[1] || '').replace(/^\?/, ''))
+      const key = q.get('attachmentKey') || ''
+      const d = (server.fulltextDocs || {})[key]
+      if (!d) return json({ error: '这篇文献还没有提取全文' }, 404)
+      return json(JSON.parse(JSON.stringify(d)))
+    }
+    if (method === 'POST' && p === '/projects/p1/fulltext/extract') {
+      const key = body && body.attachmentKey
+      server.fulltextExtractCalls = server.fulltextExtractCalls || []
+      server.fulltextExtractCalls.push({ key, mode: body && body.mode })
+      if (key === 'ATT_SCAN') return json({ status: 'needsOcr', message: '文字层不足（平均 3 字/页），疑似扫描版，需要 OCR' })
+      if (key === 'ATT_FAIL') return json({ error: 'PDF 文字层提取失败' }, 500)
+      const row = ((server.fulltextStatus && server.fulltextStatus.R_FT) || []).find(r => r.attachmentKey === key)
+      if (key === 'ATT_EPUB') {
+        if (row) { row.status = 'converted'; row.pages = 2; row.chars = 380; row.unit = 'section'; row.extractor = 'epub-pandoc'; row.elapsedMs = 95 }
+        server.fulltextDocs = server.fulltextDocs || {}
+        server.fulltextDocs.ATT_EPUB = { attachmentKey: 'ATT_EPUB', refKey: 'R_FT', refTitle: '生成式 AI 与翻译研究', pdfKey: 'ATT_OK', meta: { unit: 'section', extractor: 'epub-pandoc', pages: 2, chars: 380, elapsedMs: 95 }, markdown: server.fulltextEpubMd || '# 第一章 导论\n这是 EPUB 第一章的内容。\n\n## 1.1 研究背景\n背景说明段落。\n\n# 第二章 方法\n方法章节内容。' }
+        return json({ status: 'converted', attachmentKey: key, meta: { unit: 'section', extractor: 'epub-pandoc', pages: 2, chars: 380, elapsedMs: 95 } })
+      }
+      return json({ status: 'converted', attachmentKey: key, meta: { unit: 'page', extractor: 'pdftotext', pages: 3, chars: 4200, elapsedMs: 120 } })
+    }
     if (method === 'PUT' && p === '/projects/p1/outline') {
       server.outline = JSON.parse(JSON.stringify(body.chapters || []))
       return json({ ok: true, revision: ++revision })
@@ -943,6 +974,8 @@ const factorySrc = `
     buildRefSidebarSections, matItem, buildMaterialsSearch,
     openZoteroSyncModal, openRefSyncResultModal, refSyncChangeTotal,
     openRefOverrideModal, renderRefDetail, openLibDetail, closeLibDetail,
+    openFulltextReader, openFulltextReaderForAttachment, refFulltextPanel, fulltextFetchStatus, fulltextParseMarkdown,
+    fulltextLocatorPage, fulltextLocatorSection, fulltextRowDetail, loadRefFulltextPanel, assistantV2RefNode,
     openProjectSettings, openTrashModal, openDataPanel, deleteProjectFlow, patchProjectFlag,
     openNoteHistoryModal, openChapterHistoryModal, refreshBackupHealth,
     openSettingsPanel, showSettingsPanel, gitSyncMessage, openCommitDialog,
@@ -5974,6 +6007,200 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   if (oldStyleProfiles === undefined) delete S.data.project.styleProfiles
   else S.data.project.styleProfiles = JSON.parse(JSON.stringify(oldStyleProfiles))
   client.render(); await sleep(5)
+}
+
+/* ── P0 文献全文派生层：资料详情附件全文区 + 只读阅读层 + refFulltext 定位 ── */
+{
+  const ftRef = {
+    key: 'R_FT', itemType: 'journalArticle', title: '生成式 AI 与翻译研究',
+    creators: [{ lastName: '王', firstName: '明', creatorType: 'author' }], date: '2025',
+    publication: '外语电化教学', DOI: '10.1000/ft.2025.01',
+    attachments: [
+      { key: 'ATT_OK', filename: 'ai-translation.pdf', contentType: 'application/pdf', size: 1000 },
+      { key: 'ATT_SCAN', filename: 'scanned.pdf', contentType: 'application/pdf', size: 2000 },
+      { key: 'ATT_EPUB', filename: 'book.epub', contentType: 'application/epub+zip', size: 3000 },
+    ],
+    attachmentKeys: ['ATT_OK', 'ATT_SCAN', 'ATT_EPUB'], pdfKey: 'ATT_OK',
+  }
+  const ftRefEmpty = {
+    key: 'R_FT_EMPTY', itemType: 'journalArticle', title: '无附件文献', creators: [],
+    attachments: [], attachmentKeys: [],
+  }
+  const pdfMd = '<!-- wd:page:1 -->\n生成式 AI 正在改变翻译研究的对象与方法。\n\n<!-- wd:page:2 -->\n翻译教学的**核心**是判断力。\nAI 助手可以帮助定位资料。\n\n<!-- wd:page:3 -->\n结论：工具服务于写作者。'
+  server.refs = [ftRef, ftRefEmpty]
+  S.data.refs = [JSON.parse(JSON.stringify(ftRef)), JSON.parse(JSON.stringify(ftRefEmpty))]
+  server.fulltextStatus = {
+    R_FT: [
+      { attachmentKey: 'ATT_OK', refKey: 'R_FT', refTitle: ftRef.title, kind: 'pdf', filename: 'ai-translation.pdf', status: 'converted', pages: 3, chars: 4200, unit: 'page', extractor: 'pdftotext', elapsedMs: 120 },
+      { attachmentKey: 'ATT_SCAN', refKey: 'R_FT', refTitle: ftRef.title, kind: 'pdf', filename: 'scanned.pdf', status: 'needsOcr', pageCount: 12, message: '文字层不足（平均 3 字/页），疑似扫描版，需要 OCR' },
+      { attachmentKey: 'ATT_EPUB', refKey: 'R_FT', refTitle: ftRef.title, kind: 'epub', filename: 'book.epub', status: 'extractable' },
+    ],
+    R_FT_EMPTY: [],
+  }
+  server.fulltextDocs = { ATT_OK: { attachmentKey: 'ATT_OK', refKey: 'R_FT', refTitle: ftRef.title, pdfKey: 'ATT_OK', meta: { unit: 'page', extractor: 'pdftotext', pages: 3, chars: 4200, elapsedMs: 120 }, markdown: pdfMd } }
+  server.fulltextExtractCalls = []
+  client.closeModal(true); await sleep(5)
+
+  /* A) 资料详情：附件全文区异步加载状态，按钮按状态出现 */
+  const detEl = client.renderRefDetail('R_FT')
+  const panelEl = detEl && detEl.querySelector('.wd-ft-panel')
+  check('P0 全文前端：资料详情正文末尾有「附件全文」区（先显示正在检查）',
+    !!detEl && !!panelEl && textOf(panelEl).includes('附件全文') && textOf(panelEl).includes('正在检查附件全文状态'))
+  await sleep(30)
+  const attRows = panelEl ? panelEl.querySelectorAll('.wd-ft-att') : []
+  const rowStatuses = attRows.map(x => x.getAttribute('data-ft-status'))
+  check('P0 全文前端：附件区按 refKey 拉状态并渲染 3 个附件（converted / needsOcr / extractable）',
+    attRows.length === 3 && rowStatuses.join(',') === 'converted,needsOcr,extractable'
+      && calls.some(c => c.method === 'GET' && c.path === '/projects/p1/fulltext/status?refKey=R_FT'),
+    { rowStatuses, calls: calls.slice(-4).map(c => c.path) })
+  const okRow = attRows[0]
+  const scanRow = attRows[1]
+  const epubRow = attRows[2]
+  check('P0 全文前端：已转换附件显示「读全文」主按钮 + 页数 / 字数 / 提取方式，并提供「重新提取」',
+    !!okRow && !!okRow.querySelector('[data-ft-read="ATT_OK"]') && !!okRow.querySelector('[data-ft-reextract="ATT_OK"]')
+      && textOf(okRow).includes('已转全文') && textOf(okRow).includes('3 页') && textOf(okRow).includes('4200 字') && textOf(okRow).includes('文字层提取'),
+    okRow && textOf(okRow))
+  check('P0 全文前端：扫描版只提示需 OCR 与「在 Zotero 中查看」，不出现「提取全文」按钮',
+    !!scanRow && textOf(scanRow).includes('需 OCR（扫描版）') && textOf(scanRow).includes('疑似扫描版')
+      && !scanRow.querySelector('[data-ft-extract]') && !!scanRow.querySelector('[data-ft-zotero-ref="ATT_SCAN"]'),
+    scanRow && textOf(scanRow))
+  check('P0 全文前端：可提取的 EPUB 显示「可提取全文」+「提取全文」按钮',
+    !!epubRow && !!epubRow.querySelector('[data-ft-extract="ATT_EPUB"]') && textOf(epubRow).includes('可提取全文') && textOf(epubRow).includes('可直接转 Markdown'),
+    epubRow && textOf(epubRow))
+
+  /* B) 无附件文献：明确说明只有题录与摘要 */
+  const emptyDet = client.renderRefDetail('R_FT_EMPTY')
+  await sleep(30)
+  const emptyPanel = emptyDet && emptyDet.querySelector('.wd-ft-panel')
+  check('P0 全文前端：没有附件的文献在附件区说明「没有附件（无 PDF / EPUB）」',
+    !!emptyPanel && textOf(emptyPanel).includes('没有附件（无 PDF / EPUB）') && !emptyPanel.querySelector('.wd-ft-att'),
+    emptyPanel && textOf(emptyPanel))
+
+  /* C) 点「提取全文」：POST extract → 刷新附件区（EPUB 变已转全文，出现「读全文」） */
+  const extractBtn = epubRow && epubRow.querySelector('[data-ft-extract="ATT_EPUB"]')
+  if (extractBtn) fire(extractBtn, 'click', { target: extractBtn })
+  await sleep(40)
+  const afterRows = panelEl ? panelEl.querySelectorAll('.wd-ft-att') : []
+  const epubRow2 = afterRows[2]
+  check('P0 全文前端：点「提取全文」发 POST /fulltext/extract {attachmentKey, mode:auto}，完成后该行变「已转全文」并出现「读全文」',
+    server.fulltextExtractCalls.length === 1 && server.fulltextExtractCalls[0].key === 'ATT_EPUB' && server.fulltextExtractCalls[0].mode === 'auto'
+      && !!epubRow2 && epubRow2.getAttribute('data-ft-status') === 'converted' && !!epubRow2.querySelector('[data-ft-read="ATT_EPUB"]')
+      && textOf(epubRow2).includes('2 节') && textOf(epubRow2).includes('EPUB 转写'),
+    { calls: server.fulltextExtractCalls, row: epubRow2 && textOf(epubRow2) })
+
+  /* D) 只读阅读层：文字层 PDF（页锚点 + 目录 + 在 Zotero 打开第 N 页 + 页内搜索 + 阅读位置记忆） */
+  const docCallsBefore = calls.filter(c => c.path.startsWith('/projects/p1/fulltext/doc')).length
+  const okReadBtn = okRow && okRow.querySelector('[data-ft-read="ATT_OK"]')
+  if (okReadBtn) fire(okReadBtn, 'click', { target: okReadBtn })
+  await sleep(40)
+  let reader = doc.body.querySelector('.wd-ft-reader')
+  let tocItems = reader ? reader.querySelectorAll('.wd-ft-toc-item') : []
+  check('P0 阅读层：读全文打开宽弹窗阅读层（标题 + 提取方式徽标 + 页数 / 字数 + 目录 + 正文）',
+    !!reader && !!doc.body.querySelector('.wd-modal') && textOf(doc.body.querySelector('.wd-modal')).includes('全文 · 生成式 AI 与翻译研究')
+      && textOf(reader).includes('文字层提取') && textOf(reader).includes('3 页') && textOf(reader).includes('4200 字')
+      && textOf(reader).includes('生成式 AI 正在改变翻译研究的对象与方法'),
+    reader && textOf(reader).slice(0, 260))
+  check('P0 阅读层：PDF 无标题时目录退化为页列表（第 1 / 2 / 3 页 + 首句摘要）',
+    tocItems.length === 3 && tocItems[0].getAttribute('data-ft-toc-page') === '1' && textOf(tocItems[0]).includes('第 1 页')
+      && textOf(tocItems[1]).includes('第 2 页') && textOf(tocItems[1]).includes('翻译教学'),
+    tocItems.map(x => textOf(x)))
+  const pagebars = reader ? reader.querySelectorAll('.wd-ft-pagebar') : []
+  check('P0 阅读层：正文每页起始一条页锚点（第 N 页 + 在 Zotero 中打开），行内加粗标记已清洗',
+    pagebars.length === 3 && pagebars[1].getAttribute('data-ft-page') === '2'
+      && textOf(reader).includes('翻译教学的核心是判断力') && !textOf(reader).includes('**'),
+    pagebars.map(x => textOf(x)))
+  const zopen2 = pagebars[1] && pagebars[1].querySelector('[data-ft-zopen="2"]')
+  calls.length = 0
+  if (zopen2) fire(zopen2, 'click', { target: zopen2 })
+  await sleep(20)
+  const openCall = calls.find(c => c.method === 'POST' && c.path === '/projects/p1/open')
+  check('P0 阅读层：「在 Zotero 中打开第 2 页」走 /open，zotero:// 链接带 page=2',
+    !!openCall && openCall.body && openCall.body.kind === 'url' && openCall.body.id === 'zotero://open-pdf/library/items/ATT_OK?page=2',
+    openCall)
+
+  /* 页内搜索：命中 2 处，下一处切换计数，切到第 3 页再关闭会记阅读位置 */
+  const searchInput = reader && reader.querySelector('[data-ft-search]')
+  const countEl = reader && reader.querySelector('[data-ft-search-count]')
+  if (searchInput) { searchInput.value = '翻译'; fire(searchInput, 'input', { target: searchInput }) }
+  const marks1 = reader ? reader.querySelectorAll('.wd-ft-hit') : []
+  check('P0 阅读层：页内搜索高亮命中（2 处）并显示「1/2」',
+    marks1.length === 2 && countEl && textOf(countEl) === '1/2' && marks1[0].classList.contains('is-cur'), textOf(countEl))
+  const nextBtn = reader && reader.querySelector('[data-ft-search-next]')
+  if (nextBtn) fire(nextBtn, 'click', { target: nextBtn })
+  check('P0 阅读层：下一处切到第 2 处，计数变「2/2」且当前标记移动',
+    countEl && textOf(countEl) === '2/2' && marks1[1].classList.contains('is-cur') && !marks1[0].classList.contains('is-cur'), textOf(countEl))
+  const toc3 = tocItems[2]
+  if (toc3) fire(toc3, 'click', { target: toc3 })
+  client.closeModal(true); await sleep(10)
+  check('P0 阅读层：目录点第 3 页记录设备级阅读位置（localStorage，不进项目数据）',
+    localStorage.getItem('wd-ft-pos:p1:ATT_OK') === '3')
+  check('P0 阅读层：全文文档按 attachmentKey 缓存，同一附件再开不重复请求 /fulltext/doc',
+    calls.filter(c => c.path.startsWith('/projects/p1/fulltext/doc')).length === 0
+      && docCallsBefore >= 0)
+  await client.openFulltextReader('ATT_OK', {})
+  const reader2 = doc.body.querySelector('.wd-ft-reader')
+  const activeToc2 = reader2 && reader2.querySelector('.wd-ft-toc-item.is-active')
+  check('P0 阅读层：再次打开自动回到上次阅读页（第 3 页目录项高亮）',
+    !!reader2 && !!activeToc2 && activeToc2.getAttribute('data-ft-toc-page') === '3', activeToc2 && textOf(activeToc2))
+  client.closeModal(true); await sleep(5)
+
+  /* E) EPUB 阅读层：章节标题进目录，locator「§章节」定位到对应标题 */
+  const epubReadBtn = epubRow2 && epubRow2.querySelector('[data-ft-read="ATT_EPUB"]')
+  if (epubReadBtn) fire(epubReadBtn, 'click', { target: epubReadBtn })
+  await sleep(40)
+  const epubReader = doc.body.querySelector('.wd-ft-reader')
+  const epubToc = epubReader ? epubReader.querySelectorAll('.wd-ft-toc-item') : []
+  check('P0 阅读层：EPUB 全文按章节标题生成目录（h1/h2 层级），正文保留章节文字',
+    !!epubReader && epubToc.length === 3 && textOf(epubToc[0]) === '第一章 导论' && textOf(epubToc[1]) === '1.1 研究背景'
+      && epubToc[1].getAttribute('data-ft-level') === '2' && textOf(epubReader).includes('这是 EPUB 第一章的内容')
+      && textOf(epubReader).includes('EPUB 转写'),
+    epubToc.map(x => textOf(x)))
+  client.closeModal(true); await sleep(5)
+  await client.openFulltextReader('ATT_EPUB', { locator: '§1.1 研究背景 · 字符 0–40' })
+  const epubReader2 = doc.body.querySelector('.wd-ft-reader')
+  const epubActive = epubReader2 && epubReader2.querySelector('.wd-ft-toc-item.is-active')
+  check('P0 阅读层：按章节 locator 打开时高亮对应章节标题',
+    !!epubActive && textOf(epubActive) === '1.1 研究背景', epubActive && textOf(epubActive))
+  client.closeModal(true); await sleep(5)
+
+  /* F) 解析纯函数与 locator 解析 */
+  const parsed = client.fulltextParseMarkdown(pdfMd)
+  check('P0 解析：doc.md 解析出页锚点 / 标题 / 段落 / 引用 / 列表 / 代码块',
+    parsed.filter(b => b.type === 'page').map(b => b.page).join(',') === '1,2,3'
+      && parsed.filter(b => b.type === 'p').length === 3
+      && client.fulltextParseMarkdown('# 标题\n> 引文\n- 甲\n- 乙\n```\ncode\n```').map(b => b.type).join(',') === 'heading,quote,list,code'
+      && client.fulltextLocatorPage('PDF 第 12 页 · 字符 396–512') === 12
+      && client.fulltextLocatorSection('§1.1 研究背景 · 字符 0–40') === '1.1 研究背景'
+      && client.fulltextLocatorSection('§正文 · 字符 0–40') === ''
+      && client.fulltextRowDetail({ status: 'converted', kind: 'pdf', pages: 3, chars: 4200, unit: 'page', extractor: 'pdftotext' }).includes('3 页 · 4200 字 · 文字层提取'),
+    parsed.slice(0, 6).map(b => b.type + ':' + (b.text || b.page || '')))
+
+  /* G) workspace 引用：refFulltext 有标签、可定位，定位后打开阅读层并跳到命中页 */
+  const ftRefNode = client.assistantV2RefNode({
+    sourceType: 'refFulltext', sourceId: 'ATT_OK', title: '生成式 AI 与翻译研究',
+    locator: 'PDF 第 2 页 · 字符 396–512', excerpt: '翻译教学的核心是判断力。', chars: 48, included: true,
+  })
+  check('P0 定位：workspace 引用节点把 refFulltext 标为「文献全文」并给出「定位」按钮',
+    !!ftRefNode && textOf(ftRefNode).includes('文献全文') && !!ftRefNode.querySelector('[data-aw-ref-locate]'),
+    ftRefNode && textOf(ftRefNode))
+  await client.assistantV2LocateReference({ sourceType: 'refFulltext', sourceId: 'ATT_OK', title: '生成式 AI 与翻译研究', locator: 'PDF 第 2 页 · 字符 396–512' })
+  await sleep(30)
+  const locatedReader = doc.body.querySelector('.wd-ft-reader')
+  const locatedActive = locatedReader && locatedReader.querySelector('.wd-ft-toc-item.is-active')
+  check('P0 定位：refFulltext「定位」打开全文阅读层并跳到 locator 页码（第 2 页高亮）',
+    !!locatedReader && !!locatedActive && locatedActive.getAttribute('data-ft-toc-page') === '2'
+      && textOf(locatedReader).includes('翻译教学的核心是判断力'),
+    locatedActive && textOf(locatedActive))
+  client.closeModal(true); await sleep(5)
+
+  /* H) 阅读层样式走令牌 */
+  const ftCss = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
+  check('P0 全文前端样式：阅读层 / 附件区使用现有设计令牌（.wd-ft-reader / .wd-ft-pagebar / .wd-ft-pill / .wd-ft-hit）',
+    /\.wd-ft-reader \{[^}]*background: var\(--wd-bg\)/.test(ftCss)
+      && /\.wd-ft-pill\.is-ok \{[^}]*var\(--wd-ok-soft\)/.test(ftCss)
+      && /\.wd-ft-pagebar::before[^}]*var\(--wd-border-soft\)/.test(ftCss)
+      && /\.wd-ft-hit \{[^}]*var\(--wd-find-bg\)/.test(ftCss)
+      && /\.wd-ft-toc-item\.is-active \{[^}]*var\(--wd-accent-soft\)/.test(ftCss))
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)

@@ -1,9 +1,10 @@
 /**
- * R4：本地证据检索 v1（关键词 / BM25）。
+ * R4：本地证据检索（关键词 / BM25）· v2（全文层 P0）。
  *
- * 只从本项目的笔记、批注、文献题录 / 摘要、文件文字与章节文字建立确定性片段；
- * 无命中返回空，不退回最近条目。索引不落盘，每次按当前内容哈希版本（indexVersion）
- * 重建 —— R4 选定的「可再生产物」等价物；后续可换持久索引而不改调用契约。
+ * 只从本项目的笔记、批注、文献题录 / 摘要、文献全文（派生缓存，按页 / 按章节分段）、
+ * 文件文字与章节文字建立确定性片段；无命中返回空，不退回最近条目。
+ * 索引不落盘于项目数据；每次按当前内容哈希版本（indexVersion）比对——
+ * 可用 src/retrieval-index.js 的持久缓存（<dataDir>/derived/index/，可再生产物，不进备份与 Git）避免重复分词。
  */
 import { createHash } from 'node:crypto'
 import { flattenOutline, numberingOf } from './outline.js'
@@ -12,17 +13,19 @@ import { creatorNames, refYear } from './citations.js'
 import { richDocToPlainText } from './shared/rich-text.js'
 import { ASSISTANT_MEMORY_LABELS } from './assistant-memory.js'
 
-export const RETRIEVAL_VERSION = 'r4-keyword-v1'
+export const RETRIEVAL_VERSION = 'r4-keyword-v2'
 export const RETRIEVAL_MAX_CANDIDATES = 12
 export const RETRIEVAL_MAX_INCLUDED = 6
 export const RETRIEVAL_CHUNK_CHARS = 600
 export const RETRIEVAL_TOTAL_CHARS = 8000
 export const RETRIEVAL_OVERLAP_CHARS = 80
+/** 同一个文献全文附件最多进入候选的片段数：避免一篇长文把笔记 / 章节 / 其它文献全挤掉（全文层 P0）。 */
+export const RETRIEVAL_MAX_PER_FULLTEXT_SOURCE = 2
 
-export const RETRIEVAL_SOURCE_ORDER = Object.freeze(['chapter', 'plan', 'outline', 'note', 'annotation', 'ref', 'fileChunk'])
+export const RETRIEVAL_SOURCE_ORDER = Object.freeze(['chapter', 'plan', 'outline', 'note', 'annotation', 'ref', 'refFulltext', 'fileChunk'])
 export const RETRIEVAL_SOURCE_LABELS = Object.freeze({
   chapter: '章节正文', plan: '章节规划', outline: '大纲', note: '作者笔记',
-  annotation: '批注', ref: '文献', fileChunk: '文件片段',
+  annotation: '批注', ref: '文献', refFulltext: '文献全文', fileChunk: '文件片段',
 })
 
 const STOP_WORDS = new Set(['the', 'and', 'for', 'with', 'from', 'that', 'this', 'into', 'are', 'was', 'were', 'not', 'but'])
@@ -107,12 +110,13 @@ function refSearchText(ref) {
 
 /**
  * 建立确定性索引。files 需带已抽取的 text（store.getFileText）；
- * 不把图片或没有文字的附件当成已读材料。
+ * fulltexts 为已转换的文献全文分段 [{ attachmentKey, refKey, title, unit, segments:[{page, heading, text}] }]，
+ * 按段（PDF 每页 / EPUB 每章节）切块、不跨段，locator 带页码或章节；不把图片或没有文字的附件当成已读材料。
  */
-export function buildRetrievalIndex({ chapters = [], notes = [], refs = [], files = [] } = {}) {
+export function buildRetrievalIndex({ chapters = [], notes = [], refs = [], files = [], fulltexts = [] } = {}) {
   const chunks = []
   const seen = new Set()
-  const stats = { chapter: 0, plan: 0, outline: 0, note: 0, annotation: 0, ref: 0, fileChunk: 0, sources: 0 }
+  const stats = { chapter: 0, plan: 0, outline: 0, note: 0, annotation: 0, ref: 0, refFulltext: 0, fileChunk: 0, sources: 0 }
   const push = (sourceType, sourceId, title, text, locatorBase) => {
     if (!sourceId) return
     let order = 0
@@ -150,6 +154,35 @@ export function buildRetrievalIndex({ chapters = [], notes = [], refs = [], file
     if (!text.trim()) continue
     push('fileChunk', file.id, file.name || file.fileName || '资料', text, '字符')
   }
+  for (const ft of Array.isArray(fulltexts) ? fulltexts : []) {
+    if (!ft || !ft.attachmentKey) continue
+    const sourceId = String(ft.attachmentKey)
+    const title = cleanLabel(ft.title || '未命名文献')
+    let order = 0
+    let added = false
+    for (const seg of Array.isArray(ft.segments) ? ft.segments : []) {
+      const raw = cleanText(seg && seg.text)
+      if (!raw.trim()) continue
+      const page = seg && seg.page != null && Number.isFinite(Number(seg.page)) ? Number(seg.page) : null
+      const heading = cleanLabel((seg && seg.heading) || '', 120)
+      const base = page != null ? `PDF 第 ${page} 页` : `§${heading || '正文'}`
+      for (const part of chunkRetrievalText(raw)) {
+        const chunkId = `refFulltext_${sha256(sourceId).slice(0, 12)}_${order}_${part.hash.slice(0, 8)}`
+        if (seen.has(chunkId)) continue
+        seen.add(chunkId)
+        chunks.push({
+          chunkId, sourceType: 'refFulltext', sourceId, title,
+          locator: `${base} · 字符 ${part.start}–${part.end}`,
+          text: part.text, hash: part.hash, start: part.start, end: part.end,
+          ...(page != null ? { page } : {}),
+        })
+        stats.refFulltext += 1
+        order += 1
+        added = true
+      }
+    }
+    if (added) stats.sources += 1
+  }
   const flat = flattenOutline(chapters)
   const nums = numberingOf(chapters)
   for (const { node } of flat) {
@@ -172,6 +205,20 @@ export function buildRetrievalIndex({ chapters = [], notes = [], refs = [], file
   }
 }
 
+/** 每块的分词表只算一次：持久索引缓存会预先挂上不可枚举的 _tfMap / _titleTfMap。 */
+function tokenMapOf(chunk) {
+  if (!chunk._tfMap) {
+    try { Object.defineProperty(chunk, '_tfMap', { value: retrievalTokens(chunk.text), enumerable: false, configurable: true, writable: true }) } catch { chunk._tfMap = retrievalTokens(chunk.text) }
+  }
+  return chunk._tfMap
+}
+function titleTokenMapOf(chunk) {
+  if (!chunk._titleTfMap) {
+    try { Object.defineProperty(chunk, '_titleTfMap', { value: retrievalTokens(chunk.title), enumerable: false, configurable: true, writable: true }) } catch { chunk._titleTfMap = retrievalTokens(chunk.title) }
+  }
+  return chunk._titleTfMap
+}
+
 /** BM25（标题命中略加权）+ 原句短语加分；无命中返回空，不补最近条目。 */
 export function rankRetrievalChunks(index, query, { limit = RETRIEVAL_MAX_CANDIDATES } = {}) {
   const q = cleanText(query).trim()
@@ -180,16 +227,18 @@ export function rankRetrievalChunks(index, query, { limit = RETRIEVAL_MAX_CANDID
   if (!qTokens.length) return []
   const docs = index.chunks
   const avgLen = index.avgLen || docs.reduce((n, c) => n + c.text.length, 0) / docs.length || 1
+  const tfMaps = docs.map(tokenMapOf)
   const df = new Map()
-  for (const token of qTokens) df.set(token, docs.reduce((n, d) => n + (retrievalTokens(d.text).has(token) ? 1 : 0), 0))
+  for (const token of qTokens) df.set(token, docs.reduce((n, d, i) => n + (tfMaps[i].has(token) ? 1 : 0), 0))
   const N = docs.length
   const k1 = 1.2
   const b = 0.75
   const qNorm = q.normalize('NFKC').toLowerCase()
   const hits = []
-  for (const chunk of docs) {
-    const tf = retrievalTokens(chunk.text)
-    const titleTokens = retrievalTokens(chunk.title)
+  for (let i = 0; i < docs.length; i++) {
+    const chunk = docs[i]
+    const tf = tfMaps[i]
+    const titleTokens = titleTokenMapOf(chunk)
     const dl = chunk.text.length || 1
     let score = 0
     for (const token of qTokens) {
@@ -282,7 +331,18 @@ export function buildRetrievalReceipt(index, {
   }
   const fixed = fixedChunksForObject(index, object)
   const fixedIds = new Set(fixed.map(c => c.chunkId))
-  const ranked = rankRetrievalChunks(index, q, { limit: capCand * 2 }).filter(c => !fixedIds.has(c.chunkId))
+  const rankedRaw = rankRetrievalChunks(index, q, { limit: capCand * 2 }).filter(c => !fixedIds.has(c.chunkId))
+  // 同一篇文献全文最多 2 条候选：全文进来后不让长文挤掉笔记 / 章节 / 其它文献
+  const ranked = []
+  const fulltextCounts = new Map()
+  for (const c of rankedRaw) {
+    if (c.sourceType === 'refFulltext') {
+      const n = fulltextCounts.get(c.sourceId) || 0
+      if (n >= RETRIEVAL_MAX_PER_FULLTEXT_SOURCE) continue
+      fulltextCounts.set(c.sourceId, n + 1)
+    }
+    ranked.push(c)
+  }
   const mergedRaw = [
     ...fixed.map(c => ({ chunk: c, baseMode: 'fixed', score: null })),
     ...ranked.map(c => ({ chunk: c, baseMode: 'retrieved', score: c.score })),

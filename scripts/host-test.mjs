@@ -1147,7 +1147,7 @@ console.log('trash project restore ok')
       const firstRemote = git(['log', '--oneline', '-1'], remoteDir)
       if (!firstRemote.includes('配置 Git 备份并首次提交')) throw new Error('remote missing initial commit: ' + firstRemote)
       const gi = fs.readFileSync(`${dataDir}/.gitignore`, 'utf8')
-      for (const pat of ['backups/', 'trash/', '**/.trash/', '**/.history/', '**/.sync-backups/', '**/exports/']) if (!gi.includes(pat)) throw new Error('.gitignore missing ' + pat)
+      for (const pat of ['backups/', 'trash/', 'derived/', '**/.trash/', '**/.history/', '**/.sync-backups/', '**/exports/']) if (!gi.includes(pat)) throw new Error('.gitignore missing ' + pat)
       const tracked0 = git(['ls-files']).split('\n')
       if (!tracked0.some(f => f.endsWith('/project.json')) || !tracked0.some(f => f.endsWith('/notes.json')) || !tracked0.some(f => f.endsWith('/outline.json'))) throw new Error('core data not tracked: ' + tracked0.slice(0, 10).join(','))
       if (tracked0.some(f => f.startsWith('backups/') || f.startsWith('trash/') || f.includes('/.trash/') || f.includes('/.history/') || f.includes('/.sync-backups/'))) throw new Error('runtime data should be ignored: ' + tracked0.filter(f => /backups|trash|history|sync-backups/.test(f)).join(','))
@@ -3344,7 +3344,7 @@ console.log('zotero import unit ok')
 
   const rr = await J('POST', `/projects/${r4pid}/assistant/retrieve`, { query: '紫藤花架 园林叙事', object: { kind: 'project' } })
   const rec = rr.receipt
-  if (!rec || rec.version !== 'r4-keyword-v1' || !String(rec.indexVersion || '').startsWith('r4idx_')) throw new Error('R4 retrieve 回执版本 / 索引版本不符：' + JSON.stringify(rr).slice(0, 400))
+  if (!rec || rec.version !== 'r4-keyword-v2' || !String(rec.indexVersion || '').startsWith('r4idx_')) throw new Error('R4 retrieve 回执版本 / 索引版本不符：' + JSON.stringify(rr).slice(0, 400))
   if (!rec.included.length || rec.included.length > 6 || rec.candidates.length > 12 || rec.budget.usedChars !== rec.included.reduce((n, r) => n + r.chars, 0)) throw new Error('R4 retrieve 预算字段不符：' + JSON.stringify(rec.budget))
   if (!rec.candidates.every(r => r.sourceType && r.sourceId && r.chunkId && r.locator && r.excerpt && String(r.excerptHash || '').length === 64)) throw new Error('R4 retrieve 回执缺定位字段：' + JSON.stringify(rec.candidates[0]))
   if (!rec.included.some(r => r.sourceType === 'note') || !rec.included.some(r => r.sourceType === 'annotation')
@@ -3369,6 +3369,115 @@ console.log('zotero import unit ok')
   if (rec.omitted.length && lastLlmPrompt.includes(rec.omitted[0].excerpt)) throw new Error('R4 workspace prompt 不应包含 omitted 片段')
   if (!lastLlmPrompt.includes('actual sent') && !lastLlmPrompt.includes('实际送入的全部项目摘录')) throw new Error('R4 workspace prompt 未说明参考的实际范围')
   console.log('R4 retrieval api + workspace prompt ok')
+}
+
+// ── 全文层 P0：/fulltext 状态 / 提取 / 读全文 / 删除 / 清理 + refFulltext 检索 + 归档只读 ──
+{
+  const ftBin = '/tmp/wd-test-fulltext-bin'
+  const ftZotero = '/tmp/wd-test-fulltext-zotero'
+  fs.rmSync(ftBin, { recursive: true, force: true }); fs.rmSync(ftZotero, { recursive: true, force: true })
+  fs.mkdirSync(ftBin, { recursive: true })
+  const fakePdftotext = path.join(ftBin, 'fake-pdftotext')
+  const pad = '研究背景与语料说明用于让文字层达到探测门槛的填充文字。'
+  fs.writeFileSync(fakePdftotext, `#!/bin/sh
+CASE=$(cat "$3")
+if [ "$CASE" = "SCANNED" ]; then printf '\\f\\f'; exit 0; fi
+printf 'Intro alpha-fulltext-word 第一页正文内容。${pad}${pad}${pad}${pad}\\fBody methodology-fulltext-word 第二页研究方法。${pad}${pad}${pad}${pad}\\fConclusion gamma-fulltext-word 第三页结论。${pad}${pad}${pad}${pad}\\f'
+`, { mode: 0o755 })
+  const fakePandoc = path.join(ftBin, 'fake-pandoc')
+  fs.writeFileSync(fakePandoc, `#!/bin/sh
+printf '# Chapter One\\n\\nEpub alpha paragraph with unique-word-epub.\\n\\n# Chapter Two\\n\\nEpub second chapter content.\\n'
+`, { mode: 0o755 })
+  process.env.PDFTOTEXT_PATH = fakePdftotext
+  process.env.WRITING_DESK_PANDOC_PATH = fakePandoc
+  process.env.WRITING_DESK_ZOTERO_DATA_DIR = ftZotero
+  const put = (key, name, content) => { fs.mkdirSync(`${ftZotero}/storage/${key}`, { recursive: true }); fs.writeFileSync(`${ftZotero}/storage/${key}/${name}`, content) }
+  put('FTATT1', 'a.pdf', 'OK'); put('FTATT2', 'scan.pdf', 'SCANNED'); put('FTATT3', 'b.epub', 'EPUB'); put('FTATT4', 'late.pdf', 'OK')
+
+  const ftpid = (await J('POST', '/projects', { name: '全文层接口测试' })).project.id
+  const ftStore = (await import('../src/store.js')).createStore(dataDir)
+  ftStore.saveRefs(ftpid, [
+    { key: 'FTREF1', itemType: 'journalArticle', title: '生成式 AI 与翻译研究', attachments: [{ key: 'FTATT1', filename: 'a.pdf', contentType: 'application/pdf', size: 2 }], pdfKey: 'FTATT1' },
+    { key: 'FTREF2', itemType: 'book', title: '扫描版书', attachments: [{ key: 'FTATT2', filename: 'scan.pdf', contentType: 'application/pdf' }], pdfKey: 'FTATT2' },
+    { key: 'FTREF3', itemType: 'book', title: 'EPUB 专著', attachments: [{ key: 'FTATT3', filename: 'b.epub', contentType: 'application/epub+zip' }] },
+    { key: 'FTREF4', itemType: 'book', title: '稍后转换', attachments: [{ key: 'FTATT4', filename: 'late.pdf', contentType: 'application/pdf' }], pdfKey: 'FTATT4' },
+  ])
+
+  const st0 = await J('GET', `/projects/${ftpid}/fulltext/status`)
+  const byKey = Object.fromEntries(st0.attachments.map(a => [a.attachmentKey, a]))
+  if (byKey.FTATT1?.status !== 'extractable' || byKey.FTATT2?.status !== 'needsOcr' || byKey.FTATT3?.status !== 'extractable' || byKey.FTATT4?.status !== 'extractable') {
+    throw new Error('fulltext status 初态不符：' + JSON.stringify(st0.attachments.map(a => [a.attachmentKey, a.status])))
+  }
+  const stOne = await J('GET', `/projects/${ftpid}/fulltext/status?attachmentKey=FTATT2`)
+  if (stOne.attachments.length !== 1 || stOne.attachments[0].attachmentKey !== 'FTATT2') throw new Error('fulltext status 按 attachmentKey 过滤失效')
+  const stRef = await J('GET', `/projects/${ftpid}/fulltext/status?refKey=FTREF3`)
+  if (stRef.attachments.length !== 1 || stRef.attachments[0].attachmentKey !== 'FTATT3') throw new Error('fulltext status 按 refKey 过滤失效（资料详情按篇取状态）')
+
+  const ex1 = await J('POST', `/projects/${ftpid}/fulltext/extract`, { attachmentKey: 'FTATT1' })
+  if (ex1.status !== 'converted' || ex1.meta?.extractor !== 'pdftotext' || ex1.meta?.pages !== 3) throw new Error('fulltext extract（文字层）结果不符：' + JSON.stringify(ex1).slice(0, 300))
+  if (!fs.existsSync(`${dataDir}/derived/fulltext/FTATT1/meta.json`) || !fs.existsSync(`${dataDir}/derived/fulltext/FTATT1/doc.md`)) throw new Error('全文缓存应写到 derived/fulltext/<attachmentKey>/')
+  const doc1 = await J('GET', `/projects/${ftpid}/fulltext/doc?attachmentKey=FTATT1`)
+  if (!doc1.markdown.includes('<!-- wd:page:1 -->') || !doc1.markdown.includes('<!-- wd:page:2 -->') || !doc1.markdown.includes('<!-- wd:page:3 -->')
+    || !doc1.markdown.includes('methodology-fulltext-word') || doc1.refTitle !== '生成式 AI 与翻译研究' || doc1.pdfKey !== 'FTATT1') throw new Error('fulltext doc 内容不符：' + JSON.stringify(doc1).slice(0, 300))
+
+  const ex2 = await J('POST', `/projects/${ftpid}/fulltext/extract`, { attachmentKey: 'FTATT2' })
+  if (ex2.status !== 'needsOcr' || fs.existsSync(`${dataDir}/derived/fulltext/FTATT2`)) throw new Error('扫描版 extract 应返回 needsOcr 且不写缓存：' + JSON.stringify(ex2))
+
+  const ex3 = await J('POST', `/projects/${ftpid}/fulltext/extract`, { attachmentKey: 'FTATT3' })
+  if (ex3.status !== 'converted' || ex3.meta?.extractor !== 'epub-pandoc' || ex3.meta?.unit !== 'section') throw new Error('EPUB extract 结果不符：' + JSON.stringify(ex3))
+  const doc3 = await J('GET', `/projects/${ftpid}/fulltext/doc?attachmentKey=FTATT3`)
+  if (!doc3.markdown.includes('# Chapter One') || doc3.meta?.unit !== 'section') throw new Error('EPUB doc 应保留 Markdown 标题')
+
+  let bad400 = 0, bad404 = 0, badDoc404 = 0
+  try { await J('POST', `/projects/${ftpid}/fulltext/extract`, {}) } catch (e) { bad400 = /400/.test(e.message) ? 400 : 0 }
+  try { await J('POST', `/projects/${ftpid}/fulltext/extract`, { attachmentKey: 'ATTAAA' }) } catch (e) { bad404 = /404/.test(e.message) ? 404 : 0 }
+  try { await J('GET', `/projects/${ftpid}/fulltext/doc?attachmentKey=FTATT4`) } catch (e) { badDoc404 = /404/.test(e.message) ? 404 : 0 }
+  if (bad400 !== 400 || bad404 !== 404 || badDoc404 !== 404) throw new Error(`fulltext 错误码不符：400=${bad400} 404=${bad404} doc404=${badDoc404}`)
+
+  // refFulltext 进检索：正文独有词命中第 2 页，回执带页码 locator；持久索引缓存落盘
+  const rrFt = await J('POST', `/projects/${ftpid}/assistant/retrieve`, { query: 'methodology-fulltext-word', object: { kind: 'project' } })
+  const ftHit = rrFt.receipt.included.find(r => r.sourceType === 'refFulltext')
+  if (!ftHit || ftHit.sourceId !== 'FTATT1' || !ftHit.locator.startsWith('PDF 第 2 页') || !ftHit.excerpt.includes('methodology-fulltext-word')) {
+    throw new Error('retrieve 应命中 refFulltext 并定位到 PDF 第 2 页：' + JSON.stringify(rrFt.receipt.included.map(r => [r.sourceType, r.sourceId, r.locator])))
+  }
+  if (!rrFt.receipt.groups.some(g => g.sourceType === 'refFulltext' && g.label === '文献全文')) throw new Error('retrieve groups 应含「文献全文」')
+  const idxFile = `${dataDir}/derived/index/${ftpid}.json`
+  if (!fs.existsSync(idxFile)) throw new Error('retrieve 应在 derived/index/<pid>.json 写持久索引缓存')
+  const rrFt2 = await J('POST', `/projects/${ftpid}/assistant/retrieve`, { query: 'methodology-fulltext-word', object: { kind: 'project' } })
+  if (JSON.stringify(rrFt2.receipt) !== JSON.stringify(rrFt.receipt)) throw new Error('全文检索（缓存索引）应可复现')
+  const rrEpub = await J('POST', `/projects/${ftpid}/assistant/retrieve`, { query: 'unique-word-epub', object: { kind: 'project' } })
+  const epubHit = rrEpub.receipt.included.find(r => r.sourceType === 'refFulltext' && r.sourceId === 'FTATT3')
+  if (!epubHit || !epubHit.locator.startsWith('§Chapter One')) throw new Error('EPUB 全文检索 locator 应用章节：' + JSON.stringify(rrEpub.receipt.included.map(r => [r.sourceId, r.locator])))
+
+  // 删除派生缓存 → doc 404；状态回到 extractable
+  const delDoc = await J('DELETE', `/projects/${ftpid}/fulltext/doc`, { attachmentKey: 'FTATT1' })
+  if (!delDoc.removed) throw new Error('DELETE fulltext doc 应删除缓存')
+  let docGone = false
+  try { await J('GET', `/projects/${ftpid}/fulltext/doc?attachmentKey=FTATT1`) } catch (e) { docGone = /404/.test(e.message) }
+  if (!docGone) throw new Error('删除后读全文应 404')
+
+  // 归档只读：归档后不允许发起提取（409 PROJECT_ARCHIVED），但读状态仍可
+  await J('PATCH', `/projects/${ftpid}`, { archivedAt: new Date().toISOString() })
+  let archStatus = 0, archCode = ''
+  try { await J('POST', `/projects/${ftpid}/fulltext/extract`, { attachmentKey: 'FTATT4' }) } catch (e) {
+    const m = /-> (\d+):/.exec(e.message); archStatus = m ? Number(m[1]) : 0
+  }
+  let archErr = null
+  try { await J('POST', `/projects/${ftpid}/fulltext/extract`, { attachmentKey: 'FTATT4' }) } catch (e) { archErr = e }
+  const archOk = !!archErr && /409/.test(archErr.message) && /只读/.test(archErr.message)
+  if (!archOk) throw new Error('归档项目发起提取应 409 只读：status=' + archStatus + ' ' + (archErr && archErr.message))
+  await J('GET', `/projects/${ftpid}/fulltext/status`)
+
+  // derived 占用与清理；清理后索引仍可按需重建
+  const ds = await J('GET', '/derived/status')
+  if (!(ds.bytes > 0) || !(ds.fulltextCount >= 1)) throw new Error('derived/status 占用统计不符：' + JSON.stringify(ds))
+  const cleanedDerived = await J('DELETE', '/derived')
+  if (!cleanedDerived.removed || fs.existsSync(`${dataDir}/derived`)) throw new Error('DELETE /derived 应清空派生缓存')
+  const rrAfterClean = await J('POST', `/projects/${ftpid}/assistant/retrieve`, { query: 'methodology-fulltext-word', object: { kind: 'project' } })
+  if (rrAfterClean.receipt.included.some(r => r.sourceType === 'refFulltext')) throw new Error('清空 derived 后不应再有全文命中')
+  delete process.env.PDFTOTEXT_PATH
+  delete process.env.WRITING_DESK_PANDOC_PATH
+  console.log('fulltext p0 api + retrieval + derived clean ok')
 }
 
 // ── R5：修改提案的 409 / 幂等 / 持久撤销；审阅报告逐项处理 ──

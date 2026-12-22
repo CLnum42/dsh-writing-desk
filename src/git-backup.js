@@ -262,9 +262,10 @@ export function createGitBackupService(store) {
   function gitignoreContent(includeFiles) {
     const managed = [
       GITIGNORE_START,
-      '# 本地运行数据：备份包 / 回收站 / 自动修订历史 / 同步前备份 / 临时与损坏文件',
+      '# 本地运行数据：备份包 / 回收站 / 自动修订历史 / 同步前备份 / 临时与损坏文件 / 派生缓存（全文提取与检索索引，可再生）',
       'backups/',
       'trash/',
+      'derived/',
       '**/.trash/',
       '**/.history/',
       '**/.sync-backups/',

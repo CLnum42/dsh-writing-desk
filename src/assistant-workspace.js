@@ -19,7 +19,7 @@ export const WORKSPACE_TOTAL_CHARS_LIMIT = 3000000
 export const WORKSPACE_OBJECT_KINDS = Object.freeze([
   'chapter', 'subtree', 'chapters', 'selection', 'note', 'note-group', 'full', 'project',
 ])
-export const WORKSPACE_REF_TYPES = Object.freeze(['chapter', 'plan', 'outline', 'note', 'annotation', 'ref', 'fileChunk'])
+export const WORKSPACE_REF_TYPES = Object.freeze(['chapter', 'plan', 'outline', 'note', 'annotation', 'ref', 'refFulltext', 'fileChunk'])
 export const WORKSPACE_REF_MODES = Object.freeze(['fixed', 'retrieved', 'omitted'])
 export const WORKSPACE_OMIT_REASONS = Object.freeze(['off', 'budget', 'duplicate', 'notRelevant', 'other'])
 export const WORKSPACE_ARTIFACT_TYPES = Object.freeze([
