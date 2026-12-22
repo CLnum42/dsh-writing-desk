@@ -88,7 +88,7 @@
           S.transient.peek = null
           S.transient.sel = null
           S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
-        } else if (typeof toast === 'function') toast('每一节都已经有正文了')
+        } else if (typeof toast === 'function') toast(tr('每一节都已经有正文了'))
       }
       if (currentSeg() === seg) {
         if (typeof saveUiPrefs === 'function') saveUiPrefs()
@@ -121,11 +121,11 @@
       const all = flat || flatten(S.data.outline || [])
       const dirty = all.filter(x => chapterStatus(x.node).key === 'dirty').length
       const commit = latestCommitVersion()
-      if (!commit) return { count: dirty, tip: dirty ? `${dirty} 节有未提交修改` : '没有未提交修改' }
-      if (!commitHasChanges(all)) return { count: 0, tip: '没有未提交修改' }
-      if (dirty) return { count: dirty, tip: `${dirty} 节有未提交修改` }
+      if (!commit) return { count: dirty, tip: dirty ? tr('{dirty} 节有未提交修改', { dirty }) : tr('没有未提交修改') }
+      if (!commitHasChanges(all)) return { count: 0, tip: tr('没有未提交修改') }
+      if (dirty) return { count: dirty, tip: tr('{dirty} 节有未提交修改', { dirty }) }
       // 只有结构变化（新增空白章节、调整顺序、清空正文等）：按 1 项待办提示，不谎报 0 节有修改
-      return { count: 1, tip: '有未提交修改（大纲或正文有调整）' }
+      return { count: 1, tip: tr('有未提交修改（大纲或正文有调整）') }
     }
 
     function segCounts() {
@@ -160,22 +160,24 @@
         const s = WORKFLOW_SEGS[i]
         const btn = btns[i]
         if (!s || !btn) return
-        btn.title = `${s.no} ${s.label}：${s.hint}\n${tip}\n快捷键 ⌘${i + 1} / ⌥${i + 1}`
+        const label = tr(s.label)
+        const hint = tr(s.hint)
+        btn.title = `${s.no} ${label}: ${hint}\n${tip}\n${tr('快捷键 ⌘{n} / ⌥{n}', { n: i + 1 })}`
         const node = btn.querySelector('.wd-flowseg-node')
         const show = pending && !btn.classList.contains('on')
         let dot = node ? node.querySelector('.wd-flowseg-dot') : null
         if (show && !dot && node) {
-          dot = h('span', { class: 'wd-flowseg-dot', role: 'button', title: tip, 'aria-label': `${s.label}有未完成项：${tip}；点击直达` })
+          dot = h('span', { class: 'wd-flowseg-dot', role: 'button', title: tip, 'aria-label': tr('{label}有未完成项：{tip}；点击直达', { label, tip }) })
           node.appendChild(dot)
         } else if (!show && dot) dot.remove()
-        btn.setAttribute('aria-label', `${s.no} ${s.label}${btn.classList.contains('on') ? '（当前）' : ''}${show ? '，有待办：' + tip : ''}`)
+        btn.setAttribute('aria-label', `${s.no} ${label}${btn.classList.contains('on') ? tr('（当前）') : ''}${show ? tr('，有待办：{tip}', { tip }) : ''}`)
       }
-      patch(2, `${todo} 节还没写`, todo > 0)
+      patch(2, tr('{todo} 节还没写', { todo }), todo > 0)
       const bodyBtn = btns[3]
       const oldTitle = bodyBtn ? String(bodyBtn.title || '') : ''
-      const m = oldTitle.match(/引用问题 (\d+)/)
+      const m = oldTitle.match(/(?:引用问题|citation issues) (\d+)/)
       const issues = m ? Number(m[1]) : 0
-      patch(3, `${un.tip} · 引用问题 ${issues}`, un.count > 0 || issues > 0)
+      patch(3, tr('{tip} · 引用问题 {issues}', { tip: un.tip, issues }), un.count > 0 || issues > 0)
       // 连接线：前一步没有待办 = 已走过段（强调色 30%），否则保持中性。
       const hasDot = i => !!(btns[i] && btns[i].querySelector('.wd-flowseg-dot'))
       rootEl.querySelectorAll('.wd-flowseg-link').forEach((link, i) => {
@@ -189,21 +191,23 @@
       const c = segCounts()
       const un = uncommittedSummary()
       const meta = {
-        inbox: { tip: `收件箱 ${c.inbox} 条（未整理）· 已整理 ${c.processed} 条 · 已挂章节 ${c.linked} 条`, pending: c.inbox > 0 },
-        organize: { tip: `未归类 ${c.unclassified} 条笔记还没挂到任何节点（在 ① 素材里处理）`, pending: c.unclassified > 0 },
-        draft: { tip: `${c.todo} 节还没写`, pending: c.todo > 0 },
-        body: { tip: `${un.tip} · 引用问题 ${c.issues}`, pending: un.count > 0 || c.issues > 0 },
+        inbox: { tip: tr('收件箱 {inbox} 条（未整理）· 已整理 {processed} 条 · 已挂章节 {linked} 条', { inbox: c.inbox, processed: c.processed, linked: c.linked }), pending: c.inbox > 0 },
+        organize: { tip: tr('未归类 {unclassified} 条笔记还没挂到任何节点（在 ① 素材里处理）', { unclassified: c.unclassified }), pending: c.unclassified > 0 },
+        draft: { tip: tr('{todo} 节还没写', { todo: c.todo }), pending: c.todo > 0 },
+        body: { tip: tr('{tip} · 引用问题 {issues}', { tip: un.tip, issues: c.issues }), pending: un.count > 0 || c.issues > 0 },
       }
       const btn = (s, i) => {
         const isCur = cur === s.key
         const pending = meta[s.key].pending && !isCur
         const done = !meta[s.key].pending && !isCur
-        const fullTitle = `${s.no} ${s.label}：${s.hint}\n${meta[s.key].tip}\n快捷键 ⌘${i + 1} / ⌥${i + 1}`
+        const label = tr(s.label)
+        const hint = tr(s.hint)
+        const fullTitle = `${s.no} ${label}: ${hint}\n${meta[s.key].tip}\n${tr('快捷键 ⌘{n} / ⌥{n}', { n: i + 1 })}`
         return h('button', {
           class: 'wd-seg-btn wd-flowseg-btn' + (isCur ? ' on' : '') + (done ? ' is-done' : '') + (pending ? ' has-pending' : ''),
           type: 'button',
           'aria-current': isCur ? 'step' : null,
-          'aria-label': `${s.no} ${s.label}${isCur ? '（当前）' : ''}${pending ? '，有待办：' + meta[s.key].tip : ''}`,
+          'aria-label': `${s.no} ${label}${isCur ? tr('（当前）') : ''}${pending ? tr('，有待办：{tip}', { tip: meta[s.key].tip }) : ''}`,
           title: fullTitle,
           onClick: e => {
             const t = e && e.target
@@ -214,9 +218,9 @@
         },
           h('span', { class: 'wd-flowseg-node' },
             h('span', { class: 'wd-flowseg-no', 'aria-hidden': 'true' }, s.no),
-            pending ? h('span', { class: 'wd-flowseg-dot', role: 'button', title: meta[s.key].tip, 'aria-label': `${s.label}有未完成项：${meta[s.key].tip}；点击直达` }) : null,
+            pending ? h('span', { class: 'wd-flowseg-dot', role: 'button', title: meta[s.key].tip, 'aria-label': tr('{label}有未完成项：{tip}；点击直达', { label, tip: meta[s.key].tip }) }) : null,
           ),
-          h('span', { class: 'wd-flowseg-label' }, s.label),
+          h('span', { class: 'wd-flowseg-label' }, label),
         )
       }
       const kids = []
@@ -227,5 +231,5 @@
         }
         kids.push(btn(s, i))
       })
-      return h('nav', { class: 'wd-seg wd-flowseg', 'aria-label': '写作流程：素材 → 大纲 → 章节 → 全稿' }, kids)
+      return h('nav', { class: 'wd-seg wd-flowseg', 'aria-label': tr('写作流程：素材 → 大纲 → 章节 → 全稿') }, kids)
     }

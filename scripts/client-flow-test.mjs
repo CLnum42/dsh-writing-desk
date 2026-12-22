@@ -1364,7 +1364,7 @@ const factorySrc = `
     openQuickJump, quickJumpEntries, closeModal, openShortcutsModal, SHORTCUT_HELP,
     richInlineCiteMatches, detectInlineCiteToken, isNightHour, effectivePaperTheme,
     selectAdjacentChapterUnit, adjacentChapterUnitId, segGoPending, emptyState, fmtDayShort,
-    renderHome, renderTopbar, homeProjectCard, loadHomeWritingActivity,
+    renderHome, renderTopbar, homeProjectCard, loadHomeWritingActivity, setUiLanguage, setLocale, getLocale, tr, tn, translateText, applyI18nDom, normalizeLocale,
     setHostLayout, hostSidebarCollapsed, collapseHostSidebarForDesk, releaseHostSidebarIfNeeded,
     buildRefSidebarSections, matItem, buildMaterialsSearch,
     openZoteroSyncModal, openRefSyncResultModal, refSyncChangeTotal,
@@ -9236,6 +9236,118 @@ function cardsBeforeProjects(home) {
   S.ui.selectedChapterId = oldBoardUi.sel; S.ui.orgPicked = oldBoardUi.picked; S.ui.boardRightTab = oldBoardUi.tab
   const boardSrcB2 = fs.readFileSync(path.join(dir, '19n-organize-board.js'), 'utf8')
   check('#8 大纲右栏三页签：页签顺序 笔记 / 体检 / 本章，aria-label 明确，体检与本章可切回', /'大纲右栏：笔记 \/ 体检 \/ 本章'/.test(boardSrcB2) && /tabBtn\('notes', '笔记', null/.test(boardSrcB2) && /tabBtn\('checks', '体检', checksN/.test(boardSrcB2) && /tabBtn\('chapter', '本章', null/.test(boardSrcB2))
+}
+
+/* ── 批次 6：多语言地基 + 核心壳层 + 设置中心外观语言切换 ── */
+{
+  const oldLang = client.appPref('uiLanguage', 'zh-CN')
+  for (let i = 0; i < 10; i++) { try { client.closeModal(true) } catch { /* ignore */ } }
+  client.saveAppPrefs({ uiLanguage: 'zh-CN' }); client.setLocale('zh-CN')
+  const zhTop = client.renderTopbar()
+  check('i18n：中文默认不变（t/tr 原样返回中文，导航仍是素材 / 大纲 / 章节 / 全稿）',
+    client.tr('设置') === '设置' && client.tr('{n} 个进行中', { n: 3 }) === '3 个进行中' &&
+      textOf(zhTop).includes('写作台') && [...zhTop.querySelectorAll('.wd-flowseg-label')].map(x => textOf(x)).join(',') === '素材,大纲,章节,全稿',
+    textOf(zhTop).slice(0, 120))
+  check('i18n：translateText / tn 中文模式原样；英文模式词典 + 动态规则 + 单复数',
+    client.translateText('写作记录') === '写作记录' && client.tn('{n} 项', 3) === '3 项' &&
+      (() => { client.setLocale('en'); const a = client.translateText('3 个进行中') === '3 active' && client.translateText('近一年写下 1,234 字 · 活跃 5 天') === '1,234 words written this year · 5 active days' && client.tr('已归档 · {n}', { n: 2 }) === 'Archived · 2'; client.setLocale('zh-CN'); return a })(),
+    client.translateText('写作记录'))
+
+  // 切换英文：偏好保存 + 根节点 data-wd-lang / html lang + 重绘
+  const switched = client.setUiLanguage('en')
+  check('i18n：setUiLanguage(en) 写入 appPrefs.uiLanguage，locale=en，并记录 data-wd-lang / html lang',
+    switched === 'en' && client.appPref('uiLanguage', 'zh-CN') === 'en' && client.getLocale() === 'en' &&
+      (() => { try { return doc.documentElement.lang === 'en' } catch { return true } })(),
+    { switched, pref: client.appPref('uiLanguage', 'zh-CN'), loc: client.getLocale() })
+
+  const enTop = client.renderTopbar()
+  const enNavLabels = [...enTop.querySelectorAll('.wd-flowseg-label')].map(x => textOf(x)).join(',')
+  const enNavBtns = [...enTop.querySelectorAll('.wd-flowseg-btn')]
+  const topUiText = textOf(enTop).replace('四段导航冒烟', '').replace(/已保存[^A-Za-z]*/, '')
+  check('英文壳层：顶栏品牌 / 设置 / 助手 / 导出 / 历史及提示全英文，无残留中文（项目名用户内容除外）',
+    textOf(enTop).includes('Writing Desk') && String((enTop.querySelector('[data-settings-btn]') || {}).title || '') === 'Settings' && textOf(enTop).includes('AI') &&
+      !/[\u4e00-\u9fff]/.test(topUiText) &&
+      String(enNavBtns[0] && enNavBtns[0].title).includes('Materials') && String(enNavBtns[1] && enNavBtns[1].title).includes('Outline'),
+    topUiText.slice(0, 200))
+  check('英文壳层：四段导航 素材/大纲/章节/全稿 → Materials / Outline / Sections / Manuscript（保留步骤编号）',
+    enNavLabels === 'Materials,Outline,Sections,Manuscript' &&
+      enNavBtns.every((b, i) => textOf(b).includes(String(i + 1)) && textOf(b).includes(['Materials', 'Outline', 'Sections', 'Manuscript'][i])) &&
+      String(enNavBtns[3] && enNavBtns[3].title).startsWith('4 Manuscript:') &&
+      String(enNavBtns[0] && enNavBtns[0].getAttribute('aria-label')).startsWith('1 Materials'),
+    { enNavLabels, texts: enNavBtns.map(b => textOf(b)), aria: enNavBtns.map(b => b.getAttribute('aria-label')) })
+
+  // 首页（缓存里放一个项目，确保项目卡与写作记录卡都渲染）
+  const saveActH = S.cache.writingActivity, saveProjH = S.data.projects, saveHealthH = S.data.health, savePendingH = S.transient.healthPending, saveDisH = S.transient.backupHealthDismissed
+  S.cache.writingActivity = { range: { from: '2025-12-22', to: '2026-12-21', days: 365 }, today: '2026-12-21', projects: [{ id: 'p1', name: 'Proj', added: 420, activeDays: 2 }], activity: { '2026-12-20': { added: 420, byProject: { p1: { added: 420, saves: 1 } } } }, totals: { added: 420, activeDays: 1, projects: 1 } }
+  S.data.projects = [{ id: 'p1', name: 'Proj', chapterCount: 9, wordCount: 3703, refCount: 25, noteCount: 211, fileCount: 7 }]
+  S.data.health = { zotero: true }; S.transient.healthPending = false; S.transient.backupHealthDismissed = true
+  const enHome = client.renderHome()
+  const enHomeCard = enHome.querySelector('[data-writing-calendar]')
+  check('英文首页：标题 / 新建按钮 / 写作记录卡 / 色阶图例 / 项目操作均为英文，且无中文残留',
+    textOf(enHome).includes('Writing Projects') && textOf(enHome).includes('New writing project') &&
+      !!enHomeCard && textOf(enHomeCard).includes('Writing log') && textOf(enHomeCard).includes('420 words written this year') &&
+      textOf(enHomeCard).includes('All projects (420 words)') && textOf(enHomeCard).includes('Less') && textOf(enHomeCard).includes('More') &&
+      !/[\u4e00-\u9fff]/.test(textOf(enHomeCard)),
+    textOf(enHome).slice(0, 260))
+  // 点某天：英文日期与明细
+  const d20en = enHomeCard.querySelector('[data-wc-day="2026-12-20"]')
+  check('英文写作记录：悬停 title 用英文日期与字数，点开后明细英文', String(d20en && d20en.title).includes('Dec 20, 2026') && String(d20en && d20en.title).includes('+420 words'),
+    d20en && d20en.title)
+
+  // 设置 → 外观：界面语言第一行 + 切换后重开面板全英文
+  try { client.openSettingsPanel('appearance') } catch { /* ignore */ }
+  await sleep(30)
+  const modalsEn = [...doc.body.querySelectorAll('.wd-modal')]
+  const smEn = modalsEn[modalsEn.length - 1]
+  const langSelEn = smEn && smEn.querySelector('[data-app-language-sel]')
+  const firstRowEn = smEn && smEn.querySelector('[data-setting-key="appearance.language"]')
+  check('设置中心英文：弹窗标题 / 侧栏分类与面板名 / 搜索框 / 状态 / 关闭按钮英文',
+    !!smEn && textOf(smEn).includes('Settings') && textOf(smEn).includes('Appearance') && textOf(smEn).includes('Writing habits') &&
+      textOf(smEn).includes('Data') && textOf(smEn).includes('Other') && textOf(smEn).includes('Close') &&
+      String((smEn.querySelector('[data-settings-search]') || {}).placeholder || '').includes('Search settings') &&
+      textOf(smEn.querySelector('.wd-set-status')).includes('All changes are saved automatically'),
+    smEn ? textOf(smEn).slice(0, 220) : 'no modal')
+  const langOptsEn = langSelEn ? [...langSelEn.querySelectorAll('option')] : []
+  check('设置 → 外观 第一行：界面语言选择器（zh-CN / en），位于纸面主题之前',
+    !!langSelEn && langSelEn.value === 'en' && langOptsEn.length === 2 &&
+      langOptsEn.map(o => o.value).join(',') === 'zh-CN,en' &&
+      textOf(langOptsEn[0]) === '简体中文' && textOf(langOptsEn[1]) === 'English' &&
+      !!firstRowEn && [...smEn.querySelectorAll('[data-setting-key]')][0] === firstRowEn &&
+      textOf(firstRowEn).includes('Interface language'),
+    { hasSel: !!langSelEn, value: langSelEn && langSelEn.value, optVals: langOptsEn.map(o => o.value), optTexts: langOptsEn.map(o => textOf(o)), hasRow: !!firstRowEn, rowText: firstRowEn && textOf(firstRowEn), firstKeyIsLang: !!firstRowEn && [...smEn.querySelectorAll('[data-setting-key]')][0] === firstRowEn })
+
+  // 在设置里切回中文：保存 + 重开面板恢复中文
+  if (langSelEn) { langSelEn.value = 'zh-CN'; fire(langSelEn, 'change', { target: langSelEn }) }
+  await sleep(30)
+  const modalsZh = [...doc.body.querySelectorAll('.wd-modal')]
+  const smZh = modalsZh[modalsZh.length - 1]
+  check('设置里切回中文：偏好回 zh-CN，外观面板重开且恢复中文（原始文案不变）',
+    client.appPref('uiLanguage', 'zh-CN') === 'zh-CN' && client.getLocale() === 'zh-CN' && !!smZh &&
+      textOf(smZh).includes('设置') && textOf(smZh).includes('外观') && textOf(smZh).includes('界面语言') &&
+      !!smZh.querySelector('[data-app-language-sel]') && smZh.querySelector('[data-app-language-sel]').value === 'zh-CN',
+    smZh ? textOf(smZh).slice(0, 180) : 'no modal')
+  for (let i = 0; i < 6; i++) { try { client.closeModal(true) } catch { /* ignore */ } }
+
+  // DOM 展示层翻译（真实 DOM 结构的最小替身）：翻文本 / 属性，跳过可编辑正文与用户内容
+  client.setLocale('en')
+  const tText = { nodeType: 3, nodeValue: '写作记录' }
+  const tUser = { nodeType: 3, nodeValue: '我的章节标题' }
+  const tBtn = { nodeType: 1, tagName: 'BUTTON', childNodes: [{ nodeType: 3, nodeValue: '设置' }], getAttribute: k => k === 'title' ? '返回写作台首页（项目列表）' : null, setAttribute: function (k, v) { this.attrs = this.attrs || {}; this.attrs[k] = v }, classList: { contains: () => false }, attrs: {} }
+  const tInput = { nodeType: 1, tagName: 'INPUT', childNodes: [], getAttribute: k => k === 'placeholder' ? '搜索设置…' : null, setAttribute: function (k, v) { this.attrs = this.attrs || {}; this.attrs[k] = v }, classList: { contains: () => false }, attrs: {} }
+  const tEdit = { nodeType: 1, tagName: 'DIV', childNodes: [{ nodeType: 3, nodeValue: '写作记录' }], getAttribute: k => k === 'contenteditable' ? 'true' : null, setAttribute() {}, classList: { contains: () => false } }
+  const tGrid = { nodeType: 1, tagName: 'DIV', childNodes: [{ nodeType: 3, nodeValue: '少' }], getAttribute: () => null, setAttribute() {}, classList: { contains: x => x === 'wd-wc-grid' } }
+  const tRoot = { nodeType: 1, tagName: 'DIV', childNodes: [tText, tUser, tBtn, tInput, tEdit, tGrid], getAttribute: () => null, setAttribute() {}, classList: { contains: () => false } }
+  client.applyI18nDom(tRoot)
+  check('DOM 展示层翻译：文本节点 / title / placeholder 命中英文，用户文本、可编辑正文、日历格保持原样',
+    tText.nodeValue === 'Writing log' && tBtn.childNodes[0].nodeValue === 'Settings' && tBtn.attrs.title === 'Back to Writing Desk home (projects)' &&
+      tInput.attrs.placeholder === 'Search settings…' && tUser.nodeValue === '我的章节标题' && tEdit.childNodes[0].nodeValue === '写作记录' && tGrid.childNodes[0].nodeValue === '少',
+    { text: tText.nodeValue, btn: tBtn.childNodes[0].nodeValue, title: tBtn.attrs.title, ph: tInput.attrs.placeholder })
+  client.setLocale('zh-CN')
+
+  // 恢复
+  S.cache.writingActivity = saveActH; S.data.projects = saveProjH; S.data.health = saveHealthH; S.transient.healthPending = savePendingH; S.transient.backupHealthDismissed = saveDisH
+  client.saveAppPrefs({ uiLanguage: oldLang === 'en' ? 'en' : 'zh-CN' })
+  client.setLocale(oldLang === 'en' ? 'en' : 'zh-CN')
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)

@@ -1,0 +1,118 @@
+/* 多语言运行时（批次 6 地基；服务端与客户端共用）。
+ *
+ * 约定：t() 的 key 就是中文原文（可含 {name} 占位符），英文词典在 src/shared/i18n-en.js。
+ * 中文模式下 t() 原样返回 key，所以「切回中文逐字不变」天然成立；英文缺词时回退中文原文并记录到缺词表。
+ * 客户端另有 applyI18nDom() 把尚未显式包 t() 的既有界面文本按同一份英文字典做展示层翻译，
+ * 批次 7 会逐步迁成显式 t() 并加硬门禁。
+ */
+export const I18N_LOCALES = [
+  { id: 'zh-CN', label: '简体中文' },
+  { id: 'en', label: 'English' },
+]
+
+let currentLocale = 'zh-CN'
+const extraDicts = {}
+const extraPatterns = {}
+const missingKeys = new Set()
+
+export function normalizeLocale(v) {
+  return /^en\b/i.test(String(v || '')) || String(v || '').toLowerCase() === 'en' ? 'en' : 'zh-CN'
+}
+
+export function registerLocaleDict(locale, dict) {
+  const loc = normalizeLocale(locale)
+  extraDicts[loc] = Object.assign(extraDicts[loc] || {}, dict || {})
+}
+
+export function registerLocalePatterns(locale, patterns) {
+  const loc = normalizeLocale(locale)
+  extraPatterns[loc] = Array.isArray(patterns) ? patterns.slice() : []
+}
+
+export function setLocale(v) {
+  currentLocale = normalizeLocale(v)
+  return currentLocale
+}
+
+export function getLocale() { return currentLocale }
+export function isEnglish() { return currentLocale === 'en' }
+
+/** 当前语言词典；客户端闭包里 i18n-en.js 的 const 与本函数同作用域，可直接取到。 */
+function dictFor(locale) {
+  if (extraDicts[locale]) return extraDicts[locale]
+  if (locale === 'en' && typeof I18N_EN !== 'undefined') return I18N_EN
+  return null
+}
+
+function patternsFor(locale) {
+  if (extraPatterns[locale]) return extraPatterns[locale]
+  if (locale === 'en' && typeof I18N_EN_PATTERNS !== 'undefined') return I18N_EN_PATTERNS
+  return null
+}
+
+export function interpolate(template, vars) {
+  let out = String(template == null ? '' : template)
+  if (!vars || typeof vars !== 'object') return out
+  out = out.replace(/\{(\w+)\}/g, (m, name) => Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name] == null ? '' : vars[name]) : m)
+  return out
+}
+
+/** 运行时翻译。key = 中文原文（可带 {name} 插值）；ctx 仅用于缺词诊断。 */
+export function t(key, vars, ctx) {
+  const src = String(key == null ? '' : key)
+  if (currentLocale !== 'en') return interpolate(src, vars)
+  const dict = dictFor('en')
+  let out = src
+  if (dict && Object.prototype.hasOwnProperty.call(dict, src)) out = dict[src]
+  else {
+    const pats = patternsFor('en')
+    if (pats) {
+      for (const rule of pats) {
+        if (!rule || !rule[0]) continue
+        const re = rule[0]
+        if (re.test(src)) { out = src.replace(re, rule[1]); break }
+      }
+    }
+  }
+  if (out === src && /[\u4e00-\u9fff]/.test(src)) {
+    missingKeys.add(ctx ? `${ctx}:${src}` : src)
+  }
+  return interpolate(out, vars)
+}
+
+/** 非显式 t() 文本（旧界面 / 动态状态文本）的展示层翻译：精确词典 → 正则规则 → 原样。 */
+export function translateText(text) {
+  const raw = String(text == null ? '' : text)
+  if (currentLocale !== 'en' || !raw) return raw
+  const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(raw)
+  const lead = m ? m[1] : ''
+  const core = m ? m[2] : raw
+  const trail = m ? m[3] : ''
+  if (!core || !/[\u4e00-\u9fff]/.test(core)) return raw
+  const dict = dictFor('en')
+  if (dict && Object.prototype.hasOwnProperty.call(dict, core)) return lead + dict[core] + trail
+  const pats = patternsFor('en')
+  if (pats) {
+    for (const rule of pats) {
+      if (!rule || !rule[0]) continue
+      const re = rule[0]
+      if (re.test(core)) return lead + core.replace(re, rule[1]) + trail
+    }
+  }
+  return raw
+}
+
+/** 复数辅助：英文按 count===1 选 _one / _other 键；中文返回 base 键。 */
+export function tn(baseKey, count, vars) {
+  const n = Number(count) || 0
+  const key = currentLocale === 'en' ? `${baseKey}${n === 1 ? '_one' : '_other'}` : baseKey
+  const merged = Object.assign({ n }, vars || {})
+  return t(key, merged)
+}
+
+export function consumeI18nMissing() {
+  const list = Array.from(missingKeys)
+  missingKeys.clear()
+  return list
+}
+export function i18nMissingKeys() { return Array.from(missingKeys) }

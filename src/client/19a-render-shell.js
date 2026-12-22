@@ -287,6 +287,7 @@
             it.hint ? h('span', { class: 'wd-menu-hint' }, it.hint) : null,
             it.checked ? ic('check', 13) : null,
           )))
+      if (typeof applyI18nDom === 'function') applyI18nDom(menu)
       document.body.appendChild(menu)
       const r = anchor.getBoundingClientRect()
       const vh = window.innerHeight || 0
@@ -350,8 +351,8 @@
     }
 
     function buildModelSelect() {
-      const modelSel = h('select', { class: 'wd-select wd-model-select', title: 'AI 模型（用于生成与修订）' },
-        h('option', { value: '' }, S.data.models.length ? '选择模型…' : '无可用模型'),
+      const modelSel = h('select', { class: 'wd-select wd-model-select', title: tr('AI 模型（用于生成与修订）') },
+        h('option', { value: '' }, S.data.models.length ? tr('选择模型…') : tr('无可用模型')),
         S.data.models.map(m => h('option', { value: modelValue(m) }, m.name === m.model ? m.model : `${m.name} · ${m.model}`)),
       )
       modelSel.value = modelValue(S.ui.model)
@@ -370,7 +371,7 @@
     function renderCornerSettings() {
       return h('button', {
         class: 'wd-iconbtn wd-settings-btn', type: 'button', dataset: { settingsBtn: '1' },
-        title: '设置', 'aria-label': '设置',
+        title: tr('设置'), 'aria-label': tr('设置'),
         onClick: () => openSettingsPanel(),
       }, ic('settings', 15))
     }
@@ -390,28 +391,28 @@
       const aiBtn = S.data.project
         ? h('button', {
             class: 'wd-ai-global-btn' + (aiWorkspaceOn ? ' is-v2' : ''), type: 'button',
-            title: aiWorkspaceOn ? '助手（⌥⌘A）· 项目级工作区' : 'AI 助手（⌥⌘A）· 当前视图上下文',
-            'aria-label': aiWorkspaceOn ? '助手' : 'AI 助手', dataset: { aiGlobalBtn: '1' },
+            title: aiWorkspaceOn ? tr('助手（⌥⌘A）· 项目级工作区') : tr('AI 助手（⌥⌘A）· 当前视图上下文'),
+            'aria-label': aiWorkspaceOn ? tr('助手') : tr('AI 助手'), dataset: { aiGlobalBtn: '1' },
             onClick: e => {
               e.preventDefault()
               if (aiWorkspaceOn && typeof toggleAssistantV2 === 'function') toggleAssistantV2()
               else if (typeof toggleAiDrawer === 'function') toggleAiDrawer()
             },
-          }, ic('spark', 14), h('span', null, aiWorkspaceOn ? '助手' : 'AI'))
+          }, ic('spark', 14), h('span', null, aiWorkspaceOn ? tr('助手') : 'AI'))
         : null
 
       const historyBtn = S.data.project
-        ? h('button', { class: 'wd-iconbtn', type: 'button', title: '提交历史（对比 / 恢复）', 'aria-label': '提交历史', 'aria-haspopup': 'dialog', 'aria-expanded': String(!!S.ui.historyOpen), dataset: { historyBtn: '1' }, onClick: () => toggleHistory() }, ic('history', 15))
+        ? h('button', { class: 'wd-iconbtn', type: 'button', title: tr('提交历史（对比 / 恢复）'), 'aria-label': tr('提交历史'), 'aria-haspopup': 'dialog', 'aria-expanded': String(!!S.ui.historyOpen), dataset: { historyBtn: '1' }, onClick: () => toggleHistory() }, ic('history', 15))
         : null
 
       // 导出菜单只保留「进入导出弹窗」的两个入口；范围（整书 / 当前章节 / 所选章节）统一在弹窗里切换。
       // 若历史抽屉正开着，先关掉再开菜单（避免菜单浮在抽屉上叠两层）。
       const openExportMenu = anchor => openMenu(anchor, [
-        { label: '导出…（范围 / 预览）', icon: 'download', onClick: () => openExportModal({}) },
-        { label: '导出当前章节…', icon: 'download', disabled: !S.ui.selectedChapterId, hint: S.ui.selectedChapterId ? '' : '先选章节', onClick: () => openExportModal({ scope: 'current' }) },
+        { label: tr('导出…（范围 / 预览）'), icon: 'download', onClick: () => openExportModal({}) },
+        { label: tr('导出当前章节…'), icon: 'download', disabled: !S.ui.selectedChapterId, hint: S.ui.selectedChapterId ? '' : tr('先选章节'), onClick: () => openExportModal({ scope: 'current' }) },
       ])
       const exportBtn = S.data.project
-        ? h('button', { class: 'wd-iconbtn', type: 'button', title: '导出（范围 / 预览 / 格式）', 'aria-label': '导出', 'aria-haspopup': 'menu', dataset: { exportBtn: '1' }, onClick: e => {
+        ? h('button', { class: 'wd-iconbtn', type: 'button', title: tr('导出（范围 / 预览 / 格式）'), 'aria-label': tr('导出'), 'aria-haspopup': 'menu', dataset: { exportBtn: '1' }, onClick: e => {
             let anchor = e.currentTarget
             if (S.ui.historyOpen) { toggleHistory(false); anchor = rootEl && rootEl.querySelector('[data-export-btn]') }
             if (anchor) openExportMenu(anchor)
@@ -423,26 +424,26 @@
 
       // 「更多」只放不常驻顶栏的低频命令；设置与备份统一从齿轮进入，项目设置从设置中心进入。
       const moreItems = []
-      if (S.ui.view !== 'project') moreItems.push({ label: '刷新项目列表', icon: 'refresh', onClick: () => loadProjects() })
+      if (S.ui.view !== 'project') moreItems.push({ label: tr('刷新项目列表'), icon: 'refresh', onClick: () => loadProjects() })
       if (S.data.project) {
-        moreItems.push({ label: '快速跳转 / 命令…（⌥⌘K）', icon: 'search', onClick: () => openQuickJump('') })
+        moreItems.push({ label: tr('快速跳转 / 命令…（⌥⌘K）'), icon: 'search', onClick: () => openQuickJump('') })
         moreItems.push({ divider: true })
-        moreItems.push({ label: '快捷键一览', icon: 'note', onClick: openShortcutsModal })
+        moreItems.push({ label: tr('快捷键一览'), icon: 'note', onClick: openShortcutsModal })
         moreItems.push({ divider: true })
       } else {
-        moreItems.push({ label: '快捷键一览', icon: 'note', onClick: openShortcutsModal })
+        moreItems.push({ label: tr('快捷键一览'), icon: 'note', onClick: openShortcutsModal })
         moreItems.push({ divider: true })
       }
-      moreItems.push({ label: '回收站', icon: 'trash', onClick: openTrashModal })
-      const moreBtn = h('button', { class: 'wd-iconbtn', type: 'button', title: '更多（快速跳转 / 快捷键 / 回收站）', 'aria-label': '更多', 'aria-haspopup': 'menu', dataset: { moreBtn: '1' }, onClick: e => {
+      moreItems.push({ label: tr('回收站'), icon: 'trash', onClick: openTrashModal })
+      const moreBtn = h('button', { class: 'wd-iconbtn', type: 'button', title: tr('更多（快速跳转 / 快捷键 / 回收站）'), 'aria-label': tr('更多'), 'aria-haspopup': 'menu', dataset: { moreBtn: '1' }, onClick: e => {
         let anchor = e.currentTarget
         if (S.ui.historyOpen) { toggleHistory(false); anchor = rootEl && rootEl.querySelector('[data-more-btn]') }
         if (anchor) openMenu(anchor, moreItems)
       } }, ic('more', 15))
 
-      const brandInner = [ic('logo', 22), h('span', null, '写作台')]
+      const brandInner = [ic('logo', 22), h('span', null, tr('写作台'))]
       const brandEl = S.data.project
-        ? h('button', { class: 'wd-brand wd-brand-home', type: 'button', title: '返回写作台首页（项目列表）', 'aria-label': '返回写作台首页', onClick: () => backHome() }, ...brandInner)
+        ? h('button', { class: 'wd-brand wd-brand-home', type: 'button', title: tr('返回写作台首页（项目列表）'), 'aria-label': tr('返回写作台首页'), onClick: () => backHome() }, ...brandInner)
         : h('div', { class: 'wd-brand' }, ...brandInner)
       return h('header', { class: 'wd-topbar' },
         h('div', { class: 'wd-topbar-left' }, brandEl, S.data.project ? projSel : null, savedot),
@@ -465,6 +466,26 @@
         el.dataset.tableStyle = (sp && sp.tables && sp.tables.style) || 'grid'
       } catch { el.dataset.tableStyle = 'grid' }
       if (S.ui.paperTheme === 'auto-time' && el.dataset) el.dataset.paperAutoTime = eff
+      try { applyLocaleDom(el) } catch { /* ignore */ }
+    }
+
+    /** 把当前界面语言写到 <html lang> 与根节点 data-wd-lang（样式与测试用）。 */
+    function applyLocaleDom(el) {
+      const loc = typeof getLocale === 'function' ? getLocale() : 'zh-CN'
+      try { if (typeof document !== 'undefined' && document.documentElement) document.documentElement.lang = loc === 'en' ? 'en' : 'zh-CN' } catch { /* ignore */ }
+      const app = el || (rootEl && rootEl.querySelector && rootEl.querySelector('.wd-app'))
+      if (app && app.dataset) app.dataset.wdLang = loc
+      if (rootEl && rootEl.setAttribute && rootEl.getAttribute('data-wd-lang') !== loc) rootEl.setAttribute('data-wd-lang', loc)
+    }
+
+    /** 切换界面语言并立即重绘 / 重开设置面板（保存到 appPrefs.uiLanguage）。 */
+    function setUiLanguage(lang) {
+      const v = typeof normalizeLocale === 'function' ? normalizeLocale(lang) : (lang === 'en' ? 'en' : 'zh-CN')
+      saveAppPrefs({ uiLanguage: v })
+      if (typeof setLocale === 'function') setLocale(v)
+      applyLocaleDom()
+      applyAppearance()
+      return v
     }
 
     /** 纸面主题：auto 跟随宿主明暗；warm / xuan 强制浅色；ink 强制深色（灯下墨）；auto-time 白天宣纸衬线、夜间灯下墨。 */
@@ -516,7 +537,7 @@
     }
 
     function renderRail(side, label) {
-      const txt = label || (side === 'left' ? '大纲' : '材料')
+      const txt = label || (side === 'left' ? tr('大纲') : tr('材料'))
       const name = side === 'left' ? (label === '分类' ? '分类目录' : '章节大纲') : (label === '检查' ? '全稿检查' : label === '大纲' ? '章节大纲' : label === '笔记' ? '笔记详情' : label === '文献' ? '文献详情' : label === '资料' ? '资料详情' : label === '批注' ? '批注详情' : '本节资料板')
       return h('button', {
         class: 'wd-rail wd-rail-u', type: 'button', dataset: { paneRail: side },
@@ -672,21 +693,21 @@
       const statusCls = zPending ? ' pending' : zOk ? '' : ' off'
       const bh = S.data.backupHealth
       const showBackupHealth = !!(bh && bh.enabled !== false && bh.ok === false && Array.isArray(bh.messages) && bh.messages.length && !S.transient.backupHealthDismissed)
-      const statusLabel = zPending ? '正在检查 Zotero…' : zOk ? 'Zotero 已连接' : 'Zotero 未连接'
+      const statusLabel = zPending ? tr('正在检查 Zotero…') : zOk ? tr('Zotero 已连接') : tr('Zotero 未连接')
       const statusTip = zPending
         ? '正在检查本地 Zotero MCP 连接…'
         : zOk
           ? '本地 Zotero MCP 已连接，可以创建项目并同步文献。'
           : '未连接到本地 Zotero MCP 服务（http://127.0.0.1:23120/mcp）。请确认 Zotero 与 Zotero MCP 插件正在运行。'
-      const newBtn = (cls) => h('button', { class: cls, type: 'button', title: '从 Zotero 或空白项目开始写作', onClick: openNewProjectModal }, ic('plus', 15), '新建写作项目')
+      const newBtn = (cls) => h('button', { class: cls, type: 'button', title: tr('从 Zotero 或空白项目开始写作'), onClick: openNewProjectModal }, ic('plus', 15), tr('新建写作项目'))
       const hasProjects = projects.length > 0
-      const subParts = [`${active.length} 个进行中`]
-      if (archived.length) subParts.push(`${archived.length} 个已归档`)
+      const subParts = [tr('{n} 个进行中', { n: active.length })]
+      if (archived.length) subParts.push(tr('{n} 个已归档', { n: archived.length }))
       return h('div', { class: 'wd-home wd-scroll', 'data-scroll-key': 'home' },
         h('div', { class: 'wd-home-inner' },
           h('div', { class: 'wd-home-headrow' },
             h('div', { class: 'wd-home-heading' },
-              h('h1', null, '写作项目'),
+              h('h1', null, tr('写作项目')),
               h('div', { class: 'wd-home-sub' }, subParts.join(' · ')),
             ),
             h('div', { class: 'wd-home-actions' },
@@ -697,25 +718,25 @@
           !zOk && !zPending ? h('div', { class: 'wd-home-notice', role: 'status' },
             ic('warn', 15),
             h('div', { class: 'wd-home-notice-main' },
-              h('div', { class: 'wd-home-notice-t' }, '未连接到本地 Zotero MCP 服务'),
+              h('div', { class: 'wd-home-notice-t' }, tr('未连接到本地 Zotero MCP 服务')),
               h('div', { class: 'wd-home-notice-s' }, '请确认 Zotero 与 Zotero MCP 插件正在运行（http://127.0.0.1:23120/mcp）。' + (zErr ? '（' + zErr + '）' : '')),
             ),
           ) : null,
           showBackupHealth ? h('div', { class: 'wd-home-health', role: 'status', dataset: { backupHealth: '1' } },
             ic('warn', 15),
             h('div', { class: 'wd-home-health-main' },
-              h('div', { class: 'wd-home-health-t' }, '备份健康提醒'),
+              h('div', { class: 'wd-home-health-t' }, tr('备份健康提醒')),
               h('div', { class: 'wd-home-health-s' }, bh.messages.slice(0, 2).join('；')),
             ),
-            h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => openDataPanel() }, '查看备份'),
-            h('button', { class: 'wd-iconbtn wd-home-health-x', type: 'button', title: '本次忽略提醒（可在设置 → 数据 → 备份与同步 重新开启）', 'aria-label': '忽略本次提醒', onClick: (e) => { if (e && e.stopPropagation) e.stopPropagation(); S.transient.backupHealthDismissed = true; render() } }, ic('close', 12)),
+            h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => openDataPanel() }, tr('查看备份')),
+            h('button', { class: 'wd-iconbtn wd-home-health-x', type: 'button', title: '本次忽略提醒（可在设置 → 数据 → 备份与同步 重新开启）', 'aria-label': tr('忽略本次提醒'), onClick: (e) => { if (e && e.stopPropagation) e.stopPropagation(); S.transient.backupHealthDismissed = true; render() } }, ic('close', 12)),
           ) : null,
           h('div', { class: 'wd-wc-home-slot', dataset: { writingCalendarHome: '1' } }, renderHomeWritingCalendar()),
           !S.cache.writingActivity && !homeWcPending ? (() => { void loadHomeWritingActivity(false); return null })() : null,
           active.length
             ? h('div', { class: 'wd-proj-list', dataset: { homeGroup: 'active' } }, active.map(homeProjectCard))
             : (archived.length
-                ? h('div', { class: 'wd-home-group-empty' }, '没有进行中的项目；已归档的项目在下方，可随时取消归档。')
+                ? h('div', { class: 'wd-home-group-empty' }, tr('没有进行中的项目；已归档的项目在下方，可随时取消归档。'))
                 : h('div', { class: 'wd-home-empty' }, emptyState({
                     icon: 'folder',
                     title: '还没有写作项目',
@@ -724,15 +745,15 @@
                     action: newBtn('wd-btn wd-btn-primary wd-btn-sm'),
                   }))),
           archived.length ? h('details', { class: 'wd-home-archived', dataset: { homeGroup: 'archived' } },
-            h('summary', { class: 'wd-home-archived-sum' }, `已归档 · ${archived.length}`),
+            h('summary', { class: 'wd-home-archived-sum' }, tr('已归档 · {n}', { n: archived.length })),
             h('div', { class: 'wd-proj-list is-archived' }, archived.map(homeProjectCard)),
           ) : null,
           h('div', { class: 'wd-home-foot' },
-            h('span', { class: 'wd-home-path', title: dataDir ? '本机数据目录：' + dataDir : '' }, ic('folder', 12), h('span', null, dataDir || '项目数据保存在本机')),
+            h('span', { class: 'wd-home-path', title: dataDir ? '本机数据目录：' + dataDir : '' }, ic('folder', 12), h('span', null, dataDir || tr('项目数据保存在本机'))),
             h('span', { class: 'wd-home-footlinks' },
-              h('button', { class: 'wd-linkbtn', type: 'button', dataset: { homeBackupLink: '1' }, onClick: () => openDataPanel() }, '备份与恢复'),
+              h('button', { class: 'wd-linkbtn', type: 'button', dataset: { homeBackupLink: '1' }, onClick: () => openDataPanel() }, tr('备份与恢复')),
               h('span', { class: 'wd-home-footsep', 'aria-hidden': 'true' }, '·'),
-              h('button', { class: 'wd-linkbtn', type: 'button', dataset: { homeSettingsLink: '1' }, onClick: () => openSettingsPanel() }, '设置'),
+              h('button', { class: 'wd-linkbtn', type: 'button', dataset: { homeSettingsLink: '1' }, onClick: () => openSettingsPanel() }, tr('设置')),
             ),
           ),
         ))

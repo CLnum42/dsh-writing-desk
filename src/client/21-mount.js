@@ -291,7 +291,8 @@
       autoCollapsedHostSidebar = false
       rootEl = el
       rootEl.innerHTML = ''
-      rootEl.appendChild(h('div', { class: 'wd-app' }, h('div', { class: 'wd-loading' }, '正在加载写作台…')))
+      try { if (typeof setLocale === 'function') setLocale(appPref('uiLanguage', 'zh-CN')); if (typeof applyLocaleDom === 'function') applyLocaleDom() } catch { /* ignore */ }
+      rootEl.appendChild(h('div', { class: 'wd-app' }, h('div', { class: 'wd-loading' }, tr('正在加载写作台…'))))
       applyHostTheme()
       watchHostTheme()
       syncAccentContrast()

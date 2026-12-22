@@ -186,7 +186,7 @@
       lintIgnoreWords: [],
       // #8 界面密度 / 语言 / 智能引号 / 导出后自动打开 / 快捷键自定义
       uiDensity: 'comfortable',  // 'comfortable' | 'compact'
-      uiLanguage: 'zh-CN',       // 暂只简体中文
+      uiLanguage: 'zh-CN',       // 'zh-CN' | 'en'（界面语言；设置 → 外观 第一行）
       smartQuotes: true,         // 直引号自动替换为中文弯引号
       exportOpenAfter: false,    // 导出后把副本写到项目 exports/ 并用系统默认应用打开
       shortcutOverrides: {},     // { [actionId]: 'Mod+Alt+KeyK' }
@@ -236,7 +236,7 @@
         }
         if (Array.isArray(raw.lintIgnoreWords)) out.lintIgnoreWords = raw.lintIgnoreWords.map(x => String(x || '').trim()).filter(Boolean).slice(0, 200)
         if (raw.uiDensity === 'compact' || raw.uiDensity === 'comfortable') out.uiDensity = raw.uiDensity
-        out.uiLanguage = 'zh-CN'
+        out.uiLanguage = raw.uiLanguage === 'en' ? 'en' : 'zh-CN'
         if (typeof raw.smartQuotes === 'boolean') out.smartQuotes = raw.smartQuotes
         if (typeof raw.exportOpenAfter === 'boolean') out.exportOpenAfter = raw.exportOpenAfter
         if (raw.shortcutOverrides && typeof raw.shortcutOverrides === 'object') {
@@ -332,6 +332,7 @@
         interactive ? h('button', { class: 'wd-toast-close', type: 'button', title: '关闭', 'aria-label': '关闭通知', onClick: e => { e.stopPropagation(); t.remove() } }, '×') : null,
       )
       if (!interactive) t.addEventListener('click', () => t.remove())
+      try { if (typeof applyI18nDom === 'function') applyI18nDom(t) } catch { /* ignore */ }
       host.appendChild(t)
       while (host.children.length > 4) host.firstElementChild.remove()
       if (o.sticky !== true) {

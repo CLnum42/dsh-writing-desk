@@ -99,6 +99,7 @@
         host.innerHTML = ''
         built = build()
         appendChildren(host, [built])
+        if (typeof applyI18nDom === 'function') applyI18nDom(host)
       } catch (e) {
         host.innerHTML = ''
         host.appendChild(h('div', { class: 'wd-loading' }, '界面渲染出错：' + (e && e.message ? e.message : String(e))))
@@ -184,6 +185,7 @@
           (S.transient.ready && !S.transient.initError && typeof renderAssistantWorkspaceLayer === 'function') ? renderAssistantWorkspaceLayer() : null,
         )
         if (typeof applyAppearance === 'function') applyAppearance(app)
+        if (typeof applyI18nDom === 'function') applyI18nDom(app)
         rootEl.appendChild(app)
         if (typeof applyShellOverlayDom === 'function') applyShellOverlayDom()
         if (typeof focusApplyDom === 'function') { try { focusApplyDom() } catch { /* ignore */ } }

@@ -70,7 +70,7 @@
         h('div', { class: 'wd-modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId, tabindex: '-1', style: { width: width + 'px' } },
           h('div', { class: 'wd-modal-head' },
             h('div', { class: 'wd-modal-title', id: titleId }, title),
-            h('button', { class: 'wd-iconbtn', html: ICONS.close, title: '关闭', 'aria-label': '关闭', onClick: () => closeModal() }),
+            h('button', { class: 'wd-iconbtn', html: ICONS.close, title: tr('关闭'), 'aria-label': tr('关闭'), onClick: () => closeModal() }),
           ),
           h('div', { class: 'wd-modal-body' }, content),
           footer ? h('div', { class: 'wd-modal-foot' }, footer) : null,
@@ -106,6 +106,7 @@
         overlay.addEventListener('input', mark, true)
         overlay.addEventListener('change', mark, true)
       }
+      if (typeof applyI18nDom === 'function') applyI18nDom(overlay)
       document.body.appendChild(overlay)
       modalStack.push(entry)
       document.addEventListener('keydown', entry.keyHandler, true)
@@ -123,7 +124,7 @@
       return overlay
     }
 
-    function confirmDialog({ title, message, confirmText = '确定', cancelText = '取消', danger = false }) {
+    function confirmDialog({ title, message, confirmText = tr('确定'), cancelText = tr('取消'), danger = false }) {
       return new Promise(resolve => {
         let settled = false
         // `close` is false when the dialog was already popped by Esc / overlay click (onClose path).
@@ -150,7 +151,7 @@
  * 高风险操作确认：必须原样输入 expected（如项目名 / 「永久删除」）才能确认。
  * 返回 Promise<boolean>。输入不匹配时确认按钮保持禁用，避免一次回车误删。
  */
-function confirmTypedDialog({ title, message, expected, confirmText = '确认', cancelText = '取消', danger = true, hint = '' }) {
+function confirmTypedDialog({ title, message, expected, confirmText = tr('确认'), cancelText = tr('取消'), danger = true, hint = '' }) {
   return new Promise(resolve => {
     let settled = false
     const finish = (v, close = true) => {
@@ -187,7 +188,7 @@ function confirmTypedDialog({ title, message, expected, confirmText = '确认', 
   })
 }
 
-function promptDialog({ title, label, placeholder = '', defaultValue = '', quick = [], multiline = true, confirmText = '确定' }) {
+function promptDialog({ title, label, placeholder = '', defaultValue = '', quick = [], multiline = true, confirmText = tr('确定') }) {
       return new Promise(resolve => {
         let settled = false
         const finish = (v, close = true) => {
@@ -217,7 +218,7 @@ function promptDialog({ title, label, placeholder = '', defaultValue = '', quick
             ),
           ),
           footer: [
-            h('button', { class: 'wd-btn', onClick: () => finish(null) }, '取消'),
+            h('button', { class: 'wd-btn', onClick: () => finish(null) }, tr('取消')),
             okBtn,
           ],
         })

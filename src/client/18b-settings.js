@@ -76,6 +76,7 @@
 
     /** 设置行 key → appPref 键（用于逐项 ↺ 恢复默认）。 */
     const SETTING_KEY_TO_PREF = {
+      'appearance.language': 'uiLanguage',
       'appearance.indent': 'firstLineIndent',
       'appearance.grain': 'paperGrain',
       'writing.startup': 'startup',
@@ -108,6 +109,7 @@
     let lastSettingsPanel = ''
     /** 设置搜索索引：面板 + 行标签 / 关键词（小写匹配用中文原串）。 */
     const SETTINGS_SEARCH_ENTRIES = [
+      { panel: 'appearance', label: '界面语言', text: '语言 English 中文 界面语言 language', key: 'appearance.language' },
       { panel: 'appearance', label: '纸面主题', text: '宣纸衬线 暖纸 灯下墨 时段自动 跟随宿主 主题 纸面 深色 浅色 字体' },
       { panel: 'appearance', label: '界面密度', text: '舒适 紧凑 密度 间距' },
       { panel: 'appearance', label: '正文首行缩进 2 字符', text: '首行缩进 缩进', key: 'appearance.indent' },
@@ -265,23 +267,23 @@
       let embedTestBusy = false
       let embedTestResult = null
 
-      const statusEl = h('span', { class: 'wd-set-status', role: 'status', 'aria-live': 'polite' }, '所有更改自动保存')
-      const sideEl = h('div', { class: 'wd-set-side', role: 'navigation', 'aria-label': '设置分类' })
+      const statusEl = h('span', { class: 'wd-set-status', role: 'status', 'aria-live': 'polite' }, tr('所有更改自动保存'))
+      const sideEl = h('div', { class: 'wd-set-side', role: 'navigation', 'aria-label': tr('设置分类') })
       const mainEl = h('div', { class: 'wd-set-main' })
       const centerEl = h('div', { class: 'wd-set' }, sideEl, mainEl)
 
       function setStatus(text, cls) {
         if (!statusEl) return
-        statusEl.textContent = text || '所有更改自动保存'
+        statusEl.textContent = typeof translateText === 'function' ? translateText(text || '所有更改自动保存') : (text || '所有更改自动保存')
         statusEl.className = 'wd-set-status' + (cls ? ' ' + cls : '')
         clearTimeout(statusTimer)
         if (!cls || cls === 'wd-ok-text') {
           statusTimer = setTimeout(() => {
-            statusEl.textContent = '所有更改自动保存'; statusEl.className = 'wd-set-status'
+            statusEl.textContent = tr('所有更改自动保存'); statusEl.className = 'wd-set-status'
           }, 3600)
         }
       }
-      function noteSaved(text) { setStatus(text || '已保存', 'wd-ok-text') }
+      function noteSaved(text) { setStatus(text || tr('已保存'), 'wd-ok-text') }
 
       /** 设置行：左标签 + 至多一行说明，右侧控件。 */
       function row(label, desc, ctl, key, reset) {
@@ -313,6 +315,12 @@
           S.ui.paperTheme = val
           if (typeof applyAppearance === 'function') applyAppearance()
           if (typeof applyHostTheme === 'function') applyHostTheme()
+        } else if (key === 'uiLanguage') {
+          const loc = typeof normalizeLocale === 'function' ? normalizeLocale(val) : (val === 'en' ? 'en' : 'zh-CN')
+          if (typeof setLocale === 'function') setLocale(loc)
+          if (typeof applyLocaleDom === 'function') applyLocaleDom()
+          if (typeof applyAppearance === 'function') applyAppearance()
+          if (typeof render === 'function') render()
         } else if (key === 'firstLineIndent' || key === 'paperGrain') {
           S.ui[key] = val !== false
           if (typeof applyAppearance === 'function') applyAppearance()
@@ -510,6 +518,22 @@
 
       function buildAppearance() {
         const frag = h('div')
+        const langCur = appPref('uiLanguage', 'zh-CN') === 'en' ? 'en' : 'zh-CN'
+        const langSel = h('select', { class: 'wd-input wd-select', dataset: { appLanguageSel: '1' }, 'aria-label': tr('界面语言') },
+          (typeof I18N_LOCALES !== 'undefined' ? I18N_LOCALES : [{ id: 'zh-CN', label: '简体中文' }, { id: 'en', label: 'English' }]).map(l => h('option', { value: l.id }, l.label)),
+        )
+        langSel.value = langCur
+        langSel.addEventListener('change', () => {
+          const v = typeof normalizeLocale === 'function' ? normalizeLocale(langSel.value) : (langSel.value === 'en' ? 'en' : 'zh-CN')
+          if (typeof setUiLanguage === 'function') setUiLanguage(v)
+          else { saveAppPrefs({ uiLanguage: v }); if (typeof setLocale === 'function') setLocale(v) }
+          if (typeof render === 'function') render()
+          try { closeModal(true) } catch { /* ignore */ }
+          if (typeof openSettingsPanel === 'function') openSettingsPanel('appearance', { focusRow: 'appearance.language' })
+        })
+        frag.appendChild(sec(tr('界面语言'), [
+          row(tr('界面语言'), '', langSel, 'appearance.language'),
+        ]))
         const cur = ['warm', 'xuan', 'ink', 'auto-time', 'auto'].includes(S.ui.paperTheme) ? S.ui.paperTheme : 'xuan'
         const themes = [
           ['auto-time', '时段自动', '白天宋体纸 · 夜间深色纸', 'linear-gradient(135deg, #FFFCF4 50%, #24221F 50%)'],
@@ -1617,17 +1641,17 @@
 
       function buildNav() {
         sideEl.innerHTML = ''
-        const navSelect = h('select', { class: 'wd-set-navselect', 'aria-label': '设置分类', dataset: { settingsPanelSelect: '1' }, onChange: e => go(e.currentTarget.value) })
+        const navSelect = h('select', { class: 'wd-set-navselect', 'aria-label': tr('设置分类'), dataset: { settingsPanelSelect: '1' }, onChange: e => go(e.currentTarget.value) })
         for (const g of SETTINGS_PANEL_GROUPS) {
           if (g.id === 'project' && !S.data.project) continue
-          for (const [id, label] of g.items) navSelect.appendChild(h('option', { value: id }, `${g.label} · ${label}`))
+          for (const [id, label] of g.items) navSelect.appendChild(h('option', { value: id }, `${tr(g.label)} · ${tr(label)}`))
         }
         navSelect.value = panel
         sideEl.appendChild(navSelect)
         for (const g of SETTINGS_PANEL_GROUPS) {
           if (g.id === 'project' && !S.data.project) continue
           const head = h('div', { class: 'wd-set-group' },
-            h('span', { class: 'wd-set-group-t' }, g.label),
+            h('span', { class: 'wd-set-group-t' }, tr(g.label)),
             g.id === 'project' ? h('span', { class: 'wd-set-group-sub', title: S.data.project ? S.data.project.name : '' }, S.data.project ? S.data.project.name : '') : null,
           )
           sideEl.appendChild(head)
@@ -1636,11 +1660,11 @@
               class: 'wd-set-nav' + (panel === id ? ' is-active' : ''), type: 'button',
               dataset: { settingsPanel: id }, 'aria-current': panel === id ? 'page' : null,
               onClick: () => go(id),
-            }, label))
+            }, tr(label)))
           }
         }
         sideEl.appendChild(h('div', { class: 'wd-set-side-foot' },
-          h('button', { class: 'wd-linkbtn', type: 'button', dataset: { settingsResetAll: '1' }, onClick: () => openResetDefaultsDialog() }, '恢复默认设置…'),
+          h('button', { class: 'wd-linkbtn', type: 'button', dataset: { settingsResetAll: '1' }, onClick: () => openResetDefaultsDialog() }, tr('恢复默认设置…')),
         ))
       }
 
@@ -2171,6 +2195,7 @@
           const sscroll = h('div', { class: 'wd-settings-panel' }, buildSearchResults(sq))
           mainEl.appendChild(sscroll)
           syncNav()
+          if (typeof applyI18nDom === 'function') applyI18nDom(mainEl)
           return
         }
         mainEl.removeAttribute('data-search-results')
@@ -2187,22 +2212,23 @@
         mainEl.appendChild(scroll)
         try { scroll.scrollTop = panelScroll[panel] || 0 } catch { /* ignore */ }
         syncNav()
+        if (typeof applyI18nDom === 'function') applyI18nDom(mainEl)
       }
 
       const overlay = showModal({
-        title: '设置',
+        title: tr('设置'),
         width: 920,
         content: centerEl,
         footer: [
           h('div', { class: 'wd-modal-foot-left' }, statusEl),
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭'),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('关闭')),
         ],
       })
       const modalEl = overlay && overlay.querySelector ? overlay.querySelector('.wd-modal') : null
       if (modalEl) modalEl.classList.add('wd-settings-center-modal')
       const headEl = modalEl && modalEl.querySelector ? modalEl.querySelector('.wd-modal-head') : null
       if (headEl) {
-        searchInput = h('input', { class: 'wd-input wd-set-search', type: 'search', placeholder: '搜索设置…', 'aria-label': '搜索设置', dataset: { settingsSearch: '1' } })
+        searchInput = h('input', { class: 'wd-input wd-set-search', type: 'search', placeholder: tr('搜索设置…'), 'aria-label': tr('搜索设置'), dataset: { settingsSearch: '1' } })
         let searchRaf = 0
         searchInput.addEventListener('input', () => {
           searchQuery = searchInput.value
@@ -2228,6 +2254,7 @@
       }
       buildNav()
       renderPanel()
+      if (typeof applyI18nDom === 'function') applyI18nDom(overlay)
       if (initialOpts && initialOpts.focusRow) { try { focusSettingRow(String(initialOpts.focusRow)) } catch { /* ignore */ } }
       settingsMetaUI = (nextGit, nextData, nextErr, modelsChanged) => {
         if (!document.body.contains(centerEl)) return
