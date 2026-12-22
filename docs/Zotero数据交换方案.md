@@ -49,7 +49,7 @@
 ## 3. 设计原则
 
 - **P1 分域主权（单写者）**：每个字段只有一个写者。书目元数据、附件、批注、Zotero 子笔记归 Zotero；作者的笔记、标签、整理状态、大纲、草稿、引用位置归写作台。**默认 Zotero 对写作台只读。**
-- **P2 投影不复制，身份用 key**：元数据是可刷新的投影；PDF 不搬不拷；引用、回链、截图全部按 `itemKey / attachmentKey / annotationId` 解析式定位，不按路径记忆。
+- **P2 投影不复制，身份用 key**：元数据是可刷新的投影；PDF 不搬不拷；引用、回链、截图默认按 `itemKey / attachmentKey / annotationId` 解析式定位，不按路径记忆。**唯一例外（批次 11）**：把截图（或带截图的整条笔记）插入正文时，才按需把这一张原图复制进项目文件库（`kind:'image'`，附 `zoteroShot: { sig, key, att, page, itemKey }`），正文此后引用项目内副本、离线可用；查看笔记仍走实时路由，不批量复制。
 - **P3 拉取 + 显式采纳，不静默覆盖、不静默删除**：改了要能看见 diff，删了要留痕（missing / source-deleted），由用户决定是否清理。
 - **P4 本地创作优先（作者劳动不可被机器覆盖）**：写作台里改过的笔记就是作者资产，冲突时本地默认胜；源头新版以 diff 形式提供参考，而不是直接盖上去。
 - **P5 阅读痕迹与写作输出分离**：批注是证据，笔记是观点。提炼即分家，只保留血缘（`source` 键），不再同步内容。
@@ -111,6 +111,8 @@
 ### 4.3 Zotero 中文献文件变化（附件替换 / 删除 / 移动）
 
 **前提：写作台不托管 Zotero 的 PDF。** 当前所有 Zotero 文件访问都是解析式的（本地文件导入 PDF 转为笔记时，原件仅作为内部附件存储，不参与 Zotero 回链）：打开位置 `zotero://…` 按 key 拼；笔记内嵌截图按 `annotationKey / attachmentKey` 去 `~/Zotero/storage/<att>/image.*` 或 `~/Zotero/cache/library/<key>.png` 现场找；引文与参考文献通过 MCP 实时生成。所以大部分「文件移动」不需要同步动作。
+
+**按需固化（批次 11）**：上述解析式访问仍是默认；只有把某张截图（或带截图的整条笔记）插入正文时，客户端才调 `POST /projects/:pid/zotero-image/materialize` 把那一张原图复制为项目 `files/` 里的图片文件（`zoteroShot.sig = key || 'att:' + att` 去重复用），正文的 `figure` 节点从此引用项目内副本。之后即使 Zotero 原附件被删 / 被替换，已插入正文的截图不受影响（相当于插入当时的快照）；未插入的截图继续走解析式实时路由与缺失占位。
 
 | 情形 | 判定 | 处置 |
 | --- | --- | --- |
@@ -230,7 +232,7 @@ remoteMoved = remote ≠ base
 
 - 默认双向同步、后台自动写 Zotero。
 - 回写 PDF 批注（接口不具备，且会破坏阅读锚点）。
-- 把 PDF / 附件复制进写作台数据目录。
+- 把 PDF / 附件复制进写作台数据目录（例外：插入正文的截图会按需固化为项目图片文件，见 §3 P2 与 §4.3）。
 - 自动删除本地笔记、自动移除正文引文、自动删除 ref。
 - 把写作台的整理状态、写作标签、AI 摘要同步到 Zotero 标签。
 
@@ -276,7 +278,7 @@ remoteMoved = remote ≠ base
 | P1-2 | 笔记差异空白规范化 | 真机实测 45 条「有改动」绝大多数只是 Zotero 抽取文本的空格差异。新增 `normalizeNoteText`：折叠连续空白与换行、去掉两个 CJK 字符之间的空格，仅用于比较（不改存储内容，也不改 `noteBaseHash`，避免已有基线失效） | `src/zotero-sync.js` |
 | P1-3 | 附件健康 | `mapRef` 增记 `attachmentKeys`、`pdfKey`、`pdfSize`（来自集合条目的 `attachments`）。同步时检测：PDF 被替换（key 变）、被移除、同 key 大小有变（可能重新 OCR / 增删页），进 `changes.attachments`（`replaced` / `modified` / `removed`），不算书目元信息更新，只提示不删记录；文献记 `attachmentChangedAt`、`attachmentChangeKind`。文献列表显示「附件已变更 / 附件可能有变」徽标、详情显示说明，同步结果弹窗单列「附件变化」并给出口径说明 | `src/zotero-sync.js`、`src/zotero.js`（无新增调用）、`src/client/12-actions-refs.js`、`19e`、`19g` |
 | P1-4 | 附件 key 失效时打开回退 | `zoteroNoteTarget(note, ref)`：批注笔记记录的 `attachmentKey` 与文献当前 `pdfKey` 不同（或 PDF 已移除）时，不再拼 `open-pdf` 死链，改开 `zotero://select/library/items/<itemKey>`（条目页），`/open` 返回 `notice`，客户端用 warn toast 提示「原批注位置可能失效」。附件未变或文献未同步过附件信息时保持原行为 | `src/open.js`、`src/api/notes.js`、`src/client/10-actions-open.js` |
-| P1-5 | 截图缺失占位 | 已有（P8/P9）：`zotero-media` 逐张返回 `exists`，笔记右栏截图带对缺失图显示灰色「p.N 未找到」占位并提示可在 Zotero 中查看；本轮未改动 | `src/client/19g-render-lib-detail.js` |
+| P1-5 | 截图缺失占位 | 已有（P8/P9）：`zotero-media` 逐张返回 `exists`，笔记右栏截图带对缺失图显示灰色「p.N 未找到」占位并提示可在 Zotero 中查看；批次 11 补按需固化：仅插入正文时把原图复制进项目文件库（`POST .../zotero-image/materialize`，同 `sig` 复用），缺图时保留占位文字或 404 中文提示 | `src/client/19g-render-lib-detail.js`、`src/api/notes.js`、`src/client/14c-zotero-shots.js` |
 | P1-6 | 导出弹窗按版本导出 | 导出弹窗新增「版本」下拉：当前文献库（最新稿件）或任一历史快照；选中快照后范围固定为该版本整份快照（范围按钮禁用），提示「章节与参考文献都用该版本冻结的内容」，预览 / 导出 Word / Markdown 均带 `versionId`。服务端在带 `versionId` 时忽略 `chapterIds` 与其校验 | `src/client/17-actions-export.js`、`src/api/versions.js` |
 | P1-7 | 测试 | `host-test.mjs` 新增「P1 zotero data exchange ok」：空白规范化、附件三类变化与日志、打开回退、冲突三选各自的结果与日志 / 备份、Zotero 再变重新提示、异常返回、三个新端点 404；按版本导出补测忽略 `chapterIds`。`client-flow-test.mjs` 同步面板用例改为验证三个按钮与 `keep-local` / `take-remote` / `fork-both` 调用，同步结果弹窗补附件分组 | `scripts/host-test.mjs`、`scripts/client-flow-test.mjs` |
 
