@@ -451,11 +451,15 @@ function paintRichHistoryBars() {
   } catch { /* ignore */ }
 }
 
-/** 统一的格式/注释/文献工具条；target 是动态解析函数，返回当前激活编辑器 { handle, chapter } 或 null。 */
-function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel) {
+/** 统一的格式/注释/文献工具条；target 是动态解析函数，返回当前激活编辑器 { handle, chapter } 或 null。
+ *  opts.planMode：大纲规划稿模式——学术插入区换成「笔记」链接按钮、查找说明改为「在当前规划里」，其余结构与章节 / 全稿完全一致。 */
+function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) {
+  const o = opts || {}
+  const planMode = !!o.planMode
   let insertBtn = null
   let refBtn = null
   let commentBtn = null
+  let noteBtn = null
   let ctxBar = null
   const paint = () => {
     try {
@@ -523,7 +527,7 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel) {
   }
   const moreBtn = richToolbarButton(ic('more', 14), '更多编辑操作（查找 / 清除格式 / 链接 / 修订历史）', () => {
     openRichToolbarMenu(moreBtn, [
-      { label: '查找 / 替换…', desc: '在当前章节里查找、替换（⌘F）', action: runFind },
+      { label: '查找 / 替换…', desc: o.findDesc || '在当前章节里查找、替换（⌘F）', action: runFind },
       { label: '清除格式', desc: '清除所选文字的格式', action: cmd('clear') },
       { label: '链接…', desc: '给选中文字添加或修改超链接', action: () => {
         const cur = target()
@@ -537,48 +541,60 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel) {
   moreBtn.setAttribute('aria-haspopup', 'menu')
   moreBtn.setAttribute('aria-expanded', 'false')
 
-  // 学术插入：注释 / 引用为主操作，表格、图片、公式统一收进「插入」图标菜单
-  commentBtn = richToolbarButton('注释', '在选区末尾插入注释标记，并打开注释卡片编辑内容（可引用文献）', withTarget(cur => {
-    createRichChapterComment(cur.handle, cur.chapter, commentBtn)
-    try { commentBtn.blur() } catch { /* ignore */ }
-  }), null, 'wd-rich-primary')
-  refBtn = richToolbarButton('引用', '插入文献引用或文内交叉引用（见 第 N 节）', withTarget(cur => {
-    openRichReferencePicker(refBtn, cur.handle, cur.chapter)
-    refBtn.blur()
-  }), null, 'wd-rich-primary')
-  refBtn.setAttribute('aria-haspopup', 'listbox')
-  refBtn.setAttribute('aria-expanded', 'false')
-  insertBtn = richToolbarButton(ic('insert', 14), '插入：表格、图片、公式', () => {
-    const cur = target()
-    if (!cur || !cur.handle) return
-    const inTable = typeof richEditorInTable === 'function' && richEditorInTable(cur.handle)
-    const items = [
-      { label: '表', desc: '插入 3×3 空表格，自动绑定表题', action: () => {
-        const live = target()
-        if (live && live.handle) insertRichTableBlockAtTarget(live.handle)
-      } },
-      { label: '图', desc: '上传本地图片，自动绑定图题', action: () => {
-        const live = target()
-        if (live && live.handle) insertRichImageFigure(live.handle)
-      } },
-      { heading: '公式' },
-      { label: '行内公式', desc: '插在光标所在句子里', action: () => {
-        const live = target()
-        if (live && live.handle) insertRichMathAtTarget(live.handle, false)
-      } },
-      { label: '独立公式', desc: '在当前段落后单独成块', action: () => {
-        const live = target()
-        if (live && live.handle) insertRichMathAtTarget(live.handle, true)
-      } },
-    ]
-    if (inTable) {
-      items.push({ separator: true }, { heading: '当前表格' }, ...richTableOpItems(target))
-    }
-    openRichToolbarMenu(insertBtn, items, { label: '插入', restoreFocus })
-  }, null, 'wd-rich-icon wd-rich-insert')
-  insertBtn.setAttribute('aria-haspopup', 'menu')
-  insertBtn.setAttribute('aria-expanded', 'false')
-  insertBtn.setAttribute('data-rich-context', 'insert')
+  // 学术插入：注释 / 引用为主操作，表格、图片、公式统一收进「插入」图标菜单；大纲规划稿模式改为「笔记」链接按钮
+  if (!planMode) {
+    commentBtn = richToolbarButton('注释', '在选区末尾插入注释标记，并打开注释卡片编辑内容（可引用文献）', withTarget(cur => {
+      createRichChapterComment(cur.handle, cur.chapter, commentBtn)
+      try { commentBtn.blur() } catch { /* ignore */ }
+    }), null, 'wd-rich-primary')
+    refBtn = richToolbarButton('引用', '插入文献引用或文内交叉引用（见 第 N 节）', withTarget(cur => {
+      openRichReferencePicker(refBtn, cur.handle, cur.chapter)
+      refBtn.blur()
+    }), null, 'wd-rich-primary')
+    refBtn.setAttribute('aria-haspopup', 'listbox')
+    refBtn.setAttribute('aria-expanded', 'false')
+    insertBtn = richToolbarButton(ic('insert', 14), '插入：表格、图片、公式', () => {
+      const cur = target()
+      if (!cur || !cur.handle) return
+      const inTable = typeof richEditorInTable === 'function' && richEditorInTable(cur.handle)
+      const items = [
+        { label: '表', desc: '插入 3×3 空表格，自动绑定表题', action: () => {
+          const live = target()
+          if (live && live.handle) insertRichTableBlockAtTarget(live.handle)
+        } },
+        { label: '图', desc: '上传本地图片，自动绑定图题', action: () => {
+          const live = target()
+          if (live && live.handle) insertRichImageFigure(live.handle)
+        } },
+        { heading: '公式' },
+        { label: '行内公式', desc: '插在光标所在句子里', action: () => {
+          const live = target()
+          if (live && live.handle) insertRichMathAtTarget(live.handle, false)
+        } },
+        { label: '独立公式', desc: '在当前段落后单独成块', action: () => {
+          const live = target()
+          if (live && live.handle) insertRichMathAtTarget(live.handle, true)
+        } },
+      ]
+      if (inTable) {
+        items.push({ separator: true }, { heading: '当前表格' }, ...richTableOpItems(target))
+      }
+      openRichToolbarMenu(insertBtn, items, { label: '插入', restoreFocus })
+    }, null, 'wd-rich-icon wd-rich-insert')
+    insertBtn.setAttribute('aria-haspopup', 'menu')
+    insertBtn.setAttribute('aria-expanded', 'false')
+    insertBtn.setAttribute('data-rich-context', 'insert')
+  } else {
+    noteBtn = richToolbarButton(h('span', { class: 'wd-rich-note-label' }, ic('note', 12), '笔记'), '插入笔记链接（从项目笔记中勾选，插到当前光标处）', () => {
+      const cur = target()
+      if (!cur || !cur.handle) return
+      openLinksModal('note', cur.nodeId, {
+        planMode: true,
+        onApplied: res => boardPlanApplyPickerResult(cur.nodeId, res),
+      })
+    }, null, 'wd-rich-primary wd-rich-note-btn')
+    noteBtn.setAttribute('data-rich-action', 'note-link')
+  }
 
   // 文字格式
   const styleGroup = h('div', { class: 'wd-rich-group wd-rich-group-format', role: 'group', 'aria-label': '文字格式' },
@@ -590,8 +606,9 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel) {
     richToolbarButton('•', '无序列表', cmd('bullet'), 'bullet'),
     richToolbarButton('1.', '有序列表', cmd('ordered'), 'ordered'),
   )
-  const insertGroup = h('div', { class: 'wd-rich-group wd-rich-group-insert', role: 'group', 'aria-label': '学术插入' },
-    commentBtn, refBtn, insertBtn)
+  const insertGroup = planMode
+    ? h('div', { class: 'wd-rich-group wd-rich-group-insert', role: 'group', 'aria-label': '大纲插入' }, noteBtn)
+    : h('div', { class: 'wd-rich-group wd-rich-group-insert', role: 'group', 'aria-label': '学术插入' }, commentBtn, refBtn, insertBtn)
   const toolsGroup = h('div', { class: 'wd-rich-group wd-rich-group-tools', role: 'group', 'aria-label': '编辑工具' },
     moreBtn)
 

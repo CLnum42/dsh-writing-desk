@@ -498,10 +498,21 @@ export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '�
   let view
   let placeholderEl = null
   let syncEmpty = () => {}
+  // 空态同步插件：任何 state 更新（含绕过 dispatchTransaction 的 setDoc / 外部 updateState）后都重算 is-empty 与占位位置，
+  // 保证键入内容后「写本小节主旨与思路…」等占位一定消失，清空后恢复。
+  const emptySyncPlugin = new Plugin({
+    key: new PluginKey('wd-empty-sync'),
+    view: () => ({
+      update(v, prev) {
+        try { if (v.state.doc !== prev.doc) syncEmpty() } catch { /* ignore */ }
+      },
+    }),
+  })
+  const pluginsNow = () => [...buildPlugins(pluginOpts), emptySyncPlugin]
   const state = EditorState.create({
     doc: initial,
     schema: richSchema,
-    plugins: buildPlugins(pluginOpts),
+    plugins: pluginsNow(),
   })
   view = new EditorView(mount, {
     state,
@@ -659,7 +670,7 @@ export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '�
     getDoc() { return safeNormalize(view.state.doc.toJSON()) },
     setDoc(nextDoc) {
       closeCaptionEditor(false, view)
-      const next = EditorState.create({ doc: docFromJSON(nextDoc), schema: richSchema, plugins: buildPlugins(pluginOpts) })
+      const next = EditorState.create({ doc: docFromJSON(nextDoc), schema: richSchema, plugins: pluginsNow() })
       view.updateState(next)
       syncEmpty()
     },

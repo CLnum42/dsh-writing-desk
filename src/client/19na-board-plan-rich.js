@@ -215,7 +215,9 @@ function boardPlanEnsureDoc(node) {
 function boardPlanCommitDoc(nodeId, rawDoc) {
   const hit = findChapter(S.data.outline || [], nodeId)
   if (!hit) return null
-  const doc = normalizeRichDoc(rawDoc)
+  let doc = normalizeRichDoc(rawDoc)
+  // 纯空白规划（只剩回车 / 空格）归一成单个空段落，避免空态残留多行空段、占位与光标错位
+  if (!richDocToPlainText(doc).trim() && !boardPlanRefIdsFromDoc(doc).length) doc = normalizeRichDoc({ type: 'doc', content: [{ type: 'paragraph' }] })
   hit.node.planDoc = doc
   hit.node.plan = richDocToPlainText(doc).slice(0, 50000)
   if (hit.node.gist) hit.node.gist = ''
@@ -449,96 +451,12 @@ function boardPlanPaintChrome() {
   } catch { /* ignore */ }
 }
 
-/** ② 大纲专用富文本工具条：与章节工具条同款样式 / 顺序；学术插入区改为大纲专属的「笔记」链接按钮。 */
+/** ② 大纲专用富文本工具条：复用与章节 / 全稿同一套 buildRichCommandToolbar，只把插入区换成「笔记」链接按钮。 */
 function buildRichPlanToolbar(target, paintRef) {
-  let noteBtn = null
-  const paint = () => {
-    try {
-      const cur = target()
-      const active = cur && cur.handle ? richEditorActiveState(cur.handle) : {}
-      const disabled = !cur
-      for (const btn of bar.querySelectorAll('.wd-rich-tool')) {
-        btn.disabled = disabled
-        const k = btn.getAttribute('data-rich-cmd')
-        if (k) {
-          const map = { bold: 'strong', italic: 'em', h2: 'h2', h3: 'h3', quote: 'quote', bullet: 'bullet', ordered: 'ordered' }
-          const on = !disabled && !!(active && map[k] && active[map[k]])
-          btn.classList.toggle('on', on)
-          btn.setAttribute('aria-pressed', on ? 'true' : 'false')
-        }
-      }
-      paintRichHistoryBars()
-    } catch { /* ignore */ }
-  }
-  if (paintRef) paintRef.paint = paint
-  const withTarget = (fn, opts = {}) => () => {
-    const cur = target()
-    if (!cur || !cur.handle) return
-    fn(cur)
-    if (opts.focus !== false) { try { cur.handle.focus() } catch { /* ignore */ } }
-    paint()
-  }
-  const cmd = name => withTarget(cur => execRichEditorCommand(cur.handle, name))
-  const restoreFocus = () => { const cur = target(); if (cur && cur.handle) { try { cur.handle.focus() } catch { /* ignore */ } } }
-  const runFind = () => {
-    const cur = target()
-    if (!cur || !cur.handle) return
-    openCurrentEditorFindBar(cur.handle, true)
-    paint()
-  }
-  const runHistory = () => {
-    const cur = target()
-    const ch = cur && cur.chapter
-    if (ch && ch.id) openChapterHistoryModal(ch.id)
-    else toast('当前没有打开的章节', 'warn')
-  }
-
-  const styleGroup = h('div', { class: 'wd-rich-group wd-rich-group-format', role: 'group', 'aria-label': '文字格式' },
-    richToolbarButton('B', '加粗（⌘B）', cmd('bold'), 'bold'),
-    richToolbarButton('I', '斜体（⌘I）', cmd('italic'), 'italic'),
-    richToolbarButton('H2', '二级标题', cmd('h2'), 'h2'),
-    richToolbarButton('H3', '三级标题', cmd('h3'), 'h3'),
-    richToolbarButton('❝', '引用块（blockquote）', cmd('quote'), 'quote'),
-    richToolbarButton('•', '无序列表', cmd('bullet'), 'bullet'),
-    richToolbarButton('1.', '有序列表', cmd('ordered'), 'ordered'),
-  )
-  noteBtn = richToolbarButton(h('span', { class: 'wd-rich-note-label' }, ic('note', 12), '笔记'), '插入笔记链接（从项目笔记中勾选，插到当前光标处）', () => {
-    const cur = target()
-    if (!cur || !cur.handle) return
-    openLinksModal('note', cur.nodeId, {
-      planMode: true,
-      onApplied: res => boardPlanApplyPickerResult(cur.nodeId, res),
-    })
-  }, null, 'wd-rich-primary wd-rich-note-btn')
-  noteBtn.setAttribute('data-rich-action', 'note-link')
-  // 低频工具（查找 / 清除格式 / 链接 / 修订历史）统一收进「⋯」，工具条只留常驻按钮
-  const moreBtn = richToolbarButton(ic('more', 14), '更多编辑操作（查找 / 清除格式 / 链接 / 修订历史）', () => {
-    openRichToolbarMenu(moreBtn, [
-      { label: '查找 / 替换…', desc: '在当前规划里查找、替换（⌘F）', action: runFind },
-      { label: '清除格式', desc: '清除所选文字的格式', action: cmd('clear') },
-      { label: '链接…', desc: '给选中文字添加或修改超链接', action: () => {
-        const cur = target()
-        if (cur && cur.handle) insertRichLinkAtTarget(cur.handle)
-      } },
-      { separator: true },
-      { label: '本章修订历史…', desc: '找回误改 / 误删前的内容', action: runHistory },
-    ], { label: '更多编辑操作', restoreFocus })
-  }, null, 'wd-rich-icon')
-  moreBtn.setAttribute('data-rich-action', 'more')
-  moreBtn.setAttribute('aria-haspopup', 'menu')
-  moreBtn.setAttribute('aria-expanded', 'false')
-
-  const insertGroup = h('div', { class: 'wd-rich-group wd-rich-group-insert', role: 'group', 'aria-label': '大纲插入' }, noteBtn)
-  const toolsGroup = h('div', { class: 'wd-rich-group wd-rich-group-tools', role: 'group', 'aria-label': '编辑工具' }, moreBtn)
-  const bar = h('div', { class: 'wd-rich-toolbar wd-rich-cmd-toolbar wd-plan-rich-toolbar', role: 'toolbar', 'aria-label': '规划格式工具' },
-    styleGroup,
-    h('span', { class: 'wd-rich-sep' }),
-    insertGroup,
-    h('span', { class: 'wd-rich-sep' }),
-    toolsGroup,
-  )
-  paint()
-  return { el: bar, paint }
+  return buildRichCommandToolbar(target, paintRef, 'wd-plan-rich-toolbar', '规划格式工具', {
+    planMode: true,
+    findDesc: '在当前规划里查找、替换（⌘F）',
+  })
 }
 
 /* ── 笔记链接插入 / 点击 / 拖放 ── */
@@ -792,6 +710,14 @@ function boardPlanMountHost(host, context) {
     focus() { try { handle.focus() } catch { /* ignore */ } },
   }
   boardPlanEditors.set(boardPlanKey(ctx, nodeId), entry)
+  // 与章节 / 全稿一致：⌘F 打开本节规划稿的查找替换条（工具条 ⋯ → 查找 / 替换… 也从这里打开）
+  if (typeof installEditorFindBar === 'function') {
+    try {
+      installEditorFindBar(host, mountEl, () => (entry && entry.handle ? entry.handle : null), () => {
+        try { boardPlanPaintChrome() } catch { /* ignore */ }
+      })
+    } catch { /* ignore */ }
+  }
   // 点击宿主任意处也当作激活这一节（PM focus 可能被 preventDefault 拦截）
   host.addEventListener('mousedown', () => boardPlanSetActive(entry))
   boardPlanInstallHostEvents(entry)

@@ -559,19 +559,12 @@
           }
         } catch { /* ignore */ }
       }
-      const fitTitleWidth = () => {
-        const text = String(titleInput.value || '') || `未命名${lvl}`
-        const units = Array.from(text).reduce((n, ch) => n + (ch.charCodeAt(0) > 255 ? 1 : 0.56), 0)
-        titleInput.style.width = Math.max(80, Math.min(460, Math.round(units * 17 + 26))) + 'px'
-      }
-      fitTitleWidth()
       let titleBeforeEdit = String(rootNode.title || '')
       titleInput.addEventListener('focus', () => {
         const h2 = findChapter(S.data.outline || [], key)
         titleBeforeEdit = h2 ? String(h2.node.title || '') : titleBeforeEdit
       })
       titleInput.addEventListener('input', () => {
-        fitTitleWidth()
         const h2 = findChapter(S.data.outline || [], key)
         if (!h2) return
         const clean = String(titleInput.value || '').replace(/\s+/g, ' ').trim()
@@ -588,7 +581,6 @@
           if (h2 && h2.node.title !== titleBeforeEdit) { h2.node.title = titleBeforeEdit; scheduleSave() }
           titleInput.value = titleBeforeEdit
           syncOutlineTitle(titleBeforeEdit)
-          fitTitleWidth()
           titleInput.blur()
         }
       })
@@ -605,10 +597,24 @@
           if (h2.node.title !== clean) { h2.node.title = clean; scheduleSave() }
           syncOutlineTitle(clean)
         }
-        fitTitleWidth()
       })
 
+      // 与 ③ 章节 / ④ 全稿同一结构：顶栏在纸外 → 滚动区 → 纸卡（标题 + 各小节规划）→ 底栏
       const paper = h('div', { class: 'wd-plan-paper' },
+        h('header', { class: 'wd-board-head' },
+          titleInput,
+          h('span', { class: 'grow' }),
+          h('button', {
+            class: 'wd-iconbtn',
+            type: 'button',
+            title: '章节操作',
+            'aria-label': '章节操作',
+            onClick: e => openMenu(e.currentTarget, [
+              { label: `打开这一${lvl}`, icon: 'pen', onClick: () => boardOpenChapter(hit.node) },
+              { label: '重命名', hint: '双击标题', icon: 'note', onClick: () => { if (!(typeof startOutlineRename === 'function' && startOutlineRename(hit.node.id))) boardRenameChapter(hit.node) } },
+            ], 'right'),
+          }, ic('more', 13)),
+        ),
         sections.map(sec => boardPlanSection(sec)),
       )
 
@@ -618,23 +624,7 @@
         'aria-label': `本${lvl}大纲规划：${title}`,
       },
         chrome.top,
-        h('div', { class: 'wd-scroll wd-plan-scroll', 'data-scroll-key': 'org-plan' },
-          h('header', { class: 'wd-board-head' },
-            titleInput,
-            h('span', { class: 'grow' }),
-            h('button', {
-              class: 'wd-iconbtn',
-              type: 'button',
-              title: '章节操作',
-              'aria-label': '章节操作',
-              onClick: e => openMenu(e.currentTarget, [
-                { label: `打开这一${lvl}`, icon: 'pen', onClick: () => boardOpenChapter(hit.node) },
-                { label: '重命名', hint: '双击标题', icon: 'note', onClick: () => { if (!(typeof startOutlineRename === 'function' && startOutlineRename(hit.node.id))) boardRenameChapter(hit.node) } },
-              ], 'right'),
-            }, ic('more', 13)),
-          ),
-          paper,
-        ),
+        h('div', { class: 'wd-scroll wd-plan-scroll', 'data-scroll-key': 'org-plan' }, paper),
         chrome.foot,
       )
       if (typeof boardPlanPaintChrome === 'function') boardPlanPaintChrome()

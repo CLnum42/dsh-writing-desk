@@ -8339,5 +8339,79 @@ function cardsBeforeProjects(home) {
   client.render(); await sleep(10)
 }
 
+/* ── 批次 9：大纲编辑器体验统一（⌘F 查找替换 / 工具条复用 / 纸面与版式统一 / 占位加固） ── */
+{
+  const planSrcB9 = fs.readFileSync(path.join(dir, '19na-board-plan-rich.js'), 'utf8')
+  const toolsSrcB9 = fs.readFileSync(path.join(dir, '19ub-rich-tools.js'), 'utf8')
+  const boardSrcB9 = fs.readFileSync(path.join(dir, '19n-organize-board.js'), 'utf8')
+  const richCssB9 = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
+  const editorSrcB9 = fs.readFileSync(path.join(root, 'src/editor/index.js'), 'utf8')
+
+  check('批次 9 大纲规划编辑器装上查找替换条：⌘F 与 ⋯ → 查找 / 替换… 都能打开本节查找条',
+    /boardPlanEditors\.set\(boardPlanKey\(ctx, nodeId\), entry\)[\s\S]*?installEditorFindBar\(host, mountEl, \(\) => \(entry && entry\.handle \? entry\.handle : null\)/.test(planSrcB9)
+      && /const runFind = \(\) => \{[\s\S]*?openCurrentEditorFindBar\(cur\.handle, true\)/.test(toolsSrcB9)
+      && /installEditorFindBar\(wrapEl, mountEl, \(\) => liveHandle/.test(fs.readFileSync(path.join(dir, '19u-rich-chapter.js'), 'utf8')))
+
+  check('批次 9 大纲工具条复用 buildRichCommandToolbar（planMode）：只换插入区为「笔记」，其余结构 / 菜单 / 样式与章节全稿一致',
+    /function buildRichPlanToolbar\(target, paintRef\) \{\s*return buildRichCommandToolbar\(target, paintRef, 'wd-plan-rich-toolbar', '规划格式工具', \{\s*planMode: true,\s*findDesc: '在当前规划里查找、替换（⌘F）',/.test(planSrcB9)
+      && !/wd-rich-group-format/.test(planSrcB9)
+      && /const planMode = !!o\.planMode/.test(toolsSrcB9)
+      && /if \(!planMode\) \{[\s\S]*?commentBtn = richToolbarButton\('注释'/.test(toolsSrcB9)
+      && /else \{\s*noteBtn = richToolbarButton\(h\('span', \{ class: 'wd-rich-note-label' \}, ic\('note', 12\), '笔记'\)/.test(toolsSrcB9)
+      && toolsSrcB9.includes("aria-label': '大纲插入'") && toolsSrcB9.includes("role: 'group', 'aria-label': '学术插入'")
+      && /desc: o\.findDesc \|\| '在当前章节里查找、替换（⌘F）'/.test(toolsSrcB9))
+
+  check('批次 9 大纲中栏与③④同构：透明外栏 + 纸卡同款边框圆角阴影 min-height + 顶栏/底栏居中同宽',
+    /\.wd-org-board-rich \{[^}]*background: transparent;[^}]*border: 0;[^}]*border-radius: 0;[^}]*box-shadow: none;[^}]*overflow: visible;/.test(richCssB9)
+      && /\.wd-org-board-rich \.wd-plan-paper:not\(\.wd-mat-planpaper\) \{[^}]*min-height: 100%;[^}]*border: 1px solid var\(--wd-border-soft\);[^}]*border-radius: var\(--wd-r-lg\);[^}]*box-shadow: var\(--wd-shadow-paper\);/.test(richCssB9)
+      && /\.wd-org-board-rich \.wd-plan-paper:not\(\.wd-mat-planpaper\):focus-within \{/.test(richCssB9)
+      && /\.wd-plan-chrome \.wd-plan-toolbar \{[^}]*max-width: var\(--wd-paper-max\);[^}]*margin: 0 auto;/.test(richCssB9)
+      && /\.wd-org-board-rich \.wd-plan-foot \{[^}]*max-width: var\(--wd-paper-max\);[^}]*border-top: 0;[^}]*background: transparent;/.test(richCssB9)
+      && /\.wd-org-board-rich \.wd-plan-scroll \{[^}]*overflow-y: auto; padding: var\(--wd-s-2\) 0 var\(--wd-s-6\);/.test(richCssB9))
+
+  check('批次 9 大纲标题与正文版式对齐章节页：同款大标题输入（带底线、随纸宽）+ 正文字号行高段落间距与章节一致',
+    /\.wd-org-board-rich \.wd-board-head \{ padding: 0;/.test(richCssB9)
+      && /\.wd-org-board-rich \.wd-board-title-input \{[^}]*width: 100%;[^}]*border-bottom: 1px solid var\(--wd-border-soft\);[^}]*font-size: var\(--wd-fs-h2\);[^}]*font-weight: 650;/.test(richCssB9)
+      && /\.wd-org-board-rich \.wd-board-title-input:hover \{ background: var\(--wd-hover\); \}/.test(richCssB9)
+      && /\.wd-org-board-rich \.wd-board-title-input:focus \{[^}]*border-bottom-color: var\(--wd-accent\);[^}]*box-shadow: inset 0 -2px 0 var\(--wd-accent-soft\);/.test(richCssB9)
+      && /\.wd-plan-rich-mount \.wd-rich-pm,\s*\.wd-plan-static \{[^}]*font-size: var\(--wd-fs-body\);[^}]*line-height: var\(--wd-lh-body\);/.test(richCssB9)
+      && /\.wd-plan-rich-mount \.wd-rich-pm p, \.wd-plan-static p \{ margin: 0 0 0\.9em; \}/.test(richCssB9)
+      && /\.wd-plan-rich-mount > \.wd-rich-placeholder \{ font-size: var\(--wd-fs-body\); line-height: var\(--wd-lh-body\); \}/.test(richCssB9)
+      && /\.wd-mat-planpaper \.wd-plan-rich-mount \.wd-rich-pm,\s*\.wd-mat-planpaper \.wd-plan-static \{ font-size: var\(--wd-fs-ui\); line-height: 1\.75; \}/.test(richCssB9))
+  check('批次 9 纸卡内标题先于规划小节：DOM 纸卡里先 header.wd-board-head，再各节；标题去掉按字数写死宽度',
+    /const paper = h\('div', \{ class: 'wd-plan-paper' \},\s*h\('header', \{ class: 'wd-board-head' \},/.test(boardSrcB9)
+      && /h\('div', \{ class: 'wd-scroll wd-plan-scroll', 'data-scroll-key': 'org-plan' \}, paper\)/.test(boardSrcB9)
+      && !/fitTitleWidth/.test(boardSrcB9))
+
+  check('批次 9 占位加固：编辑器空态同步插件在任何 state 更新后重算 is-empty；规划稿纯空白归一为单空段落',
+    /const emptySyncPlugin = new Plugin\(\{[\s\S]*?key: new PluginKey\('wd-empty-sync'\)[\s\S]*?if \(v\.state\.doc !== prev\.doc\) syncEmpty\(\)/.test(editorSrcB9)
+      && /const pluginsNow = \(\) => \[\.\.\.buildPlugins\(pluginOpts\), emptySyncPlugin\]/.test(editorSrcB9)
+      && (editorSrcB9.match(/plugins: pluginsNow\(\)/g) || []).length >= 2
+      && /if \(tr\.docChanged\) \{\s*syncEmpty\(\)/.test(editorSrcB9)
+      && /!richDocToPlainText\(doc\)\.trim\(\) && !boardPlanRefIdsFromDoc\(doc\)\.length\) doc = normalizeRichDoc\(\{ type: 'doc', content: \[\{ type: 'paragraph' \}\] \}\)/.test(planSrcB9))
+
+  /* 运行时：② 大纲中栏 DOM —— 顶栏在滚动区外，纸卡内标题 + 各节规划，纸卡与底栏在滚动区 / 列内 */
+  Object.assign(S.ui, { mode: 'library', libTab: 'notes', noteView: 'board', selectedChapterId: 'c1', orgPicked: true, libDetail: null, dockNote: null })
+  client.render(); await sleep(40)
+  const orgB9 = host.querySelector('.wd-org-board.wd-org-board-rich')
+  const scrollB9 = orgB9 && orgB9.querySelector('.wd-plan-scroll')
+  const paperB9 = scrollB9 && scrollB9.querySelector('.wd-plan-paper')
+  const headB9 = paperB9 && paperB9.querySelector('.wd-board-head')
+  const titleB9 = headB9 && headB9.querySelector('.wd-board-title-input')
+  const chromeB9 = orgB9 && orgB9.querySelector('.wd-plan-chrome')
+  const secB9 = paperB9 && paperB9.querySelector('.wd-plan-sec')
+  check('批次 9 ② 大纲运行时：顶栏 → 滚动区 → 纸卡（标题 + 规划小节）→ 底栏，层级与章节页一致',
+    !!orgB9 && !!scrollB9 && !!paperB9 && !!headB9 && !!titleB9 && !!chromeB9 && !!secB9
+      && scrollB9.children[0] === paperB9 && headB9.parentElement === paperB9
+      && secB9.parentElement === paperB9 && paperB9.children[0] === headB9
+      && chromeB9.parentElement === orgB9 && scrollB9.parentElement === orgB9
+      && !(titleB9.style && titleB9.style.width)
+      && !!orgB9.querySelector('.wd-plan-rich-toolbar [data-rich-action="note-link"]')
+      && !!orgB9.querySelector('.wd-plan-rich-toolbar [data-rich-action="more"]'),
+    [orgB9 && orgB9.className, paperB9 && paperB9.children && paperB9.children.map(c => c.className)])
+  S.ui.mode = 'write'; S.ui.selectedChapterId = 'c1'
+  client.render(); await sleep(10)
+}
+
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)
 process.exit(fails ? 1 : 0)

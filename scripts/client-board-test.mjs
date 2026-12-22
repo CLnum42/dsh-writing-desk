@@ -433,6 +433,19 @@ function selectChapter(key) {
     !mid.querySelector('.wd-plan-foot .wd-plan-foot-hint') && !textOf(mid.querySelector('.wd-plan-foot')).includes('只作规划'),
     textOf(mid.querySelector('.wd-plan-foot')))
 
+  const planPaper = mid.querySelector('.wd-plan-paper')
+  const planScroll = mid.querySelector('.wd-plan-scroll')
+  const planHead = mid.querySelector('.wd-board-head')
+  check('批次 9 大纲中栏与章节同构：顶栏在滚动区外，纸卡内先标题后规划；标题输入不再按字数写死宽度',
+    !!planPaper && !!planScroll && !!planHead &&
+    planScroll.children[0] === planPaper &&
+    planHead.parentElement === planPaper &&
+    mid.querySelector('.wd-plan-chrome').parentElement === mid &&
+    planScroll.parentElement === mid &&
+    mid.querySelector('.wd-plan-foot').parentElement === mid &&
+    !(planHead.querySelector('.wd-board-title-input').style && planHead.querySelector('.wd-board-title-input').style.width),
+    [planScroll && planScroll.children.map(c => c.className), planHead && planHead.parentElement && planHead.parentElement.className])
+
   const titleInp = mid.querySelector('.wd-board-title-input')
   check('中栏标题是可直接编辑的文本框，只显示作者写的标题、不带自动编号；标题旁不再重复计数（笔记数只留在底栏）',
     !!titleInp && titleInp.value === '第一章' && titleInp.getAttribute('aria-label') === '章标题' &&

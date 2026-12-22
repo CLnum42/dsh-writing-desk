@@ -314,7 +314,7 @@ h3.wd-body-h { font-size: 1.06em; margin-top: var(--wd-s-u10); margin-bottom: va
 .wd-rich-placeholder { display: none; position: absolute; z-index: 1; margin: 0; color: var(--wd-text3); font-family: var(--wd-font-body); font-size: var(--wd-fs-ui); line-height: 1.85; white-space: pre-wrap; overflow-wrap: break-word; pointer-events: none; user-select: none; }
 .is-empty > .wd-rich-placeholder { display: block; }
 .wd-rich-chapter-mount > .wd-rich-placeholder { font-size: var(--wd-fs-body); line-height: var(--wd-lh-body); }
-.wd-plan-rich-mount > .wd-rich-placeholder { font-size: var(--wd-fs-lead); line-height: 1.85; }
+.wd-plan-rich-mount > .wd-rich-placeholder { font-size: var(--wd-fs-body); line-height: var(--wd-lh-body); }
 
 /* chapter rich editor (P2) */
 .wd-draft-wrap.wd-draft-wrap-rich { border: 0; border-radius: 0; box-shadow: none; background: transparent; overflow: hidden; }
@@ -620,20 +620,25 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent-ring
 @keyframes wd-material-drop-pulse { 0% { box-shadow: 0 0 0 3px var(--wd-accent-ring); } 100% { box-shadow: 0 0 0 0 transparent; } }
 .wd-rich-pm .wd-rd-cite.is-cite-drop { outline: 2px solid var(--wd-accent); outline-offset: 1px; background: var(--wd-accent-soft); }
 
-/* ── ② 大纲中栏：与章节 / 全文一致的外框 + 规划稿富文本 + 行内笔记链接 ── */
-.wd-org-board-rich { overflow: hidden; }
-.wd-plan-chrome { flex: none; display: flex; flex-direction: column; gap: 0; padding: var(--wd-s-u6) var(--wd-s-u10); border-bottom: 1px solid var(--wd-border-soft); background: var(--wd-bg); }
-.wd-plan-chrome .wd-plan-toolbar { padding: 0 var(--wd-s-u1); }
+/* ── ② 大纲中栏：与 ③ 章节 / ④ 全稿同构（顶栏在纸外 → 滚动区 → 纸卡 → 底栏）+ 规划稿富文本 + 行内笔记链接 ── */
+.wd-org-board-rich { background: transparent; border: 0; border-radius: 0; box-shadow: none; overflow: visible; padding: 0 var(--wd-s-u14); gap: var(--wd-s-1); }
+.wd-plan-chrome { flex: none; display: flex; flex-direction: column; gap: 0; padding: var(--wd-s-u5) 0 0; background: transparent; }
+.wd-plan-chrome .wd-plan-toolbar { width: 100%; max-width: var(--wd-paper-max); margin: 0 auto; padding: 0; }
 .wd-plan-rich-toolbar.wd-rich-toolbar { padding: 0; }
 .wd-rich-note-label { display: inline-flex; align-items: center; gap: var(--wd-s-u3); }
 .wd-rich-note-label .wd-ic { display: inline-flex; color: var(--wd-accent); }
 .wd-rich-primary.wd-rich-note-btn { color: var(--wd-text); }
-.wd-org-board-rich .wd-plan-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; }
-.wd-org-board-rich .wd-board-head { padding: var(--wd-s-3) var(--wd-s-6) var(--wd-s-1); }
-.wd-org-board-rich .wd-board-title-input { height: 32px; max-width: min(460px, calc(100% - 88px)); margin: calc(-1 * var(--wd-s-u2)) 0 calc(-1 * var(--wd-s-u2)) calc(-1 * var(--wd-s-u6)); padding: var(--wd-s-u2) var(--wd-s-u6); font-size: var(--wd-fs-stat); font-weight: 700; line-height: 1.45; }
-.wd-org-board-rich .wd-plan-paper:not(.wd-mat-planpaper) { flex: none; width: 100%; max-width: var(--wd-paper-max); box-sizing: border-box; margin: 0 auto; overflow: visible; padding: var(--wd-paper-pt) var(--wd-paper-px) var(--wd-paper-pb); }
+.wd-org-board-rich .wd-plan-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: var(--wd-s-2) 0 var(--wd-s-6); }
+.wd-org-board-rich .wd-board-head { padding: 0; margin: 0 0 var(--wd-s-u2); gap: var(--wd-s-2); }
+.wd-org-board-rich .wd-board-title-input { flex: 1 1 auto; width: 100%; max-width: none; min-width: 0; height: auto; box-sizing: border-box; margin: 0; padding: var(--wd-s-2) 0 var(--wd-s-4); border: 0; border-bottom: 1px solid var(--wd-border-soft); border-radius: 0; background: transparent; color: var(--wd-text); font-family: var(--wd-font-body); font-size: var(--wd-fs-h2); font-weight: 650; line-height: 1.4; letter-spacing: .2px; outline: none; }
+.wd-org-board-rich .wd-board-title-input:hover { background: var(--wd-hover); }
+.wd-org-board-rich .wd-board-title-input:focus { border-bottom-color: var(--wd-accent); background: var(--wd-bg); box-shadow: inset 0 -2px 0 var(--wd-accent-soft); }
+.wd-org-board-rich .wd-board-title-input::placeholder { color: var(--wd-text3); }
+.wd-org-board-rich .wd-board-head .wd-iconbtn { flex: none; color: var(--wd-text3); }
+.wd-org-board-rich .wd-plan-paper:not(.wd-mat-planpaper) { flex: none; width: 100%; max-width: var(--wd-paper-max); min-height: 100%; box-sizing: border-box; margin: 0 auto; overflow: visible; padding: var(--wd-paper-pt) var(--wd-paper-px) var(--wd-paper-pb); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-lg); background: var(--wd-bg); box-shadow: var(--wd-shadow-paper); transition: var(--wd-t); }
+.wd-org-board-rich .wd-plan-paper:not(.wd-mat-planpaper):focus-within { border-color: color-mix(in srgb, var(--wd-accent) 45%, transparent); box-shadow: var(--wd-shadow-paper), var(--wd-shadow-paper-focus); }
 .wd-org-board-rich .wd-plan-paper:not(.wd-mat-planpaper) .wd-plan-sec { max-width: none; margin: 0; }
-.wd-org-board-rich .wd-plan-foot { flex: none; padding: var(--wd-s-u5) var(--wd-s-3) var(--wd-s-u7); border-top: 1px solid var(--wd-border-soft); border-radius: 0 0 var(--wd-r-lg) var(--wd-r-lg); background: var(--wd-bg); }
+.wd-org-board-rich .wd-plan-foot { flex: none; width: 100%; max-width: var(--wd-paper-max); margin: 0 auto; padding: var(--wd-s-u5) var(--wd-s-2) var(--wd-s-2); border-top: 0; border-radius: 0; background: transparent; }
 .wd-plan-foot.wd-editor-foot { gap: var(--wd-s-2); }
 .wd-plan-foot-note { font-size: var(--wd-fs-pane); color: var(--wd-text3); white-space: nowrap; }
 .wd-plan-foot-sep { flex: none; font-size: var(--wd-fs-pane); color: var(--wd-text3); opacity: .55; }
@@ -654,23 +659,23 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent-ring
 .wd-plan-rich-host.is-note-over { background: color-mix(in srgb, var(--wd-accent) 5%, transparent); box-shadow: 0 0 0 2px var(--wd-accent-ring, color-mix(in srgb, var(--wd-accent) 24%, transparent)); }
 .wd-plan-rich-mount { position: relative; min-height: 32px; }
 .wd-plan-rich-mount .wd-rich-pm,
-.wd-plan-static { outline: none; color: var(--wd-text); font-family: var(--wd-font-body); font-size: var(--wd-fs-lead); line-height: 1.85; white-space: pre-wrap; word-break: break-word; }
+.wd-plan-static { outline: none; color: var(--wd-text); font-family: var(--wd-font-body); font-size: var(--wd-fs-body); line-height: var(--wd-lh-body); white-space: pre-wrap; word-break: break-word; }
 .wd-plan-rich-mount .wd-rich-pm > :first-child, .wd-plan-static > :first-child { margin-top: 0; }
-.wd-plan-rich-mount .wd-rich-pm p, .wd-plan-static p { margin: 0 0 0.6em; }
-.wd-plan-rich-mount .wd-rich-pm h1, .wd-plan-rich-mount .wd-rich-pm h2, .wd-plan-rich-mount .wd-rich-pm h3, .wd-plan-rich-mount .wd-rich-pm h4 { margin: .9em 0 .4em; line-height: 1.45; font-weight: 600; }
+.wd-plan-rich-mount .wd-rich-pm p, .wd-plan-static p { margin: 0 0 0.9em; }
+.wd-plan-rich-mount .wd-rich-pm h1, .wd-plan-rich-mount .wd-rich-pm h2, .wd-plan-rich-mount .wd-rich-pm h3, .wd-plan-rich-mount .wd-rich-pm h4 { margin: 1.1em 0 .45em; line-height: 1.45; font-weight: 600; }
 .wd-plan-rich-mount .wd-rich-pm h1 { font-size: 1.35em; }
 .wd-plan-rich-mount .wd-rich-pm h2 { font-size: 1.2em; }
 .wd-plan-rich-mount .wd-rich-pm h3 { font-size: 1.08em; }
 .wd-plan-rich-mount .wd-rich-pm h4 { font-size: 1em; }
-.wd-plan-rich-mount .wd-rich-pm ul, .wd-plan-rich-mount .wd-rich-pm ol { margin: 0 0 .6em; padding-left: 1.55em; }
+.wd-plan-rich-mount .wd-rich-pm ul, .wd-plan-rich-mount .wd-rich-pm ol { margin: 0 0 0.9em; padding-left: 1.55em; }
 .wd-plan-rich-mount .wd-rich-pm ul { list-style: disc; }
 .wd-plan-rich-mount .wd-rich-pm ol { list-style: decimal; }
 .wd-plan-rich-mount .wd-rich-pm li { margin: .15em 0; }
 .wd-plan-rich-mount .wd-rich-pm li > p { margin: 0; }
-.wd-plan-rich-mount .wd-rich-pm blockquote { margin: 0 0 .6em; padding: var(--wd-s-u2) 0 var(--wd-s-u2) var(--wd-s-3); border-left: 3px solid var(--wd-border); color: var(--wd-text2); }
+.wd-plan-rich-mount .wd-rich-pm blockquote { margin: 0 0 0.9em; padding: var(--wd-s-u3) 0 var(--wd-s-u3) var(--wd-s-3); border-left: 3px solid var(--wd-border); color: var(--wd-text2); }
 .wd-plan-rich-mount .wd-rich-pm code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92em; background: var(--wd-bg2); border-radius: var(--wd-r-xs); padding: var(--wd-s-u1) var(--wd-s-1); }
 .wd-plan-rich-mount .wd-rich-pm a { color: var(--wd-accent); text-decoration: underline; text-underline-offset: 2px; }
-.wd-plan-rich-mount .wd-rich-pm hr { border: 0; border-top: 1px solid var(--wd-border-soft); margin: .9em 0; }
+.wd-plan-rich-mount .wd-rich-pm hr { border: 0; border-top: 1px solid var(--wd-border-soft); margin: 1em 0; }
 .wd-plan-rich-mount .wd-rich-pm table { width: 100%; border-collapse: collapse; margin: 0 0 .6em; font-size: .95em; }
 .wd-plan-rich-mount .wd-rich-pm td, .wd-plan-rich-mount .wd-rich-pm th { border: 1px solid var(--wd-border); padding: var(--wd-s-1) var(--wd-s-2); vertical-align: top; }
 .wd-plan-rich-mount .wd-rich-pm th { background: var(--wd-bg1); font-weight: 600; }
@@ -707,7 +712,8 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent-ring
 .wd-plan-sec-head-acts .wd-plan-addbtn { width: 22px; height: 22px; opacity: .55; }
 .wd-plan-sec:hover .wd-plan-sec-head-acts .wd-plan-addbtn, .wd-plan-sec-head-acts .wd-plan-addbtn:focus-visible { opacity: 1; }
 @media (max-width: 900px) {
-  .wd-org-board-rich .wd-board-head, .wd-org-board-rich .wd-plan-paper { padding-left: var(--wd-s-4); padding-right: var(--wd-s-4); }
+  .wd-org-board-rich { padding-left: var(--wd-s-4); padding-right: var(--wd-s-4); }
+  .wd-org-board-rich .wd-plan-paper:not(.wd-mat-planpaper) { padding-left: var(--wd-s-4); padding-right: var(--wd-s-4); }
 }
 /* —— A6 ② 行内笔记链接：降为轻标记（细左线 + 极淡底、小半号字），让视觉重心回到作者自己的规划正文 —— */
 .wd-plan-rich-mount .wd-rd-note,
