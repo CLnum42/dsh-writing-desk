@@ -270,6 +270,8 @@ function makeFetch() {
       if (body.turnId) msg.turnId = body.turnId
       if (body.model) msg.model = JSON.parse(JSON.stringify(body.model))
       if (Array.isArray(body.refs)) msg.refs = JSON.parse(JSON.stringify(body.refs))
+      if (Array.isArray(body.readRequests) && body.readRequests.length) { msg.readRequests = JSON.parse(JSON.stringify(body.readRequests)); msg.readState = body.readState || 'pending'; if (body.readQuestion) msg.readQuestion = String(body.readQuestion) }
+      if (body.origin) msg.origin = String(body.origin)
       if (body.error) msg.error = String(body.error)
       session.messages.push(msg); session.updatedAt = at; doc.revision++; doc.updatedAt = at
       return awReply(doc, { message: msg })
@@ -490,6 +492,36 @@ function makeFetch() {
         notFound: false,
       } })
     }
+    {
+      const mm = p.match(/^\/projects\/p1\/assistant\/sessions\/([\w-]+)\/messages\/([\w-]+)$/)
+      if (mm && method === 'PATCH') {
+        const ses = (server.aiWorkspace && server.aiWorkspace.sessions || []).find(x => x.id === mm[1])
+        const msg = ses && (ses.messages || []).find(x => x.id === mm[2])
+        if (!ses || !msg) return json({ error: '消息不存在', code: 'ASSISTANT_MESSAGE_NOT_FOUND' }, 404)
+        if (Object.prototype.hasOwnProperty.call(body || {}, 'readState')) {
+          if (!msg.readRequests || !msg.readRequests.length) return json({ error: '该消息没有阅读申请', code: 'ASSISTANT_READ_NOT_FOUND' }, 400)
+          if (!['pending', 'done', 'dismissed'].includes(body.readState)) return json({ error: '无效的阅读状态', code: 'ASSISTANT_READ_STATE_INVALID' }, 400)
+          msg.readState = body.readState
+        }
+        server.aiWorkspace.revision = (server.aiWorkspace.revision || 0) + 1
+        return json({ workspace: JSON.parse(JSON.stringify(server.aiWorkspace)), message: JSON.parse(JSON.stringify(msg)) })
+      }
+    }
+    if (method === 'POST' && p === '/projects/p1/assistant/read') {
+      const reqs = Array.isArray(body && body.requests) ? body.requests.slice(0, 3) : []
+      if (!reqs.length) return json({ error: '没有要读取的材料', code: 'ASSISTANT_READ_EMPTY' }, 400)
+      const labels = { chapter: '章节正文', plan: '章节规划', note: '作者笔记', annotation: '批注', ref: '文献', refFulltext: '文献全文', fileChunk: '资料' }
+      const refs = []
+      let idx = 0
+      for (const rq of reqs) {
+        if (!rq || !labels[rq.kind] || rq.id === 'ghost') continue
+        const excerpt = '延伸阅读摘录：' + rq.kind + ':' + rq.id + (rq.locator ? '（' + rq.locator + '）' : '')
+        idx += 1
+        refs.push({ refId: 'read_' + rq.kind + '_' + rq.id, sourceType: rq.kind, sourceId: rq.id, label: labels[rq.kind], title: '延伸 ' + rq.id, locator: rq.locator || '', excerpt, chars: excerpt.length, sourceChars: excerpt.length, truncated: false, score: 0, rank: idx, mode: 'fixed', included: true, citeIndex: idx, origin: 'read' })
+      }
+      if (!refs.length) return json({ error: '申请读取的材料已不存在或不可读', code: 'ASSISTANT_READ_EMPTY' }, 400)
+      return json({ references: refs, receipt: { budgetMode: 'read', includedCount: refs.length, omittedCount: 0, usedChars: refs.reduce((a, r) => a + r.chars, 0), maxTotalChars: 8000, truncatedCount: 0, dropped: 0 } })
+    }
     if (method === 'POST' && p === '/projects/p1/assistant/reviewer-response') {
       return json({ text: '回应稿草稿：\n1. 已核对审稿意见。\n2. 后续补强将按任务推进。', model: (body && body.model) || 'mock-fast', generatedAt: '2026-12-21T23:30:00.000Z' })
     }
@@ -497,6 +529,23 @@ function makeFetch() {
       const q = String((body.messages || []).slice(-1)[0]?.content || '')
       if (body.mode === 'workspace') {
         const refs = Array.isArray(body.references) ? body.references : []
+        if (q.includes('【need】')) {
+          const raw = '初步判断：这里还需要核对原笔记。\n```wd-need\n' + JSON.stringify({ read: [{ kind: 'note', id: 'n1', locator: '关键段' }, { kind: 'chapter', id: 'ghost', locator: '' }], question: '需要核对笔记原文' }) + '\n```'
+          const display = '初步判断：这里还需要核对原笔记。'
+          return sseResponse([
+            { type: 'start', mode: 'workspace', sources: refs },
+            { type: 'delta', text: raw },
+            { type: 'done', text: raw, displayText: display, requests: [{ kind: 'note', id: 'n1', locator: '关键段', question: '需要核对笔记原文' }], requestQuestion: '需要核对笔记原文', sources: refs },
+          ])
+        }
+        if (q.startsWith('已允许你读取申请的材料')) {
+          const text = refs.length ? '续读补充：新读到的笔记给出了证据。[R1]' : '没有收到新参考。'
+          return sseResponse([
+            { type: 'start', mode: 'workspace', sources: refs },
+            { type: 'delta', text },
+            { type: 'done', text, displayText: text, sources: refs },
+          ])
+        }
         const text = refs.length ? '基于实际参考，建议先补证据。[R1]' : '没有收到参考。'
         return sseResponse([
           { type: 'start', mode: 'workspace', sources: refs },
@@ -1224,6 +1273,7 @@ const factorySrc = `
     assistantV2DecorateCitation, assistantV2OpenRefPreview, assistantV2CiteMapFromRefs, assistantV2RefCiteNumbers,
     openMaterialPeek, materialPeekPreviewable, materialPeekPageOf, openNotePeekModal,
     assistantV2PinCandidates, assistantV2PinFromRef, assistantV2PinKey, assistantV2AddPins, assistantV2RemovePin,
+    assistantV2ReadCard, assistantV2ReadRequestLabel, assistantV2AcceptRead, assistantV2DismissRead,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -5908,6 +5958,110 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('B2-1：钉住区点「移除」→ PATCH 会话 pins 去掉该条（剩 1 条）',
     !!removePatch && Array.isArray(removePatch.body.pins) && removePatch.body.pins.length === 1
       && client.assistantV2State.workspace.sessions.find(s => s.id === 's_b2').pins.length === 1)
+
+  client.closeAssistantV2(); await sleep(5)
+  client.saveAppPrefs({ assistantWorkspaceV2: oldPref === true, aiRetainChats: oldRetain !== false })
+  client.assistantV2PrefChanged(oldPref === true); await sleep(260)
+  if (oldAiWorkspace === undefined) delete server.aiWorkspace
+  else server.aiWorkspace = oldAiWorkspace
+  client.render()
+}
+
+/* ── B2-2：渐进式披露（阅读申请卡片 → 允许并继续 / 不用了 → 续读 origin:'read'） ── */
+{
+  const oldPref = client.appPref('assistantWorkspaceV2', false)
+  const oldRetain = client.appPref('aiRetainChats', true)
+  const oldAiWorkspace = server.aiWorkspace
+  client.saveAppPrefs({ assistantWorkspaceV2: true, aiRetainChats: true })
+  server.aiWorkspace = {
+    schema: 1, revision: 1, activeSessionId: 's_b3', updatedAt: '2026-12-22T02:00:00.000Z',
+    sessions: [{ id: 's_b3', title: '延伸阅读测试', createdAt: '2026-12-22T02:00:00.000Z', updatedAt: '2026-12-22T02:00:00.000Z', messages: [] }],
+    artifacts: [],
+  }
+  await client.selectProject('p1'); await sleep(35)
+  client.toggleAssistantV2(); await sleep(20)
+  const objSelB3 = host.querySelector('[data-aw-object-select]')
+  if (objSelB3) { objSelB3.value = 'chapter:c2'; fire(objSelB3, 'change', { target: objSelB3 }); await sleep(5) }
+
+  // 1) 发一条会触发阅读申请的提问：回答里夹带 wd-need 代码块 → 保存 readRequests，界面显示卡片、不显示原始标记
+  client.assistantV2State.draft = '【need】这段还缺什么证据？'
+  await client.assistantV2Send(); await sleep(30)
+  const b3Sess1 = client.assistantV2State.workspace.sessions.find(s => s.id === 's_b3')
+  const b3AskMsg = b3Sess1.messages.find(m => m.role === 'assistant' && Array.isArray(m.readRequests) && m.readRequests.length)
+  check('B2-2：助手消息保存 readRequests / readState=pending / readQuestion（无 wd-need 原始标记）',
+    !!b3AskMsg && b3AskMsg.readState === 'pending' && b3AskMsg.readRequests.length === 1
+      && b3AskMsg.readRequests[0].kind === 'note' && b3AskMsg.readRequests[0].id === 'n1'
+      && b3AskMsg.readQuestion === '需要核对笔记原文'
+      && /^初步判断/.test(b3AskMsg.content) && !b3AskMsg.content.includes('wd-need') && !b3AskMsg.content.includes('```'),
+    b3AskMsg)
+  let needCard = host.querySelector('[data-aw-need].is-pending')
+  check('B2-2：回答下方渲染「阅读申请」卡片（原因、条目 类型 + 标题 + locator、允许并继续 / 不用了）',
+    !!needCard && needCard.dataset.awNeedState === 'pending'
+      && textOf(needCard).includes('阅读申请') && textOf(needCard).includes('原因：需要核对笔记原文')
+      && textOf(needCard).includes('笔记') && textOf(needCard).includes('笔记旧标题') && textOf(needCard).includes('关键段')
+      && !!needCard.querySelector('[data-aw-need-accept]') && !!needCard.querySelector('[data-aw-need-dismiss]')
+      && textOf(needCard.querySelector('[data-aw-need-accept]')) === '允许并继续'
+      && textOf(needCard.querySelector('[data-aw-need-dismiss]')) === '不用了',
+    needCard && textOf(needCard))
+
+  // 2) 允许并继续：PATCH readState=done → POST /assistant/read → 只拿新读到的参考续读 → 保存为同 turnId 的 origin:'read' 消息
+  const beforeAccept = calls.length
+  const acceptBtn = needCard && needCard.querySelector('[data-aw-need-accept]')
+  if (acceptBtn) fire(acceptBtn, 'click', { target: acceptBtn })
+  await sleep(120)
+  const acceptCalls = calls.slice(beforeAccept)
+  const b3PatchMsg = acceptCalls.find(c => c.method === 'PATCH' && /\/assistant\/sessions\/s_b3\/messages\//.test(c.path) && c.body && c.body.readState === 'done')
+  const b3ReadCall = acceptCalls.find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/read')
+  const b3ChatCall = acceptCalls.find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/chat' && c.body && c.body.mode === 'workspace')
+  const b3ReplyPost = acceptCalls.find(c => c.method === 'POST' && /\/assistant\/sessions\/s_b3\/messages$/.test(c.path) && c.body && c.body.role === 'assistant' && c.body.origin === 'read')
+  check('B2-2：点「允许并继续」→ PATCH 消息 readState=done → POST /assistant/read（带 requests）→ 续读 chat 只送新读到的参考 → 保存 origin:read 消息（同 turnId）',
+    !!b3PatchMsg && !!b3ReadCall && Array.isArray(b3ReadCall.body.requests) && b3ReadCall.body.requests.length === 1
+      && b3ReadCall.body.requests[0].kind === 'note' && b3ReadCall.body.requests[0].id === 'n1'
+      && !!b3ChatCall && Array.isArray(b3ChatCall.body.references) && b3ChatCall.body.references.length === 1
+      && b3ChatCall.body.references[0].origin === 'read' && b3ChatCall.body.references[0].included === true
+      && String(b3ChatCall.body.messages.slice(-1)[0].content).startsWith('已允许你读取申请的材料')
+      && !!b3ReplyPost && b3ReplyPost.body.refs.length === 1 && b3ReplyPost.body.refs[0].origin === 'read'
+      && b3ReplyPost.body.turnId === (b3AskMsg && (b3AskMsg.turnId || '')),
+    { patch: !!b3PatchMsg, read: !!b3ReadCall, chat: !!b3ChatCall, reply: !!b3ReplyPost, turnId: b3ReplyPost && b3ReplyPost.body.turnId })
+  const b3Sess2 = client.assistantV2State.workspace.sessions.find(s => s.id === 's_b3')
+  const b3ReadMsg = b3Sess2.messages.slice(-1)[0]
+  check('B2-2：续读回答单独保存为 origin:read 消息，自带 refs（引用编号以自己那轮为准），原申请消息标成 done',
+    b3ReadMsg && b3ReadMsg.origin === 'read' && b3ReadMsg.role === 'assistant' && b3ReadMsg.content.includes('续读补充')
+      && Array.isArray(b3ReadMsg.refs) && b3ReadMsg.refs.length === 1 && b3ReadMsg.refs[0].citeIndex === 1
+      && b3Sess2.messages.find(m => m.id === b3AskMsg.id).readState === 'done'
+      && client.assistantV2State.busy === '',
+    b3ReadMsg && { origin: b3ReadMsg.origin, refs: b3ReadMsg.refs && b3ReadMsg.refs.length })
+  const readTag = host.querySelector('[data-aw-read-tag]')
+  needCard = host.querySelector('[data-aw-need]')
+  check('B2-2：UI 显示「续读」小标签；原卡片变为已允许（无按钮）；续读回答的 [R1] 能按自己的 refs 渲染成可点引用',
+    !!readTag && textOf(readTag).includes('续读') && !!needCard && needCard.dataset.awNeedState === 'done'
+      && textOf(needCard).includes('已允许并续读') && !needCard.querySelector('[data-aw-need-accept]') && !needCard.querySelector('[data-aw-need-dismiss]')
+      && host.querySelectorAll('[data-aw-cite]').some(b => String(b.title || '').includes('延伸 n1')),
+    readTag && textOf(readTag))
+
+  // 3) 再来一次阅读申请 → 点「不用了」：PATCH readState=dismissed，不再提示，也不调用 /assistant/read
+  client.assistantV2State.draft = '【need】再核对一下出处？'
+  await client.assistantV2Send(); await sleep(30)
+  const pendingCards = host.querySelectorAll('[data-aw-need]').filter(c => c.dataset.awNeedState === 'pending')
+  const dismissCard = pendingCards[pendingCards.length - 1]
+  const beforeDismiss = calls.length
+  const dismissBtn = dismissCard && dismissCard.querySelector('[data-aw-need-dismiss]')
+  if (dismissBtn) fire(dismissBtn, 'click', { target: dismissBtn })
+  await sleep(40)
+  const dismissCalls = calls.slice(beforeDismiss)
+  const dismissPatch = dismissCalls.find(c => c.method === 'PATCH' && /\/assistant\/sessions\/s_b3\/messages\//.test(c.path) && c.body && c.body.readState === 'dismissed')
+  const afterDismissCard = host.querySelector('[data-aw-need="' + (dismissCard && dismissCard.dataset.awNeed) + '"]')
+  check('B2-2：点「不用了」→ PATCH 消息 readState=dismissed（不调用 /assistant/read），卡片显示已跳过且无按钮',
+    !!dismissPatch && !dismissCalls.some(c => c.method === 'POST' && c.path === '/projects/p1/assistant/read')
+      && !!afterDismissCard && afterDismissCard.dataset.awNeedState === 'dismissed'
+      && textOf(afterDismissCard).includes('已跳过') && !afterDismissCard.querySelector('[data-aw-need-accept]') && !afterDismissCard.querySelector('[data-aw-need-dismiss]'),
+    { patch: !!dismissPatch, read: dismissCalls.filter(c => c.path === '/projects/p1/assistant/read').length })
+  const msgCountBeforeRepeat = client.assistantV2State.workspace.sessions.find(s => s.id === 's_b3').messages.length
+  const beforeRepeat = calls.length
+  const repeatedDismiss = await client.assistantV2DismissRead({ id: afterDismissCard && afterDismissCard.dataset.awNeed, readState: 'dismissed', readRequests: [{ kind: 'note', id: 'n1' }] }, client.assistantV2State.workspace.sessions.find(s => s.id === 's_b3'))
+  check('B2-2：点了「不用了」的消息不会重复执行（再次触发 PATCH 不成立 / 无新的读取请求）',
+    repeatedDismiss === false && !calls.slice(beforeRepeat).some(c => c.method === 'POST' && c.path === '/projects/p1/assistant/read')
+      && client.assistantV2State.workspace.sessions.find(s => s.id === 's_b3').messages.length === msgCountBeforeRepeat)
 
   client.closeAssistantV2(); await sleep(5)
   client.saveAppPrefs({ assistantWorkspaceV2: oldPref === true, aiRetainChats: oldRetain !== false })

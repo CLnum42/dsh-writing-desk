@@ -37,6 +37,48 @@ export function extractReviseSuggestions(text) {
   return { displayText: display, suggestions }
 }
 
+/**
+ * B2-2：从模型回答末尾拆出 ```wd-need JSON 代码块（延伸阅读申请）。
+ * validIds（Set of "kind:id"）给定时，只接受项目地图「可读取」清单里真实存在的 id；伪造 / 未知 kind 一律丢弃。
+ * 返回 { displayText（去掉代码块后的正文）, requests: [{kind,id,locator?}]（去重、≤3）, question }。
+ */
+export function extractReadRequests(text, opts) {
+  const raw = String(text || '')
+  const valid = opts && opts.validIds && typeof opts.validIds.has === 'function' ? opts.validIds : null
+  const maxN = Math.max(1, Math.min(3, Math.floor(Number(opts && opts.max) || 3)))
+  const requests = []
+  let question = ''
+  let display = raw
+  const re = /```[ \t]*wd-need[ \t]*\r?\n([\s\S]*?)```/gi
+  const blocks = []
+  let m
+  while ((m = re.exec(raw))) {
+    blocks.push(m[0])
+    let parsed = null
+    try { parsed = JSON.parse(String(m[1] || '').trim()) } catch { parsed = null }
+    if (!parsed || typeof parsed !== 'object') continue
+    if (!question && typeof parsed.question === 'string') question = parsed.question.trim().slice(0, 300)
+    const list = Array.isArray(parsed.read) ? parsed.read : (Array.isArray(parsed.requests) ? parsed.requests : [])
+    for (const item of list) {
+      if (requests.length >= maxN) break
+      if (!item || typeof item !== 'object') continue
+      const kind = String(item.kind || '').trim()
+      const id = String(item.id == null ? '' : item.id).trim().slice(0, 200)
+      if (!/^(chapter|plan|note|annotation|ref|refFulltext|fileChunk)$/.test(kind) || !id) continue
+      if (valid && !valid.has(`${kind}:${id}`)) continue
+      const locator = String(item.locator || '').trim().slice(0, 120)
+      if (requests.some(r => r.kind === kind && r.id === id)) continue
+      requests.push({ kind, id, ...(locator ? { locator } : {}) })
+    }
+  }
+  for (const b of blocks) {
+    const idx = display.indexOf(b)
+    if (idx >= 0) display = display.slice(0, idx) + display.slice(idx + b.length)
+  }
+  display = display.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
+  return { displayText: display, requests: requests.slice(0, maxN), question }
+}
+
 /** 把查询切成检索词：英文 / 数字按词，中文取二字切片（再保留整段短词）。 */
 export function assistantQueryTokens(query) {
   const s = String(query || '').toLowerCase()

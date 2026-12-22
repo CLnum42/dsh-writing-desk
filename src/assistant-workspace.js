@@ -269,9 +269,13 @@ function normalizeMessage(raw, now) {
     if (reqs.length) {
       out.readRequests = reqs
       out.readState = ['pending', 'done', 'dismissed'].includes(raw.readState) ? raw.readState : 'pending'
+      const rq = trimText(raw.readQuestion, 300)
+      if (rq) out.readQuestion = rq
     }
   }
   if (raw.origin === 'read') out.origin = 'read'
+  const editedAt = cleanIso(raw.editedAt)
+  if (editedAt) out.editedAt = editedAt
   if (raw.model && typeof raw.model === 'object') {
     const provider = cleanId(raw.model.provider, 120)
     const model = cleanId(raw.model.model, 200)

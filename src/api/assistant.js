@@ -4,7 +4,7 @@ import { streamText } from '../llm.js'
 import { applyAiPrefs, briefRef } from '../prompts.js'
 import { findChapter, flattenOutline, numberingOf, nodeTitle, scopeNoteIds, effectiveRequirement, countWords, normalizeOutline } from '../outline.js'
 import { richDocToPlainText } from '../shared/rich-text.js'
-import { extractReviseSuggestions, rankNotesForQuery } from '../shared/assistant-format.js'
+import { extractReviseSuggestions, extractReadRequests, rankNotesForQuery } from '../shared/assistant-format.js'
 import { normalizeAiThreads, upsertAiThread, aiThreadScopeKey } from '../ai-threads.js'
 import { normalizeAiTasks, AI_TASKS_SCHEMA, AI_TASK_LABELS } from '../ai-tasks.js'
 import * as AssistantWorkspace from '../assistant-workspace.js'
@@ -399,11 +399,14 @@ export function createAssistantHandlers(shared) {
       let built
       let sources = []
       let chapterId = ''
+      let wsObject = null
       if (mode === 'workspace') {
         const object = AssistantWorkspace.normalizeWorkspaceObject(b.object)
         if (!object) throw new HttpError(400, '本轮对象缺失或无效，请重新选择')
+        wsObject = object
+        // B2-2：read 预算模式（延伸阅读）最多送 12 条；qa 模式 retrieve 侧仍只 included ≤6
         const references = (Array.isArray(b.references) ? b.references : [])
-          .map(AssistantWorkspace.normalizeContextRef).filter(ref => ref && ref.included === true).slice(0, AssistantRetrieval.RETRIEVAL_MAX_INCLUDED)
+          .map(AssistantWorkspace.normalizeContextRef).filter(ref => ref && ref.included === true).slice(0, AssistantRetrieval.RETRIEVAL_MAX_INCLUDED_READ)
         const memories = AssistantMemory.assistantMemoryForPrompt(AssistantMemory.normalizeAssistantMemory(store.getAssistantMemory(id)))
         // B2：项目地图（目录，只读元数据）+ wd-need 规则；地图不是证据，不占参考预算
         let projectMap = ''
@@ -456,6 +459,19 @@ export function createAssistantHandlers(shared) {
         if (mode === 'chapter') {
           const parsed = extractReviseSuggestions(raw)
           sse.send({ type: 'done', text: raw, displayText: parsed.displayText, suggestions: parsed.suggestions })
+        } else if (mode === 'workspace') {
+          // B2-2：拆出 wd-need 阅读申请（只认项目地图「可读取」清单里真实存在的 id），正文去掉 JSON 块
+          let validIds = null
+          try {
+            const ctxData = AssistantContext.collectAssistantContextData(store, id)
+            const map = AssistantContext.buildAssistantProjectMap({ ...ctxData, object: wsObject, pins: [] })
+            validIds = new Set((map.readable || []).map(x => `${x.kind}:${x.id}`))
+          } catch { validIds = null }
+          const parsed = extractReadRequests(raw, { validIds })
+          sse.send({
+            type: 'done', text: raw, displayText: parsed.displayText || raw,
+            requests: parsed.requests, requestQuestion: parsed.question || '', sources,
+          })
         } else {
           sse.send({ type: 'done', text: raw, displayText: raw, sources })
         }
@@ -496,6 +512,64 @@ export function createAssistantHandlers(shared) {
         return { workspace: AssistantWorkspace.workspaceSummary(doc), summary: true }
       }
       return { workspace: doc }
+    },
+
+    /**
+     * B2-2：延伸阅读——按助手的 wd-need 申请读取指定材料（作者已点「允许并继续」）。
+     * 只读，不写 ai-workspace；返回 included 的 references（origin:'read'、citeIndex 1..n，各 kind 读取上限不同），
+     * 总预算 8000 字，超出部分标 included:false / omitted / budget（不静默截断）。
+     */
+    async readAssistantMaterials(id, body) {
+      const project = store.getProject(id)
+      if (!project) throw new HttpError(404, '项目不存在')
+      const b = body && typeof body === 'object' ? body : {}
+      const requests = (Array.isArray(b.requests) ? b.requests : []).slice(0, AssistantContext.ASSISTANT_READ_MAX_REQUESTS)
+      if (!requests.length) throw new HttpError(400, '没有要读取的材料')
+      const ctxData = AssistantContext.collectAssistantContextData(store, id)
+      const read = AssistantContext.readAssistantMaterials(requests, ctxData)
+      if (!read.refs.length) throw new HttpError(400, '申请读取的材料已不存在或不可读')
+      const refs = read.refs.map((r, i) => AssistantWorkspace.normalizeContextRef({
+        sourceType: r.sourceType, sourceId: r.sourceId, title: r.title, locator: r.locator, excerpt: r.excerpt,
+        mode: 'fixed', included: true, citeIndex: i + 1, origin: 'read',
+        truncated: r.truncated === true, sourceChars: r.sourceChars,
+      }))
+      let used = 0
+      const references = []
+      for (const r of refs) {
+        if (used + r.chars <= AssistantRetrieval.RETRIEVAL_TOTAL_CHARS) {
+          references.push(r)
+          used += r.chars
+        } else {
+          references.push(AssistantWorkspace.normalizeContextRef({ ...r, included: false, mode: 'omitted', omitReason: 'budget' }))
+        }
+      }
+      const included = references.filter(r => r.included === true)
+      return {
+        references,
+        receipt: {
+          budgetMode: 'read', includedCount: included.length, omittedCount: references.length - included.length,
+          usedChars: used, maxTotalChars: AssistantRetrieval.RETRIEVAL_TOTAL_CHARS,
+          truncatedCount: references.filter(r => r.truncated).length, dropped: read.dropped,
+        },
+      }
+    },
+
+    /** B2-2：更新单条消息的受限字段（阅读申请状态 pending → done / dismissed；及消息编辑）。 */
+    async patchAssistantMessage(id, sid, mid, body) {
+      mustWritableProject(id)
+      const b = body && typeof body === 'object' ? body : {}
+      try {
+        const doc = AssistantWorkspace.normalizeAssistantWorkspace(store.getAiWorkspace(id))
+        const patch = {}
+        if (Object.prototype.hasOwnProperty.call(b, 'readState')) patch.readState = b.readState
+        if (Object.prototype.hasOwnProperty.call(b, 'content')) patch.content = b.content
+        const result = AssistantWorkspace.updateAssistantMessage(doc, sid, mid, patch)
+        store.saveAiWorkspace(id, result.workspace)
+        return { workspace: result.workspace, message: result.message }
+      } catch (error) {
+        if (error instanceof AssistantWorkspace.AssistantWorkspaceError) throw workspaceHttpError(error.code, error.message, error.status)
+        throw error
+      }
     },
 
     async retrieveAssistantEvidence(id, body) {

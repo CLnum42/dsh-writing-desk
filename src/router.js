@@ -100,6 +100,8 @@ const ROUTES = [
   ['POST', /^\/projects\/([\w-]+)\/revise$/, 'revise', 'stream'],
   ['POST', /^\/projects\/([\w-]+)\/assistant\/chat$/, 'assistantChat', 'stream'],
   ['POST', /^\/projects\/([\w-]+)\/assistant\/retrieve$/, 'retrieveAssistantEvidence'],
+  ['POST', /^\/projects\/([\w-]+)\/assistant\/read$/, 'readAssistantMaterials'],
+  ['PATCH', /^\/projects\/([\w-]+)\/assistant\/sessions\/([\w-]+)\/messages\/([\w-]+)$/, 'patchAssistantMessage'],
   ['POST', /^\/projects\/([\w-]+)\/assistant\/web-search$/, 'assistantWebSearch'],
   ['POST', /^\/projects\/([\w-]+)\/assistant\/reviewer-response$/, 'reviewerResponseLetter'],
   ['GET', /^\/projects\/([\w-]+)\/assistant\/memory$/, 'getAssistantMemory'],

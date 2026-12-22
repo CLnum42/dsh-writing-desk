@@ -628,6 +628,8 @@
         render()
         let gotDone = false
         let finalText = ''
+        let needRequests = []
+        let needQuestion = ''
         const ctl = new AbortController()
         st.controller = ctl
         await postSse(`/projects/${pid}/assistant/chat`, payload, ctl.signal, evt => {
@@ -636,6 +638,8 @@
           else if (evt.type === 'done') {
             gotDone = true
             finalText = evt.displayText != null ? String(evt.displayText) : String(evt.text || st.streamingText)
+            needRequests = Array.isArray(evt.requests) ? evt.requests : []
+            needQuestion = String(evt.requestQuestion || '')
           } else if (evt.type === 'error') {
             st.error = String(evt.message || '模型调用失败')
           } else if (evt.type === 'aborted') {
@@ -649,6 +653,7 @@
           body: {
             role: 'assistant', content: finalText, turnId, status: 'done',
             ...(usedModel ? { model: usedModel } : {}),
+            ...(needRequests.length ? { readRequests: needRequests, readState: 'pending', ...(needQuestion ? { readQuestion: needQuestion } : {}) } : {}),
             baseRevision: st.workspace.revision,
           },
         })
@@ -1844,8 +1849,11 @@
       const body = []
       // B1-4：不再渲染每条消息的「谁」行；用户气泡的本次对象进 title，助手的模型 / 时间进操作按钮 title
       if (msg.error) body.push(h('div', { class: 'wd-aw-msg-error' }, msg.error))
+      // B2-2：延伸阅读续读出来的回答带「续读」小标签；引用编号以它自己那轮的 refs 为准
+      if (!isUser && msg.origin === 'read') body.push(h('div', { class: 'wd-aw-readtag', dataset: { awReadTag: '1' }, title: '这条回答是在你允许阅读申请后，基于新读到的材料续读的' }, '续读 · 基于新读取的材料'))
       // 助手消息本身不带 refs：引用编号取同一轮（同一条 user 消息）的 refs
       if (msg.content) body.push(assistantV2MessageTextNode(msg, isUser, Array.isArray(msg.refs) ? msg.refs : turnRefs))
+      if (!isUser && Array.isArray(msg.readRequests) && msg.readRequests.length) body.push(assistantV2ReadCard(msg))
       if (!isUser && msg.content && !msg.error) {
         const metaBits = []
         if (msg.model && msg.model.model) metaBits.push(String(msg.model.model))
@@ -1860,9 +1868,174 @@
       return h('div', { class: 'wd-aw-msg ' + (isUser ? 'is-user' : 'is-assistant') + (msg.error ? ' is-error' : ''), dataset: { awMsg: msg.id || '' }, title }, ...body)
     }
 
+    /* ── B2-2：渐进式披露（阅读申请卡片 → /assistant/read → 续读同 turnId 的 assistant 消息，origin:'read'） ── */
+    const ASSISTANT_V2_READ_KIND_LABELS = { chapter: '章节正文', plan: '章节规划', note: '笔记', annotation: '批注', ref: '文献', refFulltext: '文献全文', fileChunk: '资料' }
+
+    function assistantV2ReadRequestLabel(req) {
+      const kind = req && req.kind
+      const id = String((req && req.id) || '')
+      const kindLabel = ASSISTANT_V2_READ_KIND_LABELS[kind] || kind || '材料'
+      let title = ''
+      if (kind === 'chapter' || kind === 'plan') {
+        const hit = (typeof flattenOutline === 'function' ? flattenOutline(S.data.outline || []) : []).find(x => x && x.node && x.node.id === id)
+        title = hit && hit.node ? String(hit.node.title || '') : ''
+      } else if (kind === 'note' || kind === 'annotation') {
+        const n = (S.data.notes || []).find(x => x && x.id === id)
+        title = n ? String(n.title || '') : ''
+      } else if (kind === 'ref') {
+        const r = (S.data.refs || []).find(x => x && x.key === id)
+        title = r ? String(r.title || '') : ''
+      } else if (kind === 'refFulltext') {
+        title = '附件 ' + id
+      } else if (kind === 'fileChunk') {
+        const f = (S.data.files || []).find(x => x && x.id === id)
+        title = f ? String(f.name || f.fileName || '') : ''
+      }
+      return `${kindLabel} · ${title || id}${req && req.locator ? ` · ${req.locator}` : ''}`
+    }
+
+    function assistantV2ReadCard(msg) {
+      const session = assistantV2ActiveSession()
+      const state = msg.readState || 'pending'
+      const requests = Array.isArray(msg.readRequests) ? msg.readRequests : []
+      const rows = requests.map((req, i) => h('div', { class: 'wd-aw-need-row', dataset: { awNeedRow: String(i) } },
+        h('span', { class: 'wd-aw-ref-kind' }, ASSISTANT_V2_READ_KIND_LABELS[req.kind] || req.kind || '材料'),
+        h('span', { class: 'wd-aw-need-title' }, assistantV2ReadRequestLabel(req).replace(/^[^·]+·\s*/, '')),
+      ))
+      const actions = state === 'pending'
+        ? h('div', { class: 'wd-aw-need-actions' },
+            h('button', {
+              class: 'wd-btn wd-btn-primary wd-btn-sm', type: 'button', dataset: { awNeedAccept: '1' }, disabled: !!assistantV2State.busy,
+              title: '允许助手读取上面这些材料（只读、有字数上限），然后继续回答',
+              onClick: () => assistantV2AcceptRead(msg, session),
+            }, '允许并继续'),
+            h('button', {
+              class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awNeedDismiss: '1' }, disabled: !!assistantV2State.busy,
+              title: '跳过这次阅读申请：助手不会读取这些材料',
+              onClick: () => assistantV2DismissRead(msg, session),
+            }, '不用了'),
+          )
+        : null
+      return h('div', { class: 'wd-aw-need is-' + state, dataset: { awNeed: msg.id || '', awNeedState: state } },
+        h('div', { class: 'wd-aw-need-head' },
+          h('span', { class: 'wd-aw-need-t' }, '阅读申请'),
+          h('span', { class: 'wd-aw-need-state' }, state === 'pending' ? '等你确认：只读、有字数上限，读到的片段会作为新一轮参考' : state === 'done' ? '已允许并续读' : '已跳过：助手不会读取这些材料'),
+        ),
+        msg.readQuestion ? h('div', { class: 'wd-aw-need-q' }, '原因：' + String(msg.readQuestion)) : null,
+        h('div', { class: 'wd-aw-need-list' }, ...rows),
+        actions,
+      )
+    }
+
+    function assistantV2ReadFollowQuestion(msg) {
+      const q = String((msg && msg.readQuestion) || '').trim()
+      return `已允许你读取申请的材料（见本次参考）。请基于这些新读到的材料，补全或修正上面的回答${q ? `（你申请读取的原因：${q.slice(0, 160)}）` : ''}；引用请用新的 [R#] 编号，没读到的内容不要编造。`
+    }
+
+    async function assistantV2DismissRead(msg, session) {
+      const st = assistantV2State
+      if (!msg || !msg.id || !session || st.busy || st.loading || !S.data.project) return false
+      if (msg.readState && msg.readState !== 'pending') return false
+      const pid = S.data.project.id
+      try {
+        const r = await api(`/projects/${pid}/assistant/sessions/${session.id}/messages/${msg.id}`, { method: 'PATCH', body: { readState: 'dismissed' } })
+        if (!S.data.project || S.data.project.id !== pid || st.projectId !== pid) return false
+        if (r && r.workspace) st.workspace = r.workspace
+        render()
+        toast('已跳过阅读申请：助手不会读取这些材料')
+        return true
+      } catch (e) {
+        toast('跳过阅读申请失败：' + ((e && e.message) || String(e)), 'err')
+        return false
+      }
+    }
+
+    async function assistantV2AcceptRead(msg, session) {
+      const st = assistantV2State
+      if (!msg || !session || st.busy || st.loading || !S.data.project) return false
+      if (msg.readState && msg.readState !== 'pending') return false
+      const requests = Array.isArray(msg.readRequests) ? msg.readRequests : []
+      if (!requests.length) return false
+      if (typeof requireModel === 'function' && !requireModel()) return false
+      const pid = S.data.project.id
+      const sameProject = () => S.data.project && S.data.project.id === pid && st.projectId === pid
+      st.busy = 'read'
+      st.error = ''
+      st.notice = ''
+      render()
+      try {
+        // 1) 先把该条消息标成已处理（防重复点击 / 重复扣预算）；失败也不阻塞只读的阅读
+        if (msg.id) {
+          try {
+            const patched = await api(`/projects/${pid}/assistant/sessions/${session.id}/messages/${msg.id}`, { method: 'PATCH', body: { readState: 'done' } })
+            if (!sameProject()) return false
+            if (patched && patched.workspace) st.workspace = patched.workspace
+          } catch { /* ignore：阅读接口本身只读无损 */ }
+        }
+        // 2) 读取申请的材料（服务端按 kind 限额、校验存在性；总 ≤8000 字，超出标 omitted）
+        const rd = await api(`/projects/${pid}/assistant/read`, { method: 'POST', body: { requests } })
+        if (!sameProject()) return false
+        const refs = Array.isArray(rd && rd.references) ? rd.references : []
+        const included = refs.filter(r => r && r.included === true)
+        if (!included.length) throw new Error('申请读取的材料已不存在或不可读')
+        st.lastReadReceipt = rd && rd.receipt || null
+        // 3) 只送新读到的片段续读（同一 turnId），引用编号以它自己那轮 refs 为准
+        const sessionNow = (st.workspace.sessions || []).find(x => x.id === session.id) || session
+        const payload = assistantV2ChatPayload(assistantV2CurrentObject(), sessionNow, assistantV2ReadFollowQuestion(msg), included)
+        const usedModel = payload.provider && payload.model ? { provider: payload.provider, model: payload.model } : null
+        let gotDone = false
+        let finalText = ''
+        let needRequests = []
+        let needQuestion = ''
+        const ctl = new AbortController()
+        st.controller = ctl
+        await postSse(`/projects/${pid}/assistant/chat`, payload, ctl.signal, evt => {
+          if (!evt || !evt.type) return
+          if (evt.type === 'delta') { st.streamingText += String(evt.text || ''); assistantV2PaintLive() }
+          else if (evt.type === 'done') {
+            gotDone = true
+            finalText = evt.displayText != null ? String(evt.displayText) : String(evt.text || st.streamingText)
+            needRequests = Array.isArray(evt.requests) ? evt.requests : []
+            needQuestion = String(evt.requestQuestion || '')
+          } else if (evt.type === 'error') st.error = String(evt.message || '模型调用失败')
+          else if (evt.type === 'aborted') st.error = '生成已中止'
+        })
+        if (st.error) throw new Error(st.error)
+        if (!gotDone) { gotDone = true; finalText = st.streamingText || '（没有收到回答）' }
+        const turnId = msg.turnId || (msg.turn && msg.turn.id) || ''
+        const reply = await api(`/projects/${pid}/assistant/sessions/${session.id}/messages`, {
+          method: 'POST',
+          body: {
+            role: 'assistant', content: finalText, turnId, status: 'done', origin: 'read', refs,
+            ...(usedModel ? { model: usedModel } : {}),
+            ...(needRequests.length ? { readRequests: needRequests, readState: 'pending', ...(needQuestion ? { readQuestion: needQuestion } : {}) } : {}),
+            baseRevision: st.workspace.revision,
+          },
+        })
+        if (!sameProject()) return false
+        st.workspace = reply.workspace
+        st.streamingText = ''
+        st.scrollTop = 1e9
+        st.notice = ''
+        toast(needRequests.length ? '已读申请材料并续读；助手又提出新的阅读申请' : '已读取申请的材料并续读回答')
+        return true
+      } catch (e) {
+        st.error = '延伸阅读失败：' + ((e && e.message) || String(e))
+        toast(st.error, 'err')
+        return false
+      } finally {
+        if (sameProject()) {
+          st.busy = ''
+          st.controller = null
+          render()
+        }
+      }
+    }
+
     function assistantV2BusyText() {
       if (assistantV2State.busy === 'retrieve') return '正在检索项目材料并生成回执…'
       if (assistantV2State.busy === 'send') return '助手正在回答…'
+      if (assistantV2State.busy === 'read') return '正在读取申请的材料并续读…'
       if (assistantV2State.busy === 'section') return '正在检查本节…'
       if (assistantV2State.busy === 'outline') return '正在检查大纲…'
       if (assistantV2State.busy === 'manuscript') return '正在分章扫描并统稿…'
@@ -2041,14 +2214,15 @@
         let turnRefs = []
         for (const m of msgs) {
           if (m && m.role === 'user') turnRefs = Array.isArray(m.refs) ? m.refs : []
-          list.appendChild(assistantV2RenderMessage(m, turnRefs))
+          const ownRefs = m && m.role === 'assistant' && Array.isArray(m.refs) && m.refs.length ? m.refs : turnRefs
+          list.appendChild(assistantV2RenderMessage(m, ownRefs))
         }
         const arts = (ws.artifacts || []).filter(a => a.sessionId === session.id).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
         if (arts.length) {
           list.appendChild(h('div', { class: 'wd-aw-section-title' }, '成果', h('span', null, `${arts.length} 个`)))
           for (const a of arts) list.appendChild(assistantV2ArtifactCard(a))
         }
-        if (st.busy === 'send') {
+        if (st.busy === 'send' || st.busy === 'read') {
           list.appendChild(h('div', { class: 'wd-aw-msg is-assistant is-live', dataset: { awLiveMsg: '1' } },
             h('div', { class: 'wd-aw-text wd-aw-md wd-aw-live-text', title: '正在生成回答' }, st.streamingText || '正在整理回答…'),
           ))

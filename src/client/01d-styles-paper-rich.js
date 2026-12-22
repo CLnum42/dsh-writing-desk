@@ -1485,6 +1485,18 @@ button.wd-note-ai-ref:hover { color: var(--wd-accent); border-color: var(--wd-ac
 .wd-aw-pinpick-row { display: flex; align-items: center; gap: var(--wd-s-2); padding: var(--wd-s-u3) var(--wd-s-u5); border-radius: var(--wd-r-sm); cursor: pointer; font-size: var(--wd-fs-pane); }
 .wd-aw-pinpick-row:hover { background: var(--wd-hover); }
 .wd-aw-pinpick-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* ── B2-2：阅读申请卡片（wd-need）与续读标签 ── */
+.wd-aw-readtag { display: inline-flex; align-items: center; margin-bottom: var(--wd-s-u5); padding: 0 var(--wd-s-u6); border-radius: 999px; background: var(--wd-accent-soft); color: var(--wd-accent); font-size: var(--wd-fs-caption); line-height: 20px; }
+.wd-aw-need { margin-top: var(--wd-s-u7); padding: var(--wd-s-u7); border: 1px solid var(--wd-accent-ring); border-radius: var(--wd-r-md); background: var(--wd-bg); }
+.wd-aw-need.is-done, .wd-aw-need.is-dismissed { border-color: var(--wd-border-soft); background: var(--wd-bg1); }
+.wd-aw-need-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--wd-s-2); flex-wrap: wrap; }
+.wd-aw-need-t { color: var(--wd-text); font-size: var(--wd-fs-pane); font-weight: 650; }
+.wd-aw-need-state { color: var(--wd-text3); font-size: var(--wd-fs-caption); }
+.wd-aw-need-q { margin-top: var(--wd-s-u5); color: var(--wd-text2); font-size: var(--wd-fs-caption); line-height: 1.5; }
+.wd-aw-need-list { display: flex; flex-direction: column; gap: var(--wd-s-u5); margin-top: var(--wd-s-u6); }
+.wd-aw-need-row { display: flex; align-items: center; gap: var(--wd-s-2); min-width: 0; }
+.wd-aw-need-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--wd-text2); font-size: var(--wd-fs-pane); }
+.wd-aw-need-actions { display: flex; align-items: center; gap: var(--wd-s-2); margin-top: var(--wd-s-u7); }
 @media (max-width: 760px) { .wd-app.is-focus .wd-center { padding-bottom: calc(var(--wd-s-12) + var(--wd-s-6)); } }
 
 /* ═══ P0 文献全文派生层：资料详情附件全文区（12d）+ 只读阅读层（12d） ═══ */

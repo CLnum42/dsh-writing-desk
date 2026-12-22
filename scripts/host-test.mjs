@@ -53,6 +53,15 @@ const fakeCtx = {
         ? String(options.messages[0].content[0].text || '') : ''
       lastLlmPrompt = userText
       lastLlmSystem = String((options && options.system) || '')
+      // B2-2 延伸阅读：回答里夹带 wd-need 代码块（合法 note + chapter，另夹带不存在 id 与非法类型），验证服务端过滤与 displayText 清洗
+      if (userText.includes('【B2-TEST-NEED】')) {
+        const idm = userText.match(/【B2-NEED-ID】([^\s，。\n]+)/)
+        const needId = idm ? idm[1].trim() : ''
+        const body = '先给初步判断：还需核对绪论笔记。\n```wd-need\n' + JSON.stringify({ read: [{ kind: 'note', id: needId, locator: '关键段' }, { kind: 'chapter', id: 'b2c1', locator: '' }, { kind: 'note', id: 'ghost', locator: '' }, { kind: 'bogus', id: 'x' }, { kind: 'fileChunk', id: 'r4f1', locator: '' }], question: '需要核对绪论笔记' }) + '\n```\n请确认是否读取。'
+        for (const ch of body.match(/[\s\S]{1,24}/g) || []) { await new Promise(r => setTimeout(r, 1)); yield { type: 'text-delta', text: ch } }
+        yield { type: 'finish', finish: { reason: { kind: 'stop' } } }
+        return
+      }
       // P2 笔记 AI 要点：返回带编号、重复、空项、超长的条目，验证服务端解析清洗与 5 条上限
       if (userText.includes('【输出】只输出 JSON：{"points"')) {
         const points = [
@@ -3429,6 +3438,90 @@ console.log('zotero import unit ok')
   if (!lastLlmSystem.includes('绪论') || !lastLlmSystem.includes('研究问题') || !lastLlmSystem.includes('可读取（kind:id）：')) throw new Error('B2-1：项目地图应含章节结构（含目标章节）与可读取清单：' + lastLlmSystem.slice(0, 400))
   if (!lastLlmPrompt.includes('（钉住）') || !lastLlmPrompt.includes('[R1] 作者笔记 · 绪论笔记（钉住）')) throw new Error('B2-1：prompt 的 [R1] 应是钉住项并带（钉住）标记：' + lastLlmPrompt.slice(0, 300))
   console.log('B2-1 pins + project map + retrieve ok')
+}
+
+// ── B2-2：延伸阅读（wd-need 解析过滤 / POST /assistant/read / PATCH 消息 readState / 续读 prompt 标记） ──
+{
+  const cpid = (await J('POST', '/projects', { name: 'B2-2 延伸阅读测试' })).project.id
+  await J('PUT', `/projects/${cpid}/outline`, { chapters: [
+    { id: 'b2c1', title: '绪论', draft: '绪论正文：研究缘起与问题意识；问题意识来自课堂观察。', plan: '绪论规划：先写背景，再提问题。', children: [] },
+    { id: 'b2c2', title: '综述', draft: '综述正文。', children: [] },
+  ] })
+  await J('POST', `/projects/${cpid}/notes`, { title: '绪论笔记', content: '绪论笔记：问题意识来自课堂观察，需补充访谈证据。' })
+  const cstore = (await import('../src/store.js')).createStore(dataDir)
+  const cnotes = cstore.getNotes(cpid)
+  const cnoteId = cnotes[0].id
+  cstore.saveRefs(cpid, [{ key: 'B2XREF', itemType: 'journalArticle', title: '问题意识研究', creators: [{ lastName: '吴' }], date: '2022', abstractNote: '问题意识的理论来源。' }])
+
+  // 1) chat：模型输出 wd-need → done 事件带过滤后的 requests（只留项目地图可读取清单里真实存在的，≤3、去重、非法 kind 丢弃），displayText 不含代码块
+  const cchat = await fetch(`${base}/projects/${cpid}/assistant/chat`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ mode: 'workspace', object: { kind: 'chapter', targetId: 'b2c1', title: '绪论' }, references: [], provider: 'mock', model: 'mock-fast', messages: [{ role: 'user', content: `【B2-TEST-NEED】【B2-NEED-ID】${cnoteId} 这段还缺什么证据？` }] }),
+  })
+  if (!cchat.ok) throw new Error('B2-2：workspace chat 失败：' + cchat.status)
+  const ctext = await cchat.text()
+  const cdoneLine = ctext.split('\n').find(l => l.includes('"type":"done"')) || ''
+  const cdone = JSON.parse(cdoneLine.slice(6) || '{}')
+  if (!Array.isArray(cdone.requests) || cdone.requests.length !== 2) throw new Error('B2-2：done.requests 应只剩 2 条（note + chapter；ghost / 非法类型 / 不存在 fileChunk 被过滤）：' + JSON.stringify(cdone.requests))
+  if (cdone.requests[0].kind !== 'note' || cdone.requests[0].id !== cnoteId || cdone.requests[0].locator !== '关键段' || cdone.requests[1].kind !== 'chapter' || cdone.requests[1].id !== 'b2c1') throw new Error('B2-2：done.requests 内容不符：' + JSON.stringify(cdone.requests))
+  if (String(cdone.displayText || '').includes('wd-need') || String(cdone.displayText || '').includes('```') || !String(cdone.displayText || '').includes('先给初步判断')) throw new Error('B2-2：displayText 应剔除 wd-need 代码块并保留正文：' + JSON.stringify(cdone.displayText))
+  if (cdone.requestQuestion !== '需要核对绪论笔记') throw new Error('B2-2：done.requestQuestion 不符：' + JSON.stringify(cdone.requestQuestion))
+
+  // 2) 保存消息：pending 申请 → 非法 readState 400 → done 成功
+  const ccreated = await J('POST', `/projects/${cpid}/assistant/sessions`, { title: '延伸阅读会话' })
+  const csid = ccreated.session.id
+  let crev = ccreated.workspace.revision
+  await J('POST', `/projects/${cpid}/assistant/sessions/${csid}/messages`, { role: 'user', content: '这段还缺什么证据？', refs: [], baseRevision: crev })
+  crev = (await J('GET', `/projects/${cpid}/assistant/workspace`)).workspace.revision
+  const cmsgRes = await J('POST', `/projects/${cpid}/assistant/sessions/${csid}/messages`, {
+    role: 'assistant', content: cdone.displayText, turnId: 'turn_c1', status: 'done',
+    readRequests: cdone.requests, readState: 'pending', readQuestion: cdone.requestQuestion, baseRevision: crev,
+  })
+  const cmsgId = cmsgRes.message.id
+  crev = cmsgRes.workspace.revision
+  if (cmsgRes.message.readState !== 'pending' || cmsgRes.message.readRequests.length !== 2 || cmsgRes.message.readQuestion !== '需要核对绪论笔记') throw new Error('B2-2：保存的助手消息应带 readRequests / readState / readQuestion：' + JSON.stringify(cmsgRes.message))
+
+  const badState = await fetch(`${base}/projects/${cpid}/assistant/sessions/${csid}/messages/${cmsgId}`, {
+    method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ readState: 'bogus' }),
+  })
+  const badStateJson = await badState.json()
+  if (badState.status !== 400 || badStateJson.code !== 'ASSISTANT_READ_STATE_INVALID') throw new Error('B2-2：非法 readState 应 400 ASSISTANT_READ_STATE_INVALID：' + badState.status + JSON.stringify(badStateJson))
+
+  const noNeedMsg = await J('POST', `/projects/${cpid}/assistant/sessions/${csid}/messages`, { role: 'assistant', content: '没有申请的普通回答', turnId: 'turn_c0', baseRevision: crev })
+  crev = noNeedMsg.workspace.revision
+  const noNeedPatch = await fetch(`${base}/projects/${cpid}/assistant/sessions/${csid}/messages/${noNeedMsg.message.id}`, {
+    method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ readState: 'done' }),
+  })
+  const noNeedJson = await noNeedPatch.json()
+  if (noNeedPatch.status !== 400 || noNeedJson.code !== 'ASSISTANT_READ_NOT_FOUND') throw new Error('B2-2：无阅读申请的消息改 readState 应 400 ASSISTANT_READ_NOT_FOUND：' + noNeedPatch.status + JSON.stringify(noNeedJson))
+
+  const donePatch = await J('PATCH', `/projects/${cpid}/assistant/sessions/${csid}/messages/${cmsgId}`, { readState: 'done' })
+  const doneMsg = donePatch.workspace.sessions.find(s => s.id === csid).messages.find(m => m.id === cmsgId)
+  if (!doneMsg || doneMsg.readState !== 'done') throw new Error('B2-2：PATCH readState=done 应生效：' + JSON.stringify(doneMsg))
+  const editPatch = await J('PATCH', `/projects/${cpid}/assistant/sessions/${csid}/messages/${cmsgId}`, { content: '改过的回答：先补访谈证据。' })
+  const editedMsg = editPatch.workspace.sessions.find(s => s.id === csid).messages.find(m => m.id === cmsgId)
+  if (!editedMsg || editedMsg.content !== '改过的回答：先补访谈证据。' || !editedMsg.editedAt) throw new Error('B2-2：PATCH content 应更新并记 editedAt：' + JSON.stringify(editedMsg))
+
+  // 3) POST /assistant/read：按 requests 只读限额取片段，返回 origin:'read' 的 references（citeIndex 按顺序）；非法 / 不存在 → 400
+  const readRes = await J('POST', `/projects/${cpid}/assistant/read`, { requests: [{ kind: 'note', id: cnoteId }, { kind: 'chapter', id: 'b2c1' }, { kind: 'ref', id: 'B2XREF' }] })
+  if (!Array.isArray(readRes.references) || readRes.references.length !== 3) throw new Error('B2-2：/assistant/read 应返回 3 条参考：' + JSON.stringify(readRes.references))
+  if (!readRes.references.every((r, i) => r.included === true && r.origin === 'read' && r.mode === 'fixed' && r.citeIndex === i + 1 && r.excerpt && r.chars > 0)) throw new Error('B2-2：read 参考应 included/origin:read/mode:fixed/citeIndex 连续：' + JSON.stringify(readRes.references.map(r => [r.origin, r.included, r.citeIndex, r.sourceType, r.sourceId])))
+  if (!readRes.references[0].excerpt.includes('问题意识来自课堂观察') || !readRes.references[1].excerpt.includes('研究缘起') || !readRes.references[2].excerpt.includes('问题意识')) throw new Error('B2-2：read 摘录内容不符：' + JSON.stringify(readRes.references.map(r => r.excerpt.slice(0, 40))))
+  if (!readRes.receipt || readRes.receipt.budgetMode !== 'read' || readRes.receipt.includedCount !== 3 || readRes.receipt.maxTotalChars !== 8000) throw new Error('B2-2：read 回执不符：' + JSON.stringify(readRes.receipt))
+
+  const emptyRead = await fetch(`${base}/projects/${cpid}/assistant/read`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ requests: [] }) })
+  if (emptyRead.status !== 400) throw new Error('B2-2：空 requests 应 400：' + emptyRead.status)
+  const ghostRead = await fetch(`${base}/projects/${cpid}/assistant/read`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ requests: [{ kind: 'note', id: 'ghost' }] }) })
+  if (ghostRead.status !== 400) throw new Error('B2-2：不可读 / 不存在材料应 400：' + ghostRead.status)
+
+  // 4) 续读 chat：只送 read 参考 → prompt 标（延伸阅读）；system 仍带项目地图与 wd-need 规则
+  const followChat = await fetch(`${base}/projects/${cpid}/assistant/chat`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ mode: 'workspace', object: { kind: 'chapter', targetId: 'b2c1', title: '绪论' }, references: readRes.references, provider: 'mock', model: 'mock-fast', messages: [{ role: 'user', content: '已允许你读取申请的材料（见本次参考）。请基于这些新读到的材料补全回答。' }] }),
+  })
+  if (!followChat.ok) throw new Error('B2-2：续读 chat 失败：' + followChat.status)
+  if (!lastLlmPrompt.includes('（延伸阅读）') || !lastLlmPrompt.includes('[R1] ') || !lastLlmSystem.includes('【项目地图】')) throw new Error('B2-2：续读 prompt 应把 read 参考标为（延伸阅读）并带项目地图：' + lastLlmPrompt.slice(0, 300))
+  console.log('B2-2 read requests + /assistant/read + PATCH message ok')
 }
 
 // ── 全文层 P0：/fulltext 状态 / 提取 / 读全文 / 删除 / 清理 + refFulltext 检索 + 归档只读 ──
