@@ -3049,7 +3049,7 @@ console.log('zotero import unit ok')
   // Word 版式预览：返回 tokens / blocks / warnings / issues
   const lp = await J('POST', `/projects/${p4}/export/layout-preview`, { styleProfile: patched.project.styleProfile, styleKey: 'gb7714', noteStyle: 'footnote' })
   if (!lp.tokens || !lp.tokens.body || !lp.tokens.page || !Array.isArray(lp.blocks) || !Array.isArray(lp.warnings)) throw new Error('layout-preview 响应结构不符')
-  if (lp.profileName !== '测试规范档案' || lp.tokens.body.sizePt !== 12 || lp.tokens.tableStyle !== 'three-line') throw new Error('layout-preview tokens 不符：' + JSON.stringify(lp.tokens && lp.tokens.body))
+  if (lp.profileName !== '测试规范档案' || lp.tokens.body.sizePt !== 12 || lp.tokens.tableStyle !== 'grid') throw new Error('layout-preview tokens 不符：' + JSON.stringify(lp.tokens && lp.tokens.body))
   if (!lp.blocks.length) throw new Error('layout-preview 应返回样张块')
   if (!lp.issues || typeof lp.issues.total !== 'number') throw new Error('layout-preview 应附导出前检查计数')
   const lpEn = await J('POST', `/projects/${p4}/export/layout-preview`, { styleProfile: enProf })

@@ -36,6 +36,7 @@ export const AI_TASK_LABELS = {
   chapterInsights: '章节要点（旧）',
   extractStyleProfile: '规范档案提取',
   reviewerResponseLetter: '审稿回应',
+  generateProjectMeta: '生成摘要与关键词',
 }
 
 const CHAPTER_SCOPED = new Set(['generateChapter', 'chapterAudit', 'chapterPlan', 'chapterInsights'])

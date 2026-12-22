@@ -12,7 +12,9 @@ import { summarizeWritingStats } from '../shared/writing-stats.js'
 import { sanitizeNoteOrder, sanitizeNoteRank } from '../note-order.js'
 import { migrateLegacyTopics } from '../legacy-topics.js'
 import { normalizeTerminology } from '../shared/text-health.js'
-import { normalizeStyleProfile, normalizeStyleProfileLibrary } from '../shared/style-profiles.js'
+import { normalizeStyleProfile, normalizeStyleProfileLibrary, resolveStyleProfile } from '../shared/style-profiles.js'
+import { applyAiPrefs, buildProjectMetaPrompt, parseProjectMetaResult } from '../prompts.js'
+import { streamText } from '../llm.js'
 import { normalizeAiThreads } from '../ai-threads.js'
 
 const ROOT_COLLECTION_NAME = '写作项目'
@@ -58,9 +60,66 @@ function loadKatexCss() {
 }
 
 export function createMetaHandlers(shared) {
-  const { ctx, store, zotero, backup, mustProject, mustWritableProject, projectStats } = shared
+  const { ctx, store, zotero, backup, mustProject, mustWritableProject, projectStats, getAppAiPrefs } = shared
   return {
     /* ── meta ── */
+    /**
+     * #1/#2 生成项目摘要与关键词（只读生成，不写项目）：返回清洗后的草稿，客户端预览确认后 PATCH 项目 meta。
+     * body { kind: 'abstract'|'keywords'|'both', provider, model }
+     */
+    async generateProjectMeta(id, body) {
+      const project = mustWritableProject(id)
+      const b = body && typeof body === 'object' ? body : {}
+      const kind = ['abstract', 'keywords', 'both'].includes(b.kind) ? b.kind : 'both'
+      const provider = String(b.provider || (project.model && project.model.provider) || '')
+      const model = String(b.model || (project.model && project.model.model) || '')
+      if (!provider || !model) throw new HttpError(400, '还没有选择 AI 模型：请先在顶栏选择模型再生成')
+      const chapters = store.getOutline(id)
+      const flat = flattenOutline(chapters)
+      const lines = []
+      lines.push(`题名：${project.name || ''}${project.subtitle ? ' —— ' + project.subtitle : ''}`)
+      for (const x of flat) {
+        const n = x.node || {}
+        const depth = Math.max(0, Number(x.depth) || 0)
+        lines.push(`${'#'.repeat(Math.min(4, depth + 1))} ${n.title || '未命名章节'}`)
+        const bodyText = String(n.draft || '').trim()
+        if (bodyText) lines.push(bodyText.replace(/\[\[(?:cite|xref|note|tablecap|figure|fig):[^\]]*\]\]/g, ''))
+        else {
+          const plan = String(n.plan || '').trim()
+          if (plan) lines.push(`（规划）${plan}`)
+        }
+      }
+      let corpus = lines.join('\n').trim()
+      if (corpus.length > 14000) corpus = corpus.slice(0, 14000)
+      const hasBody = flat.some(x => String((x.node && x.node.draft) || '').trim().length > 0)
+      if (!hasBody && !flat.length && !String(project.meta && project.meta.abstract || '').trim()) {
+        throw new HttpError(400, '还没有章节或正文：请先写一些内容，或至少建立章节大纲再生成')
+      }
+      const profile = resolveStyleProfile(project)
+      const sp = profile && profile.structure ? profile.structure : {}
+      const constraints = {
+        abstractMin: Number(sp.abstract && sp.abstract.chars && sp.abstract.chars.min) || 150,
+        abstractMax: Number(sp.abstract && sp.abstract.chars && sp.abstract.chars.max) || 300,
+        keywordsMin: Number(sp.keywords && sp.keywords.min) || 3,
+        keywordsMax: Number(sp.keywords && sp.keywords.max) || 5,
+        language: /en/i.test(String(b.language || project.language || '')) ? 'en' : 'zh',
+      }
+      const built = buildProjectMetaPrompt({ project, corpus, kind, constraints })
+      const system = applyAiPrefs(built.system, project, getAppAiPrefs())
+      const raw = await streamText(ctx, { provider, model, system, prompt: built.prompt })
+      const parsed = parseProjectMetaResult(raw, { kind, maxKeywords: constraints.keywordsMax, maxAbstract: constraints.abstractMax })
+      const abstract = kind === 'keywords' ? '' : parsed.abstract
+      const keywords = kind === 'abstract' ? [] : parsed.keywords
+      return {
+        kind,
+        abstract,
+        keywords,
+        meta: { ...(abstract ? { abstract } : {}), ...(keywords.length ? { keywords: keywords.join('；') } : {}) },
+        constraints,
+        context: { chapters: flat.length, corpusChars: Math.min(corpus.length, 14000), hasBody, model },
+      }
+    },
+
     async health() {
       const ok = await zotero.ping()
       return { ok: true, version: '0.1.0', zotero: ok, dataDir: store.dataDir }

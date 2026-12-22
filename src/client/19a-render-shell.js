@@ -460,6 +460,10 @@
       el.dataset.paper = eff === 'xuan' ? 'xuan' : 'warm'
       el.dataset.indent = S.ui.firstLineIndent !== false ? '1' : '0'
       el.dataset.grain = S.ui.paperGrain !== false ? '1' : '0'
+      try {
+        const sp = typeof styleProfileActive === 'function' ? styleProfileActive() : null
+        el.dataset.tableStyle = (sp && sp.tables && sp.tables.style) || 'grid'
+      } catch { el.dataset.tableStyle = 'grid' }
       if (S.ui.paperTheme === 'auto-time' && el.dataset) el.dataset.paperAutoTime = eff
     }
 

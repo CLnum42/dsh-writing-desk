@@ -459,6 +459,7 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel) {
   let insertBtn = null
   let refBtn = null
   let commentBtn = null
+  let ctxBar = null
   const paint = () => {
     try {
       const cur = target()
@@ -479,10 +480,21 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel) {
         insertBtn.classList.toggle('on', inTable)
         insertBtn.setAttribute('data-rich-context', inTable ? 'table' : 'insert')
         const tip = inTable
-          ? '插入：表格、图片、公式（当前光标在表格内，菜单含表格操作）'
+          ? '插入：表格、图片、公式（当前光标在表格内，下方出现表格工具条）'
           : '插入：表格、图片、公式'
         insertBtn.title = tip
         insertBtn.setAttribute('aria-label', tip)
+      }
+      if (ctxBar) {
+        const info = cur && cur.handle && typeof richEditorTableInfo === 'function'
+          ? richEditorTableInfo(cur.handle)
+          : { inTable, canMerge: false, canSplit: false, cells: 0 }
+        ctxBar.style.display = info.inTable ? '' : 'none'
+        ctxBar.classList.toggle('is-open', !!info.inTable)
+        const mBtn = ctxBar.querySelector('[data-table-ctx="merge"]')
+        const sBtn = ctxBar.querySelector('[data-table-ctx="split"]')
+        if (mBtn) mBtn.disabled = !info.canMerge
+        if (sBtn) sBtn.disabled = !info.canSplit
       }
       // 顶行历史按钮与工具栏共享同一份编辑器状态
       paintRichHistoryBars()
@@ -585,12 +597,51 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel) {
     commentBtn, refBtn, insertBtn)
   const toolsGroup = h('div', { class: 'wd-rich-group wd-rich-group-tools', role: 'group', 'aria-label': '编辑工具' },
     moreBtn)
+
+  // #9 表格上下文工具条：光标进入表格才出现，把最常用的列 / 行 / 合并 / 拆分 / 表头 / 更多摆在手边
+  const runTableCmd = cmdName => () => {
+    const live = target()
+    if (!live || !live.handle) return
+    if (execRichEditorCommand(live.handle, cmdName)) scheduleSave()
+    try { live.handle.focus() } catch { /* ignore */ }
+    paint()
+    paintUnifiedBodyRichToolbar()
+  }
+  const ctxBtn = (tex, title, onClick, hook) => {
+    const b = h('button', { class: 'wd-table-ctx-btn', type: 'button', title, 'aria-label': title, dataset: hook ? { tableCtx: hook } : undefined, onMousedown: e => e.preventDefault(), onClick })
+    b.addEventListener('mousedown', e => e.preventDefault())
+    return b
+  }
+  let ctxMoreBtn = null
+  ctxBar = h('div', { class: 'wd-table-ctxbar', dataset: { tableCtxbar: '1' }, role: 'group', 'aria-label': '表格操作', style: { display: 'none' } },
+    h('span', { class: 'wd-table-ctx-label', title: '光标在表格内时出现的快捷操作' }, '表格'),
+    ctxBtn('＋行', '在下方插入一行', runTableCmd('table_add_row'), 'add-row'),
+    ctxBtn('＋列', '在右侧插入一列', runTableCmd('table_add_col'), 'add-col'),
+    ctxBtn('合并', '合并选中的多个单元格（先拖选多格）', runTableCmd('table_merge'), 'merge'),
+    ctxBtn('拆分', '拆分当前跨行 / 跨列的单元格', runTableCmd('table_split'), 'split'),
+    ctxBtn('表头', '切换当前行是否为表头行', runTableCmd('table_header_row'), 'header-row'),
+    ctxBtn('表注', '在表格下方添加 / 编辑表注（数据来源等）', () => {
+      const live = target()
+      if (!live || !live.handle) return
+      if (insertRichEditorTableNote(live.handle)) scheduleSave()
+      paintUnifiedBodyRichToolbar()
+    }, 'note'),
+    (() => {
+      ctxMoreBtn = ctxBtn('更多…', '更多表格操作：行列增删、移动、对齐、底色、删除表格', () => {
+        openRichToolbarMenu(ctxMoreBtn, richTableOpItems(target), { label: '更多表格操作', restoreFocus })
+      }, 'more')
+      ctxMoreBtn.setAttribute('aria-haspopup', 'menu')
+      ctxMoreBtn.setAttribute('aria-expanded', 'false')
+      return ctxMoreBtn
+    })(),
+  )
   const bar = h('div', { class: 'wd-rich-toolbar wd-rich-cmd-toolbar' + (extraClass ? ' ' + extraClass : ''), role: 'toolbar', 'aria-label': ariaLabel || '章节格式工具' },
     styleGroup,
     h('span', { class: 'wd-rich-sep' }),
     insertGroup,
     h('span', { class: 'wd-rich-sep' }),
     toolsGroup,
+    ctxBar,
   )
   return { el: bar, paint }
 }

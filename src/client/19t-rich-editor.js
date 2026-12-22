@@ -117,6 +117,12 @@ function richEditorActiveState(handle) {
   try { return rt.richActiveState(handle.view) || {} } catch { return {} }
 }
 
+function richEditorTableInfo(handle) {
+  const rt = richEditorRuntime()
+  if (!rt || !handle || !handle.view || typeof rt.richTableInfo !== 'function') return { inTable: false, canMerge: false, canSplit: false, cells: 0 }
+  try { return rt.richTableInfo(handle.view) || { inTable: false, canMerge: false, canSplit: false, cells: 0 } } catch { return { inTable: false, canMerge: false, canSplit: false, cells: 0 } }
+}
+
 function richEditorCanUndo(handle) {
   const rt = richEditorRuntime()
   if (!rt || !handle || !handle.view || typeof rt.richCanUndo !== 'function') return false

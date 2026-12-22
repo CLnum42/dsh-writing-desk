@@ -23,6 +23,7 @@ const ROUTES = [
   ['GET', /^\/projects\/([\w-]+)$/, 'getProject'],
   ['GET', /^\/projects\/([\w-]+)\/stats$/, 'projectWritingStats'],
   ['PATCH', /^\/projects\/([\w-]+)$/, 'patchProject'],
+  ['POST', /^\/projects\/([\w-]+)\/meta\/generate$/, 'generateProjectMeta'],
   ['DELETE', /^\/projects\/([\w-]+)$/, 'deleteProject'],
   ['GET', /^\/projects\/([\w-]+)\/refs$/, 'projectRefs'],
   ['POST', /^\/projects\/([\w-]+)\/sync$/, 'syncProject'],

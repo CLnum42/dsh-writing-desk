@@ -141,7 +141,7 @@ check('DOCX 尾注正文内引用按样式格式化', nDocx.includes('参见 [1]
   const fNo = buildDocx({ title: '测试', docTitle: '测试', chapters: fCh, formatted: fMd, references: [], noteStyle: 'footnote' }).toString('utf8')
   check('不传 tableFills 时保持旧行为（仅表头浅灰，不含自定义底色）', !fNo.includes('FFD966') && !fNo.includes('E7F3E7'))
   // 三线表 Profile：自定义底色仍输出，未设底色的表头不再自动铺浅灰
-  const fTpl = buildDocx({ title: '测试', docTitle: '测试', chapters: fCh, formatted: fMd, references: [], noteStyle: 'footnote', layout: { styleProfile: { basedOn: 'zh-journal-gb7714' } }, tableFills: fFills })
+  const fTpl = buildDocx({ title: '测试', docTitle: '测试', chapters: fCh, formatted: fMd, references: [], noteStyle: 'footnote', layout: { styleProfile: { basedOn: 'zh-journal-gb7714', tables: { style: 'three-line' } } }, tableFills: fFills })
   const fTplXml = readZip(fTpl).read('word/document.xml').toString('utf8')
   check('三线表下自定义底色仍保留', fTplXml.includes('w:fill="FFD966"') && fTplXml.includes('w:fill="E7F3E7"') && !fTplXml.includes('w:fill="F2F2F2"'), (fTplXml.match(/<w:shd[^>]*>/g) || []).join(' '))
 }

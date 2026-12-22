@@ -637,6 +637,13 @@ function makeFetch() {
       server.projects = (server.projects || []).map(x => x.id === 'p1' ? { ...x, ...JSON.parse(JSON.stringify(server.project)) } : x)
       return json({ project: JSON.parse(JSON.stringify(server.project)), stats: {} })
     }
+    if (method === 'POST' && p === '/projects/p1/meta/generate') {
+      const k = body && body.kind || 'both'
+      const out = { kind: k, abstract: '', keywords: [], meta: {}, constraints: { abstractMin: 150, abstractMax: 300, keywordsMin: 3, keywordsMax: 5 }, context: { chapters: 3, corpusChars: 1200, hasBody: true, model: 'mock-fast' } }
+      if (k !== 'keywords') { out.abstract = 'AI 草稿摘要：本研究以《鹿鼎记》双语语料为对象，考察翻译风格与叙事声音的再现。'; out.meta.abstract = out.abstract }
+      if (k !== 'abstract') { out.keywords = ['翻译研究', '《鹿鼎记》', '语料库']; out.meta.keywords = out.keywords.join('；') }
+      return json(out)
+    }
     if (method === 'DELETE' && p === '/projects/p1') { server.projects = (server.projects || []).filter(x => x.id !== 'p1'); return json({ ok: true, backupId: 'p1-123', projectId: 'p1', name: server.project.name }) }
     if (method === 'GET' && p === '/projects') return json({ projects: JSON.parse(JSON.stringify(server.projects || [server.project])), dataDir: '/Users/x/data' })
     if (method === 'GET' && p === '/projects/p1') return json({ project: JSON.parse(JSON.stringify(server.project)), stats: { chapterCount: 3, wordCount: 3703, noteCount: 3, fileCount: 0, refCount: 1 }, assistantThreads: { schema: 1, threads: JSON.parse(JSON.stringify(server.aiThreads || [])) } })
@@ -5213,7 +5220,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const beforeMeta = calls.length
   if (authorIn) { authorIn.value = '陈林'; fire(authorIn, 'change', { target: authorIn }) }
   if (kindIn) { kindIn.value = '学术论文'; fire(kindIn, 'change', { target: kindIn }) }
-  if (kwIn) { kwIn.value = '翻译研究；语料库'; fire(kwIn, 'change', { target: kwIn }) }
+  if (kwIn) { kwIn.value = '翻译研究；语料库'; fire(kwIn, 'keydown', { target: kwIn, key: 'Enter', preventDefault() {} }) }
   await sleep(100)
   const metaCalls = calls.slice(beforeMeta).filter(c => c.method === 'PATCH' && c.path === '/projects/p1' && c.body && c.body.meta)
   const metaMerged = Object.assign({}, ...metaCalls.map(c => c.body.meta || {}))
@@ -6527,6 +6534,73 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     textCall && textCall.body)
   { const cb = doc.body.querySelector('.wd-modal .wd-modal-head .wd-iconbtn'); if (cb) fire(cb, 'click', { target: cb }) }
   await sleep(5)
+}
+
+/* ── 批次 4 · 摘要关键词生成 + 表格默认网格 / 上下文工具条（#1 #2 #9）── */
+{
+  const metaSrcFiles = ['18b-settings.js', '18c-style-profile.js', '15c-actions-meta-ai.js', '19ub-rich-tools.js', '19a-render-shell.js', '01d-styles-paper-rich.js']
+  const metaRead = rel => fs.readFileSync(path.join(dir, rel), 'utf8')
+  check('批次4-1/2：项目信息新增「摘要与关键词」独立分组、摘要 textarea、关键词 chips 与 AI 生成入口',
+    (() => {
+      S.ui.mode = 'library'; S.ui.libTab = 'notes'; client.render()
+      if (typeof client.openSettingsPanel === 'function') client.openSettingsPanel('project-info')
+      const mm = doc.body.querySelector('.wd-modal')
+      const txt = mm ? textOf(mm) : ''
+      return !!mm && txt.includes('摘要与关键词') && !!mm.querySelector('[data-project-abstract-input]')
+        && !!mm.querySelector('[data-project-keywords-chips]') && !!mm.querySelector('[data-project-keywords-input]')
+        && !!mm.querySelector('[data-meta-generate="both"]') && !!mm.querySelector('[data-meta-generate="abstract"]') && !!mm.querySelector('[data-meta-generate="keywords"]')
+    })())
+  {
+    const mm = doc.body.querySelector('.wd-modal')
+    const kwIn = mm && mm.querySelector('[data-project-keywords-input]')
+    if (kwIn) { kwIn.value = '数字人文；'; fire(kwIn, 'keydown', { target: kwIn, key: 'Enter', preventDefault() {} }) }
+    await sleep(40)
+    const mm2 = doc.body.querySelector('.wd-modal')
+    check('批次4-2：关键词 chips —— 回车添加生成 chip，点 × 移除并 PATCH 回写', !!mm2 && !!mm2.querySelector('[data-project-keyword-chip="数字人文"]') && !!mm2.querySelector('[data-project-keyword-remove="数字人文"]'))
+  }
+  S.ui.model = { provider: 'mock', model: 'mock-fast', name: 'Mock Fast' }
+  const genBtn = (doc.body.querySelector('.wd-modal') || doc).querySelector('[data-meta-generate="both"]')
+  if (genBtn) fire(genBtn, 'click', { target: genBtn }); await sleep(40)
+  let gm = doc.body.querySelector('.wd-modal')
+  const absTa = gm && gm.querySelector('[data-meta-gen-abstract]')
+  const mgKw = gm && gm.querySelector('[data-meta-gen-keywords]')
+  check('批次4-1/2：生成预览弹窗展示可编辑的摘要与关键词草稿，确认前不写回（只读生成）',
+    !!gm && textOf(gm).includes('AI 生成摘要与关键词') && !!absTa && String(absTa.value).includes('AI 草稿摘要')
+      && !!mgKw && String(mgKw.value).includes('翻译研究') && !!gm.querySelector('[data-meta-gen-apply]') && !gm.querySelector('[data-meta-gen-apply]').disabled
+      && !calls.some(c => c.method === 'PATCH' && c.path === '/projects/p1' && c.body && c.body.meta && String(c.body.meta.abstract || '').includes('AI 草稿摘要')),
+    gm && textOf(gm).slice(0, 160))
+  if (absTa) absTa.value = 'AI 草稿摘要（人工修定版）：从双语语料出发考察风格再现。'
+  const beforeApply = calls.length
+  const applyBtn = gm && gm.querySelector('[data-meta-gen-apply]')
+  if (applyBtn) fire(applyBtn, 'click', { target: applyBtn }); await sleep(40)
+  // 已有摘要/关键词可能触发覆盖确认
+  let confirmBtn = Array.from(doc.body.querySelectorAll('.wd-modal .wd-btn')).find(b => textOf(b) === '覆盖并采用')
+  if (confirmBtn) { fire(confirmBtn, 'click', { target: confirmBtn }); await sleep(40) }
+  const metaPatch = calls.slice(beforeApply).find(c => c.method === 'PATCH' && c.path === '/projects/p1' && c.body && c.body.meta && c.body.meta.abstract)
+  check('批次4-1/2：点「采用」才 PATCH 写回项目 meta（HTML 修定后的摘要 + 关键词「；」串），并回写 S.data.project',
+    !!metaPatch && String(metaPatch.body.meta.abstract).includes('人工修定版') && metaPatch.body.meta.keywords === '翻译研究；鹿鼎记；语料库'
+      && String((S.data.project.meta || {}).abstract || '').includes('人工修定版'),
+    metaPatch && metaPatch.body)
+  for (let gi = 0; gi < 4; gi++) {
+    const mmCur = doc.body.querySelector('.wd-modal')
+    if (!mmCur) break
+    const cb = mmCur.querySelector('.wd-modal-head .wd-iconbtn')
+    if (!cb) break
+    fire(cb, 'click', { target: cb }); await sleep(5)
+  }
+  // #9 默认网格表 & 三线表可选 & 表格上下文工具条 / 编辑器信息函数
+  const spSrc = fs.readFileSync(path.join(root, 'src/shared/style-profiles.js'), 'utf8')
+  check('批次4-9：默认导出规范改为网格表（五套预设），三线表仍可作为可选样式被识别与提取',
+    (spSrc.match(/tables: \{ style: 'grid'/g) || []).length >= 5 && !/tables: \{ style: 'three-line'/.test(spSrc)
+      && spSrc.includes("['three-line', 'grid'].includes(src.tables.style)") && spSrc.includes("out.tables.style = 'three-line'"))
+  check('批次4-9：编辑器样式默认网格边框，三线表规则挂在 data-table-style="three-line" 下（随导出格式切换）',
+    metaRead('01d-styles-paper-rich.js').includes(".wd-rich-editor .wd-rich-pm table, .wd-rich-chapter-mount .wd-rich-pm table, .wd-plan-rich-mount .wd-rich-pm table { border: 1px solid var(--wd-border); }")
+      && metaRead('01d-styles-paper-rich.js').includes('.wd-app[data-table-style="three-line"] .wd-rich-editor .wd-rich-pm table')
+      && metaRead('19a-render-shell.js').includes('el.dataset.tableStyle'))
+  check('批次4-9：富文本工具条内置表格上下文条（＋行 / ＋列 / 合并 / 拆分 / 表头 / 表注 / 更多…，默认隐藏，光标进表格才出现）',
+    metaRead('19ub-rich-tools.js').includes("class: 'wd-table-ctxbar'") && metaRead('19ub-rich-tools.js').includes("'add-row'") && metaRead('19ub-rich-tools.js').includes("'merge'") && metaRead('19ub-rich-tools.js').includes("'split'") && metaRead('19ub-rich-tools.js').includes("'more'")
+      && metaRead('19ub-rich-tools.js').includes('richEditorTableInfo') && metaRead('19t-rich-editor.js').includes('richTableInfo')
+      && fs.readFileSync(path.join(root, 'src/editor/index.js'), 'utf8').includes('export function richTableInfo'))
 }
 
 /* ── R5：审阅逐项处理 / 重查 / 替换提案 / 冲突 / 应用与持久撤销 ── */

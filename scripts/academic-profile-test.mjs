@@ -10,6 +10,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { STYLE_PRESETS, normalizeStyleProfile, normalizeStyleProfileLibrary, resolveStyleProfile, layoutTokens, extractStyleProfileHeuristics, styleProfileSummary } from '../src/shared/style-profiles.js'
 import { runAcademicChecks } from '../src/shared/academic-checks.js'
+import { buildProjectMetaPrompt, parseProjectMetaResult } from '../src/prompts.js'
 import { SHORTCUT_ACTION_DEFS, eventShortcutCombo, normalizeShortcutCombo, formatShortcutCombo, sanitizeShortcutOverrides } from '../src/shared/shortcut-utils.js'
 import { buildDocx, normalizeDocxLayout } from '../src/docx.js'
 import { readZip } from '../src/files.js'
@@ -44,7 +45,7 @@ check('layoutTokens：A4 尺寸 / 边距 twip / 字号半磅 / 行距 / 行号 /
 check('英文期刊预设默认带行号 / 悬挂缩进', layoutTokens(normalizeStyleProfile({ basedOn: 'en-journal-manuscript' })).lineNumbers === true)
 check('styleProfileSummary 文案含引用样式与版式', /gb7714|序号/.test(styleProfileSummary(zh).citation) && styleProfileSummary(zh).body.includes('宋体'))
 const tkP = layoutTokens(zh)
-check('中文期刊 tokens：三线表 / 表题上 / 图题下', tkP.tableStyle === 'three-line' && tkP.tableCaptionAbove === true && tkP.figureCaptionBelow === true)
+check('中文期刊 tokens：默认网格表 / 表题上 / 图题下', tkP.tableStyle === 'grid' && tkP.tableCaptionAbove === true && tkP.figureCaptionBelow === true)
 
 /* 3. 指南确定性提取 */
 const guide = '投稿要求：摘要 150–300 字，关键词 3–5 个。正文宋体小四，1.5 倍行距，首行缩进 2 字符。页边距上下 2.54cm，左右 3cm。GB/T 7714，三线表，匿名评审，行号，全文字数 8000-12000 字。'
@@ -123,7 +124,7 @@ check('分组条目合计等于 issues 总数', res.groups.reduce((n, g) => n + 
 }
 
 /* 5. DOCX Profile 排版（含三线表 / 行号 / 匿名 / 字体行距） */
-const profile = normalizeStyleProfile({ basedOn: 'en-journal-manuscript', submission: { anonymize: true } })
+const profile = normalizeStyleProfile({ basedOn: 'en-journal-manuscript', submission: { anonymize: true }, tables: { style: 'three-line' } })
 const docBuf = buildDocx({
   title: 'Profile Test', docTitle: 'Profile Test',
   chapters: [{ id: 'c1', title: 'Introduction', draft: 'Hello {{table}}', children: [] }],
@@ -222,4 +223,15 @@ check('#8 关于与诊断：版本 / 数据目录 / 诊断 JSON 复制下载 / �
   check('#8 快捷键自定义：设置中心快捷键面板 + 录制/冲突检测/自动保存 + 20b 覆写优先与默认让位', lookSrc.includes("['shortcuts', '快捷键']") && lookSrc.includes('function buildShortcuts()') && lookSrc.includes('appKeyCapture') && lookSrc.includes('appKeysResetAll') && lookSrc.includes('冲突，请换一个组合') && !lookSrc.includes('appKeysSaveBtn') && scSrc.includes('function shortcutOverridesMap') && scSrc.includes('function shortcutMoved') && scSrc.includes('function runShortcutAction') && scSrc.includes('runShortcutAction(hit)') && scSrc.includes("shortcutMoved('exportMd')") && scSrc.includes("shortcutMoved('quickJump')") && scSrc.includes("shortcutMoved('focus')") && scSrc.includes("shortcutMoved('aiDrawer')") && scSrc.includes("shortcutMoved('shortcutsHelp')") && scSrc.includes("shortcutMoved('seg' + digit)"))
 }
 
+{
+  const built = buildProjectMetaPrompt({ project: { name: '《鹿鼎记》英译研究', subtitle: '风格与声音', meta: {} }, corpus: '# 引言\n本文考察两个译本。', kind: 'both', constraints: { abstractMin: 150, abstractMax: 300, keywordsMin: 3, keywordsMax: 5, language: 'zh' } })
+  check('批次4-1/2 提示词：含题名 / 字数与关键词个数约束 / 正文节选 / 只输出 JSON', built.system.includes('{"abstract":"…","keywords":["…","…"]}') && built.prompt.includes('《鹿鼎记》英译研究') && built.prompt.includes('150–300') && built.prompt.includes('3–5') && built.prompt.includes('本文考察两个译本'))
+  const p1 = parseProjectMetaResult('```json\n{"abstract":"  - 摘要：本研究考察译本风格。  ","keywords":["翻译研究","《鹿鼎记》","翻译研究","语料库","风格","叙事","第四个多余"]}\n```', { kind: 'both', maxKeywords: 5, maxAbstract: 300 })
+  check('批次4-1/2 解析：去围栏 / 去编号与「摘要：」前缀 / 关键词去重截断到 5 个', p1.abstract === '本研究考察译本风格。' && p1.keywords.length === 5 && p1.keywords[0] === '翻译研究' && new Set(p1.keywords).size === 5, p1)
+  let threw = false
+  try { parseProjectMetaResult('{"keywords":[]}', { kind: 'keywords' }) } catch { threw = true }
+  check('批次4-1/2 解析：关键词为空时抛错', threw)
+  const p2 = parseProjectMetaResult('{"abstract":"甲乙丙丁戊己庚辛壬癸甲乙丙丁戊己庚辛壬癸","keywords":[]}', { kind: 'abstract', maxAbstract: 10 })
+  check('批次4-2 解析：只生成摘要时忽略关键词并按上限截断', p2.keywords.length === 0 && p2.abstract.length <= 80, p2)
+}
 console.log(`\n${passed} checks passed`)

@@ -1212,3 +1212,82 @@ export function parseReadingSummary(raw) {
   return { title, content }
 }
 
+
+/* ── 批次 4：项目摘要与关键词生成（只读生成预览；作者确认后由客户端 PATCH 写入项目 meta） ── */
+
+const PROJECT_META_SYSTEM = `你是严谨的学术写作助手。请根据作者的项目题名、章节结构与正文内容，为这部书稿 / 论文生成「摘要」与「关键词」草稿，供作者核对后采用。
+必须遵守以下规范：
+1. 只输出 JSON（不要解释、不要 Markdown 代码块）。格式：{"abstract":"…","keywords":["…","…"]}
+2. 摘要用一段连贯的学术中文（不要分点、不要小标题、不要「本文」「本文认为」堆砌）：交代研究问题、材料 / 语料、方法与主要发现 / 论点，忠实于正文，不得编造正文没有的理论、数据、作者或结论；正文信息不足时写得克制，不臆测。
+3. 关键词是 2–8 个字的学术术语 / 主题词，不要用整句、不要用书名号包整句、不要与题名逐字重复、彼此不包含；按重要程度排序。
+4. 严格遵守给定的字数与关键词个数约束；如给了语言要求（中 / 英）按对应语言输出。`
+
+export function buildProjectMetaPrompt({ project, corpus, kind = 'both', constraints = {} }) {
+  const c = constraints || {}
+  const parts = []
+  parts.push(`【项目题名】${project?.name || ''}${project?.subtitle ? ' —— ' + project.subtitle : ''}`)
+  if (project?.meta?.docKind) parts.push(`【文体】${project.meta.docKind}`)
+  if (c.abstractMin || c.abstractMax) parts.push(`【摘要字数】${c.abstractMin || 150}–${c.abstractMax || 300} 字（汉字计）`)
+  if (c.keywordsMin || c.keywordsMax) parts.push(`【关键词个数】${c.keywordsMin || 3}–${c.keywordsMax || 5} 个`)
+  if (c.language === 'en') parts.push('【输出语言】English（abstract 与 keywords 都用英文）')
+  else parts.push('【输出语言】中文（关键词与摘要用中文学术表达；必要的外文专名保留原文）')
+  parts.push(`【书稿内容（节选，供提炼依据）】\n${clip(corpus || '', 14000) || '（尚未写正文：请仅根据题名与章节标题谨慎生成，并在心里承认信息有限，不要编造具体发现）'}`)
+  if (kind === 'abstract') parts.push('【本次只生成摘要】只输出 {"abstract":"…"}；不要输出关键词。')
+  else if (kind === 'keywords') parts.push('【本次只生成关键词】只输出 {"keywords":["…","…"]}；不要输出摘要。')
+  else parts.push('【输出】只输出 JSON：{"abstract":"…","keywords":["…","…"]}')
+  if (project?.meta?.abstract && kind !== 'keywords') parts.push(`【现有摘要（供参考，可改写但不要照抄错误）】\n${clip(project.meta.abstract, 1200)}`)
+  if (project?.meta?.keywords && kind !== 'abstract') parts.push(`【现有主题词（供参考，可保留合理的）】\n${clip(project.meta.keywords, 300)}`)
+  return { system: PROJECT_META_SYSTEM, prompt: parts.join('\n\n') }
+}
+
+/** 清洗模型返回的摘要 / 关键词：去除 Markdown 围栏、引号、编号，按个数与长度约束裁剪。 */
+export function parseProjectMetaResult(raw, { kind = 'both', maxKeywords = 6, maxAbstract = 1200 } = {}) {
+  let text = String(raw || '').trim()
+  text = text.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim()
+  let obj = null
+  const start = text.indexOf('{')
+  const end = text.lastIndexOf('}')
+  if (start >= 0 && end > start) {
+    try { obj = JSON.parse(text.slice(start, end + 1)) } catch { obj = null }
+  }
+  let abstract = ''
+  let keywords = []
+  if (obj && typeof obj === 'object') {
+    abstract = String(obj.abstract || obj.summary || '')
+    const kw = obj.keywords
+    if (Array.isArray(kw)) keywords = kw.map(x => String(x || ''))
+    else if (typeof kw === 'string') keywords = kw.split(/[;,，；、\n]+/)
+  } else if (kind === 'keywords') {
+    keywords = text.split(/[;,，；、\n]+/)
+  } else {
+    abstract = text
+  }
+  abstract = abstract
+    .replace(/^```[a-z]*\s*/i, '').replace(/```\s*$/i, '')
+    .replace(/^\s*[-*>]\s*/gm, '')
+    .replace(/^\s*\d+[.、)]\s*/gm, '')
+    .replace(/^\s*(?:摘\s*要|abstract)\s*[:：]\s*/i, '')
+    .replace(/\*\*/g, '').replace(/\s+/g, ' ')
+    .replace(/^["'“”‘’「」]+|["'“”‘’「」]+$/g, '')
+    .trim()
+  const cap = Math.max(80, Math.min(5000, Number(maxAbstract) || 1200))
+  if (abstract.length > cap) abstract = abstract.slice(0, cap).replace(/[，、；：,;:.。!！?？\s]+$/, '')
+  const seen = new Set()
+  const out = []
+  for (let kw of keywords) {
+    kw = String(kw || '')
+      .replace(/^[\s"'“”‘’「」《》【】\[\]()（）*•\-–—]+|[\s"'“”‘’「」《》【】\[\]()（）]+$/g, '')
+      .replace(/\s+/g, ' ').trim()
+    if (!kw) continue
+    if (kw.length > 24) kw = kw.slice(0, 24).trim()
+    const k = kw.toLowerCase()
+    if (seen.has(k)) continue
+    seen.add(k)
+    out.push(kw)
+    if (out.length >= Math.max(1, Math.min(12, Number(maxKeywords) || 6))) break
+  }
+  if (kind === 'abstract' && !abstract) throw new Error('模型没有返回可用的摘要，请重试')
+  if (kind === 'keywords' && !out.length) throw new Error('模型没有返回可用的关键词，请重试')
+  if (kind === 'both' && !abstract && !out.length) throw new Error('模型没有返回可用的摘要或关键词，请重试')
+  return { abstract, keywords: out }
+}

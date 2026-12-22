@@ -103,6 +103,7 @@
         status.textContent = '正在保存导出格式…'
         try {
           await styleProfileSaveToProject(normalizeStyleProfile(draft), '')
+          if (typeof applyAppearance === 'function') { try { applyAppearance() } catch { /* ignore */ } }
           status.className = 'wd-form-hint'
           status.textContent = '所有更改自动保存'
         } catch (e) {
@@ -352,6 +353,11 @@
         ),
         footer: [
           h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了'),
+          (() => {
+            const mk = /^structure\.abstract\./.test(it.ruleId) ? 'abstract' : /^structure\.keywords\./.test(it.ruleId) ? 'keywords' : ''
+            if (!mk) return null
+            return h('button', { class: 'wd-btn wd-btn-sm wd-meta-ai-btn', type: 'button', dataset: { acAiMeta: mk }, title: 'AI 根据章节与正文生成' + (mk === 'abstract' ? '摘要' : '关键词') + '草稿，预览确认后写回项目信息', onClick: () => { closeAllModals(); if (typeof openMetaGenerateModal === 'function') openMetaGenerateModal(mk, { reopenSettings: false }) } }, ic('spark', 13), mk === 'abstract' ? 'AI 生成摘要' : 'AI 生成关键词')
+          })(),
           actionLabel && runAction
             ? h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { acDetailGo: '1' }, onClick: () => { closeAllModals(); runAction() } }, actionLabel)
             : null,

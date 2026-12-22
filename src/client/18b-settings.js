@@ -149,6 +149,7 @@
       { panel: 'project-info', label: '题名', text: '题目 项目名称 标题 name' },
       { panel: 'project-info', label: '副标题', text: 'subtitle' },
       { panel: 'project-info', label: '作者', text: '作者 author 机构 单位' },
+      { panel: 'project-info', label: '摘要', text: '摘要 abstract 概述' },
       { panel: 'project-info', label: '关键词', text: '关键词 keywords 主题词' },
       { panel: 'project-info', label: '基金 / 项目资助', text: '基金 资助 funding' },
       { panel: 'project-info', label: '计划完成日期', text: '日期 计划 due' },
@@ -885,8 +886,53 @@
         wireText(authorIn, v => patchProject({ meta: { author: String(v || '').trim() } }, '项目设置已保存'))
         const affIn = mkInput(meta.affiliation, '如：西南交通大学外国语学院', { projectAffiliationInput: '1' })
         wireText(affIn, v => patchProject({ meta: { affiliation: String(v || '').trim() } }, '项目设置已保存'))
-        const kwIn = mkInput(meta.keywords, '用逗号或分号分隔，如：翻译研究；《鹿鼎记》；语料库', { projectKeywordsInput: '1' })
-        wireText(kwIn, v => patchProject({ meta: { keywords: String(v || '').trim() } }, '项目设置已保存'))
+        // #2 关键词 chip 输入：回车 / 逗号 / 分号 / 失焦添加，点 × 移除；底层仍存成「；」分隔字符串（与导出、现有检查兼容）
+        let kwList = (typeof metaKeywordsList === 'function' ? metaKeywordsList(meta.keywords) : String(meta.keywords || '').split(/[;；,，、]/).map(x => x.trim()).filter(Boolean))
+        const kwChips = h('div', { class: 'wd-kw-chips', dataset: { projectKeywordsChips: '1' } })
+        const kwIn = mkInput('', '输入关键词后回车添加…', { projectKeywordsInput: '1' })
+        kwIn.className = 'wd-input wd-kw-entry'
+        kwIn.disabled = archived
+        const paintKwChips = () => {
+          kwChips.innerHTML = ''
+          for (const kw of kwList) {
+            const x = h('button', { class: 'wd-kw-x', type: 'button', title: '移除这个关键词', 'aria-label': '移除关键词 ' + kw, disabled: archived, dataset: { projectKeywordRemove: kw }, onClick: () => { kwList = kwList.filter(k => k !== kw); paintKwChips(); void commitKw() } }, '×')
+            kwChips.appendChild(h('span', { class: 'wd-kw-chip', dataset: { projectKeywordChip: kw } }, h('span', null, kw), x))
+          }
+          if (!kwList.length) kwChips.appendChild(h('span', { class: 'wd-kw-empty' }, '还没有关键词'))
+        }
+        const commitKw = async () => {
+          const val = kwList.join('；')
+          if (val === String((S.data.project && S.data.project.meta && S.data.project.meta.keywords) || '')) return
+          return patchProject({ meta: { keywords: val } }, '项目设置已保存')
+        }
+        const addKwFromInput = () => {
+          const raw = String(kwIn.value || '')
+          const pieces = (typeof metaKeywordsList === 'function' ? metaKeywordsList(raw) : raw.split(/[;；,，、]/).map(x => x.trim()).filter(Boolean))
+          let changed = false
+          for (const kw of pieces) {
+            if (!kw) continue
+            if (kwList.some(k => k.toLowerCase() === kw.toLowerCase())) continue
+            if (kwList.length >= 12) { toast('关键词最多 12 个', 'warn'); break }
+            kwList.push(kw.slice(0, 24)); changed = true
+          }
+          kwIn.value = ''
+          if (changed) { paintKwChips(); void commitKw() }
+        }
+        kwIn.addEventListener('keydown', e => {
+          if (!e) return
+          if (e.key === 'Enter' || e.key === ',' || e.key === '，' || e.key === ';' || e.key === '；') { e.preventDefault(); addKwFromInput() }
+          else if (e.key === 'Backspace' && !String(kwIn.value || '').trim() && kwList.length) { kwList = kwList.slice(0, -1); paintKwChips(); void commitKw() }
+        })
+        kwIn.addEventListener('blur', () => { if (String(kwIn.value || '').trim()) addKwFromInput() })
+        paintKwChips()
+        const absIn = h('textarea', { class: 'wd-textarea wd-project-abstract', rows: '5', placeholder: '可手动撰写，或点右上「AI 生成」根据全书内容生成草稿后修改…', dataset: { projectAbstractInput: '1' }, disabled: archived })
+        absIn.value = String(meta.abstract || '')
+        wireText(absIn, v => patchProject({ meta: { abstract: String(v || '').trim() } }, '项目设置已保存'), { delay: 600 })
+        const mkAiMeta = (kind, label) => h('button', {
+          class: 'wd-btn wd-btn-sm wd-meta-ai-btn', type: 'button', dataset: { metaGenerate: kind }, disabled: archived,
+          title: kind === 'abstract' ? 'AI 通读章节与正文，生成摘要草稿（先预览，确认后才写回）' : kind === 'keywords' ? 'AI 根据题名、章节与正文提炼关键词草稿（先预览，确认后才写回）' : 'AI 通读章节与正文，一次生成摘要与关键词草稿（先预览，确认后才写回）',
+          onClick: () => openMetaGenerateModal(kind, { reopenSettings: true }),
+        }, ic('spark', 13), label)
         const fundIn = mkInput(meta.funding, '可选：基金项目名称与编号', { projectFundingInput: '1' })
         wireText(fundIn, v => patchProject({ meta: { funding: String(v || '').trim() } }, '项目设置已保存'))
         const dueIn = mkInput(meta.dueDate, '', { projectDueDateInput: '1' }, { type: 'date' })
@@ -927,12 +973,29 @@
             h('div', { class: 'wd-set-field' }, h('label', null, '机构 / 单位'), affIn),
           ),
         ]))
+        frag.appendChild(sec('摘要与关键词', [
+          h('div', { class: 'wd-set-field' },
+            h('label', { class: 'wd-meta-field-label' }, h('span', null, '摘要'),
+              h('span', { class: 'wd-meta-ai-acts' },
+                mkAiMeta('both', 'AI 生成摘要与关键词'),
+                mkAiMeta('abstract', '只生成摘要'),
+              )),
+            absIn,
+            h('div', { class: 'wd-set-row-d' }, '摘要与关键词会用于导出前置部分与规范检查；AI 生成只给草稿，采用前可逐字修改。'),
+          ),
+          h('div', { class: 'wd-set-field' },
+            h('label', { class: 'wd-meta-field-label' }, h('span', null, '关键词 / 主题词'),
+              h('span', { class: 'wd-meta-ai-acts' }, mkAiMeta('keywords', 'AI 生成关键词')),
+            ),
+            h('div', { class: 'wd-kw-editor' }, kwChips, kwIn),
+            h('div', { class: 'wd-set-row-d' }, '回车或逗号添加，点 × 移除；建议 3–5 个，每个 2–8 个字。'),
+          ),
+        ]))
         frag.appendChild(sec('文体与目标', [
           h('div', { class: 'wd-set-grid2' },
             h('div', { class: 'wd-set-field' }, h('label', null, '文体 / 写作类型'), kindSel),
             h('div', { class: 'wd-set-field' }, h('label', null, '全书目标字数'), targetIn),
           ),
-          h('div', { class: 'wd-set-field' }, h('label', null, '关键词 / 主题词'), kwIn),
           h('div', { class: 'wd-set-field' }, h('label', null, '基金 / 项目资助（可选）'), fundIn),
         ]))
         frag.appendChild(sec('计划与体例', [

@@ -1011,6 +1011,31 @@ export function insertRichTable(view, rows = 3, cols = 3) {
   } catch { return false }
 }
 
+/** 当前表格上下文：光标是否在表格内、是否选了多格可合并、当前单元格是否跨行/列可拆分。 */
+export function richTableInfo(view) {
+  try {
+    if (!view || !view.state || !isInTable(view.state)) return { inTable: false, canMerge: false, canSplit: false, cells: 0 }
+    const state = view.state
+    let cells = 1
+    try {
+      const rect = selectedRect(state)
+      cells = Math.max(1, (rect.right - rect.left) * (rect.bottom - rect.top))
+    } catch { cells = 1 }
+    let cellNode = null
+    const sel = state.selection
+    if (sel && sel.$anchorCell && sel.$anchorCell.nodeAfter) cellNode = sel.$anchorCell.nodeAfter
+    if (!cellNode) {
+      const $from = state.selection.$from
+      for (let d = $from.depth; d > 0; d--) {
+        const n = $from.node(d)
+        if (n && (n.type.name === 'table_cell' || n.type.name === 'table_header')) { cellNode = n; break }
+      }
+    }
+    const canSplit = !!(cellNode && cellNode.attrs && ((Number(cellNode.attrs.colspan) || 1) > 1 || (Number(cellNode.attrs.rowspan) || 1) > 1))
+    return { inTable: true, canMerge: cells > 1, canSplit, cells }
+  } catch { return { inTable: false, canMerge: false, canSplit: false, cells: 0 } }
+}
+
 /** 当前选区是否在表格内。 */
 export function richInTable(view) {
   if (!view) return false
