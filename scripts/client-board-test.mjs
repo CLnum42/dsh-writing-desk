@@ -820,7 +820,7 @@ function selectChapter(key) {
   client.closeMenus()
   rebuild()
   const tabs = libRegion().querySelectorAll('.wd-lib-tab')
-  check('素材页签是「笔记｜批注｜文献｜资料」，不再有「引用」页签', tabs.length === 4 && textOf(tabs[0]).startsWith('笔记') && textOf(tabs[1]).startsWith('批注') && textOf(tabs[2]).startsWith('文献') && textOf(tabs[3]).startsWith('资料') && !tabs.some(t => textOf(t).includes('引用')), tabs.map(textOf))
+  check('素材页签是「笔记｜批注｜文献｜资料｜对话」，不再有「引用」页签', tabs.length === 5 && textOf(tabs[0]).startsWith('笔记') && textOf(tabs[1]).startsWith('批注') && textOf(tabs[2]).startsWith('文献') && textOf(tabs[3]).startsWith('资料') && textOf(tabs[4]).startsWith('对话') && !tabs.some(t => textOf(t).includes('引用')), tabs.map(textOf))
   check('「文献」计数是文献池条数，「资料」计数是资料池条数', tabs[2].classList.contains('wd-lib-tab-ref') && tabs[2].classList.contains('wd-lib-tab') && textOf(tabs[2]).includes(String(S.data.refs.length)) && tabs[3].classList.contains('wd-lib-tab-file') && textOf(tabs[3]).includes(String((S.data.files || []).length)), tabs.map(textOf))
   check('「批注」单独计数，且笔记计数不含批注', textOf(tabs[0]).includes(String(4)) && !textOf(tabs[0]).includes(String(S.data.notes.length)) && textOf(tabs[1]).includes(String(1)), tabs.map(textOf))
   check('笔记页保留笔记计数，且不再有「清单｜整理」切换（改由顶栏四段驱动）', !findByText(libRegion(), '.wd-seg-btn', '整理'))
@@ -1628,7 +1628,7 @@ function selectChapter(key) {
   rebuild(); await sleep(20)
 
   const tabs = libRegion().querySelectorAll('.wd-lib-tab')
-  check('素材四个页签：笔记 4 / 批注 3 / 文献 2 / 资料 N', tabs.length === 4 && textOf(tabs[0]).includes('4') && textOf(tabs[1]).includes('3') && textOf(tabs[2]).includes('2') && textOf(tabs[3]).includes(String((S.data.files || []).length)), tabs.map(textOf))
+  check('素材五个页签：笔记 4 / 批注 3 / 文献 2 / 资料 N / 对话', tabs.length === 5 && textOf(tabs[0]).includes('4') && textOf(tabs[1]).includes('3') && textOf(tabs[2]).includes('2') && textOf(tabs[3]).includes(String((S.data.files || []).length)) && textOf(tabs[4]).startsWith('对话'), tabs.map(textOf))
 
   // 切到批注页
   await client.switchLibTab('annos')

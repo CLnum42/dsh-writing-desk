@@ -375,6 +375,7 @@ function candidateFromChunk(chunk, baseMode, rank, score, origin) {
     ...(chunk.truncated || fullText.length > excerpt.length
       ? { truncated: true, sourceChars: Number(chunk.sourceChars) || fullText.length }
       : { truncated: false }),
+    ...(chunk.match ? { match: chunk.match } : {}),
   }
 }
 
