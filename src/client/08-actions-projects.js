@@ -130,7 +130,7 @@
     async function deleteProjectFlow(project, { current = false } = {}) {
       if (!project || !project.id) return false
       const stats = current ? (S.data.stats || project) : project
-      const summary = `章节 ${stats.chapterCount || 0} · 笔记 ${stats.noteCount || 0}${stats.annotationCount ? ` · 批注 ${stats.annotationCount}` : ''} · 资料 ${stats.fileCount || 0} · 文献 ${stats.refCount || 0}`
+      const summary = `章节 ${stats.chapterCount || 0} · 笔记 ${stats.noteCount || 0}${stats.annotationCount ? ` · 批注 ${stats.annotationCount}` : ''} · 文献 ${stats.refCount || 0}`
       const base = `确定把项目「${project.name}」移到回收站吗？\n包含：${summary}。\n不会删除 Zotero 中的集合；移到回收站后可从「回收站」恢复。`
       const ok = project.important
         ? await confirmTypedDialog({

@@ -11,10 +11,9 @@
     let libDetailObjUrl = null  // 图片预览的 blob URL（切走 / 关闭时 revoke）
     let libDetailReqSeq = 0     // 异步加载序号：慢响应回来时若已切到别的条目就丢弃
 
-    /** 详情对应的页签：文献落「文献」；本机文件落「资料」；Zotero 批注落「批注」；其余笔记落「笔记」。 */
+    /** 详情对应的页签：文献落「文献」；Zotero 批注落「批注」；对话落「对话」；其余笔记落「笔记」。 */
     function libDetailTabOf(kind, id) {
       if (kind === 'ref') return 'refs'
-      if (kind === 'file') return 'files'
       if (kind === 'chat') return 'chats'
       if (kind === 'note' && id) {
         const n = (S.data.notes || []).find(x => x.id === id)
@@ -203,8 +202,6 @@
       if (kind === 'note' && targetId) {
         const n = await ensureNoteFull(targetId)
         if (!n || seq !== libDetailReqSeq || !S.data.project || S.data.project.id !== pid) return
-      } else if (kind === 'file') {
-        if (!S.data.files.find(f => f.id === targetId)) return
       } else if (kind === 'ref') {
         if (!S.data.refs.find(r => r.key === targetId)) return
       }
@@ -236,7 +233,7 @@
     }
 
     async function switchLibTab(k) {
-      const nextTab = k === 'refs' ? 'refs' : k === 'annos' ? 'annos' : k === 'files' ? 'files' : k === 'chats' ? 'chats' : 'notes'   // 只认「笔记」「批注」「文献」「资料」「对话」五个页签
+      const nextTab = k === 'refs' ? 'refs' : k === 'annos' ? 'annos' : k === 'chats' ? 'chats' : 'notes'   // 只认「笔记」「批注」「文献」「对话」四个页签（旧偏好里的 files 统一落到笔记）
       const onBoard = S.ui.mode === 'library' && S.ui.noteView === 'board'
       if (S.ui.libTab === nextTab && !onBoard) return
       if (!(await flushLibDetailNote())) return
@@ -249,7 +246,7 @@
       S.ui.refNavOpen = navOn
       if (nextTab !== 'notes' && S.transient.noteSelectMode) { S.transient.noteSelectMode = false; S.transient.noteSel.clear() }
       if (nextTab !== 'annos' && S.transient.annoSelectMode) { S.transient.annoSelectMode = false; if (S.transient.annoSel && S.transient.annoSel.clear) S.transient.annoSel.clear() }
-      // 在 ② 大纲里点子页签 = 回到 ① 素材的对应页签（否则顶栏还停在「大纲」而内容已经变成文献 / 资料 / 批注）
+      // 在 ② 大纲里点子页签 = 回到 ① 素材的对应页签（否则顶栏还停在「大纲」而内容已经变成文献 / 批注）
       if (onBoard) S.ui.noteView = 'list'
       // 三个页签各有自己的筛选语义：切换时清掉共用的关键词 / 颜色，避免把笔记筛选带进批注或反过来
       S.ui.noteFilter = ''
@@ -259,8 +256,6 @@
       // 从 ② 大纲点回子页签时顶栏段位也要跟着回到 ①，必须整页重绘（只刷 lib region 顶栏会停留在大纲）
       if (onBoard && typeof render === 'function') { render(); return }
       refreshRegion('lib')
-      // 切到文献页签时补一次概览（若后台准备还没跑过；20 秒内的重复调用会自行去重）
-      if ((nextTab === 'refs' || nextTab === 'files') && typeof fulltextSchedulePrepare === 'function') { try { fulltextSchedulePrepare({ delayMs: 300 }) } catch { /* ignore */ } }
     }
 
     function focusLibDetailNote(focusTitle) {
@@ -288,13 +283,6 @@
       )
     }
 
-    /** 资料右栏空状态：三栏布局始终保留右侧资料预览区。 */
-    function renderFileDetailEmpty() {
-      return h('section', { class: 'wd-lib-detail wd-lib-detail-empty', 'aria-label': '资料详情' },
-        emptyState({ icon: 'folder', title: '从中间选一份资料', block: true }),
-      )
-    }
-
     /** ① 批注右栏空状态：不提供「新建」（批注只来自 Zotero），只留一句短标题。 */
     function renderAnnoDetailEmpty() {
       return h('section', { class: 'wd-lib-detail wd-lib-detail-empty', 'aria-label': '批注阅读' },
@@ -313,7 +301,6 @@
         if (note && typeof isAnnotationNote === 'function' && isAnnotationNote(note)) return renderAnnotationDetail(backLabel, note)
         return renderNoteDetail(backLabel)
       }
-      if (d.kind === 'file') return renderFileDetail(d.id, backLabel)
       return renderRefDetail(d.id, backLabel)
     }
 
@@ -372,7 +359,7 @@
         : note.source.kind === 'zotero-note' ? `来自 Zotero 笔记（条目 ${note.source.itemKey}）`
           : note.source.kind === 'file-block' ? `来自文件 ${note.source.fileName || ''}${note.source.heading ? ' · ' + note.source.heading : ''}`
             : note.source.kind === 'image-file' ? `来自本机图片 ${note.source.fileName || ''}（图片本身 + 你写的说明）`
-              : note.source.kind === 'local-file' ? `来自资料 ${note.source.fileName || ''}（${note.source.fileKind === 'docx' ? 'Word 已转为 Markdown' : '全文导入'}）` : ''
+              : note.source.kind === 'local-file' ? `来自本地文件 ${note.source.fileName || ''}（${note.source.fileKind === 'docx' ? 'Word 已转为 Markdown' : note.source.fileKind === 'pdf' ? 'PDF 已提取文字' : '全文导入'}）` : ''
       const keep = note.source.kind === 'file-block' ? '再次从这份文件导入时会跳过已导入的段落，保留你的修改。'
         : note.source.kind === 'image-file' ? '图片笔记的图片和说明由你掌握，不会被覆盖。'
           : note.source.kind === 'local-file' ? '这是独立笔记，内容由你掌握，不会被覆盖。'
@@ -1482,246 +1469,6 @@
       )
     }
 
-    /* —— 资料（本机文件）：表格预览（P2：csv / tsv 客户端解析；xlsx 服务端解析） —— */
-
-    /** 解析 CSV / TSV 文本为二维数组（支持双引号包裹与 "" 转义；最多 200 行 × 40 列）。 */
-    function parseDelimitedText(text, delim) {
-      const src = String(text || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
-      const rows = []
-      let row = []
-      let cell = ''
-      let inQ = false
-      for (let i = 0; i < src.length && rows.length < 200; i++) {
-        const ch = src[i]
-        if (inQ) {
-          if (ch === '"') {
-            if (src[i + 1] === '"') { cell += '"'; i++ } else inQ = false
-          } else cell += ch
-        } else if (ch === '"') inQ = true
-        else if (ch === delim) { row.push(cell); cell = '' }
-        else if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = '' }
-        else cell += ch
-      }
-      if ((cell !== '' || row.length) && rows.length < 200) { row.push(cell); rows.push(row) }
-      return rows.filter(r => r.some(c => String(c).trim() !== '')).map(r => r.slice(0, 40))
-    }
-
-    /** 二维数组 → 可滚动的只读表格（首行作表头；单元格 title 显示全文）。 */
-    function buildTablePreview(rows) {
-      const cols = rows.reduce((n, r) => Math.max(n, Math.min(40, r.length)), 0)
-      if (!rows.length || !cols) return h('div', { class: 'wd-form-hint' }, '（表格为空）')
-      const head = rows[0]
-      const thead = h('thead', null, h('tr', null, ...Array.from({ length: cols }, (_, ci) => {
-        const v = String(head[ci] == null ? '' : head[ci])
-        return h('th', { title: v }, v || ' ')
-      })))
-      const tbody = h('tbody', null, ...rows.slice(1).map(r => h('tr', null, ...Array.from({ length: cols }, (_, ci) => {
-        const v = String(r[ci] == null ? '' : r[ci])
-        return h('td', { title: v }, v)
-      }))))
-      const table = h('table', { class: 'wd-filetable' }, thead, tbody)
-      return h('div', { class: 'wd-filetable-wrap', dataset: { fileTable: '1' } }, table)
-    }
-
-    /* —— 资料（本机文件）：右侧预览 —— */
-
-    function renderFileDetail(fileId, backLabel = '列表') {
-      const file = S.data.files.find(f => f.id === fileId)
-      if (!file) { S.ui.libDetail = null; return null }
-      const body = h('div', { class: 'wd-lib-detail-body col' })
-      const stateHint = h('span', { class: 'wd-form-hint' })
-      const state = { error: '' }
-      const paintState = () => {
-        if (state.error) { stateHint.className = 'wd-err-text'; stateHint.textContent = state.error }
-        else { stateHint.className = 'wd-form-hint'; stateHint.textContent = '' }
-      }
-      const seq = libDetailReqSeq
-      if (file.kind === 'image') {
-        const wrap = h('div', { class: 'wd-mediawrap wd-lib-detail-media' }, '加载图片中…')
-        body.appendChild(wrap)
-        if (libDetailObjUrl) {
-          wrap.innerHTML = ''
-          wrap.appendChild(h('img', { src: libDetailObjUrl, alt: file.name }))
-        } else {
-          api(`/projects/${S.data.project.id}/files/${file.id}/raw`, { raw: true })
-            .then(res => res.blob())
-            .then(blob => {
-              if (seq !== libDetailReqSeq || !isActiveLibDetail('file', file.id)) return
-              releaseLibDetailBlob()
-              libDetailObjUrl = URL.createObjectURL(blob)
-              wrap.innerHTML = ''
-              wrap.appendChild(h('img', { src: libDetailObjUrl, alt: file.name }))
-            })
-            .catch(e => { wrap.textContent = '图片加载失败：' + e.message })
-        }
-      } else if (file.kind === 'audio') {
-        const wrap = h('div', { class: 'wd-mediawrap wd-lib-detail-media' })
-        wrap.appendChild(h('audio', { controls: true, preload: 'metadata', src: fileRawUrl(file) }))
-        body.appendChild(wrap)
-      } else if (file.kind === 'video') {
-        const wrap = h('div', { class: 'wd-mediawrap wd-lib-detail-media' })
-        wrap.appendChild(h('video', { controls: true, preload: 'metadata', src: fileRawUrl(file) }))
-        body.appendChild(wrap)
-      } else if (file.kind === 'pdf') {
-        body.classList.add('wd-no-scroll')
-        body.appendChild(h('iframe', { class: 'wd-pdfwrap wd-pdfwrap-full', src: fileRawUrl(file), title: file.name }))
-        if (file.hasText || file.text) {
-          body.appendChild(h('div', { class: 'wd-form-hint wd-lib-detail-fixed' }, '已提取 PDF 文字，可用于导入章节大纲；如需完整阅读或批注，请点击「用默认应用打开」。'))
-        }
-      } else if (/\.(csv|tsv)$/i.test(String(file.name || '')) || /\.xlsx$/i.test(String(file.name || ''))) {
-        const lowerName = String(file.name || '').toLowerCase()
-        const isXlsx = lowerName.endsWith('.xlsx')
-        const hint = h('div', { class: 'wd-form-hint wd-lib-detail-fixed', dataset: { fileTableHint: '1' } }, '表格预览：读取中…')
-        const tabsEl = h('div', { class: 'wd-filetable-tabs' })
-        const tableHost = h('div', { class: 'wd-filetable-host' }, h('div', { class: 'wd-form-hint' }, '加载表格中…'))
-        body.appendChild(hint)
-        if (isXlsx) body.appendChild(tabsEl)
-        body.appendChild(tableHost)
-        if (isXlsx) {
-          api(`/projects/${S.data.project.id}/files/${file.id}/table`)
-            .then(r => {
-              if (seq !== libDetailReqSeq || !isActiveLibDetail('file', file.id)) return
-              const sheets = (r && Array.isArray(r.sheets) ? r.sheets : []).filter(sh => sh && Array.isArray(sh.rows))
-              if (!sheets.length) { hint.textContent = '表格为空'; tableHost.innerHTML = ''; return }
-              let cur = 0
-              const paint = () => {
-                const sh = sheets[cur]
-                hint.textContent = `表格预览（${sh.name} · ${sh.rowCount || sh.rows.length} 行 × ${sh.colCount || 0} 列${sh.truncated ? ' · 仅显示前 200 行' : ''}）—— 可用底部按钮导入或打开原表：`
-                tabsEl.innerHTML = ''
-                if (sheets.length > 1) {
-                  sheets.forEach((shx, i) => tabsEl.appendChild(h('button', {
-                    class: 'wd-filetable-tab' + (i === cur ? ' is-active' : ''), type: 'button', dataset: { fileSheet: String(i) },
-                    onClick: () => { cur = i; paint() },
-                  }, shx.name || ('Sheet' + (i + 1)))))
-                }
-                tableHost.innerHTML = ''
-                tableHost.appendChild(buildTablePreview(sh.rows || []))
-              }
-              paint()
-            })
-            .catch(e => {
-              hint.textContent = '读取表格失败：' + ((e && e.message) || String(e)) + '（可用默认应用打开查看）'
-              tableHost.innerHTML = ''
-            })
-        } else {
-          const delim = lowerName.endsWith('.tsv') ? '\t' : ','
-          const label = delim === '\t' ? 'TSV' : 'CSV'
-          const applyRows = txt => {
-            const rows = parseDelimitedText(txt, delim)
-            if (!rows.length) { hint.textContent = '表格为空'; tableHost.innerHTML = ''; return }
-            hint.textContent = `表格预览（${label} · ${rows.length} 行 × ${rows.reduce((n, r) => Math.max(n, r.length), 0)} 列）—— 可在底部「整份导入为笔记」或复制片段：`
-            tableHost.innerHTML = ''
-            tableHost.appendChild(buildTablePreview(rows))
-          }
-          const cached = file.text || (S.cache.fileText ? S.cache.fileText[file.id] : undefined)
-          if (file.text || (cached !== undefined && (file.hasText || file.text))) applyRows(cached || '')
-          else if (file.hasText) {
-            api(`/projects/${S.data.project.id}/files/${file.id}/text`)
-              .then(r => {
-                const txt = r.text || ''
-                S.cache.fileText = S.cache.fileText || {}
-                S.cache.fileText[file.id] = txt
-                if (seq === libDetailReqSeq && isActiveLibDetail('file', file.id)) applyRows(txt)
-              })
-              .catch(e => { hint.textContent = '读取表格失败：' + ((e && e.message) || String(e)) })
-          } else applyRows('')
-        }
-      } else if (file.kind === 'docx' || file.kind === 'markdown' || file.kind === 'txt' || file.kind === 'doc' || file.hasText || file.text) {
-        const hasText = Boolean(file.hasText || file.text)
-        body.appendChild(h('div', { class: 'wd-form-hint wd-lib-detail-fixed' },
-          hasText ? `已提取的可编辑文字（${fmtSize(file.size)}）—— 可用于导入大纲或复制片段到笔记：` : `文件类型：${kindLabel(file.kind)}（未提取文字，可用默认应用打开查看）`))
-        const cached = S.cache.fileText ? S.cache.fileText[file.id] : undefined
-        const pre = h('pre', { class: 'wd-filepre wd-filepre-full' }, file.text || (cached !== undefined ? (cached || '（无文字内容）') : (hasText ? '加载文字中…' : '（无文字内容）')))
-        body.appendChild(pre)
-        if (!file.text && cached === undefined && hasText) {
-          api(`/projects/${S.data.project.id}/files/${file.id}/text`)
-            .then(r => {
-              const txt = r.text || ''
-              S.cache.fileText = S.cache.fileText || {}
-              S.cache.fileText[file.id] = txt
-              pre.textContent = txt || '（无文字内容）'
-            })
-            .catch(e => { pre.textContent = '读取文字失败：' + e.message })
-        }
-      } else {
-        body.appendChild(h('div', { class: 'wd-form-hint wd-lib-detail-fixed' }, `文件类型：${kindLabel(file.kind)}（${fmtSize(file.size)}），不支持内置预览，请点击「用默认应用打开」查看。`))
-      }
-
-      // P3：资料页签的 PDF / DOCX / HTML / TXT / Markdown / EPUB 与 Zotero 附件共用同一个派生全文层（docId = file-<fid>）
-      const ftEligible = file.kind === 'pdf' || file.kind === 'docx' || file.kind === 'markdown' || file.kind === 'txt'
-        || /\.(html?|xhtml|epub)$/i.test(String(file.name || ''))
-      if (ftEligible && typeof fileFulltextPanel === 'function') {
-        try { body.appendChild(fileFulltextPanel(file)) } catch { /* 全文面板失败不影响资料预览 */ }
-      }
-
-      const kindStr = String(file.kind || '')
-      const isImageFile = kindStr === 'image'
-      const canNote = (typeof IMPORT_NOTE_TEXT_KINDS !== 'undefined' && IMPORT_NOTE_TEXT_KINDS.includes(kindStr)) || isImageFile
-      const canChunks = typeof IMPORT_NOTE_TEXT_KINDS !== 'undefined' && IMPORT_NOTE_TEXT_KINDS.includes(kindStr)
-      const canOutline = file.kind === 'docx' || file.kind === 'markdown' || file.kind === 'txt' || (file.kind === 'pdf' && Boolean(file.hasText || file.text))
-      const footer = [
-        h('button', { class: 'wd-btn wd-btn-danger', onClick: async () => {
-          const ok = await confirmDialog({ title: '删除资料', message: `确定删除资料「${file.name}」吗？`, confirmText: '删除', danger: true })
-          if (!ok) return
-          try {
-            const r = await api(`/projects/${S.data.project.id}/files/${file.id}`, { method: 'DELETE' })
-            S.data.files = S.data.files.filter(f => f.id !== file.id)
-            if (r && Array.isArray(r.chapters)) { S.data.outline = r.chapters; markOutlineSynced() }
-            if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
-            S.transient.fileSel.delete(file.id)
-            resetLibDetail()
-            S.ui.libDetail = null
-            refreshChapterView()
-            toast('资料已删除（原文件已备份到项目 .trash 目录）')
-          } catch (e) {
-            state.error = e && e.message ? e.message : String(e)
-            paintState()
-          }
-        } }, '删除'),
-        h('span', { class: 'grow' }),
-        stateHint,
-        canNote ? h('button', {
-          class: 'wd-btn wd-btn-primary', type: 'button', dataset: { fileImportNote: '1' },
-          title: isImageFile ? '用这张图片生成一条图片笔记（可改标题和说明）' : '把整份文件转成一条完整的笔记',
-          onClick: () => importArchivedFileAsNote(file, isImageFile ? 'image' : 'text'),
-        }, isImageFile ? '生成图片笔记' : '整份导入为笔记') : null,
-        canChunks ? h('button', {
-          class: 'wd-btn', type: 'button', dataset: { fileImportChunks: '1' },
-          title: '把文件切成段落，挑选其中几段导入为笔记',
-          onClick: () => { openZoteroPicker({ fileId: file.id }) },
-        }, '挑选段落…') : null,
-        canOutline ? h('button', { class: 'wd-btn', onClick: async () => {
-          try {
-            if (!(await flushSave())) { state.error = '当前大纲尚未保存成功，请先处理保存问题'; paintState(); return }
-            const r = await api(`/projects/${S.data.project.id}/outline/import`, { method: 'POST', body: { fileId: file.id, mode: S.data.outline.length ? 'append' : 'replace', baseRevision: S.data.outlineRevision } })
-            S.data.outline = r.chapters
-            markOutlineSynced()
-            if (typeof r.revision === 'number') S.data.outlineRevision = r.revision
-            setSaveState('saved')
-            resetLibDetail()
-            S.ui.libDetail = null
-            refreshChapterView()
-            toast(`已从资料导入 ${r.imported} 个章节`)
-          } catch (e) {
-            state.error = e && e.message ? e.message : String(e)
-            paintState()
-            if (e && e.code === 'OUTLINE_CONFLICT') { try { const latest = await api(`/projects/${S.data.project.id}/outline`); S.data.outline = latest.chapters || []; S.data.outlineRevision = latest.revision || 0; markOutlineSynced(); refreshChapterView() } catch { /* ignore */ } }
-          }
-        } }, '导入为章节大纲') : null,
-        h('button', { class: 'wd-btn', onClick: () => openExternal('file', file.id) }, ic('external', 13), '用默认应用打开'),
-      ]
-
-      return h('div', { class: 'wd-lib-detail', 'data-detail-kind': 'file' },
-        h('div', { class: 'wd-lib-detail-head' },
-          h('button', { class: 'wd-iconbtn wd-lib-detail-back', title: '返回' + backLabel, 'aria-label': '返回' + backLabel, onClick: () => closeLibDetail() }, ic('left', 14)),
-          h('div', { class: 'wd-lib-detail-title', title: file.relPath || file.name }, file.name),
-          h('button', { class: 'wd-iconbtn', title: '关闭（Esc）', 'aria-label': '关闭资料预览', onClick: () => closeLibDetail() }, ic('close', 14)),
-        ),
-        body,
-        h('div', { class: 'wd-lib-detail-foot' }, footer),
-      )
-    }
-
     /* —— 文献：右侧详情 —— */
 
     function renderRefDetail(refKey, backLabel = '列表') {
@@ -1753,7 +1500,6 @@
           row('所属集合：', collPaths.join('；')),
           row('标签：', (ref.tags || []).join('；')),
           ref.abstractNote ? h('div', { class: 'row', style: { marginTop: '8px' } }, h('span', { class: 'k' }, '摘要：'), h('div', null, ref.abstractNote)) : null,
-          typeof refFulltextPanel === 'function' ? refFulltextPanel(ref) : null,
         ),
         h('div', { class: 'wd-lib-detail-foot' },
           h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '修正这篇文献在写作台里的引用字段（不会写回 Zotero）', onClick: () => openRefOverrideModal(ref) }, ic('pen', 13), ovFields.length ? `修正引用字段（${ovFields.length}）` : '修正引用字段'),

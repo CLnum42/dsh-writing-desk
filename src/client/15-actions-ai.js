@@ -106,7 +106,6 @@
       if (m.requirementIncluded) bits.push(m.inheritedRequirement ? '写作要求（继承）✓' : '写作要求 ✓')
       if (m.prevTailIncluded) bits.push('前一节结尾 ✓')
       bits.push(`关联笔记 ${m.notesSent || 0}/${m.notesTotal || 0}${m.notesTitledOnly ? `（${m.notesTitledOnly} 条仅标题）` : ''}`)
-      if (m.filesTotal) bits.push(`资料 ${m.filesSent || 0}/${m.filesTotal}`)
       bits.push(`可用文献 ${m.refsTotal || 0} 篇`)
       bits.push(`模型 ${model}`)
       lines.push(`章节：${p.chapterTitle || '未命名章节'}`)
@@ -116,7 +115,6 @@
       lines.push(`写作要求：${m.requirementIncluded ? (m.inheritedRequirement ? '继承自上级要求' : '已填写') : '未填写'}`)
       lines.push(`上一部分结尾：${m.prevTailIncluded ? '已带入（仅作衔接参考）' : '无'}`)
       lines.push(`关联笔记：送入 ${m.notesSent || 0}/${m.notesTotal || 0} 条${m.notesTitledOnly ? `；因篇幅预算另有 ${m.notesTitledOnly} 条仅列标题` : ''}`)
-      if (m.filesTotal) lines.push(`关联资料：送入正文 ${m.filesSent || 0}/${m.filesTotal} 份${m.filesOther ? `；${m.filesOther} 份仅登记` : ''}${m.filesSkipped ? `；${m.filesSkipped} 份超出篇幅预算未送入` : ''}`)
       lines.push(`可用文献：${m.refsTotal || 0} 篇${m.refsRestricted ? `（本章指定范围；项目池内共 ${m.refsPoolTotal || 0} 篇）` : ''}`)
       lines.push(`模型：${model}`)
       return { summary: bits.join(' · '), lines }
@@ -131,9 +129,6 @@
       const noteIds = typeof scopeNoteIds === 'function' ? scopeNoteIds(chapters, chapterId, 'down') : []
       const knownNotes = new Set((S.data.notes || []).map(n => n.id))
       const noteCount = noteIds.filter(id => knownNotes.has(id)).length
-      const fileIds = typeof scopeFileIds === 'function' ? scopeFileIds(chapters, chapterId, 'down') : []
-      const knownFiles = new Set((S.data.files || []).map(f => f.id))
-      const fileCount = fileIds.filter(id => knownFiles.has(id)).length
       const eff = typeof effectiveRequirement === 'function' ? effectiveRequirement(chapters, chapterId) : { requirement: node.requirement || '' }
       const flat = flattenOutline(chapters)
       const idx = flat.findIndex(x => x.node.id === chapterId)
@@ -152,10 +147,6 @@
         notesTotal: noteCount,
         notesSent: noteCount,
         notesTitledOnly: 0,
-        filesTotal: fileCount,
-        filesSent: fileCount,
-        filesOther: 0,
-        filesSkipped: 0,
         refsTotal: refsAvail,
         refsRestricted: restricted,
         refsPoolTotal: refs.length,

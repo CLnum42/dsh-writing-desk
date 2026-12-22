@@ -340,7 +340,6 @@
           h('span', { class: 'wd-picker-label' }, '来源'),
           h('div', { class: 'wd-seg', role: 'group', 'aria-label': '笔记来源' },
             h('button', { class: 'wd-seg-btn' + (!isFile ? ' on' : ''), role: 'tab', 'aria-selected': String(!isFile), title: '从 Zotero 文献的批注和笔记里挑', onClick: () => switchPickerSource(st, 'zotero') }, ic('book', 12), 'Zotero 文献'),
-            h('button', { class: 'wd-seg-btn' + (isFile ? ' on' : ''), role: 'tab', 'aria-selected': String(isFile), title: '从已归档的 Word / Markdown / 文本文件里切段落来挑', onClick: () => switchPickerSource(st, 'file') }, ic('file', 12), '文件（Word / Markdown）'),
           ),
           h('span', { class: 'grow' }),
           st.fetchedAt ? h('span', { class: 'wd-faint' }, `${isFile ? '读取于' : '抓取于'} ${fmtTime(st.fetchedAt)}`) : null,
@@ -381,7 +380,7 @@
         const allImported = matching.length > 0 && matching.every(pickerImported)
         const msg = isFile
           ? !st.fileId
-            ? '项目里还没有能切成段落的资料（Word / Markdown / 纯文本）。\n可在素材页的「资料」页签点「导入文件」归档，再回来挑选。'
+            ? '项目里还没有可切成段落的本地文件（Word / Markdown / 纯文本）。\n本地文件现在直接由导入中心转为笔记；这里只负责从 Zotero 挑选批注与笔记。'
             : !pool.length
               ? '这份文件没有切出可挑选的段落（标题之外的正文可能是表格、代码块，或文件还没读出文本）。'
               : !matching.length

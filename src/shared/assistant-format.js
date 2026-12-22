@@ -64,7 +64,7 @@ export function extractReadRequests(text, opts) {
       if (!item || typeof item !== 'object') continue
       const kind = String(item.kind || '').trim()
       const id = String(item.id == null ? '' : item.id).trim().slice(0, 200)
-      if (!/^(chapter|plan|note|annotation|ref|refFulltext|fileChunk)$/.test(kind) || !id) continue
+      if (!/^(chapter|plan|note|annotation|ref)$/.test(kind) || !id) continue
       if (valid && !valid.has(`${kind}:${id}`)) continue
       const locator = String(item.locator || '').trim().slice(0, 120)
       if (requests.some(r => r.kind === kind && r.id === id)) continue

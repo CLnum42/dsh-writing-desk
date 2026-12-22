@@ -24,7 +24,8 @@ export const WORKSPACE_REF_MODES = Object.freeze(['fixed', 'retrieved', 'omitted
 export const WORKSPACE_REF_ORIGINS = Object.freeze(['object', 'pin', 'retrieval', 'read'])
 export const WORKSPACE_PINS_LIMIT = 20
 export const WORKSPACE_READ_REQUESTS_LIMIT = 3
-export const WORKSPACE_READABLE_KINDS = Object.freeze(['chapter', 'plan', 'note', 'annotation', 'ref', 'refFulltext', 'fileChunk'])
+// 批次 5 #10/#11：文献全文与「资料」下线后，助手不再能申请读取这两类材料（旧会话里的 refFulltext 引用仍保留为历史参考，只做题录预览）。
+export const WORKSPACE_READABLE_KINDS = Object.freeze(['chapter', 'plan', 'note', 'annotation', 'ref'])
 export const WORKSPACE_OMIT_REASONS = Object.freeze(['off', 'budget', 'duplicate', 'notRelevant', 'other'])
 export const WORKSPACE_ARTIFACT_TYPES = Object.freeze([
   'answer', 'evidence_table', 'structure_proposal', 'work_draft', 'review_report', 'revision_proposal',

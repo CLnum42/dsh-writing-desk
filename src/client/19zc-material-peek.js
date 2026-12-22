@@ -4,8 +4,8 @@
      * 一个入口 openMaterialPeek(ref)，按 ref.sourceType 分发：
      *   note / annotation → 只读弹窗（标题 + 类型徽章 + 正文 + 标签 + 参考片段；底部「在素材中打开」「编辑」「关闭」）
      *   ref               → openRefModal（文献详情）
-     *   refFulltext       → openFulltextReaderForAttachment（全文阅读层，定位到命中页 / 章节）
-     *   fileChunk         → openFileModal（资料预览）
+     *   refFulltext       → 旧版文献全文引用：降级为对应文献的题录详情（全文功能已下线）
+     *   fileChunk         → 旧版资料片段引用：提示资料功能已下线（仅保留历史记录）
      *   chapter / plan / outline → 引用片段只读预览（标题 + 位置 + 摘录；底部「在正文中定位」才跳章节并选中片段）
      * 弹窗只是预览层：不切 S.ui.mode / S.ui.libDetail；只有点「在素材中打开 / 编辑」才跳转。
      */
@@ -14,6 +14,17 @@
 
     function materialPeekPreviewable(ref) {
       return !!(ref && MATERIAL_PEEK_TYPES.includes(ref.sourceType))
+    }
+
+    /** 旧版 refFulltext 引用只存附件 key：在文献池里按附件反查所属文献，用于降级为题录预览。 */
+    function materialPeekRefForAttachment(attKey) {
+      const k = String(attKey || '')
+      if (!k) return null
+      return (S.data.refs || []).find(r => r && (
+        String(r.pdfKey || '') === k
+        || (Array.isArray(r.attachmentKeys) && r.attachmentKeys.some(x => String(x) === k))
+        || (Array.isArray(r.attachments) && r.attachments.some(a => a && String(a.key || '') === k))
+      )) || null
     }
 
     /** 从 refFulltext 的 locator（「PDF 第 3 页 · 字符 10–20」）里取页码；旧数据 / 章节定位返回 0。 */
@@ -175,14 +186,15 @@
         return
       }
       if (type === 'refFulltext') {
-        if (typeof openFulltextReaderForAttachment === 'function') {
-          const p = openFulltextReaderForAttachment(String(ref.sourceId || ''), { locator: ref.locator || '', page: materialPeekPageOf(ref) })
-          if (p && typeof p.catch === 'function') p.catch(e => toast('打开文献全文失败：' + ((e && e.message) || String(e)), 'err'))
-        }
+        // 批次 5 #10：文献全文功能已下线；旧会话里的全文引用降级为对应文献的题录预览。
+        const hit = materialPeekRefForAttachment(ref.sourceId)
+        if (hit && typeof openRefModal === 'function') { openRefModal(hit.key); return }
+        materialPeekMissing('文献', ref)
         return
       }
       if (type === 'fileChunk') {
-        if (typeof openFileModal === 'function') openFileModal(String(ref.sourceId || ''))
+        // 批次 5 #11：资料池已下线；旧资料片段引用只保留历史记录，不再提供预览入口。
+        toast('「资料」功能已下线，这条历史引用仅作记录保留', 'warn')
         return
       }
       toast('这类参考没有可预览的素材', 'warn')

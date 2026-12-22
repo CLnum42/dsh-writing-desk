@@ -68,12 +68,13 @@ const map = buildAssistantProjectMap({ project, chapters, notes, refs, files, fu
     map.text.includes('本轮对象：章节 · 第3章第2节') && map.text.includes('挂接笔记 24 条') && map.text.includes('可引文献 34 篇'))
   check('项目地图：挂接笔记 > 20 条只列 20 个标题 + 总数',
     map.text.includes('挂接 / 相关笔记（20/24 篇）') && map.text.includes('挂接笔记 20') && !map.text.includes('挂接笔记 21'))
-  check('项目地图：有全文的文献 ≤ 30 篇标题并带 refFulltext:<key>',
-    map.counts.fulltexts === 8 && map.readable.filter(x => x.kind === 'refFulltext').length === 8)
+  check('项目地图：文献全文与资料已下线——地图不再列出「有全文的文献 / 资料」，可读取清单也不含 refFulltext / fileChunk',
+    !map.text.includes('有全文的文献') && !map.text.includes('篇有全文') && !map.text.includes('｜资料 ') && !map.text.includes('refFulltext:')
+      && map.readable.every(x => x.kind !== 'refFulltext' && x.kind !== 'fileChunk'))
   check('项目地图：可读取清单只列实际存在的 id，且不含不存在项',
     map.readable.every(x => READABLE_KINDS.includes(x.kind) && x.id) && map.readable.some(x => x.kind === 'chapter' && x.id === 'c3_2')
       && !map.readable.some(x => x.id === 'missing'))
-  check('项目地图：地图文本里的 kind:id 清单与 readable 对应（至少包含 chapter:c3_2 / note:n_link_1 / refFulltext:ATT1）',
+  check('项目地图：地图文本里的 kind:id 清单与 readable 对应（至少包含 chapter:c3_2 / note:n_link_1）',
     /可读取（kind:id）：/.test(map.text) && map.text.includes('chapter:c3_2') && (map.readable.length > 10 ? true : map.text.includes('note:n_link_1')))
 }
 
@@ -187,43 +188,28 @@ const index = buildRetrievalIndex({ chapters, notes, refs, files, fulltexts })
     { kind: 'refFulltext', id: 'ATT1', locator: 'PDF 第 12 页' }, { kind: 'ref', id: 'K1' },
   ], { chapters, notes, refs, files, fulltexts })
   const read2 = readAssistantMaterials([{ kind: 'ref', id: 'K1' }, { kind: 'note', id: 'n_fake' }, { kind: 'bogus', id: 'x' }], { chapters, notes, refs, files, fulltexts })
-  check('延伸阅读：合法 kind 按各自上限取原文（章节 2400 / 规划 1200 / 文献 800 / 全文按页 1200），伪造 id 丢弃',
-    read.refs.length === 3 && read.dropped === 0 && read2.refs.length === 1 && read2.dropped === 2
-      && read.refs.every(r => r.origin === 'read' && r.chars <= 2400)
-      && read.refs.find(r => r.sourceType === 'refFulltext').locator.includes('第 12 页')
-      && read.refs.find(r => r.sourceType === 'refFulltext').excerpt.includes('第十二页')
-      && read2.refs[0].sourceType === 'ref',
+  check('延伸阅读：合法 kind 按各自上限取原文，伪造 id 丢弃；已下线的 refFulltext 申请被忽略并计入 dropped',
+    read.refs.length === 2 && read.refs.every(r => r.origin === 'read' && r.chars <= 2400)
+      && read.refs.some(r => r.sourceType === 'chapter') && read.refs.some(r => r.sourceType === 'plan')
+      && !read.refs.some(r => r.sourceType === 'refFulltext') && read.dropped >= 1
+      && read2.refs.length === 1 && read2.dropped === 2 && read2.refs[0].sourceType === 'ref',
     read.refs.map(r => [r.sourceType, r.sourceId, r.chars, r.locator]))
   check('延伸阅读：最多 3 项申请（超出部分忽略）', readAssistantMaterials([1, 2, 3, 4].map(i => ({ kind: 'note', id: `n_link_${i}` })), { notes }).refs.length === 3)
 }
 
 
-/* ── P2：全文续读（页范围 / 小节 / 越界取最近页）、读取上限 2000、地图显示全文准备概况 ── */
+/* ── 批次 5：全文与资料下线后，地图不再显示全文准备概况，refFulltext 读取申请不再生效 ── */
 {
   const ftP2 = {
     attachmentKey: 'ATT_P2', refKey: 'K_P2', title: 'P2 测试文献', unit: 'page',
-    segments: [
-      { page: 1, heading: 'Introduction', text: '第一页 引言内容。' },
-      { page: 2, heading: null, text: '第二页 方法内容 detailed method.' },
-      { page: 3, heading: null, text: '第三页 结果内容 results.' },
-      { page: 4, heading: 'Conclusion', text: '第四页 结论内容 conclusion.' },
-    ],
+    segments: [{ page: 1, heading: 'Introduction', text: '第一页 引言内容。' }, { page: 2, heading: 'Methods', text: '第二页 方法内容。' }],
   }
-  const ftLong = { attachmentKey: 'ATT_LONG', refKey: 'K_P2', title: '长文', unit: 'page', segments: [{ page: 1, heading: null, text: '长'.repeat(3000) }] }
-  const rd = readAssistantMaterials([
-    { kind: 'refFulltext', id: 'ATT_P2', locator: 'PDF 第 2–3 页' },
-    { kind: 'refFulltext', id: 'ATT_P2', locator: '§Conclusion' },
-    { kind: 'refFulltext', id: 'ATT_LONG' },
-  ], { chapters, notes, refs, files, fulltexts: [ftP2, ftLong] })
-  check('P2 页范围续读：第 2–3 页合并为一段（带页锚，locator 标明页码范围）',
-    !!rd.refs[0] && rd.refs[0].excerpt.includes('第二页') && rd.refs[0].excerpt.includes('第三页')
-      && rd.refs[0].excerpt.includes('<!-- wd:page:2 -->') && rd.refs[0].locator.includes('2–3'), rd.refs[0])
-  check('P2 小节续读：§Conclusion 命中该标题所在页', !!rd.refs[1] && rd.refs[1].excerpt.includes('第四页 结论内容') && (rd.refs[1].locator.includes('§Conclusion') || rd.refs[1].locator.includes('第 4 页')), rd.refs[1])
-  check('P2 全文读取上限提到 2000 字（截断标记正确）', READ_MATERIAL_CHARS.refFulltext === 2000 && !!rd.refs[2] && rd.refs[2].chars === 2000 && rd.refs[2].truncated === true, rd.refs[2] && rd.refs[2].chars)
-  const rdFar = readAssistantMaterials([{ kind: 'refFulltext', id: 'ATT_P2', locator: 'PDF 第 9 页' }], { fulltexts: [ftP2] })
-  check('P2 页越界容错：取最近页（第 4 页）而不是从头读', !!rdFar.refs[0] && rdFar.refs[0].excerpt.includes('第四页') && !rdFar.refs[0].excerpt.includes('第一页'), rdFar.refs[0])
   const mapP2 = buildAssistantProjectMap({ project, chapters, notes, refs, files, fulltexts: [ftP2], fulltextSummary: { needsOcr: 2, todo: 3, converted: 1 } })
-  check('P2 项目地图：素材概况显示已备全文 / 扫描版待识别 / 待准备', mapP2.text.includes('1 篇有全文｜2 篇扫描版待识别｜3 篇待准备') && mapP2.counts.fulltextNeedsOcr === 2 && mapP2.counts.fulltextTodo === 3, mapP2.text.slice(0, 500))
+  check('批次5 项目地图：素材概况只列笔记 / 批注 / 文献，不再显示「有全文 / 扫描版待识别 / 待准备」与资料数',
+    mapP2.text.includes('素材概况：笔记') && mapP2.text.includes('篇') && !mapP2.text.includes('有全文') && !mapP2.text.includes('扫描版待识别')
+      && !mapP2.text.includes('｜资料 ') && !mapP2.text.includes('refFulltext:'), mapP2.text.slice(0, 500))
+  const rd = readAssistantMaterials([{ kind: 'refFulltext', id: 'ATT_P2', locator: 'PDF 第 2 页' }], { chapters, notes, refs, files, fulltexts: [ftP2] })
+  check('批次5 延伸阅读：refFulltext 申请被忽略（dropped=1，refs 为空）', rd.refs.length === 0 && rd.dropped === 1, rd)
 }
 
 console.log(`\nassistant context ok（${passed} 项）`)

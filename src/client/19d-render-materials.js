@@ -15,10 +15,10 @@
 
     function chapterMaterials(chapter) {
       const notes = (chapter.noteIds || []).map(id => S.data.notes.find(n => n.id === id)).filter(Boolean)
-      const files = (chapter.fileIds || []).map(id => S.data.files.find(f => f.id === id)).filter(Boolean)
       const refKeys = chapter.refKeys || []
       const refs = refKeys.map(k => S.data.refs.find(r => r.key === k)).filter(Boolean)
-      return { notes, files, refs, refLimited: refKeys.length > 0 }
+      // 批次 5 #11：旧数据里的 fileIds 仍留在项目文件里，但界面不再读取或展示「资料」材料。
+      return { notes, refs, refLimited: refKeys.length > 0 }
     }
 
     /**
@@ -93,7 +93,7 @@
     function unlinkMaterial(kind, id) {
       const hit = currentDraftRoot()
       if (!hit) return
-      const key = kind === 'note' ? 'noteIds' : kind === 'file' ? 'fileIds' : 'refKeys'
+      const key = kind === 'note' ? 'noteIds' : 'refKeys'
       hit.node[key] = (hit.node[key] || []).filter(x => x !== id)
       if (S.transient.matPreview && S.transient.matPreview.id === id) S.transient.matPreview = null
       scheduleSave()
@@ -151,7 +151,6 @@
         return
       }
       S.transient.matPreview = { kind, id }
-      if (kind === 'file') loadFileText(id)
       if (kind === 'note') {
         const n = S.data.notes.find(x => x.id === id)
         if (n && n.content === undefined) {
@@ -163,15 +162,6 @@
       refreshMaterialPane()
     }
 
-    async function loadFileText(fileId) {
-      if (!S.data.project || S.cache.fileText[fileId] !== undefined) return
-      S.cache.fileText[fileId] = null // loading
-      try {
-        const r = await api(`/projects/${S.data.project.id}/files/${fileId}/text`)
-        S.cache.fileText[fileId] = r.text || ''
-      } catch { S.cache.fileText[fileId] = '' }
-      if (S.transient.matPreview && S.transient.matPreview.kind === 'file' && S.transient.matPreview.id === fileId) refreshRegion('materials')
-    }
 
     function matDetail(kind, it, opts = {}) {
       const id = kind === 'ref' ? it.key : it.id
@@ -182,11 +172,6 @@
         actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openNoteModal(it.id) }, '打开编辑'))
         if (it.source && it.source.kind === 'file-block') actions.push(h('button', { class: 'wd-btn wd-btn-sm', title: '在原文里定位这一段（黄色标记）', onClick: () => openSourceLocateModal(it) }, ic('file', 12), '回到原文'))
         else if (it.source) actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openExternal('note', it.id) }, ic('external', 12), '在 Zotero 中打开'))
-      } else if (kind === 'file') {
-        const t = S.cache.fileText[id]
-        body = h('div', { class: 'wd-mat-text' }, t === null || t === undefined ? '正在读取…' : (t.trim() ? t.slice(0, 1200) : '（没有可提取的文字）'))
-        actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openFileModal(it.id) }, '打开预览'))
-        actions.push(h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openExternal('file', it.id) }, ic('external', 12), '用默认应用打开'))
       } else {
         body = h('div', { class: 'wd-mat-text' },
           h('div', null, refAuthorsLine(it)),
@@ -256,10 +241,9 @@
       const expanded = !!(S.transient.matPreview && S.transient.matPreview.kind === kind && S.transient.matPreview.id === id)
       const isNote = kind === 'note'
       const noteSrc = isNote ? noteSourceLabel(it) : ''
-      const title = isNote ? noteCardLead(it, 90) : kind === 'file' ? it.name : (it.title || it.key)
+      const title = isNote ? noteCardLead(it, 90) : (it.title || it.key)
       const sub = isNote ? (noteSrc || noteKindLabel(it)) + (isNoteTruncated(it) ? ' · 内容异常' : '')
-        : kind === 'file' ? `${kindLabel(it.kind)} · ${fmtSize(it.size)}`
-          : refAuthorsLine(it)
+        : refAuthorsLine(it)
       const preview = isNote ? noteCardPreview(it, 110)
         : kind === 'ref' ? (it.publication || '') : ''
       const ch = currentChapterForLink()
@@ -316,15 +300,14 @@
     /** 搜索框的匹配文本：标题 + 内容 / 路径 / 作者 + 年份 + 键。 */
     function matSearchText(kind, it) {
       if (kind === 'note') return `${it.title || ''} ${notePlainText(noteText(it))}`.toLowerCase()
-      if (kind === 'file') return `${it.name || ''} ${it.relPath || ''}`.toLowerCase()
       return `${it.title || ''} ${(it.creators || []).map(c => `${c.lastName || ''} ${c.firstName || ''} ${c.name || ''}`).join(' ')} ${it.date || ''} ${it.publication || ''} ${it.key}`.toLowerCase()
     }
 
     /** 搜索结果里的「可添加」行：点击即关联到本章，不经过弹窗。 */
     function matAddRow(kind, it) {
       const id = kind === 'ref' ? it.key : it.id
-      const title = kind === 'note' ? noteCardLead(it, 80) : kind === 'file' ? it.name : (it.title || it.key)
-      const sub = kind === 'note' ? (noteSourceLabel(it) || noteKindLabel(it)) : kind === 'file' ? `${kindLabel(it.kind)} · ${fmtSize(it.size)}` : refAuthorsLine(it)
+      const title = kind === 'note' ? noteCardLead(it, 80) : (it.title || it.key)
+      const sub = kind === 'note' ? (noteSourceLabel(it) || noteKindLabel(it)) : refAuthorsLine(it)
       return h('button', {
         class: 'wd-mat-addrow', type: 'button', title: '点击关联到本章',
         onClick: () => linkMaterial(kind, id),

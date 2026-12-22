@@ -55,7 +55,6 @@
         ['checks', '检查与规范'],
         ['assistant', '助手'],
         ['export', '导出'],
-        ['fulltext', '文献全文'],
       ] },
       { id: 'project', label: '当前项目', items: [
         ['project-info', '项目信息'],
@@ -140,12 +139,6 @@
       { panel: 'export', label: '页脚页码', text: '导出 页码 页脚', key: 'export.pageNumbers' },
       { panel: 'export', label: '导出后自动打开', text: '导出 打开 自动', key: 'export.openAfter' },
       { panel: 'export', label: '旧模板', text: '导出 模板 标准 学位论文 投稿稿件' },
-      { panel: 'fulltext', label: '自动准备文献全文', text: '全文 文献 PDF EPUB 自动 准备 后台 零点击 文字层 派生 Markdown 缓存', key: 'fulltext.autoPrepare' },
-      { panel: 'fulltext', label: '扫描版识别', text: '全文 文献 PDF 扫描版 OCR 识别 自动 本机 tesseract 离线 免费 云端 DeepSeek 仅文字层 不上传 MinerU 外部 CLI 复杂版式', key: 'fulltext.engine' },
-      { panel: 'fulltext', label: 'DeepSeek OCR API Key', text: 'DeepSeek OCR API Key 密钥 sk 上传 识别 清除 测试连接', key: 'fulltext.apiKey' },
-      { panel: 'fulltext', label: '清理全文缓存', text: '全文 缓存 派生 derived 清理 磁盘 占用 统计 重建', key: 'fulltext.cache' },
-      { panel: 'fulltext', label: '检索增强（向量检索）', text: '向量检索 Embedding 语义召回 混合召回 RRF Ollama OpenAI 兼容 bge-m3 端点 模型 API Key 测试连接 默认关', key: 'fulltext.embedding' },
-      { panel: 'fulltext', label: 'MinerU 路径（外部 CLI）', text: 'MinerU mineru magic-pdf 外部 CLI 可执行文件 路径 复杂版式 PDF 识别 免费', key: 'fulltext.mineruPath' },
       { panel: 'project-info', label: '题名', text: '题目 项目名称 标题 name' },
       { panel: 'project-info', label: '副标题', text: 'subtitle' },
       { panel: 'project-info', label: '作者', text: '作者 author 机构 单位' },
@@ -167,7 +160,7 @@
       { panel: 'project-ai', label: '长期学术语气', text: 'AI 语气 项目 覆盖' },
       { panel: 'project-ai', label: '术语与人名偏好', text: 'AI 术语 人名 项目 覆盖' },
       { panel: 'backup', label: '自动滚动备份', text: '备份 自动 本机', key: 'backup.autoBackup' },
-      { panel: 'backup', label: '手动导出默认包含资料原件', text: '导出 资料 原件 includeFiles', key: 'backup.includeFiles' },
+      { panel: 'backup', label: '手动导出默认包含项目附件原件', text: '导出 项目附件 原件 includeFiles', key: 'backup.includeFiles' },
       { panel: 'backup', label: '手动导出默认加密备份包', text: '加密 备份 口令 encrypt', key: 'backup.encrypt' },
       { panel: 'backup', label: '首页显示备份健康提醒', text: '健康 提醒 备份 首页', key: 'backup.healthReminder' },
       { panel: 'backup', label: '备份保留策略', text: '保留 份数 天数 回收站 超期', key: 'backup.retention' },
@@ -1215,7 +1208,7 @@
         frag.appendChild(sec('本机自动备份', (() => {
           const autoCk = sw(settings.autoBackup !== false, { appAutoBackupCk: '1' }, '自动滚动备份')
           autoCk.addEventListener('change', () => patchDataSettings({ autoBackup: !!autoCk.checked }, '本机备份设置已保存'))
-          const filesCk = sw(settings.includeFiles !== false, { appBackupIncludeFilesCk: '1' }, '手动导出默认包含资料原件')
+          const filesCk = sw(settings.includeFiles !== false, { appBackupIncludeFilesCk: '1' }, '手动导出默认包含项目附件原件')
           filesCk.addEventListener('change', () => patchDataSettings({ includeFiles: !!filesCk.checked }, '本机备份设置已保存'))
           const encryptCk = sw(settings.encryptBackups === true, { appBackupEncryptCk: '1' }, '手动导出默认加密备份包')
           encryptCk.addEventListener('change', () => patchDataSettings({ encryptBackups: !!encryptCk.checked }, '本机备份设置已保存'))
@@ -1228,7 +1221,7 @@
           const trashDays = wireNumber(numInput(settings.trashRetentionDays != null ? settings.trashRetentionDays : 0, { appTrashRetentionDays: '1' }, 0, 3650, 1), v => patchDataSettings({ trashRetentionDays: v }, '本机备份设置已保存'), { min: 0, max: 3650, fallback: 0 })
           return [
             row('自动滚动备份', '', autoCk, 'backup.autoBackup'),
-            row('手动导出默认包含资料原件', '', filesCk, 'backup.includeFiles'),
+            row('手动导出默认包含项目附件原件', '', filesCk, 'backup.includeFiles'),
             row('手动导出默认加密备份包', '', encryptCk, 'backup.encrypt'),
             row('首页显示备份健康提醒', '', healthCk, 'backup.healthReminder'),
             h('div', { class: 'wd-set-sec-t wd-set-subsec' }, '备份保留策略'),
@@ -1305,12 +1298,12 @@
         branchInput.addEventListener('input', () => { branchDraft = branchInput.value })
         const autoPushCk = sw(autoPushDraft, { gitAutoPushCk: '1' }, '自动推送到 GitHub')
         autoPushCk.addEventListener('change', () => { autoPushDraft = autoPushCk.checked })
-        const includeFilesCk = sw(includeFilesDraft, { gitIncludeFilesCk: '1' }, '同步资料原件')
+        const includeFilesCk = sw(includeFilesDraft, { gitIncludeFilesCk: '1' }, '同步项目附件原件')
         includeFilesCk.addEventListener('change', () => { includeFilesDraft = includeFilesCk.checked })
         gitKids.push(h('div', { class: 'wd-set-field' }, h('label', null, '远程仓库地址'), remoteInput))
         gitKids.push(h('div', { class: 'wd-set-field wd-set-branch-row' }, h('label', null, '分支'), branchInput))
         gitKids.push(h('label', { class: 'wd-set-check' }, autoPushCk, ' 自动推送到 GitHub（版本提交和自动备份默认 commit + push；关闭后只做本地 commit）'))
-        gitKids.push(h('label', { class: 'wd-set-check' }, includeFilesCk, ' 同步资料原件（项目 files/ 下上传的 PDF、图片等；单个文件超过 45MB 会自动跳过并提示）'))
+        gitKids.push(h('label', { class: 'wd-set-check' }, includeFilesCk, ' 同步项目附件原件（正文插图、图片笔记原图等；单个文件超过 45MB 会自动跳过并提示）'))
         const saveRow = h('div', { class: 'wd-set-actions' },
           h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { gitSaveBtn: '1' }, onClick: async e => {
             const btn = e.currentTarget
@@ -1554,7 +1547,7 @@
         frag.appendChild(sec('当前环境', [
           h('div', { class: 'wd-data-sub' }, `版本：${version} · 插件：dsh-writing-desk`),
           h('div', { class: 'wd-data-sub', title: dataDir }, `数据目录：${dataDir || '（未返回）'}`),
-          h('div', { class: 'wd-data-sub' }, `项目 ${diag.counts.projects} · 章节 ${diag.counts.chapters} · 笔记 ${diag.counts.notes} · 资料 ${diag.counts.files} · 文献 ${diag.counts.refs} · 版本 ${diag.counts.versions} · 模型 ${diag.counts.models}`),
+          h('div', { class: 'wd-data-sub' }, `项目 ${diag.counts.projects} · 章节 ${diag.counts.chapters} · 笔记 ${diag.counts.notes} · 文献 ${diag.counts.refs} · 版本 ${diag.counts.versions} · 模型 ${diag.counts.models}`),
         ]))
 
         const ta = h('textarea', { class: 'wd-input wd-form-textarea', rows: 8, readonly: 'readonly', dataset: { appAboutDiag: '1' } })
@@ -1753,7 +1746,6 @@
         if (!S.data.project && SETTINGS_PROJECT_PANELS[next]) return
         panel = next
         lastSettingsPanel = next
-        if (next === 'fulltext') ocrLoadedOnce = false
         searchQuery = ''
         if (searchInput) searchInput.value = ''
         renderPanel()
@@ -2172,7 +2164,6 @@
           case 'style-profile': return buildStyleProfilePanel()
           case 'terminology': return buildTerminology()
           case 'project-ai': return buildProjectAi()
-          case 'fulltext': return buildFulltext()
           case 'backup': return buildBackup()
           case 'shortcuts': return buildShortcuts()
           case 'about': return buildAbout()

@@ -35,9 +35,9 @@ function ok(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); pass++ }
   ok(r.requests.length === 0 && r.displayText === 'A\n\nB', '坏 JSON：不抛错、仍剔除代码块')
 }
 {
-  const raw = '```wd-need\n{"requests":[{"kind":"refFulltext","id":"K1"}],"question":"' + 'q'.repeat(400) + '"}\n```'
+  const raw = '```wd-need\n{"requests":[{"kind":"ref","id":"K1"},{"kind":"refFulltext","id":"ATT1"},{"kind":"fileChunk","id":"f1"}],"question":"' + 'q'.repeat(400) + '"}\n```'
   const r = extractReadRequests(raw, { max: 1 })
-  ok(r.requests.length === 1 && r.requests[0].kind === 'refFulltext', '兼容 requests 字段')
+  ok(r.requests.length === 1 && r.requests[0].kind === 'ref', '兼容 requests 字段；已下线的 refFulltext / fileChunk 申请被过滤')
   ok(r.question.length === 300, 'question 截断 300')
   ok(r.displayText === '', '整段只有代码块时 displayText 为空')
 }

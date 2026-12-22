@@ -1,4 +1,4 @@
-    /* ───────────────────────── actions: files ───────────────────────── */
+    /* ───────────────────────── actions: files（本地文件 → 直接转笔记） ───────────────────────── */
 
     function kindLabel(kind) {
       switch (kind) {
@@ -24,6 +24,19 @@
       return false
     }
 
+    /** 本地文件支持转笔记的类型（批次 5 #12）：Word(.docx) / Markdown / 纯文本 / PDF / 图片；先按扩展名判断，再看 MIME。 */
+    const LOCAL_FILE_IMPORT_ACCEPT = '.docx,.md,.markdown,.txt,.pdf,image/*'
+    function localFileImportKind(file) {
+      const name = String((file && file.name) || '').toLowerCase()
+      const mime = String((file && file.type) || '').toLowerCase()
+      if (/\.(png|jpe?g|gif|webp|bmp|svg|heic|heif|tiff?)$/.test(name) || /^image\//.test(mime)) return 'image'
+      if (/\.pdf$/.test(name) || mime === 'application/pdf') return 'pdf'
+      if (/\.docx$/.test(name) || mime.includes('wordprocessingml')) return 'docx'
+      if (/\.(md|markdown)$/.test(name) || mime === 'text/markdown') return 'markdown'
+      if (/\.txt$/.test(name) || mime === 'text/plain') return 'txt'
+      return ''
+    }
+
     function pickFiles(folder = false) {
       if (!S.data.project || S.transient._importingFiles) return
       const input = h('input', { type: 'file', multiple: true, style: { display: 'none' } })
@@ -31,6 +44,8 @@
         input.setAttribute('webkitdirectory', '')
         input.setAttribute('directory', '')
         input.webkitdirectory = true
+      } else {
+        input.setAttribute('accept', LOCAL_FILE_IMPORT_ACCEPT)
       }
       document.body.appendChild(input)
       input.addEventListener('change', async () => {
@@ -42,19 +57,33 @@
       input.click()
     }
 
-    const UPLOAD_CONCURRENCY = 3
+    const LOCAL_IMPORT_CONCURRENCY = 3
 
-    async function importFileList(fileList, fromFolder) {
+    /**
+     * 把选中的本地文件逐个转成笔记（不再先归档为「资料」）：
+     *   1) raw-upload 上传原文件（服务端同时提取 docx/md/txt/pdf 文字；图片原图保留在项目内部附件）
+     *   2) pdf 无文字层 → 判为失败并给出「无法直接提取文字，请粘贴摘录」提示
+     *   3) 图片 → POST /notes/from-image；其余 → POST /notes/from-file
+     * 全部结束后刷新笔记与内部文件列表，切到素材·笔记·收件箱，并提示「已导入 N 条笔记 / 查看收件箱」。
+     */
+    async function importFileList(fileList, fromFolder = false) {
       if (!S.data.project || S.transient._importingFiles) return
       const items = []
+      let skipped = 0
+      const skippedNames = []
       for (const f of fileList) {
         if (isIgnoredLocalFile(f)) continue
         const rel = fromFolder ? (f.webkitRelativePath || f.name) : f.name
-        items.push({ file: f, relPath: rel })
+        const kind = localFileImportKind(f)
+        if (!kind) { skipped++; if (skippedNames.length < 3) skippedNames.push(f.name || rel); continue }
+        items.push({ file: f, relPath: rel, kind })
       }
-      if (!items.length) { toast('没有可导入的文件', 'warn'); return }
+      if (!items.length) {
+        toast(skipped ? `没有可导入的文件（支持 Word / Markdown / 文本 / PDF / 图片）：${skippedNames.join('、')}${skipped > skippedNames.length ? ' 等' : ''}` : '没有可导入的文件', 'warn')
+        return
+      }
       S.transient._importingFiles = true
-      const beforeIds = new Set((S.data.files || []).map(f => f.id))
+      const beforeNoteIds = new Set((S.data.notes || []).map(n => n.id))
       let cancelled = false
       const controllers = new Set()
       const progress = { done: 0, total: items.length, name: items[0].relPath, cancelling: false, cancel: null }
@@ -64,74 +93,97 @@
         progress.cancelling = true
         progress.name = '正在取消…'
         for (const ac of controllers) { try { ac.abort() } catch { /* ignore */ } }
-        refresh()
+        refreshProgress()
       }
       S.transient.importProgress = progress
-      const note = progressToast({ title: `正在上传文件 0/${items.length}`, onCancel: () => progress.cancel() })
-      const refresh = () => {
-        note.update(progress.done, progress.total, `正在导入文件 ${progress.done}/${progress.total}\n${progress.name}`)
+      const note = progressToast({ title: `正在转为笔记 0/${items.length}`, onCancel: () => progress.cancel() })
+      function refreshProgress() {
+        note.update(progress.done, progress.total, `正在转为笔记 ${progress.done}/${progress.total}\n${progress.name}`)
       }
-      refresh()
+      refreshProgress()
       let ok = 0
       const failures = []
+      let lastNoteId = null
       let next = 0
       const worker = async () => {
         while (next < items.length && !cancelled) {
           const it = items[next++]
           progress.name = it.relPath
-          refresh()
+          refreshProgress()
           const ac = new AbortController()
           controllers.add(ac)
           try {
-            await uploadFileRaw(it.file, it.relPath, ac.signal)
+            const up = await uploadFileRaw(it.file, it.relPath, ac.signal)
+            const rec = (up && up.file) || up
+            if (!rec || !rec.id) throw new Error('服务端没有返回文件记录')
+            if (!Array.isArray(S.data.files)) S.data.files = []
+            if (!S.data.files.some(f => f.id === rec.id)) S.data.files.push(rec)
+            if (it.kind === 'pdf' && !rec.hasText) throw new Error('无法直接提取文字（可能是扫描版），请粘贴摘录')
+            const endpoint = it.kind === 'image' ? 'from-image' : 'from-file'
+            const r = await api(`/projects/${S.data.project.id}/notes/${endpoint}`, { method: 'POST', body: { fileId: rec.id } })
+            if (!r || !r.note || !r.note.id) throw new Error('服务端没有返回笔记')
+            if (typeof S.cache !== 'undefined') {
+              S.cache.noteFull = S.cache.noteFull || {}
+              S.cache.noteFull[r.note.id] = r.note
+            }
+            lastNoteId = r.note.id
             ok++
           } catch (e) {
             if (cancelled || (e && e.name === 'AbortError')) return
-            failures.push(`${it.relPath}：${e.message}`)
+            failures.push(`${it.relPath}：${(e && e.message) || String(e)}`)
           } finally {
             controllers.delete(ac)
             progress.done++
-            refresh()
+            refreshProgress()
           }
         }
       }
       try {
-        await Promise.all(Array.from({ length: Math.min(UPLOAD_CONCURRENCY, items.length) }, () => worker()))
-        // 取消后给服务端一点时间把已断开的在途请求收尾；提示里的“已导入”数以最终列表为准。
-        if (cancelled) await new Promise(r => setTimeout(r, 400))
-        const r = await api(`/projects/${S.data.project.id}/files`)
-        S.data.files = r.files || []
+        await Promise.all(Array.from({ length: Math.min(LOCAL_IMPORT_CONCURRENCY, items.length) }, () => worker()))
+        if (cancelled) await new Promise(r => setTimeout(r, 300))
+        const [nr, fr] = await Promise.all([
+          api(`/projects/${S.data.project.id}/notes?summary=1`),
+          api(`/projects/${S.data.project.id}/files`),
+        ])
+        S.data.notes = (nr && nr.notes) || S.data.notes || []
+        S.data.files = (fr && fr.files) || S.data.files || []
       } catch (e) {
-        toast('刷新资料列表失败：' + e.message, 'err')
+        failures.push('刷新笔记列表失败：' + ((e && e.message) || String(e)))
       } finally {
         S.transient._importingFiles = false
         S.transient.importProgress = null
         note.dismiss()
-        refreshChapterView()
       }
-      const landedNew = (S.data.files || []).filter(f => !beforeIds.has(f.id))
+      const newNotes = (S.data.notes || []).filter(n => n && !beforeNoteIds.has(n.id))
+      const landed = Math.max(ok, newNotes.length)
       if (cancelled) {
-        const landed = Math.max(ok, landedNew.length)
-        toast(landed ? `已取消：${landed} 个文件已上传归档，其余未导入` : '已取消上传', landed ? '' : 'warn')
-      } else if (landedNew.length) {
-        const hint = landedNew.some(f => f && (['docx', 'markdown', 'txt'].includes(f.kind) || f.kind === 'image'))
-          ? '，可在列表中整份导入为笔记或挑选段落'
-          : '，可在「资料」页签里预览、导入为笔记或删除'
-        toast(`已导入 ${landedNew.length} 个文件${hint}${failures.length ? `；${failures.length} 个失败（${failures[0]}）` : ''}`, failures.length ? 'warn' : '')
-      } else if (failures.length) toast(`导入失败：${failures[0]}`, 'err')
-      // 导入面板开着时刷新文件列表（本次上传的排最前）；不再自动跳进挑选面板。
-      if (typeof importPanelRepaint === 'function' || importPanelRepaint) { try { if (importPanelRepaint) importPanelRepaint() } catch { /* ignore */ } }
-    }
-
-    /** 删除项目归档文件（移入 .trash 备份），并刷新本地列表与大纲关联。 */
-    async function deleteProjectFile(fileId) {
-      const r = await api(`/projects/${S.data.project.id}/files/${fileId}`, { method: 'DELETE' })
-      S.data.files = (S.data.files || []).filter(f => f.id !== fileId)
-      if (r && Array.isArray(r.chapters)) { S.data.outline = r.chapters; markOutlineSynced() }
-      if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
-      S.transient.fileSel.delete(fileId)
-      refreshChapterView()
-      return r
+        toast(landed ? `已取消：${landed} 条笔记已导入，其余未导入` : '已取消导入', landed ? '' : 'warn')
+        refreshChapterView()
+        return
+      }
+      if (!landed) {
+        toast(failures.length ? `导入失败：${failures[0]}` : '没有导入任何笔记', failures.length ? 'err' : 'warn')
+        refreshChapterView()
+        if (importPanelRepaint) { try { importPanelRepaint() } catch { /* ignore */ } }
+        return
+      }
+      // 导入完成：关闭导入中心，切到素材·笔记·收件箱
+      try { if (typeof closeModal === 'function') closeModal(true) } catch { /* ignore */ }
+      S.ui.mode = 'library'
+      S.ui.libTab = 'notes'
+      S.ui.noteView = 'list'
+      S.ui.noteScope = 'inbox'
+      if (typeof setSeg === 'function') setSeg('inbox')
+      const parts = [`已导入 ${landed} 条笔记`]
+      if (skipped) parts.push(`跳过 ${skipped} 个不支持的文件`)
+      if (failures.length) parts.push(`${failures.length} 条失败（${failures[0]}）`)
+      const msg = parts.join('；')
+      const action = { label: '查看收件箱', onClick: () => {
+        S.ui.mode = 'library'; S.ui.libTab = 'notes'; S.ui.noteView = 'list'; S.ui.noteScope = 'inbox'
+        if (typeof setSeg === 'function') setSeg('inbox')
+        if (lastNoteId && typeof openLibDetail === 'function') { try { openLibDetail('note', lastNoteId) } catch { /* ignore */ } }
+      } }
+      toast(msg, failures.length ? 'warn' : '', { action })
     }
 
     async function uploadFileRaw(file, relPath, signal) {
@@ -154,91 +206,4 @@
         throw new Error(msg || `上传失败（${res.status}）`)
       }
       return res.json()
-    }
-
-    function fileRawUrl(file) {
-      return `${BASE}/projects/${S.data.project.id}/files/${file.id}/raw`
-    }
-
-    function openFileModal(fileId) {
-      const file = S.data.files.find(f => f.id === fileId)
-      if (!file) return
-      const body = h('div', null)
-      const status = h('span', { class: 'wd-form-hint' })
-      if (file.kind === 'image') {
-        const wrap = h('div', { class: 'wd-mediawrap' }, '加载图片中…')
-        body.appendChild(wrap)
-        api(`/projects/${S.data.project.id}/files/${file.id}/raw`, { raw: true })
-          .then(res => res.blob())
-          .then(blob => {
-            const url = URL.createObjectURL(blob)
-            wrap.innerHTML = ''
-            wrap.appendChild(h('img', { src: url, alt: file.name }))
-          })
-          .catch(e => { wrap.textContent = '图片加载失败：' + e.message })
-      } else if (file.kind === 'audio') {
-        const wrap = h('div', { class: 'wd-mediawrap' })
-        wrap.appendChild(h('audio', { controls: true, preload: 'metadata', src: fileRawUrl(file) }))
-        body.appendChild(wrap)
-      } else if (file.kind === 'video') {
-        const wrap = h('div', { class: 'wd-mediawrap' })
-        wrap.appendChild(h('video', { controls: true, preload: 'metadata', src: fileRawUrl(file) }))
-        body.appendChild(wrap)
-      } else if (file.kind === 'pdf') {
-        const wrap = h('iframe', { class: 'wd-pdfwrap', src: fileRawUrl(file), title: file.name })
-        body.appendChild(wrap)
-        if (file.hasText || file.text) {
-          body.appendChild(h('div', { class: 'wd-form-hint', style: { marginTop: '8px' } }, '已提取 PDF 文字，可用于导入章节大纲；如需完整阅读或批注，请点击「用默认应用打开」。'))
-        }
-      } else if (file.kind === 'docx' || file.kind === 'markdown' || file.kind === 'txt' || file.kind === 'doc' || file.hasText || file.text) {
-        const hasText = Boolean(file.hasText || file.text)
-        body.appendChild(h('div', { class: 'wd-form-hint', style: { marginBottom: '6px' } },
-          hasText ? `已提取的可编辑文字（${fmtSize(file.size)}）—— 可用于导入大纲或复制片段到笔记：` : `文件类型：${kindLabel(file.kind)}（未提取文字，可用默认应用打开查看）`))
-        const pre = h('pre', { class: 'wd-filepre' }, file.text || (hasText ? '加载文字中…' : '（无文字内容）'))
-        body.appendChild(pre)
-        if (!file.text && file.id && hasText) {
-          api(`/projects/${S.data.project.id}/files/${file.id}/text`)
-            .then(r => { pre.textContent = r.text || '（无文字内容）' })
-            .catch(e => { pre.textContent = '读取文字失败：' + e.message })
-        }
-      } else {
-        body.appendChild(h('div', { class: 'wd-form-hint' }, `文件类型：${kindLabel(file.kind)}（${fmtSize(file.size)}），不支持内置预览，请点击「用默认应用打开」查看。`))
-      }
-      const canOutline = file.kind === 'docx' || file.kind === 'markdown' || file.kind === 'txt' || (file.kind === 'pdf' && Boolean(file.hasText || file.text))
-      const footer = [
-        h('button', { class: 'wd-btn wd-btn-danger', style: { marginRight: 'auto' }, onClick: async () => {
-          const ok = await confirmDialog({ title: '删除资料', message: `确定删除资料「${file.name}」吗？`, confirmText: '删除', danger: true })
-          if (!ok) return
-          try {
-            const r = await api(`/projects/${S.data.project.id}/files/${file.id}`, { method: 'DELETE' })
-            S.data.files = S.data.files.filter(f => f.id !== file.id)
-            if (r && Array.isArray(r.chapters)) { S.data.outline = r.chapters; markOutlineSynced() }
-            if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
-            closeAllModals()
-            refreshChapterView()
-            toast('资料已删除（原文件已备份到项目 .trash 目录）')
-          } catch (e) { status.textContent = e.message; status.className = 'wd-err-text' }
-        } }, '删除'),
-        status,
-        canOutline ? h('button', { class: 'wd-btn', onClick: async () => {
-          try {
-            if (!(await flushSave())) { status.textContent = '当前大纲尚未保存成功，请先处理保存问题'; status.className = 'wd-err-text'; return }
-            const r = await api(`/projects/${S.data.project.id}/outline/import`, { method: 'POST', body: { fileId: file.id, mode: S.data.outline.length ? 'append' : 'replace', baseRevision: S.data.outlineRevision } })
-            S.data.outline = r.chapters
-            markOutlineSynced()
-            if (typeof r.revision === 'number') S.data.outlineRevision = r.revision
-            setSaveState('saved')
-            closeModal(true)
-            refreshChapterView()
-            toast(`已从资料导入 ${r.imported} 个章节`)
-          } catch (e) {
-            status.textContent = e.message
-            status.className = 'wd-err-text'
-            if (e && e.code === 'OUTLINE_CONFLICT') { try { const latest = await api(`/projects/${S.data.project.id}/outline`); S.data.outline = latest.chapters || []; S.data.outlineRevision = latest.revision || 0; markOutlineSynced(); refreshChapterView() } catch { /* ignore */ } }
-          }
-        } }, '导入为章节大纲') : null,
-        h('button', { class: 'wd-btn', onClick: () => openExternal('file', file.id) }, ic('external', 13), '用默认应用打开'),
-        h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭'),
-      ]
-      showModal({ title: file.name, width: 760, content: body, footer })
     }

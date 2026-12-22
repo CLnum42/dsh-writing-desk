@@ -20,7 +20,7 @@ import * as Fulltext from './fulltext/index.js'
 export const PROJECT_MAP_MAX_CHARS = 2000
 export const ASSISTANT_PINS_LIMIT = 20
 export const ASSISTANT_READ_MAX_REQUESTS = 3
-export const READABLE_KINDS = Object.freeze(['chapter', 'plan', 'note', 'annotation', 'ref', 'refFulltext', 'fileChunk'])
+export const READABLE_KINDS = Object.freeze(['chapter', 'plan', 'note', 'annotation', 'ref'])
 export const READ_MATERIAL_CHARS = Object.freeze({
   chapter: 2400, plan: 1200, note: 1200, annotation: 1200, ref: 800, refFulltext: 2000, fileChunk: 1200,
 })
@@ -196,8 +196,6 @@ export function buildAssistantProjectMap({
     if (only.length) linkedNotes = only
   }
   const noteTitles = linkedNotes.slice(0, MAP_NOTES_TITLE_LIMIT).map(n => `《${cleanLabel(n.title, 40) || '未命名'}》`)
-  const ftLines = allFt.slice(0, MAP_FULLTEXT_TITLE_LIMIT).map(ft => `${cleanLabel(ft.title, 40) || '未命名'}（refFulltext:${String(ft.attachmentKey)}）`)
-  const fileTitles = allFiles.slice(0, 5).map(f => cleanLabel(f.name, 30)).filter(Boolean)
 
   // 4) 钉住
   const pinLabels = (Array.isArray(pins) ? pins : []).slice(0, 6).map(p => {
@@ -218,8 +216,6 @@ export function buildAssistantProjectMap({
     readable.push({ kind, id: String(n.id), label: `${kind === 'annotation' ? '批注' : '笔记'} · ${cleanLabel(n.title, 40) || n.id}` })
   }
   for (const r of allRefs) readable.push({ kind: 'ref', id: String(r.key || r.id), label: `文献 · ${cleanLabel(r.title, 50) || r.key}` })
-  for (const ft of allFt) readable.push({ kind: 'refFulltext', id: String(ft.attachmentKey), label: `全文 · ${cleanLabel(ft.title, 50) || ft.attachmentKey}` })
-  for (const f of allFiles) readable.push({ kind: 'fileChunk', id: String(f.id), label: `资料 · ${cleanLabel(f.name, 40) || f.id}` })
   const readableLine = `可读取（kind:id）：${readable.map(x => `${x.kind}:${x.id}`).join(' · ') || '（无）'}`
 
   const head = `《${cleanLabel(project && (project.title || project.name), 80) || '未命名项目'}》｜${topCount} 章 ${totalSections} 节｜正文 ${fmtNum(totalChars)} 字${targetWords ? `｜目标 ${fmtNum(targetWords)} 字` : ''}`
@@ -229,9 +225,8 @@ export function buildAssistantProjectMap({
     '章节结构：',
     ...treeLines,
     objectLine,
-    `素材概况：笔记 ${noteOnly.length} 条｜批注 ${annotations.length} 条｜文献 ${allRefs.length} 篇（${allFt.length} 篇有全文${ftNeedsOcr > 0 ? `｜${ftNeedsOcr} 篇扫描版待识别` : ''}${ftTodo > 0 ? `｜${ftTodo} 篇待准备` : ''}）｜资料 ${allFiles.length} 个${fileTitles.length ? `（${fileTitles.join('、')}${allFiles.length > fileTitles.length ? '…' : ''}）` : ''}`,
+    `素材概况：笔记 ${noteOnly.length} 条｜批注 ${annotations.length} 条｜文献 ${allRefs.length} 篇`,
     `挂接 / 相关笔记（${noteTitles.length}/${linkedNotes.length} 篇）：${noteTitles.join('、') || '（无）'}`,
-    `有全文的文献（${ftLines.length}/${allFt.length} 篇）：${ftLines.join('、') || '（无）'}`,
     `已钉住：${pinLabels.join('、') || '（无）'}`,
   ]
   const tail = [readableLine]
@@ -258,8 +253,7 @@ export function buildAssistantProjectMap({
   if (mapText.length > limit) {
     // 仍超限：裁掉「有全文的文献」「挂接 / 相关笔记」的标题明细，只留计数
     for (let i = lines.length - 1; i >= 2 && join([...lines, ...tail]).length > limit; i--) {
-      if (lines[i].startsWith('有全文的文献（')) lines[i] = `有全文的文献：${allFt.length} 篇（标题明细因地图长度省略；用 refFulltext:<附件key> 读取，key 见可读取清单）`
-      else if (lines[i].startsWith('挂接 / 相关笔记（')) lines[i] = `挂接 / 相关笔记：${linkedNotes.length} 篇（标题明细因地图长度省略，见可读取清单）`
+      if (lines[i].startsWith('挂接 / 相关笔记（')) lines[i] = `挂接 / 相关笔记：${linkedNotes.length} 篇（标题明细因地图长度省略，见可读取清单）`
     }
     mapText = join([...lines, ...tail])
   }

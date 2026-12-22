@@ -518,6 +518,41 @@ console.log('raw-upload docx', upDocxRes.status, upDocx.file.kind, 'hasText', up
   const madeTxt = await J('POST', `/projects/${pid}/notes/from-file`, { fileId: upTxt.file.id })
   const txtNote = madeTxt.note
   if (!txtNote || txtNote.title !== '草稿' || !txtNote.content.includes('第一行') || !txtNote.content.includes('第二行：测试文本内容') || txtNote.source.kind !== 'local-file' || txtNote.source.fileKind !== 'txt') throw new Error('from-file txt note wrong: ' + JSON.stringify(txtNote).slice(0, 300))
+  // 批次 5 #12：带文字层的 PDF → 笔记；无文字层（扫描版）PDF → 400 并提示粘贴摘录
+  {
+    const pdfText = 'Local PDF note for writing desk'
+    const stream = `BT /F1 12 Tf 20 100 Td (${pdfText}) Tj ET`
+    const objs = [
+      '<< /Type /Catalog /Pages 2 0 R >>',
+      '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+      `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+    ]
+    let body = '%PDF-1.4\n'; const offs = [0]
+    objs.forEach((o, i) => { offs.push(body.length); body += `${i + 1} 0 obj\n${o}\nendobj\n` })
+    const xref = body.length
+    body += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.slice(1).map(n => String(n).padStart(10, '0') + ' 00000 n \n').join('')
+    body += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
+    const upPdfRes = await fetch(`${base}/projects/${pid}/files/raw-upload?name=${encodeURIComponent('本地论文.pdf')}&mime=${encodeURIComponent('application/pdf')}`, { method: 'POST', body: Buffer.from(body) })
+    const upPdf = await upPdfRes.json()
+    if (upPdfRes.status !== 200 || upPdf.file.kind !== 'pdf') throw new Error('raw pdf upload failed: ' + JSON.stringify(upPdf))
+    if (upPdf.file.hasText) {
+      const madePdf = await J('POST', `/projects/${pid}/notes/from-file`, { fileId: upPdf.file.id })
+      const pdfNote = madePdf.note
+      if (!pdfNote || pdfNote.kind !== 'markdown' || pdfNote.title !== '本地论文' || !pdfNote.content.includes(pdfText) || pdfNote.source.fileKind !== 'pdf') throw new Error('from-file pdf note wrong: ' + JSON.stringify(pdfNote).slice(0, 300))
+      console.log('from-file pdf ok', pdfNote.id, pdfNote.title, 'len', pdfNote.content.length)
+    } else {
+      console.log('skip from-file pdf positive case: 本机未安装 pdftotext')
+    }
+    const upScanRes = await fetch(`${base}/projects/${pid}/files/raw-upload?name=${encodeURIComponent('扫描版.pdf')}&mime=${encodeURIComponent('application/pdf')}`, { method: 'POST', body: Buffer.from('%PDF-1.4\nnot a text layer\n%%EOF') })
+    const upScan = await upScanRes.json()
+    if (upScanRes.status !== 200 || upScan.file.hasText) throw new Error('scan pdf should have no text: ' + JSON.stringify(upScan))
+    const scanNoteRes = await fetch(`${base}/projects/${pid}/notes/from-file`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fileId: upScan.file.id }) })
+    const scanErr = await scanNoteRes.json()
+    if (scanNoteRes.status !== 400 || !String(scanErr.error || scanErr.message || '').includes('无法直接提取文字')) throw new Error('scan pdf from-file should 400 with 无法直接提取文字: ' + JSON.stringify([scanNoteRes.status, scanErr]))
+    console.log('from-file scanned pdf rejected with clear hint =', scanNoteRes.status)
+  }
   // 文档笔记可以改标题 / 正文，来源保留
   const editedDoc = await J('PUT', `/projects/${pid}/notes/${docNote.id}`, { title: '副词从句压缩讲义', content: '# 改过的标题\n\n正文' })
   if (editedDoc.note.title !== '副词从句压缩讲义' || !editedDoc.note.source || editedDoc.note.source.fileId !== upDocx.file.id) throw new Error('from-file note update lost source')

@@ -312,7 +312,7 @@
         bits.push(fmtSize(pkg.bytes || 0))
         if (pkg.encrypted) bits.push('已加密（AES-256-GCM，校验/恢复需口令）')
         else {
-          bits.push(pkg.includeFiles === false ? '仅文本（不含原件）' : '含资料原件')
+          bits.push(pkg.includeFiles === false ? '仅文本（不含原件）' : '含项目附件原件')
           if (pkg.fileCount != null) bits.push(`${pkg.fileCount} 个文件`)
         }
         const pwdInput = pkg.encrypted ? h('input', { class: 'wd-input wd-input-sm wd-data-pkg-pwd', type: 'password', placeholder: '输入口令', autocomplete: 'off', 'aria-label': '加密备份包口令' }) : null

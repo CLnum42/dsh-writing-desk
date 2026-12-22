@@ -233,19 +233,12 @@
     function openImportOutlineModal() {
       const ta = h('textarea', { class: 'wd-textarea', rows: 10, placeholder: '# 一级标题\n## 1.1 二级标题\n# 下一章…', style: { width: '100%' } })
       const modeSel = h('select', { class: 'wd-select' }, h('option', { value: 'replace' }, '替换现有大纲'), h('option', { value: 'append' }, '追加到现有大纲末尾'))
-      const fileSel = h('select', { class: 'wd-select' }, h('option', { value: '' }, '（或选择已导入的资料文件）'))
-      for (const f of S.data.files) {
-        if (f.kind === 'docx' || f.kind === 'markdown' || f.kind === 'txt') fileSel.appendChild(h('option', { value: f.id }, f.name))
-      }
       const status = h('div', { class: 'wd-form-hint' })
       const okBtn = h('button', { class: 'wd-btn wd-btn-primary' }, '导入大纲')
       okBtn.addEventListener('click', async () => {
         const body = { mode: modeSel.value }
-        if (fileSel.value) body.fileId = fileSel.value
-        else {
-          if (!ta.value.trim()) { status.textContent = '请粘贴 Markdown 标题，或选择一个资料文件'; status.className = 'wd-err-text'; return }
-          body.markdown = ta.value
-        }
+        if (!ta.value.trim()) { status.textContent = '请粘贴 Markdown 标题文本（以「# 」开头的行会生成对应层级的章节）'; status.className = 'wd-err-text'; return }
+        body.markdown = ta.value
         okBtn.disabled = true
         try {
           if (!(await flushSave())) { status.textContent = '当前大纲尚未保存成功，请先处理保存问题'; status.className = 'wd-err-text'; okBtn.disabled = false; return }
@@ -276,8 +269,7 @@
         guard: true,
         content: h('div', null,
           h('div', { class: 'wd-form-row' }, h('label', null, 'Markdown 标题文本'), ta,
-            h('div', { class: 'wd-form-hint' }, '以「# 」开头的行会生成对应层级的章节。Word 文档需在 Word 中应用「标题 1/2/3」样式后导入资料，再在这里选择该文件。')),
-          h('div', { class: 'wd-form-row' }, h('label', null, '已有资料文件（Word / Markdown / txt）'), fileSel),
+            h('div', { class: 'wd-form-hint' }, '以「# 」开头的行会生成对应层级的章节；粘贴其他文档里的 Markdown 标题即可。')),
           h('div', { class: 'wd-form-row' }, h('label', null, '导入方式'), modeSel),
           status,
         ),

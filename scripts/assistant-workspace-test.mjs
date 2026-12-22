@@ -263,13 +263,14 @@ const t3 = '2026-12-21T12:03:00.000Z'
 
   // B2-2：阅读申请字段与 updateAssistantMessage
   const wdoc = { ...base, sessions: [{ id: 's', title: 't', messages: [
-    { id: 'a1', role: 'assistant', content: '想读一下', readRequests: [{ kind: 'chapter', id: 'c1' }, { kind: 'bad', id: 'x' }, { kind: 'refFulltext', id: 'ATT1', locator: 'PDF 第 12 页', question: '为什么' }] },
+    { id: 'a1', role: 'assistant', content: '想读一下', readRequests: [{ kind: 'chapter', id: 'c1' }, { kind: 'bad', id: 'x' }, { kind: 'refFulltext', id: 'ATT1', locator: 'PDF 第 12 页', question: '已下线' }, { kind: 'fileChunk', id: 'f1' }, { kind: 'note', id: 'n1', question: '为什么' }] },
     { id: 'a2', role: 'assistant', content: '无申请' },
   ] }], artifacts: [] }
   const nw = normalizeAssistantWorkspace(wdoc)
   const ra = nw.sessions[0].messages[0]
-  check('B2-2：消息 readRequests 只留合法 kind / id（≤3），缺省 readState=pending；无申请消息不带字段',
-    ra.readRequests.length === 2 && ra.readState === 'pending' && ra.readRequests[1].kind === 'refFulltext' && ra.readRequests[1].question === '为什么'
+  check('B2-2：消息 readRequests 只留合法 kind / id（≤3；已下线的 refFulltext / fileChunk 被过滤），缺省 readState=pending；无申请消息不带字段',
+    ra.readRequests.length === 2 && ra.readState === 'pending' && ra.readRequests[0].kind === 'chapter' && ra.readRequests[1].kind === 'note' && ra.readRequests[1].question === '为什么'
+      && !ra.readRequests.some(x => x.kind === 'refFulltext' || x.kind === 'fileChunk')
       && nw.sessions[0].messages[1].readRequests === undefined)
   const upd = updateAssistantMessage(nw, 's', 'a1', { readState: 'done' }, { now: '2026-12-22T02:00:00.000Z' })
   check('B2-2：updateAssistantMessage 可把 readState 改为 done / dismissed，拒绝非法值',

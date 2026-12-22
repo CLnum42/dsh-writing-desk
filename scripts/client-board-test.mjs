@@ -825,8 +825,8 @@ function selectChapter(key) {
   client.closeMenus()
   rebuild()
   const tabs = libRegion().querySelectorAll('.wd-lib-tab')
-  check('素材页签是「笔记｜批注｜文献｜资料｜对话」，不再有「引用」页签', tabs.length === 5 && textOf(tabs[0]).startsWith('笔记') && textOf(tabs[1]).startsWith('批注') && textOf(tabs[2]).startsWith('文献') && textOf(tabs[3]).startsWith('资料') && textOf(tabs[4]).startsWith('对话') && !tabs.some(t => textOf(t).includes('引用')), tabs.map(textOf))
-  check('「文献」计数是文献池条数，「资料」计数是资料池条数', tabs[2].classList.contains('wd-lib-tab-ref') && tabs[2].classList.contains('wd-lib-tab') && textOf(tabs[2]).includes(String(S.data.refs.length)) && tabs[3].classList.contains('wd-lib-tab-file') && textOf(tabs[3]).includes(String((S.data.files || []).length)), tabs.map(textOf))
+  check('素材页签是「笔记｜批注｜文献｜对话」四页签，不再有「资料」与「引用」页签', tabs.length === 4 && textOf(tabs[0]).startsWith('笔记') && textOf(tabs[1]).startsWith('批注') && textOf(tabs[2]).startsWith('文献') && textOf(tabs[3]).startsWith('对话') && !tabs.some(t => textOf(t).includes('资料') || textOf(t).includes('引用')), tabs.map(textOf))
+  check('「文献」计数是文献池条数，且素材页不再出现资料计数/资料页签', tabs[2].classList.contains('wd-lib-tab-ref') && tabs[2].classList.contains('wd-lib-tab') && textOf(tabs[2]).includes(String(S.data.refs.length)) && !libRegion().querySelector('.wd-lib-tab-file'), tabs.map(textOf))
   check('「批注」单独计数，且笔记计数不含批注', textOf(tabs[0]).includes(String(4)) && !textOf(tabs[0]).includes(String(S.data.notes.length)) && textOf(tabs[1]).includes(String(1)), tabs.map(textOf))
   check('笔记页保留笔记计数，且不再有「清单｜整理」切换（改由顶栏四段驱动）', !findByText(libRegion(), '.wd-seg-btn', '整理'))
 
@@ -852,8 +852,9 @@ function selectChapter(key) {
   await sleep(10)
   const importModal = doc.body.querySelector('.wd-modal')
   const impTxt = importModal ? textOf(importModal) : ''
-  check('点「导入」打开统一「导入中心」：四区（Zotero / 本机文件 / Word / 文本）+ 挑选入口 + 同步入口 + 全部导入',
-    !!importModal && ['导入中心', 'Zotero', '本机文件', 'Word / Markdown', '文本', '挑选批注与笔记…', '同步 Zotero 改动…', '全部导入 Zotero 批注…'].every(t => impTxt.includes(t)),
+  check('点「导入」打开统一「导入中心」：两区（Zotero / 本地文件）+ 挑选入口 + 同步入口 + 全部导入，旧 Word / 文本区已移除',
+    !!importModal && ['导入中心', 'Zotero', '本地文件', '挑选批注与笔记…', '同步 Zotero 改动…', '全部导入 Zotero 批注…'].every(t => impTxt.includes(t)) &&
+    !impTxt.includes('Word / Markdown') && !impTxt.includes('本机文件') && importModal.querySelectorAll('.wd-import-tab').length === 2,
     impTxt.slice(0, 180))
   client.closeAllModals()
 
@@ -889,22 +890,15 @@ function selectChapter(key) {
   S.ui.noteView = 'list'
   rebuild()
 
-  // 切到「资料」
+  // 切到「文献」
   await client.switchLibTab('refs')
-  check('切到「资料」页签', S.ui.libTab === 'refs', S.ui.libTab)
+  check('切到「文献」页签', S.ui.libTab === 'refs', S.ui.libTab)
   rebuild()
-  check('资料页列出资料池全部条目，提供「同步」，不再显示笔记的清单 / 整理开关', libRegion().querySelectorAll('.wd-listitem').length === S.data.refs.length && !libRegion().querySelector('.wd-lib-viewseg') && !!findByText(libRegion(), '.wd-left-tools .wd-btn', '同步'), libRegion().querySelectorAll('.wd-listitem').length)
-  check('资料页只有「资料」高亮，笔记不高亮', libRegion().querySelector('.wd-lib-tab.active').classList.contains('wd-lib-tab-ref'))
-  // 「资料」是独立页签（本机文件）：左分类 / 中清单 / 右预览；切到资料页列出资料池条目
+  check('文献页列出文献池全部条目，提供「同步」，不再显示笔记的清单 / 整理开关', libRegion().querySelectorAll('.wd-listitem').length === S.data.refs.length && !libRegion().querySelector('.wd-lib-viewseg') && !!findByText(libRegion(), '.wd-left-tools .wd-btn', '同步'), libRegion().querySelectorAll('.wd-listitem').length)
+  check('文献页只有「文献」高亮，笔记不高亮', libRegion().querySelector('.wd-lib-tab.active').classList.contains('wd-lib-tab-ref'))
+  // 批次 5 #11：「资料」页签已下线，旧 libTab='files' 统一回落到笔记页
   await client.switchLibTab('files')
-  check('「资料」页签可切换', S.ui.libTab === 'files', S.ui.libTab)
-  rebuild()
-  check('资料页只有「资料」页签高亮', libRegion().querySelector('.wd-lib-tab-file').classList.contains('active'), libRegion().querySelector('.wd-lib-tab-file') && libRegion().querySelector('.wd-lib-tab-file').className)
-  check('资料页列出资料池条目（或空态），工具条提供上传入口，左栏为资料分类',
-    libRegion().querySelectorAll('.wd-listitem').length === (S.data.files || []).length
-      && !!findByText(libRegion(), '.wd-left-tools .wd-btn', '导入文件')
-      && libRegion().querySelector('.wd-file-nav').getAttribute('aria-label') === '资料分类',
-    { rows: libRegion().querySelectorAll('.wd-listitem').length, files: (S.data.files || []).length })
+  check('旧「资料」页签切不进去：统一回落到笔记页，界面不再有资料分类栏', S.ui.libTab === 'notes' && !libRegion().querySelector('.wd-file-nav') && !libRegion().querySelector('.wd-lib-tab-file'), S.ui.libTab)
   await client.switchLibTab('notes')
   rebuild()
 }
@@ -1661,7 +1655,7 @@ function selectChapter(key) {
   rebuild(); await sleep(20)
 
   const tabs = libRegion().querySelectorAll('.wd-lib-tab')
-  check('素材五个页签：笔记 4 / 批注 3 / 文献 2 / 资料 N / 对话', tabs.length === 5 && textOf(tabs[0]).includes('4') && textOf(tabs[1]).includes('3') && textOf(tabs[2]).includes('2') && textOf(tabs[3]).includes(String((S.data.files || []).length)) && textOf(tabs[4]).startsWith('对话'), tabs.map(textOf))
+  check('素材四个页签：笔记 4 / 批注 3 / 文献 2 / 对话（资料页签已下线）', tabs.length === 4 && textOf(tabs[0]).includes('4') && textOf(tabs[1]).includes('3') && textOf(tabs[2]).includes('2') && textOf(tabs[3]).startsWith('对话'), tabs.map(textOf))
 
   // 切到批注页
   await client.switchLibTab('annos')

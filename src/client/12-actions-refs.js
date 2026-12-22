@@ -338,7 +338,7 @@
         (c.attachments || []).length ? h('div', { class: 'wd-form-hint' }, '附件更换或移除后，旧批注的「在 Zotero 中打开」可能改为打开文献条目并提示，不再跳失效的旧附件；已导入的批注需在笔记同步面板核验（可能列为「Zotero 里已找不到」）。同 key 附件大小 / 类型变化只作提示，不改批注页码，已有截图照旧保留。') : null,
         (c.leftProject || []).length ? h('div', { class: 'wd-sync-sec' },
           h('div', { class: 'wd-sync-sec-title' }, `已移出项目集合（${c.leftProject.length}）`),
-          h('div', { class: 'wd-form-hint' }, '这些文献仍在你的 Zotero 文献库里，只是不在本项目绑定的集合中。记录保留在资料池并标「已移出项目集合」，引用不受影响；移回集合后下次同步自动恢复。'),
+          h('div', { class: 'wd-form-hint' }, '这些文献仍在你的 Zotero 文献库里，只是不在本项目绑定的集合中。记录保留在文献池并标「已移出项目集合」，引用不受影响；移回集合后下次同步自动恢复。'),
           ...c.leftProject.slice(0, 30).map(titleRow)) : null,
         (c.missing || []).length ? h('div', { class: 'wd-sync-sec' },
           h('div', { class: 'wd-sync-sec-title' }, `已不在 Zotero（${c.missing.length}）`),
@@ -362,7 +362,6 @@
         S.data.refs = r.refs || []
         S.data.project.lastSyncAt = r.lastSyncAt
         if (Array.isArray(r.zoteroTree)) S.data.project.zoteroTree = r.zoteroTree
-        if (typeof fulltextSchedulePrepare === 'function') { try { fulltextSchedulePrepare({ delayMs: 600, force: true }) } catch { /* ignore */ } }
         if (S.ui.refCollectionKey && !S.data.project.zoteroTree.some(n => n.key === S.ui.refCollectionKey)) S.ui.refCollectionKey = ''
         refreshChapterView()
         if (refSyncChangeTotal(r.changes)) openRefSyncResultModal(r)

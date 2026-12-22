@@ -51,6 +51,7 @@ export const I18N_EN = {
   '章节': 'Sections',
   '全稿': 'Manuscript',
   '收集与整理笔记、批注与资料：导入、Zotero 同步、分类、挂到章节': 'Collect and organize notes, annotations and files: import, Zotero sync, classify, link to sections',
+  '收集与整理笔记、批注与文献：导入、Zotero 同步、分类、挂到章节': 'Collect and organize notes, annotations and references: import, Zotero sync, classify, link to sections',
   '搭好章节结构与每节规划，把笔记挂到对应小节': 'Shape the chapter outline and per-section plan; link notes to the right subsection',
   '起草工位：对着本节规划与笔记写正文，可把笔记全文拖进正文': 'Drafting desk: write against this section\'s plan and notes, or drag a note into the body',
   '审读检查台：通读各章、检查引用与衔接、提交版本并导出': 'Manuscript desk: read through, check citations and flow, commit versions and export',
@@ -354,6 +355,10 @@ export const I18N_EN = {
   // ── 设置中心：备份 / 关于（常用项） ──
   '自动滚动备份': 'Automatic rolling backups',
   '手动导出默认包含资料原件': 'Include original files in manual exports by default',
+  '手动导出默认包含项目附件原件': 'Include project attachments in manual exports by default',
+  '同步项目附件原件': 'Sync project attachments',
+  ' 同步项目附件原件（正文插图、图片笔记原图等；单个文件超过 45MB 会自动跳过并提示）': ' Sync project attachments (body figures, image-note originals, etc.; files over 45MB are skipped with a notice)',
+  '含项目附件原件': 'Includes project attachments',
   '手动导出默认加密备份包': 'Encrypt manual backup packages by default',
   '首页显示备份健康提醒': 'Show backup health reminder on home',
   '备份保留策略': 'Backup retention',
@@ -1874,6 +1879,19 @@ export const I18N_EN = {
   "文件": "File",
   "文字": "Text",
   "已删除章节": "Deleted sections",
+  "所选章节正文已引用文献": "References already cited in the selected section body",
+  "记录保留在文献池并标「已移出项目集合」，引用不受影响；移回集合后下次同步自动恢复。": "Records stay in the reference pool and are marked “Left project collection”; citations are unaffected and recover on the next sync after moving them back.",
+  "本地文件": "Local files",
+  "导入的笔记进入素材的「笔记」清单，默认落在「收件箱」。": "Imported notes go to Materials › Notes and land in Inbox by default.",
+  "挑选批注与笔记": "Pick annotations & notes",
+  "读得细的专著往往有上百条批注，建议用上面的勾选只导入有用的。": "A closely read monograph often has hundreds of annotations; use the picker above to import only what is useful.",
+  "不做挑选，把项目文献池里的全部 Zotero 批注一次导入": "Import all Zotero annotations in the project reference pool at once without picking",
+  "选择文件": "Choose files",
+  "选择文件…": "Choose files…",
+  "批量": "Batch",
+  "选择文件夹": "Choose folder",
+  "选择整个文件夹，逐个转为笔记": "Choose a whole folder and convert each supported file into a note",
+  "选择文件夹…": "Choose folder…",
 }
 
 /* 动态文本模式：用于尚未显式 t() 的拼接文案（translateText / t 回退时按顺序匹配）。 */

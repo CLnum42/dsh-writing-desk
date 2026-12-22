@@ -12,18 +12,20 @@
     }
 
     function buildLibraryInner() {
-      // ① 素材分四类：笔记（写作者输出）| 批注（Zotero 原始阅读痕迹）| 文献（Zotero 文献池）| 资料（项目内归档的本机文件：研究记录 / 实验报告 / 数据表 / 访谈稿等）。
+      // 旧偏好 / 旧状态里的 libTab='files'（已下线的「资料」页签）统一回落到笔记页。
+      if (!['notes', 'annos', 'refs', 'chats'].includes(S.ui.libTab)) S.ui.libTab = 'notes'
+      // ① 素材分四类：笔记（写作者输出）| 批注（Zotero 原始阅读痕迹）| 文献（Zotero 文献池）| 对话（助手会话记录）。
+      // 项目内部附件（正文插图 / 图片笔记的原图）仍存于 files/，不再作为对外的「资料」素材类别露出。
       const board = S.ui.libTab === 'notes' && S.ui.noteView === 'board'
       const onAnnos = S.ui.libTab === 'annos'
       const onRefs = S.ui.libTab === 'refs'
-      const onFiles = S.ui.libTab === 'files'
       const onChats = S.ui.libTab === 'chats'
       const notesList = (S.ui.libTab === 'notes' && !board) || onAnnos
       const notePool = typeof authorNotes === 'function' ? authorNotes() : (S.data.notes || [])
       const annoPool = typeof annotationNotes === 'function' ? annotationNotes() : []
       const detail = !board && S.ui.libDetail ? renderLibDetail() : null
       const detailEmpty = !board && !S.ui.libDetail
-        ? (onChats ? renderChatDetailEmpty() : onRefs ? renderRefDetailEmpty() : onFiles ? renderFileDetailEmpty() : onAnnos ? renderAnnoDetailEmpty() : renderNoteDetailEmpty())
+        ? (onChats ? renderChatDetailEmpty() : onRefs ? renderRefDetailEmpty() : onAnnos ? renderAnnoDetailEmpty() : renderNoteDetailEmpty())
         : null
       const counts = inboxCounts()
       const noteCountTip = `全部笔记 ${notePool.length} 条（收件箱 ${counts.inbox} · 已整理 ${counts.processed} · 已挂章节 ${counts.linked}）`
@@ -33,11 +35,11 @@
         title: tip,
         onClick: () => switchLibTab(key),
       }, iconName ? ic(iconName, 13) : null, label, h('span', { class: 'wd-lib-count' }, String(count)))
-      const leftOpen = S.ui.leftOpen !== false && (onChats ? S.ui.noteNavOpen !== false : (onRefs || onFiles) ? S.ui.refNavOpen !== false : onAnnos ? true : S.ui.noteNavOpen !== false)
+      const leftOpen = S.ui.leftOpen !== false && (onChats ? S.ui.noteNavOpen !== false : onRefs ? S.ui.refNavOpen !== false : onAnnos ? true : S.ui.noteNavOpen !== false)
       const navCollapsed = !leftOpen
       const rightOpen = S.ui.rightOpen !== false
       const awDock = typeof assistantV2DockedRail === 'function' && assistantV2DockedRail()
-      const tabContent = board ? renderNotesTab() : (onChats ? renderChatsTab() : onRefs ? renderRefsTab() : onFiles ? renderFilesTab() : onAnnos ? renderAnnotationsTab() : renderNotesTab())
+      const tabContent = board ? renderNotesTab() : (onChats ? renderChatsTab() : onRefs ? renderRefsTab() : onAnnos ? renderAnnotationsTab() : renderNotesTab())
       let bodyChildren
       if (board) {
         bodyChildren = [tabContent]
@@ -52,8 +54,8 @@
           navEl.style.width = paneWidthPx('left') + 'px'
           navEl.style.flexBasis = paneWidthPx('left') + 'px'
         }
-        const rightTitle = onChats ? '对话详情' : onRefs ? '文献详情' : onFiles ? '资料详情' : onAnnos ? '批注详情' : '笔记详情'
-        const rightLabel = onChats ? '对话' : onRefs ? '文献' : onFiles ? '资料' : onAnnos ? '批注' : '笔记'
+        const rightTitle = onChats ? '对话详情' : onRefs ? '文献详情' : onAnnos ? '批注详情' : '笔记详情'
+        const rightLabel = onChats ? '对话' : onRefs ? '文献' : onAnnos ? '批注' : '笔记'
         const rightPane = awDock
           ? renderAssistantV2DockPane()
           : rightOpen
@@ -79,22 +81,21 @@
       return [
         // 页签行只放页签：操作引导不再以整句文字常驻（② 大纲没有子页签，整行省略）
         board ? null : h('div', { class: 'wd-lib-nav' },
-          h('div', { class: 'wd-lib-tabs', role: 'tablist', 'aria-label': '素材视图：笔记 / 批注 / 文献 / 资料 / 对话' },
+          h('div', { class: 'wd-lib-tabs', role: 'tablist', 'aria-label': '素材视图：笔记 / 批注 / 文献 / 对话' },
             tabBtn('notes', '笔记', notePool.length, noteCountTip, ' wd-lib-tab-notes', 'note'),
             tabBtn('annos', '批注', annoPool.length, `批注：来自 Zotero 的原始阅读痕迹 ${annoPool.length} 条（高亮 / 划线 / 摘录）。只读作依据；转为笔记后再写成自己的判断。`, ' wd-lib-tab-anno', 'comment'),
             tabBtn('refs', '文献', (S.data.refs || []).length, '文献：项目文献池——Zotero 同步、所选章节可引范围、附件全文与阅读层、引用检查与导出参考文献。只做引用，不做整理。', ' wd-lib-tab-ref', 'book'),
-            tabBtn('files', '资料', (S.data.files || []).length, '资料：项目内归档的本机文件——研究记录、实验报告、数据表、访谈稿等。可预览、整份导入为笔记、挑选段落或导入为章节大纲。', ' wd-lib-tab-file', 'folder'),
             tabBtn('chats', '对话', (typeof libChatsEnabled === 'function' && libChatsEnabled() && libChatsWorkspace()) ? (libChatsWorkspace().sessions || []).length : 0, '对话：你与 AI 助手的对话记录，默认全部保留在项目里。可查看历史、逐条编辑或删除、继续对话、存为「对话摘录」笔记；对话不是写作证据，不会被检索进回答。', ' wd-lib-tab-chat', 'spark'),
           ),
           h('span', { class: 'grow' }),
           h('button', {
             class: 'wd-btn wd-btn-sm wd-btn-primary wd-lib-import-btn', type: 'button', dataset: { importCenter: '1' },
-            title: '打开导入中心：从 Zotero / 本机文件 / Word·Markdown / 文本导入到写作台',
+            title: '打开导入中心：从 Zotero 或本地文件导入（本地文件直接转为笔记）',
             'aria-haspopup': 'dialog',
             onClick: () => openImportCenter('zotero'),
           }, ic('plus', 13), '导入'),
         ),
-        h('div', { class: 'wd-lib-body' + ((awDock || (rightOpen && (detail || detailEmpty))) ? ' has-detail' : '') + (board ? ' board' : '') + ((notesList || onRefs || onFiles || onChats) ? ' notes3' : '') + (navCollapsed ? ' nav-collapsed' : '') + (!rightOpen ? ' right-collapsed' : '') },
+        h('div', { class: 'wd-lib-body' + ((awDock || (rightOpen && (detail || detailEmpty))) ? ' has-detail' : '') + (board ? ' board' : '') + ((notesList || onRefs || onChats) ? ' notes3' : '') + (navCollapsed ? ' nav-collapsed' : '') + (!rightOpen ? ' right-collapsed' : '') },
           bodyChildren,
         ),
       ]
@@ -1341,7 +1342,7 @@
       for (const tag of (S.ui.refTagFilters || [])) {
         chips.push({ key: 'tag:' + tag, label: '#' + tag, clear: () => { S.ui.refTagFilters = (S.ui.refTagFilters || []).filter(x => x !== tag) } })
       }
-      if (S.ui.refOnlyCited) chips.push({ key: 'cited', label: '章节：已引用', title: '所选章节正文已引用资料', clear: () => { S.ui.refOnlyCited = false } })
+      if (S.ui.refOnlyCited) chips.push({ key: 'cited', label: '章节：已引用', title: '所选章节正文已引用文献', clear: () => { S.ui.refOnlyCited = false } })
       if (S.ui.refOnlyChapter) chips.push({ key: 'chapter', label: '章节：可引范围', title: '所选章节的可引范围', clear: () => { S.ui.refOnlyChapter = false } })
       return chips
     }
@@ -1546,14 +1547,14 @@
           class: 'wd-note-nav-item' + (S.ui.refOnlyChapter ? ' active' : ''),
           type: 'button', dataset: { refFlag: 'chapter' },
           disabled: !ctx.hit,
-          title: ctx.hit ? `只看已加入所选章节「${chapterTitle}」可引范围的资料` : '先选一个章节',
+          title: ctx.hit ? `只看已加入所选章节「${chapterTitle}」可引范围的文献` : '先选一个章节',
           onClick: () => onPick('chapter'),
         }, h('span', { class: 'wd-note-nav-label' }, '可引范围'), h('span', { class: 'wd-note-nav-n' }, String(ctx.chapterKeys.size))))
         chapterSec.appendChild(h('button', {
           class: 'wd-note-nav-item' + (S.ui.refOnlyCited ? ' active' : ''),
           type: 'button', dataset: { refFlag: 'cited' },
           disabled: !ctx.hit,
-          title: ctx.hit ? `只看所选章节「${chapterTitle}」正文已经引用过的资料` : '先选一个章节',
+          title: ctx.hit ? `只看所选章节「${chapterTitle}」正文已经引用过的文献` : '先选一个章节',
           onClick: () => onPick('cited'),
         }, h('span', { class: 'wd-note-nav-label' }, '已引用'), h('span', { class: 'wd-note-nav-n' }, String(ctx.cited.size))))
         secs.push(chapterSec)
@@ -1589,197 +1590,6 @@
       ]
     }
 
-    /* ───── 资料页签：本机文件（研究记录 / 实验报告 / 数据表 / 访谈稿等） ───── */
-
-    const FILE_POOL_TYPES = Object.freeze([['doc', '文档'], ['sheet', '表格'], ['text', '文本'], ['image', '图片'], ['other', '其他']])
-
-    function filePoolTypeLabel(t) {
-      const hit = FILE_POOL_TYPES.find(x => x[0] === t)
-      return hit ? hit[1] : '其他'
-    }
-
-    /** 资料分类（按扩展名 / MIME 判断；与服务端 inferKind / inferMime 的口径一致）。 */
-    function filePoolTypeOf(file) {
-      const k = file && file.kind ? String(file.kind) : ''
-      const name = String((file && (file.name || file.relPath)) || '').toLowerCase()
-      const mime = String((file && file.mime) || '').toLowerCase()
-      if (k === 'image' || /^image\//.test(mime)) return 'image'
-      if (/\.(csv|tsv|xlsx|xls|numbers)$/.test(name) || /spreadsheet|text\/csv|tab-separated/.test(mime)) return 'sheet'
-      if (k === 'pdf' || k === 'docx' || k === 'doc') return 'doc'
-      if (k === 'markdown' || k === 'txt' || /\.(md|markdown|txt|json|log)$/.test(name) || /^text\/(plain|markdown)/.test(mime)) return 'text'
-      return 'other'
-    }
-
-    function fileTypeBadgeLabel(file) {
-      const t = filePoolTypeOf(file)
-      if (t === 'sheet') return '表格'
-      if (t === 'other') return '文件'
-      if (typeof kindLabel === 'function') return kindLabel(file && file.kind)
-      return String((file && file.kind) || '文件').toUpperCase()
-    }
-
-    function fileVisibleFiles() {
-      const q = String(S.ui.fileFilter || '').trim().toLowerCase()
-      const tf = S.ui.fileTypeFilter || ''
-      return (S.data.files || []).filter(f => {
-        if (tf && filePoolTypeOf(f) !== tf) return false
-        if (q && (String(f.name || '') + ' ' + String(f.relPath || '')).toLowerCase().indexOf(q) < 0) return false
-        return true
-      })
-    }
-
-    function fileScopeLabel() {
-      const t = S.ui.fileTypeFilter || ''
-      return t ? '资料 · ' + filePoolTypeLabel(t) : '全部资料'
-    }
-
-    function buildFileItems(list = fileVisibleFiles()) {
-      const all = S.data.files || []
-      if (!list.length) {
-        if (all.length && (S.ui.fileTypeFilter || String(S.ui.fileFilter || '').trim())) {
-          return emptyState({ icon: 'search', title: '当前筛选下还没有资料', hint: '可以在左栏取消筛选，或点上方「清除筛选」。' })
-        }
-        if (all.length) return emptyState({ icon: 'search', title: '没有匹配的资料。' })
-        return emptyState({ icon: 'folder', title: '还没有资料', hint: '研究记录、实验报告、数据表、访谈稿等放在这里：点「导入文件」把文件归档到项目，可预览、整份导入为笔记、挑选段落或导入为章节大纲。' })
-      }
-      const sorted = [...list].sort((a, b) => String(b.createdAt || b.uploadedAt || '').localeCompare(String(a.createdAt || a.uploadedAt || '')))
-      return sorted.map(file => h('div', {
-        class: 'wd-listitem' + (isActiveLibDetail('file', file.id) ? ' active' : ''),
-        dataset: { fileRow: file.id },
-        onClick: () => openLibDetail('file', file.id),
-      },
-        h('div', { class: 't' }, file.name || file.relPath || file.id),
-        h('div', { class: 's' },
-          h('span', { class: 'wd-badge', title: file.relPath || file.name }, fileTypeBadgeLabel(file)),
-          h('span', null, fmtSize(file.size)),
-          file.createdAt ? h('span', null, fmtTime(file.createdAt)) : null,
-          file.hasText ? h('span', { class: 'wd-badge wd-badge-accent', title: '已提取可编辑文字，可用于导入笔记或章节大纲' }, '可提取文字') : null,
-        ),
-      ))
-    }
-
-    function renderFilesTab() {
-      const navEl = h('aside', { class: 'wd-note-nav wd-ref-nav wd-file-nav wd-scroll', 'aria-label': '资料分类' })
-      const search = h('input', { class: 'wd-input', placeholder: '筛选资料（文件名 / 路径）…', style: { flex: 1, minWidth: '100px' }, value: S.ui.fileFilter || '', 'data-focus-key': 'filter-files' })
-      const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-files' })
-      const scopeTitle = h('span', { class: 'wd-note-scope-title' })
-      const scopeCount = h('span', { class: 'wd-note-scope-count' })
-      const clearBtn = h('button', { class: 'wd-linkbtn', title: '回到全部资料并清除筛选', onClick: () => { S.ui.fileFilter = ''; S.ui.fileTypeFilter = ''; search.value = ''; paintNav(); renderList(); closeNoteNavDrawer() } }, '清除筛选')
-      const navToggle = h('button', {
-        class: 'wd-iconbtn wd-note-nav-toggle',
-        type: 'button',
-        title: '收起 / 展开资料分类',
-        'aria-label': '收起或展开资料分类',
-        'aria-expanded': String(S.ui.refNavOpen !== false),
-        onClick: e => {
-          const btn = e.currentTarget
-          const bodyEl = btn.closest('.wd-lib-body')
-          const root = btn.closest('.wd-root')
-          const narrow = !!(root && root.getAttribute('data-narrow'))
-          if (narrow) {
-            const open = bodyEl && !bodyEl.classList.contains('nav-drawer-open')
-            if (bodyEl) bodyEl.classList.toggle('nav-drawer-open', !!open)
-            btn.setAttribute('aria-expanded', String(!!open))
-            return
-          }
-          S.ui.refNavOpen = S.ui.refNavOpen === false
-          S.ui.leftOpen = S.ui.refNavOpen
-          if (typeof panePrefs === 'object' && panePrefs) panePrefs.left = S.ui.leftOpen
-          saveUiPrefs()
-          if (bodyEl) {
-            bodyEl.classList.toggle('nav-collapsed', !S.ui.refNavOpen)
-            bodyEl.classList.remove('nav-drawer-open')
-          }
-          btn.setAttribute('aria-expanded', String(S.ui.refNavOpen))
-        },
-      }, ic('rows', 14))
-
-      const renderList = () => {
-        const top = listEl.scrollTop
-        listEl.innerHTML = ''
-        const visible = fileVisibleFiles()
-        appendChildren(listEl, [buildFileItems(visible)])
-        listEl.scrollTop = top
-        scopeTitle.textContent = fileScopeLabel()
-        scopeCount.textContent = (S.ui.fileTypeFilter || String(S.ui.fileFilter || '').trim()) ? `共 ${visible.length} 条` : ''
-        clearBtn.style.display = (S.ui.fileTypeFilter || String(S.ui.fileFilter || '').trim()) ? 'inline-flex' : 'none'
-      }
-
-      const onPick = t => {
-        S.ui.fileTypeFilter = S.ui.fileTypeFilter === t ? '' : t
-        paintNav()
-        renderList()
-        closeNoteNavDrawer()
-      }
-
-      const paintNav = () => {
-        const top = navEl.scrollTop
-        navEl.innerHTML = ''
-        const all = S.data.files || []
-        const secs = [renderPaneHeader({
-          title: '分类', className: 'wd-note-nav-head-u',
-          onClose: () => closeOrCollapseLibNav(), closeTitle: '收起分类目录', closeClass: 'wd-note-nav-close', closeKey: 'lib-left',
-        })]
-        secs.push(h('div', { class: 'wd-note-nav-sec' },
-          h('div', { class: 'wd-note-nav-title' }, '范围'),
-          h('button', {
-            class: 'wd-note-nav-item' + (!S.ui.fileTypeFilter ? ' active' : ''),
-            type: 'button', dataset: { fileScope: 'all' },
-            title: '不限类型，显示项目里的全部资料（研究记录、实验报告、数据表、访谈稿等）',
-            onClick: () => onPick(''),
-          }, h('span', { class: 'wd-note-nav-label' }, '全部资料'), h('span', { class: 'wd-note-nav-n' }, String(all.length))),
-        ))
-        const counts = new Map()
-        for (const f of all) { const t = filePoolTypeOf(f); counts.set(t, (counts.get(t) || 0) + 1) }
-        const typeSec = h('div', { class: 'wd-note-nav-sec' }, h('div', { class: 'wd-note-nav-title' }, '类型'))
-        if (!all.length) typeSec.appendChild(emptyState({ compact: true, title: '导入资料后显示类型' }))
-        else {
-          for (const [t, label] of FILE_POOL_TYPES) {
-            const n = counts.get(t) || 0
-            typeSec.appendChild(h('button', {
-              class: 'wd-note-nav-item' + (S.ui.fileTypeFilter === t ? ' active' : ''),
-              type: 'button', dataset: { fileType: t },
-              disabled: !n,
-              title: `只看${label}类资料`,
-              onClick: () => onPick(t),
-            }, h('span', { class: 'wd-note-nav-label' }, label), h('span', { class: 'wd-note-nav-n' }, String(n))))
-          }
-        }
-        secs.push(typeSec)
-        secs.push(h('div', { class: 'wd-note-nav-sec' },
-          h('div', { class: 'wd-note-nav-title' }, '说明'),
-          h('div', { class: 'wd-set-row-d' }, '资料不做版本快照；删除会移入项目回收站。文献（Zotero）在「文献」页签。'),
-        ))
-        appendChildren(navEl, secs)
-        navEl.scrollTop = top
-      }
-
-      libListRefresh = renderList
-      libNavRefresh = paintNav
-      libBarRefresh = null
-      search.addEventListener('input', () => { S.ui.fileFilter = search.value; renderList() })
-      paintNav()
-      renderList()
-      const navBackdrop = h('div', { class: 'wd-note-nav-backdrop', 'aria-hidden': 'true', onClick: () => closeNoteNavDrawer() })
-      return [
-        navEl,
-        navBackdrop,
-        h('div', { class: 'wd-left-col wd-note-list-col wd-ref-list-col wd-file-list-col' },
-          h('div', { class: 'wd-note-list-head' },
-            navToggle,
-            h('div', { class: 'wd-note-list-head-main' }, scopeTitle, scopeCount),
-            clearBtn,
-          ),
-          h('div', { class: 'wd-left-tools wd-note-tools-row' }, search),
-          h('div', { class: 'wd-left-tools wd-note-actions-row wd-ref-sync-row' },
-            h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { fileUpload: '1' }, title: '打开导入中心（本机文件区）：导入文件或整个文件夹归档', 'aria-haspopup': 'dialog', onClick: () => openImportCenter('files') }, ic('upload', 13), '导入文件'),
-            h('span', { class: 'wd-faint', title: '研究记录、实验报告、数据表、访谈稿等都可以放在这里' }, '归档到本项目'),
-          ),
-          listEl,
-        ),
-      ]
-    }
-
     function buildRefItems(list = refVisibleRefs()) {
       const ctx = refContext()
       if (!list.length) {
@@ -1803,13 +1613,7 @@
           h('div', { class: 's' },
             h('span', null, `${workers.slice(0, 2).join(', ') || '佚名'} · ${fmtRefDate(r.date)}`),
             h('span', { class: 'wd-badge', title: r.itemType || '' }, refTypeLabel(r.itemType)),
-            (() => {
-              const ftBadge = typeof refFulltextListBadge === 'function' ? refFulltextListBadge(r.key) : null
-              if (!ftBadge) return null
-              const toneCls = ftBadge.tone === 'accent' ? ' wd-badge-accent' : ftBadge.tone === 'warn' ? ' wd-badge-warn' : ''
-              return h('span', { class: 'wd-badge' + toneCls, title: ftBadge.title }, ftBadge.label)
-            })(),
-            r.status === 'leftProject' ? h('span', { class: 'wd-badge wd-badge-warn', title: '仍在你 Zotero 的文献库里，只是不在本项目绑定的集合中；保留在资料池，引用不受影响；移回集合后下次同步自动恢复' }, '已移出项目集合') : null,
+            r.status === 'leftProject' ? h('span', { class: 'wd-badge wd-badge-warn', title: '仍在你 Zotero 的文献库里，只是不在本项目绑定的集合中；记录保留、引用不受影响；移回集合后下次同步自动恢复' }, '已移出项目集合') : null,
             r.status === 'missing' ? h('span', { class: 'wd-badge wd-badge-err', title: 'Zotero 里已查不到这条文献（可能已移入回收站或删除）；记录与引用都保留，恢复条目后下次同步自动回到正常' }, '已不在 Zotero') : null,
             r.attachmentChangedAt ? h('span', { class: 'wd-badge wd-badge-warn', title: ({ replaced: 'PDF 附件已更换：旧批注的打开链接会改为打开文献条目，不再跳旧 PDF', removed: '有附件被移除：旧批注的打开链接可能改为打开文献条目，请核对', modified: '附件大小或类型有变，可能已重新识别或增删页：已导入的批注页码可能偏移，请核对', added: '新增了附件；已导入的批注与截图不受影响' })[r.attachmentChangeKind] || '附件有变化，请核对附件与批注位置' }, r.attachmentChangeKind === 'modified' ? '附件可能有变' : '附件已变更') : null,
             ctx.cited.has(r.key) ? h('span', { class: 'wd-badge wd-badge-ok', title: `所选章节「${chapterTitle}」正文已引用这条文献` }, '已引用') : null,

@@ -72,7 +72,7 @@ export function buildChapterPrompt({ project, chapters, chapterId, notes, files,
   }
 
   const notesById = new Map((notes || []).map(n => [n.id, n]))
-  const filesById = new Map((files || []).map(f => [f.id, f]))
+  // 批次 5 #11：章节的 fileIds（旧「资料」关联）不再送入写作提示词，只保留笔记与文献两类材料。
   // 材料范围 = 汇总（自身 + 后代）：章级生成吃得到小节里挂的材料（设计稿 §8.2）。
   // 顺序：自身在前；每个节点内先按 project.noteOrder 显式排过的，再按挂接先后。
   const scope = scopeNodes(chapters || [], chapterId, 'down')
@@ -93,11 +93,9 @@ export function buildChapterPrompt({ project, chapters, chapterId, notes, files,
     return out
   }
   const linkedNotes = pickScoped('noteIds').map(id => notesById.get(id)).filter(Boolean)
-  const linkedFiles = pickScoped('fileIds').map(id => filesById.get(id)).filter(Boolean)
 
   let noteBudget = 24000
   let notesSent = 0
-  let filesSent = 0
   const noteBlocks = []
   for (const n of linkedNotes) {
     if (noteBudget <= 0) break
@@ -111,23 +109,7 @@ export function buildChapterPrompt({ project, chapters, chapterId, notes, files,
   if (titleOnlyNotes.length) {
     noteBlocks.push(`【未送入正文的笔记（仅标题，供判断是否需要；不要臆造其内容）】\n${titleOnlyNotes.map(n => `- ${n.title || '未命名'}`).join('\n')}`)
   }
-  const otherFiles = []
-  for (const f of linkedFiles) {
-    if (!f.text) {
-      const typeLabel = f.kind === 'pdf' ? 'PDF' : f.kind === 'image' ? '图片' : f.kind === 'audio' ? '音频' : f.kind === 'video' ? '视频' : f.kind === 'docx' || f.kind === 'doc' ? 'Word' : '文件'
-      otherFiles.push(`${f.name}（${typeLabel}${f.relPath && f.relPath !== f.name ? `，路径：${f.relPath}` : ''}）`)
-      continue
-    }
-    if (noteBudget <= 0) break
-    const body = clip(f.text, Math.min(4000, noteBudget))
-    noteBudget -= body.length
-    filesSent++
-    noteBlocks.push(`【资料：${f.name}】\n${body}`)
-  }
-  if (otherFiles.length) {
-    noteBlocks.push(`【其他关联资料（仅登记为资料/数据来源，未提取文字内容）】\n${otherFiles.join('\n')}`)
-  }
-  const scopeLine = `（本节及下级小节共 ${linkedNotes.length} 条笔记 / ${linkedFiles.length} 份资料；受篇幅预算限制，已送入 ${notesSent} 条笔记${filesSent ? `、${filesSent} 份资料` : ''}${titleOnlyNotes.length ? `，另有 ${titleOnlyNotes.length} 条仅列标题` : ''}）`
+  const scopeLine = `（本节及下级小节共 ${linkedNotes.length} 条笔记；受篇幅预算限制，已送入 ${notesSent} 条笔记${titleOnlyNotes.length ? `，另有 ${titleOnlyNotes.length} 条仅列标题` : ''}）`
 
   const refs = allowedRefs || []
   const refBlock = refs.length
@@ -168,7 +150,7 @@ export function buildChapterPrompt({ project, chapters, chapterId, notes, files,
     prevTail ? `【上一部分结尾（仅供衔接参考，勿重复）】\n${clip(prevTail, 500)}` : '',
     isContinue ? `【本章已写正文（结尾部分，仅供衔接，不要重复或改写）】\n${draftTail || '（本章暂无正文，请直接开始撰写）'}` : '',
     sbBlock ? `【本节段落板（写作顺序，请按此段落结构组织正文）】\n${sbBlock}` : '',
-    `【关联笔记与资料】${scopeLine}\n${noteBlocks.length ? noteBlocks.join('\n\n') : '（无）'}`,
+    `【关联笔记】${scopeLine}\n${noteBlocks.length ? noteBlocks.join('\n\n') : '（无）'}`,
     `【可用文献】（[[cite:键]] 中「键」即下一行标注的文献键）\n${refBlock}`,
     isContinue
       ? `【输出要求】只输出紧接在「已写正文」之后的新增正文 Markdown，不要输出标题、参考文献列表或任何解释，也不要重复已有内容。`
@@ -185,10 +167,6 @@ export function buildChapterPrompt({ project, chapters, chapterId, notes, files,
       notesTotal: linkedNotes.length,
       notesSent,
       notesTitledOnly: titleOnlyNotes.length,
-      filesTotal: linkedFiles.length,
-      filesSent,
-      filesOther: otherFiles.length,
-      filesSkipped: Math.max(0, linkedFiles.length - filesSent - otherFiles.length),
       scopeNodes: scope.length,
       inheritedRequirement: !!eff.inheritedFrom,
       planIncluded: !!planInfo,
@@ -550,7 +528,7 @@ function outlinePathEntries(chapters) {
 /** 规划生成与章节生成共用「本节 + 下级汇总」材料选取口径：笔记正文优先，预算用完后仅列标题。 */
 function gatherScopeMaterials({ project, chapters, chapterId, notes, files, budget = 24000 }) {
   const notesById = new Map((notes || []).map(n => [n.id, n]))
-  const filesById = new Map((files || []).map(f => [f.id, f]))
+  // 批次 5 #11：章节的 fileIds（旧「资料」关联）不再送入写作提示词，只保留笔记与文献两类材料。
   const scope = scopeNodes(chapters || [], chapterId, 'down')
   const noteOrder = (project && project.noteOrder) || {}
   const pickScoped = key => {
@@ -569,10 +547,8 @@ function gatherScopeMaterials({ project, chapters, chapterId, notes, files, budg
     return out
   }
   const linkedNotes = pickScoped('noteIds').map(id => notesById.get(id)).filter(Boolean)
-  const linkedFiles = pickScoped('fileIds').map(id => filesById.get(id)).filter(Boolean)
   let left = budget
   let notesSent = 0
-  let filesSent = 0
   const blocks = []
   for (const n of linkedNotes) {
     if (left <= 0) break
@@ -585,46 +561,28 @@ function gatherScopeMaterials({ project, chapters, chapterId, notes, files, budg
   if (titleOnlyNotes.length) {
     blocks.push(`【未送入正文的笔记（仅标题，不要臆造内容）】\n${titleOnlyNotes.map(n => `- ${n.title || '未命名'}`).join('\n')}`)
   }
-  const otherFiles = []
-  for (const f of linkedFiles) {
-    if (!f.text) {
-      const typeLabel = f.kind === 'pdf' ? 'PDF' : f.kind === 'image' ? '图片' : f.kind === 'audio' ? '音频' : f.kind === 'video' ? '视频' : f.kind === 'docx' || f.kind === 'doc' ? 'Word' : '文件'
-      otherFiles.push(`${f.name}（${typeLabel}${f.relPath && f.relPath !== f.name ? `，路径：${f.relPath}` : ''}）`)
-      continue
-    }
-    if (left <= 0) break
-    const body = clip(f.text, Math.min(4000, left))
-    left -= body.length
-    filesSent++
-    blocks.push(`【资料：${f.name}】\n${body}`)
-  }
-  if (otherFiles.length) blocks.push(`【其他关联资料（未提取文字内容）】\n${otherFiles.join('\n')}`)
-  const scopeLine = `（本节及下级共 ${linkedNotes.length} 条笔记 / ${linkedFiles.length} 份资料；已送入 ${notesSent} 条笔记${filesSent ? `、${filesSent} 份资料` : ''}${titleOnlyNotes.length ? `，另有 ${titleOnlyNotes.length} 条仅列标题` : ''}）`
+  const scopeLine = `（本节及下级共 ${linkedNotes.length} 条笔记；已送入 ${notesSent} 条笔记${titleOnlyNotes.length ? `，另有 ${titleOnlyNotes.length} 条仅列标题` : ''}）`
   return {
-    linkedNotes, linkedFiles, notesSent, titleOnlyNotes, filesSent, otherFiles, blocks, scopeLine,
+    linkedNotes, notesSent, titleOnlyNotes, blocks, scopeLine,
     stats: {
       notesTotal: linkedNotes.length,
       notesSent,
       notesTitledOnly: titleOnlyNotes.length,
-      filesTotal: linkedFiles.length,
-      filesSent,
-      filesOther: otherFiles.length,
-      filesSkipped: Math.max(0, linkedFiles.length - filesSent - otherFiles.length),
       scopeNodes: scope.length,
     },
   }
 }
 
-const PLAN_SYSTEM = `你是一位严谨的中文学术写作规划助手。请根据项目大纲、当前节点的写作要求、现有规划与关联笔记 / 资料，为当前节点写一份可直接交给作者修改的写作规划。
+const PLAN_SYSTEM = `你是一位严谨的中文学术写作规划助手。请根据项目大纲、当前节点的写作要求、现有规划与关联笔记 / 文献，为当前节点写一份可直接交给作者修改的写作规划。
 必须遵守以下规范：
 1. 只输出规划稿本身（Markdown）：不要输出章节标题，不要写正文成稿，不要输出解释或前言。可用小标题、编号列表或短段落，建议交代：本节要回答的问题 / 核心论点、展开顺序（分几层论证）、每一层拟使用哪些已挂材料或文献、需要补充的材料或存疑。
-2. 只能使用输入里真实存在的笔记、资料与文献：提到某条笔记 / 资料时用其标题指代，不得编造其内容；不得编造作者、年份、页码、数据或未列出的文献。
+2. 只能使用输入里真实存在的笔记与文献：提到某条笔记时用其标题指代，不得编造其内容；不得编造作者、年份、页码、数据或未列出的文献。
 3. 只有在需要标出引用位置时才使用 [[cite:文献键]]，文献键必须来自【可用文献】；不要把规划写成引文堆砌。
 4. 规划要受本节写作要求与目标字数约束；篇幅控制在 300–900 字（目标字数很少时可更短）。
 5. 不要重复其他章节的规划；不要写「本文将……」之类空话。`
 
 /** 根据材料生成本节规划（只读返回规划文本 + 上下文清单）；客户端预览确认后才写入 planDoc。 */
-export function buildPlanPrompt({ project, chapters, chapterId, notes, files, allowedRefs, instruction }) {
+export function buildPlanPrompt({ project, chapters, chapterId, notes, allowedRefs, instruction }) {
   const hit = findChapterIn(chapters || [], chapterId)
   if (!hit) throw new Error('未找到章节')
   const chapter = hit.node
@@ -635,7 +593,7 @@ export function buildPlanPrompt({ project, chapters, chapterId, notes, files, al
     .join('\n')
   const eff = effectiveRequirement(chapters || [], chapterId)
   const planInfo = planningOf(chapter)
-  const gathered = gatherScopeMaterials({ project, chapters, chapterId, notes, files })
+  const gathered = gatherScopeMaterials({ project, chapters, chapterId, notes })
   const refs = allowedRefs || []
   const refBlock = refs.length ? refs.slice(0, 40).map(r => briefRef(r)).join('\n') : '（无可用文献）'
   const reqLine = eff.requirement
@@ -646,7 +604,7 @@ export function buildPlanPrompt({ project, chapters, chapterId, notes, files, al
     `【全书大纲】\n${outlineLines}`,
     `【当前节点】${cur ? cur.path : (chapter.title || '未命名章节')}\n目标字数：${chapter.targetWords || 0} 字\n${reqLine}\n【现有规划】${planInfo ? clip(oneLine(planInfo.text), 1200) : '（未填写）'}`,
     instruction ? `【作者补充要求】${clip(String(instruction).trim(), 500)}` : '',
-    `【本节及下级的关联笔记与资料】${gathered.scopeLine}\n${gathered.blocks.length ? gathered.blocks.join('\n\n') : '（无）'}`,
+    `【本节及下级的关联笔记】${gathered.scopeLine}\n${gathered.blocks.length ? gathered.blocks.join('\n\n') : '（无）'}`,
     `【可用文献】\n${refBlock}`,
     `【输出要求】只输出「${chapter.title || '当前节点'}」的规划稿 Markdown（不是正文），不要输出标题行、参考文献、解释或前言。`,
   ].filter(Boolean).join('\n\n')

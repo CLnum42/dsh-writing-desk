@@ -109,7 +109,7 @@
       const s = thing && thing.source
       if (!s || s.kind !== 'file-block' || !s.fileId) return
       const file = (S.data.files || []).find(f => f.id === s.fileId)
-      if (!file) { toast('原始文件已经不在项目资料里了（可能被删除）', 'err'); return }
+      if (!file) { toast('原始文件已经不在项目附件里了（可能被删除）', 'err'); return }
       const pid = S.data.project.id
       const banner = h('div', { class: 'wd-form-hint wd-fileloc-hint' }, '正在读取原文…')
       const pre = h('pre', { class: 'wd-filepre wd-filepre-locate' })

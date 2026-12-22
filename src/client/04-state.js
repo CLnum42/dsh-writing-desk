@@ -30,7 +30,7 @@
         writingCalendarProject: 'all', // 首页写作记录：按项目筛选（'all' = 全部项目）
         writingCalendarDay: '',        // 首页写作记录：当前点开明细的日期 YYYY-MM-DD
         mode: 'write',            // 'write' | 'library'
-        libTab: 'notes',          // ① 素材页签：notes（写作者的笔记）| annos（Zotero 批注）| refs（资料）
+        libTab: 'notes',          // ① 素材页签：notes（写作者的笔记）| annos（Zotero 批注）| refs（文献）| chats（对话）
         leftOpen: true,
         rightOpen: true,
         focusMode: false,

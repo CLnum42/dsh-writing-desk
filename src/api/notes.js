@@ -525,7 +525,7 @@ export function createNoteHandlers(shared) {
         const fid = str(body && body.fileId)
         if (!fid) throw new HttpError(400, '缺少 fileId')
         const file = store.getFiles(id).find(f => f.id === fid)
-        if (!file) throw new HttpError(404, '资料不存在')
+        if (!file) throw new HttpError(404, '文件不存在')
         if (file.kind !== 'image') throw new HttpError(400, '只能把图片文件导入为图片笔记')
         const now = new Date().toISOString()
         const baseName = String(file.name || '图片').replace(/\.[^.]+$/, '').trim() || '图片'
@@ -549,8 +549,8 @@ export function createNoteHandlers(shared) {
     },
 
     /**
-     * 本机 Word / Markdown / 纯文本 → 一条完整的独立 Markdown 笔记（不切块、不挑选）。
-     * DOCX 的转换在上传提取文字时已完成（parseDocx → Markdown），这里直接取转换后的全文。
+     * 本机 Word / Markdown / 纯文本 / 有文字层的 PDF → 一条完整的独立 Markdown 笔记（不切块、不挑选）。
+     * DOCX 与 PDF 的文字提取在上传时已完成（parseDocx → Markdown / extractPdfText），这里直接取提取后的全文。
      */
     async createFileNote(id, body) {
       return store.withProject(id, async () => {
@@ -558,9 +558,10 @@ export function createNoteHandlers(shared) {
         const fid = str(body && body.fileId)
         if (!fid) throw new HttpError(400, '缺少 fileId')
         const file = store.getFiles(id).find(f => f.id === fid)
-        if (!file) throw new HttpError(404, '资料不存在')
-        if (!['docx', 'markdown', 'txt'].includes(file.kind)) throw new HttpError(400, '只能把 Word / Markdown / 文本文件导入为笔记')
+        if (!file) throw new HttpError(404, '文件不存在')
+        if (!['docx', 'markdown', 'txt', 'pdf'].includes(file.kind)) throw new HttpError(400, '只能把 Word / Markdown / 文本 / PDF 文件导入为笔记')
         const content = String(store.getFileText(id, fid) || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim()
+        if (file.kind === 'pdf' && !content) throw new HttpError(400, '无法直接提取文字（可能是扫描版 PDF），请粘贴摘录')
         const now = new Date().toISOString()
         const baseName = String(file.name || '').replace(/\.[^.]+$/, '').trim() || '未命名笔记'
         const note = {

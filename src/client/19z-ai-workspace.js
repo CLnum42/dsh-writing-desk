@@ -73,7 +73,7 @@
     }
 
     /**
-     * 写作右栏（① 笔记 / 文献 / 资料详情，③ 停靠阅读）要露出时调用：
+     * 写作右栏（① 笔记 / 文献详情，③ 停靠阅读）要露出时调用：
      * 助手若正停靠占据右轨就先收起，把位置让给主面板（否则点击会被静默吞掉）；点顶栏「助手」可原样切回。
      */
     function assistantV2YieldDockForPane() {
@@ -570,7 +570,7 @@
       return false
     }
 
-    /** 点引用：素材类（笔记 / 批注 / 文献 / 全文 / 资料）→ 预览弹窗；正文类 → 跳到章节并恢复选区（宽屏不关助手）。 */
+    /** 点引用：素材类（笔记 / 批注 / 文献，旧版全文引用降级为文献题录）→ 预览弹窗；正文类 → 跳到章节并恢复选区（宽屏不关助手）。 */
     async function assistantV2OpenRefPreview(ref) {
       if (!ref || !S.data.project) return
       if (typeof materialPeekPreviewable === 'function' && materialPeekPreviewable(ref) && typeof openMaterialPeek === 'function') {
@@ -1496,7 +1496,7 @@
     function assistantV2RefNode(ref, citeNo) {
       const omitted = ref && ref.included === false
       const pinnedOrigin = !!ref && ref.origin === 'pin'
-      const canLocate = ref && ['chapter', 'plan', 'outline', 'note', 'annotation', 'ref', 'refFulltext', 'fileChunk'].includes(ref.sourceType)
+      const canLocate = ref && ['chapter', 'plan', 'outline', 'note', 'annotation', 'ref', 'refFulltext'].includes(ref.sourceType)
       const previewable = ref && typeof materialPeekPreviewable === 'function' && materialPeekPreviewable(ref)
       const titleText = (ref && (ref.title || ref.sourceId)) || '未命名来源'
       const titleNode = previewable
@@ -1521,7 +1521,7 @@
             onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); assistantV2AddPins(session, [ref]) },
           }, '钉住') : null,
           canLocate ? h('button', {
-            class: 'wd-aw-ref-locate', type: 'button', dataset: { awRefLocate: '1' }, title: '定位到对应的原文 / 资料',
+            class: 'wd-aw-ref-locate', type: 'button', dataset: { awRefLocate: '1' }, title: '定位到对应的原文',
             onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); assistantV2LocateReference(ref) },
           }, '定位原文') : null,
         ),
@@ -1556,15 +1556,20 @@
           return
         }
         if (ref.sourceType === 'refFulltext') {
-          // 文献全文参考：sourceId 是附件 key；打开只读阅读层并跳到命中页 / 章节
+          // 批次 5 #10：旧版文献全文参考（sourceId 是附件 key）降级为对应文献的题录详情
+          const attKey = String(ref.sourceId || '')
+          const hitRef = (S.data.refs || []).find(r => r && (
+            String(r.pdfKey || '') === attKey
+            || (Array.isArray(r.attachmentKeys) && r.attachmentKeys.some(x => String(x) === attKey))
+            || (Array.isArray(r.attachments) && r.attachments.some(a => a && String(a.key || '') === attKey))
+          ))
+          if (!hitRef) { toast('这条旧全文引用对应的文献已不在文献池里', 'warn'); return }
           if (S.ui.mode !== 'library' && typeof setSeg === 'function') setSeg('inbox')
-          if (typeof openFulltextReaderForAttachment === 'function') {
-            await openFulltextReaderForAttachment(ref.sourceId, { locator: ref.locator || '', page: ref.page || 0 })
-          }
+          if (typeof openLibDetail === 'function') await openLibDetail('ref', hitRef.key)
           return
         }
         if (ref.sourceType === 'fileChunk') {
-          if (typeof openFileModal === 'function') openFileModal(ref.sourceId)
+          toast('「资料」功能已下线，这条历史引用不能再定位原文', 'warn')
           return
         }
         const hit = flattenOutline(S.data.outline || []).find(x => x && x.node && x.node.id === ref.sourceId)
@@ -1968,11 +1973,6 @@
       } else if (kind === 'ref') {
         const r = (S.data.refs || []).find(x => x && x.key === id)
         title = r ? String(r.title || '') : ''
-      } else if (kind === 'refFulltext') {
-        title = '附件 ' + id
-      } else if (kind === 'fileChunk') {
-        const f = (S.data.files || []).find(x => x && x.id === id)
-        title = f ? String(f.name || f.fileName || '') : ''
       }
       return `${kindLabel} · ${title || id}${req && req.locator ? ` · ${req.locator}` : ''}`
     }
@@ -2492,6 +2492,7 @@
 
     function assistantV2PinFromRef(ref) {
       if (!ref || !ref.sourceType || !ref.sourceId) return null
+      if (ref.sourceType === 'refFulltext' || ref.sourceType === 'fileChunk') return null   // 批次 5：已下线的材料类别不再允许钉住
       return { sourceType: ref.sourceType, sourceId: String(ref.sourceId), title: String(ref.title || ''), locator: assistantV2PinLocatorOf(ref) }
     }
 
@@ -2551,7 +2552,7 @@
     function assistantV2PinBox(session) {
       const pins = assistantV2PinList(session)
       const addBtn = h('button', {
-        class: 'wd-aw-mini-btn', type: 'button', dataset: { awPinAdd: '1' }, title: '从章节 / 笔记 / 文献 / 资料里挑要一直看的参考（每会话最多 20 条）',
+        class: 'wd-aw-mini-btn', type: 'button', dataset: { awPinAdd: '1' }, title: '从章节 / 笔记 / 文献里挑要一直看的参考（每会话最多 20 条）',
         onClick: () => assistantV2OpenPinPicker(),
       }, '＋ 添加参考')
       const box = h('div', { class: 'wd-aw-pinbox', dataset: { awPins: '1' } },
@@ -2575,7 +2576,7 @@
       return box
     }
 
-    /** 可钉住的候选（来自客户端已加载的项目数据：章节正文 / 章节规划 / 笔记 / 批注 / 文献 / 资料）。 */
+    /** 可钉住的候选（来自客户端已加载的项目数据：章节正文 / 章节规划 / 笔记 / 批注 / 文献）。 */
     function assistantV2PinCandidates() {
       const out = []
       const seen = new Set()
@@ -2605,10 +2606,6 @@
         if (!r || !r.key || r.status === 'missing') continue
         push('ref', r.key, r.title || '未命名文献', '文献')
       }
-      for (const f of (S.data.files || [])) {
-        if (!f || !f.id) continue
-        push('fileChunk', f.id, f.name || f.fileName || '资料', '资料')
-      }
       return out
     }
 
@@ -2619,7 +2616,7 @@
       const existing = new Set(assistantV2PinList(session).map(assistantV2PinKey))
       const room = Math.max(0, ASSISTANT_V2_PINS_LIMIT - existing.size)
       const all = assistantV2PinCandidates()
-      const qIn = h('input', { class: 'wd-input', type: 'search', placeholder: '搜索章节 / 笔记 / 文献 / 资料标题…', dataset: { awPinSearch: '1' }, 'aria-label': '搜索要钉住的参考' })
+      const qIn = h('input', { class: 'wd-input', type: 'search', placeholder: '搜索章节 / 笔记 / 文献标题…', dataset: { awPinSearch: '1' }, 'aria-label': '搜索要钉住的参考' })
       const listBox = h('div', { class: 'wd-aw-pinpicker-list', dataset: { awPinList: '1' } })
       const picked = new Map()
       const paint = () => {
