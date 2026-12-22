@@ -71,7 +71,12 @@
         noteColorFilter: '',       // ① 笔记左栏「颜色」/ ② 大纲右栏：只看某个颜色（hex）或 'none'（无颜色）；'' = 全部
         noteView: 'list',         // ① 笔记 / ② 大纲呈现：list（① 笔记）| board（② 大纲：左大纲 / 中统一规划稿编辑器 / 右全部笔记）
         boardHideUsed: false,     // ② 大纲右栏：隐藏已经挂到章节的笔记（只看未归类）
-        boardRightTab: 'notes',   // ② 大纲右栏页签：notes（笔记，默认）| checks（体检）| chapter（本章）
+        boardRightTab: 'notes',   // ② 大纲右栏页签：notes（笔记，默认）| annos（批注）| chats（对话）
+        boardAnnoFilter: '',      // ② 大纲右栏「批注」页签：关键词筛选
+        boardAnnoSource: '',      // ② 大纲右栏「批注」：按文献筛选（itemKey 或 '__unknown__'；'' = 全部）
+        boardAnnoColor: '',       // ② 大纲右栏「批注」：按颜色筛选（hex 或 'none'；'' = 全部）
+        boardChatFilter: '',      // ② 大纲右栏「对话」页签：关键词筛选
+        boardChatScope: 'all',    // ② 大纲右栏「对话」：对象范围 all | chapter | full | material | project | starred
         orgPicked: false,         // ② 大纲是否已在左栏显式点选过章节（没点过就不预设投放目标；选中项与 ③ 章节页共用 selectedChapterId）
         orgTab: 'plan',           // 旧大纲页中栏页签（2026-12-20 改为统一规划稿编辑器后不再使用；保留字段兼容旧偏好）
         noteCollapsed: {},        // ① 笔记：分组折叠状态

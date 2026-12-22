@@ -105,7 +105,7 @@
           noteNavOpen: S.ui.noteNavOpen !== false,
           refNavOpen: S.ui.refNavOpen !== false,
           boardHideUsed: S.ui.boardHideUsed === true,
-          boardRightTab: S.ui.boardRightTab === 'checks' ? 'checks' : S.ui.boardRightTab === 'chapter' ? 'chapter' : 'notes',
+          boardRightTab: S.ui.boardRightTab === 'annos' ? 'annos' : S.ui.boardRightTab === 'chats' ? 'chats' : 'notes',
           orgPicked: S.ui.orgPicked === true,
           orgTab: S.ui.orgTab === 'notes' ? 'notes' : 'plan',
           matTab: ['refs', 'comments', 'ai'].includes(S.ui.matTab) ? S.ui.matTab : 'plan',
@@ -137,6 +137,11 @@
       S.ui.refNavOpen = true
       S.ui.boardHideUsed = false
       S.ui.boardRightTab = 'notes'
+      S.ui.boardAnnoFilter = ''
+      S.ui.boardAnnoSource = ''
+      S.ui.boardAnnoColor = ''
+      S.ui.boardChatFilter = ''
+      S.ui.boardChatScope = 'all'
       S.ui.orgPicked = false
       S.ui.matTab = 'plan'
       S.ui.bodyRightTab = 'comments'
@@ -164,7 +169,7 @@
             if (p.noteNavOpen === false) S.ui.noteNavOpen = false
             if (p.refNavOpen === false) S.ui.refNavOpen = false
             if (p.boardHideUsed === true) S.ui.boardHideUsed = true
-            if (p.boardRightTab === 'notes' || p.boardRightTab === 'checks' || p.boardRightTab === 'chapter') S.ui.boardRightTab = p.boardRightTab
+            if (p.boardRightTab === 'notes' || p.boardRightTab === 'annos' || p.boardRightTab === 'chats') S.ui.boardRightTab = p.boardRightTab
             if (p.orgPicked === true) S.ui.orgPicked = true
             if (p.orgTab === 'notes' || p.orgTab === 'plan') S.ui.orgTab = p.orgTab
             // 旧偏好里的 notes 页签已并入「规划」页

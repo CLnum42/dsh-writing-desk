@@ -11,7 +11,54 @@
       return '本地笔记'
     }
 
-    /** 拖进正文 / 行内「插入」时写入正文的文本：文献插引用标记，笔记 / 资料只插纯文字。 */
+    /** 批注摘录文本（拖入大纲 / 正文时插入的引文正文）。 */
+    function annotationQuoteText(n) {
+      if (!n) return ''
+      const raw = noteText(n)
+      let plain = ''
+      try { plain = typeof noteReadableText === 'function' ? noteReadableText(raw) : notePlainText(raw) } catch { plain = notePlainText(raw) }
+      return String(plain || '').replace(/^>\s?/gm, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
+    }
+
+    /** 批注对应的文献引用：key = Zotero 条目 key（文献未收录时为空串），locator = 页码；preview 为展示用引文串。 */
+    function annotationCitationFor(n) {
+      const src = (n && n.source) || {}
+      const rawKey = String(src.itemKey || '').trim()
+      const page = Number(src.page)
+      const locator = Number.isFinite(page) && page > 0 ? String(page) : ''
+      const refs = (S.data.refs || []).filter(r => r && r.key)
+      const hasRef = !!(rawKey && refs.some(r => r.key === rawKey && r.status !== 'missing'))
+      let preview = ''
+      if (hasRef && typeof formatCitationPreview === 'function') {
+        try {
+          const styleKey = S.data.project && S.data.project.citationStyle === 'apa' ? 'apa' : 'gb7714'
+          const opts = { styleKey, refs, numbers: (typeof buildCitationNumberMap === 'function' ? buildCitationNumberMap(S.data.outline || []) : new Map()) }
+          preview = formatCitationPreview(rawKey, { ...opts, locator })
+          // 右栏预览不显示待编号的 [?]：GB/T 项目里还没被正文引用过的文献改用作者—年份预览
+          if (preview.includes('[?]')) preview = formatCitationPreview(rawKey, { ...opts, styleKey: 'apa', locator })
+        } catch { preview = '' }
+      }
+      return { key: hasRef ? rawKey : '', locator, preview, hasRef }
+    }
+
+    /** 会话纯文本（拖入大纲时插入）：只取用户与助手消息，按「我：… / 助手：…」分段。 */
+    function chatSessionInsertText(session) {
+      const msgs = session && Array.isArray(session.messages) ? session.messages : []
+      const out = []
+      for (const m of msgs) {
+        if (!m) continue
+        const role = m.role === 'user' ? '我' : m.role === 'assistant' ? '助手' : ''
+        if (!role) continue
+        const raw = String(m.content == null ? '' : m.content).trim()
+        if (!raw) continue
+        let text = raw
+        try { if (typeof noteReadableText === 'function') text = noteReadableText(raw) || raw } catch { /* ignore */ }
+        if (text) out.push(`${role}：${text}`)
+      }
+      return out.join('\n\n').replace(/\n{3,}/g, '\n\n').trim()
+    }
+
+    /** 拖进正文 / 行内「插入」时写入正文的文本：文献插引用标记，笔记 / 批注 / 对话 / 资料插纯文字。 */
     function materialInsertText(kind, it) {
       if (kind === 'ref') return `[[cite:${it.key}]]`
       if (kind === 'note') {
@@ -20,6 +67,12 @@
         try { plain = noteReadableText(raw) } catch { plain = notePlainText(raw) }
         return String(plain || '').replace(/^>\s?/gm, '').replace(/\n{3,}/g, '\n\n').trim()
       }
+      if (kind === 'annotation') {
+        const quote = annotationQuoteText(it)
+        const cite = annotationCitationFor(it)
+        return String(cite.preview ? `${quote} ${cite.preview}` : quote).trim()
+      }
+      if (kind === 'chat') return chatSessionInsertText(it)
       return String(it.name || '').trim()
     }
 

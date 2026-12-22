@@ -201,6 +201,7 @@ function makeFetch() {
       return json({ project: JSON.parse(JSON.stringify(server.project)), stats: {} })
     }
     if (method === 'GET' && p === '/projects/p1/notes?summary=1') return json({ notes: JSON.parse(JSON.stringify(server.notes)) })
+    if (method === 'GET' && p === '/projects/p1/assistant/workspace') return json({ workspace: JSON.parse(JSON.stringify(server.workspace || { sessions: [], artifacts: [], revision: 1 })) })
     const zmediaHit = p.match(/^\/projects\/p1\/notes\/([\w-]+)\/zotero-media$/)
     if (method === 'GET' && zmediaHit) return json((server.zoteroMedia && server.zoteroMedia[zmediaHit[1]]) || { images: [], referred: [] })
     if (method === 'POST' && p === '/projects/p1/notes') {
@@ -278,6 +279,8 @@ const factorySrc = `
     closeMenus, switchLibTab, openImportPanel, setSeg,
     buildMaterialsBody, inheritedMaterials, renderMaterialsPane, openPlanNoteInDock, unpinNoteDock, buildDockParts,
     boardPlanEnsureDoc, boardPlanMigrateDoc, boardPlanCommitDoc, boardPlanSyncAssociation, boardPlanApplyPickerResult, boardPlanDocForNode,
+    boardRightTabKey, annotationCitationFor, annotationQuoteText, chatSessionInsertText,
+    libChatsReset, libChatsEnsureLoaded, libChatsWorkspace, libChatsSessions, libChatsEnabled, saveAppPrefs,
     get libListRefresh() { return libListRefresh },
     get noteRowEls() { return noteRowEls },
     setRoot(el) { rootEl = el },
@@ -593,31 +596,43 @@ function selectChapter(key) {
   rebuild(); await sleep(20)
 }
 
-/* ── 4) 右栏 → 中栏拖放：插入行内笔记链接并随大纲保存 ── */
+/* ── 4) 右栏 → 中栏拖放（批次 10）：在规划稿落点插入笔记全文，不改章节挂接 ── */
 {
   selectChapter('c2')
   rebuild(); await sleep(20)
   const src = poolRow('n3')
   const sec = planSection('c2')
   const titleEl = sec.querySelector('.wd-plan-sec-title') || middleEl().querySelector('.wd-plan-sec')
+  const host = sec.querySelector('.wd-plan-rich-host')
   const grip = src.querySelector('.wd-drag-handle')
   check('右栏卡片静态带 6 点拖拽把手', !!grip && !!grip.querySelector('.wd-ic'), src.className)
   fire(src, 'dragstart', { target: src })
   check('拖动开始后右栏行标记为 dragging', src.classList.contains('dragging'), src.className)
-  check('拖动开始后中栏进入可放置态（各小节左缘亮起放置带）', middleEl().classList.contains('is-dragging'), middleEl().className)
+  check('拖动开始后记录材料拖拽负载（note / n3），中栏进入可放置态',
+    S.transient.dragMaterial && S.transient.dragMaterial.kind === 'note' && S.transient.dragMaterial.id === 'n3' && middleEl().classList.contains('is-dragging'),
+    { dm: S.transient.dragMaterial, cls: middleEl().className })
+  fire(host, 'dragover', { target: host, clientX: 200, clientY: 160 })
+  check('拖到规划稿正文：显示落点高亮', host.classList.contains('is-material-drop'), host.className)
+  fire(host, 'drop', { target: host, clientX: 200, clientY: 160 })
+  fire(src, 'dragend', { target: src })
+  await sleep(30)
+  check('拖放结束 / 取消后中栏退出可放置态', !middleEl().classList.contains('is-dragging') && !host.classList.contains('is-material-drop'), middleEl().className)
+  check('右 → 中拖放只改规划正文，不改笔记本身', !calls.some(c => c.method === 'PUT' && /^\/projects\/p1\/notes\//.test(c.path)), calls.filter(c => c.method === 'PUT').map(c => c.path))
+  check('拖到规划稿 = 插入笔记全文（不新增行内链接、不改章节 noteIds）',
+    String(chapterNode('c2').plan || '').includes('还没想好放哪。') && !chapterNode('c2').noteIds.includes('n3') && JSON.stringify(planNotesIn('c2')) === JSON.stringify(['n2', 'n4']),
+    { plan: chapterNode('c2').plan, ids: chapterNode('c2').noteIds, notes: planNotesIn('c2') })
+  // 拖到小节空白处（标题行）→ 追加到本节规划稿末尾
+  const planBefore = String(chapterNode('c2').plan || '')
+  fire(src, 'dragstart', { target: src })
   fire(sec, 'dragover', { target: titleEl, clientY: 1 })
   check('拖到小节空白处：显示投放指示', sec.classList.contains('drop-into'), sec.className)
   fire(sec, 'drop', { target: titleEl, clientY: 1 })
   fire(src, 'dragend', { target: src })
   await sleep(30)
-  check('拖放结束 / 取消后中栏退出可放置态', !middleEl().classList.contains('is-dragging'), middleEl().className)
-  check('右 → 中拖放只改章节关联，不改笔记本身', !calls.some(c => c.method === 'PUT' && /^\/projects\/p1\/notes\//.test(c.path)), calls.filter(c => c.method === 'PUT').map(c => c.path))
-  check('n3 已挂到第二章并写成行内链接', !!chapterNode('c2') && chapterNode('c2').noteIds.includes('n3'), chapterNode('c2') && chapterNode('c2').noteIds)
-  rebuild(); await sleep(20)
-  check('重绘后 n3 的笔记链接出现在第二章规划稿中', JSON.stringify(planNotesIn('c2')) === JSON.stringify(['n2', 'n4', 'n3']), planNotesIn('c2'))
+  check('拖到小节空白处同样插入笔记全文', String(chapterNode('c2').plan || '').length > planBefore.length && String(chapterNode('c2').plan || '').split('还没想好放哪。').length >= 3, { before: planBefore.length, after: String(chapterNode('c2').plan || '').length })
   await sleep(900)
   const put = calls.filter(c => c.method === 'PUT' && c.path === '/projects/p1/outline').pop()
-  check('章节材料变化与 planDoc 随大纲保存落盘', !!put && put.body.chapters[1].noteIds.includes('n3') && put.body.chapters[1].planDoc && typeof put.body.chapters[1].planDoc === 'object', put && { ids: put.body.chapters[1].noteIds, hasDoc: !!put.body.chapters[1].planDoc })
+  check('规划稿 planDoc 随大纲保存落盘', !!put && put.body.chapters[1].planDoc && typeof put.body.chapters[1].planDoc === 'object', put && { ids: put.body.chapters[1].noteIds, hasDoc: !!put.body.chapters[1].planDoc })
 }
 
 /* ── 5) 右栏行尾 ＋：挂到当前选中节点 / 再点移出；行内链接同步增删；右栏排序不影响中栏 ── */
@@ -625,16 +640,22 @@ function selectChapter(key) {
   selectChapter('c2')
   rebuild(); await sleep(20)
   const btn = poolRow('n3').querySelector('.wd-li-link')
-  check('右栏行尾有「挂到本章」按钮（此刻 n3 在本章，按钮为已挂态）', !!btn && btn.classList.contains('linked'))
+  check('右栏行尾有「挂到本章」按钮（此刻 n3 未挂，按钮为未挂态）', !!btn && !btn.classList.contains('linked'))
   fire(btn, 'click', { target: btn })
   await sleep(30)
   rebuild(); await sleep(20)
-  check('点一下：n3 从本章移出，行内链接同步消失', !chapterNode('c2').noteIds.includes('n3') && !planNote('n3'), { ids: chapterNode('c2').noteIds, notes: planNotesIn('c2') })
+  check('点一下：n3 挂到本章并补回行内链接', chapterNode('c2').noteIds.includes('n3') && JSON.stringify(planNotesIn('c2')) === JSON.stringify(['n2', 'n4', 'n3']), { ids: chapterNode('c2').noteIds, notes: planNotesIn('c2') })
   const btn2 = poolRow('n3').querySelector('.wd-li-link')
+  check('已挂后行尾按钮为已挂态', btn2 && btn2.classList.contains('linked'))
   fire(btn2, 'click', { target: btn2 })
   await sleep(30)
   rebuild(); await sleep(20)
-  check('再点一下：n3 重新挂到本章末尾并补回行内链接', chapterNode('c2').noteIds.includes('n3') && JSON.stringify(planNotesIn('c2')) === JSON.stringify(['n2', 'n4', 'n3']), { ids: chapterNode('c2').noteIds, mid: planNotesIn('c2') })
+  check('再点一下：n3 从本章移出，行内链接同步消失', !chapterNode('c2').noteIds.includes('n3') && !planNote('n3'), { ids: chapterNode('c2').noteIds, notes: planNotesIn('c2') })
+  const btn3 = poolRow('n3').querySelector('.wd-li-link')
+  fire(btn3, 'click', { target: btn3 })
+  await sleep(30)
+  rebuild(); await sleep(20)
+  check('再挂回本章末尾', chapterNode('c2').noteIds.includes('n3') && JSON.stringify(planNotesIn('c2')) === JSON.stringify(['n2', 'n4', 'n3']), { ids: chapterNode('c2').noteIds, mid: planNotesIn('c2') })
   const before = planNotesIn('c2')
   const poolBefore = poolRows()
   S.ui.noteSort = 'title'
@@ -1840,6 +1861,121 @@ function selectChapter(key) {
   S.ui.libDetail = null
   S.ui.noteFilter = ''
   S.ui.noteColorFilter = ''
+  rebuild(); await sleep(20)
+}
+
+/* ── 批次 10：② 大纲右栏 = 笔记 / 批注 / 对话；拖放落点插入（笔记全文 / 批注摘录+自动引用 / 对话文字） ── */
+{
+  client.setSeg('organize'); await sleep(20)
+  S.ui.mode = 'library'; S.ui.noteView = 'board'; S.ui.libTab = 'notes'; S.ui.libDetail = null
+  S.ui.selectedChapterId = 'c1'; S.ui.orgPicked = true
+  S.ui.boardRightTab = 'notes'; S.ui.boardHideUsed = false
+  S.ui.boardAnnoFilter = ''; S.ui.boardAnnoSource = ''; S.ui.boardAnnoColor = ''
+  S.ui.boardChatFilter = ''; S.ui.boardChatScope = 'all'
+  const oldNotesB10 = JSON.parse(JSON.stringify(S.data.notes || []))
+  const oldRefsB10 = JSON.parse(JSON.stringify(S.data.refs || []))
+  const oldC1B10 = JSON.parse(JSON.stringify(chapterNode('c1') || {}))
+  S.data.notes.push(
+    { id: 'ba1', title: '访谈 · p.8 · 批注', content: '第一段高亮：翻译要保留声音。', kind: 'zotero-annotation', tags: ['声音'], source: { kind: 'zotero-annotation', itemKey: 'ITEM1', attachmentKey: 'ATT1', annotationId: 'ANN_B1', annotationType: 'highlight', page: 8, color: '#ffd400' }, updatedAt: '2026-12-05T10:00:00Z' },
+    { id: 'ba2', title: '访谈 · p.12 · 批注', content: '同一页的第二条高亮：闵福德在序言里回忆。', kind: 'zotero-annotation', tags: [], source: { kind: 'zotero-annotation', itemKey: 'ITEM1', attachmentKey: 'ATT1', annotationId: 'ANN_B2', annotationType: 'highlight', page: 12, color: '#ffd400' }, updatedAt: '2026-12-06T10:00:00Z' },
+  )
+  S.data.refs = [{ key: 'ITEM1', title: '访谈闵福德', creators: [{ creatorType: 'author', lastName: '闵福德', firstName: '' }], date: '2017' }, ...(S.data.refs || []).filter(r => r && r.key !== 'ITEM1')]
+  rebuild(); await sleep(20)
+
+  const tabs = libRegion().querySelector('.wd-board-tabs')
+  const tabLabels = tabs ? tabs.querySelectorAll('.wd-mat-tab').map(el => textOf(el).replace(/\d+$/, '')) : []
+  check('批次10 ② 右栏页签为 笔记 / 批注 / 对话 三个', tabLabels.join(',') === '笔记,批注,对话', tabLabels)
+  check('批次10 ② 右栏不再有「体检」「本章」页签与旧结构',
+    !textOf(tabs || libRegion()).includes('体检') && !textOf(tabs || libRegion()).includes('本章') && !libRegion().querySelector('.wd-board-health') && !libRegion().querySelector('.wd-board-chapter'))
+  check('批次10 右栏默认仍是笔记池（批注不在笔记池里）', !!libRegion().querySelector('.wd-org-row[data-note-id="n1"]') && !libRegion().querySelector('.wd-org-row[data-note-id="a1"]'))
+
+  // 批注页签
+  S.ui.boardRightTab = 'annos'
+  rebuild(); await sleep(20)
+  const annoPool = libRegion().querySelector('.wd-org-pool[data-board-pool-tab="annos"]')
+  const a1row = libRegion().querySelector('.wd-org-row[data-anno-id="ba1"]')
+  check('批次10 切到「批注」：列出 Zotero 批注（含 a1 / a2）', !!annoPool && !!a1row && !!libRegion().querySelector('.wd-org-row[data-anno-id="ba2"]'), annoPool && textOf(annoPool).slice(0, 120))
+  const a1cite = a1row && a1row.querySelector('.wd-anno-pool-cite')
+  check('批次10 批注行显示摘录原文 + 文献 + 引用信息（作者/年份/页码，非 [?]）',
+    !!a1row && textOf(a1row).includes('第一段高亮：翻译要保留声音') && textOf(a1row).includes('访谈闵福德') && !!a1cite && a1cite.textContent.trim().length > 0 && !a1cite.textContent.includes('[?]'),
+    a1row && textOf(a1row))
+  check('批次10 批注行带标签（#声音）', !!a1row && textOf(a1row).includes('#声音'), a1row && textOf(a1row))
+
+  // 拖批注 → 规划稿：摘录 + 自动引用
+  selectChapter('c1'); rebuild(); await sleep(20)
+  const annoRowDrag = libRegion().querySelector('.wd-org-row[data-anno-id="ba2"]')
+  const secC1 = planSection('c1')
+  const hostC1 = secC1 && secC1.querySelector('.wd-plan-rich-host')
+  fire(annoRowDrag, 'dragstart', { target: annoRowDrag })
+  check('批次10 拖动批注记录材料负载（annotation / a2）', !!S.transient.dragMaterial && S.transient.dragMaterial.kind === 'annotation' && S.transient.dragMaterial.id === 'ba2', S.transient.dragMaterial)
+  fire(hostC1, 'dragover', { target: hostC1, clientX: 180, clientY: 150 })
+  check('批次10 批注拖到规划稿显示落点高亮', hostC1.classList.contains('is-material-drop'))
+  fire(hostC1, 'drop', { target: hostC1, clientX: 180, clientY: 150 })
+  fire(annoRowDrag, 'dragend', { target: annoRowDrag })
+  await sleep(30); rebuild(); await sleep(20)
+  const c1AfterAnno = chapterNode('c1')
+  const citeNode = planSection('c1').querySelector('.wd-plan-rich-host .wd-rd-cite')
+  check('批次10 批注拖入大纲 = 插入摘录 + 自动引用（citation 节点带 key 与页码 locator）',
+    String(c1AfterAnno.plan || '').includes('同一页的第二条高亮') && !!citeNode && citeNode.getAttribute('data-cite-key') === 'ITEM1' && citeNode.getAttribute('data-cite-locator') === '12',
+    { plan: c1AfterAnno.plan, cite: citeNode && { key: citeNode.getAttribute('data-cite-key'), loc: citeNode.getAttribute('data-cite-locator') } })
+
+  // 批注筛选（关键词 + 颜色）
+  S.ui.boardAnnoColor = '#ffd400'
+  S.ui.boardAnnoFilter = '声音'
+  rebuild(); await sleep(20)
+  const filtered = libRegion().querySelectorAll('.wd-org-row[data-anno-id]').map(el => el.getAttribute('data-anno-id'))
+  check('批次10 批注可按关键词 + 颜色筛选', filtered.length === 1 && filtered[0] === 'ba1', filtered)
+  check('批次10 批注筛选后计数同步', textOf(libRegion().querySelector('.wd-org-pool[data-board-pool-tab="annos"] .wd-mat-count') || { textContent: '' }).trim() === '1')
+  S.ui.boardAnnoFilter = ''; S.ui.boardAnnoColor = ''
+  rebuild(); await sleep(20)
+
+  // 对话页签
+  client.saveAppPrefs({ assistantWorkspaceV2: true, aiRetainChats: true })
+  server.workspace = { sessions: [
+    { id: 's1', title: '讨论第三章论证结构', createdAt: '2026-12-20T08:00:00Z', updatedAt: '2026-12-20T09:00:00Z', messages: [
+      { role: 'user', content: '第三章怎么组织论证？' },
+      { role: 'assistant', content: '建议按「现象—方法—结论」三步展开。' },
+    ] },
+    { id: 's2', title: '润色摘要', createdAt: '2026-12-19T08:00:00Z', updatedAt: '2026-12-19T09:00:00Z', messages: [
+      { role: 'user', content: '帮我润色摘要' }, { role: 'assistant', content: '好的，已调整措辞。' },
+    ] },
+  ], artifacts: [], revision: 3 }
+  client.libChatsReset()
+  S.ui.boardRightTab = 'chats'
+  rebuild(); await sleep(80); rebuild(); await sleep(30)
+  const chatPool = libRegion().querySelector('.wd-org-pool[data-board-pool-tab="chats"]')
+  const chatRow1 = libRegion().querySelector('.wd-org-row[data-chat-id="s1"]')
+  check('批次10 切到「对话」：读取助手工作区并列出会话（标题 / 消息预览 / 条数）',
+    !!chatPool && !!chatRow1 && textOf(chatRow1).includes('讨论第三章论证结构') && textOf(chatRow1).includes('现象—方法—结论') && textOf(chatRow1).includes('2 条消息'),
+    chatRow1 && textOf(chatRow1))
+  S.ui.boardChatFilter = '润色'
+  rebuild(); await sleep(20)
+  check('批次10 对话搜索只保留匹配会话', libRegion().querySelectorAll('.wd-org-row[data-chat-id]').map(el => el.getAttribute('data-chat-id')).join(',') === 's2')
+  S.ui.boardChatFilter = ''
+  rebuild(); await sleep(20)
+
+  // 拖对话 → 规划稿
+  const chatRowDrag = libRegion().querySelector('.wd-org-row[data-chat-id="s1"]')
+  const secC1b = planSection('c1')
+  const hostC1b = secC1b.querySelector('.wd-plan-rich-host')
+  const planBeforeChat = String(chapterNode('c1').plan || '')
+  fire(chatRowDrag, 'dragstart', { target: chatRowDrag })
+  check('批次10 拖动对话记录材料负载（chat / s1）', !!S.transient.dragMaterial && S.transient.dragMaterial.kind === 'chat' && S.transient.dragMaterial.id === 's1', S.transient.dragMaterial)
+  fire(hostC1b, 'dragover', { target: hostC1b, clientX: 200, clientY: 200 })
+  fire(hostC1b, 'drop', { target: hostC1b, clientX: 200, clientY: 200 })
+  fire(chatRowDrag, 'dragend', { target: chatRowDrag })
+  await sleep(30)
+  const c1AfterChat = chapterNode('c1')
+  check('批次10 对话拖入大纲 = 插入对话文字（我：… / 助手：…）',
+    String(c1AfterChat.plan || '').includes('我：第三章怎么组织论证？') && String(c1AfterChat.plan || '').includes('助手：建议按「现象—方法—结论」三步展开。') && String(c1AfterChat.plan || '').length > planBeforeChat.length,
+    { before: planBeforeChat, after: c1AfterChat.plan })
+
+  // 还原
+  S.ui.libDetail = null
+  S.ui.boardRightTab = 'notes'
+  S.data.notes = oldNotesB10
+  S.data.refs = oldRefsB10
+  Object.assign(chapterNode('c1') || {}, oldC1B10)
   rebuild(); await sleep(20)
 }
 

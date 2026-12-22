@@ -1,11 +1,12 @@
 /* ───────────────────────── ② 大纲规划稿：统一富文本编辑器 + 行内笔记链接 ─────────────────────────
  *
  * 规划稿复用章节 / 全文的 ProseMirror 编辑器与顶行 / 工具条 / 底栏，额外支持行内 `note_ref` 节点：
- *   - 从右栏拖入笔记 → 在落点插入一条笔记链接；
+ *   - 从右栏拖入笔记 / 批注 / 对话 → 鼠标落点显示插入光标，松开即插入（笔记 = 全文；批注 = 摘录 + 自动引用；对话 = 对话文字）；
  *   - 点击笔记链接 → 在右栏打开笔记；Backspace / 选中删除只解除链接，不删除笔记；
+ *   - 工具栏「笔记」按钮 / 小节 ＋ 按钮 → 在光标处插入行内笔记链接；
  *   - 旧数据（plan 纯文本 + noteIds + noteGaps）首次打开时自动迁移为 planDoc；
  *   - plan 仍由 planDoc 派生（不含笔记链接文字），供 AI 提示词与旧逻辑使用。
- * 纯 Node 测试 / 无运行时环境退回静态渲染（仍展示笔记链接，可检查数据迁移）。
+ * 纯 Node 测试 / 无运行时环境退回静态渲染（仍展示笔记链接，可检查数据迁移；拖放会追加到 planDoc）。
  */
 
 let boardPlanEditors = new Map()      // key: context:nodeId -> { handle, nodeId, context, host, entry }
@@ -599,6 +600,14 @@ function boardPlanStaticBlock(doc, context, nodeId) {
         }, attrs.label || '笔记')
         el.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); boardPlanOpenNoteLink(attrs, context) })
         into.appendChild(el)
+      } else if (n.type === 'citation') {
+        const attrs = n.attrs || {}
+        const el = h('span', {
+          class: 'wd-rd-cite', 'data-cite-key': attrs.key || '',
+          'data-cite-locator': attrs.locator || '',
+          title: `文献引用：${attrs.key || ''}`,
+        }, `[${attrs.key || ''}]`)
+        into.appendChild(el)
       } else if (Array.isArray(n.content)) renderInline(n.content, into)
     }
   }
@@ -621,46 +630,302 @@ function boardPlanStaticBlock(doc, context, nodeId) {
   return wrap
 }
 
+/* ── 材料拖入规划稿：鼠标落点显示插入光标，松开即把内容插到该位置 ── */
+
+/** 读取拖拽中的材料：优先 dataTransfer 里的 application/x-wd-material，退回到全局 dragMaterial（假 DOM / 同页拖拽）。 */
+function boardPlanMaterialPayload(e) {
+  const dt = e && e.dataTransfer
+  const dm = S.transient.dragMaterial
+  let payload = null
+  try {
+    if (dt && typeof dt.getData === 'function') payload = JSON.parse(dt.getData('application/x-wd-material') || 'null')
+  } catch { payload = null }
+  if (payload && typeof payload === 'object' && payload.kind) {
+    if (!payload.id && dm && dm.id) payload = { ...payload, id: dm.id }
+    return payload
+  }
+  if (dm && ['ref', 'note', 'annotation', 'chat', 'file'].includes(dm.kind)) return dm
+  return null
+}
+
+function boardPlanFindChat(id) {
+  try {
+    const ws = typeof libChatsWorkspace === 'function' ? libChatsWorkspace() : null
+    return ws && Array.isArray(ws.sessions) ? (ws.sessions.find(s => s && s.id === String(id || '')) || null) : null
+  } catch { return null }
+}
+
+/** 落点光标旁的气泡文案。 */
+function boardPlanDropHint(dm) {
+  const id = dm && dm.id
+  if (!dm) return ''
+  if (dm.kind === 'note') {
+    const n = boardPlanFindNote(id)
+    const len = n && n.content !== undefined ? String(materialInsertText('note', n)).length : 0
+    return len ? `插入笔记全文 · ${len} 字` : '插入笔记全文'
+  }
+  if (dm.kind === 'annotation') {
+    const n = boardPlanFindNote(id)
+    const cite = n && typeof annotationCitationFor === 'function' ? annotationCitationFor(n) : null
+    return '插入摘录 + 引用' + (cite && cite.locator ? ` · p.${cite.locator}` : '')
+  }
+  if (dm.kind === 'chat') {
+    const s = boardPlanFindChat(id)
+    const text = s ? chatSessionInsertText(s) : ''
+    return text ? `插入对话 · ${text.length} 字` : '插入对话文字'
+  }
+  if (dm.kind === 'ref') return '插入引用'
+  return ''
+}
+
+/** 把拖拽材料解析成可插入的内容描述（note 全文 / annotation 摘录+引用 / chat 对话纯文本 / ref 引用 key）。 */
+function boardPlanResolveMaterial(dm, opts) {
+  const o = opts || {}
+  const kind = dm && dm.kind
+  const id = String(dm && dm.id || '')
+  if (kind === 'note') {
+    const n = boardPlanFindNote(id)
+    if (!n) return null
+    const ready = n.content !== undefined
+    const text = ready || o.allowPreview ? materialInsertText('note', n) : ''
+    return { kind, id, node: n, text, ready }
+  }
+  if (kind === 'annotation') {
+    const n = boardPlanFindNote(id)
+    if (!n) return null
+    const quote = annotationQuoteText(n)
+    const cite = annotationCitationFor(n)
+    const fallback = !cite.key ? (typeof annoSourceHeading === 'function' ? annoSourceHeading(n) : '') : ''
+    return { kind, id, node: n, text: quote, cite, fallback }
+  }
+  if (kind === 'chat') {
+    const s = boardPlanFindChat(id)
+    if (!s) return null
+    return { kind, id, node: s, text: chatSessionInsertText(s) }
+  }
+  if (kind === 'ref') {
+    const key = id || String(dm && dm.key || '')
+    return key ? { kind, id: key, key } : null
+  }
+  return null
+}
+
+function boardPlanMaterialToast(plan) {
+  if (!plan) return ''
+  if (plan.kind === 'note') return `已插入笔记全文（${String(plan.text || '').length} 字）· ⌘Z 可撤销`
+  if (plan.kind === 'annotation') return plan.cite && plan.cite.key ? '已插入批注摘录 + 自动引用 · ⌘Z 可撤销' : '已插入批注摘录（文献未收录，未生成引用）'
+  if (plan.kind === 'chat') return `已插入对话文字（${String(plan.text || '').length} 字）· ⌘Z 可撤销`
+  if (plan.kind === 'ref') return '已插入引用'
+  return ''
+}
+
+/** 纯文本 / 对话 → 规划稿块（保留单换行硬断行、空行分段）。 */
+function boardPlanTextBlocks(text) {
+  return boardPlanTextToBlocks(text)
+}
+
+/** 批注摘录 + 自动引用 → 规划稿块（最后一段末尾挂 citation 节点）。 */
+function boardPlanAnnotationBlocks(plan) {
+  const lines = String(plan.text || '').replace(/\r\n?/g, '\n').split(/\n+/).map(s => s.replace(/^>\s?/, '').trim()).filter(Boolean)
+  if (!lines.length) return []
+  const blocks = lines.map(line => ({ type: 'paragraph', content: [{ type: 'text', text: line }] }))
+  const last = blocks[blocks.length - 1]
+  if (plan.cite && plan.cite.key) {
+    last.content.push({ type: 'text', text: ' ' })
+    last.content.push({ type: 'citation', attrs: { key: plan.cite.key, prefix: '', suffix: '', locator: String(plan.cite.locator || '') } })
+  } else if (plan.fallback) {
+    last.content.push({ type: 'text', text: `（${plan.fallback}）` })
+  }
+  return blocks
+}
+
+/** 把块追加到规划稿数据（没有挂载编辑器的静态回退 / 测试环境用）。 */
+function boardPlanAppendMaterialBlocks(nodeId, plan) {
+  const hit = findChapter(S.data.outline || [], nodeId)
+  if (!hit) return false
+  let blocks = []
+  if (plan.kind === 'note' || plan.kind === 'chat') {
+    if (!plan.text) { toast(plan.kind === 'note' ? '这条笔记没有可插入的文字' : '这段对话没有可插入的文字', 'warn'); return false }
+    blocks = boardPlanTextBlocks(plan.text)
+  } else if (plan.kind === 'annotation') {
+    if (!plan.text) { toast('这条批注没有可插入的文字', 'warn'); return false }
+    blocks = boardPlanAnnotationBlocks(plan)
+  } else if (plan.kind === 'ref') {
+    if (!plan.key) return false
+    blocks = [{ type: 'paragraph', content: [{ type: 'citation', attrs: { key: plan.key, prefix: '', suffix: '', locator: '' } }] }]
+  }
+  if (!blocks.length) return false
+  let doc = boardPlanEnsureDoc(hit.node)
+  let content = Array.isArray(doc.content) ? doc.content.slice() : []
+  if (content.length === 1 && content[0].type === 'paragraph' && !(Array.isArray(content[0].content) && content[0].content.length)) content = []
+  doc = normalizeRichDoc({ ...doc, content: [...content, ...blocks] })
+  boardPlanCommitDoc(nodeId, doc)
+  boardPlanPaintChrome()
+  const msg = boardPlanMaterialToast(plan)
+  if (msg) toast(msg)
+  return true
+}
+
+/** 插入到已挂载的规划编辑器落点（pos 为空 = 当前选区）。 */
+function boardPlanDropIntoEntry(entry, plan, pos) {
+  const handle = entry && entry.handle
+  if (!handle || !handle.view) return false
+  const pmDom = handle.view.dom
+  const afterInsert = () => {
+    try { if (typeof hydrateRichMedia === 'function') hydrateRichMedia(pmDom) } catch { /* ignore */ }
+    try {
+      if (pmDom) {
+        pmDom.classList.add('is-material-just-dropped')
+        setTimeout(() => { try { pmDom.classList.remove('is-material-just-dropped') } catch { /* ignore */ } }, 720)
+      }
+    } catch { /* ignore */ }
+    try { handle.focus() } catch { /* ignore */ }
+    const msg = boardPlanMaterialToast(plan)
+    if (msg) toast(msg)
+  }
+  if (plan.kind === 'note') {
+    if (!plan.text) { toast('这条笔记没有可插入的文字', 'warn'); return false }
+    if (typeof insertRichEditorPlainText !== 'function' || !insertRichEditorPlainText(handle, plan.text, pos)) { toast('插入笔记全文失败', 'err'); return false }
+    afterInsert()
+    return true
+  }
+  if (plan.kind === 'annotation') {
+    if (!plan.text) { toast('这条批注没有可插入的文字', 'warn'); return false }
+    const citation = plan.cite && plan.cite.key ? { key: plan.cite.key, locator: plan.cite.locator || '' } : null
+    const ok = citation && typeof insertRichEditorTextWithCitation === 'function'
+      ? insertRichEditorTextWithCitation(handle, plan.text, citation, pos)
+      : insertRichEditorPlainText(handle, plan.fallback ? `${plan.text}（${plan.fallback}）` : plan.text, pos)
+    if (!ok) { toast('插入批注失败', 'err'); return false }
+    afterInsert()
+    return true
+  }
+  if (plan.kind === 'chat') {
+    if (!plan.text) { toast('这段对话没有可插入的文字', 'warn'); return false }
+    if (typeof insertRichEditorPlainText !== 'function' || !insertRichEditorPlainText(handle, plan.text, pos)) { toast('插入对话失败', 'err'); return false }
+    afterInsert()
+    return true
+  }
+  if (plan.kind === 'ref') {
+    if (!plan.key || typeof insertRichEditorMarker !== 'function' || !insertRichEditorMarker(handle, 'citation', { key: plan.key }, pos)) { toast('插入引用失败', 'err'); return false }
+    afterInsert()
+    return true
+  }
+  return false
+}
+
+/**
+ * 统一的材料插入入口：有挂载编辑器就插到落点（pos），没有（静态回退 / 无运行时测试）就追加到该节规划稿数据。
+ * 笔记内容只有摘要（content 未加载）时先按需取回全文再插到原落点。
+ */
+function boardPlanApplyMaterialDrop(entry, nodeId, context, dm, pos) {
+  const plan = boardPlanResolveMaterial(dm)
+  if (!plan) {
+    if (dm && dm.kind !== 'file') toast('拖入的内容已不存在', 'warn')
+    return false
+  }
+  const targetNodeId = nodeId || (entry && entry.nodeId) || ''
+  const run = () => {
+    if (entry && entry.handle && entry.handle.view) return boardPlanDropIntoEntry(entry, plan, pos)
+    return targetNodeId ? boardPlanAppendMaterialBlocks(targetNodeId, plan) : false
+  }
+  if (plan.kind === 'note' && !plan.ready) {
+    const noteId = plan.id
+    const pending = typeof ensureNoteFull === 'function' ? ensureNoteFull(noteId) : Promise.resolve(null)
+    Promise.resolve(pending).then(got => {
+      const full = got || boardPlanFindNote(noteId)
+      if (!full || full.content === undefined) { toast('读取笔记全文失败', 'err'); return }
+      plan.text = materialInsertText('note', full)
+      plan.ready = true
+      run()
+    }).catch(() => toast('读取笔记全文失败', 'err'))
+    return true
+  }
+  return run()
+}
+
 function boardPlanInstallHostEvents(entry) {
   const host = entry.host
   const handle = entry.handle
   if (!host || !handle) return
+  const pmDom = handle.view && handle.view.dom
+  const clearDropUI = () => {
+    if (typeof hideMaterialDropCaret === 'function') hideMaterialDropCaret()
+    if (pmDom) pmDom.classList.remove('is-material-drop')
+    host.classList.remove('is-note-over')
+  }
   host.addEventListener('dragover', e => {
-    if (!boardDrag) return
+    const dm = boardPlanMaterialPayload(e)
+    if (!dm) return
     e.preventDefault()
     e.stopPropagation()
     try { if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy' } catch { /* ignore */ }
+    if (typeof boardClearMark === 'function') { try { boardClearMark() } catch { /* ignore */ } }
+    if (pmDom) pmDom.classList.add('is-material-drop')
     host.classList.add('is-note-over')
-  })
+    let coords = null
+    try { coords = handle.view && typeof handle.view.posAtCoords === 'function' ? handle.view.posAtCoords({ left: e.clientX, top: e.clientY }) : null } catch { coords = null }
+    if (coords && typeof coords.pos === 'number' && typeof handle.view.coordsAtPos === 'function') {
+      try {
+        const c = handle.view.coordsAtPos(coords.pos)
+        if (typeof showMaterialDropCaretAt === 'function') showMaterialDropCaretAt(c.left, c.top + 1, c.bottom - c.top, boardPlanDropHint(dm))
+      } catch { /* ignore */ }
+    }
+  }, true)
   host.addEventListener('dragleave', e => {
     const to = e.relatedTarget
     if (to && host.contains(to)) return
-    host.classList.remove('is-note-over')
-  })
+    clearDropUI()
+  }, true)
   host.addEventListener('drop', e => {
-    if (!boardDrag) return
+    const dm = boardPlanMaterialPayload(e)
+    if (!dm) return
     e.preventDefault()
     e.stopPropagation()
-    host.classList.remove('is-note-over')
-    const dragged = boardDrag.noteId
-    boardDrag = null
+    clearDropUI()
     if (typeof boardClearMark === 'function') boardClearMark()
     if (typeof boardSetDragging === 'function') boardSetDragging(false)
-    if (!dragged) return
-    let pos
+    let pos = null
     try {
       const coords = handle.view && typeof handle.view.posAtCoords === 'function'
         ? handle.view.posAtCoords({ left: e.clientX, top: e.clientY })
         : null
       if (coords && typeof coords.pos === 'number') pos = coords.pos
     } catch { /* ignore */ }
-    if (boardPlanInsertNoteIntoEntry(entry, dragged, pos)) {
-      toast(`已把笔记链接插入「${boardColTitle(entry.nodeId)}」`)
-    }
-  })
+    boardPlanApplyMaterialDrop(entry, entry.nodeId, entry.context, dm, pos)
+    try { S.transient.dragMaterial = null } catch { /* ignore */ }
+  }, true)
   host.addEventListener('keydown', e => {
     if (e.key === 'Escape') { try { handle.view.dom.blur() } catch { /* ignore */ } }
   })
+}
+
+/** 静态回退（无富文本运行时 / 测试环境）的落点事件：拖到规划稿上松开也会把内容追加进 planDoc。 */
+function boardPlanInstallStaticDrop(host, context, nodeId) {
+  if (!host || host.dataset.planStaticDrop === '1' || !host.addEventListener) return
+  host.dataset.planStaticDrop = '1'
+  host.addEventListener('dragover', e => {
+    const dm = boardPlanMaterialPayload(e)
+    if (!dm) return
+    e.preventDefault()
+    e.stopPropagation()
+    try { if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy' } catch { /* ignore */ }
+    host.classList.add('is-material-drop')
+  }, true)
+  host.addEventListener('dragleave', e => {
+    if (e.relatedTarget && host.contains(e.relatedTarget)) return
+    host.classList.remove('is-material-drop')
+  }, true)
+  host.addEventListener('drop', e => {
+    const dm = boardPlanMaterialPayload(e)
+    if (!dm) return
+    e.preventDefault()
+    e.stopPropagation()
+    host.classList.remove('is-material-drop')
+    if (typeof boardClearMark === 'function') boardClearMark()
+    if (typeof boardSetDragging === 'function') boardSetDragging(false)
+    boardPlanApplyMaterialDrop(null, nodeId, context, dm, null)
+    try { S.transient.dragMaterial = null } catch { /* ignore */ }
+  }, true)
 }
 
 function boardPlanMountHost(host, context) {
@@ -676,6 +941,7 @@ function boardPlanMountHost(host, context) {
   if (!richEditorAvailable()) {
     boardPlanInstallNoteRefDrag(host, ctx)
     host.appendChild(boardPlanStaticBlock(doc, ctx, nodeId))
+    boardPlanInstallStaticDrop(host, ctx, nodeId)
     return null
   }
   const placeholderText = `写本${levelName(hit.depth)}主旨与思路：先写什么、分几步、每步用哪些材料…`
@@ -770,36 +1036,42 @@ function boardPlanRichSection(sec, opts) {
     class: 'wd-plan-sec' + (sec.isRoot ? ' is-root' : '') + (sec.depth > 0 ? ' depth-' + Math.min(sec.depth, 3) : ''),
     dataset: { chapterId: nodeKey, depth: String(sec.depth) },
   }, header, metaDetails, host)
-  // 拖到小节标题 / 空白处：把笔记链接追加到本节规划稿末尾
+  // 拖到小节标题 / 空白处：把材料（笔记 / 批注 / 对话）插到本节规划稿末尾
   secEl.addEventListener('dragover', e => {
-    if (!boardDrag) return
+    const dm = boardPlanMaterialPayload(e)
+    if (!dm) return
     if (e.target && e.target.closest && e.target.closest('.wd-plan-rich-host')) return
     e.preventDefault()
     try { if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy' } catch { /* ignore */ }
     if (typeof boardSetMark === 'function') boardSetMark(secEl, 'drop-into')
   })
   secEl.addEventListener('dragleave', e => {
-    if (!boardDrag) return
     const to = e.relatedTarget
     if (to && secEl.contains(to)) return
     if (typeof boardClearMark === 'function') boardClearMark()
   })
   secEl.addEventListener('drop', e => {
-    if (!boardDrag) return
+    const dm = boardPlanMaterialPayload(e)
+    if (!dm) return
     if (e.target && e.target.closest && e.target.closest('.wd-plan-rich-host')) return
     e.preventDefault()
-    boardPlanDropAppend(e, nodeKey, context)
+    boardPlanDropAppend(e, nodeKey, context, dm)
   })
   return secEl
 }
 
-function boardPlanDropAppend(e, nodeKey, context) {
-  const dragged = boardDrag ? boardDrag.noteId : null
-  boardDrag = null
+function boardPlanDropAppend(e, nodeKey, context, dm) {
+  const payload = dm || boardPlanMaterialPayload(e)
   if (typeof boardClearMark === 'function') boardClearMark()
   if (typeof boardSetDragging === 'function') boardSetDragging(false)
-  if (!dragged) return
-  if (boardPlanAppendNoteRef(nodeKey, dragged, context)) toast(`已把笔记链接插入「${boardColTitle(nodeKey)}」`)
+  if (typeof hideMaterialDropCaret === 'function') hideMaterialDropCaret()
+  if (!payload) return
+  const ctx = context || 'board'
+  const entry = typeof boardPlanEntryForNode === 'function' ? (boardPlanEntryForNode(ctx, nodeKey) || boardPlanEntryForNode('board', nodeKey) || boardPlanEntryForNode('material', nodeKey)) : null
+  let endPos = null
+  try { if (entry && entry.handle && entry.handle.view) endPos = Math.max(0, entry.handle.view.state.doc.content.size - 1) } catch { endPos = null }
+  boardPlanApplyMaterialDrop(entry, nodeKey, ctx, payload, endPos)
+  try { S.transient.dragMaterial = null } catch { /* ignore */ }
 }
 /** 在文档末尾追加缺失的笔记链接（保持已有段落；已有链接去重）。 */
 function boardPlanAppendRefsToDoc(doc, ids) {

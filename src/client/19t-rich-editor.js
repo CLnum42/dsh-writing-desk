@@ -157,6 +157,13 @@ function insertRichEditorPlainText(handle, text, pos) {
   try { return !!rt.insertRichPlainText(handle.view, text, pos) } catch { return false }
 }
 
+/** 插入纯文本并在末尾追加文献引用节点（批注拖入 = 摘录 + 自动引用）。 */
+function insertRichEditorTextWithCitation(handle, text, citationAttrs, pos) {
+  const rt = richEditorRuntime()
+  if (!rt || !handle || !handle.view || typeof rt.insertRichTextWithCitation !== 'function') return false
+  try { return !!rt.insertRichTextWithCitation(handle.view, text, citationAttrs, pos) } catch { return false }
+}
+
 function insertRichEditorBlock(handle, type, attrs) {
   const rt = richEditorRuntime()
   if (!rt || !handle || !handle.view || typeof rt.insertRichBlock !== 'function') return false
@@ -241,12 +248,49 @@ function hydrateRichMath(root) {
   }
 }
 
+/** 大纲规划稿里的引用 key（按大纲顺序、planDoc 节点与旧 plan 文本都收），给 GB/T 编号兜底用。 */
+function planCitationKeysInOutline() {
+  const out = []
+  const seen = new Set()
+  const pushKey = raw => {
+    for (const k of String(raw || '').split(/[,，;；\s]+/).map(s => s.trim()).filter(Boolean)) {
+      if (!seen.has(k)) { seen.add(k); out.push(k) }
+    }
+  }
+  const scanDoc = nodes => {
+    for (const n of Array.isArray(nodes) ? nodes : []) {
+      if (!n || typeof n !== 'object') continue
+      if (n.type === 'citation') pushKey(n.attrs && n.attrs.key)
+      if (Array.isArray(n.content)) scanDoc(n.content)
+    }
+  }
+  const walk = arr => {
+    for (const node of Array.isArray(arr) ? arr : []) {
+      if (!node) continue
+      if (node.planDoc && typeof node.planDoc === 'object') scanDoc(node.planDoc.content)
+      const re = /\[\[cite:([^\[\]\n]+)\]\]/g
+      let m
+      while ((m = re.exec(String(node.plan || '')))) pushKey(m[1])
+      walk(node.children)
+    }
+  }
+  try { walk(S.data.outline || []) } catch { /* ignore */ }
+  return out
+}
+
 /** 为公式和图片图题补上运行时渲染：公式用 KaTeX，图片通过当前项目的资料原始地址加载。 */
 function richCitationOptions() {
+  const numbers = typeof buildCitationNumberMap === 'function' ? buildCitationNumberMap(S.data.outline || []) : new Map()
+  // 规划稿里的引用不计入正文编号：正文编号算完后，再给只出现在规划稿里的文献顺延编号（不改变章节原有编号）
+  try {
+    let next = 0
+    for (const v of numbers.values()) if (v > next) next = v
+    for (const key of planCitationKeysInOutline()) if (key && !numbers.has(key)) numbers.set(key, ++next)
+  } catch { /* ignore */ }
   return {
     styleKey: S.data.project && S.data.project.citationStyle === 'apa' ? 'apa' : 'gb7714',
     refs: (S.data.refs || []).filter(r => r && r.status !== 'missing'),
-    numbers: typeof buildCitationNumberMap === 'function' ? buildCitationNumberMap(S.data.outline || []) : new Map(),
+    numbers,
   }
 }
 

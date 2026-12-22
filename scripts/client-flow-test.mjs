@@ -1439,7 +1439,7 @@ const factorySrc = `
     onBodyScrollCapture, renderMaterialsPane, clientIssues, acIssueRow, acIssueActionLabel, openAcademicIssueDetail, citeIssueRow, openCiteIssueDetail,
     assistantV2TakeoverLegacyTask, prefetchNoteZoteroMedia, prefetchNoteZoteroMediaList, noteZoteroMediaCached, renderChatDetail,
     buildArgumentStructure, argumentTopicSentence, openArgumentDiagnosis, renderArgumentStructureBlock, renderBodyRightTabs, bodyRightTabKey,
-    buildOutlineHealth, renderBoardChecks, renderBoardChapter, boardRightTabKey,
+    boardRightTabKey, boardAnnoList, boardChatList, boardPlanApplyMaterialDrop, annotationCitationFor, annotationQuoteText, chatSessionInsertText,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -8034,51 +8034,39 @@ function cardsBeforeProjects(home) {
   S.ui.focusMode = oldArgState.focus
   await sleep(20)
 
-  // 4) #8 大纲右栏三页签：笔记（默认）/ 体检 / 本章
-  check('#8 状态默认大纲右栏为「笔记」页签，且保存/恢复 UI 偏好', /boardRightTab:\s*'notes'/.test(stSrcB2))
+  // 4) 批次 10 大纲右栏三页签：笔记（默认）/ 批注 / 对话（旧「体检 / 本章」已移除）
+  check('批次10 状态默认大纲右栏为「笔记」页签，且保存/恢复 UI 偏好', /boardRightTab:\s*'notes'/.test(stSrcB2))
   const boardKeyDefault = client.boardRightTabKey()
-  S.ui.boardRightTab = 'checks'; const boardKeyChecks = client.boardRightTabKey()
-  S.ui.boardRightTab = 'chapter'; const boardKeyChapter = client.boardRightTabKey()
+  S.ui.boardRightTab = 'annos'; const boardKeyAnnos = client.boardRightTabKey()
+  S.ui.boardRightTab = 'chats'; const boardKeyChats = client.boardRightTabKey()
+  S.ui.boardRightTab = 'checks'; const boardKeyLegacy = client.boardRightTabKey()
   S.ui.boardRightTab = 'notes'
-  check('#8 页签键：未设置 / 未知回落 notes，checks 与 chapter 可记忆', boardKeyDefault === 'notes' && boardKeyChecks === 'checks' && boardKeyChapter === 'chapter')
-  const healthOutline = [
-    { id: 'h1', title: '引言', plan: '', draft: '', noteIds: ['n1'], children: [], targetWords: 1000 },
-    { id: 'h2', title: '第一章', plan: '这是一个足够长的规划内容用于通过二十字的检查门槛。', draft: '', noteIds: [], children: [], targetWords: 3000 },
-    { id: 'h3', title: '第一章', plan: '同样规划足够长同样规划足够长同样规划足够长。', draft: '', noteIds: ['n2'], children: [], targetWords: 1000 },
-  ]
-  const health = client.buildOutlineHealth(healthOutline)
-  check('#8 确定性体检：空规划 / 没挂笔记 / 目标字数偏离均值 / 重复标题 / 未归类笔记都能算出',
-    health.emptyPlan.length === 1 && health.emptyPlan[0].id === 'h1'
-      && health.noNotes.length === 1 && health.noNotes[0].id === 'h2'
-      && health.targetOutliers.length === 1 && health.targetOutliers[0].id === 'h2'
-      && health.dupTitles.length === 1 && health.dupTitles[0].ids.length === 2
-      && typeof health.unclassified === 'number',
-    { empty: health.emptyPlan.length, noNotes: health.noNotes.length, target: health.targetOutliers.length, dup: health.dupTitles.length })
-  const checksEl = client.renderBoardChecks()
-  const healthRows = [...checksEl.querySelectorAll('.wd-board-health-row')]
-  check('#8 体检页签渲染（批次 3 #13 后）：每个本地确定性项照常是可点击按钮，底部不再有「运行 AI 大纲检查」按钮，改为提示去助手任务',
-    checksEl.querySelectorAll('.wd-board-health-group').length >= 4 && healthRows.length >= 1 && healthRows.every(r => r.tagName === 'BUTTON')
-      && !checksEl.querySelector('.wd-board-health-aibtn') && !textOf(checksEl).includes('运行 AI 大纲检查')
-      && textOf(checksEl).includes('助手的「任务'))
-  // 本章页签：选中章节后展示 写作要求 / 目标字数 / 已挂笔记 / 子节 / 去 ③ 写这一节
-  const oldBoardUi = { sel: S.ui.selectedChapterId, picked: S.ui.orgPicked, tab: S.ui.boardRightTab }
-  const outlineNow = S.data.outline || []
-  const testNode = outlineNow[0]
-  if (testNode) {
-    S.ui.orgPicked = true; S.ui.selectedChapterId = testNode.id
-    const chapEl = client.renderBoardChapter()
-    check('#8 本章页签：显示写作要求输入框、目标字数、已挂笔记与「去 ③ 写这一节」主按钮',
-      !!chapEl.querySelector('.wd-board-req') && !!chapEl.querySelector('.wd-board-target')
-        && textOf(chapEl).includes('写作要求') && textOf(chapEl).includes('已挂笔记') && textOf(chapEl).includes('去 ③ 写这一节'),
-      textOf(chapEl).slice(0, 120))
-  } else {
-    check('#8 本章页签（当前测试项目大纲为空，跳过 DOM 断言）', true)
-  }
-  S.ui.selectedChapterId = oldBoardUi.sel; S.ui.orgPicked = oldBoardUi.picked; S.ui.boardRightTab = oldBoardUi.tab
+  check('批次10 页签键：默认 / 未知（含旧 checks）回落 notes，annos 与 chats 可记忆',
+    boardKeyDefault === 'notes' && boardKeyAnnos === 'annos' && boardKeyChats === 'chats' && boardKeyLegacy === 'notes',
+    { boardKeyDefault, boardKeyAnnos, boardKeyChats, boardKeyLegacy })
   const boardSrcB2 = fs.readFileSync(path.join(dir, '19n-organize-board.js'), 'utf8')
-  check('#8 大纲右栏三页签：页签顺序 笔记 / 体检 / 本章，aria-label 明确，体检与本章可切回', /'大纲右栏：笔记 \/ 体检 \/ 本章'/.test(boardSrcB2) && /tabBtn\('notes', '笔记', null/.test(boardSrcB2) && /tabBtn\('checks', '体检', checksN/.test(boardSrcB2) && /tabBtn\('chapter', '本章', null/.test(boardSrcB2))
+  check('批次10 大纲右栏三页签：页签顺序 笔记 / 批注 / 对话，aria-label 明确；旧「体检 / 本章」函数与文案已移除',
+    /'大纲右栏：笔记 \/ 批注 \/ 对话'/.test(boardSrcB2) && /tabBtn\('notes', '笔记'/.test(boardSrcB2) && /tabBtn\('annos', '批注'/.test(boardSrcB2) && /tabBtn\('chats', '对话'/.test(boardSrcB2)
+      && !/function buildOutlineHealth|function renderBoardChecks|function renderBoardChapter|wd-board-health|wd-board-chapter/.test(boardSrcB2))
+  // 批注 → 摘录文本 + 自动引用（有文献时给出 key + locator + 预览）
+  const oldRefsB10f = S.data.refs
+  S.data.refs = [{ key: 'ITEM1', title: '访谈闵福德', creators: [{ creatorType: 'author', lastName: '闵福德', firstName: '' }], date: '2017' }]
+  const annoFixture = { id: 'a10', content: '  > 引文：翻译要保留声音。\n\n', kind: 'zotero-annotation', source: { kind: 'zotero-annotation', itemKey: 'ITEM1', page: 8 } }
+  const citeFixture = client.annotationCitationFor(annoFixture)
+  check('批次10 批注引用：摘录去掉 > 前缀，自动给出文献 key、页码 locator 与作者—年份预览',
+    client.annotationQuoteText(annoFixture) === '引文：翻译要保留声音。' && citeFixture.key === 'ITEM1' && citeFixture.locator === '8' && /闵福德/.test(citeFixture.preview) && /2017/.test(citeFixture.preview) && /p\.\s*8/.test(citeFixture.preview),
+    { quote: client.annotationQuoteText(annoFixture), cite: citeFixture })
+  const missCite = client.annotationCitationFor({ id: 'a11', content: 'x', source: { itemKey: 'NOPE', page: 3 } })
+  check('批次10 批注文献未收录时不生成无效引用（key 为空，不出现 [?]）', missCite.key === '' && !missCite.preview.includes('[?]'), missCite)
+  // 对话 → 纯文本（我：… / 助手：…）
+  const chatText = client.chatSessionInsertText({ id: 's10', messages: [
+    { role: 'user', content: '第三章怎么组织？' },
+    { role: 'assistant', content: '按现象—方法—结论展开。' },
+    { role: 'tool', content: 'internal' },
+  ] })
+  check('批次10 对话转纯文本：只取用户与助手消息，按「我：/ 助手：」分段', chatText === '我：第三章怎么组织？\n\n助手：按现象—方法—结论展开。', chatText)
+  S.data.refs = oldRefsB10f
 }
-
 /* ── 批次 6：多语言地基 + 核心壳层 + 设置中心外观语言切换 ── */
 {
   const oldLang = client.appPref('uiLanguage', 'zh-CN')
@@ -8335,6 +8323,44 @@ function cardsBeforeProjects(home) {
   const enLine = host.querySelector('.wd-book-head .wd-book-title-en')
   check('批次 8 ④ 纸面题名区不再显示英文标题行（旧 titleEn 仍留在数据里兼容导出）', !enLine && S.data.project.titleEn === 'Title In English')
   S.data.project.titleEn = savedTitleB2.titleEn || ''
+  /* 批次 10：② 大纲右栏三页签 + 鼠标落点拖放插入（笔记全文 / 批注摘录 + 自动引用 / 对话文字） */
+  const planSrcB10 = fs.readFileSync(path.join(dir, '19na-board-plan-rich.js'), 'utf8')
+  const editorSrcB10 = fs.readFileSync(path.join(root, 'src/editor/index.js'), 'utf8')
+  const richCssB10 = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
+  check('批次10 大纲落点拖放：dragover 用 posAtCoords + coordsAtPos + showMaterialDropCaretAt 跟随鼠标，drop 按落点插入；静态回退也有落点事件',
+    /function boardPlanInstallHostEvents[\s\S]*?posAtCoords\(\{ left: e\.clientX, top: e\.clientY \}\)[\s\S]*?coordsAtPos\(coords\.pos\)[\s\S]*?showMaterialDropCaretAt\(c\.left, c\.top \+ 1, c\.bottom - c\.top, boardPlanDropHint\(dm\)\)/.test(planSrcB10)
+      && /host\.addEventListener\('drop', e => \{[\s\S]*?boardPlanApplyMaterialDrop\(entry, entry\.nodeId, entry\.context, dm, pos\)/.test(planSrcB10)
+      && /function boardPlanInstallStaticDrop/.test(planSrcB10)
+      && /boardPlanInstallStaticDrop\(host, ctx, nodeId\)/.test(planSrcB10))
+  check('批次10 编辑器新增 insertRichTextWithCitation：摘录段落末尾追加 citation 节点（key / locator），文档层可撤销',
+    /export function insertRichTextWithCitation\(view, text, citationAttrs, rawPos\)[\s\S]*?richSchema\.nodes\.citation[\s\S]*?locator: String\(\(citationAttrs && citationAttrs\.locator\) \|\| ''\)/.test(editorSrcB10)
+      && /function insertRichEditorTextWithCitation\(handle, text, citationAttrs, pos\)/.test(fs.readFileSync(path.join(dir, '19t-rich-editor.js'), 'utf8')))
+  check('批次10 批注 / 对话行样式：摘录 3 行截断 + 文献引用胶囊 + 对话预览 2 行截断 + 静态落点高亮',
+    /\.wd-anno-pool-quote \{[^}]*-webkit-line-clamp: 3;/.test(richCssB10)
+      && /\.wd-anno-pool-cite \{[^}]*background: var\(--wd-fill-subtle\);[^}]*font-variant-numeric: tabular-nums;/.test(richCssB10)
+      && /\.wd-chat-pool-preview \{[^}]*\}/.test(richCssB10)
+      && /\.wd-plan-rich-host\.is-material-drop \{[^}]*box-shadow: 0 0 0 2px var\(--wd-accent-ring\);/.test(richCssB10))
+  // 文档层落点：批注 → 规划稿 planDoc 增加「摘录段落 + citation(key, locator)」
+  const c1NodeB10 = (S.data.outline || []).find(n => n && n.chapter === undefined && n.id === 'c1') || (S.data.outline || []).find(n => n && n.id === 'c1')
+  if (c1NodeB10) {
+    const oldNotesB10f = S.data.notes
+    const oldRefsB10f = S.data.refs
+    const oldDocB10f = JSON.stringify(c1NodeB10.planDoc || null)
+    const oldPlanB10f = c1NodeB10.plan
+    S.data.refs = [{ key: 'ITEM1', title: '访谈闵福德', creators: [{ creatorType: 'author', lastName: '闵福德', firstName: '' }], date: '2017' }]
+    S.data.notes = [...(S.data.notes || []), { id: 'aflow10', content: '流动批注摘录：翻译要保留声音。', kind: 'zotero-annotation', source: { kind: 'zotero-annotation', itemKey: 'ITEM1', page: 4 } }]
+    const okDrop = client.boardPlanApplyMaterialDrop(null, 'c1', 'board', { kind: 'annotation', id: 'aflow10' }, null)
+    const docJson = JSON.stringify((c1NodeB10.planDoc || c1NodeB10) || {})
+    check('批次10 批注拖入大纲（数据层）：planDoc 写入摘录文字与 citation 节点（key=ITEM1, locator=4），plan 文本带摘录不含引用标签',
+      okDrop === true && /流动批注摘录：翻译要保留声音。/.test(String(c1NodeB10.plan || '')) && /"type":"citation"/.test(docJson) && /"key":"ITEM1"/.test(docJson) && /"locator":"4"/.test(docJson) && !/\[\[cite:/.test(String(c1NodeB10.plan || '')),
+      { okDrop, plan: c1NodeB10.plan })
+    c1NodeB10.planDoc = oldDocB10f && oldDocB10f !== 'null' ? JSON.parse(oldDocB10f) : undefined
+    c1NodeB10.plan = oldPlanB10f
+    S.data.notes = oldNotesB10f
+    S.data.refs = oldRefsB10f
+  } else {
+    check('批次10 批注拖入大纲（数据层）：当前夹具无 c1 节点，跳过', true)
+  }
   S.ui.mode = 'write'; S.ui.selectedChapterId = 'c1'
   client.render(); await sleep(10)
 }

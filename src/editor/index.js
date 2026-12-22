@@ -954,6 +954,47 @@ export function insertRichPlainText(view, text, rawPos) {
   } catch { return false }
 }
 
+/**
+ * 在指定位置（或当前光标）插入纯文本段落，并在最后一段末尾追加一个文献引用节点；
+ * 用于把批注（摘录 + 自动引用）拖进规划稿 / 正文。citationAttrs = { key, prefix?, suffix?, locator? }。
+ * 没有有效 key 时退化为 insertRichPlainText 的纯文本插入。
+ */
+export function insertRichTextWithCitation(view, text, citationAttrs, rawPos) {
+  if (!view || !view.state) return false
+  const clean = normalizePasteText(String(text == null ? '' : text))
+  const lines = clean.replace(/\r\n?/g, '\n').split(/\n+/).map(line => line.replace(/^>\s?/, '').trim()).filter(Boolean)
+  if (!lines.length) return false
+  const citeType = richSchema.nodes.citation
+  const key = String((citationAttrs && citationAttrs.key) || '').trim()
+  const canCite = !!(citeType && key)
+  try {
+    const nodes = lines.map((line, i) => {
+      const content = [richSchema.text(line)]
+      if (canCite && i === lines.length - 1) {
+        content.push(richSchema.text(' '))
+        content.push(citeType.create({
+          key,
+          prefix: String((citationAttrs && citationAttrs.prefix) || ''),
+          suffix: String((citationAttrs && citationAttrs.suffix) || ''),
+          locator: String((citationAttrs && citationAttrs.locator) || ''),
+        }))
+      }
+      return richSchema.nodes.paragraph.create(null, content)
+    })
+    const state = view.state
+    const tr = state.tr
+    let pos = state.selection.to
+    if (typeof rawPos === 'number' && isFinite(rawPos)) pos = Math.max(0, Math.min(state.doc.content.size, Math.round(rawPos)))
+    const $pos = tr.doc.resolve(pos)
+    if (!$pos.parent.inlineContent) pos = Selection.near($pos, 1).from
+    tr.setSelection(TextSelection.create(tr.doc, pos))
+    if (nodes.length === 1) tr.replaceSelection(new Slice(nodes[0].content, 0, 0))
+    else tr.replaceSelection(new Slice(Fragment.fromArray(nodes), 0, 0))
+    view.dispatch(tr.scrollIntoView())
+    return true
+  } catch { return false }
+}
+
 export function richCanUndo(view) {
   try { return !!view && !!view.state && undoDepth(view.state) > 0 } catch { return false }
 }
