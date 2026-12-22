@@ -882,22 +882,4 @@
       } else if (old) old.remove()
     }
 
-    /* 兼容旧调用点的薄包装：都转发到统一实现。 */
-    function aiChatContextInfo(chapterId) {
-      const scope = aiChapterScope(chapterId, 'dock')
-      const ctx = scope.ctx || {}
-      const node = scope.chapterNode
-      const sel = S.transient.sel && S.transient.sel.chapterId === scope.chapterId && S.transient.sel.text ? S.transient.sel.text : ''
-      return { draftChars: ctx.draftChars || 0, hasPlan: !!ctx.hasPlan, selText: sel, selChars: sel.length, noteCount: ctx.noteCount || 0, refCount: ctx.refCount || 0, title: node ? (node.title || '未命名章节') : '' }
-    }
-    function aiChatSend(chapterId) {
-      const scope = aiChatModeNow() === 'notes' ? aiNotesScope() : aiChapterScope(chapterId, 'dock')
-      return aiAssistantSend(scope)
-    }
-    function aiChatStop(chapterId) {
-      const key = aiThreadKey(aiChatModeNow(), chapterId || '')
-      const t = aiThreads.get(key)
-      if (t) aiStopThread(t)
-    }
     function aiDrawerSend() { return aiAssistantSend(aiDrawerScopeInfo()) }
-    function aiDrawerStop(thread) { aiStopThread(thread) }

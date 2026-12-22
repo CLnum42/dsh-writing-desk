@@ -424,10 +424,6 @@ export function inlineSafeMime(rec) {
   return { type: 'application/octet-stream', inline: false }
 }
 
-export function isTextExtractable(kind) {
-  return kind === 'docx' || kind === 'markdown' || kind === 'txt' || kind === 'pdf'
-}
-
 function findPdftotext() {
   const candidates = [
     config.pdftotextPath,
@@ -460,6 +456,3 @@ export function extractPdfText(filePath, { timeoutMs = 30000, maxBuffer = 64 * 1
   })
 }
 
-export function uuid() {
-  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
-}

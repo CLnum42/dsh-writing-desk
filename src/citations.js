@@ -8,11 +8,6 @@ export const STYLE_IDS = {
   apa: 'apa',
 }
 
-export const STYLE_LABELS = {
-  gb7714: 'GB/T 7714-2015（顺序编码制）',
-  apa: 'APA 7',
-}
-
 export function parseMarkerKeys(raw) {
   return citationMarkerParts(raw).keys
 }

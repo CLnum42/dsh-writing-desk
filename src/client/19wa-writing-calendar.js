@@ -11,10 +11,6 @@
       return String(Math.max(0, Math.round(Number(n) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
     }
 
-    function homeWcWeekdayLabel(d) {
-      return ['一', '二', '三', '四', '五', '六', '日'][d] || ''
-    }
-
     function homeWcDateTitle(key) {
       const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(key || ''))
       if (!m) return String(key || '')

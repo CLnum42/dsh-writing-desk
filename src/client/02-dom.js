@@ -210,9 +210,6 @@
     function chapterUnitTarget(node) {
       return chapterUnitNodes(node).reduce((sum, n) => sum + (Number(n.targetWords) || 0), 0)
     }
-    function chapterUnitHasContent(node) {
-      return chapterUnitNodes(node).some(n => String(n.draft || '').trim().length > 0)
-    }
     /** 上级节点在章节视图里的状态 = 整个子树的汇总状态（与编辑器里实际显示的节点集合一致）。 */
     function chapterUnitStatus(node) {
       const list = chapterUnitNodes(node)

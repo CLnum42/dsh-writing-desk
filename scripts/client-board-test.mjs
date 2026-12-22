@@ -273,8 +273,8 @@ const factorySrc = `
   ${body}
   return {
     S, h, ic, appendChildren,
-    buildLibraryInner, buildNoteOrganize, boardDrop, boardMove, boardFullOrder, boardColumns, boardColumnAll, orgChapterId, noteGist,
-    openBoardMoveMenu, closeAllModals, refreshRegion, openLibDetail,
+    buildLibraryInner, buildNoteOrganize, boardDrop, boardFullOrder, boardColumns, boardColumnAll, orgChapterId, noteGist,
+    closeAllModals, refreshRegion, openLibDetail,
     batchMergeSamePage, mergeGroupsForSelection,
     closeMenus, switchLibTab, openImportPanel, setSeg,
     buildMaterialsBody, inheritedMaterials, renderMaterialsPane, openPlanNoteInDock, unpinNoteDock, buildDockParts,
@@ -343,7 +343,6 @@ S.ui.libTab = 'notes'
 S.ui.noteView = 'board'
 S.ui.selectedChapterId = 'c1'
 S.ui.orgPicked = true
-S.ui.orgTab = 'notes'
 S.transient.ready = true
 
 const host = new El('div')
@@ -1680,9 +1679,8 @@ function selectChapter(key) {
   S.ui.selectedChapterId = 'c1'
   S.ui.orgPicked = true
   S.ui.collapsed = {}
-  S.ui.orgTab = 'notes'   // 旧偏好不应再把中栏切成「参考笔记」视图
   rebuild(); await sleep(20)
-  check('旧的 orgTab 偏好不再切换视图：中栏仍是一张规划稿', !!libRegion().querySelector('.wd-plan-paper') && !libRegion().querySelector('.wd-org-tab') && !libRegion().querySelector('.wd-board-cards'))
+  check('中栏仍是一张规划稿，无旧页签：', !!libRegion().querySelector('.wd-plan-paper') && !libRegion().querySelector('.wd-org-tab') && !libRegion().querySelector('.wd-board-cards'))
   check('父节点一张稿里依次显示自身与下级小节', planSections().map(x => x.getAttribute('data-chapter-id')).join(',') === 'c1,c11')
   check('每节下方各自挂着自己的行内笔记链接', JSON.stringify(planNotesIn('c1')) === JSON.stringify(['n1', 'n2']) && JSON.stringify(planNotesIn('c11')) === JSON.stringify(['n3']), { c1: planNotesIn('c1'), c11: planNotesIn('c11') })
   check('没有「核心观点」卡片与旧内容规划卡片', !libRegion().querySelector('.wd-claims-card') && !libRegion().querySelector('.wd-set-card') && !libRegion().querySelector('.wd-plan-card') && !textOf(middleEl()).includes('核心观点'))

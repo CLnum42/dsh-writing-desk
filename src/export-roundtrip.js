@@ -891,22 +891,6 @@ function lcsPairs(a, b) {
   return pairs
 }
 
-function hasStructuredInline(doc) {
-  let found = false
-  const visit = (node) => {
-    if (found || !node || typeof node !== 'object') return
-    if (node.type === 'citation' || node.type === 'xref' || node.type === 'note_ref' || node.type === 'comment_ref') { found = true; return }
-    if (Array.isArray(node.content)) node.content.forEach(visit)
-    if (node.content && !Array.isArray(node.content) && typeof node.content === 'object') visit(node.content)
-  }
-  visit(normalizeRichDoc(doc))
-  return found
-}
-
-export function richDocHasStructuredRefs(doc) {
-  return hasStructuredInline(doc)
-}
-
 /* —— 修改块内的结构化引用还原 ——
  * 导出的正文里文献引用 / 交叉引用已变成显示文字（如 [1]、（见 第 3 节））。
  * 回导时未修改块直接保留原结构化节点；修改块则用「原块 vs 导出版基线」推断每个结构化节点

@@ -6,11 +6,6 @@
     function shortcutOverridesMap() {
       try { return sanitizeShortcutOverrides(appPref('shortcutOverrides', {})) } catch { return {} }
     }
-    function shortcutComboOf(actionId) {
-      const over = shortcutOverridesMap()
-      const def = shortcutActionDef(actionId)
-      return (over[actionId] && normalizeShortcutCombo(over[actionId])) || (def ? def.def : '')
-    }
     function shortcutMoved(actionId) {
       const over = shortcutOverridesMap()
       const def = shortcutActionDef(actionId)

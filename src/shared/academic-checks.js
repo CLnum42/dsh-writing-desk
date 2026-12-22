@@ -353,9 +353,3 @@ export function runAcademicChecks(input = {}) {
     labels: { severity: AC_SEVERITY_LABEL, groups: AC_GROUP_LABEL },
   }
 }
-
-/** 让 AI 复核某一组问题时，把该组问题压成简短清单（只作为建议，不写回正文）。 */
-export function academicChecksPromptDigest(group, issues) {
-  const list = (Array.isArray(issues) ? issues : []).slice(0, 12)
-  return list.map((it, i) => `${i + 1}. [${it.severity}] ${it.title}${it.detail ? ' — ' + it.detail : ''}`).join('\n')
-}

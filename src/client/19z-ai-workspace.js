@@ -104,10 +104,6 @@
       assistantV2State.memoryLoaded = false
     }
 
-    function assistantV2ProjectTitle() {
-      return S.data.project ? (S.data.project.title || S.data.project.name || '未命名项目') : ''
-    }
-
     function assistantV2ChapterHit(cid) {
       return cid ? findChapter(S.data.outline || [], cid) : null
     }
@@ -233,26 +229,6 @@
       add('full', '全稿', assistantV2FullObject())
       add('project', '整个项目', assistantV2ProjectObject())
       return out
-    }
-
-    function assistantV2ObjectFromValue(value) {
-      const v = String(value || '')
-      if (v === 'full') return assistantV2FullObject()
-      if (v === 'project') return assistantV2ProjectObject()
-      if (v.startsWith('chapter:')) return assistantV2ChapterObject(v.slice('chapter:'.length))
-      if (v.startsWith('note:')) return assistantV2NoteObject(v.slice('note:'.length))
-      if (v.startsWith('selection:')) {
-        const parts = v.split(':')
-        if (S.transient.sel && S.transient.sel.chapterId === parts[1]) return assistantV2SelectionObject(S.transient.sel)
-        const hit = assistantV2ChapterHit(parts[1])
-        if (!hit) return null
-        const start = Number(parts[2]) || 0
-        const end = Number(parts[3]) || 0
-        const draft = String(hit.node.draft || '')
-        const sel = { chapterId: parts[1], start, end, text: draft.slice(start, end) }
-        return assistantV2SelectionObject(sel)
-      }
-      return null
     }
 
     function assistantV2ActiveSession() {
@@ -457,14 +433,6 @@
         references: Array.isArray(included) ? included : [],
         messages: [...assistantV2ApiHistory(session), { role: 'user', content: text }],
       }
-    }
-
-    function assistantV2RefFromSource(source) {
-      if (!source || !source.id) return null
-      const excerpt = String(source.snippet || source.label || source.title || '').trim().slice(0, 4000)
-      if (!excerpt) return null
-      const sourceType = source.kind === 'zotero-annotation' ? 'annotation' : source.kind === 'file-block' ? 'fileChunk' : 'note'
-      return { sourceType, sourceId: source.id, title: String(source.title || '来源').slice(0, 400), locator: '检索命中', excerpt, mode: 'retrieved', included: true }
     }
 
     let awLivePaintFrame = 0
@@ -2708,34 +2676,4 @@
         const hgt = Math.min(160, Math.max(40, Number(el.scrollHeight) || 40))
         el.style.height = hgt + 'px'
       } catch { /* ignore */ }
-    }
-
-    function assistantV2RefsTray(session, object) {
-      const latest = assistantV2RefMessage(session)
-      const refs = latest ? latest.refs : []
-      const included = refs.filter(r => r && r.included === true)
-      const omitted = refs.length - included.length
-      const stateText = refs.length ? `采用 ${included.length} · 省略 ${omitted}` : latest ? '本次未命中 · 0 条' : '尚无逐条回执'
-      const box = h('details', { class: 'wd-aw-refs', 'aria-label': '本次参考', dataset: { awRefs: '1' } },
-        h('summary', { class: 'wd-aw-refs-sum' },
-          h('span', { class: 'wd-aw-refs-title' }, '本次参考'),
-          h('span', { class: 'wd-aw-muted' }, stateText),
-        ),
-      )
-      if (refs.length) {
-        const citeNos = assistantV2RefCiteNumbers(refs)
-        box.appendChild(h('div', { class: 'wd-aw-ref-list' }, ...refs.map((r, i) => assistantV2RefNode(r, citeNos[i]))))
-        box.appendChild(h('div', { class: 'wd-aw-ref-actions' },
-          h('span', { class: 'wd-aw-ref-hint' }, '标「未发送」的候选没有进入模型。'),
-          included.length ? h('button', {
-            class: 'wd-aw-evidence-btn', type: 'button', dataset: { awEvidence: '1' }, disabled: !!assistantV2State.busy,
-            onClick: e => { try { e.preventDefault(); e.stopPropagation() } catch { /* ignore */ } assistantV2SaveEvidenceTable() },
-          }, '存为证据表') : null,
-        ))
-      } else {
-        box.appendChild(h('div', { class: 'wd-aw-ref-hint' }, latest
-          ? '本地检索没有命中任何材料；没有调用模型，也不会拿最近条目凑答案。'
-          : '每次提问先在本项目里做关键词检索；这里会列出采用的片段与被省略的候选。'))
-      }
-      return box
     }

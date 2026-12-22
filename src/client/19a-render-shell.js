@@ -105,7 +105,6 @@
           boardHideUsed: S.ui.boardHideUsed === true,
           boardRightTab: S.ui.boardRightTab === 'annos' ? 'annos' : S.ui.boardRightTab === 'chats' ? 'chats' : 'notes',
           orgPicked: S.ui.orgPicked === true,
-          orgTab: S.ui.orgTab === 'notes' ? 'notes' : 'plan',
           matTab: ['refs', 'comments', 'ai'].includes(S.ui.matTab) ? S.ui.matTab : 'plan',
           bodyRightTab: S.ui.bodyRightTab === 'comments' ? 'comments' : S.ui.bodyRightTab === 'refs' ? 'refs' : S.ui.bodyRightTab === 'checks' ? 'checks' : 'comments',
         }))
@@ -144,7 +143,6 @@
       S.ui.matTab = 'plan'
       S.ui.bodyRightTab = 'comments'
       S.transient.activeCommentId = null
-      S.ui.orgTab = 'plan'
       if (S.data.project) {
         try {
           const p = JSON.parse(localStorage.getItem(uiPrefsKey(S.data.project.id)) || 'null')
@@ -168,7 +166,6 @@
             if (p.boardHideUsed === true) S.ui.boardHideUsed = true
             if (p.boardRightTab === 'notes' || p.boardRightTab === 'annos' || p.boardRightTab === 'chats') S.ui.boardRightTab = p.boardRightTab
             if (p.orgPicked === true) S.ui.orgPicked = true
-            if (p.orgTab === 'notes' || p.orgTab === 'plan') S.ui.orgTab = p.orgTab
             // 旧偏好里的 notes 页签已并入「规划」页
             if (p.matTab === 'refs' || p.matTab === 'comments' || p.matTab === 'ai') S.ui.matTab = p.matTab
             else if (p.matTab === 'plan' || p.matTab === 'notes') S.ui.matTab = 'plan'
@@ -352,23 +349,6 @@
       }
       const first = menu.querySelector('.wd-menu-item:not(:disabled)')
       if (first) first.focus()
-    }
-
-    function buildModelSelect() {
-      const modelSel = h('select', { class: 'wd-select wd-model-select', title: tr('AI 模型（用于生成与修订）') },
-        h('option', { value: '' }, S.data.models.length ? tr('选择模型…') : tr('无可用模型')),
-        S.data.models.map(m => h('option', { value: modelValue(m) }, m.name === m.model ? m.model : `${m.name} · ${m.model}`)),
-      )
-      modelSel.value = modelValue(S.ui.model)
-      modelSel.addEventListener('change', () => {
-        const hit = S.data.models.find(m => modelValue(m) === modelSel.value)
-        S.ui.model = hit ? { provider: hit.provider, model: hit.model } : null
-        try { localStorage.setItem(MODEL_KEY, JSON.stringify(S.ui.model)) } catch { /* ignore */ }
-        if (S.data.project && S.ui.model) {
-          api(`/projects/${S.data.project.id}`, { method: 'PATCH', body: { model: S.ui.model } }).catch(() => {})
-        }
-      })
-      return modelSel
     }
 
     /** 顶栏设置按钮：直接打开设置中心，不再用下拉菜单承载全局入口（避免与「更多」重复）。 */

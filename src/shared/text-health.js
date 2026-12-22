@@ -2,7 +2,6 @@
 // 约束：不要 import 任何模块，不要使用 DOM / Node API；调用方把扁平化后的章节列表传进来。
 
 export const TEXT_HEALTH_CATEGORY_LABELS = { terminology: '术语', punctuation: '标点', typo: '用字' }
-export const TEXT_HEALTH_CATEGORY_ORDER = ['terminology', 'punctuation', 'typo']
 
 /** 把统一用词输入（数组或「术语 | 变体1, 变体2 | 备注」文本）规范成 [{ term, variants:[], note }]。 */
 export function normalizeTerminology(input) {

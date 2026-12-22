@@ -492,10 +492,6 @@ export function updateAssistantSession(workspace, sid, patch = {}, { now = nowIs
   return normalizeAssistantWorkspace(next, { now: at })
 }
 
-export function setActiveAssistantSession(workspace, sid, { now = nowIso() } = {}) {
-  return updateAssistantSession(workspace, sid, { active: true }, { now })
-}
-
 export function deleteAssistantSession(workspace, sid, { now = nowIso() } = {}) {
   const doc = normalizeAssistantWorkspace(workspace, { now })
   if (sessionIndex(doc, sid) < 0) fail('ASSISTANT_SESSION_NOT_FOUND', '会话不存在', 404)

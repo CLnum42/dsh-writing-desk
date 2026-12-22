@@ -186,7 +186,6 @@
         S.transient.matQuery = ''
         S.transient.peek = null
         S.ui.matTab = 'plan'
-        S.ui.orgTab = 'plan'
         S.cache.fileText = {}
         S.cache.noteFull = {}
         S.transient.caret = null

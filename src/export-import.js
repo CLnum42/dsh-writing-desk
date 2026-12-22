@@ -8,7 +8,6 @@
  * 4. 预览返回章节级差异、告警与 stale（导出后本地又改过）标记；
  * 5. 应用前自动留 before-import 快照，应用后生成一次新的 commit（并默认触发 Git 同步）。
  */
-import fs from 'node:fs'
 import { HttpError } from './http.js'
 import { normalizeOutline, flattenOutline, draftFingerprint, normalizeComments, totalWords, selectChapters } from './outline.js'
 import { formatDocument } from './citations.js'
@@ -420,6 +419,3 @@ export async function applyExportImport(id, body, shared) {
   return out
 }
 
-export function readImportBase64File(filePath) {
-  return fs.readFileSync(filePath).toString('base64')
-}

@@ -170,10 +170,6 @@ export function getStylePreset(id) {
   return deepClone(p)
 }
 
-export function stylePresetList() {
-  return STYLE_PRESETS.map(p => ({ id: p.id, label: p.label, shortLabel: p.shortLabel, desc: p.desc, genre: p.genre }))
-}
-
 const clampStr = (v, max, fallback = '') => {
   const s = String(v == null ? fallback : v).trim()
   return s.length > max ? s.slice(0, max) : s

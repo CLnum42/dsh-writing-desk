@@ -1087,16 +1087,6 @@ export function richActiveState(view) {
   return { ...marks, ...block }
 }
 
-export function richDocJSONFromHtml(html) {
-  // 备用：由 DOM 解析 HTML → doc（只信任白名单）
-  try {
-    const box = document.createElement('div')
-    box.innerHTML = html
-    const node = PMDOMParser.fromSchema(richSchema).parse(box)
-    return safeNormalize(node.toJSON())
-  } catch { return safeNormalize([]) }
-}
-
 export { richSchema, Fragment, Slice, TextSelection, PMDOMParser, DOMSerializer }
 
 /** 替换指定位置的数学节点内容（双击编辑时用）。 */

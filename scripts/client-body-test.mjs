@@ -282,7 +282,7 @@ const factorySrc = `
     render, setMode, refreshRegion, refreshRegions,
     renderBodyWorkspace, renderBodyCenter, renderBodySection, renderBodyRegion, renderBodyChecks,
     bodyMount, bodyUnmount, bodyMountAll, bodyActivate, bodyJumpTo, bodyMarkActive, refreshBodyMeta,
-    draftTextareaOf, paperMounted, refreshPaperMirror, buildPaperMirror, clientIssues,
+    draftTextareaOf, refreshPaperMirror, buildPaperMirror, clientIssues,
     createCommentAtCurrentPosition, locateComment, chapterCommentInfo, renumberChapterComments, pruneOrphanCommentsInOutline,
     commentMarkerPositions, commentFingerprint, countWords, chapterWords,
     get bodyMountedSet() { return bodyMounted },
@@ -451,9 +451,9 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
   const secBefore = sec('c1a')
   client.bodyUnmount('c1a')
   check('卸载后编辑面消失、留高度占位',
-    !client.paperMounted('c1a') && !!sec('c1a').querySelector('.wd-body-lazy')
+    !client.draftTextareaOf('c1a') && !!sec('c1a').querySelector('.wd-body-lazy')
       && sec('c1a').querySelector('.wd-body-lazy').style.height === '260px',
-    { mounted: client.paperMounted('c1a'), lazy: !!sec('c1a').querySelector('.wd-body-lazy') })
+    { mounted: !!client.draftTextareaOf('c1a'), lazy: !!sec('c1a').querySelector('.wd-body-lazy') })
   check('卸载只换内层内容，外层 section 保持稳定（观察目标不抖动）', sec('c1a') === secBefore)
   check('卸载不影响其它节', !!taOf('c1') && !!taOf('c1b'))
   client.bodyMount('c1a')
@@ -465,7 +465,7 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
   // 正在输入的节不卸载
   doc.activeElement = taOf('c1b')
   client.bodyUnmount('c1b')
-  check('光标所在的节不会被卸载', client.paperMounted('c1b'))
+  check('光标所在的节不会被卸载', !!client.draftTextareaOf('c1b'))
   doc.activeElement = null
 }
 

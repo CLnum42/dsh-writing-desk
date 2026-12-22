@@ -16,10 +16,6 @@ import { ZoteroClient } from './src/zotero.js'
 import { createHandlers } from './src/api/index.js'
 import { API_PREFIX, dispatch } from './src/router.js'
 import { str } from './src/util.js'
-import { countWords, flattenOutline } from './src/outline.js'
-import { formatDocument, STYLE_LABELS, collectIssues } from './src/citations.js'
-import { parseDocx } from './src/files.js'
-import { buildDocx, buildMarkdown } from './src/docx.js'
 
 export const name = 'dsh-writing-desk'
 export const inject = []
@@ -51,4 +47,3 @@ export function apply(ctx, config = {}) {
   })
 }
 
-export const __test = { countWords, flattenOutline, formatDocument, STYLE_LABELS, collectIssues, parseDocx, buildDocx, buildMarkdown }

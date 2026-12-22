@@ -9,7 +9,6 @@ import { HttpError } from './http.js'
 import { draftFingerprint, findChapter, flattenOutline } from './outline.js'
 import { markdownToRichDoc, normalizeRichDoc, richDocToPlainText } from './shared/rich-text.js'
 
-export const WRITEBACK_VERSION = 'r5-writeback-v1'
 export const WRITEBACK_CONTEXT_CHARS = 60
 
 function fail(code, message, status = 409) {

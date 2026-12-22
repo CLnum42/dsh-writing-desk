@@ -6,7 +6,6 @@
     const WD_DARK_PAPER_THEMES = ['ink', 'nightblue'];
     const WD_PAPER_THEME_VALUES = ['auto', 'auto-time'].concat(WD_PAPER_THEMES);
     function isDarkPaperTheme(key) { return WD_DARK_PAPER_THEMES.includes(key) }
-    function normalizePaperTheme(v) { return WD_PAPER_THEME_VALUES.includes(v) ? v : 'xuan' }
 
     /**
      * 全部状态按归属分四组，新增字段必须放进其中一组（scripts/client-state-test.mjs 会检查）：
@@ -78,7 +77,6 @@
         boardChatFilter: '',      // ② 大纲右栏「对话」页签：关键词筛选
         boardChatScope: 'all',    // ② 大纲右栏「对话」：对象范围 all | chapter | full | material | project | starred
         orgPicked: false,         // ② 大纲是否已在左栏显式点选过章节（没点过就不预设投放目标；选中项与 ③ 章节页共用 selectedChapterId）
-        orgTab: 'plan',           // 旧大纲页中栏页签（2026-12-20 改为统一规划稿编辑器后不再使用；保留字段兼容旧偏好）
         noteCollapsed: {},        // ① 笔记：分组折叠状态
         fileSort: 'name',         // 资料文件：name | size | updated
         refSort: 'year',          // 资料页签：year | yearAsc | title
@@ -298,10 +296,6 @@
 
     function modelValue(m) {
       return m ? `${m.provider}\u0000${m.model}` : ''
-    }
-
-    function isProjectArchived() {
-      return !!(S.data.project && S.data.project.archivedAt)
     }
 
     function requireModel() {

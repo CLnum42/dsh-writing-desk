@@ -223,15 +223,6 @@
       if (el) { try { el.focus({ preventScroll: true }) } catch { /* ignore */ } }
     }
 
-    /** 中栏列头复选框跟随本章勾选情况（全选 / 部分 / 未选）。 */
-    function boardSyncColCb(key) {
-      const g = boardColEls.get(key)
-      if (!g) return
-      const sel = g.ids.filter(id => S.transient.noteSel.has(id)).length
-      g.cb.checked = g.ids.length > 0 && sel === g.ids.length
-      g.cb.indeterminate = sel > 0 && sel < g.ids.length
-    }
-
     /* —— 移动：拖放 / ↑↓ / 「移到…」共用 —— */
 
     /**
@@ -276,50 +267,6 @@
       if (moved && S.ui.mode === 'library') refreshChapterView()
       else boardRefresh()
       boardRefocus(noteId)
-    }
-
-    /** 中栏上移 / 下移一格：相邻的那张按「当前可见顺序」算。 */
-    async function boardMove(noteId, key, dir, visibleIds) {
-      const full = boardColumnAll(key).map(x => x.id)
-      const vis = visibleIds && visibleIds.length ? visibleIds : full
-      const vi = vis.indexOf(noteId)
-      if (vi < 0) return
-      const neighbor = vis[vi + dir]
-      if (!neighbor) return
-      const next = full.filter(id => id !== noteId)
-      const at = next.indexOf(neighbor)
-      if (at < 0) return
-      next.splice(dir < 0 ? at : at + 1, 0, noteId)
-      try {
-        const order = boardFullOrder()
-        order[key] = next
-        await boardSaveOrder(order)
-      } catch (e) {
-        toast('顺序没保存成功：' + boardErr(e), 'err')
-      }
-      boardRefresh()
-      boardRefocus(noteId)
-    }
-
-    /** 「移到…」：不靠拖拽也能换章节（键盘可达）。curKey = 它现在所在的章节（从右栏打开时为空）。 */
-    function openBoardMoveMenu(anchor, n, curKey) {
-      const cur = curKey && curKey !== BOARD_NONE ? curKey : null
-      const nums = numberingOf(S.data.outline || [])
-      const items = boardColumns().map(col => ({
-        label: `${nums.get(col.key) ? nums.get(col.key).number + ' ' : ''}${col.title}`,
-        icon: 'link',
-        checked: col.key === cur,
-        disabled: col.key === cur,
-        onClick: () => boardDrop(n.id, col.key, null, 'after', cur),
-      }))
-      items.push({ divider: true })
-      items.push({
-        label: '未归类（解除全部章节关联）',
-        icon: 'note',
-        disabled: !usageOf('note', n.id).length,
-        onClick: () => boardDrop(n.id, BOARD_NONE, null, 'after', cur),
-      })
-      openMenu(anchor, items, 'right')
     }
 
     /** 中栏 ⋯ → 打开这一章（回到写作模式并选中）。 */
@@ -620,7 +567,7 @@
 
       const el = h('section', {
         class: 'wd-org-board wd-org-board-rich',
-        dataset: { chapterId: key, orgTab: 'plan' },
+        dataset: { chapterId: key },
         'aria-label': `本${lvl}大纲规划：${title}`,
       },
         chrome.top,

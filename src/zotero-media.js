@@ -24,7 +24,7 @@ const IMAGE_EXT_MIME = {
 const SAFE_KEY = /^[A-Za-z0-9]+$/
 
 export function zoteroDataDir() {
-  return process.env.WRITING_DESK_ZOTERO_DATA_DIR || config.zoteroDataDir || path.join(os.homedir(), 'Zotero')
+  return config.zoteroDataDir || path.join(os.homedir(), 'Zotero')
 }
 
 /** 解析 data-annotation 属性（URL 编码的 JSON）：批注 key、页码、颜色、所在 PDF 附件 key。 */

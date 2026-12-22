@@ -86,10 +86,6 @@
         .trim()
     }
 
-    function escapeNoteHtml(s) {
-      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-    }
-
     /** 白名单净化：丢弃危险标签，未知标签拆掉外壳保留文字，属性只留链接 href / 表格 colspan。 */
     function sanitizeNoteFragment(html) {
       let doc
@@ -120,11 +116,6 @@
       }
       walk(doc.body, out)
       return out
-    }
-
-    /** 行内 Markdown（输入已转义）：`code`、**粗体**、*斜体*、[文字](http 链接)。实现收在 shared/markdown-lite.js，与助手回答共用。 */
-    function noteInlineMd(escaped) {
-      return mdLiteInline(escaped, false)
     }
 
     /** 轻 Markdown → HTML 字符串（实现收在 shared/markdown-lite.js；笔记模式保持既有输出）。 */

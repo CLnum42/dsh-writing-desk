@@ -167,11 +167,6 @@
       return rootEl.querySelector(`.wd-draft[data-chapter-id="${chapterId}"]`)
     }
 
-    /** 这一节的编辑面是否挂着（正文视图里离开视口会卸载）。 */
-    function paperMounted(chapterId) {
-      return !!draftTextareaOf(chapterId)
-    }
-
     /** 当前正文编辑面：优先「当前选中章节」那一个，否则任意一个。 */
     function draftTextarea() {
       if (!rootEl) return null
