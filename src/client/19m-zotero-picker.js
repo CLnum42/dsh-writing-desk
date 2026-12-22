@@ -6,7 +6,7 @@
      * 面板状态放在 S.transient.notePicker，关闭即清空；重绘统一走 pickerPaint。
      */
 
-    /** 能切成候选段落的文件类型（与服务端 src/file-sources.js 的 FILE_NOTE_KINDS 对应）。 */
+    /** 旧版「从已归档文件挑选段落」的残留类型白名单（入口已随资料池下线，仅保留旧数据兼容代码）。 */
     const PICKER_FILE_KINDS = ['docx', 'markdown', 'txt']
 
     let pickerPaint = null
@@ -99,25 +99,17 @@
       const pid = S.data.project.id
       try {
         if (st.source === 'file') {
-          if (!st.fileId) {
-            st.candidates = []
-            st.items = []
-            st.fileInfo = null
-            st.truncated = false
-            st.fetchedAt = ''
-            st.sel = new Set()
-            st.focusKey = null
-            return
-          }
-          const r = await api(`/projects/${pid}/notes/file-candidates`, { method: 'POST', body: { fileId: st.fileId } })
-          if (S.transient.notePicker !== st) return
-          // 颜色统一成小写：色块筛选与分组都按小写比
-          st.candidates = (Array.isArray(r.candidates) ? r.candidates : []).map(c => ({ ...c, color: String(c.color || '').trim().toLowerCase() }))
+          // 批次 6：资料池与文件段落候选接口已下线；这里只保留防御，正常入口不会再切到 file。
+          st.source = 'zotero'
+          st.candidates = []
           st.items = []
-          st.fileInfo = r.file || null
-          st.truncated = r.truncated === true
-          st.fetchedAt = r.fetchedAt || ''
-        } else {
+          st.fileInfo = null
+          st.truncated = false
+          st.fetchedAt = ''
+          st.sel = new Set()
+          st.focusKey = null
+        }
+        if (st.source !== 'file') {
           const r = await api(`/projects/${pid}/notes/zotero-candidates`, {
             method: 'POST',
             body: { itemKeys: st.scope ? [st.scope] : [] },
@@ -151,10 +143,9 @@
       const pid = S.data.project.id
       const keys = [...st.sel]
       const isFile = st.source === 'file'
+      if (isFile) { st.adopting = false; st.error = '旧版「从资料挑选段落」已下线，请在导入中心把本地文件直接转为笔记'; if (pickerPaint) pickerPaint(); return }
       try {
-        const r = isFile
-          ? await api(`/projects/${pid}/notes/adopt-files`, { method: 'POST', body: { fileId: st.fileId, keys } })
-          : await api(`/projects/${pid}/notes/adopt`, { method: 'POST', body: { keys } })
+        const r = await api(`/projects/${pid}/notes/adopt`, { method: 'POST', body: { keys } })
         if (S.transient.notePicker !== st) return
         const picked = new Set(keys)
         for (const c of st.candidates) if (picked.has(c.key)) c.adopted = true

@@ -1957,7 +1957,7 @@
     }
 
     /* ── B2-2 / 批次 3 #1：延伸阅读（默认自动读取项目内材料并续读；关掉开关或自动读取失败时退回「阅读申请」确认卡） ── */
-    const ASSISTANT_V2_READ_KIND_LABELS = { chapter: '章节正文', plan: '章节规划', note: '笔记', annotation: '批注', ref: '文献', refFulltext: '文献全文', fileChunk: '资料' }
+    const ASSISTANT_V2_READ_KIND_LABELS = { chapter: '章节正文', plan: '章节规划', note: '笔记', annotation: '批注', ref: '文献', refFulltext: '旧全文引用', fileChunk: '旧资料引用' }
 
     function assistantV2ReadRequestLabel(req) {
       const kind = req && req.kind
@@ -2708,93 +2708,6 @@
         const hgt = Math.min(160, Math.max(40, Number(el.scrollHeight) || 40))
         el.style.height = hgt + 'px'
       } catch { /* ignore */ }
-    }
-
-    function renderAssistantWorkspaceLayer() {
-      if (!assistantV2Enabled() || !assistantV2State.open || !S.data.project) return null
-      if (assistantV2State.projectId !== S.data.project.id) return null
-      if (assistantV2DockedRail()) return null   // 宽屏时由工作区右栏就地渲染（见 renderAssistantV2DockPane）
-      const wrap = h('div', { class: 'wd-aw-layer', dataset: { assistantV2: '1', awDocked: '0' } })
-      wrap.appendChild(h('div', { class: 'wd-aw-backdrop', onClick: () => closeAssistantV2() }))
-      wrap.appendChild(assistantV2SheetNode())
-      assistantV2WireListScroll()
-      return wrap
-    }
-
-    /** 宽屏：助手接管右栏（和原来的规划 / 文献 / 注释右栏同一个位置、同一个宽度），不再在右边再长出一栏。 */
-    function renderAssistantV2DockPane() {
-      if (!assistantV2DockedRail()) return null
-      const wrap = h('div', { class: 'wd-aw-layer is-docked is-pane', dataset: { assistantV2: '1', awDocked: '1' }, style: { width: aiPaneWidthPx() + 'px' } }, assistantV2SheetNode())
-      assistantV2WireListScroll()
-      return wrap
-    }
-
-    function assistantV2RefMessage(session) {
-      const msgs = session && Array.isArray(session.messages) ? session.messages : []
-      // 「本次参考」只属于最近一条用户消息；更早一轮的 refs 不能冒充本轮回执。
-      for (let i = msgs.length - 1; i >= 0; i--) {
-        if (!msgs[i] || msgs[i].role !== 'user') continue
-        return Array.isArray(msgs[i].refs) ? msgs[i] : null
-      }
-      return null
-    }
-
-    async function assistantV2SaveEvidenceTable() {
-      const st = assistantV2State
-      if (st.busy || !st.workspace || !S.data.project) return
-      const session = assistantV2ActiveSession()
-      const msg = assistantV2RefMessage(session)
-      const refs = msg ? msg.refs : []
-      const included = refs.filter(r => r && r.included === true)
-      if (!included.length) { toast('本次回执没有已采用片段，不能保存证据表', 'warn'); return }
-      const msgs = session.messages || []
-      const at = msgs.indexOf(msg)
-      const qMsg = msgs.slice(0, at + 1).reverse().find(m => m && m.role === 'user' && String(m.content || '').trim())
-      const question = String(qMsg && qMsg.content || st.lastReceipt && st.lastReceipt.query || '未写问题的证据表').trim()
-      const ok = await confirmDialog({
-        title: '保存证据表？',
-        message: `将把本次检索的 ${included.length} 条已采用片段保存为证据表。另有 ${refs.length - included.length} 条省略片段只记数量，不写成证据。\n\n「关系」先标为「待作者判断」；只新增成果卡，不会修改正文、大纲或材料。`,
-        confirmText: '保存证据表',
-      })
-      if (!ok) return
-      const pid = S.data.project.id
-      const receipt = st.lastReceipt && st.lastReceipt.query === question ? st.lastReceipt : null
-      const rows = included.map((r, i) => ({
-        id: `ev_${i + 1}`, claim: question, material: r.excerpt || '',
-        source: r.title || r.sourceId || '', locator: r.locator || '', relation: '待作者判断',
-        sourceType: r.sourceType || '', sourceId: r.sourceId || '', chunkId: r.chunkId || '', excerptHash: r.excerptHash || '',
-      }))
-      st.busy = 'evidence'; st.error = ''; st.notice = ''
-      render()
-      try {
-        const created = await api(`/projects/${pid}/assistant/artifacts`, {
-          method: 'POST',
-          body: {
-            sessionId: session.id, type: 'evidence_table',
-            title: `证据表 · ${question.replace(/\s+/g, ' ').slice(0, 24)}`,
-            payload: {
-              kind: 'evidence_table', query: question, mode: 'keyword-v1',
-              indexVersion: receipt ? receipt.indexVersion : '',
-              columns: [
-                { key: 'claim', label: '观点 / 问题' }, { key: 'material', label: '材料摘录' },
-                { key: 'source', label: '来源' }, { key: 'locator', label: '位置' }, { key: 'relation', label: '关系' },
-              ],
-              rows, candidateCount: refs.length, omittedCount: refs.length - included.length,
-              budget: receipt ? receipt.budget : null,
-            },
-            baseRevision: st.workspace.revision,
-          },
-        })
-        st.workspace = created.workspace
-        st.expandedArtifactId = created.artifact && created.artifact.id || ''
-        st.notice = `已保存证据表「${created.artifact && created.artifact.title || question.slice(0, 24)}」：${rows.length} 条采用；未写回正文或材料。`
-      } catch (e) {
-        st.error = (e && e.message) || String(e)
-        toast('保存证据表失败：' + st.error, 'err')
-      } finally {
-        st.busy = ''
-        render()
-      }
     }
 
     function assistantV2RefsTray(session, object) {

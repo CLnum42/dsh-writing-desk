@@ -15,20 +15,18 @@ import { retrievalTokens, RETRIEVAL_CHUNK_CHARS } from './assistant-retrieval.js
 import { notePreviewText } from './util.js'
 import { creatorNames, refYear } from './citations.js'
 import { richDocToPlainText } from './shared/rich-text.js'
-import * as Fulltext from './fulltext/index.js'
 
 export const PROJECT_MAP_MAX_CHARS = 2000
 export const ASSISTANT_PINS_LIMIT = 20
 export const ASSISTANT_READ_MAX_REQUESTS = 3
 export const READABLE_KINDS = Object.freeze(['chapter', 'plan', 'note', 'annotation', 'ref'])
 export const READ_MATERIAL_CHARS = Object.freeze({
-  chapter: 2400, plan: 1200, note: 1200, annotation: 1200, ref: 800, refFulltext: 2000, fileChunk: 1200,
+  chapter: 2400, plan: 1200, note: 1200, annotation: 1200, ref: 800,
 })
 export const READABLE_KIND_LABELS = Object.freeze({
-  chapter: '章节正文', plan: '章节规划', note: '笔记', annotation: '批注', ref: '文献', refFulltext: '文献全文', fileChunk: '资料',
+  chapter: '章节正文', plan: '章节规划', note: '笔记', annotation: '批注', ref: '文献',
 })
 const MAP_NOTES_TITLE_LIMIT = 20
-const MAP_FULLTEXT_TITLE_LIMIT = 30
 const MAP_TOP_CHAPTERS_LIMIT = 15
 
 const sha256 = text => createHash('sha256').update(String(text == null ? '' : text)).digest('hex')
@@ -74,22 +72,7 @@ export function collectAssistantContextData(store, pid) {
   const chapters = (store.getOutline && store.getOutline(pid)) || []
   const notes = (store.getNotes && store.getNotes(pid)) || []
   const refs = (typeof store.getEffectiveRefs === 'function' ? store.getEffectiveRefs(pid) : (store.getRefs ? store.getRefs(pid) : [])) || []
-  const files = ((store.getFiles && store.getFiles(pid)) || []).map(f => {
-    let text = ''
-    try {
-      text = typeof Fulltext.bestTextForProjectFile === 'function' ? (Fulltext.bestTextForProjectFile(store, pid, f) || '') : (store.getFileText ? (store.getFileText(pid, f.id) || '') : '')
-    } catch { /* 附件可能已删 */ }
-    return { id: f.id, name: f.name || f.fileName || f.storedName || '资料', text }
-  }).filter(f => f.id && cleanText(f.text).trim())
-  let fulltexts = []
-  try { fulltexts = Fulltext.collectFulltextsForRetrieval(store, refs, { projectId: pid }) || [] } catch { fulltexts = [] }
-  // P2：全文准备概况（已备 / 待识别扫描版 / 待准备），供项目地图显示与未识别扫描版提示
-  let fulltextSummary = null
-  try {
-    const got = Fulltext.fulltextSummary(store, refs, { projectId: pid })
-    if (got && got.summary) fulltextSummary = got.summary
-  } catch { fulltextSummary = null }
-  return { project, chapters, notes, refs, files, fulltexts, fulltextSummary }
+  return { project, chapters, notes, refs }
 }
 
 /**
@@ -98,7 +81,7 @@ export function collectAssistantContextData(store, pid) {
  * 返回 { text, mapVersion, readable, counts }。
  */
 export function buildAssistantProjectMap({
-  project = {}, chapters = [], notes = [], refs = [], files = [], fulltexts = [], fulltextSummary = null,
+  project = {}, chapters = [], notes = [], refs = [],
   object = null, pins = [], maxChars = PROJECT_MAP_MAX_CHARS,
 } = {}) {
   const limit = Math.max(500, Math.min(PROJECT_MAP_MAX_CHARS, Math.round(Number(maxChars)) || PROJECT_MAP_MAX_CHARS))
@@ -118,11 +101,6 @@ export function buildAssistantProjectMap({
   const noteOnly = allNotes.filter(n => noteKindOf(n) === 'note')
   const annotations = allNotes.filter(n => noteKindOf(n) === 'annotation')
   const allRefs = (Array.isArray(refs) ? refs : []).filter(r => r && r.status !== 'missing' && String(r.key || r.id || '').trim())
-  const allFiles = (Array.isArray(files) ? files : []).filter(f => f && f.id && cleanText(f.text).trim())
-  const allFt = (Array.isArray(fulltexts) ? fulltexts : []).filter(ft => ft && ft.attachmentKey && Array.isArray(ft.segments) && ft.segments.some(s => s && cleanText(s.text).trim()))
-  const ftKeys = new Set(allFt.map(ft => String(ft.attachmentKey)))
-  const ftNeedsOcr = Number(fulltextSummary && fulltextSummary.needsOcr) || 0
-  const ftTodo = Number(fulltextSummary && fulltextSummary.todo) || 0
 
   // 当前对象落点（章节 / 子树 / 选区 → 章节；笔记 → 挂接它的章节）
   let targetChapterId = ''
@@ -231,7 +209,7 @@ export function buildAssistantProjectMap({
   ]
   const tail = [readableLine]
 
-  // 6) 组装并按 2000 字上限裁剪：先压可读取清单（保留去重后的完整可读取数），再裁全文 / 笔记标题列表
+  // 6) 组装并按 2000 字上限裁剪：先压可读取清单（保留去重后的完整可读取数），再裁笔记标题列表
   const join = arr => arr.join('\n')
   let listOverflow = 0
   let mapText = join([...lines, ...tail])
@@ -251,7 +229,7 @@ export function buildAssistantProjectMap({
     mapText = join([...lines, ...tail])
   }
   if (mapText.length > limit) {
-    // 仍超限：裁掉「有全文的文献」「挂接 / 相关笔记」的标题明细，只留计数
+    // 仍超限：裁掉「挂接 / 相关笔记」的标题明细，只留计数
     for (let i = lines.length - 1; i >= 2 && join([...lines, ...tail]).length > limit; i--) {
       if (lines[i].startsWith('挂接 / 相关笔记（')) lines[i] = `挂接 / 相关笔记：${linkedNotes.length} 篇（标题明细因地图长度省略，见可读取清单）`
     }
@@ -265,7 +243,7 @@ export function buildAssistantProjectMap({
     readable,
     counts: {
       chapters: topCount, sections: totalSections, chars: totalChars, notes: noteOnly.length, annotations: annotations.length,
-      refs: allRefs.length, fulltexts: allFt.length, fulltextNeedsOcr: ftNeedsOcr, fulltextTodo: ftTodo, files: allFiles.length, readable: readable.length,
+      refs: allRefs.length, readable: readable.length,
     },
   }
 }
@@ -290,60 +268,13 @@ export function expandQueries(question, object = null, lastUser = '') {
   return [...new Set(out)].slice(0, 3)
 }
 
-function fulltextSegmentFor(ft, locator) {
-  const segs = (Array.isArray(ft && ft.segments) ? ft.segments : []).filter(s => s && cleanText(s.text).trim())
-  if (!segs.length) return null
-  const loc = cleanText(locator || '')
-  if (!loc) return segs[0]
-  // P2 页范围：第 3–5 页 / 第3页至第5页 / p.3-5 → 合并多页（带页锚，便于分辨来源页）
-  const rm = loc.match(/第?\s*(\d+)\s*页?\s*(?:[-–—~至到]\s*第?\s*(\d+)\s*页?)/) || loc.match(/\bp{1,2}\.?\s*(\d+)\s*[-–—]\s*(\d+)\b/i)
-  if (rm) {
-    const from = Number(rm[1]); const to = Number(rm[2])
-    if (to > from) {
-      const hits = segs.filter(s => { const pg = Number(s.page); return Number.isFinite(pg) && pg >= from && pg <= to })
-      if (hits.length) {
-        const heading = hits.map(h => h.heading).filter(Boolean)[0] || null
-        return { page: from, pageEnd: to, heading, text: hits.map(h => `<!-- wd:page:${h.page} -->\n${h.text}`).join('\n\n') }
-      }
-    }
-  }
-  const m = loc.match(/第\s*(\d+)\s*页/)
-  if (m) {
-    const page = Number(m[1])
-    const hit = segs.find(s => Number(s.page) === page)
-    if (hit) return hit
-    // 单页没命中：取最近的页（容错「第 12 页」写在 10 页文档上）
-    const withPage = segs.filter(s => Number.isFinite(Number(s.page)))
-    if (withPage.length) {
-      let best = withPage[0]
-      for (const s of withPage) if (Math.abs(Number(s.page) - page) < Math.abs(Number(best.page) - page)) best = s
-      return best
-    }
-  }
-  // P2 小节：§标题 / 标题（结构化全文或 EPUB 章节）
-  const secTitle = loc.replace(/^§\s*/, '').replace(/^第\s*\d+\s*[章节]\s*/, '').trim()
-  if (secTitle) {
-    const exact = segs.find(s => s.heading && cleanText(s.heading) === secTitle)
-    if (exact) return exact
-    const partial = segs.find(s => s.heading && (cleanText(s.heading).includes(secTitle) || secTitle.includes(cleanText(s.heading))))
-    if (partial) return partial
-  }
-  return segs[0]
-}
-
-function segLocator(seg) {
-  const page = seg && seg.page != null && Number.isFinite(Number(seg.page)) ? Number(seg.page) : null
-  if (page != null) return `PDF 第 ${page} 页`
-  return `§${cleanLabel((seg && seg.heading) || '正文', 60) || '正文'}`
-}
-
 /**
  * 把会话里钉住的参考（{sourceType, sourceId, title, locator}）解析成可送入的片段。
  * 每条裁到 ≤600 字（与检索片段一致）；找不到的跳过（不编造）。返回 { refs, dropped }。
  */
 export function resolvePinRefs(pins, data = {}, { maxChars = RETRIEVAL_CHUNK_CHARS } = {}) {
   const list = (Array.isArray(pins) ? pins : []).slice(0, ASSISTANT_PINS_LIMIT)
-  const { chapters = [], notes = [], refs = [], files = [], fulltexts = [] } = data || {}
+  const { chapters = [], notes = [], refs = [] } = data || {}
   const flat = flattenOutline(chapters || [])
   const out = []
   let dropped = 0
@@ -384,19 +315,6 @@ export function resolvePinRefs(pins, data = {}, { maxChars = RETRIEVAL_CHUNK_CHA
       title = prof.title
       text = prof.text
       locator = locator || '题录 / 摘要'
-    } else if (type === 'refFulltext') {
-      const ft = (Array.isArray(fulltexts) ? fulltexts : []).find(x => x && String(x.attachmentKey) === sourceId)
-      const seg = fulltextSegmentFor(ft, pin.locator)
-      if (!ft || !seg) { dropped += 1; continue }
-      title = cleanLabel(ft.title, 120) || sourceId
-      text = cleanText(seg.text).trim()
-      locator = locator || segLocator(seg)
-    } else if (type === 'fileChunk') {
-      const file = (Array.isArray(files) ? files : []).find(f => f && String(f.id) === sourceId)
-      if (!file || !cleanText(file.text).trim()) { dropped += 1; continue }
-      title = cleanLabel(file.name, 120) || sourceId
-      text = cleanText(file.text).trim()
-      locator = locator || '文字开头'
     }
     if (!text.trim()) { dropped += 1; continue }
     seen.add(key)
@@ -415,11 +333,11 @@ export function resolvePinRefs(pins, data = {}, { maxChars = RETRIEVAL_CHUNK_CHA
 /**
  * 延伸阅读（Read 协议）：按助手申请读取指定材料。
  * requests: [{ kind, id, locator? }] → { refs（included，with excerpt/chars/locator/truncated/origin:'read'）, dropped }
- * 每种 kind 的读取上限不同（章节 2400 / 规划 1200 / 笔记 1200 / 文献 800 / 全文 1200 / 资料 1200）；不存在或伪造的 id 丢弃。
+ * 每种 kind 的读取上限不同（章节 2400 / 规划 1200 / 笔记 / 批注 1200 / 文献 800）；不存在或伪造的 id 丢弃。
  */
 export function readAssistantMaterials(requests, data = {}) {
   const list = (Array.isArray(requests) ? requests : []).slice(0, ASSISTANT_READ_MAX_REQUESTS)
-  const { chapters = [], notes = [], refs = [], files = [], fulltexts = [] } = data || {}
+  const { chapters = [], notes = [], refs = [] } = data || {}
   const flat = flattenOutline(chapters || [])
   const out = []
   let dropped = 0
@@ -455,19 +373,6 @@ export function readAssistantMaterials(requests, data = {}) {
       title = prof.title
       text = prof.text
       locator = locator || '题录 / 摘要'
-    } else if (kind === 'refFulltext') {
-      const ft = (Array.isArray(fulltexts) ? fulltexts : []).find(x => x && String(x.attachmentKey) === id)
-      const seg = fulltextSegmentFor(ft, req.locator)
-      if (!ft || !seg) { dropped += 1; continue }
-      title = cleanLabel(ft.title, 120) || id
-      text = cleanText(seg.text).trim()
-      locator = locator || segLocator(seg)
-    } else if (kind === 'fileChunk') {
-      const file = (Array.isArray(files) ? files : []).find(f => f && String(f.id) === id)
-      if (!file || !cleanText(file.text).trim()) { dropped += 1; continue }
-      title = cleanLabel(file.name, 120) || id
-      text = cleanText(file.text).trim()
-      locator = locator || '文字'
     }
     if (!text.trim()) { dropped += 1; continue }
     seen.add(key)

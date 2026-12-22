@@ -1,18 +1,18 @@
 /**
- * 检索索引装配 + 持久索引缓存（全文层 P0）。
+ * 检索索引装配 + 持久索引缓存。
  *
- * 把项目里所有检索来源（章节 / 笔记 / 批注 / 文献题录 / 文献全文 / 资料文字）拼成索引；
+ * 把项目里可检索的来源（章节 / 笔记 / 批注 / 文献题录与摘要）拼成索引；
  * 索引指纹（indexVersion）变化才重建。分词表（BM25 的热点）按块持久化到
  * <dataDir>/derived/index/<pid>.json（可再生产物：不进备份包、不进 Git，清理 derived/ 即删）。
+ * 文献全文与资料文字已下线，不再装配。
  */
 import fs from 'node:fs'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 import * as AssistantRetrieval from './assistant-retrieval.js'
-import * as FtStore from './fulltext/store.js'
-import * as Fulltext from './fulltext/index.js'
+import { indexCacheDir } from './derived-cache.js'
 
-const CACHE_SCHEMA = 1
+const CACHE_SCHEMA = 2
 
 function hydrateIndex(index) {
   for (const chunk of Array.isArray(index.chunks) ? index.chunks : []) {
@@ -43,7 +43,6 @@ function writePersistedIndex(cacheFile, index) {
   try {
     const chunks = index.chunks.map(c => {
       const copy = { ...c }
-      // _tfMap（Map）不直接 JSON 化；存成 [[token, count], …]
       if (c._tfMap instanceof Map) copy.tf = [...c._tfMap.entries()]
       else copy.tf = [...AssistantRetrieval.retrievalTokens(c.text).entries()]
       return copy
@@ -58,16 +57,10 @@ function writePersistedIndex(cacheFile, index) {
 /** 装配一个项目的检索索引；尽量命中 <dataDir>/derived/index/<pid>.json。 */
 export function buildProjectRetrievalIndex(store, pid, { useCache = true } = {}) {
   const refs = store.getEffectiveRefs(pid)
-  const files = store.getFiles(pid).map(f => ({
-    id: f.id, name: f.name || f.fileName || f.storedName || '资料',
-    // P3：资料有新鲜派生全文（结构化 Markdown）时优先用它，与文献全文走同一层
-    text: Fulltext.bestTextForProjectFile(store, pid, f),
-  })).filter(f => f.text && f.text.trim())
-  const fulltexts = Fulltext.collectFulltextsForRetrieval(store, refs, { projectId: pid })
   const raw = AssistantRetrieval.buildRetrievalIndex({
-    chapters: store.getOutline(pid), notes: store.getNotes(pid), refs, files, fulltexts,
+    chapters: store.getOutline(pid), notes: store.getNotes(pid), refs,
   })
-  const cacheFile = path.join(FtStore.indexCacheDir(store.dataDir), `${pid}.json`)
+  const cacheFile = path.join(indexCacheDir(store.dataDir), `${pid}.json`)
   if (useCache) {
     const cached = readPersistedIndex(cacheFile, raw)
     if (cached) return cached

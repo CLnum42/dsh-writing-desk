@@ -5,7 +5,7 @@ import { pipeline } from 'node:stream/promises'
 import { genId } from '../store.js'
 import { HttpError } from '../http.js'
 import { str, sanitizeRelPath, baseNameOf, clipStoredText, readHeadText, stripOutlineField } from '../util.js'
-import { parseDocx, parseXlsx, isXlsxName, xlsxToText, inferKind, inferMime, extractPdfText, inlineSafeMime } from '../files.js'
+import { parseDocx, inferKind, inferMime, extractPdfText, inlineSafeMime } from '../files.js'
 
 const MAX_UPLOAD_BYTES = 1024 * 1024 * 1024
 
@@ -21,24 +21,9 @@ export function createFileHandlers(shared) {
     async fileText(id, fid) {
       mustProject(id)
       const rec = store.getFiles(id).find(f => f.id === fid)
-      if (!rec) throw new HttpError(404, '资料不存在')
+      if (!rec) throw new HttpError(404, '文件不存在')
       const text = store.getFileText(id, fid)
       return { text, hasText: Boolean(text) }
-    },
-
-    /** .xlsx 表格结构（资料页签表格预览，P2）。csv / tsv 由客户端直接解析文字。 */
-    async fileTable(id, fid) {
-      mustProject(id)
-      const rec = store.getFiles(id).find(f => f.id === fid)
-      if (!rec) throw new HttpError(404, '资料不存在')
-      if (!isXlsxName(rec.name || '')) throw new HttpError(400, '只有 .xlsx 表格需要服务端解析（csv / tsv 直接预览文字）')
-      const full = path.join(store.filesDir(id), rec.storedName || fid)
-      if (!fs.existsSync(full)) throw new HttpError(404, '文件已丢失')
-      try {
-        return parseXlsx(fs.readFileSync(full))
-      } catch (e) {
-        throw new HttpError(422, `无法解析该表格：${e.message}`)
-      }
     },
 
     async uploadFile(id, body) {
@@ -96,8 +81,6 @@ export function createFileHandlers(shared) {
         } finally {
           try { fs.unlinkSync(tmpFile) } catch { /* ignore */ }
         }
-      } else if (isXlsxName(fileName)) {
-        try { text = clipStoredText(xlsxToText(parseXlsx(buf))) } catch { text = '' }
       }
       record.hasText = Boolean(text)
       const dir = store.filesDir(id)
@@ -191,12 +174,6 @@ export function createFileHandlers(shared) {
         } else if (kind === 'pdf') {
           try {
             text = clipStoredText(await extractPdfText(finalPath))
-          } catch {
-            text = ''
-          }
-        } else if (isXlsxName(fileName)) {
-          try {
-            if (size <= 64 * 1024 * 1024) text = clipStoredText(xlsxToText(parseXlsx(fs.readFileSync(finalPath))))
           } catch {
             text = ''
           }

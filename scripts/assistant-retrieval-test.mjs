@@ -1,10 +1,11 @@
 /**
- * R4：本地证据检索 v1（assistant-retrieval.js）验收与查询评测。
- * 21 个有答案查询覆盖笔记 / 批注 / 文献 / 文件；5 个无答案查询验证不会退回最近条目。
+ * R4：本地证据检索 v3（assistant-retrieval.js）验收与查询评测。
+ * 批次 6 起检索来源只剩笔记 / 批注 / 文献题录与摘要 / 章节（正文、规划、大纲）；
+ * 16 个有答案查询覆盖这些来源；5 个无答案查询验证不会退回最近条目。
  */
 import {
   RETRIEVAL_VERSION, RETRIEVAL_MAX_CANDIDATES, RETRIEVAL_MAX_INCLUDED,
-  RETRIEVAL_CHUNK_CHARS, RETRIEVAL_TOTAL_CHARS,
+  RETRIEVAL_CHUNK_CHARS, RETRIEVAL_TOTAL_CHARS, RETRIEVAL_SOURCE_ORDER,
   retrievalTokens, chunkRetrievalText, buildRetrievalIndex, rankRetrievalChunks,
   buildRetrievalReceipt, buildWorkspaceAssistantPrompt,
 } from '../src/assistant-retrieval.js'
@@ -38,37 +39,39 @@ const refs = [
   { key: 'R_STYLE', title: 'Style in Translation: A Corpus Perspective', abstractNote: 'Corpus stylistics and translator style.', creators: [{ lastName: 'Baker' }], date: '2000' },
   { key: 'R_VERSION', title: '红楼梦版本研究', abstractNote: '程甲本与庚辰本的版本差异与文字校勘。', creators: [{ lastName: '冯' }], date: '2008' },
 ]
-const files = [
-  { id: 'f_interview', name: '田野访谈.txt', text: '受访者提到译稿中的夹注与反复修订。' },
-  { id: 'f_design', name: '语料库设计.md', text: '检索式与对齐软件用于标注样本。' },
-  { id: 'f_ethics', name: '课题组备忘.txt', text: '伦理审查与访谈提纲，以及匿名编号规则。' },
-  { id: 'f_lecture', name: '课程讲义.txt', text: '叙事学中的聚焦、视角与声音。' },
-  { id: 'f_review', name: '审稿意见.txt', text: '匿名评审建议补引关键文献并完善图表。' },
-]
 const chapters = [
   { id: 'c1', title: '第一章', draft: '这是第一章的正文，讨论研究背景。', requirement: '说明研究背景', children: [] },
   { id: 'c2', title: '第二章', draft: '这是第二章的正文，比较两种翻译策略。', requirement: '比较翻译策略', children: [] },
 ]
 
 const allNotes = [...notes, ...annotations]
-const index = buildRetrievalIndex({ chapters, notes: allNotes, refs, files })
+// 旧调用即使误传 files / fulltexts 也必须被忽略（批次 6 起全文与资料不再进索引）
+const index = buildRetrievalIndex({
+  chapters, notes: allNotes, refs,
+  files: [{ id: 'f_old', name: '旧资料.txt', text: '旧资料片段不应进入检索索引' }],
+  fulltexts: [{ attachmentKey: 'ATT_OLD', refKey: 'R_TAN', title: '旧全文', segments: [{ page: 1, heading: 'Old', text: '旧全文片段不应进入检索索引' }] }],
+})
 
 {
-  check('索引覆盖四类来源：note / annotation / ref / fileChunk，同时含章节与规划',
+  check('索引覆盖 note / annotation / ref / chapter / plan / outline，不再有 refFulltext / fileChunk',
     index.version === RETRIEVAL_VERSION
-      && index.stats.note === 6 && index.stats.annotation === 5 && index.stats.ref === 5 && index.stats.fileChunk === 5
-      && index.stats.chapter >= 2 && index.stats.sources > 0, index.stats)
+      && index.stats.note === 6 && index.stats.annotation === 5 && index.stats.ref === 5
+      && index.stats.chapter >= 2
+      && !('refFulltext' in index.stats) && !('fileChunk' in index.stats)
+      && index.chunks.every(c => c.sourceType !== 'refFulltext' && c.sourceType !== 'fileChunk')
+      && !RETRIEVAL_SOURCE_ORDER.includes('refFulltext') && !RETRIEVAL_SOURCE_ORDER.includes('fileChunk')
+      && !index.chunks.some(c => /旧资料片段|旧全文片段/.test(c.text)), index.stats)
   check('chunk 长度 ≤ 600、id 稳定、hash / start / end 存在；再次构建 indexVersion 相同',
     index.chunks.every(c => c.text.length > 0 && c.text.length <= RETRIEVAL_CHUNK_CHARS && c.chunkId && c.hash && c.end >= c.start)
-      && buildRetrievalIndex({ chapters, notes: allNotes, refs, files }).indexVersion === index.indexVersion)
-  const edited = buildRetrievalIndex({ chapters, notes: [...allNotes.slice(0, 5), { ...allNotes[5], content: allNotes[5].content + '新补充内容' }], refs, files })
+      && buildRetrievalIndex({ chapters, notes: allNotes, refs }).indexVersion === index.indexVersion)
+  const edited = buildRetrievalIndex({ chapters, notes: [...allNotes.slice(0, 5), { ...allNotes[5], content: allNotes[5].content + '新补充内容' }], refs })
   check('任一内容变化 → indexVersion 变化', edited.indexVersion !== index.indexVersion)
   const parts = chunkRetrievalText('甲'.repeat(1300), { maxChars: 600, overlap: 80 })
   check('长文本分段：不超过 600 字，后段超出原文、可重叠定位', parts.length >= 2 && parts.every(p => p.text.length <= 600)
     && parts[0].end < 1300 && parts.at(-1).end === 1300)
 }
 
-// 21 个有答案检索：每个都要求目标成为第一命中；覆盖作者笔记 / Zotero 批注 / 文献 / 文件文字。
+// 16 个有答案检索：每个都要求目标成为第一命中；覆盖作者笔记 / Zotero 批注 / 文献。
 const evalQueries = [
   ['报道动词 笑道 说道', 'n_report'],
   ['模糊限制语 学术谦逊', 'n_hedge'],
@@ -86,11 +89,6 @@ const evalQueries = [
   ['Descriptive Translation Studies norms', 'R_DTS'],
   ['Style Translation Corpus stylistics', 'R_STYLE'],
   ['程甲本 庚辰本 版本差异', 'R_VERSION'],
-  ['田野访谈 夹注 反复修订', 'f_interview'],
-  ['检索式 对齐软件 标注样本', 'f_design'],
-  ['伦理审查 访谈提纲 匿名编号', 'f_ethics'],
-  ['叙事学 聚焦 视角 声音', 'f_lecture'],
-  ['匿名评审 补引 图表', 'f_review'],
 ]
 let top1Hits = 0
 let locatable = 0
@@ -105,8 +103,8 @@ let locatable = 0
     }
     if (!top || top.sourceId !== expected) console.log('MISS', query, 'expected', expected, 'got', r.candidates.slice(0, 3).map(x => [x.sourceId, x.score]))
   }
-  check('评测集 21 个有答案查询：目标来源 Top-1 命中率 ≥ 95%', top1Hits >= 20, { top1Hits, total: evalQueries.length })
-  check('评测集 21 个有答案查询：每个 Top-1 included 都能用 chunkId 回到原段', locatable === top1Hits, { locatable, top1Hits })
+  check('评测集 16 个有答案查询：目标来源 Top-1 命中率 ≥ 95%', top1Hits >= 16, { top1Hits, total: evalQueries.length })
+  check('评测集 16 个有答案查询：每个 Top-1 included 都能用 chunkId 回到原段', locatable === top1Hits, { locatable, top1Hits })
 }
 
 {
@@ -133,6 +131,8 @@ let locatable = 0
       && r.budget.usedChars <= RETRIEVAL_TOTAL_CHARS && r.omitted.length === r.candidates.length - r.included.length
       && r.omitted.every(x => x.included === false && x.mode === 'omitted' && x.omitReason === 'budget')
       && r.groups.reduce((n, g) => n + g.includedCount, 0) === r.included.length, r.budget)
+  check('回执模式固定为 keyword，不再有向量 / 混合召回字段',
+    r.mode === 'keyword' && !('vector' in r) && !('vectorReady' in r))
   check('同一查询同一 indexVersion 的回执可复现',
     JSON.stringify(buildRetrievalReceipt(index, { query: '翻译 风格 译者', object: null })) === JSON.stringify(r))
   const noOmitted = buildRetrievalReceipt(index, { query: '茄鲞', object: null })
@@ -176,37 +176,17 @@ let locatable = 0
     real.candidates.map(c => ({ included: c.included, citeIndex: c.citeIndex, sourceType: c.sourceType })))
 }
 
-
-/* ── P2：结构化全文按小节切块 + headingPath + 摘要卡前置进 prompt ── */
 {
-  const structuredFt = {
-    attachmentKey: 'ATT_SEC', refKey: 'K_SEC', title: '结构化论文', unit: 'page',
-    segments: [
-      { page: 1, heading: 'Introduction', text: '# Introduction\n\nThis intro discusses garden narrative frames.\n\n## Background\n\nBackground covers previous translation studies.' },
-      { page: 2, heading: 'Method', text: '# Method\n\nMethod builds a corpus of commentary texts.\n\n## Data\n\nData contains 120 aligned parallel segments.' },
-    ],
-  }
-  const idx = buildRetrievalIndex({ fulltexts: [structuredFt] })
-  const secChunks = idx.chunks.filter(c => c.sourceType === 'refFulltext')
-  check('P2 按小节切块：4 个小节块（Introduction / Background / Method / Data），块内不跨标题',
-    secChunks.length === 4 && secChunks.every(c => !/^#/m.test(c.text))
-      && secChunks[0].headingPath.join('>') === 'Introduction' && !secChunks[0].text.includes('previous translation')
-      && secChunks[1].headingPath.join('>') === 'Introduction>Background'
-      && secChunks[2].headingPath.join('>') === 'Method'
-      && secChunks[3].headingPath.join('>') === 'Method>Data', secChunks.map(c => [c.locator, c.headingPath]))
-  check('P2 小节 locator：页码 + §标题路径（含层级）',
-    secChunks[1].locator.startsWith('PDF 第 1 页 · §Introduction › Background') && secChunks[3].locator.startsWith('PDF 第 2 页 · §Method › Data'), secChunks[1].locator)
-  const rSec = buildRetrievalReceipt(idx, { query: 'aligned parallel segments corpus data', object: null })
-  check('P2 检索命中按小节返回并带 headingPath',
-    rSec.included.some(c => c.sourceType === 'refFulltext' && Array.isArray(c.headingPath) && c.headingPath.join('>') === 'Method>Data'),
-    rSec.included.map(c => [c.locator, c.headingPath]))
-  const withCard = rSec.included.map(c => ({ ...c, paperCardSummary: '本文比较 120 组平行文本，讨论翻译策略分布。' }))
-  const promptSec = buildWorkspaceAssistantPrompt({ project: { name: 'p' }, object: null, references: withCard, question: '方法是什么' }).prompt
-  check('P2 摘要卡前置：prompt 每条参考前附「作者确认的摘要卡」≤200 字',
-    promptSec.includes('作者确认的摘要卡：本文比较 120 组平行文本') && promptSec.includes('[R1] 文献全文')
-      && (promptSec.match(/作者确认的摘要卡：/g) || []).length === withCard.length, promptSec.slice(promptSec.indexOf('【本次实际参考】'), promptSec.indexOf('【本次实际参考】') + 400))
-  check('P2 提示词：wd-need 示例说明页范围 / 小节 locator',
-    buildWorkspaceAssistantPrompt({ project: {}, object: null, references: [], question: 'q', allowRead: true }).system.includes('PDF 第 12–14 页'))
+  const sys = buildWorkspaceAssistantPrompt({ project: {}, object: null, references: [], question: 'q', allowRead: true }).system
+  check('提示词：wd-need 只列 chapter/plan/note/annotation/ref，不再提文献全文 / 页范围 locator',
+    sys.includes('"kind":"chapter"') && sys.includes('"kind":"ref"')
+      && !sys.includes('refFulltext') && !sys.includes('fileChunk') && !sys.includes('PDF 第 12–14 页')
+      && !sys.includes('文献全文'))
+  check('提示词：文献参考不再拼「作者确认的摘要卡」（paper-card 功能下线）',
+    !buildWorkspaceAssistantPrompt({
+      project: { name: 'p' }, object: null, question: 'q',
+      references: [{ ...index.chunks[0], sourceType: 'ref', included: true, citeIndex: 1, excerpt: '摘要文字', paperCardSummary: '不应出现' }],
+    }).prompt.includes('作者确认的摘要卡'))
 }
 
 console.log(`\nassistant retrieval ok（${passed} 项；有答案 Top-1 ${top1Hits}/${evalQueries.length}）`)

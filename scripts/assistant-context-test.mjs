@@ -46,15 +46,10 @@ const notes = [
   { id: 'n_ann', title: '批注：术语', content: '批注内容：术语要统一。', kind: 'zotero-annotation' },
 ]
 const refs = Array.from({ length: 34 }, (_, k) => ({ key: `K${k + 1}`, title: `文献 ${k + 1}`, creators: [{ lastName: '作者' }], date: '2020', abstractNote: `摘要 ${k + 1}` }))
-const fulltexts = Array.from({ length: 8 }, (_, k) => ({
-  attachmentKey: `ATT${k + 1}`, refKey: `K${k + 1}`, title: `文献 ${k + 1}`, unit: 'page',
-  segments: [{ page: 1, heading: '', text: `第一页正文 ${k + 1}。` }, { page: 12, heading: '', text: `第十二页正文 ${k + 1}，讲方法论。` }],
-}))
-const files = [{ id: 'f1', name: '资料一.txt', text: '资料文字内容。' }]
 const project = { title: '测试书稿', targetWords: 120000 }
 const object = { kind: 'chapter', targetId: 'c3_2', title: '第3章第2节' }
 
-const map = buildAssistantProjectMap({ project, chapters, notes, refs, files, fulltexts, object, pins: [] })
+const map = buildAssistantProjectMap({ project, chapters, notes, refs, object, pins: [] })
 {
   check('项目地图：输出 ≤2000 字，带 mapVersion 与可读计数',
     map.text.length <= PROJECT_MAP_MAX_CHARS && /^map_[0-9a-f]{20}$/.test(map.mapVersion) && map.counts.sections >= 40, { len: map.text.length, counts: map.counts })
@@ -81,11 +76,11 @@ const map = buildAssistantProjectMap({ project, chapters, notes, refs, files, fu
 {
   // 顶层章 > 15：只列前 15 + 其余计数
   const many = Array.from({ length: 20 }, (_, i) => ({ id: `m${i + 1}`, title: `章 ${i + 1}`, draft: '', children: [] }))
-  const m2 = buildAssistantProjectMap({ project, chapters: many, notes: [], refs: [], files: [], fulltexts: [], object: null, pins: [] })
+  const m2 = buildAssistantProjectMap({ project, chapters: many, notes: [], refs: [], object: null, pins: [] })
   check('项目地图：顶层章 > 15 时只列前 15 + 「其余 N 章未展开」',
     m2.text.includes('其余 5 章未展开') && m2.text.includes('- 15 章 15') && !m2.text.includes('- 16 章 16') && m2.text.length <= PROJECT_MAP_MAX_CHARS)
   // 无目标对象：只展开顶层章
-  const m3 = buildAssistantProjectMap({ project, chapters, notes, refs, files, fulltexts, object: { kind: 'project' }, pins: [] })
+  const m3 = buildAssistantProjectMap({ project, chapters, notes, refs, object: { kind: 'project' }, pins: [] })
   check('项目地图：对象是整个项目时只列顶层章（不展开子节），仍 ≤2000 字',
     m3.text.includes('- 3 第3章') && !m3.text.includes('3.2 第3章第2节') && m3.text.length <= PROJECT_MAP_MAX_CHARS)
 }
@@ -98,7 +93,7 @@ const map = buildAssistantProjectMap({ project, chapters, notes, refs, files, fu
 }
 
 // 检索索引：搭一个 42 节 + 笔记 + 文献 + 全文的索引
-const index = buildRetrievalIndex({ chapters, notes, refs, files, fulltexts })
+const index = buildRetrievalIndex({ chapters, notes, refs })
 {
   // 无实词问题：「这节还缺什么论证」靠对象标题扩展命中本章规划
   const queries = expandQueries('这节还缺什么论证？', object, '')
@@ -124,7 +119,7 @@ const index = buildRetrievalIndex({ chapters, notes, refs, files, fulltexts })
 {
   // 每来源最多 2 条候选：构造一篇超长笔记（多块）+ 其它来源
   const longNote = { id: 'n_long', title: '长笔记', content: Array.from({ length: 10 }, (_, i) => `长笔记第 ${i + 1} 段：紫藤花架与园林叙事。`).join('\n') }
-  const idx2 = buildRetrievalIndex({ chapters: [], notes: [longNote, { id: 'n_s', title: '短笔记', content: '紫藤花架 园林叙事 访谈记录。' }], refs: [], files: [] })
+  const idx2 = buildRetrievalIndex({ chapters: [], notes: [longNote, { id: 'n_s', title: '短笔记', content: '紫藤花架 园林叙事 访谈记录。' }], refs: [] })
   const r = buildRetrievalReceipt(idx2, { query: '紫藤花架 园林叙事', object: null })
   const fromLong = r.candidates.filter(c => c.sourceId === 'n_long')
   check('来源配额：同一来源候选 ≤2 条，其它来源仍有位置', fromLong.length <= 2 && r.candidates.some(c => c.sourceId === 'n_s'), r.candidates.map(c => c.sourceId))
@@ -136,7 +131,7 @@ const index = buildRetrievalIndex({ chapters, notes, refs, files, fulltexts })
     { sourceType: 'note', sourceId: 'n_link_1', title: '挂接笔记 1' },
     { sourceType: 'ref', sourceId: 'K1', title: '文献 1' },
     { sourceType: 'note', sourceId: 'n_missing', title: '已删除' },
-  ], { chapters, notes, refs, files, fulltexts })
+  ], { chapters, notes, refs })
   check('钉住解析：存在的钉住项解析成 ≤600 字片段，不存在的丢弃并计数',
     pinResolved.refs.length === 2 && pinResolved.dropped === 1 && pinResolved.refs.every(r => r.excerpt.length <= RETRIEVAL_CHUNK_CHARS && r.origin === 'pin'))
   const r = buildRetrievalReceipt(index, { query: '紫藤花架 园林叙事 术语', object: null, pins: pinResolved.refs })
@@ -186,8 +181,8 @@ const index = buildRetrievalIndex({ chapters, notes, refs, files, fulltexts })
   const read = readAssistantMaterials([
     { kind: 'chapter', id: 'c3_1' }, { kind: 'plan', id: 'c3_1' },
     { kind: 'refFulltext', id: 'ATT1', locator: 'PDF 第 12 页' }, { kind: 'ref', id: 'K1' },
-  ], { chapters, notes, refs, files, fulltexts })
-  const read2 = readAssistantMaterials([{ kind: 'ref', id: 'K1' }, { kind: 'note', id: 'n_fake' }, { kind: 'bogus', id: 'x' }], { chapters, notes, refs, files, fulltexts })
+  ], { chapters, notes, refs })
+  const read2 = readAssistantMaterials([{ kind: 'ref', id: 'K1' }, { kind: 'note', id: 'n_fake' }, { kind: 'bogus', id: 'x' }], { chapters, notes, refs })
   check('延伸阅读：合法 kind 按各自上限取原文，伪造 id 丢弃；已下线的 refFulltext 申请被忽略并计入 dropped',
     read.refs.length === 2 && read.refs.every(r => r.origin === 'read' && r.chars <= 2400)
       && read.refs.some(r => r.sourceType === 'chapter') && read.refs.some(r => r.sourceType === 'plan')
@@ -198,18 +193,20 @@ const index = buildRetrievalIndex({ chapters, notes, refs, files, fulltexts })
 }
 
 
-/* ── 批次 5：全文与资料下线后，地图不再显示全文准备概况，refFulltext 读取申请不再生效 ── */
+/* ── 批次 6：全文 / 资料 / 向量检索彻底摘除后的边界 ── */
 {
-  const ftP2 = {
-    attachmentKey: 'ATT_P2', refKey: 'K_P2', title: 'P2 测试文献', unit: 'page',
-    segments: [{ page: 1, heading: 'Introduction', text: '第一页 引言内容。' }, { page: 2, heading: 'Methods', text: '第二页 方法内容。' }],
-  }
-  const mapP2 = buildAssistantProjectMap({ project, chapters, notes, refs, files, fulltexts: [ftP2], fulltextSummary: { needsOcr: 2, todo: 3, converted: 1 } })
-  check('批次5 项目地图：素材概况只列笔记 / 批注 / 文献，不再显示「有全文 / 扫描版待识别 / 待准备」与资料数',
-    mapP2.text.includes('素材概况：笔记') && mapP2.text.includes('篇') && !mapP2.text.includes('有全文') && !mapP2.text.includes('扫描版待识别')
-      && !mapP2.text.includes('｜资料 ') && !mapP2.text.includes('refFulltext:'), mapP2.text.slice(0, 500))
-  const rd = readAssistantMaterials([{ kind: 'refFulltext', id: 'ATT_P2', locator: 'PDF 第 2 页' }], { chapters, notes, refs, files, fulltexts: [ftP2] })
-  check('批次5 延伸阅读：refFulltext 申请被忽略（dropped=1，refs 为空）', rd.refs.length === 0 && rd.dropped === 1, rd)
+  check('批次6 读取上限表只有五种 kind，没有 refFulltext / fileChunk',
+    Object.keys(READ_MATERIAL_CHARS).sort().join(',') === 'annotation,chapter,note,plan,ref'
+      && READ_MATERIAL_CHARS.refFulltext === undefined && READ_MATERIAL_CHARS.fileChunk === undefined)
+  const mapP2 = buildAssistantProjectMap({ project, chapters, notes, refs, files: [{ id: 'f1', name: '旧资料.txt', text: '旧文字' }], fulltexts: [{ attachmentKey: 'ATT_P2', segments: [{ page: 1, text: '旧全文' }] }], fulltextSummary: { needsOcr: 2, todo: 3, converted: 1 } })
+  check('批次6 项目地图：只列笔记 / 批注 / 文献，忽略调用方残留的 files / fulltexts / fulltextSummary',
+    mapP2.text.includes('素材概况：笔记') && !mapP2.text.includes('有全文') && !mapP2.text.includes('扫描版待识别')
+      && !mapP2.text.includes('｜资料 ') && !mapP2.text.includes('refFulltext:') && mapP2.counts.fulltexts === undefined && mapP2.counts.files === undefined, mapP2.text.slice(0, 500))
+  const rd = readAssistantMaterials([
+    { kind: 'refFulltext', id: 'ATT_P2', locator: 'PDF 第 2 页' },
+    { kind: 'fileChunk', id: 'f1' },
+  ], { chapters, notes, refs, files: [{ id: 'f1', name: '旧资料.txt', text: '旧文字' }], fulltexts: [{ attachmentKey: 'ATT_P2', title: '旧全文', segments: [{ page: 2, text: '旧全文' }] }] })
+  check('批次6 延伸阅读：refFulltext / fileChunk 申请均被忽略（dropped=2，refs 为空）', rd.refs.length === 0 && rd.dropped === 2, rd)
 }
 
 console.log(`\nassistant context ok（${passed} 项）`)

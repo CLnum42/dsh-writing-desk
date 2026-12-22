@@ -4,10 +4,21 @@ import { runOpenCommand } from '../open.js'
 import { dirSize } from '../backup.js'
 import { str } from '../util.js'
 import { aggregateWritingActivity } from '../shared/writing-stats.js'
+import { derivedStats, cleanDerived as cleanDerivedCache } from '../derived-cache.js'
 
 export function createDataHandlers(shared) {
   const { store, trash, backup, history, git, mustProject } = shared
   return {
+    /** 可再生产物缓存（只剩检索索引）：只统计 derived/index/，不再报 fulltextCount。 */
+    async derivedStatus() {
+      return derivedStats(store.dataDir)
+    },
+
+    /** 清理 derived/（索引缓存 + 旧版残留的 fulltext / embeddings 目录）。 */
+    async cleanDerived() {
+      return cleanDerivedCache(store.dataDir)
+    },
+
     /** 数据与备份面板：数据目录占用、回收站占用、备份日志、自动备份与可恢复的备份包列表。 */
     async dataStatus() {
       try { backup.runAutoBackup() } catch { /* 自动备份失败不影响面板打开 */ }

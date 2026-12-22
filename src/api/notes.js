@@ -18,7 +18,6 @@ import {
 } from '../zotero-sync.js'
 import { pruneNoteRank, sanitizeNoteOrder } from '../note-order.js'
 import { flattenOutline } from '../outline.js'
-import { listFileCandidates, adoptFileNotes as adoptFileBlocks } from '../file-sources.js'
 import { prepareLocalNote, runOpenCommand, zoteroRefUrl } from '../open.js'
 import { loadZoteroNoteMedia, locateZoteroImage } from '../zotero-media.js'
 import { mergeSamePageNotes } from '../note-merge.js'
@@ -581,29 +580,6 @@ export function createNoteHandlers(shared) {
         store.touchProject(id)
         return { note }
       })
-    },
-
-    /**
-     * 文件来源候选池：把一份 Word / Markdown / 纯文本切块（不落盘），供挑选面板筛选。
-     * body: { fileId }
-     */
-    async fileCandidates(id, body) {
-      const project = mustProject(id)
-      return listFileCandidates(store, project, body || {})
-    },
-
-    /**
-     * 采纳勾选的文件段落：body { fileId, keys: string[] }。
-     * 服务端重新切块取正文，不信任客户端传来的正文；已导入的按 blockId 跳过。
-     */
-    async adoptFileNotes(id, body) {
-      const project = mustWritableProject(id)
-      const fileId = str(body && body.fileId)
-      const keys = (Array.isArray(body && body.keys) ? body.keys : []).filter(k => typeof k === 'string')
-      if (!fileId) throw new HttpError(400, '缺少 fileId')
-      if (!keys.length) throw new HttpError(400, '没有选择任何段落')
-      const result = await adoptFileBlocks(store, project, { fileId, keys })
-      return { added: result.added, skipped: result.skipped, ignored: result.ignored }
     },
 
     /** 再同步第 1 步：对照 Zotero 检查项目里来自 Zotero 的笔记有哪些改动（只读）。 */

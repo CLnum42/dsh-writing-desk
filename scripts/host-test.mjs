@@ -2650,37 +2650,34 @@ console.log('zotero import unit ok')
   console.log('zotero sync check/apply ok', 'changed', syncCheck.changed.length, 'edited', syncCheck.edited.length, 'deleted', syncCheck.deleted.length, 'unchanged', syncCheck.unchanged)
 }
 
-// —— 文件来源（Markdown 切块）候选与采纳 ——
+// —— 批次 6：旧资料 / 全文 / 向量路由已摘除；derived 只剩检索索引 ——
 {
-  const mdText = '# 一、引言\n\n翻译风格研究长期存在两种路径。==本研究主张把译者声音放在首位==，理由是：\n\n- 第一条理由\n- 第二条理由\n\n## 1.1 问题\n\n普通段落。\n'
-  const upRes = await fetch(`${base}/projects/${pid}/files/raw-upload?name=${encodeURIComponent('读书笔记.md')}`, { method: 'POST', body: Buffer.from(mdText, 'utf8') })
-  const upJson = await upRes.json()
-  if (upRes.status !== 200 || !upJson.file || upJson.file.kind !== 'markdown') throw new Error('md 上传失败：' + JSON.stringify(upJson).slice(0, 200))
-  const fileId = upJson.file.id
-  const cands = await J('POST', `/projects/${pid}/notes/file-candidates`, { fileId })
-  if (!Array.isArray(cands.candidates) || cands.candidates.length !== 3) throw new Error('md 切块数应为 3：' + JSON.stringify(cands).slice(0, 300))
-  const c0 = cands.candidates[0]
-  if (c0.signal !== 'highlight' || c0.color !== '#ffd400' || c0.noteId !== null || c0.key !== `f:${fileId}:b1`) throw new Error('md 候选格式不符：' + JSON.stringify(c0))
-  if (c0.annotationType !== 'highlight' || cands.candidates[1].annotationType !== 'note' || cands.candidates[2].annotationType !== 'note') throw new Error('带重点标记的段落应归入 highlight 类型，其余为 note')
-  const keys = [c0.key, cands.candidates[1].key]
-  const adopt = await J('POST', `/projects/${pid}/notes/adopt-files`, { fileId, keys })
-  if (adopt.added !== 2 || adopt.skipped !== 0) throw new Error('采纳 md 段落失败：' + JSON.stringify(adopt))
-  const afterAdopt = await J('POST', `/projects/${pid}/notes/file-candidates`, { fileId })
-  if (!afterAdopt.candidates[0].noteId || !afterAdopt.candidates[1].noteId || afterAdopt.candidates[2].noteId) throw new Error('已导入的候选应带回 noteId：' + JSON.stringify(afterAdopt.candidates.map(c => c.noteId)))
-  const again = await J('POST', `/projects/${pid}/notes/adopt-files`, { fileId, keys })
-  if (again.added !== 0 || again.skipped !== 2) throw new Error('重复采纳应全部 skipped：' + JSON.stringify(again))
-  const adoptedNote = (await J('GET', `/projects/${pid}/notes/${afterAdopt.candidates[0].noteId}`)).note
-  if (adoptedNote.kind !== 'file-block' || adoptedNote.source.fileId !== fileId || adoptedNote.source.blockId !== 'b1' || adoptedNote.content !== '翻译风格研究长期存在两种路径。本研究主张把译者声音放在首位，理由是：') throw new Error('采纳后的笔记字段不符：' + JSON.stringify(adoptedNote).slice(0, 300))
-  const badReq = await fetch(`${base}/projects/${pid}/notes/adopt-files`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fileId, keys: [] }) })
-  if (badReq.status !== 400) throw new Error('空选择应返回 400，实际 ' + badReq.status)
-  for (const k of keys) {
-    const nid = (afterAdopt.candidates.find(c => c.key === k) || {}).noteId
-    if (nid) await J('DELETE', `/projects/${pid}/notes/${nid}`)
+  const upMd = await fetch(`${base}/projects/${pid}/files/raw-upload?name=${encodeURIComponent('旧资料.md')}`, { method: 'POST', body: Buffer.from('# 标题\n\n正文', 'utf8') })
+  const upMdJson = await upMd.json()
+  const oldFileId = upMdJson.file && upMdJson.file.id
+  if (!oldFileId) throw new Error('raw-upload 仍应可用（供导入中心与正文插图）：' + JSON.stringify(upMdJson).slice(0, 200))
+  const removedRoutes = [
+    ['POST', `/projects/${pid}/notes/file-candidates`, { fileId: oldFileId }],
+    ['POST', `/projects/${pid}/notes/adopt-files`, { fileId: oldFileId, keys: [] }],
+    ['GET', `/projects/${pid}/files/${oldFileId}/table`, null],
+    ['GET', '/fulltext/status', null],
+    ['POST', `/projects/${pid}/fulltext/extract`, {}],
+    ['GET', '/fulltext/settings', null],
+    ['PUT', '/fulltext/settings', {}],
+    ['POST', '/fulltext/ocr/test', {}],
+    ['GET', '/embedding/settings', null],
+    ['PUT', '/embedding/settings', {}],
+    ['POST', '/embedding/test', {}],
+    ['GET', '/paper-cards', null],
+    ['POST', '/paper-cards', {}],
+  ]
+  for (const [method, url, body] of removedRoutes) {
+    const r = await fetch(`${base}${url}`, { method, ...(body !== null ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}) })
+    if (r.status !== 404) throw new Error(`旧路由应已摘除 ${method} ${url} 应 404，实际 ${r.status}`)
   }
-  // 退回候选池（移出项目笔记）后，这几段应重新出现在候选里且 noteId 为空
-  const afterReturn = await J('POST', `/projects/${pid}/notes/file-candidates`, { fileId })
-  if (afterReturn.candidates.some(c => c.noteId)) throw new Error('退回候选池后候选应重新出现且 noteId 为空：' + JSON.stringify(afterReturn.candidates.map(c => c.noteId)))
-  console.log('file candidates & adopt ok')
+  const ds0 = await J('GET', '/derived/status')
+  if (typeof ds0.bytes !== 'number' || typeof ds0.indexFiles !== 'number' || 'fulltextCount' in ds0) throw new Error('derived/status 只应统计索引缓存：' + JSON.stringify(ds0))
+  console.log('batch6 old routes removed + derived status ok')
 }
 
 // —— P1d / P1e：同页合并与 AI 相关性排序接口冒烟（整理视图的列 = 章节）——
@@ -3419,17 +3416,29 @@ console.log('zotero import unit ok')
   seed.saveNotes(r4pid, r4notes)
   seed.saveRefs(r4pid, [{ key: 'R4REF', itemType: 'journalArticle', title: '紫藤花架与园林叙事', creators: [{ lastName: '林' }], date: '2020', abstractNote: '紫藤花架在园林空间中的象征。' }])
   seed.saveFiles(r4pid, [{ id: 'r4f1', name: '紫藤观察.txt', kind: 'txt', size: 20, storedName: 'r4f1.txt', hasText: true, createdAt: nowR4 }])
-  seed.saveFileText(r4pid, 'r4f1', '紫藤花架旁的田野记录：园林叙事与访谈。')
+  seed.saveFileText(r4pid, 'r4f1', '紫藤花架旁的田野记录：园林叙事与访谈。')   // 旧资料文字仍在磁盘，但不应再进入检索索引
 
   const rr = await J('POST', `/projects/${r4pid}/assistant/retrieve`, { query: '紫藤花架 园林叙事', object: { kind: 'project' } })
   const rec = rr.receipt
-  if (!rec || rec.version !== 'r5-fulltext-sections' || !String(rec.indexVersion || '').startsWith('r4idx_')) throw new Error('R4 retrieve 回执版本 / 索引版本不符：' + JSON.stringify(rr).slice(0, 400))
+  if (!rec || rec.version !== 'r6-notes-refs' || !String(rec.indexVersion || '').startsWith('r4idx_')) throw new Error('R4 retrieve 回执版本 / 索引版本不符：' + JSON.stringify(rr).slice(0, 400))
   if (!rec.included.length || rec.included.length > 6 || rec.candidates.length > 12 || rec.budget.usedChars !== rec.included.reduce((n, r) => n + r.chars, 0)) throw new Error('R4 retrieve 预算字段不符：' + JSON.stringify(rec.budget))
   if (!rec.candidates.every(r => r.sourceType && r.sourceId && r.chunkId && r.locator && r.excerpt && String(r.excerptHash || '').length === 64)) throw new Error('R4 retrieve 回执缺定位字段：' + JSON.stringify(rec.candidates[0]))
   if (!rec.included.some(r => r.sourceType === 'note') || !rec.included.some(r => r.sourceType === 'annotation')
-    || !rec.included.some(r => r.sourceType === 'ref') || !rec.included.some(r => r.sourceType === 'fileChunk')) throw new Error('R4 retrieve 未覆盖四类来源：' + JSON.stringify(rec.included.map(r => r.sourceType)))
+    || !rec.included.some(r => r.sourceType === 'ref')) throw new Error('R4 retrieve 未覆盖笔记 / 批注 / 文献：' + JSON.stringify(rec.included.map(r => r.sourceType)))
+  if (rec.candidates.some(r => r.sourceType === 'fileChunk' || r.sourceType === 'refFulltext') || rec.included.some(r => /紫藤花架旁的田野记录/.test(r.excerpt)))
+    throw new Error('批次6 检索不应再含旧资料 / 文献全文片段：' + JSON.stringify(rec.included.map(r => [r.sourceType, r.excerpt.slice(0, 20)])))
+  if ('vector' in rec || 'scannedUnrecognized' in rec || rec.mode !== 'keyword') throw new Error('批次6 回执不应再有向量 / 扫描版字段：' + JSON.stringify(Object.keys(rec)))
   const rr2 = await J('POST', `/projects/${r4pid}/assistant/retrieve`, { query: '紫藤花架 园林叙事', object: { kind: 'project' } })
   if (JSON.stringify(rr2.receipt) !== JSON.stringify(rec)) throw new Error('R4 相同查询 / 索引版本应可复现')
+  const idxCache = path.join(dataDir, 'derived', 'index', `${r4pid}.json`)
+  if (!fs.existsSync(idxCache)) throw new Error('R4 retrieve 应在 derived/index/<pid>.json 写持久索引缓存')
+  const ds1 = await J('GET', '/derived/status')
+  if (!(ds1.indexFiles >= 1) || !(ds1.bytes > 0) || 'fulltextCount' in ds1) throw new Error('derived/status 应只报 indexFiles / bytes：' + JSON.stringify(ds1))
+  const cleanedDerived = await J('DELETE', '/derived')
+  if (!cleanedDerived.removed || fs.existsSync(path.join(dataDir, 'derived'))) throw new Error('DELETE /derived 应清空派生缓存目录')
+  const rrAfterClean = await J('POST', `/projects/${r4pid}/assistant/retrieve`, { query: '紫藤花架 园林叙事', object: { kind: 'project' } })
+  if (!rrAfterClean.receipt.included.length || !fs.existsSync(idxCache)) throw new Error('清空 derived 后再次检索应按需重建索引缓存并命中')
+  if (rrAfterClean.receipt.included.some(r => r.sourceType === 'fileChunk' || r.sourceType === 'refFulltext')) throw new Error('重建索引后也不应出现全文 / 资料片段')
   const emptyR4 = await J('POST', `/projects/${r4pid}/assistant/retrieve`, { query: 'zzzqqq 量子退相干', object: { kind: 'project' } })
   if (!emptyR4.receipt.notFound || emptyR4.receipt.candidates.length !== 0 || emptyR4.receipt.included.length !== 0) throw new Error('R4 无命中不应退回最近条目')
   const wAfterRetrieve = await J('GET', `/projects/${r4pid}/assistant/workspace`)
@@ -3651,273 +3660,6 @@ console.log('zotero import unit ok')
   if (ddelS.workspace.sessions.some(s => s.id === dsid)) throw new Error('B3：删除会话后不应再出现：' + JSON.stringify(ddelS.workspace.sessions.map(s => s.id)))
   if (ddelS.workspace.activeSessionId === dsid) throw new Error('B3：删除激活会话后 activeSessionId 应回落')
   console.log('B3 chats server ok')
-}
-
-// ── 全文层 P0：/fulltext 状态 / 提取 / 读全文 / 删除 / 清理 + refFulltext 检索 + 归档只读 ──
-{
-  const ftBin = '/tmp/wd-test-fulltext-bin'
-  const ftZotero = '/tmp/wd-test-fulltext-zotero'
-  fs.rmSync(ftBin, { recursive: true, force: true }); fs.rmSync(ftZotero, { recursive: true, force: true })
-  fs.mkdirSync(ftBin, { recursive: true })
-  const fakePdftotext = path.join(ftBin, 'fake-pdftotext')
-  const pad = '研究背景与语料说明用于让文字层达到探测门槛的填充文字。'
-  fs.writeFileSync(fakePdftotext, `#!/bin/sh
-CASE=$(cat "$3")
-if [ "$CASE" = "SCANNED" ]; then printf '\\f\\f'; exit 0; fi
-printf 'Intro alpha-fulltext-word 第一页正文内容。${pad}${pad}${pad}${pad}\\fBody methodology-fulltext-word 第二页研究方法。${pad}${pad}${pad}${pad}\\fConclusion gamma-fulltext-word 第三页结论。${pad}${pad}${pad}${pad}\\f'
-`, { mode: 0o755 })
-  const fakePandoc = path.join(ftBin, 'fake-pandoc')
-  fs.writeFileSync(fakePandoc, `#!/bin/sh
-printf '# Chapter One\\n\\nEpub alpha paragraph with unique-word-epub.\\n\\n# Chapter Two\\n\\nEpub second chapter content.\\n'
-`, { mode: 0o755 })
-  process.env.PDFTOTEXT_PATH = fakePdftotext
-  process.env.WRITING_DESK_PANDOC_PATH = fakePandoc
-  process.env.WRITING_DESK_ZOTERO_DATA_DIR = ftZotero
-  const put = (key, name, content) => { fs.mkdirSync(`${ftZotero}/storage/${key}`, { recursive: true }); fs.writeFileSync(`${ftZotero}/storage/${key}/${name}`, content) }
-  put('FTATT1', 'a.pdf', 'OK'); put('FTATT2', 'scan.pdf', 'SCANNED'); put('FTATT3', 'b.epub', 'EPUB'); put('FTATT4', 'late.pdf', 'OK')
-
-  const ftpid = (await J('POST', '/projects', { name: '全文层接口测试' })).project.id
-  const ftStore = (await import('../src/store.js')).createStore(dataDir)
-  ftStore.saveRefs(ftpid, [
-    { key: 'FTREF1', itemType: 'journalArticle', title: '生成式 AI 与翻译研究', attachments: [{ key: 'FTATT1', filename: 'a.pdf', contentType: 'application/pdf', size: 2 }], pdfKey: 'FTATT1' },
-    { key: 'FTREF2', itemType: 'book', title: '扫描版书', attachments: [{ key: 'FTATT2', filename: 'scan.pdf', contentType: 'application/pdf' }], pdfKey: 'FTATT2' },
-    { key: 'FTREF3', itemType: 'book', title: 'EPUB 专著', attachments: [{ key: 'FTATT3', filename: 'b.epub', contentType: 'application/epub+zip' }] },
-    { key: 'FTREF4', itemType: 'book', title: '稍后转换', attachments: [{ key: 'FTATT4', filename: 'late.pdf', contentType: 'application/pdf' }], pdfKey: 'FTATT4' },
-  ])
-
-  const st0 = await J('GET', `/projects/${ftpid}/fulltext/status`)
-  const byKey = Object.fromEntries(st0.attachments.map(a => [a.attachmentKey, a]))
-  if (byKey.FTATT1?.status !== 'extractable' || byKey.FTATT2?.status !== 'needsOcr' || byKey.FTATT3?.status !== 'extractable' || byKey.FTATT4?.status !== 'extractable') {
-    throw new Error('fulltext status 初态不符：' + JSON.stringify(st0.attachments.map(a => [a.attachmentKey, a.status])))
-  }
-  const stOne = await J('GET', `/projects/${ftpid}/fulltext/status?attachmentKey=FTATT2`)
-  if (stOne.attachments.length !== 1 || stOne.attachments[0].attachmentKey !== 'FTATT2') throw new Error('fulltext status 按 attachmentKey 过滤失效')
-  const stRef = await J('GET', `/projects/${ftpid}/fulltext/status?refKey=FTREF3`)
-  if (stRef.attachments.length !== 1 || stRef.attachments[0].attachmentKey !== 'FTATT3') throw new Error('fulltext status 按 refKey 过滤失效（资料详情按篇取状态）')
-
-  const ex1 = await J('POST', `/projects/${ftpid}/fulltext/extract`, { attachmentKey: 'FTATT1' })
-  if (ex1.status !== 'converted' || ex1.meta?.extractor !== 'pdftotext' || ex1.meta?.pages !== 3) throw new Error('fulltext extract（文字层）结果不符：' + JSON.stringify(ex1).slice(0, 300))
-  if (!fs.existsSync(`${dataDir}/derived/fulltext/FTATT1/meta.json`) || !fs.existsSync(`${dataDir}/derived/fulltext/FTATT1/doc.md`)) throw new Error('全文缓存应写到 derived/fulltext/<attachmentKey>/')
-  const doc1 = await J('GET', `/projects/${ftpid}/fulltext/doc?attachmentKey=FTATT1`)
-  if (!doc1.markdown.includes('<!-- wd:page:1 -->') || !doc1.markdown.includes('<!-- wd:page:2 -->') || !doc1.markdown.includes('<!-- wd:page:3 -->')
-    || !doc1.markdown.includes('methodology-fulltext-word') || doc1.refTitle !== '生成式 AI 与翻译研究' || doc1.pdfKey !== 'FTATT1') throw new Error('fulltext doc 内容不符：' + JSON.stringify(doc1).slice(0, 300))
-
-  // 后台准备 / 手动「立即准备」都带 textOnly：扫描版返回 needsOcr，不替用户发起 OCR
-  const ex2 = await J('POST', `/projects/${ftpid}/fulltext/extract`, { attachmentKey: 'FTATT2', textOnly: true })
-  if (ex2.status !== 'needsOcr' || fs.existsSync(`${dataDir}/derived/fulltext/FTATT2`)) throw new Error('扫描版 extract(textOnly) 应返回 needsOcr 且不写缓存：' + JSON.stringify(ex2))
-  // 零点击准备：summary 概览 + prepare 批量补齐文字层 / EPUB，不改动扫描版、不联网
-  const sum0 = await J('GET', `/projects/${ftpid}/fulltext/status?summary=1`)
-  const s0By = Object.fromEntries((sum0.items || []).map(i => [i.attachmentKey, i.status]))
-  if (!sum0.summary || sum0.summary.total !== 4 || s0By.FTATT4 !== 'extractable' || s0By.FTATT2 !== 'needsOcr') {
-    throw new Error('fulltext summary 初态不符：' + JSON.stringify({ s0By, summary: sum0.summary }).slice(0, 300))
-  }
-  const prepRes = await J('POST', `/projects/${ftpid}/fulltext/prepare`, { limit: 4 })
-  if (!prepRes || !(prepRes.prepared >= 1) || Number(prepRes.remaining) !== 0) throw new Error('fulltext prepare 结果不符：' + JSON.stringify(prepRes).slice(0, 300))
-  const sum1 = await J('GET', `/projects/${ftpid}/fulltext/status?summary=1`)
-  const s1By = Object.fromEntries(sum1.items.map(i => [i.attachmentKey, i.status]))
-  if (s1By.FTATT4 !== 'converted' || s1By.FTATT2 !== 'needsOcr' || sum1.summary.todo !== 0) throw new Error('fulltext prepare 后概览不符：' + JSON.stringify({ s1By, summary: sum1.summary }))
-  const prepRes2 = await J('POST', `/projects/${ftpid}/fulltext/prepare`, { limit: 4 })
-  if (prepRes2.prepared !== 0 || prepRes2.remaining !== 0) throw new Error('fulltext prepare 应幂等：' + JSON.stringify(prepRes2))
-
-  const ex3 = await J('POST', `/projects/${ftpid}/fulltext/extract`, { attachmentKey: 'FTATT3' })
-  if (ex3.status !== 'converted' || ex3.meta?.extractor !== 'epub-pandoc' || ex3.meta?.unit !== 'section') throw new Error('EPUB extract 结果不符：' + JSON.stringify(ex3))
-  const doc3 = await J('GET', `/projects/${ftpid}/fulltext/doc?attachmentKey=FTATT3`)
-  if (!doc3.markdown.includes('# Chapter One') || doc3.meta?.unit !== 'section') throw new Error('EPUB doc 应保留 Markdown 标题')
-
-  let bad400 = 0, bad404 = 0, badDoc404 = 0
-  try { await J('POST', `/projects/${ftpid}/fulltext/extract`, {}) } catch (e) { bad400 = /400/.test(e.message) ? 400 : 0 }
-  try { await J('POST', `/projects/${ftpid}/fulltext/extract`, { attachmentKey: 'ATTAAA' }) } catch (e) { bad404 = /404/.test(e.message) ? 404 : 0 }
-  try { await J('GET', `/projects/${ftpid}/fulltext/doc?attachmentKey=FTATT2`) } catch (e) { badDoc404 = /404/.test(e.message) ? 404 : 0 }
-  if (bad400 !== 400 || bad404 !== 404 || badDoc404 !== 404) throw new Error(`fulltext 错误码不符：400=${bad400} 404=${bad404} doc404=${badDoc404}`)
-
-  // refFulltext 进检索：正文独有词命中第 2 页，回执带页码 locator；持久索引缓存落盘
-  const rrFt = await J('POST', `/projects/${ftpid}/assistant/retrieve`, { query: 'methodology-fulltext-word', object: { kind: 'project' } })
-  const ftHit = rrFt.receipt.included.find(r => r.sourceType === 'refFulltext')
-  if (!ftHit || ftHit.sourceId !== 'FTATT1' || !ftHit.locator.startsWith('PDF 第 2 页') || !ftHit.excerpt.includes('methodology-fulltext-word')) {
-    throw new Error('retrieve 应命中 refFulltext 并定位到 PDF 第 2 页：' + JSON.stringify(rrFt.receipt.included.map(r => [r.sourceType, r.sourceId, r.locator])))
-  }
-  if (!rrFt.receipt.groups.some(g => g.sourceType === 'refFulltext' && g.label === '文献全文')) throw new Error('retrieve groups 应含「文献全文」')
-  const idxFile = `${dataDir}/derived/index/${ftpid}.json`
-  if (!fs.existsSync(idxFile)) throw new Error('retrieve 应在 derived/index/<pid>.json 写持久索引缓存')
-  const rrFt2 = await J('POST', `/projects/${ftpid}/assistant/retrieve`, { query: 'methodology-fulltext-word', object: { kind: 'project' } })
-  if (JSON.stringify(rrFt2.receipt) !== JSON.stringify(rrFt.receipt)) throw new Error('全文检索（缓存索引）应可复现')
-  const rrEpub = await J('POST', `/projects/${ftpid}/assistant/retrieve`, { query: 'unique-word-epub', object: { kind: 'project' } })
-  const epubHit = rrEpub.receipt.included.find(r => r.sourceType === 'refFulltext' && r.sourceId === 'FTATT3')
-  if (!epubHit || !epubHit.locator.startsWith('§Chapter One')) throw new Error('EPUB 全文检索 locator 应用章节：' + JSON.stringify(rrEpub.receipt.included.map(r => [r.sourceId, r.locator])))
-
-  // 删除派生缓存 → doc 404；状态回到 extractable
-  const delDoc = await J('DELETE', `/projects/${ftpid}/fulltext/doc`, { attachmentKey: 'FTATT1' })
-  if (!delDoc.removed) throw new Error('DELETE fulltext doc 应删除缓存')
-  let docGone = false
-  try { await J('GET', `/projects/${ftpid}/fulltext/doc?attachmentKey=FTATT1`) } catch (e) { docGone = /404/.test(e.message) }
-  if (!docGone) throw new Error('删除后读全文应 404')
-
-  // ── P1：OCR 设置 / 确认门 / 任务队列 / 脱敏（假 DeepSeek OCR 服务端，真实 HTTP + multipart） ──
-  {
-    const ocrSrv = { calls: [], key: 'sk-host-secret-12345678abcd' }
-    const ocrHttp = http.createServer((req, res) => {
-      const chunks = []
-      req.on('data', c => chunks.push(c))
-      req.on('end', () => {
-        const json = (st, o) => { res.writeHead(st, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(o)) }
-        if (req.method === 'GET' && (req.url === '/models' || req.url === '/v1/models')) {
-          if (req.headers.authorization === `Bearer ${ocrSrv.key}`) return json(200, { object: 'list', data: [] })
-          return json(401, { error: { message: 'Authentication Fails' } })
-        }
-        if (req.method !== 'POST' || !/\/v1\/tools\/ocr$/.test(req.url)) return json(404, { error: { message: 'not found' } })
-        ocrSrv.calls.push({ auth: req.headers.authorization || '', purpose: /rich_layout_recognition/.test(Buffer.concat(chunks).toString('latin1')) ? 'rich_layout_recognition' : 'text_recognition' })
-        json(200, {
-          id: 'ocr-host-1', object: 'ocr.result', created: 1766400000, purpose: 'text_recognition', page_count: 2,
-          pages: [
-            { index: 0, text: 'OCR host page1 <｜ref｜>标题<｜/ref｜>  <｜box｜>[[1,1,50,20]]<｜/box｜>', finish_reason: 'stop' },
-            { index: 1, text: 'OCR host page2 ocr-http-token 正文', finish_reason: 'stop' },
-          ],
-          usage: { total_tokens: 10 },
-        })
-      })
-    })
-    await new Promise(r => ocrHttp.listen(0, '127.0.0.1', r))
-    const ocrBase = `http://127.0.0.1:${ocrHttp.address().port}`
-    try {
-      const s0 = await J('GET', '/fulltext/settings')
-      if (s0.engine !== 'auto' || s0.hasKey !== false || 'apiKey' in s0) throw new Error('OCR 默认设置不符：' + JSON.stringify(s0))
-      const s1 = await J('PUT', '/fulltext/settings', { engine: 'deepseek', apiKey: ocrSrv.key, baseUrl: ocrBase, batchPages: 5, concurrency: 2 })
-      if (s1.engine !== 'deepseek' || s1.hasKey !== true || s1.keyMasked !== 'sk-…abcd' || JSON.stringify(s1).includes(ocrSrv.key)) throw new Error('OCR 设置保存后安全视图不符：' + JSON.stringify(s1))
-      const s2 = await J('GET', '/fulltext/settings')
-      if ('apiKey' in s2 || JSON.stringify(s2).includes(ocrSrv.key)) throw new Error('GET /fulltext/settings 不得返回明文 Key：' + JSON.stringify(s2))
-      const probe = await J('POST', '/fulltext/ocr/test')
-      if (probe.ok !== true) throw new Error('OCR 探活应成功：' + JSON.stringify(probe))
-
-      // 未确认：不发起任何 OCR 请求、不写缓存
-      const nc = await J('POST', `/projects/${ftpid}/fulltext/extract`, { attachmentKey: 'FTATT2', mode: 'deepseek-ocr' })
-      if (nc.status !== 'needsConfirm' || nc.pages !== 2 || nc.estYuan !== 0.003 || ocrSrv.calls.length !== 0 || fs.existsSync(`${dataDir}/derived/fulltext/FTATT2`)) {
-        throw new Error('OCR 确认门不符：' + JSON.stringify({ nc, calls: ocrSrv.calls.length }))
-      }
-      const stBefore = await J('GET', `/projects/${ftpid}/fulltext/status?attachmentKey=FTATT2`)
-      if (stBefore.ocr?.engine !== 'deepseek' || stBefore.ocr?.hasKey !== true || JSON.stringify(stBefore).includes(ocrSrv.key)) throw new Error('status 响应应带 ocr 设置安全视图：' + JSON.stringify(stBefore).slice(0, 400))
-
-      // 确认后入队 → 轮询任务 → 全文可读可检索
-      const run = await J('POST', `/projects/${ftpid}/fulltext/extract`, { attachmentKey: 'FTATT2', mode: 'deepseek-ocr', confirmCloud: true })
-      if (run.status !== 'running' || !run.jobId || ocrSrv.calls.length !== 0) throw new Error('确认后应入队 running：' + JSON.stringify(run))
-      let job = null
-      for (let i = 0; i < 100; i++) {
-        const list = await J('GET', `/projects/${ftpid}/fulltext/jobs`)
-        job = list.jobs.find(j => j.jobId === run.jobId)
-        if (job && job.state !== 'running') break
-        await new Promise(r => setTimeout(r, 30))
-      }
-      if (!job || job.state !== 'done' || job.billedPages !== 2 || job.pagesDone !== 2 || ocrSrv.calls.length !== 1 || ocrSrv.calls[0].auth !== `Bearer ${ocrSrv.key}`) {
-        throw new Error('OCR 任务未完成或计费页数不符：' + JSON.stringify({ job, calls: ocrSrv.calls }))
-      }
-      const docOcr = await J('GET', `/projects/${ftpid}/fulltext/doc?attachmentKey=FTATT2`)
-      if (docOcr.meta.extractor !== 'deepseek-ocr' || !docOcr.markdown.includes('<!-- wd:page:2 -->\nOCR host page2 ocr-http-token') || docOcr.markdown.includes('｜')) {
-        throw new Error('OCR 全文缓存不符：' + JSON.stringify(docOcr).slice(0, 400))
-      }
-      const stAfter = await J('GET', `/projects/${ftpid}/fulltext/status?attachmentKey=FTATT2`)
-      if (stAfter.attachments[0]?.status !== 'converted' || stAfter.attachments[0]?.extractor !== 'deepseek-ocr') throw new Error('OCR 后状态应为 converted：' + JSON.stringify(stAfter.attachments[0]))
-      const rrOcr = await J('POST', `/projects/${ftpid}/assistant/retrieve`, { query: 'ocr-http-token', object: { kind: 'project' } })
-      const ocrHit = rrOcr.receipt.included.find(r => r.sourceType === 'refFulltext' && r.sourceId === 'FTATT2')
-      if (!ocrHit || !ocrHit.locator.startsWith('PDF 第 2 页')) throw new Error('OCR 全文应进检索并定位第 2 页：' + JSON.stringify(rrOcr.receipt.included.map(r => [r.sourceId, r.locator])))
-      let c404 = 0
-      try { await J('POST', `/projects/${ftpid}/fulltext/jobs/ocr-nope/cancel`, {}) } catch (e) { c404 = /404/.test(e.message) ? 404 : 0 }
-      if (c404 !== 404) throw new Error('取消不存在的 OCR 任务应 404')
-      // OCR 设置不应进 Git 备份的受管 .gitignore 之外——文件在数据目录旁，不属于项目文件；清理派生后移除 Key
-      await J('PUT', '/fulltext/settings', { engine: 'text-layer-only', clearKey: true })
-      const s3 = await J('GET', '/fulltext/settings')
-      if (s3.hasKey !== false || s3.keyMasked !== '' || s3.engine !== 'text-layer-only') throw new Error('清除 Key 后设置不符：' + JSON.stringify(s3))
-      console.log('fulltext p1 ocr api ok')
-    } finally {
-      await new Promise(r => ocrHttp.close(r))
-    }
-  }
-
-  /* ── P3：项目资料走同一全文层（/fulltext/status?fileId / extract {fileId} / doc?docId=file-* / locate 链接路径） ── */
-  {
-    const fp = (await J('POST', '/projects', { name: '资料全文接口测试' })).project.id
-    const b64 = txt => Buffer.from(txt, 'utf8').toString('base64')
-    const upTxt = await J('POST', `/projects/${fp}/files`, { name: 'notes.txt', relPath: 'notes.txt', mime: 'text/plain', dataBase64: b64('第一段资料笔记\n\n第二段 unique-http-file-token') })
-    const upHtml = await J('POST', `/projects/${fp}/files`, { name: 'page.html', relPath: 'page.html', mime: 'text/html', dataBase64: b64('<html><body><p>html</p></body></html>') })
-    const upPdf = await J('POST', `/projects/${fp}/files`, { name: 'report.pdf', relPath: 'report.pdf', mime: 'application/pdf', dataBase64: b64('OK') })
-    const fidTxt = upTxt.file.id, fidHtml = upHtml.file.id, fidPdf = upPdf.file.id
-
-    const fsum0 = await J('GET', `/projects/${fp}/fulltext/status?summary=1`)
-    if (!fsum0.filesSummary || fsum0.filesSummary.total !== 3 || fsum0.filesSummary.todo !== 3 || fsum0.filesSummary.converted !== 0) {
-      throw new Error('P3 filesSummary 初态不符：' + JSON.stringify(fsum0.filesSummary))
-    }
-    const fst0 = await J('GET', `/projects/${fp}/fulltext/status?fileId=${fidTxt}`)
-    if (!fst0.file || fst0.file.status !== 'extractable' || fst0.file.docId !== `file-${fidTxt}`) throw new Error('P3 资料状态不符：' + JSON.stringify(fst0.file))
-
-    const exTxt = await J('POST', `/projects/${fp}/fulltext/extract`, { fileId: fidTxt, mode: 'auto', textOnly: true })
-    if (exTxt.status !== 'converted' || exTxt.docId !== `file-${fidTxt}` || exTxt.meta.extractor !== 'plain-text') throw new Error('P3 资料 TXT 提取不符：' + JSON.stringify(exTxt))
-
-    const fdoc = await J('GET', `/projects/${fp}/fulltext/doc?docId=file-${fidTxt}`)
-    if (fdoc.source !== 'project-file' || fdoc.fileId !== fidTxt || fdoc.pdfKey !== '' || !String(fdoc.markdown || '').includes('unique-http-file-token')) {
-      throw new Error('P3 资料全文读取不符：' + JSON.stringify({ source: fdoc.source, pdfKey: fdoc.pdfKey, md: String(fdoc.markdown || '').slice(0, 80) }))
-    }
-
-    // prepare 同时覆盖资料（HTML / PDF）：3 份资料此时只剩 HTML 与 PDF 未准备
-    const prepP = await J('POST', `/projects/${fp}/fulltext/prepare`, { limit: 4 })
-    const fsum1 = await J('GET', `/projects/${fp}/fulltext/status?summary=1`)
-    if (prepP.filesPrepared !== 2 || fsum1.filesSummary.converted !== 3 || fsum1.filesSummary.todo !== 0) {
-      throw new Error('P3 prepare 应自动准备项目资料：' + JSON.stringify({ prepP, files: fsum1.filesSummary }))
-    }
-    const fdocPdf = await J('GET', `/projects/${fp}/fulltext/doc?fileId=${fidPdf}`)
-    if (fdocPdf.fileId !== fidPdf || !String(fdocPdf.markdown || '').includes('<!-- wd:page:1 -->')) throw new Error('P3 PDF 资料全文应带页锚：' + String(fdocPdf.markdown || '').slice(0, 80))
-
-    // 检索：项目资料的派生全文进入 fileChunk
-    const rP = await J('POST', `/projects/${fp}/assistant/retrieve`, { query: 'unique-http-file-token', object: { kind: 'project' } })
-    if (!rP.receipt.included.some(r => r.sourceType === 'fileChunk' && r.sourceId === fidTxt)) {
-      throw new Error('P3 检索应命中项目资料派生全文：' + JSON.stringify(rP.receipt.included.map(r => [r.sourceType, r.sourceId])))
-    }
-
-    // 删除资料全文缓存（按 fileId）→ 再读 404
-    await J('DELETE', `/projects/${fp}/fulltext/doc`, { fileId: fidTxt })
-    let gone404 = false
-    try { await J('GET', `/projects/${fp}/fulltext/doc?docId=file-${fidTxt}`) } catch (e) { gone404 = /404/.test(e.message) }
-    if (!gone404) throw new Error('P3 删除资料全文缓存后再读应 404')
-
-    // 链接文件路径兜底：Zotero storage 里没有的附件，指定本机绝对路径后可提取
-    const linkedPdf = path.join(ftBin, 'linked-elsewhere.pdf')
-    fs.writeFileSync(linkedPdf, 'OK')
-    ftStore.saveRefs(ftpid, ftStore.getRefs(ftpid).concat([
-      { key: 'FTREF5', itemType: 'book', title: '链接路径书', attachments: [{ key: 'FTATT5', filename: 'gone.pdf', contentType: 'application/pdf' }], pdfKey: 'FTATT5' },
-    ]))
-    const beforeLoc = await J('GET', `/projects/${ftpid}/fulltext/status?attachmentKey=FTATT5`)
-    if (!beforeLoc.attachments[0] || beforeLoc.attachments[0].status !== 'missing') throw new Error('P3 locate 前应为 missing：' + JSON.stringify(beforeLoc.attachments))
-    const loc = await J('POST', `/projects/${ftpid}/fulltext/locate`, { attachmentKey: 'FTATT5', filePath: linkedPdf })
-    if (!loc.located || loc.attachment.status !== 'extractable' || loc.located.filePath !== linkedPdf) throw new Error('P3 locate 后应为 extractable：' + JSON.stringify(loc.attachment))
-    const exLoc = await J('POST', `/projects/${ftpid}/fulltext/extract`, { attachmentKey: 'FTATT5', mode: 'auto' })
-    if (exLoc.status !== 'converted') throw new Error('P3 链接路径附件应可提取：' + JSON.stringify(exLoc))
-    const afterLoc = await J('GET', `/projects/${ftpid}/fulltext/status?attachmentKey=FTATT5`)
-    if (afterLoc.attachments[0].status !== 'converted') throw new Error('P3 链接路径附件提取后应为 converted：' + JSON.stringify(afterLoc.attachments[0]))
-    let locRelErr = ''
-    try { await J('POST', `/projects/${ftpid}/fulltext/locate`, { attachmentKey: 'FTATT5', filePath: 'relative.pdf' }) } catch (e) { locRelErr = e.message }
-    if (!/400/.test(locRelErr)) throw new Error('P3 locate 相对路径应 400：' + locRelErr)
-  }
-
-  // 归档只读：归档后不允许发起提取（409 PROJECT_ARCHIVED），但读状态仍可
-  await J('PATCH', `/projects/${ftpid}`, { archivedAt: new Date().toISOString() })
-  let archStatus = 0, archCode = ''
-  try { await J('POST', `/projects/${ftpid}/fulltext/extract`, { attachmentKey: 'FTATT4' }) } catch (e) {
-    const m = /-> (\d+):/.exec(e.message); archStatus = m ? Number(m[1]) : 0
-  }
-  let archErr = null
-  try { await J('POST', `/projects/${ftpid}/fulltext/extract`, { attachmentKey: 'FTATT4' }) } catch (e) { archErr = e }
-  const archOk = !!archErr && /409/.test(archErr.message) && /只读/.test(archErr.message)
-  if (!archOk) throw new Error('归档项目发起提取应 409 只读：status=' + archStatus + ' ' + (archErr && archErr.message))
-  await J('GET', `/projects/${ftpid}/fulltext/status`)
-
-  // derived 占用与清理；清理后索引仍可按需重建
-  const ds = await J('GET', '/derived/status')
-  if (!(ds.bytes > 0) || !(ds.fulltextCount >= 1)) throw new Error('derived/status 占用统计不符：' + JSON.stringify(ds))
-  const cleanedDerived = await J('DELETE', '/derived')
-  if (!cleanedDerived.removed || fs.existsSync(`${dataDir}/derived`)) throw new Error('DELETE /derived 应清空派生缓存')
-  const rrAfterClean = await J('POST', `/projects/${ftpid}/assistant/retrieve`, { query: 'methodology-fulltext-word', object: { kind: 'project' } })
-  if (!rrAfterClean.receipt.included.some(r => r.sourceType === 'refFulltext')) throw new Error('清空 derived 后，检索前兜底应自动重建文字层全文并命中')
-  if (fs.existsSync(`${dataDir}/derived/fulltext/FTATT2`)) throw new Error('清空 derived 后，扫描版 OCR 缓存不应被兜底自动重跑')
-  delete process.env.PDFTOTEXT_PATH
-  delete process.env.WRITING_DESK_PANDOC_PATH
-  console.log('fulltext p0 api + retrieval + derived clean ok')
 }
 
 // ── R5：修改提案的 409 / 幂等 / 持久撤销；审阅报告逐项处理 ──

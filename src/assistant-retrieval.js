@@ -1,8 +1,8 @@
 /**
- * R4：本地证据检索（关键词 / BM25）· v2（全文层 P0）。
+ * R4：本地证据检索（关键词 / BM25）· v3（批次 6：素材做减法后）。
  *
- * 只从本项目的笔记、批注、文献题录 / 摘要、文献全文（派生缓存，按页 / 按章节分段）、
- * 文件文字与章节文字建立确定性片段；无命中返回空，不退回最近条目。
+ * 只从本项目的笔记、批注、文献题录 / 摘要与章节文字（正文 / 规划 / 大纲）建立确定性片段；
+ * 无命中返回空，不退回最近条目。文献全文与资料片段已随全文层下线，不再进入索引。
  * 索引不落盘于项目数据；每次按当前内容哈希版本（indexVersion）比对——
  * 可用 src/retrieval-index.js 的持久缓存（<dataDir>/derived/index/，可再生产物，不进备份与 Git）避免重复分词。
  */
@@ -12,28 +12,23 @@ import { notePreviewText } from './util.js'
 import { creatorNames, refYear } from './citations.js'
 import { richDocToPlainText } from './shared/rich-text.js'
 import { ASSISTANT_MEMORY_LABELS } from './assistant-memory.js'
-import { cosineSimilarity } from './embeddings.js'
 
-export const RETRIEVAL_VERSION = 'r5-fulltext-sections'
+export const RETRIEVAL_VERSION = 'r6-notes-refs'
 export const RETRIEVAL_MAX_CANDIDATES = 12
 export const RETRIEVAL_MAX_INCLUDED = 6
 export const RETRIEVAL_MAX_INCLUDED_READ = 12
 export const RETRIEVAL_CHUNK_CHARS = 600
 export const RETRIEVAL_TOTAL_CHARS = 8000
 export const RETRIEVAL_OVERLAP_CHARS = 80
-/** 同一个文献全文附件最多进入候选的片段数：避免一篇长文把笔记 / 章节 / 其它文献全挤掉（全文层 P0）。 */
-export const RETRIEVAL_MAX_PER_FULLTEXT_SOURCE = 2
 /** B2：每来源（同 sourceType + sourceId）最多 2 条候选，避免任一长来源把其它来源挤掉。 */
 export const RETRIEVAL_MAX_PER_SOURCE = 2
 /** 同一对象 / 钉住来源的候选分数加权（不排除范围外候选）。 */
 export const RETRIEVAL_SCOPE_BOOST = 1.2
-/** 混合召回（P2）：RRF 平滑常数（越大，排名差的影响越平）。 */
-export const RETRIEVAL_RRF_K = 60
 
-export const RETRIEVAL_SOURCE_ORDER = Object.freeze(['chapter', 'plan', 'outline', 'note', 'annotation', 'ref', 'refFulltext', 'fileChunk'])
+export const RETRIEVAL_SOURCE_ORDER = Object.freeze(['chapter', 'plan', 'outline', 'note', 'annotation', 'ref'])
 export const RETRIEVAL_SOURCE_LABELS = Object.freeze({
   chapter: '章节正文', plan: '章节规划', outline: '大纲', note: '作者笔记',
-  annotation: '批注', ref: '文献', refFulltext: '文献全文', fileChunk: '文件片段',
+  annotation: '批注', ref: '文献',
 })
 
 const STOP_WORDS = new Set(['the', 'and', 'for', 'with', 'from', 'that', 'this', 'into', 'are', 'was', 'were', 'not', 'but'])
@@ -117,72 +112,14 @@ function refSearchText(ref) {
 }
 
 
-const MD_HEADING_RE = /^(#{1,6})\s+(.+?)\s*#*\s*$/
-
 /**
- * 把一篇全文拆成「小节」列表 [{ page, headingPath, text }]：
- *   - 结构化 Markdown（含 # / ## 标题）：按标题层级维护 headingPath，同一页多节各自成块，长节内部再按字符切；
- *   - 旧纯文本（无标题）：按页 / 章节段原样返回，headingPath 取该段 heading（若有）。
+ * 建立确定性索引：章节正文 / 规划 / 大纲、作者笔记、Zotero 批注、文献题录与摘要。
+ * 旧的 files / fulltexts 形参即使被调用方传入也会被忽略。
  */
-function fulltextSectionsOf(ft) {
-  const segs = (Array.isArray(ft && ft.segments) ? ft.segments : []).filter(seg => seg && cleanText(seg.text).trim())
-  if (!segs.length) return []
-  const hasMdHeading = segs.some(seg => String(seg.text || '').split('\n').some(line => MD_HEADING_RE.test(line.trim())))
-  if (!hasMdHeading) {
-    return segs.map(seg => ({
-      page: seg.page != null && Number.isFinite(Number(seg.page)) ? Number(seg.page) : null,
-      headingPath: seg.heading ? [cleanLabel(seg.heading, 120)] : [],
-      text: cleanText(seg.text),
-    })).filter(x => x.text)
-  }
-  const out = []
-  const stack = [] // [{ level, title }]
-  let cur = null
-  const flush = () => {
-    if (!cur) return
-    const body = cur.lines.join('\n').trim()
-    if (body) out.push({ page: cur.page, headingPath: stack.map(x => x.title), text: body })
-    cur = null
-  }
-  for (const seg of segs) {
-    const page = seg.page != null && Number.isFinite(Number(seg.page)) ? Number(seg.page) : null
-    const lines = String(seg.text || '').replace(/\r\n?/g, '\n').split('\n')
-    const pageHasHeading = lines.some(line => MD_HEADING_RE.test(line.trim()))
-    if (!pageHasHeading) {
-      flush()
-      const path = seg.heading ? [cleanLabel(seg.heading, 120)] : stack.map(x => x.title)
-      out.push({ page, headingPath: path, text: cleanText(seg.text) })
-      continue
-    }
-    for (const line of lines) {
-      const m = MD_HEADING_RE.exec(line.trim())
-      if (m) {
-        flush()
-        const level = m[1].length
-        const title = cleanLabel(m[2].replace(/[*_`]/g, '').trim(), 120)
-        while (stack.length && stack[stack.length - 1].level >= level) stack.pop()
-        stack.push({ level, title })
-        cur = { page, lines: [] }
-      } else {
-        if (!cur) cur = { page, lines: [] }
-        cur.lines.push(line)
-      }
-    }
-    flush()
-  }
-  flush()
-  return out.filter(x => cleanText(x.text))
-}
-
-/**
- * 建立确定性索引。files 需带已抽取的 text（store.getFileText）；
- * fulltexts 为已转换的文献全文分段 [{ attachmentKey, refKey, title, unit, segments:[{page, heading, text}] }]，
- * 按段（PDF 每页 / EPUB 每章节）切块、不跨段，locator 带页码或章节；不把图片或没有文字的附件当成已读材料。
- */
-export function buildRetrievalIndex({ chapters = [], notes = [], refs = [], files = [], fulltexts = [] } = {}) {
+export function buildRetrievalIndex({ chapters = [], notes = [], refs = [] } = {}) {
   const chunks = []
   const seen = new Set()
-  const stats = { chapter: 0, plan: 0, outline: 0, note: 0, annotation: 0, ref: 0, refFulltext: 0, fileChunk: 0, sources: 0 }
+  const stats = { chapter: 0, plan: 0, outline: 0, note: 0, annotation: 0, ref: 0, sources: 0 }
   const push = (sourceType, sourceId, title, text, locatorBase) => {
     if (!sourceId) return
     let order = 0
@@ -213,45 +150,6 @@ export function buildRetrievalIndex({ chapters = [], notes = [], refs = [], file
     if (!id) continue
     const built = refSearchText(ref)
     push('ref', id, built.title, built.text, ref.abstractNote ? '摘要 / 字符' : '题录 / 字符')
-  }
-  for (const file of Array.isArray(files) ? files : []) {
-    if (!file || !file.id) continue
-    const text = cleanText(file.text)
-    if (!text.trim()) continue
-    push('fileChunk', file.id, file.name || file.fileName || '资料', text, '字符')
-  }
-  for (const ft of Array.isArray(fulltexts) ? fulltexts : []) {
-    if (!ft || !ft.attachmentKey) continue
-    const sourceId = String(ft.attachmentKey)
-    const title = cleanLabel(ft.title || '未命名文献')
-    let order = 0
-    let added = false
-    // P2：按小节切块（结构化 Markdown 里的 # / ## 标题），每块带 headingPath；没有标题的旧文按页切
-    for (const sec of fulltextSectionsOf(ft)) {
-      const raw = cleanText(sec.text)
-      if (!raw.trim()) continue
-      const page = sec.page
-      const headingPath = Array.isArray(sec.headingPath) ? sec.headingPath : []
-      const pathText = headingPath.join(' › ')
-      const base = [page != null ? `PDF 第 ${page} 页` : '', pathText ? `§${pathText}` : ''].filter(Boolean).join(' · ')
-        || `§${cleanLabel(ft.title, 80) || '正文'}`
-      for (const part of chunkRetrievalText(raw)) {
-        const chunkId = `refFulltext_${sha256(sourceId).slice(0, 12)}_${order}_${part.hash.slice(0, 8)}`
-        if (seen.has(chunkId)) continue
-        seen.add(chunkId)
-        chunks.push({
-          chunkId, sourceType: 'refFulltext', sourceId, title,
-          locator: `${base} · 字符 ${part.start}–${part.end}`,
-          text: part.text, hash: part.hash, start: part.start, end: part.end,
-          ...(page != null ? { page } : {}),
-          ...(headingPath.length ? { headingPath } : {}),
-        })
-        stats.refFulltext += 1
-        order += 1
-        added = true
-      }
-    }
-    if (added) stats.sources += 1
   }
   const flat = flattenOutline(chapters)
   const nums = numberingOf(chapters)
@@ -365,62 +263,6 @@ function fixedChunksForObject(index, object) {
   return []
 }
 
-export function rankRetrievalChunksByVector(index, queryVector, chunkVectors, { limit = RETRIEVAL_MAX_CANDIDATES, minScore = 0 } = {}) {
-  const docs = index && Array.isArray(index.chunks) ? index.chunks : []
-  if (!Array.isArray(queryVector) || !queryVector.length || !chunkVectors || typeof chunkVectors.get !== 'function') return []
-  const floor = Number.isFinite(Number(minScore)) ? Number(minScore) : 0
-  const hits = []
-  for (const chunk of docs) {
-    const vec = chunkVectors.get(chunk.chunkId)
-    if (!vec) continue
-    const cos = cosineSimilarity(queryVector, vec)
-    if (!(cos > 0) || cos < floor) continue
-    hits.push({ ...chunk, score: Math.round(cos * 10000) / 10000, vectorScore: Math.round(cos * 10000) / 10000 })
-  }
-  hits.sort((a, b) => b.score - a.score || RETRIEVAL_SOURCE_ORDER.indexOf(a.sourceType) - RETRIEVAL_SOURCE_ORDER.indexOf(b.sourceType) || String(a.chunkId).localeCompare(String(b.chunkId)))
-  return hits.slice(0, Math.max(0, Math.round(Number(limit) || RETRIEVAL_MAX_CANDIDATES)))
-}
-
-/**
- * RRF 融合：score(chunk) = Σ 1/(k + rank_i)。两路命中的块排最前，单路命中的按各自名次折算。
- * 保留原 chunk 字段，另附 score（RRF 分）/ rrf / bm25Rank / vectorRank / vectorScore / match。
- */
-export function fuseRetrievalHits(bm25Hits, vectorHits, { k = RETRIEVAL_RRF_K } = {}) {
-  const kk = Math.max(1, Number(k) || RETRIEVAL_RRF_K)
-  const merged = new Map()
-  const slot = chunk => {
-    const id = chunk && chunk.chunkId
-    if (!id) return null
-    let rec = merged.get(id)
-    if (!rec) { rec = { chunk, rrf: 0, bm25Rank: null, vectorRank: null, vectorScore: null }; merged.set(id, rec) }
-    return rec
-  }
-  ;(Array.isArray(bm25Hits) ? bm25Hits : []).forEach((c, i) => {
-    const rec = slot(c)
-    if (!rec) return
-    rec.bm25Rank = i + 1
-    rec.rrf += 1 / (kk + i + 1)
-  })
-  ;(Array.isArray(vectorHits) ? vectorHits : []).forEach((c, i) => {
-    const rec = slot(c)
-    if (!rec) return
-    rec.vectorRank = i + 1
-    rec.vectorScore = c.vectorScore == null ? c.score : c.vectorScore
-    rec.rrf += 1 / (kk + i + 1)
-  })
-  const out = [...merged.values()].map(rec => {
-    const match = rec.bm25Rank && rec.vectorRank ? 'both' : rec.bm25Rank ? 'keyword' : 'vector'
-    const score = Math.round(rec.rrf * 1000000) / 1000000
-    return { ...rec.chunk, score, rrf: score, match, bm25Rank: rec.bm25Rank, vectorRank: rec.vectorRank, vectorScore: rec.vectorScore }
-  })
-  out.sort((a, b) =>
-    b.rrf - a.rrf
-    || (a.bm25Rank ?? 1e9) - (b.bm25Rank ?? 1e9)
-    || (a.vectorRank ?? 1e9) - (b.vectorRank ?? 1e9)
-    || String(a.chunkId).localeCompare(String(b.chunkId)))
-  return out
-}
-
 /** 本次对象带进来的固定片段：只放有限量，避免一个长章把检索结果全部挤掉。 */
 
 function candidateFromChunk(chunk, baseMode, rank, score, origin) {
@@ -437,9 +279,6 @@ function candidateFromChunk(chunk, baseMode, rank, score, origin) {
     ...(chunk.truncated || fullText.length > excerpt.length
       ? { truncated: true, sourceChars: Number(chunk.sourceChars) || fullText.length }
       : { truncated: false }),
-    ...(chunk.match ? { match: chunk.match } : {}),
-    ...(chunk.page != null ? { page: chunk.page } : {}),
-    ...(Array.isArray(chunk.headingPath) && chunk.headingPath.length ? { headingPath: chunk.headingPath } : {}),
   }
 }
 
@@ -452,7 +291,7 @@ function candidateFromChunk(chunk, baseMode, rank, score, origin) {
 export function buildRetrievalReceipt(index, {
   query = '', queries = null, object = null, pins = null, budgetMode = 'qa',
   maxCandidates = RETRIEVAL_MAX_CANDIDATES, maxIncluded = null, maxChars = RETRIEVAL_CHUNK_CHARS,
-  maxTotalChars = RETRIEVAL_TOTAL_CHARS, vector = null,
+  maxTotalChars = RETRIEVAL_TOTAL_CHARS,
 } = {}) {
   const mode = budgetMode === 'read' ? 'read' : 'qa'
   const q = cleanText(query).trim().slice(0, 2000)
@@ -468,20 +307,12 @@ export function buildRetrievalReceipt(index, {
   const capChar = Math.max(100, Math.min(RETRIEVAL_CHUNK_CHARS, Math.round(Number(maxChars) || RETRIEVAL_CHUNK_CHARS)))
   const capTotal = Math.max(600, Math.min(RETRIEVAL_TOTAL_CHARS, Math.round(Number(maxTotalChars) || RETRIEVAL_TOTAL_CHARS)))
   const queryTokens = [...retrievalTokens(q).keys()]
-  // 混合召回（P2，默认关）：BM25 ∪ 向量 Top-K，按 RRF 融合；向量不可用 / 无命中时保持纯 BM25 结果
-  const vectorReady = !!(vector && vector.ok && Array.isArray(vector.queryVector) && vector.chunkVectors)
-  const vectorMeta = (bm25Count, vecHits, hybridMode) => ({
-    ok: !!vector.ok, model: vector.model || '', dim: Number(vector.dim) || 0,
-    bm25Hits: bm25Count, vectorHits: vecHits.length, fused: hybridMode, computed: Number(vector.computed) || 0,
-    ...(vector.ok ? {} : { message: vector.message || '向量检索不可用，已回落到关键词检索' }),
-  })
   if (!q) {
     return {
       version: RETRIEVAL_VERSION, indexVersion: index.indexVersion, query: '', queries: [], queryTokens: [], mode: 'keyword', budgetMode: mode,
       candidates: [], included: [], omitted: [], groups: [],
       budget: { maxCandidates: capCand, maxIncluded: capInc, maxChars: capChar, maxTotalChars: capTotal, usedChars: 0, includedCount: 0, omittedCount: 0, budgetMode: mode },
       notFound: true, truncatedCount: 0, pinnedCount: 0,
-      ...(vector ? { vector: vectorMeta(0, [], false) } : {}),
     }
   }
   // 钉住参考：作者显式固定，排最前、优先占「采用」预算（条目已由 assistant-context 解析并裁到 ≤600 字）
@@ -519,26 +350,17 @@ export function buildRetrievalReceipt(index, {
     || (a.start - b.start)
     || a.chunkId.localeCompare(b.chunkId)
   const bm25List = [...bestByChunk.values()].sort(sortRanked)
-  // 向量召回（单查询向量；与多查询 BM25 合并结果做 RRF）
-  let vecHits = []
-  if (vectorReady) {
-    vecHits = rankRetrievalChunksByVector(index, vector.queryVector, vector.chunkVectors, {
-      limit: capCand * 2, minScore: vector.minScore == null ? 0 : vector.minScore,
-    }).filter(c => !skipIds.has(c.chunkId))
-  }
-  const hybridMode = vectorReady && vecHits.length > 0
-  const fused = hybridMode ? fuseRetrievalHits(bm25List, vecHits) : bm25List
   // 范围加权（不排除）：本轮对象本身与已钉住来源 ×1.2，范围外仍保留机会
   const scopeIds = new Set()
   if (object && object.targetId) scopeIds.add(String(object.targetId))
   if (object && Array.isArray(object.targetIds)) for (const x of object.targetIds) scopeIds.add(String(x))
   const pinKeys = new Set(pinChunks.map(c => `${c.sourceType}|${c.sourceId}`))
-  const rankedRaw = fused.map(c => {
+  const rankedRaw = bm25List.map(c => {
     const inScope = scopeIds.has(String(c.sourceId)) || pinKeys.has(`${c.sourceType}|${c.sourceId}`)
     return inScope ? { ...c, score: Math.round(c.score * RETRIEVAL_SCOPE_BOOST * 10000) / 10000 } : c
   })
   rankedRaw.sort(sortRanked)
-  // 每来源（同类型同来源）最多 2 条候选：任一长来源（含全文）都不挤掉笔记 / 章节 / 其它文献
+  // 每来源（同类型同来源）最多 2 条候选：任一长笔记 / 章节都不挤掉其它来源
   const perSource = new Map()
   const ranked = []
   for (const c of rankedRaw) {
@@ -589,14 +411,13 @@ export function buildRetrievalReceipt(index, {
     omittedCount: omitted.filter(c => c.sourceType === sourceType).length,
   }))
   const receipt = {
-    version: RETRIEVAL_VERSION, indexVersion: index.indexVersion, query: q, queries: qList, queryTokens: queryTokens.slice(0, 40), mode: hybridMode ? 'hybrid' : 'keyword', budgetMode: mode,
+    version: RETRIEVAL_VERSION, indexVersion: index.indexVersion, query: q, queries: qList, queryTokens: queryTokens.slice(0, 40), mode: 'keyword', budgetMode: mode,
     candidates, included, omitted, groups,
     budget: { maxCandidates: capCand, maxIncluded: capInc, maxChars: capChar, maxTotalChars: capTotal, usedChars, includedCount, omittedCount: omitted.length, budgetMode: mode },
     notFound: included.length === 0,
     truncatedCount: candidates.filter(c => c.truncated).length,
     pinnedCount: candidates.filter(c => c.origin === 'pin').length,
   }
-  if (vector) receipt.vector = vectorMeta(bm25List.length, vecHits, hybridMode)
   return receipt
 }
 
@@ -614,7 +435,7 @@ export function buildWorkspaceAssistantPrompt({ project, object, references, que
   const inc = (Array.isArray(references) ? references : []).filter(r => r && r.included === true && String(r.excerpt || '').trim()).slice(0, RETRIEVAL_MAX_INCLUDED_READ)
   const refs = inc.map((r, i) => {
     const kind = RETRIEVAL_SOURCE_LABELS[r.sourceType] || r.sourceType || '来源'
-    return `[R${i + 1}] ${kind} · ${String(r.title || r.sourceId || '未命名来源').replace(/\s+/g, ' ')}${r.origin === 'pin' ? '（钉住）' : r.origin === 'read' ? '（延伸阅读）' : ''}${r.truncated ? `（共 ${Number(r.sourceChars) || '?'} 字，仅送前 ${r.chars || String(r.excerpt || '').length} 字）` : ''}\n位置：${String(r.locator || '未记录').replace(/\s+/g, ' ')}（${r.chars || String(r.excerpt || '').length} 字，按预算仅为片段）${r.paperCardSummary ? `\n作者确认的摘要卡：${String(r.paperCardSummary).replace(/\s+/g, ' ').slice(0, 200)}` : ''}\n${String(r.excerpt || '')}`
+    return `[R${i + 1}] ${kind} · ${String(r.title || r.sourceId || '未命名来源').replace(/\s+/g, ' ')}${r.origin === 'pin' ? '（钉住）' : r.origin === 'read' ? '（延伸阅读）' : ''}${r.truncated ? `（共 ${Number(r.sourceChars) || '?'} 字，仅送前 ${r.chars || String(r.excerpt || '').length} 字）` : ''}\n位置：${String(r.locator || '未记录').replace(/\s+/g, ' ')}（${r.chars || String(r.excerpt || '').length} 字，按预算仅为片段）\n${String(r.excerpt || '')}`
   }).join('\n\n') || '（本次没有检索到可用的项目参考。不要使用未提供的材料补齐事实。）'
   const hist = (Array.isArray(history) ? history : []).filter(m => m && (m.role === 'user' || m.role === 'assistant') && String(m.content || '').trim()).slice(-8)
     .map(m => `${m.role === 'user' ? '作者' : '助手'}：${String(m.content).replace(/\s+/g, ' ').slice(0, 500)}`).join('\n') || '（无）'
@@ -625,11 +446,11 @@ export function buildWorkspaceAssistantPrompt({ project, object, references, que
   const mapRule = `- 「项目地图」只是目录（章节结构 / 素材概况 / 可读取清单），不是证据：不能凭目录或常识编造 [R#]；要引用必须来自「本次实际参考」。`
   const readRule = allowRead
     ? mapRule + `
-- 当项目地图或本轮参考显示材料不足、而你需要读某份材料才能回答时，不要猜测，也不要用未读到的内容作答；在回答末尾输出一个 wd-need 代码块申请读取（最多 3 项，只能从项目地图「可读取（kind:id）」清单里选 kind 与 id）。读文献全文时 locator 可写具体位置：单页「PDF 第 12 页」、页范围「PDF 第 12–14 页」或小节「§标题」（按项目地图 / 本次参考里出现的页或标题）；不写则从头读起：
+- 当项目地图或本轮参考显示材料不足、而你需要读某份材料才能回答时，不要猜测，也不要用未读到的内容作答；在回答末尾输出一个 wd-need 代码块申请读取（最多 3 项，只能从项目地图「可读取（kind:id）」清单里选 kind 与 id，可用 kind 为 chapter / plan / note / annotation / ref；locator 可写章节或段落位置）：
 \`\`\`wd-need
-{"read":[{"kind":"chapter","id":"c12"},{"kind":"refFulltext","id":"ATTKEY","locator":"PDF 第 12–14 页"}],"question":"为什么需要读"}
+{"read":[{"kind":"chapter","id":"c12"},{"kind":"ref","id":"K12","locator":"摘要"}],"question":"为什么需要读"}
 \`\`\`
-系统会把申请交给作者确认；在拿到读取结果之前，不要假装已经读过。`
+系统会把申请交给作者阅读；在拿到读取结果之前，不要假装已经读过。`
     : mapRule
   const system = `${mapBlock ? mapBlock + '\n\n' : ''}你是写作台里的项目级学术写作助手。只能依据下面「本次实际参考」里的项目材料回答，不能用记忆、猜测或未提供的材料冒充项目证据。${readRule}
 - 关键判断在该句末尾附上对应的 [R1]、[R2] 标记；标记必须来自下面列出的编号，不能编造。

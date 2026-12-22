@@ -1327,12 +1327,12 @@ function makeFetch() {
       card.payload = Object.assign({}, b.payload || {}, { refKey: b.refKey || 'R_FT', attachmentKey: b.attachmentKey || 'ATT_OK', refTitle: b.refTitle || '生成式 AI 与翻译研究', confirmedAt: new Date().toISOString(), model: b.model || '' })
       return json({ workspace: {}, artifact: JSON.parse(JSON.stringify(card)), sessionId: card.sessionId, created })
     }
-    if (method === 'GET' && p === '/derived/status') return json(server.derived || { bytes: 2621440, fulltextCount: 3 })
+    if (method === 'GET' && p === '/derived/status') return json(server.derived || { bytes: 2621440, indexFiles: 3 })
     if (method === 'DELETE' && p === '/derived') {
-      const before = server.derived || { bytes: 2621440, fulltextCount: 3 }
-      server.derived = { bytes: 0, fulltextCount: 0 }
+      const before = server.derived || { bytes: 2621440, indexFiles: 3 }
+      server.derived = { bytes: 0, indexFiles: 0 }
       server.derivedCleaned = (server.derivedCleaned || 0) + 1
-      return json({ removed: true, bytes: before.bytes, fulltextCount: before.fulltextCount })
+      return json({ removed: true, bytes: before.bytes, indexFiles: before.indexFiles })
     }
     if (method === 'GET' && p === '/projects/p1/fulltext/jobs') return json({ jobs: JSON.parse(JSON.stringify(server.ocrJobs || [])) })
     const ocrJobHit = p.match(/^\/projects\/p1\/fulltext\/jobs\/([\w-]+)\/(cancel|resume)$/)
@@ -1403,10 +1403,7 @@ const factorySrc = `
     buildRefSidebarSections, matItem, buildMaterialsSearch, localFileImportKind, importFileList, pickFiles,
     openZoteroSyncModal, openRefSyncResultModal, refSyncChangeTotal,
     openRefOverrideModal, renderRefDetail, openLibDetail, closeLibDetail, pinNoteToDock,
-    openFulltextReader, openFulltextReaderForAttachment, refFulltextPanel, fileFulltextPanel, fulltextFetchFileStatus, fulltextFetchStatus, fulltextParseMarkdown, fulltextParseHtmlTable, fulltextExportBaseName,
-    fulltextLocatorPage, fulltextLocatorSection, fulltextRowDetail, loadRefFulltextPanel, assistantV2RefNode,
-    fulltextOcrConfirmDialog, fulltextOcrStart, fulltextCancelOcr, fulltextStartJobPolling, fulltextJobPollNow, fulltextStopJobPolling, fulltextRangeText, fulltextNoteOcrSettings,
-    fulltextOpenZoteroAnnotation, fulltextFindQuoteRange, fulltextAnnotRanges, fulltextGeneratePaperCard, fulltextOpenPaperCardEditor, fulltextDeletePaperCard, fulltextParseQuotableLines,
+    assistantV2RefNode,
     openProjectSettings, openTrashModal, openDataPanel, deleteProjectFlow, patchProjectFlag,
     openProjectTitleModal, commitProjectTitle, syncProjectTitleDom,
     openNoteHistoryModal, openChapterHistoryModal, refreshBackupHealth,
@@ -2852,7 +2849,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     /summarizeNoteAi/.test(notesApiSrc) && /aiSummary\s*=\s*\{/.test(notesApiSrc)
       && /async function generateNoteSummary/.test(notesActionSrc) && /noteSummaryBusy/.test(notesActionSrc)
       && /generateNoteSummary\(st\.id\)/.test(detailSrc) && /plainLen >= 240/.test(detailSrc)
-      && !/generateNoteSummary\(/.test(fs.readFileSync(path.join(root, 'src', 'file-sources.js'), 'utf8')))
+      && !/generateNoteSummary\(/.test(fs.readFileSync(path.join(root, 'src', 'client', '11-actions-files.js'), 'utf8')))
 
   /* ── P4：动效令牌 / 中性色令牌 / 空态统一 ── */
   const cssAll = ['01a-styles.js', '01b-styles-panels.js', '01c-styles-notes-board.js', '01d-styles-paper-rich.js'].map(n => fs.readFileSync(path.join(dir, n), 'utf8'))
