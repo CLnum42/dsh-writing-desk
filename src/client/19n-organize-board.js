@@ -828,7 +828,7 @@
       const org = h('div', { class: 'wd-org' },
         showLeft ? [boardOutlineCol(), renderPaneSplitter('left')] : renderRail('left', '大纲'),
         boardMiddleCol(),
-        awDock ? [renderPaneSplitter('right'), renderAssistantV2DockPane()] : (showRight ? [renderPaneSplitter('right'), boardPoolCol()] : renderRail('right', '笔记')),
+        awDock ? [renderPaneSplitter('ai'), renderAssistantV2DockPane()] : (showRight ? [renderPaneSplitter('right'), boardPoolCol()] : renderRail('right', '笔记')),
       )
       // 右栏不做批量勾选：选中只来自中栏卡片，「全选当前」不出现
       noteShownIds = []

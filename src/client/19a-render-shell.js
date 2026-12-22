@@ -554,7 +554,7 @@
       return h('div', { class: 'wd-ws' + (S.ui.focusMode ? ' focus' : '') },
         showLeft ? [renderOutlinePane(), renderPaneSplitter('left')] : renderRail('left'),
         h('div', { class: 'wd-center', 'data-region': 'center' }, renderEditorPane(), renderNotePeekDrawer()),
-        awDock ? [renderPaneSplitter('right'), renderAssistantV2DockPane()] : (showRight ? [renderPaneSplitter('right'), S.ui.dockNote ? renderDockPane() : renderMaterialsPane()] : renderRail('right')),
+        awDock ? [renderPaneSplitter('ai'), renderAssistantV2DockPane()] : (showRight ? [renderPaneSplitter('right'), S.ui.dockNote ? renderDockPane() : renderMaterialsPane()] : renderRail('right')),
         S.ui.focusMode ? renderFocusEdges() : null,
         S.ui.focusMode ? renderFocusOverlay('left', renderOutlinePane()) : null,
         S.ui.focusMode ? renderFocusOverlay('right', S.ui.dockNote ? renderDockPane() : renderMaterialsPane()) : null,

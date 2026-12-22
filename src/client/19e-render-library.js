@@ -71,7 +71,7 @@
           navCollapsed ? null : renderPaneSplitter('left'),
           listCol,
           ...extraCols,
-          (awDock || rightOpen) ? renderPaneSplitter('right') : null,
+          awDock ? renderPaneSplitter('ai') : (rightOpen ? renderPaneSplitter('right') : null),
           rightPane || renderRail('right', rightLabel),
         ]
       }

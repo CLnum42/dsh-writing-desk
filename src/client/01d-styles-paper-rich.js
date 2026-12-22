@@ -1091,6 +1091,13 @@ button.wd-note-ai-ref:hover { color: var(--wd-accent); border-color: var(--wd-ac
 .wd-aw-layer { position: fixed; inset: 0; z-index: 93; display: flex; justify-content: flex-end; }
 .wd-aw-backdrop { position: absolute; inset: 0; background: var(--wd-scrim-soft, rgba(30, 22, 12, .18)); }
 .wd-aw-sheet { position: relative; z-index: 1; width: min(460px, 96vw); height: 100%; display: flex; flex-direction: column; background: var(--wd-bg); border-left: 1px solid var(--wd-border); box-shadow: var(--wd-shadow-drawer); color: var(--wd-text); font-size: var(--wd-fs-ui); }
+/* 覆盖层助手面板左缘的拖宽手柄（停靠形态用 .wd-split-ai） */
+.wd-aw-resize { position: absolute; z-index: 4; top: 0; bottom: 0; left: -5px; width: 10px; cursor: col-resize; touch-action: none; }
+.wd-aw-resize::after { content: ''; position: absolute; top: 0; bottom: 0; left: 4px; width: 2px; background: transparent; transition: var(--wd-t); }
+.wd-aw-resize:hover::after, .wd-aw-resize:focus-visible::after, body.wd-col-resizing .wd-aw-resize::after { background: var(--wd-accent); }
+.wd-aw-resize:focus-visible { outline: none; }
+.wd-split-ai:focus-visible { outline: none; }
+.wd-split-ai:focus-visible::after { background: var(--wd-accent); opacity: 1; }
 .wd-aw-head { display: flex; align-items: flex-start; gap: var(--wd-s-2); padding: var(--wd-s-3) var(--wd-s-3) var(--wd-s-2) var(--wd-s-4); border-bottom: 1px solid var(--wd-border-soft); }
 .wd-aw-head-main { flex: 1 1 auto; min-width: 0; }
 .wd-aw-title { display: inline-flex; align-items: center; gap: var(--wd-s-u6); font-size: var(--wd-fs-title); font-weight: 700; }
@@ -1199,7 +1206,7 @@ button.wd-note-ai-ref:hover { color: var(--wd-accent); border-color: var(--wd-ac
 .wd-aw-state { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--wd-s-2); padding: var(--wd-s-4); text-align: center; color: var(--wd-text2); line-height: 1.6; }
 .wd-aw-state-empty { max-width: 360px; margin: 0 auto; }
 .wd-aw-state-actions { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: var(--wd-s-1); margin-top: var(--wd-s-2); }
-@media (max-width: 640px) { .wd-aw-sheet { width: 100vw; } }
+@media (max-width: 640px) { .wd-aw-sheet { width: 100vw; } .wd-aw-resize { display: none; } }
 @media (prefers-reduced-motion: reduce) { .wd-aw-art-head { transition: none; } }
 
 

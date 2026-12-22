@@ -1177,6 +1177,8 @@ const factorySrc = `
     assistantV2ApplyArtifact, assistantV2UndoArtifact, assistantV2ReviewStale, assistantV2ProposalStale,
     assistantV2ResearchPrompt, assistantV2GenerateResponseLetter, assistantV2RemoveMemory,
     setShellOverlay, appPref, saveAppPrefs, focusEscHandler, migrateR6AssistantDefaultOn,
+    ASSISTANT_PANE_LIMITS, ASSISTANT_OVERLAY_LIMITS, aiWidthPref, setAiWidth, aiPaneWidthPx, aiOverlayWidthPx, aiOverlayEditable,
+    nudgeAiWidth, applyAiWidthChange, renderPaneSplitter, startAiOverlayResize, applyAiOverlayWidth, onAiOverlayHandleKey,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -5390,6 +5392,41 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
         && !!narrowLayer && !narrowLayer.classList.contains('is-docked')
         && !host.querySelector('.wd-ws .wd-aw-layer')
         && !!narrowLayer.querySelector('.wd-aw-backdrop'))
+    {
+      /* ── B1-1 覆盖层：左缘 .wd-aw-resize 手柄拖宽 / 键盘 / 写 aiWidth 偏好 ── */
+      const nSheet = narrowLayer.querySelector('.wd-aw-sheet')
+      const nHandle = narrowLayer.querySelector('.wd-aw-resize')
+      check('B1-1 覆盖层：左缘有拖宽手柄，宽度走 aiWidth 偏好（默认 420px）',
+        !!nHandle && !!nSheet && nSheet.style.width === '420px' && client.aiOverlayWidthPx() === 420,
+        { handle: !!nHandle, w: nSheet && nSheet.style.width })
+      const origAdd2 = win.addEventListener, origRemove2 = win.removeEventListener
+      const wls2 = {}
+      win.addEventListener = (t, fn) => { (wls2[t] = wls2[t] || []).push(fn) }
+      win.removeEventListener = (t, fn) => { const a = wls2[t] || []; const i = a.indexOf(fn); if (i >= 0) a.splice(i, 1) }
+      const wfire2 = (t, ev) => { for (const fn of (wls2[t] || []).slice()) fn(Object.assign({ type: t, preventDefault() {} }, ev)) }
+      try {
+        fire(nHandle, 'pointerdown', { button: 0, pointerId: 1 })
+        wfire2('pointermove', { clientX: win.innerWidth - 600 })
+        wfire2('pointerup', { clientX: win.innerWidth - 600 })
+        await sleep(5)
+        const nHandle2 = host.querySelector('.wd-aw-resize')
+        check('B1-1 覆盖层：拖手柄到 600px → 面板宽 600px、偏好写入 localStorage',
+          client.aiWidthPref() === 600 && localStorage.getItem('writing-desk:ai-width') === '600'
+            && host.querySelector('.wd-aw-sheet').style.width === '600px' && !!nHandle2,
+          { pref: client.aiWidthPref(), w: host.querySelector('.wd-aw-sheet').style.width })
+        fire(nHandle2, 'keydown', { key: 'ArrowRight', shiftKey: false })
+        await sleep(5)
+        const nSheet3 = host.querySelector('.wd-aw-sheet')
+        check('B1-1 覆盖层：手柄键盘 → 窄 16px（600 → 584）', client.aiWidthPref() === 584 && nSheet3.style.width === '584px', { pref: client.aiWidthPref(), w: nSheet3.style.width })
+        fire(host.querySelector('.wd-aw-resize'), 'dblclick', {})
+        await sleep(5)
+        check('B1-1 覆盖层：双击手柄复原 420px', client.aiWidthPref() === 420 && host.querySelector('.wd-aw-sheet').style.width === '420px', client.aiWidthPref())
+        const iwBackup = win.innerWidth
+        win.innerWidth = 500
+        check('B1-1 覆盖层：< 640px 不可拖（交给 CSS 100vw）', client.aiOverlayEditable() === false)
+        win.innerWidth = iwBackup
+      } finally { win.addEventListener = origAdd2; win.removeEventListener = origRemove2 }
+    }
     host.clientWidth = cwBackup
     client.render(); await sleep(10)
     layer = host.querySelector('.wd-aw-layer')
@@ -6014,6 +6051,82 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('新一轮：助手回答带「复制 / 存为笔记」操作', !!host.querySelector('[data-aw-copy]') && !!host.querySelector('[data-aw-save-note]'))
 
   client.setSeg('draft'); await sleep(20)
+  /* ── B1-1：助手栏独立宽度 aiWidth（320–720，默认 420）；停靠用 ai 分隔条；拖动 / 键盘 / 预算 ── */
+  {
+    const AI = client.ASSISTANT_PANE_LIMITS
+    const dock0 = host.querySelector('.wd-ws .wd-aw-layer.is-pane')
+    check('B1-1：助手栏独立宽度区间 320–720、默认 420（与右栏 280–480 分开）',
+      !!AI && AI.min === 320 && AI.max === 720 && AI.def === 420 && AI.fit === 300 && client.aiWidthPref() === 420, AI)
+    check('B1-1：停靠形态用 .wd-split-ai（不再用 .wd-split-right），默认宽 420px',
+      !!dock0 && dock0.style.width === '420px' && !!host.querySelector('.wd-ws .wd-split-ai') && !host.querySelector('.wd-ws .wd-split-right'),
+      { w: dock0 && dock0.style.width, ai: !!host.querySelector('.wd-ws .wd-split-ai'), right: !!host.querySelector('.wd-ws .wd-split-right') })
+    const origAdd = win.addEventListener, origRemove = win.removeEventListener
+    const wls = {}
+    win.addEventListener = (t, fn) => { (wls[t] = wls[t] || []).push(fn) }
+    win.removeEventListener = (t, fn) => { const a = wls[t] || []; const i = a.indexOf(fn); if (i >= 0) a.splice(i, 1) }
+    const wfire = (t, ev) => { for (const fn of (wls[t] || []).slice()) fn(Object.assign({ type: t, preventDefault() {} }, ev)) }
+    const rw0 = client.S.ui.rightWidth
+    try {
+      S.ui.leftOpen = true; S.ui.outlineWidth = 260; S.ui.rightWidth = 320
+      host.clientWidth = 1400
+      client.render(); await sleep(10)
+      const wsEl = host.querySelector('.wd-ws')
+      wsEl.getBoundingClientRect = () => ({ top: 0, left: 0, bottom: 800, right: 1400, width: 1400, height: 800 })
+      const sp = host.querySelector('.wd-ws .wd-split-ai')
+      fire(sp, 'pointerdown', { button: 0, pointerId: 1 })
+      wfire('pointermove', { clientX: 1400 - 600 })
+      wfire('pointerup', { clientX: 1400 - 600 })
+      await sleep(10)
+      check('B1-1：拖动 ai 分隔条到 600px → 渲染宽 600px、偏好写入 localStorage（aiWidth）',
+        client.aiWidthPref() === 600 && localStorage.getItem('writing-desk:ai-width') === '600'
+          && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '600px'
+          && !!host.querySelector('.wd-ws .wd-split-ai'),
+        { pref: client.aiWidthPref(), w: host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width, ls: localStorage.getItem('writing-desk:ai-width') })
+      fire(host.querySelector('.wd-ws .wd-split-ai'), 'keydown', { key: 'ArrowRight', shiftKey: false })
+      await sleep(10)
+      check('B1-1：分隔条键盘 → 窄 16px（600 → 584）',
+        client.aiWidthPref() === 584 && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '584px',
+        { pref: client.aiWidthPref(), w: host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width })
+      fire(host.querySelector('.wd-ws .wd-split-ai'), 'keydown', { key: 'ArrowLeft', shiftKey: true })
+      await sleep(10)
+      check('B1-1：分隔条键盘 Shift+← 加 64px（584 → 648，受纸面预算夹到 632）',
+        client.aiWidthPref() === 648 && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '632px',
+        { pref: client.aiWidthPref(), w: host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width })
+      fire(host.querySelector('.wd-ws .wd-split-ai'), 'keydown', { key: 'Home' })
+      await sleep(10)
+      check('B1-1：分隔条 Home 复原默认 420px',
+        client.aiWidthPref() === 420 && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '420px',
+        { pref: client.aiWidthPref(), w: host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width })
+      client.setAiWidth(900)
+      check('B1-1：偏好可存到覆盖层上限 920，但停靠形态渲染宽夹在 720', client.aiWidthPref() === 900 && client.aiPaneWidthPx() === 720, { pref: client.aiWidthPref(), px: client.aiPaneWidthPx() })
+      client.setAiWidth(420)
+      // 窗口变窄：纸面预算先压助手栏（1150：左栏 260 + 纸面 480 + 28 → 助手栏最多 382），不写偏好
+      host.clientWidth = 1150
+      client.render(); await sleep(10)
+      const fitLayer = host.querySelector('.wd-ws .wd-aw-layer.is-pane')
+      check('B1-1：窗口变窄先自动压窄助手栏（1150 → 382px）、不写偏好',
+        !!fitLayer && fitLayer.style.width === '382px' && client.aiWidthPref() === 420,
+        { w: fitLayer && fitLayer.style.width, pref: client.aiWidthPref() })
+      host.clientWidth = 1400
+      client.render(); await sleep(10)
+      check('B1-1：窗口恢复后助手栏回到偏好 420px',
+        host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '420px',
+        host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width)
+      // 关闭助手：右栏回到 rightWidth（320），不被 aiWidth 改写
+      client.toggleAssistantV2(); await sleep(10)
+      check('B1-1：关闭助手后右栏走回 .wd-split-right 与 rightWidth（不被 aiWidth 改写）',
+        !!host.querySelector('.wd-ws .wd-split-right') && !host.querySelector('.wd-ws .wd-split-ai')
+          && client.S.ui.rightWidth === 320 && client.aiWidthPref() === 420,
+        { rw: client.S.ui.rightWidth, pref: client.aiWidthPref() })
+      client.S.ui.rightWidth = rw0
+      client.toggleAssistantV2(); await sleep(10)
+      host.clientWidth = 1200
+      client.render(); await sleep(10)
+      check('B1-1：重开助手仍用停靠 + ai 分隔条，宽度 420px',
+        !!host.querySelector('.wd-ws .wd-aw-layer.is-pane') && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '420px'
+          && !!host.querySelector('.wd-ws .wd-split-ai'))
+    } finally { win.addEventListener = origAdd; win.removeEventListener = origRemove }
+  }
   const primDraft = Array.from(host.querySelectorAll('.wd-aw-task.is-primary')).map(b => b.dataset.awTask)
   check('新一轮：③ 章节步骤的主任务 = 检查本节 / AI 规划（其余收进更多）',
     primDraft.includes('section') && primDraft.includes('plan')

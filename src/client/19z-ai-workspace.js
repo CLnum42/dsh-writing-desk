@@ -1901,7 +1901,18 @@
           ),
         ))
       }
-      return h('aside', { class: 'wd-aw-sheet', role: 'dialog', 'aria-label': '助手工作区', 'aria-modal': 'false' }, ...body)
+      const overlayForm = !assistantV2DockedRail()
+      const resizeHandle = overlayForm ? h('div', {
+        class: 'wd-aw-resize', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': '拖动调整助手面板宽度',
+        title: '拖动调整助手面板宽度（340–920px）；双击恢复默认 420px', tabindex: '0', dataset: { awResize: '1' },
+        onPointerdown: e => startAiOverlayResize(e),
+        onDblclick: () => { if (typeof applyAiOverlayWidth === 'function') applyAiOverlayWidth(resizeHandle, ASSISTANT_PANE_LIMITS.def) },
+        onKeydown: e => onAiOverlayHandleKey(e, resizeHandle),
+      }) : null
+      const sheetProps = { class: 'wd-aw-sheet', role: 'dialog', 'aria-label': '助手工作区', 'aria-modal': 'false' }
+      // 覆盖层宽度走 aiWidth 偏好（与停靠形态共用）；< 640px 时不写 inline 宽度，交给 CSS 的 100vw
+      if (overlayForm && (typeof aiOverlayEditable !== 'function' || aiOverlayEditable())) sheetProps.style = { width: aiOverlayWidthPx() + 'px' }
+      return h('aside', sheetProps, resizeHandle, ...body)
     }
 
     function renderAssistantWorkspaceLayer() {
@@ -1918,7 +1929,7 @@
     /** 宽屏：助手接管右栏（和原来的规划 / 文献 / 注释右栏同一个位置、同一个宽度），不再在右边再长出一栏。 */
     function renderAssistantV2DockPane() {
       if (!assistantV2DockedRail()) return null
-      const wrap = h('div', { class: 'wd-aw-layer is-docked is-pane', dataset: { assistantV2: '1', awDocked: '1' }, style: { width: paneWidthPx('right') + 'px' } }, assistantV2SheetNode())
+      const wrap = h('div', { class: 'wd-aw-layer is-docked is-pane', dataset: { assistantV2: '1', awDocked: '1' }, style: { width: aiPaneWidthPx() + 'px' } }, assistantV2SheetNode())
       assistantV2WireListScroll()
       return wrap
     }
