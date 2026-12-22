@@ -146,7 +146,7 @@
           if (p && typeof p === 'object') {
             if (p.mode === 'library' || p.mode === 'body') S.ui.mode = p.mode
             if (p.bodyPane === false) S.ui.bodyPane = false
-            if (['notes', 'annos', 'refs', 'files'].includes(p.libTab)) S.ui.libTab = p.libTab   // 四页签：笔记 / 批注 / 文献 / 资料（'files' 现为「资料」）
+            if (['notes', 'annos', 'refs', 'files', 'chats'].includes(p.libTab)) S.ui.libTab = p.libTab   // 五页签：笔记 / 批注 / 文献 / 资料 / 对话
             if (p.leftOpen === false) panePrefs.left = false
             if (p.rightOpen === false) panePrefs.right = false
             if (p.focusMode === true) S.ui.focusMode = true

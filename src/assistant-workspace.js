@@ -8,13 +8,13 @@
 import { createHash, randomBytes } from 'node:crypto'
 
 export const ASSISTANT_WORKSPACE_SCHEMA = 1
-export const WORKSPACE_SESSIONS_LIMIT = 50
-export const WORKSPACE_MESSAGES_LIMIT = 200
+export const WORKSPACE_SESSIONS_LIMIT = 200   // B3-2：50 → 200（写整本书的对话量）
+export const WORKSPACE_MESSAGES_LIMIT = 500   // B3-2：200 → 500
 export const WORKSPACE_ARTIFACTS_LIMIT = 200
 export const WORKSPACE_MESSAGE_CHARS_LIMIT = 12000
 export const WORKSPACE_EXCERPT_CHARS_LIMIT = 4000
 export const WORKSPACE_PAYLOAD_CHARS_LIMIT = 200000
-export const WORKSPACE_TOTAL_CHARS_LIMIT = 3000000
+export const WORKSPACE_TOTAL_CHARS_LIMIT = 8000000   // B3-2：300 万 → 800 万字符
 
 export const WORKSPACE_OBJECT_KINDS = Object.freeze([
   'chapter', 'subtree', 'chapters', 'selection', 'note', 'note-group', 'full', 'project',
@@ -391,10 +391,14 @@ export function normalizeAssistantWorkspace(raw, { now = nowIso() } = {}) {
     }
     const pins = normalizePinList(rs.pins)
     if (pins.length) sessionOut.pins = pins
+    if (rs.pinned === true) sessionOut.pinned = true
     sessions.push(sessionOut)
   }
   if (sessions.length > WORKSPACE_SESSIONS_LIMIT) {
-    const keep = new Set(recentFirstByUpdatedAt(sessions).slice(0, WORKSPACE_SESSIONS_LIMIT).map(s => s.id))
+    // B3-2：超出上限时星标会话优先保留（免于按时间淘汰），其余按最近更新补足名额
+    const pinned = recentFirstByUpdatedAt(sessions.filter(s => s.pinned === true))
+    const rest = recentFirstByUpdatedAt(sessions.filter(s => s.pinned !== true))
+    const keep = new Set([...pinned, ...rest].slice(0, WORKSPACE_SESSIONS_LIMIT).map(s => s.id))
     sessions = sessions.filter(s => keep.has(s.id))
   }
   const knownSessions = new Set(sessions.map(s => s.id))
@@ -420,9 +424,9 @@ export function normalizeAssistantWorkspace(raw, { now = nowIso() } = {}) {
     sessions,
     artifacts,
   }
-  // 总字符预算：超限从最旧会话开始丢（连带其成果）；极端输入不无限膨胀。新写入由操作函数先检查限额。
+  // 总字符预算：超限从最旧的「非星标」会话开始丢（连带其成果）；星标会话不淘汰，极端输入也不无限膨胀。
   if (workspaceCharCount(doc) > WORKSPACE_TOTAL_CHARS_LIMIT) {
-    const byAge = [...sessions].sort((a, b) => String(a.updatedAt).localeCompare(String(b.updatedAt)))
+    const byAge = [...sessions].filter(s => s.pinned !== true).sort((a, b) => String(a.updatedAt).localeCompare(String(b.updatedAt)))
     for (const s of byAge) {
       if (workspaceCharCount(doc) <= WORKSPACE_TOTAL_CHARS_LIMIT) break
       doc.sessions = doc.sessions.filter(x => x.id !== s.id)
@@ -457,8 +461,10 @@ export function updateAssistantSession(workspace, sid, patch = {}, { now = nowIs
   const hasTitle = Object.prototype.hasOwnProperty.call(patch, 'title')
   const hasActive = Object.prototype.hasOwnProperty.call(patch, 'active')
   const hasPins = Object.prototype.hasOwnProperty.call(patch, 'pins')
-  if (!hasTitle && !hasActive && !hasPins) fail('ASSISTANT_SESSION_PATCH_EMPTY', '没有可更新的会话字段')
+  const hasPinned = Object.prototype.hasOwnProperty.call(patch, 'pinned')
+  if (!hasTitle && !hasActive && !hasPins && !hasPinned) fail('ASSISTANT_SESSION_PATCH_EMPTY', '没有可更新的会话字段')
   if (hasTitle && !String(patch.title || '').trim()) fail('ASSISTANT_SESSION_TITLE_EMPTY', '会话标题不能为空')
+  if (hasPinned && typeof patch.pinned !== 'boolean') fail('ASSISTANT_SESSION_PINNED_INVALID', '星标必须是布尔值')
   let pins = null
   if (hasPins) {
     if (!Array.isArray(patch.pins)) fail('ASSISTANT_PINS_INVALID', '钉住参考必须是数组')
@@ -472,7 +478,12 @@ export function updateAssistantSession(workspace, sid, patch = {}, { now = nowIs
     if (pins.length) next.sessions[i].pins = pins
     else delete next.sessions[i].pins
   }
-  next.sessions[i].updatedAt = at
+  if (hasPinned) {
+    if (patch.pinned) next.sessions[i].pinned = true
+    else delete next.sessions[i].pinned
+  }
+  // 星标 / 切换激活不改 updatedAt（不因星标改变列表时间顺序）；改名才刷新
+  if (hasTitle) next.sessions[i].updatedAt = at
   if (hasActive) {
     if (patch.active) next.activeSessionId = sid
     else if (next.activeSessionId === sid) next.activeSessionId = ''
@@ -503,6 +514,11 @@ export function appendAssistantMessage(workspace, sid, rawMessage, { now = nowIs
   const next = fresh(doc, msg.at)
   const cur = doc.sessions[i]
   next.sessions[i] = { ...cur, updatedAt: msg.at, messages: [...cur.messages, msg].slice(-WORKSPACE_MESSAGES_LIMIT) }
+  // B3：自动标题——会话标题仍是默认「新对话」且这是第一条用户消息时，用问题前 24 字作标题（不调模型，作者可改）
+  if (msg.role === 'user' && (!trimText(cur.title) || cur.title === '新对话') && !cur.messages.some(m => m.role === 'user')) {
+    const auto = trimText(String(msg.content || '').replace(/\s+/g, ' ').trim(), 24)
+    if (auto) next.sessions[i].title = auto
+  }
   return { workspace: normalizeAssistantWorkspace(next, { now }), message: msg }
 }
 
@@ -536,6 +552,19 @@ export function updateAssistantMessage(workspace, sid, mid, patch = {}, { now = 
   next.sessions[i].updatedAt = now
   return { workspace: normalizeAssistantWorkspace(next, { now }), message: next.sessions[i].messages[mi] }
 }
+
+/** B3：删除单条消息（不级联删除其他消息；删后会话保留，可继续用）。 */
+export function deleteAssistantMessage(workspace, sid, mid, { now = nowIso() } = {}) {
+  const doc = normalizeAssistantWorkspace(workspace, { now })
+  const i = sessionIndex(doc, sid)
+  if (i < 0) fail('ASSISTANT_SESSION_NOT_FOUND', '会话不存在', 404)
+  const mi = doc.sessions[i].messages.findIndex(m => m.id === mid)
+  if (mi < 0) fail('ASSISTANT_MESSAGE_NOT_FOUND', '消息不存在', 404)
+  const next = fresh(doc, now)
+  next.sessions[i] = { ...doc.sessions[i], updatedAt: now, messages: doc.sessions[i].messages.filter(m => m.id !== mid) }
+  return { workspace: normalizeAssistantWorkspace(next, { now }), deletedMessageId: mid }
+}
+
 
 /** 根据成果项状态派生成果的汇总状态。单项已应用而仍有待处理项 → partially_applied。 */
 export function deriveArtifactStatus(items) {

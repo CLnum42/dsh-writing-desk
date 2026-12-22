@@ -242,6 +242,10 @@ function makeFetch() {
       if (body.baseRevision != null && Number(body.baseRevision) !== doc.revision) return json({ error: '工作区冲突', code: 'ASSISTANT_WORKSPACE_CONFLICT', currentRevision: doc.revision }, 409)
       if (typeof body.title === 'string' && body.title.trim()) session.title = body.title.trim()
       if (Object.prototype.hasOwnProperty.call(body || {}, 'active')) doc.activeSessionId = body.active ? session.id : ''
+      if (typeof body.pinned === 'boolean') {
+        if (body.pinned) session.pinned = true
+        else delete session.pinned
+      }
       if (Array.isArray(body.pins)) {
         const seenPin = new Set(); const pins = []
         for (const p of body.pins) {
@@ -255,8 +259,20 @@ function makeFetch() {
         if (pins.length) session.pins = pins
         else delete session.pins
       }
-      session.updatedAt = awStamp(); doc.revision++; doc.updatedAt = session.updatedAt
+      // 与真实服务端一致：星标 / 切激活不改 updatedAt，只有改名才刷新时间
+      if (typeof body.title === 'string' && body.title.trim()) session.updatedAt = awStamp()
+      doc.revision++; doc.updatedAt = awStamp()
       return awReply(doc, { session })
+    }
+    if (awSessHit && method === 'DELETE') {
+      const doc = awDoc(); const idx = doc.sessions.findIndex(s => s.id === awSessHit[1])
+      if (idx < 0) return json({ error: '会话不存在' }, 404)
+      if (body && body.baseRevision != null && Number(body.baseRevision) !== doc.revision) return json({ error: '工作区冲突', code: 'ASSISTANT_WORKSPACE_CONFLICT', currentRevision: doc.revision }, 409)
+      doc.sessions.splice(idx, 1)
+      doc.artifacts = (doc.artifacts || []).filter(a => a.sessionId !== awSessHit[1])
+      if (doc.activeSessionId === awSessHit[1]) doc.activeSessionId = doc.sessions.length ? [...doc.sessions].sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))[0].id : ''
+      doc.revision++; doc.updatedAt = awStamp()
+      return awReply(doc, { deletedSessionId: awSessHit[1] })
     }
     const awMsgHit = p.match(/^\/projects\/p1\/assistant\/sessions\/([\w-]+)\/messages$/)
     if (awMsgHit && method === 'POST') {
@@ -273,6 +289,10 @@ function makeFetch() {
       if (Array.isArray(body.readRequests) && body.readRequests.length) { msg.readRequests = JSON.parse(JSON.stringify(body.readRequests)); msg.readState = body.readState || 'pending'; if (body.readQuestion) msg.readQuestion = String(body.readQuestion) }
       if (body.origin) msg.origin = String(body.origin)
       if (body.error) msg.error = String(body.error)
+      // B3：自动标题——标题仍是默认「新对话」且这是第一条用户消息时，取问题前 24 字
+      if (msg.role === 'user' && (session.title === '新对话' || !String(session.title || '').trim()) && !session.messages.some(m => m.role === 'user')) {
+        session.title = String(msg.content || '').replace(/\s+/g, ' ').trim().slice(0, 24)
+      }
       session.messages.push(msg); session.updatedAt = at; doc.revision++; doc.updatedAt = at
       return awReply(doc, { message: msg })
     }
@@ -494,10 +514,26 @@ function makeFetch() {
     }
     {
       const mm = p.match(/^\/projects\/p1\/assistant\/sessions\/([\w-]+)\/messages\/([\w-]+)$/)
-      if (mm && method === 'PATCH') {
-        const ses = (server.aiWorkspace && server.aiWorkspace.sessions || []).find(x => x.id === mm[1])
+      if (mm && method === 'DELETE') {
+        const doc = awDoc(); const ses = doc.sessions.find(x => x.id === mm[1])
         const msg = ses && (ses.messages || []).find(x => x.id === mm[2])
         if (!ses || !msg) return json({ error: '消息不存在', code: 'ASSISTANT_MESSAGE_NOT_FOUND' }, 404)
+        if (body && body.baseRevision != null && Number(body.baseRevision) !== doc.revision) return json({ error: '工作区冲突', code: 'ASSISTANT_WORKSPACE_CONFLICT', currentRevision: doc.revision }, 409)
+        ses.messages = ses.messages.filter(x => x.id !== mm[2])
+        doc.revision++; doc.updatedAt = awStamp()
+        return awReply(doc, { deletedMessageId: mm[2] })
+      }
+      if (mm && method === 'PATCH') {
+        const doc = awDoc()
+        const ses = doc.sessions.find(x => x.id === mm[1])
+        const msg = ses && (ses.messages || []).find(x => x.id === mm[2])
+        if (!ses || !msg) return json({ error: '消息不存在', code: 'ASSISTANT_MESSAGE_NOT_FOUND' }, 404)
+        if (body && body.baseRevision != null && Number(body.baseRevision) !== doc.revision) return json({ error: '工作区冲突', code: 'ASSISTANT_WORKSPACE_CONFLICT', currentRevision: doc.revision }, 409)
+        if (Object.prototype.hasOwnProperty.call(body || {}, 'content')) {
+          const nc = String(body.content || '')
+          if (!nc.trim()) return json({ error: '消息内容不能为空', code: 'ASSISTANT_MESSAGE_EMPTY' }, 400)
+          msg.content = nc; msg.editedAt = '2026-12-22T03:00:00.000Z'
+        }
         if (Object.prototype.hasOwnProperty.call(body || {}, 'readState')) {
           if (!msg.readRequests || !msg.readRequests.length) return json({ error: '该消息没有阅读申请', code: 'ASSISTANT_READ_NOT_FOUND' }, 400)
           if (!['pending', 'done', 'dismissed'].includes(body.readState)) return json({ error: '无效的阅读状态', code: 'ASSISTANT_READ_STATE_INVALID' }, 400)
@@ -1274,6 +1310,9 @@ const factorySrc = `
     openMaterialPeek, materialPeekPreviewable, materialPeekPageOf, openNotePeekModal,
     assistantV2PinCandidates, assistantV2PinFromRef, assistantV2PinKey, assistantV2AddPins, assistantV2RemovePin,
     assistantV2ReadCard, assistantV2ReadRequestLabel, assistantV2AcceptRead, assistantV2DismissRead,
+    libChatsReset, libChatsWorkspace, libChatsSessions, libChatsObjectLabel, libChatsOpen, libChatsContinue,
+    libChatsRename, libChatsToggleStar, libChatsDeleteSession, libChatsEditStart, libChatsEditCancel, libChatsEditSave,
+    libChatsDeleteMessage, libChatsSaveNote, libChatsVisibleSessions, libChatsEnabled,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -5336,7 +5375,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   client.closeAiDrawer(); await sleep(10)
   // 素材列表类型筛选含「AI 对话」
   const libSrcForAi = fs.readFileSync(path.join(dir, '19e-render-library.js'), 'utf8')
-  check('第三批 #16：笔记类型定义与筛选新增 AI 对话（独立于本地笔记）', /\['ai-chat', 'AI 对话'\]/.test(libSrcForAi) && /if \(n\.kind === 'ai-chat'\) return 'ai-chat'/.test(libSrcForAi) && /k === 'ai-chat'/.test(libSrcForAi), '')
+  check('第三批 #16：笔记类型定义与筛选新增 对话摘录（ai-chat，独立于本地笔记；B3 改名）', /\['ai-chat', '对话摘录'\]/.test(libSrcForAi) && /if \(n\.kind === 'ai-chat'\) return 'ai-chat'/.test(libSrcForAi) && /k === 'ai-chat'/.test(libSrcForAi), '')
 
   /* ── 批次二：AI 对话历史恢复与清空确认 ── */
   {
@@ -6066,6 +6105,243 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   client.closeAssistantV2(); await sleep(5)
   client.saveAppPrefs({ assistantWorkspaceV2: oldPref === true, aiRetainChats: oldRetain !== false })
   client.assistantV2PrefChanged(oldPref === true); await sleep(260)
+  if (oldAiWorkspace === undefined) delete server.aiWorkspace
+  else server.aiWorkspace = oldAiWorkspace
+  client.render()
+}
+
+/* ── B3：素材「对话」页签（列表 / 详情 / 编辑 / 删除 / 星标 / 搜索 / 继续对话 / 存笔记 / 停靠规则 / 关闭保存提示） ── */
+{
+  const oldPref = client.appPref('assistantWorkspaceV2', false)
+  const oldRetain = client.appPref('aiRetainChats', true)
+  const oldAiWorkspace = server.aiWorkspace
+  const oldLeftWidth = host.clientWidth
+  client.saveAppPrefs({ assistantWorkspaceV2: true, aiRetainChats: true })
+  client.closeAssistantV2(); await sleep(5)
+  const refC1 = [
+    { refId: 'r_c1', sourceType: 'chapter', sourceId: 'c2', label: '章节正文', title: '第二章 文献综述', locator: '第 1 段', excerpt: '综述摘录 c2', chars: 6, mode: 'fixed', included: true, citeIndex: 1, origin: 'object' },
+  ]
+  const mkChatWs = () => ({
+    schema: 1, revision: 5, activeSessionId: 's_c1', updatedAt: '2026-12-20T12:00:00.000Z',
+    sessions: [
+      { id: 's_c1', title: '新对话', createdAt: '2026-12-20T10:00:00.000Z', updatedAt: '2026-12-20T10:00:00.000Z',
+        messages: [
+          { id: 'm_c1', role: 'user', at: '2026-12-20T10:00:00.000Z', content: '帮我看看这章的结构', refs: refC1, turn: { id: 't_c1', object: { kind: 'chapter', targetId: 'c2', title: '第二章 文献综述' } } },
+          { id: 'm_c2', role: 'assistant', at: '2026-12-20T10:01:00.000Z', content: '回答一：建议**先补综述**。[R1]', status: 'done', model: { provider: 'mock', model: 'mock-fast' } },
+        ] },
+      { id: 's_c2', title: '另一段对话', pinned: true, createdAt: '2026-12-19T09:00:00.000Z', updatedAt: '2026-12-19T09:00:00.000Z',
+        messages: [
+          { id: 'm_c3', role: 'user', at: '2026-12-19T09:00:00.000Z', content: '整本书的结论怎么收', turn: { id: 't_c2', object: { kind: 'project' } } },
+          { id: 'm_c4', role: 'assistant', at: '2026-12-19T09:01:00.000Z', content: '回答二：从问题意识收束。', status: 'done' },
+        ] },
+    ],
+    artifacts: [{ id: 'art_c1', sessionId: 's_c1', type: 'answer', title: '成果甲', status: 'ready', payload: { kind: 'answer', summary: '成果摘要甲' } }],
+  })
+  server.aiWorkspace = mkChatWs()
+  await client.selectProject('p1'); await sleep(35)
+  client.libChatsReset()
+  client.closeAssistantV2(); await sleep(5)
+  S.ui.mode = 'library'; S.ui.noteView = 'list'; S.ui.libTab = 'chats'; S.ui.libDetail = null
+  S.ui.chatScope = 'all'; S.ui.chatFilter = ''
+  S.ui.leftOpen = true; S.ui.rightOpen = true
+  client.render(); await sleep(40)
+
+  // 1) 页签 + 列表（星标置顶 / 当前激活 / 对象标签 / 条数）
+  const chatTabBtn = host.querySelector('.wd-lib-tab-chat')
+  check('B3：素材页签行出现「对话」页签，计数取 workspace.sessions 数量',
+    !!chatTabBtn && textOf(chatTabBtn).includes('对话') && textOf(chatTabBtn).includes('2'), chatTabBtn && textOf(chatTabBtn))
+  let chatRows = host.querySelectorAll('[data-chat-row]')
+  check('B3：对话列表：星标会话置顶（★），当前激活会话带标记，行内显示 对象标签 / 条数',
+    chatRows.length === 2 && chatRows[0].dataset.chatRow === 's_c2' && chatRows[0].dataset.chatPinned === '1'
+      && textOf(chatRows[0]).includes('★') && textOf(chatRows[0]).includes('项目') && textOf(chatRows[0]).includes('2 条')
+      && chatRows[1].dataset.chatRow === 's_c1' && chatRows[1].dataset.chatActive === '1'
+      && textOf(chatRows[1]).includes('章节 · 第二章 文献综述'),
+    chatRows.map(r => textOf(r)))
+  check('B3：左导航有 全部对话 / 已星标 / 按对象类型（章节 / 全文 / 素材 / 项目）与搜索框、清除筛选',
+    !!host.querySelector('[data-chat-scope="all"]') && !!host.querySelector('[data-chat-scope="starred"]')
+      && !!host.querySelector('[data-chat-scope="chapter"]') && !!host.querySelector('[data-chat-scope="project"]')
+      && !!host.querySelector('[data-chat-search]') && !!host.querySelector('[data-chat-clear]')
+      && textOf(host.querySelector('[data-chat-scope="all"]')).includes('2')
+      && textOf(host.querySelector('[data-chat-scope="starred"]')).includes('1'))
+  check('B3：未选会话时右栏显示「对话详情」空状态', !!host.querySelector('.wd-chats-detail-empty') && textOf(host.querySelector('.wd-chats-detail-empty')).includes('从中间选一段对话'))
+
+  // 2) 筛分类 / 搜索（标题 + 消息正文）
+  fire(host.querySelector('[data-chat-scope="starred"]'), 'click', { target: host.querySelector('[data-chat-scope="starred"]') }); await sleep(10)
+  chatRows = host.querySelectorAll('[data-chat-row]')
+  check('B3：左栏「已星标」只列星标会话', chatRows.length === 1 && chatRows[0].dataset.chatRow === 's_c2', chatRows.map(r => r.dataset.chatRow))
+  fire(host.querySelector('[data-chat-scope="all"]'), 'click', { target: host.querySelector('[data-chat-scope="all"]') }); await sleep(10)
+  const chatSearch = host.querySelector('[data-chat-search]')
+  chatSearch.value = '从问题意识收束'; fire(chatSearch, 'input', { target: chatSearch }); await sleep(10)
+  chatRows = host.querySelectorAll('[data-chat-row]')
+  check('B3：搜索匹配消息正文（不只标题），无匹配时给说明', chatRows.length === 1 && chatRows[0].dataset.chatRow === 's_c2', chatRows.map(r => r.dataset.chatRow))
+  chatSearch.value = '不存在关键词zzz'; fire(chatSearch, 'input', { target: chatSearch }); await sleep(10)
+  check('B3：搜索无结果时显示空状态说明', host.querySelectorAll('[data-chat-row]').length === 0 && textOf(host.querySelector('[data-chat-list]')).includes('没有对话'))
+  chatSearch.value = ''; fire(chatSearch, 'input', { target: chatSearch }); await sleep(10)
+
+  // 3) 点会话 → 右栏详情（复用消息渲染：Markdown / 引用可点 / 成果卡 / 逐条编辑删除 / 底部操作）
+  const rowC1 = host.querySelector('[data-chat-row="s_c1"]')
+  fire(rowC1, 'click', { target: rowC1 }); await sleep(25)
+  const chatDetail = host.querySelector('[data-chat-detail="s_c1"]')
+  const detailMsgs = host.querySelectorAll('[data-chat-msgs] .wd-aw-msg')
+  check('B3：点会话在右栏打开详情（标题输入框 / 对象标签 / 消息数 / 消息流复用助手渲染）',
+    !!chatDetail && chatDetail.querySelector('[data-chat-title-input]').value === '新对话'
+      && textOf(chatDetail).includes('章节 · 第二章 文献综述') && textOf(chatDetail).includes('2 条消息')
+      && detailMsgs.length === 2 && textOf(chatDetail).includes('回答一') && textOf(chatDetail).includes('建议')
+      && !!chatDetail.querySelector('[data-aw-cite]') && String(chatDetail.querySelector('[data-aw-cite]').title || '').includes('第二章 文献综述'),
+    chatDetail && textOf(chatDetail).slice(0, 200))
+  check('B3：详情里用户与助手消息都有 编辑 / 删除 操作；底部有 继续这段对话 / 存为笔记 / 删除对话；关联成果折叠显示',
+    chatDetail.querySelectorAll('[data-aw-msg-edit]').length === 2 && chatDetail.querySelectorAll('[data-aw-msg-delete]').length === 2
+      && !!chatDetail.querySelector('[data-chat-continue]') && !!chatDetail.querySelector('[data-chat-save-note]') && !!chatDetail.querySelector('[data-chat-delete]')
+      && !!chatDetail.querySelector('[data-chat-arts]') && textOf(chatDetail.querySelector('[data-chat-arts]')).includes('成果甲'))
+
+  // 4) 重命名（行内「重命名」→ 弹窗保存 → PATCH 会话 title）
+  const beforeRename = calls.length
+  const renameBtn = host.querySelector('[data-chat-rename="s_c1"]')
+  fire(renameBtn, 'click', { target: renameBtn }); await sleep(10)
+  const renameModal = doc.body.querySelector('.wd-modal')
+  const renameInput = renameModal && renameModal.querySelector('[data-chat-rename-input]')
+  check('B3：行内「重命名」打开弹窗并回显原标题', !!renameModal && textOf(renameModal).includes('重命名对话') && !!renameInput && renameInput.value === '新对话')
+  if (renameInput) renameInput.value = '绪论的结构问题（改名）'
+  const renameSave = renameModal && renameModal.querySelector('[data-chat-rename-save]')
+  if (renameSave) fire(renameSave, 'click', { target: renameSave })
+  await sleep(30)
+  const renameCall = calls.slice(beforeRename).find(c => c.method === 'PATCH' && c.path === '/projects/p1/assistant/sessions/s_c1' && c.body && c.body.title)
+  check('B3：重命名保存 → PATCH 会话 title（带 baseRevision），列表与详情标题同步',
+    !!renameCall && renameCall.body.title === '绪论的结构问题（改名）' && typeof renameCall.body.baseRevision === 'number'
+      && textOf(host.querySelector('[data-chat-row="s_c1"]')).includes('绪论的结构问题（改名）')
+      && host.querySelector('[data-chat-detail="s_c1"] [data-chat-title-input]').value === '绪论的结构问题（改名）',
+    renameCall && renameCall.body)
+  // 详情头部改标题 + 星标按钮
+  const titleSaveBtn = host.querySelector('[data-chat-title-save]')
+  fire(titleSaveBtn, 'click', { target: titleSaveBtn }); await sleep(25)
+  const starToggle = host.querySelector('[data-chat-star-toggle]')
+  const beforeStar = calls.length
+  fire(starToggle, 'click', { target: starToggle }); await sleep(25)
+  const starCall = calls.slice(beforeStar).find(c => c.method === 'PATCH' && c.path === '/projects/p1/assistant/sessions/s_c1' && c.body && c.body.pinned === true)
+  chatRows = host.querySelectorAll('[data-chat-row]')
+  check('B3：详情点「☆ 星标」→ PATCH pinned=true，该会话置顶且行首带 ★',
+    !!starCall && chatRows[0].dataset.chatRow === 's_c1' && chatRows[0].dataset.chatPinned === '1' && textOf(chatRows[0]).includes('★'),
+    { starCall: starCall && starCall.body, order: chatRows.map(r => r.dataset.chatRow) })
+
+  // 5) 编辑消息：打开编辑框 → 保存（PATCH content，editedAt，显示已编辑）→ 空内容被拦
+  const editBtns = host.querySelectorAll('[data-chat-detail="s_c1"] [data-aw-msg-edit]')
+  fire(editBtns[0], 'click', { target: editBtns[0] }); await sleep(10)
+  let editBox = host.querySelector('[data-chat-edit]')
+  check('B3：点「编辑」消息变成编辑框（回显原文，带保存 / 取消）',
+    !!editBox && editBox.dataset.chatEdit === 'm_c1' && editBox.querySelector('[data-chat-edit-input]').value === '帮我看看这章的结构'
+      && !!editBox.querySelector('[data-chat-edit-save]') && !!editBox.querySelector('[data-chat-edit-cancel]'))
+  let editInput = editBox && editBox.querySelector('[data-chat-edit-input]')
+  if (editInput) { editInput.value = '   '; fire(editInput, 'input', { target: editInput }) }
+  const beforeEmptyEdit = calls.length
+  fire(host.querySelector('[data-chat-edit-save]'), 'click', { target: host.querySelector('[data-chat-edit-save]') }); await sleep(15)
+  check('B3：编辑内容为空 → 不发送 PATCH，编辑框留在原处并提示',
+    !calls.slice(beforeEmptyEdit).some(c => c.method === 'PATCH' && /messages/.test(c.path))
+      && !!host.querySelector('[data-chat-edit]') && textOf(host.querySelector('[data-chat-edit]')).includes('消息内容不能为空'))
+  editInput = host.querySelector('[data-chat-edit-input]')
+  if (editInput) { editInput.value = '帮我看看这章的结构（已校订）'; fire(editInput, 'input', { target: editInput }) }
+  const beforeEditSave = calls.length
+  fire(host.querySelector('[data-chat-edit-save]'), 'click', { target: host.querySelector('[data-chat-edit-save]') }); await sleep(25)
+  const editCall = calls.slice(beforeEditSave).find(c => c.method === 'PATCH' && c.path === '/projects/p1/assistant/sessions/s_c1/messages/m_c1')
+  const wsAfterEdit = client.libChatsWorkspace()
+  const msgAfterEdit = wsAfterEdit.sessions.find(x => x.id === 's_c1').messages.find(m => m.id === 'm_c1')
+  check('B3：保存编辑 → PATCH content（带 baseRevision），editedAt 写入，详情显示新内容与「已编辑」提示，编辑框关闭',
+    !!editCall && editCall.body.content === '帮我看看这章的结构（已校订）' && typeof editCall.body.baseRevision === 'number'
+      && msgAfterEdit.content === '帮我看看这章的结构（已校订）' && !!msgAfterEdit.editedAt
+      && !host.querySelector('[data-chat-edit]')
+      && textOf(host.querySelector('[data-chat-detail="s_c1"] [data-chat-msgs]')).includes('已校订')
+      && host.querySelector('[data-chat-detail="s_c1"] [data-aw-msg="m_c1"]').className.includes('is-edited'),
+    editCall && editCall.body)
+
+  // 6) 删除单条消息（确认弹窗 → DELETE 消息）
+  const delMsgBtns = host.querySelectorAll('[data-chat-detail="s_c1"] [data-aw-msg-delete="m_c2"]')
+  const beforeDelMsg = calls.length
+  fire(delMsgBtns[0], 'click', { target: delMsgBtns[0] }); await sleep(10)
+  const delMsgModal = doc.body.querySelector('.wd-modal')
+  check('B3：删除消息先弹确认（说明只删这一条、保留其余消息与会话）',
+    !!delMsgModal && textOf(delMsgModal).includes('删除这条消息') && textOf(delMsgModal).includes('删除这条回答')
+      && !calls.slice(beforeDelMsg).some(c => c.method === 'DELETE'))
+  const delMsgConfirm = delMsgModal && [...delMsgModal.querySelectorAll('.wd-btn')].find(b => textOf(b) === '删除')
+  if (delMsgConfirm) fire(delMsgConfirm, 'click', { target: delMsgConfirm })
+  await sleep(30)
+  const delMsgCall = calls.slice(beforeDelMsg).find(c => c.method === 'DELETE' && c.path === '/projects/p1/assistant/sessions/s_c1/messages/m_c2')
+  check('B3：确认后 DELETE 单条消息（带 baseRevision），列表条数减 1，会话保留',
+    !!delMsgCall && typeof delMsgCall.body.baseRevision === 'number'
+      && client.libChatsWorkspace().sessions.some(s => s.id === 's_c1')
+      && client.libChatsWorkspace().sessions.find(s => s.id === 's_c1').messages.length === 1
+      && textOf(host.querySelector('[data-chat-row="s_c1"]')).includes('1 条'),
+    delMsgCall && delMsgCall.body)
+
+  // 7) 整段存为笔记（POST notes：kind ai-chat / 标题「对话摘录 · …」/ 含全部消息）
+  const beforeSaveNote = calls.length
+  const saveNoteBtn = host.querySelector('[data-chat-detail="s_c1"] [data-chat-save-note]')
+  fire(saveNoteBtn, 'click', { target: saveNoteBtn }); await sleep(25)
+  const saveNoteCall = calls.slice(beforeSaveNote).find(c => c.method === 'POST' && c.path === '/projects/p1/notes')
+  check('B3：点「存为笔记」→ POST notes（kind ai-chat，标题以「对话摘录 · 」开头，正文含问答，进收件箱）',
+    !!saveNoteCall && saveNoteCall.body.kind === 'ai-chat' && String(saveNoteCall.body.title).startsWith('对话摘录 · ')
+      && String(saveNoteCall.body.content).includes('【问】') && String(saveNoteCall.body.content).includes('已校订'),
+    saveNoteCall && saveNoteCall.body && saveNoteCall.body.title)
+
+  // 8) 继续这段对话：切到该会话 + 恢复 object + 打开助手
+  const beforeContinue = calls.length
+  const continueBtn = host.querySelector('[data-chat-detail="s_c1"] [data-chat-continue]')
+  fire(continueBtn, 'click', { target: continueBtn }); await sleep(45)
+  check('B3：点「继续这段对话」→ 打开助手、激活该会话并恢复它的对象（章节 c2）',
+    client.assistantV2State.open === true && client.assistantV2State.workspace.activeSessionId === 's_c1'
+      && client.assistantV2State.object && client.assistantV2State.object.kind === 'chapter' && client.assistantV2State.object.targetId === 'c2',
+    { open: client.assistantV2State.open, active: client.assistantV2State.workspace && client.assistantV2State.workspace.activeSessionId, obj: client.assistantV2State.object })
+  client.closeAssistantV2(); await sleep(20)
+
+  // 9) 删除整个会话（确认弹窗 → DELETE 会话；详情回到空状态）
+  const beforeDelSess = calls.length
+  const delSessBtn = host.querySelector('[data-chat-row-delete="s_c2"]')
+  fire(delSessBtn, 'click', { target: delSessBtn }); await sleep(10)
+  const delSessModal = doc.body.querySelector('.wd-modal')
+  check('B3：删除对话先弹确认（说明会一起删除消息与关联成果）', !!delSessModal && textOf(delSessModal).includes('删除对话') && textOf(delSessModal).includes('另一段对话'))
+  const delSessConfirm = delSessModal && [...delSessModal.querySelectorAll('.wd-btn')].find(b => textOf(b) === '删除')
+  if (delSessConfirm) fire(delSessConfirm, 'click', { target: delSessConfirm })
+  await sleep(30)
+  const delSessCall = calls.slice(beforeDelSess).find(c => c.method === 'DELETE' && c.path === '/projects/p1/assistant/sessions/s_c2')
+  check('B3：确认后 DELETE 会话，列表剩 1 段，被删会话从 workspace 消失',
+    !!delSessCall && client.libChatsWorkspace().sessions.length === 1 && !client.libChatsWorkspace().sessions.some(s => s.id === 's_c2')
+      && host.querySelectorAll('[data-chat-row]').length === 1,
+    delSessCall && delSessCall.body)
+
+  // 10) 宽屏停靠规则：awDock 为真时右侧是助手，点会话直接切到助手打开该会话（不在右栏开详情）
+  host.clientWidth = 1400
+  server.aiWorkspace = mkChatWs()
+  client.libChatsReset(); client.closeAssistantV2(); await sleep(5)
+  S.ui.libTab = 'chats'; S.ui.libDetail = null
+  client.toggleAssistantV2(); await sleep(90)
+  check('B3：宽屏助手停靠时，素材对话页签右栏渲染为助手面板（列表仍在、助手输入框出现）',
+    client.assistantV2State.open === true && !!host.querySelector('[data-aw-input]') && host.querySelectorAll('[data-chat-row]').length === 2)
+  const dockRow = host.querySelector('[data-chat-row="s_c2"]')
+  fire(dockRow, 'click', { target: dockRow }); await sleep(45)
+  check('B3：停靠时点另一段会话 → 直接切到助手并激活该会话（右栏仍是助手，不开对话详情）',
+    client.assistantV2State.workspace.activeSessionId === 's_c2' && !host.querySelector('[data-chat-detail]') && !!host.querySelector('[data-aw-input]'),
+    { active: client.assistantV2State.workspace.activeSessionId, detail: !!host.querySelector('[data-chat-detail]') })
+  client.closeAssistantV2(); await sleep(10)
+  host.clientWidth = oldLeftWidth
+
+  // 11) 接近上限的黄条（会话 > 150）
+  server.aiWorkspace = { schema: 1, revision: 1, activeSessionId: 'sx0', updatedAt: '2026-12-20T10:00:00.000Z', artifacts: [],
+    sessions: Array.from({ length: 151 }, (_, i) => ({ id: 'sx' + i, title: '旧对话 ' + i, createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:0' + String(i % 9) + '.000Z', messages: [] })) }
+  client.libChatsReset(); S.ui.libDetail = null; client.render(); await sleep(40)
+  const banner = host.querySelector('[data-chat-banner]')
+  check('B3-2：会话超过 150 时对话页签顶部出现接近上限提示条', !!banner && banner.style.display !== 'none' && textOf(banner).includes('对话接近上限'), banner && banner.textContent)
+
+  // 12) aiRetainChats=false：页签显示关闭提示，不读 workspace（不写）
+  client.saveAppPrefs({ aiRetainChats: false })
+  client.libChatsReset()
+  const beforeNoRetain = calls.length
+  S.ui.libTab = 'chats'; client.render(); await sleep(25)
+  check('B3：关闭「保留对话历史」时对话页签显示关闭提示，且不请求 workspace',
+    textOf(host.querySelector('[data-chat-list]')).includes('对话历史保存已关闭')
+      && !calls.slice(beforeNoRetain).some(c => c.method === 'GET' && c.path === '/projects/p1/assistant/workspace'))
+
+  client.saveAppPrefs({ assistantWorkspaceV2: oldPref === true, aiRetainChats: oldRetain !== false })
+  client.libChatsReset()
+  client.assistantV2PrefChanged(oldPref === true); await sleep(260)
+  S.ui.mode = 'write'; S.ui.libTab = 'notes'; S.ui.chatScope = 'all'; S.ui.chatFilter = ''
   if (oldAiWorkspace === undefined) delete server.aiWorkspace
   else server.aiWorkspace = oldAiWorkspace
   client.render()
@@ -7272,12 +7548,13 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   if (S.ui.view !== undefined) S.ui.view = 'project'
   client.render(); await sleep(10)
   const tabsE = Array.from(host.querySelectorAll('.wd-lib-tab'))
-  check('P1 四页签：素材页签依次为 笔记 / 批注 / 文献 / 资料，aria-label 同步，计数正确',
-    tabsE.length === 4
+  check('P1 四页签 + B3 对话：素材页签依次为 笔记 / 批注 / 文献 / 资料 / 对话，aria-label 同步，计数正确',
+    tabsE.length === 5
       && tabsE[0].textContent.includes('笔记') && tabsE[1].textContent.includes('批注')
       && tabsE[2].textContent.includes('文献') && !tabsE[2].textContent.includes('资料')
       && tabsE[3].textContent.includes('资料') && tabsE[3].textContent.includes('4')
-      && host.querySelector('.wd-lib-tabs').getAttribute('aria-label') === '素材视图：笔记 / 批注 / 文献 / 资料',
+      && tabsE[4].textContent.includes('对话')
+      && host.querySelector('.wd-lib-tabs').getAttribute('aria-label') === '素材视图：笔记 / 批注 / 文献 / 资料 / 对话',
     tabsE.map(t => t.textContent))
 
   // 切到「资料」页签

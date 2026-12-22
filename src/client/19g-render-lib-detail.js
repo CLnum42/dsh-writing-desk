@@ -15,6 +15,7 @@
     function libDetailTabOf(kind, id) {
       if (kind === 'ref') return 'refs'
       if (kind === 'file') return 'files'
+      if (kind === 'chat') return 'chats'
       if (kind === 'note' && id) {
         const n = (S.data.notes || []).find(x => x.id === id)
         if (n && typeof isAnnotationNote === 'function' && isAnnotationNote(n)) return 'annos'
@@ -229,7 +230,7 @@
     }
 
     async function switchLibTab(k) {
-      const nextTab = k === 'refs' ? 'refs' : k === 'annos' ? 'annos' : k === 'files' ? 'files' : 'notes'   // 只认「笔记」「批注」「文献」「资料」四个页签
+      const nextTab = k === 'refs' ? 'refs' : k === 'annos' ? 'annos' : k === 'files' ? 'files' : k === 'chats' ? 'chats' : 'notes'   // 只认「笔记」「批注」「文献」「资料」「对话」五个页签
       const onBoard = S.ui.mode === 'library' && S.ui.noteView === 'board'
       if (S.ui.libTab === nextTab && !onBoard) return
       if (!(await flushLibDetailNote())) return
@@ -298,6 +299,7 @@
       const d = S.ui.libDetail
       if (!d) return null
       const backLabel = opts.backLabel || '列表'
+      if (d.kind === 'chat') return typeof renderChatDetail === 'function' ? renderChatDetail(d.id) : null
       if (d.kind === 'note') {
         const note = d.id ? (S.data.notes || []).find(n => n.id === d.id) : null
         if (note && typeof isAnnotationNote === 'function' && isAnnotationNote(note)) return renderAnnotationDetail(backLabel, note)

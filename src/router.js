@@ -102,6 +102,7 @@ const ROUTES = [
   ['POST', /^\/projects\/([\w-]+)\/assistant\/retrieve$/, 'retrieveAssistantEvidence'],
   ['POST', /^\/projects\/([\w-]+)\/assistant\/read$/, 'readAssistantMaterials'],
   ['PATCH', /^\/projects\/([\w-]+)\/assistant\/sessions\/([\w-]+)\/messages\/([\w-]+)$/, 'patchAssistantMessage'],
+  ['DELETE', /^\/projects\/([\w-]+)\/assistant\/sessions\/([\w-]+)\/messages\/([\w-]+)$/, 'deleteAssistantMessage'],
   ['POST', /^\/projects\/([\w-]+)\/assistant\/web-search$/, 'assistantWebSearch'],
   ['POST', /^\/projects\/([\w-]+)\/assistant\/reviewer-response$/, 'reviewerResponseLetter'],
   ['GET', /^\/projects\/([\w-]+)\/assistant\/memory$/, 'getAssistantMemory'],

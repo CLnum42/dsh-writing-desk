@@ -1497,6 +1497,30 @@ button.wd-note-ai-ref:hover { color: var(--wd-accent); border-color: var(--wd-ac
 .wd-aw-need-row { display: flex; align-items: center; gap: var(--wd-s-2); min-width: 0; }
 .wd-aw-need-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--wd-text2); font-size: var(--wd-fs-pane); }
 .wd-aw-need-actions { display: flex; align-items: center; gap: var(--wd-s-2); margin-top: var(--wd-s-u7); }
+/* ── B3：素材 →「对话」页签（列表 / 详情 / 逐条编辑） ── */
+.wd-chat-row { position: relative; }
+.wd-chat-row.is-pinned .wd-chat-row-title { color: var(--wd-text); }
+.wd-chat-row-acts { display: flex; align-items: center; gap: var(--wd-s-u5); margin-top: var(--wd-s-u3); opacity: 0; transition: opacity var(--wd-t); }
+.wd-chat-row:hover .wd-chat-row-acts, .wd-chat-row.active .wd-chat-row-acts, .wd-chat-row:focus-within .wd-chat-row-acts { opacity: 1; }
+.wd-chat-act { color: var(--wd-text3); font-size: var(--wd-fs-caption); }
+.wd-chat-act:hover { color: var(--wd-accent); }
+.wd-chats-banner { margin: var(--wd-s-2) 0 0; padding: var(--wd-s-u5) var(--wd-s-u7); border: 1px solid var(--wd-warn); border-radius: var(--wd-r-sm); background: var(--wd-warn-soft); color: var(--wd-text2); font-size: var(--wd-fs-caption); line-height: 1.5; }
+.wd-chats-detail { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.wd-chats-detail-head { display: flex; flex-direction: column; gap: var(--wd-s-u5); padding: var(--wd-s-u7) var(--wd-s-u9); border-bottom: 1px solid var(--wd-border-soft); }
+.wd-chats-detail-title-row { display: flex; align-items: center; gap: var(--wd-s-2); flex-wrap: wrap; }
+.wd-chats-title-input { flex: 1; min-width: 120px; font-size: var(--wd-fs-pane); font-weight: 600; }
+.wd-chats-detail-meta { display: flex; align-items: center; gap: var(--wd-s-2); flex-wrap: wrap; color: var(--wd-text3); font-size: var(--wd-fs-caption); }
+.wd-chats-msgs { display: flex; flex-direction: column; gap: var(--wd-s-u7); padding: var(--wd-s-u9); overflow-y: auto; min-height: 0; flex: 1; }
+.wd-chats-msgs .wd-aw-msg { max-width: 100%; }
+.wd-chats-msgs .wd-aw-msg-actions { opacity: .78; }
+.wd-aw-msg-act.is-danger:hover { color: var(--wd-error); }
+.wd-chats-edit { display: flex; flex-direction: column; gap: var(--wd-s-u6); padding: var(--wd-s-u7); border: 1px solid var(--wd-accent-ring); border-radius: var(--wd-r-md); background: var(--wd-bg); }
+.wd-chats-edit-head { color: var(--wd-text2); font-size: var(--wd-fs-caption); font-weight: 600; }
+.wd-chats-edit-input { width: 100%; min-height: 120px; resize: vertical; font-size: var(--wd-fs-pane); line-height: 1.6; }
+.wd-chats-edit-actions { display: flex; align-items: center; gap: var(--wd-s-2); }
+.wd-chats-arts { padding: var(--wd-s-u7) var(--wd-s-u9) 0; }
+.wd-chats-arts-title { margin-bottom: var(--wd-s-u5); color: var(--wd-text3); font-size: var(--wd-fs-caption); }
+.wd-chats-detail-actions { display: flex; align-items: center; gap: var(--wd-s-2); flex-wrap: wrap; padding: var(--wd-s-u7) var(--wd-s-u9); border-top: 1px solid var(--wd-border-soft); }
 @media (max-width: 760px) { .wd-app.is-focus .wd-center { padding-bottom: calc(var(--wd-s-12) + var(--wd-s-6)); } }
 
 /* ═══ P0 文献全文派生层：资料详情附件全文区（12d）+ 只读阅读层（12d） ═══ */

@@ -12,6 +12,7 @@ import {
   normalizeContextRef,
   normalizePinRef,
   updateAssistantMessage,
+  deleteAssistantMessage,
   WORKSPACE_PINS_LIMIT,
   createAssistantSession,
   updateAssistantSession,
@@ -157,8 +158,8 @@ const t3 = '2026-12-21T12:03:00.000Z'
     }],
     artifacts: [],
   }, { now: t0 })
-  check('单会话消息上限：只保留最近 200 条', ws.sessions[0].messages.length === WORKSPACE_MESSAGES_LIMIT
-    && ws.sessions[0].messages[0].id === 'm5' && ws.sessions[0].messages.at(-1).id === 'm204')
+  check('单会话消息上限：只保留最近 WORKSPACE_MESSAGES_LIMIT 条（500）', ws.sessions[0].messages.length === WORKSPACE_MESSAGES_LIMIT
+    && ws.sessions[0].messages[0].id === 'm5' && ws.sessions[0].messages.at(-1).id === ('m' + (WORKSPACE_MESSAGES_LIMIT + 4)))
 
   let big = normalizeAssistantWorkspace(null)
   for (let i = 0; i < WORKSPACE_SESSIONS_LIMIT; i++) {
@@ -166,7 +167,7 @@ const t3 = '2026-12-21T12:03:00.000Z'
   }
   let limitCode = ''
   try { createAssistantSession(big, { title: 'overflow' }, { now: t1 }) } catch (e) { limitCode = e.code }
-  check('会话上限：第 51 个会话被拒绝且不破坏原文档', big.sessions.length === WORKSPACE_SESSIONS_LIMIT && limitCode === 'ASSISTANT_WORKSPACE_SESSION_LIMIT', limitCode)
+  check('会话上限：超出 WORKSPACE_SESSIONS_LIMIT（200）的新会话被拒绝且不破坏原文档', big.sessions.length === WORKSPACE_SESSIONS_LIMIT && limitCode === 'ASSISTANT_WORKSPACE_SESSION_LIMIT', limitCode)
 
   const manyArts = normalizeAssistantWorkspace({
     schema: 1, revision: 1, activeSessionId: 's',
@@ -276,5 +277,68 @@ const t3 = '2026-12-21T12:03:00.000Z'
       && (() => { try { updateAssistantMessage(nw, 's', 'a1', { readState: 'weird' }) } catch (e) { return e.code === 'ASSISTANT_READ_STATE_INVALID' } return false })()
       && (() => { try { updateAssistantMessage(nw, 's', 'a2', { readState: 'done' }) } catch (e) { return e.code === 'ASSISTANT_READ_NOT_FOUND' } return false })())
 }
+
+
+// B3：自动标题 / 星标 / 删除消息 / 编辑正文
+{
+  const base = normalizeAssistantWorkspace(null)
+  const c = createAssistantSession(base, { title: '新对话' }, { id: 's_auto', now: t0 })
+  const firstQ = '  帮我看看这一章的结构问题，尤其是文献综述部分还缺什么证据  '
+  const a1 = appendAssistantMessage(c.workspace, 's_auto', { role: 'user', content: firstQ }, { now: t0 })
+  const expectTitle = firstQ.replace(/\s+/g, ' ').trim().slice(0, 24)
+  check('B3：自动标题——默认「新对话」+ 第一条用户消息 → 取问题前 24 字（压缩空白）',
+    a1.workspace.sessions[0].title === expectTitle && expectTitle.length <= 24, a1.workspace.sessions[0].title)
+  const renamed = updateAssistantSession(a1.workspace, 's_auto', { title: '我自己起的标题' }, { now: t0 })
+  const a2 = appendAssistantMessage(renamed, 's_auto', { role: 'user', content: '第二个问题不该再改标题' }, { now: t1 })
+  check('B3：已改名（或已有用户消息）后不再自动改标题', a2.workspace.sessions[0].title === '我自己起的标题', a2.workspace.sessions[0].title)
+
+  // 星标：pinned 布尔校验；星标不改 updatedAt；只有改名刷新
+  const pinWs = updateAssistantSession(base0(a1.workspace), 's_auto', { pinned: true }, { now: '2026-12-22T05:00:00.000Z' })
+  const pinS = pinWs.sessions[0]
+  const titleBefore = pinS.updatedAt
+  check('B3：updateAssistantSession 支持 pinned=true/false（不刷新 updatedAt），拒绝非布尔',
+    pinS.pinned === true && pinS.updatedAt === titleBefore
+      && updateAssistantSession(pinWs, 's_auto', { pinned: false }).sessions[0].pinned === undefined
+      && (() => { try { updateAssistantSession(pinWs, 's_auto', { pinned: 'yes' }) } catch (e) { return e.code === 'ASSISTANT_SESSION_PINNED_INVALID' } return false })())
+
+  // 删除单条消息
+  const withA = appendAssistantMessage(pinWs, 's_auto', { role: 'assistant', content: '回答' }, { now: t1 }).workspace
+  const del = deleteAssistantMessage(withA, 's_auto', withA.sessions[0].messages[0].id, { now: t1 })
+  check('B3：deleteAssistantMessage 删除指定消息并保留会话；不存在则 ASSISTANT_MESSAGE_NOT_FOUND',
+    del.workspace.sessions.length === 1 && del.workspace.sessions[0].messages.length === 1 && del.workspace.sessions[0].messages[0].role === 'assistant'
+      && del.deletedMessageId === withA.sessions[0].messages[0].id
+      && (() => { try { deleteAssistantMessage(withA, 's_auto', 'ghost') } catch (e) { return e.code === 'ASSISTANT_MESSAGE_NOT_FOUND' } return false })())
+
+  // 编辑正文：editedAt；空内容拒绝
+  const ed = updateAssistantMessage(withA, 's_auto', withA.sessions[0].messages[0].id, { content: '改过的提问' }, { now: '2026-12-22T06:00:00.000Z' })
+  check('B3：updateAssistantMessage 可编辑正文并记 editedAt；空内容报 ASSISTANT_MESSAGE_EMPTY',
+    ed.message.content === '改过的提问' && ed.message.editedAt === '2026-12-22T06:00:00.000Z'
+      && (() => { try { updateAssistantMessage(withA, 's_auto', withA.sessions[0].messages[0].id, { content: '   ' }) } catch (e) { return e.code === 'ASSISTANT_MESSAGE_EMPTY' } return false })())
+
+  // B3-2：上限 200 / 500；超会话上限时星标优先保留
+  check('B3-2：上限常量 200 会话 / 500 消息', WORKSPACE_SESSIONS_LIMIT === 200 && WORKSPACE_MESSAGES_LIMIT === 500)
+  const many = []
+  for (let i = 0; i < WORKSPACE_SESSIONS_LIMIT + 5; i++) many.push({ id: 'sx' + i, title: 't' + i, createdAt: t0, updatedAt: i === 0 || i === 1 ? '2020-01-01T00:00:00.000Z' : `2026-01-01T00:00:${String(i % 60).padStart(2, '0')}.000Z`, messages: [] })
+  many[0].pinned = true
+  const trimmed = normalizeAssistantWorkspace({ schema: 1, revision: 1, activeSessionId: 'sx0', sessions: many, artifacts: [] })
+  check('B3-2：超过会话上限时星标会话优先保留（最旧的星标不被淘汰，最旧的非星标被淘汰）',
+    trimmed.sessions.length === WORKSPACE_SESSIONS_LIMIT && trimmed.sessions.some(s => s.id === 'sx0' && s.pinned === true) && !trimmed.sessions.some(s => s.id === 'sx1'),
+    trimmed.sessions.slice(0, 3).map(s => s.id))
+
+  // B3-2：总字符预算淘汰跳过星标（旧的星标保留，装不下的非星标先被丢）
+  const big = normalizeAssistantWorkspace({
+    schema: 1, revision: 1, activeSessionId: 'sp',
+    sessions: [
+      { id: 'sp', title: '星标旧会话', pinned: true, updatedAt: '2020-01-01T00:00:00.000Z', createdAt: '2020-01-01T00:00:00.000Z', messages: [{ id: 'p1', role: 'assistant', content: 'p'.repeat(20000) }] },
+      { id: 'sb', title: '较旧大会话', updatedAt: '2026-01-01T00:00:00.000Z', createdAt: '2026-01-01T00:00:00.000Z', messages: Array.from({ length: 480 }, (_, i) => ({ id: 'b' + i, role: 'assistant', content: 'b'.repeat(20000) })) },
+      { id: 'sc', title: '另一个大会话', updatedAt: '2026-03-01T00:00:00.000Z', createdAt: '2026-03-01T00:00:00.000Z', messages: Array.from({ length: 480 }, (_, i) => ({ id: 'c' + i, role: 'assistant', content: 'c'.repeat(20000) })) },
+      { id: 'sa', title: '最新会话', updatedAt: '2026-06-01T00:00:00.000Z', createdAt: '2026-06-01T00:00:00.000Z', messages: [{ id: 'a1', role: 'assistant', content: 'a'.repeat(20000) }] },
+    ], artifacts: [],
+  })
+  check('B3-2：总字符超限时跳过星标会话（旧星标保留；超大的旧非星标被丢，最新会话保留）',
+    big.sessions.some(s => s.id === 'sp') && big.sessions.some(s => s.id === 'sa') && big.sessions.some(s => s.id === 'sc') && !big.sessions.some(s => s.id === 'sb'),
+    big.sessions.map(s => s.id))
+}
+function base0(ws) { return { ...ws, revision: (ws.revision || 0) + 1 } }
 
 console.log(`\nassistant workspace ok（${passed} 项）`)

@@ -3524,6 +3524,66 @@ console.log('zotero import unit ok')
   console.log('B2-2 read requests + /assistant/read + PATCH message ok')
 }
 
+// ── B3：素材「对话」页签服务端（自动标题 / 星标 / 编辑正文 / 删除消息 / 删除会话 / 冲突 409） ──
+{
+  const dpid = (await J('POST', '/projects', { name: 'B3 对话素材测试' })).project.id
+  const dnew = await J('POST', `/projects/${dpid}/assistant/sessions`, { title: '新对话' })
+  const dsid = dnew.session.id
+  let drev = dnew.workspace.revision
+  if (dnew.session.title !== '新对话') throw new Error('B3：新建会话标题应为「新对话」：' + dnew.session.title)
+
+  // 1) 自动标题：默认「新对话」+ 第一条用户消息 → 问题前 24 字（压缩空白）
+  const dq = '  帮我看看这一章的结构问题，尤其是文献综述部分还缺什么证据  '
+  const du = await J('POST', `/projects/${dpid}/assistant/sessions/${dsid}/messages`, { role: 'user', content: dq, baseRevision: drev })
+  drev = du.workspace.revision
+  const dtitle = du.workspace.sessions.find(s => s.id === dsid).title
+  if (dtitle !== dq.replace(/\s+/g, ' ').trim().slice(0, 24)) throw new Error('B3：自动标题不符：' + JSON.stringify(dtitle))
+  const da = await J('POST', `/projects/${dpid}/assistant/sessions/${dsid}/messages`, { role: 'assistant', content: '初步回答', turnId: 'turn_d1', status: 'done', baseRevision: drev })
+  drev = da.workspace.revision
+  const dmsgId = da.message.id
+  const du2 = await J('POST', `/projects/${dpid}/assistant/sessions/${dsid}/messages`, { role: 'user', content: '第二个问题不改标题', baseRevision: drev })
+  drev = du2.workspace.revision
+  if (du2.workspace.sessions.find(s => s.id === dsid).title !== dtitle) throw new Error('B3：首条之后不应再自动改标题：' + du2.workspace.sessions.find(s => s.id === dsid).title)
+
+  // 2) 星标：PATCH pinned → true；非布尔 400；星标不刷新 updatedAt；改名才刷新
+  const updatedBefore = du2.workspace.sessions.find(s => s.id === dsid).updatedAt
+  const dpin = await J('PATCH', `/projects/${dpid}/assistant/sessions/${dsid}`, { pinned: true, baseRevision: drev })
+  drev = dpin.workspace.revision
+  const dses = dpin.workspace.sessions.find(s => s.id === dsid)
+  if (dses.pinned !== true || dses.updatedAt !== updatedBefore) throw new Error('B3：星标应生效且不改 updatedAt：' + JSON.stringify({ pinned: dses.pinned, before: updatedBefore, after: dses.updatedAt }))
+  const badPin = await fetch(`${base}/projects/${dpid}/assistant/sessions/${dsid}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pinned: 'yes' }) })
+  const badPinJson = await badPin.json()
+  if (badPin.status !== 400 || badPinJson.code !== 'ASSISTANT_SESSION_PINNED_INVALID') throw new Error('B3：pinned 非布尔应 400 ASSISTANT_SESSION_PINNED_INVALID：' + badPin.status + JSON.stringify(badPinJson))
+  const drename = await J('PATCH', `/projects/${dpid}/assistant/sessions/${dsid}`, { title: '我的绪论修改意见', baseRevision: drev })
+  drev = drename.workspace.revision
+  if (drename.workspace.sessions.find(s => s.id === dsid).title !== '我的绪论修改意见' || drename.workspace.sessions.find(s => s.id === dsid).updatedAt === updatedBefore) throw new Error('B3：改名应生效并刷新 updatedAt')
+
+  // 3) 编辑消息：PATCH content → 更新并记 editedAt；空内容 400；过期 baseRevision → 409
+  const dedit = await J('PATCH', `/projects/${dpid}/assistant/sessions/${dsid}/messages/${dmsgId}`, { content: '改过的回答：先补访谈证据。', baseRevision: drev })
+  drev = dedit.workspace.revision
+  const deditMsg = dedit.workspace.sessions.find(s => s.id === dsid).messages.find(m => m.id === dmsgId)
+  if (deditMsg.content !== '改过的回答：先补访谈证据。' || !deditMsg.editedAt) throw new Error('B3：编辑消息应写入 content 与 editedAt：' + JSON.stringify(deditMsg))
+  const dempty = await fetch(`${base}/projects/${dpid}/assistant/sessions/${dsid}/messages/${dmsgId}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ content: '   ' }) })
+  if (dempty.status !== 400) throw new Error('B3：空内容编辑应 400：' + dempty.status)
+  const dstale = await fetch(`${base}/projects/${dpid}/assistant/sessions/${dsid}/messages/${dmsgId}`, { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ baseRevision: drev - 1 }) })
+  const dstaleJson = await dstale.json()
+  if (dstale.status !== 409 || dstaleJson.code !== 'ASSISTANT_WORKSPACE_CONFLICT') throw new Error('B3：过期 baseRevision 的 DELETE 应 409：' + dstale.status + JSON.stringify(dstaleJson))
+
+  // 4) 删除单条消息（会话保留）；删不存在 → 404
+  const ddel = await J('DELETE', `/projects/${dpid}/assistant/sessions/${dsid}/messages/${dmsgId}`, { baseRevision: drev })
+  drev = ddel.workspace.revision
+  const dsesAfter = ddel.workspace.sessions.find(s => s.id === dsid)
+  if (!dsesAfter || dsesAfter.messages.length !== 2 || dsesAfter.messages.some(m => m.id === dmsgId)) throw new Error('B3：删除单条消息后应只剩 2 条且会话保留：' + JSON.stringify(dsesAfter && dsesAfter.messages.map(m => m.id)))
+  const ddelGhost = await fetch(`${base}/projects/${dpid}/assistant/sessions/${dsid}/messages/ghost_msg`, { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({}) })
+  if (ddelGhost.status !== 404) throw new Error('B3：删除不存在的消息应 404：' + ddelGhost.status)
+
+  // 5) 删除整个会话 → 会话消失、activeSessionId 回落
+  const ddelS = await J('DELETE', `/projects/${dpid}/assistant/sessions/${dsid}`, { baseRevision: drev })
+  if (ddelS.workspace.sessions.some(s => s.id === dsid)) throw new Error('B3：删除会话后不应再出现：' + JSON.stringify(ddelS.workspace.sessions.map(s => s.id)))
+  if (ddelS.workspace.activeSessionId === dsid) throw new Error('B3：删除激活会话后 activeSessionId 应回落')
+  console.log('B3 chats server ok')
+}
+
 // ── 全文层 P0：/fulltext 状态 / 提取 / 读全文 / 删除 / 清理 + refFulltext 检索 + 归档只读 ──
 {
   const ftBin = '/tmp/wd-test-fulltext-bin'

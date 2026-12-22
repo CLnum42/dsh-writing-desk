@@ -1818,22 +1818,25 @@
     }
 
     /** 「存为笔记」：把这一条回答（和它前面的问题）存成一条「AI 对话」笔记，收件箱里可再整理。 */
-    async function assistantV2SaveMessageAsNote(msg) {
+    async function assistantV2SaveMessageAsNote(msg, sessionArg) {
       if (!S.data.project || !msg || !String(msg.content || '').trim()) return
-      const session = assistantV2ActiveSession()
+      const session = sessionArg || assistantV2ActiveSession()
       const msgs = session && Array.isArray(session.messages) ? session.messages : []
       const at = msgs.indexOf(msg)
       let q = ''
       for (let i = at - 1; i >= 0; i--) if (msgs[i] && msgs[i].role === 'user') { q = msgs[i].content || ''; break }
+      let obj = sessionArg ? null : assistantV2CurrentObject()
+      if (!obj) { for (let i = msgs.length - 1; i >= 0; i--) if (msgs[i] && msgs[i].role === 'user' && msgs[i].turn && msgs[i].turn.object) { obj = msgs[i].turn.object; break } }
+      obj = obj || { kind: 'project' }
       const now = new Date()
       const pad = n => String(n).padStart(2, '0')
       const stamp = `${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
-      const title = `助手回答 · ${assistantV2ObjectLabel(assistantV2CurrentObject())} · ${stamp}`.slice(0, 80)
+      const title = `助手回答 · ${assistantV2ObjectLabel(obj)} · ${stamp}`.slice(0, 80)
       const content = (q ? `【问】\n${q}\n\n` : '') + `【答】\n${msg.content}`
       try {
         const r = await api(`/projects/${S.data.project.id}/notes`, { method: 'POST', body: {
           title, content, kind: 'ai-chat', tags: ['AI 对话'],
-          source: { kind: 'ai-chat', scope: { mode: 'workspace', range: assistantV2CurrentObject().kind }, contextRefs: [], model: S.ui.model && S.ui.model.model || '', savedAt: now.toISOString() },
+          source: { kind: 'ai-chat', scope: { mode: 'workspace', range: obj.kind }, contextRefs: [], model: (msg.model && msg.model.model) || (S.ui.model && S.ui.model.model) || '', savedAt: now.toISOString() },
         } })
         if (r && r.note) {
           if (!Array.isArray(S.data.notes)) S.data.notes = []
@@ -1843,8 +1846,11 @@
       } catch (e) { toast('存为笔记失败：' + ((e && e.message) || String(e)), 'err') }
     }
 
-    function assistantV2RenderMessage(msg, turnRefs) {
+    function assistantV2RenderMessage(msg, turnRefs, opts = {}) {
       const isUser = msg.role === 'user'
+      const editable = !!(opts && opts.editable)
+      const onEdit = opts && typeof opts.onEdit === 'function' ? opts.onEdit : null
+      const onDelete = opts && typeof opts.onDelete === 'function' ? opts.onDelete : null
       const object = msg.turn && msg.turn.object
       const body = []
       // B1-4：不再渲染每条消息的「谁」行；用户气泡的本次对象进 title，助手的模型 / 时间进操作按钮 title
@@ -1854,18 +1860,22 @@
       // 助手消息本身不带 refs：引用编号取同一轮（同一条 user 消息）的 refs
       if (msg.content) body.push(assistantV2MessageTextNode(msg, isUser, Array.isArray(msg.refs) ? msg.refs : turnRefs))
       if (!isUser && Array.isArray(msg.readRequests) && msg.readRequests.length) body.push(assistantV2ReadCard(msg))
-      if (!isUser && msg.content && !msg.error) {
-        const metaBits = []
-        if (msg.model && msg.model.model) metaBits.push(String(msg.model.model))
-        if (msg.at && typeof fmtTime === 'function') metaBits.push(fmtTime(msg.at))
-        const meta = metaBits.join(' · ')
-        body.push(h('div', { class: 'wd-aw-msg-actions' },
-          h('button', { class: 'wd-aw-msg-act', type: 'button', dataset: { awCopy: '1' }, title: '复制这条回答' + (meta ? ' · ' + meta : ''), onClick: () => assistantV2CopyMessage(msg) }, '复制'),
-          h('button', { class: 'wd-aw-msg-act', type: 'button', dataset: { awSaveNote: '1' }, title: '把这条回答存为一条「AI 对话」笔记（收件箱）' + (meta ? ' · ' + meta : ''), onClick: () => assistantV2SaveMessageAsNote(msg) }, '存笔记'),
-        ))
+      // B3：消息操作行——助手回答：复制 / 存笔记；对话详情（editable）里用户与助手消息都可 编辑 / 删除
+      const metaBits = []
+      if (msg.editedAt) metaBits.push('已编辑 ' + (typeof fmtTime === 'function' ? fmtTime(msg.editedAt) : ''))
+      if (msg.model && msg.model.model) metaBits.push(String(msg.model.model))
+      if (msg.at && typeof fmtTime === 'function') metaBits.push(fmtTime(msg.at))
+      const meta = metaBits.filter(Boolean).join(' · ')
+      const showActions = editable || (!isUser && msg.content && !msg.error)
+      if (showActions && String(msg.content || '').trim()) {
+        const actions = [h('button', { class: 'wd-aw-msg-act', type: 'button', dataset: { awCopy: '1' }, title: '复制这条消息' + (meta ? ' · ' + meta : ''), onClick: () => assistantV2CopyMessage(msg) }, '复制')]
+        if (!isUser && !msg.error) actions.push(h('button', { class: 'wd-aw-msg-act', type: 'button', dataset: { awSaveNote: '1' }, title: '把这条回答存为一条「对话摘录」笔记（收件箱）' + (meta ? ' · ' + meta : ''), onClick: () => assistantV2SaveMessageAsNote(msg, opts && opts.session) }, '存笔记'))
+        if (editable && onEdit) actions.push(h('button', { class: 'wd-aw-msg-act', type: 'button', dataset: { awMsgEdit: msg.id || '' }, title: '编辑这条消息正文' + (meta ? ' · ' + meta : ''), onClick: () => onEdit(msg) }, '编辑'))
+        if (editable && onDelete) actions.push(h('button', { class: 'wd-aw-msg-act is-danger', type: 'button', dataset: { awMsgDelete: msg.id || '' }, title: '删除这条消息' + (meta ? ' · ' + meta : ''), onClick: () => onDelete(msg) }, '删除'))
+        body.push(h('div', { class: 'wd-aw-msg-actions' }, ...actions))
       }
-      const title = isUser && object ? '本次对象：' + assistantV2ObjectLabel(object) : undefined
-      return h('div', { class: 'wd-aw-msg ' + (isUser ? 'is-user' : 'is-assistant') + (msg.error ? ' is-error' : ''), dataset: { awMsg: msg.id || '' }, title }, ...body)
+      const title = isUser && object ? '本次对象：' + assistantV2ObjectLabel(object) : (meta || undefined)
+      return h('div', { class: 'wd-aw-msg ' + (isUser ? 'is-user' : 'is-assistant') + (msg.error ? ' is-error' : '') + (msg.editedAt ? ' is-edited' : ''), dataset: { awMsg: msg.id || '' }, title }, ...body)
     }
 
     /* ── B2-2：渐进式披露（阅读申请卡片 → /assistant/read → 续读同 turnId 的 assistant 消息，origin:'read'） ── */

@@ -555,11 +555,29 @@ export function createAssistantHandlers(shared) {
     },
 
     /** B2-2：更新单条消息的受限字段（阅读申请状态 pending → done / dismissed；及消息编辑）。 */
+    async deleteAssistantMessage(id, sid, mid, body) {
+      mustWritableProject(id)
+      const b = body && typeof body === 'object' ? body : {}
+      try {
+        return await store.withProject(id, async () => {
+          const doc = AssistantWorkspace.normalizeAssistantWorkspace(store.getAiWorkspace(id))
+          checkWorkspaceRevision(doc, b)
+          const result = AssistantWorkspace.deleteAssistantMessage(doc, sid, mid)
+          store.saveAiWorkspace(id, result.workspace)
+          return { workspace: result.workspace, deletedMessageId: result.deletedMessageId }
+        })
+      } catch (error) {
+        if (error instanceof AssistantWorkspace.AssistantWorkspaceError) throw workspaceHttpError(error.code, error.message, error.status)
+        throw error
+      }
+    },
+
     async patchAssistantMessage(id, sid, mid, body) {
       mustWritableProject(id)
       const b = body && typeof body === 'object' ? body : {}
       try {
         const doc = AssistantWorkspace.normalizeAssistantWorkspace(store.getAiWorkspace(id))
+        checkWorkspaceRevision(doc, b)
         const patch = {}
         if (Object.prototype.hasOwnProperty.call(b, 'readState')) patch.readState = b.readState
         if (Object.prototype.hasOwnProperty.call(b, 'content')) patch.content = b.content
@@ -718,6 +736,7 @@ export function createAssistantHandlers(shared) {
           ...(Object.prototype.hasOwnProperty.call(b, 'title') ? { title: b.title } : {}),
           ...(Object.prototype.hasOwnProperty.call(b, 'active') ? { active: !!b.active } : {}),
           ...(Object.prototype.hasOwnProperty.call(b, 'pins') ? { pins: b.pins } : {}),
+          ...(Object.prototype.hasOwnProperty.call(b, 'pinned') ? { pinned: b.pinned } : {}),
         })
         return { workspace, session: workspace.sessions.find(s => s.id === sid) || null }
       })

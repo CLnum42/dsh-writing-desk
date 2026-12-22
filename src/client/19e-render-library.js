@@ -17,12 +17,13 @@
       const onAnnos = S.ui.libTab === 'annos'
       const onRefs = S.ui.libTab === 'refs'
       const onFiles = S.ui.libTab === 'files'
+      const onChats = S.ui.libTab === 'chats'
       const notesList = (S.ui.libTab === 'notes' && !board) || onAnnos
       const notePool = typeof authorNotes === 'function' ? authorNotes() : (S.data.notes || [])
       const annoPool = typeof annotationNotes === 'function' ? annotationNotes() : []
       const detail = !board && S.ui.libDetail ? renderLibDetail() : null
       const detailEmpty = !board && !S.ui.libDetail
-        ? (onRefs ? renderRefDetailEmpty() : onFiles ? renderFileDetailEmpty() : onAnnos ? renderAnnoDetailEmpty() : renderNoteDetailEmpty())
+        ? (onChats ? renderChatDetailEmpty() : onRefs ? renderRefDetailEmpty() : onFiles ? renderFileDetailEmpty() : onAnnos ? renderAnnoDetailEmpty() : renderNoteDetailEmpty())
         : null
       const counts = inboxCounts()
       const noteCountTip = `全部笔记 ${notePool.length} 条（收件箱 ${counts.inbox} · 已整理 ${counts.processed} · 已挂章节 ${counts.linked}）`
@@ -32,11 +33,11 @@
         title: tip,
         onClick: () => switchLibTab(key),
       }, iconName ? ic(iconName, 13) : null, label, h('span', { class: 'wd-lib-count' }, String(count)))
-      const leftOpen = S.ui.leftOpen !== false && ((onRefs || onFiles) ? S.ui.refNavOpen !== false : onAnnos ? true : S.ui.noteNavOpen !== false)
+      const leftOpen = S.ui.leftOpen !== false && (onChats ? S.ui.noteNavOpen !== false : (onRefs || onFiles) ? S.ui.refNavOpen !== false : onAnnos ? true : S.ui.noteNavOpen !== false)
       const navCollapsed = !leftOpen
       const rightOpen = S.ui.rightOpen !== false
       const awDock = typeof assistantV2DockedRail === 'function' && assistantV2DockedRail()
-      const tabContent = board ? renderNotesTab() : (onRefs ? renderRefsTab() : onFiles ? renderFilesTab() : onAnnos ? renderAnnotationsTab() : renderNotesTab())
+      const tabContent = board ? renderNotesTab() : (onChats ? renderChatsTab() : onRefs ? renderRefsTab() : onFiles ? renderFilesTab() : onAnnos ? renderAnnotationsTab() : renderNotesTab())
       let bodyChildren
       if (board) {
         bodyChildren = [tabContent]
@@ -51,8 +52,8 @@
           navEl.style.width = paneWidthPx('left') + 'px'
           navEl.style.flexBasis = paneWidthPx('left') + 'px'
         }
-        const rightTitle = onRefs ? '文献详情' : onFiles ? '资料详情' : onAnnos ? '批注详情' : '笔记详情'
-        const rightLabel = onRefs ? '文献' : onFiles ? '资料' : onAnnos ? '批注' : '笔记'
+        const rightTitle = onChats ? '对话详情' : onRefs ? '文献详情' : onFiles ? '资料详情' : onAnnos ? '批注详情' : '笔记详情'
+        const rightLabel = onChats ? '对话' : onRefs ? '文献' : onFiles ? '资料' : onAnnos ? '批注' : '笔记'
         const rightPane = awDock
           ? renderAssistantV2DockPane()
           : rightOpen
@@ -78,14 +79,15 @@
       return [
         // 页签行只放页签：操作引导不再以整句文字常驻（② 大纲没有子页签，整行省略）
         board ? null : h('div', { class: 'wd-lib-nav' },
-          h('div', { class: 'wd-lib-tabs', role: 'tablist', 'aria-label': '素材视图：笔记 / 批注 / 文献 / 资料' },
+          h('div', { class: 'wd-lib-tabs', role: 'tablist', 'aria-label': '素材视图：笔记 / 批注 / 文献 / 资料 / 对话' },
             tabBtn('notes', '笔记', notePool.length, noteCountTip, ' wd-lib-tab-notes', 'note'),
             tabBtn('annos', '批注', annoPool.length, `批注：来自 Zotero 的原始阅读痕迹 ${annoPool.length} 条（高亮 / 划线 / 摘录）。只读作依据；转为笔记后再写成自己的判断。`, ' wd-lib-tab-anno', 'comment'),
             tabBtn('refs', '文献', (S.data.refs || []).length, '文献：项目文献池——Zotero 同步、所选章节可引范围、附件全文与阅读层、引用检查与导出参考文献。只做引用，不做整理。', ' wd-lib-tab-ref', 'book'),
             tabBtn('files', '资料', (S.data.files || []).length, '资料：项目内归档的本机文件——研究记录、实验报告、数据表、访谈稿等。可预览、整份导入为笔记、挑选段落或导入为章节大纲。', ' wd-lib-tab-file', 'folder'),
+            tabBtn('chats', '对话', (typeof libChatsEnabled === 'function' && libChatsEnabled() && libChatsWorkspace()) ? (libChatsWorkspace().sessions || []).length : 0, '对话：你与 AI 助手的对话记录，默认全部保留在项目里。可查看历史、逐条编辑或删除、继续对话、存为「对话摘录」笔记；对话不是写作证据，不会被检索进回答。', ' wd-lib-tab-chat', 'spark'),
           ),
         ),
-        h('div', { class: 'wd-lib-body' + ((awDock || (rightOpen && (detail || detailEmpty))) ? ' has-detail' : '') + (board ? ' board' : '') + ((notesList || onRefs || onFiles) ? ' notes3' : '') + (navCollapsed ? ' nav-collapsed' : '') + (!rightOpen ? ' right-collapsed' : '') },
+        h('div', { class: 'wd-lib-body' + ((awDock || (rightOpen && (detail || detailEmpty))) ? ' has-detail' : '') + (board ? ' board' : '') + ((notesList || onRefs || onFiles || onChats) ? ' notes3' : '') + (navCollapsed ? ' nav-collapsed' : '') + (!rightOpen ? ' right-collapsed' : '') },
           bodyChildren,
         ),
       ]
@@ -152,7 +154,7 @@
       ['zotero-note', 'Zotero 笔记'],
       ['file', '文档'],
       ['image', '图片笔记'],
-      ['ai-chat', 'AI 对话'],
+      ['ai-chat', '对话摘录'],
       ['local', '本地笔记'],
     ]
 
