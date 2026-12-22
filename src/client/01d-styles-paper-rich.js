@@ -1171,6 +1171,26 @@ button.wd-note-ai-ref:hover { color: var(--wd-accent); border-color: var(--wd-ac
 .wd-aw-ref-line { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--wd-s-u5); }
 .wd-aw-ref-kind { flex: none; padding: 0 var(--wd-s-u5); border-radius: 999px; background: var(--wd-bg); color: var(--wd-text2); }
 .wd-aw-ref-title { font-weight: 600; color: var(--wd-text); }
+.wd-aw-ref-title.is-link { padding: 0; border: 0; background: transparent; font: inherit; font-weight: 600; color: var(--wd-text); text-align: left; cursor: pointer; }
+.wd-aw-ref-title.is-link:hover { color: var(--wd-accent); text-decoration: underline; }
+/* 引用 chip：回答正文里的 [R#]（可点）与托盘 / 约定 [M#]（不可点） */
+.wd-aw-cite { display: inline-flex; align-items: center; justify-content: center; min-width: 1.9em; height: 1.45em; margin: 0 var(--wd-s-u1); padding: 0 var(--wd-s-u5); border: 0; border-radius: 999px; background: var(--wd-accent-soft); color: var(--wd-accent); font: inherit; font-size: .82em; font-weight: 600; line-height: 1; vertical-align: baseline; cursor: pointer; }
+.wd-aw-cite:hover { text-decoration: underline; }
+.wd-aw-cite:focus-visible { outline: 2px solid var(--wd-accent-ring); outline-offset: 1px; }
+.wd-aw-cite.is-mem { background: var(--wd-bg1); color: var(--wd-text2); cursor: help; }
+.wd-aw-cite.is-mem:hover { text-decoration: none; }
+.wd-aw-ref-cite { flex: none; cursor: default; }
+.wd-aw-ref-cite:hover { text-decoration: none; }
+/* 素材预览弹窗（19zc-material-peek） */
+.wd-mpeek-kicker { margin-bottom: var(--wd-s-2); color: var(--wd-text3); font-size: var(--wd-fs-caption); }
+.wd-mpeek-raw { max-height: 52vh; overflow-y: auto; padding-right: var(--wd-s-u5); font-size: var(--wd-fs-pane); line-height: 1.65; color: var(--wd-text); }
+.wd-mpeek-raw .wd-note-meta { margin-bottom: var(--wd-s-2); }
+.wd-mpeek-hint { margin-top: var(--wd-s-3); }
+.wd-mpeek-trunc { margin: var(--wd-s-2) 0; }
+.wd-mpeek-empty, .wd-mpeek-missing { color: var(--wd-text2); font-size: var(--wd-fs-pane); line-height: 1.6; }
+.wd-mpeek-quote { margin-top: var(--wd-s-3); padding: var(--wd-s-u6) var(--wd-s-2); border-left: 2px solid var(--wd-accent-ring); background: var(--wd-bg1); border-radius: 0 var(--wd-r-sm) var(--wd-r-sm) 0; }
+.wd-mpeek-quote-k { margin-bottom: var(--wd-s-u3); color: var(--wd-text3); font-size: var(--wd-fs-caption); }
+.wd-mpeek-quote-t { color: var(--wd-text2); font-size: var(--wd-fs-caption); line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
 .wd-aw-ref-meta { color: var(--wd-text3); }
 .wd-aw-ref-ex { margin-top: var(--wd-s-u3); color: var(--wd-text2); }
 .wd-aw-ref-hint { margin-top: var(--wd-s-u5); color: var(--wd-text3); font-size: var(--wd-fs-caption); line-height: 1.55; }

@@ -9,6 +9,7 @@ import {
   WORKSPACE_ARTIFACTS_LIMIT,
   normalizeAssistantWorkspace,
   normalizeWorkspaceObject,
+  normalizeContextRef,
   createAssistantSession,
   updateAssistantSession,
   deleteAssistantSession,
@@ -209,6 +210,26 @@ const t3 = '2026-12-21T12:03:00.000Z'
   check('R4 回执：refs:[] 作为「已检索且 0 条」保留，不和没有回执字段的旧消息混淆',
     !Object.prototype.hasOwnProperty.call(msgs[0], 'refs') && Array.isArray(msgs[1].refs) && msgs[1].refs.length === 0
       && msgs[2].refs.length === 1 && msgs[2].refs[0].included === true)
+}
+
+{
+  const n = normalizeAssistantWorkspace({
+    schema: 1, revision: 1, activeSessionId: 's',
+    sessions: [{ id: 's', title: '引用编号', messages: [
+      { id: 'm_cite', role: 'user', content: '带 citeIndex 的回执', refs: [
+        { sourceType: 'note', sourceId: 'n1', excerpt: '摘录一', included: true, citeIndex: 1 },
+        { sourceType: 'refFulltext', sourceId: 'ATT1', excerpt: '摘录二', included: true, citeIndex: 2 },
+        { sourceType: 'note', sourceId: 'n2', excerpt: '省略项', included: false, omitReason: 'budget', citeIndex: 9 },
+      ] },
+    ] }],
+    artifacts: [],
+  })
+  const refs = n.sessions[0].messages[0].refs
+  check('B1-3：ContextRef 归一化保留 included 的 citeIndex（1..100 整数），omitted 的 citeIndex 丢弃，旧数据缺省不带该字段',
+    refs[0].citeIndex === 1 && refs[1].citeIndex === 2 && refs[2].citeIndex === undefined
+      && normalizeContextRef({ sourceType: 'note', sourceId: 'n3', excerpt: '旧数据', included: true }).citeIndex === undefined
+      && normalizeContextRef({ sourceType: 'note', sourceId: 'n4', excerpt: '非法值', included: true, citeIndex: 'x' }).citeIndex === undefined,
+    refs.map(r => r.citeIndex))
 }
 
 console.log(`\nassistant workspace ok（${passed} 项）`)

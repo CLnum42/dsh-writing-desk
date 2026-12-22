@@ -169,6 +169,11 @@ let locatable = 0
       .prompt.includes('没有检索到可用的项目参考'))
   check('原 8k 正文 / 8 条笔记不是 R4 chat 的隐性上下文入口：prompt 明确写“实际送入的全部”并只有 included',
     prompt.prompt.includes('实际送入的全部') && prompt.references.every(x => x.included === true))
+  check('B1-3：included 候选按顺序带 citeIndex 1..n（与 prompt 的 [R1]…[Rn] 编号一致），omitted 不编号',
+    real.included.length >= 1 && real.included.every((c, i) => c.citeIndex === i + 1)
+      && real.omitted.every(c => c.citeIndex === undefined)
+      && real.candidates.filter(c => c.included).map(c => c.citeIndex).join(',') === real.included.map((_, i) => i + 1).join(','),
+    real.candidates.map(c => ({ included: c.included, citeIndex: c.citeIndex, sourceType: c.sourceType })))
 }
 
 console.log(`\nassistant retrieval ok（${passed} 项；有答案 Top-1 ${top1Hits}/${evalQueries.length}）`)

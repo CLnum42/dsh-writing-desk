@@ -44,7 +44,7 @@
       return root
     }
 
-    /** 把助手回答文本（Markdown）渲染进 el；opts: { streaming, citeMap }。citeMap 缺省时引用占位直接去掉。 */
+    /** 把助手回答文本（Markdown）渲染进 el；opts: { streaming, citeMap, memMap, decorateCite }。decorateCite 缺省（或返回 false）的引用占位直接去掉。 */
     function assistantV2FillMarkdown(el, text, opts) {
       if (!el) return
       const o = opts || {}
@@ -52,11 +52,11 @@
       const frag = aiMarkdownNodes(html)
       if (typeof el.replaceChildren === 'function') el.replaceChildren(frag)
       else { el.textContent = ''; el.appendChild(frag) }
-      // 引用占位 [R#] / [M#]：有来源表就替换成可点 chip（见 19z 的 assistantV2DecorateCitation），没有就清掉空占位
+      // 引用占位 [R#] / [M#]：替换成可点 chip（assistantV2DecorateCitation）；未知编号 / 无来源表就清掉空占位
       const marks = el.querySelectorAll ? Array.from(el.querySelectorAll('[data-cite]')) : []
       for (const mk of marks) {
         let replaced = false
-        if (typeof o.decorateCite === 'function') replaced = !!o.decorateCite(mk, o.citeMap || null)
+        if (typeof o.decorateCite === 'function') replaced = !!o.decorateCite(mk, o)
         if (!replaced) { const p = mk.parentElement; if (p && p.removeChild) p.removeChild(mk); else if (mk.remove) mk.remove() }
       }
     }

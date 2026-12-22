@@ -1180,6 +1180,8 @@ const factorySrc = `
     ASSISTANT_PANE_LIMITS, ASSISTANT_OVERLAY_LIMITS, aiWidthPref, setAiWidth, aiPaneWidthPx, aiOverlayWidthPx, aiOverlayEditable,
     nudgeAiWidth, applyAiWidthChange, renderPaneSplitter, startAiOverlayResize, applyAiOverlayWidth, onAiOverlayHandleKey,
     assistantV2FillMarkdown, assistantV2MessageTextNode, assistantV2PaintLive, assistantV2ListStuck, aiMarkdownNodes, renderChatMarkdown,
+    assistantV2DecorateCitation, assistantV2OpenRefPreview, assistantV2CiteMapFromRefs, assistantV2RefCiteNumbers,
+    openMaterialPeek, materialPeekPreviewable, materialPeekPageOf, openNotePeekModal,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -5489,17 +5491,89 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && !!host.querySelector('[data-aw-evidence]'), afterSend.slice(-2))
 
   // B1-2：助手回答按 Markdown 渲染（标题降级 / 粗体 / 表格 / 引用占位清理），用户消息保持纯文本
-  const mdNode = client.assistantV2MessageTextNode({ role: 'assistant', content: '## 修改建议\n\n先补 **证据** [R1]，再补一条不存在的 [R9]。\n\n| 位置 | 问题 |\n| --- | --- |\n| 第 2 段 | 重复 |', refs: [{ included: true, citeIndex: 1, id: 'r1' }] }, false)
+  const mdNode = client.assistantV2MessageTextNode({ role: 'assistant', content: '## 修改建议\n\n先补 **证据** [R1]，再补一条不存在的 [R9]。\n\n| 位置 | 问题 |\n| --- | --- |\n| 第 2 段 | 重复 |', refs: [{ included: true, citeIndex: 1, id: 'r1', sourceType: 'note', title: 'r1 笔记' }] }, false)
   check('B1-2：助手回答渲染 Markdown（h3 降级 / strong / 表格 / 无原始记号）',
     mdNode.classList.contains('wd-aw-md') && !!mdNode.querySelector('h3') && textOf(mdNode.querySelector('h3')) === '修改建议'
       && !!mdNode.querySelector('strong') && textOf(mdNode.querySelector('strong')) === '证据'
       && !!mdNode.querySelector('table') && textOf(mdNode.querySelector('table')).includes('第 2 段')
       && !textOf(mdNode).includes('**') && !textOf(mdNode).includes('##') && !textOf(mdNode).includes('|'), textOf(mdNode))
-  check('B1-2：引用占位 [R1] / [R9] 当前都清空（B1-3 再换成可点 chip）', mdNode.querySelectorAll('[data-cite]').length === 0)
+  const mdChips = mdNode.querySelectorAll('[data-aw-cite]')
+  check('B1-3：引用占位 [R1] 换成可点 chip（文字 R1、带来源 title），未知 [R9] 清掉不留假链接',
+    mdChips.length === 1 && textOf(mdChips[0]) === 'R1' && mdChips[0].tagName === 'BUTTON'
+      && String(mdChips[0].title || '').includes('笔记') && String(mdChips[0].title || '').includes('r1')
+      && mdNode.querySelectorAll('[data-cite]').length === 1, mdChips.map(c => textOf(c)).join(','))
   const plainNode = client.assistantV2MessageTextNode({ role: 'user', content: '## 不是标题 **不渲染**' }, true)
   check('B1-2：用户消息保持纯文本，不解析 Markdown', !plainNode.classList.contains('wd-aw-md') && !plainNode.querySelector('h3') && textOf(plainNode) === '## 不是标题 **不渲染**')
   const sentBubble = host.querySelectorAll('.wd-aw-msg.is-assistant').slice(-1)[0]
-  check('B1-2：已渲染的助手消息带 wd-aw-md，正文不含 [R1] 原始标记', !!sentBubble && !!sentBubble.querySelector('.wd-aw-text.wd-aw-md') && textOf(sentBubble).includes('基于实际参考') && !textOf(sentBubble).includes('[R1]'), sentBubble && textOf(sentBubble))
+  const sentChip = sentBubble && sentBubble.querySelector('[data-aw-cite]')
+  check('B1-2/B1-3：已渲染的助手消息带 wd-aw-md，[R1] 已变成 chip（不再有原始 [R1] 文本）',
+    !!sentBubble && !!sentBubble.querySelector('.wd-aw-text.wd-aw-md') && textOf(sentBubble).includes('基于实际参考')
+      && !textOf(sentBubble).includes('[R1]') && !!sentChip && textOf(sentChip) === 'R1', sentBubble && textOf(sentBubble))
+  // 托盘与正文编号一致：第一条 included 带 R1，标题可点（预览），未发送候选不编号
+  const trayBox = host.querySelector('[data-aw-refs]')
+  const trayCites = trayBox ? trayBox.querySelectorAll('[data-aw-ref-cite]') : []
+  const trayOpens = trayBox ? trayBox.querySelectorAll('[data-aw-ref-open]') : []
+  const trayRefs = trayBox ? trayBox.querySelectorAll('[data-aw-ref]') : []
+  check('B1-3：参考托盘给 included 编号（与正文 [R1] 一致），omitted 不编号；标题可点开预览、定位按钮保留',
+    trayCites.length === 2 && textOf(trayCites[0]) === 'R1' && textOf(trayCites[1]) === 'R2'
+      && trayRefs.length === 3 && trayRefs[2].querySelectorAll('[data-aw-ref-cite]').length === 0
+      && trayOpens.length === 2 && !!trayRefs[0].querySelector('[data-aw-ref-locate]')
+      && textOf(trayRefs[0].querySelector('[data-aw-ref-locate]')) === '定位原文', trayCites.map(c => textOf(c)).join(','))
+  // 点 chip 打开素材预览弹窗（不离开当前视图、不关助手），Esc / 关闭按钮关掉后状态不变
+  const citeRef = { sourceType: 'note', sourceId: 'n_cite_peek', title: '引文核对笔记', locator: '字符 0–12', excerpt: '语料库方法可以量化风格差异。', included: true, citeIndex: 1 }
+  const oldNotes = client.S.data.notes
+  const peekNote = { id: 'n_cite_peek', title: '引文核对笔记', kind: 'markdown', content: '语料库方法可以量化风格差异。', tags: ['方法'], updatedAt: '2026-12-21T10:00:00.000Z', source: null }
+  client.S.data.notes = [...(oldNotes || []), peekNote]
+  const peekMsgNode = client.assistantV2MessageTextNode({ role: 'assistant', content: '见 [R1] 与 [M1]。' }, false, [citeRef])
+  const peekChip = peekMsgNode.querySelector('[data-aw-cite]')
+  const segBeforePeek = client.currentSeg()
+  if (peekChip) peekChip.click()
+  await sleep(10)
+  const peekOverlay = doc.body.querySelector('.wd-overlay')
+  const peekModal = peekOverlay && peekOverlay.querySelector('[data-aw-peek]')
+  check('B1-3：点正文引用 chip → 打开笔记只读预览弹窗（弹窗层，不切视图、助手仍打开）',
+    !!peekModal && textOf(peekOverlay).includes('引用预览 · 引文核对笔记') && textOf(peekOverlay).includes('助手参考的片段')
+      && textOf(peekOverlay).includes('语料库方法可以量化风格差异') && textOf(peekOverlay).includes('#方法')
+      && !!peekOverlay.querySelector('[data-aw-peek-open-lib]') && !!peekOverlay.querySelector('[data-aw-peek-edit]')
+      && client.assistantV2State.open === true && !!host.querySelector('.wd-aw-layer'), peekOverlay && textOf(peekOverlay).slice(0, 200))
+  // 约定 [M1] 不可点（span），title 显示约定文本
+  client.assistantV2State.memories = [{ id: 'mem_x', kind: 'term', text: '术语统一用「脉络」', source: { label: '作者确认' } }]
+  const memMsgNode = client.assistantV2MessageTextNode({ role: 'assistant', content: '按 [M1] 处理 [M2]。' }, false, [])
+  const memChips = memMsgNode.querySelectorAll('[data-aw-cite-mem]')
+  check('B1-3：项目约定 [M1] 渲染为不可点浅色 chip（title 为约定文本），不存在的 [M2] 清掉',
+    memChips.length === 1 && memChips[0].tagName === 'SPAN' && textOf(memChips[0]) === 'M1' && String(memChips[0].title || '').includes('术语统一用「脉络」')
+      && !textOf(memMsgNode).includes('[M2]'), { text: textOf(memMsgNode), n: memChips.length, tag: memChips[0] && memChips[0].tagName, title: memChips[0] && memChips[0].title })
+  client.assistantV2State.memories = []
+  // 关闭按钮关闭预览弹窗
+  const peekCloseBtn = peekOverlay && peekOverlay.querySelector('[data-aw-peek-close]')
+  if (peekCloseBtn) peekCloseBtn.click()
+  await sleep(5)
+  check('B1-3：关闭预览弹窗后回到原视图（不切 S.ui.mode、不关助手）',
+    !doc.body.querySelector('.wd-overlay') && client.assistantV2State.open === true && client.currentSeg() === segBeforePeek,
+    { overlays: doc.body.querySelectorAll('.wd-overlay').length, open: client.assistantV2State.open, seg: client.currentSeg(), before: segBeforePeek })
+  // 「在素材中打开」→ 切到素材页笔记详情
+  peekChip && peekChip.click(); await sleep(10)
+  const peekOverlay2 = doc.body.querySelector('.wd-overlay')
+  const peekOpenLibBtn = peekOverlay2 && peekOverlay2.querySelector('[data-aw-peek-open-lib]')
+  if (peekOpenLibBtn) peekOpenLibBtn.click()
+  await sleep(30)
+  check('B1-3：预览弹窗点「在素材中打开」→ 切到素材页并选中这条笔记',
+    client.S.ui.mode === 'library' && !!client.S.ui.libDetail && client.S.ui.libDetail.kind === 'note' && client.S.ui.libDetail.id === 'n_cite_peek'
+      && !doc.body.querySelector('.wd-overlay'), JSON.stringify(client.S.ui.libDetail))
+  client.S.ui.libDetail = null
+  client.S.data.notes = oldNotes
+  client.setSeg(segBeforePeek); await sleep(20); client.render()
+  // 其他类型分发：文献已不存在时给提示弹窗；chapter → 跳章节（走 locate），不弹素材窗
+  client.openMaterialPeek({ sourceType: 'ref', sourceId: 'R_NOT_EXIST', title: '不存在的文献' })
+  await sleep(5)
+  const missOverlay = doc.body.querySelector('.wd-overlay')
+  check('B1-3：引用的文献找不到时弹「文献已不存在」说明，而不是静默无反应',
+    !!missOverlay && textOf(missOverlay).includes('文献已不存在') && textOf(missOverlay).includes('R_NOT_EXIST'), missOverlay && textOf(missOverlay).slice(0, 120))
+  client.closeModal(true); await sleep(5)
+  check('B1-3：materialPeekPreviewable 只认素材类（note/annotation/ref/refFulltext/fileChunk），章节类走定位',
+    client.materialPeekPreviewable({ sourceType: 'note' }) && client.materialPeekPreviewable({ sourceType: 'refFulltext' })
+      && !client.materialPeekPreviewable({ sourceType: 'chapter' }) && !client.materialPeekPreviewable(null)
+      && client.materialPeekPageOf({ locator: 'PDF 第 12 页 · 字符 1–9' }) === 12 && client.materialPeekPageOf({ locator: '§1.1 引言 · 字符 0–5' }) === 0)
   // 流式刷新：无 rAF 环境同步重绘；列表贴底才吸底
   client.assistantV2State.busy = 'send'
   client.assistantV2State.streamingText = ''
@@ -5643,10 +5717,18 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const chapterRef = client.assistantV2State.lastReceipt.included.find(r => r.sourceType === 'chapter')
   await client.assistantV2LocateReference(chapterRef); await sleep(20)
   const locateSel = client.S.transient.sel
-  check('R4：点击参考「定位」关闭助手并回到章节原文（章节或全文视图）；locator 的字符范围用于恢复选区',
-    ['draft', 'body'].includes(client.currentSeg()) && !host.querySelector('.wd-aw-layer')
+  check('R4/B1-3：宽屏停靠时点参考「定位」不关助手：回到章节原文并用 locator 的字符范围恢复选区',
+    ['draft', 'body'].includes(client.currentSeg()) && client.assistantV2State.open === true && !!host.querySelector('.wd-aw-layer.is-docked')
       && !!locateSel && locateSel.chapterId === 'c2' && locateSel.start === 0 && locateSel.end === 7,
     { seg: client.currentSeg(), layer: !!host.querySelector('.wd-aw-layer'), open: client.assistantV2State.open, locator: chapterRef && chapterRef.locator, sel: locateSel && { chapterId: locateSel.chapterId, start: locateSel.start, end: locateSel.end } })
+  // 覆盖层（窄屏 900px）形态：定位前先收起助手
+  host.clientWidth = 900
+  client.render(); await sleep(10)
+  await client.assistantV2LocateReference(chapterRef); await sleep(20)
+  check('B1-3：窄屏覆盖层形态下点「定位」先收起助手再跳章节', client.assistantV2State.open === false && !host.querySelector('.wd-aw-layer'))
+  host.clientWidth = 1400
+  client.assistantV2State.open = true
+  client.render(); await sleep(10)
 
   client.saveAppPrefs({ assistantWorkspaceV2: oldPref === true, aiRetainChats: oldRetain !== false })
   client.assistantV2PrefChanged(oldPref === true); await sleep(260)
@@ -6508,6 +6590,13 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('P0 定位：workspace 引用节点把 refFulltext 标为「文献全文」并给出「定位」按钮',
     !!ftRefNode && textOf(ftRefNode).includes('文献全文') && !!ftRefNode.querySelector('[data-aw-ref-locate]'),
     ftRefNode && textOf(ftRefNode))
+  check('B1-3：文献全文参考走 openMaterialPeek 分发（refFulltext → 全文阅读层）',
+    client.materialPeekPreviewable({ sourceType: 'refFulltext' }) && client.materialPeekPageOf({ locator: 'PDF 第 2 页 · 字符 396–512' }) === 2)
+  client.openMaterialPeek({ sourceType: 'refFulltext', sourceId: 'ATT_OK', title: '生成式 AI 与翻译研究', locator: 'PDF 第 2 页 · 字符 396–512', excerpt: '翻译教学的核心是判断力。' })
+  await sleep(30)
+  check('B1-3：点引用 chip / 托盘标题打开的 refFulltext 预览就是带页码定位的全文阅读层',
+    !!doc.body.querySelector('.wd-ft-reader') && textOf(doc.body.querySelector('.wd-ft-reader')).includes('翻译教学的核心是判断力'))
+  client.closeModal(true); await sleep(5)
   await client.assistantV2LocateReference({ sourceType: 'refFulltext', sourceId: 'ATT_OK', title: '生成式 AI 与翻译研究', locator: 'PDF 第 2 页 · 字符 396–512' })
   await sleep(30)
   const locatedReader = doc.body.querySelector('.wd-ft-reader')

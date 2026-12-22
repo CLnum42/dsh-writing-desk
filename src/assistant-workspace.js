@@ -153,7 +153,7 @@ export function normalizeContextRef(raw) {
     ? (WORKSPACE_OMIT_REASONS.includes(raw.omitReason) ? raw.omitReason : 'other')
     : ''
   const stableId = `ctx_${sha256(`${sourceType}|${sourceId}|${chunkId}|${excerptHash}`).slice(0, 20)}`
-  return {
+  const out = {
     id: cleanId(raw.id, 160) || stableId,
     sourceType,
     sourceId,
@@ -167,6 +167,10 @@ export function normalizeContextRef(raw) {
     included,
     omitReason,
   }
+  // 引用编号（included 的 1 起始序号，对应回答里的 [R#]）；旧数据没有该字段，客户端按 included 顺序回退编号。
+  const citeIndex = Math.floor(Number(raw.citeIndex))
+  if (included && Number.isFinite(citeIndex) && citeIndex >= 1 && citeIndex <= 100) out.citeIndex = citeIndex
+  return out
 }
 
 export function normalizeTurnSnapshot(raw) {

@@ -465,7 +465,7 @@
     function assistantV2PaintLiveNow() {
       if (!rootEl) return
       const el = rootEl.querySelector('.wd-aw-live-text')
-      if (el) assistantV2FillMarkdown(el, assistantV2State.streamingText || '正在整理回答…', { streaming: true, citeMap: assistantV2LiveCiteMap() })
+      if (el) assistantV2FillMarkdown(el, assistantV2State.streamingText || '正在整理回答…', { streaming: true, citeMap: assistantV2LiveCiteMap(), memMap: assistantV2MemCiteMap(), decorateCite: assistantV2DecorateCitation })
       const list = rootEl.querySelector('.wd-aw-list')
       if (list && assistantV2State.liveStick !== false) list.scrollTop = list.scrollHeight
     }
@@ -486,19 +486,83 @@
       return map
     }
 
-    /** 一条已保存消息的引用表：按 citeIndex（旧消息回退为 included 顺序）编号。 */
-    function assistantV2CiteMapFor(msg) {
-      const refs = Array.isArray(msg && msg.refs) ? msg.refs.filter(r => r && r.included === true) : []
+    /** R# → ref 映射：优先用回执里的 citeIndex；旧消息没有 citeIndex 时按 included 顺序回退编号。 */
+    function assistantV2CiteMapFromRefs(refs) {
+      const list = Array.isArray(refs) ? refs.filter(r => r && r.included === true) : []
       const map = {}
-      refs.forEach((r, i) => { map['R' + (Number(r.citeIndex) || (i + 1))] = r })
+      let n = 0
+      list.forEach(r => {
+        const explicit = Math.floor(Number(r.citeIndex))
+        n = explicit >= 1 ? explicit : n + 1
+        map['R' + n] = r
+      })
       return map
     }
 
-    /** 消息正文节点：用户消息纯文本；助手回答按 Markdown 渲染（[R#] 引用占位在 B1-3 起替换为可点 chip）。 */
-    function assistantV2MessageTextNode(msg, isUser) {
+    /** M# → 项目约定 映射（与 prompt 里的编号一致：memories 按序取前 30 条）。 */
+    function assistantV2MemCiteMap() {
+      const list = Array.isArray(assistantV2State.memories) ? assistantV2State.memories.filter(m => m && String(m.text || '').trim()).slice(0, 30) : []
+      const map = {}
+      list.forEach((m, i) => { map['M' + (i + 1)] = m })
+      return map
+    }
+
+    function assistantV2CiteLabel(ref) {
+      const kind = ASSISTANT_V2_REF_LABELS[ref && ref.sourceType] || '来源'
+      return [kind, String((ref && ref.title) || ''), String((ref && ref.locator) || '')].filter(Boolean).join(' · ')
+    }
+
+    /**
+     * 把回答里的引用占位换成 chip：[R#] → 可点按钮（点开素材预览弹窗），[M#] → 不可点的约定 chip（title 显示约定文本）。
+     * 未知编号（模型幻觉出的 [R9] 等）返回 false，由 assistantV2FillMarkdown 清掉，不静默给假链接。
+     */
+    function assistantV2DecorateCitation(mk, opts) {
+      const key = String((mk && mk.getAttribute && mk.getAttribute('data-cite')) || '')
+      const parent = mk && mk.parentElement
+      if (!parent || !key) return false
+      if (key[0] === 'R') {
+        const ref = opts && opts.citeMap ? opts.citeMap[key] : null
+        if (!ref) return false
+        const label = '查看引用 ' + key + '：' + assistantV2CiteLabel(ref)
+        const chip = h('button', {
+          class: 'wd-aw-cite', type: 'button', dataset: { awCite: '1', cite: key }, title: label, 'aria-label': label,
+          onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); assistantV2OpenRefPreview(ref) },
+        }, key)
+        parent.insertBefore(chip, mk)
+        parent.removeChild(mk)
+        return true
+      }
+      if (key[0] === 'M') {
+        const mem = opts && opts.memMap ? opts.memMap[key] : null
+        if (!mem) return false
+        const chip = h('span', { class: 'wd-aw-cite is-mem', dataset: { awCiteMem: key }, title: '项目约定 ' + key + '：' + String(mem.text || '') }, key)
+        parent.insertBefore(chip, mk)
+        parent.removeChild(mk)
+        return true
+      }
+      return false
+    }
+
+    /** 点引用：素材类（笔记 / 批注 / 文献 / 全文 / 资料）→ 预览弹窗；正文类 → 跳到章节并恢复选区（宽屏不关助手）。 */
+    async function assistantV2OpenRefPreview(ref) {
+      if (!ref || !S.data.project) return
+      if (typeof materialPeekPreviewable === 'function' && materialPeekPreviewable(ref) && typeof openMaterialPeek === 'function') {
+        openMaterialPeek(ref)
+        return
+      }
+      await assistantV2LocateReference(ref)
+    }
+
+    /** 消息正文节点：用户消息纯文本；助手回答按 Markdown 渲染，[R#] 按本轮来源表替换为可点 chip。 */
+    function assistantV2MessageTextNode(msg, isUser, refs) {
       const box = h('div', { class: 'wd-aw-text' + (isUser ? '' : ' wd-aw-md'), dataset: { awText: '1' } })
       if (isUser) { box.textContent = String(msg.content || ''); return box }
-      assistantV2FillMarkdown(box, msg.content, { streaming: false, citeMap: assistantV2CiteMapFor(msg) })
+      assistantV2FillMarkdown(box, msg.content, {
+        streaming: false,
+        citeMap: assistantV2CiteMapFromRefs(refs || msg.refs),
+        memMap: assistantV2MemCiteMap(),
+        decorateCite: assistantV2DecorateCitation,
+      })
       return box
     }
 
@@ -1375,18 +1439,38 @@
       }, 30)
     }
 
-    function assistantV2RefNode(ref) {
+    /** 每次回执的可见编号：included 才编号，与回答正文里的 [R#] 一致（citeIndex 优先，旧数据按顺序回退）。 */
+    function assistantV2RefCiteNumbers(refs) {
+      let n = 0
+      return (Array.isArray(refs) ? refs : []).map(r => {
+        if (!r || r.included !== true) return 0
+        const explicit = Math.floor(Number(r.citeIndex))
+        n = explicit >= 1 ? explicit : n + 1
+        return n
+      })
+    }
+
+    function assistantV2RefNode(ref, citeNo) {
       const omitted = ref && ref.included === false
       const canLocate = ref && ['chapter', 'plan', 'outline', 'note', 'annotation', 'ref', 'refFulltext', 'fileChunk'].includes(ref.sourceType)
+      const previewable = ref && typeof materialPeekPreviewable === 'function' && materialPeekPreviewable(ref)
+      const titleText = (ref && (ref.title || ref.sourceId)) || '未命名来源'
+      const titleNode = previewable
+        ? h('button', {
+            class: 'wd-aw-ref-title is-link', type: 'button', dataset: { awRefOpen: '1' }, title: '预览这条素材（不离开当前写作现场）',
+            onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); assistantV2OpenRefPreview(ref) },
+          }, titleText)
+        : h('span', { class: 'wd-aw-ref-title' }, titleText)
       return h('div', { class: 'wd-aw-ref' + (omitted ? ' is-omitted' : ''), dataset: { awRef: '1' } },
         h('div', { class: 'wd-aw-ref-line' },
+          citeNo ? h('span', { class: 'wd-aw-cite wd-aw-ref-cite', dataset: { awRefCite: '1' } }, 'R' + citeNo) : null,
           h('span', { class: 'wd-aw-ref-kind' }, ASSISTANT_V2_REF_LABELS[ref.sourceType] || ref.sourceType || '来源'),
-          h('span', { class: 'wd-aw-ref-title' }, ref.title || ref.sourceId || '未命名来源'),
+          titleNode,
           h('span', { class: 'wd-aw-ref-meta' }, ref.locator ? `${ref.locator} · ` : '', omitted ? `未发送 · ${ASSISTANT_V2_OMIT_LABELS[ref.omitReason] || '省略'}` : `${ref.chars || 0} 字 · 已送入`),
           canLocate ? h('button', {
             class: 'wd-aw-ref-locate', type: 'button', dataset: { awRefLocate: '1' }, title: '定位到对应的原文 / 资料',
             onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); assistantV2LocateReference(ref) },
-          }, '定位') : null,
+          }, '定位原文') : null,
         ),
         h('div', { class: 'wd-aw-ref-ex' }, String(ref.excerpt || '').slice(0, 180) + (String(ref.excerpt || '').length > 180 ? '…' : '')),
       )
@@ -1403,8 +1487,11 @@
     /** R4「定位」：关掉侧层，回到笔记 / 文献 / 文件 / 章节原文；章节能用 locator 恢复选区。 */
     async function assistantV2LocateReference(ref) {
       if (!ref || !S.data.project) return
-      assistantV2State.open = false
-      render()
+      // 宽屏停靠（挤占式右栏）时不关闭助手：跳过去仍能继续看对话；只有覆盖层（窄屏 / 专注）才收起
+      if (!assistantV2DockedRail()) {
+        assistantV2State.open = false
+        render()
+      }
       try {
         if (ref.sourceType === 'note' || ref.sourceType === 'annotation') {
           if (typeof openNoteModal === 'function') await openNoteModal(ref.sourceId)
@@ -1728,7 +1815,7 @@
       } catch (e) { toast('存为笔记失败：' + ((e && e.message) || String(e)), 'err') }
     }
 
-    function assistantV2RenderMessage(msg) {
+    function assistantV2RenderMessage(msg, turnRefs) {
       const isUser = msg.role === 'user'
       const object = msg.turn && msg.turn.object
       const body = []
@@ -1738,7 +1825,8 @@
         !isUser && msg.model && msg.model.model ? h('span', { class: 'wd-aw-model-tag' }, msg.model.model) : null,
       ))
       if (msg.error) body.push(h('div', { class: 'wd-aw-msg-error' }, msg.error))
-      if (msg.content) body.push(assistantV2MessageTextNode(msg, isUser))
+      // 助手消息本身不带 refs：引用编号取同一轮（同一条 user 消息）的 refs
+      if (msg.content) body.push(assistantV2MessageTextNode(msg, isUser, Array.isArray(msg.refs) ? msg.refs : turnRefs))
       if (!isUser && msg.content && !msg.error) {
         body.push(h('div', { class: 'wd-aw-msg-actions' },
           h('button', { class: 'wd-aw-msg-act', type: 'button', dataset: { awCopy: '1' }, title: '复制这条回答', onClick: () => assistantV2CopyMessage(msg) }, '复制'),
@@ -1908,7 +1996,11 @@
           h('div', { class: 'wd-aw-empty-t' }, '从这个对象开始'),
           h('div', { class: 'wd-aw-suggests' }, ...assistantV2SuggestionButtons()),
         ))
-        for (const m of msgs) list.appendChild(assistantV2RenderMessage(m))
+        let turnRefs = []
+        for (const m of msgs) {
+          if (m && m.role === 'user') turnRefs = Array.isArray(m.refs) ? m.refs : []
+          list.appendChild(assistantV2RenderMessage(m, turnRefs))
+        }
         const arts = (ws.artifacts || []).filter(a => a.sessionId === session.id).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
         if (arts.length) {
           list.appendChild(h('div', { class: 'wd-aw-section-title' }, '成果', h('span', null, `${arts.length} 个`)))
@@ -2060,7 +2152,8 @@
         ),
       )
       if (refs.length) {
-        box.appendChild(h('div', { class: 'wd-aw-ref-list' }, ...refs.map(assistantV2RefNode)))
+        const citeNos = assistantV2RefCiteNumbers(refs)
+        box.appendChild(h('div', { class: 'wd-aw-ref-list' }, ...refs.map((r, i) => assistantV2RefNode(r, citeNos[i]))))
         box.appendChild(h('div', { class: 'wd-aw-ref-actions' },
           h('span', { class: 'wd-aw-ref-hint' }, '标「未发送」的候选没有进入模型。'),
           included.length ? h('button', {

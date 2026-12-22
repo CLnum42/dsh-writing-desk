@@ -445,6 +445,8 @@ export function buildRetrievalReceipt(index, {
     candidates.push(c)
   }
   const included = candidates.filter(c => c.included)
+  // 引用编号与 prompt 里的 [R1]…[Rn] 一一对应：第 1 条 included 即 [R1]；omitted 不编号。
+  included.forEach((c, i) => { c.citeIndex = i + 1 })
   const omitted = candidates.filter(c => !c.included)
   const seenTypes = []
   for (const c of candidates) if (!seenTypes.includes(c.sourceType)) seenTypes.push(c.sourceType)
