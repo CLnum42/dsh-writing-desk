@@ -440,7 +440,7 @@
     function buildManuscriptTriggerButton(extraClass) {
       return h('button', {
         class: 'wd-btn wd-btn-sm wd-ai-trigger wd-body-ai-trigger' + (extraClass ? ' ' + extraClass : ''), type: 'button',
-        title: 'AI 审读：只读通读全文，检查章节衔接、重复与矛盾、术语统一、规划完成度、引用与结构；问题可定位、可转成修订预览',
+        title: 'AI 审读：只读通读全稿，检查章节衔接、重复与矛盾、术语统一、规划完成度、引用与结构；问题可定位、可转成修订预览',
         dataset: { aiBtn: '1', aiAction: 'manuscript-audit' },
         onClick: () => runManuscriptAudit(),
       }, ic('spark', 13), h('span', { class: 'wd-ai-trigger-label' }, 'AI 审读'))
@@ -455,7 +455,7 @@
       manuscriptAuditModal = { loading: true, error: '', result: null, filter: 'all' }
       const body = h('div', { class: 'wd-audit wd-manuscript-audit' })
       const overlay = showModal({
-        title: 'AI 审读 · 全文（只读）',
+        title: 'AI 审读 · 全稿（只读）',
         width: 900,
         content: body,
         footer: [
@@ -544,7 +544,7 @@
       if (!st || !manuscriptAuditBodyEl) return
       if (st.loading && !st.result) {
         manuscriptAuditBodyEl.replaceChildren(
-          h('div', { class: 'wd-audit-loading' }, ic('spark', 14), 'AI 正在分章扫描全文并做跨章一致性检查…'),
+          h('div', { class: 'wd-audit-loading' }, ic('spark', 14), 'AI 正在分章扫描全稿并做跨章一致性检查…'),
           h('div', { class: 'wd-form-hint' }, '只读检查，不会改动任何正文。已扫描过且未改动的章节会自动复用缓存，只重扫改动过的章节；章节较多时会分批扫描，可稍后继续。'),
         )
         return
@@ -565,7 +565,7 @@
       const warnings = Array.isArray(r.warnings) ? r.warnings : []
       const cacheInfo = (cov.cachedChapters || cov.freshChapters) ? `（本次新扫 ${cov.freshChapters || 0} 章 · 复用缓存 ${cov.cachedChapters || 0} 章${cov.deferredChapters ? ` · 待下次 ${cov.deferredChapters} 章` : ''}）` : ''
       const meta = h('div', { class: 'wd-audit-meta' },
-        `已扫描 ${cov.scannedChapters || 0}/${cov.totalChapters || 0} 章${cacheInfo} · 全文 ${cov.totalWords || 0} 字（扫描 ${cov.scannedWords || 0} 字）· 模型 ${r.modelLabel || r.model || aiModelLabel()}`
+        `已扫描 ${cov.scannedChapters || 0}/${cov.totalChapters || 0} 章${cacheInfo} · 全稿 ${cov.totalWords || 0} 字（扫描 ${cov.scannedWords || 0} 字）· 模型 ${r.modelLabel || r.model || aiModelLabel()}`
         + (st.loading ? ' · 正在扫描…' : ''),
       )
       const hint = h('div', { class: 'wd-form-hint' },
@@ -716,7 +716,7 @@
       closeAllModals(true)
       if (S.ui.mode !== 'body' && typeof setMode === 'function') setMode('body')
       const relate = issue.relatedChapterTitle ? `（关联章节：${issue.relatedChapterTitle}）` : ''
-      const instruction = `针对以下全文审读问题修改这个选段；除问题所指之处，尽量保持原意、事实和原引用标记不变：\n问题：${issue.problem || '按审读建议改进'}${relate}\n修改建议：${issue.suggestion || '在不改变原意与引用标记的前提下改进表达'}`
+      const instruction = `针对以下全稿审读问题修改这个选段；除问题所指之处，尽量保持原意、事实和原引用标记不变：\n问题：${issue.problem || '按审读建议改进'}${relate}\n修改建议：${issue.suggestion || '在不改变原意与引用标记的前提下改进表达'}`
       setTimeout(() => {
         try {
           if (typeof bodyJumpTo === 'function') bodyJumpTo(issue.chapterId)

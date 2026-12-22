@@ -218,7 +218,8 @@ function buildNoteShotWidget(shot, im, opts) {
     img.src = opts && typeof opts.shotUrl === 'function' ? opts.shotUrl(im) : ''
     img.alt = cap
     img.draggable = false
-    img.loading = 'lazy'
+    img.decoding = 'async'
+    img.loading = 'eager'
     btn.appendChild(img)
     if (pageTxt) { const badge = d.createElement('span'); badge.className = 'wd-shot-page'; badge.textContent = pageTxt; btn.appendChild(badge) }
     const zoom = d.createElement('span'); zoom.className = 'wd-shot-zoom'; zoom.setAttribute('aria-hidden', 'true'); zoom.textContent = '看大图'; btn.appendChild(zoom)

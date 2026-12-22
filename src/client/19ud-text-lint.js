@@ -209,7 +209,7 @@
         const inp = (val, ph, key, width) => h('input', { class: 'wd-input', type: 'text', value: val || '', placeholder: ph, style: { minWidth: width || '0' }, dataset: { termField: key } })
         const termIn = inp(r.term, '统一写法，如：翻译研究', 'term', '150px')
         const varIn = inp(r.variants, '要避免的写法，逗号分隔，如：翻绎研究, 翻译学研究', 'variants')
-        const noteIn = inp(r.note, '备注（可选），如：全文统一用这个译名', 'note', '160px')
+        const noteIn = inp(r.note, '备注（可选），如：全稿统一用这个译名', 'note', '160px')
         const del = h('button', { class: 'wd-iconbtn', type: 'button', title: '删除这一条', 'aria-label': '删除这一条统一用词', onClick: () => rowEl.remove() }, ic('trash', 12))
         const rowEl = h('div', { class: 'wd-term-row' }, termIn, varIn, noteIn, del)
         rows.appendChild(rowEl)

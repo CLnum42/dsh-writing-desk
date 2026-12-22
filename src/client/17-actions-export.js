@@ -214,7 +214,7 @@
         const m = preview.meta
         const when = m.exportedAt ? String(m.exportedAt).slice(0, 16).replace('T', ' ') : ''
         infoLines.push(`来源：${m.projectName || '未记录项目名'}${when ? ' · 导出时间 ' + when : ''}${m.versionId ? ' · 历史版本 ' + m.versionId : ''}`)
-        infoLines.push(`${m.scope === 'selected' ? '所选章节导出' : '全文导出'} · 引用样式 ${m.styleKey === 'apa' ? 'APA 7' : 'GB/T 7714-2015'} · 注释 ${m.noteStyle === 'endnote' ? '尾注' : '脚注'}`)
+        infoLines.push(`${m.scope === 'selected' ? '所选章节导出' : '全稿导出'} · 引用样式 ${m.styleKey === 'apa' ? 'APA 7' : 'GB/T 7714-2015'} · 注释 ${m.noteStyle === 'endnote' ? '尾注' : '脚注'}`)
       } else {
         infoLines.push('未找到导出标记（可能是旧版本导出，或文末标记被删除），已按章节标题回退匹配，请核对下方章节。')
       }
@@ -396,7 +396,7 @@
 
       const refresh = () => {
         seg.replaceChildren()
-        ;[['all', '全文'], ['current', '当前章节'], ['selected', '所选章节']].forEach(([k, label]) => {
+        ;[['all', '全稿'], ['current', '当前章节'], ['selected', '所选章节']].forEach(([k, label]) => {
           seg.appendChild(h('button', {
             class: 'wd-seg-btn' + (mode === k && !versionId ? ' on' : ''),
             type: 'button',

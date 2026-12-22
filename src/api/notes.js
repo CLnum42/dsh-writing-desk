@@ -727,12 +727,22 @@ export function createNoteHandlers(shared) {
         return undefined
       }
       const stat = fs.statSync(hit.path)
-      res.writeHead(200, {
+      const etag = `"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`
+      const baseHeaders = {
         'content-type': hit.mime,
         'content-length': stat.size,
         'x-content-type-options': 'nosniff',
         'cache-control': 'private, max-age=86400',
-      })
+        etag,
+        'last-modified': stat.mtime.toUTCString(),
+      }
+      // 浏览器缓存二次校验：同一张截图重开详情零下载（304）
+      if (req && req.headers && req.headers['if-none-match'] === etag) {
+        res.writeHead(304, { 'cache-control': baseHeaders['cache-control'], etag, 'last-modified': baseHeaders['last-modified'] })
+        res.end()
+        return undefined
+      }
+      res.writeHead(200, baseHeaders)
       fs.createReadStream(hit.path).pipe(res)
       return undefined
     },

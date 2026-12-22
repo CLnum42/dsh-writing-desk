@@ -1539,11 +1539,13 @@ button.wd-ac-issue-main:focus-visible { outline: 2px solid var(--wd-accent-ring)
 .wd-chat-act:hover { color: var(--wd-accent); }
 .wd-chats-banner { margin: var(--wd-s-2) 0 0; padding: var(--wd-s-u5) var(--wd-s-u7); border: 1px solid var(--wd-warn); border-radius: var(--wd-r-sm); background: var(--wd-warn-soft); color: var(--wd-text2); font-size: var(--wd-fs-caption); line-height: 1.5; }
 .wd-chats-detail { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
-.wd-chats-detail-head { display: flex; flex-direction: column; gap: var(--wd-s-u5); padding: var(--wd-s-u7) var(--wd-s-u9); border-bottom: 1px solid var(--wd-border-soft); }
+.wd-chats-detail-head { display: flex; flex-direction: column; gap: var(--wd-s-u5); padding: var(--wd-s-u7) var(--wd-s-u9); border-bottom: 1px solid var(--wd-border-soft); flex: none; }
 .wd-chats-detail-title-row { display: flex; align-items: center; gap: var(--wd-s-2); flex-wrap: wrap; }
 .wd-chats-title-input { flex: 1; min-width: 120px; font-size: var(--wd-fs-pane); font-weight: 600; }
 .wd-chats-detail-meta { display: flex; align-items: center; gap: var(--wd-s-2); flex-wrap: wrap; color: var(--wd-text3); font-size: var(--wd-fs-caption); }
-.wd-chats-msgs { display: flex; flex-direction: column; gap: var(--wd-s-u7); padding: var(--wd-s-u9); overflow-y: auto; min-height: 0; flex: 1; }
+.wd-chats-arts-toggle { color: var(--wd-text2); font-size: var(--wd-fs-caption); white-space: nowrap; }
+.wd-chats-arts-toggle:hover { color: var(--wd-accent); }
+.wd-chats-msgs { display: flex; flex-direction: column; gap: var(--wd-s-u7); padding: var(--wd-s-u9); overflow-y: auto; min-height: 0; flex: 1 1 60%; }
 .wd-chats-msgs .wd-aw-msg { max-width: 100%; }
 .wd-chats-msgs .wd-aw-msg-actions { opacity: .78; }
 .wd-aw-msg-act.is-danger:hover { color: var(--wd-error); }
@@ -1551,9 +1553,9 @@ button.wd-ac-issue-main:focus-visible { outline: 2px solid var(--wd-accent-ring)
 .wd-chats-edit-head { color: var(--wd-text2); font-size: var(--wd-fs-caption); font-weight: 600; }
 .wd-chats-edit-input { width: 100%; min-height: 120px; resize: vertical; font-size: var(--wd-fs-pane); line-height: 1.6; }
 .wd-chats-edit-actions { display: flex; align-items: center; gap: var(--wd-s-2); }
-.wd-chats-arts { padding: var(--wd-s-u7) var(--wd-s-u9) 0; }
+.wd-chats-arts { flex: none; max-height: 38%; overflow-y: auto; padding: var(--wd-s-u7) var(--wd-s-u9); border-top: 1px solid var(--wd-border-soft); background: var(--wd-bg); }
 .wd-chats-arts-title { margin-bottom: var(--wd-s-u5); color: var(--wd-text3); font-size: var(--wd-fs-caption); }
-.wd-chats-detail-actions { display: flex; align-items: center; gap: var(--wd-s-2); flex-wrap: wrap; padding: var(--wd-s-u7) var(--wd-s-u9); border-top: 1px solid var(--wd-border-soft); }
+.wd-chats-detail-actions { display: flex; align-items: center; gap: var(--wd-s-2); flex-wrap: wrap; padding: var(--wd-s-u7) var(--wd-s-u9); border-top: 1px solid var(--wd-border-soft); flex: none; }
 @media (max-width: 760px) { .wd-app.is-focus .wd-center { padding-bottom: calc(var(--wd-s-12) + var(--wd-s-6)); } }
 
 /* ═══ P0 文献全文派生层：资料详情附件全文区（12d）+ 只读阅读层（12d） ═══ */

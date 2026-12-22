@@ -11,7 +11,7 @@
       { key: 'inbox', no: '①', label: '素材', hint: '收集与整理笔记、批注与资料：导入、Zotero 同步、分类、挂到章节' },
       { key: 'organize', no: '②', label: '大纲', hint: '搭好章节结构与每节规划，把笔记挂到对应小节' },
       { key: 'draft', no: '③', label: '章节', hint: '起草工位：对着本节规划与笔记写正文，可把笔记全文拖进正文' },
-      { key: 'body', no: '④', label: '全文', hint: '审读检查台：通读各章、检查引用与衔接、提交版本并导出' },
+      { key: 'body', no: '④', label: '全稿', hint: '审读检查台：通读各章、检查引用与衔接、提交版本并导出' },
     ]
 
     /** 当前停在第几段（由既有状态派生，所以旧偏好、旧入口都不用迁移）。 */
@@ -209,5 +209,5 @@
         if (i) kids.push(h('span', { class: 'wd-flowseg-arrow', 'aria-hidden': 'true' }, ic('right', 11)))
         kids.push(btn(s, i))
       })
-      return h('div', { class: 'wd-seg wd-flowseg', role: 'tablist', 'aria-label': '写作流程：素材 → 大纲 → 章节 → 全文' }, kids)
+      return h('div', { class: 'wd-seg wd-flowseg', role: 'tablist', 'aria-label': '写作流程：素材 → 大纲 → 章节 → 全稿' }, kids)
     }

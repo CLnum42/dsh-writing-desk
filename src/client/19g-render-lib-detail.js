@@ -364,7 +364,7 @@
       if (!note || !note.source) return ''
       if (note.source.kind === 'ai-chat') {
         const src = note.source || {}
-        const mode = src.scope && src.scope.mode ? ({ body: '全文', chapter: '章节', outline: '大纲', library: '素材', notes: '笔记' }[src.scope.mode] || src.scope.mode) : '对话'
+        const mode = src.scope && src.scope.mode ? ({ body: '全稿', chapter: '章节', outline: '大纲', library: '素材', notes: '笔记' }[src.scope.mode] || src.scope.mode) : '对话'
         return `来自 AI 助手对话（${mode}${src.model ? ' · ' + src.model : ''}${src.savedAt ? ' · ' + String(src.savedAt).slice(0, 16).replace('T', ' ') : ''}）；AI 回答仅供参考，不是文献来源，不参与 Word 导出与引文检查`
       }
       const desc = note.source.kind === 'zotero-annotation'
@@ -470,7 +470,12 @@
      * 打开右栏时按需向服务端要一次原始笔记里的截图清单与回链（结果按笔记 + 更新时间缓存），
      * 截图在正文上方排成一条「按原文顺序」的缩略图带（点开看大图 / 大图里可跳 Zotero），
      * 回链在正文下方排成「被引用于」一行行 Zotero 跳转胶囊。Zotero 不可用时静默跳过。 */
-    const zoteroMediaMemo = new Map()
+    const zoteroMediaMemo = new Map()    // noteId@updatedAt -> Promise（在途 / 失败前）
+    const zoteroMediaReady = new Map()   // noteId@updatedAt -> 已取回的媒体数据（同步可读，打开详情即命中）
+    const zoteroPrefetchPending = []
+    let zoteroPrefetchTimer = 0
+    let zoteroPrefetchBusy = 0
+    let zoteroMediaPid = ''
 
     function noteHasZoteroMedia(note, content) {
       const src = (note && note.source) || {}
@@ -478,12 +483,105 @@
       return src.kind === 'zotero-note' || src.kind === 'zotero-annotation' || src.kind === 'zotero'
     }
 
+    function noteWantsZoteroMedia(note) {
+      if (!note || !note.id || !noteHasZoteroMedia(note)) return false
+      return note.kind !== 'image-note' && note.kind !== 'ai-chat'
+    }
+
+    function zoteroMediaKeyOf(noteId, stamp) { return noteId + '@' + (stamp || '') }
+
+    function zoteroMediaSyncPid() {
+      const pid = (S.data.project && S.data.project.id) || ''
+      if (pid !== zoteroMediaPid) {
+        zoteroMediaPid = pid
+        zoteroMediaMemo.clear()
+        zoteroMediaReady.clear()
+        zoteroPrefetchPending.length = 0
+      }
+    }
+
+    /** 打开详情前先看有没有已经取回的数据——有的话当帧直接画出截图，不等网络。 */
+    function noteZoteroMediaCached(note) {
+      if (!note || !note.id) return null
+      zoteroMediaSyncPid()
+      return zoteroMediaReady.get(zoteroMediaKeyOf(note.id, note.updatedAt)) || null
+    }
+
     function fetchNoteZoteroMedia(noteId, stamp) {
-      const key = noteId + '@' + (stamp || '')
+      zoteroMediaSyncPid()
+      if (!S.data.project) return Promise.resolve(null)
+      const key = zoteroMediaKeyOf(noteId, stamp)
+      if (zoteroMediaReady.has(key)) return Promise.resolve(zoteroMediaReady.get(key))
       if (!zoteroMediaMemo.has(key)) {
-        zoteroMediaMemo.set(key, api(`/projects/${S.data.project.id}/notes/${noteId}/zotero-media`).catch(() => null))
+        const p = api(`/projects/${S.data.project.id}/notes/${noteId}/zotero-media`).then(data => {
+          if (data) {
+            zoteroMediaReady.set(key, data)
+            if (zoteroMediaReady.size > 200) {
+              const first = zoteroMediaReady.keys().next()
+              if (!first.done) zoteroMediaReady.delete(first.value)
+            }
+          }
+          return data
+        }).catch(() => null)
+        zoteroMediaMemo.set(key, p)
+        // 失败 / 返回空不永久缓存，下次打开还能重试
+        p.then(d => { if (!d && zoteroMediaMemo.get(key) === p) zoteroMediaMemo.delete(key) })
       }
       return zoteroMediaMemo.get(key)
+    }
+
+    /** 截图地址预热：把本页媒体清单里的前几张图提前放进浏览器 HTTP 缓存，展开时不用再等下载。 */
+    function warmZoteroShots(data) {
+      if (!data || !Array.isArray(data.images) || typeof Image !== 'function' || !S.data.project) return
+      for (const im of data.images.slice(0, 4)) {
+        if (!im || !im.exists) continue
+        try { const img = new Image(); img.decoding = 'async'; img.src = zoteroShotUrl(im) } catch { /* ignore */ }
+      }
+    }
+
+    /** 空闲预取一条 Zotero 来源笔记的媒体数据；high=true 时立即请求（鼠标悬停 / 聚焦 / 已打开）。 */
+    function prefetchNoteZoteroMedia(note, opts) {
+      if (!note || !note.id || !S.data.project || !noteWantsZoteroMedia(note)) return null
+      zoteroMediaSyncPid()
+      const stamp = note.updatedAt || ''
+      const key = zoteroMediaKeyOf(note.id, stamp)
+      if (zoteroMediaReady.has(key)) return Promise.resolve(zoteroMediaReady.get(key))
+      if (opts && opts.high) {
+        const p = fetchNoteZoteroMedia(note.id, stamp)
+        p.then(d => { if (d) warmZoteroShots(d) })
+        return p
+      }
+      if (zoteroMediaMemo.has(key)) return zoteroMediaMemo.get(key)
+      if (!zoteroPrefetchPending.some(x => x.key === key)) zoteroPrefetchPending.push({ key, noteId: note.id, stamp })
+      if (!zoteroPrefetchTimer) {
+        zoteroPrefetchTimer = setTimeout(() => { zoteroPrefetchTimer = 0; zoteroPrefetchDrain() }, 80)
+      }
+      return null
+    }
+
+    function zoteroPrefetchDrain() {
+      if (!S.data.project) { zoteroPrefetchPending.length = 0; return }
+      while (zoteroPrefetchBusy < 2 && zoteroPrefetchPending.length) {
+        const job = zoteroPrefetchPending.shift()
+        zoteroPrefetchBusy++
+        fetchNoteZoteroMedia(job.noteId, job.stamp).then(d => {
+          zoteroPrefetchBusy--
+          if (d) warmZoteroShots(d)
+          if (zoteroPrefetchPending.length) zoteroPrefetchDrain()
+        })
+      }
+    }
+
+    /** 列表渲染后把可见的前 N 条 Zotero 笔记排队预取（每屏最多 24 条，串行限流 2）。 */
+    function prefetchNoteZoteroMediaList(notes, limit = 24) {
+      if (!Array.isArray(notes) || !S.data.project) return
+      let queued = 0
+      for (const note of notes) {
+        if (queued >= limit) break
+        if (!noteWantsZoteroMedia(note)) continue
+        prefetchNoteZoteroMedia(note)
+        queued++
+      }
     }
 
     function zoteroShotUrl(im) {
@@ -742,18 +840,19 @@
     }
 
     function hookNoteZoteroMedia(st, note, shotsHost, refsHost) {
-      setTimeout(() => {
-        if (!st.id || libDetailState !== st) return
-        fetchNoteZoteroMedia(st.id, (note && note.updatedAt) || '').then(data => {
-          if (!data || libDetailState !== st) return
-          try {
-            st._zmedia = data
-            const inline = syncNoteZoteroInline(st, note, data, shotsHost)
-            if (!inline && shotsHost && (data.images || []).length) paintNoteShots(shotsHost, data, note)
-            if (refsHost && (data.referred || []).length) paintNoteRefs(refsHost, data, note)
-          } catch { /* ignore */ }
-        })
-      }, 0)
+      const apply = data => {
+        if (!data || libDetailState !== st) return
+        try {
+          st._zmedia = data
+          const inline = syncNoteZoteroInline(st, note, data, shotsHost)
+          if (!inline && shotsHost && (data.images || []).length) paintNoteShots(shotsHost, data, note)
+          if (refsHost && (data.referred || []).length) paintNoteRefs(refsHost, data, note)
+        } catch { /* ignore */ }
+      }
+      // 已在列表预取过的：数据就在内存里，等编辑器挂载的同一轮宏任务里直接画出来（不产生网络等待）
+      const cached = noteZoteroMediaCached(note)
+      if (cached) { setTimeout(() => apply(cached), 0); return }
+      fetchNoteZoteroMedia(st.id, (note && note.updatedAt) || '').then(apply)
     }
 
     function renderNoteDetail(backLabel = '列表') {
@@ -764,6 +863,11 @@
       const zoteroSourced = note && note.source && (note.source.kind === 'zotero-annotation' || note.source.kind === 'zotero-note')
       // P9：Zotero 来源（带截图 / 引文 / Referred in）需要在正文内原位画出截图与回链；宿主提前创建，编辑器挂载与数据到达都会用
       const wantMedia = !!note && !isImageNote(note) && noteHasZoteroMedia(note, st.content || note.content || '')
+      // 同步命中预取缓存：交给下方编辑器挂载时直接 setNoteZotero（首帧即显示截图）
+      if (wantMedia) {
+        prefetchNoteZoteroMedia(note, { high: true })
+        if (!st._zmedia) { const cachedMedia = noteZoteroMediaCached(note); if (cachedMedia) st._zmedia = cachedMedia }
+      }
       const plainLen = note ? notePlainText(noteText(note)).length : 0
       const canAiSummary = !!(st.id && note && (plainLen >= 240 || noteAiSummaryText(note)))
       const curNote = () => (S.data.notes || []).find(n => n.id === st.id) || note

@@ -5,7 +5,7 @@
      */
 
     const LIB_CHATS_OBJECT_GROUPS = [
-      ['chapter', '章节'], ['full', '全文'], ['material', '素材'], ['project', '项目'],
+      ['chapter', '章节'], ['full', '全稿'], ['material', '素材'], ['project', '项目'],
     ]
     const LIB_CHATS_SCOPE_LABELS = { all: '全部对话', starred: '已星标' }
 
@@ -370,6 +370,24 @@
         msgWrap.appendChild(libChatsDetailMessageNode(m, ownRefs, session))
       }
       if (!msgs.length) msgWrap.appendChild(emptyState({ compact: true, title: '这段对话还没有消息', hint: '点下方「继续这段对话」去助手面板提问。' }))
+      // 关联成果默认收起：只在头部留一行入口，展开后限高内滚，永不挤压 / 遮挡消息流
+      const artsWrap = arts.length ? h('div', { class: 'wd-chats-arts', dataset: { chatArts: sid }, style: { display: 'none' } },
+        h('div', { class: 'wd-chats-arts-title' }, `关联成果（${arts.length}）`),
+        ...arts.map(a => assistantV2ArtifactCard(a)),
+      ) : null
+      let artsOpen = false
+      const artsToggle = arts.length ? h('button', {
+        class: 'wd-linkbtn wd-chats-arts-toggle', type: 'button', dataset: { chatArtsToggle: '1' },
+        'aria-expanded': 'false', 'aria-controls': 'wd-chats-arts-' + sid,
+        title: '展开 / 收起这段对话关联的成果卡（不影响消息流）',
+        onClick: () => {
+          artsOpen = !artsOpen
+          if (artsWrap) artsWrap.style.display = artsOpen ? '' : 'none'
+          artsToggle.setAttribute('aria-expanded', String(artsOpen))
+          artsToggle.textContent = artsOpen ? '收起关联成果 ▴' : `关联成果 ${arts.length} ▾`
+        },
+      }, `关联成果 ${arts.length} ▾`) : null
+      if (artsWrap) artsWrap.id = 'wd-chats-arts-' + sid
       return h('section', { class: 'wd-lib-detail wd-chats-detail', dataset: { chatDetail: sid }, 'aria-label': '对话详情' },
         h('div', { class: 'wd-chats-detail-head' },
           h('div', { class: 'wd-chats-detail-title-row' },
@@ -387,13 +405,12 @@
             h('span', { class: 'wd-badge' }, libChatsObjectLabel(session)),
             h('span', null, `${msgs.length} 条消息`),
             h('span', null, '更新 ' + (typeof fmtTime === 'function' ? fmtTime(session.updatedAt) : String(session.updatedAt || ''))),
+            artsToggle ? h('span', { class: 'grow' }) : null,
+            artsToggle,
           ),
         ),
         msgWrap,
-        arts.length ? h('div', { class: 'wd-chats-arts', dataset: { chatArts: sid } },
-          h('div', { class: 'wd-chats-arts-title' }, `关联成果（${arts.length}）`),
-          ...arts.map(a => assistantV2ArtifactCard(a)),
-        ) : null,
+        artsWrap,
         h('div', { class: 'wd-chats-detail-actions' },
           h('button', { class: 'wd-btn wd-btn-primary wd-btn-sm', type: 'button', dataset: { chatContinue: '1' }, title: '切到这段对话并打开助手面板，恢复它的对象接着问', onClick: () => libChatsContinue(sid) }, '继续这段对话'),
           h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { chatSaveNote: '1' }, title: '把整段对话存为一条「对话摘录」笔记（收件箱）', onClick: () => libChatsSaveNote(sid) }, '存为笔记'),

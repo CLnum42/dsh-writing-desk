@@ -748,6 +748,8 @@
         if (t && t.closest && t.closest('.wd-li-link')) return
         openLibDetail('note', n.id)
       })
+      // 悬停即开始预取 Zotero 截图 / 回链，点开右栏详情时首帧直接显示
+      row.addEventListener('mouseenter', () => { if (typeof prefetchNoteZoteroMedia === 'function') { try { prefetchNoteZoteroMedia(n, { high: true }) } catch { /* ignore */ } } })
       if (canDrop) {
         const orgScope = () => (row.closest ? (row.closest('.wd-org') || rootEl) : rootEl)
         row.addEventListener('dragstart', e => {

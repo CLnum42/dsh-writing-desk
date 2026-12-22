@@ -39,7 +39,7 @@
     }
     const ASSISTANT_V2_OBJECT_LABELS = {
       chapter: '章节', subtree: '子树', chapters: '多节', selection: '选区',
-      note: '笔记', 'note-group': '笔记组', full: '全文', project: '整个项目',
+      note: '笔记', 'note-group': '笔记组', full: '全稿', project: '整个项目',
     }
     const ASSISTANT_V2_REF_LABELS = {
       chapter: '正文', plan: '规划', outline: '大纲', note: '笔记',
@@ -126,7 +126,7 @@
     function assistantV2FullObject() {
       const flat = flattenOutline(S.data.outline || [])
       const fp = flat.map(x => `${x.node.id}:${chapterHash(x.node)}`).join('|')
-      return { kind: 'full', targetId: '', targetIds: [], title: '全文', pathAtTime: '全文', baseFingerprint: draftFingerprint(fp) }
+      return { kind: 'full', targetId: '', targetIds: [], title: '全稿', pathAtTime: '全稿', baseFingerprint: draftFingerprint(fp) }
     }
 
     function assistantV2ProjectObject() {
@@ -230,7 +230,7 @@
         const noteObject = assistantV2NoteObject(detail.id)
         if (noteObject) add(`note:${noteObject.targetId}`, `笔记 · ${noteObject.title}`, noteObject)
       }
-      add('full', '全文', assistantV2FullObject())
+      add('full', '全稿', assistantV2FullObject())
       add('project', '整个项目', assistantV2ProjectObject())
       return out
     }
@@ -803,6 +803,8 @@
     /** R5 开始回收旧入口：开关打开且有工作区时，旧检查 / 规划按钮改由新工作区任务接管。开关关时完全走原函数。 */
     function assistantV2TakeoverLegacyTask(kind, chapterId) {
       if (!assistantV2Enabled() || !S.data.project || !assistantV2State.workspace) return false
+      // 专注模式：助手不走停靠右轨，接管会以覆盖层突然盖住正文；专注中的 AI 动作一律留给原独立弹窗。
+      if (S.ui && S.ui.focusMode) return false
       if (kind === 'section' || kind === 'plan') {
         const object = assistantV2ChapterObject(chapterId)
         if (!object) return false
@@ -861,7 +863,7 @@
           ? `本节检查 · ${hit ? (hit.node.title || '未命名章节') : '章节'}`
           : kind === 'outline'
             ? `大纲检查 · ${fmtTime(new Date().toISOString())}`
-            : `全文审读 · ${fmtTime(new Date().toISOString())}`
+            : `全稿审读 · ${fmtTime(new Date().toISOString())}`
         const created = await api(`/projects/${pid}/assistant/artifacts`, {
           method: 'POST',
           body: { sessionId: session.id, type: 'review_report', title, payload, base, items, baseRevision: st.workspace.revision },
@@ -2248,7 +2250,7 @@
       else if (!session) {
         body.push(h('div', { class: 'wd-aw-state wd-aw-state-empty' },
           h('div', { class: 'wd-aw-empty-t' }, '从当前写作步骤开始'),
-          h('div', { class: 'wd-aw-empty-s' }, '新建会话会把当前位置记作「本次对象」。切到素材、大纲、章节或全文，会话不变。'),
+          h('div', { class: 'wd-aw-empty-s' }, '新建会话会把当前位置记作「本次对象」。切到素材、大纲、章节或全稿，会话不变。'),
           h('div', { class: 'wd-aw-state-actions' },
             h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { awNewFirst: '1' }, disabled: !!st.busy, onClick: () => assistantV2NewSession() }, ic('plus', 12), '新建会话'),
             h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => { assistantV2State.open = false; render() } }, '先不用助手'),

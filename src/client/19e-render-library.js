@@ -590,6 +590,8 @@
           }
         }
         if (libBarRefresh) libBarRefresh()
+        // Zotero 来源笔记：清单出来后空闲预取前几条的截图 / 回链数据，点开详情首帧即有图
+        if (typeof prefetchNoteZoteroMediaList === 'function') { try { prefetchNoteZoteroMediaList(visible) } catch { /* ignore */ } }
       }
       const paintNav = () => {
         const top = navEl.scrollTop
@@ -806,9 +808,12 @@
         ...flags,
         when ? h('span', { class: 'wd-note-when', title: fmtTime(n.updatedAt) }, when) : null,
       ].filter(Boolean)
-      const row = h('div', { class: 'wd-listitem wd-li-sel' + (selected ? ' selected' : '') + (active ? ' active' : '') + (inInbox ? '' : ' is-processed'), dataset: { noteId: n.id } },
+      const row = h('div', {
+        class: 'wd-listitem wd-li-sel' + (selected ? ' selected' : '') + (active ? ' active' : '') + (inInbox ? '' : ' is-processed'), dataset: { noteId: n.id },
+        onMouseenter: () => { if (typeof prefetchNoteZoteroMedia === 'function') { try { prefetchNoteZoteroMedia(n, { high: true }) } catch { /* ignore */ } } },
+      },
         cb,
-        h('div', { class: 'wd-li-main', onClick: () => { if (S.transient.noteSelectMode) setPicked(!cb.checked); else openLibDetail('note', n.id) } },
+        h('div', { class: 'wd-li-main', onFocus: () => { if (typeof prefetchNoteZoteroMedia === 'function') { try { prefetchNoteZoteroMedia(n, { high: true }) } catch { /* ignore */ } } }, onClick: () => { if (S.transient.noteSelectMode) setPicked(!cb.checked); else openLibDetail('note', n.id) } },
           h('div', { class: 'wd-li-head' },
             inInbox ? h('span', { class: 'wd-note-state-dot is-inbox', title: '收件箱：还没整理', 'aria-label': '收件箱（未整理）' }) : null,
             h('div', { class: 't' }, lead),

@@ -518,9 +518,9 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
 /* ── 8) 顶栏入口 ── */
 {
   const segs = host.querySelectorAll('.wd-flowseg-btn').map(textOf)
-  check('顶栏是四段流程导航（① 素材 → ② 大纲 → ③ 章节 → ④ 全文）',
-    segs.length === 4 && segs[0].includes('素材') && segs[1].includes('大纲') && segs[2].includes('章节') && segs[3].includes('全文'), segs)
-  check('当前停在 ④ 全文', host.querySelectorAll('.wd-flowseg-btn')[3].classList.contains('on'))
+  check('顶栏是四段流程导航（① 素材 → ② 大纲 → ③ 章节 → ④ 全稿）',
+    segs.length === 4 && segs[0].includes('素材') && segs[1].includes('大纲') && segs[2].includes('章节') && segs[3].includes('全稿'), segs)
+  check('当前停在 ④ 全稿', host.querySelectorAll('.wd-flowseg-btn')[3].classList.contains('on'))
   check('段与段之间有箭头（流程方向）', host.querySelectorAll('.wd-flowseg-arrow').length === 3)
 }
 

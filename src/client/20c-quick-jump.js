@@ -113,7 +113,7 @@
       add('ai-settings', 'AI 设置（默认模型 / 语气 / 术语偏好）…', '设置 → 助手', 'spark', 'ai 设置 模型 语气 术语 人名 偏好', () => { if (typeof openSettingsPanel === 'function') openSettingsPanel('assistant') })
       add('focus', '专注模式', '隐藏顶栏与两侧栏；打字机滚动 / 段落聚焦 / 全屏 / 环境声（⌘\\）', 'focus', '专注 focus 沉浸 全屏 打字机 段落 环境声 白噪音', () => { if (typeof togglePane === 'function') togglePane('focus') }, true)
       add('writing-stats', '写作统计…', '今日字数 / 连续天数 / 近 30 天节奏 / 章节分布 / 时段偏好', 'refresh', '写作 统计 节奏 字数 连续 打卡 时长 streak stats', () => { if (typeof openWritingStatsModal === 'function') openWritingStatsModal() }, true)
-      add('ai-chat', 'AI 助手（全局抽屉）', '按当前视图带上上下文：素材 / 大纲 / 章节 / 全文（⌥⌘A）', 'spark', 'ai 对话 问 助手 聊天 提问 笔记 大纲 全文 chat assistant', () => {
+      add('ai-chat', 'AI 助手（全局抽屉）', '按当前视图带上上下文：素材 / 大纲 / 章节 / 全稿（⌥⌘A）', 'spark', 'ai 对话 问 助手 聊天 提问 笔记 大纲 全文 chat assistant', () => {
         if (!S.data.project) return
         if (typeof openAssistantV2OrDrawer === 'function') openAssistantV2OrDrawer()
         else if (typeof openAiDrawer === 'function') openAiDrawer()
@@ -121,7 +121,7 @@
       add('commit', '版本提交…', '整书改动摘要 + 提交说明', 'save', '版本 提交 commit 快照 存档 保存', () => { if (typeof openCommitDialog === 'function') openCommitDialog() }, true)
       add('ai-tasks', 'AI 任务记录…', '每次模型调用的类型 / 模型 / 耗时 / 提示词 / 回复快照', 'spark', 'ai 任务 记录 历史 提示词 回复 模型 耗时 audit log tasks', () => { if (typeof openAiTasksModal === 'function') openAiTasksModal() }, true)
       add('shortcuts', '快捷键速查', '⌥⌘/ 打开（⌘/ 被宿主占用时）', 'bulb', '快捷键 帮助 键位 shortcut help', () => { if (typeof openShortcutsModal === 'function') openShortcutsModal() })
-      add('audit-manuscript', 'AI 审读（全文只读检查）', '结构 / 引用 / 衔接 / 术语', 'spark', '审读 统稿 检查 全文 audit ai', () => { if (typeof runManuscriptAudit === 'function') runManuscriptAudit() })
+      add('audit-manuscript', 'AI 审读（全稿只读检查）', '结构 / 引用 / 衔接 / 术语', 'spark', '审读 统稿 检查 全文 audit ai', () => { if (typeof runManuscriptAudit === 'function') runManuscriptAudit() })
       add('audit-section', '检查本节（AI 只读审稿）', '当前选中章节', 'spark', '检查 本节 审稿 审读 audit ai', () => { if (typeof runSectionAudit === 'function' && S.ui.selectedChapterId) runSectionAudit(S.ui.selectedChapterId) })
       add('data', '备份与恢复…', '本机备份 / 备份包 / Git 状态', 'settings', '数据 备份 backup 恢复 git 状态', () => { if (typeof openDataPanel === 'function') openDataPanel() })
       add('trash', '回收站…', '恢复误删的项目 / 章节 / 笔记', 'trash', '回收站 恢复 删除 trash', () => { if (typeof openTrashModal === 'function') openTrashModal() })

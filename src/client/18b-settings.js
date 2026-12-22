@@ -134,7 +134,7 @@
       { panel: 'assistant', label: '项目级助手工作区', text: '工作区 助手 回退 旧入口', key: 'assistant.workspaceV2' },
       { panel: 'assistant', label: 'AI 任务记录', text: '任务 记录 模型调用' },
       { panel: 'export', label: '默认导出格式', text: '导出 word docx markdown md 格式', key: 'export.format' },
-      { panel: 'export', label: '默认导出范围', text: '导出 范围 全文 当前章节 所选章节', key: 'export.scope' },
+      { panel: 'export', label: '默认导出范围', text: '导出 范围 全稿 当前章节 所选章节', key: 'export.scope' },
       { panel: 'export', label: '按项目导出格式排版', text: '导出 排版 Word 格式 exportUseProfile', key: 'export.useProfile' },
       { panel: 'export', label: '自动目录', text: '导出 目录 toc', key: 'export.toc' },
       { panel: 'export', label: '页脚页码', text: '导出 页码 页脚', key: 'export.pageNumbers' },
@@ -793,7 +793,7 @@
         fmtSel.value = appPref('exportFormat', 'docx') === 'md' ? 'md' : 'docx'
         fmtSel.addEventListener('change', () => { saveAppPrefs({ exportFormat: fmtSel.value === 'md' ? 'md' : 'docx' }); noteSaved('导出默认设置已保存') })
         const scopeSel = h('select', { class: 'wd-input', dataset: { appExportScope: '1' } },
-          h('option', { value: 'all' }, '全文'),
+          h('option', { value: 'all' }, '全稿'),
           h('option', { value: 'current' }, '当前章节'),
           h('option', { value: 'selected' }, '所选章节'),
         )
@@ -1013,7 +1013,7 @@
             },
           })
         } }, ic('book', 13), `管理统一用词（${termCount()} 条）…`)
-        frag.appendChild(h('div', { class: 'wd-data-sub' }, '只检查你指定的固定写法：例如统一写「用户研究」，不要写成「使用者研究」。④ 全文的「检查」会提示不一致，AI 写作时也会沿用；不会自动改稿，没有要统一的写法就留空。'))
+        frag.appendChild(h('div', { class: 'wd-data-sub' }, '只检查你指定的固定写法：例如统一写「用户研究」，不要写成「使用者研究」。④ 全稿的「检查」会提示不一致，AI 写作时也会沿用；不会自动改稿，没有要统一的写法就留空。'))
         frag.appendChild(sec('统一用词', [
           countEl,
           h('div', { class: 'wd-set-inline' }, openBtn),

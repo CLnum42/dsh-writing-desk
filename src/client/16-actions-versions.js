@@ -83,7 +83,7 @@
       }
       const input = h('input', {
         class: 'wd-input', type: 'text', maxlength: '80',
-        placeholder: '例如：完成第三、四章初稿 / 全文二稿',
+        placeholder: '例如：完成第三、四章初稿 / 全稿二稿',
         'aria-label': '提交说明',
       })
       const lines = []
@@ -109,7 +109,7 @@
         h('div', { class: 'wd-commit-lines' }, lines.map(t => h('div', { class: 'wd-commit-line' }, t))),
         h('div', { class: 'wd-commit-note' }, '提交范围：整本书的大纲结构与各章正文（不包含笔记、文献）。'),
       )
-      const quick = ['完成当前草稿', '全文初稿', '全文二稿', '修订若干章节']
+      const quick = ['完成当前草稿', '全稿初稿', '全稿二稿', '修订若干章节']
       const quickRow = h('div', { class: 'wd-chips', style: { marginTop: '8px' } }, quick.map(q =>
         h('button', { class: 'wd-chip', type: 'button', onClick: () => { input.value = q; input.focus() } }, q)))
       let busy = false

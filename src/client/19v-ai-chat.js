@@ -212,7 +212,7 @@
           label: note ? `素材 · ${note.title || '未命名笔记'}` : '素材 · 全部笔记', shortLabel: '素材',
           chips: [
             { label: '当前项目', value: projectTitle },
-            { label: note ? '选中笔记' : '笔记与批注', value: note ? '随问题发送全文' : `${noteSummary}，按问题检索` },
+            { label: note ? '选中笔记' : '笔记与批注', value: note ? '随问题发送笔记全文' : `${noteSummary}，按问题检索` },
           ],
         }
       }
@@ -240,7 +240,7 @@
       return {
         key: aiThreadKey('body'), surface: 'drawer',
         mode: 'body', chapterId: '', chapterNode: null, note: null,
-        label: '全文', shortLabel: '全文',
+        label: '全稿', shortLabel: '全稿',
         chips: [
           { label: '当前项目', value: projectTitle },
           { label: '全稿正文', value: `${(S.data.outline || []).reduce((sum, n) => sum + countWords(n.draft || ''), 0)} 字` },
@@ -629,7 +629,7 @@
             btn.title = !now ? '点一下移除「全稿正文」' : '点一下加入「全稿正文」'
             if (thread.messages.length) aiPersistThread(aiProjectId(), info.key, thread)
           },
-        }, h('span', null, '全稿正文'), h('span', { class: 'wd-ai-chip-n' }, '全文'))
+        }, h('span', null, '全稿正文'), h('span', { class: 'wd-ai-chip-n' }, '全稿'))
         wrap.appendChild(h('div', { class: 'wd-ai-context', role: 'group', 'aria-label': '本次发送的上下文' },
           h('span', { class: 'wd-ai-context-label' }, '本次参考'), btn))
       } else if (info.mode === 'notes') {

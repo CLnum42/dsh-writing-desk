@@ -1383,6 +1383,7 @@ const factorySrc = `
     libChatsRename, libChatsToggleStar, libChatsDeleteSession, libChatsEditStart, libChatsEditCancel, libChatsEditSave,
     libChatsDeleteMessage, libChatsSaveNote, libChatsVisibleSessions, libChatsEnabled,
     onBodyScrollCapture, renderMaterialsPane, clientIssues, acIssueRow, acIssueActionLabel, openAcademicIssueDetail, citeIssueRow, openCiteIssueDetail,
+    assistantV2TakeoverLegacyTask, prefetchNoteZoteroMedia, prefetchNoteZoteroMediaList, noteZoteroMediaCached, renderChatDetail,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -1463,7 +1464,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
 /* ── 2) 顶栏四段与派生计数 ── */
 {
   const segs = host.querySelectorAll('.wd-flowseg-btn')
-  check('四段按流程顺序排列（素材 / 大纲 / 章节 / 全文）', segs.length === 4 && textOf(segs[0]).includes('素材') && textOf(segs[1]).includes('大纲') && textOf(segs[2]).includes('章节') && textOf(segs[3]).includes('全文') && textOf(segs[0]).includes('①') && textOf(segs[1]).includes('②') && textOf(segs[2]).includes('③') && textOf(segs[3]).includes('④'), segs.map(textOf))
+  check('四段按流程顺序排列（素材 / 大纲 / 章节 / 全稿）', segs.length === 4 && textOf(segs[0]).includes('素材') && textOf(segs[1]).includes('大纲') && textOf(segs[2]).includes('章节') && textOf(segs[3]).includes('全稿') && textOf(segs[0]).includes('①') && textOf(segs[1]).includes('②') && textOf(segs[2]).includes('③') && textOf(segs[3]).includes('④'), segs.map(textOf))
   check('段与段之间有箭头', host.querySelectorAll('.wd-flowseg-arrow').length === 3)
   check('当前段高亮在 ① 资料库', segs[0].classList.contains('on') && !segs[1].classList.contains('on'))
   const badges = segs.map(b => b.querySelector('.wd-flowseg-badge'))
@@ -5350,8 +5351,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   if (aiGlobal) aiGlobal.click()
   await sleep(30)
   let drawer = host.querySelector('.wd-ai-drawer')
-  check('第三批 #16：点击全局 AI 打开统一抽屉，全文视图自动带「全文」作用域与上下文 chips',
-    !!drawer && textOf(drawer).includes('AI 助手') && textOf(drawer).includes('全文') && textOf(drawer).includes('当前项目')
+  check('第三批 #16：点击全局 AI 打开统一抽屉，全稿视图自动带「全稿」作用域与上下文 chips',
+    !!drawer && textOf(drawer).includes('AI 助手') && textOf(drawer).includes('全稿') && textOf(drawer).includes('当前项目')
       && !!drawer.querySelector('.wd-ai-ctx-chip') && !!drawer.querySelector('.wd-ai-drawer-save') === false,
     drawer && textOf(drawer).slice(0, 240))
   const fullTask = drawer && drawer.querySelector('.wd-ai-quick-task')
@@ -5399,7 +5400,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   client.openAiDrawer(); await sleep(20)
   drawer = host.querySelector('.wd-ai-drawer')
   check('第三批 #16：素材视图抽屉带选中笔记作用域与「选中笔记」上下文 chip',
-    !!drawer && textOf(drawer).includes('素材 ·') && textOf(drawer).includes('选中笔记') && textOf(drawer).includes('随问题发送全文'),
+    !!drawer && textOf(drawer).includes('素材 ·') && textOf(drawer).includes('选中笔记') && textOf(drawer).includes('随问题发送笔记全文'),
     drawer && textOf(drawer).slice(0, 220))
   const libIn = drawer && drawer.querySelector('.wd-ai-input')
   if (libIn) libIn.value = '这条笔记能归到哪一节？'
@@ -7056,8 +7057,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   await client.openSettingsPanel('export'); await sleep(20)
   let newSm = doc.body.querySelector('.wd-modal')
   const expScope = newSm && newSm.querySelector('[data-app-export-scope]')
-  check('第三轮：默认导出范围写「全文」而不是「整书」',
-    !!expScope && Array.from(expScope.children).some(o => textOf(o) === '全文') && !textOf(expScope).includes('整书'))
+  check('第三轮：默认导出范围写「全稿」而不是「整书」',
+    !!expScope && Array.from(expScope.children).some(o => textOf(o) === '全稿') && !textOf(expScope).includes('整书'))
   client.closeModal(true); await sleep(5)
 
   // 设置窗要先出现，Git / 数据状态在首帧后读（不阻塞点击）。
@@ -8739,14 +8740,113 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const bodySrcNow = fs.readFileSync(path.join(dir, '19r-body-flow.js'), 'utf8')
   const awSrc = fs.readFileSync(path.join(dir, '19z-ai-workspace.js'), 'utf8')
   check('「AI 统稿」改名「AI 审读」：④ 顶栏按钮、弹窗标题、助手任务清单与流程提示同步为审读口径',
-    richSrc.includes("'AI 审读'") && richSrc.includes('AI 审读 · 全文（只读）') && !/统稿检查失败/.test(richSrc)
+    richSrc.includes("'AI 审读'") && richSrc.includes('AI 审读 · 全稿（只读）') && !/统稿检查失败/.test(richSrc)
       && bodySrcNow.includes('再使用 AI 审读') && bodySrcNow.includes('还没有正文可以审读')
-      && awSrc.includes("label: 'AI 审读'") && awSrc.includes('全文审读 · ') && !/还没有正文可以统稿/.test(awSrc),
+      && awSrc.includes("label: 'AI 审读'") && awSrc.includes('全稿审读 · ') && !/还没有正文可以统稿/.test(awSrc),
     '审读文案同步')
 
   // 恢复项目数据，避免影响其它断言
   S.data.project = oldData.project; S.data.outline = oldData.outline; S.data.refs = oldData.refs; S.data.notes = oldData.notes
   S.ui.mode = oldUi.mode; S.ui.selectedChapterId = oldUi.selectedChapterId; S.ui.matTab = oldUi.matTab; S.ui.bodyRightTab = oldUi.bodyRightTab
+}
+
+/* ── 批次 1 回归：专注模式 AI 审读不走助手 / 全文→全稿 / Zotero 截图预取缓存 / 对话关联成果默认收起 ── */
+{
+  const oldUiB1 = { mode: S.ui.mode, focusMode: S.ui.focusMode, libTab: S.ui.libTab, libDetail: S.ui.libDetail }
+  const oldWsB1 = client.assistantV2State.workspace
+  const oldOpenB1 = client.assistantV2State.open
+
+  // 1) #5 专注模式：接管函数直接放行给旧弹窗，不打开助手工作区覆盖层
+  const oldAwPrefB1 = client.appPref('assistantWorkspaceV2', true); const oldRetainB1 = client.appPref('aiRetainChats', true)
+  client.saveAppPrefs({ assistantWorkspaceV2: true, aiRetainChats: true })
+  S.ui.focusMode = true
+  client.assistantV2State.open = false
+  client.assistantV2State.workspace = { sessions: [], artifacts: [], activeSessionId: '' }
+  const takeoverFocus = client.assistantV2TakeoverLegacyTask('manuscript')
+  check('#5 专注模式下 AI 审读不再被助手工作区接管：takeover 返回 false、assistantV2State.open 保持 false',
+    takeoverFocus === false && client.assistantV2State.open === false, { takeoverFocus, open: client.assistantV2State.open })
+  S.ui.focusMode = false
+  const takeoverNorm = client.assistantV2TakeoverLegacyTask('manuscript')
+  check('#5 非专注模式仍保持原行为：AI 审读由助手工作区接管（open=true）',
+    takeoverNorm === true && client.assistantV2State.open === true, { takeoverNorm, open: client.assistantV2State.open })
+  client.assistantV2State.open = oldOpenB1
+  client.assistantV2State.workspace = oldWsB1
+  client.saveAppPrefs({ assistantWorkspaceV2: oldAwPrefB1, aiRetainChats: oldRetainB1 })
+  await sleep(20)
+
+  // 2) #6 全稿统称：顶栏第四步 / AI 审读 / 导出范围 / 版本提示都为「全稿」，文献全文不受影响
+  const navSrc = fs.readFileSync(path.join(dir, '19s-workflow-nav.js'), 'utf8')
+  const exportSrc = fs.readFileSync(path.join(dir, '17-actions-export.js'), 'utf8')
+  const ai1Src = fs.readFileSync(path.join(dir, '15a-actions-ai-p1.js'), 'utf8')
+  const histSrc = fs.readFileSync(path.join(dir, '19f-render-history.js'), 'utf8')
+  check('#6 顶栏第四步统一为「全稿」：流程名为全稿，AI 审读标题「全稿（只读）」、导出范围「全稿」、空态提示「全稿」',
+    navSrc.includes("{ key: 'body', no: '④', label: '全稿'") && navSrc.includes('素材 → 大纲 → 章节 → 全稿')
+      && ai1Src.includes("'AI 审读 · 全稿（只读）'") && ai1Src.includes('只读通读全稿')
+      && exportSrc.includes("['all', '全稿']") && exportSrc.includes('全稿导出')
+      && histSrc.includes('在「全稿」或「章节」里点「版本提交」')
+      && fs.readFileSync(path.join(dir, '20b-shortcuts.js'), 'utf8').includes('① 素材 / ② 大纲 / ③ 章节 / ④ 全稿')
+      && fs.readFileSync(path.join(dir, '19ze-library-chats.js'), 'utf8').includes("['full', '全稿']"),
+    '全稿统称')
+
+  // 3) #10 Zotero 截图：预取后进同步缓存；再次取用不再发请求；详情不再 setTimeout 才发起；图片改为 eager
+  const zmNote = { id: 'n_zm_pref', title: 'Zotero 截图笔记', content: '正文 [图片批注 · p.1]', updatedAt: '2026-12-21T10:00:00.000Z', source: { kind: 'zotero-note', annotationId: 'ANN_ZM' } }
+  const zmCallsBefore = calls.filter(c => /\/notes\/n_zm_pref\/zotero-media$/.test(c.path)).length
+  const zmP = client.prefetchNoteZoteroMedia(zmNote, { high: true })
+  await sleep(15)
+  const zmCallsAfter = calls.filter(c => /\/notes\/n_zm_pref\/zotero-media$/.test(c.path)).length
+  check('#10 预取 Zotero 媒体：悬停 / 打开时提前请求一次并写入同步缓存（noteZoteroMediaCached 可直接读到）',
+    zmCallsAfter === zmCallsBefore + 1 && !!client.noteZoteroMediaCached(zmNote) && !!zmP, { before: zmCallsBefore, after: zmCallsAfter })
+  await client.prefetchNoteZoteroMedia(zmNote, { high: true })
+  client.prefetchNoteZoteroMediaList([zmNote])
+  await sleep(120)
+  const zmCallsAgain = calls.filter(c => /\/notes\/n_zm_pref\/zotero-media$/.test(c.path)).length
+  check('#10 已缓存的 Zotero 媒体不再重复请求（再次悬停 / 列表预取命中内存缓存）',
+    zmCallsAgain === zmCallsAfter, { after: zmCallsAfter, again: zmCallsAgain })
+  const detailSrcB1 = fs.readFileSync(path.join(dir, '19g-render-lib-detail.js'), 'utf8')
+  const libSrcB1 = fs.readFileSync(path.join(dir, '19e-render-library.js'), 'utf8')
+  const editorSrcB1 = fs.readFileSync(path.join(path.dirname(dir), 'editor/index.js'), 'utf8')
+  check('#10 截图首帧可见：列表渲染空闲预取 + 行悬停预取；详情缓存命中同步 setNoteZotero（不再 setTimeout 0 才发请求）；图片 loading=eager',
+    libSrcB1.includes('prefetchNoteZoteroMediaList(visible)') && libSrcB1.includes('prefetchNoteZoteroMedia(n, { high: true })')
+      && /const cachedMedia = noteZoteroMediaCached\(note\)/.test(detailSrcB1) && /const cached = noteZoteroMediaCached\(note\)\s*\n\s*if \(cached\) \{ setTimeout\(\(\) => apply\(cached\), 0\); return \}/.test(detailSrcB1)
+      && !/setTimeout\(\(\) => \{\s*if \(!st\.id \|\| libDetailState !== st\) return\s*fetchNoteZoteroMedia/.test(detailSrcB1)
+      && /img\.loading = 'eager'/.test(editorSrcB1),
+    '预取 + 同步缓存 + eager')
+  const notesServerSrc = fs.readFileSync(path.join(path.dirname(dir), 'api/notes.js'), 'utf8')
+  check('#10 zotero-image 增加 ETag / 304 缓存校验（同一张截图重开不再重复下载）',
+    notesServerSrc.includes("if-none-match") && notesServerSrc.includes('etag') && notesServerSrc.includes('writeHead(304'))
+
+  // 4) #11 对话详情：关联成果默认收起在头部一行，点击展开限高内滚，消息区不再被成果挤压
+  S.ui.mode = 'library'; S.ui.libTab = 'chats'; S.ui.libDetail = { kind: 'chat', id: 's_arts' }
+  const oldAwPidB1 = client.assistantV2State.projectId
+  client.assistantV2State.projectId = S.data.project.id
+  const fakeArts = Array.from({ length: 20 }, (_, i) => ({ id: 'a_' + i, sessionId: 's_arts', kind: 'review_report', title: '成果 ' + (i + 1), status: 'ready' }))
+  const oldWsLocal = client.assistantV2State.workspace
+  client.assistantV2State.workspace = {
+    activeSessionId: 's_arts',
+    sessions: [{ id: 's_arts', title: '成果很多的对话', pinned: false, object: { kind: 'chapter', title: '第一章' }, updatedAt: '2026-12-21T10:00:00.000Z', messages: [{ id: 'm1', role: 'user', content: '帮我检查', createdAt: '2026-12-21T10:00:00.000Z' }, { id: 'm2', role: 'assistant', content: '好的，已生成成果', createdAt: '2026-12-21T10:01:00.000Z' }] }],
+    artifacts: fakeArts,
+  }
+  const chatDetailEl = client.renderChatDetail('s_arts')
+  const artsEl = chatDetailEl.querySelector('[data-chat-arts]')
+  const artsBtn = chatDetailEl.querySelector('[data-chat-arts-toggle]')
+  check('#11 对话详情：关联成果默认收起在头部一行（「关联成果 20 ▾」），20 张成果卡不占消息区、不做绝对定位遮挡',
+    !!artsBtn && textOf(artsBtn).includes('关联成果 20 ▾') && artsBtn.getAttribute('aria-expanded') === 'false'
+      && !!artsEl && artsEl.style.display === 'none' && artsEl.querySelectorAll('.wd-aw-art').length >= 0 && textOf(chatDetailEl).includes('帮我检查'),
+    { btn: artsBtn && textOf(artsBtn), display: artsEl && artsEl.style.display })
+  fire(artsBtn, 'click', { target: artsBtn })
+  check('#11 点「关联成果 20 ▾」展开：显示限高内滚的成果区，按钮变「收起关联成果 ▴」',
+    artsEl.style.display === '' && artsBtn.getAttribute('aria-expanded') === 'true' && textOf(artsBtn).includes('收起关联成果 ▴'))
+  fire(artsBtn, 'click', { target: artsBtn })
+  check('#11 再点收起，回到默认隐藏状态', artsEl.style.display === 'none' && artsBtn.getAttribute('aria-expanded') === 'false')
+  const chatCssB1 = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
+  check('#11 对话详情布局防挤压：消息区 flex 基线 60%，成果区 flex:none + 限高 38% 内滚，头部 / 底部不参与压缩',
+    /\.wd-chats-msgs \{[^}]*flex: 1 1 60%;/.test(chatCssB1)
+      && /\.wd-chats-arts \{ flex: none; max-height: 38%; overflow-y: auto;/.test(chatCssB1)
+      && /\.wd-chats-detail-head \{[^}]*flex: none;/.test(chatCssB1)
+      && /\.wd-chats-detail-actions \{[^}]*flex: none;/.test(chatCssB1), '对话详情 CSS')
+  client.assistantV2State.workspace = oldWsLocal
+  client.assistantV2State.projectId = oldAwPidB1
+  S.ui.libDetail = oldUiB1.libDetail; S.ui.libTab = oldUiB1.libTab; S.ui.mode = oldUiB1.mode; S.ui.focusMode = oldUiB1.focusMode
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)

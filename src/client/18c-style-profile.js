@@ -293,7 +293,7 @@
           try { selectChapter(it.chapterId) } catch { /* ignore */ }
         }
       }
-      if (it.action === 'locate') return () => { if (opts.onModalClose) opts.onModalClose(); if (S.ui.mode === 'body') toast('问题位于全稿范围，请滚动全文或按章节查看'); else if (typeof selectAdjacentChapter !== 'function') toast('请到 ④ 全文检查中定位') }
+      if (it.action === 'locate') return () => { if (opts.onModalClose) opts.onModalClose(); if (S.ui.mode === 'body') toast('问题位于全稿范围，请滚动全稿或按章节查看'); else if (typeof selectAdjacentChapter !== 'function') toast('请到 ④ 全稿检查中定位') }
       return null
     }
 
@@ -308,7 +308,7 @@
     const AC_ACT_HINT = {
       'project-settings': '处理位置：设置 → 项目信息（摘要、关键词、作者与单位等）。',
       'style-profile': '处理位置：设置 → 导出格式（版式 / 引文 / 注释规范）。',
-      'refs': '处理位置：④ 全文右栏「文献」页签（文献池元数据、是否被引用、是否分配）。',
+      'refs': '处理位置：④ 全稿右栏「文献」页签（文献池元数据、是否被引用、是否分配）。',
       'export-preview': '处理位置：导出预览（Word 脚注编号与版面核对）。',
       'text-lint': '处理位置：本页上方的「本机文字体检」，逐条可跳到正文并选中问题文字。',
       'checklist': '这是投稿前的人工确认项，系统不会自动判定完成；核对无误后勾选「已核对这一项」即可。',
