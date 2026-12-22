@@ -10,6 +10,7 @@ import * as plugin from '../index.js'
 import {
   localDateKey, shiftDateKey, normalizeWritingStats, recordWritingDelta,
   summarizeWritingStats, recentDateKeys, WRITING_SLOTS,
+  writingHeatLevel, aggregateWritingActivity, calendarCells, WRITING_HEAT_LEVELS,
 } from '../src/shared/writing-stats.js'
 
 let passed = 0
@@ -51,6 +52,56 @@ check('汇总：今天没写时连续天数从昨天算（2 天，遇到断档�
 const emptySum = summarizeWritingStats(null, dAt(2026, 12, 21, 12))
 check('汇总：空数据不报错（0 字 0 天、无偏好）', emptySum.todayWords === 0 && emptySum.streakDays === 0 && emptySum.preferredSlot === '' && emptySum.preferredHour === -1 && emptySum.days30.length === 30)
 check('时段分组：4 个时段覆盖全天', WRITING_SLOTS.length === 4)
+
+/* ── 1b. 批次 5：首页写作记录（跨项目聚合 / 色阶 / 日历格） ── */
+check('色阶阈值：0 / 1–199 / 200–499 / 500–999 / ≥1000 → lv0–lv4',
+  writingHeatLevel(0) === 0 && writingHeatLevel(-5) === 0 && writingHeatLevel(1) === 1 && writingHeatLevel(199) === 1 &&
+  writingHeatLevel(200) === 2 && writingHeatLevel(499) === 2 && writingHeatLevel(500) === 3 && writingHeatLevel(999) === 3 &&
+  writingHeatLevel(1000) === 4 && writingHeatLevel(5000) === 4 && WRITING_HEAT_LEVELS.length === 5)
+const aggProjects = [
+  { id: 'a', name: '甲项目', stats: { days: {
+    '2026-12-20': { added: 120, removed: 40, saves: 3, hours: [] },
+    '2026-12-21': { added: 250, removed: 0, saves: 2, hours: [] },
+    '2025-01-01': { added: 9999, removed: 0, saves: 1, hours: [] },
+  } } },
+  { id: 'b', name: '乙项目', archived: true, stats: { days: {
+    '2026-12-20': { added: 300, removed: 10, saves: 2, hours: [] },
+    '2026-12-19': { added: 0, removed: 80, saves: 1, hours: [] },
+  } } },
+  { id: 'c', name: '旧格式项目', stats: { days: { '2026-12-18': { added: 50 } } } },
+  { id: 'd', name: '空项目', stats: null },
+]
+const agg = aggregateWritingActivity(aggProjects, { days: 365, today: dAt(2026, 12, 21, 12) })
+check('跨项目聚合：同一天累加多项目 added，范围外日期丢弃，removed 不进入色阶基数',
+  agg.range.from === '2025-12-22' && agg.range.to === '2026-12-21' && agg.range.days === 365 && agg.today === '2026-12-21' &&
+  agg.activity['2026-12-20'].added === 420 && agg.activity['2026-12-20'].removed === 50 &&
+  agg.activity['2026-12-21'].added === 250 && agg.activity['2026-12-19'].added === 0 && agg.activity['2025-01-01'] === undefined,
+  JSON.stringify({ range: agg.range, d20: agg.activity['2026-12-20'] }))
+check('跨项目聚合：byProject 只记有 added 的项目，旧格式（缺 removed/hours）兼容',
+  agg.activity['2026-12-20'].byProject.a.added === 120 && agg.activity['2026-12-20'].byProject.b.added === 300 &&
+  !agg.activity['2026-12-19'].byProject.b && agg.activity['2026-12-18'].added === 50 &&
+  writingHeatLevel(agg.activity['2026-12-19'].added) === 0 && writingHeatLevel(agg.activity['2026-12-20'].added) === 2,
+  JSON.stringify(agg.activity['2026-12-20']))
+check('跨项目聚合：项目明细按 added 降序、归档标记、totals 正确',
+  agg.projects.map(p => p.id).join(',') === 'a,b,c,d' && agg.projects[1].archived === true && agg.projects[0].added === 370 &&
+  agg.projects[0].activeDays === 2 && agg.projects[1].added === 300 && agg.totals.added === 720 && agg.totals.activeDays === 3 && agg.totals.projects === 3,
+  JSON.stringify({ projects: agg.projects, totals: agg.totals }))
+// 旧版 writing-stats.json 规范化后自动兼容（没有 removed/hours 字段）
+check('旧数据回填：normalizeWritingStats 对旧 day 记录补 removed/saves/hours/lastAt',
+  (() => { const n = normalizeWritingStats({ days: { '2026-12-01': { added: 88 } } }); const d = n.days['2026-12-01']; return d.added === 88 && d.removed === 0 && d.saves === 0 && Array.isArray(d.hours) && d.hours.length === 24 })())
+const cells = calendarCells(agg.activity, { today: '2026-12-21', weeks: 53 })
+check('日历格：53 周 × 7 天 = 371 格，周一起始，最后一列是今天所在周',
+  cells.length === 371 && cells[0].weekday === 0 && cells[0].week === 0 && cells[370].week === 52 && cells[370].weekday === 6 &&
+  cells.find(c => c.key === '2026-12-21').isToday === true && cells.find(c => c.key === '2026-12-21').week === 52 &&
+  cells.find(c => c.key === '2026-12-21').weekday === 0 && new Set(cells.map(c => c.key)).size === 371,
+  JSON.stringify({ first: cells[0], last: cells[370] }))
+check('日历格：今天之后标记 future 且不参与着色，今天当天 inRange',
+  cells.filter(c => c.isFuture).every(c => c.inRange === false && c.added === 0 && c.level === 0) &&
+  cells.find(c => c.key === '2026-12-22').isFuture === true && cells.find(c => c.key === '2026-12-21').inRange === true &&
+  cells.find(c => c.key === '2026-12-20').level === 2 && cells.find(c => c.key === '2026-12-20').added === 420 &&
+  cells.find(c => c.key === '2026-12-17').inRange === true && cells.find(c => c.key === '2026-12-22').inRange === false && cells.filter(c => c.inRange).length === 365,
+  JSON.stringify(cells.filter(c => c.key === '2026-12-20' || c.key === '2026-12-22')))
+check('日历格：空数据不报错（全部 lv0）', calendarCells(null, { today: '2026-12-21', weeks: 4 }).every(c => c.level === 0 && c.added === 0))
 
 /* ── 2. HTTP 集成 ── */
 let route = null
@@ -111,6 +162,23 @@ try {
   check('writing-stats.json 已落盘', fs.existsSync(file) && Object.values(JSON.parse(fs.readFileSync(file, 'utf8')).days)[0].added === 45, fs.existsSync(file) ? fs.readFileSync(file, 'utf8').slice(0, 160) : 'missing')
   const miss = await J('GET', '/projects/p_missing/stats')
   check('不存在的项目返回 404', miss.status === 404)
+
+  // 批次 5：首页写作记录接口（跨项目聚合）
+  const p2 = (await J('POST', '/projects', { name: '写作统计测试二' })).json.project.id
+  await J('PUT', `/projects/${p2}/outline`, { chapters: [{ id: 'c1', title: '第一章', draft: '', children: [] }] })
+  await J('PUT', `/projects/${p2}/chapters/c1/draft`, { draft: '字'.repeat(300) })
+  const wa = await J('GET', '/data/writing-activity?days=365')
+  const todayK = localDateKey(new Date())
+  check('接口：GET /data/writing-activity 跨项目聚合今日字数与项目明细',
+    wa.status === 200 && wa.json.today === todayK && wa.json.range.days === 365 &&
+    wa.json.activity[todayK].added === 345 && wa.json.activity[todayK].byProject[pid].added === 45 && wa.json.activity[todayK].byProject[p2].added === 300 &&
+    wa.json.totals.added === 345 && wa.json.totals.projects === 2 && wa.json.projects.length >= 2,
+    JSON.stringify({ today: wa.json.activity && wa.json.activity[todayK], totals: wa.json.totals, n: wa.json.projects && wa.json.projects.length }))
+  const waDays = await J('GET', '/data/writing-activity?days=9999')
+  const waMin = await J('GET', '/data/writing-activity?days=-5')
+  check('接口：days 夹在 1..730', waDays.status === 200 && waDays.json.range.days === 730 && waMin.status === 200 && waMin.json.range.days === 1, JSON.stringify([waDays.json.range, waMin.json.range]))
+  const waBad = await J('GET', '/data/writing-activity?days=abc')
+  check('接口：非法 days 回落默认 365', waBad.status === 200 && waBad.json.range.days === 365)
 } finally {
   await new Promise(r => server.close(r))
 }

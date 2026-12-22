@@ -656,6 +656,22 @@ function makeFetch() {
       return json({ ok: true, prePurge: { id: 'pre-purge-single' } })
     }
     if (method === 'POST' && p === '/trash/restore') return json({ type: body.type, chapterId: 'c_restored', movedToRoot: false })
+    if (method === 'GET' && p.startsWith('/data/writing-activity')) {
+      const def = {
+        range: { from: '2025-12-22', to: '2026-12-21', days: 365 }, today: '2026-12-21',
+        projects: [
+          { id: 'p1', name: '四段导航冒烟', archived: false, added: 420, activeDays: 2, lastAt: '2026-12-21T10:00:00.000Z' },
+          { id: 'p2', name: '乙项目', archived: true, added: 300, activeDays: 1, lastAt: '2026-12-20T10:00:00.000Z' },
+        ],
+        activity: {
+          '2026-12-20': { added: 420, removed: 5, saves: 3, byProject: { p1: { added: 120, saves: 2 }, p2: { added: 300, saves: 1 } } },
+          '2026-12-21': { added: 300, removed: 0, saves: 1, byProject: { p1: { added: 300, saves: 1 } } },
+          '2026-12-18': { added: 0, removed: 10, saves: 1, byProject: {} },
+        },
+        totals: { added: 720, activeDays: 2, projects: 2 },
+      }
+      return json(JSON.parse(JSON.stringify(server.writingActivity || def)))
+    }
     if (method === 'GET' && p === '/data/health') return json(JSON.parse(JSON.stringify(server.backupHealth || { enabled: true, ok: true, level: 'ok', messages: [], autoFailed: [], external: {}, lastVerify: { at: null, ok: null, file: null, error: null } })))
     if (method === 'GET' && p === '/data/status') {
       const settings = Object.assign({ autoBackup: true, includeFiles: true, healthReminder: true, encryptBackups: false, autoKeepRecent: 24, autoKeepDays: 14, importantKeepDays: 30, trashRetentionDays: 0 }, server.backupSettings || {})
@@ -1348,7 +1364,7 @@ const factorySrc = `
     openQuickJump, quickJumpEntries, closeModal, openShortcutsModal, SHORTCUT_HELP,
     richInlineCiteMatches, detectInlineCiteToken, isNightHour, effectivePaperTheme,
     selectAdjacentChapterUnit, adjacentChapterUnitId, segGoPending, emptyState, fmtDayShort,
-    renderHome, renderTopbar, homeProjectCard,
+    renderHome, renderTopbar, homeProjectCard, loadHomeWritingActivity,
     setHostLayout, hostSidebarCollapsed, collapseHostSidebarForDesk, releaseHostSidebarIfNeeded,
     buildRefSidebarSections, matItem, buildMaterialsSearch,
     openZoteroSyncModal, openRefSyncResultModal, refSyncChangeTotal,
@@ -2880,6 +2896,119 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     freshN1 && freshN1.aiSummary)
   delete freshN1.aiSummary
   delete server.notes.find(n => n.id === 'n1').aiSummary
+}
+
+function cardsBeforeProjects(home) {
+  const slot = home.querySelector('[data-writing-calendar-home]')
+  const list = home.querySelector('[data-home-group="active"]')
+  if (!slot || !list) return false
+  const ch = home.children || []
+  const inner = home.querySelector('.wd-home-inner')
+  if (!inner) return false
+  const kids = inner.children || []
+  return kids.indexOf(slot) >= 0 && kids.indexOf(list) > kids.indexOf(slot)
+}
+/* ── 批次 5：首页「写作记录」写作日历（跨项目聚合，只读，无每日目标） ── */
+{
+  const saveAct = S.cache.writingActivity, saveAt = S.cache.writingActivityAt, saveErr = S.cache.writingActivityError
+  const savePid = S.ui.writingCalendarProject, saveDay = S.ui.writingCalendarDay
+  const saveProjects = S.data.projects, saveHealth = S.data.health, savePending = S.transient.healthPending, saveDismiss = S.transient.backupHealthDismissed
+  const fixture = {
+    range: { from: '2025-12-22', to: '2026-12-21', days: 365 }, today: '2026-12-21',
+    projects: [
+      { id: 'p1', name: '四段导航冒烟', archived: false, added: 420, activeDays: 2, lastAt: '2026-12-21T10:00:00.000Z' },
+      { id: 'p2', name: '乙项目', archived: true, added: 300, activeDays: 1, lastAt: '2026-12-20T10:00:00.000Z' },
+    ],
+    activity: {
+      '2026-12-20': { added: 420, removed: 5, saves: 3, byProject: { p1: { added: 120, saves: 2 }, p2: { added: 300, saves: 1 } } },
+      '2026-12-21': { added: 300, removed: 0, saves: 1, byProject: { p1: { added: 300, saves: 1 } } },
+      '2026-12-18': { added: 0, removed: 10, saves: 1, byProject: {} },
+    },
+    totals: { added: 720, activeDays: 2, projects: 2 },
+  }
+  S.cache.writingActivity = JSON.parse(JSON.stringify(fixture))
+  S.cache.writingActivityAt = Date.now()
+  S.cache.writingActivityError = ''
+  S.ui.writingCalendarProject = 'all'
+  S.ui.writingCalendarDay = ''
+  S.data.projects = [{ id: 'p1', name: '四段导航冒烟', chapterCount: 9, wordCount: 3703, refCount: 25, noteCount: 211, fileCount: 7 }]
+  S.data.health = { zotero: true }
+  S.transient.healthPending = false
+  S.transient.backupHealthDismissed = true
+  const homeCal = client.renderHome()
+  const card = homeCal.querySelector('[data-writing-calendar-home] [data-writing-calendar]')
+  const grid = card && card.querySelector('[data-wc-grid]')
+  const cells = card ? card.querySelectorAll('[data-wc-day]') : []
+  const d20 = card && card.querySelector('[data-wc-day="2026-12-20"]')
+  const d21 = card && card.querySelector('[data-wc-day="2026-12-21"]')
+  check('写作记录：首页渲染写作日历卡（位于项目列表之前），53×7 网格、365 个可点日期、今天标 is-today',
+    !!card && !!grid && cardsBeforeProjects(homeCal) && cells.length === 365 &&
+      homeCal.querySelectorAll('.wd-wc-cell.is-out').length === 6 &&
+      !!d21 && d21.classList.contains('is-today') && d21.classList.contains('lv2') && d20.classList.contains('lv2') &&
+      textOf(card.querySelector('[data-wc-summary]')).includes('近一年写下 720 字') && textOf(card.querySelector('[data-wc-summary]')).includes('活跃 2 天'),
+    card ? textOf(card).slice(0, 160) : 'no card')
+  check('写作记录：悬停 title 显示当天字数；removed 不影响色阶（0 字仍 lv0）',
+    d20 && String(d20.title).includes('2026 年 12 月 20 日') && String(d20.title).includes('420 字') &&
+      card.querySelector('[data-wc-day="2026-12-18"]').classList.contains('lv0') && d21.title.includes('300 字'),
+    d20 && d20.title)
+  // 点某天 → 展开当天各项目明细（按字数降序）
+  fire(d20, 'click', { target: d20 })
+  check('写作记录：点击某天记录选中日期并收起/展开切换', S.ui.writingCalendarDay === '2026-12-20', S.ui.writingCalendarDay)
+  const homeDetail = client.renderHome()
+  const detail = homeDetail.querySelector('[data-wc-detail="2026-12-20"]')
+  const rows = detail ? detail.querySelectorAll('[data-wc-detail-row]') : []
+  check('写作记录：点击某天显示当天总字数与各项目明细（降序）',
+    !!detail && textOf(detail).includes('2026 年 12 月 20 日') && textOf(detail).includes('写下 420 字') &&
+      rows.length === 2 && rows[0].getAttribute('data-wc-detail-row') === 'p2' && textOf(rows[0]).includes('乙项目') && textOf(rows[0]).includes('+300 字') &&
+      rows[1].getAttribute('data-wc-detail-row') === 'p1' && textOf(rows[1]).includes('+120 字'),
+    detail ? textOf(detail) : 'no detail')
+  // 按项目筛选
+  const sel = homeDetail.querySelector('[data-wc-project]')
+  check('写作记录：提供「全部项目 / 按项目」下拉，含归档标注',
+    !!sel && sel.querySelectorAll('option').length === 3 && textOf(sel.querySelectorAll('option')[0]).includes('全部项目') &&
+      textOf(sel.querySelectorAll('option')[2]).includes('乙项目（已归档）') && textOf(sel.querySelectorAll('option')[2]).includes('300 字'),
+    sel ? textOf(sel) : 'no select')
+  if (sel) { sel.value = 'p2'; fire(sel, 'change', { target: sel }) }
+  const homeP2 = client.renderHome()
+  const cardP2 = homeP2.querySelector('[data-writing-calendar]')
+  check('写作记录：切到单项目后只按该项目着色并汇总（300 字 / 活跃 1 天，12-21 归零）',
+    S.ui.writingCalendarProject === 'p2' && S.ui.writingCalendarDay === '' &&
+      textOf(cardP2.querySelector('[data-wc-summary]')).includes('近一年写下 300 字') && textOf(cardP2.querySelector('[data-wc-summary]')).includes('活跃 1 天') &&
+      cardP2.querySelector('[data-wc-day="2026-12-20"]').classList.contains('lv2') && cardP2.querySelector('[data-wc-day="2026-12-21"]').classList.contains('lv0') &&
+      !homeP2.querySelector('[data-wc-detail]'),
+    textOf(cardP2.querySelector('[data-wc-summary]')))
+  // 单项目点某天，明细只列该项目
+  const d20p2 = cardP2.querySelector('[data-wc-day="2026-12-20"]')
+  fire(d20p2, 'click', { target: d20p2 })
+  const homeP2d = client.renderHome()
+  const detailP2 = homeP2d.querySelector('[data-wc-detail="2026-12-20"]')
+  check('写作记录：按项目筛选时当天明细只列当前项目',
+    !!detailP2 && detailP2.querySelectorAll('[data-wc-detail-row]').length === 1 && textOf(detailP2).includes('乙项目') && textOf(detailP2).includes('+300 字'),
+    detailP2 ? textOf(detailP2) : 'no detail')
+  // 图例五档
+  check('写作记录：图例含五档色阶（lv0–lv4）与少/多说明',
+    cardP2.querySelectorAll('.wd-wc-legend .wd-wc-legend-cell').length === 5 && textOf(cardP2.querySelector('.wd-wc-legend')).includes('少') && textOf(cardP2.querySelector('.wd-wc-legend')).includes('1000+ 字'))
+  // 空态：没有任何项目
+  S.cache.writingActivity = { range: { from: '2025-12-22', to: '2026-12-21', days: 365 }, today: '2026-12-21', projects: [], activity: {}, totals: { added: 0, activeDays: 0, projects: 0 } }
+  S.ui.writingCalendarProject = 'all'
+  const homeEmptyCal = client.renderHome()
+  check('写作记录：无项目时显示空态说明，不渲染网格',
+    !!homeEmptyCal.querySelector('[data-wc-empty]') && !homeEmptyCal.querySelector('[data-wc-grid]') && textOf(homeEmptyCal.querySelector('[data-wc-empty]')).includes('还没有写作记录'),
+    homeEmptyCal.querySelector('[data-wc-empty]') && textOf(homeEmptyCal.querySelector('[data-wc-empty]')))
+  // 加载态（无缓存）
+  S.cache.writingActivity = null
+  const homeLoading = client.renderHome()
+  check('写作记录：首次读取中显示加载态占位', !!homeLoading.querySelector('[data-wc-loading]'), homeLoading.querySelector('[data-writing-calendar-home]') && textOf(homeLoading.querySelector('[data-writing-calendar-home]')))
+  // 接口拉取后写入缓存
+  await client.loadHomeWritingActivity(true)
+  await sleep(20)
+  check('写作记录：loadHomeWritingActivity 拉取 /data/writing-activity 并缓存（含今日 300 字与项目）',
+    !!S.cache.writingActivity && S.cache.writingActivity.today === '2026-12-21' && S.cache.writingActivity.totals.added === 720 && S.cache.writingActivity.projects.length === 2,
+    S.cache.writingActivity && S.cache.writingActivity.totals)
+  // 恢复
+  S.cache.writingActivity = saveAct; S.cache.writingActivityAt = saveAt; S.cache.writingActivityError = saveErr
+  S.ui.writingCalendarProject = savePid; S.ui.writingCalendarDay = saveDay
+  S.data.projects = saveProjects; S.data.health = saveHealth; S.transient.healthPending = savePending; S.transient.backupHealthDismissed = saveDismiss
 }
 
 /* ── P11 首页项目大厅 + 宿主侧栏自动收起 ── */

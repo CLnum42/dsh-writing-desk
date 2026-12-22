@@ -163,3 +163,118 @@ export function summarizeWritingStats(raw, at) {
     totalDays: Object.keys(stats.days).length,
   }
 }
+
+/* ───────────────────────── 批次 5：首页「写作记录」写作日历（跨项目聚合） ─────────────────────────
+ * 只读派生数据：按天累加各项目 writing-stats.json 的 added（写下的正文字数，removed 不计入色阶）。
+ * 色阶固定五档（0 / 1–199 / 200–499 / 500–999 / ≥1000），对应 CSS class lv0–lv4。
+ */
+export const WRITING_HEAT_LEVELS = [
+  { level: 0, min: 0, max: 0, label: '0 字' },
+  { level: 1, min: 1, max: 199, label: '1–199 字' },
+  { level: 2, min: 200, max: 499, label: '200–499 字' },
+  { level: 3, min: 500, max: 999, label: '500–999 字' },
+  { level: 4, min: 1000, max: null, label: '1000 字以上' },
+]
+
+/** 当日字数 → 色阶 0–4（≤0 为 0；未知按 0）。 */
+export function writingHeatLevel(words) {
+  const n = Math.max(0, Math.round(Number(words) || 0))
+  if (n <= 0) return 0
+  if (n < 200) return 1
+  if (n < 500) return 2
+  if (n < 1000) return 3
+  return 4
+}
+
+/** 多项目按天聚合：projects = [{ id, name, archived, stats }]；返回范围内每天的 added/removed/saves 与分项目明细。 */
+export function aggregateWritingActivity(projects, opts = {}) {
+  const now = opts.today ? (opts.today instanceof Date ? opts.today : new Date(opts.today)) : new Date()
+  const todayKey = localDateKey(now)
+  const daysN = Math.max(1, Math.min(730, Math.round(Number(opts.days) || 365)))
+  const rangeKeys = recentDateKeys(now, daysN)
+  const from = rangeKeys[0]
+  const to = todayKey
+  const activity = {}
+  for (const k of rangeKeys) activity[k] = { added: 0, removed: 0, saves: 0, byProject: {} }
+  const projectSummaries = []
+  const list = Array.isArray(projects) ? projects : []
+  for (const p of list) {
+    if (!p || !p.id) continue
+    const stats = normalizeWritingStats(p.stats)
+    let pAdded = 0
+    let pActive = 0
+    let lastAt = ''
+    for (const [key, day] of Object.entries(stats.days)) {
+      if (key < from || key > to) continue
+      if (day.lastAt && day.lastAt > lastAt) lastAt = day.lastAt
+      const added = Math.max(0, Number(day.added) || 0)
+      const removed = Math.max(0, Number(day.removed) || 0)
+      const saves = Math.max(0, Number(day.saves) || 0)
+      if (!added && !removed && !saves) continue
+      const bucket = activity[key]
+      if (!bucket) continue
+      bucket.added += added
+      bucket.removed += removed
+      bucket.saves += saves
+      if (added > 0) {
+        bucket.byProject[p.id] = { added, saves }
+        pAdded += added
+        pActive += 1
+      } else if (saves > 0 && bucket.byProject[p.id]) {
+        bucket.byProject[p.id].saves += saves
+      }
+    }
+    projectSummaries.push({ id: p.id, name: String(p.name || '未命名项目'), archived: !!p.archivedAt || p.archived === true, added: pAdded, activeDays: pActive, lastAt })
+  }
+  projectSummaries.sort((a, b) => (b.added - a.added) || String(a.name).localeCompare(String(b.name), 'zh-Hans-CN'))
+  let totalAdded = 0
+  let activeDays = 0
+  for (const k of rangeKeys) {
+    const d = activity[k]
+    totalAdded += d.added
+    if (d.added > 0) activeDays += 1
+  }
+  return {
+    range: { from, to, days: daysN },
+    today: todayKey,
+    projects: projectSummaries,
+    activity,
+    totals: { added: totalAdded, activeDays, projects: projectSummaries.filter(p => p.added > 0).length },
+  }
+}
+
+/**
+ * 写作日历格子：weeks 列 × 7 行（周一起始，最后一列是今天所在周；未来日期与范围外标记 inRange=false）。
+ * 返回扁平数组，每项 { key, week, weekday, added, level, inRange, isToday, isFuture }。
+ */
+export function calendarCells(activity, opts = {}) {
+  const now = opts.today ? (opts.today instanceof Date ? opts.today : new Date(opts.today)) : new Date()
+  const todayKey = localDateKey(now)
+  const weeks = Math.max(1, Math.min(60, Math.round(Number(opts.weeks) || 53)))
+  const map = activity && typeof activity === 'object' ? activity : {}
+  let startKey = opts.startKey && /^\d{4}-\d{2}-\d{2}$/.test(String(opts.startKey)) ? String(opts.startKey) : ''
+  if (!startKey) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(todayKey)
+    const today = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0, 0)
+    const weekdayMon0 = (today.getDay() + 6) % 7
+    startKey = shiftDateKey(todayKey, -(weekdayMon0 + (weeks - 1) * 7))
+  }
+  const cells = []
+  for (let w = 0; w < weeks; w++) {
+    for (let d = 0; d < 7; d++) {
+      const key = shiftDateKey(startKey, w * 7 + d)
+      const raw = map[key]
+      const added = typeof raw === 'number' ? raw : (raw && Number(raw.added)) || 0
+      const isFuture = key > todayKey
+      cells.push({
+        key, date: key, week: w, weekday: d,
+        added: isFuture ? 0 : Math.max(0, Math.round(added)),
+        level: isFuture ? 0 : writingHeatLevel(added),
+        inRange: !isFuture,
+        isFuture,
+        isToday: key === todayKey,
+      })
+    }
+  }
+  return cells
+}

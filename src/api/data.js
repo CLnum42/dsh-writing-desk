@@ -3,6 +3,7 @@ import { HttpError } from '../http.js'
 import { runOpenCommand } from '../open.js'
 import { dirSize } from '../backup.js'
 import { str } from '../util.js'
+import { aggregateWritingActivity } from '../shared/writing-stats.js'
 
 export function createDataHandlers(shared) {
   const { store, trash, backup, history, git, mustProject } = shared
@@ -47,6 +48,20 @@ export function createDataHandlers(shared) {
         historyBytes, historyCount, historyTrims,
         historyMaxBytes: history.HISTORY_MAX_BYTES || (50 * 1024 * 1024),
       }
+    },
+
+    /** 批次 5 首页「写作记录」：跨项目聚合各项目 writing-stats.json 的每日字数（只读，不落盘；days 1–730，默认 365）。 */
+    async writingActivity(query) {
+      const rawDays = query && typeof query.get === 'function' ? query.get('days') : (query && query.days)
+      const days = Math.max(1, Math.min(730, Math.round(Number(rawDays) || 365)))
+      const projects = store.listProjects().map(p => ({
+        id: p.id,
+        name: p.name || '未命名项目',
+        archivedAt: p.archivedAt || null,
+        archived: !!p.archivedAt,
+        stats: store.getWritingStats(p.id),
+      }))
+      return aggregateWritingActivity(projects, { days })
     },
 
     /** 首页备份健康提醒（只读）：本机自动备份失败、最近校验失败，以及 Git/GitHub 推送异常；可在设置中关闭本机提醒。 */

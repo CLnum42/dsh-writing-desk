@@ -27,6 +27,8 @@
       ui: {
         model: null,
         view: 'home',
+        writingCalendarProject: 'all', // 首页写作记录：按项目筛选（'all' = 全部项目）
+        writingCalendarDay: '',        // 首页写作记录：当前点开明细的日期 YYYY-MM-DD
         mode: 'write',            // 'write' | 'library'
         libTab: 'notes',          // ① 素材页签：notes（写作者的笔记）| annos（Zotero 批注）| refs（资料）
         leftOpen: true,
@@ -126,6 +128,9 @@
       cache: {
         fileText: {},             // fileId -> 提取出的文本（懒加载）
         noteFull: {},             // noteId -> 笔记全文（列表里只有 120 字预览）
+        writingActivity: null,    // 首页写作记录：GET /data/writing-activity 的跨项目聚合缓存
+        writingActivityAt: 0,     // 上次拉取时间戳
+        writingActivityError: '', // 上次拉取失败信息（有缓存时不覆盖显示）
         candidateCount: null,     // 导入面板「挑选批注与笔记…」里还没导入的候选数（候选不落盘，打开面板时现算并写进这里；null = 还没算过）
       },
     }

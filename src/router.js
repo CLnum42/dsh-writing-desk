@@ -147,6 +147,7 @@ const ROUTES = [
   ['POST', /^\/projects\/([\w-]+)\/backup$/, 'backupProject'],
   ['GET', /^\/data\/status$/, 'dataStatus'],
   ['GET', /^\/data\/health$/, 'dataHealth'],
+  ['GET', /^\/data\/writing-activity$/, 'writingActivity'],
   ['PATCH', /^\/data\/settings$/, 'updateBackupSettings'],
   ['POST', /^\/data\/open$/, 'openDataDir'],
   ['POST', /^\/data\/open-backups$/, 'openBackupsDir'],
