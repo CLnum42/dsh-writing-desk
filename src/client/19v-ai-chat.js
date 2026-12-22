@@ -288,9 +288,9 @@
         ]
       }
       return [
-        { label: 'AI 统稿建议', prompt: '请通读全稿，从结构、论证衔接、重复表述、术语一致性四方面给出修改清单。' },
+        { label: 'AI 审读建议', prompt: '请通读全稿，从结构、论证衔接、重复表述、术语一致性四方面给出修改清单。' },
         { label: '章节比例是否失衡', prompt: '请检查各章节篇幅与大纲目标是否失衡，指出需要扩写或收缩的部分。' },
-        { label: '打开 AI 统稿（结构化清单）…', action: closeThen(() => { if (typeof runManuscriptAudit === 'function') runManuscriptAudit() }) },
+        { label: '打开 AI 审读（结构化清单）…', action: closeThen(() => { if (typeof runManuscriptAudit === 'function') runManuscriptAudit() }) },
       ]
     }
 

@@ -203,7 +203,7 @@
       )
     }
 
-    /** 旧版全文单章「✦ AI 辅助」的目标章节解析（仅兼容保留，④ 顶栏已改为 AI 统稿）。 */
+    /** 旧版全文单章「✦ AI 辅助」的目标章节解析（仅兼容保留，④ 顶栏已改为 AI 审读）。 */
     function bodyAiChapter() {
       const flat = bodyFlat()
       const activeId = bodyActiveId()
@@ -253,22 +253,22 @@
       const historyBar = typeof buildRichHistoryBar === 'function'
         ? buildRichHistoryBar(() => (typeof activeRichBodyEntry === 'function' ? activeRichBodyEntry() : null))
         : null
-      // ④ 全文：顶栏只保留「✦ AI 统稿」（只读全文审查），单章生成入口在 ③ 章节；全文仍支持选中文字 AI 改写
+      // ④ 全文：顶栏只保留「✦ AI 审读」（只读全文审读），单章生成入口在 ③ 章节；全文仍支持选中文字 AI 改写
       const aiTrigger = typeof buildManuscriptTriggerButton === 'function'
         ? buildManuscriptTriggerButton('wd-body-ai-trigger')
         : (typeof buildAiTriggerButton === 'function' ? buildAiTriggerButton(() => bodyAiChapter(), 'wd-body-ai-trigger') : null)
       if (aiTrigger && !flat.length) {
         aiTrigger.disabled = true
-        aiTrigger.title = '还没有章节：先到大纲里创建章节并写正文，再使用 AI 统稿'
+        aiTrigger.title = '还没有章节：先到大纲里创建章节并写正文，再使用 AI 审读'
       } else if (aiTrigger && !flat.some(x => String(x.node.draft || '').trim())) {
         aiTrigger.disabled = true
-        aiTrigger.title = '还没有正文可以统稿：先到 ③ 章节写一些内容'
+        aiTrigger.title = '还没有正文可以审读：先到 ③ 章节写一些内容'
       }
       // 全文视图只有一个统一工具条（对当前获得焦点的一节生效），并入顶栏一行
       const editToolbar = (typeof richEditorAvailable === 'function' && richEditorAvailable() && typeof buildUnifiedBodyRichToolbar === 'function')
         ? buildUnifiedBodyRichToolbar()
         : null
-      // 与章节页共用 buildDocTopbar：历史按钮 ｜ 格式工具条 ｜ AI 统稿 + 版本提交，并为一行
+      // 与章节页共用 buildDocTopbar：历史按钮 ｜ 格式工具条 ｜ AI 审读 + 版本提交，并为一行
       const totalBar = buildDocTopbar({
         className: 'wd-body-totalbar', leftClass: 'wd-body-total-left',
         historyBar, aiTrigger, commitReady, tools: editToolbar,
@@ -380,7 +380,7 @@
                 h('span', { class: 'grow' }),
                 iss.details.length > 4 ? h('button', { class: 'wd-linkbtn', type: 'button', onClick: () => checkIssuesDialog() }, `查看全部 ${iss.details.length} 处`) : null,
               ),
-              h('div', { class: 'wd-side-issues-list' }, iss.details.slice(0, 4).map(d => h('div', { class: 'wd-side-issue' }, d))),
+              h('div', { class: 'wd-side-issues-list' }, (Array.isArray(iss.items) ? iss.items : []).slice(0, 4).map(it => citeIssueRow(it))),
             )
           : h('div', { class: 'wd-side-ok' }, ic('check', 12), h('span', null, '引用检查正常，没有需要处理的文献问题'))
         const lintBlock = typeof renderTextHealthBlock === 'function' ? renderTextHealthBlock() : null

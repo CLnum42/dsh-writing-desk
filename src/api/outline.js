@@ -423,16 +423,16 @@ export function createOutlineHandlers(shared) {
       }
     },
 
-    /* ── ④ 全文 AI 统稿（只读）：分章局部扫描 + 跨章一致性 + 确定性结构与引用检查 ── */
+    /* ── ④ 全文 AI 审读（只读）：分章局部扫描 + 跨章一致性 + 确定性结构与引用检查 ── */
     async auditManuscript(id, body) {
       const project = mustProject(id)
       const chapters = store.getOutline(id)
       const flat = flattenOutline(chapters)
-      if (!flat.length) throw new HttpError(400, '还没有章节可以统稿')
+      if (!flat.length) throw new HttpError(400, '还没有章节可以审读')
       const refs = store.getEffectiveRefs(id)
       const poolRefs = refs.filter(r => r && r.status !== 'missing')
       const draftNodes = flat.filter(x => String(x.node.draft || '').trim())
-      if (!draftNodes.length) throw new HttpError(400, '还没有正文可以统稿：请先在至少一章写一些内容')
+      if (!draftNodes.length) throw new HttpError(400, '还没有正文可以审读：请先在至少一章写一些内容')
       const nums = numberingOf(chapters)
       const deterministic = []
       const usedKeys = new Set()

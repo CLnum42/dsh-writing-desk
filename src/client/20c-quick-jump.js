@@ -121,7 +121,7 @@
       add('commit', '版本提交…', '整书改动摘要 + 提交说明', 'save', '版本 提交 commit 快照 存档 保存', () => { if (typeof openCommitDialog === 'function') openCommitDialog() }, true)
       add('ai-tasks', 'AI 任务记录…', '每次模型调用的类型 / 模型 / 耗时 / 提示词 / 回复快照', 'spark', 'ai 任务 记录 历史 提示词 回复 模型 耗时 audit log tasks', () => { if (typeof openAiTasksModal === 'function') openAiTasksModal() }, true)
       add('shortcuts', '快捷键速查', '⌥⌘/ 打开（⌘/ 被宿主占用时）', 'bulb', '快捷键 帮助 键位 shortcut help', () => { if (typeof openShortcutsModal === 'function') openShortcutsModal() })
-      add('audit-manuscript', 'AI 统稿（全文只读检查）', '结构 / 引用 / 衔接 / 术语', 'spark', '统稿 检查 全文 audit ai 审读', () => { if (typeof runManuscriptAudit === 'function') runManuscriptAudit() })
+      add('audit-manuscript', 'AI 审读（全文只读检查）', '结构 / 引用 / 衔接 / 术语', 'spark', '审读 统稿 检查 全文 audit ai', () => { if (typeof runManuscriptAudit === 'function') runManuscriptAudit() })
       add('audit-section', '检查本节（AI 只读审稿）', '当前选中章节', 'spark', '检查 本节 审稿 审读 audit ai', () => { if (typeof runSectionAudit === 'function' && S.ui.selectedChapterId) runSectionAudit(S.ui.selectedChapterId) })
       add('data', '备份与恢复…', '本机备份 / 备份包 / Git 状态', 'settings', '数据 备份 backup 恢复 git 状态', () => { if (typeof openDataPanel === 'function') openDataPanel() })
       add('trash', '回收站…', '恢复误删的项目 / 章节 / 笔记', 'trash', '回收站 恢复 删除 trash', () => { if (typeof openTrashModal === 'function') openTrashModal() })

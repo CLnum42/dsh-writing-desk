@@ -376,16 +376,76 @@
       return editor
     }
 
+    /* ── 引用问题：统一说明弹窗 + 就地处理入口（④ 右栏检查、底栏、大纲与「查看全部」弹窗共用） ── */
+    function citeIssueReasonText(reason) {
+      return reason === 'missing'
+        ? '这条引用键不在项目文献池里：导出时会显示成 [?缺失文献:键]，读者看不到正式引文和文后条目。'
+        : '这篇文献在文献池里，但还没分配给本章：只作提醒，不影响导出；如果你本来就打算在这里引用它，把它加进本节的文献范围即可。'
+    }
+
+    function citeIssueHowtoText(reason) {
+      return reason === 'missing'
+        ? '怎么处理：到「文献」页签搜索并添加这篇文献；如果只是引用键写错了，在正文里把键改成正确的 [[cite:键]]。'
+        : '怎么处理：到「文献」页签点「修改范围…」，把这篇文献勾选进本节可引文献；不需要处理可以忽略这条提醒。'
+    }
+
+    /** 跳到对应章节的 ③ 编辑视图并打开右栏「文献」页签，就地补文献 / 改引用键 / 调整本节可引范围。 */
+    function gotoCiteIssueFix(item) {
+      if (!item || !item.chapterId) return
+      S.ui.selectedChapterId = item.chapterId
+      S.ui.matTab = 'refs'
+      if (S.ui.mode === 'write') { if (typeof refreshChapterView === 'function') refreshChapterView(); else render() }
+      else setMode('write')
+    }
+
+    function openCiteIssueDetail(item) {
+      if (!item) return
+      const where = `「${item.chapterTitle || '未命名章节'}」 · 引用键 ${item.key}`
+      showModal({
+        title: item.reason === 'missing' ? '引用问题 · 文献池里没有这个键' : '引用提示 · 未分配给本章',
+        width: 540,
+        content: h('div', { class: 'wd-ac-detail' },
+          h('div', { class: 'wd-ac-detail-title' }, where),
+          h('div', { class: 'wd-ac-detail-body' }, citeIssueReasonText(item.reason)),
+          h('div', { class: 'wd-ac-detail-body wd-ac-detail-howto' }, citeIssueHowtoText(item.reason)),
+        ),
+        footer: [
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭'),
+          item.chapterId
+            ? h('button', { class: 'wd-btn wd-btn-primary', type: 'button', onClick: () => { closeAllModals(); gotoCiteIssueFix(item) } }, '去这一节处理')
+            : null,
+        ],
+      })
+    }
+
+    /** 引用问题条目：整行可点——打开说明弹窗（讲清原因 + 怎么处理 + 一键去这一节）。 */
+    function citeIssueRow(item) {
+      return h('button', {
+        class: 'wd-side-issue wd-side-issue-btn', type: 'button',
+        dataset: { citeKey: item.key || '', citeReason: item.reason || '', chapterId: item.chapterId || '' },
+        title: '查看这条引用问题的说明与处理方式',
+        onClick: () => openCiteIssueDetail(item),
+      },
+        h('span', { class: 'wd-side-issue-text' }, item.text || ''),
+        ic('right', 11),
+      )
+    }
+
     async function checkIssuesDialog() {
       try {
         const r = await api(`/projects/${S.data.project.id}/citations/check`)
         const issues = r.issues || []
-        const lines = issues.map(i => `「${i.chapterTitle}」${i.reason === 'missing' ? '引用了不在 Zotero 文献池中的键' : '引用了未分配给本章的文献'}：${i.key}`)
         showModal({
           title: `引用检查（${issues.length} 处）`,
-          width: 560,
+          width: 600,
           content: issues.length
-            ? h('div', { class: 'wd-dialog-text' }, lines.join('\n') + '\n\n说明：「缺失」表示该文献键不在项目 Zotero 集合中，导出时会显示为 [?缺失文献:键]；「未分配」表示该文献在文献池中但未勾选到本章可引文献，仅作提醒。')
+            ? h('div', { class: 'wd-dialog-text' },
+                h('div', { class: 'wd-cite-issues-list' }, issues.map(i => citeIssueRow({
+                  chapterId: i.chapterId || '', chapterTitle: i.chapterTitle || '', key: i.key, reason: i.reason,
+                  text: `「${i.chapterTitle}」${i.reason === 'missing' ? '引用了不在文献池中的键' : '引用了未分配给本章的文献'} ${i.key}`,
+                }))),
+                h('div', { class: 'wd-form-hint', style: { marginTop: '8px' } }, '点击任意一条可看原因说明并跳到对应章节处理；「缺失」在导出时会显示为 [?缺失文献:键]，「未分配」仅作提醒。'),
+              )
             : h('div', { class: 'wd-dialog-text' }, '没有发现引用问题。'),
           footer: [h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭')],
         })

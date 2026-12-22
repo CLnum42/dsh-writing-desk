@@ -265,6 +265,25 @@
       if (document.visibilityState === 'hidden') { try { emergencyBackupPending() } catch { /* ignore */ } }
     }
 
+    /* ③/④ 正文滚动条默认隐形：滚动时给滚动容器加 .is-scroll-active 短暂显示（样式见 01d 末尾），停手约 0.9s 后移除。
+     * scroll 事件不冒泡，只能在捕获阶段监听；同一监听函数重复 addEventListener 会被浏览器自动去重，重挂载时安全。 */
+    const BODY_SCROLL_CLASSES = ['wd-rich-chapter-mount', 'wd-rich-pm', 'wd-body-scroll', 'wd-subtree-scroll']
+    let bodyScrollActiveEl = null
+    let bodyScrollCleanupTimer = 0
+    function onBodyScrollCapture(e) {
+      const t = e && e.target
+      if (!t || !t.classList || typeof t.classList.contains !== 'function') return
+      if (!BODY_SCROLL_CLASSES.some(c => t.classList.contains(c))) return
+      if (bodyScrollActiveEl && bodyScrollActiveEl !== t) bodyScrollActiveEl.classList.remove('is-scroll-active')
+      t.classList.add('is-scroll-active')
+      bodyScrollActiveEl = t
+      clearTimeout(bodyScrollCleanupTimer)
+      bodyScrollCleanupTimer = setTimeout(() => {
+        if (bodyScrollActiveEl) bodyScrollActiveEl.classList.remove('is-scroll-active')
+        bodyScrollActiveEl = null
+      }, 900)
+    }
+
     function mountApp(el) {
       // 宿主可能在上次卸载后重新挂载本组件：必须先复位生命周期标记，否则 render() / bootstrap()
       // 会一直因 disposed === true 直接返回，界面永远停在「正在加载写作台…」。
@@ -283,6 +302,8 @@
       window.addEventListener('beforeunload', emergencyBackupPending)
       window.addEventListener('pagehide', emergencyBackupPending)
       document.addEventListener('visibilitychange', onVisibilityHide)
+      // ③/④ 正文滚动条：仅在滚动时短暂出现（捕获阶段监听不冒泡的 scroll 事件）
+      document.addEventListener('scroll', onBodyScrollCapture, true)
       // 面板从隐藏变为显示、或宿主改动了面板宽度时不会触发 window resize，这里一并监听。
       try {
         if (typeof ResizeObserver !== 'undefined') { resizeObserver = new ResizeObserver(onWindowResize); resizeObserver.observe(rootEl) }

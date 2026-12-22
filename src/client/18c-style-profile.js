@@ -297,22 +297,94 @@
       return null
     }
 
+    const AC_SEV_TEXT = { block: '阻塞 · 导出前必须处理', warn: '提醒 · 建议定稿前处理', info: '提示 · 供核对' }
+    const AC_ACT_LABEL = {
+      'project-settings': '去项目信息',
+      'style-profile': '去导出格式',
+      'refs': '去文献池',
+      'export-preview': '打开导出预览',
+      'text-lint': '打开文字体检',
+    }
+    const AC_ACT_HINT = {
+      'project-settings': '处理位置：设置 → 项目信息（摘要、关键词、作者与单位等）。',
+      'style-profile': '处理位置：设置 → 导出格式（版式 / 引文 / 注释规范）。',
+      'refs': '处理位置：④ 全文右栏「文献」页签（文献池元数据、是否被引用、是否分配）。',
+      'export-preview': '处理位置：导出预览（Word 脚注编号与版面核对）。',
+      'text-lint': '处理位置：本页上方的「本机文字体检」，逐条可跳到正文并选中问题文字。',
+      'checklist': '这是投稿前的人工确认项，系统不会自动判定完成；核对无误后勾选「已核对这一项」即可。',
+      'locate': '这是全稿范围的问题，没有单一可跳转的位置；可先在正文中通读确认。',
+    }
+
+    /** 行尾快捷按钮文案：能直接定位的写「定位」，其余只作说明的不重复按钮（避免和「查看」混淆）。 */
+    function acIssueActionLabel(it) {
+      if (it.action === 'locate') return it.chapterId ? '定位' : ''
+      if (it.action === 'checklist' || it.sectionKey) return ''
+      return AC_ACT_LABEL[it.action] || ''
+    }
+
+    /** 问题说明弹窗：只读提示类问题不强行“一键修复”，讲清是什么、为什么、去哪里改，再给去处按钮或人工确认勾选。 */
+    function openAcademicIssueDetail(it, opts = {}) {
+      const st = academicStateForProject()
+      const isCheck = it.action === 'checklist' || !!it.sectionKey
+      const actionLabel = acIssueActionLabel(it)
+      const runAction = actionLabel ? acIssueAction(it, opts) : null
+      const groupLabel = (typeof AC_GROUP_LABEL === 'object' && AC_GROUP_LABEL && AC_GROUP_LABEL[it.group]) || ''
+      const detail = String(it.detail || '').trim() || '这一条是只读提示，不需要在写作台里逐项修改，定稿前核对即可。'
+      const hintText = AC_ACT_HINT[it.action] || ''
+      const confirmChk = isCheck
+        ? h('label', { class: 'wd-ac-detail-check' },
+            h('input', { type: 'checkbox', checked: !!st.checked[it.ruleId], onChange: e => { st.checked[it.ruleId] = !!e.target.checked; if (opts.rerender) opts.rerender() } }),
+            ' 已核对这一项')
+        : null
+      showModal({
+        title: groupLabel ? `规范检查 · ${groupLabel}` : '规范检查',
+        width: 520,
+        content: h('div', { class: 'wd-ac-detail', dataset: { acRule: it.ruleId } },
+          h('div', { class: 'wd-ac-detail-head' },
+            acSeverityIcon(it.severity),
+            h('span', { class: 'wd-ac-detail-sev ' + (AC_SEV_CLASS[it.severity] || 'is-info') }, AC_SEV_TEXT[it.severity] || '提示'),
+          ),
+          h('div', { class: 'wd-ac-detail-title' }, it.title),
+          it.location ? h('div', { class: 'wd-ac-detail-loc' }, '位置：' + it.location) : null,
+          h('div', { class: 'wd-ac-detail-body' }, detail),
+          hintText ? h('div', { class: 'wd-ac-detail-hint' }, hintText) : null,
+          confirmChk,
+        ),
+        footer: [
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了'),
+          actionLabel && runAction
+            ? h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { acDetailGo: '1' }, onClick: () => { closeAllModals(); runAction() } }, actionLabel)
+            : null,
+        ],
+      })
+    }
+
     function acIssueRow(it, opts = {}) {
       const compact = !!opts.compact
       const st = academicStateForProject()
       const isCheck = it.action === 'checklist' || it.sectionKey
       const checked = !!st.checked[it.ruleId]
       const action = acIssueAction(it, opts)
+      const canLocate = it.action === 'locate' && !!it.chapterId && !!action
+      // 整行点击：能直接定位的一键跳到正文（行尾也有「定位」）；其余（去设置 / 只需提醒 / 人工确认）打开说明弹窗。
+      const openRow = canLocate ? action : () => openAcademicIssueDetail(it, opts)
+      const openDetail = () => openAcademicIssueDetail(it, opts)
       return h('div', { class: 'wd-ac-issue ' + (AC_SEV_CLASS[it.severity] || 'is-info') + (compact ? ' is-compact' : ''), dataset: { acRule: it.ruleId } },
         acSeverityIcon(it.severity),
-        h('div', { class: 'wd-ac-issue-main' },
-          h('div', { class: 'wd-ac-issue-title' }, it.title),
-          it.location ? h('div', { class: 'wd-ac-issue-loc' }, it.location) : null,
-          !compact && it.detail ? h('div', { class: 'wd-ac-issue-detail' }, it.detail) : null,
+        h('button', {
+          class: 'wd-ac-issue-main', type: 'button',
+          dataset: { acOpen: canLocate ? 'locate' : 'detail' },
+          title: canLocate ? `跳到正文位置${it.location ? '：' + it.location : ''}` : '查看这条提示的说明与处理方式',
+          onClick: openRow,
+        },
+          h('span', { class: 'wd-ac-issue-title' }, it.title),
+          it.location ? h('span', { class: 'wd-ac-issue-loc' }, it.location) : null,
+          !compact && it.detail ? h('span', { class: 'wd-ac-issue-detail' }, it.detail) : null,
         ),
         h('div', { class: 'wd-ac-issue-actions' },
           isCheck ? h('label', { class: 'wd-ac-checkmark', title: '人工确认项' }, h('input', { type: 'checkbox', checked, onChange: e => { st.checked[it.ruleId] = e.target.checked } }), ' 已确认') : null,
-          action ? h('button', { class: 'wd-linkbtn', type: 'button', dataset: { acAct: 'locate' }, onClick: action }, '定位') : null,
+          canLocate ? h('button', { class: 'wd-linkbtn', type: 'button', dataset: { acAct: 'locate' }, onClick: action }, '定位') : null,
+          !canLocate && !isCheck ? h('button', { class: 'wd-linkbtn', type: 'button', dataset: { acAct: 'detail' }, title: '查看说明与处理方式', onClick: openDetail }, '查看') : null,
           !opts.noIgnore ? h('button', { class: 'wd-linkbtn', type: 'button', title: '忽略这一条（仅本次会话）', onClick: () => { st.ignored[acIssueKey(it)] = true; if (opts.rerender) opts.rerender() } }, '忽略') : null,
         ),
       )

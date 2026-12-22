@@ -1382,6 +1382,7 @@ const factorySrc = `
     libChatsReset, libChatsWorkspace, libChatsSessions, libChatsObjectLabel, libChatsOpen, libChatsContinue,
     libChatsRename, libChatsToggleStar, libChatsDeleteSession, libChatsEditStart, libChatsEditCancel, libChatsEditSave,
     libChatsDeleteMessage, libChatsSaveNote, libChatsVisibleSessions, libChatsEnabled,
+    onBodyScrollCapture, renderMaterialsPane, clientIssues, acIssueRow, acIssueActionLabel, openAcademicIssueDetail, citeIssueRow, openCiteIssueDetail,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -1816,7 +1817,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     const bodyHist = bodyLeft ? bodyLeft.querySelector('.wd-history-bar') : null
     const bodyAi = bar ? bar.querySelector('.wd-body-ai-trigger.wd-ai-trigger') : null
     const bodyCommit = bar ? bar.querySelector('.wd-commit-btn') : null
-    check('④ 全文顶行与章节共用同一模块：历史按钮 + 专注在左，AI 统稿与主按钮版本提交在最右，顶栏不再重复全书字数',
+    check('④ 全文顶行与章节共用同一模块：历史按钮 + 专注在左，AI 审读与主按钮版本提交在最右，顶栏不再重复全书字数',
       !!bodyHist && !!bodyLeft && !!bodyAi && !!bodyCommit
         && bar.classList.contains('wd-doc-toolbar')
         && bodyLeft.children[0] === bodyHist
@@ -1828,7 +1829,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
         && bodyHist.querySelector('[data-rich-action="undo"]').disabled === true
         && bodyHist.querySelector('[data-rich-action="redo"]').disabled === true
         && bodyCommit.classList.contains('wd-btn-primary') && !!bodyCommit.querySelector('.wd-ic')
-        && textOf(bodyAi).includes('AI 统稿') && bodyAi.dataset.aiAction === 'manuscript-audit'
+        && textOf(bodyAi).includes('AI 审读') && bodyAi.dataset.aiAction === 'manuscript-audit'
         && bar.children[bar.children.length - 2] === bodyAi
         && bar.children[bar.children.length - 1] === bodyCommit
         && !bar.querySelector('.wd-body-total')
@@ -4347,8 +4348,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     client.render()
     await sleep(30)
     const msBtn = rootP1.querySelector('.wd-body-ai-trigger')
-    check('P1 ④ 全文顶栏：按钮为「AI 统稿」（只读全文审查入口）',
-      !!msBtn && textOf(msBtn).includes('AI 统稿') && msBtn.dataset.aiAction === 'manuscript-audit' && !!msBtn.querySelector('.wd-ai-trigger-label'),
+    check('P1 ④ 全文顶栏：按钮为「AI 审读」（只读全文审读入口）',
+      !!msBtn && textOf(msBtn).includes('AI 审读') && msBtn.dataset.aiAction === 'manuscript-audit' && !!msBtn.querySelector('.wd-ai-trigger-label'),
       msBtn && { text: textOf(msBtn), action: msBtn.dataset.aiAction })
     const putsMs = countPuts(); const versMs = countVers()
     if (msBtn) fire(msBtn, 'click', { target: msBtn })
@@ -8634,6 +8635,118 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   client.saveAppPrefs({ assistantWorkspaceV2: oldPrefA, aiRetainChats: oldPrefB })
   host.clientWidth = hostW0
   client.render(); await sleep(5)
+}
+
+/* ── 本轮细节：正文滚动条自动隐藏 / ③ 右栏去章节名 / ④ 检查项可点可说明 / 引用问题可点 / 「AI 审读」文案 ── */
+{
+  // 1) 正文滚动条：CSS 默认透明 + 滚动时 .is-scroll-active 才显示；停止滚动约 0.9s 自动移除
+  const richCss = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
+  check('正文滚动条：③/④ 四个正文滚动容器默认透明滑块（不滚动时隐形），滚动激活时显示边框色滑块',
+    /\.wd-rich-chapter-mount,\s*\.wd-rich-chapter-mount \.wd-rich-pm,\s*\.wd-body-scroll,\s*\.wd-subtree-scroll \{ scrollbar-width: thin; scrollbar-color: transparent transparent; \}/.test(richCss)
+      && /\.wd-body-scroll::-webkit-scrollbar-thumb,\s*\.wd-subtree-scroll::-webkit-scrollbar-thumb \{ background: transparent;/.test(richCss)
+      && /\.wd-body-scroll\.is-scroll-active::-webkit-scrollbar-thumb,\s*\.wd-subtree-scroll\.is-scroll-active::-webkit-scrollbar-thumb \{ background: var\(--wd-border\);/.test(richCss)
+      && /\.wd-rich-chapter-mount\.is-scroll-active,/.test(richCss),
+    '默认透明 + .is-scroll-active 显示')
+  const scEl = new El('div'); scEl.className = 'wd-body-scroll wd-scroll'
+  const otherEl = new El('div'); otherEl.className = 'wd-aw-list'
+  client.onBodyScrollCapture({ target: otherEl })
+  check('滚动监听忽略非正文容器（助手消息列表等不触发）', !otherEl.classList.contains('is-scroll-active'))
+  client.onBodyScrollCapture({ target: scEl })
+  check('正文容器滚动时加 .is-scroll-active（滚动条短暂出现）', scEl.classList.contains('is-scroll-active'))
+  await sleep(1050)
+  check('停止滚动约 0.9s 后自动移除 .is-scroll-active（滚动条重新隐形）', !scEl.classList.contains('is-scroll-active'))
+
+  // 2) ③ 右栏四个页签头部都不再重复章节名
+  const oldData = { project: S.data.project, outline: S.data.outline, refs: S.data.refs, notes: S.data.notes }
+  const oldUi = { mode: S.ui.mode, selectedChapterId: S.ui.selectedChapterId, matTab: S.ui.matTab, bodyRightTab: S.ui.bodyRightTab }
+  S.data.project = { id: 'p_ui_round', name: '细节测试', meta: {}, styleProfiles: [] }
+  S.data.outline = [{ id: 'c_ui_1', title: '一、引言', requirement: '', plan: '', targetWords: 0, gist: '', draft: '正文', noteIds: [], fileIds: [], refKeys: [], children: [] }]
+  S.data.refs = []; S.data.notes = []
+  S.ui.mode = 'write'; S.ui.selectedChapterId = 'c_ui_1'
+  const paneInfo = []
+  for (const tab of ['plan', 'refs', 'comments', 'ai']) {
+    S.ui.matTab = tab
+    const pane = client.renderMaterialsPane()
+    paneInfo.push({ tab, hasCtx: !!pane.querySelector('.wd-side-context'), head: textOf(pane.querySelector('.wd-side-head') || pane).slice(0, 40) })
+  }
+  check('③ 右栏四个页签（规划 / 文献 / 注释 / AI）头部都不再重复章节名「一、引言」',
+    paneInfo.every(x => !x.hasCtx) && paneInfo.every(x => !x.head.includes('一、引言')), paneInfo)
+
+  // 3) ④ 检查：规范检查逐行可点——能定位的直接定位，其余弹说明弹窗并给去处按钮 / 人工确认
+  const findBtn = (root, txt) => (root ? root.querySelectorAll('button') : []).find(b => textOf(b).includes(txt))
+  const acLoc = { id: 'ac1', group: 'format', severity: 'warn', ruleId: 'format.table.caption', title: '第 1 张表缺少表题', detail: '请在表格上方补齐「表 N　标题」。', location: '一、引言 · 第 1 张表', chapterId: 'c_ui_1', chapterTitle: '一、引言', action: 'locate', sectionKey: '' }
+  const acSet = { id: 'ac2', group: 'structure', severity: 'block', ruleId: 'structure.abstract.missing', title: '缺少摘要', detail: '在「项目设置 → 项目信息」填写摘要；或按目标期刊 / 学校规范调整要求。', location: '', chapterId: '', chapterTitle: '', action: 'project-settings', sectionKey: '' }
+  const acChk = { id: 'ac3', group: 'submission', severity: 'info', ruleId: 'submission.checklist.1', title: '投稿清单：匿名评审', detail: '人工确认项，不会自动判定完成；请在定稿前逐项核对。', location: '', chapterId: '', chapterTitle: '', action: 'checklist', sectionKey: 'check-0' }
+  check('规范检查去向文案：可定位写「定位」，去设置 / 文献池 / 文字体检各有明确文案，人工确认项无去处按钮',
+    client.acIssueActionLabel(acLoc) === '定位' && client.acIssueActionLabel(acSet) === '去项目信息' && client.acIssueActionLabel(acChk) === ''
+      && client.acIssueActionLabel({ action: 'refs' }) === '去文献池' && client.acIssueActionLabel({ action: 'text-lint' }) === '打开文字体检',
+    [client.acIssueActionLabel(acLoc), client.acIssueActionLabel(acSet), client.acIssueActionLabel(acChk)])
+  const rowLoc = client.acIssueRow(acLoc, { compact: true })
+  const rowSet = client.acIssueRow(acSet, { compact: true })
+  const rowChk = client.acIssueRow(acChk, { compact: true })
+  check('规范检查每行主体都是可点按钮：可定位项一键定位（行尾也有「定位」），其余项打开说明弹窗（行尾「查看」）',
+    rowLoc.querySelector('button.wd-ac-issue-main').dataset.acOpen === 'locate'
+      && !!findBtn(rowLoc, '定位') && !findBtn(rowLoc, '查看')
+      && rowSet.querySelector('button.wd-ac-issue-main').dataset.acOpen === 'detail'
+      && !!findBtn(rowSet, '查看') && !findBtn(rowSet, '定位')
+      && rowChk.querySelector('button.wd-ac-issue-main').dataset.acOpen === 'detail' && !!rowChk.querySelector('.wd-ac-checkmark input'),
+    { loc: textOf(rowLoc), set: textOf(rowSet), chk: textOf(rowChk) })
+  client.openAcademicIssueDetail(acSet, { rerender: () => {} })
+  await sleep(10)
+  let dlg = doc.body.querySelector('.wd-modal')
+  check('点「缺少摘要」这类提示项：弹出说明弹窗，写清问题、原因、处理位置，并给「去项目信息」按钮',
+    !!dlg && !!dlg.querySelector('.wd-ac-detail') && textOf(dlg).includes('缺少摘要') && textOf(dlg).includes('设置 → 项目信息')
+      && !!findBtn(dlg, '去项目信息'), dlg && textOf(dlg).slice(0, 200))
+  client.closeModal(true); await sleep(5)
+  client.openAcademicIssueDetail(acChk, { rerender: () => {} })
+  await sleep(10)
+  dlg = doc.body.querySelector('.wd-modal')
+  check('点人工确认类条目：弹窗内说明「人工确认项」并可直接勾选「已核对这一项」，不强行给去处按钮',
+    !!dlg && !!dlg.querySelector('.wd-ac-detail-check input') && textOf(dlg).includes('人工确认项') && !dlg.querySelector('[data-ac-detail-go]'), dlg && textOf(dlg).slice(0, 200))
+  const chkBox = dlg.querySelector('.wd-ac-detail-check input')
+  chkBox.checked = true
+  fire(chkBox, 'change', { target: chkBox })
+  client.closeModal(true); await sleep(5)
+  client.openAcademicIssueDetail(acChk, { rerender: () => {} }); await sleep(10)
+  const dlgChk2 = doc.body.querySelector('.wd-modal')
+  check('说明弹窗里勾选「已核对这一项」会写回人工确认状态（再次打开仍为已勾选）',
+    !!dlgChk2 && !!dlgChk2.querySelector('.wd-ac-detail-check input') && dlgChk2.querySelector('.wd-ac-detail-check input').checked === true)
+  client.closeModal(true); await sleep(5)
+
+  // 4) 引用需处理：条目变成可点按钮，点开说明弹窗并「去这一节处理」跳到 ③ 章节 + 右栏文献页签
+  S.data.outline = [{ id: 'c_ui_1', title: '一、引言', draft: '引言正文[[cite:GHOSTKEY]]与[[cite:MISSINGKEY]]。', noteIds: [], fileIds: [], refKeys: ['OTHERKEY'], children: [] }]
+  S.data.refs = [{ key: 'MISSINGKEY', title: '已有文献' }, { key: 'OTHERKEY', title: '已分配文献' }]
+  const iss = client.clientIssues()
+  check('引用问题带结构化 items（章节 id / 文献键 / 原因），同时保留旧 details 文案',
+    iss.total === 2 && Array.isArray(iss.items) && iss.items.length === 2 && iss.items[0].chapterId === 'c_ui_1' && iss.items[0].key === 'GHOSTKEY' && iss.items[0].reason === 'missing'
+      && iss.items[1].key === 'MISSINGKEY' && iss.items[1].reason === 'unassigned' && iss.details.length === 2, iss)
+  const citeRow = client.citeIssueRow(iss.items[0])
+  check('引用问题条目是按钮（.wd-side-issue-btn），带 › 提示可点，不再是纯文本 div',
+    citeRow.tagName === 'BUTTON' && citeRow.classList.contains('wd-side-issue-btn') && textOf(citeRow).includes('GHOSTKEY') && !!citeRow.querySelector('.wd-ic'))
+  fire(citeRow, 'click', { target: citeRow }); await sleep(10)
+  dlg = doc.body.querySelector('.wd-modal')
+  check('点引用问题：弹出说明弹窗（原因 + 怎么处理 + 去这一节处理）',
+    !!dlg && textOf(dlg).includes('GHOSTKEY') && textOf(dlg).includes('怎么处理') && !!findBtn(dlg, '去这一节处理'), dlg && textOf(dlg).slice(0, 240))
+  const goBtn = findBtn(dlg, '去这一节处理')
+  if (goBtn) { fire(goBtn, 'click', { target: goBtn }); await sleep(20) }
+  check('点「去这一节处理」：切到 ③ 编辑视图、选中该章并打开右栏「文献」页签',
+    S.ui.mode === 'write' && S.ui.selectedChapterId === 'c_ui_1' && S.ui.matTab === 'refs',
+    { mode: S.ui.mode, sel: S.ui.selectedChapterId, matTab: S.ui.matTab })
+  client.closeModal(true); await sleep(5)
+
+  // 5) 「AI 统稿」→「AI 审读」：④ 顶栏按钮与助手任务文案统一
+  const richSrc = fs.readFileSync(path.join(dir, '15a-actions-ai-p1.js'), 'utf8')
+  const bodySrcNow = fs.readFileSync(path.join(dir, '19r-body-flow.js'), 'utf8')
+  const awSrc = fs.readFileSync(path.join(dir, '19z-ai-workspace.js'), 'utf8')
+  check('「AI 统稿」改名「AI 审读」：④ 顶栏按钮、弹窗标题、助手任务清单与流程提示同步为审读口径',
+    richSrc.includes("'AI 审读'") && richSrc.includes('AI 审读 · 全文（只读）') && !/统稿检查失败/.test(richSrc)
+      && bodySrcNow.includes('再使用 AI 审读') && bodySrcNow.includes('还没有正文可以审读')
+      && awSrc.includes("label: 'AI 审读'") && awSrc.includes('全文审读 · ') && !/还没有正文可以统稿/.test(awSrc),
+    '审读文案同步')
+
+  // 恢复项目数据，避免影响其它断言
+  S.data.project = oldData.project; S.data.outline = oldData.outline; S.data.refs = oldData.refs; S.data.notes = oldData.notes
+  S.ui.mode = oldUi.mode; S.ui.selectedChapterId = oldUi.selectedChapterId; S.ui.matTab = oldUi.matTab; S.ui.bodyRightTab = oldUi.bodyRightTab
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)

@@ -1,4 +1,4 @@
-    /* ───────────────────────── P1 AI 辅助：② 规划与大纲检查 / ④ 全文统稿 / ① 笔记挂接建议 ─────────────────────────
+    /* ───────────────────────── P1 AI 辅助：② 规划与大纲检查 / ④ 全文审读 / ① 笔记挂接建议 ─────────────────────────
      * 原则与 P0 一致：服务端只产出候选 / 只读审查；任何写入必须由作者在预览里确认，写入前统一建版本快照，成功后 toast 可撤销。
      */
 
@@ -432,7 +432,7 @@
       }, 80)
     }
 
-    /* ═══════════ ④ 全文 AI 统稿（只读）：跨章审查 + 确定性结构 / 引用检查，不改任何正文 ═══════════ */
+    /* ═══════════ ④ 全文 AI 审读（只读）：跨章审查 + 确定性结构 / 引用检查，不改任何正文 ═══════════ */
 
     let manuscriptAuditModal = null   // { loading, error, result, filter, busy? }
     let manuscriptAuditBodyEl = null
@@ -440,10 +440,10 @@
     function buildManuscriptTriggerButton(extraClass) {
       return h('button', {
         class: 'wd-btn wd-btn-sm wd-ai-trigger wd-body-ai-trigger' + (extraClass ? ' ' + extraClass : ''), type: 'button',
-        title: 'AI 统稿：只读检查全文的章节衔接、重复与矛盾、术语统一、规划完成度、引用与结构；问题可定位、可转成修订预览',
+        title: 'AI 审读：只读通读全文，检查章节衔接、重复与矛盾、术语统一、规划完成度、引用与结构；问题可定位、可转成修订预览',
         dataset: { aiBtn: '1', aiAction: 'manuscript-audit' },
         onClick: () => runManuscriptAudit(),
-      }, ic('spark', 13), h('span', { class: 'wd-ai-trigger-label' }, 'AI 统稿'))
+      }, ic('spark', 13), h('span', { class: 'wd-ai-trigger-label' }, 'AI 审读'))
     }
 
     function runManuscriptAudit() {
@@ -451,11 +451,11 @@
       if (!S.data.project || !requireModel()) return
       const flat = flattenOutline(S.data.outline || [])
       if (!flat.length) { toast('还没有章节：先到 ② 大纲里建立章节并写正文', 'warn'); return }
-      if (!flat.some(x => String(x.node.draft || '').trim())) { toast('还没有正文可以统稿：请先在至少一章写一些内容', 'warn'); return }
+      if (!flat.some(x => String(x.node.draft || '').trim())) { toast('还没有正文可以审读：请先在至少一章写一些内容', 'warn'); return }
       manuscriptAuditModal = { loading: true, error: '', result: null, filter: 'all' }
       const body = h('div', { class: 'wd-audit wd-manuscript-audit' })
       const overlay = showModal({
-        title: 'AI 统稿 · 全文（只读）',
+        title: 'AI 审读 · 全文（只读）',
         width: 900,
         content: body,
         footer: [
@@ -551,7 +551,7 @@
       }
       if (st.error) {
         manuscriptAuditBodyEl.replaceChildren(
-          h('div', { class: 'wd-audit-err' }, '统稿检查失败：' + st.error),
+          h('div', { class: 'wd-audit-err' }, '审读失败：' + st.error),
           h('div', { class: 'wd-form-hint' }, '正文没有被改动。可以点「重新检查」再试一次，或关闭后继续写作。'),
         )
         return
@@ -587,14 +587,14 @@
         dataset: { msFilter: key },
         onClick: () => { if (!manuscriptAuditModal) return; manuscriptAuditModal.filter = key; paintManuscriptAudit() },
       }, label, h('span', { class: 'wd-ms-filter-n' }, String(n)))
-      const chips = h('div', { class: 'wd-ms-filters', role: 'group', 'aria-label': '按类别筛选统稿问题' },
+      const chips = h('div', { class: 'wd-ms-filters', role: 'group', 'aria-label': '按类别筛选审读问题' },
         chip('all', '全部', issues.length),
         ...manuscriptCategoryOrder().map(k => chip(k, manuscriptCategoryLabel(k), counts[k] || 0)),
       )
       const shown = filter === 'all' ? issues : issues.filter(i => i.category === filter)
       const head = [meta, hint, skipNote, warnBlock, issues.length ? chips : null].filter(Boolean)
       if (!issues.length) {
-        manuscriptAuditBodyEl.replaceChildren(...head, h('div', { class: 'wd-empty' }, '没有发现需要处理的统稿问题。AI 检查仅供参考，仍建议通读一遍。'))
+        manuscriptAuditBodyEl.replaceChildren(...head, h('div', { class: 'wd-empty' }, '没有发现需要处理的审读问题。AI 检查仅供参考，仍建议通读一遍。'))
         return
       }
       if (!shown.length) {
@@ -704,7 +704,7 @@
       setTimeout(run, 80)
     }
 
-    /** 把一条统稿问题转成修订请求：只把该原句选段送入预览，作者确认后才会写入。 */
+    /** 把一条审读问题转成修订请求：只把该原句选段送入预览，作者确认后才会写入。 */
     function applyManuscriptIssueAsRevision(issue) {
       const hit = findChapter(S.data.outline || [], issue.chapterId)
       if (!hit) { toast('章节已不存在', 'err'); return }
@@ -712,11 +712,11 @@
       if (!quote) { toast('这条问题没有可定位的原句，请先用「定位」进入本章手动修改', 'warn'); return }
       const draft = String(hit.node.draft || '')
       const start = draft.indexOf(quote)
-      if (start < 0) { toast('原句已在正文中变化，无法定位；请重新统稿后再试', 'warn'); return }
+      if (start < 0) { toast('原句已在正文中变化，无法定位；请重新审读后再试', 'warn'); return }
       closeAllModals(true)
       if (S.ui.mode !== 'body' && typeof setMode === 'function') setMode('body')
       const relate = issue.relatedChapterTitle ? `（关联章节：${issue.relatedChapterTitle}）` : ''
-      const instruction = `针对以下全文统稿问题修改这个选段；除问题所指之处，尽量保持原意、事实和原引用标记不变：\n问题：${issue.problem || '按统稿建议改进'}${relate}\n修改建议：${issue.suggestion || '在不改变原意与引用标记的前提下改进表达'}`
+      const instruction = `针对以下全文审读问题修改这个选段；除问题所指之处，尽量保持原意、事实和原引用标记不变：\n问题：${issue.problem || '按审读建议改进'}${relate}\n修改建议：${issue.suggestion || '在不改变原意与引用标记的前提下改进表达'}`
       setTimeout(() => {
         try {
           if (typeof bodyJumpTo === 'function') bodyJumpTo(issue.chapterId)

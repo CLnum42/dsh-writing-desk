@@ -500,8 +500,7 @@
       const head = renderPaneHeader({
         title: headTitle, titleTitle: headTip, titleClass: 'wd-mat-title',
         scope: scopeLabel, scopeTitle: scopeTip,
-        // 规划页签的正文里本来就带小节标题（中间编辑区与左侧大纲也高亮着当前节），右栏头不再重复章节名；文献 / 注释没有这层标题，保留。
-        meta: chapter && matTab !== 'plan' ? h('span', { class: 'wd-side-context', title: chapter.title || '未命名章节' }, chapter.title || '未命名章节') : null,
+        // 右栏所有页签都不再重复章节名：当前节在中间编辑区标题、左侧大纲高亮和正文小节标题里已经看得见。
         className: 'wd-side-head',
         onClose: () => togglePane('right'), closeTitle: '收起右栏面板', closeKey: 'materials-right',
       })
@@ -582,8 +581,6 @@
         const n = btn.querySelector('.wd-mat-tab-n')
         if (n) n.textContent = String(counts[k])
       }
-      const ctx = rootEl.querySelector('.wd-materials .wd-side-context')
-      if (ctx) { ctx.textContent = chapter.title || '未命名章节'; ctx.title = chapter.title || '未命名章节' }
       const tabNow = matTabNow()
       const titleEl = rootEl.querySelector('.wd-materials .wd-mat-title')
       if (titleEl) {

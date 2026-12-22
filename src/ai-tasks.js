@@ -27,7 +27,7 @@ export const AI_TASK_LABELS = {
   chapterAudit: '检查本节',
   chapterPlan: 'AI 规划',
   outlineAudit: '检查大纲',
-  auditManuscript: 'AI 统稿',
+  auditManuscript: 'AI 审读',
   summarizeNoteAi: '笔记摘要',
   suggestNoteLinks: '建议挂到章节',
   noteKeypoints: '笔记要点',

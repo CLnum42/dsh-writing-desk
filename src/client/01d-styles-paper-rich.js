@@ -476,7 +476,6 @@ h3.wd-body-h { font-size: 1.06em; margin-top: var(--wd-s-u10); margin-bottom: va
 .wd-side-head { padding: var(--wd-s-u11) var(--wd-s-3) var(--wd-s-2); gap: var(--wd-s-2); }
 .wd-side-head .wd-mat-title, .wd-side-head .wd-pane-title { font-size: var(--wd-fs-ui); font-weight: 650; color: var(--wd-text); letter-spacing: .1px; }
 .wd-scope-chip { flex: none; display: inline-flex; align-items: center; height: 18px; padding: 0 var(--wd-s-u6); border-radius: 999px; background: var(--wd-accent-soft); color: var(--wd-accent); font-size: var(--wd-fs-micro); font-weight: 600; letter-spacing: .2px; white-space: nowrap; }
-.wd-side-context { min-width: 0; padding-left: var(--wd-s-2); border-left: 1px solid var(--wd-border-soft); font-size: var(--wd-fs-pane); font-weight: 400; color: var(--wd-text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wd-materials .wd-mat-tabs { margin: 0 var(--wd-s-u10) var(--wd-s-2); height: 32px; padding: var(--wd-s-u2); gap: var(--wd-s-u2); }
 .wd-materials .wd-mat-tab { height: 28px; font-size: var(--wd-fs-pane); gap: var(--wd-s-1); }
 .wd-materials .wd-mat-tab.on { background: var(--wd-panel); box-shadow: var(--wd-shadow-seg), 0 0 0 1px var(--wd-border-soft); }
@@ -510,6 +509,14 @@ h3.wd-body-h { font-size: 1.06em; margin-top: var(--wd-s-u10); margin-bottom: va
 .wd-side-hint { font-size: var(--wd-fs-micro); font-weight: 400; color: var(--wd-text3); opacity: .75; }
 .wd-side-issues-list { display: flex; flex-direction: column; padding-left: var(--wd-s-2); border-left: 2px solid var(--wd-warn-soft); }
 .wd-side-issue { padding: var(--wd-s-u2) 0; font-size: var(--wd-fs-pane); line-height: 1.55; color: var(--wd-text2); overflow-wrap: anywhere; }
+/* 可点的引用问题条目：整行打开说明弹窗，行尾 › 提示可点 */
+button.wd-side-issue-btn { display: flex; align-items: flex-start; gap: var(--wd-s-u5); width: 100%; padding: var(--wd-s-u5) var(--wd-s-u2); border: 0; border-radius: var(--wd-r-sm); background: transparent; font: inherit; font-size: var(--wd-fs-pane); line-height: 1.55; text-align: left; color: var(--wd-text2); cursor: pointer; overflow-wrap: anywhere; }
+button.wd-side-issue-btn:hover { background: var(--wd-hover); color: var(--wd-text); }
+button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent-ring); outline-offset: 1px; }
+.wd-side-issue-btn .wd-side-issue-text { flex: 1 1 auto; min-width: 0; }
+.wd-side-issue-btn .wd-ic { flex: none; margin-top: var(--wd-s-u3); opacity: .45; }
+.wd-cite-issues-list { display: flex; flex-direction: column; gap: var(--wd-s-u2); }
+.wd-cite-issues-list .wd-side-issue-btn { border: 1px solid var(--wd-border-soft); padding: var(--wd-s-u6) var(--wd-s-2); }
 .wd-side-ok { display: flex; align-items: flex-start; gap: var(--wd-s-u6); padding: var(--wd-s-u7) var(--wd-s-u9); border-radius: var(--wd-r-sm); background: color-mix(in srgb, var(--wd-ok-soft) 55%, transparent); border: 1px solid color-mix(in srgb, var(--wd-ok) 18%, transparent); font-size: var(--wd-fs-pane); line-height: 1.5; color: var(--wd-text2); }
 .wd-side-ok svg { flex: none; margin-top: var(--wd-s-u2); color: var(--wd-ok); opacity: .9; }
 .wd-side-list { display: flex; flex-direction: column; gap: var(--wd-s-u2); }
@@ -1023,13 +1030,30 @@ button.wd-note-ai-ref:hover { color: var(--wd-accent); border-color: var(--wd-ac
 .wd-ac-sev.is-warn { background: var(--wd-warn, #b7791f); color: var(--wd-on-accent); }
 .wd-ac-sev.is-info { background: var(--wd-bg3, #ddd); color: var(--wd-text2); }
 .wd-ac-issue-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--wd-s-u1); }
-.wd-ac-issue-title { color: var(--wd-text); font-weight: 500; overflow-wrap: anywhere; }
+/* 整行可点：能定位的一键跳正文，其余打开说明弹窗；按钮外观完全融入列表行 */
+button.wd-ac-issue-main { align-items: stretch; margin: calc(var(--wd-s-u2) * -1) 0; padding: var(--wd-s-u2) 0; border: 0; border-radius: var(--wd-r-sm); background: transparent; font: inherit; text-align: left; color: inherit; cursor: pointer; }
+button.wd-ac-issue-main:hover .wd-ac-issue-title { color: var(--wd-accent); }
+button.wd-ac-issue-main:focus-visible { outline: 2px solid var(--wd-accent-ring); outline-offset: 2px; }
+.wd-ac-issue-title { color: var(--wd-text); font-weight: 500; overflow-wrap: anywhere; transition: color var(--wd-dur) var(--wd-ease); }
 .wd-ac-issue-loc { color: var(--wd-text3); font-size: var(--wd-fs-micro); overflow-wrap: anywhere; }
 .wd-ac-issue-detail { color: var(--wd-text2); font-size: var(--wd-fs-caption); line-height: 1.55; overflow-wrap: anywhere; }
 .wd-ac-issue-actions { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--wd-s-1); max-width: 46%; }
 .wd-ac-issue-actions .wd-linkbtn { font-size: var(--wd-fs-micro); }
 .wd-ac-checkmark { display: inline-flex; align-items: center; gap: var(--wd-s-u3); font-size: var(--wd-fs-micro); color: var(--wd-text2); white-space: nowrap; }
 .wd-ac-more { align-self: flex-start; font-size: var(--wd-fs-micro); }
+/* 规范检查 · 问题说明弹窗 */
+.wd-ac-detail { display: flex; flex-direction: column; gap: var(--wd-s-u7); font-size: var(--wd-fs-pane); line-height: 1.6; color: var(--wd-text2); }
+.wd-ac-detail-head { display: flex; align-items: center; gap: var(--wd-s-u5); }
+.wd-ac-detail-sev { font-size: var(--wd-fs-micro); font-weight: 600; letter-spacing: .02em; }
+.wd-ac-detail-sev.is-block { color: var(--wd-error, #c0392b); }
+.wd-ac-detail-sev.is-warn { color: var(--wd-warn, #b7791f); }
+.wd-ac-detail-sev.is-info { color: var(--wd-text3); }
+.wd-ac-detail-title { font-size: var(--wd-fs-ui); font-weight: 600; color: var(--wd-text); overflow-wrap: anywhere; }
+.wd-ac-detail-loc { font-size: var(--wd-fs-caption); color: var(--wd-text3); overflow-wrap: anywhere; }
+.wd-ac-detail-body { color: var(--wd-text2); overflow-wrap: anywhere; }
+.wd-ac-detail-howto { color: var(--wd-text); }
+.wd-ac-detail-hint { padding: var(--wd-s-u6) var(--wd-s-2); border-radius: var(--wd-r-sm); background: var(--wd-bg1); border: 1px solid var(--wd-border-soft); font-size: var(--wd-fs-caption); color: var(--wd-text2); overflow-wrap: anywhere; }
+.wd-ac-detail-check { display: inline-flex; align-items: center; gap: var(--wd-s-u5); font-size: var(--wd-fs-pane); color: var(--wd-text); cursor: pointer; }
 .wd-ac-modal { display: flex; flex-direction: column; gap: var(--wd-s-u10); }
 .wd-ac-modal-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--wd-s-2); }
 .wd-ac-modal-sum { font-size: var(--wd-fs-pane); color: var(--wd-text2); }
@@ -1635,6 +1659,34 @@ button.wd-note-ai-ref:hover { color: var(--wd-accent); border-color: var(--wd-ac
 .wd-ft-pc-field { display: flex; flex-direction: column; gap: var(--wd-s-u3); }
 .wd-ft-pc-fieldlabel { font-size: var(--wd-fs-caption); font-weight: 600; color: var(--wd-text2); }
 .wd-ft-pc-input { width: 100%; box-sizing: border-box; resize: vertical; font-size: var(--wd-fs-sm); line-height: 1.6; }
+
+/* ── ③/④ 正文滚动条：默认完全隐形，只在滚动时短暂出现，停手约 0.9 秒后淡出（21-mount.js 切 .is-scroll-active） ──
+ * 同时写标准属性（scrollbar-color/width）与 ::-webkit-scrollbar，兼容新旧 Chromium；
+ * 轨道与滑块都设透明 → 视觉上不占注意，但宽度恒定为 8px，避免滚动时出现/消失导致正文重排。 */
+.wd-rich-chapter-mount,
+.wd-rich-chapter-mount .wd-rich-pm,
+.wd-body-scroll,
+.wd-subtree-scroll { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+.wd-rich-chapter-mount::-webkit-scrollbar,
+.wd-rich-chapter-mount .wd-rich-pm::-webkit-scrollbar,
+.wd-body-scroll::-webkit-scrollbar,
+.wd-subtree-scroll::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
+.wd-rich-chapter-mount::-webkit-scrollbar-track,
+.wd-rich-chapter-mount .wd-rich-pm::-webkit-scrollbar-track,
+.wd-body-scroll::-webkit-scrollbar-track,
+.wd-subtree-scroll::-webkit-scrollbar-track { background: transparent; }
+.wd-rich-chapter-mount::-webkit-scrollbar-thumb,
+.wd-rich-chapter-mount .wd-rich-pm::-webkit-scrollbar-thumb,
+.wd-body-scroll::-webkit-scrollbar-thumb,
+.wd-subtree-scroll::-webkit-scrollbar-thumb { background: transparent; border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
+.wd-rich-chapter-mount.is-scroll-active,
+.wd-rich-chapter-mount .wd-rich-pm.is-scroll-active,
+.wd-body-scroll.is-scroll-active,
+.wd-subtree-scroll.is-scroll-active { scrollbar-color: var(--wd-border) transparent; }
+.wd-rich-chapter-mount.is-scroll-active::-webkit-scrollbar-thumb,
+.wd-rich-chapter-mount .wd-rich-pm.is-scroll-active::-webkit-scrollbar-thumb,
+.wd-body-scroll.is-scroll-active::-webkit-scrollbar-thumb,
+.wd-subtree-scroll.is-scroll-active::-webkit-scrollbar-thumb { background: var(--wd-border); background-clip: padding-box; }
 
 `
 

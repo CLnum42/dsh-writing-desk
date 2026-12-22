@@ -829,7 +829,7 @@
         if (!chapterId) { toast('先选择一节，再检查本节', 'warn'); return }
       }
       if ((kind === 'manuscript') && !flattenOutline(S.data.outline || []).some(x => String(x.node.draft || '').trim())) {
-        toast('还没有正文可以统稿', 'warn'); return
+        toast('还没有正文可以审读', 'warn'); return
       }
       const pid = S.data.project.id
       const model = S.ui.model || {}
@@ -861,7 +861,7 @@
           ? `本节检查 · ${hit ? (hit.node.title || '未命名章节') : '章节'}`
           : kind === 'outline'
             ? `大纲检查 · ${fmtTime(new Date().toISOString())}`
-            : `全文统稿 · ${fmtTime(new Date().toISOString())}`
+            : `全文审读 · ${fmtTime(new Date().toISOString())}`
         const created = await api(`/projects/${pid}/assistant/artifacts`, {
           method: 'POST',
           body: { sessionId: session.id, type: 'review_report', title, payload, base, items, baseRevision: st.workspace.revision },
@@ -2118,7 +2118,7 @@
       if (assistantV2State.busy === 'read') return '正在读取申请的材料并续读…'
       if (assistantV2State.busy === 'section') return '正在检查本节…'
       if (assistantV2State.busy === 'outline') return '正在检查大纲…'
-      if (assistantV2State.busy === 'manuscript') return '正在分章扫描并统稿…'
+      if (assistantV2State.busy === 'manuscript') return '正在分章扫描并审读…'
       if (assistantV2State.busy === 'plan') return '正在生成章节规划…'
       if (assistantV2State.busy === 'evidence') return '正在保存证据表…'
       if (assistantV2State.busy === 'review') return '正在记录审阅处理…'
@@ -2151,7 +2151,7 @@
       const all = []
       if (cid) all.push({ id: 'section', label: '检查本节', onClick: () => assistantV2RunReport('section'), disabled: busy })
       if (flattenOutline(S.data.outline || []).length) all.push({ id: 'outline', label: '检查大纲', onClick: () => assistantV2RunReport('outline'), disabled: busy })
-      if (flattenOutline(S.data.outline || []).some(x => String(x.node.draft || '').trim())) all.push({ id: 'manuscript', label: 'AI 统稿', onClick: () => assistantV2RunReport('manuscript'), disabled: busy })
+      if (flattenOutline(S.data.outline || []).some(x => String(x.node.draft || '').trim())) all.push({ id: 'manuscript', label: 'AI 审读', onClick: () => assistantV2RunReport('manuscript'), disabled: busy })
       if (cid) all.push({ id: 'plan', label: 'AI 规划', onClick: () => assistantV2RunPlan(), disabled: busy })
       all.push({ id: 'reviewer-response', label: '审稿回应', onClick: () => assistantV2OpenReviewerResponseDialog(), disabled: busy })
       all.push({ id: 'gap', label: '研究缺口', onClick: () => assistantV2ResearchPrompt('gap'), disabled: busy })
@@ -2174,7 +2174,7 @@
       const wrap = h('div', { class: 'wd-aw-taskmenu-wrap' },
         h('button', {
           class: 'wd-aw-tasktoggle' + (open ? ' is-open' : ''), type: 'button', dataset: { awTaskToggle: '1' },
-          'aria-haspopup': 'menu', 'aria-expanded': open ? 'true' : 'false', title: '本步骤的助手任务（检查本节 / 大纲 / 统稿 / 规划 / 审稿回应 / 研究缺口 / 外部检索）',
+          'aria-haspopup': 'menu', 'aria-expanded': open ? 'true' : 'false', title: '本步骤的助手任务（检查本节 / 大纲 / 审读 / 规划 / 审稿回应 / 研究缺口 / 外部检索）',
           onClick: () => { assistantV2State.taskMenuOpen = !assistantV2State.taskMenuOpen; render() },
         }, ic('spark', 12), h('span', null, '任务'), h('span', { class: 'wd-aw-caret', 'aria-hidden': 'true' }, '▾')),
       )
