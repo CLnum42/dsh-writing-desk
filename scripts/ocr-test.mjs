@@ -20,6 +20,16 @@ fs.mkdirSync(binDir, { recursive: true })
 const fakePdftotext = path.join(binDir, 'fake-pdftotext')
 fs.writeFileSync(fakePdftotext, `#!/bin/sh
 FILE="$3"
+if grep -aq 'TEXTLAYER:' "$FILE" 2>/dev/null; then
+  N=$(grep -ao 'TEXTLAYER:[0-9]*' "$FILE" | head -1 | cut -d: -f2)
+  i=1
+  while [ "$i" -le "$N" ]; do
+    printf '第 %s 页 这是一段足够长的文字层正文，用来通过文字层探测的阈值要求，并且包含足够多的汉字与标点符号，确保平均每页字符数超过一百二十个字符的下限，这样才会被判定为有文字层的 PDF 文档，供文字层质量不佳时改用 OCR 重新识别的测试使用。补充说明：这段附加文字用于确保每页字符总数稳定超过探测阈值，便于测试有文字层 PDF 改走 OCR 的完整流程。' "$i"
+    printf '\\f'
+    i=$((i+1))
+  done
+  exit 0
+fi
 if grep -aq 'WDPAGES:' "$FILE" 2>/dev/null; then
   N=$(grep -ao 'WDPAGES:[0-9]*' "$FILE" | head -1 | cut -d: -f2)
 else
@@ -465,6 +475,31 @@ const targetOf = attKey => Ft.findProjectAttachment(effRefs(), attKey)
   } else {
     console.log('skip: 本机没有 qpdf，跳过真拆批检查')
   }
+}
+
+/* ── 15. 有文字层的 PDF 也能强制改走 OCR：确认门 + 覆盖旧文字层全文 ── */
+{
+  putStorage('ATTOCRG', 'textlayer-g.pdf', 'TEXTLAYER:10\n')
+  const refTL = { key: 'REFG', title: '文字层文献 REFG', attachments: [{ key: 'ATTOCRG', filename: 'textlayer-g.pdf', contentType: 'application/pdf' }], pdfKey: 'ATTOCRG' }
+  store.saveRefs(pid, [...refs, refTL])
+  if (typeof Ft.__clearFulltextProbeCache === 'function') Ft.__clearFulltextProbeCache()
+  Ft.updateOcrSettings(store, { engine: 'deepseek', apiKey: srv.apiKey, batchPages: 5, concurrency: 2, confirmMode: 'each', purpose: 'text_recognition' })
+  srv.reset('ok')
+  const tgt = targetOf('ATTOCRG')
+  const first = await Ft.extractAttachment(store, tgt.ref, tgt.att, { mode: 'auto', projectId: pid })
+  const st1 = await Ft.attachmentFulltextStatus(store, tgt.att)
+  check('有文字层的 PDF：auto 仍走文字层（pdftotext，converted，零 OCR 请求）', first.status === 'converted' && first.meta.extractor === 'pdftotext' && st1.status === 'converted' && st1.extractor === 'pdftotext' && srv.calls.length === 0, { first: first.status, st1 })
+  const nc = await Ft.extractAttachment(store, tgt.ref, tgt.att, { mode: 'deepseek-ocr', projectId: pid })
+  check('有文字层的 PDF：显式 mode=deepseek-ocr 也走确认门（10 页 · ¥0.015，零请求），不被文字层短路', nc.status === 'needsConfirm' && nc.pages === 10 && nc.estYuan === 0.015 && srv.calls.length === 0, nc)
+  const r = await Ft.extractAttachment(store, tgt.ref, tgt.att, { mode: 'deepseek-ocr', confirmCloud: true, projectId: pid })
+  const d = await waitJob(r.jobId)
+  const doc = Ft.readFulltext(store, 'ATTOCRG')
+  const st2 = await Ft.attachmentFulltextStatus(store, tgt.att)
+  check('有文字层的 PDF：确认后强制 OCR 完成，派生全文被替换为 deepseek-ocr 版本（10 页 / 文字层旧缓存不再生效）',
+    d.state === 'done' && doc && doc.meta.extractor === 'deepseek-ocr' && doc.meta.pages === 10 && doc.meta.cost.billedPages === 10 && doc.meta.ocr.purpose === 'text_recognition'
+      && st2.status === 'converted' && st2.extractor === 'deepseek-ocr' && /OCR/.test(String(doc.markdown)),
+    { state: d.state, meta: doc && doc.meta, st2 })
+  store.saveRefs(pid, refs)
 }
 
 server.close()

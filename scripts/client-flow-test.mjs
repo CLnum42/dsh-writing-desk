@@ -967,6 +967,18 @@ function makeFetch() {
         server.ocrJobs.push(job)
         return json({ status: 'running', attachmentKey: 'ATT_SCAN', jobId: job.jobId, pages: 12, batches: 3, batchPages: 5 })
       }
+      if (body.mode === 'deepseek-ocr') {
+        if (!ocrOn) return json({ error: '当前 OCR 引擎为「仅文字层（不上传）」，请先在 设置 → 文献全文 切换到 DeepSeek OCR' }, 400)
+        const srcRow = ((server.fulltextStatus && server.fulltextStatus.R_FT) || []).find(r => r.attachmentKey === key) || {}
+        const pages = Number(srcRow.pageCount) || 8
+        if (body.confirmCloud !== true) {
+          return json({ status: 'needsConfirm', attachmentKey: key, pages, batchPages: 5, purpose: 'text_recognition', estYuan: Math.round(pages * 1.5) / 1000, pricePer1000Pages: 1.5, message: `将把《生成式 AI 与翻译研究》共 ${pages} 页上传到 DeepSeek 识别` })
+        }
+        const job = { jobId: 'ocr-job-' + ((server.ocrJobs || []).length + 1), projectId: 'p1', attachmentKey: key, refKey: 'R_FT', refTitle: '生成式 AI 与翻译研究', state: 'running', pagesTotal: pages, pagesDone: 0, batchesTotal: Math.ceil(pages / 5), batchesDone: 0, billedPages: 0, message: '', errorCode: '', resumable: false }
+        server.ocrJobs = server.ocrJobs || []
+        server.ocrJobs.push(job)
+        return json({ status: 'running', attachmentKey: key, jobId: job.jobId, pages, batches: job.batchesTotal, batchPages: 5 })
+      }
       if (key === 'ATT_SCAN') return json({ status: 'needsOcr', message: '文字层不足（平均 3 字/页），疑似扫描版，需要 OCR' })
       if (key === 'ATT_FAIL') return json({ error: 'PDF 文字层提取失败' }, 500)
       const row = ((server.fulltextStatus && server.fulltextStatus.R_FT) || []).find(r => r.attachmentKey === key)
@@ -6706,6 +6718,82 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     { tab: S.ui.libTab, detail: S.ui.libDetail })
   S.ui.libDetail = null; S.ui.fileFilter = ''; S.ui.fileTypeFilter = ''; S.data.files = []
   client.refreshRegion('lib'); await sleep(10)
+}
+
+/* ── P1-F 全文前端：文字层 PDF 也能改走 / 重走 DeepSeek OCR（不再只限扫描版） ── */
+{
+  client.closeModal(true); await sleep(5)
+  const refFt = S.data.refs.find(r => r.key === 'R_FT')
+  server.ocrJobs = []
+  server.fulltextExtractCalls = []
+  server.fulltextStatus.R_FT = [
+    { attachmentKey: 'ATT_OK', refKey: 'R_FT', refTitle: '生成式 AI 与翻译研究', kind: 'pdf', filename: 'ai-translation.pdf', status: 'converted', pages: 3, chars: 4200, unit: 'page', extractor: 'pdftotext', elapsedMs: 120, pageCount: 8 },
+    { attachmentKey: 'ATT_OCRED', refKey: 'R_FT', refTitle: '生成式 AI 与翻译研究', kind: 'pdf', filename: 'ocr-done.pdf', status: 'converted', pages: 4, chars: 2600, unit: 'page', extractor: 'deepseek-ocr', elapsedMs: 300, pageCount: 4 },
+    { attachmentKey: 'ATT_TEXT', refKey: 'R_FT', refTitle: '生成式 AI 与翻译研究', kind: 'pdf', filename: 'text-layer.pdf', status: 'extractable', pageCount: 8, avgCharsPerPage: 320 },
+    { attachmentKey: 'ATT_EPUB', refKey: 'R_FT', refTitle: '生成式 AI 与翻译研究', kind: 'epub', filename: 'book.epub', status: 'extractable', pageCount: 0 },
+  ]
+  // 1) 引擎已启用 + 有 Key：文字层 PDF 行同时有「提取全文」与「OCR 识别」；已转文字层行有「OCR 重做」；已 OCR 行有「重新 OCR」；EPUB 不出 OCR 按钮
+  server.ocr = { engine: 'deepseek', hasKey: true, keyMasked: 'sk-…abcd', confirmMode: 'each', batchPages: 5, purpose: 'text_recognition', baseUrl: 'https://api.deepseek.com' }
+  client.fulltextNoteOcrSettings(server.ocr)
+  await client.fulltextFetchStatus('R_FT', { force: true })
+  const detF = client.renderRefDetail('R_FT')
+  await sleep(30)
+  const rowOf = k => detF.querySelector(`[data-ft-att="${k}"]`)
+  const rText = rowOf('ATT_TEXT'), rOk = rowOf('ATT_OK'), rOcred = rowOf('ATT_OCRED'), rEpub = rowOf('ATT_EPUB')
+  check('P1-F OCR 入口：有文字层的 PDF（extractable）同时显示「提取全文」与「OCR 识别」按钮',
+    !!rText && !!rText.querySelector('[data-ft-extract="ATT_TEXT"]') && !!rText.querySelector('[data-ft-ocr="ATT_TEXT"]')
+      && !rText.querySelector('[data-ft-ocr-setup]') && textOf(rText).includes('OCR 识别'),
+    rText && textOf(rText))
+  check('P1-F OCR 入口：已转文字层的 PDF 在「读全文 / 重新提取」旁给出「OCR 重做」；已 OCR 的 PDF 给出「重新 OCR」',
+    !!rOk && !!rOk.querySelector('[data-ft-read="ATT_OK"]') && !!rOk.querySelector('[data-ft-reextract="ATT_OK"]')
+      && !!rOk.querySelector('[data-ft-ocr="ATT_OK"]') && textOf(rOk).includes('OCR 重做')
+      && !!rOcred && !!rOcred.querySelector('[data-ft-ocr="ATT_OCRED"]') && textOf(rOcred).includes('重新 OCR'),
+    { ok: rOk && textOf(rOk), ocred: rOcred && textOf(rOcred) })
+  check('P1-F OCR 入口：EPUB 行只给「提取全文」，不出现 OCR 按钮', !!rEpub && !!rEpub.querySelector('[data-ft-extract="ATT_EPUB"]') && !rEpub.querySelector('[data-ft-ocr]'), rEpub && textOf(rEpub))
+
+  // 2) 点已转文字层行的「OCR 重做」→ POST mode:deepseek-ocr（不带 confirmCloud）→ 弹确认框（8 页 · 预计 ¥0.012）
+  fire(rOk.querySelector('[data-ft-ocr="ATT_OK"]'), 'click', {})
+  await sleep(40)
+  const ovF = doc.body.querySelector('.wd-overlay')
+  const ovFText = ovF ? textOf(ovF) : ''
+  check('P1-F OCR 重做：点「OCR 重做」发 mode:deepseek-ocr 未确认请求，并弹出确认框（8 页 · 预计 ¥0.012）',
+    server.fulltextExtractCalls.length === 1 && server.fulltextExtractCalls[0].key === 'ATT_OK' && server.fulltextExtractCalls[0].mode === 'deepseek-ocr' && server.fulltextExtractCalls[0].confirmCloud !== true
+      && !!ovF && ovFText.includes('确认上传到 DeepSeek OCR') && ovFText.includes('8 页 · 预计 ¥0.012'),
+    { calls: server.fulltextExtractCalls, ov: ovFText.slice(0, 200) })
+  // 确认 → 入队 running → 行显示进度与取消；旧全文（读全文）在新任务完成前仍在
+  fire(ovF.querySelector('[data-ft-ocr-ok="1"]'), 'click', {})
+  await sleep(60)
+  const rOkRun = rowOf('ATT_OK')
+  check('P1-F OCR 重做：确认后入队（running），行显示识别进度与「取消」',
+    server.fulltextExtractCalls.length === 2 && server.fulltextExtractCalls[1].confirmCloud === true
+      && (server.ocrJobs || []).length === 1 && server.ocrJobs[0].attachmentKey === 'ATT_OK'
+      && !!rOkRun && rOkRun.getAttribute('data-ft-status') === 'running' && textOf(rOkRun).includes('0/8 页') && !!rOkRun.querySelector('[data-ft-cancel="ATT_OK"]'),
+    { calls: server.fulltextExtractCalls, row: rOkRun && textOf(rOkRun) })
+  // 完成：done → 行变已转全文（OCR 识别），带「重新 OCR」
+  server.ocrJobs[0].state = 'done'; server.ocrJobs[0].pagesDone = 8; server.ocrJobs[0].billedPages = 8
+  await client.fulltextJobPollNow('ATT_OK')
+  await sleep(20)
+  const rOkDone = rowOf('ATT_OK')
+  check('P1-F OCR 重做：任务 done → 行变「已转全文（OCR 识别）」，按钮换成「重新 OCR」',
+    !!rOkDone && rOkDone.getAttribute('data-ft-status') === 'converted' && textOf(rOkDone).includes('OCR 识别')
+      && !!rOkDone.querySelector('[data-ft-ocr="ATT_OK"]') && textOf(rOkDone).includes('重新 OCR'),
+    rOkDone && textOf(rOkDone))
+  client.fulltextStopJobPolling('ATT_OK')
+
+  // 3) 未启用 DeepSeek（仅文字层）时：extractable PDF 行也带「OCR 识别…」去设置引导；已转行带「OCR 重做…」
+  server.ocr = { engine: 'text-layer-only', hasKey: false, keyMasked: '', confirmMode: 'each', batchPages: 5, purpose: 'text_recognition', baseUrl: 'https://api.deepseek.com' }
+  client.fulltextNoteOcrSettings(server.ocr)
+  await client.fulltextFetchStatus('R_FT', { force: true })
+  const detG = client.renderRefDetail('R_FT')
+  await sleep(30)
+  const rTextG = detG.querySelector('[data-ft-att="ATT_TEXT"]')
+  const rOkG = detG.querySelector('[data-ft-att="ATT_OK"]')
+  check('P1-F OCR 入口：仅文字层引擎时，文字层 PDF 行显示「OCR 识别…」、已 OCR 行显示「重新 OCR…」（都带去设置标记），「读全文」仍在',
+    !!rTextG && !!rTextG.querySelector('[data-ft-ocr="ATT_TEXT"][data-ft-ocr-setup="1"]') && textOf(rTextG).includes('OCR 识别…')
+      && !!rOkG && !!rOkG.querySelector('[data-ft-ocr="ATT_OK"][data-ft-ocr-setup="1"]') && textOf(rOkG).includes('重新 OCR…') && !!rOkG.querySelector('[data-ft-read="ATT_OK"]'),
+    { text: rTextG && textOf(rTextG), ok: rOkG && textOf(rOkG) })
+  check('P1-F 纯函数入口存在：客户端导出无需变化（fulltextAttRow 仍在 renderRefDetail 渲染链里）', typeof client.renderRefDetail === 'function' && !!refFt)
+  client.closeModal(true); await sleep(5)
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)

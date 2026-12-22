@@ -217,6 +217,25 @@
       return info.engine === 'deepseek' && info.hasKey === true
     }
 
+    /** PDF 行的 OCR 入口按钮（已配好 DeepSeek 引擎与 Key 直接发起并先弹确认；否则引导去设置）。 */
+    function fulltextOcrActionBtn(ref, key, panel, ocr, { label = 'OCR 识别', setupLabel = 'OCR 识别…', title = '' } = {}) {
+      if (fulltextOcrReady(ocr)) {
+        return h('button', {
+          class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftOcr: key },
+          title: title || '把 PDF 上传到 DeepSeek OCR 识别（会先确认页数与费用）',
+          onClick: () => { fulltextOcrStart(ref, key, panel) },
+        }, ic('sparkles', 12), label)
+      }
+      return h('button', {
+        class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftOcr: key, ftOcrSetup: '1' },
+        title: '先在 设置 → 文献全文 启用 DeepSeek OCR 并填写 API Key',
+        onClick: () => {
+          if (typeof openSettingsPanel === 'function') openSettingsPanel('fulltext')
+          else toast('请到 设置 → 文献全文 配置 DeepSeek OCR', 'warn')
+        },
+      }, ic('sparkles', 12), setupLabel)
+    }
+
     function fulltextAttRow(ref, row, panel, ocr) {
       const r = row || {}
       const key = String(r.attachmentKey || '')
@@ -225,6 +244,8 @@
       const detail = fulltextRowDetail(r)
       const busy = fulltextExtractInflight.has(key)
       const running = busy || r.status === 'running'
+      const isPdf = String(r.kind || '') === 'pdf'
+      const ocrRedo = r.extractor === 'deepseek-ocr'
       const actionKids = []
       if (running) {
         if (r.status === 'running' && r.jobId) {
@@ -250,24 +271,33 @@
           title: '源文件有变化，或想重新生成派生全文缓存',
           onClick: () => { fulltextExtractForPanel(ref, key, panel, { reextract: true }) },
         }, '重新提取'))
+        // 文字层质量差 / 想换识别方式：任何已转全文的 PDF 都能改走或重走 DeepSeek OCR（旧全文在新任务完成前保持不变）
+        if (isPdf && !r.sourceMissing) {
+          actionKids.push(ocrRedo
+            ? fulltextOcrActionBtn(ref, key, panel, ocr, { label: '重新 OCR', setupLabel: '重新 OCR…', title: '用 DeepSeek OCR 重新识别整篇（会先确认页数与费用）' })
+            : fulltextOcrActionBtn(ref, key, panel, ocr, { label: 'OCR 重做', setupLabel: 'OCR 重做…', title: '文字层质量不好？用 DeepSeek OCR 重新识别整篇（会先确认页数与费用）' }))
+        }
       } else if (r.status === 'extractable' || r.status === 'unknown') {
         actionKids.push(h('button', {
           class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { ftExtract: key },
           title: '从本机 Zotero 附件提取全文（只写写作台缓存，不改 Zotero）',
           onClick: () => { fulltextExtractForPanel(ref, key, panel) },
         }, '提取全文'))
+        if (isPdf) actionKids.push(fulltextOcrActionBtn(ref, key, panel, ocr, { title: '文字层质量不佳时，可直接把 PDF 上传到 DeepSeek OCR 识别（会先确认页数与费用）' }))
       } else if (r.status === 'stale') {
         actionKids.push(h('button', {
           class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { ftExtract: key },
           title: '源文件有变化，重新提取派生全文',
           onClick: () => { fulltextExtractForPanel(ref, key, panel) },
         }, '重新提取'))
+        if (isPdf) actionKids.push(fulltextOcrActionBtn(ref, key, panel, ocr, { title: '源文件有变化，或文字层质量不佳：直接用 DeepSeek OCR 识别（会先确认页数与费用）' }))
       } else if (r.status === 'failed') {
         actionKids.push(h('button', {
           class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftExtract: key },
           title: '再试一次提取全文',
           onClick: () => { fulltextExtractForPanel(ref, key, panel) },
         }, '重试提取'))
+        if (isPdf) actionKids.push(fulltextOcrActionBtn(ref, key, panel, ocr, { title: '文字层提取失败时，可直接用 DeepSeek OCR 识别（会先确认页数与费用）' }))
       } else if (r.status === 'needsOcr') {
         const job = r.ocrJob || null
         const resumable = Boolean(job && job.resumable && (job.state === 'failed' || job.state === 'interrupted' || job.state === 'cancelled'))
@@ -368,7 +398,7 @@
       try {
         res = await callOnce(false)
         if (res && res.status === 'needsConfirm') {
-          const ans = await fulltextOcrConfirmDialog(res, { resume: Boolean(resumeJobId) })
+          const ans = await fulltextOcrConfirmDialog(res, { resume: Boolean(resumeJobId) || Number(res.resumeFrom) > 0 })
           if (!ans || !ans.ok) { reloadNeeded = true; return { status: 'confirm-cancelled' } }
           if (ans.skipProject) await fulltextRememberSkipConfirm()
           res = await callOnce(true)
