@@ -20,6 +20,8 @@ export const config = Object.freeze({
   /** tesseract 与 pdftoppm 路径（本机 OCR 用，P2）；留空则按常见安装位置查找 */
   tesseractPath: env.TESSERACT_PATH || env.WRITING_DESK_TESSERACT_PATH || '',
   pdftoppmPath: env.PDFTOPPM_PATH || env.WRITING_DESK_PDFTOPPM_PATH || '',
+  /** MinerU 外部 CLI 路径（P2 可选档；外部安装，不内嵌）；留空则界面不出现该选项 */
+  mineruPath: env.WRITING_DESK_MINERU_BIN || env.MINERU_PATH || '',
   /** 设为 1 时不提供文献全文提取（无工具环境 / 自动化测试用） */
   disableFulltext: env.WRITING_DESK_DISABLE_FULLTEXT === '1',
   /** 设为 1 时不调用系统的「打开」命令（自动化测试用） */

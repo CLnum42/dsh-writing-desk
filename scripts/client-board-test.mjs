@@ -820,8 +820,8 @@ function selectChapter(key) {
   client.closeMenus()
   rebuild()
   const tabs = libRegion().querySelectorAll('.wd-lib-tab')
-  check('素材页签是「笔记｜批注｜资料」，不再有「引用」页签', tabs.length === 3 && textOf(tabs[0]).startsWith('笔记') && textOf(tabs[1]).startsWith('批注') && textOf(tabs[2]).includes('资料') && !tabs.some(t => textOf(t).includes('引用')), tabs.map(textOf))
-  check('「资料」计数是资料池条数', tabs[2].classList.contains('wd-lib-tab-ref') && textOf(tabs[2]).includes(String(S.data.refs.length)), textOf(tabs[2]))
+  check('素材页签是「笔记｜批注｜文献｜资料」，不再有「引用」页签', tabs.length === 4 && textOf(tabs[0]).startsWith('笔记') && textOf(tabs[1]).startsWith('批注') && textOf(tabs[2]).startsWith('文献') && textOf(tabs[3]).startsWith('资料') && !tabs.some(t => textOf(t).includes('引用')), tabs.map(textOf))
+  check('「文献」计数是文献池条数，「资料」计数是资料池条数', tabs[2].classList.contains('wd-lib-tab-ref') && tabs[2].classList.contains('wd-lib-tab') && textOf(tabs[2]).includes(String(S.data.refs.length)) && tabs[3].classList.contains('wd-lib-tab-file') && textOf(tabs[3]).includes(String((S.data.files || []).length)), tabs.map(textOf))
   check('「批注」单独计数，且笔记计数不含批注', textOf(tabs[0]).includes(String(4)) && !textOf(tabs[0]).includes(String(S.data.notes.length)) && textOf(tabs[1]).includes(String(1)), tabs.map(textOf))
   check('笔记页保留笔记计数，且不再有「清单｜整理」切换（改由顶栏四段驱动）', !findByText(libRegion(), '.wd-seg-btn', '整理'))
 
@@ -845,8 +845,8 @@ function selectChapter(key) {
   await sleep(10)
   const importModal = doc.body.querySelector('.wd-modal')
   const impTxt = importModal ? textOf(importModal) : ''
-  check('点「导入」打开统一导入面板：三个来源页签 + 从 Zotero 挑选入口 + 全部导入',
-    !!importModal && ['从 Zotero 文献', '本机文件', '同步 Zotero 改动', '挑选批注与笔记…', '全部导入 Zotero 批注…'].every(t => impTxt.includes(t)),
+  check('点「导入」打开统一导入面板：三个来源页签（从 Zotero 文献 / 资料 / 同步 Zotero 改动）+ 从 Zotero 挑选入口 + 全部导入',
+    !!importModal && ['从 Zotero 文献', '资料', '同步 Zotero 改动', '挑选批注与笔记…', '全部导入 Zotero 批注…'].every(t => impTxt.includes(t)),
     impTxt.slice(0, 180))
   client.closeAllModals()
 
@@ -881,12 +881,18 @@ function selectChapter(key) {
   rebuild()
   check('资料页列出资料池全部条目，提供「同步」，不再显示笔记的清单 / 整理开关', libRegion().querySelectorAll('.wd-listitem').length === S.data.refs.length && !libRegion().querySelector('.wd-lib-viewseg') && !!findByText(libRegion(), '.wd-left-tools .wd-btn', '同步'), libRegion().querySelectorAll('.wd-listitem').length)
   check('资料页只有「资料」高亮，笔记不高亮', libRegion().querySelector('.wd-lib-tab.active').classList.contains('wd-lib-tab-ref'))
-  // 文件不再有独立页签：旧的 files 偏好 / 状态一律落回笔记页
+  // 「资料」是独立页签（本机文件）：左分类 / 中清单 / 右预览；切到资料页列出资料池条目
   await client.switchLibTab('files')
-  check('旧的 files 页签落回笔记页', S.ui.libTab === 'notes', S.ui.libTab)
+  check('「资料」页签可切换', S.ui.libTab === 'files', S.ui.libTab)
   rebuild()
-  const noteCountAfterFiles = S.data.notes.filter(n => n.kind !== 'zotero-annotation').length
-  check('落回后显示笔记清单（不含批注）', libRegion().querySelectorAll('.wd-listitem').length === noteCountAfterFiles, libRegion().querySelectorAll('.wd-listitem').length)
+  check('资料页只有「资料」页签高亮', libRegion().querySelector('.wd-lib-tab-file').classList.contains('active'), libRegion().querySelector('.wd-lib-tab-file') && libRegion().querySelector('.wd-lib-tab-file').className)
+  check('资料页列出资料池条目（或空态），工具条提供上传入口，左栏为资料分类',
+    libRegion().querySelectorAll('.wd-listitem').length === (S.data.files || []).length
+      && !!findByText(libRegion(), '.wd-left-tools .wd-btn', '上传')
+      && libRegion().querySelector('.wd-file-nav').getAttribute('aria-label') === '资料分类',
+    { rows: libRegion().querySelectorAll('.wd-listitem').length, files: (S.data.files || []).length })
+  await client.switchLibTab('notes')
+  rebuild()
 }
 
 /* ── 18b) 资料页三栏：左栏 Zotero 集合树与叠加筛选 + 中栏清单 + 右栏资料详情 ── */
@@ -930,11 +936,11 @@ function selectChapter(key) {
   const refRowIds = () => [...libRegion().querySelectorAll('.wd-listitem[data-ref-key]')].map(el => el.getAttribute('data-ref-key'))
   const refNav = () => libRegion().querySelector('.wd-ref-nav')
   const refBodyText = textOf(libRegion())
-  check('资料页文案统一为「资料 / 条」：全部资料、筛选资料、共 N 条',
-    refBodyText.includes('全部资料') && refBodyText.includes('共 4 条') && !refBodyText.includes('全部文献'),
+  check('文献页文案：全部文献、共 4 条，不出现「全部资料」',
+    refBodyText.includes('全部文献') && refBodyText.includes('共 4 条') && !refBodyText.includes('全部资料'),
     refBodyText.slice(0, 160))
-  check('资料页搜索框占位与左栏分类标签已改为资料', libRegion().querySelector('input.wd-input').placeholder === '筛选资料（标题 / 作者 / 年份 / 类型 / 键）…' && refNav().getAttribute('aria-label') === '资料分类', { ph: libRegion().querySelector('input.wd-input').placeholder, aria: refNav().getAttribute('aria-label') })
-  check('资料页空态提示从中间选一条资料', textOf(libRegion().querySelector('.wd-lib-detail-empty')).includes('从中间选一条资料'))
+  check('文献页搜索框占位与左栏分类标签为文献', libRegion().querySelector('input.wd-input').placeholder === '筛选文献（标题 / 作者 / 年份 / 类型 / 键）…' && refNav().getAttribute('aria-label') === '文献分类', { ph: libRegion().querySelector('input.wd-input').placeholder, aria: refNav().getAttribute('aria-label') })
+  check('文献页空态提示从中间选一篇文献', textOf(libRegion().querySelector('.wd-lib-detail-empty')).includes('从中间选一篇文献'))
   check('资料页左栏标注「所选章节」并显示章节名，不再用「本章」表述',
     textOf(refNav()).includes('所选章节') && textOf(refNav()).includes('第一章') && !textOf(refNav()).includes('本章'),
     textOf(refNav()).slice(-160))
@@ -942,8 +948,8 @@ function selectChapter(key) {
     !textOf(libRegion()).includes('本章') && textOf(libRegion().querySelector('.wd-listitem[data-ref-key="R1"]')).includes('已引用') && textOf(libRegion().querySelector('.wd-listitem[data-ref-key="R1"]')).includes('章节可引') && textOf(libRegion().querySelector('.wd-listitem[data-ref-key="R2"]')).includes('章节可引') && !textOf(libRegion().querySelector('.wd-listitem[data-ref-key="R2"]')).includes('已引用'),
     { r1: textOf(libRegion().querySelector('.wd-listitem[data-ref-key="R1"]')), r2: textOf(libRegion().querySelector('.wd-listitem[data-ref-key="R2"]')) })
 
-  check('资料页是左中右三栏（左分类 / 中清单 / 右资料详情空态）',
-    libRegion().querySelector('.wd-lib-body').classList.contains('notes3') && !!refNav() && !!libRegion().querySelector('.wd-ref-list-col') && !!libRegion().querySelector('.wd-lib-detail-empty[aria-label="资料详情"]'),
+  check('文献页是左中右三栏（左分类 / 中清单 / 右文献详情空态）',
+    libRegion().querySelector('.wd-lib-body').classList.contains('notes3') && !!refNav() && !!libRegion().querySelector('.wd-ref-list-col') && !!libRegion().querySelector('.wd-lib-detail-empty[aria-label="文献详情"]'),
     libRegion().querySelector('.wd-lib-body').className)
   const collBtns = [...refNav().querySelectorAll('[data-collection-key]')]
   check('左栏按 Zotero 集合树列出根 / 子 / 孙（含空集合节点也保留）',
@@ -1009,14 +1015,14 @@ function selectChapter(key) {
   check('点文献在右栏打开详情，中栏清单仍保留（不再整块替换清单）',
     !!refDetail && libRegion().querySelectorAll('.wd-listitem[data-ref-key]').length === 4 && S.ui.libDetail && S.ui.libDetail.kind === 'ref',
     { detail: !!refDetail, rows: refRowIds(), libDetail: S.ui.libDetail })
-  check('资料详情显示标题与所属集合路径（含父集合 / 子集合）',
-    !!refDetail && textOf(refDetail).includes('访谈闵福德') && textOf(refDetail).includes('资料详情') && textOf(refDetail).includes('所属集合：') && textOf(refDetail).includes('闵福德研究 / 访谈'),
+  check('文献详情显示标题与所属集合路径（含父集合 / 子集合）',
+    !!refDetail && textOf(refDetail).includes('访谈闵福德') && textOf(refDetail).includes('文献详情') && textOf(refDetail).includes('所属集合：') && textOf(refDetail).includes('闵福德研究 / 访谈'),
     refDetail && textOf(refDetail).slice(0, 220))
-  const closeRef = refDetail && refDetail.querySelector('.wd-iconbtn[aria-label="关闭资料详情"]')
+  const closeRef = refDetail && refDetail.querySelector('.wd-iconbtn[aria-label="关闭文献详情"]')
   fire(closeRef, 'click', { target: closeRef })
   await sleep(20)
   rebuild()
-  check('关闭资料详情后右栏回到空态，清单仍在', !S.ui.libDetail && !!libRegion().querySelector('.wd-lib-detail-empty[aria-label="资料详情"]') && libRegion().querySelectorAll('.wd-listitem[data-ref-key]').length === 4, S.ui.libDetail)
+  check('关闭文献详情后右栏回到空态，清单仍在', !S.ui.libDetail && !!libRegion().querySelector('.wd-lib-detail-empty[aria-label="文献详情"]') && libRegion().querySelectorAll('.wd-listitem[data-ref-key]').length === 4, S.ui.libDetail)
 
   // 恢复数据与状态
   S.data.outline = oldOutline
@@ -1622,7 +1628,7 @@ function selectChapter(key) {
   rebuild(); await sleep(20)
 
   const tabs = libRegion().querySelectorAll('.wd-lib-tab')
-  check('素材三个页签：笔记 4 / 批注 3 / 资料 2', tabs.length === 3 && textOf(tabs[0]).includes('4') && textOf(tabs[1]).includes('3') && textOf(tabs[2]).includes('2'), tabs.map(textOf))
+  check('素材四个页签：笔记 4 / 批注 3 / 文献 2 / 资料 N', tabs.length === 4 && textOf(tabs[0]).includes('4') && textOf(tabs[1]).includes('3') && textOf(tabs[2]).includes('2') && textOf(tabs[3]).includes(String((S.data.files || []).length)), tabs.map(textOf))
 
   // 切到批注页
   await client.switchLibTab('annos')

@@ -26,6 +26,7 @@ import {
   DeepseekOcrError, DEEPSEEK_OCR_MAX_PAGES,
 } from './deepseek-ocr.js'
 import { runLocalOcrBatch } from './local-ocr.js'
+import { runMineruExtract, MineruError } from './mineru.js'
 
 const jobsByDir = new Map()   // dataDir → Map<jobId, job>
 let jobSeq = 0
@@ -184,7 +185,7 @@ export function enqueueOcrJob(ctx) {
   const { store, resolved, pageCount, extractorVersion = '1' } = ctx
   const dataDir = store.dataDir
   const key = String(ctx.attachmentKey)
-  const engine = ctx.engine === 'local-ocr' ? 'local-ocr' : 'deepseek'
+  const engine = ctx.engine === 'local-ocr' ? 'local-ocr' : ctx.engine === 'mineru' ? 'mineru' : 'deepseek'
   const existing = jobForAttachment(dataDir, key)
   if (existing && existing.state === 'running') return publicJob(existing)
   const jobId = `ocr-${Date.now().toString(36)}-${(++jobSeq).toString(36)}`
@@ -203,11 +204,69 @@ export function enqueueOcrJob(ctx) {
   return publicJob(job)
 }
 
+/**
+ * MinerU 外部 CLI 任务：整篇一次跑完（不拆批、不落 partial、不计费、不需确认门）。
+ * 输出按 middle.json 的 page_idx 重建逐页分段，写与其它适配器相同的派生缓存。
+ */
+async function runMineruJob(job, { resolved, extractorVersion, settings, signal }) {
+  const dataDir = job.dataDir
+  const key = job.attachmentKey
+  const jobT0 = Date.now()
+  const finish = (state, { message = '', errorCode = '', resumable = false } = {}) => {
+    job.state = state
+    job.message = message
+    job.errorCode = errorCode
+    job.resumable = Boolean(resumable)
+    job.finishedAt = new Date().toISOString()
+    job.elapsedMs = Math.max(0, Date.now() - jobT0)
+    job.batchesDone = job.batchesTotal
+    return publicJob(job)
+  }
+  job.batchesTotal = 1
+  job.batchesDone = 0
+  let tempDir = ''
+  try {
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-mineru-'))
+    const r = await runMineruExtract({ filePath: resolved.filePath, workDir: tempDir, bin: settings.mineruPath, signal })
+    const pages = (Array.isArray(r.pages) ? r.pages : []).map(pg => ({
+      page: Number(pg.page) || 0, heading: null, text: String(pg.text || ''),
+    })).filter(pg => pg.page > 0)
+    const emptyPages = pages.filter(pg => !pg.text.trim()).map(pg => pg.page)
+    const meta = {
+      source: { filename: resolved.fileName, size: resolved.size, mtimeMs: resolved.mtimeMs },
+      extractor: 'mineru',
+      extractorVersion,
+      unit: 'page',
+      quality: { mode: 'mineru', emptyPages, warnings: [] },
+      cost: { billedPages: 0, estYuan: 0, ratePer1000Pages: 0 },
+      ocr: { engine: 'mineru', purpose: 'mineru', batchPages: 0, pagesRequested: job.pagesTotal, pagesReturned: pages.length },
+      elapsedMs: Math.max(0, Date.now() - jobT0),
+      createdAt: new Date().toISOString(),
+    }
+    FtStore.writeFulltext(dataDir, key, { meta, pages })
+    job.pagesTotal = pages.length
+    job.pagesDone = pages.length
+    const dir = partialDir(dataDir, key)
+    if (dir) { try { fs.rmSync(dir, { recursive: true, force: true }) } catch { /* ignore */ } }
+    return finish('done', { message: `已识别 ${pages.length} 页（MinerU，本机免费）` })
+  } catch (error) {
+    if (job.cancelRequested || (error && error.aborted)) {
+      return finish('cancelled', { errorCode: 'cancelled', message: '已取消 MinerU 识别' })
+    }
+    const code = (error && error.code) || 'mineru_failed'
+    const msg = (error && error.message) || String(error)
+    return finish('failed', { errorCode: code, message: 'MinerU 识别失败：' + msg })
+  } finally {
+    if (tempDir) { try { fs.rmSync(tempDir, { recursive: true, force: true }) } catch { /* ignore */ } }
+  }
+}
+
 async function runJob(job, { store, resolved, extractorVersion }) {
   const dataDir = job.dataDir
   const key = job.attachmentKey
-  const engine = job.engine === 'local-ocr' ? 'local-ocr' : 'deepseek'
+  const engine = job.engine === 'local-ocr' ? 'local-ocr' : job.engine === 'mineru' ? 'mineru' : 'deepseek'
   const settings = readOcrSettings(dataDir)
+  if (engine === 'mineru') return runMineruJob(job, { resolved, extractorVersion, settings, signal: job.abort.signal })
   const apiKey = settings.apiKey
   const purpose = engine === 'local-ocr' ? 'tesseract' : settings.purpose
   const baseUrl = settings.baseUrl

@@ -15,6 +15,7 @@ import * as AssistantMemory from '../assistant-memory.js'
 import * as AssistantP3 from '../assistant-p3.js'
 import { createSnapshot } from '../versions.js'
 import { searchWeb } from '../assistant-web.js'
+import * as Embeddings from '../embeddings.js'
 
 /* 第三批 #3：写作台里的 AI 对话（右栏「AI」页签）。
  * 两个模式：
@@ -497,8 +498,14 @@ export function createAssistantHandlers(shared) {
       if (object) assertWorkspaceObject(id, object)
       // 全文层 P0：索引与分词表走 <dataDir>/derived/index/<pid>.json 持久缓存（见 src/retrieval-index.js）
       const index = ProjectRetrievalIndex.buildProjectRetrievalIndex(store, id)
+      // P2 混合召回（默认关）：开关打开且端点可用时，BM25 ∪ 向量 Top-K 按 RRF 融合；失败只回落 BM25，不让检索报错
+      let vector = null
+      try {
+        vector = await Embeddings.buildVectorContext(store, id, index, query)
+        if (vector && vector.ok) vector.minScore = Embeddings.EMBEDDING_MIN_SCORE
+      } catch (e) { vector = { ok: false, model: '', message: (e && e.message) || '向量检索不可用' } }
       const receipt = AssistantRetrieval.buildRetrievalReceipt(index, {
-        query, object,
+        query, object, vector,
         ...(b.maxCandidates != null ? { maxCandidates: b.maxCandidates } : {}),
         ...(b.maxIncluded != null ? { maxIncluded: b.maxIncluded } : {}),
         ...(b.maxChars != null ? { maxChars: b.maxChars } : {}),

@@ -10,8 +10,9 @@
 import fs from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { HttpError } from '../http.js'
+import { config } from '../config.js'
 
-export const OCR_ENGINES = Object.freeze(['text-layer-only', 'deepseek', 'local-ocr'])
+export const OCR_ENGINES = Object.freeze(['text-layer-only', 'deepseek', 'local-ocr', 'mineru'])
 export const OCR_PURPOSES = Object.freeze(['text_recognition', 'rich_layout_recognition'])
 export const OCR_BATCH_MIN = 5
 export const OCR_BATCH_MAX = 50
@@ -29,6 +30,7 @@ export const DEFAULT_OCR_SETTINGS = Object.freeze({
   batchPages: 24,
   concurrency: 2,
   confirmMode: 'each',
+  mineruPath: '',
 })
 
 export function ocrSettingsFile(dataDir) {
@@ -81,7 +83,19 @@ export function readOcrSettings(dataDir) {
     batchPages: clampInt(raw.batchPages, DEFAULT_OCR_SETTINGS.batchPages, OCR_BATCH_MIN, OCR_BATCH_MAX),
     concurrency: clampInt(raw.concurrency, DEFAULT_OCR_SETTINGS.concurrency, OCR_CONC_MIN, OCR_CONC_MAX),
     confirmMode,
+    mineruPath: (() => {
+      let stored = ''
+      try { stored = normalizeMineruPath(typeof raw.mineruPath === 'string' ? raw.mineruPath : '') } catch { stored = '' }
+      return stored || String(config.mineruPath || '')
+    })(),
   }
+}
+
+function normalizeMineruPath(v) {
+  const s = String(v == null ? '' : v).trim()
+  if (!s) return ''
+  if (!/^[A-Za-z0-9_./~-]+$/.test(s)) throw new HttpError(400, 'MinerU 路径只能包含字母、数字、下划线、点、斜杠、波浪号与连字符')
+  return s.slice(0, 500)
 }
 
 /** 对外安全视图：绝不包含明文 Key。 */
@@ -94,6 +108,7 @@ export function publicOcrSettings(dataDir) {
     batchPages: s.batchPages,
     concurrency: s.concurrency,
     confirmMode: s.confirmMode,
+    mineruPath: s.mineruPath,
     hasKey: Boolean(s.apiKey),
     keyMasked: maskOcrKey(s.apiKey),
     keySource: s.keySource,
@@ -113,9 +128,10 @@ export function saveOcrSettings(dataDir, patch) {
     batchPages: clampInt(raw.batchPages, DEFAULT_OCR_SETTINGS.batchPages, OCR_BATCH_MIN, OCR_BATCH_MAX),
     concurrency: clampInt(raw.concurrency, DEFAULT_OCR_SETTINGS.concurrency, OCR_CONC_MIN, OCR_CONC_MAX),
     confirmMode: OCR_CONFIRM_MODES.includes(raw.confirmMode) ? raw.confirmMode : DEFAULT_OCR_SETTINGS.confirmMode,
+    mineruPath: typeof raw.mineruPath === 'string' ? raw.mineruPath : '',
   }
   if (p.engine !== undefined) {
-    if (!OCR_ENGINES.includes(p.engine)) throw new HttpError(400, '不支持的 OCR 引擎（可选：仅文字层 / DeepSeek OCR / 本机 OCR）')
+    if (!OCR_ENGINES.includes(p.engine)) throw new HttpError(400, '不支持的 OCR 引擎（可选：仅文字层 / DeepSeek OCR / 本机 OCR / MinerU）')
     next.engine = p.engine
   }
   if (p.purpose !== undefined) {
@@ -129,6 +145,7 @@ export function saveOcrSettings(dataDir, patch) {
     if (!OCR_CONFIRM_MODES.includes(p.confirmMode)) throw new HttpError(400, '不支持的确认方式')
     next.confirmMode = p.confirmMode
   }
+  if (p.mineruPath !== undefined) next.mineruPath = normalizeMineruPath(p.mineruPath)
   if (p.clearKey === true) next.apiKey = ''
   else if (typeof p.apiKey === 'string' && p.apiKey.trim()) next.apiKey = p.apiKey.trim().slice(0, 300)
   const file = ocrSettingsFile(dataDir)

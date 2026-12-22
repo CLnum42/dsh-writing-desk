@@ -24,6 +24,7 @@
       'epub-pandoc': 'EPUB 转写',
       'deepseek-ocr': 'OCR 识别',
       'local-ocr': '本机 OCR',
+      mineru: 'MinerU 识别',
     }
 
     /** 清空节点子元素（兼容仅实现 textContent 的最小假 DOM；真实 DOM 同样会移除全部子节点）。 */
@@ -176,6 +177,7 @@
         h('div', { class: 'wd-ft-att-list', dataset: { ftList: String((ref && ref.key) || '') } },
           h('div', { class: 'wd-ft-empty' }, '正在检查附件全文状态…'),
         ),
+        h('div', { class: 'wd-ft-pcard', dataset: { ftPcard: String((ref && ref.key) || '') } }),
       )
       if (ref && ref.key) loadRefFulltextPanel(ref, panel, { force: false })
       return panel
@@ -200,6 +202,230 @@
         return
       }
       for (const row of attachments) listEl.appendChild(fulltextAttRow(ref, row, panel, ocr || fulltextOcrSnapshot.info))
+      const pcardEl = typeof panel.querySelector === 'function' ? panel.querySelector('[data-ft-pcard]') : null
+      if (pcardEl) loadRefPaperCard(ref, pcardEl, attachments)
+    }
+
+    /* ── 按篇结构化摘要卡 paper_card（P2） ─────────────────────── */
+
+    const fulltextCardsCache = new Map()   // `${pid}:${refKey}` -> cards
+    const fulltextCardInflight = new Set() // refKey
+
+    async function fulltextFetchPaperCards(refKey, { force = false } = {}) {
+      const pid = fulltextProjectId()
+      const k = pid + ':' + refKey
+      if (!force && fulltextCardsCache.has(k)) return fulltextCardsCache.get(k)
+      try {
+        const data = await api(`/projects/${pid}/fulltext/paper-cards?refKey=${encodeURIComponent(refKey)}`)
+        const cards = Array.isArray(data && data.cards) ? data.cards : []
+        fulltextCardsCache.set(k, cards)
+        return cards
+      } catch { return fulltextCardsCache.get(k) || [] }
+    }
+
+    /** 这篇文献最适合生成摘要卡的附件：优先已转全文的 PDF，其次任意已转全文的附件。 */
+    function fulltextPickConvertedAttachment(attachments) {
+      const rows = (Array.isArray(attachments) ? attachments : []).filter(r => r && r.status === 'converted' && r.attachmentKey)
+      return rows.find(r => r.kind === 'pdf') || rows[0] || null
+    }
+
+    function fulltextPaperCardRows(payload) {
+      const p = payload || {}
+      const rows = []
+      const addText = (label, v) => { if (String(v || '').trim()) rows.push(h('div', { class: 'wd-ft-pc-row' }, h('div', { class: 'wd-ft-pc-label' }, label), h('div', { class: 'wd-ft-pc-val' }, String(v).trim()))) }
+      addText('研究问题', p.question)
+      addText('语料 / 数据', p.corpus)
+      addText('方法', p.method)
+      if (Array.isArray(p.findings) && p.findings.length) {
+        rows.push(h('div', { class: 'wd-ft-pc-row', dataset: { ftPcFindings: '1' } },
+          h('div', { class: 'wd-ft-pc-label' }, '主要发现'),
+          h('ul', { class: 'wd-ft-pc-list' }, ...p.findings.map(f => h('li', null, String(f)))),
+        ))
+      }
+      addText('局限', p.limitations)
+      if (Array.isArray(p.quotable) && p.quotable.length) {
+        rows.push(h('div', { class: 'wd-ft-pc-row', dataset: { ftPcQuotable: '1' } },
+          h('div', { class: 'wd-ft-pc-label' }, '可引用句'),
+          h('ul', { class: 'wd-ft-pc-list' }, ...p.quotable.map(q => h('li', null, String(q.text || '') + (q.page ? `（第 ${q.page} 页）` : '')))),
+        ))
+      }
+      return rows
+    }
+
+    /** 文献详情「附件全文」下的摘要卡区块：已有卡则渲染（编辑 / 删除），没有则引导生成。 */
+    async function loadRefPaperCard(ref, root, attachments) {
+      const pid = fulltextProjectId()
+      if (!root || !pid || !ref || !ref.key) return
+      const cards = await fulltextFetchPaperCards(ref.key)
+      if (root.isConnected === false) return
+      const genAtt = fulltextPickConvertedAttachment(attachments)
+      fulltextClearEl(root)
+      root.appendChild(h('div', { class: 'wd-ft-pcard-head' },
+        h('div', { class: 'wd-ft-panel-title' }, '文献摘要卡'),
+        h('button', {
+          class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftPcardGen: String(ref.key) },
+          disabled: !genAtt || fulltextCardInflight.has(ref.key),
+          title: genAtt ? '让 AI 读这篇文献的派生全文，生成结构化摘要卡草稿（研究问题 / 语料 / 方法 / 发现 / 局限 / 可引用句），你编辑确认后再保存' : '先在上方提取全文（或 OCR），再生成摘要卡',
+          onClick: () => { if (genAtt) fulltextGeneratePaperCard(ref, genAtt.attachmentKey, root) },
+        }, ic('sparkles', 12), cards.length ? '重新生成' : '生成摘要卡'),
+      ))
+      root.appendChild(h('div', { class: 'wd-ft-panel-hint' }, 'AI 读派生全文生成草稿 → 你编辑确认 → 存进 AI 工作区；写文献综述时可作多篇对比的素材。'))
+      if (!cards.length) {
+        root.appendChild(h('div', { class: 'wd-ft-empty', dataset: { ftPcardEmpty: '1' } },
+          genAtt ? '还没有摘要卡。点「生成摘要卡」，AI 会调用一次模型，生成后可逐项修改再保存。' : '这篇文献还没有派生全文：先在上方点「提取全文」（或 OCR），再生成摘要卡。'))
+        return
+      }
+      for (const card of cards) {
+        const p = card.payload || {}
+        root.appendChild(h('div', { class: 'wd-ft-pcard-card', dataset: { ftPcardCard: String(card.id || '') } },
+          h('div', { class: 'wd-ft-pcard-cardhead' },
+            h('span', { class: 'wd-ft-pcard-cardtitle' }, (p.refTitle || card.title || '摘要卡')),
+            p.model ? h('span', { class: 'wd-ft-pcard-model', title: '生成时使用的模型' }, String(p.model)) : null,
+            h('button', {
+              class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftPcardEdit: String(card.id || '') }, title: '编辑这张摘要卡',
+              onClick: () => fulltextOpenPaperCardEditor(ref, p.attachmentKey, p, { cardId: card.id, model: p.model || '', root }),
+            }, '编辑'),
+            h('button', {
+              class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftPcardDel: String(card.id || '') }, title: '从 AI 工作区删除这张摘要卡',
+              onClick: () => fulltextDeletePaperCard(ref, card.id, root),
+            }, '删除'),
+          ),
+          ...fulltextPaperCardRows(p),
+        ))
+      }
+    }
+
+    /** 生成摘要卡草稿（只调一次模型、不落盘）→ 打开可编辑确认弹窗。 */
+    async function fulltextGeneratePaperCard(ref, attachmentKey, root) {
+      const pid = fulltextProjectId()
+      if (!pid || !ref || !ref.key || fulltextCardInflight.has(ref.key)) return null
+      fulltextCardInflight.add(ref.key)
+      toast('正在生成摘要卡：AI 正在读这篇文献的派生全文…')
+      if (root) loadRefPaperCard(ref, root, [{ status: 'converted', attachmentKey, kind: 'pdf' }])
+      try {
+        const res = await api(`/projects/${pid}/fulltext/paper-card/generate`, {
+          method: 'POST',
+          body: { attachmentKey, provider: S.ui.model && S.ui.model.provider, model: S.ui.model && S.ui.model.model },
+        })
+        const draft = res && res.draft
+        if (!draft || !draft.payload) throw new Error('没有返回摘要卡草稿')
+        fulltextCardInflight.delete(ref.key)
+        if (root) loadRefPaperCard(ref, root, [{ status: 'converted', attachmentKey, kind: 'pdf' }])
+        return fulltextOpenPaperCardEditor(ref, attachmentKey, draft.payload, { cardId: '', model: draft.model || '', root, sourceChars: draft.sourceChars, truncated: draft.truncated })
+      } catch (e) {
+        fulltextCardInflight.delete(ref.key)
+        toast('生成摘要卡失败：' + ((e && e.message) || String(e)), 'err')
+        if (root) loadRefPaperCard(ref, root, [{ status: 'converted', attachmentKey, kind: 'pdf' }])
+        return null
+      }
+    }
+
+    /** 把「每行一条」文本解析成数组（findings）；quotable 支持 `原句 | 页码`。 */
+    function fulltextParseLines(text) {
+      return String(text || '').split(/\r?\n/).map(s => s.replace(/^\s*[-*·]\s*/, '').trim()).filter(Boolean)
+    }
+    function fulltextParseQuotableLines(text) {
+      const out = []
+      for (const line of fulltextParseLines(text)) {
+        const m = line.match(/^(.*?)\s*[|｜]\s*(\d+)\s*$/)
+        if (m && m[1].trim()) out.push({ text: m[1].trim(), page: Number(m[2]) || null })
+        else out.push({ text: line, page: null })
+      }
+      return out
+    }
+
+    /** 摘要卡编辑 / 确认弹窗：AI 草稿先给作者改，点「保存摘要卡」才写入 AI 工作区 artifact。 */
+    function fulltextOpenPaperCardEditor(ref, attachmentKey, payload, opts = {}) {
+      const pid = fulltextProjectId()
+      const p = payload || {}
+      const isEdit = Boolean(opts.cardId)
+      const field = (label, key, value, { multiline = true, placeholder = '', dataset = {} } = {}) => h('label', { class: 'wd-ft-pc-field' },
+        h('span', { class: 'wd-ft-pc-fieldlabel' }, label),
+        h(multiline ? 'textarea' : 'input', {
+          class: 'wd-input wd-textarea wd-ft-pc-input', rows: multiline ? 2 : null, value: String(value || ''), placeholder,
+          dataset: Object.assign({ ftPcField: key }, dataset),
+        }),
+      )
+      const qEl = field('研究问题', 'question', p.question)
+      const cEl = field('语料 / 数据', 'corpus', p.corpus)
+      const mEl = field('方法', 'method', p.method)
+      const fEl = field('主要发现（每行一条）', 'findings', (Array.isArray(p.findings) ? p.findings : []).join('\n'), { placeholder: '每行写一条发现' })
+      const lEl = field('局限', 'limitations', p.limitations)
+      const qtEl = field('可引用句（每行一条，可写「原句 | 页码」）', 'quotable', (Array.isArray(p.quotable) ? p.quotable : []).map(q => String(q.text || '') + (q.page ? ` | ${q.page}` : '')).join('\n'), { placeholder: '原句 | 页码（页码可省略）' })
+      const fElTa = fEl.querySelector('textarea'); fElTa.rows = 4
+      lEl.querySelector('textarea').rows = 2
+      const qElTa = qEl.querySelector('textarea'); qElTa.rows = 2
+      const cElTa = cEl.querySelector('textarea'); cElTa.rows = 2
+      const mElTa = mEl.querySelector('textarea'); mElTa.rows = 2
+      const qtElTa = qtEl.querySelector('textarea'); qtElTa.rows = 4
+      const lElTa = lEl.querySelector('textarea'); lElTa.rows = 2
+      const noteBits = ['摘要是 AI 草稿，请对照原文核对后再保存；保存后写入 AI 工作区（成果类型：文献摘要卡）。']
+      if (opts.truncated) noteBits.push(`原文较长，模型只读了开头、小标题与结尾（约 ${fulltextFmtChars(opts.sourceChars || 0)}）。`)
+      const content = h('div', { class: 'wd-ft-pceditor', dataset: { ftPcEditor: '1' } },
+        h('p', { class: 'wd-ft-panel-hint' }, noteBits.join(' ')),
+        qEl, cEl, mEl, fEl, lEl, qtEl,
+      )
+      let busy = false
+      const saveBtn = h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { ftPcSave: '1' } }, '保存摘要卡')
+      saveBtn.addEventListener('click', async () => {
+        if (busy) return
+        busy = true
+        saveBtn.disabled = true
+        try {
+          const nextPayload = {
+            question: String(qElTa.value || '').trim(),
+            corpus: String(cElTa.value || '').trim(),
+            method: String(mElTa.value || '').trim(),
+            findings: fulltextParseLines(fElTa.value),
+            limitations: String(lElTa.value || '').trim(),
+            quotable: fulltextParseQuotableLines(qtElTa.value),
+          }
+          await api(`/projects/${pid}/fulltext/paper-cards`, {
+            method: 'POST',
+            body: {
+              attachmentKey: String(attachmentKey || p.attachmentKey || ''),
+              refKey: String(ref.key || p.refKey || ''),
+              refTitle: String(ref.title || p.refTitle || ''),
+              artifactId: opts.cardId || undefined,
+              model: String(opts.model || p.model || ''),
+              payload: nextPayload,
+            },
+          })
+          fulltextCardsCache.delete(`${pid}:${ref.key}`)
+          try { closeModal(true) } catch { /* ignore */ }
+          toast(isEdit ? '已更新摘要卡' : '已保存摘要卡到 AI 工作区')
+          if (opts.root) loadRefPaperCard(ref, opts.root, [{ status: 'converted', attachmentKey, kind: 'pdf' }])
+        } catch (e) {
+          busy = false
+          saveBtn.disabled = false
+          toast('保存摘要卡失败：' + ((e && e.message) || String(e)), 'err')
+        }
+      })
+      showModal({
+        title: isEdit ? '编辑摘要卡' : '确认摘要卡（可编辑）',
+        width: 620,
+        content,
+        footer: [
+          h('button', { class: 'wd-btn', type: 'button', dataset: { ftPcCancel: '1' }, onClick: () => { try { closeModal(true) } catch { /* ignore */ } } }, '取消'),
+          saveBtn,
+        ],
+      })
+      return saveBtn
+    }
+
+    async function fulltextDeletePaperCard(ref, cardId, root) {
+      const pid = fulltextProjectId()
+      if (!pid || !cardId) return false
+      try {
+        await api(`/projects/${pid}/assistant/artifacts/${encodeURIComponent(cardId)}`, { method: 'DELETE', body: {} })
+        fulltextCardsCache.delete(`${pid}:${ref.key}`)
+        toast('已删除摘要卡')
+        if (root) loadRefPaperCard(ref, root, [{ status: 'converted', attachmentKey: '', kind: 'pdf' }])
+        return true
+      } catch (e) {
+        toast('删除摘要卡失败：' + ((e && e.message) || String(e)), 'err')
+        return false
+      }
     }
 
     /** 设置面板读到 / 保存 OCR 设置后调用：更新快照并同步已缓存状态行里的 ocr，避免 TTL 内仍按旧引擎渲染。 */
@@ -211,22 +437,54 @@
       }
     }
 
-    /** 是否可以直接发起 OCR：DeepSeek 需已配 Key；本机 OCR 需本机检测到 tesseract + pdftoppm。 */
+    /** 是否可以直接发起 OCR：DeepSeek 需已配 Key；本机 OCR 需检测到 tesseract + pdftoppm；MinerU 需配置且可运行。 */
     function fulltextOcrReady(ocr) {
       const info = ocr || fulltextOcrSnapshot.info || {}
       if (info.engine === 'local-ocr') return !info.localOcr || info.localOcr.available !== false
+      if (info.engine === 'mineru') return !!(info.mineru && info.mineru.available === true)
       return info.engine === 'deepseek' && info.hasKey === true
     }
 
-    /** 当前 OCR 引擎对应的请求模式：本机 OCR → 'local-ocr'，否则 'deepseek-ocr'。 */
+    /** 当前 OCR 引擎对应的请求模式：本机 OCR → 'local-ocr'；MinerU → 'mineru'；否则 'deepseek-ocr'。 */
     function fulltextOcrMode() {
       const info = fulltextOcrSnapshot.info || {}
-      return info.engine === 'local-ocr' ? 'local-ocr' : 'deepseek-ocr'
+      if (info.engine === 'local-ocr') return 'local-ocr'
+      if (info.engine === 'mineru') return 'mineru'
+      return 'deepseek-ocr'
     }
 
+    /** 当前 OCR 引擎是否为「本机免费」类（本机 OCR / MinerU）：不计费、不需确认门。 */
     function fulltextOcrEngineIsLocal() {
       const info = fulltextOcrSnapshot.info || {}
-      return info.engine === 'local-ocr'
+      return info.engine === 'local-ocr' || info.engine === 'mineru'
+    }
+
+    function fulltextOcrEngineIsMineru() {
+      const info = fulltextOcrSnapshot.info || {}
+      return info.engine === 'mineru'
+    }
+
+    /** OCR 入口按钮的悬停说明（按引擎区分）。 */
+    function fulltextOcrTip(kind) {
+      if (fulltextOcrEngineIsMineru()) {
+        return kind === 'redo' ? '用 MinerU（外部 CLI）重新识别整篇 PDF（本机运行、免费）'
+          : kind === 'needs' ? '用 MinerU（外部 CLI）识别这份 PDF（支持复杂版式，本机运行、免费）'
+            : '用 MinerU（外部 CLI）识别这份 PDF（支持复杂版式，本机运行、免费）'
+      }
+      if (fulltextOcrEngineIsLocal()) {
+        return kind === 'redo' ? '用本机 OCR（tesseract）重新识别整篇 PDF（离线、免费）'
+          : kind === 'needs' ? '用本机 OCR（tesseract）识别这份 PDF（离线、免费，较慢且无版式）'
+            : '用本机 OCR（tesseract）识别这份 PDF（离线、免费）'
+      }
+      return kind === 'redo' ? '用 DeepSeek OCR 重新识别整篇（会先确认页数与费用）'
+        : kind === 'needs' ? '把扫描版 PDF 上传到 DeepSeek OCR 识别（会先确认页数与费用）'
+          : '文字层质量不好？用 DeepSeek OCR 重新识别整篇（会先确认页数与费用）'
+    }
+
+    function fulltextOcrSetupTip() {
+      if (fulltextOcrEngineIsMineru()) return '先在 设置 → 文献全文 检查 MinerU 可执行文件路径（mineru / magic-pdf）'
+      if (fulltextOcrEngineIsLocal()) return '先在 设置 → 文献全文 启用本机 OCR（需 tesseract 与 pdftoppm）'
+      return '先在 设置 → 文献全文 启用 OCR 引擎（DeepSeek 需 API Key；本机 OCR 需 tesseract）'
     }
 
     /** PDF 行的 OCR 入口按钮（已配好 DeepSeek 引擎与 Key 直接发起并先弹确认；否则引导去设置）。 */
@@ -234,13 +492,13 @@
       if (fulltextOcrReady(ocr)) {
         return h('button', {
           class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftOcr: key },
-          title: title || (fulltextOcrEngineIsLocal() ? '用本机 OCR（tesseract）识别这份 PDF（离线、免费）' : '把 PDF 上传到 DeepSeek OCR 识别（会先确认页数与费用）'),
+          title: title || fulltextOcrTip('extract'),
           onClick: () => { fulltextOcrStart(ref, key, panel) },
         }, ic('sparkles', 12), label)
       }
       return h('button', {
         class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftOcr: key, ftOcrSetup: '1' },
-        title: '先在 设置 → 文献全文 启用 OCR 引擎（DeepSeek 需 API Key；本机 OCR 需 tesseract）',
+        title: fulltextOcrSetupTip(),
         onClick: () => {
           if (typeof openSettingsPanel === 'function') openSettingsPanel('fulltext')
           else toast('请到 设置 → 文献全文 配置 DeepSeek OCR', 'warn')
@@ -257,7 +515,7 @@
       const busy = fulltextExtractInflight.has(key)
       const running = busy || r.status === 'running'
       const isPdf = String(r.kind || '') === 'pdf'
-      const ocrRedo = r.extractor === 'deepseek-ocr' || r.extractor === 'local-ocr'
+      const ocrRedo = r.extractor === 'deepseek-ocr' || r.extractor === 'local-ocr' || r.extractor === 'mineru'
       const actionKids = []
       if (running) {
         if (r.status === 'running' && r.jobId) {
@@ -286,8 +544,8 @@
         // 文字层质量差 / 想换识别方式：任何已转全文的 PDF 都能改走或重走 DeepSeek OCR（旧全文在新任务完成前保持不变）
         if (isPdf && !r.sourceMissing) {
           actionKids.push(ocrRedo
-            ? fulltextOcrActionBtn(ref, key, panel, ocr, { label: '重新 OCR', setupLabel: '重新 OCR…', title: '用 DeepSeek OCR 重新识别整篇（会先确认页数与费用）' })
-            : fulltextOcrActionBtn(ref, key, panel, ocr, { label: 'OCR 重做', setupLabel: 'OCR 重做…', title: '文字层质量不好？用 DeepSeek OCR 重新识别整篇（会先确认页数与费用）' }))
+            ? fulltextOcrActionBtn(ref, key, panel, ocr, { label: '重新 OCR', setupLabel: '重新 OCR…', title: fulltextOcrTip('redo') })
+            : fulltextOcrActionBtn(ref, key, panel, ocr, { label: 'OCR 重做', setupLabel: 'OCR 重做…', title: fulltextOcrTip('extract') }))
         }
       } else if (r.status === 'extractable' || r.status === 'unknown') {
         actionKids.push(h('button', {
@@ -295,21 +553,21 @@
           title: '从本机 Zotero 附件提取全文（只写写作台缓存，不改 Zotero）',
           onClick: () => { fulltextExtractForPanel(ref, key, panel) },
         }, '提取全文'))
-        if (isPdf) actionKids.push(fulltextOcrActionBtn(ref, key, panel, ocr, { title: '文字层质量不佳时，可直接把 PDF 上传到 DeepSeek OCR 识别（会先确认页数与费用）' }))
+        if (isPdf) actionKids.push(fulltextOcrActionBtn(ref, key, panel, ocr, { title: fulltextOcrTip('extract') }))
       } else if (r.status === 'stale') {
         actionKids.push(h('button', {
           class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { ftExtract: key },
           title: '源文件有变化，重新提取派生全文',
           onClick: () => { fulltextExtractForPanel(ref, key, panel) },
         }, '重新提取'))
-        if (isPdf) actionKids.push(fulltextOcrActionBtn(ref, key, panel, ocr, { title: '源文件有变化，或文字层质量不佳：直接用 DeepSeek OCR 识别（会先确认页数与费用）' }))
+        if (isPdf) actionKids.push(fulltextOcrActionBtn(ref, key, panel, ocr, { title: fulltextOcrTip('extract') }))
       } else if (r.status === 'failed') {
         actionKids.push(h('button', {
           class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftExtract: key },
           title: '再试一次提取全文',
           onClick: () => { fulltextExtractForPanel(ref, key, panel) },
         }, '重试提取'))
-        if (isPdf) actionKids.push(fulltextOcrActionBtn(ref, key, panel, ocr, { title: '文字层提取失败时，可直接用 DeepSeek OCR 识别（会先确认页数与费用）' }))
+        if (isPdf) actionKids.push(fulltextOcrActionBtn(ref, key, panel, ocr, { title: fulltextOcrTip('extract') }))
       } else if (r.status === 'needsOcr') {
         const job = r.ocrJob || null
         const resumable = Boolean(job && job.resumable && (job.state === 'failed' || job.state === 'interrupted' || job.state === 'cancelled'))
@@ -322,16 +580,16 @@
         } else if (fulltextOcrReady(ocr)) {
           actionKids.push(h('button', {
             class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { ftOcr: key },
-            title: fulltextOcrEngineIsLocal() ? '用本机 OCR（tesseract）识别这份 PDF（离线、免费，较慢且无版式）' : '把扫描版 PDF 上传到 DeepSeek OCR 识别（会先确认页数与费用）',
+            title: fulltextOcrTip('needs'),
             onClick: () => { fulltextOcrStart(ref, key, panel) },
           }, ic('sparkles', 12), 'OCR 识别'))
         } else {
           actionKids.push(h('button', {
             class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftOcr: key, ftOcrSetup: '1' },
-            title: '先在 设置 → 文献全文 启用 OCR 引擎（DeepSeek 需 API Key；本机 OCR 需 tesseract）',
+            title: fulltextOcrSetupTip(),
             onClick: () => {
               if (typeof openSettingsPanel === 'function') openSettingsPanel('fulltext')
-              else toast('请到 设置 → 文献全文 配置 DeepSeek OCR', 'warn')
+              else toast('请到 设置 → 文献全文 配置 OCR 引擎', 'warn')
             },
           }, ic('sparkles', 12), 'OCR 识别…'))
         }
@@ -418,10 +676,11 @@
         }
         fulltextInvalidateAttachment(key)
         if (res && res.status === 'running') {
-          const localMode = ocrMode === 'local-ocr'
-          toast(localMode
+          toast(ocrMode === 'local-ocr'
             ? `已开始本机 OCR：${res.pages || 0} 页（离线识别，逐页进行）${res.resumed ? '（接着上次进度）' : ''}`
-            : `已开始 OCR 识别：${res.pages || 0} 页${res.batches ? ` · 分 ${res.batches} 批` : ''}${res.resumed ? '（接着上次进度）' : ''}`)
+            : ocrMode === 'mineru'
+              ? `已开始 MinerU 识别：${res.pages || 0} 页（本机运行，整篇一次完成）${res.resumed ? '（任务本就在进行）' : ''}`
+              : `已开始 OCR 识别：${res.pages || 0} 页${res.batches ? ` · 分 ${res.batches} 批` : ''}${res.resumed ? '（接着上次进度）' : ''}`)
           fulltextStartJobPolling(ref, key, panel, res.jobId)
         } else if (res && res.status === 'converted') {
           toast('已提取全文')
@@ -470,7 +729,7 @@
         if (job && job.state && job.state !== 'running') {
           fulltextStopJobPolling(key)
           fulltextInvalidateAttachment(key)
-          if (job.state === 'done') toast(job.engine === 'local-ocr' ? `本机 OCR 完成：${job.pagesTotal || 0} 页` : `OCR 完成：${job.pagesTotal || 0} 页 · 计费 ${job.billedPages || 0} 页`)
+          if (job.state === 'done') toast(job.engine === 'local-ocr' ? `本机 OCR 完成：${job.pagesTotal || 0} 页` : job.engine === 'mineru' ? `MinerU 识别完成：${job.pagesTotal || 0} 页` : `OCR 完成：${job.pagesTotal || 0} 页 · 计费 ${job.billedPages || 0} 页`)
           else if (job.state === 'cancelled') toast(job.message || 'OCR 已取消（进度已保留，可继续）', 'warn')
           else if (job.state === 'interrupted') toast(job.message || 'OCR 已中止（进度已保留，可继续）', 'warn')
           else toast('OCR 识别失败：' + (job.message || '未知原因'), 'err')
@@ -541,10 +800,10 @@
         const u = m.unit === 'section' ? '节' : '页'
         toast(`${opts.reextract ? '已重新提取全文' : '已提取全文'}：${m.pages || 0} ${u} · ${fulltextFmtChars(m.chars || 0)}`)
       } else if (res && res.status === 'running' && res.jobId) {
-        toast(res.purpose === 'tesseract' ? `已开始本机 OCR：${res.pages || 0} 页（离线识别）` : `已开始 OCR 识别：${res.pages || 0} 页${res.batches ? ` · 分 ${res.batches} 批` : ''}`)
+        toast(res.purpose === 'tesseract' ? `已开始本机 OCR：${res.pages || 0} 页（离线识别）` : res.purpose === 'mineru' ? `已开始 MinerU 识别：${res.pages || 0} 页（本机运行）` : `已开始 OCR 识别：${res.pages || 0} 页${res.batches ? ` · 分 ${res.batches} 批` : ''}`)
         fulltextStartJobPolling(ref, key, panel, res.jobId)
       } else if (res && res.status === 'needsOcr') {
-        toast((res.message || '疑似扫描版') + '。可点「OCR 识别」，或到 设置 → 文献全文 配置 DeepSeek OCR', 'warn')
+        toast((res.message || '疑似扫描版') + '。可点「OCR 识别」，或到 设置 → 文献全文 配置 OCR 引擎', 'warn')
       } else if (res && res.status && res.status !== 'confirm-cancelled') toast('提取完成（' + res.status + '）')
       fulltextInvalidateAttachment(key)
       if (panel && ref) await loadRefFulltextPanel(ref, panel, { force: true })
@@ -692,6 +951,78 @@
       if (typeof openExternal === 'function') openExternal('url', `zotero://open-pdf/library/items/${encodeURIComponent(key)}?page=${p}`)
     }
 
+    /** 批注回链：打开 Zotero 中该 PDF 的第 N 页并定位到指定批注（annotation=<key>）。 */
+    function fulltextOpenZoteroAnnotation(pdfKey, page, annotationId) {
+      const key = String(pdfKey || '').trim()
+      if (!key) { toast('缺少 PDF 附件标识，无法定位到 Zotero', 'warn'); return }
+      const qs = []
+      const p = Math.max(0, Number(page) || 0)
+      if (p > 0) qs.push('page=' + p)
+      const aid = String(annotationId || '').trim()
+      if (aid && /^[A-Za-z0-9_-]+$/.test(aid)) qs.push('annotation=' + aid)
+      if (typeof openExternal === 'function') openExternal('url', `zotero://open-pdf/library/items/${encodeURIComponent(key)}${qs.length ? '?' + qs.join('&') : ''}`)
+    }
+
+    /** 去空白 + NFKC + 小写，同时保留「压缩后第 i 个字符 → 原文下标」映射（批注原文与排版换行常不一致）。 */
+    function fulltextSquashText(text) {
+      const raw = String(text || '')
+      const norm = typeof raw.normalize === 'function' ? raw.normalize('NFKC').toLowerCase() : raw.toLowerCase()
+      let squashed = ''
+      const map = []
+      for (let i = 0; i < norm.length; i++) {
+        const ch = norm[i]
+        if (/\s/.test(ch)) continue
+        squashed += ch
+        map.push(i)
+      }
+      return { squashed, map }
+    }
+
+    /** 在正文块 text 中找批注 quote：忽略空白与全半角差异；命中返回原文 [start, end)，否则 null。 */
+    function fulltextFindQuoteRange(text, quote) {
+      const q = String(quote || '').replace(/\s+/g, '')
+      if (!q) return null
+      const qn = typeof q.normalize === 'function' ? q.normalize('NFKC').toLowerCase() : q.toLowerCase()
+      if (qn.length < 4) return null
+      const { squashed, map } = fulltextSquashText(text)
+      const idx = squashed.indexOf(qn)
+      if (idx < 0) return null
+      return { start: map[idx], end: map[idx + qn.length - 1] + 1 }
+    }
+
+    /** 一个正文块里所有能匹配上的批注区间（互不重叠、按位置排序）：[{ start, end, annotation }]。 */
+    function fulltextAnnotRanges(text, annotations) {
+      const ranges = []
+      for (const a of Array.isArray(annotations) ? annotations : []) {
+        const quote = String((a && a.quote) || '').trim()
+        if (!quote) continue
+        const hit = fulltextFindQuoteRange(text, quote)
+        if (!hit) continue
+        if (ranges.some(r => hit.start < r.end && hit.end > r.start)) continue
+        ranges.push({ start: hit.start, end: hit.end, annotation: a })
+      }
+      ranges.sort((a, b) => a.start - b.start)
+      return ranges
+    }
+
+    /** 把正文块渲染成「文本 + 批注高亮 mark（点击回 Zotero 定位到批注）」。 */
+    function fulltextPaintAnnotated(el, text, ranges, pdfKey) {
+      fulltextClearEl(el)
+      let pos = 0
+      for (const r of ranges || []) {
+        if (r.start > pos) el.appendChild(document.createTextNode(text.slice(pos, r.start)))
+        const a = r.annotation || {}
+        const tip = `Zotero 批注${a.page ? ` · 第 ${a.page} 页` : ''}${a.comment ? `：${String(a.comment).replace(/\s+/g, ' ').slice(0, 80)}` : ''}（点击在 Zotero 中打开）`
+        const mk = h('mark', {
+          class: 'wd-ft-annot', dataset: { ftAnnot: String(a.annotationId || ''), ftAnnotPage: a.page ? String(a.page) : '' },
+          title: tip, onClick: () => fulltextOpenZoteroAnnotation(pdfKey, a.page, a.annotationId),
+        }, text.slice(r.start, r.end))
+        el.appendChild(mk)
+        pos = r.end
+      }
+      if (pos < text.length) el.appendChild(document.createTextNode(text.slice(pos)))
+    }
+
     function fulltextScrollToEl(el) {
       if (!el) return
       try { if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'start', behavior: 'smooth' }) } catch { /* ignore */ }
@@ -718,6 +1049,8 @@
       const unit = meta.unit === 'section' ? 'section' : 'page'
       const blocks = fulltextParseMarkdown(doc.markdown || '')
       const pdfKey = String(doc.pdfKey || key)
+      // P2 阅读器批注高亮：项目里这篇文献的 Zotero 批注（按 quote 在正文里定位，点击回 Zotero 批注）
+      const annotations = Array.isArray(doc.annotations) ? doc.annotations.filter(a => a && a.annotationId && String(a.quote || '').trim()) : []
       const useHeadingToc = blocks.some(b => b.type === 'heading' && b.level <= 3)
       const quality = meta.quality || {}
       const incompletePages = Array.isArray(quality.incompletePages) ? quality.incompletePages.map(Number).filter(n => n > 0) : []
@@ -743,7 +1076,12 @@
       }
       const addToc = entry => { tocEntries.push(entry); tocList.appendChild(entry.el) }
 
-      const searchables = []      // { el, text }
+      const searchables = []      // { el, text, ranges }
+      const addSearchable = (el, text) => {
+        const ranges = annotations.length ? fulltextAnnotRanges(text, annotations) : []
+        if (ranges.length) fulltextPaintAnnotated(el, text, ranges, pdfKey)
+        searchables.push({ el, text, ranges })
+      }
       const pageEls = new Map()   // page -> pagebar element
       const pageTocByPage = new Map()
       const headingEls = []       // { el, text, itemEl }
@@ -753,8 +1091,10 @@
       for (const b of blocks) {
         if (b.type === 'page') {
           curPage = b.page
+          const pageAnnotCount = annotations.filter(a => Number(a.page) === Number(b.page)).length
           const bar = h('div', { class: 'wd-ft-pagebar' + (firstPageBar ? ' is-first' : ''), dataset: { ftPage: String(b.page) } },
             h('span', { class: 'wd-ft-pagelabel' }, `第 ${b.page} 页`),
+            pageAnnotCount ? h('span', { class: 'wd-ft-pageannot', dataset: { ftPageAnnot: String(pageAnnotCount) }, title: `本页有 ${pageAnnotCount} 条 Zotero 批注（正文带底色处可点击回 Zotero）` }, `批注 ${pageAnnotCount}`) : null,
             h('button', {
               class: 'wd-ft-zopen', type: 'button', dataset: { ftZopen: String(b.page) },
               title: `在 Zotero 中打开第 ${b.page} 页`,
@@ -781,7 +1121,7 @@
         if (b.type === 'heading') {
           const el = h('div', { class: 'wd-ft-h', dataset: { ftLevel: String(b.level) } }, b.text)
           paperEl.appendChild(el)
-          searchables.push({ el, text: b.text })
+          addSearchable(el, b.text)
           if (useHeadingToc && b.level <= 3) {
             const itemEl = h('button', {
               class: 'wd-ft-toc-item', type: 'button', dataset: { ftLevel: String(b.level), ftTocHeading: String(headingEls.length) }, title: b.text,
@@ -799,7 +1139,7 @@
         if (b.type === 'p') {
           const el = h('p', { class: 'wd-ft-p' }, b.text)
           paperEl.appendChild(el)
-          searchables.push({ el, text: b.text })
+          addSearchable(el, b.text)
           if (curPage && pageTocByPage.has(curPage)) {
             const pt = pageTocByPage.get(curPage)
             if (!pt.snipEl.textContent) pt.snipEl.textContent = ' · ' + b.text.slice(0, 18) + (b.text.length > 18 ? '…' : '')
@@ -809,7 +1149,7 @@
         if (b.type === 'quote') {
           const el = h('blockquote', { class: 'wd-ft-quote' }, b.text)
           paperEl.appendChild(el)
-          searchables.push({ el, text: b.text })
+          addSearchable(el, b.text)
           continue
         }
         if (b.type === 'list') {
@@ -817,7 +1157,7 @@
           for (const it of b.items) {
             const li = h('li', null, it)
             ul.appendChild(li)
-            searchables.push({ el: li, text: it })
+            addSearchable(li, it)
           }
           paperEl.appendChild(ul)
           continue
@@ -839,8 +1179,12 @@
       const fillSearchable = (item, query) => {
         const el = item.el
         const text = item.text
+        if (!query) {
+          if (item.ranges && item.ranges.length) fulltextPaintAnnotated(el, text, item.ranges, pdfKey)
+          else { fulltextClearEl(el); el.appendChild(document.createTextNode(text)) }
+          return
+        }
         fulltextClearEl(el)
-        if (!query) { el.appendChild(document.createTextNode(text)); return }
         const lower = text.toLowerCase()
         const ql = query.toLowerCase()
         let from = 0
@@ -894,8 +1238,16 @@
         h('button', { class: 'wd-ft-searchgo', type: 'button', title: '下一处', 'aria-label': '下一处', dataset: { ftSearchNext: '1' }, onClick: () => stepHit(1) }, '›'),
         searchCountEl,
       )
+      const annotLegend = annotations.length
+        ? h('span', {
+            class: 'wd-ft-annotlegend', dataset: { ftAnnotCount: String(annotations.length) },
+            title: '正文里带底色的是 Zotero 批注原文；点击可在 Zotero 中打开并定位到该批注',
+            onClick: () => { const first = typeof paperEl.querySelector === 'function' ? paperEl.querySelector('.wd-ft-annot') : null; if (first) fulltextScrollToEl(first) },
+          }, ic('note', 12), `Zotero 批注 ${annotations.length}`)
+        : null
       const toolbar = h('div', { class: 'wd-ft-toolbar' },
         h('span', { class: 'wd-ft-badge' }, FULLTEXT_EXTRACTOR_LABELS[meta.extractor] || '全文'),
+        annotLegend,
         progressEl,
         h('span', { class: 'wd-ft-meta', dataset: { ftMeta: '1' } }, fulltextDocMetaText(meta, unit, blocks)),
         searchBox,

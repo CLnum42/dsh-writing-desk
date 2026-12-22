@@ -140,8 +140,10 @@
       { panel: 'export', label: '页脚页码', text: '导出 页码 页脚', key: 'export.pageNumbers' },
       { panel: 'export', label: '导出后自动打开', text: '导出 打开 自动', key: 'export.openAfter' },
       { panel: 'export', label: '旧模板', text: '导出 模板 标准 学位论文 投稿稿件' },
-      { panel: 'fulltext', label: 'OCR 引擎', text: '全文 文献 PDF EPUB 扫描版 OCR 引擎 DeepSeek 仅文字层 不上传 本机 tesseract 离线 免费', key: 'fulltext.engine' },
+      { panel: 'fulltext', label: 'OCR 引擎', text: '全文 文献 PDF EPUB 扫描版 OCR 引擎 DeepSeek 仅文字层 不上传 本机 tesseract 离线 免费 MinerU mineru magic-pdf 外部 CLI 复杂版式', key: 'fulltext.engine' },
       { panel: 'fulltext', label: '本机 OCR（tesseract）', text: '本机 OCR tesseract pdftoppm 离线 免费 语言包 chi_sim eng 检测 可用' },
+      { panel: 'fulltext', label: 'MinerU 路径（外部 CLI）', text: 'MinerU mineru magic-pdf 外部 CLI 可执行文件 路径 复杂版式 PDF 识别 免费', key: 'fulltext.mineruPath' },
+      { panel: 'fulltext', label: '向量检索（Embedding 混合召回）', text: '向量检索 Embedding 语义召回 混合召回 RRF Ollama OpenAI 兼容 bge-m3 端点 模型 API Key 测试连接 默认关', key: 'fulltext.embedding' },
       { panel: 'fulltext', label: '上传前确认', text: '全文 OCR 上传 确认 每次 本项目不再提示 费用 计费 隐私', key: 'fulltext.confirmMode' },
       { panel: 'fulltext', label: 'DeepSeek OCR API Key', text: 'DeepSeek OCR API Key 密钥 sk 上传 识别 清除', key: 'fulltext.apiKey' },
       { panel: 'fulltext', label: 'DeepSeek OCR Base URL', text: 'DeepSeek OCR Base URL 接口 地址 代理 api.deepseek.com', key: 'fulltext.baseUrl' },
@@ -262,6 +264,11 @@
       let ocrLoadedOnce = false
       let ocrTestBusy = false
       let ocrTestResult = null
+      // 向量检索（P2，默认关）：独立设置文件 <dataDir>.embedding-settings.json
+      let embedSettings = null
+      let embedSettingsError = ''
+      let embedTestBusy = false
+      let embedTestResult = null
 
       const statusEl = h('span', { class: 'wd-set-status', role: 'status', 'aria-live': 'polite' }, '所有更改自动保存')
       const sideEl = h('div', { class: 'wd-set-side', role: 'navigation', 'aria-label': '设置分类' })
@@ -1725,7 +1732,9 @@
         batchPages: 24,
         concurrency: 2,
         confirmMode: 'each',
+        mineruPath: '',
       })
+      const EMBED_DEFAULTS = Object.freeze({ enabled: false, baseUrl: 'http://127.0.0.1:11434', model: 'bge-m3' })
 
       async function loadFulltextSettings() {
         if (ocrLoading) return
@@ -1742,6 +1751,10 @@
           ocrSettingsError = (e && e.message) || '读取 OCR 设置失败'
         }
         try { ocrDerived = await api('/derived/status') } catch { /* 磁盘统计非关键 */ }
+        try {
+          const e = await api('/embedding/settings')
+          if (e && typeof e === 'object') { embedSettings = e; embedSettingsError = '' }
+        } catch (e) { embedSettingsError = (e && e.message) || '读取向量检索设置失败' }
         ocrLoading = false
         ocrLoadedOnce = true
         const ae = document.activeElement
@@ -1757,6 +1770,19 @@
             settingsOcrCache = r
             if (typeof fulltextNoteOcrSettings === 'function') { try { fulltextNoteOcrSettings(r) } catch { /* ignore */ } }
           }
+          noteSaved(okMsg || '已保存')
+          if (opts && opts.rerender) renderPanel()
+          return true
+        } catch (e) {
+          setStatus((e && e.message) || '保存失败', 'wd-err-text')
+          return false
+        }
+      }
+
+      async function saveEmbedPatch(patch, okMsg, opts) {
+        try {
+          const r = await api('/embedding/settings', { method: 'PUT', body: patch })
+          if (r && typeof r === 'object') { embedSettings = r; embedSettingsError = '' }
           noteSaved(okMsg || '已保存')
           if (opts && opts.rerender) renderPanel()
           return true
@@ -1805,10 +1831,21 @@
           : (localInfo.available
             ? `本机 OCR 检测：可用 · tesseract 已就绪${localInfo.version ? '（' + localInfo.version + '）' : ''}${Array.isArray(localInfo.langs) && localInfo.langs.length ? ' · 语言包 ' + localInfo.langs.join('、') : ''}`
             : `本机 OCR 检测：不可用（${localInfo.tesseract ? '已找到 tesseract' : '未找到 tesseract'}、${localInfo.pdftoppm ? '已找到 pdftoppm' : '未找到 pdftoppm'}）；装好后重启即可`)
+        const mineruInfo = s && s.mineru && typeof s.mineru === 'object' ? s.mineru : null
+        const mineruConfigured = Boolean(mineruInfo && mineruInfo.configured)
+        const mineruAvailable = Boolean(mineruInfo && mineruInfo.available)
+        const mineruStatusText = mineruInfo == null
+          ? 'MinerU 检测：读取中…（外部 CLI，不随写作台安装）'
+          : !mineruInfo.configured
+            ? 'MinerU 检测：未配置。MinerU 是外部 CLI（mineru / magic-pdf），不随写作台安装、也不进备份；装好后把可执行文件路径填在下面即可启用，不填则引擎列表里不出现 MinerU 选项。'
+            : mineruInfo.available
+              ? `MinerU 检测：可用 · ${mineruInfo.name || 'mineru'}${mineruInfo.version ? '（' + mineruInfo.version + '）' : ''}`
+              : `MinerU 检测：不可用${mineruInfo.message ? '（' + mineruInfo.message + '）' : ''}`
         const engineSel = h('select', { class: 'wd-input', dataset: { ocrEngineSel: '1' }, 'aria-label': 'OCR 引擎' },
           h('option', { value: 'text-layer-only' }, '仅文字层（不上传）'),
           h('option', { value: 'deepseek' }, 'DeepSeek OCR（扫描版上传云端）'),
           h('option', { value: 'local-ocr', disabled: localAvailable === false }, '本机 OCR（tesseract，离线免费）'),
+          (mineruConfigured || engine === 'mineru') ? h('option', { value: 'mineru', disabled: !mineruAvailable }, 'MinerU（外部 CLI，复杂版式）') : null,
         )
         engineSel.value = engine
         engineSel.addEventListener('change', async () => {
@@ -1829,6 +1866,12 @@
         )
         purposeSel.value = purpose
         purposeSel.addEventListener('change', () => { saveOcrPatch({ purpose: purposeSel.value }, '识别模式已保存') })
+
+        const mineruPathIn = h('input', {
+          class: 'wd-input', type: 'text', value: (s && s.mineruPath) || '', placeholder: '/opt/homebrew/bin/mineru 或 magic-pdf（留空不用）',
+          'aria-label': 'MinerU 可执行文件路径', dataset: { ocrMineruPath: '1' },
+        })
+        wireText(mineruPathIn, v => saveOcrPatch({ mineruPath: String(v || '').trim() }, 'MinerU 路径已保存', { rerender: true }), { delay: 600 })
 
         const keyInput = h('input', {
           class: 'wd-input', type: 'password', autocomplete: 'off',
@@ -1913,8 +1956,10 @@
         frag.appendChild(sec('全文提取', [
           h('div', { class: 'wd-set-row-d', dataset: { ocrIntro: '1' } },
             '文献附件（PDF / EPUB）按需转成写作台内的派生全文，放在数据目录 derived/（不进项目备份与 Git）。有文字层的 PDF 直接取文字，EPUB 直接转；只有扫描版才需要 OCR。原文件始终留在 Zotero，阅读层里的回链可随时打开原文。'),
-          row('OCR 引擎', '扫描版 PDF 的处理方式。仅文字层：不上传、不调用 OCR（默认）；DeepSeek OCR：按页计费上传云端；本机 OCR：调用本机 tesseract，离线免费（逐页较慢，无版式与公式）。', engineSel, 'fulltext.engine', ocrResetFn('engine', 'OCR 引擎')),
+          row('OCR 引擎', '扫描版 PDF 的处理方式。仅文字层：不上传、不调用 OCR（默认）；DeepSeek OCR：按页计费上传云端；本机 OCR：调用本机 tesseract，离线免费（逐页较慢，无版式与公式）；MinerU：外部 CLI，免费、版面还原更好（需先填下方路径）。', engineSel, 'fulltext.engine', ocrResetFn('engine', 'OCR 引擎')),
           h('div', { class: 'wd-set-row-d', dataset: { ocrLocalStatus: '1' } }, localStatusText),
+          row('MinerU 路径（可选）', '外部 MinerU CLI 的可执行文件路径（mineru 2.x 或 magic-pdf 1.x，调用 `-p 文件 -o 输出目录`）；留空即不启用，界面不出现 MinerU 选项。写作台不会下载或内嵌 MinerU。', mineruPathIn, 'fulltext.mineruPath', ocrResetFn('mineruPath', 'MinerU 路径')),
+          h('div', { class: 'wd-set-row-d', dataset: { ocrMineruStatus: '1' } }, mineruStatusText),
           row('上传前确认', '每次识别前弹出确认（显示页数与预计费用）；也可在弹窗里勾「本项目不再提示」。本机 OCR 不上传，不需要确认。', confirmSel, 'fulltext.confirmMode', ocrResetFn('confirmMode', '上传前确认')),
         ]))
 
@@ -1938,6 +1983,56 @@
           h('div', { class: 'wd-set-row-d', dataset: { ocrPrivacyNote: '1' } },
             '隐私与计费：只有引擎为 DeepSeek OCR 且你确认上传时，才会把 PDF 按批上传到 Base URL（默认 api.deepseek.com）；「仅文字层」绝不发起网络请求。识别按 1.5 元 / 1000 页计费，失败或超时的批次不计费；文字只用于生成写作台内的派生全文，不会写回 Zotero。'),
         ]))
+
+        // ── 向量检索（P2 增强，默认关）：BM25 始终启用，打开后追加向量 Top-K 并按 RRF 融合 ──
+        {
+          const em = embedSettings && typeof embedSettings === 'object' ? Object.assign({}, EMBED_DEFAULTS, embedSettings) : Object.assign({}, EMBED_DEFAULTS)
+          const embToggle = h('input', { type: 'checkbox', dataset: { embedEnabled: '1' }, 'aria-label': '启用向量检索' })
+          embToggle.checked = !!em.enabled
+          embToggle.addEventListener('change', async () => {
+            const ok = await saveEmbedPatch({ enabled: !!embToggle.checked }, embToggle.checked ? '向量检索已开启' : '向量检索已关闭')
+            if (!ok) embToggle.checked = !embToggle.checked
+          })
+          const embBaseIn = h('input', { class: 'wd-input', type: 'url', value: em.baseUrl || EMBED_DEFAULTS.baseUrl, placeholder: EMBED_DEFAULTS.baseUrl, 'aria-label': '向量端点地址', dataset: { embedBaseUrl: '1' } })
+          wireText(embBaseIn, v => saveEmbedPatch({ baseUrl: String(v || '').trim() }, '向量端点已保存'))
+          const embModelIn = h('input', { class: 'wd-input', type: 'text', value: em.model || EMBED_DEFAULTS.model, placeholder: EMBED_DEFAULTS.model, 'aria-label': '向量模型名', dataset: { embedModel: '1' } })
+          wireText(embModelIn, v => saveEmbedPatch({ model: String(v || '').trim() }, '向量模型已保存'))
+          const embKeyIn = h('input', {
+            class: 'wd-input', type: 'password', autocomplete: 'off',
+            placeholder: em.hasKey ? (em.keyMasked || '已配置') : '可留空（本地 Ollama 不需要）',
+            'aria-label': '向量端点 API Key', dataset: { embedKey: '1' },
+          })
+          wireText(embKeyIn, async v => {
+            const val = String(v || '').trim()
+            if (!val) return true
+            return saveEmbedPatch({ apiKey: val }, '向量端点 API Key 已保存', { rerender: true })
+          }, { delay: 500 })
+          const embKeyClear = em.hasKey ? h('button', {
+            class: 'wd-btn wd-btn-sm', type: 'button', dataset: { embedKeyClear: '1' },
+            onClick: async () => { const ok = await saveEmbedPatch({ clearKey: true }, '向量端点 API Key 已清除', { rerender: true }); if (ok) toast('已清除向量端点 API Key') },
+          }, '清除') : null
+          const embTestBtn = h('button', {
+            class: 'wd-btn wd-btn-sm', type: 'button', dataset: { embedTestBtn: '1' }, disabled: embedTestBusy,
+            onClick: async () => {
+              embedTestBusy = true; embedTestResult = null
+              renderPanel()
+              try {
+                const r = await api('/embedding/test', { method: 'POST', body: {} })
+                embedTestResult = { ok: !!(r && r.ok), message: (r && r.message) || (r && r.ok ? '连接正常' : '连接失败') }
+              } catch (e) { embedTestResult = { ok: false, message: (e && e.message) || '测试失败' } }
+              embedTestBusy = false
+              if (panel === 'fulltext') renderPanel()
+            },
+          }, embedTestBusy ? '测试中…' : '测试连接')
+          frag.appendChild(sec('向量检索（实验 · 默认关）', [
+            embedSettingsError ? h('div', { class: 'wd-data-note wd-err-text', dataset: { embedLoadError: '1' } }, ic('warn', 14), h('span', null, '读取向量检索设置失败：' + embedSettingsError)) : null,
+            row('启用向量检索（混合召回）', '关键词检索（BM25）始终启用；打开后额外用向量找语义相近的全文段落，两路结果按 RRF 合并去重（候选预算不变）。端点不可用时自动回落到纯关键词检索，不会让检索报错。向量缓存在 derived/embeddings/（不进备份与 Git）。', embToggle, 'fulltext.embedding', async () => { await saveEmbedPatch({ enabled: false }, '向量检索已关闭', { rerender: true }) }),
+            row('向量端点地址', '任何 OpenAI 兼容的 /v1/embeddings 服务：本地 Ollama 默认 http://127.0.0.1:11434（先 `ollama pull bge-m3`）；也可填 OpenAI、vLLM、LM Studio 的地址（带不带 /v1 均可）。', embBaseIn, 'fulltext.embedBaseUrl'),
+            row('向量模型', '默认 bge-m3（中英双语，Ollama 通名）；改模型后向量缓存自动失效并在下次检索时重算。', embModelIn, 'fulltext.embedModel'),
+            row('向量端点 API Key', '本地 Ollama 不需要；云端 OpenAI 兼容服务填 sk-…（存本机 .embedding-settings.json，权限 600，不写进项目与备份）。', h('div', { class: 'wd-set-row-ctl' }, embKeyIn, embKeyClear), 'fulltext.embedApiKey'),
+            row('测试向量连接', '对一句测试文本求一次向量（不检索、不改缓存），返回模型与维数。', h('div', { class: 'wd-set-row-ctl' }, embedTestResult ? h('span', { class: 'wd-set-row-d ' + (embedTestResult.ok ? 'wd-ok-text' : 'wd-err-text'), dataset: { embedTestResult: '1' } }, embedTestResult.message) : null, embTestBtn), 'fulltext.embedTest'),
+          ]))
+        }
 
         frag.appendChild(sec('磁盘', [
           row('全文缓存', derivedText, cleanBtn),

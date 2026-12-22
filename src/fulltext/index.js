@@ -20,18 +20,22 @@ import * as OcrSettings from './ocr-settings.js'
 import * as OcrQueue from './queue.js'
 import { testDeepSeekOcrConnection, DEEPSEEK_OCR_MAX_PAGES } from './deepseek-ocr.js'
 import * as LocalOcr from './local-ocr.js'
+import * as Mineru from './mineru.js'
+import { notePreviewText } from '../util.js'
 
 /** 适配器版本：算法 / 输出归一化有变化时升一档，旧缓存自动判 stale。 */
 export const EXTRACTOR_VERSION = '1'
-export const FULLTEXT_MODES = Object.freeze(['auto', 'pdftotext', 'epub-pandoc', 'deepseek-ocr', 'local-ocr'])
+export const FULLTEXT_MODES = Object.freeze(['auto', 'pdftotext', 'epub-pandoc', 'deepseek-ocr', 'local-ocr', 'mineru'])
 
 /** 对外 OCR 设置视图 + 本机 OCR 可用性（tesseract / pdftoppm 是否就绪、可用语言）。 */
 function publicOcrView(store) {
   const view = OcrSettings.publicOcrSettings(store.dataDir)
   const det = LocalOcr.detectLocalOcr()
+  const mdet = Mineru.detectMineru({ binPath: view.mineruPath || '' })
   return {
     ...view,
     localOcr: { available: det.available, tesseract: det.tesseract, pdftoppm: det.pdftoppm, langs: det.langs, version: det.version },
+    mineru: { configured: mdet.configured, available: mdet.available, bin: mdet.bin, name: mdet.name, version: mdet.version, message: mdet.message },
   }
 }
 
@@ -272,22 +276,26 @@ function startOcrOrNeedsConfirm({ store, ref, att, resolved, got, m, confirmClou
   const settings = OcrSettings.readOcrSettings(store.dataDir)
   const explicitCloud = m === 'deepseek-ocr'
   const explicitLocal = m === 'local-ocr'
-  const explicit = explicitCloud || explicitLocal
-  const engine = explicitLocal ? 'local-ocr' : explicitCloud ? 'deepseek' : settings.engine
+  const explicitMineru = m === 'mineru'
+  const explicit = explicitCloud || explicitLocal || explicitMineru
+  const engine = explicitLocal ? 'local-ocr' : explicitCloud ? 'deepseek' : explicitMineru ? 'mineru' : settings.engine
   const needsOcrRow = message => ({
     status: 'needsOcr', attachmentKey: att.key, probe: got.probe,
     message: message || (explicit
       ? '尚未配置 OCR 引擎（设置 → 文献全文）'
       : `文字层不足（平均 ${got.probe.avgCharsPerPage} 字/页），疑似扫描版，需要 OCR`),
   })
+  const engineLabel = e => e === 'local-ocr' ? '本机 OCR（tesseract）' : e === 'mineru' ? 'MinerU' : e === 'deepseek' ? 'DeepSeek OCR' : '仅文字层（不上传）'
   if (explicitCloud && settings.engine !== 'deepseek') {
-    if (settings.engine === 'local-ocr') throw new HttpError(400, '当前 OCR 引擎为「本机 OCR（tesseract）」，请先在 设置 → 文献全文 切换到 DeepSeek OCR')
-    throw new HttpError(400, '当前 OCR 引擎为「仅文字层（不上传）」，请先在 设置 → 文献全文 切换到 DeepSeek OCR')
+    throw new HttpError(400, `当前 OCR 引擎为「${engineLabel(settings.engine)}」，请先在 设置 → 文献全文 切换到 DeepSeek OCR`)
   }
   if (explicitLocal && settings.engine !== 'local-ocr') {
-    throw new HttpError(400, '当前 OCR 引擎不是「本机 OCR」，请先在 设置 → 文献全文 切换')
+    throw new HttpError(400, `当前 OCR 引擎为「${engineLabel(settings.engine)}」，请先在 设置 → 文献全文 切换到本机 OCR`)
   }
-  if (engine !== 'deepseek' && engine !== 'local-ocr') {
+  if (explicitMineru && settings.engine !== 'mineru') {
+    throw new HttpError(400, `当前 OCR 引擎为「${engineLabel(settings.engine)}」，请先在 设置 → 文献全文 切换到 MinerU`)
+  }
+  if (engine !== 'deepseek' && engine !== 'local-ocr' && engine !== 'mineru') {
     if (explicitCloud) throw new HttpError(400, '当前 OCR 引擎为「仅文字层（不上传）」，请先在 设置 → 文献全文 切换到 DeepSeek OCR')
     return needsOcrRow()
   }
@@ -312,6 +320,24 @@ function startOcrOrNeedsConfirm({ store, ref, att, resolved, got, m, confirmClou
       store, projectId, refKey, refTitle, attachmentKey: att.key, resolved, pageCount, extractorVersion: EXTRACTOR_VERSION, engine: 'local-ocr',
     })
     return { status: 'running', ...base, jobId: job.jobId, batches: job.batchesTotal || pageCount, resumed: job.pagesDone > 0 }
+  }
+
+  // MinerU（P2 可选）：外部 CLI，离线免费、不需确认门；整篇一次跑完
+  if (engine === 'mineru') {
+    const det = Mineru.detectMineru({ binPath: settings.mineruPath })
+    if (!det.available) {
+      const msg = 'MinerU 不可用：' + (det.message || '请在 设置 → 文献全文 填写 MinerU 可执行文件路径')
+      if (explicitMineru) throw new HttpError(400, msg)
+      return needsOcrRow(msg)
+    }
+    const base = { attachmentKey: att.key, pages: pageCount, batchPages: 0, purpose: 'mineru', estYuan: 0, pricePer1000Pages: 0 }
+    if (existing && existing.state === 'running') {
+      return { status: 'running', ...base, jobId: existing.jobId, batches: 1, resumed: true }
+    }
+    const job = OcrQueue.enqueueOcrJob({
+      store, projectId, refKey, refTitle, attachmentKey: att.key, resolved, pageCount, extractorVersion: EXTRACTOR_VERSION, engine: 'mineru',
+    })
+    return { status: 'running', ...base, jobId: job.jobId, batches: 1, resumed: false }
   }
 
   // DeepSeek OCR（P1）：需 Key 与确认门
@@ -351,7 +377,7 @@ function startOcrOrNeedsConfirm({ store, ref, att, resolved, got, m, confirmClou
 export async function extractAttachment(store, ref, att, { mode = 'auto', confirmCloud = false, projectId = '' } = {}) {
   assertEnabled()
   const m = String(mode || 'auto')
-  if (!FULLTEXT_MODES.includes(m)) throw new HttpError(400, '不支持的转换方式（可选：auto / pdftotext / epub-pandoc / deepseek-ocr / local-ocr）')
+  if (!FULLTEXT_MODES.includes(m)) throw new HttpError(400, '不支持的转换方式（可选：auto / pdftotext / epub-pandoc / deepseek-ocr / local-ocr / mineru）')
   const key = String(att.key)
   const resolved = resolveAttachmentFile(att)
   if (!resolved) throw new HttpError(404, '本机 Zotero 存储中找不到该附件文件')
@@ -364,7 +390,7 @@ export async function extractAttachment(store, ref, att, { mode = 'auto', confir
     const dataDir = store.dataDir
     if (resolved.kind === 'epub') {
       if (m === 'pdftotext') throw new HttpError(400, 'EPUB 附件应使用 EPUB 提取')
-      if (m === 'deepseek-ocr' || m === 'local-ocr') throw new HttpError(400, 'EPUB 附件无需 OCR，直接提取即可')
+      if (m === 'deepseek-ocr' || m === 'local-ocr' || m === 'mineru') throw new HttpError(400, 'EPUB 附件无需 OCR，直接提取即可')
       let md
       try { md = await extractEpubMarkdown(resolved.filePath) } catch (error) { throw new HttpError(422, error.message || 'EPUB 提取失败') }
       const segments = splitMarkdownSections(md)
@@ -378,13 +404,14 @@ export async function extractAttachment(store, ref, att, { mode = 'auto', confir
     let got
     try { got = await getProbe(resolved) } catch (error) { throw new HttpError(422, error.message || 'PDF 文字层提取失败') }
     const ocrCtx = { store, ref, att, resolved, got, m, confirmCloud, projectId }
-    if (m === 'deepseek-ocr' || m === 'local-ocr') return startOcrOrNeedsConfirm(ocrCtx)
+    if (m === 'deepseek-ocr' || m === 'local-ocr' || m === 'mineru') return startOcrOrNeedsConfirm(ocrCtx)
     if (m === 'auto' && !got.probe.ok) {
       // 引擎开启且配了 Key 时不自动上传：返回 needsConfirm，等客户端确认后再带 confirmCloud:true 重发；
       // 本机 OCR 引擎离线免费，auto 直接入队（不需要确认门）。
       const settings = OcrSettings.readOcrSettings(store.dataDir)
       if (settings.engine === 'deepseek' && settings.apiKey) return startOcrOrNeedsConfirm(ocrCtx)
       if (settings.engine === 'local-ocr') return startOcrOrNeedsConfirm(ocrCtx)
+      if (settings.engine === 'mineru') return startOcrOrNeedsConfirm(ocrCtx)
       return {
         status: 'needsOcr', attachmentKey: key, probe: got.probe,
         message: `文字层不足（平均 ${got.probe.avgCharsPerPage} 字/页），疑似扫描版，需要 OCR`,
@@ -402,6 +429,50 @@ export async function extractAttachment(store, ref, att, { mode = 'auto', confir
 }
 
 /* ── 读取 / 删除 / 清理 ───────────────────────────────────── */
+
+/**
+ * 阅读层批注高亮（P2）：从项目笔记里挑出这篇文献（附件）的 Zotero 批注，给阅读层按 quote 匹配高亮与回链。
+ * 返回 [{ annotationId, page, color, type, quote, comment }]；quote 取批注正文的第一段（Zotero 的 content 把原文与评论拼在一起）。
+ */
+export function annotationsForAttachment(notes, ref, att) {
+  const refKey = String((ref && ref.key) || '')
+  const attKey = String((att && att.key) || '')
+  const pdfKey = String((ref && ref.pdfKey) || attKey)
+  const out = []
+  const seen = new Set()
+  for (const n of Array.isArray(notes) ? notes : []) {
+    if (!n || n.kind !== 'zotero-annotation' || !n.source || typeof n.source !== 'object') continue
+    const src = n.source
+    if (src.kind && src.kind !== 'zotero-annotation') continue
+    const srcAtt = String(src.attachmentKey || '')
+    const srcItem = String(src.itemKey || '')
+    const matchAtt = srcAtt
+      ? (srcAtt === attKey || srcAtt === pdfKey)
+      : (srcItem && (srcItem === refKey || srcItem === pdfKey))
+    if (!matchAtt) continue
+    const annotationId = String(src.annotationId || n.id || '')
+    if (!annotationId || seen.has(annotationId)) continue
+    seen.add(annotationId)
+    // 先在原始文本上按空行分段（Zotero 批注：首段是被高亮的原文，其余是作者自己的评论），再压缩空白
+    const raw = String(n.content == null ? '' : n.content).replace(/\r\n?/g, '\n')
+    const paras = raw.split(/\n{2,}/).map(s => String(notePreviewText(s, 4000) || '').replace(/\s+/g, ' ').trim()).filter(Boolean)
+    if (!paras.length) continue
+    const quote = paras[0].slice(0, 2000)
+    const comment = paras.slice(1).join('\n').slice(0, 4000)
+    const pageNum = Number(src.page)
+    out.push({
+      annotationId,
+      page: Number.isFinite(pageNum) && pageNum > 0 ? pageNum : null,
+      color: String(src.color || ''),
+      type: String(src.annotationType || 'highlight'),
+      quote,
+      comment,
+      itemKey: srcItem,
+      noteId: String(n.id || ''),
+    })
+  }
+  return out
+}
 
 export function readFulltext(store, attachmentKey) {
   const meta = FtStore.readMeta(store.dataDir, attachmentKey)
@@ -463,7 +534,9 @@ export function getOcrSettings(store) {
 }
 
 export function updateOcrSettings(store, patch) {
-  OcrSettings.saveOcrSettings(store.dataDir, patch)
+  const p = patch && typeof patch === 'object' ? patch : {}
+  OcrSettings.saveOcrSettings(store.dataDir, p)
+  if (p.mineruPath !== undefined) Mineru.__clearMineruDetectCache()
   return publicOcrView(store)
 }
 
@@ -493,7 +566,8 @@ export function resumeOcrJob(store, projectId, refs, jobId, { confirmCloud = fal
   const target = findProjectAttachment(refs, job.attachmentKey)
   if (!target) throw new HttpError(404, '本项目文献中没有这个附件')
   const settings = OcrSettings.readOcrSettings(store.dataDir)
-  const engine = job.engine === 'local-ocr' ? 'local-ocr' : 'deepseek'
+  const engine = job.engine === 'local-ocr' ? 'local-ocr' : job.engine === 'mineru' ? 'mineru' : 'deepseek'
+  if (engine === 'mineru') throw new HttpError(400, 'MinerU 识别不支持续跑，请回到文献详情重新点「重新 OCR」')
   const resolved = resolveAttachmentFile(target.att)
   if (!resolved || resolved.kind !== 'pdf') throw new HttpError(404, '本机 Zotero 存储中找不到该附件文件')
   const total = Math.max(1, Number(job.pagesTotal) || 1)

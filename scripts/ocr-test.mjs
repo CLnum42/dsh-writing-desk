@@ -230,7 +230,7 @@ const targetOf = attKey => Ft.findProjectAttachment(effRefs(), attKey)
   check('Key 落盘在 <dataDir>.ocr-settings.json 且文件权限 0600', rawFile.includes(srv.apiKey) && (fs.statSync(OcrSettings.ocrSettingsFile(dataDir)).mode & 0o777) === 0o600)
   check('batchPages / concurrency 越界会被夹到 5–50 / 1–4', Ft.updateOcrSettings(store, { batchPages: 999, concurrency: 99 }).batchPages === 50 && Ft.getOcrSettings(store).concurrency === 4)
   let bad = 0
-  try { Ft.updateOcrSettings(store, { engine: 'mineru' }) } catch (e) { bad = e.status }
+  try { Ft.updateOcrSettings(store, { engine: 'bogus-engine' }) } catch (e) { bad = e.status }
   let badUrl = 0
   try { Ft.updateOcrSettings(store, { baseUrl: 'ftp://x' }) } catch (e) { badUrl = e.status }
   check('非法引擎 / Base URL 返回 400', bad === 400 && badUrl === 400)
@@ -583,6 +583,148 @@ const targetOf = attKey => Ft.findProjectAttachment(effRefs(), attKey)
 
   // 还原引擎
   Ft.updateOcrSettings(store, { engine: 'deepseek' })
+}
+
+/* ── 17. MinerU 外部 CLI 适配器（P2 第二批）── */
+{
+  const Mineru = await import('../src/fulltext/mineru.js')
+  const fakeMineru = path.join(binDir, 'fake-mineru')
+  fs.writeFileSync(fakeMineru, `#!/bin/sh
+if [ "$1" = "--version" ]; then echo "mineru 2.1.0-fake"; exit 0; fi
+PDF=""; OUT=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -p) PDF="$2"; shift 2;;
+    -o) OUT="$2"; shift 2;;
+    *) shift;;
+  esac
+done
+if [ "$FAKE_MINERU_MODE" = "fail" ]; then echo "boom: mineru crashed" >&2; exit 1; fi
+BASE=$(basename "$PDF")
+DIR="$OUT/$BASE/auto"
+mkdir -p "$DIR"
+cat > "$DIR/$BASE.md" <<'MD'
+# 引言
+这是 MinerU 识别出的第一页正文，包含跨 span 拼接。
+第二页的正文内容，用于检查页锚点。
+MD
+if [ "$FAKE_MINERU_MODE" = "nomiddle" ]; then exit 0; fi
+cat > "$DIR/\${BASE}_middle.json" <<'JSON'
+{"pdf_info":[
+ {"page_idx":0,"para_blocks":[
+   {"type":"title","text_level":1,"lines":[{"spans":[{"content":"引言"}]}]},
+   {"type":"text","lines":[{"spans":[{"content":"这是 MinerU 识别出的第一页正文，"},{"content":"包含跨 span 拼接。"}]}]}
+ ]},
+ {"page_idx":1,"para_blocks":[
+   {"type":"text","lines":[{"spans":[{"content":"第二页的正文内容，用于检查页锚点。"}]}]}
+ ]}
+]}
+JSON
+exit 0
+`, { mode: 0o755 })
+
+  // 17.1 未配置 / 非法路径 / 已配置
+  const det0 = Mineru.detectMineru({ binPath: '', refresh: true })
+  check('MinerU：未配置路径 → configured/available 均 false，界面不出现该选项', det0.configured === false && det0.available === false && /未配置/.test(det0.message), det0)
+  const detBad = Mineru.detectMineru({ binPath: path.join(tmp, 'no-such-mineru'), refresh: true })
+  check('MinerU：路径不存在 → configured true / available false，message 指出找不到可执行文件', detBad.configured === true && detBad.available === false && /找不到/.test(detBad.message), detBad)
+  let badPath = null
+  try { Ft.updateOcrSettings(store, { mineruPath: '/usr/bin/mineru; rm -rf /' }) } catch (e) { badPath = e }
+  check('MinerU：路径含非法字符 → 400 拒绝', !!badPath && badPath.status === 400, badPath && badPath.message)
+
+  Mineru.__clearMineruDetectCache()
+  const vUnconf = Ft.getOcrSettings(store)
+  check('设置视图：mineru 区块存在且未配置（configured=false）', vUnconf.mineru && vUnconf.mineru.configured === false && vUnconf.mineru.available === false && vUnconf.mineruPath === '', vUnconf.mineru)
+
+  const vM = Ft.updateOcrSettings(store, { mineruPath: fakeMineru })
+  check('MinerU：配置路径后可探测到版本（mineru 2.1.0-fake），安全视图带 mineruPath', vM.mineru.configured === true && vM.mineru.available === true && /mineru 2\.1\.0-fake/.test(vM.mineru.version) && vM.mineruPath === fakeMineru, vM.mineru)
+  check('MinerU 路径落盘在 ocr-settings.json', JSON.parse(fs.readFileSync(OcrSettings.ocrSettingsFile(dataDir), 'utf8')).mineruPath === fakeMineru)
+
+  // 17.2 parseMineruMiddle 纯函数
+  const parsed = Mineru.parseMineruMiddle({ pdf_info: [
+    { page_idx: 1, para_blocks: [{ type: 'text', lines: [{ spans: [{ content: '第二页' }] }] }] },
+    { page_idx: 0, para_blocks: [
+      { type: 'title', text_level: 2, lines: [{ spans: [{ content: '一、问题' }] }] },
+      { type: 'text', lines: [{ spans: [{ content: '甲，' }, { content: '乙。' }] }, { spans: [{ content: '丙。' }] }] },
+    ] },
+  ] })
+  check('parseMineruMiddle：page_idx→1 基页号、乱序按页排、标题转 Markdown、跨 span 拼接、行间换行',
+    parsed.length === 2 && parsed[0].page === 1 && parsed[0].text === '## 一、问题\n\n甲，乙。\n丙。' && parsed[1].page === 2 && parsed[1].text === '第二页', parsed)
+
+  // 17.3 引擎栅栏
+  Ft.updateOcrSettings(store, { engine: 'deepseek' })
+  let errM0 = null
+  try { await Ft.extractAttachment(store, targetOf('ATTOCRF').ref, targetOf('ATTOCRF').att, { mode: 'mineru', projectId: pid }) } catch (e) { errM0 = e }
+  check('MinerU：引擎非 MinerU 时显式 mode=mineru → 400 提示先切换引擎', !!errM0 && errM0.status === 400 && /切换到 MinerU/.test(errM0.message), errM0 && errM0.message)
+
+  const vSet = Ft.updateOcrSettings(store, { engine: 'mineru' })
+  check('设置可切到 mineru 引擎', vSet.engine === 'mineru' && vSet.mineru.available === true, vSet.engine)
+  let errCloudM = null
+  try { await Ft.extractAttachment(store, targetOf('ATTOCRF').ref, targetOf('ATTOCRF').att, { mode: 'deepseek-ocr', projectId: pid }) } catch (e) { errCloudM = e }
+  check('MinerU：显式 deepseek-ocr 时引擎为 MinerU → 400 提示先切回 DeepSeek OCR', !!errCloudM && errCloudM.status === 400 && /MinerU/.test(errCloudM.message), errCloudM && errCloudM.message)
+
+  // 17.4 路径失效：显式 → 400；auto → needsOcr 带原因
+  Ft.updateOcrSettings(store, { mineruPath: path.join(tmp, 'gone-mineru') })
+  const tgtM = targetOf('ATTOCRF')
+  let errM1 = null
+  try { await Ft.extractAttachment(store, tgtM.ref, tgtM.att, { mode: 'mineru', projectId: pid }) } catch (e) { errM1 = e }
+  check('MinerU：路径失效时显式 mode=mineru → 400 带「MinerU 不可用」', !!errM1 && errM1.status === 400 && /MinerU 不可用/.test(errM1.message), errM1 && errM1.message)
+  Ft.deleteFulltext(store, 'ATTOCRF')
+  const rAutoBad = await Ft.extractAttachment(store, tgtM.ref, tgtM.att, { mode: 'auto', projectId: pid })
+  check('MinerU：路径失效时 auto 遇扫描版 → needsOcr 并附原因（不报 500）', rAutoBad.status === 'needsOcr' && /MinerU/.test(String(rAutoBad.message || '')), rAutoBad)
+
+  // 17.5 正常整篇识别
+  Ft.updateOcrSettings(store, { mineruPath: fakeMineru })
+  srv.reset('ok')
+  Ft.deleteFulltext(store, 'ATTOCRF')
+  const rM = await Ft.extractAttachment(store, tgtM.ref, tgtM.att, { mode: 'mineru', projectId: pid })
+  check('MinerU：直接入队（running / purpose mineru / batches 1 / batchPages 0 / estYuan 0）',
+    rM.status === 'running' && !!rM.jobId && rM.purpose === 'mineru' && rM.batches === 1 && rM.batchPages === 0 && rM.estYuan === 0 && rM.pages === 3, rM)
+  const dM = await waitJob(rM.jobId)
+  const docM = Ft.readFulltext(store, 'ATTOCRF')
+  const stM = await Ft.attachmentFulltextStatus(store, tgtM.att)
+  check('MinerU 任务完成：engine=mineru / message 注明本机免费 / extractor=mineru / 2 页 / 零计费 / 零云端请求',
+    dM.state === 'done' && dM.engine === 'mineru' && /MinerU，本机免费/.test(dM.message || '')
+      && docM && docM.meta.extractor === 'mineru' && docM.meta.pages === 2 && docM.meta.chars > 20
+      && docM.meta.cost.billedPages === 0 && docM.meta.cost.estYuan === 0
+      && docM.meta.ocr.engine === 'mineru' && docM.meta.ocr.purpose === 'mineru' && docM.meta.ocr.pagesReturned === 2
+      && srv.calls.length === 0 && stM.status === 'converted' && stM.extractor === 'mineru',
+    { dM: { state: dM.state, message: dM.message }, meta: docM && docM.meta, calls: srv.calls.length, stM })
+  check('MinerU 派生全文：按 middle.json 页锚点写出两页、标题保留为 Markdown 标题、正文完整',
+    /<!-- wd:page:1 -->/.test(docM.markdown) && /<!-- wd:page:2 -->/.test(docM.markdown)
+      && /# 引言/.test(docM.markdown) && /这是 MinerU 识别出的第一页正文，包含跨 span 拼接。/.test(docM.markdown)
+      && /第二页的正文内容，用于检查页锚点。/.test(docM.markdown), docM.markdown)
+
+  // 17.6 auto 模式遇扫描版且引擎为 MinerU → 直接入队
+  Ft.deleteFulltext(store, 'ATTOCRF')
+  const rMAuto = await Ft.extractAttachment(store, tgtM.ref, tgtM.att, { mode: 'auto', projectId: pid })
+  check('MinerU：auto 模式遇扫描版 → 直接走 MinerU 入队（不返回 needsConfirm）', rMAuto.status === 'running' && rMAuto.purpose === 'mineru' && !!rMAuto.jobId, rMAuto)
+  const dMAuto = await waitJob(rMAuto.jobId)
+  check('MinerU：auto 入队任务完成并写入 mineru 派生全文', dMAuto.state === 'done' && Ft.readFulltext(store, 'ATTOCRF').meta.extractor === 'mineru' && srv.calls.length === 0, dMAuto)
+
+  // 17.7 失败：子进程报错 → failed，不写坏全文；不支持续跑
+  Ft.deleteFulltext(store, 'ATTOCRF')
+  process.env.FAKE_MINERU_MODE = 'fail'
+  const rMFail = await Ft.extractAttachment(store, tgtM.ref, tgtM.att, { mode: 'mineru', projectId: pid })
+  const dMFail = await waitJob(rMFail.jobId)
+  delete process.env.FAKE_MINERU_MODE
+  check('MinerU 失败：任务 failed 并带错误信息、不写派生全文', dMFail.state === 'failed' && /MinerU 识别失败/.test(dMFail.message || '') && !Ft.readFulltext(store, 'ATTOCRF'), dMFail)
+  let errResume = null
+  try { Ft.resumeOcrJob(store, pid, refs, dMFail.jobId, {}) } catch (e) { errResume = e }
+  check('MinerU：不支持续跑，resume 返回 400', !!errResume && errResume.status === 400 && /不支持续跑/.test(errResume.message), errResume && errResume.message)
+
+  // 17.8 缺少 middle.json → failed 且说明原因
+  Ft.deleteFulltext(store, 'ATTOCRF')
+  process.env.FAKE_MINERU_MODE = 'nomiddle'
+  const rMNoMid = await Ft.extractAttachment(store, tgtM.ref, tgtM.att, { mode: 'mineru', projectId: pid })
+  const dMNoMid = await waitJob(rMNoMid.jobId)
+  delete process.env.FAKE_MINERU_MODE
+  check('MinerU：输出缺 *_middle.json → failed 并说明无法按页重建页锚点', dMNoMid.state === 'failed' && /middle\.json/.test(dMNoMid.message || ''), dMNoMid)
+
+  // 还原
+  Ft.updateOcrSettings(store, { engine: 'deepseek', mineruPath: '' })
+  Mineru.__clearMineruDetectCache()
+  check('MinerU：清空路径后设置视图回到未配置', Ft.getOcrSettings(store).mineru.configured === false)
 }
 
 server.close()

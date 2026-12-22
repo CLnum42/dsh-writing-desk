@@ -39,6 +39,7 @@
         collapsed: {},            // 大纲折叠状态：chapterId -> true
         noteFilter: '',
         fileFilter: '',
+        fileTypeFilter: '',
         refFilter: '',
         refCollectionKey: '',     // 引用左栏：当前选中的 Zotero 集合键；'' = 全部文献
         refTypeFilters: [],       // 引用左栏：文献类型筛选（多选 OR，Zotero itemType）

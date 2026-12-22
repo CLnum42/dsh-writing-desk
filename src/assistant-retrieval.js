@@ -12,6 +12,7 @@ import { notePreviewText } from './util.js'
 import { creatorNames, refYear } from './citations.js'
 import { richDocToPlainText } from './shared/rich-text.js'
 import { ASSISTANT_MEMORY_LABELS } from './assistant-memory.js'
+import { cosineSimilarity } from './embeddings.js'
 
 export const RETRIEVAL_VERSION = 'r4-keyword-v2'
 export const RETRIEVAL_MAX_CANDIDATES = 12
@@ -21,6 +22,8 @@ export const RETRIEVAL_TOTAL_CHARS = 8000
 export const RETRIEVAL_OVERLAP_CHARS = 80
 /** 同一个文献全文附件最多进入候选的片段数：避免一篇长文把笔记 / 章节 / 其它文献全挤掉（全文层 P0）。 */
 export const RETRIEVAL_MAX_PER_FULLTEXT_SOURCE = 2
+/** 混合召回（P2）：RRF 平滑常数（越大，排名差的影响越平）。 */
+export const RETRIEVAL_RRF_K = 60
 
 export const RETRIEVAL_SOURCE_ORDER = Object.freeze(['chapter', 'plan', 'outline', 'note', 'annotation', 'ref', 'refFulltext', 'fileChunk'])
 export const RETRIEVAL_SOURCE_LABELS = Object.freeze({
@@ -263,6 +266,66 @@ export function rankRetrievalChunks(index, query, { limit = RETRIEVAL_MAX_CANDID
   return hits.slice(0, Math.max(0, Math.round(Number(limit) || RETRIEVAL_MAX_CANDIDATES)))
 }
 
+/**
+ * 向量召回（P2 混合召回用）：对 chunkVectors（Map<chunkId, number[]>）里的块算余弦相似度，
+ * 低于 minScore 的丢弃（避免语义无关的片段凑数）；无命中返回空。
+ */
+export function rankRetrievalChunksByVector(index, queryVector, chunkVectors, { limit = RETRIEVAL_MAX_CANDIDATES, minScore = 0 } = {}) {
+  const docs = index && Array.isArray(index.chunks) ? index.chunks : []
+  if (!Array.isArray(queryVector) || !queryVector.length || !chunkVectors || typeof chunkVectors.get !== 'function') return []
+  const floor = Number.isFinite(Number(minScore)) ? Number(minScore) : 0
+  const hits = []
+  for (const chunk of docs) {
+    const vec = chunkVectors.get(chunk.chunkId)
+    if (!vec) continue
+    const cos = cosineSimilarity(queryVector, vec)
+    if (!(cos > 0) || cos < floor) continue
+    hits.push({ ...chunk, score: Math.round(cos * 10000) / 10000, vectorScore: Math.round(cos * 10000) / 10000 })
+  }
+  hits.sort((a, b) => b.score - a.score || RETRIEVAL_SOURCE_ORDER.indexOf(a.sourceType) - RETRIEVAL_SOURCE_ORDER.indexOf(b.sourceType) || String(a.chunkId).localeCompare(String(b.chunkId)))
+  return hits.slice(0, Math.max(0, Math.round(Number(limit) || RETRIEVAL_MAX_CANDIDATES)))
+}
+
+/**
+ * RRF 融合：score(chunk) = Σ 1/(k + rank_i)。两路命中的块排最前，单路命中的按各自名次折算。
+ * 保留原 chunk 字段，另附 score（RRF 分）/ rrf / bm25Rank / vectorRank / vectorScore / match。
+ */
+export function fuseRetrievalHits(bm25Hits, vectorHits, { k = RETRIEVAL_RRF_K } = {}) {
+  const kk = Math.max(1, Number(k) || RETRIEVAL_RRF_K)
+  const merged = new Map()
+  const slot = chunk => {
+    const id = chunk && chunk.chunkId
+    if (!id) return null
+    let rec = merged.get(id)
+    if (!rec) { rec = { chunk, rrf: 0, bm25Rank: null, vectorRank: null, vectorScore: null }; merged.set(id, rec) }
+    return rec
+  }
+  ;(Array.isArray(bm25Hits) ? bm25Hits : []).forEach((c, i) => {
+    const rec = slot(c)
+    if (!rec) return
+    rec.bm25Rank = i + 1
+    rec.rrf += 1 / (kk + i + 1)
+  })
+  ;(Array.isArray(vectorHits) ? vectorHits : []).forEach((c, i) => {
+    const rec = slot(c)
+    if (!rec) return
+    rec.vectorRank = i + 1
+    rec.vectorScore = c.vectorScore == null ? c.score : c.vectorScore
+    rec.rrf += 1 / (kk + i + 1)
+  })
+  const out = [...merged.values()].map(rec => {
+    const match = rec.bm25Rank && rec.vectorRank ? 'both' : rec.bm25Rank ? 'keyword' : 'vector'
+    const score = Math.round(rec.rrf * 1000000) / 1000000
+    return { ...rec.chunk, score, rrf: score, match, bm25Rank: rec.bm25Rank, vectorRank: rec.vectorRank, vectorScore: rec.vectorScore }
+  })
+  out.sort((a, b) =>
+    b.rrf - a.rrf
+    || (a.bm25Rank ?? 1e9) - (b.bm25Rank ?? 1e9)
+    || (a.vectorRank ?? 1e9) - (b.vectorRank ?? 1e9)
+    || String(a.chunkId).localeCompare(String(b.chunkId)))
+  return out
+}
+
 function selectionChunk(object) {
   const selection = object && object.selection
   if (!object || object.kind !== 'selection' || !selection || !String(selection.excerpt || '').trim()) return null
@@ -295,7 +358,7 @@ function fixedChunksForObject(index, object) {
 
 function candidateFromChunk(chunk, baseMode, rank, score) {
   const excerpt = String(chunk.text || '').slice(0, RETRIEVAL_CHUNK_CHARS)
-  return {
+  const out = {
     id: `rctx_${sha256(`${chunk.chunkId}|${chunk.hash}|${chunk.text}`).slice(0, 20)}`,
     sourceType: chunk.sourceType, sourceId: chunk.sourceId, chunkId: chunk.chunkId,
     title: chunk.title, locator: chunk.locator, excerpt,
@@ -304,6 +367,8 @@ function candidateFromChunk(chunk, baseMode, rank, score) {
     baseMode, rank, score: score == null ? null : score,
     start: chunk.start == null ? null : chunk.start, end: chunk.end == null ? null : chunk.end,
   }
+  if (chunk.match) out.match = chunk.match
+  return out
 }
 
 /**
@@ -313,7 +378,7 @@ function candidateFromChunk(chunk, baseMode, rank, score) {
 export function buildRetrievalReceipt(index, {
   query = '', object = null, maxCandidates = RETRIEVAL_MAX_CANDIDATES,
   maxIncluded = RETRIEVAL_MAX_INCLUDED, maxChars = RETRIEVAL_CHUNK_CHARS,
-  maxTotalChars = RETRIEVAL_TOTAL_CHARS,
+  maxTotalChars = RETRIEVAL_TOTAL_CHARS, vector = null,
 } = {}) {
   const q = cleanText(query).trim().slice(0, 2000)
   const capCand = Math.max(1, Math.min(50, Math.round(Number(maxCandidates) || RETRIEVAL_MAX_CANDIDATES)))
@@ -331,7 +396,17 @@ export function buildRetrievalReceipt(index, {
   }
   const fixed = fixedChunksForObject(index, object)
   const fixedIds = new Set(fixed.map(c => c.chunkId))
-  const rankedRaw = rankRetrievalChunks(index, q, { limit: capCand * 2 }).filter(c => !fixedIds.has(c.chunkId))
+  const bm25Raw = rankRetrievalChunks(index, q, { limit: capCand * 2 }).filter(c => !fixedIds.has(c.chunkId))
+  // 混合召回（P2，默认关）：BM25 ∪ 向量 Top-K，按 RRF 融合；向量不可用 / 无命中时保持纯 BM25 结果
+  const vectorReady = !!(vector && vector.ok && Array.isArray(vector.queryVector) && vector.chunkVectors)
+  let rankedRaw = bm25Raw
+  let vecHits = []
+  if (vectorReady) {
+    vecHits = rankRetrievalChunksByVector(index, vector.queryVector, vector.chunkVectors, {
+      limit: capCand * 2, minScore: vector.minScore == null ? 0 : vector.minScore,
+    }).filter(c => !fixedIds.has(c.chunkId))
+    if (vecHits.length) rankedRaw = fuseRetrievalHits(bm25Raw, vecHits)
+  }
   // 同一篇文献全文最多 2 条候选：全文进来后不让长文挤掉笔记 / 章节 / 其它文献
   const ranked = []
   const fulltextCounts = new Map()
@@ -343,6 +418,7 @@ export function buildRetrievalReceipt(index, {
     }
     ranked.push(c)
   }
+  const hybridMode = vectorReady && vecHits.length > 0
   const mergedRaw = [
     ...fixed.map(c => ({ chunk: c, baseMode: 'fixed', score: null })),
     ...ranked.map(c => ({ chunk: c, baseMode: 'retrieved', score: c.score })),
@@ -378,12 +454,21 @@ export function buildRetrievalReceipt(index, {
     includedCount: included.filter(c => c.sourceType === sourceType).length,
     omittedCount: omitted.filter(c => c.sourceType === sourceType).length,
   }))
-  return {
-    version: RETRIEVAL_VERSION, indexVersion: index.indexVersion, query: q, queryTokens: queryTokens.slice(0, 40), mode: 'keyword',
+  const receipt = {
+    version: RETRIEVAL_VERSION, indexVersion: index.indexVersion, query: q, queryTokens: queryTokens.slice(0, 40), mode: hybridMode ? 'hybrid' : 'keyword',
     candidates, included, omitted, groups,
     budget: { maxCandidates: capCand, maxIncluded: capInc, maxChars: capChar, maxTotalChars: capTotal, usedChars, includedCount, omittedCount: omitted.length },
     notFound: included.length === 0,
   }
+  if (vector) {
+    receipt.vector = {
+      ok: !!vector.ok, model: vector.model || '', dim: Number(vector.dim) || 0,
+      bm25Hits: bm25Raw.length, vectorHits: vecHits.length,
+      fused: hybridMode, computed: Number(vector.computed) || 0,
+      ...(vector.ok ? {} : { message: vector.message || '向量检索不可用，已回落到关键词检索' }),
+    }
+  }
+  return receipt
 }
 
 export function retrievalObjectLabel(object) {

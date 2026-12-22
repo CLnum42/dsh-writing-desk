@@ -271,6 +271,12 @@ function makeFetch() {
       return awReply(doc, { artifact: art })
     }
     const awArtHit = p.match(/^\/projects\/p1\/assistant\/artifacts\/([\w-]+)$/)
+    if (awArtHit && method === 'DELETE') {
+      server.deletedArtifacts = server.deletedArtifacts || []
+      server.deletedArtifacts.push(awArtHit[1])
+      if (server.paperCards) server.paperCards = server.paperCards.filter(c => c.id !== awArtHit[1])
+      return json({ workspace: {}, removed: true })
+    }
     if (awArtHit && method === 'PATCH') {
       const doc = awDoc(); const art = doc.artifacts.find(a => a.id === awArtHit[1])
       if (!art) return json({ error: '成果不存在' }, 404)
@@ -1001,7 +1007,8 @@ function makeFetch() {
       return json({ status: 'converted', attachmentKey: key, meta: { unit: 'page', extractor: 'pdftotext', pages: 3, chars: 4200, elapsedMs: 120 } })
     }
     if (method === 'GET' && p === '/fulltext/settings') {
-      return json(Object.assign({ limits: { batchPages: [5, 50], concurrency: [1, 4], pricePer1000Pages: 1.5 } }, server.ocrSettings || { engine: 'text-layer-only', hasKey: false, keyMasked: '', confirmMode: 'each', batchPages: 24, purpose: 'text_recognition', baseUrl: 'https://api.deepseek.com' }))
+      const ocrBase = { engine: 'text-layer-only', hasKey: false, keyMasked: '', confirmMode: 'each', batchPages: 24, purpose: 'text_recognition', baseUrl: 'https://api.deepseek.com', mineruPath: '', mineru: { configured: false, available: false, bin: '', name: '', version: '', message: '未配置 MinerU 路径' } }
+      return json(Object.assign({ limits: { batchPages: [5, 50], concurrency: [1, 4], pricePer1000Pages: 1.5 } }, ocrBase, server.ocrSettings || {}))
     }
     if (method === 'PUT' && p === '/fulltext/settings') {
       server.ocrSettings = Object.assign({ engine: 'text-layer-only', hasKey: false, keyMasked: '', confirmMode: 'each', batchPages: 24, purpose: 'text_recognition', baseUrl: 'https://api.deepseek.com' }, server.ocrSettings || {})
@@ -1011,10 +1018,69 @@ function makeFetch() {
       for (const f of ['engine', 'baseUrl', 'purpose', 'batchPages', 'concurrency', 'confirmMode']) if (b[f] !== undefined) server.ocrSettings[f] = b[f]
       if (b.clearKey === true) { server.ocrSettings.hasKey = false; server.ocrSettings.keyMasked = '' }
       else if (typeof b.apiKey === 'string' && b.apiKey.trim()) { server.ocrSettings.hasKey = true; server.ocrSettings.keyMasked = 'sk-…abcd' }
+      if (b.mineruPath !== undefined) {
+        if (/[^A-Za-z0-9_./~-]/.test(String(b.mineruPath))) return json({ error: 'MinerU 路径含非法字符' }, 400)
+        server.ocrSettings.mineruPath = String(b.mineruPath || '')
+        server.ocrSettings.mineru = server.ocrSettings.mineruPath
+          ? { configured: true, available: server.mineruAvailable !== false, bin: server.ocrSettings.mineruPath, name: 'mineru', version: '2.1.0', message: server.mineruAvailable === false ? 'MinerU 不可用：版本探测失败' : 'MinerU 可用（mineru 2.1.0）' }
+          : { configured: false, available: false, bin: '', name: '', version: '', message: '未配置 MinerU 路径' }
+      }
       if (server.ocr && typeof server.ocr === 'object') server.ocr = Object.assign({}, server.ocr, { confirmMode: server.ocrSettings.confirmMode })
-      return json(Object.assign({ limits: { batchPages: [5, 50], concurrency: [1, 4], pricePer1000Pages: 1.5 } }, server.ocrSettings))
+      const ocrBase2 = { engine: 'text-layer-only', hasKey: false, keyMasked: '', confirmMode: 'each', batchPages: 24, purpose: 'text_recognition', baseUrl: 'https://api.deepseek.com', mineruPath: '', mineru: { configured: false, available: false, bin: '', name: '', version: '', message: '未配置 MinerU 路径' } }
+      return json(Object.assign({ limits: { batchPages: [5, 50], concurrency: [1, 4], pricePer1000Pages: 1.5 } }, ocrBase2, server.ocrSettings))
     }
     if (method === 'POST' && p === '/fulltext/ocr/test') return json({ ok: true, latencyMs: 12, message: '连接正常（鉴权通过）' })
+    /* P2 第二批 B：向量检索设置 / 连接测试 */
+    if (method === 'GET' && p === '/embedding/settings') {
+      const embBase = { enabled: false, baseUrl: 'http://127.0.0.1:11434', model: 'bge-m3', hasKey: false, keyMasked: '', minScore: 0.25 }
+      return json(Object.assign(embBase, server.embedSettings || {}))
+    }
+    if (method === 'PUT' && p === '/embedding/settings') {
+      const embBase = { enabled: false, baseUrl: 'http://127.0.0.1:11434', model: 'bge-m3', hasKey: false, keyMasked: '', minScore: 0.25 }
+      server.embedSettings = Object.assign(embBase, server.embedSettings || {})
+      const b = body || {}
+      server.embedSettingsCalls = server.embedSettingsCalls || []
+      server.embedSettingsCalls.push(JSON.parse(JSON.stringify(b)))
+      for (const f of ['enabled', 'baseUrl', 'model']) if (b[f] !== undefined) server.embedSettings[f] = b[f]
+      if (b.baseUrl !== undefined && !/^https?:\/\//.test(String(b.baseUrl))) return json({ error: 'baseUrl 必须是 http(s) 地址' }, 400)
+      if (b.clearKey === true) { server.embedSettings.hasKey = false; server.embedSettings.keyMasked = '' }
+      else if (typeof b.apiKey === 'string' && b.apiKey.trim()) { server.embedSettings.hasKey = true; server.embedSettings.keyMasked = 'sk-…wxyz' }
+      return json(server.embedSettings)
+    }
+    if (method === 'POST' && p === '/embedding/test') {
+      server.embedTestCalls = (server.embedTestCalls || 0) + 1
+      return json(server.embedTestResult || { ok: true, latencyMs: 35, model: 'bge-m3', dim: 1024, message: '连接正常（维度 1024，35 ms）' })
+    }
+    /* P2 第二批 D：按篇摘要卡 paper_card */
+    if (method === 'POST' && p === '/projects/p1/fulltext/paper-card/generate') {
+      server.paperCardGenerateCalls = server.paperCardGenerateCalls || []
+      server.paperCardGenerateCalls.push(JSON.parse(JSON.stringify(body || {})))
+      if (server.paperCardGenerateError) return json({ error: server.paperCardGenerateError }, 400)
+      return json({ draft: Object.assign({ attachmentKey: (body && body.attachmentKey) || '', refKey: 'R_FT', refTitle: '生成式 AI 与翻译研究', model: (body && body.model) || 'deepseek-chat', sourceChars: 4200, truncated: false, payload: { question: 'AI 如何改变翻译研究？', corpus: '12 篇实证研究', method: '系统综述', findings: ['对象转向人机协作', '方法需要语料库支撑'], limitations: '样本以中文期刊为主', quotable: [{ text: '生成式 AI 正在改变翻译研究的对象与方法', page: 1 }] } }, server.paperCardDraft || {}) })
+    }
+    if (method === 'GET' && p.startsWith('/projects/p1/fulltext/paper-cards')) {
+      const q = new URLSearchParams(p.split('?')[1] || '')
+      const refKey = q.get('refKey') || ''
+      const list = (server.paperCards || []).filter(c => !refKey || String((c.payload && c.payload.refKey) || '') === refKey)
+      return json({ cards: JSON.parse(JSON.stringify(list)) })
+    }
+    if (method === 'POST' && p === '/projects/p1/fulltext/paper-cards') {
+      server.paperCardSaveCalls = server.paperCardSaveCalls || []
+      server.paperCardSaveCalls.push(JSON.parse(JSON.stringify(body || {})))
+      server.paperCards = server.paperCards || []
+      const b = body || {}
+      let card = b.artifactId ? server.paperCards.find(c => c.id === b.artifactId) : null
+      const created = !card
+      if (!card) {
+        card = { id: 'pc_mock_' + (server.paperCards.length + 1), sessionId: 'sess_pc', title: '摘要卡 · ' + String(b.refTitle || ''), version: 1, updatedAt: new Date().toISOString(), payload: {} }
+        server.paperCards.push(card)
+      } else {
+        card.version = (card.version || 1) + 1
+        card.updatedAt = new Date().toISOString()
+      }
+      card.payload = Object.assign({}, b.payload || {}, { refKey: b.refKey || 'R_FT', attachmentKey: b.attachmentKey || 'ATT_OK', refTitle: b.refTitle || '生成式 AI 与翻译研究', confirmedAt: new Date().toISOString(), model: b.model || '' })
+      return json({ workspace: {}, artifact: JSON.parse(JSON.stringify(card)), sessionId: card.sessionId, created })
+    }
     if (method === 'GET' && p === '/derived/status') return json(server.derived || { bytes: 2621440, fulltextCount: 3 })
     if (method === 'DELETE' && p === '/derived') {
       const before = server.derived || { bytes: 2621440, fulltextCount: 3 }
@@ -1088,6 +1154,7 @@ const factorySrc = `
     openFulltextReader, openFulltextReaderForAttachment, refFulltextPanel, fulltextFetchStatus, fulltextParseMarkdown,
     fulltextLocatorPage, fulltextLocatorSection, fulltextRowDetail, loadRefFulltextPanel, assistantV2RefNode,
     fulltextOcrConfirmDialog, fulltextOcrStart, fulltextCancelOcr, fulltextStartJobPolling, fulltextJobPollNow, fulltextStopJobPolling, fulltextRangeText, fulltextNoteOcrSettings,
+    fulltextOpenZoteroAnnotation, fulltextFindQuoteRange, fulltextAnnotRanges, fulltextGeneratePaperCard, fulltextOpenPaperCardEditor, fulltextDeletePaperCard, fulltextParseQuotableLines,
     openProjectSettings, openTrashModal, openDataPanel, deleteProjectFlow, patchProjectFlag,
     openNoteHistoryModal, openChapterHistoryModal, refreshBackupHealth,
     openSettingsPanel, showSettingsPanel, gitSyncMessage, openCommitDialog,
@@ -6963,6 +7030,322 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && src01b.includes('.wd-filetable-wrap') && src01b.includes('.wd-filetable-tab') && /\.wd-filetable th, \.wd-filetable td \{[^}]*var\(--wd-border-soft\)/.test(src01b))
   S.data.files = [{ id: 'f_doc', name: '实验报告第三稿.docx', kind: 'docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: 20480, createdAt: '2026-12-20T08:00:00Z', hasText: true },
     { id: 'f_csv', name: '访谈编码表.csv', kind: 'txt', mime: 'text/csv; charset=utf-8', size: 4096, createdAt: '2026-12-21T08:00:00Z', hasText: true }]
+}
+
+/* ── P2 第二批 客户端：MinerU 设置 / 向量检索设置 / 阅读器批注高亮回链 / 按篇摘要卡 ── */
+{
+  client.closeModal(true); await sleep(5)
+  const src18b2 = fs.readFileSync(path.join(dir, '18b-settings.js'), 'utf8')
+
+  /* B-1) 设置中心：MinerU 路径 + 状态 + 引擎下拉 */
+  server.ocrSettings = { engine: 'text-layer-only', hasKey: false, keyMasked: '', confirmMode: 'each', batchPages: 24, purpose: 'text_recognition', baseUrl: 'https://api.deepseek.com', mineruPath: '/opt/mineru/bin/mineru', mineru: { configured: true, available: true, bin: '/opt/mineru/bin/mineru', name: 'mineru', version: '2.1.0', message: 'MinerU 可用（mineru 2.1.0）' } }
+  server.ocrSettingsCalls = []
+  client.openSettingsPanel('fulltext')
+  await sleep(60)
+  let sfB = doc.body.querySelector('.wd-modal')
+  const mPathIn = sfB.querySelector('[data-ocr-mineru-path]')
+  const mSt = sfB.querySelector('[data-ocr-mineru-status]')
+  const mOpt = Array.from(sfB.querySelector('[data-ocr-engine-sel]').querySelectorAll('option')).find(o => o.value === 'mineru')
+  check('P2 设置中心：已配置 MinerU 时路径输入框回填、状态行显示「可用」+ 版本、引擎下拉出现「MinerU（外部 CLI，复杂版式）」且可选',
+    !!mPathIn && (mPathIn.value === '/opt/mineru/bin/mineru' || mPathIn.getAttribute('value') === '/opt/mineru/bin/mineru')
+      && !!mSt && textOf(mSt).includes('可用') && textOf(mSt).includes('2.1.0')
+      && !!mOpt && mOpt.disabled !== true && textOf(mOpt).includes('MinerU（外部 CLI，复杂版式）'),
+    { path: mPathIn && mPathIn.value, st: mSt && textOf(mSt), opt: mOpt && textOf(mOpt) })
+  const engSelB = sfB.querySelector('[data-ocr-engine-sel]')
+  engSelB.value = 'mineru'
+  fire(engSelB, 'change', { target: engSelB })
+  await sleep(50)
+  sfB = doc.body.querySelector('.wd-modal')
+  check('P2 设置中心：切到 MinerU → PUT /fulltext/settings {engine:mineru}，重绘后下拉仍为 mineru',
+    server.ocrSettingsCalls.some(c => c.engine === 'mineru') && sfB.querySelector('[data-ocr-engine-sel]').value === 'mineru',
+    server.ocrSettingsCalls)
+  // 改路径（change 立即提交）
+  const mPathIn2 = sfB.querySelector('[data-ocr-mineru-path]')
+  mPathIn2.value = '/usr/local/bin/mineru'
+  fire(mPathIn2, 'change', { target: mPathIn2 })
+  await sleep(50)
+  check('P2 设置中心：改 MinerU 路径 → PUT /fulltext/settings {mineruPath:"/usr/local/bin/mineru"} 并重绘状态为可用',
+    server.ocrSettingsCalls.some(c => c.mineruPath === '/usr/local/bin/mineru')
+      && textOf(doc.body.querySelector('.wd-modal').querySelector('[data-ocr-mineru-status]')).includes('可用'),
+    server.ocrSettingsCalls)
+  // 不可用状态：选项禁用、状态行带原因
+  server.ocrSettings = Object.assign({}, server.ocrSettings, { mineru: { configured: true, available: false, bin: '/usr/local/bin/mineru', name: '', version: '', message: 'MinerU 不可用：版本探测失败' } })
+  client.closeModal(true); await sleep(5)
+  client.openSettingsPanel('fulltext')
+  await sleep(60)
+  sfB = doc.body.querySelector('.wd-modal')
+  const mOptBad = Array.from(sfB.querySelector('[data-ocr-engine-sel]').querySelectorAll('option')).find(o => o.value === 'mineru')
+  const mStBad = sfB.querySelector('[data-ocr-mineru-status]')
+  check('P2 设置中心：MinerU 不可用时选项禁用，状态行显示不可用原因',
+    !!mOptBad && mOptBad.disabled === true && !!mStBad && textOf(mStBad).includes('不可用') && textOf(mStBad).includes('版本探测失败'),
+    { disabled: mOptBad && mOptBad.disabled, st: mStBad && textOf(mStBad) })
+  // 未配置：不出现 mineru 选项，状态提示未配置
+  server.ocrSettings = { engine: 'text-layer-only', hasKey: false, keyMasked: '', confirmMode: 'each', batchPages: 24, purpose: 'text_recognition', baseUrl: 'https://api.deepseek.com', mineruPath: '', mineru: { configured: false, available: false, bin: '', name: '', version: '', message: '未配置 MinerU 路径' } }
+  client.closeModal(true); await sleep(5)
+  client.openSettingsPanel('fulltext')
+  await sleep(60)
+  sfB = doc.body.querySelector('.wd-modal')
+  const mOptNone = Array.from(sfB.querySelector('[data-ocr-engine-sel]').querySelectorAll('option')).find(o => o.value === 'mineru')
+  check('P2 设置中心：未配置 MinerU 路径时引擎下拉不出现 MinerU 选项，状态行提示未配置',
+    !mOptNone && textOf(sfB.querySelector('[data-ocr-mineru-status]')).includes('未配置'),
+    { opt: mOptNone && textOf(mOptNone), st: sfB.querySelector('[data-ocr-mineru-status]') && textOf(sfB.querySelector('[data-ocr-mineru-status]')) })
+
+  /* B-2) 设置中心：向量检索（默认关 → 开启 / 改模型 / 填 Key / 连通测试 / 清除 Key） */
+  server.embedSettings = { enabled: false, baseUrl: 'http://127.0.0.1:11434', model: 'bge-m3', hasKey: false, keyMasked: '', minScore: 0.25 }
+  server.embedSettingsCalls = []
+  server.embedTestCalls = 0
+  delete server.embedTestResult
+  client.closeModal(true); await sleep(5)
+  client.openSettingsPanel('fulltext')
+  await sleep(60)
+  sfB = doc.body.querySelector('.wd-modal')
+  const eToggle = sfB.querySelector('[data-embed-enabled]')
+  const eBase = sfB.querySelector('[data-embed-base-url]')
+  const eModel = sfB.querySelector('[data-embed-model]')
+  const eTest = sfB.querySelector('[data-embed-test-btn]')
+  check('P2 向量设置：section「向量检索（实验 · 默认关）」存在，开关默认未勾、端点/模型回填默认值、无 Key 时无清除按钮',
+    !!eToggle && eToggle.checked === false && !!eBase && eBase.value === 'http://127.0.0.1:11434' && !!eModel && eModel.value === 'bge-m3'
+      && !!eTest && textOf(sfB).includes('向量检索（实验 · 默认关）') && !sfB.querySelector('[data-embed-key-clear]'),
+    { checked: eToggle && eToggle.checked, base: eBase && eBase.value, model: eModel && eModel.value })
+  eToggle.checked = true
+  fire(eToggle, 'change', { target: eToggle })
+  await sleep(50)
+  check('P2 向量设置：勾选开关 → PUT /embedding/settings {enabled:true}',
+    server.embedSettingsCalls.some(c => c.enabled === true) && server.embedSettings && server.embedSettings.enabled === true,
+    server.embedSettingsCalls)
+  sfB = doc.body.querySelector('.wd-modal')
+  const eModel2 = sfB.querySelector('[data-embed-model]')
+  eModel2.value = 'text-embedding-3-small'
+  fire(eModel2, 'change', { target: eModel2 })
+  await sleep(50)
+  check('P2 向量设置：改模型 → PUT /embedding/settings {model:text-embedding-3-small}',
+    server.embedSettingsCalls.some(c => c.model === 'text-embedding-3-small'), server.embedSettingsCalls)
+  sfB = doc.body.querySelector('.wd-modal')
+  const eKey = sfB.querySelector('[data-embed-key]')
+  eKey.value = 'sk-test-key-123456'
+  fire(eKey, 'change', { target: eKey })
+  await sleep(60)
+  sfB = doc.body.querySelector('.wd-modal')
+  check('P2 向量设置：填 API Key → PUT /embedding/settings {apiKey}（重绘后出现「清除」按钮，Key 不回显）',
+    server.embedSettingsCalls.some(c => c.apiKey === 'sk-test-key-123456') && !!sfB.querySelector('[data-embed-key-clear]')
+      && !String(sfB.querySelector('[data-embed-key]').value || '').includes('sk-test-key'),
+    server.embedSettingsCalls)
+  const eTest2 = sfB.querySelector('[data-embed-test-btn]')
+  fire(eTest2, 'click', { target: eTest2 })
+  await sleep(60)
+  const eRes = doc.body.querySelector('.wd-modal').querySelector('[data-embed-test-result]')
+  check('P2 向量设置：点「测试连接」→ POST /embedding/test，结果行显示模型/维度/耗时',
+    server.embedTestCalls === 1 && !!eRes && textOf(eRes).includes('连接正常') && textOf(eRes).includes('1024'), eRes && textOf(eRes))
+  // 失败结果
+  server.embedTestResult = { ok: false, latencyMs: 0, model: 'bge-m3', dim: 0, message: '连接失败：ECONNREFUSED' }
+  const eTest3 = doc.body.querySelector('.wd-modal').querySelector('[data-embed-test-btn]')
+  fire(eTest3, 'click', { target: eTest3 })
+  await sleep(60)
+  const eResBad = doc.body.querySelector('.wd-modal').querySelector('[data-embed-test-result]')
+  check('P2 向量设置：连接失败时结果行显示失败原因（不抛错）', !!eResBad && textOf(eResBad).includes('连接失败') && textOf(eResBad).includes('ECONNREFUSED'), eResBad && textOf(eResBad))
+  delete server.embedTestResult
+  // 清除 Key
+  const eClear = doc.body.querySelector('.wd-modal').querySelector('[data-embed-key-clear]')
+  fire(eClear, 'click', { target: eClear })
+  await sleep(60)
+  check('P2 向量设置：点「清除」→ PUT /embedding/settings {clearKey:true}，重绘后清除按钮消失',
+    server.embedSettingsCalls.some(c => c.clearKey === true) && !doc.body.querySelector('.wd-modal').querySelector('[data-embed-key-clear]'),
+    server.embedSettingsCalls)
+  const src12dB = fs.readFileSync(path.join(dir, '12d-fulltext.js'), 'utf8')
+  const src01dB = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
+  check('P2 设置中心代码落点：搜索索引收录 MinerU 路径（fulltext.mineruPath）与向量检索（fulltext.embedding），文案含 magic-pdf / Embedding',
+    src18b2.includes("label: 'MinerU 路径（外部 CLI）'") && src18b2.includes("key: 'fulltext.mineruPath'")
+      && src18b2.includes("key: 'fulltext.embedding'") && src18b2.includes('magic-pdf') && src18b2.includes('embedding'))
+  check('P2 第二批样式落点：01d 含 .wd-ft-annot / .wd-ft-annotlegend / .wd-ft-pageannot / .wd-ft-pcard / .wd-ft-pceditor 且使用 --wd-* 令牌',
+    src01dB.includes('.wd-ft-annot {') && src01dB.includes('.wd-ft-annotlegend') && src01dB.includes('.wd-ft-pageannot')
+      && src01dB.includes('.wd-ft-pcard-card') && src01dB.includes('.wd-ft-pceditor') && /\.wd-ft-annot \{[^}]*var\(--wd-accent\)/.test(src01dB))
+  client.closeModal(true); await sleep(5)
+
+  /* C) 阅读器批注高亮回链（doc.annotations → 正文 mark → 点击 Zotero 批注链接；搜索时临时让位、清空后恢复） */
+  const refPC = {
+    key: 'R_PC', itemType: 'journalArticle', title: '生成式 AI 与翻译研究',
+    creators: [{ lastName: '王', firstName: '明', creatorType: 'author' }], date: '2025', publication: '外语电化教学',
+    attachments: [{ key: 'ATT_PC', filename: 'pc.pdf', contentType: 'application/pdf', size: 1000 }],
+    attachmentKeys: ['ATT_PC'], pdfKey: 'ATT_PC',
+  }
+  S.data.refs = [JSON.parse(JSON.stringify(refPC))]
+  server.fulltextStatus.R_PC = [{ attachmentKey: 'ATT_PC', refKey: 'R_PC', refTitle: refPC.title, kind: 'pdf', filename: 'pc.pdf', status: 'converted', pages: 3, chars: 4200, unit: 'page', extractor: 'pdftotext', elapsedMs: 120 }]
+  const pcMd = '<!-- wd:page:1 -->\n生成式 AI 正在改变翻译研究的对象与方法。\n\n<!-- wd:page:2 -->\n翻译教学的核心是判断力。\nAI 助手可以帮助定位资料。\n\n<!-- wd:page:3 -->\n结论：工具服务于写作者。'
+  server.fulltextDocs.ATT_PC = {
+    attachmentKey: 'ATT_PC', refKey: 'R_PC', refTitle: refPC.title, pdfKey: 'ATT_PC',
+    meta: { unit: 'page', extractor: 'pdftotext', pages: 3, chars: 4200, elapsedMs: 120 }, markdown: pcMd,
+    annotations: [
+      { annotationId: 'ANNO_P1', page: 2, color: '#ffd400', type: 'highlight', quote: '翻译教学的核心是判断力', comment: '呼应我的课程改革', itemKey: 'R_PC', noteId: 'n1' },
+      { annotationId: 'ANNO_P2', page: 3, color: '#5fb236', type: 'highlight', quote: '工具服务于写作者。', comment: '', itemKey: 'R_PC', noteId: 'n2' },
+      { annotationId: 'ANNO_P3', page: 1, color: '', type: 'highlight', quote: '正文里找不到的句子', comment: '', itemKey: 'R_PC', noteId: 'n3' },
+    ],
+  }
+  check('P2 批注纯函数：忽略空白/全半角找 quote；短于 4 字的 quote 不标；重叠批注只取先命中的',
+    client.fulltextFindQuoteRange('翻译教学的核心是判断力。', '翻译 教学的核心 是判断力') !== null
+      && (() => { const r = client.fulltextFindQuoteRange('翻译教学的核心是判断力。', '教学的核心是判断力'); return r && r.start === 2 && r.end === 11 })()
+      && client.fulltextFindQuoteRange('abc', 'a') === null
+      && client.fulltextAnnotRanges('翻译教学的核心是判断力。', [{ annotationId: 'A', quote: '翻译教学的核心' }, { annotationId: 'B', quote: '核心是判断力' }, { annotationId: 'C', quote: '判断力' }]).length === 1,
+    client.fulltextAnnotRanges('翻译教学的核心是判断力。', [{ annotationId: 'A', quote: '翻译教学的核心' }, { annotationId: 'B', quote: '核心是判断力' }]))
+  check('P2 批注回链 URL：fulltextOpenZoteroAnnotation 生成 zotero://open-pdf/...?page=N&annotation=ID',
+    (() => {
+      calls.length = 0
+      client.fulltextOpenZoteroAnnotation('ATT_PC', 2, 'ANNO_P1')
+      const oc = calls.find(c => c.method === 'POST' && c.path === '/projects/p1/open')
+      return !!oc && oc.body && oc.body.kind === 'url' && oc.body.id === 'zotero://open-pdf/library/items/ATT_PC?page=2&annotation=ANNO_P1'
+    })(), calls.slice(-2))
+
+  await client.openFulltextReader('ATT_PC', {})
+  await sleep(30)
+  let annoReader = doc.body.querySelector('.wd-ft-reader')
+  const annoMarks = annoReader ? annoReader.querySelectorAll('.wd-ft-annot') : []
+  check('P2 批注高亮：正文中能对上的 2 条批注渲染为 <mark class="wd-ft-annot">，对不上的 1 条不标',
+    !!annoReader && annoMarks.length === 2
+      && annoMarks.map(m => m.getAttribute('data-ft-annot')).join(',') === 'ANNO_P1,ANNO_P2'
+      && textOf(annoMarks[0]) === '翻译教学的核心是判断力' && textOf(annoMarks[1]) === '工具服务于写作者。'
+      && annoMarks[0].getAttribute('data-ft-annot-page') === '2' && annoMarks[1].getAttribute('data-ft-annot-page') === '3',
+    annoMarks.map(m => [m.getAttribute('data-ft-annot'), textOf(m)]))
+  check('P2 批注高亮：mark 的 title 带页码与评论摘要；工具栏有「Zotero 批注 N」图例；有批注的页栏出现「批注 N」',
+    !!annoMarks[0] && /第 2 页/.test(String(annoMarks[0].title || '')) && /呼应我的课程改革/.test(String(annoMarks[0].title || ''))
+      && !!annoReader.querySelector('[data-ft-annot-count="3"]') && textOf(annoReader.querySelector('[data-ft-annot-count]')).includes('Zotero 批注 3')
+      && !!annoReader.querySelector('[data-ft-page="2"]')
+      && !!annoReader.querySelector('[data-ft-page="2"]').querySelector('[data-ft-page-annot="1"]')
+      && textOf(annoReader.querySelector('[data-ft-page="2"]').querySelector('[data-ft-page-annot]')).includes('批注 1'),
+    { legend: annoReader.querySelector('[data-ft-annot-legend]') && textOf(annoReader.querySelector('[data-ft-annot-legend]')), tip: annoMarks[0] && annoMarks[0].title })
+  calls.length = 0
+  if (annoMarks[0]) fire(annoMarks[0], 'click', { target: annoMarks[0] })
+  await sleep(20)
+  const annoOpen = calls.find(c => c.method === 'POST' && c.path === '/projects/p1/open')
+  check('P2 批注回链：点正文高亮 → 打开 Zotero 批注（zotero://open-pdf/library/items/ATT_PC?page=2&annotation=ANNO_P1）',
+    !!annoOpen && annoOpen.body && annoOpen.body.kind === 'url' && annoOpen.body.id === 'zotero://open-pdf/library/items/ATT_PC?page=2&annotation=ANNO_P1', annoOpen)
+  // 搜索时高亮让位给查找命中，清空搜索后批注高亮恢复
+  const annoSearch = annoReader.querySelector('[data-ft-search]')
+  annoSearch.value = '判断力'
+  fire(annoSearch, 'input', { target: annoSearch })
+  const hitsDuring = annoReader.querySelectorAll('.wd-ft-hit').length
+  const marksDuring = annoReader.querySelectorAll('.wd-ft-annot').length
+  annoSearch.value = ''
+  fire(annoSearch, 'input', { target: annoSearch })
+  const marksAfter = annoReader.querySelectorAll('.wd-ft-annot').length
+  check('P2 批注高亮 × 页内搜索：搜索命中时批注底色暂隐（显示查找高亮），清空搜索后批注高亮恢复 2 处',
+    hitsDuring >= 1 && marksDuring === 0 && marksAfter === 2, { hitsDuring, marksDuring, marksAfter })
+  client.closeModal(true); await sleep(5)
+
+  /* D) 按篇摘要卡 paper_card：生成草稿 → 可编辑确认 → 保存 → 编辑 → 删除 */
+  delete S.ui.model
+  S.ui.model = { provider: 'deepseek', model: 'deepseek-chat' }
+  server.paperCards = []
+  server.paperCardGenerateCalls = []
+  server.paperCardSaveCalls = []
+  server.paperCardGenerateError = ''
+  delete server.deletedArtifacts
+  const detPC = client.renderRefDetail('R_PC')
+  await sleep(60)
+  const pcardBox = detPC.querySelector('.wd-ft-pcard')
+  const pcardGenBtn = pcardBox && pcardBox.querySelector('[data-ft-pcard-gen="R_PC"]')
+  check('P2 摘要卡：文献详情「附件全文」下渲染「文献摘要卡」区：有已转全文附件时「生成摘要卡」可点，无卡时显示空态',
+    !!pcardBox && !!pcardGenBtn && pcardGenBtn.disabled !== true && textOf(pcardGenBtn).includes('生成摘要卡')
+      && !!pcardBox.querySelector('[data-ft-pcard-empty]') && textOf(pcardBox).includes('文献摘要卡')
+      && calls.some(c => c.method === 'GET' && c.path === '/projects/p1/fulltext/paper-cards?refKey=R_PC'),
+    { box: pcardBox && textOf(pcardBox).slice(0, 160), calls: calls.slice(-3).map(c => c.path) })
+  fire(pcardGenBtn, 'click', { target: pcardGenBtn })
+  await sleep(60)
+  let pcModal = doc.body.querySelector('.wd-modal')
+  const pcEditor = pcModal && pcModal.querySelector('[data-ft-pc-editor]')
+  check('P2 摘要卡：点「生成摘要卡」→ POST /fulltext/paper-card/generate {attachmentKey:ATT_PC, provider:deepseek, model:deepseek-chat}，打开「确认摘要卡（可编辑）」弹窗',
+    server.paperCardGenerateCalls.length === 1 && server.paperCardGenerateCalls[0].attachmentKey === 'ATT_PC'
+      && server.paperCardGenerateCalls[0].provider === 'deepseek' && server.paperCardGenerateCalls[0].model === 'deepseek-chat'
+      && !!pcEditor && textOf(pcModal).includes('确认摘要卡（可编辑）'),
+    { calls: server.paperCardGenerateCalls, title: pcModal && textOf(pcModal).slice(0, 80) })
+  const valOf = el => (el && (el.value || el.getAttribute('value')) || '')
+  const fQ = pcEditor && pcEditor.querySelector('[data-ft-pc-field="question"]')
+  const fFind = pcEditor && pcEditor.querySelector('[data-ft-pc-field="findings"]')
+  const fQuot = pcEditor && pcEditor.querySelector('[data-ft-pc-field="quotable"]')
+  check('P2 摘要卡编辑弹窗：6 个字段（研究问题 / 语料 / 方法 / 主要发现 / 局限 / 可引用句）回填 AI 草稿，findings 每行一条、quotable 带「| 页码」',
+    !!fQ && valOf(fQ).includes('AI 如何改变翻译研究？') && !!fFind && valOf(fFind).split('\n').length === 2
+      && !!fQuot && valOf(fQuot).includes('生成式 AI 正在改变翻译研究的对象与方法 | 1')
+      && !!pcEditor.querySelector('[data-ft-pc-field="corpus"]') && !!pcEditor.querySelector('[data-ft-pc-field="method"]') && !!pcEditor.querySelector('[data-ft-pc-field="limitations"]'),
+    { q: fQ && valOf(fQ), findings: fFind && valOf(fFind), quotable: fQuot && valOf(fQuot) })
+  fQ.value = '（作者修订）AI 如何改变翻译研究？'
+  fFind.value = '对象转向人机协作\n方法需要语料库支撑\n新增第三条发现'
+  fQuot.value = '生成式 AI 正在改变翻译研究的对象与方法 | 1\n第二句可引用的话 | 3\n没有页码的句子'
+  const pcSave = pcModal.querySelector('[data-ft-pc-save]')
+  fire(pcSave, 'click', { target: pcSave })
+  await sleep(80)
+  const saveCall = server.paperCardSaveCalls[0]
+  check('P2 摘要卡：点「保存摘要卡」→ POST /fulltext/paper-cards（payload 为编辑后的字段；findings 按行拆分；quotable 解析「原句 | 页码」，无页码为 null；首次不带 artifactId）',
+    server.paperCardSaveCalls.length === 1 && !!saveCall && saveCall.attachmentKey === 'ATT_PC' && saveCall.refKey === 'R_PC'
+      && saveCall.artifactId === undefined && saveCall.model === 'deepseek-chat'
+      && saveCall.payload.question === '（作者修订）AI 如何改变翻译研究？'
+      && saveCall.payload.findings.length === 3 && saveCall.payload.findings[2] === '新增第三条发现'
+      && saveCall.payload.quotable.length === 3 && saveCall.payload.quotable[1].page === 3 && saveCall.payload.quotable[2].page === null,
+    saveCall)
+  const detPC2 = client.renderRefDetail('R_PC')
+  await sleep(60)
+  const pcBox2 = detPC2.querySelector('.wd-ft-pcard')
+  const cardEl = pcBox2 && pcBox2.querySelector('[data-ft-pcard-card="pc_mock_1"]')
+  check('P2 摘要卡：保存后弹窗关闭、文献详情摘要卡区渲染卡片（标题 + 模型徽标 + 编辑/删除；研究问题 / 主要发现列表 / 可引用句带「（第 N 页）」），按钮文案变「重新生成」',
+    !doc.body.querySelector('.wd-overlay') && !!cardEl
+      && textOf(cardEl).includes('生成式 AI 与翻译研究') && textOf(cardEl).includes('deepseek-chat')
+      && textOf(cardEl).includes('（作者修订）AI 如何改变翻译研究？')
+      && !!cardEl.querySelector('[data-ft-pc-findings]') && cardEl.querySelectorAll('[data-ft-pc-findings] li').length === 3
+      && textOf(cardEl).includes('生成式 AI 正在改变翻译研究的对象与方法（第 1 页）') && textOf(cardEl).includes('没有页码的句子')
+      && !!cardEl.querySelector('[data-ft-pcard-edit="pc_mock_1"]') && !!cardEl.querySelector('[data-ft-pcard-del="pc_mock_1"]')
+      && textOf(pcBox2.querySelector('[data-ft-pcard-gen="R_PC"]')).includes('重新生成'),
+    { card: cardEl && textOf(cardEl).slice(0, 200), overlay: !!doc.body.querySelector('.wd-overlay') })
+
+  // 编辑已有卡 → 带 artifactId 更新（同一张）
+  const pcEditBtn = cardEl && cardEl.querySelector('[data-ft-pcard-edit="pc_mock_1"]')
+  fire(pcEditBtn, 'click', { target: pcEditBtn })
+  await sleep(30)
+  pcModal = doc.body.querySelector('.wd-modal')
+  const pcEditor2 = pcModal && pcModal.querySelector('[data-ft-pc-editor]')
+  check('P2 摘要卡：点「编辑」→ 打开「编辑摘要卡」弹窗并回填当前内容',
+    !!pcEditor2 && textOf(pcModal).includes('编辑摘要卡')
+      && valOf(pcEditor2.querySelector('[data-ft-pc-field="question"]')).includes('（作者修订）'),
+    pcModal && textOf(pcModal).slice(0, 60))
+  const fQ2 = pcEditor2.querySelector('[data-ft-pc-field="question"]')
+  fQ2.value = '（二次修订）AI 如何改变翻译教学评价？'
+  const pcSave2 = pcModal.querySelector('[data-ft-pc-save]')
+  fire(pcSave2, 'click', { target: pcSave2 })
+  await sleep(80)
+  const saveCall2 = server.paperCardSaveCalls[1]
+  const detPC3 = client.renderRefDetail('R_PC')
+  await sleep(60)
+  const cardEl2 = detPC3.querySelector('[data-ft-pcard-card="pc_mock_1"]')
+  check('P2 摘要卡：编辑保存带 artifactId=pc_mock_1（更新同一张，不新增卡），卡片显示修订后的研究问题',
+    server.paperCardSaveCalls.length === 2 && !!saveCall2 && saveCall2.artifactId === 'pc_mock_1'
+      && server.paperCards.length === 1 && server.paperCards[0].version === 2
+      && !!cardEl2 && textOf(cardEl2).includes('（二次修订）AI 如何改变翻译教学评价？'),
+    { call: saveCall2 && saveCall2.artifactId, cards: server.paperCards.length, text: cardEl2 && textOf(cardEl2).slice(0, 120) })
+
+  // 删除 → DELETE /assistant/artifacts/pc_mock_1，列表回到空态
+  const pcDelBtn = cardEl2 && cardEl2.querySelector('[data-ft-pcard-del="pc_mock_1"]')
+  fire(pcDelBtn, 'click', { target: pcDelBtn })
+  await sleep(80)
+  const detPC4 = client.renderRefDetail('R_PC')
+  await sleep(60)
+  const pcBox4 = detPC4.querySelector('.wd-ft-pcard')
+  check('P2 摘要卡：点「删除」→ DELETE /projects/p1/assistant/artifacts/pc_mock_1，面板回到空态（可再次生成）',
+    (server.deletedArtifacts || []).includes('pc_mock_1') && server.paperCards.length === 0
+      && !!pcBox4.querySelector('[data-ft-pcard-empty]') && textOf(pcBox4).includes('生成摘要卡'),
+    { deleted: server.deletedArtifacts, box: pcBox4 && textOf(pcBox4).slice(0, 120) })
+
+  // 生成失败：后端 400（未提取全文）→ 不开弹窗、卡片区仍为空态
+  server.paperCardGenerateError = '这篇文献还没有提取全文：请先在「附件全文」里提取全文或 OCR，再生成摘要卡'
+  const detPC5 = client.renderRefDetail('R_PC')
+  await sleep(60)
+  const genBtn5 = detPC5.querySelector('[data-ft-pcard-gen="R_PC"]')
+  fire(genBtn5, 'click', { target: genBtn5 })
+  await sleep(60)
+  check('P2 摘要卡：生成失败（400 未提取全文）不打开确认弹窗，空态仍在，按钮恢复可点',
+    !doc.body.querySelector('.wd-overlay') && server.paperCardGenerateCalls.length === 2
+      && !!detPC5.querySelector('[data-ft-pcard-empty]') && detPC5.querySelector('[data-ft-pcard-gen="R_PC"]').disabled !== true,
+    { overlay: !!doc.body.querySelector('.wd-overlay'), calls: server.paperCardGenerateCalls.length })
+  server.paperCardGenerateError = ''
+  // 纯函数：编辑弹窗每行「原句 | 页码」解析
+  check('P2 摘要卡纯函数：fulltextParseQuotableLines 支持 | 与 ｜ 分隔、纯数字页码',
+    JSON.stringify(client.fulltextParseQuotableLines('甲句 | 2\n乙句｜12\n丙句')) === JSON.stringify([{ text: '甲句', page: 2 }, { text: '乙句', page: 12 }, { text: '丙句', page: null }]),
+    client.fulltextParseQuotableLines('甲句 | 2\n乙句｜12\n丙句'))
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)
