@@ -534,11 +534,8 @@
       const title = boardColTitle(key)
       const sections = boardPlanSections(key)
       const rootNode = hit.node
-      // 打开即完成旧数据迁移（plan 纯文本 + noteIds → planDoc），再统计范围笔记数
+      // 打开即完成旧数据迁移（plan 纯文本 + noteIds → planDoc）
       sections.forEach(sec => { if (typeof boardPlanEnsureDoc === 'function') boardPlanEnsureDoc(sec.node) })
-      const scopeRefs = new Set()
-      sections.forEach(sec => { for (const id of (typeof boardPlanRefIds === 'function' ? boardPlanRefIds(sec.node) : [])) scopeRefs.add(id) })
-      const totalNotes = scopeRefs.size
       const chrome = typeof boardPlanBuildChrome === 'function' ? boardPlanBuildChrome(hit, sections) : { top: null, foot: null }
 
       // 中栏标题：只显示作者写的节点标题（不带自动派生编号），可直接编辑并实时同步到左侧大纲与自动保存
@@ -624,7 +621,6 @@
         h('div', { class: 'wd-scroll wd-plan-scroll', 'data-scroll-key': 'org-plan' },
           h('header', { class: 'wd-board-head' },
             titleInput,
-            h('span', { class: 'wd-mat-count', title: '本范围（含下级）挂载的笔记数' }, String(totalNotes)),
             h('span', { class: 'grow' }),
             h('button', {
               class: 'wd-iconbtn',
@@ -663,15 +659,36 @@
       return S.ui.boardHideUsed ? list.filter(n => !usageOf('note', n.id).length) : list
     }
 
+    /** ② 右栏卡片时间：今天写「今天 HH:mm」，更早用短日期（与 ① 清单同一口径，不再每条都顶着一串数字）。 */
+    function boardNoteTime(iso) {
+      if (!iso) return ''
+      const d = new Date(iso)
+      if (Number.isNaN(d.getTime())) return ''
+      const now = new Date()
+      if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()) {
+        const p = n => String(n).padStart(2, '0')
+        return `今天 ${p(d.getHours())}:${p(d.getMinutes())}`
+      }
+      return fmtTime(iso)
+    }
+
     function boardPoolItems(list, key, canDrop) {
       const poolHasNotes = (typeof authorNotes === 'function' ? authorNotes().length : S.data.notes.length) > 0
-      if (!poolHasNotes) return emptyState({ icon: 'note', title: '还没有笔记', hint: '可以点「新建」从零写一条，点「导入」从 Zotero / 本机导入，或先去 ① 素材的「批注」把有用的批注转为笔记。' })
+      if (!poolHasNotes) return emptyState({ icon: 'note', title: '还没有笔记', hint: '点右上角 ⋯ 里的「新建笔记」从零写一条，或「导入笔记」从 Zotero / 本机导入；也可以先去 ① 素材的「批注」把有用的批注转为笔记。' })
       if (!list.length) return emptyState({ icon: S.ui.boardHideUsed ? 'check' : 'search', title: S.ui.boardHideUsed ? '没有未归类的笔记。' : '没有匹配的笔记。' })
-      return list.map(n => boardPoolRow(n, key, canDrop))
+      // 同一来源连续出现时，后续卡片不再重复来源行（与 ① 素材清单同一套去重口径）
+      let prevSrc = null
+      return list.map(n => {
+        const src = boardSourceLabel(n) || ''
+        const hideSource = !!src && src === prevSrc
+        prevSrc = src || null
+        return boardPoolRow(n, key, canDrop, { hideSource })
+      })
     }
 
     /** 右栏的一行：可拖到中栏对应小节（= 挂到该节点），行尾 ＋ / ✓ 是键盘可达的同一动作（挂到当前选中节点）。 */
-    function boardPoolRow(n, key, canDrop) {
+    function boardPoolRow(n, key, canDrop, opts) {
+      const o = opts || {}
       const color = noteColorOf(n)
       const inChapter = !!key && boardChapterNoteIds(key).includes(n.id)
       const inScope = !!key && boardScopeNodeIds(key).some(k => boardChapterNoteIds(k).includes(n.id))
@@ -689,7 +706,7 @@
         h('div', { class: 'wd-li-main' },
           h('div', { class: 't' }, lead),
           preview ? h('div', { class: 'x wd-note-preview' }, preview) : null,
-          noteCardSourceLine(n),
+          o.hideSource ? null : noteCardSourceLine(n),
           h('div', { class: 's' },
             color ? colorSwatch(color, 9) : null,
             noteAiSummaryText(n) ? h('span', { class: 'wd-badge wd-badge-accent', title: '主行是 AI 生成的内容摘要' }, 'AI 摘要') : null,
@@ -699,13 +716,13 @@
                 : n.kind === 'file-block' ? h('span', { class: 'wd-badge wd-badge-accent', title: (n.source && n.source.fileName) || '' }, '文件段落')
                   : n.kind === 'image-note' ? h('span', { class: 'wd-badge wd-badge-accent', title: (n.source && n.source.fileName) || '' }, '图片')
                     : n.source && n.source.kind === 'local-file' ? h('span', { class: 'wd-badge wd-badge-accent', title: n.source.fileName || '' }, '导入文档')
-                      : h('span', { class: 'wd-badge' }, '笔记'),
+                      : null,
             isNoteTruncated(n) ? h('span', { class: 'wd-badge wd-badge-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常') : null,
             n.edited ? h('span', { class: 'wd-badge wd-badge-warn', title: '你手动修改过，重新导入 Zotero 时会保留你的修改' }, '已修改') : null,
             inScope ? h('span', { class: 'wd-badge wd-badge-ok', title: inChapter ? `已经挂在「${boardColTitle(key)}」` : '已经挂在当前大纲范围内的小节下' }, inChapter ? '在本章' : '在本节') : null,
             others.length ? h('span', { class: 'wd-badge', title: '已挂在：' + others.map(x => x.node.title || '未命名章节').join('、') }, `已用于 ${others.length} 章`) : null,
             (n.tags || []).slice(0, 2).map(t => h('span', null, '#' + t)),
-            h('span', null, fmtTime(n.updatedAt)),
+            h('span', null, boardNoteTime(n.updatedAt)),
           ),
         ),
         key ? h('button', {
@@ -789,26 +806,28 @@
         saveUiPrefs()
         if (libListRefresh) libListRefresh()
       })
+      // 新建 / 导入低频（② 的主任务是「把已有笔记挂到节点」），收进栏头 ⋯；工具区只留筛选与排序
+      const moreBtn = h('button', {
+        class: 'wd-iconbtn', type: 'button',
+        title: '更多：新建笔记 / 导入笔记', 'aria-label': '更多：新建笔记 / 导入笔记',
+        'aria-haspopup': 'menu',
+        onClick: e => openMenu(e.currentTarget, [
+          { label: '新建笔记', icon: 'plus', onClick: () => openLibDetail('note', null) },
+          { label: '导入笔记…', icon: 'download', onClick: () => openImportPanel() },
+        ], 'right'),
+      }, ic('more', 14))
       const col = h('section', { class: 'wd-org-pool', 'aria-label': '素材笔记', style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' } },
         renderPaneHeader({
           title: '素材笔记', titleClass: 'wd-org-head-t', className: 'wd-org-head',
           scope: '全部章节', scopeTitle: '范围：全部章节（所有章节可用的笔记）',
           meta: countEl,
-          actions: h('label', { class: 'wd-picker-check' }, hideUsed, '只看未归类'),
+          actions: [h('label', { class: 'wd-picker-check' }, hideUsed, '只看未归类'), moreBtn],
           onClose: () => togglePane('right'), closeTitle: '收起右栏面板', closeKey: 'board-pool',
         }),
         h('div', { class: 'wd-left-tools' },
           search,
           kindSel,
           sortSel,
-          h('button', { class: 'wd-btn wd-btn-sm', title: '新建一条空白笔记，直接开始写', onClick: () => openLibDetail('note', null) }, ic('plus', 13), '新建'),
-          h('button', {
-            class: 'wd-btn wd-btn-sm',
-            title: '从 Zotero 文献或资料（本机文件）导入笔记…',
-            'aria-haspopup': 'dialog',
-            dataset: { openImport: '1' },
-            onClick: () => openImportPanel(),
-          }, ic('download', 13), '导入'),
         ),
         colorHost,
         listEl,

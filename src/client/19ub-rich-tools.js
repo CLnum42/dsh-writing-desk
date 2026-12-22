@@ -362,15 +362,9 @@ function buildRichHistoryBar(target) {
   const saveBtn = makeBtn('save', saveTitle, 'save')
   const undoBtn = makeBtn('undo', '撤销键入（⌘Z）', 'undo')
   const redoBtn = makeBtn('redo', '重做键入（⇧⌘Z）', 'redo')
-  const histBtn = makeBtn('history', '本章修订历史（找回误改 / 误删前的内容）', 'chapter-history')
-  histBtn.addEventListener('click', () => {
-    const cur = target()
-    const ch = cur && cur.chapter
-    if (ch && ch.id) openChapterHistoryModal(ch.id)
-    else toast('当前没有打开的章节', 'warn')
-  })
+  // 「本章修订历史」低频，移入工具条的 ⋯ 菜单（见 buildRichCommandToolbar / buildRichPlanToolbar），顶行只留保存 / 撤销 / 重做
   const bar = h('div', { class: 'wd-history-bar', role: 'group', 'aria-label': '保存与撤销重做' },
-    saveBtn, undoBtn, redoBtn, histBtn)
+    saveBtn, undoBtn, redoBtn)
 
   const setBtnIcon = (btn, name) => {
     for (const ch of Array.from(btn.children || [])) { try { btn.removeChild(ch) } catch { /* ignore */ } }
@@ -465,7 +459,6 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel) {
   let insertBtn = null
   let refBtn = null
   let commentBtn = null
-  let searchBtn = null
   const paint = () => {
     try {
       const cur = target()
@@ -491,14 +484,6 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel) {
         insertBtn.title = tip
         insertBtn.setAttribute('aria-label', tip)
       }
-      if (searchBtn) {
-        const findOpen = !!(cur && cur.handle && typeof richEditorFindBarOpen === 'function' && richEditorFindBarOpen(cur.handle))
-        searchBtn.classList.toggle('on', findOpen)
-        searchBtn.setAttribute('aria-pressed', findOpen ? 'true' : 'false')
-        const findTip = findOpen ? '关闭查找 / 替换（Esc）' : '查找 / 替换当前章节（⌘F）'
-        searchBtn.title = findTip
-        searchBtn.setAttribute('aria-label', findTip)
-      }
       // 顶行历史按钮与工具栏共享同一份编辑器状态
       paintRichHistoryBars()
     } catch { /* ignore */ }
@@ -514,25 +499,32 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel) {
   const cmd = name => withTarget(cur => execRichEditorCommand(cur.handle, name))
   const restoreFocus = () => { const cur = target(); if (cur && cur.handle) { try { cur.handle.focus() } catch { /* ignore */ } } }
 
-  // 编辑工具
-  searchBtn = richToolbarButton(ic('search', 13), '查找 / 替换当前章节（⌘F）', () => {
+  // 编辑工具：低频的查找 / 清除格式 / 链接 / 修订历史统一收进「⋯」，工具条不再排一串小图标
+  const runFind = () => {
     const cur = target()
     if (!cur || !cur.handle) return
     openCurrentEditorFindBar(cur.handle, true)
     paint()
-  }, null, 'wd-rich-icon')
-  searchBtn.setAttribute('data-rich-action', 'find')
-  searchBtn.setAttribute('aria-pressed', 'false')
-  const clearBtn = richToolbarButton(ic('clearFormat', 13), '清除格式（清除所选文字的格式）', cmd('clear'), null, 'wd-rich-icon')
-  clearBtn.setAttribute('data-rich-action', 'clear')
-  const moreBtn = richToolbarButton(ic('more', 14), '更多编辑操作', () => {
+  }
+  const runHistory = () => {
+    const cur = target()
+    const ch = cur && cur.chapter
+    if (ch && ch.id) openChapterHistoryModal(ch.id)
+    else toast('当前没有打开的章节', 'warn')
+  }
+  const moreBtn = richToolbarButton(ic('more', 14), '更多编辑操作（查找 / 清除格式 / 链接 / 修订历史）', () => {
     openRichToolbarMenu(moreBtn, [
+      { label: '查找 / 替换…', desc: '在当前章节里查找、替换（⌘F）', action: runFind },
+      { label: '清除格式', desc: '清除所选文字的格式', action: cmd('clear') },
       { label: '链接…', desc: '给选中文字添加或修改超链接', action: () => {
         const cur = target()
         if (cur && cur.handle) insertRichLinkAtTarget(cur.handle)
       } },
+      { separator: true },
+      { label: '本章修订历史…', desc: '找回误改 / 误删前的内容', action: runHistory },
     ], { label: '更多编辑操作', restoreFocus })
   }, null, 'wd-rich-icon')
+  moreBtn.setAttribute('data-rich-action', 'more')
   moreBtn.setAttribute('aria-haspopup', 'menu')
   moreBtn.setAttribute('aria-expanded', 'false')
 
@@ -592,7 +584,7 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel) {
   const insertGroup = h('div', { class: 'wd-rich-group wd-rich-group-insert', role: 'group', 'aria-label': '学术插入' },
     commentBtn, refBtn, insertBtn)
   const toolsGroup = h('div', { class: 'wd-rich-group wd-rich-group-tools', role: 'group', 'aria-label': '编辑工具' },
-    searchBtn, clearBtn, moreBtn)
+    moreBtn)
   const bar = h('div', { class: 'wd-rich-toolbar wd-rich-cmd-toolbar' + (extraClass ? ' ' + extraClass : ''), role: 'toolbar', 'aria-label': ariaLabel || '章节格式工具' },
     styleGroup,
     h('span', { class: 'wd-rich-sep' }),
@@ -624,7 +616,7 @@ function paintUnifiedBodyRichToolbar() {
   paintRichHistoryBars()
 }
 
-/** 全文视图顶部唯一一条编辑器工具条：未聚焦时不再整行压暗（像坏掉），颜色退到 text3 并在末尾给一行提示。 */
+/** 全文视图顶部唯一一条编辑器工具条：未聚焦时收起整排格式工具（渐进披露），只留一行「点任意一节正文开始编辑」提示。 */
 function buildUnifiedBodyRichToolbar(ariaLabel, titleText) {
   const paintRef = { paint: () => {} }
   const bar = buildRichCommandToolbar(() => activeRichBodyEntry(), paintRef, 'wd-body-rich-toolbar', ariaLabel || '全文格式工具').el

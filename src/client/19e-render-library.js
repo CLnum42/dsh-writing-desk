@@ -395,7 +395,7 @@
           class: 'wd-note-nav-more wd-note-nav-tags', open: tagOpen,
           onToggle: e => { S.ui.noteNavTagOpen = e.currentTarget.open },
         },
-          h('summary', { class: 'wd-note-nav-title' }, '主题标签（可多选）', tagFilters.length ? h('span', { class: 'wd-note-nav-n' }, String(tagFilters.length)) : null),
+          h('summary', { class: 'wd-note-nav-title', title: '主题标签：可多选，同时含有选中的标签' }, '主题标签', tagFilters.length ? h('span', { class: 'wd-note-nav-n' }, String(tagFilters.length)) : null),
           h('div', { class: 'wd-note-nav-group' },
             navBtn({ label: '未标主题', n: untagged, on: tagFilters.includes('__none__'), title: '还没有打任何标签的笔记', onClick: () => onPick('tag', '__none__') }),
             ...tagItems.map(([t, c]) => navBtn({ label: '#' + t, n: c, on: tagFilters.includes(t), title: `主题标签 #${t}：${c} 条（可与其它筛选叠加）`, onClick: () => onPick('tag', t) })),
@@ -443,7 +443,7 @@
       out.push(sec('筛选', [
         h('div', { class: 'wd-note-filter-label' }, '章节归属'),
         h('div', { class: 'wd-note-nav-group' }, chapterItems),
-        h('div', { class: 'wd-note-filter-label' }, '来源（可多选）'),
+        h('div', { class: 'wd-note-filter-label', title: '来源：可多选，可与其它筛选叠加' }, '来源'),
         // 计数为 0 的来源不占位（如还没有任何「对话摘录」）；已被选中的即使 0 条也保留，方便取消
         h('div', { class: 'wd-note-nav-group wd-note-nav-group-wrap' }, NOTE_TYPE_DEFS.filter(([k]) => (sourceCounts.get(k) || 0) > 0 || srcFilters.includes(k)).map(([k, label]) => navBtn({
           label,

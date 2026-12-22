@@ -193,11 +193,11 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-seg-btn:hover { color: var(--wd-text); background: var(--wd-bg3); }
 .wd-seg-btn.on { background: var(--wd-panel); color: var(--wd-accent); font-weight: 600; box-shadow: var(--wd-shadow-seg); }
 .wd-seg-btn.on:hover { background: var(--wd-panel); }
-/* 步骤进度点：该段还有待办时亮一枚小点（数量细节在悬停提示里，不写数字） */
-.wd-flowseg-dot { position: relative; flex: none; width: 6px; height: 6px; margin-left: calc(-1 * var(--wd-s-u1)); border-radius: 999px; background: var(--wd-accent); opacity: .8; cursor: pointer; }
+/* 步骤进度点：只有「别的段还有待办」才亮一枚中性小点（当前段靠白底药丸表达选中；数量细节在悬停提示里） */
+.wd-flowseg-dot { position: relative; flex: none; width: 5px; height: 5px; margin-left: calc(-1 * var(--wd-s-u1)); border-radius: 999px; background: var(--wd-text3); opacity: .55; cursor: pointer; transition: var(--wd-t); }
 /* 进度点可点：点一下直达该段待办（① 收件箱 / ② 只看未归类 / ③ 第一节未写 / ④ 全文）；扩一圈透明热区便于命中 */
 .wd-flowseg-dot::after { content: ''; position: absolute; inset: -7px; border-radius: 999px; }
-.wd-flowseg-btn:hover .wd-flowseg-dot { opacity: 1; transform: scale(1.25); }
+.wd-flowseg-btn:hover .wd-flowseg-dot { opacity: .9; transform: scale(1.25); }
 /* 挂在 body 上的浮层统一继承界面字体与正文色，避免回退到宿主 16px 字体导致内容撑爆、透字。 */
 .wd-overlay, .wd-toasts, .wd-menu, .wd-citepicker, .wd-selbar, .wd-aipop, .wd-rich-cite-pop, .wd-inline-cite, .wd-comment-cite-pop, .wd-table-menu, .wd-rich-tool-menu, .wd-drop-caret { font-family: var(--wd-font-ui); font-size: var(--wd-fs-pane); line-height: 1.45; color: var(--wd-text); }
 .wd-menu { position: fixed; z-index: 10070; min-width: 190px; max-width: 320px; padding: var(--wd-s-1); background: var(--wd-panel); border: 1px solid var(--wd-border); border-radius: var(--wd-r-md); box-shadow: var(--wd-shadow-menu); }

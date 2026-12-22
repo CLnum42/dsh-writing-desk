@@ -13,18 +13,18 @@
       if (aiPopEl) { aiPopEl.remove(); aiPopEl = null }
     }
 
-    /** 章节与全文共用的「✦ AI 辅助」入口：点开浮层时再解析目标章节。 */
+    /** 章节与全文共用的「✦ AI 起草」入口：点开浮层时再解析目标章节。 */
     function buildAiTriggerButton(getChapter, extraClass) {
       const btn = h('button', {
         class: 'wd-btn wd-btn-sm wd-ai-trigger' + (extraClass ? ' ' + extraClass : ''), type: 'button',
-        title: 'AI 辅助：生成初稿 / 续写、检查本节；选中正文可用「AI 改写」润色、压缩、扩写或按要求修订',
+        title: 'AI 起草：生成初稿 / 续写、重写本章或检查本节；选中正文可用「AI 改写」润色、压缩、扩写或按要求修订',
         dataset: { aiBtn: '1' }, 'aria-haspopup': 'dialog',
         onClick: e => {
           const chapter = typeof getChapter === 'function' ? getChapter() : null
           if (!chapter) return
           toggleAiPopover(e.currentTarget, chapter)
         },
-      }, ic('spark', 13), h('span', { class: 'wd-ai-trigger-label' }, 'AI 辅助'))
+      }, ic('spark', 13), h('span', { class: 'wd-ai-trigger-label' }, 'AI 起草'))
       return btn
     }
 
@@ -79,8 +79,8 @@
             title: '正文为空时不能续写，请先生成初稿或自己写一段',
             onClick: () => run('continue'),
           }, ic('plus', 13), '续写')
-      const pop = h('div', { class: 'wd-aipop', role: 'dialog', 'aria-label': 'AI 辅助' },
-        h('div', { class: 'wd-aipop-title' }, `本节 AI 辅助 · ${chapter.title || '未命名章节'}`),
+      const pop = h('div', { class: 'wd-aipop', role: 'dialog', 'aria-label': 'AI 起草' },
+        h('div', { class: 'wd-aipop-title' }, `本节 AI 起草 · ${chapter.title || '未命名章节'}`),
         input,
         h('div', { class: 'wd-aipop-actions' },
           primaryBtn,

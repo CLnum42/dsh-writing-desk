@@ -407,21 +407,25 @@ function selectChapter(key) {
     !!mid.querySelector('.wd-plan-paper') && !mid.querySelector('.wd-org-tab') && !mid.querySelector('.wd-claim') &&
     !mid.querySelector('.wd-bcard') && !mid.querySelector('.wd-plan-card') && !textOf(mid).includes('核心观点'),
     mid.querySelector('.wd-plan-paper') && mid.querySelector('.wd-plan-paper').className)
-  check('中栏带与章节一致的顶栏：纸签 ｜ 保存/撤销/重做 ｜ 格式工具条 ｜ 写作设定(图标) + 章节正文，并为一行',
+  check('中栏带与章节一致的顶栏：保存/撤销/重做 ｜ 格式工具条 ｜ 写作设定(带文字) + 章节正文，并为一行',
     !!mid.querySelector('.wd-plan-chrome .wd-doc-toolbar.wd-plan-toolbar') &&
     !!mid.querySelector('.wd-plan-toolbar-left, .wd-plan-toolbar .wd-chapter-actions-left') &&
     !!mid.querySelector('.wd-plan-toolbar .wd-doc-toolbar-tools') &&
     !!(mid.querySelector('.wd-plan-rich-toolbar') && mid.querySelector('.wd-plan-rich-toolbar').parentElement && mid.querySelector('.wd-plan-rich-toolbar').parentElement.classList.contains('wd-doc-toolbar-tools')) &&
     mid.querySelector('.wd-plan-chrome').children.length === 1 &&
-    !!mid.querySelector('.wd-plan-setting-btn') && mid.querySelector('.wd-plan-setting-btn').getAttribute('aria-label') === '写作设定' && !textOf(mid.querySelector('.wd-plan-setting-btn')).trim() &&
+    !!mid.querySelector('.wd-plan-setting-btn') && mid.querySelector('.wd-plan-setting-btn').getAttribute('aria-label') === '写作设定' && textOf(mid.querySelector('.wd-plan-setting-btn')) === '写作设定' &&
     !!mid.querySelector('.wd-plan-goto-btn') && textOf(mid.querySelector('.wd-plan-goto-btn')).includes('章节正文') &&
     !textOf(mid).includes('AI 辅助'),
     textOf(mid.querySelector('.wd-plan-chrome')))
-  check('中栏工具条与章节同款，并带「笔记」链接插入按钮',
+  check('中栏工具条与章节同款，并带「笔记」链接插入按钮；查找 / 清除格式 / 修订历史收进 ⋯',
     !!mid.querySelector('.wd-plan-rich-toolbar.wd-rich-toolbar') &&
     !!mid.querySelector('.wd-plan-rich-toolbar [data-rich-cmd="bold"]') &&
     !!mid.querySelector('.wd-plan-rich-toolbar .wd-rich-note-btn[data-rich-action="note-link"]') &&
-    textOf(mid.querySelector('.wd-plan-rich-toolbar .wd-rich-note-btn')).includes('笔记'),
+    textOf(mid.querySelector('.wd-plan-rich-toolbar .wd-rich-note-btn')).includes('笔记') &&
+    !mid.querySelector('.wd-plan-rich-toolbar [data-rich-action="find"]') &&
+    !mid.querySelector('.wd-plan-rich-toolbar [data-rich-action="clear"]') &&
+    !!mid.querySelector('.wd-plan-rich-toolbar [data-rich-action="more"]') &&
+    mid.querySelectorAll('.wd-plan-rich-toolbar .wd-rich-group-tools .wd-rich-icon').length === 1,
     mid.querySelector('.wd-plan-rich-toolbar') && mid.querySelector('.wd-plan-rich-toolbar').className)
   check('中栏底栏只显示字数与笔记数（说明句已去掉，纸面身份由界面承担）',
     !!mid.querySelector('.wd-plan-foot.wd-editor-foot') &&
@@ -430,10 +434,11 @@ function selectChapter(key) {
     textOf(mid.querySelector('.wd-plan-foot')))
 
   const titleInp = mid.querySelector('.wd-board-title-input')
-  check('中栏标题是可直接编辑的文本框，只显示作者写的标题、不带自动编号，并带范围笔记总数',
+  check('中栏标题是可直接编辑的文本框，只显示作者写的标题、不带自动编号；标题旁不再重复计数（笔记数只留在底栏）',
     !!titleInp && titleInp.value === '第一章' && titleInp.getAttribute('aria-label') === '章标题' &&
-    !mid.querySelector('.wd-board-title') && textOf(mid.querySelector('.wd-mat-count')) === '2',
-    [titleInp && titleInp.value, textOf(mid.querySelector('.wd-mat-count'))])
+    !mid.querySelector('.wd-board-title') && !mid.querySelector('.wd-mat-count') &&
+    textOf(mid.querySelector('.wd-plan-foot')).includes('2 条笔记'),
+    [titleInp && titleInp.value, textOf(mid.querySelector('.wd-board-head')), textOf(mid.querySelector('.wd-plan-foot'))])
   fire(titleInp, 'focus')
   titleInp.value = '二、新标题'
   fire(titleInp, 'input')
@@ -525,7 +530,7 @@ function selectChapter(key) {
   check('旧 plan 文本迁移进规划稿显示', textOf(planSection('c1').querySelector('.wd-plan-rich-host')).includes('总述：先说明研究背景。') &&
     textOf(planSection('c1a').querySelector('.wd-plan-rich-host')).includes('子节规划：先列文献。'))
   check('笔记链接挂在各自小节下', JSON.stringify(planNotesIn('c1')) === JSON.stringify(['n1', 'n4']) && JSON.stringify(planNotesIn('c1a')) === JSON.stringify(['n2']), { c1: planNotesIn('c1'), c1a: planNotesIn('c1a') })
-  check('中栏笔记总数含下级', textOf(middleEl().querySelector('.wd-mat-count')) === '3')
+  check('中栏笔记总数含下级（只显示在底栏，标题旁不再重复）', textOf(middleEl().querySelector('.wd-plan-foot .wd-plan-foot-note')) === '3 条笔记' && !middleEl().querySelector('.wd-mat-count'), textOf(middleEl().querySelector('.wd-plan-foot')))
   check('写作设定收进顶栏按钮，不再在每节标题下展开；已填写时按钮高亮',
     !!middleEl().querySelector('.wd-plan-setting-btn.has-value') && !middleEl().querySelector('.wd-plan-meta'),
     middleEl().querySelector('.wd-plan-setting-btn') && middleEl().querySelector('.wd-plan-setting-btn').className)
@@ -862,15 +867,22 @@ function selectChapter(key) {
     !libRegion().querySelector('.wd-lib-nav') && !libRegion().querySelector('.wd-lib-nav-board'),
     libRegion().querySelector('.wd-lib-nav') && textOf(libRegion().querySelector('.wd-lib-nav')).slice(0, 80))
   const boardTools = libRegion().querySelector('.wd-org-pool .wd-left-tools')
-  const boardNew = findByText(boardTools, '.wd-btn', '新建')
-  const boardImport = findByText(boardTools, '.wd-btn', '导入')
-  check('整理页右栏工具条也只有「新建」「导入」两个按钮，不再有「挑选批注…」与「更多」',
-    !!boardNew && !!boardImport && !findByText(boardTools, '.wd-btn', '挑选批注…') && !boardTools.querySelector('.wd-iconbtn[aria-label="更多操作"]'),
+  const boardPoolHead = libRegion().querySelector('.wd-org-pool .wd-org-head')
+  const boardMore = boardPoolHead ? [...boardPoolHead.querySelectorAll('.wd-iconbtn')].find(b => b.getAttribute('aria-label') === '更多：新建笔记 / 导入笔记') : null
+  check('整理页右栏工具区只留搜索 / 类型 / 排序；新建与导入收进栏头 ⋯（不再平铺四个按钮）',
+    !!boardTools && !findByText(boardTools, '.wd-btn', '新建') && !findByText(boardTools, '.wd-btn', '导入') &&
+    !!boardMore && !findByText(boardTools, '.wd-btn', '挑选批注…') && !boardTools.querySelector('.wd-iconbtn[aria-label="更多操作"]'),
     boardTools ? textOf(boardTools) : '')
-  check('整理页右栏「新建」同样是次级按钮（② 唯一主按钮是中栏「章节正文」）', !!boardNew && !boardNew.classList.contains('wd-btn-primary'))
-  fire(boardImport, 'click', { target: boardImport })
+  check('整理页右栏没有主按钮（② 唯一主按钮是中栏「章节正文」）', !libRegion().querySelector('.wd-org-pool .wd-btn-primary'))
+  fire(boardMore, 'click', { target: boardMore })
   await sleep(10)
-  check('整理页右栏点「导入」打开同一个统一导入面板', !!doc.body.querySelector('.wd-modal .wd-import-panel'))
+  const poolMenu = doc.body.querySelector('.wd-menu')
+  const newItem = poolMenu ? findByText(poolMenu, '.wd-menu-item', '新建笔记') : null
+  const importItem = poolMenu ? findByText(poolMenu, '.wd-menu-item', '导入笔记') : null
+  check('栏头 ⋯ 菜单提供「新建笔记」「导入笔记…」', !!newItem && !!importItem, poolMenu ? textOf(poolMenu) : '')
+  fire(importItem, 'click', { target: importItem })
+  await sleep(10)
+  check('整理页右栏点「导入笔记…」打开同一个统一导入面板', !!doc.body.querySelector('.wd-modal .wd-import-panel'))
   client.closeAllModals()
   // 整理页右栏标题是「素材笔记」，范围写「全部章节」
   check('整理页右栏标题是「素材笔记」、范围是「全部章节」', textOf(libRegion().querySelector('.wd-org-pool .wd-org-head-t')) === '素材笔记' && libRegion().querySelector('.wd-org-pool').getAttribute('aria-label') === '素材笔记' && textOf(libRegion().querySelector('.wd-org-pool .wd-scope-chip')) === '全部章节')

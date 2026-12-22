@@ -377,12 +377,12 @@ function boardPlanBuildChrome(hit, sections) {
     ? buildRichPlanToolbar(() => boardPlanActiveEntry('board'), toolbarPaint)
     : null
   const metaBtn = h('button', {
-    class: 'wd-iconbtn wd-plan-setting-btn', type: 'button',
+    class: 'wd-btn wd-btn-sm wd-plan-setting-btn', type: 'button',
     title: '写作设定：当前小节的写作要求与目标字数（自动保存）',
     'aria-label': '写作设定',
     'aria-haspopup': 'dialog', 'aria-expanded': 'false',
     onClick: e => toggleBoardPlanSettingsPopover(e.currentTarget),
-  }, ic('settings', 14), h('span', { class: 'wd-plan-setdot', 'aria-hidden': 'true' }))
+  }, ic('settings', 14), h('span', { class: 'wd-plan-setting-label' }, '写作设定'))
   const primaryBtn = h('button', {
     class: 'wd-btn wd-btn-sm wd-btn-primary wd-plan-goto-btn', type: 'button',
     title: '跳到 ③ 章节，进入这一节的正文编辑',
@@ -423,6 +423,7 @@ function boardPlanBuildChrome(hit, sections) {
   const noteEl = h('span', { class: 'wd-plan-foot-note' }, '0 条笔记')
   const foot = h('div', { class: 'wd-editor-foot wd-plan-foot' },
     wordEl,
+    h('span', { class: 'wd-plan-foot-sep', 'aria-hidden': 'true' }, '·'),
     noteEl,
     h('span', { class: 'grow' }),
   )
@@ -446,8 +447,6 @@ function boardPlanPaintChrome() {
     if (hit && chrome.metaBtn) {
       const has = !!(String(hit.node.requirement || '').trim() || Number(hit.node.targetWords))
       chrome.metaBtn.classList.toggle('has-value', has)
-      const dot = chrome.metaBtn.querySelector ? chrome.metaBtn.querySelector('.wd-plan-setdot') : null
-      if (dot) dot.style.display = has ? '' : 'none'
       const label = has ? '写作设定：已填写（点击修改）' : '写作设定：当前小节的写作要求与目标字数（自动保存）'
       chrome.metaBtn.title = label
     }
@@ -471,7 +470,6 @@ function boardPlanPaintChrome() {
 /** ② 大纲专用富文本工具条：与章节工具条同款样式 / 顺序；学术插入区改为大纲专属的「笔记」链接按钮。 */
 function buildRichPlanToolbar(target, paintRef) {
   let noteBtn = null
-  let searchBtn = null
   const paint = () => {
     try {
       const cur = target()
@@ -487,14 +485,6 @@ function buildRichPlanToolbar(target, paintRef) {
           btn.setAttribute('aria-pressed', on ? 'true' : 'false')
         }
       }
-      if (searchBtn) {
-        const findOpen = !!(cur && cur.handle && typeof richEditorFindBarOpen === 'function' && richEditorFindBarOpen(cur.handle))
-        searchBtn.classList.toggle('on', findOpen)
-        searchBtn.setAttribute('aria-pressed', findOpen ? 'true' : 'false')
-        const tip = findOpen ? '关闭查找 / 替换（Esc）' : '查找 / 替换当前规划（⌘F）'
-        searchBtn.title = tip
-        searchBtn.setAttribute('aria-label', tip)
-      }
       paintRichHistoryBars()
     } catch { /* ignore */ }
   }
@@ -508,6 +498,18 @@ function buildRichPlanToolbar(target, paintRef) {
   }
   const cmd = name => withTarget(cur => execRichEditorCommand(cur.handle, name))
   const restoreFocus = () => { const cur = target(); if (cur && cur.handle) { try { cur.handle.focus() } catch { /* ignore */ } } }
+  const runFind = () => {
+    const cur = target()
+    if (!cur || !cur.handle) return
+    openCurrentEditorFindBar(cur.handle, true)
+    paint()
+  }
+  const runHistory = () => {
+    const cur = target()
+    const ch = cur && cur.chapter
+    if (ch && ch.id) openChapterHistoryModal(ch.id)
+    else toast('当前没有打开的章节', 'warn')
+  }
 
   const styleGroup = h('div', { class: 'wd-rich-group wd-rich-group-format', role: 'group', 'aria-label': '文字格式' },
     richToolbarButton('B', '加粗（⌘B）', cmd('bold'), 'bold'),
@@ -527,30 +529,25 @@ function buildRichPlanToolbar(target, paintRef) {
     })
   }, null, 'wd-rich-primary wd-rich-note-btn')
   noteBtn.setAttribute('data-rich-action', 'note-link')
-  searchBtn = richToolbarButton(ic('search', 13), '查找 / 替换当前规划（⌘F）', () => {
-    const cur = target()
-    if (!cur || !cur.handle) return
-    openCurrentEditorFindBar(cur.handle, true)
-    paint()
-  }, null, 'wd-rich-icon')
-  searchBtn.setAttribute('data-rich-action', 'find')
-  searchBtn.setAttribute('aria-pressed', 'false')
-  const clearBtn = richToolbarButton(ic('clearFormat', 13), '清除格式（清除所选文字的格式）', cmd('clear'), null, 'wd-rich-icon')
-  clearBtn.setAttribute('data-rich-action', 'clear')
-  const moreBtn = richToolbarButton(ic('more', 14), '更多编辑操作', () => {
+  // 低频工具（查找 / 清除格式 / 链接 / 修订历史）统一收进「⋯」，工具条只留常驻按钮
+  const moreBtn = richToolbarButton(ic('more', 14), '更多编辑操作（查找 / 清除格式 / 链接 / 修订历史）', () => {
     openRichToolbarMenu(moreBtn, [
+      { label: '查找 / 替换…', desc: '在当前规划里查找、替换（⌘F）', action: runFind },
+      { label: '清除格式', desc: '清除所选文字的格式', action: cmd('clear') },
       { label: '链接…', desc: '给选中文字添加或修改超链接', action: () => {
         const cur = target()
         if (cur && cur.handle) insertRichLinkAtTarget(cur.handle)
       } },
+      { separator: true },
+      { label: '本章修订历史…', desc: '找回误改 / 误删前的内容', action: runHistory },
     ], { label: '更多编辑操作', restoreFocus })
   }, null, 'wd-rich-icon')
+  moreBtn.setAttribute('data-rich-action', 'more')
   moreBtn.setAttribute('aria-haspopup', 'menu')
   moreBtn.setAttribute('aria-expanded', 'false')
 
   const insertGroup = h('div', { class: 'wd-rich-group wd-rich-group-insert', role: 'group', 'aria-label': '大纲插入' }, noteBtn)
-  const toolsGroup = h('div', { class: 'wd-rich-group wd-rich-group-tools', role: 'group', 'aria-label': '编辑工具' },
-    searchBtn, clearBtn, moreBtn)
+  const toolsGroup = h('div', { class: 'wd-rich-group wd-rich-group-tools', role: 'group', 'aria-label': '编辑工具' }, moreBtn)
   const bar = h('div', { class: 'wd-rich-toolbar wd-rich-cmd-toolbar wd-plan-rich-toolbar', role: 'toolbar', 'aria-label': '规划格式工具' },
     styleGroup,
     h('span', { class: 'wd-rich-sep' }),

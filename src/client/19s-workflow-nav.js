@@ -161,10 +161,11 @@
         const btn = btns[i]
         if (!s || !btn) return
         btn.title = `${s.no} ${s.label}：${s.hint}\n${tip}\n快捷键 ⌘${i + 1} / ⌥${i + 1}`
-        // 进度点：还有待办时亮一枚小点（数量细节留在悬停提示里；不写数字，保持按钮干净）
+        // 进度点：只有「别的段还有待办」才亮一枚中性小点；当前段靠白底药丸表达选中，不再蓝叠蓝（四段全亮 = 没信号）
         let dot = btn.querySelector('.wd-flowseg-dot')
-        if (pending && !dot) { dot = h('span', { class: 'wd-flowseg-dot', 'aria-hidden': 'true' }); btn.appendChild(dot) }
-        else if (!pending && dot) dot.remove()
+        const show = pending && !btn.classList.contains('on')
+        if (show && !dot) { dot = h('span', { class: 'wd-flowseg-dot', 'aria-hidden': 'true' }); btn.appendChild(dot) }
+        else if (!show && dot) dot.remove()
       }
       patch(2, `${todo} 节还没写`, todo > 0)
       const bodyBtn = btns[3]
@@ -201,7 +202,7 @@
       },
         h('span', { class: 'wd-flowseg-no', 'aria-hidden': 'true' }, s.no),
         h('span', { class: 'wd-flowseg-label' }, s.label),
-        meta[s.key].pending ? h('span', { class: 'wd-flowseg-dot', 'aria-hidden': 'true' }) : null,
+        meta[s.key].pending && cur !== s.key ? h('span', { class: 'wd-flowseg-dot', 'aria-hidden': 'true' }) : null,
       )
       const kids = []
       WORKFLOW_SEGS.forEach((s, i) => {

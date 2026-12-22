@@ -1782,10 +1782,10 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     check('③ 章节头部改为「版本提交」，不再有「标记定稿」和修改状态提示', !!actions && !actions.querySelector('.wd-commit-state') && txt.includes('版本提交') && !txt.includes('提交版本') && !txt.includes('标记定稿'), txt)
     const left = actions ? actions.querySelector('.wd-chapter-actions-left') : null
     const chCommit = actions ? actions.querySelector('.wd-commit-btn') : null
-    check('③ 章节顶行：纯图标保存 / 撤销 / 重做在最左（无状态条）；AI 辅助与主按钮版本提交在最右',
+    check('③ 章节顶行：纯图标保存 / 撤销 / 重做在最左（无状态条）；AI 起草与主按钮版本提交在最右',
       !!hist && !!left && !!chCommit
         && actions.classList.contains('wd-doc-toolbar')
-        && hist.querySelectorAll('.wd-history-btn').length === 4
+        && hist.querySelectorAll('.wd-history-btn').length === 3
         && textOf(hist) === ''
         && left.children[0] === hist
         && left.children.length === 1
@@ -1818,7 +1818,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
         && bar.classList.contains('wd-doc-toolbar')
         && bodyLeft.children[0] === bodyHist
         && bodyLeft.children.length === 1
-        && bodyHist.querySelectorAll('.wd-history-btn').length === 4
+        && bodyHist.querySelectorAll('.wd-history-btn').length === 3
         && bodyHist.querySelector('[data-rich-action="save"]').disabled === false
         && bodyHist.querySelector('[data-rich-action="undo"]').disabled === true
         && bodyHist.querySelector('[data-rich-action="redo"]').disabled === true
@@ -1855,13 +1855,13 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('右栏空状态提示从中间选一条笔记', textOf(bodyEl.querySelector('.wd-lib-detail-empty')).includes('从中间选一条笔记'), bodyEl.querySelector('.wd-lib-detail-empty') && textOf(bodyEl.querySelector('.wd-lib-detail-empty')))
   const nav = bodyEl.querySelector('.wd-note-nav')
   const navText = textOf(nav)
-  check('左栏包含视图 / 主题标签 / 筛选（章节归属 + 来源）', ['视图', '主题标签', '筛选', '章节归属', '来源（可多选）'].every(t => navText.includes(t)), navText)
+  check('左栏包含视图 / 主题标签 / 筛选（章节归属 + 来源），组标题不再夹带「（可多选）」', ['视图', '主题标签', '筛选', '章节归属', '来源'].every(t => navText.includes(t)) && !navText.includes('可多选'), navText)
   check('左栏不再有「待分拣」「候选池」', !navText.includes('待分拣') && !navText.includes('候选池'), navText)
   const navBtnBy = label => nav.querySelectorAll('.wd-note-nav-item').find(b => textOf(b).startsWith(label))
   check('视图计数：全部 3 / 收件箱 1 / 已整理 2', textOf(navBtnBy('全部笔记')) === '全部笔记3' && textOf(navBtnBy('收件箱')) === '收件箱1' && textOf(navBtnBy('已整理')) === '已整理2', [textOf(navBtnBy('全部笔记')), textOf(navBtnBy('收件箱')), textOf(navBtnBy('已整理'))])
   check('主题标签复用 note.tags：未标主题 1 / #方法 2 / #理论 1', navText.includes('未标主题') && textOf(navBtnBy('#方法')) === '#方法2' && textOf(navBtnBy('#理论')) === '#理论1', navText)
   check('章节归属折叠为选择器，不再把整棵大纲常驻左栏', navText.includes('未挂章节') && navText.includes('选择章节…') && !navText.includes('第一章'), navText)
-  check('来源筛选只列有内容的来源（本夹具 3 条均为本地笔记，其余 0 条不占位），批注不进来源筛选', navText.includes('本地笔记') && !navText.includes('Zotero 笔记') && !navText.includes('图片笔记') && navText.includes('来源（可多选）') && !navText.includes('Zotero 批注'), navText)
+  check('来源筛选只列有内容的来源（本夹具 3 条均为本地笔记，其余 0 条不占位），批注不进来源筛选', navText.includes('本地笔记') && !navText.includes('Zotero 笔记') && !navText.includes('图片笔记') && navText.includes('来源') && !navText.includes('Zotero 批注'), navText)
   const tools = bodyEl.querySelector('.wd-note-actions-row')
   const toolBtns = tools ? tools.querySelectorAll('.wd-btn') : []
   check('工具条只留「新建」（次级按钮）/「导入」/「选择」三个入口', toolBtns.length === 3 && textOf(toolBtns[0]) === '新建' && textOf(toolBtns[1]) === '导入' && textOf(toolBtns[2]) === '选择' && !toolBtns[0].classList.contains('wd-btn-primary') && !tools.querySelector('.wd-iconbtn'), tools && textOf(tools))
@@ -2453,14 +2453,14 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const historyEl = client.buildRichHistoryBar(() => ({ handle: mockHandle, mode: 'chapter', chapter: { id: 'c1' } }))
   doc.body.appendChild(historyEl)
   const historyActions = historyEl.querySelectorAll('.wd-history-btn').map(b => b.getAttribute('data-rich-action'))
-  check('顶行历史按钮依次为纯图标保存 / 撤销 / 重做 / 章节修订历史，并带可读 aria-label',
-    historyActions.join(',') === 'save,undo,redo,chapter-history'
-      && historyEl.querySelectorAll('.wd-ic').length === 4
+  check('顶行历史按钮只留纯图标保存 / 撤销 / 重做（修订历史收进 ⋯ 菜单），并带可读 aria-label',
+    historyActions.join(',') === 'save,undo,redo'
+      && historyEl.querySelectorAll('.wd-ic').length === 3
       && textOf(historyEl) === ''
       && (historyEl.querySelector('[data-rich-action="save"]').getAttribute('aria-label') || '').includes('保存')
       && (historyEl.querySelector('[data-rich-action="undo"]').getAttribute('aria-label') || '').includes('撤销键入')
       && (historyEl.querySelector('[data-rich-action="redo"]').getAttribute('aria-label') || '').includes('重做键入')
-      && (historyEl.querySelector('[data-rich-action="chapter-history"]').title || '').includes('修订历史'),
+      && !historyEl.querySelector('[data-rich-action="chapter-history"]'),
     historyActions.join(','))
   historyEl.remove()
   const fmt = barEl.querySelector('.wd-rich-group-format')
@@ -2478,22 +2478,22 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && ins.querySelectorAll('.wd-rich-primary').length === 2
       && ins.querySelectorAll('.wd-rich-split').length === 0,
     textOf(ins))
-  const clearBtnEl = tools.querySelector('[data-rich-action="clear"]')
   const iconButtons = tools.querySelectorAll('.wd-rich-icon')
-  const searchBtnEl = tools.querySelector('[data-rich-action="find"]')
-  const moreBtnEl = iconButtons[iconButtons.length - 1]
-  check('编辑工具组仅保留查找 / 清除格式 / 更多，不再含保存与撤销重做',
+  const moreBtnEl = tools.querySelector('[data-rich-action="more"]')
+  check('编辑工具组只留 1 个「⋯」按钮：查找 / 清除格式 / 链接 / 修订历史都收进菜单，不再排一串小图标',
     textOf(tools) === ''
-      && iconButtons.length === 3
+      && iconButtons.length === 1
+      && !!moreBtnEl && iconButtons[0] === moreBtnEl
+      && !tools.querySelector('[data-rich-action="find"]')
+      && !tools.querySelector('[data-rich-action="clear"]')
       && !tools.querySelector('[data-rich-action="save"]')
       && !tools.querySelector('[data-rich-action="undo"]')
       && !tools.querySelector('[data-rich-action="redo"]')
-      && !!clearBtnEl && (clearBtnEl.getAttribute('aria-label') || '').includes('清除格式')
-      && !!clearBtnEl.querySelector('.wd-ic'),
+      && (moreBtnEl.getAttribute('aria-label') || '').includes('更多编辑操作')
+      && !!moreBtnEl.querySelector('.wd-ic'),
     textOf(tools))
-  check('编辑工具组查找 / 更多按钮带可访问的切换状态属性',
-    !!searchBtnEl && searchBtnEl.getAttribute('aria-pressed') === 'false'
-      && !!moreBtnEl && moreBtnEl.getAttribute('aria-haspopup') === 'menu' && moreBtnEl.getAttribute('aria-expanded') === 'false'
+  check('编辑工具组「⋯」按钮带可访问的展开状态属性；插入 / 引用仍为菜单按钮',
+    !!moreBtnEl && moreBtnEl.getAttribute('aria-haspopup') === 'menu' && moreBtnEl.getAttribute('aria-expanded') === 'false'
       && ins.querySelectorAll('.wd-rich-primary')[1].getAttribute('aria-haspopup') === 'listbox'
       && ins.querySelectorAll('.wd-rich-primary')[1].getAttribute('aria-expanded') === 'false')
 
@@ -2526,11 +2526,14 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   client.closeRichToolbarMenus()
   check('关闭菜单后移除浮层并复位 aria-expanded', !doc.body.querySelector('.wd-rich-tool-menu') && insertBtnEl.getAttribute('aria-expanded') === 'false')
 
-  const moreBtn = iconButtons[iconButtons.length - 1]
+  const moreBtn = tools.querySelector('[data-rich-action="more"]')
   fire(moreBtn, 'click', { target: moreBtn })
   await sleep(5)
   menu = doc.body.querySelector('.wd-rich-tool-menu')
-  check('更多菜单暴露已有的链接能力', !!menu && textOf(menu).includes('链接'), menu && textOf(menu))
+  const moreLabels = menu ? menu.querySelectorAll('.wd-rich-tool-menu-label').map(el => textOf(el)) : []
+  check('⋯ 菜单收容查找 / 替换、清除格式、链接、本章修订历史', !!menu
+    && moreLabels.join('|') === '查找 / 替换…|清除格式|链接…|本章修订历史…'
+    && moreBtn.getAttribute('aria-expanded') === 'true', moreLabels.join('|'))
   client.closeRichToolbarMenus()
 
   const findWrap = new El('div')
@@ -2604,11 +2607,14 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /insertBtn\.setAttribute\('data-rich-context', inTable \? 'table' : 'insert'\)/.test(toolsSrc)
       && /heading: '当前表格'/.test(toolsSrc)
       && /richTableOpItems\(target\)/.test(toolsSrc))
-  check('查找按钮支持再次点击切换关闭，并同步按钮激活态；更多 / 引用菜单同样带展开状态',
-    /openCurrentEditorFindBar\(cur\.handle, true\)/.test(toolsSrc)
+  check('查找 / 清除格式 / 链接 / 修订历史收进 ⋯ 菜单（查找条仍可再次点击切换关闭）；插入 / 引用菜单仍带展开状态',
+    /const runFind = \(\) => \{[\s\S]*?openCurrentEditorFindBar\(cur\.handle, true\)/.test(toolsSrc)
       && /const toggle = \(\) => \{[\s\S]*?if \(st\.open\)[\s\S]*?close\(\)/.test(toolsSrc)
-      && /richEditorFindBarOpen\(cur\.handle\)/.test(toolsSrc)
-      && /searchBtn\.setAttribute\('aria-pressed'/.test(toolsSrc)
+      && /label: '查找 \/ 替换…'/.test(toolsSrc)
+      && /label: '清除格式'/.test(toolsSrc)
+      && /label: '本章修订历史…'/.test(toolsSrc)
+      && !/let searchBtn|searchBtn\.setAttribute/.test(toolsSrc)
+      && /moreBtn\.setAttribute\('data-rich-action', 'more'\)/.test(toolsSrc)
       && /moreBtn\.setAttribute\('aria-haspopup', 'menu'\)/.test(toolsSrc)
       && /refBtn\.setAttribute\('aria-haspopup', 'listbox'\)/.test(toolsSrc)
       && /anchorEl\.setAttribute\('aria-expanded', 'true'\)/.test(fs.readFileSync(path.join(dir, '19ua-rich-pops.js'), 'utf8')))

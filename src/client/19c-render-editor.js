@@ -356,10 +356,10 @@
           })
         : h('button', {
             class: 'wd-btn wd-btn-sm wd-ai-trigger', type: 'button',
-            title: 'AI 辅助：选择模型、填写补充要求，生成初稿或续写（选中正文可润色 / 修订）',
+            title: 'AI 起草：选择模型、填写补充要求，生成初稿或续写（选中正文可润色 / 修订）',
             dataset: { aiBtn: '1' }, 'aria-haspopup': 'dialog',
             onClick: e => toggleAiPopover(e.currentTarget, chapter),
-          }, ic('spark', 13), 'AI 辅助')
+          }, ic('spark', 13), 'AI 起草')
       // 顶行（与全文共用 buildDocTopbar）：保存/撤销/重做 ｜ 格式工具条槽 ｜ AI 辅助 + 版本提交，并为一行
       const topbar = buildDocTopbar({
         className: 'wd-chapter-actions', leftClass: 'wd-chapter-actions-left',

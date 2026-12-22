@@ -319,7 +319,7 @@ h3.wd-body-h { font-size: 1.06em; margin-top: var(--wd-s-u10); margin-bottom: va
 .wd-rich-placeholder { display: none; position: absolute; z-index: 1; margin: 0; color: var(--wd-text3); font-family: var(--wd-font-body); font-size: var(--wd-fs-ui); line-height: 1.85; white-space: pre-wrap; overflow-wrap: break-word; pointer-events: none; user-select: none; }
 .is-empty > .wd-rich-placeholder { display: block; }
 .wd-rich-chapter-mount > .wd-rich-placeholder { font-size: var(--wd-fs-body); line-height: var(--wd-lh-body); }
-.wd-plan-rich-mount > .wd-rich-placeholder { font-size: var(--wd-fs-title); line-height: 1.85; }
+.wd-plan-rich-mount > .wd-rich-placeholder { font-size: var(--wd-fs-lead); line-height: 1.85; }
 
 /* chapter rich editor (P2) */
 .wd-draft-wrap.wd-draft-wrap-rich { border: 0; border-radius: 0; box-shadow: none; background: transparent; overflow: hidden; }
@@ -400,13 +400,16 @@ h3.wd-body-h { font-size: 1.06em; margin-top: var(--wd-s-u10); margin-bottom: va
 
 /* 统一工具条并入全文顶栏一行（与 ②③ 同一结构）：失去焦点时整条淡显，点击正文后恢复 */
 /* A7 ④ 未聚焦工具栏：不再整行压暗（像坏掉），保持可见、颜色退到 text3，并在工具条末尾给一行提示 */
-.wd-body-rich-toolbar.is-idle .wd-rich-tool { opacity: 1; color: var(--wd-text3); pointer-events: none; }
-.wd-body-rich-toolbar.is-idle .wd-rich-tool.wd-rich-primary { color: var(--wd-text3); background: transparent; }
-.wd-body-rich-toolbar.is-idle .wd-rich-sep { opacity: .7; }
+/* A7 未聚焦（is-idle）：整排格式工具收起（渐进披露），只留一行「点任意一节正文开始编辑」提示；点进任一节正文后工具条才出现 */
+.wd-body-rich-toolbar.is-idle { gap: 0; }
+.wd-body-rich-toolbar.is-idle .wd-rich-group,
+.wd-body-rich-toolbar.is-idle .wd-rich-sep { display: none; }
 .wd-doc-toolbar-tools .wd-body-rich-toolbar .wd-rich-tool:disabled { opacity: 1; color: var(--wd-text3); cursor: default; }
 .wd-doc-toolbar-tools .wd-body-rich-toolbar .wd-rich-tool:disabled:hover { background: transparent; color: var(--wd-text3); }
-.wd-body-idle-hint { display: none; align-items: center; flex: none; margin-left: var(--wd-s-u10); padding-left: var(--wd-s-3); border-left: 1px solid var(--wd-border-soft); font-size: var(--wd-fs-pane); line-height: 1; color: var(--wd-text3); white-space: nowrap; }
+.wd-body-idle-hint { display: none; align-items: center; flex: none; font-size: var(--wd-fs-pane); line-height: 1; color: var(--wd-text3); white-space: nowrap; }
 .wd-body-rich-toolbar.is-idle .wd-body-idle-hint { display: inline-flex; }
+.wd-doc-toolbar-tools:has(> .wd-body-rich-toolbar.is-idle) { order: 0; flex: 0 1 auto; margin-left: var(--wd-s-u6); padding-left: 0; border-left: 0; }
+.wd-chapter-flow-bar .wd-rich-toolbar.is-idle { border-color: transparent; background: transparent; padding: 0 0 var(--wd-s-2); }
 .wd-rich-body-editor { gap: 0; }
 .wd-rich-body-editor .wd-rich-chapter-mount .wd-rich-pm { min-height: 96px; padding-top: var(--wd-s-u2); }
 
@@ -628,13 +631,12 @@ h3.wd-body-h { font-size: 1.06em; margin-top: var(--wd-s-u10); margin-bottom: va
 .wd-org-board-rich .wd-board-title-input { height: 32px; max-width: min(460px, calc(100% - 88px)); margin: calc(-1 * var(--wd-s-u2)) 0 calc(-1 * var(--wd-s-u2)) calc(-1 * var(--wd-s-u6)); padding: var(--wd-s-u2) var(--wd-s-u6); font-size: var(--wd-fs-stat); font-weight: 700; line-height: 1.45; }
 .wd-org-board-rich .wd-plan-paper { flex: none; max-width: none; overflow: visible; padding: 0 var(--wd-s-6) var(--wd-s-u28); }
 .wd-org-board-rich .wd-plan-foot { flex: none; padding: var(--wd-s-u5) var(--wd-s-3) var(--wd-s-u7); border-top: 1px solid var(--wd-border-soft); border-radius: 0 0 var(--wd-r-lg) var(--wd-r-lg); background: var(--wd-bg); }
+.wd-plan-foot.wd-editor-foot { gap: var(--wd-s-2); }
 .wd-plan-foot-note { font-size: var(--wd-fs-pane); color: var(--wd-text3); white-space: nowrap; }
+.wd-plan-foot-sep { flex: none; font-size: var(--wd-fs-pane); color: var(--wd-text3); opacity: .55; }
 .wd-plan-foot .wd-draft-words { font-size: var(--wd-fs-pane); }
-.wd-plan-setting-btn { position: relative; }
-.wd-plan-setting-btn.has-value { color: var(--wd-accent); background: var(--wd-accent-soft); }
+.wd-plan-setting-btn.has-value { color: var(--wd-accent); background: var(--wd-accent-soft); border-color: transparent; }
 .wd-plan-setting-btn.has-value:hover { color: var(--wd-accent); background: var(--wd-accent-soft); }
-.wd-plan-setdot { display: none; position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--wd-accent); }
-.wd-plan-setting-btn.has-value .wd-plan-setdot { display: inline-block; }
 .wd-plan-goto-btn { white-space: nowrap; }
 .wd-plan-setpop { gap: var(--wd-s-u7); }
 .wd-plan-setpop-head { display: flex; align-items: baseline; gap: var(--wd-s-u6); min-width: 0; }
@@ -649,7 +651,7 @@ h3.wd-body-h { font-size: 1.06em; margin-top: var(--wd-s-u10); margin-bottom: va
 .wd-plan-rich-host.is-note-over { background: color-mix(in srgb, var(--wd-accent) 5%, transparent); box-shadow: 0 0 0 2px var(--wd-accent-ring, color-mix(in srgb, var(--wd-accent) 24%, transparent)); }
 .wd-plan-rich-mount { position: relative; min-height: 32px; }
 .wd-plan-rich-mount .wd-rich-pm,
-.wd-plan-static { outline: none; color: var(--wd-text); font-family: var(--wd-font-body); font-size: var(--wd-fs-title); line-height: 1.85; white-space: pre-wrap; word-break: break-word; }
+.wd-plan-static { outline: none; color: var(--wd-text); font-family: var(--wd-font-body); font-size: var(--wd-fs-lead); line-height: 1.85; white-space: pre-wrap; word-break: break-word; }
 .wd-plan-rich-mount .wd-rich-pm > :first-child, .wd-plan-static > :first-child { margin-top: 0; }
 .wd-plan-rich-mount .wd-rich-pm p, .wd-plan-static p { margin: 0 0 0.6em; }
 .wd-plan-rich-mount .wd-rich-pm h1, .wd-plan-rich-mount .wd-rich-pm h2, .wd-plan-rich-mount .wd-rich-pm h3, .wd-plan-rich-mount .wd-rich-pm h4 { margin: .9em 0 .4em; line-height: 1.45; font-weight: 600; }
@@ -704,21 +706,22 @@ h3.wd-body-h { font-size: 1.06em; margin-top: var(--wd-s-u10); margin-bottom: va
 @media (max-width: 900px) {
   .wd-org-board-rich .wd-board-head, .wd-org-board-rich .wd-plan-paper { padding-left: var(--wd-s-4); padding-right: var(--wd-s-4); }
 }
-/* —— A6 ② 行内笔记链接：紫藤左竖线 + 纸底 + 圆角（归入批注层，不再像「被选中的文字」） —— */
+/* —— A6 ② 行内笔记链接：降为轻标记（细左线 + 极淡底、小半号字），让视觉重心回到作者自己的规划正文 —— */
 .wd-plan-rich-mount .wd-rd-note,
 .wd-plan-static .wd-rd-note {
-  display: inline; padding: var(--wd-s-u1) var(--wd-s-u6) var(--wd-s-u1) var(--wd-s-u7); border-radius: 0 var(--wd-r-xs) var(--wd-r-xs) 0;
-  color: var(--wd-text); font-weight: 500; text-decoration: none;
-  background: var(--wd-bg); box-shadow: inset 2px 0 0 var(--wd-comment);
+  display: inline; padding: 0 var(--wd-s-u5) 0 var(--wd-s-u6); border-radius: 0 var(--wd-r-xs) var(--wd-r-xs) 0;
+  color: var(--wd-text2); font-weight: 400; font-size: .92em; text-decoration: none;
+  background: color-mix(in srgb, var(--wd-comment) 4%, transparent);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--wd-comment) 38%, transparent);
   cursor: pointer; box-decoration-break: clone; -webkit-box-decoration-break: clone; transition: var(--wd-t);
 }
 .wd-plan-rich-mount .wd-rd-note::before,
 .wd-plan-static .wd-rd-note::before {
-  content: ''; display: inline-block; width: 5px; height: 5px; margin: 0 var(--wd-s-u5) var(--wd-s-u1) 0; border-radius: 50%;
-  background: var(--wd-comment); opacity: .85; vertical-align: middle;
+  content: ''; display: inline-block; width: 4px; height: 4px; margin: 0 var(--wd-s-1) var(--wd-s-u1) 0; border-radius: 50%;
+  background: var(--wd-comment); opacity: .45; vertical-align: middle;
 }
 .wd-plan-rich-mount .wd-rd-note:hover,
-.wd-plan-static .wd-rd-note:hover { color: var(--wd-comment); background: var(--wd-comment-soft); }
+.wd-plan-static .wd-rd-note:hover { color: var(--wd-comment); background: var(--wd-comment-soft); box-shadow: inset 2px 0 0 var(--wd-comment); }
 /* —— ④ 全文纸面开头的文章 / 书籍标题（= 项目名称，可就地修改，与顶栏同一数据源） —— */
 .wd-book-head { padding: var(--wd-s-u10) 0 var(--wd-s-u26); text-align: center; }
 /* 选择器带 .wd-app 前缀：压过「.wd-app button { font: inherit }」（否则书名会退回继承的 16px 正文字号） */
@@ -1413,7 +1416,11 @@ button.wd-note-ai-ref:hover { color: var(--wd-accent); border-color: var(--wd-ac
 
 /* 宽屏：助手接管原有的右栏（规划 / 文献 / 注释 的同一个槽），不再在右栏右边再开一栏 */
 .wd-aw-layer.is-pane { position: relative; inset: auto; z-index: 1; flex: none; min-width: 0; height: 100%; display: flex; }
-.wd-aw-layer.is-pane .wd-aw-sheet { width: 100%; max-width: none; height: 100%; border-left: 1px solid var(--wd-border-soft); box-shadow: none; }
+.wd-aw-layer.is-pane .wd-aw-sheet { width: 100%; max-width: none; height: 100%; border-left: 1px solid var(--wd-border-soft); box-shadow: none; background: var(--wd-bg1); }
+/* 停靠态降一阶：底色退到并列栏的 bg1、工具条与建议 chip 去掉白卡底，让纸面仍是唯一亮面 */
+.wd-aw-layer.is-pane .wd-aw-object-bar, .wd-aw-layer.is-pane .wd-aw-refrow { background: transparent; }
+.wd-aw-layer.is-pane .wd-aw-suggest { background: transparent; border-color: var(--wd-border-soft); }
+.wd-aw-layer.is-pane .wd-aw-suggest:hover { border-color: var(--wd-accent-ring); background: var(--wd-hover); }
 .wd-aw-research-points { margin: var(--wd-s-u5) 0; padding-left: var(--wd-s-5); color: var(--wd-text); line-height: 1.65; }
 .wd-aw-research-points li { margin-bottom: var(--wd-s-u2); }
 .wd-aw-web-results { max-height: 46vh; overflow-y: auto; margin-top: var(--wd-s-2); display: flex; flex-direction: column; gap: var(--wd-s-u6); }
