@@ -5,7 +5,7 @@
      *   - 打字机滚动：写作时把光标所在行固定在滚动视口约 40% 处（仅富文本编辑面）；
      *   - 段落聚焦：当前段之外的正文轻微降噪（可关）；
      *   - 真正全屏：对 .wd-app 请求 Fullscreen API（失败时退回隐藏顶栏的沉浸样式）；
-     *   - 环境声：雨声 / 炉火 / 溪流 / 海浪 / 风声 / 白噪音 / 棕色噪声，本地 Web Audio 合成，默认关；
+     *   - 环境声：雨声 / 炉火 / 溪流 / 海浪 / 风声 / 白噪音 / 棕色噪声，本地 Web Audio 合成，默认关；已调成轻量背景级（-12~-15 dB，低通去嘶声）；
      *   - 专注浮条：底部居中小控制条，可逐项开关；偏好保存在 localStorage（设备级）。
      *   2026-12-22：入口按钮移到编辑器工具栏（buildFocusToolbarBtn）；专注时顶栏 display:none 不占位、
      *   中栏底部预留浮条高度；声音按钮改为菜单选自然声（openFocusSoundMenu / setFocusSound）。
@@ -143,41 +143,43 @@
           nodes.push(g)
         }
         const noise = kind => focusNoiseBuffer(ctx, 3, kind)
-        let target = 0.05
+        // 2026-12-22：整体调轻约 12–15 dB 并去掉刺耳高频（原先的增益接近室内风扇，写作用太吵）。
+        // 统一做「背景垫底」级：主增益 0.008–0.03，所有声源都过低通 / 窄带，不再有白噪音那种硬嘶声。
+        let target = 0.02
         if (mode === 'white') {
-          source(noise('white')).connect(master); target = 0.022
+          source(noise('white')).connect(filter('lowpass', 900)).connect(master); target = 0.008
         } else if (mode === 'brown') {
-          source(noise('brown')).connect(filter('lowpass', 620)).connect(master); target = 0.075
+          source(noise('brown')).connect(filter('lowpass', 420)).connect(master); target = 0.024
         } else if (mode === 'rain') {
-          source(noise('white')).connect(filter('highpass', 520)).connect(filter('lowpass', 3200)).connect(master)
-          target = 0.05
-          lfo(master.gain, 0.11, 0.012)
+          source(noise('white')).connect(filter('highpass', 300)).connect(filter('lowpass', 1800)).connect(master)
+          target = 0.018
+          lfo(master.gain, 0.11, 0.004)
         } else if (mode === 'stream') {
-          source(noise('white')).connect(filter('bandpass', 1050, 0.55)).connect(filter('highpass', 320)).connect(master)
-          target = 0.06
-          lfo(master.gain, 0.22, 0.014)
+          source(noise('white')).connect(filter('bandpass', 760, 0.55)).connect(filter('lowpass', 2200)).connect(master)
+          target = 0.02
+          lfo(master.gain, 0.22, 0.005)
         } else if (mode === 'waves') {
-          source(noise('brown')).connect(filter('lowpass', 900)).connect(master)
-          target = 0.085
-          lfo(master.gain, 0.085, 0.045)
+          source(noise('brown')).connect(filter('lowpass', 480)).connect(master)
+          target = 0.03
+          lfo(master.gain, 0.085, 0.012)
         } else if (mode === 'wind') {
-          const bp = filter('bandpass', 520, 1.1)
+          const bp = filter('bandpass', 360, 0.9)
           const g = ctx.createGain()
-          g.gain.value = 0.085
+          g.gain.value = 0.05
           source(noise('white')).connect(bp).connect(g).connect(master)
-          target = 0.06
+          target = 0.022
           const sweep = source(focusLfoBuffer(ctx, 0.07))
           const sg = ctx.createGain()
-          sg.gain.value = 320
+          sg.gain.value = 220
           sweep.connect(sg); sg.connect(bp.frequency)
           nodes.push(sg)
-          lfo(master.gain, 0.16, 0.02)
+          lfo(master.gain, 0.16, 0.007)
         } else if (mode === 'fire') {
-          source(noise('brown')).connect(filter('lowpass', 520)).connect(master)
-          target = 0.055
+          source(noise('brown')).connect(filter('lowpass', 380)).connect(master)
+          target = 0.02
           const crackle = ctx.createGain()
-          crackle.gain.value = 0.22
-          source(focusCrackleBuffer(ctx)).connect(filter('highpass', 700)).connect(crackle).connect(master)
+          crackle.gain.value = 0.06
+          source(focusCrackleBuffer(ctx)).connect(filter('lowpass', 2400)).connect(crackle).connect(master)
           nodes.push(crackle)
         } else {
           return false

@@ -1567,22 +1567,69 @@
         }
         const hit = flattenOutline(S.data.outline || []).find(x => x && x.node && x.node.id === ref.sourceId)
         if (!hit) { toast('这条参考对应的原文已不存在', 'warn'); return }
-        if (typeof jumpToXrefTarget === 'function') jumpToXrefTarget(ref.sourceId, ref.title || '')
-        else {
-          S.ui.selectedChapterId = ref.sourceId
-          if (S.ui.mode !== 'draft' && typeof setSeg === 'function') setSeg('draft')
-        }
         if (ref.sourceType === 'chapter') {
+          // 正文引用：跳到这一节，并在富文本里真正选中引用片段（旧实现只设 transient.sel，③ 富文本没有 textarea 看不见，用户只看到画面跳一下）
+          try { if (typeof expandAncestors === 'function') expandAncestors(ref.sourceId) } catch { /* ignore */ }
+          if (S.ui.mode === 'body') {
+            if (typeof bodyJumpTo === 'function') bodyJumpTo(ref.sourceId)
+          } else {
+            S.ui.selectedChapterId = ref.sourceId
+            S.transient.peek = null
+            S.transient.sel = null
+            S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
+            if (typeof currentSeg === 'function' && currentSeg() !== 'draft' && typeof setSeg === 'function') setSeg('draft')
+            else if (typeof refreshChapterView === 'function') refreshChapterView()
+          }
           const offs = assistantV2RefOffsets(ref)
           const draft = String(hit.node.draft || '')
           if (offs && offs.end <= draft.length) {
             S.transient.sel = { chapterId: ref.sourceId, start: offs.start, end: offs.end, text: draft.slice(offs.start, offs.end), draft }
             render()
           }
+          const needles = assistantV2ChapterNeedles(ref)
+          if (offs && offs.start >= 0 && offs.end <= draft.length) {
+            const fromDraft = draft.slice(offs.start, Math.min(offs.end, offs.start + 26)).replace(/[*_`#>\[\]]/g, '').replace(/\s+/g, ' ').trim()
+            if (fromDraft.length >= 6 && !needles.includes(fromDraft)) needles.unshift(fromDraft)
+          }
+          setTimeout(() => {
+            let ok = false
+            let hasEditor = false
+            try { hasEditor = !!(typeof richChapterEditors !== 'undefined' && richChapterEditors && typeof richChapterEditors.get === 'function' && richChapterEditors.get(ref.sourceId)) } catch { /* ignore */ }
+            try {
+              for (const nd of needles) {
+                if (typeof quickJumpRevealInEditor === 'function' && quickJumpRevealInEditor(ref.sourceId, nd)) { ok = true; break }
+              }
+            } catch { /* ignore */ }
+            if (!ok && hasEditor) { try { toast('已跳到这一节，但没在正文里找到引用片段（正文可能已修改）', 'warn') } catch { /* ignore */ } }
+          }, 180)
+          return
+        }
+        if (typeof jumpToXrefTarget === 'function') jumpToXrefTarget(ref.sourceId, ref.title || '')
+        else {
+          S.ui.selectedChapterId = ref.sourceId
+          if (S.ui.mode !== 'draft' && typeof setSeg === 'function') setSeg('draft')
         }
       } catch (e) {
         toast('定位原文失败：' + ((e && e.message) || String(e)), 'err')
       }
+    }
+
+    /** 从引用摘录里挑几段「应该能在正文里搜到」的候选文字（去 Markdown 记号、按行截取、折叠空白）。 */
+    function assistantV2ChapterNeedles(ref) {
+      const raw = String(ref && ref.excerpt || '')
+      const out = []
+      const push = s => {
+        const t = String(s || '').replace(/[*_`#>\[\]]/g, '').replace(/\s+/g, ' ').trim().slice(0, 26)
+        if (t.length < 6) return
+        if (out.some(x => x === t || x.indexOf(t) === 0 || t.indexOf(x) === 0)) return
+        if (out.length < 4) out.push(t)
+      }
+      raw.split(/\n+/).forEach(line => push(line))
+      if (out.length < 2) {
+        const runs = raw.match(/[\u4e00-\u9fa5][^。！？\n]{10,}/g) || []
+        runs.slice(0, 2).forEach(x => push(x))
+      }
+      return out
     }
 
     function assistantV2EvidenceTableDetail(payload) {

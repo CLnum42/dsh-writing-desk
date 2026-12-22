@@ -748,6 +748,9 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
 /* 回退路径（textarea + 镜像层）：两者必须同步，否则镜像层错位 */
 .wd-app[data-indent="1"] .wd-draft,
 .wd-app[data-indent="1"] .wd-paper-mirror { text-indent: 2em; }
+/* 正文两端对齐（Word 式「两端对齐」）：中文行遇到不可断开的长引用夹注会整体换行，上一行右端留出大片空白；两端对齐把行内空隙均匀展开到整行。只作用于 ③/④ 纸面正文段落，标题 / 列表 / 表格 / 规划稿不受影响 */
+.wd-rich-chapter-mount .wd-rich-pm > p,
+.wd-rich-body-editor .wd-rich-pm > p { text-align: justify; text-justify: inter-character; }
 
 /* —— P4 外观 · 纸纹微噪点：两层极淡的暖色点阵，只铺在纸面上，不挡交互 —— */
 .wd-app[data-grain="1"] .wd-paper,

@@ -4897,6 +4897,10 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /writing-desk:focus2/.test(focusClient) && /focusPlusOnModeChange/.test(focusClient)
       && /renderFocusDock\(\)/.test(shellSrc) && /focusPlusOnModeChange/.test(shellSrc) && /focusTypewriterScroll\(handle\)/.test(readSrc('19u-rich-chapter.js'))
       && /wd-focus-dock/.test(css) && /wd-focus-dim/.test(css) && /is-focus-full/.test(css))
+  check('2026-12-22：停靠态「已读 N 段」贴顶细行保持不透明底色（sticky 不叠字）；③/④ 正文段落两端对齐；环境声已调轻',
+    /\.wd-aw-layer\.is-pane \.wd-aw-refrow \{ background: var\(--wd-bg1\); \}/.test(css)
+      && /\.wd-rich-chapter-mount \.wd-rich-pm > p,\s*\.wd-rich-body-editor \.wd-rich-pm > p \{ text-align: justify; text-justify: inter-character; \}/.test(readSrc('01a-styles.js'))
+      && /target = 0\.008/.test(focusClient) && /target = 0\.03/.test(focusClient))
   check('#3 AI 对话抽屉：右栏 AI 页签、问这一节 / 问我的笔记、本次参考勾选、流式渲染、建议改法送修订预览、来源可点',
     /matTabNow/.test(matSrc) && /'ai'/.test(matSrc) && /buildAiChatBody/.test(matSrc) && /tabBtn\('ai', 'AI'/.test(matSrc)
       && /aiChatModeNow/.test(matSrc) && /'ai'/.test(shellSrc)
@@ -5741,7 +5745,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('B1-3：参考托盘给 included 编号（与正文 [R1] 一致），omitted 不编号；标题可点开预览、定位按钮保留',
     trayCites.length === 2 && textOf(trayCites[0]) === 'R1' && textOf(trayCites[1]) === 'R2'
       && trayRefs.length === 3 && trayRefs[2].querySelectorAll('[data-aw-ref-cite]').length === 0
-      && trayOpens.length === 2 && !!trayRefs[0].querySelector('[data-aw-ref-locate]')
+      && trayOpens.length === 3 && !!trayRefs[0].querySelector('[data-aw-ref-locate]')
       && textOf(trayRefs[0].querySelector('[data-aw-ref-locate]')) === '定位原文', trayCites.map(c => textOf(c)).join(','))
   const trayToggle = trayBox && trayBox.querySelector('[data-aw-refs-toggle]')
   if (trayToggle) trayToggle.click()
@@ -5792,17 +5796,41 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   client.S.data.notes = oldNotes
   client.assistantV2State.open = true
   client.setSeg(segBeforePeek); await sleep(20); client.render()
-  // 其他类型分发：文献已不存在时给提示弹窗；chapter → 跳章节（走 locate），不弹素材窗
+  // 其他类型分发：文献已不存在时给提示弹窗；chapter → 引用预览弹窗（不跳走，「在正文中定位」才跳）
   client.openMaterialPeek({ sourceType: 'ref', sourceId: 'R_NOT_EXIST', title: '不存在的文献' })
   await sleep(5)
   const missOverlay = doc.body.querySelector('.wd-overlay')
   check('B1-3：引用的文献找不到时弹「文献已不存在」说明，而不是静默无反应',
     !!missOverlay && textOf(missOverlay).includes('文献已不存在') && textOf(missOverlay).includes('R_NOT_EXIST'), missOverlay && textOf(missOverlay).slice(0, 120))
   client.closeModal(true); await sleep(5)
-  check('B1-3：materialPeekPreviewable 只认素材类（note/annotation/ref/refFulltext/fileChunk），章节类走定位',
+  check('B1-3：materialPeekPreviewable 认素材类与正文类（note/annotation/ref/refFulltext/fileChunk + chapter/plan/outline），空值不认',
     client.materialPeekPreviewable({ sourceType: 'note' }) && client.materialPeekPreviewable({ sourceType: 'refFulltext' })
-      && !client.materialPeekPreviewable({ sourceType: 'chapter' }) && !client.materialPeekPreviewable(null)
+      && client.materialPeekPreviewable({ sourceType: 'chapter' }) && client.materialPeekPreviewable({ sourceType: 'plan' })
+      && client.materialPeekPreviewable({ sourceType: 'outline' }) && !client.materialPeekPreviewable(null)
       && client.materialPeekPageOf({ locator: 'PDF 第 12 页 · 字符 1–9' }) === 12 && client.materialPeekPageOf({ locator: '§1.1 引言 · 字符 0–5' }) === 0)
+  // 2026-12-22 修：点「正文」引用 chip 不再只闪一下跳走 —— 先弹只读「引用预览」，点「在正文中定位」才跳章节并从摘录里找到片段选中
+  const segBeforeChapterPeek = client.currentSeg()
+  client.openMaterialPeek({ sourceType: 'chapter', sourceId: 'c2', title: '第二章 文献综述', locator: '字符 0–7', excerpt: '现有研究多聚焦于报道动词。' })
+  await sleep(5)
+  const chPeekOverlay = doc.body.querySelector('.wd-overlay')
+  const chPeekBox = chPeekOverlay && chPeekOverlay.querySelector('[data-aw-peek-chapter]')
+  const chPeekLocate = chPeekOverlay && chPeekOverlay.querySelector('[data-aw-peek-locate]')
+  check('修1：点正文引用 chip 弹出「引用预览 · 章节名」只读弹窗（带位置 / 摘录 / 在正文中定位），不切视图',
+    !!chPeekBox && textOf(chPeekOverlay).includes('引用预览 · 第二章') && textOf(chPeekOverlay).includes('正文 · 字符 0–7')
+      && textOf(chPeekOverlay).includes('助手参考的片段') && textOf(chPeekOverlay).includes('现有研究多聚焦于报道动词')
+      && !!chPeekLocate && textOf(chPeekLocate) === '在正文中定位'
+      && !!chPeekOverlay.querySelector('[data-aw-peek-close]') && client.currentSeg() === segBeforeChapterPeek,
+    chPeekOverlay && textOf(chPeekOverlay).slice(0, 200))
+  if (chPeekLocate) chPeekLocate.click()
+  await sleep(30)
+  const chPeekSel = client.S.transient.sel
+  check('修1：预览里点「在正文中定位」→ 关弹窗、切到这一节正文并设好引用片段选区（不再只跳一下没反馈）',
+    !doc.body.querySelector('.wd-overlay') && (client.S.ui.mode === 'body' || client.S.ui.selectedChapterId === 'c2')
+      && ['draft', 'body'].includes(client.currentSeg())
+      && !!chPeekSel && chPeekSel.chapterId === 'c2' && chPeekSel.start === 0 && chPeekSel.end === 7,
+    { seg: client.currentSeg(), sel: chPeekSel && { c: chPeekSel.chapterId, s: chPeekSel.start, e: chPeekSel.end } })
+  client.S.transient.sel = null
+  client.render(); await sleep(10)
   // 流式刷新：无 rAF 环境同步重绘；列表贴底才吸底
   client.assistantV2State.busy = 'send'
   client.assistantV2State.streamingText = ''

@@ -6,10 +6,11 @@
      *   ref               → openRefModal（文献详情）
      *   refFulltext       → openFulltextReaderForAttachment（全文阅读层，定位到命中页 / 章节）
      *   fileChunk         → openFileModal（资料预览）
+     *   chapter / plan / outline → 引用片段只读预览（标题 + 位置 + 摘录；底部「在正文中定位」才跳章节并选中片段）
      * 弹窗只是预览层：不切 S.ui.mode / S.ui.libDetail；只有点「在素材中打开 / 编辑」才跳转。
      */
 
-    const MATERIAL_PEEK_TYPES = ['note', 'annotation', 'ref', 'refFulltext', 'fileChunk']
+    const MATERIAL_PEEK_TYPES = ['note', 'annotation', 'ref', 'refFulltext', 'fileChunk', 'chapter', 'plan', 'outline']
 
     function materialPeekPreviewable(ref) {
       return !!(ref && MATERIAL_PEEK_TYPES.includes(ref.sourceType))
@@ -122,10 +123,51 @@
       }
     }
 
+    /** 章节 / 规划 / 大纲引用：点 chip 先看引用片段（只读、不跳走）；要回原文再点「在正文中定位」。 */
+    function openChapterRefPeekModal(ref) {
+      const type = String(ref.sourceType || 'chapter')
+      const labels = typeof ASSISTANT_V2_REF_LABELS === 'object' && ASSISTANT_V2_REF_LABELS ? ASSISTANT_V2_REF_LABELS : {}
+      const kindLabel = labels[type] || '正文'
+      const flat = typeof flattenOutline === 'function' ? flattenOutline(S.data.outline || []) : []
+      const hit = flat.find(x => x && x.node && x.node.id === ref.sourceId)
+      const titleText = (hit && hit.node && hit.node.title) || ref.title || '章节'
+      const locator = String(ref.locator || '')
+      const excerpt = String(ref.excerpt || '').trim()
+      const canJump = !!hit
+      const foot = [
+        canJump ? h('span', { class: 'grow' }) : null,
+        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awPeekClose: '1' }, onClick: () => closeModal(true) }, '关闭'),
+        canJump ? h('button', {
+          class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { awPeekLocate: '1' },
+          title: '关掉预览，跳到这一节的正文并选中引用片段（已按摘录重新定位，正文改过就以当前正文为准）',
+          onClick: () => {
+            closeModal(true)
+            try { Promise.resolve(typeof assistantV2LocateReference === 'function' ? assistantV2LocateReference(ref) : null).catch(() => {}) } catch { /* ignore */ }
+          },
+        }, '在正文中定位') : null,
+      ].filter(Boolean)
+      showModal({
+        title: `引用预览 · ${titleText}`,
+        width: 660,
+        content: h('div', { class: 'wd-mpeek', dataset: { awPeek: '1', awPeekChapter: '1' } },
+          h('div', { class: 'wd-mpeek-kicker' }, kindLabel + (locator ? ` · ${locator}` : '')),
+          excerpt
+            ? h('div', { class: 'wd-mpeek-raw wd-scroll', dataset: { awPeekBody: '1' } },
+                h('div', { class: 'wd-mpeek-quote wd-mpeek-quote-ref' },
+                  h('div', { class: 'wd-mpeek-quote-k' }, '助手参考的片段'),
+                  h('div', { class: 'wd-mpeek-quote-t' }, excerpt)))
+            : h('div', { class: 'wd-mpeek-empty' }, '这条参考没有保存摘录；可以点「在正文中定位」跳到这一节查看。'),
+          !canJump ? h('div', { class: 'wd-mpeek-hint wd-form-hint' }, '对应章节在当前大纲里找不到了（可能已删除或改名）。') : null,
+        ),
+        footer: foot,
+      })
+    }
+
     function openMaterialPeek(ref) {
       if (!ref || !S.data.project) return
       const type = String(ref.sourceType || '')
       if (type === 'note' || type === 'annotation') { openNotePeekModal(ref); return }
+      if (type === 'chapter' || type === 'plan' || type === 'outline') { openChapterRefPeekModal(ref); return }
       if (type === 'ref') {
         const key = String(ref.sourceId || '')
         if ((S.data.refs || []).some(r => r && r.key === key) && typeof openRefModal === 'function') { openRefModal(key); return }

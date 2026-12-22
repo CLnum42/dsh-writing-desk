@@ -1192,6 +1192,8 @@ button.wd-note-ai-ref:hover { color: var(--wd-accent); border-color: var(--wd-ac
 .wd-mpeek-quote { margin-top: var(--wd-s-3); padding: var(--wd-s-u6) var(--wd-s-2); border-left: 2px solid var(--wd-accent-ring); background: var(--wd-bg1); border-radius: 0 var(--wd-r-sm) var(--wd-r-sm) 0; }
 .wd-mpeek-quote-k { margin-bottom: var(--wd-s-u3); color: var(--wd-text3); font-size: var(--wd-fs-caption); }
 .wd-mpeek-quote-t { color: var(--wd-text2); font-size: var(--wd-fs-caption); line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
+.wd-mpeek-quote-ref { margin-top: 0; }
+.wd-mpeek-quote-ref .wd-mpeek-quote-t { color: var(--wd-text); font-size: var(--wd-fs-pane); line-height: 1.8; }
 .wd-aw-ref-meta { color: var(--wd-text3); }
 .wd-aw-ref-ex { margin-top: var(--wd-s-u3); color: var(--wd-text2); }
 .wd-aw-ref-hint { margin-top: var(--wd-s-u5); color: var(--wd-text3); font-size: var(--wd-fs-caption); line-height: 1.55; }
@@ -1414,7 +1416,9 @@ button.wd-note-ai-ref:hover { color: var(--wd-accent); border-color: var(--wd-ac
 .wd-aw-layer.is-pane { position: relative; inset: auto; z-index: 1; flex: none; min-width: 0; height: 100%; display: flex; }
 .wd-aw-layer.is-pane .wd-aw-sheet { width: 100%; max-width: none; height: 100%; border-left: 1px solid var(--wd-border-soft); box-shadow: none; background: var(--wd-bg1); }
 /* 停靠态降一阶：底色退到并列栏的 bg1、工具条与建议 chip 去掉白卡底，让纸面仍是唯一亮面 */
-.wd-aw-layer.is-pane .wd-aw-object-bar, .wd-aw-layer.is-pane .wd-aw-refrow { background: transparent; }
+.wd-aw-layer.is-pane .wd-aw-object-bar { background: transparent; }
+/* 贴顶的「已读 N 段」细行是 sticky：必须保持不透明（与停靠栏同底色），否则滚动时下方消息文字会透出来和它叠在一起 */
+.wd-aw-layer.is-pane .wd-aw-refrow { background: var(--wd-bg1); }
 .wd-aw-layer.is-pane .wd-aw-suggest { background: transparent; border-color: var(--wd-border-soft); }
 .wd-aw-layer.is-pane .wd-aw-suggest:hover { border-color: var(--wd-accent-ring); background: var(--wd-hover); }
 .wd-aw-research-points { margin: var(--wd-s-u5) 0; padding-left: var(--wd-s-5); color: var(--wd-text); line-height: 1.65; }
