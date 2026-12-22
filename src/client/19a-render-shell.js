@@ -405,17 +405,12 @@
         ? h('button', { class: 'wd-iconbtn', type: 'button', title: tr('提交历史（对比 / 恢复）'), 'aria-label': tr('提交历史'), 'aria-haspopup': 'dialog', 'aria-expanded': String(!!S.ui.historyOpen), dataset: { historyBtn: '1' }, onClick: () => toggleHistory() }, ic('history', 15))
         : null
 
-      // 导出菜单只保留「进入导出弹窗」的两个入口；范围（整书 / 当前章节 / 所选章节）统一在弹窗里切换。
-      // 若历史抽屉正开着，先关掉再开菜单（避免菜单浮在抽屉上叠两层）。
-      const openExportMenu = anchor => openMenu(anchor, [
-        { label: tr('导出…（范围 / 预览）'), icon: 'download', onClick: () => openExportModal({}) },
-        { label: tr('导出当前章节…'), icon: 'download', disabled: !S.ui.selectedChapterId, hint: S.ui.selectedChapterId ? '' : tr('先选章节'), onClick: () => openExportModal({ scope: 'current' }) },
-      ])
+      // 导出按钮：单击直接打开导出弹窗（范围：整书 / 当前章节 / 所选章节 都在弹窗里切），不再弹多余的下拉菜单。
+      // 若历史抽屉正开着，先关掉再开弹窗（避免弹窗叠在抽屉上）。
       const exportBtn = S.data.project
-        ? h('button', { class: 'wd-iconbtn', type: 'button', title: tr('导出（范围 / 预览 / 格式）'), 'aria-label': tr('导出'), 'aria-haspopup': 'menu', dataset: { exportBtn: '1' }, onClick: e => {
-            let anchor = e.currentTarget
-            if (S.ui.historyOpen) { toggleHistory(false); anchor = rootEl && rootEl.querySelector('[data-export-btn]') }
-            if (anchor) openExportMenu(anchor)
+        ? h('button', { class: 'wd-iconbtn', type: 'button', title: tr('导出（范围 / 预览 / 格式）'), 'aria-label': tr('导出'), 'aria-haspopup': 'dialog', dataset: { exportBtn: '1' }, onClick: () => {
+            if (S.ui.historyOpen) toggleHistory(false)
+            openExportModal({})
           } }, ic('download', 15))
         : null
 

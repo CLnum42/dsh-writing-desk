@@ -89,8 +89,6 @@ h3.wd-body-h { font-size: 1.06em; margin-top: var(--wd-s-u10); margin-bottom: va
 .wd-flowseg { gap: var(--wd-s-u1); padding: var(--wd-s-u2) var(--wd-s-u3); }
 .wd-flowseg-btn { gap: var(--wd-s-1); padding: 0 var(--wd-s-u9); }
 .wd-flowseg-no { flex: none; color: var(--wd-text3); font-size: var(--wd-fs-pane); line-height: 1; }
-.wd-flowseg-btn:hover .wd-flowseg-no { color: var(--wd-text2); }
-.wd-flowseg-btn.on .wd-flowseg-no { color: var(--wd-accent); }
 .wd-flowseg-label { flex: none; line-height: 1; }
 .wd-flowseg-arrow { flex: none; display: inline-flex; align-items: center; color: var(--wd-text3); opacity: .55; padding: 0; user-select: none; }
 .wd-flowseg-arrow svg { width: 10px; height: 10px; display: block; }
@@ -1708,13 +1706,12 @@ button.wd-ac-issue-main:focus-visible { outline: 2px solid var(--wd-accent-ring)
 .wd-flowseg-btn:hover .wd-flowseg-node { border-color: var(--wd-text3); color: var(--wd-text2); }
 .wd-flowseg-btn.is-done .wd-flowseg-node { border-color: var(--wd-accent); background: var(--wd-accent-soft); color: var(--wd-accent); }
 .wd-flowseg-btn.on .wd-flowseg-node { border-color: var(--wd-accent); background: var(--wd-accent); color: var(--wd-on-accent); box-shadow: 0 0 0 3px var(--wd-accent-soft); }
+/* 当前步的编号写在实心蓝底上，必须是反白字（早期规则把它染成 accent，蓝底蓝字看不见） */
+.wd-flowseg-btn.on .wd-flowseg-no, .wd-flowseg-btn.on:hover .wd-flowseg-no { color: var(--wd-on-accent); }
 .wd-flowseg-btn.on:hover .wd-flowseg-node { border-color: var(--wd-accent); color: var(--wd-on-accent); }
 .wd-flowseg-label { flex: none; line-height: 1; }
 .wd-flowseg-link { flex: none; display: inline-block; width: 22px; height: 1.5px; margin: 0 var(--wd-s-u1); border-radius: 999px; background: var(--wd-border); user-select: none; }
 .wd-flowseg-link.is-done { background: color-mix(in srgb, var(--wd-accent) 32%, transparent); }
-.wd-flowseg-dot { position: absolute; top: -2px; right: -2px; width: 6px; height: 6px; margin: 0; border-radius: 999px; background: var(--wd-warn); box-shadow: 0 0 0 1.5px var(--wd-bg); opacity: 1; cursor: pointer; transition: var(--wd-t); }
-.wd-flowseg-dot::after { content: ''; position: absolute; inset: -7px; border-radius: 999px; }
-.wd-flowseg-btn:hover .wd-flowseg-dot { opacity: 1; transform: scale(1.35); }
 
 /* —— ④ 检查页 · 论证结构（确定性提炼 + 按需 AI） —— */
 .wd-arg-head .wd-arg-ai { display: inline-flex; align-items: center; gap: var(--wd-s-u3); flex: none; font-size: var(--wd-fs-micro); }
@@ -1770,8 +1767,6 @@ button.wd-ac-issue-main:focus-visible { outline: 2px solid var(--wd-accent-ring)
 .wd-chats-star { flex: none; width: 28px; height: 28px; color: var(--wd-text3); display: inline-flex; align-items: center; justify-content: center; border-radius: var(--wd-r-sm); }
 .wd-chats-star:hover { background: var(--wd-hover); color: var(--wd-text); }
 .wd-chats-star.is-on { color: var(--wd-accent); }
-.wd-chats-star-text { font-size: var(--wd-fs-caption); color: var(--wd-text3); }
-.wd-chats-star-text.is-on { color: var(--wd-accent); }
 .wd-chats-more { position: relative; flex: none; }
 .wd-chats-more > summary, .wd-chat-row-more > summary { list-style: none; cursor: pointer; }
 .wd-chats-more > summary::-webkit-details-marker, .wd-chat-row-more > summary::-webkit-details-marker { display: none; }
@@ -1810,11 +1805,12 @@ button.wd-ac-issue-main:focus-visible { outline: 2px solid var(--wd-accent-ring)
 .wd-import-form-a { display: flex; align-items: center; gap: var(--wd-s-2); }
 
 /* 批次 4 · 表格上下文工具条 / 摘要关键词 chips 与 AI 生成弹窗 */
-.wd-table-ctxbar { display: inline-flex; align-items: center; gap: var(--wd-s-u4); margin-left: var(--wd-s-u6); padding-left: var(--wd-s-u7); border-left: 1px dashed var(--wd-border); flex-wrap: wrap; }
+.wd-table-ctxbar { display: inline-flex; align-items: center; gap: var(--wd-s-u4); margin-left: var(--wd-s-u6); padding-left: var(--wd-s-u7); border-left: 1px dashed var(--wd-border); flex: none; flex-wrap: nowrap; }
 .wd-table-ctxbar[style*="none"] { display: none !important; }
 .wd-table-ctx-label { font-size: var(--wd-fs-caption); color: var(--wd-text3); font-weight: 600; }
-.wd-table-ctx-btn { height: 26px; padding: 0 var(--wd-s-u6); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-bg); color: var(--wd-text2); font: inherit; font-size: var(--wd-fs-caption); cursor: pointer; white-space: nowrap; }
+.wd-table-ctx-btn { height: 26px; padding: 0 var(--wd-s-u6); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-bg); color: var(--wd-text2); font: inherit; font-size: var(--wd-fs-caption); line-height: 1; cursor: pointer; white-space: nowrap; }
 .wd-table-ctx-btn:hover { border-color: var(--wd-accent); color: var(--wd-accent); background: var(--wd-accent-soft); }
+.wd-table-ctx-btn.is-danger:hover { border-color: var(--wd-error); color: var(--wd-error); background: var(--wd-error-soft); }
 .wd-table-ctx-btn:disabled { opacity: .4; cursor: default; pointer-events: none; }
 .wd-meta-field-label { display: flex; align-items: center; justify-content: space-between; gap: var(--wd-s-2); flex-wrap: wrap; }
 .wd-meta-ai-acts { display: inline-flex; align-items: center; gap: var(--wd-s-u4); flex-wrap: wrap; }

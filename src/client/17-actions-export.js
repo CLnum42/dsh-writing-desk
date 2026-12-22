@@ -634,7 +634,7 @@
         ),
         footer,
       })
-      // 初始焦点落在当前生效的范围按钮上（从菜单「导出当前章节… / 导出所选章节…」进来时不该停在「整书」）
+      // 初始焦点落在当前生效的范围按钮上（按应用设置默认范围 / 「导出当前章节 / 所选章节」入口进来时不该停在「整书」）
       const activeScope = seg.querySelector('.wd-seg-btn.on')
       if (activeScope) { try { activeScope.focus({ preventScroll: true }) } catch { /* ignore */ } }
     }

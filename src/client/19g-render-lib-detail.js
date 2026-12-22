@@ -274,31 +274,31 @@
       } catch { /* ignore */ }
     }
 
-    /** ① 笔记右栏空状态：三栏布局始终保留右侧阅读 / 编辑区，避免打开笔记时布局跳动。 */
+    /** ① 笔记右栏空状态：三栏布局始终保留右侧阅读 / 编辑区，避免打开笔记时布局跳动。只留图标 + 一句短标题 + 新建入口。 */
     function renderNoteDetailEmpty() {
       return h('section', { class: 'wd-lib-detail wd-lib-detail-empty', 'aria-label': '笔记阅读与编辑' },
-        emptyState({ icon: 'note', title: '从中间选一条笔记', hint: '在右栏阅读、编辑、挂章节或生成摘要；也可以直接新建一条。', block: true, action: h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openLibDetail('note', null) }, ic('plus', 13), '新建笔记') }),
+        emptyState({ icon: 'note', title: '从中间选一条笔记', block: true, action: h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openLibDetail('note', null) }, ic('plus', 13), '新建笔记') }),
       )
     }
 
     /** 文献右栏空状态：三栏布局始终保留右侧文献详情区。 */
     function renderRefDetailEmpty() {
       return h('section', { class: 'wd-lib-detail wd-lib-detail-empty', 'aria-label': '文献详情' },
-        emptyState({ icon: 'book', title: '从中间选一篇文献', hint: '在右栏查看元数据、摘要、标签、所属 Zotero 集合与附件全文；也可以直接打开 Zotero。', block: true }),
+        emptyState({ icon: 'book', title: '从中间选一篇文献', block: true }),
       )
     }
 
     /** 资料右栏空状态：三栏布局始终保留右侧资料预览区。 */
     function renderFileDetailEmpty() {
       return h('section', { class: 'wd-lib-detail wd-lib-detail-empty', 'aria-label': '资料详情' },
-        emptyState({ icon: 'folder', title: '从中间选一份资料', hint: '在右栏预览文字或表格；可整份导入为笔记、挑选段落、导入为章节大纲，或用默认应用打开。', block: true }),
+        emptyState({ icon: 'folder', title: '从中间选一份资料', block: true }),
       )
     }
 
-    /** ① 批注右栏空状态：说明批注的定位，不提供「新建」（批注只来自 Zotero）。 */
+    /** ① 批注右栏空状态：不提供「新建」（批注只来自 Zotero），只留一句短标题。 */
     function renderAnnoDetailEmpty() {
       return h('section', { class: 'wd-lib-detail wd-lib-detail-empty', 'aria-label': '批注阅读' },
-        emptyState({ icon: 'comment', title: '从中间选一条批注', hint: '在右栏查看原文、来源与页码；需要用于写作时，点「转为笔记」提炼成自己的判断。', block: true }),
+        emptyState({ icon: 'comment', title: '从中间选一条批注', block: true }),
       )
     }
 

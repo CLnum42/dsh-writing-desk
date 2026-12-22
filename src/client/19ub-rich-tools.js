@@ -195,12 +195,9 @@ function richTableOpItems(target) {
   return [
     { label: '添加 / 编辑表注', action: runNote, desc: '在表格下方添加「注：」说明（数据来源、显著性等）' },
     { separator: true },
-    { label: '下方插入行', action: runCmd('table_add_row') },
+    // 下方插行 / 右侧插列 / 删除行列 已常驻工具条（＋行 ＋列 删行 删列），这里只留工具条放不下的方向
     { label: '上方插入行', action: runCmd('table_add_row_before') },
-    { label: '右侧插入列', action: runCmd('table_add_col') },
     { label: '左侧插入列', action: runCmd('table_add_col_before') },
-    { label: '删除当前行', action: runCmd('table_del_row') },
-    { label: '删除当前列', action: runCmd('table_del_col') },
     { separator: true },
     { label: '上移本行', action: runCmd('table_row_up') },
     { label: '下移本行', action: runCmd('table_row_down') },
@@ -607,8 +604,9 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel) {
     paint()
     paintUnifiedBodyRichToolbar()
   }
-  const ctxBtn = (tex, title, onClick, hook) => {
-    const b = h('button', { class: 'wd-table-ctx-btn', type: 'button', title, 'aria-label': title, dataset: hook ? { tableCtx: hook } : undefined, onMousedown: e => e.preventDefault(), onClick })
+  const ctxBtn = (tex, title, onClick, hook, cls) => {
+    // 文案必须作为子节点传进去：此前 h('button', {...}) 漏传 tex，导致工具条按钮全是空白方块
+    const b = h('button', { class: 'wd-table-ctx-btn' + (cls ? ' ' + cls : ''), type: 'button', title, 'aria-label': title, dataset: hook ? { tableCtx: hook } : undefined, onMousedown: e => e.preventDefault(), onClick }, tex)
     b.addEventListener('mousedown', e => e.preventDefault())
     return b
   }
@@ -617,6 +615,8 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel) {
     h('span', { class: 'wd-table-ctx-label', title: '光标在表格内时出现的快捷操作' }, '表格'),
     ctxBtn('＋行', '在下方插入一行', runTableCmd('table_add_row'), 'add-row'),
     ctxBtn('＋列', '在右侧插入一列', runTableCmd('table_add_col'), 'add-col'),
+    ctxBtn('删行', '删除当前行（表格只剩一行时删除整个表格）', runTableCmd('table_del_row'), 'del-row', 'is-danger'),
+    ctxBtn('删列', '删除当前列（表格只剩一列时删除整个表格）', runTableCmd('table_del_col'), 'del-col', 'is-danger'),
     ctxBtn('合并', '合并选中的多个单元格（先拖选多格）', runTableCmd('table_merge'), 'merge'),
     ctxBtn('拆分', '拆分当前跨行 / 跨列的单元格', runTableCmd('table_split'), 'split'),
     ctxBtn('表头', '切换当前行是否为表头行', runTableCmd('table_header_row'), 'header-row'),
@@ -627,7 +627,7 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel) {
       paintUnifiedBodyRichToolbar()
     }, 'note'),
     (() => {
-      ctxMoreBtn = ctxBtn('更多…', '更多表格操作：行列增删、移动、对齐、底色、删除表格', () => {
+      ctxMoreBtn = ctxBtn('更多…', '更多表格操作：上方插入、移动、对齐、底色、表头列、删除表格', () => {
         openRichToolbarMenu(ctxMoreBtn, richTableOpItems(target), { label: '更多表格操作', restoreFocus })
       }, 'more')
       ctxMoreBtn.setAttribute('aria-haspopup', 'menu')

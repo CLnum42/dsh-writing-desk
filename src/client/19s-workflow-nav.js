@@ -2,7 +2,7 @@
      *
      * 四段之间不做门禁：只做提示与计数，全部派生、不落盘。
      * 段位本身也是派生的——由既有的 S.ui.mode + S.ui.noteView 推出来，不新增第四个状态字段。
-     * 顶栏是水平步骤条：圆形节点（编号）+ 细连接线 + 步骤名；待办角标挂在节点右上角。
+     * 顶栏是水平步骤条：圆形节点（编号）+ 细连接线 + 步骤名；待办数只进悬停提示与读屏标签，不再在节点上挂红点（像未读消息，打扰）。
      * 四步：1 素材 = library + noteView=list；2 大纲 = library + noteView=board；
      * 3 章节 = write（起草工位）；4 全稿 = body（审读检查台）。
      */
@@ -68,34 +68,6 @@
       render()
     }
 
-    /**
-     * 进度点直达：点步骤条上的待办小点 = 切到该段并把视图预置到那件待办上——
-     * ① → 收件箱（未整理）视图；② → 勾上「只看未归类」；③ → 定位到第一节还没写正文的章节；④ → 直接到全文。
-     */
-    function segGoPending(seg) {
-      if (seg === 'inbox') {
-        S.ui.libTab = 'notes'
-        S.ui.noteScope = 'inbox'
-      } else if (seg === 'organize') {
-        S.ui.boardHideUsed = true
-      } else if (seg === 'draft') {
-        const all = flatten(S.data.outline || [])
-        const leaves = all.filter(x => !(x.node.children && x.node.children.length))
-        const hit = leaves.find(x => !String(x.node.draft || '').trim())
-        if (hit) {
-          if (typeof expandAncestors === 'function') expandAncestors(hit.node.id)
-          S.ui.selectedChapterId = hit.node.id
-          S.transient.peek = null
-          S.transient.sel = null
-          S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
-        } else if (typeof toast === 'function') toast(tr('每一节都已经有正文了'))
-      }
-      if (currentSeg() === seg) {
-        if (typeof saveUiPrefs === 'function') saveUiPrefs()
-        render()
-      } else setSeg(seg)
-    }
-
     /* —— 待办计数（全部派生） —— */
 
     /** 叶子节点（没有子节点的那些）——「待写 / 草稿」只数叶子，章自己不写正文。 */
@@ -147,7 +119,7 @@
 
     /* —— 顶栏：四段导航 —— */
 
-    /** 输入时防抖刷新 ③ / ④ 的提示（不重绘顶栏；步骤条只在节点右上角挂待办角标）。 */
+    /** 输入时防抖刷新 ③ / ④ 的提示（不重绘顶栏；待办细节只进悬停提示与读屏标签，不再渲染红点角标）。 */
     function refreshFlowNavBadges() {
       if (!S.data.project || !rootEl) return
       const btns = rootEl.querySelectorAll('.wd-flowseg-btn')
@@ -156,22 +128,22 @@
       const leaves = all.filter(x => !(x.node.children && x.node.children.length))
       const todo = leaves.filter(x => !String(x.node.draft || '').trim()).length
       const un = uncommittedSummary(all)
+      const ic = inboxCounts()
+      const pendingList = []
       const patch = (i, tip, pending) => {
         const s = WORKFLOW_SEGS[i]
         const btn = btns[i]
         if (!s || !btn) return
+        const isCur = btn.classList.contains('on')
         const label = tr(s.label)
         const hint = tr(s.hint)
         btn.title = `${s.no} ${label}: ${hint}\n${tip}\n${tr('快捷键 ⌘{n} / ⌥{n}', { n: i + 1 })}`
-        const node = btn.querySelector('.wd-flowseg-node')
-        const show = pending && !btn.classList.contains('on')
-        let dot = node ? node.querySelector('.wd-flowseg-dot') : null
-        if (show && !dot && node) {
-          dot = h('span', { class: 'wd-flowseg-dot', role: 'button', title: tip, 'aria-label': tr('{label}有未完成项：{tip}；点击直达', { label, tip }) })
-          node.appendChild(dot)
-        } else if (!show && dot) dot.remove()
-        btn.setAttribute('aria-label', `${s.no} ${label}${btn.classList.contains('on') ? tr('（当前）') : ''}${show ? tr('，有待办：{tip}', { tip }) : ''}`)
+        btn.classList.toggle('is-done', !pending && !isCur)
+        btn.setAttribute('aria-label', `${s.no} ${label}${isCur ? tr('（当前）') : ''}${pending && !isCur ? tr('，有待办：{tip}', { tip }) : ''}`)
+        pendingList[i] = pending
       }
+      patch(0, tr('收件箱 {inbox} 条（未整理）· 已整理 {processed} 条 · 已挂章节 {linked} 条', { inbox: ic.inbox, processed: ic.processed, linked: ic.linked }), ic.inbox > 0)
+      patch(1, tr('未归类 {unclassified} 条笔记还没挂到任何节点（在 ① 素材里处理）', { unclassified: ic.unclassified }), ic.unclassified > 0)
       patch(2, tr('{todo} 节还没写', { todo }), todo > 0)
       const bodyBtn = btns[3]
       const oldTitle = bodyBtn ? String(bodyBtn.title || '') : ''
@@ -179,9 +151,8 @@
       const issues = m ? Number(m[1]) : 0
       patch(3, tr('{tip} · 引用问题 {issues}', { tip: un.tip, issues }), un.count > 0 || issues > 0)
       // 连接线：前一步没有待办 = 已走过段（强调色 30%），否则保持中性。
-      const hasDot = i => !!(btns[i] && btns[i].querySelector('.wd-flowseg-dot'))
       rootEl.querySelectorAll('.wd-flowseg-link').forEach((link, i) => {
-        link.classList.toggle('is-done', !hasDot(i))
+        link.classList.toggle('is-done', !pendingList[i])
       })
     }
 
@@ -204,21 +175,15 @@
         const hint = tr(s.hint)
         const fullTitle = `${s.no} ${label}: ${hint}\n${meta[s.key].tip}\n${tr('快捷键 ⌘{n} / ⌥{n}', { n: i + 1 })}`
         return h('button', {
-          class: 'wd-seg-btn wd-flowseg-btn' + (isCur ? ' on' : '') + (done ? ' is-done' : '') + (pending ? ' has-pending' : ''),
+          class: 'wd-seg-btn wd-flowseg-btn' + (isCur ? ' on' : '') + (done ? ' is-done' : ''),
           type: 'button',
           'aria-current': isCur ? 'step' : null,
           'aria-label': `${s.no} ${label}${isCur ? tr('（当前）') : ''}${pending ? tr('，有待办：{tip}', { tip: meta[s.key].tip }) : ''}`,
           title: fullTitle,
-          onClick: e => {
-            const t = e && e.target
-            const dot = t && typeof t.closest === 'function' ? t.closest('.wd-flowseg-dot') : null
-            if (dot) return segGoPending(s.key)
-            setSeg(s.key)
-          },
+          onClick: () => setSeg(s.key),
         },
           h('span', { class: 'wd-flowseg-node' },
             h('span', { class: 'wd-flowseg-no', 'aria-hidden': 'true' }, s.no),
-            pending ? h('span', { class: 'wd-flowseg-dot', role: 'button', title: meta[s.key].tip, 'aria-label': tr('{label}有未完成项：{tip}；点击直达', { label, tip: meta[s.key].tip }) }) : null,
           ),
           h('span', { class: 'wd-flowseg-label' }, label),
         )

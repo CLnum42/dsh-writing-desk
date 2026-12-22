@@ -522,6 +522,8 @@ export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '�
         if (onChange) onChange(view.state.doc.toJSON())
       }
       if (tr.docChanged || tr.selectionSet) {
+        // 空文档里光标点进来 / 主题或缩进切换后，选择变化时顺手把占位层对齐到首行缩进后的起点
+        try { if (mount && mount.classList && mount.classList.contains('is-empty')) positionPlaceholder() } catch { /* ignore */ }
         if (onSelectionChange) onSelectionChange()
       }
     },
@@ -591,6 +593,22 @@ export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '�
       mount.appendChild(placeholderEl)
     } catch { placeholderEl = null }
   }
+  // 空文档的唯一段落若带首行缩进（如正文 text-indent: 2em），光标起点在缩进之后；占位文字必须一起右移，否则看起来光标落在占位文字中间
+  const firstParagraphIndent = () => {
+    try {
+      const st = view.state.doc
+      if (st.childCount !== 1 || !st.firstChild || st.firstChild.type.name !== 'paragraph') return 0
+      if (typeof getComputedStyle !== 'function') return 0
+      const first = view.dom && view.dom.firstElementChild
+      if (!first) return 0
+      const raw = getComputedStyle(first).textIndent
+      const val = parseFloat(raw)
+      if (!isFinite(val)) return 0
+      // 百分比缩进按所在块宽度折算
+      if (/%\s*$/.test(String(raw)) && first.clientWidth) return Math.max(0, first.clientWidth * val / 100)
+      return Math.max(0, val)
+    } catch { return 0 }
+  }
   const positionPlaceholder = () => {
     if (!placeholderEl || !view || !view.dom) return
     try {
@@ -603,8 +621,9 @@ export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '�
       const domL = dom.offsetLeft || 0
       const domT = dom.offsetTop || 0
       const domW = dom.offsetWidth || 0
+      const indent = firstParagraphIndent()
       placeholderEl.style.top = `${domT + pt}px`
-      placeholderEl.style.left = `${domL + pl}px`
+      placeholderEl.style.left = `${domL + pl + indent}px`
       placeholderEl.style.right = `${Math.max(0, mountW - domL - domW + pr)}px`
     } catch { /* ignore */ }
   }
@@ -624,6 +643,15 @@ export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '�
     const empty = !readOnly && pmDocIsEmpty(view.state.doc)
     if (mount && mount.classList) mount.classList.toggle('is-empty', empty)
     if (empty) positionPlaceholder()
+  }
+  // 窗口缩放 / 侧栏折叠 / 面板变宽时占位层要跟着文字起点重新定位（首行缩进依赖字体大小与排版）
+  const onPlaceholderResize = () => {
+    try { if (mount && mount.classList && mount.classList.contains('is-empty')) positionPlaceholder() } catch { /* ignore */ }
+  }
+  let placeholderRO = null
+  if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', onPlaceholderResize)
+  if (mount && typeof ResizeObserver === 'function') {
+    try { placeholderRO = new ResizeObserver(onPlaceholderResize); placeholderRO.observe(mount) } catch { placeholderRO = null }
   }
   syncEmpty()
   return {
@@ -646,6 +674,8 @@ export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '�
     destroy() {
       closeCaptionEditor(false, view)
       if (mount && typeof mount.removeEventListener === 'function') mount.removeEventListener('mousedown', onMountMouseDown)
+      if (typeof window !== 'undefined' && window.removeEventListener) window.removeEventListener('resize', onPlaceholderResize)
+      if (placeholderRO) { try { placeholderRO.disconnect() } catch { /* ignore */ } placeholderRO = null }
       if (placeholderEl && placeholderEl.parentNode) { try { placeholderEl.parentNode.removeChild(placeholderEl) } catch { /* ignore */ } }
       placeholderEl = null
       try { view.destroy() } catch { /* ignore */ }

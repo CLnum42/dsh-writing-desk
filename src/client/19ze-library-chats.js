@@ -325,7 +325,7 @@
 
     function renderChatDetailEmpty() {
       return h('section', { class: 'wd-lib-detail wd-lib-detail-empty wd-chats-detail-empty', 'aria-label': '对话详情' },
-        emptyState({ icon: 'spark', title: '从中间选一段对话', hint: '在右栏查看完整消息、逐条编辑或删除；也可以「继续这段对话」回到助手接着问。', block: true }),
+        emptyState({ icon: 'spark', title: '从中间选一段对话', block: true }),
       )
     }
 
@@ -389,7 +389,7 @@
         const ownRefs = m && m.role === 'assistant' && Array.isArray(m.refs) && m.refs.length ? m.refs : turnRefs
         msgWrap.appendChild(libChatsDetailMessageNode(m, ownRefs, session))
       }
-      if (!msgs.length) msgWrap.appendChild(emptyState({ compact: true, title: '这段对话还没有消息', hint: '点下方「继续这段对话」去助手面板提问。' }))
+      if (!msgs.length) msgWrap.appendChild(emptyState({ compact: true, title: '这段对话还没有消息' }))
       // 关联成果默认收起：只在头部留一行入口，展开后限高内滚，永不挤压 / 遮挡消息流
       const artsWrap = arts.length ? h('div', { class: 'wd-chats-arts', dataset: { chatArts: sid }, style: { display: 'none' } },
         h('div', { class: 'wd-chats-arts-title' }, `关联成果（${arts.length}）`),
@@ -418,7 +418,6 @@
               title: session.pinned ? '取消星标' : '星标（置顶并免于将来按时间淘汰）', 'aria-label': session.pinned ? '取消星标' : '星标', 'aria-pressed': String(!!session.pinned),
               onClick: () => libChatsToggleStar(sid),
             }, ic(session.pinned ? 'state' : 'pin', 14) || (session.pinned ? '★' : '☆')),
-            h('span', { class: 'wd-chats-star-text' + (session.pinned ? ' is-on' : '') }, session.pinned ? '★ 已星标' : '☆ 星标'),
           ),
           h('div', { class: 'wd-chats-detail-meta', title: updatedLabel ? '更新 ' + updatedLabel : undefined },
             h('span', { class: 'wd-badge' }, libChatsObjectLabel(session)),
@@ -519,7 +518,7 @@
     /** 素材 → 对话页签：与资料 / 文献页签同构的三栏 [nav | backdrop | listCol]。 */
     function renderChatsTab() {
       const navEl = h('aside', { class: 'wd-note-nav wd-ref-nav wd-chats-nav wd-scroll', 'aria-label': '对话分类' })
-      const search = h('input', { class: 'wd-input', placeholder: '搜索对话（标题 / 消息正文）…', style: { flex: 1, minWidth: '100px' }, value: S.ui.chatFilter || '', 'data-focus-key': 'filter-chats', dataset: { chatSearch: '1' } })
+      const search = h('input', { class: 'wd-input', placeholder: '搜索对话…', style: { flex: 1, minWidth: '100px' }, value: S.ui.chatFilter || '', 'data-focus-key': 'filter-chats', dataset: { chatSearch: '1' } })
       const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-chats', dataset: { chatList: '1' } })
       const scopeTitle = h('span', { class: 'wd-note-scope-title' })
       const scopeCount = h('span', { class: 'wd-note-scope-count' })
@@ -562,11 +561,13 @@
       }, ic('rows', 14))
 
       const banner = h('div', { class: 'wd-chats-banner', dataset: { chatBanner: '1' }, style: { display: 'none' } })
+      const retryBtn = h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { chatReload: '1' }, title: '重新读取对话', style: { display: 'none' }, onClick: () => { libChatsState.workspace = null; libChatsState.pid = ''; libChatsEnsureLoaded(); refreshRegion('lib') } }, '重新读取')
 
       const renderList = () => {
         const top = listEl.scrollTop
         listEl.innerHTML = ''
         const ws = libChatsWorkspace()
+        if (retryBtn) retryBtn.style.display = 'none'
         if (!libChatsEnabled()) {
           appendChildren(listEl, [emptyState({ icon: 'spark', title: '对话历史保存已关闭', hint: '在「设置 → 助手」里打开「保留对话历史」后，对话会自动保存在这里。' })])
           scopeTitle.textContent = '对话'
@@ -579,6 +580,7 @@
           return
         }
         if (!ws && libChatsState.error) {
+          if (retryBtn) retryBtn.style.display = ''
           appendChildren(listEl, [emptyState({ icon: 'spark', title: '读取对话失败', hint: String(libChatsState.error), block: true })])
           return
         }
@@ -586,8 +588,10 @@
         appendChildren(listEl, [buildChatItems(visible, ws)])
         listEl.scrollTop = top
         scopeTitle.textContent = libChatsScopeLabel()
-        scopeCount.textContent = `共 ${visible.length} 段`
-        clearBtn.style.display = ((S.ui.chatScope && S.ui.chatScope !== 'all') || String(S.ui.chatFilter || '').trim()) ? 'inline-flex' : 'none'
+        const filtering = !!((S.ui.chatScope && S.ui.chatScope !== 'all') || String(S.ui.chatFilter || '').trim())
+        // 计数只在筛选 / 搜索生效时显示（未筛选时与左栏计数重复）
+        scopeCount.textContent = filtering ? `共 ${visible.length} 段` : ''
+        clearBtn.style.display = filtering ? 'inline-flex' : 'none'
       }
 
       const paintBanner = ws => {
@@ -625,10 +629,6 @@
           navItem('all', '全部对话', all.length, '项目里的全部 AI 对话（默认全部保留）'),
           navItem('starred', '已星标', all.filter(s => s.pinned === true).length, '星标对话置顶显示，并免于将来按时间自动淘汰'),
         ))
-        secs.push(h('div', { class: 'wd-note-nav-sec' },
-          h('div', { class: 'wd-note-nav-title' }, '说明'),
-          h('div', { class: 'wd-set-row-d' }, '对话不会被检索为写作证据；要引用时在详情 ⋯ 里点「存为笔记」。'),
-        ))
         paintObjectSel(all)
         appendChildren(navEl, secs)
         navEl.scrollTop = top
@@ -644,7 +644,6 @@
       paintNav()
       renderList()
       const navBackdrop = h('div', { class: 'wd-note-nav-backdrop', 'aria-hidden': 'true', onClick: () => { if (typeof closeNoteNavDrawer === 'function') closeNoteNavDrawer() } })
-      const retryBtn = h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { chatReload: '1' }, title: '重新读取对话', onClick: () => { libChatsState.workspace = null; libChatsState.pid = ''; libChatsEnsureLoaded(); refreshRegion('lib') } }, '重新读取')
       return [
         navEl,
         navBackdrop,
@@ -658,7 +657,6 @@
           banner,
           h('div', { class: 'wd-left-tools wd-note-actions-row' },
             h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { chatNew: '1' }, title: '新建一段对话并打开助手', onClick: async () => { const r = await libChatsCall('POST', '/assistant/sessions', { title: '新对话' }); if (r) { libChatsAfterChange(); if (r.session) await libChatsContinue(r.session.id) } } }, ic('plus', 13), '新建对话'),
-            h('span', { class: 'wd-faint', title: '默认全部保留在项目里；可在右栏查看、编辑、删除或存为笔记摘录' }, '查看与整理对话记录'),
             retryBtn,
           ),
           listEl,

@@ -1363,7 +1363,7 @@ const factorySrc = `
     generateNoteSummary,
     openQuickJump, quickJumpEntries, closeModal, openShortcutsModal, SHORTCUT_HELP,
     richInlineCiteMatches, detectInlineCiteToken, isNightHour, effectivePaperTheme,
-    selectAdjacentChapterUnit, adjacentChapterUnitId, segGoPending, emptyState, fmtDayShort,
+    selectAdjacentChapterUnit, adjacentChapterUnitId, emptyState, fmtDayShort,
     renderHome, renderTopbar, homeProjectCard, loadHomeWritingActivity, setUiLanguage, setLocale, getLocale, tr, tn, translateText, applyI18nDom, normalizeLocale,
     setHostLayout, hostSidebarCollapsed, collapseHostSidebarForDesk, releaseHostSidebarIfNeeded,
     buildRefSidebarSections, matItem, buildMaterialsSearch,
@@ -1885,6 +1885,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('三栏依次是分类目录 / 笔记清单 / 右侧阅读空状态', !!bodyEl && !!bodyEl.querySelector('.wd-note-nav') && !!bodyEl.querySelector('.wd-note-list-col') && !!bodyEl.querySelector('.wd-lib-detail-empty') && !!bodyEl.querySelector('.wd-note-nav-backdrop') && !!bodyEl.querySelector('.wd-note-nav-close'), bodyEl && bodyEl.children.map(c => c.className))
   check('顶部不再有旧的三态分段', !host.querySelector('.wd-triad'))
   check('右栏空状态提示从中间选一条笔记', textOf(bodyEl.querySelector('.wd-lib-detail-empty')).includes('从中间选一条笔记'), bodyEl.querySelector('.wd-lib-detail-empty') && textOf(bodyEl.querySelector('.wd-lib-detail-empty')))
+  check('右栏笔记空态只留一句短标题 + 新建按钮（不再有解释性 hint）', !bodyEl.querySelector('.wd-lib-detail-empty .wd-empty-s') && !!bodyEl.querySelector('.wd-lib-detail-empty .wd-empty-a button'))
   const nav = bodyEl.querySelector('.wd-note-nav')
   const navText = textOf(nav)
   check('左栏包含视图 / 主题标签 / 筛选（章节归属 + 来源），组标题不再夹带「（可多选）」', ['视图', '主题标签', '筛选', '章节归属', '来源'].every(t => navText.includes(t)) && !navText.includes('可多选'), navText)
@@ -2251,21 +2252,18 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   }
 }
 
-/* ── 步骤条进度点直达 ── */
+/* ── 步骤条：不挂待办红点，待办数只在悬停提示与读屏标签里；点步骤名切段 ── */
 {
   S.ui.mode = 'library'; S.ui.noteView = 'list'; S.ui.libTab = 'notes'; S.ui.noteScope = 'all'; S.ui.boardHideUsed = false
   client.refreshRegion('lib'); await sleep(10)
-  const dot0 = host.querySelector('.wd-flowseg-btn .wd-flowseg-dot')
-  check('步骤条带待办进度点', !!dot0, dot0 && dot0.className)
-  client.segGoPending('inbox'); await sleep(15)
-  check('点 ① 进度点：进入 ① 素材并预置「收件箱」视图', S.ui.mode === 'library' && S.ui.noteView === 'list' && S.ui.noteScope === 'inbox' && client.currentSeg() === 'inbox', { scope: S.ui.noteScope, seg: client.currentSeg() })
-  S.ui.noteScope = 'all'
-  client.segGoPending('organize'); await sleep(20)
-  check('点 ② 进度点：进入 ② 大纲并预置「只看未归类」', client.currentSeg() === 'organize' && S.ui.boardHideUsed === true, { seg: client.currentSeg(), hide: S.ui.boardHideUsed })
-  S.ui.boardHideUsed = false
+  const dots = host.querySelectorAll('.wd-flowseg-dot')
+  check('步骤条不渲染待办红点（.wd-flowseg-dot）', dots.length === 0, dots.length)
+  const btns = [...host.querySelectorAll('.wd-flowseg-btn')]
+  check('待办数只进悬停提示与读屏标签（aria-label / title 仍带待办信息）',
+    btns.length === 4 && btns.some(b => /有待办/.test(b.getAttribute('aria-label') || '')) && btns.some(b => /还没写|未归类|未整理|引用问题/.test(b.title || '')), btns.map(b => b.getAttribute('aria-label')))
   S.ui.selectedChapterId = 'c3'
-  client.segGoPending('draft'); await sleep(60)
-  check('点 ③ 进度点：进入 ③ 章节并定位到第一节还没写正文的叶子章节（c1a）', S.ui.mode === 'write' && S.ui.selectedChapterId === 'c1a', { mode: S.ui.mode, sel: S.ui.selectedChapterId })
+  fire(segBtn(2), 'click'); await sleep(30)
+  check('点步骤条 ③ 进入章节视图（不再有红点直达分支）', S.ui.mode === 'write' && client.currentSeg() === 'draft', { mode: S.ui.mode, seg: client.currentSeg() })
   S.ui.mode = 'library'; S.ui.noteView = 'list'; S.ui.libTab = 'notes'; S.ui.selectedChapterId = 'c1'
   client.refreshRegion('lib'); await sleep(10)
 }
@@ -9126,15 +9124,16 @@ function cardsBeforeProjects(home) {
 {
   // 1) #4 顶栏步骤条：节点/连接线/aria-current（DOM 见前文导航测试；这里校验样式与待办角标挂在节点内）
   const cssB2 = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
-  check('#4 步骤条样式：圆形节点、细连接线、当前步骤反白节点 + 下划线、待办角标挂节点右上',
+  check('#4 步骤条样式：圆形节点、细连接线、当前步骤反白节点 + 下划线，且不再渲染待办红点；当前步编号为反白字',
     /\.wd-flowseg-node \{[^}]*border-radius: 999px;/.test(cssB2)
       && /\.wd-flowseg-link \{[^}]*height: 1\.5px;/.test(cssB2)
       && /\.wd-flowseg-btn\.on \.wd-flowseg-node \{[^}]*background: var\(--wd-accent\);/.test(cssB2)
-      && /\.wd-flowseg-dot \{[^}]*position: absolute; top: -2px; right: -2px;/.test(cssB2))
+      && !/\.wd-flowseg-dot \{/.test(cssB2)
+      && /\.wd-flowseg-btn\.on \.wd-flowseg-no, \.wd-flowseg-btn\.on:hover \.wd-flowseg-no \{ color: var\(--wd-on-accent\); \}/.test(cssB2))
   const navSrcB2 = fs.readFileSync(path.join(dir, '19s-workflow-nav.js'), 'utf8')
-  check('#4 步骤条语义：nav + aria-current="step"，待办角标仍可点击直达待处理位置',
+  check('#4 步骤条语义：nav + aria-current="step"，不再有红点与 segGoPending 直达分支',
     /h\('nav', \{ class: 'wd-seg wd-flowseg'/.test(navSrcB2) && /'aria-current': isCur \? 'step' : null/.test(navSrcB2)
-      && /dot\) return segGoPending\(s\.key\)/.test(navSrcB2))
+      && !/wd-flowseg-dot/.test(navSrcB2) && !/segGoPending/.test(navSrcB2))
 
   // 2) #7 全稿右栏：页签顺序 注释 / 文献 / 检查，首次默认注释，并记忆上次
   const stSrcB2 = fs.readFileSync(path.join(dir, '04-state.js'), 'utf8')
@@ -9347,14 +9346,14 @@ function cardsBeforeProjects(home) {
   const mkEl = (tag, kids, attrs) => ({ nodeType: 1, tagName: tag, childNodes: kids, getAttribute: k => (attrs && attrs[k]) || null, setAttribute: function (k, v) { this.attrs = this.attrs || {}; this.attrs[k] = v }, classList: { contains: () => false } })
   const nGoal = mkTx('目标字数'), nImport = mkTx('导入中心'), nComment = mkTx('编辑注释'), nHealth = mkTx('大纲体检'), nInbox = mkTx('收件箱'), nDyn = mkTx('第 3 章 · 引言')
   const bMerge = mkEl('BUTTON', [mkTx('合并单元格')], { title: '合并选中的多个单元格（先拖选多格）' })
-  const iChat = mkEl('INPUT', [], { placeholder: '搜索对话（标题 / 消息正文）…' })
+  const iChat = mkEl('INPUT', [], { placeholder: '搜索对话…' })
   const r7 = mkEl('DIV', [nGoal, nImport, nComment, nHealth, nInbox, nDyn, bMerge, iChat])
   client.applyI18nDom(r7)
   check('批次 7 展示层英文：素材 / 大纲 / 注释 / 检查 / 对话 / 导出核心短标签与动态章节名全部命中',
     nGoal.nodeValue === 'Target words' && nImport.nodeValue === 'Import center' && nComment.nodeValue === 'Edit comment' &&
       nHealth.nodeValue === 'Outline health' && nInbox.nodeValue === 'Inbox' && nDyn.nodeValue === 'Ch. 3 · 引言' &&
       bMerge.childNodes[0].nodeValue === 'Merge cells' && bMerge.attrs.title === 'Merge selected cells (drag to select first)' &&
-      iChat.attrs.placeholder === 'Search chats (title / message text)…',
+      iChat.attrs.placeholder === 'Search chats…',
     { g: nGoal.nodeValue, i: nImport.nodeValue, c: nComment.nodeValue, h: nHealth.nodeValue, dyn: nDyn.nodeValue, m: bMerge.attrs.title })
   client.setLocale('zh-CN')
 
@@ -9362,6 +9361,37 @@ function cardsBeforeProjects(home) {
   S.cache.writingActivity = saveActH; S.data.projects = saveProjH; S.data.health = saveHealthH; S.transient.healthPending = savePendingH; S.transient.backupHealthDismissed = saveDisH
   client.saveAppPrefs({ uiLanguage: oldLang === 'en' ? 'en' : 'zh-CN' })
   client.setLocale(oldLang === 'en' ? 'en' : 'zh-CN')
+}
+
+
+/* ── 批次 8（批次 1）：占位光标 / 导出直开 / 步骤条 / 空态 / 表格工具条 / 对话提示语 ── */
+{
+  const edSrcB1 = fs.readFileSync(path.join(root, 'src/editor/index.js'), 'utf8')
+  check('#2 占位层计入空首段首行缩进（text-indent），并在缩放 / 选择变化时重排',
+    edSrcB1.includes('firstParagraphIndent') && edSrcB1.includes('getComputedStyle(first).textIndent') && edSrcB1.includes('domL + pl + indent')
+      && edSrcB1.includes('new ResizeObserver(onPlaceholderResize)') && edSrcB1.includes("addEventListener('resize', onPlaceholderResize)") && edSrcB1.includes("removeEventListener('resize', onPlaceholderResize)"))
+  const shellSrcB1 = fs.readFileSync(path.join(dir, '19a-render-shell.js'), 'utf8')
+  check('#3 导出按钮单击直接打开导出弹窗（不再有 openExportMenu 下拉菜单）',
+    !shellSrcB1.includes('openExportMenu') && /dataset: \{ exportBtn: '1' \}, onClick: \(\) => \{[\s\S]{0,160}openExportModal\(\{\}\)/.test(shellSrcB1))
+  const toolsSrcB1 = fs.readFileSync(path.join(dir, '19ub-rich-tools.js'), 'utf8')
+  check('#14 表格上下文按钮带文案（不再空白）+ 删行 / 删列常驻工具条，更多菜单去掉重复项',
+    /h\('button', \{ class: 'wd-table-ctx-btn'[^\n]*\}, tex\)/.test(toolsSrcB1)
+      && toolsSrcB1.includes("ctxBtn('删行'") && toolsSrcB1.includes("ctxBtn('删列'")
+      && toolsSrcB1.includes("'del-row'") && toolsSrcB1.includes("'del-col'")
+      && !toolsSrcB1.includes("{ label: '下方插入行'") && !toolsSrcB1.includes("{ label: '右侧插入列'") && !toolsSrcB1.includes("{ label: '删除当前行'") && !toolsSrcB1.includes("{ label: '删除当前列'"))
+  const detailSrcB1 = fs.readFileSync(path.join(dir, '19g-render-lib-detail.js'), 'utf8')
+  check('#9 右栏四个空态只留图标 + 短标题（不再带解释性 hint）',
+    !/renderNoteDetailEmpty[\s\S]{0,320}hint:/.test(detailSrcB1) && !/renderRefDetailEmpty[\s\S]{0,260}hint:/.test(detailSrcB1)
+      && !/renderAnnoDetailEmpty[\s\S]{0,260}hint:/.test(detailSrcB1) && !/renderFileDetailEmpty[\s\S]{0,260}hint:/.test(detailSrcB1))
+  const chatsSrcB1 = fs.readFileSync(path.join(dir, '19ze-library-chats.js'), 'utf8')
+  check('#16 素材「对话」页签去掉说明段 / 重复计数 / 星标文字 / 常驻重试按钮，搜索框 placeholder 缩短',
+    !chatsSrcB1.includes('查看与整理对话记录') && !chatsSrcB1.includes("h('div', { class: 'wd-note-nav-title' }, '说明')")
+      && !chatsSrcB1.includes('wd-chats-star-text') && !chatsSrcB1.includes('对话不会被检索为写作证据')
+      && chatsSrcB1.includes("placeholder: '搜索对话…'") && chatsSrcB1.includes('scopeCount.textContent = filtering ?')
+      && chatsSrcB1.includes("style: { display: 'none' }, onClick: () => { libChatsState.workspace = null"))
+  const i18nSrcB1 = fs.readFileSync(path.join(root, 'src/shared/i18n-en.js'), 'utf8')
+  check('#3/#7/#16 已清理废弃的 i18n 词条（导出菜单 / 步骤条红点 / 对话旧提示）',
+    !i18nSrcB1.includes('导出…（范围 / 预览）') && !i18nSrcB1.includes('有未完成项') && !i18nSrcB1.includes('搜索对话（标题 / 消息正文）') && !i18nSrcB1.includes('查看与整理对话记录'))
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)
