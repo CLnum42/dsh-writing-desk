@@ -772,13 +772,13 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent-ring
 .wd-term-row .wd-input[data-term-field="term"] { flex: 0 0 150px; font-weight: 600; }
 
 /* ── 第三批 #6 写作节奏与统计 · 会话计时 · 统稿分批继续（01d 末尾追加） ── */
-.wd-proj-rhythm { display: flex; align-items: center; gap: var(--wd-s-1); margin-top: var(--wd-s-u6); font-size: var(--wd-fs-caption); color: var(--wd-text3); }
-.wd-proj-rhythm .wd-ic { color: var(--wd-accent); opacity: .8; }
-.wd-side-rhythm { display: flex; align-items: center; gap: var(--wd-s-u6); width: 100%; margin: 0 0 var(--wd-s-2); padding: var(--wd-s-u7) var(--wd-s-u9); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); background: var(--wd-bg); color: var(--wd-text2); font: inherit; font-size: var(--wd-fs-sm); cursor: pointer; text-align: left; transition: var(--wd-t); }
-.wd-side-rhythm:hover { border-color: var(--wd-accent-ring); background: var(--wd-accent-soft); color: var(--wd-text); }
-.wd-side-rhythm .wd-ic { color: var(--wd-accent); opacity: .8; flex: none; }
-.wd-side-rhythm-main { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wd-side-rhythm-go { font-size: var(--wd-fs-caption); color: var(--wd-text3); flex: none; }
+.wd-proj-rhythm { display: inline-flex; align-items: center; gap: var(--wd-s-1); margin: 0; padding: 0; border: 0; border-radius: var(--wd-r-xs); background: transparent; font: inherit; font-size: var(--wd-fs-caption); color: var(--wd-text3); cursor: pointer; text-align: left; transition: color var(--wd-dur) var(--wd-ease); }
+.wd-proj-rhythm:hover { color: var(--wd-accent); }
+.wd-proj-rhythm:focus-visible { outline: 2px solid var(--wd-accent-ring); outline-offset: 2px; }
+.wd-proj-rhythm .wd-ic { color: var(--wd-accent); opacity: .8; flex: none; }
+.wd-proj-rhythm-go { margin-left: var(--wd-s-1); color: var(--wd-text3); font-size: var(--wd-fs-micro); }
+.wd-proj-rhythm:hover .wd-proj-rhythm-go { color: var(--wd-accent); }
+.wd-ws-proj { margin-bottom: var(--wd-s-u6); font-size: var(--wd-fs-caption); color: var(--wd-text3); }
 .wd-session-timer { font-size: var(--wd-fs-micro); color: var(--wd-text3); white-space: nowrap; margin-right: var(--wd-s-2); }
 .wd-session-timer:empty { display: none; }
 .wd-ms-continue { margin-left: var(--wd-s-2); vertical-align: middle; }

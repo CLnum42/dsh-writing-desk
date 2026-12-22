@@ -597,12 +597,20 @@
       if (Number(p.noteCount) > 0) counts.push(`笔记 ${fmtN(p.noteCount)}`)
       if (Number(p.annotationCount) > 0) counts.push(`批注 ${fmtN(p.annotationCount)}`)
       if (Number(p.fileCount) > 0) counts.push(`资料 ${fmtN(p.fileCount)}`)
-      const rhythm = (Number(p.todayWords) > 0 || Number(p.streakDays) > 0)
-        ? h('span', { class: 'wd-proj-rhythm', title: '写作节奏：今日新增字数与连续写作天数' },
-            ic('spark', 11),
-            h('span', null, (Number(p.todayWords) > 0 ? `今日 +${fmtN(Math.round(Number(p.todayWords)))} 字` : '今日还没写')
-              + (Number(p.streakDays) > 0 ? ` · 连续 ${Number(p.streakDays)} 天` : '')))
-        : null
+      // 批次 4 #4：项目卡节奏行改为按钮——直接打开该项目的「写作节奏与统计」弹窗，不必先进入项目
+      const rhythm = h('button', {
+        class: 'wd-proj-rhythm', type: 'button',
+        dataset: { projectRhythm: p.id, region: 'project-rhythm' },
+        title: '查看本项目的写作节奏与统计：近 30 天柱状图、章节字数分布、写作时段偏好',
+        onClick: e => {
+          e.stopPropagation()
+          if (typeof openWritingStatsModal === 'function') openWritingStatsModal(p.id, p.name)
+        },
+      },
+        ic('spark', 11),
+        h('span', null, (Number(p.todayWords) > 0 ? `今日 +${fmtN(Math.round(Number(p.todayWords)))} 字` : '今日还没写')
+          + (Number(p.streakDays) > 0 ? ` · 连续 ${Number(p.streakDays)} 天` : '')),
+        h('span', { class: 'wd-proj-rhythm-go' }, '统计 ›'))
       const moreBtn = h('button', {
         class: 'wd-iconbtn wd-proj-more', type: 'button',
         title: '项目操作（标记重要 / 归档 / 移到回收站）', 'aria-label': '项目操作',
@@ -627,11 +635,14 @@
         },
       }, ic('more', 15))
       return h('div', { class: 'wd-proj-wrap' + (archived ? ' archived' : '') + (important ? ' important' : ''), dataset: { projectId: p.id, projectCard: '1' } },
-        h('button', {
+        h('div', {
           class: 'wd-card wd-proj-card',
-          type: 'button',
-          title: (archived ? '打开已归档项目（只读）：' : '打开项目：') + p.name,
+          role: 'button', tabindex: '0',
+          'aria-label': (archived ? '打开已归档项目（只读）：' : '打开项目：') + p.name,
           onClick: () => selectProject(p.id),
+          onKeydown: e => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectProject(p.id) }
+          },
         },
           h('div', { class: 'wd-proj-titleline' },
             h('span', { class: 'wd-card-title' }, p.name),
@@ -641,11 +652,9 @@
           ),
           h('div', { class: 'wd-proj-meta1' },
             `${Math.max(0, Number(p.chapterCount) || 0)} 章 · ${fmtN(p.wordCount)} 字 · ` + (updated ? '更新于 ' + updated : '尚未保存修改')),
-          (rhythm || counts.length)
-            ? h('div', { class: 'wd-proj-meta2' },
-                rhythm,
-                counts.length ? h('span', { class: 'wd-proj-counts' }, counts.join(' · ')) : null)
-            : null,
+          h('div', { class: 'wd-proj-meta2' },
+            rhythm,
+            counts.length ? h('span', { class: 'wd-proj-counts' }, counts.join(' · ')) : null),
         ),
         moreBtn,
       )

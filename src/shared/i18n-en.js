@@ -1990,4 +1990,7 @@ export const I18N_EN_PATTERNS = [
   [/^作者确认的段落提纲：已带入（(\d+) 字）$/, 'Author-confirmed paragraph outline: included ($1 chars)'],
   [/^作者确认的段落提纲（按此顺序组织段落；不是正文，不要照抄）$/, 'Author-confirmed paragraph outline (organize paragraphs in this order; not body text, do not copy verbatim)'],
   [/^篇幅要求$/, 'Length requirement'],
+  [/^统计 ›$/, 'Stats ›'],
+  [/^项目：(.+)$/, 'Project: $1'],
+  [/^查看本项目的写作节奏与统计：近 30 天柱状图、章节字数分布、写作时段偏好$/, 'View this project\'s writing rhythm and stats: 30-day bars, chapter word distribution, writing-slot preference'],
 ]

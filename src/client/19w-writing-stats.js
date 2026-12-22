@@ -1,11 +1,12 @@
     /* ───────────────────────── 写作节奏与统计 + 章节会话计时（第三批 #6） ─────────────────────────
      * 数据来源：GET /projects/:id/stats（服务端按单章保存增量写入 writing-stats.json）。
-     * 入口：① 首页项目卡静默一行、④ 检查页顶部静默一行（点开统计弹窗）、命令面板「写作统计…」。
+     * 入口：首页项目卡的节奏行按钮（直接打开该项目统计弹窗，不必先进入项目）、命令面板「写作统计…」。
+     * ④ 检查右栏不再放写作节奏（检查页是导出前 QA 队列，批次 4 #4 已移出）。
      * 会话计时：进入 ③ 某节时自动开始，只在底栏角落安静显示「本节 N 分钟」。
      */
 
-    let writingStatsCache = { projectId: '', at: 0, data: null }
-    let writingStatsPending = null
+    let writingStatsCaches = {}
+    let writingStatsPending = {}
     let writingStatsModal = null
     let writingStatsBodyEl = null
     let writingSession = { projectId: '', chapterId: '', dayKey: '', startedAt: 0, timer: null }
@@ -14,60 +15,46 @@
       return String(Math.max(0, Math.round(Number(n) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
     }
 
-    /** 静默拉取项目写作统计（15 秒内复用缓存；失败不影响界面，稍后重试）。 */
-    function ensureWritingStatsLoaded(force) {
-      const pid = S.data.project && S.data.project.id
+    /** 静默拉取项目写作统计（按项目缓存 15 秒；失败不影响界面，稍后重试）。
+     *  pidOpt 可指定任意项目（首页项目卡不必先进入项目）；不传则取当前项目。 */
+    function ensureWritingStatsLoaded(force, pidOpt) {
+      const pid = pidOpt || (S.data.project && S.data.project.id)
       if (!pid) return null
-      if (writingStatsCache.projectId !== pid) writingStatsCache = { projectId: pid, at: 0, data: null }
-      const fresh = writingStatsCache.data && Date.now() - writingStatsCache.at < 15000
-      if (!force && fresh) return writingStatsCache.data
-      if (writingStatsPending && writingStatsPending.pid === pid) return writingStatsCache.data
-      writingStatsPending = { pid }
+      const cache = writingStatsCaches[pid] || { at: 0, data: null }
+      const fresh = cache.data && Date.now() - cache.at < 15000
+      if (!force && fresh) return cache.data
+      if (writingStatsPending[pid]) return cache.data
+      writingStatsPending[pid] = true
       api(`/projects/${pid}/stats`).then(r => {
-        writingStatsPending = null
-        if (!S.data.project || S.data.project.id !== pid) return
-        writingStatsCache = { projectId: pid, at: Date.now(), data: r }
-        if (typeof rootEl !== 'undefined' && rootEl && rootEl.querySelector('[data-region="body-checks"]')) {
-          try { refreshRegion('body-checks') } catch { /* ignore */ }
-        }
+        delete writingStatsPending[pid]
+        writingStatsCaches[pid] = { at: Date.now(), data: r }
         if (writingStatsModal && writingStatsModal.projectId === pid && writingStatsModal.waiting) {
           writingStatsModal = { ...writingStatsModal, loading: false, waiting: false, error: '', data: r }
           paintWritingStatsModal()
         }
       }).catch(() => {
-        writingStatsPending = null
-        writingStatsCache = { projectId: pid, at: Date.now(), data: writingStatsCache.data }
+        delete writingStatsPending[pid]
+        writingStatsCaches[pid] = { at: Date.now(), data: cache.data || null }
         if (writingStatsModal && writingStatsModal.projectId === pid && writingStatsModal.waiting) {
           writingStatsModal = { ...writingStatsModal, loading: false, waiting: false, error: '读取写作统计失败' }
           paintWritingStatsModal()
         }
       })
-      return writingStatsCache.data
+      return cache.data
     }
 
-    /** ④ 检查页顶部的静默一行：今日 +N 字 · 连续 N 天（点开统计弹窗）。 */
-    function renderWritingStatsCheckBlock() {
-      if (!S.data.project) return null
-      const data = ensureWritingStatsLoaded(false)
-      const fallback = S.data.stats || {}
-      const today = data ? data.todayWords : (Number(fallback.todayWords) || 0)
-      const streak = data ? data.streakDays : (Number(fallback.streakDays) || 0)
-      const label = today > 0 ? `今日 +${writingStatsFmt(today)} 字` : '今日还没写'
-      return h('button', {
-        class: 'wd-side-rhythm', type: 'button', dataset: { region: 'writing-rhythm' },
-        title: '写作节奏与统计：近 30 天柱状图、章节字数分布、写作时段偏好',
-        onClick: () => openWritingStatsModal(),
-      },
-        ic('history', 12),
-        h('span', { class: 'wd-side-rhythm-main' }, label + (streak > 0 ? ` · 连续 ${streak} 天` : '')),
-        h('span', { class: 'wd-side-rhythm-go' }, '统计 ›'),
-      )
-    }
-
-    function openWritingStatsModal() {
-      if (!S.data.project) return
-      const pid = S.data.project.id
-      writingStatsModal = { projectId: pid, loading: true, waiting: true, error: '', data: writingStatsCache.projectId === pid ? writingStatsCache.data : null }
+    /** 打开「写作节奏与统计」弹窗：可传 pid / 项目名（首页项目卡直接打开该项目，不必先进入项目）；不传则为当前项目。 */
+    function openWritingStatsModal(pidOpt, nameOpt) {
+      const pid = pidOpt || (S.data.project && S.data.project.id)
+      if (!pid) return
+      let projectName = nameOpt || ''
+      if (!projectName && S.data.project && S.data.project.id === pid) projectName = S.data.project.name || ''
+      if (!projectName && Array.isArray(S.data.projects)) {
+        const hit = S.data.projects.find(x => x && x.id === pid)
+        if (hit && hit.name) projectName = hit.name
+      }
+      const cached = writingStatsCaches[pid] && writingStatsCaches[pid].data
+      writingStatsModal = { projectId: pid, projectName, loading: !cached, waiting: true, error: '', data: cached || null }
       const body = h('div', { class: 'wd-ws-modal' })
       const overlay = showModal({
         title: '写作节奏与统计',
@@ -78,14 +65,12 @@
       })
       writingStatsBodyEl = overlay.querySelector('.wd-modal-body')
       paintWritingStatsModal()
-      writingStatsCache.at = 0
-      const cached = ensureWritingStatsLoaded(true)
-      if (cached && writingStatsModal) {
-        writingStatsModal = { ...writingStatsModal, loading: false, waiting: false, data: cached }
+      // 始终强制刷新一次，拿到刚刚保存的最新字数；有缓存时先显示缓存再静默更新
+      if (writingStatsCaches[pid]) writingStatsCaches[pid] = { at: 0, data: cached || null }
+      const fresh = ensureWritingStatsLoaded(true, pid)
+      if (fresh && writingStatsModal && writingStatsModal.projectId === pid && writingStatsModal.loading) {
+        writingStatsModal = { ...writingStatsModal, loading: false }
         paintWritingStatsModal()
-        // 后台再刷新一次，拿到刚刚保存的最新字数
-        writingStatsCache.at = 0
-        ensureWritingStatsLoaded(true)
       }
     }
 
@@ -108,6 +93,7 @@
       const chapters = Array.isArray(d.chapters) ? d.chapters : []
       const maxDay = Math.max(1, ...days.map(x => Number(x.words) || 0))
       const summary = h('div', { class: 'wd-ws-summary' },
+        st.projectName ? h('div', { class: 'wd-ws-proj', dataset: { wsProject: '1' } }, `项目：${st.projectName}`) : null,
         h('div', { class: 'wd-ws-today' },
           h('b', null, d.todayWords > 0 ? `今日 +${writingStatsFmt(d.todayWords)} 字` : '今日还没写'),
           d.streakDays > 0 ? h('span', { class: 'wd-ws-streak' }, ic('spark', 12), `连续 ${d.streakDays} 天`) : h('span', { class: 'wd-ws-streak idle' }, '写下第一段，就开始连续记录'),

@@ -673,6 +673,13 @@ function makeFetch() {
     }
     if (method === 'DELETE' && p === '/projects/p1') { server.projects = (server.projects || []).filter(x => x.id !== 'p1'); return json({ ok: true, backupId: 'p1-123', projectId: 'p1', name: server.project.name }) }
     if (method === 'GET' && p === '/projects') return json({ projects: JSON.parse(JSON.stringify(server.projects || [server.project])), dataDir: '/Users/x/data' })
+    const stHit = p.match(/^\/projects\/([\w-]+)\/stats$/)
+    if (method === 'GET' && stHit) {
+      server.statsCalls = server.statsCalls || []
+      server.statsCalls.push(stHit[1])
+      const days30 = Array.from({ length: 30 }, (_, i) => ({ date: '2026-12-' + String(i + 1).padStart(2, '0'), words: i === 29 ? 25 : 0, isToday: i === 29 }))
+      return json({ projectId: stHit[1], generatedAt: '2026-12-22T10:00:00.000Z', todayKey: '2026-12-22', todayWords: 25, streakDays: 3, days30, totalWords30: 25, activeDays30: 1, hours: [], slotTotals: {}, preferredSlot: '', preferredHour: -1, bestHourWords: 0, totalDays: 1, totalWords: 3703, targetWords: 0, chapters: [{ id: 'c1', title: '第一章', depth: 0, words: 3703, targetWords: 0 }] })
+    }
     if (method === 'GET' && p === '/projects/p1') return json({ project: JSON.parse(JSON.stringify(server.project)), stats: { chapterCount: 3, wordCount: 3703, noteCount: 3, fileCount: 0, refCount: 1 }, assistantThreads: { schema: 1, threads: JSON.parse(JSON.stringify(server.aiThreads || [])) } })
     if (method === 'GET' && p === '/models') return json({ models: server.models || [{ provider: 'mock', model: 'mock-fast', name: 'Mock Fast' }, { provider: 'mock2', model: 'mock-second', name: 'Mock Second' }] })
     if (method === 'GET' && p === '/projects/p1/outline') return json({ chapters: JSON.parse(JSON.stringify(server.outline || [])), revision })
@@ -3145,7 +3152,7 @@ function cardsBeforeProjects(home) {
       && home.querySelectorAll('.wd-btn-primary').length === 1
       && home.querySelectorAll('.wd-proj-stat').length === 0
       && !!home.querySelector('[data-home-group="active"]')
-      && home.querySelector('.wd-proj-card').tagName === 'BUTTON'
+      && home.querySelector('.wd-proj-card').getAttribute('role') === 'button' && home.querySelector('.wd-proj-card').getAttribute('tabindex') === '0'
       && textOf(home.querySelector('.wd-proj-card .wd-card-title')) === '闵福德研究'
       && textOf(home.querySelector('.wd-proj-meta1')).includes('9 章')
       && textOf(home.querySelector('.wd-proj-meta1')).includes('3,703 字')
@@ -3252,6 +3259,30 @@ function cardsBeforeProjects(home) {
       && textOf(h2.querySelector('.wd-proj-meta2')).includes('今日 +25 字 · 连续 1 天')
       && textOf(h2.querySelector('.wd-proj-style')).includes('APA 7'),
     arch2 ? textOf(arch2.querySelector('summary')) : 'no archived')
+  // 批次 4 #4：首页项目卡节奏行是按钮，直接打开该项目统计弹窗（不进入项目）
+  const rhythmBtn2 = h2.querySelector('.wd-proj-rhythm')
+  check('P2 首页项目卡节奏行是按钮（含「统计 ›」），不是静默文本',
+    !!rhythmBtn2 && rhythmBtn2.tagName === 'BUTTON' && rhythmBtn2.dataset.projectRhythm === 'pz'
+      && textOf(rhythmBtn2).includes('今日 +25 字 · 连续 1 天') && textOf(rhythmBtn2).includes('统计 ›'),
+    rhythmBtn2 && { tag: rhythmBtn2.tagName, text: textOf(rhythmBtn2) })
+  const statsCallsBefore = (server.statsCalls || []).length
+  const prevProject4 = S.data.project
+  S.data.project = null
+  S.ui.view = 'home'
+  fire(rhythmBtn2, 'click', { target: rhythmBtn2, currentTarget: rhythmBtn2, stopPropagation() {} })
+  await sleep(40)
+  const wsModal4 = doc.body.querySelector('.wd-modal')
+  const wsText4 = wsModal4 ? textOf(wsModal4) : ''
+  check('P2 首页点节奏行：直接 GET /projects/pz/stats 打开「写作节奏与统计」弹窗（项目名 + 今日 +25 字 + 近 30 天），不进入项目',
+    S.data.project === null && (server.statsCalls || []).slice(statsCallsBefore).includes('pz')
+      && !!wsModal4 && wsText4.includes('写作节奏与统计') && wsText4.includes('项目：书单样例')
+      && wsText4.includes('今日 +25 字') && wsText4.includes('连续 3 天') && wsText4.includes('近 30 天')
+      && wsText4.includes('第一章') && wsModal4.querySelector('[data-ws-project]'),
+    { project: S.data.project, statsCalls: server.statsCalls, text: wsText4.slice(0, 300) })
+  S.data.project = prevProject4
+  const wsClose4 = wsModal4 && Array.from(wsModal4.querySelectorAll('button')).find(b => textOf(b) === '关闭')
+  if (wsClose4) fire(wsClose4, 'click', { target: wsClose4, currentTarget: wsClose4 })
+  await sleep(10)
   S.ui.view = 'home'; S.data.project = null
   const top2 = client.renderTopbar()
   const more2 = top2.querySelector('[data-more-btn]')
@@ -5060,11 +5091,12 @@ function cardsBeforeProjects(home) {
     /recordWritingDelta/.test(statsShared) && /summarizeWritingStats/.test(statsShared) && /WRITING_SLOTS/.test(statsShared)
       && /writing-stats\.json/.test(storeSrc) && /recordWritingDelta/.test(storeSrc) && /getWritingStats/.test(storeSrc)
       && /projectWritingStats/.test(metaApi) && /todayWords/.test(metaApi) && /streakDays/.test(metaApi))
-  check('#6 写作统计路由与接口字段（stats / days30 / slotTotals / chapters）与首页 / 检查页 / 底栏接入',
+  check('#6 写作统计路由与接口字段（stats / days30 / slotTotals / chapters）与首页项目卡 / 底栏接入；批次 4 #4 移出 ④ 检查页',
     /\/stats\$/.test(routerSrc) && /projectWritingStats/.test(routerSrc) && /days30/.test(metaApi) && /slotTotals/.test(metaApi) && /chapters/.test(metaApi)
-      && /ensureWritingStatsLoaded/.test(statsClient) && /renderWritingStatsCheckBlock/.test(statsClient) && /openWritingStatsModal/.test(statsClient)
+      && /ensureWritingStatsLoaded/.test(statsClient) && !/renderWritingStatsCheckBlock/.test(statsClient) && /openWritingStatsModal\(pidOpt, nameOpt\)/.test(statsClient) && /writingStatsCaches/.test(statsClient)
       && /wd-ws-bars/.test(statsClient) && /wd-session-timer/.test(statsClient) && /noteWritingSession/.test(readSrc('19c-render-editor.js'))
-      && /todayWords/.test(shellSrc) && /wd-proj-rhythm/.test(shellSrc) && /renderWritingStatsCheckBlock/.test(readSrc('19r-body-flow.js'))
+      && /todayWords/.test(shellSrc) && /wd-proj-rhythm/.test(shellSrc) && /projectRhythm/.test(shellSrc) && /openWritingStatsModal\(p\.id, p\.name\)/.test(shellSrc)
+      && !/renderWritingStatsCheckBlock/.test(readSrc('19r-body-flow.js')) && !/writing-rhythm/.test(readSrc('19r-body-flow.js')) && !/wd-side-rhythm/.test(css)
       && /wd-session-timer/.test(chromeSrc) && /writingSessionLabel/.test(chromeSrc))
   check('#7 专注模式 2.0：浮条四项（打字机 / 段落聚焦 / 声音 / 全屏）、偏好持久化、进入退出开关、CSS 降噪与全屏',
     /renderFocusDock/.test(focusClient) && /focusTypewriterScroll/.test(focusClient) && /focusApplyParagraphDim/.test(focusClient)
@@ -5087,7 +5119,7 @@ function cardsBeforeProjects(home) {
       && /openSse/.test(assistantApi) && /extractReviseSuggestions/.test(assistantApi) && /rankNotesForQuery/.test(assistantApi)
       && /assistant.*chat/.test(routerSrc) && /createAssistantHandlers/.test(fs.readFileSync(path.join(dir, '..', 'api', 'index.js'), 'utf8'))
       && /wd-ai-chat/.test(css) && /wd-ai-suggest/.test(css) && /wd-ai-source/.test(css))
-  check('第三批命令面板与快捷键表：写作统计 / AI 对话 / 专注 2.0 说明', /writing-stats/.test(quick3) && /ai-chat/.test(quick3) && /专注模式 2\.1/.test(short3) && /Esc/.test(short3))
+  check('第三批命令面板与快捷键表：写作统计 / AI 对话 / 专注 2.0 说明（批次 4：命令面板写作统计入口保留）', /writing-stats/.test(quick3) && /openWritingStatsModal\(\)/.test(quick3) && /ai-chat/.test(quick3) && /专注模式 2\.1/.test(short3) && /Esc/.test(short3))
   check('第三批测试已接入 npm test', /ai-audit-cache-test\.mjs/.test(pkg.scripts.test) && /writing-stats-test\.mjs/.test(pkg.scripts.test) && /assistant-chat-test\.mjs/.test(pkg.scripts.test))
 }
 

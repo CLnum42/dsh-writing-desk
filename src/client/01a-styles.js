@@ -321,7 +321,7 @@ ${WD_DARK_SCOPE} {${WD_DARK_TOKENS}}
 .wd-home-tool:hover { border-color: var(--wd-accent); color: var(--wd-accent); background: var(--wd-panel); }
 .wd-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: var(--wd-s-5); }
 .wd-card { border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-lg); padding: var(--wd-s-5) var(--wd-s-u22) var(--wd-s-u18); background: var(--wd-panel); display: flex; flex-direction: column; gap: var(--wd-s-3); cursor: pointer; transition: var(--wd-t); }
-button.wd-card { width: 100%; text-align: left; font: inherit; color: inherit; }
+button.wd-card, .wd-card[role="button"] { width: 100%; text-align: left; font: inherit; color: inherit; }
 .wd-card:hover { border-color: var(--wd-accent); box-shadow: var(--wd-shadow-3); transform: translateY(-1px); }
 button.wd-card:focus-visible { outline: none; border-color: var(--wd-accent); box-shadow: 0 0 0 3px var(--wd-accent-ring); }
 .wd-proj-head { display: flex; align-items: flex-start; gap: var(--wd-s-u10); }
