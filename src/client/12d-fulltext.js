@@ -1,17 +1,19 @@
-/* ───────────────────────── P0 文献全文派生层：资料详情附件区 + 只读阅读层（见 docs/文献全文与资料池方案.md §4 / §6） ───────────────────────── */
+/* ───────────────────────── P0 文献全文派生层：文献详情附件区 + 只读阅读层（见 docs/文献全文与资料池方案.md §4 / §6） ───────────────────────── */
 
     const FULLTEXT_STATUS_TTL = 12000
-    const fulltextStatusCache = new Map()      // `${pid}:${refKey}` -> { at, rows }
+    const fulltextStatusCache = new Map()      // `${pid}:${refKey}` -> { at, rows, ocr }
     const fulltextStatusInflight = new Map()   // `${pid}:${refKey}` -> Promise
     const fulltextDocCache = new Map()         // `${pid}:${attachmentKey}` -> doc
     const fulltextExtractInflight = new Set()  // attachmentKey
+    const fulltextJobPollers = new Map()       // `${pid}:${attachmentKey}` -> { jobId, timer, runTick, lastJob }
+    const fulltextOcrSnapshot = { info: null } // 最近一次 status 响应里的 ocr 安全视图（engine / hasKey / confirmMode）
 
     const FULLTEXT_STATUS_META = {
       converted: { label: '已转全文', tone: 'ok' },
       extractable: { label: '可提取全文', tone: 'info' },
       needsOcr: { label: '需 OCR（扫描版）', tone: 'warn' },
       stale: { label: '源文件有变化', tone: 'warn' },
-      running: { label: '转换中…', tone: 'mute' },
+      running: { label: '提取中…', tone: 'mute' },
       missing: { label: '找不到附件', tone: 'mute' },
       unsupported: { label: '暂不支持', tone: 'mute' },
       failed: { label: '提取失败', tone: 'err' },
@@ -41,6 +43,13 @@
       return `${(v / 10000).toFixed(1)} 万字`
     }
 
+    /** 文献列表行的小标：该文献是否已有缓存好的派生全文（读 fulltextStatusCache，不发请求、不阻塞列表）。 */
+    function refHasConvertedFulltext(refKey) {
+      const hit = fulltextStatusCache.get(`${fulltextProjectId()}:${refKey}`)
+      if (!hit || !Array.isArray(hit.rows)) return false
+      return hit.rows.some(r => r && r.status === 'converted')
+    }
+
     function fulltextStatusMeta(status) {
       return FULLTEXT_STATUS_META[status] || { label: String(status || '未知'), tone: 'mute' }
     }
@@ -62,6 +71,11 @@
       } else if (r.status === 'needsOcr') {
         if (r.pageCount) bits.push(`${r.pageCount} 页`)
         bits.push(r.message || '文字层不足，疑似扫描版')
+        if (r.ocrJob && r.ocrJob.message) bits.push(r.ocrJob.message)
+        else if (r.ocrPartial && r.ocrPartial.pagesDone) bits.push(`已识别 ${r.ocrPartial.pagesDone} 页，可继续`)
+      } else if (r.status === 'running' && r.jobId) {
+        const p = r.progress || {}
+        bits.push('OCR 识别', p.pagesTotal ? `${p.pagesDone || 0}/${p.pagesTotal} 页` : '进行中')
       } else if (r.message) {
         bits.push(String(r.message))
       }
@@ -75,8 +89,29 @@
       if (m.pages) bits.push(`${m.pages} ${u}`)
       if (m.chars) bits.push(fulltextFmtChars(m.chars))
       if (m.extractor) bits.push(FULLTEXT_EXTRACTOR_LABELS[m.extractor] || m.extractor)
+      if (m.cost && m.cost.billedPages) bits.push(`计费 ${m.cost.billedPages} 页 · ≈ ¥${fulltextFmtYuan(m.cost.estYuan)}`)
       if (!bits.length && Array.isArray(blocks)) bits.push(`${blocks.length} 段`)
       return bits.join(' · ')
+    }
+
+    function fulltextFmtYuan(y) {
+      const v = Number(y) || 0
+      if (v <= 0) return '0'
+      return String(Math.round(v * 10000) / 10000)
+    }
+
+    /** [1,2,3,7] → '1–3、7' */
+    function fulltextRangeText(list) {
+      const nums = (Array.isArray(list) ? list : []).map(Number).filter(n => Number.isFinite(n) && n > 0).sort((a, b) => a - b)
+      const parts = []
+      let i = 0
+      while (i < nums.length) {
+        let j = i
+        while (j + 1 < nums.length && nums[j + 1] === nums[j] + 1) j++
+        parts.push(i === j ? String(nums[i]) : `${nums[i]}–${nums[j]}`)
+        i = j + 1
+      }
+      return parts.join('、')
     }
 
     function fulltextInvalidateAttachment(attachmentKey) {
@@ -93,11 +128,11 @@
     /** 取某篇文献附件的全文状态（带 TTL 缓存 + 同键请求合并）。只探测这一篇的附件，不整库探测。 */
     async function fulltextFetchStatus(refKey, { force = false } = {}) {
       const pid = fulltextProjectId()
-      if (!pid || !refKey) return { attachments: [], error: '' }
+      if (!pid || !refKey) return { attachments: [], ocr: null, error: '' }
       const key = pid + ':' + refKey
       if (!force) {
         const hit = fulltextStatusCache.get(key)
-        if (hit && Date.now() - hit.at < FULLTEXT_STATUS_TTL) return { attachments: hit.rows, error: '' }
+        if (hit && Date.now() - hit.at < FULLTEXT_STATUS_TTL) return { attachments: hit.rows, ocr: fulltextOcrSnapshot.info || hit.ocr || null, error: '' }
         const pend = fulltextStatusInflight.get(key)
         if (pend) return pend
       }
@@ -105,10 +140,12 @@
         try {
           const data = await api(`/projects/${pid}/fulltext/status?refKey=${encodeURIComponent(refKey)}`)
           const rows = Array.isArray(data && data.attachments) ? data.attachments : []
-          fulltextStatusCache.set(key, { at: Date.now(), rows })
-          return { attachments: rows, error: '' }
+          const ocr = data && data.ocr && typeof data.ocr === 'object' ? data.ocr : null
+          if (ocr) fulltextOcrSnapshot.info = ocr
+          fulltextStatusCache.set(key, { at: Date.now(), rows, ocr })
+          return { attachments: rows, ocr, error: '' }
         } catch (e) {
-          return { attachments: [], error: (e && e.message) || '读取全文状态失败' }
+          return { attachments: [], ocr: null, error: (e && e.message) || '读取全文状态失败' }
         } finally {
           fulltextStatusInflight.delete(key)
         }
@@ -127,9 +164,9 @@
       return doc
     }
 
-    /* ── 资料详情：附件全文状态区 ─────────────────────────────── */
+    /* ── 文献详情：附件全文状态区 ─────────────────────────────── */
 
-    /** 资料详情正文里的「附件全文」区块（异步填充状态；不改动详情其它字段）。 */
+    /** 文献详情正文里的「附件全文」区块（异步填充状态；不改动详情其它字段）。 */
     function refFulltextPanel(ref) {
       const panel = h('div', { class: 'wd-ft-panel', dataset: { ftPanel: String((ref && ref.key) || '') } },
         h('div', { class: 'wd-ft-panel-head' },
@@ -148,7 +185,7 @@
       if (!ref || !panel) return
       const listEl = typeof panel.querySelector === 'function' ? panel.querySelector('.wd-ft-att-list') : null
       if (!listEl) return
-      const { attachments, error } = await fulltextFetchStatus(ref.key, { force })
+      const { attachments, ocr, error } = await fulltextFetchStatus(ref.key, { force })
       if (panel.isConnected === false) return
       fulltextClearEl(listEl)
       if (error) {
@@ -162,20 +199,46 @@
           : '这篇文献没有附件（无 PDF / EPUB），只有题录与摘要。'))
         return
       }
-      for (const row of attachments) listEl.appendChild(fulltextAttRow(ref, row, panel))
+      for (const row of attachments) listEl.appendChild(fulltextAttRow(ref, row, panel, ocr || fulltextOcrSnapshot.info))
     }
 
-    function fulltextAttRow(ref, row, panel) {
+    /** 设置面板读到 / 保存 OCR 设置后调用：更新快照并同步已缓存状态行里的 ocr，避免 TTL 内仍按旧引擎渲染。 */
+    function fulltextNoteOcrSettings(info) {
+      if (!info || typeof info !== 'object') return
+      fulltextOcrSnapshot.info = Object.assign({}, info)
+      for (const [k, v] of Array.from(fulltextStatusCache.entries())) {
+        fulltextStatusCache.set(k, { at: v.at, rows: v.rows, ocr: fulltextOcrSnapshot.info })
+      }
+    }
+
+    /** 是否可以直接发起 DeepSeek OCR（设置里已启用且配了 Key）。 */
+    function fulltextOcrReady(ocr) {
+      const info = ocr || fulltextOcrSnapshot.info || {}
+      return info.engine === 'deepseek' && info.hasKey === true
+    }
+
+    function fulltextAttRow(ref, row, panel, ocr) {
       const r = row || {}
       const key = String(r.attachmentKey || '')
-      const meta = fulltextStatusMeta(r.status)
+      const meta = r.status === 'running' && r.jobId ? { label: 'OCR 识别中…', tone: 'mute' } : fulltextStatusMeta(r.status)
       const filename = r.filename || '附件'
       const detail = fulltextRowDetail(r)
       const busy = fulltextExtractInflight.has(key)
       const running = busy || r.status === 'running'
       const actionKids = []
       if (running) {
-        actionKids.push(h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftExtract: key }, disabled: true, title: '正在提取全文…' }, '提取中…'))
+        if (r.status === 'running' && r.jobId) {
+          const p = r.progress || {}
+          const label = p.pagesTotal ? `识别中 ${p.pagesDone || 0}/${p.pagesTotal} 页` : '识别中…'
+          actionKids.push(h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftExtract: key }, disabled: true, title: 'OCR 任务进行中' }, label))
+          actionKids.push(h('button', {
+            class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftCancel: key, ftJob: String(r.jobId || '') },
+            title: '取消后已识别的页会保留，可稍后继续',
+            onClick: () => { fulltextCancelOcr(ref, key, panel, r.jobId) },
+          }, '取消'))
+        } else {
+          actionKids.push(h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftExtract: key }, disabled: true, title: '正在提取全文…' }, '提取中…'))
+        }
       } else if (r.status === 'converted') {
         actionKids.push(h('button', {
           class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { ftRead: key },
@@ -206,9 +269,33 @@
           onClick: () => { fulltextExtractForPanel(ref, key, panel) },
         }, '重试提取'))
       } else if (r.status === 'needsOcr') {
+        const job = r.ocrJob || null
+        const resumable = Boolean(job && job.resumable && (job.state === 'failed' || job.state === 'interrupted' || job.state === 'cancelled'))
+        if (resumable) {
+          actionKids.push(h('button', {
+            class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { ftOcr: key, ftOcrResume: String(job.jobId || '') },
+            title: '继续上次的 OCR：只补还没识别成功的批次',
+            onClick: () => { fulltextOcrStart(ref, key, panel, { resumeJobId: job.jobId }) },
+          }, '继续 OCR'))
+        } else if (fulltextOcrReady(ocr)) {
+          actionKids.push(h('button', {
+            class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { ftOcr: key },
+            title: '把扫描版 PDF 上传到 DeepSeek OCR 识别（会先确认页数与费用）',
+            onClick: () => { fulltextOcrStart(ref, key, panel) },
+          }, ic('sparkles', 12), 'OCR 识别'))
+        } else {
+          actionKids.push(h('button', {
+            class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftOcr: key, ftOcrSetup: '1' },
+            title: '先在 设置 → 文献全文 启用 DeepSeek OCR 并填写 API Key',
+            onClick: () => {
+              if (typeof openSettingsPanel === 'function') openSettingsPanel('fulltext')
+              else toast('请到 设置 → 文献全文 配置 DeepSeek OCR', 'warn')
+            },
+          }, ic('sparkles', 12), 'OCR 识别…'))
+        }
         actionKids.push(h('button', {
           class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftZoteroRef: key },
-          title: '在 Zotero 里查看扫描版原文（P0 不自动跑 OCR）',
+          title: '在 Zotero 里查看扫描版原文',
           onClick: () => openExternal('ref', ref.key),
         }, ic('book', 12), '在 Zotero 中查看'))
       }
@@ -222,7 +309,166 @@
       )
     }
 
-    /** 点「提取全文 / 重新提取 / 重试提取」：POST 提取 → 提示 → 刷新该文献的附件区。 */
+    /* ── OCR：确认弹窗 / 发起 / 轮询 / 取消 ───────────────────── */
+
+    /** 确认弹窗：展示「N 页 · 预计 ¥0.0X（1.5 元/1000 页）」；可勾「本项目不再提示」。resolve { ok, skipProject }。 */
+    function fulltextOcrConfirmDialog(res, { resume = false } = {}) {
+      return new Promise(resolve => {
+        let settled = false
+        const finish = (v, close = true) => {
+          if (settled) return
+          settled = true
+          if (close) closeModal(true)
+          resolve(v)
+        }
+        const pages = Math.max(0, Number(res && res.pages) || 0)
+        const resumeFrom = Math.max(0, Number(res && res.resumeFrom) || 0)
+        const showPages = resumeFrom > 0 ? Math.max(0, pages - resumeFrom) : pages
+        const yuan = Number(res && res.estYuan) || 0
+        const msg = (res && res.message) || `将把这份文献共 ${pages} 页上传到 DeepSeek 识别`
+        const skip = h('input', { type: 'checkbox', dataset: { ftOcrSkip: '1' } })
+        const content = h('div', { class: 'wd-ft-confirm' },
+          h('p', { class: 'wd-dialog-text' }, msg),
+          h('div', { class: 'wd-ft-confirm-facts' },
+            h('span', { class: 'wd-ft-confirm-pill', dataset: { ftOcrCost: '1' } }, `${showPages} 页 · 预计 ¥${fulltextFmtYuan(yuan)}（1.5 元/1000 页）`),
+          ),
+          h('p', { class: 'wd-ft-confirm-note' }, `按每批 ${(res && res.batchPages) || 24} 页上传；识别失败或超时的批次不计费。文字只用于生成写作台内的派生全文，不会写回 Zotero。`),
+          h('label', { class: 'wd-ft-confirm-skip' }, skip, '本项目不再提示'),
+        )
+        showModal({
+          title: resume ? '继续 OCR 识别' : '确认上传到 DeepSeek OCR',
+          width: 480,
+          onClose: () => finish({ ok: false }, false),
+          content,
+          footer: [
+            h('button', { class: 'wd-btn', type: 'button', dataset: { ftOcrCancel: '1' }, onClick: () => finish({ ok: false }) }, '取消'),
+            h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { ftOcrOk: '1' }, onClick: () => finish({ ok: true, skipProject: Boolean(skip.checked) }) }, resume ? '继续上传' : '上传并识别'),
+          ],
+        })
+      })
+    }
+
+    async function fulltextRememberSkipConfirm() {
+      try { await api('/fulltext/settings', { method: 'PUT', body: { confirmMode: 'project' } }) } catch { /* 非关键 */ }
+      if (fulltextOcrSnapshot.info) fulltextOcrSnapshot.info.confirmMode = 'project'
+    }
+
+    /** 发起 OCR（或继续未完成任务）：needsConfirm → 确认弹窗 → 带 confirmCloud:true 重发 → 入队并开始轮询。 */
+    async function fulltextOcrStart(ref, attachmentKey, panel, opts = {}) {
+      const pid = fulltextProjectId()
+      const key = String(attachmentKey || '')
+      if (!pid || !key || fulltextExtractInflight.has(key)) return null
+      const resumeJobId = opts.resumeJobId ? String(opts.resumeJobId) : ''
+      const callOnce = confirmCloud => resumeJobId
+        ? api(`/projects/${pid}/fulltext/jobs/${encodeURIComponent(resumeJobId)}/resume`, { method: 'POST', body: { confirmCloud } })
+        : api(`/projects/${pid}/fulltext/extract`, { method: 'POST', body: { attachmentKey: key, mode: 'deepseek-ocr', confirmCloud } })
+      fulltextExtractInflight.add(key)
+      let res = null
+      let reloadNeeded = false
+      try {
+        res = await callOnce(false)
+        if (res && res.status === 'needsConfirm') {
+          const ans = await fulltextOcrConfirmDialog(res, { resume: Boolean(resumeJobId) })
+          if (!ans || !ans.ok) { reloadNeeded = true; return { status: 'confirm-cancelled' } }
+          if (ans.skipProject) await fulltextRememberSkipConfirm()
+          res = await callOnce(true)
+        }
+        fulltextInvalidateAttachment(key)
+        if (res && res.status === 'running') {
+          toast(`已开始 OCR 识别：${res.pages || 0} 页${res.batches ? ` · 分 ${res.batches} 批` : ''}${res.resumed ? '（接着上次进度）' : ''}`)
+          fulltextStartJobPolling(ref, key, panel, res.jobId)
+        } else if (res && res.status === 'converted') {
+          toast('已提取全文')
+        }
+        reloadNeeded = true
+        return res
+      } catch (e) {
+        toast((resumeJobId ? '继续 OCR 失败：' : 'OCR 识别失败：') + ((e && e.message) || String(e)), 'err')
+        reloadNeeded = true
+        res = null
+        return null
+      } finally {
+        fulltextExtractInflight.delete(key)
+        // 先释放 inflight 再刷新面板，否则行会按「提取中…」渲染
+        if (reloadNeeded && panel && ref) { try { await loadRefFulltextPanel(ref, panel, { force: true }) } catch { /* ignore */ } }
+      }
+    }
+
+    function fulltextStopJobPolling(attachmentKey) {
+      const k = fulltextProjectId() + ':' + String(attachmentKey || '')
+      const st = fulltextJobPollers.get(k)
+      if (st && st.timer) { try { clearTimeout(st.timer) } catch { /* ignore */ } }
+      fulltextJobPollers.delete(k)
+    }
+
+    /** 轮询一个附件最近的 OCR 任务：running 时刷新进度；进入终态后提示并刷新附件区。 */
+    function fulltextStartJobPolling(ref, attachmentKey, panel, jobId, { intervalMs = 900 } = {}) {
+      const pid = fulltextProjectId()
+      const key = String(attachmentKey || '')
+      if (!pid || !key) return
+      fulltextStopJobPolling(key)
+      const k = pid + ':' + key
+      const state = { jobId: String(jobId || ''), timer: 0, ticks: 0, lastJob: null, ref, panel }
+      state.runTick = async () => {
+        if (fulltextJobPollers.get(k) !== state) return null
+        state.ticks += 1
+        if (state.ticks > 4000) { fulltextStopJobPolling(key); return null }
+        let job = null
+        try {
+          const data = await api(`/projects/${pid}/fulltext/jobs`)
+          const jobs = Array.isArray(data && data.jobs) ? data.jobs : []
+          job = (state.jobId && jobs.find(j => j.jobId === state.jobId)) || jobs.find(j => j.attachmentKey === key) || null
+        } catch { /* 网络抖动：下次再试 */ }
+        if (fulltextJobPollers.get(k) !== state) return state.lastJob
+        state.lastJob = job || state.lastJob
+        if (job && job.state && job.state !== 'running') {
+          fulltextStopJobPolling(key)
+          fulltextInvalidateAttachment(key)
+          if (job.state === 'done') toast(`OCR 完成：${job.pagesTotal || 0} 页 · 计费 ${job.billedPages || 0} 页`)
+          else if (job.state === 'cancelled') toast(job.message || 'OCR 已取消（进度已保留，可继续）', 'warn')
+          else if (job.state === 'interrupted') toast(job.message || 'OCR 已中止（进度已保留，可继续）', 'warn')
+          else toast('OCR 识别失败：' + (job.message || '未知原因'), 'err')
+          if (panel && ref) await loadRefFulltextPanel(ref, panel, { force: true })
+          return job
+        }
+        if (panel && ref) await loadRefFulltextPanel(ref, panel, { force: true })
+        return job
+      }
+      const tick = async () => {
+        if (fulltextJobPollers.get(k) !== state) return
+        await state.runTick()
+        if (fulltextJobPollers.get(k) === state) state.timer = setTimeout(tick, intervalMs)
+      }
+      fulltextJobPollers.set(k, state)
+      state.timer = setTimeout(tick, intervalMs)
+    }
+
+    /** 立即触发一次轮询（测试用；真实界面走定时器）。返回任务终态或 null。 */
+    async function fulltextJobPollNow(attachmentKey) {
+      const k = fulltextProjectId() + ':' + String(attachmentKey || '')
+      const state = fulltextJobPollers.get(k)
+      if (!state) return null
+      if (state.timer) { try { clearTimeout(state.timer) } catch { /* ignore */ } state.timer = 0 }
+      const job = await state.runTick()
+      return job
+    }
+
+    async function fulltextCancelOcr(ref, attachmentKey, panel, jobId) {
+      const pid = fulltextProjectId()
+      const key = String(attachmentKey || '')
+      if (!pid || !key || !jobId) return null
+      try {
+        await api(`/projects/${pid}/fulltext/jobs/${encodeURIComponent(jobId)}/cancel`, { method: 'POST', body: {} })
+        toast('已请求取消：已识别的页会保留，稍后可点「继续 OCR」')
+      } catch (e) {
+        toast('取消失败：' + ((e && e.message) || String(e)), 'err')
+      }
+      fulltextInvalidateAttachment(key)
+      if (panel && ref) await loadRefFulltextPanel(ref, panel, { force: true })
+      return true
+    }
+
+    /** 点「提取全文 / 重新提取 / 重试提取」：POST 提取 → 提示 → 刷新该文献的附件区；落到扫描版且引擎可用时走 OCR 确认。 */
     async function fulltextExtractForPanel(ref, attachmentKey, panel, opts = {}) {
       const pid = fulltextProjectId()
       const key = String(attachmentKey || '')
@@ -232,6 +478,15 @@
       let err = null
       try {
         res = await api(`/projects/${pid}/fulltext/extract`, { method: 'POST', body: { attachmentKey: key, mode: 'auto' } })
+        if (res && res.status === 'needsConfirm') {
+          const ans = await fulltextOcrConfirmDialog(res)
+          if (ans && ans.ok) {
+            if (ans.skipProject) await fulltextRememberSkipConfirm()
+            res = await api(`/projects/${pid}/fulltext/extract`, { method: 'POST', body: { attachmentKey: key, mode: 'auto', confirmCloud: true } })
+          } else {
+            res = { status: 'confirm-cancelled' }
+          }
+        }
       } catch (e) { err = e }
       fulltextExtractInflight.delete(key)
       if (err) toast('提取全文失败：' + ((err && err.message) || String(err)), 'err')
@@ -239,9 +494,12 @@
         const m = res.meta || {}
         const u = m.unit === 'section' ? '节' : '页'
         toast(`${opts.reextract ? '已重新提取全文' : '已提取全文'}：${m.pages || 0} ${u} · ${fulltextFmtChars(m.chars || 0)}`)
+      } else if (res && res.status === 'running' && res.jobId) {
+        toast(`已开始 OCR 识别：${res.pages || 0} 页${res.batches ? ` · 分 ${res.batches} 批` : ''}`)
+        fulltextStartJobPolling(ref, key, panel, res.jobId)
       } else if (res && res.status === 'needsOcr') {
-        toast((res.message || '疑似扫描版') + '：P0 暂不自动 OCR，可在 Zotero 里看原文', 'warn')
-      } else if (res && res.status) toast('提取完成（' + res.status + '）')
+        toast((res.message || '疑似扫描版') + '。可点「OCR 识别」，或到 设置 → 文献全文 配置 DeepSeek OCR', 'warn')
+      } else if (res && res.status && res.status !== 'confirm-cancelled') toast('提取完成（' + res.status + '）')
       fulltextInvalidateAttachment(key)
       if (panel && ref) await loadRefFulltextPanel(ref, panel, { force: true })
       return res
@@ -272,7 +530,7 @@
 
     function fulltextCleanInline(text) {
       return String(text || '')
-        .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+        .replace(/!\[[^\]]*\]\([^)]*\)/g, ' [图已省略，请在 Zotero 中查看] ')
         .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
         .replace(/\*\*([^*]+)\*\*/g, '$1')
         .replace(/__([^_]+)__/g, '$1')
@@ -405,7 +663,7 @@
       try {
         doc = await fulltextFetchDoc(key, { force: !!opts.reload })
       } catch (e) {
-        if (e && e.status === 404) toast('这篇附件还没有提取全文，请先在资料详情里点「提取全文」', 'warn')
+        if (e && e.status === 404) toast('这篇附件还没有提取全文，请先在文献详情里点「提取全文」', 'warn')
         else toast('读取全文失败：' + ((e && e.message) || String(e)), 'err')
         return null
       }
@@ -415,6 +673,15 @@
       const blocks = fulltextParseMarkdown(doc.markdown || '')
       const pdfKey = String(doc.pdfKey || key)
       const useHeadingToc = blocks.some(b => b.type === 'heading' && b.level <= 3)
+      const quality = meta.quality || {}
+      const incompletePages = Array.isArray(quality.incompletePages) ? quality.incompletePages.map(Number).filter(n => n > 0) : []
+      const emptyPageSet = new Set((Array.isArray(quality.emptyPages) ? quality.emptyPages : []).map(Number).filter(n => n > 0))
+      const totalPages = Math.max(Number(meta.pages) || 0, ...blocks.filter(b => b.type === 'page').map(b => Number(b.page) || 0), 0)
+      const progressEl = h('span', { class: 'wd-ft-progress', dataset: { ftProgress: '1' } }, '')
+      const updatePageProgress = pg => {
+        if (!totalPages || !(Number(pg) > 0)) { progressEl.textContent = ''; return }
+        progressEl.textContent = `第 ${Math.min(Number(pg), totalPages)} / ${totalPages} 页`
+      }
 
       const paperEl = h('div', { class: 'wd-ft-paper' })
       const scrollEl = h('div', { class: 'wd-ft-scroll', dataset: { ftScroll: '1' } }, paperEl)
@@ -451,11 +718,14 @@
           firstPageBar = false
           paperEl.appendChild(bar)
           pageEls.set(b.page, bar)
+          if (emptyPageSet.has(Number(b.page))) {
+            paperEl.appendChild(h('p', { class: 'wd-ft-empty-page', dataset: { ftEmptyPage: String(b.page) } }, `（本页未识别到文字，请在 Zotero 中查看第 ${b.page} 页）`))
+          }
           if (!useHeadingToc) {
             const snipEl = h('span', { class: 'wd-ft-toc-snip' })
             const itemEl = h('button', {
               class: 'wd-ft-toc-item', type: 'button', dataset: { ftTocPage: String(b.page) }, title: `跳到第 ${b.page} 页`,
-              onClick: () => { setActiveToc(itemEl); curPage = b.page; fulltextWritePos(key, b.page); fulltextScrollToEl(bar) },
+              onClick: () => { setActiveToc(itemEl); curPage = b.page; currentPage = b.page; fulltextWritePos(key, b.page); updatePageProgress(b.page); fulltextScrollToEl(bar) },
             }, h('span', { class: 'wd-ft-toc-label' }, `第 ${b.page} 页`), snipEl)
             pageTocByPage.set(b.page, { itemEl, snipEl })
             addToc({ el: itemEl, page: b.page })
@@ -580,23 +850,56 @@
       )
       const toolbar = h('div', { class: 'wd-ft-toolbar' },
         h('span', { class: 'wd-ft-badge' }, FULLTEXT_EXTRACTOR_LABELS[meta.extractor] || '全文'),
+        progressEl,
         h('span', { class: 'wd-ft-meta', dataset: { ftMeta: '1' } }, fulltextDocMetaText(meta, unit, blocks)),
         searchBox,
       )
+      const warnEl = incompletePages.length
+        ? h('div', { class: 'wd-ft-warn', dataset: { ftWarn: '1' }, role: 'status' },
+            `第 ${fulltextRangeText(incompletePages)} 页输出可能不完整（达到单页长度上限），建议在 Zotero 中对照原文`)
+        : null
 
       const readerEl = h('div', { class: 'wd-ft-reader', dataset: { ftReader: '1', ftAttachment: key } },
         tocEl,
-        h('div', { class: 'wd-ft-main' }, toolbar, scrollEl),
+        h('div', { class: 'wd-ft-main' }, toolbar, warnEl, scrollEl),
       )
 
       let currentPage = 0
       const locateSection = fulltextLocatorSection(opts.locator || '')
       const startPage = Number(opts.page) || fulltextLocatorPage(opts.locator || '') || (opts.restore === false ? 0 : fulltextReadPos(key))
+      const updateProgressFromScroll = () => {
+        if (!totalPages) return
+        let best = 0
+        const top = Number(scrollEl.scrollTop) || 0
+        for (const [pg, bar] of pageEls) {
+          const off = Number(bar && bar.offsetTop)
+          if (Number.isFinite(off) && off <= top + 80) best = Math.max(best, pg)
+        }
+        if (best > 0) { currentPage = best; updatePageProgress(best) }
+      }
+      const onReaderScroll = () => { updateProgressFromScroll() }
+      let scrollerBound = false
+      if (typeof scrollEl.addEventListener === 'function') {
+        try { scrollEl.addEventListener('scroll', onReaderScroll, { passive: true }); scrollerBound = true } catch { /* ignore */ }
+      }
+      const onReaderKey = e => {
+        if ((e.metaKey || e.ctrlKey) && String(e.key || '').toLowerCase() === 'f') {
+          if (e.preventDefault) e.preventDefault()
+          if (e.stopPropagation) e.stopPropagation()
+          try { searchInput.focus(); if (typeof searchInput.select === 'function') searchInput.select() } catch { /* ignore */ }
+        }
+      }
+      let keyBound = false
+      try { document.addEventListener('keydown', onReaderKey, true); keyBound = true } catch { /* ignore */ }
       showModal({
         title: '全文 · ' + (doc.refTitle || '未命名文献'),
         content: readerEl,
         width: 980,
-        onClose: () => { if (currentPage > 0) fulltextWritePos(key, currentPage) },
+        onClose: () => {
+          if (currentPage > 0) fulltextWritePos(key, currentPage)
+          if (scrollerBound) { try { scrollEl.removeEventListener('scroll', onReaderScroll) } catch { /* ignore */ } }
+          if (keyBound) { try { document.removeEventListener('keydown', onReaderKey, true) } catch { /* ignore */ } }
+        },
       })
       if (locateSection && headingEls.length) {
         const hit = headingEls.find(hd => hd.text === locateSection)
@@ -608,5 +911,6 @@
         const pt = pageTocByPage.get(startPage)
         if (pt) setActiveToc(pt.itemEl)
       }
+      updatePageProgress(currentPage || (startPage && pageEls.has(startPage) ? startPage : 0))
       return readerEl
     }

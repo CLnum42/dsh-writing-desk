@@ -16,10 +16,13 @@ import {
   runPdftotextPages, probePages, pagesToSegments, qualityOfPages, fulltextDisabled,
 } from './pdftotext.js'
 import { extractEpubMarkdown, splitMarkdownSections } from './epub.js'
+import * as OcrSettings from './ocr-settings.js'
+import * as OcrQueue from './queue.js'
+import { testDeepSeekOcrConnection, DEEPSEEK_OCR_MAX_PAGES } from './deepseek-ocr.js'
 
 /** 适配器版本：算法 / 输出归一化有变化时升一档，旧缓存自动判 stale。 */
 export const EXTRACTOR_VERSION = '1'
-export const FULLTEXT_MODES = Object.freeze(['auto', 'pdftotext', 'epub-pandoc'])
+export const FULLTEXT_MODES = Object.freeze(['auto', 'pdftotext', 'epub-pandoc', 'deepseek-ocr'])
 
 const probeCache = new Map()      // `${key}|${size}|${mtimeMs}` → Promise<{ pages, probe }>
 const inflight = new Map()        // `${dataDir}|${key}` → Promise<extract result>
@@ -148,6 +151,13 @@ function metaSummary(meta) {
 export async function attachmentFulltextStatus(store, att, { probe = true } = {}) {
   const dataDir = store.dataDir
   const key = String(att.key)
+  const job = OcrQueue.jobForAttachment(dataDir, key)
+  if (job && job.state === 'running') {
+    return {
+      attachmentKey: key, status: 'running', jobId: job.jobId,
+      progress: { pagesDone: job.pagesDone, pagesTotal: job.pagesTotal, batchesDone: job.batchesDone, batchesTotal: job.batchesTotal },
+    }
+  }
   if (inflight.has(flightKey(store, key))) return { attachmentKey: key, status: 'running' }
   const resolved = resolveAttachmentFile(att)
   const base = {
@@ -179,11 +189,22 @@ export async function attachmentFulltextStatus(store, att, { probe = true } = {}
     base.avgCharsPerPage = got.probe.avgCharsPerPage
     if (stale) return { ...base, status: 'stale', message: '源文件有变化，需要重新提取' }
     if (got.probe.ok) return { ...base, status: 'extractable' }
-    return {
+    const row = {
       ...base,
       status: 'needsOcr',
       message: `文字层不足（平均 ${got.probe.avgCharsPerPage} 字/页），疑似扫描版，需要 OCR`,
     }
+    // OCR 进度线索：最近一次任务（失败 / 中止 / 取消，可继续）与已落盘的逐页进度
+    if (job && job.state !== 'done') {
+      row.ocrJob = {
+        jobId: job.jobId, state: job.state, message: job.message || '',
+        pagesDone: job.pagesDone, pagesTotal: job.pagesTotal || got.probe.pageCount,
+        resumable: Boolean(job.resumable), errorCode: job.errorCode || '',
+      }
+    }
+    const partial = OcrQueue.partialOf(dataDir, key)
+    if (partial) row.ocrPartial = { pagesDone: partial.pagesDone, billedPages: partial.billedPages }
+    return row
   }
   return { ...base, status: 'unsupported', message: '这类附件暂不支持提取全文' }
 }
@@ -218,7 +239,7 @@ export async function projectFulltextStatus(store, refs, { attachmentKey, refKey
     const st = await attachmentFulltextStatus(store, att)
     return { ...st, refKey: String(ref.key || ''), refTitle: String(ref.title || '') }
   })
-  return { attachments: rows }
+  return { attachments: rows, ocr: OcrSettings.publicOcrSettings(store.dataDir) }
 }
 
 /* ── 提取 ─────────────────────────────────────────────────── */
@@ -233,13 +254,62 @@ function makeMeta(resolved, extractor, unit, quality, t0) {
 }
 
 /**
+ * OCR 分支（P1）：扫描版 PDF 走 DeepSeek OCR。
+ * 返回 needsConfirm（尚未确认上传，不扣费）或 running（已入队，带 jobId）；参数 / 配置问题抛 HttpError。
+ */
+function startOcrOrNeedsConfirm({ store, ref, att, resolved, got, m, confirmCloud, projectId }) {
+  const settings = OcrSettings.readOcrSettings(store.dataDir)
+  const explicit = m === 'deepseek-ocr'
+  const needsOcrRow = () => ({
+    status: 'needsOcr', attachmentKey: att.key, probe: got.probe,
+    message: explicit
+      ? '尚未配置 DeepSeek OCR API Key（设置 → 文献全文）'
+      : `文字层不足（平均 ${got.probe.avgCharsPerPage} 字/页），疑似扫描版，需要 OCR`,
+  })
+  if (settings.engine !== 'deepseek') {
+    if (explicit) throw new HttpError(400, '当前 OCR 引擎为「仅文字层（不上传）」，请先在 设置 → 文献全文 切换到 DeepSeek OCR')
+    return needsOcrRow()
+  }
+  if (!settings.apiKey) {
+    if (explicit) throw new HttpError(400, '尚未配置 DeepSeek OCR API Key（设置 → 文献全文）')
+    return needsOcrRow()
+  }
+  const pageCount = Math.max(1, Number(got.probe.pageCount) || 1)
+  if (pageCount > DEEPSEEK_OCR_MAX_PAGES) {
+    throw new HttpError(400, `PDF 共 ${pageCount} 页，超过 DeepSeek OCR 单文件 ${DEEPSEEK_OCR_MAX_PAGES} 页上限`)
+  }
+  const base = {
+    attachmentKey: att.key, pages: pageCount, batchPages: settings.batchPages, purpose: settings.purpose,
+    estYuan: OcrSettings.estimateOcrCostYuan(pageCount), pricePer1000Pages: OcrSettings.OCR_PRICE_PER_1000_PAGES,
+  }
+  const existing = OcrQueue.jobForAttachment(store.dataDir, att.key)
+  if (existing && existing.state === 'running') {
+    return { status: 'running', ...base, jobId: existing.jobId, batches: existing.batchesTotal, resumed: true }
+  }
+  if (OcrSettings.needsCloudConfirm(settings, confirmCloud)) {
+    const partial = OcrQueue.partialOf(store.dataDir, att.key)
+    return {
+      status: 'needsConfirm', ...base,
+      resumeFrom: partial ? partial.pagesDone : 0,
+      message: `将把《${String(ref.title || att.filename || '未命名文献')}》共 ${pageCount} 页上传到 DeepSeek 识别`,
+    }
+  }
+  const job = OcrQueue.enqueueOcrJob({
+    store, projectId, refKey: String(ref.key || ''), refTitle: String(ref.title || ''),
+    attachmentKey: att.key, resolved, pageCount, extractorVersion: EXTRACTOR_VERSION,
+  })
+  return { status: 'running', ...base, jobId: job.jobId, batches: job.batchesTotal || Math.ceil(pageCount / settings.batchPages), resumed: job.pagesDone > 0 }
+}
+
+/**
  * 提取一个附件的全文并写入派生缓存。
  * 返回 { status:'converted', meta }；扫描版在 auto 下返回 { status:'needsOcr', probe, message }，不写缓存、不发任何外部请求。
+ * P1：mode 含 deepseek-ocr；OCR 需 confirmCloud:true（或设置为「本项目不再提示」）才入队，否则返回 { status:'needsConfirm' }（不扣费）。
  */
-export async function extractAttachment(store, ref, att, { mode = 'auto' } = {}) {
+export async function extractAttachment(store, ref, att, { mode = 'auto', confirmCloud = false, projectId = '' } = {}) {
   assertEnabled()
   const m = String(mode || 'auto')
-  if (!FULLTEXT_MODES.includes(m)) throw new HttpError(400, '该转换方式尚未提供（当前仅支持文字层提取与 EPUB）')
+  if (!FULLTEXT_MODES.includes(m)) throw new HttpError(400, '不支持的转换方式（可选：auto / pdftotext / epub-pandoc / deepseek-ocr）')
   const key = String(att.key)
   const resolved = resolveAttachmentFile(att)
   if (!resolved) throw new HttpError(404, '本机 Zotero 存储中找不到该附件文件')
@@ -252,6 +322,7 @@ export async function extractAttachment(store, ref, att, { mode = 'auto' } = {})
     const dataDir = store.dataDir
     if (resolved.kind === 'epub') {
       if (m === 'pdftotext') throw new HttpError(400, 'EPUB 附件应使用 EPUB 提取')
+      if (m === 'deepseek-ocr') throw new HttpError(400, 'EPUB 附件无需 OCR，直接提取即可')
       let md
       try { md = await extractEpubMarkdown(resolved.filePath) } catch (error) { throw new HttpError(422, error.message || 'EPUB 提取失败') }
       const segments = splitMarkdownSections(md)
@@ -264,7 +335,12 @@ export async function extractAttachment(store, ref, att, { mode = 'auto' } = {})
     if (m === 'epub-pandoc') throw new HttpError(400, 'PDF 附件应使用文字层提取')
     let got
     try { got = await getProbe(resolved) } catch (error) { throw new HttpError(422, error.message || 'PDF 文字层提取失败') }
+    const ocrCtx = { store, ref, att, resolved, got, m, confirmCloud, projectId }
+    if (m === 'deepseek-ocr') return startOcrOrNeedsConfirm(ocrCtx)
     if (m === 'auto' && !got.probe.ok) {
+      // 引擎开启且配了 Key 时不自动上传：返回 needsConfirm，等客户端确认后再带 confirmCloud:true 重发
+      const settings = OcrSettings.readOcrSettings(store.dataDir)
+      if (settings.engine === 'deepseek' && settings.apiKey) return startOcrOrNeedsConfirm(ocrCtx)
       return {
         status: 'needsOcr', attachmentKey: key, probe: got.probe,
         message: `文字层不足（平均 ${got.probe.avgCharsPerPage} 字/页），疑似扫描版，需要 OCR`,
@@ -334,6 +410,64 @@ export function cleanDerived(store) {
   const before = FtStore.cleanDerived(store.dataDir)
   probeCache.clear()
   return before
+}
+
+/* ── OCR 设置 / 任务（P1） ────────────────────────────────── */
+
+export function getOcrSettings(store) {
+  return OcrSettings.publicOcrSettings(store.dataDir)
+}
+
+export function updateOcrSettings(store, patch) {
+  return OcrSettings.saveOcrSettings(store.dataDir, patch)
+}
+
+/** 探活（GET {baseUrl}/models，不上传文件、不扣费）。返回 { ok, latencyMs, message }（已脱敏）。 */
+export async function testOcrConnection(store, { fetchImpl } = {}) {
+  const s = OcrSettings.readOcrSettings(store.dataDir)
+  if (!s.apiKey) return { ok: false, latencyMs: 0, message: '尚未配置 DeepSeek OCR API Key' }
+  return testDeepSeekOcrConnection({ baseUrl: s.baseUrl, apiKey: s.apiKey, fetchImpl })
+}
+
+export function projectOcrJobs(store, projectId) {
+  return { jobs: OcrQueue.listJobs(store.dataDir, { projectId }) }
+}
+
+export function cancelOcrJob(store, projectId, jobId) {
+  const job = OcrQueue.getJob(store.dataDir, jobId)
+  if (!job || String(job.projectId) !== String(projectId)) throw new HttpError(404, '没有这个 OCR 任务')
+  return { ok: true, job: OcrQueue.cancelJob(store.dataDir, jobId) }
+}
+
+/** 「继续」：只补缺失批次（逐页进度已在 partial/ 里）。返回 needsConfirm 或 running。 */
+export function resumeOcrJob(store, projectId, refs, jobId, { confirmCloud = false } = {}) {
+  assertEnabled()
+  const job = OcrQueue.getJob(store.dataDir, jobId)
+  if (!job || String(job.projectId) !== String(projectId)) throw new HttpError(404, '没有这个 OCR 任务')
+  if (job.state === 'running') return { status: 'running', attachmentKey: job.attachmentKey, jobId: job.jobId, pages: job.pagesTotal }
+  const target = findProjectAttachment(refs, job.attachmentKey)
+  if (!target) throw new HttpError(404, '本项目文献中没有这个附件')
+  const settings = OcrSettings.readOcrSettings(store.dataDir)
+  if (settings.engine !== 'deepseek') throw new HttpError(400, '当前 OCR 引擎为「仅文字层（不上传）」，无法继续 OCR')
+  if (!settings.apiKey) throw new HttpError(400, '尚未配置 DeepSeek OCR API Key（设置 → 文献全文）')
+  const resolved = resolveAttachmentFile(target.att)
+  if (!resolved || resolved.kind !== 'pdf') throw new HttpError(404, '本机 Zotero 存储中找不到该附件文件')
+  const total = Math.max(1, Number(job.pagesTotal) || 1)
+  const partial = OcrQueue.partialOf(store.dataDir, job.attachmentKey)
+  const done = partial ? partial.pagesDone : 0
+  const remaining = Math.max(1, total - done)
+  const base = {
+    attachmentKey: job.attachmentKey, pages: total, resumeFrom: done,
+    estYuan: OcrSettings.estimateOcrCostYuan(remaining), pricePer1000Pages: OcrSettings.OCR_PRICE_PER_1000_PAGES,
+  }
+  if (OcrSettings.needsCloudConfirm(settings, confirmCloud)) {
+    return { status: 'needsConfirm', ...base, message: `将把《${String(target.ref.title || '未命名文献')}》剩余 ${remaining} 页继续上传到 DeepSeek 识别` }
+  }
+  const next = OcrQueue.enqueueOcrJob({
+    store, projectId, refKey: String(target.ref.key || ''), refTitle: String(target.ref.title || ''),
+    attachmentKey: job.attachmentKey, resolved, pageCount: total, extractorVersion: EXTRACTOR_VERSION,
+  })
+  return { status: 'running', ...base, jobId: next.jobId, resumed: true }
 }
 
 /** 测试接缝：清空进程内探测缓存（不改磁盘）。 */

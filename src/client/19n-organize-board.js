@@ -804,7 +804,7 @@
           h('button', { class: 'wd-btn wd-btn-sm', title: '新建一条空白笔记，直接开始写', onClick: () => openLibDetail('note', null) }, ic('plus', 13), '新建'),
           h('button', {
             class: 'wd-btn wd-btn-sm',
-            title: '从 Zotero 文献或本机文件导入笔记…',
+            title: '从 Zotero 文献或资料（本机文件）导入笔记…',
             'aria-haspopup': 'dialog',
             dataset: { openImport: '1' },
             onClick: () => openImportPanel(),

@@ -116,7 +116,7 @@
       } else if (landedNew.length) {
         const hint = landedNew.some(f => f && (['docx', 'markdown', 'txt'].includes(f.kind) || f.kind === 'image'))
           ? '，可在列表中整份导入为笔记或挑选段落'
-          : '，可在「导入」面板里预览或删除'
+          : '，可在「资料」页签里预览、导入为笔记或删除'
         toast(`已上传 ${landedNew.length} 个文件${hint}${failures.length ? `；${failures.length} 个失败（${failures[0]}）` : ''}`, failures.length ? 'warn' : '')
       } else if (failures.length) toast(`上传失败：${failures[0]}`, 'err')
       // 导入面板开着时刷新文件列表（本次上传的排最前）；不再自动跳进挑选面板。

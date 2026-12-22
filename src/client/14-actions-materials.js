@@ -108,7 +108,7 @@
         if (!list.length) {
           listEl.appendChild(items.length
             ? emptyState({ compact: true, icon: 'search', title: '没有匹配的项目。' })
-            : emptyState({ compact: true, icon: isNote ? 'note' : 'book', title: isNote ? '还没有笔记。可在「笔记」视图中新建或从 Zotero 导入。' : '还没有资料。可在「笔记」视图的「更多」里上传文件或导入文件夹。' }))
+            : emptyState({ compact: true, icon: isNote ? 'note' : 'book', title: isNote ? '还没有笔记。可在「笔记」视图中新建或从 Zotero 导入。' : '还没有资料。可在素材页的「资料」页签上传文件或导入文件夹。' }))
           return
         }
         const groups = new Map()

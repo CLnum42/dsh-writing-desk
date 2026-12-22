@@ -762,6 +762,21 @@ function makeFetch() {
     const chListHit = p.match(/^\/projects\/p1\/history\/chapters\/([\w-]+)$/)
     if (method === 'GET' && chListHit) return json({ chapterId: chListHit[1], entries: JSON.parse(JSON.stringify(server.chapterHistory || [])) })
     if (method === 'GET' && p === '/projects/p1/notes?summary=1') return json({ notes: JSON.parse(JSON.stringify(server.notes)) })
+    if (method === 'GET' && p === '/projects/p1/notes/n_fromfile_1') {
+      const hit = (server.notes || []).find(n => n.id === 'n_fromfile_1')
+      return hit ? json({ note: JSON.parse(JSON.stringify(hit)) }) : json({ error: '笔记不存在' }, 404)
+    }
+    if (method === 'POST' && (p === '/projects/p1/notes/from-file' || p === '/projects/p1/notes/from-image')) {
+      const fid = body && body.fileId
+      const endpoint = p.endsWith('/from-image') ? 'from-image' : 'from-file'
+      const f = (S.data.files || []).find(x => x.id === fid) || { id: fid, name: '文件', kind: 'docx' }
+      server.notesFromFileCalls = server.notesFromFileCalls || []
+      server.notesFromFileCalls.push({ fileId: fid, endpoint })
+      const note = { id: 'n_fromfile_1', title: '资料：' + f.name, content: '整份导入的正文', tags: [], source: { kind: 'local-file', fileId: fid, fileName: f.name, fileKind: f.kind }, createdAt: '2026-12-22T00:00:00Z', updatedAt: '2026-12-22T00:00:00Z' }
+      server.notes = (server.notes || []).filter(n => n.id !== note.id)
+      server.notes.push(note)
+      return json({ ok: true, note })
+    }
     if (method === 'POST' && p === '/projects/p1/notes') {
       const note = { id: 'n_new1', title: body.title || '未命名笔记', content: body.content || '', kind: body.kind || 'markdown', tags: body.tags || [], source: body.source || null, processedAt: null, createdAt: '2026-12-18T12:00:00.000Z', updatedAt: '2026-12-18T12:00:00.000Z' }
       server.notes.push(note)
@@ -913,8 +928,21 @@ function makeFetch() {
       const q = new URLSearchParams((ftStatusHit[1] || '').replace(/^\?/, ''))
       const refKey = q.get('refKey') || ''
       let rows = Object.values(server.fulltextStatus || {}).flat()
+      // OCR 任务状态覆盖行（模拟服务端 attachmentFulltextStatus 读取队列）
+      rows = rows.map(r => {
+        const jobs = (server.ocrJobs || []).filter(j => j.attachmentKey === r.attachmentKey)
+        const job = jobs[jobs.length - 1]
+        if (!job) return r
+        if (job.state === 'running') return Object.assign({}, r, { status: 'running', jobId: job.jobId, progress: { pagesDone: job.pagesDone, pagesTotal: job.pagesTotal, batchesDone: job.batchesDone || 0, batchesTotal: job.batchesTotal || 0 } })
+        if (job.state === 'done') return Object.assign({}, r, { status: 'converted', pages: job.pagesTotal, chars: 640, unit: 'page', extractor: 'deepseek-ocr', elapsedMs: 210, quality: { mode: 'text_recognition', incompletePages: [], emptyPages: [], failedPages: [] } })
+        const out = Object.assign({}, r, { status: 'needsOcr', ocrJob: { jobId: job.jobId, state: job.state, message: job.message || '', pagesDone: job.pagesDone, pagesTotal: job.pagesTotal, resumable: Boolean(job.resumable), errorCode: job.errorCode || '' } })
+        if (job.pagesDone) out.ocrPartial = { pagesDone: job.pagesDone, billedPages: job.billedPages || 0 }
+        return out
+      })
       if (refKey) rows = rows.filter(r => r.refKey === refKey)
-      return json({ attachments: JSON.parse(JSON.stringify(rows)) })
+      const payload = { attachments: JSON.parse(JSON.stringify(rows)) }
+      if (server.ocr) payload.ocr = JSON.parse(JSON.stringify(server.ocr))
+      return json(payload)
     }
     const ftDocHit = p.match(/^\/projects\/p1\/fulltext\/doc(\?.*)?$/)
     if (method === 'GET' && ftDocHit) {
@@ -927,7 +955,18 @@ function makeFetch() {
     if (method === 'POST' && p === '/projects/p1/fulltext/extract') {
       const key = body && body.attachmentKey
       server.fulltextExtractCalls = server.fulltextExtractCalls || []
-      server.fulltextExtractCalls.push({ key, mode: body && body.mode })
+      server.fulltextExtractCalls.push({ key, mode: body && body.mode, confirmCloud: body && body.confirmCloud })
+      const ocrOn = server.ocr && server.ocr.engine === 'deepseek' && server.ocr.hasKey
+      if (key === 'ATT_SCAN' && (body.mode === 'deepseek-ocr' || (body.mode === 'auto' && ocrOn))) {
+        if (!ocrOn) return json({ error: '当前 OCR 引擎为「仅文字层（不上传）」，请先在 设置 → 文献全文 切换到 DeepSeek OCR' }, 400)
+        if (body.confirmCloud !== true) {
+          return json({ status: 'needsConfirm', attachmentKey: 'ATT_SCAN', pages: 12, batchPages: 5, purpose: 'text_recognition', estYuan: 0.018, pricePer1000Pages: 1.5, message: '将把《生成式 AI 与翻译研究》共 12 页上传到 DeepSeek 识别' })
+        }
+        const job = { jobId: 'ocr-job-' + ((server.ocrJobs || []).length + 1), projectId: 'p1', attachmentKey: 'ATT_SCAN', refKey: 'R_FT', refTitle: '生成式 AI 与翻译研究', state: 'running', pagesTotal: 12, pagesDone: 0, batchesTotal: 3, batchesDone: 0, billedPages: 0, message: '', errorCode: '', resumable: false }
+        server.ocrJobs = server.ocrJobs || []
+        server.ocrJobs.push(job)
+        return json({ status: 'running', attachmentKey: 'ATT_SCAN', jobId: job.jobId, pages: 12, batches: 3, batchPages: 5 })
+      }
       if (key === 'ATT_SCAN') return json({ status: 'needsOcr', message: '文字层不足（平均 3 字/页），疑似扫描版，需要 OCR' })
       if (key === 'ATT_FAIL') return json({ error: 'PDF 文字层提取失败' }, 500)
       const row = ((server.fulltextStatus && server.fulltextStatus.R_FT) || []).find(r => r.attachmentKey === key)
@@ -938,6 +977,50 @@ function makeFetch() {
         return json({ status: 'converted', attachmentKey: key, meta: { unit: 'section', extractor: 'epub-pandoc', pages: 2, chars: 380, elapsedMs: 95 } })
       }
       return json({ status: 'converted', attachmentKey: key, meta: { unit: 'page', extractor: 'pdftotext', pages: 3, chars: 4200, elapsedMs: 120 } })
+    }
+    if (method === 'GET' && p === '/fulltext/settings') {
+      return json(Object.assign({ limits: { batchPages: [5, 50], concurrency: [1, 4], pricePer1000Pages: 1.5 } }, server.ocrSettings || { engine: 'text-layer-only', hasKey: false, keyMasked: '', confirmMode: 'each', batchPages: 24, purpose: 'text_recognition', baseUrl: 'https://api.deepseek.com' }))
+    }
+    if (method === 'PUT' && p === '/fulltext/settings') {
+      server.ocrSettings = Object.assign({ engine: 'text-layer-only', hasKey: false, keyMasked: '', confirmMode: 'each', batchPages: 24, purpose: 'text_recognition', baseUrl: 'https://api.deepseek.com' }, server.ocrSettings || {})
+      const b = body || {}
+      server.ocrSettingsCalls = server.ocrSettingsCalls || []
+      server.ocrSettingsCalls.push(b)
+      for (const f of ['engine', 'baseUrl', 'purpose', 'batchPages', 'concurrency', 'confirmMode']) if (b[f] !== undefined) server.ocrSettings[f] = b[f]
+      if (b.clearKey === true) { server.ocrSettings.hasKey = false; server.ocrSettings.keyMasked = '' }
+      else if (typeof b.apiKey === 'string' && b.apiKey.trim()) { server.ocrSettings.hasKey = true; server.ocrSettings.keyMasked = 'sk-…abcd' }
+      if (server.ocr && typeof server.ocr === 'object') server.ocr = Object.assign({}, server.ocr, { confirmMode: server.ocrSettings.confirmMode })
+      return json(Object.assign({ limits: { batchPages: [5, 50], concurrency: [1, 4], pricePer1000Pages: 1.5 } }, server.ocrSettings))
+    }
+    if (method === 'POST' && p === '/fulltext/ocr/test') return json({ ok: true, latencyMs: 12, message: '连接正常（鉴权通过）' })
+    if (method === 'GET' && p === '/derived/status') return json(server.derived || { bytes: 2621440, fulltextCount: 3 })
+    if (method === 'DELETE' && p === '/derived') {
+      const before = server.derived || { bytes: 2621440, fulltextCount: 3 }
+      server.derived = { bytes: 0, fulltextCount: 0 }
+      server.derivedCleaned = (server.derivedCleaned || 0) + 1
+      return json({ removed: true, bytes: before.bytes, fulltextCount: before.fulltextCount })
+    }
+    if (method === 'GET' && p === '/projects/p1/fulltext/jobs') return json({ jobs: JSON.parse(JSON.stringify(server.ocrJobs || [])) })
+    const ocrJobHit = p.match(/^\/projects\/p1\/fulltext\/jobs\/([\w-]+)\/(cancel|resume)$/)
+    if (method === 'POST' && ocrJobHit) {
+      const jid = ocrJobHit[1]
+      const act = ocrJobHit[2]
+      const job = (server.ocrJobs || []).find(j => j.jobId === jid)
+      if (!job) return json({ error: '没有这个 OCR 任务' }, 404)
+      server.fulltextOcrCalls = server.fulltextOcrCalls || []
+      server.fulltextOcrCalls.push({ action: act, jobId: jid, confirmCloud: body && body.confirmCloud })
+      if (act === 'cancel') {
+        job.state = 'cancelled'
+        job.resumable = true
+        job.message = `已取消：已识别 ${job.pagesDone}/${job.pagesTotal} 页（进度已保留，可继续）`
+        return json({ ok: true, job: JSON.parse(JSON.stringify(job)) })
+      }
+      if (!(body && body.confirmCloud === true)) {
+        return json({ status: 'needsConfirm', pages: job.pagesTotal, resumeFrom: job.pagesDone, estYuan: Math.round((job.pagesTotal - job.pagesDone) * 1.5 / 1000 * 10000) / 10000, batchPages: 5, message: `将把《${server.ocrResumeTitle || '生成式 AI 与翻译研究'}》剩余 ${job.pagesTotal - job.pagesDone} 页继续上传到 DeepSeek 识别` })
+      }
+      job.state = 'running'
+      job.resumable = false
+      return json({ status: 'running', jobId: jid, pages: job.pagesTotal, resumeFrom: job.pagesDone, resumed: true })
     }
     if (method === 'PUT' && p === '/projects/p1/outline') {
       server.outline = JSON.parse(JSON.stringify(body.chapters || []))
@@ -976,6 +1059,7 @@ const factorySrc = `
     openRefOverrideModal, renderRefDetail, openLibDetail, closeLibDetail,
     openFulltextReader, openFulltextReaderForAttachment, refFulltextPanel, fulltextFetchStatus, fulltextParseMarkdown,
     fulltextLocatorPage, fulltextLocatorSection, fulltextRowDetail, loadRefFulltextPanel, assistantV2RefNode,
+    fulltextOcrConfirmDialog, fulltextOcrStart, fulltextCancelOcr, fulltextStartJobPolling, fulltextJobPollNow, fulltextStopJobPolling, fulltextRangeText, fulltextNoteOcrSettings,
     openProjectSettings, openTrashModal, openDataPanel, deleteProjectFlow, patchProjectFlag,
     openNoteHistoryModal, openChapterHistoryModal, refreshBackupHealth,
     openSettingsPanel, showSettingsPanel, gitSyncMessage, openCommitDialog,
@@ -1490,14 +1574,14 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   {
     const modal = doc.body.querySelector('.wd-modal')
     const mtxt = modal ? textOf(modal) : ''
-    check('点「导入」打开统一导入面板（三个来源页签）', !!modal && ['从 Zotero 文献', '本机文件', '同步 Zotero 改动'].every(t => mtxt.includes(t)), mtxt.slice(0, 120))
+    check('点「导入」打开统一导入面板（三个来源页签）', !!modal && ['从 Zotero 文献', '资料', '同步 Zotero 改动'].every(t => mtxt.includes(t)) && !mtxt.includes('本机文件'), mtxt.slice(0, 120))
     check('导入面板默认在「从 Zotero 文献」页：有「挑选批注与笔记…」与低频的「全部导入 Zotero 批注…」', mtxt.includes('挑选批注与笔记…') && mtxt.includes('全部导入 Zotero 批注…'), mtxt.slice(0, 200))
     const tabFiles = modal && modal.querySelector('[data-import-tab="files"]')
     fire(tabFiles, 'click', { target: tabFiles })
     await sleep(10)
     const modal2 = doc.body.querySelector('.wd-modal')
     const mtxt2 = modal2 ? textOf(modal2) : ''
-    check('切到「本机文件」页：上传 / 导入文件夹按钮与空列表提示', mtxt2.includes('上传文件…') && mtxt2.includes('导入文件夹…') && mtxt2.includes('还没有归档文件'), mtxt2.slice(0, 200))
+    check('切到「资料」页：上传 / 导入文件夹 / 打开资料页签 按钮与空列表提示', mtxt2.includes('上传文件…') && mtxt2.includes('导入文件夹…') && mtxt2.includes('打开资料页签') && mtxt2.includes('还没有归档文件'), mtxt2.slice(0, 200))
     const closeBtn = modal2.querySelector('.wd-modal-head .wd-iconbtn')
     fire(closeBtn, 'click', { target: closeBtn })
     await sleep(5)
@@ -4773,7 +4857,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   await sleep(20)
   let sm = doc.body.querySelector('.wd-modal')
   check('P1 设置中心：4 组导航 + 写作习惯默认面板（无二层域切换 / 无页签条）',
-    !!sm && sm.querySelectorAll('.wd-set-nav').length === 12
+    !!sm && sm.querySelectorAll('.wd-set-nav').length === 13
       && !!sm.querySelector('.wd-set-nav[data-settings-panel="writing"].is-active')
       && !!sm.querySelector('[data-app-startup-sel]') && !!sm.querySelector('[data-app-auto-save-sel]')
       && !!sm.querySelector('[data-app-shell-overlay-ck]') && !!sm.querySelector('[data-app-focus-typewriter-ck]')
@@ -4820,9 +4904,9 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   // P1 设置中心：12 个面板都能渲染；旧 id 映射；上次面板
   {
     const panelIds = Array.from(sm.querySelectorAll('.wd-set-nav')).map(b => b.dataset.settingsPanel)
-    check('P1 设置中心：左导航 4 组 12 面板（无旧的域切换 / 页签条）',
-      panelIds.length === 12
-        && ['appearance', 'writing', 'checks', 'assistant', 'export', 'project-info', 'style-profile', 'terminology', 'project-ai', 'backup', 'shortcuts', 'about'].every(x => panelIds.includes(x))
+    check('P1 设置中心：左导航 4 组 13 面板（无旧的域切换 / 页签条）',
+      panelIds.length === 13
+        && ['appearance', 'writing', 'checks', 'assistant', 'export', 'fulltext', 'project-info', 'style-profile', 'terminology', 'project-ai', 'backup', 'shortcuts', 'about'].every(x => panelIds.includes(x))
         && !sm.querySelector('[data-settings-domain]') && !sm.querySelector('.wd-settings-tabs'),
       panelIds)
     const badPanels = []
@@ -4834,7 +4918,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       if (!mm || !mm.querySelector('.wd-settings-panel') || textOf(mm).includes('设置渲染失败')) badPanels.push(id)
       else if (!mm.querySelector(`.wd-set-nav[data-settings-panel="${id}"].is-active`)) badPanels.push(id + ':not-active')
     }
-    check('P1 设置中心：12 个面板逐一切换均可渲染（含规范档案 / 备份与同步 / 关于与诊断）', badPanels.length === 0, badPanels)
+    check('P1 设置中心：13 个面板逐一切换均可渲染（含文献全文 / 规范档案 / 备份与同步 / 关于与诊断）', badPanels.length === 0, badPanels)
   }
   client.closeModal(true)
   await client.openSettingsPanel('style')
@@ -6201,6 +6285,427 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /\.wd-ft-pagebar::before[^}]*var\(--wd-border-soft\)/.test(ftCss)
       && /\.wd-ft-hit \{[^}]*var\(--wd-find-bg\)/.test(ftCss)
       && /\.wd-ft-toc-item\.is-active \{[^}]*var\(--wd-accent-soft\)/.test(ftCss))
+}
+
+/* ── P1-C 全文前端：OCR 确认弹窗 / 进度 / 取消 / 续跑 + 阅读层进度与告警 ── */
+{
+  client.closeModal(true); await sleep(5)
+  const scanBase = () => ({ attachmentKey: 'ATT_SCAN', refKey: 'R_FT', refTitle: '生成式 AI 与翻译研究', kind: 'pdf', filename: 'scanned.pdf', status: 'needsOcr', pageCount: 12, message: '文字层不足（平均 3 字/页），疑似扫描版，需要 OCR' })
+  server.ocrJobs = []
+  server.fulltextExtractCalls = []
+  server.fulltextOcrCalls = []
+  server.ocrSettingsCalls = []
+  server.fulltextStatus.R_FT = server.fulltextStatus.R_FT.map(r => r.attachmentKey === 'ATT_SCAN' ? scanBase() : r)
+  server.ocr = { engine: 'text-layer-only', hasKey: false, keyMasked: '', confirmMode: 'each', batchPages: 5, purpose: 'text_recognition', baseUrl: 'https://api.deepseek.com' }
+  const detA = client.renderRefDetail('R_FT')
+  await sleep(30)
+  const scanA = detA.querySelector('[data-ft-att="ATT_SCAN"]')
+  check('P1 OCR 前端：未启用 DeepSeek 时 needsOcr 行显示「OCR 识别…」并带去设置的标记（点击打开设置）',
+    !!scanA && !!scanA.querySelector('[data-ft-ocr="ATT_SCAN"][data-ft-ocr-setup="1"]') && !scanA.querySelector('[data-ft-extract]'),
+    scanA && textOf(scanA))
+
+  // 设置已启用 + 有 Key：按钮变成直接发起 OCR
+  server.ocr = { engine: 'deepseek', hasKey: true, keyMasked: 'sk-…abcd', confirmMode: 'each', batchPages: 5, purpose: 'text_recognition', baseUrl: 'https://api.deepseek.com' }
+  client.fulltextNoteOcrSettings(server.ocr) // 等同设置面板保存后同步快照
+  server.fulltextStatus.R_FT = server.fulltextStatus.R_FT.map(r => r.attachmentKey === 'ATT_SCAN' ? scanBase() : r)
+  const detB = client.renderRefDetail('R_FT')
+  await sleep(30)
+  const scanB = detB.querySelector('[data-ft-att="ATT_SCAN"]')
+  check('P1 OCR 前端：配置好 DeepSeek 后 needsOcr 行出现「OCR 识别」主按钮（无去设置标记）',
+    !!scanB && !!scanB.querySelector('[data-ft-ocr="ATT_SCAN"]') && !scanB.querySelector('[data-ft-ocr-setup]') && !!scanB.querySelector('[data-ft-zotero-ref="ATT_SCAN"]'),
+    scanB && textOf(scanB))
+
+  // 点 OCR 识别 → 未确认（needsConfirm）→ 弹确认框（12 页 · 预计 ¥0.018）
+  scanB.querySelector('[data-ft-ocr="ATT_SCAN"]').click()
+  await sleep(40)
+  const ov1 = doc.body.querySelector('.wd-overlay')
+  const ov1Text = ov1 ? textOf(ov1) : ''
+  check('P1 OCR 确认弹窗：显示「12 页 · 预计 ¥0.018（1.5 元/1000 页）」与「本项目不再提示」',
+    !!ov1 && ov1Text.includes('确认上传到 DeepSeek OCR') && ov1Text.includes('12 页 · 预计 ¥0.018（1.5 元/1000 页）')
+      && ov1Text.includes('每批 5 页') && !!ov1.querySelector('[data-ft-ocr-skip]') && !!ov1.querySelector('[data-ft-ocr-cancel="1"]'),
+    ov1Text.slice(0, 300))
+  check('P1 OCR 确认弹窗：第一次 POST 只带 mode:deepseek-ocr，不带 confirmCloud（未确认不扣费）',
+    server.fulltextExtractCalls.length === 1 && server.fulltextExtractCalls[0].key === 'ATT_SCAN' && server.fulltextExtractCalls[0].mode === 'deepseek-ocr' && server.fulltextExtractCalls[0].confirmCloud !== true
+      && (server.ocrJobs || []).length === 0,
+    server.fulltextExtractCalls)
+
+  // 点取消：不重发、不入队
+  fire(ov1.querySelector('[data-ft-ocr-cancel="1"]'), 'click', {})
+  await sleep(40)
+  check('P1 OCR 确认弹窗：点「取消」关闭弹窗且不重发确认请求', server.fulltextExtractCalls.length === 1 && (server.ocrJobs || []).length === 0 && !doc.body.querySelector('.wd-overlay'))
+
+  // 再点 OCR → 确认 → 带 confirmCloud:true 重发 → running → 轮询 → 行上显示进度与「取消」
+  const scanC = detB.querySelector('[data-ft-att="ATT_SCAN"]')
+  scanC.querySelector('[data-ft-ocr="ATT_SCAN"]').click()
+  await sleep(40)
+  const ov2 = doc.body.querySelector('.wd-overlay')
+  fire(ov2.querySelector('[data-ft-ocr-ok="1"]'), 'click', {})
+  await sleep(60)
+  const callsAfterOk = server.fulltextExtractCalls
+  const rowRun0 = detB.querySelector('[data-ft-att="ATT_SCAN"]')
+  check('P1 OCR 发起：确认后带 confirmCloud:true 重发并入队（running），行上显示「OCR 识别中…」与进度 0/12 + 「取消」',
+    callsAfterOk.length === 3 && callsAfterOk[2].confirmCloud === true && callsAfterOk[2].mode === 'deepseek-ocr'
+      && (server.ocrJobs || []).length === 1 && !!rowRun0 && rowRun0.getAttribute('data-ft-status') === 'running'
+      && textOf(rowRun0).includes('OCR 识别中…') && textOf(rowRun0).includes('0/12 页')
+      && !!rowRun0.querySelector('[data-ft-cancel="ATT_SCAN"]'),
+    { calls: callsAfterOk, row: rowRun0 && textOf(rowRun0), jobs: server.ocrJobs })
+
+  // 轮询推进：job 到 6/12 → 刷新行显示 6/12
+  server.ocrJobs[0].pagesDone = 6
+  server.ocrJobs[0].batchesDone = 1
+  await client.fulltextJobPollNow('ATT_SCAN')
+  await sleep(20)
+  const rowRun6 = detB.querySelector('[data-ft-att="ATT_SCAN"]')
+  check('P1 OCR 进度：轮询任务进度并刷新行（识别中 6/12 页）', !!rowRun6 && textOf(rowRun6).includes('6/12 页') && rowRun6.getAttribute('data-ft-status') === 'running', rowRun6 && textOf(rowRun6))
+
+  // 点「取消」：POST jobs/:id/cancel → 任务 cancelled → 行变 needsOcr，带「继续 OCR」与已识别进度
+  fire(rowRun6.querySelector('[data-ft-cancel="ATT_SCAN"]'), 'click', {})
+  await sleep(50)
+  client.fulltextStopJobPolling('ATT_SCAN')
+  const rowCancelled = detB.querySelector('[data-ft-att="ATT_SCAN"]')
+  check('P1 OCR 取消：点「取消」POST jobs/:id/cancel，行回到需 OCR 并出现「继续 OCR」（带 jobId）与已识别 6 页说明',
+    server.fulltextOcrCalls.some(c => c.action === 'cancel' && c.jobId === 'ocr-job-1')
+      && !!rowCancelled && rowCancelled.getAttribute('data-ft-status') === 'needsOcr'
+      && !!rowCancelled.querySelector('[data-ft-ocr="ATT_SCAN"][data-ft-ocr-resume="ocr-job-1"]')
+      && textOf(rowCancelled).includes('继续 OCR') && textOf(rowCancelled).includes('已识别 6/12 页'),
+    rowCancelled && textOf(rowCancelled))
+
+  // 点「继续 OCR」→ resume 未确认 → 确认框（剩余 6 页 · 预计 ¥0.009）→ 勾选「本项目不再提示」→ 确认 → PUT 设置 confirmMode=project + resume confirmCloud:true
+  rowCancelled.querySelector('[data-ft-ocr="ATT_SCAN"]').click()
+  await sleep(40)
+  const ov3 = doc.body.querySelector('.wd-overlay')
+  const ov3Text = ov3 ? textOf(ov3) : ''
+  check('P1 OCR 续跑：继续 OCR 先弹确认框（标题「继续 OCR 识别」，剩余 6 页 · 预计 ¥0.009）',
+    !!ov3 && ov3Text.includes('继续 OCR 识别') && ov3Text.includes('剩余 6 页') && ov3Text.includes('6 页 · 预计 ¥0.009')
+      && server.fulltextOcrCalls.some(c => c.action === 'resume' && c.confirmCloud !== true),
+    ov3Text.slice(0, 240))
+  const skipBox = ov3.querySelector('[data-ft-ocr-skip]')
+  skipBox.checked = true
+  fire(ov3.querySelector('[data-ft-ocr-ok="1"]'), 'click', {})
+  await sleep(60)
+  const rowResumed = detB.querySelector('[data-ft-att="ATT_SCAN"]')
+  check('P1 OCR 续跑：勾「本项目不再提示」→ PUT /fulltext/settings {confirmMode:project}，并 resume confirmCloud:true 回到 running',
+    server.ocrSettingsCalls.some(c => c.confirmMode === 'project')
+      && server.fulltextOcrCalls.some(c => c.action === 'resume' && c.confirmCloud === true)
+      && !!rowResumed && rowResumed.getAttribute('data-ft-status') === 'running' && textOf(rowResumed).includes('6/12 页'),
+    { settingsCalls: server.ocrSettingsCalls, ocrCalls: server.fulltextOcrCalls, row: rowResumed && textOf(rowResumed) })
+
+  // 任务完成：done → 行变已转全文（OCR 识别），轮询停止
+  server.ocrJobs[0].state = 'done'; server.ocrJobs[0].pagesDone = 12; server.ocrJobs[0].billedPages = 12
+  await client.fulltextJobPollNow('ATT_SCAN')
+  await sleep(20)
+  const rowDone = detB.querySelector('[data-ft-att="ATT_SCAN"]')
+  check('P1 OCR 完成：任务 done → 行变「已转全文」（OCR 识别）+「读全文」',
+    !!rowDone && rowDone.getAttribute('data-ft-status') === 'converted' && !!rowDone.querySelector('[data-ft-read="ATT_SCAN"]') && textOf(rowDone).includes('OCR 识别'),
+    rowDone && textOf(rowDone))
+
+  // 阅读层增强：OCR 文档（计费 / 不完整页告警 / 空页提示 / 页数进度）
+  server.fulltextDocs.ATT_SCAN = {
+    attachmentKey: 'ATT_SCAN', refKey: 'R_FT', refTitle: '生成式 AI 与翻译研究', pdfKey: 'ATT_SCAN',
+    meta: { unit: 'page', extractor: 'deepseek-ocr', pages: 3, chars: 900, elapsedMs: 210, cost: { billedPages: 12, estYuan: 0.018 }, quality: { mode: 'text_recognition', incompletePages: [2], emptyPages: [3], failedPages: [] } },
+    markdown: '<!-- wd:page:1 -->\n第一页 OCR 正文 ![插图](x.png) 结束。\n\n<!-- wd:page:2 -->\n第二页内容可能不完整。\n\n<!-- wd:page:3 -->\n',
+  }
+  await client.openFulltextReader('ATT_SCAN', { page: 1 })
+  await sleep(20)
+  const ocrReader = doc.body.querySelector('.wd-ft-reader')
+  const ocrReaderText = ocrReader ? textOf(ocrReader) : ''
+  check('P1 阅读层：OCR 文档显示页数进度「第 1 / 3 页」、计费「计费 12 页 · ≈ ¥0.018」、不完整页告警与空页提示、图片占位',
+    !!ocrReader && !!ocrReader.querySelector('[data-ft-progress]') && ocrReader.querySelector('[data-ft-progress]').textContent.includes('第 1 / 3 页')
+      && ocrReaderText.includes('OCR 识别') && ocrReaderText.includes('计费 12 页 · ≈ ¥0.018')
+      && !!ocrReader.querySelector('[data-ft-warn]') && ocrReaderText.includes('第 2 页输出可能不完整')
+      && !!ocrReader.querySelector('[data-ft-empty-page="3"]') && ocrReaderText.includes('本页未识别到文字')
+      && ocrReaderText.includes('[图已省略，请在 Zotero 中查看]'),
+    ocrReaderText.slice(0, 320))
+  check('P1 纯函数：fulltextRangeText 把页码压缩成区间', client.fulltextRangeText([1, 2, 3, 7]) === '1–3、7' && client.fulltextRangeText([5]) === '5' && client.fulltextRangeText([]) === '')
+  client.closeModal(true); await sleep(5)
+  // 阅读层样式令牌（新加类）
+  const ftCssP1 = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
+  check('P1 全文前端样式：进度 / 告警 / 确认弹窗样式走既有令牌（含 --wd-warn-soft / --wd-accent-soft）',
+    /\.wd-ft-progress \{[^}]*font-size: var\(--wd-fs-caption\)/.test(ftCssP1)
+      && /\.wd-ft-warn \{[^}]*background: var\(--wd-warn-soft\)/.test(ftCssP1)
+      && /\.wd-ft-confirm-pill \{[^}]*background: var\(--wd-accent-soft\)/.test(ftCssP1)
+      && /\.wd-ft-empty-page \{[^}]*border: 1px dashed var\(--wd-border-soft\)/.test(ftCssP1))
+}
+
+/* ── P1-D 设置中心「文献全文」面板：OCR 设置自动保存 / 清 Key / 探活 / 恢复默认 / 清缓存 ── */
+{
+  client.closeModal(true); await sleep(5)
+  server.ocrSettings = { engine: 'text-layer-only', hasKey: false, keyMasked: '', keySource: '', confirmMode: 'each', batchPages: 24, concurrency: 2, purpose: 'text_recognition', baseUrl: 'https://api.deepseek.com' }
+  server.ocrSettingsCalls = []
+  server.derived = { bytes: 2621440, fulltextCount: 3 }
+  server.derivedCleaned = 0
+  await client.openSettingsPanel('fulltext')
+  await sleep(60)
+  let sf = doc.body.querySelector('.wd-modal')
+  const sfText = sf ? textOf(sf) : ''
+  const ftPanelActive = !!sf && !!sf.querySelector('.wd-set-nav[data-settings-panel="fulltext"].is-active')
+  check('P1 设置中心：新增「文献全文」面板（第 13 个，位于「导出」之后），懒加载后渲染 OCR 引擎 / 确认方式 / Key / Base URL / 识别模式 / 批大小 / 并发 / 探活 / 清缓存',
+    ftPanelActive
+      && !!sf.querySelector('[data-ocr-engine-sel]') && sf.querySelector('[data-ocr-engine-sel]').value === 'text-layer-only'
+      && !!sf.querySelector('[data-ocr-confirm-sel]') && !!sf.querySelector('[data-ocr-purpose-sel]')
+      && !!sf.querySelector('[data-ocr-key-input]') && !!sf.querySelector('[data-ocr-base-url-input]')
+      && !!sf.querySelector('[data-ocr-batch-pages]') && !!sf.querySelector('[data-ocr-concurrency]')
+      && !!sf.querySelector('[data-ocr-test-btn]') && sf.querySelector('[data-ocr-test-btn]').disabled === true
+      && !!sf.querySelector('[data-ocr-clean-cache]'),
+    sfText.slice(0, 260))
+  check('P1 设置中心：未配置 Key 时提示「未配置」，磁盘区显示「已缓存全文 3 篇 · 占用 2.5 MB」，含隐私与计费固定文案',
+    sfText.includes('未配置') && sfText.includes('已缓存全文 3 篇 · 占用 2.5 MB')
+      && sfText.includes('隐私与计费') && sfText.includes('1.5 元 / 1000 页') && sfText.includes('失败或超时的批次不计费')
+      && !sf.querySelector('[data-ocr-key-clear]'),
+    sfText.slice(0, 400))
+  check('P1 设置中心：每个 OCR 设置行都有逐项 ↺（data-setting-reset）且搜索索引里有对应 key',
+    ['fulltext.engine', 'fulltext.confirmMode', 'fulltext.apiKey', 'fulltext.baseUrl', 'fulltext.purpose', 'fulltext.batchPages', 'fulltext.concurrency']
+      .every(k => !!sf.querySelector(`[data-setting-key="${k}"] .wd-set-reset`) && sf.querySelector(`[data-setting-key="${k}"] .wd-set-reset`).dataset.settingReset === k),
+    Array.from(sf.querySelectorAll('[data-setting-key]')).map(n => n.dataset.settingKey))
+  const src18bF = fs.readFileSync(path.join(dir, '18b-settings.js'), 'utf8')
+  check('P1 设置中心：搜索索引覆盖「文献全文」面板所有 settingKey 与 DeepSeek OCR / 清理全文缓存 关键词',
+    ['fulltext.engine', 'fulltext.confirmMode', 'fulltext.apiKey', 'fulltext.baseUrl', 'fulltext.purpose', 'fulltext.batchPages', 'fulltext.concurrency']
+      .every(k => src18bF.includes(`key: '${k}'`))
+      && src18bF.includes("{ panel: 'fulltext', label: '清理全文缓存'") && src18bF.includes("{ panel: 'fulltext', label: '测试 DeepSeek OCR 连接'"))
+
+  // 引擎切到 DeepSeek → PUT {engine:'deepseek'} + 重绘
+  let engSel = sf.querySelector('[data-ocr-engine-sel]')
+  engSel.value = 'deepseek'
+  fire(engSel, 'change', { target: engSel })
+  await sleep(40)
+  check('P1 设置中心：切换 OCR 引擎 → PUT /fulltext/settings {engine:deepseek} 并重绘面板',
+    server.ocrSettingsCalls.some(c => c.engine === 'deepseek')
+      && doc.body.querySelector('.wd-modal [data-ocr-engine-sel]').value === 'deepseek',
+    server.ocrSettingsCalls)
+
+  // 填 API Key → PUT {apiKey} → 显示 已配置 · sk-…abcd + 清除按钮 + 探活可用
+  sf = doc.body.querySelector('.wd-modal')
+  const keyIn = sf.querySelector('[data-ocr-key-input]')
+  keyIn.value = 'sk-test-abcd'
+  fire(keyIn, 'change', { target: keyIn })
+  await sleep(50)
+  sf = doc.body.querySelector('.wd-modal')
+  const sfText2 = textOf(sf)
+  check('P1 设置中心：填入 API Key 自动保存（PUT apiKey）→ 显示「已配置 · sk-…abcd」+「清除」，「测试连接」启用，明文不回显',
+    server.ocrSettingsCalls.some(c => c.apiKey === 'sk-test-abcd')
+      && sfText2.includes('已配置 · sk-…abcd') && !!sf.querySelector('[data-ocr-key-clear]')
+      && sf.querySelector('[data-ocr-key-input]').value === '' && sf.querySelector('[data-ocr-key-input]').type === 'password'
+      && sf.querySelector('[data-ocr-test-btn]').disabled === false,
+    sfText2.slice(0, 300))
+
+  // 探活
+  fire(sf.querySelector('[data-ocr-test-btn]'), 'click', {})
+  await sleep(40)
+  sf = doc.body.querySelector('.wd-modal')
+  check('P1 设置中心：点「测试连接」→ POST /fulltext/ocr/test 并显示结果「连接正常（鉴权通过）」',
+    !!sf.querySelector('[data-ocr-test-result]') && textOf(sf.querySelector('[data-ocr-test-result]')).includes('连接正常（鉴权通过）'),
+    sf.querySelector('[data-ocr-test-result]') && textOf(sf.querySelector('[data-ocr-test-result]')))
+
+  // Base URL / 识别模式 / 每批页数 / 并发 / 确认方式：自动保存
+  const baseIn = sf.querySelector('[data-ocr-base-url-input]')
+  baseIn.value = 'https://proxy.example.com'
+  fire(baseIn, 'change', { target: baseIn })
+  await sleep(30)
+  sf = doc.body.querySelector('.wd-modal')
+  const purSel = sf.querySelector('[data-ocr-purpose-sel]')
+  purSel.value = 'rich_layout_recognition'
+  fire(purSel, 'change', { target: purSel })
+  await sleep(30)
+  sf = doc.body.querySelector('.wd-modal')
+  const batchInF = sf.querySelector('[data-ocr-batch-pages]')
+  batchInF.value = '40'
+  fire(batchInF, 'change', { target: batchInF })
+  await sleep(30)
+  sf = doc.body.querySelector('.wd-modal')
+  const concInF = sf.querySelector('[data-ocr-concurrency]')
+  concInF.value = '3'
+  fire(concInF, 'change', { target: concInF })
+  await sleep(30)
+  sf = doc.body.querySelector('.wd-modal')
+  const confSelF = sf.querySelector('[data-ocr-confirm-sel]')
+  confSelF.value = 'project'
+  fire(confSelF, 'change', { target: confSelF })
+  await sleep(30)
+  check('P1 设置中心：Base URL / 识别模式 / 每批页数 / 并发数 / 确认方式改动即自动 PUT 保存',
+    server.ocrSettingsCalls.some(c => c.baseUrl === 'https://proxy.example.com')
+      && server.ocrSettingsCalls.some(c => c.purpose === 'rich_layout_recognition')
+      && server.ocrSettingsCalls.some(c => c.batchPages === 40)
+      && server.ocrSettingsCalls.some(c => c.concurrency === 3)
+      && server.ocrSettingsCalls.some(c => c.confirmMode === 'project'),
+    server.ocrSettingsCalls)
+  check('P1 设置中心：读取与保存 OCR 设置后都会调用 fulltextNoteOcrSettings 同步快照（避免 12s 缓存用旧引擎）',
+    /async function saveOcrPatch[\s\S]*?fulltextNoteOcrSettings\(r\)/.test(src18bF)
+      && /async function loadFulltextSettings[\s\S]*?fulltextNoteOcrSettings\(r\)/.test(src18bF))
+
+  // 恢复默认：每批页数 ↺ → batchPages 24
+  sf = doc.body.querySelector('.wd-modal')
+  fire(sf.querySelector('[data-setting-key="fulltext.batchPages"] .wd-set-reset'), 'click', {})
+  await sleep(40)
+  check('P1 设置中心：每批页数 ↺ 恢复默认 24（PUT {batchPages:24}）',
+    server.ocrSettingsCalls.some(c => c.batchPages === 24) && doc.body.querySelector('.wd-modal [data-ocr-batch-pages]').value === '24',
+    server.ocrSettingsCalls.slice(-3))
+
+  // 清除 Key（↺ 或「清除」按钮）→ clearKey:true → 回到未配置
+  sf = doc.body.querySelector('.wd-modal')
+  fire(sf.querySelector('[data-ocr-key-clear]'), 'click', {})
+  await sleep(40)
+  sf = doc.body.querySelector('.wd-modal')
+  check('P1 设置中心：点「清除」→ PUT {clearKey:true} → 显示「未配置」，「测试连接」禁用，清除按钮消失',
+    server.ocrSettingsCalls.some(c => c.clearKey === true)
+      && textOf(sf).includes('未配置') && !sf.querySelector('[data-ocr-key-clear]')
+      && sf.querySelector('[data-ocr-test-btn]').disabled === true,
+    textOf(sf).slice(0, 200))
+
+  // 清理全文缓存：确认弹窗 → DELETE /derived → 统计刷新为 0
+  fire(sf.querySelector('[data-ocr-clean-cache]'), 'click', {})
+  await sleep(30)
+  const overlays = Array.from(doc.body.querySelectorAll('.wd-overlay'))
+  const cleanModal = overlays.length >= 2 ? overlays[overlays.length - 1] : null
+  const cleanText = cleanModal ? textOf(cleanModal) : ''
+  check('P1 设置中心：点「清理全文缓存」先弹确认（说明 OCR 需重新识别、会重新计费），确认前不发 DELETE',
+    !!cleanModal && cleanText.includes('清理全文缓存') && cleanText.includes('会重新计费') && server.derivedCleaned === 0,
+    cleanText.slice(0, 200))
+  const cleanOk = cleanModal && Array.from(cleanModal.querySelectorAll('.wd-btn-danger')).pop()
+  if (cleanOk) fire(cleanOk, 'click', {})
+  await sleep(60)
+  sf = doc.body.querySelector('.wd-modal')
+  check('P1 设置中心：确认后 DELETE /derived，磁盘区刷新为「已缓存全文 0 篇 · 占用 0 B」',
+    server.derivedCleaned === 1 && !!sf && textOf(sf).includes('已缓存全文 0 篇 · 占用 0 B'),
+    sf && textOf(sf).slice(0, 200))
+  client.closeModal(true); await sleep(5)
+}
+
+/* ── P1-E 素材四页签「笔记｜批注｜文献｜资料」+「资料」页签（左分类 / 中清单 / 右预览） ── */
+{
+  client.closeModal(true); await sleep(5)
+  S.ui.mode = 'library'; S.ui.noteView = 'list'; S.ui.libTab = 'notes'; S.ui.libDetail = null
+  S.ui.fileFilter = ''; S.ui.fileTypeFilter = ''
+  S.data.files = [
+    { id: 'f_doc', name: '实验报告第三稿.docx', kind: 'docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: 20480, createdAt: '2026-12-20T08:00:00Z', hasText: true },
+    { id: 'f_csv', name: '访谈编码表.csv', kind: 'txt', mime: 'text/csv; charset=utf-8', size: 4096, createdAt: '2026-12-21T08:00:00Z', hasText: true },
+    { id: 'f_img', name: '白板照片.png', kind: 'image', mime: 'image/png', size: 512000, createdAt: '2026-12-19T08:00:00Z', hasText: false },
+    { id: 'f_md', name: '研究笔记.md', kind: 'markdown', mime: 'text/markdown; charset=utf-8', size: 2048, createdAt: '2026-12-18T08:00:00Z', hasText: true },
+  ]
+  if (S.ui.view !== undefined) S.ui.view = 'project'
+  client.render(); await sleep(10)
+  const tabsE = Array.from(host.querySelectorAll('.wd-lib-tab'))
+  check('P1 四页签：素材页签依次为 笔记 / 批注 / 文献 / 资料，aria-label 同步，计数正确',
+    tabsE.length === 4
+      && tabsE[0].textContent.includes('笔记') && tabsE[1].textContent.includes('批注')
+      && tabsE[2].textContent.includes('文献') && !tabsE[2].textContent.includes('资料')
+      && tabsE[3].textContent.includes('资料') && tabsE[3].textContent.includes('4')
+      && host.querySelector('.wd-lib-tabs').getAttribute('aria-label') === '素材视图：笔记 / 批注 / 文献 / 资料',
+    tabsE.map(t => t.textContent))
+
+  // 切到「资料」页签
+  tabsE[3].click()
+  await sleep(25)
+  const libE = host.querySelector('.wd-lib')
+  const navE = libE && libE.querySelector('.wd-file-nav')
+  const listE = libE && libE.querySelector('.wd-file-list-col')
+  const rowsE = () => Array.from(libE.querySelectorAll('[data-file-row]'))
+  check('P1 资料页签：切换后 S.ui.libTab=files，左栏「全部资料」+ 5 个类型筛选（文档 1 / 表格 1 / 文本 1 / 图片 1 / 其他 0 禁用）',
+    S.ui.libTab === 'files' && !!navE && !!listE
+      && !!navE.querySelector('[data-file-scope="all"]') && textOf(navE.querySelector('[data-file-scope="all"]')).includes('全部资料')
+      && ['doc', 'sheet', 'text', 'image', 'other'].every(t => !!navE.querySelector(`[data-file-type="${t}"]`))
+      && textOf(navE.querySelector('[data-file-type="doc"]')).includes('1') && textOf(navE.querySelector('[data-file-type="sheet"]')).includes('1')
+      && textOf(navE.querySelector('[data-file-type="image"]')).includes('1')
+      && navE.querySelector('[data-file-type="other"]').disabled === true,
+    navE && textOf(navE).slice(0, 260))
+  check('P1 资料页签：中栏列出 4 份资料（按上传时间新→旧），带类型徽标与大小；有「上传」「导入文件夹」按钮；右栏空状态「从中间选一份资料」',
+    rowsE().length === 4 && textOf(rowsE()[0]).includes('访谈编码表.csv') && textOf(rowsE()[0]).includes('表格') && textOf(rowsE()[0]).includes('4.0 KB')
+      && textOf(rowsE()[1]).includes('实验报告第三稿.docx') && textOf(rowsE()[1]).includes('Word')
+      && !!libE.querySelector('[data-file-upload]') && textOf(libE.querySelector('[data-file-upload]')).includes('上传')
+      && !!libE.querySelector('[data-file-upload-folder]')
+      && textOf(libE.querySelector('.wd-lib-detail-empty')).includes('从中间选一份资料'),
+    rowsE().map(r => textOf(r)).join(' || ').slice(0, 300))
+
+  // 类型筛选：点「图片」→ 只剩 1 份；再点回「全部资料」→ 4 份
+  navE.querySelector('[data-file-type="image"]').click()
+  await sleep(15)
+  check('P1 资料页签：左栏点「图片」→ 只剩 1 份且标题变「资料 · 图片」', rowsE().length === 1 && textOf(rowsE()[0]).includes('白板照片.png')
+    && textOf(libE.querySelector('.wd-note-scope-title')) === '资料 · 图片' && textOf(libE.querySelector('.wd-note-scope-count')) === '共 1 条',
+    libE.querySelector('.wd-note-list-head') && textOf(libE.querySelector('.wd-note-list-head')))
+  navE.querySelector('[data-file-scope="all"]').click()
+  await sleep(15)
+  check('P1 资料页签：点「全部资料」清回 4 份', rowsE().length === 4 && textOf(libE.querySelector('.wd-note-scope-title')) === '全部资料')
+
+  // 搜索：输入「访谈」→ 只剩 1 份；点「清除筛选」→ 4 份
+  const fSearch = libE.querySelector('[data-focus-key="filter-files"]')
+  fSearch.value = '访谈'
+  fire(fSearch, 'input', { target: fSearch })
+  await sleep(15)
+  check('P1 资料页签：搜索「访谈」→ 只剩「访谈编码表.csv」', rowsE().length === 1 && textOf(rowsE()[0]).includes('访谈编码表.csv'))
+  const fClear = libE.querySelector('.wd-file-list-col .wd-linkbtn')
+  fire(fClear, 'click', {})
+  await sleep(15)
+  check('P1 资料页签：点「清除筛选」→ 搜索框清空并恢复 4 份', rowsE().length === 4 && libE.querySelector('[data-focus-key="filter-files"]').value === '' && S.ui.fileFilter === '')
+
+  // 点列表行 → 打开右侧预览（docx）：标题 + 「整份导入为笔记」「挑选段落…」「导入为章节大纲」「用默认应用打开」「删除」
+  rowsE().find(r => r.dataset.fileRow === 'f_doc').click()
+  await sleep(30)
+  const detE = libE.querySelector('[data-detail-kind="file"]')
+  const detEText = detE ? textOf(detE) : ''
+  check('P1 资料页签：点行打开右侧预览（资料详情），底部有「整份导入为笔记」「挑选段落…」「导入为章节大纲」「用默认应用打开」「删除」',
+    !!detE && S.ui.libDetail && S.ui.libDetail.kind === 'file' && S.ui.libDetail.id === 'f_doc'
+      && detEText.includes('实验报告第三稿.docx')
+      && !!detE.querySelector('[data-file-import-note]') && !!detE.querySelector('[data-file-import-chunks]')
+      && detEText.includes('整份导入为笔记') && detEText.includes('挑选段落…') && detEText.includes('导入为章节大纲')
+      && detEText.includes('用默认应用打开') && detEText.includes('删除'),
+    detEText.slice(0, 300))
+
+  // 图片资料：预览显示 <img>，底部是「生成图片笔记」而不是「整份导入为笔记」「挑选段落…」
+  rowsE().find(r => r.dataset.fileRow === 'f_img').click()
+  await sleep(30)
+  const detI = libE.querySelector('[data-detail-kind="file"]')
+  const detIText = detI ? textOf(detI) : ''
+  check('P1 资料页签：图片资料预览走图片容器，底部「生成图片笔记」且无「挑选段落…」',
+    !!detI && !!detI.querySelector('.wd-mediawrap.wd-lib-detail-media') && detIText.includes('生成图片笔记') && detIText.includes('用默认应用打开')
+      && !detI.querySelector('[data-file-import-chunks]'),
+    detIText.slice(0, 200))
+
+  // 点「整份导入为笔记」→ POST /notes/from-file {fileId} → 切到新笔记详情
+  const noteBtn = detI.querySelector('[data-file-import-note]')
+  server.notesFromFileCalls = []
+  fire(noteBtn, 'click', {})
+  await sleep(60)
+  check('P1 资料页签：点「生成图片笔记」→ POST /projects/:pid/notes/from-image {fileId}，随后打开新笔记',
+    server.notesFromFileCalls.length === 1 && server.notesFromFileCalls[0].fileId === 'f_img' && server.notesFromFileCalls[0].endpoint === 'from-image'
+      && S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === 'n_fromfile_1',
+    { calls: server.notesFromFileCalls, detail: S.ui.libDetail })
+  client.closeLibDetail(); await sleep(20)
+
+  // 「文献」页签（原「资料」）文案：不再出现「全部资料 / 筛选资料」，改为「全部文献 / 筛选文献」
+  S.ui.libTab = 'refs'; S.ui.libDetail = null; client.refreshRegion('lib'); await sleep(20)
+  const refLib = host.querySelector('.wd-lib')
+  const refNavText = textOf(refLib.querySelector('.wd-ref-nav'))
+  const refColText = textOf(refLib.querySelector('.wd-ref-list-col'))
+  const refSearchEl = refLib.querySelector('[data-focus-key="filter-refs"]')
+  const refSearchPh = String((refSearchEl && (refSearchEl.placeholder || '')) || '')
+  const refNavAria = String((refLib.querySelector('.wd-ref-nav') && refLib.querySelector('.wd-ref-nav').getAttribute('aria-label')) || '')
+  check('P1 文案清点：文献页签用「文献」口径（全部文献 / 筛选文献 / 文献分类），不再出现旧的「全部资料 / 筛选资料」',
+    refNavAria === '文献分类' && refNavText.includes('全部文献')
+      && refSearchPh.includes('筛选文献（') && !refNavText.includes('全部资料') && !refColText.includes('筛选资料') && !refSearchPh.includes('筛选资料'),
+    { nav: refNavText.slice(0, 80), ph: refSearchPh })
+  check('P1 文案清点：文献详情标题为「文献详情」、空状态为「从中间选一篇文献」',
+    textOf(refLib.querySelector('.wd-lib-right-head') || refLib).includes('文献详情')
+      && textOf(refLib.querySelector('.wd-lib-detail-empty')).includes('从中间选一篇文献'),
+    refLib.querySelector('.wd-lib-detail-empty') && textOf(refLib.querySelector('.wd-lib-detail-empty')))
+
+  // 文献列表行「全文」轻标：详情加载过全文状态（缓存里有 converted）后，列表行出现小标
+  await client.renderRefDetail('R_FT'); await sleep(40)
+  S.ui.libTab = 'refs'; S.ui.libDetail = null; client.refreshRegion('lib'); await sleep(20)
+  const refRowsF = Array.from(host.querySelectorAll('[data-ref-key]'))
+  const refRowFt = refRowsF.find(r => r.dataset.refKey === 'R_FT')
+  check('P1 文献列表：已转出派生全文的文献行带轻量「全文」小标（其余行不带）',
+    !!refRowFt && textOf(refRowFt).includes('全文')
+      && refRowsF.filter(r => r.dataset.refKey !== 'R_FT').every(r => !textOf(r).includes('全文')),
+    refRowsF.map(r => textOf(r)).join(' || ').slice(0, 260))
+
+  // 详情切换的页签归属：libDetailTabOf 文件 → files
+  S.ui.libDetail = null; S.ui.libTab = 'notes'; client.refreshRegion('lib'); await sleep(15)
+  await client.openLibDetail('file', 'f_csv'); await sleep(30)
+  check('P1 资料页签：openLibDetail(file) 自动切到「资料」页签（libTab=files）并选中该行',
+    S.ui.libTab === 'files' && S.ui.libDetail && S.ui.libDetail.id === 'f_csv'
+      && !!host.querySelector('[data-file-row="f_csv"].active') && !!host.querySelector('[data-detail-kind="file"]'),
+    { tab: S.ui.libTab, detail: S.ui.libDetail })
+  S.ui.libDetail = null; S.ui.fileFilter = ''; S.ui.fileTypeFilter = ''; S.data.files = []
+  client.refreshRegion('lib'); await sleep(10)
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)

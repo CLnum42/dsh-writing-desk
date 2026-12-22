@@ -1,9 +1,9 @@
-/* ───────────────────────── 统一导入面板（Zotero 文献 / 本机文件 / 同步） ───────────────────────── */
+/* ───────────────────────── 统一导入面板（Zotero 文献 / 资料 / 同步） ───────────────────────── */
 
     /*
      * ① 笔记页工具条只留「新建」「导入」两个入口；所有"把外面的东西拿进来"的动作都收进这个面板：
      *   · 从 Zotero 文献：打开挑选面板（批注 / 笔记）或低频的全部导入；
-     *   · 本机文件：上传 / 导入文件夹 → 下方列出已归档文件，可整份导入为笔记、挑选段落、预览、删除；
+     *   · 资料：上传 / 导入文件夹 → 下方列出已归档文件，可整份导入为笔记、挑选段落、预览、删除（留作「再挑一次」的入口；日常浏览用素材页的「资料」页签）；
      *   · 同步 Zotero 改动：打开先看后更新的同步弹窗。
      * 面板只做入口汇聚，不引入新的后端接口。
      */
@@ -14,7 +14,7 @@
 
     const IMPORT_PANEL_TABS = [
       ['zotero', '从 Zotero 文献'],
-      ['files', '本机文件'],
+      ['files', '资料'],
       ['sync', '同步 Zotero 改动'],
     ]
 
@@ -162,7 +162,7 @@
           })
         : h('div', { class: 'wd-empty wd-import-empty' }, '还没有归档文件。\n点上方「上传文件…」选择 PDF / Word / Markdown / 文本 / 图片等文件；上传后可整份导入为笔记，或挑选其中的段落。')
       return h('div', { class: 'wd-import-tabbody' },
-        h('div', { class: 'wd-import-lead' }, '上传本机文件后，文件会归档在项目里并在下方列出：文档类可「整份导入为笔记」或「挑选段落…」，图片可「生成图片笔记」。'),
+        h('div', { class: 'wd-import-lead' }, '上传本机文件后，文件会归档为项目「资料」并在下方列出：文档类可「整份导入为笔记」或「挑选段落…」，图片可「生成图片笔记」。日常浏览、预览与挑段导入也可以直接在素材页的「资料」页签完成。'),
         h('div', { class: 'wd-import-actions' },
           h('button', {
             class: 'wd-btn wd-btn-primary',
@@ -174,6 +174,12 @@
             title: '选择整个文件夹上传归档',
             onClick: () => pickFiles(true),
           }, ic('folder', 13), '导入文件夹…'),
+          h('button', {
+            class: 'wd-btn',
+            dataset: { importOpenFilesTab: '1' },
+            title: '关闭导入面板，打开素材页的「资料」页签浏览、预览与挑段导入',
+            onClick: () => { closeModal(true); if (typeof switchLibTab === 'function') switchLibTab('files') },
+          }, ic('folder', 13), '打开资料页签'),
         ),
         h('div', { class: 'wd-import-listhead' },
           h('span', null, '已归档文件'),

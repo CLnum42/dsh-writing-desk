@@ -8,6 +8,7 @@ fs.rmSync(dataDir, { recursive: true, force: true })
 // 数据目录旁的设置文件不会随目录删除，测试前一并清理，避免上次运行残留影响基线
 fs.rmSync(`${dataDir}.git-settings.json`, { force: true })
 fs.rmSync(`${dataDir}.backup-settings.json`, { force: true })
+fs.rmSync(`${dataDir}.ocr-settings.json`, { force: true })
 fs.rmSync('/tmp/wd-test-gh-mode', { force: true })
 // Git/GitHub 备份测试：允许本地裸仓库作为 remote，并用假 gh 脚本核验私有仓库规则（不访问真实 GitHub）
 process.env.WRITING_DESK_GIT_ALLOW_LOCAL = '1'
@@ -3455,6 +3456,85 @@ printf '# Chapter One\\n\\nEpub alpha paragraph with unique-word-epub.\\n\\n# Ch
   let docGone = false
   try { await J('GET', `/projects/${ftpid}/fulltext/doc?attachmentKey=FTATT1`) } catch (e) { docGone = /404/.test(e.message) }
   if (!docGone) throw new Error('删除后读全文应 404')
+
+  // ── P1：OCR 设置 / 确认门 / 任务队列 / 脱敏（假 DeepSeek OCR 服务端，真实 HTTP + multipart） ──
+  {
+    const ocrSrv = { calls: [], key: 'sk-host-secret-12345678abcd' }
+    const ocrHttp = http.createServer((req, res) => {
+      const chunks = []
+      req.on('data', c => chunks.push(c))
+      req.on('end', () => {
+        const json = (st, o) => { res.writeHead(st, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(o)) }
+        if (req.method === 'GET' && (req.url === '/models' || req.url === '/v1/models')) {
+          if (req.headers.authorization === `Bearer ${ocrSrv.key}`) return json(200, { object: 'list', data: [] })
+          return json(401, { error: { message: 'Authentication Fails' } })
+        }
+        if (req.method !== 'POST' || !/\/v1\/tools\/ocr$/.test(req.url)) return json(404, { error: { message: 'not found' } })
+        ocrSrv.calls.push({ auth: req.headers.authorization || '', purpose: /rich_layout_recognition/.test(Buffer.concat(chunks).toString('latin1')) ? 'rich_layout_recognition' : 'text_recognition' })
+        json(200, {
+          id: 'ocr-host-1', object: 'ocr.result', created: 1766400000, purpose: 'text_recognition', page_count: 2,
+          pages: [
+            { index: 0, text: 'OCR host page1 <｜ref｜>标题<｜/ref｜>  <｜box｜>[[1,1,50,20]]<｜/box｜>', finish_reason: 'stop' },
+            { index: 1, text: 'OCR host page2 ocr-http-token 正文', finish_reason: 'stop' },
+          ],
+          usage: { total_tokens: 10 },
+        })
+      })
+    })
+    await new Promise(r => ocrHttp.listen(0, '127.0.0.1', r))
+    const ocrBase = `http://127.0.0.1:${ocrHttp.address().port}`
+    try {
+      const s0 = await J('GET', '/fulltext/settings')
+      if (s0.engine !== 'text-layer-only' || s0.hasKey !== false || 'apiKey' in s0) throw new Error('OCR 默认设置不符：' + JSON.stringify(s0))
+      const s1 = await J('PUT', '/fulltext/settings', { engine: 'deepseek', apiKey: ocrSrv.key, baseUrl: ocrBase, batchPages: 5, concurrency: 2 })
+      if (s1.engine !== 'deepseek' || s1.hasKey !== true || s1.keyMasked !== 'sk-…abcd' || JSON.stringify(s1).includes(ocrSrv.key)) throw new Error('OCR 设置保存后安全视图不符：' + JSON.stringify(s1))
+      const s2 = await J('GET', '/fulltext/settings')
+      if ('apiKey' in s2 || JSON.stringify(s2).includes(ocrSrv.key)) throw new Error('GET /fulltext/settings 不得返回明文 Key：' + JSON.stringify(s2))
+      const probe = await J('POST', '/fulltext/ocr/test')
+      if (probe.ok !== true) throw new Error('OCR 探活应成功：' + JSON.stringify(probe))
+
+      // 未确认：不发起任何 OCR 请求、不写缓存
+      const nc = await J('POST', `/projects/${ftpid}/fulltext/extract`, { attachmentKey: 'FTATT2', mode: 'deepseek-ocr' })
+      if (nc.status !== 'needsConfirm' || nc.pages !== 2 || nc.estYuan !== 0.003 || ocrSrv.calls.length !== 0 || fs.existsSync(`${dataDir}/derived/fulltext/FTATT2`)) {
+        throw new Error('OCR 确认门不符：' + JSON.stringify({ nc, calls: ocrSrv.calls.length }))
+      }
+      const stBefore = await J('GET', `/projects/${ftpid}/fulltext/status?attachmentKey=FTATT2`)
+      if (stBefore.ocr?.engine !== 'deepseek' || stBefore.ocr?.hasKey !== true || JSON.stringify(stBefore).includes(ocrSrv.key)) throw new Error('status 响应应带 ocr 设置安全视图：' + JSON.stringify(stBefore).slice(0, 400))
+
+      // 确认后入队 → 轮询任务 → 全文可读可检索
+      const run = await J('POST', `/projects/${ftpid}/fulltext/extract`, { attachmentKey: 'FTATT2', mode: 'deepseek-ocr', confirmCloud: true })
+      if (run.status !== 'running' || !run.jobId || ocrSrv.calls.length !== 0) throw new Error('确认后应入队 running：' + JSON.stringify(run))
+      let job = null
+      for (let i = 0; i < 100; i++) {
+        const list = await J('GET', `/projects/${ftpid}/fulltext/jobs`)
+        job = list.jobs.find(j => j.jobId === run.jobId)
+        if (job && job.state !== 'running') break
+        await new Promise(r => setTimeout(r, 30))
+      }
+      if (!job || job.state !== 'done' || job.billedPages !== 2 || job.pagesDone !== 2 || ocrSrv.calls.length !== 1 || ocrSrv.calls[0].auth !== `Bearer ${ocrSrv.key}`) {
+        throw new Error('OCR 任务未完成或计费页数不符：' + JSON.stringify({ job, calls: ocrSrv.calls }))
+      }
+      const docOcr = await J('GET', `/projects/${ftpid}/fulltext/doc?attachmentKey=FTATT2`)
+      if (docOcr.meta.extractor !== 'deepseek-ocr' || !docOcr.markdown.includes('<!-- wd:page:2 -->\nOCR host page2 ocr-http-token') || docOcr.markdown.includes('｜')) {
+        throw new Error('OCR 全文缓存不符：' + JSON.stringify(docOcr).slice(0, 400))
+      }
+      const stAfter = await J('GET', `/projects/${ftpid}/fulltext/status?attachmentKey=FTATT2`)
+      if (stAfter.attachments[0]?.status !== 'converted' || stAfter.attachments[0]?.extractor !== 'deepseek-ocr') throw new Error('OCR 后状态应为 converted：' + JSON.stringify(stAfter.attachments[0]))
+      const rrOcr = await J('POST', `/projects/${ftpid}/assistant/retrieve`, { query: 'ocr-http-token', object: { kind: 'project' } })
+      const ocrHit = rrOcr.receipt.included.find(r => r.sourceType === 'refFulltext' && r.sourceId === 'FTATT2')
+      if (!ocrHit || !ocrHit.locator.startsWith('PDF 第 2 页')) throw new Error('OCR 全文应进检索并定位第 2 页：' + JSON.stringify(rrOcr.receipt.included.map(r => [r.sourceId, r.locator])))
+      let c404 = 0
+      try { await J('POST', `/projects/${ftpid}/fulltext/jobs/ocr-nope/cancel`, {}) } catch (e) { c404 = /404/.test(e.message) ? 404 : 0 }
+      if (c404 !== 404) throw new Error('取消不存在的 OCR 任务应 404')
+      // OCR 设置不应进 Git 备份的受管 .gitignore 之外——文件在数据目录旁，不属于项目文件；清理派生后移除 Key
+      await J('PUT', '/fulltext/settings', { engine: 'text-layer-only', clearKey: true })
+      const s3 = await J('GET', '/fulltext/settings')
+      if (s3.hasKey !== false || s3.keyMasked !== '' || s3.engine !== 'text-layer-only') throw new Error('清除 Key 后设置不符：' + JSON.stringify(s3))
+      console.log('fulltext p1 ocr api ok')
+    } finally {
+      await new Promise(r => ocrHttp.close(r))
+    }
+  }
 
   // 归档只读：归档后不允许发起提取（409 PROJECT_ARCHIVED），但读状态仍可
   await J('PATCH', `/projects/${ftpid}`, { archivedAt: new Date().toISOString() })

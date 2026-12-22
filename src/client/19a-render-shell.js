@@ -70,7 +70,7 @@
       if (!key) return
       if (key === 'lib') {
         // ① 素材：当前页签的左栏开关作为本视图的左栏偏好
-        if (S.ui.libTab === 'refs') panePrefs.left = S.ui.refNavOpen !== false
+        if (S.ui.libTab === 'refs' || S.ui.libTab === 'files') panePrefs.left = S.ui.refNavOpen !== false
         else if (S.ui.libTab === 'annos') panePrefs.left = S.ui.leftOpen !== false
         else panePrefs.left = S.ui.noteNavOpen !== false
       }
@@ -146,7 +146,7 @@
           if (p && typeof p === 'object') {
             if (p.mode === 'library' || p.mode === 'body') S.ui.mode = p.mode
             if (p.bodyPane === false) S.ui.bodyPane = false
-            if (['notes', 'annos', 'refs'].includes(p.libTab)) S.ui.libTab = p.libTab   // 旧偏好里的 'files' 落回「笔记」
+            if (['notes', 'annos', 'refs', 'files'].includes(p.libTab)) S.ui.libTab = p.libTab   // 四页签：笔记 / 批注 / 文献 / 资料（'files' 现为「资料」）
             if (p.leftOpen === false) panePrefs.left = false
             if (p.rightOpen === false) panePrefs.right = false
             if (p.focusMode === true) S.ui.focusMode = true
@@ -231,7 +231,7 @@
           S.ui.rightOpen = panePrefs.right
           if (S.ui.mode === 'body') S.ui.bodyPane = panePrefs.right
           if (S.ui.mode === 'library') {
-            if (S.ui.libTab === 'refs') S.ui.refNavOpen = panePrefs.left
+            if (S.ui.libTab === 'refs' || S.ui.libTab === 'files') S.ui.refNavOpen = panePrefs.left
             else if (S.ui.libTab === 'notes') S.ui.noteNavOpen = panePrefs.left
           }
         }
@@ -244,7 +244,7 @@
         const next = !(S.ui.leftOpen !== false)
         S.ui.leftOpen = next
         panePrefs.left = next
-        if (S.ui.libTab === 'refs') S.ui.refNavOpen = next
+        if (S.ui.libTab === 'refs' || S.ui.libTab === 'files') S.ui.refNavOpen = next
         else if (S.ui.libTab === 'notes') S.ui.noteNavOpen = next
       } else if (which === 'left') {
         S.ui.leftOpen = !S.ui.leftOpen
@@ -510,7 +510,7 @@
 
     function renderRail(side, label) {
       const txt = label || (side === 'left' ? '大纲' : '材料')
-      const name = side === 'left' ? (label === '分类' ? '分类目录' : '章节大纲') : (label === '检查' ? '全稿检查' : label === '大纲' ? '章节大纲' : label === '笔记' ? '笔记详情' : label === '资料' ? '资料详情' : label === '批注' ? '批注详情' : '本节资料板')
+      const name = side === 'left' ? (label === '分类' ? '分类目录' : '章节大纲') : (label === '检查' ? '全稿检查' : label === '大纲' ? '章节大纲' : label === '笔记' ? '笔记详情' : label === '文献' ? '文献详情' : label === '资料' ? '资料详情' : label === '批注' ? '批注详情' : '本节资料板')
       return h('button', {
         class: 'wd-rail wd-rail-u', type: 'button', dataset: { paneRail: side },
         title: '展开' + name + '（⌥⌘' + (side === 'left' ? '[' : ']') + '）',

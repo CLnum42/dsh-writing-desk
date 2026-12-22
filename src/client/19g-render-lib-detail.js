@@ -11,9 +11,10 @@
     let libDetailObjUrl = null  // 图片预览的 blob URL（切走 / 关闭时 revoke）
     let libDetailReqSeq = 0     // 异步加载序号：慢响应回来时若已切到别的条目就丢弃
 
-    /** 详情对应的页签：文献落「资料」；Zotero 批注落「批注」；其余笔记落「笔记」。 */
+    /** 详情对应的页签：文献落「文献」；本机文件落「资料」；Zotero 批注落「批注」；其余笔记落「笔记」。 */
     function libDetailTabOf(kind, id) {
       if (kind === 'ref') return 'refs'
+      if (kind === 'file') return 'files'
       if (kind === 'note' && id) {
         const n = (S.data.notes || []).find(x => x.id === id)
         if (n && typeof isAnnotationNote === 'function' && isAnnotationNote(n)) return 'annos'
@@ -228,20 +229,20 @@
     }
 
     async function switchLibTab(k) {
-      const nextTab = k === 'refs' ? 'refs' : k === 'annos' ? 'annos' : 'notes'   // 只认「笔记」「批注」「资料」三个页签
+      const nextTab = k === 'refs' ? 'refs' : k === 'annos' ? 'annos' : k === 'files' ? 'files' : 'notes'   // 只认「笔记」「批注」「文献」「资料」四个页签
       const onBoard = S.ui.mode === 'library' && S.ui.noteView === 'board'
       if (S.ui.libTab === nextTab && !onBoard) return
       if (!(await flushLibDetailNote())) return
       resetLibDetail()
       S.ui.libDetail = null
       S.ui.libTab = nextTab
-      // ① 三个标签共用同一套左栏开关偏好
+      // ① 四个页签共用同一套左栏开关偏好
       const navOn = S.ui.leftOpen !== false
       S.ui.noteNavOpen = navOn
       S.ui.refNavOpen = navOn
       if (nextTab !== 'notes' && S.transient.noteSelectMode) { S.transient.noteSelectMode = false; S.transient.noteSel.clear() }
       if (nextTab !== 'annos' && S.transient.annoSelectMode) { S.transient.annoSelectMode = false; if (S.transient.annoSel && S.transient.annoSel.clear) S.transient.annoSel.clear() }
-      // 在 ② 大纲里点子页签 = 回到 ① 素材的对应页签（否则顶栏还停在「大纲」而内容已经变成资料 / 批注）
+      // 在 ② 大纲里点子页签 = 回到 ① 素材的对应页签（否则顶栏还停在「大纲」而内容已经变成文献 / 资料 / 批注）
       if (onBoard) S.ui.noteView = 'list'
       // 三个页签各有自己的筛选语义：切换时清掉共用的关键词 / 颜色，避免把笔记筛选带进批注或反过来
       S.ui.noteFilter = ''
@@ -271,10 +272,17 @@
       )
     }
 
-    /** 资料右栏空状态：三栏布局始终保留右侧资料详情区。 */
+    /** 文献右栏空状态：三栏布局始终保留右侧文献详情区。 */
     function renderRefDetailEmpty() {
+      return h('section', { class: 'wd-lib-detail wd-lib-detail-empty', 'aria-label': '文献详情' },
+        emptyState({ icon: 'book', title: '从中间选一篇文献', hint: '在右栏查看元数据、摘要、标签、所属 Zotero 集合与附件全文；也可以直接打开 Zotero。', block: true }),
+      )
+    }
+
+    /** 资料右栏空状态：三栏布局始终保留右侧资料预览区。 */
+    function renderFileDetailEmpty() {
       return h('section', { class: 'wd-lib-detail wd-lib-detail-empty', 'aria-label': '资料详情' },
-        emptyState({ icon: 'book', title: '从中间选一条资料', hint: '在右栏查看元数据、摘要、标签与所属 Zotero 集合；也可以直接打开 Zotero。', block: true }),
+        emptyState({ icon: 'folder', title: '从中间选一份资料', hint: '在右栏预览文字或表格；可整份导入为笔记、挑选段落、导入为章节大纲，或用默认应用打开。', block: true }),
       )
     }
 
@@ -354,7 +362,7 @@
         : note.source.kind === 'zotero-note' ? `来自 Zotero 笔记（条目 ${note.source.itemKey}）`
           : note.source.kind === 'file-block' ? `来自文件 ${note.source.fileName || ''}${note.source.heading ? ' · ' + note.source.heading : ''}`
             : note.source.kind === 'image-file' ? `来自本机图片 ${note.source.fileName || ''}（图片本身 + 你写的说明）`
-              : note.source.kind === 'local-file' ? `来自本机文件 ${note.source.fileName || ''}（${note.source.fileKind === 'docx' ? 'Word 已转为 Markdown' : '全文导入'}）` : ''
+              : note.source.kind === 'local-file' ? `来自资料 ${note.source.fileName || ''}（${note.source.fileKind === 'docx' ? 'Word 已转为 Markdown' : '全文导入'}）` : ''
       const keep = note.source.kind === 'file-block' ? '再次从这份文件导入时会跳过已导入的段落，保留你的修改。'
         : note.source.kind === 'image-file' ? '图片笔记的图片和说明由你掌握，不会被覆盖。'
           : note.source.kind === 'local-file' ? '这是独立笔记，内容由你掌握，不会被覆盖。'
@@ -1360,7 +1368,7 @@
       )
     }
 
-    /* —— 资料：右侧预览 —— */
+    /* —— 资料（本机文件）：右侧预览 —— */
 
     function renderFileDetail(fileId, backLabel = '列表') {
       const file = S.data.files.find(f => f.id === fileId)
@@ -1426,6 +1434,10 @@
         body.appendChild(h('div', { class: 'wd-form-hint wd-lib-detail-fixed' }, `文件类型：${kindLabel(file.kind)}（${fmtSize(file.size)}），不支持内置预览，请点击「用默认应用打开」查看。`))
       }
 
+      const kindStr = String(file.kind || '')
+      const isImageFile = kindStr === 'image'
+      const canNote = (typeof IMPORT_NOTE_TEXT_KINDS !== 'undefined' && IMPORT_NOTE_TEXT_KINDS.includes(kindStr)) || isImageFile
+      const canChunks = typeof IMPORT_NOTE_TEXT_KINDS !== 'undefined' && IMPORT_NOTE_TEXT_KINDS.includes(kindStr)
       const canOutline = file.kind === 'docx' || file.kind === 'markdown' || file.kind === 'txt' || (file.kind === 'pdf' && Boolean(file.hasText || file.text))
       const footer = [
         h('button', { class: 'wd-btn wd-btn-danger', onClick: async () => {
@@ -1448,6 +1460,16 @@
         } }, '删除'),
         h('span', { class: 'grow' }),
         stateHint,
+        canNote ? h('button', {
+          class: 'wd-btn wd-btn-primary', type: 'button', dataset: { fileImportNote: '1' },
+          title: isImageFile ? '用这张图片生成一条图片笔记（可改标题和说明）' : '把整份文件转成一条完整的笔记',
+          onClick: () => importArchivedFileAsNote(file, isImageFile ? 'image' : 'text'),
+        }, isImageFile ? '生成图片笔记' : '整份导入为笔记') : null,
+        canChunks ? h('button', {
+          class: 'wd-btn', type: 'button', dataset: { fileImportChunks: '1' },
+          title: '把文件切成段落，挑选其中几段导入为笔记',
+          onClick: () => { openZoteroPicker({ fileId: file.id }) },
+        }, '挑选段落…') : null,
         canOutline ? h('button', { class: 'wd-btn', onClick: async () => {
           try {
             if (!(await flushSave())) { state.error = '当前大纲尚未保存成功，请先处理保存问题'; paintState(); return }
@@ -1480,7 +1502,7 @@
       )
     }
 
-    /* —— 资料：右侧详情 —— */
+    /* —— 文献：右侧详情 —— */
 
     function renderRefDetail(refKey, backLabel = '列表') {
       const ref = S.data.refs.find(r => r.key === refKey)
@@ -1492,8 +1514,8 @@
       const ovFields = ref.localOverrides ? Object.keys(ref.localOverrides) : []
       return h('div', { class: 'wd-lib-detail', 'data-detail-kind': 'ref' },
         h('div', { class: 'wd-lib-detail-head' },
-          h('div', { class: 'wd-lib-detail-title' }, '资料详情'),
-          h('button', { class: 'wd-iconbtn', title: '关闭（Esc）', 'aria-label': '关闭资料详情', onClick: () => closeLibDetail() }, ic('close', 14)),
+          h('div', { class: 'wd-lib-detail-title' }, '文献详情'),
+          h('button', { class: 'wd-iconbtn', title: '关闭（Esc）', 'aria-label': '关闭文献详情', onClick: () => closeLibDetail() }, ic('close', 14)),
         ),
         h('div', { class: 'wd-lib-detail-body wd-refdetail' },
           ref.status === 'leftProject' ? h('div', { class: 'wd-form-hint', title: '文献仍在 Zotero，只是不在本项目绑定的集合中' }, '已移出项目集合：仍在你的 Zotero 文献库里，记录保留、引用不受影响；移回集合后下次同步自动恢复。') : null,

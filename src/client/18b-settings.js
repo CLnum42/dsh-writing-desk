@@ -1,4 +1,4 @@
-    /* ───────────────────────── 设置中心（4 组 12 面板） ───────────────────────── */
+    /* ───────────────────────── 设置中心（4 组 13 面板） ───────────────────────── */
 
     function gitSyncMessage(r) {
       if (!r) return '没有返回同步结果'
@@ -47,7 +47,7 @@
       style: 'style-profile',
     })
 
-    /** 左侧导航：4 组 12 面板。每项 = [面板 id, 标题]。 */
+    /** 左侧导航：4 组 13 面板。每项 = [面板 id, 标题]。 */
     const SETTINGS_PANEL_GROUPS = [
       { id: 'desk', label: '写作台', items: [
         ['appearance', '外观'],
@@ -55,6 +55,7 @@
         ['checks', '检查与规范'],
         ['assistant', '助手'],
         ['export', '导出'],
+        ['fulltext', '文献全文'],
       ] },
       { id: 'project', label: '当前项目', items: [
         ['project-info', '项目信息'],
@@ -139,6 +140,15 @@
       { panel: 'export', label: '页脚页码', text: '导出 页码 页脚', key: 'export.pageNumbers' },
       { panel: 'export', label: '导出后自动打开', text: '导出 打开 自动', key: 'export.openAfter' },
       { panel: 'export', label: '旧模板', text: '导出 模板 标准 学位论文 投稿稿件' },
+      { panel: 'fulltext', label: 'OCR 引擎', text: '全文 文献 PDF EPUB 扫描版 OCR 引擎 DeepSeek 仅文字层 不上传', key: 'fulltext.engine' },
+      { panel: 'fulltext', label: '上传前确认', text: '全文 OCR 上传 确认 每次 本项目不再提示 费用 计费 隐私', key: 'fulltext.confirmMode' },
+      { panel: 'fulltext', label: 'DeepSeek OCR API Key', text: 'DeepSeek OCR API Key 密钥 sk 上传 识别 清除', key: 'fulltext.apiKey' },
+      { panel: 'fulltext', label: 'DeepSeek OCR Base URL', text: 'DeepSeek OCR Base URL 接口 地址 代理 api.deepseek.com', key: 'fulltext.baseUrl' },
+      { panel: 'fulltext', label: 'OCR 识别模式', text: 'DeepSeek OCR 识别模式 纯文本 text_recognition 富版面 rich_layout 两栏', key: 'fulltext.purpose' },
+      { panel: 'fulltext', label: '每批页数', text: 'DeepSeek OCR 每批页数 批次 拆分 batchPages', key: 'fulltext.batchPages' },
+      { panel: 'fulltext', label: 'OCR 并发数', text: 'DeepSeek OCR 并发 同时 批次 concurrency', key: 'fulltext.concurrency' },
+      { panel: 'fulltext', label: '测试 DeepSeek OCR 连接', text: 'DeepSeek OCR 测试 探活 连接 鉴权' },
+      { panel: 'fulltext', label: '清理全文缓存', text: '全文 缓存 派生 derived 清理 磁盘 占用 统计' },
       { panel: 'project-info', label: '题名', text: '题目 项目名称 标题 name' },
       { panel: 'project-info', label: '副标题', text: 'subtitle' },
       { panel: 'project-info', label: '作者', text: '作者 author 机构 单位' },
@@ -183,6 +193,7 @@
     // 设置面板先开，慢状态后台刷新：缓存用于首帧，Promise 只用来合并并发刷新。
     let settingsGitCache = null
     let settingsDataCache = null
+    let settingsOcrCache = null
     let settingsGitErrorCache = ''
     let settingsMetaUI = null
     let settingsMetaPending = null
@@ -242,6 +253,14 @@
       const panelScroll = {}
       let searchQuery = ''
       let searchInput = null
+      // 文献全文 / OCR 设置（服务端存储，自动保存；面板打开时懒加载）。
+      let ocrSettings = settingsOcrCache
+      let ocrSettingsError = ''
+      let ocrDerived = null
+      let ocrLoading = false
+      let ocrLoadedOnce = false
+      let ocrTestBusy = false
+      let ocrTestResult = null
 
       const statusEl = h('span', { class: 'wd-set-status', role: 'status', 'aria-live': 'polite' }, '所有更改自动保存')
       const sideEl = h('div', { class: 'wd-set-side', role: 'navigation', 'aria-label': '设置分类' })
@@ -1645,6 +1664,7 @@
         if (!S.data.project && SETTINGS_PROJECT_PANELS[next]) return
         panel = next
         lastSettingsPanel = next
+        if (next === 'fulltext') ocrLoadedOnce = false
         searchQuery = ''
         if (searchInput) searchInput.value = ''
         renderPanel()
@@ -1695,6 +1715,226 @@
         }
       }
 
+      /* ───────────── 文献全文（P1：OCR 设置 / 隐私与计费 / 磁盘） ───────────── */
+
+      const OCR_DEFAULTS = Object.freeze({
+        engine: 'text-layer-only',
+        baseUrl: 'https://api.deepseek.com',
+        purpose: 'text_recognition',
+        batchPages: 24,
+        concurrency: 2,
+        confirmMode: 'each',
+      })
+
+      async function loadFulltextSettings() {
+        if (ocrLoading) return
+        ocrLoading = true
+        try {
+          const r = await api('/fulltext/settings')
+          if (r && typeof r === 'object') {
+            ocrSettings = r
+            settingsOcrCache = r
+            if (typeof fulltextNoteOcrSettings === 'function') { try { fulltextNoteOcrSettings(r) } catch { /* ignore */ } }
+            ocrSettingsError = ''
+          }
+        } catch (e) {
+          ocrSettingsError = (e && e.message) || '读取 OCR 设置失败'
+        }
+        try { ocrDerived = await api('/derived/status') } catch { /* 磁盘统计非关键 */ }
+        ocrLoading = false
+        ocrLoadedOnce = true
+        const ae = document.activeElement
+        const editing = ae && mainEl.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)
+        if (panel === 'fulltext' && !editing) renderPanel()
+      }
+
+      async function saveOcrPatch(patch, okMsg, opts) {
+        try {
+          const r = await api('/fulltext/settings', { method: 'PUT', body: patch })
+          if (r && typeof r === 'object') {
+            ocrSettings = r
+            settingsOcrCache = r
+            if (typeof fulltextNoteOcrSettings === 'function') { try { fulltextNoteOcrSettings(r) } catch { /* ignore */ } }
+          }
+          noteSaved(okMsg || '已保存')
+          if (opts && opts.rerender) renderPanel()
+          return true
+        } catch (e) {
+          setStatus((e && e.message) || '保存失败', 'wd-err-text')
+          return false
+        }
+      }
+
+      /** 服务端 OCR 设置的逐项 ↺：写回默认值（API Key 走 clearKey 清除）。 */
+      function ocrResetFn(field, label) {
+        return async () => {
+          const patch = field === 'apiKey' ? { clearKey: true } : { [field]: OCR_DEFAULTS[field] }
+          const ok = await saveOcrPatch(patch, '已恢复默认：' + label, { rerender: true })
+          if (ok) toast('已恢复默认：' + label)
+        }
+      }
+
+      function ocrResetGlyph(field, label, key) {
+        return h('button', {
+          class: 'wd-set-reset', type: 'button', title: '恢复默认', 'aria-label': '恢复默认：' + label,
+          dataset: { settingReset: key },
+          onClick: ev => { if (ev) { ev.preventDefault(); ev.stopPropagation() } ocrResetFn(field, label)() },
+        }, '↺')
+      }
+
+      function buildFulltext() {
+        if (!ocrLoadedOnce && !ocrLoading) setTimeout(() => { loadFulltextSettings() }, 0)
+        const frag = h('div')
+        const s = ocrSettings || null
+        const engine = s ? s.engine : OCR_DEFAULTS.engine
+        const purpose = s ? s.purpose : OCR_DEFAULTS.purpose
+        const confirmMode = s ? s.confirmMode : OCR_DEFAULTS.confirmMode
+        const batchPages = s ? s.batchPages : OCR_DEFAULTS.batchPages
+        const concurrency = s ? s.concurrency : OCR_DEFAULTS.concurrency
+        const baseUrl = s ? s.baseUrl : OCR_DEFAULTS.baseUrl
+        if (ocrSettingsError) {
+          frag.appendChild(h('div', { class: 'wd-data-note wd-err-text', dataset: { ocrLoadError: '1' } },
+            ic('warn', 14), h('span', null, '读取 OCR 设置失败：' + ocrSettingsError + '（以下显示默认值）')))
+        }
+
+        const engineSel = h('select', { class: 'wd-input', dataset: { ocrEngineSel: '1' }, 'aria-label': 'OCR 引擎' },
+          h('option', { value: 'text-layer-only' }, '仅文字层（不上传）'),
+          h('option', { value: 'deepseek' }, 'DeepSeek OCR（扫描版上传云端）'),
+        )
+        engineSel.value = engine
+        engineSel.addEventListener('change', async () => {
+          const ok = await saveOcrPatch({ engine: engineSel.value }, 'OCR 引擎已保存', { rerender: true })
+          if (!ok && s) engineSel.value = s.engine
+        })
+
+        const confirmSel = h('select', { class: 'wd-input', dataset: { ocrConfirmSel: '1' }, 'aria-label': '上传前确认' },
+          h('option', { value: 'each' }, '每次确认（推荐）'),
+          h('option', { value: 'project' }, '本项目不再提示'),
+        )
+        confirmSel.value = confirmMode
+        confirmSel.addEventListener('change', () => { saveOcrPatch({ confirmMode: confirmSel.value }, '确认方式已保存') })
+
+        const purposeSel = h('select', { class: 'wd-input', dataset: { ocrPurposeSel: '1' }, 'aria-label': 'OCR 识别模式' },
+          h('option', { value: 'text_recognition' }, '纯文本（text_recognition）'),
+          h('option', { value: 'rich_layout_recognition' }, '富版面（rich_layout_recognition · 两栏重排）'),
+        )
+        purposeSel.value = purpose
+        purposeSel.addEventListener('change', () => { saveOcrPatch({ purpose: purposeSel.value }, '识别模式已保存') })
+
+        const keyInput = h('input', {
+          class: 'wd-input', type: 'password', autocomplete: 'off',
+          placeholder: s && s.hasKey ? (s.keyMasked || '已配置') : 'sk-…',
+          'aria-label': 'DeepSeek OCR API Key', dataset: { ocrKeyInput: '1' },
+        })
+        wireText(keyInput, async v => {
+          const val = String(v || '').trim()
+          if (!val) return true
+          return saveOcrPatch({ apiKey: val }, 'API Key 已保存', { rerender: true })
+        }, { delay: 500 })
+
+        const baseUrlIn = h('input', {
+          class: 'wd-input', type: 'url', value: baseUrl, placeholder: OCR_DEFAULTS.baseUrl,
+          'aria-label': 'DeepSeek OCR Base URL', dataset: { ocrBaseUrlInput: '1' },
+        })
+        wireText(baseUrlIn, v => saveOcrPatch({ baseUrl: String(v || '').trim() }, 'Base URL 已保存'))
+
+        const batchIn = numInput(batchPages, { ocrBatchPages: '1' }, 5, 50, 1)
+        batchIn.style.maxWidth = '110px'
+        wireNumber(batchIn, v => saveOcrPatch({ batchPages: v }, '每批页数已保存'), { min: 5, max: 50, fallback: OCR_DEFAULTS.batchPages })
+
+        const concIn = numInput(concurrency, { ocrConcurrency: '1' }, 1, 4, 1)
+        concIn.style.maxWidth = '110px'
+        wireNumber(concIn, v => saveOcrPatch({ concurrency: v }, '并发数已保存'), { min: 1, max: 4, fallback: OCR_DEFAULTS.concurrency })
+
+        const hasKey = !!(s && s.hasKey)
+        const keyEnv = !!(s && s.keySource === 'env')
+        const keyStatusText = hasKey
+          ? `已配置 · ${(s && s.keyMasked) || '••••'}${keyEnv ? '（来自环境变量 DEEPSEEK_API_KEY）' : ''}`
+          : '未配置：扫描版 PDF 不会上传（仍可提取文字层 / EPUB）'
+        const clearKeyBtn = hasKey && !keyEnv
+          ? h('button', {
+              class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ocrKeyClear: '1' },
+              onClick: async () => {
+                const ok = await saveOcrPatch({ clearKey: true }, 'API Key 已清除', { rerender: true })
+                if (ok) toast('已清除 DeepSeek OCR API Key')
+              },
+            }, '清除')
+          : null
+
+        const testBtn = h('button', {
+          class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ocrTestBtn: '1' },
+          disabled: ocrTestBusy || !hasKey,
+          onClick: async () => {
+            ocrTestBusy = true; ocrTestResult = null
+            renderPanel()
+            try {
+              const r = await api('/fulltext/ocr/test', { method: 'POST', body: {} })
+              ocrTestResult = { ok: !!(r && r.ok), message: (r && r.message) || (r && r.ok ? '连接正常' : '连接失败') }
+            } catch (e) {
+              ocrTestResult = { ok: false, message: (e && e.message) || '测试失败' }
+            }
+            ocrTestBusy = false
+            if (panel === 'fulltext') renderPanel()
+          },
+        }, ocrTestBusy ? '测试中…' : '测试连接')
+
+        const ds = ocrDerived
+        const derivedText = ds
+          ? `已缓存全文 ${Number(ds.fulltextCount) || 0} 篇 · 占用 ${typeof fmtSize === 'function' ? fmtSize(Number(ds.bytes) || 0) : ((Number(ds.bytes) || 0) + ' B')}`
+          : '正在统计磁盘占用…'
+        const cleanBtn = h('button', {
+          class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ocrCleanCache: '1' },
+          onClick: async () => {
+            const ok = await confirmDialog({
+              title: '清理全文缓存', danger: true, confirmText: '清理',
+              message: '将删除写作台内全部派生全文与检索索引（derived/）。原文件仍在 Zotero，需要时可重新提取；OCR 过的文献需重新识别（会重新计费）。',
+            })
+            if (!ok) return
+            try {
+              await api('/derived', { method: 'DELETE' })
+              toast('已清理全文缓存')
+              try { ocrDerived = await api('/derived/status') } catch { /* ignore */ }
+              if (panel === 'fulltext') renderPanel()
+            } catch (e) {
+              toast('清理失败：' + ((e && e.message) || e), 'err')
+            }
+          },
+        }, '清理全文缓存')
+
+        frag.appendChild(sec('全文提取', [
+          h('div', { class: 'wd-set-row-d', dataset: { ocrIntro: '1' } },
+            '文献附件（PDF / EPUB）按需转成写作台内的派生全文，放在数据目录 derived/（不进项目备份与 Git）。有文字层的 PDF 直接取文字，EPUB 直接转；只有扫描版才需要 OCR。原文件始终留在 Zotero，阅读层里的回链可随时打开原文。'),
+          row('OCR 引擎', '扫描版 PDF 的处理方式。仅文字层：不上传、不调用 OCR（默认）。', engineSel, 'fulltext.engine', ocrResetFn('engine', 'OCR 引擎')),
+          row('上传前确认', '每次识别前弹出确认（显示页数与预计费用）；也可在弹窗里勾「本项目不再提示」。', confirmSel, 'fulltext.confirmMode', ocrResetFn('confirmMode', '上传前确认')),
+        ]))
+
+        frag.appendChild(sec('DeepSeek OCR', [
+          h('div', { class: 'wd-set-row', dataset: { settingKey: 'fulltext.apiKey' } },
+            h('div', { class: 'wd-set-row-main' },
+              h('div', { class: 'wd-set-row-t' }, 'DeepSeek OCR API Key', ocrResetGlyph('apiKey', 'DeepSeek OCR API Key', 'fulltext.apiKey')),
+              h('div', { class: 'wd-set-row-d', dataset: { ocrKeyStatus: '1' } }, keyStatusText),
+            ),
+            h('div', { class: 'wd-set-row-ctl wd-set-row-ctl-col' }, keyInput, clearKeyBtn),
+          ),
+          row('DeepSeek OCR Base URL', '默认 https://api.deepseek.com；仅在走代理或网关时修改。', baseUrlIn, 'fulltext.baseUrl', ocrResetFn('baseUrl', 'DeepSeek OCR Base URL')),
+          row('OCR 识别模式', '纯文本：只要文字；富版面：保留版式并自动重排两栏（页面更慢一些）。', purposeSel, 'fulltext.purpose', ocrResetFn('purpose', 'OCR 识别模式')),
+          row('每批页数', '每批上传的页数（5–50，默认 24）。批次越大越快，超时风险也越高；超时的批会自动对半拆开重试。', batchIn, 'fulltext.batchPages', ocrResetFn('batchPages', '每批页数')),
+          row('OCR 并发数', '同时识别的批次数（1–4，默认 2）。', concIn, 'fulltext.concurrency', ocrResetFn('concurrency', 'OCR 并发数')),
+          row('测试 DeepSeek OCR 连接', '只做一次鉴权探活（GET /models），不上传文件、不扣费。',
+            h('div', { class: 'wd-set-row-ctl' }, ocrTestResult
+              ? h('span', { class: 'wd-set-row-d ' + (ocrTestResult.ok ? 'wd-ok-text' : 'wd-err-text'), dataset: { ocrTestResult: '1' } }, ocrTestResult.message)
+              : null, testBtn),
+            'fulltext.test'),
+          h('div', { class: 'wd-set-row-d', dataset: { ocrPrivacyNote: '1' } },
+            '隐私与计费：只有引擎为 DeepSeek OCR 且你确认上传时，才会把 PDF 按批上传到 Base URL（默认 api.deepseek.com）；「仅文字层」绝不发起网络请求。识别按 1.5 元 / 1000 页计费，失败或超时的批次不计费；文字只用于生成写作台内的派生全文，不会写回 Zotero。'),
+        ]))
+
+        frag.appendChild(sec('磁盘', [
+          row('全文缓存', derivedText, cleanBtn),
+        ]))
+        return frag
+      }
+
       function buildPanel(id) {
         switch (id) {
           case 'appearance': return buildAppearance()
@@ -1706,6 +1946,7 @@
           case 'style-profile': return buildStyleProfilePanel()
           case 'terminology': return buildTerminology()
           case 'project-ai': return buildProjectAi()
+          case 'fulltext': return buildFulltext()
           case 'backup': return buildBackup()
           case 'shortcuts': return buildShortcuts()
           case 'about': return buildAbout()
