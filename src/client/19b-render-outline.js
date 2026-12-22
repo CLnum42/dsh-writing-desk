@@ -320,7 +320,7 @@
             { icon: 'warn', label: issues.total ? `引用检查（${issues.total} 处待处理）` : '引用检查', onClick: checkIssuesDialog },
           ], 'right'),
         }, ic('more', 14)),
-        h('button', { class: 'wd-iconbtn', type: 'button', title: '收起大纲', 'aria-label': '收起大纲', onClick: () => togglePane('left') }, ic('close', 13)),
+        renderPaneCollapseBtn('left', { label: '收起大纲', className: 'wd-outline-collapse', closeKey: 'outline-left' }),
       )
     }
 

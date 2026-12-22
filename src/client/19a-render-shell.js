@@ -69,10 +69,8 @@
     function saveCurrentPaneLayout(key) {
       if (!key) return
       if (key === 'lib') {
-        // ① 素材：当前页签的左栏开关作为本视图的左栏偏好
-        if (S.ui.libTab === 'refs') panePrefs.left = S.ui.refNavOpen !== false
-        else if (S.ui.libTab === 'annos') panePrefs.left = S.ui.leftOpen !== false
-        else panePrefs.left = S.ui.noteNavOpen !== false
+        // 批次 12：素材页左栏四个页签统一用 S.ui.leftOpen 作为偏好
+        panePrefs.left = S.ui.leftOpen !== false
       }
       savePaneLayoutSnapshot(key)
     }
@@ -166,8 +164,7 @@
             if (!hasAppPref('firstLineIndent') && p.firstLineIndent === false) { S.ui.firstLineIndent = false; saveAppPrefs({ firstLineIndent: false }) }
             if (!hasAppPref('paperGrain') && p.paperGrain === false) { S.ui.paperGrain = false; saveAppPrefs({ paperGrain: false }) }
             if (p.noteView === 'board' || p.noteView === 'list') S.ui.noteView = p.noteView
-            if (p.noteNavOpen === false) S.ui.noteNavOpen = false
-            if (p.refNavOpen === false) S.ui.refNavOpen = false
+            if (p.noteNavOpen === false || p.refNavOpen === false) { S.ui.noteNavOpen = false; S.ui.refNavOpen = false; S.ui.leftOpen = false; if (panePrefs) panePrefs.left = false }
             if (p.boardHideUsed === true) S.ui.boardHideUsed = true
             if (p.boardRightTab === 'notes' || p.boardRightTab === 'annos' || p.boardRightTab === 'chats') S.ui.boardRightTab = p.boardRightTab
             if (p.orgPicked === true) S.ui.orgPicked = true
@@ -248,12 +245,13 @@
         S.ui.focusPane = S.ui.focusPane === which ? '' : which
         render()
         return
-      } else if (S.ui.mode === 'library' && S.ui.noteView !== 'board' && which === 'left') {
+      } else if (S.ui.mode === 'library' && which === 'left') {
+        // 批次 12：素材页左栏统一由 S.ui.leftOpen 驱动（四个页签 + ② 大纲整理页完全一致），旧字段同步仅为兼容旧偏好
         const next = !(S.ui.leftOpen !== false)
         S.ui.leftOpen = next
+        S.ui.noteNavOpen = next
+        S.ui.refNavOpen = next
         panePrefs.left = next
-        if (S.ui.libTab === 'refs') S.ui.refNavOpen = next
-        else if (S.ui.libTab === 'notes') S.ui.noteNavOpen = next
       } else if (which === 'left') {
         S.ui.leftOpen = !S.ui.leftOpen
         panePrefs.left = S.ui.leftOpen
@@ -518,34 +516,68 @@
       applyAppearance()
     }
 
-    /** 统一栏头（#9）：标题 + 范围芯片 + 操作 + 收起按钮。 */
+    /** 批次 12：所有左右栏共用的收起/展开按钮（方向箭头：左栏 ‹ 收起、右栏 › 收起；展开时箭头反向）。 */
+    function renderPaneCollapseBtn(side, opts = {}) {
+      const isLeft = side === 'left'
+      const key = isLeft ? '[' : ']'
+      const label = opts.label || (isLeft ? '收起左栏' : '收起右栏')
+      const title = opts.expand ? `展开${label.replace(/^收起/, '').replace(/^展开/, '') || (isLeft ? '左栏' : '右栏')}（⌥⌘${key}）` : `${label}（⌥⌘${key}）`
+      const icon = opts.expand ? (isLeft ? 'right' : 'left') : (isLeft ? 'left' : 'right')
+      const ds = {}
+      if (opts.closeKey) ds.paneClose = opts.closeKey
+      if (opts.expand) ds.paneExpand = side
+      return h('button', {
+        class: 'wd-iconbtn wd-pane-close wd-pane-collapse' + (opts.expand ? ' wd-pane-expand' : '') + (opts.className ? ' ' + opts.className : ''),
+        type: 'button', title, 'aria-label': opts.expand ? `展开${isLeft ? '左栏' : '右栏'}` : (label || (isLeft ? '收起左栏' : '收起右栏')),
+        dataset: ds,
+        onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); if (typeof opts.onClick === 'function') opts.onClick(e); else togglePane(side) },
+      }, ic(icon, 14))
+    }
+
+    /** 统一栏头（#9 / 批次 12）：标题 + 范围芯片 + 操作 + 方向箭头收起按钮（所有栏共用同一组件）。 */
     function renderPaneHeader(opts = {}) {
       const title = opts.title != null ? String(opts.title) : ''
       const scope = opts.scope ? String(opts.scope) : ''
+      const side = opts.side || (opts.closeKey === 'lib-left' ? 'left' : (opts.closeKey === 'lib-right' ? 'right' : null))
+      const hasClose = !!(opts.onClose || side)
       return h('div', { class: 'wd-mat-head wd-side-head wd-pane-head-u' + (opts.className ? ' ' + opts.className : '') },
         title ? h('span', { class: 'wd-pane-title' + (opts.titleClass ? ' ' + opts.titleClass : ''), title: opts.titleTitle || opts.title }, title) : null,
         scope ? h('span', { class: 'wd-scope-chip', title: opts.scopeTitle || ('范围：' + scope) }, scope) : null,
         opts.meta || null,
         h('span', { class: 'grow' }),
         opts.actions || null,
-        opts.onClose ? h('button', {
-          class: 'wd-iconbtn wd-pane-close' + (opts.closeClass ? ' ' + opts.closeClass : ''), type: 'button',
-          title: opts.closeTitle || '收起面板', 'aria-label': opts.closeTitle || '收起面板',
-          dataset: { paneClose: opts.closeKey || '1' },
-          onClick: opts.onClose,
-        }, ic('close', 13)) : null,
+        hasClose
+          ? (side ? renderPaneCollapseBtn(side, {
+              label: opts.closeTitle || (side === 'left' ? '收起左栏' : '收起右栏'),
+              closeKey: opts.closeKey, className: opts.closeClass, onClick: opts.onClose,
+            }) : h('button', {
+              class: 'wd-iconbtn wd-pane-close' + (opts.closeClass ? ' ' + opts.closeClass : ''), type: 'button',
+              title: opts.closeTitle || '收起面板', 'aria-label': opts.closeTitle || '收起面板',
+              dataset: { paneClose: opts.closeKey || '1' },
+              onClick: opts.onClose,
+            }, ic('close', 13)))
+          : null,
       )
     }
 
-    function renderRail(side, label) {
+    /** 批次 12：统一竖轨（收起后的展开条）——顶部箭头 + 竖排名称，点击展开；素材页可在后面追加类别图标。 */
+    function renderRail(side, label, opts = {}) {
       const txt = label || (side === 'left' ? tr('大纲') : tr('材料'))
-      const name = side === 'left' ? (label === '分类' ? '分类目录' : '章节大纲') : (label === '检查' ? '全稿检查' : label === '大纲' ? '章节大纲' : label === '笔记' ? '笔记详情' : label === '文献' ? '文献详情' : label === '批注' ? '批注详情' : '本节资料板')
-      return h('button', {
-        class: 'wd-rail wd-rail-u', type: 'button', dataset: { paneRail: side },
-        title: '展开' + name + '（⌥⌘' + (side === 'left' ? '[' : ']') + '）',
-        'aria-label': '展开' + name,
-        onClick: () => togglePane(side),
-      }, txt)
+      const name = opts.name || (side === 'left'
+        ? (txt === '分类' ? '分类目录' : txt === '素材' ? '素材导航' : '章节大纲')
+        : (txt === '检查' ? '全稿检查' : txt === '大纲' ? '章节大纲' : txt === '笔记' ? '笔记详情' : txt === '文献' ? '文献详情' : txt === '批注' ? '批注详情' : txt === '对话' ? '对话详情' : '本节资料板'))
+      return h('div', {
+        class: 'wd-rail wd-rail-u' + (opts.className ? ' ' + opts.className : ''), dataset: { paneRail: side },
+        role: 'navigation', 'aria-label': name,
+      },
+        h('button', {
+          class: 'wd-rail-expand', type: 'button',
+          title: '展开' + name + '（⌥⌘' + (side === 'left' ? '[' : ']') + '）',
+          'aria-label': '展开' + name,
+          onClick: () => togglePane(side),
+        }, ic(side === 'left' ? 'right' : 'left', 13), h('span', { class: 'wd-rail-t' }, txt)),
+        opts.icons || null,
+      )
     }
 
     /** #17：专注模式下可被边缘把手 / 快捷键 / 浮条调出的覆盖侧栏。 */
@@ -583,10 +615,10 @@
       return h('div', { class: 'wd-ws' + (S.ui.focusMode ? ' focus' : '') },
         showLeft ? [renderOutlinePane(), renderPaneSplitter('left')] : renderRail('left'),
         h('div', { class: 'wd-center', 'data-region': 'center' }, renderEditorPane(), renderNotePeekDrawer()),
-        awDock ? [renderPaneSplitter('ai'), renderAssistantV2DockPane()] : (showRight ? [renderPaneSplitter('right'), S.ui.dockNote ? renderDockPane() : renderMaterialsPane()] : renderRail('right')),
+        awDock ? [renderPaneSplitter('ai'), renderAssistantV2DockPane()] : (showRight ? [renderPaneSplitter('right'), (S.ui.dockNote || S.ui.dockChat) ? renderDockPane() : renderMaterialsPane()] : renderRail('right')),
         S.ui.focusMode ? renderFocusEdges() : null,
         S.ui.focusMode ? renderFocusOverlay('left', renderOutlinePane()) : null,
-        S.ui.focusMode ? renderFocusOverlay('right', S.ui.dockNote ? renderDockPane() : renderMaterialsPane()) : null,
+        S.ui.focusMode ? renderFocusOverlay('right', (S.ui.dockNote || S.ui.dockChat) ? renderDockPane() : renderMaterialsPane()) : null,
         S.ui.focusMode && typeof renderFocusDock === 'function' ? renderFocusDock() : null,
         renderHistoryDrawer(),
       )

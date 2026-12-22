@@ -86,6 +86,7 @@
         libDetail: null,          // ① 笔记右栏正在阅读/编辑的条目：{ kind: 'note'|'file'|'ref', id }
         helperOpen: false,        // 写作模式「写作设定 / AI 辅助」折叠区：默认收起，按项目记住
         dockNote: null,           // 停靠在右栏的笔记 id（边读边写）；null 时右栏显示「资料 · 本节」
+        dockChat: null,           // 停靠在右栏的对话 id（批次 12：大纲右栏对话链接点击打开）；与 dockNote 互斥
         rightWidth: 320,          // 右栏宽度（px，材料面板与停靠阅读共用，可拖动分隔条调整，按项目记住）
         outlineWidth: 260,        // 大纲栏宽度（px，可拖动分隔条调整，按项目记住）
         refsShowAll: false,       // 材料区「可引文献」是否已展开全部（默认只列前 10 条）

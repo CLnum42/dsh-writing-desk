@@ -19,6 +19,7 @@
       // 助手停靠右轨时让位给停靠阅读，避免「点了停靠却没有出现」
       if (typeof assistantV2YieldDockForPane === 'function') assistantV2YieldDockForPane()
       S.ui.dockNote = noteId
+      S.ui.dockChat = null
       S.transient.peek = null
       if (S.ui.focusMode) { S.ui.focusMode = false; S.ui.leftOpen = true; S.ui.rightOpen = true; panePrefs = { left: true, right: true } }
       if (!S.ui.rightOpen) { S.ui.rightOpen = true; panePrefs.right = true }
@@ -30,8 +31,10 @@
 
     /** 取消停靠：右栏回到「本节资料板」。 */
     function unpinNoteDock() {
-      if (!S.ui.dockNote) return
+      if (!S.ui.dockNote && !S.ui.dockChat) return
       S.ui.dockNote = null
+      S.ui.dockChat = null
+      if (S.ui.libDetail && S.ui.libDetail.kind === 'chat') S.ui.libDetail = null
       saveUiPrefs()
       render()
     }
@@ -320,6 +323,27 @@
     }
 
     function renderDockPane() {
+      // 批次 12：对话链接（大纲里点击）也停靠在右栏；与笔记停靠共用同一个右栏坑位
+      if (S.ui.dockChat) {
+        const ws = typeof libChatsWorkspace === 'function' ? libChatsWorkspace() : null
+        const sess = ws && Array.isArray(ws.sessions) ? (ws.sessions.find(s => s && s.id === S.ui.dockChat) || null) : null
+        if (!sess) {
+          S.ui.dockChat = null
+          if (S.ui.libDetail && S.ui.libDetail.kind === 'chat') S.ui.libDetail = null
+        } else {
+          if (!S.ui.libDetail || S.ui.libDetail.kind !== 'chat' || S.ui.libDetail.id !== S.ui.dockChat) S.ui.libDetail = { kind: 'chat', id: S.ui.dockChat }
+          const cw = paneWidthPx('right')
+          return h('aside', { class: 'wd-peek-dock', 'aria-label': '停靠在右栏阅读的对话', style: { width: cw + 'px' } },
+            h('div', { class: 'wd-dock-inner', 'data-region': 'dock' },
+              renderPaneHeader({
+                title: '对话详情', className: 'wd-side-head',
+                onClose: () => { S.ui.dockChat = null; if (S.ui.libDetail && S.ui.libDetail.kind === 'chat') S.ui.libDetail = null; saveUiPrefs(); render() },
+                closeTitle: '收起右栏面板', side: 'right', closeKey: 'chat-dock',
+              }),
+              typeof renderLibDetail === 'function' ? renderLibDetail({ backLabel: '对话' }) : null,
+            ))
+        }
+      }
       const note = S.data.notes.find(x => x.id === S.ui.dockNote)
       if (!note) { S.ui.dockNote = null; return renderMaterialsPane() }
       const w = paneWidthPx('right')

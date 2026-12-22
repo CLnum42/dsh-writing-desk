@@ -10,7 +10,7 @@
      *           - 每节笔记是规划正文中的行内原子节点 note_ref（点击右栏打开、可拖动、可退格解除），
      *             node.noteIds 由文档中的链接同步派生；旧 plan / noteGaps 由 boardPlanEnsureDoc 迁移；
      *           - 不再设「核心观点」编辑区（storyboard 数据与旧后端接口仅保留兼容，② 无入口）；
-     *   · 右栏 = 素材笔记清单（范围「全部章节」）：搜索 / 类型 / 颜色 / 排序 / 只看未归类；
+     *   · 右栏 = 笔记清单（范围「全部章节」）：搜索 / 类型 / 颜色 / 排序 / 只看未归类；
      *           拖到中栏规划稿按落点插入笔记链接；行尾 ＋ / ✓ 只切换当前选中根节点的挂接；
      *           点开某条笔记时右栏换成阅读 / 编辑区。
      * 还没有大纲时：中栏提示先在大纲里搭章节，右栏仍可浏览，但不提供投放目标。
@@ -690,7 +690,7 @@
         class: 'wd-org-row' + (isActiveLibDetail('note', n.id) ? ' active' : '') + (inScope ? ' in-chapter' : ''),
         draggable: canDrop ? 'true' : null,
         dataset: { noteId: n.id },
-        title: canDrop ? `单击打开；拖到中间规划稿的落点 = 在该处插入笔记全文（当前选的是「${boardColTitle(key)}」）` : '单击打开',
+        title: canDrop ? `单击打开；拖到中间规划稿的落点 = 在该处插入笔记链接（当前选的是「${boardColTitle(key)}」）` : '单击打开',
       },
         canDrop ? h('span', { class: 'wd-drag-handle', 'aria-hidden': 'true' }, ic('grip', 14)) : null,
         h('div', { class: 'wd-li-main' },
@@ -826,7 +826,7 @@
         class: 'wd-org-row wd-anno-pool-row' + (active ? ' active' : ''),
         dataset: { annoId: n.id },
         draggable: canDrop ? 'true' : null,
-        title: canDrop ? '单击打开；拖到中间规划稿的落点 = 在该处插入摘录并自动生成引用' : '单击打开',
+        title: canDrop ? '单击打开；拖到中间规划稿的落点 = 在该处插入带文献出处的批注引用链接（点击可打开这条批注）' : '单击打开',
       },
         canDrop ? h('span', { class: 'wd-drag-handle', 'aria-hidden': 'true' }, ic('grip', 14)) : null,
         h('div', { class: 'wd-li-main' + (color ? ' wd-anno-pool-main' : ''), style: color ? { borderLeftColor: color } : null },
@@ -836,7 +836,7 @@
             h('span', { class: 'wd-anno-pool-work', title: srcText }, srcText || '未知来源'),
             citeText
               ? h('span', { class: 'wd-anno-pool-cite', title: '拖进大纲时会自动生成这条引用' }, citeText)
-              : h('span', { class: 'wd-anno-pool-nocite', title: '文献未收录：拖进大纲只会插入摘录文字' }, '文献未收录'),
+              : h('span', { class: 'wd-anno-pool-nocite', title: '文献未收录：拖进大纲会插入带来源出处的批注引用链接' }, '文献未收录'),
           ),
           (prom || (n.tags || []).length) ? h('div', { class: 's' },
             prom ? h('span', { class: 'wd-badge wd-badge-ok', title: `已提炼为笔记：${prom.title || '未命名笔记'}` }, '已提炼') : null,
@@ -873,7 +873,7 @@
       return list.map(n => boardAnnoRow(n, key, canDrop))
     }
 
-    /* —— 对话页签：助手工作区里的会话；拖到规划稿落点 = 插入对话文字 —— */
+    /* —— 对话页签：助手工作区里的会话；拖到规划稿落点 = 插入对话链接 —— */
 
     function boardChatList() {
       const ws = typeof libChatsWorkspace === 'function' ? libChatsWorkspace() : null
@@ -919,7 +919,7 @@
         class: 'wd-org-row wd-chat-pool-row' + (active ? ' active' : ''),
         dataset: { chatId: s.id },
         draggable: canDrop ? 'true' : null,
-        title: canDrop ? '单击查看；拖到中间规划稿的落点 = 在该处插入这段对话的文字' : '单击查看',
+        title: canDrop ? '单击查看；拖到中间规划稿的落点 = 在该处插入对话链接（点击可打开这段对话）' : '单击查看',
       },
         canDrop ? h('span', { class: 'wd-drag-handle', 'aria-hidden': 'true' }, ic('grip', 14)) : null,
         h('div', { class: 'wd-li-main' },
@@ -966,7 +966,7 @@ function boardPoolCol() {
       if (S.ui.libDetail) {
         const d = S.ui.libDetail
         let detailTitle = '笔记详情'
-        let backLabel = '素材笔记'
+        let backLabel = '笔记'
         if (d.kind === 'chat') { detailTitle = '对话详情'; backLabel = '对话' }
         else if (d.kind === 'note') {
           const cur = (S.data.notes || []).find(x => x && x.id === d.id)
@@ -977,7 +977,7 @@ function boardPoolCol() {
           onClick: () => { if (typeof closeLibDetail === 'function') closeLibDetail() },
         }, ic('left', 14)) : null
         return h('section', { class: 'wd-org-pool detail wd-pane-right', 'aria-label': '阅读 / 编辑', style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' } },
-          renderPaneHeader({ title: detailTitle, actions: chatBack, onClose: () => togglePane('right'), closeTitle: '收起右栏面板', closeKey: 'board-pool' }),
+          renderPaneHeader({ title: detailTitle, actions: chatBack, onClose: () => togglePane('right'), closeTitle: '收起右栏面板', side: 'right', closeKey: 'board-pool' }),
           renderLibDetail({ backLabel }),
         )
       }
@@ -1001,9 +1001,9 @@ function boardPoolCol() {
       const wsNow = typeof libChatsWorkspace === 'function' ? libChatsWorkspace() : null
       const chatsCount = wsNow && Array.isArray(wsNow.sessions) ? wsNow.sessions.length : null
       const tabs = h('div', { class: 'wd-mat-tabs wd-board-tabs', role: 'tablist', 'aria-label': '大纲右栏：笔记 / 批注 / 对话' },
-        tabBtn('notes', '笔记', notesCount, '笔记：搜索 / 筛选，拖到中栏规划稿的落点插入笔记全文'),
-        tabBtn('annos', '批注', annosCount, '批注：Zotero 阅读摘录 + 文献引用信息，拖到中栏规划稿的落点插入摘录与自动引用'),
-        tabBtn('chats', '对话', chatsCount, '对话：与助手的对话记录，拖到中栏规划稿的落点插入对话文字'),
+        tabBtn('notes', '笔记', notesCount, '笔记：搜索 / 筛选，拖到中栏规划稿的落点插入笔记链接'),
+        tabBtn('annos', '批注', annosCount, '批注：Zotero 阅读摘录 + 文献引用信息，拖到中栏规划稿的落点插入带出处的批注引用链接'),
+        tabBtn('chats', '对话', chatsCount, '对话：与助手的对话记录，拖到中栏规划稿的落点插入对话链接'),
       )
       const countEl = h('span', { class: 'wd-mat-count' })
       const listEl = h('div', { class: 'wd-org-list wd-scroll', 'data-scroll-key': 'org-pool' })
@@ -1042,7 +1042,7 @@ function boardPoolCol() {
             title: '批注', titleClass: 'wd-org-head-t', className: 'wd-org-head',
             scope: '摘录 + 引用', scopeTitle: '范围：全部 Zotero 批注（拖进大纲时自动生成文献引用）',
             meta: countEl,
-            onClose: () => togglePane('right'), closeTitle: '收起右栏面板', closeKey: 'board-pool',
+            onClose: () => togglePane('right'), closeTitle: '收起右栏面板', side: 'right', closeKey: 'board-pool',
           }),
           tabs,
           h('div', { class: 'wd-left-tools' }, search, srcSel, colorSel),
@@ -1066,7 +1066,7 @@ function boardPoolCol() {
             title: '对话', titleClass: 'wd-org-head-t', className: 'wd-org-head',
             scope: '助手工作区', scopeTitle: '范围：项目的助手对话记录（可拖进大纲）',
             meta: countEl,
-            onClose: () => togglePane('right'), closeTitle: '收起右栏面板', closeKey: 'board-pool',
+            onClose: () => togglePane('right'), closeTitle: '收起右栏面板', side: 'right', closeKey: 'board-pool',
           }),
           tabs,
           h('div', { class: 'wd-left-tools' }, search, scopeSel),
@@ -1100,15 +1100,15 @@ function boardPoolCol() {
         ], 'right'),
       }, ic('more', 14))
       const col = h('section', {
-        class: 'wd-org-pool wd-board-side', 'aria-label': '素材笔记', dataset: { boardPoolTab: 'notes' },
+        class: 'wd-org-pool wd-board-side', 'aria-label': '笔记', dataset: { boardPoolTab: 'notes' },
         style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' },
       },
         renderPaneHeader({
-          title: '素材笔记', titleClass: 'wd-org-head-t', className: 'wd-org-head',
+          title: '笔记', titleClass: 'wd-org-head-t', className: 'wd-org-head',
           scope: '全部章节', scopeTitle: '范围：全部章节（所有章节可用的笔记）',
           meta: countEl,
           actions: [h('label', { class: 'wd-picker-check' }, hideUsed, '只看未归类'), moreBtn],
-          onClose: () => togglePane('right'), closeTitle: '收起右栏面板', closeKey: 'board-pool',
+          onClose: () => togglePane('right'), closeTitle: '收起右栏面板', side: 'right', closeKey: 'board-pool',
         }),
         tabs,
         h('div', { class: 'wd-left-tools' },

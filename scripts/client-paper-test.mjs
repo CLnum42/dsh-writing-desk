@@ -316,8 +316,9 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
   check('保存状态圆点在四段流程统一放顶栏，底栏不再重复渲染',
     /const savedot = S\.data\.project \? renderSaveDot\(\{ compact: true \}\) : null/.test(read('19a-render-shell.js'))
       && !/renderSaveDot\(\)/.test(read('19q-editor-chrome.js')) && !/renderSaveDot\(\)/.test(read('19na-board-plan-rich.js')))
-  check('右栏文案统一为「规划 / 文献 / 注释 / AI 助手」标题 + 范围芯片，全文右栏用「全稿」',
-    /materialsHeadTitle/.test(read('19d-render-materials.js')) && /素材笔记/.test(read('19n-organize-board.js'))
+  check('右栏文案统一为「大纲 / 文献 / 注释 / AI 助手」与「笔记」标题 + 范围芯片，全文右栏用「全稿」',
+    /materialsHeadTitle/.test(read('19d-render-materials.js')) && /'大纲'/.test(read('19d-render-materials.js'))
+      && !/素材笔记/.test(read('19n-organize-board.js')) && /'笔记'/.test(read('19n-organize-board.js'))
       && /全部章节/.test(read('19n-organize-board.js')) && /'全稿'/.test(read('19r-body-flow.js'))
       && !/作用域：全书/.test(allClient) && !/资料 · 全书/.test(allClient) && !/全书检查/.test(read('19a-render-shell.js')))
 }

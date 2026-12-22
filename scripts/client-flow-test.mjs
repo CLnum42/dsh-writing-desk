@@ -1913,29 +1913,29 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
         && !host.querySelector('.wd-rich-chapter-mount.wd-scroll'),
       { key: paperScroller && paperScroller.dataset.scrollKey, sameParent: !!paperCard && paperCard.parentElement === paperScroller })
   }
-  /* 批次一：纸面底部「下一节预告」——显示下一节标题、点击跳转；最后一节不渲染 */
+  /* 批次 12：原纸面吸底「下一节预告」已移除，改为底栏极简「下节」胶囊（不遮挡正文；⌥↓ 同效；最后一节不渲染） */
   {
     S.ui.selectedChapterId = 'c2'
     client.refreshChapterView()
     await sleep(10)
-    const prev2 = host.querySelector('.wd-paper .wd-next-sec-preview')
-    const prevTitle = prev2 ? textOf(prev2.querySelector('.wd-next-sec-t')) : ''
-    check('批次一：③ 纸面底部显示「下一节预告」并带下一节标题（c2 → 第三章）',
-      !!prev2 && prev2.dataset.nextChapterPreview === 'c3' && textOf(prev2).includes('下一节预告')
+    const prev2 = host.querySelector('.wd-editor-foot .wd-next-sec-mini')
+    const prevTitle = prev2 ? textOf(prev2.querySelector('.wd-next-sec-mini-t')) : ''
+    check('批次 12：③ 章节底栏显示极简「下节」入口并带下一节标题（c2 → 第三章）',
+      !!prev2 && prev2.dataset.nextChapterPreview === 'c3' && textOf(prev2).includes('下节')
         && prevTitle === '第三章' && prevTitle !== '', prev2 && textOf(prev2))
-    check('批次一：纸面右上角不再有重复的「下一节 →」悬浮按钮（只保留底部预告）',
-      !host.querySelector('.wd-next-sec-btn') && !host.querySelector('.wd-paper [data-next-chapter]'))
+    check('批次 12：纸面内不再有吸底遮挡正文的「下一节预告」条',
+      !host.querySelector('.wd-paper .wd-next-sec-preview') && !host.querySelector('.wd-paper [data-next-chapter]') && !host.querySelector('.wd-next-sec-btn'))
     if (prev2) fire(prev2, 'click', { target: prev2 })
     await sleep(15)
-    check('批次一：点击「下一节预告」切到下一节，最后一节不再显示预告',
-      S.ui.selectedChapterId === 'c3' && !host.querySelector('.wd-next-sec-preview'),
-      { sel: S.ui.selectedChapterId, hasPreview: !!host.querySelector('.wd-next-sec-preview') })
+    check('批次 12：点击底栏「下节」切到下一节，最后一节不再显示入口',
+      S.ui.selectedChapterId === 'c3' && !host.querySelector('.wd-next-sec-mini'),
+      { sel: S.ui.selectedChapterId, hasMini: !!host.querySelector('.wd-next-sec-mini') })
     S.ui.selectedChapterId = 'c1'
     client.refreshChapterView()
     await sleep(10)
-    const prev1 = host.querySelector('.wd-paper .wd-next-sec-preview')
-    check('批次一：含子节的章（c1 含 研究背景）整块算一节，预告指向下一节 第二章',
-      !!prev1 && prev1.dataset.nextChapterPreview === 'c2' && textOf(prev1.querySelector('.wd-next-sec-t')) === '第二章',
+    const prev1 = host.querySelector('.wd-editor-foot .wd-next-sec-mini')
+    check('批次 12：含子节的章（c1 含 研究背景）整块算一节，底栏入口指向下一节 第二章',
+      !!prev1 && prev1.dataset.nextChapterPreview === 'c2' && textOf(prev1.querySelector('.wd-next-sec-mini-t')) === '第二章',
       prev1 && textOf(prev1))
     S.ui.selectedChapterId = 'c2'
     client.refreshChapterView()
@@ -2144,18 +2144,20 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   await sleep(10)
 
   // 左栏收起 / 展开
-  const toggle = host.querySelector('.wd-note-nav-toggle')
+  let toggle = host.querySelector('.wd-note-nav-toggle')
   fire(toggle, 'click', { target: toggle })
   await sleep(5)
-  check('点左栏开关：宽屏下可收起分类目录', S.ui.noteNavOpen === false && host.querySelector('.wd-lib-body').classList.contains('nav-collapsed'))
+  check('点左栏开关：宽屏下可收起分类目录', S.ui.leftOpen === false && S.ui.noteNavOpen === false && host.querySelector('.wd-lib-body').classList.contains('nav-collapsed'))
+  toggle = host.querySelector('.wd-note-nav-toggle')
   fire(toggle, 'click', { target: toggle })
   await sleep(5)
-  check('再点一次展开分类目录', S.ui.noteNavOpen === true && !host.querySelector('.wd-lib-body').classList.contains('nav-collapsed'))
+  check('再点一次展开分类目录', S.ui.leftOpen === true && S.ui.noteNavOpen === true && !host.querySelector('.wd-lib-body').classList.contains('nav-collapsed'))
 
   // 窄窗抽屉：打开后必须能通过关闭按钮或遮罩收起（旧版浮层遮住开关，看似卡住）
   const wdRoot = host
   wdRoot.classList.add('wd-root')
   wdRoot.setAttribute('data-narrow', '1')
+  toggle = host.querySelector('.wd-note-nav-toggle')
   fire(toggle, 'click', { target: toggle })
   await sleep(5)
   check('窄窗点开关打开分类抽屉', host.querySelector('.wd-lib-body').classList.contains('nav-drawer-open') && toggle.getAttribute('aria-expanded') === 'true')
@@ -2439,10 +2441,10 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   client.render()
   await sleep(10)
   const tabs = host.querySelectorAll('.wd-mat-tabs .wd-mat-tab')
-  check('章节右栏有四个页签（规划 / 文献 / 注释 / AI）',
-    tabs.length === 4 && textOf(tabs[0]).includes('规划') && textOf(tabs[1]).includes('文献') && textOf(tabs[2]).includes('注释') && textOf(tabs[3]).includes('AI'),
+  check('章节右栏有四个页签（大纲 / 文献 / 注释 / AI）',
+    tabs.length === 4 && textOf(tabs[0]).includes('大纲') && textOf(tabs[1]).includes('文献') && textOf(tabs[2]).includes('注释') && textOf(tabs[3]).includes('AI'),
     tabs.map(textOf))
-  check('「规划」是默认页签，右栏显示当前章节的规划稿', tabs[0].classList.contains('on') && !!host.querySelector('.wd-materials .wd-plan-paper.wd-mat-planpaper') && !!host.querySelector('.wd-materials .wd-plan-sec[data-chapter-id="c2"]'))
+  check('「大纲」是默认页签，右栏显示当前章节的大纲稿', tabs[0].classList.contains('on') && !!host.querySelector('.wd-materials .wd-plan-paper.wd-mat-planpaper') && !!host.querySelector('.wd-materials .wd-plan-sec[data-chapter-id="c2"]'))
   fire(tabs[2], 'click', { target: tabs[2] })
   await sleep(10)
   check('点「注释」页签切过去并显示空态', S.ui.matTab === 'comments' && !!host.querySelector('.wd-comments-empty') && host.querySelectorAll('.wd-mat-tabs .wd-mat-tab')[2].classList.contains('on'))
@@ -8256,11 +8258,14 @@ function cardsBeforeProjects(home) {
   const docxSrcB2 = fs.readFileSync(path.join(root, 'src/docx.js'), 'utf8')
   const roundtripSrcB2 = fs.readFileSync(path.join(root, 'src/export-roundtrip.js'), 'utf8')
 
-  check('#5 章节 / 全稿滚动条统一到纸张外：.wd-paper-scroll 滚、纸卡自然增高、预告按钮吸底',
+  check('#5 章节 / 全稿滚动条统一到纸张外：.wd-paper-scroll 滚、纸卡自然增高；批次 12 预告条移到底栏不遮正文',
     editorSrcB2.includes("h('div', { class: 'wd-paper-scroll wd-scroll', dataset: { scrollKey: 'chapter:' + chapter.id } }, paper)")
       && /\.wd-paper-scroll \{ flex: 1; min-height: 0; overflow-y: auto;/.test(richCssB2)
+      && /\.wd-editor \.wd-paper-scroll \{[^}]*overflow-y: auto;/.test(richCssB2)
       && /\.wd-paper \{[^}]*flex: none; min-height: 100%;[^}]*overflow: clip;/.test(richCssB2)
-      && /\.wd-paper \.wd-next-sec-preview \{[^}]*position: sticky; bottom: 0;/.test(richCssB2)
+      && !/\.wd-next-sec-preview/.test(richCssB2)
+      && /\.wd-next-sec-mini \{/.test(richCssB2)
+      && editorSrcB2.includes('next: nextUnit')
       && /\.wd-subtree-scroll \{ flex: none; min-height: 0; overflow: visible;/.test(richCssB2)
       && !/\.wd-paper\.wd-paper-subtree \{ min-height: 0; \}/.test(richCssB2)
       && /const BODY_SCROLL_CLASSES = \['wd-paper-scroll', 'wd-body-scroll'\]/.test(mountSrcB2)
@@ -8358,7 +8363,7 @@ function cardsBeforeProjects(home) {
       && /\.wd-anno-pool-cite \{[^}]*background: var\(--wd-fill-subtle\);[^}]*font-variant-numeric: tabular-nums;/.test(richCssB10)
       && /\.wd-chat-pool-preview \{[^}]*\}/.test(richCssB10)
       && /\.wd-plan-rich-host\.is-material-drop \{[^}]*box-shadow: 0 0 0 2px var\(--wd-accent-ring\);/.test(richCssB10))
-  // 文档层落点：批注 → 规划稿 planDoc 增加「摘录段落 + citation(key, locator)」
+  // 文档层落点（批次 12 新口径）：批注 → 规划稿 planDoc 写入带出处的行内批注引用链接（anno_ref），不再复制摘录正文
   const c1NodeB10 = (S.data.outline || []).find(n => n && n.chapter === undefined && n.id === 'c1') || (S.data.outline || []).find(n => n && n.id === 'c1')
   if (c1NodeB10) {
     const oldNotesB10f = S.data.notes
@@ -8369,15 +8374,16 @@ function cardsBeforeProjects(home) {
     S.data.notes = [...(S.data.notes || []), { id: 'aflow10', content: '流动批注摘录：翻译要保留声音。', kind: 'zotero-annotation', source: { kind: 'zotero-annotation', itemKey: 'ITEM1', page: 4 } }]
     const okDrop = client.boardPlanApplyMaterialDrop(null, 'c1', 'board', { kind: 'annotation', id: 'aflow10' }, null)
     const docJson = JSON.stringify((c1NodeB10.planDoc || c1NodeB10) || {})
-    check('批次10 批注拖入大纲（数据层）：planDoc 写入摘录文字与 citation 节点（key=ITEM1, locator=4），plan 文本带摘录不含引用标签',
-      okDrop === true && /流动批注摘录：翻译要保留声音。/.test(String(c1NodeB10.plan || '')) && /"type":"citation"/.test(docJson) && /"key":"ITEM1"/.test(docJson) && /"locator":"4"/.test(docJson) && !/\[\[cite:/.test(String(c1NodeB10.plan || '')),
-      { okDrop, plan: c1NodeB10.plan })
+    check('批次 12 批注拖入大纲（数据层）：写入 anno_ref 引用链接节点（noteId=aflow10，key=ITEM1，locator=4，带文献出处），不再复制摘录正文',
+      okDrop === true && /"type":"anno_ref"/.test(docJson) && /"noteId":"aflow10"/.test(docJson) && /"key":"ITEM1"/.test(docJson) && /"locator":"4"/.test(docJson) && /闵福德/.test(docJson)
+        && !/流动批注摘录：翻译要保留声音。/.test(docJson),
+      { okDrop, planDoc: docJson.slice(0, 300) })
     c1NodeB10.planDoc = oldDocB10f && oldDocB10f !== 'null' ? JSON.parse(oldDocB10f) : undefined
     c1NodeB10.plan = oldPlanB10f
     S.data.notes = oldNotesB10f
     S.data.refs = oldRefsB10f
   } else {
-    check('批次10 批注拖入大纲（数据层）：当前夹具无 c1 节点，跳过', true)
+    check('批次 12 批注拖入大纲（数据层）：当前夹具无 c1 节点，跳过', true)
   }
   S.ui.mode = 'write'; S.ui.selectedChapterId = 'c1'
   client.render(); await sleep(10)
@@ -8405,13 +8411,13 @@ function cardsBeforeProjects(home) {
       && toolsSrcB9.includes("aria-label': '大纲插入'") && toolsSrcB9.includes("role: 'group', 'aria-label': '学术插入'")
       && /desc: o\.findDesc \|\| '在当前章节里查找、替换（⌘F）'/.test(toolsSrcB9))
 
-  check('批次 9 大纲中栏与③④同构：透明外栏 + 纸卡同款边框圆角阴影 min-height + 顶栏/底栏居中同宽',
-    /\.wd-org-board-rich \{[^}]*background: transparent;[^}]*border: 0;[^}]*border-radius: 0;[^}]*box-shadow: none;[^}]*overflow: visible;/.test(richCssB9)
-      && /\.wd-org-board-rich \.wd-plan-paper:not\(\.wd-mat-planpaper\) \{[^}]*min-height: 100%;[^}]*border: 1px solid var\(--wd-border-soft\);[^}]*border-radius: var\(--wd-r-lg\);[^}]*box-shadow: var\(--wd-shadow-paper\);/.test(richCssB9)
+  check('批次 9/12 大纲中栏与左右卡片等高：通高纸面卡片 + 纸卡去边框无缝 min-height + 顶栏/底栏居中同宽',
+    /\.wd-org-board-rich \{[^}]*background: var\(--wd-bg\);[^}]*border: 1px solid var\(--wd-border-soft\);[^}]*border-radius: var\(--wd-r-lg\);[^}]*box-shadow: var\(--wd-shadow-paper\);[^}]*overflow: hidden;/.test(richCssB9)
+      && /\.wd-org-board-rich \.wd-plan-paper:not\(\.wd-mat-planpaper\) \{[^}]*min-height: 100%;[^}]*border-color: transparent;[^}]*border-radius: 0;[^}]*box-shadow: none;/.test(richCssB9)
       && /\.wd-org-board-rich \.wd-plan-paper:not\(\.wd-mat-planpaper\):focus-within \{/.test(richCssB9)
       && /\.wd-plan-chrome \.wd-plan-toolbar \{[^}]*max-width: var\(--wd-paper-max\);[^}]*margin: 0 auto;/.test(richCssB9)
       && /\.wd-org-board-rich \.wd-plan-foot \{[^}]*max-width: var\(--wd-paper-max\);[^}]*border-top: 0;[^}]*background: transparent;/.test(richCssB9)
-      && /\.wd-org-board-rich \.wd-plan-scroll \{[^}]*overflow-y: auto; padding: var\(--wd-s-2\) 0 var\(--wd-s-6\);/.test(richCssB9))
+      && /\.wd-org-board-rich \.wd-plan-scroll \{[^}]*overflow-y: auto; padding: var\(--wd-s-u2\) 0 var\(--wd-s-1\);/.test(richCssB9))
 
   check('批次 9 大纲标题与正文版式对齐章节页：同款大标题输入（带底线、随纸宽）+ 正文字号行高段落间距与章节一致',
     /\.wd-org-board-rich \.wd-board-head \{ padding: 0;/.test(richCssB9)

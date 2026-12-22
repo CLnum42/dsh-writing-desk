@@ -215,6 +215,73 @@ export const richSchema = new Schema({
         return ['span', domAttrs, label]
       },
     },
+    // 批次 12：大纲里拖入对话 / 批注时生成的行内链接（与 note_ref 同样可点击、可退格解除，不进入正文字数）
+    chat_ref: {
+      inline: true,
+      group: 'inline',
+      atom: true,
+      selectable: true,
+      draggable: true,
+      attrs: { chatId: { default: '' }, label: { default: '' } },
+      parseDOM: [{
+        tag: 'span[data-chat-ref]',
+        getAttrs(dom) {
+          return {
+            chatId: dom.getAttribute('data-chat-id') || '',
+            label: dom.getAttribute('data-chat-label') || dom.textContent || '',
+          }
+        },
+      }],
+      toDOM(node) {
+        const chatId = String(node.attrs.chatId || '')
+        const label = String(node.attrs.label || '对话')
+        return ['span', {
+          class: 'wd-rd-chat',
+          'data-chat-ref': '1',
+          'data-chat-id': chatId,
+          'data-chat-label': label,
+          title: `对话链接：${label}（点击在右栏打开）`,
+          contenteditable: 'false',
+          draggable: 'true',
+        }, label]
+      },
+    },
+    anno_ref: {
+      inline: true,
+      group: 'inline',
+      atom: true,
+      selectable: true,
+      draggable: true,
+      attrs: { noteId: { default: '' }, label: { default: '' }, key: { default: '' }, locator: { default: '' } },
+      parseDOM: [{
+        tag: 'span[data-anno-ref]',
+        getAttrs(dom) {
+          return {
+            noteId: dom.getAttribute('data-anno-id') || '',
+            label: dom.getAttribute('data-anno-label') || dom.textContent || '',
+            key: dom.getAttribute('data-anno-key') || '',
+            locator: dom.getAttribute('data-anno-locator') || '',
+          }
+        },
+      }],
+      toDOM(node) {
+        const noteId = String(node.attrs.noteId || '')
+        const label = String(node.attrs.label || '批注')
+        const key = String(node.attrs.key || '')
+        const locator = String(node.attrs.locator || '')
+        return ['span', {
+          class: 'wd-rd-anno',
+          'data-anno-ref': '1',
+          'data-anno-id': noteId,
+          'data-anno-label': label,
+          ...(key ? { 'data-anno-key': key } : {}),
+          ...(locator ? { 'data-anno-locator': locator } : {}),
+          title: `批注引用：${label}（点击在右栏打开批注卡片）`,
+          contenteditable: 'false',
+          draggable: 'true',
+        }, label]
+      },
+    },
     xref: {
       inline: true,
       group: 'inline',

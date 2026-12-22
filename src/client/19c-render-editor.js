@@ -308,30 +308,25 @@
       const paper = isSubtree && typeof renderChapterSubtreeFlow === 'function'
         ? renderChapterSubtreeFlow(chapter)
         : renderPaperFlow(chapter)
-      // 纸面底部「下一节预告」：固定在纸面底边，不随正文滚走；写完一节点它（或 ⌥↓）进入下一节；最后一节不渲染
-      // （原先纸面右上角还有一枚悬浮「下一节 →」，与底部这条完全重复，已删除）
+      // 批次 12：原先吸在纸面底边的「下一节预告」会遮住正文，已移除；改为底栏里一枚极简的「下节」胶囊按钮
+      // （不遮挡正文，与 ⌥↓ 同效；最后一节不渲染）
       const nextUnitId = typeof adjacentChapterUnitId === 'function' ? adjacentChapterUnitId(chapter.id, 1) : null
-      if (nextUnitId && paper && typeof paper.appendChild === 'function') {
+      let nextUnit = null
+      if (nextUnitId) {
         const nh = findChapter(S.data.outline || [], nextUnitId)
         const nextTitle = nh ? nodeTitle(nh.node, nh.depth) : ''
-        const nextLabel = String(nextTitle || '').trim() || (nh ? '未命名章节' : '下一节')
-        paper.appendChild(h('button', {
-          class: 'wd-next-sec-preview', type: 'button',
-          title: `跳到下一节：${nextLabel}（⌥↓）`,
-          dataset: { nextChapterPreview: nextUnitId },
-          onClick: e => { e.preventDefault(); e.stopPropagation(); selectAdjacentChapterUnit(1) },
-        },
-          h('span', { class: 'wd-next-sec-k' }, '下一节预告'),
-          h('span', { class: 'wd-next-sec-t' }, nextLabel),
-          h('span', { class: 'wd-next-sec-go' }, '继续写', ic('right', 11)),
-        ))
+        nextUnit = {
+          id: nextUnitId,
+          label: String(nextTitle || '').trim() || (nh ? '未命名章节' : '下一节'),
+          onClick: () => selectAdjacentChapterUnit(1),
+        }
       }
 
       const words = chapterUnitWords(chapter)
       const iss = clientIssues()
       const target = targetNow
-      // 底栏（与全文共用 buildEditorFoot）：字数 / 目标字数 + 4px 进度条；引用检查只在有问题时出现
-      const foot = buildEditorFoot({ words, target, issues: iss, sessionTimer: true })
+      // 底栏（与全文共用 buildEditorFoot）：字数 / 目标字数 + 4px 进度条；下一节入口 + 引用检查只在有问题时出现
+      const foot = buildEditorFoot({ words, target, issues: iss, sessionTimer: true, next: nextUnit })
 
       const commitReady = commitHasChanges()
       const historyBar = typeof buildRichHistoryBar === 'function'

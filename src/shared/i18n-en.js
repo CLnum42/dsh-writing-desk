@@ -1991,6 +1991,22 @@ export const I18N_EN = {
   "把当前这张截图固化到项目文件库，并插入当前章节正文（正文编辑器打开时插在光标处，否则追加到本章末尾）": "Save this screenshot into the project files and insert it into the current chapter (at the cursor when the editor is open, otherwise appended to the end of the chapter)",
   "从本章笔记的 Zotero 截图里选一张插入（点选时才固化到项目文件库）": "Pick a Zotero screenshot from this chapter's notes (saved into the project files only when picked)",
   "从本章笔记的 Zotero 截图里选一张插入": "Insert a Zotero screenshot from this chapter's notes",
+  "批注已删除": "Annotation deleted",
+  "这条批注已不存在": "This annotation no longer exists",
+  "插入笔记链接": "Insert note link",
+  "插入批注引用": "Insert annotation reference",
+  "插入对话链接": "Insert chat link",
+  "已插入笔记链接 · 点击在右栏打开 · ⌘Z 可撤销": "Note link inserted · click to open in the right pane · ⌘Z to undo",
+  "已插入对话链接 · 点击在右栏打开 · ⌘Z 可撤销": "Chat link inserted · click to open in the right pane · ⌘Z to undo",
+  "插入笔记链接失败": "Failed to insert the note link",
+  "插入批注引用失败": "Failed to insert the annotation reference",
+  "插入对话链接失败": "Failed to insert the chat link",
+  "工具条放不下的按钮": "Buttons that didn't fit on the toolbar",
+  "下节": "Next",
+  "笔记链接": "Note link",
+  "对话链接": "Chat link",
+  "批注引用": "Annotation reference",
+  "下一节": "Next section",
 }
 
 /* 动态文本模式：用于尚未显式 t() 的拼接文案（translateText / t 回退时按顺序匹配）。 */

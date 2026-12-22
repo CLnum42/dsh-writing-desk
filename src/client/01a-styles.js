@@ -551,8 +551,9 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
 /* 段落轨（写作态，132px）：每张卡一行——序号 + 状态点 + 主旨首行 */
 .wd-editor-wrap { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .wd-editor-empty { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--wd-text3); font-size: var(--wd-fs-ui); padding: var(--wd-s-u30); text-align: center; }
-.wd-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: var(--wd-s-u10) var(--wd-s-u14) 0; gap: var(--wd-s-2); }
-.wd-chapter-head { flex: none; display: flex; align-items: center; gap: var(--wd-s-2); width: 100%; max-width: var(--wd-paper-max); margin: 0 auto; }
+/* 批次 12：中栏编辑器直接是通高纸面（与左右栏等高），去掉上方留白让编辑区更高 */
+.wd-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0; gap: 0; background: var(--wd-bg); }
+.wd-chapter-head { flex: none; display: flex; align-items: center; gap: var(--wd-s-2); width: 100%; max-width: calc(var(--wd-paper-max) + 28px); margin: 0 auto; box-sizing: border-box; padding: var(--wd-s-3) var(--wd-s-u14) var(--wd-s-2); }
 .wd-chapter-head-actions { justify-content: flex-end; }
 /* 章节标题在编辑框内部顶部（与正文一起滚动）；章节页 / 全文页共用同一款编辑框 */
 .wd-chapter-title-editor { flex: none; width: 100%; box-sizing: border-box; margin: 0; padding: var(--wd-s-2) 0 var(--wd-s-4); border: 0; border-bottom: 1px solid var(--wd-border-soft); border-radius: 0; background: transparent; color: var(--wd-text); font-family: var(--wd-font-body); font-size: var(--wd-fs-h2); font-weight: 650; line-height: 1.4; letter-spacing: .2px; outline: none; }
@@ -653,7 +654,7 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
 .wd-gutter-dot.done { background: var(--wd-state-done); border-color: var(--wd-state-done); }
 .wd-gutter-dot:hover { transform: scale(1.35); }
 .wd-draft::placeholder { color: var(--wd-text3); }
-.wd-editor-foot { flex: none; display: flex; align-items: center; gap: var(--wd-s-u10); padding: var(--wd-s-u5) var(--wd-s-u2) var(--wd-s-2); font-size: var(--wd-fs-pane); color: var(--wd-text3); }
+.wd-editor-foot { flex: none; display: flex; align-items: center; gap: var(--wd-s-u10); padding: var(--wd-s-u5) var(--wd-s-u14) var(--wd-s-3); font-size: var(--wd-fs-pane); color: var(--wd-text3); }
 .wd-editor-foot .grow { flex: 1; }
 .wd-draft-progress { flex: none; width: 72px; height: 4px; border-radius: 999px; background: var(--wd-bg3); overflow: hidden; }
 .wd-draft-progress > i { display: block; height: 100%; border-radius: 999px; background: var(--wd-accent); }

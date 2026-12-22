@@ -491,7 +491,7 @@ function scrollRichRangeIntoView(view, from, to) {
   } catch { /* ignore */ }
 }
 
-export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '笔记正文', focusKey = 'lib-detail-content', placeholder = '', onChange, onSelectionChange, onSave, onEscape, onFocus, onBlur, onPasteImage, onPasted, onPasteError, onPasteStart, onMathEdit, onNoteRefClick, onXrefClick, noteZotero, smartQuotes }) {
+export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '笔记正文', focusKey = 'lib-detail-content', placeholder = '', onChange, onSelectionChange, onSave, onEscape, onFocus, onBlur, onPasteImage, onPasted, onPasteError, onPasteStart, onMathEdit, onNoteRefClick, onChatRefClick, onAnnoRefClick, onXrefClick, noteZotero, smartQuotes }) {
   const initial = docFromJSON(doc)
   const noteZHolder = noteZotero ? { data: null } : null
   const pluginOpts = { onSave, onEscape, onPasteImage, onPasted, onPasteError, onPasteStart, noteZotero, noteZHolder, smartQuotes }
@@ -550,6 +550,16 @@ export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '�
       if (node && node.type.name === 'note_ref') {
         if (event && typeof event.preventDefault === 'function') { try { event.preventDefault() } catch { /* ignore */ } }
         if (onNoteRefClick) onNoteRefClick(node.attrs || {}, nodePos, event)
+        return true
+      }
+      if (node && node.type.name === 'chat_ref') {
+        if (event && typeof event.preventDefault === 'function') { try { event.preventDefault() } catch { /* ignore */ } }
+        if (onChatRefClick) onChatRefClick(node.attrs || {}, nodePos, event)
+        return true
+      }
+      if (node && node.type.name === 'anno_ref') {
+        if (event && typeof event.preventDefault === 'function') { try { event.preventDefault() } catch { /* ignore */ } }
+        if (onAnnoRefClick) onAnnoRefClick(node.attrs || {}, nodePos, event)
         return true
       }
       if (node && node.type.name === 'xref' && onXrefClick) {

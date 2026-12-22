@@ -27,7 +27,9 @@
       const detailEmpty = !board && !S.ui.libDetail
         ? (onChats ? renderChatDetailEmpty() : onRefs ? renderRefDetailEmpty() : onAnnos ? renderAnnoDetailEmpty() : renderNoteDetailEmpty())
         : null
-      const leftOpen = S.ui.leftOpen !== false && (onChats ? S.ui.noteNavOpen !== false : onRefs ? S.ui.refNavOpen !== false : onAnnos ? true : S.ui.noteNavOpen !== false)
+      // 批次 12：素材页四个页签左栏统一由同一份状态驱动（旧字段 noteNavOpen / refNavOpen 仅保留兼容）
+      const leftOpen = S.ui.leftOpen !== false && S.ui.noteNavOpen !== false && S.ui.refNavOpen !== false
+      S.ui.leftOpen = leftOpen; S.ui.noteNavOpen = leftOpen; S.ui.refNavOpen = leftOpen
       const navCollapsed = !leftOpen
       const rightOpen = S.ui.rightOpen !== false
       const awDock = typeof assistantV2DockedRail === 'function' && assistantV2DockedRail()
@@ -54,7 +56,7 @@
             ? h('div', { class: 'wd-lib-right wd-pane-right', style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' } },
                 renderPaneHeader({
                   title: rightTitle, className: 'wd-lib-right-head',
-                  onClose: () => togglePane('right'), closeTitle: '收起右栏面板', closeKey: 'lib-right',
+                  onClose: () => togglePane('right'), closeTitle: '收起右栏面板', side: 'right', closeKey: 'lib-right',
                 }),
                 detail || detailEmpty,
               )
@@ -81,7 +83,7 @@
     /** 左栏栏头（与 ②③④ 同款）：标题「素材」+ 收起按钮。 */
     function libNavHead() {
       return renderPaneHeader({
-        title: '素材', className: 'wd-note-nav-head-u',
+        title: '素材', className: 'wd-note-nav-head-u', side: 'left',
         onClose: () => closeOrCollapseLibNav(), closeTitle: '收起素材导航', closeClass: 'wd-note-nav-close', closeKey: 'lib-left',
       })
     }
@@ -200,20 +202,27 @@
         ['refs', '文献', (S.data.refs || []).length, 'book'],
         ['chats', '对话', (typeof libChatsEnabled === 'function' && libChatsEnabled() && libChatsWorkspace()) ? (libChatsWorkspace().sessions || []).length : 0, 'spark'],
       ]
-      return h('div', { class: 'wd-rail wd-rail-u wd-lib-cat-rail', dataset: { paneRail: 'left' }, role: 'navigation', 'aria-label': '素材类别' },
-        ...defs.map(([key, label, count, icon]) => {
-          const on = S.ui.libTab === key
-          return h('button', {
-            class: 'wd-rail-cat' + (on ? ' active' : ''), type: 'button',
-            dataset: { libCatRail: key },
-            title: on ? `${label} ${count} · 点击展开素材导航` : `${label} ${count}`,
-            'aria-label': `${label} ${count}`, 'aria-current': on ? 'page' : null,
-            onClick: () => { if (on) togglePane('left'); else switchLibTab(key) },
-          }, ic(icon, 15))
-        }),
-        h('span', { class: 'grow' }),
-        h('button', { class: 'wd-rail-cat wd-rail-import', type: 'button', dataset: { importCenter: '1' }, title: '导入：从 Zotero 或本地文件导入（转为笔记）', 'aria-label': '导入', onClick: () => openImportCenter('zotero') }, ic('plus', 15)),
-      )
+      const catBtns = defs.map(([key, label, count, icon]) => {
+        const on = S.ui.libTab === key
+        return h('button', {
+          class: 'wd-rail-cat' + (on ? ' active' : ''), type: 'button',
+          dataset: { libCatRail: key },
+          title: on ? `${label} ${count} · 点击展开素材导航` : `${label} ${count} · 切换并展开`,
+          'aria-label': `${label} ${count}`, 'aria-current': on ? 'page' : null,
+          onClick: () => {
+            if (S.ui.libTab === key) { togglePane('left'); return }
+            switchLibTab(key)
+            // 批次 12：收起状态下点其它类别，直接切换并展开，避免「只剩图标点不开」的死路
+            if (S.ui.leftOpen === false) togglePane('left')
+          },
+        }, ic(icon, 15))
+      })
+      const importBtn = h('button', { class: 'wd-rail-cat wd-rail-import', type: 'button', dataset: { importCenter: '1' }, title: '导入：从 Zotero 或本地文件导入（转为笔记）', 'aria-label': '导入', onClick: () => openImportCenter('zotero') }, ic('plus', 15))
+      // 复用全站统一的竖轨组件 renderRail：顶部箭头 + 竖排「素材」+ 四类快捷图标
+      return renderRail('left', '素材', {
+        className: 'wd-lib-cat-rail', name: '素材导航',
+        icons: h('div', { class: 'wd-rail-cats' }, ...catBtns, h('span', { class: 'grow' }), importBtn),
+      })
     }
 
     function libSelect(options, value, title, onChange) {
@@ -419,6 +428,20 @@
         const btn = b.querySelector('.wd-note-nav-toggle')
         if (btn) btn.setAttribute('aria-expanded', 'false')
       }
+    }
+
+    /** 批次 12：素材清单栏头按钮（窄窗开关抽屉、宽屏走 togglePane）——四个页签共用这一套逻辑。 */
+    function toggleLibNavControl(btn) {
+      const bodyEl = btn && btn.closest ? btn.closest('.wd-lib-body') : null
+      const root = btn && btn.closest ? btn.closest('.wd-root') : rootEl
+      const narrow = !!(root && root.getAttribute && root.getAttribute('data-narrow'))
+      if (narrow) {
+        const open = !!(bodyEl && !bodyEl.classList.contains('nav-drawer-open'))
+        if (bodyEl) bodyEl.classList.toggle('nav-drawer-open', open)
+        if (btn) btn.setAttribute('aria-expanded', String(open))
+        return
+      }
+      if (typeof togglePane === 'function') togglePane('left')
     }
 
     /** #9 统一左栏统一关闭：窄窗关抽屉，宽屏收栏（走 togglePane 写布局偏好）。 */
@@ -682,33 +705,10 @@
         }, ic('plus', 13), '新建笔记'),
       )
       const navToggle = h('button', {
-        class: 'wd-iconbtn wd-note-nav-toggle',
-        type: 'button',
-        title: '收起 / 展开分类目录',
-        'aria-label': '收起或展开分类目录',
-        'aria-expanded': String(S.ui.noteNavOpen !== false),
-        onClick: e => {
-          const btn = e.currentTarget
-          const bodyEl = btn.closest('.wd-lib-body')
-          const root = btn.closest('.wd-root')
-          const narrow = !!(root && root.getAttribute('data-narrow'))
-          if (narrow) {
-            // 窄窗口：分类栏是浮层抽屉，按钮只管临时开关，不改宽屏偏好
-            const open = bodyEl && !bodyEl.classList.contains('nav-drawer-open')
-            if (bodyEl) bodyEl.classList.toggle('nav-drawer-open', !!open)
-            btn.setAttribute('aria-expanded', String(!!open))
-            return
-          }
-          S.ui.noteNavOpen = S.ui.noteNavOpen === false
-          S.ui.leftOpen = S.ui.noteNavOpen
-          if (typeof panePrefs === 'object' && panePrefs) panePrefs.left = S.ui.leftOpen
-          saveUiPrefs()
-          if (bodyEl) {
-            bodyEl.classList.toggle('nav-collapsed', !S.ui.noteNavOpen)
-            bodyEl.classList.remove('nav-drawer-open')
-          }
-          btn.setAttribute('aria-expanded', String(S.ui.noteNavOpen))
-        },
+        class: 'wd-iconbtn wd-note-nav-toggle', type: 'button',
+        title: '展开 / 收起素材导航', 'aria-label': '展开或收起素材导航',
+        'aria-expanded': String(S.ui.leftOpen !== false),
+        onClick: e => toggleLibNavControl(e.currentTarget),
       }, ic('rows', 14))
       const shown = () => sortedNotes((typeof authorNotes === 'function' ? authorNotes() : S.data.notes).filter(n => notePassesFilter(n, S.ui.noteFilter.trim().toLowerCase())))
       const paintChips = () => {
@@ -1258,31 +1258,9 @@
       const clearBtn = h('button', { class: 'wd-linkbtn', title: '回到全部批注并清除所有筛选', onClick: () => { resetAnnoFilters(); paintNav(); renderList(); closeNoteNavDrawer() } }, '清除筛选')
       const navToggle = h('button', {
         class: 'wd-iconbtn wd-note-nav-toggle', type: 'button',
-        title: '收起 / 展开批注分类', 'aria-label': '收起或展开批注分类',
-        'aria-expanded': String(annoNavOpen !== false),
-        onClick: e => {
-          const btn = e.currentTarget
-          const bodyEl = btn.closest('.wd-lib-body')
-          const root = btn.closest('.wd-root')
-          const narrow = !!(root && root.getAttribute('data-narrow'))
-          if (narrow) {
-            const open = bodyEl && !bodyEl.classList.contains('nav-drawer-open')
-            if (bodyEl) bodyEl.classList.toggle('nav-drawer-open', !!open)
-            btn.setAttribute('aria-expanded', String(!!open))
-            return
-          }
-          annoNavOpen = annoNavOpen === false
-          S.ui.leftOpen = annoNavOpen
-          S.ui.noteNavOpen = annoNavOpen
-          S.ui.refNavOpen = annoNavOpen
-          if (typeof panePrefs === 'object' && panePrefs) panePrefs.left = annoNavOpen
-          saveUiPrefs()
-          if (bodyEl) {
-            bodyEl.classList.toggle('nav-collapsed', !annoNavOpen)
-            bodyEl.classList.remove('nav-drawer-open')
-          }
-          btn.setAttribute('aria-expanded', String(annoNavOpen))
-        },
+        title: '展开 / 收起批注导航', 'aria-label': '展开或收起批注导航',
+        'aria-expanded': String(S.ui.leftOpen !== false),
+        onClick: e => toggleLibNavControl(e.currentTarget),
       }, ic('rows', 14))
       const shown = () => sortedNotes(annotationNotes().filter(n => annoPassesFilter(n, S.ui.noteFilter.trim().toLowerCase())))
       const paintChips = () => {
@@ -1503,32 +1481,10 @@
       const scopeCount = h('span', { class: 'wd-note-scope-count' })
       const clearBtn = h('button', { class: 'wd-linkbtn', title: '回到全部文献并清除所有筛选', onClick: () => { resetRefFilters(); paintNav(); renderList(); closeNoteNavDrawer() } }, '清除筛选')
       const navToggle = h('button', {
-        class: 'wd-iconbtn wd-note-nav-toggle',
-        type: 'button',
-        title: '收起 / 展开文献分类',
-        'aria-label': '收起或展开文献分类',
-        'aria-expanded': String(S.ui.refNavOpen !== false),
-        onClick: e => {
-          const btn = e.currentTarget
-          const bodyEl = btn.closest('.wd-lib-body')
-          const root = btn.closest('.wd-root')
-          const narrow = !!(root && root.getAttribute('data-narrow'))
-          if (narrow) {
-            const open = bodyEl && !bodyEl.classList.contains('nav-drawer-open')
-            if (bodyEl) bodyEl.classList.toggle('nav-drawer-open', !!open)
-            btn.setAttribute('aria-expanded', String(!!open))
-            return
-          }
-          S.ui.refNavOpen = S.ui.refNavOpen === false
-          S.ui.leftOpen = S.ui.refNavOpen
-          if (typeof panePrefs === 'object' && panePrefs) panePrefs.left = S.ui.leftOpen
-          saveUiPrefs()
-          if (bodyEl) {
-            bodyEl.classList.toggle('nav-collapsed', !S.ui.refNavOpen)
-            bodyEl.classList.remove('nav-drawer-open')
-          }
-          btn.setAttribute('aria-expanded', String(S.ui.refNavOpen))
-        },
+        class: 'wd-iconbtn wd-note-nav-toggle', type: 'button',
+        title: '展开 / 收起文献导航', 'aria-label': '展开或收起文献导航',
+        'aria-expanded': String(S.ui.leftOpen !== false),
+        onClick: e => toggleLibNavControl(e.currentTarget),
       }, ic('rows', 14))
 
       // 筛选浮层内容（每次选择后重绘自身，浮层保持打开以便连续多选）

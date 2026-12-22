@@ -50,7 +50,24 @@
       const hit = currentDraftRoot()
       const body = rootEl && rootEl.querySelector('.wd-materials .wd-mat-body.is-plan')
       matPlanScrollMemo = { chapterId: hit ? hit.node.id : null, top: body ? (body.scrollTop || 0) : 0 }
+      if (S.ui.dockChat) { S.ui.dockChat = null; S.ui.libDetail = null }
       pinNoteToDock(noteId)
+    }
+
+    /** 批次 12：在 ③ 章节右栏停靠打开一段对话（点击大纲里的对话链接时用），关闭后回到右栏「大纲」页签。 */
+    function openPlanChatInDock(chatId) {
+      if (!chatId) return
+      const hit = currentDraftRoot()
+      const body = rootEl && rootEl.querySelector('.wd-materials .wd-mat-body.is-plan')
+      matPlanScrollMemo = { chapterId: hit ? hit.node.id : null, top: body ? (body.scrollTop || 0) : 0 }
+      if (typeof assistantV2YieldDockForPane === 'function') assistantV2YieldDockForPane()
+      S.ui.dockNote = null
+      S.ui.dockChat = chatId
+      S.ui.libDetail = { kind: 'chat', id: chatId }
+      S.ui.libTab = 'chats'
+      if (S.ui.rightOpen === false) { S.ui.rightOpen = true; if (typeof panePrefs === 'object' && panePrefs) panePrefs.right = true }
+      saveUiPrefs()
+      render()
     }
 
     /** ③ 章节右栏「规划」页：复用 ② 大纲的规划稿（各节规划正文 + 写作设定 + 行内笔记链接），下方附继承自上级的只读笔记。 */
@@ -449,13 +466,13 @@
 
     function materialsHeadTitle(tab) {
       if (tab === 'ai') return 'AI 助手'
-      if (tab === 'plan') return '规划'
+      if (tab === 'plan') return '大纲'
       if (tab === 'refs') return '文献'
       return '注释'
     }
     function materialsHeadTip(tab) {
       if (tab === 'ai') return 'AI 对话：问这一节（带当前章正文 / 规划 / 选中文字 / 挂接笔记与文献）或问我的笔记（带来源）'
-      if (tab === 'plan') return '当前范围的规划正文与行内笔记链接；点笔记在右栏打开，关闭回到规划'
+      if (tab === 'plan') return '当前范围的大纲：规划正文 + 行内笔记 / 批注 / 对话链接；点链接在右栏打开，关闭回到大纲'
       if (tab === 'refs') return '当前范围的可引文献'
       return '当前范围的注释'
     }
@@ -485,7 +502,7 @@
         scope: scopeLabel, scopeTitle: scopeTip,
         // 右栏所有页签都不再重复章节名：当前节在中间编辑区标题、左侧大纲高亮和正文小节标题里已经看得见。
         className: 'wd-side-head',
-        onClose: () => togglePane('right'), closeTitle: '收起右栏面板', closeKey: 'materials-right',
+        onClose: () => togglePane('right'), closeTitle: '收起右栏面板', side: 'right', closeKey: 'materials-right',
       })
       // 搜索即添加：只在「文献」页签出现（规划页有自己的「＋」挂笔记，不占搜索条）
       const searchInput = h('input', {
@@ -525,8 +542,8 @@
           onClick: () => { if (tabKey === key) return; S.ui.matTab = key; S.transient.citePinnedKeys = []; saveUiPrefs(); render() },
         }, icon ? ic(icon, 12) : null, h('span', null, label), (n === '' || n === null || n === undefined) ? null : h('span', { class: 'wd-mat-tab-n' }, String(n)))
         const showLegacyAi = !(typeof assistantV2Enabled === 'function' && assistantV2Enabled())
-        tabs = h('div', { class: 'wd-mat-tabs', role: 'tablist', 'aria-label': '本节参考：规划 / 文献 / 注释' + (showLegacyAi ? ' / AI' : '') },
-          tabBtn('plan', '规划', planN, 'pen', '写作规划（当前范围）：规划正文 + 行内笔记链接'),
+        tabs = h('div', { class: 'wd-mat-tabs', role: 'tablist', 'aria-label': '本节参考：大纲 / 文献 / 注释' + (showLegacyAi ? ' / AI' : '') },
+          tabBtn('plan', '大纲', planN, 'pen', '本节写作大纲（当前范围）：正文 + 行内笔记 / 批注 / 对话链接'),
           tabBtn('refs', '文献', refN, 'book', '本节可引文献'),
           tabBtn('comments', '注释', commentN, 'comment', '本节注释'),
           showLegacyAi ? tabBtn('ai', 'AI', '', 'spark', 'AI 对话：问这一节 / 问我的笔记') : null,

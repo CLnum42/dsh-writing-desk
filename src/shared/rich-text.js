@@ -85,6 +85,25 @@ function richPushInline(out, node) {
     out.push({ type: 'note_ref', attrs })
     return
   }
+  if (node.type === 'chat_ref') {
+    const chatId = String(node.attrs && node.attrs.chatId != null ? node.attrs.chatId : '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 120)
+    if (!chatId) return
+    const label = String(node.attrs && node.attrs.label != null ? node.attrs.label : '').replace(/[|[\]\n]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 240) || '对话'
+    out.push({ type: 'chat_ref', attrs: { chatId, label } })
+    return
+  }
+  if (node.type === 'anno_ref') {
+    const noteId = String(node.attrs && node.attrs.noteId != null ? node.attrs.noteId : '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 120)
+    if (!noteId) return
+    const label = String(node.attrs && node.attrs.label != null ? node.attrs.label : '').replace(/[|[\]\n]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300) || '批注'
+    const key = String(node.attrs && node.attrs.key != null ? node.attrs.key : '').replace(/[|[\]\n]/g, '').trim().slice(0, 200)
+    const locator = String(node.attrs && node.attrs.locator != null ? node.attrs.locator : '').replace(/[|[\]\n]/g, '').trim().slice(0, 60)
+    const attrs = { noteId, label }
+    if (key) attrs.key = key
+    if (locator) attrs.locator = locator
+    out.push({ type: 'anno_ref', attrs })
+    return
+  }
   if (node.type === 'math_inline') {
     const tex = String(node.attrs && node.attrs.tex != null ? node.attrs.tex : '').replace(/\n/g, ' ').trim().slice(0, 4000)
     if (tex) out.push({ type: 'math_inline', attrs: { tex } })
@@ -101,9 +120,9 @@ function richPushInline(out, node) {
 /** 把旧文档里以纯文本形式遗留的 [[cite:...]] / [[xref:...]] / [^n] 标记拆回结构化节点。 */
 function richExpandLegacyMarkers(text, marks) {
   const src = String(text == null ? '' : text)
-  if (!/\[\[cite:|\[\[xref:|\[\[note:|\[\^\d/.test(src)) return [{ type: 'text', text: src, marks }]
+  if (!/\[\[cite:|\[\[xref:|\[\[note:|\[\[chat:|\[\[anno:|\[\^\d/.test(src)) return [{ type: 'text', text: src, marks }]
   const out = []
-  const re = /\[\[cite:([^\[\]\n]+)\]\]|\[\[xref:([^|[\]\n]+)\|([^\[\]\n]*)\]\]|\[\^(\d{1,4})\]|\[\[note:([^|[\]\n]+)\|([^\[\]\n]*)(?:\|([^\[\]\n]*))?\]\]/g
+  const re = /\[\[cite:([^\[\]\n]+)\]\]|\[\[xref:([^|[\]\n]+)\|([^\[\]\n]*)\]\]|\[\^(\d{1,4})\]|\[\[note:([^|[\]\n]+)\|([^\[\]\n]*)(?:\|([^\[\]\n]*))?\]\]|\[\[chat:([^|[\]\n]+)\|([^\[\]\n]*)\]\]|\[\[anno:([^|[\]\n]+)\|([^\[\]\n]*)(?:\|([^\[\]\n]*)(?:\|([^\[\]\n]*))?)?\]\]/g
   let last = 0
   let m
   while ((m = re.exec(src))) {
@@ -132,6 +151,13 @@ function richExpandLegacyMarkers(text, marks) {
       const attrs = { noteId: m[5], label: m[6] || '笔记' }
       if (m[7]) attrs.source = m[7]
       out.push({ type: 'note_ref', attrs })
+    } else if (m[8] !== undefined) {
+      out.push({ type: 'chat_ref', attrs: { chatId: m[8], label: m[9] || '对话' } })
+    } else if (m[10] !== undefined) {
+      const attrs = { noteId: m[10], label: m[11] || '批注' }
+      if (m[12]) attrs.key = m[12]
+      if (m[13]) attrs.locator = m[13]
+      out.push({ type: 'anno_ref', attrs })
     }
     last = re.lastIndex
   }
@@ -154,7 +180,7 @@ function richNormalizeInline(nodes, budget) {
       for (const piece of richExpandLegacyMarkers(text, raw.marks)) richPushInline(out, piece)
     } else if (raw.type === 'hard_break') {
       richPushInline(out, { type: 'hard_break' })
-    } else if (raw.type === 'comment_ref' || raw.type === 'note_ref' || raw.type === 'citation' || raw.type === 'xref' || raw.type === 'math_inline') {
+    } else if (raw.type === 'comment_ref' || raw.type === 'note_ref' || raw.type === 'chat_ref' || raw.type === 'anno_ref' || raw.type === 'citation' || raw.type === 'xref' || raw.type === 'math_inline') {
       richPushInline(out, raw)
     } else if (raw.type === 'paragraph' || raw.type === 'heading') {
       // 容错：块节点误放进行内时拍平为文本
@@ -425,7 +451,7 @@ export function richDocIsEmpty(doc) {
   const walk = nodes => (nodes || []).every(n => {
     if (!n) return true
     if (n.type === 'text') return !String(n.text || '').trim()
-    if (n.type === 'hard_break' || n.type === 'horizontal_rule' || n.type === 'comment_ref' || n.type === 'note_ref' || n.type === 'citation' || n.type === 'xref' || n.type === 'figure' || n.type === 'table_caption' || n.type === 'table_note' || n.type === 'math_inline' || n.type === 'math_block') return false
+    if (n.type === 'hard_break' || n.type === 'horizontal_rule' || n.type === 'comment_ref' || n.type === 'note_ref' || n.type === 'chat_ref' || n.type === 'anno_ref' || n.type === 'citation' || n.type === 'xref' || n.type === 'figure' || n.type === 'table_caption' || n.type === 'table_note' || n.type === 'math_inline' || n.type === 'math_block') return false
     return walk(n.content)
   })
   return walk(d.content)
@@ -446,6 +472,20 @@ function richInlineToMarkdown(nodes) {
       const lb = String(n.attrs && n.attrs.label || '笔记')
       const sc = String(n.attrs && n.attrs.source || '')
       out += `[[note:${id}|${lb}${sc ? `|${sc}` : ''}]]`
+      continue
+    }
+    if (n.type === 'chat_ref') {
+      const id = String(n.attrs && n.attrs.chatId || '')
+      const lb = String(n.attrs && n.attrs.label || '对话')
+      out += `[[chat:${id}|${lb}]]`
+      continue
+    }
+    if (n.type === 'anno_ref') {
+      const id = String(n.attrs && n.attrs.noteId || '')
+      const lb = String(n.attrs && n.attrs.label || '批注')
+      const key = String(n.attrs && n.attrs.key || '')
+      const loc = String(n.attrs && n.attrs.locator || '')
+      out += `[[anno:${id}|${lb}${key || loc ? `|${key}` : ''}${loc ? `|${loc}` : ''}]]`
       continue
     }
     if (n.type === 'citation') {
@@ -757,6 +797,22 @@ function richInlineNodesToHtml(nodes) {
       out += `<span class="wd-rd-note" data-note-ref="1" data-note-id="${id}" data-note-label="${lb}" data-note-source="${sc}">${lb}</span>`
       continue
     }
+    if (n.type === 'chat_ref') {
+      const esc = v => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+      const id = esc(n.attrs && n.attrs.chatId)
+      const lb = esc(n.attrs && n.attrs.label || '对话')
+      out += `<span class="wd-rd-chat" data-chat-ref="1" data-chat-id="${id}" data-chat-label="${lb}">${lb}</span>`
+      continue
+    }
+    if (n.type === 'anno_ref') {
+      const esc = v => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+      const id = esc(n.attrs && n.attrs.noteId)
+      const lb = esc(n.attrs && n.attrs.label || '批注')
+      const key = String(n.attrs && n.attrs.key || '')
+      const loc = String(n.attrs && n.attrs.locator || '')
+      out += `<span class="wd-rd-anno" data-anno-ref="1" data-anno-id="${id}" data-anno-label="${lb}"${key ? ` data-anno-key="${esc(key)}"` : ''}${loc ? ` data-anno-locator="${esc(loc)}"` : ''}>${lb}</span>`
+      continue
+    }
     if (n.type === 'citation') {
       const esc = v => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
       const key = esc(n.attrs && n.attrs.key)
@@ -893,6 +949,27 @@ function richParseInlineMd(text, activeMarks = []) {
         const attrs = { noteId: m[1], label: m[2] || '笔记' }
         if (m[3]) attrs.source = m[3]
         richPushInline(out, { type: 'note_ref', attrs })
+        i += m[0].length
+        continue
+      }
+    }
+    if (ch === '[' && s.startsWith('[[chat:', i)) {
+      const m = /^\[\[chat:([^|[\]\n]+)\|([^\[\]\n]*)\]\]/.exec(s.slice(i))
+      if (m) {
+        flush()
+        richPushInline(out, { type: 'chat_ref', attrs: { chatId: m[1], label: m[2] || '对话' } })
+        i += m[0].length
+        continue
+      }
+    }
+    if (ch === '[' && s.startsWith('[[anno:', i)) {
+      const m = /^\[\[anno:([^|[\]\n]+)\|([^\[\]\n]*)(?:\|([^\[\]\n]*)(?:\|([^\[\]\n]*))?)?\]\]/.exec(s.slice(i))
+      if (m) {
+        flush()
+        const attrs = { noteId: m[1], label: m[2] || '批注' }
+        if (m[3]) attrs.key = m[3]
+        if (m[4]) attrs.locator = m[4]
+        richPushInline(out, { type: 'anno_ref', attrs })
         i += m[0].length
         continue
       }

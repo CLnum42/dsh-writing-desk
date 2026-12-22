@@ -95,6 +95,17 @@
         h('span', { class: 'wd-draft-words' }, editorFootWordLabel(words, target)),
         target ? h('span', { class: 'wd-draft-progress', title: `目标 ${target} 字，已完成 ${pct}%` }, h('i', { style: { width: `${pct}%` } })) : null,
         h('span', { class: 'grow' }),
+        // 批次 12：下一节极简入口（不遮挡正文；原纸面吸底预览条已移除）
+        o.next ? h('button', {
+          class: 'wd-next-sec-mini', type: 'button',
+          title: `跳到下一节：${o.next.label}（⌥↓）`,
+          dataset: { nextChapterPreview: o.next.id },
+          onClick: e => { if (e && e.preventDefault) e.preventDefault(); if (typeof o.next.onClick === 'function') o.next.onClick() },
+        },
+          h('span', { class: 'wd-next-sec-mini-k' }, '下节'),
+          h('span', { class: 'wd-next-sec-mini-t' }, o.next.label),
+          ic('right', 11),
+        ) : null,
         o.sessionTimer ? h('span', { class: 'wd-session-timer', 'aria-live': 'off', title: '本次进入本节后的会话计时（只安静记录，不打扰写作；切到别的章节重新计时）' }, typeof writingSessionLabel === 'function' ? writingSessionLabel() : '') : null,
         h('span', {
           class: 'wd-draft-issues wd-issue-link',

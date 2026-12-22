@@ -11,7 +11,7 @@
  */
 
 const ZOTERO_SHOT_PLACEHOLDER_RE = /^\[图片批注(?:\s*[·•]\s*p\.\s*([^\]]+?))?\]$/
-const ZOTERO_INLINE_ATOMS = new Set(['hard_break', 'citation', 'note_ref', 'comment_ref', 'xref', 'math_inline'])
+const ZOTERO_INLINE_ATOMS = new Set(['hard_break', 'citation', 'note_ref', 'chat_ref', 'anno_ref', 'comment_ref', 'xref', 'math_inline'])
 
 function zInlineIsAtom(n) {
   return !!n && ZOTERO_INLINE_ATOMS.has(n.type)

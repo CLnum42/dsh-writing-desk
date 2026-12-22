@@ -63,7 +63,7 @@ function maskDraft(draft) {
   const masks = [
     /```[\s\S]*?(?:```|$)/g,
     /~~~[\s\S]*?(?:~~~|$)/g,
-    /\[\[(?:cite|xref|note|figure|tablecap|tablenote):[^\]\n]*\]\]/g,
+    /\[\[(?:cite|xref|note|chat|anno|figure|tablecap|tablenote):[^\]\n]*\]\]/g,
     /`[^`\n]*`/g,
     /\]\([^)\s]+\)/g,
   ]

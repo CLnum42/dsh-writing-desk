@@ -330,7 +330,7 @@
         title: tabTitle, titleTitle: `${tabTitle} · 全稿（检查 / 文献 / 注释）`,
         scope: '全稿', scopeTitle: '范围：全稿（当前项目所有章节）',
         className: 'wd-side-head',
-        onClose: () => togglePane('right'), closeTitle: '收起右栏面板', closeKey: 'body-right',
+        onClose: () => togglePane('right'), closeTitle: '收起右栏面板', side: 'right', closeKey: 'body-right',
       })
       const tabs = renderBodyRightTabs()
       let content

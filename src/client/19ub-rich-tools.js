@@ -596,8 +596,22 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
     if (ch && ch.id) openChapterHistoryModal(ch.id)
     else toast('当前没有打开的章节', 'warn')
   }
-  const moreBtn = richToolbarButton(ic('more', 14), '更多编辑操作（查找 / 清除格式 / 链接 / 修订历史）', () => {
-    openRichToolbarMenu(moreBtn, [
+  // 批次 12：工具条只占一行；放不下的按钮收进「⋯」菜单（排在最前，与原来的查找 / 链接 / 修订历史合并）
+  let overflowed = []
+  let overflowReady = false
+  const moreTitleBase = '更多编辑操作（查找 / 清除格式 / 链接 / 修订历史）'
+  const buildMoreItems = () => {
+    const items = []
+    if (overflowed.length) {
+      items.push({ heading: '工具条放不下的按钮' })
+      for (const b of overflowed) {
+        const label = b.getAttribute('data-rich-overflow-label') || String(b.textContent || '').trim() || '按钮'
+        const desc = b.getAttribute('data-rich-overflow-desc') || b.getAttribute('title') || ''
+        items.push({ label, desc, disabled: !!b.disabled, action: () => { try { b.click() } catch { /* ignore */ } } })
+      }
+      items.push({ separator: true })
+    }
+    items.push(
       { label: '查找 / 替换…', desc: o.findDesc || '在当前章节里查找、替换（⌘F）', action: runFind },
       { label: '清除格式', desc: '清除所选文字的格式', action: cmd('clear') },
       { label: '链接…', desc: '给选中文字添加或修改超链接', action: () => {
@@ -606,7 +620,11 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
       } },
       { separator: true },
       { label: '本章修订历史…', desc: '找回误改 / 误删前的内容', action: runHistory },
-    ], { label: '更多编辑操作', restoreFocus })
+    )
+    return items
+  }
+  const moreBtn = richToolbarButton(ic('more', 14), moreTitleBase, () => {
+    openRichToolbarMenu(moreBtn, buildMoreItems(), { label: '更多编辑操作', restoreFocus })
   }, null, 'wd-rich-icon')
   moreBtn.setAttribute('data-rich-action', 'more')
   moreBtn.setAttribute('aria-haspopup', 'menu')
@@ -735,7 +753,93 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
     toolsGroup,
     ctxBar,
   )
-  return { el: bar, paint }
+
+  /* ── 批次 12：工具条始终单行，放不下的按钮收进「⋯」菜单 ──
+   * 分组顺序（从左到右保持稳定）：文字格式（B / I / H2 / H3 / 引用块 / 列表）｜学术插入（注释 / 引用 / 插入，笔记本模式为「笔记」）｜⋯
+   * 空间不足时的保留优先级：B I H2 H3 → 注释 / 引用 / 插入（或笔记）→ 引用块 / 无序 / 有序（最容易被收进 ⋯）。 */
+  const OV_LABELS = { bold: '加粗', italic: '斜体', h2: '二级标题', h3: '三级标题', quote: '引用块', bullet: '无序列表', ordered: '有序列表' }
+  const styleBtns = Array.from(styleGroup.querySelectorAll ? styleGroup.querySelectorAll('.wd-rich-tool') : [])
+  for (const b of styleBtns) {
+    const c = b.getAttribute('data-rich-cmd') || ''
+    b.setAttribute('data-rich-overflow-label', OV_LABELS[c] || String(b.textContent || '').trim() || '按钮')
+    b.setAttribute('data-rich-overflow-desc', b.getAttribute('title') || '')
+  }
+  const tagOv = (b, label, desc) => {
+    if (!b) return
+    b.setAttribute('data-rich-overflow-label', label)
+    if (desc) b.setAttribute('data-rich-overflow-desc', desc)
+  }
+  tagOv(commentBtn, '注释', '在选区末尾插入注释标记并编辑内容')
+  tagOv(refBtn, '引用', '插入文献引用或文内交叉引用')
+  tagOv(insertBtn, '插入', '表格 / 图片 / 公式 / Zotero 截图')
+  tagOv(noteBtn, '笔记链接', '从项目笔记中勾选并插入笔记链接')
+  const overflowButtons = Array.from(bar.querySelectorAll ? bar.querySelectorAll('.wd-rich-tool') : []).filter(b => b !== moreBtn)
+  const byCmd = c => overflowButtons.find(b => b.getAttribute('data-rich-cmd') === c) || null
+  const keepOrder = planMode
+    ? [byCmd('bold'), byCmd('italic'), byCmd('h2'), byCmd('h3'), noteBtn, byCmd('quote'), byCmd('bullet'), byCmd('ordered')]
+    : [byCmd('bold'), byCmd('italic'), byCmd('h2'), byCmd('h3'), commentBtn, refBtn, insertBtn, byCmd('quote'), byCmd('bullet'), byCmd('ordered')]
+  const hideCandidates = keepOrder.filter(Boolean).slice().reverse()
+  const isOverflowedEl = el => !!(el && el.classList && el.classList.contains('is-overflowed'))
+  const sepsOf = () => (bar.children ? Array.from(bar.children) : []).filter(el => el && el.classList && el.classList.contains('wd-rich-sep'))
+  const syncSeps = () => {
+    const kids = bar.children ? Array.from(bar.children) : []
+    kids.forEach((el, i) => {
+      if (!el || !el.classList || !el.classList.contains('wd-rich-sep')) return
+      const vis = g => {
+        if (!g || !g.querySelectorAll) return false
+        return Array.from(g.querySelectorAll('.wd-rich-tool')).some(b => !isOverflowedEl(b))
+      }
+      el.classList.toggle('is-overflowed', !(vis(kids[i - 1]) && vis(kids[i + 1])))
+    })
+  }
+  let ro = null
+  const relayout = () => {
+    if (ro && !bar.isConnected) { try { ro.disconnect() } catch { /* ignore */ } ro = null; return }
+    const cw = bar.clientWidth || 0
+    if (!cw) return
+    for (const b of overflowButtons) { b.classList.remove('is-overflowed'); b.removeAttribute('aria-hidden') }
+    for (const sp of sepsOf()) sp.classList.remove('is-overflowed')
+    const hidden = new Set()
+    if (bar.scrollWidth > cw + 1) {
+      for (const b of hideCandidates) {
+        b.classList.add('is-overflowed')
+        b.setAttribute('aria-hidden', 'true')
+        hidden.add(b)
+        syncSeps()
+        if (bar.scrollWidth <= cw + 1) break
+      }
+    }
+    syncSeps()
+    overflowed = overflowButtons.filter(b => hidden.has(b))
+    overflowReady = true
+    const tip = overflowed.length
+      ? `更多（含工具条放不下的 ${overflowed.length} 项，以及查找 / 清除格式 / 链接 / 修订历史）`
+      : moreTitleBase
+    moreBtn.setAttribute('title', tip)
+    moreBtn.setAttribute('aria-label', tip)
+  }
+  const scheduleRelayout = () => {
+    try {
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(relayout)
+      else setTimeout(relayout, 0)
+    } catch { try { setTimeout(relayout, 0) } catch { /* ignore */ } }
+  }
+  scheduleRelayout()
+  try {
+    if (typeof ResizeObserver === 'function') {
+      ro = new ResizeObserver(() => { try { relayout() } catch { /* ignore */ } })
+      ro.observe(bar)
+    } else if (typeof window !== 'undefined' && window.addEventListener) {
+      const onResize = () => {
+        if (!bar.isConnected) { try { window.removeEventListener('resize', onResize) } catch { /* ignore */ } return }
+        relayout()
+      }
+      window.addEventListener('resize', onResize)
+    }
+  } catch { /* ignore */ }
+  // 在第一次测量完成前，菜单仍可打开（overflowed 为空，只列固定项）
+  void overflowReady
+  return { el: bar, paint, relayout }
 }
 
 function buildRichChapterToolbar(handle, chapter, paintRef, extraClass) {

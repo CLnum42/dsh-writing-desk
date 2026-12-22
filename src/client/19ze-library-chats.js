@@ -546,26 +546,10 @@
       const clearBtn = h('button', { class: 'wd-linkbtn', title: '回到全部对话并清除搜索', dataset: { chatClear: '1' }, onClick: () => { S.ui.chatFilter = ''; S.ui.chatScope = 'all'; search.value = ''; paintNav(); renderList() } }, '清除筛选')
       // 对话对象筛选（按对象）已上移到左栏 section；栏头右端只留类别主操作「新建对话」+ 出错时的「重新读取」
       const navToggle = h('button', {
-        class: 'wd-iconbtn wd-note-nav-toggle', type: 'button', title: '收起 / 展开对话分类', 'aria-label': '收起或展开对话分类',
-        'aria-expanded': String(S.ui.noteNavOpen !== false),
-        onClick: e => {
-          const btn = e.currentTarget
-          const bodyEl = btn.closest('.wd-lib-body')
-          const root = btn.closest('.wd-root')
-          const narrow = !!(root && root.getAttribute('data-narrow'))
-          if (narrow) {
-            const open = bodyEl && !bodyEl.classList.contains('nav-drawer-open')
-            if (bodyEl) bodyEl.classList.toggle('nav-drawer-open', !!open)
-            btn.setAttribute('aria-expanded', String(!!open))
-            return
-          }
-          S.ui.noteNavOpen = S.ui.noteNavOpen === false
-          S.ui.leftOpen = S.ui.noteNavOpen
-          if (typeof panePrefs === 'object' && panePrefs) panePrefs.left = S.ui.leftOpen
-          if (typeof saveUiPrefs === 'function') saveUiPrefs()
-          if (bodyEl) { bodyEl.classList.toggle('nav-collapsed', !S.ui.noteNavOpen); bodyEl.classList.remove('nav-drawer-open') }
-          btn.setAttribute('aria-expanded', String(S.ui.noteNavOpen))
-        },
+        class: 'wd-iconbtn wd-note-nav-toggle', type: 'button',
+        title: '展开 / 收起对话导航', 'aria-label': '展开或收起对话导航',
+        'aria-expanded': String(S.ui.leftOpen !== false),
+        onClick: e => { if (typeof toggleLibNavControl === 'function') toggleLibNavControl(e.currentTarget) },
       }, ic('rows', 14))
 
       const banner = h('div', { class: 'wd-chats-banner', dataset: { chatBanner: '1' }, style: { display: 'none' } })
