@@ -163,6 +163,7 @@
       aiSendFullText: true,     // 默认允许 ④ 全文对话把全稿正文送给模型
       aiRetainChats: true,      // 是否随项目保存 / 恢复 AI 对话历史（关闭则仅当前会话内存，切项目即清空）
       assistantWorkspaceV2: true, // R6：项目级助手工作区默认开启；关闭回退旧 AI 抽屉与旧入口
+      autoPrepareFulltext: true,  // 文献全文 2.0：打开项目后自动准备文字层 / EPUB 派生全文（不 OCR、不上传）
       // #8 导出默认（导出弹窗初始化时读取，可在弹窗里逐次覆盖）
       exportFormat: 'docx',     // 'docx' | 'md'
       exportScope: 'all',       // 'all' | 'current' | 'selected'
@@ -211,6 +212,7 @@
         if (typeof raw.aiSendFullText === 'boolean') out.aiSendFullText = raw.aiSendFullText
         if (typeof raw.aiRetainChats === 'boolean') out.aiRetainChats = raw.aiRetainChats
         if (typeof raw.assistantWorkspaceV2 === 'boolean') out.assistantWorkspaceV2 = raw.assistantWorkspaceV2
+        if (typeof raw.autoPrepareFulltext === 'boolean') out.autoPrepareFulltext = raw.autoPrepareFulltext
         if (raw.exportFormat === 'docx' || raw.exportFormat === 'md') out.exportFormat = raw.exportFormat
         if (['all', 'current', 'selected'].includes(raw.exportScope)) out.exportScope = raw.exportScope
         if (typeof raw.exportUseProfile === 'boolean') out.exportUseProfile = raw.exportUseProfile

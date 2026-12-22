@@ -223,7 +223,7 @@ const targetOf = attKey => Ft.findProjectAttachment(effRefs(), attKey)
 /* ── 1. 设置存取与脱敏 ── */
 {
   const def = Ft.getOcrSettings(store)
-  check('默认设置为「仅文字层（不上传）」、无 Key', def.engine === 'text-layer-only' && def.hasKey === false && def.keyMasked === '' && def.batchPages === 24 && def.concurrency === 2 && def.confirmMode === 'each', def)
+  check('默认设置为「自动（本机优先）」，无 Key', def.engine === 'auto' && def.hasKey === false && def.keyMasked === '' && def.batchPages === 24 && def.concurrency === 2 && def.confirmMode === 'each', def)
   const saved = Ft.updateOcrSettings(store, { engine: 'deepseek', apiKey: srv.apiKey, baseUrl, batchPages: 5, concurrency: 2 })
   check('保存后安全视图带掩码、不含明文 Key', saved.hasKey === true && saved.keyMasked === 'sk-…abcd' && !JSON.stringify(saved).includes(srv.apiKey) && saved.engine === 'deepseek', saved)
   const rawFile = fs.readFileSync(OcrSettings.ocrSettingsFile(dataDir), 'utf8')
@@ -249,21 +249,26 @@ const targetOf = attKey => Ft.findProjectAttachment(effRefs(), attKey)
 /* ── 2. 确认门：未确认不发任何网络请求 ── */
 {
   srv.reset('ok')
-  // 引擎为「仅文字层」→ 显式 OCR 被拒
+  // 行内显式选引擎不受「扫描版识别策略」限制，但仍必须过确认门（不自动上传）
   Ft.updateOcrSettings(store, { engine: 'text-layer-only' })
-  let e1 = null
-  try { await Ft.extractAttachment(store, targetOf('ATTOCRB').ref, targetOf('ATTOCRB').att, { mode: 'deepseek-ocr', projectId: pid }) } catch (e) { e1 = e }
-  check('引擎为仅文字层时显式 OCR → 400 且零请求', e1 && e1.status === 400 && /仅文字层/.test(e1.message) && srv.calls.length === 0, e1 && e1.message)
-  // 引擎 deepseek 但没 Key → 400
+  const ncExplicit = await Ft.extractAttachment(store, targetOf('ATTOCRB').ref, targetOf('ATTOCRB').att, { mode: 'deepseek-ocr', projectId: pid })
+  check('策略=关闭时显式选云端识别 → 仍走确认门（needsConfirm，零请求）', ncExplicit.status === 'needsConfirm' && ncExplicit.pages === 5 && srv.calls.length === 0, ncExplicit)
+  // 没配 Key + 显式 deepseek → 400
   Ft.updateOcrSettings(store, { engine: 'deepseek', clearKey: true })
   let e2 = null
   try { await Ft.extractAttachment(store, targetOf('ATTOCRB').ref, targetOf('ATTOCRB').att, { mode: 'deepseek-ocr', projectId: pid }) } catch (e) { e2 = e }
   check('没配 Key 时显式 OCR → 400 提示配置', e2 && e2.status === 400 && /API Key/.test(e2.message) && srv.calls.length === 0)
   // text-layer-only 下 auto 落到扫描版 → needsOcr，零请求
-  let e3 = null
   Ft.updateOcrSettings(store, { engine: 'text-layer-only', apiKey: srv.apiKey })
   const autoRes = await Ft.extractAttachment(store, targetOf('ATTOCRB').ref, targetOf('ATTOCRB').att, { mode: 'auto', projectId: pid })
   check('仅文字层 + auto 扫描版 → needsOcr 且零请求', autoRes.status === 'needsOcr' && srv.calls.length === 0)
+  // auto 策略（默认）：本机 OCR 可用 → 直接入队本机识别（免费、零云端请求）；等它完成再继续
+  Ft.updateOcrSettings(store, { engine: 'auto' })
+  const autoLocal = await Ft.extractAttachment(store, targetOf('ATTOCRB').ref, targetOf('ATTOCRB').att, { mode: 'auto', projectId: pid })
+  check('自动策略 + 本机 OCR 可用 → 扫描版直接走本机识别（不询问、零云端请求）', autoLocal.status === 'running' && autoLocal.purpose === 'tesseract' && srv.calls.length === 0, autoLocal)
+  const autoLocalDone = await waitJob(autoLocal.jobId)
+  check('自动策略本机识别任务完成并写入 local-ocr 全文', autoLocalDone.state === 'done' && Ft.readFulltext(store, 'ATTOCRB')?.meta.extractor === 'local-ocr' && srv.calls.length === 0, autoLocalDone)
+  Ft.deleteFulltext(store, 'ATTOCRB')
   // deepseek + Key，未确认 → needsConfirm（带页数/费用/批大小），零请求
   Ft.updateOcrSettings(store, { engine: 'deepseek' })
   const nc = await Ft.extractAttachment(store, targetOf('ATTOCRA').ref, targetOf('ATTOCRA').att, { mode: 'deepseek-ocr', projectId: pid })
@@ -543,17 +548,19 @@ const targetOf = attKey => Ft.findProjectAttachment(effRefs(), attKey)
   check('detectLocalOcr：检测到 tesseract 与 pdftoppm，语言包优先 chi_sim+eng', det.available === true && det.tesseract === true && det.pdftoppm === true && det.langParam.includes('chi_sim') && det.langParam.includes('eng'), det)
   const v0 = Ft.getOcrSettings(store)
   check('设置视图：带 localOcr 可用性，但 engine 仍为 deepseek', v0.engine === 'deepseek' && v0.localOcr && v0.localOcr.available === true && v0.localOcr.langs.includes('chi_sim'), v0.localOcr)
-  // 引擎不是 local-ocr 时显式 mode=local-ocr 被拒
-  let errLocal = null
-  try { await Ft.extractAttachment(store, targetOf('ATTOCRF').ref, targetOf('ATTOCRF').att, { mode: 'local-ocr', projectId: pid }) } catch (e) { errLocal = e }
-  check('引擎非本机时显式 mode=local-ocr → 400 提示先切换引擎', !!errLocal && errLocal.status === 400 && /本机 OCR/.test(errLocal.message), errLocal && errLocal.message)
+  // 行内显式选本机 OCR：不受策略（当前 deepseek）限制，免费直接入队、零云端请求
+  Ft.deleteFulltext(store, 'ATTOCRF')
+  srv.reset('ok')
+  const rLocalExplicit = await Ft.extractAttachment(store, targetOf('ATTOCRF').ref, targetOf('ATTOCRF').att, { mode: 'local-ocr', projectId: pid })
+  check('策略为 DeepSeek 时显式 mode=local-ocr → 直接入队（本机免费，不询问）', rLocalExplicit.status === 'running' && rLocalExplicit.purpose === 'tesseract' && srv.calls.length === 0, rLocalExplicit)
+  const dLocalExplicit = await waitJob(rLocalExplicit.jobId)
+  check('显式本机识别任务完成并写入 local-ocr 全文', dLocalExplicit.state === 'done' && Ft.readFulltext(store, 'ATTOCRF').meta.extractor === 'local-ocr', dLocalExplicit)
 
   const view = Ft.updateOcrSettings(store, { engine: 'local-ocr' })
   check('设置可切到 local-ocr（引擎枚举含 local-ocr，且返回 localOcr 可用性）', view.engine === 'local-ocr' && view.localOcr.available === true, view.engine)
-  // 引擎为 local-ocr 时显式 deepseek-ocr → 400 提示切换
-  let errCloud = null
-  try { await Ft.extractAttachment(store, targetOf('ATTOCRF').ref, targetOf('ATTOCRF').att, { mode: 'deepseek-ocr', projectId: pid }) } catch (e) { errCloud = e }
-  check('引擎为本机时显式 mode=deepseek-ocr → 400 提示切回 DeepSeek OCR', !!errCloud && errCloud.status === 400 && /本机 OCR/.test(errCloud.message), errCloud && errCloud.message)
+  // 策略为本机时，行内显式选云端 → 仍走确认门，零请求
+  const ncCloud = await Ft.extractAttachment(store, targetOf('ATTOCRF').ref, targetOf('ATTOCRF').att, { mode: 'deepseek-ocr', projectId: pid })
+  check('策略为本机时显式 mode=deepseek-ocr → 仍走确认门（needsConfirm，零云端请求）', ncCloud.status === 'needsConfirm' && srv.calls.length === 0, ncCloud)
 
   Ft.deleteFulltext(store, 'ATTOCRF')
   srv.reset('ok')
@@ -652,16 +659,18 @@ exit 0
     parsed.length === 2 && parsed[0].page === 1 && parsed[0].text === '## 一、问题\n\n甲，乙。\n丙。' && parsed[1].page === 2 && parsed[1].text === '第二页', parsed)
 
   // 17.3 引擎栅栏
-  Ft.updateOcrSettings(store, { engine: 'deepseek' })
-  let errM0 = null
-  try { await Ft.extractAttachment(store, targetOf('ATTOCRF').ref, targetOf('ATTOCRF').att, { mode: 'mineru', projectId: pid }) } catch (e) { errM0 = e }
-  check('MinerU：引擎非 MinerU 时显式 mode=mineru → 400 提示先切换引擎', !!errM0 && errM0.status === 400 && /切换到 MinerU/.test(errM0.message), errM0 && errM0.message)
+  // 17.3 行内显式选择不受扫描版策略限制：策略为 DeepSeek 时选 MinerU 也能直接入队（本机免费）；选云端仍走确认门
+  Ft.deleteFulltext(store, 'ATTOCRF')
+  srv.reset('ok')
+  const rMExplicit = await Ft.extractAttachment(store, targetOf('ATTOCRF').ref, targetOf('ATTOCRF').att, { mode: 'mineru', projectId: pid })
+  check('MinerU：策略为 DeepSeek 时显式 mode=mineru 仍可直接入队（行内选择）', rMExplicit.status === 'running' && rMExplicit.purpose === 'mineru' && !!rMExplicit.jobId, rMExplicit)
+  const dMExplicit = await waitJob(rMExplicit.jobId)
+  check('显式 MinerU 入队任务完成并写入 mineru 全文', dMExplicit.state === 'done' && Ft.readFulltext(store, 'ATTOCRF').meta.extractor === 'mineru' && srv.calls.length === 0, dMExplicit)
 
   const vSet = Ft.updateOcrSettings(store, { engine: 'mineru' })
   check('设置可切到 mineru 引擎', vSet.engine === 'mineru' && vSet.mineru.available === true, vSet.engine)
-  let errCloudM = null
-  try { await Ft.extractAttachment(store, targetOf('ATTOCRF').ref, targetOf('ATTOCRF').att, { mode: 'deepseek-ocr', projectId: pid }) } catch (e) { errCloudM = e }
-  check('MinerU：显式 deepseek-ocr 时引擎为 MinerU → 400 提示先切回 DeepSeek OCR', !!errCloudM && errCloudM.status === 400 && /MinerU/.test(errCloudM.message), errCloudM && errCloudM.message)
+  const ncCloudM = await Ft.extractAttachment(store, targetOf('ATTOCRF').ref, targetOf('ATTOCRF').att, { mode: 'deepseek-ocr', projectId: pid })
+  check('MinerU 策略下显式 deepseek-ocr → 仍走确认门（needsConfirm，零云端请求）', ncCloudM.status === 'needsConfirm' && srv.calls.length === 0, ncCloudM)
 
   // 17.4 路径失效：显式 → 400；auto → needsOcr 带原因
   Ft.updateOcrSettings(store, { mineruPath: path.join(tmp, 'gone-mineru') })

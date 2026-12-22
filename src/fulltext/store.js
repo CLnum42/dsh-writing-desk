@@ -1,20 +1,21 @@
 /**
- * 文献全文派生层 · 缓存读写（P0）。
+ * 文献全文派生层 · 缓存读写（schema 2 / 2.0）。
  *
- * 目录：<dataDir>/derived/fulltext/<attachmentKey>/
- *   meta.json    清单与质量信息（最后写入 —— 有 meta 才算完整）
- *   pages.json   分段数组 [{ page, heading, chars, text }]（PDF 按页 / EPUB 按标题分段）
- *   doc.md       阅读层用的规范正文；PDF 每页前写一行 <!-- wd:page:N -->，EPUB 原样拼接
+ * 目录：<dataDir>/derived/fulltext/<docId>/
+ *   doc.md     唯一正文（规范 Markdown；PDF 每页前一行 <!-- wd:page:N -->，EPUB 原样拼接）
+ *   meta.json  清单 / 目录 / 质量报告（最后写入 —— 有 meta 才算完整）
+ * 不再单独存 pages.json：分段在读取时由 doc.md 按页锚（unit=page）或标题（unit=section）即时派生。
+ * 旧 schema 1 缓存（meta.json + pages.json）首次读取时自动迁移为 schema 2（不丢 OCR 缓存）。
  *
  * 派生缓存是「可再生产物」：不进项目备份包、不进 Git（.gitignore 排除 derived/），
- * 删掉后可按需重转。attachmentKey 是 Zotero 附件 key（全局唯一），跨项目复用。
+ * 删掉后可按需重转。
  */
 import fs from 'node:fs'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 
-export const FULLTEXT_SCHEMA = 1
-export const SAFE_ATTACHMENT_KEY = /^[A-Za-z0-9]{1,64}$/
+export const FULLTEXT_SCHEMA = 2
+export const SAFE_ATTACHMENT_KEY = /^[A-Za-z0-9_-]{1,64}$/
 
 export function derivedRoot(dataDir) {
   return path.join(String(dataDir || ''), 'derived')
@@ -60,20 +61,98 @@ export function buildDocMarkdown(pages) {
   return out.join('\n\n').trimEnd() + '\n'
 }
 
+const HEADING_RE = /^(#{1,6})\s+(.+?)\s*#*\s*$/
+const PAGE_ANCHOR_RE = /^<!--\s*wd:page:(\d+)\s*-->\s*$/
+
+function lastHeadingOf(lines) {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const m = HEADING_RE.exec(String(lines[i] || '').trim())
+    if (m) return m[2].replace(/[*_`]/g, '').trim().slice(0, 160)
+  }
+  return null
+}
+
+/**
+ * 由 doc.md 派生分段：
+ *   unit=page    → 按 <!-- wd:page:N --> 页锚切分
+ *   unit=section → 按 Markdown 标题切分（与 splitMarkdownSections 同构）
+ */
+export function pagesFromMarkdown(markdown, unit = 'page') {
+  const text = String(markdown || '').replace(/\r\n?/g, '\n')
+  if (!text.trim()) return []
+  const lines = text.split('\n')
+  const out = []
+  if (unit === 'section') {
+    let cur = { heading: null, lines: [] }
+    const flush = () => {
+      const body = cur.lines.join('\n').trim()
+      if (body) out.push({ page: null, heading: cur.heading, chars: body.length, text: body })
+    }
+    for (const line of lines) {
+      const m = HEADING_RE.exec(line.trim())
+      if (m) {
+        flush()
+        cur = { heading: m[2].replace(/[*_`]/g, '').trim().slice(0, 160), lines: [line] }
+      } else cur.lines.push(line)
+    }
+    flush()
+    return out
+  }
+  let cur = null
+  const flushPage = () => {
+    if (!cur) return
+    const body = cur.lines.join('\n').trim()
+    if (body || cur.page != null) {
+      out.push({ page: cur.page, heading: lastHeadingOf(cur.lines), chars: body.length, text: body })
+    }
+  }
+  for (const line of lines) {
+    const m = PAGE_ANCHOR_RE.exec(line.trim())
+    if (m) {
+      flushPage()
+      cur = { page: Number(m[1]), lines: [] }
+    } else {
+      if (!cur) cur = { page: null, lines: [] }
+      cur.lines.push(line)
+    }
+  }
+  flushPage()
+  // 没写页锚（容错旧文档 / 单段文本）：整篇作为一段
+  if (!out.length && text.trim()) return [{ page: 1, heading: lastHeadingOf(lines), chars: text.trim().length, text: text.trim() }]
+  return out
+}
+
+function migrateSchema1(dataDir, attachmentKey, dir, meta) {
+  const pages = readJsonFile(path.join(dir, 'pages.json'), null)
+  if (!Array.isArray(pages) || !pages.length) return null
+  const saved = writeFulltext(dataDir, attachmentKey, { meta: { ...meta }, pages })
+  return saved.meta
+}
+
 export function readMeta(dataDir, attachmentKey) {
   const dir = fulltextDir(dataDir, attachmentKey)
   if (!dir) return null
   const meta = readJsonFile(path.join(dir, 'meta.json'), null)
   if (!meta || typeof meta !== 'object') return null
-  if (meta.schema !== FULLTEXT_SCHEMA) return null
-  return meta
+  if (meta.schema === FULLTEXT_SCHEMA) return meta
+  if (meta.schema === 1) {
+    try { return migrateSchema1(dataDir, attachmentKey, dir, meta) } catch { return null }
+  }
+  return null
 }
 
 export function readPages(dataDir, attachmentKey) {
   const dir = fulltextDir(dataDir, attachmentKey)
   if (!dir) return null
-  const pages = readJsonFile(path.join(dir, 'pages.json'), null)
-  return Array.isArray(pages) ? pages : null
+  const meta = readMeta(dataDir, attachmentKey)
+  if (!meta) {
+    const legacy = readJsonFile(path.join(dir, 'pages.json'), null)
+    return Array.isArray(legacy) ? legacy : null
+  }
+  const markdown = readDocMarkdown(dataDir, attachmentKey)
+  if (markdown == null) return null
+  const pages = pagesFromMarkdown(markdown, meta.unit || 'page')
+  return pages.length ? pages : null
 }
 
 export function readDocMarkdown(dataDir, attachmentKey) {
@@ -86,8 +165,8 @@ export function readDocMarkdown(dataDir, attachmentKey) {
   }
 }
 
-/** 写一整套缓存：pages.json → doc.md → meta.json（meta 最后写，作为完整标记）。 */
-export function writeFulltext(dataDir, attachmentKey, { meta, pages }) {
+/** 写一整套缓存：doc.md → meta.json（meta 最后写，作为完整标记）。 */
+export function writeFulltext(dataDir, attachmentKey, { meta, pages, markdown }) {
   const dir = fulltextDir(dataDir, attachmentKey)
   if (!dir) throw new Error('无效的附件标识')
   fs.mkdirSync(dir, { recursive: true })
@@ -97,18 +176,21 @@ export function writeFulltext(dataDir, attachmentKey, { meta, pages }) {
     chars: String(seg.text || '').length,
     text: String(seg.text || ''),
   }))
-  const markdown = buildDocMarkdown(cleanPages)
+  const docMd = typeof markdown === 'string' ? markdown : buildDocMarkdown(cleanPages)
   const fullMeta = {
     ...meta,
     schema: FULLTEXT_SCHEMA,
     attachmentKey,
-    pages: cleanPages.length,
-    chars: cleanPages.reduce((n, s) => n + s.chars, 0),
+    unit: meta.unit || 'page',
+    pages: cleanPages.length || (Number(meta.pages) || 0),
+    pageCount: Number(meta.pageCount) || (meta.unit === 'section' ? (cleanPages.length || Number(meta.pages) || 0) : (cleanPages.length || Number(meta.pages) || 0)),
+    toc: Array.isArray(meta.toc) ? meta.toc : [],
+    chars: docMd.replace(/\s+/g, '').length,
   }
-  atomicWrite(path.join(dir, 'pages.json'), JSON.stringify(cleanPages))
-  atomicWrite(path.join(dir, 'doc.md'), markdown)
+  atomicWrite(path.join(dir, 'doc.md'), docMd)
   atomicWrite(path.join(dir, 'meta.json'), JSON.stringify(fullMeta, null, 1))
-  return { meta: fullMeta, markdown, pages: cleanPages }
+  try { fs.rmSync(path.join(dir, 'pages.json'), { force: true }) } catch { /* legacy cleanup */ }
+  return { meta: fullMeta, markdown: docMd, pages: cleanPages }
 }
 
 export function removeFulltext(dataDir, attachmentKey) {

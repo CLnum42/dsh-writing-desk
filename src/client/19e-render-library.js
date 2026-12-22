@@ -1783,9 +1783,12 @@
           h('div', { class: 's' },
             h('span', null, `${workers.slice(0, 2).join(', ') || '佚名'} · ${fmtRefDate(r.date)}`),
             h('span', { class: 'wd-badge', title: r.itemType || '' }, refTypeLabel(r.itemType)),
-            typeof refHasConvertedFulltext === 'function' && refHasConvertedFulltext(r.key)
-              ? h('span', { class: 'wd-badge wd-badge-accent', title: '已有可读的派生全文：点开这篇文献的详情，在「附件全文」里点「读全文」' }, '全文')
-              : null,
+            (() => {
+              const ftBadge = typeof refFulltextListBadge === 'function' ? refFulltextListBadge(r.key) : null
+              if (!ftBadge) return null
+              const toneCls = ftBadge.tone === 'accent' ? ' wd-badge-accent' : ftBadge.tone === 'warn' ? ' wd-badge-warn' : ''
+              return h('span', { class: 'wd-badge' + toneCls, title: ftBadge.title }, ftBadge.label)
+            })(),
             r.status === 'leftProject' ? h('span', { class: 'wd-badge wd-badge-warn', title: '仍在你 Zotero 的文献库里，只是不在本项目绑定的集合中；保留在资料池，引用不受影响；移回集合后下次同步自动恢复' }, '已移出项目集合') : null,
             r.status === 'missing' ? h('span', { class: 'wd-badge wd-badge-err', title: 'Zotero 里已查不到这条文献（可能已移入回收站或删除）；记录与引用都保留，恢复条目后下次同步自动回到正常' }, '已不在 Zotero') : null,
             r.attachmentChangedAt ? h('span', { class: 'wd-badge wd-badge-warn', title: ({ replaced: 'PDF 附件已更换：旧批注的打开链接会改为打开文献条目，不再跳旧 PDF', removed: '有附件被移除：旧批注的打开链接可能改为打开文献条目，请核对', modified: '附件大小或类型有变，可能已重新识别或增删页：已导入的批注页码可能偏移，请核对', added: '新增了附件；已导入的批注与截图不受影响' })[r.attachmentChangeKind] || '附件有变化，请核对附件与批注位置' }, r.attachmentChangeKind === 'modified' ? '附件可能有变' : '附件已变更') : null,

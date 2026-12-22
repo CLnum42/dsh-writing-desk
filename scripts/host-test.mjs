@@ -3354,7 +3354,7 @@ console.log('zotero import unit ok')
 
   const rr = await J('POST', `/projects/${r4pid}/assistant/retrieve`, { query: '紫藤花架 园林叙事', object: { kind: 'project' } })
   const rec = rr.receipt
-  if (!rec || rec.version !== 'r4-keyword-v2' || !String(rec.indexVersion || '').startsWith('r4idx_')) throw new Error('R4 retrieve 回执版本 / 索引版本不符：' + JSON.stringify(rr).slice(0, 400))
+  if (!rec || rec.version !== 'r5-fulltext-sections' || !String(rec.indexVersion || '').startsWith('r4idx_')) throw new Error('R4 retrieve 回执版本 / 索引版本不符：' + JSON.stringify(rr).slice(0, 400))
   if (!rec.included.length || rec.included.length > 6 || rec.candidates.length > 12 || rec.budget.usedChars !== rec.included.reduce((n, r) => n + r.chars, 0)) throw new Error('R4 retrieve 预算字段不符：' + JSON.stringify(rec.budget))
   if (!rec.candidates.every(r => r.sourceType && r.sourceId && r.chunkId && r.locator && r.excerpt && String(r.excerptHash || '').length === 64)) throw new Error('R4 retrieve 回执缺定位字段：' + JSON.stringify(rec.candidates[0]))
   if (!rec.included.some(r => r.sourceType === 'note') || !rec.included.some(r => r.sourceType === 'annotation')
@@ -3633,8 +3633,22 @@ printf '# Chapter One\\n\\nEpub alpha paragraph with unique-word-epub.\\n\\n# Ch
   if (!doc1.markdown.includes('<!-- wd:page:1 -->') || !doc1.markdown.includes('<!-- wd:page:2 -->') || !doc1.markdown.includes('<!-- wd:page:3 -->')
     || !doc1.markdown.includes('methodology-fulltext-word') || doc1.refTitle !== '生成式 AI 与翻译研究' || doc1.pdfKey !== 'FTATT1') throw new Error('fulltext doc 内容不符：' + JSON.stringify(doc1).slice(0, 300))
 
-  const ex2 = await J('POST', `/projects/${ftpid}/fulltext/extract`, { attachmentKey: 'FTATT2' })
-  if (ex2.status !== 'needsOcr' || fs.existsSync(`${dataDir}/derived/fulltext/FTATT2`)) throw new Error('扫描版 extract 应返回 needsOcr 且不写缓存：' + JSON.stringify(ex2))
+  // 后台准备 / 手动「立即准备」都带 textOnly：扫描版返回 needsOcr，不替用户发起 OCR
+  const ex2 = await J('POST', `/projects/${ftpid}/fulltext/extract`, { attachmentKey: 'FTATT2', textOnly: true })
+  if (ex2.status !== 'needsOcr' || fs.existsSync(`${dataDir}/derived/fulltext/FTATT2`)) throw new Error('扫描版 extract(textOnly) 应返回 needsOcr 且不写缓存：' + JSON.stringify(ex2))
+  // 零点击准备：summary 概览 + prepare 批量补齐文字层 / EPUB，不改动扫描版、不联网
+  const sum0 = await J('GET', `/projects/${ftpid}/fulltext/status?summary=1`)
+  const s0By = Object.fromEntries((sum0.items || []).map(i => [i.attachmentKey, i.status]))
+  if (!sum0.summary || sum0.summary.total !== 4 || s0By.FTATT4 !== 'extractable' || s0By.FTATT2 !== 'needsOcr') {
+    throw new Error('fulltext summary 初态不符：' + JSON.stringify({ s0By, summary: sum0.summary }).slice(0, 300))
+  }
+  const prepRes = await J('POST', `/projects/${ftpid}/fulltext/prepare`, { limit: 4 })
+  if (!prepRes || !(prepRes.prepared >= 1) || Number(prepRes.remaining) !== 0) throw new Error('fulltext prepare 结果不符：' + JSON.stringify(prepRes).slice(0, 300))
+  const sum1 = await J('GET', `/projects/${ftpid}/fulltext/status?summary=1`)
+  const s1By = Object.fromEntries(sum1.items.map(i => [i.attachmentKey, i.status]))
+  if (s1By.FTATT4 !== 'converted' || s1By.FTATT2 !== 'needsOcr' || sum1.summary.todo !== 0) throw new Error('fulltext prepare 后概览不符：' + JSON.stringify({ s1By, summary: sum1.summary }))
+  const prepRes2 = await J('POST', `/projects/${ftpid}/fulltext/prepare`, { limit: 4 })
+  if (prepRes2.prepared !== 0 || prepRes2.remaining !== 0) throw new Error('fulltext prepare 应幂等：' + JSON.stringify(prepRes2))
 
   const ex3 = await J('POST', `/projects/${ftpid}/fulltext/extract`, { attachmentKey: 'FTATT3' })
   if (ex3.status !== 'converted' || ex3.meta?.extractor !== 'epub-pandoc' || ex3.meta?.unit !== 'section') throw new Error('EPUB extract 结果不符：' + JSON.stringify(ex3))
@@ -3644,7 +3658,7 @@ printf '# Chapter One\\n\\nEpub alpha paragraph with unique-word-epub.\\n\\n# Ch
   let bad400 = 0, bad404 = 0, badDoc404 = 0
   try { await J('POST', `/projects/${ftpid}/fulltext/extract`, {}) } catch (e) { bad400 = /400/.test(e.message) ? 400 : 0 }
   try { await J('POST', `/projects/${ftpid}/fulltext/extract`, { attachmentKey: 'ATTAAA' }) } catch (e) { bad404 = /404/.test(e.message) ? 404 : 0 }
-  try { await J('GET', `/projects/${ftpid}/fulltext/doc?attachmentKey=FTATT4`) } catch (e) { badDoc404 = /404/.test(e.message) ? 404 : 0 }
+  try { await J('GET', `/projects/${ftpid}/fulltext/doc?attachmentKey=FTATT2`) } catch (e) { badDoc404 = /404/.test(e.message) ? 404 : 0 }
   if (bad400 !== 400 || bad404 !== 404 || badDoc404 !== 404) throw new Error(`fulltext 错误码不符：400=${bad400} 404=${bad404} doc404=${badDoc404}`)
 
   // refFulltext 进检索：正文独有词命中第 2 页，回执带页码 locator；持久索引缓存落盘
@@ -3697,7 +3711,7 @@ printf '# Chapter One\\n\\nEpub alpha paragraph with unique-word-epub.\\n\\n# Ch
     const ocrBase = `http://127.0.0.1:${ocrHttp.address().port}`
     try {
       const s0 = await J('GET', '/fulltext/settings')
-      if (s0.engine !== 'text-layer-only' || s0.hasKey !== false || 'apiKey' in s0) throw new Error('OCR 默认设置不符：' + JSON.stringify(s0))
+      if (s0.engine !== 'auto' || s0.hasKey !== false || 'apiKey' in s0) throw new Error('OCR 默认设置不符：' + JSON.stringify(s0))
       const s1 = await J('PUT', '/fulltext/settings', { engine: 'deepseek', apiKey: ocrSrv.key, baseUrl: ocrBase, batchPages: 5, concurrency: 2 })
       if (s1.engine !== 'deepseek' || s1.hasKey !== true || s1.keyMasked !== 'sk-…abcd' || JSON.stringify(s1).includes(ocrSrv.key)) throw new Error('OCR 设置保存后安全视图不符：' + JSON.stringify(s1))
       const s2 = await J('GET', '/fulltext/settings')
@@ -3748,6 +3762,70 @@ printf '# Chapter One\\n\\nEpub alpha paragraph with unique-word-epub.\\n\\n# Ch
     }
   }
 
+  /* ── P3：项目资料走同一全文层（/fulltext/status?fileId / extract {fileId} / doc?docId=file-* / locate 链接路径） ── */
+  {
+    const fp = (await J('POST', '/projects', { name: '资料全文接口测试' })).project.id
+    const b64 = txt => Buffer.from(txt, 'utf8').toString('base64')
+    const upTxt = await J('POST', `/projects/${fp}/files`, { name: 'notes.txt', relPath: 'notes.txt', mime: 'text/plain', dataBase64: b64('第一段资料笔记\n\n第二段 unique-http-file-token') })
+    const upHtml = await J('POST', `/projects/${fp}/files`, { name: 'page.html', relPath: 'page.html', mime: 'text/html', dataBase64: b64('<html><body><p>html</p></body></html>') })
+    const upPdf = await J('POST', `/projects/${fp}/files`, { name: 'report.pdf', relPath: 'report.pdf', mime: 'application/pdf', dataBase64: b64('OK') })
+    const fidTxt = upTxt.file.id, fidHtml = upHtml.file.id, fidPdf = upPdf.file.id
+
+    const fsum0 = await J('GET', `/projects/${fp}/fulltext/status?summary=1`)
+    if (!fsum0.filesSummary || fsum0.filesSummary.total !== 3 || fsum0.filesSummary.todo !== 3 || fsum0.filesSummary.converted !== 0) {
+      throw new Error('P3 filesSummary 初态不符：' + JSON.stringify(fsum0.filesSummary))
+    }
+    const fst0 = await J('GET', `/projects/${fp}/fulltext/status?fileId=${fidTxt}`)
+    if (!fst0.file || fst0.file.status !== 'extractable' || fst0.file.docId !== `file-${fidTxt}`) throw new Error('P3 资料状态不符：' + JSON.stringify(fst0.file))
+
+    const exTxt = await J('POST', `/projects/${fp}/fulltext/extract`, { fileId: fidTxt, mode: 'auto', textOnly: true })
+    if (exTxt.status !== 'converted' || exTxt.docId !== `file-${fidTxt}` || exTxt.meta.extractor !== 'plain-text') throw new Error('P3 资料 TXT 提取不符：' + JSON.stringify(exTxt))
+
+    const fdoc = await J('GET', `/projects/${fp}/fulltext/doc?docId=file-${fidTxt}`)
+    if (fdoc.source !== 'project-file' || fdoc.fileId !== fidTxt || fdoc.pdfKey !== '' || !String(fdoc.markdown || '').includes('unique-http-file-token')) {
+      throw new Error('P3 资料全文读取不符：' + JSON.stringify({ source: fdoc.source, pdfKey: fdoc.pdfKey, md: String(fdoc.markdown || '').slice(0, 80) }))
+    }
+
+    // prepare 同时覆盖资料（HTML / PDF）：3 份资料此时只剩 HTML 与 PDF 未准备
+    const prepP = await J('POST', `/projects/${fp}/fulltext/prepare`, { limit: 4 })
+    const fsum1 = await J('GET', `/projects/${fp}/fulltext/status?summary=1`)
+    if (prepP.filesPrepared !== 2 || fsum1.filesSummary.converted !== 3 || fsum1.filesSummary.todo !== 0) {
+      throw new Error('P3 prepare 应自动准备项目资料：' + JSON.stringify({ prepP, files: fsum1.filesSummary }))
+    }
+    const fdocPdf = await J('GET', `/projects/${fp}/fulltext/doc?fileId=${fidPdf}`)
+    if (fdocPdf.fileId !== fidPdf || !String(fdocPdf.markdown || '').includes('<!-- wd:page:1 -->')) throw new Error('P3 PDF 资料全文应带页锚：' + String(fdocPdf.markdown || '').slice(0, 80))
+
+    // 检索：项目资料的派生全文进入 fileChunk
+    const rP = await J('POST', `/projects/${fp}/assistant/retrieve`, { query: 'unique-http-file-token', object: { kind: 'project' } })
+    if (!rP.receipt.included.some(r => r.sourceType === 'fileChunk' && r.sourceId === fidTxt)) {
+      throw new Error('P3 检索应命中项目资料派生全文：' + JSON.stringify(rP.receipt.included.map(r => [r.sourceType, r.sourceId])))
+    }
+
+    // 删除资料全文缓存（按 fileId）→ 再读 404
+    await J('DELETE', `/projects/${fp}/fulltext/doc`, { fileId: fidTxt })
+    let gone404 = false
+    try { await J('GET', `/projects/${fp}/fulltext/doc?docId=file-${fidTxt}`) } catch (e) { gone404 = /404/.test(e.message) }
+    if (!gone404) throw new Error('P3 删除资料全文缓存后再读应 404')
+
+    // 链接文件路径兜底：Zotero storage 里没有的附件，指定本机绝对路径后可提取
+    const linkedPdf = path.join(ftBin, 'linked-elsewhere.pdf')
+    fs.writeFileSync(linkedPdf, 'OK')
+    ftStore.saveRefs(ftpid, ftStore.getRefs(ftpid).concat([
+      { key: 'FTREF5', itemType: 'book', title: '链接路径书', attachments: [{ key: 'FTATT5', filename: 'gone.pdf', contentType: 'application/pdf' }], pdfKey: 'FTATT5' },
+    ]))
+    const beforeLoc = await J('GET', `/projects/${ftpid}/fulltext/status?attachmentKey=FTATT5`)
+    if (!beforeLoc.attachments[0] || beforeLoc.attachments[0].status !== 'missing') throw new Error('P3 locate 前应为 missing：' + JSON.stringify(beforeLoc.attachments))
+    const loc = await J('POST', `/projects/${ftpid}/fulltext/locate`, { attachmentKey: 'FTATT5', filePath: linkedPdf })
+    if (!loc.located || loc.attachment.status !== 'extractable' || loc.located.filePath !== linkedPdf) throw new Error('P3 locate 后应为 extractable：' + JSON.stringify(loc.attachment))
+    const exLoc = await J('POST', `/projects/${ftpid}/fulltext/extract`, { attachmentKey: 'FTATT5', mode: 'auto' })
+    if (exLoc.status !== 'converted') throw new Error('P3 链接路径附件应可提取：' + JSON.stringify(exLoc))
+    const afterLoc = await J('GET', `/projects/${ftpid}/fulltext/status?attachmentKey=FTATT5`)
+    if (afterLoc.attachments[0].status !== 'converted') throw new Error('P3 链接路径附件提取后应为 converted：' + JSON.stringify(afterLoc.attachments[0]))
+    let locRelErr = ''
+    try { await J('POST', `/projects/${ftpid}/fulltext/locate`, { attachmentKey: 'FTATT5', filePath: 'relative.pdf' }) } catch (e) { locRelErr = e.message }
+    if (!/400/.test(locRelErr)) throw new Error('P3 locate 相对路径应 400：' + locRelErr)
+  }
+
   // 归档只读：归档后不允许发起提取（409 PROJECT_ARCHIVED），但读状态仍可
   await J('PATCH', `/projects/${ftpid}`, { archivedAt: new Date().toISOString() })
   let archStatus = 0, archCode = ''
@@ -3766,7 +3844,8 @@ printf '# Chapter One\\n\\nEpub alpha paragraph with unique-word-epub.\\n\\n# Ch
   const cleanedDerived = await J('DELETE', '/derived')
   if (!cleanedDerived.removed || fs.existsSync(`${dataDir}/derived`)) throw new Error('DELETE /derived 应清空派生缓存')
   const rrAfterClean = await J('POST', `/projects/${ftpid}/assistant/retrieve`, { query: 'methodology-fulltext-word', object: { kind: 'project' } })
-  if (rrAfterClean.receipt.included.some(r => r.sourceType === 'refFulltext')) throw new Error('清空 derived 后不应再有全文命中')
+  if (!rrAfterClean.receipt.included.some(r => r.sourceType === 'refFulltext')) throw new Error('清空 derived 后，检索前兜底应自动重建文字层全文并命中')
+  if (fs.existsSync(`${dataDir}/derived/fulltext/FTATT2`)) throw new Error('清空 derived 后，扫描版 OCR 缓存不应被兜底自动重跑')
   delete process.env.PDFTOTEXT_PATH
   delete process.env.WRITING_DESK_PANDOC_PATH
   console.log('fulltext p0 api + retrieval + derived clean ok')

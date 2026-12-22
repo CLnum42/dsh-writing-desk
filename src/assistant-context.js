@@ -22,7 +22,7 @@ export const ASSISTANT_PINS_LIMIT = 20
 export const ASSISTANT_READ_MAX_REQUESTS = 3
 export const READABLE_KINDS = Object.freeze(['chapter', 'plan', 'note', 'annotation', 'ref', 'refFulltext', 'fileChunk'])
 export const READ_MATERIAL_CHARS = Object.freeze({
-  chapter: 2400, plan: 1200, note: 1200, annotation: 1200, ref: 800, refFulltext: 1200, fileChunk: 1200,
+  chapter: 2400, plan: 1200, note: 1200, annotation: 1200, ref: 800, refFulltext: 2000, fileChunk: 1200,
 })
 export const READABLE_KIND_LABELS = Object.freeze({
   chapter: '章节正文', plan: '章节规划', note: '笔记', annotation: '批注', ref: '文献', refFulltext: '文献全文', fileChunk: '资料',
@@ -76,12 +76,20 @@ export function collectAssistantContextData(store, pid) {
   const refs = (typeof store.getEffectiveRefs === 'function' ? store.getEffectiveRefs(pid) : (store.getRefs ? store.getRefs(pid) : [])) || []
   const files = ((store.getFiles && store.getFiles(pid)) || []).map(f => {
     let text = ''
-    try { text = store.getFileText ? (store.getFileText(pid, f.id) || '') : '' } catch { /* 附件可能已删 */ }
+    try {
+      text = typeof Fulltext.bestTextForProjectFile === 'function' ? (Fulltext.bestTextForProjectFile(store, pid, f) || '') : (store.getFileText ? (store.getFileText(pid, f.id) || '') : '')
+    } catch { /* 附件可能已删 */ }
     return { id: f.id, name: f.name || f.fileName || f.storedName || '资料', text }
   }).filter(f => f.id && cleanText(f.text).trim())
   let fulltexts = []
-  try { fulltexts = Fulltext.collectFulltextsForRetrieval(store, refs) || [] } catch { fulltexts = [] }
-  return { project, chapters, notes, refs, files, fulltexts }
+  try { fulltexts = Fulltext.collectFulltextsForRetrieval(store, refs, { projectId: pid }) || [] } catch { fulltexts = [] }
+  // P2：全文准备概况（已备 / 待识别扫描版 / 待准备），供项目地图显示与未识别扫描版提示
+  let fulltextSummary = null
+  try {
+    const got = Fulltext.fulltextSummary(store, refs, { projectId: pid })
+    if (got && got.summary) fulltextSummary = got.summary
+  } catch { fulltextSummary = null }
+  return { project, chapters, notes, refs, files, fulltexts, fulltextSummary }
 }
 
 /**
@@ -90,7 +98,7 @@ export function collectAssistantContextData(store, pid) {
  * 返回 { text, mapVersion, readable, counts }。
  */
 export function buildAssistantProjectMap({
-  project = {}, chapters = [], notes = [], refs = [], files = [], fulltexts = [],
+  project = {}, chapters = [], notes = [], refs = [], files = [], fulltexts = [], fulltextSummary = null,
   object = null, pins = [], maxChars = PROJECT_MAP_MAX_CHARS,
 } = {}) {
   const limit = Math.max(500, Math.min(PROJECT_MAP_MAX_CHARS, Math.round(Number(maxChars)) || PROJECT_MAP_MAX_CHARS))
@@ -113,6 +121,8 @@ export function buildAssistantProjectMap({
   const allFiles = (Array.isArray(files) ? files : []).filter(f => f && f.id && cleanText(f.text).trim())
   const allFt = (Array.isArray(fulltexts) ? fulltexts : []).filter(ft => ft && ft.attachmentKey && Array.isArray(ft.segments) && ft.segments.some(s => s && cleanText(s.text).trim()))
   const ftKeys = new Set(allFt.map(ft => String(ft.attachmentKey)))
+  const ftNeedsOcr = Number(fulltextSummary && fulltextSummary.needsOcr) || 0
+  const ftTodo = Number(fulltextSummary && fulltextSummary.todo) || 0
 
   // 当前对象落点（章节 / 子树 / 选区 → 章节；笔记 → 挂接它的章节）
   let targetChapterId = ''
@@ -219,7 +229,7 @@ export function buildAssistantProjectMap({
     '章节结构：',
     ...treeLines,
     objectLine,
-    `素材概况：笔记 ${noteOnly.length} 条｜批注 ${annotations.length} 条｜文献 ${allRefs.length} 篇（${allFt.length} 篇有全文）｜资料 ${allFiles.length} 个${fileTitles.length ? `（${fileTitles.join('、')}${allFiles.length > fileTitles.length ? '…' : ''}）` : ''}`,
+    `素材概况：笔记 ${noteOnly.length} 条｜批注 ${annotations.length} 条｜文献 ${allRefs.length} 篇（${allFt.length} 篇有全文${ftNeedsOcr > 0 ? `｜${ftNeedsOcr} 篇扫描版待识别` : ''}${ftTodo > 0 ? `｜${ftTodo} 篇待准备` : ''}）｜资料 ${allFiles.length} 个${fileTitles.length ? `（${fileTitles.join('、')}${allFiles.length > fileTitles.length ? '…' : ''}）` : ''}`,
     `挂接 / 相关笔记（${noteTitles.length}/${linkedNotes.length} 篇）：${noteTitles.join('、') || '（无）'}`,
     `有全文的文献（${ftLines.length}/${allFt.length} 篇）：${ftLines.join('、') || '（无）'}`,
     `已钉住：${pinLabels.join('、') || '（无）'}`,
@@ -261,7 +271,7 @@ export function buildAssistantProjectMap({
     readable,
     counts: {
       chapters: topCount, sections: totalSections, chars: totalChars, notes: noteOnly.length, annotations: annotations.length,
-      refs: allRefs.length, fulltexts: allFt.length, files: allFiles.length, readable: readable.length,
+      refs: allRefs.length, fulltexts: allFt.length, fulltextNeedsOcr: ftNeedsOcr, fulltextTodo: ftTodo, files: allFiles.length, readable: readable.length,
     },
   }
 }
@@ -290,11 +300,39 @@ function fulltextSegmentFor(ft, locator) {
   const segs = (Array.isArray(ft && ft.segments) ? ft.segments : []).filter(s => s && cleanText(s.text).trim())
   if (!segs.length) return null
   const loc = cleanText(locator || '')
+  if (!loc) return segs[0]
+  // P2 页范围：第 3–5 页 / 第3页至第5页 / p.3-5 → 合并多页（带页锚，便于分辨来源页）
+  const rm = loc.match(/第?\s*(\d+)\s*页?\s*(?:[-–—~至到]\s*第?\s*(\d+)\s*页?)/) || loc.match(/\bp{1,2}\.?\s*(\d+)\s*[-–—]\s*(\d+)\b/i)
+  if (rm) {
+    const from = Number(rm[1]); const to = Number(rm[2])
+    if (to > from) {
+      const hits = segs.filter(s => { const pg = Number(s.page); return Number.isFinite(pg) && pg >= from && pg <= to })
+      if (hits.length) {
+        const heading = hits.map(h => h.heading).filter(Boolean)[0] || null
+        return { page: from, pageEnd: to, heading, text: hits.map(h => `<!-- wd:page:${h.page} -->\n${h.text}`).join('\n\n') }
+      }
+    }
+  }
   const m = loc.match(/第\s*(\d+)\s*页/)
   if (m) {
     const page = Number(m[1])
     const hit = segs.find(s => Number(s.page) === page)
     if (hit) return hit
+    // 单页没命中：取最近的页（容错「第 12 页」写在 10 页文档上）
+    const withPage = segs.filter(s => Number.isFinite(Number(s.page)))
+    if (withPage.length) {
+      let best = withPage[0]
+      for (const s of withPage) if (Math.abs(Number(s.page) - page) < Math.abs(Number(best.page) - page)) best = s
+      return best
+    }
+  }
+  // P2 小节：§标题 / 标题（结构化全文或 EPUB 章节）
+  const secTitle = loc.replace(/^§\s*/, '').replace(/^第\s*\d+\s*[章节]\s*/, '').trim()
+  if (secTitle) {
+    const exact = segs.find(s => s.heading && cleanText(s.heading) === secTitle)
+    if (exact) return exact
+    const partial = segs.find(s => s.heading && (cleanText(s.heading).includes(secTitle) || secTitle.includes(cleanText(s.heading))))
+    if (partial) return partial
   }
   return segs[0]
 }

@@ -140,18 +140,12 @@
       { panel: 'export', label: '页脚页码', text: '导出 页码 页脚', key: 'export.pageNumbers' },
       { panel: 'export', label: '导出后自动打开', text: '导出 打开 自动', key: 'export.openAfter' },
       { panel: 'export', label: '旧模板', text: '导出 模板 标准 学位论文 投稿稿件' },
-      { panel: 'fulltext', label: 'OCR 引擎', text: '全文 文献 PDF EPUB 扫描版 OCR 引擎 DeepSeek 仅文字层 不上传 本机 tesseract 离线 免费 MinerU mineru magic-pdf 外部 CLI 复杂版式', key: 'fulltext.engine' },
-      { panel: 'fulltext', label: '本机 OCR（tesseract）', text: '本机 OCR tesseract pdftoppm 离线 免费 语言包 chi_sim eng 检测 可用' },
+      { panel: 'fulltext', label: '自动准备文献全文', text: '全文 文献 PDF EPUB 自动 准备 后台 零点击 文字层 派生 Markdown 缓存', key: 'fulltext.autoPrepare' },
+      { panel: 'fulltext', label: '扫描版识别', text: '全文 文献 PDF 扫描版 OCR 识别 自动 本机 tesseract 离线 免费 云端 DeepSeek 仅文字层 不上传 MinerU 外部 CLI 复杂版式', key: 'fulltext.engine' },
+      { panel: 'fulltext', label: 'DeepSeek OCR API Key', text: 'DeepSeek OCR API Key 密钥 sk 上传 识别 清除 测试连接', key: 'fulltext.apiKey' },
+      { panel: 'fulltext', label: '清理全文缓存', text: '全文 缓存 派生 derived 清理 磁盘 占用 统计 重建', key: 'fulltext.cache' },
+      { panel: 'fulltext', label: '检索增强（向量检索）', text: '向量检索 Embedding 语义召回 混合召回 RRF Ollama OpenAI 兼容 bge-m3 端点 模型 API Key 测试连接 默认关', key: 'fulltext.embedding' },
       { panel: 'fulltext', label: 'MinerU 路径（外部 CLI）', text: 'MinerU mineru magic-pdf 外部 CLI 可执行文件 路径 复杂版式 PDF 识别 免费', key: 'fulltext.mineruPath' },
-      { panel: 'fulltext', label: '向量检索（Embedding 混合召回）', text: '向量检索 Embedding 语义召回 混合召回 RRF Ollama OpenAI 兼容 bge-m3 端点 模型 API Key 测试连接 默认关', key: 'fulltext.embedding' },
-      { panel: 'fulltext', label: '上传前确认', text: '全文 OCR 上传 确认 每次 本项目不再提示 费用 计费 隐私', key: 'fulltext.confirmMode' },
-      { panel: 'fulltext', label: 'DeepSeek OCR API Key', text: 'DeepSeek OCR API Key 密钥 sk 上传 识别 清除', key: 'fulltext.apiKey' },
-      { panel: 'fulltext', label: 'DeepSeek OCR Base URL', text: 'DeepSeek OCR Base URL 接口 地址 代理 api.deepseek.com', key: 'fulltext.baseUrl' },
-      { panel: 'fulltext', label: 'OCR 识别模式', text: 'DeepSeek OCR 识别模式 纯文本 text_recognition 富版面 rich_layout 两栏', key: 'fulltext.purpose' },
-      { panel: 'fulltext', label: '每批页数', text: 'DeepSeek OCR 每批页数 批次 拆分 batchPages', key: 'fulltext.batchPages' },
-      { panel: 'fulltext', label: 'OCR 并发数', text: 'DeepSeek OCR 并发 同时 批次 concurrency', key: 'fulltext.concurrency' },
-      { panel: 'fulltext', label: '测试 DeepSeek OCR 连接', text: 'DeepSeek OCR 测试 探活 连接 鉴权' },
-      { panel: 'fulltext', label: '清理全文缓存', text: '全文 缓存 派生 derived 清理 磁盘 占用 统计' },
       { panel: 'project-info', label: '题名', text: '题目 项目名称 标题 name' },
       { panel: 'project-info', label: '副标题', text: 'subtitle' },
       { panel: 'project-info', label: '作者', text: '作者 author 机构 单位' },
@@ -1726,7 +1720,7 @@
       /* ───────────── 文献全文（P1：OCR 设置 / 隐私与计费 / 磁盘） ───────────── */
 
       const OCR_DEFAULTS = Object.freeze({
-        engine: 'text-layer-only',
+        engine: 'auto',
         baseUrl: 'https://api.deepseek.com',
         purpose: 'text_recognition',
         batchPages: 24,
@@ -1809,6 +1803,8 @@
         }, '↺')
       }
 
+/* ───────────── 文献全文（2.0：默认零配置；只留 3 行 + 高级折叠） ───────────── */
+
       function buildFulltext() {
         if (!ocrLoadedOnce && !ocrLoading) setTimeout(() => { loadFulltextSettings() }, 0)
         const frag = h('div')
@@ -1825,34 +1821,109 @@
         }
 
         const localInfo = s && s.localOcr && typeof s.localOcr === 'object' ? s.localOcr : null
-        const localAvailable = localInfo ? localInfo.available !== false : null
+        const localAvailable = localInfo ? localInfo.available === true : false
         const localStatusText = localInfo == null
           ? '本机 OCR 检测：读取中…（需要本机安装 poppler 的 pdftoppm 与 tesseract）'
           : (localInfo.available
-            ? `本机 OCR 检测：可用 · tesseract 已就绪${localInfo.version ? '（' + localInfo.version + '）' : ''}${Array.isArray(localInfo.langs) && localInfo.langs.length ? ' · 语言包 ' + localInfo.langs.join('、') : ''}`
-            : `本机 OCR 检测：不可用（${localInfo.tesseract ? '已找到 tesseract' : '未找到 tesseract'}、${localInfo.pdftoppm ? '已找到 pdftoppm' : '未找到 pdftoppm'}）；装好后重启即可`)
+            ? `本机 OCR 可用 · tesseract 已就绪${localInfo.version ? '（' + localInfo.version + '）' : ''}${Array.isArray(localInfo.langs) && localInfo.langs.length ? ' · 语言包 ' + localInfo.langs.join('、') : ''}`
+            : `本机 OCR 不可用（${localInfo.tesseract ? '已找到 tesseract' : '未找到 tesseract'}、${localInfo.pdftoppm ? '已找到 pdftoppm' : '未找到 pdftoppm'}）；装好后重启即可`)
         const mineruInfo = s && s.mineru && typeof s.mineru === 'object' ? s.mineru : null
         const mineruConfigured = Boolean(mineruInfo && mineruInfo.configured)
         const mineruAvailable = Boolean(mineruInfo && mineruInfo.available)
         const mineruStatusText = mineruInfo == null
           ? 'MinerU 检测：读取中…（外部 CLI，不随写作台安装）'
           : !mineruInfo.configured
-            ? 'MinerU 检测：未配置。MinerU 是外部 CLI（mineru / magic-pdf），不随写作台安装、也不进备份；装好后把可执行文件路径填在下面即可启用，不填则引擎列表里不出现 MinerU 选项。'
+            ? 'MinerU 未配置（可选）：外部 CLI（mineru / magic-pdf），不随写作台安装。填好可执行文件路径后才会在扫描版识别方式里出现。'
             : mineruInfo.available
-              ? `MinerU 检测：可用 · ${mineruInfo.name || 'mineru'}${mineruInfo.version ? '（' + mineruInfo.version + '）' : ''}`
-              : `MinerU 检测：不可用${mineruInfo.message ? '（' + mineruInfo.message + '）' : ''}`
-        const engineSel = h('select', { class: 'wd-input', dataset: { ocrEngineSel: '1' }, 'aria-label': 'OCR 引擎' },
-          h('option', { value: 'text-layer-only' }, '仅文字层（不上传）'),
-          h('option', { value: 'deepseek' }, 'DeepSeek OCR（扫描版上传云端）'),
-          h('option', { value: 'local-ocr', disabled: localAvailable === false }, '本机 OCR（tesseract，离线免费）'),
-          (mineruConfigured || engine === 'mineru') ? h('option', { value: 'mineru', disabled: !mineruAvailable }, 'MinerU（外部 CLI，复杂版式）') : null,
+              ? `MinerU 可用 · ${mineruInfo.name || 'mineru'}${mineruInfo.version ? '（' + mineruInfo.version + '）' : ''}`
+              : `MinerU 不可用${mineruInfo.message ? '（' + mineruInfo.message + '）' : ''}`
+        const hasKey = !!(s && s.hasKey)
+        const keyEnv = !!(s && s.keySource === 'env')
+        const keyStatusText = hasKey
+          ? `已配置 · ${(s && s.keyMasked) || '••••'}${keyEnv ? '（来自环境变量 DEEPSEEK_API_KEY）' : ''}`
+          : '未配置：扫描版若选云端识别，会在这里就地请你粘贴一次 Key'
+        const keyPlaceholder = hasKey ? ((s && s.keyMasked) || '已配置') : 'sk-…'
+
+        // ── 1. 自动准备文献全文（客户端偏好，默认开） ──
+        const autoPrepCk = sw(typeof fulltextAutoPrepareEnabled === 'function' ? fulltextAutoPrepareEnabled() : true, { ftAutoPrepareCk: '1' }, '自动准备文献全文')
+        autoPrepCk.addEventListener('change', () => {
+          const on = !!autoPrepCk.checked
+          try { saveAppPrefs({ autoPrepareFulltext: on }) } catch { /* ignore */ }
+          noteSaved(on ? '已开启：打开项目后自动准备文字层与 EPUB 全文' : '已关闭自动准备；需要时可在文献详情里手动提取')
+          if (on && typeof fulltextSchedulePrepare === 'function') { try { fulltextSchedulePrepare({ delayMs: 200, force: true }) } catch { /* ignore */ } }
+        })
+
+        // ── 2. 扫描版识别策略（唯一的「选择题」，默认自动） ──
+        const engineSel = h('select', { class: 'wd-input', dataset: { ocrEngineSel: '1' }, 'aria-label': '扫描版识别' },
+          h('option', { value: 'auto' }, '自动（推荐）'),
+          h('option', { value: 'local-ocr', disabled: !localAvailable }, '仅本机（tesseract，离线免费）'),
+          h('option', { value: 'deepseek' }, 'DeepSeek 云端（按页计费，需 Key）'),
+          (mineruConfigured || engine === 'mineru') ? h('option', { value: 'mineru', disabled: !mineruAvailable }, 'MinerU（外部 CLI）') : null,
+          h('option', { value: 'text-layer-only' }, '关闭（只取文字层，不识别扫描版）'),
         )
         engineSel.value = engine
         engineSel.addEventListener('change', async () => {
-          const ok = await saveOcrPatch({ engine: engineSel.value }, 'OCR 引擎已保存', { rerender: true })
+          const ok = await saveOcrPatch({ engine: engineSel.value }, '扫描版识别方式已保存', { rerender: true })
           if (!ok && s) engineSel.value = s.engine
         })
 
+        // ── 3. 缓存 ──
+        const ds = ocrDerived
+        const derivedText = ds
+          ? `已缓存 ${Number(ds.fulltextCount) || 0} 篇 · 约 ${typeof fmtSize === 'function' ? fmtSize(Number(ds.bytes) || 0) : ((Number(ds.bytes) || 0) + ' B')}（可随时清理并自动重建）`
+          : '正在统计磁盘占用…'
+        const cleanBtn = h('button', {
+          class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ocrCleanCache: '1' },
+          onClick: async () => {
+            const ok = await confirmDialog({
+              title: '清理全文缓存', danger: true, confirmText: '清理',
+              message: '将删除写作台内全部派生全文与检索索引（derived/）。原文件仍在 Zotero，文字层 / EPUB 会在后台自动重建；OCR 过的文献需重新识别（会重新计费）。',
+            })
+            if (!ok) return
+            try {
+              await api('/derived', { method: 'DELETE' })
+              toast('已清理全文缓存')
+              try { ocrDerived = await api('/derived/status') } catch { /* ignore */ }
+              if (typeof fulltextInvalidateProjectCaches === 'function' && S.data.project) fulltextInvalidateProjectCaches(S.data.project.id)
+              if (panel === 'fulltext') renderPanel()
+              if (typeof fulltextSchedulePrepare === 'function') { try { fulltextSchedulePrepare({ delayMs: 400, force: true }) } catch { /* ignore */ } }
+            } catch (e) {
+              toast('清理失败：' + ((e && e.message) || e), 'err')
+            }
+          },
+        }, '清理')
+
+        // 主面板：3 行（自动准备 / 扫描版识别 / 缓存）
+        const mainRows = [
+          row('自动准备文献全文', '打开项目或同步 Zotero 后，后台把有文字层的 PDF 与 EPUB 自动转成写作台内的 Markdown 底稿（derived/，不进备份与 Git）；扫描版不会自动识别。', autoPrepCk, 'fulltext.autoPrepare'),
+          row('扫描版识别', `默认「自动」：本机 tesseract 可用就用本机（离线免费）；否则若配了云端 Key 会先请你确认再上传；都没有时，扫描版文献里会出现「识别此篇…」。${localAvailable ? '' : '（本机未检测到 tesseract / pdftoppm）'}`, engineSel, 'fulltext.engine', ocrResetFn('engine', '扫描版识别')),
+          row('缓存', derivedText, cleanBtn, 'fulltext.cache'),
+        ]
+        // 选了 DeepSeek 但还没配 Key：就在这一行下面就地出现一个 Key 输入框（不让用户去别处找）
+        if (engine === 'deepseek' && !hasKey) {
+          const keyInMain = h('input', {
+            class: 'wd-input', type: 'password', autocomplete: 'off', placeholder: '粘贴 DeepSeek API Key（sk-…）',
+            'aria-label': 'DeepSeek OCR API Key', dataset: { ocrKeyInputMain: '1' },
+          })
+          const saveMainKey = h('button', {
+            class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ocrKeySaveMain: '1' },
+            onClick: async () => {
+              const val = String(keyInMain.value || '').trim()
+              if (!val) return
+              await saveOcrPatch({ apiKey: val }, 'API Key 已保存并已自动测试连接', { rerender: true })
+            },
+          }, '保存并连接')
+          mainRows.push(h('div', { class: 'wd-set-row', dataset: { settingKey: 'fulltext.apiKeyMain' } },
+            h('div', { class: 'wd-set-row-main' },
+              h('div', { class: 'wd-set-row-t' }, 'DeepSeek OCR API Key'),
+              h('div', { class: 'wd-set-row-d' }, '保存时会自动做一次鉴权探活（不上传文件、不扣费）。Key 存在本机，不进项目与备份。'),
+            ),
+            h('div', { class: 'wd-set-row-ctl' }, keyInMain, saveMainKey),
+          ))
+        }
+        frag.appendChild(sec('文献全文', mainRows))
+
+        // ── 高级（通常不用改）：把实现细节全部折叠在这里 ──
         const confirmSel = h('select', { class: 'wd-input', dataset: { ocrConfirmSel: '1' }, 'aria-label': '上传前确认' },
           h('option', { value: 'each' }, '每次确认（推荐）'),
           h('option', { value: 'project' }, '本项目不再提示'),
@@ -1874,8 +1945,7 @@
         wireText(mineruPathIn, v => saveOcrPatch({ mineruPath: String(v || '').trim() }, 'MinerU 路径已保存', { rerender: true }), { delay: 600 })
 
         const keyInput = h('input', {
-          class: 'wd-input', type: 'password', autocomplete: 'off',
-          placeholder: s && s.hasKey ? (s.keyMasked || '已配置') : 'sk-…',
+          class: 'wd-input', type: 'password', autocomplete: 'off', placeholder: keyPlaceholder,
           'aria-label': 'DeepSeek OCR API Key', dataset: { ocrKeyInput: '1' },
         })
         wireText(keyInput, async v => {
@@ -1898,11 +1968,6 @@
         concIn.style.maxWidth = '110px'
         wireNumber(concIn, v => saveOcrPatch({ concurrency: v }, '并发数已保存'), { min: 1, max: 4, fallback: OCR_DEFAULTS.concurrency })
 
-        const hasKey = !!(s && s.hasKey)
-        const keyEnv = !!(s && s.keySource === 'env')
-        const keyStatusText = hasKey
-          ? `已配置 · ${(s && s.keyMasked) || '••••'}${keyEnv ? '（来自环境变量 DEEPSEEK_API_KEY）' : ''}`
-          : '未配置：扫描版 PDF 不会上传（仍可提取文字层 / EPUB）'
         const clearKeyBtn = hasKey && !keyEnv
           ? h('button', {
               class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ocrKeyClear: '1' },
@@ -1930,61 +1995,28 @@
           },
         }, ocrTestBusy ? '测试中…' : '测试连接')
 
-        const ds = ocrDerived
-        const derivedText = ds
-          ? `已缓存全文 ${Number(ds.fulltextCount) || 0} 篇 · 占用 ${typeof fmtSize === 'function' ? fmtSize(Number(ds.bytes) || 0) : ((Number(ds.bytes) || 0) + ' B')}`
-          : '正在统计磁盘占用…'
-        const cleanBtn = h('button', {
-          class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ocrCleanCache: '1' },
-          onClick: async () => {
-            const ok = await confirmDialog({
-              title: '清理全文缓存', danger: true, confirmText: '清理',
-              message: '将删除写作台内全部派生全文与检索索引（derived/）。原文件仍在 Zotero，需要时可重新提取；OCR 过的文献需重新识别（会重新计费）。',
-            })
-            if (!ok) return
-            try {
-              await api('/derived', { method: 'DELETE' })
-              toast('已清理全文缓存')
-              try { ocrDerived = await api('/derived/status') } catch { /* ignore */ }
-              if (panel === 'fulltext') renderPanel()
-            } catch (e) {
-              toast('清理失败：' + ((e && e.message) || e), 'err')
-            }
-          },
-        }, '清理全文缓存')
-
-        frag.appendChild(sec('全文提取', [
+        const advKids = [
           h('div', { class: 'wd-set-row-d', dataset: { ocrIntro: '1' } },
-            '文献附件（PDF / EPUB）按需转成写作台内的派生全文，放在数据目录 derived/（不进项目备份与 Git）。有文字层的 PDF 直接取文字，EPUB 直接转；只有扫描版才需要 OCR。原文件始终留在 Zotero，阅读层里的回链可随时打开原文。'),
-          row('OCR 引擎', '扫描版 PDF 的处理方式。仅文字层：不上传、不调用 OCR（默认）；DeepSeek OCR：按页计费上传云端；本机 OCR：调用本机 tesseract，离线免费（逐页较慢，无版式与公式）；MinerU：外部 CLI，免费、版面还原更好（需先填下方路径）。', engineSel, 'fulltext.engine', ocrResetFn('engine', 'OCR 引擎')),
-          h('div', { class: 'wd-set-row-d', dataset: { ocrLocalStatus: '1' } }, localStatusText),
-          row('MinerU 路径（可选）', '外部 MinerU CLI 的可执行文件路径（mineru 2.x 或 magic-pdf 1.x，调用 `-p 文件 -o 输出目录`）；留空即不启用，界面不出现 MinerU 选项。写作台不会下载或内嵌 MinerU。', mineruPathIn, 'fulltext.mineruPath', ocrResetFn('mineruPath', 'MinerU 路径')),
-          h('div', { class: 'wd-set-row-d', dataset: { ocrMineruStatus: '1' } }, mineruStatusText),
-          row('上传前确认', '每次识别前弹出确认（显示页数与预计费用）；也可在弹窗里勾「本项目不再提示」。本机 OCR 不上传，不需要确认。', confirmSel, 'fulltext.confirmMode', ocrResetFn('confirmMode', '上传前确认')),
-        ]))
-
-        frag.appendChild(sec('DeepSeek OCR', [
-          h('div', { class: 'wd-set-row', dataset: { settingKey: 'fulltext.apiKey' } },
-            h('div', { class: 'wd-set-row-main' },
-              h('div', { class: 'wd-set-row-t' }, 'DeepSeek OCR API Key', ocrResetGlyph('apiKey', 'DeepSeek OCR API Key', 'fulltext.apiKey')),
-              h('div', { class: 'wd-set-row-d', dataset: { ocrKeyStatus: '1' } }, keyStatusText),
-            ),
-            h('div', { class: 'wd-set-row-ctl wd-set-row-ctl-col' }, keyInput, clearKeyBtn),
-          ),
+            '这些是识别引擎的细节，通常不用改。默认值已按「先本机、再云端、失败可续跑」调好；只有走代理、换模型网关或手动指定外部 CLI 时才需要动。'),
+          row('上传前确认', '每次云端识别前弹出确认（显示页数与预计费用）；本机与 MinerU 不上传，不需要确认。', confirmSel, 'fulltext.confirmMode', ocrResetFn('confirmMode', '上传前确认')),
+          row('DeepSeek OCR API Key', keyStatusText, h('div', { class: 'wd-set-row-ctl' }, keyInput, clearKeyBtn), 'fulltext.apiKey', ocrResetFn('apiKey', 'DeepSeek OCR API Key')),
           row('DeepSeek OCR Base URL', '默认 https://api.deepseek.com；仅在走代理或网关时修改。', baseUrlIn, 'fulltext.baseUrl', ocrResetFn('baseUrl', 'DeepSeek OCR Base URL')),
-          row('OCR 识别模式', '纯文本：只要文字；富版面：保留版式并自动重排两栏（页面更慢一些）。', purposeSel, 'fulltext.purpose', ocrResetFn('purpose', 'OCR 识别模式')),
-          row('每批页数', '每批上传的页数（5–50，默认 24）。批次越大越快，超时风险也越高；超时的批会自动对半拆开重试。', batchIn, 'fulltext.batchPages', ocrResetFn('batchPages', '每批页数')),
+          row('OCR 识别模式', '纯文本：只要文字；富版面：保留版式并自动重排两栏（更慢）。', purposeSel, 'fulltext.purpose', ocrResetFn('purpose', 'OCR 识别模式')),
+          row('每批页数', '每批上传的页数（5–50，默认 24）；超时的批会自动对半拆开重试。', batchIn, 'fulltext.batchPages', ocrResetFn('batchPages', '每批页数')),
           row('OCR 并发数', '同时识别的批次数（1–4，默认 2）。', concIn, 'fulltext.concurrency', ocrResetFn('concurrency', 'OCR 并发数')),
           row('测试 DeepSeek OCR 连接', '只做一次鉴权探活（GET /models），不上传文件、不扣费。',
             h('div', { class: 'wd-set-row-ctl' }, ocrTestResult
               ? h('span', { class: 'wd-set-row-d ' + (ocrTestResult.ok ? 'wd-ok-text' : 'wd-err-text'), dataset: { ocrTestResult: '1' } }, ocrTestResult.message)
               : null, testBtn),
             'fulltext.test'),
+          h('div', { class: 'wd-set-row-d', dataset: { ocrLocalStatus: '1' } }, localStatusText),
+          row('MinerU 路径（可选）', '外部 MinerU CLI 的可执行文件路径（mineru 2.x 或 magic-pdf 1.x）；留空即不启用。写作台不会下载或内嵌 MinerU。', mineruPathIn, 'fulltext.mineruPath', ocrResetFn('mineruPath', 'MinerU 路径')),
+          h('div', { class: 'wd-set-row-d', dataset: { ocrMineruStatus: '1' } }, mineruStatusText),
           h('div', { class: 'wd-set-row-d', dataset: { ocrPrivacyNote: '1' } },
-            '隐私与计费：只有引擎为 DeepSeek OCR 且你确认上传时，才会把 PDF 按批上传到 Base URL（默认 api.deepseek.com）；「仅文字层」绝不发起网络请求。识别按 1.5 元 / 1000 页计费，失败或超时的批次不计费；文字只用于生成写作台内的派生全文，不会写回 Zotero。'),
-        ]))
+            '隐私与计费：只有你确认上传（或已勾「以后扫描版都用这个」并选择 DeepSeek 云端）时，才会把 PDF 按批上传到 Base URL（默认 api.deepseek.com）；本机与 MinerU 绝不发起网络请求。云端按 1.5 元 / 1000 页计费，失败或超时的批次不计费；文字只用于生成写作台内的派生全文，不会写回 Zotero。'),
+        ]
 
-        // ── 向量检索（P2 增强，默认关）：BM25 始终启用，打开后追加向量 Top-K 并按 RRF 融合 ──
+        // 向量检索（实验 · 默认关）：留在高级折叠里，接口与缓存不变
         {
           const em = embedSettings && typeof embedSettings === 'object' ? Object.assign({}, EMBED_DEFAULTS, embedSettings) : Object.assign({}, EMBED_DEFAULTS)
           const embToggle = h('input', { type: 'checkbox', dataset: { embedEnabled: '1' }, 'aria-label': '启用向量检索' })
@@ -2024,19 +2056,21 @@
               if (panel === 'fulltext') renderPanel()
             },
           }, embedTestBusy ? '测试中…' : '测试连接')
-          frag.appendChild(sec('向量检索（实验 · 默认关）', [
+          advKids.push(h('details', { class: 'wd-set-adv' },
+            h('summary', null, '检索增强：向量检索（实验 · 默认关）'),
             embedSettingsError ? h('div', { class: 'wd-data-note wd-err-text', dataset: { embedLoadError: '1' } }, ic('warn', 14), h('span', null, '读取向量检索设置失败：' + embedSettingsError)) : null,
             row('启用向量检索（混合召回）', '关键词检索（BM25）始终启用；打开后额外用向量找语义相近的全文段落，两路结果按 RRF 合并去重（候选预算不变）。端点不可用时自动回落到纯关键词检索，不会让检索报错。向量缓存在 derived/embeddings/（不进备份与 Git）。', embToggle, 'fulltext.embedding', async () => { await saveEmbedPatch({ enabled: false }, '向量检索已关闭', { rerender: true }) }),
             row('向量端点地址', '任何 OpenAI 兼容的 /v1/embeddings 服务：本地 Ollama 默认 http://127.0.0.1:11434（先 `ollama pull bge-m3`）；也可填 OpenAI、vLLM、LM Studio 的地址（带不带 /v1 均可）。', embBaseIn, 'fulltext.embedBaseUrl'),
             row('向量模型', '默认 bge-m3（中英双语，Ollama 通名）；改模型后向量缓存自动失效并在下次检索时重算。', embModelIn, 'fulltext.embedModel'),
             row('向量端点 API Key', '本地 Ollama 不需要；云端 OpenAI 兼容服务填 sk-…（存本机 .embedding-settings.json，权限 600，不写进项目与备份）。', h('div', { class: 'wd-set-row-ctl' }, embKeyIn, embKeyClear), 'fulltext.embedApiKey'),
             row('测试向量连接', '对一句测试文本求一次向量（不检索、不改缓存），返回模型与维数。', h('div', { class: 'wd-set-row-ctl' }, embedTestResult ? h('span', { class: 'wd-set-row-d ' + (embedTestResult.ok ? 'wd-ok-text' : 'wd-err-text'), dataset: { embedTestResult: '1' } }, embedTestResult.message) : null, embTestBtn), 'fulltext.embedTest'),
-          ]))
+          ))
         }
 
-        frag.appendChild(sec('磁盘', [
-          row('全文缓存', derivedText, cleanBtn),
-        ]))
+        frag.appendChild(h('details', { class: 'wd-set-adv', dataset: { ocrAdvanced: '1' } },
+          h('summary', null, '高级（通常不用改）：识别引擎细节 · 向量检索'),
+          ...advKids,
+        ))
         return frag
       }
 

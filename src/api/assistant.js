@@ -11,6 +11,8 @@ import * as AssistantWorkspace from '../assistant-workspace.js'
 import * as AssistantRetrieval from '../assistant-retrieval.js'
 import * as AssistantContext from '../assistant-context.js'
 import * as ProjectRetrievalIndex from '../retrieval-index.js'
+import * as Fulltext from '../fulltext/index.js'
+import * as PaperCard from '../paper-card.js'
 import * as AssistantWriteback from '../assistant-writeback.js'
 import * as AssistantMemory from '../assistant-memory.js'
 import * as AssistantP3 from '../assistant-p3.js'
@@ -615,6 +617,10 @@ export function createAssistantHandlers(shared) {
         droppedPins = resolved.dropped
         mapVersion = AssistantContext.buildAssistantProjectMap({ ...ctxData, object, pins }).mapVersion
       } catch { ctxData = null }
+      // 全文层 P0 零点击：检索前有时限地补齐文字层 / EPUB（扫描版与 OCR 缓存不动），刚同步就问也能命中
+      try { await Fulltext.prepareTextLayerQuick(store, store.getEffectiveRefs(id), { projectId: id }) } catch { /* 兜底失败不影响检索 */ }
+      // P3：项目资料（PDF / DOCX / HTML / TXT）同样在检索前有时限地补齐派生全文
+      try { await Fulltext.prepareProjectFilesQuick(store, id) } catch { /* 兜底失败不影响检索 */ }
       // 全文层 P0：索引与分词表走 <dataDir>/derived/index/<pid>.json 持久缓存（见 src/retrieval-index.js）
       const index = ProjectRetrievalIndex.buildProjectRetrievalIndex(store, id)
       // P2 混合召回（默认关）：开关打开且端点可用时，BM25 ∪ 向量 Top-K 按 RRF 融合；失败只回落 BM25，不让检索报错
@@ -632,6 +638,43 @@ export function createAssistantHandlers(shared) {
       })
       receipt.mapVersion = mapVersion
       receipt.droppedPins = droppedPins
+      // P2：命中文献已保存的摘要卡 → 每条参考前附 ≤200 字（作者确认过的概括，便于模型先对齐主题）
+      try {
+        const wsDoc = AssistantWorkspace.normalizeAssistantWorkspace(store.getAiWorkspace(id))
+        const cards = (wsDoc.artifacts || []).filter(a => a && a.type === 'paper_card' && a.payload)
+        if (cards.length) {
+          const byAtt = new Map(); const byRef = new Map()
+          const sorted = cards.slice().sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
+          for (const c of sorted) {
+            const p = c.payload || {}
+            if (p.attachmentKey && !byAtt.has(String(p.attachmentKey))) byAtt.set(String(p.attachmentKey), c)
+            if (p.refKey && !byRef.has(String(p.refKey))) byRef.set(String(p.refKey), c)
+          }
+          const ftRefKeyOf = attKey => {
+            const hit = (ctxData && Array.isArray(ctxData.fulltexts) ? ctxData.fulltexts : []).find(f => String(f.attachmentKey) === String(attKey))
+            return hit ? String(hit.refKey || '') : ''
+          }
+          for (const r of receipt.included || []) {
+            let card = null
+            if (r.sourceType === 'refFulltext') card = byAtt.get(String(r.sourceId)) || byRef.get(ftRefKeyOf(r.sourceId)) || null
+            else if (r.sourceType === 'ref') card = byRef.get(String(r.sourceId)) || null
+            if (!card) continue
+            let plain = ''
+            try { plain = PaperCard.paperCardPlainText(card.payload) } catch { plain = '' }
+            plain = String(plain || '').replace(/\s+/g, ' ').trim().slice(0, 200)
+            if (plain) r.paperCardSummary = plain
+          }
+        }
+      } catch { /* 摘要卡只是增强，失败不影响检索 */ }
+      // P2：未识别扫描版轻提示（不自动 OCR、不上传；告诉作者有材料没进检索）
+      try {
+        const got = Fulltext.fulltextSummary(store, store.getEffectiveRefs(id), { projectId: id })
+        const needsOcr = got && got.summary ? Number(got.summary.needsOcr) || 0 : 0
+        if (needsOcr > 0) {
+          receipt.notices = [`有 ${needsOcr} 篇扫描版文献尚未识别文字，未参与本轮检索；可在文献详情点「识别此篇…」识别后再引用。`]
+          receipt.scannedUnrecognized = needsOcr
+        }
+      } catch { /* ignore */ }
       return { receipt }
     },
 

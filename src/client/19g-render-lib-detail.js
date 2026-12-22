@@ -253,6 +253,8 @@
       // 从 ② 大纲点回子页签时顶栏段位也要跟着回到 ①，必须整页重绘（只刷 lib region 顶栏会停留在大纲）
       if (onBoard && typeof render === 'function') { render(); return }
       refreshRegion('lib')
+      // 切到文献页签时补一次概览（若后台准备还没跑过；20 秒内的重复调用会自行去重）
+      if ((nextTab === 'refs' || nextTab === 'files') && typeof fulltextSchedulePrepare === 'function') { try { fulltextSchedulePrepare({ delayMs: 300 }) } catch { /* ignore */ } }
     }
 
     function focusLibDetailNote(focusTitle) {
@@ -1533,6 +1535,13 @@
         }
       } else {
         body.appendChild(h('div', { class: 'wd-form-hint wd-lib-detail-fixed' }, `文件类型：${kindLabel(file.kind)}（${fmtSize(file.size)}），不支持内置预览，请点击「用默认应用打开」查看。`))
+      }
+
+      // P3：资料页签的 PDF / DOCX / HTML / TXT / Markdown / EPUB 与 Zotero 附件共用同一个派生全文层（docId = file-<fid>）
+      const ftEligible = file.kind === 'pdf' || file.kind === 'docx' || file.kind === 'markdown' || file.kind === 'txt'
+        || /\.(html?|xhtml|epub)$/i.test(String(file.name || ''))
+      if (ftEligible && typeof fileFulltextPanel === 'function') {
+        try { body.appendChild(fileFulltextPanel(file)) } catch { /* 全文面板失败不影响资料预览 */ }
       }
 
       const kindStr = String(file.kind || '')

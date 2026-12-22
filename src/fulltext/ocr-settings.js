@@ -12,7 +12,7 @@ import { randomBytes } from 'node:crypto'
 import { HttpError } from '../http.js'
 import { config } from '../config.js'
 
-export const OCR_ENGINES = Object.freeze(['text-layer-only', 'deepseek', 'local-ocr', 'mineru'])
+export const OCR_ENGINES = Object.freeze(['auto', 'text-layer-only', 'deepseek', 'local-ocr', 'mineru'])
 export const OCR_PURPOSES = Object.freeze(['text_recognition', 'rich_layout_recognition'])
 export const OCR_BATCH_MIN = 5
 export const OCR_BATCH_MAX = 50
@@ -23,7 +23,7 @@ export const DEFAULT_DEEPSEEK_BASE_URL = 'https://api.deepseek.com'
 export const OCR_PRICE_PER_1000_PAGES = 1.5
 
 export const DEFAULT_OCR_SETTINGS = Object.freeze({
-  engine: 'text-layer-only',
+  engine: 'auto',
   apiKey: '',
   baseUrl: DEFAULT_DEEPSEEK_BASE_URL,
   purpose: 'text_recognition',
@@ -131,7 +131,7 @@ export function saveOcrSettings(dataDir, patch) {
     mineruPath: typeof raw.mineruPath === 'string' ? raw.mineruPath : '',
   }
   if (p.engine !== undefined) {
-    if (!OCR_ENGINES.includes(p.engine)) throw new HttpError(400, '不支持的 OCR 引擎（可选：仅文字层 / DeepSeek OCR / 本机 OCR / MinerU）')
+    if (!OCR_ENGINES.includes(p.engine)) throw new HttpError(400, '不支持的 OCR 引擎（可选：自动 / 仅文字层 / DeepSeek OCR / 本机 OCR / MinerU）')
     next.engine = p.engine
   }
   if (p.purpose !== undefined) {

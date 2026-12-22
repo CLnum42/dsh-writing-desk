@@ -15,7 +15,10 @@ import * as FtStore from './store.js'
 import {
   runPdftotextPages, probePages, pagesToSegments, qualityOfPages, fulltextDisabled,
 } from './pdftotext.js'
-import { extractEpubMarkdown, splitMarkdownSections } from './epub.js'
+import { extractEpubMarkdown, extractPandocMarkdown, splitMarkdownSections } from './epub.js'
+import * as Sources from './sources.js'
+import * as Adapters from './adapters.js'
+import { extractPdfStructure } from './extractors/poppler-structure.js'
 import * as OcrSettings from './ocr-settings.js'
 import * as OcrQueue from './queue.js'
 import { testDeepSeekOcrConnection, DEEPSEEK_OCR_MAX_PAGES } from './deepseek-ocr.js'
@@ -23,9 +26,17 @@ import * as LocalOcr from './local-ocr.js'
 import * as Mineru from './mineru.js'
 import { notePreviewText } from '../util.js'
 
-/** 适配器版本：算法 / 输出归一化有变化时升一档，旧缓存自动判 stale。 */
-export const EXTRACTOR_VERSION = '1'
-export const FULLTEXT_MODES = Object.freeze(['auto', 'pdftotext', 'epub-pandoc', 'deepseek-ocr', 'local-ocr', 'mineru'])
+/** 适配器版本：算法 / 输出归一化有变化时升一档，旧缓存自动判 stale（schema 1 会在读取时迁移）。 */
+export const EXTRACTOR_VERSION = '2'
+export const FULLTEXT_MODES = Object.freeze(['auto', 'pdftotext', 'epub-pandoc', 'deepseek-ocr', 'local-ocr', 'mineru', 'docling', 'markitdown'])
+export const EXTRACTOR_LABELS = Object.freeze({
+  pdftotext: '文字层提取', 'poppler-structure': '文字层结构化提取', 'epub-pandoc': 'EPUB 转写',
+  'pandoc': '文档转写', 'plain-text': '纯文本', 'deepseek-ocr': 'OCR 识别', 'local-ocr': '本机 OCR', mineru: 'MinerU 识别',
+  docling: 'Docling 转换', markitdown: 'MarkItDown 转换',
+})
+const ADAPTER_MODES = new Set(['docling', 'markitdown'])
+const ADAPTER_EXTRACTORS = new Set(['docling', 'markitdown'])
+const PROJECT_FILE_MODES = new Set(['auto', 'pdftotext', 'pandoc', 'epub-pandoc', 'docling', 'markitdown'])
 
 /** 对外 OCR 设置视图 + 本机 OCR 可用性（tesseract / pdftoppm 是否就绪、可用语言）。 */
 function publicOcrView(store) {
@@ -36,11 +47,17 @@ function publicOcrView(store) {
     ...view,
     localOcr: { available: det.available, tesseract: det.tesseract, pdftoppm: det.pdftoppm, langs: det.langs, version: det.version },
     mineru: { configured: mdet.configured, available: mdet.available, bin: mdet.bin, name: mdet.name, version: mdet.version, message: mdet.message },
+    // P3 增强转换器：只有本机 PATH 中探测得到的才 available=true（客户端只显示 available 的项）
+    enhanced: Adapters.detectEnhancedAdapters().map(a => ({ id: a.id, label: a.label, desc: a.desc, available: a.available })),
   }
 }
 
 const probeCache = new Map()      // `${key}|${size}|${mtimeMs}` → Promise<{ pages, probe }>
+const probeResult = new Map()     // `${key}|${size}|${mtimeMs}` → { ok, pageCount, avgCharsPerPage, … }（已出结果，摘要可同步读）
 const inflight = new Map()        // `${dataDir}|${key}` → Promise<extract result>
+const prepareFailAt = new Map()   // `${dataDir}|${key}` → 最近一次后台准备失败的时刻（冷却 10 分钟，避免反复重试）
+const PREPARE_FAIL_COOLDOWN_MS = 10 * 60 * 1000
+const OCR_EXTRACTORS = new Set(['deepseek-ocr', 'local-ocr', 'mineru'])
 
 const flightKey = (store, key) => `${store.dataDir}|${key}`
 
@@ -97,8 +114,7 @@ export function attachmentKind(att, fileName) {
   return 'other'
 }
 
-/** 在 <zoteroDataDir>/storage/<attachmentKey>/ 下找到附件文件。找不到返回 null。 */
-export function resolveAttachmentFile(att) {
+function resolveZoteroStorageAttachment(att) {
   const key = String((att && att.key) || '')
   if (!/^[A-Za-z0-9]{1,64}$/.test(key)) return null
   const dir = path.join(zoteroDataDir(), 'storage', key)
@@ -121,10 +137,38 @@ export function resolveAttachmentFile(att) {
   const filePath = path.join(dir, pick)
   try {
     const st = fs.statSync(filePath)
+    if (!st.isFile()) return null
     return {
       key, filePath, fileName: pick,
       size: st.size, mtimeMs: Math.round(st.mtimeMs),
       kind: attachmentKind(att, pick),
+      source: 'zotero',
+    }
+  } catch { return null }
+}
+
+/**
+ * 在 <zoteroDataDir>/storage/<attachmentKey>/ 下找到附件文件；找不到时（P3）再看项目级链接文件路径兜底。
+ * ctx = { store, projectId }（可选；不传则只查 Zotero 存储，保持旧行为）。
+ */
+export function resolveAttachmentFile(att, ctx = {}) {
+  const direct = resolveZoteroStorageAttachment(att)
+  if (direct) return direct
+  const key = String((att && att.key) || '')
+  const store = ctx && ctx.store
+  if (!store || !/^[A-Za-z0-9]{1,64}$/.test(key)) return null
+  let linked = ''
+  try { linked = Sources.linkedAttachmentPath(store, key, ctx.projectId || '') } catch { linked = '' }
+  if (!linked) return null
+  try {
+    const st = fs.statSync(linked)
+    if (!st.isFile()) return null
+    const fileName = path.basename(linked)
+    return {
+      key, filePath: linked, fileName,
+      size: st.size, mtimeMs: Math.round(st.mtimeMs),
+      kind: attachmentKind(att, fileName),
+      source: 'zotero-linked',
     }
   } catch { return null }
 }
@@ -141,10 +185,18 @@ export function isMetaFresh(meta, resolved) {
 function getProbe(resolved) {
   const ck = `${resolved.key}|${resolved.size}|${resolved.mtimeMs}`
   if (probeCache.has(ck)) return probeCache.get(ck)
-  const p = runPdftotextPages(resolved.filePath).then(pages => ({ pages, probe: probePages(pages) }))
+  const p = runPdftotextPages(resolved.filePath).then(pages => {
+    const probe = probePages(pages)
+    probeResult.set(ck, probe)
+    return { pages, probe }
+  })
   probeCache.set(ck, p)
-  p.catch(() => { if (probeCache.get(ck) === p) probeCache.delete(ck) })
+  p.catch(() => { if (probeCache.get(ck) === p) { probeCache.delete(ck); probeResult.delete(ck) } })
   return p
+}
+
+function cachedProbeOf(resolved) {
+  return probeResult.get(`${resolved.key}|${resolved.size}|${resolved.mtimeMs}`) || null
 }
 
 /* ── 状态 ─────────────────────────────────────────────────── */
@@ -163,7 +215,7 @@ function metaSummary(meta) {
 }
 
 /** 单个附件的全文状态：converted / extractable / needsOcr / stale / running / missing / unsupported / failed。 */
-export async function attachmentFulltextStatus(store, att, { probe = true } = {}) {
+export async function attachmentFulltextStatus(store, att, { probe = true, projectId = '' } = {}) {
   const dataDir = store.dataDir
   const key = String(att.key)
   const job = OcrQueue.jobForAttachment(dataDir, key)
@@ -174,7 +226,7 @@ export async function attachmentFulltextStatus(store, att, { probe = true } = {}
     }
   }
   if (inflight.has(flightKey(store, key))) return { attachmentKey: key, status: 'running' }
-  const resolved = resolveAttachmentFile(att)
+  const resolved = resolveAttachmentFile(att, { store, projectId })
   const base = {
     attachmentKey: key,
     kind: resolved ? resolved.kind : attachmentKind(att, ''),
@@ -239,7 +291,7 @@ async function mapLimit(items, limit, fn) {
 }
 
 /** 项目内全部（或指定文献 / 附件）的全文状态。传 refKey 只探测该文献名下的附件（资料详情用，避免整库探测）。 */
-export async function projectFulltextStatus(store, refs, { attachmentKey, refKey } = {}) {
+export async function projectFulltextStatus(store, refs, { attachmentKey, refKey, projectId = '' } = {}) {
   const targets = []
   const wantRef = String(refKey || '').trim()
   for (const ref of Array.isArray(refs) ? refs : []) {
@@ -251,10 +303,147 @@ export async function projectFulltextStatus(store, refs, { attachmentKey, refKey
     }
   }
   const rows = await mapLimit(targets, 2, async ({ ref, att }) => {
-    const st = await attachmentFulltextStatus(store, att)
+    const st = await attachmentFulltextStatus(store, att, { projectId })
     return { ...st, refKey: String(ref.key || ''), refTitle: String(ref.title || '') }
   })
   return { attachments: rows, ocr: publicOcrView(store) }
+}
+
+/* ── 零点击准备（P0）：概览 / 后台补齐 / 检索前兜底 ─────────── */
+
+function prepareFailActive(dataDir, key) {
+  const at = prepareFailAt.get(`${dataDir}|${key}`) || 0
+  return at > 0 && Date.now() - at < PREPARE_FAIL_COOLDOWN_MS
+}
+
+/**
+ * 项目全文概览：只读 meta.json / 文件存在性 / 进程内探测缓存，不逐个跑 pdftotext。
+ * 状态：converted / extractable（已确认有文字层，待准备）/ pending（还没探测）/ needsOcr /
+ *      running / stale / failed / missing / unsupported。
+ */
+export function fulltextSummary(store, refs, { projectId = '' } = {}) {
+  const dataDir = store.dataDir
+  const items = []
+  const summary = { total: 0, converted: 0, todo: 0, needsOcr: 0, running: 0, stale: 0, failed: 0, missing: 0, unsupported: 0 }
+  const seen = new Set()
+  for (const ref of Array.isArray(refs) ? refs : []) {
+    if (!ref) continue
+    for (const att of attachmentsOfRef(ref)) {
+      if (seen.has(att.key)) continue
+      seen.add(att.key)
+      const key = att.key
+      const job = OcrQueue.jobForAttachment(dataDir, key)
+      const resolved = resolveAttachmentFile(att, { store, projectId })
+      const meta = FtStore.readMeta(dataDir, key)
+      const kind = resolved ? resolved.kind : attachmentKind(att, '')
+      const row = { attachmentKey: key, refKey: String(ref.key || ''), kind, filename: resolved ? resolved.fileName : (att.filename || att.title || ''), status: 'unknown' }
+      if (job && job.state === 'running') {
+        row.status = 'running'
+        row.jobId = job.jobId
+        row.progress = { pagesDone: job.pagesDone, pagesTotal: job.pagesTotal, batchesDone: job.batchesDone, batchesTotal: job.batchesTotal }
+      } else if (meta && (resolved ? isMetaFresh(meta, resolved) : meta.extractorVersion === EXTRACTOR_VERSION)) {
+        row.status = 'converted'
+        Object.assign(row, metaSummary(meta))
+        if (!resolved) row.sourceMissing = true
+      } else if (!resolved) {
+        row.status = meta ? 'stale' : 'missing'
+      } else if (meta) {
+        row.status = 'stale'
+      } else if (prepareFailActive(dataDir, key)) {
+        row.status = 'failed'
+      } else if (kind === 'epub') {
+        row.status = 'extractable'
+      } else if (kind === 'pdf') {
+        const probe = cachedProbeOf(resolved)
+        if (probe) row.status = probe.ok ? 'extractable' : 'needsOcr'
+        else if ((job && job.state !== 'done') || OcrQueue.partialOf(dataDir, key)) row.status = 'needsOcr'
+        else row.status = 'pending'
+      } else {
+        row.status = 'unsupported'
+      }
+      const st = row.status
+      if (st === 'pending' || st === 'extractable') summary.todo += 1
+      else if (summary[st] !== undefined) summary[st] += 1
+      summary.total += 1
+      items.push(row)
+    }
+  }
+  return { items, summary, ocr: publicOcrView(store) }
+}
+
+/** 需要后台准备的附件：PDF / EPUB、未转换或仅文字层已过期；跳过 OCR 缓存（不自动重跑）、扫描版（已探测不可用）与冷却中的失败项。 */
+function prepareTargets(store, refs, projectId = '') {
+  const dataDir = store.dataDir
+  const out = []
+  const seen = new Set()
+  for (const ref of Array.isArray(refs) ? refs : []) {
+    if (!ref) continue
+    for (const att of attachmentsOfRef(ref)) {
+      if (seen.has(att.key)) continue
+      seen.add(att.key)
+      const resolved = resolveAttachmentFile(att, { store, projectId })
+      if (!resolved || (resolved.kind !== 'pdf' && resolved.kind !== 'epub')) continue
+      const meta = FtStore.readMeta(dataDir, att.key)
+      if (meta && isMetaFresh(meta, resolved)) continue
+      if (meta && (OCR_EXTRACTORS.has(meta.extractor) || ADAPTER_EXTRACTORS.has(meta.extractor))) continue
+      if (prepareFailActive(dataDir, att.key)) continue
+      const job = OcrQueue.jobForAttachment(dataDir, att.key)
+      if (job && job.state === 'running') continue
+      if (resolved.kind === 'pdf') {
+        const probe = cachedProbeOf(resolved)
+        if (probe && !probe.ok) continue
+      }
+      out.push({ ref, att })
+    }
+  }
+  return out
+}
+
+/**
+ * 后台自动准备（零点击）：只为「有文字层的 PDF / EPUB」生成派生全文；不 OCR、不联网。
+ * 幂等；limit 控制单次最多处理几篇，客户端可分批调用直到 remaining=0。
+ * 返回 { prepared, failed, needsOcr, remaining, total, summary }。
+ */
+export async function prepareProjectFulltext(store, projectId, refs, { limit = 4, timeBudgetMs = 15000 } = {}) {
+  if (fulltextDisabled()) return { prepared: 0, failed: 0, needsOcr: 0, remaining: 0, total: 0, disabled: true }
+  const t0 = Date.now()
+  const targets = prepareTargets(store, refs, projectId)
+  let prepared = 0
+  let failed = 0
+  let needsOcr = 0
+  let touched = 0
+  for (const { ref, att } of targets) {
+    if (touched >= Math.max(1, Number(limit) || 1) || Date.now() - t0 > Math.max(500, Number(timeBudgetMs) || 15000)) break
+    touched += 1
+    try {
+      const res = await extractAttachment(store, ref, att, { mode: 'auto', projectId, textOnly: true })
+      if (res && res.status === 'converted') prepared += 1
+      else if (res && res.status === 'needsOcr') needsOcr += 1
+      else if (res && res.status !== 'running') { failed += 1; prepareFailAt.set(`${store.dataDir}|${att.key}`, Date.now()) }
+    } catch {
+      failed += 1
+      prepareFailAt.set(`${store.dataDir}|${att.key}`, Date.now())
+    }
+  }
+  const sm = fulltextSummary(store, refs, { projectId })
+  return { prepared, failed, needsOcr, remaining: sm.summary.todo, total: targets.length, summary: sm.summary }
+}
+
+/** 检索前兜底：有时限地补齐文字层 / EPUB（扫描版与 OCR 缓存不动），保证「刚同步就问 AI」也能命中。 */
+export async function prepareTextLayerQuick(store, refs, { timeBudgetMs = 2500, limit = 6, projectId = '' } = {}) {
+  if (fulltextDisabled()) return { prepared: 0 }
+  const t0 = Date.now()
+  let prepared = 0
+  let touched = 0
+  for (const { ref, att } of prepareTargets(store, refs, projectId)) {
+    if (touched >= limit || Date.now() - t0 > timeBudgetMs) break
+    touched += 1
+    try {
+      const res = await extractAttachment(store, ref, att, { mode: 'auto', textOnly: true })
+      if (res && res.status === 'converted') prepared += 1
+    } catch { /* 兜底失败不影响检索；留给后台队列 */ }
+  }
+  return { prepared }
 }
 
 /* ── 提取 ─────────────────────────────────────────────────── */
@@ -269,7 +458,23 @@ function makeMeta(resolved, extractor, unit, quality, t0) {
 }
 
 /**
- * OCR 分支（P1）：扫描版 PDF 走 DeepSeek OCR。
+ * 「自动」策略：扫描版默认用哪个引擎 —— 本机 tesseract 可用 → 本机（离线免费）；
+ * 否则已配置云端 Key → DeepSeek（仍走确认门）；否则 MinerU 可用 → MinerU；否则仅文字层。
+ * 显式指定的 mode（deepseek-ocr / local-ocr / mineru）不受设置里的策略限制（行内选择用）。
+ */
+export function resolveAutoOcrEngine(settings) {
+  const s = settings || {}
+  if (s.engine && s.engine !== 'auto') return s.engine
+  const local = LocalOcr.detectLocalOcr()
+  if (local.available) return 'local-ocr'
+  if (s.apiKey) return 'deepseek'
+  const mdet = Mineru.detectMineru({ binPath: s.mineruPath || '' })
+  if (mdet.available) return 'mineru'
+  return 'text-layer-only'
+}
+
+/**
+ * OCR 分支（P1）：扫描版 PDF 走 OCR。
  * 返回 needsConfirm（尚未确认上传，不扣费）或 running（已入队，带 jobId）；参数 / 配置问题抛 HttpError。
  */
 function startOcrOrNeedsConfirm({ store, ref, att, resolved, got, m, confirmCloud, projectId }) {
@@ -278,27 +483,14 @@ function startOcrOrNeedsConfirm({ store, ref, att, resolved, got, m, confirmClou
   const explicitLocal = m === 'local-ocr'
   const explicitMineru = m === 'mineru'
   const explicit = explicitCloud || explicitLocal || explicitMineru
-  const engine = explicitLocal ? 'local-ocr' : explicitCloud ? 'deepseek' : explicitMineru ? 'mineru' : settings.engine
+  const engine = explicitLocal ? 'local-ocr' : explicitCloud ? 'deepseek' : explicitMineru ? 'mineru' : resolveAutoOcrEngine(settings)
   const needsOcrRow = message => ({
     status: 'needsOcr', attachmentKey: att.key, probe: got.probe,
     message: message || (explicit
       ? '尚未配置 OCR 引擎（设置 → 文献全文）'
       : `文字层不足（平均 ${got.probe.avgCharsPerPage} 字/页），疑似扫描版，需要 OCR`),
   })
-  const engineLabel = e => e === 'local-ocr' ? '本机 OCR（tesseract）' : e === 'mineru' ? 'MinerU' : e === 'deepseek' ? 'DeepSeek OCR' : '仅文字层（不上传）'
-  if (explicitCloud && settings.engine !== 'deepseek') {
-    throw new HttpError(400, `当前 OCR 引擎为「${engineLabel(settings.engine)}」，请先在 设置 → 文献全文 切换到 DeepSeek OCR`)
-  }
-  if (explicitLocal && settings.engine !== 'local-ocr') {
-    throw new HttpError(400, `当前 OCR 引擎为「${engineLabel(settings.engine)}」，请先在 设置 → 文献全文 切换到本机 OCR`)
-  }
-  if (explicitMineru && settings.engine !== 'mineru') {
-    throw new HttpError(400, `当前 OCR 引擎为「${engineLabel(settings.engine)}」，请先在 设置 → 文献全文 切换到 MinerU`)
-  }
-  if (engine !== 'deepseek' && engine !== 'local-ocr' && engine !== 'mineru') {
-    if (explicitCloud) throw new HttpError(400, '当前 OCR 引擎为「仅文字层（不上传）」，请先在 设置 → 文献全文 切换到 DeepSeek OCR')
-    return needsOcrRow()
-  }
+  if (engine !== 'deepseek' && engine !== 'local-ocr' && engine !== 'mineru') return needsOcrRow()
   const pageCount = Math.max(1, Number(got.probe.pageCount) || 1)
   const existing = OcrQueue.jobForAttachment(store.dataDir, att.key)
   const refKey = String(ref.key || '')
@@ -308,7 +500,7 @@ function startOcrOrNeedsConfirm({ store, ref, att, resolved, got, m, confirmClou
   if (engine === 'local-ocr') {
     const det = LocalOcr.detectLocalOcr()
     if (!det.available) {
-      const msg = '本机 OCR 不可用：未检测到 tesseract 或 pdftoppm（设置 → 文献全文 可查看检测结果）'
+      const msg = '本机 OCR 不可用：未检测到 tesseract 或 pdftoppm'
       if (explicitLocal) throw new HttpError(400, msg)
       return needsOcrRow(msg)
     }
@@ -374,13 +566,13 @@ function startOcrOrNeedsConfirm({ store, ref, att, resolved, got, m, confirmClou
  * 返回 { status:'converted', meta }；扫描版在 auto 下返回 { status:'needsOcr', probe, message }，不写缓存、不发任何外部请求。
  * P1：mode 含 deepseek-ocr；OCR 需 confirmCloud:true（或设置为「本项目不再提示」）才入队，否则返回 { status:'needsConfirm' }（不扣费）。
  */
-export async function extractAttachment(store, ref, att, { mode = 'auto', confirmCloud = false, projectId = '' } = {}) {
+export async function extractAttachment(store, ref, att, { mode = 'auto', confirmCloud = false, projectId = '', textOnly = false } = {}) {
   assertEnabled()
   const m = String(mode || 'auto')
-  if (!FULLTEXT_MODES.includes(m)) throw new HttpError(400, '不支持的转换方式（可选：auto / pdftotext / epub-pandoc / deepseek-ocr / local-ocr / mineru）')
+  if (!FULLTEXT_MODES.includes(m)) throw new HttpError(400, '不支持的转换方式（可选：auto / pdftotext / epub-pandoc / deepseek-ocr / local-ocr / mineru / docling / markitdown）')
   const key = String(att.key)
-  const resolved = resolveAttachmentFile(att)
-  if (!resolved) throw new HttpError(404, '本机 Zotero 存储中找不到该附件文件')
+  const resolved = resolveAttachmentFile(att, { store, projectId })
+  if (!resolved) throw new HttpError(404, '本机 Zotero 存储中找不到该附件文件（也可在文献详情里指定本机文件路径）')
   if (resolved.kind !== 'pdf' && resolved.kind !== 'epub') throw new HttpError(400, '这类附件暂不支持提取全文')
 
   const fk = flightKey(store, key)
@@ -388,6 +580,16 @@ export async function extractAttachment(store, ref, att, { mode = 'auto', confir
   const run = (async () => {
     const t0 = Date.now()
     const dataDir = store.dataDir
+    // P3 增强转换器（显式选择才用）：Docling / MarkItDown → Markdown；不参与 auto 流程
+    if (ADAPTER_MODES.has(m)) {
+      let md
+      try { md = await Adapters.runAdapterMarkdown(m, resolved.filePath) } catch (error) { throw new HttpError(422, error.message || '增强转换失败') }
+      const segments = splitMarkdownSections(md)
+      if (!segments.length) throw new HttpError(422, '没有提取到文字')
+      const meta = makeMeta(resolved, m, 'section', { mode: 'adapter', emptyPages: [], warnings: [] }, t0)
+      const saved = FtStore.writeFulltext(dataDir, key, { meta, pages: segments, markdown: md })
+      return { status: 'converted', attachmentKey: key, meta: saved.meta }
+    }
     if (resolved.kind === 'epub') {
       if (m === 'pdftotext') throw new HttpError(400, 'EPUB 附件应使用 EPUB 提取')
       if (m === 'deepseek-ocr' || m === 'local-ocr' || m === 'mineru') throw new HttpError(400, 'EPUB 附件无需 OCR，直接提取即可')
@@ -406,15 +608,25 @@ export async function extractAttachment(store, ref, att, { mode = 'auto', confir
     const ocrCtx = { store, ref, att, resolved, got, m, confirmCloud, projectId }
     if (m === 'deepseek-ocr' || m === 'local-ocr' || m === 'mineru') return startOcrOrNeedsConfirm(ocrCtx)
     if (m === 'auto' && !got.probe.ok) {
-      // 引擎开启且配了 Key 时不自动上传：返回 needsConfirm，等客户端确认后再带 confirmCloud:true 重发；
-      // 本机 OCR 引擎离线免费，auto 直接入队（不需要确认门）。
-      const settings = OcrSettings.readOcrSettings(store.dataDir)
-      if (settings.engine === 'deepseek' && settings.apiKey) return startOcrOrNeedsConfirm(ocrCtx)
-      if (settings.engine === 'local-ocr') return startOcrOrNeedsConfirm(ocrCtx)
-      if (settings.engine === 'mineru') return startOcrOrNeedsConfirm(ocrCtx)
-      return {
-        status: 'needsOcr', attachmentKey: key, probe: got.probe,
-        message: `文字层不足（平均 ${got.probe.avgCharsPerPage} 字/页），疑似扫描版，需要 OCR`,
+      // textOnly：后台自动准备 / 检索前兜底只做文字层与 EPUB，不替用户发起 OCR（扫描版留给行内「识别此篇」）
+      if (textOnly) {
+        return {
+          status: 'needsOcr', attachmentKey: key, probe: got.probe,
+          message: `文字层不足（平均 ${got.probe.avgCharsPerPage} 字/页），疑似扫描版，需要 OCR`,
+        }
+      }
+      // auto：文字层不足时按「自动」策略选引擎；DeepSeek 仍走确认门（needsConfirm 不扣费），本机 / MinerU 免费直接入队
+      return startOcrOrNeedsConfirm(ocrCtx)
+    }
+    // P1：优先用 poppler 结构化重建（去页眉页脚 / 双栏 / 标题→目录 / 归段）；工具缺失或无法解析时回退 pdftotext 纯文本
+    if (m !== 'pdftotext') {
+      const structured = await extractPdfStructure(resolved.filePath)
+      if (structured && structured.pages.length) {
+        const meta = makeMeta(resolved, 'poppler-structure', 'page', structured.quality, t0)
+        meta.toc = structured.toc
+        meta.pageCount = structured.quality.pageCount
+        const saved = FtStore.writeFulltext(dataDir, key, { meta, pages: structured.pages, markdown: structured.markdown })
+        return { status: 'converted', attachmentKey: key, meta: saved.meta }
       }
     }
     const segments = pagesToSegments(got.pages)
@@ -488,7 +700,7 @@ export function deleteFulltext(store, attachmentKey) {
 }
 
 /** 供检索层读取：本项目文献中所有已转换且未过期的全文分段。 */
-export function collectFulltextsForRetrieval(store, refs) {
+export function collectFulltextsForRetrieval(store, refs, { projectId = '' } = {}) {
   const dataDir = store.dataDir
   const out = []
   const seen = new Set()
@@ -498,7 +710,7 @@ export function collectFulltextsForRetrieval(store, refs) {
       if (seen.has(att.key)) continue
       const meta = FtStore.readMeta(dataDir, att.key)
       if (!meta || meta.extractorVersion !== EXTRACTOR_VERSION) continue
-      const resolved = resolveAttachmentFile(att)
+      const resolved = resolveAttachmentFile(att, { store, projectId })
       if (resolved && !isMetaFresh(meta, resolved)) continue
       const pages = FtStore.readPages(dataDir, att.key)
       if (!Array.isArray(pages) || !pages.length) continue
@@ -524,6 +736,7 @@ export function derivedStats(store) {
 export function cleanDerived(store) {
   const before = FtStore.cleanDerived(store.dataDir)
   probeCache.clear()
+  probeResult.clear()
   return before
 }
 
@@ -568,24 +781,19 @@ export function resumeOcrJob(store, projectId, refs, jobId, { confirmCloud = fal
   const settings = OcrSettings.readOcrSettings(store.dataDir)
   const engine = job.engine === 'local-ocr' ? 'local-ocr' : job.engine === 'mineru' ? 'mineru' : 'deepseek'
   if (engine === 'mineru') throw new HttpError(400, 'MinerU 识别不支持续跑，请回到文献详情重新点「重新 OCR」')
-  const resolved = resolveAttachmentFile(target.att)
+  const resolved = resolveAttachmentFile(target.att, { store, projectId })
   if (!resolved || resolved.kind !== 'pdf') throw new HttpError(404, '本机 Zotero 存储中找不到该附件文件')
   const total = Math.max(1, Number(job.pagesTotal) || 1)
   const partial = OcrQueue.partialOf(store.dataDir, job.attachmentKey)
   const done = partial ? partial.pagesDone : 0
   const remaining = Math.max(1, total - done)
   if (engine === 'local-ocr') {
-    if (settings.engine !== 'local-ocr') throw new HttpError(400, '当前 OCR 引擎不是「本机 OCR」，请先在 设置 → 文献全文 切换')
     if (!LocalOcr.detectLocalOcr().available) throw new HttpError(400, '本机 OCR 不可用：未检测到 tesseract 或 pdftoppm')
     const next = OcrQueue.enqueueOcrJob({
       store, projectId, refKey: String(target.ref.key || ''), refTitle: String(target.ref.title || ''),
       attachmentKey: job.attachmentKey, resolved, pageCount: total, extractorVersion: EXTRACTOR_VERSION, engine: 'local-ocr',
     })
     return { status: 'running', attachmentKey: job.attachmentKey, pages: total, resumeFrom: done, estYuan: 0, pricePer1000Pages: 0, jobId: next.jobId, resumed: true }
-  }
-  if (settings.engine !== 'deepseek') {
-    if (settings.engine === 'local-ocr') throw new HttpError(400, '当前 OCR 引擎为「本机 OCR（tesseract）」，无法继续云端 OCR；请用「OCR 重做」以本机 OCR 重新识别')
-    throw new HttpError(400, '当前 OCR 引擎为「仅文字层（不上传）」，无法继续 OCR')
   }
   if (!settings.apiKey) throw new HttpError(400, '尚未配置 DeepSeek OCR API Key（设置 → 文献全文）')
   const base = {
@@ -602,7 +810,246 @@ export function resumeOcrJob(store, projectId, refs, jobId, { confirmCloud = fal
   return { status: 'running', ...base, jobId: next.jobId, resumed: true }
 }
 
+/* ── 项目资料（P3）：资料页签的 PDF / DOCX / HTML / TXT 走同一个全文层，docId = file-<fid> ── */
+
+export function findProjectFile(store, projectId, fileId) {
+  const fid = String(fileId || '').trim()
+  if (!fid) return null
+  const files = store.getFiles(projectId) || []
+  return files.find(f => f && String(f.id) === fid) || null
+}
+
+/** 单个项目资料的全文状态（形状与附件行对齐，多带 docId / fileId / source）。 */
+export async function projectFileFulltextStatus(store, projectId, file, { probe = true } = {}) {
+  const fid = String((file && file.id) || '')
+  const docId = Sources.makeProjectFileDocId(fid)
+  if (!docId) return { docId: '', fileId: fid, source: 'project-file', status: 'unsupported', message: '无效的资料标识' }
+  if (inflight.has(flightKey(store, docId))) return { docId, fileId: fid, source: 'project-file', status: 'running' }
+  const resolved = Sources.resolveProjectFile(store, projectId, file)
+  const kind = resolved ? resolved.kind : Sources.projectFileKind(file)
+  const base = {
+    docId, fileId: fid, source: 'project-file', kind,
+    filename: resolved ? resolved.fileName : String((file && file.name) || ''),
+  }
+  const meta = FtStore.readMeta(store.dataDir, docId)
+  if (meta && isMetaFresh(meta, resolved)) return { ...base, status: 'converted', ...metaSummary(meta) }
+  if (!resolved) return { ...base, status: meta ? 'stale' : 'missing', message: '项目资料原文件已丢失' }
+  if (!Sources.PROJECT_FILE_EXTRACTABLE.includes(kind)) return { ...base, status: 'unsupported', message: '这类资料不支持提取全文' }
+  const stale = Boolean(meta)
+  if (kind === 'pdf') {
+    if (!probe) return { ...base, status: stale ? 'stale' : 'unknown' }
+    let got
+    try { got = await getProbe(resolved) } catch (error) { return { ...base, status: 'failed', message: error.message || 'PDF 文字层探测失败' } }
+    base.pageCount = got.probe.pageCount
+    base.avgCharsPerPage = got.probe.avgCharsPerPage
+    if (stale) return { ...base, status: 'stale', message: '源文件有变化，需要重新准备' }
+    if (got.probe.ok) return { ...base, status: 'extractable' }
+    return { ...base, status: 'needsOcr', message: `文字层不足（平均 ${got.probe.avgCharsPerPage} 字/页），疑似扫描版（资料暂不自动 OCR；可用 Zotero 文献识别或增强转换器）` }
+  }
+  if (stale) return { ...base, status: 'stale', message: '源文件有变化，需要重新准备' }
+  return { ...base, status: 'extractable' }
+}
+
+/** 资料页签项目的全文概况（同步、便宜：只看 meta 与探测缓存）。todo = 还可在后台自动准备的数量。 */
+export function projectFilesSummary(store, projectId) {
+  const summary = { total: 0, converted: 0, todo: 0, needsOcr: 0, running: 0, stale: 0, failed: 0, missing: 0, unsupported: 0 }
+  const dataDir = store.dataDir
+  for (const file of store.getFiles(projectId) || []) {
+    if (!file) continue
+    const resolved = Sources.resolveProjectFile(store, projectId, file)
+    const kind = resolved ? resolved.kind : Sources.projectFileKind(file)
+    if (!Sources.PROJECT_FILE_EXTRACTABLE.includes(kind)) continue
+    const docId = Sources.makeProjectFileDocId(file.id)
+    if (!docId) continue
+    summary.total += 1
+    const meta = FtStore.readMeta(dataDir, docId)
+    if (!resolved) { summary[meta ? 'stale' : 'missing'] += 1; continue }
+    if (meta && isMetaFresh(meta, resolved)) { summary.converted += 1; continue }
+    if (meta) { summary.stale += 1; continue }
+    if (inflight.has(flightKey(store, docId))) { summary.running += 1; continue }
+    if (prepareFailActive(dataDir, docId)) { summary.failed += 1; continue }
+    if (kind === 'pdf') {
+      const probe = cachedProbeOf(resolved)
+      if (probe) summary[probe.ok ? 'todo' : 'needsOcr'] += 1
+      else summary.todo += 1
+    } else {
+      summary.todo += 1
+    }
+  }
+  return summary
+}
+
+/**
+ * 提取一个项目资料的派生全文（Markdown）并写入同一派生缓存。
+ * 支持：PDF（poppler 结构化 / pdftotext 文字层）、DOCX / HTML / EPUB（pandoc → GFM）、Markdown / TXT（直读）、
+ * 以及显式 mode=docling / markitdown 的增强转换。扫描版 PDF 返回 { status:'needsOcr' }，不写缓存、不发外部请求。
+ */
+export async function extractProjectFile(store, projectId, file, { mode = 'auto', textOnly = true } = {}) {
+  assertEnabled()
+  const m = String(mode || 'auto')
+  if (!PROJECT_FILE_MODES.has(m)) throw new HttpError(400, '不支持的转换方式（资料可选：auto / pdftotext / pandoc / docling / markitdown）')
+  const resolved = Sources.resolveProjectFile(store, projectId, file)
+  if (!resolved) throw new HttpError(404, '项目资料原文件已丢失')
+  if (!Sources.PROJECT_FILE_EXTRACTABLE.includes(resolved.kind)) throw new HttpError(400, '这类资料暂不支持提取全文')
+  const docId = resolved.docId
+  const fk = flightKey(store, docId)
+  if (inflight.has(fk)) return inflight.get(fk)
+  const run = (async () => {
+    const t0 = Date.now()
+    const dataDir = store.dataDir
+    const kind = resolved.kind
+    const done = (saved, extra = {}) => ({ status: 'converted', docId, fileId: resolved.fileId, ...extra, meta: saved.meta })
+
+    if (ADAPTER_MODES.has(m) || m === 'docling' || m === 'markitdown') {
+      let md
+      try { md = await Adapters.runAdapterMarkdown(m, resolved.filePath) } catch (error) { throw new HttpError(422, error.message || '增强转换失败') }
+      const segments = splitMarkdownSections(md)
+      if (!segments.length) throw new HttpError(422, '没有提取到文字')
+      const meta = makeMeta(resolved, m, 'section', { mode: 'adapter', emptyPages: [], warnings: [] }, t0)
+      return done(FtStore.writeFulltext(dataDir, docId, { meta, pages: segments, markdown: md }))
+    }
+
+    if (kind === 'markdown' || kind === 'txt') {
+      if (m !== 'auto' && m !== 'pandoc' && m !== 'pdftotext') {
+        if (m === 'epub-pandoc') throw new HttpError(400, '纯文本资料直接读取即可，不需要 pandoc')
+      }
+      let md = ''
+      try { md = fs.readFileSync(resolved.filePath, 'utf8') } catch (error) { throw new HttpError(422, '读取资料失败：' + (error.message || '')) }
+      md = md.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim()
+      if (md.length > 6_000_000) md = md.slice(0, 6_000_000)
+      if (!md) throw new HttpError(422, '资料中没有文字')
+      const segments = kind === 'markdown' ? splitMarkdownSections(md) : [{ page: null, heading: null, chars: md.length, text: md }]
+      if (!segments.length) segments.push({ page: null, heading: null, chars: md.length, text: md })
+      const meta = makeMeta(resolved, 'plain-text', 'section', { mode: kind, emptyPages: [], warnings: [] }, t0)
+      meta.pages = segments.length
+      return done(FtStore.writeFulltext(dataDir, docId, { meta, pages: segments, markdown: md }))
+    }
+
+    if (kind === 'docx' || kind === 'html' || kind === 'epub') {
+      if (m === 'pdftotext') throw new HttpError(400, '这类资料请用文档转写（pandoc）提取')
+      const fmt = kind === 'html' ? 'html' : kind === 'docx' ? 'docx' : 'epub'
+      let md
+      try { md = await extractPandocMarkdown(resolved.filePath, fmt) } catch (error) { throw new HttpError(422, error.message || '文档转写失败') }
+      const segments = splitMarkdownSections(md)
+      if (!segments.length) throw new HttpError(422, '资料中没有提取到文字')
+      const meta = makeMeta(resolved, kind === 'epub' ? 'epub-pandoc' : 'pandoc', 'section', { mode: kind, emptyPages: [], warnings: [] }, t0)
+      return done(FtStore.writeFulltext(dataDir, docId, { meta, pages: segments, markdown: md }))
+    }
+
+    // pdf
+    if (m === 'pandoc' || m === 'epub-pandoc') throw new HttpError(400, 'PDF 资料应使用文字层提取')
+    let got
+    try { got = await getProbe(resolved) } catch (error) { throw new HttpError(422, error.message || 'PDF 文字层提取失败') }
+    if (!got.probe.ok) {
+      return {
+        status: 'needsOcr', docId, fileId: resolved.fileId, probe: got.probe,
+        message: `文字层不足（平均 ${got.probe.avgCharsPerPage} 字/页），疑似扫描版（资料暂不自动 OCR）`,
+      }
+    }
+    if (m !== 'pdftotext') {
+      const structured = await extractPdfStructure(resolved.filePath)
+      if (structured && structured.pages.length) {
+        const meta = makeMeta(resolved, 'poppler-structure', 'page', structured.quality, t0)
+        meta.toc = structured.toc
+        meta.pageCount = structured.quality.pageCount
+        return done(FtStore.writeFulltext(dataDir, docId, { meta, pages: structured.pages, markdown: structured.markdown }))
+      }
+    }
+    const segments = pagesToSegments(got.pages)
+    const totalChars = segments.reduce((n, s) => n + s.chars, 0)
+    if (!totalChars) throw new HttpError(422, 'PDF 中没有提取到文字，可能需要 OCR')
+    const meta = makeMeta(resolved, 'pdftotext', 'page', qualityOfPages(got.pages), t0)
+    return done(FtStore.writeFulltext(dataDir, docId, { meta, pages: segments }))
+  })()
+  inflight.set(fk, run)
+  try { return await run } finally { inflight.delete(fk) }
+}
+
+/**
+ * 后台自动准备项目资料（零点击）：只做文字层 / 文档转写 / 纯文本，不 OCR、不联网。
+ * 返回 { prepared, failed, needsOcr, remaining, total, summary }。
+ */
+export async function prepareProjectFiles(store, projectId, { limit = 4, timeBudgetMs = 15000 } = {}) {
+  if (fulltextDisabled()) return { prepared: 0, failed: 0, needsOcr: 0, remaining: 0, total: 0, disabled: true }
+  const t0 = Date.now()
+  const dataDir = store.dataDir
+  const targets = []
+  for (const file of store.getFiles(projectId) || []) {
+    if (!file) continue
+    const resolved = Sources.resolveProjectFile(store, projectId, file)
+    if (!resolved) continue
+    if (!Sources.PROJECT_FILE_EXTRACTABLE.includes(resolved.kind)) continue
+    const docId = resolved.docId
+    const meta = FtStore.readMeta(dataDir, docId)
+    if (meta && isMetaFresh(meta, resolved)) continue
+    if (meta && (OCR_EXTRACTORS.has(meta.extractor) || ADAPTER_EXTRACTORS.has(meta.extractor))) continue
+    if (prepareFailActive(dataDir, docId)) continue
+    if (inflight.has(flightKey(store, docId))) continue
+    if (resolved.kind === 'pdf') {
+      const probe = cachedProbeOf(resolved)
+      if (probe && !probe.ok) continue
+    }
+    targets.push(file)
+  }
+  let prepared = 0
+  let failed = 0
+  let needsOcr = 0
+  let touched = 0
+  for (const file of targets) {
+    if (touched >= Math.max(1, Number(limit) || 1) || Date.now() - t0 > Math.max(500, Number(timeBudgetMs) || 15000)) break
+    touched += 1
+    const docId = Sources.makeProjectFileDocId(file.id)
+    try {
+      const res = await extractProjectFile(store, projectId, file, { mode: 'auto', textOnly: true })
+      if (res && res.status === 'converted') prepared += 1
+      else if (res && res.status === 'needsOcr') needsOcr += 1
+      else if (res && res.status !== 'running') { failed += 1; prepareFailAt.set(`${dataDir}|${docId}`, Date.now()) }
+    } catch {
+      failed += 1
+      prepareFailAt.set(`${dataDir}|${docId}`, Date.now())
+    }
+  }
+  const summary = projectFilesSummary(store, projectId)
+  return { prepared, failed, needsOcr, remaining: summary.todo, total: targets.length, summary }
+}
+
+/** 检索前兜底（时限内）：补齐项目资料里可直接转文字层的文件。 */
+export async function prepareProjectFilesQuick(store, projectId, { timeBudgetMs = 1500, limit = 4 } = {}) {
+  if (fulltextDisabled()) return { prepared: 0 }
+  try {
+    const res = await prepareProjectFiles(store, projectId, { limit, timeBudgetMs })
+    return { prepared: res.prepared || 0 }
+  } catch { return { prepared: 0 } }
+}
+
+export function readProjectFileFulltext(store, fileId) {
+  const docId = Sources.makeProjectFileDocId(fileId)
+  if (!docId) return null
+  const meta = FtStore.readMeta(store.dataDir, docId)
+  if (!meta) return null
+  const markdown = FtStore.readDocMarkdown(store.dataDir, docId)
+  if (markdown == null) return null
+  return { meta, markdown }
+}
+
+/** 项目资料给检索 / AI 地图用的最佳文本：有新鲜派生全文就用 Markdown（结构化、去页眉页脚），否则回落上传时抽的文字。 */
+export function bestTextForProjectFile(store, projectId, file) {
+  const fid = String((file && file.id) || '')
+  let fallback = ''
+  try { fallback = store.getFileText(projectId, fid) || '' } catch { fallback = '' }
+  const docId = Sources.makeProjectFileDocId(fid)
+  if (!docId) return fallback
+  const meta = FtStore.readMeta(store.dataDir, docId)
+  if (!meta || meta.extractorVersion !== EXTRACTOR_VERSION) return fallback
+  const resolved = Sources.resolveProjectFile(store, projectId, file)
+  if (resolved && !isMetaFresh(meta, resolved)) return fallback
+  const md = FtStore.readDocMarkdown(store.dataDir, docId)
+  return md && md.trim() ? md : fallback
+}
+
 /** 测试接缝：清空进程内探测缓存（不改磁盘）。 */
 export function __clearFulltextProbeCache() {
   probeCache.clear()
+  probeResult.clear()
+  prepareFailAt.clear()
 }

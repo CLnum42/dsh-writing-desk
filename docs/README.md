@@ -1,6 +1,6 @@
 # 文档索引
 
-> 最后更新：2026-12-22（新一轮 UI/UX：设置顶栏齿轮、专注工具栏 / 留白 / 自然声、助手接管右栏与步骤化；第二轮：导出范围改「全文」、设置入口 / 菜单去重；第三轮：设置窗口同步打开 / 后台刷新、项目「导出格式」简化并自动保存、统一用词去掉可选后缀；《文献全文与资料池方案》P0–P2 已实施（派生全文 + `refFulltext` 检索 + DeepSeek / 本机 / MinerU OCR + 表格预览 + Embedding 混合召回 + 批注高亮回链 + 按篇摘要卡）；《AI 助手对话与上下文优化方案》v3（B1–B3：可拖宽 / Markdown / 引用弹窗 / 项目地图 + 钉住 + 延伸阅读 / 素材「对话」页签）已实施并合并；AI 助手优化方案 v2、审计意见与 R1–R6 + P3–P4 收尾）。现行实现以本表「现行文档」为准；`archive/` 中的历史设计稿仅作背景参考，不再随功能迭代更新。
+> 最后更新：2026-12-22（《文献全文2.0设计方案》P0–P3 全部实施：P0 零点击自动准备 + 设置瘦身、P1 结构化 Markdown + schema 2 + 阅读质感、P2 按小节切块 / 地图概况 / 页节续读 / 摘要卡、P3 `DocumentSource` 与资料 PDF/DOCX/HTML/TXT 走同一全文层 + 增强适配器（Docling / MarkItDown）+ 链接文件路径兜底 + 阅读器导出到项目资料 + 开源 README）；新一轮 UI/UX：设置顶栏齿轮、专注工具栏 / 留白 / 自然声、助手接管右栏与步骤化；第二轮：导出范围改「全文」、设置入口 / 菜单去重；第三轮：设置窗口同步打开 / 后台刷新、项目「导出格式」简化并自动保存、统一用词去掉可选后缀；《文献全文与资料池方案》P0–P2 已实施（派生全文 + `refFulltext` 检索 + DeepSeek / 本机 / MinerU OCR + 表格预览 + Embedding 混合召回 + 批注高亮回链 + 按篇摘要卡）；《AI 助手对话与上下文优化方案》v3（B1–B3：可拖宽 / Markdown / 引用弹窗 / 项目地图 + 钉住 + 延伸阅读 / 素材「对话」页签）已实施并合并；AI 助手优化方案 v2、审计意见与 R1–R6 + P3–P4 收尾）。现行实现以本表「现行文档」为准；`archive/` 中的历史设计稿仅作背景参考，不再随功能迭代更新。
 
 ## 现行文档
 
@@ -28,7 +28,14 @@
 
 ## 待实施设计稿
 
-> 目前没有整篇未实施的设计稿；《文献全文与资料池方案》P0–P2 已实施（见上表，素材页签在 P1 的「笔记｜批注｜文献｜资料」之上由 AI 助手优化 B3 增加「对话」成为五页签；设置中心「文献全文」面板、DeepSeek / 本机 tesseract / MinerU OCR、资料表格预览 csv/tsv/xlsx、Embedding 混合召回（默认关，RRF）、阅读器批注高亮回链、按篇结构化摘要卡 paper_card 均已落地，见设计稿 §13 / §14）；《AI 助手对话与上下文优化方案》v3 的 B1–B3 也已于 2026-12-22 全部实施并合并，暂无待实施设计稿。
+> 目前没有正在实施中的设计稿；《文献全文与资料池方案》P0–P2 已实施（见上表，素材页签在 P1 的「笔记｜批注｜文献｜资料」之上由 AI 助手优化 B3 增加「对话」成为五页签；设置中心「文献全文」面板、DeepSeek / 本机 tesseract / MinerU OCR、资料表格预览 csv/tsv/xlsx、Embedding 混合召回（默认关，RRF）、阅读器批注高亮回链、按篇结构化摘要卡 paper_card 均已落地，见设计稿 §13 / §14）；《AI 助手对话与上下文优化方案》v3 的 B1–B3 也已于 2026-12-22 全部实施并合并。
+
+> **已实施设计稿（2026-12-22）**：[文献全文2.0设计方案.md](./文献全文2.0设计方案.md) —— 三层文献（入口 / Markdown 底稿 / 原件回链）、零设置自动准备全文、poppler 结构化 Markdown、设置面板 15 项收成 3 行 + 高级折叠、按小节切块与 `wd-need` 页/节续读、文档来源提供者抽象与可选增强转换器（Docling / MinerU / MarkItDown）。**P0 / P1 / P2 / P3 均已实施并全量测试通过**：
+> - **P0**：零点击自动准备 + 设置 3 行 + 行内引擎面板；
+> - **P1**：`poppler-structure` 结构化 Markdown + schema 2 缓存 + 阅读质感；
+> - **P2**：按小节切块 / headingPath / 地图全文概况 / 页节续读 / 摘要卡前置 / 引用 chip 页码 / 扫描版提示；
+> - **P3 可移植与开源**：新增 `src/fulltext/sources.js`（`DocumentSource`：`zotero` 附件 / `project-file` 项目资料，预留 `local-folder`）与 `src/fulltext/adapters.js`（Docling / MarkItDown 仅在 PATH 或环境变量里找得到时出现在阅读器「⋯」菜单）；资料页签 PDF / DOCX / HTML / TXT / Markdown / EPUB 走同一全文层（`docId = file-<fid>`，`GET /fulltext/status?fileId=`、`POST /fulltext/extract {fileId}`、`GET /fulltext/doc?docId=file-<fid>`；`pandoc` 泛化到 docx/html，txt/md 直读，extractor 新增 `plain-text` / `markitdown`）；后台 `prepare` 与检索前兜底同样覆盖项目资料，检索 / AI 地图优先用资料派生 Markdown（`bestTextForProjectFile`）；资料详情新增「全文（Markdown）」区块（读全文 / 立即准备 / 重新准备 / 扫描版只提示不 OCR）；阅读器「⋯」菜单新增「导出到项目资料」（`.md` 存入资料页签）与可用增强转换器入口，项目资料全文不出现「在 Zotero 中打开」；Zotero 存储缺失附件可在文献详情指定本机绝对路径兜底（`POST /projects/:pid/fulltext/locate`，项目级 `attachmentPaths` 存本机数据目录 `attachment-paths.json`，不复制原件）；README 新增「可选工具与安装（文献全文 2.0）」「没有 Zotero 也能用」。测试：`fulltext-test` 84 项、`client-flow-test` 843 项、`host-test` 含 P3 HTTP 用例、`npm test` 全绿。
+> 后续落地稳定后再按需并入《架构与实现现状》。
 
 ## 设计稿（P1–P3 已实施，P3 补齐完成）
 

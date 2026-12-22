@@ -362,6 +362,7 @@
         S.data.refs = r.refs || []
         S.data.project.lastSyncAt = r.lastSyncAt
         if (Array.isArray(r.zoteroTree)) S.data.project.zoteroTree = r.zoteroTree
+        if (typeof fulltextSchedulePrepare === 'function') { try { fulltextSchedulePrepare({ delayMs: 600, force: true }) } catch { /* ignore */ } }
         if (S.ui.refCollectionKey && !S.data.project.zoteroTree.some(n => n.key === S.ui.refCollectionKey)) S.ui.refCollectionKey = ''
         refreshChapterView()
         if (refSyncChangeTotal(r.changes)) openRefSyncResultModal(r)

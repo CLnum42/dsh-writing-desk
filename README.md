@@ -140,13 +140,46 @@
 
 - DSH desktop（`package.json` 声明兼容 0.2.0-rc.2+ / 0.2.1-rc.2+ / 0.2.2-rc.1+ / 0.3.0-rc.2+，已在 0.3.0-rc.3 验证），Node.js 22.19+ 或 24+。
 - 本机 Zotero 运行中并安装 `zotero-mcp-plugin`（默认 MCP 地址 `http://127.0.0.1:23120/mcp`）；未连接时仍可管理本地项目，但不能同步 Zotero 集合或生成引用。
-- 可选：`pdftotext`（poppler）与 `pandoc` 用于 PDF / EPUB 文本提取；`tesseract` + `pdftoppm` 用于本机 OCR；MinerU CLI 用于外部 OCR（在设置里填可执行文件路径）；本地或远程 OpenAI 兼容 `/v1/embeddings` 端点（默认 Ollama `bge-m3`）用于向量混合召回；`git` 与 GitHub CLI（`gh`）用于 GitHub 云备份。
+- 可选：`poppler`（`pdftotext` / `pdftohtml`）与 `pandoc` 用于 PDF / EPUB / DOCX / HTML 转 Markdown；`tesseract` + `pdftoppm` 用于本机 OCR；MinerU CLI 用于外部 OCR（在设置里填可执行文件路径）；本地或远程 OpenAI 兼容 `/v1/embeddings` 端点（默认 Ollama `bge-m3`）用于向量混合召回；`git` 与 GitHub CLI（`gh`）用于 GitHub 云备份。详见下面「可选工具与安装」。
 
 插件目录已登记在 `~/.dsh/profiles/desktop/package.json`，副本安装在 `~/.dsh/profiles/desktop/node_modules/dsh-writing-desk`。修改源码后先完全退出 DSH，再同步并重新打开：
 
 ```bash
 rsync -a --delete --delete-excluded --exclude .git --exclude node_modules ./ ~/.dsh/profiles/desktop/node_modules/dsh-writing-desk/
 ```
+
+### 可选工具与安装（文献全文 2.0）
+
+写作台不内嵌任何解析运行时，也不自动安装工具；装了什么就用什么，缺工具时功能优雅退化（提示原因，不报错）。推荐安装：
+
+```bash
+# macOS（Homebrew）
+brew install poppler pandoc          # PDF 文字层 / 结构化重建 + EPUB / DOCX / HTML → Markdown
+brew install tesseract tesseract-lang # 可选：本机离线 OCR（缺省仅在设置 → 文献全文里选了本机识别时才用）
+
+# Debian / Ubuntu
+sudo apt-get install poppler-utils pandoc tesseract-ocr tesseract-ocr-chi-sim
+```
+
+- **poppler**：`pdftotext` 做文字层探测与兜底提取，`pdftohtml` 做结构化重建（去页眉页脚、双栏重排、标题 → 目录、页锚 `<!-- wd:page:N -->`）。可用环境变量 `PDFTOTEXT_PATH` / `PDFTOHTML_PATH` 覆盖可执行文件路径。
+- **pandoc**：EPUB / DOCX / HTML → GFM Markdown（保留标题、列表、表格）。可用 `WRITING_DESK_PANDOC_PATH` / `PANDOC_PATH` 覆盖。
+- **tesseract + pdftoppm**：本机 OCR（免费、离线、逐页）。`tesseract --list-langs` 能看到 `chi_sim` 即可识别中文。
+- **MinerU**：外部 CLI，在 设置 → 文献全文 → 高级 里填写可执行文件路径（或 `WRITING_DESK_MINERU_BIN`）；不填不出现。
+- **增强转换器（可选，显式选用）**：`docling`（IBM Docling）与 `markitdown`（Microsoft MarkItDown）只要在 `PATH` 里找得到，就会出现在阅读器「⋯ → 用 Docling / MarkItDown 重转」菜单里；找不到就不出现。也可用 `WRITING_DESK_DOCLING_PATH` / `WRITING_DESK_MARKITDOWN_PATH` 指定路径。它们只作为「点一下才用」的增强路径，不参与默认自动准备。
+- 所有派生全文缓存在 `<数据目录>/derived/fulltext/<docId>/{doc.md,meta.json}`（本机独立、可随时重建、不进备份包与 Git）；原件始终留在原处，不复制、不改写。
+- 文献全文默认只做本机处理；只有你在扫描版 PDF 行内显式选 DeepSeek 云端 OCR 并确认上传时才联网，且需自行配置 API Key（只进不出，设置页只显示 `sk-…` 掩码）。
+
+### 没有 Zotero 也能用
+
+文献全文层不依赖 Zotero：Zotero 只是「来源提供者」之一（`DocumentSource`：`zotero` 附件 / `project-file` 项目资料；预留 `local-folder`）。
+
+1. 新建项目（无需连接 Zotero MCP），切到 **素材 → 资料** 页签，上传 PDF / DOCX / HTML / TXT / Markdown / EPUB（网页端点上传单文件 ≤25MB，本机可上传更大文件）。
+2. 打开项目或切到「资料」页签时，后台自动准备（只做文字层 / 文档转写，不 OCR、不联网）；也可在资料详情底部「全文（Markdown）」区块点「立即准备」。
+3. 点「读全文」在写作台内置阅读器里阅读（带目录、页内搜索、表格渲染、质量提示），阅读器「⋯」菜单可「重新转换」「导出 Markdown」（下载到本机）或「导出到项目资料」（存成资料里的一份 `.md`，换一台机器 / 分享给学生同事时一起带走就能再次导入）。
+4. AI 助手（`POST /assistant/retrieve`）会把资料转出的派生全文按块纳入检索（来源 `fileChunk`），和 Zotero 文献全文一样可被引用与定位。
+5. Zotero 迁移过来的文献如果本机 Zotero 存储里找不到附件文件，可在文献详情的附件行里指定本机文件绝对路径（项目级链接路径兜底，`POST /projects/:pid/fulltext/locate`；只记路径不复制文件）；不指定也不影响已缓存全文的阅读与检索。
+
+> 开源 / 分享说明：项目目录只含 `project.json`、笔记、大纲、资料原文件与 `filesText/`，不含任何本机绝对路径或派生缓存；`attachment-paths.json` 与 `derived/` 都在本机数据目录，删掉即可干净迁移。
 
 ## 配置
 
@@ -176,7 +209,7 @@ rsync -a --delete --delete-excluded --exclude .git --exclude node_modules ./ ~/.
 - **检查与规范**：默认导出格式预设、本机文字体检三类规则开关（术语 / 标点 / 重复用字）与跨项目忽略词；变更后 ④ 检查页自动重新体检；可跳到当前项目统一用词。
 - **助手**：应用默认模型 / 长期学术语气 ≤500 字 / 术语与人名偏好 ≤1000 字；默认发送笔记 / 全稿正文、AI 对话历史随项目保存、项目级助手工作区（默认开；关闭回退旧入口，不删已存数据）；AI 任务记录入口。
 - **导出**：默认格式（决定主按钮）、默认范围（全文 / 当前章节 / 所选章节）、是否默认按导出格式排版、自动目录与页脚页码、导出后自动打开（副本写项目 `exports/` 并调系统默认应用打开），旧模板收进「高级」；导出弹窗仍可逐次覆盖。
-- **文献全文**：OCR 引擎（仅文字层（不上传）/ DeepSeek OCR / 本机 OCR（tesseract，离线免费，逐页较慢、无版式；本机自动检测 tesseract + pdftoppm，缺失时该选项禁用并提示）/ MinerU（外部 CLI：填本机可执行文件路径后出现，不下载不内嵌，可用时显示版本，不可用禁用））、MinerU 路径（可选，自动保存）、上传前确认（每次确认 / 本项目不再提示）、DeepSeek OCR 子区（API Key 密码框，保存后只显示 `已配置 · sk-…abcd` +「清除」，也可用环境变量 `DEEPSEEK_API_KEY` 兜底；Base URL 默认 `https://api.deepseek.com`；识别模式 `text_recognition` / `rich_layout_recognition`；每批页数 5–50 默认 24；并发 1–4 默认 2；「测试连接」只探活 `/models` 不上传不扣费）、隐私与计费固定说明（1.5 元 / 1000 页，失败或超时不计费）、「向量检索（实验 · 默认关）」子区（开关、端点地址默认本地 Ollama `http://127.0.0.1:11434`、模型默认 `bge-m3`、API Key 与「清除」、「测试连接」返回维度与耗时），以及磁盘区「已缓存全文 N 篇 · 占用 X」+「清理全文缓存」（确认后 `DELETE /derived`）。全部自动保存，每项可 ↺ 恢复默认。
+- **文献全文**：默认 `auto` 零点击准备（打开项目 / 切文献 / 同步后后台自动把文字层 PDF 与 EPUB 转成派生 Markdown，只写 `<dataDir>/derived/fulltext/<docId>/doc.md + meta.json`，schema 2，不搬 Zotero 原件、不进备份），扫描版不自动 OCR；文字层 PDF 用 poppler 结构化重建（`poppler-structure`：去页眉页脚 / 双栏 / 标题→目录 / 归段 / 页锚，质量提示与可信度徽标；缺 pdftohtml 回退 `pdftotext`），扫描版可在文献行「识别此篇…」行内选本机 tesseract / DeepSeek 云端（就地填 Key，云端仍每次确认计费）/ 已配置的 MinerU；阅读层支持目录、页内搜索、GFM 表格、批注高亮回链、⋯ 菜单（重新转换 / 导出 Markdown / 删除缓存）。设置中心「文献全文」只留 3 行（自动准备全文 / 扫描版识别引擎 / 磁盘缓存与清理），其余（确认方式、Key、Base URL、识别模式、批大小、并发、MinerU 路径、向量检索实验开关）收进「高级」。
 - **当前项目**：项目信息（题名 / 副标题 / 作者 / 机构 / 关键词 / 资助 / 计划日期 / 文体 / 目标字数 / 引用样式 / 包含子集合 / 重要 / 立即同步 / 归档 / 移到回收站）、导出格式（五类文稿形式预设、引用 / 注释 / 页面 / 正文字体字号行距缩进 / 目录 / 行号 / 分页 / 匿名 / 参考文献悬挂；标题字号与表格在“更多排版设置”里；自动保存）、统一用词（管理弹窗，与 ④ 检查页共用）、AI 偏好（项目默认模型、学术语气、术语与人名偏好）。
 - **备份与同步**：顶部数据目录 / 已用 / 最近自动备份摘要与「备份与恢复…」「立即备份」；本机自动备份开关、手动导出默认含原件 / 默认加密、健康提醒、4 项保留策略；下方是 Git / GitHub 云备份（gh 登录状态、状态、创建私有仓库、连接已有仓库（地址 / 分支 / 自动推送 / 同步资料原件 / 断开）、立即提交并推送、日志折叠、危险操作折叠里的「从 GitHub 覆盖恢复…」）。
 - **快捷键**：11 个动作录制改键、冲突检测、单项 / 全部恢复默认（改键成功即自动保存）。
@@ -210,7 +243,7 @@ npm test                          # 构建并运行全部测试（最后运行 h
 | `export-roundtrip-test.mjs` | 导出完备性与外部修改回导：DOCX 脚注 / 超链接 / 书签 / 清单结构、导出告警与统计响应头、Markdown / DOCX 往返、结构化引用保留、stale 确认、范围 / 无标记回退 / 跨项目校验 |
 | `omml-test.mjs` | Word 原生公式：LaTeX → OMML 常见结构、数学扫描跳过代码 / 转义美元、DOCX 行内 / 块级 OMML、粗体内公式、OMML → LaTeX 回读、原始 TeX 恢复、修改公式不被覆盖、无效 LaTeX 回退与失败计数 |
 | `markdown-chat-test.mjs` | 助手回答 Markdown 轻渲染器（`src/shared/markdown-lite.js`）：HTML 转义、标题降级、粗体 / 斜体 / 行内代码 / 链接、列表 / 任务清单、引用块、表格、代码块、`[R#]` / `[M#]` 引用占位与 XSS 防护（26 项）。 |
-| `fulltext-test.mjs` / `ocr-test.mjs` / `table-test.mjs` | 文献全文层：P0 派生全文（文字层 PDF / EPUB 提取、状态机、`refFulltext` 检索）、P1 DeepSeek OCR（设置脱敏、计费、批处理、拆批重试、断点续跑、确认门）、P2 本机 tesseract OCR、MinerU CLI 适配与资料表格（csv / tsv / xlsx 解析与预览）。 |
+| `fulltext-test.mjs` / `ocr-test.mjs` / `table-test.mjs` | 文献全文层：P0 派生全文（文字层 PDF / EPUB 提取、状态机、`refFulltext` 检索）、P1 结构化重建（poppler `pdftohtml` XML → Markdown / schema 2 / 迁移）与 DeepSeek OCR（设置脱敏、计费、批处理、拆批重试、断点续跑、确认门）、P2 本机 tesseract OCR、MinerU CLI 适配、P3 项目资料全文（`docId=file-<fid>`：PDF / DOCX / HTML / TXT / Markdown 走同一层、自动准备、检索、链接路径兜底 `attachmentPaths`、Docling / MarkItDown 增强转换器探测与显式转换）与资料表格（csv / tsv / xlsx 解析与预览）。 |
 | `ai-tasks-test.mjs` / `zotero-incremental-test.mjs` / `git-restore-test.mjs` | 第七轮：AI 任务记录（规范化 / 截断 / 200 条与 120 万字符预算 / 作用域 / 成功·失败·中止上下文）、Zotero 本机 API 增量（版本游标 / 无改动快路径 / 相关改动回退全量 / 双游标）、GitHub 一键 clone 覆盖恢复（校验 / 整目录换入 / 旧数据保留 / 恢复后续同步）；host-test 覆盖 AI 任务接口与 `/git/restore` 路由。 |
 | `assistant-workspace-test.mjs` | R2 项目级 AI 工作区纯函数：会话生命周期、三种对象快照不串、ContextRef / 摘录哈希 / omitted 状态、成果状态机、白名单与原型键净化、限额。`host-test` 覆盖工作区小粒度接口、baseRevision 冲突与损坏文件备份。 |
 | `assistant-context-test.mjs` | B2 上下文纯函数：项目地图拼装与 2000 字预算、多查询扩展、钉住解析与去重 / 失效丢弃、按 ID 读取材料的 kind 校验与各类限额 / 截断 / 丢弃、`wd-need` 申请解析（≤3 条、问题 ≤300 字、未知 kind / 无效 ID 过滤）。 |
@@ -254,7 +287,7 @@ npm test                          # 构建并运行全部测试（最后运行 h
 - `src/router.js`：模块级路由表与统一分发 / 错误处理。
 - `src/store.js`：本地存储、项目级写队列、原子写与损坏隔离、同步前备份、写后钩子。
 - `src/api/`：接口处理器——`index.js`（装配各处理器）、`shared.js`、`meta.js`（健康检查 / 项目 / 文献同步 / 写作统计 / KaTeX 样式）、`notes.js`、`files.js`、`outline.js`、`versions.js`（版本 / 检查 / 导出 / Word 版式预览）、`academic.js`（规范检查 / 指南提取）、`assistant.js`（旧 AI 对话 SSE 与项目级工作区 / 检索 / 写回 / 项目记忆 / 审稿回应接口）、`trash.js`、`data.js`（数据状态 / 备份设置 / 健康检查）、`git.js`（Git / GitHub 云备份）、`history.js`（修订历史）。
-- 服务模块：`src/fulltext/`（文献派生全文层：`pdftotext.js`、`epub.js`、`deepseek-ocr.js`、`local-ocr.js`、`mineru.js`、`ocr-settings.js`、`queue.js`、`index.js`）、`src/retrieval-index.js`（BM25 索引装配与 `derived/index/` 落盘缓存）、`src/embeddings.js`（Embedding 设置与 `derived/embeddings/` 向量缓存）、`src/paper-card.js`（按篇摘要卡）、`src/assistant-context.js`（项目地图 / 多查询扩展 / 钉住解析 / 按 ID 读材料 / `wd-need` 校验）、`src/trash.js`（回收站）、`src/versions.js`（版本快照与冻结引用）、`src/backup.js`（备份包 / 自动滚动 / 加密 / 健康检查）、`src/git-backup.js`（Git 仓库 / GitHub 私有仓库 / 自动提交推送）、`src/history.js`（本地自动修订历史）、`src/zotero.js`（MCP 客户端）、`src/zotero-local.js`（Zotero 7 本机 HTTP API：版本 / 增量改动探测）、`src/zotero-sync.js`（文献 / 笔记同步与冲突处理）、`src/zotero-html.js` / `src/zotero-media.js`（Zotero 笔记 HTML 与内嵌媒体解析）、`src/open.js`（打开 Zotero / 本地应用与外部修改回读）、`src/file-sources.js`（文件切块候选）、`src/note-merge.js` / `src/note-rank.js` / `src/note-order.js`、`src/legacy-topics.js`、`src/outline.js`、`src/files.js`、`src/citations.js`、`src/academic.js`、`src/ai-threads.js`（AI 对话历史的规范化与容量上限）、`src/ai-tasks.js`（AI 任务记录的规范化、容量上限与请求异步上下文）、`src/assistant-workspace.js`（R2 项目级 AI 工作区会话 / 对象 / 参考 / 成果契约，含钉住 `pins`、消息 `readRequests / readState / origin:'read'`、会话 `pinned` 与编辑 / 删除）、`src/assistant-retrieval.js`（R4 关键词 + 可选向量混合召回、多查询 / 钉住 / 来源配额 / 范围加权 / 选区截断与 workspace prompt）、`src/assistant-writeback.js`（R5 锚点校验、写回与撤销）、`src/assistant-memory.js` / `src/assistant-p3.js`（P3 项目记忆与审稿回应提示词）、`src/assistant-web.js`（P4 外部网页检索：Bing RSS 解析与请求，只发查询词）、`src/docx.js`、`src/export-roundtrip.js`（导出清单 / Markdown & DOCX 回导解析 / 基线规范化 / 逐块合并）、`src/export-import.js`（回导预览与应用）、`src/llm.js`、`src/prompts.js`、`src/util.js`、`src/http.js`、`src/config.js`、`src/sse.js`。
+- 服务模块：`src/fulltext/`（文献派生全文层：`pdftotext.js`、`epub.js`、`deepseek-ocr.js`、`local-ocr.js`、`mineru.js`、`ocr-settings.js`、`queue.js`、`sources.js`（文档来源提供者：`zotero` / `project-file` 与项目级链接路径兜底）、`adapters.js`（可选增强转换器探测：Docling / MarkItDown）、`extractors/poppler-structure.js`（P1 结构化重建）、`store.js`（schema 2 缓存）、`index.js`）、`src/retrieval-index.js`（BM25 索引装配与 `derived/index/` 落盘缓存）、`src/embeddings.js`（Embedding 设置与 `derived/embeddings/` 向量缓存）、`src/paper-card.js`（按篇摘要卡）、`src/assistant-context.js`（项目地图 / 多查询扩展 / 钉住解析 / 按 ID 读材料 / `wd-need` 校验）、`src/trash.js`（回收站）、`src/versions.js`（版本快照与冻结引用）、`src/backup.js`（备份包 / 自动滚动 / 加密 / 健康检查）、`src/git-backup.js`（Git 仓库 / GitHub 私有仓库 / 自动提交推送）、`src/history.js`（本地自动修订历史）、`src/zotero.js`（MCP 客户端）、`src/zotero-local.js`（Zotero 7 本机 HTTP API：版本 / 增量改动探测）、`src/zotero-sync.js`（文献 / 笔记同步与冲突处理）、`src/zotero-html.js` / `src/zotero-media.js`（Zotero 笔记 HTML 与内嵌媒体解析）、`src/open.js`（打开 Zotero / 本地应用与外部修改回读）、`src/file-sources.js`（文件切块候选）、`src/note-merge.js` / `src/note-rank.js` / `src/note-order.js`、`src/legacy-topics.js`、`src/outline.js`、`src/files.js`、`src/citations.js`、`src/academic.js`、`src/ai-threads.js`（AI 对话历史的规范化与容量上限）、`src/ai-tasks.js`（AI 任务记录的规范化、容量上限与请求异步上下文）、`src/assistant-workspace.js`（R2 项目级 AI 工作区会话 / 对象 / 参考 / 成果契约，含钉住 `pins`、消息 `readRequests / readState / origin:'read'`、会话 `pinned` 与编辑 / 删除）、`src/assistant-retrieval.js`（R4 关键词 + 可选向量混合召回、多查询 / 钉住 / 来源配额 / 范围加权 / 选区截断与 workspace prompt）、`src/assistant-writeback.js`（R5 锚点校验、写回与撤销）、`src/assistant-memory.js` / `src/assistant-p3.js`（P3 项目记忆与审稿回应提示词）、`src/assistant-web.js`（P4 外部网页检索：Bing RSS 解析与请求，只发查询词）、`src/docx.js`、`src/export-roundtrip.js`（导出清单 / Markdown & DOCX 回导解析 / 基线规范化 / 逐块合并）、`src/export-import.js`（回导预览与应用）、`src/llm.js`、`src/prompts.js`、`src/util.js`、`src/http.js`、`src/config.js`、`src/sse.js`。
 - `src/shared/`：服务端与客户端共用的纯函数（`outline-core.js`、`rich-text.js`、`paste-format.js`、`citations-format.js`、`zotero-note-inline.js`、`ref-override.js`、`writing-stats.js`、`assistant-format.js`（含 `wd-need` 解析 / `wd-revise` 解析）、`markdown-lite.js`（助手回答 Markdown 渲染）、`text-health.js`、`style-profiles.js`、`academic-checks.js`、`smart-quotes.js`、`shortcut-utils.js`），构建时拼入 `client.js`。
 - `src/editor/`：ProseMirror 编辑器源码（`schema.js`、`index.js`、`paste.js`、`caption-edit.js`；智能引号插件在 `index.js`），由 `scripts/editor-bundle.mjs` 打包后内嵌进 `client.js`。
 - `src/client/`：客户端源码（按文件名序号拼接）：常量与样式表 `01*`、基础与状态 `02–07`、项目 / 笔记 / 打开 / 导入 / 文献 / 大纲 / 素材 / AI / 版本 / 导出 / 回收站 / 设置 `08–18b`、导出格式与检查栏 `18c`、渲染层 `19*`（含 `19z-ai-workspace.js` 项目级助手工作区、`19zb-ai-markdown.js` Markdown 渲染、`19zc-material-peek.js` 引用素材预览弹窗、`19ze-library-chats.js` 素材「对话」页签、`19i-pane-resize.js` 助手面板拖宽、`12d-fulltext.js` 文献全文与阅读层）、渲染根 `20-render-root.js`、快捷键与快速跳转 `20b` / `20c`、挂载与宿主入口 `21*` / `22*`。

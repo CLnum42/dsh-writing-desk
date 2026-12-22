@@ -10,10 +10,10 @@
 
     const FULLTEXT_STATUS_META = {
       converted: { label: '已转全文', tone: 'ok' },
-      extractable: { label: '可提取全文', tone: 'info' },
-      needsOcr: { label: '需 OCR（扫描版）', tone: 'warn' },
+      extractable: { label: '待准备', tone: 'mute' },
+      needsOcr: { label: '需识别（扫描版）', tone: 'warn' },
       stale: { label: '源文件有变化', tone: 'warn' },
-      running: { label: '提取中…', tone: 'mute' },
+      running: { label: '识别中…', tone: 'mute' },
       missing: { label: '找不到附件', tone: 'mute' },
       unsupported: { label: '暂不支持', tone: 'mute' },
       failed: { label: '提取失败', tone: 'err' },
@@ -21,13 +21,33 @@
     }
     const FULLTEXT_EXTRACTOR_LABELS = {
       pdftotext: '文字层提取',
+      'poppler-structure': '文字层结构化提取',
       'epub-pandoc': 'EPUB 转写',
+      pandoc: '文档转写',
+      'plain-text': '纯文本',
+      markitdown: 'MarkItDown 转换',
       'deepseek-ocr': 'OCR 识别',
       'local-ocr': '本机 OCR',
       mineru: 'MinerU 识别',
+      docling: 'Docling 转换',
     }
 
     /** 清空节点子元素（兼容仅实现 textContent 的最小假 DOM；真实 DOM 同样会移除全部子节点）。 */
+    function fulltextBase64Utf8(str) {
+      const text = String(str == null ? '' : str)
+      try { return btoa(unescape(encodeURIComponent(text))) } catch { /* fallthrough */ }
+      try { if (typeof Buffer !== 'undefined') return Buffer.from(text, 'utf8').toString('base64') } catch { /* ignore */ }
+      return ''
+    }
+
+    /** 导出 Markdown 的文件名基名：取标题 / 原文件名，去掉原扩展名与非法字符（避免出现「…docx.md」双后缀）。 */
+    function fulltextExportBaseName(raw, max = 60) {
+      let s = String(raw == null ? '' : raw).replace(/[\\/:*?"<>|]/g, '_').trim()
+      s = s.replace(/\.(?:md|markdown|txt|docx?|pdf|epub|html?|xhtml|rtf|odt)$/i, '').trim()
+      s = s.replace(/[. ]+$/, '')
+      return s.slice(0, max) || '文献全文'
+    }
+
     function fulltextClearEl(el) {
       if (!el) return
       try { el.textContent = '' } catch { /* ignore */ }
@@ -44,11 +64,162 @@
       return `${(v / 10000).toFixed(1)} 万字`
     }
 
-    /** 文献列表行的小标：该文献是否已有缓存好的派生全文（读 fulltextStatusCache，不发请求、不阻塞列表）。 */
+    const fulltextSummaryState = { pid: '', items: new Map(), byRef: new Map(), summary: null, at: 0 }
+    const fulltextPrepState = { pid: '', running: false, timer: 0, lastAt: 0 }
+
+    /** 「自动准备文献全文」偏好（默认开；关掉后仍可手动点「提取全文」）。 */
+    function fulltextAutoPrepareEnabled() {
+      try { return typeof appPref === 'function' ? appPref('autoPrepareFulltext', true) !== false : true } catch { return true }
+    }
+
+    /** 某篇文献所有附件的状态行：优先用详情拉到的状态缓存，其次用项目概览。 */
+    function fulltextSummaryRowsOfRef(refKey) {
+      const pid = fulltextProjectId()
+      const hit = fulltextStatusCache.get(`${pid}:${refKey}`)
+      if (hit && Array.isArray(hit.rows) && hit.rows.length) return hit.rows
+      if (fulltextSummaryState.pid === pid) {
+        const rows = fulltextSummaryState.byRef.get(String(refKey || ''))
+        if (rows && rows.length) return rows
+      }
+      return []
+    }
+
+    /** 文献列表行的小标：该文献是否已有缓存好的派生全文（读本地状态缓存，不发请求、不阻塞列表）。 */
     function refHasConvertedFulltext(refKey) {
-      const hit = fulltextStatusCache.get(`${fulltextProjectId()}:${refKey}`)
-      if (!hit || !Array.isArray(hit.rows)) return false
-      return hit.rows.some(r => r && r.status === 'converted')
+      return fulltextSummaryRowsOfRef(refKey).some(r => r && r.status === 'converted')
+    }
+
+    /** 文献列表行的小标（全文 / 待识别 / 识别中）：没有则返回 null。 */
+    function refFulltextListBadge(refKey) {
+      const rows = fulltextSummaryRowsOfRef(refKey)
+      if (!rows.length) return null
+      if (rows.some(r => r && r.status === 'converted')) {
+        return { label: '全文', tone: 'accent', title: '已有可读的派生全文：点开后点「读全文」，AI 也能检索到它' }
+      }
+      if (rows.some(r => r && r.status === 'running')) return { label: '识别中', tone: 'mute', title: '正在准备这篇文献的派生全文' }
+      if (rows.some(r => r && r.status === 'needsOcr')) return { label: '待识别', tone: 'warn', title: '扫描版 PDF：点开这篇文献，在「附件全文」里点「识别此篇…」' }
+      return null
+    }
+
+    function fulltextApplySummary(pid, data) {
+      const items = Array.isArray(data && data.items) ? data.items : []
+      const byKey = new Map()
+      const byRef = new Map()
+      for (const it of items) {
+        if (!it || !it.attachmentKey) continue
+        byKey.set(String(it.attachmentKey), it)
+        const rk = String(it.refKey || '')
+        if (!rk) continue
+        if (!byRef.has(rk)) byRef.set(rk, [])
+        byRef.get(rk).push(it)
+      }
+      fulltextSummaryState.pid = pid
+      fulltextSummaryState.items = byKey
+      fulltextSummaryState.byRef = byRef
+      // P3：附上项目资料（资料页签）的全文概况，自动准备与状态行共用
+      const filesSummary = data && data.filesSummary && typeof data.filesSummary === 'object' ? data.filesSummary : null
+      fulltextSummaryState.summary = data && data.summary ? { ...data.summary, files: filesSummary } : null
+      fulltextSummaryState.at = Date.now()
+      if (data && data.ocr && typeof data.ocr === 'object') fulltextOcrSnapshot.info = data.ocr
+    }
+
+    async function fulltextFetchSummary() {
+      const pid = fulltextProjectId()
+      if (!pid) return null
+      try {
+        const data = await api(`/projects/${pid}/fulltext/status?summary=1`)
+        if (pid !== fulltextProjectId()) return null
+        fulltextApplySummary(pid, data)
+        if (typeof libListRefresh === 'function') { try { libListRefresh() } catch { /* ignore */ } }
+        return data
+      } catch { return null }
+    }
+
+    function fulltextInvalidateProjectCaches(pid) {
+      const p = String(pid || fulltextProjectId())
+      for (const k of Array.from(fulltextStatusCache.keys())) if (!p || k.startsWith(p + ':')) fulltextStatusCache.delete(k)
+      for (const k of Array.from(fulltextDocCache.keys())) if (!p || k.startsWith(p + ':')) fulltextDocCache.delete(k)
+      for (const k of Array.from(fulltextFileStatusCache.keys())) if (!p || k.startsWith(p + ':')) fulltextFileStatusCache.delete(k)
+      if (fulltextSummaryState.pid !== p) {
+        fulltextSummaryState.pid = p
+        fulltextSummaryState.items = new Map()
+        fulltextSummaryState.byRef = new Map()
+        fulltextSummaryState.summary = null
+      }
+    }
+
+    /** 后台准备 / OCR 完成后刷新界面：列表轻标 + 已打开的文献详情附件区（不整页重绘、不打断阅读）。 */
+    function fulltextRefreshAfterPrepare(pid) {
+      if (pid && fulltextProjectId() !== pid) return
+      try { if (typeof libListRefresh === 'function') libListRefresh() } catch { /* ignore */ }
+      try {
+        if (typeof document === 'undefined' || !document.querySelector) return
+        const detail = S.ui && S.ui.libDetail
+        if (!detail) return
+        if (detail.kind === 'file') {
+          const fid = String(detail.id || '')
+          const panel = document.querySelector(`.wd-ft-panel-file[data-ft-file-panel="${fid}"]`)
+          const file = (S.data.files || []).find(f => f && f.id === fid)
+          if (file && panel && typeof loadFileFulltextPanel === 'function') loadFileFulltextPanel(file, panel, { force: true })
+          return
+        }
+        if (detail.kind !== 'ref') return
+        const refKey = String(detail.id || '')
+        const panel = document.querySelector(`.wd-ft-panel[data-ft-panel="${refKey}"]`)
+        const ref = (S.data.refs || []).find(r => r && r.key === refKey)
+        if (ref && panel && typeof loadRefFulltextPanel === 'function') loadRefFulltextPanel(ref, panel, { force: true })
+      } catch { /* ignore */ }
+    }
+
+    /** 手动提取 / OCR 完成后静默刷新项目概览，让列表小标同步。 */
+    async function fulltextRefreshSummaryQuiet() {
+      return fulltextFetchSummary()
+    }
+
+    async function fulltextAutoPrepareRun(pid) {
+      if (fulltextPrepState.running || fulltextPrepState.pid !== pid) return
+      fulltextPrepState.running = true
+      try {
+        const first = await fulltextFetchSummary()
+        if (!fulltextAutoPrepareEnabled()) return
+        let todo = first && first.summary ? (Number(first.summary.todo) || 0) + (Number(first.summary.files && first.summary.files.todo) || 0) : 0
+        let anyChanged = false
+        let guard = 0
+        while (todo > 0 && guard < 60 && fulltextProjectId() === pid) {
+          let res = null
+          try { res = await api(`/projects/${pid}/fulltext/prepare`, { method: 'POST', body: { limit: 3 } }) } catch { break }
+          if (!res || res.disabled) break
+          if (fulltextProjectId() !== pid) break
+          guard += 1
+          if ((Number(res.prepared) || 0) > 0) anyChanged = true
+          todo = Number(res.remaining) || 0
+          const made = (Number(res.prepared) || 0) + (Number(res.failed) || 0) + (Number(res.needsOcr) || 0)
+          if (made === 0) break
+        }
+        if (anyChanged) fulltextInvalidateProjectCaches(pid)
+        await fulltextFetchSummary()
+        if (anyChanged) fulltextRefreshAfterPrepare(pid)
+      } finally {
+        fulltextPrepState.running = false
+      }
+    }
+
+    /** 项目打开 / 同步完成 / 切到文献页签时调用：先取概览，再在后台分批补齐文字层与 EPUB（不 OCR、不联网）。 */
+    function fulltextSchedulePrepare({ delayMs = 900, force = false } = {}) {
+      const pid = fulltextProjectId()
+      if (!pid) return
+      if (fulltextPrepState.pid !== pid) {
+        fulltextPrepState.pid = pid
+        fulltextPrepState.lastAt = 0
+        if (fulltextPrepState.timer) { try { clearTimeout(fulltextPrepState.timer) } catch { /* ignore */ } fulltextPrepState.timer = 0 }
+      }
+      if (!force && Date.now() - fulltextPrepState.lastAt < 20000) return
+      fulltextPrepState.lastAt = Date.now()
+      if (fulltextPrepState.timer) { try { clearTimeout(fulltextPrepState.timer) } catch { /* ignore */ } }
+      fulltextPrepState.timer = setTimeout(() => {
+        fulltextPrepState.timer = 0
+        if (fulltextProjectId() === pid) fulltextAutoPrepareRun(pid)
+      }, Math.max(0, Number(delayMs) || 0))
     }
 
     function fulltextStatusMeta(status) {
@@ -124,6 +295,9 @@
       for (const k of Array.from(fulltextStatusCache.keys())) {
         if (!pid || k.startsWith(pid + ':')) fulltextStatusCache.delete(k)
       }
+      for (const k of Array.from(fulltextFileStatusCache.keys())) {
+        if (!pid || k.startsWith(pid + ':')) fulltextFileStatusCache.delete(k)
+      }
     }
 
     /** 取某篇文献附件的全文状态（带 TTL 缓存 + 同键请求合并）。只探测这一篇的附件，不整库探测。 */
@@ -160,7 +334,11 @@
       if (!pid || !attachmentKey) return null
       const key = pid + ':' + attachmentKey
       if (!force && fulltextDocCache.has(key)) return fulltextDocCache.get(key)
-      const doc = await api(`/projects/${pid}/fulltext/doc?attachmentKey=${encodeURIComponent(attachmentKey)}`)
+      // P3：项目资料全文用 docId=file-<fid>，Zotero 附件保持 attachmentKey（兼容旧接口与测试）
+      const qs = String(attachmentKey).startsWith('file-')
+        ? `docId=${encodeURIComponent(attachmentKey)}`
+        : `attachmentKey=${encodeURIComponent(attachmentKey)}`
+      const doc = await api(`/projects/${pid}/fulltext/doc?${qs}`)
       if (doc && doc.meta) fulltextDocCache.set(key, doc)
       return doc
     }
@@ -509,14 +687,21 @@
     function fulltextAttRow(ref, row, panel, ocr) {
       const r = row || {}
       const key = String(r.attachmentKey || '')
-      const meta = r.status === 'running' && r.jobId ? { label: 'OCR 识别中…', tone: 'mute' } : fulltextStatusMeta(r.status)
+      const preparingStatus = r.status === 'extractable' || r.status === 'pending' || r.status === 'unknown'
+      const meta = r.status === 'running' && r.jobId ? { label: '识别中…', tone: 'mute' }
+        : preparingStatus && fulltextAutoPrepareEnabled() ? { label: '等待准备', tone: 'mute' }
+          : fulltextStatusMeta(r.status)
       const filename = r.filename || '附件'
       const detail = fulltextRowDetail(r)
       const busy = fulltextExtractInflight.has(key)
       const running = busy || r.status === 'running'
       const isPdf = String(r.kind || '') === 'pdf'
-      const ocrRedo = r.extractor === 'deepseek-ocr' || r.extractor === 'local-ocr' || r.extractor === 'mineru'
       const actionKids = []
+      const zoteroBtn = () => h('button', {
+        class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftZoteroRef: key },
+        title: '在 Zotero 里打开原件（版式、图表、页码以它为准）',
+        onClick: () => { if (typeof openExternal === 'function') openExternal('ref', ref.key) },
+      }, ic('book', 12), '在 Zotero 打开')
       if (running) {
         if (r.status === 'running' && r.jobId) {
           const p = r.progress || {}
@@ -528,76 +713,64 @@
             onClick: () => { fulltextCancelOcr(ref, key, panel, r.jobId) },
           }, '取消'))
         } else {
-          actionKids.push(h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftExtract: key }, disabled: true, title: '正在提取全文…' }, '提取中…'))
+          actionKids.push(h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftExtract: key }, disabled: true, title: '正在准备全文…' }, '准备中…'))
         }
       } else if (r.status === 'converted') {
         actionKids.push(h('button', {
           class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { ftRead: key },
-          title: '在写作台里只读打开提取出的全文',
+          title: '在写作台里只读打开派生全文（轻量 Markdown 底稿）',
           onClick: () => { openFulltextReader(key) },
         }, ic('book', 12), '读全文'))
-        actionKids.push(h('button', {
-          class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftReextract: key },
-          title: '源文件有变化，或想重新生成派生全文缓存',
-          onClick: () => { fulltextExtractForPanel(ref, key, panel, { reextract: true }) },
-        }, '重新提取'))
-        // 文字层质量差 / 想换识别方式：任何已转全文的 PDF 都能改走或重走 DeepSeek OCR（旧全文在新任务完成前保持不变）
-        if (isPdf && !r.sourceMissing) {
-          actionKids.push(ocrRedo
-            ? fulltextOcrActionBtn(ref, key, panel, ocr, { label: '重新 OCR', setupLabel: '重新 OCR…', title: fulltextOcrTip('redo') })
-            : fulltextOcrActionBtn(ref, key, panel, ocr, { label: 'OCR 重做', setupLabel: 'OCR 重做…', title: fulltextOcrTip('extract') }))
-        }
-      } else if (r.status === 'extractable' || r.status === 'unknown') {
-        actionKids.push(h('button', {
-          class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { ftExtract: key },
-          title: '从本机 Zotero 附件提取全文（只写写作台缓存，不改 Zotero）',
-          onClick: () => { fulltextExtractForPanel(ref, key, panel) },
-        }, '提取全文'))
-        if (isPdf) actionKids.push(fulltextOcrActionBtn(ref, key, panel, ocr, { title: fulltextOcrTip('extract') }))
-      } else if (r.status === 'stale') {
-        actionKids.push(h('button', {
-          class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { ftExtract: key },
-          title: '源文件有变化，重新提取派生全文',
-          onClick: () => { fulltextExtractForPanel(ref, key, panel) },
-        }, '重新提取'))
-        if (isPdf) actionKids.push(fulltextOcrActionBtn(ref, key, panel, ocr, { title: fulltextOcrTip('extract') }))
-      } else if (r.status === 'failed') {
-        actionKids.push(h('button', {
-          class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftExtract: key },
-          title: '再试一次提取全文',
-          onClick: () => { fulltextExtractForPanel(ref, key, panel) },
-        }, '重试提取'))
-        if (isPdf) actionKids.push(fulltextOcrActionBtn(ref, key, panel, ocr, { title: fulltextOcrTip('extract') }))
+        if (!r.sourceMissing) actionKids.push(zoteroBtn())
       } else if (r.status === 'needsOcr') {
         const job = r.ocrJob || null
         const resumable = Boolean(job && job.resumable && (job.state === 'failed' || job.state === 'interrupted' || job.state === 'cancelled'))
         if (resumable) {
           actionKids.push(h('button', {
             class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { ftOcr: key, ftOcrResume: String(job.jobId || '') },
-            title: '继续上次的 OCR：只补还没识别成功的批次',
+            title: '继续上次的识别：只补还没识别成功的部分',
             onClick: () => { fulltextOcrStart(ref, key, panel, { resumeJobId: job.jobId }) },
-          }, '继续 OCR'))
-        } else if (fulltextOcrReady(ocr)) {
-          actionKids.push(h('button', {
-            class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { ftOcr: key },
-            title: fulltextOcrTip('needs'),
-            onClick: () => { fulltextOcrStart(ref, key, panel) },
-          }, ic('sparkles', 12), 'OCR 识别'))
+          }, '继续识别'))
         } else {
           actionKids.push(h('button', {
-            class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftOcr: key, ftOcrSetup: '1' },
-            title: fulltextOcrSetupTip(),
-            onClick: () => {
-              if (typeof openSettingsPanel === 'function') openSettingsPanel('fulltext')
-              else toast('请到 设置 → 文献全文 配置 OCR 引擎', 'warn')
-            },
-          }, ic('sparkles', 12), 'OCR 识别…'))
+            class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { ftOcr: key, ftOcrSheet: '1' },
+            title: '选择本机或云端识别（只列这台电脑可用的方式）',
+            onClick: () => { fulltextOpenEngineSheet(ref, key, panel, r, ocr) },
+          }, ic('sparkles', 12), '识别此篇…'))
         }
+        actionKids.push(zoteroBtn())
+      } else if (r.status === 'extractable' || r.status === 'unknown' || r.status === 'pending') {
+        if (fulltextAutoPrepareEnabled()) {
+          actionKids.push(h('span', { class: 'wd-ft-att-note', dataset: { ftAutoNote: key } }, '后台会自动准备全文'))
+          actionKids.push(h('button', {
+            class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftExtract: key },
+            title: '现在就在本机准备这篇的全文（几秒钟，不改原件、不上传）',
+            onClick: () => { fulltextExtractForPanel(ref, key, panel) },
+          }, '立即准备'))
+        } else {
+          actionKids.push(h('button', {
+            class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { ftExtract: key },
+            title: '从本机附件提取全文（只写写作台缓存，不改原件、不上传）',
+            onClick: () => { fulltextExtractForPanel(ref, key, panel) },
+          }, '提取全文'))
+        }
+        if (isPdf && !fulltextAutoPrepareEnabled()) actionKids.push(zoteroBtn())
+      } else if (r.status === 'stale') {
         actionKids.push(h('button', {
-          class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftZoteroRef: key },
-          title: '在 Zotero 里查看扫描版原文',
-          onClick: () => openExternal('ref', ref.key),
-        }, ic('book', 12), '在 Zotero 中查看'))
+          class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { ftExtract: key },
+          title: '源文件有变化，重新准备派生全文',
+          onClick: () => { fulltextExtractForPanel(ref, key, panel) },
+        }, '重新准备'))
+        if (!r.sourceMissing) actionKids.push(zoteroBtn())
+      } else if (r.status === 'failed') {
+        actionKids.push(h('button', {
+          class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftExtract: key },
+          title: '再试一次准备全文',
+          onClick: () => { fulltextExtractForPanel(ref, key, panel) },
+        }, '重试'))
+        actionKids.push(zoteroBtn())
+      } else if (r.status === 'missing') {
+        if (isPdf || r.kind === 'epub') actionKids.push(zoteroBtn())
       }
       return h('div', { class: 'wd-ft-att', dataset: { ftAtt: key, ftStatus: String(r.status || '') } },
         h('div', { class: 'wd-ft-att-top' },
@@ -607,6 +780,245 @@
         detail ? h('div', { class: 'wd-ft-att-meta' }, detail) : null,
         actionKids.length ? h('div', { class: 'wd-ft-att-actions', dataset: { ftActions: key } }, ...actionKids) : null,
       )
+    }
+
+    /* ── P3 资料页签：项目资料走同一全文层（docId = file-<fid>） ─────────────── */
+
+    const fulltextFileStatusCache = new Map()   // `${pid}:${fid}` -> { at, row, ocr }
+
+    function fulltextFileDocId(fileId) { return 'file-' + String(fileId || '') }
+
+    async function fulltextFetchFileStatus(fileId, { force = false } = {}) {
+      const pid = fulltextProjectId()
+      if (!pid || !fileId) return { row: null, ocr: null, error: '' }
+      const key = pid + ':' + String(fileId)
+      if (!force) {
+        const hit = fulltextFileStatusCache.get(key)
+        if (hit && Date.now() - hit.at < FULLTEXT_STATUS_TTL) return { row: hit.row, ocr: fulltextOcrSnapshot.info || hit.ocr || null, error: '' }
+      }
+      try {
+        const data = await api(`/projects/${pid}/fulltext/status?fileId=${encodeURIComponent(fileId)}`)
+        const row = data && data.file ? data.file : null
+        const ocr = data && data.ocr && typeof data.ocr === 'object' ? data.ocr : null
+        if (ocr) fulltextOcrSnapshot.info = ocr
+        fulltextFileStatusCache.set(key, { at: Date.now(), row, ocr })
+        return { row, ocr, error: '' }
+      } catch (e) {
+        return { row: null, ocr: null, error: (e && e.message) || '读取全文状态失败' }
+      }
+    }
+
+    /** 资料详情正文里的「全文（Markdown）」区块（P3）：和文献附件共用同一个阅读层与 AI 检索。 */
+    function fileFulltextPanel(file) {
+      const fid = String((file && file.id) || '')
+      const panel = h('div', { class: 'wd-ft-panel wd-ft-panel-file', dataset: { ftFilePanel: fid } },
+        h('div', { class: 'wd-ft-panel-head' },
+          h('div', { class: 'wd-ft-panel-title' }, '全文（Markdown）'),
+          h('div', { class: 'wd-ft-panel-hint' }, '转成更轻的 Markdown 后可在写作台内阅读、并参与 AI 素材检索；原文件仍在项目资料里。'),
+        ),
+        h('div', { class: 'wd-ft-att-list', dataset: { ftFileList: fid } }, h('div', { class: 'wd-ft-empty' }, '正在检查全文状态…')),
+      )
+      if (fid) loadFileFulltextPanel(file, panel, { force: false })
+      return panel
+    }
+
+    function fileFulltextRow(file, r, panel) {
+      const fid = String((file && file.id) || '')
+      const docId = fulltextFileDocId(fid)
+      const row = r || {}
+      const preparingStatus = row.status === 'extractable' || row.status === 'pending' || row.status === 'unknown'
+      const meta = row.status === 'running' ? { label: '准备中…', tone: 'mute' }
+        : preparingStatus && fulltextAutoPrepareEnabled() ? { label: '等待准备', tone: 'mute' }
+          : fulltextStatusMeta(row.status)
+      const filename = row.filename || String((file && file.name) || '资料')
+      const detail = fulltextRowDetail({ ...row, attachmentKey: docId, fileId: fid })
+      const busy = fulltextExtractInflight.has(docId) || row.status === 'running'
+      const actions = []
+      const note = text => h('span', { class: 'wd-ft-att-note' }, text)
+      const extractBtn = (label, title) => h('button', {
+        class: 'wd-btn wd-btn-sm' + (fulltextAutoPrepareEnabled() ? '' : ' wd-btn-primary'), type: 'button', dataset: { ftFileExtract: fid },
+        title, onClick: () => { fulltextExtractFileForPanel(file, panel) },
+      }, label)
+      if (busy) {
+        actions.push(h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftFileExtract: fid }, disabled: true, title: '正在准备全文…' }, '准备中…'))
+      } else if (row.status === 'converted') {
+        actions.push(h('button', {
+          class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { ftFileRead: fid, ftRead: docId },
+          title: '在写作台里只读打开派生全文（轻量 Markdown 底稿）',
+          onClick: () => { openFulltextReader(docId) },
+        }, ic('book', 12), '读全文'))
+        actions.push(h('button', {
+          class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftFileReconvert: fid },
+          title: '重新提取（源文件有变化时用）', onClick: () => { fulltextExtractFileForPanel(file, panel) },
+        }, '重新准备'))
+      } else if (row.status === 'extractable' || row.status === 'pending' || row.status === 'unknown') {
+        if (fulltextAutoPrepareEnabled()) {
+          actions.push(note('后台会自动准备全文'))
+          actions.push(extractBtn('立即准备', '现在就在本机转成 Markdown 全文（不改原件、不上传）'))
+        } else {
+          actions.push(h('button', {
+            class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { ftFileExtract: fid },
+            title: '在本机转成 Markdown 全文（只写写作台缓存，不改原件、不上传）', onClick: () => { fulltextExtractFileForPanel(file, panel) },
+          }, '提取全文'))
+        }
+      } else if (row.status === 'stale') {
+        actions.push(extractBtn('重新准备', '源文件有变化，重新准备派生全文'))
+      } else if (row.status === 'failed') {
+        actions.push(extractBtn('重试', '再试一次准备全文'))
+      } else if (row.status === 'needsOcr') {
+        actions.push(note('扫描版暂不自动 OCR；可导出到文献池识别或安装增强转换器'))
+      }
+      return h('div', { class: 'wd-ft-att', dataset: { ftFileAtt: fid, ftFileStatus: String(row.status || '') } },
+        h('div', { class: 'wd-ft-att-top' },
+          h('div', { class: 'wd-ft-att-name', title: filename }, ic('file', 13), filename),
+          h('span', { class: 'wd-ft-pill is-' + meta.tone }, meta.label),
+        ),
+        detail ? h('div', { class: 'wd-ft-att-meta' }, detail) : null,
+        actions.length ? h('div', { class: 'wd-ft-att-actions', dataset: { ftFileActions: fid } }, ...actions) : null,
+      )
+    }
+
+    async function loadFileFulltextPanel(file, panel, { force = false } = {}) {
+      if (!file || !panel) return
+      const fid = String(file.id || '')
+      const listEl = typeof panel.querySelector === 'function' ? panel.querySelector('.wd-ft-att-list') : null
+      if (!listEl) return
+      const { row, error } = await fulltextFetchFileStatus(fid, { force })
+      if (panel.isConnected === false) return
+      fulltextClearEl(listEl)
+      if (error) { listEl.appendChild(h('div', { class: 'wd-ft-empty' }, '读取全文状态失败：' + error)); return }
+      if (!row) { listEl.appendChild(h('div', { class: 'wd-ft-empty' }, '暂时读不到这份资料的全文状态。')); return }
+      listEl.appendChild(fileFulltextRow(file, row, panel))
+    }
+
+    async function fulltextExtractFileForPanel(file, panel) {
+      const pid = fulltextProjectId()
+      const fid = String((file && file.id) || '')
+      const docId = fulltextFileDocId(fid)
+      if (!pid || !fid || fulltextExtractInflight.has(docId)) return null
+      fulltextExtractInflight.add(docId)
+      let reload = false
+      try {
+        const res = await api(`/projects/${pid}/fulltext/extract`, { method: 'POST', body: { fileId: fid, mode: 'auto', textOnly: true } })
+        if (res && res.status === 'converted') toast('已准备好全文')
+        else if (res && res.status === 'needsOcr') toast('这份 PDF 是扫描版，暂时无法直接提取文字层', 'warn')
+        else toast('准备全文未完成', 'warn')
+        reload = true
+        return res
+      } catch (e) {
+        toast('准备全文失败：' + ((e && e.message) || String(e)), 'err')
+        reload = true
+        return null
+      } finally {
+        fulltextExtractInflight.delete(docId)
+        fulltextFileStatusCache.clear()
+        if (reload && panel) { try { await loadFileFulltextPanel(file, panel, { force: true }) } catch { /* ignore */ } }
+      }
+    }
+
+    /* ── 扫描版：行内选择识别方式（只列这台电脑真正可用的引擎） ── */
+
+    /** 可用的识别方式（本机优先；云端始终列出，未配 Key 时就地输入；MinerU 检测到才列出）。 */
+    function fulltextOcrEngineOptions(ocr) {
+      const info = ocr || fulltextOcrSnapshot.info || {}
+      const opts = []
+      if (info.localOcr && info.localOcr.available === true) {
+        opts.push({ id: 'local-ocr', mode: 'local-ocr', title: '本机识别（tesseract）', desc: '免费 · 离线 · 逐页进行，约需数分钟' })
+      }
+      opts.push({ id: 'deepseek', mode: 'deepseek-ocr', title: 'DeepSeek 云端', desc: '识别质量中高 · 1.5 元/1000 页 · 需上传', cloud: true })
+      if (info.mineru && info.mineru.available === true) {
+        opts.push({ id: 'mineru', mode: 'mineru', title: 'MinerU（外部 CLI）', desc: '本机运行 · 免费 · 复杂版式与公式更好 · 整篇一次' })
+      }
+      return opts
+    }
+
+    /** 「识别此篇…」：轻量选择面板，选一次后记住（写回扫描版识别策略），之后直接按策略开始。 */
+    function fulltextOpenEngineSheet(ref, attachmentKey, panel, row, ocr) {
+      const info = ocr || fulltextOcrSnapshot.info || {}
+      const opts = fulltextOcrEngineOptions(info)
+      const pages = Number((row && (row.pageCount || (row.probe && row.probe.pageCount))) || 0)
+      const estYuan = pages ? Math.round(pages * 0.0015 * 10000) / 10000 : 0
+      const engineToMode = { 'local-ocr': 'local-ocr', deepseek: 'deepseek-ocr', mineru: 'mineru' }
+      let selected = opts.find(o => o.mode === engineToMode[info.engine]) || opts.find(o => o.id === 'local-ocr') || opts.find(o => o.cloud) || opts[0] || null
+      const hasKey = info.hasKey === true
+      const rowsEl = h('div', { class: 'wd-ft-engine-opts' })
+      const errEl = h('div', { class: 'wd-ft-engine-err' })
+      const keyInput = h('input', { class: 'wd-input', type: 'password', placeholder: '粘贴 DeepSeek API Key（sk-…）', dataset: { ftEngineKey: '1' } })
+      const keyBtn = h('button', {
+        class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftEngineKeySave: '1' },
+        onClick: async () => {
+          const v = String(keyInput.value || '').trim()
+          if (!v) { errEl.textContent = '请先粘贴 API Key'; return }
+          keyBtn.disabled = true
+          try {
+            const view = await api('/fulltext/settings', { method: 'PUT', body: { apiKey: v } })
+            if (view && typeof view === 'object') fulltextNoteOcrSettings(view)
+            if (view && view.hasKey === true) {
+              errEl.textContent = ''
+              toast('已连接 DeepSeek')
+              paint()
+            } else {
+              errEl.textContent = 'Key 已保存，但还没有验证通过'
+            }
+          } catch (e) { errEl.textContent = '连接失败：' + ((e && e.message) || String(e)) } finally { keyBtn.disabled = false }
+        },
+      }, '保存并连接')
+      const keyRow = h('div', { class: 'wd-ft-engine-key', style: { display: 'none' } }, keyInput, keyBtn)
+      const rememberCk = h('input', { type: 'checkbox', dataset: { ftEngineRemember: '1' } })
+      const goBtn = h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { ftEngineGo: '1' } }, '开始识别')
+      const paint = () => {
+        rowsEl.innerHTML = ''
+        const nowKey = fulltextOcrSnapshot.info && fulltextOcrSnapshot.info.hasKey === true
+        for (const o of opts) {
+          const on = Boolean(selected && selected.id === o.id)
+          rowsEl.appendChild(h('button', {
+            class: 'wd-ft-engine-opt' + (on ? ' on' : ''),
+            type: 'button', dataset: { ftEngine: o.mode },
+            'aria-pressed': on ? 'true' : 'false',
+            onClick: () => { selected = o; paint() },
+          },
+            h('span', { class: 'wd-ft-engine-radio', 'aria-hidden': 'true' }, on ? '●' : '○'),
+            h('span', { class: 'wd-ft-engine-body' },
+              h('span', { class: 'wd-ft-engine-title' }, o.title),
+              h('span', { class: 'wd-ft-engine-desc' }, o.cloud && estYuan ? `识别质量中高 · 约 ¥${fulltextFmtYuan(estYuan)}（1.5 元/1000 页）· 需上传` : o.desc),
+            ),
+          ))
+        }
+        const cloudSel = Boolean(selected && selected.cloud)
+        keyRow.style.display = cloudSel && !nowKey ? '' : 'none'
+        goBtn.disabled = !selected || (cloudSel && !nowKey)
+      }
+      goBtn.addEventListener('click', async () => {
+        if (!selected) return
+        const cloudSel = Boolean(selected.cloud)
+        if (cloudSel && !(fulltextOcrSnapshot.info && fulltextOcrSnapshot.info.hasKey === true)) return
+        const remember = Boolean(rememberCk && rememberCk.checked)
+        try { closeModal(true) } catch { /* ignore */ }
+        if (remember) {
+          const engineVal = selected.id === 'deepseek' ? 'deepseek' : selected.mode
+          try {
+            const view = await api('/fulltext/settings', { method: 'PUT', body: { engine: engineVal } })
+            if (view && typeof view === 'object') fulltextNoteOcrSettings(view)
+          } catch { /* 记不住也不影响本次 */ }
+        }
+        fulltextOcrStart(ref, attachmentKey, panel, { mode: selected.mode })
+      })
+      const content = h('div', { class: 'wd-ft-engine-sheet', dataset: { ftEngineSheet: '1' } },
+        h('p', { class: 'wd-dialog-text' }, `《${(ref && ref.title) || '这篇文献'}》是扫描版 PDF${pages ? `（${pages} 页）` : ''}，先识别文字，才能阅读和让 AI 检索。`),
+        rowsEl,
+        keyRow,
+        errEl,
+        h('label', { class: 'wd-ft-confirm-skip' }, rememberCk, '以后扫描版都用这个（可在 设置 → 文献全文 修改）'),
+      )
+      showModal({
+        title: '识别这篇文献', width: 520, content,
+        footer: [
+          h('button', { class: 'wd-btn', type: 'button', dataset: { ftEngineCancel: '1' }, onClick: () => { try { closeModal(true) } catch { /* ignore */ } } }, '取消'),
+          goBtn,
+        ],
+      })
+      paint()
+      return content
     }
 
     /* ── OCR：确认弹窗 / 发起 / 轮询 / 取消 ───────────────────── */
@@ -734,6 +1146,7 @@
           else if (job.state === 'interrupted') toast(job.message || 'OCR 已中止（进度已保留，可继续）', 'warn')
           else toast('OCR 识别失败：' + (job.message || '未知原因'), 'err')
           if (panel && ref) await loadRefFulltextPanel(ref, panel, { force: true })
+          try { fulltextRefreshSummaryQuiet() } catch { /* ignore */ }
           return job
         }
         if (panel && ref) await loadRefFulltextPanel(ref, panel, { force: true })
@@ -764,7 +1177,7 @@
       if (!pid || !key || !jobId) return null
       try {
         await api(`/projects/${pid}/fulltext/jobs/${encodeURIComponent(jobId)}/cancel`, { method: 'POST', body: {} })
-        toast('已请求取消：已识别的页会保留，稍后可点「继续 OCR」')
+        toast('已请求取消：已识别的页会保留，稍后可点「继续识别」')
       } catch (e) {
         toast('取消失败：' + ((e && e.message) || String(e)), 'err')
       }
@@ -782,7 +1195,7 @@
       let res = null
       let err = null
       try {
-        res = await api(`/projects/${pid}/fulltext/extract`, { method: 'POST', body: { attachmentKey: key, mode: 'auto' } })
+        res = await api(`/projects/${pid}/fulltext/extract`, { method: 'POST', body: { attachmentKey: key, mode: 'auto', textOnly: true } })
         if (res && res.status === 'needsConfirm') {
           const ans = await fulltextOcrConfirmDialog(res)
           if (ans && ans.ok) {
@@ -794,19 +1207,20 @@
         }
       } catch (e) { err = e }
       fulltextExtractInflight.delete(key)
-      if (err) toast('提取全文失败：' + ((err && err.message) || String(err)), 'err')
+      if (err) toast('准备全文失败：' + ((err && err.message) || String(err)), 'err')
       else if (res && res.status === 'converted') {
         const m = res.meta || {}
         const u = m.unit === 'section' ? '节' : '页'
-        toast(`${opts.reextract ? '已重新提取全文' : '已提取全文'}：${m.pages || 0} ${u} · ${fulltextFmtChars(m.chars || 0)}`)
+        toast(`${opts.reextract ? '已重新准备全文' : '已准备好全文'}：${m.pages || 0} ${u} · ${fulltextFmtChars(m.chars || 0)}`)
       } else if (res && res.status === 'running' && res.jobId) {
         toast(res.purpose === 'tesseract' ? `已开始本机 OCR：${res.pages || 0} 页（离线识别）` : res.purpose === 'mineru' ? `已开始 MinerU 识别：${res.pages || 0} 页（本机运行）` : `已开始 OCR 识别：${res.pages || 0} 页${res.batches ? ` · 分 ${res.batches} 批` : ''}`)
         fulltextStartJobPolling(ref, key, panel, res.jobId)
       } else if (res && res.status === 'needsOcr') {
-        toast((res.message || '疑似扫描版') + '。可点「OCR 识别」，或到 设置 → 文献全文 配置 OCR 引擎', 'warn')
-      } else if (res && res.status && res.status !== 'confirm-cancelled') toast('提取完成（' + res.status + '）')
+        toast((res.message || '疑似扫描版') + '。点「识别此篇…」选择本机或云端识别', 'warn')
+      } else if (res && res.status && res.status !== 'confirm-cancelled') toast('准备完成（' + res.status + '）')
       fulltextInvalidateAttachment(key)
       if (panel && ref) await loadRefFulltextPanel(ref, panel, { force: true })
+      fulltextRefreshSummaryQuiet()
       return res
     }
 
@@ -841,6 +1255,7 @@
         .replace(/__([^_]+)__/g, '$1')
         .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1$2')
         .replace(/`([^`]+)`/g, '$1')
+        .replace(/\\>/g, '>')   // pandoc 会把正文里的字面「>」转义成 \>，阅读层还原
         .replace(/[ \t]+/g, ' ')
         .trim()
     }
@@ -863,6 +1278,44 @@
     }
 
     /** 把派生 doc.md 解析成块：页锚点（<!-- wd:page:N -->）/ 标题 / 段落 / 引用 / 列表 / 代码。 */
+    /** 把 HTML 单元格还原为纯文本（段落 / <br> 保留为换行；去标签、解实体）。 */
+    function fulltextHtmlCellText(html) {
+      let s = String(html == null ? '' : html)
+      s = s.replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<\/(?:p|div|li|h[1-6]|blockquote|pre)>/gi, '\n')
+        .replace(/<[^>]*>/g, '')
+        .replace(/&nbsp;/gi, ' ')
+        .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
+        .replace(/&#x([0-9a-f]+);/gi, (_, x) => String.fromCodePoint(parseInt(x, 16)))
+        .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+        .replace(/&amp;/gi, '&')
+      return s.split('\n').map(x => fulltextCleanInline(x)).filter(Boolean).join('\n')
+    }
+
+    /** 解析 HTML <table>（pandoc 在单元格含多段落等复杂表格时会回退输出 HTML）：返回 { headers, rows }。 */
+    function fulltextParseHtmlTable(html) {
+      const raw = String(html || '')
+      const rows = []
+      const rowFlags = []
+      const rowRe = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi
+      let rm
+      while ((rm = rowRe.exec(raw))) {
+        const cells = []
+        let allTh = true
+        const cellRe = /<(t[dh])\b[^>]*>([\s\S]*?)<\/\1>/gi
+        let cm
+        while ((cm = cellRe.exec(rm[1]))) {
+          if (cm[1].toLowerCase() !== 'th') allTh = false
+          cells.push(fulltextHtmlCellText(cm[2]))
+        }
+        if (cells.length) { rows.push(cells); rowFlags.push(allTh) }
+      }
+      if (!rows.length) return null
+      let headers = []
+      if (rowFlags[0]) headers = rows.shift()
+      return { headers, rows: rows.length ? rows : [[]] }
+    }
+
     function fulltextParseMarkdown(markdown) {
       const lines = String(markdown || '').replace(/\r\n?/g, '\n').split('\n')
       const blocks = []
@@ -897,6 +1350,31 @@
           continue
         }
         if (/^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/.test(line)) { flushPara(); i++; continue }
+        // HTML 表格（pandoc 复杂表格回退输出）：收集到 </table>，还原为表格块
+        if (/^\s*<table\b/i.test(line)) {
+          flushPara()
+          const buf = []
+          while (i < lines.length) {
+            buf.push(lines[i])
+            const done = /<\/table>/i.test(lines[i])
+            i++
+            if (done) break
+          }
+          const ht = fulltextParseHtmlTable(buf.join('\n'))
+          if (ht && ht.rows.length && ht.rows.some(r => r.some(c => String(c).trim()))) blocks.push({ type: 'table', headers: ht.headers, rows: ht.rows, page })
+          continue
+        }
+        // GFM 表格：| a | b | 下一行分隔 | --- | --- |
+        if (/^\s*\|.*\|\s*$/.test(line) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) {
+          flushPara()
+          const parseRow = s => String(s).trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => fulltextCleanInline(c.trim()))
+          const headers = parseRow(line)
+          i += 2
+          const rows = []
+          while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) { rows.push(parseRow(lines[i])); i++ }
+          blocks.push({ type: 'table', headers, rows, page })
+          continue
+        }
         if (/^\s{0,3}>\s?/.test(line)) {
           flushPara()
           const buf = []
@@ -1048,11 +1526,15 @@
       const meta = doc.meta || {}
       const unit = meta.unit === 'section' ? 'section' : 'page'
       const blocks = fulltextParseMarkdown(doc.markdown || '')
-      const pdfKey = String(doc.pdfKey || key)
+      // P3：项目资料全文没有 Zotero 原件，pdfKey 置空（页条不出现「在 Zotero 中打开」，批注也为空）
+      const isProjectFileDoc = String(key).startsWith('file-') || doc.source === 'project-file'
+      const pdfKey = isProjectFileDoc ? '' : String(doc.pdfKey || key)
       // P2 阅读器批注高亮：项目里这篇文献的 Zotero 批注（按 quote 在正文里定位，点击回 Zotero 批注）
       const annotations = Array.isArray(doc.annotations) ? doc.annotations.filter(a => a && a.annotationId && String(a.quote || '').trim()) : []
       const useHeadingToc = blocks.some(b => b.type === 'heading' && b.level <= 3)
       const quality = meta.quality || {}
+      const structured = meta.extractor === 'poppler-structure'
+      const qualityWarnings = structured && Array.isArray(quality.warnings) ? quality.warnings.filter(Boolean) : []
       const incompletePages = Array.isArray(quality.incompletePages) ? quality.incompletePages.map(Number).filter(n => n > 0) : []
       const emptyPageSet = new Set((Array.isArray(quality.emptyPages) ? quality.emptyPages : []).map(Number).filter(n => n > 0))
       const totalPages = Math.max(Number(meta.pages) || 0, ...blocks.filter(b => b.type === 'page').map(b => Number(b.page) || 0), 0)
@@ -1095,17 +1577,17 @@
           const bar = h('div', { class: 'wd-ft-pagebar' + (firstPageBar ? ' is-first' : ''), dataset: { ftPage: String(b.page) } },
             h('span', { class: 'wd-ft-pagelabel' }, `第 ${b.page} 页`),
             pageAnnotCount ? h('span', { class: 'wd-ft-pageannot', dataset: { ftPageAnnot: String(pageAnnotCount) }, title: `本页有 ${pageAnnotCount} 条 Zotero 批注（正文带底色处可点击回 Zotero）` }, `批注 ${pageAnnotCount}`) : null,
-            h('button', {
+            pdfKey ? h('button', {
               class: 'wd-ft-zopen', type: 'button', dataset: { ftZopen: String(b.page) },
               title: `在 Zotero 中打开第 ${b.page} 页`,
               onClick: () => fulltextOpenZoteroPage(pdfKey, b.page),
-            }, '在 Zotero 中打开', ic('external', 10)),
+            }, '在 Zotero 中打开', ic('external', 10)) : null,
           )
           firstPageBar = false
           paperEl.appendChild(bar)
           pageEls.set(b.page, bar)
           if (emptyPageSet.has(Number(b.page))) {
-            paperEl.appendChild(h('p', { class: 'wd-ft-empty-page', dataset: { ftEmptyPage: String(b.page) } }, `（本页未识别到文字，请在 Zotero 中查看第 ${b.page} 页）`))
+            paperEl.appendChild(h('p', { class: 'wd-ft-empty-page', dataset: { ftEmptyPage: String(b.page) } }, pdfKey ? `（本页未识别到文字，请在 Zotero 中查看第 ${b.page} 页）` : `（本页未识别到文字，请打开原件查看第 ${b.page} 页）`))
           }
           if (!useHeadingToc) {
             const snipEl = h('span', { class: 'wd-ft-toc-snip' })
@@ -1160,6 +1642,23 @@
             addSearchable(li, it)
           }
           paperEl.appendChild(ul)
+          continue
+        }
+        if (b.type === 'table') {
+          const tbl = h('table', { class: 'wd-ft-table' })
+          const cell = (tag, c) => {
+            const el = h(tag, null)
+            String(c == null ? '' : c).split('\n').forEach((seg, si) => {
+              if (si) el.appendChild(h('br'))
+              el.appendChild(document.createTextNode(seg))
+            })
+            return el
+          }
+          const heads = Array.isArray(b.headers) ? b.headers : []
+          if (heads.length) tbl.appendChild(h('thead', null, h('tr', null, ...heads.map(c => cell('th', c)))))
+          tbl.appendChild(h('tbody', null, ...(b.rows || []).map(r => h('tr', null, ...(r || []).map(c => cell('td', c))))))
+          paperEl.appendChild(h('div', { class: 'wd-ft-tablewrap', dataset: { ftTable: '1' } }, tbl))
+          addSearchable(tbl, [heads.join(' ')].concat((b.rows || []).map(r => (r || []).join(' '))).join(' '))
           continue
         }
         if (b.type === 'code') {
@@ -1245,13 +1744,130 @@
             onClick: () => { const first = typeof paperEl.querySelector === 'function' ? paperEl.querySelector('.wd-ft-annot') : null; if (first) fulltextScrollToEl(first) },
           }, ic('note', 12), `Zotero 批注 ${annotations.length}`)
         : null
+      // P1：结构化重建说明（告诉读者「这是自动重建，图表公式以原件为准」）
+      const confEl = structured
+        ? h('span', { class: 'wd-ft-conf', dataset: { ftConf: '1' }, title: '正文由本机结构化重建（去页眉页脚 / 分栏 / 归段 / 标题→目录）；图表与公式请以 Zotero 原件为准' }, '结构化重建 · 以原件为准')
+        : null
+      // P1 ⋯ 菜单：重新转换 / 导出 Markdown / 删除缓存（都在阅读器内，不再回文献详情找按钮）
+      const readerMore = h('details', { class: 'wd-ft-more', dataset: { ftMore: '1' } },
+        h('summary', { title: '更多操作', 'aria-label': '更多操作' }, '⋯'),
+        h('div', { class: 'wd-ft-more-menu' },
+          h('button', {
+            type: 'button', dataset: { ftReconvert: '1' },
+            onClick: async () => {
+              try {
+                const body = isProjectFileDoc
+                  ? { fileId: key.slice(5), mode: 'auto', textOnly: true }
+                  : { attachmentKey: key, mode: 'auto', textOnly: true }
+                const res = await api(`/projects/${pid}/fulltext/extract`, { method: 'POST', body })
+                if (res && res.status === 'converted') {
+                  toast('已重新转换')
+                  fulltextInvalidateAttachment(key)
+                  try { closeModal(true) } catch { /* ignore */ }
+                  await openFulltextReader(key, { reload: true, page: currentPage || undefined })
+                } else if (res && res.status === 'needsOcr') toast(isProjectFileDoc ? '这份资料是扫描版，暂时无法直接提取文字层' : '这篇是扫描版，需要先识别文字（在文献详情里点「识别此篇…」）', 'warn')
+                else toast('重新转换未完成', 'warn')
+              } catch (e) { toast('重新转换失败：' + ((e && e.message) || String(e)), 'err') }
+            },
+          }, '重新转换'),
+          // P3 增强转换器：只有本机 PATH 探测得到的才出现（Docling / MarkItDown）
+          ...((fulltextOcrSnapshot.info && Array.isArray(fulltextOcrSnapshot.info.enhanced) ? fulltextOcrSnapshot.info.enhanced : [])
+            .filter(a => a && a.available === true)
+            .map(a => h('button', {
+              type: 'button', dataset: { ftAdapter: String(a.id || '') },
+              title: `${a.label}：${a.desc || '本机增强转换'}`,
+              onClick: async () => {
+                try {
+                  const body = isProjectFileDoc ? { fileId: key.slice(5), mode: a.id, textOnly: true } : { attachmentKey: key, mode: a.id, textOnly: true }
+                  const res = await api(`/projects/${pid}/fulltext/extract`, { method: 'POST', body })
+                  if (res && res.status === 'converted') {
+                    toast(`已用 ${a.label} 重新转换`)
+                    fulltextInvalidateAttachment(key)
+                    try { closeModal(true) } catch { /* ignore */ }
+                    await openFulltextReader(key, { reload: true, page: currentPage || undefined })
+                  } else toast(`${a.label} 未完成转换`, 'warn')
+                } catch (e) { toast(`${a.label} 转换失败：` + ((e && e.message) || String(e)), 'err') }
+              },
+            }, `用 ${a.label} 重转`))),
+          h('button', {
+            type: 'button', dataset: { ftExportMd: '1' },
+            onClick: () => {
+              try {
+                const md = String((doc && doc.markdown) || '')
+                if (typeof Blob !== 'function' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') { toast('当前环境不支持导出', 'warn'); return }
+                const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' })
+                const a = document.createElement('a')
+                a.href = URL.createObjectURL(blob)
+                a.download = fulltextExportBaseName(doc.refTitle || (meta.source && meta.source.filename), 80) + '.md'
+                document.body.appendChild(a)
+                a.click()
+                a.remove()
+                try { URL.revokeObjectURL(a.href) } catch { /* ignore */ }
+                toast('已导出 Markdown')
+              } catch (e) { toast('导出失败：' + ((e && e.message) || String(e)), 'err') }
+            },
+          }, '导出 Markdown'),
+          // P3：导出 Markdown 到项目「资料」页签（成为一份可检索、可再次导入的资料；换机器也能带走）
+          h('button', {
+            type: 'button', dataset: { ftExportFile: '1' },
+            title: '把这份派生 Markdown 存为项目「资料」里的一份文件（可跨机器带走，也能被检索到）',
+            onClick: async () => {
+              try {
+                const md = String((doc && doc.markdown) || '')
+                if (!md.trim()) { toast('没有可导出的全文', 'warn'); return }
+                const baseName = fulltextExportBaseName(doc.refTitle || (meta.source && meta.source.filename), 60)
+                const name = baseName + '.md'
+                const dataBase64 = fulltextBase64Utf8(md)
+                const res = await api(`/projects/${pid}/files`, { method: 'POST', body: { name, relPath: name, mime: 'text/markdown', dataBase64 } })
+                const rec = res && res.file ? res.file : (res && res.id ? res : null)
+                if (rec && Array.isArray(S.data.files) && !S.data.files.some(f => f && f.id === rec.id)) S.data.files.push(rec)
+                // 新导出的 .md 立刻转成派生全文（纯文本直读，毫秒级），不必再手动点「立即准备」
+                const newFid = rec && rec.id ? String(rec.id) : ''
+                let prepared = false
+                if (newFid) {
+                  for (const k of Array.from(fulltextFileStatusCache.keys())) {
+                    if (k.endsWith(':' + newFid)) fulltextFileStatusCache.delete(k)
+                  }
+                  try {
+                    const ext = await api(`/projects/${pid}/fulltext/extract`, { method: 'POST', body: { fileId: newFid, mode: 'auto', textOnly: true } })
+                    prepared = !!(ext && ext.status === 'converted')
+                  } catch { /* 准备失败不影响导出本身 */ }
+                  for (const k of Array.from(fulltextFileStatusCache.keys())) {
+                    if (k.endsWith(':' + newFid)) fulltextFileStatusCache.delete(k)
+                  }
+                }
+                try { if (typeof fulltextRefreshSummaryQuiet === 'function') fulltextRefreshSummaryQuiet() } catch { /* ignore */ }
+                toast(prepared ? '已导出到项目「资料」并转好全文' : '已导出到项目「资料」')
+              } catch (e) { toast('导出到资料失败：' + ((e && e.message) || String(e)), 'err') }
+            },
+          }, '导出到项目资料'),
+          h('button', {
+            type: 'button', dataset: { ftDeleteCache: '1' },
+            onClick: async () => {
+              try {
+                await api(`/projects/${pid}/fulltext/doc`, { method: 'DELETE', body: isProjectFileDoc ? { fileId: key.slice(5) } : { attachmentKey: key } })
+                toast('已删除派生全文缓存（可随时重新准备）')
+                fulltextInvalidateAttachment(key)
+                try { closeModal(true) } catch { /* ignore */ }
+                try { fulltextRefreshSummaryQuiet() } catch { /* ignore */ }
+                fulltextRefreshAfterPrepare(pid)
+              } catch (e) { toast('删除失败：' + ((e && e.message) || String(e)), 'err') }
+            },
+          }, '删除缓存'),
+        ),
+      )
       const toolbar = h('div', { class: 'wd-ft-toolbar' },
         h('span', { class: 'wd-ft-badge' }, FULLTEXT_EXTRACTOR_LABELS[meta.extractor] || '全文'),
+        confEl,
         annotLegend,
         progressEl,
         h('span', { class: 'wd-ft-meta', dataset: { ftMeta: '1' } }, fulltextDocMetaText(meta, unit, blocks)),
         searchBox,
+        readerMore,
       )
+      const qualityEl = qualityWarnings.length
+        ? h('div', { class: 'wd-ft-quality', dataset: { ftQuality: '1' } }, '自动重建提示：' + qualityWarnings.join('；'))
+        : null
       const warnEl = incompletePages.length
         ? h('div', { class: 'wd-ft-warn', dataset: { ftWarn: '1' }, role: 'status' },
             `第 ${fulltextRangeText(incompletePages)} 页输出可能不完整（达到单页长度上限），建议在 Zotero 中对照原文`)
@@ -1259,7 +1875,7 @@
 
       const readerEl = h('div', { class: 'wd-ft-reader', dataset: { ftReader: '1', ftAttachment: key } },
         tocEl,
-        h('div', { class: 'wd-ft-main' }, toolbar, warnEl, scrollEl),
+        h('div', { class: 'wd-ft-main' }, toolbar, qualityEl, warnEl, scrollEl),
       )
 
       let currentPage = 0

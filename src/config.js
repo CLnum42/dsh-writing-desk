@@ -11,6 +11,8 @@ export const config = Object.freeze({
   zoteroDataDir: env.WRITING_DESK_ZOTERO_DATA_DIR || '',
   /** pdftotext 可执行文件（poppler）路径；留空则按常见安装位置查找 */
   pdftotextPath: env.PDFTOTEXT_PATH || '',
+  /** pdftohtml 可执行文件（poppler，结构化 Markdown 提取用）；留空则按常见安装位置查找，找不到回退 pdftotext */
+  pdftohtmlPath: env.PDFTOHTML_PATH || '',
   /** 设为 1 时不调用 pdftotext（PDF 一律当作无法提取正文） */
   disablePdftotext: env.WRITING_DESK_DISABLE_PDFTOTEXT === '1',
   /** pandoc 可执行文件路径（EPUB → Markdown 提取全文用）；留空则按常见安装位置查找 */

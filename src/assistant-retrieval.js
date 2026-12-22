@@ -14,7 +14,7 @@ import { richDocToPlainText } from './shared/rich-text.js'
 import { ASSISTANT_MEMORY_LABELS } from './assistant-memory.js'
 import { cosineSimilarity } from './embeddings.js'
 
-export const RETRIEVAL_VERSION = 'r4-keyword-v2'
+export const RETRIEVAL_VERSION = 'r5-fulltext-sections'
 export const RETRIEVAL_MAX_CANDIDATES = 12
 export const RETRIEVAL_MAX_INCLUDED = 6
 export const RETRIEVAL_MAX_INCLUDED_READ = 12
@@ -116,6 +116,64 @@ function refSearchText(ref) {
   }
 }
 
+
+const MD_HEADING_RE = /^(#{1,6})\s+(.+?)\s*#*\s*$/
+
+/**
+ * 把一篇全文拆成「小节」列表 [{ page, headingPath, text }]：
+ *   - 结构化 Markdown（含 # / ## 标题）：按标题层级维护 headingPath，同一页多节各自成块，长节内部再按字符切；
+ *   - 旧纯文本（无标题）：按页 / 章节段原样返回，headingPath 取该段 heading（若有）。
+ */
+function fulltextSectionsOf(ft) {
+  const segs = (Array.isArray(ft && ft.segments) ? ft.segments : []).filter(seg => seg && cleanText(seg.text).trim())
+  if (!segs.length) return []
+  const hasMdHeading = segs.some(seg => String(seg.text || '').split('\n').some(line => MD_HEADING_RE.test(line.trim())))
+  if (!hasMdHeading) {
+    return segs.map(seg => ({
+      page: seg.page != null && Number.isFinite(Number(seg.page)) ? Number(seg.page) : null,
+      headingPath: seg.heading ? [cleanLabel(seg.heading, 120)] : [],
+      text: cleanText(seg.text),
+    })).filter(x => x.text)
+  }
+  const out = []
+  const stack = [] // [{ level, title }]
+  let cur = null
+  const flush = () => {
+    if (!cur) return
+    const body = cur.lines.join('\n').trim()
+    if (body) out.push({ page: cur.page, headingPath: stack.map(x => x.title), text: body })
+    cur = null
+  }
+  for (const seg of segs) {
+    const page = seg.page != null && Number.isFinite(Number(seg.page)) ? Number(seg.page) : null
+    const lines = String(seg.text || '').replace(/\r\n?/g, '\n').split('\n')
+    const pageHasHeading = lines.some(line => MD_HEADING_RE.test(line.trim()))
+    if (!pageHasHeading) {
+      flush()
+      const path = seg.heading ? [cleanLabel(seg.heading, 120)] : stack.map(x => x.title)
+      out.push({ page, headingPath: path, text: cleanText(seg.text) })
+      continue
+    }
+    for (const line of lines) {
+      const m = MD_HEADING_RE.exec(line.trim())
+      if (m) {
+        flush()
+        const level = m[1].length
+        const title = cleanLabel(m[2].replace(/[*_`]/g, '').trim(), 120)
+        while (stack.length && stack[stack.length - 1].level >= level) stack.pop()
+        stack.push({ level, title })
+        cur = { page, lines: [] }
+      } else {
+        if (!cur) cur = { page, lines: [] }
+        cur.lines.push(line)
+      }
+    }
+    flush()
+  }
+  flush()
+  return out.filter(x => cleanText(x.text))
+}
+
 /**
  * 建立确定性索引。files 需带已抽取的 text（store.getFileText）；
  * fulltexts 为已转换的文献全文分段 [{ attachmentKey, refKey, title, unit, segments:[{page, heading, text}] }]，
@@ -168,12 +226,15 @@ export function buildRetrievalIndex({ chapters = [], notes = [], refs = [], file
     const title = cleanLabel(ft.title || '未命名文献')
     let order = 0
     let added = false
-    for (const seg of Array.isArray(ft.segments) ? ft.segments : []) {
-      const raw = cleanText(seg && seg.text)
+    // P2：按小节切块（结构化 Markdown 里的 # / ## 标题），每块带 headingPath；没有标题的旧文按页切
+    for (const sec of fulltextSectionsOf(ft)) {
+      const raw = cleanText(sec.text)
       if (!raw.trim()) continue
-      const page = seg && seg.page != null && Number.isFinite(Number(seg.page)) ? Number(seg.page) : null
-      const heading = cleanLabel((seg && seg.heading) || '', 120)
-      const base = page != null ? `PDF 第 ${page} 页` : `§${heading || '正文'}`
+      const page = sec.page
+      const headingPath = Array.isArray(sec.headingPath) ? sec.headingPath : []
+      const pathText = headingPath.join(' › ')
+      const base = [page != null ? `PDF 第 ${page} 页` : '', pathText ? `§${pathText}` : ''].filter(Boolean).join(' · ')
+        || `§${cleanLabel(ft.title, 80) || '正文'}`
       for (const part of chunkRetrievalText(raw)) {
         const chunkId = `refFulltext_${sha256(sourceId).slice(0, 12)}_${order}_${part.hash.slice(0, 8)}`
         if (seen.has(chunkId)) continue
@@ -183,6 +244,7 @@ export function buildRetrievalIndex({ chapters = [], notes = [], refs = [], file
           locator: `${base} · 字符 ${part.start}–${part.end}`,
           text: part.text, hash: part.hash, start: part.start, end: part.end,
           ...(page != null ? { page } : {}),
+          ...(headingPath.length ? { headingPath } : {}),
         })
         stats.refFulltext += 1
         order += 1
@@ -376,6 +438,8 @@ function candidateFromChunk(chunk, baseMode, rank, score, origin) {
       ? { truncated: true, sourceChars: Number(chunk.sourceChars) || fullText.length }
       : { truncated: false }),
     ...(chunk.match ? { match: chunk.match } : {}),
+    ...(chunk.page != null ? { page: chunk.page } : {}),
+    ...(Array.isArray(chunk.headingPath) && chunk.headingPath.length ? { headingPath: chunk.headingPath } : {}),
   }
 }
 
@@ -550,7 +614,7 @@ export function buildWorkspaceAssistantPrompt({ project, object, references, que
   const inc = (Array.isArray(references) ? references : []).filter(r => r && r.included === true && String(r.excerpt || '').trim()).slice(0, RETRIEVAL_MAX_INCLUDED_READ)
   const refs = inc.map((r, i) => {
     const kind = RETRIEVAL_SOURCE_LABELS[r.sourceType] || r.sourceType || '来源'
-    return `[R${i + 1}] ${kind} · ${String(r.title || r.sourceId || '未命名来源').replace(/\s+/g, ' ')}${r.origin === 'pin' ? '（钉住）' : r.origin === 'read' ? '（延伸阅读）' : ''}${r.truncated ? `（共 ${Number(r.sourceChars) || '?'} 字，仅送前 ${r.chars || String(r.excerpt || '').length} 字）` : ''}\n位置：${String(r.locator || '未记录').replace(/\s+/g, ' ')}（${r.chars || String(r.excerpt || '').length} 字，按预算仅为片段）\n${String(r.excerpt || '')}`
+    return `[R${i + 1}] ${kind} · ${String(r.title || r.sourceId || '未命名来源').replace(/\s+/g, ' ')}${r.origin === 'pin' ? '（钉住）' : r.origin === 'read' ? '（延伸阅读）' : ''}${r.truncated ? `（共 ${Number(r.sourceChars) || '?'} 字，仅送前 ${r.chars || String(r.excerpt || '').length} 字）` : ''}\n位置：${String(r.locator || '未记录').replace(/\s+/g, ' ')}（${r.chars || String(r.excerpt || '').length} 字，按预算仅为片段）${r.paperCardSummary ? `\n作者确认的摘要卡：${String(r.paperCardSummary).replace(/\s+/g, ' ').slice(0, 200)}` : ''}\n${String(r.excerpt || '')}`
   }).join('\n\n') || '（本次没有检索到可用的项目参考。不要使用未提供的材料补齐事实。）'
   const hist = (Array.isArray(history) ? history : []).filter(m => m && (m.role === 'user' || m.role === 'assistant') && String(m.content || '').trim()).slice(-8)
     .map(m => `${m.role === 'user' ? '作者' : '助手'}：${String(m.content).replace(/\s+/g, ' ').slice(0, 500)}`).join('\n') || '（无）'
@@ -561,9 +625,9 @@ export function buildWorkspaceAssistantPrompt({ project, object, references, que
   const mapRule = `- 「项目地图」只是目录（章节结构 / 素材概况 / 可读取清单），不是证据：不能凭目录或常识编造 [R#]；要引用必须来自「本次实际参考」。`
   const readRule = allowRead
     ? mapRule + `
-- 当项目地图或本轮参考显示材料不足、而你需要读某份材料才能回答时，不要猜测，也不要用未读到的内容作答；在回答末尾输出一个 wd-need 代码块申请读取（最多 3 项，只能从项目地图「可读取（kind:id）」清单里选 kind 与 id）：
+- 当项目地图或本轮参考显示材料不足、而你需要读某份材料才能回答时，不要猜测，也不要用未读到的内容作答；在回答末尾输出一个 wd-need 代码块申请读取（最多 3 项，只能从项目地图「可读取（kind:id）」清单里选 kind 与 id）。读文献全文时 locator 可写具体位置：单页「PDF 第 12 页」、页范围「PDF 第 12–14 页」或小节「§标题」（按项目地图 / 本次参考里出现的页或标题）；不写则从头读起：
 \`\`\`wd-need
-{"read":[{"kind":"chapter","id":"c12"},{"kind":"refFulltext","id":"ATTKEY","locator":"PDF 第 12 页"}],"question":"为什么需要读"}
+{"read":[{"kind":"chapter","id":"c12"},{"kind":"refFulltext","id":"ATTKEY","locator":"PDF 第 12–14 页"}],"question":"为什么需要读"}
 \`\`\`
 系统会把申请交给作者确认；在拿到读取结果之前，不要假装已经读过。`
     : mapRule

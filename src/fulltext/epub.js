@@ -25,15 +25,22 @@ export function findPandocBin() {
   return 'pandoc'
 }
 
-/** EPUB → GFM Markdown 文本（stdout）。 */
-export function extractEpubMarkdown(filePath, { timeoutMs = 120000, maxBuffer = 128 * 1024 * 1024 } = {}) {
+const FORMAT_LABELS = { epub: 'EPUB', docx: 'Word 文档', html: 'HTML 网页' }
+
+/**
+ * 任意 pandoc 可读格式（epub / docx / html）→ GFM Markdown 文本（stdout）。
+ * P3：把原来的 EPUB 专用封装泛化，资料页签的 DOCX / HTML 也走同一条转换链。
+ */
+export function extractPandocMarkdown(filePath, format = 'epub', { timeoutMs = 120000, maxBuffer = 128 * 1024 * 1024 } = {}) {
+  const fmt = String(format || 'epub').toLowerCase()
+  const label = FORMAT_LABELS[fmt] || fmt.toUpperCase()
   return new Promise((resolve, reject) => {
     const bin = findPandocBin()
-    execFile(bin, ['-f', 'epub', '-t', 'gfm', '--wrap=none', filePath], { timeout: timeoutMs, maxBuffer, encoding: 'utf8' }, (error, stdout, stderr) => {
+    execFile(bin, ['-f', fmt, '-t', 'gfm', '--wrap=none', filePath], { timeout: timeoutMs, maxBuffer, encoding: 'utf8' }, (error, stdout, stderr) => {
       if (error) {
         const message = error.code === 'ENOENT'
-          ? '找不到 pandoc，无法提取 EPUB 文字'
-          : `pandoc 提取 EPUB 失败：${String(stderr || error.message || error).trim().split('\n')[0].slice(0, 200)}`
+          ? `找不到 pandoc，无法提取 ${label} 文字`
+          : `pandoc 提取 ${label} 失败：${String(stderr || error.message || error).trim().split('\n')[0].slice(0, 200)}`
         const err = new Error(message)
         err.code = 'PANDOC_FAILED'
         reject(err)
@@ -45,7 +52,7 @@ export function extractEpubMarkdown(filePath, { timeoutMs = 120000, maxBuffer = 
         .replace(/\n{3,}/g, '\n\n')
         .trim()
       if (!md) {
-        const err = new Error('EPUB 中没有提取到文字')
+        const err = new Error(`${label} 中没有提取到文字`)
         err.code = 'EPUB_EMPTY'
         reject(err)
         return
@@ -53,6 +60,11 @@ export function extractEpubMarkdown(filePath, { timeoutMs = 120000, maxBuffer = 
       resolve(md)
     })
   })
+}
+
+/** EPUB → GFM Markdown 文本（stdout）。 */
+export function extractEpubMarkdown(filePath, opts = {}) {
+  return extractPandocMarkdown(filePath, 'epub', opts)
 }
 
 const HEADING_RE = /^(#{1,3})\s+(.+?)\s*#*\s*$/

@@ -1179,6 +1179,8 @@ button.wd-note-ai-ref:hover { color: var(--wd-accent); border-color: var(--wd-ac
 .wd-aw-cite:focus-visible { outline: 2px solid var(--wd-accent-ring); outline-offset: 1px; }
 .wd-aw-cite.is-mem { background: var(--wd-bg1); color: var(--wd-text2); cursor: help; }
 .wd-aw-cite.is-mem:hover { text-decoration: none; }
+/* P2：文献全文引用 chip 上的页码 / 小节短标 */
+.wd-aw-cite-loc { margin-left: var(--wd-s-u3); font-weight: 500; opacity: .78; font-size: .9em; white-space: nowrap; }
 .wd-aw-ref-cite { flex: none; cursor: default; }
 .wd-aw-ref-cite:hover { text-decoration: none; }
 /* 素材预览弹窗（19zc-material-peek） */
@@ -1525,6 +1527,7 @@ button.wd-note-ai-ref:hover { color: var(--wd-accent); border-color: var(--wd-ac
 
 /* ═══ P0 文献全文派生层：资料详情附件全文区（12d）+ 只读阅读层（12d） ═══ */
 .wd-ft-panel { margin-top: var(--wd-s-4); padding-top: var(--wd-s-3); border-top: 1px solid var(--wd-border-soft); }
+.wd-ft-panel-file { flex: none; margin-top: var(--wd-s-4); padding-top: var(--wd-s-4); }
 .wd-ft-panel-head { display: flex; flex-direction: column; gap: var(--wd-s-u3); margin-bottom: var(--wd-s-2); }
 .wd-ft-panel-title { font-size: var(--wd-fs-sm); font-weight: 600; color: var(--wd-text); }
 .wd-ft-panel-hint { font-size: var(--wd-fs-caption); color: var(--wd-text3); line-height: 1.55; }
@@ -1585,6 +1588,19 @@ button.wd-note-ai-ref:hover { color: var(--wd-accent); border-color: var(--wd-ac
 .wd-ft-progress { flex: none; font-size: var(--wd-fs-caption); color: var(--wd-text2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .wd-ft-warn { flex: none; padding: var(--wd-s-u7) var(--wd-s-3); border-bottom: 1px solid var(--wd-border-soft); background: var(--wd-warn-soft); color: var(--wd-warn); font-size: var(--wd-fs-caption); line-height: 1.5; }
 .wd-ft-empty-page { margin: 0 0 var(--wd-s-2); padding: var(--wd-s-u7) var(--wd-s-2); border: 1px dashed var(--wd-border-soft); border-radius: var(--wd-r-sm); color: var(--wd-text3); font-size: var(--wd-fs-caption); text-align: center; }
+/* P1 阅读质感：结构化重建说明 / 质量提示 / 表格 / 更多操作 */
+.wd-ft-quality { flex: none; padding: var(--wd-s-u5) var(--wd-s-3); border-bottom: 1px solid var(--wd-border-soft); background: var(--wd-panel); color: var(--wd-text2); font-size: var(--wd-fs-caption); line-height: 1.55; }
+.wd-ft-conf { flex: none; font-size: var(--wd-fs-caption); line-height: 1.5; padding: 0 var(--wd-s-u7); border-radius: 999px; background: var(--wd-ok-soft); color: var(--wd-ok); white-space: nowrap; }
+.wd-ft-tablewrap { overflow-x: auto; margin: 0 0 var(--wd-s-2); }
+.wd-ft-table { border-collapse: collapse; width: 100%; font-size: var(--wd-fs-sm); }
+.wd-ft-table th, .wd-ft-table td { border: 1px solid var(--wd-border-soft); padding: var(--wd-s-u5) var(--wd-s-u7); text-align: left; vertical-align: top; }
+.wd-ft-table th { background: var(--wd-panel); font-weight: 600; }
+.wd-ft-more { position: relative; flex: none; margin-left: auto; }
+.wd-ft-more > summary { list-style: none; cursor: pointer; width: 26px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--wd-border); border-radius: var(--wd-r-sm); color: var(--wd-text2); background: var(--wd-bg); user-select: none; }
+.wd-ft-more > summary::-webkit-details-marker { display: none; }
+.wd-ft-more-menu { position: absolute; right: 0; top: 28px; z-index: 30; min-width: 168px; display: flex; flex-direction: column; padding: var(--wd-s-u5); background: var(--wd-panel); border: 1px solid var(--wd-border); border-radius: var(--wd-r-sm); box-shadow: var(--wd-shadow-pop); }
+.wd-ft-more-menu button { text-align: left; border: 0; background: transparent; color: var(--wd-text); font-size: var(--wd-fs-sm); padding: var(--wd-s-u7) var(--wd-s-2); border-radius: var(--wd-r-sm); cursor: pointer; }
+.wd-ft-more-menu button:hover { background: var(--wd-accent-soft); color: var(--wd-accent); }
 .wd-ft-confirm { display: flex; flex-direction: column; gap: var(--wd-s-2); }
 .wd-ft-confirm-facts { display: flex; flex-wrap: wrap; gap: var(--wd-s-2); }
 .wd-ft-confirm-pill { display: inline-flex; align-items: center; padding: var(--wd-s-u5) var(--wd-s-2); border-radius: var(--wd-r-sm); background: var(--wd-accent-soft); color: var(--wd-accent); font-size: var(--wd-fs-sm); font-weight: 600; }

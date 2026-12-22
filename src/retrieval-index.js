@@ -59,9 +59,11 @@ function writePersistedIndex(cacheFile, index) {
 export function buildProjectRetrievalIndex(store, pid, { useCache = true } = {}) {
   const refs = store.getEffectiveRefs(pid)
   const files = store.getFiles(pid).map(f => ({
-    id: f.id, name: f.name || f.fileName || f.storedName || '资料', text: store.getFileText(pid, f.id),
+    id: f.id, name: f.name || f.fileName || f.storedName || '资料',
+    // P3：资料有新鲜派生全文（结构化 Markdown）时优先用它，与文献全文走同一层
+    text: Fulltext.bestTextForProjectFile(store, pid, f),
   })).filter(f => f.text && f.text.trim())
-  const fulltexts = Fulltext.collectFulltextsForRetrieval(store, refs)
+  const fulltexts = Fulltext.collectFulltextsForRetrieval(store, refs, { projectId: pid })
   const raw = AssistantRetrieval.buildRetrievalIndex({
     chapters: store.getOutline(pid), notes: store.getNotes(pid), refs, files, fulltexts,
   })

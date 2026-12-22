@@ -520,6 +520,17 @@
      * 把回答里的引用占位换成 chip：[R#] → 可点按钮（点开素材预览弹窗），[M#] → 不可点的约定 chip（title 显示约定文本）。
      * 未知编号（模型幻觉出的 [R9] 等）返回 false，由 assistantV2FillMarkdown 清掉，不静默给假链接。
      */
+    /** P2：引用 chip 带页码 / 小节（仅文献全文来源；「第 12 页」「§Method」），一眼看出依据在哪 */
+    function assistantV2CiteLocShort(ref) {
+      if (!ref || ref.sourceType !== 'refFulltext') return ''
+      const loc = String(ref.locator || '')
+      const m = loc.match(/第\s*(\d+)\s*页/)
+      if (m) return '第' + m[1] + '页'
+      const sec = loc.match(/§([^·]+)/)
+      if (sec && sec[1].trim()) return '§' + sec[1].trim().slice(0, 14)
+      return ''
+    }
+
     function assistantV2DecorateCitation(mk, opts) {
       const key = String((mk && mk.getAttribute && mk.getAttribute('data-cite')) || '')
       const parent = mk && mk.parentElement
@@ -528,10 +539,11 @@
         const ref = opts && opts.citeMap ? opts.citeMap[key] : null
         if (!ref) return false
         const label = '查看引用 ' + key + '：' + assistantV2CiteLabel(ref)
+        const locShort = assistantV2CiteLocShort(ref)
         const chip = h('button', {
           class: 'wd-aw-cite', type: 'button', dataset: { awCite: '1', cite: key }, title: label, 'aria-label': label,
           onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); assistantV2OpenRefPreview(ref) },
-        }, key)
+        }, key, locShort ? h('span', { class: 'wd-aw-cite-loc', dataset: { awCiteLoc: '1' } }, locShort) : null)
         parent.insertBefore(chip, mk)
         parent.removeChild(mk)
         return true
@@ -661,7 +673,7 @@
         st.workspace = reply.workspace
         st.streamingText = ''
         st.scrollTop = 1e9
-        st.notice = ''
+        st.notice = Array.isArray(receipt.notices) ? receipt.notices.filter(Boolean).join(' ') : ''
         const researchKind = (st.researchKind === 'gap' || st.researchKind === 'framework') ? st.researchKind : ''
         if (researchKind) st.researchKind = ''
         if (researchKind) {

@@ -176,4 +176,37 @@ let locatable = 0
     real.candidates.map(c => ({ included: c.included, citeIndex: c.citeIndex, sourceType: c.sourceType })))
 }
 
+
+/* ── P2：结构化全文按小节切块 + headingPath + 摘要卡前置进 prompt ── */
+{
+  const structuredFt = {
+    attachmentKey: 'ATT_SEC', refKey: 'K_SEC', title: '结构化论文', unit: 'page',
+    segments: [
+      { page: 1, heading: 'Introduction', text: '# Introduction\n\nThis intro discusses garden narrative frames.\n\n## Background\n\nBackground covers previous translation studies.' },
+      { page: 2, heading: 'Method', text: '# Method\n\nMethod builds a corpus of commentary texts.\n\n## Data\n\nData contains 120 aligned parallel segments.' },
+    ],
+  }
+  const idx = buildRetrievalIndex({ fulltexts: [structuredFt] })
+  const secChunks = idx.chunks.filter(c => c.sourceType === 'refFulltext')
+  check('P2 按小节切块：4 个小节块（Introduction / Background / Method / Data），块内不跨标题',
+    secChunks.length === 4 && secChunks.every(c => !/^#/m.test(c.text))
+      && secChunks[0].headingPath.join('>') === 'Introduction' && !secChunks[0].text.includes('previous translation')
+      && secChunks[1].headingPath.join('>') === 'Introduction>Background'
+      && secChunks[2].headingPath.join('>') === 'Method'
+      && secChunks[3].headingPath.join('>') === 'Method>Data', secChunks.map(c => [c.locator, c.headingPath]))
+  check('P2 小节 locator：页码 + §标题路径（含层级）',
+    secChunks[1].locator.startsWith('PDF 第 1 页 · §Introduction › Background') && secChunks[3].locator.startsWith('PDF 第 2 页 · §Method › Data'), secChunks[1].locator)
+  const rSec = buildRetrievalReceipt(idx, { query: 'aligned parallel segments corpus data', object: null })
+  check('P2 检索命中按小节返回并带 headingPath',
+    rSec.included.some(c => c.sourceType === 'refFulltext' && Array.isArray(c.headingPath) && c.headingPath.join('>') === 'Method>Data'),
+    rSec.included.map(c => [c.locator, c.headingPath]))
+  const withCard = rSec.included.map(c => ({ ...c, paperCardSummary: '本文比较 120 组平行文本，讨论翻译策略分布。' }))
+  const promptSec = buildWorkspaceAssistantPrompt({ project: { name: 'p' }, object: null, references: withCard, question: '方法是什么' }).prompt
+  check('P2 摘要卡前置：prompt 每条参考前附「作者确认的摘要卡」≤200 字',
+    promptSec.includes('作者确认的摘要卡：本文比较 120 组平行文本') && promptSec.includes('[R1] 文献全文')
+      && (promptSec.match(/作者确认的摘要卡：/g) || []).length === withCard.length, promptSec.slice(promptSec.indexOf('【本次实际参考】'), promptSec.indexOf('【本次实际参考】') + 400))
+  check('P2 提示词：wd-need 示例说明页范围 / 小节 locator',
+    buildWorkspaceAssistantPrompt({ project: {}, object: null, references: [], question: 'q', allowRead: true }).system.includes('PDF 第 12–14 页'))
+}
+
 console.log(`\nassistant retrieval ok（${passed} 项；有答案 Top-1 ${top1Hits}/${evalQueries.length}）`)

@@ -24,6 +24,7 @@
 import { HttpError } from '../http.js'
 import * as Fulltext from '../fulltext/index.js'
 import * as FtStore from '../fulltext/store.js'
+import * as Sources from '../fulltext/sources.js'
 import * as Embeddings from '../embeddings.js'
 import * as PaperCard from '../paper-card.js'
 import * as AssistantWorkspace from '../assistant-workspace.js'
@@ -47,28 +48,93 @@ export function createFulltextHandlers(shared) {
     async fulltextStatus(id, query) {
       mustProject(id)
       const q = query && typeof query.get === 'function' ? query : null
-      const attachmentKey = q ? String(q.get('attachmentKey') || '').trim() : ''
-      const refKey = q ? String(q.get('refKey') || '').trim() : ''
-      return Fulltext.projectFulltextStatus(store, refsOf(id), { attachmentKey, refKey })
+      const qs = k => (q ? String(q.get(k) || '').trim() : '')
+      // P3：单个项目资料的全文状态（资料详情页用）
+      const fileId = qs('fileId')
+      if (fileId) {
+        const file = Fulltext.findProjectFile(store, id, fileId)
+        if (!file) throw new HttpError(404, '资料不存在')
+        const row = await Fulltext.projectFileFulltextStatus(store, id, file)
+        return { file: row, ocr: Fulltext.getOcrSettings(store) }
+      }
+      if (/^(1|true|summary)$/i.test(qs('summary'))) {
+        const got = Fulltext.fulltextSummary(store, refsOf(id), { projectId: id })
+        return { ...got, filesSummary: Fulltext.projectFilesSummary(store, id) }
+      }
+      const attachmentKey = qs('attachmentKey')
+      const refKey = qs('refKey')
+      return Fulltext.projectFulltextStatus(store, refsOf(id), { attachmentKey, refKey, projectId: id })
+    },
+
+    async fulltextPrepare(id, body) {
+      mustWritableProject(id)
+      const b = body && typeof body === 'object' ? body : {}
+      // P3：同一次后台准备同时覆盖文献附件与项目资料（资料页签也能零点击读到全文）
+      const refsRes = await Fulltext.prepareProjectFulltext(store, id, refsOf(id), {
+        limit: b.limit, timeBudgetMs: b.timeBudgetMs,
+      })
+      if (refsRes && refsRes.disabled) return refsRes
+      const filesRes = await Fulltext.prepareProjectFiles(store, id, {
+        limit: b.limit, timeBudgetMs: Math.min(Number(b.timeBudgetMs) || 15000, 8000),
+      })
+      return {
+        ...refsRes,
+        prepared: (Number(refsRes.prepared) || 0) + (Number(filesRes.prepared) || 0),
+        failed: (Number(refsRes.failed) || 0) + (Number(filesRes.failed) || 0),
+        needsOcr: (Number(refsRes.needsOcr) || 0) + (Number(filesRes.needsOcr) || 0),
+        remaining: (Number(refsRes.remaining) || 0) + (Number(filesRes.remaining) || 0),
+        filesPrepared: Number(filesRes.prepared) || 0,
+        filesRemaining: Number(filesRes.remaining) || 0,
+      }
     },
 
     async fulltextExtract(id, body) {
       mustWritableProject(id)
       const b = body && typeof body === 'object' ? body : {}
+      // P3：项目资料全文（body.fileId）
+      if (b.fileId) {
+        const file = Fulltext.findProjectFile(store, id, b.fileId)
+        if (!file) throw new HttpError(404, '资料不存在')
+        return Fulltext.extractProjectFile(store, id, file, { mode: b.mode || 'auto', textOnly: b.textOnly !== false })
+      }
       const target = requireAttachment(id, b.attachmentKey)
       return Fulltext.extractAttachment(store, target.ref, target.att, {
-        mode: b.mode || 'auto', confirmCloud: b.confirmCloud === true, projectId: id,
+        mode: b.mode || 'auto', confirmCloud: b.confirmCloud === true, projectId: id, textOnly: b.textOnly === true,
       })
     },
 
     async fulltextDoc(id, query) {
       mustProject(id)
-      const attachmentKey = query && typeof query.get === 'function' ? query.get('attachmentKey') : ''
+      const q = query && typeof query.get === 'function' ? query : null
+      const qs = k => (q ? String(q.get(k) || '').trim() : '')
+      // P3：项目资料全文（docId=file-<fid> 或 fileId=<fid>）
+      const fileId = qs('fileId') || Sources.parseProjectFileDocId(qs('docId'))
+      if (fileId) {
+        const file = Fulltext.findProjectFile(store, id, fileId)
+        if (!file) throw new HttpError(404, '资料不存在')
+        const doc = Fulltext.readProjectFileFulltext(store, fileId)
+        if (!doc) throw new HttpError(404, '这份资料还没有提取全文')
+        return {
+          docId: Sources.makeProjectFileDocId(fileId),
+          fileId,
+          attachmentKey: '',
+          source: 'project-file',
+          refKey: '',
+          refTitle: String(file.name || ''),
+          pdfKey: '',
+          meta: doc.meta,
+          markdown: doc.markdown,
+          annotations: [],
+        }
+      }
+      const attachmentKey = qs('attachmentKey') || qs('docId')
       const target = requireAttachment(id, attachmentKey)
       const doc = Fulltext.readFulltext(store, target.att.key)
       if (!doc) throw new HttpError(404, '这篇文献还没有提取全文')
       return {
+        docId: target.att.key,
         attachmentKey: target.att.key,
+        source: 'zotero',
         refKey: String(target.ref.key || ''),
         refTitle: String(target.ref.title || ''),
         pdfKey: String(target.ref.pdfKey || target.att.key),
@@ -80,8 +146,30 @@ export function createFulltextHandlers(shared) {
 
     async fulltextDelete(id, body) {
       mustProject(id)
-      const target = requireAttachment(id, body && body.attachmentKey)
+      const b = body && typeof body === 'object' ? body : {}
+      const fileId = b.fileId || Sources.parseProjectFileDocId(b.docId)
+      if (fileId) {
+        const file = Fulltext.findProjectFile(store, id, fileId)
+        if (!file) throw new HttpError(404, '资料不存在')
+        return Fulltext.deleteFulltext(store, Sources.makeProjectFileDocId(fileId))
+      }
+      const target = requireAttachment(id, b.attachmentKey)
       return Fulltext.deleteFulltext(store, target.att.key)
+    },
+
+    /** P3：Zotero 存储里找不到附件文件时，记一条项目级本机文件路径兜底（不复制文件）。 */
+    async fulltextLocate(id, body) {
+      mustWritableProject(id)
+      const b = body && typeof body === 'object' ? body : {}
+      const target = requireAttachment(id, b.attachmentKey)
+      let saved
+      try {
+        saved = Sources.setAttachmentPath(store, id, target.att.key, b.filePath)
+      } catch (error) {
+        throw new HttpError(400, error.message || '无法使用这个文件路径')
+      }
+      const row = await Fulltext.attachmentFulltextStatus(store, target.att, { projectId: id })
+      return { located: saved, attachment: { ...row, refKey: String(target.ref.key || ''), refTitle: String(target.ref.title || '') } }
     },
 
     async fulltextJobs(id) {
@@ -110,6 +198,11 @@ export function createFulltextHandlers(shared) {
 
     async testFulltextOcr() {
       return Fulltext.testOcrConnection(store)
+    },
+
+    /** P3：重新探测本机增强转换器（Docling / MarkItDown；只探测、不改设置）。 */
+    async probeFulltextAdapters() {
+      return { enhanced: Fulltext.getOcrSettings(store).enhanced || [] }
     },
 
     async derivedStatus() {

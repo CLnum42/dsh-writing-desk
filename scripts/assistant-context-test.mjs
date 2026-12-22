@@ -5,7 +5,7 @@
  */
 import {
   PROJECT_MAP_MAX_CHARS, buildAssistantProjectMap, expandQueries, resolvePinRefs,
-  readAssistantMaterials, READABLE_KINDS, ASSISTANT_PINS_LIMIT,
+  readAssistantMaterials, READABLE_KINDS, ASSISTANT_PINS_LIMIT, READ_MATERIAL_CHARS,
 } from '../src/assistant-context.js'
 import {
   buildRetrievalIndex, buildRetrievalReceipt, RETRIEVAL_MAX_INCLUDED, RETRIEVAL_MAX_INCLUDED_READ,
@@ -195,6 +195,35 @@ const index = buildRetrievalIndex({ chapters, notes, refs, files, fulltexts })
       && read2.refs[0].sourceType === 'ref',
     read.refs.map(r => [r.sourceType, r.sourceId, r.chars, r.locator]))
   check('延伸阅读：最多 3 项申请（超出部分忽略）', readAssistantMaterials([1, 2, 3, 4].map(i => ({ kind: 'note', id: `n_link_${i}` })), { notes }).refs.length === 3)
+}
+
+
+/* ── P2：全文续读（页范围 / 小节 / 越界取最近页）、读取上限 2000、地图显示全文准备概况 ── */
+{
+  const ftP2 = {
+    attachmentKey: 'ATT_P2', refKey: 'K_P2', title: 'P2 测试文献', unit: 'page',
+    segments: [
+      { page: 1, heading: 'Introduction', text: '第一页 引言内容。' },
+      { page: 2, heading: null, text: '第二页 方法内容 detailed method.' },
+      { page: 3, heading: null, text: '第三页 结果内容 results.' },
+      { page: 4, heading: 'Conclusion', text: '第四页 结论内容 conclusion.' },
+    ],
+  }
+  const ftLong = { attachmentKey: 'ATT_LONG', refKey: 'K_P2', title: '长文', unit: 'page', segments: [{ page: 1, heading: null, text: '长'.repeat(3000) }] }
+  const rd = readAssistantMaterials([
+    { kind: 'refFulltext', id: 'ATT_P2', locator: 'PDF 第 2–3 页' },
+    { kind: 'refFulltext', id: 'ATT_P2', locator: '§Conclusion' },
+    { kind: 'refFulltext', id: 'ATT_LONG' },
+  ], { chapters, notes, refs, files, fulltexts: [ftP2, ftLong] })
+  check('P2 页范围续读：第 2–3 页合并为一段（带页锚，locator 标明页码范围）',
+    !!rd.refs[0] && rd.refs[0].excerpt.includes('第二页') && rd.refs[0].excerpt.includes('第三页')
+      && rd.refs[0].excerpt.includes('<!-- wd:page:2 -->') && rd.refs[0].locator.includes('2–3'), rd.refs[0])
+  check('P2 小节续读：§Conclusion 命中该标题所在页', !!rd.refs[1] && rd.refs[1].excerpt.includes('第四页 结论内容') && (rd.refs[1].locator.includes('§Conclusion') || rd.refs[1].locator.includes('第 4 页')), rd.refs[1])
+  check('P2 全文读取上限提到 2000 字（截断标记正确）', READ_MATERIAL_CHARS.refFulltext === 2000 && !!rd.refs[2] && rd.refs[2].chars === 2000 && rd.refs[2].truncated === true, rd.refs[2] && rd.refs[2].chars)
+  const rdFar = readAssistantMaterials([{ kind: 'refFulltext', id: 'ATT_P2', locator: 'PDF 第 9 页' }], { fulltexts: [ftP2] })
+  check('P2 页越界容错：取最近页（第 4 页）而不是从头读', !!rdFar.refs[0] && rdFar.refs[0].excerpt.includes('第四页') && !rdFar.refs[0].excerpt.includes('第一页'), rdFar.refs[0])
+  const mapP2 = buildAssistantProjectMap({ project, chapters, notes, refs, files, fulltexts: [ftP2], fulltextSummary: { needsOcr: 2, todo: 3, converted: 1 } })
+  check('P2 项目地图：素材概况显示已备全文 / 扫描版待识别 / 待准备', mapP2.text.includes('1 篇有全文｜2 篇扫描版待识别｜3 篇待准备') && mapP2.counts.fulltextNeedsOcr === 2 && mapP2.counts.fulltextTodo === 3, mapP2.text.slice(0, 500))
 }
 
 console.log(`\nassistant context ok（${passed} 项）`)

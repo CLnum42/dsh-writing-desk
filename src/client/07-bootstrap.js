@@ -232,6 +232,8 @@
         }
         if (disposed) return
         render()
+        // 全文层 P0 零点击：项目打开后先取概览、再在后台补齐有文字层的 PDF / EPUB（不 OCR、不联网）
+        if (typeof fulltextSchedulePrepare === 'function') { try { fulltextSchedulePrepare({ delayMs: 1200, force: true }) } catch { /* ignore */ } }
         if (prunedOrphans > 0 && typeof scheduleSave === 'function') { try { scheduleSave() } catch { /* ignore */ } }
         if (typeof recoverEmergencyBackups === 'function') { try { await recoverEmergencyBackups(S.data.project.id) } catch { /* ignore */ } }
       } catch (e) {
