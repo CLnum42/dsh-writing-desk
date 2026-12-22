@@ -838,7 +838,9 @@ function selectChapter(key) {
     listTools ? textOf(listTools) : '')
   check('「导入」的提示覆盖 Zotero 文献与本机文件，不再只提本机', !!importBtn && /Zotero/.test(importBtn.title || '') && /本机文件/.test(importBtn.title || ''), importBtn && importBtn.title)
   check('「新建」按钮的提示是从零开始写', !!newBtn && /从零|空白/.test(newBtn.title || ''), newBtn && newBtn.title)
-  check('左栏来源筛选里有「图片笔记」', !!findByText(libRegion(), '.wd-note-nav .wd-note-nav-item', '图片笔记'))
+  check('左栏来源筛选隐藏 0 计数来源（「图片笔记」0 条不占位），有内容的来源仍列出',
+    !findByText(libRegion(), '.wd-note-nav .wd-note-nav-item', '图片笔记')
+      && !!findByText(libRegion(), '.wd-note-nav .wd-note-nav-item', 'Zotero 笔记'))
 
   // 点「导入」打开统一导入面板：三个来源页签 + 从 Zotero 挑选 / 全部导入入口
   fire(importBtn, 'click', { target: importBtn })
@@ -936,8 +938,8 @@ function selectChapter(key) {
   const refRowIds = () => [...libRegion().querySelectorAll('.wd-listitem[data-ref-key]')].map(el => el.getAttribute('data-ref-key'))
   const refNav = () => libRegion().querySelector('.wd-ref-nav')
   const refBodyText = textOf(libRegion())
-  check('文献页文案：全部文献、共 4 条，不出现「全部资料」',
-    refBodyText.includes('全部文献') && refBodyText.includes('共 4 条') && !refBodyText.includes('全部资料'),
+  check('文献页文案：全部文献（未筛选时清单头不重复条数），不出现「全部资料」',
+    refBodyText.includes('全部文献') && !refBodyText.includes('共 4 条') && !refBodyText.includes('全部资料'),
     refBodyText.slice(0, 160))
   check('文献页搜索框占位与左栏分类标签为文献', libRegion().querySelector('input.wd-input').placeholder === '筛选文献（标题 / 作者 / 年份 / 类型 / 键）…' && refNav().getAttribute('aria-label') === '文献分类', { ph: libRegion().querySelector('input.wd-input').placeholder, aria: refNav().getAttribute('aria-label') })
   check('文献页空态提示从中间选一篇文献', textOf(libRegion().querySelector('.wd-lib-detail-empty')).includes('从中间选一篇文献'))
@@ -1293,6 +1295,20 @@ function selectChapter(key) {
     return !!row && !textOf(row).includes('导入文档') && !!src && src.textContent === '副词从句讲义' && !!when && /^\d{2}-\d{2}$/.test(when.textContent)
   })())
   S.data.notes = S.data.notes.filter(n => n.id !== 'n_doc1')
+  // 冗余清理：按来源分组时，组头已写出文献标题，行内不再逐条重复，只留页码余量（无页码则不显示来源行）
+  rebuild()
+  {
+    const n1Row = libRegion().querySelector('.wd-listitem[data-note-id="n1"]')
+    const n2Row = libRegion().querySelector('.wd-listitem[data-note-id="n2"]')
+    const n4Row = libRegion().querySelector('.wd-listitem[data-note-id="n4"]')
+    const src1 = n1Row && n1Row.querySelector('.wd-note-source')
+    const src2 = n2Row && n2Row.querySelector('.wd-note-source')
+    const src4 = n4Row && n4Row.querySelector('.wd-note-source')
+    check('按来源分组时行内不重复组头文献名：只留页码（p.12 / p.3），无页码的条目不显示来源行',
+      !!src1 && src1.textContent === 'p.12' && !!src2 && src2.textContent === 'p.3' && !src4
+        && !textOf(n1Row).includes('访谈闵福德') && !!libRegion().querySelector('.wd-lib-grouptitle'),
+      { s1: src1 && src1.textContent, s2: src2 && src2.textContent, s4: src4 && src4.textContent })
+  }
 }
 
 /* ── 21) 新建即编辑：自动保存即创建、默认进收件箱、不自动挂章节；图片笔记打开即可改标题与说明 ── */

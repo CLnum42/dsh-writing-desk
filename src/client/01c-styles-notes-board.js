@@ -132,6 +132,8 @@
 .wd-root[data-narrow="2"] .wd-lib-body.notes3.nav-drawer-open > .wd-note-nav-backdrop { display: block; position: absolute; inset: 0; z-index: 19; border-radius: var(--wd-r-md); background: var(--wd-scrim-soft); }
 .wd-root[data-narrow="1"] .wd-note-nav-close,
 .wd-root[data-narrow="2"] .wd-note-nav-close { display: inline-flex; }
+/* 宽屏：左栏有关闭按钮、收起后有竖轨，清单一侧的折叠图标重复；只留给窄屏抽屉用 */
+.wd-root:not([data-narrow]) .wd-note-nav-toggle { display: none; }
 .wd-root[data-narrow="1"] .wd-lib-body.notes3 > .wd-left-col { flex: 1 1 280px; min-width: 240px; max-width: none; }
 .wd-root[data-narrow="1"] .wd-lib-body.notes3 .wd-lib-detail-empty { display: none; }
 .wd-root[data-narrow="1"] .wd-lib-body.notes3:not(.has-detail) > .wd-left-col { flex: 1 1 auto; }

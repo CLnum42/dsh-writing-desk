@@ -1345,7 +1345,7 @@ const factorySrc = `
     setHostLayout, hostSidebarCollapsed, collapseHostSidebarForDesk, releaseHostSidebarIfNeeded,
     buildRefSidebarSections, matItem, buildMaterialsSearch,
     openZoteroSyncModal, openRefSyncResultModal, refSyncChangeTotal,
-    openRefOverrideModal, renderRefDetail, openLibDetail, closeLibDetail,
+    openRefOverrideModal, renderRefDetail, openLibDetail, closeLibDetail, pinNoteToDock,
     openFulltextReader, openFulltextReaderForAttachment, refFulltextPanel, fileFulltextPanel, fulltextFetchFileStatus, fulltextFetchStatus, fulltextParseMarkdown, fulltextParseHtmlTable, fulltextExportBaseName,
     fulltextLocatorPage, fulltextLocatorSection, fulltextRowDetail, loadRefFulltextPanel, assistantV2RefNode,
     fulltextOcrConfirmDialog, fulltextOcrStart, fulltextCancelOcr, fulltextStartJobPolling, fulltextJobPollNow, fulltextStopJobPolling, fulltextRangeText, fulltextNoteOcrSettings,
@@ -1861,11 +1861,11 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('视图计数：全部 3 / 收件箱 1 / 已整理 2', textOf(navBtnBy('全部笔记')) === '全部笔记3' && textOf(navBtnBy('收件箱')) === '收件箱1' && textOf(navBtnBy('已整理')) === '已整理2', [textOf(navBtnBy('全部笔记')), textOf(navBtnBy('收件箱')), textOf(navBtnBy('已整理'))])
   check('主题标签复用 note.tags：未标主题 1 / #方法 2 / #理论 1', navText.includes('未标主题') && textOf(navBtnBy('#方法')) === '#方法2' && textOf(navBtnBy('#理论')) === '#理论1', navText)
   check('章节归属折叠为选择器，不再把整棵大纲常驻左栏', navText.includes('未挂章节') && navText.includes('选择章节…') && !navText.includes('第一章'), navText)
-  check('来源（原类型）只列笔记类四类（批注已移到批注页签）', ['Zotero 笔记', '文档', '图片笔记', '本地笔记'].every(t => navText.includes(t)) && !navText.includes('Zotero 批注'), navText)
+  check('来源筛选只列有内容的来源（本夹具 3 条均为本地笔记，其余 0 条不占位），批注不进来源筛选', navText.includes('本地笔记') && !navText.includes('Zotero 笔记') && !navText.includes('图片笔记') && navText.includes('来源（可多选）') && !navText.includes('Zotero 批注'), navText)
   const tools = bodyEl.querySelector('.wd-note-actions-row')
   const toolBtns = tools ? tools.querySelectorAll('.wd-btn') : []
   check('工具条只留「新建」（次级按钮）/「导入」/「选择」三个入口', toolBtns.length === 3 && textOf(toolBtns[0]) === '新建' && textOf(toolBtns[1]) === '导入' && textOf(toolBtns[2]) === '选择' && !toolBtns[0].classList.contains('wd-btn-primary') && !tools.querySelector('.wd-iconbtn'), tools && textOf(tools))
-  check('默认清单列出全部 3 条并显示视图名与计数', listRows().length === 3 && textOf(bodyEl.querySelector('.wd-note-scope-title')) === '全部笔记' && textOf(bodyEl.querySelector('.wd-note-scope-count')) === '共 3 条', bodyEl.querySelector('.wd-note-list-head') && textOf(bodyEl.querySelector('.wd-note-list-head')))
+  check('默认清单列出全部 3 条并显示视图名；未筛选时清单头不重复显示条数（页签 / 左栏已有）', listRows().length === 3 && textOf(bodyEl.querySelector('.wd-note-scope-title')) === '全部笔记' && textOf(bodyEl.querySelector('.wd-note-scope-count')) === '', bodyEl.querySelector('.wd-note-list-head') && textOf(bodyEl.querySelector('.wd-note-list-head')))
   check('当前默认「全部笔记」高亮', navBtnBy('全部笔记').classList.contains('active'))
 
   // 统一导入面板
@@ -1905,6 +1905,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   fire(navBtnBy('收件箱'), 'click', { target: navBtnBy('收件箱') })
   await sleep(10)
   check('点「收件箱」：只看未标已整理的 n2（独立于是否挂章节）', S.ui.noteScope === 'inbox' && listRows().join(',') === 'n2', listRows())
+  check('筛选生效后清单头才显示筛出条数（收件箱 共 1 条）', textOf(host.querySelector('.wd-note-scope-count')) === '共 1 条', host.querySelector('.wd-note-scope-count') && textOf(host.querySelector('.wd-note-scope-count')))
   check('中栏顶部显示「收件箱」并出现同名筹码，清单平铺', textOf(host.querySelector('.wd-note-scope-title')) === '收件箱' && textOf(host.querySelector('.wd-note-chips')).includes('收件箱') && !host.querySelector('.wd-note-list-col .wd-lib-group'), textOf(host.querySelector('.wd-note-chips')))
   fire(navBtnBy('收件箱'), 'click', { target: navBtnBy('收件箱') })
   await sleep(10)
@@ -2146,9 +2147,9 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     qjCmd.some(x => x.kind === 'cmd' && x.id === 'export-docx') && qjCmd.some(x => x.kind === 'cmd' && x.id === 'export-md'),
     qjCmd.slice(0, 5).map(x => x.kind + ':' + x.id))
   const qjCmdEmpty = client.quickJumpEntries('')
-  check('命令面板：无关键词时列出 6 条默认命令（导出 / 外观 / 专注 / 写作统计 / AI 对话 / 版本提交）',
-    ['export-docx', 'look', 'focus', 'writing-stats', 'ai-chat', 'commit'].every(id => qjCmdEmpty.some(x => x.kind === 'cmd' && x.id === id))
-      && qjCmdEmpty.filter(x => x.kind === 'cmd').length === 6,
+  check('命令面板：无关键词时列出 8 条默认命令（新建笔记 / 新建章节 / 导出 / 外观 / 专注 / 写作统计 / AI 对话 / 版本提交）',
+    ['new-note', 'new-chapter', 'export-docx', 'look', 'focus', 'writing-stats', 'ai-chat', 'commit'].every(id => qjCmdEmpty.some(x => x.kind === 'cmd' && x.id === id))
+      && qjCmdEmpty.filter(x => x.kind === 'cmd').length === 8,
     qjCmdEmpty.filter(x => x.kind === 'cmd').map(x => x.id))
   const qjThemeCmd = client.quickJumpEntries('时段')
   check('命令面板：主题命令可搜到「时段自动」', qjThemeCmd.some(x => x.kind === 'cmd' && x.id === 'theme-auto-time'), qjThemeCmd.slice(0, 5).map(x => x.kind + ':' + x.id))
@@ -5774,11 +5775,12 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const peekOpenLibBtn = peekOverlay2 && peekOverlay2.querySelector('[data-aw-peek-open-lib]')
   if (peekOpenLibBtn) peekOpenLibBtn.click()
   await sleep(30)
-  check('B1-3：预览弹窗点「在素材中打开」→ 切到素材页并选中这条笔记',
+  check('B1-3：预览弹窗点「在素材中打开」→ 切到素材页并选中这条笔记；停靠中的助手让位（点顶栏「助手」可切回）',
     client.S.ui.mode === 'library' && !!client.S.ui.libDetail && client.S.ui.libDetail.kind === 'note' && client.S.ui.libDetail.id === 'n_cite_peek'
-      && !doc.body.querySelector('.wd-overlay'), JSON.stringify(client.S.ui.libDetail))
+      && !doc.body.querySelector('.wd-overlay') && client.assistantV2State.open === false, JSON.stringify(client.S.ui.libDetail))
   client.S.ui.libDetail = null
   client.S.data.notes = oldNotes
+  client.assistantV2State.open = true
   client.setSeg(segBeforePeek); await sleep(20); client.render()
   // 其他类型分发：文献已不存在时给提示弹窗；chapter → 跳章节（走 locate），不弹素材窗
   client.openMaterialPeek({ sourceType: 'ref', sourceId: 'R_NOT_EXIST', title: '不存在的文献' })
@@ -8521,6 +8523,79 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && !textOf(readerTbl).includes('<table>') && !textOf(readerTbl).includes('&amp;'),
     readerTbl && textOf(readerTbl).slice(0, 200))
   client.closeModal(true); await sleep(5)
+}
+
+/* ── 细节打磨：助手停靠右轨时，点笔记详情 / 停靠阅读自动让位（主面板不被静默吞掉） ── */
+{
+  const hostW0 = host.clientWidth
+  const oldOpen = client.assistantV2State.open
+  const oldWs = client.assistantV2State.workspace
+  const oldPrefA = client.appPref('assistantWorkspaceV2', true)
+  const oldPrefB = client.appPref('aiRetainChats', true)
+  const oldMode = S.ui.mode, oldNoteView = S.ui.noteView, oldTab = S.ui.libTab, oldDetail = S.ui.libDetail, oldDock = S.ui.dockNote, oldSel = S.ui.selectedChapterId
+  const railNote = { id: 'n_rail_yield', title: '让位测试笔记', content: '一段正文。', kind: 'local', source: {}, tags: [], updatedAt: '2026-12-22T10:00:00Z', processedAt: null }
+  S.data.notes.push(railNote)
+  client.saveAppPrefs({ assistantWorkspaceV2: true, aiRetainChats: true })
+  client.assistantV2State.workspace = { schema: 1, revision: 1, activeSessionId: '', updatedAt: '2026-12-22T00:00:00Z', sessions: [], artifacts: [] }
+  host.clientWidth = 1400
+  S.ui.mode = 'library'; S.ui.noteView = 'list'; S.ui.libTab = 'notes'; S.ui.libDetail = null; S.ui.dockNote = null
+  client.assistantV2State.open = true
+  client.render(); await sleep(10)
+  check('细节打磨前置：宽屏助手停靠占据右轨', !!host.querySelector('.wd-aw-layer.is-docked'))
+  await client.openLibDetail('note', 'n_rail_yield'); await sleep(10)
+  check('助手停靠时点笔记：助手自动让位，右栏真正出现笔记详情',
+    client.assistantV2State.open === false && !!host.querySelector('[data-detail-kind="note"]') && !host.querySelector('.wd-aw-layer.is-docked'),
+    { open: client.assistantV2State.open, detail: !!host.querySelector('[data-detail-kind="note"]') })
+  client.assistantV2State.open = true; client.render(); await sleep(10)
+  check('重新打开助手后停靠右轨再次遮住笔记详情', !!host.querySelector('.wd-aw-layer.is-docked') && !host.querySelector('.wd-lib-detail'))
+  await client.openLibDetail('note', 'n_rail_yield'); await sleep(10)
+  check('再点同一条已选中的笔记：助手同样让位并把详情重新露出来',
+    client.assistantV2State.open === false && !!host.querySelector('[data-detail-kind="note"]'), client.assistantV2State.open)
+  S.ui.libDetail = null
+  const ch0 = (S.data.outline && S.data.outline[0] && S.data.outline[0].id) || 'c1'
+  S.ui.mode = 'write'; S.ui.selectedChapterId = ch0; client.assistantV2State.open = true; client.render(); await sleep(10)
+  check('细节打磨前置：③ 章节停靠助手占据右轨', !!host.querySelector('.wd-ws .wd-aw-layer.is-docked'))
+  client.pinNoteToDock('n_rail_yield'); await sleep(10)
+  check('助手停靠时点停靠阅读：助手自动让位，右栏出现停靠阅读（.wd-peek-dock）',
+    client.assistantV2State.open === false && !!host.querySelector('.wd-peek-dock') && textOf(host.querySelector('.wd-peek-dock')).includes('让位测试笔记'),
+    { open: client.assistantV2State.open, dock: !!host.querySelector('.wd-peek-dock') })
+  S.ui.dockNote = null; S.ui.libDetail = null
+  // ④ 全文大纲行菜单 → 去 ③ 章节写这一节（不用先切段再从大纲里找）
+  if (typeof client.setSeg === 'function') { client.setSeg('body'); await sleep(20) }
+  const bodyRow0 = host.querySelector('.wd-node-row[data-chapter-id]')
+  const bodyMore0 = bodyRow0 && bodyRow0.querySelector('.wd-node-more')
+  if (bodyMore0) fire(bodyMore0, 'click', { target: bodyMore0 })
+  await sleep(10)
+  const bodyMenu0 = doc.body.querySelector('.wd-menu')
+  const draftItem0 = bodyMenu0 && [...bodyMenu0.querySelectorAll('.wd-menu-item')].find(b => textOf(b).includes('去 ③ 章节写这一节'))
+  check('④ 全文大纲行菜单提供「去 ③ 章节写这一节」', !!draftItem0, bodyMenu0 && textOf(bodyMenu0))
+  if (draftItem0) { fire(draftItem0, 'click', { target: draftItem0 }); await sleep(20) }
+  check('点「去 ③ 章节写这一节」：切到 ③ 章节并选中该章', S.ui.mode === 'write' && S.ui.selectedChapterId === ch0, { mode: S.ui.mode, sel: S.ui.selectedChapterId, ch0 })
+  // 命令面板：默认建议里新增「新建笔记 / 新建章节」，且能从任意段执行
+  const qjCmds0 = client.quickJumpEntries('')
+  check('命令面板：默认建议含新建笔记 / 新建章节（共 8 条）',
+    qjCmds0.some(x => x.kind === 'cmd' && x.id === 'new-note') && qjCmds0.some(x => x.kind === 'cmd' && x.id === 'new-chapter')
+      && qjCmds0.filter(x => x.kind === 'cmd').length === 8, qjCmds0.filter(x => x.kind === 'cmd').map(x => x.id))
+  const newNoteCmd0 = qjCmds0.find(x => x.kind === 'cmd' && x.id === 'new-note')
+  await newNoteCmd0.run(); await sleep(30)
+  check('命令面板「新建笔记」：从 ③ 章节直接切到 ① 素材并打开空白新笔记',
+    S.ui.mode === 'library' && S.ui.libTab === 'notes' && !!S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === null,
+    { mode: S.ui.mode, tab: S.ui.libTab, detail: S.ui.libDetail })
+  S.ui.libDetail = null
+  const newChapCmd0 = qjCmds0.find(x => x.kind === 'cmd' && x.id === 'new-chapter')
+  const outLen0 = (S.data.outline || []).length
+  await newChapCmd0.run(); await sleep(30)
+  const outLast0 = S.data.outline[S.data.outline.length - 1]
+  check('命令面板「新建章节」：大纲末尾加一章、选中它并切到 ② 大纲',
+    (S.data.outline || []).length === outLen0 + 1 && !!outLast0 && S.ui.selectedChapterId === outLast0.id && S.ui.mode === 'library' && S.ui.noteView === 'board',
+    { len: (S.data.outline || []).length, sel: S.ui.selectedChapterId, mode: S.ui.mode, nv: S.ui.noteView })
+  S.data.outline.pop()
+  S.data.notes = S.data.notes.filter(n => n.id !== 'n_rail_yield')
+  S.ui.dockNote = oldDock; S.ui.libDetail = oldDetail; S.ui.libTab = oldTab; S.ui.noteView = oldNoteView; S.ui.mode = oldMode; S.ui.selectedChapterId = oldSel
+  client.assistantV2State.open = oldOpen; client.assistantV2State.workspace = oldWs
+  client.saveAppPrefs({ assistantWorkspaceV2: oldPrefA, aiRetainChats: oldPrefB })
+  host.clientWidth = hostW0
+  client.render(); await sleep(5)
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)

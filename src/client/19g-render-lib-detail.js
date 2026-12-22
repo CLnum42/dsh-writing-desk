@@ -191,7 +191,11 @@
       if (!S.data.project) return
       const targetId = kind === 'note' ? (id || null) : id
       const cur = S.ui.libDetail
-      if (cur && cur.kind === kind && cur.id === targetId) return
+      if (cur && cur.kind === kind && cur.id === targetId) {
+        // 已选中的同一条：若详情正被停靠的助手挡住，再点一次也要把它让出来
+        if (typeof assistantV2YieldDockForPane === 'function' && assistantV2YieldDockForPane()) refreshRegion('lib')
+        return
+      }
       if (!(await flushLibDetailNote())) return
       if (!S.data.project) return
       const pid = S.data.project.id
@@ -205,6 +209,8 @@
         if (!S.data.refs.find(r => r.key === targetId)) return
       }
       if (typeof closeNoteNavDrawer === 'function') closeNoteNavDrawer()
+      // 助手停靠右轨时让位，否则详情会被助手栏挡住（看起来像点了没反应）
+      if (typeof assistantV2YieldDockForPane === 'function') assistantV2YieldDockForPane()
       releaseLibDetailBlob()
       libDetailState = null
       const nextTab = libDetailTabOf(kind, targetId)

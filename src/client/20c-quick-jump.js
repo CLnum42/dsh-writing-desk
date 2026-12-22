@@ -98,6 +98,12 @@
     function quickJumpCommands() {
       const cmds = []
       const add = (id, title, sub, icon, hay, run, suggest) => cmds.push({ kind: 'cmd', id, icon, kindLabel: '命令', title, sub: sub || '', hay: (title + ' ' + (sub || '') + ' ' + hay).toLowerCase(), run, suggest: !!suggest })
+      add('new-note', '新建笔记', '在 ① 素材里新建一条空白笔记，直接开始写', 'plus', '新建 笔记 空白 记录 写 note new', () => { if (typeof openNoteModal === 'function') openNoteModal(null) }, true)
+      add('new-chapter', '新建章节', '在大纲末尾加一章并切到 ② 大纲', 'plus', '新建 章节 加一章 chapter new', () => {
+        if (typeof addChapter === 'function') addChapter(null)
+        if (typeof currentSeg === 'function' && currentSeg() !== 'organize' && typeof setSeg === 'function') setSeg('organize')
+        else if (typeof refreshChapterView === 'function') refreshChapterView()
+      }, true)
       add('export-docx', '导出 Word（DOCX）…', '导出弹窗：范围 / 引用样式 / 预览', 'download', '导出 word docx 文档 投稿 排版', () => { if (typeof openExportModal === 'function') openExportModal({}) }, true)
       add('export-md', '导出 Markdown', '按当前范围直接导出 .md（⌘E）', 'download', '导出 markdown md 文本', () => { if (typeof exportProject === 'function') exportProject('md') })
       add('import-manuscript', '导入完整稿件（Word / Markdown）…', '标题层级 / 正文 / 脚注 → 章节、草稿与注释', 'upload', '导入 稿件 全文 章节 正文 word docx markdown md 迁移', () => { if (typeof openImportManuscriptModal === 'function') openImportManuscriptModal() })
@@ -160,7 +166,7 @@
         if (sc >= 0) cmdScored.push({ r, sc, i })
       })
       cmdScored.sort((a, b) => a.sc - b.sc || a.i - b.i)
-      cmdScored.slice(0, tokens.length ? 8 : 6).forEach(x => out.push(x.r))
+      cmdScored.slice(0, 8).forEach(x => out.push(x.r))
       // 正文（跨章搜索，仅有关键词时）
       if (tokens.length) for (const r of quickJumpBodyHits(tokens)) out.push(r)
       // 章节

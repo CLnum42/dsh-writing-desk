@@ -72,6 +72,17 @@
       return !!(assistantV2State.open && assistantV2Enabled() && S.data.project)
     }
 
+    /**
+     * 写作右栏（① 笔记 / 文献 / 资料详情，③ 停靠阅读）要露出时调用：
+     * 助手若正停靠占据右轨就先收起，把位置让给主面板（否则点击会被静默吞掉）；点顶栏「助手」可原样切回。
+     */
+    function assistantV2YieldDockForPane() {
+      if (!assistantV2DockedRail()) return false
+      assistantV2State.open = false
+      if (typeof toast === 'function') toast('已暂时收起助手，点顶栏「助手」可切回')
+      return true
+    }
+
     function assistantV2ClearState() {
       assistantV2State.open = false
       assistantV2State.projectId = ''

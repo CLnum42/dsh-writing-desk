@@ -140,9 +140,16 @@
       return beginOutlineRename(row, titleEl, hit.node)
     }
 
-    /** 章节行菜单：新建（同级 / 子级）、重命名、移动、删除（行内 ⋯ 与右键共用）。 */
-    function outlineNodeMenuItems(row, titleEl, node, canAddChild, flatIdx, flatAll) {
+    /** 章节行菜单：去 ③ 起草（仅 ② / ④）、新建（同级 / 子级）、重命名、移动、删除（行内 ⋯ 与右键共用）。 */
+    function outlineNodeMenuItems(row, titleEl, node, canAddChild, flatIdx, flatAll, variant = 'write') {
+      const openDraft = variant !== 'write'
+        ? [
+            { icon: 'pen', label: '去 ③ 章节写这一节', hint: '起草工位', onClick: () => { if (typeof boardOpenChapter === 'function') boardOpenChapter(node) } },
+            { divider: true },
+          ]
+        : []
       return [
+        ...openDraft,
         { icon: 'plus', label: '新建同级章节', hint: '⇧Enter', onClick: () => addSiblingChapter(node.id) },
         { icon: 'plus', label: canAddChild ? '新建子章节' : '新建子章节（已是第三级）', disabled: !canAddChild, onClick: () => addChapter(node.id) },
         { icon: 'pen', label: '重命名', hint: '双击标题', onClick: () => beginOutlineRename(row, titleEl, node) },
@@ -228,7 +235,7 @@
             e.preventDefault(); e.stopPropagation()
             // 全文页只开菜单、不改选中（选中会整页重绘纸面）；菜单项都直接作用于这一行
             if (!isBody) outlinePick(node.id, false)
-            openMenu(row, outlineNodeMenuItems(row, titleEl, node, canAddChild, flatIdx, flatAll), 'left')
+            openMenu(row, outlineNodeMenuItems(row, titleEl, node, canAddChild, flatIdx, flatAll, variant), 'left')
           },
           onKeydown: e => {
             if (e.target !== row) return
@@ -259,7 +266,7 @@
             'aria-label': '更多操作',
             onClick: e => {
               e.stopPropagation()
-              openMenu(e.currentTarget, outlineNodeMenuItems(row, titleEl, node, canAddChild, flatIdx, flatAll))
+              openMenu(e.currentTarget, outlineNodeMenuItems(row, titleEl, node, canAddChild, flatIdx, flatAll, variant))
             },
           }, ic('more', 13)),
         )

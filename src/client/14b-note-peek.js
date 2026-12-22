@@ -16,6 +16,8 @@
     function pinNoteToDock(noteId) {
       const n = S.data.notes.find(x => x.id === noteId)
       if (!n) { toast('笔记不存在或已被删除', 'warn'); return }
+      // 助手停靠右轨时让位给停靠阅读，避免「点了停靠却没有出现」
+      if (typeof assistantV2YieldDockForPane === 'function') assistantV2YieldDockForPane()
       S.ui.dockNote = noteId
       S.transient.peek = null
       if (S.ui.focusMode) { S.ui.focusMode = false; S.ui.leftOpen = true; S.ui.rightOpen = true; panePrefs = { left: true, right: true } }

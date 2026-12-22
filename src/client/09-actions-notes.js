@@ -287,6 +287,7 @@
       if (!S.data.project) return
       if (!(await flushLibDetailNote())) return
       if (S.ui.mode === 'library') { openLibDetail('note', id); return }
+      if (typeof assistantV2YieldDockForPane === 'function') assistantV2YieldDockForPane()
       resetLibDetail()
       S.ui.mode = 'library'
       const targetTab = typeof libDetailTabOf === 'function' ? libDetailTabOf('note', id) : 'notes'

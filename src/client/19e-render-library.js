@@ -444,7 +444,8 @@
         h('div', { class: 'wd-note-filter-label' }, '章节归属'),
         h('div', { class: 'wd-note-nav-group' }, chapterItems),
         h('div', { class: 'wd-note-filter-label' }, '来源（可多选）'),
-        h('div', { class: 'wd-note-nav-group wd-note-nav-group-wrap' }, NOTE_TYPE_DEFS.map(([k, label]) => navBtn({
+        // 计数为 0 的来源不占位（如还没有任何「对话摘录」）；已被选中的即使 0 条也保留，方便取消
+        h('div', { class: 'wd-note-nav-group wd-note-nav-group-wrap' }, NOTE_TYPE_DEFS.filter(([k]) => (sourceCounts.get(k) || 0) > 0 || srcFilters.includes(k)).map(([k, label]) => navBtn({
           label,
           n: sourceCounts.get(k) || 0,
           on: srcFilters.includes(k),
@@ -574,7 +575,8 @@
         listEl.scrollTop = top
         listEl.scrollLeft = left
         scopeTitle.textContent = noteScopeLabel()
-        scopeCount.textContent = `共 ${visible.length} 条`
+        // 未筛选时条数已在页签徽标与左栏视图里出现，清单头不再重复；筛选 / 搜索后才显示筛出条数
+        scopeCount.textContent = active ? `共 ${visible.length} 条` : ''
         clearBtn.style.display = active ? 'inline-flex' : 'none'
         paintChips()
         // 选择模式 UI 以状态为准（批量条「取消选择」也走 renderList 回来，需同步列类与按钮按下态）
@@ -722,7 +724,7 @@
           h('span', { class: 'wd-lib-grouptitle', title, onClick: toggle }, title),
           h('span', { class: 'wd-mat-count' }, String(arr.length)),
         ),
-        collapsed ? null : h('div', null, arr.map(n => noteRow(n))),
+        collapsed ? null : h('div', null, arr.map(n => noteRow(n, mode === 'source' ? { groupTitle: title } : null))),
       )
     }
 
@@ -747,7 +749,7 @@
      * 行首：收件箱空心点（已整理则不显示任何点）；行尾：hover 显出 ✓（标为已整理）/ ↺（移回收件箱）与挂接图标（已挂显示链环，未挂不占视觉）。
      * 类型徽标、本章 / 已用于 N 章、标签、具体时刻全部交给右栏详情；仅异常时以细字提醒（摘要待更新 / 内容异常 / 已修改）。
      */
-    function noteRow(n) {
+    function noteRow(n, opts = {}) {
       const selected = S.transient.noteSel.has(n.id)
       const cb = h('input', { type: 'checkbox', checked: selected, title: '选择', 'aria-label': '选择这条笔记' })
       cb.addEventListener('click', e => e.stopPropagation())
@@ -775,7 +777,14 @@
       const inInbox = noteInInbox(n)
       const aiText = noteAiSummaryText(n)
       const aiStale = noteAiSummaryStale(n)
-      const sourceLabel = noteSourceLabel(n)
+      // 按来源分组时组头已写出来源名：行内只留组头之外的余量（页码 / 段号），避免每行重复同一段来源标题
+      let sourceLabel = noteSourceLabel(n)
+      const groupTitle = opts && opts.groupTitle ? String(opts.groupTitle) : ''
+      if (groupTitle && sourceLabel) {
+        if (sourceLabel === groupTitle) sourceLabel = ''
+        else if (sourceLabel.indexOf(groupTitle + ' · ') === 0) sourceLabel = sourceLabel.slice(groupTitle.length + 3)
+        else if (sourceLabel.indexOf(groupTitle) === 0) sourceLabel = sourceLabel.slice(groupTitle.length).replace(/^\s*·\s*/, '')
+      }
       const when = fmtDayShort(n.updatedAt)
       const doneBtn = h('button', {
         class: 'wd-iconbtn wd-li-done',
@@ -1137,7 +1146,7 @@
         const srcKey = annoSourceFilter
         const sample = srcKey ? annotationNotes().find(n => annoSourceKeyOf(n) === srcKey) : null
         scopeTitle.textContent = sample ? annoWorkLabel(sample) : (annoColorFilter ? colorLabel(annoColorFilter === 'none' ? '' : annoColorFilter) : '全部批注')
-        scopeCount.textContent = `共 ${visible.length} 条`
+        scopeCount.textContent = annoHasFilter() ? `共 ${visible.length} 条` : ''
         clearBtn.style.display = annoHasFilter() ? 'inline-flex' : 'none'
         paintChips()
         const col = listEl.closest ? listEl.closest('.wd-anno-list-col') : null
@@ -1385,7 +1394,7 @@
         appendChildren(listEl, [buildRefItems(visible)])
         listEl.scrollTop = top
         scopeTitle.textContent = refScopeLabel()
-        scopeCount.textContent = `共 ${visible.length} 条`
+        scopeCount.textContent = refHasPrimaryFilter() ? `共 ${visible.length} 条` : ''
         clearBtn.style.display = refHasPrimaryFilter() ? 'inline-flex' : 'none'
         paintChips()
       }
@@ -1680,7 +1689,7 @@
         appendChildren(listEl, [buildFileItems(visible)])
         listEl.scrollTop = top
         scopeTitle.textContent = fileScopeLabel()
-        scopeCount.textContent = `共 ${visible.length} 条`
+        scopeCount.textContent = (S.ui.fileTypeFilter || String(S.ui.fileFilter || '').trim()) ? `共 ${visible.length} 条` : ''
         clearBtn.style.display = (S.ui.fileTypeFilter || String(S.ui.fileFilter || '').trim()) ? 'inline-flex' : 'none'
       }
 
