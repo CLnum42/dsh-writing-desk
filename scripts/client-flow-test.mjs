@@ -4130,7 +4130,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       const termOpenBtn = setModal && setModal.querySelector('[data-ai-open-terminology]')
       check('P1 设置中心：当前项目「统一用词」面板提供管理入口并说明用途',
         !!navTerm && !!termOpenBtn && textOf(termOpenBtn).includes('管理统一用词') && textOf(setModal).includes('条统一写法')
-          && textOf(setModal).includes('不会自动改稿') && textOf(setModal).includes('可选'),
+          && textOf(setModal).includes('不会自动改稿') && textOf(setModal).includes('只检查你指定'),
         termOpenBtn && textOf(termOpenBtn))
       if (termOpenBtn) {
         fire(termOpenBtn, 'click', { target: termOpenBtn })
@@ -4807,9 +4807,9 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   await client.openSettingsPanel('style')
   await sleep(20)
   sm = doc.body.querySelector('.wd-modal')
-  check('P1 设置中心：旧 id 映射仍可用（style → 投稿格式）',
+  check('P1 设置中心：旧 id 映射仍可用（style → 导出格式）',
     !!sm && !!sm.querySelector('.wd-set-nav[data-settings-panel="style-profile"].is-active')
-      && textOf(sm).includes('投稿格式') && !!sm.querySelector('[data-style-preset-sel]') && !!sm.querySelector('[data-style-profile-save-btn]'),
+      && textOf(sm).includes('导出格式') && !!sm.querySelector('[data-style-preset-sel]') && !sm.querySelector('[data-style-profile-save-btn]'),
     sm ? textOf(sm).slice(0, 180) : 'none')
   client.closeModal(true)
   await client.openSettingsPanel()
@@ -5841,7 +5841,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   S.ui.mode = 'write'; client.render(); await sleep(10)
 }
 
-/* ── 新一轮（2）：全文文案 / 设置入口去重 / 投稿格式库 / 统一用词说明 ── */
+/* ── 第三轮：设置即时打开 / 导出格式简化 / 统一用词文案 ── */
 {
   const oldStyleProfile = server.project.styleProfile
   const oldStyleProfiles = server.project.styleProfiles
@@ -5853,89 +5853,116 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   if (more) fire(more, 'click', { target: more })
   await sleep(5)
   const moreMenu = doc.body.querySelector('.wd-menu')
-  check('新一轮：更多菜单只留命令：快速跳转 / 快捷键 / 回收站；设置与备份从齿轮进入',
+  check('第三轮：更多菜单只留命令：快速跳转 / 快捷键 / 回收站；设置与备份从齿轮进入',
     !!moreMenu && textOf(moreMenu).includes('快速跳转') && textOf(moreMenu).includes('快捷键一览') && textOf(moreMenu).includes('回收站')
       && !textOf(moreMenu).includes('设置') && !textOf(moreMenu).includes('备份') && !textOf(moreMenu).includes('项目设置')
       && !textOf(moreMenu).includes('回到 Agent'),
     moreMenu ? textOf(moreMenu) : 'no menu')
   client.closeMenus()
   const iconSrc = fs.readFileSync(path.join(dir, '01-constants.js'), 'utf8')
-  check('新一轮：设置图标换成常见齿轮（齿轮轮廓 + 中心圆），原放射状小太阳已移除',
+  check('第三轮：设置图标是常见齿轮（齿轮轮廓 + 中心圆）',
     /settings: '<svg[^>]*>.*?<path d="M12\.22 2h/.test(iconSrc) && !iconSrc.includes('M12 2v3M12 19v3'))
+  const modalCss3 = fs.readFileSync(path.join(dir, '01b-styles-panels.js'), 'utf8')
+  const motionCss3 = fs.readFileSync(path.join(dir, '01c-styles-notes-board.js'), 'utf8')
+  check('第三轮：模态框轻量入场动画只动 opacity / transform，且 reduced-motion 会关闭',
+    /@keyframes wdModalIn \{ from \{ opacity: 0; transform: translateY\(4px\) scale\(\.992\); \}/.test(modalCss3)
+      && /\.wd-overlay \{ animation: wdOverlayIn/.test(modalCss3)
+      && /\.wd-overlay, \.wd-root \*/.test(motionCss3))
 
   await client.openSettingsPanel('export'); await sleep(20)
   let newSm = doc.body.querySelector('.wd-modal')
   const expScope = newSm && newSm.querySelector('[data-app-export-scope]')
-  check('新一轮：默认导出范围写「全文」而不是「整书」',
+  check('第三轮：默认导出范围写「全文」而不是「整书」',
     !!expScope && Array.from(expScope.children).some(o => textOf(o) === '全文') && !textOf(expScope).includes('整书'))
   client.closeModal(true); await sleep(5)
 
-  // 两套投稿格式：从预设整理后复制改名，保存两套，再切回第一套；导出弹窗可临时选另一套
-  server.project.styleProfile = { basedOn: 'zh-journal-gb7714', name: '原投稿格式' }
+  // 设置窗要先出现，Git / 数据状态在首帧后读（不阻塞点击）。
+  const callsBeforeOpen = calls.length
+  client.openSettingsPanel('appearance')
+  const instant = doc.body.querySelector('.wd-modal')
+  check('第三轮：设置窗口同步出现，点击不等 /git/status、/data/status 等后台状态',
+    !!instant && !!instant.querySelector('.wd-settings-panel') && !!instant.querySelector('[data-settings-search]'))
+  await sleep(40)
+  const bgPaths = calls.slice(callsBeforeOpen).map(c => c.path)
+  check('第三轮：设置首帧之后才发 Git / 数据状态请求（后台刷新）',
+    bgPaths.includes('/git/status') && bgPaths.includes('/data/status'), bgPaths.slice(0, 10).join(','))
+  client.closeModal(true); await sleep(5)
+
+  // 导出格式：一个项目一套通用导出设置，不再出现投稿要求 / 多套格式 / 指南提取。
+  server.project.styleProfile = { basedOn: 'zh-journal-gb7714', name: '原导出格式' }
   delete server.project.styleProfiles
   S.data.project.styleProfile = JSON.parse(JSON.stringify(server.project.styleProfile))
   delete S.data.project.styleProfiles
   await client.openSettingsPanel('style-profile'); await sleep(20)
   let pf = doc.body.querySelector('.wd-modal')
-  let pfPick = pf && pf.querySelector('[data-style-profile-pick]')
-  check('新一轮：投稿格式面板首屏有用途说明 / 指南入口 / 已保存列表，完整字段默认折叠',
-    !!pf && !!pf.querySelector('[data-style-profile-library]') && !!pfPick && pfPick.children.length === 1
-      && !!pf.querySelector('[data-style-guide-text]') && !!pf.querySelector('[data-style-profile-save-btn]')
-      && !!pf.querySelector('.wd-style-full') && pf.querySelector('.wd-style-full').getAttribute('open') === null
-      && textOf(pf).includes('不会改动正文') && textOf(pf).includes('从作者指南开始'),
-    pf ? textOf(pf).slice(0, 240) : 'no modal')
+  check('第三轮：项目设置改名为「导出格式」；只保留通用排版，不再有投稿要求 / 指南 / 多套格式 / 规则开关',
+    !!pf && !!pf.querySelector('.wd-set-nav[data-settings-panel="style-profile"].is-active')
+      && textOf(pf).includes('导出格式') && textOf(pf).includes('这里只设置 Word 导出的文稿样式')
+      && textOf(pf).includes('投稿要求不在这里配置') && textOf(pf).includes('不会改动正文')
+      && !textOf(pf).includes('投稿格式') && !textOf(pf).includes('摘要') && !textOf(pf).includes('关键词')
+      && !pf.querySelector('[data-style-guide-text]') && !pf.querySelector('[data-style-profile-library]')
+      && !pf.querySelector('[data-style-rule-toggle]') && !pf.querySelector('[data-style-ignore-words-input]')
+      && !pf.querySelector('[data-style-name-input]') && !pf.querySelector('[data-style-profile-save-btn]')
+      && !!pf.querySelector('[data-style-preset-sel]') && !!pf.querySelector('[data-style-body-size]')
+      && !!pf.querySelector('[data-style-citation-sel]') && !!pf.querySelector('[data-style-notes-sel]')
+      && !!pf.querySelector('[data-style-page-sel]') && !!pf.querySelector('[data-style-line-numbers]')
+      && !!pf.querySelector('.wd-export-format-more') && pf.querySelector('.wd-export-format-more').getAttribute('open') === null
+      && !('styleProfiles' in server.project),
+    pf ? textOf(pf).slice(0, 300) : 'no modal')
+
   let pfPreset = pf.querySelector('[data-style-preset-sel]')
   if (pfPreset) { pfPreset.value = 'en-journal-manuscript'; fire(pfPreset, 'change', { target: pfPreset }) }
-  await sleep(5)
+  await sleep(20)
   pf = doc.body.querySelector('.wd-modal')
-  let pfName = pf.querySelector('[data-style-name-input]')
-  if (pfName) { pfName.value = 'A 刊投稿格式'; fire(pfName, 'change', { target: pfName }) }
-  const pfCopy = pf.querySelector('[data-style-profile-copy]')
-  if (pfCopy) pfCopy.click()
-  await sleep(5)
+  check('第三轮：切换文稿形式会立刻换成对应版式（英文论文：双倍行距 / 连续行号）',
+    pf.querySelector('[data-style-body-line-height]').value === '2'
+      && pf.querySelector('[data-style-line-numbers]').checked === true
+      && pf.querySelector('[data-style-body-size]').value === '12')
+  await sleep(580)
+  check('第三轮：导出格式改动自动保存（无需保存按钮，切预设后 styleProfile 落盘）',
+    !!S.data.project.styleProfile && S.data.project.styleProfile.basedOn === 'en-journal-manuscript'
+      && S.data.project.styleProfile.layout.body.lineHeight === 2,
+    JSON.stringify(S.data.project.styleProfile && {basedOn: S.data.project.styleProfile.basedOn, lh: S.data.project.styleProfile.layout.body.lineHeight}))
   pf = doc.body.querySelector('.wd-modal')
-  pfPick = pf.querySelector('[data-style-profile-pick]')
-  check('新一轮：另存为副本后出现两套投稿格式，并正在编辑副本', !!pfPick && pfPick.children.length === 2 && pfPick.value === '1')
-  pfName = pf.querySelector('[data-style-name-input]')
-  if (pfName) { pfName.value = 'B 刊投稿格式'; fire(pfName, 'change', { target: pfName }) }
-  const pfSave = pf.querySelector('[data-style-profile-save-btn]')
-  if (pfSave) fire(pfSave, 'click', { target: pfSave })
-  await sleep(80)
-  check('新一轮：保存两套投稿格式（styleProfile + styleProfiles）且当前为 B 刊',
-    S.data.project.styleProfile.name === 'B 刊投稿格式'
-      && Array.isArray(S.data.project.styleProfiles) && S.data.project.styleProfiles.length === 2
-      && S.data.project.styleProfiles[0].name === 'A 刊投稿格式' && S.data.project.styleProfiles[1].name === 'B 刊投稿格式',
-    JSON.stringify((S.data.project.styleProfiles || []).map(p => p.name)))
-
-  pf = doc.body.querySelector('.wd-modal')
-  pfPick = pf && pf.querySelector('[data-style-profile-pick]')
-  if (pfPick) { pfPick.value = '0'; fire(pfPick, 'change', { target: pfPick }) }
-  await sleep(5)
-  pf = doc.body.querySelector('.wd-modal')
-  pfName = pf.querySelector('[data-style-name-input]')
-  check('新一轮：切换已保存投稿格式会载入另一套（A 刊）', !!pfName && pfName.value === 'A 刊投稿格式')
-  const pfSave2 = pf.querySelector('[data-style-profile-save-btn]')
-  if (pfSave2) fire(pfSave2, 'click', { target: pfSave2 })
-  await sleep(80)
-  check('新一轮：切回 A 刊并保存后，两份列表仍在、当前 A 刊',
-    S.data.project.styleProfile.name === 'A 刊投稿格式' && S.data.project.styleProfiles.map(p => p.name).join('|') === 'A 刊投稿格式|B 刊投稿格式',
-    S.data.project.styleProfile.name + ' | ' + (S.data.project.styleProfiles || []).map(p => p.name).join('|'))
+  const sizeIn = pf.querySelector('[data-style-body-size]')
+  if (sizeIn) { sizeIn.value = '13'; fire(sizeIn, 'change', { target: sizeIn }) }
+  await sleep(580)
+  check('第三轮：数字字段改动也自动保存（字号 13pt）',
+    S.data.project.styleProfile.layout.body.sizePt === 13 && server.project.styleProfile.layout.body.sizePt === 13,
+    JSON.stringify({local: S.data.project.styleProfile.layout.body.sizePt, server: server.project.styleProfile.layout.body.sizePt}))
+  check('第三轮：简化导出格式不再顺带创建 styleProfiles 多套列表', !('styleProfiles' in S.data.project) && !('styleProfiles' in server.project))
   client.closeModal(true); await sleep(5)
 
   client.openExportModal({}); await sleep(20)
   let expSm = doc.body.querySelector('.wd-modal')
   let expProfileSel = expSm && expSm.querySelector('[data-export-profile-sel]')
-  check('新一轮：导出弹窗可临时选择其它已保存投稿格式（不用改当前默认）',
-    !!expProfileSel && Array.from(expProfileSel.children).some(o => textOf(o).includes('已保存：B 刊投稿格式')),
-    expProfileSel ? Array.from(expProfileSel.children).map(textOf).join(' / ') : 'no select')
+  check('第三轮：导出弹窗只有当前导出格式与内置预设，不再出现“已保存的投稿格式”',
+    !!expProfileSel && textOf(expProfileSel).includes('当前导出格式') && textOf(expProfileSel).includes('临时使用预设')
+      && !textOf(expProfileSel).includes('已保存：') && !textOf(expProfileSel).includes('投稿格式'))
   if (expProfileSel) {
-    const bIndex = Array.from(expProfileSel.children).findIndex(o => textOf(o).includes('已保存：B 刊投稿格式'))
-    if (bIndex >= 0) { expProfileSel.value = 'saved:' + bIndex; fire(expProfileSel, 'change', { target: expProfileSel }) }
+    const enOpt = Array.from(expProfileSel.children).find(o => textOf(o).includes('英文学术论文（APA 7）'))
+    if (enOpt) { expProfileSel.value = enOpt.value; fire(expProfileSel, 'change', { target: expProfileSel }) }
   }
   await sleep(10)
   expSm = doc.body.querySelector('.wd-modal')
   const styleOn = expSm && expSm.querySelector('.wd-seg[aria-label="引用样式"] .wd-seg-btn.on')
-  check('新一轮：选 B 刊后导出弹窗的引用样式同步为英文期刊预设（APA 7）', !!styleOn && textOf(styleOn) === 'APA 7', styleOn && textOf(styleOn))
+  check('第三轮：导出弹窗临时选英文预设会同步引用样式 / 注释（APA 7）', !!styleOn && textOf(styleOn) === 'APA 7', styleOn && textOf(styleOn))
+  client.closeModal(true); await sleep(5)
+
+  // 统一用词：去掉「（可选）」字样，用途说明保留。
+  await client.openSettingsPanel('terminology'); await sleep(20)
+  const termSm = doc.body.querySelector('.wd-modal')
+  const termNav = termSm && termSm.querySelector('.wd-set-nav[data-settings-panel="terminology"]')
+  check('第三轮：设置里的统一用词不再带「（可选）」后缀，仍说明用途',
+    !!termSm && !!termNav && textOf(termNav) === '统一用词' && !textOf(termSm).includes('统一用词（可选）')
+      && textOf(termSm).includes('不会自动改稿') && textOf(termSm).includes('没有要统一的写法就留空'))
+  const termOpen = termSm && termSm.querySelector('[data-ai-open-terminology]')
+  if (termOpen) termOpen.click()
+  await sleep(10)
+  const termModals = doc.body.querySelectorAll('.wd-modal')
+  const termTop = termModals[termModals.length - 1]
+  check('第三轮：统一用词弹窗标题也去掉「（可选）」', !!termTop && textOf(termTop).includes('统一用词') && !textOf(termTop).includes('统一用词（可选）'))
+  client.closeModal(true); await sleep(5)
   client.closeModal(true); await sleep(5)
 
   if (oldStyleProfile === undefined) delete server.project.styleProfile

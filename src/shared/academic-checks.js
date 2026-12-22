@@ -179,7 +179,7 @@ export function runAcademicChecks(input = {}) {
       const titlesAll = flat.map(x => String(x.node.title || '')).join(' ').toLowerCase()
       const missing = recommended.filter(name => !titlesAll.includes(String(name).toLowerCase()))
       if (missing.length) {
-        push('structure', 'info', 'structure.sections.recommended', `建议章节结构可能缺少 ${missing.length} 项`, `当前大纲未出现：${missing.join('、')}。若体裁需要可补入，否则可在投稿格式里调整建议清单。`, { action: 'style-profile' })
+        push('structure', 'info', 'structure.sections.recommended', `建议章节结构可能缺少 ${missing.length} 项`, `当前大纲未出现：${missing.join('、')}。若体裁需要可补入；此提示仅供参考。`)
       }
     }
   }
@@ -205,7 +205,7 @@ export function runAcademicChecks(input = {}) {
     const name = String(meta.author || '').trim()
     const aff = String(meta.affiliation || '').trim()
     if (name || aff) {
-      push('submission', 'warn', 'submission.anonymize.meta', '匿名评审：项目信息中包含作者 / 单位', '当前规范要求匿名。导出前请确认 title page 与正文已分离，或临时关闭匿名要求。', { action: 'project-settings' })
+      push('submission', 'warn', 'submission.anonymize.meta', '匿名评审：项目信息中包含作者 / 单位', '当前格式要求匿名。导出前请确认 title page 与正文已分离；如需匿名版，可在导出格式里开启匿名导出。', { action: 'style-profile' })
     }
     const hits = []
     if (name && name.length >= 2 && allDrafts.includes(name)) hits.push(`作者姓名「${name}」`)

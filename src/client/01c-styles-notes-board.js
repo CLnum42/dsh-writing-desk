@@ -155,7 +155,7 @@
   .wd-dots::after { animation: none; content: '…'; }
   .wd-toast-bar > i { transition: none; }
   /* P4：统一 140ms 过渡在「减少动效」下一律关掉（含 body 上的浮层：菜单 / 浮层 / 吐司） */
-  .wd-root *, .wd-root *::before, .wd-root *::after,
+  .wd-overlay, .wd-root *, .wd-root *::before, .wd-root *::after,
   .wd-overlay *, .wd-menu *, .wd-toasts *, .wd-citepicker *, .wd-selbar *, .wd-aipop *, .wd-rich-cite-pop *, .wd-inline-cite *, .wd-comment-cite-pop *, .wd-comment-pop *, .wd-table-menu *, .wd-rich-tool-menu * { transition-duration: 1ms !important; animation-duration: 1ms !important; }
   .wd-mat-rowacts, .wd-gutter-dot, .wd-bd-para, .wd-selbar, .wd-aipop, .wd-node-menu, .wd-split::after { transition: none !important; animation: none !important; }
 }
@@ -543,5 +543,4 @@ button.wd-zshot-miss:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--
 .wd-note-nav-more > summary::after { content: '▾'; order: 2; margin-left: auto; font-size: var(--wd-fs-tiny); color: var(--wd-text3); }
 .wd-note-nav-more[open] > summary::after { content: '▴'; }
 `
-
 

@@ -58,8 +58,8 @@
       ] },
       { id: 'project', label: '当前项目', items: [
         ['project-info', '项目信息'],
-        ['style-profile', '投稿格式'],
-        ['terminology', '统一用词（可选）'],
+        ['style-profile', '导出格式'],
+        ['terminology', '统一用词'],
         ['project-ai', 'AI 偏好'],
       ] },
       { id: 'data', label: '数据', items: [['backup', '备份与同步']] },
@@ -118,7 +118,7 @@
       { panel: 'writing', label: '新建章节默认目标字数', text: '目标字数 章节 字数', key: 'writing.defaultChapterTarget' },
       { panel: 'writing', label: '居中滚动（打字机）', text: '专注 打字机 居中 滚动', key: 'writing.focusTypewriter' },
       { panel: 'writing', label: '弱化其他段落', text: '专注 弱化 段落 降噪', key: 'writing.focusDim' },
-      { panel: 'checks', label: '默认投稿格式预设', text: '投稿 格式 预设 默认 Style Profile', key: 'checks.defaultStylePreset' },
+      { panel: 'checks', label: '默认导出格式预设', text: '导出 格式 预设 默认 Style Profile 模板', key: 'checks.defaultStylePreset' },
       { panel: 'checks', label: '术语不一致', text: '文字体检 术语 规则', key: 'checks.lintRule.terminology' },
       { panel: 'checks', label: '中文标点与重复标点', text: '文字体检 标点 规则', key: 'checks.lintRule.punctuation' },
       { panel: 'checks', label: '常见重复用字', text: '文字体检 用字 重复 规则', key: 'checks.lintRule.typo' },
@@ -134,7 +134,7 @@
       { panel: 'assistant', label: 'AI 任务记录', text: '任务 记录 模型调用' },
       { panel: 'export', label: '默认导出格式', text: '导出 word docx markdown md 格式', key: 'export.format' },
       { panel: 'export', label: '默认导出范围', text: '导出 范围 全文 当前章节 所选章节', key: 'export.scope' },
-      { panel: 'export', label: '按项目投稿格式排版', text: '导出 排版 profile 规范', key: 'export.useProfile' },
+      { panel: 'export', label: '按项目导出格式排版', text: '导出 排版 Word 格式 exportUseProfile', key: 'export.useProfile' },
       { panel: 'export', label: '自动目录', text: '导出 目录 toc', key: 'export.toc' },
       { panel: 'export', label: '页脚页码', text: '导出 页码 页脚', key: 'export.pageNumbers' },
       { panel: 'export', label: '导出后自动打开', text: '导出 打开 自动', key: 'export.openAfter' },
@@ -153,7 +153,7 @@
       { panel: 'project-info', label: '立即同步文献', text: 'Zotero 同步 文献' },
       { panel: 'project-info', label: '归档项目', text: '归档 只读' },
       { panel: 'project-info', label: '移到回收站', text: '删除 回收站' },
-      { panel: 'style-profile', label: '投稿格式', text: 'Style Profile 投稿 预设 检查规则 版式 作者指南 期刊' },
+      { panel: 'style-profile', label: '导出格式', text: 'Style Profile 导出格式 Word 排版 字体 字号 行距 页边距 引用样式 注释 目录 行号 预设' },
       { panel: 'terminology', label: '项目统一用词', text: '术语 统一用词 统一术语 误写 变体' },
       { panel: 'project-ai', label: '项目默认模型', text: 'AI 模型 项目 覆盖', key: 'project-ai.model' },
       { panel: 'project-ai', label: '长期学术语气', text: 'AI 语气 项目 覆盖' },
@@ -180,20 +180,49 @@
       return v && SETTINGS_PANEL_LABELS[v] ? v : ''
     }
 
-    async function openSettingsPanel(tab, opts) {
-      let gitStatus = null
-      let dataStatus = null
-      let gitError = ''
-      try { gitStatus = await api('/git/status') } catch (e) { gitError = e.message || '读取 Git 状态失败' }
-      try { dataStatus = await api('/data/status') } catch { /* 本机状态读不到时仍可配置 Git */ }
-      if (!S.data.models || !S.data.models.length) {
-        try {
-          const mr = await api('/models', { timeout: 8000 })
-          const list = typeof normalizeModels === 'function' ? normalizeModels(mr && mr.models) : ((mr && mr.models) || [])
-          if (list.length) S.data.models = list
-        } catch { /* 模型列表读取失败时仍可填写偏好 */ }
-      }
-      showSettingsPanel(gitStatus, dataStatus, tab, gitError, opts || null)
+    // 设置面板先开，慢状态后台刷新：缓存用于首帧，Promise 只用来合并并发刷新。
+    let settingsGitCache = null
+    let settingsDataCache = null
+    let settingsGitErrorCache = ''
+    let settingsMetaUI = null
+    let settingsMetaPending = null
+
+    function scheduleSettingsMetaWarm() {
+      if (settingsMetaPending) return settingsMetaPending
+      settingsMetaPending = new Promise(resolve => {
+        const run = async () => {
+          const [gr, dr] = await Promise.allSettled([api('/git/status'), api('/data/status')])
+          const git = gr.status === 'fulfilled' ? gr.value : null
+          const data = dr.status === 'fulfilled' ? dr.value : null
+          const err = gr.status === 'rejected' ? ((gr.reason && gr.reason.message) || '读取 Git 状态失败') : ''
+          if (git) { settingsGitCache = git; settingsGitErrorCache = '' }
+          else if (err) settingsGitErrorCache = err
+          if (data) settingsDataCache = data
+          if (settingsMetaUI) { try { settingsMetaUI(git, data, err, false) } catch { /* ignore */ } }
+          if (!(S.data.models && S.data.models.length)) {
+            try {
+              const mr = await api('/models', { timeout: 8000 })
+              const list = typeof normalizeModels === 'function' ? normalizeModels(mr && mr.models) : ((mr && mr.models) || [])
+              if (list.length) {
+                S.data.models = list
+                if (settingsMetaUI) { try { settingsMetaUI(null, null, '', true) } catch { /* ignore */ } }
+              }
+            } catch { /* 模型列表读取失败时仍可填写偏好 */ }
+          }
+          settingsMetaPending = null
+          resolve()
+        }
+        const start = () => { run().catch(() => { settingsMetaPending = null; resolve() }) }
+        // 先让浏览器画出一帧（模态框即时可见），再读可能较慢的 Git / 数据状态。
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { setTimeout(start, 0) })
+        else setTimeout(start, 0)
+      })
+      return settingsMetaPending
+    }
+
+    function openSettingsPanel(tab, opts) {
+      showSettingsPanel(settingsGitCache, settingsDataCache, tab, settingsGitErrorCache, opts || null)
+      scheduleSettingsMetaWarm()
     }
 
     function showSettingsPanel(initialGit, initialData, initialTab, initialGitError, initialOpts) {
@@ -395,6 +424,7 @@
           const r = await api('/data/settings', { method: 'PATCH', body: patch })
           if (r && r.settings) data = { ...data, settings: r.settings }
           try { data = await api('/data/status') } catch { /* keep old */ }
+          settingsDataCache = data
           noteSaved(okMsg || '已保存')
           if (typeof refreshBackupHealth === 'function') { try { refreshBackupHealth() } catch { /* ignore */ } }
           return true
@@ -407,6 +437,7 @@
       async function reloadGit(statusText, cls) {
         try { git = await api('/git/status'); gitError = '' } catch (e) { gitError = e.message || '读取 Git 状态失败' }
         if (git) {
+          settingsGitCache = git
           remoteDraft = git.remoteUrl || ''
           branchDraft = git.branch || 'main'
           autoPushDraft = git.autoPush !== false
@@ -420,11 +451,13 @@
         try { git = await api('/git/status'); gitError = '' } catch (e) { gitError = e.message || '读取 Git 状态失败' }
         try { data = await api('/data/status') } catch { /* keep old */ }
         if (git) {
+          settingsGitCache = git
           remoteDraft = git.remoteUrl || ''
           branchDraft = git.branch || 'main'
           autoPushDraft = git.autoPush !== false
           includeFilesDraft = git.includeFiles !== false
         }
+        if (data) settingsDataCache = data
         renderPanel()
         if (statusText) setStatus(statusText, cls)
         if (typeof refreshBackupHealth === 'function') refreshBackupHealth()
@@ -437,6 +470,7 @@
           const r = await api('/git/sync', { method: 'POST', body: {} })
           if (r.status) git = r.status
           else { try { git = await api('/git/status') } catch { /* ignore */ } }
+          if (git) settingsGitCache = git
           renderPanel()
           const msg = gitSyncMessage(r)
           setStatus(msg + (r.warning ? `；${r.warning}` : ''), r.ok ? (r.warning ? 'wd-warn-text' : 'wd-ok-text') : 'wd-err-text')
@@ -566,7 +600,7 @@
 
       function buildChecks() {
         const frag = h('div')
-        const presetSel = h('select', { class: 'wd-input', dataset: { appDefaultStylePreset: '1' }, 'aria-label': '默认投稿格式预设' })
+        const presetSel = h('select', { class: 'wd-input', dataset: { appDefaultStylePreset: '1' }, 'aria-label': '默认导出格式预设' })
         presetSel.appendChild(h('option', { value: '' }, '按项目体裁自动推导（默认）'))
         if (typeof STYLE_PRESETS !== 'undefined') for (const pr of STYLE_PRESETS) presetSel.appendChild(h('option', { value: pr.id }, pr.label))
         const curPreset = String(appPref('defaultStylePreset', '') || '')
@@ -576,8 +610,8 @@
           saveAppPrefs({ defaultStylePreset: preset })
           noteSaved('规范与检查设置已保存')
         })
-        frag.appendChild(sec('默认投稿格式', [
-          row('默认投稿格式预设', '', presetSel, 'checks.defaultStylePreset'),
+        frag.appendChild(sec('默认导出格式', [
+          row('默认导出格式预设', '', presetSel, 'checks.defaultStylePreset'),
         ]))
 
         const rules0 = appPref('lintRules', { terminology: true, punctuation: true, typo: true }) || {}
@@ -745,7 +779,7 @@
         scopeSel.value = ['all', 'current', 'selected'].includes(appPref('exportScope', 'all')) ? appPref('exportScope', 'all') : 'all'
         scopeSel.addEventListener('change', () => { saveAppPrefs({ exportScope: ['all', 'current', 'selected'].includes(scopeSel.value) ? scopeSel.value : 'all' }); noteSaved('导出默认设置已保存') })
 
-        const useProfileCk = sw(appPref('exportUseProfile', true) !== false, { appExportUseProfile: '1' }, '默认按投稿格式排版')
+        const useProfileCk = sw(appPref('exportUseProfile', true) !== false, { appExportUseProfile: '1' }, '默认按导出格式排版')
         useProfileCk.addEventListener('change', () => { saveAppPrefs({ exportUseProfile: !!useProfileCk.checked }); noteSaved('导出默认设置已保存') })
         const tocCk = sw(appPref('exportToc', true) !== false, { appExportToc: '1' }, '默认生成自动目录')
         tocCk.addEventListener('change', () => { saveAppPrefs({ exportToc: !!tocCk.checked }); noteSaved('导出默认设置已保存') })
@@ -768,7 +802,7 @@
           row('默认导出范围', '', scopeSel, 'export.scope'),
         ]))
         frag.appendChild(sec('默认 Word 排版', [
-          row('按项目投稿格式排版', '', useProfileCk, 'export.useProfile'),
+          row('按项目导出格式排版', '', useProfileCk, 'export.useProfile'),
           row('自动目录', '', tocCk, 'export.toc'),
           row('页脚页码', '', pageCk, 'export.pageNumbers'),
         ]))
@@ -776,7 +810,7 @@
           row('导出后自动打开', '', openCk, 'export.openAfter'),
         ]))
         frag.appendChild(h('details', { class: 'wd-set-adv' },
-          h('summary', null, '高级：取消「按投稿格式」时使用的旧模板'),
+          h('summary', null, '高级：取消「按导出格式」时使用的旧模板'),
           h('div', { class: 'wd-set-field' }, tplSel),
         ))
         frag.appendChild(h('div', { class: 'wd-set-inline' },
@@ -932,12 +966,12 @@
         return frag
       }
 
-      /* ───────────── 当前项目 · 投稿格式 / 统一用词 / AI 偏好 ───────────── */
+      /* ───────────── 当前项目 · 导出格式 / 统一用词 / AI 偏好 ───────────── */
 
       function buildStyleProfilePanel() {
         return typeof buildStyleProfileSettingsTab === 'function'
           ? buildStyleProfileSettingsTab()
-          : h('div', { class: 'wd-data-note' }, '投稿格式组件未加载。')
+          : h('div', { class: 'wd-data-note' }, '导出格式组件未加载。')
       }
 
       function buildTerminology() {
@@ -958,7 +992,7 @@
             },
           })
         } }, ic('book', 13), `管理统一用词（${termCount()} 条）…`)
-        frag.appendChild(h('div', { class: 'wd-data-sub' }, '可选。只检查你指定的固定写法：例如统一写「用户研究」，不要写成「使用者研究」。④ 全文的「检查」会提示不一致，AI 写作时也会沿用；不会自动改稿，没有要统一的写法就留空。'))
+        frag.appendChild(h('div', { class: 'wd-data-sub' }, '只检查你指定的固定写法：例如统一写「用户研究」，不要写成「使用者研究」。④ 全文的「检查」会提示不一致，AI 写作时也会沿用；不会自动改稿，没有要统一的写法就留空。'))
         frag.appendChild(sec('统一用词', [
           countEl,
           h('div', { class: 'wd-set-inline' }, openBtn),
@@ -1726,7 +1760,15 @@
       const headEl = modalEl && modalEl.querySelector ? modalEl.querySelector('.wd-modal-head') : null
       if (headEl) {
         searchInput = h('input', { class: 'wd-input wd-set-search', type: 'search', placeholder: '搜索设置…', 'aria-label': '搜索设置', dataset: { settingsSearch: '1' } })
-        searchInput.addEventListener('input', () => { searchQuery = searchInput.value; renderPanel() })
+        let searchRaf = 0
+        searchInput.addEventListener('input', () => {
+          searchQuery = searchInput.value
+          // 合并同一帧里的连续按键，避免每敲一个字重建整个结果区。
+          if (typeof requestAnimationFrame === 'function') {
+            if (searchRaf) cancelAnimationFrame(searchRaf)
+            searchRaf = requestAnimationFrame(() => { searchRaf = 0; renderPanel() })
+          } else renderPanel()
+        })
         headEl.insertBefore(searchInput, headEl.lastElementChild)
         const onSettingsKey = ev => {
           if (!document.body.contains(searchInput)) { try { window.removeEventListener('keydown', onSettingsKey, true) } catch { /* ignore */ } return }
@@ -1744,6 +1786,23 @@
       buildNav()
       renderPanel()
       if (initialOpts && initialOpts.focusRow) { try { focusSettingRow(String(initialOpts.focusRow)) } catch { /* ignore */ } }
+      settingsMetaUI = (nextGit, nextData, nextErr, modelsChanged) => {
+        if (!document.body.contains(centerEl)) return
+        if (nextGit) {
+          git = nextGit
+          gitError = ''
+          remoteDraft = git.remoteUrl || ''
+          branchDraft = git.branch || 'main'
+          autoPushDraft = git.autoPush !== false
+          includeFilesDraft = git.includeFiles !== false
+        }
+        if (nextData) data = nextData
+        if (nextErr) gitError = nextErr
+        const ae = document.activeElement
+        const editing = ae && mainEl.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)
+        if (editing) return
+        if (modelsChanged || panel === 'backup' || panel === 'about') renderPanel()
+      }
       sideEl.addEventListener('keydown', ev => {
         if (['ArrowDown', 'ArrowUp', 'Home', 'End'].indexOf(ev.key) < 0) return
         const btns = Array.from(sideEl.querySelectorAll('.wd-set-nav'))

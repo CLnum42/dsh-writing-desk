@@ -45,6 +45,10 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 /* modal */
 .wd-overlay { position: fixed; inset: 0; z-index: 10050; background: var(--wd-scrim); display: flex; align-items: center; justify-content: center; padding: var(--wd-s-6); -webkit-app-region: no-drag; }
 .wd-modal { max-width: calc(100vw - 40px); max-height: calc(100vh - 48px); display: flex; flex-direction: column; background: var(--wd-bg); color: var(--wd-text); border-radius: var(--wd-r-lg); box-shadow: var(--wd-shadow-modal); overflow: hidden; font-size: var(--wd-fs-ui); }
+.wd-overlay { animation: wdOverlayIn var(--wd-dur) var(--wd-ease); }
+.wd-modal { animation: wdModalIn var(--wd-dur) var(--wd-ease); }
+@keyframes wdOverlayIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes wdModalIn { from { opacity: 0; transform: translateY(4px) scale(.992); } to { opacity: 1; transform: none; } }
 .wd-modal * { box-sizing: border-box; }
 .wd-modal-head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: var(--wd-s-3) var(--wd-s-u14) var(--wd-s-u10); border-bottom: 1px solid var(--wd-border-soft); }
 .wd-modal-title { font-size: var(--wd-fs-title); font-weight: 600; }

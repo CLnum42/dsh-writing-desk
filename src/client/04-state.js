@@ -163,11 +163,11 @@
       // #8 导出默认（导出弹窗初始化时读取，可在弹窗里逐次覆盖）
       exportFormat: 'docx',     // 'docx' | 'md'
       exportScope: 'all',       // 'all' | 'current' | 'selected'
-      exportUseProfile: true,   // 默认按项目投稿格式排版
+      exportUseProfile: true,   // 默认按项目导出格式排版
       exportTemplate: 'standard', // 取消 Profile 时的旧模板：standard | thesis | manuscript
       exportToc: true,
       exportPageNumbers: true,
-      // #8 写作规范与检查：默认投稿格式预设（空 = 按项目体裁自动）
+      // #8 写作规范与检查：默认导出格式预设（空 = 按项目体裁自动）
       defaultStylePreset: '',
       // #8 编辑器与写作：新建章节默认目标字数
       defaultChapterTarget: 0,

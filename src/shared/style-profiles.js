@@ -1,4 +1,4 @@
-/* ───────────────────────── 学术写作投稿格式（Style Profile）─────────────────────────
+/* ───────────────────────── 学术写作导出格式（Style Profile）─────────────────────────
  * #11 / #12 的单一事实来源：检查栏、导出 Word、Word 版式近似预览都读同一份规范。
  * 规则引擎写死一组稳定检查；具体期刊 / 学校 / 出版社 / 基金模板只通过这里的配置字段表达。
  * 纯数据 + 纯函数，服务端与客户端共用。 */
@@ -10,9 +10,9 @@ function deepClone(v) { return JSON.parse(JSON.stringify(v)) }
 export const STYLE_PRESETS = [
   {
     id: 'zh-journal-gb7714',
-    label: '中文期刊论文（GB/T 7714）',
-    shortLabel: '中文期刊',
-    desc: '中文期刊常见投稿：摘要 150–300 字、关键词 3–5 个、GB/T 7714 顺序编码制、三线表、宋体/黑体、1.5 倍行距、首行缩进 2 字符。',
+    label: '中文学术论文（GB/T 7714）',
+    shortLabel: '中文论文',
+    desc: '中文学术论文常用版式：GB/T 7714 顺序编码、三线表、宋体正文 / 黑体标题、1.5 倍行距、首行缩进 2 字符。',
     genre: 'journal-article-zh',
     citation: { style: 'gb7714', inText: 'numeric', requireDoi: false, requirePageRange: true },
     notes: { style: 'footnote', numbering: 'continuous' },
@@ -40,9 +40,9 @@ export const STYLE_PRESETS = [
   },
   {
     id: 'en-journal-manuscript',
-    label: '英文期刊投稿稿件（APA 7）',
-    shortLabel: '英文期刊',
-    desc: '英文期刊 manuscript：Times New Roman 12pt、双倍行距、左对齐、行号、匿名稿检查；摘要 150–250 词、关键词 3–6 个、参考文献悬挂缩进。',
+    label: '英文学术论文（APA 7）',
+    shortLabel: '英文论文',
+    desc: '英文学术论文常用版式：APA 7、Times New Roman 12pt、双倍行距、左对齐、连续行号、参考文献悬挂缩进。',
     genre: 'journal-article-en',
     citation: { style: 'apa', inText: 'author-date', requireDoi: false, requirePageRange: false },
     notes: { style: 'footnote', numbering: 'continuous' },
@@ -70,9 +70,9 @@ export const STYLE_PRESETS = [
   },
   {
     id: 'cn-grant-proposal',
-    label: '国内基金申报书（正文骨架）',
+    label: '基金申报书',
     shortLabel: '基金申报',
-    desc: '国内基金申报正文：立项依据 / 研究内容 / 研究方案 / 创新之处 / 预期成果 / 研究基础；不要求摘要关键词，重点检查字数上限、空白章节与匿名信息。',
+    desc: '基金申报书常用版式：宋体正文、1.5 倍行距、首行缩进 2 字符、三线表。',
     genre: 'grant-proposal-cn',
     citation: { style: 'gb7714', inText: 'numeric', requireDoi: false, requirePageRange: false },
     notes: { style: 'footnote', numbering: 'continuous' },
@@ -105,7 +105,7 @@ export const STYLE_PRESETS = [
     id: 'scholarly-monograph',
     label: '学术专著',
     shortLabel: '学术专著',
-    desc: '学术专著：章标题另起一页、多级标题、图表按章编号、每章脚注、全书目录与页码；不要求摘要关键词。',
+    desc: '学术专著常用版式：章标题另起一页、宋体正文、1.5 倍行距、多级标题、自动目录。',
     genre: 'monograph',
     citation: { style: 'gb7714', inText: 'numeric', requireDoi: false, requirePageRange: true },
     notes: { style: 'footnote', numbering: 'chapter' },
@@ -135,7 +135,7 @@ export const STYLE_PRESETS = [
     id: 'zh-thesis',
     label: '中文学位论文',
     shortLabel: '学位论文',
-    desc: '中文学位论文：A4、左 3cm 装订边、小四宋体、1.5 倍行距、首行缩进 2 字符、黑体标题、自动目录；摘要与关键词按学校要求可在档案里微调。',
+    desc: '学位论文常用版式：A4、左侧 3cm 装订边、小四宋体、1.5 倍行距、首行缩进 2 字符、黑体标题、自动目录。',
     genre: 'thesis-zh',
     citation: { style: 'gb7714', inText: 'numeric', requireDoi: false, requirePageRange: true },
     notes: { style: 'footnote', numbering: 'continuous' },
@@ -297,7 +297,7 @@ export function normalizeStyleProfile(input) {
   return out
 }
 
-/** 项目保存的多套投稿格式：归一化、限 20 套、丢弃非对象项。 */
+/** 项目保存的多套导出格式：归一化、限 20 套、丢弃非对象项。 */
 export function normalizeStyleProfileLibrary(input) {
   const out = []
   if (!Array.isArray(input)) return out
@@ -309,7 +309,7 @@ export function normalizeStyleProfileLibrary(input) {
   return out
 }
 
-/** 根据项目（meta.docKind / citationStyle / styleProfile）解析当前生效的投稿格式。 */
+/** 根据项目（meta.docKind / citationStyle / styleProfile）解析当前生效的导出格式。 */
 export function resolveStyleProfile(project) {
   const p = project && typeof project === 'object' ? project : {}
   if (p.styleProfile && typeof p.styleProfile === 'object') return normalizeStyleProfile(p.styleProfile)

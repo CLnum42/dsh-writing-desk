@@ -251,7 +251,7 @@
         }
       })
       showModal({
-        title: '统一用词（可选）',
+        title: '统一用词',
         width: 860,
         guard: true,
         content: h('div', null,

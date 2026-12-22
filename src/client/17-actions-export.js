@@ -321,12 +321,12 @@
       const initScope = scope || prefScope
       let mode = initScope === 'current' && !hit ? 'all' : initScope
       const defaultFormat = format === 'md' || format === 'docx' ? format : (appPref('exportFormat', 'docx') === 'md' ? 'md' : 'docx')
-      // #12：默认引用样式与注释方式来自项目的投稿格式（可本次导出临时覆盖）
+      // #12：默认引用样式与注释方式来自项目的导出格式（可本次导出临时覆盖）
       const projectProfile = (typeof styleProfileActive === 'function' && styleProfileActive()) || (typeof normalizeStyleProfile === 'function' ? normalizeStyleProfile({}) : {})
       const profileCitation = projectProfile && projectProfile.citation ? projectProfile.citation.style : ''
       let styleKey = profileCitation === 'apa' || S.data.project.citationStyle === 'apa' ? 'apa' : 'gb7714'
       let noteStyle = projectProfile && projectProfile.notes && projectProfile.notes.style === 'endnote' ? 'endnote' : 'footnote'
-      // DOCX 排版：默认由项目投稿格式驱动；取消勾选后退回旧三套模板（模板 + 自动目录 + 页码）
+      // DOCX 排版：默认由项目导出格式驱动；取消勾选后退回旧三套模板（模板 + 自动目录 + 页码）
       // #8 应用设置 · 导出默认：是否按 Profile、旧模板、目录与页码默认值
       let docxUseProfile = appPref('exportUseProfile', true) !== false
       let profileChoice = '__project__'
@@ -334,16 +334,8 @@
       let docxTemplate = ['standard', 'thesis', 'manuscript'].includes(prefTpl) ? prefTpl : 'standard'
       let docxToc = hasAppPref('exportToc') ? appPref('exportToc', true) === true : (projectProfile && projectProfile.layout ? projectProfile.layout.toc !== false : true)
       let docxPageNumbers = appPref('exportPageNumbers', true) !== false
-      const savedProfiles = (() => {
-        const raw = Array.isArray(S.data.project && S.data.project.styleProfiles) ? S.data.project.styleProfiles : []
-        try { return raw.filter(p => p && typeof p === 'object').map(p => normalizeStyleProfile(p)) } catch { return [] }
-      })()
       const profileForExport = () => {
         if (profileChoice === '__project__') return projectProfile
-        if (String(profileChoice).startsWith('saved:')) {
-          const hit = savedProfiles[Number(String(profileChoice).slice(6))]
-          if (hit) return hit
-        }
         try { return normalizeStyleProfile({ basedOn: profileChoice }) } catch { return projectProfile }
       }
       // P1：按历史版本导出（章节与参考文献都用该版本快照里冻结的内容）
@@ -365,12 +357,8 @@
       const noteSeg = h('div', { class: 'wd-seg', role: 'group', 'aria-label': '注释导出方式' })
       const tplSeg = h('div', { class: 'wd-seg', role: 'group', 'aria-label': 'DOCX 排版模板' })
       const tplDesc = h('div', { class: 'wd-form-hint', style: { marginTop: '4px' } })
-      const profileSel = h('select', { class: 'wd-input', dataset: { exportProfileSel: '1' }, 'aria-label': 'Word 排版投稿格式', style: { maxWidth: '320px' } })
-      profileSel.appendChild(h('option', { value: '__project__' }, `当前投稿格式：${projectProfile.label || projectProfile.name || '未命名'}`))
-      savedProfiles.forEach((p, i) => {
-        if (p.id === projectProfile.id) return
-        profileSel.appendChild(h('option', { value: 'saved:' + i }, `已保存：${p.name || '未命名'}`))
-      })
+      const profileSel = h('select', { class: 'wd-input', dataset: { exportProfileSel: '1' }, 'aria-label': 'Word 排版导出格式', style: { maxWidth: '320px' } })
+      profileSel.appendChild(h('option', { value: '__project__' }, `当前导出格式：${projectProfile.label || projectProfile.name || '未命名'}`))
       if (typeof STYLE_PRESETS !== 'undefined') {
         for (const pr of STYLE_PRESETS) profileSel.appendChild(h('option', { value: pr.id }, `临时使用预设：${pr.label}`))
       }
@@ -384,12 +372,12 @@
       })
       const useProfileCb = h('input', { type: 'checkbox', checked: docxUseProfile, dataset: { exportUseProfile: '1' }, onChange: e => { docxUseProfile = !!e.target.checked; refresh() } })
       const profileRow = h('div', { class: 'wd-form-row', style: { marginTop: '10px' } },
-        h('label', null, 'Word 投稿格式'),
+        h('label', null, 'Word 导出格式'),
         h('div', { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' } },
-          h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: 'pointer' } }, useProfileCb, '按投稿格式排版（推荐）'),
+          h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: 'pointer' } }, useProfileCb, '按导出格式排版（推荐）'),
           profileSel,
         ),
-        h('div', { class: 'wd-form-hint', style: { marginTop: '4px' } }, '勾选时字体 / 字号 / 行距 / 页边距 / 三线表 / 行号 / 匿名等全部由同一份投稿格式驱动；导出前可先看「预览 Word 版式」。取消勾选可退回下方旧模板。'),
+        h('div', { class: 'wd-form-hint', style: { marginTop: '4px' } }, '勾选时字体 / 字号 / 行距 / 页边距 / 三线表 / 行号 / 匿名等全部由同一份导出格式驱动；导出前可先看「预览 Word 版式」。取消勾选可退回下方旧模板。'),
       )
       const tplRow = h('div', { class: 'wd-form-row', style: { marginTop: '10px' } }, h('label', null, 'Word 排版模板（旧模板）'), tplSeg, tplDesc)
       const tocCb = h('input', { type: 'checkbox', checked: docxToc, onChange: e => { docxToc = !!e.target.checked } })
@@ -610,7 +598,7 @@
       })
       const importBtn = h('button', { class: 'wd-btn', type: 'button', title: '把导出的 Markdown / Word 文件在外部修改后的内容导回来，逐块合并并生成新版本', onClick: () => importInput.click() }, ic('upload', 13), '导入外部修改…')
       const footer = [
-        h('span', { class: 'wd-form-hint', style: { marginRight: 'auto' } }, '引用样式与 Word 投稿格式只影响本次导出（项目默认在 设置 → 当前项目 → 投稿格式 保存）；外部改过的文件可从这里导回。'),
+        h('span', { class: 'wd-form-hint', style: { marginRight: 'auto' } }, '引用样式与 Word 导出格式只影响本次导出（项目默认在 设置 → 当前项目 → 导出格式 保存）；外部改过的文件可从这里导回。'),
         importBtn,
         h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '取消'),
         h('button', { class: 'wd-btn' + (defaultFormat === 'docx' ? ' wd-btn-primary' : ''), type: 'button', dataset: { exportDefaultFormat: defaultFormat }, ref: el => { btnDocx = el }, onClick: () => doExport('docx') }, ic('download', 13), '导出 Word'),

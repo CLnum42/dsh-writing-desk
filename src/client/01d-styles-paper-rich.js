@@ -1003,7 +1003,7 @@ button.wd-note-ai-ref:hover { color: var(--wd-accent); border-color: var(--wd-ac
 @media (max-width: 640px) { .wd-ai-drawer { width: 100vw; } }
 
 
-/* ── #11 / #12 投稿格式设置、规范检查、Word 版式预览 ── */
+/* ── #11 / #12 导出格式设置、规范检查、Word 版式预览 ── */
 .wd-style-tab .wd-set-inline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--wd-s-u6); margin: 0; }
 .wd-style-tab .wd-set-inline .wd-input { flex: none; width: auto; min-width: 0; max-width: 110px; }
 .wd-style-tab .wd-set-inline .wd-set-check { white-space: nowrap; font-size: var(--wd-fs-pane); color: var(--wd-text2); }
@@ -1218,7 +1218,7 @@ button.wd-note-ai-ref:hover { color: var(--wd-accent); border-color: var(--wd-ac
 .wd-set-head { flex: none; padding: var(--wd-s-u21) var(--wd-s-u30) 0; }
 .wd-set-title { margin: 0; font-size: var(--wd-fs-mid); font-weight: 600; line-height: 1.4; letter-spacing: .2px; }
 .wd-set-lead { margin: var(--wd-s-u3) 0 0; font-size: var(--wd-fs-sub); line-height: 1.55; color: var(--wd-text2); }
-.wd-settings-panel { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; padding: var(--wd-s-4) var(--wd-s-u30) var(--wd-s-u26); }
+.wd-settings-panel { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: var(--wd-s-4) var(--wd-s-u30) var(--wd-s-u26); }
 .wd-set-sec { padding: var(--wd-s-4) 0 var(--wd-s-u2); border-top: 1px solid var(--wd-border-soft); }
 .wd-set-sec:first-child { border-top: 0; padding-top: var(--wd-s-2); }
 .wd-set-sec-t { margin: 0 0 var(--wd-s-u10); font-size: var(--wd-fs-pane); font-weight: 600; letter-spacing: .02em; color: var(--wd-text3); }

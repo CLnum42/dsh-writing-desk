@@ -3010,16 +3010,6 @@ console.log('zotero import unit ok')
   const patched = await J('PATCH', `/projects/${p4}`, { styleProfile: profBase })
   if (!patched.project || !patched.project.styleProfile || patched.project.styleProfile.name !== '测试规范档案' || patched.project.styleProfile.basedOn !== 'zh-journal-gb7714') throw new Error('PATCH styleProfile 未保存：' + JSON.stringify(patched.project && patched.project.styleProfile))
   if (!patched.project.styleProfile.checks.disabled.includes('structure.abstract.missing')) throw new Error('Profile checks.disabled 未保留')
-  // 多套投稿格式：改投期刊时可在项目里切换；列表丢弃非法项；只切 styleProfile 时保留已有列表
-  const journalA = { ...profBase, id: 'sp_test_a', name: 'A 刊投稿格式' }
-  const journalB = { ...profBase, id: 'sp_test_b', name: 'B 刊投稿格式', basedOn: 'en-journal-manuscript' }
-  const libPatch = await J('PATCH', `/projects/${p4}`, { styleProfile: journalA, styleProfiles: [journalA, null, 'bad', journalB] })
-  if (libPatch.project.styleProfiles.length !== 2 || libPatch.project.styleProfiles[0].name !== 'A 刊投稿格式' || libPatch.project.styleProfiles[1].name !== 'B 刊投稿格式' || libPatch.project.styleProfile.name !== 'A 刊投稿格式') throw new Error('PATCH styleProfiles 多套投稿格式未保存：' + JSON.stringify(libPatch.project.styleProfiles))
-  const switched = await J('PATCH', `/projects/${p4}`, { styleProfile: journalB })
-  if (switched.project.styleProfile.name !== 'B 刊投稿格式' || switched.project.styleProfiles.length !== 2) throw new Error('切换投稿格式时未保留列表：' + JSON.stringify(switched.project.styleProfiles))
-  await J('PATCH', `/projects/${p4}`, { styleProfile: profBase })
-  console.log('投稿格式多套保存 / 切换 ok')
-
   // 学术检查：忽略规则生效、忽略词生效、分组与 counts 一致
   const ac = await J('POST', `/projects/${p4}/academic-checks`, {})
   if (!Array.isArray(ac.issues) || !Array.isArray(ac.groups) || !ac.counts || !ac.summary) throw new Error('academic-checks 响应结构不符：' + JSON.stringify(ac).slice(0, 200))
