@@ -177,31 +177,29 @@
       if (typeof openSettingsPanel === 'function') openSettingsPanel('project-info')
     }
 
-    /* —— 文章标题 = 项目名称（2026-12-21）；批次 2：题名编辑改为弹窗，一次改主标题 / 副标题 / 英文标题 ——
+    /* —— 文章标题 = 项目名称（2026-12-21）；批次 2：题名编辑改为弹窗；批次 8：弹窗只保留主标题 / 副标题（去掉英文标题输入）
      *
-     * 数据源：project.name（主标题，顶栏 / ④ 纸面 / 首页项目卡 / 导出题名共用）、project.subtitle、
-     * project.titleEn（英文标题，④ 纸面题名区与整书导出时追加；单章 / 节选不带）。
+     * 数据源：project.name（主标题，顶栏 / ④ 纸面 / 首页项目卡 / 导出题名共用）、project.subtitle。
+     * 旧数据里的 project.titleEn 仍保留在后端与导出链路里（兼容旧稿），界面不再提供输入与展示。
      */
 
-    /** 保存题名（主标题 name、副标题 subtitle、英文标题 titleEn）：合并成一次 PATCH，同步当前项目、首页列表与页面标题节点。 */
-    async function commitProjectTitle({ name, subtitle, titleEn }) {
+    /** 保存题名（主标题 name、副标题 subtitle）：合并成一次 PATCH，同步当前项目、首页列表与页面标题节点。 */
+    async function commitProjectTitle({ name, subtitle }) {
       const proj = S.data.project
       if (!proj) return { ok: false, error: '没有打开的项目' }
       const cleanName = String(name || '').replace(/\s+/g, ' ').trim()
       if (!cleanName) return { ok: false, error: '主标题不能为空' }
       const cleanSub = String(subtitle || '').replace(/\s+/g, ' ').trim()
-      const cleanEn = String(titleEn || '').replace(/\s+/g, ' ').trim().slice(0, 300)
       const body = {}
       if (cleanName !== String(proj.name || '')) body.name = cleanName
       if (cleanSub !== String(proj.subtitle || '')) body.subtitle = cleanSub
-      if (cleanEn !== String(proj.titleEn || '')) body.titleEn = cleanEn
       if (!Object.keys(body).length) return { ok: true, changed: false }
       try {
         const r = await api(`/projects/${proj.id}`, { method: 'PATCH', body })
         S.data.project = r.project
         if (r.stats) S.data.stats = r.stats
         const pi = (S.data.projects || []).findIndex(p => p.id === proj.id)
-        if (pi >= 0) S.data.projects[pi] = { ...S.data.projects[pi], name: r.project.name, subtitle: r.project.subtitle || '', titleEn: r.project.titleEn || '' }
+        if (pi >= 0) S.data.projects[pi] = { ...S.data.projects[pi], name: r.project.name, subtitle: r.project.subtitle || '' }
         syncProjectTitleDom()
         return { ok: true, changed: true }
       } catch (e) {
@@ -209,13 +207,12 @@
       }
     }
 
-    /** 不重绘整树，把页面上所有题名相关节点（顶栏 + ④ 纸面：主标题 / 副标题 / 英文标题）同步成最新项目字段。 */
+    /** 不重绘整树，把页面上所有题名相关节点（顶栏 + ④ 纸面：主标题 / 副标题）同步成最新项目字段。 */
     function syncProjectTitleDom() {
       if (!rootEl || !S.data.project) return
       const proj = S.data.project
       const name = String(proj.name || '')
       const sub = String(proj.subtitle || '').trim()
-      const en = String(proj.titleEn || '').trim()
       for (const el of rootEl.querySelectorAll('[data-proj-title]')) {
         if (el.tagName === 'TEXTAREA') { if (el.value !== name) el.value = name; continue }
         el.textContent = name
@@ -225,13 +222,9 @@
         el.textContent = sub
         if (sub) el.removeAttribute('hidden'); else el.setAttribute('hidden', '')
       }
-      for (const el of rootEl.querySelectorAll('[data-proj-title-en]')) {
-        el.textContent = en
-        if (en) el.removeAttribute('hidden'); else el.setAttribute('hidden', '')
-      }
     }
 
-    /** 题名编辑弹窗：主标题（必填）/ 副标题 / 英文标题 + 三行实时排版预览；保存走一次 PATCH。 */
+    /** 题名编辑弹窗：主标题（必填）/ 副标题 + 两行实时排版预览；保存走一次 PATCH。 */
     function openProjectTitleModal() {
       const proj = S.data.project
       if (!proj) return false
@@ -247,25 +240,20 @@
       }
       const fName = mkField('主标题', proj.name, '论文或专著的题名（必填）', 'projectTitleNameInput')
       const fSub = mkField('副标题（可选）', proj.subtitle, '如：理论、方法与实践', 'projectTitleSubtitleInput', 200)
-      const fEn = mkField('英文标题（可选）', proj.titleEn, 'English title（整书导出时追加在中文题名之后）', 'projectTitleEnInput', 300)
       const pvMain = h('div', { class: 'wd-title-preview-main' })
       const pvSub = h('div', { class: 'wd-title-preview-sub' })
-      const pvEn = h('div', { class: 'wd-title-preview-en' })
       const preview = h('div', { class: 'wd-title-preview' },
         h('div', { class: 'wd-title-preview-cap' }, '纸面题名预览'),
-        pvMain, pvSub, pvEn,
+        pvMain, pvSub,
       )
       const errBox = h('div', { class: 'wd-err-text' })
       const paint = () => {
         const n = fName.input.value.trim()
         const s = fSub.input.value.trim()
-        const e = fEn.input.value.trim()
         pvMain.textContent = n || '（主标题）'
         if (n) pvMain.classList.remove('is-empty'); else pvMain.classList.add('is-empty')
         pvSub.textContent = s
         if (s) pvSub.removeAttribute('hidden'); else pvSub.setAttribute('hidden', '')
-        pvEn.textContent = e
-        if (e) pvEn.removeAttribute('hidden'); else pvEn.setAttribute('hidden', '')
         errBox.textContent = ''
       }
       const saveBtn = h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { projectTitleSave: '1' } }, '保存题名')
@@ -273,14 +261,14 @@
         if (!fName.input.value.trim()) { errBox.textContent = '主标题不能为空'; fName.input.focus(); return }
         if (saveBtn.disabled) return
         saveBtn.disabled = true
-        const r = await commitProjectTitle({ name: fName.input.value, subtitle: fSub.input.value, titleEn: fEn.input.value })
+        const r = await commitProjectTitle({ name: fName.input.value, subtitle: fSub.input.value })
         saveBtn.disabled = false
         if (!r.ok) { errBox.textContent = r.error || '修改题名失败'; return }
         closeModal(true)
         if (r.changed) toast('题名已更新')
       }
       saveBtn.addEventListener('click', submit)
-      for (const f of [fName, fSub, fEn]) {
+      for (const f of [fName, fSub]) {
         f.input.addEventListener('input', paint)
         f.input.addEventListener('keydown', e => {
           if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); submit() }
@@ -292,8 +280,8 @@
         width: 560,
         guard: true,
         content: h('div', { class: 'wd-title-modal' },
-          h('div', { class: 'wd-form-hint' }, '主标题与顶栏、写作台首页的项目名称是同一个；副标题与英文标题用于纸面题名区和整书导出。'),
-          fName.row, fSub.row, fEn.row, preview, errBox,
+          h('div', { class: 'wd-form-hint' }, '主标题与顶栏、写作台首页的项目名称是同一个；副标题用于纸面题名区和整书导出。'),
+          fName.row, fSub.row, preview, errBox,
         ),
         footer: [
           h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '取消'),
@@ -312,7 +300,7 @@
       const titleEl = h('button', {
         class: 'wd-proj-title',
         type: 'button',
-        title: archived ? '文章标题（项目已归档，只读）' : '文章标题（点击编辑题名：主标题 / 副标题 / 英文标题）',
+        title: archived ? '文章标题（项目已归档，只读）' : '文章标题（点击编辑题名：主标题 / 副标题）',
         'aria-label': '文章标题：' + proj.name,
         dataset: { projTitle: '1' },
         onClick: () => openProjectTitleModal(),

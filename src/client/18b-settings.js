@@ -108,7 +108,7 @@
     /** 设置搜索索引：面板 + 行标签 / 关键词（小写匹配用中文原串）。 */
     const SETTINGS_SEARCH_ENTRIES = [
       { panel: 'appearance', label: '界面语言', text: '语言 English 中文 界面语言 language', key: 'appearance.language' },
-      { panel: 'appearance', label: '纸面主题', text: '宣纸衬线 暖纸 灯下墨 时段自动 跟随宿主 主题 纸面 深色 浅色 字体' },
+      { panel: 'appearance', label: '纸色', text: '纸色 纸面主题 宣纸 暖纸 象牙白 竹青 藕荷 古卷 灯下墨 夜读蓝 时段自动 跟随宿主 主题 纸面 深色 浅色 字体' },
       { panel: 'appearance', label: '界面密度', text: '舒适 紧凑 密度 间距' },
       { panel: 'appearance', label: '正文首行缩进 2 字符', text: '首行缩进 缩进', key: 'appearance.indent' },
       { panel: 'appearance', label: '纸纹微噪点', text: '纸纹 噪声 纹理', key: 'appearance.grain' },
@@ -511,21 +511,44 @@
         frag.appendChild(sec(tr('界面语言'), [
           row(tr('界面语言'), '', langSel, 'appearance.language'),
         ]))
-        const cur = ['warm', 'xuan', 'ink', 'auto-time', 'auto'].includes(S.ui.paperTheme) ? S.ui.paperTheme : 'xuan'
-        const themes = [
-          ['auto-time', '时段自动', '白天宋体纸 · 夜间深色纸', 'linear-gradient(135deg, #FFFCF4 50%, #24221F 50%)'],
-          ['xuan', '宣纸衬线', '更浅的宣纸 + 宋体正文', '#FFFCF4'],
-          ['warm', '暖纸', '暖纸 + 黑体正文', '#FFFDF9'],
-          ['ink', '灯下墨', '深色纸面', '#24221F'],
-          ['auto', '跟随宿主', '跟随 DSH 的明暗', 'linear-gradient(135deg, #F1EDE6 50%, #24221F 50%)'],
+        const cur = WD_PAPER_THEME_VALUES.includes(S.ui.paperTheme) ? S.ui.paperTheme : 'xuan'
+        const SERIF_PV = '"Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", serif'
+        // 纸色（批次 8）：每张卡片是一枚小纸片预览（画布 + 纸面 + 示例字），一眼看出纸色与正文字体
+        const papers = [
+          ['xuan', '宣纸', '素白偏暖 · 宋体正文', '#E9E3D6', '#FCFAF4', '#2B261F', true],
+          ['warm', '暖纸', '米黄纸 · 黑体正文', '#E3D8BF', '#FAF3E3', '#2B261F', false],
+          ['ivory', '象牙白', '清爽冷白 · 黑体正文', '#E6E8E3', '#FDFDFB', '#24211D', false],
+          ['bamboo', '竹青', '淡青绿纸 · 宋体正文', '#D8E2DA', '#F3F7F2', '#232A24', true],
+          ['lotus', '藕荷', '淡粉纸 · 宋体正文', '#E5D5CE', '#FBF4F1', '#2B2321', true],
+          ['gujuan', '古卷', '旧书茶褐 · 宋体正文', '#DACBAA', '#F6EFDD', '#2E2718', true],
+          ['ink', '灯下墨', '深色纸面 · 宋体正文', '#171614', '#24221F', '#ECE8E1', true],
+          ['nightblue', '夜读蓝', '深蓝夜色 · 宋体正文', '#171C22', '#1F252D', '#E6EAF0', true],
         ]
-        frag.appendChild(sec('纸面主题', [
-          h('div', { class: 'wd-look-themes', role: 'radiogroup', 'aria-label': '纸面主题' },
-            themes.map(([k, label, hint, swatch]) => h('button', {
+        frag.appendChild(sec('纸色', [
+          h('div', { class: 'wd-look-themes', role: 'radiogroup', 'aria-label': '纸色' },
+            papers.map(([k, label, hint, canvas, bg, ink, serif]) => h('button', {
               class: 'wd-look-theme' + (cur === k ? ' is-active' : ''), type: 'button', role: 'radio',
-              'aria-checked': String(cur === k), dataset: { lookTheme: k }, title: hint,
+              'aria-checked': String(cur === k), dataset: { lookTheme: k }, title: label + '：' + hint,
               onClick: () => { setPaperTheme(k); renderPanel() },
-            }, h('i', { class: 'wd-look-swatch', style: { background: swatch } }), h('b', null, label), h('span', null, hint))),
+            },
+              h('span', { class: 'wd-look-paper', style: { background: canvas } },
+                h('span', { class: 'wd-look-paper-sheet', style: { background: bg, color: ink, fontFamily: serif ? SERIF_PV : 'inherit' } }, '纸面 Aa'),
+              ),
+              h('b', null, label), h('span', { class: 'wd-look-theme-hint' }, hint))),
+          ),
+        ]))
+        const modes = [
+          ['auto-time', '时段自动', '白天宣纸 · 夜间灯下墨', 'linear-gradient(135deg, #FCFAF4 50%, #24221F 50%)'],
+          ['auto', '跟随宿主', '随 DSH 明暗（亮宣纸 · 暗灯下墨）', 'linear-gradient(135deg, #E9E3D6 50%, #171614 50%)'],
+        ]
+        frag.appendChild(sec('明暗模式', [
+          h('div', { class: 'wd-look-modes', role: 'radiogroup', 'aria-label': '明暗模式' },
+            modes.map(([k, label, hint, swatch]) => h('button', {
+              class: 'wd-look-mode' + (cur === k ? ' is-active' : ''), type: 'button', role: 'radio',
+              'aria-checked': String(cur === k), dataset: { lookMode: k }, title: label + '：' + hint,
+              onClick: () => { setPaperTheme(k); renderPanel() },
+            }, h('i', { class: 'wd-look-swatch', style: { background: swatch } }),
+              h('span', { class: 'wd-look-mode-t' }, h('b', null, label), h('span', null, hint)))),
           ),
         ]))
 
@@ -864,7 +887,7 @@
               if (Array.isArray(S.data.projects)) S.data.projects = S.data.projects.map(x => x && x.id === cur.id ? { ...x, ...fresh } : x)
             }
             if (r && r.stats) S.data.stats = r.stats
-            if ((Object.prototype.hasOwnProperty.call(body, 'name') || Object.prototype.hasOwnProperty.call(body, 'subtitle') || Object.prototype.hasOwnProperty.call(body, 'titleEn')) && typeof syncProjectTitleDom === 'function') syncProjectTitleDom()
+            if ((Object.prototype.hasOwnProperty.call(body, 'name') || Object.prototype.hasOwnProperty.call(body, 'subtitle')) && typeof syncProjectTitleDom === 'function') syncProjectTitleDom()
             noteSaved(msg || '项目设置已保存')
             return true
           } catch (err) {
@@ -883,8 +906,6 @@
         }, { delay: 500 })
         const subIn = mkInput(proj.subtitle, '可选', { projectSubtitleInput: '1' })
         wireText(subIn, v => patchProject({ subtitle: String(v || '').trim() }, '项目设置已保存'))
-        const enIn = mkInput(proj.titleEn, '可选；整书导出时追加在中文题名之后', { projectTitleEnInput: '1' })
-        wireText(enIn, v => patchProject({ titleEn: String(v || '').trim() }, '项目设置已保存'))
         const authorIn = mkInput(meta.author, '如：陈林', { projectAuthorInput: '1' })
         wireText(authorIn, v => patchProject({ meta: { author: String(v || '').trim() } }, '项目设置已保存'))
         const affIn = mkInput(meta.affiliation, '如：西南交通大学外国语学院', { projectAffiliationInput: '1' })

@@ -212,16 +212,15 @@
       return hit ? hit.node : null
     }
 
-    /** 纸面开头的文章 / 书籍标题（主标题 + 副标题 + 英文标题）：点一下打开题名弹窗，保存后顶栏与纸面一起同步。 */
+    /** 纸面开头的文章 / 书籍标题（主标题 + 副标题）：点一下打开题名弹窗，保存后顶栏与纸面一起同步。 */
     function renderBodyTitleBlock() {
       const proj = S.data.project
       if (!proj) return null
       const sub = String(proj.subtitle || '').trim()
-      const titleEn = String(proj.titleEn || '').trim()
       const titleEl = h('button', {
         class: 'wd-book-title',
         type: 'button',
-        title: proj.archivedAt ? '文章标题（项目已归档，只读）' : '文章标题（点击编辑题名：主标题 / 副标题 / 英文标题）',
+        title: proj.archivedAt ? '文章标题（项目已归档，只读）' : '文章标题（点击编辑题名：主标题 / 副标题）',
         'aria-label': '文章标题：' + proj.name,
         dataset: { projTitle: '1' },
         onClick: () => { if (typeof openProjectTitleModal === 'function') openProjectTitleModal() },
@@ -229,7 +228,6 @@
       return h('div', { class: 'wd-book-head' },
         titleEl,
         h('div', { class: 'wd-book-subtitle', dataset: { projSubtitle: '1' }, hidden: !sub }, sub),
-        h('div', { class: 'wd-book-title-en', dataset: { projTitleEn: '1' }, hidden: !titleEn }, titleEn),
       )
     }
 

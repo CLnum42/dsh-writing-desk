@@ -142,7 +142,7 @@
 .wd-root[data-narrow="2"] .wd-flowseg-link { display: none; }
 .wd-root[data-narrow="1"] .wd-brand { font-size: var(--wd-fs-ui); gap: var(--wd-s-u5); }
 .wd-root[data-narrow="1"] .wd-proj-title { font-size: var(--wd-fs-title); padding: var(--wd-s-u2) var(--wd-s-u6); }
-.wd-root[data-narrow="2"] .wd-topbar { gap: var(--wd-s-u5); padding: var(--wd-s-u26) var(--wd-s-2) var(--wd-s-u10); }
+.wd-root[data-narrow="2"] .wd-topbar { gap: var(--wd-s-u5); padding: var(--wd-s-2) var(--wd-s-2) var(--wd-s-u6); }
 .wd-root[data-narrow="2"] .wd-topbar .wd-seg-btn { padding: 0 var(--wd-s-u7); }
 .wd-root[data-narrow="2"] .wd-brand > span:last-child { display: none; }
 .wd-root[data-narrow="2"] .wd-topbar .wd-select { max-width: 150px; }

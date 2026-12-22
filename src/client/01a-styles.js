@@ -171,9 +171,13 @@ ${WD_TOKEN_SCOPE} {
   --wd-fs-book: 26px;
   --wd-fs-display: 28px;
   --wd-lh-body: 1.95;
-  /* 正文字体：跟随界面字体；「宣纸衬线」纸面主题（[data-paper="xuan"]）改为宋体（Songti SC / Noto Serif CJK SC）。 */
+  /* 正文字体：默认跟随界面字体；宣纸 / 竹青 / 藕荷 / 古卷 / 灯下墨 / 夜读蓝 六种纸色改为宋体（Songti SC / Noto Serif CJK SC），暖纸 / 象牙白 用界面黑体。 */
   --wd-font-body: inherit;
   --wd-paper-max: 820px;
+  /* 批次 8：三编辑器（② 大纲 / ③ 章节 / ④ 全稿）统一页边距——纸边到正文的距离；正文列宽 = 纸宽 − 2 × 左右（820 − 112 = 708） */
+  --wd-paper-px: 56px;
+  --wd-paper-pt: 40px;
+  --wd-paper-pb: 60px;
   /* 间距标尺：元素内 padding 用 s-2/s-3，组间 gap 用 s-2/s-3，分区之间 s-4/s-6，页面留白 s-8 以上。 */
   --wd-s-1: 4px;
   --wd-s-2: 8px;
@@ -269,7 +273,7 @@ ${WD_DARK_SCOPE} {${WD_DARK_TOKENS}}
 .wd-scroll::-webkit-scrollbar-thumb { background: var(--wd-border); border-radius: var(--wd-r-xs); }
 
 /* top bar */
-.wd-topbar { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; column-gap: var(--wd-s-3); padding: var(--wd-s-6) var(--wd-s-5) var(--wd-s-3); border-bottom: 1px solid var(--wd-border-soft); background: var(--wd-canvas); -webkit-app-region: drag; }
+.wd-topbar { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; column-gap: var(--wd-s-3); padding: var(--wd-s-2) var(--wd-s-5) var(--wd-s-2); border-bottom: 1px solid var(--wd-border-soft); background: var(--wd-canvas); -webkit-app-region: drag; }
 .wd-topbar-left, .wd-topbar-center, .wd-topbar-right { display: flex; align-items: center; gap: var(--wd-s-3); min-width: 0; -webkit-app-region: drag; }
 .wd-topbar-center { justify-content: center; }
 .wd-topbar-right { justify-content: flex-end; }
@@ -749,11 +753,56 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
 .wd-app.is-focus .wd-ws > .wd-rail:focus-visible { opacity: 1; }
 .wd-app.is-focus .wd-center { padding-top: calc(var(--dsh-frame-top-clearance, 0px) + var(--wd-s-2)); padding-bottom: var(--wd-s-12); }
 
-/* —— P4 外观 · 纸面主题：宣纸衬线（更浅更暖的纸 + 宋体正文） —— */
+/* —— P4 外观 · 纸色（批次 8）：8 种纸色，每种同时定义 纸面 / 侧栏浅底 / 画布 三级底色 + 正文字体。
+ * 选择器 .wd-app[data-paper=…] 排在深色作用域之后（优先级相同、后者胜），深色纸色（ink / nightblue）能覆盖灯下墨令牌。 —— */
 .wd-app[data-paper="xuan"] {
-  --wd-canvas: #F4F0E7;
-  --wd-bg: #FFFCF4;
-  --wd-bg1: #FAF7F0;
+  --wd-canvas: #E9E3D6; --wd-bg: #FCFAF4; --wd-bg1: #F5F1E6; --wd-bg2: #EDE7D9; --wd-bg3: #E2DAC9;
+  --wd-state-empty: #C6BEAE;
+  --wd-font-body: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", serif;
+}
+.wd-app[data-paper="warm"] {
+  --wd-canvas: #E3D8BF; --wd-bg: #FAF3E3; --wd-bg1: #F2E9D4; --wd-bg2: #E9DEC5; --wd-bg3: #DDD0B3;
+  --wd-state-empty: #C9BDA2;
+}
+.wd-app[data-paper="ivory"] {
+  --wd-canvas: #E6E8E3; --wd-bg: #FDFDFB; --wd-bg1: #F4F5F2; --wd-bg2: #EBEDE8; --wd-bg3: #DFE2DC;
+  --wd-state-empty: #C4C9C2;
+}
+.wd-app[data-paper="bamboo"] {
+  --wd-canvas: #D8E2DA; --wd-bg: #F3F7F2; --wd-bg1: #E8EFE8; --wd-bg2: #DFE8E0; --wd-bg3: #D1DCD3;
+  --wd-text: #232A24; --wd-text2: #4F5A52; --wd-text3: #6B756D;
+  --wd-border: rgba(30, 45, 34, .14); --wd-border-soft: rgba(30, 45, 34, .08); --wd-hover: rgba(30, 45, 34, .05);
+  --wd-state-empty: #BCCABF;
+  --wd-font-body: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", serif;
+}
+.wd-app[data-paper="lotus"] {
+  --wd-canvas: #E5D5CE; --wd-bg: #FBF4F1; --wd-bg1: #F2E7E2; --wd-bg2: #EADDD7; --wd-bg3: #DECEC7;
+  --wd-text: #2B2321; --wd-text2: #5D514D; --wd-text3: #786C67;
+  --wd-border: rgba(45, 30, 26, .14); --wd-border-soft: rgba(45, 30, 26, .08); --wd-hover: rgba(45, 30, 26, .05);
+  --wd-state-empty: #D2C1BA;
+  --wd-font-body: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", serif;
+}
+.wd-app[data-paper="gujuan"] {
+  --wd-canvas: #DACBAA; --wd-bg: #F6EFDD; --wd-bg1: #ECE1C7; --wd-bg2: #E4D7BB; --wd-bg3: #D6C7A6;
+  --wd-text: #2E2718; --wd-text2: #5E5440; --wd-text3: #7A705A;
+  --wd-border: rgba(52, 42, 22, .16); --wd-border-soft: rgba(52, 42, 22, .09); --wd-hover: rgba(52, 42, 22, .05);
+  --wd-state-empty: #C6B693;
+  --wd-font-body: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", serif;
+}
+.wd-app[data-paper="ink"] {
+  --wd-canvas: #171614; --wd-bg: #24221F; --wd-bg1: #1E1D1A; --wd-bg2: #2C2A26; --wd-bg3: #36332E;
+  --wd-panel: #24221F;
+  --wd-border: rgba(236, 232, 225, .14); --wd-border-soft: rgba(236, 232, 225, .08);
+  --wd-text: #ECE8E1; --wd-text2: #B4AEA4; --wd-text3: #8C867C; --wd-hover: rgba(236, 232, 225, .07);
+  --wd-state-empty: #4A4741;
+  --wd-font-body: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", serif;
+}
+.wd-app[data-paper="nightblue"] {
+  --wd-canvas: #171C22; --wd-bg: #1F252D; --wd-bg1: #1A2027; --wd-bg2: #262E38; --wd-bg3: #2E3844;
+  --wd-panel: #1F252D;
+  --wd-border: rgba(214, 226, 240, .14); --wd-border-soft: rgba(214, 226, 240, .08);
+  --wd-text: #E6EAF0; --wd-text2: #AEB7C2; --wd-text3: #87919D; --wd-hover: rgba(214, 226, 240, .07);
+  --wd-state-empty: #434B55;
   --wd-font-body: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", serif;
 }
 

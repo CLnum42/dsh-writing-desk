@@ -109,7 +109,7 @@
       add('import-manuscript', '导入完整稿件（Word / Markdown）…', '标题层级 / 正文 / 脚注 → 章节、草稿与注释', 'upload', '导入 稿件 全文 章节 正文 word docx markdown md 迁移', () => { if (typeof openImportManuscriptModal === 'function') openImportManuscriptModal() })
       add('lint', '本机文字体检（术语 / 标点 / 用字）…', '只读、不调用 AI；可管理统一用词', 'check', '体检 检查 术语 标点 错字 lint 校对 text', () => { if (typeof openTextLintModal === 'function') openTextLintModal() })
       add('terminology', '统一用词…', '统一术语 / 常见异体与误写', 'book', '统一用词 统一 术语 译名 glossary terminology', () => { if (typeof openTerminologyModal === 'function') openTerminologyModal() })
-      add('look', '外观设置（纸面主题 / 首行缩进 / 纸纹）…', '设置 → 外观', 'eye', '外观 主题 纸面 宣纸 暖纸 灯下墨 字体 深色 浅色 首行缩进 纸纹 settings theme', () => { if (typeof openSettingsPanel === 'function') openSettingsPanel('appearance') }, true)
+      add('look', '外观设置（纸色 / 首行缩进 / 纸纹）…', '设置 → 外观', 'eye', '外观 主题 纸面 纸色 宣纸 暖纸 象牙白 竹青 藕荷 古卷 灯下墨 夜读蓝 字体 深色 浅色 首行缩进 纸纹 settings theme', () => { if (typeof openSettingsPanel === 'function') openSettingsPanel('appearance') }, true)
       add('ai-settings', 'AI 设置（默认模型 / 语气 / 术语偏好）…', '设置 → 助手', 'spark', 'ai 设置 模型 语气 术语 人名 偏好', () => { if (typeof openSettingsPanel === 'function') openSettingsPanel('assistant') })
       add('focus', '专注模式', '隐藏顶栏与两侧栏；打字机滚动 / 段落聚焦 / 全屏 / 环境声（⌘\\）', 'focus', '专注 focus 沉浸 全屏 打字机 段落 环境声 白噪音', () => { if (typeof togglePane === 'function') togglePane('focus') }, true)
       add('writing-stats', '写作统计…', '今日字数 / 连续天数 / 近 30 天节奏 / 章节分布 / 时段偏好', 'refresh', '写作 统计 节奏 字数 连续 打卡 时长 streak stats', () => { if (typeof openWritingStatsModal === 'function') openWritingStatsModal() }, true)
@@ -128,9 +128,14 @@
       add('project-settings', '项目设置…', '题目 / 引用样式 / Zotero', 'settings', '项目 设置 project zotero 引用样式', () => { if (typeof openProjectSettings === 'function') openProjectSettings() })
       add('home', '返回写作台首页', '项目列表', 'folder', '首页 返回 项目列表 home', () => { if (typeof backHome === 'function') backHome() })
       for (const [k, label, kw] of [
-        ['xuan', '宣纸衬线', 'xuan 宣纸 衬线 宋体 白天'],
-        ['warm', '暖纸', 'warm 暖纸 黑体'],
+        ['xuan', '宣纸', 'xuan 宣纸 素白 衬线 宋体 白天'],
+        ['warm', '暖纸', 'warm 暖纸 米黄 黑体'],
+        ['ivory', '象牙白', 'ivory 象牙白 冷白 清爽'],
+        ['bamboo', '竹青', 'bamboo 竹青 青绿 淡青'],
+        ['lotus', '藕荷', 'lotus 藕荷 淡粉'],
+        ['gujuan', '古卷', 'gujuan 古卷 旧书 茶褐 古籍'],
         ['ink', '灯下墨', 'ink 灯下墨 深色 暗色 夜间'],
+        ['nightblue', '夜读蓝', 'nightblue 夜读蓝 深蓝 夜色 夜间 深色'],
         ['auto-time', '自动（白天宣纸 · 夜间灯下墨）', 'auto 自动 时段 昼夜 日夜 时间'],
         ['auto', '跟随宿主', 'auto 跟随 宿主 系统 明暗'],
       ]) {

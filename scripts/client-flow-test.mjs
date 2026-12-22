@@ -3241,10 +3241,11 @@ function cardsBeforeProjects(home) {
 {
   const stylesP2 = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
   const styles01aP2 = fs.readFileSync(path.join(dir, '01a-styles.js'), 'utf8')
-  check('P2 宿主安全区：顶栏 padding-top 读 --dsh-frame-top-clearance（基础 / 紧凑 / 窄窗）',
-    stylesP2.includes('.wd-root .wd-topbar { padding-top: calc(var(--wd-s-6) + var(--dsh-frame-top-clearance, 0px)); }')
-      && stylesP2.includes('.wd-root[data-density="compact"] .wd-topbar { padding-top: calc(var(--wd-s-u18) + var(--dsh-frame-top-clearance, 0px)); }')
-      && stylesP2.includes('.wd-root[data-narrow="2"] .wd-topbar { padding-top: calc(var(--wd-s-u26) + var(--dsh-frame-top-clearance, 0px)); }'),
+  check('批次 8 顶栏留白：padding-top 读 --dsh-frame-top-clearance 且收紧（常规 8px / 紧凑 6px / 窄窗 8px），底部 8px',
+    stylesP2.includes('.wd-root .wd-topbar { padding-top: calc(var(--wd-s-2) + var(--dsh-frame-top-clearance, 0px)); }')
+      && stylesP2.includes('.wd-root[data-density="compact"] .wd-topbar { padding-top: calc(var(--wd-s-u6) + var(--dsh-frame-top-clearance, 0px)); }')
+      && stylesP2.includes('.wd-root[data-narrow="2"] .wd-topbar { padding-top: calc(var(--wd-s-2) + var(--dsh-frame-top-clearance, 0px)); }')
+      && styles01aP2.includes('.wd-topbar { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; column-gap: var(--wd-s-3); padding: var(--wd-s-2) var(--wd-s-5) var(--wd-s-2);'),
     'missing safe-area padding rule')
   check('第二轮：不再有 fixed inset:0 覆盖壳；设置入口并入顶栏右侧（走顶栏 token，不再 absolute 贴左下角）',
     !stylesP2.includes('.wd-root.wd-shell-overlay { position: fixed')
@@ -4108,43 +4109,67 @@ function cardsBeforeProjects(home) {
     const lookModal = doc.body.querySelector('.wd-modal')
     const lookText = lookModal ? textOf(lookModal) : ''
     const themeBtns = lookModal ? Array.from(lookModal.querySelectorAll('.wd-look-theme')) : []
+    const modeBtns = lookModal ? Array.from(lookModal.querySelectorAll('.wd-look-mode')) : []
     const activeTheme = themeBtns.find(b => String(b.className || '').includes('is-active'))
-    check('设置「外观」页签：五个纸面主题（含时段自动），默认选中「宣纸衬线」',
-      themeBtns.length === 5 && activeTheme && textOf(activeTheme).includes('宣纸衬线') && S.ui.paperTheme === 'xuan' && lookText.includes('时段自动'),
-      { n: themeBtns.length, active: activeTheme && textOf(activeTheme), theme: S.ui.paperTheme })
-    const warmBtn = themeBtns.find(b => textOf(b).includes('暖纸'))
-    if (warmBtn) fire(warmBtn, 'click', { target: warmBtn })
-    await sleep(20)
+    const pickTheme = async key => {
+      const b = Array.from(doc.body.querySelectorAll('.wd-modal .wd-look-theme')).find(x => x.getAttribute('data-look-theme') === key)
+      if (b) fire(b, 'click', { target: b })
+      await sleep(20)
+    }
+    const pickMode = async key => {
+      const b = Array.from(doc.body.querySelectorAll('.wd-modal .wd-look-mode')).find(x => x.getAttribute('data-look-mode') === key)
+      if (b) fire(b, 'click', { target: b })
+      await sleep(20)
+    }
+    check('设置「外观」页签（批次 8）：八种纸色（小纸片预览卡）+ 两种明暗模式，默认选中「宣纸」',
+      themeBtns.length === 8 && modeBtns.length === 2 && activeTheme && activeTheme.getAttribute('data-look-theme') === 'xuan' && textOf(activeTheme).includes('宣纸')
+        && !!activeTheme.querySelector('.wd-look-paper-sheet')
+        && ['xuan', 'warm', 'ivory', 'bamboo', 'lotus', 'gujuan', 'ink', 'nightblue'].every(k => themeBtns.some(b => b.getAttribute('data-look-theme') === k))
+        && lookText.includes('纸张') === false && lookText.includes('时段自动') && lookText.includes('跟随宿主') && S.ui.paperTheme === 'xuan',
+      { n: themeBtns.length, modes: modeBtns.length, active: activeTheme && textOf(activeTheme), theme: S.ui.paperTheme })
     const appEl = hostP0.querySelector('.wd-app')
-    check('切换「暖纸」主题：data-paper=warm 且不再有独立正文字体偏好',
-      S.ui.paperTheme === 'warm' && appEl && appEl.getAttribute('data-paper') === 'warm' && !appEl.getAttribute('data-body-font'),
+    await pickTheme('warm')
+    check('切换「暖纸」：data-paper=warm（浅色）且不再有独立正文字体偏好',
+      S.ui.paperTheme === 'warm' && appEl && appEl.getAttribute('data-paper') === 'warm' && !appEl.getAttribute('data-body-font')
+        && doc.documentElement.getAttribute('data-wd-theme') === 'light',
       { theme: S.ui.paperTheme, paper: appEl && appEl.getAttribute('data-paper') })
-    const xuanBtn = Array.from(doc.body.querySelectorAll('.wd-modal .wd-look-theme')).find(b => textOf(b).includes('宣纸衬线'))
-    if (xuanBtn) fire(xuanBtn, 'click', { target: xuanBtn })
-    await sleep(20)
-    check('切回「宣纸衬线」：data-paper=xuan',
-      S.ui.paperTheme === 'xuan' && hostP0.querySelector('.wd-app') && hostP0.querySelector('.wd-app').getAttribute('data-paper') === 'xuan',
+    await pickTheme('nightblue')
+    check('切换「夜读蓝」（深色纸色）：data-paper=nightblue 且整站切深色令牌',
+      S.ui.paperTheme === 'nightblue' && hostP0.querySelector('.wd-app').getAttribute('data-paper') === 'nightblue'
+        && doc.documentElement.getAttribute('data-wd-theme') === 'dark' && client.effectivePaperTheme('nightblue') === 'nightblue',
+      { theme: S.ui.paperTheme, wd: doc.documentElement.getAttribute('data-wd-theme') })
+    const css01aB8 = fs.readFileSync(path.join(dir, '01a-styles.js'), 'utf8')
+    check('八种纸色令牌齐全：浅色四种各自有纸面/侧栏/画布三级底色，深色两种覆盖深色令牌',
+      ['xuan', 'warm', 'ivory', 'bamboo', 'lotus', 'gujuan', 'ink', 'nightblue'].every(k => css01aB8.includes('.wd-app[data-paper="' + k + '"] {'))
+        && /\.wd-app\[data-paper="xuan"\] \{\s*--wd-canvas: #E9E3D6; --wd-bg: #FCFAF4;/.test(css01aB8)
+        && /\.wd-app\[data-paper="nightblue"\] \{[^}]*--wd-bg: #1F252D;[^}]*--wd-text: #E6EAF0;/.test(css01aB8)
+        && css01aB8.includes('--wd-font-body: "Songti SC"'))
+    await pickTheme('xuan')
+    check('切回「宣纸」：data-paper=xuan 且明暗复位浅色',
+      S.ui.paperTheme === 'xuan' && hostP0.querySelector('.wd-app').getAttribute('data-paper') === 'xuan' && doc.documentElement.getAttribute('data-wd-theme') === 'light',
       { theme: S.ui.paperTheme })
-    // 时段自动：白天（06:00–18:00）宣纸衬线 / 夜间灯下墨，随本机小时切换
-    const timeBtn = Array.from(doc.body.querySelectorAll('.wd-modal .wd-look-theme')).find(b => textOf(b).includes('时段自动'))
-    if (timeBtn) fire(timeBtn, 'click', { target: timeBtn })
-    await sleep(20)
+    // 时段自动：白天（06:00–18:00）宣纸 / 夜间灯下墨，随本机小时切换
+    await pickMode('auto-time')
     const nightNow = new Date().getHours() >= 18 || new Date().getHours() < 6
     const appT = hostP0.querySelector('.wd-app')
-    check('「时段自动」主题：白天宣纸衬线、夜间灯下墨（深度数据与纸面同步）',
-      S.ui.paperTheme === 'auto-time' && !!appT && appT.getAttribute('data-paper') === (nightNow ? 'warm' : 'xuan')
+    check('「时段自动」：白天宣纸、夜间灯下墨（深度数据与纸面同步）',
+      S.ui.paperTheme === 'auto-time' && !!appT && appT.getAttribute('data-paper') === (nightNow ? 'ink' : 'xuan')
         && appT.getAttribute('data-paper-auto-time') === (nightNow ? 'ink' : 'xuan')
         && doc.documentElement.getAttribute('data-wd-theme') === (nightNow ? 'dark' : 'light')
         && client.effectivePaperTheme('auto-time') === (nightNow ? 'ink' : 'xuan')
         && client.isNightHour(new Date(2026, 0, 1, 12, 0)) === false && client.isNightHour(new Date(2026, 0, 1, 18, 0)) === true
         && client.isNightHour(new Date(2026, 0, 1, 5, 59)) === true && client.isNightHour(new Date(2026, 0, 1, 6, 0)) === false,
       { nightNow, theme: S.ui.paperTheme, paper: appT && appT.getAttribute('data-paper'), wd: doc.documentElement.getAttribute('data-wd-theme') })
-    const xuanBtn3 = Array.from(doc.body.querySelectorAll('.wd-modal .wd-look-theme')).find(b => textOf(b).includes('宣纸衬线'))
-    if (xuanBtn3) fire(xuanBtn3, 'click', { target: xuanBtn3 })
-    await sleep(20)
-    check('从「时段自动」切回「宣纸衬线」：纸面与明暗复位',
+    await pickTheme('xuan')
+    check('从「时段自动」点选纸色「宣纸」：纸面与明暗复位',
       S.ui.paperTheme === 'xuan' && hostP0.querySelector('.wd-app').getAttribute('data-paper') === 'xuan' && doc.documentElement.getAttribute('data-wd-theme') === 'light',
       { theme: S.ui.paperTheme, wd: doc.documentElement.getAttribute('data-wd-theme') })
+    check('三编辑器页边距统一（批次 8）：共用 --wd-paper-px/pt/pb 令牌，大纲/章节/全稿纸面同宽同边距',
+      css01aB8.includes('--wd-paper-px: 56px;') && css01aB8.includes('--wd-paper-pt: 40px;') && css01aB8.includes('--wd-paper-pb: 60px;')
+        && css01aB8.includes('--wd-paper-px: 56px;')
+        && fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8').includes('.wd-rich-chapter-editor { flex: none; min-height: 0; display: flex; flex-direction: column; gap: var(--wd-s-u6); padding: var(--wd-paper-pt) var(--wd-paper-px) var(--wd-paper-pb); }')
+        && /\.wd-body-paper \{[^}]*padding: var\(--wd-paper-pt\) var\(--wd-paper-px\) var\(--wd-paper-pb\);/.test(fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8'))
+        && /\.wd-org-board-rich \.wd-plan-paper:not\(\.wd-mat-planpaper\) \{[^}]*max-width: var\(--wd-paper-max\);[^}]*padding: var\(--wd-paper-pt\) var\(--wd-paper-px\) var\(--wd-paper-pb\);/.test(fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')))
   }
   check('旧「正文字体」入口已从源码移除', !body.includes('setBodyFont') && !body.includes('正文字体：黑体') && !body.includes('data-body-font'))
   client.closeModal(true)
@@ -8235,12 +8260,14 @@ function cardsBeforeProjects(home) {
       && /const BODY_SCROLL_CLASSES = \['wd-paper-scroll', 'wd-body-scroll'\]/.test(mountSrcB2)
       && !/wd-subtree-scroll wd-scroll/.test(bodySrcB2))
 
-  check('#8 题名编辑改弹窗（主标题 / 副标题 / 英文标题）+ 顶栏单行省略，不再有就地 textarea',
+  check('#8/批次 8 题名编辑改弹窗（只留主标题 / 副标题，去掉英文标题输入）+ 顶栏单行省略，不再有就地 textarea',
     !/beginProjectTitleEdit|wd-proj-title-edit/.test(editorSrcB2 + bodySrcB2 + fs.readFileSync(path.join(dir, '08-actions-projects.js'), 'utf8'))
       && !/\.wd-proj-title-edit/.test(fs.readFileSync(path.join(dir, '01a-styles.js'), 'utf8'))
       && /\.wd-app \.wd-proj-title \{[^}]*white-space: nowrap; overflow: hidden; text-overflow: ellipsis;/.test(fs.readFileSync(path.join(dir, '01a-styles.js'), 'utf8'))
-      && /\.wd-book-title-en \{/.test(richCssB2)
-      && /\.wd-title-preview-main \{/.test(richCssB2))
+      && !/\.wd-book-title-en \{/.test(richCssB2) && !bodySrcB2.includes('wd-book-title-en') && !bodySrcB2.includes('projTitleEn')
+      && !fs.readFileSync(path.join(dir, '08-actions-projects.js'), 'utf8').includes('projectTitleEnInput')
+      && !fs.readFileSync(path.join(dir, '18b-settings.js'), 'utf8').includes('projectTitleEnInput')
+      && /\.wd-title-preview-main \{/.test(richCssB2) && !/\.wd-title-preview-en \{/.test(richCssB2))
   check('#8 project.titleEn 字段：PATCH 白名单 / 规整、导出元数据与整书题名追加、单章不带',
     /'titleEn'/.test(metaSrcB2) && /project\.titleEn = body\.titleEn\.replace/.test(metaSrcB2)
       && /const titleEn = single \? '' : String\(project\.titleEn \|\| ''\)\.trim\(\)/.test(versionsSrcB2)
@@ -8277,36 +8304,36 @@ function cardsBeforeProjects(home) {
   const tName = tModal && tModal.querySelector('[data-project-title-name-input]')
   const tSub = tModal && tModal.querySelector('[data-project-title-subtitle-input]')
   const tEn = tModal && tModal.querySelector('[data-project-title-en-input]')
-  check('#8 题名弹窗：主标题 / 副标题 / 英文标题三字段预填当前值，带三行排版预览',
-    !!tModal && !!tName && !!tSub && !!tEn
-      && tName.value === '题名旧名' && tSub.value === '旧副标题' && tEn.value === 'Old English Title'
-      && !!tModal.querySelector('.wd-title-preview-main') && !!tModal.querySelector('.wd-title-preview-sub') && !!tModal.querySelector('.wd-title-preview-en'))
-  if (tName && tSub && tEn) {
+  check('批次 8 题名弹窗：只保留主标题 / 副标题两字段（不再有英文标题输入），带两行排版预览',
+    !!tModal && !!tName && !!tSub && !tEn && !textOf(tModal).includes('英文标题')
+      && tName.value === '题名旧名' && tSub.value === '旧副标题'
+      && !!tModal.querySelector('.wd-title-preview-main') && !!tModal.querySelector('.wd-title-preview-sub') && !tModal.querySelector('.wd-title-preview-en'))
+  if (tName && tSub) {
     tName.value = '  '; fire(tName, 'input', { target: tName })
     const saveBtn = tModal.querySelector('[data-project-title-save]')
     fire(saveBtn, 'click', { target: saveBtn }); await sleep(10)
     check('#8 主标题为空时校验拦截，不关闭弹窗', !!tModal.querySelector('.wd-err-text').textContent.includes('主标题不能为空') && !!doc.body.querySelector('.wd-modal'))
-    tName.value = '题名新名'; tSub.value = '新副标题'; tEn.value = 'New English Title'
+    tName.value = '题名新名'; tSub.value = '新副标题'
     fire(tName, 'input', { target: tName })
-    check('#8 预览随输入实时更新', textOf(tModal.querySelector('.wd-title-preview-main')) === '题名新名' && textOf(tModal.querySelector('.wd-title-preview-en')) === 'New English Title')
+    check('#8 预览随输入实时更新', textOf(tModal.querySelector('.wd-title-preview-main')) === '题名新名' && textOf(tModal.querySelector('.wd-title-preview-sub')) === '新副标题')
     const callBefore = calls.length
     fire(saveBtn, 'click', { target: saveBtn }); await sleep(40)
     const titleCall = calls.slice(callBefore).find(c => c.method === 'PATCH' && c.path === '/projects/p1')
-    check('#8 保存题名一次 PATCH 提交 name / subtitle / titleEn，并同步当前项目与项目列表',
-      !!titleCall && titleCall.body.name === '题名新名' && titleCall.body.subtitle === '新副标题' && titleCall.body.titleEn === 'New English Title'
-        && S.data.project.name === '题名新名' && S.data.project.subtitle === '新副标题' && S.data.project.titleEn === 'New English Title'
-        && (S.data.projects || []).some(p => p.id === 'p1' && p.name === '题名新名' && p.titleEn === 'New English Title')
+    check('批次 8 保存题名一次 PATCH 只提交 name / subtitle（不动旧 titleEn），并同步当前项目与项目列表',
+      !!titleCall && titleCall.body.name === '题名新名' && titleCall.body.subtitle === '新副标题' && !('titleEn' in titleCall.body)
+        && S.data.project.name === '题名新名' && S.data.project.subtitle === '新副标题'
+        && (S.data.projects || []).some(p => p.id === 'p1' && p.name === '题名新名')
         && !doc.body.querySelector('.wd-modal'),
       titleCall && titleCall.body)
   }
   Object.assign(projB2, savedTitleB2)
   if (Array.isArray(S.data.projects)) S.data.projects = S.data.projects.map(p => p && p.id === 'p1' ? { ...p, name: savedTitleB2.name, subtitle: savedTitleB2.subtitle || '', titleEn: savedTitleB2.titleEn || '' } : p)
-  // ④ 纸面题名区：有英文标题时渲染 .wd-book-title-en
+  // ④ 纸面题名区：界面不再展示英文标题（旧数据保留在 project.titleEn 供导出兼容）
   S.data.project.titleEn = 'Title In English'
   S.ui.mode = 'body'
   client.render(); await sleep(20)
   const enLine = host.querySelector('.wd-book-head .wd-book-title-en')
-  check('#8 ④ 纸面题名区显示英文标题行', !!enLine && textOf(enLine) === 'Title In English' && !enLine.hasAttribute('hidden'))
+  check('批次 8 ④ 纸面题名区不再显示英文标题行（旧 titleEn 仍留在数据里兼容导出）', !enLine && S.data.project.titleEn === 'Title In English')
   S.data.project.titleEn = savedTitleB2.titleEn || ''
   S.ui.mode = 'write'; S.ui.selectedChapterId = 'c1'
   client.render(); await sleep(10)

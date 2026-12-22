@@ -1,5 +1,13 @@
     /* ───────────────────────── App state ───────────────────────── */
 
+    /* 纸面主题（批次 8）：8 种具体纸色 + 2 个自动模式（auto 跟随宿主 / auto-time 时段自动）。
+       ink / nightblue 是深色纸色：整站切到深色令牌（data-wd-theme="dark"），纸色令牌再在 .wd-app[data-paper] 上覆盖。 */
+    const WD_PAPER_THEMES = ['xuan', 'warm', 'ivory', 'bamboo', 'lotus', 'gujuan', 'ink', 'nightblue'];
+    const WD_DARK_PAPER_THEMES = ['ink', 'nightblue'];
+    const WD_PAPER_THEME_VALUES = ['auto', 'auto-time'].concat(WD_PAPER_THEMES);
+    function isDarkPaperTheme(key) { return WD_DARK_PAPER_THEMES.includes(key) }
+    function normalizePaperTheme(v) { return WD_PAPER_THEME_VALUES.includes(v) ? v : 'xuan' }
+
     /**
      * 全部状态按归属分四组，新增字段必须放进其中一组（scripts/client-state-test.mjs 会检查）：
      *   data      —— 服务端数据的本地副本，只在 API 返回后整体替换
@@ -76,7 +84,7 @@
         rightWidth: 320,          // 右栏宽度（px，材料面板与停靠阅读共用，可拖动分隔条调整，按项目记住）
         outlineWidth: 260,        // 大纲栏宽度（px，可拖动分隔条调整，按项目记住）
         refsShowAll: false,       // 材料区「可引文献」是否已展开全部（默认只列前 10 条）
-        paperTheme: 'xuan',       // P4 外观 · 纸面主题：'auto'（跟随宿主明暗）| 'auto-time'（时段自动：白天 6–18 点宣纸衬线、夜间灯下墨）| 'warm'（暖纸）| 'xuan'（宣纸衬线，默认）| 'ink'（灯下墨）；正文字体随主题（宣纸衬线 = 宋体，其余跟随界面字体）
+        paperTheme: 'xuan',       // P4 外观 · 纸面主题（批次 8）：'auto' 跟随宿主 | 'auto-time' 时段自动（白天宣纸 / 夜间灯下墨）| 纸色：'xuan' 宣纸（默认）| 'warm' 暖纸 | 'ivory' 象牙白 | 'bamboo' 竹青 | 'lotus' 藕荷 | 'gujuan' 古卷 | 'ink' 灯下墨 | 'nightblue' 夜读蓝；正文字体随纸色（宣纸等 = 宋体，暖纸 / 象牙白 = 界面黑体）
         firstLineIndent: true,    // P4 外观 · 正文首行缩进 2 字符（只影响显示）
         paperGrain: true,         // P4 外观 · 纸纹微噪点
         noteNavTagOpen: undefined, // A9：① 左栏主题标签组是否展开（undefined = 默认：有生效筛选时展开）
@@ -201,7 +209,7 @@
       const out = { ...DEFAULT_APP_PREFS }
       out.shortcutOverrides = {}
       if (raw && typeof raw === 'object') {
-        if (['auto', 'warm', 'xuan', 'ink', 'auto-time'].includes(raw.paperTheme)) out.paperTheme = raw.paperTheme
+        if (WD_PAPER_THEME_VALUES.includes(raw.paperTheme)) out.paperTheme = raw.paperTheme
         if (typeof raw.firstLineIndent === 'boolean') out.firstLineIndent = raw.firstLineIndent
         if (typeof raw.paperGrain === 'boolean') out.paperGrain = raw.paperGrain
         if (raw.startup === 'home' || raw.startup === 'lastProject') out.startup = raw.startup

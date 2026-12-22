@@ -98,7 +98,7 @@
           dockNote: S.ui.dockNote || null,
           rightWidth: S.ui.rightWidth,
           outlineWidth: S.ui.outlineWidth,
-          paperTheme: ['warm', 'xuan', 'ink', 'auto-time'].includes(S.ui.paperTheme) ? S.ui.paperTheme : 'auto',
+          paperTheme: WD_PAPER_THEME_VALUES.includes(S.ui.paperTheme) ? S.ui.paperTheme : 'auto',
           firstLineIndent: S.ui.firstLineIndent !== false,
           paperGrain: S.ui.paperGrain !== false,
           noteView: S.ui.noteView === 'board' ? 'board' : 'list',
@@ -157,7 +157,7 @@
             if (typeof p.dockNote === 'string' && p.dockNote) S.ui.dockNote = p.dockNote
             if (typeof p.rightWidth === 'number' && isFinite(p.rightWidth)) S.ui.rightWidth = clampPaneWidth('right', p.rightWidth)
             if (typeof p.outlineWidth === 'number' && isFinite(p.outlineWidth)) S.ui.outlineWidth = clampPaneWidth('left', p.outlineWidth)
-            if (!hasAppPref('paperTheme') && ['auto', 'warm', 'xuan', 'ink', 'auto-time'].includes(p.paperTheme)) { S.ui.paperTheme = p.paperTheme; saveAppPrefs({ paperTheme: p.paperTheme }) }
+            if (!hasAppPref('paperTheme') && WD_PAPER_THEME_VALUES.includes(p.paperTheme)) { S.ui.paperTheme = p.paperTheme; saveAppPrefs({ paperTheme: p.paperTheme }) }
             if (!hasAppPref('firstLineIndent') && p.firstLineIndent === false) { S.ui.firstLineIndent = false; saveAppPrefs({ firstLineIndent: false }) }
             if (!hasAppPref('paperGrain') && p.paperGrain === false) { S.ui.paperGrain = false; saveAppPrefs({ paperGrain: false }) }
             if (p.noteView === 'board' || p.noteView === 'list') S.ui.noteView = p.noteView
@@ -452,16 +452,18 @@
     function applyAppearance(app) {
       const el = app || (rootEl && rootEl.querySelector('.wd-app'))
       if (!el || !el.dataset) return
-      // 时段自动：白天宣纸衬线（宋体）/ 夜间灯下墨；其余偏好按字面（ink 走深色令牌，纸面底仍记 warm）
+      // 纸色（批次 8）：data-paper 直接写生效的纸色 key（xuan/warm/ivory/bamboo/lotus/gujuan/ink/nightblue）；
+      // 时段自动：白天宣纸 / 夜间灯下墨；跟随宿主：宿主暗 → 灯下墨、亮 → 宣纸（都在 effectivePaperTheme 里解析）
       const eff = typeof effectivePaperTheme === 'function' ? effectivePaperTheme(S.ui.paperTheme) : S.ui.paperTheme
-      el.dataset.paper = eff === 'xuan' ? 'xuan' : 'warm'
+      const paperKey = (typeof WD_PAPER_THEMES !== 'undefined' && WD_PAPER_THEMES.includes(eff)) ? eff : 'xuan'
+      el.dataset.paper = paperKey
       el.dataset.indent = S.ui.firstLineIndent !== false ? '1' : '0'
       el.dataset.grain = S.ui.paperGrain !== false ? '1' : '0'
       try {
         const sp = typeof styleProfileActive === 'function' ? styleProfileActive() : null
         el.dataset.tableStyle = (sp && sp.tables && sp.tables.style) || 'grid'
       } catch { el.dataset.tableStyle = 'grid' }
-      if (S.ui.paperTheme === 'auto-time' && el.dataset) el.dataset.paperAutoTime = eff
+      if (S.ui.paperTheme === 'auto-time' && el.dataset) el.dataset.paperAutoTime = paperKey
       try { applyLocaleDom(el) } catch { /* ignore */ }
     }
 
@@ -484,22 +486,20 @@
       return v
     }
 
-    /** 纸面主题：auto 跟随宿主明暗；warm / xuan 强制浅色；ink 强制深色（灯下墨）；auto-time 白天宣纸衬线、夜间灯下墨。 */
+    /** 纸面主题（批次 8）：八种纸色（宣纸 / 暖纸 / 象牙白 / 竹青 / 藕荷 / 古卷 / 灯下墨 / 夜读蓝）+ 两种自动模式（跟随宿主 / 时段自动）。 */
     function setPaperTheme(next) {
-      const v = ['warm', 'xuan', 'ink', 'auto-time'].includes(next) ? next : 'auto'
+      const v = WD_PAPER_THEME_VALUES.includes(next) ? next : 'auto'
       if (S.ui.paperTheme === v) return
       S.ui.paperTheme = v
       saveAppPrefs({ paperTheme: v })
       saveUiPrefs()
       if (typeof applyHostTheme === 'function') applyHostTheme()
       applyAppearance()
-      let msg = '纸面主题：跟随宿主'
-      if (v === 'ink') msg = '纸面主题：灯下墨'
-      else if (v === 'xuan') msg = '纸面主题：宣纸衬线'
-      else if (v === 'warm') msg = '纸面主题：暖纸'
-      else if (v === 'auto-time') {
+      const names = { xuan: '宣纸', warm: '暖纸', ivory: '象牙白', bamboo: '竹青', lotus: '藕荷', gujuan: '古卷', ink: '灯下墨', nightblue: '夜读蓝' }
+      let msg = names[v] ? '纸面主题：' + names[v] : '纸面主题：跟随宿主'
+      if (v === 'auto-time') {
         const night = typeof isNightHour === 'function' ? isNightHour() : false
-        msg = night ? '纸面主题：时段自动 · 现在夜间，用灯下墨（06:00 起回到宣纸衬线）' : '纸面主题：时段自动 · 现在白天，用宣纸衬线（18:00 起转入灯下墨）'
+        msg = night ? '纸面主题：时段自动 · 现在夜间，用灯下墨（06:00 起回到宣纸）' : '纸面主题：时段自动 · 现在白天，用宣纸（18:00 起转入灯下墨）'
       }
       toast(msg)
     }

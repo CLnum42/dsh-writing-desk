@@ -39,11 +39,20 @@
       return h >= WD_NIGHT_FROM || h < WD_DAY_FROM
     }
 
-    /** 把 paperTheme 偏好解析成实际生效的纸面主题：'warm' | 'xuan' | 'ink' | 'auto'（跟随宿主明暗）。 */
+    /** 把 paperTheme 偏好解析成实际生效的纸色 key（xuan / warm / ivory / bamboo / lotus / gujuan / ink / nightblue）。
+     *  auto-time：18:00–06:00 灯下墨，其余宣纸；auto：跟随宿主明暗（宿主暗 → 灯下墨，亮 → 宣纸；宿主无可判定时看系统偏好）。 */
     function effectivePaperTheme(pref) {
       const v = pref === undefined ? (S && S.ui ? S.ui.paperTheme : 'xuan') : pref
       if (v === 'auto-time') return isNightHour() ? 'ink' : 'xuan'
-      return v
+      if (v === 'auto') {
+        let host = null
+        try { host = detectHostTheme() } catch { host = null }
+        if (!host) {
+          try { host = (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light' } catch { host = 'light' }
+        }
+        return host === 'dark' ? 'ink' : 'xuan'
+      }
+      return (typeof WD_PAPER_THEMES !== 'undefined' && WD_PAPER_THEMES.includes(v)) ? v : 'xuan'
     }
 
     let timeThemeTimer = null
@@ -72,15 +81,10 @@
       try {
         const de = document.documentElement
         if (!de || !de.setAttribute) return
-        // 外观里显式选过主题就以用户选择为准（ink = 灯下墨；warm / xuan = 浅色；auto-time 按当前时段取 ink 或 xuan），否则跟随宿主明暗
+        // 解析出生效纸色：深色纸色（ink / nightblue）切深色令牌，其余一律浅色；auto 已在 effectivePaperTheme 里按宿主明暗解析
         const pref = S && S.ui ? S.ui.paperTheme : 'auto'
         const eff = effectivePaperTheme(pref)
-        const forced = eff === 'ink' ? 'dark' : (eff === 'warm' || eff === 'xuan') ? 'light' : null
-        const next = forced || detectHostTheme()
-        if (!next) {
-          if (de.getAttribute('data-wd-theme')) de.removeAttribute('data-wd-theme')
-          return
-        }
+        const next = isDarkPaperTheme(eff) ? 'dark' : 'light'
         if (de.getAttribute('data-wd-theme') !== next) de.setAttribute('data-wd-theme', next)
       } catch { /* 保持 CSS 兜底 */ }
     }
@@ -89,7 +93,7 @@
       ensureTimeThemeWatch()
       if (themeObserver) return
       try {
-        themeObserver = new MutationObserver(() => applyHostTheme())
+        themeObserver = new MutationObserver(() => { try { applyHostTheme() } catch { /* ignore */ } try { if (typeof applyAppearance === 'function') applyAppearance() } catch { /* ignore */ } })
         themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] })
       } catch { themeObserver = null }
       const mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)')
