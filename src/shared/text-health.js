@@ -1,10 +1,10 @@
-// 本机文字体检 + 术语表：服务端（POST /projects/:id/lint）与客户端（术语表弹窗 / ④ 检查页）共用的纯函数。
+// 本机文字体检 + 统一用词：服务端（POST /projects/:id/lint）与客户端（统一用词弹窗 / ④ 检查页）共用的纯函数。
 // 约束：不要 import 任何模块，不要使用 DOM / Node API；调用方把扁平化后的章节列表传进来。
 
 export const TEXT_HEALTH_CATEGORY_LABELS = { terminology: '术语', punctuation: '标点', typo: '用字' }
 export const TEXT_HEALTH_CATEGORY_ORDER = ['terminology', 'punctuation', 'typo']
 
-/** 把术语表输入（数组或「术语 | 变体1, 变体2 | 备注」文本）规范成 [{ term, variants:[], note }]。 */
+/** 把统一用词输入（数组或「术语 | 变体1, 变体2 | 备注」文本）规范成 [{ term, variants:[], note }]。 */
 export function normalizeTerminology(input) {
   let rows = []
   if (Array.isArray(input)) rows = input
@@ -43,7 +43,7 @@ export function normalizeTerminology(input) {
   return out
 }
 
-/** 术语表 → 给 AI 偏好注入的一行行说明。 */
+/** 统一用词 → 给 AI 偏好注入的一行行说明。 */
 export function terminologyPromptLines(terms) {
   const list = normalizeTerminology(terms)
   return list.map(t => `- ${t.term}${t.variants.length ? `（避免写作：${t.variants.join('、')}）` : ''}${t.note ? `：${t.note}` : ''}`)

@@ -8,7 +8,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { STYLE_PRESETS, normalizeStyleProfile, resolveStyleProfile, layoutTokens, extractStyleProfileHeuristics, styleProfileSummary } from '../src/shared/style-profiles.js'
+import { STYLE_PRESETS, normalizeStyleProfile, normalizeStyleProfileLibrary, resolveStyleProfile, layoutTokens, extractStyleProfileHeuristics, styleProfileSummary } from '../src/shared/style-profiles.js'
 import { runAcademicChecks } from '../src/shared/academic-checks.js'
 import { SHORTCUT_ACTION_DEFS, eventShortcutCombo, normalizeShortcutCombo, formatShortcutCombo, sanitizeShortcutOverrides } from '../src/shared/shortcut-utils.js'
 import { buildDocx, normalizeDocxLayout } from '../src/docx.js'
@@ -31,6 +31,8 @@ const en = normalizeStyleProfile({ basedOn: 'en-journal-manuscript', layout: { b
 check('局部覆盖只改指定字段并 clamp 范围', en.layout.body.lineHeight === 1.8 && en.layout.body.sizePt === 13 && en.layout.lineNumbers === false && en.submission.anonymize === true && en.layout.body.eastAsia === '宋体')
 const bad = normalizeStyleProfile({ basedOn: 'bogus', layout: { body: { sizePt: 999 }, marginsMm: { top: -5 } }, citation: { style: 'nope' }, checks: { disabled: ['a', 'a', ''], ignoreWords: ['x', 'x'] } })
 check('非法输入被规范化 / 去重', bad.layout.body.sizePt === 24 && bad.layout.marginsMm.top === 5 && bad.citation.style === 'gb7714' && JSON.stringify(bad.checks.disabled) === JSON.stringify(['a']) && JSON.stringify(bad.checks.ignoreWords) === JSON.stringify(['x']), JSON.stringify({ s: bad.layout.body.sizePt, m: bad.layout.marginsMm.top, d: bad.checks.disabled }))
+const lib = normalizeStyleProfileLibrary([{ id: 'sp_a', name: 'A 刊', basedOn: 'zh-thesis' }, null, 'x', { id: 'sp_b', name: 'B 刊', basedOn: 'en-journal-manuscript' }])
+check('投稿格式列表：归一化 / 保留多套 / 丢弃非法项 / 上限 20 套', lib.length === 2 && lib[0].id === 'sp_a' && lib[0].layout.lineNumbers === false && lib[1].id === 'sp_b' && lib[1].layout.lineNumbers === true && normalizeStyleProfileLibrary(Array.from({ length: 25 }, (_, i) => ({ id: 'sp_' + i }))).length === 20)
 const wr = normalizeStyleProfile({ structure: { wordRange: { min: 1000, max: 5000 } } })
 check('structure.wordRange 被保留并 clamp', wr.structure.wordRange.min === 1000 && wr.structure.wordRange.max === 5000)
 check('resolveStyleProfile：未存 Profile 按 meta.docKind 推导', resolveStyleProfile({ meta: { docKind: '学术专著' } }).basedOn === 'scholarly-monograph' && resolveStyleProfile({ meta: { docKind: '基金申报书' } }).basedOn === 'cn-grant-proposal' && resolveStyleProfile({ meta: { docKind: '学位论文' } }).basedOn === 'zh-thesis')
@@ -153,8 +155,9 @@ const body = read('19r-body-flow.js')
 const exp = read('17-actions-export.js')
 const mod = read('18c-style-profile.js')
 const styles = read('01d-styles-paper-rich.js')
-check('设置中心：当前项目有「规范档案」面板并渲染 buildStyleProfileSettingsTab', settings.includes("['style-profile', '规范档案']") && settings.includes('buildStyleProfileSettingsTab()') && settings.includes('initialTab') && settings.includes("style: 'style-profile'"))
-check('规范页签：预设 / 导入导出 / 规则开关 / 忽略词 / 指南提取 / 保存', ['stylePresetSel', 'styleExportJson', 'styleImportJson', 'styleRuleToggle', 'styleIgnoreWordsInput', 'styleGuideText', 'styleGuideExtract', 'styleProfileSaveBtn'].every(k => mod.includes(k)))
+check('设置中心：当前项目有「投稿格式」面板并渲染 buildStyleProfileSettingsTab', settings.includes("['style-profile', '投稿格式']") && settings.includes('buildStyleProfileSettingsTab()') && settings.includes('initialTab') && settings.includes("style: 'style-profile'"))
+check('投稿格式页签：预设 / 导入导出 / 规则开关 / 忽略词 / 指南提取 / 保存', ['stylePresetSel', 'styleExportJson', 'styleImportJson', 'styleRuleToggle', 'styleIgnoreWordsInput', 'styleGuideText', 'styleGuideExtract', 'styleProfileSaveBtn'].every(k => mod.includes(k)))
+check('投稿格式：多套保存 / 改投切换 / 顶部指南入口 / 高级折叠 / 用途说明', ['styleProfilePick', 'styleProfileCopy', 'styleProfileDelete', 'styleProfileLibrary', 'styleGuideText', 'wd-style-full', 'wd-style-intro'].every(k => mod.includes(k)) && mod.includes('styleProfiles') && mod.includes('不会改动正文'))
 check('④ 检查栏接入规范检查区块（位于写作节奏之后、各节状态之前）', body.includes('renderAcademicChecksBlock()') && body.includes('rhythmBlock,\n          acBlock,') && body.indexOf('          acBlock,') < body.indexOf("wd-side-section wd-side-status"))
 check('规范检查块：分组折叠 / 定位 / 忽略 / 忽略本规则 / 投稿清单勾选', ['openAcademicChecksModal', 'acIgnoreRule', 'acIssueRow', '已确认', '忽略本规则'].every(k => mod.includes(k)))
 check('导出弹窗默认按项目 Profile 排版，传 layout.styleProfile，并支持本次临时换预设 / 回退旧模板', exp.includes("appPref('exportUseProfile', true)") && exp.includes('styleProfile: profileForExport()') && exp.includes('exportProfileSel') && exp.includes('exportUseProfile') && exp.includes('template: docxTemplate'))

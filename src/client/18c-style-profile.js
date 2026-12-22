@@ -1,4 +1,4 @@
-    /* ───────────────────────── #11 / #12 规范档案（Style Profile）与学术检查 ─────────────────────────
+    /* ───────────────────────── #11 / #12 投稿格式（Style Profile）与学术检查 ─────────────────────────
      * 规则引擎与预设来自 src/shared/academic-checks.js / style-profiles.js（构建时拼入同一闭包）。
      * 项目设置 → 规范与引用：编辑 / 预设 / 导入导出 / 粘贴指南提取。
      * ④ 全文右栏「检查」：规范检查分组列表（结构 / 引文 / 格式 / 文字 / 投稿清单），可定位、忽略、改规则。
@@ -41,7 +41,7 @@
     function styleProfileActive() {
       try {
         const proj = S.data.project || {}
-        // #8 应用设置：项目没有显式保存规范档案时，可使用应用默认预设（否则按项目体裁自动推导）
+        // #8 应用设置：项目没有显式保存投稿格式时，可使用应用默认预设（否则按项目体裁自动推导）
         if (!proj.styleProfile && typeof appPref === 'function') {
           const preset = String(appPref('defaultStylePreset', '') || '')
           if (preset && typeof STYLE_PRESETS !== 'undefined' && STYLE_PRESETS.some(x => x.id === preset)) return normalizeStyleProfile({ basedOn: preset })
@@ -51,13 +51,52 @@
     }
 
     function styleProfileSummaryLine(p) {
-      try { const s = styleProfileSummary(p); return `${s.preset || ''} · ${s.citation} · ${s.body}${s.lineNumbers ? ' · 行号' : ''}${s.anonymize ? ' · 匿名' : ''}` } catch { return '' }
+      try {
+        const s = styleProfileSummary(p)
+        const presetLabel = (typeof STYLE_PRESETS !== 'undefined' && (STYLE_PRESETS.find(x => x.id === s.preset) || {}).label) || s.preset || ''
+        return `${s.name || presetLabel} · ${s.citation} · ${s.body}${s.lineNumbers ? ' · 行号' : ''}${s.anonymize ? ' · 匿名' : ''}`
+      } catch { return '' }
     }
 
-    async function styleProfileSaveToProject(profile, okMsg = '规范档案已保存') {
+    /** 项目内保存的投稿格式列表；旧项目只有 styleProfile 时把它作为唯一一份。 */
+    function styleProfileLibraryOf(proj) {
+      const active = styleProfileActive() || normalizeStyleProfile({})
+      let list = []
+      if (proj && Array.isArray(proj.styleProfiles)) {
+        for (const raw of proj.styleProfiles) {
+          if (!raw || typeof raw !== 'object') continue
+          try { list.push(normalizeStyleProfile(raw)) } catch { /* ignore invalid */ }
+        }
+      }
+      if (!list.length) return [active]
+      const hit = list.findIndex(p => p.id === active.id)
+      if (hit >= 0) list[hit] = active
+      else list.unshift(active)
+      return list
+    }
+
+    let styleProfileIdSeq = 0
+    function styleProfileNewId() {
+      styleProfileIdSeq++
+      return 'sp_' + Date.now().toString(36) + styleProfileIdSeq.toString(36)
+    }
+
+    async function styleProfileSaveToProject(profile, okMsg = '投稿格式已保存', profileList) {
       const proj = S.data.project
       if (!proj) return null
-      const r = await api(`/projects/${proj.id}`, { method: 'PATCH', body: { styleProfile: profile } })
+      const normalized = normalizeStyleProfile(profile)
+      let list
+      if (Array.isArray(profileList)) list = profileList.filter(p => p && typeof p === 'object').map(p => normalizeStyleProfile(p))
+      else if (Array.isArray(proj.styleProfiles)) list = proj.styleProfiles.filter(p => p && typeof p === 'object').map(p => normalizeStyleProfile(p))
+      else list = []
+      if (!list.length) list = [normalized]
+      const hit = list.findIndex(p => p.id === normalized.id)
+      if (hit >= 0) list[hit] = normalized
+      else list.push(normalized)
+      list = typeof normalizeStyleProfileLibrary === 'function'
+        ? normalizeStyleProfileLibrary(list)
+        : list
+      const r = await api(`/projects/${proj.id}`, { method: 'PATCH', body: { styleProfile: normalized, styleProfiles: list } })
       const fresh = r && r.project
       if (fresh) {
         S.data.project = { ...S.data.project, ...fresh }
@@ -92,10 +131,14 @@
       const proj = S.data.project
       const frag = h('div', { class: 'wd-set-tab wd-style-tab' })
       if (!proj) {
-        frag.appendChild(h('div', { class: 'wd-data-note' }, ic('warn', 14), h('span', null, '当前没有打开写作项目；请先进入项目再配置规范档案。')))
+        frag.appendChild(h('div', { class: 'wd-data-note' }, ic('warn', 14), h('span', null, '当前没有打开写作项目；请先进入项目再配置投稿格式。')))
         return frag
       }
-      let draft = styleProfileActive() || normalizeStyleProfile({})
+      const initialActive = styleProfileActive() || normalizeStyleProfile({})
+      let profiles = styleProfileLibraryOf(proj)
+      let activeIndex = profiles.findIndex(p => p.id === initialActive.id)
+      if (activeIndex < 0) { profiles.unshift(initialActive); activeIndex = 0 }
+      let draft = normalizeStyleProfile(profiles[activeIndex] || {})
       let extractedNote = ''
       let extractedFound = []
       const status = h('div', { class: 'wd-form-hint' })
@@ -114,7 +157,53 @@
           return sel
         }
 
-        frag.appendChild(h('div', { class: 'wd-set-note' }, '内置中文期刊 / 英文期刊 / 国内基金申报 / 学术专著 / 中文学位论文五类预设；可粘贴作者指南提取字段后微调。仅影响当前项目。'))
+        frag.appendChild(h('div', { class: 'wd-set-note wd-style-intro', dataset: { styleProfileIntro: '1' } },
+          '只用于两件事：Word 导出排版，以及 ④ 全文里的投稿前检查。不会改动正文。换期刊时，粘贴新的作者指南重新整理，或切换到已保存的投稿格式。'))
+
+        // 可保存多套投稿格式，改投期刊时直接切换；选中哪套，下方就编辑哪套。
+        const rememberDraft = () => { if (profiles[activeIndex]) profiles[activeIndex] = normalizeStyleProfile(draft) }
+        const libSel = h('select', { class: 'wd-input', dataset: { styleProfilePick: '1' }, 'aria-label': '切换已保存的投稿格式' },
+          profiles.map((p, i) => h('option', { value: String(i) }, `${p.name || '投稿格式 ' + (i + 1)}${i === activeIndex ? ' · 正在编辑' : ''}`)))
+        libSel.value = String(activeIndex)
+        libSel.addEventListener('change', () => {
+          const i = Number(libSel.value)
+          if (!Number.isInteger(i) || !profiles[i] || i === activeIndex) return
+          rememberDraft()
+          activeIndex = i
+          draft = normalizeStyleProfile(profiles[i])
+          extractedNote = ''
+          extractedFound = []
+          paint()
+          setStatus(`已载入「${draft.name || '投稿格式'}」；点「保存并使用」后生效。`)
+        })
+        const copyBtn = h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { styleProfileCopy: '1' }, title: '保留当前格式，再生成一份可改名的副本，用于另一家期刊', onClick: () => {
+          rememberDraft()
+          const base = normalizeStyleProfile(draft)
+          const copy = normalizeStyleProfile({ ...base, id: styleProfileNewId(), name: (base.name || '投稿格式') + ' · 副本' })
+          profiles.push(copy)
+          activeIndex = profiles.length - 1
+          draft = copy
+          extractedNote = ''
+          extractedFound = []
+          paint()
+          setStatus('已复制一份投稿格式；改名后点「保存并使用」。')
+        } }, '另存为副本')
+        const delBtn = h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { styleProfileDelete: '1' }, disabled: profiles.length <= 1, title: profiles.length <= 1 ? '至少保留一套投稿格式' : '删除正在编辑的这套，保存后生效', onClick: () => {
+          if (profiles.length <= 1) return
+          profiles.splice(activeIndex, 1)
+          activeIndex = Math.max(0, Math.min(activeIndex, profiles.length - 1))
+          draft = normalizeStyleProfile(profiles[activeIndex])
+          extractedNote = ''
+          extractedFound = []
+          paint()
+          setStatus('已删除这套投稿格式（尚未保存）；至少保留一套。')
+        } }, '删除这份')
+        const activeSaved = styleProfileActive()
+        frag.appendChild(h('div', { class: 'wd-style-lib', dataset: { styleProfileLibrary: '1' } },
+          h('div', { class: 'wd-data-section-t' }, '投稿格式（改投时切换）'),
+          h('div', { class: 'wd-set-inline wd-style-lib-row' }, libSel, copyBtn, delBtn),
+          h('div', { class: 'wd-data-sub' }, `当前已保存并用于导出：${activeSaved && activeSaved.name || '未命名'}。选中的格式要保存后才生效。`),
+        ))
 
         const presetSel = selIn(draft.basedOn, STYLE_PRESETS.map(p => [p.id, p.label]), { stylePresetSel: '1' }, v => {
           const base = normalizeStyleProfile({ basedOn: v })
@@ -125,10 +214,11 @@
           draft = base
           extractedNote = ''
           paint()
-          setStatus('已切换预设，点击下方「保存规范档案」生效。')
+          setStatus('已切换预设，点击下方「保存投稿格式」生效。')
         })
         const presetDesc = (STYLE_PRESETS.find(p => p.id === draft.basedOn) || STYLE_PRESETS[0] || {}).desc || ''
-        frag.appendChild(h('div', { class: 'wd-set-field' }, h('label', null, '起点预设'), presetSel, h('div', { class: 'wd-data-sub' }, presetDesc)))
+        const presetField = h('div', { class: 'wd-set-field' }, h('label', null, '起点预设'), presetSel, h('div', { class: 'wd-data-sub' }, presetDesc))
+        frag.appendChild(presetField)
 
         const fileIn = h('input', { type: 'file', accept: '.json,application/json', style: { display: 'none' }, onChange: e => {
           const f = e.target.files && e.target.files[0]
@@ -139,13 +229,13 @@
             try {
               const obj = JSON.parse(String(rd.result || ''))
               draft = normalizeStyleProfile(obj)
-              extractedNote = '已导入 JSON 档案；请核对后保存。'
+              extractedNote = '已导入 JSON 投稿格式；请核对后保存。'
               paint()
-            } catch (err) { setStatus('导入失败：不是有效的 Profile JSON（' + (err && err.message ? err.message : '解析错误') + '）', 'wd-err-text') }
+            } catch (err) { setStatus('导入失败：不是有效的投稿格式 JSON（' + (err && err.message ? err.message : '解析错误') + '）', 'wd-err-text') }
           }
           rd.readAsText(f)
         } })
-        frag.appendChild(h('div', { class: 'wd-set-actions', style: { justifyContent: 'flex-start', flexWrap: 'wrap', margin: '4px 0 8px' } },
+        const presetActions = h('div', { class: 'wd-set-actions', style: { justifyContent: 'flex-start', flexWrap: 'wrap', margin: '4px 0 8px' } },
           h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { styleResetPreset: '1' }, onClick: () => {
             draft = normalizeStyleProfile({ basedOn: draft.basedOn })
             extractedNote = ''
@@ -155,12 +245,13 @@
           h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { styleExportJson: '1' }, onClick: () => styleProfileDownloadJson(draft) }, ic('download', 12), '导出 JSON'),
           h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { styleImportJson: '1' }, onClick: () => fileIn.click() }, ic('upload', 12), '导入 JSON'),
           fileIn,
-        ))
+        )
+        frag.appendChild(presetActions)
 
         // ── 基本
-        frag.appendChild(h('div', { class: 'wd-data-section-t' }, '档案名称与来源'))
+        frag.appendChild(h('div', { class: 'wd-data-section-t' }, '格式名称与来源'))
         frag.appendChild(h('div', { class: 'wd-set-grid2' },
-          mkField('档案名称', textIn(draft.name, { styleNameInput: '1' }, v => { draft.name = v }, '如：某学报 2026 投稿规范')),
+          mkField('格式名称', textIn(draft.name, { styleNameInput: '1' }, v => { draft.name = v }, '如：某学报 2026 投稿规范')),
           mkField('来源说明 / 依据', textIn(draft.sourceNote, { styleSourceNoteInput: '1' }, v => { draft.sourceNote = v }, '如：作者须知 2026-03 §2.3')),
         ))
         frag.appendChild(h('div', { class: 'wd-data-sub' }, `体裁 genre：${draft.genre} · 按预设自动确定（不直接编辑）。`))
@@ -295,8 +386,10 @@
           onChange: e => { draft.checks.ignoreWords = String(e.target.value || '').split(/\n/).map(s => s.trim()).filter(Boolean) },
         })))
 
-        // ── 粘贴指南提取
-        frag.appendChild(h('div', { class: 'wd-data-section-t' }, '粘贴作者指南 / 申报说明 → 提取字段（AI 辅助 + 人工确认）'))
+        // ── 粘贴指南提取（放在最上面，作为最常用的开始方式）
+        const guideSection = h('div', { class: 'wd-style-guide' })
+        guideSection.appendChild(h('div', { class: 'wd-data-section-t' }, '从作者指南开始：粘贴文字 → AI 整理成投稿格式'))
+        guideSection.appendChild(h('div', { class: 'wd-data-sub' }, '把期刊的作者须知、学校的论文格式要求或基金申报说明里有用的那段文字粘贴到这里；AI 会连同本地规则整理成下面的设置，整理完先核对，保存后才生效。网页请先把正文复制成文字，写作台不会自动抓取网页。'))
         const guideIn = h('textarea', {
           class: 'wd-input wd-form-textarea', rows: 4, dataset: { styleGuideText: '1' },
           placeholder: '把期刊的作者须知、学校的论文格式要求或基金申报说明粘贴到这里，例如：摘要 150–300 字，关键词 3–5 个，正文宋体小四，1.5 倍行距，首行缩进 2 字符……',
@@ -323,30 +416,53 @@
           } catch (err) {
             setStatus('提取失败：' + (err && err.message ? err.message : '未知错误'), 'wd-err-text')
           } finally { btn.disabled = false; btn.textContent = old }
-        } }, ic('spark', 12), '提取字段（AI / 本地规则）')
-        frag.appendChild(guideIn)
-        frag.appendChild(h('div', { class: 'wd-set-actions', style: { justifyContent: 'flex-start', margin: '4px 0 6px' } }, extractBtn))
+        } }, ic('spark', 12), '整理成当前投稿格式（AI / 本地规则）')
+        guideSection.appendChild(guideIn)
+        guideSection.appendChild(h('div', { class: 'wd-set-actions', style: { justifyContent: 'flex-start', margin: '4px 0 6px' } }, extractBtn))
         if (extractedNote || extractedFound.length) {
-          frag.appendChild(h('div', { class: 'wd-data-sub' }, `${extractedNote}${extractedFound.length ? ` 命中：${extractedFound.join('、')}。` : ''}`))
+          guideSection.appendChild(h('div', { class: 'wd-data-sub' }, `${extractedNote}${extractedFound.length ? ` 命中：${extractedFound.join('、')}。` : ''}`))
         }
+        frag.appendChild(guideSection)
 
-        frag.appendChild(h('div', { class: 'wd-set-actions' },
+        const saveActions = h('div', { class: 'wd-set-actions' },
           h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { styleProfileSaveBtn: '1' }, onClick: async e => {
             const btn = e.currentTarget
             btn.disabled = true
-            setStatus('正在保存规范档案…')
+            setStatus('正在保存投稿格式…')
             try {
               const normalized = normalizeStyleProfile(draft)
-              await styleProfileSaveToProject(normalized, '规范档案已保存（检查与 Word 导出将使用这份档案）')
-              setStatus('规范档案已保存', 'wd-ok-text')
+              profiles[activeIndex] = normalized
+              await styleProfileSaveToProject(normalized, '投稿格式已保存（Word 导出与投稿前检查都会使用这份）', profiles)
               draft = normalized
+              paint()
+              setStatus('投稿格式已保存', 'wd-ok-text')
             } catch (err) {
               setStatus((err && err.message) || '保存失败', 'wd-err-text')
             }
             btn.disabled = false
-          } }, ic('check', 13), '保存规范档案'),
+          } }, ic('check', 13), '保存并使用'),
           h('button', { class: 'wd-btn', type: 'button', onClick: () => { closeModal(true); if (typeof openProjectSettings === 'function') openProjectSettings() } }, '项目信息（作者 / 摘要 / 关键词）…'),
-        ))
+        )
+        frag.appendChild(saveActions)
+
+        // 常用入口只留「切换 / 指南整理 / 保存」；完整字段收进默认折叠的高级区块。
+        const kids = Array.from(frag.children)
+        const topNodes = new Set([kids.find(n => n.dataset && n.dataset.styleProfileIntro === '1'), summaryBox,
+          kids.find(n => n.dataset && n.dataset.styleProfileLibrary === '1'), presetField, guideSection, saveActions].filter(Boolean))
+        const detailNodes = kids.filter(n => !topNodes.has(n))
+        const detailsEl = h('details', { class: 'wd-set-adv wd-style-full' },
+          h('summary', null, '完整格式与检查设置（高级，通常不用改）'),
+          h('div', { class: 'wd-style-full-body' }, ...detailNodes),
+        )
+        frag.replaceChildren(
+          kids.find(n => n.dataset && n.dataset.styleProfileIntro === '1'),
+          summaryBox,
+          kids.find(n => n.dataset && n.dataset.styleProfileLibrary === '1'),
+          presetField,
+          guideSection,
+          detailsEl,
+          saveActions,
+        )
       }
 
       function setStatus(text, cls = 'wd-form-hint') {
@@ -405,7 +521,7 @@
       const next = normalizeStyleProfile(p)
       next.checks.disabled = [...new Set([...(next.checks.disabled || []), it.ruleId])]
       try {
-        await styleProfileSaveToProject(next, `已忽略规则：${AC_RULE_LABELS[it.ruleId] || it.ruleId}（可在 设置 → 规范与引用 重新开启）`)
+        await styleProfileSaveToProject(next, `已忽略规则：${AC_RULE_LABELS[it.ruleId] || it.ruleId}（可在 设置 → 当前项目 → 投稿格式 重新开启）`)
       } catch (e) { toast('保存失败：' + ((e && e.message) || '未知错误'), 'err') }
     }
 
@@ -450,7 +566,7 @@
           isCheck ? h('label', { class: 'wd-ac-checkmark', title: '人工确认项' }, h('input', { type: 'checkbox', checked, onChange: e => { st.checked[it.ruleId] = e.target.checked } }), ' 已确认') : null,
           action ? h('button', { class: 'wd-linkbtn', type: 'button', dataset: { acAct: 'locate' }, onClick: action }, '定位') : null,
           !opts.noIgnore ? h('button', { class: 'wd-linkbtn', type: 'button', title: '忽略这一条（仅本次会话）', onClick: () => { st.ignored[acIssueKey(it)] = true; if (opts.rerender) opts.rerender() } }, '忽略') : null,
-          !opts.noIgnore ? h('button', { class: 'wd-linkbtn', type: 'button', title: `在规范档案里关闭这条规则（${it.ruleId}）`, onClick: () => acIgnoreRule(it) }, '忽略本规则') : null,
+          !opts.noIgnore ? h('button', { class: 'wd-linkbtn', type: 'button', title: `在投稿格式里关闭这条规则（${it.ruleId}）`, onClick: () => acIgnoreRule(it) }, '忽略本规则') : null,
         ),
       )
     }
@@ -469,7 +585,7 @@
         }, label)))
         const profile = res.profile || styleProfileActive() || {}
         const head = h('div', { class: 'wd-ac-modal-head' },
-          h('div', { class: 'wd-ac-modal-sum' }, `规范档案：${profile.name || '未命名'} · 阻塞 ${res.counts.block || 0} · 提醒 ${res.counts.warn || 0} · 提示 ${res.counts.info || 0}`),
+          h('div', { class: 'wd-ac-modal-sum' }, `投稿格式：${profile.name || '未命名'} · 阻塞 ${res.counts.block || 0} · 提醒 ${res.counts.warn || 0} · 提示 ${res.counts.info || 0}`),
           h('span', { class: 'grow' }),
           seg,
         )
@@ -488,7 +604,7 @@
         width: 860,
         content: box,
         footer: [
-          h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => { closeModal(true); if (typeof openSettingsPanel === 'function') openSettingsPanel('style-profile') } }, ic('settings', 12), '编辑规范档案…'),
+          h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => { closeModal(true); if (typeof openSettingsPanel === 'function') openSettingsPanel('style-profile') } }, ic('settings', 12), '编辑投稿格式…'),
           h('span', { class: 'grow' }),
           h('button', { class: 'wd-btn', type: 'button', onClick: () => { paint(); if (rootEl && rootEl.querySelector('[data-region="body-checks"]')) refreshRegion('body-checks') } }, ic('refresh', 13), '重新检查'),
           h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭'),
@@ -512,14 +628,14 @@
         h('span', null, '规范检查'),
         h('span', { class: 'wd-side-count' + (res.counts.total ? ' is-warn' : '') }, String(res.counts.total)),
         h('span', { class: 'grow' }),
-        h('button', { class: 'wd-linkbtn', type: 'button', title: '编辑项目规范档案（预设 / 字段 / 规则开关 / 粘贴指南提取）', onClick: () => { if (typeof openSettingsPanel === 'function') openSettingsPanel('style-profile') } }, '规范'),
+        h('button', { class: 'wd-linkbtn', type: 'button', title: '编辑项目投稿格式（预设 / 字段 / 规则开关 / 粘贴指南提取）', onClick: () => { if (typeof openSettingsPanel === 'function') openSettingsPanel('style-profile') } }, '投稿格式'),
         h('button', { class: 'wd-linkbtn', type: 'button', title: '按类别查看全部规范检查问题', onClick: () => openAcademicChecksModal('all') }, '查看全部'),
       )
       const kids = [head,
-        h('div', { class: 'wd-ac-profile-line', title: styleProfileSummaryLine(profile) }, `${profile.name || '未命名档案'} · ${profile.genre || ''} · 阻塞 ${res.counts.block || 0} · 提醒 ${res.counts.warn || 0} · 提示 ${res.counts.info || 0}${res.hiddenCount ? ` · 已忽略 ${res.hiddenCount}` : ''}`),
+        h('div', { class: 'wd-ac-profile-line', title: styleProfileSummaryLine(profile) }, `${profile.name || '未命名投稿格式'} · ${profile.genre || ''} · 阻塞 ${res.counts.block || 0} · 提醒 ${res.counts.warn || 0} · 提示 ${res.counts.info || 0}${res.hiddenCount ? ` · 已忽略 ${res.hiddenCount}` : ''}`),
       ]
       if (!res.groups.length) {
-        kids.push(h('div', { class: 'wd-side-ok' }, ic('check', 12), h('span', null, '规范档案下的结构、引文、格式与投稿清单检查均无问题')))
+        kids.push(h('div', { class: 'wd-side-ok' }, ic('check', 12), h('span', null, '投稿格式下的结构、引文、格式与投稿清单检查均无问题')))
       } else {
         for (const g of res.groups) {
           const collapsed = !!st.collapsed[g.key]

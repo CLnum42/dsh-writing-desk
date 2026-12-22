@@ -12,7 +12,7 @@ import { summarizeWritingStats } from '../shared/writing-stats.js'
 import { sanitizeNoteOrder, sanitizeNoteRank } from '../note-order.js'
 import { migrateLegacyTopics } from '../legacy-topics.js'
 import { normalizeTerminology } from '../shared/text-health.js'
-import { normalizeStyleProfile } from '../shared/style-profiles.js'
+import { normalizeStyleProfile, normalizeStyleProfileLibrary } from '../shared/style-profiles.js'
 import { normalizeAiThreads } from '../ai-threads.js'
 
 const ROOT_COLLECTION_NAME = '写作项目'
@@ -239,7 +239,7 @@ export function createMetaHandlers(shared) {
     async patchProject(id, body) {
       return store.withProject(id, async () => {
         const project = mustProject(id)
-        const contentFields = ['name', 'docTitle', 'subtitle', 'citationStyle', 'includeSubcollections', 'model', 'noteOrder', 'noteRank', 'aiTone', 'aiTerminology', 'terminology', 'styleProfile', 'meta']
+        const contentFields = ['name', 'docTitle', 'subtitle', 'citationStyle', 'includeSubcollections', 'model', 'noteOrder', 'noteRank', 'aiTone', 'aiTerminology', 'terminology', 'styleProfile', 'styleProfiles', 'meta']
         const touchesContent = contentFields.some(k => Object.prototype.hasOwnProperty.call(body, k))
         const unarchiving = Object.prototype.hasOwnProperty.call(body, 'archivedAt') && body.archivedAt === null
         if (project.archivedAt && touchesContent && !unarchiving) {
@@ -275,6 +275,7 @@ export function createMetaHandlers(shared) {
         } else if (body.styleProfilePreset && typeof body.styleProfilePreset === 'string') {
           project.styleProfile = normalizeStyleProfile({ basedOn: body.styleProfilePreset })
         }
+        if (Array.isArray(body.styleProfiles)) project.styleProfiles = normalizeStyleProfileLibrary(body.styleProfiles)
         // 项目信息（体裁 / 作者 / 机构 / 关键词 / 摘要 / 基金 / 计划完成日期 / 全书目标字数）：跨设置弹窗与导出复用
         if (body.meta && typeof body.meta === 'object' && !Array.isArray(body.meta)) {
           const m = { ...(project.meta || {}) }

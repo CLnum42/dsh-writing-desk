@@ -179,7 +179,7 @@ export function runAcademicChecks(input = {}) {
       const titlesAll = flat.map(x => String(x.node.title || '')).join(' ').toLowerCase()
       const missing = recommended.filter(name => !titlesAll.includes(String(name).toLowerCase()))
       if (missing.length) {
-        push('structure', 'info', 'structure.sections.recommended', `建议章节结构可能缺少 ${missing.length} 项`, `当前大纲未出现：${missing.join('、')}。若体裁需要可补入，否则可在规范档案里调整建议清单。`, { action: 'style-profile' })
+        push('structure', 'info', 'structure.sections.recommended', `建议章节结构可能缺少 ${missing.length} 项`, `当前大纲未出现：${missing.join('、')}。若体裁需要可补入，否则可在投稿格式里调整建议清单。`, { action: 'style-profile' })
       }
     }
   }

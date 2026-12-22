@@ -58,8 +58,8 @@
       ] },
       { id: 'project', label: '当前项目', items: [
         ['project-info', '项目信息'],
-        ['style-profile', '规范档案'],
-        ['terminology', '术语表'],
+        ['style-profile', '投稿格式'],
+        ['terminology', '统一用词（可选）'],
         ['project-ai', 'AI 偏好'],
       ] },
       { id: 'data', label: '数据', items: [['backup', '备份与同步']] },
@@ -118,12 +118,12 @@
       { panel: 'writing', label: '新建章节默认目标字数', text: '目标字数 章节 字数', key: 'writing.defaultChapterTarget' },
       { panel: 'writing', label: '居中滚动（打字机）', text: '专注 打字机 居中 滚动', key: 'writing.focusTypewriter' },
       { panel: 'writing', label: '弱化其他段落', text: '专注 弱化 段落 降噪', key: 'writing.focusDim' },
-      { panel: 'checks', label: '默认 Style Profile 预设', text: '规范 档案 预设 默认', key: 'checks.defaultStylePreset' },
+      { panel: 'checks', label: '默认投稿格式预设', text: '投稿 格式 预设 默认 Style Profile', key: 'checks.defaultStylePreset' },
       { panel: 'checks', label: '术语不一致', text: '文字体检 术语 规则', key: 'checks.lintRule.terminology' },
       { panel: 'checks', label: '中文标点与重复标点', text: '文字体检 标点 规则', key: 'checks.lintRule.punctuation' },
       { panel: 'checks', label: '常见重复用字', text: '文字体检 用字 重复 规则', key: 'checks.lintRule.typo' },
       { panel: 'checks', label: '忽略词', text: '文字体检 忽略词 lintIgnoreWords', key: 'checks.ignoreWords' },
-      { panel: 'checks', label: '术语表', text: '术语 词汇 术语表 glossary terminology' },
+      { panel: 'checks', label: '统一用词', text: '术语 词汇 统一用词 glossary terminology' },
       { panel: 'assistant', label: '默认模型', text: '助手 AI 模型 默认', key: 'assistant.defaultModel' },
       { panel: 'assistant', label: '默认学术语气', text: '助手 AI 语气 学术 默认', key: 'assistant.tone' },
       { panel: 'assistant', label: '默认术语与人名偏好', text: '助手 AI 术语 人名 偏好', key: 'assistant.terminology' },
@@ -133,8 +133,8 @@
       { panel: 'assistant', label: '项目级助手工作区', text: '工作区 助手 回退 旧入口', key: 'assistant.workspaceV2' },
       { panel: 'assistant', label: 'AI 任务记录', text: '任务 记录 模型调用' },
       { panel: 'export', label: '默认导出格式', text: '导出 word docx markdown md 格式', key: 'export.format' },
-      { panel: 'export', label: '默认导出范围', text: '导出 范围 整书 当前章节 所选章节', key: 'export.scope' },
-      { panel: 'export', label: '按项目规范档案排版', text: '导出 排版 profile 规范', key: 'export.useProfile' },
+      { panel: 'export', label: '默认导出范围', text: '导出 范围 全文 当前章节 所选章节', key: 'export.scope' },
+      { panel: 'export', label: '按项目投稿格式排版', text: '导出 排版 profile 规范', key: 'export.useProfile' },
       { panel: 'export', label: '自动目录', text: '导出 目录 toc', key: 'export.toc' },
       { panel: 'export', label: '页脚页码', text: '导出 页码 页脚', key: 'export.pageNumbers' },
       { panel: 'export', label: '导出后自动打开', text: '导出 打开 自动', key: 'export.openAfter' },
@@ -153,8 +153,8 @@
       { panel: 'project-info', label: '立即同步文献', text: 'Zotero 同步 文献' },
       { panel: 'project-info', label: '归档项目', text: '归档 只读' },
       { panel: 'project-info', label: '移到回收站', text: '删除 回收站' },
-      { panel: 'style-profile', label: '规范档案', text: 'Style Profile 规范 预设 检查规则 版式 作者指南' },
-      { panel: 'terminology', label: '项目术语表', text: '术语 术语表 统一术语 误写 变体' },
+      { panel: 'style-profile', label: '投稿格式', text: 'Style Profile 投稿 预设 检查规则 版式 作者指南 期刊' },
+      { panel: 'terminology', label: '项目统一用词', text: '术语 统一用词 统一术语 误写 变体' },
       { panel: 'project-ai', label: '项目默认模型', text: 'AI 模型 项目 覆盖', key: 'project-ai.model' },
       { panel: 'project-ai', label: '长期学术语气', text: 'AI 语气 项目 覆盖' },
       { panel: 'project-ai', label: '术语与人名偏好', text: 'AI 术语 人名 项目 覆盖' },
@@ -566,7 +566,7 @@
 
       function buildChecks() {
         const frag = h('div')
-        const presetSel = h('select', { class: 'wd-input', dataset: { appDefaultStylePreset: '1' }, 'aria-label': '默认规范档案预设' })
+        const presetSel = h('select', { class: 'wd-input', dataset: { appDefaultStylePreset: '1' }, 'aria-label': '默认投稿格式预设' })
         presetSel.appendChild(h('option', { value: '' }, '按项目体裁自动推导（默认）'))
         if (typeof STYLE_PRESETS !== 'undefined') for (const pr of STYLE_PRESETS) presetSel.appendChild(h('option', { value: pr.id }, pr.label))
         const curPreset = String(appPref('defaultStylePreset', '') || '')
@@ -576,8 +576,8 @@
           saveAppPrefs({ defaultStylePreset: preset })
           noteSaved('规范与检查设置已保存')
         })
-        frag.appendChild(sec('默认规范档案', [
-          row('默认 Style Profile 预设', '', presetSel, 'checks.defaultStylePreset'),
+        frag.appendChild(sec('默认投稿格式', [
+          row('默认投稿格式预设', '', presetSel, 'checks.defaultStylePreset'),
         ]))
 
         const rules0 = appPref('lintRules', { terminology: true, punctuation: true, typo: true }) || {}
@@ -607,7 +607,7 @@
         })
 
         frag.appendChild(sec('本机文字体检', [
-          mkRule('terminology', '术语不一致', '按项目术语表检查统一用法'),
+          mkRule('terminology', '术语不一致', '按项目统一用词检查统一用法'),
           mkRule('punctuation', '中文标点与重复标点', '例如英文标点混用、重复标点'),
           mkRule('typo', '常见重复用字', '例如「的的」「了了」这类明显重复'),
           h('div', { class: 'wd-set-field', dataset: { settingKey: 'checks.ignoreWords' } },
@@ -618,7 +618,7 @@
 
         if (S.data.project) {
           frag.appendChild(sec('当前项目', [
-            h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { checksOpenTerminology: '1' }, onClick: () => go('terminology') }, ic('book', 13), '管理当前项目术语表…'),
+            h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { checksOpenTerminology: '1' }, onClick: () => go('terminology') }, ic('book', 13), '管理当前项目统一用词…'),
           ]))
         }
         return frag
@@ -738,14 +738,14 @@
         fmtSel.value = appPref('exportFormat', 'docx') === 'md' ? 'md' : 'docx'
         fmtSel.addEventListener('change', () => { saveAppPrefs({ exportFormat: fmtSel.value === 'md' ? 'md' : 'docx' }); noteSaved('导出默认设置已保存') })
         const scopeSel = h('select', { class: 'wd-input', dataset: { appExportScope: '1' } },
-          h('option', { value: 'all' }, '整书'),
+          h('option', { value: 'all' }, '全文'),
           h('option', { value: 'current' }, '当前章节'),
           h('option', { value: 'selected' }, '所选章节'),
         )
         scopeSel.value = ['all', 'current', 'selected'].includes(appPref('exportScope', 'all')) ? appPref('exportScope', 'all') : 'all'
         scopeSel.addEventListener('change', () => { saveAppPrefs({ exportScope: ['all', 'current', 'selected'].includes(scopeSel.value) ? scopeSel.value : 'all' }); noteSaved('导出默认设置已保存') })
 
-        const useProfileCk = sw(appPref('exportUseProfile', true) !== false, { appExportUseProfile: '1' }, '默认按项目 Style Profile 排版')
+        const useProfileCk = sw(appPref('exportUseProfile', true) !== false, { appExportUseProfile: '1' }, '默认按投稿格式排版')
         useProfileCk.addEventListener('change', () => { saveAppPrefs({ exportUseProfile: !!useProfileCk.checked }); noteSaved('导出默认设置已保存') })
         const tocCk = sw(appPref('exportToc', true) !== false, { appExportToc: '1' }, '默认生成自动目录')
         tocCk.addEventListener('change', () => { saveAppPrefs({ exportToc: !!tocCk.checked }); noteSaved('导出默认设置已保存') })
@@ -768,7 +768,7 @@
           row('默认导出范围', '', scopeSel, 'export.scope'),
         ]))
         frag.appendChild(sec('默认 Word 排版', [
-          row('按项目规范档案排版', '', useProfileCk, 'export.useProfile'),
+          row('按项目投稿格式排版', '', useProfileCk, 'export.useProfile'),
           row('自动目录', '', tocCk, 'export.toc'),
           row('页脚页码', '', pageCk, 'export.pageNumbers'),
         ]))
@@ -776,7 +776,7 @@
           row('导出后自动打开', '', openCk, 'export.openAfter'),
         ]))
         frag.appendChild(h('details', { class: 'wd-set-adv' },
-          h('summary', null, '高级：取消「按规范档案」时使用的旧模板'),
+          h('summary', null, '高级：取消「按投稿格式」时使用的旧模板'),
           h('div', { class: 'wd-set-field' }, tplSel),
         ))
         frag.appendChild(h('div', { class: 'wd-set-inline' },
@@ -932,12 +932,12 @@
         return frag
       }
 
-      /* ───────────── 当前项目 · 规范档案 / 术语表 / AI 偏好 ───────────── */
+      /* ───────────── 当前项目 · 投稿格式 / 统一用词 / AI 偏好 ───────────── */
 
       function buildStyleProfilePanel() {
         return typeof buildStyleProfileSettingsTab === 'function'
           ? buildStyleProfileSettingsTab()
-          : h('div', { class: 'wd-data-note' }, '规范档案组件未加载。')
+          : h('div', { class: 'wd-data-note' }, '投稿格式组件未加载。')
       }
 
       function buildTerminology() {
@@ -946,19 +946,20 @@
         const termCount = () => (typeof textLintTermsOfProject === 'function'
           ? textLintTermsOfProject().length
           : (Array.isArray(S.data.project?.terminology) ? S.data.project.terminology.length : 0))
-        const countEl = h('div', { class: 'wd-set-termcount' }, `当前项目共 ${termCount()} 条术语`)
+        const countEl = h('div', { class: 'wd-set-termcount' }, `已设置 ${termCount()} 条统一写法`)
         const openBtn = h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { aiOpenTerminology: '1' }, onClick: () => {
           if (typeof openTerminologyModal !== 'function') return
           openTerminologyModal({
             onSaved: list => {
               const n = Array.isArray(list) ? list.length : 0
-              countEl.textContent = `当前项目共 ${n} 条术语`
-              openBtn.textContent = `管理术语表（${n} 条）…`
-              noteSaved(`项目术语表已保存（${n} 条）`)
+              countEl.textContent = `已设置 ${n} 条统一写法`
+              openBtn.textContent = `管理统一用词（${n} 条）…`
+              noteSaved(`项目统一用词已保存（${n} 条）`)
             },
           })
-        } }, ic('book', 13), `管理术语表（${termCount()} 条）…`)
-        frag.appendChild(sec('术语表', [
+        } }, ic('book', 13), `管理统一用词（${termCount()} 条）…`)
+        frag.appendChild(h('div', { class: 'wd-data-sub' }, '可选。只检查你指定的固定写法：例如统一写「用户研究」，不要写成「使用者研究」。④ 全文的「检查」会提示不一致，AI 写作时也会沿用；不会自动改稿，没有要统一的写法就留空。'))
+        frag.appendChild(sec('统一用词', [
           countEl,
           h('div', { class: 'wd-set-inline' }, openBtn),
         ]))

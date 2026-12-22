@@ -1,8 +1,8 @@
-    /* ───────────────────────── 本机文字体检 + 术语表（#5 第二批） ─────────────────────────
+    /* ───────────────────────── 本机文字体检 + 统一用词（#5 第二批） ─────────────────────────
      *
      * 只读、不调用 AI：POST /projects/:id/lint 逐章扫描「术语不一致 / 中文标点 / 常见重复用字」。
      * ④ 全文右栏「检查」页签顶部显示体检摘要与 Top 问题，点击可跳到 ③ 章节并选中对应文字；
-     * 术语表（project.terminology）在弹窗里维护，保存后立刻重跑体检，也会作为 AI 术语偏好注入提示词。
+     * 统一用词（project.terminology）在弹窗里维护，保存后立刻重跑体检，也会作为 AI 术语偏好注入提示词。
      */
 
     let textLintState = null          // { projectId, loading, result, error }
@@ -115,7 +115,7 @@
         h('span', null, '本机文字体检'),
         res ? h('span', { class: 'wd-side-count' + (res.total ? ' is-warn' : '') }, String(res.total || 0)) : null,
         h('span', { class: 'grow' }),
-        h('button', { class: 'wd-linkbtn', type: 'button', title: '管理术语表：统一术语与常见异体 / 误写', onClick: () => openTerminologyModal() }, `术语表${termsCount ? ' ' + termsCount : ''}`),
+        h('button', { class: 'wd-linkbtn', type: 'button', title: '管理统一用词：统一术语与常见异体 / 误写', onClick: () => openTerminologyModal() }, `统一用词${termsCount ? ' ' + termsCount : ''}`),
         h('button', { class: 'wd-linkbtn', type: 'button', disabled: loading, title: '重新运行本机体检（只读，不调用 AI）', onClick: () => runTextLint() }, loading ? '体检中…' : '重新体检'),
       )
       const kids = [head]
@@ -125,7 +125,7 @@
         kids.push(h('div', { class: 'wd-lint-hint' }, loading ? '正在体检全稿正文（术语 / 标点 / 用字）…' : '进入本页后会自动做一次只读体检'))
       } else if (!res.total) {
         kids.push(h('div', { class: 'wd-side-ok' }, ic('check', 12), h('span', null,
-          termsCount ? '未发现术语不一致、中文标点或重复用字问题' : '未发现标点或重复用字问题；还没有术语表，可点「术语表」添加统一译名')))
+          termsCount ? '未发现术语不一致、中文标点或重复用字问题' : '未发现标点或重复用字问题；还没有统一用词，可点「统一用词」添加统一译名')))
       } else {
         const top = res.issues.slice(0, 4)
         kids.push(h('div', { class: 'wd-side-issues-list wd-lint-list' }, top.map(it => textLintIssueRow(it, true))))
@@ -150,7 +150,7 @@
         width: 820,
         content: box,
         footer: [
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => openTerminologyModal() }, '管理术语表…'),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => openTerminologyModal() }, '管理统一用词…'),
           h('button', { class: 'wd-btn wd-btn-primary', type: 'button', onClick: () => { runTextLint(); } }, ic('refresh', 13), '重新体检'),
           h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭'),
         ],
@@ -168,7 +168,7 @@
       const loading = !!(st && st.loading)
       const seg = h('div', { class: 'wd-seg', role: 'group', 'aria-label': '按类别筛选体检问题' })
       const counts = (res && res.counts) || {}
-      const defs = [['all', `全部 ${res ? res.total : 0}`], ['terminology', `术语 ${counts.terminology || 0}`], ['punctuation', `标点 ${counts.punctuation || 0}`], ['typo', `用字 ${counts.typo || 0}`]]
+      const defs = [['all', `全部 ${res ? res.total : 0}`], ['terminology', `用词 ${counts.terminology || 0}`], ['punctuation', `标点 ${counts.punctuation || 0}`], ['typo', `用字 ${counts.typo || 0}`]]
       for (const [k, label] of defs) {
         seg.appendChild(h('button', {
           class: 'wd-seg-btn' + (textLintFilter === k ? ' on' : ''), type: 'button', 'aria-pressed': textLintFilter === k ? 'true' : 'false',
@@ -177,9 +177,9 @@
       }
       const head = h('div', { class: 'wd-lint-modal-head' },
         seg,
-        h('span', { class: 'wd-form-hint' }, loading ? '正在体检…' : (res ? `检查了 ${res.checkedChapters || 0} 节有正文的章节 · 共 ${res.wordCount || 0} 字 · 术语表 ${res.termsCount || 0} 条` : '')),
+        h('span', { class: 'wd-form-hint' }, loading ? '正在体检…' : (res ? `检查了 ${res.checkedChapters || 0} 节有正文的章节 · 共 ${res.wordCount || 0} 字 · 统一用词 ${res.termsCount || 0} 条` : '')),
         h('span', { class: 'grow' }),
-        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => openTerminologyModal() }, '编辑术语表…'),
+        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => openTerminologyModal() }, '编辑统一用词…'),
       )
       let main
       if (!res) {
@@ -197,7 +197,7 @@
         head, main))
     }
 
-    /** 术语表编辑弹窗：每行 = 统一术语 + 常见异体 / 误写（逗号分隔）+ 备注。opts.onSaved(list) 在保存成功后回调。 */
+    /** 统一用词编辑弹窗：每行 = 统一术语 + 常见异体 / 误写（逗号分隔）+ 备注。opts.onSaved(list) 在保存成功后回调。 */
     function openTerminologyModal(opts) {
       if (!S.data.project) return
       const onSaved = opts && typeof opts.onSaved === 'function' ? opts.onSaved : null
@@ -207,18 +207,18 @@
       const addRow = (row) => {
         const r = row || { term: '', variants: '', note: '' }
         const inp = (val, ph, key, width) => h('input', { class: 'wd-input', type: 'text', value: val || '', placeholder: ph, style: { minWidth: width || '0' }, dataset: { termField: key } })
-        const termIn = inp(r.term, '统一术语，如：翻译研究', 'term', '150px')
-        const varIn = inp(r.variants, '异体 / 误写，逗号分隔，如：翻绎研究, 翻译学研究', 'variants')
+        const termIn = inp(r.term, '统一写法，如：翻译研究', 'term', '150px')
+        const varIn = inp(r.variants, '要避免的写法，逗号分隔，如：翻绎研究, 翻译学研究', 'variants')
         const noteIn = inp(r.note, '备注（可选），如：全文统一用这个译名', 'note', '160px')
-        const del = h('button', { class: 'wd-iconbtn', type: 'button', title: '删除这一条', 'aria-label': '删除这一条术语', onClick: () => rowEl.remove() }, ic('trash', 12))
+        const del = h('button', { class: 'wd-iconbtn', type: 'button', title: '删除这一条', 'aria-label': '删除这一条统一用词', onClick: () => rowEl.remove() }, ic('trash', 12))
         const rowEl = h('div', { class: 'wd-term-row' }, termIn, varIn, noteIn, del)
         rows.appendChild(rowEl)
         return termIn
       }
       draft.forEach(r => addRow(r))
       if (!draft.length) addRow(null)
-      const addBtn = h('button', { class: 'wd-btn wd-btn-sm', type: 'button', style: { marginTop: '6px' }, onClick: () => { const el = addRow(null); try { el.focus() } catch { /* ignore */ } } }, ic('plus', 12), '添加术语')
-      const saveBtn = h('button', { class: 'wd-btn wd-btn-primary', type: 'button' }, '保存术语表')
+      const addBtn = h('button', { class: 'wd-btn wd-btn-sm', type: 'button', style: { marginTop: '6px' }, onClick: () => { const el = addRow(null); try { el.focus() } catch { /* ignore */ } } }, ic('plus', 12), '添加一条')
+      const saveBtn = h('button', { class: 'wd-btn wd-btn-primary', type: 'button' }, '保存统一用词')
       saveBtn.addEventListener('click', async () => {
         const payload = []
         for (const rowEl of rows.querySelectorAll('.wd-term-row')) {
@@ -243,7 +243,7 @@
             const nextTerms = r && r.project && r.project.terminology ? r.project.terminology : payload
             try { onSaved(Array.isArray(nextTerms) ? nextTerms : payload) } catch { /* ignore */ }
           }
-          toast(`术语表已保存（${payload.length} 条），已重新体检`)
+          toast(`统一用词已保存（${payload.length} 条），已重新体检`)
         } catch (e) {
           status.className = 'wd-err-text'
           status.textContent = '保存失败：' + ((e && e.message) || String(e))
@@ -251,11 +251,11 @@
         }
       })
       showModal({
-        title: '术语表',
+        title: '统一用词（可选）',
         width: 860,
         guard: true,
         content: h('div', null,
-          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '每行填一条：左边是「统一术语」，中间是该术语的常见异体 / 误写 / 缩写（逗号分隔，正文里出现会被体检标出并建议统一），右边是备注（可选，会连同术语一起进入 AI 的术语偏好）。术语表按项目保存。'),
+          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '只用于检查你指定的固定写法：例如统一写「用户研究」，不要写「使用者研究」。正文体检会提示你写出的「要避免的写法」；这些写法也会作为 AI 写作偏好发送，让它沿用。它不会自动改稿；没有需要统一的写法可以留空。'),
           rows,
           addBtn,
           status,

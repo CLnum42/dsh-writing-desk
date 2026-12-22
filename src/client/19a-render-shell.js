@@ -363,29 +363,12 @@
       return modelSel
     }
 
-    /** 写作台菜单（顶栏设置齿轮与左上角品牌箭头共用）：设置 / 数据 / 侧栏 / 回到 Agent 模式。 */
-    function openWorkspaceMenu(anchor) {
-      const items = []
-      items.push({ label: '设置…', icon: 'settings', onClick: () => openSettingsPanel() })
-      items.push({ label: '备份与恢复…', icon: 'save', onClick: openDataPanel })
-      items.push({ divider: true })
-      items.push({
-        label: '自动收起 DSH 侧栏', icon: 'focus', checked: S.ui.shellOverlay !== false,
-        onClick: () => { if (typeof setShellOverlay === 'function') setShellOverlay(S.ui.shellOverlay === false) },
-      })
-      items.push({
-        label: '回到 Agent 模式', icon: 'left',
-        onClick: () => { if (typeof returnToAgentMode === 'function') returnToAgentMode() },
-      })
-      openMenu(anchor, items)
-    }
-
-    /** 顶栏设置按钮：一个安静的齿轮，和其余顶栏按钮排在同一行（不再浮在左下角）。 */
+    /** 顶栏设置按钮：直接打开设置中心，不再用下拉菜单承载全局入口（避免与「更多」重复）。 */
     function renderCornerSettings() {
       return h('button', {
         class: 'wd-iconbtn wd-settings-btn', type: 'button', dataset: { settingsBtn: '1' },
-        title: '设置', 'aria-label': '设置', 'aria-haspopup': 'menu',
-        onClick: e => openWorkspaceMenu(e.currentTarget),
+        title: '设置', 'aria-label': '设置',
+        onClick: () => openSettingsPanel(),
       }, ic('settings', 15))
     }
 
@@ -435,15 +418,11 @@
       // 专注模式按钮已移入 ③ 章节 / ④ 全文 / ② 大纲 的编辑器上工具栏（buildDocTopbar / 规划工具栏），
       // 与文档操作排在一起；顶栏右侧不再混入视图模式按钮。
 
-      // 「更多」按作用域分组：项目（项目设置：题目 / 副标题 / 默认引用样式 / Zotero）→ 外观（纸面主题 / 首行缩进 / 纸纹）→ 帮助（快捷键）→ 数据（回收站）。
-      // 引用样式的项目默认值只在「项目设置」里改；导出时在导出弹窗里单独选（仅本次导出），不再在「更多」里放第二套入口。
-      // 正文字体只随纸面主题（宣纸衬线 = 宋体，其余跟随界面字体），不再单独放「黑体 / 宋体」开关。
+      // 「更多」只放不常驻顶栏的低频命令；设置与备份统一从齿轮进入，项目设置从设置中心进入。
       const moreItems = []
       if (S.ui.view !== 'project') moreItems.push({ label: '刷新项目列表', icon: 'refresh', onClick: () => loadProjects() })
       if (S.data.project) {
         moreItems.push({ label: '快速跳转 / 命令…（⌥⌘K）', icon: 'search', onClick: () => openQuickJump('') })
-        moreItems.push({ divider: true })
-        moreItems.push({ label: '项目设置…', icon: 'book', onClick: () => openSettingsPanel('project-info') })
         moreItems.push({ divider: true })
         moreItems.push({ label: '快捷键一览', icon: 'note', onClick: openShortcutsModal })
         moreItems.push({ divider: true })
@@ -451,10 +430,8 @@
         moreItems.push({ label: '快捷键一览', icon: 'note', onClick: openShortcutsModal })
         moreItems.push({ divider: true })
       }
-      moreItems.push({ label: '设置…', icon: 'settings', onClick: () => openSettingsPanel() })
-      moreItems.push({ label: '备份与恢复…', icon: 'save', onClick: openDataPanel })
       moreItems.push({ label: '回收站', icon: 'trash', onClick: openTrashModal })
-      const moreBtn = h('button', { class: 'wd-iconbtn', type: 'button', title: '更多（快速跳转 / 项目设置 / 快捷键 / 设置 / 备份与恢复 / 回收站）', 'aria-label': '更多', 'aria-haspopup': 'menu', dataset: { moreBtn: '1' }, onClick: e => {
+      const moreBtn = h('button', { class: 'wd-iconbtn', type: 'button', title: '更多（快速跳转 / 快捷键 / 回收站）', 'aria-label': '更多', 'aria-haspopup': 'menu', dataset: { moreBtn: '1' }, onClick: e => {
         let anchor = e.currentTarget
         if (S.ui.historyOpen) { toggleHistory(false); anchor = rootEl && rootEl.querySelector('[data-more-btn]') }
         if (anchor) openMenu(anchor, moreItems)
@@ -464,13 +441,8 @@
       const brandEl = S.data.project
         ? h('button', { class: 'wd-brand wd-brand-home', type: 'button', title: '返回写作台首页（项目列表）', 'aria-label': '返回写作台首页', onClick: () => backHome() }, ...brandInner)
         : h('div', { class: 'wd-brand' }, ...brandInner)
-      const brandMenuBtn = h('button', {
-        class: 'wd-iconbtn wd-brand-menu-btn', type: 'button', title: '写作台菜单（设置 / 占满窗口 / 回到 Agent 模式）',
-        'aria-label': '写作台菜单', 'aria-haspopup': 'menu', dataset: { brandMenu: '1' },
-        onClick: e => openWorkspaceMenu(e.currentTarget),
-      }, ic('down', 11))
       return h('header', { class: 'wd-topbar' },
-        h('div', { class: 'wd-topbar-left' }, brandEl, brandMenuBtn, S.data.project ? projSel : null, savedot),
+        h('div', { class: 'wd-topbar-left' }, brandEl, S.data.project ? projSel : null, savedot),
         h('div', { class: 'wd-topbar-center' }, modeSwitch),
         h('div', { class: 'wd-topbar-right' }, aiBtn, historyBtn, exportBtn, renderCornerSettings(), moreBtn),
       )

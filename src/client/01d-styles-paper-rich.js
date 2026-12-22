@@ -727,7 +727,7 @@ h3.wd-body-h { font-size: 1.06em; margin-top: var(--wd-s-u10); margin-bottom: va
 .wd-app .wd-book-title:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 2px; }
 .wd-app .wd-book-title.wd-proj-title-edit { display: block; width: 100%; font-size: var(--wd-fs-book); font-weight: 650; letter-spacing: .5px; text-align: center; }
 .wd-book-subtitle { margin-top: var(--wd-s-2); font-family: var(--wd-font-body); font-size: var(--wd-fs-lead); line-height: 1.6; color: var(--wd-text2); }
-/* ── 本机文字体检 + 术语表（第二批 #5） ── */
+/* ── 本机文字体检 + 统一用词（第二批 #5） ── */
 .wd-lint-head .wd-side-count.is-warn { color: var(--wd-warn); }
 .wd-lint-hint { padding: var(--wd-s-1) var(--wd-s-u2); font-size: var(--wd-fs-pane); color: var(--wd-text2); line-height: 1.6; }
 .wd-lint-list { display: flex; flex-direction: column; gap: var(--wd-s-1); }
@@ -902,9 +902,6 @@ h3.wd-body-h { font-size: 1.06em; margin-top: var(--wd-s-u10); margin-bottom: va
 /* 设置：顶栏右侧的安静齿轮（不再是左下角浮片） */
 .wd-app .wd-settings-btn { color: var(--wd-text3); }
 .wd-app .wd-settings-btn:hover, .wd-app .wd-settings-btn:focus-visible { color: var(--wd-accent); background: var(--wd-hover); }
-.wd-brand-menu-btn { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border: 0; border-radius: var(--wd-r-sm); background: transparent; color: var(--wd-text2); cursor: pointer; }
-.wd-brand-menu-btn:hover { background: var(--wd-hover); color: var(--wd-text); }
-
 /* #9 三栏统一壳：栏头 / 竖轨 / 分隔条 / 右侧面板 */
 .wd-pane-head-u { flex: none; display: flex; align-items: center; gap: var(--wd-s-u6); padding: var(--wd-s-u10) var(--wd-s-3) var(--wd-s-2); min-height: 38px; }
 .wd-pane-head-u .wd-pane-title { font-size: var(--wd-fs-ui); font-weight: 600; color: var(--wd-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1006,7 +1003,7 @@ button.wd-note-ai-ref:hover { color: var(--wd-accent); border-color: var(--wd-ac
 @media (max-width: 640px) { .wd-ai-drawer { width: 100vw; } }
 
 
-/* ── #11 / #12 规范档案设置、规范检查、Word 版式预览 ── */
+/* ── #11 / #12 投稿格式设置、规范检查、Word 版式预览 ── */
 .wd-style-tab .wd-set-inline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--wd-s-u6); margin: 0; }
 .wd-style-tab .wd-set-inline .wd-input { flex: none; width: auto; min-width: 0; max-width: 110px; }
 .wd-style-tab .wd-set-inline .wd-set-check { white-space: nowrap; font-size: var(--wd-fs-pane); color: var(--wd-text2); }
@@ -1253,6 +1250,12 @@ button.wd-note-ai-ref:hover { color: var(--wd-accent); border-color: var(--wd-ac
 .wd-set-adv > summary { cursor: pointer; font-size: var(--wd-fs-pane); color: var(--wd-text3); outline: none; }
 .wd-set-adv[open] > summary { color: var(--wd-text2); margin-bottom: var(--wd-s-2); }
 .wd-set-adv > .wd-data-sub, .wd-set-adv > .wd-set-note { margin-top: var(--wd-s-u6); }
+.wd-style-intro { margin: 0 0 var(--wd-s-2); padding: var(--wd-s-2) var(--wd-s-3); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-bg1); color: var(--wd-text2); }
+.wd-style-lib { margin: var(--wd-s-2) 0; }
+.wd-style-lib-row .wd-input { flex: 1 1 220px; }
+.wd-style-guide { margin-top: var(--wd-s-2); padding-top: var(--wd-s-2); border-top: 1px solid var(--wd-border-soft); }
+.wd-style-full > summary { font-weight: 500; }
+.wd-style-full-body { display: flex; flex-direction: column; }
 .wd-set-switch { -webkit-appearance: none; appearance: none; position: relative; flex: none; width: 30px; height: 18px; margin: 0; border: 0; border-radius: 999px; background: var(--wd-bg3); cursor: pointer; transition: var(--wd-t); }
 .wd-set-switch::after { content: ''; position: absolute; top: var(--wd-s-u2); left: var(--wd-s-u2); width: 14px; height: 14px; border-radius: 50%; background: var(--wd-bg); box-shadow: 0 1px 2px color-mix(in srgb, var(--wd-text) 24%, transparent); transition: transform var(--wd-dur) var(--wd-ease); }
 .wd-set-switch:checked { background: var(--wd-accent); }

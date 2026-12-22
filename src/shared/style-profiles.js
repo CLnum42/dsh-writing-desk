@@ -1,4 +1,4 @@
-/* ───────────────────────── 学术写作规范档案（Style Profile）─────────────────────────
+/* ───────────────────────── 学术写作投稿格式（Style Profile）─────────────────────────
  * #11 / #12 的单一事实来源：检查栏、导出 Word、Word 版式近似预览都读同一份规范。
  * 规则引擎写死一组稳定检查；具体期刊 / 学校 / 出版社 / 基金模板只通过这里的配置字段表达。
  * 纯数据 + 纯函数，服务端与客户端共用。 */
@@ -297,7 +297,19 @@ export function normalizeStyleProfile(input) {
   return out
 }
 
-/** 根据项目（meta.docKind / citationStyle / styleProfile）解析当前生效的规范档案。 */
+/** 项目保存的多套投稿格式：归一化、限 20 套、丢弃非对象项。 */
+export function normalizeStyleProfileLibrary(input) {
+  const out = []
+  if (!Array.isArray(input)) return out
+  for (const raw of input) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
+    out.push(normalizeStyleProfile(raw))
+    if (out.length >= 20) break
+  }
+  return out
+}
+
+/** 根据项目（meta.docKind / citationStyle / styleProfile）解析当前生效的投稿格式。 */
 export function resolveStyleProfile(project) {
   const p = project && typeof project === 'object' ? project : {}
   if (p.styleProfile && typeof p.styleProfile === 'object') return normalizeStyleProfile(p.styleProfile)

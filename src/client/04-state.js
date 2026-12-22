@@ -76,7 +76,7 @@
         noteNavTagOpen: undefined, // A9：① 左栏主题标签组是否展开（undefined = 默认：有生效筛选时展开）
         bodyPane: true,            // ④ 全文视图右栏是否展开（按项目记住）
         bodyRightTab: 'checks',    // ④ 全文右栏「资料 · 全稿」页签：checks（检查，默认）| refs（文献）| comments（全稿注释）
-        shellOverlay: true,        // #6 占满 DSH 窗口的视觉独立写作台壳（可用「回到 Agent 模式」退出）
+        shellOverlay: true,        // 自动收起 DSH 侧栏；可在「设置 → 写作习惯」关闭
         focusPane: '',             // #17 专注模式覆盖面板：'' | 'left' | 'right'
       },
       transient: {
@@ -163,11 +163,11 @@
       // #8 导出默认（导出弹窗初始化时读取，可在弹窗里逐次覆盖）
       exportFormat: 'docx',     // 'docx' | 'md'
       exportScope: 'all',       // 'all' | 'current' | 'selected'
-      exportUseProfile: true,   // 默认按项目 Style Profile 排版
+      exportUseProfile: true,   // 默认按项目投稿格式排版
       exportTemplate: 'standard', // 取消 Profile 时的旧模板：standard | thesis | manuscript
       exportToc: true,
       exportPageNumbers: true,
-      // #8 写作规范与检查：默认 Style Profile 预设（空 = 按项目体裁自动）
+      // #8 写作规范与检查：默认投稿格式预设（空 = 按项目体裁自动）
       defaultStylePreset: '',
       // #8 编辑器与写作：新建章节默认目标字数
       defaultChapterTarget: 0,
