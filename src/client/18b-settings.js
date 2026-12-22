@@ -887,7 +887,7 @@
               if (Array.isArray(S.data.projects)) S.data.projects = S.data.projects.map(x => x && x.id === cur.id ? { ...x, ...fresh } : x)
             }
             if (r && r.stats) S.data.stats = r.stats
-            if (Object.prototype.hasOwnProperty.call(body, 'name') && typeof syncProjectTitleDom === 'function') syncProjectTitleDom()
+            if ((Object.prototype.hasOwnProperty.call(body, 'name') || Object.prototype.hasOwnProperty.call(body, 'subtitle') || Object.prototype.hasOwnProperty.call(body, 'titleEn')) && typeof syncProjectTitleDom === 'function') syncProjectTitleDom()
             noteSaved(msg || '项目设置已保存')
             return true
           } catch (err) {
@@ -906,6 +906,8 @@
         }, { delay: 500 })
         const subIn = mkInput(proj.subtitle, '可选', { projectSubtitleInput: '1' })
         wireText(subIn, v => patchProject({ subtitle: String(v || '').trim() }, '项目设置已保存'))
+        const enIn = mkInput(proj.titleEn, '可选；整书导出时追加在中文题名之后', { projectTitleEnInput: '1' })
+        wireText(enIn, v => patchProject({ titleEn: String(v || '').trim() }, '项目设置已保存'))
         const authorIn = mkInput(meta.author, '如：陈林', { projectAuthorInput: '1' })
         wireText(authorIn, v => patchProject({ meta: { author: String(v || '').trim() } }, '项目设置已保存'))
         const affIn = mkInput(meta.affiliation, '如：西南交通大学外国语学院', { projectAffiliationInput: '1' })

@@ -106,6 +106,7 @@ function tableCanonical(chapterId, snapshot, seq, caption) {
  * @param {string} p.projectId
  * @param {string} p.projectName
  * @param {string} p.docTitle
+ * @param {string} [p.titleEn]
  * @param {string} p.versionId
  * @param {'md'|'docx'} p.format
  * @param {'all'|'selected'} p.scope
@@ -113,7 +114,7 @@ function tableCanonical(chapterId, snapshot, seq, caption) {
  * @param {string} p.styleKey
  * @param {'footnote'|'endnote'} p.noteStyle
  */
-export function buildExportMeta({ projectId, projectName, docTitle, versionId, format, scope, chapters, styleKey, noteStyle }) {
+export function buildExportMeta({ projectId, projectName, docTitle, titleEn, versionId, format, scope, chapters, styleKey, noteStyle }) {
   const flat = flattenOutline(chapters || [])
   const base = docTitle ? 2 : 1
   const chapterList = flat.map(({ node, depth }) => {
@@ -138,6 +139,7 @@ export function buildExportMeta({ projectId, projectName, docTitle, versionId, f
     projectId: String(projectId || ''),
     projectName: String(projectName || ''),
     docTitle: String(docTitle || ''),
+    titleEn: String(titleEn || ''),
     versionId: String(versionId || ''),
     format: format === 'docx' ? 'docx' : 'md',
     scope: scope === 'selected' ? 'selected' : 'all',
@@ -174,6 +176,7 @@ function normalizeMeta(m) {
     projectId: String(m.projectId || ''),
     projectName: String(m.projectName || ''),
     docTitle: String(m.docTitle || ''),
+    titleEn: String(m.titleEn || ''),
     versionId: String(m.versionId || ''),
     format: m.format,
     scope: m.scope === 'selected' ? 'selected' : 'all',

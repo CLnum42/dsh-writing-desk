@@ -74,10 +74,10 @@ export function stripCommentMarkers(text) {
   return String(text == null ? '' : text).replace(/\[\^\d{1,4}\]/g, '')
 }
 
-/** 注释内容指纹（提交基线比较用）：只看编号、正文、是否可导出；没有注释返回空串。 */
+/** 注释内容指纹（提交基线比较用）：只看编号、正文与结构化内容（注释一律导出，不再区分可导出）；没有注释返回空串。 */
 export function commentFingerprint(comments) {
   if (!Array.isArray(comments) || !comments.length) return ''
-  return draftFingerprint(JSON.stringify(comments.map(c => [Number(c.marker) || 0, String(c.body || ''), c.exportable !== false, c.doc ? JSON.stringify(c.doc) : ''])))
+  return draftFingerprint(JSON.stringify(comments.map(c => [Number(c.marker) || 0, String(c.body || ''), c.doc ? JSON.stringify(c.doc) : ''])))
 }
 
 /** Depth-first traversal in reading order. */

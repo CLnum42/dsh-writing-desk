@@ -1,10 +1,10 @@
 /* ───────────────────────── 注释：学术脚注 / 尾注的正文锚点与右栏卡片 ─────────────────────────
      *
      * 数据模型（章节节点上，随大纲保存；正文只多一个紧凑标记 [^n]）：
-     *   comments: [{ id, marker, body, quote, exportable, createdAt, updatedAt }]
+     *   comments: [{ id, marker, body, quote, createdAt, updatedAt }]
      * - marker 是章节内编号（1..），与正文 [^n] 一一对应；按正文出现顺序自动重排。
      * - body 是注释内容；quote 是创建时摘录的上下文，标记丢失时仍能看出它原本注哪一句。
-     * - exportable 默认 true：以后导出脚注 / 尾注时只输出这些；取消勾选 = 只给作者自己看的备忘。
+     * - 注释就是文章 / 书籍本身的注，一律参与导出（批次 2 去掉了「可导出」开关与备忘态；旧数据里的 exportable 字段忽略）。
      * - 正文标记被删除时，对应注释从 comments 中一并清理，右栏不再保留失去锚点的孤注。
      * - comments 不放进 structureKey（避免整树 PUT 500k 大纲），由保存队列按章单独 PUT /comments。
      */
@@ -203,7 +203,7 @@
       const marker = maxMarker + 1
       const now = new Date().toISOString()
       const id = newCommentId()
-      const comment = { id, marker, body: '', quote, exportable: true, createdAt: now, updatedAt: now }
+      const comment = { id, marker, body: '', quote, createdAt: now, updatedAt: now }
       chapter.comments = [...list, comment]
       chapter.draft = text.slice(0, pos) + `[^${marker}]` + text.slice(pos)
       renumberChapterComments(chapter)
@@ -546,14 +546,7 @@
       }, 30)
     }
 
-    function toggleCommentExportable(comment, checked) {
-      if (!comment) return
-      comment.exportable = checked !== false
-      comment.updatedAt = new Date().toISOString()
-      scheduleSave()
-    }
-
-    /** 注释正文 / 可导出变化后，就地刷新提交按钮与状态点（不重建右栏，不打断输入）。 */
+    /** 注释正文变化后，就地刷新提交按钮与状态点（不重建右栏，不打断输入）。 */
     function refreshCommentCommitUI(chapter) {
       try {
         if (S.ui.mode === 'body') refreshBodyMeta(chapter.id, { skipPane: true })
@@ -672,14 +665,8 @@
         }
       })
 
-      const check = h('input', { type: 'checkbox', checked: comment.exportable !== false })
-      check.addEventListener('change', () => {
-        toggleCommentExportable(comment, check.checked)
-        if (card && card.classList) card.classList.toggle('memo', !check.checked)
-        refreshCommentCommitUI(chapter)
-      })
       const card = h('div', {
-        class: 'wd-comment-card' + (active ? ' on' : '') + (orphan ? ' orphan' : '') + (comment.exportable === false ? ' memo' : ''),
+        class: 'wd-comment-card' + (active ? ' on' : '') + (orphan ? ' orphan' : ''),
         dataset: { commentId: comment.id, chapterId: chapter.id },
         onMousedown: () => setActiveCommentCard(comment.id),
         onClick: e => {
@@ -694,13 +681,11 @@
             class: 'wd-comment-badge' + (orphan ? ' orphan' : ''), type: 'button',
             title: orphan ? '正文里已找不到对应标记；可点下方「插回正文」' : `定位到正文标记 [^${comment.marker}]`,
             onClick: e => { e.stopPropagation(); if (!orphan) locateComment(chapter.id, comment.id) },
-          }, badge),
+          }, `注 ${badge}`),
           h('div', { class: 'wd-comment-quote', title: quote }, quote),
         ),
         bodyBox,
         h('div', { class: 'wd-comment-foot' },
-          h('label', { class: 'wd-comment-export', title: '勾选：未来导出脚注 / 尾注时输出这条注释；取消勾选：只作个人备忘，不参与导出' },
-            check, '可导出'),
           h('span', { class: 'grow' }),
           orphan
             ? h('button', { class: 'wd-linkbtn', type: 'button', title: '在当前光标处（或本章末尾）重新插入注释标记', onClick: e => { e.stopPropagation(); reinsertCommentMarker(chapter, comment.id) } }, '插回正文')

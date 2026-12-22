@@ -546,13 +546,14 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
   check('countWords 跳过注释标记', client.countWords('甲乙[^12]丙') === 3)
   check('注释上下文摘录来自标记前的正文', String(cm1.quote).includes('这里引用了'))
   check('新建后切到右栏注释页签并高亮这一条', S.ui.bodyRightTab === 'comments' && S.transient.activeCommentId === cm1.id)
-  check('右栏画出注释卡片与编号徽标',
+  check('右栏画出注释卡片与朴素编号「注 N」',
     checksEl().querySelectorAll('.wd-comment-card').length === 1
-      && textOf(checksEl().querySelector('.wd-comment-badge')) === '1'
+      && textOf(checksEl().querySelector('.wd-comment-badge')) === '注 1'
       && !!checksEl().querySelector('.wd-comment-text'))
   check('正文镜像层用 .wd-bd-comment 标出注释标记',
     !!host.querySelector('.wd-paper-mirror[data-chapter-id="c1b"] .wd-bd-comment'))
-  check('卡片上的「可导出」默认勾选', checksEl().querySelector('.wd-comment-export input').checked === true)
+  check('卡片不再有「可导出」开关，新建注释也不带 exportable 字段',
+    !checksEl().querySelector('.wd-comment-export') && !checksEl().querySelector('.wd-comment-card input[type="checkbox"]') && !('exportable' in cm1))
 
   // 修改注释正文：点击右栏注释卡片打开注释卡片（无富文本运行时退化为基础 textarea）
   const cmBox = checksEl().querySelector('.wd-comment-text')
@@ -595,11 +596,8 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
       && !!checksEl().querySelector(`.wd-comment-card.on[data-comment-id="${cm2.id}"]`),
     [S.ui.bodyRightTab, S.transient.activeCommentId])
 
-  // 取消可导出
-  const cb = checksEl().querySelector('.wd-comment-export input')
-  cb.checked = false
-  fire(cb, 'change', { target: cb })
-  check('取消「可导出」写入 exportable=false 并标记为备忘样式', cm2.exportable === false && !!checksEl().querySelector('.wd-comment-card.memo'))
+  // 批次 2：注释一律导出，不再有「可导出」开关 / 备忘态
+  check('注释卡片没有备忘态样式（.memo 已删）', !checksEl().querySelector('.wd-comment-card.memo') && !('exportable' in cm2))
 
   // 正文里的标记被删除 → 对应注释同步删除，右栏不再保留「正文标记已移除」孤注
   c1bNode.draft = c1bNode.draft.replace('[^2]', '')

@@ -135,14 +135,6 @@ function openRichCommentPopover(anchorEl, handle = null, chapter, comment, opts 
     editorMount.appendChild(ta)
   }
 
-  const check = h('input', { type: 'checkbox', checked: comment.exportable !== false })
-  check.addEventListener('change', () => {
-    comment.exportable = !!check.checked
-    comment.updatedAt = new Date().toISOString()
-    if (typeof scheduleSave === 'function') scheduleSave()
-    try { if (typeof refreshCommentCommitUI === 'function') refreshCommentCommitUI(chapter) } catch { /* ignore */ }
-  })
-
   let closed = false
   const close = (fromOutside = false) => {
     if (closed) return
@@ -230,7 +222,6 @@ function openRichCommentPopover(anchorEl, handle = null, chapter, comment, opts 
     openCommentCitationEditor(citeBtn, commentEditor, comment, chapter)
   })
   pop.appendChild(h('div', { class: 'wd-comment-pop-foot' },
-    h('label', { class: 'wd-comment-export', title: '勾选：导出脚注 / 尾注时输出这条注释；取消勾选：只作个人备忘，不参与导出' }, check, '可导出'),
     citeBtn,
     h('span', { class: 'grow' }),
     h('button', { type: 'button', class: 'wd-btn wd-btn-sm wd-btn-primary', onClick: () => close(true) }, editing ? '完成' : '保存注释'),

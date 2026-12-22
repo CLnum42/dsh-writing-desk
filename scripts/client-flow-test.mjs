@@ -628,6 +628,7 @@ function makeFetch() {
       if (Object.prototype.hasOwnProperty.call(body, 'archivedAt')) server.project.archivedAt = body.archivedAt
       if (typeof body.name === 'string' && body.name.trim()) server.project.name = body.name.trim()
       if (typeof body.subtitle === 'string') server.project.subtitle = body.subtitle
+      if (typeof body.titleEn === 'string') server.project.titleEn = body.titleEn
       if (Object.prototype.hasOwnProperty.call(body, 'model')) server.project.model = body.model ? JSON.parse(JSON.stringify(body.model)) : null
       if (typeof body.aiTone === 'string') server.project.aiTone = body.aiTone
       if (typeof body.aiTerminology === 'string') server.project.aiTerminology = body.aiTerminology
@@ -1374,6 +1375,7 @@ const factorySrc = `
     fulltextOcrConfirmDialog, fulltextOcrStart, fulltextCancelOcr, fulltextStartJobPolling, fulltextJobPollNow, fulltextStopJobPolling, fulltextRangeText, fulltextNoteOcrSettings,
     fulltextOpenZoteroAnnotation, fulltextFindQuoteRange, fulltextAnnotRanges, fulltextGeneratePaperCard, fulltextOpenPaperCardEditor, fulltextDeletePaperCard, fulltextParseQuotableLines,
     openProjectSettings, openTrashModal, openDataPanel, deleteProjectFlow, patchProjectFlag,
+    openProjectTitleModal, commitProjectTitle, syncProjectTitleDom,
     openNoteHistoryModal, openChapterHistoryModal, refreshBackupHealth,
     openSettingsPanel, showSettingsPanel, gitSyncMessage, openCommitDialog,
     openExportModal, openImportPreview, analyzeImportFile,
@@ -1776,6 +1778,15 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     check('③ 顶行为单行结构（纸签｜历史｜格式工具条槽位｜AI+提交），左栏底部不再孤立「…」', !!host.querySelector('.wd-chapter-head .wd-doc-toolbar-tools') && !host.querySelector('.wd-outline-foot') && !!host.querySelector('.wd-outline .wd-iconbtn[aria-label="更多"]'))
     check('③ 章节标题在编辑框内部，位于正文之前（可编辑）', !!chapterTitle && chapterTitle.value.length > 0 && !!host.querySelector('.wd-paper .wd-pf-write .wd-chapter-title-editor'))
     check('③ 章节标题与正文同在 .wd-pf-write 编辑容器内', !!host.querySelector('.wd-paper .wd-pf-write .wd-chapter-title-editor') && !!host.querySelector('.wd-paper .wd-pf-write .wd-draft-wrap'))
+    // 批次 2 #5：章节纸面滚动容器移到纸张外（与 ④ 全稿一致，滚动条在纸张最右外侧）
+    const paperScroller = host.querySelector('.wd-editor-main .wd-paper-scroll')
+    const paperCard = host.querySelector('.wd-paper-scroll .wd-paper')
+    check('批次 2 #5：③ 章节纸面被 .wd-paper-scroll 包裹，滚动在纸张外（与 ④ 全稿的 .wd-body-scroll 同构）',
+      !!paperScroller && paperScroller.classList.contains('wd-scroll')
+        && paperScroller.dataset.scrollKey === 'chapter:' + S.ui.selectedChapterId
+        && !!paperCard && paperCard.parentElement === paperScroller
+        && !host.querySelector('.wd-rich-chapter-mount.wd-scroll'),
+      { key: paperScroller && paperScroller.dataset.scrollKey, sameParent: !!paperCard && paperCard.parentElement === paperScroller })
   }
   /* 批次一：纸面底部「下一节预告」——显示下一节标题、点击跳转；最后一节不渲染 */
   {
@@ -2300,9 +2311,9 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const cm = client.createCommentAtCurrentPosition('c2')
   await sleep(60)
   check('章节页在选区末尾插入标记并创建注释', !!cm && c2.draft.startsWith('已经[^1]') && c2.comments.length === 1 && cm.quote === '已经', c2.draft)
-  check('章节右栏显示注释卡片、编号与输入框',
+  check('章节右栏显示注释卡片、朴素编号「注 N」与输入框',
     host.querySelectorAll('.wd-materials .wd-comment-card').length === 1
-      && textOf(host.querySelector('.wd-materials .wd-comment-badge')) === '1'
+      && textOf(host.querySelector('.wd-materials .wd-comment-badge')) === '注 1'
       && !!host.querySelector('.wd-materials .wd-comment-text'))
   check('章节正文镜像层标出注释标记', !!host.querySelector('.wd-paper-mirror[data-chapter-id="c2"] .wd-bd-comment'))
   const pop = doc.body.querySelector('.wd-comment-pop')
@@ -2606,7 +2617,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /renderChapterSubtreeFlow\(chapter\)/.test(editorSrc)
       && /function scheduleRichSubtreeMount\(/.test(fs.readFileSync(path.join(dir, '19u-rich-chapter.js'), 'utf8'))
       && /preservedRich\.push/.test(fs.readFileSync(path.join(dir, '20-render-root.js'), 'utf8'))
-      && /\.wd-paper-subtree/.test(richCss))
+      && /class: 'wd-paper wd-paper-subtree'/.test(bodySrc))
   const uSrc = fs.readFileSync(path.join(dir, '19u-rich-chapter.js'), 'utf8')
   const materialsSrc = fs.readFileSync(path.join(dir, '14-actions-materials.js'), 'utf8')
   const richSrc = fs.readFileSync(path.join(dir, '../shared/rich-text.js'), 'utf8')
@@ -8913,12 +8924,13 @@ function cardsBeforeProjects(home) {
 {
   // 1) 正文滚动条：CSS 默认透明 + 滚动时 .is-scroll-active 才显示；停止滚动约 0.9s 自动移除
   const richCss = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
-  check('正文滚动条：③/④ 四个正文滚动容器默认透明滑块（不滚动时隐形），滚动激活时显示边框色滑块',
-    /\.wd-rich-chapter-mount,\s*\.wd-rich-chapter-mount \.wd-rich-pm,\s*\.wd-body-scroll,\s*\.wd-subtree-scroll \{ scrollbar-width: thin; scrollbar-color: transparent transparent; \}/.test(richCss)
-      && /\.wd-body-scroll::-webkit-scrollbar-thumb,\s*\.wd-subtree-scroll::-webkit-scrollbar-thumb \{ background: transparent;/.test(richCss)
-      && /\.wd-body-scroll\.is-scroll-active::-webkit-scrollbar-thumb,\s*\.wd-subtree-scroll\.is-scroll-active::-webkit-scrollbar-thumb \{ background: var\(--wd-border\);/.test(richCss)
-      && /\.wd-rich-chapter-mount\.is-scroll-active,/.test(richCss),
-    '默认透明 + .is-scroll-active 显示')
+  check('正文滚动条：③/④ 统一为纸外滚动容器（.wd-paper-scroll/.wd-body-scroll），默认透明滑块（不滚动时隐形），滚动激活时显示边框色滑块',
+    /\.wd-paper-scroll,\s*\.wd-body-scroll \{ scrollbar-width: thin; scrollbar-color: transparent transparent; \}/.test(richCss)
+      && /\.wd-paper-scroll::-webkit-scrollbar-thumb,\s*\.wd-body-scroll::-webkit-scrollbar-thumb \{ background: transparent;/.test(richCss)
+      && /\.wd-paper-scroll\.is-scroll-active::-webkit-scrollbar-thumb,\s*\.wd-body-scroll\.is-scroll-active::-webkit-scrollbar-thumb \{ background: var\(--wd-border\);/.test(richCss)
+      && /\.wd-paper-scroll\.is-scroll-active,/.test(richCss)
+      && !/\.wd-subtree-scroll \{ scrollbar-width/.test(richCss),
+    '默认透明 + .is-scroll-active 显示；旧纸内滚动容器选择器已移除')
   const scEl = new El('div'); scEl.className = 'wd-body-scroll wd-scroll'
   const otherEl = new El('div'); otherEl.className = 'wd-aw-list'
   client.onBodyScrollCapture({ target: otherEl })
@@ -9392,6 +9404,107 @@ function cardsBeforeProjects(home) {
   const i18nSrcB1 = fs.readFileSync(path.join(root, 'src/shared/i18n-en.js'), 'utf8')
   check('#3/#7/#16 已清理废弃的 i18n 词条（导出菜单 / 步骤条红点 / 对话旧提示）',
     !i18nSrcB1.includes('导出…（范围 / 预览）') && !i18nSrcB1.includes('有未完成项') && !i18nSrcB1.includes('搜索对话（标题 / 消息正文）') && !i18nSrcB1.includes('查看与整理对话记录'))
+}
+
+/* ── 批次 8（批次 2）：纸外滚动条 / 题名弹窗 + titleEn / 注释卡片平实化并去可导出 ── */
+{
+  const richCssB2 = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
+  const panelCssB2 = fs.readFileSync(path.join(dir, '01b-styles-panels.js'), 'utf8')
+  const editorSrcB2 = fs.readFileSync(path.join(dir, '19c-render-editor.js'), 'utf8')
+  const bodySrcB2 = fs.readFileSync(path.join(dir, '19r-body-flow.js'), 'utf8')
+  const mountSrcB2 = fs.readFileSync(path.join(dir, '21-mount.js'), 'utf8')
+  const commentsSrcB2 = fs.readFileSync(path.join(dir, '19pa-comments.js'), 'utf8')
+  const popsSrcB2 = fs.readFileSync(path.join(dir, '19ua-rich-pops.js'), 'utf8')
+  const metaSrcB2 = fs.readFileSync(path.join(root, 'src/api/meta.js'), 'utf8')
+  const versionsSrcB2 = fs.readFileSync(path.join(root, 'src/api/versions.js'), 'utf8')
+  const docxSrcB2 = fs.readFileSync(path.join(root, 'src/docx.js'), 'utf8')
+  const roundtripSrcB2 = fs.readFileSync(path.join(root, 'src/export-roundtrip.js'), 'utf8')
+
+  check('#5 章节 / 全稿滚动条统一到纸张外：.wd-paper-scroll 滚、纸卡自然增高、预告按钮吸底',
+    editorSrcB2.includes("h('div', { class: 'wd-paper-scroll wd-scroll', dataset: { scrollKey: 'chapter:' + chapter.id } }, paper)")
+      && /\.wd-paper-scroll \{ flex: 1; min-height: 0; overflow-y: auto;/.test(richCssB2)
+      && /\.wd-paper \{[^}]*flex: none; min-height: 100%;[^}]*overflow: clip;/.test(richCssB2)
+      && /\.wd-paper \.wd-next-sec-preview \{[^}]*position: sticky; bottom: 0;/.test(richCssB2)
+      && /\.wd-subtree-scroll \{ flex: none; min-height: 0; overflow: visible;/.test(richCssB2)
+      && !/\.wd-paper\.wd-paper-subtree \{ min-height: 0; \}/.test(richCssB2)
+      && /const BODY_SCROLL_CLASSES = \['wd-paper-scroll', 'wd-body-scroll'\]/.test(mountSrcB2)
+      && !/wd-subtree-scroll wd-scroll/.test(bodySrcB2))
+
+  check('#8 题名编辑改弹窗（主标题 / 副标题 / 英文标题）+ 顶栏单行省略，不再有就地 textarea',
+    !/beginProjectTitleEdit|wd-proj-title-edit/.test(editorSrcB2 + bodySrcB2 + fs.readFileSync(path.join(dir, '08-actions-projects.js'), 'utf8'))
+      && !/\.wd-proj-title-edit/.test(fs.readFileSync(path.join(dir, '01a-styles.js'), 'utf8'))
+      && /\.wd-app \.wd-proj-title \{[^}]*white-space: nowrap; overflow: hidden; text-overflow: ellipsis;/.test(fs.readFileSync(path.join(dir, '01a-styles.js'), 'utf8'))
+      && /\.wd-book-title-en \{/.test(richCssB2)
+      && /\.wd-title-preview-main \{/.test(richCssB2))
+  check('#8 project.titleEn 字段：PATCH 白名单 / 规整、导出元数据与整书题名追加、单章不带',
+    /'titleEn'/.test(metaSrcB2) && /project\.titleEn = body\.titleEn\.replace/.test(metaSrcB2)
+      && /const titleEn = single \? '' : String\(project\.titleEn \|\| ''\)\.trim\(\)/.test(versionsSrcB2)
+      && versionsSrcB2.includes('titleEn,') && /if \(titleEn\) blocks\.push\(String\(titleEn\)\)/.test(docxSrcB2)
+      && /if \(titleText && titleEn\)/.test(docxSrcB2)
+      && /titleEn: String\(titleEn \|\| ''\)/.test(roundtripSrcB2) && /titleEn: String\(m\.titleEn \|\| ''\)/.test(roundtripSrcB2))
+
+  check('#15 去掉注释「可导出」开关并清理 exportable 字段（注释一律导出）',
+    !commentsSrcB2.includes('toggleCommentExportable') && !commentsSrcB2.includes('wd-comment-export') && !commentsSrcB2.includes("exportable === false")
+      && !popsSrcB2.includes('wd-comment-export') && !popsSrcB2.includes('exportable')
+      && !fs.readFileSync(path.join(root, 'src/outline.js'), 'utf8').includes('exportable')
+      && !fs.readFileSync(path.join(root, 'src/academic.js'), 'utf8').includes('exportable === false')
+      && !fs.readFileSync(path.join(root, 'src/shared/outline-core.js'), 'utf8').includes('c.exportable')
+      && !fs.readFileSync(path.join(root, 'src/export-import.js'), 'utf8').includes('exportable')
+      && !fs.readFileSync(path.join(root, 'src/manuscript-import.js'), 'utf8').includes('exportable')
+      && !fs.readFileSync(path.join(dir, '19u-rich-chapter.js'), 'utf8').includes('exportable'))
+  check('#15 注释卡片去紫改平实学术风：无彩色左边框 / 紫底药丸 / 紫 hover，正文注码改普通上标',
+    /\.wd-comment-card \{[^}]*border: 1px solid var\(--wd-border-soft\); border-radius: var\(--wd-r-md\);[^}]*background: var\(--wd-bg\);/.test(panelCssB2)
+      && !/\.wd-comment-card[^\n]*--wd-comment/.test(panelCssB2)
+      && !/\.wd-comment-card\.memo/.test(panelCssB2) && !/\.wd-comment-export/.test(panelCssB2)
+      && /\.wd-comment-badge \{[^}]*background: transparent; color: var\(--wd-text3\);/.test(panelCssB2)
+      && /\.wd-comment-quote \{[^}]*border-left: 2px solid var\(--wd-border-soft\);/.test(panelCssB2)
+      && commentsSrcB2.includes('`注 ${badge}`')
+      && /\.wd-rich-chapter-mount \.wd-rich-pm \.wd-rd-comment \{[^}]*color: var\(--wd-text2\); background: transparent;/.test(richCssB2)
+      && !/\.wd-rich-chapter-mount \.wd-rich-pm \.wd-rd-comment \{[^}]*--wd-comment/.test(richCssB2))
+
+  /* 运行时：题名弹窗三字段 + 预览 + 必填校验 + 保存 PATCH（fake server 支持 titleEn） */
+  const projB2 = S.data.project
+  const savedTitleB2 = { name: projB2.name, subtitle: projB2.subtitle, titleEn: projB2.titleEn, archivedAt: projB2.archivedAt }
+  projB2.name = '题名旧名'; projB2.subtitle = '旧副标题'; projB2.titleEn = 'Old English Title'; delete projB2.archivedAt
+  client.openProjectTitleModal()
+  await sleep(10)
+  const tModal = doc.body.querySelector('.wd-modal')
+  const tName = tModal && tModal.querySelector('[data-project-title-name-input]')
+  const tSub = tModal && tModal.querySelector('[data-project-title-subtitle-input]')
+  const tEn = tModal && tModal.querySelector('[data-project-title-en-input]')
+  check('#8 题名弹窗：主标题 / 副标题 / 英文标题三字段预填当前值，带三行排版预览',
+    !!tModal && !!tName && !!tSub && !!tEn
+      && tName.value === '题名旧名' && tSub.value === '旧副标题' && tEn.value === 'Old English Title'
+      && !!tModal.querySelector('.wd-title-preview-main') && !!tModal.querySelector('.wd-title-preview-sub') && !!tModal.querySelector('.wd-title-preview-en'))
+  if (tName && tSub && tEn) {
+    tName.value = '  '; fire(tName, 'input', { target: tName })
+    const saveBtn = tModal.querySelector('[data-project-title-save]')
+    fire(saveBtn, 'click', { target: saveBtn }); await sleep(10)
+    check('#8 主标题为空时校验拦截，不关闭弹窗', !!tModal.querySelector('.wd-err-text').textContent.includes('主标题不能为空') && !!doc.body.querySelector('.wd-modal'))
+    tName.value = '题名新名'; tSub.value = '新副标题'; tEn.value = 'New English Title'
+    fire(tName, 'input', { target: tName })
+    check('#8 预览随输入实时更新', textOf(tModal.querySelector('.wd-title-preview-main')) === '题名新名' && textOf(tModal.querySelector('.wd-title-preview-en')) === 'New English Title')
+    const callBefore = calls.length
+    fire(saveBtn, 'click', { target: saveBtn }); await sleep(40)
+    const titleCall = calls.slice(callBefore).find(c => c.method === 'PATCH' && c.path === '/projects/p1')
+    check('#8 保存题名一次 PATCH 提交 name / subtitle / titleEn，并同步当前项目与项目列表',
+      !!titleCall && titleCall.body.name === '题名新名' && titleCall.body.subtitle === '新副标题' && titleCall.body.titleEn === 'New English Title'
+        && S.data.project.name === '题名新名' && S.data.project.subtitle === '新副标题' && S.data.project.titleEn === 'New English Title'
+        && (S.data.projects || []).some(p => p.id === 'p1' && p.name === '题名新名' && p.titleEn === 'New English Title')
+        && !doc.body.querySelector('.wd-modal'),
+      titleCall && titleCall.body)
+  }
+  Object.assign(projB2, savedTitleB2)
+  if (Array.isArray(S.data.projects)) S.data.projects = S.data.projects.map(p => p && p.id === 'p1' ? { ...p, name: savedTitleB2.name, subtitle: savedTitleB2.subtitle || '', titleEn: savedTitleB2.titleEn || '' } : p)
+  // ④ 纸面题名区：有英文标题时渲染 .wd-book-title-en
+  S.data.project.titleEn = 'Title In English'
+  S.ui.mode = 'body'
+  client.render(); await sleep(20)
+  const enLine = host.querySelector('.wd-book-head .wd-book-title-en')
+  check('#8 ④ 纸面题名区显示英文标题行', !!enLine && textOf(enLine) === 'Title In English' && !enLine.hasAttribute('hidden'))
+  S.data.project.titleEn = savedTitleB2.titleEn || ''
+  S.ui.mode = 'write'; S.ui.selectedChapterId = 'c1'
+  client.render(); await sleep(10)
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)

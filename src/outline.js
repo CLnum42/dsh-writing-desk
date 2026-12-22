@@ -85,7 +85,6 @@ export function normalizeComments(input) {
       body,
       ...(doc ? { doc } : {}),
       quote,
-      exportable: raw.exportable !== false,
       createdAt,
       updatedAt,
     })

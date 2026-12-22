@@ -269,7 +269,6 @@ async function analyzeInternal(shared, id, body, projectOverride) {
           marker: Number(marker),
           body: bodyText,
           quote: '',
-          exportable: true,
           createdAt: nowIso,
           updatedAt: nowIso,
         })

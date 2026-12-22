@@ -423,6 +423,22 @@ console.log('docx bytes', buf.length, 'header file', decodeURIComponent(dx.heade
   if (renamed.project.name !== '改过的文章标题') throw new Error('project name PATCH failed')
   const renamedExport = await J('POST', `/projects/${madeTitle.project.id}/export`, { format: 'md' })
   if (!renamedExport.markdown.startsWith('# 改过的文章标题\n\n## ') || renamedExport.filename !== '改过的文章标题.md') throw new Error('renamed project export mismatch: ' + renamedExport.filename + ' | ' + JSON.stringify(renamedExport.markdown.slice(0, 60)))
+  // 批次 2：英文标题 project.titleEn —— PATCH 规整空白，整书 / 多章节选导出紧随中文题名一行，单章不带，导出元数据记录 titleEn
+  const enPatch = await J('PATCH', `/projects/${madeTitle.project.id}`, { titleEn: '  A Study of   Things  ' })
+  if (enPatch.project.titleEn !== 'A Study of Things') throw new Error('titleEn PATCH normalize failed: ' + JSON.stringify(enPatch.project.titleEn))
+  const enExport = await J('POST', `/projects/${madeTitle.project.id}/export`, { format: 'md' })
+  if (!enExport.markdown.startsWith('# 改过的文章标题\n\nA Study of Things\n\n## ')) throw new Error('titleEn export mismatch: ' + JSON.stringify(enExport.markdown.slice(0, 90)))
+  const enSingle = await J('POST', `/projects/${madeTitle.project.id}/export`, { format: 'md', chapterIds: ['c_t'] })
+  if (enSingle.markdown.includes('A Study of Things')) throw new Error('single chapter export must not include titleEn')
+  const enMetaRaw = /<!-- wd-export:v1:([^>]+) -->/.exec(enExport.markdown)
+  const enMeta = enMetaRaw ? JSON.parse(Buffer.from(enMetaRaw[1].trim(), 'base64').toString('utf8')) : null
+  if (!enMeta || enMeta.titleEn !== 'A Study of Things') throw new Error('export meta missing titleEn: ' + JSON.stringify(enMeta && enMeta.titleEn))
+  const enDocx = await fetch(`${base}/projects/${madeTitle.project.id}/export`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ format: 'docx' }) })
+  if (enDocx.status !== 200) throw new Error('docx export with titleEn failed: ' + enDocx.status)
+  await J('PATCH', `/projects/${madeTitle.project.id}`, { titleEn: '' })
+  const noEn = await J('POST', `/projects/${madeTitle.project.id}/export`, { format: 'md' })
+  if (noEn.markdown.startsWith('# 改过的文章标题\n\nA Study of Things')) throw new Error('cleared titleEn should not be exported')
+  await J('PATCH', `/projects/${madeTitle.project.id}`, { titleEn: 'A Study of Things' })
   await J('PATCH', `/projects/${pid}`, { subtitle: '' })
   const apa = await J('POST', `/projects/${pid}/export`, { format: 'md', chapterIds: [ch1.id], styleKey: 'apa' })
   if (apa.styleKey !== 'apa' || apa.markdown.includes('[1]')) throw new Error('styleKey override should switch to APA (author-date) for this export')
@@ -647,7 +663,7 @@ if (!rest.version || rest.version.reason !== 'commit' || !rest.versions[0] || re
   })
   const c0 = put.chapters[0]
   if (!Array.isArray(c0.comments) || c0.comments.length !== 3) throw new Error('PUT /outline 应保留 comments')
-  if (c0.comments[0].body !== '第二条被错标成 1' || c0.comments[1].exportable !== false) throw new Error('注释字段规整失败：' + JSON.stringify(c0.comments))
+  if (c0.comments[0].body !== '第二条被错标成 1' || 'exportable' in c0.comments[0] || 'exportable' in c0.comments[1]) throw new Error('注释字段规整失败（exportable 应被丢弃，注释一律导出）：' + JSON.stringify(c0.comments))
   if (c0.comments[2].marker !== 9) throw new Error('marker 字段本身应保留，等待客户端按正文重排')
 
   const revBefore = (await J('GET', `/projects/${npid}/outline`)).revision

@@ -1,18 +1,20 @@
     /* ───────────────────────── 样式表 · 纸面 / 四段流程 / 大纲重设计 / 主旨简报 / 富文本编辑器 / 学术对象 / 注释 / 查找替换 ───────────────────────── */
     const STYLE_SHEET_PART_4 = `
-/* ── 纸面：③ 章节页中间只留正文写作编辑窗口（19q-paper-flow.js） ── */
-.wd-paper { position: relative; flex: 1; min-height: 120px; width: 100%; max-width: var(--wd-paper-max); margin: 0 auto; display: flex; flex-direction: column; border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-lg); overflow: hidden; background: var(--wd-bg); box-shadow: var(--wd-shadow-paper); transition: var(--wd-t);; }
-/* ③ 纸面底部「下一节预告」：固定在纸面底边，不随正文滚走；点击进入下一节（原先右上角的悬浮「下一节 →」已删，避免重复） */
-.wd-paper .wd-next-sec-preview { flex: none; display: flex; align-items: center; gap: var(--wd-s-2); width: 100%; padding: var(--wd-s-2) var(--wd-s-5); border: 0; border-top: 1px solid var(--wd-border-soft); background: transparent; color: var(--wd-text2); font: inherit; font-size: var(--wd-fs-pane); line-height: 1.5; text-align: left; cursor: pointer; transition: var(--wd-t); }
-.wd-paper .wd-next-sec-preview:hover { background: var(--wd-hover); color: var(--wd-text); }
+/* ── 纸面：③ 章节页中间只留正文写作编辑窗口（19q-paper-flow.js） ──
+ * 与 ④ 全稿同构：滚动在纸外的 .wd-paper-scroll 上（滚动条位于纸张外侧最右），纸卡随内容增高、至少占满一屏。 */
+.wd-paper-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: var(--wd-s-2) var(--wd-s-u14) var(--wd-s-6); }
+.wd-paper { position: relative; flex: none; min-height: 100%; box-sizing: border-box; width: 100%; max-width: var(--wd-paper-max); margin: 0 auto; display: flex; flex-direction: column; border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-lg); overflow: clip; background: var(--wd-bg); box-shadow: var(--wd-shadow-paper); transition: var(--wd-t);; }
+/* ③ 纸面底部「下一节预告」：吸在滚动视口底边（纸面最下方时落回纸底），不随正文滚走；点击进入下一节 */
+.wd-paper .wd-next-sec-preview { position: sticky; bottom: 0; z-index: 2; flex: none; display: flex; align-items: center; gap: var(--wd-s-2); width: 100%; padding: var(--wd-s-2) var(--wd-s-5); border: 0; border-top: 1px solid var(--wd-border-soft); background: var(--wd-bg); color: var(--wd-text2); font: inherit; font-size: var(--wd-fs-pane); line-height: 1.5; text-align: left; cursor: pointer; transition: var(--wd-t); }
+.wd-paper .wd-next-sec-preview:hover { background: var(--wd-bg1); color: var(--wd-text); }
 .wd-paper .wd-next-sec-preview:focus-visible { outline: 2px solid var(--wd-accent-ring); outline-offset: -2px; }
 .wd-paper .wd-next-sec-k { flex: none; font-size: var(--wd-fs-micro); color: var(--wd-text3); letter-spacing: .04em; white-space: nowrap; }
 .wd-paper .wd-next-sec-t { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--wd-text); }
 .wd-paper .wd-next-sec-go { flex: none; display: inline-flex; align-items: center; gap: var(--wd-s-u2); color: var(--wd-accent); font-weight: 500; white-space: nowrap; }
 .wd-paper .wd-next-sec-go .wd-ic { opacity: .8; }
 .wd-paper:focus-within { border-color: color-mix(in srgb, var(--wd-accent) 45%, transparent); box-shadow: var(--wd-shadow-paper), var(--wd-shadow-paper-focus); }
-.wd-pf-write { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.wd-pf-write .wd-draft-wrap { flex: 1; min-height: 0; max-width: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; }
+.wd-pf-write { flex: none; min-height: 0; display: flex; flex-direction: column; }
+.wd-pf-write .wd-draft-wrap { flex: none; min-height: 0; max-width: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; }
 .wd-pf-write .wd-draft-wrap:focus-within { box-shadow: none; }
 /* 回退文本面：标题与正文共用外层滚动区，标题随正文滚走 */
 .wd-pf-fallback { overflow-y: auto; gap: 0; }
@@ -317,19 +319,19 @@ h3.wd-body-h { font-size: 1.06em; margin-top: var(--wd-s-u10); margin-bottom: va
 
 /* chapter rich editor (P2) */
 .wd-draft-wrap.wd-draft-wrap-rich { border: 0; border-radius: 0; box-shadow: none; background: transparent; overflow: hidden; }
-.wd-rich-chapter-host { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; width: 100%; max-width: var(--wd-paper-max); margin: 0 auto; }
-.wd-rich-chapter-editor { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--wd-s-u6); padding: 0 var(--wd-s-12) var(--wd-s-6); }
+.wd-rich-chapter-host { flex: none; min-height: 0; display: flex; flex-direction: column; width: 100%; max-width: var(--wd-paper-max); margin: 0 auto; }
+.wd-rich-chapter-editor { flex: none; min-height: 0; display: flex; flex-direction: column; gap: var(--wd-s-u6); padding: 0 var(--wd-s-12) var(--wd-s-6); }
 .wd-rich-chapter-bar { flex: none; padding: var(--wd-s-u3) var(--wd-s-1); border-radius: var(--wd-r-sm); background: var(--wd-bg1); }
 /* 章节与全文工具条：单行排列，窄宽度时横向滚动，避免按钮折到第二行 */
 .wd-rich-chapter-bar.wd-rich-toolbar { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; gap: var(--wd-s-u3); }
 .wd-rich-chapter-bar.wd-rich-toolbar::-webkit-scrollbar { display: none; }
-.wd-rich-chapter-mount { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.wd-rich-chapter-mount { position: relative; flex: none; min-height: 0; display: flex; flex-direction: column; }
 /* 章节页选中上级节点：自身 + 所有后代按大纲顺序铺成连续纸面（与全文页同构，作用域限定子树） */
-.wd-paper.wd-paper-subtree { min-height: 0; }
 .wd-chapter-flow-bar { flex: none; padding: var(--wd-s-2) var(--wd-s-6) 0; min-width: 0; }
 .wd-chapter-flow-bar .wd-rich-toolbar { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; gap: var(--wd-s-u3); padding: var(--wd-s-u3) var(--wd-s-1); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-bg1); }
 .wd-chapter-flow-bar .wd-rich-toolbar::-webkit-scrollbar { display: none; }
-.wd-subtree-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: var(--wd-s-u2) var(--wd-s-12) var(--wd-s-12); }
+/* 子树纸面的滚动也已交给外层 .wd-paper-scroll，这里只负责内边距、不再自己滚 */
+.wd-subtree-scroll { flex: none; min-height: 0; overflow: visible; padding: var(--wd-s-u2) var(--wd-s-12) var(--wd-s-12); }
 .wd-subtree-sec { padding: 0 0 var(--wd-s-3); }
 .wd-subtree-sec .wd-body-h { margin: var(--wd-s-u28) 0 var(--wd-s-u10); }
 .wd-subtree-sec h2.wd-body-h, .wd-subtree-sec h3.wd-body-h { margin-top: var(--wd-s-u10); margin-bottom: var(--wd-s-2); }
@@ -337,10 +339,10 @@ h3.wd-body-h { font-size: 1.06em; margin-top: var(--wd-s-u10); margin-bottom: va
 .wd-subtree-sec:first-of-type h2.wd-body-h, .wd-subtree-sec:first-of-type h3.wd-body-h { margin-top: 0; }
 .wd-root[data-narrow] .wd-chapter-flow-bar, .wd-root[data-narrow] .wd-subtree-scroll { padding-left: var(--wd-s-u18); padding-right: var(--wd-s-u18); }
 .wd-rich-chapter-mount > .wd-rich-chapter-editor { padding: 0; }
-/* ③ 章节页：标题与 ProseMirror 正文放进同一个滚动区，标题随正文滚走；工具条留在滚动区上方（编辑框最顶部） */
-.wd-rich-chapter-editor:not(.wd-rich-body-editor) .wd-rich-chapter-mount { overflow-y: auto; }
+/* ③ 章节页：标题与 ProseMirror 正文随纸面自然长高（滚动在外层 .wd-paper-scroll），工具条留在滚动区上方（编辑框最顶部） */
+.wd-rich-chapter-editor:not(.wd-rich-body-editor) .wd-rich-chapter-mount { overflow: visible; }
 .wd-rich-chapter-editor:not(.wd-rich-body-editor) .wd-rich-chapter-mount .wd-rich-pm { flex: none; min-height: 0; overflow: visible; }
-.wd-rich-chapter-mount .wd-rich-pm { flex: 1 1 0; min-height: 0; overflow-y: auto; outline: none; padding: var(--wd-s-2) 0 var(--wd-s-u48); font-family: var(--wd-font-body); font-size: var(--wd-fs-body); line-height: var(--wd-lh-body); color: var(--wd-text); white-space: pre-wrap; word-break: break-word; }
+.wd-rich-chapter-mount .wd-rich-pm { flex: none; min-height: 0; overflow: visible; outline: none; padding: var(--wd-s-2) 0 var(--wd-s-u48); font-family: var(--wd-font-body); font-size: var(--wd-fs-body); line-height: var(--wd-lh-body); color: var(--wd-text); white-space: pre-wrap; word-break: break-word; }
 .wd-rich-chapter-mount .wd-rich-pm > :first-child { margin-top: 0; }
 .wd-rich-chapter-mount .wd-rich-pm p { margin: 0 0 0.9em; }
 .wd-rich-chapter-mount .wd-rich-pm h1, .wd-rich-chapter-mount .wd-rich-pm h2, .wd-rich-chapter-mount .wd-rich-pm h3, .wd-rich-chapter-mount .wd-rich-pm h4 { margin: 1.1em 0 0.45em; line-height: 1.45; font-weight: 600; }
@@ -358,9 +360,9 @@ h3.wd-body-h { font-size: 1.06em; margin-top: var(--wd-s-u10); margin-bottom: va
 .wd-rich-chapter-mount .wd-rich-pm table { width: 100%; border-collapse: collapse; margin: 0 0 0.9em; font-size: 0.95em; }
 .wd-rich-chapter-mount .wd-rich-pm td, .wd-rich-chapter-mount .wd-rich-pm th { border: 1px solid var(--wd-border); padding: var(--wd-s-1) var(--wd-s-2); vertical-align: top; }
 .wd-rich-chapter-mount .wd-rich-pm th { background: var(--wd-bg1); font-weight: 600; }
-.wd-rich-chapter-mount .wd-rich-pm .wd-rd-comment { display: inline; padding: 0 var(--wd-s-u3); color: var(--wd-comment); background: var(--wd-comment-soft); font-size: 0.78em; font-weight: 600; line-height: 0; vertical-align: super; cursor: pointer; border-radius: var(--wd-r-xs); }
-.wd-rich-chapter-mount .wd-rich-pm .wd-rd-comment:hover { background: color-mix(in srgb, var(--wd-comment) 20%, transparent); }
-.wd-rich-chapter-mount .wd-rich-pm .wd-rd-comment.is-located { background: var(--wd-comment); color: var(--wd-on-comment); box-shadow: 0 0 0 3px var(--wd-comment-soft); transition: background .2s, color .2s, box-shadow .2s; }
+.wd-rich-chapter-mount .wd-rich-pm .wd-rd-comment { display: inline; padding: 0 var(--wd-s-u1); color: var(--wd-text2); background: transparent; font-size: 0.78em; font-weight: 500; line-height: 0; vertical-align: super; cursor: pointer; border-radius: var(--wd-r-xs); }
+.wd-rich-chapter-mount .wd-rich-pm .wd-rd-comment:hover { color: var(--wd-text); text-decoration: underline; }
+.wd-rich-chapter-mount .wd-rich-pm .wd-rd-comment.is-located { background: var(--wd-accent); color: var(--wd-on-accent); box-shadow: 0 0 0 3px var(--wd-accent-soft); transition: background .2s, color .2s, box-shadow .2s; }
 .wd-rich-chapter-mount .wd-rich-pm .wd-rd-cite:hover { background: var(--wd-accent-soft); color: var(--wd-accent); }
 .wd-rich-chapter-mount .wd-rich-pm .wd-rd-cite { display: inline; padding: var(--wd-s-u1) var(--wd-s-u5); margin: 0 var(--wd-s-u1); border-radius: var(--wd-r-xs); background: transparent; color: var(--wd-text2); transition: var(--wd-t); font-size: 0.86em; white-space: nowrap; }
 .wd-rich-chapter-mount .wd-rich-pm .ProseMirror-selectednode { outline: 2px solid var(--wd-accent); outline-offset: 1px; border-radius: var(--wd-r-xs); }
@@ -566,7 +568,7 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent-ring
 .wd-comment-pop-title { font-size: var(--wd-fs-micro); color: var(--wd-text3); }
 .wd-comment-pop-x { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--wd-r-xs); background: transparent; color: var(--wd-text3); cursor: pointer; }
 .wd-comment-pop-x:hover { background: var(--wd-hover); color: var(--wd-text); }
-.wd-comment-pop-quote { padding: var(--wd-s-1) var(--wd-s-2); border-left: 2px solid var(--wd-comment-ring); border-radius: var(--wd-r-xs); background: var(--wd-bg1); font-size: var(--wd-fs-pane); color: var(--wd-text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wd-comment-pop-quote { padding: var(--wd-s-1) var(--wd-s-2); border-left: 2px solid var(--wd-border); border-radius: var(--wd-r-xs); background: var(--wd-bg1); font-size: var(--wd-fs-pane); color: var(--wd-text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wd-comment-pop-text { width: 100%; min-height: 84px; max-height: 220px; resize: vertical; padding: var(--wd-s-u7) var(--wd-s-2); border: 1px solid var(--wd-border); border-radius: var(--wd-r-sm); background: var(--wd-bg); color: var(--wd-text); font: inherit; font-size: var(--wd-fs-ui); line-height: 1.55; outline: none; box-sizing: border-box; }
 .wd-comment-pop-text:focus { border-color: var(--wd-accent); box-shadow: 0 0 0 2px var(--wd-accent-soft); }
 .wd-comment-pop-preview { padding: var(--wd-s-1) var(--wd-s-u6); border-radius: var(--wd-r-xs); background: var(--wd-bg1); font-size: var(--wd-fs-micro); color: var(--wd-text3); line-height: 1.5; word-break: break-word; }
@@ -581,7 +583,7 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent-ring
 .wd-note-cite:hover { filter: brightness(.97); }
 .wd-note-cite.ProseMirror-selectednode { outline: 2px solid var(--wd-accent); outline-offset: 1px; }
 .wd-comment-rendered { min-height: 0; padding: var(--wd-s-u5) var(--wd-s-2); cursor: pointer; white-space: pre-wrap; word-break: break-word; }
-.wd-comment-rendered:hover { border-color: var(--wd-comment-ring); background: var(--wd-bg); }
+.wd-comment-rendered:hover { border-color: var(--wd-border); background: var(--wd-bg); }
 .wd-comment-rendered.is-empty { color: var(--wd-text3); font-style: italic; }
 .wd-comment-locator { display: flex; flex-direction: column; gap: var(--wd-s-u3); padding: var(--wd-s-u6) var(--wd-s-2) var(--wd-s-u2); font-size: var(--wd-fs-micro); color: var(--wd-text3); }
 .wd-comment-locator-in { width: 100%; box-sizing: border-box; height: 28px; padding: 0 var(--wd-s-2); border: 1px solid var(--wd-border); border-radius: var(--wd-r-sm); background: var(--wd-bg); color: var(--wd-text); font-size: var(--wd-fs-pane); outline: none; }
@@ -729,8 +731,17 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent-ring
 .wd-app .wd-book-title { display: inline-block; max-width: 100%; margin: 0; padding: var(--wd-s-1) var(--wd-s-u10); border: 0; border-radius: var(--wd-r-sm); background: transparent; color: var(--wd-text); font-family: var(--wd-font-body); font-size: var(--wd-fs-book); font-weight: 650; line-height: 1.4; letter-spacing: .5px; text-align: center; white-space: normal; overflow-wrap: anywhere; cursor: text; }
 .wd-app .wd-book-title:hover { background: var(--wd-hover); }
 .wd-app .wd-book-title:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 2px; }
-.wd-app .wd-book-title.wd-proj-title-edit { display: block; width: 100%; font-size: var(--wd-fs-book); font-weight: 650; letter-spacing: .5px; text-align: center; }
 .wd-book-subtitle { margin-top: var(--wd-s-2); font-family: var(--wd-font-body); font-size: var(--wd-fs-lead); line-height: 1.6; color: var(--wd-text2); }
+.wd-book-title-en { margin-top: var(--wd-s-u2); font-family: var(--wd-font-body); font-size: var(--wd-fs-lead); line-height: 1.5; letter-spacing: .2px; color: var(--wd-text2); }
+/* 题名编辑弹窗：三行实时排版预览（主标题 / 副标题 / 英文标题） */
+.wd-title-modal .wd-form-hint { margin-bottom: var(--wd-s-u4); font-size: var(--wd-fs-caption); line-height: 1.6; color: var(--wd-text2); }
+.wd-title-preview { margin-top: var(--wd-s-u3); padding: var(--wd-s-u6) var(--wd-s-5); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); background: var(--wd-bg); text-align: center; }
+.wd-title-preview-cap { margin-bottom: var(--wd-s-u4); font-size: var(--wd-fs-micro); letter-spacing: .4px; color: var(--wd-text3); }
+.wd-title-preview-main { font-family: var(--wd-font-body); font-size: var(--wd-fs-book); font-weight: 650; line-height: 1.4; letter-spacing: .5px; color: var(--wd-text); overflow-wrap: anywhere; }
+.wd-title-preview-main.is-empty { color: var(--wd-text3); font-weight: 400; }
+.wd-title-preview-sub { margin-top: var(--wd-s-u2); font-family: var(--wd-font-body); font-size: var(--wd-fs-lead); line-height: 1.5; color: var(--wd-text2); }
+.wd-title-preview-en { margin-top: var(--wd-s-u2); font-family: var(--wd-font-body); font-size: var(--wd-fs-lead); line-height: 1.5; letter-spacing: .2px; color: var(--wd-text2); }
+
 /* ── 本机文字体检 + 统一用词（第二批 #5） ── */
 .wd-lint-head .wd-side-count.is-warn { color: var(--wd-warn); }
 .wd-lint-hint { padding: var(--wd-s-1) var(--wd-s-u2); font-size: var(--wd-fs-pane); color: var(--wd-text2); line-height: 1.6; }
@@ -1669,30 +1680,18 @@ button.wd-ac-issue-main:focus-visible { outline: 2px solid var(--wd-accent-ring)
 /* ── ③/④ 正文滚动条：默认完全隐形，只在滚动时短暂出现，停手约 0.9 秒后淡出（21-mount.js 切 .is-scroll-active） ──
  * 同时写标准属性（scrollbar-color/width）与 ::-webkit-scrollbar，兼容新旧 Chromium；
  * 轨道与滑块都设透明 → 视觉上不占注意，但宽度恒定为 8px，避免滚动时出现/消失导致正文重排。 */
-.wd-rich-chapter-mount,
-.wd-rich-chapter-mount .wd-rich-pm,
-.wd-body-scroll,
-.wd-subtree-scroll { scrollbar-width: thin; scrollbar-color: transparent transparent; }
-.wd-rich-chapter-mount::-webkit-scrollbar,
-.wd-rich-chapter-mount .wd-rich-pm::-webkit-scrollbar,
-.wd-body-scroll::-webkit-scrollbar,
-.wd-subtree-scroll::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
-.wd-rich-chapter-mount::-webkit-scrollbar-track,
-.wd-rich-chapter-mount .wd-rich-pm::-webkit-scrollbar-track,
-.wd-body-scroll::-webkit-scrollbar-track,
-.wd-subtree-scroll::-webkit-scrollbar-track { background: transparent; }
-.wd-rich-chapter-mount::-webkit-scrollbar-thumb,
-.wd-rich-chapter-mount .wd-rich-pm::-webkit-scrollbar-thumb,
-.wd-body-scroll::-webkit-scrollbar-thumb,
-.wd-subtree-scroll::-webkit-scrollbar-thumb { background: transparent; border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
-.wd-rich-chapter-mount.is-scroll-active,
-.wd-rich-chapter-mount .wd-rich-pm.is-scroll-active,
-.wd-body-scroll.is-scroll-active,
-.wd-subtree-scroll.is-scroll-active { scrollbar-color: var(--wd-border) transparent; }
-.wd-rich-chapter-mount.is-scroll-active::-webkit-scrollbar-thumb,
-.wd-rich-chapter-mount .wd-rich-pm.is-scroll-active::-webkit-scrollbar-thumb,
-.wd-body-scroll.is-scroll-active::-webkit-scrollbar-thumb,
-.wd-subtree-scroll.is-scroll-active::-webkit-scrollbar-thumb { background: var(--wd-border); background-clip: padding-box; }
+.wd-paper-scroll,
+.wd-body-scroll { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+.wd-paper-scroll::-webkit-scrollbar,
+.wd-body-scroll::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
+.wd-paper-scroll::-webkit-scrollbar-track,
+.wd-body-scroll::-webkit-scrollbar-track { background: transparent; }
+.wd-paper-scroll::-webkit-scrollbar-thumb,
+.wd-body-scroll::-webkit-scrollbar-thumb { background: transparent; border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
+.wd-paper-scroll.is-scroll-active,
+.wd-body-scroll.is-scroll-active { scrollbar-color: var(--wd-border) transparent; }
+.wd-paper-scroll.is-scroll-active::-webkit-scrollbar-thumb,
+.wd-body-scroll.is-scroll-active::-webkit-scrollbar-thumb { background: var(--wd-border); background-clip: padding-box; }
 
 /* —— 顶栏步骤条（Stepper）：圆形节点 + 细连接线 + 步骤名；待办用节点右上角琥珀角标 —— */
 .wd-flowseg { gap: 0; padding: var(--wd-s-u2) var(--wd-s-3); }
@@ -1888,7 +1887,6 @@ button.wd-ac-issue-main:focus-visible { outline: 2px solid var(--wd-accent-ring)
   --wd-font-body: "Iowan Old Style", "Palatino Linotype", Palatino, "Times New Roman", Georgia, serif;
 }
 .wd-app[data-wd-lang="en"] .wd-proj-title,
-.wd-app[data-wd-lang="en"] .wd-proj-title-edit,
 .wd-app[data-wd-lang="en"] .wd-chapter-title-editor,
 .wd-app[data-wd-lang="en"] .wd-btn,
 .wd-app[data-wd-lang="en"] .wd-pane-head,

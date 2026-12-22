@@ -6,12 +6,14 @@ import { protectInlineMath } from './math-markdown.js'
 
 /* ───────────────────────── Markdown 构建 ───────────────────────── */
 
-export function buildMarkdown({ title, docTitle, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta, frontMatter }) {
+export function buildMarkdown({ title, docTitle, titleEn, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta, frontMatter }) {
   const blocks = []
   const ctx = createAcademicContext(chapters, { formatted })
   const ns = noteStyle === 'endnote' ? 'endnote' : 'footnote'
   // 整书导出把题名放在最前面，章节标题整体降一级（## 起）；节选 / 单章导出没有题名，章节从 # 起。
   if (docTitle) blocks.push(`# ${docTitle}`)
+  // 英文题名：整书 / 多章节选导出时紧接中文题名之后单独成行；单章 / 节选时传空不输出
+  if (titleEn) blocks.push(String(titleEn))
   if (frontMatter && typeof frontMatter === 'object') {
     if (frontMatter.abstract && !frontMatter.anonymize) blocks.push(`**${frontMatter.abstractLabel || '摘要'}**：${frontMatter.abstract}`)
     if (frontMatter.keywords) blocks.push(`**关键词**：${frontMatter.keywords}`)
@@ -444,7 +446,7 @@ function tableXml(rows, linkCtx = null, tableOpts = {}) {
   return `<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/>${border}</w:tblPr><w:tblGrid>${grid}</w:tblGrid>${body}</w:tbl>`
 }
 
-function documentXml({ title, docTitle, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta, layout, frontMatter, tableFills }) {
+function documentXml({ title, docTitle, titleEn, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta, layout, frontMatter, tableFills }) {
   const body = []
   const embedded = []
   const ctx = createAcademicContext(chapters, { formatted })
@@ -475,6 +477,9 @@ function documentXml({ title, docTitle, chapters, formatted, references, noteSty
   const titleText = docTitle === undefined ? title : docTitle
   if (titleText) {
     body.push(pXml(runsXml(titleText, { bold: true, size: T.titleSize, font: T.titleFont ? T.latinFont : undefined }, linkCtx), { style: 'Title' }))
+  }
+  if (titleText && titleEn) {
+    body.push(pXml(runsXml(String(titleEn), { italic: true, size: Math.max(28, T.titleSize - 8), font: T.latinFont }, linkCtx), { style: 'Normal', align: 'center', spacing: '<w:spacing w:after="160"/>' }))
   }
   // 前置信息：作者 / 单位（匿名稿隐藏）、摘要、关键词；中文期刊与学位论文投稿必需，专著不传摘要则不输出
   const fm = frontMatter && typeof frontMatter === 'object' ? frontMatter : null
@@ -720,9 +725,9 @@ function footerXml() {
 <w:ftr xmlns:w="${W_NS}"><w:p><w:pPr><w:pStyle w:val="Footer"/><w:jc w:val="center"/></w:pPr><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:ftr>`
 }
 
-export function buildDocx({ title, docTitle, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta, layout, frontMatter, tableFills }) {
+export function buildDocx({ title, docTitle, titleEn, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta, layout, frontMatter, tableFills }) {
   const L = normalizeDocxLayout(layout)
-  const doc = documentXml({ title, docTitle, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta, layout: L, frontMatter, tableFills })
+  const doc = documentXml({ title, docTitle, titleEn, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta, layout: L, frontMatter, tableFills })
   const embedded = doc.embedded || []
   const links = doc.links || []
   const imgExts = [...new Set(embedded.map(x => x.ext))]

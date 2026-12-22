@@ -138,7 +138,7 @@ function createRichChapterComment(handle, chapter, anchorEl) {
   const comment = {
     id: newCommentId(), marker, body: '',
     quote: sel.text.replace(/\s+/g, ' ').trim().slice(0, 120),
-    exportable: true, createdAt: now, updatedAt: now,
+    createdAt: now, updatedAt: now,
   }
   chapter.comments = [...list, comment]
   if (!insertRichEditorMarker(handle, 'comment_ref', { marker })) {
@@ -226,7 +226,6 @@ function materializePastedComment(chapter, cid, payload, oldMarker) {
       body: commentDocMarkerText(doc),
       doc: normalizeCommentDoc(doc, ''),
       quote: String(payload.quote || '').slice(0, 120),
-      exportable: payload.exportable !== false,
       createdAt: now,
       updatedAt: now,
     }
@@ -432,7 +431,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
             const c = commentsOf(current).find(x => Number(x.marker) === marker)
             if (!c) return null
             const doc = c.doc && c.doc.type === 'doc' ? c.doc : (typeof commentDocOf === 'function' ? commentDocOf(c) : null)
-            return { v: 1, sourceChapterId: cid, id: c.id, marker, doc: doc || null, body: c.body || '', quote: c.quote || '', exportable: c.exportable !== false }
+            return { v: 1, sourceChapterId: cid, id: c.id, marker, doc: doc || null, body: c.body || '', quote: c.quote || '' }
           } catch { return null }
         },
         onPaste(payload, oldMarker) { try { return materializePastedComment(current, cid, payload, oldMarker) } catch { return 0 } },

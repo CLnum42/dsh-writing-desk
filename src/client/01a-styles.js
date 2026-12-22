@@ -284,15 +284,14 @@ ${WD_DARK_SCOPE} {${WD_DARK_TOKENS}}
 .wd-savedot.err i { background: var(--wd-error); }
 .wd-savedot-txt { font-size: var(--wd-fs-micro); color: var(--wd-error); white-space: nowrap; }
 .wd-topbar .wd-select { max-width: 200px; }
-/* 文章标题 = 项目名称：完整显示（不截断，过长时折行）、可就地修改；切换项目收进右侧小箭头菜单 */
+/* 文章标题 = 项目名称：顶栏单行省略（完整题名在题名弹窗里编辑，不再把顶栏撑成两行）；切换项目收进右侧小箭头菜单 */
 .wd-proj-title-wrap { display: flex; align-items: center; gap: var(--wd-s-u2); min-width: 0; flex: 0 1 auto; }
 /* 选择器带 .wd-app 前缀：压过「.wd-app button { font: inherit }」（否则标题会退回继承的 13px 界面字体） */
-.wd-app .wd-proj-title { min-width: 0; max-width: 100%; margin: 0; padding: var(--wd-s-u3) var(--wd-s-2); border: 0; border-radius: var(--wd-r-sm); background: transparent; color: var(--wd-text); font-family: var(--wd-font-body); font-size: var(--wd-fs-h); font-weight: 600; line-height: 1.4; letter-spacing: .2px; text-align: left; white-space: normal; overflow-wrap: anywhere; cursor: text; }
+.wd-app .wd-proj-title { display: block; flex: 0 1 auto; min-width: 0; max-width: 100%; margin: 0; padding: var(--wd-s-u3) var(--wd-s-2); border: 0; border-radius: var(--wd-r-sm); background: transparent; color: var(--wd-text); font-family: var(--wd-font-body); font-size: var(--wd-fs-h); font-weight: 600; line-height: 1.4; letter-spacing: .2px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .wd-app .wd-proj-title:hover { background: var(--wd-hover); }
 .wd-app .wd-proj-title:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 1px; }
 .wd-app .wd-proj-switch { flex: none; width: 22px; height: 22px; color: var(--wd-text3); }
 .wd-app .wd-proj-switch:hover { color: var(--wd-accent); }
-.wd-app .wd-proj-title-edit { display: block; width: 100%; box-sizing: border-box; margin: 0; padding: var(--wd-s-u3) var(--wd-s-2); border: 1px solid var(--wd-accent); border-radius: var(--wd-r-sm); background: var(--wd-bg); box-shadow: 0 0 0 2px var(--wd-accent-soft); color: var(--wd-text); font-family: var(--wd-font-body); font-size: var(--wd-fs-h); font-weight: 600; line-height: 1.4; letter-spacing: .2px; resize: none; overflow: hidden; outline: none; cursor: text; }
 
 /* home（P11 首页改版：标题 + Zotero 状态胶囊 / 项目工具条 / 信息更完整的项目卡片） */
 .wd-brand-home { border: 0; padding: 0; background: transparent; color: inherit; cursor: pointer; border-radius: var(--wd-r-sm); }

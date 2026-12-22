@@ -211,6 +211,7 @@ export function createMetaHandlers(shared) {
         // 文稿题目：创建时默认与项目名称一致，之后在章节大纲顶部独立编辑，不反向改项目名称
         docTitle: str(body.docTitle).trim() || projectName,
         subtitle: str(body.subtitle).trim(),
+        titleEn: str(body.titleEn).replace(/\s+/g, ' ').trim().slice(0, 300),
         createdAt: now,
         updatedAt: now,
         citationStyle: body.citationStyle === 'apa' ? 'apa' : 'gb7714',
@@ -298,7 +299,7 @@ export function createMetaHandlers(shared) {
     async patchProject(id, body) {
       return store.withProject(id, async () => {
         const project = mustProject(id)
-        const contentFields = ['name', 'docTitle', 'subtitle', 'citationStyle', 'includeSubcollections', 'model', 'noteOrder', 'noteRank', 'aiTone', 'aiTerminology', 'terminology', 'styleProfile', 'styleProfiles', 'meta']
+        const contentFields = ['name', 'docTitle', 'subtitle', 'titleEn', 'citationStyle', 'includeSubcollections', 'model', 'noteOrder', 'noteRank', 'aiTone', 'aiTerminology', 'terminology', 'styleProfile', 'styleProfiles', 'meta']
         const touchesContent = contentFields.some(k => Object.prototype.hasOwnProperty.call(body, k))
         const unarchiving = Object.prototype.hasOwnProperty.call(body, 'archivedAt') && body.archivedAt === null
         if (project.archivedAt && touchesContent && !unarchiving) {
@@ -317,7 +318,8 @@ export function createMetaHandlers(shared) {
         }
         if (typeof body.name === 'string' && body.name.trim()) project.name = body.name.trim()
         if (typeof body.docTitle === 'string') project.docTitle = body.docTitle.trim()
-        if (typeof body.subtitle === 'string') project.subtitle = body.subtitle.trim()
+        if (typeof body.subtitle === 'string') project.subtitle = body.subtitle.replace(/\s+/g, ' ').trim()
+        if (typeof body.titleEn === 'string') project.titleEn = body.titleEn.replace(/\s+/g, ' ').trim().slice(0, 300)
         if (body.citationStyle === 'apa' || body.citationStyle === 'gb7714') project.citationStyle = body.citationStyle
         if (body.includeSubcollections !== undefined) {
           project.zotero = { ...project.zotero, includeSubcollections: Boolean(body.includeSubcollections) }

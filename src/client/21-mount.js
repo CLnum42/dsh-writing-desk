@@ -267,7 +267,7 @@
 
     /* ③/④ 正文滚动条默认隐形：滚动时给滚动容器加 .is-scroll-active 短暂显示（样式见 01d 末尾），停手约 0.9s 后移除。
      * scroll 事件不冒泡，只能在捕获阶段监听；同一监听函数重复 addEventListener 会被浏览器自动去重，重挂载时安全。 */
-    const BODY_SCROLL_CLASSES = ['wd-rich-chapter-mount', 'wd-rich-pm', 'wd-body-scroll', 'wd-subtree-scroll']
+    const BODY_SCROLL_CLASSES = ['wd-paper-scroll', 'wd-body-scroll']
     let bodyScrollActiveEl = null
     let bodyScrollCleanupTimer = 0
     function onBodyScrollCapture(e) {

@@ -11,7 +11,7 @@ const now = new Date().toISOString()
 const chapters = [
   { id: 'c1', title: '导论', draft: '', children: [], comments: [
     { id: 'n1', marker: 1, body: '可导出的脚注内容', exportable: true, createdAt: now, updatedAt: now },
-    { id: 'n2', marker: 2, body: '私人备忘不导出', exportable: false, createdAt: now, updatedAt: now },
+    { id: 'n2', marker: 2, body: '旧版备忘现已一并导出', exportable: false, createdAt: now, updatedAt: now },
   ] },
   { id: 'c2', title: '方法', draft: '', children: [], comments: [] },
 ]
@@ -23,7 +23,7 @@ check('Markdown 脚注：文内引用显示为（见 第 N 节）', mdFoot.inclu
 check('Markdown 脚注：失效互指显式标记', mdFoot.includes('【交叉引用已失效】'))
 check('Markdown 脚注：图题按章内顺序编号', mdFoot.includes('**图 1**　研究框架') && mdFoot.includes('**图 2**　第二个图题'))
 check('Markdown 脚注：导出脚注引用与定义', mdFoot.includes('[^1]') && mdFoot.includes('[^1]: 可导出的脚注内容'))
-check('Markdown 脚注：不导出私人备忘且移除标记', !mdFoot.includes('[^2]') && !mdFoot.includes('私人备忘'))
+check('Markdown 脚注：注释一律导出（旧数据 exportable=false 也忽略、不再当备忘）', mdFoot.includes('[^2]: 旧版备忘现已一并导出'))
 
 const mdEnd = buildMarkdown({ docTitle: '测试书', chapters, formatted, references: [], noteStyle: 'endnote' })
 check('Markdown 尾注：正文上标 + 尾注区', mdEnd.includes('<sup>1</sup>') && mdEnd.includes('# 尾注') && mdEnd.includes('1. 可导出的脚注内容'))
@@ -32,7 +32,7 @@ const docxFoot = buildDocx({ title: '测试书', docTitle: '测试书', chapters
 const zipTextF = docxFoot.toString('utf8')
 check('DOCX：生成 word/footnotes.xml 与关系', zipTextF.includes('word/footnotes.xml') && zipTextF.includes('relationships/footnotes'))
 check('DOCX 脚注：正文含 footnoteReference', zipTextF.includes('<w:footnoteReference w:id="1"/>'))
-check('DOCX 脚注：脚注内容进入脚注部件', zipTextF.includes('可导出的脚注内容') && !zipTextF.includes('私人备忘'))
+check('DOCX 脚注：脚注内容进入脚注部件（旧 exportable=false 同样导出）', zipTextF.includes('可导出的脚注内容') && zipTextF.includes('旧版备忘现已一并导出'))
 const docxEnd = buildDocx({ title: '测试书', docTitle: '测试书', chapters, formatted, references: [], noteStyle: 'endnote' })
 check('DOCX 尾注：正文含 endnoteReference', docxEnd.toString('utf8').includes('<w:endnoteReference w:id="1"/>'))
 

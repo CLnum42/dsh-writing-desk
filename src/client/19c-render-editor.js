@@ -362,7 +362,8 @@
         h('div', { class: 'wd-chapter-head wd-chapter-head-actions' }, topbar),
         h('div', { class: 'wd-editor-split' },
           h('div', { class: 'wd-editor-main' },
-            paper,
+            // 与 ④ 全稿一致：滚动发生在纸外的 .wd-paper-scroll（滚动条贴在居中栏最右、纸张之外），纸卡随内容增高
+            h('div', { class: 'wd-paper-scroll wd-scroll', dataset: { scrollKey: 'chapter:' + chapter.id } }, paper),
             (typeof renderPreview === 'function' ? renderPreview() : null),
           ),
         ),

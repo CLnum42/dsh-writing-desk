@@ -61,7 +61,7 @@ function bindChapterNotes(body, defs, { makeId, now, warnings, chapterTitle }) {
       const marker = markerById.size + 1
       markerById.set(id, marker)
       comments.push({
-        id: makeId('cm'), marker, body: noteBody, quote: '', exportable: true, createdAt: now, updatedAt: now,
+        id: makeId('cm'), marker, body: noteBody, quote: '', createdAt: now, updatedAt: now,
       })
     }
     return `[^${markerById.get(id)}]`

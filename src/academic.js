@@ -3,7 +3,7 @@
  *   xref   ↔ [[xref:targetId|label]]
  *   figure ↔ [[figure:id|label|caption]]
  *   table_caption ↔ [[tablecap:id|caption]]
- *   comment_ref ↔ [^n]（注释内容仍在 chapter.comments，exportable=false 不导出）
+ *   comment_ref ↔ [^n]（注释内容仍在 chapter.comments；注释都是正文的注，一律导出，旧数据里残留的 exportable 字段忽略）
  */
 import { flattenOutline, numberingOf } from './outline.js'
 
@@ -112,7 +112,7 @@ export function transformAcademicMarkdown(md, node, ctx, opts = {}) {
   text = text.replace(/\[\^(\d{1,4})\]/g, (all, digits) => {
     const marker = Number(digits)
     const c = byMarker.get(marker)
-    if (!c || c.exportable === false) return ''
+    if (!c) return ''
     const rawBody = opts.formattedComments && opts.formattedComments.get(`${chapterId}:${c.id}`)
     const body = String(rawBody != null ? rawBody : (c.body || '')).trim()
     if (!body) return ''

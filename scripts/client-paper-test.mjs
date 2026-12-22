@@ -308,9 +308,10 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
       && /\.wd-rich-body-editor \.wd-rich-chapter-mount \.wd-rich-pm \{[^}]*padding: var\(--wd-s-u2\) var\(--wd-s-2\) var\(--wd-s-1\);/.test(style)
       && /h2\.wd-body-h \{[^}]*margin-top: var\(--wd-s-u10\);/.test(style)
       && /\.wd-subtree-sec \{ padding: 0 0 var\(--wd-s-3\); \}/.test(style))
-  check('项目标题与大纲重命名支持点击外部提交（不只依赖 blur）',
+  check('批次 2：项目题名改为弹窗编辑（不再就地 textarea），大纲重命名仍支持点击外部提交',
     /function bindOutsidePointer/.test(read('02-dom.js'))
-      && /bindOutsidePointer\(ta, \(\) => close\(true\)\)/.test(read('08-actions-projects.js'))
+      && /function openProjectTitleModal/.test(read('08-actions-projects.js'))
+      && !/beginProjectTitleEdit|wd-proj-title-edit/.test(allClient)
       && /bindOutsidePointer\(input, \(\) => close\(true\)\)/.test(read('19b-render-outline.js')))
   check('保存状态圆点在四段流程统一放顶栏，底栏不再重复渲染',
     /const savedot = S\.data\.project \? renderSaveDot\(\{ compact: true \}\) : null/.test(read('19a-render-shell.js'))

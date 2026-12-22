@@ -132,6 +132,7 @@ export function createVersionHandlers(shared) {
       const formatted = await formatDocument({ chapters, refs, styleKey, zotero })
       const manuscriptTitle = project.name
       const docTitle = project.subtitle ? `${manuscriptTitle}：${project.subtitle}` : manuscriptTitle
+      const titleEn = single ? '' : String(project.titleEn || '').trim()
       const meta = project.meta && typeof project.meta === 'object' ? project.meta : {}
       const frontMatter = single ? null : {
         author: meta.author || '', affiliation: meta.affiliation || '', abstract: meta.abstract || '',
@@ -140,7 +141,7 @@ export function createVersionHandlers(shared) {
         anonymize: !!(profile.submission && profile.submission.anonymize),
       }
       const markdown = buildMarkdown({
-        title: single ? single.title : docTitle, docTitle: single ? '' : docTitle,
+        title: single ? single.title : docTitle, docTitle: single ? '' : docTitle, titleEn,
         chapters, formatted: formatted.formatted, references: formatted.references,
         noteStyle, images: new Map(), formattedComments: formatted.formattedComments || new Map(),
         frontMatter,
@@ -204,6 +205,8 @@ export function createVersionHandlers(shared) {
       // 整书题名：文章标题 = 项目名称（2026-12-21 起不再读独立的 docTitle 字段，旧数据原样留在盘上），再拼可选副标题
       const manuscriptTitle = project.name
       const docTitle = project.subtitle ? `${manuscriptTitle}：${project.subtitle}` : manuscriptTitle
+      // 英文标题：整书 / 多章节选导出时追加在中文题名之后；单章导出不带
+      const titleEn = single ? '' : String(project.titleEn || '').trim()
       const title = single ? single.title : docTitle
       const baseName = safeFilePart(single ? `${manuscriptTitle}-${single.title}` : scope ? `${manuscriptTitle}-节选` : docTitle)
       const meta = project.meta && typeof project.meta === 'object' ? project.meta : {}
@@ -238,6 +241,7 @@ export function createVersionHandlers(shared) {
         projectId: id,
         projectName: project.name || '',
         docTitle: single ? '' : docTitle,
+        titleEn,
         versionId: body.versionId ? String(body.versionId) : '',
         format,
         scope: scope ? 'selected' : 'all',
@@ -262,6 +266,7 @@ export function createVersionHandlers(shared) {
       const payload = {
         title,
         docTitle: single ? '' : docTitle,
+        titleEn,
         chapters,
         formatted: formatted.formatted,
         tableFills,
