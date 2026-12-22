@@ -5373,7 +5373,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     !!layer && !!layer.querySelector('.wd-aw-sheet') && textOf(layer).includes('助手')
       && textOf(layer).includes('章节讨论') && textOf(layer).includes('这一节最薄弱处在哪？')
       && !!layer.querySelector('[data-aw-object-select]') && layer.querySelector('[data-aw-object-select]').value === 'chapter:c2'
-      && !!layer.querySelector('[data-aw-refs]') && !!layer.querySelector('[data-aw-artifact]')
+      && !layer.querySelector('[data-aw-refs]') && !!layer.querySelector('[data-aw-artifact]')
+      && !layer.querySelector('.wd-aw-who') && !layer.querySelector('.wd-aw-ctx-hint')
       && textOf(layer).includes('往期审阅'))
   check('R3：打开助手只读会话与成果，不发起模型调用', calls.filter(c => c.method === 'POST' && c.path === '/projects/p1/assistant/chat').length === chatBeforeOpen)
   {
@@ -5476,6 +5477,19 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const sendChatCall = calls.slice(beforeSendCalls).find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/chat')
   const sendRetrieveCall = calls.slice(beforeSendCalls).find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/retrieve')
   const afterSend = client.assistantV2State.workspace.sessions[0].messages
+  const refsRow0 = host.querySelector('[data-aw-refs]')
+  const refsToggle0 = refsRow0 && refsRow0.querySelector('[data-aw-refs-toggle]')
+  check('B1-4：本次参考默认收起为一条贴顶细行（已读 / 省略 + 字数），不占消息区；成功发送不留 notice',
+    !!refsRow0 && !!refsToggle0 && textOf(refsToggle0).includes('已读 2 段') && textOf(refsToggle0).includes('省略 1')
+      && /\d+ 字/.test(textOf(refsToggle0)) && refsToggle0.getAttribute('aria-expanded') === 'false'
+      && !refsRow0.querySelector('[data-aw-refs-panel]') && !host.querySelector('[data-aw-ref-locate]')
+      && !host.querySelector('.wd-aw-notice') && !host.querySelector('.wd-aw-who'), refsToggle0 && textOf(refsToggle0))
+  if (refsToggle0) refsToggle0.click()
+  await sleep(10)
+  const refsPanel0 = host.querySelector('[data-aw-refs-panel]')
+  check('B1-4：点细行展开内联面板（aria-expanded=true），逐条参考与「存为证据表」都在面板里',
+    !!refsPanel0 && host.querySelector('[data-aw-refs-toggle]').getAttribute('aria-expanded') === 'true'
+      && !!refsPanel0.querySelector('[data-aw-ref]') && !!refsPanel0.querySelector('[data-aw-evidence]'))
   check('R4：发送先检索（query + 对象），只把 included 送入 /assistant/chat mode=workspace；user 消息保存完整回执',
     !!sendRetrieveCall && sendRetrieveCall.body.query === '这段如何更有说服力？' && sendRetrieveCall.body.object.targetId === 'c1'
       && !!sendChatCall && sendChatCall.body.mode === 'workspace' && sendChatCall.body.object.targetId === 'c1'
@@ -5487,8 +5501,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && afterSend[3].role === 'assistant' && afterSend[3].turnId === afterSend[2].turnId
       && afterSend[3].content.includes('建议先补证据')
       && client.assistantV2State.lastReceipt && client.assistantV2State.lastReceipt.indexVersion === 'r4idx_mock_01'
-      && !!host.querySelector('[data-aw-refs]') && host.querySelector('[data-aw-refs]').textContent.includes('采用 2 · 省略 1')
-      && !!host.querySelector('[data-aw-evidence]'), afterSend.slice(-2))
+      && !!host.querySelector('[data-aw-refs-panel]') && !!host.querySelector('[data-aw-evidence]'), afterSend.slice(-2))
 
   // B1-2：助手回答按 Markdown 渲染（标题降级 / 粗体 / 表格 / 引用占位清理），用户消息保持纯文本
   const mdNode = client.assistantV2MessageTextNode({ role: 'assistant', content: '## 修改建议\n\n先补 **证据** [R1]，再补一条不存在的 [R9]。\n\n| 位置 | 问题 |\n| --- | --- |\n| 第 2 段 | 重复 |', refs: [{ included: true, citeIndex: 1, id: 'r1', sourceType: 'note', title: 'r1 笔记' }] }, false)
@@ -5519,6 +5532,10 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && trayRefs.length === 3 && trayRefs[2].querySelectorAll('[data-aw-ref-cite]').length === 0
       && trayOpens.length === 2 && !!trayRefs[0].querySelector('[data-aw-ref-locate]')
       && textOf(trayRefs[0].querySelector('[data-aw-ref-locate]')) === '定位原文', trayCites.map(c => textOf(c)).join(','))
+  const trayToggle = trayBox && trayBox.querySelector('[data-aw-refs-toggle]')
+  if (trayToggle) trayToggle.click()
+  await sleep(5)
+  check('B1-4：再次点细行收起面板（回到一条细行）', !!host.querySelector('[data-aw-refs]') && !host.querySelector('[data-aw-refs-panel]'))
   // 点 chip 打开素材预览弹窗（不离开当前视图、不关助手），Esc / 关闭按钮关掉后状态不变
   const citeRef = { sourceType: 'note', sourceId: 'n_cite_peek', title: '引文核对笔记', locator: '字符 0–12', excerpt: '语料库方法可以量化风格差异。', included: true, citeIndex: 1 }
   const oldNotes = client.S.data.notes
@@ -5659,7 +5676,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   if (objSel) { objSel.value = 'chapter:c2'; fire(objSel, 'change', { target: objSel }); await sleep(5) }
   check('R4：工作区项目会话可用检索（初始无参考，不假装已带材料）',
     client.assistantV2State.workspace.activeSessionId === 's_r4'
-      && !!host.querySelector('.wd-aw-layer') && textOf(host.querySelector('[data-aw-refs]')).includes('尚无逐条回执'),
+      && !!host.querySelector('.wd-aw-layer') && !host.querySelector('[data-aw-refs]'),
     { active: client.assistantV2State.workspace && client.assistantV2State.workspace.activeSessionId, layer: !!host.querySelector('[data-aw-layer]'), refs: textOf(host.querySelector('[data-aw-refs]') || host).slice(0, 150) })
 
   const beforeNoHit = calls.length
@@ -5678,13 +5695,17 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   client.assistantV2State.draft = '这段如何更有说服力？'
   await client.assistantV2Send(); await sleep(20)
   const r4Chat = calls.slice(beforeGood).find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/chat')
+  const r4Toggle = host.querySelector('[data-aw-refs-toggle]')
+  if (r4Toggle) r4Toggle.click()
+  await sleep(10)
+  const r4Panel = host.querySelector('[data-aw-refs-panel]')
   check('R4：有命中 → included 作为 references 送入 workspace 模式；omitted 不入模，但留在消息 refs / 托盘',
     !!r4Chat && r4Chat.body.mode === 'workspace' && r4Chat.body.references.length === 2
       && r4Chat.body.references.every(r => r.included === true)
       && client.assistantV2State.workspace.sessions[0].messages[2].refs.length === 3
-      && !!host.querySelector('[data-aw-ref-locate]')
-      && textOf(host.querySelector('[data-aw-refs]')).includes('未发送 · 超预算')
-      && !!host.querySelector('[data-aw-evidence]'))
+      && !!r4Panel && !!r4Panel.querySelector('[data-aw-ref-locate]')
+      && textOf(r4Panel).includes('未发送 · 超预算')
+      && !!r4Panel.querySelector('[data-aw-evidence]'))
 
   const evBefore = client.assistantV2State.workspace.artifacts.length
   const beforeEvCalls = calls.length
@@ -5931,11 +5952,21 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && client.assistantV2State.memories[1].text.includes('接续式合译'))
   client.toggleAssistantV2(); await sleep(20)
   const p3layer = host.querySelector('.wd-aw-layer')
-  check('P3：工作区显示项目约定条数与「管理」入口，并新增审稿回应 / 研究缺口 / 理论框架比较任务',
-    !!p3layer && !!host.querySelector('[data-aw-memory-strip]')
-      && textOf(host.querySelector('[data-aw-memory-strip]')).includes('2 条已确认')
+  const p3Chip = host.querySelector('.wd-aw-memory-chip')
+  check('B1-4：项目约定收成对象条右侧一枚芯片（「约定 N」= 可点开管理弹窗）',
+    !!p3layer && !!p3Chip && textOf(p3Chip).includes('约定 2') && p3Chip.dataset.awMemoryOpen === '1' && p3Chip.dataset.awMemoryStrip === '1'
+      && String(p3Chip.title || '').includes('2 条已确认'))
+  const p3TaskToggle = host.querySelector('[data-aw-task-toggle]')
+  if (p3TaskToggle) p3TaskToggle.click()
+  await sleep(10)
+  check('P3：工作区任务菜单含审稿回应 / 研究缺口 / 理论框架比较，默认收起（aria-expanded 切换）',
+    !!host.querySelector('[data-aw-tasks]') && p3TaskToggle.getAttribute('aria-expanded') === 'false'
       && !!host.querySelector('[data-aw-task="reviewer-response"]') && !!host.querySelector('[data-aw-task="gap"]')
       && !!host.querySelector('[data-aw-task="framework"]'))
+  const p3TaskToggle2 = host.querySelector('[data-aw-task-toggle]')
+  if (p3TaskToggle2) p3TaskToggle2.click()
+  await sleep(5)
+  check('B1-4：再点任务按钮菜单收起', !host.querySelector('[data-aw-tasks]'))
 
   const beforeGapCalls = calls.length
   client.assistantV2ResearchPrompt('gap'); await sleep(5)
@@ -5967,7 +5998,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     client.assistantV2State.memories.length === 3
       && client.assistantV2State.memories[2].text === '全文统一使用中文弯引号。'
       && client.assistantV2State.memories[2].source.label === '作者补充'
-      && textOf(host.querySelector('[data-aw-memory-strip]')).includes('3 条已确认'))
+      && textOf(host.querySelector('.wd-aw-memory-chip')).includes('约定 3'))
   const addedMem = client.assistantV2State.memories[2].id
   await client.assistantV2RemoveMemory(addedMem); await sleep(20)
   check('P3：删除项目约定后列表与持久结果同步（不影响过去已保存回答）',
@@ -6003,6 +6034,9 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   client.closeModal(true)
 
   const beforeDialogArtifacts = client.assistantV2State.workspace.artifacts.length
+  const revToggle = host.querySelector('[data-aw-task-toggle]')
+  if (revToggle) revToggle.click()
+  await sleep(10)
   const reviewTaskBtn = host.querySelector('[data-aw-task="reviewer-response"]')
   if (reviewTaskBtn) reviewTaskBtn.click()
   await sleep(20)
@@ -6054,8 +6088,11 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && fwArt.payload.question.includes('理论框架') && Array.isArray(fwArt.payload.points) && fwArt.payload.points.length > 0)
 
   // 外部网页检索：作者显式发起，只发送关键词；结果先看，勾选后保存为成果
+  const webToggle = host.querySelector('[data-aw-task-toggle]')
+  if (webToggle) webToggle.click()
+  await sleep(10)
   const webTask = host.querySelector('[data-aw-task="web-search"]')
-  check('P4 外部网页检索：任务栏有入口（单独动作）', !!webTask)
+  check('P4 外部网页检索：任务菜单有入口（单独动作）', !!webTask)
   if (webTask) webTask.click()
   await sleep(20)
   let webModal = doc.body.querySelector('.wd-modal')
@@ -6161,8 +6198,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('新一轮：助手头部精简（会话选择并入头部；无项目名、无基线指纹）；对象条只剩「在写」',
     !!host.querySelector('.wd-aw-head .wd-aw-session-select') && !host.querySelector('.wd-aw-project')
       && !host.querySelector('.wd-aw-object-fp') && !!host.querySelector('[data-aw-object-select]'))
-  check('新一轮：上下文提示写明先检索、只带采用的片段（最多 6 条）',
-    !!host.querySelector('.wd-aw-ctx-hint') && textOf(host.querySelector('.wd-aw-ctx-hint')).includes('最多 6 条'))
+  check('B1-4：常驻提示与 who 行已移除（无 ctx-hint / 无 wd-aw-who）',
+    !host.querySelector('.wd-aw-ctx-hint') && !host.querySelector('.wd-aw-who'))
   check('新一轮：助手回答带「复制 / 存为笔记」操作', !!host.querySelector('[data-aw-copy]') && !!host.querySelector('[data-aw-save-note]'))
 
   client.setSeg('draft'); await sleep(20)
@@ -6242,23 +6279,28 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
           && !!host.querySelector('.wd-ws .wd-split-ai'))
     } finally { win.addEventListener = origAdd; win.removeEventListener = origRemove }
   }
+  const draftToggle0 = host.querySelector('[data-aw-task-toggle]')
+  if (draftToggle0) draftToggle0.click()
+  await sleep(10)
   const primDraft = Array.from(host.querySelectorAll('.wd-aw-task.is-primary')).map(b => b.dataset.awTask)
-  check('新一轮：③ 章节步骤的主任务 = 检查本节 / AI 规划（其余收进更多）',
-    primDraft.includes('section') && primDraft.includes('plan')
-      && !!host.querySelector('details.wd-aw-more [data-aw-task="reviewer-response"]')
-      && textOf(host.querySelector('details.wd-aw-more summary')).includes('更多任务'), primDraft.join(','))
+  check('B1-4：任务收进「任务 ▾」菜单：③ 章节步骤主任务 = 检查本节 / AI 规划，其余在同一个菜单（无 details 更多）',
+    !!host.querySelector('.wd-aw-taskmenu') && primDraft.includes('section') && primDraft.includes('plan')
+      && !!host.querySelector('.wd-aw-taskmenu [data-aw-task="reviewer-response"]')
+      && !host.querySelector('details.wd-aw-more'), primDraft.join(','))
   client.assistantV2State.object = { kind: 'full', targetId: '', targetIds: [], title: '全文', pathAtTime: '全文', baseFingerprint: 'fp_ux_full' }
   client.render(); await sleep(10)
   const followN = host.querySelector('[data-aw-object-follow]')
   check('新一轮：对象与当前步骤不一致时给「用当前」一键跟随', !!followN)
   if (followN) followN.click()
   await sleep(10)
+  if (!host.querySelector('.wd-aw-taskmenu')) { const ft = host.querySelector('[data-aw-task-toggle]'); if (ft) ft.click(); await sleep(10) }
   check('新一轮：点「用当前」把本次对象设回当前步骤的章节（主任务随之回来）',
     client.assistantV2CurrentObject().kind === 'chapter' && client.assistantV2CurrentObject().targetId === (S.ui.selectedChapterId || '')
       && !!host.querySelector('.wd-aw-task.is-primary[data-aw-task="section"]'),
     { obj: client.assistantV2CurrentObject(), sel: S.ui.selectedChapterId, prim: Array.from(host.querySelectorAll('.wd-aw-task.is-primary')).map(b => b.dataset.awTask) })
 
   client.setSeg('body'); await sleep(20)
+  if (!host.querySelector('.wd-aw-taskmenu')) { const bt = host.querySelector('[data-aw-task-toggle]'); if (bt) bt.click(); await sleep(10) }
   const primBody = Array.from(host.querySelectorAll('.wd-aw-task.is-primary')).map(b => b.dataset.awTask)
   check('新一轮：④ 全文步骤的主任务随步骤改为 AI 统稿', primBody.includes('manuscript'), primBody.join(','))
 
@@ -6267,6 +6309,9 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const sugN = host.querySelector('.wd-aw-suggest')
   const callsBeforeSug = calls.length
   check('新一轮：空会话显示本步骤的提问示例', !!sugN && textOf(sugN).includes('全稿'))
+  check('B1-4：空会话给一行上下文说明（先检索，只带采用的片段，最多 6 条）；用户消息 title 写明本次对象',
+    !!host.querySelector('.wd-aw-empty-hint') && textOf(host.querySelector('.wd-aw-empty-hint')).includes('最多 6 条')
+      && !!host.querySelector('.wd-aw-empty-hint') && !host.querySelector('[data-aw-refs]'))
   if (sugN) sugN.click()
   await sleep(10)
   check('新一轮：点示例只填入输入框（可编辑），不自动发送',

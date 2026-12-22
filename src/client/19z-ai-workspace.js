@@ -16,6 +16,8 @@
       scrollTop: 0,
       streamingText: '',
       liveStick: true,
+      refsOpen: false,
+      taskMenuOpen: false,
       expandedArtifactId: '',
       notice: '',
       lastReceipt: null,
@@ -82,6 +84,8 @@
       assistantV2State.scrollTop = 0
       assistantV2State.streamingText = ''
       assistantV2State.liveStick = true
+      assistantV2State.refsOpen = false
+      assistantV2State.taskMenuOpen = false
       assistantV2State.expandedArtifactId = ''
       assistantV2State.notice = ''
       assistantV2State.lastReceipt = null
@@ -610,7 +614,7 @@
           })
           if (!sameProject()) return
           st.workspace = reply.workspace
-          st.notice = '没有检索到相关依据；未调用模型，不拿最近条目凑答案。'
+          st.notice = ''
           return
         }
         const payload = assistantV2ChatPayload(object, historySession, text, receipt.included)
@@ -646,7 +650,7 @@
         st.workspace = reply.workspace
         st.streamingText = ''
         st.scrollTop = 1e9
-        st.notice = `回答已保存到当前会话。${st.memories && st.memories.length ? `本次带入 ${Math.min(st.memories.length, 30)} 条项目约定。` : ''}`
+        st.notice = ''
         const researchKind = (st.researchKind === 'gap' || st.researchKind === 'framework') ? st.researchKind : ''
         if (researchKind) st.researchKind = ''
         if (researchKind) {
@@ -664,7 +668,6 @@
             if (!sameProject()) return
             st.workspace = created.workspace
             st.expandedArtifactId = created.artifact ? created.artifact.id : ''
-            st.notice += ` 已保存为「${artLabel}」成果卡。`
           } catch (e) { st.error = '研究结论保存为成果失败：' + ((e && e.message) || String(e)) }
         }
       } catch (e) {
@@ -959,12 +962,16 @@
       })
     }
 
-    function assistantV2MemoryStrip() {
+    /** 项目约定：折叠成对象条右侧的一枚芯片（有约定显示「约定 N」，没有显示「约定 +」）；点击开管理弹窗。 */
+    function assistantV2MemoryChip() {
       const items = assistantV2State.memories || []
-      return h('div', { class: 'wd-aw-memory', dataset: { awMemoryStrip: '1' } },
-        h('span', { class: 'wd-aw-memory-count' }, items.length ? `项目约定 · ${items.length} 条已确认` : '还没有项目约定'),
-        h('button', { class: 'wd-aw-mini-btn', type: 'button', dataset: { awMemoryOpen: '1' }, onClick: () => assistantV2OpenMemoryDialog() }, items.length ? '管理' : '添加'),
-      )
+      return h('button', {
+        class: 'wd-aw-memory-chip' + (items.length ? '' : ' is-empty'), type: 'button',
+        dataset: { awMemoryStrip: '1', awMemoryOpen: '1' },
+        title: items.length ? `项目约定（${items.length} 条已确认）：遵守它们，但不是证据来源` : '还没有项目约定：点击添加作者确认的约定',
+        'aria-label': items.length ? `项目约定 ${items.length} 条，点开管理` : '添加项目约定',
+        onClick: () => assistantV2OpenMemoryDialog(),
+      }, items.length ? `约定 ${items.length}` : '约定 +')
     }
 
     function assistantV2OpenReviewerResponseDialog() {
@@ -1819,21 +1826,22 @@
       const isUser = msg.role === 'user'
       const object = msg.turn && msg.turn.object
       const body = []
-      body.push(h('div', { class: 'wd-aw-who' },
-        isUser ? '你' : '助手',
-        isUser && object ? h('span', { class: 'wd-aw-object-tag' }, assistantV2ObjectLabel(object)) : null,
-        !isUser && msg.model && msg.model.model ? h('span', { class: 'wd-aw-model-tag' }, msg.model.model) : null,
-      ))
+      // B1-4：不再渲染每条消息的「谁」行；用户气泡的本次对象进 title，助手的模型 / 时间进操作按钮 title
       if (msg.error) body.push(h('div', { class: 'wd-aw-msg-error' }, msg.error))
       // 助手消息本身不带 refs：引用编号取同一轮（同一条 user 消息）的 refs
       if (msg.content) body.push(assistantV2MessageTextNode(msg, isUser, Array.isArray(msg.refs) ? msg.refs : turnRefs))
       if (!isUser && msg.content && !msg.error) {
+        const metaBits = []
+        if (msg.model && msg.model.model) metaBits.push(String(msg.model.model))
+        if (msg.at && typeof fmtTime === 'function') metaBits.push(fmtTime(msg.at))
+        const meta = metaBits.join(' · ')
         body.push(h('div', { class: 'wd-aw-msg-actions' },
-          h('button', { class: 'wd-aw-msg-act', type: 'button', dataset: { awCopy: '1' }, title: '复制这条回答', onClick: () => assistantV2CopyMessage(msg) }, '复制'),
-          h('button', { class: 'wd-aw-msg-act', type: 'button', dataset: { awSaveNote: '1' }, title: '把这条回答存为一条「AI 对话」笔记（收件箱）', onClick: () => assistantV2SaveMessageAsNote(msg) }, '存为笔记'),
+          h('button', { class: 'wd-aw-msg-act', type: 'button', dataset: { awCopy: '1' }, title: '复制这条回答' + (meta ? ' · ' + meta : ''), onClick: () => assistantV2CopyMessage(msg) }, '复制'),
+          h('button', { class: 'wd-aw-msg-act', type: 'button', dataset: { awSaveNote: '1' }, title: '把这条回答存为一条「AI 对话」笔记（收件箱）' + (meta ? ' · ' + meta : ''), onClick: () => assistantV2SaveMessageAsNote(msg) }, '存笔记'),
         ))
       }
-      return h('div', { class: 'wd-aw-msg ' + (isUser ? 'is-user' : 'is-assistant') + (msg.error ? ' is-error' : ''), dataset: { awMsg: msg.id || '' } }, ...body)
+      const title = isUser && object ? '本次对象：' + assistantV2ObjectLabel(object) : undefined
+      return h('div', { class: 'wd-aw-msg ' + (isUser ? 'is-user' : 'is-assistant') + (msg.error ? ' is-error' : ''), dataset: { awMsg: msg.id || '' }, title }, ...body)
     }
 
     function assistantV2BusyText() {
@@ -1867,9 +1875,8 @@
       body: ['全稿有哪些重复或矛盾？', '各章之间的衔接哪里最生硬？'],
     }
 
-    /** 与当前写作步骤最相关的两项任务做成主按钮，其余收进「更多任务」菜单。 */
-    function assistantV2TaskButtons(session, object) {
-      if (!session) return null
+    /** 全部任务清单（按当前步骤排序，主任务 = 步骤顺序里可用的前两项）。 */
+    function assistantV2TaskList(object) {
       const busy = !!assistantV2State.busy
       const cid = assistantV2ObjectChapterId(object)
       const all = []
@@ -1881,22 +1888,37 @@
       all.push({ id: 'gap', label: '研究缺口', onClick: () => assistantV2ResearchPrompt('gap'), disabled: busy })
       all.push({ id: 'framework', label: '理论框架比较', onClick: () => assistantV2ResearchPrompt('framework'), disabled: busy })
       all.push({ id: 'web-search', label: '外部网页检索', onClick: () => assistantV2OpenWebSearchDialog(), disabled: busy })
-      if (!all.length) return null
       const step = typeof currentSeg === 'function' ? currentSeg() : 'draft'
       const order = ASSISTANT_V2_STEP_TASKS[step] || []
-      const primary = all.filter(t => order.includes(t.id)).slice(0, 2)
-      const rest = all.filter(t => !primary.includes(t))
-      const mk = t => h('button', {
-        class: 'wd-btn wd-btn-sm wd-aw-task' + (primary.includes(t) ? ' is-primary' : ''), type: 'button',
-        dataset: { awTask: t.id }, disabled: t.disabled, onClick: t.onClick,
-      }, t.label)
-      return h('div', { class: 'wd-aw-tasks', dataset: { awTasks: '1' }, role: 'group', 'aria-label': '本步骤的助手任务' },
-        ...primary.map(mk),
-        rest.length ? h('details', { class: 'wd-aw-more', dataset: { awMore: '1' } },
-          h('summary', { class: 'wd-aw-more-sum' }, '更多任务'),
-          h('div', { class: 'wd-aw-more-menu' }, ...rest.map(mk)),
-        ) : null,
+      const stepOrdered = all.filter(t => order.includes(t.id)).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
+      const primaryIds = new Set(stepOrdered.slice(0, 2).map(t => t.id))
+      const ordered = [...stepOrdered, ...all.filter(t => !order.includes(t.id))]
+      return ordered.map(t => ({ ...t, primary: primaryIds.has(t.id) }))
+    }
+
+    /** 任务收进输入框左下的「✦ 任务 ▾」按钮：点开是浮层菜单，主任务在前（不再常驻占一整行）。 */
+    function assistantV2TaskMenuButton(session, object) {
+      if (!session) return null
+      const tasks = assistantV2TaskList(object)
+      if (!tasks.length) return null
+      const open = !!assistantV2State.taskMenuOpen
+      const wrap = h('div', { class: 'wd-aw-taskmenu-wrap' },
+        h('button', {
+          class: 'wd-aw-tasktoggle' + (open ? ' is-open' : ''), type: 'button', dataset: { awTaskToggle: '1' },
+          'aria-haspopup': 'menu', 'aria-expanded': open ? 'true' : 'false', title: '本步骤的助手任务（检查本节 / 大纲 / 统稿 / 规划 / 审稿回应 / 研究缺口 / 外部检索）',
+          onClick: () => { assistantV2State.taskMenuOpen = !assistantV2State.taskMenuOpen; render() },
+        }, ic('spark', 12), h('span', null, '任务'), h('span', { class: 'wd-aw-caret', 'aria-hidden': 'true' }, '▾')),
       )
+      if (open) {
+        wrap.appendChild(h('div', { class: 'wd-aw-taskmenu', role: 'menu', 'aria-label': '本步骤的助手任务', dataset: { awTasks: '1' } },
+          ...tasks.map(t => h('button', {
+            class: 'wd-aw-task' + (t.primary ? ' is-primary' : ''), type: 'button', role: 'menuitem',
+            dataset: { awTask: t.id }, disabled: t.disabled,
+            onClick: () => { assistantV2State.taskMenuOpen = false; t.onClick() },
+          }, t.label)),
+        ))
+      }
+      return wrap
     }
 
     /** 空会话时的步骤化提问示例：点一下填入输入框，可再编辑。 */
@@ -1975,26 +1997,30 @@
         const defObj = typeof assistantV2DefaultObject === 'function' ? assistantV2DefaultObject() : null
         const followBtn = defObj && assistantV2ObjectValue(defObj) !== assistantV2ObjectValue(object)
           ? h('button', {
-              class: 'wd-linkbtn wd-aw-object-follow', type: 'button', dataset: { awObjectFollow: '1' },
-              title: `把本次对象设为当前步骤的默认：${assistantV2ObjectLabel(defObj)}`,
+              class: 'wd-iconbtn wd-aw-object-follow', type: 'button', dataset: { awObjectFollow: '1' },
+              title: `用当前：把本次对象设为当前步骤的默认（${assistantV2ObjectLabel(defObj)}）`, 'aria-label': '用当前（把本次对象设为当前步骤的默认）',
               onClick: () => { assistantV2State.object = defObj; assistantV2State.notice = ''; render() },
-            }, '用当前')
+            }, ic('check', 13))
           : null
         body.push(h('div', { class: 'wd-aw-object-bar' },
           h('span', { class: 'wd-aw-kicker' }, '在写'),
           objectSel,
           followBtn,
+          h('span', { class: 'grow' }),
+          assistantV2MemoryChip(),
         ))
-        body.push(h('div', { class: 'wd-aw-ctx-hint' }, '先检索项目里的笔记、文献与正文，只把采用的片段（最多 6 条）交给模型。'))
-        body.push(assistantV2MemoryStrip())
         if (st.busy && st.busy !== 'send' && st.busy !== 'session') {
           body.push(h('div', { class: 'wd-aw-busy', role: 'status' }, ic('refresh', 12), assistantV2BusyText()))
         }
         const list = h('div', { class: 'wd-aw-list', dataset: { awList: '1' } })
+        // 本次参考：消息区顶部一条贴顶细行（有回执才出现），点开才是内联面板
+        const refsRow = assistantV2RefsRow(session)
+        if (refsRow) list.appendChild(refsRow)
         const msgs = Array.isArray(session.messages) ? session.messages : []
         if (!msgs.length) list.appendChild(h('div', { class: 'wd-aw-empty' },
           h('div', { class: 'wd-aw-empty-t' }, '从这个对象开始'),
           h('div', { class: 'wd-aw-suggests' }, ...assistantV2SuggestionButtons()),
+          h('div', { class: 'wd-aw-empty-hint' }, '先检索项目里的笔记、文献与正文，只把采用的片段（最多 6 条）交给模型。'),
         ))
         let turnRefs = []
         for (const m of msgs) {
@@ -2007,20 +2033,18 @@
           for (const a of arts) list.appendChild(assistantV2ArtifactCard(a))
         }
         if (st.busy === 'send') {
-          list.appendChild(h('div', { class: 'wd-aw-msg is-assistant is-live' },
-            h('div', { class: 'wd-aw-who' }, '助手', h('span', { class: 'wd-aw-model-tag' }, '正在生成')),
-            h('div', { class: 'wd-aw-text wd-aw-md wd-aw-live-text' }, st.streamingText || '正在整理回答…'),
+          list.appendChild(h('div', { class: 'wd-aw-msg is-assistant is-live', dataset: { awLiveMsg: '1' } },
+            h('div', { class: 'wd-aw-text wd-aw-md wd-aw-live-text', title: '正在生成回答' }, st.streamingText || '正在整理回答…'),
           ))
         }
         body.push(list)
-        body.push(assistantV2RefsTray(session, object))
         if (assistantV2State.notice) body.push(h('div', { class: 'wd-aw-notice' }, assistantV2State.notice))
         if (assistantV2State.error) body.push(h('div', { class: 'wd-aw-error' }, assistantV2State.error))
-        body.push(assistantV2TaskButtons(session, object))
         const input = h('textarea', {
-          class: 'wd-aw-input', rows: '3', placeholder: '问这一节、这一份材料…  Enter 发送，Shift+Enter 换行',
+          class: 'wd-aw-input', rows: '2', placeholder: '问助手…',
+          title: 'Enter 发送 · Shift+Enter 换行（Ctrl/⌘+Enter 同发送）',
           value: assistantV2State.draft || '', dataset: { awInput: '1' }, 'aria-label': '给助手的消息',
-          onInput: e => { assistantV2State.draft = e.currentTarget.value },
+          onInput: e => { assistantV2State.draft = e.currentTarget.value; assistantV2AutoGrowInput(e.currentTarget) },
           onKeyDown: e => {
             if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !e.defaultPrevented) { e.preventDefault(); assistantV2Send() }
           },
@@ -2032,7 +2056,7 @@
         body.push(h('div', { class: 'wd-aw-composer' },
           input,
           h('div', { class: 'wd-aw-composer-foot' },
-            h('span', { class: 'wd-aw-muted' }, 'Enter 发送 · Shift+Enter 换行'),
+            assistantV2TaskMenuButton(session, object),
             h('span', { class: 'grow' }),
             send,
           ),
@@ -2050,6 +2074,147 @@
       // 覆盖层宽度走 aiWidth 偏好（与停靠形态共用）；< 640px 时不写 inline 宽度，交给 CSS 的 100vw
       if (overlayForm && (typeof aiOverlayEditable !== 'function' || aiOverlayEditable())) sheetProps.style = { width: aiOverlayWidthPx() + 'px' }
       return h('aside', sheetProps, resizeHandle, ...body)
+    }
+
+    function renderAssistantWorkspaceLayer() {
+      if (!assistantV2Enabled() || !assistantV2State.open || !S.data.project) return null
+      if (assistantV2State.projectId !== S.data.project.id) return null
+      if (assistantV2DockedRail()) return null   // 宽屏时由工作区右栏就地渲染（见 renderAssistantV2DockPane）
+      const wrap = h('div', { class: 'wd-aw-layer', dataset: { assistantV2: '1', awDocked: '0' } })
+      wrap.appendChild(h('div', { class: 'wd-aw-backdrop', onClick: () => closeAssistantV2() }))
+      wrap.appendChild(assistantV2SheetNode())
+      assistantV2WireListScroll()
+      return wrap
+    }
+
+    /** 宽屏：助手接管右栏（和原来的规划 / 文献 / 注释右栏同一个位置、同一个宽度），不再在右边再长出一栏。 */
+    function renderAssistantV2DockPane() {
+      if (!assistantV2DockedRail()) return null
+      const wrap = h('div', { class: 'wd-aw-layer is-docked is-pane', dataset: { assistantV2: '1', awDocked: '1' }, style: { width: aiPaneWidthPx() + 'px' } }, assistantV2SheetNode())
+      assistantV2WireListScroll()
+      return wrap
+    }
+
+    function assistantV2RefMessage(session) {
+      const msgs = session && Array.isArray(session.messages) ? session.messages : []
+      // 「本次参考」只属于最近一条用户消息；更早一轮的 refs 不能冒充本轮回执。
+      for (let i = msgs.length - 1; i >= 0; i--) {
+        if (!msgs[i] || msgs[i].role !== 'user') continue
+        return Array.isArray(msgs[i].refs) ? msgs[i] : null
+      }
+      return null
+    }
+
+    async function assistantV2SaveEvidenceTable() {
+      const st = assistantV2State
+      if (st.busy || !st.workspace || !S.data.project) return
+      const session = assistantV2ActiveSession()
+      const msg = assistantV2RefMessage(session)
+      const refs = msg ? msg.refs : []
+      const included = refs.filter(r => r && r.included === true)
+      if (!included.length) { toast('本次回执没有已采用片段，不能保存证据表', 'warn'); return }
+      const msgs = session.messages || []
+      const at = msgs.indexOf(msg)
+      const qMsg = msgs.slice(0, at + 1).reverse().find(m => m && m.role === 'user' && String(m.content || '').trim())
+      const question = String(qMsg && qMsg.content || st.lastReceipt && st.lastReceipt.query || '未写问题的证据表').trim()
+      const ok = await confirmDialog({
+        title: '保存证据表？',
+        message: `将把本次检索的 ${included.length} 条已采用片段保存为证据表。另有 ${refs.length - included.length} 条省略片段只记数量，不写成证据。\n\n「关系」先标为「待作者判断」；只新增成果卡，不会修改正文、大纲或材料。`,
+        confirmText: '保存证据表',
+      })
+      if (!ok) return
+      const pid = S.data.project.id
+      const receipt = st.lastReceipt && st.lastReceipt.query === question ? st.lastReceipt : null
+      const rows = included.map((r, i) => ({
+        id: `ev_${i + 1}`, claim: question, material: r.excerpt || '',
+        source: r.title || r.sourceId || '', locator: r.locator || '', relation: '待作者判断',
+        sourceType: r.sourceType || '', sourceId: r.sourceId || '', chunkId: r.chunkId || '', excerptHash: r.excerptHash || '',
+      }))
+      st.busy = 'evidence'; st.error = ''; st.notice = ''
+      render()
+      try {
+        const created = await api(`/projects/${pid}/assistant/artifacts`, {
+          method: 'POST',
+          body: {
+            sessionId: session.id, type: 'evidence_table',
+            title: `证据表 · ${question.replace(/\s+/g, ' ').slice(0, 24)}`,
+            payload: {
+              kind: 'evidence_table', query: question, mode: 'keyword-v1',
+              indexVersion: receipt ? receipt.indexVersion : '',
+              columns: [
+                { key: 'claim', label: '观点 / 问题' }, { key: 'material', label: '材料摘录' },
+                { key: 'source', label: '来源' }, { key: 'locator', label: '位置' }, { key: 'relation', label: '关系' },
+              ],
+              rows, candidateCount: refs.length, omittedCount: refs.length - included.length,
+              budget: receipt ? receipt.budget : null,
+            },
+            baseRevision: st.workspace.revision,
+          },
+        })
+        st.workspace = created.workspace
+        st.expandedArtifactId = created.artifact && created.artifact.id || ''
+        st.notice = `已保存证据表「${created.artifact && created.artifact.title || question.slice(0, 24)}」：${rows.length} 条采用；未写回正文或材料。`
+      } catch (e) {
+        st.error = (e && e.message) || String(e)
+        toast('保存证据表失败：' + st.error, 'err')
+      } finally {
+        st.busy = ''
+        render()
+      }
+    }
+
+    /**
+     * B1-4：本次参考收进消息区顶部一条贴顶细行（无回执时不显示）：
+     *   「已读 2 段 · 1,200 字 · 省略 1 ▾」→ 点开展开内联面板（逐条编号与正文 [R#] 一致 / 存为证据表）。
+     */
+    function assistantV2RefsRow(session) {
+      const latest = assistantV2RefMessage(session)
+      if (!latest) return null
+      const refs = Array.isArray(latest.refs) ? latest.refs : []
+      const included = refs.filter(r => r && r.included === true)
+      const omitted = refs.length - included.length
+      const chars = included.reduce((n, r) => n + (Number(r.chars) || 0), 0)
+      const expanded = !!assistantV2State.refsOpen
+      const main = refs.length
+        ? `已读 ${included.length} 段 · ${chars} 字${omitted ? ` · 省略 ${omitted}` : ''}`
+        : '本次未命中 · 0 条'
+      const row = h('div', { class: 'wd-aw-refrow' + (expanded ? ' is-open' : ''), dataset: { awRefs: '1' } },
+        h('button', {
+          class: 'wd-aw-refrow-toggle', type: 'button', dataset: { awRefsToggle: '1' }, 'aria-expanded': expanded ? 'true' : 'false',
+          title: '本次送入模型的参考片段：点开查看逐条来源（编号与回答里的 [R#] 一致）',
+          onClick: () => { assistantV2State.refsOpen = !assistantV2State.refsOpen; render() },
+        },
+          h('span', { class: 'wd-aw-refrow-main' }, main),
+          h('span', { class: 'wd-aw-refrow-caret', 'aria-hidden': 'true' }, expanded ? '▴' : '▾'),
+        ),
+      )
+      if (!expanded) return row
+      const panel = h('div', { class: 'wd-aw-refrow-panel', dataset: { awRefsPanel: '1' } })
+      if (refs.length) {
+        const citeNos = assistantV2RefCiteNumbers(refs)
+        panel.appendChild(h('div', { class: 'wd-aw-ref-list' }, ...refs.map((r, i) => assistantV2RefNode(r, citeNos[i]))))
+        panel.appendChild(h('div', { class: 'wd-aw-ref-actions' },
+          h('span', { class: 'wd-aw-ref-hint' }, '标「未发送」的候选没有进入模型。'),
+          included.length ? h('button', {
+            class: 'wd-aw-evidence-btn', type: 'button', dataset: { awEvidence: '1' }, disabled: !!assistantV2State.busy,
+            onClick: e => { try { e.preventDefault(); e.stopPropagation() } catch { /* ignore */ } assistantV2SaveEvidenceTable() },
+          }, '存为证据表') : null,
+        ))
+      } else {
+        panel.appendChild(h('div', { class: 'wd-aw-ref-hint' }, '本地检索没有命中任何材料；没有调用模型，也不会拿最近条目凑答案。'))
+      }
+      row.appendChild(panel)
+      return row
+    }
+
+    /** 输入框随内容自动增高（最多约 6 行 / 160px）；非浏览器环境忽略。 */
+    function assistantV2AutoGrowInput(el) {
+      if (!el || !el.style) return
+      try {
+        el.style.height = 'auto'
+        const hgt = Math.min(160, Math.max(40, Number(el.scrollHeight) || 40))
+        el.style.height = hgt + 'px'
+      } catch { /* ignore */ }
     }
 
     function renderAssistantWorkspaceLayer() {
