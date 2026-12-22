@@ -1,6 +1,6 @@
 # AI 助手优化 · 开发规划（B1–B3）
 
-> 状态：**规划（未开工）** · 2026-12-22 09:10 · 起点 `main @ 11d7e8f`（《文献全文与资料池方案》P0 已提交；另一 agent 继续其 P1）
+> 状态：**已实施并合并（2026-12-22，`main @ 31f5267`）** · 规划 2026-12-22 09:10 · 起点 `main @ 11d7e8f`（《文献全文与资料池方案》P0 已提交；另一 agent 继续其 P1/P2）
 > 配套设计稿：[AI助手对话与上下文优化方案.md](./AI助手对话与上下文优化方案.md)（四项决策已拍板：默认宽 420 / 钉住入口先两处 / 自动延伸默认关 / 对话页签在全文层 P1 之后）
 > 本文只排计划、不做代码。
 
@@ -173,3 +173,28 @@ cd ../dsh-writing-desk-ai && npm install     # node_modules 不跨 worktree 共�
 4. B1-2 → B1-3 → B1-4，每批自测 + commit
 5. B2-1 → B2-2
 6. 观察 `main`：P1 提交后 rebase → 全量测试 → 合入；拉 `feat/assistant-b3` 做 B3
+
+
+---
+
+## 7. 实施记录与合并结果（2026-12-22）
+
+**提交链（`feat/assistant-b1`，最终 rebase 到全文层 `7759de4`）**
+
+| 提交 | 内容 |
+| --- | --- |
+| `254ef6d` | docs：v3 设计稿 + 本规划 |
+| `5b36ea9` | B1-1 助手面板可拖宽（`aiWidth`，覆盖层手柄 `.wd-aw-resize`，分隔条 `ai`） |
+| `5afdb96` | B1-2 Markdown 渲染（`markdown-lite.js` + `19zb`，流式 rAF 合帧） |
+| `ba9eb70` | B1-3 引用芯片可点 + `openMaterialPeek` 五类弹窗（`19zc-material-peek.js`） |
+| `13da889` | B1-4 窗口精简（去 who / 提示 / 成功 notice、约定芯片、参考细行、任务菜单、输入自动增高） |
+| `373a0fb` | B2-1 上下文（`assistant-context.js`、多查询 / 钉住 / 来源配额 / 范围加权、钉住 UI） |
+| `6618b5a` | B2-2 `wd-need` 延伸阅读（`/assistant/read`、`PATCH messages`、申请卡片 + 允许并继续续读） |
+| `434e7c4` | B3 素材「对话」页签 + 消息编辑 / 删除 / 星标 + 上限调整 |
+| `31f5267` | 合并适配（补 `match` 字段、五页签测试断言） |
+
+**与并行开发的合并**：另一 agent 已提交全文层 P0–P2（`11d7e8f` → `7759de4`）。本分支逐个提交 rebase 到 `7759de4`，解冲突 9 处：`client.js / client.js.map`（每次重建）、`package.json`（测试链合并，保留双方新脚本）、`src/assistant-retrieval.js`（手工合并：向量召回 + RRF 融合与原 `match` 字段保留，叠加多查询 / 钉住优先 / 来源配额 / 范围加权 / 选区截断）、`src/api/assistant.js`（`buildRetrievalReceipt` 参数合并）、`src/client/04-state.js`（清理自动合并产生的重复 `fileTypeFilter`）、`scripts/client-state-test.mjs`、`scripts/client-board-test.mjs`（四页签断言 → 五页签「笔记｜批注｜文献｜资料｜对话」）。快进合并后 `main` 工作区干净。
+
+**验证**：`npm test` 91 条命令 EXIT=0；`client-flow-test` 821 项、`host-test` ALL OK；新增单测 `markdown-chat-test` 26、`assistant-context-test` 28、`read-requests-test` 14；既有 `assistant-workspace-test` 40、`assistant-retrieval-test` 16、`embedding-test` 34、`paper-card-test` 31、`client-board-test` 263、`client-state-test` 9 全过。
+
+**部署**：测试通过后按 README 同步到 `~/.dsh/profiles/desktop/node_modules/dsh-writing-desk/` 并完全退出重开 DSH（仅刷新页面不加载新代码；已按此执行，`client.js` 哈希一致）。

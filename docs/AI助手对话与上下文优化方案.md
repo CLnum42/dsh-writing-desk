@@ -1,6 +1,6 @@
 # 写作台 AI 助手优化方案（v3 · 对话体验 / 上下文 / 对话素材）
 
-> 状态：**设计稿（已定稿，未实施）** · 2026-12-22 · 基线 `main` @ `11d7e8f`（《文献全文与资料池方案》P0 已提交；另一 agent 继续其 P1）
+> 状态：**已实施（2026-12-22，B1–B3 全部落地并合入 `main` @ `31f5267`）** · 设计定稿 2026-12-22 · 设计基线 `main` @ `11d7e8f`（实施期间另一 agent 的《文献全文与资料池方案》P1/P2 已合入 `7759de4`，本方案分支 rebase 后再合并；实施记录与偏差见文末 §13）
 > 范围：助手 v2 工作区（`19z-ai-workspace.js`）的六项反馈：① 右栏拖宽 ② 回答 Markdown 渲染 ③ 引用素材可点、弹窗预览 ④ 上下文管理（核心）⑤ 窗口放大与精简 ⑥ 素材新增「对话」类型。
 > 依据：`src/client/19z-ai-workspace.js`、`src/client/19i-pane-resize.js`、`src/client/19d-render-materials.js`、`src/client/19e-render-library.js`、`src/client/19g-render-lib-detail.js`、`src/client/09a-note-render.js`、`src/client/12d-fulltext.js`（全文层 P0，进行中）、`src/assistant-workspace.js`、`src/assistant-retrieval.js`、`src/api/assistant.js`、`src/llm.js`、`docs/AI助手系统性设计方案-v2.md`。
 > 本文只谈方案，不改代码；实施另起分支 / 提交。旧版 AI 抽屉（`19v-ai-chat.js`）不在本轮改造范围（保留为回退路径）。
@@ -590,3 +590,23 @@
 2. 「钉住」入口先做**助手面板内添加 + 从本轮参考钉住**两处；素材详情上的「钉到助手」按钮放后一期。
 3. 延伸阅读的「自动延伸」开关**默认关**。
 4. 「对话」页签放在全文层 P1「四页签」提交**之后**再加（避免同一天改 `19e-render-library.js`）。
+
+
+---
+
+## 13. 实施记录（2026-12-22）
+
+分支 `feat/assistant-b1`（worktree `../dsh-writing-desk-ai`），8 个提交 rebase 到全文层 `7759de4` 后快进合入 `main`（`31f5267`）。现行行为以《架构与实现现状》§2 ① / §2 ③ / §8 与 README 为准，本节只记与设计稿的对应和偏差。
+
+| 需求 | 落地 | 文件 | 备注 / 偏差 |
+| --- | --- | --- | --- |
+| 1 拖宽 | 停靠右栏 320–720（默认 420、双击复原），覆盖层 340–920（≤96vw，<640 全宽） | `19i-pane-resize.js`、`19z`、`19a` / `19e` / `19n` / `19r` 分隔条 | 设备级 localStorage `writing-desk:ai-width`；保留自动压窄 `aiFit`（只活一屏，不写偏好） |
+| 2 Markdown | `escapeMdHtml / mdLiteInline / renderChatMarkdown`；流式 rAF 合帧、贴底才吸底 | `src/shared/markdown-lite.js`、`19zb-ai-markdown.js` | 仅渲染助手消息（用户消息保持纯文本换行）；旧消息保存的原文新提问后的回答才生效 |
+| 3 引用可点 | `citeIndex` 编号与托盘一致；`[R#]` / `[M#]` 芯片；`openMaterialPeek` 五类预览 | `19z`、`19zc-material-peek.js` | 托盘编号与标题可点；弹窗可「在素材中打开」；宽屏定位不关助手 |
+| 4 上下文 | 项目地图（≤2000 字）+ 钉住（≤20）+ 多查询 BM25（可选向量 RRF）+ 来源配额 ≤2 / 范围加权 ×1.2 / 选区截断；`wd-need` 延伸阅读（≤3 条）需作者「允许并继续」→ `/assistant/read`（各 kind 限额，总 ≤8000 字）续读 | `assistant-context.js`、`assistant-retrieval.js`、`assistant-workspace.js`、`api/assistant.js`、`shared/assistant-format.js`、`19z` | 结论：默认自动渐进式披露，但延伸阅读必须作者确认；「自动延伸」开关未单独实现（设计拍板默认关 = 当前始终人工确认）。需要「在新会话中直接读 / 真正按需多轮」的体验优化留待后续 |
+| 5 窗口精简 | 去 who / 常驻 ctx-hint / 成功 notice；约定收成芯片；本次参考贴顶细行可展开；任务进「更多任务」菜单；输入框自动增高 | `19z`、`01d` | 保留会话下拉 / 新会话 / 关闭与在写对象 |
+| 6 对话素材 | 素材第五页签「对话」三栏；星标、重命名、删除、搜索、按对象分类、新建；右侧详情逐条编辑 / 删除、复制、存为对话摘录笔记、继续对话；会话 auto 标题；上限 200 / 500 / 800 万（星标免淘汰） | `19ze-library-chats.js`、`19e`、`19g`、`19a`、`04-state`、`assistant-workspace.js`、`api/assistant.js`、`router.js` | 存储仍只用 `ai-workspace.json` 的 `sessions`；对话不进笔记池与检索；宽屏助手停靠占右栏时点会话切到助手，关闭助手后回素材右栏编辑 |
+
+**合并与适配（rebase 到 `7759de4`）**：解掉 9 处冲突——`client.js / client.js.map`（每次重建）、`package.json`（合并双方测试脚本）、`assistant-retrieval.js`（保留全文层向量召回 + RRF + `match` 字段，同时保留多查询 / 钉住 / 来源配额 / 范围加权 / 选区截断，并在 `candidateFromChunk` 透传 `match`）、`api/assistant.js`（`buildRetrievalReceipt` 参数合并为 `query, queries, object, pins, budgetMode, vector`）、`04-state.js`（去重 `fileTypeFilter`）、`client-state-test.mjs`、`client-board-test.mjs`（四页签断言 → 五页签「笔记｜批注｜文献｜资料｜对话」）。
+
+**验证**：`npm test` 全链通过（EXIT=0）；`client-flow-test` 821 项、`host-test` ALL OK；`markdown-chat-test` 26、`assistant-context-test` 28、`read-requests-test` 14、`assistant-workspace-test` 40、`assistant-retrieval-test` 16、`embedding-test` 34、`paper-card-test` 31、`client-board-test` 263、`client-state-test` 9 全过。
