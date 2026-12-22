@@ -350,20 +350,6 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 
 /* library mode */
 .wd-lib { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.wd-lib-nav { flex: none; display: flex; align-items: stretch; gap: var(--wd-s-1); padding: 0 var(--wd-s-u14); border-bottom: 1px solid var(--wd-border-soft); }
-.wd-lib-nav .grow { flex: 1; }
-.wd-lib-nav .wd-faint { font-size: var(--wd-fs-pane); min-width: 0; flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wd-lib-nav .wd-lib-tab, .wd-lib-nav .wd-seg-btn { flex: none; white-space: nowrap; }
-/* 页签统一为「底线页签」：选中 = accent 文字 + 2px 底线 + 计数胶囊 */
-.wd-lib-tabs { flex: none; display: inline-flex; align-items: stretch; gap: var(--wd-s-u2); padding: 0; border-radius: 0; background: transparent; }
-.wd-lib-tabs .wd-lib-tab { height: 34px; padding: 0 var(--wd-s-u10); }
-.wd-lib-tab { position: relative; display: inline-flex; align-items: center; gap: var(--wd-s-u6); height: 34px; padding: 0 var(--wd-s-u10); border: 0; border-radius: 0; background: transparent; color: var(--wd-text2); font-size: var(--wd-fs-ui); cursor: pointer; transition: var(--wd-t);; }
-.wd-lib-tab:hover { background: transparent; color: var(--wd-text); }
-.wd-lib-tab.active { background: transparent; color: var(--wd-accent); font-weight: 600; }
-.wd-lib-tab.active::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 2px; border-radius: 999px 999px 0 0; background: var(--wd-accent); }
-.wd-lib-tab-ref { gap: var(--wd-s-u5); font-size: var(--wd-fs-ui); }
-.wd-lib-count { min-width: 18px; padding: 0 var(--wd-s-u6); height: 17px; line-height: 17px; border-radius: 999px; background: var(--wd-bg2); color: var(--wd-text3); font-size: var(--wd-fs-micro); text-align: center; font-variant-numeric: tabular-nums; }
-.wd-lib-tab.active .wd-lib-count { background: color-mix(in srgb, var(--wd-accent) 14%, transparent); color: var(--wd-accent); }
 .wd-lib-body { flex: 1; min-height: 0; display: flex; flex-direction: column; max-width: 980px; width: 100%; margin: 0 auto; padding: var(--wd-s-2) var(--wd-s-u10) 0; }
 
 /* 素材页主从布局：中列紧凑列表，右栏阅读 / 编辑区（点条目只换右栏，不弹窗） */

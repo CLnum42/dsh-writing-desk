@@ -824,25 +824,31 @@ function selectChapter(key) {
   S.ui.libDetail = null
   client.closeMenus()
   rebuild()
-  const tabs = libRegion().querySelectorAll('.wd-lib-tab')
-  check('素材页签是「笔记｜批注｜文献｜对话」四页签，不再有「资料」与「引用」页签', tabs.length === 4 && textOf(tabs[0]).startsWith('笔记') && textOf(tabs[1]).startsWith('批注') && textOf(tabs[2]).startsWith('文献') && textOf(tabs[3]).startsWith('对话') && !tabs.some(t => textOf(t).includes('资料') || textOf(t).includes('引用')), tabs.map(textOf))
-  check('「文献」计数是文献池条数，且素材页不再出现资料计数/资料页签', tabs[2].classList.contains('wd-lib-tab-ref') && tabs[2].classList.contains('wd-lib-tab') && textOf(tabs[2]).includes(String(S.data.refs.length)) && !libRegion().querySelector('.wd-lib-tab-file'), tabs.map(textOf))
-  check('「批注」单独计数，且笔记计数不含批注', textOf(tabs[0]).includes(String(4)) && !textOf(tabs[0]).includes(String(S.data.notes.length)) && textOf(tabs[1]).includes(String(1)), tabs.map(textOf))
-  check('笔记页保留笔记计数，且不再有「清单｜整理」切换（改由顶栏四段驱动）', !findByText(libRegion(), '.wd-seg-btn', '整理'))
+  const cats = libRegion().querySelectorAll('.wd-lib-cats .wd-lib-cat')
+  check('素材左栏四类导航是「笔记｜批注｜文献｜对话」，不再有水平页签行、「资料」与「引用」',
+    cats.length === 4 && textOf(cats[0]).startsWith('笔记') && textOf(cats[1]).startsWith('批注') && textOf(cats[2]).startsWith('文献') && textOf(cats[3]).startsWith('对话')
+      && !libRegion().querySelector('.wd-lib-tabs') && !libRegion().querySelector('.wd-lib-nav')
+      && !Array.from(cats).some(t => textOf(t).includes('资料') || textOf(t).includes('引用')), Array.from(cats).map(textOf))
+  check('「文献」计数是文献池条数，且素材页不再出现资料计数/资料页签', cats[2].dataset.libCat === 'refs' && textOf(cats[2]).includes(String(S.data.refs.length)) && !libRegion().querySelector('.wd-lib-tab-file'), Array.from(cats).map(textOf))
+  check('「批注」单独计数，且笔记计数不含批注', textOf(cats[0]).includes('4') && !textOf(cats[0]).includes(String(S.data.notes.length)) && textOf(cats[1]).includes('1'), Array.from(cats).map(textOf))
+  check('左栏底部固定唯一「导入」主入口', (() => { const b = libRegion().querySelector('.wd-lib-import-foot [data-import-center]'); return !!b && textOf(b).includes('导入') && b.classList.contains('wd-btn-primary') })())
+  check('笔记页保留笔记计数，且不再有「清单｜整理」切换（改由顶栏四段驱动；栏头分段只有整理状态 全部 / 收件箱 / 已整理）', ![...libRegion().querySelectorAll('.wd-seg-btn')].filter(b => !b.closest('.wd-note-state-seg')).some(b => textOf(b).includes('整理')) && [...libRegion().querySelectorAll('.wd-note-state-seg .wd-seg-btn')].map(textOf).join('|').includes('已整理'))
 
   // 旧的「资料」页上那两个上传按钮不再作为主按钮出现在笔记工具条里
   check('笔记工具条里不再有「上传文件」「导入文件夹」主按钮（收进「更多」）', !findByText(libRegion(), '.wd-left-tools .wd-btn', '上传文件') && !findByText(libRegion(), '.wd-left-tools .wd-btn', '导入文件夹'))
 
-  // 清单工具条：只留「新建」（主按钮）与「导入」
-  const listTools = libRegion().querySelector('.wd-note-actions-row')
-  const newBtn = findByText(listTools, '.wd-btn', '新建')
-  const importBtn = findByText(listTools, '.wd-btn', '导入')
+  // 清单栏头右端操作簇：选择 + 新建笔记（primary）；导入只在左栏底部
+  const listTools = libRegion().querySelector('.wd-note-list-head .wd-note-actions')
+  const newBtn = findByText(listTools, '.wd-btn', '新建笔记')
+  const importBtn = libRegion().querySelector('.wd-lib-import-foot [data-import-center]')
   const selectBtn = findByText(listTools, '.wd-btn', '选择')
-  check('笔记清单工具条为「新建 / 导入 / 选择」三个次级按钮（「新建」不再抢主按钮），旧「挑选批注…」与「更多操作」已移除',
-    !!newBtn && !!importBtn && !!selectBtn && listTools.querySelectorAll('.wd-btn').length === 3 && !newBtn.classList.contains('wd-btn-primary') && !listTools.querySelector('.wd-iconbtn[aria-label="更多操作"]') && !findByText(listTools, '.wd-btn', '挑选批注…'),
+  check('笔记操作入口收敛：清单栏头右端「选择 + 新建笔记(primary)」，旧整行操作条 / 挑选批注 / 更多操作已移除',
+    !!newBtn && !!selectBtn && !!importBtn && listTools.querySelectorAll('.wd-btn').length === 2 && newBtn.classList.contains('wd-btn-primary')
+      && !libRegion().querySelector('.wd-note-actions-row') && !libRegion().querySelector('.wd-note-list-col [data-open-import]')
+      && !listTools.querySelector('.wd-iconbtn[aria-label="更多操作"]') && !findByText(listTools, '.wd-btn', '挑选批注…'),
     listTools ? textOf(listTools) : '')
-  check('「导入」的提示覆盖 Zotero 文献与本机文件，不再只提本机', !!importBtn && /Zotero/.test(importBtn.title || '') && /本机文件/.test(importBtn.title || ''), importBtn && importBtn.title)
-  check('「新建」按钮的提示是从零开始写', !!newBtn && /从零|空白/.test(newBtn.title || ''), newBtn && newBtn.title)
+  check('「导入」的提示覆盖 Zotero 与本地文件，不再只提本机', !!importBtn && /Zotero/.test(importBtn.title || '') && /本地文件/.test(importBtn.title || ''), importBtn && importBtn.title)
+  check('「新建笔记」按钮的提示是从零开始写', !!newBtn && /从零|空白/.test(newBtn.title || ''), newBtn && newBtn.title)
   check('左栏来源筛选隐藏 0 计数来源（「图片笔记」0 条不占位），有内容的来源仍列出',
     !findByText(libRegion(), '.wd-note-nav .wd-note-nav-item', '图片笔记')
       && !!findByText(libRegion(), '.wd-note-nav .wd-note-nav-item', 'Zotero 笔记'))
@@ -853,7 +859,7 @@ function selectChapter(key) {
   const importModal = doc.body.querySelector('.wd-modal')
   const impTxt = importModal ? textOf(importModal) : ''
   check('点「导入」打开统一「导入中心」：两区（Zotero / 本地文件）+ 挑选入口 + 同步入口 + 全部导入，旧 Word / 文本区已移除',
-    !!importModal && ['导入中心', 'Zotero', '本地文件', '挑选批注与笔记…', '同步 Zotero 改动…', '全部导入 Zotero 批注…'].every(t => impTxt.includes(t)) &&
+    !!importModal && ['导入中心', 'Zotero', '本地文件', '挑选批注与笔记…', '同步批注与笔记改动…', '全部导入 Zotero 批注…'].every(t => impTxt.includes(t)) &&
     !impTxt.includes('Word / Markdown') && !impTxt.includes('本机文件') && importModal.querySelectorAll('.wd-import-tab').length === 2,
     impTxt.slice(0, 180))
   client.closeAllModals()
@@ -894,8 +900,8 @@ function selectChapter(key) {
   await client.switchLibTab('refs')
   check('切到「文献」页签', S.ui.libTab === 'refs', S.ui.libTab)
   rebuild()
-  check('文献页列出文献池全部条目，提供「同步」，不再显示笔记的清单 / 整理开关', libRegion().querySelectorAll('.wd-listitem').length === S.data.refs.length && !libRegion().querySelector('.wd-lib-viewseg') && !!findByText(libRegion(), '.wd-left-tools .wd-btn', '同步'), libRegion().querySelectorAll('.wd-listitem').length)
-  check('文献页只有「文献」高亮，笔记不高亮', libRegion().querySelector('.wd-lib-tab.active').classList.contains('wd-lib-tab-ref'))
+  check('文献页列出文献池全部条目，提供「同步」，不再显示笔记的清单 / 整理开关', libRegion().querySelectorAll('.wd-listitem').length === S.data.refs.length && !libRegion().querySelector('.wd-lib-viewseg') && !!findByText(libRegion(), '.wd-note-actions .wd-btn', '同步'), libRegion().querySelectorAll('.wd-listitem').length)
+  check('文献页只有「文献」高亮，笔记不高亮', libRegion().querySelector('.wd-lib-cats .wd-lib-cat.active').dataset.libCat === 'refs')
   // 批次 5 #11：「资料」页签已下线，旧 libTab='files' 统一回落到笔记页
   await client.switchLibTab('files')
   check('旧「资料」页签切不进去：统一回落到笔记页，界面不再有资料分类栏', S.ui.libTab === 'notes' && !libRegion().querySelector('.wd-file-nav') && !libRegion().querySelector('.wd-lib-tab-file'), S.ui.libTab)
@@ -981,14 +987,27 @@ function selectChapter(key) {
   rebuild()
   check('点「全部资料」清除集合筛选', S.ui.refCollectionKey === '' && refRowIds().length === 4, refRowIds())
 
-  fire(refNav().querySelector('[data-ref-type="journalArticle"]'), 'click', { target: refNav().querySelector('[data-ref-type="journalArticle"]') })
-  rebuild()
-  check('类型筛选（多选 OR）：期刊论文 → R1,R2', S.ui.refTypeFilters.join(',') === 'journalArticle' && refRowIds().join(',') === 'R1,R2', refRowIds())
-  fire(refNav().querySelector('[data-ref-tag="合译"]'), 'click', { target: refNav().querySelector('[data-ref-tag="合译"]') })
-  rebuild()
+  // 类型 / 主题标签筛选收进清单栏头「筛选」弹出的浮层（左栏只留范围 / 集合 / 所选章节）
+  const refFilterBtn = () => libRegion().querySelector('[data-ref-filter-btn]')
+  check('文献左栏只剩范围 / Zotero 集合 / 所选章节，不再平铺类型与主题标签', !refNav().querySelector('[data-ref-type]') && !refNav().querySelector('[data-ref-tag]') && !!refFilterBtn())
+  fire(refFilterBtn(), 'click', { target: refFilterBtn() })
+  const popChip = sel => doc.body.querySelector('.wd-filter-pop ' + sel)
+  check('点「筛选」弹出浮层：列出类型（可多选）与主题标签（可多选）',
+    !!doc.body.querySelector('.wd-filter-pop') && !!popChip('[data-ref-type="journalArticle"]') && !!popChip('[data-ref-tag="合译"]'),
+    doc.body.querySelector('.wd-filter-pop') && textOf(doc.body.querySelector('.wd-filter-pop')).slice(0, 140))
+  fire(popChip('[data-ref-type="journalArticle"]'), 'click', { target: popChip('[data-ref-type="journalArticle"]') })
+  check('类型筛选（多选 OR）：浮层点期刊论文 → R1,R2；浮层保持打开、按钮带计数徽标',
+    S.ui.refTypeFilters.join(',') === 'journalArticle' && refRowIds().join(',') === 'R1,R2' && !!popChip('[data-ref-type="journalArticle"].on') && textOf(refFilterBtn()).includes('1'),
+    { rows: refRowIds(), btn: textOf(refFilterBtn()) })
+  fire(popChip('[data-ref-tag="合译"]'), 'click', { target: popChip('[data-ref-tag="合译"]') })
   check('叠加 Zotero 标签（AND）：类型 + #合译 → 只剩 R1', S.ui.refTagFilters.join(',') === '合译' && refRowIds().join(',') === 'R1', { types: S.ui.refTypeFilters, tags: S.ui.refTagFilters, rows: refRowIds() })
   const chipTexts = [...libRegion().querySelectorAll('.wd-note-chip')].map(textOf)
   check('清单顶部显示两个可移除筹码（类型 / 标签）', chipTexts.length === 2 && chipTexts.some(t => t.includes('类型：期刊论文')) && chipTexts.some(t => t.includes('#合译')), chipTexts)
+  check('「清除类型与标签」只清这两类筛选', (() => { const b = doc.body.querySelector('.wd-filter-pop [data-ref-filter-clear]'); return !!b && !b.disabled })())
+  // 关闭浮层后「清除筛选」恢复全部
+  const popClose = doc.body.querySelector('.wd-filter-pop .wd-filter-pop-head .wd-iconbtn')
+  fire(popClose, 'click', { target: popClose })
+  check('点浮层关闭按钮后浮层移除', !doc.body.querySelector('.wd-filter-pop'))
   const clearRefBtn = libRegion().querySelector('.wd-ref-list-col .wd-linkbtn')
   fire(clearRefBtn, 'click', { target: clearRefBtn })
   rebuild()
@@ -1331,7 +1350,7 @@ function selectChapter(key) {
   S.ui.noteKindFilter = 'all'
   S.ui.libDetail = null
   rebuild()
-  const newBtn = findByText(libRegion(), '.wd-left-tools .wd-btn', '新建')
+  const newBtn = findByText(libRegion(), '.wd-note-list-head .wd-note-actions .wd-btn', '新建笔记')
   fire(newBtn, 'click', { target: newBtn })
   await sleep(20)
   rebuild()
@@ -1654,18 +1673,22 @@ function selectChapter(key) {
   client.closeMenus()
   rebuild(); await sleep(20)
 
-  const tabs = libRegion().querySelectorAll('.wd-lib-tab')
-  check('素材四个页签：笔记 4 / 批注 3 / 文献 2 / 对话（资料页签已下线）', tabs.length === 4 && textOf(tabs[0]).includes('4') && textOf(tabs[1]).includes('3') && textOf(tabs[2]).includes('2') && textOf(tabs[3]).startsWith('对话'), tabs.map(textOf))
+  const cats = libRegion().querySelectorAll('.wd-lib-cats .wd-lib-cat')
+  check('素材四个类别：笔记 4 / 批注 3 / 文献 2 / 对话（资料页签已下线）', cats.length === 4 && textOf(cats[0]).includes('4') && textOf(cats[1]).includes('3') && textOf(cats[2]).includes('2') && textOf(cats[3]).startsWith('对话'), Array.from(cats).map(textOf))
 
   // 切到批注页
   await client.switchLibTab('annos')
   check('切到批注页签', S.ui.libTab === 'annos', S.ui.libTab)
   rebuild(); await sleep(20)
   const navText = textOf(libRegion().querySelector('.wd-anno-nav'))
-  check('批注左栏：按文献 + 按颜色 + 定位提示；不照搬收件箱 / 已整理',
-    navText.includes('全部批注') && navText.includes('按文献') && navText.includes('按颜色') &&
+  check('批注左栏：范围（全部批注）+ 按文献；颜色筛选移到清单栏头下的色点行；不照搬收件箱 / 已整理',
+    navText.includes('全部批注') && navText.includes('按文献') && !navText.includes('按颜色') &&
     navText.includes('访谈闵福德') && navText.includes('红楼梦译本比较') &&
     !navText.includes('收件箱') && !navText.includes('已整理') && !navText.includes('主题标签'), navText)
+  const annoColorBar = libRegion().querySelector('.wd-anno-colorbar-host .wd-colorbar')
+  check('批注颜色筛选是一排色点（全部 + 各颜色计数），颜色选项至少 2 种',
+    !!annoColorBar && !!annoColorBar.querySelector('.wd-colorpick[data-anno-color="all"]') && annoColorBar.querySelectorAll('.wd-colorpick').length >= 3,
+    annoColorBar && textOf(annoColorBar))
   const rows = libRegion().querySelectorAll('.wd-anno-row').map(r => r.getAttribute('data-anno-id'))
   check('批注清单列出全部 3 条批注，不含笔记', rows.length === 3 && rows.includes('a1') && rows.includes('a2') && rows.includes('n5') && !rows.includes('n1'), rows)
   check('批注清单按文献分组', !!libRegion().querySelector('.wd-anno-group') && textOf(libRegion().querySelector('.wd-anno-group')).includes('访谈闵福德'))
@@ -1685,17 +1708,27 @@ function selectChapter(key) {
     (() => { S.data.notes.push({ id: 'a3', title: '访谈闵福德 · p.9 · 批注', content: '这是我的评论。', kind: 'zotero-annotation', tags: [], source: { kind: 'zotero-annotation', itemKey: 'ITEM1', annotationId: 'ANN_A3', annotationType: 'comment', page: 9, color: '#ffd400' }, updatedAt: '2026-12-05T10:00:00Z' }); rebuild(); const r = libRegion().querySelector('.wd-anno-row[data-anno-id="a3"]'); const ok = !!r && !!r.querySelector('.wd-anno-type') && textOf(r.querySelector('.wd-anno-type')).length > 0 && !textOf(r).includes('访谈闵福德'); S.data.notes = S.data.notes.filter(n => n.id !== 'a3'); rebuild(); return ok })())
   check('P5 批注行不带补全时间戳（updatedAt 交给右栏）',
     !!p5RowN5 && !/10:00|2026-12-05/.test(textOf(p5RowN5)), p5RowN5 && textOf(p5RowN5))
-  check('批注工具条只有「选择」+「挑选批注…」主按钮，没有「新建」', !findByText(libRegion().querySelector('.wd-anno-list-col .wd-note-actions-row'), '.wd-btn', '新建') && !!findByText(libRegion().querySelector('.wd-anno-list-col .wd-note-actions-row'), '.wd-btn', '挑选批注…'))
+  const annoActions = libRegion().querySelector('.wd-anno-list-col .wd-note-list-head .wd-note-actions')
+  check('批注清单栏头右端只有「选择」；没有「新建」和「挑选批注…」（导入收进左下「导入」）',
+    !!annoActions && !findByText(annoActions, '.wd-btn', '新建') && !findByText(libRegion().querySelector('.wd-anno-list-col'), '.wd-btn', '挑选批注…')
+      && [...annoActions.querySelectorAll('.wd-btn')].map(textOf).join(',') === '选择'
+      && !!libRegion().querySelector('.wd-lib-import-foot [data-import-center]'),
+    annoActions && textOf(annoActions))
   check('批注右栏空态：「从中间选一条批注」', textOf(libRegion().querySelector('.wd-lib-detail-empty')).includes('从中间选一条批注'))
 
   // 左栏按文献筛选
   const workBtn = libRegion().querySelectorAll('.wd-anno-nav .wd-note-nav-item').find(b => textOf(b).includes('访谈闵福德'))
   fire(workBtn, 'click', { target: workBtn })
   check('点左栏文献只保留该文献的批注', libRegion().querySelectorAll('.wd-anno-row').length === 2 && !libRegion().querySelector('.wd-anno-row[data-anno-id="a2"]'), libRegion().querySelectorAll('.wd-anno-row').map(r => r.getAttribute('data-anno-id')))
-  // 按颜色叠加
-  const colorBtn = libRegion().querySelectorAll('.wd-anno-nav .wd-note-nav-item').find(b => textOf(b).startsWith('蓝'))
+  // 按颜色叠加（色点在清单栏头下的色点行）
+  const colorBtn = libRegion().querySelector('.wd-anno-colorbar-host .wd-colorpick[data-anno-color="#2ea8e5"]')
   fire(colorBtn, 'click', { target: colorBtn })
   check('文献 + 颜色叠加筛选交集为空', libRegion().querySelectorAll('.wd-anno-row').length === 0 && textOf(libRegion().querySelector('.wd-left-list')).includes('当前筛选下没有批注'), libRegion().querySelector('.wd-left-list').textContent)
+  check('色点行高亮当前颜色（.wd-colorpick.on），清单头保留文献名并显示筛出 0 条',
+    !!libRegion().querySelector('.wd-anno-colorbar-host .wd-colorpick.on[data-anno-color="#2ea8e5"]')
+      && !libRegion().querySelector('.wd-anno-colorbar-host .wd-colorpick.on[data-anno-color="all"]')
+      && textOf(libRegion().querySelector('.wd-anno-list-col .wd-note-scope-title')).includes('访谈闵福德')
+      && textOf(libRegion().querySelector('.wd-anno-list-col .wd-note-scope-count')).includes('0'), textOf(libRegion().querySelector('.wd-anno-list-col .wd-note-list-head')))
   const clearBtn = libRegion().querySelector('.wd-note-list-col .wd-linkbtn')
   fire(clearBtn, 'click', { target: clearBtn })
   check('清除筛选后恢复全部 3 条', libRegion().querySelectorAll('.wd-anno-row').length === 3)
@@ -1748,7 +1781,7 @@ function selectChapter(key) {
     post && post.body)
   const promoted = S.data.notes.find(n => n.fromAnnotationId === 'a1')
   check('转为笔记后切回笔记页签并选中新笔记', S.ui.libTab === 'notes' && !!S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === promoted.id, { tab: S.ui.libTab, detail: S.ui.libDetail })
-  check('新笔记是普通笔记（非批注），进入笔记清单与计数', !!promoted && promoted.kind === 'markdown' && !!libRegion().querySelector(`.wd-listitem[data-note-id="${promoted.id}"]`) && textOf(libRegion().querySelectorAll('.wd-lib-tab')[0]).includes('5'), promoted && promoted.kind)
+  check('新笔记是普通笔记（非批注），进入笔记清单与计数', !!promoted && promoted.kind === 'markdown' && !!libRegion().querySelector(`.wd-listitem[data-note-id="${promoted.id}"]`) && textOf(libRegion().querySelector('.wd-lib-cats .wd-lib-cat-notes')).includes('5'), promoted && promoted.kind)
   rebuild(); await sleep(20)
   const detail2 = libRegion().querySelector('.wd-lib-detail[data-detail-kind="note"]')
   check('提炼后的笔记在右栏可编辑，并说明「由批注提炼」', !!detail2 && textOf(detail2).includes('这条笔记由一条 Zotero 批注提炼而来') && promoted.content.includes('我的判断：') && promoted.content.includes('> 第一段高亮：翻译要保留声音。'), detail2 && textOf(detail2).slice(0, 180))

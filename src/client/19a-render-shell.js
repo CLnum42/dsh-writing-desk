@@ -269,6 +269,7 @@
 
     function closeMenus() {
       if (menuCloser) { const c = menuCloser; menuCloser = null; c() }
+      if (typeof closeLibFilterPop === 'function') closeLibFilterPop()
     }
 
     function openMenu(anchor, items, align) {

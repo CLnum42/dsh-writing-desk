@@ -924,10 +924,18 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent-ring
 .wd-pane-head-u .grow { flex: 1; min-width: 4px; }
 .wd-pane-head-u .wd-pane-close { flex: none; }
 .wd-lib-body.notes3 { gap: var(--wd-s-u10); padding: var(--wd-s-u10) var(--wd-s-3) var(--wd-s-3); align-items: stretch; }
-.wd-lib-body.notes3 > .wd-note-nav { flex: 0 0 auto; min-width: 220px; max-width: 340px; padding: 0 0 var(--wd-s-u14); overflow: hidden; display: flex; flex-direction: column; }
+.wd-lib-body.notes3 > .wd-note-nav { flex: 0 0 auto; min-width: 220px; max-width: 340px; padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 .wd-lib-body.notes3 > .wd-note-nav > .wd-note-nav-head-u { margin: 0; padding: var(--wd-s-u10) var(--wd-s-2) var(--wd-s-2) var(--wd-s-3); border-bottom: 1px solid var(--wd-border-soft); }
 .wd-lib-body.notes3 .wd-note-nav-close { display: inline-flex; margin-left: 0; }
 .wd-lib-body.notes3 > .wd-note-nav > .wd-note-nav-sec, .wd-lib-body.notes3 > .wd-note-nav > .wd-note-nav-list, .wd-lib-body.notes3 > .wd-note-nav > div:not(.wd-note-nav-head-u) { padding-left: var(--wd-s-u10); padding-right: var(--wd-s-u10); }
+/* 素材左栏公共骨架：四类导航（替掉顶部水平页签）→ 可滚动筛选区 → 底部唯一「＋ 导入」 */
+.wd-lib-body.notes3 > .wd-note-nav > .wd-lib-cats { flex: none; display: flex; flex-direction: column; gap: var(--wd-s-u1); padding-top: var(--wd-s-u6); padding-bottom: var(--wd-s-u7); }
+.wd-lib-cats .wd-note-nav-item { padding: var(--wd-s-u9) var(--wd-s-u10); }
+.wd-lib-cats .wd-note-nav-item > svg { flex: none; opacity: .78; }
+.wd-lib-cats .wd-note-nav-item.active > svg { opacity: 1; }
+.wd-lib-body.notes3 > .wd-note-nav > .wd-note-nav-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding-top: var(--wd-s-u6); padding-bottom: var(--wd-s-u6); }
+.wd-lib-body.notes3 > .wd-note-nav > .wd-lib-import-foot { flex: none; padding-top: var(--wd-s-u7); padding-bottom: var(--wd-s-u10); border-top: 1px solid var(--wd-border-soft); background: var(--wd-bg1); }
+.wd-lib-import-foot .wd-lib-import-btn { width: 100%; justify-content: center; gap: var(--wd-s-u6); }
 .wd-lib-body.notes3 > .wd-left-col { flex: 1 1 auto; min-width: 280px; max-width: none; }
 .wd-lib-body.notes3 > .wd-lib-right { flex: 0 0 auto; min-width: 280px; max-width: 480px; min-height: 0; display: flex; flex-direction: column; background: var(--wd-bg1); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); overflow: hidden; }
 .wd-lib-right > .wd-lib-right-head { padding: var(--wd-s-u10) var(--wd-s-2) var(--wd-s-2) var(--wd-s-3); border-bottom: 1px solid var(--wd-border-soft); }
@@ -941,6 +949,13 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent-ring
 .wd-root[data-narrow] .wd-lib-body.notes3.nav-collapsed > .wd-note-nav { display: none; }
 .wd-root[data-narrow] .wd-lib-body.notes3.right-collapsed > .wd-lib-right { display: none; }
 .wd-root[data-narrow="2"] .wd-lib-body.notes3 > .wd-left-col { flex: 1 1 auto; }
+/* 左栏收起后的「类别轨」：四个类别图标（当前类别高亮）+ 底部 ＋（导入） */
+.wd-lib-body.notes3 > .wd-rail.wd-lib-cat-rail { writing-mode: horizontal-tb; flex-direction: column; align-items: center; justify-content: flex-start; gap: var(--wd-s-u2); width: 34px; padding: var(--wd-s-u6) 0; letter-spacing: 0; }
+.wd-rail-cat { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: var(--wd-r-sm); background: transparent; color: var(--wd-text2); cursor: pointer; }
+.wd-rail-cat:hover { background: var(--wd-hover); color: var(--wd-text); }
+.wd-rail-cat.active { background: var(--wd-accent-soft); color: var(--wd-accent); box-shadow: inset 2px 0 0 var(--wd-accent); }
+.wd-lib-cat-rail .grow { flex: 1; }
+.wd-rail-cat.wd-rail-import { color: var(--wd-accent); border: 1px solid var(--wd-border-soft); }
 /* 统一分隔条：默认极淡握柄，悬停高亮，双击复位 */
 .wd-split { flex: none; width: 6px; margin-left: calc(-1 * var(--wd-s-u3)); margin-right: calc(-1 * var(--wd-s-u3)); cursor: col-resize; }
 .wd-split::after { content: ''; position: absolute; top: 50%; left: 2px; width: 2px; height: 26px; margin-top: calc(-1 * var(--wd-s-u13)); border-radius: 2px; background: var(--wd-border-soft); opacity: .55; transition: var(--wd-t); }

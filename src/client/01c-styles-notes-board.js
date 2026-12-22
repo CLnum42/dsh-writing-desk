@@ -70,7 +70,6 @@
 .wd-ref-tree-toggle { flex: none; width: 20px; height: 24px; padding: 0; border: none; border-radius: var(--wd-r-xs); background: transparent; color: var(--wd-text3); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 .wd-ref-tree-toggle:hover { background: var(--wd-hover); color: var(--wd-text); }
 .wd-ref-tree-spacer { flex: none; width: 20px; }
-.wd-ref-sync-row { align-items: center; padding-top: 0; }
 .wd-ref-sync-lbl { flex: 1; min-width: 0; font-size: var(--wd-fs-pane); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-lib-body.notes3 > .wd-left-col { flex: 0 1 380px; min-width: 280px; max-width: 420px; background: var(--wd-bg1); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); padding: var(--wd-s-3) var(--wd-s-u10); }
 .wd-note-list-head { flex: none; display: flex; align-items: center; gap: var(--wd-s-u6); min-height: 32px; padding: var(--wd-s-u6) var(--wd-s-u6) 0; }
@@ -80,8 +79,39 @@
 .wd-note-list-head .wd-linkbtn { flex: none; font-size: var(--wd-fs-pane); }
 .wd-note-tools-row { padding: var(--wd-s-u6) var(--wd-s-1) var(--wd-s-u3); flex-wrap: nowrap; }
 .wd-note-tools-row .wd-input { min-width: 0; }
-.wd-note-actions-row { padding: var(--wd-s-u2) var(--wd-s-1) var(--wd-s-u6); gap: var(--wd-s-u5); }
-.wd-note-actions-row .wd-btn { padding-left: var(--wd-s-u7); padding-right: var(--wd-s-u7); }
+/* 清单栏头右端操作簇（四类共用）：选择 / 建议归类 / 新建笔记 / 筛选 / 同步 / 新建对话 —— 统一靠右、同一尺寸 */
+.wd-note-actions { flex: none; display: inline-flex; align-items: center; gap: var(--wd-s-u5); margin-left: auto; }
+.wd-note-actions .wd-btn { padding-left: var(--wd-s-u7); padding-right: var(--wd-s-u7); white-space: nowrap; }
+.wd-note-actions .wd-btn.is-busy { opacity: .6; pointer-events: none; }
+.wd-anno-select-btn[aria-pressed="true"] { background: var(--wd-accent-soft); border-color: transparent; color: var(--wd-accent); }
+.wd-anno-select-btn[aria-pressed="true"]:hover:not(:disabled) { background: var(--wd-accent-soft); }
+.wd-ref-filter-n { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 14px; height: 14px; padding: 0 var(--wd-s-u4); border-radius: 999px; background: var(--wd-accent); color: var(--wd-bg); font-size: var(--wd-fs-micro); line-height: 1; font-variant-numeric: tabular-nums; }
+/* 笔记：整理状态三段开关（全部 / 收件箱 / 已整理）常驻清单栏头下方 */
+.wd-note-state-host { flex: none; padding: var(--wd-s-u6) var(--wd-s-u6) 0; }
+.wd-note-state-seg { display: flex; width: 100%; }
+.wd-note-state-seg .wd-seg-btn { flex: 1 1 0; min-width: 0; height: 28px; padding: 0 var(--wd-s-u6); font-size: var(--wd-fs-pane); }
+.wd-seg-n { flex: none; font-size: var(--wd-fs-micro); color: var(--wd-text3); font-variant-numeric: tabular-nums; opacity: .8; }
+.wd-seg-btn.on .wd-seg-n { color: var(--wd-accent); opacity: 1; }
+/* 批注：颜色色点行（● 黄 12 · ● 蓝 5 …）在搜索行下方 */
+.wd-anno-colorbar-host { padding: var(--wd-s-u1) var(--wd-s-u6) var(--wd-s-u3); }
+/* 文献：上次同步时间降为标题旁的细字行 */
+.wd-ref-list-col .wd-ref-sync-lbl { display: block; flex: none; padding: 0 var(--wd-s-u6) var(--wd-s-u2); font-size: var(--wd-fs-micro); color: var(--wd-text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 文献筛选浮层（类型 / 主题标签多选）：挂 body，点外部 / Esc / 再点按钮关闭 */
+.wd-filter-pop { position: fixed; z-index: 10060; width: 292px; max-width: calc(100vw - 16px); max-height: min(420px, calc(100vh - 24px)); display: flex; flex-direction: column; background: var(--wd-panel); border: 1px solid var(--wd-border); border-radius: var(--wd-r-md); box-shadow: var(--wd-shadow-menu); overflow: hidden; -webkit-app-region: no-drag; }
+.wd-filter-pop-head { flex: none; display: flex; align-items: center; gap: var(--wd-s-u6); padding: var(--wd-s-2) var(--wd-s-2) var(--wd-s-1) var(--wd-s-3); border-bottom: 1px solid var(--wd-border-soft); }
+.wd-filter-pop-title { flex: 1; min-width: 0; font-size: var(--wd-fs-ui); font-weight: 600; color: var(--wd-text); }
+.wd-filter-pop-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: var(--wd-s-2) var(--wd-s-3); display: flex; flex-direction: column; gap: var(--wd-s-3); }
+.wd-filter-pop-sec { display: flex; flex-direction: column; gap: var(--wd-s-u6); }
+.wd-filter-pop-label { font-size: var(--wd-fs-micro); font-weight: 500; letter-spacing: .04em; color: var(--wd-text3); }
+.wd-filter-pop-chips { display: flex; flex-wrap: wrap; gap: var(--wd-s-u5); }
+.wd-filter-chip { display: inline-flex; align-items: center; gap: var(--wd-s-u5); max-width: 100%; height: 26px; padding: 0 var(--wd-s-2); border: 1px solid var(--wd-border); border-radius: 999px; background: var(--wd-bg); color: var(--wd-text2); font-size: var(--wd-fs-pane); cursor: pointer; white-space: nowrap; }
+.wd-filter-chip:hover { border-color: var(--wd-accent); color: var(--wd-accent); }
+.wd-filter-chip.on { border-color: var(--wd-accent); background: var(--wd-accent-soft); color: var(--wd-accent); font-weight: 600; }
+.wd-filter-chip-n { font-size: var(--wd-fs-micro); color: var(--wd-text3); font-variant-numeric: tabular-nums; }
+.wd-filter-chip.on .wd-filter-chip-n { color: var(--wd-accent); }
+.wd-filter-pop-foot { flex: none; padding: var(--wd-s-2) var(--wd-s-3); border-top: 1px solid var(--wd-border-soft); background: var(--wd-bg1); }
+.wd-filter-pop-foot-inner { display: flex; align-items: center; gap: var(--wd-s-u6); }
+.wd-filter-pop-foot .grow { flex: 1; }
 .wd-note-list-col .wd-left-list { padding: 0 var(--wd-s-u6) var(--wd-s-6); }
 .wd-note-list-col .wd-batch-host { flex: none; padding: 0 var(--wd-s-u6) var(--wd-s-u6); }
 .wd-note-list-col .wd-batchbar > * { flex: none; white-space: nowrap; }
@@ -96,12 +126,10 @@
   .wd-left { width: 210px; }
   .wd-outline { width: 196px; }
   .wd-materials { width: 240px; }
-  .wd-lib-nav .wd-faint { display: none; }
 }
 
 /* 窄窗口：脚本按插件面板的实际宽度写 data-narrow（1 ≤940，2 ≤760），只做 CSS 收紧；面板开关由纸面预算统一决定（19i） */
 .wd-root[data-narrow="1"] .wd-left { width: 210px; }
-.wd-root[data-narrow="1"] .wd-lib-nav .wd-faint { display: none; }
 .wd-root[data-narrow="1"] .wd-lib-body.has-detail > .wd-left-col { flex-basis: 280px; min-width: 210px; }
 .wd-root[data-narrow] .wd-outline-total { display: none; }
 .wd-root[data-narrow="2"] .wd-left { width: 184px; }
@@ -153,7 +181,7 @@
 /* 宿主侧栏收起时面板贴到窗口左缘：左上角是宿主的红绿灯与侧栏/新建会话按钮，顶栏整体下移让位 */
 
 /* 可访问性：键盘焦点可见、减少动效 */
-.wd-btn:focus-visible, .wd-iconbtn:focus-visible, .wd-seg-btn:focus-visible, .wd-tab:focus-visible, .wd-menu-item:focus-visible, .wd-toast-btn:focus-visible, .wd-toast-close:focus-visible, .wd-rail:focus-visible, .wd-modal .wd-iconbtn:focus-visible, .wd-sb-railrow:focus-visible, .wd-gutter-dot:focus-visible, .wd-preview-minbar:focus-visible, .wd-preview-grip:focus-visible, .wd-mat-addrow:focus-visible, .wd-node-caret:focus-visible, .wd-linkbtn:focus-visible, .wd-lib-tab:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 1px; }
+.wd-btn:focus-visible, .wd-iconbtn:focus-visible, .wd-seg-btn:focus-visible, .wd-tab:focus-visible, .wd-menu-item:focus-visible, .wd-toast-btn:focus-visible, .wd-toast-close:focus-visible, .wd-rail:focus-visible, .wd-modal .wd-iconbtn:focus-visible, .wd-sb-railrow:focus-visible, .wd-gutter-dot:focus-visible, .wd-preview-minbar:focus-visible, .wd-preview-grip:focus-visible, .wd-mat-addrow:focus-visible, .wd-node-caret:focus-visible, .wd-linkbtn:focus-visible, .wd-rail-cat:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) {
   .wd-dots::after { animation: none; content: '…'; }
   .wd-toast-bar > i { transition: none; }

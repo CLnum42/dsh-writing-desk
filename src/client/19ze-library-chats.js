@@ -508,11 +508,26 @@
       const all = ws && Array.isArray(ws.sessions) ? ws.sessions : []
       if (!list.length) {
         if (all.length && ((S.ui.chatScope && S.ui.chatScope !== 'all') || String(S.ui.chatFilter || '').trim())) {
-          return emptyState({ icon: 'search', title: '当前筛选下没有对话', hint: '可以在左栏取消筛选，或清空搜索词。' })
+          return emptyState({
+            icon: 'search', title: '当前筛选下没有对话', hint: '可以在左栏取消筛选，或点上方「清除筛选」。',
+          })
         }
-        return emptyState({ icon: 'spark', title: '还没有对话', hint: '在助手面板里提问后，对话会自动保存在这里。' })
+        return emptyState({
+          icon: 'spark', title: '还没有对话', hint: '在助手面板里提问后，对话会自动保存在这里；也可以马上新建一段对话。',
+          action: h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { chatNewEmpty: '1' }, onClick: () => { libChatsStartNew() } }, ic('plus', 13), '新建对话'),
+        })
       }
       return list.map(s => libChatsBuildRow(s, ws))
+    }
+
+    /** 新建一段对话并打开助手：栏头主按钮与空态按钮共用。 */
+    async function libChatsStartNew() {
+      const r = await libChatsCall('POST', '/assistant/sessions', { title: '新对话' })
+      if (r) {
+        libChatsAfterChange()
+        if (r.session) await libChatsContinue(r.session.id)
+      }
+      return r
     }
 
     /** 素材 → 对话页签：与资料 / 文献页签同构的三栏 [nav | backdrop | listCol]。 */
@@ -522,21 +537,8 @@
       const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-chats', dataset: { chatList: '1' } })
       const scopeTitle = h('span', { class: 'wd-note-scope-title' })
       const scopeCount = h('span', { class: 'wd-note-scope-count' })
-      const clearBtn = h('button', { class: 'wd-linkbtn', title: '回到全部对话并清除搜索', dataset: { chatClear: '1' }, onClick: () => { S.ui.chatFilter = ''; S.ui.chatScope = 'all'; search.value = ''; if (objectSel) objectSel.value = 'all'; paintNav(); renderList() } }, '清除筛选')
-      const objectSel = h('select', { class: 'wd-select wd-select-sm wd-chats-object-sel', title: '按对象类型筛选', 'aria-label': '按对象类型筛选', dataset: { chatObjectFilter: '1' } })
-      const paintObjectSel = all => {
-        objectSel.innerHTML = ''
-        const counts = {}
-        for (const s of all) { const g = libChatsObjectGroup(libChatsObjectOf(s)); if (g) counts[g] = (counts[g] || 0) + 1 }
-        objectSel.appendChild(h('option', { value: 'all' }, `全部对象（${all.length}）`))
-        for (const [g, label] of LIB_CHATS_OBJECT_GROUPS) objectSel.appendChild(h('option', { value: g }, `${label}（${counts[g] || 0}）`))
-        const curScope = S.ui.chatScope || 'all'
-        objectSel.value = LIB_CHATS_OBJECT_GROUPS.some(g => g[0] === curScope) ? curScope : 'all'
-      }
-      objectSel.addEventListener('change', () => {
-        S.ui.chatScope = objectSel.value || 'all'
-        paintNav(); renderList()
-      })
+      const clearBtn = h('button', { class: 'wd-linkbtn', title: '回到全部对话并清除搜索', dataset: { chatClear: '1' }, onClick: () => { S.ui.chatFilter = ''; S.ui.chatScope = 'all'; search.value = ''; paintNav(); renderList() } }, '清除筛选')
+      // 对话对象筛选（按对象）已上移到左栏 section；栏头右端只留类别主操作「新建对话」+ 出错时的「重新读取」
       const navToggle = h('button', {
         class: 'wd-iconbtn wd-note-nav-toggle', type: 'button', title: '收起 / 展开对话分类', 'aria-label': '收起或展开对话分类',
         'aria-expanded': String(S.ui.noteNavOpen !== false),
@@ -562,6 +564,13 @@
 
       const banner = h('div', { class: 'wd-chats-banner', dataset: { chatBanner: '1' }, style: { display: 'none' } })
       const retryBtn = h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { chatReload: '1' }, title: '重新读取对话', style: { display: 'none' }, onClick: () => { libChatsState.workspace = null; libChatsState.pid = ''; libChatsEnsureLoaded(); refreshRegion('lib') } }, '重新读取')
+      const chatActions = h('div', { class: 'wd-note-actions' },
+        retryBtn,
+        h('button', {
+          class: 'wd-btn wd-btn-sm wd-btn-primary wd-chat-new-btn', type: 'button', dataset: { chatNew: '1' },
+          title: '新建一段对话并打开助手', onClick: () => { libChatsStartNew() },
+        }, ic('plus', 13), '新建对话'),
+      )
 
       const renderList = () => {
         const top = listEl.scrollTop
@@ -611,14 +620,10 @@
       }
 
       const paintNav = () => {
-        const top = navEl.scrollTop
-        navEl.innerHTML = ''
         const ws = libChatsWorkspace()
         const all = ws && Array.isArray(ws.sessions) ? ws.sessions : []
-        const secs = [renderPaneHeader({
-          title: '分类', className: 'wd-note-nav-head-u',
-          onClose: () => (typeof closeOrCollapseLibNav === 'function' ? closeOrCollapseLibNav() : null), closeTitle: '收起分类目录', closeClass: 'wd-note-nav-close', closeKey: 'lib-left',
-        })]
+        // 左栏骨架（栏头 / 四类导航 / 底部导入）由 setLibNavContent 统一装配，secs 只放当前类别的筛选区
+        const secs = []
         const navItem = (scope, label, count, tip) => h('button', {
           class: 'wd-note-nav-item' + ((S.ui.chatScope || 'all') === scope ? ' active' : ''),
           type: 'button', dataset: { chatScope: scope }, title: tip,
@@ -629,9 +634,14 @@
           navItem('all', '全部对话', all.length, '项目里的全部 AI 对话（默认全部保留）'),
           navItem('starred', '已星标', all.filter(s => s.pinned === true).length, '星标对话置顶显示，并免于将来按时间自动淘汰'),
         ))
-        paintObjectSel(all)
-        appendChildren(navEl, secs)
-        navEl.scrollTop = top
+        // 按对象：替代原中栏的对象下拉（chatScope 同一份状态：与「范围」互斥选中）
+        const objCounts = {}
+        for (const s of all) { const g = libChatsObjectGroup(libChatsObjectOf(s)); if (g) objCounts[g] = (objCounts[g] || 0) + 1 }
+        secs.push(h('div', { class: 'wd-note-nav-sec' },
+          h('div', { class: 'wd-note-nav-title' }, '按对象'),
+          ...LIB_CHATS_OBJECT_GROUPS.map(([g, label]) => navItem(g, label, objCounts[g] || 0, `只显示针对${label}发起的对话（可再与搜索叠加）`)),
+        ))
+        setLibNavContent(navEl, secs)
         paintBanner(ws)
       }
 
@@ -652,13 +662,10 @@
             navToggle,
             h('div', { class: 'wd-note-list-head-main' }, scopeTitle, scopeCount),
             clearBtn,
+            chatActions,
           ),
-          h('div', { class: 'wd-left-tools wd-note-tools-row' }, search, objectSel),
+          h('div', { class: 'wd-left-tools wd-note-tools-row' }, search),
           banner,
-          h('div', { class: 'wd-left-tools wd-note-actions-row' },
-            h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { chatNew: '1' }, title: '新建一段对话并打开助手', onClick: async () => { const r = await libChatsCall('POST', '/assistant/sessions', { title: '新对话' }); if (r) { libChatsAfterChange(); if (r.session) await libChatsContinue(r.session.id) } } }, ic('plus', 13), '新建对话'),
-            retryBtn,
-          ),
           listEl,
         ),
       ]
