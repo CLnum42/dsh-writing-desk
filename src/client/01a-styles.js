@@ -188,12 +188,14 @@ ${WD_TOKEN_SCOPE} {
   --wd-s-u1: 1px;
   --wd-s-u2: 2px;
   --wd-s-u3: 3px;
+  --wd-s-u4: 4px;
   --wd-s-u5: 5px;
   --wd-s-u6: 6px;
   --wd-s-u7: 7px;
   --wd-s-u9: 9px;
   --wd-s-u10: 10px;
   --wd-s-u11: 11px;
+  --wd-s-u12: 12px;
   --wd-s-u13: 13px;
   --wd-s-u14: 14px;
   --wd-s-u17: 17px;

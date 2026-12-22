@@ -1384,6 +1384,8 @@ const factorySrc = `
     libChatsDeleteMessage, libChatsSaveNote, libChatsVisibleSessions, libChatsEnabled,
     onBodyScrollCapture, renderMaterialsPane, clientIssues, acIssueRow, acIssueActionLabel, openAcademicIssueDetail, citeIssueRow, openCiteIssueDetail,
     assistantV2TakeoverLegacyTask, prefetchNoteZoteroMedia, prefetchNoteZoteroMediaList, noteZoteroMediaCached, renderChatDetail,
+    buildArgumentStructure, argumentTopicSentence, openArgumentDiagnosis, renderArgumentStructureBlock, renderBodyRightTabs, bodyRightTabKey,
+    buildOutlineHealth, renderBoardChecks, renderBoardChapter, boardRightTabKey,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -1464,8 +1466,9 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
 /* ── 2) 顶栏四段与派生计数 ── */
 {
   const segs = host.querySelectorAll('.wd-flowseg-btn')
-  check('四段按流程顺序排列（素材 / 大纲 / 章节 / 全稿）', segs.length === 4 && textOf(segs[0]).includes('素材') && textOf(segs[1]).includes('大纲') && textOf(segs[2]).includes('章节') && textOf(segs[3]).includes('全稿') && textOf(segs[0]).includes('①') && textOf(segs[1]).includes('②') && textOf(segs[2]).includes('③') && textOf(segs[3]).includes('④'), segs.map(textOf))
-  check('段与段之间有箭头', host.querySelectorAll('.wd-flowseg-arrow').length === 3)
+  check('四段按流程顺序排列（1 素材 / 2 大纲 / 3 章节 / 4 全稿）', segs.length === 4 && textOf(segs[0]).includes('素材') && textOf(segs[1]).includes('大纲') && textOf(segs[2]).includes('章节') && textOf(segs[3]).includes('全稿') && textOf(segs[0]).includes('1') && textOf(segs[1]).includes('2') && textOf(segs[2]).includes('3') && textOf(segs[3]).includes('4'), segs.map(textOf))
+  check('段与段之间由细连接线连接（标准步骤条）', host.querySelectorAll('.wd-flowseg-link').length === 3 && host.querySelectorAll('.wd-flowseg-node').length === 4)
+  check('当前步骤带 aria-current="step"，外层是 nav 而非 tablist', segs[0].getAttribute('aria-current') === 'step' && !segs[1].getAttribute('aria-current') && host.querySelector('nav.wd-flowseg') && !host.querySelector('.wd-flowseg[role="tablist"]'))
   check('当前段高亮在 ① 资料库', segs[0].classList.contains('on') && !segs[1].classList.contains('on'))
   const badges = segs.map(b => b.querySelector('.wd-flowseg-badge'))
   check('导航按钮保持简洁：不显示「XX 条 / XX 节」数量徽标', badges.every(b => !b), badges.map(x => x ? textOf(x) : null))
@@ -8780,7 +8783,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const ai1Src = fs.readFileSync(path.join(dir, '15a-actions-ai-p1.js'), 'utf8')
   const histSrc = fs.readFileSync(path.join(dir, '19f-render-history.js'), 'utf8')
   check('#6 顶栏第四步统一为「全稿」：流程名为全稿，AI 审读标题「全稿（只读）」、导出范围「全稿」、空态提示「全稿」',
-    navSrc.includes("{ key: 'body', no: '④', label: '全稿'") && navSrc.includes('素材 → 大纲 → 章节 → 全稿')
+    navSrc.includes("{ key: 'body', no: '4', label: '全稿'") && navSrc.includes('素材 → 大纲 → 章节 → 全稿')
       && ai1Src.includes("'AI 审读 · 全稿（只读）'") && ai1Src.includes('只读通读全稿')
       && exportSrc.includes("['all', '全稿']") && exportSrc.includes('全稿导出')
       && histSrc.includes('在「全稿」或「章节」里点「版本提交」')
@@ -8847,6 +8850,122 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   client.assistantV2State.workspace = oldWsLocal
   client.assistantV2State.projectId = oldAwPidB1
   S.ui.libDetail = oldUiB1.libDetail; S.ui.libTab = oldUiB1.libTab; S.ui.mode = oldUiB1.mode; S.ui.focusMode = oldUiB1.focusMode
+}
+
+/* ── 批次 2 回归：#4 步骤条 / #7 全稿右栏页签与论证结构 / #8 大纲右栏三页签 ── */
+{
+  // 1) #4 顶栏步骤条：节点/连接线/aria-current（DOM 见前文导航测试；这里校验样式与待办角标挂在节点内）
+  const cssB2 = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
+  check('#4 步骤条样式：圆形节点、细连接线、当前步骤反白节点 + 下划线、待办角标挂节点右上',
+    /\.wd-flowseg-node \{[^}]*border-radius: 999px;/.test(cssB2)
+      && /\.wd-flowseg-link \{[^}]*height: 1\.5px;/.test(cssB2)
+      && /\.wd-flowseg-btn\.on \.wd-flowseg-node \{[^}]*background: var\(--wd-accent\);/.test(cssB2)
+      && /\.wd-flowseg-dot \{[^}]*position: absolute; top: -2px; right: -2px;/.test(cssB2))
+  const navSrcB2 = fs.readFileSync(path.join(dir, '19s-workflow-nav.js'), 'utf8')
+  check('#4 步骤条语义：nav + aria-current="step"，待办角标仍可点击直达待处理位置',
+    /h\('nav', \{ class: 'wd-seg wd-flowseg'/.test(navSrcB2) && /'aria-current': isCur \? 'step' : null/.test(navSrcB2)
+      && /dot\) return segGoPending\(s\.key\)/.test(navSrcB2))
+
+  // 2) #7 全稿右栏：页签顺序 注释 / 文献 / 检查，首次默认注释，并记忆上次
+  const stSrcB2 = fs.readFileSync(path.join(dir, '04-state.js'), 'utf8')
+  check('#7 首次默认右栏为「注释」（状态默认 bodyRightTab: comments）', /bodyRightTab:\s*'comments'/.test(stSrcB2))
+  const oldTabB2 = S.ui.bodyRightTab
+  S.ui.bodyRightTab = undefined
+  const tabDefault = client.bodyRightTabKey()
+  S.ui.bodyRightTab = 'checks'; const tabChecks = client.bodyRightTabKey()
+  S.ui.bodyRightTab = 'refs'; const tabRefs = client.bodyRightTabKey()
+  S.ui.bodyRightTab = oldTabB2
+  check('#7 页签键：未设置回落 comments，checks / refs 可记忆', tabDefault === 'comments' && tabChecks === 'checks' && tabRefs === 'refs', { tabDefault, tabChecks, tabRefs })
+  S.ui.bodyRightTab = 'comments'
+  const bodyTabsEl = client.renderBodyRightTabs()
+  const bodyTabBtns = [...bodyTabsEl.querySelectorAll('.wd-mat-tab')]
+  check('#7 全稿右栏页签顺序为 注释 / 文献 / 检查（不再叫「引用」），默认高亮注释',
+    bodyTabBtns.length === 3 && textOf(bodyTabBtns[0]).startsWith('注释') && textOf(bodyTabBtns[1]).startsWith('文献') && textOf(bodyTabBtns[2]).startsWith('检查')
+      && bodyTabBtns[0].classList.contains('on') && bodyTabsEl.getAttribute('aria-label') === '右栏：注释 / 文献 / 检查',
+    bodyTabBtns.map(textOf))
+  S.ui.bodyRightTab = oldTabB2
+
+  // 3) #7 论证结构确定性提炼：章节 / 字数 / 引用次数 / 图表 / 首句主题句，本地即时且不调用 AI
+  const argOutline = [
+    { id: 'arg1', title: '引言', requirement: '', draft: '本文讨论《鹿鼎记》两个英译本的翻译风格差异。已有研究多聚焦人物对白。[[cite:refA,refB,refC]]\n\n| 译本 | 年份 |\n| --- | --- |\n| 1 | 2 |\n[[figure:fig1]]', children: [] },
+    { id: 'arg2', title: '文献综述', requirement: '', plan: '梳理两类研究：风格描写与译本研究。', noteIds: [], draft: '', children: [] },
+  ]
+  const rowsArg = client.buildArgumentStructure(argOutline)
+  const r0 = rowsArg[0] || {}
+  const r1 = rowsArg[1] || {}
+  check('#7 论证结构：按大纲顺序输出编号 / 标题 / 字数 / 引用次数 / 图表数 / 首句主题句',
+    rowsArg.length === 2 && r0.id === 'arg1' && r0.number === '1' && r0.cites === 3 && r0.figures === 1 && r0.tables === 1
+      && r0.topic === '本文讨论《鹿鼎记》两个英译本的翻译风格差异。' && r0.words > 0 && r0.hasBody === true
+      && r1.id === 'arg2' && r1.number === '2' && r1.hasBody === false && r1.topic === '' && r1.cites === 0,
+    { r0, r1 })
+  const oldOutlineArg = S.data.outline
+  S.data.outline = argOutline
+  const argBlock = client.renderArgumentStructureBlock('arg1')
+  S.data.outline = oldOutlineArg
+  const aiArgBtn = argBlock.querySelector('.wd-arg-ai')
+  check('#7 检查页论证结构区块：列出各节并可定位，带「AI 论证诊断」按需按钮（不自动调用模型）',
+    textOf(argBlock).includes('论证结构') && argBlock.querySelectorAll('.wd-arg-row').length === 2
+      && !!aiArgBtn && textOf(aiArgBtn).includes('AI 论证诊断') && /确认发送前不调用模型/.test(String(aiArgBtn.title || '')))
+  // 按需 AI：点按钮只把提示词预填进助手输入框，open=true，但不发送请求
+  const oldArgState = { draft: client.assistantV2State.draft, object: client.assistantV2State.object, open: client.assistantV2State.open, ws: client.assistantV2State.workspace, focus: S.ui.focusMode }
+  const oldAwPrefB2 = client.appPref('assistantWorkspaceV2', true); const oldRetainB2 = client.appPref('aiRetainChats', true)
+  client.saveAppPrefs({ assistantWorkspaceV2: true, aiRetainChats: true })
+  S.ui.focusMode = false
+  S.data.outline = argOutline
+  client.assistantV2State.workspace = { sessions: [], artifacts: [], activeSessionId: '' }
+  client.assistantV2State.open = false
+  client.openArgumentDiagnosis('arg1')
+  S.data.outline = oldOutlineArg
+  check('#7 AI 论证诊断按需：只预填 prompt 并打开助手输入框，不自动发起生成',
+    client.assistantV2State.open === true && /论证结构/.test(client.assistantV2State.draft || '') && /不要改写正文/.test(client.assistantV2State.draft || ''),
+    { open: client.assistantV2State.open, draft: String(client.assistantV2State.draft || '').slice(0, 60) })
+  Object.assign(client.assistantV2State, { draft: oldArgState.draft, object: oldArgState.object, open: oldArgState.open, workspace: oldArgState.ws })
+  client.saveAppPrefs({ assistantWorkspaceV2: oldAwPrefB2, aiRetainChats: oldRetainB2 })
+  S.ui.focusMode = oldArgState.focus
+  await sleep(20)
+
+  // 4) #8 大纲右栏三页签：笔记（默认）/ 体检 / 本章
+  check('#8 状态默认大纲右栏为「笔记」页签，且保存/恢复 UI 偏好', /boardRightTab:\s*'notes'/.test(stSrcB2))
+  const boardKeyDefault = client.boardRightTabKey()
+  S.ui.boardRightTab = 'checks'; const boardKeyChecks = client.boardRightTabKey()
+  S.ui.boardRightTab = 'chapter'; const boardKeyChapter = client.boardRightTabKey()
+  S.ui.boardRightTab = 'notes'
+  check('#8 页签键：未设置 / 未知回落 notes，checks 与 chapter 可记忆', boardKeyDefault === 'notes' && boardKeyChecks === 'checks' && boardKeyChapter === 'chapter')
+  const healthOutline = [
+    { id: 'h1', title: '引言', plan: '', draft: '', noteIds: ['n1'], children: [], targetWords: 1000 },
+    { id: 'h2', title: '第一章', plan: '这是一个足够长的规划内容用于通过二十字的检查门槛。', draft: '', noteIds: [], children: [], targetWords: 3000 },
+    { id: 'h3', title: '第一章', plan: '同样规划足够长同样规划足够长同样规划足够长。', draft: '', noteIds: ['n2'], children: [], targetWords: 1000 },
+  ]
+  const health = client.buildOutlineHealth(healthOutline)
+  check('#8 确定性体检：空规划 / 没挂笔记 / 目标字数偏离均值 / 重复标题 / 未归类笔记都能算出',
+    health.emptyPlan.length === 1 && health.emptyPlan[0].id === 'h1'
+      && health.noNotes.length === 1 && health.noNotes[0].id === 'h2'
+      && health.targetOutliers.length === 1 && health.targetOutliers[0].id === 'h2'
+      && health.dupTitles.length === 1 && health.dupTitles[0].ids.length === 2
+      && typeof health.unclassified === 'number',
+    { empty: health.emptyPlan.length, noNotes: health.noNotes.length, target: health.targetOutliers.length, dup: health.dupTitles.length })
+  const checksEl = client.renderBoardChecks()
+  const healthRows = [...checksEl.querySelectorAll('.wd-board-health-row')]
+  check('#8 体检页签渲染：每个问题项是可点击的按钮并可定位，底部提供「运行 AI 大纲检查」',
+    checksEl.querySelectorAll('.wd-board-health-group').length >= 4 && healthRows.length >= 1 && healthRows.every(r => r.tagName === 'BUTTON')
+      && !!checksEl.querySelector('.wd-board-health-aibtn') && textOf(checksEl).includes('运行 AI 大纲检查'))
+  // 本章页签：选中章节后展示 写作要求 / 目标字数 / 已挂笔记 / 子节 / 去 ③ 写这一节
+  const oldBoardUi = { sel: S.ui.selectedChapterId, picked: S.ui.orgPicked, tab: S.ui.boardRightTab }
+  const outlineNow = S.data.outline || []
+  const testNode = outlineNow[0]
+  if (testNode) {
+    S.ui.orgPicked = true; S.ui.selectedChapterId = testNode.id
+    const chapEl = client.renderBoardChapter()
+    check('#8 本章页签：显示写作要求输入框、目标字数、已挂笔记与「去 ③ 写这一节」主按钮',
+      !!chapEl.querySelector('.wd-board-req') && !!chapEl.querySelector('.wd-board-target')
+        && textOf(chapEl).includes('写作要求') && textOf(chapEl).includes('已挂笔记') && textOf(chapEl).includes('去 ③ 写这一节'),
+      textOf(chapEl).slice(0, 120))
+  } else {
+    check('#8 本章页签（当前测试项目大纲为空，跳过 DOM 断言）', true)
+  }
+  S.ui.selectedChapterId = oldBoardUi.sel; S.ui.orgPicked = oldBoardUi.picked; S.ui.boardRightTab = oldBoardUi.tab
+  const boardSrcB2 = fs.readFileSync(path.join(dir, '19n-organize-board.js'), 'utf8')
+  check('#8 大纲右栏三页签：页签顺序 笔记 / 体检 / 本章，aria-label 明确，体检与本章可切回', /'大纲右栏：笔记 \/ 体检 \/ 本章'/.test(boardSrcB2) && /tabBtn\('notes', '笔记', null/.test(boardSrcB2) && /tabBtn\('checks', '体检', checksN/.test(boardSrcB2) && /tabBtn\('chapter', '本章', null/.test(boardSrcB2))
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)

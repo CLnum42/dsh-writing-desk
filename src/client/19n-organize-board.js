@@ -784,6 +784,228 @@
       noteColorBar(els.colorHost, boardPaintPool)
     }
 
+    /* —— ② 大纲右栏：三页签（笔记 / 体检 / 本章） —— */
+
+    function boardRightTabKey() {
+      return S.ui.boardRightTab === 'checks' ? 'checks' : S.ui.boardRightTab === 'chapter' ? 'chapter' : 'notes'
+    }
+
+    function boardPlanTextOf(node) {
+      if (!node) return ''
+      if (node.plan && String(node.plan).trim()) return String(node.plan)
+      if (node.planDoc && typeof richDocToPlainText === 'function') {
+        try { return richDocToPlainText(node.planDoc) || '' } catch { return '' }
+      }
+      return ''
+    }
+
+    /** 确定性的大纲体检（本地、即时、不调用 AI）：返回可直接渲染 / 定位的分组项。 */
+    function buildOutlineHealth(outline) {
+      const tree = Array.isArray(outline) ? outline : (S.data.outline || [])
+      const flat = flatten(tree)
+      const nums = numberingOf(tree)
+      const labelOf = (x, raw) => {
+        const n = nums.get(x.node.id)
+        return (n && n.number ? n.number + ' ' : '') + String(raw == null ? nodeTitle(x.node, x.depth) : raw || '未命名章节')
+      }
+      const emptyPlan = []
+      const noNotes = []
+      const targetOutliers = []
+      const dupTitles = []
+      for (const x of flat) {
+        const node = x.node
+        const pt = boardPlanTextOf(node).replace(/\s+/g, '').trim()
+        if (pt.length < 20) emptyPlan.push({ id: node.id, label: labelOf(x), detail: pt ? `规划只有 ${pt.length} 字` : '还没有规划内容' })
+        const isLeaf = !(node.children && node.children.length)
+        if (isLeaf && !(Array.isArray(node.noteIds) && node.noteIds.length)) noNotes.push({ id: node.id, label: labelOf(x), detail: '这一节还挂着 0 条笔记' })
+      }
+      const targets = flat.filter(x => (Number(x.node.targetWords) || 0) > 0)
+      if (targets.length >= 2) {
+        const avg = targets.reduce((s, x) => s + (Number(x.node.targetWords) || 0), 0) / targets.length
+        for (const x of targets) {
+          const tw = Number(x.node.targetWords) || 0
+          if (tw > avg * 1.5 || tw < avg * 0.5) {
+            targetOutliers.push({
+              id: x.node.id, label: labelOf(x),
+              detail: `目标 ${tw} 字，${tw > avg ? '高于' : '低于'}全书均值 ${Math.round(avg)} 字`,
+            })
+          }
+        }
+      }
+      const titleMap = new Map()
+      for (const x of flat) {
+        const rawTitle = String(nodeTitle(x.node, x.depth) || '')
+        const bareTitle = rawTitle.replace(/[\s\p{P}\p{S}]/gu, '').toLowerCase()
+        const strippedTitle = rawTitle.replace(/^\s*(?:[（(]?[一二三四五六七八九十百零〇两\d]+[)）、.．:：\s]|第[一二三四五六七八九十百零〇两\d]+[章节篇])\s*/, '').replace(/[\s\p{P}\p{S}]/gu, '').toLowerCase()
+        const key = strippedTitle || bareTitle
+        if (!key) continue
+        if (!titleMap.has(key)) titleMap.set(key, [])
+        titleMap.get(key).push({ id: x.node.id, label: labelOf(x) })
+      }
+      for (const arr of titleMap.values()) {
+        if (arr.length > 1) dupTitles.push({ ids: arr.map(a => a.id), label: arr.map(a => a.label).join(' / '), detail: '有多个章节标题相同或近似' })
+      }
+      const notes = typeof authorNotes === 'function' ? authorNotes() : (S.data.notes || [])
+      const unclassified = notes.filter(n => !usageOf('note', n.id).length).length
+      return { emptyPlan, noNotes, targetOutliers, dupTitles, unclassified }
+    }
+
+    function boardLocateNode(id, opts) {
+      if (!id) return
+      boardSelectChapter(id)
+      if (opts && opts.jumpWrite) { boardOpenChapter(findChapter(S.data.outline || [], id)?.node); return }
+      setTimeout(() => {
+        try {
+          const scope = rootEl && rootEl.querySelector('.wd-org')
+          const el = scope && scope.querySelector('[data-chapter-id="' + String(id).replace(/"/g, '\\"') + '"]')
+          if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        } catch { /* ignore */ }
+      }, 60)
+    }
+
+    function renderBoardChecks() {
+      const health = buildOutlineHealth(S.data.outline || [])
+      const groups = []
+      const group = (key, title, icon, items, emptyText) => {
+        const list = items.length
+          ? h('div', { class: 'wd-board-health-list' }, items.slice(0, 8).map(it => h('button', {
+              class: 'wd-board-health-row', type: 'button', dataset: { healthId: it.id || (it.ids && it.ids[0]) || '' },
+              title: '点击定位到对应章节 / 位置',
+              onClick: () => {
+                if (it.go) { it.go(); return }
+                boardLocateNode(it.id || (it.ids && it.ids[0]), { jumpWrite: false })
+              },
+            },
+              h('span', { class: 'wd-board-health-t' }, it.label),
+              h('span', { class: 'wd-board-health-d' }, it.detail),
+            )))
+          : h('div', { class: 'wd-side-ok' }, ic('check', 12), h('span', null, emptyText))
+        const more = items.length > 8 ? h('div', { class: 'wd-side-hint' }, `另有 ${items.length - 8} 项，可到中栏逐节查看`) : null
+        groups.push(h('div', { class: 'wd-side-section wd-board-health-group', dataset: { healthGroup: key } },
+          h('div', { class: 'wd-side-section-h' },
+            ic(icon, 12),
+            h('span', null, title),
+            h('span', { class: 'wd-side-count' + (items.length ? ' is-warn' : '') }, String(items.length)),
+          ),
+          list, more,
+        ))
+      }
+      group('empty-plan', '空规划 / 规划过短', 'file', health.emptyPlan, '每节都有规划内容（至少 20 字）')
+      group('no-notes', '没有挂笔记的章节', 'note', health.noNotes, '每一节都至少挂了 1 条笔记')
+      group('target', '目标字数偏离均值', 'state', health.targetOutliers, '各节目标字数分布均衡（或还没设置多个目标）')
+      group('dup-title', '相邻 / 重复标题', 'warn', health.dupTitles.map(d => ({ ...d, go: () => boardLocateNode(d.ids[0]) })), '没有发现重复或近似的章节标题')
+      groups.push(h('div', { class: 'wd-side-section wd-board-health-group', dataset: { healthGroup: 'unclassified' } },
+        h('div', { class: 'wd-side-section-h' }, ic('folder', 12), h('span', null, '未归类笔记'), h('span', { class: 'wd-side-count' + (health.unclassified ? ' is-warn' : '') }, String(health.unclassified))),
+        health.unclassified
+          ? h('button', { class: 'wd-board-health-row', type: 'button', title: '去 ① 素材查看未归类的笔记', onClick: () => { S.ui.libTab = 'notes'; setSeg('inbox') } },
+              h('span', { class: 'wd-board-health-t' }, `还有 ${health.unclassified} 条笔记没挂到任何章节`),
+              h('span', { class: 'wd-board-health-d' }, '点击去 ① 素材处理'),
+            )
+          : h('div', { class: 'wd-side-ok' }, ic('check', 12), h('span', null, '所有笔记都已挂到章节')),
+      ))
+      groups.push(h('div', { class: 'wd-side-section wd-board-health-ai' },
+        h('button', {
+          class: 'wd-btn wd-btn-sm wd-board-health-aibtn', type: 'button',
+          title: '运行 AI 大纲检查：笔记可能挂错 / 相邻主题重复 / 规划是否偏离要求（只读报告）',
+          onClick: () => { if (typeof runOutlineAudit === 'function') runOutlineAudit() },
+        }, ic('spark', 12), '运行 AI 大纲检查'),
+        h('div', { class: 'wd-side-hint' }, '以上体检项均在本机即时计算，不调用 AI；高级语义检查可运行 AI 报告。'),
+      ))
+      return h('div', { class: 'wd-board-health wd-scroll', dataset: { scrollKey: 'board-health' } }, groups)
+    }
+
+    function renderBoardChapter() {
+      const key = orgChapterId()
+      const hit = key ? findChapter(S.data.outline || [], key) : null
+      if (!hit) {
+        return h('div', { class: 'wd-board-chapter wd-scroll' }, emptyState({
+          compact: true, icon: 'file',
+          title: '还没有选中章节',
+          hint: '在左侧大纲点选一节，这里会显示写作要求、目标字数、已挂笔记与子节，并可一键去 ③ 章节起草。',
+        }))
+      }
+      const node = hit.node
+      const nums = numberingOf(S.data.outline || [])
+      const num = nums.get(node.id)?.number || ''
+      const title = nodeTitle(node, hit.depth)
+      // 祖先路径：从根往下回溯
+      const findPath = (list, targetId, trail) => {
+        for (const n of list || []) {
+          const next = [...trail, n]
+          if (n.id === targetId) return next
+          const sub = findPath(n.children || [], targetId, next)
+          if (sub) return sub
+        }
+        return null
+      }
+      const chain = findPath(S.data.outline || [], node.id, []) || []
+      const pathText = chain.slice(0, -1).map(n => n.title || '未命名章节').join(' / ')
+      const planText = boardPlanTextOf(node)
+      const planWords = countWords(planText)
+      const draftWords = chapterWords(node)
+      const target = Number(node.targetWords) || 0
+      const pct = target > 0 ? Math.min(100, Math.round(draftWords / target * 100)) : 0
+      const reqArea = h('textarea', { class: 'wd-textarea wd-board-req', rows: 3, placeholder: '写这一节要回应什么问题、侧重什么、哪些不展开…', 'aria-label': '写作要求' })
+      reqArea.value = node.requirement || ''
+      reqArea.addEventListener('input', () => {
+        const h2 = findChapter(S.data.outline || [], node.id)
+        if (!h2) return
+        h2.node.requirement = reqArea.value.slice(0, 5000)
+        if (typeof scheduleSave === 'function') scheduleSave()
+      })
+      const targetInput = h('input', { class: 'wd-input wd-board-target', type: 'number', min: '0', step: '100', placeholder: '目标字数', 'aria-label': '目标字数', value: target ? String(target) : '' })
+      targetInput.addEventListener('input', () => {
+        const h2 = findChapter(S.data.outline || [], node.id)
+        if (!h2) return
+        h2.node.targetWords = Math.max(0, Math.round(Number(targetInput.value) || 0))
+        if (typeof scheduleSave === 'function') scheduleSave()
+      })
+      const notes = (node.noteIds || []).map(id => (S.data.notes || []).find(n => n.id === id)).filter(Boolean)
+      const kids = Array.isArray(node.children) ? node.children : []
+      return h('div', { class: 'wd-board-chapter wd-scroll' },
+        h('div', { class: 'wd-board-chapter-card' },
+          h('div', { class: 'wd-board-chapter-path' }, pathText || '本书'),
+          h('div', { class: 'wd-board-chapter-title' }, (num ? num + ' ' : '') + title),
+          h('div', { class: 'wd-board-chapter-stats' },
+            h('span', null, `规划 ${planWords} 字`),
+            h('span', null, target ? `正文 ${draftWords} / ${target} 字` : `正文 ${draftWords} 字`),
+            h('span', null, `已挂笔记 ${notes.length}`),
+          ),
+          target ? h('div', { class: 'wd-draft-progress wd-board-progress' }, h('i', { style: { width: pct + '%' } })) : null,
+        ),
+        h('div', { class: 'wd-side-section' },
+          h('div', { class: 'wd-side-section-h' }, h('span', null, '写作要求')),
+          reqArea,
+        ),
+        h('div', { class: 'wd-side-section wd-board-target-row' },
+          h('span', { class: 'wd-side-section-h-inline' }, '目标字数'),
+          targetInput,
+          h('span', { class: 'wd-side-hint' }, targetInput.value ? '自动保存' : '留空表示不设目标'),
+        ),
+        h('div', { class: 'wd-side-section' },
+          h('div', { class: 'wd-side-section-h' }, h('span', null, '已挂笔记'), h('span', { class: 'wd-side-count' }, String(notes.length))),
+          notes.length
+            ? h('div', { class: 'wd-board-chapter-notes' }, notes.map(n => h('button', {
+                class: 'wd-board-chapter-note', type: 'button', title: '打开这条笔记',
+                onClick: () => { if (typeof openLibDetail === 'function') openLibDetail('note', n.id) },
+              }, h('span', { class: 't' }, typeof noteCardLead === 'function' ? noteCardLead(n, 80) : (n.title || '未命名笔记')), h('span', { class: 'x' }, typeof noteCardPreview === 'function' ? noteCardPreview(n, 60) : ''))))
+            : h('div', { class: 'wd-side-hint' }, '这一节还没挂笔记：可在「笔记」页签把笔记拖到中栏规划稿，或点行尾 ＋。'),
+        ),
+        kids.length ? h('div', { class: 'wd-side-section' },
+          h('div', { class: 'wd-side-section-h' }, h('span', null, '子节'), h('span', { class: 'wd-side-count' }, String(kids.length))),
+          h('div', { class: 'wd-board-chapter-kids' }, kids.map(c => h('button', {
+            class: 'wd-board-chapter-kid', type: 'button', title: '在大纲中选中这一节',
+            onClick: () => boardLocateNode(c.id),
+          }, h('span', { class: 'wd-node-num' }, nums.get(c.id)?.number || ''), h('span', { class: 'wd-body-nav-t' }, c.title || '未命名章节')))),
+        ) : null,
+        h('div', { class: 'wd-board-chapter-actions' },
+          h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '在中栏规划稿里查看 / 编辑这一节', onClick: () => boardLocateNode(node.id) }, ic('file', 12), '查看规划稿'),
+          h('span', { class: 'grow' }),
+          h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', title: '去 ③ 章节写这一节（与左栏菜单同行为）', onClick: () => boardOpenChapter(node) }, ic('pen', 12), '去 ③ 写这一节'),
+        ),
+      )
+    }
+
     function boardPoolCol() {
       if (S.ui.libDetail) {
         return h('section', { class: 'wd-org-pool detail wd-pane-right', 'aria-label': '阅读 / 编辑', style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' } },
@@ -791,8 +1013,51 @@
           renderLibDetail({ backLabel: '素材笔记' }),
         )
       }
+      const tab = boardRightTabKey()
       const key = orgChapterId()
-      const canDrop = !!key
+      const canDrop = !!key && tab === 'notes'
+      const tabBtn = (k, label, n, title) => h('button', {
+        class: 'wd-mat-tab' + (tab === k ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': String(tab === k),
+        title,
+        onClick: () => {
+          if (tab === k) return
+          if (S.ui.libDetail && typeof flushLibDetailNote === 'function') flushLibDetailNote()
+          S.ui.libDetail = null
+          S.ui.boardRightTab = k
+          saveUiPrefs()
+          render()
+        },
+      }, h('span', null, label), n != null ? h('span', { class: 'wd-mat-tab-n' + (k === 'checks' && n > 0 ? ' is-warn' : '') }, String(n)) : null)
+      const health = tab === 'checks' ? buildOutlineHealth(S.data.outline || []) : null
+      const checksN = health ? (health.emptyPlan.length + health.noNotes.length + health.targetOutliers.length + health.dupTitles.length + (health.unclassified ? 1 : 0)) : 0
+      const tabs = h('div', { class: 'wd-mat-tabs wd-board-tabs', role: 'tablist', 'aria-label': '大纲右栏：笔记 / 体检 / 本章' },
+        tabBtn('notes', '笔记', null, '全部笔记：筛选 / 拖到中栏挂到小节'),
+        tabBtn('checks', '体检', checksN, '大纲体检：空规划 / 没挂笔记 / 目标失衡 / 重复标题 / 未归类'),
+        tabBtn('chapter', '本章', null, '当前选中章节：写作要求、目标字数、已挂笔记、去写这一节'),
+      )
+      if (tab === 'checks') {
+        boardPoolEls = null
+        return h('section', { class: 'wd-org-pool wd-board-side', 'aria-label': '大纲体检', style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' } },
+          renderPaneHeader({
+            title: '大纲体检', titleClass: 'wd-org-head-t', className: 'wd-org-head',
+            scope: '全书', scopeTitle: '范围：全书大纲',
+            onClose: () => togglePane('right'), closeTitle: '收起右栏面板', closeKey: 'board-pool',
+          }),
+          tabs,
+          renderBoardChecks(),
+        )
+      }
+      if (tab === 'chapter') {
+        boardPoolEls = null
+        return h('section', { class: 'wd-org-pool wd-board-side', 'aria-label': '本章信息', style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' } },
+          renderPaneHeader({
+            title: '本章', titleClass: 'wd-org-head-t', className: 'wd-org-head',
+            onClose: () => togglePane('right'), closeTitle: '收起右栏面板', closeKey: 'board-pool',
+          }),
+          tabs,
+          renderBoardChapter(),
+        )
+      }
       const search = h('input', { class: 'wd-input', placeholder: '筛选笔记（标题 / 内容 / 标签）…', value: S.ui.noteFilter, 'data-focus-key': 'filter-notes' })
       const kindVal = S.ui.noteKindFilter === 'zotero-annotation' ? 'all' : S.ui.noteKindFilter
       const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['file', '文件段落'], ['image', '图片笔记'], ['ai-chat', 'AI 对话'], ['local', '本地笔记']], kindVal, '按类型筛选（不含批注）', v => { S.ui.noteKindFilter = v; boardPaintPool() })
@@ -818,7 +1083,7 @@
           { label: '导入笔记…', icon: 'download', onClick: () => openImportPanel() },
         ], 'right'),
       }, ic('more', 14))
-      const col = h('section', { class: 'wd-org-pool', 'aria-label': '素材笔记', style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' } },
+      const col = h('section', { class: 'wd-org-pool wd-board-side', 'aria-label': '素材笔记', style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' } },
         renderPaneHeader({
           title: '素材笔记', titleClass: 'wd-org-head-t', className: 'wd-org-head',
           scope: '全部章节', scopeTitle: '范围：全部章节（所有章节可用的笔记）',
@@ -826,6 +1091,7 @@
           actions: [h('label', { class: 'wd-picker-check' }, hideUsed, '只看未归类'), moreBtn],
           onClose: () => togglePane('right'), closeTitle: '收起右栏面板', closeKey: 'board-pool',
         }),
+        tabs,
         h('div', { class: 'wd-left-tools' },
           search,
           kindSel,

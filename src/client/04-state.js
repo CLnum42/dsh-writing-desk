@@ -61,6 +61,7 @@
         noteColorFilter: '',       // ① 笔记左栏「颜色」/ ② 大纲右栏：只看某个颜色（hex）或 'none'（无颜色）；'' = 全部
         noteView: 'list',         // ① 笔记 / ② 大纲呈现：list（① 笔记）| board（② 大纲：左大纲 / 中统一规划稿编辑器 / 右全部笔记）
         boardHideUsed: false,     // ② 大纲右栏：隐藏已经挂到章节的笔记（只看未归类）
+        boardRightTab: 'notes',   // ② 大纲右栏页签：notes（笔记，默认）| checks（体检）| chapter（本章）
         orgPicked: false,         // ② 大纲是否已在左栏显式点选过章节（没点过就不预设投放目标；选中项与 ③ 章节页共用 selectedChapterId）
         orgTab: 'plan',           // 旧大纲页中栏页签（2026-12-20 改为统一规划稿编辑器后不再使用；保留字段兼容旧偏好）
         noteCollapsed: {},        // ① 笔记：分组折叠状态
@@ -78,7 +79,7 @@
         paperGrain: true,         // P4 外观 · 纸纹微噪点
         noteNavTagOpen: undefined, // A9：① 左栏主题标签组是否展开（undefined = 默认：有生效筛选时展开）
         bodyPane: true,            // ④ 全文视图右栏是否展开（按项目记住）
-        bodyRightTab: 'checks',    // ④ 全文右栏「资料 · 全稿」页签：checks（检查，默认）| refs（文献）| comments（全稿注释）
+        bodyRightTab: 'comments',  // ④ 全稿右栏页签：comments（注释，首次默认，之后记忆上次）| refs（文献）| checks（检查）
         shellOverlay: true,        // 自动收起 DSH 侧栏；可在「设置 → 写作习惯」关闭
         focusPane: '',             // #17 专注模式覆盖面板：'' | 'left' | 'right'
       },

@@ -280,9 +280,13 @@
 
     /* —— 右栏：全稿检查 —— */
 
-    /** 正文右栏页签：检查（默认）/ 注释；badge 只显示真正需要处理的数量，0 不占视觉。 */
+    /** 正文右栏页签：注释（首次默认，之后记忆上次）/ 文献 / 检查；badge 只显示真正需要处理的数量，0 不占视觉。 */
+    function bodyRightTabKey() {
+      return S.ui.bodyRightTab === 'comments' ? 'comments' : S.ui.bodyRightTab === 'refs' ? 'refs' : S.ui.bodyRightTab === 'checks' ? 'checks' : 'comments'
+    }
+
     function renderBodyRightTabs() {
-      const tab = S.ui.bodyRightTab === 'comments' ? 'comments' : S.ui.bodyRightTab === 'refs' ? 'refs' : 'checks'
+      const tab = bodyRightTabKey()
       const cN = bookCommentsCount()
       const iN = clientIssues().total
       // 文献页签与章节右栏同口径：显示文献池总数；检查只在有需处理项时显示数量（0 不占视觉）
@@ -298,10 +302,10 @@
           else render()
         },
       }, icon ? ic(icon, 12) : null, h('span', null, label), (showZero || n > 0) ? h('span', { class: 'wd-mat-tab-n' + (key === 'checks' ? ' is-warn' : '') }, String(n)) : null)
-      return h('div', { class: 'wd-mat-tabs wd-body-tabs', role: 'tablist', 'aria-label': '右栏：检查 / 文献 / 注释' },
-        btn('checks', '检查', iN, 'check', false),
-        btn('refs', '文献', refN, 'book', true),
+      return h('div', { class: 'wd-mat-tabs wd-body-tabs', role: 'tablist', 'aria-label': '右栏：注释 / 文献 / 检查' },
         btn('comments', '注释', cN, 'comment', true),
+        btn('refs', '文献', refN, 'book', true),
+        btn('checks', '检查', iN, 'check', false),
       )
     }
 
@@ -316,7 +320,7 @@
       const iss = clientIssues()
       // 空白节数与下方「各节状态」列表同口径：按全部节点统计，避免摘要说 2 节空白、列表却有 5 行空白
       const blank = flat.filter(x => !String(x.node.draft || '').trim()).length
-      const tab = S.ui.bodyRightTab === 'comments' ? 'comments' : S.ui.bodyRightTab === 'refs' ? 'refs' : 'checks'
+      const tab = bodyRightTabKey()
       const activeId = bodyActiveId() || (flat.length ? flat[0].node.id : null)
       const tabTitle = tab === 'refs' ? '文献' : tab === 'comments' ? '注释' : '检查'
       const header = renderPaneHeader({
@@ -338,7 +342,6 @@
         const cN = bookCommentsCount()
         content = [
           h('div', { class: 'wd-side-actionrow' },
-            h('span', { class: 'wd-side-actionmeta' }, `全稿 ${cN} 条注释`),
             h('span', { class: 'grow' }),
             h('button', {
               class: 'wd-linkbtn wd-mat-action', type: 'button',
@@ -386,6 +389,7 @@
         const lintBlock = typeof renderTextHealthBlock === 'function' ? renderTextHealthBlock() : null
         const rhythmBlock = typeof renderWritingStatsCheckBlock === 'function' ? renderWritingStatsCheckBlock() : null
         const acBlock = typeof renderAcademicChecksBlock === 'function' ? renderAcademicChecksBlock() : null
+        const argBlock = renderArgumentStructureBlock(activeId)
         content = [
           h('div', { class: 'wd-side-summary' },
             h('div', { class: 'wd-side-summary-top' },
@@ -396,6 +400,7 @@
             target ? h('div', { class: 'wd-draft-progress wd-side-progress' }, h('i', { style: { width: Math.min(100, Math.round(total / target * 100)) + '%' } })) : null,
           ),
           rhythmBlock,
+          argBlock,
           acBlock,
           lintBlock,
           issueBlock,
@@ -410,6 +415,140 @@
         tabs,
         h('div', { class: 'wd-pane-body wd-scroll wd-side-body', 'data-scroll-key': tab === 'comments' ? 'body-comments' : tab === 'refs' ? 'body-refs' : 'body-checks' }, content),
       ]
+    }
+
+    /* —— 检查页 · 论证结构：第一层确定性提炼（本地、即时、不调用 AI）；第二层 AI 诊断按需 —— */
+
+    /** 从章节正文里取第一句主题句（去掉结构化标记与 Markdown 符号）。 */
+    function argumentTopicSentence(node, max = 84) {
+      let t = String((node && node.draft) || '')
+      t = t.replace(/\[\[[^\]]*\]\]/g, ' ')
+      t = t.replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+      t = t.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+      t = t.replace(/^\s{0,3}(?:#{1,6}|>|[-*+]\s|\d+[.)]\s)\s*/gm, '')
+      t = t.replace(/[*_~`]/g, '').replace(/\s+/g, ' ').trim()
+      if (!t) return ''
+      const m = t.match(/^.{0,120}?[。！？!?]|[^。！？!?]{0,120}$/)
+      let out = (m ? m[0] : t).trim()
+      const cut = out.search(/[。！？!?]/)
+      if (cut >= 0) out = out.slice(0, cut + 1)
+      if (out.length > max) out = out.slice(0, max - 1).replace(/[，、；：,;:]?$/, '') + '…'
+      return out
+    }
+
+    /** 章节正文里的引用次数（按 cite 键计数，同一标记多键记多次）。 */
+    function argumentCiteCount(node) {
+      let n = 0
+      for (const m of String((node && node.draft) || '').matchAll(/\[\[cite:([^\]]+)\]\]/g)) {
+        for (const _ of splitCiteKeys(m[1])) n++
+      }
+      return n
+    }
+
+    /** 章节正文里的图 / 表数量：统计结构化图题、表题与 Markdown 表格块。 */
+    function argumentObjectCounts(node) {
+      const d = String((node && node.draft) || '')
+      let figures = 0
+      let tables = 0
+      figures += (d.match(/\[\[figure:/g) || []).length
+      figures += (d.match(/!\[[^\]]*\]\([^)]*\)/g) || []).length
+      const tableCaps = (d.match(/\[\[tablecap:/g) || []).length
+      const mdTables = (d.match(/(?:^|\n)[^\n|]*\|[^\n]*\n\s*\|?\s*:?-{3,}:?\s*\|/g) || []).length
+      tables = Math.max(tableCaps, mdTables)
+      return { figures, tables }
+    }
+
+    /** 确定性提炼：按大纲顺序给出每节的「标题 + 字数 + 引用 + 图表 + 首句主题句」，供 10 秒回顾论证骨架。 */
+    function buildArgumentStructure(outline) {
+      const tree = Array.isArray(outline) ? outline : (S.data.outline || [])
+      const nums = numberingOf(tree)
+      const flat = flatten(tree)
+      return flat.map(x => {
+        const node = x.node
+        const words = chapterWords(node)
+        const counts = argumentObjectCounts(node)
+        return {
+          id: node.id,
+          depth: x.depth,
+          number: nums.get(node.id)?.number || '',
+          title: nodeTitle(node, x.depth),
+          words,
+          cites: argumentCiteCount(node),
+          figures: counts.figures,
+          tables: counts.tables,
+          hasBody: words > 0,
+          topic: argumentTopicSentence(node),
+        }
+      })
+    }
+
+    /** 按需 AI 论证诊断：只把提示词预填进助手输入框，用户确认发送前不产生任何模型调用。 */
+    function openArgumentDiagnosis(chapterId) {
+      const hit = chapterId ? findChapter(S.data.outline || [], chapterId) : null
+      const title = hit ? (nodeTitle(hit.node, hit.depth) || '所选章节') : '全稿'
+      const prompt = `请只读诊断「${title}」的论证结构：论点是否清楚、论据是否充分、有没有未回应的反例或竞争解释、章节之间是否递进。只给分析与定位建议，不要改写正文。`
+      if (typeof assistantV2Enabled === 'function' && assistantV2Enabled() && !S.ui.focusMode && typeof assistantV2State === 'object' && assistantV2State) {
+        if (hit && typeof assistantV2ChapterObject === 'function') {
+          const obj = assistantV2ChapterObject(hit.node.id)
+          if (obj) assistantV2State.object = obj
+        }
+        assistantV2State.draft = prompt
+        assistantV2State.open = true
+        if (!assistantV2State.workspace && !assistantV2State.loading && typeof assistantV2FetchWorkspace === 'function') {
+          assistantV2FetchWorkspace(S.data.project.id).then(() => { if (assistantV2State.open) render() })
+        }
+        render()
+        if (typeof toast === 'function') toast('已把论证诊断问题放进助手输入框，确认后发送', 'ok')
+        return
+      }
+      if (typeof openAiDrawer === 'function') {
+        openAiDrawer({ prompt })
+        return
+      }
+      if (typeof toast === 'function') toast('请在助手中发送论证诊断请求', 'warn')
+    }
+
+    function renderArgumentStructureBlock(activeId) {
+      const rows = buildArgumentStructure(S.data.outline || [])
+      const withBody = rows.filter(r => r.hasBody || r.words > 0).length
+      const body = !rows.length
+        ? emptyState({ compact: true, title: '还没有章节：先到大纲搭出章节，再回来查看论证结构。' })
+        : h('div', { class: 'wd-arg-list' }, rows.map(r => {
+            const meta = []
+            meta.push(r.words ? `${r.words} 字` : '未写正文')
+            meta.push(`引用 ${r.cites}`)
+            if (r.figures || r.tables) meta.push(`${r.figures ? '图 ' + r.figures : ''}${r.figures && r.tables ? ' · ' : ''}${r.tables ? '表 ' + r.tables : ''}`)
+            return h('button', {
+              class: 'wd-arg-row' + (r.id === activeId ? ' on' : '') + (r.hasBody ? '' : ' is-empty'),
+              type: 'button', dataset: { argChapter: r.id },
+              style: { paddingLeft: (7 + r.depth * 12) + 'px' },
+              title: r.topic ? `跳到「${r.title}」\n首句：${r.topic}` : `跳到「${r.title}」`,
+              onClick: () => { if (typeof bodyJumpTo === 'function') bodyJumpTo(r.id) },
+            },
+              h('span', { class: 'wd-arg-top' },
+                h('span', { class: 'wd-node-num' }, r.number),
+                h('span', { class: 'wd-arg-title' }, r.title),
+              ),
+              h('span', { class: 'wd-arg-meta' }, meta.join(' · ')),
+              r.topic ? h('span', { class: 'wd-arg-topic' }, r.topic) : h('span', { class: 'wd-arg-topic is-empty' }, '还没有正文，暂无可提炼的主题句'),
+            )
+          }))
+      return h('div', { class: 'wd-side-section wd-arg-block', dataset: { region: 'argument' } },
+        h('div', { class: 'wd-side-section-h wd-arg-head' },
+          ic('board', 12),
+          h('span', null, '论证结构'),
+          h('span', { class: 'wd-side-count' }, `${withBody}/${rows.length}`),
+          h('span', { class: 'grow' }),
+          h('button', {
+            class: 'wd-linkbtn wd-arg-ai', type: 'button',
+            title: '只读诊断：把论证结构诊断问题预填进助手输入框（确认发送前不调用模型）',
+            disabled: !rows.length,
+            onClick: () => openArgumentDiagnosis(activeId || (rows[0] && rows[0].id) || null),
+          }, ic('spark', 11), 'AI 论证诊断'),
+        ),
+        h('div', { class: 'wd-side-hint' }, '按大纲列出各节篇幅、引用与首句主题句；点击任意一节定位正文。'),
+        body,
+      )
     }
 
     function renderBodyChecks() {

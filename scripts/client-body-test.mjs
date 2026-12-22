@@ -331,6 +331,7 @@ S.ui.selectedChapterId = 'c1'
 S.ui.leftOpen = true
 S.ui.rightOpen = true
 S.ui.focusMode = false
+S.ui.bodyRightTab = 'checks'
 S.ui.bodyPane = true
 S.transient.ready = true
 S.transient.bodyFocusId = null
@@ -478,6 +479,8 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
   client.refreshRegion('body:c2')
   check('body:<id> 只重建这一节（外层 section 不动，其它节的编辑面原样保留）',
     !!taOf('c2') && taOf('c2') !== taC2 && taOf('c1') === keep && sec('c2') === secC2 && host.querySelectorAll('.wd-body-sec').length === 5)
+  S.ui.bodyRightTab = 'checks'
+  client.refreshRegion('body-checks')
   const hostBefore = checksEl()
   const cardBefore = checksEl().querySelector('.wd-side-summary')
   client.refreshRegion('body-checks')
@@ -521,12 +524,12 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
   check('顶栏是四段流程导航（① 素材 → ② 大纲 → ③ 章节 → ④ 全稿）',
     segs.length === 4 && segs[0].includes('素材') && segs[1].includes('大纲') && segs[2].includes('章节') && segs[3].includes('全稿'), segs)
   check('当前停在 ④ 全稿', host.querySelectorAll('.wd-flowseg-btn')[3].classList.contains('on'))
-  check('段与段之间有箭头（流程方向）', host.querySelectorAll('.wd-flowseg-arrow').length === 3)
+  check('段与段之间由细连接线连接（流程方向）', host.querySelectorAll('.wd-flowseg-link').length === 3)
 }
 
 /* ── 9) 注释：正文标记 / 右栏卡片 / 编号重排 / 删除标记同步清理 / 定位 ── */
 {
-  // 右栏默认仍是「检查」页签；切到「注释」页签显示空态
+  // 切到「注释」页签显示空态（首次默认就是注释，之后记住上次）
   S.ui.bodyRightTab = 'comments'
   client.refreshRegion('body-checks')
   check('全文右栏有「检查 / 注释」两个页签', textOf(checksEl()).includes('检查') && textOf(checksEl()).includes('注释'))
@@ -609,8 +612,9 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
     checksEl().querySelectorAll('.wd-comment-card').length === 1
       && !checksEl().querySelector('.wd-comment-card.orphan'))
   const commentsPaneText = textOf(checksEl())
-  check('右栏卡片总数与正文标记一致，无孤注残留',
-    commentsPaneText.includes('1 条注释') && !commentsPaneText.includes('标记已丢失') && !commentsPaneText.includes('正文标记已移除') && !commentsPaneText.includes('插回正文'),
+  check('右栏卡片总数与正文标记一致，无孤注残留（计数只在页签 badge，不再重复一行「N 条注释」）',
+    checksEl().querySelectorAll('.wd-comment-card').length === 1 && !commentsPaneText.includes('标记已丢失') && !commentsPaneText.includes('正文标记已移除') && !commentsPaneText.includes('插回正文')
+      && !commentsPaneText.includes('全稿 1 条注释'),
     commentsPaneText.slice(0, 120))
 
   // 打开项目时清理历史遗留的 marker=0 孤注
