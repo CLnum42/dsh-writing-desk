@@ -1883,14 +1883,14 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   {
     const modal = doc.body.querySelector('.wd-modal')
     const mtxt = modal ? textOf(modal) : ''
-    check('点「导入」打开统一导入面板（三个来源页签）', !!modal && ['从 Zotero 文献', '资料', '同步 Zotero 改动'].every(t => mtxt.includes(t)) && !mtxt.includes('本机文件'), mtxt.slice(0, 120))
+    check('点「导入」打开统一「导入中心」（四个来源区：Zotero / 本机文件 / Word / 文本）', !!modal && mtxt.includes('导入中心') && ['Zotero', '本机文件', 'Word / Markdown', '文本'].every(t => mtxt.includes(t)) && ['导入', '同步'].every(t => mtxt.includes(t)), mtxt.slice(0, 160))
     check('导入面板默认在「从 Zotero 文献」页：有「挑选批注与笔记…」与低频的「全部导入 Zotero 批注…」', mtxt.includes('挑选批注与笔记…') && mtxt.includes('全部导入 Zotero 批注…'), mtxt.slice(0, 200))
     const tabFiles = modal && modal.querySelector('[data-import-tab="files"]')
     fire(tabFiles, 'click', { target: tabFiles })
     await sleep(10)
     const modal2 = doc.body.querySelector('.wd-modal')
     const mtxt2 = modal2 ? textOf(modal2) : ''
-    check('切到「资料」页：上传 / 导入文件夹 / 打开资料页签 按钮与空列表提示', mtxt2.includes('上传文件…') && mtxt2.includes('导入文件夹…') && mtxt2.includes('打开资料页签') && mtxt2.includes('还没有归档文件'), mtxt2.slice(0, 200))
+    check('切到「本机文件」区：导入文件 / 导入文件夹 / 打开资料页签 按钮与空列表提示（不再出现「上传」）', mtxt2.includes('导入文件…') && mtxt2.includes('导入文件夹…') && mtxt2.includes('打开「资料」页签') && mtxt2.includes('还没有归档文件') && !mtxt2.includes('上传'), mtxt2.slice(0, 240))
     const closeBtn = modal2.querySelector('.wd-modal-head .wd-iconbtn')
     fire(closeBtn, 'click', { target: closeBtn })
     await sleep(5)
@@ -6271,19 +6271,30 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && chatRows[1].dataset.chatRow === 's_c1' && chatRows[1].dataset.chatActive === '1'
       && textOf(chatRows[1]).includes('章节 · 第二章 文献综述'),
     chatRows.map(r => textOf(r)))
-  check('B3：左导航有 全部对话 / 已星标 / 按对象类型（章节 / 全文 / 素材 / 项目）与搜索框、清除筛选',
+  const objectSel = host.querySelector('[data-chat-object-filter]')
+  const objectOpts = objectSel ? [...objectSel.querySelectorAll('option')].map(o => textOf(o)).join('|') : ''
+  check('B3：左栏只留范围（全部对话 / 已星标）+ 搜索框 / 清除筛选；对象类型改成中栏一个下拉（章节 / 全稿 / 素材 / 项目）',
     !!host.querySelector('[data-chat-scope="all"]') && !!host.querySelector('[data-chat-scope="starred"]')
-      && !!host.querySelector('[data-chat-scope="chapter"]') && !!host.querySelector('[data-chat-scope="project"]')
+      && !host.querySelector('[data-note-nav-sec] [data-chat-scope="chapter"]')
+      && !!objectSel && objectOpts.includes('章节') && objectOpts.includes('全稿') && objectOpts.includes('素材') && objectOpts.includes('项目')
       && !!host.querySelector('[data-chat-search]') && !!host.querySelector('[data-chat-clear]')
       && textOf(host.querySelector('[data-chat-scope="all"]')).includes('2')
-      && textOf(host.querySelector('[data-chat-scope="starred"]')).includes('1'))
+      && textOf(host.querySelector('[data-chat-scope="starred"]')).includes('1'), objectOpts)
   check('B3：未选会话时右栏显示「对话详情」空状态', !!host.querySelector('.wd-chats-detail-empty') && textOf(host.querySelector('.wd-chats-detail-empty')).includes('从中间选一段对话'))
+  check('B3-3：列表行带最后一条消息摘要；行内动作收成图标星标 + ⋯（含重命名 / 删除）',
+    textOf(chatRows[0].querySelector('.wd-chat-row-preview')).includes('问题意识') && !!chatRows[0].querySelector('[data-chat-star="s_c2"]')
+      && !!chatRows[0].querySelector('[data-chat-rename="s_c2"]') && !!chatRows[0].querySelector('[data-chat-row-delete="s_c2"]')
+      && !!chatRows[0].querySelector('.wd-chats-more-menu [data-chat-rename="s_c2"]') && !chatRows[0].querySelector('.wd-chat-row-acts .wd-btn'), textOf(chatRows[0]))
 
   // 2) 筛分类 / 搜索（标题 + 消息正文）
   fire(host.querySelector('[data-chat-scope="starred"]'), 'click', { target: host.querySelector('[data-chat-scope="starred"]') }); await sleep(10)
   chatRows = host.querySelectorAll('[data-chat-row]')
   check('B3：左栏「已星标」只列星标会话', chatRows.length === 1 && chatRows[0].dataset.chatRow === 's_c2', chatRows.map(r => r.dataset.chatRow))
   fire(host.querySelector('[data-chat-scope="all"]'), 'click', { target: host.querySelector('[data-chat-scope="all"]') }); await sleep(10)
+  const objSelNow = host.querySelector('[data-chat-object-filter]')
+  objSelNow.value = 'chapter'; fire(objSelNow, 'change', { target: objSelNow }); await sleep(10)
+  check('B3-3：对象类型下拉选「章节」→ 只列章节对象的会话', host.querySelectorAll('[data-chat-row]').length === 1 && host.querySelector('[data-chat-row="s_c1"]'), host.querySelectorAll('[data-chat-row]').map(r => r.dataset.chatRow))
+  const objSelAll = host.querySelector('[data-chat-object-filter]'); objSelAll.value = 'all'; fire(objSelAll, 'change', { target: objSelAll }); await sleep(10)
   const chatSearch = host.querySelector('[data-chat-search]')
   chatSearch.value = '从问题意识收束'; fire(chatSearch, 'input', { target: chatSearch }); await sleep(10)
   chatRows = host.querySelectorAll('[data-chat-row]')
@@ -6306,7 +6317,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('B3：详情里用户与助手消息都有 编辑 / 删除 操作；底部有 继续这段对话 / 存为笔记 / 删除对话；关联成果折叠显示',
     chatDetail.querySelectorAll('[data-aw-msg-edit]').length === 2 && chatDetail.querySelectorAll('[data-aw-msg-delete]').length === 2
       && !!chatDetail.querySelector('[data-chat-continue]') && !!chatDetail.querySelector('[data-chat-save-note]') && !!chatDetail.querySelector('[data-chat-delete]')
-      && !!chatDetail.querySelector('[data-chat-arts]') && textOf(chatDetail.querySelector('[data-chat-arts]')).includes('成果甲'))
+      && !!chatDetail.querySelector('[data-chat-arts]') && textOf(chatDetail.querySelector('[data-chat-arts]')).includes('成果甲')
+      && !!chatDetail.querySelector('[data-chat-more]') && !!chatDetail.querySelector('[data-chat-continue]').className.includes('wd-btn-primary'))
 
   // 4) 重命名（行内「重命名」→ 弹窗保存 → PATCH 会话 title）
   const beforeRename = calls.length
@@ -6325,9 +6337,14 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && textOf(host.querySelector('[data-chat-row="s_c1"]')).includes('绪论的结构问题（改名）')
       && host.querySelector('[data-chat-detail="s_c1"] [data-chat-title-input]').value === '绪论的结构问题（改名）',
     renameCall && renameCall.body)
-  // 详情头部改标题 + 星标按钮
-  const titleSaveBtn = host.querySelector('[data-chat-title-save]')
-  fire(titleSaveBtn, 'click', { target: titleSaveBtn }); await sleep(25)
+  // 详情头部改标题（即改即存：改 input → blur）+ 图标星标按钮
+  const titleInput2 = host.querySelector('[data-chat-detail="s_c1"] [data-chat-title-input]')
+  check('B3：详情标题不再常驻「保存标题」按钮（即改即存），星标改图标按钮 + 轻量文字', !host.querySelector('[data-chat-title-save]') && !!titleInput2)
+  const beforeInlineTitle = calls.length
+  titleInput2.value = '绪论的结构问题（即改即存）'
+  fire(titleInput2, 'blur', { target: titleInput2 }); await sleep(30)
+  const inlineTitleCall = calls.slice(beforeInlineTitle).find(c => c.method === 'PATCH' && c.path === '/projects/p1/assistant/sessions/s_c1' && c.body && c.body.title === '绪论的结构问题（即改即存）')
+  check('B3：改详情标题失焦 → 自动 PATCH 保存，列表同步', !!inlineTitleCall && textOf(host.querySelector('[data-chat-row="s_c1"]')).includes('绪论的结构问题（即改即存）'), inlineTitleCall && inlineTitleCall.body)
   const starToggle = host.querySelector('[data-chat-star-toggle]')
   const beforeStar = calls.length
   fire(starToggle, 'click', { target: starToggle }); await sleep(25)
@@ -6459,6 +6476,57 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   if (oldAiWorkspace === undefined) delete server.aiWorkspace
   else server.aiWorkspace = oldAiWorkspace
   client.render()
+}
+
+/* ── 批次 3 · 导入中心统一（#12）── */
+{
+  S.ui.mode = 'library'; S.ui.noteView = 'list'; S.ui.libDetail = null; S.ui.leftOpen = true; S.ui.rightOpen = true
+  const topBtnPerTab = () => {
+    const out = {}
+    for (const t of ['notes', 'annos', 'refs', 'files']) {
+      S.ui.libTab = t; client.render()
+      const b = host.querySelector('[data-import-center]')
+      out[t] = b ? textOf(b) : ''
+    }
+    return out
+  }
+  const perTab = topBtnPerTab()
+  check('批次3-12：① 四个页签顶部都常驻「导入」主按钮（同一位置 / 同一入口）',
+    Object.values(perTab).every(t => t.includes('导入')), perTab)
+  check('批次3-12：资料页工具条只有「导入文件」主按钮（不再出现「上传」），批注页主按钮是「挑选批注…」',
+    (() => { S.ui.libTab = 'files'; client.render(); const filesBar = textOf(host.querySelector('.wd-ref-sync-row')); return filesBar.includes('导入文件') && !filesBar.includes('上传') && !filesBar.includes('导入文件夹') })()
+      && (() => { S.ui.libTab = 'annos'; client.render(); const annoBar = textOf(host.querySelector('.wd-anno-list-col .wd-note-actions-row')); return annoBar.includes('挑选批注…') })())
+  check('批次3-12：文献页同步按钮写明「同步 Zotero」', (() => { S.ui.libTab = 'refs'; client.render(); const b = host.querySelector('[data-ref-sync-zotero]'); return !!b && textOf(b).includes('同步 Zotero') })())
+  S.ui.libTab = 'notes'; client.render()
+  const topImport = host.querySelector('[data-import-center]')
+  fire(topImport, 'click', { target: topImport }); await sleep(15)
+  let mod = doc.body.querySelector('.wd-modal')
+  let mt = mod ? textOf(mod) : ''
+  check('批次3-12：点顶部「导入」打开导入中心，四区齐全且动作词二分（导入 / 同步）',
+    !!mod && mt.includes('导入中心') && ['Zotero', '本机文件', 'Word / Markdown', '文本'].every(t => mt.includes(t)) && mt.includes('导入') && mt.includes('同步') && !mt.includes('上传'),
+    mt.slice(0, 200))
+  const tabWord = mod && mod.querySelector('[data-import-tab="word"]')
+  fire(tabWord, 'click', { target: tabWord }); await sleep(10)
+  mod = doc.body.querySelector('.wd-modal'); mt = mod ? textOf(mod) : ''
+  check('批次3-12：Word / Markdown 区提供 为笔记 / 为大纲 / 为完整稿件 三种去向',
+    mt.includes('导入为一条笔记') && mt.includes('导入为章节大纲') && mt.includes('导入完整稿件') && !!mod.querySelector('[data-import-word-note]') && !!mod.querySelector('[data-import-word-outline]') && !!mod.querySelector('[data-import-word-manuscript]'),
+    mt.slice(0, 220))
+  const tabText = mod && mod.querySelector('[data-import-tab="text"]')
+  fire(tabText, 'click', { target: tabText }); await sleep(10)
+  mod = doc.body.querySelector('.wd-modal')
+  const textTitle = mod && mod.querySelector('[data-import-text-title]')
+  const textBody = mod && mod.querySelector('[data-import-text-body]')
+  if (textTitle) textTitle.value = '粘贴的摘要'
+  if (textBody) textBody.value = '这是从外部粘贴的一段文字。'
+  const beforeTextImport = calls.length
+  const textSubmit = mod && mod.querySelector('[data-import-text-submit]')
+  fire(textSubmit, 'click', { target: textSubmit }); await sleep(35)
+  const textCall = calls.slice(beforeTextImport).find(c => c.method === 'POST' && c.path === '/projects/p1/notes')
+  check('批次3-12：文本区粘贴 → POST 新建笔记（带标题与正文），导入后打开该笔记',
+    !!textCall && textCall.body.title === '粘贴的摘要' && String(textCall.body.content).includes('外部粘贴') && S.ui.libDetail && S.ui.libDetail.kind === 'note',
+    textCall && textCall.body)
+  { const cb = doc.body.querySelector('.wd-modal .wd-modal-head .wd-iconbtn'); if (cb) fire(cb, 'click', { target: cb }) }
+  await sleep(5)
 }
 
 /* ── R5：审阅逐项处理 / 重查 / 替换提案 / 冲突 / 应用与持久撤销 ── */
@@ -7748,11 +7816,10 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && textOf(navE.querySelector('[data-file-type="image"]')).includes('1')
       && navE.querySelector('[data-file-type="other"]').disabled === true,
     navE && textOf(navE).slice(0, 260))
-  check('P1 资料页签：中栏列出 4 份资料（按上传时间新→旧），带类型徽标与大小；有「上传」「导入文件夹」按钮；右栏空状态「从中间选一份资料」',
+  check('P1 资料页签：中栏列出 4 份资料（按导入时间新→旧），带类型徽标与大小；有「导入文件」主按钮（打开导入中心）；右栏空状态「从中间选一份资料」',
     rowsE().length === 4 && textOf(rowsE()[0]).includes('访谈编码表.csv') && textOf(rowsE()[0]).includes('表格') && textOf(rowsE()[0]).includes('4.0 KB')
       && textOf(rowsE()[1]).includes('实验报告第三稿.docx') && textOf(rowsE()[1]).includes('Word')
-      && !!libE.querySelector('[data-file-upload]') && textOf(libE.querySelector('[data-file-upload]')).includes('上传')
-      && !!libE.querySelector('[data-file-upload-folder]')
+      && !!libE.querySelector('[data-file-upload]') && textOf(libE.querySelector('[data-file-upload]')).includes('导入文件') && !libE.querySelector('[data-file-upload-folder]')
       && textOf(libE.querySelector('.wd-lib-detail-empty')).includes('从中间选一份资料'),
     rowsE().map(r => textOf(r)).join(' || ').slice(0, 300))
 

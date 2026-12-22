@@ -255,7 +255,7 @@
             h('div', { class: 'wd-empty-cards' },
               h('div', { class: 'wd-empty-card' },
                 h('div', { class: 't' }, '导入大纲'),
-                h('div', { class: 's' }, '粘贴 Markdown 标题，或选择已上传的 Word 文件'),
+                h('div', { class: 's' }, '粘贴 Markdown 标题，或选择已导入的 Word 文件'),
                 h('button', { class: 'wd-btn wd-btn-sm', onClick: openImportOutlineModal }, '导入'),
               ),
               h('div', { class: 'wd-empty-card' },

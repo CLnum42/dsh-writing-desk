@@ -358,9 +358,29 @@
       if (!session) return renderChatDetailEmpty()
       const msgs = Array.isArray(session.messages) ? session.messages : []
       const arts = (ws.artifacts || []).filter(a => a && a.sessionId === sid)
+      const origTitle = String(session.title || '新对话')
+      let titleBusy = false
       const titleInput = h('input', {
-        class: 'wd-input wd-chats-title-input', dataset: { chatTitleInput: '1' }, value: String(session.title || '新对话'),
-        title: '会话标题（改完点「保存标题」）', maxlength: 120,
+        class: 'wd-input wd-chats-title-input', dataset: { chatTitleInput: '1' }, value: origTitle,
+        title: '点击修改标题，回车或失焦自动保存（Esc 取消）', 'aria-label': '会话标题', maxlength: 120, placeholder: '会话标题',
+      })
+      const commitTitle = async () => {
+        if (titleBusy) return
+        const cur = (libChatsWorkspace()?.sessions || []).find(x => x.id === sid)
+        const old = String((cur && cur.title) || origTitle)
+        const next = String(titleInput.value || '').trim()
+        if (!next) { titleInput.value = old; toast('标题不能为空', 'warn'); return }
+        if (next === old) return
+        titleBusy = true
+        const ok = await libChatsRename(sid, next)
+        titleBusy = false
+        if (!ok) titleInput.value = old
+      }
+      titleInput.addEventListener('blur', () => { void commitTitle() })
+      titleInput.addEventListener('keydown', e => {
+        if (!e) return
+        if (e.key === 'Enter') { e.preventDefault(); if (e.currentTarget && typeof e.currentTarget.blur === 'function') e.currentTarget.blur(); else void commitTitle() }
+        else if (e.key === 'Escape') { titleInput.value = origTitle; if (titleInput.blur) titleInput.blur() }
       })
       const msgWrap = h('div', { class: 'wd-chats-msgs wd-scroll', dataset: { chatMsgs: sid } })
       let turnRefs = []
@@ -388,23 +408,21 @@
         },
       }, `关联成果 ${arts.length} ▾`) : null
       if (artsWrap) artsWrap.id = 'wd-chats-arts-' + sid
+      const updatedLabel = typeof fmtTime === 'function' ? fmtTime(session.updatedAt) : String(session.updatedAt || '')
       return h('section', { class: 'wd-lib-detail wd-chats-detail', dataset: { chatDetail: sid }, 'aria-label': '对话详情' },
         h('div', { class: 'wd-chats-detail-head' },
           h('div', { class: 'wd-chats-detail-title-row' },
             titleInput,
             h('button', {
-              class: 'wd-btn wd-btn-sm', type: 'button', dataset: { chatTitleSave: '1' }, title: '保存标题',
-              onClick: () => libChatsRename(sid, titleInput.value),
-            }, '保存标题'),
-            h('button', {
-              class: 'wd-btn wd-btn-sm', type: 'button', dataset: { chatStarToggle: '1' }, title: session.pinned ? '取消星标' : '星标（置顶并免于将来按时间淘汰）',
+              class: 'wd-iconbtn wd-chats-star' + (session.pinned ? ' is-on' : ''), type: 'button', dataset: { chatStarToggle: '1' },
+              title: session.pinned ? '取消星标' : '星标（置顶并免于将来按时间淘汰）', 'aria-label': session.pinned ? '取消星标' : '星标', 'aria-pressed': String(!!session.pinned),
               onClick: () => libChatsToggleStar(sid),
-            }, session.pinned ? '★ 已星标' : '☆ 星标'),
+            }, ic(session.pinned ? 'state' : 'pin', 14) || (session.pinned ? '★' : '☆')),
+            h('span', { class: 'wd-chats-star-text' + (session.pinned ? ' is-on' : '') }, session.pinned ? '★ 已星标' : '☆ 星标'),
           ),
-          h('div', { class: 'wd-chats-detail-meta' },
+          h('div', { class: 'wd-chats-detail-meta', title: updatedLabel ? '更新 ' + updatedLabel : undefined },
             h('span', { class: 'wd-badge' }, libChatsObjectLabel(session)),
             h('span', null, `${msgs.length} 条消息`),
-            h('span', null, '更新 ' + (typeof fmtTime === 'function' ? fmtTime(session.updatedAt) : String(session.updatedAt || ''))),
             artsToggle ? h('span', { class: 'grow' }) : null,
             artsToggle,
           ),
@@ -413,8 +431,15 @@
         artsWrap,
         h('div', { class: 'wd-chats-detail-actions' },
           h('button', { class: 'wd-btn wd-btn-primary wd-btn-sm', type: 'button', dataset: { chatContinue: '1' }, title: '切到这段对话并打开助手面板，恢复它的对象接着问', onClick: () => libChatsContinue(sid) }, '继续这段对话'),
-          h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { chatSaveNote: '1' }, title: '把整段对话存为一条「对话摘录」笔记（收件箱）', onClick: () => libChatsSaveNote(sid) }, '存为笔记'),
-          h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { chatDelete: '1' }, title: '删除这段对话及其成果', onClick: () => libChatsDeleteSession(sid) }, '删除对话'),
+          h('span', { class: 'grow' }),
+          h('details', { class: 'wd-chats-more', dataset: { chatMore: '1' } },
+            h('summary', { class: 'wd-iconbtn wd-chats-more-btn', title: '更多操作：存为笔记 / 重命名 / 删除对话', 'aria-label': '更多操作', role: 'button' }, ic('more', 15)),
+            h('div', { class: 'wd-chats-more-menu', role: 'menu' },
+              h('button', { class: 'wd-chats-more-item', type: 'button', role: 'menuitem', dataset: { chatSaveNote: '1' }, title: '把整段对话存为一条「对话摘录」笔记（收件箱）', onClick: () => libChatsSaveNote(sid) }, '存为笔记'),
+              h('button', { class: 'wd-chats-more-item', type: 'button', role: 'menuitem', dataset: { chatRenameDetail: '1' }, title: '重命名这段对话', onClick: () => libChatsOpenRenameDialog(session) }, '重命名'),
+              h('button', { class: 'wd-chats-more-item is-danger', type: 'button', role: 'menuitem', dataset: { chatDelete: '1' }, title: '删除这段对话及其成果', onClick: () => libChatsDeleteSession(sid) }, '删除对话'),
+            ),
+          ),
         ),
       )
     }
@@ -423,6 +448,8 @@
       const active = S.ui.libDetail && S.ui.libDetail.kind === 'chat' && S.ui.libDetail.id === s.id
       const isCurrent = ws && ws.activeSessionId === s.id
       const msgs = Array.isArray(s.messages) ? s.messages : []
+      const last = msgs.length ? msgs[msgs.length - 1] : null
+      const preview = String((last && last.content) || '').replace(/\s+/g, ' ').trim().slice(0, 60)
       return h('div', {
         class: 'wd-listitem wd-chat-row' + (active ? ' active' : '') + (s.pinned ? ' is-pinned' : ''),
         dataset: { chatRow: s.id, chatPinned: s.pinned ? '1' : '0', chatActive: isCurrent ? '1' : '0' },
@@ -430,6 +457,7 @@
         onClick: () => libChatsOpen(s.id),
       },
         h('div', { class: 't wd-chat-row-title' }, (s.pinned ? '★ ' : '') + String(s.title || '新对话')),
+        preview ? h('div', { class: 'wd-chat-row-preview' }, preview) : null,
         h('div', { class: 's wd-chat-row-sub' },
           h('span', { class: 'wd-badge' }, libChatsObjectLabel(s)),
           h('span', null, `${msgs.length} 条`),
@@ -437,17 +465,22 @@
         ),
         h('div', { class: 'wd-chat-row-acts' },
           h('button', {
-            class: 'wd-linkbtn wd-chat-act', type: 'button', dataset: { chatStar: s.id }, title: s.pinned ? '取消星标' : '星标（置顶）',
+            class: 'wd-iconbtn wd-chat-act', type: 'button', dataset: { chatStar: s.id }, title: s.pinned ? '取消星标' : '星标（置顶）', 'aria-label': s.pinned ? '取消星标' : '星标', 'aria-pressed': String(!!s.pinned),
             onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); libChatsToggleStar(s.id) },
-          }, s.pinned ? '取消星标' : '星标'),
-          h('button', {
-            class: 'wd-linkbtn wd-chat-act', type: 'button', dataset: { chatRename: s.id }, title: '重命名这段对话',
-            onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); libChatsOpenRenameDialog(s) },
-          }, '重命名'),
-          h('button', {
-            class: 'wd-linkbtn wd-chat-act', type: 'button', dataset: { chatRowDelete: s.id }, title: '删除这段对话',
-            onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); libChatsDeleteSession(s.id) },
-          }, '删除'),
+          }, s.pinned ? '★' : '☆'),
+          h('details', { class: 'wd-chat-row-more' },
+            h('summary', { class: 'wd-iconbtn wd-chat-act', title: '更多操作：重命名 / 删除', 'aria-label': '更多操作', role: 'button', onClick: e => { if (e && e.stopPropagation) e.stopPropagation() } }, ic('more', 13)),
+            h('div', { class: 'wd-chats-more-menu', role: 'menu' },
+              h('button', {
+                class: 'wd-chats-more-item', type: 'button', role: 'menuitem', dataset: { chatRename: s.id }, title: '重命名这段对话',
+                onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); libChatsOpenRenameDialog(s) },
+              }, '重命名'),
+              h('button', {
+                class: 'wd-chats-more-item is-danger', type: 'button', role: 'menuitem', dataset: { chatRowDelete: s.id }, title: '删除这段对话',
+                onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); libChatsDeleteSession(s.id) },
+              }, '删除'),
+            ),
+          ),
         ),
       )
     }
@@ -490,7 +523,21 @@
       const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-chats', dataset: { chatList: '1' } })
       const scopeTitle = h('span', { class: 'wd-note-scope-title' })
       const scopeCount = h('span', { class: 'wd-note-scope-count' })
-      const clearBtn = h('button', { class: 'wd-linkbtn', title: '回到全部对话并清除搜索', dataset: { chatClear: '1' }, onClick: () => { S.ui.chatFilter = ''; S.ui.chatScope = 'all'; search.value = ''; paintNav(); renderList() } }, '清除筛选')
+      const clearBtn = h('button', { class: 'wd-linkbtn', title: '回到全部对话并清除搜索', dataset: { chatClear: '1' }, onClick: () => { S.ui.chatFilter = ''; S.ui.chatScope = 'all'; search.value = ''; if (objectSel) objectSel.value = 'all'; paintNav(); renderList() } }, '清除筛选')
+      const objectSel = h('select', { class: 'wd-select wd-select-sm wd-chats-object-sel', title: '按对象类型筛选', 'aria-label': '按对象类型筛选', dataset: { chatObjectFilter: '1' } })
+      const paintObjectSel = all => {
+        objectSel.innerHTML = ''
+        const counts = {}
+        for (const s of all) { const g = libChatsObjectGroup(libChatsObjectOf(s)); if (g) counts[g] = (counts[g] || 0) + 1 }
+        objectSel.appendChild(h('option', { value: 'all' }, `全部对象（${all.length}）`))
+        for (const [g, label] of LIB_CHATS_OBJECT_GROUPS) objectSel.appendChild(h('option', { value: g }, `${label}（${counts[g] || 0}）`))
+        const curScope = S.ui.chatScope || 'all'
+        objectSel.value = LIB_CHATS_OBJECT_GROUPS.some(g => g[0] === curScope) ? curScope : 'all'
+      }
+      objectSel.addEventListener('change', () => {
+        S.ui.chatScope = objectSel.value || 'all'
+        paintNav(); renderList()
+      })
       const navToggle = h('button', {
         class: 'wd-iconbtn wd-note-nav-toggle', type: 'button', title: '收起 / 展开对话分类', 'aria-label': '收起或展开对话分类',
         'aria-expanded': String(S.ui.noteNavOpen !== false),
@@ -578,16 +625,11 @@
           navItem('all', '全部对话', all.length, '项目里的全部 AI 对话（默认全部保留）'),
           navItem('starred', '已星标', all.filter(s => s.pinned === true).length, '星标对话置顶显示，并免于将来按时间自动淘汰'),
         ))
-        const objSec = h('div', { class: 'wd-note-nav-sec' }, h('div', { class: 'wd-note-nav-title' }, '按对象类型'))
-        const counts = {}
-        for (const s of all) { const g = libChatsObjectGroup(libChatsObjectOf(s)); if (g) counts[g] = (counts[g] || 0) + 1 }
-        if (!all.length) objSec.appendChild(emptyState({ compact: true, title: '提问后显示对象类型' }))
-        else for (const [g, label] of LIB_CHATS_OBJECT_GROUPS) objSec.appendChild(navItem(g, label, counts[g] || 0, `只看对象为「${label}」的对话`))
-        secs.push(objSec)
         secs.push(h('div', { class: 'wd-note-nav-sec' },
           h('div', { class: 'wd-note-nav-title' }, '说明'),
-          h('div', { class: 'wd-set-row-d' }, '对话是 AI 助手的记录，不是写作证据：不会被检索进回答。要把某段拿来用，点「存为笔记」变成「对话摘录」。'),
+          h('div', { class: 'wd-set-row-d' }, '对话不会被检索为写作证据；要引用时在详情 ⋯ 里点「存为笔记」。'),
         ))
+        paintObjectSel(all)
         appendChildren(navEl, secs)
         navEl.scrollTop = top
         paintBanner(ws)
@@ -612,7 +654,7 @@
             h('div', { class: 'wd-note-list-head-main' }, scopeTitle, scopeCount),
             clearBtn,
           ),
-          h('div', { class: 'wd-left-tools wd-note-tools-row' }, search),
+          h('div', { class: 'wd-left-tools wd-note-tools-row' }, search, objectSel),
           banner,
           h('div', { class: 'wd-left-tools wd-note-actions-row' },
             h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { chatNew: '1' }, title: '新建一段对话并打开助手', onClick: async () => { const r = await libChatsCall('POST', '/assistant/sessions', { title: '新对话' }); if (r) { libChatsAfterChange(); if (r.session) await libChatsContinue(r.session.id) } } }, ic('plus', 13), '新建对话'),

@@ -852,8 +852,8 @@ function selectChapter(key) {
   await sleep(10)
   const importModal = doc.body.querySelector('.wd-modal')
   const impTxt = importModal ? textOf(importModal) : ''
-  check('点「导入」打开统一导入面板：三个来源页签（从 Zotero 文献 / 资料 / 同步 Zotero 改动）+ 从 Zotero 挑选入口 + 全部导入',
-    !!importModal && ['从 Zotero 文献', '资料', '同步 Zotero 改动', '挑选批注与笔记…', '全部导入 Zotero 批注…'].every(t => impTxt.includes(t)),
+  check('点「导入」打开统一「导入中心」：四区（Zotero / 本机文件 / Word / 文本）+ 挑选入口 + 同步入口 + 全部导入',
+    !!importModal && ['导入中心', 'Zotero', '本机文件', 'Word / Markdown', '文本', '挑选批注与笔记…', '同步 Zotero 改动…', '全部导入 Zotero 批注…'].every(t => impTxt.includes(t)),
     impTxt.slice(0, 180))
   client.closeAllModals()
 
@@ -882,7 +882,7 @@ function selectChapter(key) {
   check('栏头 ⋯ 菜单提供「新建笔记」「导入笔记…」', !!newItem && !!importItem, poolMenu ? textOf(poolMenu) : '')
   fire(importItem, 'click', { target: importItem })
   await sleep(10)
-  check('整理页右栏点「导入笔记…」打开同一个统一导入面板', !!doc.body.querySelector('.wd-modal .wd-import-panel'))
+  check('整理页右栏点「导入笔记…」打开同一个统一导入中心', !!doc.body.querySelector('.wd-modal .wd-import-panel'))
   client.closeAllModals()
   // 整理页右栏标题是「素材笔记」，范围写「全部章节」
   check('整理页右栏标题是「素材笔记」、范围是「全部章节」', textOf(libRegion().querySelector('.wd-org-pool .wd-org-head-t')) === '素材笔记' && libRegion().querySelector('.wd-org-pool').getAttribute('aria-label') === '素材笔记' && textOf(libRegion().querySelector('.wd-org-pool .wd-scope-chip')) === '全部章节')
@@ -902,7 +902,7 @@ function selectChapter(key) {
   check('资料页只有「资料」页签高亮', libRegion().querySelector('.wd-lib-tab-file').classList.contains('active'), libRegion().querySelector('.wd-lib-tab-file') && libRegion().querySelector('.wd-lib-tab-file').className)
   check('资料页列出资料池条目（或空态），工具条提供上传入口，左栏为资料分类',
     libRegion().querySelectorAll('.wd-listitem').length === (S.data.files || []).length
-      && !!findByText(libRegion(), '.wd-left-tools .wd-btn', '上传')
+      && !!findByText(libRegion(), '.wd-left-tools .wd-btn', '导入文件')
       && libRegion().querySelector('.wd-file-nav').getAttribute('aria-label') === '资料分类',
     { rows: libRegion().querySelectorAll('.wd-listitem').length, files: (S.data.files || []).length })
   await client.switchLibTab('notes')
@@ -1691,7 +1691,7 @@ function selectChapter(key) {
     (() => { S.data.notes.push({ id: 'a3', title: '访谈闵福德 · p.9 · 批注', content: '这是我的评论。', kind: 'zotero-annotation', tags: [], source: { kind: 'zotero-annotation', itemKey: 'ITEM1', annotationId: 'ANN_A3', annotationType: 'comment', page: 9, color: '#ffd400' }, updatedAt: '2026-12-05T10:00:00Z' }); rebuild(); const r = libRegion().querySelector('.wd-anno-row[data-anno-id="a3"]'); const ok = !!r && !!r.querySelector('.wd-anno-type') && textOf(r.querySelector('.wd-anno-type')).length > 0 && !textOf(r).includes('访谈闵福德'); S.data.notes = S.data.notes.filter(n => n.id !== 'a3'); rebuild(); return ok })())
   check('P5 批注行不带补全时间戳（updatedAt 交给右栏）',
     !!p5RowN5 && !/10:00|2026-12-05/.test(textOf(p5RowN5)), p5RowN5 && textOf(p5RowN5))
-  check('批注工具条只有「导入」，没有「新建」', !findByText(libRegion().querySelector('.wd-anno-list-col .wd-note-actions-row'), '.wd-btn', '新建') && !!findByText(libRegion().querySelector('.wd-anno-list-col .wd-note-actions-row'), '.wd-btn', '导入'))
+  check('批注工具条只有「选择」+「挑选批注…」主按钮，没有「新建」', !findByText(libRegion().querySelector('.wd-anno-list-col .wd-note-actions-row'), '.wd-btn', '新建') && !!findByText(libRegion().querySelector('.wd-anno-list-col .wd-note-actions-row'), '.wd-btn', '挑选批注…'))
   check('批注右栏空态：「从中间选一条批注」', textOf(libRegion().querySelector('.wd-lib-detail-empty')).includes('从中间选一条批注'))
 
   // 左栏按文献筛选

@@ -86,6 +86,13 @@
             tabBtn('files', '资料', (S.data.files || []).length, '资料：项目内归档的本机文件——研究记录、实验报告、数据表、访谈稿等。可预览、整份导入为笔记、挑选段落或导入为章节大纲。', ' wd-lib-tab-file', 'folder'),
             tabBtn('chats', '对话', (typeof libChatsEnabled === 'function' && libChatsEnabled() && libChatsWorkspace()) ? (libChatsWorkspace().sessions || []).length : 0, '对话：你与 AI 助手的对话记录，默认全部保留在项目里。可查看历史、逐条编辑或删除、继续对话、存为「对话摘录」笔记；对话不是写作证据，不会被检索进回答。', ' wd-lib-tab-chat', 'spark'),
           ),
+          h('span', { class: 'grow' }),
+          h('button', {
+            class: 'wd-btn wd-btn-sm wd-btn-primary wd-lib-import-btn', type: 'button', dataset: { importCenter: '1' },
+            title: '打开导入中心：从 Zotero / 本机文件 / Word·Markdown / 文本导入到写作台',
+            'aria-haspopup': 'dialog',
+            onClick: () => openImportCenter('zotero'),
+          }, ic('plus', 13), '导入'),
         ),
         h('div', { class: 'wd-lib-body' + ((awDock || (rightOpen && (detail || detailEmpty))) ? ' has-detail' : '') + (board ? ' board' : '') + ((notesList || onRefs || onFiles || onChats) ? ' notes3' : '') + (navCollapsed ? ' nav-collapsed' : '') + (!rightOpen ? ' right-collapsed' : '') },
           bodyChildren,
@@ -645,11 +652,11 @@
               }, ic('spark', 13), '建议归类')
               : null,
             h('button', {
-              class: 'wd-btn wd-btn-sm',
-              title: '从 Zotero 文献或资料（本机文件）导入笔记…',
+              class: 'wd-btn wd-btn-sm wd-btn-primary',
+              title: '打开导入中心：从 Zotero / 本机文件 / Word·Markdown / 文本导入笔记…',
               'aria-haspopup': 'dialog',
               dataset: { openImport: '1' },
-              onClick: () => openImportPanel(),
+              onClick: () => openImportCenter('zotero'),
             }, ic('download', 13), '导入'),
             h('button', {
               class: 'wd-btn wd-btn-sm wd-note-select-btn',
@@ -1043,7 +1050,7 @@
     function buildAnnoItems(list, activeFilter) {
       if (!list.length) {
         if (activeFilter) return emptyState({ icon: 'search', title: '当前筛选下没有批注', hint: '可以点「全部批注」查看全部，或点「清除筛选」。' })
-        return emptyState({ icon: 'comment', title: '还没有批注', hint: '可以点「导入」→「挑选批注与笔记…」从 Zotero 选择需要的批注，或用「全部导入 Zotero 批注…」一次导入。' })
+        return emptyState({ icon: 'comment', title: '还没有批注', hint: '点上方「挑选批注…」从 Zotero 选择需要的批注；要一次全部导入，用「＋ 导入」→ Zotero 区。' })
       }
       const mode = annoAutoGroupMode()
       if (mode === 'none') return h('div', null, list.map(n => annoGroupRow(n, false)))
@@ -1241,11 +1248,11 @@
               },
             }, ic('select', 13), '选择'),
             h('button', {
-              class: 'wd-btn wd-btn-sm',
-              title: '从 Zotero 导入阅读笔记与批注…',
+              class: 'wd-btn wd-btn-sm wd-btn-primary',
+              title: '从 Zotero 挑选阅读笔记与批注导入项目…',
               'aria-haspopup': 'dialog', dataset: { openImport: '1' },
-              onClick: () => openImportPanel(),
-            }, ic('download', 13), '导入'),
+              onClick: () => openZoteroPicker(),
+            }, ic('download', 13), '挑选批注…'),
           ),
           barHost,
           listEl,
@@ -1574,7 +1581,7 @@
           chipsHost,
           h('div', { class: 'wd-left-tools wd-note-tools-row' }, search, sortSel),
           h('div', { class: 'wd-left-tools wd-note-actions-row wd-ref-sync-row' },
-            h('button', { class: 'wd-btn wd-btn-sm', onClick: () => syncRefsFromZotero(), title: '重新从 Zotero 集合同步文献，并刷新集合目录与文献归属' }, ic('refresh', 13), '同步'),
+            h('button', { class: 'wd-btn wd-btn-sm', dataset: { refSyncZotero: '1' }, onClick: () => syncRefsFromZotero(), title: '从 Zotero 集合同步文献，并刷新集合目录与文献归属（只同步书目，不改你写的内容）' }, ic('refresh', 13), '同步 Zotero'),
             syncLbl,
           ),
           listEl,
@@ -1633,7 +1640,7 @@
           return emptyState({ icon: 'search', title: '当前筛选下还没有资料', hint: '可以在左栏取消筛选，或点上方「清除筛选」。' })
         }
         if (all.length) return emptyState({ icon: 'search', title: '没有匹配的资料。' })
-        return emptyState({ icon: 'folder', title: '还没有资料', hint: '研究记录、实验报告、数据表、访谈稿等放在这里：点「上传」把文件归档到项目，可预览、整份导入为笔记、挑选段落或导入为章节大纲。' })
+        return emptyState({ icon: 'folder', title: '还没有资料', hint: '研究记录、实验报告、数据表、访谈稿等放在这里：点「导入文件」把文件归档到项目，可预览、整份导入为笔记、挑选段落或导入为章节大纲。' })
       }
       const sorted = [...list].sort((a, b) => String(b.createdAt || b.uploadedAt || '').localeCompare(String(a.createdAt || a.uploadedAt || '')))
       return sorted.map(file => h('div', {
@@ -1725,7 +1732,7 @@
         const counts = new Map()
         for (const f of all) { const t = filePoolTypeOf(f); counts.set(t, (counts.get(t) || 0) + 1) }
         const typeSec = h('div', { class: 'wd-note-nav-sec' }, h('div', { class: 'wd-note-nav-title' }, '类型'))
-        if (!all.length) typeSec.appendChild(emptyState({ compact: true, title: '上传资料后显示类型' }))
+        if (!all.length) typeSec.appendChild(emptyState({ compact: true, title: '导入资料后显示类型' }))
         else {
           for (const [t, label] of FILE_POOL_TYPES) {
             const n = counts.get(t) || 0
@@ -1765,8 +1772,7 @@
           ),
           h('div', { class: 'wd-left-tools wd-note-tools-row' }, search),
           h('div', { class: 'wd-left-tools wd-note-actions-row wd-ref-sync-row' },
-            h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { fileUpload: '1' }, title: '选择文件上传归档（PDF / Word / 表格 / Markdown / 文本 / 图片 / 音视频）', onClick: () => pickFiles(false) }, ic('upload', 13), '上传'),
-            h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { fileUploadFolder: '1' }, title: '选择整个文件夹上传归档', onClick: () => pickFiles(true) }, ic('folder', 13), '导入文件夹'),
+            h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { fileUpload: '1' }, title: '打开导入中心（本机文件区）：导入文件或整个文件夹归档', 'aria-haspopup': 'dialog', onClick: () => openImportCenter('files') }, ic('upload', 13), '导入文件'),
             h('span', { class: 'wd-faint', title: '研究记录、实验报告、数据表、访谈稿等都可以放在这里' }, '归档到本项目'),
           ),
           listEl,

@@ -69,7 +69,7 @@
       S.transient.importProgress = progress
       const note = progressToast({ title: `正在上传文件 0/${items.length}`, onCancel: () => progress.cancel() })
       const refresh = () => {
-        note.update(progress.done, progress.total, `正在上传文件 ${progress.done}/${progress.total}\n${progress.name}`)
+        note.update(progress.done, progress.total, `正在导入文件 ${progress.done}/${progress.total}\n${progress.name}`)
       }
       refresh()
       let ok = 0
@@ -112,13 +112,13 @@
       const landedNew = (S.data.files || []).filter(f => !beforeIds.has(f.id))
       if (cancelled) {
         const landed = Math.max(ok, landedNew.length)
-        toast(landed ? `已取消：${landed} 个文件已上传归档，其余未上传` : '已取消上传', landed ? '' : 'warn')
+        toast(landed ? `已取消：${landed} 个文件已上传归档，其余未导入` : '已取消上传', landed ? '' : 'warn')
       } else if (landedNew.length) {
         const hint = landedNew.some(f => f && (['docx', 'markdown', 'txt'].includes(f.kind) || f.kind === 'image'))
           ? '，可在列表中整份导入为笔记或挑选段落'
           : '，可在「资料」页签里预览、导入为笔记或删除'
-        toast(`已上传 ${landedNew.length} 个文件${hint}${failures.length ? `；${failures.length} 个失败（${failures[0]}）` : ''}`, failures.length ? 'warn' : '')
-      } else if (failures.length) toast(`上传失败：${failures[0]}`, 'err')
+        toast(`已导入 ${landedNew.length} 个文件${hint}${failures.length ? `；${failures.length} 个失败（${failures[0]}）` : ''}`, failures.length ? 'warn' : '')
+      } else if (failures.length) toast(`导入失败：${failures[0]}`, 'err')
       // 导入面板开着时刷新文件列表（本次上传的排最前）；不再自动跳进挑选面板。
       if (typeof importPanelRepaint === 'function' || importPanelRepaint) { try { if (importPanelRepaint) importPanelRepaint() } catch { /* ignore */ } }
     }
