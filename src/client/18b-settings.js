@@ -140,7 +140,8 @@
       { panel: 'export', label: '页脚页码', text: '导出 页码 页脚', key: 'export.pageNumbers' },
       { panel: 'export', label: '导出后自动打开', text: '导出 打开 自动', key: 'export.openAfter' },
       { panel: 'export', label: '旧模板', text: '导出 模板 标准 学位论文 投稿稿件' },
-      { panel: 'fulltext', label: 'OCR 引擎', text: '全文 文献 PDF EPUB 扫描版 OCR 引擎 DeepSeek 仅文字层 不上传', key: 'fulltext.engine' },
+      { panel: 'fulltext', label: 'OCR 引擎', text: '全文 文献 PDF EPUB 扫描版 OCR 引擎 DeepSeek 仅文字层 不上传 本机 tesseract 离线 免费', key: 'fulltext.engine' },
+      { panel: 'fulltext', label: '本机 OCR（tesseract）', text: '本机 OCR tesseract pdftoppm 离线 免费 语言包 chi_sim eng 检测 可用' },
       { panel: 'fulltext', label: '上传前确认', text: '全文 OCR 上传 确认 每次 本项目不再提示 费用 计费 隐私', key: 'fulltext.confirmMode' },
       { panel: 'fulltext', label: 'DeepSeek OCR API Key', text: 'DeepSeek OCR API Key 密钥 sk 上传 识别 清除', key: 'fulltext.apiKey' },
       { panel: 'fulltext', label: 'DeepSeek OCR Base URL', text: 'DeepSeek OCR Base URL 接口 地址 代理 api.deepseek.com', key: 'fulltext.baseUrl' },
@@ -1797,9 +1798,17 @@
             ic('warn', 14), h('span', null, '读取 OCR 设置失败：' + ocrSettingsError + '（以下显示默认值）')))
         }
 
+        const localInfo = s && s.localOcr && typeof s.localOcr === 'object' ? s.localOcr : null
+        const localAvailable = localInfo ? localInfo.available !== false : null
+        const localStatusText = localInfo == null
+          ? '本机 OCR 检测：读取中…（需要本机安装 poppler 的 pdftoppm 与 tesseract）'
+          : (localInfo.available
+            ? `本机 OCR 检测：可用 · tesseract 已就绪${localInfo.version ? '（' + localInfo.version + '）' : ''}${Array.isArray(localInfo.langs) && localInfo.langs.length ? ' · 语言包 ' + localInfo.langs.join('、') : ''}`
+            : `本机 OCR 检测：不可用（${localInfo.tesseract ? '已找到 tesseract' : '未找到 tesseract'}、${localInfo.pdftoppm ? '已找到 pdftoppm' : '未找到 pdftoppm'}）；装好后重启即可`)
         const engineSel = h('select', { class: 'wd-input', dataset: { ocrEngineSel: '1' }, 'aria-label': 'OCR 引擎' },
           h('option', { value: 'text-layer-only' }, '仅文字层（不上传）'),
           h('option', { value: 'deepseek' }, 'DeepSeek OCR（扫描版上传云端）'),
+          h('option', { value: 'local-ocr', disabled: localAvailable === false }, '本机 OCR（tesseract，离线免费）'),
         )
         engineSel.value = engine
         engineSel.addEventListener('change', async () => {
@@ -1904,8 +1913,9 @@
         frag.appendChild(sec('全文提取', [
           h('div', { class: 'wd-set-row-d', dataset: { ocrIntro: '1' } },
             '文献附件（PDF / EPUB）按需转成写作台内的派生全文，放在数据目录 derived/（不进项目备份与 Git）。有文字层的 PDF 直接取文字，EPUB 直接转；只有扫描版才需要 OCR。原文件始终留在 Zotero，阅读层里的回链可随时打开原文。'),
-          row('OCR 引擎', '扫描版 PDF 的处理方式。仅文字层：不上传、不调用 OCR（默认）。', engineSel, 'fulltext.engine', ocrResetFn('engine', 'OCR 引擎')),
-          row('上传前确认', '每次识别前弹出确认（显示页数与预计费用）；也可在弹窗里勾「本项目不再提示」。', confirmSel, 'fulltext.confirmMode', ocrResetFn('confirmMode', '上传前确认')),
+          row('OCR 引擎', '扫描版 PDF 的处理方式。仅文字层：不上传、不调用 OCR（默认）；DeepSeek OCR：按页计费上传云端；本机 OCR：调用本机 tesseract，离线免费（逐页较慢，无版式与公式）。', engineSel, 'fulltext.engine', ocrResetFn('engine', 'OCR 引擎')),
+          h('div', { class: 'wd-set-row-d', dataset: { ocrLocalStatus: '1' } }, localStatusText),
+          row('上传前确认', '每次识别前弹出确认（显示页数与预计费用）；也可在弹窗里勾「本项目不再提示」。本机 OCR 不上传，不需要确认。', confirmSel, 'fulltext.confirmMode', ocrResetFn('confirmMode', '上传前确认')),
         ]))
 
         frag.appendChild(sec('DeepSeek OCR', [

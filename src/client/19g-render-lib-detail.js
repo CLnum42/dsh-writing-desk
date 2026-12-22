@@ -1368,6 +1368,47 @@
       )
     }
 
+    /* —— 资料（本机文件）：表格预览（P2：csv / tsv 客户端解析；xlsx 服务端解析） —— */
+
+    /** 解析 CSV / TSV 文本为二维数组（支持双引号包裹与 "" 转义；最多 200 行 × 40 列）。 */
+    function parseDelimitedText(text, delim) {
+      const src = String(text || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
+      const rows = []
+      let row = []
+      let cell = ''
+      let inQ = false
+      for (let i = 0; i < src.length && rows.length < 200; i++) {
+        const ch = src[i]
+        if (inQ) {
+          if (ch === '"') {
+            if (src[i + 1] === '"') { cell += '"'; i++ } else inQ = false
+          } else cell += ch
+        } else if (ch === '"') inQ = true
+        else if (ch === delim) { row.push(cell); cell = '' }
+        else if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = '' }
+        else cell += ch
+      }
+      if ((cell !== '' || row.length) && rows.length < 200) { row.push(cell); rows.push(row) }
+      return rows.filter(r => r.some(c => String(c).trim() !== '')).map(r => r.slice(0, 40))
+    }
+
+    /** 二维数组 → 可滚动的只读表格（首行作表头；单元格 title 显示全文）。 */
+    function buildTablePreview(rows) {
+      const cols = rows.reduce((n, r) => Math.max(n, Math.min(40, r.length)), 0)
+      if (!rows.length || !cols) return h('div', { class: 'wd-form-hint' }, '（表格为空）')
+      const head = rows[0]
+      const thead = h('thead', null, h('tr', null, ...Array.from({ length: cols }, (_, ci) => {
+        const v = String(head[ci] == null ? '' : head[ci])
+        return h('th', { title: v }, v || ' ')
+      })))
+      const tbody = h('tbody', null, ...rows.slice(1).map(r => h('tr', null, ...Array.from({ length: cols }, (_, ci) => {
+        const v = String(r[ci] == null ? '' : r[ci])
+        return h('td', { title: v }, v)
+      }))))
+      const table = h('table', { class: 'wd-filetable' }, thead, tbody)
+      return h('div', { class: 'wd-filetable-wrap', dataset: { fileTable: '1' } }, table)
+    }
+
     /* —— 资料（本机文件）：右侧预览 —— */
 
     function renderFileDetail(fileId, backLabel = '列表') {
@@ -1412,6 +1453,64 @@
         body.appendChild(h('iframe', { class: 'wd-pdfwrap wd-pdfwrap-full', src: fileRawUrl(file), title: file.name }))
         if (file.hasText || file.text) {
           body.appendChild(h('div', { class: 'wd-form-hint wd-lib-detail-fixed' }, '已提取 PDF 文字，可用于导入章节大纲；如需完整阅读或批注，请点击「用默认应用打开」。'))
+        }
+      } else if (/\.(csv|tsv)$/i.test(String(file.name || '')) || /\.xlsx$/i.test(String(file.name || ''))) {
+        const lowerName = String(file.name || '').toLowerCase()
+        const isXlsx = lowerName.endsWith('.xlsx')
+        const hint = h('div', { class: 'wd-form-hint wd-lib-detail-fixed', dataset: { fileTableHint: '1' } }, '表格预览：读取中…')
+        const tabsEl = h('div', { class: 'wd-filetable-tabs' })
+        const tableHost = h('div', { class: 'wd-filetable-host' }, h('div', { class: 'wd-form-hint' }, '加载表格中…'))
+        body.appendChild(hint)
+        if (isXlsx) body.appendChild(tabsEl)
+        body.appendChild(tableHost)
+        if (isXlsx) {
+          api(`/projects/${S.data.project.id}/files/${file.id}/table`)
+            .then(r => {
+              if (seq !== libDetailReqSeq || !isActiveLibDetail('file', file.id)) return
+              const sheets = (r && Array.isArray(r.sheets) ? r.sheets : []).filter(sh => sh && Array.isArray(sh.rows))
+              if (!sheets.length) { hint.textContent = '表格为空'; tableHost.innerHTML = ''; return }
+              let cur = 0
+              const paint = () => {
+                const sh = sheets[cur]
+                hint.textContent = `表格预览（${sh.name} · ${sh.rowCount || sh.rows.length} 行 × ${sh.colCount || 0} 列${sh.truncated ? ' · 仅显示前 200 行' : ''}）—— 可用底部按钮导入或打开原表：`
+                tabsEl.innerHTML = ''
+                if (sheets.length > 1) {
+                  sheets.forEach((shx, i) => tabsEl.appendChild(h('button', {
+                    class: 'wd-filetable-tab' + (i === cur ? ' is-active' : ''), type: 'button', dataset: { fileSheet: String(i) },
+                    onClick: () => { cur = i; paint() },
+                  }, shx.name || ('Sheet' + (i + 1)))))
+                }
+                tableHost.innerHTML = ''
+                tableHost.appendChild(buildTablePreview(sh.rows || []))
+              }
+              paint()
+            })
+            .catch(e => {
+              hint.textContent = '读取表格失败：' + ((e && e.message) || String(e)) + '（可用默认应用打开查看）'
+              tableHost.innerHTML = ''
+            })
+        } else {
+          const delim = lowerName.endsWith('.tsv') ? '\t' : ','
+          const label = delim === '\t' ? 'TSV' : 'CSV'
+          const applyRows = txt => {
+            const rows = parseDelimitedText(txt, delim)
+            if (!rows.length) { hint.textContent = '表格为空'; tableHost.innerHTML = ''; return }
+            hint.textContent = `表格预览（${label} · ${rows.length} 行 × ${rows.reduce((n, r) => Math.max(n, r.length), 0)} 列）—— 可在底部「整份导入为笔记」或复制片段：`
+            tableHost.innerHTML = ''
+            tableHost.appendChild(buildTablePreview(rows))
+          }
+          const cached = file.text || (S.cache.fileText ? S.cache.fileText[file.id] : undefined)
+          if (file.text || (cached !== undefined && (file.hasText || file.text))) applyRows(cached || '')
+          else if (file.hasText) {
+            api(`/projects/${S.data.project.id}/files/${file.id}/text`)
+              .then(r => {
+                const txt = r.text || ''
+                S.cache.fileText = S.cache.fileText || {}
+                S.cache.fileText[file.id] = txt
+                if (seq === libDetailReqSeq && isActiveLibDetail('file', file.id)) applyRows(txt)
+              })
+              .catch(e => { hint.textContent = '读取表格失败：' + ((e && e.message) || String(e)) })
+          } else applyRows('')
         }
       } else if (file.kind === 'docx' || file.kind === 'markdown' || file.kind === 'txt' || file.kind === 'doc' || file.hasText || file.text) {
         const hasText = Boolean(file.hasText || file.text)

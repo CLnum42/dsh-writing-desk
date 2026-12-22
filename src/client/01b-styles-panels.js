@@ -533,4 +533,14 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-look-theme b { font-size: var(--wd-fs-ui); font-weight: 600; }
 .wd-look-theme span { font-size: var(--wd-fs-pane); color: var(--wd-text3); line-height: 1.4; }
 .wd-look-swatch { width: 100%; height: 26px; border-radius: var(--wd-r-xs); border: 1px solid var(--wd-border-soft); margin-bottom: var(--wd-s-u3); }
+/* P2：资料页签表格预览（csv / tsv / xlsx） */
+.wd-filetable-tabs { flex: none; display: flex; flex-wrap: wrap; gap: var(--wd-s-1); }
+.wd-filetable-tab { border: 1px solid var(--wd-border); background: var(--wd-bg1); color: var(--wd-text2); border-radius: var(--wd-r-sm); padding: var(--wd-s-u2) var(--wd-s-2); font-size: var(--wd-fs-sm); cursor: pointer; }
+.wd-filetable-tab.is-active { border-color: var(--wd-accent); color: var(--wd-accent); background: var(--wd-accent-soft); }
+.wd-filetable-host { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.wd-filetable-wrap { flex: 1 1 0; min-height: 0; overflow: auto; border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-bg); }
+.wd-filetable { border-collapse: collapse; font-size: var(--wd-fs-sm); color: var(--wd-text); }
+.wd-filetable th, .wd-filetable td { padding: var(--wd-s-u3) var(--wd-s-u6); border-right: 1px solid var(--wd-border-soft); border-bottom: 1px solid var(--wd-border-soft); text-align: left; white-space: nowrap; max-width: 22em; overflow: hidden; text-overflow: ellipsis; }
+.wd-filetable th { background: var(--wd-bg1); font-weight: 600; position: sticky; top: 0; z-index: 1; }
+.wd-filetable tbody tr:hover { background: var(--wd-hover); }
 `

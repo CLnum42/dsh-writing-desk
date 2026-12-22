@@ -25,6 +25,7 @@ import {
   runOcrBatch, buildOcrBatches, runQpdfSlice, withGlobalOcrSlot, ocrSleep,
   DeepseekOcrError, DEEPSEEK_OCR_MAX_PAGES,
 } from './deepseek-ocr.js'
+import { runLocalOcrBatch } from './local-ocr.js'
 
 const jobsByDir = new Map()   // dataDir → Map<jobId, job>
 let jobSeq = 0
@@ -40,6 +41,7 @@ function jobMap(dataDir) {
 export function publicJob(job) {
   return {
     jobId: job.jobId,
+    engine: job.engine || 'deepseek',
     projectId: job.projectId,
     attachmentKey: job.attachmentKey,
     refKey: job.refKey,
@@ -174,18 +176,20 @@ function pageRangesText(list) {
 
 /**
  * 建一个 OCR 任务并异步开跑。返回 publicJob。
- * ctx: { store, projectId, refKey, refTitle, attachmentKey, resolved, pageCount, extractorVersion }
+ * ctx: { store, projectId, refKey, refTitle, attachmentKey, resolved, pageCount, extractorVersion, engine? }
+ *   engine: 'deepseek'（默认，云端）/ 'local-ocr'（P2 本机 tesseract，离线免费，逐页批次）
  * 设置每次调用时从磁盘重读（用户中途改设置，下一次任务生效）。
  */
 export function enqueueOcrJob(ctx) {
   const { store, resolved, pageCount, extractorVersion = '1' } = ctx
   const dataDir = store.dataDir
   const key = String(ctx.attachmentKey)
+  const engine = ctx.engine === 'local-ocr' ? 'local-ocr' : 'deepseek'
   const existing = jobForAttachment(dataDir, key)
   if (existing && existing.state === 'running') return publicJob(existing)
   const jobId = `ocr-${Date.now().toString(36)}-${(++jobSeq).toString(36)}`
   const job = {
-    jobId, dataDir, projectId: String(ctx.projectId || ''),
+    jobId, engine, dataDir, projectId: String(ctx.projectId || ''),
     attachmentKey: key, refKey: String(ctx.refKey || ''), refTitle: String(ctx.refTitle || ''),
     state: 'running', pagesTotal: Math.max(0, Number(pageCount) || 0), pagesDone: 0,
     batchesTotal: 0, batchesDone: 0, billedPages: 0,
@@ -202,9 +206,10 @@ export function enqueueOcrJob(ctx) {
 async function runJob(job, { store, resolved, extractorVersion }) {
   const dataDir = job.dataDir
   const key = job.attachmentKey
+  const engine = job.engine === 'local-ocr' ? 'local-ocr' : 'deepseek'
   const settings = readOcrSettings(dataDir)
   const apiKey = settings.apiKey
-  const purpose = settings.purpose
+  const purpose = engine === 'local-ocr' ? 'tesseract' : settings.purpose
   const baseUrl = settings.baseUrl
   const jobT0 = Date.now()
   const signal = job.abort.signal
@@ -250,6 +255,13 @@ async function runJob(job, { store, resolved, extractorVersion }) {
 
   const runOnce = async batch => {
     if (signal.aborted) throw abortError()
+    if (engine === 'local-ocr') {
+      const r = await runLocalOcrBatch({
+        filePath: batch.filePath, startPage: batch.startPage, endPage: batch.endPage, workDir: tempDir, signal,
+      })
+      recordResult(batch, r)
+      return
+    }
     const r = await withGlobalOcrSlot(dataDir, () => runOcrBatch({
       filePath: batch.filePath, fileName: batch.fileName, purpose, apiKey, baseUrl, signal,
     }))
@@ -271,6 +283,7 @@ async function runJob(job, { store, resolved, extractorVersion }) {
         return
       } catch (error) {
         if (error && error.aborted) throw error
+        if (error && error.fatal) throw error
         if (!(error instanceof DeepseekOcrError)) {
           pushFailure(batch, error && error.message ? error.message : String(error))
           return
@@ -314,15 +327,23 @@ async function runJob(job, { store, resolved, extractorVersion }) {
 
   try {
     if (job.pagesTotal <= 0) throw new DeepseekOcrError('PDF 页数为 0，无法识别', { code: 'empty_pdf', fatal: true })
-    if (job.pagesTotal > DEEPSEEK_OCR_MAX_PAGES) {
+    if (engine === 'deepseek' && job.pagesTotal > DEEPSEEK_OCR_MAX_PAGES) {
       throw new DeepseekOcrError(`PDF 共 ${job.pagesTotal} 页，超过 DeepSeek OCR 单文件 ${DEEPSEEK_OCR_MAX_PAGES} 页上限`, { code: 'too_many_pages', fatal: true })
     }
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-ocr-'))
     let batches
-    try {
-      batches = await buildOcrBatches(resolved, { batchPages: settings.batchPages, pageCount: job.pagesTotal, workDir: tempDir })
-    } catch (error) {
-      throw new DeepseekOcrError(error && error.message ? error.message : '拆分 OCR 批次失败', { code: 'qpdf_failed', fatal: true })
+    if (engine === 'local-ocr') {
+      // 本机 OCR：一页一批（进度按页推进、取消更及时、不依赖 qpdf 拆批）
+      batches = []
+      for (let p = 1; p <= job.pagesTotal; p++) {
+        batches.push({ index: p - 1, startPage: p, endPage: p, pageCount: 1, filePath: resolved.filePath, fileName: resolved.fileName, temp: false })
+      }
+    } else {
+      try {
+        batches = await buildOcrBatches(resolved, { batchPages: settings.batchPages, pageCount: job.pagesTotal, workDir: tempDir })
+      } catch (error) {
+        throw new DeepseekOcrError(error && error.message ? error.message : '拆分 OCR 批次失败', { code: 'qpdf_failed', fatal: true })
+      }
     }
     job.batchesTotal = batches.length
     const pending = []
@@ -356,13 +377,13 @@ async function runJob(job, { store, resolved, extractorVersion }) {
     const rejected = results.find(r => r.status === 'rejected')
     if (rejected && !fatal && !interrupted && !signal.aborted) {
       const reason = rejected.reason
-      if (reason instanceof DeepseekOcrError && reason.fatal) fatal = reason
-      else if (reason instanceof DeepseekOcrError && reason.aborted) { /* 取消 */ }
+      if (reason && reason.fatal) fatal = reason
+      else if (reason && reason.aborted) { /* 取消 */ }
       else interrupted = reason
     }
   } catch (error) {
-    if (error instanceof DeepseekOcrError && error.fatal) fatal = error
-    else if (error instanceof DeepseekOcrError && error.aborted) { /* 取消 */ }
+    if (error && error.fatal) fatal = error
+    else if (error && error.aborted) { /* 取消 */ }
     else if (!interrupted) interrupted = error
   } finally {
     if (tempDir) { try { fs.rmSync(tempDir, { recursive: true, force: true }) } catch { /* ignore */ } }
@@ -421,9 +442,10 @@ async function runJob(job, { store, resolved, extractorVersion }) {
     segments.push({ page: p, heading: null, text })
   }
   const billedPages = partial.billedPages || 0
+  const local = engine === 'local-ocr'
   const meta = {
     source: { filename: resolved.fileName, size: resolved.size, mtimeMs: resolved.mtimeMs },
-    extractor: 'deepseek-ocr',
+    extractor: local ? 'local-ocr' : 'deepseek-ocr',
     extractorVersion,
     unit: 'page',
     quality: {
@@ -433,8 +455,8 @@ async function runJob(job, { store, resolved, extractorVersion }) {
       failedPages: [],
       warnings: incompletePages.length ? [`第 ${pageRangesText(incompletePages)} 页输出可能不完整（finish_reason 非 stop）`] : [],
     },
-    cost: { billedPages, estYuan: estimateOcrCostYuan(billedPages), ratePer1000Pages: OCR_PRICE_PER_1000_PAGES },
-    ocr: { engine: 'deepseek', purpose, batchPages: settings.batchPages, pagesRequested: job.pagesTotal },
+    cost: local ? { billedPages: 0, estYuan: 0, ratePer1000Pages: 0 } : { billedPages, estYuan: estimateOcrCostYuan(billedPages), ratePer1000Pages: OCR_PRICE_PER_1000_PAGES },
+    ocr: { engine, purpose, batchPages: local ? 1 : settings.batchPages, pagesRequested: job.pagesTotal },
     elapsedMs,
     createdAt: new Date().toISOString(),
   }
@@ -449,7 +471,7 @@ async function runJob(job, { store, resolved, extractorVersion }) {
   if (dir) { try { fs.rmSync(dir, { recursive: true, force: true }) } catch { /* ignore */ } }
   finish('done', {
     errorCode: '', resumable: false,
-    message: `已识别 ${job.pagesTotal} 页（计费 ${billedPages} 页）` + (incompletePages.length ? `；第 ${pageRangesText(incompletePages)} 页内容可能不完整` : ''),
+    message: (local ? `已识别 ${job.pagesTotal} 页（本机 OCR，免费）` : `已识别 ${job.pagesTotal} 页（计费 ${billedPages} 页）`) + (incompletePages.length ? `；第 ${pageRangesText(incompletePages)} 页内容可能不完整` : ''),
   })
   return publicJob(job)
 }

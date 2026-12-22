@@ -11,7 +11,7 @@ import fs from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { HttpError } from '../http.js'
 
-export const OCR_ENGINES = Object.freeze(['text-layer-only', 'deepseek'])
+export const OCR_ENGINES = Object.freeze(['text-layer-only', 'deepseek', 'local-ocr'])
 export const OCR_PURPOSES = Object.freeze(['text_recognition', 'rich_layout_recognition'])
 export const OCR_BATCH_MIN = 5
 export const OCR_BATCH_MAX = 50
@@ -115,7 +115,7 @@ export function saveOcrSettings(dataDir, patch) {
     confirmMode: OCR_CONFIRM_MODES.includes(raw.confirmMode) ? raw.confirmMode : DEFAULT_OCR_SETTINGS.confirmMode,
   }
   if (p.engine !== undefined) {
-    if (!OCR_ENGINES.includes(p.engine)) throw new HttpError(400, '不支持的 OCR 引擎（可选：仅文字层 / DeepSeek OCR）')
+    if (!OCR_ENGINES.includes(p.engine)) throw new HttpError(400, '不支持的 OCR 引擎（可选：仅文字层 / DeepSeek OCR / 本机 OCR）')
     next.engine = p.engine
   }
   if (p.purpose !== undefined) {

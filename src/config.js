@@ -17,6 +17,9 @@ export const config = Object.freeze({
   pandocPath: env.WRITING_DESK_PANDOC_PATH || '',
   /** qpdf 可执行文件路径（拆分 OCR 页批次用，P1）；留空则按常见安装位置查找 */
   qpdfPath: env.WRITING_DESK_QPDF_PATH || '',
+  /** tesseract 与 pdftoppm 路径（本机 OCR 用，P2）；留空则按常见安装位置查找 */
+  tesseractPath: env.TESSERACT_PATH || env.WRITING_DESK_TESSERACT_PATH || '',
+  pdftoppmPath: env.PDFTOPPM_PATH || env.WRITING_DESK_PDFTOPPM_PATH || '',
   /** 设为 1 时不提供文献全文提取（无工具环境 / 自动化测试用） */
   disableFulltext: env.WRITING_DESK_DISABLE_FULLTEXT === '1',
   /** 设为 1 时不调用系统的「打开」命令（自动化测试用） */

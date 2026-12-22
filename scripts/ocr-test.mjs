@@ -49,9 +49,41 @@ printf 'SLICE:%s\\n' "$RANGE" > "$OUT"
 exit 0
 `, { mode: 0o755 })
 
+/* 假 tesseract / 假 pdftoppm：本机 OCR（P2）测试用。pdftoppm 把 "PAGE n" 写进 .png，tesseract 把它读成正文 */
+const fakeTesseract = path.join(binDir, 'fake-tesseract')
+fs.writeFileSync(fakeTesseract, `#!/bin/sh
+if [ "$1" = "--version" ]; then echo "tesseract 5.3.4-fake"; exit 0; fi
+if [ "$1" = "--list-langs" ]; then printf 'List of available languages in "/fake/tessdata/" (3):\\nchi_sim\\neng\\nosd\\n'; exit 0; fi
+if [ "$2" = "stdout" ]; then
+  P=$(cat "$1" 2>/dev/null)
+  printf '本机识别正文 %s\\n第二行内容。\\n' "$P"
+  exit 0
+fi
+exit 1
+`, { mode: 0o755 })
+const fakePdftoppm = path.join(binDir, 'fake-pdftoppm')
+fs.writeFileSync(fakePdftoppm, `#!/bin/sh
+if [ "$1" = "-v" ]; then echo "pdftoppm version 24.02.0-fake" >&2; exit 0; fi
+PAGE="1"
+OUT=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -f) PAGE="$2"; shift 2;;
+    -l) shift 2;;
+    -r) shift 2;;
+    -png|-singlefile) shift;;
+    *) OUT="$1"; shift;;
+  esac
+done
+printf 'PAGE %s' "$PAGE" > "$OUT.png"
+exit 0
+`, { mode: 0o755 })
+
 const zoteroDir = path.join(tmp, 'zotero')
 process.env.PDFTOTEXT_PATH = fakePdftotext
 process.env.QPDF_PATH = fakeQpdf
+process.env.TESSERACT_PATH = fakeTesseract
+process.env.PDFTOPPM_PATH = fakePdftoppm
 process.env.WRITING_DESK_ZOTERO_DATA_DIR = zoteroDir
 delete process.env.DEEPSEEK_API_KEY
 
@@ -500,6 +532,57 @@ const targetOf = attKey => Ft.findProjectAttachment(effRefs(), attKey)
       && st2.status === 'converted' && st2.extractor === 'deepseek-ocr' && /OCR/.test(String(doc.markdown)),
     { state: d.state, meta: doc && doc.meta, st2 })
   store.saveRefs(pid, refs)
+}
+
+/* ── 16. 本机 OCR（tesseract，P2）── */
+{
+  Ft.updateOcrSettings(store, { engine: 'deepseek' })
+  const LocalOcr = await import('../src/fulltext/local-ocr.js')
+  LocalOcr.__clearLocalOcrDetectCache()
+  const det = LocalOcr.detectLocalOcr({ refresh: true })
+  check('detectLocalOcr：检测到 tesseract 与 pdftoppm，语言包优先 chi_sim+eng', det.available === true && det.tesseract === true && det.pdftoppm === true && det.langParam.includes('chi_sim') && det.langParam.includes('eng'), det)
+  const v0 = Ft.getOcrSettings(store)
+  check('设置视图：带 localOcr 可用性，但 engine 仍为 deepseek', v0.engine === 'deepseek' && v0.localOcr && v0.localOcr.available === true && v0.localOcr.langs.includes('chi_sim'), v0.localOcr)
+  // 引擎不是 local-ocr 时显式 mode=local-ocr 被拒
+  let errLocal = null
+  try { await Ft.extractAttachment(store, targetOf('ATTOCRF').ref, targetOf('ATTOCRF').att, { mode: 'local-ocr', projectId: pid }) } catch (e) { errLocal = e }
+  check('引擎非本机时显式 mode=local-ocr → 400 提示先切换引擎', !!errLocal && errLocal.status === 400 && /本机 OCR/.test(errLocal.message), errLocal && errLocal.message)
+
+  const view = Ft.updateOcrSettings(store, { engine: 'local-ocr' })
+  check('设置可切到 local-ocr（引擎枚举含 local-ocr，且返回 localOcr 可用性）', view.engine === 'local-ocr' && view.localOcr.available === true, view.engine)
+  // 引擎为 local-ocr 时显式 deepseek-ocr → 400 提示切换
+  let errCloud = null
+  try { await Ft.extractAttachment(store, targetOf('ATTOCRF').ref, targetOf('ATTOCRF').att, { mode: 'deepseek-ocr', projectId: pid }) } catch (e) { errCloud = e }
+  check('引擎为本机时显式 mode=deepseek-ocr → 400 提示切回 DeepSeek OCR', !!errCloud && errCloud.status === 400 && /本机 OCR/.test(errCloud.message), errCloud && errCloud.message)
+
+  Ft.deleteFulltext(store, 'ATTOCRF')
+  srv.reset('ok')
+  const tgt = targetOf('ATTOCRF')
+  const r1 = await Ft.extractAttachment(store, tgt.ref, tgt.att, { mode: 'local-ocr', projectId: pid })
+  check('本机 OCR：不需要确认门，直接入队（running / 3 页 / estYuan 0 / purpose tesseract）', r1.status === 'running' && !!r1.jobId && r1.pages === 3 && r1.estYuan === 0 && r1.purpose === 'tesseract' && r1.batches === 3, r1)
+  const d1 = await waitJob(r1.jobId)
+  const doc1 = Ft.readFulltext(store, 'ATTOCRF')
+  const st1 = await Ft.attachmentFulltextStatus(store, tgt.att)
+  check('本机 OCR 完成：extractor=local-ocr、逐页写入「本机识别正文 PAGE n」、零计费、零云端请求',
+    d1.state === 'done' && d1.engine === 'local-ocr' && /本机 OCR，免费/.test(d1.message || '')
+      && doc1 && doc1.meta.extractor === 'local-ocr' && doc1.meta.pages === 3 && doc1.meta.cost.billedPages === 0 && doc1.meta.cost.estYuan === 0
+      && doc1.meta.ocr.engine === 'local-ocr' && doc1.meta.ocr.purpose === 'tesseract'
+      && /本机识别正文 PAGE 1/.test(doc1.markdown) && /本机识别正文 PAGE 3/.test(doc1.markdown)
+      && srv.calls.length === 0 && st1.status === 'converted' && st1.extractor === 'local-ocr',
+    { d1: { state: d1.state, message: d1.message }, meta: doc1 && doc1.meta, calls: srv.calls.length, st1 })
+
+  // auto 模式对扫描版：引擎为 local-ocr 时直接入队（无需确认）
+  Ft.deleteFulltext(store, 'ATTOCRF')
+  const r2 = await Ft.extractAttachment(store, tgt.ref, tgt.att, { mode: 'auto', projectId: pid })
+  check('本机 OCR：auto 模式遇到扫描版直接走本机 OCR 入队（不返回 needsConfirm）', r2.status === 'running' && r2.purpose === 'tesseract' && !!r2.jobId, r2)
+  const d2 = await waitJob(r2.jobId)
+  check('本机 OCR：auto 入队的任务也能完成并写入 local-ocr 派生全文', d2.state === 'done' && Ft.readFulltext(store, 'ATTOCRF').meta.extractor === 'local-ocr' && srv.calls.length === 0, d2)
+
+  LocalOcr.__clearLocalOcrDetectCache()
+  check('detectLocalOcr：清缓存重新探测仍可用', LocalOcr.detectLocalOcr({ refresh: true }).available === true)
+
+  // 还原引擎
+  Ft.updateOcrSettings(store, { engine: 'deepseek' })
 }
 
 server.close()

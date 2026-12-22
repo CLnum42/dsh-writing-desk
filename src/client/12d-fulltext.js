@@ -211,10 +211,22 @@
       }
     }
 
-    /** 是否可以直接发起 DeepSeek OCR（设置里已启用且配了 Key）。 */
+    /** 是否可以直接发起 OCR：DeepSeek 需已配 Key；本机 OCR 需本机检测到 tesseract + pdftoppm。 */
     function fulltextOcrReady(ocr) {
       const info = ocr || fulltextOcrSnapshot.info || {}
+      if (info.engine === 'local-ocr') return !info.localOcr || info.localOcr.available !== false
       return info.engine === 'deepseek' && info.hasKey === true
+    }
+
+    /** 当前 OCR 引擎对应的请求模式：本机 OCR → 'local-ocr'，否则 'deepseek-ocr'。 */
+    function fulltextOcrMode() {
+      const info = fulltextOcrSnapshot.info || {}
+      return info.engine === 'local-ocr' ? 'local-ocr' : 'deepseek-ocr'
+    }
+
+    function fulltextOcrEngineIsLocal() {
+      const info = fulltextOcrSnapshot.info || {}
+      return info.engine === 'local-ocr'
     }
 
     /** PDF 行的 OCR 入口按钮（已配好 DeepSeek 引擎与 Key 直接发起并先弹确认；否则引导去设置）。 */
@@ -222,13 +234,13 @@
       if (fulltextOcrReady(ocr)) {
         return h('button', {
           class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftOcr: key },
-          title: title || '把 PDF 上传到 DeepSeek OCR 识别（会先确认页数与费用）',
+          title: title || (fulltextOcrEngineIsLocal() ? '用本机 OCR（tesseract）识别这份 PDF（离线、免费）' : '把 PDF 上传到 DeepSeek OCR 识别（会先确认页数与费用）'),
           onClick: () => { fulltextOcrStart(ref, key, panel) },
         }, ic('sparkles', 12), label)
       }
       return h('button', {
         class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftOcr: key, ftOcrSetup: '1' },
-        title: '先在 设置 → 文献全文 启用 DeepSeek OCR 并填写 API Key',
+        title: '先在 设置 → 文献全文 启用 OCR 引擎（DeepSeek 需 API Key；本机 OCR 需 tesseract）',
         onClick: () => {
           if (typeof openSettingsPanel === 'function') openSettingsPanel('fulltext')
           else toast('请到 设置 → 文献全文 配置 DeepSeek OCR', 'warn')
@@ -245,7 +257,7 @@
       const busy = fulltextExtractInflight.has(key)
       const running = busy || r.status === 'running'
       const isPdf = String(r.kind || '') === 'pdf'
-      const ocrRedo = r.extractor === 'deepseek-ocr'
+      const ocrRedo = r.extractor === 'deepseek-ocr' || r.extractor === 'local-ocr'
       const actionKids = []
       if (running) {
         if (r.status === 'running' && r.jobId) {
@@ -310,13 +322,13 @@
         } else if (fulltextOcrReady(ocr)) {
           actionKids.push(h('button', {
             class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { ftOcr: key },
-            title: '把扫描版 PDF 上传到 DeepSeek OCR 识别（会先确认页数与费用）',
+            title: fulltextOcrEngineIsLocal() ? '用本机 OCR（tesseract）识别这份 PDF（离线、免费，较慢且无版式）' : '把扫描版 PDF 上传到 DeepSeek OCR 识别（会先确认页数与费用）',
             onClick: () => { fulltextOcrStart(ref, key, panel) },
           }, ic('sparkles', 12), 'OCR 识别'))
         } else {
           actionKids.push(h('button', {
             class: 'wd-btn wd-btn-sm', type: 'button', dataset: { ftOcr: key, ftOcrSetup: '1' },
-            title: '先在 设置 → 文献全文 启用 DeepSeek OCR 并填写 API Key',
+            title: '先在 设置 → 文献全文 启用 OCR 引擎（DeepSeek 需 API Key；本机 OCR 需 tesseract）',
             onClick: () => {
               if (typeof openSettingsPanel === 'function') openSettingsPanel('fulltext')
               else toast('请到 设置 → 文献全文 配置 DeepSeek OCR', 'warn')
@@ -389,9 +401,10 @@
       const key = String(attachmentKey || '')
       if (!pid || !key || fulltextExtractInflight.has(key)) return null
       const resumeJobId = opts.resumeJobId ? String(opts.resumeJobId) : ''
+      const ocrMode = opts.mode || fulltextOcrMode()
       const callOnce = confirmCloud => resumeJobId
         ? api(`/projects/${pid}/fulltext/jobs/${encodeURIComponent(resumeJobId)}/resume`, { method: 'POST', body: { confirmCloud } })
-        : api(`/projects/${pid}/fulltext/extract`, { method: 'POST', body: { attachmentKey: key, mode: 'deepseek-ocr', confirmCloud } })
+        : api(`/projects/${pid}/fulltext/extract`, { method: 'POST', body: { attachmentKey: key, mode: ocrMode, confirmCloud } })
       fulltextExtractInflight.add(key)
       let res = null
       let reloadNeeded = false
@@ -405,7 +418,10 @@
         }
         fulltextInvalidateAttachment(key)
         if (res && res.status === 'running') {
-          toast(`已开始 OCR 识别：${res.pages || 0} 页${res.batches ? ` · 分 ${res.batches} 批` : ''}${res.resumed ? '（接着上次进度）' : ''}`)
+          const localMode = ocrMode === 'local-ocr'
+          toast(localMode
+            ? `已开始本机 OCR：${res.pages || 0} 页（离线识别，逐页进行）${res.resumed ? '（接着上次进度）' : ''}`
+            : `已开始 OCR 识别：${res.pages || 0} 页${res.batches ? ` · 分 ${res.batches} 批` : ''}${res.resumed ? '（接着上次进度）' : ''}`)
           fulltextStartJobPolling(ref, key, panel, res.jobId)
         } else if (res && res.status === 'converted') {
           toast('已提取全文')
@@ -454,7 +470,7 @@
         if (job && job.state && job.state !== 'running') {
           fulltextStopJobPolling(key)
           fulltextInvalidateAttachment(key)
-          if (job.state === 'done') toast(`OCR 完成：${job.pagesTotal || 0} 页 · 计费 ${job.billedPages || 0} 页`)
+          if (job.state === 'done') toast(job.engine === 'local-ocr' ? `本机 OCR 完成：${job.pagesTotal || 0} 页` : `OCR 完成：${job.pagesTotal || 0} 页 · 计费 ${job.billedPages || 0} 页`)
           else if (job.state === 'cancelled') toast(job.message || 'OCR 已取消（进度已保留，可继续）', 'warn')
           else if (job.state === 'interrupted') toast(job.message || 'OCR 已中止（进度已保留，可继续）', 'warn')
           else toast('OCR 识别失败：' + (job.message || '未知原因'), 'err')
@@ -525,7 +541,7 @@
         const u = m.unit === 'section' ? '节' : '页'
         toast(`${opts.reextract ? '已重新提取全文' : '已提取全文'}：${m.pages || 0} ${u} · ${fulltextFmtChars(m.chars || 0)}`)
       } else if (res && res.status === 'running' && res.jobId) {
-        toast(`已开始 OCR 识别：${res.pages || 0} 页${res.batches ? ` · 分 ${res.batches} 批` : ''}`)
+        toast(res.purpose === 'tesseract' ? `已开始本机 OCR：${res.pages || 0} 页（离线识别）` : `已开始 OCR 识别：${res.pages || 0} 页${res.batches ? ` · 分 ${res.batches} 批` : ''}`)
         fulltextStartJobPolling(ref, key, panel, res.jobId)
       } else if (res && res.status === 'needsOcr') {
         toast((res.message || '疑似扫描版') + '。可点「OCR 识别」，或到 设置 → 文献全文 配置 DeepSeek OCR', 'warn')

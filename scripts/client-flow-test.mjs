@@ -934,7 +934,7 @@ function makeFetch() {
         const job = jobs[jobs.length - 1]
         if (!job) return r
         if (job.state === 'running') return Object.assign({}, r, { status: 'running', jobId: job.jobId, progress: { pagesDone: job.pagesDone, pagesTotal: job.pagesTotal, batchesDone: job.batchesDone || 0, batchesTotal: job.batchesTotal || 0 } })
-        if (job.state === 'done') return Object.assign({}, r, { status: 'converted', pages: job.pagesTotal, chars: 640, unit: 'page', extractor: 'deepseek-ocr', elapsedMs: 210, quality: { mode: 'text_recognition', incompletePages: [], emptyPages: [], failedPages: [] } })
+        if (job.state === 'done') return Object.assign({}, r, { status: 'converted', pages: job.pagesTotal, chars: 640, unit: 'page', extractor: job.engine === 'local-ocr' ? 'local-ocr' : 'deepseek-ocr', elapsedMs: 210, quality: { mode: 'text_recognition', incompletePages: [], emptyPages: [], failedPages: [] } })
         const out = Object.assign({}, r, { status: 'needsOcr', ocrJob: { jobId: job.jobId, state: job.state, message: job.message || '', pagesDone: job.pagesDone, pagesTotal: job.pagesTotal, resumable: Boolean(job.resumable), errorCode: job.errorCode || '' } })
         if (job.pagesDone) out.ocrPartial = { pagesDone: job.pagesDone, billedPages: job.billedPages || 0 }
         return out
@@ -966,6 +966,16 @@ function makeFetch() {
         server.ocrJobs = server.ocrJobs || []
         server.ocrJobs.push(job)
         return json({ status: 'running', attachmentKey: 'ATT_SCAN', jobId: job.jobId, pages: 12, batches: 3, batchPages: 5 })
+      }
+      if (body.mode === 'local-ocr') {
+        const localOn = server.ocr && server.ocr.engine === 'local-ocr' && (!server.ocr.localOcr || server.ocr.localOcr.available !== false)
+        if (!localOn) return json({ error: '当前 OCR 引擎不是「本机 OCR」，请先在 设置 → 文献全文 切换' }, 400)
+        const srcRow = ((server.fulltextStatus && server.fulltextStatus.R_FT) || []).find(r => r.attachmentKey === key) || {}
+        const pages = Number(srcRow.pageCount) || 12
+        const job = { jobId: 'ocr-job-' + ((server.ocrJobs || []).length + 1), engine: 'local-ocr', projectId: 'p1', attachmentKey: key, refKey: 'R_FT', refTitle: '生成式 AI 与翻译研究', state: 'running', pagesTotal: pages, pagesDone: 0, batchesTotal: pages, batchesDone: 0, billedPages: 0, message: '', errorCode: '', resumable: false }
+        server.ocrJobs = server.ocrJobs || []
+        server.ocrJobs.push(job)
+        return json({ status: 'running', attachmentKey: key, jobId: job.jobId, pages, batches: pages, batchPages: 1, purpose: 'tesseract', estYuan: 0, pricePer1000Pages: 0 })
       }
       if (body.mode === 'deepseek-ocr') {
         if (!ocrOn) return json({ error: '当前 OCR 引擎为「仅文字层（不上传）」，请先在 设置 → 文献全文 切换到 DeepSeek OCR' }, 400)
@@ -1038,6 +1048,12 @@ function makeFetch() {
       server.outline = JSON.parse(JSON.stringify(body.chapters || []))
       return json({ ok: true, revision: ++revision })
     }
+    if (method === 'GET' && p === '/projects/p1/files/f_csv/text') return json({ text: '姓名,分数,备注\n张三,92,"含,逗号"\n李四,85,"他说' + '""' + '你好"""' + '\n', hasText: true })
+    if (method === 'GET' && p === '/projects/p1/files/f_tsv/text') return json({ text: '指标\t数值\n准确率\t0.92\n召回率\t0.88\n', hasText: true })
+    if (method === 'GET' && p === '/projects/p1/files/f_xlsx/table') return json({ sheets: [
+      { name: '实验结果', rows: [['指标', '均值'], ['准确率', '0.92']], rowCount: 2, colCount: 2, truncated: false },
+      { name: '原始数据', rows: [['样本', '值'], ['S1', '1']], rowCount: 2, colCount: 2, truncated: false },
+    ] })
     return json({ ok: true })
   }
 }
@@ -6794,6 +6810,159 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     { text: rTextG && textOf(rTextG), ok: rOkG && textOf(rOkG) })
   check('P1-F 纯函数入口存在：客户端导出无需变化（fulltextAttRow 仍在 renderRefDetail 渲染链里）', typeof client.renderRefDetail === 'function' && !!refFt)
   client.closeModal(true); await sleep(5)
+}
+
+/* ── P2-A 客户端：本机 OCR（tesseract）设置与入口 ── */
+{
+  client.closeModal(true); await sleep(5)
+  server.ocrJobs = []
+  server.fulltextExtractCalls = []
+  server.fulltextStatus.R_FT = [
+    { attachmentKey: 'ATT_SCAN', refKey: 'R_FT', refTitle: '生成式 AI 与翻译研究', kind: 'pdf', filename: 'scan.pdf', status: 'needsOcr', pageCount: 12, avgCharsPerPage: 3 },
+    { attachmentKey: 'ATT_TEXT', refKey: 'R_FT', refTitle: '生成式 AI 与翻译研究', kind: 'pdf', filename: 'text-layer.pdf', status: 'extractable', pageCount: 8, avgCharsPerPage: 320 },
+    { attachmentKey: 'ATT_OK', refKey: 'R_FT', refTitle: '生成式 AI 与翻译研究', kind: 'pdf', filename: 'ai-translation.pdf', status: 'converted', pages: 3, chars: 4200, unit: 'page', extractor: 'pdftotext', elapsedMs: 120, pageCount: 8 },
+  ]
+  // 1) 引擎切到 local-ocr + 本机检测可用
+  server.ocr = { engine: 'local-ocr', hasKey: false, keyMasked: '', confirmMode: 'each', batchPages: 5, purpose: 'text_recognition', baseUrl: 'https://api.deepseek.com', localOcr: { available: true, tesseract: true, pdftoppm: true, langs: ['chi_sim', 'eng'], version: 'tesseract 5.3.4' } }
+  client.fulltextNoteOcrSettings(server.ocr)
+  await client.fulltextFetchStatus('R_FT', { force: true })
+  const detL = client.renderRefDetail('R_FT')
+  await sleep(30)
+  const rowScanL = detL.querySelector('[data-ft-att="ATT_SCAN"]')
+  const rowTextL = detL.querySelector('[data-ft-att="ATT_TEXT"]')
+  check('P2 本机 OCR：引擎为 local-ocr 且检测可用时，needsOcr / extractable 行直接给「OCR 识别」（无 ft-ocr-setup），title 注明本机',
+    !!rowScanL && !!rowScanL.querySelector('[data-ft-ocr="ATT_SCAN"]') && !rowScanL.querySelector('[data-ft-ocr-setup]') && /本机 OCR/.test((rowScanL.querySelector('[data-ft-ocr="ATT_SCAN"]').title || rowScanL.querySelector('[data-ft-ocr="ATT_SCAN"]').getAttribute('title')) || '')
+      && !!rowTextL && !!rowTextL.querySelector('[data-ft-ocr="ATT_TEXT"]') && !rowTextL.querySelector('[data-ft-ocr-setup]'),
+    { scan: rowScanL && textOf(rowScanL), textrow: rowTextL && textOf(rowTextL), title: rowScanL && rowScanL.querySelector('[data-ft-ocr]') && rowScanL.querySelector('[data-ft-ocr]').title })
+  // 2) 点 OCR 识别 → POST mode:'local-ocr'（不再发 deepseek-ocr），无需确认弹窗，直接入队 running
+  fire(rowScanL.querySelector('[data-ft-ocr="ATT_SCAN"]'), 'click', {})
+  await sleep(50)
+  const rowScanRun = detL.querySelector('[data-ft-att="ATT_SCAN"]')
+  check('P2 本机 OCR：点击后发 mode=local-ocr（非 deepseek-ocr），不弹云端确认框，直接入队并显示进度',
+    server.fulltextExtractCalls.length === 1 && server.fulltextExtractCalls[0].key === 'ATT_SCAN' && server.fulltextExtractCalls[0].mode === 'local-ocr'
+      && (server.ocrJobs || []).length === 1 && server.ocrJobs[0].engine === 'local-ocr'
+      && !doc.body.querySelector('.wd-overlay') && !!rowScanRun && rowScanRun.getAttribute('data-ft-status') === 'running' && textOf(rowScanRun).includes('0/12 页'),
+    { calls: server.fulltextExtractCalls, overlay: !!doc.body.querySelector('.wd-overlay'), row: rowScanRun && textOf(rowScanRun) })
+  // 3) 任务完成 → 行变已转全文（本机 OCR），带「重新 OCR」
+  server.ocrJobs[0].state = 'done'; server.ocrJobs[0].pagesDone = 12
+  await client.fulltextJobPollNow('ATT_SCAN')
+  await sleep(20)
+  const rowScanDone = detL.querySelector('[data-ft-att="ATT_SCAN"]')
+  check('P2 本机 OCR：任务 done → 行变「已转全文（本机 OCR）」，按钮为「重新 OCR」',
+    !!rowScanDone && rowScanDone.getAttribute('data-ft-status') === 'converted' && textOf(rowScanDone).includes('本机 OCR')
+      && !!rowScanDone.querySelector('[data-ft-ocr="ATT_SCAN"]') && textOf(rowScanDone).includes('重新 OCR'),
+    rowScanDone && textOf(rowScanDone))
+  client.fulltextStopJobPolling('ATT_SCAN')
+
+  // 4) 本机检测不可用：即使引擎为 local-ocr，也应给「OCR 识别…」去设置
+  server.ocr = Object.assign({}, server.ocr, { localOcr: { available: false, tesseract: false, pdftoppm: true, langs: [] } })
+  client.fulltextNoteOcrSettings(server.ocr)
+  await client.fulltextFetchStatus('R_FT', { force: true })
+  const detBad = client.renderRefDetail('R_FT')
+  await sleep(30)
+  const rowTextBad = detBad.querySelector('[data-ft-att="ATT_TEXT"]')
+  check('P2 本机 OCR：本机检测不可用时，行上退为「OCR 识别…」引导去设置（带 ft-ocr-setup）',
+    !!rowTextBad && !!rowTextBad.querySelector('[data-ft-ocr="ATT_TEXT"][data-ft-ocr-setup="1"]') && textOf(rowTextBad).includes('OCR 识别…'),
+    rowTextBad && textOf(rowTextBad))
+
+  // 5) 设置中心：引擎下拉有「本机 OCR（tesseract，离线免费）」且检测行显示可用；切过去 PUT engine=local-ocr
+  server.ocrSettings = { engine: 'text-layer-only', hasKey: false, keyMasked: '', confirmMode: 'each', batchPages: 24, purpose: 'text_recognition', baseUrl: 'https://api.deepseek.com', localOcr: { available: true, tesseract: true, pdftoppm: true, langs: ['chi_sim', 'eng'], version: 'tesseract 5.3.4' } }
+  server.ocrSettingsCalls = []
+  client.openSettingsPanel('fulltext')
+  await sleep(60)
+  let sfL = doc.body.querySelector('.wd-modal')
+  const engSelL = sfL.querySelector('[data-ocr-engine-sel]')
+  const optL = Array.from(engSelL.querySelectorAll('option')).find(o => o.value === 'local-ocr')
+  const localSt = sfL.querySelector('[data-ocr-local-status]')
+  check('P2 设置中心：引擎下拉包含「本机 OCR（tesseract，离线免费）」且可用时不禁用；检测行显示「可用 · tesseract 已就绪（tesseract 5.3.4）· 语言包 chi_sim、eng」',
+    !!optL && optL.disabled !== true && textOf(optL).includes('本机 OCR（tesseract，离线免费）')
+      && !!localSt && textOf(localSt).includes('可用') && textOf(localSt).includes('tesseract 5.3.4') && textOf(localSt).includes('chi_sim、eng'),
+    { opt: optL && textOf(optL), st: localSt && textOf(localSt) })
+  engSelL.value = 'local-ocr'
+  fire(engSelL, 'change', { target: engSelL })
+  await sleep(50)
+  sfL = doc.body.querySelector('.wd-modal')
+  check('P2 设置中心：切到本机 OCR → PUT /fulltext/settings {engine:local-ocr}，重绘后下拉仍为 local-ocr',
+    server.ocrSettingsCalls.some(c => c.engine === 'local-ocr') && sfL.querySelector('[data-ocr-engine-sel]').value === 'local-ocr',
+    server.ocrSettingsCalls)
+  // 6) 检测不可用时选项禁用 + 提示「不可用」
+  server.ocrSettings = Object.assign({}, server.ocrSettings, { localOcr: { available: false, tesseract: false, pdftoppm: true, langs: [], version: '' } })
+  client.closeModal(true); await sleep(5)
+  client.openSettingsPanel('fulltext')
+  await sleep(60)
+  sfL = doc.body.querySelector('.wd-modal')
+  const optBad = Array.from(sfL.querySelector('[data-ocr-engine-sel]').querySelectorAll('option')).find(o => o.value === 'local-ocr')
+  const stBad = sfL.querySelector('[data-ocr-local-status]')
+  check('P2 设置中心：本机 OCR 不可用时该选项禁用，检测行提示未找到 tesseract',
+    !!optBad && optBad.disabled === true && !!stBad && textOf(stBad).includes('不可用') && textOf(stBad).includes('未找到 tesseract'),
+    { disabled: optBad && optBad.disabled, st: stBad && textOf(stBad) })
+  const src18bL = fs.readFileSync(path.join(dir, '18b-settings.js'), 'utf8')
+  check('P2 设置中心：搜索索引含「本机 OCR（tesseract）」与 tesseract/离线/免费关键词',
+    src18bL.includes("{ panel: 'fulltext', label: '本机 OCR（tesseract）'") && src18bL.includes('tesseract pdftoppm 离线 免费'))
+  client.closeModal(true); await sleep(5)
+}
+
+/* ── P2-F 客户端：资料页签表格预览（csv / tsv / xlsx） ── */
+{
+  client.closeModal(true); await sleep(5)
+  if (S.ui.view !== 'project') { S.ui.view = 'project'; client.render() }
+  S.data.files = [
+    { id: 'f_csv', name: '访谈编码表.csv', kind: 'txt', mime: 'text/csv; charset=utf-8', size: 4096, createdAt: '2026-12-21T08:00:00Z', hasText: true, text: '姓名,分数,备注\n张三,92,"含,逗号"\n李四,85,"他说""你好"""\n' },
+    { id: 'f_tsv', name: '指标汇总.tsv', kind: 'txt', mime: 'text/tab-separated-values; charset=utf-8', size: 1024, createdAt: '2026-12-21T09:00:00Z', hasText: true },
+    { id: 'f_xlsx', name: '实验结果.xlsx', kind: 'other', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', size: 8192, createdAt: '2026-12-21T10:00:00Z', hasText: true },
+  ]
+  // 1) CSV：直接渲染为表格（引号内逗号与 "" 转义正确；首行表头；3 行 × 3 列）
+  await client.openLibDetail('file', 'f_csv'); await sleep(40)
+  const detCsv = host.querySelector('[data-detail-kind="file"]')
+  const hintCsv = detCsv.querySelector('[data-file-table-hint]')
+  const tblCsv = detCsv.querySelector('[data-file-table] table')
+  const thsCsv = detCsv.querySelectorAll('th')
+  const trsCsv = detCsv.querySelectorAll('tbody tr')
+  const tdsCsv = detCsv.querySelectorAll('tbody td').map(n => textOf(n))
+  check('P2 表格预览：CSV 资料渲染为表格 · 提示「CSV · 3 行 × 3 列」· 表头 3 列 + 2 行数据',
+    !!hintCsv && textOf(hintCsv).includes('表格预览（CSV · 3 行 × 3 列）')
+      && !!tblCsv && thsCsv.length === 3 && textOf(thsCsv[0]) === '姓名' && textOf(thsCsv[2]) === '备注'
+      && trsCsv.length === 2,
+    { hint: hintCsv && textOf(hintCsv), ths: thsCsv.map(n => textOf(n)), trs: trsCsv.length })
+  check('P2 表格预览：CSV 引号内逗号（含,逗号）与双引号转义（他说"你好"）解析正确',
+    tdsCsv.includes('含,逗号') && tdsCsv.includes('他说"你好"'),
+    tdsCsv)
+
+  // 2) TSV：没有 file.text 时按需拉 /text，再按制表符分列
+  await client.openLibDetail('file', 'f_tsv'); await sleep(60)
+  const detTsv = host.querySelector('[data-detail-kind="file"]')
+  const hintTsv = detTsv.querySelector('[data-file-table-hint]')
+  const tdsTsv = detTsv.querySelectorAll('tbody td').map(n => textOf(n))
+  check('P2 表格预览：TSV 资料按需读取文字并按 Tab 分列（准确率 0.92 / 召回率 0.88）',
+    !!hintTsv && textOf(hintTsv).includes('表格预览（TSV · 3 行 × 2 列）') && tdsTsv.includes('0.92') && tdsTsv.includes('0.88'),
+    { hint: hintTsv && textOf(hintTsv), tds: tdsTsv })
+
+  // 3) XLSX：调 /files/:id/table，显示 sheet 页签；默认第一张表，切第二张表重绘
+  await client.openLibDetail('file', 'f_xlsx'); await sleep(60)
+  const detX = host.querySelector('[data-detail-kind="file"]')
+  const hintX = detX.querySelector('[data-file-table-hint]')
+  const tabsX = detX.querySelectorAll('[data-file-sheet]')
+  const tdsX0 = detX.querySelectorAll('tbody td').map(n => textOf(n))
+  check('P2 表格预览：XLSX 资料调服务端解析，提示「实验结果 · 2 行 × 2 列」，出现 2 个 sheet 页签，默认第一张表',
+    !!hintX && textOf(hintX).includes('实验结果 · 2 行 × 2 列') && tabsX.length === 2
+      && textOf(tabsX[0]) === '实验结果' && textOf(tabsX[1]) === '原始数据' && tdsX0.includes('0.92'),
+    { hint: hintX && textOf(hintX), tabs: tabsX.map(n => textOf(n)), tds: tdsX0 })
+  fire(tabsX[1], 'click', {})
+  await sleep(20)
+  const hintX2 = detX.querySelector('[data-file-table-hint]')
+  const tdsX1 = detX.querySelectorAll('tbody td').map(n => textOf(n))
+  check('P2 表格预览：点第二个 sheet 页签 → 表头与数据切到「原始数据」（样本 / 值 / S1 / 1）',
+    !!hintX2 && textOf(hintX2).includes('原始数据 · 2 行 × 2 列') && detX.querySelectorAll('th').map(n => textOf(n)).includes('样本') && tdsX1.includes('S1') && /is-active/.test(String(detX.querySelector('[data-file-sheet="1"]').className || detX.querySelector('[data-file-sheet="1"]').getAttribute('class') || '')),
+    { hint: hintX2 && textOf(hintX2), tds: tdsX1 })
+
+  // 4) 实现落点与样式令牌
+  const src19g = fs.readFileSync(path.join(dir, '19g-render-lib-detail.js'), 'utf8')
+  const src01b = fs.readFileSync(path.join(dir, '01b-styles-panels.js'), 'utf8')
+  check('P2 表格预览：实现落在 19g（parseDelimitedText / buildTablePreview）与 01b 样式（.wd-filetable 系列，均用 var(--wd-*) 令牌）',
+    src19g.includes('function parseDelimitedText') && src19g.includes('function buildTablePreview')
+      && src01b.includes('.wd-filetable-wrap') && src01b.includes('.wd-filetable-tab') && /\.wd-filetable th, \.wd-filetable td \{[^}]*var\(--wd-border-soft\)/.test(src01b))
+  S.data.files = [{ id: 'f_doc', name: '实验报告第三稿.docx', kind: 'docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: 20480, createdAt: '2026-12-20T08:00:00Z', hasText: true },
+    { id: 'f_csv', name: '访谈编码表.csv', kind: 'txt', mime: 'text/csv; charset=utf-8', size: 4096, createdAt: '2026-12-21T08:00:00Z', hasText: true }]
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)

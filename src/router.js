@@ -60,6 +60,7 @@ const ROUTES = [
   ['POST', /^\/projects\/([\w-]+)\/files\/raw-upload$/, 'uploadFileRaw', 'raw'],
   ['GET', /^\/projects\/([\w-]+)\/files\/([\w-]+)\/raw$/, 'fileRaw', 'raw'],
   ['GET', /^\/projects\/([\w-]+)\/files\/([\w-]+)\/text$/, 'fileText'],
+  ['GET', /^\/projects\/([\w-]+)\/files\/([\w-]+)\/table$/, 'fileTable'],
   ['DELETE', /^\/projects\/([\w-]+)\/files\/([\w-]+)$/, 'deleteFile'],
   ['GET', /^\/projects\/([\w-]+)\/fulltext\/status$/, 'fulltextStatus'],
   ['POST', /^\/projects\/([\w-]+)\/fulltext\/extract$/, 'fulltextExtract'],
