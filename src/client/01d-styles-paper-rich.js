@@ -1885,6 +1885,30 @@ button.wd-ac-issue-main:focus-visible { outline: 2px solid var(--wd-accent-ring)
 .wd-wc-detail-name { color: var(--wd-text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-wc-detail-words { flex: none; font-weight: 600; color: var(--wd-ok); }
 .wd-wc-detail-empty { font-size: var(--wd-fs-caption); color: var(--wd-text3); }
+
+/* 批次 7：英文界面排版适配（拉丁无衬线 UI / 拉丁衬线正文；收紧字距与窄屏内边距） */
+.wd-app[data-wd-lang="en"] {
+  --wd-font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --wd-font-body: "Iowan Old Style", "Palatino Linotype", Palatino, "Times New Roman", Georgia, serif;
+}
+.wd-app[data-wd-lang="en"] .wd-proj-title,
+.wd-app[data-wd-lang="en"] .wd-proj-title-edit,
+.wd-app[data-wd-lang="en"] .wd-chapter-title-editor,
+.wd-app[data-wd-lang="en"] .wd-btn,
+.wd-app[data-wd-lang="en"] .wd-pane-head,
+.wd-app[data-wd-lang="en"] .wd-tab,
+.wd-app[data-wd-lang="en"] .wd-seg-btn,
+.wd-app[data-wd-lang="en"] .wd-workflow-nav,
+.wd-app[data-wd-lang="en"] .wd-stepbar { letter-spacing: 0; }
+.wd-app[data-wd-lang="en"] .wd-pane-head { gap: var(--wd-s-1); }
+.wd-app[data-wd-lang="en"] .wd-root[data-narrow="1"] .wd-btn { padding-left: var(--wd-s-2); padding-right: var(--wd-s-2); }
+.wd-app[data-wd-lang="en"] .wd-root[data-narrow="2"] .wd-pane-head { padding-left: var(--wd-s-1); padding-right: var(--wd-s-1); }
+.wd-app[data-wd-lang="en"] .wd-root[data-narrow="2"] .wd-left { width: 196px; }
+html[lang="en"] .wd-modal,
+html[lang="en"] .wd-modal button,
+html[lang="en"] .wd-modal input,
+html[lang="en"] .wd-modal select,
+html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
 `
 
 

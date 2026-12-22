@@ -45,7 +45,7 @@ check('英文模式：t() 查词典 + {name} 插值',
   t('近一年写下 {added} 字 · 活跃 {days} 天', { added: '1,234', days: 5 }) === '1,234 words written this year · 5 active days',
   [t('设置'), t('{n} 个进行中', { n: 7 })])
 check('英文模式：词典键无空译文 / 均为非空字符串',
-  Object.values(I18N_EN).every(v => typeof v === 'string' && v.trim().length > 0) && Object.keys(I18N_EN).length > 400,
+  Object.values(I18N_EN).every(v => typeof v === 'string' && v.trim().length > 0) && Object.keys(I18N_EN).length > 1500,
   Object.keys(I18N_EN).length)
 check('interpolate：占位符缺失时保留原样', interpolate('a {x} {y}', { x: 1 }) === 'a 1 {y}')
 
@@ -108,6 +108,43 @@ check('设置 → 外观 第一行：界面语言选择（zh-CN / en），切换
   src18b.includes("'appearance.language': 'uiLanguage'"))
 check('DOM 展示层翻译：跳过 input/textarea/可编辑正文/代码块/日历格，避免误翻用户内容',
   srcDom.includes("SKIP_TAGS") && srcDom.includes("contenteditable") && srcDom.includes('ProseMirror') && srcDom.includes('wd-wc-grid') && srcDom.includes('wd-no-i18n'))
+
+
+// 批次 7：全量覆盖 + 英文排版 + 覆盖率门禁
+setLocale('en')
+const rc = spawnSync(process.execPath, [path.join(root, 'scripts/i18n-coverage.mjs'), '--json'], { encoding: 'utf8' })
+let cov = null; try { cov = JSON.parse(rc.stdout) } catch { /* ignore */ }
+const covMap = cov ? Object.fromEntries(cov.rows.map(r => [r.file, r])) : {}
+const coreGate = {
+  '19e-render-library.js': 85, '19d-render-materials.js': 70, '19g-render-lib-detail.js': 70,
+  '19ze-library-chats.js': 72, '11b-import-panel.js': 80, '19n-organize-board.js': 80,
+  '19na-board-plan-rich.js': 85, '19c-render-editor.js': 70, '19r-body-flow.js': 70,
+  '17-actions-export.js': 70, '19v-ai-chat.js': 75, '19a-render-shell.js': 80,
+  '19s-workflow-nav.js': 100, '20b-shortcuts.js': 100,
+}
+const covMiss = Object.entries(coreGate).filter(([f, min]) => !covMap[f] || covMap[f].pct < min)
+check('批次 7 覆盖率门禁：核心流程文件英文覆盖率达阈值（素材/大纲/章节/全稿/对话/壳层）',
+  !!cov && covMiss.length === 0 && covMap['19z-ai-workspace.js'] && covMap['19z-ai-workspace.js'].pct >= 55 &&
+  cov.rows.reduce((a, r) => a + r.covered, 0) / cov.rows.reduce((a, r) => a + r.total, 0) >= 0.55,
+  { covMiss: covMiss.map(([f, min]) => [f, covMap[f] && covMap[f].pct, min]), missingTotal: cov && cov.missingTotal })
+check('批次 7 动态规则：章节 / 计数 / 关联成果 / 已编辑',
+  translateText('第 3 章 · 引言') === 'Ch. 3 · 引言' && translateText('第 2 节') === 'Section 2' &&
+  translateText(' · 本章 4 处') === ' · 4 in this section' && translateText('5 条笔记') === '5 notes' &&
+  translateText('关联成果 3 ▾') === 'Linked artifacts 3 ▾' && translateText('问答 · 已编辑') === '问答 · edited',
+  [translateText('第 3 章 · 引言'), translateText(' · 本章 4 处'), translateText('5 条笔记')])
+check('批次 7 核心词条：素材 / 导入 / 大纲 / 注释 / 检查 / AI 审阅 / 导出 / 回收站',
+  t('导入中心') === 'Import center' && t('收件箱') === 'Inbox' && t('未归类') === 'Unlinked' &&
+  t('目标字数') === 'Target words' && t('写作要求') === 'Writing brief' && t('大纲体检') === 'Outline health' &&
+  t('编辑注释') === 'Edit comment' && t('重新生成') === 'Regenerate' && t('导出 Word') === 'Export Word' &&
+  t('合并单元格') === 'Merge cells' && t('文献') === 'References')
+const src01d = fs.readFileSync(path.join(root, 'src/client/01d-styles-paper-rich.js'), 'utf8')
+check('批次 7 英文排版：data-wd-lang=en 使用拉丁 UI / 衬线正文字体栈，收紧字距与窄屏内边距，弹窗同步字体',
+  src01d.includes('.wd-app[data-wd-lang="en"]') && src01d.includes('Segoe UI') &&
+  src01d.includes('Iowan Old Style') && src01d.includes('letter-spacing: 0') &&
+  src01d.includes('[data-narrow="1"] .wd-btn') && src01d.includes('html[lang="en"] .wd-modal'))
+const srcApi = fs.readFileSync(path.join(root, 'src/client/03-api.js'), 'utf8')
+check('批次 7 请求语言：api / postSse 携带 x-wd-lang，错误文案经 translateText 兜底翻译',
+  (srcApi.match(/x-wd-lang/g) || []).length >= 2 && srcApi.includes('translateText(msg ||'))
 
 console.log(`\n${fails ? `${fails} 项失败` : 'i18n ok'} / 共 ${total} 项`)
 process.exit(fails ? 1 : 0)

@@ -9342,6 +9342,20 @@ function cardsBeforeProjects(home) {
     tText.nodeValue === 'Writing log' && tBtn.childNodes[0].nodeValue === 'Settings' && tBtn.attrs.title === 'Back to Writing Desk home (projects)' &&
       tInput.attrs.placeholder === 'Search settings…' && tUser.nodeValue === '我的章节标题' && tEdit.childNodes[0].nodeValue === '写作记录' && tGrid.childNodes[0].nodeValue === '少',
     { text: tText.nodeValue, btn: tBtn.childNodes[0].nodeValue, title: tBtn.attrs.title, ph: tInput.attrs.placeholder })
+  client.setLocale('en')
+  const mkTx = v => ({ nodeType: 3, nodeValue: v })
+  const mkEl = (tag, kids, attrs) => ({ nodeType: 1, tagName: tag, childNodes: kids, getAttribute: k => (attrs && attrs[k]) || null, setAttribute: function (k, v) { this.attrs = this.attrs || {}; this.attrs[k] = v }, classList: { contains: () => false } })
+  const nGoal = mkTx('目标字数'), nImport = mkTx('导入中心'), nComment = mkTx('编辑注释'), nHealth = mkTx('大纲体检'), nInbox = mkTx('收件箱'), nDyn = mkTx('第 3 章 · 引言')
+  const bMerge = mkEl('BUTTON', [mkTx('合并单元格')], { title: '合并选中的多个单元格（先拖选多格）' })
+  const iChat = mkEl('INPUT', [], { placeholder: '搜索对话（标题 / 消息正文）…' })
+  const r7 = mkEl('DIV', [nGoal, nImport, nComment, nHealth, nInbox, nDyn, bMerge, iChat])
+  client.applyI18nDom(r7)
+  check('批次 7 展示层英文：素材 / 大纲 / 注释 / 检查 / 对话 / 导出核心短标签与动态章节名全部命中',
+    nGoal.nodeValue === 'Target words' && nImport.nodeValue === 'Import center' && nComment.nodeValue === 'Edit comment' &&
+      nHealth.nodeValue === 'Outline health' && nInbox.nodeValue === 'Inbox' && nDyn.nodeValue === 'Ch. 3 · 引言' &&
+      bMerge.childNodes[0].nodeValue === 'Merge cells' && bMerge.attrs.title === 'Merge selected cells (drag to select first)' &&
+      iChat.attrs.placeholder === 'Search chats (title / message text)…',
+    { g: nGoal.nodeValue, i: nImport.nodeValue, c: nComment.nodeValue, h: nHealth.nodeValue, dyn: nDyn.nodeValue, m: bMerge.attrs.title })
   client.setLocale('zh-CN')
 
   // 恢复
