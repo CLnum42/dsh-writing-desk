@@ -15,6 +15,7 @@
       object: null,
       scrollTop: 0,
       streamingText: '',
+      liveStick: true,
       expandedArtifactId: '',
       notice: '',
       lastReceipt: null,
@@ -80,6 +81,7 @@
       assistantV2State.object = null
       assistantV2State.scrollTop = 0
       assistantV2State.streamingText = ''
+      assistantV2State.liveStick = true
       assistantV2State.expandedArtifactId = ''
       assistantV2State.notice = ''
       assistantV2State.lastReceipt = null
@@ -450,12 +452,54 @@
       return { sourceType, sourceId: source.id, title: String(source.title || '来源').slice(0, 400), locator: '检索命中', excerpt, mode: 'retrieved', included: true }
     }
 
-    function assistantV2PaintLive() {
+    let awLivePaintFrame = 0
+
+    /** 列表是否贴底（用户上滚看历史时不抢滚动）。 */
+    function assistantV2ListStuck(list) {
+      if (!list) return true
+      const h = Number(list.scrollHeight), t = Number(list.scrollTop), c = Number(list.clientHeight)
+      if (!(h > 0) || !isFinite(h) || !isFinite(c)) return true
+      return h - t - c <= 40
+    }
+
+    function assistantV2PaintLiveNow() {
       if (!rootEl) return
       const el = rootEl.querySelector('.wd-aw-live-text')
-      if (el) el.textContent = assistantV2State.streamingText || ''
+      if (el) assistantV2FillMarkdown(el, assistantV2State.streamingText || '正在整理回答…', { streaming: true, citeMap: assistantV2LiveCiteMap() })
       const list = rootEl.querySelector('.wd-aw-list')
-      if (list) list.scrollTop = list.scrollHeight
+      if (list && assistantV2State.liveStick !== false) list.scrollTop = list.scrollHeight
+    }
+
+    /** 流式增量合并到下一帧再重绘（一帧最多一次），避免每个 delta 都重建 DOM。没有 rAF 的环境（测试）同步重绘。 */
+    function assistantV2PaintLive() {
+      if (typeof requestAnimationFrame !== 'function') { assistantV2PaintLiveNow(); return }
+      if (awLivePaintFrame) return
+      awLivePaintFrame = requestAnimationFrame(() => { awLivePaintFrame = 0; assistantV2PaintLiveNow() })
+    }
+
+    /** 流式期间的引用表：取最近一次回执的 included 候选。 */
+    function assistantV2LiveCiteMap() {
+      const r = assistantV2State.lastReceipt
+      const list = r && Array.isArray(r.candidates) ? r.candidates.filter(x => x && x.included === true) : []
+      const map = {}
+      list.forEach((x, i) => { map['R' + (Number(x.citeIndex) || (i + 1))] = x })
+      return map
+    }
+
+    /** 一条已保存消息的引用表：按 citeIndex（旧消息回退为 included 顺序）编号。 */
+    function assistantV2CiteMapFor(msg) {
+      const refs = Array.isArray(msg && msg.refs) ? msg.refs.filter(r => r && r.included === true) : []
+      const map = {}
+      refs.forEach((r, i) => { map['R' + (Number(r.citeIndex) || (i + 1))] = r })
+      return map
+    }
+
+    /** 消息正文节点：用户消息纯文本；助手回答按 Markdown 渲染（[R#] 引用占位在 B1-3 起替换为可点 chip）。 */
+    function assistantV2MessageTextNode(msg, isUser) {
+      const box = h('div', { class: 'wd-aw-text' + (isUser ? '' : ' wd-aw-md'), dataset: { awText: '1' } })
+      if (isUser) { box.textContent = String(msg.content || ''); return box }
+      assistantV2FillMarkdown(box, msg.content, { streaming: false, citeMap: assistantV2CiteMapFor(msg) })
+      return box
     }
 
     async function assistantV2Send() {
@@ -472,6 +516,7 @@
       st.error = ''
       st.notice = ''
       st.streamingText = ''
+      st.liveStick = true
       st.lastReceipt = null
       let session = assistantV2ActiveSession()
       render()
@@ -1693,7 +1738,7 @@
         !isUser && msg.model && msg.model.model ? h('span', { class: 'wd-aw-model-tag' }, msg.model.model) : null,
       ))
       if (msg.error) body.push(h('div', { class: 'wd-aw-msg-error' }, msg.error))
-      if (msg.content) body.push(h('div', { class: 'wd-aw-text' }, msg.content))
+      if (msg.content) body.push(assistantV2MessageTextNode(msg, isUser))
       if (!isUser && msg.content && !msg.error) {
         body.push(h('div', { class: 'wd-aw-msg-actions' },
           h('button', { class: 'wd-aw-msg-act', type: 'button', dataset: { awCopy: '1' }, title: '复制这条回答', onClick: () => assistantV2CopyMessage(msg) }, '复制'),
@@ -1788,7 +1833,7 @@
           const list = rootEl.querySelector('.wd-aw-list')
           if (list) {
             list.scrollTop = assistantV2State.scrollTop || 0
-            list.addEventListener('scroll', () => { assistantV2State.scrollTop = list.scrollTop }, { passive: true })
+            list.addEventListener('scroll', () => { assistantV2State.scrollTop = list.scrollTop; assistantV2State.liveStick = assistantV2ListStuck(list) }, { passive: true })
           }
         } catch { /* ignore */ }
       }, 0)
@@ -1872,7 +1917,7 @@
         if (st.busy === 'send') {
           list.appendChild(h('div', { class: 'wd-aw-msg is-assistant is-live' },
             h('div', { class: 'wd-aw-who' }, '助手', h('span', { class: 'wd-aw-model-tag' }, '正在生成')),
-            h('div', { class: 'wd-aw-text wd-aw-live-text' }, st.streamingText || '正在整理回答…'),
+            h('div', { class: 'wd-aw-text wd-aw-md wd-aw-live-text' }, st.streamingText || '正在整理回答…'),
           ))
         }
         body.push(list)

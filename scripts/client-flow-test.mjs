@@ -1179,6 +1179,7 @@ const factorySrc = `
     setShellOverlay, appPref, saveAppPrefs, focusEscHandler, migrateR6AssistantDefaultOn,
     ASSISTANT_PANE_LIMITS, ASSISTANT_OVERLAY_LIMITS, aiWidthPref, setAiWidth, aiPaneWidthPx, aiOverlayWidthPx, aiOverlayEditable,
     nudgeAiWidth, applyAiWidthChange, renderPaneSplitter, startAiOverlayResize, applyAiOverlayWidth, onAiOverlayHandleKey,
+    assistantV2FillMarkdown, assistantV2MessageTextNode, assistantV2PaintLive, assistantV2ListStuck, aiMarkdownNodes, renderChatMarkdown,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -5486,6 +5487,38 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && client.assistantV2State.lastReceipt && client.assistantV2State.lastReceipt.indexVersion === 'r4idx_mock_01'
       && !!host.querySelector('[data-aw-refs]') && host.querySelector('[data-aw-refs]').textContent.includes('采用 2 · 省略 1')
       && !!host.querySelector('[data-aw-evidence]'), afterSend.slice(-2))
+
+  // B1-2：助手回答按 Markdown 渲染（标题降级 / 粗体 / 表格 / 引用占位清理），用户消息保持纯文本
+  const mdNode = client.assistantV2MessageTextNode({ role: 'assistant', content: '## 修改建议\n\n先补 **证据** [R1]，再补一条不存在的 [R9]。\n\n| 位置 | 问题 |\n| --- | --- |\n| 第 2 段 | 重复 |', refs: [{ included: true, citeIndex: 1, id: 'r1' }] }, false)
+  check('B1-2：助手回答渲染 Markdown（h3 降级 / strong / 表格 / 无原始记号）',
+    mdNode.classList.contains('wd-aw-md') && !!mdNode.querySelector('h3') && textOf(mdNode.querySelector('h3')) === '修改建议'
+      && !!mdNode.querySelector('strong') && textOf(mdNode.querySelector('strong')) === '证据'
+      && !!mdNode.querySelector('table') && textOf(mdNode.querySelector('table')).includes('第 2 段')
+      && !textOf(mdNode).includes('**') && !textOf(mdNode).includes('##') && !textOf(mdNode).includes('|'), textOf(mdNode))
+  check('B1-2：引用占位 [R1] / [R9] 当前都清空（B1-3 再换成可点 chip）', mdNode.querySelectorAll('[data-cite]').length === 0)
+  const plainNode = client.assistantV2MessageTextNode({ role: 'user', content: '## 不是标题 **不渲染**' }, true)
+  check('B1-2：用户消息保持纯文本，不解析 Markdown', !plainNode.classList.contains('wd-aw-md') && !plainNode.querySelector('h3') && textOf(plainNode) === '## 不是标题 **不渲染**')
+  const sentBubble = host.querySelectorAll('.wd-aw-msg.is-assistant').slice(-1)[0]
+  check('B1-2：已渲染的助手消息带 wd-aw-md，正文不含 [R1] 原始标记', !!sentBubble && !!sentBubble.querySelector('.wd-aw-text.wd-aw-md') && textOf(sentBubble).includes('基于实际参考') && !textOf(sentBubble).includes('[R1]'), sentBubble && textOf(sentBubble))
+  // 流式刷新：无 rAF 环境同步重绘；列表贴底才吸底
+  client.assistantV2State.busy = 'send'
+  client.assistantV2State.streamingText = ''
+  client.render()
+  const liveBubble = host.querySelector('.wd-aw-live-text')
+  check('B1-2：发送中渲染 live 气泡（先占位，带 wd-aw-md）', !!liveBubble && liveBubble.classList.contains('wd-aw-md') && textOf(liveBubble).includes('正在整理回答'), liveBubble && textOf(liveBubble))
+  client.assistantV2State.streamingText = '## 流式中\n\n- 条目 **一**'
+  client.assistantV2State.liveStick = true
+  client.assistantV2PaintLive()
+  const livePainted = host.querySelector('.wd-aw-live-text')
+  check('B1-2：流式刷新同样按 Markdown 渲染', !!livePainted && !!livePainted.querySelector('h3') && !!livePainted.querySelector('strong') && !textOf(livePainted).includes('##') && textOf(livePainted).includes('流式中') && textOf(livePainted).includes('条目 一'), livePainted && textOf(livePainted))
+  client.assistantV2State.busy = ''
+  client.assistantV2State.streamingText = ''
+  client.render()
+  check('B1-2：贴底判断（无高度信息按贴底；离底 >40px 不贴底）',
+    client.assistantV2ListStuck(null) === true && client.assistantV2ListStuck({ scrollHeight: 0, scrollTop: 0, clientHeight: 0 }) === true
+      && client.assistantV2ListStuck({ scrollHeight: 500, scrollTop: 260, clientHeight: 200 }) === true
+      && client.assistantV2ListStuck({ scrollHeight: 500, scrollTop: 100, clientHeight: 200 }) === false)
+  client.assistantV2State.streamingText = ''
   const artifactCountBefore = client.assistantV2State.workspace.artifacts.length
   await client.assistantV2RunReport('section'); await sleep(10)
   await client.assistantV2RunReport('outline'); await sleep(10)

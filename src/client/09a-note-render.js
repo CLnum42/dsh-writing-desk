@@ -122,72 +122,14 @@
       return out
     }
 
-    /** 行内 Markdown（输入已转义）：`code`、**粗体**、*斜体*、[文字](http 链接)。 */
+    /** 行内 Markdown（输入已转义）：`code`、**粗体**、*斜体*、[文字](http 链接)。实现收在 shared/markdown-lite.js，与助手回答共用。 */
     function noteInlineMd(escaped) {
-      return escaped
-        .replace(/`([^`\n]+)`/g, '<code>$1</code>')
-        .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
-        .replace(/__([^_\n]+)__/g, '<strong>$1</strong>')
-        .replace(/(^|[^*\w])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>')
-        .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+      return mdLiteInline(escaped, false)
     }
 
-    /** 轻 Markdown → HTML 字符串（先转义再套行内规则，所以不会带进任意 HTML）。 */
+    /** 轻 Markdown → HTML 字符串（实现收在 shared/markdown-lite.js；笔记模式保持既有输出）。 */
     function markdownLiteToHtml(md) {
-      const lines = String(md || '').replace(/\r\n?/g, '\n').split('\n')
-      const out = []
-      let para = []
-      let quote = []
-      let list = null   // { type: 'ul' | 'ol', items: string[] }
-      let code = null   // 代码块行缓冲
-      const flushPara = () => { if (para.length) { out.push('<p>' + para.map(noteInlineMd).join('<br>') + '</p>'); para = [] } }
-      const flushQuote = () => { if (quote.length) { out.push('<blockquote>' + quote.map(noteInlineMd).join('<br>') + '</blockquote>'); quote = [] } }
-      const flushList = () => {
-        if (list) { out.push(`<${list.type}>` + list.items.map(i => '<li>' + noteInlineMd(i) + '</li>').join('') + `</${list.type}>`); list = null }
-      }
-      const flushAll = () => { flushPara(); flushQuote(); flushList() }
-      for (const rawLine of lines) {
-        const line = rawLine.replace(/\s+$/, '')
-        if (code !== null) {
-          if (/^\s*```/.test(line)) {
-            out.push('<pre><code>' + escapeNoteHtml(code.join('\n')) + '</code></pre>')
-            code = null
-          } else code.push(rawLine)
-          continue
-        }
-        if (/^\s*```/.test(line)) { flushAll(); code = []; continue }
-        if (!line.trim()) { flushAll(); continue }
-        let m
-        if ((m = /^(#{1,6})\s+(.*)$/.exec(line))) {
-          flushAll()
-          const level = Math.min(6, m[1].length + 0)
-          out.push(`<h${level}>` + noteInlineMd(escapeNoteHtml(m[2])) + `</h${level}>`)
-          continue
-        }
-        if (/^\s*(?:---+|\*\*\*+|___+)\s*$/.test(line)) { flushAll(); out.push('<hr>'); continue }
-        if ((m = /^\s*>\s?(.*)$/.exec(line))) {
-          flushPara(); flushList()
-          quote.push(noteInlineMd(escapeNoteHtml(m[1])))
-          continue
-        }
-        if ((m = /^\s*[-*+]\s+(.*)$/.exec(line))) {
-          flushPara(); flushQuote()
-          if (!list || list.type !== 'ul') { flushList(); list = { type: 'ul', items: [] } }
-          list.items.push(noteInlineMd(escapeNoteHtml(m[1])))
-          continue
-        }
-        if ((m = /^\s*\d+[.)]\s+(.*)$/.exec(line))) {
-          flushPara(); flushQuote()
-          if (!list || list.type !== 'ol') { flushList(); list = { type: 'ol', items: [] } }
-          list.items.push(noteInlineMd(escapeNoteHtml(m[1])))
-          continue
-        }
-        flushList(); flushQuote()
-        para.push(noteInlineMd(escapeNoteHtml(line.trim())))
-      }
-      if (code !== null) out.push('<pre><code>' + escapeNoteHtml(code.join('\n')) + '</code></pre>')
-      flushAll()
-      return out.join('')
+      return renderChatMarkdown(md, { mode: 'note' })
     }
 
     /** 把笔记正文渲染进给定容器（阅读视图）：优先用富文本文档，旧数据退回 Markdown / HTML。 */
