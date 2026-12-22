@@ -42,7 +42,7 @@ const CHAPTER_CONTINUE_SYSTEM = `你是一位严谨、专业的中文学术写�
 4. 引用标记紧跟在被引观点或数据所在的句子之后（通常放在句末标点前）。
 5. 使用学术、准确、凝练的中文（除非写作要求明确要求其他语言）。避免“本文将……”“承接上文”等空话套话。`
 
-export function buildChapterPrompt({ project, chapters, chapterId, notes, files, allowedRefs, instruction, mode = 'draft' }) {
+export function buildChapterPrompt({ project, chapters, chapterId, notes, files, allowedRefs, instruction, mode = 'draft', outline = '', lengthHint = 0 }) {
   const flat = flattenOutline(chapters || [])
   const curIndex = flat.findIndex(x => x.node.id === chapterId)
   const cur = curIndex >= 0 ? flat[curIndex] : null
@@ -150,11 +150,20 @@ export function buildChapterPrompt({ project, chapters, chapterId, notes, files,
   const planLine = planInfo
     ? `${planInfo.legacy ? '本节主旨（旧版设定）' : '本节规划'}（作者写作思路，只作规划参考，不是正文，不要照抄）：${clip(oneLine(planInfo.text), 600)}`
     : '本节规划：（未填写）'
+  // 批次 3 #6：起草卡里作者确认（可改）的段落提纲与本次篇幅要求；不传则与旧行为完全一致
+  const outlineText = clip(String(outline || '').trim(), 1500)
+  const outlineLine = outlineText
+    ? `【作者确认的段落提纲（按此顺序组织段落；不是正文，不要照抄）】\n${outlineText}`
+    : ''
+  const lengthWords = Math.max(0, Math.round(Number(lengthHint) || 0))
+  const lengthLine = lengthWords > 0 ? `【篇幅要求】约 ${lengthWords} 字（不要明显偏离）` : ''
 
   const prompt = [
     `【项目名称】${project?.name || ''}`,
     `【全书大纲】\n${outlineLines}`,
     `【当前章节】${cur.path.join(' / ')}\n${planLine}\n${reqLine}\n目标字数：${chapter.targetWords || 0} 字`,
+    outlineLine,
+    lengthLine,
     instruction ? `【补充指示】${instruction}` : '',
     prevTail ? `【上一部分结尾（仅供衔接参考，勿重复）】\n${clip(prevTail, 500)}` : '',
     isContinue ? `【本章已写正文（结尾部分，仅供衔接，不要重复或改写）】\n${draftTail || '（本章暂无正文，请直接开始撰写）'}` : '',
@@ -183,6 +192,9 @@ export function buildChapterPrompt({ project, chapters, chapterId, notes, files,
       scopeNodes: scope.length,
       inheritedRequirement: !!eff.inheritedFrom,
       planIncluded: !!planInfo,
+      outlineIncluded: !!outlineText,
+      outlineChars: outlineText.length,
+      lengthHint: lengthWords,
       requirementIncluded: !!eff.requirement,
       prevTailIncluded: !!prevTail,
       refsTotal: availableRefs.length,

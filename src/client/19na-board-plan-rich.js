@@ -388,27 +388,8 @@ function boardPlanBuildChrome(hit, sections) {
     title: '跳到 ③ 章节，进入这一节的正文编辑',
     onClick: () => boardPlanGoChapterBody(hit.node),
   }, ic('pen', 13), h('span', null, '章节正文'))
-  const aiPlanBtn = h('button', {
-    class: 'wd-btn wd-btn-sm wd-plan-ai-btn', type: 'button',
-    dataset: { aiAction: 'plan' },
-    title: 'AI 结合本节写作要求与关联材料生成规划建议（先预览，确认后写入；应用前自动建快照）',
-    onClick: e => {
-      try { e.stopPropagation() } catch { /* ignore */ }
-      const active = typeof boardPlanActiveEntry === 'function' ? boardPlanActiveEntry('board') : null
-      const targetId = (active && active.nodeId) || hit.node.id
-      if (typeof runAiPlanForChapter === 'function') runAiPlanForChapter(targetId)
-    },
-  }, ic('spark', 13), h('span', null, 'AI 规划'))
-  const outlineAuditBtn = h('button', {
-    class: 'wd-btn wd-btn-sm wd-plan-audit-btn', type: 'button',
-    dataset: { aiAction: 'outline-audit' },
-    title: '检查大纲与材料：哪些章节缺材料、哪些笔记可能挂错、相邻章节是否重复（只读）',
-    onClick: e => {
-      try { e.stopPropagation() } catch { /* ignore */ }
-      if (typeof runOutlineAudit === 'function') runOutlineAudit()
-    },
-  }, h('span', null, '检查大纲'))
-  // 顶行并为一行：保存/撤销/重做 + 专注（纯图标在左）｜ 格式工具条 ｜ AI 规划 / 检查大纲 ｜ 写作设定 ｜ 章节正文
+  // 顶行并为一行：保存/撤销/重做 + 专注（纯图标在左）｜ 格式工具条 ｜ 写作设定 ｜ 章节正文
+  // 批次 3（#13）：大纲是人的思考现场，不再常驻「AI 规划 / 检查大纲」按钮——需要时去助手的「任务 ▾」里对话（检查大纲 / AI 规划）
   const topbar = h('div', { class: 'wd-doc-toolbar wd-chapter-actions wd-plan-toolbar' },
     h('div', { class: 'wd-doc-toolbar-left wd-chapter-actions-left' },
       historyBar,
@@ -417,8 +398,6 @@ function boardPlanBuildChrome(hit, sections) {
     ),
     h('div', { class: 'wd-doc-toolbar-tools', dataset: { docTools: '1' } }, toolbar ? toolbar.el : null),
     h('span', { class: 'grow' }),
-    aiPlanBtn,
-    outlineAuditBtn,
     metaBtn,
     primaryBtn,
   )

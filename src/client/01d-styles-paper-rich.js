@@ -1535,6 +1535,17 @@ button.wd-ac-issue-main:focus-visible { outline: 2px solid var(--wd-accent-ring)
 .wd-aw-pinpick-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* ── B2-2：阅读申请卡片（wd-need）与续读标签 ── */
 .wd-aw-readtag { display: inline-flex; align-items: center; margin-bottom: var(--wd-s-u5); padding: 0 var(--wd-s-u6); border-radius: 999px; background: var(--wd-accent-soft); color: var(--wd-accent); font-size: var(--wd-fs-caption); line-height: 20px; }
+/* 批次 3 #1：续读回答下的可展开轻状态（已按需读取哪些材料 / 只读 / 字数预算） */
+.wd-aw-readstatus { margin: calc(-1 * var(--wd-s-u2)) 0 var(--wd-s-u6); font-size: var(--wd-fs-caption); color: var(--wd-text2); }
+.wd-aw-readstatus-sum { padding: var(--wd-s-1) var(--wd-s-u6); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-bg1); line-height: 1.6; color: var(--wd-text2); cursor: pointer; list-style: none; overflow-wrap: anywhere; }
+.wd-aw-readstatus-sum::-webkit-details-marker { display: none; }
+.wd-aw-readstatus-sum::before { content: '▸ '; color: var(--wd-text3); }
+.wd-aw-readstatus[open] .wd-aw-readstatus-sum::before { content: '▾ '; }
+.wd-aw-readstatus-sum:hover { border-color: var(--wd-border); color: var(--wd-text); }
+.wd-aw-readstatus-list { margin-top: var(--wd-s-1); padding: var(--wd-s-2) var(--wd-s-u6); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-bg); display: flex; flex-direction: column; gap: var(--wd-s-1); }
+.wd-aw-reads-row { display: flex; align-items: baseline; gap: var(--wd-s-u6); min-width: 0; line-height: 1.6; }
+.wd-aw-reads-title { flex: 1; min-width: 0; color: var(--wd-text); overflow-wrap: anywhere; }
+.wd-aw-reads-meta { flex: none; color: var(--wd-text3); font-size: var(--wd-fs-micro); white-space: nowrap; }
 .wd-aw-need { margin-top: var(--wd-s-u7); padding: var(--wd-s-u7); border: 1px solid var(--wd-accent-ring); border-radius: var(--wd-r-md); background: var(--wd-bg); }
 .wd-aw-need.is-done, .wd-aw-need.is-dismissed { border-color: var(--wd-border-soft); background: var(--wd-bg1); }
 .wd-aw-need-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--wd-s-2); flex-wrap: wrap; }

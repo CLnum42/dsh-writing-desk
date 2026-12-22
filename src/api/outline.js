@@ -653,6 +653,14 @@ export function createOutlineHandlers(shared) {
         allowedRefs = refs.filter(r => set.has(r.key))
       }
       const mode = body.mode === 'continue' ? 'continue' : 'draft'
+      // 批次 3 #6：起草卡可选字段（向后兼容：不传则与旧行为一致）
+      const outline = str(body.outline).trim().slice(0, 1500)
+      let lengthHint = 0
+      if (String(body.lengthHint) === 'target') lengthHint = Number(found.node.targetWords) || 0
+      else {
+        const n = Math.round(Number(body.lengthHint))
+        if (Number.isFinite(n) && n > 0) lengthHint = Math.max(100, Math.min(4000, n))
+      }
       const built = buildChapterPrompt({
         project,
         chapters,
@@ -662,6 +670,8 @@ export function createOutlineHandlers(shared) {
         allowedRefs,
         instruction: str(body.instruction),
         mode,
+        outline,
+        lengthHint,
       })
       const stats = {
         ...built.stats,

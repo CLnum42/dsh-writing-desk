@@ -101,6 +101,8 @@
       }
       const bits = []
       if (m.planIncluded) bits.push('本节规划 ✓')
+      if (m.outlineIncluded) bits.push('作者提纲 ✓')
+      if (m.lengthHint) bits.push(`约 ${m.lengthHint} 字`)
       if (m.requirementIncluded) bits.push(m.inheritedRequirement ? '写作要求（继承）✓' : '写作要求 ✓')
       if (m.prevTailIncluded) bits.push('前一节结尾 ✓')
       bits.push(`关联笔记 ${m.notesSent || 0}/${m.notesTotal || 0}${m.notesTitledOnly ? `（${m.notesTitledOnly} 条仅标题）` : ''}`)
@@ -109,6 +111,8 @@
       bits.push(`模型 ${model}`)
       lines.push(`章节：${p.chapterTitle || '未命名章节'}`)
       lines.push(`本节规划：${m.planIncluded ? '已带入' : '未填写（未带入）'}`)
+      if (m.outlineIncluded) lines.push(`作者确认的段落提纲：已带入（${m.outlineChars || 0} 字）`)
+      if (m.lengthHint) lines.push(`篇幅要求：约 ${m.lengthHint} 字`)
       lines.push(`写作要求：${m.requirementIncluded ? (m.inheritedRequirement ? '继承自上级要求' : '已填写') : '未填写'}`)
       lines.push(`上一部分结尾：${m.prevTailIncluded ? '已带入（仅作衔接参考）' : '无'}`)
       lines.push(`关联笔记：送入 ${m.notesSent || 0}/${m.notesTotal || 0} 条${m.notesTitledOnly ? `；因篇幅预算另有 ${m.notesTitledOnly} 条仅列标题` : ''}`)
@@ -263,9 +267,11 @@
       }
       const prev = opts.regenerate ? snapshotPrev(S.transient.preview) : null
       S.transient.previewMin = false
+      const outline = String(opts.outline || '').trim().slice(0, 1500)
+      const lengthHint = opts.lengthHint ? String(opts.lengthHint) : ''
       S.transient.preview = {
         kind: 'generate', mode, chapterId, chapterTitle: hit.node.title, text: '', streaming: true, error: null, issues: [], wordCount: 0,
-        instruction: opts.instruction || '', prev, showPrev: false, final: null,
+        instruction: opts.instruction || '', outline, lengthHint, prev, showPrev: false, final: null,
         context: null, modelLabel: aiModelLabel(), diffView: 'split',
       }
       S.transient.abort = new AbortController()
@@ -273,6 +279,7 @@
       try {
         await postSse(`/projects/${S.data.project.id}/chapters/${chapterId}/generate`, {
           provider: S.ui.model.provider, model: S.ui.model.model, mode, instruction: opts.instruction || '',
+          ...(outline ? { outline } : {}), ...(lengthHint ? { lengthHint } : {}),
         }, S.transient.abort.signal, evt => {
           if (!S.transient.preview) return
           if (evt.type === 'start') {
@@ -401,7 +408,7 @@
       const p = S.transient.preview
       if (!p || p.streaming) return
       if (p.kind === 'generate') {
-        startGenerate(p.chapterId, { mode: p.mode, instruction: p.instruction, regenerate: true })
+        startGenerate(p.chapterId, { mode: p.mode, instruction: p.instruction, outline: p.outline || '', lengthHint: p.lengthHint || '', regenerate: true })
       } else {
         const sel = { chapterId: p.chapterId, start: p.start, end: p.end, text: p.selection, draft: p.draftAtRequest }
         reviseSelection(p.mode === 'polish' ? 'polish' : 'revise', { regenerate: true, sel, instruction: p.instruction, preset: p.preset || '' })

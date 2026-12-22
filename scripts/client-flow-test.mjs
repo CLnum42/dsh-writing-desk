@@ -565,6 +565,15 @@ function makeFetch() {
       const q = String((body.messages || []).slice(-1)[0]?.content || '')
       if (body.mode === 'workspace') {
         const refs = Array.isArray(body.references) ? body.references : []
+        if (q.includes('【need-ghost】')) {
+          const raw = '初步判断：这里需要核对一条读不到的材料。\n```wd-need\n' + JSON.stringify({ read: [{ kind: 'note', id: 'ghost', locator: '' }], question: '需要核对读不到的材料' }) + '\n```'
+          const display = '初步判断：这里需要核对一条读不到的材料。'
+          return sseResponse([
+            { type: 'start', mode: 'workspace', sources: refs },
+            { type: 'delta', text: raw },
+            { type: 'done', text: raw, displayText: display, requests: [{ kind: 'note', id: 'ghost', locator: '', question: '需要核对读不到的材料' }], requestQuestion: '需要核对读不到的材料', sources: refs },
+          ])
+        }
         if (q.includes('【need】')) {
           const raw = '初步判断：这里还需要核对原笔记。\n```wd-need\n' + JSON.stringify({ read: [{ kind: 'note', id: 'n1', locator: '关键段' }, { kind: 'chapter', id: 'ghost', locator: '' }], question: '需要核对笔记原文' }) + '\n```'
           const display = '初步判断：这里还需要核对原笔记。'
@@ -615,6 +624,23 @@ function makeFetch() {
       server.aiThreadWrites = server.aiThreadWrites || []
       server.aiThreadWrites.push(JSON.parse(JSON.stringify(body)))
       return json({ ok: true, key: body.key, saved: !!(body.messages && body.messages.length), messageCount: (body.messages || []).length, threadCount: rest.length })
+    }
+    const genHit = p.match(/^\/projects\/p1\/chapters\/([\w-]+)\/generate$/)
+    if (genHit && method === 'POST') {
+      server.genCalls = server.genCalls || []
+      server.genCalls.push({ chapterId: genHit[1], body: JSON.parse(JSON.stringify(body || {})) })
+      const txt = 'AI 初稿第一段。\n\nAI 初稿第二段。'
+      return sseResponse([
+        { type: 'start', chapterId: genHit[1], model: (body && body.model) || '', mode: (body && body.mode) || 'draft', scope: {
+          notesTotal: 1, notesSent: 1, notesTitledOnly: 0, filesTotal: 0, filesSent: 0, filesOther: 0, filesSkipped: 0,
+          refsTotal: 2, refsRestricted: false, refsPoolTotal: 2, planIncluded: true, requirementIncluded: false, inheritedRequirement: false,
+          prevTailIncluded: false, outlineIncluded: !!(body && body.outline && String(body.outline).trim()), outlineChars: (body && body.outline) ? String(body.outline).trim().length : 0,
+          lengthHint: Number(body && body.lengthHint) === Number(body && body.lengthHint) && Number(body && body.lengthHint) > 0 && body.lengthHint !== 'target' ? Math.round(Number(body.lengthHint)) : 0,
+          targetWords: 0, draftChars: 0,
+        } },
+        { type: 'delta', text: txt },
+        { type: 'done', text: txt, wordCount: 28, issues: [] },
+      ])
     }
     if (method === 'POST' && p === '/projects/p1/revise') {
       if (body.stream === false) return json({ text: '改写后的原句' })
@@ -1381,8 +1407,7 @@ const factorySrc = `
     openExportModal, openImportPreview, analyzeImportFile,
     applyPreview, runSectionAudit, diffDisplayTokens, citationDeltaStats, previewSelectionStale,
     previewContextInfo, aiChapterContextInfo, previewCountLabel, citationKeyCounts, closeMenus, buildRichSelBar,
-    runAiPlanForChapter, executeAiPlanGeneration, applyAiPlanToChapter, planPreserveNoteRefs,
-    runOutlineAudit, executeOutlineAudit, runManuscriptAudit, executeManuscriptAudit, filterManuscriptIssues,
+    runManuscriptAudit, executeManuscriptAudit, filterManuscriptIssues,
     buildManuscriptTriggerButton, runNoteLinkSuggest, executeNoteLinkSuggest, applyNoteLinkSuggestions,
     runNoteClassifySuggest, executeNoteClassifySuggest, applyClassifySuggestions,
     generateNoteKeypoints, noteAiKeypoints, noteAiKeypointsStale,
@@ -1563,7 +1588,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const ctxInfo = client.aiChapterContextInfo('c1')
   check('P0 浮层本次参考：统计本节及下级挂接笔记与可用文献', !!ctxInfo && ctxInfo.notesTotal === 1 && ctxInfo.refsTotal === 2, ctxInfo)
 
-  // 章节页打开 AI 浮层：已有正文时主按钮是「从文末续写」，另有「重写本章」「检查本节」与本次参考；浮层内不再放模型下拉
+  // 批次 3 #6：AI 起草卡（续写态）——主按钮「续写预览」+ 次按钮「重写全节…」，无「检查本节」；模型下拉在卡头；材料芯片可点开
   S.ui.mode = 'write'
   S.ui.selectedChapterId = 'c2'
   S.transient.preview = null
@@ -1573,10 +1598,28 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   fire(trigger, 'click', { target: trigger, currentTarget: trigger })
   await sleep(5)
   let pop = doc.body.querySelector('.wd-aipop')
-  check('P0 AI 浮层：已有正文时给出「从文末续写 / 重写本章 / 检查本节」',
-    !!pop && !!btnByText(pop, '从文末续写') && !!btnByText(pop, '重写本章') && !!btnByText(pop, '检查本节')
-      && btnByText(pop, '从文末续写').classList.contains('wd-btn-primary'), pop && textOf(pop))
-  check('P0 AI 浮层：去掉重复模型下拉，显示当前模型与本次参考', !!pop && !pop.querySelector('.wd-model-select') && textOf(pop).includes('模型：Mock Fast') && !!pop.querySelector('.wd-aipop-context'), pop && textOf(pop))
+  check('P0 起草卡（已有正文）：主按钮「续写预览」+ 次按钮「重写全节…」，不再有「检查本节」',
+    !!pop && pop.classList.contains('wd-draftcard')
+      && !!btnByText(pop, '续写预览') && btnByText(pop, '续写预览').classList.contains('wd-btn-primary')
+      && !!btnByText(pop, '重写全节…') && !btnByText(pop, '检查本节') && !btnByText(pop, '从文末续写')
+      && textOf(pop).includes('起草 · 第二章'), pop && textOf(pop))
+  check('P0 起草卡：卡头模型下拉替代旧「本次参考」明细，材料芯片含笔记/文献/目标与缺规划入口',
+    !!pop && !!pop.querySelector('.wd-dc-model') && !pop.querySelector('.wd-model-select') && !pop.querySelector('.wd-aipop-context')
+      && pop.querySelector('.wd-dc-model').value !== ''
+      && !!pop.querySelector('[data-dc-chip="notes"]') && textOf(pop.querySelector('[data-dc-chip="notes"]')).includes('笔记 0 条')
+      && !!pop.querySelector('[data-dc-chip="refs"]') && textOf(pop.querySelector('[data-dc-chip="refs"]')).includes('文献 2 篇')
+      && !!pop.querySelector('[data-dc-chip="target"]') && textOf(pop.querySelector('[data-dc-chip="target"]')).includes('未设目标')
+      && !!pop.querySelector('[data-dc-plan-gap]') && textOf(pop.querySelector('[data-dc-plan-gap]')).includes('去 ② 大纲补两句')
+      && !!pop.querySelector('.wd-dc-mats') && !!pop.querySelector('.wd-dc-mats-list')
+      && textOf(pop).includes('先在预览里确认'),
+    pop && textOf(pop))
+  const dcOutline2 = pop.querySelector('[data-dc-outline]')
+  check('P0 起草卡（续写）：提纲不预填、placeholder 提示「接下来写什么」；篇幅默认约 800 字；引证开关默认开',
+    !!dcOutline2 && dcOutline2.value === '' && String(dcOutline2.placeholder).includes('接下来写什么')
+      && pop.querySelector('[data-dc-length]').value === '800'
+      && pop.querySelector('[data-dc-cite]').checked === true
+      && textOf(pop.querySelector('.wd-dc-cite')).includes('只用项目文献池的引用'),
+    dcOutline2 && dcOutline2.value)
   const ins2 = pop.querySelector('.wd-ai-instruction')
   ins2.value = '术语统一'
   fire(ins2, 'input', { target: ins2 })
@@ -1584,7 +1627,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   fire(trigger, 'click', { target: trigger, currentTarget: trigger })
   await sleep(5)
 
-  // 切到另一章：补充要求不串章；空章主按钮为生成初稿、续写禁用
+  // 切到 c3：补充要求不串章
   S.ui.selectedChapterId = 'c3'
   client.render()
   await sleep(5)
@@ -1595,6 +1638,15 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('P0 切章后不带上上一章的补充要求', !!pop && pop.querySelector('.wd-ai-instruction').value === '', pop && pop.querySelector('.wd-ai-instruction').value)
   fire(trigger3, 'click', { target: trigger3, currentTarget: trigger3 })
   await sleep(5)
+
+  // 空章（带规划与目标字数）：提纲自动带入规划要点且可改；主按钮唯一「生成预览」；选 800 字 + 关引证 → 请求携带 outline/lengthHint/不引证说明
+  const c1Seed = S.data.outline.find(x => x.id === 'c1')
+  const oldPlanC1 = c1Seed.plan
+  const oldTargetC1 = c1Seed.targetWords
+  c1Seed.plan = '先交代研究背景。再说明研究问题。最后点出研究方法。'
+  c1Seed.targetWords = 1200
+  S.transient.aiPopOutline = ''
+  S.transient.aiPopOutlineChapterId = ''
   S.ui.selectedChapterId = 'c1'
   client.render()
   await sleep(5)
@@ -1602,10 +1654,62 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   fire(trigger1, 'click', { target: trigger1, currentTarget: trigger1 })
   await sleep(5)
   pop = doc.body.querySelector('.wd-aipop')
-  check('P0 空章 AI 浮层：主按钮为「生成初稿」，续写禁用',
-    !!pop && !!btnByText(pop, '生成初稿') && btnByText(pop, '生成初稿').classList.contains('wd-btn-primary')
-      && !!btnByText(pop, '续写') && btnByText(pop, '续写').disabled === true, pop && textOf(pop))
-  fire(trigger1, 'click', { target: trigger1, currentTarget: trigger1 })
+  const dcOutline1 = pop && pop.querySelector('[data-dc-outline]')
+  check('P0 空章起草卡：主按钮为「生成预览」且唯一（无续写 / 重写按钮、无检查本节）',
+    !!pop && !!btnByText(pop, '生成预览') && btnByText(pop, '生成预览').classList.contains('wd-btn-primary')
+      && !pop.querySelector('[data-dc-rewrite]') && !btnByText(pop, '续写预览') && !btnByText(pop, '检查本节'),
+    pop && textOf(pop))
+  check('P0 空章起草卡：本节规划整理成编号要点自动带入提纲，芯片显示规划 ✓ 与目标字数，篇幅默认跟随目标',
+    !!dcOutline1 && dcOutline1.value.includes('1. 先交代研究背景') && dcOutline1.value.includes('3. 最后点出研究方法')
+      && !!pop.querySelector('[data-dc-chip="plan"]') && textOf(pop.querySelector('[data-dc-chip="plan"]')).includes('规划 ✓')
+      && textOf(pop.querySelector('[data-dc-chip="target"]')).includes('目标 1200 字')
+      && pop.querySelector('[data-dc-length]').value === 'target'
+      && textOf(pop.querySelector('[data-dc-length]')).includes('跟随目标（1200 字）')
+      && !pop.querySelector('[data-dc-plan-gap]'),
+    dcOutline1 && dcOutline1.value)
+  // 改一句提纲、补充要求、选 800 字、关引证开关 → 生成预览
+  dcOutline1.value = '1. 只写一段\n2. 再写一段'
+  fire(dcOutline1, 'input', { target: dcOutline1 })
+  const req1 = pop.querySelector('.wd-ai-instruction')
+  req1.value = '少用长句'
+  fire(req1, 'input', { target: req1 })
+  const len1 = pop.querySelector('[data-dc-length]')
+  len1.value = '800'
+  fire(len1, 'change', { target: len1 })
+  const cite1 = pop.querySelector('[data-dc-cite]')
+  cite1.checked = false
+  fire(cite1, 'change', { target: cite1 })
+  const genBefore = (server.genCalls || []).length
+  const prim1 = pop.querySelector('[data-dc-primary]')
+  fire(prim1, 'click', { target: prim1, currentTarget: prim1 })
+  await sleep(80)
+  const genLast = (server.genCalls || [])[genBefore]
+  check('P0 起草卡提交：POST /chapters/c1/generate 带 mode=draft、outline（改后提纲）、lengthHint=800、补充要求与「不插引用标记」说明，浮层关闭',
+    !!genLast && genLast.chapterId === 'c1' && genLast.body.mode === 'draft'
+      && genLast.body.outline === '1. 只写一段\n2. 再写一段'
+      && genLast.body.lengthHint === '800'
+      && String(genLast.body.instruction).includes('少用长句') && String(genLast.body.instruction).includes('不要插入任何 [[cite:')
+      && !doc.body.querySelector('.wd-aipop'), genLast)
+  const pv6 = S.transient.preview
+  check('P0 起草卡生成后进入预览：保存 outline/lengthHint 供「重新生成」复用，预览上下文列出作者提纲与篇幅',
+    !!pv6 && pv6.kind === 'generate' && pv6.chapterId === 'c1' && pv6.streaming === false
+      && pv6.outline === '1. 只写一段\n2. 再写一段' && pv6.lengthHint === '800'
+      && String(pv6.text).includes('AI 初稿第一段')
+      && !!pv6.context && pv6.context.outlineIncluded === true && pv6.context.lengthHint === 800,
+    pv6 && { outline: pv6.outline, lengthHint: pv6.lengthHint, context: pv6.context, text: pv6.text })
+  const pvInfo6 = client.previewContextInfo({ context: pv6 && pv6.context, modelLabel: 'Mock Fast', chapterTitle: '第一章' })
+  check('P0 预览上下文信息：作者提纲 ✓ 与「约 800 字」进入摘要与明细',
+    !!pvInfo6 && pvInfo6.summary.includes('作者提纲 ✓') && pvInfo6.summary.includes('约 800 字')
+      && pvInfo6.lines.some(l => l.includes('作者确认的段落提纲')) && pvInfo6.lines.some(l => l.includes('篇幅要求：约 800 字')),
+    pvInfo6)
+  S.transient.preview = null
+  c1Seed.plan = oldPlanC1
+  c1Seed.targetWords = oldTargetC1
+  S.transient.aiPopOutline = ''
+  S.transient.aiPopOutlineChapterId = ''
+  S.transient.aiInstruction = ''
+  S.transient.aiInstructionChapterId = ''
+  client.render()
   await sleep(5)
 
   // 选区浮条：保留润色，新增「AI 改写」预设菜单（更学术 / 压缩 / 扩写 / 加强论证 / 改善衔接 / 按要求修订）
@@ -4387,109 +4491,30 @@ function cardsBeforeProjects(home) {
     server.snapshots = {}
     delete server.planCalls; delete server.outlineAuditCalls; delete server.manuscriptAuditCalls; delete server.linkSuggestCalls
 
-    // ── ② 大纲：顶栏入口 + AI 规划弹窗（输入 → 预览 → 确认才写入；替换保留 note_ref；可撤销） ──
+    // ── ② 大纲（批次 3 #13）：工具栏不再放「AI 规划 / 检查大纲」常驻按钮；能力收进助手任务（对话 + 成果卡），后端接口保留 ──
     Object.assign(S.ui, { mode: 'library', libTab: 'notes', noteView: 'board', selectedChapterId: 'c2', orgPicked: true, libDetail: null, dockNote: null })
     client.render()
     await sleep(40)
     const planToolbar = rootP1.querySelector('.wd-plan-toolbar')
-    const planAiBtn = rootP1.querySelector('.wd-plan-ai-btn')
-    const planAuditBtn = rootP1.querySelector('.wd-plan-audit-btn')
-    check('P1 ② 大纲顶栏：规划工具条带「AI 规划」与「检查大纲」按钮（位于写作设定 / 章节正文之前）',
-      !!planToolbar && !!planAiBtn && !!planAuditBtn && textOf(planAiBtn).includes('AI 规划') && textOf(planAuditBtn).includes('检查大纲')
-        && planAiBtn.dataset.aiAction === 'plan' && planAuditBtn.dataset.aiAction === 'outline-audit',
+    check('#13 ② 大纲顶栏：不再有「AI 规划 / 检查大纲」按钮，只留写作设定 / 章节正文等人工入口',
+      !!planToolbar
+        && !rootP1.querySelector('.wd-plan-ai-btn') && !rootP1.querySelector('.wd-plan-audit-btn')
+        && !btnByText(planToolbar, 'AI 规划') && !btnByText(planToolbar, '检查大纲')
+        && !!planToolbar.querySelector('.wd-plan-setting-btn') && !!planToolbar.querySelector('.wd-plan-goto-btn'),
       planToolbar && Array.from(planToolbar.children).map(x => x.className + ':' + textOf(x)))
-    check('P1 ② 旧入口清理：大纲页不再有「AI 相关性排序 / 核心观点」按钮',
-      !btnByText(rootP1, 'AI 相关性排序') && !btnByText(rootP1, '核心观点') && !rootP1.querySelector('.wd-board-rank-ai, .wd-insight-btn'))
-    if (planAiBtn) fire(planAiBtn, 'click', { target: planAiBtn })
-    await sleep(15)
-    let planModal = doc.body.querySelector('.wd-modal')
-    check('P1 AI 规划：先打开输入态弹窗（可填补充要求），尚未发起生成',
-      !!planModal && textOf(planModal).includes('AI 规划') && !!planModal.querySelector('[data-ai-plan-instruction]')
-        && !!planModal.querySelector('[data-ai-plan-action="generate"]') && (server.planCalls || []).length === 0
-        && textOf(planModal).includes('现有规划（只作参考）') && textOf(planModal).includes('旧规划'),
-      planModal && textOf(planModal).slice(0, 240))
-    if (planModal) {
-      const ins = planModal.querySelector('[data-ai-plan-instruction]')
-      ins.value = '突出文献综述'
-      fire(ins, 'input', { target: ins })
-      const puts0 = countPuts(); const vers0 = countVers()
-      const gen = planModal.querySelector('[data-ai-plan-action="generate"]')
-      fire(gen, 'click', { target: gen })
-      await sleep(80)
-      planModal = doc.body.querySelector('.wd-modal')
-      const pv = planModal && planModal.querySelector('[data-ai-plan-preview]')
-      const call0 = (server.planCalls || [])[0]
-      check('P1 AI 规划：请求 /chapters/c2/plan 并带入 provider/model/补充要求',
-        !!call0 && call0.chapterId === 'c2' && call0.body.provider === 'mock' && call0.body.model === 'mock-fast' && call0.body.instruction === '突出文献综述', call0)
-      check('P1 AI 规划：生成后进入可编辑预览（含应用方式与本次参考），生成阶段不写入、不建版本',
-        !!pv && String(pv.value).includes('本节规划') && !!planModal.querySelector('[data-ai-plan-apply="replace"]')
-          && !!planModal.querySelector('[data-ai-plan-apply="append"]') && textOf(planModal).includes('确认前不会写入')
-          && !!planModal.querySelector('.wd-plan-ai-context') && countPuts() === puts0 && countVers() === vers0,
-        { value: pv && pv.value, puts: countPuts() - puts0, vers: countVers() - vers0, text: planModal && textOf(planModal).slice(0, 260) })
-      if (pv) { pv.value = '## 修改后的规划\n先综述，再比较。'; fire(pv, 'input', { target: pv }) }
-      check('P1 AI 规划：预览稿可直接修改并更新字数', !!planModal && textOf(planModal).includes('字') && String(pv.value).includes('先综述'))
-      server.outline = clone(S.data.outline)
-      const puts1 = countPuts(); const vers1 = countVers()
-      const rep = planModal.querySelector('[data-ai-plan-apply="replace"]')
-      fire(rep, 'click', { target: rep })
-      await sleep(140)
-      const c2n = S.data.outline[1]
-      const beforePlanCalls = (server.versionCalls || []).slice(vers1)
-      check('P1 AI 规划：点「替换本节规划」前自动建 before-plan 快照并保存大纲',
-        beforePlanCalls.some(c => c.reason === 'before-plan') && countPuts() > puts1, beforePlanCalls)
-      check('P1 AI 规划：替换后写入修改后的规划，并保留原有 note_ref / noteIds（不丢笔记挂接）',
-        String(c2n.plan).includes('先综述，再比较') && !String(c2n.plan).includes('旧规划')
-          && (c2n.noteIds || []).includes('n1') && docRefIds(c2n.planDoc).includes('n1'),
-        { plan: c2n.plan, noteIds: c2n.noteIds, refs: docRefIds(c2n.planDoc) })
-      check('P1 AI 规划：应用成功后关闭预览弹窗并提示「原有笔记链接已保留」+ 可撤销',
-        !doc.body.querySelector('.wd-modal') && textOf(doc.body).includes('已替换本节规划') && textOf(doc.body).includes('原有笔记链接已保留')
-          && [...doc.body.querySelectorAll('.wd-toast')].some(t => textOf(t).includes('替换本节规划') && t.querySelector('.wd-toast-btn')),
-        textOf(doc.body).slice(-260))
-      const planToast = [...doc.body.querySelectorAll('.wd-toast')].reverse().find(t => textOf(t).includes('替换本节规划'))
-      const planUndo = planToast && planToast.querySelector('.wd-toast-btn')
-      if (planUndo) { fire(planUndo, 'click', { target: planUndo }); await sleep(140) }
-      check('P1 AI 规划：点撤销恢复到应用前快照（旧规划回来，笔记挂接仍在）',
-        String(S.data.outline[1].plan || '').includes('旧规划') && (S.data.outline[1].noteIds || []).includes('n1'),
-        { plan: S.data.outline[1].plan, noteIds: S.data.outline[1].noteIds })
-      // 追加模式：保留旧规划正文并追加新内容，同样先快照
-      if (typeof client.applyAiPlanToChapter === 'function') {
-        server.outline = clone(S.data.outline)
-        const vAppend = countVers()
-        await client.applyAiPlanToChapter('c2', '追加一条：补充结论。', 'append')
-        await sleep(40)
-        check('P1 AI 规划：追加到末尾保留原规划正文，并同样建 before-plan 快照',
-          String(S.data.outline[1].plan).includes('旧规划') && String(S.data.outline[1].plan).includes('追加一条：补充结论')
-            && (server.versionCalls || []).slice(vAppend).some(c => c.reason === 'before-plan')
-            && (S.data.outline[1].noteIds || []).includes('n1'),
-          { plan: S.data.outline[1].plan, versions: (server.versionCalls || []).slice(vAppend) })
-      }
-    }
-
-    // ── ② 检查大纲与材料：只读、删除实体被过滤、可定位 ──
-    client.render()
-    await sleep(30)
-    const auditBtn2 = rootP1.querySelector('.wd-plan-audit-btn')
-    const putsAudit = countPuts(); const versAudit = countVers()
-    if (auditBtn2) fire(auditBtn2, 'click', { target: auditBtn2 })
-    await sleep(90)
-    const oaModal = doc.body.querySelector('.wd-modal')
-    const oaItems = oaModal ? oaModal.querySelectorAll('.wd-audit-item') : []
-    check('P1 检查大纲：请求 /outline/audit（只读），过滤已删除章节/笔记后显示 3 条问题',
-      (server.outlineAuditCalls || []).length === 1 && server.outlineAuditCalls[0].provider === 'mock'
-        && oaItems.length === 3 && !textOf(oaModal).includes('已删除'), { calls: server.outlineAuditCalls && server.outlineAuditCalls.length, n: oaItems.length, text: oaModal && textOf(oaModal).slice(0, 260) })
-    check('P1 检查大纲：显示空材料 / 笔记可能挂错（带笔记名）/ 相邻主题重复，并提供定位与查看笔记',
-      !!oaModal && !!oaModal.querySelector('.wd-audit-item[data-audit-kind="empty-material"]')
-        && textOf(oaModal.querySelector('.wd-audit-item[data-audit-kind="wrong-link"]') || oaModal).includes('未归类 A')
-        && !!oaModal.querySelector('.wd-audit-item[data-audit-kind="duplicate-topic"]')
-        && !!btnByText(oaModal, '定位章节') && !!btnByText(oaModal, '查看笔记')
-        && textOf(oaModal).includes('只读检查'),
-      oaModal && textOf(oaModal).slice(0, 320))
-    check('P1 检查大纲：只读，不改大纲、不建版本', countPuts() === putsAudit && countVers() === versAudit, { puts: countPuts() - putsAudit, vers: countVers() - versAudit })
-    const locBtn = oaModal && oaModal.querySelector('[data-outline-locate="c2"]')
-    if (locBtn) { fire(locBtn, 'click', { target: locBtn }); await sleep(80) }
-    check('P1 检查大纲：点「定位章节」关闭弹窗并回到 ② 大纲选中对应章节',
-      !doc.body.querySelector('.wd-modal') && client.currentSeg() === 'organize' && S.ui.selectedChapterId === 'c2',
-      { modal: !!doc.body.querySelector('.wd-modal'), seg: client.currentSeg(), sel: S.ui.selectedChapterId })
+    check('#13 旧入口清理：大纲页不再有「AI 相关性排序 / 核心观点」，脚本里不再有 AI 规划 / 大纲检查弹窗入口',
+      !btnByText(rootP1, 'AI 相关性排序') && !btnByText(rootP1, '核心观点') && !rootP1.querySelector('.wd-board-rank-ai, .wd-insight-btn')
+        && typeof client.runAiPlanForChapter === 'undefined' && typeof client.runOutlineAudit === 'undefined')
+    const wsSrc13 = fs.readFileSync(path.join(dir, '19z-ai-workspace.js'), 'utf8')
+    const orgSrc13 = fs.readFileSync(path.join(dir, '19n-organize-board.js'), 'utf8')
+    check('#13 助手任务仍保留「检查大纲」「AI 规划」（唯一 AI 入口），服务端接口保留给助手任务',
+      /id: 'outline', label: '检查大纲'/.test(wsSrc13)
+        && /id: 'plan', label: 'AI 规划'/.test(wsSrc13)
+        && /assistantV2RunReport\('outline'\)/.test(wsSrc13)
+        && /assistantV2RunPlan\(\)/.test(wsSrc13)
+        && /buildOutlineAuditPrompt/.test(fs.readFileSync(path.join(root, 'src/prompts.js'), 'utf8')))
+    check('#13 ② 右栏体检只保留本地确定性项（不调 AI、无 AI 按钮）',
+      !/runOutlineAudit|wd-board-health-aibtn/.test(orgSrc13))
 
     // ── ④ 全文 AI 统稿：只读审查、筛选、引文校验、问题转修订入口 ──
     S.ui.mode = 'body'
@@ -6053,8 +6078,10 @@ function cardsBeforeProjects(home) {
 {
   const oldPref = client.appPref('assistantWorkspaceV2', false)
   const oldRetain = client.appPref('aiRetainChats', true)
+  const oldAutoRead = client.appPref('assistantAutoRead', true)
   const oldAiWorkspace = server.aiWorkspace
-  client.saveAppPrefs({ assistantWorkspaceV2: true, aiRetainChats: true })
+  // 这段测「关掉自动读取 → 回到阅读申请确认卡」的手动路径（默认自动读取见下一块）
+  client.saveAppPrefs({ assistantWorkspaceV2: true, aiRetainChats: true, assistantAutoRead: false })
   server.aiWorkspace = {
     schema: 1, revision: 1, activeSessionId: 's_r4', updatedAt: '2026-12-21T22:00:00.000Z',
     sessions: [{ id: 's_r4', title: '检索测试', createdAt: '2026-12-21T22:00:00.000Z', updatedAt: '2026-12-21T22:00:00.000Z', messages: [] }],
@@ -6265,12 +6292,96 @@ function cardsBeforeProjects(home) {
   client.render()
 }
 
-/* ── B2-2：渐进式披露（阅读申请卡片 → 允许并继续 / 不用了 → 续读 origin:'read'） ── */
+/* ── 批次 3 #1：助手自动读取项目内材料（免确认）→ 续读 + 可展开已读说明；自动读取失败降级回确认卡 ── */
 {
   const oldPref = client.appPref('assistantWorkspaceV2', false)
   const oldRetain = client.appPref('aiRetainChats', true)
+  const oldAutoRead = client.appPref('assistantAutoRead', true)
   const oldAiWorkspace = server.aiWorkspace
-  client.saveAppPrefs({ assistantWorkspaceV2: true, aiRetainChats: true })
+  client.saveAppPrefs({ assistantWorkspaceV2: true, aiRetainChats: true, assistantAutoRead: true })
+  server.aiWorkspace = {
+    schema: 1, revision: 1, activeSessionId: 's_b4', updatedAt: '2026-12-22T03:00:00.000Z',
+    sessions: [{ id: 's_b4', title: '自动读取测试', createdAt: '2026-12-22T03:00:00.000Z', updatedAt: '2026-12-22T03:00:00.000Z', messages: [] }],
+    artifacts: [],
+  }
+  await client.selectProject('p1'); await sleep(35)
+  client.toggleAssistantV2(); await sleep(20)
+  const objSelB4 = host.querySelector('[data-aw-object-select]')
+  if (objSelB4) { objSelB4.value = 'chapter:c2'; fire(objSelB4, 'change', { target: objSelB4 }); await sleep(5) }
+
+  check('#1 默认开「助手自动读取项目内材料」，设置里不再有 aiSendNotes / aiSendFullText 两个遗留开关',
+    client.appPref('assistantAutoRead', true) === true
+      && !/aiSendNotes|aiSendFullText/.test(fs.readFileSync(path.join(dir, '18b-settings.js'), 'utf8'))
+      && !/默认发送挂接笔记|默认发送全稿正文/.test(fs.readFileSync(path.join(dir, '18b-settings.js'), 'utf8'))
+      && /assistantAutoRead/.test(fs.readFileSync(path.join(dir, '18b-settings.js'), 'utf8'))
+      && /'助手自动读取项目内材料'/.test(fs.readFileSync(path.join(dir, '18b-settings.js'), 'utf8')))
+
+  // 1) 发一条会触发 wd-need 的提问：不弹确认卡，自动 /assistant/read → 续读一轮，回答下出现「续读」标签 + 可展开已读说明
+  const beforeAuto = calls.length
+  client.assistantV2State.draft = '【need】这段还缺什么证据？'
+  await client.assistantV2Send(); await sleep(60)
+  const autoCalls = calls.slice(beforeAuto)
+  const autoReadCall = autoCalls.find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/read')
+  const autoPatch = autoCalls.find(c => c.method === 'PATCH' && /\/assistant\/sessions\/s_b4\/messages\//.test(c.path) && c.body && c.body.readState === 'done')
+  const autoChatCalls = autoCalls.filter(c => c.method === 'POST' && c.path === '/projects/p1/assistant/chat' && c.body && c.body.mode === 'workspace')
+  const autoReplyPost = autoCalls.find(c => c.method === 'POST' && /\/assistant\/sessions\/s_b4\/messages$/.test(c.path) && c.body && c.body.role === 'assistant' && c.body.origin === 'read')
+  check('#1 自动读取：不渲染确认卡，直接 POST /assistant/read → PATCH readState=done → 续读 chat 只送新读到的参考 → 保存 origin:read 回答',
+    !!autoReadCall && Array.isArray(autoReadCall.body.requests) && autoReadCall.body.requests.length === 1 && autoReadCall.body.requests[0].id === 'n1'
+      && !!autoPatch && autoChatCalls.length === 2
+      && autoChatCalls[1].body.references.length === 1 && autoChatCalls[1].body.references[0].origin === 'read'
+      && String(autoChatCalls[1].body.messages.slice(-1)[0].content).startsWith('已允许你读取申请的材料')
+      && !!autoReplyPost && autoReplyPost.body.origin === 'read' && autoReplyPost.body.refs.length === 1,
+    { read: !!autoReadCall, patch: !!autoPatch, chats: autoChatCalls.length, reply: !!autoReplyPost })
+  const b4Sess = () => client.assistantV2State.workspace.sessions.find(s => s.id === 's_b4')
+  const b4Ask = b4Sess().messages.find(m => m.role === 'assistant' && Array.isArray(m.readRequests) && m.readRequests.length)
+  const b4Read = b4Sess().messages.slice(-1)[0]
+  check('#1 自动读取后：原申请消息标 done、续读回答为 origin:read，界面没有待确认阅读卡，显示「续读」与可展开已读说明',
+    b4Ask && b4Ask.readState === 'done' && b4Read && b4Read.origin === 'read'
+      && !host.querySelector('[data-aw-need].is-pending')
+      && !!host.querySelector('[data-aw-read-tag]') && textOf(host.querySelector('[data-aw-read-tag]')).includes('续读')
+      && client.assistantV2State.busy === '')
+  const rsEl = host.querySelector('[data-aw-read-status]')
+  check('#1 已读说明：一行摘要含来源 / 只读 / 共 N 字（上限 8000），展开可见逐条来源与字数',
+    !!rsEl && textOf(rsEl.querySelector('.wd-aw-readstatus-sum')).includes('已按需读取：')
+      && textOf(rsEl.querySelector('.wd-aw-readstatus-sum')).includes('笔记《延伸 n1》')
+      && textOf(rsEl.querySelector('.wd-aw-readstatus-sum')).includes('只读') && textOf(rsEl.querySelector('.wd-aw-readstatus-sum')).includes('上限 8000')
+      && rsEl.querySelectorAll('[data-aw-reads-row]').length === 1
+      && textOf(rsEl.querySelector('[data-aw-reads-row]')).includes('关键段'),
+    rsEl && textOf(rsEl))
+  check('#1 自动读取只在本轮初始回答后触发一次（续读再申请不会递归自动读，留在卡片上）',
+    /assistantV2AcceptRead\(autoReadMsg, autoReadSession, \{ auto: true \}\)/.test(fs.readFileSync(path.join(dir, '19z-ai-workspace.js'), 'utf8'))
+      && (fs.readFileSync(path.join(dir, '19z-ai-workspace.js'), 'utf8').match(/\{ auto: true \}/g) || []).length === 1)
+
+  // 2) 自动读取失败（材料读不到）→ 降级保留原「阅读申请」卡，仍可手动允许
+  const beforeGhost = calls.length
+  client.assistantV2State.draft = '【need-ghost】这条读得到吗？'
+  await client.assistantV2Send(); await sleep(50)
+  const ghostCalls = calls.slice(beforeGhost)
+  const ghostCard = host.querySelector('[data-aw-need].is-pending')
+  check('#1 自动读取失败降级：/assistant/read 失败时不标 done、不递归，原「阅读申请」卡保留（可点允许并继续），并给出轻提示',
+    ghostCalls.some(c => c.method === 'POST' && c.path === '/projects/p1/assistant/read')
+      && !ghostCalls.some(c => c.method === 'PATCH' && c.body && c.body.readState === 'done')
+      && !!ghostCard && !!ghostCard.querySelector('[data-aw-need-accept]')
+      && String(client.assistantV2State.notice || '').includes('自动读取没有成功')
+      && client.assistantV2State.busy === '',
+    { card: !!ghostCard, notice: client.assistantV2State.notice })
+
+  client.closeAssistantV2(); await sleep(5)
+  client.saveAppPrefs({ assistantWorkspaceV2: oldPref === true, aiRetainChats: oldRetain !== false, assistantAutoRead: oldAutoRead !== false })
+  client.assistantV2PrefChanged(oldPref === true); await sleep(260)
+  if (oldAiWorkspace === undefined) delete server.aiWorkspace
+  else server.aiWorkspace = oldAiWorkspace
+  client.render()
+}
+
+/* ── B2-2：渐进式披露（阅读申请卡片 → 允许并继续 / 不用了 → 续读 origin:'read'；关掉自动读取后的手动确认路径） ── */
+{
+  const oldPref = client.appPref('assistantWorkspaceV2', false)
+  const oldRetain = client.appPref('aiRetainChats', true)
+  const oldAutoRead = client.appPref('assistantAutoRead', true)
+  const oldAiWorkspace = server.aiWorkspace
+  // 这段测「关掉自动读取 → 回到阅读申请确认卡」的手动路径（默认自动读取见下一块）
+  client.saveAppPrefs({ assistantWorkspaceV2: true, aiRetainChats: true, assistantAutoRead: false })
   server.aiWorkspace = {
     schema: 1, revision: 1, activeSessionId: 's_b3', updatedAt: '2026-12-22T02:00:00.000Z',
     sessions: [{ id: 's_b3', title: '延伸阅读测试', createdAt: '2026-12-22T02:00:00.000Z', updatedAt: '2026-12-22T02:00:00.000Z', messages: [] }],
@@ -6333,7 +6444,7 @@ function cardsBeforeProjects(home) {
   needCard = host.querySelector('[data-aw-need]')
   check('B2-2：UI 显示「续读」小标签；原卡片变为已允许（无按钮）；续读回答的 [R1] 能按自己的 refs 渲染成可点引用',
     !!readTag && textOf(readTag).includes('续读') && !!needCard && needCard.dataset.awNeedState === 'done'
-      && textOf(needCard).includes('已允许并续读') && !needCard.querySelector('[data-aw-need-accept]') && !needCard.querySelector('[data-aw-need-dismiss]')
+      && textOf(needCard).includes('已读取并续读') && !needCard.querySelector('[data-aw-need-accept]') && !needCard.querySelector('[data-aw-need-dismiss]')
       && host.querySelectorAll('[data-aw-cite]').some(b => String(b.title || '').includes('延伸 n1')),
     readTag && textOf(readTag))
 
@@ -9227,9 +9338,10 @@ function cardsBeforeProjects(home) {
     { empty: health.emptyPlan.length, noNotes: health.noNotes.length, target: health.targetOutliers.length, dup: health.dupTitles.length })
   const checksEl = client.renderBoardChecks()
   const healthRows = [...checksEl.querySelectorAll('.wd-board-health-row')]
-  check('#8 体检页签渲染：每个问题项是可点击的按钮并可定位，底部提供「运行 AI 大纲检查」',
+  check('#8 体检页签渲染（批次 3 #13 后）：每个本地确定性项照常是可点击按钮，底部不再有「运行 AI 大纲检查」按钮，改为提示去助手任务',
     checksEl.querySelectorAll('.wd-board-health-group').length >= 4 && healthRows.length >= 1 && healthRows.every(r => r.tagName === 'BUTTON')
-      && !!checksEl.querySelector('.wd-board-health-aibtn') && textOf(checksEl).includes('运行 AI 大纲检查'))
+      && !checksEl.querySelector('.wd-board-health-aibtn') && !textOf(checksEl).includes('运行 AI 大纲检查')
+      && textOf(checksEl).includes('助手的「任务'))
   // 本章页签：选中章节后展示 写作要求 / 目标字数 / 已挂笔记 / 子节 / 去 ③ 写这一节
   const oldBoardUi = { sel: S.ui.selectedChapterId, picked: S.ui.orgPicked, tab: S.ui.boardRightTab }
   const outlineNow = S.data.outline || []

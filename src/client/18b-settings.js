@@ -94,8 +94,7 @@
       'assistant.defaultModel': 'aiDefaultModel',
       'assistant.tone': 'aiTone',
       'assistant.terminology': 'aiTerminology',
-      'assistant.sendNotes': 'aiSendNotes',
-      'assistant.sendFullText': 'aiSendFullText',
+      'assistant.autoRead': 'assistantAutoRead',
       'assistant.retainChats': 'aiRetainChats',
       'assistant.workspaceV2': 'assistantWorkspaceV2',
       'export.format': 'exportFormat',
@@ -130,8 +129,7 @@
       { panel: 'assistant', label: '默认模型', text: '助手 AI 模型 默认', key: 'assistant.defaultModel' },
       { panel: 'assistant', label: '默认学术语气', text: '助手 AI 语气 学术 默认', key: 'assistant.tone' },
       { panel: 'assistant', label: '默认术语与人名偏好', text: '助手 AI 术语 人名 偏好', key: 'assistant.terminology' },
-      { panel: 'assistant', label: '默认发送挂接笔记', text: '助手 笔记 上下文 隐私', key: 'assistant.sendNotes' },
-      { panel: 'assistant', label: '默认发送全稿正文', text: '助手 全稿 正文 上下文 隐私', key: 'assistant.sendFullText' },
+      { panel: 'assistant', label: '助手自动读取项目内材料', text: '助手 自动读取 延伸阅读 权限 上下文 隐私', key: 'assistant.autoRead' },
       { panel: 'assistant', label: 'AI 对话历史随项目保存', text: '对话 历史 保存 隐私', key: 'assistant.retainChats' },
       { panel: 'assistant', label: '项目级助手工作区', text: '工作区 助手 回退 旧入口', key: 'assistant.workspaceV2' },
       { panel: 'assistant', label: 'AI 任务记录', text: '任务 记录 模型调用' },
@@ -772,12 +770,13 @@
           h('div', { class: 'wd-set-field', dataset: { settingKey: 'assistant.terminology' } }, h('label', null, '默认术语与人名偏好（最多 1000 字）', resetGlyph('aiTerminology', '默认术语与人名偏好')), appTermIn),
         ]))
 
-        const appNotesCk = sw(appPref('aiSendNotes', true) !== false, { appAiSendNotes: '1' }, '默认发送挂接笔记')
-        const appFullCk = sw(appPref('aiSendFullText', true) !== false, { appAiSendFullText: '1' }, '默认发送全稿正文')
+        const autoReadCk = sw(appPref('assistantAutoRead', true) !== false, { appAiAutoRead: '1' }, '助手自动读取项目内材料')
         const appRetainCk = sw(appPref('aiRetainChats', true) !== false, { appAiRetainChats: '1' }, 'AI 对话历史随项目保存')
         const assistantV2Ck = sw(appPref('assistantWorkspaceV2', true) !== false, { appAiWorkspaceV2: '1' }, '项目级助手工作区')
-        appNotesCk.addEventListener('change', () => { saveAppPrefs({ aiSendNotes: !!appNotesCk.checked }); noteSaved('上下文默认已保存') })
-        appFullCk.addEventListener('change', () => { saveAppPrefs({ aiSendFullText: !!appFullCk.checked }); noteSaved('上下文默认已保存') })
+        autoReadCk.addEventListener('change', () => {
+          saveAppPrefs({ assistantAutoRead: !!autoReadCk.checked })
+          noteSaved(autoReadCk.checked ? '已开启自动读取：助手可在单轮内自动读取一次项目内材料（只读、有字数上限）' : '已关闭自动读取：助手需要读材料时会先弹「阅读申请」等你确认')
+        })
         appRetainCk.addEventListener('change', () => {
           saveAppPrefs({ aiRetainChats: !!appRetainCk.checked })
           patchDataSettings({ aiRetainChats: !!appRetainCk.checked }, '应用级 AI 默认设置已保存（跨项目生效，服务端已同步）')
@@ -789,8 +788,7 @@
         })
 
         frag.appendChild(sec('上下文与隐私', [
-          row('默认发送挂接笔记', '', appNotesCk, 'assistant.sendNotes'),
-          row('默认发送全稿正文', '', appFullCk, 'assistant.sendFullText'),
+          row('助手自动读取项目内材料', '只读、限本项目、单轮最多续读 1 次；关掉后每次读取前先问你', autoReadCk, 'assistant.autoRead'),
           row('AI 对话历史随项目保存', '', appRetainCk, 'assistant.retainChats'),
           row('项目级助手工作区', '', assistantV2Ck, 'assistant.workspaceV2'),
         ]))
@@ -1676,7 +1674,7 @@
         if (groups.appearance) take(['paperTheme', 'firstLineIndent', 'paperGrain', 'uiDensity'])
         if (groups.writing) take(['startup', 'autoSaveDelay', 'shellOverlay', 'focusTypewriter', 'focusDim', 'smartQuotes', 'defaultChapterTarget'])
         if (groups.checks) take(['defaultStylePreset', 'lintRules', 'lintIgnoreWords'])
-        if (groups.assistant) take(['aiDefaultModel', 'aiTone', 'aiTerminology', 'aiSendNotes', 'aiSendFullText', 'aiRetainChats', 'assistantWorkspaceV2'])
+        if (groups.assistant) take(['aiDefaultModel', 'aiTone', 'aiTerminology', 'assistantAutoRead', 'aiRetainChats', 'assistantWorkspaceV2'])
         if (groups.export) take(['exportFormat', 'exportScope', 'exportUseProfile', 'exportTemplate', 'exportToc', 'exportPageNumbers', 'exportOpenAfter'])
         if (groups.shortcuts) take(['shortcutOverrides'])
         if (!Object.keys(patch).length) return

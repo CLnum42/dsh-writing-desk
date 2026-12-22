@@ -269,8 +269,7 @@
         return [
           { label: '检查规划缺口', prompt: '请检查当前章节规划还有哪些论证缺口或需要补充的子节。' },
           { label: '生成本章规划', prompt: '请基于大纲与已挂接的笔记，为当前章节给出分点规划建议。' },
-          { label: 'AI 规划（可写入规划稿）…', action: closeThen(() => { if (typeof runAiPlanForChapter === 'function' && info.chapterId) runAiPlanForChapter(info.chapterId) }) },
-          { label: '检查大纲与材料（只读报告）…', action: closeThen(() => { if (typeof runOutlineAudit === 'function') runOutlineAudit() }) },
+          { label: '检查大纲与材料', prompt: '请检查当前大纲与材料：哪些章节缺材料、哪些笔记可能挂错、相邻章节是否重复？' },
         ]
       }
       if (info.mode === 'notes') {

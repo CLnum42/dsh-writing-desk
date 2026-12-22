@@ -904,12 +904,7 @@
           : h('div', { class: 'wd-side-ok' }, ic('check', 12), h('span', null, '所有笔记都已挂到章节')),
       ))
       groups.push(h('div', { class: 'wd-side-section wd-board-health-ai' },
-        h('button', {
-          class: 'wd-btn wd-btn-sm wd-board-health-aibtn', type: 'button',
-          title: '运行 AI 大纲检查：笔记可能挂错 / 相邻主题重复 / 规划是否偏离要求（只读报告）',
-          onClick: () => { if (typeof runOutlineAudit === 'function') runOutlineAudit() },
-        }, ic('spark', 12), '运行 AI 大纲检查'),
-        h('div', { class: 'wd-side-hint' }, '以上体检项均在本机即时计算，不调用 AI；高级语义检查可运行 AI 报告。'),
+        h('div', { class: 'wd-side-hint' }, '以上体检项均在本机即时计算，不调用 AI；需要更深入的检查，可在助手的「任务 ▾」里选「检查大纲 / AI 规划」。'),
       ))
       return h('div', { class: 'wd-board-health wd-scroll', dataset: { scrollKey: 'board-health' } }, groups)
     }

@@ -102,6 +102,8 @@
         notePicker: null,         // 「挑选笔记」面板（Zotero 批注 / 文件段落）：{ source, scope, fileId, files, candidates, items, sel, colors, type, q, hideImported, focusKey, loading, error }
         aiInstruction: '',        // 生成 / 续写 / 修订共用的内联指令
         aiInstructionChapterId: '', // aiInstruction 所属章节 id（切换章节不串用上一章的要求）
+        aiPopOutline: '',         // 起草卡「本节提纲」草稿（生成前可改，按章节隔离）
+        aiPopOutlineChapterId: '', // aiPopOutline 所属章节 id
         aiAudit: null,            // 本节 AI 检查状态：{ chapterId, loading, error, result }（只读）
         noteSel: new Set(),       // 素材页·笔记：多选
         noteSelectMode: false,    // 素材页·笔记：选择模式（顶栏「选择」开启，行前才显示复选框）
@@ -169,6 +171,7 @@
       aiSendFullText: true,     // 默认允许 ④ 全文对话把全稿正文送给模型
       aiRetainChats: true,      // 是否随项目保存 / 恢复 AI 对话历史（关闭则仅当前会话内存，切项目即清空）
       assistantWorkspaceV2: true, // R6：项目级助手工作区默认开启；关闭回退旧 AI 抽屉与旧入口
+      assistantAutoRead: true,    // 批次 3 #1：助手按需延伸阅读项目内材料时默认自动读取并续读（只读、限本项目、单轮 1 次、总 ≤8000 字）；关＝回到确认卡
       autoPrepareFulltext: true,  // 文献全文 2.0：打开项目后自动准备文字层 / EPUB 派生全文（不 OCR、不上传）
       // #8 导出默认（导出弹窗初始化时读取，可在弹窗里逐次覆盖）
       exportFormat: 'docx',     // 'docx' | 'md'
@@ -218,6 +221,7 @@
         if (typeof raw.aiSendFullText === 'boolean') out.aiSendFullText = raw.aiSendFullText
         if (typeof raw.aiRetainChats === 'boolean') out.aiRetainChats = raw.aiRetainChats
         if (typeof raw.assistantWorkspaceV2 === 'boolean') out.assistantWorkspaceV2 = raw.assistantWorkspaceV2
+        if (typeof raw.assistantAutoRead === 'boolean') out.assistantAutoRead = raw.assistantAutoRead
         if (typeof raw.autoPrepareFulltext === 'boolean') out.autoPrepareFulltext = raw.autoPrepareFulltext
         if (raw.exportFormat === 'docx' || raw.exportFormat === 'md') out.exportFormat = raw.exportFormat
         if (['all', 'current', 'selected'].includes(raw.exportScope)) out.exportScope = raw.exportScope
