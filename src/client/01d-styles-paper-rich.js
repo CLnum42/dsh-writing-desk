@@ -742,8 +742,7 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent-ring
   background: var(--wd-accent-soft); border-bottom: 1px dashed color-mix(in srgb, var(--wd-accent) 45%, transparent);
   cursor: pointer; box-decoration-break: clone; -webkit-box-decoration-break: clone; transition: var(--wd-t);
 }
-.wd-plan-rich-mount .wd-rd-anno::before,
-.wd-plan-static .wd-rd-anno::before { content: '❝'; margin-right: var(--wd-s-u1); font-size: .85em; opacity: .65; }
+/* 批次 12 修正：引号已写进“批注内容”文案，不再用 ::before 叠加装饰引号 */
 .wd-plan-rich-mount .wd-rd-anno:hover,
 .wd-plan-static .wd-rd-anno:hover { background: color-mix(in srgb, var(--wd-accent) 16%, transparent); border-bottom-style: solid; }
 .wd-plan-rich-mount .wd-rd-chat,

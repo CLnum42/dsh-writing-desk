@@ -211,13 +211,16 @@
       releaseLibDetailBlob()
       libDetailState = null
       const nextTab = libDetailTabOf(kind, targetId)
-      if (S.ui.libTab !== nextTab) {
+      // 批次 12 修正：② 大纲（noteView=board）右栏打开批注详情时保持 libTab=notes，避免整页切回 ① 素材
+      const keepBoardTab = opts.keepBoard === true && S.ui.mode === 'library' && S.ui.noteView === 'board'
+      if (!keepBoardTab && S.ui.libTab !== nextTab) {
         S.ui.noteFilter = ''
         S.ui.noteColorFilter = ''
         if (typeof resetNoteSearch === 'function') resetNoteSearch()
       }
       S.ui.libDetail = { kind, id: targetId }
-      S.ui.libTab = nextTab
+      if (!keepBoardTab) S.ui.libTab = nextTab
+      else S.ui.libTab = 'notes'
       // 打开详情时若右栏被收起，自动展开（保持三栏统一的「有内容即出现」）
       if (S.ui.rightOpen === false) { S.ui.rightOpen = true; if (typeof panePrefs === 'object' && panePrefs) panePrefs.right = true }
       syncLibDetailState()

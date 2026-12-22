@@ -8374,9 +8374,10 @@ function cardsBeforeProjects(home) {
     S.data.notes = [...(S.data.notes || []), { id: 'aflow10', content: '流动批注摘录：翻译要保留声音。', kind: 'zotero-annotation', source: { kind: 'zotero-annotation', itemKey: 'ITEM1', page: 4 } }]
     const okDrop = client.boardPlanApplyMaterialDrop(null, 'c1', 'board', { kind: 'annotation', id: 'aflow10' }, null)
     const docJson = JSON.stringify((c1NodeB10.planDoc || c1NodeB10) || {})
-    check('批次 12 批注拖入大纲（数据层）：写入 anno_ref 引用链接节点（noteId=aflow10，key=ITEM1，locator=4，带文献出处），不再复制摘录正文',
-      okDrop === true && /"type":"anno_ref"/.test(docJson) && /"noteId":"aflow10"/.test(docJson) && /"key":"ITEM1"/.test(docJson) && /"locator":"4"/.test(docJson) && /闵福德/.test(docJson)
-        && !/流动批注摘录：翻译要保留声音。/.test(docJson),
+    const escapedLabel = /“流动批注摘录：翻译要保留声音。”（闵福德/.test(docJson)
+    check('批次 12 批注拖入大纲（数据层）：写入 anno_ref 引用链接节点（noteId=aflow10，key=ITEM1，locator=4），链接文案为「“批注内容”（文献引用）」，不再复制为正文段落',
+      okDrop === true && /"type":"anno_ref"/.test(docJson) && /"noteId":"aflow10"/.test(docJson) && /"key":"ITEM1"/.test(docJson) && /"locator":"4"/.test(docJson) && escapedLabel
+        && !/"type":"text","text":"流动批注摘录：翻译要保留声音。"/.test(docJson) && !/"type":"text","text":"流动批注摘录/.test(docJson),
       { okDrop, planDoc: docJson.slice(0, 300) })
     c1NodeB10.planDoc = oldDocB10f && oldDocB10f !== 'null' ? JSON.parse(oldDocB10f) : undefined
     c1NodeB10.plan = oldPlanB10f

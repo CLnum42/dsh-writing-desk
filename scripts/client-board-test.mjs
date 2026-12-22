@@ -1940,10 +1940,39 @@ function selectChapter(key) {
   const c1AfterAnno = chapterNode('c1')
   const annoRefNode = planSection('c1').querySelector('.wd-plan-rich-host .wd-rd-anno')
   const annoDocJson = JSON.stringify(c1AfterAnno.planDoc || {})
-  check('批次 12 批注拖入大纲 = 插入带文献出处的批注引用链接（anno_ref，不再复制摘录正文）',
+  check('批次 12 批注拖入大纲 = 插入带文献出处的批注引用链接（anno_ref，显示「“摘要内容”（文献引用）」，不再复制摘录正文）',
     !!annoRefNode && annoRefNode.getAttribute('data-anno-key') === 'ITEM1' && annoRefNode.getAttribute('data-anno-locator') === '12'
-      && /"type":"anno_ref"/.test(annoDocJson) && !String(c1AfterAnno.plan || '').includes('同一页的第二条高亮') && textOf(annoRefNode).includes('闵福德'),
+      && /"type":"anno_ref"/.test(annoDocJson) && !String(c1AfterAnno.plan || '').includes('同一页的第二条高亮')
+      && textOf(annoRefNode).includes('“同一页的第二条高亮：闵福德在序言里回忆。”') && textOf(annoRefNode).includes('（') && textOf(annoRefNode).includes('闵福德'),
     { node: annoRefNode && textOf(annoRefNode), attrs: annoRefNode && { key: annoRefNode.getAttribute('data-anno-key'), loc: annoRefNode.getAttribute('data-anno-locator') } })
+
+  // 旧版 anno_ref 只存了引用出处：重绘时自动刷新为「“内容”（引用）」
+  {
+    const oldDoc = JSON.parse(JSON.stringify(c1AfterAnno.planDoc))
+    const strip = nodes => { for (const n of Array.isArray(nodes) ? nodes : []) { if (n && n.type === 'anno_ref') n.attrs.label = '(闵福德, 2017, p. 12)'; if (n && Array.isArray(n.content)) strip(n.content) } }
+    strip(oldDoc.content)
+    c1AfterAnno.planDoc = oldDoc
+    rebuild(); await sleep(20)
+    const refreshedAnno = planSection('c1').querySelector('.wd-plan-rich-host .wd-rd-anno')
+    check('旧版 anno_ref 标签自动刷新为「“批注内容”（文献引用）」',
+      !!refreshedAnno && textOf(refreshedAnno).startsWith('“同一页的第二条高亮：闵福德在序言里回忆。”') && textOf(refreshedAnno).includes('（闵福德') && !textOf(refreshedAnno).startsWith('('),
+      refreshedAnno && textOf(refreshedAnno))
+  }
+
+  // 批次 12 修正：② 大纲中点击批注引用链接 → 停留在 ② 大纲并在右栏打开批注详情（不能切到 ① 素材）
+  {
+    const annoLink = planSection('c1').querySelector('.wd-plan-rich-host .wd-rd-anno')
+    fire(annoLink, 'click', { target: annoLink })
+    await sleep(100); rebuild(); await sleep(20)
+    const boardDetail = libRegion().querySelector('.wd-org-pool.detail')
+    check('② 大纲中点击批注引用链接：停留在大纲视图、右栏打开这条批注详情（不跳 ① 素材）',
+      S.ui.mode === 'library' && S.ui.noteView === 'board' && S.ui.libTab === 'notes'
+        && !!S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === 'ba2'
+        && !!boardDetail && textOf(boardDetail).includes('同一页的第二条高亮'),
+      { mode: S.ui.mode, noteView: S.ui.noteView, libTab: S.ui.libTab, detail: S.ui.libDetail, hasDetail: !!boardDetail })
+    S.ui.libDetail = null
+    rebuild(); await sleep(20)
+  }
 
   // 批注筛选（关键词 + 颜色）
   S.ui.boardAnnoColor = '#ffd400'

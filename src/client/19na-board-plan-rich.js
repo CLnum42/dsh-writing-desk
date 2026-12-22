@@ -68,6 +68,20 @@ function boardPlanChatAttrs(chatId, prevAttrs) {
 }
 
 /** 批次 12：批注引用节点属性——显示文献引文/出处（不是摘录正文），点击打开右栏批注卡片。 */
+/** 批注引用链接的显示文案：`“批注内容”（文献引用）`（批次 12 修正：正文摘录在前，文献出处放括号里）。 */
+function boardPlanAnnoLabel(n, cite, fallback) {
+  let quote = ''
+  try { quote = typeof annotationQuoteText === 'function' ? annotationQuoteText(n) : '' } catch { quote = '' }
+  quote = String(quote || '').replace(/\s+/g, ' ').trim()
+  if (quote.length > 80) quote = quote.slice(0, 80) + '…'
+  const rawCite = String((cite && cite.preview) || fallback || '').trim()
+  // 引用预览 APA 自带括号（(作者, 年, p. N)）；去掉外层括号后统一套一层中文括号，避免双层括号
+  const bareCite = rawCite.replace(/^[（(]\s*([\s\S]*?)\s*[）)]$/, '$1').trim()
+  let label = quote ? `“${quote}”` : ''
+  if (bareCite) label += `（${bareCite}）`
+  return (label || '批注').slice(0, 300)
+}
+
 function boardPlanAnnoAttrs(noteId, prevAttrs) {
   const n = boardPlanFindNote(noteId)
   if (!n) {
@@ -80,7 +94,7 @@ function boardPlanAnnoAttrs(noteId, prevAttrs) {
   }
   const cite = typeof annotationCitationFor === 'function' ? annotationCitationFor(n) : null
   const fallback = typeof annoSourceHeading === 'function' ? annoSourceHeading(n) : ''
-  const label = String((cite && cite.preview) || fallback || '批注').trim().slice(0, 300)
+  const label = boardPlanAnnoLabel(n, cite, fallback)
   return {
     noteId: String(noteId || ''),
     label,
@@ -129,12 +143,12 @@ function boardPlanRefIdsFromDoc(doc) {
   return out
 }
 
-function boardPlanMapRefs(doc, fn) {
+function boardPlanMapRefs(doc, fn, onlyType) {
   const walk = nodes => (Array.isArray(nodes) ? nodes : []).map(n => {
     if (!n || typeof n !== 'object') return n
     const copy = Array.isArray(n.content) ? { ...n, content: walk(n.content) } : { ...n }
-    if (n.type === 'note_ref') {
-      const nextAttrs = fn({ ...(n.attrs || {}) })
+    if (!onlyType ? n.type === 'note_ref' : n.type === onlyType) {
+      const nextAttrs = fn({ ...(n.attrs || {}) }, n.type)
       if (nextAttrs) copy.attrs = nextAttrs
     }
     return copy
@@ -205,6 +219,8 @@ function boardPlanDocForNode(node, opts) {
   }
   // 刷新链接快照标题 / 来源（笔记后来改了标题或 AI 摘要也能跟上）
   doc = boardPlanMapRefs(doc, attrs => boardPlanNoteAttrs(attrs.noteId, attrs))
+  // 批次 12 修正：旧版 anno_ref 只存了引用出处；按当前批注内容刷新为「“内容”（引用）」
+  doc = boardPlanMapRefs(doc, (attrs, type) => (type === 'anno_ref' ? boardPlanAnnoAttrs(attrs.noteId, attrs) : null), 'anno_ref')
   // 旧逻辑（＋挂到本章 / 关联弹窗）只写 noteIds：补齐到文档末尾，避免笔记不可见
   const refIds = boardPlanRefIdsFromDoc(doc)
   const missing = (Array.isArray(node.noteIds) ? node.noteIds : [])
@@ -588,8 +604,15 @@ function boardPlanOpenAnnoLink(attrs, context) {
   if (!id) return
   const n = boardPlanFindNote(id)
   if (!n) { toast('这条批注已不存在', 'warn'); return }
-  if (context === 'material' && typeof openPlanNoteInDock === 'function') openPlanNoteInDock(id)
-  else if (typeof openLibDetail === 'function') openLibDetail('note', id)
+  if (context === 'material' && typeof openPlanNoteInDock === 'function') { openPlanNoteInDock(id); return }
+  // 批次 12 修正：② 大纲里点击批注引用链接，只在右栏打开批注卡片，不能把 libTab 切成 annos 而跳回 ① 素材
+  const inBoard = S.ui.mode === 'library' && S.ui.noteView === 'board'
+  if (inBoard) {
+    S.ui.boardRightTab = 'annos'
+    if (typeof openLibDetail === 'function') openLibDetail('note', id, { keepBoard: true })
+    return
+  }
+  if (typeof openLibDetail === 'function') openLibDetail('note', id)
 }
 
 /** 点击对话链接：在右栏打开对应会话详情（不跳走当前写作上下文）。 */
