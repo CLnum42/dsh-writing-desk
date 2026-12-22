@@ -408,15 +408,18 @@ function boardPlanBuildChrome(hit, sections) {
       if (typeof runOutlineAudit === 'function') runOutlineAudit()
     },
   }, h('span', null, '检查大纲'))
-  // 顶行并为一行：保存/撤销/重做 ｜ 格式工具条 ｜ AI 规划 / 检查大纲 ｜ 写作设定 ｜ 章节正文
+  // 顶行并为一行：保存/撤销/重做 + 专注（纯图标在左）｜ 格式工具条 ｜ AI 规划 / 检查大纲 ｜ 写作设定 ｜ 章节正文
   const topbar = h('div', { class: 'wd-doc-toolbar wd-chapter-actions wd-plan-toolbar' },
-    h('div', { class: 'wd-doc-toolbar-left wd-chapter-actions-left' }, historyBar),
+    h('div', { class: 'wd-doc-toolbar-left wd-chapter-actions-left' },
+      historyBar,
+      h('span', { class: 'wd-doc-sep', 'aria-hidden': 'true' }),
+      typeof buildFocusToolbarBtn === 'function' ? buildFocusToolbarBtn() : null,
+    ),
     h('div', { class: 'wd-doc-toolbar-tools', dataset: { docTools: '1' } }, toolbar ? toolbar.el : null),
     h('span', { class: 'grow' }),
     aiPlanBtn,
     outlineAuditBtn,
     metaBtn,
-    typeof buildFocusToolbarBtn === 'function' ? buildFocusToolbarBtn() : null,
     primaryBtn,
   )
   const wordEl = h('span', { class: 'wd-draft-words' }, '0 字')
@@ -850,7 +853,8 @@ function boardPlanRichSection(sec, opts) {
     sec.number ? h('span', { class: 'wd-plan-sec-no' }, sec.number) : null,
     h('h3', { class: 'wd-plan-sec-title' }, sec.title),
     h('span', { class: 'wd-plan-sec-head-acts' },
-      h('span', { class: 'wd-plan-sec-note-n' }, noteCount ? `${noteCount} 条笔记` : ''),
+      // ③ 右栏规划：笔记总数已显示在页签「规划 5」上，小节头不再重复「N 条笔记」
+      inMat ? null : h('span', { class: 'wd-plan-sec-note-n' }, noteCount ? `${noteCount} 条笔记` : ''),
       h('button', {
         class: 'wd-iconbtn wd-plan-addbtn', type: 'button', title: '给这一节插入笔记链接', 'aria-label': '给这一节插入笔记链接',
         onClick: e => { e.stopPropagation(); openLinksModal('note', nodeKey, { planMode: true, onApplied: res => boardPlanApplyPickerResult(nodeKey, res) }) },

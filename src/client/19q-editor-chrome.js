@@ -23,7 +23,7 @@
       }, ic('focus', 15))
     }
 
-    /** 章节页 / 全文页一致的文稿级顶行：历史按钮 ｜ 格式工具条槽 ｜ AI 辅助 + 版本提交 + 专注（并为一行）。 */
+    /** 章节页 / 全文页一致的文稿级顶行：历史图标 + 专注（纯图标在左）｜ 格式工具条槽 ｜ AI 起草 + 版本提交（文字按钮在右）。 */
     function buildDocTopbar(opts) {
       const o = opts || {}
       const ready = !!o.commitReady
@@ -36,15 +36,17 @@
       }, ic('check', 13), h('span', { class: 'wd-commit-btn-label' }, commitButtonLabel(ready)))
       const cls = 'wd-doc-toolbar' + (o.className ? ' ' + o.className : '')
       const leftCls = 'wd-doc-toolbar-left' + (o.leftClass ? ' ' + o.leftClass : '')
+      // 左簇：历史图标（保存 / 撤销 / 重做）｜ 分隔线 ｜ 专注模式（同属纯图标，不混进右侧文字按钮）
       return h('div', { class: cls },
         h('div', { class: leftCls },
           o.historyBar || null,
+          h('span', { class: 'wd-doc-sep', 'aria-hidden': 'true' }),
+          buildFocusToolbarBtn(),
         ),
         h('div', { class: 'wd-doc-toolbar-tools', dataset: { docTools: '1' } }, o.tools || null),
         h('span', { class: 'grow' }),
         o.aiTrigger || null,
         commitBtn,
-        buildFocusToolbarBtn(),
       )
     }
 

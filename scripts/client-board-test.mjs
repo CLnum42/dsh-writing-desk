@@ -1562,6 +1562,11 @@ function selectChapter(key) {
   check('章节右栏页签改为「规划 / 文献 / 注释 / AI」', tabs.length === 4 && textOf(tabs[0]).startsWith('规划') && textOf(tabs[1]).startsWith('文献') && textOf(tabs[2]).startsWith('注释') && textOf(tabs[3]).startsWith('AI') && tabs[0].classList.contains('on'), tabs.map(textOf))
   check('规划页默认不显示搜索框（搜索只留给文献页）', !pane.querySelector('.wd-mat-searchrow'))
   check('父节点时右栏范围标为「含 1 个小节」', textOf(pane.querySelector('.wd-scope-chip')) === '含 1 个小节', textOf(pane.querySelector('.wd-scope-chip')))
+  check('③ 右栏规划头不重复章节名（小节头与中间编辑区已有），小节头也不重复「N 条笔记」（页签已带计数）',
+    !pane.querySelector('.wd-side-context') && !!secs[0].querySelector('.wd-plan-sec-head-acts')
+      && !textOf(secs[0].querySelector('.wd-plan-sec-head-acts')).includes('条笔记')
+      && !secs[0].querySelector('.wd-plan-sec-note-n'),
+    secs[0] && textOf(secs[0].querySelector('.wd-plan-sec-head-acts')))
 
   // 拖出规划里的行内笔记链接：可拖进章节正文插入整条笔记纯文本
   const host = secs[0].querySelector('.wd-plan-rich-host')

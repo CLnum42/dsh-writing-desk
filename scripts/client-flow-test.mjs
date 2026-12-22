@@ -1759,6 +1759,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     check('批次一：③ 纸面底部显示「下一节预告」并带下一节标题（c2 → 第三章）',
       !!prev2 && prev2.dataset.nextChapterPreview === 'c3' && textOf(prev2).includes('下一节预告')
         && prevTitle === '第三章' && prevTitle !== '', prev2 && textOf(prev2))
+    check('批次一：纸面右上角不再有重复的「下一节 →」悬浮按钮（只保留底部预告）',
+      !host.querySelector('.wd-next-sec-btn') && !host.querySelector('.wd-paper [data-next-chapter]'))
     if (prev2) fire(prev2, 'click', { target: prev2 })
     await sleep(15)
     check('批次一：点击「下一节预告」切到下一节，最后一节不再显示预告',
@@ -1782,18 +1784,19 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     check('③ 章节头部改为「版本提交」，不再有「标记定稿」和修改状态提示', !!actions && !actions.querySelector('.wd-commit-state') && txt.includes('版本提交') && !txt.includes('提交版本') && !txt.includes('标记定稿'), txt)
     const left = actions ? actions.querySelector('.wd-chapter-actions-left') : null
     const chCommit = actions ? actions.querySelector('.wd-commit-btn') : null
-    check('③ 章节顶行：纯图标保存 / 撤销 / 重做在最左（无状态条）；AI 起草与主按钮版本提交在最右',
+    check('③ 章节顶行：纯图标保存 / 撤销 / 重做 + 分隔线后专注模式在最左（无状态条）；AI 起草与主按钮版本提交在最右',
       !!hist && !!left && !!chCommit
         && actions.classList.contains('wd-doc-toolbar')
         && hist.querySelectorAll('.wd-history-btn').length === 3
         && textOf(hist) === ''
         && left.children[0] === hist
-        && left.children.length === 1
+        && left.children[1].classList.contains('wd-doc-sep')
+        && left.children[2] === actions.querySelector('[data-focus-btn]')
+        && left.children.length === 3
         && !actions.querySelector('.wd-commit-state')
         && chCommit.classList.contains('wd-btn-primary') && !!chCommit.querySelector('.wd-ic')
-        && actions.children[actions.children.length - 3] === actions.querySelector('.wd-ai-trigger')
-        && actions.children[actions.children.length - 2] === chCommit
-        && actions.children[actions.children.length - 1] === actions.querySelector('[data-focus-btn]')
+        && actions.children[actions.children.length - 2] === actions.querySelector('.wd-ai-trigger')
+        && actions.children[actions.children.length - 1] === chCommit
         && actions.querySelector('[data-focus-btn]').getAttribute('aria-label') === '专注模式',
       actions && Array.from(actions.children).map(x => x.className))
     const chFoot = host.querySelector('.wd-editor-foot')
@@ -1813,20 +1816,21 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     const bodyHist = bodyLeft ? bodyLeft.querySelector('.wd-history-bar') : null
     const bodyAi = bar ? bar.querySelector('.wd-body-ai-trigger.wd-ai-trigger') : null
     const bodyCommit = bar ? bar.querySelector('.wd-commit-btn') : null
-    check('④ 全文顶行与章节共用同一模块：历史按钮在左，AI 统稿与主按钮版本提交在最右，顶栏不再重复全书字数',
+    check('④ 全文顶行与章节共用同一模块：历史按钮 + 专注在左，AI 统稿与主按钮版本提交在最右，顶栏不再重复全书字数',
       !!bodyHist && !!bodyLeft && !!bodyAi && !!bodyCommit
         && bar.classList.contains('wd-doc-toolbar')
         && bodyLeft.children[0] === bodyHist
-        && bodyLeft.children.length === 1
+        && bodyLeft.children[1].classList.contains('wd-doc-sep')
+        && bodyLeft.children[2] === bar.querySelector('[data-focus-btn]')
+        && bodyLeft.children.length === 3
         && bodyHist.querySelectorAll('.wd-history-btn').length === 3
         && bodyHist.querySelector('[data-rich-action="save"]').disabled === false
         && bodyHist.querySelector('[data-rich-action="undo"]').disabled === true
         && bodyHist.querySelector('[data-rich-action="redo"]').disabled === true
         && bodyCommit.classList.contains('wd-btn-primary') && !!bodyCommit.querySelector('.wd-ic')
         && textOf(bodyAi).includes('AI 统稿') && bodyAi.dataset.aiAction === 'manuscript-audit'
-        && bar.children[bar.children.length - 3] === bodyAi
-        && bar.children[bar.children.length - 2] === bodyCommit
-        && bar.children[bar.children.length - 1] === bar.querySelector('[data-focus-btn]')
+        && bar.children[bar.children.length - 2] === bodyAi
+        && bar.children[bar.children.length - 1] === bodyCommit
         && !bar.querySelector('.wd-body-total')
         && !bar.querySelector('.wd-commit-state'),
       bar && Array.from(bar.children).map(x => x.className))
