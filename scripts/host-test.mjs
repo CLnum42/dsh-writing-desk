@@ -251,7 +251,12 @@ async function J(method, path, body) {
   if (ct.includes('json')) { const j = await res.json(); if (!res.ok) throw new Error(`${method} ${path} -> ${res.status}: ${j.error}`); return j }
   return res
 }
-console.log('health', JSON.stringify(await J('GET', '/health')))
+{
+  const health0 = await J('GET', '/health')
+  console.log('health', JSON.stringify(health0))
+  const pkgVersion = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
+  if (health0.version !== pkgVersion) throw new Error(`health.version 应取 package.json 的版本号：${health0.version} !== ${pkgVersion}`)
+}
 {
   const kr = await fetch(`${base}/assets/katex.css`)
   const kcss = await kr.text()

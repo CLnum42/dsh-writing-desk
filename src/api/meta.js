@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { HttpError } from '../http.js'
+import { config } from '../config.js'
 import { listModelChoices } from '../llm.js'
 import { flattenCollections, syncRefs } from '../zotero-sync.js'
 import { REF_META_FIELDS } from '../ref-freeze.js'
@@ -114,7 +115,7 @@ export function createMetaHandlers(shared) {
 
     async health() {
       const ok = await zotero.ping()
-      return { ok: true, version: '0.1.0', zotero: ok, dataDir: store.dataDir }
+      return { ok: true, version: config.version, zotero: ok, dataDir: store.dataDir }
     },
 
     async katexCss(req, res) {

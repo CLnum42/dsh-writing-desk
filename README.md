@@ -249,7 +249,7 @@ npm test                          # 构建并运行全部测试（最后运行 h
 | `host-test.mjs` | 服务端 HTTP 全流程：存储与保存协议、Zotero 同步与数据交换、富文本 / 导出、回收站与备份恢复、修订历史、Git / GitHub 备份（本地裸仓库与假 `gh` 模拟，不访问真实 GitHub）、AI 辅助接口、AI 对话 SSE 接口（含相邻小节）、写作统计接口、导出格式 / 学术检查接口 / 指南提取（规则 + 模型）/ Word 版式预览 / 导出格式导出 DOCX（含单元格底色与表注）/ 应用级 AI 偏好持久化 / 导出后自动打开（副本落 `exports/`）、Word 原生 OMML、全部附件健康、合并笔记成员级差异、逐作者 `creatorType` |
 
 - 测试使用独立临时目录（`/tmp/wd-test-data` 等），**不要改动真实数据目录 `~/.dsh/writing-desk`**；手工验证可用 `WRITING_DESK_DATA_DIR=/tmp/wd-dev-data`。
-- 常用开关：`WRITING_DESK_DISABLE_OPEN=1`（测试中不调用系统打开）、`WRITING_DESK_DISABLE_PDFTOTEXT=1`、`WRITING_DESK_ZOTERO_LOCAL_URL`（Zotero 本机 API 地址，默认 `http://127.0.0.1:23119`）；Git 备份可执行文件可用 `WRITING_DESK_GIT_BIN` / `WRITING_DESK_GH_BIN` 覆盖，`WRITING_DESK_GIT_ALLOW_LOCAL=1` 与 `WRITING_DESK_GIT_LOCAL_REMOTE_DIR` 仅用于测试模拟本地远程仓库。
+- 常用开关：`WRITING_DESK_DISABLE_OPEN=1`（测试中不调用系统打开）、`WRITING_DESK_DISABLE_PDFTOTEXT=1`、`WRITING_DESK_ZOTERO_LOCAL_URL`（Zotero 本机 API 地址，默认 `http://127.0.0.1:23119`）；Git 备份可执行文件可用 `WRITING_DESK_GIT_BIN` / `WRITING_DESK_GH_BIN` 覆盖，`WRITING_DESK_GIT_ALLOW_LOCAL=1` 与 `WRITING_DESK_GIT_LOCAL_REMOTE_DIR` 仅用于测试模拟本地远程仓库。全部开关定义见 `src/config.js`。
 
 ## 开发约定
 
@@ -259,7 +259,7 @@ npm test                          # 构建并运行全部测试（最后运行 h
 - **客户端状态与局部刷新**：状态只放 `S.data` / `S.ui` / `S.transient` / `S.cache` 四组，`client-state-test.mjs` 检查字段登记；`client-boundary-test.mjs` 检查渲染层不直连接口、不跨文件直写 `S.data.outline / notes`、模块级 `let / var` 仅限带理由白名单、状态回调不再 `typeof` 探测；`architecture-guard-test.mjs` 检查客户端逻辑模块（拆分文件按原逻辑名合并）之间调用不成环、无跨文件重名顶层函数。带 `data-region` 的分区用 `refreshRegion(s)` / `refreshRegions()` 就地重绘；章节变化统一走 `refreshChapterView()`；整树 `render()` 只用于模式 / 项目 / 抽屉等结构性切换。界面偏好只记用户显式操作，自动收起不写偏好。
 - **保存协议**：`outline.json` 只存结构与派生元数据，章节正文主文档是 `chapters/<章节ID>.json`；结构保存用结构-only `PUT /outline`（`baseRevision`），正文 / 注释保存分别走章节 `doc` / `draft` / `comments` 接口（带 `baseHash`，冲突 409），均不递增 `outlineRevision`。凡用服务端返回的大纲整体替换 `S.data.outline` 后必须调用 `markOutlineSynced()`。笔记保存带 `baseUpdatedAt`（冲突 409 `NOTE_CONFLICT`）。修改持久化格式须兼容旧数据或自动迁移。
 - **文件类型**：`inferMime` 以扩展名映射为准；`fileRaw` 只对内联白名单类型原样返回并带 `X-Content-Type-Options: nosniff`，SVG / HTML 等降级为附件下载；新增类型同步维护 `src/files.js` 的 `INLINE_SAFE_BASES` / `MIME_BY_EXT`。
-- **环境变量**：常规开关集中在 `src/config.js`（Zotero MCP 地址、Zotero 数据目录、pdftotext、系统打开开关）；Git / GitHub 备份的可执行文件路径与测试接缝在 `src/git-backup.js`。
+- **环境变量**：全部开关集中在 `src/config.js`（Zotero MCP 地址、Zotero 数据目录、pdftotext、系统打开开关，以及 Git / GitHub 备份的 `WRITING_DESK_GIT_BIN` / `WRITING_DESK_GH_BIN` / `WRITING_DESK_GIT_ALLOW_LOCAL` / `WRITING_DESK_GIT_LOCAL_REMOTE_DIR` 与 `GIT_ASKPASS`）；插件版本号统一读取 `package.json`。
 - **测试与数据保护**：改动客户端后先构建再跑 `npm test`；自动化测试只用临时数据目录，真实目录 `~/.dsh/writing-desk` 不允许写入或清理。新后端功能在 `host-test.mjs` 补断言，新交互在对应客户端测试补断言。架构护栏已接入 `npm test`：服务端 import 无环、客户端逻辑模块无环、新导出必须被引用（历史未引用导出登记在 `architecture-guard-test.mjs` 基线且只许减少）、`src/shared` 保持叶子层、体量红线（服务端 ≤500 行，`store.js` ≤600，客户端非样式 ≤600，`editor/index.js` ≤1000）。文档护栏 `docs-guard-test.mjs` 也已接入 `npm test`：检查现行文档相对链接、归档说明 / 页眉链接 / 索引登记、文档内 `src/` / `scripts/` 路径存在性，以及现行规范不出现批次编号。
 - **文档同步**：改变用户可见行为、HTTP 接口、持久化格式、AI 流程或视觉令牌时，在同一个提交里同步对应现行文档（读哪份、改完同步哪里见 `AGENTS.md` 的映射表）；归档只用 `git mv` 移入 `docs/archive/`，正文冻结，每篇在 `docs/README.md` 登记。
 - **安装生效**：测试通过后先完全退出 DSH，用带 excludes 的 `rsync` 同步到安装副本，再重新打开应用（仅刷新页面不会加载新代码）。

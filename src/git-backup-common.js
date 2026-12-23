@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFile } from 'node:child_process'
 import { HttpError } from './http.js'
+import { config } from './config.js'
 
 /**
  * Git / GitHub 云端备份服务（替代原异盘 / 云盘目录镜像）：
@@ -28,12 +29,12 @@ const pad = n => String(n).padStart(2, '0')
 export function localStamp(d = new Date()) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
 }
-export function gitBin() { return process.env.WRITING_DESK_GIT_BIN || 'git' }
-export function ghBin() { return process.env.WRITING_DESK_GH_BIN || 'gh' }
-export function allowLocalRemote() { return process.env.WRITING_DESK_GIT_ALLOW_LOCAL === '1' }
+export function gitBin() { return config.gitBin }
+export function ghBin() { return config.ghBin }
+export function allowLocalRemote() { return config.allowLocalGitRemote }
 /** 测试接缝：把 GitHub https 地址映射到本地裸仓库目录，避免自动化测试访问真实 GitHub。 */
 export function actualRemoteUrl(settings) {
-  const localRoot = process.env.WRITING_DESK_GIT_LOCAL_REMOTE_DIR
+  const localRoot = config.gitLocalRemoteDir
   if (localRoot && settings.githubSlug && /^https:\/\/github\.com\//.test(settings.remoteUrl || '')) {
     return path.join(localRoot, `${settings.githubSlug.replace('/', '__')}.git`)
   }
@@ -68,7 +69,7 @@ export function execCmd(bin, args, opts = {}) {
       env: {
         ...process.env,
         GIT_TERMINAL_PROMPT: '0',
-        GIT_ASKPASS: process.env.GIT_ASKPASS || '/usr/bin/true',
+        GIT_ASKPASS: config.gitAskpass,
         LC_ALL: 'C',
         LANG: 'C',
       },

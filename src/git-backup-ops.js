@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { HttpError } from './http.js'
+import { config } from './config.js'
 import {
   DEFAULT_BRANCH, GIT_TIMEOUT_MS, execCmd, gitBin, localStamp, mapGitError, normalizeGitRemote, nowIso, truncate, validateBranch,
 } from './git-backup-common.js'
@@ -53,7 +54,7 @@ export function createGitBackupOps(env) {
     }
     await verifyGithubPrivate(slug)
     const remoteUrl = `https://github.com/${slug}.git`
-    const localRoot = process.env.WRITING_DESK_GIT_LOCAL_REMOTE_DIR
+    const localRoot = config.gitLocalRemoteDir
     if (localRoot) {
       const bare = path.join(localRoot, `${slug.replace('/', '__')}.git`)
       if (!fs.existsSync(bare)) {

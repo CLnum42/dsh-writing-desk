@@ -84,7 +84,7 @@ export class ZoteroClient {
           params: {
             protocolVersion: '2024-11-05',
             capabilities: {},
-            clientInfo: { name: 'dsh-writing-desk', version: '0.1.0' },
+            clientInfo: { name: 'dsh-writing-desk', version: config.version },
           },
         },
         false,
