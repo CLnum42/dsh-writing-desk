@@ -777,6 +777,7 @@ function makeFetch() {
       return json(Object.assign({ ok: true, committed: true, pushed: true, commit: 'abc1234', message: '手动备份', largeSkipped: [] }, server.gitSyncResult || {}, { status: fullGit() }))
     }
     if (method === 'POST' && p === '/projects/p1/versions') {
+      if (server.versionFail) return json({ error: '磁盘写入失败' }, 500)
       server.versionCalls = server.versionCalls || []
       server.versionCalls.push(JSON.parse(JSON.stringify(body || {})))
       const reason = (body && body.reason) || 'manual'
@@ -1850,6 +1851,46 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     { mode: S.ui.mode, selected: S.ui.selectedChapterId, sel: S.transient.sel, modal: !!doc.body.querySelector('.wd-overlay') })
   client.closeModal()
   await sleep(5)
+
+  // 第一批 1.1：空章应用 AI 初稿也有回退路径（写前建 before-generate-empty 快照、提示条带撤销、快照失败中止写入）
+  {
+    S.ui.mode = 'write'
+    S.ui.selectedChapterId = 'c1a'
+    S.data.outline[0].children[0].draft = ''
+    server.outline = JSON.parse(JSON.stringify(S.data.outline))
+    const vBeforeEmpty = (server.versionCalls || []).length
+    S.transient.preview = {
+      kind: 'generate', mode: 'draft', chapterId: 'c1a', chapterTitle: '研究背景', text: 'AI 写的第一段。', streaming: false, error: null,
+      issues: [], wordCount: 7, instruction: '', prev: null, showPrev: false, final: null, context: null, modelLabel: 'Mock Fast', diffView: 'split',
+    }
+    S.transient.previewMin = false
+    await client.applyPreview('replace')
+    await sleep(30)
+    const vcEmpty = (server.versionCalls || []).slice(vBeforeEmpty)
+    check('1.1 空章 replace：写前也创建 before-generate-empty 快照', vcEmpty.some(c => c.reason === 'before-generate-empty'), vcEmpty)
+    check('1.1 空章 replace：草稿写入成功', String(S.data.outline[0].children[0].draft).includes('AI 写的第一段。'), S.data.outline[0].children[0].draft)
+    const toastEmpty = [...doc.body.querySelectorAll('.wd-toast')].reverse().find(t => textOf(t).includes('已写入本章草稿'))
+    const emptyUndoBtn = toastEmpty ? toastEmpty.querySelector('.wd-toast-btn') : null
+    check('1.1 空章 replace：提示条一直带「撤销」', !!emptyUndoBtn && textOf(emptyUndoBtn) === '撤销', toastEmpty && textOf(toastEmpty))
+    if (emptyUndoBtn) { fire(emptyUndoBtn, 'click', { target: emptyUndoBtn, currentTarget: emptyUndoBtn }); await sleep(50) }
+    check('1.1 空章 replace：撤销后正文回到空', String(S.data.outline[0].children[0].draft || '') === '', S.data.outline[0].children[0].draft)
+
+    const prevVersionFail = server.versionFail
+    server.versionFail = true
+    S.data.outline[0].children[0].draft = ''
+    S.transient.preview = {
+      kind: 'generate', mode: 'draft', chapterId: 'c1a', chapterTitle: '研究背景', text: '不该写入的正文。', streaming: false, error: null,
+      issues: [], wordCount: 8, instruction: '', prev: null, showPrev: false, final: null, context: null, modelLabel: 'Mock Fast', diffView: 'split',
+    }
+    await client.applyPreview('replace')
+    await sleep(30)
+    const failToast = [...doc.body.querySelectorAll('.wd-toast')].reverse().find(t => textOf(t).includes('未能保存历史版本'))
+    check('1.1 快照失败：中止写入、正文保持为空，并提示已取消', String(S.data.outline[0].children[0].draft || '') === '' && !!failToast, { draft: S.data.outline[0].children[0].draft, toast: failToast && textOf(failToast) })
+    server.versionFail = prevVersionFail
+    S.transient.preview = null
+    S.data.outline = JSON.parse(JSON.stringify(server.outline))
+    S.ui.selectedChapterId = 'c2'
+  }
 
   // 恢复测试数据
   S.data.outline[1].draft = oldDraft2

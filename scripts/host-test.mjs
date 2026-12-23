@@ -691,6 +691,23 @@ if (!rest.version || rest.version.reason !== 'commit' || !rest.versions[0] || re
   console.log('commit dedupe / default timed label / restore no-op ok')
 }
 
+// 第一批 1.1：空章首次 AI 写入前也建自动快照（before-generate-empty），可恢复到空章；自动快照仍按内容哈希去重
+{
+  const ep = await J('POST', '/projects', { name: '空章快照测试', zotero: { mode: 'existing', collectionKey: 'V5MQ9I5W', includeSubcollections: false } })
+  const epid = ep.project.id
+  await J('PUT', `/projects/${epid}/outline`, { chapters: [{ id: 'e1', title: '第一章', draft: '' }] })
+  const snap = await J('POST', `/projects/${epid}/versions`, { reason: 'before-generate-empty' })
+  if (snap.version.reason !== 'before-generate-empty' || snap.version.label !== '应用 AI 初稿前（空章，自动）') throw new Error('before-generate-empty should be accepted with per-type label: ' + JSON.stringify(snap.version))
+  const sameAgain = await J('POST', `/projects/${epid}/versions`, { reason: 'before-generate-empty' })
+  if (!sameAgain.version.skipped || sameAgain.version.id !== snap.version.id) throw new Error('unchanged auto snapshot should be deduped, not duplicated')
+  await J('PUT', `/projects/${epid}/outline`, { chapters: [{ id: 'e1', title: '第一章', draft: 'AI 写好的初稿。' }] })
+  const snap2 = await J('POST', `/projects/${epid}/versions`, { reason: 'before-generate' })
+  if (snap2.version.id === snap.version.id || snap2.version.skipped) throw new Error('changed content should create a new auto snapshot')
+  const back = await J('POST', `/projects/${epid}/versions/${snap.version.id}/restore`, {})
+  if (String(back.chapters[0].draft || '') !== '') throw new Error('restore to empty-chapter snapshot should clear draft: ' + JSON.stringify(back.chapters[0].draft))
+  console.log('before-generate-empty snapshot ok')
+}
+
 // 注释：按章保存 / 规整 / 不改变草稿 / 计入提交变化 / 随版本恢复
 {
   const { createStore } = await import('../src/store.js')

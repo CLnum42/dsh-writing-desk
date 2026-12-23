@@ -3,7 +3,7 @@ import { EditorState, Plugin, PluginKey, TextSelection, NodeSelection, Selection
 import { EditorView, Decoration, DecorationSet } from 'prosemirror-view'
 import { baseKeymap, toggleMark, setBlockType, wrapIn, lift, chainCommands, exitCode, createParagraphNear, liftEmptyBlock, splitBlock, joinBackward, selectNodeBackward } from 'prosemirror-commands'
 import { keymap } from 'prosemirror-keymap'
-import { history, undo, redo, undoDepth, redoDepth } from 'prosemirror-history'
+import { history, undo, redo, closeHistory, undoDepth, redoDepth } from 'prosemirror-history'
 import { inputRules, wrappingInputRule, textblockTypeInputRule, undoInputRule, InputRule } from 'prosemirror-inputrules'
 import { wrapInList, splitListItem, liftListItem, sinkListItem } from 'prosemirror-schema-list'
 import { addRowBefore, addRowAfter, addColumnBefore, addColumnAfter, deleteRow, deleteColumn, deleteTable, isInTable, mergeCells, splitCell, toggleHeaderRow, toggleHeaderColumn, setCellAttr, goToNextCell, columnResizing, tableEditing, moveTableRow, moveTableColumn, selectedRect } from 'prosemirror-tables'
@@ -378,6 +378,12 @@ export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '�
       view.updateState(next)
       syncEmpty()
     },
+    /** 以一次可撤销事务替换整篇文档：进入编辑器撤销栈（⌘Z 可退回替换前），不重建 EditorState。 */
+    replaceDoc(nextDoc) {
+      closeCaptionEditor(false, view)
+      view.dispatch(replaceRichDocTr(view.state, nextDoc))
+      syncEmpty()
+    },
     focusEnd: focusEditorEnd,
     /** Zotero 媒体数据（截图 + 引文回链）到位后调用：在正文里原位画出截图、把引文变成可点的回链。 */
     setNoteZotero(data) {
@@ -683,6 +689,18 @@ export function insertRichBlocks(view, blocks, rawPos) {
     view.dispatch(tr.scrollIntoView())
     return true
   } catch { return false }
+}
+
+/**
+ * 整篇替换为可撤销事务：把文档内容换成 nextDoc，并结束当前撤销分组，让这次替换成为独立的一步历史。
+ * 与 setDoc（新建 EditorState、不入历史）相对：AI 写入等「希望用户能 ⌘Z 退回」的整篇替换走这里。
+ */
+export function replaceRichDocTr(state, nextDoc) {
+  const next = docFromJSON(nextDoc)
+  // 内容完全相同时不产生步骤，避免给撤销栈塞一条「看不出变化」的记录
+  if (next.content.eq(state.doc.content)) return state.tr
+  const tr = state.tr.replaceWith(0, state.doc.content.size, next.content)
+  return closeHistory(tr)
 }
 
 export function richCanUndo(view) {

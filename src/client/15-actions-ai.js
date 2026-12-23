@@ -225,10 +225,18 @@
           const nextDoc = normalizeRichDoc(markdownToRichDoc(text))
           node.doc = nextDoc
           const entry = S.transient.richChapterEditors && S.transient.richChapterEditors.get ? S.transient.richChapterEditors.get(node.id) : null
-          if (entry && entry.handle && typeof entry.handle.setDoc === 'function') {
+          if (entry && entry.handle && typeof entry.handle.replaceDoc === 'function') {
+            try {
+              // 走事务写入：保留编辑器撤销栈，应用后 ⌘Z 仍能退回应用前
+              entry.handle.replaceDoc(nextDoc)
+              node.draft = text
+              node.doc = nextDoc
+              // 事务会重建引用节点 DOM：按当前引用样式重新渲染引用文本（GB/T 编号 / APA 作者—年份）
+              hydrateRichMedia(entry.handle.view && entry.handle.view.dom)
+            } catch { /* ignore */ }
+          } else if (entry && entry.handle && typeof entry.handle.setDoc === 'function') {
             try {
               entry.handle.setDoc(nextDoc)
-              // setDoc 会重建引用节点 DOM：按当前引用样式重新渲染引用文本（GB/T 编号 / APA 作者—年份）
               hydrateRichMedia(entry.handle.view && entry.handle.view.dom)
             } catch { /* ignore */ }
           }
@@ -441,18 +449,20 @@
       try {
         const cur = String(node.draft || '')
         const hadContent = cur.trim().length > 0
-        // 统一快照：有现有正文（追加 / 插入 / 替换 / 替换一段）或要另存新章时，写前先留一份版本
+        // 统一快照：所有应用方式写前都先留一份版本（空章首次写入也留，保证提示条始终能撤销）
+        // 快照失败即中止写入——宁可让用户重试，也不能交出没有回退路径的正文
+        const reason = isRevise ? 'before-revise' : (how === 'newChapter' || hadContent ? 'before-generate' : 'before-generate-empty')
         let snapshotId = null
-        if (hadContent || how === 'newChapter') {
-          const reason = isRevise ? 'before-revise' : 'before-generate'
+        try {
           const r = await api(`/projects/${S.data.project.id}/versions`, { method: 'POST', body: { reason } })
           S.data.versions = r.versions || S.data.versions
           snapshotId = (r.version && r.version.id) || null
+        } catch (e) {
+          toast('未能保存历史版本，已取消写入：' + (e && e.message ? e.message : String(e)), 'err')
+          return
         }
-        const undoToast = () => {
-          if (!snapshotId) return {}
-          return { duration: 9000, action: { label: '撤销', onClick: () => { undoAiApply(snapshotId, sourceChapterId) } } }
-        }
+        if (!snapshotId) { toast('未能保存历史版本，已取消写入', 'err'); return }
+        const undoToast = () => ({ duration: 9000, action: { label: '撤销', onClick: () => { undoAiApply(snapshotId, sourceChapterId) } } })
         if (how === 'newChapter') {
           const suffix = isRevise ? '修订稿' : p.mode === 'continue' ? '续写' : 'AI 稿'
           const created = newChapter(`${node.title}（${suffix}）`)
@@ -515,7 +525,8 @@
           : how === 'insert' ? '已插入到光标处'
             : how === 'replaceBlock' ? '已替换这一段'
               : isRevise ? '已应用修订（修改前状态已保存为历史版本）'
-              : '已替换本章草稿' + (hadContent ? '（原草稿已保存为历史版本）' : ''), '', undoToast())
+                : hadContent ? '已替换本章草稿（原草稿已保存为历史版本）'
+                  : '已写入本章草稿（写入前状态已保存为历史版本，可撤销）', '', undoToast())
       } catch (e) {
         toast('应用失败：' + e.message, 'err')
       }

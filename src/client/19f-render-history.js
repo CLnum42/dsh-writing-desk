@@ -31,7 +31,7 @@
     }
 
     function isAiVersion(v) {
-      return /^before-(generate|revise|full-generate|plan|links)$/.test(String(v.reason || ''))
+      return /^before-(generate|generate-empty|revise|full-generate|plan|links)$/.test(String(v.reason || ''))
     }
 
     function toggleVersionPick(id, on) {

@@ -89,6 +89,8 @@ ${WD_TOKEN_SCOPE} {
   --wd-error-soft: color-mix(in srgb, var(--wd-error) 10%, transparent);
   --wd-ok: #2F7D5B;
   --wd-ok-soft: color-mix(in srgb, var(--wd-ok) 12%, transparent);
+  /* 差异预览的新增底色：比 --wd-ok-soft 深一档（约 22%），与面板底对比 ≥ 1.3:1，灰度下也能看出「这块多了字」 */
+  --wd-diff-add-bg: color-mix(in srgb, var(--wd-ok) 22%, transparent);
   --wd-warn: #B7791F;
   --wd-warn-soft: color-mix(in srgb, var(--wd-warn) 10%, transparent);
   --wd-comment: #6B5BC7;

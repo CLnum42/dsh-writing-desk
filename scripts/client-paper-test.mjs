@@ -325,6 +325,24 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
       && !/素材笔记/.test(readFamily('19n-organize-board.js')) && /'笔记'/.test(readFamily('19n-organize-board.js'))
       && /全部章节/.test(readFamily('19n-organize-board.js')) && /'全稿'/.test(readFamily('19r-body-flow.js'))
       && !/作用域：全书/.test(allClient) && !/资料 · 全书/.test(allClient) && !/全书检查/.test(readFamily('19a-render-shell.js')))
+
+  // 第一批 · AI 写入可逆、差异可辨
+  const panels = read('01b-styles-panels.js')
+  check('第一批 1.3：差异预览删除与新增编码强度一致（底色 + 文字色 + 线形），新增底色深一档且图例用真实样例',
+    /\.wd-diff-add \{[^}]*background: var\(--wd-diff-add-bg\)/.test(panels) && /\.wd-diff-add \{[^}]*text-decoration: underline/.test(panels)
+      && /\.wd-diff-del \{[^}]*background: var\(--wd-error-soft\)/.test(panels) && /\.wd-diff-del \{[^}]*text-decoration: line-through/.test(panels)
+      && /\.wd-preview-diff \.new \{ background: var\(--wd-diff-add-bg\); \}/.test(panels)
+      && /--wd-diff-add-bg: color-mix\(in srgb, var\(--wd-ok\) 22%/.test(read('01a-styles.js'))
+      && /wd-diff-legend/.test(read('19c-render-editor.js'))
+      && /h\('del', \{ class: 'wd-diff-del' \}, '删除'\)/.test(read('19c-render-editor.js')) && /h\('ins', \{ class: 'wd-diff-add' \}, '新增'\)/.test(read('19c-render-editor.js')))
+  check('第一批 1.2：AI 写入优先走可撤销事务 replaceDoc（setDoc 仍保留给整体换文档）',
+    /typeof entry\.handle\.replaceDoc === 'function'/.test(read('15-actions-ai.js')) && /entry\.handle\.replaceDoc\(nextDoc\)/.test(read('15-actions-ai.js'))
+      && /replaceDoc\(nextDoc\) \{/.test(editorSrc) && /export function replaceRichDocTr/.test(editorSrc) && /closeHistory/.test(editorSrc))
+  check('第一批 1.1：空章应用也建 before-generate-empty 快照，失败中止写入，提示条固定带撤销',
+    /before-generate-empty/.test(read('15-actions-ai.js')) && /未能保存历史版本，已取消写入/.test(read('15-actions-ai.js'))
+      && /const undoToast = \(\) => \(\{ duration: 9000, action: \{ label: '撤销'/.test(read('15-actions-ai.js'))
+      && /before-generate-empty/.test(fs.readFileSync(path.join(root, 'src', 'versions.js'), 'utf8'))
+      && /generate\|generate-empty/.test(read('19f-render-history.js')))
 }
 
 if (fails) {

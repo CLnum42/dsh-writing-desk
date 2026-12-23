@@ -137,7 +137,10 @@
         } else {
           const ops = diffDisplayTokens(oldDisplay, newDisplay)
           body.appendChild(h('div', { class: 'wd-preview-inline' },
-            h('div', { class: 'lbl' }, '词句差异（原文 → 修改后；红色删除、绿色新增）'),
+            h('div', { class: 'lbl wd-diff-legend' }, '词句差异（原文 → 修改后）',
+              h('span', { class: 'wd-diff-legend-sample' }, h('del', { class: 'wd-diff-del' }, '删除'), '原句'),
+              h('span', { class: 'wd-diff-legend-sample' }, h('ins', { class: 'wd-diff-add' }, '新增'), '改后'),
+            ),
             h('div', { class: 'wd-preview-diff-inline' }, ops.map(op => op.t === 'same'
               ? h('span', null, op.s)
               : op.t === 'del'

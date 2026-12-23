@@ -4,7 +4,7 @@ import { readEditorSource } from './editor-source.mjs'
 import { EditorState, TextSelection } from 'prosemirror-state'
 import { history } from 'prosemirror-history'
 import { richSchema } from '../src/editor/schema.js'
-import { insertRichBlock, insertRichBlocks, insertRichTable, insertRichPlainText, insertRichMarker, insertRichTableNote, execRichCommand, richCanUndo, richCanRedo, focusRichMarker, updateRichMarker, selectRichRange, caretAfterBlock } from '../src/editor/index.js'
+import { insertRichBlock, insertRichBlocks, insertRichTable, insertRichPlainText, insertRichMarker, insertRichTableNote, execRichCommand, richCanUndo, richCanRedo, focusRichMarker, updateRichMarker, selectRichRange, caretAfterBlock, replaceRichDocTr } from '../src/editor/index.js'
 import { insertPastedBlocks, fillTableFromPastedTable } from '../src/editor/paste.js'
 import { normalizeRichDoc, markdownToRichDoc, richDocToMarkdown, richDocToDisplayHtml } from '../src/shared/rich-text.js'
 import { planZoteroNoteInline } from '../src/shared/zotero-note-inline.js'
@@ -134,6 +134,22 @@ const baseDoc = () => richSchema.nodeFromJSON({ type: 'doc', content: [{ type: '
   check('键入后可撤销且不可重做', richCanUndo(view) && !richCanRedo(view) && view.state.doc.textContent === 'abc')
   check('撤销命令撤回键入', execRichCommand(view, 'undo') === true && view.state.doc.textContent === '' && richCanRedo(view))
   check('重做命令恢复键入', execRichCommand(view, 'redo') === true && view.state.doc.textContent === 'abc' && !richCanRedo(view))
+}
+
+// 4b) 第一批 1.2：AI 写入走可撤销事务（replaceRichDocTr）——保留撤销栈，⌘Z 退回替换前，⌘⇧Z 重做
+{
+  const view = fakeView(EditorState.create({ doc: baseDoc(), schema: richSchema, plugins: [history()] }))
+  view.dispatch(view.state.tr.insertText('手写的内容。'))
+  const nextDoc = markdownToRichDoc('AI 写好的新正文。\n\n第二段。')
+  view.dispatch(replaceRichDocTr(view.state, nextDoc))
+  check('replaceRichDocTr：整篇替换生效且进入撤销栈（不新建 EditorState）',
+    view.state.doc.textContent.includes('AI 写好的新正文。') && !view.state.doc.textContent.includes('手写的内容。') && richCanUndo(view), view.state.doc.textContent)
+  check('replaceRichDocTr：撤销一步退回替换前的手写内容',
+    execRichCommand(view, 'undo') === true && view.state.doc.textContent === '手写的内容。' && richCanRedo(view), view.state.doc.textContent)
+  check('replaceRichDocTr：重做回到 AI 正文（含多段落）',
+    execRichCommand(view, 'redo') === true && view.state.doc.textContent.includes('AI 写好的新正文。') && view.state.doc.childCount === 2, view.state.doc.textContent)
+  const same = fakeView(EditorState.create({ doc: baseDoc(), schema: richSchema, plugins: [history()] }))
+  check('replaceRichDocTr：内容相同时不产生变更步骤', replaceRichDocTr(same.state, { type: 'doc', content: [{ type: 'paragraph' }] }).docChanged === false)
 }
 
 // 5) 注释定位：focusRichMarker 找到 comment_ref 并把光标放到标记后；引用 locator 属性可更新
