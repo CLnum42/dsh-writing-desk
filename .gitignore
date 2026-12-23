@@ -3,3 +3,4 @@ node_modules/
 *.log
 .wd-test-data/
 .workbuddy/
+*.miora
