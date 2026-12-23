@@ -190,7 +190,7 @@
             h('button', { class: 'wd-iconbtn wd-home-health-x', type: 'button', title: '本次忽略提醒（可在设置 → 数据 → 备份与同步 重新开启）', 'aria-label': tr('忽略本次提醒'), onClick: (e) => { if (e && e.stopPropagation) e.stopPropagation(); S.transient.backupHealthDismissed = true; render() } }, ic('close', 12)),
           ) : null,
           h('div', { class: 'wd-wc-home-slot', dataset: { writingCalendarHome: '1' } }, renderHomeWritingCalendar()),
-          !S.cache.writingActivity && !S.transient.homeWcPending ? (() => { void loadHomeWritingActivity(false); return null })() : null,
+          !(S.transient.homeWcPending) && homeWritingActivityStale() ? (() => { void loadHomeWritingActivity(false); return null })() : null,
           active.length
             ? h('div', { class: 'wd-proj-list', dataset: { homeGroup: 'active' } }, active.map(homeProjectCard))
             : (archived.length

@@ -5,6 +5,25 @@
      */
 
 
+    /** 写作记录缓存时效：超过 5 分钟自动重拉（不只靠手动刷新）。 */
+    const WRITING_ACTIVITY_TTL_MS = 5 * 60 * 1000
+
+    function homeWritingActivityStale() {
+      if (!S.cache.writingActivity) return true
+      const at = Number(S.cache.writingActivityAt) || 0
+      return !at || (Date.now() - at) > WRITING_ACTIVITY_TTL_MS
+    }
+
+    /** 卡片副标题里的「数据截至 HH:MM」（用已有的 writingActivityAt）。 */
+    function homeWcAtLabel(ts) {
+      const t = Number(ts) || 0
+      if (!t) return ''
+      const d = new Date(t)
+      if (Number.isNaN(d.getTime())) return ''
+      const p = n => String(n).padStart(2, '0')
+      return tr('数据截至 {time}', { time: `${p(d.getHours())}:${p(d.getMinutes())}` })
+    }
+
     function homeWcFmt(n) {
       return String(Math.max(0, Math.round(Number(n) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
     }
@@ -188,14 +207,18 @@
         )
       }
 
+      const scopeName = curPid === 'all' ? tr('全部项目 · 近一年') : tr('{name} · 近一年', { name: (projects.find(p => p.id === curPid) || {}).name || curPid })
+      const atLabel = homeWcAtLabel(S.cache.writingActivityAt)
       return h('section', { class: 'wd-wc-card', dataset: { writingCalendar: '1' }, 'aria-label': tr('写作记录') },
         h('div', { class: 'wd-wc-head' },
           h('div', { class: 'wd-wc-title-wrap' },
             h('div', { class: 'wd-wc-title-row' },
               h('div', { class: 'wd-wc-title' }, tr('写作记录')),
+              h('span', { class: 'wd-wc-scope', dataset: { wcScope: '1' } }, scopeName),
               h('div', { class: 'wd-wc-sum', dataset: { wcSummary: '1' } }, tr('近一年写下 {added} 字 · 活跃 {days} 天', { added: homeWcFmt(totalAdded), days: activeDays })),
             ),
-            h('div', { class: 'wd-wc-sub' }, tr('每一天写下的字数，颜色越深写得越多；点任意一天看当天明细。')),
+            h('div', { class: 'wd-wc-sub' }, tr('每一天写下的字数，颜色越深写得越多；点任意一天看当天明细。'),
+              atLabel ? h('span', { class: 'wd-wc-at', dataset: { wcAt: '1' } }, ' · ' + atLabel) : null),
           ),
           h('div', { class: 'wd-wc-tools' },
             projectSel,

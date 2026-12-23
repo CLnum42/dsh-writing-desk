@@ -409,6 +409,12 @@ h3.wd-body-h { font-size: 1.06em; margin-top: var(--wd-s-u10); margin-bottom: va
 .wd-doc-toolbar-tools .wd-body-rich-toolbar .wd-rich-tool:disabled:hover { background: transparent; color: var(--wd-text3); }
 .wd-body-idle-hint { display: none; align-items: center; flex: none; font-size: var(--wd-fs-pane); line-height: 1; color: var(--wd-text3); white-space: nowrap; }
 .wd-body-rich-toolbar.is-idle .wd-body-idle-hint { display: inline-flex; }
+/* 3.4 未聚焦时保留「注释 / 引用」入口：禁用态可见，悬停提示「先点一节正文」 */
+.wd-body-idle-actions { display: none; align-items: center; gap: var(--wd-s-u4); }
+.wd-body-rich-toolbar.is-idle .wd-body-idle-actions { display: inline-flex; margin-left: var(--wd-s-2); }
+.wd-body-idle-tip { display: inline-flex; cursor: not-allowed; }
+.wd-doc-toolbar-tools .wd-body-rich-toolbar .wd-body-idle-btn:disabled { opacity: .55; color: var(--wd-text2); cursor: not-allowed; }
+.wd-doc-toolbar-tools .wd-body-rich-toolbar .wd-body-idle-btn:disabled:hover { background: transparent; color: var(--wd-text2); }
 .wd-doc-toolbar-tools:has(> .wd-body-rich-toolbar.is-idle) { order: 0; flex: 0 1 auto; margin-left: var(--wd-s-u6); padding-left: 0; border-left: 0; }
 .wd-chapter-flow-bar .wd-rich-toolbar.is-idle { border-color: transparent; background: transparent; padding: 0 0 var(--wd-s-2); }
 .wd-rich-body-editor { gap: 0; }
@@ -1795,7 +1801,9 @@ button.wd-ac-issue-main:focus-visible { outline: 2px solid var(--wd-accent-ring)
 .wd-wc-title-row { display: flex; align-items: baseline; gap: var(--wd-s-2); flex-wrap: wrap; }
 .wd-wc-title { font-size: var(--wd-fs-ui); font-weight: 650; color: var(--wd-text); }
 .wd-wc-sum { font-size: var(--wd-fs-caption); color: var(--wd-text2); }
+.wd-wc-scope { padding: 0 var(--wd-s-u6); border-radius: var(--wd-r-sm); background: var(--wd-accent-soft); color: var(--wd-accent); font-size: var(--wd-fs-caption); font-weight: 600; white-space: nowrap; }
 .wd-wc-sub { margin-top: var(--wd-s-u2); font-size: var(--wd-fs-caption); color: var(--wd-text3); }
+.wd-wc-at { color: var(--wd-text3); font-variant-numeric: tabular-nums; }
 .wd-wc-tools { display: flex; align-items: center; gap: var(--wd-s-2); flex: none; }
 .wd-wc-proj { max-width: 240px; }
 .wd-wc-loading { padding: var(--wd-s-5); font-size: var(--wd-fs-ui); color: var(--wd-text3); }

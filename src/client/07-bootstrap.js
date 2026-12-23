@@ -102,6 +102,11 @@
       try {
         const r = await api('/projects')
         S.data.projects = r.projects || []
+        // 3.2 项目列表刷新后首页「写作记录」可能已过时：清掉缓存，让首页按需重拉（正在拉取则结束后再拉一次）
+        S.cache.writingActivity = null
+        S.cache.writingActivityAt = 0
+        S.cache.writingActivityError = ''
+        if (S.transient.homeWcPending) S.transient.homeWcForcePending = true
         render()
         refreshBackupHealth()
       } catch (e) { toast(e.message, 'err') }

@@ -123,6 +123,19 @@
       add('data', '备份与恢复…', '本机备份 / 备份包 / Git 状态', 'settings', '数据 备份 backup 恢复 git 状态', () => { openDataPanel() })
       add('trash', '回收站…', '恢复误删的项目 / 章节 / 笔记', 'trash', '回收站 恢复 删除 trash', () => { openTrashModal() })
       add('project-settings', '项目设置…', '题目 / 引用样式 / Zotero', 'settings', '项目 设置 project zotero 引用样式', () => { openProjectSettings() })
+      // 3.4：引用 / 文献 / Zotero 三条命令，命令面板搜「引用」「Zotero」能直接命中动作
+      add('cite-here', '在当前节插入引用', '在光标所在的一节正文插入文献引用（⇧⌘K；或正文里打 [[）', 'book', '引用 文献 插入 交叉引用 cite reference insert [[', () => {
+        const cur = (typeof activeRichBodyEntry === 'function') ? activeRichBodyEntry() : null
+        if (cur && cur.handle) { try { openRichReferencePicker(rootEl && rootEl.querySelector('.wd-body-rich-toolbar') || document.body, cur.handle, cur.chapter) } catch { /* ignore */ } return }
+        openCitePickerAtCaret()
+      }, true)
+      add('open-refs', '打开文献池', '① 素材 → 文献：浏览、筛选、管理项目文献', 'book', '文献池 文献 资料 参考 refs library zotero 打开', () => {
+        if (currentSeg() !== 'inbox') setSeg('inbox')
+        S.ui.libTab = 'refs'
+        S.ui.refCollectionKey = ''
+        render()
+      }, true)
+      add('zotero-sync', '同步 Zotero 集合', '从 Zotero 集合同步文献书目与集合目录（只同步书目，不改你写的内容）', 'refresh', 'zotero 同步 文献 集合 sync collection refs', () => { void syncRefsFromZotero() }, true)
       add('home', '返回写作台首页', '项目列表', 'folder', '首页 返回 项目列表 home', () => { backHome() })
       for (const [k, label, kw] of [
         ['xuan', '宣纸', 'xuan 宣纸 素白 衬线 宋体 白天'],

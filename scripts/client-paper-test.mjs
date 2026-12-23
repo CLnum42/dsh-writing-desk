@@ -357,6 +357,22 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
     /wd-aw-close/.test(read('19z4-ai-workspace.js')) && /\.wd-aw-close \{ position: relative; width: 28px; height: 28px; \}/.test(read('01d-styles-paper-rich.js'))
       && /\.wd-aw-close::before \{ content: ''; position: absolute; inset: -6px;/.test(read('01d-styles-paper-rich.js'))
       && /class: 'wd-aw-backdrop', onClick: \(\) => closeAssistantV2\(\)/.test(read('19z4-ai-workspace.js')))
+  // 第三批 · 入口可达、数据可信
+  check('第三批 3.1：根容器 tabindex="-1" + 首个子元素是「跳到正文」skip link，聚焦优先富文本、兜底 textarea',
+    /tabindex: '-1'/.test(read('20-render-root.js')) && /class: 'wd-skip-link', href: '#', dataset: \{ skipLink: '1' \}/.test(read('20-render-root.js'))
+      && /function focusBodyForSkipLink/.test(read('20-render-root.js')) && /entry\.handle\.view\.focus\(\)/.test(read('20-render-root.js')) && /draftTextareaOf\(cid\)/.test(read('20-render-root.js'))
+      && /\.wd-skip-link \{ position: fixed/.test(read('01a-styles.js')) && /\.wd-skip-link:focus, \.wd-skip-link:focus-visible \{ transform: translate\(-50%, 0\)/.test(read('01a-styles.js')))
+  check('第三批 3.2：刷新项目列表清写作活动缓存；缓存 5 分钟过期自动重拉；卡片标口径与「数据截至 HH:MM」',
+    /S\.cache\.writingActivity = null/.test(read('07-bootstrap.js')) && /S\.cache\.writingActivityAt = 0/.test(read('07-bootstrap.js'))
+      && /WRITING_ACTIVITY_TTL_MS = 5 \* 60 \* 1000/.test(read('19wa-writing-calendar.js')) && /function homeWritingActivityStale/.test(read('19wa-writing-calendar.js'))
+      && /homeWritingActivityStale\(\)/.test(read('19a1-render-shell.js')) && /wcScope: '1'/.test(read('19wa-writing-calendar.js')) && /wcAt: '1'/.test(read('19wa-writing-calendar.js')))
+  check('第三批 3.3：快捷键速查分「本应用可用 / 被宿主占用」两栏，主键 ⌥⌘K / ⌥⌘/ / ⌥1–⌥4',
+    /SHORTCUT_HOST_TAKEN/.test(read('20b-shortcuts.js')) && /'⌥⌘K'/.test(read('20b-shortcuts.js')) && /'⌥⌘\/'/.test(read('20b-shortcuts.js')) && /'⌥1 – ⌥4'/.test(read('20b-shortcuts.js'))
+      && /本应用可用/.test(read('20b-shortcuts.js')) && /被宿主占用（请用上面对应的主键）/.test(read('20b-shortcuts.js')))
+  check('第三批 3.4：未聚焦保留禁用态注释 / 引用入口 + 提示「先点一节正文」；命令面板补引用 / 文献池 / Zotero 同步',
+    /wd-body-idle-actions/.test(read('19ub1-rich-tools.js')) && /disabled: 'disabled'/.test(read('19ub1-rich-tools.js')) && /先点一节正文/.test(read('19ub1-rich-tools.js'))
+      && /\.wd-body-idle-actions \{ display: none/.test(read('01d-styles-paper-rich.js')) && /\.wd-body-rich-toolbar\.is-idle \.wd-body-idle-actions \{ display: inline-flex/.test(read('01d-styles-paper-rich.js'))
+      && /'cite-here', '在当前节插入引用'/.test(read('20c-quick-jump.js')) && /'open-refs', '打开文献池'/.test(read('20c-quick-jump.js')) && /'zotero-sync', '同步 Zotero 集合'/.test(read('20c-quick-jump.js')))
 }
 
 if (fails) {

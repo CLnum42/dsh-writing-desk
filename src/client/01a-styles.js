@@ -228,6 +228,9 @@ ${WD_DARK_SCOPE} {${WD_DARK_TOKENS}}
   ${WD_DARK_SCOPE_MEDIA} {${WD_DARK_TOKENS}}
 }
 .wd-app { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--wd-canvas); }
+/* 3.1 跳到正文：skip link 平时移出视口，首次 Tab 聚焦时出现在顶栏中央；回车把焦点交给当前章节正文 */
+.wd-skip-link { position: fixed; top: var(--wd-s-u6); left: 50%; z-index: 200; transform: translate(-50%, -300%); padding: var(--wd-s-u6) var(--wd-s-u14); border-radius: var(--wd-r-sm); background: var(--wd-accent); color: var(--wd-on-accent); font-size: var(--wd-fs-sm); font-weight: 600; text-decoration: none; box-shadow: var(--wd-shadow-menu); }
+.wd-skip-link:focus, .wd-skip-link:focus-visible { transform: translate(-50%, 0); outline: 2px solid var(--wd-accent); outline-offset: 2px; }
 .wd-iconbtn.on { color: var(--wd-accent); background: var(--wd-accent-soft); }
 .wd-app * { box-sizing: border-box; }
 .wd-app button, .wd-app input, .wd-app select, .wd-app textarea { font-family: inherit; }
@@ -497,6 +500,10 @@ button.wd-card:focus-visible { outline: none; border-color: var(--wd-accent); bo
 .wd-shortcut-list { display: flex; flex-direction: column; gap: var(--wd-s-u2); }
 .wd-shortcut-row { display: flex; align-items: center; gap: var(--wd-s-u10); padding: var(--wd-s-u5) var(--wd-s-u2); font-size: var(--wd-fs-ui); border-bottom: 1px solid var(--wd-border-soft); }
 .wd-shortcut-row kbd { flex: none; min-width: 124px; font: inherit; font-size: var(--wd-fs-pane); color: var(--wd-text2); background: var(--wd-bg2); border-radius: var(--wd-r-xs); padding: var(--wd-s-u2) var(--wd-s-u6); }
+.wd-shortcut-col-t { margin-top: var(--wd-s-2); padding: var(--wd-s-u3) var(--wd-s-u2) var(--wd-s-u1); font-size: var(--wd-fs-caption); font-weight: 600; color: var(--wd-text2); }
+.wd-shortcut-col-t.is-taken { margin-top: var(--wd-s-3); }
+.wd-shortcut-row.is-taken, .wd-shortcut-row.is-taken kbd { color: var(--wd-text3); }
+.wd-shortcut-row.is-taken kbd { text-decoration: line-through; }
 .wd-node-children { margin-left: var(--wd-s-u14); }
 
 /* 速读抽屉：贴着编辑区右侧滑出，只读查阅笔记，不遮暗背景、不挤大纲与本章材料 */

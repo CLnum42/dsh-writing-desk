@@ -384,6 +384,14 @@ function buildUnifiedBodyRichToolbar(ariaLabel, titleText, opts) {
   // A7：未聚焦时的提示（点任意一节正文开始编辑），随 is-idle 显示 / 隐藏，不占额外一行
   const hint = h('span', { class: 'wd-body-idle-hint' }, '点任意一节正文开始编辑')
   bar.appendChild(hint)
+  // 3.4：未聚焦时保留「注释 / 引用」入口（禁用态 + 悬停提示「先点一节正文」），看得到也知道为什么暂时不可用
+  const idleTip = tr('先点一节正文')
+  const idleActions = h('span', { class: 'wd-body-idle-actions', dataset: { idleInsert: '1' } },
+    ...['注释', '引用'].map(label => h('span', { class: 'wd-body-idle-tip', title: idleTip },
+      h('button', { type: 'button', class: 'wd-rich-tool wd-rich-primary wd-body-idle-btn', disabled: 'disabled', 'aria-disabled': 'true', title: idleTip, 'aria-label': label + '（' + idleTip + '）' }, label),
+    )),
+  )
+  bar.appendChild(idleActions)
   const basePaint = paintRef.paint
   bar._paint = () => {
     try { basePaint() } catch { /* ignore */ }

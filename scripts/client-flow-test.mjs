@@ -1481,6 +1481,7 @@ const factorySrc = `
     buildArgumentStructure, argumentTopicSentence, openArgumentDiagnosis, renderArgumentStructureBlock, renderBodyRightTabs, bodyRightTabKey,
     boardRightTabKey, boardAnnoList, boardChatList, boardPlanApplyMaterialDrop, annotationCitationFor, annotationQuoteText, chatSessionInsertText,
     isZoteroSourcedNote, noteHasShotPlaceholder, newZoteroFigureId, materializeZoteroShotFile, buildNoteInsertBlocks, insertNoteFullIntoChapter, insertZoteroShotIntoChapter, insertZoteroShotAtHandle, noteDropWithZoteroShots, openZoteroShotPicker,
+    loadProjects, quickJumpCommands, SHORTCUT_HOST_TAKEN, homeWritingActivityStale, homeWcAtLabel, focusBodyForSkipLink,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -2449,6 +2450,17 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     ['new-note', 'new-chapter', 'export-docx', 'look', 'focus', 'writing-stats', 'ai-chat', 'commit'].every(id => qjCmdEmpty.some(x => x.kind === 'cmd' && x.id === id))
       && qjCmdEmpty.filter(x => x.kind === 'cmd').length === 8,
     qjCmdEmpty.filter(x => x.kind === 'cmd').map(x => x.id))
+  // 3.4 命令面板补三条命令：搜「引用」「Zotero」能命中对应动作
+  const qjCmdsAll = client.quickJumpCommands()
+  check('命令面板 3.4：补「在当前节插入引用」「打开文献池」「同步 Zotero 集合」三条命令，搜引用 / Zotero 可命中',
+    ['cite-here', 'open-refs', 'zotero-sync'].every(id => qjCmdsAll.some(c => c.id === id))
+      && qjCmdsAll.find(c => c.id === 'cite-here').title === '在当前节插入引用'
+      && qjCmdsAll.find(c => c.id === 'open-refs').title === '打开文献池'
+      && qjCmdsAll.find(c => c.id === 'zotero-sync').title === '同步 Zotero 集合'
+      && client.quickJumpEntries('引用').some(x => x.kind === 'cmd' && x.id === 'cite-here')
+      && client.quickJumpEntries('Zotero').some(x => x.kind === 'cmd' && x.id === 'zotero-sync')
+      && client.quickJumpEntries('Zotero').some(x => x.kind === 'cmd' && x.id === 'open-refs'),
+    qjCmdsAll.filter(c => ['cite-here', 'open-refs', 'zotero-sync'].includes(c.id)).map(c => c.id + ':' + c.title))
   const qjThemeCmd = client.quickJumpEntries('时段')
   check('命令面板：主题命令可搜到「时段自动」', qjThemeCmd.some(x => x.kind === 'cmd' && x.id === 'theme-auto-time'), qjThemeCmd.slice(0, 5).map(x => x.kind + ':' + x.id))
   client.openQuickJump('')
@@ -2482,10 +2494,14 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   await sleep(30)
   const scModal = doc.body.querySelector('.wd-modal')
   const scText = scModal ? textOf(scModal) : ''
-  check('快捷键速查弹窗：列出 ⌘K 跳转 / 命令面板、全稿正文与 ⌘/ 速查',
-    !!scModal && scText.includes('⌘K / ⌥⌘K') && scText.includes('命令面板') && scText.includes('全稿正文') && scText.includes('⌥⌘/') && scText.includes('快捷键速查'),
-    scText.slice(0, 80))
-  check('快捷键速查：帮助表含 ⌥⌘/（⌘/）一行', Array.isArray(client.SHORTCUT_HELP) && client.SHORTCUT_HELP.some(x => x[0] === '⌥⌘/（⌘/）'))
+  check('快捷键速查弹窗 3.3：分「本应用可用 / 被宿主占用」两栏，主键写 ⌥⌘K 与 ⌥⌘/，被占用的 ⌘K / ⌘/ / ⌘1–⌘4 单列',
+    !!scModal && scText.includes('本应用可用') && scText.includes('被宿主占用') && scText.includes('⌥⌘K') && scText.includes('命令面板') && scText.includes('全稿正文') && scText.includes('⌥⌘/') && scText.includes('快捷键速查')
+      && scText.includes('⌘K') && scText.includes('⌘/') && scText.includes('⌘1 – ⌘4') && scText.includes('⇧⌘K') && scText.includes('正文里打 [['),
+    scText.slice(0, 120))
+  check('快捷键速查 3.3：帮助表主键为 ⌥⌘K / ⌥⌘/ / ⌥1 – ⌥4，宿主占用表单列 ⌘K / ⌘/ / ⌘1 – ⌘4',
+    Array.isArray(client.SHORTCUT_HELP) && client.SHORTCUT_HELP.some(x => x[0] === '⌥⌘K') && client.SHORTCUT_HELP.some(x => x[0] === '⌥⌘/') && client.SHORTCUT_HELP.some(x => x[0] === '⌥1 – ⌥4')
+      && !client.SHORTCUT_HELP.some(x => x[0] === '⌘K' || x[0] === '⌘/')
+      && Array.isArray(client.SHORTCUT_HOST_TAKEN) && ['⌘K', '⌘/', '⌘1 – ⌘4'].every(k => client.SHORTCUT_HOST_TAKEN.some(x => x[0] === k)))
   client.closeModal(true)
   check('⌥⌘/（含 ⌘/）已绑定到快捷键速查（处理分支同时认 e.code=Slash 与 e.key=/，且不再排除 alt）', /e\.code === 'Slash' \|\| e\.key === '\/'/.test(body) && /mod && !e\.shiftKey && \(e\.code === 'Slash'/.test(body) && body.includes('openShortcutsModal()'))
 
@@ -3398,10 +3414,68 @@ function cardsBeforeProjects(home) {
   check('写作记录：loadHomeWritingActivity 拉取 /data/writing-activity 并缓存（含今日 300 字与项目）',
     !!S.cache.writingActivity && S.cache.writingActivity.today === '2026-12-21' && S.cache.writingActivity.totals.added === 720 && S.cache.writingActivity.projects.length === 2,
     S.cache.writingActivity && S.cache.writingActivity.totals)
+  // 3.2 口径区分 + 数据时间 + 缓存时效 + 刷新项目列表失效缓存
+  check('写作记录 3.2：标题旁标口径「全部项目 · 近一年 / 项目名 · 近一年」，副标题带「数据截至 HH:MM」',
+    !!card.querySelector('[data-wc-scope]') && textOf(card.querySelector('[data-wc-scope]')) === '全部项目 · 近一年'
+      && !!card.querySelector('[data-wc-at]') && /· 数据截至 \d{2}:\d{2}$/.test(textOf(card.querySelector('[data-wc-at]')))
+      && !!cardP2.querySelector('[data-wc-scope]') && textOf(cardP2.querySelector('[data-wc-scope]')) === '乙项目 · 近一年',
+    card.querySelector('[data-wc-scope]') && textOf(card.querySelector('[data-wc-scope]')) + ' | ' + (card.querySelector('[data-wc-at]') && textOf(card.querySelector('[data-wc-at]'))))
+  S.cache.writingActivityAt = Date.now()
+  const staleFresh = client.homeWritingActivityStale()
+  S.cache.writingActivityAt = Date.now() - 6 * 60 * 1000
+  const staleOld = client.homeWritingActivityStale()
+  S.cache.writingActivityAt = Date.now()
+  const savedActForStale = S.cache.writingActivity
+  S.cache.writingActivity = null
+  const staleEmpty = client.homeWritingActivityStale()
+  S.cache.writingActivity = savedActForStale
+  check('写作记录 3.2：缓存 5 分钟内有效、超过 5 分钟过期、空缓存也算过期', staleFresh === false && staleOld === true && staleEmpty === true, { staleFresh, staleOld, staleEmpty })
+  {
+    const savedServerProjects = server.projects, savedView = S.ui.view
+    server.projects = [{ id: 'p1', name: '四段导航冒烟', archived: false }]
+    S.cache.writingActivity = JSON.parse(JSON.stringify(fixture))
+    S.cache.writingActivityAt = Date.now()
+    S.cache.writingActivityError = ''
+    S.ui.view = 'home'
+    let lpErr = ''
+    try { await client.loadProjects() } catch (e) { lpErr = String((e && e.message) || e) }
+    const cleared = S.cache.writingActivity === null && S.cache.writingActivityAt === 0
+    check('写作记录 3.2：loadProjects 刷新项目列表后清掉写作活动缓存（首页按需重拉）', !lpErr && cleared, lpErr || (S.cache.writingActivity ? 'still cached' : 'at=' + S.cache.writingActivityAt))
+    await sleep(20)
+    server.projects = savedServerProjects
+    S.ui.view = savedView
+  }
   // 恢复
   S.cache.writingActivity = saveAct; S.cache.writingActivityAt = saveAt; S.cache.writingActivityError = saveErr
   S.ui.writingCalendarProject = savePid; S.ui.writingCalendarDay = saveDay
   S.data.projects = saveProjects; S.data.health = saveHealth; S.transient.healthPending = savePending; S.transient.backupHealthDismissed = saveDismiss
+}
+
+/* ── 第三批 3.1：skip link 与键盘可达 ── */
+{
+  const saveView = S.ui.view, saveMode = S.ui.mode, saveSel = S.ui.selectedChapterId
+  S.ui.view = 'home'
+  let renderErr = ''
+  try { client.render() } catch (e) { renderErr = String((e && e.message) || e) }
+  const skip = host.querySelector('.wd-skip-link')
+  const app = host.querySelector('.wd-app')
+  check('3.1 根容器 tabindex="-1"，写作台内首个可聚焦元素是「跳到正文」skip link',
+    !renderErr && !!skip && textOf(skip) === '跳到正文' && skip.getAttribute('data-skip-link') === '1' && skip.tagName === 'A' &&
+      !!app && app.getAttribute('tabindex') === '-1' && app.firstElementChild === skip,
+    renderErr || { skip: skip && textOf(skip), tab: app && app.getAttribute('tabindex') })
+  S.ui.view = 'project'
+  S.ui.mode = 'write'
+  S.ui.selectedChapterId = ''
+  const savedEditors = S.transient.richChapterEditors, savedActiveRich = S.transient.activeRichBodyId
+  S.transient.richChapterEditors = new Map()
+  S.transient.activeRichBodyId = ''
+  let skipErr = ''
+  try { client.focusBodyForSkipLink() } catch (e) { skipErr = String((e && e.message) || e) }
+  const toasts = doc.body.querySelectorAll('.wd-toast').map(t => textOf(t)).join(' | ')
+  check('3.1 跳到正文：没有可聚焦的正文时给出提示、不抛错', !skipErr && toasts.includes('先在大纲里创建章节，再写正文'), skipErr || (toasts || 'no toast'))
+  S.transient.richChapterEditors = savedEditors
+  S.transient.activeRichBodyId = savedActiveRich
+  S.ui.view = saveView; S.ui.mode = saveMode; S.ui.selectedChapterId = saveSel
 }
 
 /* ── P11 首页项目大厅 + 宿主侧栏自动收起 ── */

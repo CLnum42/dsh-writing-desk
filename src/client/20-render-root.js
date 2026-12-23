@@ -163,6 +163,29 @@
       refreshRegions(['outline', 'center', 'materials', 'dock', 'lib'])
     }
 
+    /** 3.1 skip link「跳到正文」：把焦点交给当前章节正文（富文本优先，旧 textarea 兜底）。 */
+    function focusBodyForSkipLink() {
+      if (!S.data.project || S.ui.view !== 'project') return
+      const focusHere = () => {
+        try {
+          const cid = S.ui.selectedChapterId
+          const map = S.transient.richChapterEditors
+          const entry = (cid && map && map.get(cid)) || activeRichBodyEntry()
+            || (map && map.size ? Array.from(map.values()).find(e => e && e.handle && e.handle.view && e.handle.view.focus) : null)
+          if (entry && entry.handle && entry.handle.view && entry.handle.view.focus) { entry.handle.view.focus(); return true }
+          const ta = (cid ? draftTextareaOf(cid) : null) || (rootEl && rootEl.querySelector('.wd-draft'))
+          if (ta && ta.focus) { ta.focus(); return true }
+        } catch { /* ignore */ }
+        return false
+      }
+      if (S.ui.mode !== 'write' && S.ui.mode !== 'body') {
+        setSeg('draft')
+        setTimeout(() => { if (!focusHere()) toast('先在大纲里创建章节，再写正文', 'warn') }, 0)
+        return
+      }
+      if (!focusHere()) toast('先在大纲里创建章节，再写正文', 'warn')
+    }
+
     function render() {
       if (!rootEl || disposed) return
       // #8 界面密度：每次渲染同步根节点 data-density（紧凑 / 舒适）
@@ -184,7 +207,12 @@
       try {
         destroyRichEditors(rootEl)
         rootEl.innerHTML = ''
-        const app = h('div', { class: 'wd-app' + (S.ui.focusMode && S.ui.mode !== 'library' && S.ui.view === 'project' ? ' is-focus' : '') },
+        const app = h('div', { class: 'wd-app' + (S.ui.focusMode && S.ui.mode !== 'library' && S.ui.view === 'project' ? ' is-focus' : ''), tabindex: '-1' },
+          // 3.1 写作台内第 1 站：首次 Tab 出现「跳到正文」，回车把焦点交给当前章节正文
+          h('a', {
+            class: 'wd-skip-link', href: '#', dataset: { skipLink: '1' },
+            onClick: e => { if (e && e.preventDefault) e.preventDefault(); focusBodyForSkipLink() },
+          }, tr('跳到正文')),
           renderTopbar(),
           (S.ui.view === 'project' && S.data.project) ? renderArchiveBanner() : null,
           !S.transient.ready
