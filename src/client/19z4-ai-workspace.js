@@ -24,6 +24,13 @@
         h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => { assistantV2FetchWorkspace(S.data.project.id).then(() => render()) } }, '重试'),
       ))
       else if (!ws) body.push(h('div', { class: 'wd-aw-state' }, '助手工作区尚未加载。'))
+      else if (!session && st.busy) {
+        // 首次点任务（例如 ④「AI 审读」）：会话还没建好但任务已在跑，必须给出进行中状态，不能显示空态引导
+        body.push(h('div', { class: 'wd-aw-state wd-aw-state-empty', dataset: { awBusyFirst: '1' } },
+          h('div', { class: 'wd-aw-empty-t', role: 'status' }, assistantV2BusyText() || '助手正在处理…'),
+          h('div', { class: 'wd-aw-empty-s' }, '任务完成后会在这里出现成果卡，不用再点一次。'),
+        ))
+      }
       else if (!session) {
         body.push(h('div', { class: 'wd-aw-state wd-aw-state-empty' },
           h('div', { class: 'wd-aw-empty-t' }, '从当前写作步骤开始'),

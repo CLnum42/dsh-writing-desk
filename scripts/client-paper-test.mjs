@@ -394,8 +394,10 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
       && /chapterTitleLen\(next\) > CHAPTER_TITLE_MAX\) return false/.test(read('13-actions-outline.js'))
       && /wd-node-edit-count/.test(read('19b-render-outline.js')) && /if \(paintCount\(\)\) return; close\(true\)/.test(read('19b-render-outline.js'))
       && /maxLength: CHAPTER_TITLE_MAX/.test(read('19n-organize-board.js')) && /maxlength: String\(CHAPTER_TITLE_MAX\)/.test(read('19q-paper-flow.js')))
-  check('第四批 4.6：「写作设定」浮层下移到当前小节标题栏以下（.wd-plan-sec-head），不压住章节标题',
-    /secEl\.querySelector\('\.wd-plan-sec-head'\)/.test(read('19na-board-plan-rich.js')) && /hr\.bottom > top\) top = hr\.bottom \+ 6/.test(read('19na-board-plan-rich.js')))
+  check('第四批 4.6：「写作设定」浮层下移到当前小节标题栏以下（.wd-plan-sec-head / ② 根小节的 .wd-board-head），不压住章节标题',
+    /secEl\.querySelector\('\.wd-plan-sec-head'\)/.test(read('19na-board-plan-rich.js')) && /hr\.bottom > top\) top = hr\.bottom \+ 6/.test(read('19na-board-plan-rich.js'))
+      && /anchor\.closest\('\.wd-org-board'\)/.test(read('19na-board-plan-rich.js')) && /querySelector\('\.wd-board-head'\)/.test(read('19na-board-plan-rich.js'))
+      && /br\.bottom > top && br\.top >= r\.top\) top = br\.bottom \+ 6/.test(read('19na-board-plan-rich.js')))
   check('第四批 4.7：改名 toast 带「撤销」写回旧标题；长文案 toast 限宽 + 任意处折行 + 行高 1.5',
     /label: '撤销'/.test(read('19b-render-outline.js')) && /h2\.node\.title = oldTitle/.test(read('19n-organize-board.js'))
       && /label: '撤销'/.test(read('19n-organize-board.js'))
@@ -447,6 +449,14 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
       /对比度\*\*：正文与界面文字对所在表面 ≥ 4\.5:1/.test(fs.readFileSync(path.join(root, 'docs', '视觉规范.md'), 'utf8'))
         && /不用截图像素/.test(fs.readFileSync(path.join(root, 'docs', '视觉规范.md'), 'utf8')))
   }
+  check('真机核查修复：快捷键帮助行用独立类名 .wd-shortcut-help-row，不再与设置面板的 .wd-shortcut-row（grid 两列）冲突',
+    /\.wd-shortcut-help-row \{ display: flex;/.test(read('01a-styles.js')) && !/\.wd-shortcut-row \{/.test(read('01a-styles.js'))
+      && /\.wd-shortcut-help-row > span \{ flex: 1; min-width: 0; \}/.test(read('01a-styles.js'))
+      && !/wd-shortcut-row/.test(read('20b-shortcuts.js')) && /wd-shortcut-help-row is-taken/.test(read('20b-shortcuts.js'))
+      && /\.wd-shortcut-row \{ display: grid;/.test(read('01d-styles-paper-rich.js')))
+  check('真机核查修复：助手工作区无会话但任务在跑时显示进行中状态（data-aw-busy-first），不显示「从当前写作步骤开始」',
+    /else if \(!session && st\.busy\) \{/.test(read('19z4-ai-workspace.js')) && /awBusyFirst: '1'/.test(read('19z4-ai-workspace.js'))
+      && /assistantV2BusyText\(\) \|\| '助手正在处理…'/.test(read('19z4-ai-workspace.js')))
 }
 
 if (fails) {

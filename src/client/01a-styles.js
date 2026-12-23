@@ -500,12 +500,14 @@ button.wd-card:focus-visible { outline: none; border-color: var(--wd-accent); bo
 .wd-outline-newrow { display: flex; align-items: center; gap: var(--wd-s-u10); padding: 0 var(--wd-s-u2); font-size: var(--wd-fs-pane); }
 .wd-outline-newrow .wd-linkbtn:disabled { color: var(--wd-text3); cursor: not-allowed; opacity: .7; }
 .wd-shortcut-list { display: flex; flex-direction: column; gap: var(--wd-s-u2); }
-.wd-shortcut-row { display: flex; align-items: center; gap: var(--wd-s-u10); padding: var(--wd-s-u5) var(--wd-s-u2); font-size: var(--wd-fs-ui); border-bottom: 1px solid var(--wd-border-soft); }
-.wd-shortcut-row kbd { flex: none; min-width: 124px; font: inherit; font-size: var(--wd-fs-pane); color: var(--wd-text2); background: var(--wd-bg2); border-radius: var(--wd-r-xs); padding: var(--wd-s-u2) var(--wd-s-u6); }
-.wd-shortcut-col-t { margin-top: var(--wd-s-2); padding: var(--wd-s-u3) var(--wd-s-u2) var(--wd-s-u1); font-size: var(--wd-fs-caption); font-weight: 600; color: var(--wd-text2); }
-.wd-shortcut-col-t.is-taken { margin-top: var(--wd-s-3); }
-.wd-shortcut-row.is-taken, .wd-shortcut-row.is-taken kbd { color: var(--wd-text3); }
-.wd-shortcut-row.is-taken kbd { text-decoration: line-through; }
+/* 类名独立于设置面板的 .wd-shortcut-row（01d 用 grid 两列），两处行结构不同，不能共用同一选择器 */
+.wd-shortcut-help-row { display: flex; align-items: center; gap: var(--wd-s-u10); padding: var(--wd-s-u5) var(--wd-s-u2); font-size: var(--wd-fs-ui); border-bottom: 1px solid var(--wd-border-soft); }
+.wd-shortcut-help-row kbd { flex: none; min-width: 124px; font: inherit; font-size: var(--wd-fs-pane); color: var(--wd-text2); background: var(--wd-bg2); border-radius: var(--wd-r-xs); padding: var(--wd-s-u2) var(--wd-s-u6); }
+.wd-shortcut-help-row > span { flex: 1; min-width: 0; }
+.wd-shortcut-help-col-t { margin-top: var(--wd-s-2); padding: var(--wd-s-u3) var(--wd-s-u2) var(--wd-s-u1); font-size: var(--wd-fs-caption); font-weight: 600; color: var(--wd-text2); }
+.wd-shortcut-help-col-t.is-taken { margin-top: var(--wd-s-3); }
+.wd-shortcut-help-row.is-taken, .wd-shortcut-help-row.is-taken kbd { color: var(--wd-text3); }
+.wd-shortcut-help-row.is-taken kbd { text-decoration: line-through; }
 .wd-node-children { margin-left: var(--wd-s-u14); }
 
 /* 速读抽屉：贴着编辑区右侧滑出，只读查阅笔记，不遮暗背景、不挤大纲与本章材料 */

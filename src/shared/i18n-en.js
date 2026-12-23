@@ -449,6 +449,7 @@ export const I18N_EN = {
   '先点一节正文': 'Click a section body first',
   '跳到正文': 'Skip to body',
   '整书': 'Whole book',
+  '任务完成后会在这里出现成果卡，不用再点一次。': 'The result card will appear here when the task finishes — no need to click again.',
   '范围：整书（当前项目全部章节与文献池）': 'Scope: whole book (all chapters and the reference pool of this project)',
   '右栏：注释 / 文献 / 规范检查': 'Right pane: Comments / References / Norm checks',
   '规范检查': 'Norm checks',

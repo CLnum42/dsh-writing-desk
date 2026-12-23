@@ -400,6 +400,11 @@ function toggleBoardPlanSettingsPopover(anchor) {
       const headEl = secEl && secEl.querySelector ? secEl.querySelector('.wd-plan-sec-head') : null
       const hr = headEl && headEl.getBoundingClientRect ? headEl.getBoundingClientRect() : null
       if (hr && hr.bottom > top) top = hr.bottom + 6
+      // ② 大纲根小节不渲染 .wd-plan-sec-head，标题在纸卡头的 .wd-board-head 里；同样不能让浮层压住
+      const boardEl = anchor.closest ? anchor.closest('.wd-org-board') : null
+      const boardHead = boardEl && boardEl.querySelector ? boardEl.querySelector('.wd-board-head') : null
+      const br = boardHead && boardHead.getBoundingClientRect ? boardHead.getBoundingClientRect() : null
+      if (br && br.bottom > top && br.top >= r.top) top = br.bottom + 6
     } catch { /* ignore */ }
     if (top + ph > window.innerHeight - 8) top = Math.max(8, r.top - ph - 6)
     const left = Math.max(8, Math.min(Math.round(r.right - pw), window.innerWidth - pw - 8))
