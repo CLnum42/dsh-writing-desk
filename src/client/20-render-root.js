@@ -47,7 +47,7 @@
       materials: () => { const body = buildMaterialsBody(); syncMaterialsChrome(); return body },
       center: () => (S.ui.mode === 'body' ? renderBodyCenter() : [renderEditorPane(), renderNotePeekDrawer()]),
       history: () => renderVersionsTab(),
-      dock: () => (S.ui.dockNote ? buildDockParts(S.data.notes.find(x => x.id === S.ui.dockNote)) : null),
+      dock: () => ((S.ui.dockNote || S.ui.dockChat) ? renderDockInner() : null),
     }
 
     /** 正文视图里的动态分区：body:<节点 id>（单节）与 body-checks（右栏全稿检查）。 */

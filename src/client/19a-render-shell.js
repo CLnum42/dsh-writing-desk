@@ -224,9 +224,10 @@
     function setMode(mode) {
       if (S.ui.mode === mode) return
       if (S.transient.activePaneLayoutKey) saveCurrentPaneLayout(S.transient.activePaneLayoutKey)
+      const prevMode = S.ui.mode, hadPeek = S.transient.peek, hadDock = !!(S.ui.dockNote || S.ui.dockChat)
       S.transient.peek = null
-      // 离开素材页前把右栏未保存的笔记草稿存掉（失败会 toast，草稿仍留在内存里，切回来还在）
-      if (S.ui.mode === 'library') flushLibDetailNote()
+      // 离开素材页前存掉右栏未保存草稿（失败草稿仍留在内存里）；离开 ③ 章节时清掉速读 / 停靠占用的详情槽位（有草稿先存完）
+      if (prevMode === 'library') flushLibDetailNote(); if (prevMode === 'write' && (hadPeek || hadDock)) releaseWriteDetailOnLeave(hadPeek)
       // 进出正文视图：换一套三栏，浮层与预览都按新视图重算
       if (mode === 'body' || S.ui.mode === 'body') {
         S.transient.sel = null

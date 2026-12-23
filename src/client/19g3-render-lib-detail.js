@@ -1,4 +1,5 @@
-    function renderAnnotationDetail(backLabel = '全部批注', noteArg = null, headHost = null) {
+    function renderAnnotationDetail(backLabel = '全部批注', noteArg = null, headHost = null, onBack = null) {
+      const backFn = typeof onBack === 'function' ? onBack : closeLibDetail
       const d = S.ui.libDetail
       const note = noteArg || (d && d.id ? (S.data.notes || []).find(n => n.id === d.id) : null)
       if (!note) return null
@@ -38,7 +39,7 @@
 
       // 头部合并：返回 / 文献胶囊 / 更新时间挂进外层面板头那一行（没有宿主时退回旧的内层头部）
       const headNodes = [
-        h('button', { class: 'wd-iconbtn wd-lib-detail-back', title: '返回' + (backLabel || '全部批注'), 'aria-label': '返回' + (backLabel || '全部批注'), onClick: () => closeLibDetail() }, ic('left', 14)),
+        h('button', { class: 'wd-iconbtn wd-lib-detail-back', title: '返回' + (backLabel || '全部批注'), 'aria-label': '返回' + (backLabel || '全部批注'), onClick: () => backFn() }, ic('left', 14)),
         h('div', { class: 'wd-note-headmeta' },
           workEl,
           note.updatedAt ? h('span', { class: 'wd-note-updated', title: '最近更新：' + fmtTime(note.updatedAt) }, fmtDayShort(note.updatedAt) || '今天') : null,
@@ -46,7 +47,7 @@
       ]
       if (headHost) appendChildren(headHost, headNodes)
       const headRow = headHost ? null : h('div', { class: 'wd-lib-detail-head wd-anno-head' }, ...headNodes,
-        h('button', { class: 'wd-iconbtn wd-note-close-btn', title: '关闭（Esc）', 'aria-label': '关闭批注', onClick: () => closeLibDetail() }, ic('close', 14)),
+        h('button', { class: 'wd-iconbtn wd-note-close-btn', title: '关闭（Esc）', 'aria-label': '关闭批注', onClick: () => backFn() }, ic('close', 14)),
       )
 
       return h('div', { class: 'wd-lib-detail wd-anno-detail', 'data-detail-kind': 'annotation', dataset: { annoId: note.id } },
@@ -78,7 +79,8 @@
 
     /* —— 文献：右侧详情 —— */
 
-    function renderRefDetail(refKey, backLabel = '列表', headHost = null) {
+    function renderRefDetail(refKey, backLabel = '列表', headHost = null, onBack = null) {
+      const backFn = typeof onBack === 'function' ? onBack : closeLibDetail
       const ref = S.data.refs.find(r => r.key === refKey)
       if (!ref) { S.ui.libDetail = null; return null }
       const authors = (ref.creators || []).map(refCreatorDisplayLine).filter(Boolean).join('; ')
@@ -88,11 +90,11 @@
       const ovFields = ref.localOverrides ? Object.keys(ref.localOverrides) : []
       const headRow = headHost ? null : h('div', { class: 'wd-lib-detail-head' },
         h('div', { class: 'wd-lib-detail-title' }, '文献详情'),
-        h('button', { class: 'wd-iconbtn', title: '关闭（Esc）', 'aria-label': '关闭文献详情', onClick: () => closeLibDetail() }, ic('close', 14)),
+        h('button', { class: 'wd-iconbtn', title: '关闭（Esc）', 'aria-label': '关闭文献详情', onClick: () => backFn() }, ic('close', 14)),
       )
       // 合并两层头部后：返回按钮挂进外层面板头（窄栏 / 大纲右栏显示，宽栏由清单切走或 Esc）
       if (headHost) {
-        headHost.appendChild(h('button', { class: 'wd-iconbtn wd-lib-detail-back', type: 'button', title: '返回' + (backLabel || '列表'), 'aria-label': '返回' + (backLabel || '列表'), onClick: () => closeLibDetail() }, ic('left', 14)))
+        headHost.appendChild(h('button', { class: 'wd-iconbtn wd-lib-detail-back', type: 'button', title: '返回' + (backLabel || '列表'), 'aria-label': '返回' + (backLabel || '列表'), onClick: () => backFn() }, ic('left', 14)))
       }
       return h('div', { class: 'wd-lib-detail', 'data-detail-kind': 'ref' },
         headRow,

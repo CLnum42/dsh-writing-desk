@@ -199,7 +199,8 @@ const built = fs.readFileSync(path.join(root, 'client.js'), 'utf8')
 check('构建产物 client.js 含回源实现', built.includes('wd-filemark') && built.includes('openSourceLocateModal'))
 // 构建产物默认压缩，函数调用名会被缩短；入口接线数量按未压缩源码核对，产物只核对用户可见文案。
 const clientSources = fs.readdirSync(path.join(root, 'src/client')).filter(n => n.endsWith('.js')).map(n => fs.readFileSync(path.join(root, 'src/client', n), 'utf8')).join('\n')
-check('四处入口都接上了回到原文', built.includes('回到原文') && built.includes('定位原文') && (clientSources.match(/openSourceLocateModal\(/g) || []).length >= 5)
+// 停靠 / 速读复用统一笔记详情卡后，原只读卡片页脚的「回到原文」并入同一张卡的 ⋯ 菜单，不再单独多一处
+check('各入口（素材行 / 统一详情卡 ⋯ 菜单 / Zotero 批量挑选）都接上了回到原文', built.includes('回到原文') && built.includes('定位原文') && (clientSources.match(/openSourceLocateModal\(/g) || []).length >= 4)
 
 console.log(fails ? `✗ ${fails}/${total} 失败` : `✓ ${total}/${total} 通过`)
 process.exit(fails ? 1 : 0)

@@ -49,7 +49,6 @@
       const hit = currentDraftRoot()
       const body = rootEl && rootEl.querySelector('.wd-materials .wd-mat-body.is-plan')
       S.transient.matPlanScrollMemo = { chapterId: hit ? hit.node.id : null, top: body ? (body.scrollTop || 0) : 0 }
-      if (S.ui.dockChat) { S.ui.dockChat = null; S.ui.libDetail = null }
       pinNoteToDock(noteId)
     }
 
@@ -59,14 +58,8 @@
       const hit = currentDraftRoot()
       const body = rootEl && rootEl.querySelector('.wd-materials .wd-mat-body.is-plan')
       S.transient.matPlanScrollMemo = { chapterId: hit ? hit.node.id : null, top: body ? (body.scrollTop || 0) : 0 }
-      assistantV2YieldDockForPane()
-      S.ui.dockNote = null
-      S.ui.dockChat = chatId
-      S.ui.libDetail = { kind: 'chat', id: chatId }
       S.ui.libTab = 'chats'
-      if (S.ui.rightOpen === false) { S.ui.rightOpen = true; if (typeof S.transient.panePrefs === 'object' && S.transient.panePrefs) S.transient.panePrefs.right = true }
-      saveUiPrefs()
-      render()
+      dockOpenChat(chatId)
     }
 
     /** ③ 章节右栏「规划」页：复用 ② 大纲的规划稿（各节规划正文 + 写作设定 + 行内笔记链接），下方附继承自上级的只读笔记。 */

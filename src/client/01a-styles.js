@@ -510,17 +510,8 @@ button.wd-card:focus-visible { outline: none; border-color: var(--wd-accent); bo
 .wd-shortcut-help-row.is-taken kbd { text-decoration: line-through; }
 .wd-node-children { margin-left: var(--wd-s-u14); }
 
-/* 速读抽屉：贴着编辑区右侧滑出，只读查阅笔记，不遮暗背景、不挤大纲与本章材料 */
+/* 速读抽屉：贴着编辑区右侧滑出，不遮暗背景、不挤大纲与本章材料；里面装的是与 ①② 相同的详情卡（renderLibDetail） */
 .wd-peek { position: absolute; top: 0; right: 0; bottom: 0; z-index: 8; display: flex; flex-direction: column; width: clamp(300px, 44%, 440px); max-width: 100%; background: var(--wd-bg); border-left: 1px solid var(--wd-border); box-shadow: var(--wd-shadow-peek); }
-.wd-peek-head { flex: none; display: flex; align-items: flex-start; gap: var(--wd-s-2); padding: var(--wd-s-3) var(--wd-s-3) var(--wd-s-2) var(--wd-s-u14); border-bottom: 1px solid var(--wd-border-soft); }
-.wd-peek-headmain { flex: 1; min-width: 0; }
-.wd-peek-kicker { display: block; font-size: var(--wd-fs-micro); font-weight: 600; letter-spacing: .6px; color: var(--wd-accent); }
-.wd-peek-title { margin-top: var(--wd-s-u2); font-size: var(--wd-fs-title); font-weight: 600; line-height: 1.4; color: var(--wd-text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.wd-peek-nav { flex: none; display: flex; align-items: center; gap: var(--wd-s-u2); }
-.wd-peek-pos { font-size: var(--wd-fs-micro); color: var(--wd-text3); white-space: nowrap; padding: 0 var(--wd-s-u2); }
-.wd-peek-body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--wd-s-3) var(--wd-s-4) var(--wd-s-u18); font-size: var(--wd-fs-ui); line-height: 1.75; color: var(--wd-text); outline: none; }
-.wd-peek-body::selection, .wd-peek-body *::selection { background: var(--wd-accent-soft); }
-.wd-peek-foot { flex: none; display: flex; align-items: center; gap: var(--wd-s-u6); flex-wrap: wrap; padding: var(--wd-s-2) var(--wd-s-3); border-top: 1px solid var(--wd-border-soft); background: var(--wd-bg1); }
 .wd-mat-row { position: relative; }
 /* 行内操作：悬停 / 键盘聚焦时出现在行右侧，三类材料统一为「阅读 / 插入 / 解除」。 */
 .wd-mat-rowacts { position: absolute; top: 4px; right: 4px; display: flex; align-items: center; gap: var(--wd-s-u1); padding: var(--wd-s-u1); border-radius: var(--wd-r-sm); background: var(--wd-bg); box-shadow: 0 0 0 1px var(--wd-border-soft); opacity: 0; transition: var(--wd-t); }
@@ -549,10 +540,11 @@ button.wd-card:focus-visible { outline: none; border-color: var(--wd-accent); bo
 /* 停靠到右栏：笔记阅读占右栏（替代本章材料），编辑区自然让出宽度，不被遮挡；分隔条可拖拽调宽 */
 .wd-peek-dock { flex: none; min-width: 260px; max-width: 58%; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--wd-border-soft); background: var(--wd-bg); }
 .wd-dock-inner { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.wd-peek-dock .wd-peek-head { align-items: center; padding: var(--wd-s-2) var(--wd-s-2) var(--wd-s-2) var(--wd-s-u10); }
-.wd-peek-dock .wd-peek-headmain { margin-left: var(--wd-s-u2); }
-.wd-peek-dock .wd-peek-body { padding: var(--wd-s-3) var(--wd-s-u14) var(--wd-s-u18); }
-.wd-peek-dock .wd-dock-unpin { color: var(--wd-accent); }
+/* 速读 / 章节停靠里装的就是 ①② 同一张详情卡：贴满容器、去掉外框；停靠显示返回大纲箭头，速读只留外层关闭 */
+.wd-peek > .wd-dock-inner > .wd-lib-detail,
+.wd-peek-dock .wd-dock-inner > .wd-lib-detail { flex: 1 1 auto; border: 0; border-radius: 0; }
+.wd-peek-detail .wd-lib-detail-back { display: none; }
+.wd-peek-dock .wd-lib-detail-back { display: inline-flex; }
 .wd-split { flex: none; width: 6px; margin-left: calc(-1 * var(--wd-s-u3)); margin-right: calc(-1 * var(--wd-s-u3)); position: relative; z-index: 6; cursor: col-resize; touch-action: none; }
 .wd-split::after { content: ''; position: absolute; top: 0; bottom: 0; left: 2px; width: 2px; background: transparent; transition: var(--wd-t); }
 .wd-split:hover::after, .wd-split:active::after, body.wd-col-resizing .wd-split::after { background: var(--wd-accent); }

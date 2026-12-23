@@ -7,7 +7,6 @@
      * 草稿必须活在 DOM 之外；切换条目 / 切换页签 / 关闭详情时先自动保存，保存失败则停留在原处。
      */
 
-
     /** 详情对应的页签：文献落「文献」；Zotero 批注落「批注」；对话落「对话」；其余笔记落「笔记」。 */
     function libDetailTabOf(kind, id) {
       if (kind === 'ref') return 'refs'
@@ -244,7 +243,7 @@
         S.ui.noteColorFilter = ''
         resetNoteSearch()
       }
-      S.ui.libDetail = { kind, id: targetId }
+      S.ui.libDetail = { kind, id: targetId }; syncDetailContainerAfterOpen(kind, targetId)
       S.ui.libTab = keepBoardTab ? 'notes' : nextTab
       // 打开详情时若右栏被收起，自动展开（保持三栏统一的「有内容即出现」）
       if (S.ui.rightOpen === false) { S.ui.rightOpen = true; if (typeof S.transient.panePrefs === 'object' && S.transient.panePrefs) S.transient.panePrefs.right = true }
@@ -338,13 +337,14 @@
       if (!d) return null
       const backLabel = opts.backLabel || '列表'
       const headHost = opts.headHost || null
+      const onBack = typeof opts.onBack === 'function' ? opts.onBack : null   // 返回 / Esc 落点由容器决定（素材列表 / 大纲右栏 / 返回规划 / 关闭速读）
       if (d.kind === 'chat') return renderChatDetail(d.id)
       if (d.kind === 'note') {
         const note = d.id ? (S.data.notes || []).find(n => n.id === d.id) : null
-        if (note && isAnnotationNote(note)) return renderAnnotationDetail(backLabel, note, headHost)
-        return renderNoteDetail(backLabel, headHost)
+        if (note && isAnnotationNote(note)) return renderAnnotationDetail(backLabel, note, headHost, onBack)
+        return renderNoteDetail(backLabel, headHost, onBack)
       }
-      return renderRefDetail(d.id, backLabel, headHost)
+      return renderRefDetail(d.id, backLabel, headHost, onBack)
     }
 
     /** ② 大纲右栏：详情在右栏里，右栏原本是「全部笔记」清单。 */
@@ -485,8 +485,7 @@
         if (r && Array.isArray(r.chapters)) { setOutlineData(r.chapters); markOutlineSynced() }
         if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
         S.transient.noteSel.delete(st.id)
-        resetLibDetail()
-        S.ui.libDetail = null
+        resetLibDetail(); S.ui.libDetail = null; clearDetailContainerAfterDelete(st.id)
         refreshChapterView()
         toast('笔记已删除（原数据已备份到项目 .trash 目录）')
       } catch (e) {

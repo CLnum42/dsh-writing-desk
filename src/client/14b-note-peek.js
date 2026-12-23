@@ -1,10 +1,14 @@
-/* ───────────────────────── 速读抽屉：在写作窗口里查阅笔记（不关联、不改稿） ───────────────────────── */
+/* ───────────────────────── 章节右栏停靠 / 速读抽屉：与 ①② 共用同一张笔记详情卡 ───────────────────────── */
 
     /*
-     * 三个动作分开、各管各的：
-     *   查阅      —— 单击笔记 → 右侧「速读抽屉」（本文件的 peek 状态），只读，不写正文也不改关联
-     *   挂到本章  —— toggleChapterLinkNote：只进「本章材料」，正文一个字不动
-     *   写入正文  —— insertNoteExcerpt：在光标处（或正文末尾）插入整条笔记纯文本；速读里选中文字则只插选中的那段
+     * 同一个笔记 / 批注对象在各个界面只有一张详情卡：renderLibDetail → renderNoteDetail / renderAnnotationDetail。
+     *   ① 素材页右栏 / ② 大纲右栏 —— 详情卡直接占右栏；
+     *   ③ 章节右栏「规划」里点笔记 / 批注链接 —— 停靠到右栏（.wd-peek-dock，边读边写，不遮挡编辑区）；
+     *   右栏收起 / 专注模式 —— 中栏右侧的速读浮层（.wd-peek）。
+     * 容器不同，卡片、Zotero 截图 / 回链、自动保存、AI 摘要与标签编辑全部复用同一套实现。
+     * 两个动作仍分开：
+     *   查阅      —— 点笔记链接 / 材料行 → 打开详情卡（可直接编辑，自动保存）
+     *   写入正文  —— insertNoteExcerpt：详情卡页脚「插入笔记全文」与拖拽落点共用
      */
 
     function currentChapterForLink() {
@@ -12,10 +16,41 @@
       return hit ? hit.node : null
     }
 
-    /** 停靠到右栏：右栏「本节资料板」临时换成这条笔记的阅读视图，编辑区不被遮挡（边读边写）。 */
-    function pinNoteToDock(noteId) {
+    function noteDetailTitle(note) {
+      return note && isAnnotationNote(note) ? '批注详情' : '笔记详情'
+    }
+
+    /** 详情卡头部（actions 槽）里的返回按钮：停靠 / 速读时返回大纲规划，不关闭整个详情卡的生灭状态。 */
+    function dockDetailBackBtn(onClick, label) {
+      const backLabel = label || '大纲'
+      return h('button', {
+        class: 'wd-iconbtn wd-lib-detail-back', type: 'button',
+        title: '返回' + backLabel, 'aria-label': '返回' + backLabel,
+        onClick,
+      }, ic('left', 14))
+    }
+
+    /** 详情卡里的「正在读取全文…」占位：笔记全文尚未加载完成时不要先建空编辑态，避免把空内容当成全文。 */
+    function renderDetailLoadingCard(note) {
+      return h('section', { class: 'wd-lib-detail ' + (note && isAnnotationNote(note) ? 'wd-anno-detail' : 'wd-note-detail'), 'aria-label': noteDetailTitle(note) },
+        h('div', { class: 'wd-empty' }, '正在读取全文…'),
+      )
+    }
+
+    /** 让全局详情槽位（S.ui.libDetail）指向当前容器里的对象；不匹配时才丢弃旧草稿重建。 */
+    function syncDockDetailSlot(kind, id) {
+      const d = S.ui.libDetail
+      if (d && d.kind === kind && d.id === id) return
+      if (d && d.kind === 'note' && d.id !== id) resetLibDetail()
+      S.ui.libDetail = { kind, id }
+    }
+
+    /** 停靠到右栏：右栏「本节资料板」临时换成与 ①② 相同的笔记详情卡，编辑区不被遮挡（边读边写）。 */
+    async function dockOpenNote(noteId) {
       const n = S.data.notes.find(x => x.id === noteId)
       if (!n) { toast('笔记不存在或已被删除', 'warn'); return }
+      const switching = S.ui.dockNote !== noteId || S.ui.dockChat
+      if (switching && !(await flushLibDetailNote())) return
       // 助手停靠右轨时让位给停靠阅读，避免「点了停靠却没有出现」
       assistantV2YieldDockForPane()
       S.ui.dockNote = noteId
@@ -23,77 +58,88 @@
       S.transient.peek = null
       if (S.ui.focusMode) { S.ui.focusMode = false; S.ui.leftOpen = true; S.ui.rightOpen = true; S.transient.panePrefs.left = true; S.transient.panePrefs.right = true }
       if (!S.ui.rightOpen) { S.ui.rightOpen = true; S.transient.panePrefs.right = true }
+      syncDockDetailSlot('note', noteId)
       saveUiPrefs()
       // 右栏要从「本节资料板」整块换成阅读视图（或反过来）：这是结构变化，分区重绘碰不到还没出现的 dock 区，必须整树重绘
       render()
-      if (n.content === undefined) ensureNoteFull(noteId).then(() => { if (S.ui.dockNote === noteId) refreshRegion('dock') })
+      if (n.content === undefined) ensureNoteFull(noteId).then(() => {
+        if (S.ui.dockNote !== noteId) return
+        const cur = S.data.notes.find(x => x.id === noteId)
+        if (cur && cur.content !== undefined) { resetLibDetail(); refreshRegion('dock') }
+      })
     }
 
-    /** 取消停靠：右栏回到「本节资料板」。 */
-    function unpinNoteDock() {
-      if (!S.ui.dockNote && !S.ui.dockChat) return
+    function pinNoteToDock(noteId) {
+      return dockOpenNote(noteId)
+    }
+
+    /** 停靠一段对话到右栏（与笔记共用同一个右栏坑位）。 */
+    async function dockOpenChat(chatId) {
+      if (!chatId) return
+      if (S.ui.dockChat !== chatId && !(await flushLibDetailNote())) return
+      assistantV2YieldDockForPane()
       S.ui.dockNote = null
-      S.ui.dockChat = null
-      if (S.ui.libDetail && S.ui.libDetail.kind === 'chat') S.ui.libDetail = null
+      S.ui.dockChat = chatId
+      S.transient.peek = null
+      if (S.ui.focusMode) { S.ui.focusMode = false; S.ui.leftOpen = true; S.ui.rightOpen = true; S.transient.panePrefs.left = true; S.transient.panePrefs.right = true }
+      if (!S.ui.rightOpen) { S.ui.rightOpen = true; S.transient.panePrefs.right = true }
+      syncDockDetailSlot('chat', chatId)
       saveUiPrefs()
       render()
     }
 
-    /** 停靠阅读的前后翻页顺序：优先当前章节的笔记列表，否则素材页全部写作者笔记。 */
-    function dockNavList(noteId) {
-      const ch = currentChapterForLink()
-      const linked = ch ? (ch.noteIds || []).filter(id => S.data.notes.some(n => n.id === id)) : []
-      const fallback = authorNotes().map(n => n.id)
-      const base = linked.includes(noteId) && linked.length > 1 ? linked : fallback
-      return base.includes(noteId) ? base : [noteId, ...base]
+    /** 取消停靠 / 返回规划：右栏回到「本节资料板」。 */
+    async function unpinNoteDock() {
+      if (!S.ui.dockNote && !S.ui.dockChat) return
+      if (!(await flushLibDetailNote())) return
+      const d = S.ui.libDetail
+      const owned = d && ((S.ui.dockNote && d.kind === 'note' && d.id === S.ui.dockNote) || (S.ui.dockChat && d.kind === 'chat' && d.id === S.ui.dockChat))
+      if (owned || (d && d.kind === 'note')) { resetLibDetail(); S.ui.libDetail = null }
+      S.ui.dockNote = null
+      S.ui.dockChat = null
+      saveUiPrefs()
+      render()
     }
 
-    /** 打开速读抽屉；listIds 是「上一条 / 下一条」的翻阅顺序（缺省为素材页完整写作者笔记列表）。 */
-    function openNotePeek(noteId, listIds) {
+    /** 打开速读浮层；listIds 是「上一条 / 下一条」的翻阅顺序（缺省为素材页完整写作者笔记列表）。 */
+    async function openNotePeek(noteId, listIds) {
       const n = S.data.notes.find(x => x.id === noteId)
       if (!n) { toast('笔记不存在或已被删除', 'warn'); return }
       // 已经停靠到右栏时：直接换右栏里显示的那条，不再弹抽屉
-      if (S.ui.dockNote) {
-        S.ui.dockNote = noteId
-        S.transient.peek = null
-        saveUiPrefs()
-        if (n.content === undefined) ensureNoteFull(noteId).then(() => refreshRegion('dock'))
-        refreshRegion('dock')
-        return
-      }
+      if (S.ui.dockNote || S.ui.dockChat) { await dockOpenNote(noteId); return }
       const fallbackIds = authorNotes().map(x => x.id)
       const list = (Array.isArray(listIds) && listIds.length ? listIds : fallbackIds)
         .filter(id => S.data.notes.some(x => x.id === id))
       if (!list.includes(noteId)) list.unshift(noteId)
+      if (!(await flushLibDetailNote())) return
+      if (!S.data.notes.some(x => x.id === noteId)) return
+      resetLibDetail()
+      S.ui.libDetail = { kind: 'note', id: noteId }
       S.transient.peek = { kind: 'note', id: noteId, list }
       if (n.content === undefined) {
         ensureNoteFull(noteId).then(() => {
-          if (S.transient.peek && S.transient.peek.kind === 'note' && S.transient.peek.id === noteId) refreshRegion('center')
+          if (S.transient.peek && S.transient.peek.kind === 'note' && S.transient.peek.id === noteId) {
+            const cur = S.data.notes.find(x => x.id === noteId)
+            if (cur && cur.content !== undefined) { resetLibDetail(); refreshRegion('center') }
+          }
         })
       }
       refreshRegion('center')
     }
 
-    function closeNotePeek() {
+    async function closeNotePeek() {
       if (!S.transient.peek) return
+      if (!(await flushLibDetailNote())) return
+      const pk = S.transient.peek
       S.transient.peek = null
+      if (pk && pk.kind === 'note' && S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === pk.id) {
+        resetLibDetail()
+        S.ui.libDetail = null
+      }
       refreshRegion('center')
     }
 
-    function peekStep(dir) {
-      if (S.ui.dockNote) {
-        const list = dockNavList(S.ui.dockNote)
-        if (list.length < 2) return
-        const i = list.indexOf(S.ui.dockNote)
-        const j = (i < 0 ? 0 : i + dir + list.length) % list.length
-        if (list[j] === S.ui.dockNote) return
-        S.ui.dockNote = list[j]
-        saveUiPrefs()
-        const next = S.data.notes.find(x => x.id === S.ui.dockNote)
-        if (next && next.content === undefined) ensureNoteFull(next.id).then(() => refreshRegion('dock'))
-        refreshRegion('dock')
-        return
-      }
+    async function peekStep(dir) {
       const pk = S.transient.peek
       if (!pk || pk.kind !== 'note') return
       const list = pk.list || []
@@ -101,21 +147,44 @@
       const i = list.indexOf(pk.id)
       const j = (i < 0 ? 0 : i + dir + list.length) % list.length
       if (list[j] === pk.id) return
-      openNotePeek(list[j], list)
+      await openNotePeek(list[j], list)
     }
 
-    /** 把笔记挂到 / 移出当前章节的「本章材料」。只改关联，不碰正文。返回操作后是否已关联。 */
-    function toggleChapterLinkNote(noteId) {
-      const ch = currentChapterForLink()
-      if (!ch) { toast('请先在左侧大纲选择一个章节', 'warn'); return false }
-      const ids = ch.noteIds || []
-      const had = ids.includes(noteId)
-      ch.noteIds = had ? ids.filter(x => x !== noteId) : [...ids, noteId]
-      boardPlanSyncAssociation(ch, had ? [] : [noteId], had ? [noteId] : [])
-      scheduleSave()
-      refreshChapterView()
-      toast(had ? `已从「${ch.title}」的材料中移除` : `已加入「${ch.title}」的材料（不写入正文）`)
-      return !had
+    /** 离开 ③ 章节时清掉速读 / 停靠占用的全局详情槽位，免得 ①②④ 冒出一张上一视图的详情卡；有未保存草稿先存完。 */
+    function releaseWriteDetailOnLeave(hadPeek) {
+      const clearOwned = () => {
+        const d = S.ui.libDetail
+        const owned = d && ((hadPeek && d.kind === 'note' && d.id === hadPeek.id)
+          || (S.ui.dockNote && d.kind === 'note' && d.id === S.ui.dockNote)
+          || (S.ui.dockChat && d.kind === 'chat' && d.id === S.ui.dockChat))
+        if (!owned) return false
+        resetLibDetail()
+        S.ui.libDetail = null
+        return true
+      }
+      const st = S.transient.libDetailState
+      const dirty = !!(st && st.kind === 'note' && (st.dirty || st.isNew) && !libDetailNoteIsBlank(st))
+      if (!dirty) { clearOwned(); return }
+      flushLibDetailNote().then(ok => {
+        if (!ok || S.ui.mode === 'write') return
+        if (clearOwned() && S.ui.mode === 'library') render()
+      })
+    }
+
+    /** 详情卡内部跳到另一条笔记（如批注「转为笔记」）时，让停靠 / 速读槽位跟着换对象。 */
+    function syncDetailContainerAfterOpen(kind, targetId) {
+      if (kind !== 'note' || !targetId || S.ui.mode === 'library') return
+      if (S.ui.dockNote && S.ui.dockNote !== targetId) { S.ui.dockNote = targetId; saveUiPrefs() }
+      if (S.transient.peek && S.transient.peek.kind === 'note' && S.transient.peek.id !== targetId) {
+        S.transient.peek.id = targetId
+        if (Array.isArray(S.transient.peek.list) && !S.transient.peek.list.includes(targetId)) S.transient.peek.list.push(targetId)
+      }
+    }
+
+    /** 在停靠 / 速读里删掉当前笔记：容器槽位一起清掉，避免指向刚删除的条目。 */
+    function clearDetailContainerAfterDelete(noteId) {
+      if (S.ui.dockNote === noteId) { S.ui.dockNote = null; saveUiPrefs() }
+      if (S.transient.peek && S.transient.peek.kind === 'note' && S.transient.peek.id === noteId) S.transient.peek = null
     }
 
     /** 插入正文的笔记文本：只取纯文字、不带 > 引用符号与【摘录】标签；未选中文字时插入整条笔记全文，pickedText 有值时只插选中的那段。 */
@@ -156,204 +225,97 @@
       else toast(hasPos ? `已插入笔记全文（${text.length} 字）· ⌘Z 可撤销` : `已把笔记全文（${text.length} 字）插到正文末尾`)
     }
 
-    /** 速读正文里当前选中的文字（不在速读正文里选的就不算）。 */
-    function peekSelectionText() {
-      const box = rootEl && rootEl.querySelector('.wd-peek-body')
-      if (!box) return ''
-      const sel = window.getSelection && window.getSelection()
-      if (!sel || sel.isCollapsed || !sel.rangeCount) return ''
-      const range = sel.getRangeAt(0)
-      if (!box.contains(range.commonAncestorContainer)) return ''
-      return String(sel.toString() || '').trim()
-    }
-
-    /** 速读抽屉与右栏停靠共用的阅读正文：meta / 截断提示 / 插图 / 加载态 / 正文 / 来源提示 / 插入按钮与选区联动 / Esc。 */
-    function buildNoteReadBody(note, { scrollKey, onEscape, insTitle }) {
-      const bodyBox = h('div', { class: 'wd-peek-body wd-scroll', 'data-scroll-key': scrollKey, tabindex: '0' })
-      bodyBox.appendChild(noteReadMeta(note))
-      if (isNoteTruncated(note)) {
-        bodyBox.appendChild(h('div', { class: 'wd-err-text', style: { margin: '0 0 10px' } }, '这条笔记在导入时只拿到一小段内容（可能被截断），内容不完整。可点「在 Zotero 中打开」查看原文，或重新导入。'))
-      }
-      if (isImageNote(note)) bodyBox.appendChild(buildNoteImage(note))
-      if (note.content === undefined) bodyBox.appendChild(h('div', { class: 'wd-empty' }, '正在读取全文…'))
-      else bodyBox.appendChild(buildNoteRendered(note.content, note.doc))
-      const srcHint = noteSourceHint(note)
-      if (srcHint) bodyBox.appendChild(h('div', { class: 'wd-form-hint', style: { marginTop: '14px' } }, srcHint))
-
-      const insLabel = h('span', null, '插入笔记全文')
-      const insBtn = h('button', {
-        class: 'wd-btn wd-btn-sm',
-        title: insTitle,
-        onClick: () => {
-          const picked = peekSelectionText()
-          insertNoteExcerpt(note, picked || undefined)
-        },
-      }, ic('note', 12), insLabel)
-      // 点按钮时不抢走速读正文里的文字选区（否则选中的那段会先被折叠，读不到）
-      insBtn.addEventListener('mousedown', e => e.preventDefault())
-      const syncInsLabel = () => {
-        if (!insBtn.isConnected) return
-        const picked = peekSelectionText()
-        insLabel.textContent = picked ? '插入选中的文字' : '插入笔记全文'
-        insBtn.classList.toggle('wd-btn-primary', !!picked)
-      }
-      for (const ev of ['mouseup', 'keyup', 'touchend']) bodyBox.addEventListener(ev, () => setTimeout(syncInsLabel, 0))
-      bodyBox.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); onEscape() } })
-      return { bodyBox, insBtn }
-    }
-
-    /** 速读抽屉与右栏停靠共用的页脚动作条；差异在 linkBtn 形态与编辑前是否先关速读。 */
-    function buildNoteFoot(note, { linkBtn, insBtn, linked, ch, onEdit }) {
-      const leftBtn = linkBtn || h('button', {
-        class: 'wd-btn wd-btn-sm' + (linked ? ' wd-btn-primary' : ''),
-        disabled: !ch,
-        title: !ch ? '先在左侧大纲选择一个章节' : linked ? `已关联到「${ch.title}」，点击从本章材料移除` : `加入「${ch.title}」的材料（不写入正文）`,
-        onClick: () => toggleChapterLinkNote(note.id),
-      }, ic(linked ? 'check' : 'plus', 12), linked ? '已在本章' : '加入本章')
-      const zoteroSourced = !!(note.source && (note.source.kind === 'zotero-annotation' || note.source.kind === 'zotero-note'))
-      const sourceBtns = []
-      if (note.source && note.source.kind === 'file-block') {
-        sourceBtns.push(h('button', { class: 'wd-btn wd-btn-sm', title: '回到原文：在文件里定位这一段（黄色标记）', onClick: () => openSourceLocateModal(note) }, ic('file', 12), '回到原文'))
-      }
-      // 长笔记在大视窗精读的两条去处：普通笔记交给系统默认应用（打开项目 notes/<id>.md，再回写作台时回读外部修改）；
-      // Zotero 来源笔记回 Zotero 原条目；两者都用文字按钮，避免右栏里只有一个含义不明的 ↗ 图标。
-      sourceBtns.push(zoteroSourced
-        ? h('button', {
-          class: 'wd-btn wd-btn-sm wd-note-foot-ext', type: 'button', dataset: { noteFootExt: 'zotero' },
-          title: '在 Zotero 中打开这条笔记的来源条目',
-          onClick: () => openExternal('note', note.id),
-        }, ic('external', 12), '在 Zotero 中打开')
-        : h('button', {
-          class: 'wd-btn wd-btn-sm wd-note-foot-ext', type: 'button', dataset: { noteFootExt: 'default' },
-          title: '用系统默认应用打开（在大视窗阅读 / 编辑这条笔记）',
-          onClick: () => openExternal('note', note.id, { defaultApp: true }),
-        }, ic('external', 12), '默认应用打开'))
-      return h('div', { class: 'wd-peek-foot' },
-        leftBtn,
-        insBtn,
-        h('span', { class: 'grow' }),
-        ...sourceBtns,
-        h('button', { class: 'wd-btn wd-btn-sm', title: '切到「笔记」视图阅读 / 编辑这条笔记', onClick: onEdit || (() => openNoteModal(note.id)) }, ic('pen', 12), '编辑'),
-      )
-    }
-
+    /** 速读抽屉：与停靠共用同一张详情卡（renderLibDetail），只是容器换成贴着编辑区右侧的浮层。 */
     function renderNotePeekDrawer() {
       const pk = S.transient.peek
       if (!pk || pk.kind !== 'note' || S.ui.mode !== 'write' || !S.data.project) return null
-      const note = S.data.notes.find(x => x.id === pk.id)
+      let note = S.data.notes.find(x => x.id === pk.id)
       if (!note) return null
-      const list = pk.list || []
-      const idx = list.indexOf(pk.id)
-      const multi = list.length > 1
-      const ch = currentChapterForLink()
-      const linked = !!(ch && (ch.noteIds || []).includes(note.id))
-
-      const { bodyBox, insBtn } = buildNoteReadBody(note, {
-        scrollKey: 'peek:' + note.id,
-        onEscape: closeNotePeek,
-        insTitle: '插入到当前章节正文的光标处（光标不在正文时插到末尾）。在速读里选中一段文字后，只插入选中的那段。',
-      })
-
-      const linkBtn = h('button', {
-        class: 'wd-btn wd-btn-sm' + (linked ? ' wd-btn-primary' : ''),
-        disabled: !ch,
-        title: !ch ? '先在左侧大纲选择一个章节' : linked ? `已关联到「${ch.title}」，点击从本章材料移除` : `加入「${ch.title}」的材料（不写入正文）`,
-        onClick: () => toggleChapterLinkNote(note.id),
-      }, ic(linked ? 'check' : 'plus', 12), linked ? '已在本章' : '加入本章')
-
-      const head = h('div', { class: 'wd-peek-head' },
-        h('div', { class: 'wd-peek-headmain' },
-          h('span', { class: 'wd-peek-kicker' }, '速读'),
-          h('div', { class: 'wd-peek-title', title: noteCardLead(note, 90) }, noteCardLead(note, 90)),
-          (() => { const src = noteSourceLabel(note); return src && src !== noteCardLead(note, 90) ? h('div', { class: 'wd-peek-src', title: src }, src) : null })(),
-        ),
-        h('div', { class: 'wd-peek-nav' },
-          multi ? h('button', { class: 'wd-iconbtn', title: '上一条（↑ / ←）', 'aria-label': '上一条笔记', onClick: () => peekStep(-1) }, ic('up', 13)) : null,
-          multi ? h('span', { class: 'wd-peek-pos' }, `${idx < 0 ? 1 : idx + 1} / ${list.length}`) : null,
-          multi ? h('button', { class: 'wd-iconbtn', title: '下一条（↓ / →）', 'aria-label': '下一条笔记', onClick: () => peekStep(1) }, ic('down', 13)) : null,
-          h('button', { class: 'wd-iconbtn', title: '停靠到右栏（边读边写，不遮挡编辑区）', 'aria-label': '停靠到右栏', onClick: () => pinNoteToDock(note.id) }, ic('pin', 13)),
-          h('button', { class: 'wd-iconbtn', title: '关闭（Esc）', 'aria-label': '关闭速读', onClick: closeNotePeek }, ic('close', 13)),
-        ),
-      )
-
-      const foot = buildNoteFoot(note, {
-        linkBtn, insBtn, linked, ch,
-        onEdit: () => { closeNotePeek(); openNoteModal(note.id) },
-      })
-
-      return h('aside', { class: 'wd-peek', role: 'complementary', 'aria-label': '速读抽屉' }, head, bodyBox, foot)
+      // 详情卡内部可能切到另一条笔记（如批注「转为笔记」）：速读槽位跟着全局详情走
+      const d = S.ui.libDetail
+      if (d && d.kind === 'note' && d.id && d.id !== pk.id) {
+        const next = S.data.notes.find(x => x.id === d.id)
+        if (next) { note = next; pk.id = next.id; if (!pk.list.includes(next.id)) pk.list.push(next.id) }
+      }
+      const loading = note.content === undefined
+      if (!loading) syncDockDetailSlot('note', note.id)
+      const headHost = loading ? null : libDetailHeadHost({ kind: 'note', id: note.id })
+      const inner = [
+        renderPaneHeader({
+          title: noteDetailTitle(note), className: 'wd-side-head', actions: headHost,
+          onClose: () => { void closeNotePeek() }, closeTitle: '关闭速读（Esc）', closeKey: 'peek-note',
+        }),
+        loading ? renderDetailLoadingCard(note) : renderLibDetail({ backLabel: '大纲', headHost, onBack: () => { void closeNotePeek() } }),
+      ]
+      return h('aside', { class: 'wd-peek wd-peek-detail', role: 'complementary', 'aria-label': '速读抽屉' },
+        h('div', { class: 'wd-dock-inner' }, inner))
     }
 
-    /* —— 停靠到右栏的阅读视图（右栏宽可拖，边读边写） —— */
+    /* —— 停靠到右栏的详情（右栏宽可拖，边读边写；内容与 ①② 完全同一张卡） —— */
 
-    /** 停靠阅读的头 / 正文 / 动作条三件套（由 renderDockPane 与 REGION_BUILDERS.dock 共用）。 */
-    function buildDockParts(note) {
+    function dockChatSession() {
+      if (!S.ui.dockChat) return null
+      const ws = libChatsWorkspace()
+      return ws && Array.isArray(ws.sessions) ? (ws.sessions.find(s => s && s.id === S.ui.dockChat) || null) : null
+    }
+
+    /** 右栏 dock 区的内部结构（头部 + 详情卡）；renderDockPane 与 REGION_BUILDERS.dock 共用。 */
+    function renderDockInner() {
+      if (S.ui.dockChat) {
+        if (!dockChatSession()) return null
+        syncDockDetailSlot('chat', S.ui.dockChat)
+        const headHost = h('div', { class: 'wd-pane-detail-acts' }, dockDetailBackBtn(() => { void unpinNoteDock() }, '大纲'))
+        return [
+          renderPaneHeader({
+            title: '对话详情', className: 'wd-side-head', actions: headHost,
+            onClose: () => togglePane('right'), closeTitle: '收起右栏面板', side: 'right', closeKey: 'chat-dock',
+          }),
+          renderLibDetail({ backLabel: '大纲', headHost }),
+        ]
+      }
+      const note = S.data.notes.find(x => x.id === S.ui.dockNote)
       if (!note) return null
-      const list = dockNavList(note.id)
-      const idx = list.indexOf(note.id)
-      const multi = list.length > 1
-      const ch = currentChapterForLink()
-      const linked = !!(ch && (ch.noteIds || []).includes(note.id))
-
-      const dockLead = noteCardLead(note, 90)
-      const dockSrc = noteSourceLabel(note)
-      const backToPlan = S.ui.mode === 'write' && S.ui.matTab === 'plan'
-      const backLabel = backToPlan ? '‹ 规划' : '‹ 材料'
-      const backTitle = backToPlan ? '关闭笔记，回到写作规划' : '取消停靠，回到本节资料板'
-      const head = h('div', { class: 'wd-peek-head' },
-        h('button', { class: 'wd-btn wd-btn-sm wd-dock-back', title: backTitle, 'aria-label': backToPlan ? '返回规划' : '返回材料', onClick: unpinNoteDock }, backLabel),
-        h('div', { class: 'wd-peek-headmain' },
-          h('span', { class: 'wd-peek-kicker' }, '停靠阅读'),
-          h('div', { class: 'wd-peek-title', title: dockLead }, dockLead),
-          dockSrc && dockSrc !== dockLead ? h('div', { class: 'wd-peek-src', title: dockSrc }, dockSrc) : null,
-        ),
-        h('div', { class: 'wd-peek-nav' },
-          multi ? h('button', { class: 'wd-iconbtn', title: '上一条（↑ / ←）', 'aria-label': '上一条笔记', onClick: () => peekStep(-1) }, ic('up', 13)) : null,
-          multi ? h('span', { class: 'wd-peek-pos' }, `${idx < 0 ? 1 : idx + 1} / ${list.length}`) : null,
-          multi ? h('button', { class: 'wd-iconbtn', title: '下一条（↓ / →）', 'aria-label': '下一条笔记', onClick: () => peekStep(1) }, ic('down', 13)) : null,
-          h('button', { class: 'wd-iconbtn wd-dock-unpin', title: backTitle, 'aria-label': backToPlan ? '返回规划' : '取消停靠', onClick: unpinNoteDock }, ic('pin', 13)),
-        ),
-      )
-
-      const { bodyBox, insBtn } = buildNoteReadBody(note, {
-        scrollKey: 'dock:' + note.id,
-        onEscape: unpinNoteDock,
-        insTitle: '把整条笔记文字插入到当前章节正文的光标处（光标不在正文时插到末尾）；在阅读区选中一段文字后，只插入选中的那段。',
-      })
-      bodyBox.classList.add('wd-dock-body')
-
-      const foot = buildNoteFoot(note, { insBtn, linked, ch })
-      return [head, bodyBox, foot]
+      const isAnno = isAnnotationNote(note)
+      if (note.content === undefined) {
+        return [
+          renderPaneHeader({
+            title: noteDetailTitle(note), className: 'wd-side-head',
+            actions: h('div', { class: 'wd-pane-detail-acts ' + (isAnno ? 'wd-anno-head' : 'wd-note-head') }, dockDetailBackBtn(() => { void unpinNoteDock() }, '大纲')),
+            onClose: () => togglePane('right'), closeTitle: '收起右栏面板', side: 'right', closeKey: 'dock-note',
+          }),
+          renderDetailLoadingCard(note),
+        ]
+      }
+      syncDockDetailSlot('note', note.id)
+      const headHost = libDetailHeadHost({ kind: 'note', id: note.id })
+      return [
+        renderPaneHeader({
+          title: noteDetailTitle(note), className: 'wd-side-head', actions: headHost,
+          onClose: () => togglePane('right'), closeTitle: '收起右栏面板', side: 'right', closeKey: 'dock-note',
+        }),
+        renderLibDetail({ backLabel: '大纲', headHost, onBack: () => { void unpinNoteDock() } }),
+      ]
     }
 
     function renderDockPane() {
-      // 批次 12：对话链接（大纲里点击）也停靠在右栏；与笔记停靠共用同一个右栏坑位
-      if (S.ui.dockChat) {
-        const ws = libChatsWorkspace()
-        const sess = ws && Array.isArray(ws.sessions) ? (ws.sessions.find(s => s && s.id === S.ui.dockChat) || null) : null
-        if (!sess) {
-          S.ui.dockChat = null
-          if (S.ui.libDetail && S.ui.libDetail.kind === 'chat') S.ui.libDetail = null
-        } else {
-          if (!S.ui.libDetail || S.ui.libDetail.kind !== 'chat' || S.ui.libDetail.id !== S.ui.dockChat) S.ui.libDetail = { kind: 'chat', id: S.ui.dockChat }
-          const cw = paneWidthPx('right')
-          return h('aside', { class: 'wd-peek-dock', 'aria-label': '停靠在右栏阅读的对话', style: { width: cw + 'px' } },
-            h('div', { class: 'wd-dock-inner', 'data-region': 'dock' },
-              renderPaneHeader({
-                title: '对话详情', className: 'wd-side-head',
-                onClose: () => { S.ui.dockChat = null; if (S.ui.libDetail && S.ui.libDetail.kind === 'chat') S.ui.libDetail = null; saveUiPrefs(); render() },
-                closeTitle: '收起右栏面板', side: 'right', closeKey: 'chat-dock',
-              }),
-              renderLibDetail({ backLabel: '对话' }),
-            ))
+      if (S.ui.dockChat && !dockChatSession()) {
+        S.ui.dockChat = null
+        if (S.ui.libDetail && S.ui.libDetail.kind === 'chat') { resetLibDetail(); S.ui.libDetail = null }
+      }
+      if (!S.ui.dockChat) {
+        const note = S.data.notes.find(x => x.id === S.ui.dockNote)
+        if (!note) {
+          S.ui.dockNote = null
+          if (S.ui.libDetail && S.ui.libDetail.kind === 'note') { resetLibDetail(); S.ui.libDetail = null }
         }
       }
-      const note = S.data.notes.find(x => x.id === S.ui.dockNote)
-      if (!note) { S.ui.dockNote = null; return renderMaterialsPane() }
+      if (!S.ui.dockNote && !S.ui.dockChat) return renderMaterialsPane()
       const w = paneWidthPx('right')
-      return h('aside', { class: 'wd-peek-dock', 'aria-label': '停靠在右栏阅读的笔记', style: { width: w + 'px' } },
-        h('div', { class: 'wd-dock-inner', 'data-region': 'dock' }, buildDockParts(note)),
-      )
+      return h('aside', {
+        class: 'wd-peek-dock',
+        'aria-label': S.ui.dockChat ? '停靠在右栏阅读的对话' : '停靠在右栏阅读的笔记',
+        style: { width: w + 'px' },
+      }, h('div', { class: 'wd-dock-inner', 'data-region': 'dock' }, renderDockInner()))
     }
 
     /* 右栏（材料面板 / 停靠阅读）的分隔条与拖拽逻辑见 19i-pane-resize.js：renderPaneSplitter('right') */

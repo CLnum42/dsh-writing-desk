@@ -277,7 +277,7 @@ const factorySrc = `
     closeAllModals, refreshRegion, openLibDetail,
     batchMergeSamePage, mergeGroupsForSelection,
     closeMenus, switchLibTab, openImportPanel, setSeg,
-    buildMaterialsBody, inheritedMaterials, renderMaterialsPane, openPlanNoteInDock, unpinNoteDock, buildDockParts,
+    buildMaterialsBody, inheritedMaterials, renderMaterialsPane, openPlanNoteInDock, unpinNoteDock,
     boardPlanEnsureDoc, boardPlanMigrateDoc, boardPlanCommitDoc, boardPlanSyncAssociation, boardPlanApplyPickerResult, boardPlanDocForNode,
     boardRightTabKey, annotationCitationFor, annotationQuoteText, chatSessionInsertText,
     libChatsReset, libChatsEnsureLoaded, libChatsWorkspace, libChatsSessions, libChatsEnabled, saveAppPrefs,

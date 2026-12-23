@@ -1,5 +1,6 @@
-    function renderNoteDetail(backLabel = '列表', headHost = null) {
+    function renderNoteDetail(backLabel = '列表', headHost = null, onBack = null) {
       const st = S.transient.libDetailState
+      const backFn = typeof onBack === 'function' ? onBack : closeLibDetail
       const note = st.id ? S.data.notes.find(n => n.id === st.id) : null
       const richAvail = richEditorAvailable()
       if (!st.doc) st.doc = legacyContentToRichDoc(st.content)
@@ -194,7 +195,7 @@
         } else if (e.key === 'Escape') {
           e.preventDefault()
           e.stopPropagation()
-          closeLibDetail()
+          backFn()
         }
       }
       titleInput.addEventListener('input', () => { autosizeTitle(); markDirty() })
@@ -384,7 +385,7 @@
             },
             onSelectionChange: () => { if (richTools) richTools.paint() },
             onSave: () => { saveNow() },
-            onEscape: () => { closeLibDetail() },
+            onEscape: () => { backFn() },
             // P9：Zotero 笔记内联层——截图原位显示（点开看大图）、行内引文点击直达 Zotero 对应页 / 批注
             noteZotero: wantMedia ? {
               shotUrl: im => zoteroShotUrl(im),
@@ -486,7 +487,7 @@
       const headRefsHost = wantMedia ? h('div', { class: 'wd-note-headrefs' }) : null
 
       const headNodes = [
-        h('button', { class: 'wd-iconbtn wd-lib-detail-back', title: '返回' + backLabel, 'aria-label': '返回' + backLabel, onClick: () => closeLibDetail() }, ic('left', 14)),
+        h('button', { class: 'wd-iconbtn wd-lib-detail-back', title: '返回' + backLabel, 'aria-label': '返回' + backLabel, onClick: () => backFn() }, ic('left', 14)),
         h('div', { class: 'wd-note-headmeta' },
           provPill,
           note && note.edited ? h('span', { class: 'wd-note-flag is-warn', title: '你手动修改过这条笔记；再次导入时不会被覆盖' }, '已修改') : null,
@@ -499,7 +500,7 @@
       // 合并两层头部：有外层面板头的宿主时，把返回 / 来源胶囊 / AI / ⋯ 挂进那一行；没有宿主时退回旧的内层头部
       if (headHost) appendChildren(headHost, headNodes)
       const headRow = headHost ? null : h('div', { class: 'wd-lib-detail-head wd-note-head' }, ...headNodes,
-        h('button', { class: 'wd-iconbtn wd-note-close-btn', title: '关闭（Esc）', 'aria-label': '关闭笔记', onClick: () => closeLibDetail() }, ic('close', 14)),
+        h('button', { class: 'wd-iconbtn wd-note-close-btn', title: '关闭（Esc）', 'aria-label': '关闭笔记', onClick: () => backFn() }, ic('close', 14)),
       )
 
       const detailEl = h('div', { class: 'wd-lib-detail wd-note-detail', 'data-detail-kind': 'note', 'data-mode': 'edit' },
