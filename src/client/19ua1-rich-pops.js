@@ -195,3 +195,63 @@ function activateRichCommentMarker(chapter, marker) {
     setActiveCommentCard(c.id)
   }
 }
+
+/**
+ * 材料拖放落点通用安装（规划稿富文本编辑器 / 正文富文本编辑器共用）：
+ * dragover 跟随鼠标显示落点插入线，dragleave 清理，drop 取落点调用 onDrop。
+ * 拖放提示文案、额外高亮与清理差异通过回调传入。
+ */
+function installMaterialDropTarget(host, handle, opts) {
+  const { payloadOf, hintOf, onDrop, onDragOverExtra, onDragLeaveExtra, onDropExtra, clearDropOnNoPayload } = opts || {}
+  if (!host || !handle || typeof host.addEventListener !== 'function') return
+  const pmDom = handle.view && handle.view.dom
+  const clearCommonDropUI = () => {
+    hideMaterialDropCaret()
+    if (pmDom) pmDom.classList.remove('is-material-drop')
+  }
+  host.addEventListener('dragover', e => {
+    const dm = payloadOf(e)
+    if (!dm) return
+    e.preventDefault()
+    if (typeof onDragOverExtra === 'function') onDragOverExtra(e, dm)
+    try { if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy' } catch { /* ignore */ }
+    if (pmDom) pmDom.classList.add('is-material-drop')
+    let coords = null
+    try { coords = handle.view && typeof handle.view.posAtCoords === 'function' ? handle.view.posAtCoords({ left: e.clientX, top: e.clientY }) : null } catch { coords = null }
+    if (coords && typeof coords.pos === 'number' && typeof handle.view.coordsAtPos === 'function') {
+      try {
+        const c = handle.view.coordsAtPos(coords.pos)
+        showMaterialDropCaretAt(c.left, c.top + 1, c.bottom - c.top, hintOf(dm))
+      } catch { /* ignore */ }
+    }
+  }, true)
+  host.addEventListener('dragleave', e => {
+    const to = e.relatedTarget
+    if (to && host.contains(to)) return
+    clearCommonDropUI()
+    if (typeof onDragLeaveExtra === 'function') onDragLeaveExtra(e)
+  }, true)
+  host.addEventListener('drop', e => {
+    const dm = payloadOf(e)
+    if (clearDropOnNoPayload) {
+      clearCommonDropUI()
+      if (typeof onDropExtra === 'function') onDropExtra(e, dm)
+    }
+    if (!dm) return
+    e.preventDefault()
+    e.stopPropagation()
+    if (!clearDropOnNoPayload) {
+      clearCommonDropUI()
+      if (typeof onDropExtra === 'function') onDropExtra(e, dm)
+    }
+    let pos = null
+    try {
+      const coords = handle.view && typeof handle.view.posAtCoords === 'function'
+        ? handle.view.posAtCoords({ left: e.clientX, top: e.clientY })
+        : null
+      if (coords && typeof coords.pos === 'number') pos = coords.pos
+    } catch { /* ignore */ }
+    onDrop(dm, pos, e)
+    try { S.transient.dragMaterial = null } catch { /* ignore */ }
+  }, true)
+}

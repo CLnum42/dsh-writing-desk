@@ -335,25 +335,7 @@
         const sessionNow = (st.workspace.sessions || []).find(x => x.id === session.id) || session
         const payload = assistantV2ChatPayload(assistantV2CurrentObject(), sessionNow, assistantV2ReadFollowQuestion(msg), included)
         const usedModel = payload.provider && payload.model ? { provider: payload.provider, model: payload.model } : null
-        let gotDone = false
-        let finalText = ''
-        let needRequests = []
-        let needQuestion = ''
-        const ctl = new AbortController()
-        st.controller = ctl
-        await streamAssistantChatRequest(pid, payload, ctl.signal, evt => {
-          if (!evt || !evt.type) return
-          if (evt.type === 'delta') { st.streamingText += String(evt.text || ''); assistantV2PaintLive() }
-          else if (evt.type === 'done') {
-            gotDone = true
-            finalText = evt.displayText != null ? String(evt.displayText) : String(evt.text || st.streamingText)
-            needRequests = Array.isArray(evt.requests) ? evt.requests : []
-            needQuestion = String(evt.requestQuestion || '')
-          } else if (evt.type === 'error') st.error = String(evt.message || '模型调用失败')
-          else if (evt.type === 'aborted') st.error = '生成已中止'
-        })
-        if (st.error) throw new Error(st.error)
-        if (!gotDone) { gotDone = true; finalText = st.streamingText || '（没有收到回答）' }
+        const { finalText, needRequests, needQuestion } = await assistantV2CollectChatStream(pid, payload, st)
         const turnId = msg.turnId || (msg.turn && msg.turn.id) || ''
         const reply = await postAssistantMessageRequest(pid, session.id, {
             role: 'assistant', content: finalText, turnId, status: 'done', origin: 'read', refs,

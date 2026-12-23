@@ -8,6 +8,33 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
   ['constraint', '写作要求'],
 ]
 
+    /** 助手流式回答收集：delta 实时绘制、done 取最终文本与阅读申请、error/aborted 写 st.error。 */
+    async function assistantV2CollectChatStream(pid, payload, st) {
+      let gotDone = false
+      let finalText = ''
+      let needRequests = []
+      let needQuestion = ''
+      const ctl = new AbortController()
+      st.controller = ctl
+      await streamAssistantChatRequest(pid, payload, ctl.signal, evt => {
+        if (!evt || !evt.type) return
+        if (evt.type === 'delta') { st.streamingText += String(evt.text || ''); assistantV2PaintLive() }
+        else if (evt.type === 'done') {
+          gotDone = true
+          finalText = evt.displayText != null ? String(evt.displayText) : String(evt.text || st.streamingText)
+          needRequests = Array.isArray(evt.requests) ? evt.requests : []
+          needQuestion = String(evt.requestQuestion || '')
+        } else if (evt.type === 'error') {
+          st.error = String(evt.message || '模型调用失败')
+        } else if (evt.type === 'aborted') {
+          st.error = '生成已中止'
+        }
+      })
+      if (st.error) throw new Error(st.error)
+      if (!gotDone) { gotDone = true; finalText = st.streamingText || '（没有收到回答）' }
+      return { finalText, needRequests, needQuestion }
+    }
+
     async function assistantV2Send() {
       const st = assistantV2State
       if (!st.workspace || st.busy || !S.data.project) return
@@ -59,28 +86,7 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
         const payload = assistantV2ChatPayload(object, historySession, text, receipt.included)
         st.busy = 'send'
         render()
-        let gotDone = false
-        let finalText = ''
-        let needRequests = []
-        let needQuestion = ''
-        const ctl = new AbortController()
-        st.controller = ctl
-        await streamAssistantChatRequest(pid, payload, ctl.signal, evt => {
-          if (!evt || !evt.type) return
-          if (evt.type === 'delta') { st.streamingText += String(evt.text || ''); assistantV2PaintLive() }
-          else if (evt.type === 'done') {
-            gotDone = true
-            finalText = evt.displayText != null ? String(evt.displayText) : String(evt.text || st.streamingText)
-            needRequests = Array.isArray(evt.requests) ? evt.requests : []
-            needQuestion = String(evt.requestQuestion || '')
-          } else if (evt.type === 'error') {
-            st.error = String(evt.message || '模型调用失败')
-          } else if (evt.type === 'aborted') {
-            st.error = '生成已中止'
-          }
-        })
-        if (st.error) throw new Error(st.error)
-        if (!gotDone) { gotDone = true; finalText = st.streamingText || '（没有收到回答）' }
+        const { finalText, needRequests, needQuestion } = await assistantV2CollectChatStream(pid, payload, st)
         const reply = await postAssistantMessageRequest(pid, session.id, {
             role: 'assistant', content: finalText, turnId, status: 'done',
             ...(usedModel ? { model: usedModel } : {}),

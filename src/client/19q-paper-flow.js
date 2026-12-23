@@ -166,6 +166,59 @@
       return rootEl.querySelector(`.wd-draft[data-chapter-id="${chapterId}"]`)
     }
 
+    /** 在章节 / 全文视图里选中某段原句（富文本优先，旧 textarea 兜底）。 */
+    function selectQuoteInChapterEditor(chapterId, quote, start, end) {
+      const q = String(quote || '')
+      if (!q) return false
+      let done = false
+      try {
+        if (typeof S.transient.richChapterEditors !== 'undefined' && S.transient.richChapterEditors) {
+          const entry = S.transient.richChapterEditors.get(chapterId)
+          const view = entry && entry.handle && entry.handle.view
+          if (view && view.state && view.state.doc) {
+            let found = null
+            view.state.doc.descendants((node, pos) => {
+              if (found) return false
+              if (node && node.isText && node.text) {
+                const i = node.text.indexOf(q)
+                if (i >= 0) found = { from: pos + i, to: pos + i + q.length }
+              }
+              return true
+            })
+            const SelCtor = view.state.selection && view.state.selection.constructor
+            if (found && SelCtor && typeof SelCtor.create === 'function') {
+              view.dispatch(view.state.tr.setSelection(SelCtor.create(view.state.doc, found.from, found.to)).scrollIntoView())
+              try { if (entry.handle.focus) entry.handle.focus() } catch { /* ignore */ }
+              try {
+                const at = view.domAtPos ? view.domAtPos(found.from) : null
+                const node = at && at.node
+                const el = node && (node.nodeType === 1 ? node : node.parentElement)
+                if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center' })
+              } catch { /* ignore */ }
+              done = true
+            }
+          }
+        }
+      } catch { /* fall through */ }
+      if (!done) {
+        const ta = draftTextareaOf(chapterId)
+        if (ta) {
+          try {
+            const s = Number.isFinite(Number(start)) && Number(start) >= 0 ? Number(start) : 0
+            const e = Number.isFinite(Number(end)) && Number(end) >= s ? Number(end) : s + q.length
+            ta.focus()
+            ta.setSelectionRange(s, e)
+            const hit = findChapter(S.data.outline || [], chapterId)
+            if (hit) S.transient.sel = { chapterId, start: s, end: e, text: q, draft: String(hit.node.draft || '') }
+            if (ta.scrollIntoView) ta.scrollIntoView({ block: 'center' })
+            done = true
+          } catch { /* ignore */ }
+        }
+      }
+      return done
+    }
+
+
     /** 当前正文编辑面：优先「当前选中章节」那一个，否则任意一个。 */
     function draftTextarea() {
       if (!rootEl) return null

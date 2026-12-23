@@ -522,6 +522,14 @@
     }
 
     /** 撤销一次 AI 应用：恢复到应用前创建的快照（版本恢复本身会再留一份 before-restore 记录）。 */
+    /** 挂接类 AI 应用共用：先落盘，再建 before-links 版本快照，返回快照 id。 */
+    async function createBeforeLinksSnapshot() {
+      try { await flushSave() } catch { /* ignore */ }
+      const snap = await api(`/projects/${S.data.project.id}/versions`, { method: 'POST', body: { reason: 'before-links' } })
+      S.data.versions = snap.versions || S.data.versions
+      return (snap.version && snap.version.id) || null
+    }
+
     async function undoAiApply(snapshotId, sourceChapterId) {
       if (!snapshotId || !S.data.project) return
       try {

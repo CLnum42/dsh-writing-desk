@@ -179,98 +179,38 @@
     }
 
     /* ── P2：笔记本地自动修订历史（节流 + 去重，恢复前自动留档） ── */
-    function historyReasonLabel(reason) {
-      return ({ 'before-edit': '修改前', 'before-restore': '恢复前留档', auto: '自动保存' })[reason] || reason || '自动'
-    }
-
-    async function openNoteHistoryModal(noteId) {
-      const pid = S.data.project && S.data.project.id
-      if (!pid || !noteId) return
-      let entries = []
-      try {
-        const r = await fetchNoteHistoryListRequest(pid, noteId)
-        entries = (r && r.entries) || []
-      } catch (e) {
-        toast(e.message || '读取修订历史失败', 'err')
-        return
-      }
-      const listEl = h('div', { class: 'wd-hist-list' })
-      const detailEl = h('div', { class: 'wd-hist-detail' }, h('div', { class: 'wd-form-hint' }, entries.length ? '在左侧选择一条修订查看内容。' : '还没有本地修订历史：笔记在下一次修改前会自动留一份旧版本。'))
-      let activeId = ''
-      const restoreEntry = async entry => {
-        const ok = await confirmDialog({
-          title: '恢复笔记到这个版本',
-          message: `将把这条笔记恢复到 ${fmtTime(entry.savedAt)} 的内容（${entry.title || '未命名笔记'}）。\n恢复前会自动把当前内容再留一份修订，之后仍可找回。`,
-          confirmText: '恢复到这个版本',
-        })
-        if (!ok) return
-        try {
-          const r = await restoreNoteHistoryRequest(pid, noteId, entry.entryId)
-          const note = r && r.note
-          if (note) {
-            addNoteSummary(note, { merge: true })
-            if (S.cache && S.cache.noteFull) delete S.cache.noteFull[noteId]
-            if (S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === noteId) {
-              resetLibDetail()
-              syncLibDetailState()
-              refreshRegion('lib')
-            } else {
-              refreshRegion('lib')
-            }
-          }
-          toast(r && r.previousSaved ? '已恢复到该版本；恢复前的内容已自动留档' : '当前内容与该版本一致')
-          try { closeModal(true) } catch { /* ignore */ }
-        } catch (e) {
-          toast(e.message || '恢复失败', 'err')
-        }
-      }
-      const selectEntry = async entry => {
-        activeId = entry.entryId
-        for (const ch of Array.from(listEl.children || [])) ch.classList.toggle('is-active', ch.dataset && ch.dataset.entryId === activeId)
-        detailEl.innerHTML = ''
-        detailEl.appendChild(h('div', { class: 'wd-form-hint' }, '读取中…'))
-        try {
-          const r = await fetchNoteHistoryEntryRequest(pid, noteId, entry.entryId)
-          const data = (r && r.entry && r.entry.data) || {}
-          if (activeId !== entry.entryId) return
-          detailEl.innerHTML = ''
-          const bodyText = data.content != null && data.content !== '' ? data.content : (() => { try { return data.doc ? richDocToMarkdown(data.doc) : '' } catch { return '' } })()
-          detailEl.appendChild(h('div', { class: 'wd-hist-detail-head' },
-            h('div', null,
-              h('div', { class: 'wd-hist-detail-title' }, data.title || '未命名笔记'),
-              h('div', { class: 'wd-hist-detail-meta' }, `${fmtTime(entry.savedAt)} · ${historyReasonLabel(entry.reason)}` + (Array.isArray(data.tags) && data.tags.length ? ` · 标签：${data.tags.join('、')}` : '')),
-            ),
-            h('button', { class: 'wd-btn wd-btn-primary wd-btn-sm wd-hist-restore-btn', type: 'button', onClick: () => restoreEntry(entry) }, '恢复到这个版本'),
-          ))
-          detailEl.appendChild(h('pre', { class: 'wd-hist-pre' }, bodyText || '（空笔记）'))
-        } catch (e) {
-          detailEl.innerHTML = ''
-          detailEl.appendChild(h('div', { class: 'wd-err-text' }, e.message || '读取失败'))
-        }
-      }
-      if (entries.length) {
-        for (const entry of entries) {
-          listEl.appendChild(h('button', {
-            class: 'wd-hist-item', type: 'button', dataset: { entryId: entry.entryId },
-            title: entry.preview || '',
-            onClick: () => selectEntry(entry),
-          },
-            h('div', { class: 'wd-hist-item-t' }, entry.title || '未命名笔记'),
-            h('div', { class: 'wd-hist-item-m' }, `${fmtTime(entry.savedAt)} · ${historyReasonLabel(entry.reason)}` + (entry.wordCount != null ? ` · ${entry.wordCount} 字` : '')),
-            h('div', { class: 'wd-hist-item-p' }, entry.preview || '（空）'),
-          ))
-        }
-      }
-      showModal({
+    function openNoteHistoryModal(noteId) {
+      return openRevisionHistoryModal({
+        id: noteId,
         title: '笔记修订历史',
-        width: 760,
-        content: h('div', { class: 'wd-hist-wrap' },
-          h('div', { class: 'wd-data-sub' }, '每次修改前自动留一份旧版本（同一笔记 5 分钟内只留一次首版，内容相同不重复存）；每笔记最多 20 份、30 天，压缩存储。'),
-          listEl && entries.length ? h('div', { class: 'wd-hist-cols' }, listEl, detailEl) : detailEl,
-        ),
-        footer: [h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭')],
+        subtitle: '每次修改前自动留一份旧版本（同一笔记 5 分钟内只留一次首版，内容相同不重复存）；每笔记最多 20 份、30 天，压缩存储。',
+        emptyHint: '还没有本地修订历史：笔记在下一次修改前会自动留一份旧版本。',
+        emptyText: '（空笔记）',
+        loadFailText: '读取修订历史失败',
+        confirmTitle: '恢复笔记到这个版本',
+        confirmMessage: entry => `将把这条笔记恢复到 ${fmtTime(entry.savedAt)} 的内容（${entry.title || '未命名笔记'}）。\n恢复前会自动把当前内容再留一份修订，之后仍可找回。`,
+        fetchList: fetchNoteHistoryListRequest,
+        fetchEntry: fetchNoteHistoryEntryRequest,
+        restore: restoreNoteHistoryRequest,
+        entryTitle: entry => entry.title || '未命名笔记',
+        detailTitle: data => data.title || '未命名笔记',
+        listMeta: entry => (entry.wordCount != null ? ` · ${entry.wordCount} 字` : ''),
+        detailMeta: data => (Array.isArray(data.tags) && data.tags.length ? ` · 标签：${data.tags.join('、')}` : ''),
+        detailBody: data => data.content != null && data.content !== '' ? data.content : (() => { try { return data.doc ? richDocToMarkdown(data.doc) : '' } catch { return '' } })(),
+        onRestored: r => {
+          const note = r && r.note
+          if (!note) return
+          addNoteSummary(note, { merge: true })
+          if (S.cache && S.cache.noteFull) delete S.cache.noteFull[noteId]
+          if (S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === noteId) {
+            resetLibDetail()
+            syncLibDetailState()
+            refreshRegion('lib')
+          } else {
+            refreshRegion('lib')
+          }
+        },
       })
-      if (entries.length) selectEntry(entries[0])
     }
 
     function hookNoteZoteroMedia(st, note, shotsHost, refsHost) {

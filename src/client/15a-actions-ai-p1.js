@@ -204,58 +204,6 @@
       S.transient.manuscriptAuditBodyEl.replaceChildren(...head, h('div', { class: 'wd-audit-list' }, rows))
     }
 
-    /** 在章节 / 全文视图里选中某段原句（富文本优先，旧 textarea 兜底）。 */
-    function selectQuoteInChapterEditor(chapterId, quote, start, end) {
-      const q = String(quote || '')
-      if (!q) return false
-      let done = false
-      try {
-        if (typeof S.transient.richChapterEditors !== 'undefined' && S.transient.richChapterEditors) {
-          const entry = S.transient.richChapterEditors.get(chapterId)
-          const view = entry && entry.handle && entry.handle.view
-          if (view && view.state && view.state.doc) {
-            let found = null
-            view.state.doc.descendants((node, pos) => {
-              if (found) return false
-              if (node && node.isText && node.text) {
-                const i = node.text.indexOf(q)
-                if (i >= 0) found = { from: pos + i, to: pos + i + q.length }
-              }
-              return true
-            })
-            const SelCtor = view.state.selection && view.state.selection.constructor
-            if (found && SelCtor && typeof SelCtor.create === 'function') {
-              view.dispatch(view.state.tr.setSelection(SelCtor.create(view.state.doc, found.from, found.to)).scrollIntoView())
-              try { if (entry.handle.focus) entry.handle.focus() } catch { /* ignore */ }
-              try {
-                const at = view.domAtPos ? view.domAtPos(found.from) : null
-                const node = at && at.node
-                const el = node && (node.nodeType === 1 ? node : node.parentElement)
-                if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center' })
-              } catch { /* ignore */ }
-              done = true
-            }
-          }
-        }
-      } catch { /* fall through */ }
-      if (!done) {
-        const ta = draftTextareaOf(chapterId)
-        if (ta) {
-          try {
-            const s = Number.isFinite(Number(start)) && Number(start) >= 0 ? Number(start) : 0
-            const e = Number.isFinite(Number(end)) && Number(end) >= s ? Number(end) : s + q.length
-            ta.focus()
-            ta.setSelectionRange(s, e)
-            const hit = findChapter(S.data.outline || [], chapterId)
-            if (hit) S.transient.sel = { chapterId, start: s, end: e, text: q, draft: String(hit.node.draft || '') }
-            if (ta.scrollIntoView) ta.scrollIntoView({ block: 'center' })
-            done = true
-          } catch { /* ignore */ }
-        }
-      }
-      return done
-    }
-
     function locateManuscriptIssue(issue) {
       closeAllModals(true)
       const hit = findChapter(S.data.outline || [], issue.chapterId)
@@ -453,10 +401,7 @@
       st.error = ''
       paintNoteLinkModal()
       try {
-        try { await flushSave() } catch { /* ignore */ }
-        const snap = await api(`/projects/${S.data.project.id}/versions`, { method: 'POST', body: { reason: 'before-links' } })
-        S.data.versions = snap.versions || S.data.versions
-        const snapshotId = (snap.version && snap.version.id) || null
+        const snapshotId = await createBeforeLinksSnapshot()
         const added = []
         for (const s of chosen) {
           const hit = findChapter(S.data.outline || [], s.chapterId)
@@ -467,22 +412,7 @@
           try {
             ok = !!boardPlanAppendNoteRef(s.chapterId, st.noteId, 'board')
           } catch { ok = false }
-          if (!ok) {
-            // 无规划编辑器 / 测试环境兜底：直接给 planDoc 追加 note_ref，并同步 node.noteIds
-            let doc = boardPlanEnsureDoc(hit.node)
-            const refIds = boardPlanRefIdsFromDoc(doc)
-            if (!refIds.includes(st.noteId)) {
-              const last = doc.content[doc.content.length - 1]
-              const refNode = { type: 'note_ref', attrs: boardPlanNoteAttrs(st.noteId) }
-              if (last && last.type === 'paragraph') {
-                const content = Array.isArray(last.content) ? last.content.slice() : []
-                if (content.length) content.push({ type: 'hard_break' })
-                content.push(refNode)
-                doc = normalizeRichDoc({ ...doc, content: [...doc.content.slice(0, -1), { ...last, content }] })
-              } else doc = normalizeRichDoc({ ...doc, content: [...(doc.content || []), { type: 'paragraph', content: [refNode] }] })
-              boardPlanCommitDoc(s.chapterId, doc)
-            }
-          }
+          if (!ok) appendNoteRefToPlan(hit.node, st.noteId)
           added.push(s.chapterId)
         }
         if (!added.length) {

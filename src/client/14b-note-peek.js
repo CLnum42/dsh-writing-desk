@@ -167,18 +167,9 @@
       return String(sel.toString() || '').trim()
     }
 
-    function renderNotePeekDrawer() {
-      const pk = S.transient.peek
-      if (!pk || pk.kind !== 'note' || S.ui.mode !== 'write' || !S.data.project) return null
-      const note = S.data.notes.find(x => x.id === pk.id)
-      if (!note) return null
-      const list = pk.list || []
-      const idx = list.indexOf(pk.id)
-      const multi = list.length > 1
-      const ch = currentChapterForLink()
-      const linked = !!(ch && (ch.noteIds || []).includes(note.id))
-
-      const bodyBox = h('div', { class: 'wd-peek-body wd-scroll', 'data-scroll-key': 'peek:' + note.id, tabindex: '0' })
+    /** 速读抽屉与右栏停靠共用的阅读正文：meta / 截断提示 / 插图 / 加载态 / 正文 / 来源提示 / 插入按钮与选区联动 / Esc。 */
+    function buildNoteReadBody(note, { scrollKey, onEscape, insTitle }) {
+      const bodyBox = h('div', { class: 'wd-peek-body wd-scroll', 'data-scroll-key': scrollKey, tabindex: '0' })
       bodyBox.appendChild(noteReadMeta(note))
       if (isNoteTruncated(note)) {
         bodyBox.appendChild(h('div', { class: 'wd-err-text', style: { margin: '0 0 10px' } }, '这条笔记在导入时只拿到一小段内容（可能被截断），内容不完整。可点「在 Zotero 中打开」查看原文，或重新导入。'))
@@ -192,7 +183,7 @@
       const insLabel = h('span', null, '插入笔记全文')
       const insBtn = h('button', {
         class: 'wd-btn wd-btn-sm',
-        title: '插入到当前章节正文的光标处（光标不在正文时插到末尾）。在速读里选中一段文字后，只插入选中的那段。',
+        title: insTitle,
         onClick: () => {
           const picked = peekSelectionText()
           insertNoteExcerpt(note, picked || undefined)
@@ -207,7 +198,45 @@
         insBtn.classList.toggle('wd-btn-primary', !!picked)
       }
       for (const ev of ['mouseup', 'keyup', 'touchend']) bodyBox.addEventListener(ev, () => setTimeout(syncInsLabel, 0))
-      bodyBox.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); closeNotePeek() } })
+      bodyBox.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); onEscape() } })
+      return { bodyBox, insBtn }
+    }
+
+    /** 速读抽屉与右栏停靠共用的页脚动作条；差异在 linkBtn 形态与编辑前是否先关速读。 */
+    function buildNoteFoot(note, { linkBtn, insBtn, linked, ch, onEdit }) {
+      const leftBtn = linkBtn || h('button', {
+        class: 'wd-btn wd-btn-sm' + (linked ? ' wd-btn-primary' : ''),
+        disabled: !ch,
+        title: !ch ? '先在左侧大纲选择一个章节' : linked ? `已关联到「${ch.title}」，点击从本章材料移除` : `加入「${ch.title}」的材料（不写入正文）`,
+        onClick: () => toggleChapterLinkNote(note.id),
+      }, ic(linked ? 'check' : 'plus', 12), linked ? '已在本章' : '加入本章')
+      return h('div', { class: 'wd-peek-foot' },
+        leftBtn,
+        insBtn,
+        h('span', { class: 'grow' }),
+        note.source && note.source.kind === 'file-block'
+          ? h('button', { class: 'wd-btn wd-btn-sm', title: '回到原文：在文件里定位这一段（黄色标记）', onClick: () => openSourceLocateModal(note) }, ic('file', 12), '回到原文')
+          : note.source ? h('button', { class: 'wd-btn wd-btn-sm', title: '在 Zotero 中打开这条笔记的来源', onClick: () => openExternal('note', note.id) }, ic('external', 12)) : null,
+        h('button', { class: 'wd-btn wd-btn-sm', title: '切到「笔记」视图阅读 / 编辑这条笔记', onClick: onEdit || (() => openNoteModal(note.id)) }, ic('pen', 12), '编辑'),
+      )
+    }
+
+    function renderNotePeekDrawer() {
+      const pk = S.transient.peek
+      if (!pk || pk.kind !== 'note' || S.ui.mode !== 'write' || !S.data.project) return null
+      const note = S.data.notes.find(x => x.id === pk.id)
+      if (!note) return null
+      const list = pk.list || []
+      const idx = list.indexOf(pk.id)
+      const multi = list.length > 1
+      const ch = currentChapterForLink()
+      const linked = !!(ch && (ch.noteIds || []).includes(note.id))
+
+      const { bodyBox, insBtn } = buildNoteReadBody(note, {
+        scrollKey: 'peek:' + note.id,
+        onEscape: closeNotePeek,
+        insTitle: '插入到当前章节正文的光标处（光标不在正文时插到末尾）。在速读里选中一段文字后，只插入选中的那段。',
+      })
 
       const linkBtn = h('button', {
         class: 'wd-btn wd-btn-sm' + (linked ? ' wd-btn-primary' : ''),
@@ -231,15 +260,10 @@
         ),
       )
 
-      const foot = h('div', { class: 'wd-peek-foot' },
-        linkBtn,
-        insBtn,
-        h('span', { class: 'grow' }),
-        note.source && note.source.kind === 'file-block'
-          ? h('button', { class: 'wd-btn wd-btn-sm', title: '回到原文：在文件里定位这一段（黄色标记）', onClick: () => openSourceLocateModal(note) }, ic('file', 12), '回到原文')
-          : note.source ? h('button', { class: 'wd-btn wd-btn-sm', title: '在 Zotero 中打开这条笔记的来源', onClick: () => openExternal('note', note.id) }, ic('external', 12)) : null,
-        h('button', { class: 'wd-btn wd-btn-sm', title: '切到「笔记」视图阅读 / 编辑这条笔记', onClick: () => { closeNotePeek(); openNoteModal(note.id) } }, ic('pen', 12), '编辑'),
-      )
+      const foot = buildNoteFoot(note, {
+        linkBtn, insBtn, linked, ch,
+        onEdit: () => { closeNotePeek(); openNoteModal(note.id) },
+      })
 
       return h('aside', { class: 'wd-peek', role: 'complementary', 'aria-label': '速读抽屉' }, head, bodyBox, foot)
     }
@@ -275,50 +299,14 @@
         ),
       )
 
-      const bodyBox = h('div', { class: 'wd-peek-body wd-scroll wd-dock-body', 'data-scroll-key': 'dock:' + note.id, tabindex: '0' })
-      bodyBox.appendChild(noteReadMeta(note))
-      if (isNoteTruncated(note)) {
-        bodyBox.appendChild(h('div', { class: 'wd-err-text', style: { margin: '0 0 10px' } }, '这条笔记在导入时只拿到一小段内容（可能被截断），内容不完整。可点「在 Zotero 中打开」查看原文，或重新导入。'))
-      }
-      if (isImageNote(note)) bodyBox.appendChild(buildNoteImage(note))
-      if (note.content === undefined) bodyBox.appendChild(h('div', { class: 'wd-empty' }, '正在读取全文…'))
-      else bodyBox.appendChild(buildNoteRendered(note.content, note.doc))
-      const srcHint = noteSourceHint(note)
-      if (srcHint) bodyBox.appendChild(h('div', { class: 'wd-form-hint', style: { marginTop: '14px' } }, srcHint))
+      const { bodyBox, insBtn } = buildNoteReadBody(note, {
+        scrollKey: 'dock:' + note.id,
+        onEscape: unpinNoteDock,
+        insTitle: '把整条笔记文字插入到当前章节正文的光标处（光标不在正文时插到末尾）；在阅读区选中一段文字后，只插入选中的那段。',
+      })
+      bodyBox.classList.add('wd-dock-body')
 
-      const insLabel = h('span', null, '插入笔记全文')
-      const insBtn = h('button', {
-        class: 'wd-btn wd-btn-sm',
-        title: '把整条笔记文字插入到当前章节正文的光标处（光标不在正文时插到末尾）；在阅读区选中一段文字后，只插入选中的那段。',
-        onClick: () => {
-          const picked = peekSelectionText()
-          insertNoteExcerpt(note, picked || undefined)
-        },
-      }, ic('note', 12), insLabel)
-      insBtn.addEventListener('mousedown', e => e.preventDefault())
-      const syncInsLabel = () => {
-        if (!insBtn.isConnected) return
-        const picked = peekSelectionText()
-        insLabel.textContent = picked ? '插入选中的文字' : '插入笔记全文'
-        insBtn.classList.toggle('wd-btn-primary', !!picked)
-      }
-      for (const ev of ['mouseup', 'keyup', 'touchend']) bodyBox.addEventListener(ev, () => setTimeout(syncInsLabel, 0))
-      bodyBox.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); unpinNoteDock() } })
-
-      const foot = h('div', { class: 'wd-peek-foot' },
-        h('button', {
-          class: 'wd-btn wd-btn-sm' + (linked ? ' wd-btn-primary' : ''),
-          disabled: !ch,
-          title: !ch ? '先在左侧大纲选择一个章节' : linked ? `已关联到「${ch.title}」，点击从本章材料移除` : `加入「${ch.title}」的材料（不写入正文）`,
-          onClick: () => toggleChapterLinkNote(note.id),
-        }, ic(linked ? 'check' : 'plus', 12), linked ? '已在本章' : '加入本章'),
-        insBtn,
-        h('span', { class: 'grow' }),
-        note.source && note.source.kind === 'file-block'
-          ? h('button', { class: 'wd-btn wd-btn-sm', title: '回到原文：在文件里定位这一段（黄色标记）', onClick: () => openSourceLocateModal(note) }, ic('file', 12), '回到原文')
-          : note.source ? h('button', { class: 'wd-btn wd-btn-sm', title: '在 Zotero 中打开这条笔记的来源', onClick: () => openExternal('note', note.id) }, ic('external', 12)) : null,
-        h('button', { class: 'wd-btn wd-btn-sm', title: '切到「笔记」视图阅读 / 编辑这条笔记', onClick: () => openNoteModal(note.id) }, ic('pen', 12), '编辑'),
-      )
+      const foot = buildNoteFoot(note, { insBtn, linked, ch })
       return [head, bodyBox, foot]
     }
 

@@ -500,6 +500,24 @@ function buildRichPlanToolbar(target, paintRef) {
 
 /* ── 笔记链接插入 / 点击 / 拖放 ── */
 
+/** 无规划编辑器 / 测试环境兜底：直接给节点的 planDoc 追加 note_ref 并提交（已存在则不重复加）。 */
+function appendNoteRefToPlan(node, noteId) {
+  if (!node) return
+  let doc = boardPlanEnsureDoc(node)
+  const refIds = boardPlanRefIdsFromDoc(doc)
+  if (!refIds.includes(noteId)) {
+    const last = doc.content[doc.content.length - 1]
+    const refNode = { type: 'note_ref', attrs: boardPlanNoteAttrs(noteId) }
+    if (last && last.type === 'paragraph') {
+      const content = Array.isArray(last.content) ? last.content.slice() : []
+      if (content.length) content.push({ type: 'hard_break' })
+      content.push(refNode)
+      doc = normalizeRichDoc({ ...doc, content: [...doc.content.slice(0, -1), { ...last, content }] })
+    } else doc = normalizeRichDoc({ ...doc, content: [...(doc.content || []), { type: 'paragraph', content: [refNode] }] })
+    boardPlanCommitDoc(node.id, doc)
+  }
+}
+
 function boardPlanInsertNoteIntoEntry(entry, noteId, pos) {
   if (!entry || !entry.handle || !noteId) return false
   try {

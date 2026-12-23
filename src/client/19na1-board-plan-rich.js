@@ -370,53 +370,22 @@ function boardPlanInstallHostEvents(entry) {
   const host = entry.host
   const handle = entry.handle
   if (!host || !handle) return
-  const pmDom = handle.view && handle.view.dom
-  const clearDropUI = () => {
-    hideMaterialDropCaret()
-    if (pmDom) pmDom.classList.remove('is-material-drop')
-    host.classList.remove('is-note-over')
-  }
-  host.addEventListener('dragover', e => {
-    const dm = boardPlanMaterialPayload(e)
-    if (!dm) return
-    e.preventDefault()
-    e.stopPropagation()
-    try { if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy' } catch { /* ignore */ }
-    { try { boardClearMark() } catch { /* ignore */ } }
-    if (pmDom) pmDom.classList.add('is-material-drop')
-    host.classList.add('is-note-over')
-    let coords = null
-    try { coords = handle.view && typeof handle.view.posAtCoords === 'function' ? handle.view.posAtCoords({ left: e.clientX, top: e.clientY }) : null } catch { coords = null }
-    if (coords && typeof coords.pos === 'number' && typeof handle.view.coordsAtPos === 'function') {
-      try {
-        const c = handle.view.coordsAtPos(coords.pos)
-        showMaterialDropCaretAt(c.left, c.top + 1, c.bottom - c.top, boardPlanDropHint(dm))
-      } catch { /* ignore */ }
-    }
-  }, true)
-  host.addEventListener('dragleave', e => {
-    const to = e.relatedTarget
-    if (to && host.contains(to)) return
-    clearDropUI()
-  }, true)
-  host.addEventListener('drop', e => {
-    const dm = boardPlanMaterialPayload(e)
-    if (!dm) return
-    e.preventDefault()
-    e.stopPropagation()
-    clearDropUI()
-    boardClearMark()
-    boardSetDragging(false)
-    let pos = null
-    try {
-      const coords = handle.view && typeof handle.view.posAtCoords === 'function'
-        ? handle.view.posAtCoords({ left: e.clientX, top: e.clientY })
-        : null
-      if (coords && typeof coords.pos === 'number') pos = coords.pos
-    } catch { /* ignore */ }
-    boardPlanApplyMaterialDrop(entry, entry.nodeId, entry.context, dm, pos)
-    try { S.transient.dragMaterial = null } catch { /* ignore */ }
-  }, true)
+  installMaterialDropTarget(host, handle, {
+    payloadOf: boardPlanMaterialPayload,
+    hintOf: boardPlanDropHint,
+    onDragOverExtra: e => {
+      e.stopPropagation()
+      { try { boardClearMark() } catch { /* ignore */ } }
+      host.classList.add('is-note-over')
+    },
+    onDragLeaveExtra: () => { host.classList.remove('is-note-over') },
+    onDropExtra: () => {
+      host.classList.remove('is-note-over')
+      boardClearMark()
+      boardSetDragging(false)
+    },
+    onDrop: (dm, pos) => boardPlanApplyMaterialDrop(entry, entry.nodeId, entry.context, dm, pos),
+  })
   host.addEventListener('keydown', e => {
     if (e.key === 'Escape') { try { handle.view.dom.blur() } catch { /* ignore */ } }
   })

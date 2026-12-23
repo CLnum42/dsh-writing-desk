@@ -1823,6 +1823,13 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     (server.auditCalls || []).length === 1 && server.auditCalls[0].chapterId === 'c2'
       && calls.filter(c => c.method === 'PUT').length === putsBeforeAudit && (server.versionCalls || []).length === vBeforeAudit,
     { auditCalls: server.auditCalls, puts: calls.filter(c => c.method === 'PUT').length - putsBeforeAudit, versions: (server.versionCalls || []).length - vBeforeAudit })
+  const locBtnP0 = overlay && btnByText(overlay, '定位')
+  if (locBtnP0) { fire(locBtnP0, 'click', { target: locBtnP0, currentTarget: locBtnP0 }); await sleep(140) }
+  check('R5 C2：本节检查「定位」关闭弹窗、留在本节并按原句选中对应区域',
+    !doc.body.querySelector('.wd-overlay') && S.ui.mode === 'write' && S.ui.selectedChapterId === 'c2'
+      && !!S.transient.sel && S.transient.sel.chapterId === 'c2' && S.transient.sel.text === '需要证据。'
+      && S.transient.sel.start === 6 && S.transient.sel.end === 11,
+    { mode: S.ui.mode, selected: S.ui.selectedChapterId, sel: S.transient.sel, modal: !!doc.body.querySelector('.wd-overlay') })
   client.closeModal()
   await sleep(5)
 
@@ -2542,6 +2549,37 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   await sleep(30)
   check('在笔记阅读区按 Esc 也回到规划', !S.ui.dockNote && !!host.querySelector('.wd-materials .wd-plan-paper'))
 
+  // R5 C5：停靠正文按需加载全文；停靠态 Esc 只取消停靠，不动速览抽屉状态
+  const n1Note = S.data.notes.find(x => x.id === 'n1')
+  const serverN1 = server.notes.find(x => x.id === 'n1')
+  const savedN1Content = n1Note.content
+  const savedServerN1Content = serverN1.content
+  const savedPeek = S.transient.peek
+  n1Note.content = undefined
+  serverN1.content = '停靠阅读时按需加载的整条全文。'
+  S.ui.dockNote = null
+  S.ui.matTab = 'plan'
+  client.pinNoteToDock('n1')
+  await sleep(80)
+  const dockFullBody = host.querySelector('.wd-peek-dock .wd-dock-body')
+  const n1AfterFull = S.data.notes.find(x => x.id === 'n1')
+  check('R5 C5：停靠阅读时正文缺失先按需取回全文并刷新停靠区',
+    S.ui.dockNote === 'n1' && n1AfterFull.content === '停靠阅读时按需加载的整条全文。'
+      && !!dockFullBody && dockFullBody.classList.contains('wd-dock-body') && !dockFullBody.querySelector('.wd-empty'),
+    { dock: S.ui.dockNote, content: n1AfterFull.content, loading: !!(dockFullBody && dockFullBody.querySelector('.wd-empty')) })
+  S.transient.peek = { kind: 'note', id: 'n1', list: ['n1'] }
+  if (dockFullBody) fire(dockFullBody, 'keydown', { target: dockFullBody, key: 'Escape' })
+  await sleep(30)
+  check('R5 C5：停靠后 Esc 取消停靠但不关闭速览抽屉状态',
+    !S.ui.dockNote && S.transient.peek && S.transient.peek.kind === 'note' && S.transient.peek.id === 'n1'
+      && !!host.querySelector('.wd-materials .wd-plan-paper'),
+    { dock: S.ui.dockNote, peek: S.transient.peek && S.transient.peek.id })
+  S.transient.peek = savedPeek
+  const n1Restore = S.data.notes.find(x => x.id === 'n1')
+  if (n1Restore) n1Restore.content = savedN1Content
+  serverN1.content = savedServerN1Content
+  if (S.cache && S.cache.noteFull) delete S.cache.noteFull.n1
+
   S.data.outline = prevOutline
   S.ui.selectedChapterId = prevSel
   S.ui.matTab = prevTab
@@ -2564,7 +2602,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     /ensureNoteFull\(id\)/.test(uSrc) && /note\.content !== undefined/.test(uSrc) && /finishNoteInsert/.test(uSrc)
       && /insertRichEditorPlainText\(handle, plain, pos\)/.test(uSrc))
   check('拖入正文有落点光标 + 「插入笔记全文 · N 字」提示 + 插入后 toast / 高亮',
-    /noteDropHint\(dm\)/.test(uSrc) && /插入笔记全文 · \$\{len\} 字/.test(uSrc)
+    /installMaterialDropTarget\(host, handle, \{[\s\S]*?payloadOf: materialDropPayload[\s\S]*?hintOf: noteDropHint/.test(uSrc)
+      && /插入笔记全文 · \$\{len\} 字/.test(uSrc)
       && /已插入笔记全文（\$\{plain\.length\} 字）· ⌘Z 可撤销/.test(uSrc))
   check('编辑框拖拽落点样式与提示气泡样式齐全',
     /\.wd-drop-hint\s*\{/.test(css) && /\.wd-rich-pm\.is-material-drop\s*\{/.test(css) && /is-material-just-dropped/.test(css))
@@ -4749,6 +4788,13 @@ function cardsBeforeProjects(home) {
       if (fa) { fire(fa, 'click', { target: fa }); await sleep(10) }
       check('P1 AI 统稿：切回「全部」恢复全部 4 条', msModal.querySelectorAll('.wd-audit-item').length === 4)
     }
+    const locMs = msModal && msModal.querySelector('[data-ms-locate="c2"]')
+    if (locMs) { fire(locMs, 'click', { target: locMs, currentTarget: locMs }); await sleep(380) }
+    check('R5 C2/C3：全稿审读「定位」关闭弹窗、切到全文并跳转本章选中原句',
+      !doc.body.querySelector('.wd-modal') && S.ui.mode === 'body' && S.ui.selectedChapterId === 'c2'
+        && !!S.transient.sel && S.transient.sel.chapterId === 'c2' && S.transient.sel.text === '需要证据。'
+        && S.transient.sel.start === 7 && S.transient.sel.end === 12,
+      { mode: S.ui.mode, selected: S.ui.selectedChapterId, sel: S.transient.sel, modal: !!doc.body.querySelector('.wd-modal') })
     const fDirect = client.filterManuscriptIssues({ issues: [
       { category: 'cohesion', chapterId: 'c2', quote: '需要证据。', problem: 'x' },
       { category: 'cohesion', chapterId: 'c2', quote: '不存在的原句', problem: 'x' },
@@ -8454,11 +8500,12 @@ function cardsBeforeProjects(home) {
   S.data.project.titleEn = savedTitleB2.titleEn || ''
   /* 批次 10：② 大纲右栏三页签 + 鼠标落点拖放插入（笔记全文 / 批注摘录 + 自动引用 / 对话文字） */
   const planSrcB10 = readClientFile('19na-board-plan-rich.js')
+  const popSrcB10 = readClientFile('19ua-rich-pops.js')
   const editorSrcB10 = readEditorSource(root)
   const richCssB10 = readClientFile('01d-styles-paper-rich.js')
   check('批次10 大纲落点拖放：dragover 用 posAtCoords + coordsAtPos + showMaterialDropCaretAt 跟随鼠标，drop 按落点插入；静态回退也有落点事件',
-    /function boardPlanInstallHostEvents[\s\S]*?posAtCoords\(\{ left: e\.clientX, top: e\.clientY \}\)[\s\S]*?coordsAtPos\(coords\.pos\)[\s\S]*?showMaterialDropCaretAt\(c\.left, c\.top \+ 1, c\.bottom - c\.top, boardPlanDropHint\(dm\)\)/.test(planSrcB10)
-      && /host\.addEventListener\('drop', e => \{[\s\S]*?boardPlanApplyMaterialDrop\(entry, entry\.nodeId, entry\.context, dm, pos\)/.test(planSrcB10)
+    /function installMaterialDropTarget[\s\S]*?posAtCoords\(\{ left: e\.clientX, top: e\.clientY \}\)[\s\S]*?coordsAtPos\(coords\.pos\)[\s\S]*?showMaterialDropCaretAt\(c\.left, c\.top \+ 1, c\.bottom - c\.top, hintOf\(dm\)\)/.test(popSrcB10)
+      && /installMaterialDropTarget\(host, handle, \{[\s\S]*?payloadOf: boardPlanMaterialPayload[\s\S]*?hintOf: boardPlanDropHint[\s\S]*?onDrop: \(dm, pos\) => boardPlanApplyMaterialDrop\(entry, entry\.nodeId, entry\.context, dm, pos\)/.test(planSrcB10)
       && /function boardPlanInstallStaticDrop/.test(planSrcB10)
       && /boardPlanInstallStaticDrop\(host, ctx, nodeId\)/.test(planSrcB10))
   check('批次10 编辑器新增 insertRichTextWithCitation：摘录段落末尾追加 citation 节点（key / locator），文档层可撤销',

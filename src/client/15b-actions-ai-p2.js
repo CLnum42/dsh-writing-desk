@@ -206,10 +206,7 @@
           toast('所选笔记已经挂过对应章节了，无需重复挂接', 'warn')
           return false
         }
-        try { await flushSave() } catch { /* ignore */ }
-        const snap = await api(`/projects/${S.data.project.id}/versions`, { method: 'POST', body: { reason: 'before-links' } })
-        S.data.versions = snap.versions || S.data.versions
-        const snapshotId = (snap.version && snap.version.id) || null
+        const snapshotId = await createBeforeLinksSnapshot()
         let added = 0
         for (const pair of targets) {
           const hit = findChapter(S.data.outline || [], pair.chapterId)
@@ -218,22 +215,7 @@
           try {
             ok = !!boardPlanAppendNoteRef(pair.chapterId, pair.noteId, 'board')
           } catch { ok = false }
-          if (!ok) {
-            // 无规划编辑器 / 测试环境兜底：直接给 planDoc 追加 note_ref，并同步 node.noteIds
-            let doc = boardPlanEnsureDoc(hit.node)
-            const refIds = boardPlanRefIdsFromDoc(doc)
-            if (!refIds.includes(pair.noteId)) {
-              const last = doc.content[doc.content.length - 1]
-              const refNode = { type: 'note_ref', attrs: boardPlanNoteAttrs(pair.noteId) }
-              if (last && last.type === 'paragraph') {
-                const content = Array.isArray(last.content) ? last.content.slice() : []
-                if (content.length) content.push({ type: 'hard_break' })
-                content.push(refNode)
-                doc = normalizeRichDoc({ ...doc, content: [...doc.content.slice(0, -1), { ...last, content }] })
-              } else doc = normalizeRichDoc({ ...doc, content: [...(doc.content || []), { type: 'paragraph', content: [refNode] }] })
-              boardPlanCommitDoc(pair.chapterId, doc)
-            }
-          }
+          if (!ok) appendNoteRefToPlan(hit.node, pair.noteId)
           added++
         }
         if (!added) {

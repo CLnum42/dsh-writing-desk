@@ -123,6 +123,97 @@
       return overlay
     }
 
+    /** 修订历史原因文案（笔记 / 章节共用）。 */
+    function revisionReasonLabel(reason) {
+      return ({ 'before-edit': '修改前', 'before-restore': '恢复前留档', auto: '自动保存' })[reason] || reason || '自动'
+    }
+
+    /**
+     * 通用修订历史弹窗（笔记 / 章节共用）：列表、自动选中首条、activeId 竞态守卫、
+     * 详情读取与错误态、恢复前二次确认与恢复后回调。差异都由 spec 提供。
+     */
+    async function openRevisionHistoryModal(spec) {
+      const pid = S.data.project && S.data.project.id
+      const targetId = spec.id
+      if (!pid || !targetId) return
+      if (typeof spec.beforeOpen === 'function') { try { await spec.beforeOpen() } catch { /* ignore */ } }
+      let entries = []
+      try {
+        const r = await spec.fetchList(pid, targetId)
+        entries = (r && r.entries) || []
+      } catch (e) {
+        toast(e.message || spec.loadFailText, 'err')
+        return
+      }
+      const listEl = h('div', { class: 'wd-hist-list' })
+      const detailEl = h('div', { class: 'wd-hist-detail' }, h('div', { class: 'wd-form-hint' }, entries.length ? '在左侧选择一条修订查看内容。' : spec.emptyHint))
+      let activeId = ''
+      const restoreEntry = async entry => {
+        const ok = await confirmDialog({
+          title: spec.confirmTitle,
+          message: spec.confirmMessage(entry),
+          confirmText: '恢复到这个版本',
+        })
+        if (!ok) return
+        try {
+          if (typeof spec.beforeRestore === 'function') await spec.beforeRestore()
+          const r = await spec.restore(pid, targetId, entry.entryId)
+          if (typeof spec.onRestored === 'function') spec.onRestored(r, entry, pid)
+          toast(r && r.previousSaved ? '已恢复到该版本；恢复前的内容已自动留档' : '当前内容与该版本一致')
+          try { closeModal(true) } catch { /* ignore */ }
+        } catch (e) {
+          toast(e.message || '恢复失败', 'err')
+        }
+      }
+      const selectEntry = async entry => {
+        activeId = entry.entryId
+        for (const ch of Array.from(listEl.children || [])) ch.classList.toggle('is-active', ch.dataset && ch.dataset.entryId === activeId)
+        detailEl.innerHTML = ''
+        detailEl.appendChild(h('div', { class: 'wd-form-hint' }, '读取中…'))
+        try {
+          const r = await spec.fetchEntry(pid, targetId, entry.entryId)
+          const data = (r && r.entry && r.entry.data) || {}
+          if (activeId !== entry.entryId) return
+          detailEl.innerHTML = ''
+          const bodyText = spec.detailBody(data)
+          detailEl.appendChild(h('div', { class: 'wd-hist-detail-head' },
+            h('div', null,
+              h('div', { class: 'wd-hist-detail-title' }, spec.detailTitle(data, entry)),
+              h('div', { class: 'wd-hist-detail-meta' }, `${fmtTime(entry.savedAt)} · ${revisionReasonLabel(entry.reason)}` + spec.detailMeta(data, entry)),
+            ),
+            h('button', { class: 'wd-btn wd-btn-primary wd-btn-sm wd-hist-restore-btn', type: 'button', onClick: () => restoreEntry(entry) }, '恢复到这个版本'),
+          ))
+          detailEl.appendChild(h('pre', { class: 'wd-hist-pre' }, bodyText || spec.emptyText))
+        } catch (e) {
+          detailEl.innerHTML = ''
+          detailEl.appendChild(h('div', { class: 'wd-err-text' }, e.message || '读取失败'))
+        }
+      }
+      if (entries.length) {
+        for (const entry of entries) {
+          listEl.appendChild(h('button', {
+            class: 'wd-hist-item', type: 'button', dataset: { entryId: entry.entryId },
+            title: entry.preview || '',
+            onClick: () => selectEntry(entry),
+          },
+            h('div', { class: 'wd-hist-item-t' }, spec.entryTitle(entry)),
+            h('div', { class: 'wd-hist-item-m' }, `${fmtTime(entry.savedAt)} · ${revisionReasonLabel(entry.reason)}` + spec.listMeta(entry)),
+            h('div', { class: 'wd-hist-item-p' }, entry.preview || '（空）'),
+          ))
+        }
+      }
+      showModal({
+        title: spec.title,
+        width: 760,
+        content: h('div', { class: 'wd-hist-wrap' },
+          h('div', { class: 'wd-data-sub' }, spec.subtitle),
+          entries.length ? h('div', { class: 'wd-hist-cols' }, listEl, detailEl) : detailEl,
+        ),
+        footer: [h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭')],
+      })
+      if (entries.length) selectEntry(entries[0])
+    }
+
     function confirmDialog({ title, message, confirmText = tr('确定'), cancelText = tr('取消'), danger = false }) {
       return new Promise(resolve => {
         let settled = false

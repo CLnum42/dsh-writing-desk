@@ -106,48 +106,7 @@
       const start = Number(issue.start) || 0
       const end = Number(issue.end) || (start + quote.length)
       setTimeout(() => {
-        let done = false
-        if (typeof S.transient.richChapterEditors !== 'undefined' && S.transient.richChapterEditors) {
-          const entry = S.transient.richChapterEditors.get(chapterId)
-          const view = entry && entry.handle && entry.handle.view
-          if (view && view.state && view.state.doc) {
-            try {
-              let found = null
-              view.state.doc.descendants((node, pos) => {
-                if (found) return false
-                if (node && node.isText && node.text) {
-                  const i = node.text.indexOf(quote)
-                  if (i >= 0) found = { from: pos + i, to: pos + i + quote.length }
-                }
-                return true
-              })
-              const SelCtor = view.state.selection && view.state.selection.constructor
-              if (found && SelCtor && typeof SelCtor.create === 'function') {
-                view.dispatch(view.state.tr.setSelection(SelCtor.create(view.state.doc, found.from, found.to)).scrollIntoView())
-                try { if (entry.handle.focus) entry.handle.focus() } catch { /* ignore */ }
-                try {
-                  const at = view.domAtPos ? view.domAtPos(found.from) : null
-                  const node = at && at.node
-                  const el = node && (node.nodeType === 1 ? node : node.parentElement)
-                  if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center' })
-                } catch { /* ignore */ }
-                done = true
-              }
-            } catch { /* fall through to textarea */ }
-          }
-        }
-        if (!done) {
-          const ta = draftTextareaOf(chapterId)
-          if (ta) {
-            try {
-              ta.focus()
-              ta.setSelectionRange(Math.max(0, start), Math.max(0, end))
-              const cur = findChapter(S.data.outline || [], chapterId)
-              if (cur) S.transient.sel = { chapterId, start, end, text: quote, draft: String(cur.node.draft || '') }
-              if (ta.scrollIntoView) ta.scrollIntoView({ block: 'center' })
-            } catch { /* ignore */ }
-          }
-        }
+        selectQuoteInChapterEditor(chapterId, quote, start, end)
       }, 100)
     }
 

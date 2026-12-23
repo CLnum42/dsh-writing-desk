@@ -199,121 +199,101 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
         : Number(note.contentLength || (note.preview || '').length || 0)
       return len ? `插入笔记全文 · ${len} 字` : '插入笔记全文'
     }
-    const clearMaterialDropUI = () => {
-      hideMaterialDropCaret()
-      if (pmDom) pmDom.classList.remove('is-material-drop')
-      try { host.querySelectorAll('.wd-rd-cite.is-cite-drop').forEach(el => el.classList.remove('is-cite-drop')) } catch { /* ignore */ }
-      // 拖进正文时清掉规划稿里残留的调序插入线
-      { try { boardClearMark() } catch { /* ignore */ } }
-    }
-    host.addEventListener('dragover', e => {
-      const dm = materialDropPayload(e)
-      if (!dm) return
-      e.preventDefault()
-      try { e.dataTransfer.dropEffect = 'copy' } catch { /* ignore */ }
-      { try { boardClearMark() } catch { /* ignore */ } }
-      if (pmDom) pmDom.classList.add('is-material-drop')
-      let coords = null
-      try { coords = handle.view.posAtCoords({ left: e.clientX, top: e.clientY }) } catch { coords = null }
-      if (coords && typeof coords.pos === 'number') {
-        try {
-          const c = handle.view.coordsAtPos(coords.pos)
-          showMaterialDropCaretAt(c.left, c.top + 1, c.bottom - c.top, noteDropHint(dm))
-        } catch { /* ignore */ }
-      }
-      const citeEl = dm.kind === 'ref' && e.target && e.target.closest ? e.target.closest('.wd-rd-cite[data-cite-key]') : null
-      host.querySelectorAll('.wd-rd-cite.is-cite-drop').forEach(el => { if (el !== citeEl) el.classList.remove('is-cite-drop') })
-      if (citeEl && host.contains(citeEl)) citeEl.classList.add('is-cite-drop')
-    }, true)
-    host.addEventListener('dragleave', e => {
-      if (!host.contains(e.relatedTarget)) clearMaterialDropUI()
-    }, true)
-    host.addEventListener('drop', e => {
-      const dm = materialDropPayload(e)
-      clearMaterialDropUI()
-      if (!dm) return
-      e.preventDefault()
-      e.stopPropagation()
-      const dt = e.dataTransfer
-      let pos = null
-      try {
-        const coords = handle.view.posAtCoords({ left: e.clientX, top: e.clientY })
-        if (coords && typeof coords.pos === 'number') pos = coords.pos
-      } catch { /* ignore */ }
-      const kind = dm.kind
-      const id = String(dm.id || '')
-      if (kind === 'ref') {
-        let key = id
-        if (!key) {
-          try {
-            const plain = (dt && dt.getData('text/plain')) || ''
-            const m = /\[\[cite:([^|\[\]\n]+)/.exec(plain)
-            if (m) key = m[1].trim()
-          } catch { /* ignore */ }
-        }
-        if (!key) return
-        // 拖到已有夹注上：把这篇文献并入那条夹注，而不是插入第二处引用
-        const citeEl = e.target && e.target.closest ? e.target.closest('.wd-rd-cite[data-cite-key]') : null
-        if (citeEl && host.contains(citeEl)) {
-          const cpos = locateRichEditorMarker(handle, citeEl, 'citation')
-          if (cpos >= 0) {
-            const res = appendRichEditorCitationKey(handle, cpos, key)
-            if (res === 'exists') { toast('这篇文献已经在这条引用中', 'warn'); return }
-            if (res === 'added') {
-              if (Array.isArray(current.refKeys) && current.refKeys.length && !current.refKeys.includes(key)) current.refKeys = [...current.refKeys, key]
-              scheduleSave()
-              if (handle && handle.view) { try { hydrateRichMedia(handle.view.dom) } catch { /* ignore */ } }
-              try { handle.focus() } catch { /* ignore */ }
-              try { S.transient.dragMaterial = null } catch { /* ignore */ }
-              return
+    installMaterialDropTarget(host, handle, {
+      payloadOf: materialDropPayload,
+      hintOf: noteDropHint,
+      clearDropOnNoPayload: true,
+      onDragOverExtra: (e, dm) => {
+        { try { boardClearMark() } catch { /* ignore */ } }
+        const citeEl = dm.kind === 'ref' && e.target && e.target.closest ? e.target.closest('.wd-rd-cite[data-cite-key]') : null
+        host.querySelectorAll('.wd-rd-cite.is-cite-drop').forEach(el => { if (el !== citeEl) el.classList.remove('is-cite-drop') })
+        if (citeEl && host.contains(citeEl)) citeEl.classList.add('is-cite-drop')
+      },
+      onDragLeaveExtra: () => {
+        try { host.querySelectorAll('.wd-rd-cite.is-cite-drop').forEach(el => el.classList.remove('is-cite-drop')) } catch { /* ignore */ }
+        { try { boardClearMark() } catch { /* ignore */ } }
+      },
+      onDropExtra: () => {
+        try { host.querySelectorAll('.wd-rd-cite.is-cite-drop').forEach(el => el.classList.remove('is-cite-drop')) } catch { /* ignore */ }
+        { try { boardClearMark() } catch { /* ignore */ } }
+      },
+      onDrop: (dm, pos, e) => {
+        const dt = e.dataTransfer
+        const kind = dm.kind
+        const id = String(dm.id || '')
+        if (kind === 'ref') {
+          let key = id
+          if (!key) {
+            try {
+              const plain = (dt && dt.getData('text/plain')) || ''
+              const m = /\[\[cite:([^|\[\]\n]+)/.exec(plain)
+              if (m) key = m[1].trim()
+            } catch { /* ignore */ }
+          }
+          if (!key) return
+          // 拖到已有夹注上：把这篇文献并入那条夹注，而不是插入第二处引用
+          const citeEl = e.target && e.target.closest ? e.target.closest('.wd-rd-cite[data-cite-key]') : null
+          if (citeEl && host.contains(citeEl)) {
+            const cpos = locateRichEditorMarker(handle, citeEl, 'citation')
+            if (cpos >= 0) {
+              const res = appendRichEditorCitationKey(handle, cpos, key)
+              if (res === 'exists') { toast('这篇文献已经在这条引用中', 'warn'); return }
+              if (res === 'added') {
+                if (Array.isArray(current.refKeys) && current.refKeys.length && !current.refKeys.includes(key)) current.refKeys = [...current.refKeys, key]
+                scheduleSave()
+                if (handle && handle.view) { try { hydrateRichMedia(handle.view.dom) } catch { /* ignore */ } }
+                try { handle.focus() } catch { /* ignore */ }
+                try { S.transient.dragMaterial = null } catch { /* ignore */ }
+                return
+              }
             }
           }
-        }
-        if (!insertRichEditorMarker(handle, 'citation', { key }, pos)) { toast('插入引用失败', 'err'); return }
-        if (Array.isArray(current.refKeys) && current.refKeys.length && !current.refKeys.includes(key)) {
-          current.refKeys = [...current.refKeys, key]
-        }
-        scheduleSave()
-        refreshRichCitationsInDom()
-        try { handle.focus() } catch { /* ignore */ }
-      } else if (kind === 'note') {
-        const pidAtDrop = S.data.project && S.data.project.id
-        const note = (S.data.notes || []).find(n => n.id === id)
-        if (!note) { try { S.transient.dragMaterial = null } catch { /* ignore */ } return }
-        const finishNoteInsert = fullNote => {
-          if (!S.data.project || S.data.project.id !== pidAtDrop) return
-          const plain = noteDropText(fullNote)
-          if (!plain) { toast('这条笔记没有可插入的文字', 'warn'); return }
-          // 批次 11：含 Zotero 截图占位的笔记由异步助手按需固化截图并替换为真实图片块；返回 false 时继续走下面的纯文字插入
-          if (noteDropWithZoteroShots(handle, fullNote, plain, pos, pmDom)) return
-          // 笔记拖入正文只插入纯净文字（不带 > 引用符号 / 摘录标签），整条笔记多行按普通段落插入
-          if (!insertRichEditorPlainText(handle, plain, pos)) { toast('插入笔记全文失败', 'err'); return }
-          scheduleSave()
-          try { handle.focus() } catch { /* ignore */ }
-          if (pmDom) {
-            pmDom.classList.add('is-material-just-dropped')
-            setTimeout(() => { try { pmDom.classList.remove('is-material-just-dropped') } catch { /* ignore */ } }, 720)
+          if (!insertRichEditorMarker(handle, 'citation', { key }, pos)) { toast('插入引用失败', 'err'); return }
+          if (Array.isArray(current.refKeys) && current.refKeys.length && !current.refKeys.includes(key)) {
+            current.refKeys = [...current.refKeys, key]
           }
-          toast(`已插入笔记全文（${plain.length} 字）· ⌘Z 可撤销`)
+          scheduleSave()
+          refreshRichCitationsInDom()
+          try { handle.focus() } catch { /* ignore */ }
+        } else if (kind === 'note') {
+          const pidAtDrop = S.data.project && S.data.project.id
+          const note = (S.data.notes || []).find(n => n.id === id)
+          if (!note) { try { S.transient.dragMaterial = null } catch { /* ignore */ } return }
+          const finishNoteInsert = fullNote => {
+            if (!S.data.project || S.data.project.id !== pidAtDrop) return
+            const plain = noteDropText(fullNote)
+            if (!plain) { toast('这条笔记没有可插入的文字', 'warn'); return }
+            // 批次 11：含 Zotero 截图占位的笔记由异步助手按需固化截图并替换为真实图片块；返回 false 时继续走下面的纯文字插入
+            if (noteDropWithZoteroShots(handle, fullNote, plain, pos, pmDom)) return
+            // 笔记拖入正文只插入纯净文字（不带 > 引用符号 / 摘录标签），整条笔记多行按普通段落插入
+            if (!insertRichEditorPlainText(handle, plain, pos)) { toast('插入笔记全文失败', 'err'); return }
+            scheduleSave()
+            try { handle.focus() } catch { /* ignore */ }
+            if (pmDom) {
+              pmDom.classList.add('is-material-just-dropped')
+              setTimeout(() => { try { pmDom.classList.remove('is-material-just-dropped') } catch { /* ignore */ } }, 720)
+            }
+            toast(`已插入笔记全文（${plain.length} 字）· ⌘Z 可撤销`)
+          }
+          if (note.content !== undefined) {
+            finishNoteInsert(note)
+          } else {
+            // 项目笔记列表只带 120 字预览：拖入正文时先按需取回整条笔记全文，再插到刚才的落点
+            const pending = ensureNoteFull(id)
+            Promise.resolve(pending).then(got => {
+              const full = got || (S.data.notes || []).find(n => n.id === id)
+              if (!full || full.content === undefined) { toast('读取笔记全文失败', 'err'); return }
+              finishNoteInsert(full)
+            }).catch(() => { toast('读取笔记全文失败', 'err') })
+          }
+        } else if (kind === 'file') {
+          const file = (S.data.files || []).find(f => f.id === id)
+          const name = file ? String(file.name || '') : ''
+          if (name && insertRichEditorPlainText(handle, name, pos)) { scheduleSave(); try { handle.focus() } catch { /* ignore */ } }
         }
-        if (note.content !== undefined) {
-          finishNoteInsert(note)
-        } else {
-          // 项目笔记列表只带 120 字预览：拖入正文时先按需取回整条笔记全文，再插到刚才的落点
-          const pending = ensureNoteFull(id)
-          Promise.resolve(pending).then(got => {
-            const full = got || (S.data.notes || []).find(n => n.id === id)
-            if (!full || full.content === undefined) { toast('读取笔记全文失败', 'err'); return }
-            finishNoteInsert(full)
-          }).catch(() => { toast('读取笔记全文失败', 'err') })
-        }
-      } else if (kind === 'file') {
-        const file = (S.data.files || []).find(f => f.id === id)
-        const name = file ? String(file.name || '') : ''
-        if (name && insertRichEditorPlainText(handle, name, pos)) { scheduleSave(); try { handle.focus() } catch { /* ignore */ } }
-      }
-      try { S.transient.dragMaterial = null } catch { /* ignore */ }
-    }, true)
+        try { S.transient.dragMaterial = null } catch { /* ignore */ }
+      },
+    })
     entry = {
       handle, chapter: current, host, paint: paintRef.paint, toolbar, mode: opts.mode || 'chapter',
       lastCommentSig: richDraftCommentMarkerSig(current.draft),
