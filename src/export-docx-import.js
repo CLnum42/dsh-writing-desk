@@ -1,6 +1,7 @@
 import { decodeXml, splitHeadingLine, normSpace, normalizeMeta } from './export-meta.js'
 import { richSafeHref } from './shared/rich-text.js'
 import { readZip } from './files.js'
+import { docxDocumentXml, docxBodyXml, docxBodyTokens, docxTableRows, docxParagraphs } from './docx-parse.js'
 import { ommlXmlToLatex, canonicalMathTex } from './assets/math-omml.bundle.mjs'
 
 function escapeMdText(text) {
@@ -137,15 +138,12 @@ function parseDocxParagraph(pXml, rels) {
 
 function docxTableToMarkdown(tblXml, rels) {
   const rows = []
-  const trRe = /<w:tr\b[^>]*>([\s\S]*?)<\/w:tr>/g
-  let tr
   let rowIndex = 0
-  while ((tr = trRe.exec(tblXml))) {
+  for (const rawCells of docxTableRows(tblXml)) {
     const cells = []
-    const tcRe = /<w:tc\b[^>]*>([\s\S]*?)<\/w:tc>/g
-    let tc
-    while ((tc = tcRe.exec(tr[1]))) {
-      const ps = tc[1].match(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g) || [tc[1]]
+    for (const rawCell of rawCells) {
+      const parsed = docxParagraphs(rawCell)
+      const ps = parsed.length ? parsed : [rawCell]
       // 表头行导出时加粗只是为了 Word 排版，回导时按纯文本还原，避免把 **粗体** 写进单元格
       const text = rowIndex === 0
         ? ps.map(p => xmlPlainText(p)).join(' ').replace(/\n/g, ' ')
@@ -186,9 +184,7 @@ function bookmarkNameOf(chapterId) {
 /** 读取 DOCX 包：导出元数据、正文块、脚注 / 尾注、超链接关系。 */
 export function readDocxForImport(buffer) {
   const zip = readZip(buffer)
-  const docBuf = zip.read('word/document.xml')
-  if (!docBuf) throw new Error('DOCX 缺少 word/document.xml')
-  const xml = docBuf.toString('utf8')
+  const xml = docxDocumentXml(zip)
   let meta = null
   if (zip.has('docProps/custom.xml')) {
     const cx = zip.read('docProps/custom.xml').toString('utf8')
@@ -217,14 +213,9 @@ export function readDocxForImport(buffer) {
   const footnotes = parseDocxNotes(footnotesXml, 'footnote')
   const endnotes = parseDocxNotes(endnotesXml, 'endnote')
 
-  const bodyMatch = /<w:body\b[^>]*>([\s\S]*)<\/w:body>/.exec(xml)
-  let body = bodyMatch ? bodyMatch[1] : xml
-  body = body.replace(/<w:del\b[^>]*>[\s\S]*?<\/w:del>/g, '').replace(/<w:ins\b[^>]*>|<\/w:ins>/g, '')
+  const body = docxBodyXml(xml, { stripInsertedTags: true })
   const blocks = []
-  const tokenRe = /<w:tbl\b[^>]*>[\s\S]*?<\/w:tbl>|<w:p\b[^>]*>[\s\S]*?<\/w:p>/g
-  let m
-  while ((m = tokenRe.exec(body))) {
-    const token = m[0]
+  for (const token of docxBodyTokens(body)) {
     if (token.startsWith('<w:tbl')) {
       const md = docxTableToMarkdown(token, rels)
       if (md) blocks.push({ type: 'table', md, plain: md })

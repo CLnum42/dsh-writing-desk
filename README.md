@@ -237,6 +237,7 @@ npm test                          # 构建并运行全部测试（最后运行 h
 | `assistant-p3-test.mjs` | 项目记忆规范化 / 新增 / 修改 / 删除 / 上限与来源、`[M#]` 提示词且明示非证据；审稿意见拆任务与回应稿提示词；workspace prompt 的约定注入。 |
 | `assistant-web-test.mjs` | 外部网页检索：Bing RSS 结果解析（标题 / 链接 / 摘要、HTML 实体解码、去重、limit）、空查询 / 超长 / 非 2xx / 网络异常边界（假 fetch，不访问外网）。 |
 | `manuscript-import-test.mjs` | 完整稿件导入：Markdown / DOCX 解析（标题树、前言、脚注 / 尾注→注释按章编号、`[[cite:]]` 保留、导出注释过滤、缺定义告警）、大纲装配与追加 / 替换、HTTP 导入接口（`baseRevision` 冲突 409、替换前 `before-import` 快照）及统一用词 PATCH + `/lint` 只读校验 |
+| `docx-parse-snapshot-test.mjs` | DOCX 解析差异快照：`files.js` 素材提取（纯文本 / 样式与编号启发式）与 `export-docx-import.js` 回导（行内标记 / 书签 / 脚注 / 导出清单）共用 `src/docx-parse.js` 骨架，在同一份代表袋 DOCX 上锁定两侧完整输出与缺正文报错 |
 | `docx-layout-test.mjs` | DOCX 排版模板：三套模板的字体 / 字号 / 行距 / 页边距 / 对齐 / 首行缩进差异，自动目录（TOC 域 + 分页符）与页脚页码（`footer1.xml` / 关系 / Content_Types），默认不传 layout 的向后兼容 |
 | `text-health-test.mjs` | 本机文字体检纯函数：统一用词规范化、术语不一致（不误报统一术语与短变体）、中文标点 / 重复标点、重复用字、代码块 / 引用标记 / 链接地址跳过、全书汇总计数 |
 | `zip-safety-test.mjs` | DOCX / ZIP 解包边界（`src/files.js` `readZip`）：stored 与 deflate 正常读取、压缩炸弹（单条目与累计解压上限）、条目数上限、stored 条目超限、截断 / 非 ZIP 输入 |

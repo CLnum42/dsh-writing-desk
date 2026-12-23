@@ -4,6 +4,7 @@ import path from 'node:path'
 import { execFile } from 'node:child_process'
 import { config } from './config.js'
 import { decodeXmlEntities } from './shared/xml-entities.js'
+import { docxDocumentXml, docxBodyXml, docxBodyTokens, docxTableRows, docxParagraphs } from './docx-parse.js'
 
 /** ZIP 解包上限：防止构造的 .docx / ZIP（压缩炸弹、海量条目）耗尽内存或阻塞事件循环。 */
 export const ZIP_MAX_ENTRIES = 4096
@@ -296,9 +297,9 @@ function parseDocxParagraph(pXml, ctx, opts = {}) {
 
 function docxTableToMarkdown(tblXml, ctx) {
   const CELL_SEP = '\u2029'
-  const rows = (tblXml.match(/<w:tr\b[^>]*>[\s\S]*?<\/w:tr>/g) || []).map(tr =>
-    (tr.match(/<w:tc\b[^>]*>[\s\S]*?<\/w:tc>/g) || []).map(tc => {
-      const paras = (tc.match(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g) || [])
+  const rows = docxTableRows(tblXml).map(cells =>
+    cells.map(tc => {
+      const paras = docxParagraphs(tc)
         .map(pp => parseDocxParagraph(pp, ctx, { noHeading: true, noList: true }).md.trim())
         .filter(Boolean)
       return paras.join(CELL_SEP).replace(/\|/g, '\\|').replace(/\r?\n+/g, ' ')
@@ -326,24 +327,17 @@ function docxTableToMarkdown(tblXml, ctx) {
  */
 export function parseDocx(buffer) {
   const zip = readZip(buffer)
-  const xmlBuf = zip.read('word/document.xml')
-  if (!xmlBuf) throw new Error('DOCX 缺少 word/document.xml')
-  const xml = xmlBuf.toString('utf8')
+  const xml = docxDocumentXml(zip)
   const stylesXml = zip.has('word/styles.xml') ? zip.read('word/styles.xml').toString('utf8') : ''
   const numberingXml = zip.has('word/numbering.xml') ? zip.read('word/numbering.xml').toString('utf8') : ''
   const styles = parseDocxStyles(stylesXml)
   const numbering = parseDocxNumbering(numberingXml)
-  const bodyMatch = xml.match(/<w:body\b[^>]*>([\s\S]*)<\/w:body>/)
-  const body = bodyMatch ? bodyMatch[1] : xml
   // 修订：去掉被删除的内容（保留 <w:ins> = 接受修订后的结果）
-  const cleaned = body.replace(/<w:del\b[^>]*>[\s\S]*?<\/w:del>/g, '')
+  const cleaned = docxBodyXml(xml)
   const ctx = { styles, numbering, firstContent: true, listCounters: new Map() }
   const blocks = []
   const headings = []
-  const tokenRe = /<w:tbl\b[^>]*>[\s\S]*?<\/w:tbl>|<w:p\b[^>]*>[\s\S]*?<\/w:p>/g
-  let m
-  while ((m = tokenRe.exec(cleaned))) {
-    const token = m[0]
+  for (const token of docxBodyTokens(cleaned)) {
     if (/^<w:tbl\b/.test(token)) {
       const md = docxTableToMarkdown(token, ctx)
       if (md) {
