@@ -84,7 +84,7 @@
 
 - **写作台专有动作不算「本地改过」**：标为已整理、挂章节、打写作主题标签、生成 AI 摘要、插入到正文、加笔记链接，都不置 `localDirty`，不影响以后快进更新。
 - **标题、正文、结构化文档改动才算 `localDirty`**；行内截图 / 引文回链属于渲染层，不进正文哈希。
-- **标签拆分**：现在 `note.tags` 既是 Zotero 标签镜像又接受写作台编辑，同步时整组覆盖——这是隐患。拆成 `zoteroTags`（只读镜像，随批注更新）与 `tags`（写作台标签，不动），界面可合并显示并以来源区分。
+- **标签拆分**：现在 `note.tags` 既是 Zotero 标签镜像又接受写作台编辑，同步时整组覆盖——这是隐患。拆成 `sourceTags`（Zotero 只读镜像，随批注更新）、`hiddenSourceTags`（写作台删掉的镜像标签）与 `tags`（写作台标签；读取时与未隐藏的镜像标签合并展示），界面以来源区分。
 - **新增批注不自动入库**：只进「导入」候选，显示新条数，由用户挑选导入，避免每次同步把清单灌满。
 - **合并同页的笔记**（`annotationIds` 多条）：结构化产物，永久按「只检查、不覆盖」处理。
 
@@ -145,7 +145,7 @@
   }
   ```
 
-  现有 `POST /projects/:pid/zotero/sync` 的返回字段（`refs` / `count` / `lastSyncAt` / `zoteroTree`）保持兼容，新增 `changes`。
+  现有 `POST /projects/:pid/sync` 的返回字段（`refs` / `count` / `lastSyncAt` / `zoteroTree`）保持兼容，新增 `changes`。
 - **影响面**：同步后自动重跑引用检查、刷新导出预览；有元信息变化时文献页顶部出一条可关闭提示「N 条文献信息已更新（查看字段）」，不打断写作；若变化涉及用户已引用文献，列为优先项。
 - **本地字段覆盖（P2，可选）**：Zotero 元数据常有错（作者拼写、年份、页码范围）。允许在文献详情里「修正引用字段」，存项目级 `refOverrides[key] = { field: value }`，合并时覆盖优先于 Zotero，并标「本地已修正」；可单字段恢复。默认不启用任何覆盖。
 - **冻结（P1）**：`createSnapshot` 时把当前被引文献的 `mapRef` 精简表一并存入版本（`refsSnapshot`），查看 / 导出历史版本时用冻结表渲染，保证已提交版本的参考文献可重现；导出弹窗提供「按当前文献库重新渲染」。当前快照只含章节，需补这一层。
@@ -172,20 +172,22 @@ remoteMoved = remote ≠ base
 
 ### 5.2 字段变更
 
+> 下表「方案」列已按落地命名校正（与《架构与实现现状》§6 一致）；「现在」列保留 2026-12-20 改造前的状态。
+
 | 位置 | 现在 | 方案 |
 | --- | --- | --- |
-| `notes[].source` | `{kind,itemKey,attachmentKey,annotationId,annotationType,page,color}` | 增 `base`（`contentHash/titleHash/tagsHash/color/page/syncedAt`）、`status`（`active` / `sourceDeleted`）、`detachedAt`、`published` |
+| `notes[]`（`source` 之外） | `{kind,itemKey,attachmentKey,annotationId,annotationType,page,color}` | 增 `sourceBase`（`{hash, syncedAt}`，`hash` 为标题 + 正文指纹）；转为独立笔记时把来源移入 `originalSource` 并记 `detachedAt`；发布为 Zotero 子笔记后记 `zoteroPublished` |
 | `notes[].edited` | 单向闩锁，写入即真 | 保留兼容读，改为派生 `localDirty`；提供「以 Zotero 为准」「转为独立笔记」「取消手动标记」入口 |
-| `notes[].tags` | Zotero 标签与写作标签混用 | 拆 `zoteroTags`（镜像）与 `tags`（写作台）；旧数据读时把现有 tags 视为两者并集 |
+| `notes[].tags` | Zotero 标签与写作标签混用 | 拆 `sourceTags`（Zotero 标签镜像）、`hiddenSourceTags`（写作台删掉的镜像标签）与 `tags`（写作台标签；读取时与未隐藏的镜像标签合并）；旧数据读时把现有 tags 视为两者并集 |
 | `refs[]` | 每次同步整体替换 | 增 `fieldsHash`、`status`（`active` / `leftProject` / `missing`）、`leftAt / missingAt`、`lastSeenAt` |
-| `project` | `lastSyncAt`、`zoteroTree` | 增 `zoteroSync = { lastRefSyncAt, lastNoteCheckAt, lastNoteSyncAt }` |
-| 同步日志 | 无 | `syncLog.json`（或 project 内最近 50 条）：时间、动作、计数、备份位置 |
+| `project` | `lastSyncAt`、`zoteroTree` | 增 `zoteroSync = { lastRefSyncAt, incremental: { refsVersion, notesVersion } }` |
+| 同步日志 | 无 | `sync-log.json`（项目内最近 50 条）：时间、动作、计数、备份位置 |
 
 ### 5.3 接口（新增 / 调整，均不动现有成功路径）
 
 | 接口 | 变化 |
 | --- | --- |
-| `POST /projects/:pid/zotero/sync` | 改为比较合并；返回加 `changes`；不回删 missing / leftProject 的 ref |
+| `POST /projects/:pid/sync` | 改为比较合并；返回加 `changes`；不回删 missing / leftProject 的 ref |
 | `POST /projects/:pid/notes/zotero-sync/check` | 分组加 `conflicts`、`sourceDeleted`、`recovered`，每条带 `localDirty/remoteChanged/lastSyncedAt`；`edited` 兼容保留 |
 | `POST /projects/:pid/notes/zotero-sync/apply` | body 支持逐条 `action`：`take-remote`（采用 Zotero）/ `keep-local`（保留我的）/ `fork-both`（并存两条）；`keep-local` 只清「来源有新版」标记不改内容；`fork-both` 新建一条挂同来源 |
 | `POST /projects/:pid/notes/:nid/zotero-sync/detach` | 新增：把来源已删除的笔记转为独立笔记（保留 `originalSource` 记录） |
@@ -194,8 +196,8 @@ remoteMoved = remote ≠ base
 
 ### 5.4 同步入口与交互口径
 
-- **一个入口**：文献页 / 导入面板的「同步 Zotero」统一打开同步面板，分三组：**文献元信息**（N 条更新）/ **批注与笔记**（可更新 / 冲突 / 来源已删除）/ **附件与位置**（失效链接、缺失截图）。每组先看后应用，默认只勾安全项。
-- **触发时机**：打开项目时若 Zotero 在线做轻量检查（集合时间戳或数量比对，命中再展开）；顶栏 Zotero 胶囊与文献头条显示「有 N 项更新」角标；不后台轮询、不自动应用、不自动写 Zotero。
+- **两个入口（动作分开）**：文献页「同步」只同步文献元信息（`POST /projects/:pid/sync`，弹窗展示字段 diff 与分组计数）；导入中心「同步批注与笔记改动…」只检查并回填已导入的批注 / 笔记（不改文献题录），分「有改动 / 你手动改过 / 在 Zotero 里已找不到」三组。两组均先看后应用，默认只勾安全项。
+- **触发时机**：均由用户点击触发；不后台轮询、不自动应用、不自动写 Zotero。
 - **状态词表**：一致 / 本地已改 / 来源有新版 / 来源已删除 / 已移出项目集合 / 文献已不在 Zotero / 已转为独立笔记 / 已发布到 Zotero。
 
 ---
@@ -222,9 +224,9 @@ remoteMoved = remote ≠ base
 
 | 期 | 范围 | 关键改动 | 验收 |
 | --- | --- | --- | --- |
-| **P0 口径与安全底线** | 文献同步从「整表替换」改「比较合并」；ref 状态（active / leftProject / missing）+ fieldsHash；`changes` 返回与文献页提示；缺失文献不删、引用检查区分口径；笔记 `localDirty` 派生 + 取消手动标记 + 「转为独立笔记」；`zoteroTags` / `tags` 拆分；同步前自动备份 + 同步日志；版本提交冻结引用文献表 | `zotero-sync.js`、`store.js`、`api/notes.js`、`api/meta.js`、`versions.js`、`19p / 19e / 19g / 19d` | 移出集合的文献仍可引、可查、有徽标；Zotero 删条目后本地不丢；改过的笔记不会被同步覆盖且可查看来源新版；已提交版本参考文献不变 |
+| **P0 口径与安全底线** | 文献同步从「整表替换」改「比较合并」；ref 状态（active / leftProject / missing）+ fieldsHash；`changes` 返回与文献页提示；缺失文献不删、引用检查区分口径；笔记 `localDirty` 派生 + 取消手动标记 + 「转为独立笔记」；`sourceTags` / `hiddenSourceTags` / `tags` 拆分；同步前自动备份 + 同步日志；版本提交冻结引用文献表 | `zotero-sync.js`、`store.js`、`api/notes.js`、`api/meta.js`、`versions.js`、`19p / 19e / 19g / 19d` | 移出集合的文献仍可引、可查、有徽标；Zotero 删条目后本地不丢；改过的笔记不会被同步覆盖且可查看来源新版；已提交版本参考文献不变 |
 | **P1 三方合并与附件健康** | 冲突三选 UI（保留 / 采用 / 并存）；`sourceBase` 基线；附件替换时链接回退条目级、截图缺失占位、附件可能变更提示；合并笔记的成员改动查看 | `19p-zotero-sync.js`、`open.js`/`zoteroNoteUrl`、`zotero-media.js`、`api/notes.js` | 两边都改时出现冲突并有三个可执行选项；替换 PDF 后打开胶囊不报死链；截图缺失有明确占位 |
-| **P2 可选增强** | 「发布为 Zotero 子笔记」（`write_note` 封装 + `published` 映射 + 冲突提示）；本地元数据字段覆盖；增量同步（如 MCP 提供 version） | `zotero.js`、`api/notes.js`、`router.js`、文献详情 UI | 发布生成子笔记可跳转、重复发布不重复建；本地覆盖可恢复；同步耗时随条目数不线性增长 |
+| **P2 可选增强** | 「发布为 Zotero 子笔记」（`write_note` 封装 + `zoteroPublished` 映射 + 冲突提示）；本地元数据字段覆盖；增量同步（如 MCP 提供 version） | `zotero.js`、`api/notes.js`、`router.js`、文献详情 UI | 发布生成子笔记可跳转、重复发布不重复建；本地覆盖可恢复；同步耗时随条目数不线性增长 |
 
 ---
 
