@@ -2,7 +2,7 @@ import { PluginKey, Plugin } from 'prosemirror-state'
 import { Decoration, DecorationSet } from 'prosemirror-view'
 import { planZoteroNoteInline } from '../shared/zotero-note-inline.js'
 
-const WD_NOTE_ZOTERO_KEY = new PluginKey('wdNoteZotero')
+export const WD_NOTE_ZOTERO_KEY = new PluginKey('wdNoteZotero')
 
 function buildNoteShotWidget(shot, im, opts) {
   const d = typeof document !== 'undefined' ? document : null

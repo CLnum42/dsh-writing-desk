@@ -17,7 +17,7 @@ import { planZoteroNoteInline } from '../shared/zotero-note-inline.js'
 import { captionTargetFromEvent, openCaptionEditor, closeCaptionEditor } from './caption-edit.js'
 import { searchPlugin, findRichMatches, highlightRichSearch, selectRichRange, replaceRichRange, replaceAllRichText } from './find.js'
 import { clipboardPlugin } from './clipboard.js'
-import { noteZoteroPlugin } from './note-zotero.js'
+import { noteZoteroPlugin, WD_NOTE_ZOTERO_KEY } from './note-zotero.js'
 import { caretAfterBlock, insertRichTable, richTableInfo, richInTable, insertRichTableCaption, insertRichTableNote, openRichCaptionEditor } from './tables.js'
 import { createCommentEditor } from './comment-editor.js'
 
@@ -389,7 +389,7 @@ export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = 'ç¬
     setNoteZotero(data) {
       if (!noteZHolder) return
       noteZHolder.data = data || null
-      try { view.dispatch(view.state.tr.setMeta(WD_NOTE_ZOTERO_KEY, { data: noteZHolder.data })) } catch { /* ignore */ }
+      try { view.dispatch(view.state.tr.setMeta(WD_NOTE_ZOTERO_KEY, { data: noteZHolder.data })) } catch (e) { console.error('[writing-desk] setNoteZotero failed', e) }
     },
     focus() { try { view.focus() } catch { /* ignore */ } },
     destroy() {

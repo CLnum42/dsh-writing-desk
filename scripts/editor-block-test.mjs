@@ -8,6 +8,7 @@ import { insertRichBlock, insertRichBlocks, insertRichTable, insertRichPlainText
 import { insertPastedBlocks, fillTableFromPastedTable } from '../src/editor/paste.js'
 import { normalizeRichDoc, markdownToRichDoc, richDocToMarkdown, richDocToDisplayHtml } from '../src/shared/rich-text.js'
 import { planZoteroNoteInline } from '../src/shared/zotero-note-inline.js'
+import { noteZoteroPlugin, WD_NOTE_ZOTERO_KEY } from '../src/editor/note-zotero.js'
 
 let fails = 0
 let total = 0
@@ -349,6 +350,39 @@ const baseDoc = () => richSchema.nodeFromJSON({ type: 'doc', content: [{ type: '
   const edSrc2 = readEditorSource()
   check('编辑器导出 insertRichTableNote 并支持 xref 点击回调', edSrc2.includes('export function insertRichTableNote') && edSrc2.includes('onXrefClick'))
   check('题注原位编辑支持表注（caption-edit）', fs.readFileSync(new URL('../src/editor/caption-edit.js', import.meta.url), 'utf8').includes("kind === 'table_note'") && fs.readFileSync(new URL('../src/editor/schema.js', import.meta.url), 'utf8').includes('table_note'))
+}
+
+// Zotero 笔记内联装饰：setNoteZotero 经插件 key 派发 meta 后，占位符应隐藏、引文应变成可点回链
+{
+  const holder = { data: null }
+  const plugin = noteZoteroPlugin(holder, { onOpenCite: () => {} })
+  const docJson = { type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: '前文' }] },
+    { type: 'paragraph', content: [
+      { type: 'text', text: '[图片批注 · p.3]' },
+      { type: 'hard_break' },
+      { type: 'text', text: '(朱振武 和 闵福德, 2017, p. 3)' },
+    ] },
+  ] }
+  let st = EditorState.create({ schema: richSchema, doc: richSchema.nodeFromJSON(docJson), plugins: [plugin] })
+  const decoBefore = plugin.props.decorations(st)
+  const before = []
+  if (decoBefore) decoBefore.find(0, st.doc.content.size).forEach(d => before.push(d.type && d.type.attrs && d.type.attrs.class))
+  const media = {
+    images: [{ page: '3', exists: true, url: 'zotero://open-pdf/library/items/X?page=3' }],
+    citations: [{ text: '(朱振武 和 闵福德, 2017, p. 3)', url: 'zotero://open-pdf/library/items/X?page=3', page: '3' }],
+  }
+  holder.data = media
+  st = st.apply(st.tr.setMeta(WD_NOTE_ZOTERO_KEY, { data: media }))
+  const decoAfter = plugin.props.decorations(st)
+  const after = []
+  if (decoAfter) decoAfter.find(0, st.doc.content.size).forEach(d => after.push(d.type && d.type.attrs && d.type.attrs.class))
+  check('Zotero 内联装饰：未加载媒体前不生成占位隐藏 / 回链', !before.includes('wd-zph-hide') && !before.includes('wd-zcite'), before)
+  check('Zotero 内联装饰：setNoteZotero 后占位符隐藏且引文变回链', after.includes('wd-zph-hide') && after.includes('wd-zcite'), after)
+  const noteZsrc = fs.readFileSync(new URL('../src/editor/note-zotero.js', import.meta.url), 'utf8')
+  const idxSrc = fs.readFileSync(new URL('../src/editor/index.js', import.meta.url), 'utf8')
+  check('Zotero 插件 key 导出并在编辑器入口导入（防止 setNoteZotero 静默 ReferenceError）',
+    /export const WD_NOTE_ZOTERO_KEY/.test(noteZsrc) && /import\s*\{[^}]*WD_NOTE_ZOTERO_KEY[^}]*\}\s*from\s*'\.\/note-zotero\.js'/.test(idxSrc))
 }
 
 if (fails) { console.error(`\n${fails} / ${total} 项失败`); process.exit(1) }
