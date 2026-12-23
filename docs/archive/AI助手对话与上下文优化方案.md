@@ -1,5 +1,7 @@
 # 写作台 AI 助手优化方案（v3 · 对话体验 / 上下文 / 对话素材）
 
+> 归档说明（2026-12-23）：本文已与《AI助手系统性设计方案-v2》合并并归档，正文冻结、仅作设计背景与实施追溯；合并摘要见 [AI助手工作区设计与实施记录（v2+v3合并稿）.md](./AI助手工作区设计与实施记录（v2+v3合并稿）.md)，现行口径见 [架构与实现现状.md](../架构与实现现状.md) §8 与 [../README.md](../README.md)。文中相对链接为移动前路径。
+
 > 状态：**已实施（2026-12-22，B1–B3 全部落地并合入 `main` @ `31f5267`）** · 设计定稿 2026-12-22 · 设计基线 `main` @ `11d7e8f`（实施期间另一 agent 的《文献全文与资料池方案》P1/P2 已合入 `7759de4`，本方案分支 rebase 后再合并；实施记录与偏差见文末 §13）
 > 范围：助手 v2 工作区（`19z-ai-workspace.js`）的六项反馈：① 右栏拖宽 ② 回答 Markdown 渲染 ③ 引用素材可点、弹窗预览 ④ 上下文管理（核心）⑤ 窗口放大与精简 ⑥ 素材新增「对话」类型。
 > 依据：`src/client/19z-ai-workspace.js`、`src/client/19i-pane-resize.js`、`src/client/19d-render-materials.js`、`src/client/19e-render-library.js`、`src/client/19g-render-lib-detail.js`、`src/client/09a-note-render.js`、`src/assistant-workspace.js`、`src/assistant-retrieval.js`、`src/api/assistant.js`、`src/llm.js`、`docs/AI助手系统性设计方案-v2.md`。
