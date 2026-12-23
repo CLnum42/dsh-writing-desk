@@ -165,6 +165,23 @@
       return 0
     }
 
+    /** 四视图卡片外壳（.wd-ws.write / .wd-ws.body）的横向占用：画布左右留白 + 栏间距。
+     *  与 01d 样式同源：常规留白 12 / 栏距 10，窄窗（data-narrow）留白 8 / 栏距 8；
+     *  每开一栏多一个分隔条，因此会多一个栏间距（开栏 2 项、收栏 1 项）。 */
+    const SHELL_PAD_X = 12
+    const SHELL_PAD_NARROW_X = 8
+    const SHELL_GAP_X = 10
+    const SHELL_GAP_NARROW_X = 8
+    function shellChromeX(W, leftOpen, rightOpen) {
+      const w = Number(W) || 0
+      const narrow = w > 0 && w < 940
+      const pad = narrow ? SHELL_PAD_NARROW_X : SHELL_PAD_X
+      const gap = narrow ? SHELL_GAP_NARROW_X : SHELL_GAP_X
+      const leftItems = leftOpen ? 2 : 1
+      const rightItems = rightOpen ? 2 : 1
+      return 2 * pad + (leftItems + rightItems) * gap
+    }
+
     /** 纸面列宽下限：正文行宽下限 + 纸面左右内边距 + 滚动区左右内边距。
      *  只随窗口宽度档位（data-narrow 决定的纸面内边距）变化，不随纸面状态（写作 / 规划）变化。 */
     function paperFloor(W) {
@@ -192,8 +209,8 @@
       for (const sh of shapes) {
         let lw = sh.left ? prefL : railL
         let rw = sh.right ? prefR : railR
-        // 超出的宽度：先从右栏（或助手栏）减（下限 fit），再减大纲栏；收起栏的竖轨宽度不能减
-        let over = lw + rw + floor - W
+        // 超出的宽度：先从右栏（或助手栏）减（下限 fit），再减大纲栏；收起栏的竖轨宽度与外壳留白不能减
+        let over = lw + rw + shellChromeX(W, sh.left, sh.right) + floor - W
         if (over <= 0) return { left: sh.left, right: sh.right, fitL: 0, fitR: 0 }
         if (sh.right) { const cut = Math.min(over, rw - rd.fit); rw -= cut; over -= cut }
         if (over > 0 && sh.left) { const cut = Math.min(over, lw - PANE_LIMITS.left.fit); lw -= cut; over -= cut }
@@ -294,7 +311,8 @@
       const rect = ws.getBoundingClientRect()
       const other = side === 'left' ? (S.ui.rightOpen ? paneWidthPx('right') : RAIL_W) : (S.ui.leftOpen ? paneWidthPx('left') : RAIL_W)
       // 拖动中不让纸面被挤到正文行宽下限以下：上限同时受「面板上限」与「纸面预算」约束（收起的另一栏仍占一条竖轨）
-      const maxByBudget = Math.round(rect.width - other - paperFloor(rect.width))
+      const chrome = shellChromeX(rect.width, side === 'left' ? true : S.ui.leftOpen, side === 'right' || side === 'ai' ? true : S.ui.rightOpen)
+      const maxByBudget = Math.round(rect.width - other - chrome - paperFloor(rect.width))
       const max = Math.max(lim.min, Math.min(lim.max, maxByBudget))
       try { if (e.currentTarget && e.currentTarget.setPointerCapture && e.pointerId !== undefined) e.currentTarget.setPointerCapture(e.pointerId) } catch { /* ignore */ }
       document.body.classList.add('wd-col-resizing')

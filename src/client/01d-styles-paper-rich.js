@@ -2,7 +2,17 @@
     const STYLE_SHEET_PART_4 = `
 /* ── 纸面：③ 章节页中间只留正文写作编辑窗口（19q-paper-flow.js） ──
  * 与 ④ 全稿同构：滚动在纸外的 .wd-paper-scroll 上（滚动条位于纸张外侧最右），纸卡随内容增高、至少占满一屏。 */
-/* 批次 12：纸面通高（与左右栏等高），纸卡与中栏纸面同底无缝 */
+/* 四视图统一卡片外壳：③ 章节 / ④ 全稿与 ①② 共用画布留白（12px）与卡片间距（10px）；
+   侧栏面板统一 12px 圆角，中栏稿纸卡片 16px 圆角；专注模式退回归零满幅。 */
+.wd-ws.write, .wd-ws.body { gap: var(--wd-s-u10); padding: var(--wd-s-3); }
+.wd-ws.write > .wd-outline, .wd-ws.body > .wd-outline { border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); overflow: hidden; }
+.wd-ws.write > .wd-materials, .wd-ws.write > .wd-body-checks, .wd-ws.body > .wd-materials, .wd-ws.body > .wd-body-checks { border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); overflow: hidden; }
+.wd-ws.write > .wd-peek-dock { border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); overflow: hidden; }
+.wd-ws.write > .wd-aw-layer.is-pane, .wd-ws.body > .wd-aw-layer.is-pane { border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); overflow: hidden; }
+.wd-ws.write > .wd-aw-layer.is-pane .wd-aw-sheet, .wd-ws.body > .wd-aw-layer.is-pane .wd-aw-sheet { border-left: 0; }
+.wd-ws.write > .wd-rail-u, .wd-ws.body > .wd-rail-u { align-self: stretch; border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); background: var(--wd-bg1); }
+.wd-ws.write > .wd-center, .wd-ws.body > .wd-body-center { background: var(--wd-bg); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-lg); box-shadow: var(--wd-shadow-paper); overflow: hidden; }
+/* 批次 12：纸面通高（与左右栏卡片等高），中栏卡片即稿纸；内层纸面同底无缝 */
 .wd-editor .wd-paper-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: var(--wd-s-u2) var(--wd-s-u14) var(--wd-s-1); }
 .wd-editor .wd-paper { border-color: transparent; border-radius: 0; box-shadow: none; }
 .wd-editor .wd-paper:focus-within { border-color: transparent; box-shadow: none; }
@@ -56,7 +66,7 @@
 .wd-history-btn.is-saved:hover:not(:disabled) { color: var(--wd-ok); background: var(--wd-ok-soft); }
 .wd-history-btn:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 1px; }
 .wd-history-btn .wd-ic { width: 16px; height: 16px; }
-/* ④ 全文：与 ②③ 同一张纸卡片——同宽（--wd-paper-max）、同边距（14px 外边 + 24px 内边）、同边框圆角阴影 */
+/* ④ 全文：与 ②③ 同一张中栏稿纸卡片（16px 圆角、纸张投影、--wd-paper-max 正文列） */
 .wd-body-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: var(--wd-s-u2) var(--wd-s-u14) var(--wd-s-1); }
 .wd-body-paper { width: 100%; max-width: var(--wd-paper-max); min-height: 100%; box-sizing: border-box; margin: 0 auto; padding: var(--wd-paper-pt) var(--wd-paper-px) var(--wd-paper-pb); border-color: transparent; border-radius: 0; background: var(--wd-bg); box-shadow: none; transition: var(--wd-t); }
 .wd-body-paper:focus-within { border-color: transparent; box-shadow: none; }
@@ -965,7 +975,7 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent-ring
 .wd-pane-head-u .wd-scope-chip { flex: none; }
 .wd-pane-head-u .grow { flex: 1; min-width: 4px; }
 .wd-pane-head-u .wd-pane-close { flex: none; }
-.wd-lib-body.notes3 { gap: var(--wd-s-u10); padding: var(--wd-s-u10) var(--wd-s-3) var(--wd-s-3); align-items: stretch; }
+.wd-lib-body.notes3 { gap: var(--wd-s-u10); padding: var(--wd-s-3); align-items: stretch; }
 .wd-lib-body.notes3 > .wd-note-nav { flex: 0 0 auto; min-width: 220px; max-width: 340px; padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 .wd-lib-body.notes3 > .wd-note-nav > .wd-note-nav-head-u { margin: 0; padding: var(--wd-s-u10) var(--wd-s-2) var(--wd-s-2) var(--wd-s-3); border-bottom: 1px solid var(--wd-border-soft); }
 .wd-lib-body.notes3 .wd-note-nav-close { display: inline-flex; margin-left: 0; }
@@ -1871,6 +1881,12 @@ html[lang="en"] .wd-modal button,
 html[lang="en"] .wd-modal input,
 html[lang="en"] .wd-modal select,
 html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+/* 窄窗收紧卡片外壳：画布留白与栏距降到 8px（与 ① 素材窄窗节奏一致） */
+.wd-root[data-narrow="1"] .wd-ws.write, .wd-root[data-narrow="1"] .wd-ws.body,
+.wd-root[data-narrow="2"] .wd-ws.write, .wd-root[data-narrow="2"] .wd-ws.body { gap: var(--wd-s-2); padding: var(--wd-s-2) var(--wd-s-2) var(--wd-s-u10); }
+/* 专注模式：撤掉卡片外壳，中栏回归满幅稿纸（边框 / 圆角 / 投影清零） */
+.wd-app .wd-ws.write.focus, .wd-app .wd-ws.body.focus { gap: 0; padding: 0; }
+.wd-app .wd-ws.write.focus > .wd-center, .wd-app .wd-ws.body.focus > .wd-body-center { border: 0; border-radius: 0; box-shadow: none; }
 `
 
 

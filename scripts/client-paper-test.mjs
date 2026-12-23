@@ -202,19 +202,47 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
     api.paperFloor(1200) === 620 && api.paperFloor(920) === 564 && api.paperFloor(740) === 544,
     [api.paperFloor(1200), api.paperFloor(920), api.paperFloor(740)])
   const s1 = api.solveWidthBudget(1200, true, true)
-  check('1200px：刚好放下，两侧栏用偏好宽度（260 + 320 + 620 = 1200）', s1.left === true && s1.right === true && s1.fitL === 0 && s1.fitR === 0, s1)
+  check('1200px：卡片外壳占 64px → 只把材料栏临时压到 256（260 + 256 + 64 + 620 = 1200）', s1.left === true && s1.right === true && s1.fitL === 0 && s1.fitR === 256, s1)
   const s2 = api.solveWidthBudget(1000, true, true)
-  check('1000px：两栏压到 fit 下限仍差 50 → 收材料栏（留竖轨）、保留大纲 260', s2.left === true && s2.right === false && s2.fitL === 0, s2)
+  check('1000px：两栏压到 fit 下限仍放不下 → 收材料栏（留竖轨）、保留大纲 260', s2.left === true && s2.right === false && s2.fitL === 0, s2)
   const s2b = api.solveWidthBudget(1129, true, true)
-  check('1129px：只压窄材料栏到 249', s2b.left === true && s2b.right === true && s2b.fitL === 0 && s2b.fitR === 249, s2b)
+  check('1129px：材料栏压到 230、大纲栏压到 215 仍守住 480 行宽', s2b.left === true && s2b.right === true && s2b.fitL === 215 && s2b.fitR === 230, s2b)
   const s2d = api.solveWidthBudget(1050, true, true)
-  check('1050px：两侧栏同时压窄（大纲 200、材料 230）放下', s2d.left === true && s2d.right === true && s2d.fitL === 200 && s2d.fitR === 230, s2d)
+  check('1050px：外壳留白计入后 → 收材料栏、大纲保持 260（不再硬压两侧）', s2d.left === true && s2d.right === false && s2d.fitL === 0, s2d)
   const s2e = api.solveWidthBudget(920, true, true)
   check('920px：窄窗纸面内边距降档（28）后仍先收材料栏、保留大纲', s2e.left === true && s2e.right === false && s2e.fitL === 0, s2e)
   const s2c = api.solveWidthBudget(760, true, true)
   check('760px：压到 fit 下限仍放不下 → 两侧栏都收成竖轨', s2c.left === false && s2c.right === false, s2c)
   const s3 = api.solveWidthBudget(700, true, true)
-  check('700px：两侧栏都收，纸面内边距降到 18（正文行宽 576 ≥ 480）', s3.left === false && s3.right === false, s3)
+  check('700px：两侧栏都收，纸面内边距降到 18（正文行宽 544 ≥ 480）', s3.left === false && s3.right === false, s3)
+}
+
+/* ── 4b. 四视图统一卡片外壳（① 素材 / ② 大纲 / ③ 章节 / ④ 全稿） ── */
+{
+  const css1c = read('01c-styles-notes-board.js')
+  const css1d = read('01d-styles-paper-rich.js')
+  const shellSrc = read('19a1-render-shell.js')
+  const bodySrc = read('19r1-body-flow.js')
+  check('①② 素材 / 大纲：画布留白 12px、卡片间距 10px；② 侧栏圆角收口到 12px，中栏规划稿保持 16px 纸面圆角',
+    /\.wd-lib-body\.notes3 \{[^}]*gap: var\(--wd-s-u10\);[^}]*padding: var\(--wd-s-3\);/.test(css1c)
+      && /\.wd-lib-body\.notes3 \{[^}]*gap: var\(--wd-s-u10\); padding: var\(--wd-s-3\);/.test(css1d)
+      && /\.wd-lib-body\.board \{[^}]*padding: var\(--wd-s-3\);/.test(css1c)
+      && /\.wd-org-outline \{[^}]*border-radius: var\(--wd-r-md\);/.test(css1c)
+      && /\.wd-org-pool \{[^}]*border-radius: var\(--wd-r-md\);/.test(css1c)
+      && /\.wd-org-board \{[^}]*border-radius: var\(--wd-r-lg\);/.test(css1c))
+  check('③④ 章节 / 全稿：同一画布留白与间距；左栏大纲、右栏面板统一 12px 圆角卡片，中栏稿纸卡片 16px 圆角 + 纸张投影',
+    /\.wd-ws\.write, \.wd-ws\.body \{ gap: var\(--wd-s-u10\); padding: var\(--wd-s-3\); \}/.test(css1d)
+      && /\.wd-ws\.write > \.wd-outline, \.wd-ws\.body > \.wd-outline \{[^}]*border-radius: var\(--wd-r-md\);[^}]*overflow: hidden; \}/.test(css1d)
+      && /\.wd-ws\.write > \.wd-materials, \.wd-ws\.write > \.wd-body-checks, \.wd-ws\.body > \.wd-materials, \.wd-ws\.body > \.wd-body-checks \{[^}]*border-radius: var\(--wd-r-md\);[^}]*overflow: hidden; \}/.test(css1d)
+      && /\.wd-ws\.write > \.wd-center, \.wd-ws\.body > \.wd-body-center \{[^}]*border-radius: var\(--wd-r-lg\);[^}]*box-shadow: var\(--wd-shadow-paper\);[^}]*overflow: hidden; \}/.test(css1d)
+      && /\.wd-ws\.write > \.wd-rail-u, \.wd-ws\.body > \.wd-rail-u \{[^}]*border: 1px solid var\(--wd-border-soft\);[^}]*border-radius: var\(--wd-r-md\);[^}]*background: var\(--wd-bg1\); \}/.test(css1d)
+      && /\.wd-org > \.wd-rail-u \{[^}]*border-radius: var\(--wd-r-md\);/.test(css1c))
+  check('③④ 外壳标记与专注模式回归：③ 根节点带 write 类，④ 带 body 类；专注模式清空留白并把稿纸卡片边框 / 圆角 / 投影清零',
+    /class: 'wd-ws write' \+/.test(shellSrc) && /class: 'wd-ws body' \+/.test(bodySrc)
+      && /\.wd-app \.wd-ws\.write\.focus, \.wd-app \.wd-ws\.body\.focus \{ gap: 0; padding: 0; \}/.test(css1d)
+      && /\.wd-app \.wd-ws\.write\.focus > \.wd-center, \.wd-app \.wd-ws\.body\.focus > \.wd-body-center \{ border: 0; border-radius: 0; box-shadow: none; \}/.test(css1d))
+  check('窄窗收紧：data-narrow（≤940）下外壳留白与栏距降到 8px，与 ① 素材窄窗节奏一致',
+    /\.wd-root\[data-narrow="1"\] \.wd-ws\.write, \.wd-root\[data-narrow="1"\] \.wd-ws\.body,[\s\S]*?gap: var\(--wd-s-2\); padding: var\(--wd-s-2\) var\(--wd-s-2\) var\(--wd-s-u10\);/.test(css1d))
 }
 
 /* ── 5. 镜像层：引用胶囊 + 段落高亮锚点，文本与正文逐字一致 ── */

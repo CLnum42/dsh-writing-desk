@@ -44,7 +44,7 @@
 .wd-pick-full { margin-top: var(--wd-s-u6); padding: var(--wd-s-u6) var(--wd-s-2); background: var(--wd-bg1); border-radius: var(--wd-r-sm); font-size: var(--wd-fs-pane); line-height: 1.7; white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow: auto; }
 
 /* —— 第 3 期：① 笔记三栏（左分类目录 / 中笔记清单 / 右阅读编辑） —— */
-.wd-lib-body.notes3 { max-width: none; flex-direction: row; align-items: stretch; gap: var(--wd-s-4); margin: 0; padding: var(--wd-s-4) var(--wd-s-5) var(--wd-s-5); position: relative; }
+.wd-lib-body.notes3 { max-width: none; flex-direction: row; align-items: stretch; gap: var(--wd-s-u10); margin: 0; padding: var(--wd-s-3); position: relative; }
 .wd-note-nav { flex: 0 0 216px; min-width: 184px; max-width: 236px; min-height: 0; display: flex; flex-direction: column; padding: var(--wd-s-3) var(--wd-s-u10) var(--wd-s-4); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); background: var(--wd-bg1); overflow: auto; }
 .wd-lib-body.notes3.nav-collapsed > .wd-note-nav { display: none; }
 .wd-note-nav-head { flex: none; display: flex; align-items: center; padding: var(--wd-s-u2) var(--wd-s-2) var(--wd-s-u6); }
@@ -251,14 +251,15 @@
 
 /* ── ② 大纲：左章节树 / 中统一规划稿编辑器 / 右全部笔记 ── */
 .wd-lib-viewseg { margin: 0 0 var(--wd-s-u6) var(--wd-s-u10); }
-.wd-lib-body.board { max-width: none; flex-direction: row; align-items: stretch; padding: var(--wd-s-2) var(--wd-s-3) var(--wd-s-3); }
+.wd-lib-body.board { max-width: none; flex-direction: row; align-items: stretch; padding: var(--wd-s-3); }
 .wd-org { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; align-items: stretch; gap: var(--wd-s-u10); overflow-x: auto; }
+.wd-org > .wd-rail-u { align-self: stretch; border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); background: var(--wd-bg1); }
 .wd-org-head { flex: none; padding: var(--wd-s-u9) var(--wd-s-u10) var(--wd-s-u6); }
 .wd-org-head-t { flex: none; white-space: nowrap; }
 .wd-org-head .wd-mat-count { flex: none; }
 .wd-org-head .grow { flex: 1; min-width: 4px; }
 /* 左栏：大纲（选择器 + 投放目标） */
-.wd-org-outline { flex: 0 0 248px; min-width: 190px; min-height: 0; display: flex; flex-direction: column; background: var(--wd-bg1); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-lg); overflow: hidden; }
+.wd-org-outline { flex: 0 0 248px; min-width: 190px; min-height: 0; display: flex; flex-direction: column; background: var(--wd-bg1); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); overflow: hidden; }
 /* 整理左栏的章节行与写作页共用 .wd-node-row */
 .wd-org-ch { width: 100%; text-align: left; }
 .wd-org-ch.drop-into, .wd-org-board.drop-into { border-color: var(--wd-accent); box-shadow: 0 0 0 2px var(--wd-accent-soft); }
@@ -274,7 +275,7 @@
 .wd-org-gate-t { font-size: var(--wd-fs-title); font-weight: 600; color: var(--wd-text); }
 .wd-org-gate-s { margin: var(--wd-s-2) 0 var(--wd-s-u14); font-size: var(--wd-fs-ui); line-height: 1.7; color: var(--wd-text2); }
 /* 右栏：全部笔记清单（或正在阅读 / 编辑的那一条） */
-.wd-org-pool { flex: 0 0 340px; min-width: 280px; min-height: 0; display: flex; flex-direction: column; background: var(--wd-bg1); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-lg); overflow: hidden; }
+.wd-org-pool { flex: 0 0 340px; min-width: 280px; min-height: 0; display: flex; flex-direction: column; background: var(--wd-bg1); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); overflow: hidden; }
 .wd-org-pool .wd-left-tools { padding: 0 var(--wd-s-2) var(--wd-s-u6); }
 .wd-org-pool .wd-left-tools .wd-input { flex: 1 1 100%; min-width: 0; }
 .wd-org-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 var(--wd-s-u6) var(--wd-s-u10); }

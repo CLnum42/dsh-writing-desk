@@ -29,7 +29,7 @@
       const focusRight = S.ui.focusMode && S.ui.focusPane === 'right'
       // 宽屏：助手接管右栏的同一个位置（不再在右栏右边再开一栏）
       const awDock = assistantV2DockedRail()
-      return h('div', { class: 'wd-ws' + (S.ui.focusMode ? ' focus' : '') },
+      return h('div', { class: 'wd-ws write' + (S.ui.focusMode ? ' focus' : '') },
         showLeft ? [renderOutlinePane(), renderPaneSplitter('left')] : renderRail('left'),
         h('div', { class: 'wd-center', 'data-region': 'center' }, renderEditorPane(), renderNotePeekDrawer()),
         awDock ? [renderPaneSplitter('ai'), renderAssistantV2DockPane()] : (showRight ? [renderPaneSplitter('right'), (S.ui.dockNote || S.ui.dockChat) ? renderDockPane() : renderMaterialsPane()] : renderRail('right')),

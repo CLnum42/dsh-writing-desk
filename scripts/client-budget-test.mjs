@@ -79,7 +79,7 @@ const factorySrc = `
   ${body}
   return {
     S, h,
-    solveWidthBudget, applyWidthBudget, resetPaneBudget, paneWidthPx, paperFloor, sbBudgetWidth, paperPadPx, scrollPadPx,
+    solveWidthBudget, applyWidthBudget, resetPaneBudget, paneWidthPx, paperFloor, sbBudgetWidth, paperPadPx, scrollPadPx, shellChromeX,
     setRoot(el) { rootEl = el },
     get paneFit() { return S.transient.paneFit },
     get budgetAuto() { return S.transient.budgetAuto },
@@ -104,6 +104,12 @@ const RAIL = 30        // 收起的侧栏竖轨宽度
 const SCROLL_PAD = 28  // .wd-paper-scroll 左右内边距
 const padOf = W => (W < 760 ? 18 : W < 940 ? 28 : 56)
 const FLOOR = W => 480 + 2 * padOf(W) + SCROLL_PAD // 纸面列宽下限 = 行宽 480 + 两侧纸面内边距 + 滚动区内边距
+const SHELL = (W, left, right) => { // 卡片外壳横向占用：画布左右留白 + 栏间距（与 01d / 19i 同源）
+  const narrow = W < 940
+  const pad = narrow ? 8 : 12
+  const gap = narrow ? 8 : 10
+  return 2 * pad + ((left ? 2 : 1) + (right ? 2 : 1)) * gap
+}
 
 const ch1 = { id: 'c1', title: '一、引言', draft: '这是已经写好的正文。\n\n第二段。', storyboard: [] }
 const ch2 = { id: 'c2', title: '二、方法', draft: '', storyboard: [] }
@@ -134,10 +140,11 @@ function at(W, { chapterId = 'c1' } = {}) {
   const rw = client.paneWidthPx('right')
   const railL = S.ui.leftOpen ? 0 : RAIL
   const railR = S.ui.rightOpen ? 0 : RAIL
-  const col = W - (S.ui.leftOpen ? lw : 0) - (S.ui.rightOpen ? rw : 0) - railL - railR - SCROLL_PAD
+  const chrome = client.shellChromeX(W, S.ui.leftOpen, S.ui.rightOpen)
+  const col = W - (S.ui.leftOpen ? lw : 0) - (S.ui.rightOpen ? rw : 0) - railL - railR - chrome - SCROLL_PAD
   const line = col - 2 * padOf(W)
   return {
-    changed, paper: col, line, chars: Math.floor(line / 16), pad: padOf(W), floor: client.paperFloor(W),
+    changed, paper: col, line, chars: Math.floor(line / 16), pad: padOf(W), floor: client.paperFloor(W), chrome,
     left: S.ui.leftOpen, right: S.ui.rightOpen, lw, rw, fitL: client.paneFit.left, fitR: client.paneFit.right,
     leftAuto: client.budgetAuto.left, rightAuto: client.budgetAuto.right,
   }
@@ -150,67 +157,73 @@ function at(W, { chapterId = 'c1' } = {}) {
     [client.paperFloor(1400), client.paperFloor(930), client.paperFloor(700)])
   check('纸面内边距兜底档位与 CSS 一致（常规 56 / ≤940 28 / ≤760 18），滚动区内边距兜底 28',
     client.paperPadPx(1400) === 56 && client.paperPadPx(930) === 28 && client.paperPadPx(700) === 18 && client.scrollPadPx() === 28)
+  check('卡片外壳横向占用与 CSS 同源：三栏全开 64 / 收右栏 54 / 两侧全收 32（窄窗降为 8px 节奏）',
+    client.shellChromeX(1400, true, true) === 64 && client.shellChromeX(1155, true, false) === 54 && client.shellChromeX(700, false, false) === 32
+      && client.shellChromeX(930, true, false) === 40 && client.shellChromeX(700, false, false) === SHELL(700, false, false),
+    [client.shellChromeX(1400, true, true), client.shellChromeX(930, true, false), client.shellChromeX(700, false, false)])
 }
 
 /* ── 1) 宽屏：什么都不动 ── */
 {
   const r = at(1400)
   check('1400：三栏全开、不压缩', r.left && r.right && r.lw === 260 && r.rw === 320, r)
-  check('1400：纸面列宽 792、正文行宽 680（约 42 字/行）', r.paper === 1400 - 260 - 320 - 28 && r.line === 680 && r.line >= 480, r)
+  check('1400：纸面列宽 728、正文行宽 616（约 38 字/行；外壳留白 64 不再挤占正文）',
+    r.paper === 1400 - 260 - 320 - SHELL(1400, true, true) - 28 && r.line === 616 && r.line >= 480, r)
 }
 
 /* ── 2) 常见的 1440 窗口 + 宿主侧栏（插件区 1155 / 1129）：三栏仍开，只压窄右栏把行宽留在 480 ── */
 {
   const r = at(1155)
-  check('1155：三栏全开，右栏被临时压窄到 275', r.left && r.right && r.lw === 260 && r.rw === 275 && r.fitR === 275 && r.fitL === 0, r)
+  check('1155：三栏全开，右栏压到 230（fit），大纲栏临时压窄到 241——先保正文 480', r.left && r.right && r.lw === 241 && r.rw === 230 && r.fitR === 230 && r.fitL === 241, r)
   check('1155：正文行宽 = 480（30 字/行），纸面列宽 592', r.line === 480 && r.paper === 592, r)
   const r2 = at(1129)
-  check('1129：右栏压到 249，行宽仍 480', r2.left && r2.right && r2.lw === 260 && r2.rw === 249 && r2.line === 480, r2)
+  check('1129：右栏 230、大纲栏压到 215，行宽仍 480', r2.left && r2.right && r2.lw === 215 && r2.rw === 230 && r2.line === 480, r2)
   const r0 = at(1200)
-  check('1200：刚好放下——不压不关，行宽 480', r0.left && r0.right && r0.lw === 260 && r0.rw === 320 && r0.fitR === 0 && r0.line === 480, r0)
+  check('1200：三栏全开，只压右栏到 256，行宽 480', r0.left && r0.right && r0.lw === 260 && r0.rw === 256 && r0.fitR === 256 && r0.line === 480, r0)
 }
 
-/* ── 3) 两侧栏同时压窄（先压右栏、再压左栏） ── */
+/* ── 3) 外壳留白计入后：压到下限仍放不下 → 收材料栏（留 30px 竖轨）、保留大纲栏 ── */
 {
   const r = at(1050)
-  check('1050：两侧栏仍开，右栏 230、大纲栏 200', r.left && r.right && r.lw === 200 && r.rw === 230 && r.fitL === 200 && r.fitR === 230, r)
-  check('1050：正文行宽 = 480，纸面列宽 592', r.line === 480 && r.paper === 592, r)
+  check('1050：右栏自动收起，大纲栏保持 260', r.left && !r.right && r.lw === 260 && r.fitL === 0 && r.fitR === 0, r)
+  check('1050：正文行宽 566 ≥ 480，纸面列宽 678（收材料栏后有余量，不再硬压两侧）', r.line === 566 && r.paper === 678, r)
   check('1050：压缩不写偏好（S.ui 宽度不变）', S.ui.outlineWidth === 260 && S.ui.rightWidth === 320, [S.ui.outlineWidth, S.ui.rightWidth])
-  check('1050：auto 让位不标记为「自动收起」', !r.leftAuto && !r.rightAuto, [r.leftAuto, r.rightAuto])
+  check('1050：auto 让位不标记为「自动收起」大纲栏，只标记材料栏', !r.leftAuto && r.rightAuto, [r.leftAuto, r.rightAuto])
 }
 
-/* ── 4) 压到下限还差一点 → 收材料栏（留 30px 竖轨）、保留大纲栏 ── */
+/* ── 4) 960：材料栏收起后，大纲栏临时压窄守住 480 ── */
 {
   const r = at(960)
-  check('960：收材料栏、大纲栏保持偏好宽度 260', r.left && !r.right && r.lw === 260 && r.rw === 320, r)
-  check('960：正文行宽 530 ≥ 480（纸面列宽 642 减去纸面内边距）', r.line === 960 - 260 - RAIL - SCROLL_PAD - 2 * 56 && r.line >= 480, r)
+  check('960：收材料栏，大纲栏临时压窄到 256', r.left && !r.right && r.lw === 256 && r.rw === 320, r)
+  check('960：正文行宽 480（960 − 256 − 竖轨 30 − 外壳 54 − 滚动 28 − 纸面内边距 112）', r.line === 480 && r.paper === 592, r)
   check('960：材料栏记为自动收起（宽度回来时要恢复）', r.rightAuto === true, r.rightAuto)
 }
 
 /* ── 5) 930 / 900：窄窗内边距降档（28），行宽仍 ≥ 26 字/行 ── */
 {
   const r = at(930)
-  check('930：右栏收成竖轨、大纲栏保留，正文 ≥ 26 字/行（实测约 34 字/行）', !r.right && r.left && r.chars >= 26 && r.line >= 480, r)
-  check('930：纸面内边距按窄窗档 28（不是 56）', r.pad === 28 && r.line === 930 - 260 - RAIL - SCROLL_PAD - 56, r)
+  check('930：右栏收成竖轨、大纲栏保留，正文 ≥ 26 字/行（实测约 32 字/行）', !r.right && r.left && r.chars >= 26 && r.line >= 480, r)
+  check('930：纸面内边距按窄窗档 28（不是 56），外壳也切到窄窗 8px 档', r.pad === 28 && r.chrome === 40 && r.line === 930 - 260 - RAIL - 40 - SCROLL_PAD - 56, r)
   const r2 = at(900)
-  check('900：右栏收成竖轨、大纲栏保留，行宽 ≥ 480', !r2.right && r2.left && r2.lw === 260 && r2.line === 526, r2)
+  check('900：右栏收成竖轨、大纲栏保留，行宽 486 ≥ 480', !r2.right && r2.left && r2.lw === 260 && r2.line === 486, r2)
 }
 
-/* ── 6) 850 / 800：大纲栏也被临时压窄，行宽守住 480 ── */
+/* ── 6) 850 / 800：850 临时压窄大纲栏，800 连大纲栏也收成竖轨 ── */
 {
   const r = at(850)
-  check('850：大纲栏压到 256、右栏收成竖轨，行宽 480', r.left && !r.right && r.lw === 256 && r.fitL === 256 && r.line === 480, r)
+  check('850：大纲栏压到 216、右栏收成竖轨，行宽 480', r.left && !r.right && r.lw === 216 && r.fitL === 216 && r.line === 480, r)
   const r2 = at(800)
-  check('800：大纲栏压到 206（不低于 fit 200），行宽 480', r2.left && !r2.right && r2.lw === 206 && r2.line === 480, r2)
+  check('800：大纲栏也收成竖轨，正文 ≥ 22 字/行（实测约 39 字/行）', !r2.left && !r2.right && r2.chars >= 22 && r2.line >= 480, r2)
+  check('800：两侧都记为自动收起', r2.leftAuto && r2.rightAuto, [r2.leftAuto, r2.rightAuto])
 }
 
 /* ── 7) 760 / 700：两侧栏都收成竖轨，行宽仍 ≥ 22 字/行 ── */
 {
   const r = at(760)
   check('760：左右栏自动收成竖轨', !r.left && !r.right, r)
-  check('760：正文 ≥ 22 字/行（实测约 38 字/行）', r.chars >= 22 && r.line === 760 - 2 * RAIL - SCROLL_PAD - 2 * 28, r)
+  check('760：正文 ≥ 22 字/行（实测约 36 字/行）', r.chars >= 22 && r.line === 760 - 2 * RAIL - SHELL(760, false, false) - SCROLL_PAD - 2 * 28, r)
   const r2 = at(700)
-  check('700：两侧栏都收、行宽 ≥ 22 字/行，纸面内边距降到 18', !r2.left && !r2.right && r2.chars >= 22 && r2.pad === 18 && r2.line === 700 - 2 * RAIL - SCROLL_PAD - 36, r2)
+  check('700：两侧栏都收、行宽 ≥ 22 字/行（实测约 34 字/行），纸面内边距降到 18', !r2.left && !r2.right && r2.chars >= 22 && r2.pad === 18 && r2.line === 700 - 2 * RAIL - SHELL(700, false, false) - SCROLL_PAD - 36, r2)
   check('700：两侧栏都记为自动收起（宽度回来时要恢复）', r2.leftAuto && r2.rightAuto, [r2.leftAuto, r2.rightAuto])
 }
 
@@ -237,7 +250,7 @@ function at(W, { chapterId = 'c1' } = {}) {
   S.ui.rightOpen = true
   client.resetPaneBudget()
   client.applyWidthBudget()
-  check('1050：两侧栏压窄（200 / 230）、右栏不收起', client.paneWidthPx('left') === 200 && client.paneWidthPx('right') === 230 && S.ui.rightOpen === true, client.paneFit)
+  check('1050：右栏自动收起、大纲栏保持 260（不再临时压窄两侧）', client.paneWidthPx('left') === 260 && S.ui.rightOpen === false && client.paneFit.left === 0, client.paneFit)
   const again = client.applyWidthBudget()
   check('几何没变：不重复判定', again === false)
 }

@@ -7953,9 +7953,9 @@ function cardsBeforeProjects(home) {
     const dock0 = host.querySelector('.wd-ws .wd-aw-layer.is-pane')
     check('B1-1：助手栏独立宽度区间 320–720、默认 420（与右栏 280–480 分开）',
       !!AI && AI.min === 320 && AI.max === 720 && AI.def === 420 && AI.fit === 300 && client.aiWidthPref() === 420, AI)
-    // 第二批 2.2 起预算按正文行宽求解：1200 宽下助手栏被自动压窄到 320（左栏 260 + 纸面列 592 + 横轨 28 = 1200），偏好仍是 420
-    check('B1-1：停靠形态用 .wd-split-ai（不再用 .wd-split-right），1200 宽下自动压窄到 320px（偏好 420）',
-      !!dock0 && dock0.style.width === '320px' && client.aiWidthPref() === 420 && !!host.querySelector('.wd-ws .wd-split-ai') && !host.querySelector('.wd-ws .wd-split-right'),
+    // 预算按正文行宽求解：1200 宽下外壳留白 64 先计入，助手栏压到 fit 下限 300、大纲栏压到 216（左栏 216 + 助手 300 + 外壳 64 + 纸面列 592 + 滚轨 28 = 1200），偏好仍是 420
+    check('B1-1：停靠形态用 .wd-split-ai（不再用 .wd-split-right），1200 宽下自动压窄到 300px（偏好 420）',
+      !!dock0 && dock0.style.width === '300px' && client.aiWidthPref() === 420 && !!host.querySelector('.wd-ws .wd-split-ai') && !host.querySelector('.wd-ws .wd-split-right'),
       { w: dock0 && dock0.style.width, ai: !!host.querySelector('.wd-ws .wd-split-ai'), right: !!host.querySelector('.wd-ws .wd-split-right') })
     const origAdd = win.addEventListener, origRemove = win.removeEventListener
     const wls = {}
@@ -7971,25 +7971,25 @@ function cardsBeforeProjects(home) {
       wsEl.getBoundingClientRect = () => ({ top: 0, left: 0, bottom: 800, right: 1400, width: 1400, height: 800 })
       const sp = host.querySelector('.wd-ws .wd-split-ai')
       fire(sp, 'pointerdown', { button: 0, pointerId: 1 })
-      // 1400 宽下拖动上限 = 1400 − 左栏 260 − 纸面列下限 620 = 520（预算计入纸面内边距与滚动区内边距）
+      // 1400 宽下拖动上限 = 1400 − 左栏 260 − 卡片外壳 64 − 纸面列下限 620 = 456（预算计入纸面内边距、滚动区内边距与外壳留白）
       fire(host.querySelector('.wd-ws .wd-split-ai'), 'pointerdown', { button: 0, pointerId: 1 })
       wfire('pointermove', { clientX: 1400 - 650 })
       wfire('pointerup', { clientX: 1400 - 650 })
       await sleep(10)
-      check('B1-1：拖动 ai 分隔条不会把正文压到行宽下限以下（拖到 650 被夹到 520）、偏好写入 localStorage（aiWidth）',
-        client.aiWidthPref() === 520 && localStorage.getItem('writing-desk:ai-width') === '520'
-          && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '520px'
+      check('B1-1：拖动 ai 分隔条不会把正文压到行宽下限以下（拖到 650 被夹到 456）、偏好写入 localStorage（aiWidth）',
+        client.aiWidthPref() === 456 && localStorage.getItem('writing-desk:ai-width') === '456'
+          && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '456px'
           && !!host.querySelector('.wd-ws .wd-split-ai'),
         { pref: client.aiWidthPref(), w: host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width, ls: localStorage.getItem('writing-desk:ai-width') })
       fire(host.querySelector('.wd-ws .wd-split-ai'), 'keydown', { key: 'ArrowRight', shiftKey: false })
       await sleep(10)
-      check('B1-1：分隔条键盘 → 窄 16px（520 → 504）',
-        client.aiWidthPref() === 504 && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '504px',
+      check('B1-1：分隔条键盘 → 窄 16px（456 → 440）',
+        client.aiWidthPref() === 440 && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '440px',
         { pref: client.aiWidthPref(), w: host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width })
       fire(host.querySelector('.wd-ws .wd-split-ai'), 'keydown', { key: 'ArrowLeft', shiftKey: true })
       await sleep(10)
-      check('B1-1：分隔条键盘 Shift+← 加 64px（504 → 568，受纸面预算夹到 520）',
-        client.aiWidthPref() === 568 && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '520px',
+      check('B1-1：分隔条键盘 Shift+← 加 64px（440 → 504，受纸面预算夹到 456）',
+        client.aiWidthPref() === 504 && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '456px',
         { pref: client.aiWidthPref(), w: host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width })
       fire(host.querySelector('.wd-ws .wd-split-ai'), 'keydown', { key: 'Home' })
       await sleep(10)
@@ -7999,13 +7999,13 @@ function cardsBeforeProjects(home) {
       client.setAiWidth(900)
       check('B1-1：偏好可存到覆盖层上限 920，但停靠形态渲染宽夹在 720', client.aiWidthPref() === 900 && client.aiPaneWidthPx() === 720, { pref: client.aiWidthPref(), px: client.aiPaneWidthPx() })
       client.setAiWidth(420)
-      // 窗口变窄：纸面预算先压助手栏到 fit 下限 300，再压大纲栏（1150：260 + 300 + 620 = 1180 > 1150 → 大纲栏 230），不写偏好
+      // 窗口变窄：外壳 64 + 助手栏 fit 300 + 大纲栏 fit 200 + 纸面列 592 + 滚轨 28 = 1184 > 1150 → 助手栏不可收，自动收起大纲栏、助手栏保持偏好 420，不写偏好
       host.clientWidth = 1150
       client.render(); await sleep(10)
       const fitLayer = host.querySelector('.wd-ws .wd-aw-layer.is-pane')
-      check('B1-1：窗口变窄先自动压窄助手栏（1150 → 300px，fit 下限）、不写偏好',
-        !!fitLayer && fitLayer.style.width === '300px' && client.aiWidthPref() === 420 && S.transient.paneFit.left === 230,
-        { w: fitLayer && fitLayer.style.width, pref: client.aiWidthPref(), lw: S.transient.paneFit.left })
+      check('B1-1：窗口变窄到 1150 时优先自动收起大纲栏，助手栏保持偏好 420px、不写偏好',
+        !!fitLayer && fitLayer.style.width === '420px' && client.aiWidthPref() === 420 && S.ui.leftOpen === false && S.transient.budgetAuto.left === true,
+        { w: fitLayer && fitLayer.style.width, pref: client.aiWidthPref(), leftOpen: S.ui.leftOpen, leftAuto: S.transient.budgetAuto.left })
       host.clientWidth = 1400
       client.render(); await sleep(10)
       check('B1-1：窗口恢复后助手栏回到偏好 420px',
@@ -8021,8 +8021,8 @@ function cardsBeforeProjects(home) {
       client.toggleAssistantV2(); await sleep(10)
       host.clientWidth = 1200
       client.render(); await sleep(10)
-      check('B1-1：重开助手仍用停靠 + ai 分隔条，1200 宽下自动压窄到 320px（偏好 420）',
-        !!host.querySelector('.wd-ws .wd-aw-layer.is-pane') && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '320px'
+      check('B1-1：重开助手仍用停靠 + ai 分隔条，1200 宽下自动压窄到 300px（偏好 420）',
+        !!host.querySelector('.wd-ws .wd-aw-layer.is-pane') && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '300px'
           && client.aiWidthPref() === 420 && !!host.querySelector('.wd-ws .wd-split-ai'),
         { w: host.querySelector('.wd-ws .wd-aw-layer.is-pane') && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width })
     } finally { win.addEventListener = origAdd; win.removeEventListener = origRemove }
