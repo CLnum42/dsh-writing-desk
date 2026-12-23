@@ -7958,6 +7958,15 @@ function cardsBeforeProjects(home) {
   check('命令面板「新建章节」：大纲末尾加一章、选中它并切到 ② 大纲',
     (S.data.outline || []).length === outLen0 + 1 && !!outLast0 && S.ui.selectedChapterId === outLast0.id && S.ui.mode === 'library' && S.ui.noteView === 'board',
     { len: (S.data.outline || []).length, sel: S.ui.selectedChapterId, mode: S.ui.mode, nv: S.ui.noteView })
+  // 新建章节默认目标字数：应用设置 defaultChapterTarget 生效
+  const oldDefTarget0 = client.appPref('defaultChapterTarget', 0)
+  client.saveAppPrefs({ defaultChapterTarget: 1500 })
+  await newChapCmd0.run(); await sleep(30)
+  const outTarget0 = S.data.outline[S.data.outline.length - 1]
+  check('新建章节默认目标字数：应用设置 defaultChapterTarget 写入新章节 targetWords',
+    !!outTarget0 && outTarget0.targetWords === 1500, outTarget0 && outTarget0.targetWords)
+  S.data.outline.pop()
+  client.saveAppPrefs({ defaultChapterTarget: oldDefTarget0 })
   S.data.outline.pop()
   S.data.notes = S.data.notes.filter(n => n.id !== 'n_rail_yield')
   S.ui.dockNote = oldDock; S.ui.libDetail = oldDetail; S.ui.libTab = oldTab; S.ui.noteView = oldNoteView; S.ui.mode = oldMode; S.ui.selectedChapterId = oldSel
@@ -8912,6 +8921,37 @@ function cardsBeforeProjects(home) {
     { hasBtn: !!poolOpenR9, body: openCallR9b && openCallR9b.body, detail: S.ui.libDetail })
   S.ui.libTab = oldTabR9; S.ui.noteView = oldViewR9; S.ui.libDetail = oldDetailR9; S.ui.noteScope = oldScopeR9
   client.render()
+}
+
+/* ── 导出默认偏好：应用设置里的默认格式 / 范围 / 目录 / 页码在导出弹窗真实生效 ── */
+{
+  const prevPrefs = {
+    exportFormat: client.appPref('exportFormat', 'docx'),
+    exportScope: client.appPref('exportScope', 'all'),
+    exportToc: client.appPref('exportToc', true),
+    exportPageNumbers: client.appPref('exportPageNumbers', true),
+  }
+  const prevProject = S.data.project
+  const prevOutline = S.data.outline
+  const prevSelected = S.ui.selectedChapterId
+  const prevMode = S.ui.mode
+  if (!S.data.project) S.data.project = { id: 'p1', name: '导出默认测试', meta: {}, citationStyle: 'gb7714', styleProfile: { basedOn: 'zh-journal-gb7714' } }
+  if (!S.data.outline || !S.data.outline.length) S.data.outline = [{ id: 'c_exp_default', title: '第一章', requirement: '', plan: '', targetWords: 0, gist: '', draft: '正文', noteIds: [], fileIds: [], refKeys: [], children: [] }]
+  S.ui.selectedChapterId = S.data.outline[0].id
+  client.saveAppPrefs({ exportFormat: 'md', exportScope: 'current', exportToc: false, exportPageNumbers: false })
+  client.openExportModal({}); await sleep(20)
+  const expModal3 = doc.body.querySelector('.wd-modal')
+  const primaryBtn3 = expModal3 && expModal3.querySelector('.wd-btn-primary[data-export-default-format="md"]')
+  const scopeSeg3 = expModal3 && expModal3.querySelector('.wd-seg[aria-label="导出范围"] .wd-seg-btn.on')
+  const cbs3 = expModal3 ? Array.from(expModal3.querySelectorAll('input')).filter(el => el.type === 'checkbox') : []
+  check('导出默认偏好：默认格式 / 范围 / 目录 / 页码在导出弹窗生效',
+    !!primaryBtn3 && client.appPref('exportFormat', '') === 'md'
+      && !!scopeSeg3 && textOf(scopeSeg3) === '当前章节'
+      && cbs3.length >= 3 && cbs3[0].checked === true && cbs3[1].checked === false && cbs3[2].checked === false,
+    { primary: !!primaryBtn3, scope: scopeSeg3 && textOf(scopeSeg3), cbs: cbs3.map(c => c.checked) })
+  client.closeModal(true); await sleep(5)
+  client.saveAppPrefs({ ...prevPrefs })
+  S.data.project = prevProject; S.data.outline = prevOutline; S.ui.selectedChapterId = prevSelected; S.ui.mode = prevMode
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)
