@@ -347,6 +347,17 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
       && /const undoToast = \(\) => \(\{ duration: 9000, action: \{ label: '撤销'/.test(read('15-actions-ai.js'))
       && /before-generate-empty/.test(fs.readFileSync(path.join(root, 'src', 'versions.js'), 'utf8'))
       && /generate\|generate-empty/.test(read('19f-render-history.js')))
+  // 2026-12-23 真机复核：撤销 AI 应用后界面仍是修改后的文字（局部重绘保留旧 ProseMirror 实例）；
+  // 新建章节立刻挂富文本时 GET /doc 404 被误判为编辑器失败、掉落纯文本回退（AI 写入后 ⌘Z 失效）。
+  check('真机复核 1.2：撤销 AI 应用前先释放已挂载的富文本实例，重绘后按恢复内容重新挂载',
+    /const liveEds = S\.transient\.richChapterEditors/.test(read('15-actions-ai.js'))
+      && /for \(const en of Array\.from\(liveEds\.values\(\)\)\) \{ if \(en && en\.handle\) releaseRichEditorHandle\(en\.handle\) \}/.test(read('15-actions-ai.js')))
+  check('真机复核 1.2：新建章节首挂富文本遇到 GET /doc 404 时按内存草稿惰性建 doc 继续挂载，不掉进纯文本回退',
+    /if \(e && e\.status === 404\)/.test(read('19u1-rich-chapter.js'))
+      && /chapter\.doc = normalizeRichDoc\(markdownToRichDoc\(String\(chapter\.draft \|\| ''\)\)\)/.test(read('19u1-rich-chapter.js')))
+  check('真机复核 1.2：局部重绘保留富文本实例时同步章节标题输入框（大纲改名后纸面标题不停在旧名）',
+    /const titleInp = curHit && pr\.wrap && pr\.wrap\.querySelector \? pr\.wrap\.querySelector\('\.wd-chapter-title-editor'\) : null/.test(read('20-render-root.js'))
+      && /titleInp\.value = String\(curHit\.node\.title \|\| ''\)/.test(read('20-render-root.js')))
 
   // 第二批 · 正文在任何宽度、动作后可写
   check('第二批 2.1：中栏局部重绘把保留实例的工具条重新挂回新槽位并重绘，尺寸监听可重新接入',

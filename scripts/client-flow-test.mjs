@@ -1877,6 +1877,30 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     if (emptyUndoBtn) { fire(emptyUndoBtn, 'click', { target: emptyUndoBtn, currentTarget: emptyUndoBtn }); await sleep(50) }
     check('1.1 空章 replace：撤销后正文回到空', String(S.data.outline[0].children[0].draft || '') === '', S.data.outline[0].children[0].draft)
 
+    // 真机复核：撤销提示成功但界面正文仍是 AI 改后的文字——原因是局部重绘保留了正在用的 ProseMirror 实例。
+    // 恢复后必须先释放这些实例，重绘才会按恢复内容重新挂载。
+    let undoReleasedHandle = false
+    const fakeUndoHandle = {
+      view: { dom: new El('div') },
+      destroy() { undoReleasedHandle = true },
+      _wdOnRelease: () => { S.transient.richChapterEditors.delete('c1a') },
+    }
+    S.transient.richChapterEditors.set('c1a', { handle: fakeUndoHandle, mode: 'chapter', chapter: S.data.outline[0].children[0] })
+    S.data.outline[0].children[0].draft = ''
+    S.transient.preview = {
+      kind: 'generate', mode: 'draft', chapterId: 'c1a', chapterTitle: '研究背景', text: 'AI 第二次写入。', streaming: false, error: null,
+      issues: [], wordCount: 7, instruction: '', prev: null, showPrev: false, final: null, context: null, modelLabel: 'Mock Fast', diffView: 'split',
+    }
+    S.transient.previewMin = false
+    await client.applyPreview('replace')
+    await sleep(30)
+    const toastUndo2 = [...doc.body.querySelectorAll('.wd-toast')].reverse().find(t => textOf(t).includes('已写入本章草稿'))
+    const undoBtn2 = toastUndo2 ? toastUndo2.querySelector('.wd-toast-btn') : null
+    if (undoBtn2) { fire(undoBtn2, 'click', { target: undoBtn2, currentTarget: undoBtn2 }); await sleep(50) }
+    check('1.2 撤销恢复后释放已挂载富文本实例并回到空章（重绘按恢复内容重新挂载）',
+      undoReleasedHandle && !S.transient.richChapterEditors.has('c1a') && String(S.data.outline[0].children[0].draft || '') === '',
+      { released: undoReleasedHandle, stillMapped: S.transient.richChapterEditors.has('c1a'), draft: S.data.outline[0].children[0].draft })
+
     const prevVersionFail = server.versionFail
     server.versionFail = true
     S.data.outline[0].children[0].draft = ''

@@ -111,6 +111,13 @@
           try {
             newHost.appendChild(pr.wrap)
             pr.entry.host = newHost
+            // 保留的编辑器里还带着章节标题输入框（③ 单节挂在编辑器顶部）：大纲改名后局部重绘不会重建它，
+            // 按当前大纲同步标题值，避免纸面标题停在大纲改名前的旧名。
+            try {
+              const curHit = findChapter(S.data.outline || [], pr.cid)
+              const titleInp = curHit && pr.wrap && pr.wrap.querySelector ? pr.wrap.querySelector('.wd-chapter-title-editor') : null
+              if (titleInp && titleInp.value !== String(curHit.node.title || '')) titleInp.value = String(curHit.node.title || '')
+            } catch { /* ignore */ }
             // 局部重绘换掉了顶栏：把保留实例的工具条重新挂进新槽位并立即重绘（③ 单节 / 子树），
             // 再接入尺寸监听，让放不下的按钮照常收进「⋯」
             const tb = pr.entry.toolbar

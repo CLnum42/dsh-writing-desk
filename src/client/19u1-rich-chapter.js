@@ -26,8 +26,19 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
       reconcileRichChapterDoc(chapter)
     }
   } catch (e) {
-    failFallback()
-    return false
+    if (e && e.status === 404) {
+      // 刚新建、还没随大纲保存到服务端的章节：先按内存草稿惰性建 doc 继续挂富文本
+      // （保存时结构先 PUT /outline 落盘，再 PUT /doc）；不能当成编辑器失败而掉进纯文本回退。
+      try {
+        chapter.doc = normalizeRichDoc(markdownToRichDoc(String(chapter.draft || '')))
+      } catch {
+        failFallback()
+        return false
+      }
+    } else {
+      failFallback()
+      return false
+    }
   }
   if (!host.isConnected) return false
   const live = findChapter(S.data.outline || [], cid)
