@@ -6,6 +6,8 @@
  * - 客户端接线（设置页规范页签、④ 检查栏规范检查块、导出弹窗默认 Profile 与 Word 版式预览）。
  */
 import fs from 'node:fs'
+import { readEditorSource } from './editor-source.mjs'
+import { readClientSource } from './client-source.mjs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { STYLE_PRESETS, normalizeStyleProfile, normalizeStyleProfileLibrary, resolveStyleProfile, layoutTokens, extractStyleProfileHeuristics, styleProfileSummary } from '../src/shared/style-profiles.js'
@@ -150,7 +152,8 @@ const zhStyles = zhDoc.read('word/styles.xml').toString('utf8')
 check('中文期刊 Profile：宋体正文 / 黑体标题 / 1.5 倍行距 / 首行缩进 / 目录域', zhStyles.includes('w:eastAsia="宋体"') && zhStyles.includes('w:eastAsia="黑体"') && zhStyles.includes('w:line="360"') && zhDoc.read('word/document.xml').toString('utf8').includes('TOC \\o'))
 
 /* 6. 客户端接线（源码级） */
-const read = f => fs.readFileSync(path.join(root, 'src', 'client', f), 'utf8')
+const clientDir = path.join(root, 'src', 'client')
+const read = f => readClientSource(clientDir, f)
 const settings = read('18b-settings.js')
 const body = read('19r-body-flow.js')
 const exp = read('17-actions-export.js')
@@ -184,7 +187,7 @@ check('#16 收尾：服务端 adjacent 上下文按展开顺序取相邻章节�
 check('AI 抽屉：快捷任务保留结构化流程入口（④ 审读 / 笔记归类），大纲页不再挂 AI 规划 / 检查大纲入口（已收进助手任务）', aiChat.includes('is-action') && aiChat.includes("runManuscriptAudit()") && aiChat.includes("runNoteClassifySuggest()") && !aiChat.includes('runAiPlanForChapter') && !aiChat.includes('runOutlineAudit'))
 check('AI 对话笔记：保存时可勾选「同时关联到本章」并落盘章节 noteIds', aiChat.includes('aiAttachChapter') && aiChat.includes('aiDrawer.attachChapter') && aiChat.includes('hit.node.noteIds = [...ids, note.id]'))
 check('AI 对话笔记详情：来源 / 范围 / 模型 / 时间 / 上下文引用面板（只读，可点开章节与笔记）', detail.includes('noteAiChatSourceBlock') && detail.includes('aiChatSource') && detail.includes("r.kind === 'note' && r.id") && detail.includes("r.kind === 'chapter' && r.id") && detail.includes('AI 回答不是文献来源'))
-check('#4：单元格底色命令与菜单、表内 TSV 粘贴填充、表格复制 TSV 已接线', read('19ub-rich-tools.js').includes('table_bg_blue') && fs.readFileSync(path.join(root, 'src', 'editor', 'paste.js'), 'utf8').includes('fillTableFromPastedTable') && fs.readFileSync(path.join(root, 'src', 'editor', 'index.js'), 'utf8').includes('fragmentToTsv'))
+check('#4：单元格底色命令与菜单、表内 TSV 粘贴填充、表格复制 TSV 已接线', read('19ub-rich-tools.js').includes('table_bg_blue') && fs.readFileSync(path.join(root, 'src', 'editor', 'paste.js'), 'utf8').includes('fillTableFromPastedTable') && readEditorSource(root).includes('fragmentToTsv'))
 check('#4：表注与单元格引用已接线（表注菜单 / 表引用选择 / 表号偏移 / 交叉引用点击跳转 / 样式 / 回导）', read('19ub-rich-tools.js').includes('insertRichEditorTableNote') && read('19ub-rich-tools.js').includes('添加 / 编辑表注') && read('19ua-rich-pops.js').includes('collectProjectTableRefs()') && read('19ua-rich-pops.js').includes('表格（交叉引用）') && read('19u-rich-chapter.js').includes('data-tbl-offset') && read('19u-rich-chapter.js').includes('counterReset') && read('19u-rich-chapter.js').includes('onXrefClick') && read('20c-quick-jump.js').includes('function jumpToXrefTarget') && styles.includes('.wd-rd-tablenote') && styles.includes('.wd-caption-editor.is-tablenote') && styles.includes('.wd-rd-tablecap.is-xref-target') && fs.readFileSync(path.join(root, 'src', 'academic.js'), 'utf8').includes('tableSeqById') && fs.readFileSync(path.join(root, 'src', 'export-canonical.js'), 'utf8').includes('tablenoteMarker'))
 check('#6：data-flush 兼容补丁已移除', !mount.includes('data-flush') && !mount.includes("setAttribute('data-flush'") && !boardCss.includes('data-flush'))
 
@@ -213,7 +216,7 @@ check('#8 关于与诊断：版本 / 数据目录 / 诊断 JSON 复制下载 / �
   const mountSrc = read('21-mount.js')
   const rootSrc = read('20-render-root.js')
   const scSrc = read('20b-shortcuts.js')
-  const editorSrc = fs.readFileSync(path.join(root, 'src', 'editor', 'index.js'), 'utf8')
+  const editorSrc = readEditorSource(root)
   const mountRich = read('19t-rich-editor.js')
   check('#8 界面密度：偏好默认与解析 + lookTab 选项 + setUiDensity + data-density 应用与紧凑 CSS', stSrc.includes("uiDensity: 'comfortable'") && stSrc.includes("raw.uiDensity === 'compact'") && lookSrc.includes('appearanceDensity') === false && lookSrc.includes('lookDensity') && lookSrc.includes('setUiDensity(k)') && mountSrc.includes('function applyDensityDom') && mountSrc.includes('function setUiDensity') && rootSrc.includes('applyDensityDom()') && styles.includes('.wd-root[data-density="compact"]') && styles.includes('.wd-density-opt') && styles.includes('--wd-ctl-h: 24px'))
   check('#8 语言字段：设置中心去掉只有一个选项的假「界面语言」下拉（字段与偏好保留）', stSrc.includes("uiLanguage: 'zh-CN'") && !lookSrc.includes('appUiLanguageSel') && !lookSrc.includes('当前版本只提供简体中文界面'))

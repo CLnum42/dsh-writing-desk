@@ -11,12 +11,15 @@
 //
 // 运行：node scripts/client-flow-test.mjs
 import fs from 'node:fs'
+import { readClientSource } from './client-source.mjs'
+import { readEditorSource } from './editor-source.mjs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { sharedSources } from './shared-source.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const dir = path.join(root, 'src/client')
+const readClientFile = rel => readClientSource(dir, rel)
 const parts = fs.readdirSync(dir).filter(n => /^\d.*\.js$/.test(n)).sort().map(n => fs.readFileSync(path.join(dir, n), 'utf8').trimEnd() + '\n')
 const body = [...sharedSources(root), ...parts].join('\n')
 
@@ -2547,12 +2550,12 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
 
 /* ── 6.6) 右栏规划笔记拖入正文：整条笔记全文（按需取回）、落点提示与插入反馈 ── */
 {
-  const uSrc = fs.readFileSync(path.join(dir, '19u-rich-chapter.js'), 'utf8')
-  const matSrc = fs.readFileSync(path.join(dir, '14-actions-materials.js'), 'utf8')
-  const boardSrc = fs.readFileSync(path.join(dir, '19n-organize-board.js'), 'utf8')
-  const planRichSrc = fs.readFileSync(path.join(dir, '19na-board-plan-rich.js'), 'utf8')
-  const peekSrc = fs.readFileSync(path.join(dir, '14b-note-peek.js'), 'utf8')
-  const css = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
+  const uSrc = readClientFile('19u-rich-chapter.js')
+  const matSrc = readClientFile('14-actions-materials.js')
+  const boardSrc = readClientFile('19n-organize-board.js')
+  const planRichSrc = readClientFile('19na-board-plan-rich.js')
+  const peekSrc = readClientFile('14b-note-peek.js')
+  const css = readClientFile('01d-styles-paper-rich.js')
   check('拖拽载荷允许 copyMove，行内笔记链接拖出时保留整条笔记正文 text/plain',
     (/startMaterialDrag\(e, 'note', n, \{ effectAllowed: 'copyMove' \}\)/.test(boardSrc) || /startMaterialDrag\(e, 'note', n, \{ effectAllowed: 'copyMove' \}\)/.test(planRichSrc))
       && /e\.dataTransfer\.effectAllowed = \(opts && opts\.effectAllowed\) \|\| 'copy'/.test(matSrc))
@@ -2565,13 +2568,13 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('编辑框拖拽落点样式与提示气泡样式齐全',
     /\.wd-drop-hint\s*\{/.test(css) && /\.wd-rich-pm\.is-material-drop\s*\{/.test(css) && /is-material-just-dropped/.test(css))
   check('笔记插入正文统一为「笔记全文」：阅读区按钮 / 详情按钮不再叫「插入摘录」，且不截断 200 字',
-    !/插入摘录/.test(peekSrc) && /插入笔记全文/.test(peekSrc) && /插入笔记全文/.test(fs.readFileSync(path.join(dir, '19g-render-lib-detail.js'), 'utf8'))
+    !/插入摘录/.test(peekSrc) && /插入笔记全文/.test(peekSrc) && /插入笔记全文/.test(readClientFile('19g-render-lib-detail.js'))
       && !/\.slice\(0, 200\)/.test(peekSrc))
 }
 
 /* ── 7) 引用卡片前缀/后缀空白：保留「参见 」的尾空格，避免预览与正文粘连 ── */
 {
-  const popSrc = fs.readFileSync(path.join(dir, '19ua-rich-pops.js'), 'utf8')
+  const popSrc = readClientFile('19ua-rich-pops.js')
   check('引用卡片不再 trim 掉前缀末尾空格（如「参见 」）', !/String\(prefixIn\.value \|\| ''\)\.trim\(\)/.test(popSrc))
   check('引用卡片预览与插入都仅去掉前缀开头空白', (popSrc.match(/String\(prefixIn\.value \|\| ''\)\.replace\(\/\^\\s\+\/, ''\)/g) || []).length === 2)
   check('引用卡片预览与插入都仅去掉后缀末尾空白', (popSrc.match(/String\(suffixIn\.value \|\| ''\)\.replace\(\/\\s\+\$\/, ''\)/g) || []).length === 2)
@@ -2745,11 +2748,11 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   findApi.close()
   findWrap.remove()
 
-  const richCss = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
-  const toolsSrc = fs.readFileSync(path.join(dir, '19ub-rich-tools.js'), 'utf8')
-  const chromeSrc = fs.readFileSync(path.join(dir, '19q-editor-chrome.js'), 'utf8')
-  const editorSrc = fs.readFileSync(path.join(dir, '19c-render-editor.js'), 'utf8')
-  const bodySrc = fs.readFileSync(path.join(dir, '19r-body-flow.js'), 'utf8')
+  const richCss = readClientFile('01d-styles-paper-rich.js')
+  const toolsSrc = readClientFile('19ub-rich-tools.js')
+  const chromeSrc = readClientFile('19q-editor-chrome.js')
+  const editorSrc = readClientFile('19c-render-editor.js')
+  const bodySrc = readClientFile('19r-body-flow.js')
   check('章节页与全文页共用同一套编辑器外框模块（buildDocTopbar / buildEditorFoot），旧提交状态 Chip 已清理',
     /function buildDocTopbar\(/.test(chromeSrc) && /function buildEditorFoot\(/.test(chromeSrc)
       && !/buildDocCommitChip|syncDocCommitChip|statusEl|wd-commit-state/.test(chromeSrc)
@@ -2760,23 +2763,23 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /renderBodySurface\(node, \{ subtree: true \}\)/.test(bodySrc)
       && /function renderFlowHeading\(/.test(bodySrc)
       && /renderChapterSubtreeFlow\(chapter\)/.test(editorSrc)
-      && /function scheduleRichSubtreeMount\(/.test(fs.readFileSync(path.join(dir, '19u-rich-chapter.js'), 'utf8'))
-      && /preservedRich\.push/.test(fs.readFileSync(path.join(dir, '20-render-root.js'), 'utf8'))
+      && /function scheduleRichSubtreeMount\(/.test(readClientFile('19u-rich-chapter.js'))
+      && /preservedRich\.push/.test(readClientFile('20-render-root.js'))
       && /class: 'wd-paper wd-paper-subtree'/.test(bodySrc))
-  const uSrc = fs.readFileSync(path.join(dir, '19u-rich-chapter.js'), 'utf8')
-  const materialsSrc = fs.readFileSync(path.join(dir, '14-actions-materials.js'), 'utf8')
+  const uSrc = readClientFile('19u-rich-chapter.js')
+  const materialsSrc = readClientFile('14-actions-materials.js')
   const richSrc = fs.readFileSync(path.join(dir, '../shared/rich-text.js'), 'utf8')
   check('右栏拖入文献 / 笔记在富文本 drop 中直接拦截：文献插入 citation 节点，笔记只插纯文字段落',
     /function richHandleForMaterial\(/.test(uSrc)
       && /insertRichEditorMarker\(handle, 'citation'/.test(uSrc)
       && /insertRichEditorPlainText\(handle, plain, pos\)/.test(uSrc)
-      && /function insertRichEditorPlainText\(/.test(fs.readFileSync(path.join(dir, '19t-rich-editor.js'), 'utf8'))
+      && /function insertRichEditorPlainText\(/.test(readClientFile('19t-rich-editor.js'))
       && !/\n> 【摘录 ·/.test(materialsSrc)
       && /richExpandLegacyMarkers/.test(richSrc))
   check('章节顶部不再渲染章节路径提示，顶栏状态提示条代码与样式已清理',
     !/wd-chapter-path/.test(editorSrc) && !/statusEl|wd-commit-state/.test(editorSrc)
       && !/statusEl|wd-commit-state/.test(bodySrc)
-      && !/wd-commit-state/.test(fs.readFileSync(path.join(dir, '01b-styles-panels.js'), 'utf8')))
+      && !/wd-commit-state/.test(readClientFile('01b-styles-panels.js')))
   check('工具栏样式强制单行不换行，顶行历史按钮 / 激活 / 菜单样式齐全',
     /\.wd-rich-cmd-toolbar\s*\{[^}]*flex-wrap:\s*nowrap/.test(richCss)
       && /\.wd-history-bar\s*\{/.test(richCss)
@@ -2803,7 +2806,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /moreBtn\.setAttribute\('data-rich-action', 'more'\)/.test(toolsSrc)
       && /moreBtn\.setAttribute\('aria-haspopup', 'menu'\)/.test(toolsSrc)
       && /refBtn\.setAttribute\('aria-haspopup', 'listbox'\)/.test(toolsSrc)
-      && /anchorEl\.setAttribute\('aria-expanded', 'true'\)/.test(fs.readFileSync(path.join(dir, '19ua-rich-pops.js'), 'utf8')))
+      && /anchorEl\.setAttribute\('aria-expanded', 'true'\)/.test(readClientFile('19ua-rich-pops.js')))
 }
 
 /* ── 笔记卡片：内容优先、来源次要、AI 摘要按需 ── */
@@ -2867,13 +2870,13 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const staleAiNote = { ...aiNote, updatedAt: '2026-12-19T10:00:00Z' }
   check('笔记内容改过之后旧摘要标记为待更新', client.noteAiSummaryStale(staleAiNote) === true)
 
-  const listSrc = fs.readFileSync(path.join(dir, '19e-render-library.js'), 'utf8')
-  const boardSrc = fs.readFileSync(path.join(dir, '19n-organize-board.js'), 'utf8')
-  const matSrc = fs.readFileSync(path.join(dir, '19d-render-materials.js'), 'utf8')
-  const peekSrc = fs.readFileSync(path.join(dir, '14b-note-peek.js'), 'utf8')
-  const detailSrc = fs.readFileSync(path.join(dir, '19g-render-lib-detail.js'), 'utf8')
-  const detailActionsSrc = detailSrc + '\n' + fs.readFileSync(path.join(dir, '18d-render-actions.js'), 'utf8')
-  const notesActionSrc = fs.readFileSync(path.join(dir, '09-actions-notes.js'), 'utf8')
+  const listSrc = readClientFile('19e-render-library.js')
+  const boardSrc = readClientFile('19n-organize-board.js')
+  const matSrc = readClientFile('19d-render-materials.js')
+  const peekSrc = readClientFile('14b-note-peek.js')
+  const detailSrc = readClientFile('19g-render-lib-detail.js')
+  const detailActionsSrc = detailSrc + '\n' + readClientFile('18d-render-actions.js')
+  const notesActionSrc = readClientFile('09-actions-notes.js')
   const notesApiSrc = fs.readFileSync(path.join(root, 'src', 'api', 'notes.js'), 'utf8')
   check('所有页面（笔记清单 / 整理页卡片与右栏 / 章节资料 / 速读停靠 / 详情）统一改用内容主行 + 来源行',
     /noteCardLead\(n/.test(listSrc) && /noteSourceLabel\(n\)/.test(listSrc)
@@ -2998,7 +3001,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('P8/P9 截图 / 回链源码：笔记右栏按需请求 zotero-media、图片走 zotero-image，回链走 openExternal(url)；所有 Zotero 来源都取一次（行内引文也能回链）',
     /zotero-media/.test(detailActionsSrc) && /zotero-image\?key=/.test(detailSrc) && /openExternal\('url', r\.url\)/.test(detailSrc)
       && /function noteHasZoteroMedia/.test(detailSrc) && /src\.kind === 'zotero-note' \|\| src\.kind === 'zotero-annotation' \|\| src\.kind === 'zotero'/.test(detailSrc))
-  const editorSrcP9 = fs.readFileSync(path.join(root, 'src/editor/index.js'), 'utf8')
+  const editorSrcP9 = readEditorSource(root)
   const sharedInlineSrcP9 = fs.readFileSync(path.join(root, 'src/shared/zotero-note-inline.js'), 'utf8')
   check('P9 Zotero 笔记内联层样式：占位符文字隐藏（.wd-zph-hide）、原位截图（.wd-zshot-open + 复用 p.N 角标 / 看大图蒙层）、引文回链（.wd-zcite 虚线下划线 + 小 ↗ + hover 浅底），全部走 token',
     /\.wd-rich-pm \.wd-zph-hide \{[^}]*font-size: 0; line-height: 0;/.test(css1c)
@@ -3260,8 +3263,8 @@ function cardsBeforeProjects(home) {
 
 /* ── P2 首页书单 + 宿主安全区（--dsh-frame-top-clearance） ── */
 {
-  const stylesP2 = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
-  const styles01aP2 = fs.readFileSync(path.join(dir, '01a-styles.js'), 'utf8')
+  const stylesP2 = readClientFile('01d-styles-paper-rich.js')
+  const styles01aP2 = readClientFile('01a-styles.js')
   check('批次 8 顶栏留白：padding-top 读 --dsh-frame-top-clearance 且收紧（常规 8px / 紧凑 6px / 窄窗 8px），底部 8px',
     stylesP2.includes('.wd-root .wd-topbar { padding-top: calc(var(--wd-s-2) + var(--dsh-frame-top-clearance, 0px)); }')
       && stylesP2.includes('.wd-root[data-density="compact"] .wd-topbar { padding-top: calc(var(--wd-s-u6) + var(--dsh-frame-top-clearance, 0px)); }')
@@ -3438,7 +3441,7 @@ function cardsBeforeProjects(home) {
   check('P3 补齐：select 切换面板并同步选中态', !!doc.body.querySelector('.wd-modal .wd-set-nav[data-settings-panel="export"].is-active'))
   client.closeModal(true)
 
-  const src18b = fs.readFileSync(path.join(dir, '18b-settings.js'), 'utf8')
+  const src18b = readClientFile('18b-settings.js')
   const mapPart = src18b.slice(src18b.indexOf('const SETTING_KEY_TO_PREF'), src18b.indexOf('const SETTINGS_PROJECT_PANELS'))
   const idxStart = src18b.indexOf('const SETTINGS_SEARCH_ENTRIES')
   const idxPart = src18b.slice(idxStart, src18b.indexOf('const SETTINGS_PROJECT_PANELS', idxStart))
@@ -3449,9 +3452,9 @@ function cardsBeforeProjects(home) {
 
 /* ── P12 品牌标统一：首页 / 顶栏 / DSH 侧栏入口共用 ICONS.logo ── */
 {
-  const constantsSrc = fs.readFileSync(path.join(dir, '01-constants.js'), 'utf8')
-  const reactSrc = fs.readFileSync(path.join(dir, '21b-react-components.js'), 'utf8')
-  const shellSrc = fs.readFileSync(path.join(dir, '19a-render-shell.js'), 'utf8')
+  const constantsSrc = readClientFile('01-constants.js')
+  const reactSrc = readClientFile('21b-react-components.js')
+  const shellSrc = readClientFile('19a-render-shell.js')
   check('P12 品牌标：圆角方底 + 钢笔的 logo 几何在首页、顶栏与 DSH 侧栏入口共用同一份 ICONS.logo',
     /logo: '<svg viewBox="0 0 24 24" fill="none"><rect x="1.6" y="1.6" width="20.8" height="20.8" rx="5.8"/.test(constantsSrc)
       && /function WritingDeskIcon[\s\S]*?__html: ICONS\.logoPen/.test(reactSrc) && /logoPen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"/.test(constantsSrc)
@@ -3460,7 +3463,7 @@ function cardsBeforeProjects(home) {
 
 /* ── P13 章节 / 全文右栏优化 ── */
 {
-  const cssPanels = fs.readFileSync(path.join(dir, '01b-styles-panels.js'), 'utf8')
+  const cssPanels = readClientFile('01b-styles-panels.js')
   check('P13 文献行：引用按钮不再压住标题（三元类 padding-right 压过 .wd-mat-row 简写）',
     cssPanels.includes('.wd-mat-item .wd-mat-row.wd-mat-refrow { padding-right: var(--wd-s-u38); }'))
   check('P13 文献行按钮：纯图标 24×24（不再是文字「引用」）',
@@ -3500,11 +3503,11 @@ function cardsBeforeProjects(home) {
   check('P13 章节文献搜索：未限定范围时命中池内文献，且不再先显示一条「没有匹配」标题',
     textOf(hitBox).includes('访谈闵福德') && !textOf(hitBox).includes('没有匹配') && hitBox.querySelectorAll('.wd-mat-item').length === 1, textOf(hitBox))
   S.data.refs = savedRefs
-  const editorSrc = fs.readFileSync(path.join(dir, '19c-render-editor.js'), 'utf8')
-  const flowSrc = fs.readFileSync(path.join(dir, '19q-paper-flow.js'), 'utf8')
-  const richSrc = fs.readFileSync(path.join(dir, '19u-rich-chapter.js'), 'utf8')
-  const cssA = fs.readFileSync(path.join(dir, '01a-styles.js'), 'utf8')
-  const cssC = fs.readFileSync(path.join(dir, '01c-styles-notes-board.js'), 'utf8')
+  const editorSrc = readClientFile('19c-render-editor.js')
+  const flowSrc = readClientFile('19q-paper-flow.js')
+  const richSrc = readClientFile('19u-rich-chapter.js')
+  const cssA = readClientFile('01a-styles.js')
+  const cssC = readClientFile('01c-styles-notes-board.js')
   check('P13 章节空节提示：删掉「这一节 / 这一章还是空的」与「加参考笔记 / 从正文开始写」及悬停显隐逻辑',
     !editorSrc.includes('还是空的') && !editorSrc.includes('加参考笔记') && !editorSrc.includes('从正文开始写')
       && !flowSrc.includes('wd-empty-hints') && !richSrc.includes('wd-empty-hints')
@@ -4159,7 +4162,7 @@ function cardsBeforeProjects(home) {
       S.ui.paperTheme === 'nightblue' && hostP0.querySelector('.wd-app').getAttribute('data-paper') === 'nightblue'
         && doc.documentElement.getAttribute('data-wd-theme') === 'dark' && client.effectivePaperTheme('nightblue') === 'nightblue',
       { theme: S.ui.paperTheme, wd: doc.documentElement.getAttribute('data-wd-theme') })
-    const css01aB8 = fs.readFileSync(path.join(dir, '01a-styles.js'), 'utf8')
+    const css01aB8 = readClientFile('01a-styles.js')
     check('八种纸色令牌齐全：浅色四种各自有纸面/侧栏/画布三级底色，深色两种覆盖深色令牌',
       ['xuan', 'warm', 'ivory', 'bamboo', 'lotus', 'gujuan', 'ink', 'nightblue'].every(k => css01aB8.includes('.wd-app[data-paper="' + k + '"] {'))
         && /\.wd-app\[data-paper="xuan"\] \{\s*--wd-canvas: #E9E3D6; --wd-bg: #FCFAF4;/.test(css01aB8)
@@ -4188,9 +4191,9 @@ function cardsBeforeProjects(home) {
     check('三编辑器页边距统一（批次 8）：共用 --wd-paper-px/pt/pb 令牌，大纲/章节/全稿纸面同宽同边距',
       css01aB8.includes('--wd-paper-px: 56px;') && css01aB8.includes('--wd-paper-pt: 40px;') && css01aB8.includes('--wd-paper-pb: 60px;')
         && css01aB8.includes('--wd-paper-px: 56px;')
-        && fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8').includes('.wd-rich-chapter-editor { flex: none; min-height: 0; display: flex; flex-direction: column; gap: var(--wd-s-u6); padding: var(--wd-paper-pt) var(--wd-paper-px) var(--wd-paper-pb); }')
-        && /\.wd-body-paper \{[^}]*padding: var\(--wd-paper-pt\) var\(--wd-paper-px\) var\(--wd-paper-pb\);/.test(fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8'))
-        && /\.wd-org-board-rich \.wd-plan-paper:not\(\.wd-mat-planpaper\) \{[^}]*max-width: var\(--wd-paper-max\);[^}]*padding: var\(--wd-paper-pt\) var\(--wd-paper-px\) var\(--wd-paper-pb\);/.test(fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')))
+        && readClientFile('01d-styles-paper-rich.js').includes('.wd-rich-chapter-editor { flex: none; min-height: 0; display: flex; flex-direction: column; gap: var(--wd-s-u6); padding: var(--wd-paper-pt) var(--wd-paper-px) var(--wd-paper-pb); }')
+        && /\.wd-body-paper \{[^}]*padding: var\(--wd-paper-pt\) var\(--wd-paper-px\) var\(--wd-paper-pb\);/.test(readClientFile('01d-styles-paper-rich.js'))
+        && /\.wd-org-board-rich \.wd-plan-paper:not\(\.wd-mat-planpaper\) \{[^}]*max-width: var\(--wd-paper-max\);[^}]*padding: var\(--wd-paper-pt\) var\(--wd-paper-px\) var\(--wd-paper-pb\);/.test(readClientFile('01d-styles-paper-rich.js')))
   }
   check('旧「正文字体」入口已从源码移除', !body.includes('setBodyFont') && !body.includes('正文字体：黑体') && !body.includes('data-body-font'))
   client.closeModal(true)
@@ -4597,8 +4600,8 @@ function cardsBeforeProjects(home) {
     check('#13 旧入口清理：大纲页不再有「AI 相关性排序 / 核心观点」，脚本里不再有 AI 规划 / 大纲检查弹窗入口',
       !btnByText(rootP1, 'AI 相关性排序') && !btnByText(rootP1, '核心观点') && !rootP1.querySelector('.wd-board-rank-ai, .wd-insight-btn')
         && typeof client.runAiPlanForChapter === 'undefined' && typeof client.runOutlineAudit === 'undefined')
-    const wsSrc13 = fs.readFileSync(path.join(dir, '19z-ai-workspace.js'), 'utf8')
-    const orgSrc13 = fs.readFileSync(path.join(dir, '19n-organize-board.js'), 'utf8')
+    const wsSrc13 = readClientFile('19z-ai-workspace.js')
+    const orgSrc13 = readClientFile('19n-organize-board.js')
     check('#13 助手任务仍保留「检查大纲」「AI 规划」（唯一 AI 入口），服务端接口保留给助手任务',
       /id: 'outline', label: '检查大纲'/.test(wsSrc13)
         && /id: 'plan', label: 'AI 规划'/.test(wsSrc13)
@@ -5095,13 +5098,13 @@ function cardsBeforeProjects(home) {
 
 /* ── 第二批：完整稿件导入 / DOCX 排版模板 / 术语表 + 本机文字体检（源码级接线断言） ── */
 {
-  const impSrc = fs.readFileSync(path.join(dir, '13b-actions-manuscript-import.js'), 'utf8')
-  const expSrc = fs.readFileSync(path.join(dir, '17-actions-export.js'), 'utf8')
-  const lintSrc = fs.readFileSync(path.join(dir, '19ud-text-lint.js'), 'utf8')
-  const outlineSrc = fs.readFileSync(path.join(dir, '19b-render-outline.js'), 'utf8')
-  const quickSrc = fs.readFileSync(path.join(dir, '20c-quick-jump.js'), 'utf8')
-  const bodySrc2 = fs.readFileSync(path.join(dir, '19r-body-flow.js'), 'utf8')
-  const richCss2 = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
+  const impSrc = readClientFile('13b-actions-manuscript-import.js')
+  const expSrc = readClientFile('17-actions-export.js')
+  const lintSrc = readClientFile('19ud-text-lint.js')
+  const outlineSrc = readClientFile('19b-render-outline.js')
+  const quickSrc = readClientFile('20c-quick-jump.js')
+  const bodySrc2 = readClientFile('19r-body-flow.js')
+  const richCss2 = readClientFile('01d-styles-paper-rich.js')
   check('完整稿件导入：弹窗、文件 / 粘贴两种输入、追加 / 替换两种方式与自动备份说明齐全',
     /function openImportManuscriptModal\(/.test(impSrc) && /\/manuscript\/import/.test(impSrc)
       && /导入完整稿件（Word \/ Markdown）/.test(impSrc) && /dataBase64/.test(impSrc) && /\.md,\.markdown,\.docx/.test(impSrc)
@@ -5116,7 +5119,7 @@ function cardsBeforeProjects(home) {
   check('本机文字体检：右栏区块、结果弹窗、统一用词弹窗与保存后自动重跑',
     /function renderTextHealthBlock\(/.test(lintSrc) && /function openTextLintModal\(/.test(lintSrc) && /function openTerminologyModal\(/.test(lintSrc)
       && /function runTextLint\(/.test(lintSrc) && /\/lint/.test(lintSrc) && /本机文字体检/.test(lintSrc) && /统一用词/.test(lintSrc)
-      && (/PATCH/.test(lintSrc) || /PATCH/.test(fs.readFileSync(path.join(dir, '18d-render-actions.js'), 'utf8'))) && /terminology/.test(lintSrc) && /jumpToTextLintIssue\(/.test(lintSrc))
+      && (/PATCH/.test(lintSrc) || /PATCH/.test(readClientFile('18d-render-actions.js'))) && /terminology/.test(lintSrc) && /jumpToTextLintIssue\(/.test(lintSrc))
   check('④ 检查页接入文字体检区块，命令面板新增体检与术语表命令', /renderTextHealthBlock\(\)/.test(bodySrc2) && /text-lint/.test(lintSrc) && /lint/.test(quickSrc) && /terminology/.test(quickSrc))
   check('文字体检样式使用设计令牌', /\.wd-lint-/.test(richCss2) && /\.wd-term-/.test(richCss2))
 }
@@ -5124,7 +5127,7 @@ function cardsBeforeProjects(home) {
 
 /* ── 第三批（#8 统稿增量缓存 / #6 写作节奏 / #7 专注模式 2.0 / #3 AI 对话抽屉）：源码级接线断言 ── */
 {
-  const readSrc = rel => fs.readFileSync(path.join(dir, rel), 'utf8')
+  const readSrc = rel => readClientSource(dir, rel)
   const statsShared = fs.readFileSync(path.join(dir, '..', 'shared', 'writing-stats.js'), 'utf8')
   const storeSrc = ['store.js', 'store-outline.js', 'store-persistence.js', 'store-versions.js']
     .map(f => fs.readFileSync(path.join(dir, '..', f), 'utf8')).join('\n')
@@ -5176,7 +5179,7 @@ function cardsBeforeProjects(home) {
   check('#3 AI 对话抽屉：右栏 AI 页签、问这一节 / 问我的笔记、本次参考勾选、流式渲染、建议改法送修订预览、来源可点',
     /matTabNow/.test(matSrc) && /'ai'/.test(matSrc) && /buildAiChatBody/.test(matSrc) && /tabBtn\('ai', 'AI'/.test(matSrc)
       && /aiChatModeNow/.test(matSrc) && /'ai'/.test(shellSrc)
-      && /问这一节/.test(aiClient) && /问我的笔记/.test(aiClient) && /本次参考/.test(aiClient) && /postSse\(`\/projects\/\$\{pid\}\/assistant\/chat`/.test(aiClient + fs.readFileSync(path.join(dir, '18d-render-actions.js'), 'utf8'))
+      && /问这一节/.test(aiClient) && /问我的笔记/.test(aiClient) && /本次参考/.test(aiClient) && /postSse\(`\/projects\/\$\{pid\}\/assistant\/chat`/.test(aiClient + readClientFile('18d-render-actions.js'))
       && /aiChatApplySuggestion/.test(aiClient) && /reviseSelection\('revise'/.test(aiClient) && /aiChatOpenSource/.test(aiClient)
       && /openNoteModal/.test(aiClient) && /aiChatRichText/.test(aiClient) && /wd-ai-suggest/.test(aiClient))
   check('#3 服务端：POST /assistant/chat 流式接口、章节 / 笔记两模式提示词、wd-revise 解析与来源编号',
@@ -5730,7 +5733,7 @@ function cardsBeforeProjects(home) {
   }
   client.closeAiDrawer(); await sleep(10)
   // 素材列表类型筛选含「AI 对话」
-  const libSrcForAi = fs.readFileSync(path.join(dir, '19e-render-library.js'), 'utf8')
+  const libSrcForAi = readClientFile('19e-render-library.js')
   check('第三批 #16：笔记类型定义与筛选新增 对话摘录（ai-chat，独立于本地笔记；B3 改名）', /\['ai-chat', '对话摘录'\]/.test(libSrcForAi) && /if \(n\.kind === 'ai-chat'\) return 'ai-chat'/.test(libSrcForAi) && /k === 'ai-chat'/.test(libSrcForAi), '')
 
   /* ── 批次二：AI 对话历史恢复与清空确认 ── */
@@ -5813,16 +5816,16 @@ function cardsBeforeProjects(home) {
 
 /* ── 第七轮：AI 任务记录 / Zotero 增量提示 / GitHub 一键恢复入口 ── */
 {
-  const aiTasksSrc = fs.readFileSync(path.join(dir, '19y-ai-tasks.js'), 'utf8')
-  const css1d = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
-  const settingsSrc = fs.readFileSync(path.join(dir, '18b-settings.js'), 'utf8')
+  const aiTasksSrc = readClientFile('19y-ai-tasks.js')
+  const css1d = readClientFile('01d-styles-paper-rich.js')
+  const settingsSrc = readClientFile('18b-settings.js')
   check('第七轮：AI 任务记录入口（命令面板 / 设置 → AI 辅助）与弹窗实现存在',
     client.quickJumpEntries('ai 任务 记录').some(it => it.id === 'ai-tasks')
       && /aiOpenTasks/.test(settingsSrc)
       && /function openAiTasksModal/.test(aiTasksSrc) && /提示词/.test(aiTasksSrc) && /清空记录/.test(aiTasksSrc),
     client.quickJumpEntries('ai 任务 记录').map(x => x.id))
   check('第七轮：AI 任务记录样式走令牌（--wd-fs / --wd-s / --wd-bg1）', /\.wd-aitasks/.test(css1d) && /\.wd-aitask/.test(css1d) && /var\(--wd-fs-lead\)|var\(--wd-fs-pane\)/.test(css1d))
-  check('第七轮：Zotero 增量检查提示（文献 toast 与批注检查弹窗）', /r\.incremental/.test(fs.readFileSync(path.join(dir, '12-actions-refs.js'), 'utf8')) && /d\.incremental/.test(fs.readFileSync(path.join(dir, '19p-zotero-sync.js'), 'utf8')))
+  check('第七轮：Zotero 增量检查提示（文献 toast 与批注检查弹窗）', /r\.incremental/.test(readClientFile('12-actions-refs.js')) && /d\.incremental/.test(readClientFile('19p-zotero-sync.js')))
   check('第七轮：Git 设置页签有从 GitHub 覆盖恢复入口与确认框', /gitRestoreBtn/.test(settingsSrc) && /git\/restore/.test(settingsSrc) && /confirmTypedDialog/.test(settingsSrc) && /覆盖恢复/.test(settingsSrc))
   const gitback = ['git-backup.js', 'git-backup-ops.js', 'git-backup-common.js']
     .map(f => fs.readFileSync(path.join(dir, '..', f), 'utf8')).join('\n')
@@ -6409,10 +6412,10 @@ function cardsBeforeProjects(home) {
 
   check('#1 默认开「助手自动读取项目内材料」，设置里不再有 aiSendNotes / aiSendFullText 两个遗留开关',
     client.appPref('assistantAutoRead', true) === true
-      && !/aiSendNotes|aiSendFullText/.test(fs.readFileSync(path.join(dir, '18b-settings.js'), 'utf8'))
-      && !/默认发送挂接笔记|默认发送全稿正文/.test(fs.readFileSync(path.join(dir, '18b-settings.js'), 'utf8'))
-      && /assistantAutoRead/.test(fs.readFileSync(path.join(dir, '18b-settings.js'), 'utf8'))
-      && /'助手自动读取项目内材料'/.test(fs.readFileSync(path.join(dir, '18b-settings.js'), 'utf8')))
+      && !/aiSendNotes|aiSendFullText/.test(readClientFile('18b-settings.js'))
+      && !/默认发送挂接笔记|默认发送全稿正文/.test(readClientFile('18b-settings.js'))
+      && /assistantAutoRead/.test(readClientFile('18b-settings.js'))
+      && /'助手自动读取项目内材料'/.test(readClientFile('18b-settings.js')))
 
   // 1) 发一条会触发 wd-need 的提问：不弹确认卡，自动 /assistant/read → 续读一轮，回答下出现「续读」标签 + 可展开已读说明
   const beforeAuto = calls.length
@@ -6447,8 +6450,8 @@ function cardsBeforeProjects(home) {
       && textOf(rsEl.querySelector('[data-aw-reads-row]')).includes('关键段'),
     rsEl && textOf(rsEl))
   check('#1 自动读取只在本轮初始回答后触发一次（续读再申请不会递归自动读，留在卡片上）',
-    /assistantV2AcceptRead\(autoReadMsg, autoReadSession, \{ auto: true \}\)/.test(fs.readFileSync(path.join(dir, '19z-ai-workspace.js'), 'utf8'))
-      && (fs.readFileSync(path.join(dir, '19z-ai-workspace.js'), 'utf8').match(/\{ auto: true \}/g) || []).length === 1)
+    /assistantV2AcceptRead\(autoReadMsg, autoReadSession, \{ auto: true \}\)/.test(readClientFile('19z-ai-workspace.js'))
+      && (readClientFile('19z-ai-workspace.js').match(/\{ auto: true \}/g) || []).length === 1)
 
   // 2) 自动读取失败（材料读不到）→ 降级保留原「阅读申请」卡，仍可手动允许
   const beforeGhost = calls.length
@@ -6883,7 +6886,7 @@ function cardsBeforeProjects(home) {
 /* ── 批次 4 · 摘要关键词生成 + 表格默认网格 / 上下文工具条（#1 #2 #9）── */
 {
   const metaSrcFiles = ['18b-settings.js', '18c-style-profile.js', '15c-actions-meta-ai.js', '19ub-rich-tools.js', '19a-render-shell.js', '01d-styles-paper-rich.js']
-  const metaRead = rel => fs.readFileSync(path.join(dir, rel), 'utf8')
+  const metaRead = rel => readClientSource(dir, rel)
   check('批次4-1/2：项目信息新增「摘要与关键词」独立分组、摘要 textarea、关键词 chips 与 AI 生成入口',
     (() => {
       S.ui.mode = 'library'; S.ui.libTab = 'notes'; client.render()
@@ -6944,7 +6947,7 @@ function cardsBeforeProjects(home) {
   check('批次4-9：富文本工具条内置表格上下文条（＋行 / ＋列 / 合并 / 拆分 / 表头 / 表注 / 更多…，默认隐藏，光标进表格才出现）',
     metaRead('19ub-rich-tools.js').includes("class: 'wd-table-ctxbar'") && metaRead('19ub-rich-tools.js').includes("'add-row'") && metaRead('19ub-rich-tools.js').includes("'merge'") && metaRead('19ub-rich-tools.js').includes("'split'") && metaRead('19ub-rich-tools.js').includes("'more'")
       && metaRead('19ub-rich-tools.js').includes('richEditorTableInfo') && metaRead('19t-rich-editor.js').includes('richTableInfo')
-      && fs.readFileSync(path.join(root, 'src/editor/index.js'), 'utf8').includes('export function richTableInfo'))
+      && readEditorSource(root).includes('export function richTableInfo'))
 }
 
 /* ── R5：审阅逐项处理 / 重查 / 替换提案 / 冲突 / 应用与持久撤销 ── */
@@ -7533,11 +7536,11 @@ function cardsBeforeProjects(home) {
       && !textOf(moreMenu).includes('回到 Agent'),
     moreMenu ? textOf(moreMenu) : 'no menu')
   client.closeMenus()
-  const iconSrc = fs.readFileSync(path.join(dir, '01-constants.js'), 'utf8')
+  const iconSrc = readClientFile('01-constants.js')
   check('第三轮：设置图标是常见齿轮（齿轮轮廓 + 中心圆）',
     /settings: '<svg[^>]*>.*?<path d="M12\.22 2h/.test(iconSrc) && !iconSrc.includes('M12 2v3M12 19v3'))
-  const modalCss3 = fs.readFileSync(path.join(dir, '01b-styles-panels.js'), 'utf8')
-  const motionCss3 = fs.readFileSync(path.join(dir, '01c-styles-notes-board.js'), 'utf8')
+  const modalCss3 = readClientFile('01b-styles-panels.js')
+  const motionCss3 = readClientFile('01c-styles-notes-board.js')
   check('第三轮：模态框轻量入场动画只动 opacity / transform，且 reduced-motion 会关闭',
     /@keyframes wdModalIn \{ from \{ opacity: 0; transform: translateY\(4px\) scale\(\.992\); \}/.test(modalCss3)
       && /\.wd-overlay \{ animation: wdOverlayIn/.test(modalCss3)
@@ -7778,7 +7781,7 @@ function cardsBeforeProjects(home) {
 /* ── 本轮细节：正文滚动条自动隐藏 / ③ 右栏去章节名 / ④ 检查项可点可说明 / 引用问题可点 / 「AI 审读」文案 ── */
 {
   // 1) 正文滚动条：CSS 默认透明 + 滚动时 .is-scroll-active 才显示；停止滚动约 0.9s 自动移除
-  const richCss = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
+  const richCss = readClientFile('01d-styles-paper-rich.js')
   check('正文滚动条：③/④ 统一为纸外滚动容器（.wd-paper-scroll/.wd-body-scroll），默认透明滑块（不滚动时隐形），滚动激活时显示边框色滑块',
     /\.wd-paper-scroll,\s*\.wd-body-scroll \{ scrollbar-width: thin; scrollbar-color: transparent transparent; \}/.test(richCss)
       && /\.wd-paper-scroll::-webkit-scrollbar-thumb,\s*\.wd-body-scroll::-webkit-scrollbar-thumb \{ background: transparent;/.test(richCss)
@@ -7874,9 +7877,9 @@ function cardsBeforeProjects(home) {
   client.closeModal(true); await sleep(5)
 
   // 5) 「AI 统稿」→「AI 审读」：④ 顶栏按钮与助手任务文案统一
-  const richSrc = fs.readFileSync(path.join(dir, '15a-actions-ai-p1.js'), 'utf8')
-  const bodySrcNow = fs.readFileSync(path.join(dir, '19r-body-flow.js'), 'utf8')
-  const awSrc = fs.readFileSync(path.join(dir, '19z-ai-workspace.js'), 'utf8')
+  const richSrc = readClientFile('15a-actions-ai-p1.js')
+  const bodySrcNow = readClientFile('19r-body-flow.js')
+  const awSrc = readClientFile('19z-ai-workspace.js')
   check('「AI 统稿」改名「AI 审读」：④ 顶栏按钮、弹窗标题、助手任务清单与流程提示同步为审读口径',
     richSrc.includes("'AI 审读'") && richSrc.includes('AI 审读 · 全稿（只读）') && !/统稿检查失败/.test(richSrc)
       && bodySrcNow.includes('再使用 AI 审读') && bodySrcNow.includes('还没有正文可以审读')
@@ -7913,17 +7916,17 @@ function cardsBeforeProjects(home) {
   await sleep(20)
 
   // 2) #6 全稿统称：顶栏第四步 / AI 审读 / 导出范围 / 版本提示都为「全稿」，文献全文不受影响
-  const navSrc = fs.readFileSync(path.join(dir, '19s-workflow-nav.js'), 'utf8')
-  const exportSrc = fs.readFileSync(path.join(dir, '17-actions-export.js'), 'utf8')
-  const ai1Src = fs.readFileSync(path.join(dir, '15a-actions-ai-p1.js'), 'utf8')
-  const histSrc = fs.readFileSync(path.join(dir, '19f-render-history.js'), 'utf8')
+  const navSrc = readClientFile('19s-workflow-nav.js')
+  const exportSrc = readClientFile('17-actions-export.js')
+  const ai1Src = readClientFile('15a-actions-ai-p1.js')
+  const histSrc = readClientFile('19f-render-history.js')
   check('#6 顶栏第四步统一为「全稿」：流程名为全稿，AI 审读标题「全稿（只读）」、导出范围「全稿」、空态提示「全稿」',
     navSrc.includes("{ key: 'body', no: '4', label: '全稿'") && navSrc.includes('素材 → 大纲 → 章节 → 全稿')
       && ai1Src.includes("'AI 审读 · 全稿（只读）'") && ai1Src.includes('只读通读全稿')
       && exportSrc.includes("['all', '全稿']") && exportSrc.includes('全稿导出')
       && histSrc.includes('在「全稿」或「章节」里点「版本提交」')
-      && fs.readFileSync(path.join(dir, '20b-shortcuts.js'), 'utf8').includes('① 素材 / ② 大纲 / ③ 章节 / ④ 全稿')
-      && fs.readFileSync(path.join(dir, '19ze-library-chats.js'), 'utf8').includes("['full', '全稿']"),
+      && readClientFile('20b-shortcuts.js').includes('① 素材 / ② 大纲 / ③ 章节 / ④ 全稿')
+      && readClientFile('19ze-library-chats.js').includes("['full', '全稿']"),
     '全稿统称')
 
   // 3) #10 Zotero 截图：预取后进同步缓存；再次取用不再发请求；详情不再 setTimeout 才发起；图片改为 eager
@@ -7940,9 +7943,9 @@ function cardsBeforeProjects(home) {
   const zmCallsAgain = calls.filter(c => /\/notes\/n_zm_pref\/zotero-media$/.test(c.path)).length
   check('#10 已缓存的 Zotero 媒体不再重复请求（再次悬停 / 列表预取命中内存缓存）',
     zmCallsAgain === zmCallsAfter, { after: zmCallsAfter, again: zmCallsAgain })
-  const detailSrcB1 = fs.readFileSync(path.join(dir, '19g-render-lib-detail.js'), 'utf8')
-  const libSrcB1 = fs.readFileSync(path.join(dir, '19e-render-library.js'), 'utf8')
-  const editorSrcB1 = fs.readFileSync(path.join(path.dirname(dir), 'editor/index.js'), 'utf8')
+  const detailSrcB1 = readClientFile('19g-render-lib-detail.js')
+  const libSrcB1 = readClientFile('19e-render-library.js')
+  const editorSrcB1 = readEditorSource(root)
   check('#10 截图首帧可见：列表渲染空闲预取 + 行悬停预取；详情缓存命中同步 setNoteZotero（不再 setTimeout 0 才发请求）；图片 loading=eager',
     libSrcB1.includes('prefetchNoteZoteroMediaList(visible)') && libSrcB1.includes('prefetchNoteZoteroMedia(n, { high: true })')
       && /const cachedMedia = noteZoteroMediaCached\(note\)/.test(detailSrcB1) && /const cached = noteZoteroMediaCached\(note\)\s*\n\s*if \(cached\) \{ setTimeout\(\(\) => apply\(cached\), 0\); return \}/.test(detailSrcB1)
@@ -7976,7 +7979,7 @@ function cardsBeforeProjects(home) {
     artsEl.style.display === '' && artsBtn.getAttribute('aria-expanded') === 'true' && textOf(artsBtn).includes('收起关联成果 ▴'))
   fire(artsBtn, 'click', { target: artsBtn })
   check('#11 再点收起，回到默认隐藏状态', artsEl.style.display === 'none' && artsBtn.getAttribute('aria-expanded') === 'false')
-  const chatCssB1 = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
+  const chatCssB1 = readClientFile('01d-styles-paper-rich.js')
   check('#11 对话详情布局防挤压：消息区 flex 基线 60%，成果区 flex:none + 限高 38% 内滚，头部 / 底部不参与压缩',
     /\.wd-chats-msgs \{[^}]*flex: 1 1 60%;/.test(chatCssB1)
       && /\.wd-chats-arts \{ flex: none; max-height: 38%; overflow-y: auto;/.test(chatCssB1)
@@ -7990,20 +7993,20 @@ function cardsBeforeProjects(home) {
 /* ── 批次 2 回归：#4 步骤条 / #7 全稿右栏页签与论证结构 / #8 大纲右栏三页签 ── */
 {
   // 1) #4 顶栏步骤条：节点/连接线/aria-current（DOM 见前文导航测试；这里校验样式与待办角标挂在节点内）
-  const cssB2 = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
+  const cssB2 = readClientFile('01d-styles-paper-rich.js')
   check('#4 步骤条样式：圆形节点、细连接线、当前步骤反白节点 + 下划线，且不再渲染待办红点；当前步编号为反白字',
     /\.wd-flowseg-node \{[^}]*border-radius: 999px;/.test(cssB2)
       && /\.wd-flowseg-link \{[^}]*height: 1\.5px;/.test(cssB2)
       && /\.wd-flowseg-btn\.on \.wd-flowseg-node \{[^}]*background: var\(--wd-accent\);/.test(cssB2)
       && !/\.wd-flowseg-dot \{/.test(cssB2)
       && /\.wd-flowseg-btn\.on \.wd-flowseg-no, \.wd-flowseg-btn\.on:hover \.wd-flowseg-no \{ color: var\(--wd-on-accent\); \}/.test(cssB2))
-  const navSrcB2 = fs.readFileSync(path.join(dir, '19s-workflow-nav.js'), 'utf8')
+  const navSrcB2 = readClientFile('19s-workflow-nav.js')
   check('#4 步骤条语义：nav + aria-current="step"，不再有红点与 segGoPending 直达分支',
     /h\('nav', \{ class: 'wd-seg wd-flowseg'/.test(navSrcB2) && /'aria-current': isCur \? 'step' : null/.test(navSrcB2)
       && !/wd-flowseg-dot/.test(navSrcB2) && !/segGoPending/.test(navSrcB2))
 
   // 2) #7 全稿右栏：页签顺序 注释 / 文献 / 检查，首次默认注释，并记忆上次
-  const stSrcB2 = fs.readFileSync(path.join(dir, '04-state.js'), 'utf8')
+  const stSrcB2 = readClientFile('04-state.js')
   check('#7 首次默认右栏为「注释」（状态默认 bodyRightTab: comments）', /bodyRightTab:\s*'comments'/.test(stSrcB2))
   const oldTabB2 = S.ui.bodyRightTab
   S.ui.bodyRightTab = undefined
@@ -8070,7 +8073,7 @@ function cardsBeforeProjects(home) {
   check('批次10 页签键：默认 / 未知（含旧 checks）回落 notes，annos 与 chats 可记忆',
     boardKeyDefault === 'notes' && boardKeyAnnos === 'annos' && boardKeyChats === 'chats' && boardKeyLegacy === 'notes',
     { boardKeyDefault, boardKeyAnnos, boardKeyChats, boardKeyLegacy })
-  const boardSrcB2 = fs.readFileSync(path.join(dir, '19n-organize-board.js'), 'utf8')
+  const boardSrcB2 = readClientFile('19n-organize-board.js')
   check('批次10 大纲右栏三页签：页签顺序 笔记 / 批注 / 对话，aria-label 明确；旧「体检 / 本章」函数与文案已移除',
     /'大纲右栏：笔记 \/ 批注 \/ 对话'/.test(boardSrcB2) && /tabBtn\('notes', '笔记'/.test(boardSrcB2) && /tabBtn\('annos', '批注'/.test(boardSrcB2) && /tabBtn\('chats', '对话'/.test(boardSrcB2)
       && !/function buildOutlineHealth|function renderBoardChecks|function renderBoardChapter|wd-board-health|wd-board-chapter/.test(boardSrcB2))
@@ -8222,24 +8225,24 @@ function cardsBeforeProjects(home) {
 
 /* ── 批次 8（批次 1）：占位光标 / 导出直开 / 步骤条 / 空态 / 表格工具条 / 对话提示语 ── */
 {
-  const edSrcB1 = fs.readFileSync(path.join(root, 'src/editor/index.js'), 'utf8')
+  const edSrcB1 = readEditorSource(root)
   check('#2 占位层计入空首段首行缩进（text-indent），并在缩放 / 选择变化时重排',
     edSrcB1.includes('firstParagraphIndent') && edSrcB1.includes('getComputedStyle(first).textIndent') && edSrcB1.includes('domL + pl + indent')
       && edSrcB1.includes('new ResizeObserver(onPlaceholderResize)') && edSrcB1.includes("addEventListener('resize', onPlaceholderResize)") && edSrcB1.includes("removeEventListener('resize', onPlaceholderResize)"))
-  const shellSrcB1 = fs.readFileSync(path.join(dir, '19a-render-shell.js'), 'utf8')
+  const shellSrcB1 = readClientFile('19a-render-shell.js')
   check('#3 导出按钮单击直接打开导出弹窗（不再有 openExportMenu 下拉菜单）',
     !shellSrcB1.includes('openExportMenu') && /dataset: \{ exportBtn: '1' \}, onClick: \(\) => \{[\s\S]{0,160}openExportModal\(\{\}\)/.test(shellSrcB1))
-  const toolsSrcB1 = fs.readFileSync(path.join(dir, '19ub-rich-tools.js'), 'utf8')
+  const toolsSrcB1 = readClientFile('19ub-rich-tools.js')
   check('#14 表格上下文按钮带文案（不再空白）+ 删行 / 删列常驻工具条，更多菜单去掉重复项',
     /h\('button', \{ class: 'wd-table-ctx-btn'[^\n]*\}, tex\)/.test(toolsSrcB1)
       && toolsSrcB1.includes("ctxBtn('删行'") && toolsSrcB1.includes("ctxBtn('删列'")
       && toolsSrcB1.includes("'del-row'") && toolsSrcB1.includes("'del-col'")
       && !toolsSrcB1.includes("{ label: '下方插入行'") && !toolsSrcB1.includes("{ label: '右侧插入列'") && !toolsSrcB1.includes("{ label: '删除当前行'") && !toolsSrcB1.includes("{ label: '删除当前列'"))
-  const detailSrcB1 = fs.readFileSync(path.join(dir, '19g-render-lib-detail.js'), 'utf8')
+  const detailSrcB1 = readClientFile('19g-render-lib-detail.js')
   check('#9 右栏四个空态只留图标 + 短标题（不再带解释性 hint）',
     !/renderNoteDetailEmpty[\s\S]{0,320}hint:/.test(detailSrcB1) && !/renderRefDetailEmpty[\s\S]{0,260}hint:/.test(detailSrcB1)
       && !/renderAnnoDetailEmpty[\s\S]{0,260}hint:/.test(detailSrcB1) && !/renderFileDetailEmpty[\s\S]{0,260}hint:/.test(detailSrcB1))
-  const chatsSrcB1 = fs.readFileSync(path.join(dir, '19ze-library-chats.js'), 'utf8')
+  const chatsSrcB1 = readClientFile('19ze-library-chats.js')
   check('#16 素材「对话」页签去掉说明段 / 重复计数 / 星标文字 / 常驻重试按钮，搜索框 placeholder 缩短',
     !chatsSrcB1.includes('查看与整理对话记录') && !chatsSrcB1.includes("h('div', { class: 'wd-note-nav-title' }, '说明')")
       && !chatsSrcB1.includes('wd-chats-star-text') && !chatsSrcB1.includes('对话不会被检索为写作证据')
@@ -8252,13 +8255,13 @@ function cardsBeforeProjects(home) {
 
 /* ── 批次 8（批次 2）：纸外滚动条 / 题名弹窗 + titleEn / 注释卡片平实化并去可导出 ── */
 {
-  const richCssB2 = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
-  const panelCssB2 = fs.readFileSync(path.join(dir, '01b-styles-panels.js'), 'utf8')
-  const editorSrcB2 = fs.readFileSync(path.join(dir, '19c-render-editor.js'), 'utf8')
-  const bodySrcB2 = fs.readFileSync(path.join(dir, '19r-body-flow.js'), 'utf8')
-  const mountSrcB2 = fs.readFileSync(path.join(dir, '21-mount.js'), 'utf8')
-  const commentsSrcB2 = fs.readFileSync(path.join(dir, '19pa-comments.js'), 'utf8')
-  const popsSrcB2 = fs.readFileSync(path.join(dir, '19ua-rich-pops.js'), 'utf8')
+  const richCssB2 = readClientFile('01d-styles-paper-rich.js')
+  const panelCssB2 = readClientFile('01b-styles-panels.js')
+  const editorSrcB2 = readClientFile('19c-render-editor.js')
+  const bodySrcB2 = readClientFile('19r-body-flow.js')
+  const mountSrcB2 = readClientFile('21-mount.js')
+  const commentsSrcB2 = readClientFile('19pa-comments.js')
+  const popsSrcB2 = readClientFile('19ua-rich-pops.js')
   const metaSrcB2 = fs.readFileSync(path.join(root, 'src/api/meta.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'src/project-service.js'), 'utf8')
   const versionsSrcB2 = fs.readFileSync(path.join(root, 'src/api/versions.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'src/export-service.js'), 'utf8')
   const docxSrcB2 = ['src/docx.js', 'src/docx-markdown.js', 'src/docx-xml.js'].map(f => fs.readFileSync(path.join(root, f), 'utf8')).join('\n')
@@ -8278,12 +8281,12 @@ function cardsBeforeProjects(home) {
       && !/wd-subtree-scroll wd-scroll/.test(bodySrcB2))
 
   check('#8/批次 8 题名编辑改弹窗（只留主标题 / 副标题，去掉英文标题输入）+ 顶栏单行省略，不再有就地 textarea',
-    !/beginProjectTitleEdit|wd-proj-title-edit/.test(editorSrcB2 + bodySrcB2 + fs.readFileSync(path.join(dir, '08-actions-projects.js'), 'utf8'))
-      && !/\.wd-proj-title-edit/.test(fs.readFileSync(path.join(dir, '01a-styles.js'), 'utf8'))
-      && /\.wd-app \.wd-proj-title \{[^}]*white-space: nowrap; overflow: hidden; text-overflow: ellipsis;/.test(fs.readFileSync(path.join(dir, '01a-styles.js'), 'utf8'))
+    !/beginProjectTitleEdit|wd-proj-title-edit/.test(editorSrcB2 + bodySrcB2 + readClientFile('08-actions-projects.js'))
+      && !/\.wd-proj-title-edit/.test(readClientFile('01a-styles.js'))
+      && /\.wd-app \.wd-proj-title \{[^}]*white-space: nowrap; overflow: hidden; text-overflow: ellipsis;/.test(readClientFile('01a-styles.js'))
       && !/\.wd-book-title-en \{/.test(richCssB2) && !bodySrcB2.includes('wd-book-title-en') && !bodySrcB2.includes('projTitleEn')
-      && !fs.readFileSync(path.join(dir, '08-actions-projects.js'), 'utf8').includes('projectTitleEnInput')
-      && !fs.readFileSync(path.join(dir, '18b-settings.js'), 'utf8').includes('projectTitleEnInput')
+      && !readClientFile('08-actions-projects.js').includes('projectTitleEnInput')
+      && !readClientFile('18b-settings.js').includes('projectTitleEnInput')
       && /\.wd-title-preview-main \{/.test(richCssB2) && !/\.wd-title-preview-en \{/.test(richCssB2))
   check('#8 project.titleEn 字段：PATCH 白名单 / 规整、导出元数据与整书题名追加、单章不带',
     /'titleEn'/.test(metaSrcB2) && /project\.titleEn = body\.titleEn\.replace/.test(metaSrcB2)
@@ -8300,7 +8303,7 @@ function cardsBeforeProjects(home) {
       && !fs.readFileSync(path.join(root, 'src/shared/outline-core.js'), 'utf8').includes('c.exportable')
       && !fs.readFileSync(path.join(root, 'src/export-import.js'), 'utf8').includes('exportable')
       && !fs.readFileSync(path.join(root, 'src/manuscript-import.js'), 'utf8').includes('exportable')
-      && !fs.readFileSync(path.join(dir, '19u-rich-chapter.js'), 'utf8').includes('exportable'))
+      && !readClientFile('19u-rich-chapter.js').includes('exportable'))
   check('#15 注释卡片去紫改平实学术风：无彩色左边框 / 紫底药丸 / 紫 hover，正文注码改普通上标',
     /\.wd-comment-card \{[^}]*border: 1px solid var\(--wd-border-soft\); border-radius: var\(--wd-r-md\);[^}]*background: var\(--wd-bg\);/.test(panelCssB2)
       && !/\.wd-comment-card[^\n]*--wd-comment/.test(panelCssB2)
@@ -8353,9 +8356,9 @@ function cardsBeforeProjects(home) {
   check('批次 8 ④ 纸面题名区不再显示英文标题行（旧 titleEn 仍留在数据里兼容导出）', !enLine && S.data.project.titleEn === 'Title In English')
   S.data.project.titleEn = savedTitleB2.titleEn || ''
   /* 批次 10：② 大纲右栏三页签 + 鼠标落点拖放插入（笔记全文 / 批注摘录 + 自动引用 / 对话文字） */
-  const planSrcB10 = fs.readFileSync(path.join(dir, '19na-board-plan-rich.js'), 'utf8')
-  const editorSrcB10 = fs.readFileSync(path.join(root, 'src/editor/index.js'), 'utf8')
-  const richCssB10 = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
+  const planSrcB10 = readClientFile('19na-board-plan-rich.js')
+  const editorSrcB10 = readEditorSource(root)
+  const richCssB10 = readClientFile('01d-styles-paper-rich.js')
   check('批次10 大纲落点拖放：dragover 用 posAtCoords + coordsAtPos + showMaterialDropCaretAt 跟随鼠标，drop 按落点插入；静态回退也有落点事件',
     /function boardPlanInstallHostEvents[\s\S]*?posAtCoords\(\{ left: e\.clientX, top: e\.clientY \}\)[\s\S]*?coordsAtPos\(coords\.pos\)[\s\S]*?showMaterialDropCaretAt\(c\.left, c\.top \+ 1, c\.bottom - c\.top, boardPlanDropHint\(dm\)\)/.test(planSrcB10)
       && /host\.addEventListener\('drop', e => \{[\s\S]*?boardPlanApplyMaterialDrop\(entry, entry\.nodeId, entry\.context, dm, pos\)/.test(planSrcB10)
@@ -8363,7 +8366,7 @@ function cardsBeforeProjects(home) {
       && /boardPlanInstallStaticDrop\(host, ctx, nodeId\)/.test(planSrcB10))
   check('批次10 编辑器新增 insertRichTextWithCitation：摘录段落末尾追加 citation 节点（key / locator），文档层可撤销',
     /export function insertRichTextWithCitation\(view, text, citationAttrs, rawPos\)[\s\S]*?richSchema\.nodes\.citation[\s\S]*?locator: String\(\(citationAttrs && citationAttrs\.locator\) \|\| ''\)/.test(editorSrcB10)
-      && /function insertRichEditorTextWithCitation\(handle, text, citationAttrs, pos\)/.test(fs.readFileSync(path.join(dir, '19t-rich-editor.js'), 'utf8')))
+      && /function insertRichEditorTextWithCitation\(handle, text, citationAttrs, pos\)/.test(readClientFile('19t-rich-editor.js')))
   check('批次10 批注 / 对话行样式：摘录 3 行截断 + 文献引用胶囊 + 对话预览 2 行截断 + 静态落点高亮',
     /\.wd-anno-pool-quote \{[^}]*-webkit-line-clamp: 3;/.test(richCssB10)
       && /\.wd-anno-pool-cite \{[^}]*background: var\(--wd-fill-subtle\);[^}]*font-variant-numeric: tabular-nums;/.test(richCssB10)
@@ -8398,16 +8401,16 @@ function cardsBeforeProjects(home) {
 
 /* ── 批次 9：大纲编辑器体验统一（⌘F 查找替换 / 工具条复用 / 纸面与版式统一 / 占位加固） ── */
 {
-  const planSrcB9 = fs.readFileSync(path.join(dir, '19na-board-plan-rich.js'), 'utf8')
-  const toolsSrcB9 = fs.readFileSync(path.join(dir, '19ub-rich-tools.js'), 'utf8')
-  const boardSrcB9 = fs.readFileSync(path.join(dir, '19n-organize-board.js'), 'utf8')
-  const richCssB9 = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
-  const editorSrcB9 = fs.readFileSync(path.join(root, 'src/editor/index.js'), 'utf8')
+  const planSrcB9 = readClientFile('19na-board-plan-rich.js')
+  const toolsSrcB9 = readClientFile('19ub-rich-tools.js')
+  const boardSrcB9 = readClientFile('19n-organize-board.js')
+  const richCssB9 = readClientFile('01d-styles-paper-rich.js')
+  const editorSrcB9 = readEditorSource(root)
 
   check('批次 9 大纲规划编辑器装上查找替换条：⌘F 与 ⋯ → 查找 / 替换… 都能打开本节查找条',
     /boardPlanEditors\.set\(boardPlanKey\(ctx, nodeId\), entry\)[\s\S]*?installEditorFindBar\(host, mountEl, \(\) => \(entry && entry\.handle \? entry\.handle : null\)/.test(planSrcB9)
       && /const runFind = \(\) => \{[\s\S]*?openCurrentEditorFindBar\(cur\.handle, true\)/.test(toolsSrcB9)
-      && /installEditorFindBar\(wrapEl, mountEl, \(\) => liveHandle/.test(fs.readFileSync(path.join(dir, '19u-rich-chapter.js'), 'utf8')))
+      && /installEditorFindBar\(wrapEl, mountEl, \(\) => liveHandle/.test(readClientFile('19u-rich-chapter.js')))
 
   check('批次 9 大纲工具条复用 buildRichCommandToolbar（planMode）：只换插入区为「笔记」，其余结构 / 菜单 / 样式与章节全稿一致',
     /function buildRichPlanToolbar\(target, paintRef\) \{\s*return buildRichCommandToolbar\(target, paintRef, 'wd-plan-rich-toolbar', '规划格式工具', \{\s*planMode: true,\s*findDesc: '在当前规划里查找、替换（⌘F）',/.test(planSrcB9)
@@ -8472,14 +8475,14 @@ function cardsBeforeProjects(home) {
 
 /* ── 批次 11：Zotero 截图按需固化到项目文件库 + 编辑器图片插入入口 ── */
 {
-  const shotSrc = fs.readFileSync(path.join(dir, '14c-zotero-shots.js'), 'utf8')
-  const toolsSrc11 = fs.readFileSync(path.join(dir, '19ub-rich-tools.js'), 'utf8')
-  const detailSrc11 = fs.readFileSync(path.join(dir, '19g-render-lib-detail.js'), 'utf8')
-  const uSrc11 = fs.readFileSync(path.join(dir, '19u-rich-chapter.js'), 'utf8')
-  const matSrc11 = fs.readFileSync(path.join(dir, '14-actions-materials.js'), 'utf8')
-  const peekSrc11 = fs.readFileSync(path.join(dir, '14b-note-peek.js'), 'utf8')
-  const css11 = fs.readFileSync(path.join(dir, '01c-styles-notes-board.js'), 'utf8')
-  const editorSrc11 = fs.readFileSync(path.join(root, 'src/editor/index.js'), 'utf8')
+  const shotSrc = readClientFile('14c-zotero-shots.js')
+  const toolsSrc11 = readClientFile('19ub-rich-tools.js')
+  const detailSrc11 = readClientFile('19g-render-lib-detail.js')
+  const uSrc11 = readClientFile('19u-rich-chapter.js')
+  const matSrc11 = readClientFile('14-actions-materials.js')
+  const peekSrc11 = readClientFile('14b-note-peek.js')
+  const css11 = readClientFile('01c-styles-notes-board.js')
+  const editorSrc11 = readEditorSource(root)
   const routeSrc11 = fs.readFileSync(path.join(root, 'src/router.js'), 'utf8')
   const notesApiSrc11 = fs.readFileSync(path.join(root, 'src/api/notes.js'), 'utf8')
 
@@ -8490,7 +8493,7 @@ function cardsBeforeProjects(home) {
       && /copyFileBlobFrom\(id, storedName, hit\.path\)/.test(notesApiSrc11))
   check('批次11 编辑器：新增 insertRichBlocks 一次事务插入段落 + figure；19t 暴露 insertRichEditorBlocks',
     /export function insertRichBlocks\(view, blocks, rawPos\)/.test(editorSrc11)
-      && /function insertRichEditorBlocks\(handle, blocks, pos\)/.test(fs.readFileSync(path.join(dir, '19t-rich-editor.js'), 'utf8')))
+      && /function insertRichEditorBlocks\(handle, blocks, pos\)/.test(readClientFile('19t-rich-editor.js')))
   check('批次11 客户端固化助手：单张截图插入 / 整条笔记占位替换为 figure / 拖入接管 / 富文本缺失退回 Markdown 落盘',
     shotSrc.includes('/zotero-image/materialize') && /async function materializeZoteroShotFile\(im, note\)/.test(shotSrc)
       && /async function insertZoteroShotIntoChapter\(im, note\)/.test(shotSrc)

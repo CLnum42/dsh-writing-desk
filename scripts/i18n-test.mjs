@@ -10,6 +10,7 @@ import {
   consumeI18nMissing, i18nMissingKeys,
 } from '../src/shared/i18n.js'
 import { I18N_EN, I18N_EN_PATTERNS } from '../src/shared/i18n-en.js'
+import { readClientSource, logicalClientName } from './client-source.mjs'
 
 const dir = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(dir, '..')
@@ -88,9 +89,10 @@ check('i18n-extract --json：显式 key 全有英文译文（missing=[]）且已
   j)
 
 // 客户端接线源码断言
-const src19a = fs.readFileSync(path.join(root, 'src/client/19a-render-shell.js'), 'utf8')
-const srcState = fs.readFileSync(path.join(root, 'src/client/04-state.js'), 'utf8')
-const src18b = fs.readFileSync(path.join(root, 'src/client/18b-settings.js'), 'utf8')
+const clientDir = path.join(root, 'src/client')
+const src19a = readClientSource(clientDir, '19a-render-shell.js')
+const srcState = readClientSource(clientDir, '04-state.js')
+const src18b = readClientSource(clientDir, '18b-settings.js')
 const srcMount = fs.readFileSync(path.join(root, 'src/client/21-mount.js'), 'utf8')
 const srcDom = fs.readFileSync(path.join(root, 'src/client/02b-i18n-dom.js'), 'utf8')
 const srcRoot = fs.readFileSync(path.join(root, 'src/client/20-render-root.js'), 'utf8')
@@ -115,7 +117,17 @@ check('DOM 展示层翻译：跳过 input/textarea/可编辑正文/代码块/日
 setLocale('en')
 const rc = spawnSync(process.execPath, [path.join(root, 'scripts/i18n-coverage.mjs'), '--json'], { encoding: 'utf8' })
 let cov = null; try { cov = JSON.parse(rc.stdout) } catch { /* ignore */ }
-const covMap = cov ? Object.fromEntries(cov.rows.map(r => [r.file, r])) : {}
+const covAgg = new Map()
+if (cov) {
+  for (const r of cov.rows) {
+    const key = logicalClientName(r.file, clientDir)
+    const prev = covAgg.get(key) || { file: key, total: 0, covered: 0 }
+    prev.total += r.total; prev.covered += r.covered
+    covAgg.set(key, prev)
+  }
+  for (const v of covAgg.values()) v.pct = v.total ? Math.round(v.covered * 100 / v.total) : 100
+}
+const covMap = cov ? Object.fromEntries([...covAgg.values()].map(r => [r.file, r])) : {}
 const coreGate = {
   '19e-render-library.js': 85, '19d-render-materials.js': 70, '19g-render-lib-detail.js': 70,
   '19ze-library-chats.js': 72, '11b-import-panel.js': 80, '19n-organize-board.js': 80,

@@ -6,14 +6,18 @@
 //
 // 运行：node scripts/client-paper-test.mjs
 import fs from 'node:fs'
+import { readEditorSource } from './editor-source.mjs'
+import { readClientSource } from './client-source.mjs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { sharedSources } from './shared-source.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const read = f => fs.readFileSync(path.join(root, 'src', 'client', f), 'utf8')
+const clientDir = path.join(root, 'src', 'client')
+const read = f => fs.readFileSync(path.join(clientDir, f), 'utf8')
+const readFamily = f => readClientSource(clientDir, f)
 
-const src = 'var rootEl = null;\nconst richChapterFallbackReason = () => \'no rich bundle\'\nconst scheduleRichChapterMount = () => {}\nconst scheduleRichSubtreeMount = () => {}\n' + sharedSources(root).join('\n') + '\n' + read('01-constants.js') + '\n' + read('02-dom.js') + '\n' + read('19h-storyboard.js') + '\n' + read('19l-paper-mirror.js') + '\n' + read('19pa-comments.js') + '\n' + read('19q-paper-flow.js') + '\n' + read('19i-pane-resize.js') + `
+const src = 'var rootEl = null;\nconst richChapterFallbackReason = () => \'no rich bundle\'\nconst scheduleRichChapterMount = () => {}\nconst scheduleRichSubtreeMount = () => {}\n' + sharedSources(root).join('\n') + '\n' + read('01-constants.js') + '\n' + read('02-dom.js') + '\n' + readFamily('19h-storyboard.js') + '\n' + readFamily('19l-paper-mirror.js') + '\n' + readFamily('19pa-comments.js') + '\n' + readFamily('19q-paper-flow.js') + '\n' + readFamily('19i-pane-resize.js') + `
   return {
     parseDraftBlocks, renderPaperFlow, buildPaperMirror, paperFloor, solveWidthBudget,
     addStoryboardCard, removeStoryboardCard,
@@ -284,11 +288,11 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
   const allClient = fs.readdirSync(path.join(root, 'src', 'client')).filter(n => /^\d.*\.js$/.test(n))
     .map(n => fs.readFileSync(path.join(root, 'src', 'client', n), 'utf8')).join('\n')
   const style = read('01d-styles-paper-rich.js')
-  const editorSrc = fs.readFileSync(path.join(root, 'src', 'editor', 'index.js'), 'utf8')
+  const editorSrc = readEditorSource(root)
   check('统一富文本占位节点已接入三处编辑器（笔记 / 规划 / 章节）',
-    /placeholder: '在这里写笔记…'/.test(read('19g-render-lib-detail.js'))
-      && /placeholder: placeholderText/.test(read('19na-board-plan-rich.js'))
-      && /placeholder: isBody \? '在这里写这一节的正文…' : '在这里写这一章的正文…'/.test(read('19u-rich-chapter.js'))
+    /placeholder: '在这里写笔记…'/.test(readFamily('19g-render-lib-detail.js'))
+      && /placeholder: placeholderText/.test(readFamily('19na-board-plan-rich.js'))
+      && /placeholder: isBody \? '在这里写这一节的正文…' : '在这里写这一章的正文…'/.test(readFamily('19u-rich-chapter.js'))
       && /wd-rich-placeholder/.test(style) && !/\.wd-rich-box\.is-empty .*::before|\.wd-rich-chapter-mount .*\.is-empty::before|\.wd-plan-rich-mount\.is-empty::before/.test(style)
   )
   check('占位文案由独立节点渲染，编辑器文档变动时实时刷新空态',
@@ -296,12 +300,12 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
       && /mount\.classList\.toggle\('is-empty', empty\)/.test(editorSrc))
   check('编辑器空白区点击聚焦到文档末尾（不新建段落），方向键仍走 ProseMirror 原语义',
     /richEditorBlankClick/.test(editorSrc) && /focusEditorEnd/.test(editorSrc) && /Selection\.atEnd\(view\.state\.doc\)/.test(editorSrc)
-      && /onMountMouseDown/.test(editorSrc) && /host\._wdBlankClickBound/.test(read('19u-rich-chapter.js')))
+      && /onMountMouseDown/.test(editorSrc) && /host\._wdBlankClickBound/.test(readFamily('19u-rich-chapter.js')))
   check('查找条支持 ↑ / ↓ 跳转，选区定位带显式滚动',
-    /ArrowDown.*jump\(1\)/.test(read('19ub-rich-tools.js')) && /ArrowUp.*jump\(-1\)/.test(read('19ub-rich-tools.js'))
+    /ArrowDown.*jump\(1\)/.test(readFamily('19ub-rich-tools.js')) && /ArrowUp.*jump\(-1\)/.test(readFamily('19ub-rich-tools.js'))
       && /scrollRichRangeIntoView\(view, f, t\)/.test(editorSrc))
   check('规划 / 正文 / 全文纸签已移除，样式表不再保留 .wd-paper-tag',
-    !/\.wd-paper-tag\b/.test(allClient) && !/tag: '(正文|全文)'/.test(allClient) && !/wd-paper-tag/.test(read('19na-board-plan-rich.js')))
+    !/\.wd-paper-tag\b/.test(allClient) && !/tag: '(正文|全文)'/.test(allClient) && !/wd-paper-tag/.test(readFamily('19na-board-plan-rich.js')))
   check('全文章节间距收紧为紧凑值（章约 44px / 小节约 26px）',
     /\.wd-body-sec \{ padding: 0 0 var\(--wd-s-3\); \}/.test(style) && /\.wd-body-h \{[^}]*margin: var\(--wd-s-u28\) 0 var\(--wd-s-u10\);/.test(style)
       && /\.wd-body-sec \.wd-rich-pm > :last-child, \.wd-subtree-sec \.wd-rich-pm > :last-child \{ margin-bottom: 0; \}/.test(style)
@@ -314,13 +318,13 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
       && !/beginProjectTitleEdit|wd-proj-title-edit/.test(allClient)
       && /bindOutsidePointer\(input, \(\) => close\(true\)\)/.test(read('19b-render-outline.js')))
   check('保存状态圆点在四段流程统一放顶栏，底栏不再重复渲染',
-    /const savedot = S\.data\.project \? renderSaveDot\(\{ compact: true \}\) : null/.test(read('19a-render-shell.js'))
-      && !/renderSaveDot\(\)/.test(read('19q-editor-chrome.js')) && !/renderSaveDot\(\)/.test(read('19na-board-plan-rich.js')))
+    /const savedot = S\.data\.project \? renderSaveDot\(\{ compact: true \}\) : null/.test(readFamily('19a-render-shell.js'))
+      && !/renderSaveDot\(\)/.test(read('19q-editor-chrome.js')) && !/renderSaveDot\(\)/.test(readFamily('19na-board-plan-rich.js')))
   check('右栏文案统一为「大纲 / 文献 / 注释 / AI 助手」与「笔记」标题 + 范围芯片，全文右栏用「全稿」',
     /materialsHeadTitle/.test(read('19d-render-materials.js')) && /'大纲'/.test(read('19d-render-materials.js'))
-      && !/素材笔记/.test(read('19n-organize-board.js')) && /'笔记'/.test(read('19n-organize-board.js'))
-      && /全部章节/.test(read('19n-organize-board.js')) && /'全稿'/.test(read('19r-body-flow.js'))
-      && !/作用域：全书/.test(allClient) && !/资料 · 全书/.test(allClient) && !/全书检查/.test(read('19a-render-shell.js')))
+      && !/素材笔记/.test(readFamily('19n-organize-board.js')) && /'笔记'/.test(readFamily('19n-organize-board.js'))
+      && /全部章节/.test(readFamily('19n-organize-board.js')) && /'全稿'/.test(readFamily('19r-body-flow.js'))
+      && !/作用域：全书/.test(allClient) && !/资料 · 全书/.test(allClient) && !/全书检查/.test(readFamily('19a-render-shell.js')))
 }
 
 if (fails) {

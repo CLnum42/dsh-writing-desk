@@ -1,5 +1,6 @@
 // 块级学术对象（图片 figure / 表格）插入后的光标落点回归测试（纯 Node，不依赖浏览器）
 import fs from 'node:fs'
+import { readEditorSource } from './editor-source.mjs'
 import { EditorState, TextSelection } from 'prosemirror-state'
 import { history } from 'prosemirror-history'
 import { richSchema } from '../src/editor/schema.js'
@@ -259,7 +260,7 @@ const baseDoc = () => richSchema.nodeFromJSON({ type: 'doc', content: [{ type: '
   v3.state.doc.nodeAt(findTablePos(v3.state.doc)).firstChild.forEach(c => row0.push(c))
   check('表格：合并单元格（colspan=2，两行各剩 1 格）', merged && row0.length === 1 && row0[0].attrs.colspan === 2, row0.map(c => c.attrs))
   // Tab / Shift-Tab 与 tableEditing / columnResizing 已在 buildPlugins 接入（源码级）
-  const edSrc = fs.readFileSync(new URL('../src/editor/index.js', import.meta.url), 'utf8')
+  const edSrc = readEditorSource()
   check('表格：buildPlugins 接入 columnResizing + tableEditing，Tab 在表格内跳格并自动补行', edSrc.includes('columnResizing({') && edSrc.includes('tableEditing()') && /keys\['Tab'\][\s\S]*?isInTable\(state\)/.test(edSrc) && edSrc.includes("goToNextCell(1)") && edSrc.includes("keys['Shift-Tab']"))
   const toolSrc = fs.readFileSync(new URL('../src/client/19ub-rich-tools.js', import.meta.url), 'utf8')
   check('表格菜单含合并 / 拆分 / 表头 / 移动 / 对齐命令', ['table_merge', 'table_split', 'table_header_row', 'table_header_col', 'table_row_up', 'table_col_right', 'table_align_center', 'table_align_clear'].every(c => toolSrc.includes(`'${c}'`)))
@@ -288,7 +289,7 @@ const baseDoc = () => richSchema.nodeFromJSON({ type: 'doc', content: [{ type: '
   v6.state = v6.state.apply(v6.state.tr.setSelection(TextSelection.create(v6.state.doc, c6[3] + 2)))
   fillTableFromPastedTable(v6, { type: 'table', content: [mkPastedRow(['X', 'Y']), mkPastedRow(['Z', 'W'])] })
   check('表格内粘贴 TSV：从右下格开始只填可用列并补足行', JSON.stringify(firstCellTexts(v6.state.doc)) === JSON.stringify([['A', 'B'], ['C', 'X'], ['', 'Z']]) || firstCellTexts(v6.state.doc)[1][1] === 'X' && firstCellTexts(v6.state.doc)[2][1] === 'Z', firstCellTexts(v6.state.doc))
-  const idxSrc = fs.readFileSync(new URL('../src/editor/index.js', import.meta.url), 'utf8')
+  const idxSrc = readEditorSource()
   check('表格复制为 TSV：clipboardTextSerializer 优先输出 TSV', idxSrc.includes('fragmentToTsv(fragment)') && idxSrc.includes('rows.push(cells.join') && idxSrc.includes("\\t"))
 }
 
@@ -320,7 +321,7 @@ const baseDoc = () => richSchema.nodeFromJSON({ type: 'doc', content: [{ type: '
   check('表格：单元格内可插入交叉引用节点', insertRichMarker(vc.view || vc, 'xref', { targetId: 'tbl_note1', label: '表 1' }))
   const cellMd = richDocToMarkdown(normalizeRichDoc(vc.state.doc.toJSON()))
   check('单元格内引用序列化为转义竖线的 Markdown 标记', cellMd.includes('[[xref:tbl_note1\\|表 1]]') && JSON.stringify(vc.state.doc.toJSON()).includes('"type":"xref"'), cellMd)
-  const edSrc2 = fs.readFileSync(new URL('../src/editor/index.js', import.meta.url), 'utf8')
+  const edSrc2 = readEditorSource()
   check('编辑器导出 insertRichTableNote 并支持 xref 点击回调', edSrc2.includes('export function insertRichTableNote') && edSrc2.includes('onXrefClick'))
   check('题注原位编辑支持表注（caption-edit）', fs.readFileSync(new URL('../src/editor/caption-edit.js', import.meta.url), 'utf8').includes("kind === 'table_note'") && fs.readFileSync(new URL('../src/editor/schema.js', import.meta.url), 'utf8').includes('table_note'))
 }
