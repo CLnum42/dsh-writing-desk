@@ -376,22 +376,12 @@ function paintUnifiedBodyRichToolbar() {
   paintRichHistoryBars()
 }
 
-/** 全文视图顶部唯一一条编辑器工具条：未聚焦时收起整排格式工具（渐进披露），只留一行「点任意一节正文开始编辑」提示。 */
+/** 全文视图顶部唯一一条编辑器工具条：未聚焦时仍保留与 ②③ 同一套完整工具栏（按钮禁用退到 text3），不隐藏、不换行。 */
 function buildUnifiedBodyRichToolbar(ariaLabel, titleText, opts) {
   const paintRef = { paint: () => {} }
   const bar = buildRichCommandToolbar(() => activeRichBodyEntry(), paintRef, 'wd-body-rich-toolbar', ariaLabel || '全稿格式工具', opts).el
   bar.title = titleText || '全稿格式工具：点击任意一节正文后可用'
-  // A7：未聚焦时的提示（点任意一节正文开始编辑），随 is-idle 显示 / 隐藏，不占额外一行
-  const hint = h('span', { class: 'wd-body-idle-hint' }, '点任意一节正文开始编辑')
-  bar.appendChild(hint)
-  // 3.4：未聚焦时保留「注释 / 引用」入口（禁用态 + 悬停提示「先点一节正文」），看得到也知道为什么暂时不可用
-  const idleTip = tr('先点一节正文')
-  const idleActions = h('span', { class: 'wd-body-idle-actions', dataset: { idleInsert: '1' } },
-    ...['注释', '引用'].map(label => h('span', { class: 'wd-body-idle-tip', title: idleTip },
-      h('button', { type: 'button', class: 'wd-rich-tool wd-rich-primary wd-body-idle-btn', disabled: 'disabled', 'aria-disabled': 'true', title: idleTip, 'aria-label': label + '（' + idleTip + '）' }, label),
-    )),
-  )
-  bar.appendChild(idleActions)
+  // 未聚焦只切状态类（按钮由工具条自身的 disabled 逻辑统一禁用），骨架与位置保持不变，点进正文不跳变
   const basePaint = paintRef.paint
   bar._paint = () => {
     try { basePaint() } catch { /* ignore */ }

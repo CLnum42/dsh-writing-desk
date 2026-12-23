@@ -415,24 +415,9 @@ h3.wd-body-h { font-size: 1.06em; margin-top: var(--wd-s-u10); margin-bottom: va
 .wd-body-write:focus-within { box-shadow: none; }
 
 
-/* 统一工具条并入全文顶栏一行（与 ②③ 同一结构）：失去焦点时整条淡显，点击正文后恢复 */
-/* A7 ④ 未聚焦工具栏：不再整行压暗（像坏掉），保持可见、颜色退到 text3，并在工具条末尾给一行提示 */
-/* A7 未聚焦（is-idle）：整排格式工具收起（渐进披露），只留一行「点任意一节正文开始编辑」提示；点进任一节正文后工具条才出现 */
-.wd-body-rich-toolbar.is-idle { gap: 0; }
-.wd-body-rich-toolbar.is-idle .wd-rich-group,
-.wd-body-rich-toolbar.is-idle .wd-rich-sep { display: none; }
-.wd-doc-toolbar-tools .wd-body-rich-toolbar .wd-rich-tool:disabled { opacity: 1; color: var(--wd-text3); cursor: default; }
-.wd-doc-toolbar-tools .wd-body-rich-toolbar .wd-rich-tool:disabled:hover { background: transparent; color: var(--wd-text3); }
-.wd-body-idle-hint { display: none; align-items: center; flex: none; font-size: var(--wd-fs-pane); line-height: 1; color: var(--wd-text3); white-space: nowrap; }
-.wd-body-rich-toolbar.is-idle .wd-body-idle-hint { display: inline-flex; }
-/* 3.4 未聚焦时保留「注释 / 引用」入口：禁用态可见，悬停提示「先点一节正文」 */
-.wd-body-idle-actions { display: none; align-items: center; gap: var(--wd-s-u4); }
-.wd-body-rich-toolbar.is-idle .wd-body-idle-actions { display: inline-flex; margin-left: var(--wd-s-2); }
-.wd-body-idle-tip { display: inline-flex; cursor: not-allowed; }
-.wd-doc-toolbar-tools .wd-body-rich-toolbar .wd-body-idle-btn:disabled { opacity: .55; color: var(--wd-text2); cursor: not-allowed; }
-.wd-doc-toolbar-tools .wd-body-rich-toolbar .wd-body-idle-btn:disabled:hover { background: transparent; color: var(--wd-text2); }
-.wd-doc-toolbar-tools:has(> .wd-body-rich-toolbar.is-idle) { order: 0; flex: 0 1 auto; margin-left: var(--wd-s-u6); padding-left: 0; border-left: 0; }
-.wd-chapter-flow-bar .wd-rich-toolbar.is-idle { border-color: transparent; background: transparent; padding: 0 0 var(--wd-s-2); }
+/* ④ 全稿（及 ③ 子树连续纸面）未聚焦（is-idle）：与 ②③ 同一套完整工具栏骨架，不收起、不换行；按钮统一禁用并退到 text3，点进任一节后恢复 */
+.wd-doc-toolbar-tools .wd-body-rich-toolbar.is-idle .wd-rich-tool:disabled { opacity: 1; color: var(--wd-text3); cursor: default; }
+.wd-doc-toolbar-tools .wd-body-rich-toolbar.is-idle .wd-rich-tool:disabled:hover { background: transparent; color: var(--wd-text3); }
 .wd-rich-body-editor { gap: 0; }
 .wd-rich-body-editor .wd-rich-chapter-mount .wd-rich-pm { min-height: 96px; padding-top: var(--wd-s-u2); }
 
