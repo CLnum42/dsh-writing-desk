@@ -1,4 +1,4 @@
-    function renderAnnotationDetail(backLabel = '全部批注', noteArg = null) {
+    function renderAnnotationDetail(backLabel = '全部批注', noteArg = null, headHost = null) {
       const d = S.ui.libDetail
       const note = noteArg || (d && d.id ? (S.data.notes || []).find(n => n.id === d.id) : null)
       if (!note) return null
@@ -36,15 +36,21 @@
         (note.tags || []).map(t => h('span', { class: 'wd-note-tag' }, '#' + t)),
       )
 
-      return h('div', { class: 'wd-lib-detail wd-anno-detail', 'data-detail-kind': 'annotation', dataset: { annoId: note.id } },
-        h('div', { class: 'wd-lib-detail-head wd-anno-head' },
-          h('button', { class: 'wd-iconbtn wd-lib-detail-back', title: '返回' + (backLabel || '全部批注'), 'aria-label': '返回' + (backLabel || '全部批注'), onClick: () => closeLibDetail() }, ic('left', 14)),
-          h('div', { class: 'wd-note-headmeta' },
-            workEl,
-            note.updatedAt ? h('span', { class: 'wd-note-updated', title: '最近更新：' + fmtTime(note.updatedAt) }, fmtDayShort(note.updatedAt) || '今天') : null,
-          ),
-          h('button', { class: 'wd-iconbtn wd-note-close-btn', title: '关闭（Esc）', 'aria-label': '关闭批注', onClick: () => closeLibDetail() }, ic('close', 14)),
+      // 头部合并：返回 / 文献胶囊 / 更新时间挂进外层面板头那一行（没有宿主时退回旧的内层头部）
+      const headNodes = [
+        h('button', { class: 'wd-iconbtn wd-lib-detail-back', title: '返回' + (backLabel || '全部批注'), 'aria-label': '返回' + (backLabel || '全部批注'), onClick: () => closeLibDetail() }, ic('left', 14)),
+        h('div', { class: 'wd-note-headmeta' },
+          workEl,
+          note.updatedAt ? h('span', { class: 'wd-note-updated', title: '最近更新：' + fmtTime(note.updatedAt) }, fmtDayShort(note.updatedAt) || '今天') : null,
         ),
+      ]
+      if (headHost) appendChildren(headHost, headNodes)
+      const headRow = headHost ? null : h('div', { class: 'wd-lib-detail-head wd-anno-head' }, ...headNodes,
+        h('button', { class: 'wd-iconbtn wd-note-close-btn', title: '关闭（Esc）', 'aria-label': '关闭批注', onClick: () => closeLibDetail() }, ic('close', 14)),
+      )
+
+      return h('div', { class: 'wd-lib-detail wd-anno-detail', 'data-detail-kind': 'annotation', dataset: { annoId: note.id } },
+        headRow,
         h('div', { class: 'wd-lib-detail-body col wd-anno-detail-body' },
           meta,
           h('div', {
@@ -72,7 +78,7 @@
 
     /* —— 文献：右侧详情 —— */
 
-    function renderRefDetail(refKey, backLabel = '列表') {
+    function renderRefDetail(refKey, backLabel = '列表', headHost = null) {
       const ref = S.data.refs.find(r => r.key === refKey)
       if (!ref) { S.ui.libDetail = null; return null }
       const authors = (ref.creators || []).map(refCreatorDisplayLine).filter(Boolean).join('; ')
@@ -80,11 +86,16 @@
       const nodes = refTreeNodes()
       const collPaths = (Array.isArray(ref.collectionKeys) ? ref.collectionKeys : []).map(k => refCollectionPath(k, nodes)).filter(Boolean)
       const ovFields = ref.localOverrides ? Object.keys(ref.localOverrides) : []
+      const headRow = headHost ? null : h('div', { class: 'wd-lib-detail-head' },
+        h('div', { class: 'wd-lib-detail-title' }, '文献详情'),
+        h('button', { class: 'wd-iconbtn', title: '关闭（Esc）', 'aria-label': '关闭文献详情', onClick: () => closeLibDetail() }, ic('close', 14)),
+      )
+      // 合并两层头部后：返回按钮挂进外层面板头（窄栏 / 大纲右栏显示，宽栏由清单切走或 Esc）
+      if (headHost) {
+        headHost.appendChild(h('button', { class: 'wd-iconbtn wd-lib-detail-back', type: 'button', title: '返回' + (backLabel || '列表'), 'aria-label': '返回' + (backLabel || '列表'), onClick: () => closeLibDetail() }, ic('left', 14)))
+      }
       return h('div', { class: 'wd-lib-detail', 'data-detail-kind': 'ref' },
-        h('div', { class: 'wd-lib-detail-head' },
-          h('div', { class: 'wd-lib-detail-title' }, '文献详情'),
-          h('button', { class: 'wd-iconbtn', title: '关闭（Esc）', 'aria-label': '关闭文献详情', onClick: () => closeLibDetail() }, ic('close', 14)),
-        ),
+        headRow,
         h('div', { class: 'wd-lib-detail-body wd-refdetail' },
           ref.status === 'leftProject' ? h('div', { class: 'wd-form-hint', title: '文献仍在 Zotero，只是不在本项目绑定的集合中' }, '已移出项目集合：仍在你的 Zotero 文献库里，记录保留、引用不受影响；移回集合后下次同步自动恢复。') : null,
           ref.status === 'missing' ? h('div', { class: 'wd-form-hint', style: { color: 'var(--wd-error)' } }, '已不在 Zotero：Zotero 里已查不到这条文献（可能已移入回收站或删除）。记录与引用都保留，引用检查会提示；恢复条目后下次同步自动恢复。') : null,

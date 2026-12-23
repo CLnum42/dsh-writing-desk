@@ -13,9 +13,11 @@ function boardPoolCol() {
           class: 'wd-iconbtn wd-lib-detail-back', type: 'button', title: '返回对话', 'aria-label': '返回对话',
           onClick: () => { closeLibDetail() },
         }, ic('left', 14)) : null
+        // 非对话详情：返回 / 来源胶囊 / AI / ⋯ 直接挂进外层面板头同一行，卡片内不再重复一层头部
+        const detailActs = d.kind === 'chat' ? chatBack : libDetailHeadHost(d)
         return h('section', { class: 'wd-org-pool detail wd-pane-right', 'aria-label': '阅读 / 编辑', style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' } },
-          renderPaneHeader({ title: detailTitle, actions: chatBack, onClose: () => togglePane('right'), closeTitle: '收起右栏面板', side: 'right', closeKey: 'board-pool' }),
-          renderLibDetail({ backLabel }),
+          renderPaneHeader({ title: detailTitle, actions: detailActs, onClose: () => togglePane('right'), closeTitle: '收起右栏面板', side: 'right', closeKey: 'board-pool' }),
+          renderLibDetail({ backLabel, headHost: d.kind === 'chat' ? null : detailActs }),
         )
       }
       const tab = boardRightTabKey()

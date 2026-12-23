@@ -337,13 +337,14 @@
       const d = S.ui.libDetail
       if (!d) return null
       const backLabel = opts.backLabel || '列表'
+      const headHost = opts.headHost || null
       if (d.kind === 'chat') return renderChatDetail(d.id)
       if (d.kind === 'note') {
         const note = d.id ? (S.data.notes || []).find(n => n.id === d.id) : null
-        if (note && isAnnotationNote(note)) return renderAnnotationDetail(backLabel, note)
-        return renderNoteDetail(backLabel)
+        if (note && isAnnotationNote(note)) return renderAnnotationDetail(backLabel, note, headHost)
+        return renderNoteDetail(backLabel, headHost)
       }
-      return renderRefDetail(d.id, backLabel)
+      return renderRefDetail(d.id, backLabel, headHost)
     }
 
     /** ② 大纲右栏：详情在右栏里，右栏原本是「全部笔记」清单。 */

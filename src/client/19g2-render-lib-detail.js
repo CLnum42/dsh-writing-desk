@@ -1,4 +1,4 @@
-    function renderNoteDetail(backLabel = '列表') {
+    function renderNoteDetail(backLabel = '列表', headHost = null) {
       const st = S.transient.libDetailState
       const note = st.id ? S.data.notes.find(n => n.id === st.id) : null
       const richAvail = richEditorAvailable()
@@ -39,6 +39,23 @@
       const setTags = tags => { st.tags = tags.join(', ') }
       const chipsHost = h('div', { class: 'wd-note-tagchips' })
       const tagsInput = h('input', { class: 'wd-input wd-chip-input wd-note-tags-input', placeholder: '＋ 标签', title: '添加标签：输入后回车或逗号确认；退格删除最后一个', 'aria-label': '添加标签', 'data-focus-key': 'lib-detail-tags' })
+      // 标签行折叠：折叠态最多 3 枚 chip + 「+N」；编辑态才露出输入框（S.transient.noteTagEditing 记当前在编辑哪条笔记）
+      const tagKey = () => st.id || '__new__'
+      const isTagEditing = () => S.transient.noteTagEditing === tagKey()
+      const tagRow = h('div', { class: 'wd-note-tagrow' }, h('div', { class: 'wd-note-tag-edit' }, chipsHost, tagsInput))
+      const tagToggleLabel = h('span', null, '添加标签')
+      const tagToggle = h('button', {
+        class: 'wd-note-tag-toggle',
+        type: 'button',
+        'aria-label': '添加 / 编辑标签',
+        'aria-expanded': 'false',
+        onClick: () => {
+          if (isTagEditing()) { commitTagInput(); S.transient.noteTagEditing = ''; paintChips(); return }
+          S.transient.noteTagEditing = tagKey()
+          paintChips()
+          try { tagsInput.focus() } catch { /* ignore */ }
+        },
+      }, ic('plus', 12), tagToggleLabel)
 
       const contentArea = richAvail ? null : h('textarea', { class: 'wd-textarea wd-lib-detail-text', placeholder: '开始写…（摘录原文、写下自己的转述和评论都可以）', 'data-focus-key': 'lib-detail-content' })
       if (contentArea) contentArea.value = st.content
@@ -87,7 +104,9 @@
       const paintChips = () => {
         chipsHost.innerHTML = ''
         const tags = getTags()
-        for (const t of tags) {
+        const editing = isTagEditing()
+        const shown = editing ? tags : tags.slice(0, 3)
+        for (const t of shown) {
           chipsHost.appendChild(h('span', { class: 'wd-note-tagchip' },
             h('span', null, '#' + t),
             h('button', {
@@ -106,6 +125,25 @@
             }, '×'),
           ))
         }
+        if (!editing && tags.length > shown.length) {
+          chipsHost.appendChild(h('button', {
+            type: 'button',
+            class: 'wd-note-tagchip wd-note-tagmore',
+            title: `还有 ${tags.length - shown.length} 个标签，点击展开编辑`,
+            onClick: () => {
+              S.transient.noteTagEditing = tagKey()
+              paintChips()
+              try { tagsInput.focus() } catch { /* ignore */ }
+            },
+          }, `+${tags.length - shown.length}`))
+        }
+        tagRow.classList.toggle('is-editing', editing)
+        tagRow.classList.toggle('is-empty', !tags.length && !editing)
+        tagsInput.style.display = editing ? '' : 'none'
+        tagToggle.classList.toggle('on', editing)
+        tagToggle.setAttribute('aria-expanded', String(editing))
+        tagToggle.title = editing ? '收起标签编辑' : '添加 / 编辑标签'
+        tagToggleLabel.textContent = editing ? '完成' : (tags.length ? '标签' : '添加标签')
       }
       const commitTagInput = () => {
         const parts = tagsInput.value.split(/[,，]/).map(x => x.trim()).filter(Boolean)
@@ -187,7 +225,17 @@
         }
         onKey(e)
       })
-      tagsInput.addEventListener('blur', () => { commitTagInput(); if (st.dirty && !st.saving) saveNow() })
+      tagsInput.addEventListener('blur', () => {
+        commitTagInput(); if (st.dirty && !st.saving) saveNow()
+        setTimeout(() => {
+          if (!isTagEditing()) return
+          if (tagsInput.value.trim()) return
+          const ae = typeof document !== 'undefined' && document ? document.activeElement : null
+          if (ae && tagRow.contains(ae)) return
+          S.transient.noteTagEditing = ''
+          paintChips()
+        }, 0)
+      })
 
       st._postCreateBtns = []
       // 页脚只放「处理这条笔记」的高频动作：标为已整理 / 挂章节 / 插入正文；删除、打开来源、AI 摘要移到头部与正文上方
@@ -373,72 +421,36 @@
       const provIcon = note && note.source && (note.source.kind === 'zotero-note' || note.source.kind === 'zotero-annotation') ? 'book'
         : note && note.source && note.source.kind === 'image-file' ? 'image' : note && note.kind === 'ai-chat' ? 'spark' : note && note.source ? 'file' : 'note'
       const provTip = noteSourceHint(note) || (note && note.fromAnnotationId ? '这条笔记由一条 Zotero 批注提炼而来：原文已作为引文带入，下面由你写下自己的判断。' : '')
-      const aiHeaderBtn = canAiSummary && !aiText ? h('button', {
-        class: 'wd-iconbtn wd-note-ai-btn',
-        type: 'button',
-        disabled: aiBusy,
-        title: aiBusy ? '正在生成 AI 摘要…' : '用 AI 为这条长笔记生成卡片摘要（只写摘要，不改正文；不会自动批量生成）',
-        'aria-label': '生成 AI 摘要',
-        onClick: () => generateNoteSummary(st.id),
-      }, ic('spark', 14)) : null
       const kpItems = note ? noteAiKeypoints(note) : []
       const kpStale = note ? noteAiKeypointsStale(note) : false
       const kpBusy = typeof S.transient.noteKeypointsBusy !== 'undefined' && S.transient.noteKeypointsBusy === st.id
       const canAiKeypoints = !!(st.id && note && (plainLen >= 120 || kpItems.length))
-      const kpHeaderBtn = canAiKeypoints ? h('button', {
-        class: 'wd-iconbtn wd-note-keypoints-btn',
-        type: 'button',
-        disabled: kpBusy,
-        title: kpBusy ? '正在提炼 AI 要点…' : 'AI 提炼 3–5 条要点（只写要点，不改正文；不会自动生成）',
-        'aria-label': '生成 AI 要点',
-        onClick: async () => {
-          if (kpBusy) return
-          { const ok = await flushLibDetailNote(); if (!ok) return }
-          generateNoteKeypoints(st.id)
-        },
-      }, ic('spark', 14)) : null
-      // AI 摘要默认收成一行（标签 + 单行预览），点开才展开全文与刷新；给正文让出高度
-      const aiBlock = aiText ? h('details', { class: 'wd-note-aisum' + (aiStale ? ' is-stale' : '') },
-        h('summary', { class: 'wd-note-aisum-head', title: '展开 / 收起 AI 摘要' },
-          h('span', { class: 'wd-note-aisum-tag', title: '清单卡片主行显示的就是这段 AI 内容摘要（只写摘要，不改正文）' }, ic('spark', 11), 'AI 摘要'),
-          aiStale ? h('span', { class: 'wd-note-aisum-stale', title: '生成摘要后正文或标题又改过，可展开后刷新' }, '待更新') : null,
-          h('span', { class: 'wd-note-aisum-preview' }, aiText),
-        ),
-        h('div', { class: 'wd-note-aisum-body' },
-          h('div', { class: 'wd-note-aisum-text' }, aiText),
-          h('div', { class: 'wd-note-aisum-acts' },
-            h('button', {
-              class: 'wd-btn wd-btn-sm wd-btn-ghost wd-note-aisum-refresh',
-              type: 'button',
-              disabled: aiBusy,
-              title: '重新生成 AI 摘要（只写摘要，不改正文）',
-              onClick: () => generateNoteSummary(st.id),
-            }, ic('refresh', 11), aiBusy ? '生成中…' : '刷新'),
-          ),
-        ),
-      ) : null
-      const kpBlock = (canAiKeypoints || kpItems.length) ? h('details', { class: 'wd-note-keypoints' + (kpStale ? ' is-stale' : '') },
-        h('summary', { class: 'wd-note-keypoints-head', title: '展开 / 收起 AI 要点' },
-          h('span', { class: 'wd-note-keypoints-tag', title: 'AI 从正文提炼的 3–5 条要点，保存在独立字段中，不覆盖正文' }, ic('spark', 11), 'AI 要点'),
-          kpStale ? h('span', { class: 'wd-note-keypoints-stale', title: '生成要点后正文或标题又改过，可展开后刷新' }, '待更新') : null,
-          h('span', { class: 'wd-note-keypoints-preview' }, kpItems.length ? `${kpItems.length} 条 · ${clipNoteText(kpItems[0], 60)}` : '尚未生成'),
-        ),
-        h('div', { class: 'wd-note-keypoints-body' },
-          kpItems.length
-            ? h('ol', { class: 'wd-note-keypoints-list' }, kpItems.map(t => h('li', null, t)))
-            : h('div', { class: 'wd-form-hint' }, '点击右上角 ✦ 按钮，提炼 3–5 条忠实原文的要点；不会改动正文。'),
-          h('div', { class: 'wd-note-keypoints-acts' },
-            kpItems.length || canAiKeypoints ? h('button', {
-              class: 'wd-btn wd-btn-sm wd-btn-ghost wd-note-keypoints-refresh',
-              type: 'button',
-              disabled: kpBusy,
-              title: '重新提炼 AI 要点（只写要点，不改正文）',
-              onClick: () => { generateNoteKeypoints(st.id) },
-            }, ic('refresh', 11), kpBusy ? '生成中…' : (kpItems.length ? '刷新要点' : '生成要点')) : null,
-            note && note.aiKeypoints && note.aiKeypoints.generatedAt ? h('span', { class: 'wd-note-keypoints-time' }, '生成于 ' + fmtTime(note.aiKeypoints.generatedAt) + (note.aiKeypoints.model ? ' · ' + note.aiKeypoints.model : '')) : null,
-          ),
-        ),
-      ) : null
+      const runSummary = () => generateNoteSummary(st.id)
+      const runKeypoints = async () => {
+        if (kpBusy) return
+        const ok = await flushLibDetailNote()
+        if (!ok) return
+        generateNoteKeypoints(st.id)
+      }
+      // 头部只留一枚「✦ AI ▾」菜单（生成 / 刷新摘要与要点），不再并排两枚 ✦ 按钮
+      const aiMenuBtn = noteAiMenuButton({
+        canSummary: canAiSummary,
+        canKeypoints: canAiKeypoints,
+        hasSummary: !!aiText,
+        kpCount: kpItems.length,
+        aiBusy, kpBusy, aiStale, kpStale,
+        onSummary: runSummary,
+        onKeypoints: runKeypoints,
+      })
+      // 摘要与要点合成一条单行信息条（点开才展开全文），无任何内容时不占位
+      const aiStrip = buildNoteAIStrip({
+        aiText, aiStale, aiBusy,
+        kpItems, kpStale, kpBusy,
+        kpTime: note && note.aiKeypoints ? note.aiKeypoints.generatedAt : '',
+        kpModel: note && note.aiKeypoints ? note.aiKeypoints.model : '',
+        onSummary: runSummary,
+        onKeypoints: runKeypoints,
+      })
       const moreBtn = st.id ? h('button', {
         class: 'wd-iconbtn wd-note-more-btn',
         type: 'button',
@@ -473,28 +485,35 @@
       // 被引用于回链只在头部放一枚图标按钮（有回链时才渲染），不再占用正文下方的可视面积
       const headRefsHost = wantMedia ? h('div', { class: 'wd-note-headrefs' }) : null
 
-      const detailEl = h('div', { class: 'wd-lib-detail wd-note-detail', 'data-detail-kind': 'note', 'data-mode': 'edit' },
-        h('div', { class: 'wd-lib-detail-head wd-note-head' },
-          h('button', { class: 'wd-iconbtn wd-lib-detail-back', title: '返回' + backLabel, 'aria-label': '返回' + backLabel, onClick: () => closeLibDetail() }, ic('left', 14)),
-          h('div', { class: 'wd-note-headmeta' },
-            provPill,
-            note && note.edited ? h('span', { class: 'wd-note-flag is-warn', title: '你手动修改过这条笔记；再次导入时不会被覆盖' }, '已修改') : null,
-            isNoteTruncated(note) ? h('span', { class: 'wd-note-flag is-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常') : null,
-          ),
-          headRefsHost,
-          kpHeaderBtn,
-          aiHeaderBtn,
-          moreBtn,
-          h('button', { class: 'wd-iconbtn wd-note-close-btn', title: '关闭（Esc）', 'aria-label': '关闭笔记', onClick: () => closeLibDetail() }, ic('close', 14)),
+      const headNodes = [
+        h('button', { class: 'wd-iconbtn wd-lib-detail-back', title: '返回' + backLabel, 'aria-label': '返回' + backLabel, onClick: () => closeLibDetail() }, ic('left', 14)),
+        h('div', { class: 'wd-note-headmeta' },
+          provPill,
+          note && note.edited ? h('span', { class: 'wd-note-flag is-warn', title: '你手动修改过这条笔记；再次导入时不会被覆盖' }, '已修改') : null,
+          isNoteTruncated(note) ? h('span', { class: 'wd-note-flag is-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常') : null,
         ),
+        headRefsHost,
+        aiMenuBtn,
+        moreBtn,
+      ]
+      // 合并两层头部：有外层面板头的宿主时，把返回 / 来源胶囊 / AI / ⋯ 挂进那一行；没有宿主时退回旧的内层头部
+      if (headHost) appendChildren(headHost, headNodes)
+      const headRow = headHost ? null : h('div', { class: 'wd-lib-detail-head wd-note-head' }, ...headNodes,
+        h('button', { class: 'wd-iconbtn wd-note-close-btn', title: '关闭（Esc）', 'aria-label': '关闭笔记', onClick: () => closeLibDetail() }, ic('close', 14)),
+      )
+
+      const detailEl = h('div', { class: 'wd-lib-detail wd-note-detail', 'data-detail-kind': 'note', 'data-mode': 'edit' },
+        headRow,
         h('div', { class: 'wd-lib-detail-body col wd-note-body' },
           isImageNote(note) ? h('div', { class: 'wd-note-imagerow' }, buildNoteImage(note, 'wd-note-image-edit')) : null,
-          h('div', { class: 'wd-note-titlewrap' }, titleInput),
-          h('div', { class: 'wd-note-tagrow' }, h('div', { class: 'wd-note-tag-edit' }, chipsHost, tagsInput)),
+          h('div', { class: 'wd-note-titlerow' },
+            h('div', { class: 'wd-note-titlewrap' }, titleInput),
+            tagToggle,
+          ),
+          tagRow,
           noteAiChatSourceBlock(note),
           note && note.fromAnnotationId ? h('div', { class: 'wd-note-origin', title: provTip }, ic('comment', 12), '这条笔记由一条 Zotero 批注提炼而来：原文已作为引文带入，下面由你写下自己的判断。') : null,
-          aiBlock,
-          kpBlock,
+          aiStrip,
           shotsHost,
           h('div', { class: 'wd-note-editorwrap' + (richAvail ? '' : ' is-plain') },
             isImageNote(note) ? h('label', { class: 'wd-note-fieldlabel' }, '说明（Markdown，可留空）') : null,

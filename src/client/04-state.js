@@ -250,6 +250,7 @@
         lastWebQuery: '',
         libChatsState: { pid: '', workspace: null, loading: false, error: '', loadedAt: '', editingId: '', editDraft: '', editError: '', saving: '' },
         noteSummaryBusy: null,
+        noteTagEditing: '',
         noteSearchTimer: null,
         noteSearchSeq: 0,
         importPanelRepaint: null,

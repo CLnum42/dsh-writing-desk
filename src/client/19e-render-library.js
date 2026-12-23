@@ -17,7 +17,8 @@
       const onRefs = S.ui.libTab === 'refs'
       const onChats = S.ui.libTab === 'chats'
       const notesList = (S.ui.libTab === 'notes' && !board) || onAnnos
-      const detail = !board && S.ui.libDetail ? renderLibDetail() : null
+      const detailHeadHost = !board && S.ui.libDetail && S.ui.libDetail.kind !== 'chat' ? libDetailHeadHost(S.ui.libDetail) : null
+      const detail = !board && S.ui.libDetail ? renderLibDetail({ headHost: detailHeadHost }) : null
       const detailEmpty = !board && !S.ui.libDetail
         ? (onChats ? renderChatDetailEmpty() : onRefs ? renderRefDetailEmpty() : onAnnos ? renderAnnoDetailEmpty() : renderNoteDetailEmpty())
         : null
@@ -50,6 +51,7 @@
             ? h('div', { class: 'wd-lib-right wd-pane-right', style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' } },
                 renderPaneHeader({
                   title: rightTitle, className: 'wd-lib-right-head',
+                  actions: detailHeadHost,
                   onClose: () => togglePane('right'), closeTitle: '收起右栏面板', side: 'right', closeKey: 'lib-right',
                 }),
                 detail || detailEmpty,

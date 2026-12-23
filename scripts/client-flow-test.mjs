@@ -3312,20 +3312,25 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /\.wd-note-list-col\.is-selecting \.wd-group-cb \{ display: inline-block;/.test(css1a)
       && /\.wd-note-list-col\.is-selecting \.wd-listitem\.wd-li-sel > input\[type=checkbox\] \{ width: 14px; margin-right: 0; opacity: 1; pointer-events: auto; \}/.test(css1a)
       && /\.wd-note-select-btn\[aria-pressed="true"\] \{ background: var\(--wd-accent-soft\);/.test(css1a))
-  check('P7/P10 笔记右栏样式：标题两行封顶（聚焦展开）、标签行无底线、工具条与编辑器合一并填满剩余高度、引用块强调色左边线、可折叠 AI 摘要、回链收进头部弹窗',
+  check('P7/P10/P13 笔记右栏样式：标题两行封顶、标签行无底线且默认折叠、头部合并进外层面板头、工具条与编辑器合一且编辑区有最低高度保底、引用块强调色左边线、AI 摘要与要点合成单行信息条、回链收进头部弹窗',
     /\.wd-note-detail \.wd-note-title-input \{[^}]*min-height: 24px; max-height: calc\(1\.4em \* 2 \+ 6px\);[^}]*font-size: var\(--wd-fs-lead\); font-weight: 600;/.test(css1c)
-      && /\.wd-note-titlewrap:focus-within \.wd-note-title-input \{ max-height: 132px; \}/.test(css1c)
+      && !/\.wd-note-titlewrap:focus-within \.wd-note-title-input/.test(css1c)
+      && /\.wd-note-titlerow \{[^}]*display: flex;/.test(css1c)
+      && /\.wd-note-tag-toggle \{[^}]*border-radius: 999px;/.test(css1c)
       && /\.wd-note-tagrow \{[^}]*border-bottom: 0;/.test(css1c)
-      && /\.wd-note-body \{[^}]*padding: var\(--wd-s-2\) var\(--wd-s-3\) var\(--wd-s-2\); overflow: hidden;/.test(css1c)
-      && /\.wd-note-editorwrap \{[^}]*min-height: 0;/.test(css1c)
+      && /\.wd-note-tagrow\.is-empty \{ display: none; \}/.test(css1c)
+      && /\.wd-pane-detail-acts \{[^}]*display: flex; align-items: center;/.test(css1c)
+      && /\.wd-note-body \{[^}]*padding: var\(--wd-s-2\) var\(--wd-s-3\) var\(--wd-s-2\); overflow-x: hidden; overflow-y: auto;/.test(css1c)
+      && /\.wd-note-editorwrap \{[^}]*min-height: clamp\(200px, 46%, 560px\);/.test(css1c)
       && /\.wd-note-richbox \{[^}]*display: flex; flex-direction: column; flex: 1 1 0; min-height: 0;/.test(css1c)
       && /\.wd-note-detail \.wd-note-richbox \.wd-rich-toolbar \{[^}]*padding: var\(--wd-s-u3\) var\(--wd-s-u5\); border: 1px solid var\(--wd-border\); border-bottom: 0; border-radius: var\(--wd-r-sm\) var\(--wd-r-sm\) 0 0;/.test(css1c)
       && /\.wd-note-detail \.wd-note-richbox \.wd-rich-tool\.wd-rich-tool-ico \{[^}]*width: 24px;/.test(css1c)
       && /\.wd-note-detail \.wd-note-richbox \.wd-rich-editor \{[^}]*border-top: 0; border-radius: 0 0 var\(--wd-r-sm\) var\(--wd-r-sm\);/.test(css1c)
       && /\.wd-note-detail \.wd-rich-editor \.wd-rich-pm blockquote \{[^}]*border-left: 3px solid var\(--wd-accent\);/.test(css1c)
-      && /\.wd-note-aisum \{[^}]*border-radius: var\(--wd-r-sm\);/.test(css1c)
+      && /\.wd-note-aibloc \{[^}]*border-radius: var\(--wd-r-sm\);/.test(css1c)
       && /\.wd-note-aisum-preview \{[^}]*text-overflow: ellipsis; white-space: nowrap;/.test(css1c)
-      && /\.wd-note-ai-btn \{ flex: none; width: 24px; height: 24px;/.test(css1c)
+      && /\.wd-note-aisum-kpn \{[^}]*border-radius: 999px;/.test(css1c)
+      && /\.wd-iconbtn\.wd-note-ai-menu-btn \{[^}]*width: auto;/.test(css1c)
       && /\.wd-note-headrefs:empty \{ display: none; \}/.test(css1c)
       && /\.wd-note-refs-modal \{ display: flex; flex-direction: column;/.test(css1c)
       && /wd-iconbtn wd-lib-detail-back/.test(detailSrc) && /ic\('left', 14\)/.test(detailSrc))
@@ -5610,12 +5615,23 @@ function cardsBeforeProjects(home) {
     Object.assign(S.ui, { mode: 'library', libTab: 'notes', noteView: 'list', noteChapterFilter: '', libDetail: null })
     await client.openLibDetail('note', 'nlong')
     await sleep(50)
-    const kpBtn = rootP2.querySelector('.wd-note-keypoints-btn')
+    // 批次 13：两枚 AI 按钮合并为一枚「✦ AI ▾」菜单，要点生成后合并进同一条 AI 信息条（.wd-note-aibloc）
+    const kpMenuBtn = rootP2.querySelector('.wd-note-ai-menu-btn')
     const kpBeforeNote = clone(S.data.notes.find(n => n.id === 'nlong'))
-    check('P2 笔记要点：正文达到阈值时笔记详情头部出现 AI 要点按钮，初始显示「尚未生成」且不自动生成',
-      !!kpBtn && textOf(rootP2.querySelector('.wd-note-keypoints') || {}).includes('尚未生成') && (server.keypointsCalls || []).length === 0,
+    check('P2 笔记要点：正文达到阈值时笔记详情头部出现一枚「✦ AI ▾」菜单按钮，初始不显示要点条、不自动生成',
+      !!kpMenuBtn && !rootP2.querySelector('.wd-note-aibloc') && (server.keypointsCalls || []).length === 0,
       rootP2.querySelector('.wd-note-detail') && textOf(rootP2.querySelector('.wd-note-detail')).slice(0, 200))
-    if (kpBtn) { fire(kpBtn, 'click', { target: kpBtn }); await sleep(110) }
+    let kpMenuItems = []
+    if (kpMenuBtn) {
+      fire(kpMenuBtn, 'click', { target: kpMenuBtn, currentTarget: kpMenuBtn })
+      const kpMenuEl = doc.body.querySelector('.wd-menu')
+      kpMenuItems = kpMenuEl ? kpMenuEl.querySelectorAll('.wd-menu-item') : []
+      check('P2 笔记要点：AI 菜单列出「生成 AI 摘要 / 提炼 AI 要点」两项，摘要因正文过短不可点、要点可点',
+        kpMenuItems.length === 2 && kpMenuItems[0].disabled === true && kpMenuItems[1].disabled === false && textOf(kpMenuItems[1]).includes('提炼 AI 要点'),
+        kpMenuItems.map(x => ({ t: textOf(x), d: x.disabled })))
+      const kpItem = kpMenuItems.find(x => textOf(x).includes('提炼 AI 要点'))
+      if (kpItem) { fire(kpItem, 'click', { target: kpItem }); await sleep(110) }
+    }
     const kpCall = (server.keypointsCalls || [])[0]
     const longAfter = S.data.notes.find(n => n.id === 'nlong')
     const kpItems = longAfter && longAfter.aiKeypoints && longAfter.aiKeypoints.items
@@ -5625,16 +5641,16 @@ function cardsBeforeProjects(home) {
         && longAfter.content === kpBeforeNote.content && longAfter.updatedAt === kpBeforeNote.updatedAt
         && longAfter.aiKeypoints.baseUpdatedAt === kpBeforeNote.updatedAt,
       { call: kpCall, kp: longAfter && longAfter.aiKeypoints, contentSame: longAfter && longAfter.content === kpBeforeNote.content, updatedAt: longAfter && longAfter.updatedAt })
-    const kpDetail = rootP2.querySelector('.wd-note-keypoints')
-    check('P2 笔记要点：详情渲染「AI 要点」折叠块与 3 条要点（不覆盖正文）',
-      !!kpDetail && textOf(kpDetail).includes('AI 要点') && kpDetail.querySelectorAll('.wd-note-keypoints-list li').length === 3
+    const kpDetail = rootP2.querySelector('.wd-note-aibloc')
+    check('P2 笔记要点：详情用同一条 AI 信息条展示「AI 要点」与 3 条要点（不覆盖正文）',
+      !!kpDetail && String(kpDetail.tagName || '').toLowerCase() === 'details' && !kpDetail.open && textOf(kpDetail).includes('AI 要点') && kpDetail.querySelectorAll('.wd-note-keypoints-list li').length === 3
         && textOf(kpDetail).includes('第一条：研究背景'),
       kpDetail && textOf(kpDetail).slice(0, 220))
     longAfter.updatedAt = '2026-12-20T16:30:00.000Z'
     client.refreshRegion('lib')
     await sleep(30)
-    const kpStaleEl = rootP2.querySelector('.wd-note-keypoints')
-    check('P2 笔记要点：生成后正文更新时间变化，重建详情时展示「待更新」徽标（仍不自动重新生成）',
+    const kpStaleEl = rootP2.querySelector('.wd-note-aibloc')
+    check('P2 笔记要点：生成后正文更新时间变化，重建详情时 AI 信息条带「待更新」徽标（仍不自动重新生成）',
       !!kpStaleEl && kpStaleEl.classList.contains('is-stale') && textOf(kpStaleEl).includes('待更新')
         && (server.keypointsCalls || []).length === 1 && client.noteAiKeypointsStale(longAfter) === true,
       kpStaleEl && { cls: kpStaleEl.className, text: textOf(kpStaleEl).slice(0, 160) })

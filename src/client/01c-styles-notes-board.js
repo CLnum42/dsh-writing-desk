@@ -415,6 +415,10 @@
 .wd-anno-convert { flex: none; }
 
 /* ── P7/P10 笔记右栏：内容优先的文档式编辑面板（紧凑头部 / 标题 / 标签 / 可折叠 AI 摘要 / 编辑区填满剩余高度 / 精简页脚） ── */
+/* 批次 13：详情操作挂进外层面板头同一行（合并两层头部）；没有外层宿主时旧的内层头部仍可用 */
+.wd-pane-detail-acts { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--wd-s-1); }
+.wd-pane-detail-acts .wd-note-headmeta { flex: 0 1 auto; }
+.wd-pane-detail-acts .wd-lib-detail-back { flex: none; width: 24px; height: 24px; }
 .wd-note-detail .wd-note-head { min-height: 36px; padding: var(--wd-s-1) var(--wd-s-2) var(--wd-s-1) var(--wd-s-3); gap: var(--wd-s-1); }
 .wd-note-headmeta { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: var(--wd-s-u6); overflow: hidden; }
 .wd-note-prov { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: var(--wd-s-u5); height: 22px; padding: 0 var(--wd-s-2) 0 var(--wd-s-u7); border-radius: 999px; background: var(--wd-bg1); color: var(--wd-text2); font-size: var(--wd-fs-pane); line-height: 1; }
@@ -422,7 +426,10 @@
 .wd-note-prov-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-note-updated { flex: none; font-size: var(--wd-fs-pane); color: var(--wd-text3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .wd-note-headmeta .wd-note-flag { flex: none; font-size: var(--wd-fs-micro); }
-.wd-note-ai-btn { flex: none; width: 24px; height: 24px; color: var(--wd-text2); }
+.wd-iconbtn.wd-note-ai-menu-btn { flex: none; width: auto; height: 24px; padding: 0 var(--wd-s-1); gap: var(--wd-s-u2); color: var(--wd-text2); }
+.wd-iconbtn.wd-note-ai-menu-btn:hover { color: var(--wd-accent); background: var(--wd-hover); }
+.wd-note-ai-menu-t { font-size: var(--wd-fs-micro); font-weight: 600; letter-spacing: .01em; line-height: 1; }
+.wd-note-ai-menu-btn .wd-ic:last-child { width: 9px; height: 9px; opacity: .7; }
 .wd-note-more-btn, .wd-note-close-btn { flex: none; width: 24px; height: 24px; }
 /* P10：被引用于回链收成头部一枚「链环 + 条数」图标按钮，点开弹窗列出（无回链时不占位） */
 .wd-note-headrefs { flex: none; display: inline-flex; align-items: center; }
@@ -431,37 +438,53 @@
 .wd-note-refs-btn .wd-ic { width: 13px; height: 13px; }
 .wd-note-refs-btn:hover { color: var(--wd-accent); }
 .wd-note-refs-n { font-size: var(--wd-fs-micro); line-height: 1; color: inherit; font-variant-numeric: tabular-nums; }
-.wd-note-body { padding: var(--wd-s-2) var(--wd-s-3) var(--wd-s-2); overflow: hidden; }
+.wd-note-body { padding: var(--wd-s-2) var(--wd-s-3) var(--wd-s-2); overflow-x: hidden; overflow-y: auto; }
+/* 批次 13：标题行与标签开关同一行；标签折叠（有标签最多 3 枚 chip，其余收进「+N」；无标签只在标题右侧留小按钮） */
+.wd-note-titlerow { flex: none; display: flex; align-items: flex-start; gap: var(--wd-s-1); }
+.wd-note-titlerow .wd-note-titlewrap { flex: 1 1 0; min-width: 0; }
+.wd-note-tag-toggle { flex: none; display: inline-flex; align-items: center; gap: var(--wd-s-u1); height: 22px; margin-top: var(--wd-s-u3); padding: 0 var(--wd-s-u5); border: 1px solid transparent; border-radius: 999px; background: transparent; color: var(--wd-text3); font: inherit; font-size: var(--wd-fs-micro); line-height: 1; white-space: nowrap; cursor: pointer; transition: var(--wd-t); }
+.wd-note-tag-toggle:hover { color: var(--wd-accent); background: var(--wd-accent-soft); }
+.wd-note-tag-toggle.on { color: var(--wd-accent); background: var(--wd-accent-soft); border-color: var(--wd-accent-soft); }
+.wd-note-tag-toggle .wd-ic { width: 11px; height: 11px; }
 .wd-note-titlewrap { flex: none; margin-bottom: 0; }
 .wd-note-detail .wd-note-title-input { display: block; width: 100%; height: auto; min-height: 24px; max-height: calc(1.4em * 2 + 6px); margin-left: calc(-1 * var(--wd-s-u6)); padding: var(--wd-s-u1) var(--wd-s-u5) var(--wd-s-u3); border: 1px solid transparent; border-radius: var(--wd-r-sm); background: transparent; box-shadow: none; font-size: var(--wd-fs-lead); font-weight: 600; line-height: 1.4; color: var(--wd-text); resize: none; overflow: hidden; transition: var(--wd-t); }
-.wd-note-titlewrap:focus-within .wd-note-title-input { max-height: 132px; }
 .wd-note-detail .wd-note-title-input:hover { background: var(--wd-bg1); }
 .wd-note-detail .wd-note-title-input:focus { background: var(--wd-bg1); border-color: var(--wd-accent); box-shadow: 0 0 0 3px var(--wd-accent-soft); }
 .wd-note-detail .wd-note-title-input::placeholder { font-size: var(--wd-fs-title); font-weight: 400; color: var(--wd-text3); }
 .wd-note-tagrow { flex: none; display: flex; align-items: center; min-height: 22px; margin-bottom: var(--wd-s-u6); padding-bottom: 0; border-bottom: 0; }
+.wd-note-tagrow.is-empty { display: none; }
 .wd-note-tagrow .wd-note-tag-edit { flex: 1 1 auto; min-width: 0; gap: var(--wd-s-u5); }
+.wd-note-tagrow:not(.is-editing) .wd-note-tag-edit { flex-wrap: nowrap; overflow: hidden; }
 .wd-note-detail .wd-note-tagchip { padding: var(--wd-s-u1) var(--wd-s-u3) var(--wd-s-u1) var(--wd-s-2); font-size: var(--wd-fs-pane); }
+.wd-note-detail .wd-note-tagmore { border: 0; background: var(--wd-fill-subtle); color: var(--wd-text2); font: inherit; font-size: var(--wd-fs-pane); cursor: pointer; }
+.wd-note-detail .wd-note-tagmore:hover { background: var(--wd-accent-soft); color: var(--wd-accent); }
 .wd-note-detail .wd-note-tags-input { flex: 0 1 100px; min-width: 60px; height: 22px; padding: 0 var(--wd-s-u2); border: 0; background: transparent; box-shadow: none; font-size: var(--wd-fs-pane); color: var(--wd-text2); }
 .wd-note-detail .wd-note-tags-input::placeholder { color: var(--wd-text3); }
 .wd-note-detail .wd-note-tags-input:focus { border: 0; box-shadow: none; }
 .wd-note-origin { flex: none; display: flex; align-items: flex-start; gap: var(--wd-s-u6); margin-bottom: var(--wd-s-u6); padding: var(--wd-s-1) var(--wd-s-2); border-radius: var(--wd-r-sm); background: var(--wd-bg1); color: var(--wd-text3); font-size: var(--wd-fs-pane); line-height: 1.5; }
 .wd-note-origin .wd-ic { flex: none; margin-top: var(--wd-s-u2); }
-.wd-note-aisum { flex: none; margin-bottom: var(--wd-s-u6); padding: var(--wd-s-1) var(--wd-s-2); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-bg1); }
+/* 批次 13：AI 摘要与 AI 要点合成一条单行信息条（.wd-note-aibloc），点开才展开全文 / 要点列表 */
+.wd-note-aibloc { flex: none; margin-bottom: var(--wd-s-u6); padding: var(--wd-s-1) var(--wd-s-2); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-bg1); }
 .wd-note-aisum-head { display: flex; align-items: center; gap: var(--wd-s-u6); min-height: 20px; cursor: pointer; list-style: none; user-select: none; }
 .wd-note-aisum-head::-webkit-details-marker { display: none; }
 .wd-note-aisum-head::after { content: ''; flex: none; width: 5px; height: 5px; margin: 0 var(--wd-s-u2) var(--wd-s-u2) 0; border-right: 1.5px solid var(--wd-text3); border-bottom: 1.5px solid var(--wd-text3); transform: rotate(45deg); transition: var(--wd-t); }
-.wd-note-aisum[open] .wd-note-aisum-head::after { transform: rotate(-135deg); margin-bottom: calc(-1 * var(--wd-s-u2)); }
-.wd-note-aisum-tag { display: inline-flex; align-items: center; gap: var(--wd-s-1); font-size: var(--wd-fs-micro); font-weight: 600; letter-spacing: .02em; color: var(--wd-accent); }
+.wd-note-aibloc[open] .wd-note-aisum-head::after { transform: rotate(-135deg); margin-bottom: calc(-1 * var(--wd-s-u2)); }
+.wd-note-aisum-tag { flex: none; display: inline-flex; align-items: center; gap: var(--wd-s-1); font-size: var(--wd-fs-micro); font-weight: 600; letter-spacing: .02em; color: var(--wd-accent); white-space: nowrap; }
 .wd-note-aisum-tag .wd-ic { width: 11px; height: 11px; }
-.wd-note-aisum-stale { font-size: var(--wd-fs-micro); color: var(--wd-warn); }
+.wd-note-aisum-stale { flex: none; font-size: var(--wd-fs-micro); color: var(--wd-warn); white-space: nowrap; }
 .wd-note-aisum-preview { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--wd-fs-pane); color: var(--wd-text3); }
+.wd-note-aisum-kpn { flex: none; display: inline-flex; align-items: center; gap: var(--wd-s-u1); height: 18px; padding: 0 var(--wd-s-u5); border-radius: 999px; background: var(--wd-accent-soft); color: var(--wd-accent); font-size: var(--wd-fs-micro); line-height: 1; white-space: nowrap; }
+.wd-note-aisum-kpn .wd-ic { width: 10px; height: 10px; }
+.wd-note-aibloc-body { display: flex; flex-direction: column; gap: var(--wd-s-2); }
 .wd-note-aisum-body { margin-top: var(--wd-s-1); padding-top: var(--wd-s-u5); border-top: 1px dashed var(--wd-border-soft); }
 .wd-note-aisum-acts { display: flex; justify-content: flex-end; margin-top: var(--wd-s-1); }
 .wd-note-aisum-refresh { height: 22px; padding: 0 var(--wd-s-u5); font-size: var(--wd-fs-pane); color: var(--wd-text2); }
 .wd-note-aisum-text { font-size: var(--wd-fs-ui); line-height: 1.65; color: var(--wd-text2); white-space: pre-wrap; word-break: break-word; }
+.wd-note-aibloc .wd-note-keypoints-body { margin-top: 0; }
 .wd-note-media-host { flex: none; }
 .wd-note-imagerow { flex: none; margin-bottom: var(--wd-s-2); }
-.wd-note-editorwrap { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--wd-s-u6); margin-bottom: var(--wd-s-1); }
+/* 批次 13：正文编辑区设最低高度保底（至少占正文区约 46%，不低于 200px），上方块再多也不会把阅读区挤没 */
+.wd-note-editorwrap { flex: 1 1 0; min-height: clamp(200px, 46%, 560px); display: flex; flex-direction: column; gap: var(--wd-s-u6); margin-bottom: var(--wd-s-1); }
 .wd-note-fieldlabel { flex: none; font-size: var(--wd-fs-pane); font-weight: 500; color: var(--wd-text2); }
 .wd-note-editorwrap.is-plain .wd-lib-detail-text { flex: 1 1 0; min-height: 0; border-radius: var(--wd-r-sm); resize: none; }
 .wd-note-richbox { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; gap: 0; border-radius: var(--wd-r-sm); transition: var(--wd-t); }
