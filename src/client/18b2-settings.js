@@ -1,3 +1,29 @@
+      /* 批次 R4：项目设置与 AI 偏好共用 PATCH 骨架；差异由 opts 保留。 */
+      /**
+       * 项目 PATCH 共用骨架：只提交当前字段；成功后回写 S.data.project / projects。
+       * opts 保留项目设置与 AI 偏好两处差异：统计、标题同步、topbar 刷新、默认提示与失败文案。
+       */
+      async function patchProjectFields(body, okText, opts = {}) {
+        const cur = S.data.project
+        if (!cur) return false
+        try {
+          const r = await api(`/projects/${cur.id}`, { method: 'PATCH', body })
+          const fresh = r && r.project
+          if (fresh) {
+            S.data.project = { ...S.data.project, ...fresh }
+            if (Array.isArray(S.data.projects)) S.data.projects = S.data.projects.map(x => x && x.id === cur.id ? { ...x, ...fresh } : x)
+          }
+          if (opts.updateStats && r && r.stats) S.data.stats = r.stats
+          if (opts.syncTitle !== false && (Object.prototype.hasOwnProperty.call(body, 'name') || Object.prototype.hasOwnProperty.call(body, 'subtitle'))) syncProjectTitleDom()
+          noteSaved(okText || opts.defaultOkText || '项目设置已保存')
+          if (opts.refreshTopbar) { try { refreshRegion('topbar') } catch { /* ignore */ } }
+          return true
+        } catch (err) {
+          setStatus((err && err.message) || opts.failText || '保存项目设置失败', 'wd-err-text')
+          return false
+        }
+      }
+
       function buildProjectInfo() {
         const frag = h('div')
         const proj = S.data.project
@@ -8,23 +34,7 @@
 
         // 局部 PATCH：只提交当前字段；成功后回写 S.data.project / 统计 / 标题。
         async function patchProject(body, msg) {
-          const cur = S.data.project
-          if (!cur) return false
-          try {
-            const r = await api(`/projects/${cur.id}`, { method: 'PATCH', body })
-            const fresh = r && r.project
-            if (fresh) {
-              S.data.project = { ...S.data.project, ...fresh }
-              if (Array.isArray(S.data.projects)) S.data.projects = S.data.projects.map(x => x && x.id === cur.id ? { ...x, ...fresh } : x)
-            }
-            if (r && r.stats) S.data.stats = r.stats
-            if ((Object.prototype.hasOwnProperty.call(body, 'name') || Object.prototype.hasOwnProperty.call(body, 'subtitle'))) syncProjectTitleDom()
-            noteSaved(msg || '项目设置已保存')
-            return true
-          } catch (err) {
-            setStatus((err && err.message) || '保存项目设置失败', 'wd-err-text')
-            return false
-          }
+          return patchProjectFields(body, msg, { updateStats: true })
         }
 
         const nameIn = mkInput(proj.name, '', { projectNameInput: '1' })
@@ -258,22 +268,12 @@
         } else modelSel.value = ''
 
         async function patchAiField(body, okText) {
-          const cur = S.data.project
-          if (!cur) return false
-          try {
-            const r = await api(`/projects/${cur.id}`, { method: 'PATCH', body })
-            const fresh = r && r.project
-            if (fresh) {
-              S.data.project = { ...S.data.project, ...fresh }
-              if (Array.isArray(S.data.projects)) S.data.projects = S.data.projects.map(x => x && x.id === cur.id ? { ...x, ...fresh } : x)
-            }
-            noteSaved(okText || 'AI 偏好已保存')
-            { try { refreshRegion('topbar') } catch { /* ignore */ } }
-            return true
-          } catch (err) {
-            setStatus((err && err.message) || '保存 AI 偏好失败', 'wd-err-text')
-            return false
-          }
+          return patchProjectFields(body, okText, {
+            syncTitle: false,
+            defaultOkText: 'AI 偏好已保存',
+            failText: '保存 AI 偏好失败',
+            refreshTopbar: true,
+          })
         }
 
         modelSel.addEventListener('change', () => {

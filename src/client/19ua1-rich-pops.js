@@ -9,44 +9,17 @@ function openRichReferencePicker(anchorEl, handle, chapter, edit = null) {
   const isApa = styleKey === 'apa'
   const pop = h('div', { class: 'wd-rich-cite-pop wd-rich-ref-pop', role: 'listbox', 'aria-label': editing ? '编辑引用' : '插入引用' })
   let closed = false
+  let dismiss = null
   const close = () => {
     if (closed) return
     closed = true
     pop.remove()
-    document.removeEventListener('mousedown', outside, true)
+    if (dismiss) dismiss.detach()
     document.removeEventListener('keydown', onKey, true)
-    document.removeEventListener('scroll', onScroll, true)
-    document.removeEventListener('wheel', onWheel, true)
-    window.removeEventListener('resize', onResize)
     if (S.transient.activeRichCiteCloser === close) S.transient.activeRichCiteCloser = null
     try { if (anchorEl && anchorEl.setAttribute) anchorEl.setAttribute('aria-expanded', 'false') } catch { /* ignore */ }
   }
-  const hitAnchor = el => !!(el && anchorEl && (el === anchorEl || (anchorEl.contains && anchorEl.contains(el))))
-  const swallowAnchorClick = e => {
-    if (hitAnchor(e.target)) {
-      e.preventDefault()
-      e.stopPropagation()
-      try { e.stopImmediatePropagation() } catch { /* ignore */ }
-    }
-  }
-  const outside = e => {
-    if (hitAnchor(e.target)) {
-      // 再次点击同一引用（或再次点工具栏按钮）：关闭卡片，并吞掉随后的 click，避免又立刻重新打开。
-      close()
-      document.addEventListener('click', swallowAnchorClick, true)
-      setTimeout(() => document.removeEventListener('click', swallowAnchorClick, true), 450)
-      e.preventDefault()
-      return
-    }
-    if (!pop.contains(e.target)) close()
-  }
-  const onScroll = e => {
-    const t = e.target
-    if (t && t !== document && t !== window && pop.contains(t)) return
-    close()
-  }
-  const onWheel = e => { if (!pop.contains(e.target)) close() }
-  const onResize = () => close()
+  dismiss = installRichPopoverDismiss(pop, close, { anchorEl })
   const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); close() } }
   S.transient.activeRichCiteCloser = close
   pop.appendChild(h('div', { class: 'wd-rich-cite-head' }, editing ? '编辑引用' : '插入引用'))
@@ -196,11 +169,8 @@ function openRichReferencePicker(anchorEl, handle, chapter, edit = null) {
   pop.style.top = `${Math.round(top + ph > window.innerHeight - 8 ? Math.max(8, r.top - ph - 6) : top)}px`
   setTimeout(() => {
     if (closed) return
-    document.addEventListener('mousedown', outside, true)
+    dismiss.attach()
     document.addEventListener('keydown', onKey, true)
-    document.addEventListener('scroll', onScroll, true)
-    document.addEventListener('wheel', onWheel, { capture: true, passive: true })
-    window.addEventListener('resize', onResize)
     if (sel) sel.focusSearch()
   }, 0)
 }

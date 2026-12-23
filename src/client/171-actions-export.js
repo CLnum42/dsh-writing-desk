@@ -1,3 +1,20 @@
+/** 导出弹窗的四组分段按钮：当前选中态、禁用 / 锁定提示与点击回调统一装配。 */
+function buildSegControl(host, options, current, onPick, opts = {}) {
+  const locked = !!opts.locked
+  host.replaceChildren()
+  for (const [k, label] of options) {
+    const on = !locked && current === k
+    host.appendChild(h('button', {
+      class: 'wd-seg-btn' + (on ? ' on' : ''),
+      type: 'button',
+      disabled: locked || (opts.disabledOf ? !!opts.disabledOf(k) : false),
+      title: opts.titleOf ? opts.titleOf(k) : undefined,
+      'aria-pressed': on ? 'true' : 'false',
+      onClick: () => { onPick(k) },
+    }, label))
+  }
+}
+
     function openExportModal({ scope, format } = {}) {
       if (!S.data.project) return
       const hit = S.ui.selectedChapterId ? findChapter(S.data.outline, S.ui.selectedChapterId) : null
@@ -75,47 +92,17 @@
       const emptyScope = () => { const ids = idsFor(); return ids !== null && !ids.length }
 
       const refresh = () => {
-        seg.replaceChildren()
-        ;[['all', '全稿'], ['current', '当前章节'], ['selected', '所选章节']].forEach(([k, label]) => {
-          seg.appendChild(h('button', {
-            class: 'wd-seg-btn' + (mode === k && !versionId ? ' on' : ''),
-            type: 'button',
-            disabled: versionId ? true : (k === 'current' && !hit),
-            title: versionId ? '按历史版本导出时固定导出该版本的整份快照' : undefined,
-            'aria-pressed': mode === k && !versionId ? 'true' : 'false',
-            onClick: () => { mode = k; refresh() },
-          }, label))
+        buildSegControl(seg, [['all', '全稿'], ['current', '当前章节'], ['selected', '所选章节']], mode, k => { mode = k; refresh() }, {
+          locked: !!versionId,
+          disabledOf: k => k === 'current' && !hit,
+          titleOf: () => (versionId ? '按历史版本导出时固定导出该版本的整份快照' : undefined),
         })
-        styleSeg.replaceChildren()
-        ;[['gb7714', 'GB/T 7714-2015'], ['apa', 'APA 7']].forEach(([k, label]) => {
-          styleSeg.appendChild(h('button', {
-            class: 'wd-seg-btn' + (styleKey === k ? ' on' : ''),
-            type: 'button',
-            'aria-pressed': styleKey === k ? 'true' : 'false',
-            onClick: () => { styleKey = k; refresh() },
-          }, label))
-        })
-        noteSeg.replaceChildren()
-        ;[['footnote', '脚注'], ['endnote', '尾注']].forEach(([k, label]) => {
-          noteSeg.appendChild(h('button', {
-            class: 'wd-seg-btn' + (noteStyle === k ? ' on' : ''),
-            type: 'button',
-            'aria-pressed': noteStyle === k ? 'true' : 'false',
-            onClick: () => { noteStyle = k; refresh() },
-          }, label))
-        })
+        buildSegControl(styleSeg, [['gb7714', 'GB/T 7714-2015'], ['apa', 'APA 7']], styleKey, k => { styleKey = k; refresh() })
+        buildSegControl(noteSeg, [['footnote', '脚注'], ['endnote', '尾注']], noteStyle, k => { noteStyle = k; refresh() })
         profileSel.value = profileChoice
         profileSel.disabled = !docxUseProfile
         tplRow.style.display = docxUseProfile ? 'none' : ''
-        tplSeg.replaceChildren()
-        ;[['standard', '标准文稿'], ['thesis', '学位论文'], ['manuscript', '投稿稿件']].forEach(([k, label]) => {
-          tplSeg.appendChild(h('button', {
-            class: 'wd-seg-btn' + (docxTemplate === k ? ' on' : ''),
-            type: 'button',
-            'aria-pressed': docxTemplate === k ? 'true' : 'false',
-            onClick: () => { docxTemplate = k; refresh() },
-          }, label))
-        })
+        buildSegControl(tplSeg, [['standard', '标准文稿'], ['thesis', '学位论文'], ['manuscript', '投稿稿件']], docxTemplate, k => { docxTemplate = k; refresh() })
         tplDesc.textContent = ({
           standard: 'A4 · 页边距 2.54cm · 1.5 倍行距 · 正文宋体 12pt',
           thesis: 'A4 · 上下 2.54cm、左 3cm、右 2.5cm · 1.5 倍行距 · 正文小四宋体 + 首行缩进 2 字符 · 黑体标题',

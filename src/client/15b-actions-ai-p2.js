@@ -5,32 +5,13 @@
 
     /** 给一条笔记提炼 3–5 条 AI 要点：只写 aiKeypoints，不覆盖正文，不改 updatedAt。 */
     async function generateNoteKeypoints(noteId) {
-      if (!noteId || !S.data.project || S.transient.noteKeypointsBusy) return false
-      if (!requireModel()) return false
-      S.transient.noteKeypointsBusy = noteId
-      try {
-        refreshRegion('lib')
-        const r = await api(`/projects/${S.data.project.id}/notes/${noteId}/keypoints`, {
-          method: 'POST',
-          body: { provider: S.ui.model && S.ui.model.provider, model: S.ui.model && S.ui.model.model },
-        })
-        const fresh = r && r.note
-        if (fresh) {
-          updateNoteSummary(noteId, fresh)
-          S.cache.noteFull = S.cache.noteFull || {}
-          if (S.cache.noteFull[noteId]) S.cache.noteFull[noteId] = { ...S.cache.noteFull[noteId], ...fresh }
-        }
-        { refreshRegion('lib'); refreshRegion('materials') }
-        boardPaintPool()
-        toast('AI 要点已生成（只写要点，不改正文）')
-        return true
-      } catch (e) {
-        toast('生成要点失败：' + (e && e.message ? e.message : String(e)), 'err')
-        return false
-      } finally {
-        S.transient.noteKeypointsBusy = null
-        refreshRegion('lib')
-      }
+      return generateNoteAiField(noteId, {
+        pathSuffix: '/keypoints',
+        busyKey: 'noteKeypointsBusy',
+        beforeStart: () => requireModel(),
+        okToast: 'AI 要点已生成（只写要点，不改正文）',
+        failPrefix: '生成要点失败：',
+      })
     }
 
     /* ═══════════ 未挂章节笔记批量「建议归类」 ═══════════ */

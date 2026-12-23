@@ -37,17 +37,7 @@
     /** 编辑器撤销把某个已删注释的正文标记恢复回来时，按 cid（或旧节点的同号标记）接回原注释。 */
     function restoreUndoneCommentsFromDoc(chapter) {
       if (!chapter || !chapter.doc || !S.cache.removedCommentUndoCache.size) return []
-      const refs = []
-      const walk = nodes => {
-        if (!Array.isArray(nodes)) return
-        for (const n of nodes) {
-          if (!n || typeof n !== 'object') continue
-          if (n.type === 'comment_ref') {
-            refs.push({ marker: Math.max(1, Math.round(Number(n.attrs && n.attrs.marker) || 1)), cid: String((n.attrs && n.attrs.cid) || '') })
-          } else if (Array.isArray(n.content)) walk(n.content)
-        }
-      }
-      walk(chapter.doc.content)
+      const refs = collectCommentRefs(chapter.doc, { raw: true })
       const restored = []
       const usedRef = new Set()
       const now = Date.now()

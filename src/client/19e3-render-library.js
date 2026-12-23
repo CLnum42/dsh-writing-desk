@@ -90,19 +90,7 @@
         filterBadge.style.display = n ? '' : 'none'
       }
 
-      const paintChips = () => {
-        chipsHost.innerHTML = ''
-        const chips = refFilterChips()
-        chipsHost.style.display = chips.length ? '' : 'none'
-        for (const c of chips) {
-          chipsHost.appendChild(h('button', {
-            class: 'wd-chip wd-note-chip',
-            type: 'button',
-            title: (c.title ? c.title + ' · ' : '') + '点击移除',
-            onClick: () => { c.clear(); paintNav(); renderList(); closeNoteNavDrawer() },
-          }, c.label, h('span', { class: 'wd-note-chip-x', 'aria-hidden': 'true' }, ' ×')))
-        }
-      }
+      const paintChips = () => paintFilterChips(chipsHost, refFilterChips(), () => { paintNav(); renderList(); closeNoteNavDrawer() }, { toggleDisplay: true })
 
       const renderList = () => {
         const top = listEl.scrollTop

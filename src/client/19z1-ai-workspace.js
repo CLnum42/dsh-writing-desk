@@ -1,3 +1,13 @@
+/** 项目约定的类型选项（新增 / 编辑弹窗共用；文案与 value 映射保持不变）。 */
+const ASSISTANT_MEMORY_KIND_OPTIONS = [
+  ['question', '核心研究问题'],
+  ['thesis', '中心论点'],
+  ['concept', '概念定义'],
+  ['term', '术语约定'],
+  ['counterargument', '反例及拟回应'],
+  ['constraint', '写作要求'],
+]
+
     async function assistantV2Send() {
       const st = assistantV2State
       if (!st.workspace || st.busy || !S.data.project) return
@@ -292,8 +302,7 @@
       if (!S.data.project || !item) return
       const pid = S.data.project.id
       const kindSel = h('select', { class: 'wd-input', 'aria-label': '约定类型', dataset: { awMemoryEditKind: '1' } },
-        ...Object.entries({ question: '核心研究问题', thesis: '中心论点', concept: '概念定义', term: '术语约定', counterargument: '反例及拟回应', constraint: '写作要求' })
-          .map(([value, label]) => h('option', { value }, label)))
+        ...ASSISTANT_MEMORY_KIND_OPTIONS.map(([value, label]) => h('option', { value }, label)))
       kindSel.value = item.kind || 'thesis'
       const textIn = h('textarea', { class: 'wd-input wd-form-textarea', rows: '3', maxlength: '1000', dataset: { awMemoryEditText: '1' } })
       textIn.value = String(item.text || '')
@@ -329,8 +338,7 @@
       if (!S.data.project) return
       const pid = S.data.project.id
       const kindSel = h('select', { class: 'wd-input', 'aria-label': '约定类型' },
-        ...Object.entries({ question: '核心研究问题', thesis: '中心论点', concept: '概念定义', term: '术语约定', counterargument: '反例及拟回应', constraint: '写作要求' })
-          .map(([value, label]) => h('option', { value }, label)))
+        ...ASSISTANT_MEMORY_KIND_OPTIONS.map(([value, label]) => h('option', { value }, label)))
       kindSel.value = 'thesis'
       const textIn = h('textarea', { class: 'wd-input wd-form-textarea', rows: '3', maxlength: '1000', dataset: { awMemoryText: '1' }, placeholder: '写一条作者确认过、之后所有提问都要遵守的约定…' })
       const sourceIn = h('input', { class: 'wd-input', type: 'text', maxlength: '200', dataset: { awMemorySource: '1' }, placeholder: '来源说明（可选；默认「作者手动确认」）' })

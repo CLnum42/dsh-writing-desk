@@ -1411,6 +1411,7 @@ const factorySrc = `
     createCommentAtCurrentPosition, chapterCommentInfo, locateComment, updateReviseBtn, closeSelToolbar,
     formatCitationPreviewText, previewFullDraft,
     buildRichCommandToolbar, buildRichHistoryBar, paintRichHistoryBars, closeRichToolbarMenus,
+    richEditorCanUndo, richEditorCanRedo, richEditorTableInfo, richEditorActiveState, insertRichEditorPlainText, installRichPopoverDismiss,
     installEditorFindBar, openCurrentEditorFindBar, richEditorFindBarOpen,
     noteCardLead, noteCardPreview, noteSourceLabel, noteHasUserTitle, noteAiSummaryText, noteAiSummaryStale,
     generateNoteSummary,
@@ -3054,6 +3055,102 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     freshN1 && freshN1.aiSummary)
   delete freshN1.aiSummary
   delete server.notes.find(n => n.id === 'n1').aiSummary
+
+  // 批次 R4：摘要 / 要点共用 generateNoteAiField 后，差异必须保留：要点要求先选模型，摘要不要求
+  const savedModelR4 = S.ui.model
+  S.ui.model = null
+  server.summaryText = '未配置模型也能生成摘要'
+  const summaryNoModel = await client.generateNoteSummary('n1')
+  const noModelNote = S.data.notes.find(n => n.id === 'n1')
+  check('R4 C7：AI 摘要不要求先选模型（保持现状，不给摘要补 requireModel）',
+    summaryNoModel === true && noModelNote && noModelNote.aiSummary && noModelNote.aiSummary.text === '未配置模型也能生成摘要',
+    noModelNote && noModelNote.aiSummary)
+  const kpCallsBefore = (server.keypointsCalls || []).length
+  const kpNoModel = await client.generateNoteKeypoints('n1')
+  check('R4 C7：AI 要点仍先 requireModel，未选模型不发请求',
+    kpNoModel === false && (server.keypointsCalls || []).length === kpCallsBefore,
+    { result: kpNoModel, calls: (server.keypointsCalls || []).length - kpCallsBefore })
+  S.ui.model = savedModelR4
+  delete noModelNote.aiSummary
+  delete server.notes.find(n => n.id === 'n1').aiSummary
+}
+
+// 批次 R4 C13：callRichEditor 统一桥接的默认值与转换 / 异常兜底
+{
+  const savedRt = globalThis.__WD_RICH_EDITOR__
+  try {
+    delete globalThis.__WD_RICH_EDITOR__
+    const defaultTable = client.richEditorTableInfo({ view: {} })
+    check('R4 C13：无运行时 undo/redo=false、activeState={}、tableInfo 返回全新默认对象、插入=false',
+      client.richEditorCanUndo({ view: {} }) === false && client.richEditorCanRedo({ view: {} }) === false
+        && defaultTable.inTable === false && defaultTable.canMerge === false && defaultTable.canSplit === false && defaultTable.cells === 0
+        && client.richEditorTableInfo({ view: {} }) !== defaultTable
+        && Object.keys(client.richEditorActiveState({ view: {} })).length === 0
+        && client.insertRichEditorPlainText({ view: {} }, 'x', 0) === false,
+      defaultTable)
+    globalThis.__WD_RICH_EDITOR__ = {
+      richCanUndo: () => 1,
+      richCanRedo: () => 0,
+      richTableInfo: () => null,
+      richActiveState: () => null,
+      insertRichPlainText: () => { throw new Error('boom') },
+    }
+    const hView = { view: {} }
+    const okTable = client.richEditorTableInfo(hView)
+    check('R4 C13：运行时返回值转换（!! / || 默认）与异常兜底保持',
+      client.richEditorCanUndo(hView) === true && client.richEditorCanRedo(hView) === false
+        && okTable.inTable === false && okTable.cells === 0
+        && Object.keys(client.richEditorActiveState(hView)).length === 0
+        && client.insertRichEditorPlainText(hView, 'x', 0) === false)
+  } finally {
+    if (savedRt === undefined) delete globalThis.__WD_RICH_EDITOR__
+    else globalThis.__WD_RICH_EDITOR__ = savedRt
+  }
+}
+
+// 批次 R4 C17：浮层点外关闭helper：第二次点锚点关闭并吞 450ms 内的 click
+{
+  const anchorEl = client.h('button', { type: 'button' })
+  const pop = client.h('div', { class: 'wd-pop' })
+  doc.body.appendChild(anchorEl)
+  doc.body.appendChild(pop)
+  let closed = 0
+  const origDocAdd = doc.addEventListener, origDocRemove = doc.removeEventListener
+  const origWinAdd = win.addEventListener, origWinRemove = win.removeEventListener
+  const docAdds = {}, docRemoves = {}
+  doc.addEventListener = (t, fn) => { (docAdds[t] = docAdds[t] || []).push(fn); origDocAdd.call(doc, t, fn) }
+  doc.removeEventListener = (t, fn) => { (docRemoves[t] = docRemoves[t] || []).push(fn); origDocRemove.call(doc, t, fn) }
+  win.addEventListener = (t, fn) => { (docAdds['win:' + t] = docAdds['win:' + t] || []).push(fn) }
+  win.removeEventListener = (t, fn) => { (docRemoves['win:' + t] = docRemoves['win:' + t] || []).push(fn) }
+  try {
+    const dismiss = client.installRichPopoverDismiss(pop, () => { closed++ }, { anchorEl })
+    dismiss.attach()
+    const down = (docAdds.mousedown || [])[0]
+    let prevented = 0, stopped = 0, immediate = 0
+    const ev = { target: anchorEl, preventDefault() { prevented++ }, stopPropagation() { stopped++ }, stopImmediatePropagation() { immediate++ } }
+    down(ev)
+    const clickSwallow = (docAdds.click || [])[0]
+    let clickPrevented = 0
+    let clickEv = { target: anchorEl, preventDefault() { clickPrevented++ }, stopPropagation() {}, stopImmediatePropagation() {} }
+    if (clickSwallow) clickSwallow(clickEv)
+    check('R4 C17：锚点二次点击先关闭并吞掉随后的 click',
+      closed === 1 && prevented === 1 && !!clickSwallow && clickPrevented === 1,
+      { closed, prevented, hasSwallow: !!clickSwallow, clickPrevented })
+    let outsideClosed = 0
+    down({ target: doc.body, preventDefault() {} })
+    outsideClosed = closed
+    dismiss.detach()
+    check('R4 C17：点外部关闭；detach 后移除 mousedown / scroll / wheel / resize 监听',
+      outsideClosed === 2 && (docRemoves.mousedown || []).length === 1 && (docRemoves.scroll || []).length === 1 && (docRemoves.wheel || []).length === 1 && (docRemoves['win:resize'] || []).length === 1,
+      { outsideClosed, removes: docRemoves })
+  } finally {
+    doc.addEventListener = origDocAdd
+    doc.removeEventListener = origDocRemove
+    win.addEventListener = origWinAdd
+    win.removeEventListener = origWinRemove
+    anchorEl.remove()
+    pop.remove()
+  }
 }
 
 function cardsBeforeProjects(home) {

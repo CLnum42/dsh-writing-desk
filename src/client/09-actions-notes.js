@@ -13,14 +13,19 @@
     }
 
 
-    /** 按需给长笔记生成 / 刷新 AI 摘要（卡片小标题）；不自动批量生成，不改正文。 */
-    async function generateNoteSummary(noteOrId) {
+    /**
+     * 笔记 AI 摘要 / 要点的共用骨架：busy 去重 → POST → 回写列表与 noteFull 缓存 → 刷新素材区 → toast。
+     * 调用方通过 opts 提供接口路径、busy 字段、提示文案与可选的前置校验（要点有 requireModel，摘要没有）。
+     */
+    async function generateNoteAiField(noteOrId, opts = {}) {
       const id = typeof noteOrId === 'string' ? noteOrId : (noteOrId && noteOrId.id)
-      if (!id || !S.data.project || S.transient.noteSummaryBusy) return false
-      S.transient.noteSummaryBusy = id
+      const busyKey = opts.busyKey
+      if (!id || !S.data.project || S.transient[busyKey]) return false
+      if (typeof opts.beforeStart === 'function' && !opts.beforeStart()) return false
+      S.transient[busyKey] = id
       try {
         refreshRegion('lib')
-        const r = await api(`/projects/${S.data.project.id}/notes/${id}/summary`, {
+        const r = await api(`/projects/${S.data.project.id}/notes/${id}${opts.pathSuffix}`, {
           method: 'POST',
           body: { provider: S.ui.model && S.ui.model.provider, model: S.ui.model && S.ui.model.model },
         })
@@ -32,15 +37,25 @@
         }
         { refreshRegion('lib'); refreshRegion('materials') }
         boardPaintPool()
-        toast('AI 摘要已生成')
+        toast(opts.okToast)
         return true
       } catch (e) {
-        toast('生成摘要失败：' + (e && e.message ? e.message : String(e)), 'err')
+        toast(opts.failPrefix + (e && e.message ? e.message : String(e)), 'err')
         return false
       } finally {
-        S.transient.noteSummaryBusy = null
+        S.transient[busyKey] = null
         refreshRegion('lib')
       }
+    }
+
+    /** 按需给长笔记生成 / 刷新 AI 摘要（卡片小标题）；不自动批量生成，不改正文。 */
+    async function generateNoteSummary(noteOrId) {
+      return generateNoteAiField(noteOrId, {
+        pathSuffix: '/summary',
+        busyKey: 'noteSummaryBusy',
+        okToast: 'AI 摘要已生成',
+        failPrefix: '生成摘要失败：',
+      })
     }
 
     /** Full body when it is loaded, otherwise the 120-char preview carried by the list. */

@@ -156,6 +156,31 @@
       }
     }
 
+/** 成果卡「应用 / 撤销写回」共用骨架：二次确认 → 置忙 → 请求 → 回写大纲与章节 → 结果提示。 */
+async function runArtifactMutation({ busy, confirm, requestId, artifactId, call, notice, failPrefix }) {
+  const st = assistantV2State
+  const ok = await confirmDialog(confirm)
+  if (!ok) return
+  st.busy = busy; st.error = ''; st.notice = ''
+  render()
+  try {
+    const r = await call(requestId)
+    st.workspace = r.workspace
+    if (Array.isArray(r.chapters)) setOutlineData(r.chapters)
+    if (typeof r.outlineRevision === 'number') S.data.outlineRevision = r.outlineRevision
+    markOutlineSynced()
+    refreshChapterView()
+    st.expandedArtifactId = artifactId
+    st.notice = notice
+  } catch (e) {
+    st.error = (e && e.message) || String(e)
+    toast(failPrefix + st.error, 'err')
+  } finally {
+    st.busy = ''
+    render()
+  }
+}
+
     async function assistantV2ApplyArtifact(art, itemIds) {
       const st = assistantV2State
       if (st.busy || !st.workspace || !art || !S.data.project) return
@@ -165,31 +190,20 @@
       const chapterId = art.payload && art.payload.chapterId
       const title = ((assistantV2ChapterHit(chapterId) || {}).node || {}).title || '目标章节'
       const isPlan = art.payload && art.payload.kind === 'plan_append'
-      const ok = await confirmDialog({
-        title: '应用修改提案？',
-        message: `将把 ${requested.length} 条${isPlan ? '规划追加' : '正文修改'}应用到「${title}」。\n\n写入前会创建自动版本快照；应用后可用「撤销应用」恢复，也可在版本历史里找回。若之后又改过文稿，撤销会提示冲突，不会静默覆盖。`,
-        confirmText: isPlan ? '写入规划' : '写入正文',
-      })
-      if (!ok) return
       const requestId = `wb-apply:${art.id}:${art.version || 1}:${requested.slice().sort().join(',')}`
-      st.busy = 'writeback'; st.error = ''; st.notice = ''
-      render()
-      try {
-        const r = await applyAssistantArtifactRequest(S.data.project.id, art.id, { requestId, itemIds: requested, baseRevision: st.workspace.revision })
-        st.workspace = r.workspace
-        if (Array.isArray(r.chapters)) setOutlineData(r.chapters)
-        if (typeof r.outlineRevision === 'number') S.data.outlineRevision = r.outlineRevision
-        markOutlineSynced()
-        refreshChapterView()
-        st.expandedArtifactId = art.id
-        st.notice = `已应用 ${requested.length} 条修改到${isPlan ? '章节规划' : '正文'}，并创建了应用前版本快照。可在本成果卡「撤销应用」或版本历史里恢复。`
-      } catch (e) {
-        st.error = (e && e.message) || String(e)
-        toast('应用修改提案失败：' + st.error, 'err')
-      } finally {
-        st.busy = ''
-        render()
-      }
+      return runArtifactMutation({
+        busy: 'writeback',
+        confirm: {
+          title: '应用修改提案？',
+          message: `将把 ${requested.length} 条${isPlan ? '规划追加' : '正文修改'}应用到「${title}」。\n\n写入前会创建自动版本快照；应用后可用「撤销应用」恢复，也可在版本历史里找回。若之后又改过文稿，撤销会提示冲突，不会静默覆盖。`,
+          confirmText: isPlan ? '写入规划' : '写入正文',
+        },
+        requestId,
+        artifactId: art.id,
+        call: id => applyAssistantArtifactRequest(S.data.project.id, art.id, { requestId: id, itemIds: requested, baseRevision: assistantV2State.workspace.revision }),
+        notice: `已应用 ${requested.length} 条修改到${isPlan ? '章节规划' : '正文'}，并创建了应用前版本快照。可在本成果卡「撤销应用」或版本历史里恢复。`,
+        failPrefix: '应用修改提案失败：',
+      })
     }
 
     async function assistantV2UndoArtifact(art) {
@@ -199,31 +213,20 @@
       if (!undo || !undo.versionId || undo.undoneAt) return
       const chapterId = art.payload && art.payload.chapterId
       const title = ((assistantV2ChapterHit(chapterId) || {}).node || {}).title || '目标章节'
-      const ok = await confirmDialog({
-        title: '撤销 AI 写回？',
-        message: `将恢复到应用前快照（${undo.versionId}）的「${title}」内容，并把受影响条目还原为「待处理」。\n\n如果应用后又在别处改过文稿，服务器会拒绝撤销，不会静默覆盖。`,
-        confirmText: '撤销应用',
-      })
-      if (!ok) return
       const requestId = `wb-undo:${art.id}:${art.version || 1}`
-      st.busy = 'undo'; st.error = ''; st.notice = ''
-      render()
-      try {
-        const r = await undoAssistantArtifactRequest(S.data.project.id, art.id, { requestId, baseRevision: st.workspace.revision })
-        st.workspace = r.workspace
-        if (Array.isArray(r.chapters)) setOutlineData(r.chapters)
-        if (typeof r.outlineRevision === 'number') S.data.outlineRevision = r.outlineRevision
-        markOutlineSynced()
-        refreshChapterView()
-        st.expandedArtifactId = art.id
-        st.notice = '已撤销写回并恢复到应用前快照；受影响条目回到「待处理」，仍可再次审阅。'
-      } catch (e) {
-        st.error = (e && e.message) || String(e)
-        toast('撤销失败：' + st.error, 'err')
-      } finally {
-        st.busy = ''
-        render()
-      }
+      return runArtifactMutation({
+        busy: 'undo',
+        confirm: {
+          title: '撤销 AI 写回？',
+          message: `将恢复到应用前快照（${undo.versionId}）的「${title}」内容，并把受影响条目还原为「待处理」。\n\n如果应用后又在别处改过文稿，服务器会拒绝撤销，不会静默覆盖。`,
+          confirmText: '撤销应用',
+        },
+        requestId,
+        artifactId: art.id,
+        call: id => undoAssistantArtifactRequest(S.data.project.id, art.id, { requestId: id, baseRevision: assistantV2State.workspace.revision }),
+        notice: '已撤销写回并恢复到应用前快照；受影响条目回到「待处理」，仍可再次审阅。',
+        failPrefix: '撤销失败：',
+      })
     }
 
     async function assistantV2RunPlan() {

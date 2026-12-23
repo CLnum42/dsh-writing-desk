@@ -1,3 +1,18 @@
+/** 素材 / 文献左栏的筛选芯片条：两边结构相同，按选项保留笔记 dataset 与文献空态隐藏的差异。 */
+function paintFilterChips(host, chips, onRemove, opts = {}) {
+  host.innerHTML = ''
+  if (opts.toggleDisplay) host.style.display = chips.length ? '' : 'none'
+  for (const c of chips) {
+    host.appendChild(h('button', {
+      class: 'wd-chip wd-note-chip',
+      type: 'button',
+      ...(opts.noteChip ? { dataset: { noteChip: c.key || c.label } } : {}),
+      title: (c.title ? c.title + ' · ' : '') + '点击移除',
+      onClick: () => { c.clear(); onRemove() },
+    }, c.label, h('span', { class: 'wd-note-chip-x', 'aria-hidden': 'true' }, ' ×')))
+  }
+}
+
     function buildNoteNav(onPick) {
       const notes = authorNotes()
       const counts = inboxCounts()
@@ -218,19 +233,7 @@
         onClick: e => toggleLibNavControl(e.currentTarget),
       }, ic('rows', 14))
       const shown = () => sortedNotes((authorNotes()).filter(n => notePassesFilter(n, S.ui.noteFilter.trim().toLowerCase())))
-      const paintChips = () => {
-        chipsHost.innerHTML = ''
-        const chips = noteFilterChips()
-        for (const c of chips) {
-          chipsHost.appendChild(h('button', {
-            class: 'wd-chip wd-note-chip',
-            type: 'button',
-            dataset: { noteChip: c.key || c.label },
-            title: (c.title ? c.title + ' · ' : '') + '点击移除',
-            onClick: () => { c.clear(); paintNav(); renderList(); closeNoteNavDrawer() },
-          }, c.label, h('span', { class: 'wd-note-chip-x', 'aria-hidden': 'true' }, ' ×')))
-        }
-      }
+      const paintChips = () => paintFilterChips(chipsHost, noteFilterChips(), () => { paintNav(); renderList(); closeNoteNavDrawer() }, { noteChip: true })
       const renderList = () => {
         const top = listEl.scrollTop
         const left = listEl.scrollLeft

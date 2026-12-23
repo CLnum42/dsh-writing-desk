@@ -388,26 +388,37 @@ export function richCitationKeysOfDoc(doc) {
 }
 
 /**
- * 注释标记与注释列表的对账计划（纯函数）：
- * 正文 comment_ref 依次绑定同号注释；重复/找不到注释的标记删除；正文里消失的注释 marker 归 0（孤立）；
- * 其余按正文出现顺序重新编号 1..n。updates 里带 nodeIndex（在正文 comment_ref 出现顺序中的下标）。
+ * 收集富文本文档里的 comment_ref 节点（按正文出现顺序）。
+ * 默认把 cid 规整为 [A-Za-z0-9_-] 且最长 64；options.raw=true 保留原始 cid 字符串（撤销注释的旧数据匹配用）。
  */
-export function planRichCommentSync(comments, doc) {
-  const list = Array.isArray(comments) ? comments : []
+export function collectCommentRefs(doc, options = {}) {
+  const raw = !!(options && options.raw)
   const refs = []
   const walk = nodes => {
     if (!Array.isArray(nodes)) return
     for (const n of nodes) {
       if (!n || typeof n !== 'object') continue
       if (n.type === 'comment_ref') {
+        const cid = String((n.attrs && n.attrs.cid) || '')
         refs.push({
           marker: Math.max(1, Math.round(Number(n.attrs && n.attrs.marker) || 1)),
-          cid: String(n.attrs && n.attrs.cid || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64),
+          cid: raw ? cid : cid.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64),
         })
       } else if (Array.isArray(n.content)) walk(n.content)
     }
   }
   walk(doc && doc.content)
+  return refs
+}
+
+/**
+ * 注释标记与注释列表的对账计划（纯函数）：
+ * 正文 comment_ref 依次绑定同号注释；重复/找不到注释的标记删除；正文里消失的注释 marker 归 0（孤立）；
+ * 其余按正文出现顺序重新编号 1..n。updates 里带 nodeIndex（在正文 comment_ref 出现顺序中的下标）。
+ */
+export function planRichCommentSync(comments, doc) {
+  const list = Array.isArray(comments) ? comments : []
+  const refs = collectCommentRefs(doc)
   const byMarker = new Map()
   const byId = new Map()
   for (const c of list) {

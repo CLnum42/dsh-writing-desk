@@ -47,6 +47,53 @@ function positionCommentPopover(pop, anchorEl) {
   } catch { /* ignore */ }
 }
 
+/**
+ * 富文本浮层（注释引用 / 正文引用选择器）共用的点击外部关闭监听：
+ * 锚点二次点击先关闭并吞掉 450ms 内 click；面板内滚动不关闭；其余点外 / 滚轮 / resize 关闭。
+ * Esc 的 onKey 由调用方自行注册与移除。
+ */
+function installRichPopoverDismiss(pop, close, opts = {}) {
+  const anchorEl = opts.anchorEl || null
+  const hitAnchor = el => !!(el && anchorEl && (el === anchorEl || (anchorEl.contains && anchorEl.contains(el))))
+  const swallowAnchorClick = e => {
+    if (hitAnchor(e.target)) {
+      e.preventDefault(); e.stopPropagation()
+      try { e.stopImmediatePropagation() } catch { /* ignore */ }
+    }
+  }
+  const outside = e => {
+    if (hitAnchor(e.target)) {
+      close()
+      document.addEventListener('click', swallowAnchorClick, true)
+      setTimeout(() => document.removeEventListener('click', swallowAnchorClick, true), 450)
+      e.preventDefault()
+      return
+    }
+    if (!pop.contains(e.target)) close()
+  }
+  const onScroll = e => {
+    const t = e.target
+    if (t && t !== document && t !== window && pop.contains(t)) return
+    close()
+  }
+  const onWheel = e => { if (!pop.contains(e.target)) close() }
+  const onResize = () => close()
+  return {
+    attach() {
+      document.addEventListener('mousedown', outside, true)
+      document.addEventListener('scroll', onScroll, true)
+      document.addEventListener('wheel', onWheel, { capture: true, passive: true })
+      window.addEventListener('resize', onResize)
+    },
+    detach() {
+      document.removeEventListener('mousedown', outside, true)
+      document.removeEventListener('scroll', onScroll, true)
+      document.removeEventListener('wheel', onWheel, true)
+      window.removeEventListener('resize', onResize)
+    },
+  }
+}
+
 function closeRichCommentPopover() {
   if (S.transient.activeRichCommentCloser) { try { S.transient.activeRichCommentCloser() } catch { /* ignore */ } S.transient.activeRichCommentCloser = null }
   try { document.querySelectorAll('.wd-comment-pop').forEach(el => el.remove()) } catch { /* ignore */ }
@@ -273,41 +320,16 @@ function openCommentCitationEditor(anchorEl, commentEditor, comment, chapter, ed
   const prevAttrs = editing ? (edit.attrs || {}) : {}
   const pop = h('div', { class: 'wd-comment-cite-pop', role: 'dialog', 'aria-label': editing ? '编辑注释引用' : '在注释中插入文献引用' })
   let closed = false
+  let dismiss = null
   const close = () => {
     if (closed) return
     closed = true
     pop.remove()
-    document.removeEventListener('mousedown', outside, true)
+    if (dismiss) dismiss.detach()
     document.removeEventListener('keydown', onKey, true)
-    document.removeEventListener('scroll', onScroll, true)
-    document.removeEventListener('wheel', onWheel, true)
-    window.removeEventListener('resize', onResize)
     if (S.transient.activeCommentCitePopCloser === close) S.transient.activeCommentCitePopCloser = null
   }
-  const hitAnchor = el => !!(el && anchorEl && (el === anchorEl || (anchorEl.contains && anchorEl.contains(el))))
-  const swallowAnchorClick = e => {
-    if (hitAnchor(e.target)) {
-      e.preventDefault(); e.stopPropagation()
-      try { e.stopImmediatePropagation() } catch { /* ignore */ }
-    }
-  }
-  const outside = e => {
-    if (hitAnchor(e.target)) {
-      close()
-      document.addEventListener('click', swallowAnchorClick, true)
-      setTimeout(() => document.removeEventListener('click', swallowAnchorClick, true), 450)
-      e.preventDefault()
-      return
-    }
-    if (!pop.contains(e.target)) close()
-  }
-  const onScroll = e => {
-    const t = e.target
-    if (t && t !== document && t !== window && pop.contains(t)) return
-    close()
-  }
-  const onWheel = e => { if (!pop.contains(e.target)) close() }
-  const onResize = () => close()
+  dismiss = installRichPopoverDismiss(pop, close, { anchorEl })
   const onKey = e => { if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); close() } }
   S.transient.activeCommentCitePopCloser = close
 
@@ -377,11 +399,8 @@ function openCommentCitationEditor(anchorEl, commentEditor, comment, chapter, ed
   } catch { /* ignore */ }
   setTimeout(() => {
     if (closed) return
-    document.addEventListener('mousedown', outside, true)
+    dismiss.attach()
     document.addEventListener('keydown', onKey, true)
-    document.addEventListener('scroll', onScroll, true)
-    document.addEventListener('wheel', onWheel, { capture: true, passive: true })
-    window.addEventListener('resize', onResize)
     if (sel) sel.focusSearch()
   }, 0)
 }

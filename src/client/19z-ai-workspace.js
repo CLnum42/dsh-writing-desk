@@ -335,14 +335,15 @@
       if (kind === 'error') assistantV2State.error = text || ''
     }
 
-    async function assistantV2NewSession() {
+    /** 新建 / 切换助手会话共用的转场：置忙 → 请求 → 同项目才回写工作区并清空草稿 / 对象 / 展开态 → 出错提示。 */
+    async function assistantV2SessionTransition(requestFn, failPrefix) {
       if (assistantV2State.busy || !assistantV2State.workspace || !S.data.project) return
       const pid = S.data.project.id
       assistantV2State.busy = 'session'
       assistantV2State.error = ''
       render()
       try {
-        const r = await createAssistantSessionRequest(pid, { title: '新对话', baseRevision: assistantV2State.workspace.revision })
+        const r = await requestFn(pid)
         if (!S.data.project || S.data.project.id !== pid) return
         assistantV2State.workspace = r.workspace
         assistantV2State.draft = ''
@@ -353,37 +354,27 @@
         assistantV2EnsureObject()
       } catch (e) {
         assistantV2Notice((e && e.message) || String(e), 'error')
-        toast('新建助手会话失败：' + ((e && e.message) || '未知错误'), 'err')
+        toast(failPrefix + '：' + ((e && e.message) || '未知错误'), 'err')
       } finally {
         assistantV2State.busy = ''
         render()
       }
     }
 
+    async function assistantV2NewSession() {
+      return assistantV2SessionTransition(
+        pid => createAssistantSessionRequest(pid, { title: '新对话', baseRevision: assistantV2State.workspace.revision }),
+        '新建助手会话失败',
+      )
+    }
+
     async function assistantV2SetActiveSession(sid) {
-      if (assistantV2State.busy || !assistantV2State.workspace || !sid || !S.data.project) return
-      if (assistantV2State.workspace.activeSessionId === sid) return
-      const pid = S.data.project.id
-      assistantV2State.busy = 'session'
-      assistantV2State.error = ''
-      render()
-      try {
-        const r = await updateAssistantSessionRequest(pid, sid, { active: true, baseRevision: assistantV2State.workspace.revision })
-        if (!S.data.project || S.data.project.id !== pid) return
-        assistantV2State.workspace = r.workspace
-        assistantV2State.draft = ''
-        assistantV2State.object = null
-        assistantV2State.scrollTop = 0
-        assistantV2State.expandedArtifactId = ''
-        assistantV2State.lastReceipt = null
-        assistantV2EnsureObject()
-      } catch (e) {
-        assistantV2Notice((e && e.message) || String(e), 'error')
-        toast('切换助手会话失败：' + ((e && e.message) || '未知错误'), 'err')
-      } finally {
-        assistantV2State.busy = ''
-        render()
-      }
+      if (!sid) return
+      if (assistantV2State.workspace && assistantV2State.workspace.activeSessionId === sid) return
+      return assistantV2SessionTransition(
+        pid => updateAssistantSessionRequest(pid, sid, { active: true, baseRevision: assistantV2State.workspace.revision }),
+        '切换助手会话失败',
+      )
     }
 
     async function assistantV2EnsureServerSession() {

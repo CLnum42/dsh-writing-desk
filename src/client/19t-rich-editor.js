@@ -16,6 +16,19 @@ function richEditorRuntime() {
 
 function richEditorAvailable() { return !!richEditorRuntime() }
 
+/**
+ * 调用 ProseMirror 运行时桥接方法的统一入口：取运行时、判实例 / 视图 / 方法是否存在、try/catch 兜底。
+ * 各包装函数只声明自己的方法名、参数、默认值与可选转换；默认返回对象不要共享同一引用。
+ */
+function callRichEditor(handle, method, args = [], fallback, coerce) {
+  const rt = richEditorRuntime()
+  if (!rt || !handle || !handle.view || typeof rt[method] !== 'function') return fallback
+  try {
+    const value = rt[method](handle.view, ...(args || []))
+    return typeof coerce === 'function' ? coerce(value) : value
+  } catch { return fallback }
+}
+
 function ensureKatexCss() {
   try {
     if (typeof document === 'undefined' || document.getElementById('wd-katex-css')) return
@@ -106,75 +119,54 @@ function destroyRichEditors(container) {
 }
 
 function execRichEditorCommand(handle, name, arg) {
-  const rt = richEditorRuntime()
-  if (!rt || !handle || !handle.view) return false
-  try { return rt.execRichCommand(handle.view, name, arg) } catch { return false }
+  return callRichEditor(handle, 'execRichCommand', [name, arg], false)
 }
 
 function richEditorActiveState(handle) {
-  const rt = richEditorRuntime()
-  if (!rt || !handle || !handle.view) return {}
-  try { return rt.richActiveState(handle.view) || {} } catch { return {} }
+  return callRichEditor(handle, 'richActiveState', [], {}, value => value || {})
 }
 
 function richEditorTableInfo(handle) {
-  const rt = richEditorRuntime()
-  if (!rt || !handle || !handle.view || typeof rt.richTableInfo !== 'function') return { inTable: false, canMerge: false, canSplit: false, cells: 0 }
-  try { return rt.richTableInfo(handle.view) || { inTable: false, canMerge: false, canSplit: false, cells: 0 } } catch { return { inTable: false, canMerge: false, canSplit: false, cells: 0 } }
+  const empty = () => ({ inTable: false, canMerge: false, canSplit: false, cells: 0 })
+  return callRichEditor(handle, 'richTableInfo', [], empty(), value => value || empty())
 }
 
 function richEditorCanUndo(handle) {
-  const rt = richEditorRuntime()
-  if (!rt || !handle || !handle.view || typeof rt.richCanUndo !== 'function') return false
-  try { return !!rt.richCanUndo(handle.view) } catch { return false }
+  return callRichEditor(handle, 'richCanUndo', [], false, value => !!value)
 }
 
 function richEditorCanRedo(handle) {
-  const rt = richEditorRuntime()
-  if (!rt || !handle || !handle.view || typeof rt.richCanRedo !== 'function') return false
-  try { return !!rt.richCanRedo(handle.view) } catch { return false }
+  return callRichEditor(handle, 'richCanRedo', [], false, value => !!value)
 }
 
 /** 在编辑器当前选区末尾插入注释锚点 / 文献引用节点（不改动选中的文字）。 */
 function insertRichEditorMarker(handle, type, attrs, pos) {
-  const rt = richEditorRuntime()
-  if (!rt || !handle || !handle.view || typeof rt.insertRichMarker !== 'function') return false
-  try { return !!rt.insertRichMarker(handle.view, type, attrs, pos) } catch { return false }
+  return callRichEditor(handle, 'insertRichMarker', [type, attrs, pos], false, value => !!value)
 }
 
 /** 删除规划稿里指定 id 的笔记链接节点。 */
 function removeRichEditorNoteRefs(handle, ids) {
-  const rt = richEditorRuntime()
-  if (!rt || !handle || !handle.view || typeof rt.removeRichNoteRefs !== 'function') return false
-  try { return !!rt.removeRichNoteRefs(handle.view, ids) } catch { return false }
+  return callRichEditor(handle, 'removeRichNoteRefs', [ids], false, value => !!value)
 }
 
 /** 在当前顶层块之后插入块级学术对象（如图题 figure）。 */
 /** 在编辑器当前位置（或指定位置）插入纯文本段落，不加引用块 / Markdown 符号。 */
 function insertRichEditorPlainText(handle, text, pos) {
-  const rt = richEditorRuntime()
-  if (!rt || !handle || !handle.view || typeof rt.insertRichPlainText !== 'function') return false
-  try { return !!rt.insertRichPlainText(handle.view, text, pos) } catch { return false }
+  return callRichEditor(handle, 'insertRichPlainText', [text, pos], false, value => !!value)
 }
 
 /** 插入纯文本并在末尾追加文献引用节点（批注拖入 = 摘录 + 自动引用）。 */
 function insertRichEditorTextWithCitation(handle, text, citationAttrs, pos) {
-  const rt = richEditorRuntime()
-  if (!rt || !handle || !handle.view || typeof rt.insertRichTextWithCitation !== 'function') return false
-  try { return !!rt.insertRichTextWithCitation(handle.view, text, citationAttrs, pos) } catch { return false }
+  return callRichEditor(handle, 'insertRichTextWithCitation', [text, citationAttrs, pos], false, value => !!value)
 }
 
 /** 批次 11：在光标 / 指定位置一次插入多个块（段落 + figure），用于带 Zotero 截图的笔记整条插入。 */
 function insertRichEditorBlocks(handle, blocks, pos) {
-  const rt = richEditorRuntime()
-  if (!rt || !handle || !handle.view || typeof rt.insertRichBlocks !== 'function') return false
-  try { return !!rt.insertRichBlocks(handle.view, blocks, pos) } catch { return false }
+  return callRichEditor(handle, 'insertRichBlocks', [blocks, pos], false, value => !!value)
 }
 
 function insertRichEditorBlock(handle, type, attrs) {
-  const rt = richEditorRuntime()
-  if (!rt || !handle || !handle.view || typeof rt.insertRichBlock !== 'function') return false
-  try { return !!rt.insertRichBlock(handle.view, type, attrs) } catch { return false }
+  return callRichEditor(handle, 'insertRichBlock', [type, attrs], false, value => !!value)
 }
 
 /** 笔记编辑区上方的轻量格式工具条（粗体 / 斜体 / 标题 / 引用 / 列表 / 链接 / 清除）。 */
@@ -468,9 +460,7 @@ function hydrateRichMedia(root) {
 }
 
 function updateRichEditorMath(handle, pos, tex) {
-  const rt = richEditorRuntime()
-  if (!rt || !handle || !handle.view || typeof rt.updateRichMath !== 'function') return false
-  try { return !!rt.updateRichMath(handle.view, pos, tex) } catch { return false }
+  return callRichEditor(handle, 'updateRichMath', [pos, tex], false, value => !!value)
 }
 
 function editRichMathAt(handle, node, pos) {
@@ -495,90 +485,60 @@ function editRichMathAt(handle, node, pos) {
 }
 
 function insertRichEditorTable(handle, rows, cols) {
-  const rt = richEditorRuntime()
-  if (!rt || !handle || !handle.view || typeof rt.insertRichTable !== 'function') return false
-  try { return !!rt.insertRichTable(handle.view, rows, cols) } catch { return false }
+  return callRichEditor(handle, 'insertRichTable', [rows, cols], false, value => !!value)
 }
 
 function richEditorInTable(handle) {
-  const rt = richEditorRuntime()
-  if (!rt || !handle || !handle.view || typeof rt.richInTable !== 'function') return false
-  try { return !!rt.richInTable(handle.view) } catch { return false }
+  return callRichEditor(handle, 'richInTable', [], false, value => !!value)
 }
 
 /** 在当前表格下方插入或打开表注原位编辑（光标需在表格内）。 */
 function insertRichEditorTableNote(handle, attrs) {
-  const rt = richEditorRuntime()
-  if (!rt || !handle || !handle.view || typeof rt.insertRichTableNote !== 'function') return false
-  try { return !!rt.insertRichTableNote(handle.view, attrs || {}) } catch { return false }
+  return callRichEditor(handle, 'insertRichTableNote', [attrs || {}], false, value => !!value)
 }
 
 function openRichEditorCaption(handle, kind, id) {
-  const rt = richEditorRuntime()
-  if (!rt || !handle || !handle.view || typeof rt.openRichCaptionEditor !== 'function') return false
-  try { return !!rt.openRichCaptionEditor(handle.view, kind, id) } catch { return false }
+  return callRichEditor(handle, 'openRichCaptionEditor', [kind, id], false, value => !!value)
 }
 
 function locateRichEditorMarker(handle, dom, type) {
-  const rt = richEditorRuntime()
-  if (!rt || !handle || !handle.view || typeof rt.locateRichMarkerDom !== 'function') return -1
-  try { return Number(rt.locateRichMarkerDom(handle.view, dom, type)) || -1 } catch { return -1 }
+  return callRichEditor(handle, 'locateRichMarkerDom', [dom, type], -1, value => Number(value) || -1)
 }
 
 /** 按节点类型 + 属性找到 marker（如注释标记），把编辑器选区放到它后面并滚动到视口中间。 */
 function focusRichEditorMarker(handle, type, attrs) {
-  const rt = richEditorRuntime()
-  if (!rt || !handle || !handle.view || typeof rt.focusRichMarker !== 'function') return false
-  try { return !!rt.focusRichMarker(handle.view, type, attrs || {}) } catch { return false }
+  return callRichEditor(handle, 'focusRichMarker', [type, attrs || {}], false, value => !!value)
 }
 
 function updateRichEditorMarker(handle, pos, type, attrs) {
-  const rt = richEditorRuntime()
-  if (!rt || !handle || !handle.view || typeof rt.updateRichMarker !== 'function') return false
-  try { return !!rt.updateRichMarker(handle.view, pos, type, attrs) } catch { return false }
+  return callRichEditor(handle, 'updateRichMarker', [pos, type, attrs], false, value => !!value)
 }
 
 function removeRichEditorMarkerByAttrs(handle, type, attrs) {
-  const rt = richEditorRuntime()
-  if (!rt || !handle || !handle.view || typeof rt.removeRichMarkerByAttrs !== 'function') return false
-  try { return !!rt.removeRichMarkerByAttrs(handle.view, type, attrs) } catch { return false }
+  return callRichEditor(handle, 'removeRichMarkerByAttrs', [type, attrs], false, value => !!value)
 }
 
 function appendRichEditorCitationKey(handle, pos, key) {
-  const rt = richEditorRuntime()
-  if (!rt || !handle || !handle.view || typeof rt.appendRichCitationKey !== 'function') return false
-  try { return rt.appendRichCitationKey(handle.view, pos, key) } catch { return false }
+  return callRichEditor(handle, 'appendRichCitationKey', [pos, key], false)
 }
 
 /** 把编辑器里 [from, to) 的触发串（`[[查询` / `@查询`）替换成文献引用节点；返回最终 key 串或 ''。 */
 function replaceRichEditorRangeWithCitation(handle, from, to, keys) {
-  const rt = richEditorRuntime()
-  if (!rt || !handle || !handle.view || typeof rt.insertRichCitationAtRange !== 'function') return ''
-  try { return String(rt.insertRichCitationAtRange(handle.view, from, to, keys) || '') } catch { return '' }
+  return callRichEditor(handle, 'insertRichCitationAtRange', [from, to, keys], '', value => String(value || ''))
 }
 
 function findRichEditorMatches(handle, query) {
-  const rt = richEditorRuntime()
-  if (!rt || !handle || !handle.view || typeof rt.findRichMatches !== 'function') return []
-  try { return rt.findRichMatches(handle.view, query) || [] } catch { return [] }
+  return callRichEditor(handle, 'findRichMatches', [query], [], value => value || [])
 }
 function highlightRichEditorSearch(handle, query, active, matches) {
-  const rt = richEditorRuntime()
-  if (!rt || !handle || !handle.view || typeof rt.highlightRichSearch !== 'function') return
-  try { rt.highlightRichSearch(handle.view, query, active, matches) } catch { /* ignore */ }
+  return callRichEditor(handle, 'highlightRichSearch', [query, active, matches], undefined)
 }
 function selectRichEditorRange(handle, from, to, isAtom) {
-  const rt = richEditorRuntime()
-  if (!rt || !handle || !handle.view || typeof rt.selectRichRange !== 'function') return false
-  try { return !!rt.selectRichRange(handle.view, from, to, isAtom) } catch { return false }
+  return callRichEditor(handle, 'selectRichRange', [from, to, isAtom], false, value => !!value)
 }
 function replaceRichEditorRange(handle, from, to, text) {
-  const rt = richEditorRuntime()
-  if (!rt || !handle || !handle.view || typeof rt.replaceRichRange !== 'function') return false
-  try { return !!rt.replaceRichRange(handle.view, from, to, text) } catch { return false }
+  return callRichEditor(handle, 'replaceRichRange', [from, to, text], false, value => !!value)
 }
 function replaceAllRichEditorText(handle, query, replacement) {
-  const rt = richEditorRuntime()
-  if (!rt || !handle || !handle.view || typeof rt.replaceAllRichText !== 'function') return 0
-  try { return Number(rt.replaceAllRichText(handle.view, query, replacement)) || 0 } catch { return 0 }
+  return callRichEditor(handle, 'replaceAllRichText', [query, replacement], 0, value => Number(value) || 0)
 }
