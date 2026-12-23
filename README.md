@@ -238,6 +238,7 @@ npm test                          # 构建并运行全部测试（最后运行 h
 | `manuscript-import-test.mjs` | 完整稿件导入：Markdown / DOCX 解析（标题树、前言、脚注 / 尾注→注释按章编号、`[[cite:]]` 保留、导出注释过滤、缺定义告警）、大纲装配与追加 / 替换、HTTP 导入接口（`baseRevision` 冲突 409、替换前 `before-import` 快照）及统一用词 PATCH + `/lint` 只读校验 |
 | `docx-layout-test.mjs` | DOCX 排版模板：三套模板的字体 / 字号 / 行距 / 页边距 / 对齐 / 首行缩进差异，自动目录（TOC 域 + 分页符）与页脚页码（`footer1.xml` / 关系 / Content_Types），默认不传 layout 的向后兼容 |
 | `text-health-test.mjs` | 本机文字体检纯函数：统一用词规范化、术语不一致（不误报统一术语与短变体）、中文标点 / 重复标点、重复用字、代码块 / 引用标记 / 链接地址跳过、全书汇总计数 |
+| `zip-safety-test.mjs` | DOCX / ZIP 解包边界（`src/files.js` `readZip`）：stored 与 deflate 正常读取、压缩炸弹（单条目与累计解压上限）、条目数上限、stored 条目超限、截断 / 非 ZIP 输入 |
 | `academic-profile-test.mjs` | 导出格式与学术检查：五类预设与规范化、旧多套列表数据兼容归一化、layoutTokens、指南规则提取、检查引擎（分组 / 规则开关 / 忽略词 / 匿名 / 字数范围 / 表格 5 条规则）、导出格式驱动的 DOCX（含单元格底色 `w:shd`、行号 / 三线表 / 匿名 / 字体行距）、客户端设置页（简化通用导出格式 / 自动保存 / 高级折叠）/ ④ 检查栏 / 导出弹窗接线、快捷键工具与 #8 设置接线、#16 AI 统一渲染与相邻小节接线 |
 | `client-save-queue-test.mjs` | 保存队列串行 / 防抖 / 失败重试 / 按章保存 / 409 冲突 |
 | `client-outline-test.mjs` / `client-board-test.mjs` | 大纲树、② 大纲与素材页交互（规划稿、行内笔记 / 批注引用 / 对话链接、四页签素材与笔记详情、左栏竖轨展开） |

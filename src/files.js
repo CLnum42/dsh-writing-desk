@@ -5,9 +5,17 @@ import { execFile } from 'node:child_process'
 import { config } from './config.js'
 import { decodeXmlEntities } from './shared/xml-entities.js'
 
+/** ZIP 解包上限：防止构造的 .docx / ZIP（压缩炸弹、海量条目）耗尽内存或阻塞事件循环。 */
+export const ZIP_MAX_ENTRIES = 4096
+export const ZIP_MAX_ENTRY_BYTES = 64 * 1024 * 1024
+export const ZIP_MAX_TOTAL_BYTES = 128 * 1024 * 1024
+
 /** Minimal ZIP reader (stored + deflate) — enough for .docx (OOXML) packages. */
-export function readZip(buffer) {
+export function readZip(buffer, limits = {}) {
   const buf = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer)
+  const maxEntries = limits.maxEntries ?? ZIP_MAX_ENTRIES
+  const maxEntryBytes = limits.maxEntryBytes ?? ZIP_MAX_ENTRY_BYTES
+  const maxTotalBytes = limits.maxTotalBytes ?? ZIP_MAX_TOTAL_BYTES
   if (buf.length < 22) throw new Error('文件过小，不是有效的 DOCX/ZIP')
   let eocd = -1
   const minPos = Math.max(0, buf.length - 65557)
@@ -19,8 +27,10 @@ export function readZip(buffer) {
   }
   if (eocd < 0) throw new Error('不是有效的 ZIP（DOCX）文件')
   const count = buf.readUInt16LE(eocd + 10)
+  if (count > maxEntries) throw new Error(`ZIP 条目数过多（${count}）`)
   let off = buf.readUInt32LE(eocd + 16)
   const entries = new Map()
+  let totalBytes = 0
   for (let n = 0; n < count; n++) {
     if (off + 46 > buf.length || buf.readUInt32LE(off) !== 0x02014b50) break
     const method = buf.readUInt16LE(off + 10)
@@ -45,9 +55,23 @@ export function readZip(buffer) {
       const el = buf.readUInt16LE(lo + 28)
       const start = lo + 30 + nl + el
       const data = buf.subarray(start, start + e.compSize)
-      if (e.method === 0) return Buffer.from(data)
-      if (e.method === 8) return zlib.inflateRawSync(data)
-      throw new Error(`不支持的 ZIP 压缩方式: ${e.method}`)
+      let out
+      if (e.method === 0) {
+        out = Buffer.from(data)
+      } else if (e.method === 8) {
+        try {
+          out = zlib.inflateRawSync(data, { maxOutputLength: maxEntryBytes })
+        } catch (error) {
+          if (error && error.code === 'ERR_BUFFER_TOO_LARGE') throw new Error('ZIP 条目解压后过大')
+          throw error
+        }
+      } else {
+        throw new Error(`不支持的 ZIP 压缩方式: ${e.method}`)
+      }
+      if (out.length > maxEntryBytes) throw new Error('ZIP 条目解压后过大')
+      totalBytes += out.length
+      if (totalBytes > maxTotalBytes) throw new Error('ZIP 解压总大小超出上限')
+      return out
     },
   }
 }
