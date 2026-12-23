@@ -247,6 +247,7 @@
         S.ui.bodyRightTab = 'comments'
         S.ui.bodyPane = true
         S.ui.rightOpen = true
+        if (S.transient.panePrefs) S.transient.panePrefs.right = true
         S.ui.focusMode = false
         S.ui.dockNote = null
         saveUiPrefs()
@@ -263,6 +264,7 @@
       } else {
         S.ui.matTab = 'comments'
         S.ui.rightOpen = true
+        if (S.transient.panePrefs) S.transient.panePrefs.right = true
         S.ui.focusMode = false
         S.ui.dockNote = null
         saveUiPrefs()
@@ -425,6 +427,7 @@
         S.ui.bodyRightTab = 'comments'
         S.ui.bodyPane = true
         S.ui.rightOpen = true
+        if (S.transient.panePrefs) S.transient.panePrefs.right = true
         S.ui.focusMode = false
         S.ui.dockNote = null
         saveUiPrefs()
@@ -446,6 +449,7 @@
         S.ui.matTab = 'comments'
         S.ui.dockNote = null
         S.ui.rightOpen = true
+        if (S.transient.panePrefs) S.transient.panePrefs.right = true
         S.ui.focusMode = false
         saveUiPrefs()
         if (sameChapter && rootEl && rootEl.querySelector('[data-region="materials"]')) refreshRegion('materials')

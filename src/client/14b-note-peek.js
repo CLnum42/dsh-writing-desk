@@ -21,7 +21,7 @@
       S.ui.dockNote = noteId
       S.ui.dockChat = null
       S.transient.peek = null
-      if (S.ui.focusMode) { S.ui.focusMode = false; S.ui.leftOpen = true; S.ui.rightOpen = true; S.transient.panePrefs = { left: true, right: true } }
+      if (S.ui.focusMode) { S.ui.focusMode = false; S.ui.leftOpen = true; S.ui.rightOpen = true; S.transient.panePrefs.left = true; S.transient.panePrefs.right = true }
       if (!S.ui.rightOpen) { S.ui.rightOpen = true; S.transient.panePrefs.right = true }
       saveUiPrefs()
       // 右栏要从「本节资料板」整块换成阅读视图（或反过来）：这是结构变化，分区重绘碰不到还没出现的 dock 区，必须整树重绘

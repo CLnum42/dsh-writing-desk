@@ -134,6 +134,7 @@
       S.transient.matQuery = ''
       S.ui.dockNote = null
       S.ui.rightOpen = true
+      if (typeof S.transient.panePrefs === 'object' && S.transient.panePrefs) S.transient.panePrefs.right = true
       S.ui.focusMode = false
       if (body) {
         S.ui.bodyRightTab = 'refs'

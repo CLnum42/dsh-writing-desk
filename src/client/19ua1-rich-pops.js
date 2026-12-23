@@ -181,7 +181,7 @@ function activateRichCommentMarker(chapter, marker) {
   S.transient.activeCommentId = c.id
   if (S.ui.mode === 'body') {
     if (S.ui.bodyRightTab !== 'comments' || S.ui.bodyPane === false || !S.ui.rightOpen || S.ui.focusMode) {
-      S.ui.bodyRightTab = 'comments'; S.ui.bodyPane = true; S.ui.rightOpen = true; S.ui.focusMode = false
+      S.ui.bodyRightTab = 'comments'; S.ui.bodyPane = true; S.ui.rightOpen = true; if (S.transient.panePrefs) S.transient.panePrefs.right = true; S.ui.focusMode = false
       S.ui.dockNote = null; saveUiPrefs(); render()
     } else {
       setActiveCommentCard(c.id)
@@ -189,7 +189,7 @@ function activateRichCommentMarker(chapter, marker) {
     return
   }
   if (S.ui.matTab !== 'comments' || S.ui.dockNote || !S.ui.rightOpen || S.ui.focusMode) {
-    S.ui.matTab = 'comments'; S.ui.dockNote = null; S.ui.rightOpen = true; S.ui.focusMode = false
+    S.ui.matTab = 'comments'; S.ui.dockNote = null; S.ui.rightOpen = true; if (S.transient.panePrefs) S.transient.panePrefs.right = true; S.ui.focusMode = false
     saveUiPrefs(); render()
   } else {
     setActiveCommentCard(c.id)

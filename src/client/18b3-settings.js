@@ -197,7 +197,10 @@
               const ok = await confirmDialog({ title: '重置布局偏好？', message: '会把四个视图的侧栏开关与宽度恢复默认（清除 writing-desk:layout）。不会改动任何文稿、笔记或外观主题。', confirmText: '重置布局' })
               if (!ok) return
               try { localStorage.removeItem('writing-desk:layout') } catch { /* ignore */ }
-              S.ui.leftOpen = true; S.ui.rightOpen = true; S.ui.outlineWidth = 260; S.ui.rightWidth = 320
+              S.transient.panePrefs = { left: true, right: true, outlineWidth: 260, rightWidth: 320 }
+              S.transient.activePaneLayoutKey = currentPaneLayoutKey()
+              applyPaneLayout(S.transient.activePaneLayoutKey)
+              savePaneLayoutSnapshot(S.transient.activePaneLayoutKey)
               noteSaved('布局偏好已重置（侧栏开关与宽度恢复默认）')
               toast('布局偏好已重置')
               { try { render() } catch { /* ignore */ } }

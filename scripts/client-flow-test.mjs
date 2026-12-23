@@ -1482,6 +1482,7 @@ const factorySrc = `
     boardRightTabKey, boardAnnoList, boardChatList, boardPlanApplyMaterialDrop, annotationCitationFor, annotationQuoteText, chatSessionInsertText,
     isZoteroSourcedNote, noteHasShotPlaceholder, newZoteroFigureId, materializeZoteroShotFile, buildNoteInsertBlocks, insertNoteFullIntoChapter, insertZoteroShotIntoChapter, insertZoteroShotAtHandle, noteDropWithZoteroShots, openZoteroShotPicker,
     loadProjects, quickJumpCommands, SHORTCUT_HOST_TAKEN, homeWritingActivityStale, homeWcAtLabel, focusBodyForSkipLink,
+    currentPaneLayoutKey, applyPaneLayout, savePaneLayoutSnapshot, readPaneLayouts, syncPaneLayoutForView, saveUiPrefs,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -9471,6 +9472,84 @@ function cardsBeforeProjects(home) {
   if (doc.body.querySelectorAll('.wd-overlay').length) client.closeModal(true)
 }
 
+
+
+/* ── 第四批 4.3：左右栏开关四视图共享 + 栏宽按视图记忆 + 旧格式迁移 ── */
+{
+  const savedLayout = localStorage.getItem('writing-desk:layout')
+  const savedPrefs = Object.assign({}, S.transient.panePrefs)
+  const savedUi = { mode: S.ui.mode, noteView: S.ui.noteView, libTab: S.ui.libTab, selected: S.ui.selectedChapterId, focus: S.ui.focusMode, lw: S.ui.outlineWidth, rw: S.ui.rightWidth, lo: S.ui.leftOpen, ro: S.ui.rightOpen, bp: S.ui.bodyPane, nn: S.ui.noteNavOpen, rn: S.ui.refNavOpen, dockNote: S.ui.dockNote, activeKey: S.transient.activePaneLayoutKey }
+  const savedPreview = S.data.project
+  try {
+    if (!S.data.project) S.data.project = { id: 'p1', name: '布局测试', meta: {}, citationStyle: 'gb7714', styleProfile: { basedOn: 'zh-journal-gb7714' } }
+    host.clientWidth = 1400
+    S.ui.view = 'project'; S.ui.focusMode = false; S.ui.dockNote = null
+    S.ui.mode = 'write'; S.ui.selectedChapterId = 'c2'; S.ui.noteView = 'list'; S.ui.libTab = 'notes'
+    S.transient.activePaneLayoutKey = 'write'
+    localStorage.removeItem('writing-desk:layout')
+    S.transient.panePrefs = { left: true, right: true, outlineWidth: 260, rightWidth: 320 }
+    S.ui.leftOpen = true; S.ui.rightOpen = true; S.ui.outlineWidth = 260; S.ui.rightWidth = 320; S.ui.bodyPane = true
+    client.render(); await sleep(15)
+    client.saveUiPrefs()
+    const firstLayout = JSON.parse(localStorage.getItem('writing-desk:layout') || 'null')
+    check('布局共享：新格式为设备级 leftOpen / rightOpen + 按视图 views（write 栏宽已写入）',
+      !!firstLayout && firstLayout.leftOpen === true && firstLayout.rightOpen === true && !!firstLayout.views && !!firstLayout.views.write
+        && firstLayout.views.write.outlineWidth === 260 && firstLayout.views.write.rightWidth === 320, firstLayout)
+    client.togglePane('left'); await sleep(15)
+    check('布局共享：③ 章节收起左栏后，运行时与偏好（panePrefs.left）同步为 false',
+      S.ui.leftOpen === false && S.transient.panePrefs.left === false, { lo: S.ui.leftOpen, pref: S.transient.panePrefs.left })
+    S.ui.mode = 'library'; S.ui.noteView = 'list'; S.ui.libTab = 'notes'; S.ui.selectedChapterId = 'c2'
+    client.render(); await sleep(20)
+    check('布局共享：切到 ① 素材，左栏保持收起（noteNavOpen 一起 false）、右栏仍展开，栏宽换成素材视图默认 240 / 420',
+      S.ui.leftOpen === false && S.ui.noteNavOpen === false && S.ui.rightOpen === true && S.ui.outlineWidth === 240 && S.ui.rightWidth === 420,
+      { lo: S.ui.leftOpen, nn: S.ui.noteNavOpen, ro: S.ui.rightOpen, lw: S.ui.outlineWidth, rw: S.ui.rightWidth })
+    S.ui.outlineWidth = 300
+    S.ui.noteView = 'board'
+    client.render(); await sleep(20)
+    check('布局共享：切到 ② 大纲，左栏仍收起；栏宽按视图切为大纲默认 248 / 340（不沿用素材的 300）',
+      S.ui.leftOpen === false && S.ui.outlineWidth === 248 && S.ui.rightWidth === 340, { lo: S.ui.leftOpen, lw: S.ui.outlineWidth, rw: S.ui.rightWidth })
+    client.togglePane('right'); await sleep(15)
+    S.ui.mode = 'body'
+    client.render(); await sleep(20)
+    check('布局共享：② 收起右栏后切到 ④ 全稿，右栏与 bodyPane 同步收起、左栏仍收起',
+      S.ui.rightOpen === false && S.ui.bodyPane === false && S.ui.leftOpen === false && S.transient.panePrefs.right === false,
+      { ro: S.ui.rightOpen, bp: S.ui.bodyPane, lo: S.ui.leftOpen })
+    client.togglePane('left'); await sleep(15)
+    S.ui.mode = 'write'; S.ui.selectedChapterId = 'c2'
+    client.render(); await sleep(20)
+    check('布局共享：④ 展开左栏后切回 ③ 章节，左栏展开、右栏收起；③ 的栏宽仍是之前记住的 260 / 320',
+      S.ui.leftOpen === true && S.ui.rightOpen === false && S.ui.outlineWidth === 260 && S.ui.rightWidth === 320,
+      { lo: S.ui.leftOpen, ro: S.ui.rightOpen, lw: S.ui.outlineWidth, rw: S.ui.rightWidth })
+    localStorage.setItem('writing-desk:layout', JSON.stringify({
+      lib: { leftOpen: true, rightOpen: true, outlineWidth: 300, rightWidth: 410 },
+      outline: { leftOpen: false, rightOpen: true, outlineWidth: 250, rightWidth: 350 },
+      write: { leftOpen: true, rightOpen: true, outlineWidth: 280, rightWidth: 330 },
+      body: { leftOpen: true, rightOpen: false, outlineWidth: 270, rightWidth: 310 },
+    }))
+    S.transient.activePaneLayoutKey = 'outline'
+    client.applyPaneLayout('outline')
+    const mig = client.readPaneLayouts()
+    check('旧布局迁移：宽度按视图保留（lib 300/410、write 280/330），开关取当前视图 outline 的旧值（左收起 / 右展开）',
+      S.ui.leftOpen === false && S.ui.rightOpen === true && S.ui.outlineWidth === 250 && S.ui.rightWidth === 350
+        && mig.leftOpen === false && mig.rightOpen === true && mig.views.lib.outlineWidth === 300 && mig.views.write.rightWidth === 330,
+      { lo: S.ui.leftOpen, ro: S.ui.rightOpen, lw: S.ui.outlineWidth, rw: S.ui.rightWidth, mig })
+    S.transient.activePaneLayoutKey = 'lib'
+    client.applyPaneLayout('lib')
+    check('旧布局迁移：切到别的视图（lib）左栏同样收起（共享开关来自迁移起点），栏宽用 lib 自己的 300 / 410',
+      S.ui.leftOpen === false && S.ui.noteNavOpen === false && S.ui.outlineWidth === 300 && S.ui.rightWidth === 410,
+      { lo: S.ui.leftOpen, nn: S.ui.noteNavOpen, lw: S.ui.outlineWidth, rw: S.ui.rightWidth })
+  } finally {
+    if (savedLayout === null) localStorage.removeItem('writing-desk:layout'); else localStorage.setItem('writing-desk:layout', savedLayout)
+    S.ui.mode = savedUi.mode; S.ui.noteView = savedUi.noteView; S.ui.libTab = savedUi.libTab; S.ui.selectedChapterId = savedUi.selected
+    S.ui.focusMode = savedUi.focus; S.ui.outlineWidth = savedUi.lw; S.ui.rightWidth = savedUi.rw
+    S.ui.leftOpen = savedUi.lo; S.ui.rightOpen = savedUi.ro; S.ui.bodyPane = savedUi.bp; S.ui.noteNavOpen = savedUi.nn; S.ui.refNavOpen = savedUi.rn
+    S.ui.dockNote = savedUi.dockNote
+    S.data.project = savedPreview
+    S.transient.panePrefs = savedPrefs
+    S.transient.activePaneLayoutKey = savedUi.activeKey
+    client.render(); await sleep(15)
+  }
+}
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)
 process.exit(fails ? 1 : 0)

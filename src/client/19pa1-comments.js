@@ -14,6 +14,7 @@
           S.ui.bodyRightTab = 'comments'
           S.ui.bodyPane = true
           S.ui.rightOpen = true
+          if (S.transient.panePrefs) S.transient.panePrefs.right = true
           S.ui.focusMode = false
           saveUiPrefs()
           render()
@@ -24,6 +25,7 @@
         S.ui.matTab = 'comments'
         S.ui.dockNote = null
         S.ui.rightOpen = true
+        if (S.transient.panePrefs) S.transient.panePrefs.right = true
         S.ui.focusMode = false
         saveUiPrefs()
         render()
