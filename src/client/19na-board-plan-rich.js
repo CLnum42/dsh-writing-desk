@@ -494,6 +494,7 @@ function buildRichPlanToolbar(target, paintRef) {
   return buildRichCommandToolbar(target, paintRef, 'wd-plan-rich-toolbar', '规划格式工具', {
     planMode: true,
     findDesc: '在当前规划里查找、替换（⌘F）',
+    applyPlanPickerResult: (nodeId, res) => boardPlanApplyPickerResult(nodeId, res),
   })
 }
 

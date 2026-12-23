@@ -137,7 +137,7 @@
       if (!ch) { toast('请先在左侧大纲选择一个章节', 'warn'); return }
       // 批次 11：Zotero 来源笔记的整条插入交给异步助手——含 [图片批注 · p.N] 截图占位时先按需固化截图并替换为 figure 块；其余仍走纯文字
       if (!pickedText && isZoteroSourcedNote(note)) {
-        insertNoteFullIntoChapter(note)
+        insertNoteFullIntoChapter(note, { handle: richHandleForMaterial(ch) })
         return
       }
       const text = noteExcerptText(note, pickedText)

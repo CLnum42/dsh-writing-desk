@@ -59,7 +59,7 @@
         onClick: async () => {
           if (insertBtn.disabled) return
           insertBtn.disabled = true
-          try { await insertZoteroShotIntoChapter(okShots[idx], note) } finally { insertBtn.disabled = false }
+          try { await insertZoteroShotIntoChapter(okShots[idx], note, { handle: richHandleForMaterial(currentChapterForLink()) }) } finally { insertBtn.disabled = false }
         },
       }, ic('image', 13), '插入到正文')
       showModal({

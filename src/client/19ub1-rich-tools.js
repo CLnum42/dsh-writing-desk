@@ -107,7 +107,7 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
   // 学术插入：注释 / 引用为主操作，表格、图片、公式统一收进「插入」图标菜单；大纲规划稿模式改为「笔记」链接按钮
   if (!planMode) {
     commentBtn = richToolbarButton('注释', '在选区末尾插入注释标记，并打开注释卡片编辑内容（可引用文献）', withTarget(cur => {
-      createRichChapterComment(cur.handle, cur.chapter, commentBtn)
+      if (typeof o.createComment === 'function') o.createComment(cur.handle, cur.chapter, commentBtn)
       try { commentBtn.blur() } catch { /* ignore */ }
     }), null, 'wd-rich-primary')
     refBtn = richToolbarButton('引用', '插入文献引用或文内交叉引用（见 第 N 节）', withTarget(cur => {
@@ -157,7 +157,7 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
       if (!cur || !cur.handle) return
       openLinksModal('note', cur.nodeId, {
         planMode: true,
-        onApplied: res => boardPlanApplyPickerResult(cur.nodeId, res),
+        onApplied: res => { if (typeof o.applyPlanPickerResult === 'function') o.applyPlanPickerResult(cur.nodeId, res) },
       })
     }, null, 'wd-rich-primary wd-rich-note-btn')
     noteBtn.setAttribute('data-rich-action', 'note-link')
@@ -316,8 +316,8 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
   return { el: bar, paint, relayout }
 }
 
-function buildRichChapterToolbar(handle, chapter, paintRef, extraClass) {
-  return buildRichCommandToolbar(() => (handle && handle.view ? { handle, chapter } : null), paintRef, extraClass, '章节格式工具')
+function buildRichChapterToolbar(handle, chapter, paintRef, extraClass, opts) {
+  return buildRichCommandToolbar(() => (handle && handle.view ? { handle, chapter } : null), paintRef, extraClass, '章节格式工具', opts)
 }
 
 function activeRichBodyEntry() {
@@ -338,9 +338,9 @@ function paintUnifiedBodyRichToolbar() {
 }
 
 /** 全文视图顶部唯一一条编辑器工具条：未聚焦时收起整排格式工具（渐进披露），只留一行「点任意一节正文开始编辑」提示。 */
-function buildUnifiedBodyRichToolbar(ariaLabel, titleText) {
+function buildUnifiedBodyRichToolbar(ariaLabel, titleText, opts) {
   const paintRef = { paint: () => {} }
-  const bar = buildRichCommandToolbar(() => activeRichBodyEntry(), paintRef, 'wd-body-rich-toolbar', ariaLabel || '全稿格式工具').el
+  const bar = buildRichCommandToolbar(() => activeRichBodyEntry(), paintRef, 'wd-body-rich-toolbar', ariaLabel || '全稿格式工具', opts).el
   bar.title = titleText || '全稿格式工具：点击任意一节正文后可用'
   // A7：未聚焦时的提示（点任意一节正文开始编辑），随 is-idle 显示 / 隐藏，不占额外一行
   const hint = h('span', { class: 'wd-body-idle-hint' }, '点任意一节正文开始编辑')

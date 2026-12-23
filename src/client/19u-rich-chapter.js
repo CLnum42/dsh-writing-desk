@@ -149,17 +149,7 @@ function createRichChapterComment(handle, chapter, anchorEl) {
     const markerEl = handle.view && handle.view.dom ? handle.view.dom.querySelector(`[data-comment-marker="${marker}"]`) : null
     if (markerEl) anchor = markerEl
   } catch { /* ignore */ }
-  openRichCommentPopover(anchor || (handle.view && handle.view.dom), handle, chapter, created, { isNew: true })
-}
-
-function closeRichCommentPopover() {
-  if (S.transient.activeRichCommentCloser) { try { S.transient.activeRichCommentCloser() } catch { /* ignore */ } S.transient.activeRichCommentCloser = null }
-  try { document.querySelectorAll('.wd-comment-pop').forEach(el => el.remove()) } catch { /* ignore */ }
-}
-
-function closeCommentCitationPicker() {
-  if (S.transient.activeCommentCitePopCloser) { try { S.transient.activeCommentCitePopCloser() } catch { /* ignore */ } S.transient.activeCommentCitePopCloser = null }
-  try { document.querySelectorAll('.wd-comment-cite-pop').forEach(el => el.remove()) } catch { /* ignore */ }
+  openRichCommentPopover(anchor || (handle.view && handle.view.dom), handle, chapter, created, { isNew: true, renumberChapter: renumberRichChapter })
 }
 
 /** 插件卸载时清空富文本章节运行时（编辑器句柄由 destroyRichEditors 负责销毁）。 */

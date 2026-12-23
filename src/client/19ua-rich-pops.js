@@ -47,6 +47,16 @@ function positionCommentPopover(pop, anchorEl) {
   } catch { /* ignore */ }
 }
 
+function closeRichCommentPopover() {
+  if (S.transient.activeRichCommentCloser) { try { S.transient.activeRichCommentCloser() } catch { /* ignore */ } S.transient.activeRichCommentCloser = null }
+  try { document.querySelectorAll('.wd-comment-pop').forEach(el => el.remove()) } catch { /* ignore */ }
+}
+
+function closeCommentCitationPicker() {
+  if (S.transient.activeCommentCitePopCloser) { try { S.transient.activeCommentCitePopCloser() } catch { /* ignore */ } S.transient.activeCommentCitePopCloser = null }
+  try { document.querySelectorAll('.wd-comment-cite-pop').forEach(el => el.remove()) } catch { /* ignore */ }
+}
+
 function openRichCommentPopover(anchorEl, handle = null, chapter, comment, opts = {}) {
   if (!chapter || !comment) return
   closeRichCommentPopover()
@@ -157,7 +167,7 @@ function openRichCommentPopover(anchorEl, handle = null, chapter, comment, opts 
         if (!chapter.comments.length) delete chapter.comments
         if (handle) {
           removeRichEditorMarkerByAttrs(handle, 'comment_ref', { marker })
-          renumberRichChapter(chapter, handle)
+          if (typeof opts.renumberChapter === 'function') opts.renumberChapter(chapter, handle)
         } else if (marker > 0) {
           const draft = String(chapter.draft || '')
           const at = draft.indexOf(`[^${marker}]`)

@@ -8496,19 +8496,19 @@ function cardsBeforeProjects(home) {
       && /function insertRichEditorBlocks\(handle, blocks, pos\)/.test(readClientFile('19t-rich-editor.js')))
   check('批次11 客户端固化助手：单张截图插入 / 整条笔记占位替换为 figure / 拖入接管 / 富文本缺失退回 Markdown 落盘',
     shotSrc.includes('/zotero-image/materialize') && /async function materializeZoteroShotFile\(im, note\)/.test(shotSrc)
-      && /async function insertZoteroShotIntoChapter\(im, note\)/.test(shotSrc)
+      && /async function insertZoteroShotIntoChapter\(im, note, opts = \{\}\)/.test(shotSrc)
       && /async function buildNoteInsertBlocks\(note, text\)/.test(shotSrc)
       && /async function insertNoteFullIntoChapter\(noteArg, opts = \{\}\)/.test(shotSrc)
       && /function noteDropWithZoteroShots\(handle, note, plain, pos, pmDom\)/.test(shotSrc)
       && shotSrc.includes("[[figure:${b.attrs && b.attrs.id || ''}|||${b.attrs && b.attrs.fileId || ''}]]")
       && /insertRichEditorBlocks\(handle, blocks, opts\.pos\)/.test(shotSrc))
   check('批次11 三个插入入口都接上：截图大图弹窗「插入到正文」/ 编辑器插入菜单「Zotero 截图…」/ 插入笔记全文与拖入正文',
-    /wd-shotview-insert[\s\S]*?insertZoteroShotIntoChapter\(okShots\[idx\], note\)/.test(detailSrc11)
+    /wd-shotview-insert[\s\S]*?insertZoteroShotIntoChapter\(okShots\[idx\], note, \{ handle: richHandleForMaterial\(currentChapterForLink\(\)\) \}\)/.test(detailSrc11)
       && /label: 'Zotero', desc: '从本章笔记的 Zotero 截图里选一张插入/.test(toolsSrc11)
       && /function openZoteroShotPicker\(target\)/.test(toolsSrc11) && /insertZoteroShotAtHandle\(handle, im, g\.note\)/.test(toolsSrc11)
       && /noteDropWithZoteroShots\(handle, fullNote, plain, pos, pmDom\)/.test(uSrc11)
-      && /insertNoteFullIntoChapter\(note\)/.test(peekSrc11)
-      && /insertNoteFullIntoChapter\(it, \{ chapter: hit\.node \}\)/.test(matSrc11))
+      && /insertNoteFullIntoChapter\(note, \{ handle: richHandleForMaterial\(ch\) \}\)/.test(peekSrc11)
+      && /insertNoteFullIntoChapter\(it, \{ chapter: hit\.node, handle: richHandleForMaterial\(hit\.node\) \}\)/.test(matSrc11))
   check('批次11 样式：截图挑选弹窗网格 / 缩略图 / 页码与笔记标题；只点选时才固化',
     /\.wd-zshot-grid \{[^}]*display: grid;[^}]*grid-template-columns: repeat\(auto-fill, minmax\(150px, 1fr\)\)/.test(css11)
       && /\.wd-zshot-tile \{[^}]*cursor: pointer;/.test(css11)

@@ -48,9 +48,10 @@ function mountRichEditor(mount, opts) {
   if (!rt || !mount) return null
   try {
     let handle = null
+    const { onRelease, ...editorOpts } = opts || {}
     handle = rt.createRichEditor({
       mount,
-      ...opts,
+      ...editorOpts,
       // #8 智能引号：默认跟随应用偏好（可在 设置 → 编辑器 关闭）；调用方显式传入时优先
       smartQuotes: opts.smartQuotes || (() => { try { return appPref('smartQuotes', true) !== false } catch { return true } }),
       readOnly: opts.readOnly === true || !!(S.data.project && S.data.project.archivedAt),
@@ -61,6 +62,7 @@ function mountRichEditor(mount, opts) {
       onMathEdit: opts.onMathEdit || ((node, pos) => editRichMathAt(handle, node, pos)),
     })
     if (handle) {
+      if (typeof onRelease === 'function') handle._wdOnRelease = onRelease
       S.transient.richEditorHandles.add(handle)
       ensureKatexCssIfMath(handle.view && handle.view.dom)
       hydrateRichMedia(handle.view && handle.view.dom)
@@ -92,8 +94,7 @@ function releaseRichEditorHandle(handle) {
   { try { closeRichInlineCitePop(handle) } catch { /* ignore */ } }
   try { handle.destroy() } catch { /* ignore */ }
   S.transient.richEditorHandles.delete(handle)
-  { try { boardPlanForgetHandle(handle) } catch { /* ignore */ } }
-  { try { unregisterRichChapterHandle(handle) } catch { /* ignore */ } }
+  { try { if (typeof handle._wdOnRelease === 'function') handle._wdOnRelease(handle) } catch { /* ignore */ } }
 }
 
 function destroyRichEditors(container) {

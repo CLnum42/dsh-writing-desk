@@ -294,7 +294,7 @@
       const anchor = card.querySelector('.wd-comment-rendered') || card
       const isNew = S.transient.pendingNewCommentId === commentId
       if (isNew) S.transient.pendingNewCommentId = null
-      if (hit && comment) openRichCommentPopover(anchor, null, hit.node, comment, isNew ? { isNew: true } : {})
+      if (hit && comment) openRichCommentPopover(anchor, null, hit.node, comment, { ...(isNew ? { isNew: true } : {}), renumberChapter: renumberRichChapter })
     }
 
     function fitCommentArea(ta) {

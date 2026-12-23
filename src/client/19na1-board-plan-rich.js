@@ -472,6 +472,7 @@ function boardPlanMountHost(host, context) {
   host.appendChild(mountEl)
   let entry = null
   const handle = mountRichEditor(mountEl, {
+    onRelease: boardPlanForgetHandle,
     doc,
     placeholder: placeholderText,
     ariaLabel: `${nodeTitle(node, hit.depth)}内容规划`,

@@ -175,7 +175,7 @@
       const nums = bodyNums()
       const canRich = richEditorAvailable()
       const toolbar = canRich
-        ? h('div', { class: 'wd-chapter-flow-bar' }, buildUnifiedBodyRichToolbar('章节格式工具', '章节格式工具：点击任意一节正文后可用'))
+        ? h('div', { class: 'wd-chapter-flow-bar' }, buildUnifiedBodyRichToolbar('章节格式工具', '章节格式工具：点击任意一节正文后可用', { createComment: createRichChapterComment }))
         : null
       const secs = nodes.map(x => {
         const node = x.node
@@ -258,7 +258,7 @@
       }
       // 全文视图只有一个统一工具条（对当前获得焦点的一节生效），并入顶栏一行
       const editToolbar = (richEditorAvailable())
-        ? buildUnifiedBodyRichToolbar()
+        ? buildUnifiedBodyRichToolbar('全稿格式工具', '', { createComment: createRichChapterComment })
         : null
       // 与章节页共用 buildDocTopbar：历史按钮 ｜ 格式工具条 ｜ AI 审读 + 版本提交，并为一行
       const totalBar = buildDocTopbar({

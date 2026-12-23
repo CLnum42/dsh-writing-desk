@@ -60,7 +60,7 @@ async function materializeZoteroShotFile(im, note) {
  */
 function insertBlocksIntoChapter(chapter, blocks, opts = {}) {
   if (!chapter) return ''
-  const handle = opts.handle || (richHandleForMaterial(chapter))
+  const handle = opts.handle || null
   if (handle && insertRichEditorBlocks(handle, blocks, opts.pos)) {
     try { if (handle.view) hydrateRichMedia(handle.view.dom) } catch { /* ignore */ }
     scheduleSave()
@@ -76,7 +76,7 @@ function insertBlocksIntoChapter(chapter, blocks, opts = {}) {
 }
 
 /** 单张截图 → 插入当前章节正文（有编辑器句柄时按当前光标，否则追加到本章末尾）。 */
-async function insertZoteroShotIntoChapter(im, note) {
+async function insertZoteroShotIntoChapter(im, note, opts = {}) {
   const ch = currentChapterForLink()
   if (!ch) { toast('请先在左侧大纲选择一个章节', 'warn'); return false }
   if (!im || !im.exists) { toast('这张 Zotero 截图在本机找不到，无法插入', 'warn'); return false }
@@ -84,7 +84,7 @@ async function insertZoteroShotIntoChapter(im, note) {
     toast('正在把 Zotero 截图固化到项目文件库…')
     const file = await materializeZoteroShotFile(im, note)
     const where = im.page ? `p.${im.page}` : '截图'
-    const mode = insertBlocksIntoChapter(ch, [{ type: 'figure', attrs: { id: newZoteroFigureId(), label: '', caption: '', fileId: file.id } }])
+    const mode = insertBlocksIntoChapter(ch, [{ type: 'figure', attrs: { id: newZoteroFigureId(), label: '', caption: '', fileId: file.id } }], { handle: opts.handle })
     if (!mode) { toast('插入 Zotero 截图失败', 'err'); return false }
     toast(mode === 'rich'
       ? `已插入 Zotero 截图（${where}）并固化到项目文件库 · ⌘Z 可撤销`
@@ -177,7 +177,7 @@ async function insertNoteFullIntoChapter(noteArg, opts = {}) {
   const ta = draftTextarea()
   const hasPos = (ta && document.activeElement === ta && typeof S.transient.currentPaper === 'object' && S.transient.currentPaper && S.transient.currentPaper.chapterId === ch.id)
     || !!(S.transient && S.transient.caret && S.transient.caret.chapterId === ch.id)
-  const handle = opts.handle || (richHandleForMaterial(ch))
+  const handle = opts.handle || null
   if (noteHasShotPlaceholder(plain)) {
     let prepared = null
     try { prepared = await buildNoteInsertBlocks(note, plain) } catch { prepared = null }

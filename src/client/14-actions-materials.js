@@ -103,7 +103,7 @@
       if (kind === 'ref') { insertCitation(it.key); return }
       // 批次 11：Zotero 笔记整条插入走异步助手（截图占位按需固化替换为 figure 图片块）
       if (kind === 'note' && isZoteroSourcedNote(it)) {
-        insertNoteFullIntoChapter(it, { chapter: hit.node })
+        insertNoteFullIntoChapter(it, { chapter: hit.node, handle: richHandleForMaterial(hit.node) })
         return
       }
       const chapter = hit.node
