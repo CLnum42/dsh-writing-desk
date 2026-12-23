@@ -293,12 +293,23 @@
         },
       }, ic('more', 15))
       if (!overflow.length) footMoreBtn.style.display = 'none'
+      const detailExtBtn = st.id && note ? h('button', {
+        class: 'wd-btn wd-btn-sm wd-note-foot-ext', type: 'button',
+        dataset: { noteFootExt: zoteroSourced ? 'zotero' : 'default' },
+        title: zoteroSourced ? '在 Zotero 中打开这条笔记' : '用系统默认应用打开（在大视窗阅读 / 编辑这条笔记）',
+        onClick: async () => {
+          const ok = await flushLibDetailNote()
+          if (!ok) return
+          openExternal('note', st.id, zoteroSourced ? undefined : { defaultApp: true })
+        },
+      }, ic('external', 12), zoteroSourced ? '在 Zotero 中打开' : '默认应用打开') : null
       const footer = [
         inboxBtn,
         chapterBtn,
         h('span', { class: 'grow' }),
         conflictBtn,
         stateHint,
+        detailExtBtn,
         footMoreBtn,
         h('span', { class: 'wd-note-foot-overflow', style: { display: 'none' } }, ...overflow),
       ]

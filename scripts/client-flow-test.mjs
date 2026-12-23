@@ -2770,6 +2770,23 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   await sleep(20)
   const dock = host.querySelector('.wd-peek-dock')
   check('点笔记链接：右栏原地切换为笔记阅读视图，不弹浮层', !!dock && S.ui.dockNote === 'n1' && !host.querySelector('.wd-materials') && !!dock.querySelector('.wd-dock-body') && textOf(dock.querySelector('.wd-peek-title')).includes('已挂的笔记'), { dock: !!dock, dockNote: S.ui.dockNote, mat: !!host.querySelector('.wd-materials') })
+  // 笔记阅读卡页脚外部打开：普通笔记 = 文字按钮「默认应用打开」（app:default）；Zotero 来源 = 「在 Zotero 中打开」
+  const footExtBtn = dock && dock.querySelector('[data-note-foot-ext="default"]')
+  check('笔记预览卡页脚：非 Zotero 笔记显示文字按钮「默认应用打开」',
+    !!footExtBtn && textOf(footExtBtn) === '默认应用打开' && /默认应用/.test(footExtBtn.title || ''),
+    footExtBtn && { text: textOf(footExtBtn), title: footExtBtn.title })
+  const callsBeforeExt = calls.length
+  if (footExtBtn) fire(footExtBtn, 'click', { target: footExtBtn, currentTarget: footExtBtn })
+  await sleep(10)
+  const extCall = calls.slice(callsBeforeExt).find(c => c.method === 'POST' && c.path === '/projects/p1/open')
+  check('点「默认应用打开」：POST /open { kind:note, id:n1, app:default }',
+    !!extCall && extCall.body && extCall.body.kind === 'note' && extCall.body.id === 'n1' && extCall.body.app === 'default',
+    extCall && extCall.body)
+  const footSrc = readClientFile('14b-note-peek.js')
+  check('笔记预览卡页脚：Zotero 来源笔记分支渲染文字按钮「在 Zotero 中打开」并走 openExternal(note)',
+    /dataset: \{ noteFootExt: 'zotero' \}/.test(footSrc) && /'在 Zotero 中打开'/.test(footSrc)
+      && /onClick: \(\) => openExternal\('note', note\.id\)/.test(footSrc)
+      && /zoteroSourced/.test(footSrc) && /noteFootExt: 'default'/.test(footSrc))
   const back = dock && dock.querySelector('.wd-dock-back')
   check('笔记阅读视图顶部有「‹ 规划」返回按钮', !!back && textOf(back) === '‹ 规划' && /返回规划/.test(back.getAttribute('aria-label') || ''), back && textOf(back))
   if (back) fire(back, 'click', { target: back })
@@ -4070,6 +4087,10 @@ function cardsBeforeProjects(home) {
   let p2PubBtn = p2Foot ? p2Btn(p2Foot, '发布到 Zotero') : null
   check('P2 前端：Zotero 来源笔记页脚出现「发布到 Zotero」且可点击',
     !!p2PubBtn && !p2PubBtn.disabled && p2PubBtn.title.includes('显式发布为 Zotero 子笔记'), p2Foot ? textOf(p2Foot) : 'no-foot')
+  const p2ZotExt = p2Foot && p2Foot.querySelector('[data-note-foot-ext="zotero"]')
+  check('笔记详情页脚：Zotero 来源笔记显示文字按钮「在 Zotero 中打开」',
+    !!p2ZotExt && textOf(p2ZotExt) === '在 Zotero 中打开' && /在 Zotero 中打开/.test(p2ZotExt.title || ''),
+    p2ZotExt && { text: textOf(p2ZotExt), title: p2ZotExt.title })
   if (p2PubBtn) fire(p2PubBtn, 'click', { target: p2PubBtn })
   await sleep(40)
   p2Foot = host.querySelector('.wd-note-foot')
@@ -4108,6 +4129,17 @@ function cardsBeforeProjects(home) {
   await sleep(30)
   p2Foot = host.querySelector('.wd-note-foot')
   check('P2 前端：独立笔记页脚不出现「发布到 Zotero」', !!p2Foot && !textOf(p2Foot).includes('发布到 Zotero') && !textOf(p2Foot).includes('Zotero 子笔记'), p2Foot ? textOf(p2Foot) : 'no-foot')
+  const p2PlainExt = p2Foot && p2Foot.querySelector('[data-note-foot-ext="default"]')
+  check('笔记详情页脚：非 Zotero 笔记显示文字按钮「默认应用打开」',
+    !!p2PlainExt && textOf(p2PlainExt) === '默认应用打开' && /默认应用/.test(p2PlainExt.title || ''),
+    p2PlainExt && { text: textOf(p2PlainExt), title: p2PlainExt.title })
+  const p2ExtCalls = calls.length
+  if (p2PlainExt) fire(p2PlainExt, 'click', { target: p2PlainExt, currentTarget: p2PlainExt })
+  await sleep(30)
+  const p2ExtCall = calls.slice(p2ExtCalls).find(c => c.method === 'POST' && c.path === '/projects/p1/open')
+  check('点笔记详情页脚「默认应用打开」：POST /open { kind:note, id:plainNote.id, app:default }',
+    !!p2ExtCall && p2ExtCall.body && p2ExtCall.body.kind === 'note' && p2ExtCall.body.id === plainNote.id && p2ExtCall.body.app === 'default',
+    p2ExtCall && p2ExtCall.body)
   await client.closeLibDetail()
   await sleep(20)
 
