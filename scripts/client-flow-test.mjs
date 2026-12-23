@@ -4399,6 +4399,13 @@ function cardsBeforeProjects(home) {
     '20261220T120000000Z-aaaaaaaa': { title: '旧标题', content: '旧内容 v1', tags: ['甲'] },
     '20261220T110000000Z-bbbbbbbb': { title: '更早标题', content: '更早内容 v0', tags: [] },
   }
+  const prevLibDetailP2 = S.ui.libDetail
+  const n1BeforeRestore = (S.data.notes || []).find(n => n.id === 'n1')
+  if (n1BeforeRestore) {
+    n1BeforeRestore.doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '恢复前残留正文' }] }] }
+    n1BeforeRestore.docVersion = 3
+  }
+  S.ui.libDetail = { kind: 'note', id: 'n1' }
   await client.openNoteHistoryModal('n1')
   await sleep(50)
   let histModal = doc.body.querySelector('.wd-modal')
@@ -4433,6 +4440,14 @@ function cardsBeforeProjects(home) {
       && !!n1Now && n1Now.title === '旧标题' && n1Now.content === '旧内容 v1'
       && !doc.body.querySelector('.wd-modal') && textOf(doc.body).includes('已恢复到该版本；恢复前的内容已自动留档'),
     nhRestore ? JSON.stringify(nhRestore.body) + ' | ' + textOf(doc.body).slice(-140) : 'no-call')
+  const noteRestoredDetail = S.transient.libDetailState
+  const noteRestoredDocText = JSON.stringify((noteRestoredDetail && noteRestoredDetail.doc) || {})
+  check('R7 修复：笔记修订恢复清掉摘要旧 doc 并重建当前笔记详情，编辑器不滞留恢复前内容',
+    !!n1Now && !('doc' in n1Now) && !('docVersion' in n1Now)
+      && !!noteRestoredDetail && noteRestoredDetail.id === 'n1' && noteRestoredDetail.content === '旧内容 v1'
+      && noteRestoredDocText.includes('旧内容 v1') && !noteRestoredDocText.includes('恢复前残留正文'),
+    { hasDoc: !!(n1Now && n1Now.doc), content: n1Now && n1Now.content, doc: noteRestoredDocText.slice(0, 160) })
+  S.ui.libDetail = prevLibDetailP2
   server.noteHistory = undefined
   server.noteHistoryData = undefined
 
@@ -4453,6 +4468,15 @@ function cardsBeforeProjects(home) {
       && chHistText.includes('旧草稿内容') && chHistText.includes('更早草稿') && chHistText.includes('1 条批注')
       && histModal.querySelector('.wd-hist-restore-btn'),
     chHistText.slice(0, 240))
+  // 模拟章节页正在编辑的 ProseMirror：恢复时必须释放旧 handle，重绘后才会按恢复内容重新挂载。
+  S.data.outline[0].doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '恢复前章节残留' }] }] }
+  let releasedChapterHandle = false
+  const fakeChapterHandle = {
+    view: { dom: doc.createElement('div') },
+    destroy() { releasedChapterHandle = true },
+    _wdOnRelease: () => { S.transient.richChapterEditors.delete('c1') },
+  }
+  S.transient.richChapterEditors.set('c1', { handle: fakeChapterHandle, mode: 'chapter', chapter: S.data.outline[0] })
   const chRestoreBtn = histModal && histModal.querySelector('.wd-hist-restore-btn')
   if (chRestoreBtn) fire(chRestoreBtn, 'click', { target: chRestoreBtn })
   await sleep(15)
@@ -4466,6 +4490,10 @@ function cardsBeforeProjects(home) {
       && S.data.outline[0].draft === '旧草稿内容'
       && textOf(doc.body).includes('已恢复到该版本；恢复前的内容已自动留档'),
     chRestoreCallP2 ? JSON.stringify(chRestoreCallP2.body) + ' | draft=' + S.data.outline[0].draft : 'no-call')
+  check('R7 修复：章节修订恢复释放旧富文本 handle 并清掉旧 doc，重绘后按恢复内容重新挂载',
+    releasedChapterHandle && !S.transient.richChapterEditors.has('c1')
+      && !('doc' in S.data.outline[0]) && S.data.outline[0].draft === '旧草稿内容',
+    { released: releasedChapterHandle, hasEntry: S.transient.richChapterEditors.has('c1'), hasDoc: 'doc' in S.data.outline[0] })
   server.chapterHistory = undefined
   server.chapterHistoryData = undefined
   if (!prevProjP2) S.data.project = null

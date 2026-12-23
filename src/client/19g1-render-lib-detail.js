@@ -201,6 +201,12 @@
           const note = r && r.note
           if (!note) return
           addNoteSummary(note, { merge: true })
+          // 历史版本若没有富文本 doc，合并时必须清掉摘要里上一版的 doc，
+          // 否则 syncLibDetailState 会优先用旧 doc，编辑器仍显示恢复前内容。
+          if (!note.doc) {
+            const stored = (S.data.notes || []).find(x => x.id === noteId)
+            if (stored) { delete stored.doc; delete stored.docVersion }
+          }
           if (S.cache && S.cache.noteFull) delete S.cache.noteFull[noteId]
           if (S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === noteId) {
             resetLibDetail()

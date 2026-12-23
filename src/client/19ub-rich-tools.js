@@ -346,6 +346,13 @@ function openChapterHistoryModal(chapterId) {
           delete hit.node.doc
         }
         markOutlineSynced()
+        // 只局部重绘时中心区会复用仍在编辑的 ProseMirror 实例（refreshRegion 的保留逻辑），
+        // 先释放本章 handle，重绘后才会按恢复后的内容重新挂载。
+        try {
+          const liveEntry = S.transient.richChapterEditors && S.transient.richChapterEditors.get
+            ? S.transient.richChapterEditors.get(chapterId) : null
+          if (liveEntry && liveEntry.handle) releaseRichEditorHandle(liveEntry.handle)
+        } catch { /* ignore */ }
         refreshChapterView()
       }
     },
