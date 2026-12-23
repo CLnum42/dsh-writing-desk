@@ -1190,6 +1190,9 @@ button.wd-ac-issue-main:focus-visible { outline: 2px solid var(--wd-accent-ring)
 .wd-aw-title { display: inline-flex; align-items: center; gap: var(--wd-s-u6); font-size: var(--wd-fs-title); font-weight: 700; }
 .wd-aw-project { margin-top: var(--wd-s-u3); color: var(--wd-text2); font-size: var(--wd-fs-pane); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wd-aw-head-actions { display: flex; align-items: center; gap: var(--wd-s-u5); flex: none; }
+/* 覆盖层关闭按钮：视觉 28×28，再用 ::before 向外扩 6px 命中区（实际可点 40×40 ≥ 24×24 最小目标） */
+.wd-aw-close { position: relative; width: 28px; height: 28px; }
+.wd-aw-close::before { content: ''; position: absolute; inset: -6px; border-radius: var(--wd-r-sm); }
 .wd-aw-session-bar, .wd-aw-object-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--wd-s-u6); padding: var(--wd-s-u7) var(--wd-s-4); border-bottom: 1px solid var(--wd-border-soft); }
 .wd-aw-object-bar { background: var(--wd-bg1); }
 .wd-aw-kicker { color: var(--wd-text3); font-size: var(--wd-fs-pane); font-weight: 600; flex: none; }

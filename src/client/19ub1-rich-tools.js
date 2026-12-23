@@ -267,8 +267,29 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
     })
   }
   let ro = null
+  // 重新接入尺寸监听：工具条随中栏重绘被摘下再挂回时，旧 observer 已断开，需要在 relayout 里重新武装
+  const armRO = () => {
+    try {
+      if (typeof ResizeObserver === 'function') {
+        if (!ro) {
+          ro = new ResizeObserver(() => { try { relayout() } catch { /* ignore */ } })
+          ro.observe(bar)
+        }
+      } else if (typeof window !== 'undefined' && window.addEventListener) {
+        if (!ro) {
+          const onResize = () => {
+            if (!bar.isConnected) { try { window.removeEventListener('resize', onResize) } catch { /* ignore */ } ro = null; return }
+            relayout()
+          }
+          ro = { disconnect: () => { try { window.removeEventListener('resize', onResize) } catch { /* ignore */ } } }
+          window.addEventListener('resize', onResize)
+        }
+      }
+    } catch { /* ignore */ }
+  }
   const relayout = () => {
     if (ro && !bar.isConnected) { try { ro.disconnect() } catch { /* ignore */ } ro = null; return }
+    if (!ro && bar.isConnected) armRO()
     const cw = bar.clientWidth || 0
     if (!cw) return
     for (const b of overflowButtons) { b.classList.remove('is-overflowed'); b.removeAttribute('aria-hidden') }
@@ -299,18 +320,7 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
     } catch { try { setTimeout(relayout, 0) } catch { /* ignore */ } }
   }
   scheduleRelayout()
-  try {
-    if (typeof ResizeObserver === 'function') {
-      ro = new ResizeObserver(() => { try { relayout() } catch { /* ignore */ } })
-      ro.observe(bar)
-    } else if (typeof window !== 'undefined' && window.addEventListener) {
-      const onResize = () => {
-        if (!bar.isConnected) { try { window.removeEventListener('resize', onResize) } catch { /* ignore */ } return }
-        relayout()
-      }
-      window.addEventListener('resize', onResize)
-    }
-  } catch { /* ignore */ }
+  armRO()
   // 在第一次测量完成前，菜单仍可打开（overflowed 为空，只列固定项）
   void overflowReady
   return { el: bar, paint, relayout }
@@ -321,12 +331,41 @@ function buildRichChapterToolbar(handle, chapter, paintRef, extraClass, opts) {
 }
 
 function activeRichBodyEntry() {
-  if (!S.transient.activeRichBodyId) return null
-  const entry = S.transient.richChapterEditors.get(S.transient.activeRichBodyId)
-  if (!entry || (entry.mode !== 'body' && entry.mode !== 'subtree') || !entry.handle || !entry.handle.view) return null
-  const dom = entry.handle.view.dom
-  if (dom && typeof dom.isConnected === 'boolean' && !dom.isConnected) return null
-  return entry
+  const eds = S.transient.richChapterEditors
+  if (!eds || !eds.get) return null
+  const liveFlow = e => !!(e && (e.mode === 'body' || e.mode === 'subtree') && e.handle && e.handle.view
+    && !(e.handle.view.dom && typeof e.handle.view.dom.isConnected === 'boolean' && !e.handle.view.dom.isConnected))
+  // 按状态实时判定：焦点或选区落在哪个正文编辑器，它就决定工具条是否可用（不依赖最近一次动作）
+  try {
+    const ae = typeof document !== 'undefined' ? document.activeElement : null
+    const sel = typeof window !== 'undefined' && window.getSelection ? window.getSelection() : null
+    const anchor = sel && sel.rangeCount ? sel.anchorNode : null
+    for (const [, e] of eds.entries()) {
+      if (!liveFlow(e)) continue
+      const dom = e.handle.view.dom
+      if (!dom) continue
+      if (ae && (dom === ae || (dom.contains && dom.contains(ae)))) return e
+      if (anchor && dom.contains && dom.contains(anchor)) return e
+    }
+  } catch { /* ignore */ }
+  // 焦点在工具条 / 弹窗上时，沿用最近登记的激活章节（点按钮不让工具条闪退）
+  const entry = S.transient.activeRichBodyId ? eds.get(S.transient.activeRichBodyId) : null
+  return liveFlow(entry) ? entry : null
+}
+
+/** AI 写入 / 中栏重绘后，把指定章节重新登记为激活正文编辑器并立刻重绘对应工具条（③ 单节 / 子树 / ④ 全稿同一入口）。 */
+function syncRichToolbarForChapter(chapterId) {
+  try {
+    const eds = S.transient.richChapterEditors
+    const entry = eds && eds.get && chapterId ? eds.get(chapterId) : null
+    if (entry && entry.mode !== 'body' && entry.mode !== 'subtree') {
+      if (entry.toolbar && typeof entry.toolbar.paint === 'function') entry.toolbar.paint()
+      else if (typeof entry.paint === 'function') entry.paint()
+      return
+    }
+    if (entry) S.transient.activeRichBodyId = chapterId
+    paintUnifiedBodyRichToolbar()
+  } catch { /* ignore */ }
 }
 
 function paintUnifiedBodyRichToolbar() {

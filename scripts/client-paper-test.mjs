@@ -198,19 +198,23 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
 /* ── 4. 纸面宽度下限恒定 + 预算求解 ── */
 {
   S.ui.selectedChapterId = 'p5'
-  check('纸面下限恒为 480（中栏只有正文编辑窗口）', api.paperFloor() === 480)
+  check('纸面列宽下限 = 正文行宽 480 + 两侧纸面内边距 + 滚动区内边距（三档 620 / 564 / 544）',
+    api.paperFloor(1200) === 620 && api.paperFloor(920) === 564 && api.paperFloor(740) === 544,
+    [api.paperFloor(1200), api.paperFloor(920), api.paperFloor(740)])
   const s1 = api.solveWidthBudget(1200, true, true)
-  check('1200px：原样放得下，两侧栏用偏好宽度', s1.left === true && s1.right === true && s1.fitL === 0 && s1.fitR === 0, s1)
+  check('1200px：刚好放下，两侧栏用偏好宽度（260 + 320 + 620 = 1200）', s1.left === true && s1.right === true && s1.fitL === 0 && s1.fitR === 0, s1)
   const s2 = api.solveWidthBudget(1000, true, true)
-  check('1000px：只压窄材料栏到 232', s2.left === true && s2.right === true && s2.fitL === 0 && s2.fitR === 232, s2)
-  const s2b = api.solveWidthBudget(960, true, true)
-  check('960px：两侧栏同时压窄（大纲 222、材料 230）放下', s2b.left === true && s2b.right === true && s2b.fitL === 222 && s2b.fitR === 230, s2b)
-  const s2d = api.solveWidthBudget(920, true, true)
-  check('920px：两栏压到自动下限仍差 8，收材料栏保留大纲', s2d.left === true && s2d.right === false && s2d.fitL === 0, s2d)
-  const s2c = api.solveWidthBudget(740, true, true)
-  check('740px：收材料栏后仍差一点，压窄大纲到 232 保留左栏', s2c.left === true && s2c.right === false && s2c.fitL === 232, s2c)
+  check('1000px：两栏压到 fit 下限仍差 50 → 收材料栏（留竖轨）、保留大纲 260', s2.left === true && s2.right === false && s2.fitL === 0, s2)
+  const s2b = api.solveWidthBudget(1129, true, true)
+  check('1129px：只压窄材料栏到 249', s2b.left === true && s2b.right === true && s2b.fitL === 0 && s2b.fitR === 249, s2b)
+  const s2d = api.solveWidthBudget(1050, true, true)
+  check('1050px：两侧栏同时压窄（大纲 200、材料 230）放下', s2d.left === true && s2d.right === true && s2d.fitL === 200 && s2d.fitR === 230, s2d)
+  const s2e = api.solveWidthBudget(920, true, true)
+  check('920px：窄窗纸面内边距降档（28）后仍先收材料栏、保留大纲', s2e.left === true && s2e.right === false && s2e.fitL === 0, s2e)
+  const s2c = api.solveWidthBudget(760, true, true)
+  check('760px：压到 fit 下限仍放不下 → 两侧栏都收成竖轨', s2c.left === false && s2c.right === false, s2c)
   const s3 = api.solveWidthBudget(700, true, true)
-  check('700px：压窄也不够，逐级让位到最后两侧栏都收（纸面 672 ≥ 480）', s3.left === false && s3.right === false, s3)
+  check('700px：两侧栏都收，纸面内边距降到 18（正文行宽 576 ≥ 480）', s3.left === false && s3.right === false, s3)
 }
 
 /* ── 5. 镜像层：引用胶囊 + 段落高亮锚点，文本与正文逐字一致 ── */
@@ -343,6 +347,16 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
       && /const undoToast = \(\) => \(\{ duration: 9000, action: \{ label: '撤销'/.test(read('15-actions-ai.js'))
       && /before-generate-empty/.test(fs.readFileSync(path.join(root, 'src', 'versions.js'), 'utf8'))
       && /generate\|generate-empty/.test(read('19f-render-history.js')))
+
+  // 第二批 · 正文在任何宽度、动作后可写
+  check('第二批 2.1：中栏局部重绘把保留实例的工具条重新挂回新槽位并重绘，尺寸监听可重新接入',
+    /mountDocToolbarInSlot\(tb\.el\)/.test(read('20-render-root.js')) && /paintUnifiedBodyRichToolbar\(\)/.test(read('20-render-root.js'))
+      && /if \(!ro && bar\.isConnected\) armRO\(\)/.test(read('19ub1-rich-tools.js'))
+      && /syncRichToolbarForChapter\(node\.id\)/.test(read('15-actions-ai.js')) && /syncRichToolbarForChapter\(created\.id\)/.test(read('15-actions-ai.js')))
+  check('第二批 2.3：覆盖层关闭按钮 28×28 + 6px 命中外扩，遮罩点击可关闭',
+    /wd-aw-close/.test(read('19z4-ai-workspace.js')) && /\.wd-aw-close \{ position: relative; width: 28px; height: 28px; \}/.test(read('01d-styles-paper-rich.js'))
+      && /\.wd-aw-close::before \{ content: ''; position: absolute; inset: -6px;/.test(read('01d-styles-paper-rich.js'))
+      && /class: 'wd-aw-backdrop', onClick: \(\) => closeAssistantV2\(\)/.test(read('19z4-ai-workspace.js')))
 }
 
 if (fails) {

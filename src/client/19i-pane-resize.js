@@ -4,7 +4,7 @@
      * 写作模式的面板宽度与「纸面」预算。
      *
      *  - 大纲栏、材料栏宽度可拖拽（范围见 PANE_LIMITS），双击分隔条恢复默认，宽度写进 S.transient.panePrefs。
-     *  - 纸面（正文）是唯一弹性列，下限恒为 PAPER_MIN，不随纸面状态变化（第 17 章）。
+     *  - 纸面（正文）是唯一弹性列，正文行宽下限恒为 480（约 30 字/行），不随纸面状态变化。
      *  - 空间不够时按「损失最小」的顺序自动让位：
      *      ① 临时压窄两侧栏（先材料栏再大纲栏，只压到自动下限 fit，不写偏好）
      *      ② 收材料栏
@@ -71,11 +71,38 @@
       applyAiWidthChange()
       commitAiWidth()
     }
-    /** 纸面最小宽度（px）：15px 正文约 32 字/行。写作 / 规划两态共用同一个下限——
-     *  第 16 章里「展开某一段 → 下限从 320 跳到 480 → 材料栏被自动收走」就是下限随状态变化造成的。 */
+    /** 正文行宽下限（px）：16px 正文约 30 字/行。预算按「正文能拿到多宽的行」求解，而不是只算纸面列宽。 */
     const PAPER_MIN = 480
-    /** 编辑区左右内边距（.wd-editor 的 padding-left + padding-right）。 */
-    const CENTER_PAD = 28
+    /** 侧栏收起后的竖轨宽度（.wd-rail）。收起来的栏仍占一条竖轨，预算也要算进去。 */
+    const RAIL_W = 30
+    /** 滚动容器 .wd-paper-scroll 的左右内边距兜底值（--wd-s-u14 × 2）；能量到 DOM 时以实测为准。 */
+    const SCROLL_PAD_FALLBACK = 28
+    /** 纸面左右内边距（--wd-paper-px）的兜底档位，与 CSS 一致：常规 56、data-narrow=1（≤940）28、data-narrow=2（≤760）18。 */
+    function paperPadPx(W) {
+      try {
+        if (typeof rootEl !== 'undefined' && rootEl && typeof window !== 'undefined' && window.getComputedStyle) {
+          const cs = window.getComputedStyle(rootEl)
+          const v = cs && cs.getPropertyValue ? parseFloat(cs.getPropertyValue('--wd-paper-px')) : NaN
+          if (isFinite(v) && v >= 0) return v
+        }
+      } catch { /* ignore */ }
+      const w = Number(W) || 0
+      return w < 760 ? 18 : w < 940 ? 28 : 56
+    }
+    /** .wd-paper-scroll 的左右内边距（能量到 DOM 时实测，否则用兜底常量）。 */
+    function scrollPadPx() {
+      try {
+        if (typeof rootEl !== 'undefined' && rootEl && typeof window !== 'undefined' && window.getComputedStyle) {
+          const sc = rootEl.querySelector && rootEl.querySelector('.wd-paper-scroll')
+          if (sc) {
+            const cs = window.getComputedStyle(sc)
+            const l = parseFloat(cs && cs.paddingLeft), r = parseFloat(cs && cs.paddingRight)
+            if (isFinite(l) && isFinite(r) && l + r > 0) return l + r
+          }
+        }
+      } catch { /* ignore */ }
+      return SCROLL_PAD_FALLBACK
+    }
 
     /** 自动压窄后的实际宽度（0 = 用偏好宽度）。只活在这一屏，不写偏好。 */
 
@@ -114,12 +141,6 @@
       return S.ui.dockNote ? '.wd-peek-dock' : '.wd-materials'
     }
 
-    /** 各视图中间列的硬下限（用于拖动时不让中间列被挤没）。 */
-    function resizeCenterFloor() {
-      if (S.ui.mode === 'library') return S.ui.noteView === 'board' ? 360 : 360
-      return paperFloor()
-    }
-
     function commitPaneWidth(side) {
       if (side === 'left') S.transient.panePrefs.outlineWidth = S.ui.outlineWidth
       else S.transient.panePrefs.rightWidth = S.ui.rightWidth
@@ -144,31 +165,35 @@
       return 0
     }
 
-    /** 纸面下限：恒为 PAPER_MIN，不随纸面状态变化（切换写作 / 规划不会触发自动收栏）。 */
-    function paperFloor() {
-      return PAPER_MIN
+    /** 纸面列宽下限：正文行宽下限 + 纸面左右内边距 + 滚动区左右内边距。
+     *  只随窗口宽度档位（data-narrow 决定的纸面内边距）变化，不随纸面状态（写作 / 规划）变化。 */
+    function paperFloor(W) {
+      const w = Number(W) || (typeof rootEl !== 'undefined' && rootEl ? rootEl.clientWidth : 0) || (typeof window !== 'undefined' && window.innerWidth) || 0
+      return PAPER_MIN + 2 * paperPadPx(w) + scrollPadPx()
     }
 
     /**
-     * 求这一屏的布局：从「损失最小」的形态开始试，第一个放得下纸面的就是答案。
-     * 形态顺序：原样（必要时压窄两侧栏）→ 收材料栏 → 收大纲栏。
+     * 求这一屏的布局：从「损失最小」的形态开始试，第一个放得下正文行宽下限的就是答案。
+     * 形态顺序：原样（必要时压窄两侧栏）→ 收右栏（留竖轨）→ 收左栏。
      * 返回 { left, right, fitL, fitR }；fitL / fitR 为 0 表示用偏好宽度。
      */
     function solveWidthBudget(W, wantLeft, wantRight, rightDesc) {
-      const floor = paperFloor()
+      const floor = paperFloor(W)
       const prefL = paneWidth('left')
       const rd = rightDesc || { pref: paneWidth('right'), fit: PANE_LIMITS.right.fit, removable: true }
       const prefR = rd.pref
+      const railR = rd.removable === false ? 0 : RAIL_W
+      const railL = RAIL_W
 
       const shapes = [{ left: wantLeft, right: wantRight }]
       if (wantRight && rd.removable !== false) shapes.push({ left: wantLeft, right: false })
       if (wantLeft) shapes.push({ left: false, right: rd.removable === false ? wantRight : false })
 
       for (const sh of shapes) {
-        let lw = sh.left ? prefL : 0
-        let rw = sh.right ? prefR : 0
-        // 超出的宽度：先从右栏（或助手栏）减（下限 fit），再减大纲栏
-        let over = lw + rw + CENTER_PAD + floor - W
+        let lw = sh.left ? prefL : railL
+        let rw = sh.right ? prefR : railR
+        // 超出的宽度：先从右栏（或助手栏）减（下限 fit），再减大纲栏；收起栏的竖轨宽度不能减
+        let over = lw + rw + floor - W
         if (over <= 0) return { left: sh.left, right: sh.right, fitL: 0, fitR: 0 }
         if (sh.right) { const cut = Math.min(over, rw - rd.fit); rw -= cut; over -= cut }
         if (over > 0 && sh.left) { const cut = Math.min(over, lw - PANE_LIMITS.left.fit); lw -= cut; over -= cut }
@@ -193,7 +218,7 @@
       const W = rootEl.clientWidth || 0
       if (!W) return false
       const aiOn = assistantV2DockedRail()
-      const key = [W, S.ui.outlineWidth, S.ui.rightWidth, aiOn ? 'ai' + Math.min(ASSISTANT_PANE_LIMITS.max, aiWidthPref()) : '', paperFloor(), S.ui.focusMode ? 1 : 0, S.ui.selectedChapterId || ''].join('|')
+      const key = [W, S.ui.outlineWidth, S.ui.rightWidth, aiOn ? 'ai' + Math.min(ASSISTANT_PANE_LIMITS.max, aiWidthPref()) : '', paperFloor(W), S.ui.focusMode ? 1 : 0, S.ui.selectedChapterId || ''].join('|')
       if (key === S.transient.budgetKey) return false
       S.transient.budgetKey = key
       if (S.ui.focusMode) return false
@@ -267,9 +292,9 @@
       if (!ws || !pane) return
       const lim = side === 'ai' ? ASSISTANT_PANE_LIMITS : PANE_LIMITS[side]
       const rect = ws.getBoundingClientRect()
-      const other = side === 'left' ? (S.ui.rightOpen ? paneWidthPx('right') : 0) : (S.ui.leftOpen ? paneWidthPx('left') : 0)
-      // 拖动中不让纸面被挤到最小宽度以下：上限同时受「面板上限」与「纸面预算」约束
-      const maxByBudget = Math.round(rect.width - other - resizeCenterFloor() - CENTER_PAD)
+      const other = side === 'left' ? (S.ui.rightOpen ? paneWidthPx('right') : RAIL_W) : (S.ui.leftOpen ? paneWidthPx('left') : RAIL_W)
+      // 拖动中不让纸面被挤到正文行宽下限以下：上限同时受「面板上限」与「纸面预算」约束（收起的另一栏仍占一条竖轨）
+      const maxByBudget = Math.round(rect.width - other - paperFloor(rect.width))
       const max = Math.max(lim.min, Math.min(lim.max, maxByBudget))
       try { if (e.currentTarget && e.currentTarget.setPointerCapture && e.pointerId !== undefined) e.currentTarget.setPointerCapture(e.pointerId) } catch { /* ignore */ }
       document.body.classList.add('wd-col-resizing')

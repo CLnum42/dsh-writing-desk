@@ -242,6 +242,8 @@
           }
         } catch { /* keep draft-only fallback */ }
       }
+      // 写入后显式把本章登记为激活正文编辑器并重绘工具条（③ 单节 / ③ 子树 / ④ 全稿同一路径）
+      try { syncRichToolbarForChapter(node.id) } catch { /* ignore */ }
     }
 
     /** Keep the finished result so a regeneration can be compared against it. */
@@ -474,6 +476,7 @@
           await saveOutlineNow()
           refreshChapterView()
           refreshRichCitationsInDom()
+          try { syncRichToolbarForChapter(created.id) } catch { /* ignore */ }
           toast(`已另存为新章节「${created.title}」`, '', undoToast())
           return
         }
@@ -521,6 +524,7 @@
         await saveOutlineNow()
         refreshChapterView()
         refreshRichCitationsInDom()
+        try { S.transient.activeRichBodyId = node.id; syncRichToolbarForChapter(node.id) } catch { /* ignore */ }
         toast(how === 'append' ? '已追加到本章末尾'
           : how === 'insert' ? '已插入到光标处'
             : how === 'replaceBlock' ? '已替换这一段'

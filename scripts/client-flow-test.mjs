@@ -1449,6 +1449,7 @@ const factorySrc = `
     openSettingsPanel, showSettingsPanel, gitSyncMessage, openCommitDialog,
     openExportModal, openImportPreview, analyzeImportFile,
     applyPreview, runSectionAudit, diffDisplayTokens, citationDeltaStats, previewSelectionStale,
+    activeRichBodyEntry, syncRichToolbarForChapter, paintUnifiedBodyRichToolbar,
     previewContextInfo, aiChapterContextInfo, previewCountLabel, citationKeyCounts, closeMenus, buildRichSelBar,
     runManuscriptAudit, executeManuscriptAudit, filterManuscriptIssues,
     buildManuscriptTriggerButton, runNoteLinkSuggest, executeNoteLinkSuggest, applyNoteLinkSuggestions,
@@ -1890,6 +1891,45 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     S.transient.preview = null
     S.data.outline = JSON.parse(JSON.stringify(server.outline))
     S.ui.selectedChapterId = 'c2'
+  }
+
+  // 第二批 2.1：格式工具条可见性按状态实时判定；AI 写入后显式重绘对应章节的工具条
+  {
+    const eds = S.transient.richChapterEditors
+    const prevActive = S.transient.activeRichBodyId
+    const prevBodyBar = S.transient.unifiedBodyBar
+    const prevAE = doc.activeElement
+    const fakeDom = new El('div')
+    const fakeEntry = { mode: 'subtree', handle: { view: { dom: fakeDom } }, paint: () => {} }
+    if (!eds || !eds.set) S.transient.richChapterEditors = new Map()
+    S.transient.richChapterEditors.set('c2', fakeEntry)
+    S.transient.activeRichBodyId = null
+    doc.activeElement = fakeDom
+    check('2.1 焦点在正文编辑器上：即使未登记 active 也判为激活（实时判定）', client.activeRichBodyEntry() === fakeEntry)
+    doc.activeElement = doc.body
+    check('2.1 焦点离开且未登记：工具条判为 idle', client.activeRichBodyEntry() === null)
+    S.transient.activeRichBodyId = 'c2'
+    check('2.1 焦点在按钮 / 弹窗上但已登记当前章节：沿用登记项，工具条不闪退', client.activeRichBodyEntry() === fakeEntry)
+
+    const barEl = new El('div')
+    Object.defineProperty(barEl, 'isConnected', { get: () => true })
+    let barPaints = 0
+    barEl._paint = () => { barPaints++ }
+    S.transient.unifiedBodyBar = barEl
+    S.transient.activeRichBodyId = 'c1'
+    client.syncRichToolbarForChapter('c2')
+    check('2.1 syncRichToolbarForChapter：子树 / 全稿章节登记为 active 并重绘统一工具条', S.transient.activeRichBodyId === 'c2' && barPaints === 1, { id: S.transient.activeRichBodyId, barPaints })
+
+    const chapterPaints = []
+    S.transient.richChapterEditors.set('c3', { mode: 'chapter', handle: { view: { dom: new El('div') } }, toolbar: { el: new El('div'), paint: () => chapterPaints.push('toolbar') }, paint: () => chapterPaints.push('entry') })
+    client.syncRichToolbarForChapter('c3')
+    check('2.1 syncRichToolbarForChapter：③ 单节章节重绘本章工具条', chapterPaints.length === 1 && chapterPaints[0] === 'toolbar', chapterPaints)
+
+    S.transient.richChapterEditors.delete('c2')
+    S.transient.richChapterEditors.delete('c3')
+    S.transient.activeRichBodyId = prevActive || null
+    S.transient.unifiedBodyBar = prevBodyBar || null
+    doc.activeElement = prevAE
   }
 
   // 恢复测试数据
@@ -6117,6 +6157,8 @@ function cardsBeforeProjects(home) {
         && !!narrowLayer && !narrowLayer.classList.contains('is-docked')
         && !host.querySelector('.wd-ws .wd-aw-layer')
         && !!narrowLayer.querySelector('.wd-aw-backdrop'))
+    check('2.3 覆盖层关闭按钮：× 带 wd-aw-close（28×28 视觉 + ::before 6px 命中外扩），遮罩点击可关闭',
+      !!narrowLayer.querySelector('[data-aw-close]') && narrowLayer.querySelector('[data-aw-close]').classList.contains('wd-aw-close'))
     {
       /* ── B1-1 覆盖层：左缘 .wd-aw-resize 手柄拖宽 / 键盘 / 写 aiWidth 偏好 ── */
       const nSheet = narrowLayer.querySelector('.wd-aw-sheet')
@@ -7631,8 +7673,9 @@ function cardsBeforeProjects(home) {
     const dock0 = host.querySelector('.wd-ws .wd-aw-layer.is-pane')
     check('B1-1：助手栏独立宽度区间 320–720、默认 420（与右栏 280–480 分开）',
       !!AI && AI.min === 320 && AI.max === 720 && AI.def === 420 && AI.fit === 300 && client.aiWidthPref() === 420, AI)
-    check('B1-1：停靠形态用 .wd-split-ai（不再用 .wd-split-right），默认宽 420px',
-      !!dock0 && dock0.style.width === '420px' && !!host.querySelector('.wd-ws .wd-split-ai') && !host.querySelector('.wd-ws .wd-split-right'),
+    // 第二批 2.2 起预算按正文行宽求解：1200 宽下助手栏被自动压窄到 320（左栏 260 + 纸面列 592 + 横轨 28 = 1200），偏好仍是 420
+    check('B1-1：停靠形态用 .wd-split-ai（不再用 .wd-split-right），1200 宽下自动压窄到 320px（偏好 420）',
+      !!dock0 && dock0.style.width === '320px' && client.aiWidthPref() === 420 && !!host.querySelector('.wd-ws .wd-split-ai') && !host.querySelector('.wd-ws .wd-split-right'),
       { w: dock0 && dock0.style.width, ai: !!host.querySelector('.wd-ws .wd-split-ai'), right: !!host.querySelector('.wd-ws .wd-split-right') })
     const origAdd = win.addEventListener, origRemove = win.removeEventListener
     const wls = {}
@@ -7648,23 +7691,25 @@ function cardsBeforeProjects(home) {
       wsEl.getBoundingClientRect = () => ({ top: 0, left: 0, bottom: 800, right: 1400, width: 1400, height: 800 })
       const sp = host.querySelector('.wd-ws .wd-split-ai')
       fire(sp, 'pointerdown', { button: 0, pointerId: 1 })
-      wfire('pointermove', { clientX: 1400 - 600 })
-      wfire('pointerup', { clientX: 1400 - 600 })
+      // 1400 宽下拖动上限 = 1400 − 左栏 260 − 纸面列下限 620 = 520（预算计入纸面内边距与滚动区内边距）
+      fire(host.querySelector('.wd-ws .wd-split-ai'), 'pointerdown', { button: 0, pointerId: 1 })
+      wfire('pointermove', { clientX: 1400 - 650 })
+      wfire('pointerup', { clientX: 1400 - 650 })
       await sleep(10)
-      check('B1-1：拖动 ai 分隔条到 600px → 渲染宽 600px、偏好写入 localStorage（aiWidth）',
-        client.aiWidthPref() === 600 && localStorage.getItem('writing-desk:ai-width') === '600'
-          && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '600px'
+      check('B1-1：拖动 ai 分隔条不会把正文压到行宽下限以下（拖到 650 被夹到 520）、偏好写入 localStorage（aiWidth）',
+        client.aiWidthPref() === 520 && localStorage.getItem('writing-desk:ai-width') === '520'
+          && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '520px'
           && !!host.querySelector('.wd-ws .wd-split-ai'),
         { pref: client.aiWidthPref(), w: host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width, ls: localStorage.getItem('writing-desk:ai-width') })
       fire(host.querySelector('.wd-ws .wd-split-ai'), 'keydown', { key: 'ArrowRight', shiftKey: false })
       await sleep(10)
-      check('B1-1：分隔条键盘 → 窄 16px（600 → 584）',
-        client.aiWidthPref() === 584 && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '584px',
+      check('B1-1：分隔条键盘 → 窄 16px（520 → 504）',
+        client.aiWidthPref() === 504 && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '504px',
         { pref: client.aiWidthPref(), w: host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width })
       fire(host.querySelector('.wd-ws .wd-split-ai'), 'keydown', { key: 'ArrowLeft', shiftKey: true })
       await sleep(10)
-      check('B1-1：分隔条键盘 Shift+← 加 64px（584 → 648，受纸面预算夹到 632）',
-        client.aiWidthPref() === 648 && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '632px',
+      check('B1-1：分隔条键盘 Shift+← 加 64px（504 → 568，受纸面预算夹到 520）',
+        client.aiWidthPref() === 568 && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '520px',
         { pref: client.aiWidthPref(), w: host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width })
       fire(host.querySelector('.wd-ws .wd-split-ai'), 'keydown', { key: 'Home' })
       await sleep(10)
@@ -7674,13 +7719,13 @@ function cardsBeforeProjects(home) {
       client.setAiWidth(900)
       check('B1-1：偏好可存到覆盖层上限 920，但停靠形态渲染宽夹在 720', client.aiWidthPref() === 900 && client.aiPaneWidthPx() === 720, { pref: client.aiWidthPref(), px: client.aiPaneWidthPx() })
       client.setAiWidth(420)
-      // 窗口变窄：纸面预算先压助手栏（1150：左栏 260 + 纸面 480 + 28 → 助手栏最多 382），不写偏好
+      // 窗口变窄：纸面预算先压助手栏到 fit 下限 300，再压大纲栏（1150：260 + 300 + 620 = 1180 > 1150 → 大纲栏 230），不写偏好
       host.clientWidth = 1150
       client.render(); await sleep(10)
       const fitLayer = host.querySelector('.wd-ws .wd-aw-layer.is-pane')
-      check('B1-1：窗口变窄先自动压窄助手栏（1150 → 382px）、不写偏好',
-        !!fitLayer && fitLayer.style.width === '382px' && client.aiWidthPref() === 420,
-        { w: fitLayer && fitLayer.style.width, pref: client.aiWidthPref() })
+      check('B1-1：窗口变窄先自动压窄助手栏（1150 → 300px，fit 下限）、不写偏好',
+        !!fitLayer && fitLayer.style.width === '300px' && client.aiWidthPref() === 420 && S.transient.paneFit.left === 230,
+        { w: fitLayer && fitLayer.style.width, pref: client.aiWidthPref(), lw: S.transient.paneFit.left })
       host.clientWidth = 1400
       client.render(); await sleep(10)
       check('B1-1：窗口恢复后助手栏回到偏好 420px',
@@ -7696,9 +7741,10 @@ function cardsBeforeProjects(home) {
       client.toggleAssistantV2(); await sleep(10)
       host.clientWidth = 1200
       client.render(); await sleep(10)
-      check('B1-1：重开助手仍用停靠 + ai 分隔条，宽度 420px',
-        !!host.querySelector('.wd-ws .wd-aw-layer.is-pane') && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '420px'
-          && !!host.querySelector('.wd-ws .wd-split-ai'))
+      check('B1-1：重开助手仍用停靠 + ai 分隔条，1200 宽下自动压窄到 320px（偏好 420）',
+        !!host.querySelector('.wd-ws .wd-aw-layer.is-pane') && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '320px'
+          && client.aiWidthPref() === 420 && !!host.querySelector('.wd-ws .wd-split-ai'),
+        { w: host.querySelector('.wd-ws .wd-aw-layer.is-pane') && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width })
     } finally { win.addEventListener = origAdd; win.removeEventListener = origRemove }
   }
   const draftToggle0 = host.querySelector('[data-aw-task-toggle]')

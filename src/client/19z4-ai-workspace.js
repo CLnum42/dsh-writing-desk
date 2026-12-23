@@ -14,7 +14,7 @@
         sessionSel,
         h('div', { class: 'wd-aw-head-actions' },
           h('button', { class: 'wd-iconbtn wd-aw-new', type: 'button', title: '新会话', 'aria-label': '新会话', dataset: { awNew: '1' }, disabled: !ws || !!st.busy || st.loading, onClick: () => assistantV2NewSession() }, ic('plus', 14)),
-          h('button', { class: 'wd-iconbtn', type: 'button', title: '关闭助手（Esc）', 'aria-label': '关闭助手', dataset: { awClose: '1' }, onClick: () => closeAssistantV2() }, ic('close', 14)),
+          h('button', { class: 'wd-iconbtn wd-aw-close', type: 'button', title: '关闭助手（Esc）', 'aria-label': '关闭助手', dataset: { awClose: '1' }, onClick: () => closeAssistantV2() }, ic('close', 14)),
         ),
       )
       const body = [head]

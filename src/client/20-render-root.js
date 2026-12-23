@@ -111,6 +111,14 @@
           try {
             newHost.appendChild(pr.wrap)
             pr.entry.host = newHost
+            // 局部重绘换掉了顶栏：把保留实例的工具条重新挂进新槽位并立即重绘（③ 单节 / 子树），
+            // 再接入尺寸监听，让放不下的按钮照常收进「⋯」
+            const tb = pr.entry.toolbar
+            if (tb && tb.el && pr.entry.mode !== 'body') {
+              if (typeof mountDocToolbarInSlot !== 'function' || !mountDocToolbarInSlot(tb.el)) pr.wrap.appendChild(tb.el)
+              if (typeof tb.relayout === 'function') tb.relayout()
+            }
+            if (pr.entry.mode !== 'body' && pr.entry.mode !== 'subtree' && typeof pr.entry.paint === 'function') pr.entry.paint()
             if (pr.hadFocus && pr.entry.handle.focus) pr.entry.handle.focus()
           } catch { /* 移植失败则退回正常重建 */ }
         } else {
@@ -123,6 +131,11 @@
             }
           }
         }
+      }
+      // 工具条重绘和中栏局部重绘放在同一个刷新入口：子树 / 全稿的保留编辑器换了宿主后，
+      // 新顶栏里的统一工具条要按「现在是否已连接」重新判定 idle，而不是沿用 build 时的旧判定
+      if (preservedRich.length) {
+        try { if (typeof paintUnifiedBodyRichToolbar === 'function') paintUnifiedBodyRichToolbar() } catch { /* ignore */ }
       }
       for (const el of host.querySelectorAll('[data-scroll-key]')) {
         const v = scroll[el.dataset.scrollKey]
