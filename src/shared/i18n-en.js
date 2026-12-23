@@ -448,6 +448,8 @@ export const I18N_EN = {
   '点任意一节正文开始编辑': 'Click any section body to start editing',
   '先点一节正文': 'Click a section body first',
   '跳到正文': 'Skip to body',
+  '目标字数需为数字，已清空': 'Target word count must be a number; cleared',
+  '已恢复原章节名': 'Chapter title restored',
   '先在大纲里创建章节，再写正文': 'Create a chapter in Outline first, then start writing',
   '章节格式工具': 'Section formatting toolbar',
   '章节格式工具：点击任意一节正文后可用': 'Section formatting toolbar: click any section body to enable',

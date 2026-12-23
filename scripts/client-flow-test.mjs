@@ -1434,7 +1434,7 @@ const factorySrc = `
     installEditorFindBar, openCurrentEditorFindBar, richEditorFindBarOpen,
     noteCardLead, noteCardPreview, noteSourceLabel, noteHasUserTitle, noteAiSummaryText, noteAiSummaryStale,
     generateNoteSummary,
-    openQuickJump, quickJumpEntries, closeModal, openShortcutsModal, SHORTCUT_HELP,
+    openQuickJump, quickJumpEntries, showModal, closeModal, openShortcutsModal, SHORTCUT_HELP,
     richInlineCiteMatches, detectInlineCiteToken, isNightHour, effectivePaperTheme,
     selectAdjacentChapterUnit, adjacentChapterUnitId, emptyState, fmtDayShort,
     renderHome, renderTopbar, homeProjectCard, loadHomeWritingActivity, setUiLanguage, setLocale, getLocale, tr, tn, translateText, applyI18nDom, normalizeLocale,
@@ -3449,6 +3449,39 @@ function cardsBeforeProjects(home) {
   S.cache.writingActivity = saveAct; S.cache.writingActivityAt = saveAt; S.cache.writingActivityError = saveErr
   S.ui.writingCalendarProject = savePid; S.ui.writingCalendarDay = saveDay
   S.data.projects = saveProjects; S.data.health = saveHealth; S.transient.healthPending = savePending; S.transient.backupHealthDismissed = saveDismiss
+}
+
+/* ── 第四批 4.2：弹窗脏检查按「当前值 vs 初值」 ── */
+{
+  const inp = client.h('input', { class: 'wd-input', type: 'text' })
+  inp.value = '原值'
+  client.showModal({ title: '守卫测试', guard: true, content: inp, footer: [] })
+  await sleep(5)
+  const ov1 = doc.body.querySelector('.wd-overlay')
+  inp.value = '改了'
+  fire(ov1, 'input', { target: inp })
+  inp.value = '原值'
+  fire(ov1, 'input', { target: inp })
+  client.closeModal()
+  await sleep(5)
+  const left = doc.body.querySelectorAll('.wd-overlay').length
+  check('4.2 弹窗脏检查按值：改了又改回打开时初值，关闭直接关掉、不再追问', left === 0, left)
+}
+{
+  const inp = client.h('input', { class: 'wd-input', type: 'text' })
+  inp.value = '原值'
+  client.showModal({ title: '守卫测试2', guard: true, content: inp, footer: [] })
+  await sleep(5)
+  const ov2 = doc.body.querySelector('.wd-overlay')
+  inp.value = '新内容'
+  fire(ov2, 'input', { target: inp })
+  client.closeModal()
+  await sleep(5)
+  const all = doc.body.querySelectorAll('.wd-overlay')
+  const confirmTxt = all.map(textOf).join(' ')
+  check('4.2 弹窗脏检查按值：确实改了值再关闭，仍弹「放弃未保存的修改？」确认', all.length === 2 && confirmTxt.includes('放弃未保存的修改'), { n: all.length, confirmTxt: confirmTxt.slice(0, 80) })
+  client.closeModal(true)
+  client.closeModal(true)
 }
 
 /* ── 第三批 3.1：skip link 与键盘可达 ── */

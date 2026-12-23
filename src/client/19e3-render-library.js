@@ -14,11 +14,7 @@
         class: 'wd-btn wd-btn-sm wd-ref-sync-btn', type: 'button', dataset: { refSyncZotero: '1' },
         title: '从 Zotero 集合同步文献，并刷新集合目录与文献归属（只同步书目，不改你写的内容）',
         'aria-label': '同步 Zotero 文献',
-        onClick: () => {
-          if (S.transient._syncingRefs) return
-          syncBtn.disabled = true; syncBtn.classList.add('is-busy')
-          Promise.resolve(syncRefsFromZotero()).finally(() => { syncBtn.disabled = false; syncBtn.classList.remove('is-busy') })
-        },
+        onClick: () => runRefSyncFromZotero(syncBtn),
       }, ic('refresh', 13), '同步')
       // 栏头右端操作簇：列表模式动作「筛选」+ 类别主操作「同步」（唯一入口；左下「＋ 导入」是全局导入中心）
       const refActions = h('div', { class: 'wd-note-actions' }, filterBtn, syncBtn)
@@ -233,6 +229,13 @@
       ]
     }
 
+    /** 4.4 同步 Zotero 文献：栏头「同步」与文献空态主按钮共用同一动作（防重入 + busy 态）。 */
+    function runRefSyncFromZotero(btn) {
+      if (S.transient._syncingRefs) return
+      if (btn) { btn.disabled = true; btn.classList.add('is-busy') }
+      Promise.resolve(syncRefsFromZotero()).finally(() => { if (btn) { btn.disabled = false; btn.classList.remove('is-busy') } })
+    }
+
     function buildRefItems(list = refVisibleRefs()) {
       const ctx = refContext()
       if (!list.length) {
@@ -241,7 +244,15 @@
         }
         if (S.data.refs.length) return emptyState({ icon: 'search', title: '没有匹配的文献。' })
         return S.data.project && S.data.project.zotero?.collectionKey
-          ? emptyState({ icon: 'book', title: 'Zotero 集合中还没有文献', hint: `在 Zotero 中给集合「${S.data.project.name}」添加文献后，点击「同步」。` })
+          ? emptyState({
+              icon: 'book', title: 'Zotero 集合中还没有文献',
+              hint: `在 Zotero 中给集合「${S.data.project.name}」添加文献后，点下面的「同步 Zotero 集合」拉取书目（只同步书目，不改你写的内容）。`,
+              action: h('button', {
+                class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { refEmptySync: '1' },
+                title: '从 Zotero 集合同步文献，并刷新集合目录与文献归属',
+                onClick: e => runRefSyncFromZotero((e && e.currentTarget) || null),
+              }, ic('refresh', 13), '同步 Zotero 集合'),
+            })
           : emptyState({ icon: 'book', title: '暂无文献。' })
       }
       const chapterTitle = ctx.hit && ctx.hit.node ? (ctx.hit.node.title || '未命名章节') : '所选章节'

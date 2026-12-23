@@ -354,21 +354,28 @@ function toggleBoardPlanSettingsPopover(anchor) {
     'aria-label': '写作要求',
   })
   reqArea.value = node.requirement || ''
+  const targetHint = h('div', { class: 'wd-field-err wd-plan-target-hint', dataset: { targetHint: '1' }, role: 'alert' })
   const targetInput = h('input', {
-    class: 'wd-input', type: 'number', min: '0', step: '100',
+    class: 'wd-input', type: 'text', inputmode: 'numeric', pattern: '[0-9]*', autocomplete: 'off',
     placeholder: '如 3000', 'aria-label': '目标字数',
     value: node.targetWords ? String(node.targetWords) : '',
   })
-  const saveNode = () => {
+  const saveReq = () => {
     const h2 = findChapter(S.data.outline || [], node.id)
     if (!h2) return
     h2.node.requirement = String(reqArea.value || '').slice(0, 5000)
-    h2.node.targetWords = Math.max(0, Math.round(Number(targetInput.value) || 0))
     scheduleSave()
     boardPlanPaintChrome()
   }
-  reqArea.addEventListener('input', saveNode)
-  targetInput.addEventListener('input', saveNode)
+  reqArea.addEventListener('input', saveReq)
+  // 4.3：目标字数走统一的数字校验（非法输入失焦清空并说明，不静默写 0）
+  bindTargetWordsInput(targetInput, targetHint, () => { const h2 = findChapter(S.data.outline || [], node.id); return h2 ? h2.node.targetWords : 0 }, v => {
+    const h2 = findChapter(S.data.outline || [], node.id)
+    if (!h2) return
+    h2.node.targetWords = v
+    scheduleSave()
+    boardPlanPaintChrome()
+  })
   const pop = h('div', { class: 'wd-aipop wd-plan-setpop', role: 'dialog', 'aria-label': '写作设定' },
     h('div', { class: 'wd-plan-setpop-head' },
       h('span', { class: 'wd-aipop-label' }, '写作设定'),
@@ -376,6 +383,7 @@ function toggleBoardPlanSettingsPopover(anchor) {
     ),
     h('label', { class: 'wd-plan-field wide' }, h('span', null, '写作要求'), reqArea),
     h('label', { class: 'wd-plan-field narrow' }, h('span', null, '目标字数'), targetInput),
+    targetHint,
     h('div', { class: 'wd-aipop-hint' }, '自动保存。只作写作要求与目标字数，不进入正文；也供 AI 起草参考。'),
   )
   document.body.appendChild(pop)
@@ -385,6 +393,14 @@ function toggleBoardPlanSettingsPopover(anchor) {
     const pw = pop.offsetWidth || 360
     const ph = pop.offsetHeight || 210
     let top = r.bottom + 6
+    // 4.6：浮层不压住当前小节的标题行——下移到小节标题栏（.wd-plan-sec-head）以下，再按右缘对齐按钮
+    try {
+      const active = boardPlanActiveEntry('board')
+      const secEl = active && active.host && active.host.closest ? active.host.closest('.wd-plan-sec') : null
+      const headEl = secEl && secEl.querySelector ? secEl.querySelector('.wd-plan-sec-head') : null
+      const hr = headEl && headEl.getBoundingClientRect ? headEl.getBoundingClientRect() : null
+      if (hr && hr.bottom > top) top = hr.bottom + 6
+    } catch { /* ignore */ }
     if (top + ph > window.innerHeight - 8) top = Math.max(8, r.top - ph - 6)
     const left = Math.max(8, Math.min(Math.round(r.right - pw), window.innerWidth - pw - 8))
     pop.style.top = `${Math.round(top)}px`

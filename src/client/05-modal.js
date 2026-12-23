@@ -42,7 +42,7 @@
     function closeModal(silent = false) {
       const m = topModal()
       if (!m) return
-      if (!silent && m.guard && m.dirty) {
+      if (!silent && m.guard && m.dirty && (!(typeof m.isDirty === 'function') || m.isDirty())) {
         confirmDialog({
           title: '放弃未保存的修改？',
           message: '当前内容尚未保存，关闭后会丢失。',
@@ -98,6 +98,24 @@
         }
       }
       if (guard) {
+        // 4.2 脏检查按「当前值 vs 打开时初值」：输入后删空回到原值不算脏；打开后新增的控件保守视为脏
+        const fieldState = el => {
+          const t = String(el.type || '').toLowerCase()
+          if (t === 'checkbox' || t === 'radio') return el.checked ? '1' : '0'
+          return String(el.value == null ? '' : el.value)
+        }
+        const controlsIn = () => Array.from(overlay.querySelectorAll('.wd-modal-body input, .wd-modal-body textarea, .wd-modal-body select'))
+        const baseline = new Map()
+        try { for (const el of controlsIn()) baseline.set(el, fieldState(el)) } catch { /* ignore */ }
+        entry.isDirty = () => {
+          try {
+            for (const el of controlsIn()) {
+              if (!baseline.has(el)) return true
+              if (fieldState(el) !== baseline.get(el)) return true
+            }
+            return false
+          } catch { return true }
+        }
         const mark = e => {
           const t = e.target
           if (t && t.closest && t.closest('.wd-modal-body') && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) entry.dirty = true
@@ -278,7 +296,7 @@ function confirmTypedDialog({ title, message, expected, confirmText = tr('确认
   })
 }
 
-function promptDialog({ title, label, placeholder = '', defaultValue = '', quick = [], multiline = true, confirmText = tr('确定') }) {
+function promptDialog({ title, label, placeholder = '', defaultValue = '', quick = [], multiline = true, confirmText = tr('确定'), maxLength = 0 }) {
       return new Promise(resolve => {
         let settled = false
         const finish = (v, close = true) => {
@@ -291,11 +309,27 @@ function promptDialog({ title, label, placeholder = '', defaultValue = '', quick
           ? h('textarea', { class: 'wd-textarea', rows: 3, placeholder, style: { width: '100%' } })
           : h('input', { class: 'wd-input', placeholder, style: { width: '100%' } })
         input.value = defaultValue || ''
+        // 4.5：可选字数上限（maxLength > 0 时显示 x/上限 计数器；超限禁用确认并说明原因）
+        if (maxLength > 0) input.setAttribute('maxlength', String(maxLength))
+        const countEl = maxLength > 0 ? h('div', { class: 'wd-form-hint wd-char-count', dataset: { charCount: '1' }, role: 'status' }, '') : null
         const quickRow = quick.length
           ? h('div', { class: 'wd-chips', style: { marginTop: '8px' } }, quick.map(q =>
-              h('button', { class: 'wd-chip', onClick: () => { input.value = q; input.focus() } }, q)))
+              h('button', { class: 'wd-chip', onClick: () => { input.value = q; paintCount(); input.focus() } }, q)))
           : null
-        const okBtn = h('button', { class: 'wd-btn wd-btn-primary', onClick: () => finish(input.value.trim()) }, confirmText)
+        const okBtn = h('button', { class: 'wd-btn wd-btn-primary', onClick: () => { if (paintCount()) return; finish(input.value.trim()) } }, confirmText)
+        const paintCount = () => {
+          if (maxLength <= 0) return false
+          const len = chapterTitleLen(input.value)
+          const over = len > maxLength
+          if (countEl) {
+            countEl.textContent = over ? `${len}/${maxLength} · 最多 ${maxLength} 字，请缩短后再保存` : `${len}/${maxLength}`
+            countEl.classList.toggle('is-over', over)
+          }
+          okBtn.disabled = over
+          if (over) input.classList.add('is-invalid'); else input.classList.remove('is-invalid')
+          return over
+        }
+        if (maxLength > 0) { input.addEventListener('input', () => paintCount()); paintCount() }
         showModal({
           title,
           width: 520,
@@ -304,6 +338,7 @@ function promptDialog({ title, label, placeholder = '', defaultValue = '', quick
             h('div', { class: 'wd-form-row' },
               h('label', null, label),
               input,
+              countEl,
               quickRow,
             ),
           ),

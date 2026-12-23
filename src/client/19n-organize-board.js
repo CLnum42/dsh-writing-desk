@@ -276,14 +276,29 @@
     /** 中栏 ⋯ → 重命名章节（就地改大纲里的标题，随自动保存落盘）。 */
     async function boardRenameChapter(node) {
       if (!node) return
-      const name = await promptDialog({ title: '重命名章节', label: '章节标题', defaultValue: node.title || '', multiline: false, confirmText: '保存' })
+      const name = await promptDialog({ title: '重命名章节', label: '章节标题', defaultValue: node.title || '', multiline: false, confirmText: '保存', maxLength: CHAPTER_TITLE_MAX })
       if (name === null) return
       const clean = String(name).replace(/\s+/g, ' ').trim()
       if (!clean || clean === node.title) return
+      const oldTitle = node.title
       node.title = clean
       scheduleSave()
       refreshChapterView()
-      toast(`已改名为「${clean}」`)
+      // 4.7：改名提示带「撤销」，写回旧标题
+      toast(`已改名为「${clean}」`, '', {
+        duration: 8000,
+        action: {
+          label: '撤销',
+          onClick: () => {
+            const h2 = findChapter(S.data.outline || [], node.id)
+            if (!h2) return
+            h2.node.title = oldTitle
+            scheduleSave()
+            refreshChapterView()
+            toast('已恢复原章节名')
+          },
+        },
+      })
     }
 
     /** 「去编辑大纲」：留在大纲视图并展开左侧大纲栏（大纲创建在「大纲」视图完成）。 */
@@ -421,6 +436,34 @@
       return boardPlanRichSection(sec, opts)
     }
 
+    /** 4.3 目标字数输入：只接受非负整数；输入非法字符当场标红，失焦时清空并给一句说明（不静默写 0）。 */
+    function bindTargetWordsInput(input, hintEl, getVal, setVal) {
+      const clearErr = () => { input.classList.remove('is-invalid'); input.removeAttribute('aria-invalid'); if (hintEl) hintEl.textContent = '' }
+      let last = Math.max(0, Math.round(Number(getVal()) || 0))
+      input.addEventListener('input', () => {
+        const raw = String(input.value || '').trim()
+        if (raw === '') return
+        if (!/^\d+$/.test(raw)) { input.classList.add('is-invalid'); input.setAttribute('aria-invalid', 'true'); return }
+        clearErr()
+        const v = Math.round(Number(raw)) || 0
+        if (v !== last) { last = v; setVal(v) }
+      })
+      input.addEventListener('blur', () => {
+        const raw = String(input.value || '').trim()
+        if (raw === '') { if (last !== 0) { last = 0; setVal(0) } clearErr(); return }
+        if (!/^\d+$/.test(raw)) {
+          input.value = ''
+          input.classList.add('is-invalid'); input.setAttribute('aria-invalid', 'true')
+          if (hintEl) hintEl.textContent = '目标字数需为数字，已清空'
+          if (last !== 0) { last = 0; setVal(0) }
+          return
+        }
+        const v = Math.round(Number(raw)) || 0
+        if (v !== last) { last = v; setVal(v) }
+        clearErr()
+      })
+    }
+
     /** 每节规划正文下方折叠的「写作设定」：该节点的写作要求 / 目标字数（② 中栏与 ③ 右栏「规划」页共用；供 AI 起草与进度参考）。 */
     function boardPlanMetaDetails(node, key) {
       const hit = findChapter(S.data.outline || [], key)
@@ -429,15 +472,16 @@
         const h2 = findChapter(S.data.outline || [], key)
         return h2 ? h2.node : null
       }
+      const targetHint = h('div', { class: 'wd-field-err wd-plan-target-hint', dataset: { targetHint: '1' }, role: 'alert' })
       const targetInput = h('input', {
-        class: 'wd-input', type: 'number', min: '0', step: '100',
+        class: 'wd-input', type: 'text', inputmode: 'numeric', pattern: '[0-9]*', autocomplete: 'off',
         placeholder: '如 3000', 'aria-label': '目标字数',
         value: node.targetWords ? String(node.targetWords) : '',
       })
-      targetInput.addEventListener('input', () => {
+      bindTargetWordsInput(targetInput, targetHint, () => { const n = nodeNow(); return n ? n.targetWords : 0 }, v => {
         const n = nodeNow()
         if (!n) return
-        n.targetWords = Math.max(0, Math.round(Number(targetInput.value) || 0))
+        n.targetWords = v
         scheduleSave()
         { try { refreshDraftMeta() } catch { /* ignore */ } }
       })
@@ -465,6 +509,7 @@
         h('div', { class: 'wd-plan-meta-grid' },
           field('写作要求', reqArea, 'wide'),
           field('目标字数', targetInput, 'narrow'),
+          targetHint,
           hasChildren ? h('div', { class: 'wd-plan-meta-hint' }, '有子节时，目标字数建议只填在子节或只填在本节，避免进度重复累计。') : null,
         ),
       )

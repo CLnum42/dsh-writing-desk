@@ -88,7 +88,21 @@
         'aria-label': '重命名章节',
         'data-focus-key': 'outline-rename',
       })
+      // 4.5：上限 60 字——输入时显示计数器，超限标红并拒绝回车提交（失焦按取消处理，保留原名）
+      const countEl = h('span', { class: 'wd-node-edit-count', dataset: { renameCount: '1' }, role: 'status' })
       titleEl.replaceWith(input)
+      row.appendChild(countEl)
+      const paintCount = () => {
+        const len = chapterTitleLen(input.value)
+        const over = len > CHAPTER_TITLE_MAX
+        countEl.textContent = over ? `${len}/${CHAPTER_TITLE_MAX} · 最多 ${CHAPTER_TITLE_MAX} 字，请缩短后再回车` : `${len}/${CHAPTER_TITLE_MAX}`
+        countEl.classList.toggle('is-over', over)
+        input.classList.toggle('is-invalid', over)
+        if (over) input.setAttribute('aria-invalid', 'true')
+        else input.removeAttribute('aria-invalid')
+        return over
+      }
+      paintCount()
       let done = false
       let offOutside = null
       const close = commit => {
@@ -96,11 +110,28 @@
         done = true
         if (offOutside) { try { offOutside() } catch { /* ignore */ } offOutside = null }
         delete row.dataset.editing
+        try { countEl.remove() } catch { /* ignore */ }
         const next = String(input.value || '').replace(/\s+/g, ' ').trim()
-        const changed = commit && next && next !== oldTitle
+        const over = chapterTitleLen(next) > CHAPTER_TITLE_MAX
+        if (commit && over) toast(`标题最多 ${CHAPTER_TITLE_MAX} 字，已保留原名`, 'warn')
+        const changed = commit && !over && next && next !== oldTitle
         if (changed) {
           if (!renameChapter(node.id, next)) { node.title = next; scheduleSave(); refreshChapterView() }
-          toast('已重命名')
+          // 4.7：改名提示带「撤销」，写回旧标题（章节还在才恢复）
+          toast('已重命名', '', {
+            duration: 8000,
+            action: {
+              label: '撤销',
+              onClick: () => {
+                const h2 = findChapter(S.data.outline, node.id)
+                if (!h2) return
+                h2.node.title = oldTitle
+                scheduleSave()
+                refreshChapterView()
+                toast('已恢复原章节名')
+              },
+            },
+          })
           return
         }
         // 取消或没改动：退回原样，把焦点还给这一行
@@ -112,11 +143,12 @@
           } catch { /* ignore */ }
         }, 10)
       }
+      input.addEventListener('input', () => paintCount())
       input.addEventListener('click', e => e.stopPropagation())
       input.addEventListener('dblclick', e => e.stopPropagation())
       input.addEventListener('keydown', e => {
         e.stopPropagation()
-        if (e.key === 'Enter') { e.preventDefault(); close(true) }
+        if (e.key === 'Enter') { e.preventDefault(); if (paintCount()) return; close(true) }
         else if (e.key === 'Escape') { e.preventDefault(); close(false) }
       })
       input.addEventListener('blur', () => close(true))

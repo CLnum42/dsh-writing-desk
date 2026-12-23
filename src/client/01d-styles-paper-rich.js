@@ -148,6 +148,10 @@ h3.wd-body-h { font-size: 1.06em; margin-top: var(--wd-s-u10); margin-bottom: va
   background: var(--wd-bg); color: var(--wd-text); font: inherit; font-size: var(--wd-fs-ui); font-weight: 500; line-height: 1.45;
   outline: none; box-shadow: 0 0 0 2px var(--wd-accent-ring);
 }
+/* 4.5 就地改名的字数计数器：正常贴右下方灰字，超过 60 字标红并说明 */
+.wd-node-edit-count { flex: 0 0 100%; padding-left: var(--wd-s-u5); font-size: var(--wd-fs-micro); color: var(--wd-text3); font-variant-numeric: tabular-nums; }
+.wd-node-edit-count.is-over { color: var(--wd-error); }
+.wd-node-edit.is-invalid { border-color: var(--wd-error); box-shadow: 0 0 0 2px color-mix(in srgb, var(--wd-error) 22%, transparent); }
 .wd-tree .wd-node-row[data-editing="1"] { background: var(--wd-bg); cursor: default; }
 .wd-tree .wd-node-row[data-editing="1"] .wd-node-grip { opacity: 0; }
 .wd-tree .wd-node-children { margin-left: var(--wd-s-u11); padding-left: var(--wd-s-u6); border-left: 1px solid var(--wd-border); }
@@ -207,6 +211,7 @@ h3.wd-body-h { font-size: 1.06em; margin-top: var(--wd-s-u10); margin-bottom: va
 .wd-plan-meta-sum:hover { color: var(--wd-text2); }
 .wd-plan-meta-grid { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--wd-s-2) var(--wd-s-u10); margin-top: var(--wd-s-1); padding: var(--wd-s-u6) 0 var(--wd-s-u2); border-top: 1px dashed var(--wd-border-soft); }
 .wd-plan-meta-hint { flex: 1 1 100%; font-size: var(--wd-fs-micro); line-height: 1.5; color: var(--wd-text3); }
+.wd-plan-target-hint { flex: 1 1 100%; margin-top: 0; }
 .wd-plan-field { display: flex; flex-direction: column; gap: var(--wd-s-u3); min-width: 0; }
 .wd-plan-field.wide { flex: 1 1 100%; }
 .wd-plan-field.narrow { flex: 0 0 128px; }

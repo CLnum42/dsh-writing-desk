@@ -11,6 +11,10 @@
     const MODEL_KEY = 'wd:model'
     const MODELS_CACHE_KEY = 'wd:models'
 
+    /** 4.5 章节标题上限 60 字（按字符计）；chapterTitleLen 先把折行空白归一。 */
+    const CHAPTER_TITLE_MAX = 60
+    const chapterTitleLen = str => Array.from(String(str || '').replace(/\s+/g, ' ').trim()).length
+
     const ICONS = {
       plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
       close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',

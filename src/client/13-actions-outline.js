@@ -218,12 +218,13 @@
       return true
     }
 
-    /** 重命名章节：空白标题忽略（保留原名），否则写回并按章节级刷新。 */
+    /** 重命名章节：空白标题忽略（保留原名），超过 60 字拒绝，否则写回并按章节级刷新。 */
     function renameChapter(chapterId, rawTitle) {
       const hit = findChapter(S.data.outline, chapterId)
       if (!hit) return false
       const next = String(rawTitle || '').replace(/\s+/g, ' ').trim()
       if (!next || next === hit.node.title) return false
+      if (chapterTitleLen(next) > CHAPTER_TITLE_MAX) return false
       hit.node.title = next
       scheduleSave()
       refreshChapterView()

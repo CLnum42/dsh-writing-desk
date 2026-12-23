@@ -8,7 +8,15 @@
         h('option', { value: 'apa' }, 'APA 7'),
       )
       const subChk = h('input', { type: 'checkbox' })
-      const errBox = h('div', { class: 'wd-err-text', style: { marginTop: '8px' } })
+      // 4.1：错误就近挂到出错字段正下方（红字 + 红框 + aria-invalid），输入即清除；底部 errBox 只兜接口错误
+      const nameErr = h('div', { class: 'wd-field-err', dataset: { fieldErr: 'name' }, role: 'alert' })
+      const zErr = h('div', { class: 'wd-field-err', dataset: { fieldErr: 'zotero' }, role: 'alert' })
+      const errBox = h('div', { class: 'wd-field-err', dataset: { fieldErr: 'form' }, style: { marginTop: '8px' }, role: 'alert' })
+      const setFieldErr = (input, box, msg) => {
+        box.textContent = msg || ''
+        if (msg) { input.classList.add('is-invalid'); input.setAttribute('aria-invalid', 'true') }
+        else { input.classList.remove('is-invalid'); input.removeAttribute('aria-invalid') }
+      }
       let mode = 'new'
       const radioNew = h('input', { type: 'radio', name: 'wd-zmode', checked: true })
       const radioOld = h('input', { type: 'radio', name: 'wd-zmode' })
@@ -17,8 +25,11 @@
       const existingWrap = h('div', { style: { display: 'none', marginTop: '2px' } },
         h('div', { class: 'wd-form-hint', style: { marginBottom: '4px' } }, '绑定 Zotero 中已有的集合（不新建集合）'),
         existingSelect,
+        zErr,
         h('label', { class: 'wd-radio-row' }, subChk, h('span', null, '包含子集合中的文献')),
       )
+      nameInput.addEventListener('input', () => { if (nameErr.textContent) setFieldErr(nameInput, nameErr, '') })
+      existingSelect.addEventListener('change', () => { if (zErr.textContent) setFieldErr(existingSelect, zErr, '') })
       radioNew.addEventListener('change', () => { if (radioNew.checked) { mode = 'new'; existingWrap.style.display = 'none' } })
       radioOld.addEventListener('change', () => {
         if (radioOld.checked) {
@@ -31,10 +42,13 @@
       const createBtn = h('button', { class: 'wd-btn wd-btn-primary' }, '创建项目')
       createBtn.addEventListener('click', async () => {
         const name = nameInput.value.trim()
-        if (!name) { errBox.textContent = '请填写题目'; nameInput.focus(); return }
+        setFieldErr(nameInput, nameErr, '')
+        setFieldErr(existingSelect, zErr, '')
+        errBox.textContent = ''
+        if (!name) { setFieldErr(nameInput, nameErr, '请填写题目'); nameInput.focus(); return }
         const zBody = { mode, includeSubcollections: subChk.checked }
         if (mode === 'existing') {
-          if (!existingSelect.value) { errBox.textContent = '请选择一个 Zotero 集合'; return }
+          if (!existingSelect.value) { setFieldErr(existingSelect, zErr, '请选择一个 Zotero 集合'); existingSelect.focus(); return }
           zBody.collectionKey = existingSelect.value
         }
         createBtn.disabled = true
@@ -62,6 +76,7 @@
           h('div', { class: 'wd-form-row' },
             h('label', null, '题目'),
             nameInput,
+            nameErr,
             h('div', { class: 'wd-form-hint' }, '论文或专著的题名；也用作导出文件名和 Zotero 集合名，之后可在写作区顶部随时修改。'),
           ),
           h('div', { class: 'wd-form-row' },

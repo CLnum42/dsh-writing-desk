@@ -23,6 +23,7 @@
         'data-chapter-id': chapter.id,
         'data-focus-key': opts.focusKey || 'chapter-title',
         spellcheck: 'false',
+        maxlength: String(CHAPTER_TITLE_MAX),
       })
       const syncDom = () => {
         const value = String(chapter.title || '')
@@ -45,6 +46,11 @@
         }
       }
       input.addEventListener('input', () => {
+        // 4.5：标题上限 60 字（粘贴 / 程序赋值超限时截断并提示；手输由 maxlength 拦截）
+        if (chapterTitleLen(input.value) > CHAPTER_TITLE_MAX) {
+          input.value = Array.from(String(input.value).replace(/\s+/g, ' ').trim()).slice(0, CHAPTER_TITLE_MAX).join('')
+          try { toast(`章节标题最多 ${CHAPTER_TITLE_MAX} 字，已截断`, 'warn') } catch { /* ignore */ }
+        }
         chapter.title = input.value
         syncDom()
         scheduleSave()

@@ -373,6 +373,33 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
     /wd-body-idle-actions/.test(read('19ub1-rich-tools.js')) && /disabled: 'disabled'/.test(read('19ub1-rich-tools.js')) && /先点一节正文/.test(read('19ub1-rich-tools.js'))
       && /\.wd-body-idle-actions \{ display: none/.test(read('01d-styles-paper-rich.js')) && /\.wd-body-rich-toolbar\.is-idle \.wd-body-idle-actions \{ display: inline-flex/.test(read('01d-styles-paper-rich.js'))
       && /'cite-here', '在当前节插入引用'/.test(read('20c-quick-jump.js')) && /'open-refs', '打开文献池'/.test(read('20c-quick-jump.js')) && /'zotero-sync', '同步 Zotero 集合'/.test(read('20c-quick-jump.js')))
+  // 第四批 · 表单与空态把话说清楚
+  check('第四批 4.1：新建项目弹窗字段错误就近挂载（nameErr / zErr）+ 输入即清除 + 红框 aria-invalid',
+    /dataset: \{ fieldErr: 'name' \}/.test(read('08-actions-projects.js')) && /dataset: \{ fieldErr: 'zotero' \}/.test(read('08-actions-projects.js'))
+      && /setFieldErr\(nameInput, nameErr/.test(read('08-actions-projects.js')) && /setFieldErr\(existingSelect, zErr/.test(read('08-actions-projects.js'))
+      && /aria-invalid/.test(read('08-actions-projects.js')) && /\.wd-field-err:empty \{ display: none/.test(read('01b-styles-panels.js')) && /\.wd-input\.is-invalid/.test(read('01b-styles-panels.js')))
+  check('第四批 4.2：弹窗脏检查按当前值 vs 初值（isDirty），回到原值不再拦截关闭',
+    /entry\.isDirty = \(\) =>/.test(read('05-modal.js')) && /const baseline = new Map\(\)/.test(read('05-modal.js'))
+      && /m\.guard && m\.dirty && \(!\(typeof m\.isDirty === 'function'\) \|\| m\.isDirty\(\)\)/.test(read('05-modal.js')))
+  check('第四批 4.3：目标字数输入改文本 + inputmode=numeric，非法输入失焦清空并说明（不静默写 0）',
+    /function bindTargetWordsInput/.test(read('19n-organize-board.js')) && /目标字数需为数字，已清空/.test(read('19n-organize-board.js'))
+      && /bindTargetWordsInput\(targetInput, targetHint/.test(read('19n-organize-board.js')) && /bindTargetWordsInput\(targetInput, targetHint/.test(read('19na-board-plan-rich.js'))
+      && !/type: 'number', min: '0', step: '100',\s*\n\s*placeholder: '如 3000', 'aria-label': '目标字数'/.test(read('19na-board-plan-rich.js'))
+      && /inputmode: 'numeric'/.test(read('19na-board-plan-rich.js')))
+  check('第四批 4.4：文献空态有主按钮「同步 Zotero 集合」，与栏头「同步」共用 runRefSyncFromZotero',
+    /function runRefSyncFromZotero/.test(read('19e3-render-library.js')) && /dataset: \{ refEmptySync: '1' \}/.test(read('19e3-render-library.js'))
+      && /onClick: \(\) => runRefSyncFromZotero\(syncBtn\)/.test(read('19e3-render-library.js')) && /emptyState\(\{/.test(read('19e3-render-library.js')))
+  check('第四批 4.5：章节标题上限 60 字（CHAPTER_TITLE_MAX + chapterTitleLen），就地改名有计数器并拒绝超限提交，其余入口同步上限',
+    /const CHAPTER_TITLE_MAX = 60/.test(read('01-constants.js')) && /const chapterTitleLen = /.test(read('01-constants.js'))
+      && /chapterTitleLen\(next\) > CHAPTER_TITLE_MAX\) return false/.test(read('13-actions-outline.js'))
+      && /wd-node-edit-count/.test(read('19b-render-outline.js')) && /if \(paintCount\(\)\) return; close\(true\)/.test(read('19b-render-outline.js'))
+      && /maxLength: CHAPTER_TITLE_MAX/.test(read('19n-organize-board.js')) && /maxlength: String\(CHAPTER_TITLE_MAX\)/.test(read('19q-paper-flow.js')))
+  check('第四批 4.6：「写作设定」浮层下移到当前小节标题栏以下（.wd-plan-sec-head），不压住章节标题',
+    /secEl\.querySelector\('\.wd-plan-sec-head'\)/.test(read('19na-board-plan-rich.js')) && /hr\.bottom > top\) top = hr\.bottom \+ 6/.test(read('19na-board-plan-rich.js')))
+  check('第四批 4.7：改名 toast 带「撤销」写回旧标题；长文案 toast 限宽 + 任意处折行 + 行高 1.5',
+    /label: '撤销'/.test(read('19b-render-outline.js')) && /h2\.node\.title = oldTitle/.test(read('19n-organize-board.js'))
+      && /label: '撤销'/.test(read('19n-organize-board.js'))
+      && /overflow-wrap: anywhere; line-height: 1\.5/.test(read('01b-styles-panels.js')) && /max-width: min\(70vw, 520px\)/.test(read('01b-styles-panels.js')))
 }
 
 if (fails) {
