@@ -10,9 +10,6 @@
      * 面板只做入口汇聚，文件上传与转笔记由 11-actions-files.js 的 pickFiles / importLocalFilesAsNotes 完成。
      */
 
-    let importPanelRepaint = null
-    let importPanelTabKey = 'zotero'
-    let importCenterSection = 'zotero'
 
     const IMPORT_CENTER_SECTIONS = [
       ['zotero', 'Zotero', 'book'],
@@ -24,14 +21,14 @@
     function openImportCenter(section) {
       if (!S.data.project) return
       const key = IMPORT_LEGACY_SECTION[section] || (IMPORT_CENTER_SECTIONS.some(x => x[0] === section) ? section : 'zotero')
-      importCenterSection = key
-      importPanelTabKey = key
+      S.transient.importCenterSection = key
+      S.transient.importPanelTabKey = key
       const host = h('div', { class: 'wd-import-panel wd-import-center' })
       const paint = () => {
         host.innerHTML = ''
         appendChildren(host, [buildImportPanel()])
       }
-      importPanelRepaint = paint
+      S.transient.importPanelRepaint = paint
       paint()
       showModal({
         title: '导入中心',
@@ -42,7 +39,7 @@
           h('span', { class: 'grow' }),
           h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭'),
         ],
-        onClose: () => { importPanelRepaint = null },
+        onClose: () => { S.transient.importPanelRepaint = null },
       })
     }
 
@@ -52,13 +49,13 @@
     function buildImportPanel() {
       const tabs = h('div', { class: 'wd-seg wd-import-tabs wd-import-sections', role: 'tablist', 'aria-label': '导入来源' },
         IMPORT_CENTER_SECTIONS.map(([k, label, icon]) => h('button', {
-          class: 'wd-seg-btn wd-import-tab' + (importCenterSection === k ? ' on' : ''),
-          type: 'button', role: 'tab', 'aria-selected': String(importCenterSection === k),
+          class: 'wd-seg-btn wd-import-tab' + (S.transient.importCenterSection === k ? ' on' : ''),
+          type: 'button', role: 'tab', 'aria-selected': String(S.transient.importCenterSection === k),
           dataset: { importTab: k },
-          onClick: () => { importCenterSection = k; importPanelTabKey = k; if (importPanelRepaint) importPanelRepaint() },
+          onClick: () => { S.transient.importCenterSection = k; S.transient.importPanelTabKey = k; if (S.transient.importPanelRepaint) S.transient.importPanelRepaint() },
         }, ic(icon, 13), label)),
       )
-      const body = importCenterSection === 'files' ? buildImportFilesTab() : buildImportZoteroTab()
+      const body = S.transient.importCenterSection === 'files' ? buildImportFilesTab() : buildImportZoteroTab()
       return [tabs, body]
     }
 

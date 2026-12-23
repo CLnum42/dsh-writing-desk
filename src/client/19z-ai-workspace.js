@@ -3,27 +3,6 @@
      * 这里只负责项目级会话、对象条、参考回执、成果卡与旧接口任务发射，不改旧聊天路径。
      */
 
-    const assistantV2State = {
-      open: false,
-      projectId: '',
-      workspace: null,
-      loading: false,
-      error: '',
-      busy: '',
-      draft: '',
-      researchKind: '',
-      object: null,
-      scrollTop: 0,
-      streamingText: '',
-      liveStick: true,
-      refsOpen: false,
-      taskMenuOpen: false,
-      expandedArtifactId: '',
-      notice: '',
-      lastReceipt: null,
-      memories: [],
-      memoryLoaded: false,
-    }
 
     const ASSISTANT_V2_ARTIFACT_LABELS = {
       answer: '回答分析',
@@ -57,7 +36,7 @@
 
     function assistantV2Enabled() {
       // 保留对话历史的开关是 R3 新工作区的前置门：关闭时完全不读取 / 写入 ai-workspace，旧入口仍可按原行为工作。
-      return typeof appPref === 'function' && appPref('assistantWorkspaceV2', true) !== false && appPref('aiRetainChats', true) !== false
+      return appPref('assistantWorkspaceV2', true) !== false && appPref('aiRetainChats', true) !== false
     }
 
     /** 宽屏（内容宽度 ≥1100）：助手工作区常驻右轨，挤占而不是盖住写作内容；窄屏仍是侧滑层。 */
@@ -79,7 +58,7 @@
     function assistantV2YieldDockForPane() {
       if (!assistantV2DockedRail()) return false
       assistantV2State.open = false
-      if (typeof toast === 'function') toast('已暂时收起助手，点顶栏「助手」可切回')
+      toast('已暂时收起助手，点顶栏「助手」可切回')
       return true
     }
 
@@ -143,7 +122,7 @@
 
     /** R3 的默认对象只在新会话 / 本轮尚未发过消息时取当前位置；已有消息不会被视图变化回填。 */
     function assistantV2DefaultObject() {
-      const seg = typeof currentSeg === 'function' ? currentSeg() : 'inbox'
+      const seg = currentSeg()
       if (seg === 'body') return assistantV2FullObject()
       if (seg === 'draft' || seg === 'organize') {
         const hit = assistantV2ChapterHit(S.ui.selectedChapterId || '')
@@ -258,7 +237,7 @@
       assistantV2State.loading = true
       assistantV2State.error = ''
       try {
-        const r = await api(`/projects/${pid}/assistant/workspace`)
+        const r = await fetchAssistantWorkspaceRequest(pid)
         if (!S.data.project || S.data.project.id !== pid || assistantV2State.projectId !== pid) return false
         assistantV2State.workspace = r && r.workspace ? r.workspace : null
         if (assistantV2State.workspace) assistantV2EnsureObject(true)
@@ -282,7 +261,7 @@
     async function assistantV2FetchMemory(pid) {
       if (!pid) return false
       try {
-        const r = await api(`/projects/${pid}/assistant/memory`)
+        const r = await fetchAssistantMemoryRequest(pid)
         if (!S.data.project || S.data.project.id !== pid || assistantV2State.projectId !== pid) return false
         assistantV2State.memories = r && r.memory && Array.isArray(r.memory.items) ? r.memory.items : []
         assistantV2State.memoryLoaded = true
@@ -308,7 +287,7 @@
     function assistantV2PrefChanged(enabled) {
       if (!enabled) {
         assistantV2ClearState()
-        if (typeof closeAiDrawer === 'function') closeAiDrawer()
+        closeAiDrawer()
         assistantV2ScheduleRenderAfterSettings()
         return
       }
@@ -327,7 +306,7 @@
       if (!assistantV2Enabled() || !S.data.project) return
       assistantV2State.open = !assistantV2State.open
       if (assistantV2State.open) {
-        if (typeof aiDrawer !== 'undefined' && aiDrawer.open && typeof closeAiDrawer === 'function') closeAiDrawer()
+        if (typeof S.transient.aiDrawer !== 'undefined' && S.transient.aiDrawer.open) closeAiDrawer()
         if (!assistantV2State.workspace && !assistantV2State.loading) {
           assistantV2FetchWorkspace(S.data.project.id).then(() => { if (assistantV2State.open) render() })
         }
@@ -343,12 +322,12 @@
 
     function toggleAssistantV2OrDrawer() {
       if (assistantV2Enabled()) toggleAssistantV2()
-      else if (typeof toggleAiDrawer === 'function') toggleAiDrawer()
+      else toggleAiDrawer()
     }
 
     function openAssistantV2OrDrawer() {
       if (assistantV2Enabled()) { if (!assistantV2State.open) toggleAssistantV2() }
-      else if (typeof openAiDrawer === 'function') openAiDrawer()
+      else openAiDrawer()
     }
 
     function assistantV2Notice(text, kind) {
@@ -363,7 +342,7 @@
       assistantV2State.error = ''
       render()
       try {
-        const r = await api(`/projects/${pid}/assistant/sessions`, { method: 'POST', body: { title: '新对话', baseRevision: assistantV2State.workspace.revision } })
+        const r = await createAssistantSessionRequest(pid, { title: '新对话', baseRevision: assistantV2State.workspace.revision })
         if (!S.data.project || S.data.project.id !== pid) return
         assistantV2State.workspace = r.workspace
         assistantV2State.draft = ''
@@ -389,7 +368,7 @@
       assistantV2State.error = ''
       render()
       try {
-        const r = await api(`/projects/${pid}/assistant/sessions/${sid}`, { method: 'PATCH', body: { active: true, baseRevision: assistantV2State.workspace.revision } })
+        const r = await updateAssistantSessionRequest(pid, sid, { active: true, baseRevision: assistantV2State.workspace.revision })
         if (!S.data.project || S.data.project.id !== pid) return
         assistantV2State.workspace = r.workspace
         assistantV2State.draft = ''
@@ -411,9 +390,7 @@
       const existing = assistantV2ActiveSession()
       if (existing) return existing
       if (!S.data.project || !assistantV2State.workspace) return null
-      const r = await api(`/projects/${S.data.project.id}/assistant/sessions`, {
-        method: 'POST', body: { title: '新对话', baseRevision: assistantV2State.workspace.revision },
-      })
+      const r = await createAssistantSessionRequest(S.data.project.id, { title: '新对话', baseRevision: assistantV2State.workspace.revision })
       assistantV2State.workspace = r.workspace
       return r.session || assistantV2ActiveSession()
     }
@@ -435,7 +412,6 @@
       }
     }
 
-    let awLivePaintFrame = 0
 
     /** 列表是否贴底（用户上滚看历史时不抢滚动）。 */
     function assistantV2ListStuck(list) {
@@ -456,8 +432,8 @@
     /** 流式增量合并到下一帧再重绘（一帧最多一次），避免每个 delta 都重建 DOM。没有 rAF 的环境（测试）同步重绘。 */
     function assistantV2PaintLive() {
       if (typeof requestAnimationFrame !== 'function') { assistantV2PaintLiveNow(); return }
-      if (awLivePaintFrame) return
-      awLivePaintFrame = requestAnimationFrame(() => { awLivePaintFrame = 0; assistantV2PaintLiveNow() })
+      if (S.transient.awLivePaintFrame) return
+      S.transient.awLivePaintFrame = requestAnimationFrame(() => { S.transient.awLivePaintFrame = 0; assistantV2PaintLiveNow() })
     }
 
     /** 流式期间的引用表：取最近一次回执的 included 候选。 */
@@ -541,7 +517,7 @@
     /** 点引用：素材类（笔记 / 批注 / 文献，旧版全文引用降级为文献题录）→ 预览弹窗；正文类 → 跳到章节并恢复选区（宽屏不关助手）。 */
     async function assistantV2OpenRefPreview(ref) {
       if (!ref || !S.data.project) return
-      if (typeof materialPeekPreviewable === 'function' && materialPeekPreviewable(ref) && typeof openMaterialPeek === 'function') {
+      if (materialPeekPreviewable(ref)) {
         openMaterialPeek(ref)
         return
       }
@@ -586,22 +562,16 @@
         const pinList = session && Array.isArray(session.pins) ? session.pins : []
         const prevUsers = session && Array.isArray(session.messages) ? session.messages.filter(m => m && m.role === 'user' && String(m.content || '').trim()) : []
         const lastUser = prevUsers.length ? String(prevUsers[prevUsers.length - 1].content || '').slice(-500) : ''
-        const rr = await api(`/projects/${pid}/assistant/retrieve`, {
-          method: 'POST',
-          body: { query: text, object, ...(pinList.length ? { pins: pinList } : {}), ...(lastUser ? { lastUser } : {}) },
-        })
+        const rr = await retrieveAssistantRequest(pid, { query: text, object, ...(pinList.length ? { pins: pinList } : {}), ...(lastUser ? { lastUser } : {}) })
         if (!sameProject()) return
         const receipt = rr && rr.receipt
         if (!receipt) throw new Error('没有收到检索回执')
         st.lastReceipt = receipt
-        if (receipt.included && receipt.included.length && typeof requireModel === 'function' && !requireModel()) return
+        if (receipt.included && receipt.included.length && !requireModel()) return
         const historySession = session
         if (!session) session = await assistantV2EnsureServerSession()
         if (!session) throw new Error('没有可用的助手会话')
-        const sent = await api(`/projects/${pid}/assistant/sessions/${session.id}/messages`, {
-          method: 'POST',
-          body: { role: 'user', content: text, turn: { object }, refs: receipt.candidates, baseRevision: st.workspace.revision },
-        })
+        const sent = await postAssistantMessageRequest(pid, session.id, { role: 'user', content: text, turn: { object }, refs: receipt.candidates, baseRevision: st.workspace.revision })
         if (!sameProject()) return
         st.workspace = sent.workspace
         st.draft = ''
@@ -609,9 +579,7 @@
         const turnId = sent.message && (sent.message.turnId || (sent.message.turn && sent.message.turn.id) || '')
         if (!receipt.included || !receipt.included.length) {
           const noText = `在当前项目材料里没有检索到与「${text.slice(0, 80)}」相关的依据。可以换一个更具体的词，或显式指定要我看的章节 / 笔记。`
-          const reply = await api(`/projects/${pid}/assistant/sessions/${session.id}/messages`, {
-            method: 'POST', body: { role: 'assistant', content: noText, turnId, status: 'done', baseRevision: st.workspace.revision },
-          })
+          const reply = await postAssistantMessageRequest(pid, session.id, { role: 'assistant', content: noText, turnId, status: 'done', baseRevision: st.workspace.revision })
           if (!sameProject()) return
           st.workspace = reply.workspace
           st.notice = ''
@@ -626,7 +594,7 @@
         let needQuestion = ''
         const ctl = new AbortController()
         st.controller = ctl
-        await postSse(`/projects/${pid}/assistant/chat`, payload, ctl.signal, evt => {
+        await streamAssistantChatRequest(pid, payload, ctl.signal, evt => {
           if (!evt || !evt.type) return
           if (evt.type === 'delta') { st.streamingText += String(evt.text || ''); assistantV2PaintLive() }
           else if (evt.type === 'done') {
@@ -642,14 +610,11 @@
         })
         if (st.error) throw new Error(st.error)
         if (!gotDone) { gotDone = true; finalText = st.streamingText || '（没有收到回答）' }
-        const reply = await api(`/projects/${pid}/assistant/sessions/${session.id}/messages`, {
-          method: 'POST',
-          body: {
+        const reply = await postAssistantMessageRequest(pid, session.id, {
             role: 'assistant', content: finalText, turnId, status: 'done',
             ...(usedModel ? { model: usedModel } : {}),
             ...(needRequests.length ? { readRequests: needRequests, readState: 'pending', ...(needQuestion ? { readQuestion: needQuestion } : {}) } : {}),
             baseRevision: st.workspace.revision,
-          },
         })
         if (!sameProject()) return
         st.workspace = reply.workspace
@@ -666,13 +631,10 @@
           const artType = researchKind === 'gap' ? 'research_gap' : 'framework_compare'
           const artLabel = researchKind === 'gap' ? '研究缺口' : '理论框架比较'
           try {
-            const created = await api(`/projects/${pid}/assistant/artifacts`, {
-              method: 'POST',
-              body: {
+            const created = await createAssistantArtifactRequest(pid, {
                 sessionId: session.id, type: artType, title: `${artLabel} · ${text.slice(0, 28)}`,
                 payload: { kind: artType, question: text, answer: finalText, points: assistantV2ResearchPoints(finalText), model: usedModel ? usedModel.model : '', generatedAt: new Date().toISOString() },
                 baseRevision: st.workspace.revision,
-              },
             })
             if (!sameProject()) return
             st.workspace = created.workspace
@@ -790,7 +752,7 @@
         assistantV2State.object = object
       }
       assistantV2State.open = true
-      if (typeof closeAiPopover === 'function') { try { closeAiPopover() } catch { /* ignore */ } }
+      { try { closeAiPopover() } catch { /* ignore */ } }
       if (kind === 'section') assistantV2RunReport('section', { chapterId })
       else if (kind === 'outline') assistantV2RunReport('outline')
       else if (kind === 'manuscript') assistantV2RunReport('manuscript')
@@ -802,7 +764,7 @@
     async function assistantV2RunReport(kind, options = {}) {
       const st = assistantV2State
       if (!st.workspace || st.busy || !S.data.project) return
-      if (typeof requireModel === 'function' && !requireModel()) return
+      if (!requireModel()) return
       const object = assistantV2CurrentObject()
       let chapterId = ''
       if (kind === 'section') {
@@ -823,9 +785,7 @@
         if (!session) session = await assistantV2EnsureServerSession()
         if (!session) throw new Error('没有可用的助手会话')
         let r
-        if (kind === 'section') r = await api(`/projects/${pid}/chapters/${chapterId}/audit`, { method: 'POST', body: { provider: model.provider, model: model.model } })
-        else if (kind === 'outline') r = await api(`/projects/${pid}/outline/audit`, { method: 'POST', body: { provider: model.provider, model: model.model } })
-        else r = await api(`/projects/${pid}/audit`, { method: 'POST', body: { provider: model.provider, model: model.model } })
+        r = await assistantAuditRequest(kind, pid, chapterId, { provider: model.provider, model: model.model })
         const hit = kind === 'section' ? assistantV2ChapterHit(chapterId) : null
         const issues = Array.isArray(r && r.issues) ? r.issues.slice(0, 120) : []
         const payload = kind === 'section'
@@ -843,18 +803,13 @@
           : kind === 'outline'
             ? `大纲检查 · ${fmtTime(new Date().toISOString())}`
             : `全稿审读 · ${fmtTime(new Date().toISOString())}`
-        const created = await api(`/projects/${pid}/assistant/artifacts`, {
-          method: 'POST',
-          body: { sessionId: session.id, type: 'review_report', title, payload, base, items, baseRevision: st.workspace.revision },
-        })
+        const created = await createAssistantArtifactRequest(pid, { sessionId: session.id, type: 'review_report', title, payload, base, items, baseRevision: st.workspace.revision })
         st.workspace = created.workspace
         st.expandedArtifactId = created.artifact && created.artifact.id || ''
         if (options.recheckOf) {
           const old = st.workspace.artifacts.find(a => a.id === options.recheckOf)
           if (old && old.status !== 'stale') {
-            const patched = await api(`/projects/${pid}/assistant/artifacts/${options.recheckOf}`, {
-              method: 'PATCH', body: { status: 'stale', baseRevision: st.workspace.revision },
-            })
+            const patched = await patchAssistantArtifactRequest(pid, options.recheckOf, { status: 'stale', baseRevision: st.workspace.revision })
             st.workspace = patched.workspace
           }
         }
@@ -875,7 +830,7 @@
     async function assistantV2RemoveMemory(id) {
       if (!S.data.project) return
       try {
-        const r = await api(`/projects/${S.data.project.id}/assistant/memory/${id}`, { method: 'DELETE' })
+        const r = await deleteAssistantMemoryRequest(S.data.project.id, id)
         assistantV2State.memories = r && r.memory && Array.isArray(r.memory.items) ? r.memory.items : []
         render()
         toast('已删除这条项目约定；不会影响过去已保存的回答。')
@@ -884,7 +839,7 @@
     }
 
     function assistantV2EditMemoryDialog(item) {
-      if (typeof showModal !== 'function' || !S.data.project || !item) return
+      if (!S.data.project || !item) return
       const pid = S.data.project.id
       const kindSel = h('select', { class: 'wd-input', 'aria-label': '约定类型', dataset: { awMemoryEditKind: '1' } },
         ...Object.entries({ question: '核心研究问题', thesis: '中心论点', concept: '概念定义', term: '术语约定', counterargument: '反例及拟回应', constraint: '写作要求' })
@@ -897,7 +852,7 @@
         if (!text) { toast('项目约定内容不能为空', 'warn'); return }
         saveBtn.disabled = true
         try {
-          const r = await api(`/projects/${S.data.project.id}/assistant/memory/${item.id}`, { method: 'PATCH', body: { kind: kindSel.value, text } })
+          const r = await patchAssistantMemoryRequest(S.data.project.id, item.id, { kind: kindSel.value, text })
           assistantV2State.memories = r && r.memory && Array.isArray(r.memory.items) ? r.memory.items : assistantV2State.memories
           closeModal(true)
           closeModal(true)
@@ -921,7 +876,7 @@
     }
 
     function assistantV2OpenMemoryDialog() {
-      if (typeof showModal !== 'function' || !S.data.project) return
+      if (!S.data.project) return
       const pid = S.data.project.id
       const kindSel = h('select', { class: 'wd-input', 'aria-label': '约定类型' },
         ...Object.entries({ question: '核心研究问题', thesis: '中心论点', concept: '概念定义', term: '术语约定', counterargument: '反例及拟回应', constraint: '写作要求' })
@@ -953,10 +908,7 @@
           if (!text) { toast('先写一条项目约定', 'warn'); return }
           saveBtn.disabled = true
           try {
-            const r = await api(`/projects/${pid}/assistant/memory`, {
-              method: 'POST',
-              body: { kind: kindSel.value, text, source: { type: 'manual', label: String(sourceIn.value || '').trim() || '作者手动确认' } },
-            })
+            const r = await createAssistantMemoryRequest(pid, { kind: kindSel.value, text, source: { type: 'manual', label: String(sourceIn.value || '').trim() || '作者手动确认' } })
             assistantV2State.memories = r && r.memory && Array.isArray(r.memory.items) ? r.memory.items : []
             render()
             closeModal()
@@ -990,7 +942,7 @@
     }
 
     function assistantV2OpenReviewerResponseDialog() {
-      if (typeof showModal !== 'function' || !S.data.project) return
+      if (!S.data.project) return
       const area = h('textarea', {
         class: 'wd-input wd-form-textarea', rows: '8', maxlength: '16000', dataset: { awReviewerComments: '1' },
         placeholder: '粘贴审稿意见。一行一条；每行会成为一条回应任务。',
@@ -1007,13 +959,10 @@
             let session = assistantV2ActiveSession()
             if (!session) session = await assistantV2EnsureServerSession()
             if (!session) throw new Error('没有可用的助手会话')
-            const created = await api(`/projects/${S.data.project.id}/assistant/artifacts`, {
-              method: 'POST',
-              body: {
+            const created = await createAssistantArtifactRequest(S.data.project.id, {
                 sessionId: session.id, type: 'response_plan', title: `审稿回应 · ${tasks[0].text.slice(0, 22)}`,
                 payload: { kind: 'reviewer_response', comments: comments.slice(0, 16000), tasks, letter: '', model: '', generatedAt: '' },
                 baseRevision: assistantV2State.workspace.revision,
-              },
             })
             assistantV2State.workspace = created.workspace
             assistantV2State.expandedArtifactId = created.artifact && created.artifact.id || ''
@@ -1035,23 +984,17 @@
       const st = assistantV2State
       if (st.busy || !st.workspace || !art || !S.data.project) return
       if (!art.payload || art.payload.kind !== 'reviewer_response') return
-      if (typeof requireModel === 'function' && !requireModel()) return
+      if (!requireModel()) return
       const model = S.ui.model || {}
       st.busy = 'response'; st.error = ''; st.notice = ''
       render()
       try {
-        const r = await api(`/projects/${S.data.project.id}/assistant/reviewer-response`, {
-          method: 'POST',
-          body: { comments: art.payload.comments || '', tasks: art.payload.tasks || [], provider: model.provider, model: model.model },
-        })
+        const r = await assistantReviewerResponseRequest(S.data.project.id, { comments: art.payload.comments || '', tasks: art.payload.tasks || [], provider: model.provider, model: model.model })
         const letter = String(r && r.text || '').trim()
         if (!letter) throw new Error('模型没有返回可用的回应稿')
-        const patched = await api(`/projects/${S.data.project.id}/assistant/artifacts/${art.id}`, {
-          method: 'PATCH',
-          body: {
+        const patched = await patchAssistantArtifactRequest(S.data.project.id, art.id, {
             payload: { ...art.payload, letter, model: r.model || '', generatedAt: r.generatedAt || new Date().toISOString() },
             baseRevision: st.workspace.revision,
-          },
         })
         st.workspace = patched.workspace
         st.expandedArtifactId = art.id
@@ -1076,10 +1019,7 @@
       st.busy = 'responseTask'; st.error = ''; st.notice = ''
       render()
       try {
-        const r = await api(`/projects/${S.data.project.id}/assistant/artifacts/${art.id}`, {
-          method: 'PATCH',
-          body: { payload: { ...art.payload, tasks: nextTasks }, baseRevision: st.workspace.revision },
-        })
+        const r = await patchAssistantArtifactRequest(S.data.project.id, art.id, { payload: { ...art.payload, tasks: nextTasks }, baseRevision: st.workspace.revision })
         st.workspace = r.workspace
         st.notice = nextStatus === 'done' ? '已把这条审稿任务标为「已完成」；只是任务状态，不改正文，也不代表修改已实际完成。'
           : '已把这条审稿任务恢复为「待处理」。'
@@ -1093,7 +1033,7 @@
     }
 
     function assistantV2OpenWebSearchDialog() {
-      if (typeof showModal !== 'function' || !S.data.project) return
+      if (!S.data.project) return
       const pid = S.data.project.id
       const qIn = h('input', { class: 'wd-input', type: 'search', placeholder: '输入要检索的关键词（最多 200 字）', maxlength: '200', dataset: { awWebQuery: '1' }, 'aria-label': '外部检索关键词' })
       const resultBox = h('div', { class: 'wd-aw-web-results' })
@@ -1104,9 +1044,9 @@
         searchBtn.disabled = true
         resultBox.replaceChildren(h('div', { class: 'wd-aw-muted' }, '正在检索…（只发送关键词，不发送正文或笔记）'))
         try {
-          const r = await api(`/projects/${pid}/assistant/web-search`, { method: 'POST', body: { query: q } })
+          const r = await assistantWebSearchRequest(pid, q)
           results = Array.isArray(r && r.results) ? r.results : []
-          lastWebQuery = String(r && r.query || q)
+          S.transient.lastWebQuery = String(r && r.query || q)
           const rows = results.map((it, i) => h('label', { class: 'wd-aw-web-result', dataset: { awWebResult: String(i) } },
             h('input', { type: 'checkbox', checked: true, dataset: { awWebResultCk: String(i) } }),
             h('span', null,
@@ -1123,12 +1063,9 @@
                 let session = assistantV2ActiveSession()
                 if (!session) session = await assistantV2EnsureServerSession()
                 if (!session) throw new Error('没有可用的助手会话')
-                const created = await api(`/projects/${pid}/assistant/artifacts`, {
-                  method: 'POST',
-                  body: { sessionId: session.id, type: 'web_search', title: `外部检索 · ${lastWebQuery.slice(0, 28)}`,
-                    payload: { kind: 'web_search', query: lastWebQuery, provider: 'bing-rss', results: chosen, generatedAt: new Date().toISOString() },
-                    baseRevision: assistantV2State.workspace.revision },
-                })
+                const created = await createAssistantArtifactRequest(pid, { sessionId: session.id, type: 'web_search', title: `外部检索 · ${S.transient.lastWebQuery.slice(0, 28)}`,
+                    payload: { kind: 'web_search', query: S.transient.lastWebQuery, provider: 'bing-rss', results: chosen, generatedAt: new Date().toISOString() },
+                    baseRevision: assistantV2State.workspace.revision })
                 assistantV2State.workspace = created.workspace
                 assistantV2State.expandedArtifactId = created.artifact ? created.artifact.id : ''
                 assistantV2State.notice = '已把所选网页线索保存为外部检索成果（只作线索，不是证据，未改动正文）。'
@@ -1168,7 +1105,6 @@
       )
     }
 
-    let lastWebQuery = ''
 
     function assistantV2ResearchPoints(text) {
       return String(text || '').split(/\r?\n/).map(s => s.replace(/^\s*(?:[-*·•]|\d+[.)、])\s*/, '').trim()).filter(s => s.length >= 4).slice(0, 40)
@@ -1205,9 +1141,7 @@
       st.busy = 'review'; st.error = ''; st.notice = ''
       render()
       try {
-        const r = await api(`/projects/${S.data.project.id}/assistant/artifacts/${art.id}/review-item`, {
-          method: 'POST', body: { itemId: item.id, status, baseRevision: st.workspace.revision },
-        })
+        const r = await assistantReviewItemRequest(S.data.project.id, art.id, { itemId: item.id, status, baseRevision: st.workspace.revision })
         st.workspace = r.workspace
         st.notice = status === 'accepted' ? '已把这条审阅标记为「接受」；不会自动改正文。'
           : status === 'rejected' ? '已把这条审阅标记为「忽略」。' : '已把这条审阅恢复为「待处理」。'
@@ -1247,7 +1181,7 @@
       if (draft.slice(issue.start, issue.end) !== issue.quote) {
         toast('原文已变化，请先点「重查」，再为新的审阅生成改写提案', 'warn'); return
       }
-      if (typeof requireModel === 'function' && !requireModel()) return
+      if (!requireModel()) return
       const pid = S.data.project.id
       const model = S.ui.model || {}
       st.busy = 'revise'; st.error = ''; st.notice = ''
@@ -1256,21 +1190,16 @@
         let session = assistantV2ActiveSession()
         if (!session) session = await assistantV2EnsureServerSession()
         if (!session) throw new Error('没有可用的助手会话')
-        const r = await api(`/projects/${pid}/revise`, {
-          method: 'POST',
-          body: {
+        const r = await reviseRequest(pid, {
             selection: issue.quote, instruction: issue.suggestion || issue.problem || '请在不改变原意的前提下改写这一句',
             chapterTitle: hit.node.title || '', contextBefore: draft.slice(Math.max(0, issue.start - 60), issue.start),
             contextAfter: draft.slice(issue.end, issue.end + 60), provider: model.provider, model: model.model, stream: false,
-          },
         })
         const after = String(r && r.text || '').trim()
         if (!after) throw new Error('模型没有返回改写文本')
         const anchor = assistantV2TextAnchor(draft, issue.start, issue.end)
         if (!anchor) throw new Error('原句锚点已失效，请重查')
-        const created = await api(`/projects/${pid}/assistant/artifacts`, {
-          method: 'POST',
-          body: {
+        const created = await createAssistantArtifactRequest(pid, {
             sessionId: session.id, type: 'revision_proposal', title: `改写提案 · ${issue.quote.slice(0, 16)}`,
             base: { kind: 'text_revision', fingerprint: chapterHash(hit.node), chapterId },
             payload: { kind: 'text_revision', chapterId, chapterTitle: hit.node.title || '', sourceArtifactId: art.id, sourceIssueIndex: issueIndex },
@@ -1279,7 +1208,6 @@
               reason: issue.suggestion || issue.problem || '', target: { documentType: 'chapterDraft', documentId: chapterId, anchor },
             }],
             baseRevision: st.workspace.revision,
-          },
         })
         st.workspace = created.workspace
         st.expandedArtifactId = created.artifact && created.artifact.id || ''
@@ -1310,9 +1238,7 @@
         let session = assistantV2ActiveSession()
         if (!session) session = await assistantV2EnsureServerSession()
         if (!session) throw new Error('没有可用的助手会话')
-        const created = await api(`/projects/${S.data.project.id}/assistant/artifacts`, {
-          method: 'POST',
-          body: {
+        const created = await createAssistantArtifactRequest(S.data.project.id, {
             sessionId: session.id, type: 'revision_proposal', title: `规划写入提案 · ${hit.node.title || '章节'}`,
             base: { kind: 'plan_append', fingerprint: baseHash, chapterId },
             payload: { kind: 'plan_append', chapterId, chapterTitle: hit.node.title || '', sourceArtifactId: art.id },
@@ -1322,7 +1248,6 @@
               target: { documentType: 'chapterPlan', documentId: chapterId, anchor: { mode: 'append', baseHash } },
             }],
             baseRevision: st.workspace.revision,
-          },
         })
         st.workspace = created.workspace
         st.expandedArtifactId = created.artifact && created.artifact.id || ''
@@ -1355,14 +1280,12 @@
       st.busy = 'writeback'; st.error = ''; st.notice = ''
       render()
       try {
-        const r = await api(`/projects/${S.data.project.id}/assistant/artifacts/${art.id}/apply`, {
-          method: 'POST', body: { requestId, itemIds: requested, baseRevision: st.workspace.revision },
-        })
+        const r = await applyAssistantArtifactRequest(S.data.project.id, art.id, { requestId, itemIds: requested, baseRevision: st.workspace.revision })
         st.workspace = r.workspace
-        if (Array.isArray(r.chapters)) S.data.outline = r.chapters
+        if (Array.isArray(r.chapters)) setOutlineData(r.chapters)
         if (typeof r.outlineRevision === 'number') S.data.outlineRevision = r.outlineRevision
-        if (typeof markOutlineSynced === 'function') markOutlineSynced()
-        if (typeof refreshChapterView === 'function') refreshChapterView()
+        markOutlineSynced()
+        refreshChapterView()
         st.expandedArtifactId = art.id
         st.notice = `已应用 ${requested.length} 条修改到${isPlan ? '章节规划' : '正文'}，并创建了应用前版本快照。可在本成果卡「撤销应用」或版本历史里恢复。`
       } catch (e) {
@@ -1391,14 +1314,12 @@
       st.busy = 'undo'; st.error = ''; st.notice = ''
       render()
       try {
-        const r = await api(`/projects/${S.data.project.id}/assistant/artifacts/${art.id}/undo`, {
-          method: 'POST', body: { requestId, baseRevision: st.workspace.revision },
-        })
+        const r = await undoAssistantArtifactRequest(S.data.project.id, art.id, { requestId, baseRevision: st.workspace.revision })
         st.workspace = r.workspace
-        if (Array.isArray(r.chapters)) S.data.outline = r.chapters
+        if (Array.isArray(r.chapters)) setOutlineData(r.chapters)
         if (typeof r.outlineRevision === 'number') S.data.outlineRevision = r.outlineRevision
-        if (typeof markOutlineSynced === 'function') markOutlineSynced()
-        if (typeof refreshChapterView === 'function') refreshChapterView()
+        markOutlineSynced()
+        refreshChapterView()
         st.expandedArtifactId = art.id
         st.notice = '已撤销写回并恢复到应用前快照；受影响条目回到「待处理」，仍可再次审阅。'
       } catch (e) {
@@ -1413,7 +1334,7 @@
     async function assistantV2RunPlan() {
       const st = assistantV2State
       if (!st.workspace || st.busy || !S.data.project) return
-      if (typeof requireModel === 'function' && !requireModel()) return
+      if (!requireModel()) return
       const object = assistantV2CurrentObject()
       const chapterId = assistantV2ObjectChapterId(object)
       if (!chapterId) { toast('先选择一节，再生成章节规划', 'warn'); return }
@@ -1426,17 +1347,14 @@
         let session = assistantV2ActiveSession()
         if (!session) session = await assistantV2EnsureServerSession()
         if (!session) throw new Error('没有可用的助手会话')
-        const r = await api(`/projects/${pid}/chapters/${chapterId}/plan`, { method: 'POST', body: { provider: model.provider, model: model.model } })
+        const r = await planChapterRequest(pid, chapterId, { provider: model.provider, model: model.model })
         const text = String(r && r.text || '')
         if (!text.trim()) throw new Error('模型没有返回可用的规划文本')
         const title = `章节规划 · ${hit ? (hit.node.title || '未命名章节') : '章节'}`
-        const created = await api(`/projects/${pid}/assistant/artifacts`, {
-          method: 'POST',
-          body: {
+        const created = await createAssistantArtifactRequest(pid, {
             sessionId: session.id, type: 'structure_proposal', title,
             payload: { kind: 'chapter_plan', chapterId, chapterTitle: hit ? (hit.node.title || '') : '', text: text.slice(0, 100000), wordCount: r.wordCount || 0, context: r.context || {}, model: r.model || '', generatedAt: r.generatedAt || '' },
             baseRevision: st.workspace.revision,
-          },
         })
         st.workspace = created.workspace
         st.expandedArtifactId = created.artifact && created.artifact.id || ''
@@ -1465,7 +1383,7 @@
       const omitted = ref && ref.included === false
       const pinnedOrigin = !!ref && ref.origin === 'pin'
       const canLocate = ref && ['chapter', 'plan', 'outline', 'note', 'annotation', 'ref', 'refFulltext'].includes(ref.sourceType)
-      const previewable = ref && typeof materialPeekPreviewable === 'function' && materialPeekPreviewable(ref)
+      const previewable = ref && materialPeekPreviewable(ref)
       const titleText = (ref && (ref.title || ref.sourceId)) || '未命名来源'
       const titleNode = previewable
         ? h('button', {
@@ -1515,12 +1433,12 @@
       }
       try {
         if (ref.sourceType === 'note' || ref.sourceType === 'annotation') {
-          if (typeof openNoteModal === 'function') await openNoteModal(ref.sourceId)
+          await openNoteModal(ref.sourceId)
           return
         }
         if (ref.sourceType === 'ref') {
-          if (S.ui.mode !== 'library' && typeof setSeg === 'function') setSeg('inbox')
-          if (typeof openLibDetail === 'function') await openLibDetail('ref', ref.sourceId)
+          if (S.ui.mode !== 'library') setSeg('inbox')
+          await openLibDetail('ref', ref.sourceId)
           return
         }
         if (ref.sourceType === 'refFulltext') {
@@ -1532,8 +1450,8 @@
             || (Array.isArray(r.attachments) && r.attachments.some(a => a && String(a.key || '') === attKey))
           ))
           if (!hitRef) { toast('这条旧全文引用对应的文献已不在文献池里', 'warn'); return }
-          if (S.ui.mode !== 'library' && typeof setSeg === 'function') setSeg('inbox')
-          if (typeof openLibDetail === 'function') await openLibDetail('ref', hitRef.key)
+          if (S.ui.mode !== 'library') setSeg('inbox')
+          await openLibDetail('ref', hitRef.key)
           return
         }
         if (ref.sourceType === 'fileChunk') {
@@ -1544,16 +1462,16 @@
         if (!hit) { toast('这条参考对应的原文已不存在', 'warn'); return }
         if (ref.sourceType === 'chapter') {
           // 正文引用：跳到这一节，并在富文本里真正选中引用片段（旧实现只设 transient.sel，③ 富文本没有 textarea 看不见，用户只看到画面跳一下）
-          try { if (typeof expandAncestors === 'function') expandAncestors(ref.sourceId) } catch { /* ignore */ }
+          try { expandAncestors(ref.sourceId) } catch { /* ignore */ }
           if (S.ui.mode === 'body') {
-            if (typeof bodyJumpTo === 'function') bodyJumpTo(ref.sourceId)
+            bodyJumpTo(ref.sourceId)
           } else {
             S.ui.selectedChapterId = ref.sourceId
             S.transient.peek = null
             S.transient.sel = null
             S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
-            if (typeof currentSeg === 'function' && currentSeg() !== 'draft' && typeof setSeg === 'function') setSeg('draft')
-            else if (typeof refreshChapterView === 'function') refreshChapterView()
+            if (currentSeg() !== 'draft') setSeg('draft')
+            else refreshChapterView()
           }
           const offs = assistantV2RefOffsets(ref)
           const draft = String(hit.node.draft || '')
@@ -1569,21 +1487,17 @@
           setTimeout(() => {
             let ok = false
             let hasEditor = false
-            try { hasEditor = !!(typeof richChapterEditors !== 'undefined' && richChapterEditors && typeof richChapterEditors.get === 'function' && richChapterEditors.get(ref.sourceId)) } catch { /* ignore */ }
+            try { hasEditor = !!(S.transient.richChapterEditors && S.transient.richChapterEditors.get && S.transient.richChapterEditors.get(ref.sourceId)) } catch { /* ignore */ }
             try {
               for (const nd of needles) {
-                if (typeof quickJumpRevealInEditor === 'function' && quickJumpRevealInEditor(ref.sourceId, nd)) { ok = true; break }
+                if (quickJumpRevealInEditor(ref.sourceId, nd)) { ok = true; break }
               }
             } catch { /* ignore */ }
             if (!ok && hasEditor) { try { toast('已跳到这一节，但没在正文里找到引用片段（正文可能已修改）', 'warn') } catch { /* ignore */ } }
           }, 180)
           return
         }
-        if (typeof jumpToXrefTarget === 'function') jumpToXrefTarget(ref.sourceId, ref.title || '')
-        else {
-          S.ui.selectedChapterId = ref.sourceId
-          if (S.ui.mode !== 'draft' && typeof setSeg === 'function') setSeg('draft')
-        }
+        jumpToXrefTarget(ref.sourceId, ref.title || '')
       } catch (e) {
         toast('定位原文失败：' + ((e && e.message) || String(e)), 'err')
       }
@@ -1879,13 +1793,12 @@
       const title = `助手回答 · ${assistantV2ObjectLabel(obj)} · ${stamp}`.slice(0, 80)
       const content = (q ? `【问】\n${q}\n\n` : '') + `【答】\n${msg.content}`
       try {
-        const r = await api(`/projects/${S.data.project.id}/notes`, { method: 'POST', body: {
+        const r = await createNoteRequest(S.data.project.id, {
           title, content, kind: 'ai-chat', tags: ['AI 对话'],
           source: { kind: 'ai-chat', scope: { mode: 'workspace', range: obj.kind }, contextRefs: [], model: (msg.model && msg.model.model) || (S.ui.model && S.ui.model.model) || '', savedAt: now.toISOString() },
-        } })
+        })
         if (r && r.note) {
-          if (!Array.isArray(S.data.notes)) S.data.notes = []
-          if (!S.data.notes.some(n => n.id === r.note.id)) S.data.notes.push(r.note)
+          addNoteSummary(r.note)
           toast('已存为笔记（收件箱）')
         }
       } catch (e) { toast('存为笔记失败：' + ((e && e.message) || String(e)), 'err') }
@@ -1908,9 +1821,9 @@
       if (!isUser && Array.isArray(msg.readRequests) && msg.readRequests.length) body.push(assistantV2ReadCard(msg))
       // B3：消息操作行——助手回答：复制 / 存笔记；对话详情（editable）里用户与助手消息都可 编辑 / 删除
       const metaBits = []
-      if (msg.editedAt) metaBits.push('已编辑 ' + (typeof fmtTime === 'function' ? fmtTime(msg.editedAt) : ''))
+      if (msg.editedAt) metaBits.push('已编辑 ' + (fmtTime(msg.editedAt)))
       if (msg.model && msg.model.model) metaBits.push(String(msg.model.model))
-      if (msg.at && typeof fmtTime === 'function') metaBits.push(fmtTime(msg.at))
+      if (msg.at) metaBits.push(fmtTime(msg.at))
       const meta = metaBits.filter(Boolean).join(' · ')
       const showActions = editable || (!isUser && msg.content && !msg.error)
       if (showActions && String(msg.content || '').trim()) {
@@ -1933,7 +1846,7 @@
       const kindLabel = ASSISTANT_V2_READ_KIND_LABELS[kind] || kind || '材料'
       let title = ''
       if (kind === 'chapter' || kind === 'plan') {
-        const hit = (typeof flattenOutline === 'function' ? flattenOutline(S.data.outline || []) : []).find(x => x && x.node && x.node.id === id)
+        const hit = (flattenOutline(S.data.outline || [])).find(x => x && x.node && x.node.id === id)
         title = hit && hit.node ? String(hit.node.title || '') : ''
       } else if (kind === 'note' || kind === 'annotation') {
         const n = (S.data.notes || []).find(x => x && x.id === id)
@@ -2013,7 +1926,7 @@
       if (msg.readState && msg.readState !== 'pending') return false
       const pid = S.data.project.id
       try {
-        const r = await api(`/projects/${pid}/assistant/sessions/${session.id}/messages/${msg.id}`, { method: 'PATCH', body: { readState: 'dismissed' } })
+        const r = await patchAssistantMessageRequest(pid, session.id, msg.id, { readState: 'dismissed' })
         if (!S.data.project || S.data.project.id !== pid || st.projectId !== pid) return false
         if (r && r.workspace) st.workspace = r.workspace
         render()
@@ -2032,13 +1945,13 @@
       if (msg.readState && msg.readState !== 'pending') return false
       const requests = Array.isArray(msg.readRequests) ? msg.readRequests : []
       if (!requests.length) return false
-      if (typeof requireModel === 'function' && !requireModel()) return false
+      if (!requireModel()) return false
       const pid = S.data.project.id
       const sameProject = () => S.data.project && S.data.project.id === pid && st.projectId === pid
       const markDone = async () => {
         if (!msg.id) return
         try {
-          const patched = await api(`/projects/${pid}/assistant/sessions/${session.id}/messages/${msg.id}`, { method: 'PATCH', body: { readState: 'done' } })
+          const patched = await patchAssistantMessageRequest(pid, session.id, msg.id, { readState: 'done' })
           if (!sameProject()) return
           if (patched && patched.workspace) st.workspace = patched.workspace
         } catch { /* ignore：阅读接口本身只读无损 */ }
@@ -2053,7 +1966,7 @@
         //    自动读取：等 /assistant/read 成功后再标 done，读取失败时原「阅读申请」卡原样保留，可手动允许
         if (!auto) { await markDone(); marked = true; if (!sameProject()) return false }
         // 2) 读取申请的材料（服务端按 kind 限额、校验存在性；总 ≤8000 字，超出标 omitted）
-        const rd = await api(`/projects/${pid}/assistant/read`, { method: 'POST', body: { requests } })
+        const rd = await assistantReadRequest(pid, requests)
         if (!sameProject()) return false
         const refs = Array.isArray(rd && rd.references) ? rd.references : []
         const included = refs.filter(r => r && r.included === true)
@@ -2070,7 +1983,7 @@
         let needQuestion = ''
         const ctl = new AbortController()
         st.controller = ctl
-        await postSse(`/projects/${pid}/assistant/chat`, payload, ctl.signal, evt => {
+        await streamAssistantChatRequest(pid, payload, ctl.signal, evt => {
           if (!evt || !evt.type) return
           if (evt.type === 'delta') { st.streamingText += String(evt.text || ''); assistantV2PaintLive() }
           else if (evt.type === 'done') {
@@ -2084,14 +1997,11 @@
         if (st.error) throw new Error(st.error)
         if (!gotDone) { gotDone = true; finalText = st.streamingText || '（没有收到回答）' }
         const turnId = msg.turnId || (msg.turn && msg.turn.id) || ''
-        const reply = await api(`/projects/${pid}/assistant/sessions/${session.id}/messages`, {
-          method: 'POST',
-          body: {
+        const reply = await postAssistantMessageRequest(pid, session.id, {
             role: 'assistant', content: finalText, turnId, status: 'done', origin: 'read', refs,
             ...(usedModel ? { model: usedModel } : {}),
             ...(needRequests.length ? { readRequests: needRequests, readState: 'pending', ...(needQuestion ? { readQuestion: needQuestion } : {}) } : {}),
             baseRevision: st.workspace.revision,
-          },
         })
         if (!sameProject()) return false
         st.workspace = reply.workspace
@@ -2165,7 +2075,7 @@
       all.push({ id: 'gap', label: '研究缺口', onClick: () => assistantV2ResearchPrompt('gap'), disabled: busy })
       all.push({ id: 'framework', label: '理论框架比较', onClick: () => assistantV2ResearchPrompt('framework'), disabled: busy })
       all.push({ id: 'web-search', label: '外部网页检索', onClick: () => assistantV2OpenWebSearchDialog(), disabled: busy })
-      const step = typeof currentSeg === 'function' ? currentSeg() : 'draft'
+      const step = currentSeg()
       const order = ASSISTANT_V2_STEP_TASKS[step] || []
       const stepOrdered = all.filter(t => order.includes(t.id)).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
       const primaryIds = new Set(stepOrdered.slice(0, 2).map(t => t.id))
@@ -2200,7 +2110,7 @@
 
     /** 空会话时的步骤化提问示例：点一下填入输入框，可再编辑。 */
     function assistantV2SuggestionButtons() {
-      const step = typeof currentSeg === 'function' ? currentSeg() : 'draft'
+      const step = currentSeg()
       const list = ASSISTANT_V2_STEP_SUGGESTIONS[step] || []
       return list.map((text, i) => h('button', {
         class: 'wd-aw-suggest', type: 'button', dataset: { awSuggest: String(i) },
@@ -2271,7 +2181,7 @@
         for (const o of objectOptions) objectSel.appendChild(h('option', { value: o.value }, o.label))
         objectSel.value = assistantV2ObjectValue(object)
         // 切了写作步骤之后对象可能还停在上一节 / 全文：给一个一键「用当前」，把本次对象设为当前步骤的默认。
-        const defObj = typeof assistantV2DefaultObject === 'function' ? assistantV2DefaultObject() : null
+        const defObj = assistantV2DefaultObject()
         const followBtn = defObj && assistantV2ObjectValue(defObj) !== assistantV2ObjectValue(object)
           ? h('button', {
               class: 'wd-iconbtn wd-aw-object-follow', type: 'button', dataset: { awObjectFollow: '1' },
@@ -2345,12 +2255,12 @@
         class: 'wd-aw-resize', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': '拖动调整助手面板宽度',
         title: '拖动调整助手面板宽度（340–920px）；双击恢复默认 420px', tabindex: '0', dataset: { awResize: '1' },
         onPointerdown: e => startAiOverlayResize(e),
-        onDblclick: () => { if (typeof applyAiOverlayWidth === 'function') applyAiOverlayWidth(resizeHandle, ASSISTANT_PANE_LIMITS.def) },
+        onDblclick: () => { applyAiOverlayWidth(resizeHandle, ASSISTANT_PANE_LIMITS.def) },
         onKeydown: e => onAiOverlayHandleKey(e, resizeHandle),
       }) : null
       const sheetProps = { class: 'wd-aw-sheet', role: 'dialog', 'aria-label': '助手工作区', 'aria-modal': 'false' }
       // 覆盖层宽度走 aiWidth 偏好（与停靠形态共用）；< 640px 时不写 inline 宽度，交给 CSS 的 100vw
-      if (overlayForm && (typeof aiOverlayEditable !== 'function' || aiOverlayEditable())) sheetProps.style = { width: aiOverlayWidthPx() + 'px' }
+      if (overlayForm && (aiOverlayEditable())) sheetProps.style = { width: aiOverlayWidthPx() + 'px' }
       return h('aside', sheetProps, resizeHandle, ...body)
     }
 
@@ -2411,9 +2321,7 @@
       st.busy = 'evidence'; st.error = ''; st.notice = ''
       render()
       try {
-        const created = await api(`/projects/${pid}/assistant/artifacts`, {
-          method: 'POST',
-          body: {
+        const created = await createAssistantArtifactRequest(pid, {
             sessionId: session.id, type: 'evidence_table',
             title: `证据表 · ${question.replace(/\s+/g, ' ').slice(0, 24)}`,
             payload: {
@@ -2427,7 +2335,6 @@
               budget: receipt ? receipt.budget : null,
             },
             baseRevision: st.workspace.revision,
-          },
         })
         st.workspace = created.workspace
         st.expandedArtifactId = created.artifact && created.artifact.id || ''
@@ -2469,10 +2376,7 @@
       if (!session || st.busy || !S.data.project || !st.workspace) return false
       const pid = S.data.project.id
       try {
-        const r = await api(`/projects/${pid}/assistant/sessions/${session.id}`, {
-          method: 'PATCH',
-          body: { pins, baseRevision: st.workspace.revision },
-        })
+        const r = await updateAssistantSessionRequest(pid, session.id, { pins, baseRevision: st.workspace.revision })
         if (!S.data.project || S.data.project.id !== pid || st.projectId !== pid) return false
         if (r && r.workspace) st.workspace = r.workspace
         render()
@@ -2555,8 +2459,8 @@
         out.push({ sourceType: type, sourceId: String(id), title: String(title || '未命名'), locator: '', hint: hint || '' })
       }
       const nodes = S.data.outline || []
-      const flat = typeof flattenOutline === 'function' ? flattenOutline(nodes) : []
-      const nums = typeof numberingOf === 'function' ? numberingOf(nodes) : new Map()
+      const flat = flattenOutline(nodes)
+      const nums = numberingOf(nodes)
       for (const item of flat) {
         const node = item && item.node
         if (!node || !node.id) continue
@@ -2578,7 +2482,7 @@
     }
 
     function assistantV2OpenPinPicker() {
-      if (typeof showModal !== 'function' || !S.data.project) return
+      if (!S.data.project) return
       const session = assistantV2ActiveSession()
       if (!session) { toast('先发一个问题或新建会话，再钉住参考', 'warn'); return }
       const existing = new Set(assistantV2PinList(session).map(assistantV2PinKey))

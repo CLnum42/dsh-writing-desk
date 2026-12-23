@@ -93,7 +93,7 @@
       ensureTimeThemeWatch()
       if (themeObserver) return
       try {
-        themeObserver = new MutationObserver(() => { try { applyHostTheme() } catch { /* ignore */ } try { if (typeof applyAppearance === 'function') applyAppearance() } catch { /* ignore */ } })
+        themeObserver = new MutationObserver(() => { try { applyHostTheme() } catch { /* ignore */ } try { applyAppearance() } catch { /* ignore */ } })
         themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] })
       } catch { themeObserver = null }
       const mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)')
@@ -162,7 +162,7 @@
     /** #8 界面密度：把偏好写到根节点 data-density（CSS 层只收紧间距/控件高度，不改内容与排版 token）。 */
     function applyDensityDom() {
       if (!rootEl || !rootEl.getAttribute) return
-      const mode = (typeof appPref === 'function' && appPref('uiDensity', 'comfortable') === 'compact') ? 'compact' : 'comfortable'
+      const mode = (appPref('uiDensity', 'comfortable') === 'compact') ? 'compact' : 'comfortable'
       if (rootEl.getAttribute('data-density') !== mode) rootEl.setAttribute('data-density', mode)
     }
 
@@ -260,8 +260,8 @@
         if (applyWidthBudget()) render()
         else if (typeof assistantV2State !== 'undefined' && assistantV2State.open) render()
         // 宽度变化会改变正文折行：镜像层（引用胶囊 / 段落槽标记）需要重新对齐
-        else if (S.ui.mode === 'body' && typeof refreshBodyMirrors === 'function') refreshBodyMirrors()
-        else if (typeof scheduleMirrorRefresh === 'function') scheduleMirrorRefresh()
+        else if (S.ui.mode === 'body') refreshBodyMirrors()
+        else scheduleMirrorRefresh()
       }, 150)
     }
 
@@ -327,23 +327,23 @@
         dispose() {
           disposed = true
           // 先关掉可能挂载在 body 上的弹层（注释卡片内可能有未提交的编辑，关闭时按正常路径落盘）
-          try { if (typeof closeRichCommentPopover === 'function') closeRichCommentPopover() } catch { /* ignore */ }
-          try { if (typeof closeCommentCitationPicker === 'function') closeCommentCitationPicker() } catch { /* ignore */ }
-          try { if (typeof closeRichCitePicker === 'function') closeRichCitePicker() } catch { /* ignore */ }
-          try { if (typeof closeTableMenu === 'function') closeTableMenu() } catch { /* ignore */ }
-          try { if (typeof closeSelToolbar === 'function') closeSelToolbar() } catch { /* ignore */ }
-          try { if (typeof closeAiPopover === 'function') closeAiPopover() } catch { /* ignore */ }
-          try { if (typeof closeCitePicker === 'function') closeCitePicker() } catch { /* ignore */ }
-          try { if (typeof closeMenus === 'function') closeMenus() } catch { /* ignore */ }
+          try { closeRichCommentPopover() } catch { /* ignore */ }
+          try { closeCommentCitationPicker() } catch { /* ignore */ }
+          try { closeRichCitePicker() } catch { /* ignore */ }
+          try { closeTableMenu() } catch { /* ignore */ }
+          try { closeSelToolbar() } catch { /* ignore */ }
+          try { closeAiPopover() } catch { /* ignore */ }
+          try { closeCitePicker() } catch { /* ignore */ }
+          try { closeMenus() } catch { /* ignore */ }
           try { emergencyBackupPending() } catch { /* ignore */ }
           try { if (saveDirty) flushSave() } catch { /* ignore */ }
           // 销毁 ProseMirror 实例并清掉跨挂载的模块级缓存，避免重新挂载后编辑器句柄 / 占位高度残留
-          try { if (typeof destroyRichEditors === 'function') destroyRichEditors(rootEl || undefined) } catch { /* ignore */ }
-          try { if (typeof resetRichChapterRuntime === 'function') resetRichChapterRuntime() } catch { /* ignore */ }
-          try { if (typeof resetBodyRuntime === 'function') resetBodyRuntime() } catch { /* ignore */ }
-          try { if (typeof resetLibDetail === 'function') resetLibDetail() } catch { /* ignore */ }
-          try { if (typeof resetNoteSearch === 'function') resetNoteSearch() } catch { /* ignore */ }
-          try { if (typeof resetRichMediaBlobCache === 'function') resetRichMediaBlobCache('') } catch { /* ignore */ }
+          try { destroyRichEditors(rootEl || undefined) } catch { /* ignore */ }
+          try { resetRichChapterRuntime() } catch { /* ignore */ }
+          try { resetBodyRuntime() } catch { /* ignore */ }
+          try { resetLibDetail() } catch { /* ignore */ }
+          try { resetNoteSearch() } catch { /* ignore */ }
+          try { resetRichMediaBlobCache('') } catch { /* ignore */ }
           clearWordCountCache()
           if (accentObserver) { try { accentObserver.disconnect() } catch { /* ignore */ } accentObserver = null }
           if (themeObserver) { try { themeObserver.disconnect() } catch { /* ignore */ } themeObserver = null }
@@ -356,7 +356,7 @@
           if (resizeObserver) { try { resizeObserver.disconnect() } catch { /* ignore */ } resizeObserver = null }
           releaseHostSidebarIfNeeded()
           clearTimeout(resizeTimer)
-          if (historyEsc) { document.removeEventListener('keydown', historyEsc, true); historyEsc = null }
+          if (S.transient.historyEsc) { document.removeEventListener('keydown', S.transient.historyEsc, true); S.transient.historyEsc = null }
           clearTimeout(saveTimer)
           saveTimer = null
           clearTimeout(toastTimer)

@@ -8,13 +8,11 @@
      * 对话历史按项目存 ai-threads.json（每个 scope 一条线程）；同时仍保留内存线程池，
      * 右栏与抽屉共享。关闭「AI 对话历史随项目保存」后只在当前会话内存保留。 */
 
-    let aiChatMode = 'chapter'   // 右栏停靠页签模式：'chapter' | 'notes'
     /** 统一线程池：抽屉与右栏停靠页签共用同一份会话（同 scope key 即同一条线程）。 */
-    const aiThreads = new Map()
-    const aiChatThreads = aiThreads
-    const aiDrawerThreads = aiThreads
+    const aiChatThreads = S.cache.aiThreads
+    const aiDrawerThreads = S.cache.aiThreads
 
-    function aiChatModeNow() { return aiChatMode === 'notes' ? 'notes' : 'chapter' }
+    function aiChatModeNow() { return S.ui.aiChatMode === 'notes' ? 'notes' : 'chapter' }
 
     function aiProjectId() { return S.data.project ? S.data.project.id : '' }
 
@@ -44,33 +42,29 @@
       }
     }
 
-    const aiThreadSaveChains = new Map()
-    let aiHistorySaveWarned = false
 
     /** 串行保存当前线程（空消息数组即删除）；失败只提示一次，不打断已完成的回答。 */
     function aiPersistThread(pid, key, thread) {
       if (!pid || !key) return Promise.resolve()
-      if (typeof appPref === 'function' && appPref('aiRetainChats', true) === false) return Promise.resolve()
+      if (appPref('aiRetainChats', true) === false) return Promise.resolve()
       const snapshot = aiThreadPersistSnapshot(thread)
-      const prior = aiThreadSaveChains.get(key) || Promise.resolve()
-      const next = prior.catch(() => {}).then(() => api(`/projects/${pid}/assistant/threads`, {
-        method: 'PUT', body: { key, ...snapshot },
-      })).then(() => { aiHistorySaveWarned = false }).catch(err => {
-        if (!aiHistorySaveWarned) {
-          aiHistorySaveWarned = true
+      const prior = S.cache.aiThreadSaveChains.get(key) || Promise.resolve()
+      const next = prior.catch(() => {}).then(() => saveAssistantThreadRequest(pid, key, snapshot)).then(() => { S.transient.aiHistorySaveWarned = false }).catch(err => {
+        if (!S.transient.aiHistorySaveWarned) {
+          S.transient.aiHistorySaveWarned = true
           try { toast('AI 对话历史保存失败：' + ((err && err.message) || '未知错误'), 'warn') } catch { /* ignore */ }
         }
       })
-      aiThreadSaveChains.set(key, next)
-      next.finally(() => { if (aiThreadSaveChains.get(key) === next) aiThreadSaveChains.delete(key) })
+      S.cache.aiThreadSaveChains.set(key, next)
+      next.finally(() => { if (S.cache.aiThreadSaveChains.get(key) === next) S.cache.aiThreadSaveChains.delete(key) })
       return next
     }
 
     /** 打开项目时恢复线程：服务端存相对作用域键，客户端拼回 `${pid}::scope`。关闭历史保存时不读取。 */
     function aiHydrateThreads(pid, doc) {
       if (!pid) return
-      for (const key of [...aiThreads.keys()]) if (key.startsWith(pid + '::')) aiThreads.delete(key)
-      if (typeof appPref === 'function' && appPref('aiRetainChats', true) === false) return
+      for (const key of [...S.cache.aiThreads.keys()]) if (key.startsWith(pid + '::')) S.cache.aiThreads.delete(key)
+      if (appPref('aiRetainChats', true) === false) return
       const list = doc && Array.isArray(doc.threads) ? doc.threads : []
       for (const item of list) {
         if (!item || typeof item.key !== 'string' || !Array.isArray(item.messages)) continue
@@ -78,7 +72,7 @@
           .filter(m => m && (m.role === 'user' || m.role === 'assistant') && (String(m.content || '').trim() || String(m.error || '').trim()))
           .map(m => ({ ...m, streaming: false }))
         if (!messages.length) continue
-        aiThreads.set(pid + '::' + item.key, {
+        S.cache.aiThreads.set(pid + '::' + item.key, {
           messages,
           sources: [],
           error: '',
@@ -103,17 +97,17 @@
 
     /** #16 抽屉 / 停靠页签默认上下文开关：来自应用级隐私 / 默认上下文设置（设置 → AI 辅助）。 */
     function aiDrawerDefaultInclude() {
-      const sendNotes = typeof appPref === 'function' ? appPref('aiSendNotes', true) !== false : true
-      const sendFull = typeof appPref === 'function' ? appPref('aiSendFullText', true) !== false : true
+      const sendNotes = appPref('aiSendNotes', true) !== false
+      const sendFull = appPref('aiSendFullText', true) !== false
       return { draft: true, plan: true, selection: true, notes: sendNotes, refs: true, adjacent: true, body: sendFull }
     }
 
     function aiThreadFor(scope) {
       const k = scope && scope.key ? scope.key : ''
-      let t = aiThreads.get(k)
+      let t = S.cache.aiThreads.get(k)
       if (!t) {
         t = { messages: [], sources: [], error: '', streaming: false, controller: null, draftText: '', include: aiDrawerDefaultInclude() }
-        aiThreads.set(k, t)
+        S.cache.aiThreads.set(k, t)
       } else {
         if (!t.include || typeof t.include !== 'object') t.include = aiDrawerDefaultInclude()
         // 兼容此前已存在的线程：补齐新增的默认上下文键（相邻小节默认开启）
@@ -140,7 +134,7 @@
       const knownNotes = new Set((S.data.notes || []).map(n => n.id))
       let noteCount = 0
       try {
-        const ids = typeof scopeNoteIds === 'function' ? scopeNoteIds(S.data.outline || [], cid, 'down') : ((node && node.noteIds) || [])
+        const ids = scopeNoteIds(S.data.outline || [], cid, 'down')
         noteCount = ids.filter(id => knownNotes.has(id)).length
       } catch { noteCount = ((node && node.noteIds) || []).length }
       const refs = (S.data.refs || []).filter(r => r && r.status !== 'missing')
@@ -185,7 +179,7 @@
     }
 
     function aiDrawerMode() {
-      const seg = typeof currentSeg === 'function' ? currentSeg() : 'inbox'
+      const seg = currentSeg()
       if (seg === 'inbox') return 'library'
       if (seg === 'organize') return 'outline'
       if (seg === 'draft') return 'chapter'
@@ -257,12 +251,12 @@
           ? [
               { label: '总结这条笔记', prompt: '请总结这条笔记的核心观点，并列出可用于论文写作的要点。' },
               { label: '可归到哪一节', prompt: '请根据项目大纲，判断这条笔记最适合挂到哪一节，并说明理由。' },
-              { label: '建议挂到（结构化确认）…', action: closeThen(() => { if (typeof runNoteLinkSuggest === 'function') runNoteLinkSuggest(info.note.id) }) },
+              { label: '建议挂到（结构化确认）…', action: closeThen(() => { runNoteLinkSuggest(info.note.id) }) },
             ]
           : [
               { label: '梳理主要观点', prompt: '请梳理我笔记里反复出现的核心观点，并标出对应笔记编号。' },
               { label: '找出未归类线索', prompt: '我的笔记里有哪些材料还没被大纲用上？请给我具体的挂接建议。' },
-              { label: '批量建议归类（结构化确认）…', action: closeThen(() => { if (typeof runNoteClassifySuggest === 'function') runNoteClassifySuggest() }) },
+              { label: '批量建议归类（结构化确认）…', action: closeThen(() => { runNoteClassifySuggest() }) },
             ]
       }
       if (info.mode === 'outline') {
@@ -283,13 +277,13 @@
         return [
           { label: '这一节最薄弱处', prompt: '这一节论证最薄弱的地方在哪？请给出具体改法。' },
           { label: '衔接上一节', prompt: '请检查这一节与上一节、下一节的衔接是否顺畅，并给出修改建议。' },
-          { label: '检查本节（只读报告）…', action: closeThen(() => { if (typeof runSectionAudit === 'function' && info.chapterId) runSectionAudit(info.chapterId) }) },
+          { label: '检查本节（只读报告）…', action: closeThen(() => { if (info.chapterId) runSectionAudit(info.chapterId) }) },
         ]
       }
       return [
         { label: 'AI 审读建议', prompt: '请通读全稿，从结构、论证衔接、重复表述、术语一致性四方面给出修改清单。' },
         { label: '章节比例是否失衡', prompt: '请检查各章节篇幅与大纲目标是否失衡，指出需要扩写或收缩的部分。' },
-        { label: '打开 AI 审读（结构化清单）…', action: closeThen(() => { if (typeof runManuscriptAudit === 'function') runManuscriptAudit() }) },
+        { label: '打开 AI 审读（结构化清单）…', action: closeThen(() => { runManuscriptAudit() }) },
       ]
     }
 
@@ -314,7 +308,7 @@
 
     function openAiDrawer(opts) {
       if (!S.data.project) { toast('请先打开一个写作项目', 'warn'); return }
-      aiDrawer.open = true
+      S.transient.aiDrawer.open = true
       if (opts && typeof opts.prompt === 'string') {
         const info = aiDrawerScopeInfo()
         aiThreadFor(info).draftText = opts.prompt
@@ -324,12 +318,12 @@
     }
 
     function closeAiDrawer() {
-      if (!aiDrawer.open) return
-      aiDrawer.open = false
+      if (!S.transient.aiDrawer.open) return
+      S.transient.aiDrawer.open = false
       repaintAiDrawer()
     }
 
-    function toggleAiDrawer() { if (aiDrawer.open) closeAiDrawer(); else openAiDrawer() }
+    function toggleAiDrawer() { if (S.transient.aiDrawer.open) closeAiDrawer(); else openAiDrawer() }
 
     function aiInputSelector(surface) {
       return surface === 'drawer' ? '.wd-ai-drawer .wd-ai-input' : '.wd-materials .wd-ai-chat .wd-ai-input'
@@ -343,7 +337,7 @@
 
     function aiRepaintSurface(surface) {
       if (surface === 'drawer') { repaintAiDrawer(); return }
-      try { if (typeof refreshRegion === 'function') refreshRegion('materials') } catch { /* ignore */ }
+      try { refreshRegion('materials') } catch { /* ignore */ }
     }
 
     function aiStreamPaint(live, surface) {
@@ -370,7 +364,7 @@
       const input = rootEl && rootEl.querySelector(aiInputSelector(surface))
       const text = String((input && input.value) || thread.draftText || '').trim()
       if (!text) { toast('先写下你想问的问题', 'warn'); return }
-      if (typeof requireModel === 'function' && !requireModel()) return
+      if (!requireModel()) return
       const mode = info.mode === 'notes' ? 'notes' : info.mode
       const history = thread.messages.filter(m => !m.streaming && m.content && !m.error).slice(-15).map(m => ({ role: m.role, content: m.content }))
       thread.error = ''
@@ -386,7 +380,7 @@
       const controller = new AbortController()
       thread.controller = controller
       let finished = false
-      const alive = () => !!S.data.project && S.data.project.id === pid && (surface === 'drawer' ? aiDrawer.open : S.ui.matTab === 'ai')
+      const alive = () => !!S.data.project && S.data.project.id === pid && (surface === 'drawer' ? S.transient.aiDrawer.open : S.ui.matTab === 'ai')
       const finish = () => {
         if (finished) return
         finished = true
@@ -400,7 +394,7 @@
       }
       const payload = aiDrawerPayload(info, [...history, { role: 'user', content: text }], thread)
       try {
-        await postSse(`/projects/${pid}/assistant/chat`, payload, controller.signal, evt => {
+        await streamAssistantChatRequest(pid, payload, controller.signal, evt => {
           if (!evt || !evt.type) return
           if (evt.type === 'start') {
             if (Array.isArray(evt.sources)) { live.sources = evt.sources; thread.sources = evt.sources }
@@ -445,7 +439,7 @@
     function aiChatOpenSource(noteId) {
       if (!noteId) return
       try {
-        if (typeof openNoteModal === 'function') return openNoteModal(noteId)
+        return openNoteModal(noteId)
         toast('笔记详情不可用', 'err')
       } catch (e) { toast('打开笔记失败：' + (e && e.message ? e.message : '未知错误'), 'err') }
     }
@@ -503,7 +497,7 @@
     /** 把 AI 对话里的建议改法送进既有修订预览流程（不会直接改正文）。 */
     function aiChatApplySuggestion(s, chapterId) {
       if (!S.data.project || !s) return
-      if (typeof requireModel === 'function' && !requireModel()) return
+      if (!requireModel()) return
       if (S.transient.preview && S.transient.preview.streaming) { toast('请等待当前生成完成', 'warn'); return }
       const hit = findChapter(S.data.outline || [], chapterId)
       if (!hit) { toast('章节已不存在', 'err'); return }
@@ -516,8 +510,7 @@
       const sel = { chapterId, start, end: start + original.length, text: original, draft }
       S.transient.sel = sel
       const instruction = `按以下改法重写这个选段（来自 AI 对话里的建议）：\n改法：${s.revised}\n理由：${s.reason || '保持原意与引用标记不变，让表达更准确、顺畅'}\n除改法涉及之处，尽量保持原意、事实与原引用标记不变。`
-      if (typeof reviseSelection === 'function') reviseSelection('revise', { sel, instruction })
-      else toast('修订预览不可用，请手动修改', 'err')
+      reviseSelection('revise', { sel, instruction })
     }
 
     function aiChatMessageNode(msg, thread, chapterId, opts) {
@@ -562,8 +555,8 @@
           class: 'wd-ai-mode' + (mode === key ? ' on' : ''), type: 'button', role: 'tab',
           'aria-selected': String(mode === key), dataset: { aiMode: key },
           onClick: () => {
-            if (aiChatMode === key) return
-            aiChatMode = key
+            if (S.ui.aiChatMode === key) return
+            S.ui.aiChatMode = key
             aiRepaintSurface('dock')
             aiFocusInput('dock', 30)
           },
@@ -733,7 +726,7 @@
         : info.mode === 'notes' ? '只在你的笔记里检索'
           : info.mode === 'chapter' ? (surfaceMode === 'drawer' ? '回答仅供参考；不会自动写入正文' : '回答仅供参考；改动先进修订预览')
             : '回答仅供参考；不会自动写入正文'
-      const hintWithHistory = hintText + (thread.streaming || typeof appPref !== 'function' || appPref('aiRetainChats', true) === false ? '' : ' · 对话历史随项目保存')
+      const hintWithHistory = hintText + (thread.streaming || appPref('aiRetainChats', true) === false ? '' : ' · 对话历史随项目保存')
       wrap.appendChild(h('div', { class: 'wd-ai-composer' },
         input,
         h('div', { class: 'wd-ai-composer-foot' },
@@ -755,7 +748,6 @@
 
     /* ───────────────────────── 全局统一 AI 助手抽屉的壳（头部 / 层 / 落盘） ───────────────────────── */
 
-    const aiDrawer = { open: false, attachChapter: false }
 
     function aiDrawerSaveNote(info, thread, onlyIndex) {
       if (!S.data.project) return
@@ -797,15 +789,14 @@
           savedAt: now.toISOString(),
         },
       }
-      return api(`/projects/${pid}/notes`, { method: 'POST', body: payload }).then(async r => {
+      return createNoteRequest(pid, payload).then(async r => {
         const note = r && r.note ? r.note : null
         if (note) {
-          if (!Array.isArray(S.data.notes)) S.data.notes = []
-          if (!S.data.notes.some(n => n.id === note.id)) S.data.notes.push(note)
+          addNoteSummary(note)
         }
         let linkedTitle = ''
         // #16「同时关联到本章」：只改章节 noteIds（不改正文 / 规划），随后立即落盘
-        const wantLink = note && aiDrawer.attachChapter && info.chapterId && (info.mode === 'chapter' || info.mode === 'outline')
+        const wantLink = note && S.transient.aiDrawer.attachChapter && info.chapterId && (info.mode === 'chapter' || info.mode === 'outline')
         if (wantLink) {
           try {
             const hit = findChapter(S.data.outline || [], info.chapterId)
@@ -814,15 +805,15 @@
               if (!ids.includes(note.id)) {
                 hit.node.noteIds = [...ids, note.id]
                 linkedTitle = String(hit.node.title || '').trim() || '未命名章节'
-                if (typeof scheduleSave === 'function') scheduleSave()
-                if (typeof flushSave === 'function') await flushSave()
+                scheduleSave()
+                await flushSave()
               } else linkedTitle = String(hit.node.title || '').trim() || '未命名章节'
             }
           } catch { /* 关联失败不影响笔记已保存 */ }
         }
         toast(linkedTitle ? `已保存为「AI 对话」笔记，并关联到「${linkedTitle}」` : '已保存为「AI 对话」笔记（收件箱 · 未归类）')
-        try { if (typeof refreshRegion === 'function') { refreshRegion('lib'); refreshRegion('materials'); refreshRegion('outline') } } catch { /* ignore */ }
-        try { if (typeof refreshChapterView === 'function') refreshChapterView() } catch { /* ignore */ }
+        try { { refreshRegion('lib'); refreshRegion('materials'); refreshRegion('outline') } } catch { /* ignore */ }
+        try { refreshChapterView() } catch { /* ignore */ }
         return note
       }).catch(err => {
         toast('保存失败：' + (err && err.message ? err.message : '未知错误'), 'err')
@@ -830,7 +821,7 @@
     }
 
     function renderAiDrawerLayer() {
-      if (!aiDrawer.open || !S.data.project || S.transient.ready === false) return null
+      if (!S.transient.aiDrawer.open || !S.data.project || S.transient.ready === false) return null
       if (S.transient.initError) return null
       const info = aiDrawerScopeInfo()
       const thread = aiThreadFor(info)
@@ -848,14 +839,14 @@
         h('span', { class: 'grow' }),
         h('button', {
           class: 'wd-iconbtn', type: 'button', title: 'AI 设置（默认模型 / 语气 / 术语偏好）', 'aria-label': 'AI 设置',
-          onClick: () => { closeAiDrawer(); if (typeof openSettingsPanel === 'function') openSettingsPanel('assistant') },
+          onClick: () => { closeAiDrawer(); openSettingsPanel('assistant') },
         }, ic('settings', 14)),
         h('button', { class: 'wd-iconbtn', type: 'button', title: '关闭（Esc）', 'aria-label': '关闭 AI 助手', dataset: { aiDrawerClose: '1' }, onClick: () => closeAiDrawer() }, ic('close', 14)),
       )
       const canAttach = (info.mode === 'chapter' || info.mode === 'outline') && info.chapterId
       const attachCb = canAttach
         ? h('label', { class: 'wd-ai-attach', title: '保存 AI 对话笔记时同时挂到当前章节（只改章节的笔记关联，不改正文）' },
-            h('input', { type: 'checkbox', checked: !!aiDrawer.attachChapter, dataset: { aiAttachChapter: '1' }, onChange: e => { aiDrawer.attachChapter = !!e.target.checked } }),
+            h('input', { type: 'checkbox', checked: !!S.transient.aiDrawer.attachChapter, dataset: { aiAttachChapter: '1' }, onChange: e => { S.transient.aiDrawer.attachChapter = !!e.target.checked } }),
             ` 同时关联到「${info.chapterNode ? (info.chapterNode.title || '未命名章节') : '本章'}」`)
         : null
       const body = h('div', { class: 'wd-ai-drawer-body' },
@@ -870,7 +861,7 @@
     function repaintAiDrawer() {
       if (!rootEl || disposed) return
       const old = rootEl.querySelector('.wd-ai-drawer-layer')
-      if (aiDrawer.open && S.data.project) {
+      if (S.transient.aiDrawer.open && S.data.project) {
         const fresh = renderAiDrawerLayer()
         if (!fresh) { if (old) old.remove(); return }
         if (old) old.replaceWith(fresh)

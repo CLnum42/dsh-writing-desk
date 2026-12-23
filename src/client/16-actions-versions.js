@@ -256,7 +256,7 @@
           try {
             if (!(await flushSave())) { toast('当前大纲尚未保存成功，已取消恢复版本', 'err'); return }
             const r = await api(`/projects/${S.data.project.id}/versions/${baseMeta.id}/restore`, { method: 'POST', body: {} })
-            S.data.outline = r.chapters
+            setOutlineData(r.chapters)
             clearWordCountCache()
             markOutlineSynced()
             if (typeof r.revision === 'number') S.data.outlineRevision = r.revision

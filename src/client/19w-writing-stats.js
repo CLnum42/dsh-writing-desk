@@ -5,11 +5,6 @@
      * 会话计时：进入 ③ 某节时自动开始，只在底栏角落安静显示「本节 N 分钟」。
      */
 
-    let writingStatsCaches = {}
-    let writingStatsPending = {}
-    let writingStatsModal = null
-    let writingStatsBodyEl = null
-    let writingSession = { projectId: '', chapterId: '', dayKey: '', startedAt: 0, timer: null }
 
     function writingStatsFmt(n) {
       return String(Math.max(0, Math.round(Number(n) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
@@ -20,23 +15,23 @@
     function ensureWritingStatsLoaded(force, pidOpt) {
       const pid = pidOpt || (S.data.project && S.data.project.id)
       if (!pid) return null
-      const cache = writingStatsCaches[pid] || { at: 0, data: null }
+      const cache = S.cache.writingStatsCaches[pid] || { at: 0, data: null }
       const fresh = cache.data && Date.now() - cache.at < 15000
       if (!force && fresh) return cache.data
-      if (writingStatsPending[pid]) return cache.data
-      writingStatsPending[pid] = true
-      api(`/projects/${pid}/stats`).then(r => {
-        delete writingStatsPending[pid]
-        writingStatsCaches[pid] = { at: Date.now(), data: r }
-        if (writingStatsModal && writingStatsModal.projectId === pid && writingStatsModal.waiting) {
-          writingStatsModal = { ...writingStatsModal, loading: false, waiting: false, error: '', data: r }
+      if (S.cache.writingStatsPending[pid]) return cache.data
+      S.cache.writingStatsPending[pid] = true
+      fetchWritingStatsRequest(pid).then(r => {
+        delete S.cache.writingStatsPending[pid]
+        S.cache.writingStatsCaches[pid] = { at: Date.now(), data: r }
+        if (S.transient.writingStatsModal && S.transient.writingStatsModal.projectId === pid && S.transient.writingStatsModal.waiting) {
+          S.transient.writingStatsModal = { ...S.transient.writingStatsModal, loading: false, waiting: false, error: '', data: r }
           paintWritingStatsModal()
         }
       }).catch(() => {
-        delete writingStatsPending[pid]
-        writingStatsCaches[pid] = { at: Date.now(), data: cache.data || null }
-        if (writingStatsModal && writingStatsModal.projectId === pid && writingStatsModal.waiting) {
-          writingStatsModal = { ...writingStatsModal, loading: false, waiting: false, error: '读取写作统计失败' }
+        delete S.cache.writingStatsPending[pid]
+        S.cache.writingStatsCaches[pid] = { at: Date.now(), data: cache.data || null }
+        if (S.transient.writingStatsModal && S.transient.writingStatsModal.projectId === pid && S.transient.writingStatsModal.waiting) {
+          S.transient.writingStatsModal = { ...S.transient.writingStatsModal, loading: false, waiting: false, error: '读取写作统计失败' }
           paintWritingStatsModal()
         }
       })
@@ -53,36 +48,36 @@
         const hit = S.data.projects.find(x => x && x.id === pid)
         if (hit && hit.name) projectName = hit.name
       }
-      const cached = writingStatsCaches[pid] && writingStatsCaches[pid].data
-      writingStatsModal = { projectId: pid, projectName, loading: !cached, waiting: true, error: '', data: cached || null }
+      const cached = S.cache.writingStatsCaches[pid] && S.cache.writingStatsCaches[pid].data
+      S.transient.writingStatsModal = { projectId: pid, projectName, loading: !cached, waiting: true, error: '', data: cached || null }
       const body = h('div', { class: 'wd-ws-modal' })
       const overlay = showModal({
         title: '写作节奏与统计',
         width: 800,
         content: body,
         footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭')],
-        onClose: () => { writingStatsModal = null; writingStatsBodyEl = null },
+        onClose: () => { S.transient.writingStatsModal = null; S.transient.writingStatsBodyEl = null },
       })
-      writingStatsBodyEl = overlay.querySelector('.wd-modal-body')
+      S.transient.writingStatsBodyEl = overlay.querySelector('.wd-modal-body')
       paintWritingStatsModal()
       // 始终强制刷新一次，拿到刚刚保存的最新字数；有缓存时先显示缓存再静默更新
-      if (writingStatsCaches[pid]) writingStatsCaches[pid] = { at: 0, data: cached || null }
+      if (S.cache.writingStatsCaches[pid]) S.cache.writingStatsCaches[pid] = { at: 0, data: cached || null }
       const fresh = ensureWritingStatsLoaded(true, pid)
-      if (fresh && writingStatsModal && writingStatsModal.projectId === pid && writingStatsModal.loading) {
-        writingStatsModal = { ...writingStatsModal, loading: false }
+      if (fresh && S.transient.writingStatsModal && S.transient.writingStatsModal.projectId === pid && S.transient.writingStatsModal.loading) {
+        S.transient.writingStatsModal = { ...S.transient.writingStatsModal, loading: false }
         paintWritingStatsModal()
       }
     }
 
     function paintWritingStatsModal() {
-      const st = writingStatsModal
-      if (!st || !writingStatsBodyEl) return
+      const st = S.transient.writingStatsModal
+      if (!st || !S.transient.writingStatsBodyEl) return
       if (st.loading && !st.data) {
-        writingStatsBodyEl.replaceChildren(h('div', { class: 'wd-ws-empty' }, '正在整理写作节奏…'))
+        S.transient.writingStatsBodyEl.replaceChildren(h('div', { class: 'wd-ws-empty' }, '正在整理写作节奏…'))
         return
       }
       if (st.error && !st.data) {
-        writingStatsBodyEl.replaceChildren(
+        S.transient.writingStatsBodyEl.replaceChildren(
           h('div', { class: 'wd-audit-err' }, st.error),
           h('div', { class: 'wd-form-hint' }, '写作统计读取失败，不影响正文。可以关闭后稍后重试。'),
         )
@@ -152,7 +147,7 @@
           )
         })),
       )
-      writingStatsBodyEl.replaceChildren(...[
+      S.transient.writingStatsBodyEl.replaceChildren(...[
         summary,
         hasAny ? null : h('div', { class: 'wd-ws-empty' }, '还没有写作记录。开始写第一段，这里会安静地记下每天的节奏。'),
         daysSection, chaptersSection, hourSection,
@@ -162,7 +157,7 @@
     /* ── 会话计时：进入 ③ 章节自动开始，只安静显示在底栏角落 ── */
 
     function writingSessionMinutes() {
-      return writingSession.startedAt ? Math.max(0, Math.floor((Date.now() - writingSession.startedAt) / 60000)) : 0
+      return S.transient.writingSession.startedAt ? Math.max(0, Math.floor((Date.now() - S.transient.writingSession.startedAt) / 60000)) : 0
     }
     function writingSessionLabel() {
       const m = writingSessionMinutes()
@@ -170,14 +165,14 @@
     }
     function refreshEditorFootSession() {
       if (typeof rootEl === 'undefined' || !rootEl) return
-      if (!S.data.project || writingSession.projectId !== S.data.project.id) {
-        if (writingSession.timer) { try { clearInterval(writingSession.timer) } catch { /* ignore */ } }
-        writingSession = { projectId: '', chapterId: '', dayKey: '', startedAt: 0, timer: null }
+      if (!S.data.project || S.transient.writingSession.projectId !== S.data.project.id) {
+        if (S.transient.writingSession.timer) { try { clearInterval(S.transient.writingSession.timer) } catch { /* ignore */ } }
+        S.transient.writingSession = { projectId: '', chapterId: '', dayKey: '', startedAt: 0, timer: null }
         return
       }
       const el = rootEl.querySelector('.wd-session-timer')
       if (!el) return
-      if (!writingSession.startedAt) { el.textContent = ''; return }
+      if (!S.transient.writingSession.startedAt) { el.textContent = ''; return }
       el.textContent = writingSessionLabel()
       el.title = '本次进入本节后的会话计时（只安静记录，不打扰写作；切到别的章节重新计时）'
     }
@@ -185,12 +180,12 @@
     function noteWritingSession(chapterId) {
       const pid = S.data.project && S.data.project.id
       if (!pid || !chapterId) return
-      const today = typeof localDateKey === 'function' ? localDateKey(new Date()) : new Date().toDateString()
-      if (writingSession.projectId === pid && writingSession.chapterId === chapterId && writingSession.dayKey === today && writingSession.startedAt) {
+      const today = localDateKey(new Date())
+      if (S.transient.writingSession.projectId === pid && S.transient.writingSession.chapterId === chapterId && S.transient.writingSession.dayKey === today && S.transient.writingSession.startedAt) {
         refreshEditorFootSession()
         return
       }
-      if (writingSession.timer) { try { clearInterval(writingSession.timer) } catch { /* ignore */ } }
-      writingSession = { projectId: pid, chapterId, dayKey: today, startedAt: Date.now(), timer: setInterval(refreshEditorFootSession, 15000) }
+      if (S.transient.writingSession.timer) { try { clearInterval(S.transient.writingSession.timer) } catch { /* ignore */ } }
+      S.transient.writingSession = { projectId: pid, chapterId, dayKey: today, startedAt: Date.now(), timer: setInterval(refreshEditorFootSession, 15000) }
       refreshEditorFootSession()
     }

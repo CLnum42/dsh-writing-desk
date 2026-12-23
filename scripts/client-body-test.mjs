@@ -285,8 +285,8 @@ const factorySrc = `
     draftTextareaOf, refreshPaperMirror, buildPaperMirror, clientIssues,
     createCommentAtCurrentPosition, locateComment, chapterCommentInfo, renumberChapterComments, pruneOrphanCommentsInOutline,
     commentMarkerPositions, commentFingerprint, countWords, chapterWords,
-    get bodyMountedSet() { return bodyMounted },
-    get bodyHeights() { return bodyHeights },
+    get bodyMountedSet() { return S.transient.bodyMounted },
+    get bodyHeights() { return S.transient.bodyHeights },
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(

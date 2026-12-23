@@ -29,13 +29,12 @@
       scheduleHeavyMeta()
     }
 
-    let heavyMetaTimer = null
 
     /** 引用检查（扫全稿草稿）+ 大纲总字数（扫全稿）：防抖 400ms。 */
     function scheduleHeavyMeta() {
-      if (heavyMetaTimer) clearTimeout(heavyMetaTimer)
-      heavyMetaTimer = setTimeout(() => {
-        heavyMetaTimer = null
+      if (S.transient.heavyMetaTimer) clearTimeout(S.transient.heavyMetaTimer)
+      S.transient.heavyMetaTimer = setTimeout(() => {
+        S.transient.heavyMetaTimer = null
         if (!rootEl || disposed) return
         refreshEditorFootIssues(document.querySelector('.wd-editor-foot'), clientIssues())
         if (S.ui.mode !== 'body') {
@@ -115,7 +114,7 @@
         }
         return raw
       }
-      const fmtPreview = (txt, full) => (typeof formatCitationPreviewText === 'function' ? formatCitationPreviewText(txt, p.chapterId, full != null ? full : previewFullDraft(p)) : String(txt || ''))
+      const fmtPreview = (txt, full) => (formatCitationPreviewText(txt, p.chapterId, full != null ? full : previewFullDraft(p)))
       const oldDisplay = fmtPreview(p.selection || '', fullDraftFor(p.selection || ''))
       const newDisplay = fmtPreview(shownText || '', fullDraftFor(shownText || ''))
       const delta = !isGen && !p.streaming && !p.error ? citationDeltaStats(p.selection || '', shownText || '', p.chapterId) : null
@@ -284,7 +283,7 @@
 
     /** 把焦点放到正文最后一段（「开始写 / 写下一节」和空章节引导用）；折叠态会先展开最后一段到 L3。 */
     function focusDraftInput() {
-      if (typeof focusPaperInput === 'function') focusPaperInput()
+      focusPaperInput()
     }
 
     function renderEditorPane() {
@@ -292,10 +291,8 @@
     }
 
     function renderEditorBody() {
-      if (typeof noteWritingSession === 'function' && typeof currentDraftRoot === 'function') {
-        const _hit = currentDraftRoot()
-        if (_hit && _hit.node) noteWritingSession(_hit.node.id)
-      }
+      const _hit = currentDraftRoot()
+      if (_hit && _hit.node) noteWritingSession(_hit.node.id)
       const hit = currentDraftRoot()
       if (!hit) return renderEditorEmpty()
       const chapter = hit.node
@@ -305,12 +302,12 @@
       const targetNow = chapterUnitTarget(chapter)
 
       // 纸面：叶子节点沿用单章编辑面；上级节点按大纲顺序显示「自身 + 所有后代」的连续纸面（与全文页同构）
-      const paper = isSubtree && typeof renderChapterSubtreeFlow === 'function'
+      const paper = isSubtree
         ? renderChapterSubtreeFlow(chapter)
         : renderPaperFlow(chapter)
       // 批次 12：原先吸在纸面底边的「下一节预告」会遮住正文，已移除；改为底栏里一枚极简的「下节」胶囊按钮
       // （不遮挡正文，与 ⌥↓ 同效；最后一节不渲染）
-      const nextUnitId = typeof adjacentChapterUnitId === 'function' ? adjacentChapterUnitId(chapter.id, 1) : null
+      const nextUnitId = adjacentChapterUnitId(chapter.id, 1)
       let nextUnit = null
       if (nextUnitId) {
         const nh = findChapter(S.data.outline || [], nextUnitId)
@@ -329,25 +326,16 @@
       const foot = buildEditorFoot({ words, target, issues: iss, sessionTimer: true, next: nextUnit })
 
       const commitReady = commitHasChanges()
-      const historyBar = typeof buildRichHistoryBar === 'function'
-        ? buildRichHistoryBar(() => {
-            const active = isSubtree && typeof activeChapterSubtreeEntry === 'function' ? activeChapterSubtreeEntry(chapter) : null
+      const historyBar = buildRichHistoryBar(() => {
+            const active = isSubtree ? activeChapterSubtreeEntry(chapter) : null
             if (active) return active
-            const entry = richChapterEditors.get(chapter.id)
+            const entry = S.transient.richChapterEditors.get(chapter.id)
             return entry && entry.mode !== 'body' && entry.mode !== 'subtree' && entry.handle && entry.handle.view ? entry : null
           })
-        : null
-      const aiTrigger = typeof buildAiTriggerButton === 'function'
-        ? buildAiTriggerButton(() => {
-            const active = isSubtree && typeof activeChapterSubtreeEntry === 'function' ? activeChapterSubtreeEntry(chapter) : null
+      const aiTrigger = buildAiTriggerButton(() => {
+            const active = isSubtree ? activeChapterSubtreeEntry(chapter) : null
             return active && active.chapter ? active.chapter : chapter
           })
-        : h('button', {
-            class: 'wd-btn wd-btn-sm wd-ai-trigger', type: 'button',
-            title: 'AI 起草：选择模型、填写补充要求，生成初稿或续写（选中正文可润色 / 修订）',
-            dataset: { aiBtn: '1' }, 'aria-haspopup': 'dialog',
-            onClick: e => toggleAiPopover(e.currentTarget, chapter),
-          }, ic('spark', 13), 'AI 起草')
       // 顶行（与全文共用 buildDocTopbar）：保存/撤销/重做 ｜ 格式工具条槽 ｜ AI 辅助 + 版本提交，并为一行
       const topbar = buildDocTopbar({
         className: 'wd-chapter-actions', leftClass: 'wd-chapter-actions-left',
@@ -359,13 +347,13 @@
           h('div', { class: 'wd-editor-main' },
             // 与 ④ 全稿一致：滚动发生在纸外的 .wd-paper-scroll（滚动条贴在居中栏最右、纸张之外），纸卡随内容增高
             h('div', { class: 'wd-paper-scroll wd-scroll', dataset: { scrollKey: 'chapter:' + chapter.id } }, paper),
-            (typeof renderPreview === 'function' ? renderPreview() : null),
+            (renderPreview()),
           ),
         ),
         foot,
       )
       // 子树连续纸面的工具条随纸面一起构建：挪进顶栏槽位，纸内不再单独占一行
-      if (typeof adoptInlineDocToolbar === 'function') adoptInlineDocToolbar(editor)
+      adoptInlineDocToolbar(editor)
       setTimeout(() => {
         updateReviseBtn()
       }, 0)
@@ -390,7 +378,7 @@
       if (!item || !item.chapterId) return
       S.ui.selectedChapterId = item.chapterId
       S.ui.matTab = 'refs'
-      if (S.ui.mode === 'write') { if (typeof refreshChapterView === 'function') refreshChapterView(); else render() }
+      if (S.ui.mode === 'write') { refreshChapterView() }
       else setMode('write')
     }
 
@@ -429,7 +417,7 @@
 
     async function checkIssuesDialog() {
       try {
-        const r = await api(`/projects/${S.data.project.id}/citations/check`)
+        const r = await checkProjectCitationsRequest(S.data.project.id)
         const issues = r.issues || []
         showModal({
           title: `引用检查（${issues.length} 处）`,

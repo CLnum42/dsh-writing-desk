@@ -33,7 +33,7 @@
       const re = /\[\[cite:([^\]]+)\]\]/g
       let m
       while ((m = re.exec(raw))) {
-        const keys = typeof citationMarkerParts === 'function' ? citationMarkerParts(m[1]).keys : String(m[1] || '').split(/[,，;；\s]+/).filter(Boolean)
+        const keys = citationMarkerParts(m[1]).keys
         for (const key of keys) if (key) map.set(key, (map.get(key) || 0) + 1)
       }
       return map
@@ -126,10 +126,10 @@
       if (!hit) return null
       const node = hit.node
       const chapters = S.data.outline || []
-      const noteIds = typeof scopeNoteIds === 'function' ? scopeNoteIds(chapters, chapterId, 'down') : []
+      const noteIds = scopeNoteIds(chapters, chapterId, 'down')
       const knownNotes = new Set((S.data.notes || []).map(n => n.id))
       const noteCount = noteIds.filter(id => knownNotes.has(id)).length
-      const eff = typeof effectiveRequirement === 'function' ? effectiveRequirement(chapters, chapterId) : { requirement: node.requirement || '' }
+      const eff = effectiveRequirement(chapters, chapterId)
       const flat = flattenOutline(chapters)
       const idx = flat.findIndex(x => x.node.id === chapterId)
       let prevTail = false
@@ -200,9 +200,7 @@
       const el = els.previewText
       if (!el || !S.transient.preview) return
       const p = S.transient.preview
-      el.textContent = typeof formatCitationPreviewText === 'function'
-        ? formatCitationPreviewText(p.text, p.chapterId, previewFullDraft(p))
-        : (p.text || '')
+      el.textContent = formatCitationPreviewText(p.text, p.chapterId, previewFullDraft(p))
       el.parentElement.scrollTop = el.parentElement.scrollHeight
       if (els.previewCount) els.previewCount.textContent = previewCountLabel(p, p.showPrev && p.prev ? p.prev.text : p.text)
     }
@@ -222,16 +220,16 @@
       if (!node) return
       const text = String(nextText == null ? '' : nextText)
       node.draft = text
-      if (node.doc && typeof markdownToRichDoc === 'function' && typeof normalizeRichDoc === 'function') {
+      if (node.doc) {
         try {
           const nextDoc = normalizeRichDoc(markdownToRichDoc(text))
           node.doc = nextDoc
-          const entry = typeof richChapterEditors !== 'undefined' && typeof richChapterEditors.get === 'function' ? richChapterEditors.get(node.id) : null
+          const entry = S.transient.richChapterEditors && S.transient.richChapterEditors.get ? S.transient.richChapterEditors.get(node.id) : null
           if (entry && entry.handle && typeof entry.handle.setDoc === 'function') {
             try {
               entry.handle.setDoc(nextDoc)
               // setDoc 会重建引用节点 DOM：按当前引用样式重新渲染引用文本（GB/T 编号 / APA 作者—年份）
-              if (typeof hydrateRichMedia === 'function') hydrateRichMedia(entry.handle.view && entry.handle.view.dom)
+              hydrateRichMedia(entry.handle.view && entry.handle.view.dom)
             } catch { /* ignore */ }
           }
         } catch { /* keep draft-only fallback */ }
@@ -465,7 +463,7 @@
           S.transient.sel = null
           await saveOutlineNow()
           refreshChapterView()
-          if (typeof refreshRichCitationsInDom === 'function') refreshRichCitationsInDom()
+          refreshRichCitationsInDom()
           toast(`已另存为新章节「${created.title}」`, '', undoToast())
           return
         }
@@ -512,7 +510,7 @@
         S.transient.sel = null
         await saveOutlineNow()
         refreshChapterView()
-        if (typeof refreshRichCitationsInDom === 'function') refreshRichCitationsInDom()
+        refreshRichCitationsInDom()
         toast(how === 'append' ? '已追加到本章末尾'
           : how === 'insert' ? '已插入到光标处'
             : how === 'replaceBlock' ? '已替换这一段'
@@ -528,21 +526,21 @@
       if (!snapshotId || !S.data.project) return
       try {
         const r = await api(`/projects/${S.data.project.id}/versions/${snapshotId}/restore`, { method: 'POST', body: {} })
-        S.data.outline = r.chapters || S.data.outline
-        if (typeof clearWordCountCache === 'function') clearWordCountCache()
-        if (typeof markOutlineSynced === 'function') markOutlineSynced()
+        setOutlineData(r.chapters || S.data.outline)
+        clearWordCountCache()
+        markOutlineSynced()
         if (typeof r.revision === 'number') S.data.outlineRevision = r.revision
         S.data.versions = r.versions || S.data.versions
         S.transient.preview = null
         S.transient.sel = null
-        if (typeof setSaveState === 'function') setSaveState('saved')
+        setSaveState('saved')
         const flat = flatten(S.data.outline)
         if (sourceChapterId && findChapter(S.data.outline, sourceChapterId)) S.ui.selectedChapterId = sourceChapterId
         else if (!S.ui.selectedChapterId || !findChapter(S.data.outline, S.ui.selectedChapterId)) S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
         refreshChapterView()
-        if (typeof boardRefresh === 'function' && S.ui.mode === 'library' && S.ui.noteView === 'board') { try { boardRefresh() } catch { /* ignore */ } }
-        if (typeof boardPlanPaintChrome === 'function') { try { boardPlanPaintChrome() } catch { /* ignore */ } }
-        if (typeof refreshRichCitationsInDom === 'function') refreshRichCitationsInDom()
+        if (S.ui.mode === 'library' && S.ui.noteView === 'board') { try { boardRefresh() } catch { /* ignore */ } }
+        { try { boardPlanPaintChrome() } catch { /* ignore */ } }
+        refreshRichCitationsInDom()
         toast('已撤销本次 AI 修改，恢复到应用前状态')
       } catch (e) {
         toast('撤销失败：' + (e && e.message ? e.message : String(e)), 'err')
@@ -551,15 +549,14 @@
 
     /* ── 本节 AI 检查（只读审稿）：从 ✦ AI 浮层进入，问题列表可定位、可转成修订预览 ── */
 
-    let auditBodyEl = null
 
     function runSectionAudit(chapterId) {
-      if (typeof assistantV2TakeoverLegacyTask === 'function' && assistantV2TakeoverLegacyTask('section', chapterId)) return
+      if (assistantV2TakeoverLegacyTask('section', chapterId)) return
       if (!S.data.project || !requireModel()) return
       const hit = findChapter(S.data.outline || [], chapterId)
       if (!hit) return
       if (!String(hit.node.draft || '').trim()) { toast('这一节还没有正文可以检查；先写一段或生成初稿再检查', 'warn'); return }
-      if (typeof closeAiPopover === 'function') closeAiPopover()
+      closeAiPopover()
       S.transient.aiAudit = { chapterId, loading: true, error: null, result: null }
       openSectionAuditModal(chapterId)
       executeSectionAudit(chapterId)
@@ -579,9 +576,9 @@
             onClick: () => { const st = S.transient.aiAudit; if (st && st.loading) return; executeSectionAudit(chapterId) },
           }, ic('refresh', 13), '重新检查'),
         ],
-        onClose: () => { auditBodyEl = null; S.transient.aiAudit = null },
+        onClose: () => { S.transient.auditBodyEl = null; S.transient.aiAudit = null },
       })
-      auditBodyEl = overlay.querySelector('.wd-modal-body')
+      S.transient.auditBodyEl = overlay.querySelector('.wd-modal-body')
       paintSectionAudit()
     }
 
@@ -603,17 +600,17 @@
     }
 
     function paintSectionAudit() {
-      if (!auditBodyEl) return
+      if (!S.transient.auditBodyEl) return
       const st = S.transient.aiAudit
-      if (!st) { auditBodyEl.replaceChildren(h('div', { class: 'wd-empty' }, '还没有检查结果')); return }
+      if (!st) { S.transient.auditBodyEl.replaceChildren(h('div', { class: 'wd-empty' }, '还没有检查结果')); return }
       const hit = findChapter(S.data.outline || [], st.chapterId)
       const title = (hit && hit.node.title) || '未命名章节'
       if (st.loading) {
-        auditBodyEl.replaceChildren(h('div', { class: 'wd-audit-loading' }, ic('spark', 14), `AI 正在通读「${title}」并核对论证、结构、语言与引用…`))
+        S.transient.auditBodyEl.replaceChildren(h('div', { class: 'wd-audit-loading' }, ic('spark', 14), `AI 正在通读「${title}」并核对论证、结构、语言与引用…`))
         return
       }
       if (st.error) {
-        auditBodyEl.replaceChildren(
+        S.transient.auditBodyEl.replaceChildren(
           h('div', { class: 'wd-audit-err' }, '检查失败：' + st.error),
           h('div', { class: 'wd-form-hint' }, '不会改动任何正文。可以点「重新检查」再试一次，或关闭后继续写作。'),
         )
@@ -627,7 +624,7 @@
       )
       const hint = h('div', { class: 'wd-form-hint' }, '只读检查，不会改动正文。点「定位」跳到原句；点「生成修改建议」会把该选段送入修订预览，确认后才会写入。')
       if (!issues.length) {
-        auditBodyEl.replaceChildren(meta, hint, h('div', { class: 'wd-empty' }, '没有发现需要处理的问题。AI 检查仅供参考，仍建议通读一遍。'))
+        S.transient.auditBodyEl.replaceChildren(meta, hint, h('div', { class: 'wd-empty' }, '没有发现需要处理的问题。AI 检查仅供参考，仍建议通读一遍。'))
         return
       }
       const rows = issues.map((issue, i) => h('div', { class: 'wd-audit-item' },
@@ -643,7 +640,7 @@
           h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', onClick: () => applyAuditIssueAsRevision(st.chapterId, issue) }, ic('spark', 12), '生成修改建议'),
         ),
       ))
-      auditBodyEl.replaceChildren(meta, hint, h('div', { class: 'wd-audit-list' }, rows))
+      S.transient.auditBodyEl.replaceChildren(meta, hint, h('div', { class: 'wd-audit-list' }, rows))
     }
 
     /** 在章节正文里选中并滚动到 issue.quote 所在位置（富文本与旧 textarea 都支持）。 */
@@ -651,19 +648,19 @@
       const hit = findChapter(S.data.outline || [], chapterId)
       if (!hit) { toast('章节已不存在', 'err'); return }
       closeAllModals()
-      if (S.ui.mode !== 'write' && typeof setMode === 'function') setMode('write')
+      if (S.ui.mode !== 'write') setMode('write')
       if (S.ui.selectedChapterId !== chapterId) {
         S.ui.selectedChapterId = chapterId
         S.transient.sel = null
-        if (typeof refreshChapterView === 'function') refreshChapterView()
+        refreshChapterView()
       }
       const quote = String(issue.quote || '')
       const start = Number(issue.start) || 0
       const end = Number(issue.end) || (start + quote.length)
       setTimeout(() => {
         let done = false
-        if (typeof richChapterEditors !== 'undefined' && richChapterEditors) {
-          const entry = richChapterEditors.get(chapterId)
+        if (typeof S.transient.richChapterEditors !== 'undefined' && S.transient.richChapterEditors) {
+          const entry = S.transient.richChapterEditors.get(chapterId)
           const view = entry && entry.handle && entry.handle.view
           if (view && view.state && view.state.doc) {
             try {
@@ -691,7 +688,7 @@
             } catch { /* fall through to textarea */ }
           }
         }
-        if (!done && typeof draftTextareaOf === 'function') {
+        if (!done) {
           const ta = draftTextareaOf(chapterId)
           if (ta) {
             try {
@@ -715,10 +712,10 @@
       const start = draft.indexOf(quote)
       if (start < 0) { toast('原句已在正文中变化，无法定位；请重新检查后再试', 'warn'); return }
       closeAllModals()
-      if (S.ui.mode !== 'write' && typeof setMode === 'function') setMode('write')
+      if (S.ui.mode !== 'write') setMode('write')
       if (S.ui.selectedChapterId !== chapterId) {
         S.ui.selectedChapterId = chapterId
-        if (typeof refreshChapterView === 'function') refreshChapterView()
+        refreshChapterView()
       }
       const sel = { chapterId, start, end: start + quote.length, text: quote, draft }
       S.transient.sel = sel

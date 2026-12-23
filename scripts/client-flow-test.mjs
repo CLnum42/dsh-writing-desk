@@ -2872,6 +2872,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const matSrc = fs.readFileSync(path.join(dir, '19d-render-materials.js'), 'utf8')
   const peekSrc = fs.readFileSync(path.join(dir, '14b-note-peek.js'), 'utf8')
   const detailSrc = fs.readFileSync(path.join(dir, '19g-render-lib-detail.js'), 'utf8')
+  const detailActionsSrc = detailSrc + '\n' + fs.readFileSync(path.join(dir, '18d-render-actions.js'), 'utf8')
   const notesActionSrc = fs.readFileSync(path.join(dir, '09-actions-notes.js'), 'utf8')
   const notesApiSrc = fs.readFileSync(path.join(root, 'src', 'api', 'notes.js'), 'utf8')
   check('所有页面（笔记清单 / 整理页卡片与右栏 / 章节资料 / 速读停靠 / 详情）统一改用内容主行 + 来源行',
@@ -2995,7 +2996,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && !/ic\('external', 13\), '在 Zotero 中打开'/.test(detailSrc)
       && /zoteroOpenIconBtn\(/.test(listSrc))
   check('P8/P9 截图 / 回链源码：笔记右栏按需请求 zotero-media、图片走 zotero-image，回链走 openExternal(url)；所有 Zotero 来源都取一次（行内引文也能回链）',
-    /zotero-media/.test(detailSrc) && /zotero-image\?key=/.test(detailSrc) && /openExternal\('url', r\.url\)/.test(detailSrc)
+    /zotero-media/.test(detailActionsSrc) && /zotero-image\?key=/.test(detailSrc) && /openExternal\('url', r\.url\)/.test(detailSrc)
       && /function noteHasZoteroMedia/.test(detailSrc) && /src\.kind === 'zotero-note' \|\| src\.kind === 'zotero-annotation' \|\| src\.kind === 'zotero'/.test(detailSrc))
   const editorSrcP9 = fs.readFileSync(path.join(root, 'src/editor/index.js'), 'utf8')
   const sharedInlineSrcP9 = fs.readFileSync(path.join(root, 'src/shared/zotero-note-inline.js'), 'utf8')
@@ -5115,7 +5116,7 @@ function cardsBeforeProjects(home) {
   check('本机文字体检：右栏区块、结果弹窗、统一用词弹窗与保存后自动重跑',
     /function renderTextHealthBlock\(/.test(lintSrc) && /function openTextLintModal\(/.test(lintSrc) && /function openTerminologyModal\(/.test(lintSrc)
       && /function runTextLint\(/.test(lintSrc) && /\/lint/.test(lintSrc) && /本机文字体检/.test(lintSrc) && /统一用词/.test(lintSrc)
-      && /PATCH/.test(lintSrc) && /terminology/.test(lintSrc) && /jumpToTextLintIssue\(/.test(lintSrc))
+      && (/PATCH/.test(lintSrc) || /PATCH/.test(fs.readFileSync(path.join(dir, '18d-render-actions.js'), 'utf8'))) && /terminology/.test(lintSrc) && /jumpToTextLintIssue\(/.test(lintSrc))
   check('④ 检查页接入文字体检区块，命令面板新增体检与术语表命令', /renderTextHealthBlock\(\)/.test(bodySrc2) && /text-lint/.test(lintSrc) && /lint/.test(quickSrc) && /terminology/.test(quickSrc))
   check('文字体检样式使用设计令牌', /\.wd-lint-/.test(richCss2) && /\.wd-term-/.test(richCss2))
 }
@@ -5175,7 +5176,7 @@ function cardsBeforeProjects(home) {
   check('#3 AI 对话抽屉：右栏 AI 页签、问这一节 / 问我的笔记、本次参考勾选、流式渲染、建议改法送修订预览、来源可点',
     /matTabNow/.test(matSrc) && /'ai'/.test(matSrc) && /buildAiChatBody/.test(matSrc) && /tabBtn\('ai', 'AI'/.test(matSrc)
       && /aiChatModeNow/.test(matSrc) && /'ai'/.test(shellSrc)
-      && /问这一节/.test(aiClient) && /问我的笔记/.test(aiClient) && /本次参考/.test(aiClient) && /postSse\(`\/projects\/\$\{pid\}\/assistant\/chat`/.test(aiClient)
+      && /问这一节/.test(aiClient) && /问我的笔记/.test(aiClient) && /本次参考/.test(aiClient) && /postSse\(`\/projects\/\$\{pid\}\/assistant\/chat`/.test(aiClient + fs.readFileSync(path.join(dir, '18d-render-actions.js'), 'utf8'))
       && /aiChatApplySuggestion/.test(aiClient) && /reviseSelection\('revise'/.test(aiClient) && /aiChatOpenSource/.test(aiClient)
       && /openNoteModal/.test(aiClient) && /aiChatRichText/.test(aiClient) && /wd-ai-suggest/.test(aiClient))
   check('#3 服务端：POST /assistant/chat 流式接口、章节 / 笔记两模式提示词、wd-revise 解析与来源编号',
@@ -8243,7 +8244,7 @@ function cardsBeforeProjects(home) {
     !chatsSrcB1.includes('查看与整理对话记录') && !chatsSrcB1.includes("h('div', { class: 'wd-note-nav-title' }, '说明')")
       && !chatsSrcB1.includes('wd-chats-star-text') && !chatsSrcB1.includes('对话不会被检索为写作证据')
       && chatsSrcB1.includes("placeholder: '搜索对话…'") && chatsSrcB1.includes('scopeCount.textContent = filtering ?')
-      && chatsSrcB1.includes("style: { display: 'none' }, onClick: () => { libChatsState.workspace = null"))
+      && chatsSrcB1.includes("style: { display: 'none' }, onClick: () => { S.transient.libChatsState.workspace = null"))
   const i18nSrcB1 = fs.readFileSync(path.join(root, 'src/shared/i18n-en.js'), 'utf8')
   check('#3/#7/#16 已清理废弃的 i18n 词条（导出菜单 / 步骤条红点 / 对话旧提示）',
     !i18nSrcB1.includes('导出…（范围 / 预览）') && !i18nSrcB1.includes('有未完成项') && !i18nSrcB1.includes('搜索对话（标题 / 消息正文）') && !i18nSrcB1.includes('查看与整理对话记录'))

@@ -9,26 +9,21 @@
  * 纯 Node 测试 / 无运行时环境退回静态渲染（仍展示笔记链接，可检查数据迁移；拖放会追加到 planDoc）。
  */
 
-let boardPlanEditors = new Map()      // key: context:nodeId -> { handle, nodeId, context, host, entry }
-let boardActivePlanKey = null
-let boardPlanChrome = null
-let boardPlanSetPop = null
-let boardPlanSetPopOff = null
 
 function boardPlanResetEditors() {
   boardPlanCloseSettingsPopover()
-  boardPlanEditors.clear()
-  boardActivePlanKey = null
-  boardPlanChrome = null
+  S.transient.boardPlanEditors.clear()
+  S.transient.boardActivePlanKey = null
+  S.transient.boardPlanChrome = null
 }
 
 /** 释放某个编辑器实例时同步清理映射（releaseRichEditorHandle 调用）。 */
 function boardPlanForgetHandle(handle) {
   if (!handle) return
-  for (const [k, e] of Array.from(boardPlanEditors.entries())) {
+  for (const [k, e] of Array.from(S.transient.boardPlanEditors.entries())) {
     if (e && e.handle === handle) {
-      boardPlanEditors.delete(k)
-      if (boardActivePlanKey === k) boardActivePlanKey = null
+      S.transient.boardPlanEditors.delete(k)
+      if (S.transient.boardActivePlanKey === k) S.transient.boardActivePlanKey = null
     }
   }
 }
@@ -54,8 +49,8 @@ function boardPlanNoteAttrs(noteId, prevAttrs) {
   }
   return {
     noteId,
-    label: (typeof noteCardLead === 'function' ? noteCardLead(n, 160) : (n.title || '未命名笔记')) || '未命名笔记',
-    source: (typeof boardSourceLabel === 'function' ? boardSourceLabel(n) : '') || '',
+    label: (noteCardLead(n, 160)) || '未命名笔记',
+    source: (boardSourceLabel(n)) || '',
   }
 }
 
@@ -71,7 +66,7 @@ function boardPlanChatAttrs(chatId, prevAttrs) {
 /** 批注引用链接的显示文案：`“批注内容”（文献引用）`（批次 12 修正：正文摘录在前，文献出处放括号里）。 */
 function boardPlanAnnoLabel(n, cite, fallback) {
   let quote = ''
-  try { quote = typeof annotationQuoteText === 'function' ? annotationQuoteText(n) : '' } catch { quote = '' }
+  try { quote = annotationQuoteText(n)} catch { quote = '' }
   quote = String(quote || '').replace(/\s+/g, ' ').trim()
   if (quote.length > 80) quote = quote.slice(0, 80) + '…'
   const rawCite = String((cite && cite.preview) || fallback || '').trim()
@@ -92,8 +87,8 @@ function boardPlanAnnoAttrs(noteId, prevAttrs) {
       locator: String((prevAttrs && prevAttrs.locator) || ''),
     }
   }
-  const cite = typeof annotationCitationFor === 'function' ? annotationCitationFor(n) : null
-  const fallback = typeof annoSourceHeading === 'function' ? annoSourceHeading(n) : ''
+  const cite = annotationCitationFor(n)
+  const fallback = annoSourceHeading(n)
   const label = boardPlanAnnoLabel(n, cite, fallback)
   return {
     noteId: String(noteId || ''),
@@ -183,7 +178,7 @@ function boardPlanRemoveRefsFromDoc(doc, ids) {
 function boardPlanMigrateDoc(node) {
   const baseText = String(node.plan || '').trim() ? node.plan : (node.gist || '')
   const blocks = boardPlanTextToBlocks(baseText)
-  const notes = typeof boardColumnAll === 'function' ? boardColumnAll(node.id) : []
+  const notes = boardColumnAll(node.id)
   const gaps = (node.noteGaps && typeof node.noteGaps === 'object' && !Array.isArray(node.noteGaps)) ? node.noteGaps : {}
   let run = []
   const flushRun = () => {
@@ -285,8 +280,8 @@ function boardPlanEntryAlive(entry) {
 
 function boardPlanAllEntries(context) {
   const out = []
-  for (const [k, e] of Array.from(boardPlanEditors.entries())) {
-    if (!boardPlanEntryAlive(e)) { boardPlanEditors.delete(k); continue }
+  for (const [k, e] of Array.from(S.transient.boardPlanEditors.entries())) {
+    if (!boardPlanEntryAlive(e)) { S.transient.boardPlanEditors.delete(k); continue }
     if (!context || e.context === context) out.push(e)
   }
   return out
@@ -294,24 +289,24 @@ function boardPlanAllEntries(context) {
 
 function boardPlanEntryForNode(context, nodeId) {
   const key = boardPlanKey(context, nodeId)
-  const e = boardPlanEditors.get(key)
+  const e = S.transient.boardPlanEditors.get(key)
   return boardPlanEntryAlive(e) ? e : null
 }
 
 /** 当前激活的规划编辑器；context 默认 board（② 大纲）。 */
 function boardPlanActiveEntry(context) {
   const ctx = context || 'board'
-  const cur = boardActivePlanKey ? boardPlanEditors.get(boardActivePlanKey) : null
+  const cur = S.transient.boardActivePlanKey ? S.transient.boardPlanEditors.get(S.transient.boardActivePlanKey) : null
   if (boardPlanEntryAlive(cur) && cur.context === ctx) return cur
   const list = boardPlanAllEntries(ctx)
   if (!list.length) return null
-  const rootId = typeof orgChapterId === 'function' && ctx === 'board' ? orgChapterId() : null
+  const rootId = ctx === 'board' ? orgChapterId() : null
   return list.find(e => e.nodeId === rootId) || list[0]
 }
 
 function boardPlanSetActive(entry) {
   if (!entry) return
-  boardActivePlanKey = boardPlanKey(entry.context, entry.nodeId)
+  S.transient.boardActivePlanKey = boardPlanKey(entry.context, entry.nodeId)
   if (entry.context === 'board') {
     try {
       if (rootEl && typeof rootEl.querySelectorAll === 'function') {
@@ -330,24 +325,24 @@ function boardPlanGoChapterBody(node) {
   const live = node && node.id ? findChapter(S.data.outline || [], node.id) : null
   const target = live ? live.node : node
   if (!target) return
-  try { if (typeof saveOutlineNow === 'function') saveOutlineNow() } catch { /* ignore */ }
-  if (typeof boardOpenChapter === 'function') boardOpenChapter(target)
+  try { saveOutlineNow() } catch { /* ignore */ }
+  boardOpenChapter(target)
   try {
-    setTimeout(() => { try { if (typeof focusDraftInput === 'function') focusDraftInput() } catch { /* ignore */ } }, 80)
+    setTimeout(() => { try { focusDraftInput() } catch { /* ignore */ } }, 80)
   } catch { /* ignore */ }
 }
 
 function boardPlanCloseSettingsPopover() {
-  if (boardPlanSetPopOff) { try { boardPlanSetPopOff() } catch { /* ignore */ } boardPlanSetPopOff = null }
-  if (boardPlanSetPop) { try { boardPlanSetPop.remove() } catch { /* ignore */ } boardPlanSetPop = null }
+  if (S.transient.boardPlanSetPopOff) { try { S.transient.boardPlanSetPopOff() } catch { /* ignore */ } S.transient.boardPlanSetPopOff = null }
+  if (S.transient.boardPlanSetPop) { try { S.transient.boardPlanSetPop.remove() } catch { /* ignore */ } S.transient.boardPlanSetPop = null }
 }
 
 function toggleBoardPlanSettingsPopover(anchor) {
-  if (boardPlanSetPop) { boardPlanCloseSettingsPopover(); return }
-  try { if (typeof closeAiPopover === 'function') closeAiPopover() } catch { /* ignore */ }
-  try { if (typeof closeMenus === 'function') closeMenus() } catch { /* ignore */ }
+  if (S.transient.boardPlanSetPop) { boardPlanCloseSettingsPopover(); return }
+  try { closeAiPopover() } catch { /* ignore */ }
+  try { closeMenus() } catch { /* ignore */ }
   const active = boardPlanActiveEntry('board')
-  const key = active ? active.nodeId : (typeof orgChapterId === 'function' ? orgChapterId() : null)
+  const key = active ? active.nodeId : (orgChapterId())
   const hit = findChapter(S.data.outline || [], key)
   if (!hit) return
   const node = hit.node
@@ -384,7 +379,7 @@ function toggleBoardPlanSettingsPopover(anchor) {
     h('div', { class: 'wd-aipop-hint' }, '自动保存。只作写作要求与目标字数，不进入正文；也供 AI 起草参考。'),
   )
   document.body.appendChild(pop)
-  boardPlanSetPop = pop
+  S.transient.boardPlanSetPop = pop
   try {
     const r = anchor.getBoundingClientRect()
     const pw = pop.offsetWidth || 360
@@ -403,13 +398,13 @@ function toggleBoardPlanSettingsPopover(anchor) {
     try { anchor.focus() } catch { /* ignore */ }
   }
   const onDown = e => {
-    if (!boardPlanSetPop) return
-    if (boardPlanSetPop.contains(e.target) || anchor.contains(e.target)) return
+    if (!S.transient.boardPlanSetPop) return
+    if (S.transient.boardPlanSetPop.contains(e.target) || anchor.contains(e.target)) return
     boardPlanCloseSettingsPopover()
   }
   try { document.addEventListener('keydown', onEsc) } catch { /* ignore */ }
   try { setTimeout(() => { try { document.addEventListener('mousedown', onDown) } catch { /* ignore */ } }, 0) } catch { /* ignore */ }
-  boardPlanSetPopOff = () => {
+  S.transient.boardPlanSetPopOff = () => {
     try { document.removeEventListener('keydown', onEsc) } catch { /* ignore */ }
     try { document.removeEventListener('mousedown', onDown) } catch { /* ignore */ }
     try { anchor.setAttribute('aria-expanded', 'false') } catch { /* ignore */ }
@@ -418,13 +413,9 @@ function toggleBoardPlanSettingsPopover(anchor) {
 }
 
 function boardPlanBuildChrome(hit, sections) {
-  const historyBar = typeof buildRichHistoryBar === 'function'
-    ? buildRichHistoryBar(() => boardPlanActiveEntry('board'))
-    : null
+  const historyBar = buildRichHistoryBar(() => boardPlanActiveEntry('board'))
   const toolbarPaint = { paint: () => {} }
-  const toolbar = typeof buildRichPlanToolbar === 'function'
-    ? buildRichPlanToolbar(() => boardPlanActiveEntry('board'), toolbarPaint)
-    : null
+  const toolbar = buildRichPlanToolbar(() => boardPlanActiveEntry('board'), toolbarPaint)
   const metaBtn = h('button', {
     class: 'wd-btn wd-btn-sm wd-plan-setting-btn', type: 'button',
     title: '写作设定：当前小节的写作要求与目标字数（自动保存）',
@@ -443,7 +434,7 @@ function boardPlanBuildChrome(hit, sections) {
     h('div', { class: 'wd-doc-toolbar-left wd-chapter-actions-left' },
       historyBar,
       h('span', { class: 'wd-doc-sep', 'aria-hidden': 'true' }),
-      typeof buildFocusToolbarBtn === 'function' ? buildFocusToolbarBtn() : null,
+      buildFocusToolbarBtn(),
     ),
     h('div', { class: 'wd-doc-toolbar-tools', dataset: { docTools: '1' } }, toolbar ? toolbar.el : null),
     h('span', { class: 'grow' }),
@@ -464,12 +455,12 @@ function boardPlanBuildChrome(hit, sections) {
   }
   const top = h('div', { class: 'wd-plan-chrome' }, topbar)
   chrome.el = top
-  boardPlanChrome = chrome
+  S.transient.boardPlanChrome = chrome
   return { top, foot, chrome }
 }
 
 function boardPlanPaintChrome() {
-  const chrome = boardPlanChrome
+  const chrome = S.transient.boardPlanChrome
   if (!chrome || !chrome.el) return
   try {
     const active = boardPlanActiveEntry('board')
@@ -490,7 +481,7 @@ function boardPlanPaintChrome() {
       const node = findChapter(S.data.outline || [], sec.node.id)
       const docObj = node ? boardPlanDocForNode(node.node, { persist: false }) : null
       if (!docObj) continue
-      words += (typeof richDocWordCount === 'function' ? richDocWordCount(docObj) : 0)
+      words += (richDocWordCount(docObj))
       for (const id of boardPlanRefIdsFromDoc(docObj)) { if (!seenNotes.has(id)) { seenNotes.add(id); notes++ } }
     }
     if (chrome.wordEl) chrome.wordEl.textContent = `${words} 字`
@@ -594,8 +585,8 @@ function boardPlanOpenNoteLink(attrs, context) {
   if (!id) return
   const n = boardPlanFindNote(id)
   if (!n) { toast('这条笔记已不存在', 'warn'); return }
-  if (context === 'material' && typeof openPlanNoteInDock === 'function') openPlanNoteInDock(id)
-  else if (typeof openLibDetail === 'function') openLibDetail('note', id)
+  if (context === 'material') openPlanNoteInDock(id)
+  else openLibDetail('note', id)
 }
 
 /** 点击批注引用链接：在右栏打开对应批注卡片（与笔记链接同一套停靠逻辑）。 */
@@ -604,15 +595,15 @@ function boardPlanOpenAnnoLink(attrs, context) {
   if (!id) return
   const n = boardPlanFindNote(id)
   if (!n) { toast('这条批注已不存在', 'warn'); return }
-  if (context === 'material' && typeof openPlanNoteInDock === 'function') { openPlanNoteInDock(id); return }
+  if (context === 'material') { openPlanNoteInDock(id); return }
   // 批次 12 修正：② 大纲里点击批注引用链接，只在右栏打开批注卡片，不能把 libTab 切成 annos 而跳回 ① 素材
   const inBoard = S.ui.mode === 'library' && S.ui.noteView === 'board'
   if (inBoard) {
     S.ui.boardRightTab = 'annos'
-    if (typeof openLibDetail === 'function') openLibDetail('note', id, { keepBoard: true })
+    openLibDetail('note', id, { keepBoard: true })
     return
   }
-  if (typeof openLibDetail === 'function') openLibDetail('note', id)
+  openLibDetail('note', id)
 }
 
 /** 点击对话链接：在右栏打开对应会话详情（不跳走当前写作上下文）。 */
@@ -621,12 +612,11 @@ function boardPlanOpenChatLink(attrs, context) {
   if (!id) return
   const s = boardPlanFindChat(id)
   if (!s) { toast('这段对话已不存在', 'warn'); return }
-  if (context === 'material' && typeof openPlanChatInDock === 'function') { openPlanChatInDock(id); return }
+  if (context === 'material') { openPlanChatInDock(id); return }
   S.ui.libDetail = { kind: 'chat', id }
-  if (S.ui.rightOpen === false) { S.ui.rightOpen = true; if (typeof panePrefs === 'object' && panePrefs) panePrefs.right = true }
-  if (typeof saveUiPrefs === 'function') saveUiPrefs()
-  if (typeof refreshRegion === 'function') refreshRegion('lib')
-  else if (typeof render === 'function') render()
+  if (S.ui.rightOpen === false) { S.ui.rightOpen = true; if (typeof S.transient.panePrefs === 'object' && S.transient.panePrefs) S.transient.panePrefs.right = true }
+  saveUiPrefs()
+  refreshRegion('lib')
 }
 
 /* ── 挂载 / 静态回退 ── */
@@ -642,7 +632,7 @@ function boardPlanInstallNoteRefDrag(host, context) {
     const n = boardPlanFindNote(id)
     if (!n) return
     try { e.stopPropagation() } catch { /* ignore */ }
-    if (context === 'material' && typeof startMaterialDrag === 'function') {
+    if (context === 'material') {
       // 右栏规划：同时允许拖进正文（copy）与规划内调序（move），text/plain 保留整条笔记正文供落点使用
       startMaterialDrag(e, 'note', n, { effectAllowed: 'copyMove' })
     } else {
@@ -746,7 +736,7 @@ function boardPlanMaterialPayload(e) {
 
 function boardPlanFindChat(id) {
   try {
-    const ws = typeof libChatsWorkspace === 'function' ? libChatsWorkspace() : null
+    const ws = libChatsWorkspace()
     return ws && Array.isArray(ws.sessions) ? (ws.sessions.find(s => s && s.id === String(id || '')) || null) : null
   } catch { return null }
 }
@@ -757,7 +747,7 @@ function boardPlanDropHint(dm) {
   if (!dm) return ''
   if (dm.kind === 'note') {
     const n = boardPlanFindNote(id)
-    const label = n && typeof noteCardLead === 'function' ? noteCardLead(n, 18) : ''
+    const label = n ? noteCardLead(n, 18) : ''
     return '插入笔记链接' + (label ? ` · ${label}` : '')
   }
   if (dm.kind === 'annotation') {
@@ -870,7 +860,7 @@ function boardPlanDropIntoEntry(entry, plan, pos) {
   if (!handle || !handle.view) return false
   const pmDom = handle.view.dom
   const afterInsert = () => {
-    try { if (typeof hydrateRichMedia === 'function') hydrateRichMedia(pmDom) } catch { /* ignore */ }
+    try { hydrateRichMedia(pmDom) } catch { /* ignore */ }
     try {
       if (pmDom) {
         pmDom.classList.add('is-material-just-dropped')
@@ -882,22 +872,22 @@ function boardPlanDropIntoEntry(entry, plan, pos) {
     if (msg) toast(msg)
   }
   if (plan.kind === 'note') {
-    if (typeof insertRichEditorMarker !== 'function' || !insertRichEditorMarker(handle, 'note_ref', plan.noteAttrs, pos)) { toast('插入笔记链接失败', 'err'); return false }
+    if (!insertRichEditorMarker(handle, 'note_ref', plan.noteAttrs, pos)) { toast('插入笔记链接失败', 'err'); return false }
     afterInsert()
     return true
   }
   if (plan.kind === 'annotation') {
-    if (typeof insertRichEditorMarker !== 'function' || !insertRichEditorMarker(handle, 'anno_ref', plan.annoAttrs, pos)) { toast('插入批注引用失败', 'err'); return false }
+    if (!insertRichEditorMarker(handle, 'anno_ref', plan.annoAttrs, pos)) { toast('插入批注引用失败', 'err'); return false }
     afterInsert()
     return true
   }
   if (plan.kind === 'chat') {
-    if (typeof insertRichEditorMarker !== 'function' || !insertRichEditorMarker(handle, 'chat_ref', plan.chatAttrs, pos)) { toast('插入对话链接失败', 'err'); return false }
+    if (!insertRichEditorMarker(handle, 'chat_ref', plan.chatAttrs, pos)) { toast('插入对话链接失败', 'err'); return false }
     afterInsert()
     return true
   }
   if (plan.kind === 'ref') {
-    if (!plan.key || typeof insertRichEditorMarker !== 'function' || !insertRichEditorMarker(handle, 'citation', { key: plan.key }, pos)) { toast('插入引用失败', 'err'); return false }
+    if (!plan.key || !insertRichEditorMarker(handle, 'citation', { key: plan.key }, pos)) { toast('插入引用失败', 'err'); return false }
     afterInsert()
     return true
   }
@@ -925,7 +915,7 @@ function boardPlanInstallHostEvents(entry) {
   if (!host || !handle) return
   const pmDom = handle.view && handle.view.dom
   const clearDropUI = () => {
-    if (typeof hideMaterialDropCaret === 'function') hideMaterialDropCaret()
+    hideMaterialDropCaret()
     if (pmDom) pmDom.classList.remove('is-material-drop')
     host.classList.remove('is-note-over')
   }
@@ -935,7 +925,7 @@ function boardPlanInstallHostEvents(entry) {
     e.preventDefault()
     e.stopPropagation()
     try { if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy' } catch { /* ignore */ }
-    if (typeof boardClearMark === 'function') { try { boardClearMark() } catch { /* ignore */ } }
+    { try { boardClearMark() } catch { /* ignore */ } }
     if (pmDom) pmDom.classList.add('is-material-drop')
     host.classList.add('is-note-over')
     let coords = null
@@ -943,7 +933,7 @@ function boardPlanInstallHostEvents(entry) {
     if (coords && typeof coords.pos === 'number' && typeof handle.view.coordsAtPos === 'function') {
       try {
         const c = handle.view.coordsAtPos(coords.pos)
-        if (typeof showMaterialDropCaretAt === 'function') showMaterialDropCaretAt(c.left, c.top + 1, c.bottom - c.top, boardPlanDropHint(dm))
+        showMaterialDropCaretAt(c.left, c.top + 1, c.bottom - c.top, boardPlanDropHint(dm))
       } catch { /* ignore */ }
     }
   }, true)
@@ -958,8 +948,8 @@ function boardPlanInstallHostEvents(entry) {
     e.preventDefault()
     e.stopPropagation()
     clearDropUI()
-    if (typeof boardClearMark === 'function') boardClearMark()
-    if (typeof boardSetDragging === 'function') boardSetDragging(false)
+    boardClearMark()
+    boardSetDragging(false)
     let pos = null
     try {
       const coords = handle.view && typeof handle.view.posAtCoords === 'function'
@@ -997,8 +987,8 @@ function boardPlanInstallStaticDrop(host, context, nodeId) {
     e.preventDefault()
     e.stopPropagation()
     host.classList.remove('is-material-drop')
-    if (typeof boardClearMark === 'function') boardClearMark()
-    if (typeof boardSetDragging === 'function') boardSetDragging(false)
+    boardClearMark()
+    boardSetDragging(false)
     boardPlanApplyMaterialDrop(null, nodeId, context, dm, null)
     try { S.transient.dragMaterial = null } catch { /* ignore */ }
   }, true)
@@ -1035,7 +1025,7 @@ function boardPlanMountHost(host, context) {
     },
     onFocus() { boardPlanSetActive(entry) },
     onSelectionChange() {
-      if (boardActivePlanKey === boardPlanKey(ctx, nodeId)) boardPlanPaintChrome()
+      if (S.transient.boardActivePlanKey === boardPlanKey(ctx, nodeId)) boardPlanPaintChrome()
     },
     onNoteRefClick(attrs) { boardPlanOpenNoteLink(attrs, ctx) },
     onChatRefClick(attrs) { boardPlanOpenChatLink(attrs, ctx) },
@@ -1053,9 +1043,9 @@ function boardPlanMountHost(host, context) {
     mode: 'plan',
     focus() { try { handle.focus() } catch { /* ignore */ } },
   }
-  boardPlanEditors.set(boardPlanKey(ctx, nodeId), entry)
+  S.transient.boardPlanEditors.set(boardPlanKey(ctx, nodeId), entry)
   // 与章节 / 全稿一致：⌘F 打开本节规划稿的查找替换条（工具条 ⋯ → 查找 / 替换… 也从这里打开）
-  if (typeof installEditorFindBar === 'function') {
+  {
     try {
       installEditorFindBar(host, mountEl, () => (entry && entry.handle ? entry.handle : null), () => {
         try { boardPlanPaintChrome() } catch { /* ignore */ }
@@ -1092,7 +1082,7 @@ function boardPlanRichSection(sec, opts) {
   const lvl = levelName(sec.depth)
   const doc = boardPlanEnsureDoc(sec.node)
   const noteCount = boardPlanRefIdsFromDoc(doc).length
-  const metaDetails = inMat && typeof boardPlanMetaDetails === 'function' ? boardPlanMetaDetails(sec.node, nodeKey) : null
+  const metaDetails = inMat ? boardPlanMetaDetails(sec.node, nodeKey) : null
   const host = h('div', {
     class: 'wd-plan-rich-host',
     dataset: { planNode: nodeKey, planContext: context },
@@ -1121,12 +1111,12 @@ function boardPlanRichSection(sec, opts) {
     if (e.target && e.target.closest && e.target.closest('.wd-plan-rich-host')) return
     e.preventDefault()
     try { if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy' } catch { /* ignore */ }
-    if (typeof boardSetMark === 'function') boardSetMark(secEl, 'drop-into')
+    boardSetMark(secEl, 'drop-into')
   })
   secEl.addEventListener('dragleave', e => {
     const to = e.relatedTarget
     if (to && secEl.contains(to)) return
-    if (typeof boardClearMark === 'function') boardClearMark()
+    boardClearMark()
   })
   secEl.addEventListener('drop', e => {
     const dm = boardPlanMaterialPayload(e)
@@ -1140,12 +1130,12 @@ function boardPlanRichSection(sec, opts) {
 
 function boardPlanDropAppend(e, nodeKey, context, dm) {
   const payload = dm || boardPlanMaterialPayload(e)
-  if (typeof boardClearMark === 'function') boardClearMark()
-  if (typeof boardSetDragging === 'function') boardSetDragging(false)
-  if (typeof hideMaterialDropCaret === 'function') hideMaterialDropCaret()
+  boardClearMark()
+  boardSetDragging(false)
+  hideMaterialDropCaret()
   if (!payload) return
   const ctx = context || 'board'
-  const entry = typeof boardPlanEntryForNode === 'function' ? (boardPlanEntryForNode(ctx, nodeKey) || boardPlanEntryForNode('board', nodeKey) || boardPlanEntryForNode('material', nodeKey)) : null
+  const entry = (boardPlanEntryForNode(ctx, nodeKey) || boardPlanEntryForNode('board', nodeKey) || boardPlanEntryForNode('material', nodeKey))
   let endPos = null
   try { if (entry && entry.handle && entry.handle.view) endPos = Math.max(0, entry.handle.view.state.doc.content.size - 1) } catch { endPos = null }
   boardPlanApplyMaterialDrop(entry, nodeKey, ctx, payload, endPos)

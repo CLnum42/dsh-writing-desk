@@ -122,7 +122,7 @@
       const ac = new AbortController()
       const note = progressToast({ title: format === 'docx' ? '正在生成 Word 文档…' : '正在生成 Markdown…', onCancel: () => ac.abort() })
       try {
-        const openAfter = typeof appPref === 'function' && appPref('exportOpenAfter', false) === true
+        const openAfter = appPref('exportOpenAfter', false) === true
         const r = await requestExport({ format, chapterIds: versionId ? null : chapterIds, styleKey, noteStyle, versionId, layout, signal: ac.signal, openAfter })
         downloadBlob(r.blob, r.filename)
         if (r.warnings.length) toast(r.warnings[0], 'warn')
@@ -245,7 +245,7 @@
             method: 'POST',
             body: { filename: upload.filename, format: upload.format, dataBase64: upload.dataBase64, allowStale: staleOk },
           })
-          S.data.outline = r.chapters
+          setOutlineData(r.chapters)
           clearWordCountCache()
           markOutlineSynced()
           if (typeof r.revision === 'number') S.data.outlineRevision = r.revision
@@ -327,7 +327,7 @@
       let mode = initScope === 'current' && !hit ? 'all' : initScope
       const defaultFormat = format === 'md' || format === 'docx' ? format : (appPref('exportFormat', 'docx') === 'md' ? 'md' : 'docx')
       // #12：默认引用样式与注释方式来自项目的导出格式（可本次导出临时覆盖）
-      const projectProfile = (typeof styleProfileActive === 'function' && styleProfileActive()) || (typeof normalizeStyleProfile === 'function' ? normalizeStyleProfile({}) : {})
+      const projectProfile = (styleProfileActive()) || (normalizeStyleProfile({}))
       const profileCitation = projectProfile && projectProfile.citation ? projectProfile.citation.style : ''
       let styleKey = profileCitation === 'apa' || S.data.project.citationStyle === 'apa' ? 'apa' : 'gb7714'
       let noteStyle = projectProfile && projectProfile.notes && projectProfile.notes.style === 'endnote' ? 'endnote' : 'footnote'
@@ -570,7 +570,7 @@
               styleProfile: docxUseProfile ? profileForExport() : projectProfile,
             },
           })
-          if (typeof openWordLayoutPreviewModal === 'function') openWordLayoutPreviewModal(r)
+          openWordLayoutPreviewModal(r)
         } catch (e) {
           toast('Word 版式预览失败：' + ((e && e.message) || '未知错误'), 'err')
         } finally { btnWp.disabled = !versionId && emptyScope() }

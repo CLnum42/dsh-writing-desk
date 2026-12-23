@@ -13,11 +13,11 @@ import { sharedSources } from './shared-source.mjs'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = f => fs.readFileSync(path.join(root, 'src', 'client', f), 'utf8')
 
-const src = 'var rootEl = null;\n' + sharedSources(root).join('\n') + '\n' + read('01-constants.js') + '\n' + read('02-dom.js') + '\n' + read('19h-storyboard.js') + '\n' + read('19l-paper-mirror.js') + '\n' + read('19pa-comments.js') + '\n' + read('19q-paper-flow.js') + '\n' + read('19i-pane-resize.js') + `
+const src = 'var rootEl = null;\nconst richChapterFallbackReason = () => \'no rich bundle\'\nconst scheduleRichChapterMount = () => {}\nconst scheduleRichSubtreeMount = () => {}\n' + sharedSources(root).join('\n') + '\n' + read('01-constants.js') + '\n' + read('02-dom.js') + '\n' + read('19h-storyboard.js') + '\n' + read('19l-paper-mirror.js') + '\n' + read('19pa-comments.js') + '\n' + read('19q-paper-flow.js') + '\n' + read('19i-pane-resize.js') + `
   return {
     parseDraftBlocks, renderPaperFlow, buildPaperMirror, paperFloor, solveWidthBudget,
     addStoryboardCard, removeStoryboardCard,
-    paper: () => currentPaper,
+    paper: () => S.transient.currentPaper,
   }
 `
 
@@ -34,7 +34,7 @@ const ch = (id, extra = {}) => ({ id, title: id, draft: '', requirement: '', tar
 const S = {
   data: { outline: [], notes: [{ id: 'n1', title: '测试笔记', kind: 'local' }], files: [{ id: 'f1', name: '资料.pdf' }], refs: [] },
   ui: { selectedChapterId: '', outlineWidth: 260, rightWidth: 320, focusMode: false, leftOpen: true, rightOpen: true, dockNote: null },
-  transient: { caret: null, sel: null },
+  transient: { caret: null, sel: null, mirrorTimers: new Map(), currentPaper: { chapterId: null, blocks: [] } },
 }
 const calls = { saves: 0, refreshes: 0, toasts: [], regions: [] }
 /* 最小假 DOM：只够 h() / renderPaperFlow 把节点树搭出来做结构断言 */

@@ -22,7 +22,7 @@
         parentHit.node.children.push(node)
         S.ui.collapsed[parentId] = false
       } else {
-        S.data.outline.push(node)
+        appendOutlineRoot(node)
       }
       S.ui.selectedChapterId = node.id
       markPickedInOrganize(node.id)
@@ -37,7 +37,7 @@
     function focusNewChapterTitle(chapterId) {
       setTimeout(() => {
         try {
-          if (typeof startOutlineRename === 'function' && startOutlineRename(chapterId)) return
+          if (startOutlineRename(chapterId)) return
           const inp = rootEl && rootEl.querySelector('.wd-chapter-title')
           if (inp) { inp.focus(); inp.select() }
         } catch { /* ignore */ }
@@ -51,7 +51,7 @@
       S.ui.orgPicked = true
       S.transient.sel = null
       S.transient.peek = null
-      if (typeof saveUiPrefs === 'function') saveUiPrefs()
+      saveUiPrefs()
     }
 
     function deleteChapter(chapterId) {
@@ -66,7 +66,7 @@
           const flat = flatten(S.data.outline)
           S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
         }
-        if (S.ui.mode === 'library' && typeof saveUiPrefs === 'function') saveUiPrefs()
+        if (S.ui.mode === 'library') saveUiPrefs()
         if (S.transient.preview && S.transient.preview.chapterId === chapterId) S.transient.preview = null
         scheduleSave()
         refreshChapterView()
@@ -246,7 +246,7 @@
           const r = await api(`/projects/${S.data.project.id}/outline/import`, { method: 'POST', body })
           // 层级上限：超过三级的部分拍平到第三层（不丢节点），拍平后的结构要再存一次
           const clamped = clampOutlineDepth(r.chapters)
-          S.data.outline = clamped.nodes
+          setOutlineData(clamped.nodes)
           clearWordCountCache()
           markOutlineSynced()
           if (typeof r.revision === 'number') S.data.outlineRevision = r.revision

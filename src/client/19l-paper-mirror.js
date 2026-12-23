@@ -73,12 +73,11 @@
       mirror.scrollTop = ta.scrollTop
     }
 
-    const mirrorTimers = new Map()
 
     /** 输入时防抖重建镜像层（长章节不必每键重排一次装饰层）；每节各自计时，互不吞掉。 */
     function scheduleMirrorRefresh(chapterId) {
       const key = chapterId || '__current__'
-      const prev = mirrorTimers.get(key)
+      const prev = S.transient.mirrorTimers.get(key)
       if (prev) clearTimeout(prev)
       // 大章节输入后给更长的停顿再重建装饰层，避免长文连续输入时反复整层重排
       let delay = 120
@@ -87,11 +86,11 @@
         const ta = id ? rootEl && rootEl.querySelector(`.wd-draft[data-chapter-id="${id}"]`) : null
         if (ta && ta.value && ta.value.length > 120000) delay = 350
       } catch { /* 用默认值 */ }
-      mirrorTimers.set(key, setTimeout(() => { mirrorTimers.delete(key); refreshPaperMirror(chapterId) }, delay))
+      S.transient.mirrorTimers.set(key, setTimeout(() => { S.transient.mirrorTimers.delete(key); refreshPaperMirror(chapterId) }, delay))
     }
 
     /** 卸载时清掉待执行的镜像重建计时器。 */
     function clearMirrorTimers() {
-      for (const t of mirrorTimers.values()) clearTimeout(t)
-      mirrorTimers.clear()
+      for (const t of S.transient.mirrorTimers.values()) clearTimeout(t)
+      S.transient.mirrorTimers.clear()
     }

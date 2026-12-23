@@ -3,13 +3,13 @@
     /**
      * 写作模式的面板宽度与「纸面」预算。
      *
-     *  - 大纲栏、材料栏宽度可拖拽（范围见 PANE_LIMITS），双击分隔条恢复默认，宽度写进 panePrefs。
+     *  - 大纲栏、材料栏宽度可拖拽（范围见 PANE_LIMITS），双击分隔条恢复默认，宽度写进 S.transient.panePrefs。
      *  - 纸面（正文）是唯一弹性列，下限恒为 PAPER_MIN，不随纸面状态变化（第 17 章）。
      *  - 空间不够时按「损失最小」的顺序自动让位：
      *      ① 临时压窄两侧栏（先材料栏再大纲栏，只压到自动下限 fit，不写偏好）
      *      ② 收材料栏
      *      ③ 收大纲栏
-     *  - 自动让位只改运行时状态（S.ui.leftOpen / rightOpen、paneFit），不写 panePrefs、不写 localStorage，
+     *  - 自动让位只改运行时状态（S.ui.leftOpen / rightOpen、S.transient.paneFit），不写 S.transient.panePrefs、不写 localStorage，
      *    所以不会覆盖宽屏下的偏好。只有「几何条件」变化（窗口宽度、面板宽度、纸面下限 / 折叠档位、专注模式、选中章节）
      *    才重新判定；手动开关某一栏本身不触发重新判定，因此同一宽度下用户仍然可以手动开合。
      */
@@ -22,9 +22,7 @@
     const ASSISTANT_PANE_LIMITS = { min: 320, max: 720, def: 420, fit: 300 }
     const ASSISTANT_OVERLAY_LIMITS = { min: 340, max: 920 }
     const AI_WIDTH_KEY = 'writing-desk:ai-width'
-    let aiWidthCache = null
     /** 自动压窄后的助手栏实际宽度（0 = 用偏好）。只活在这一屏，不写偏好。 */
-    let aiFit = 0
 
     function clampAiWidth(w) {
       const n = Math.round(Number(w) || ASSISTANT_PANE_LIMITS.def)
@@ -32,20 +30,20 @@
     }
     /** 用户的助手宽度偏好（设备级，localStorage）。 */
     function aiWidthPref() {
-      if (aiWidthCache !== null) return aiWidthCache
+      if (S.cache.aiWidthCache !== null) return S.cache.aiWidthCache
       let w = ASSISTANT_PANE_LIMITS.def
       try { const raw = localStorage.getItem(AI_WIDTH_KEY); const n = raw ? Number(raw) : NaN; if (isFinite(n) && n > 0) w = n } catch { /* ignore */ }
-      aiWidthCache = clampAiWidth(w)
-      return aiWidthCache
+      S.cache.aiWidthCache = clampAiWidth(w)
+      return S.cache.aiWidthCache
     }
-    function setAiWidth(w) { aiWidthCache = clampAiWidth(w); aiFit = 0 }
+    function setAiWidth(w) { S.cache.aiWidthCache = clampAiWidth(w); S.transient.aiFit = 0 }
     function commitAiWidth() {
-      try { localStorage.setItem(AI_WIDTH_KEY, String(aiWidthCache || ASSISTANT_PANE_LIMITS.def)) } catch { /* ignore */ }
+      try { localStorage.setItem(AI_WIDTH_KEY, String(S.cache.aiWidthCache || ASSISTANT_PANE_LIMITS.def)) } catch { /* ignore */ }
     }
-    /** 停靠形态实际生效宽度：min(偏好, 720, 自动压窄值 aiFit)。渲染处一律用这个。 */
+    /** 停靠形态实际生效宽度：min(偏好, 720, 自动压窄值 S.transient.aiFit)。渲染处一律用这个。 */
     function aiPaneWidthPx() {
       const pref = Math.min(ASSISTANT_PANE_LIMITS.max, aiWidthPref())
-      return aiFit > 0 ? Math.min(pref, aiFit) : pref
+      return S.transient.aiFit > 0 ? Math.min(pref, S.transient.aiFit) : pref
     }
     /** 覆盖层形态宽度：偏好夹在 340–920，且不超过窗口 96%（< 640px 由 CSS 接管为 100vw）。 */
     function aiOverlayWidthPx() {
@@ -63,7 +61,7 @@
     }
     /** 键盘 / 双击 / 输入改宽度后：重算预算；布局没变就只改 DOM，变了就整体重绘。 */
     function applyAiWidthChange() {
-      budgetKey = ''
+      S.transient.budgetKey = ''
       if (applyWidthBudget()) render()
       else applyAiDomWidth(aiPaneWidthPx())
     }
@@ -80,10 +78,7 @@
     const CENTER_PAD = 28
 
     /** 自动压窄后的实际宽度（0 = 用偏好宽度）。只活在这一屏，不写偏好。 */
-    let paneFit = { left: 0, right: 0 }
 
-    let budgetKey = ''
-    let budgetAuto = { left: false, right: false }
 
     function clampPaneWidth(side, w) {
       const lim = PANE_LIMITS[side]
@@ -99,14 +94,14 @@
     /** 这一屏实际生效的面板宽度：偏好宽度与自动压窄值取较小者。渲染处一律用这个。 */
     function paneWidthPx(side) {
       const pref = paneWidth(side)
-      return paneFit[side] > 0 ? Math.min(pref, paneFit[side]) : pref
+      return S.transient.paneFit[side] > 0 ? Math.min(pref, S.transient.paneFit[side]) : pref
     }
 
     function setPaneWidth(side, w) {
       if (side === 'left') S.ui.outlineWidth = w
       else S.ui.rightWidth = w
       // 手动拖过这一栏：这次拖动的结果优先，不再被自动压窄值压回去
-      paneFit[side] = 0
+      S.transient.paneFit[side] = 0
     }
 
     function paneSelector(side) {
@@ -126,22 +121,22 @@
     }
 
     function commitPaneWidth(side) {
-      if (side === 'left') panePrefs.outlineWidth = S.ui.outlineWidth
-      else panePrefs.rightWidth = S.ui.rightWidth
+      if (side === 'left') S.transient.panePrefs.outlineWidth = S.ui.outlineWidth
+      else S.transient.panePrefs.rightWidth = S.ui.rightWidth
       saveUiPrefs()
     }
 
     /** 用户手动开关了某一栏：之后的「自动恢复」不再覆盖这个手动决定。 */
     function notePaneToggled(side) {
-      budgetAuto[side] = false
+      S.transient.budgetAuto[side] = false
     }
 
     /** 换了项目 / 重新读了偏好：下一次按当前几何重新判定。 */
     function resetPaneBudget() {
-      budgetKey = ''
-      budgetAuto = { left: false, right: false }
-      paneFit = { left: 0, right: 0 }
-      aiFit = 0
+      S.transient.budgetKey = ''
+      S.transient.budgetAuto = { left: false, right: false }
+      S.transient.paneFit = { left: 0, right: 0 }
+      S.transient.aiFit = 0
     }
 
     /** 计划条目清单在纸面的「规划」态里，不再占横向空间；保留函数名给旧调用方与测试。 */
@@ -194,33 +189,33 @@
      * 纸面预算判定。返回是否改动了布局（调用方据此重绘）。
      */
     function applyWidthBudget() {
-      if (!rootEl || disposed || !S.data.project || (S.ui.mode !== 'write' && S.ui.mode !== 'body')) { budgetKey = ''; aiFit = 0; return false }
+      if (!rootEl || disposed || !S.data.project || (S.ui.mode !== 'write' && S.ui.mode !== 'body')) { S.transient.budgetKey = ''; S.transient.aiFit = 0; return false }
       const W = rootEl.clientWidth || 0
       if (!W) return false
-      const aiOn = typeof assistantV2DockedRail === 'function' && assistantV2DockedRail()
+      const aiOn = assistantV2DockedRail()
       const key = [W, S.ui.outlineWidth, S.ui.rightWidth, aiOn ? 'ai' + Math.min(ASSISTANT_PANE_LIMITS.max, aiWidthPref()) : '', paperFloor(), S.ui.focusMode ? 1 : 0, S.ui.selectedChapterId || ''].join('|')
-      if (key === budgetKey) return false
-      budgetKey = key
+      if (key === S.transient.budgetKey) return false
+      S.transient.budgetKey = key
       if (S.ui.focusMode) return false
 
       // 之前因预算自动收起的栏：这次按「用户偏好」去求解（放得下就自动恢复）
-      const wantLeft = budgetAuto.left ? panePrefs.left : S.ui.leftOpen
-      const wantRight = aiOn ? true : (budgetAuto.right ? panePrefs.right : S.ui.rightOpen)
+      const wantLeft = S.transient.budgetAuto.left ? S.transient.panePrefs.left : S.ui.leftOpen
+      const wantRight = aiOn ? true : (S.transient.budgetAuto.right ? S.transient.panePrefs.right : S.ui.rightOpen)
       const aiRightDesc = aiOn ? { pref: Math.min(ASSISTANT_PANE_LIMITS.max, aiWidthPref()), fit: ASSISTANT_PANE_LIMITS.fit, removable: false } : null
       const solved = solveWidthBudget(W, wantLeft, wantRight, aiRightDesc)
 
       let changed = false
       if (solved.left !== S.ui.leftOpen) { S.ui.leftOpen = solved.left; changed = true }
       if (aiOn) {
-        if (aiFit !== solved.fitR) { aiFit = solved.fitR; changed = true }
+        if (S.transient.aiFit !== solved.fitR) { S.transient.aiFit = solved.fitR; changed = true }
       } else {
         if (solved.right !== S.ui.rightOpen) { S.ui.rightOpen = solved.right; changed = true }
-        if (aiFit !== 0) { aiFit = 0; changed = true }
+        if (S.transient.aiFit !== 0) { S.transient.aiFit = 0; changed = true }
       }
       const fitR = aiOn ? 0 : solved.fitR
-      if (paneFit.left !== solved.fitL || paneFit.right !== fitR) { paneFit = { left: solved.fitL, right: fitR }; changed = true }
-      budgetAuto.left = wantLeft && !solved.left
-      budgetAuto.right = aiOn ? false : (wantRight && !solved.right)
+      if (S.transient.paneFit.left !== solved.fitL || S.transient.paneFit.right !== fitR) { S.transient.paneFit = { left: solved.fitL, right: fitR }; changed = true }
+      S.transient.budgetAuto.left = wantLeft && !solved.left
+      S.transient.budgetAuto.right = aiOn ? false : (wantRight && !solved.right)
       return changed
     }
 
@@ -250,7 +245,7 @@
             commitAiWidth()
             return
           }
-          const key = typeof currentPaneLayoutKey === 'function' ? currentPaneLayoutKey() : 'write'
+          const key = currentPaneLayoutKey()
           const viewDef = (typeof VIEW_PANE_DEFAULTS === 'object' && VIEW_PANE_DEFAULTS[key]) ? VIEW_PANE_DEFAULTS[key] : null
           const defW = viewDef ? (side === 'left' ? viewDef.outlineWidth : viewDef.rightWidth) : lim.def
           setPaneWidth(side, defW)
@@ -293,7 +288,7 @@
         document.body.classList.remove('wd-col-resizing')
         if (side === 'ai') commitAiWidth()
         else commitPaneWidth(side)
-        budgetKey = ''
+        S.transient.budgetKey = ''
         const changed = applyWidthBudget()
         if (changed) render()
         else if (side === 'ai') applyAiDomWidth(aiPaneWidthPx())

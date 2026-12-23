@@ -17,12 +17,12 @@
       const n = S.data.notes.find(x => x.id === noteId)
       if (!n) { toast('笔记不存在或已被删除', 'warn'); return }
       // 助手停靠右轨时让位给停靠阅读，避免「点了停靠却没有出现」
-      if (typeof assistantV2YieldDockForPane === 'function') assistantV2YieldDockForPane()
+      assistantV2YieldDockForPane()
       S.ui.dockNote = noteId
       S.ui.dockChat = null
       S.transient.peek = null
-      if (S.ui.focusMode) { S.ui.focusMode = false; S.ui.leftOpen = true; S.ui.rightOpen = true; panePrefs = { left: true, right: true } }
-      if (!S.ui.rightOpen) { S.ui.rightOpen = true; panePrefs.right = true }
+      if (S.ui.focusMode) { S.ui.focusMode = false; S.ui.leftOpen = true; S.ui.rightOpen = true; S.transient.panePrefs = { left: true, right: true } }
+      if (!S.ui.rightOpen) { S.ui.rightOpen = true; S.transient.panePrefs.right = true }
       saveUiPrefs()
       // 右栏要从「本节资料板」整块换成阅读视图（或反过来）：这是结构变化，分区重绘碰不到还没出现的 dock 区，必须整树重绘
       render()
@@ -43,7 +43,7 @@
     function dockNavList(noteId) {
       const ch = currentChapterForLink()
       const linked = ch ? (ch.noteIds || []).filter(id => S.data.notes.some(n => n.id === id)) : []
-      const fallback = typeof authorNotes === 'function' ? authorNotes().map(n => n.id) : S.data.notes.map(n => n.id)
+      const fallback = authorNotes().map(n => n.id)
       const base = linked.includes(noteId) && linked.length > 1 ? linked : fallback
       return base.includes(noteId) ? base : [noteId, ...base]
     }
@@ -61,7 +61,7 @@
         refreshRegion('dock')
         return
       }
-      const fallbackIds = typeof authorNotes === 'function' ? authorNotes().map(x => x.id) : S.data.notes.map(x => x.id)
+      const fallbackIds = authorNotes().map(x => x.id)
       const list = (Array.isArray(listIds) && listIds.length ? listIds : fallbackIds)
         .filter(id => S.data.notes.some(x => x.id === id))
       if (!list.includes(noteId)) list.unshift(noteId)
@@ -111,7 +111,7 @@
       const ids = ch.noteIds || []
       const had = ids.includes(noteId)
       ch.noteIds = had ? ids.filter(x => x !== noteId) : [...ids, noteId]
-      if (typeof boardPlanSyncAssociation === 'function') boardPlanSyncAssociation(ch, had ? [] : [noteId], had ? [noteId] : [])
+      boardPlanSyncAssociation(ch, had ? [] : [noteId], had ? [noteId] : [])
       scheduleSave()
       refreshChapterView()
       toast(had ? `已从「${ch.title}」的材料中移除` : `已加入「${ch.title}」的材料（不写入正文）`)
@@ -136,17 +136,17 @@
       const ch = currentChapterForLink()
       if (!ch) { toast('请先在左侧大纲选择一个章节', 'warn'); return }
       // 批次 11：Zotero 来源笔记的整条插入交给异步助手——含 [图片批注 · p.N] 截图占位时先按需固化截图并替换为 figure 块；其余仍走纯文字
-      if (!pickedText && isZoteroSourcedNote(note) && typeof insertNoteFullIntoChapter === 'function') {
+      if (!pickedText && isZoteroSourcedNote(note)) {
         insertNoteFullIntoChapter(note)
         return
       }
       const text = noteExcerptText(note, pickedText)
       if (!text) { toast('这条笔记没有可插入的文字', 'warn'); return }
-      const ta = typeof draftTextarea === 'function' ? draftTextarea() : null
-      const hasPos = (ta && document.activeElement === ta && currentPaper.chapterId === ch.id)
+      const ta = draftTextarea()
+      const hasPos = (ta && document.activeElement === ta && S.transient.currentPaper.chapterId === ch.id)
         || (S.transient.caret && S.transient.caret.chapterId === ch.id)
-      const handle = typeof richHandleForMaterial === 'function' ? richHandleForMaterial(ch) : null
-      if (handle && typeof insertRichEditorPlainText === 'function' && insertRichEditorPlainText(handle, text)) {
+      const handle = richHandleForMaterial(ch)
+      if (handle && insertRichEditorPlainText(handle, text)) {
         scheduleSave()
         try { handle.focus() } catch { /* ignore */ }
       } else {
@@ -325,7 +325,7 @@
     function renderDockPane() {
       // 批次 12：对话链接（大纲里点击）也停靠在右栏；与笔记停靠共用同一个右栏坑位
       if (S.ui.dockChat) {
-        const ws = typeof libChatsWorkspace === 'function' ? libChatsWorkspace() : null
+        const ws = libChatsWorkspace()
         const sess = ws && Array.isArray(ws.sessions) ? (ws.sessions.find(s => s && s.id === S.ui.dockChat) || null) : null
         if (!sess) {
           S.ui.dockChat = null
@@ -340,7 +340,7 @@
                 onClose: () => { S.ui.dockChat = null; if (S.ui.libDetail && S.ui.libDetail.kind === 'chat') S.ui.libDetail = null; saveUiPrefs(); render() },
                 closeTitle: '收起右栏面板', side: 'right', closeKey: 'chat-dock',
               }),
-              typeof renderLibDetail === 'function' ? renderLibDetail({ backLabel: '对话' }) : null,
+              renderLibDetail({ backLabel: '对话' }),
             ))
         }
       }

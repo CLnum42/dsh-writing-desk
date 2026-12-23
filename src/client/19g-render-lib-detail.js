@@ -3,13 +3,10 @@
     /*
      * 素材页三栏布局的右栏：左栏是分类导航，中栏是紧凑的条目列表（几百条笔记也能快速扫读、批量勾选），右栏是当前条目的
      * 阅读 / 编辑区。点列表条目只换右栏内容，不再弹居中模态窗，因此可以快速连续切换条目。
-     * 未保存的笔记草稿放在模块级 libDetailState 里：refreshRegion('lib') 会整体重建列表与详情 DOM，
+     * 未保存的笔记草稿放在模块级 S.transient.libDetailState 里：refreshRegion('lib') 会整体重建列表与详情 DOM，
      * 草稿必须活在 DOM 之外；切换条目 / 切换页签 / 关闭详情时先自动保存，保存失败则停留在原处。
      */
 
-    let libDetailState = null   // { kind: 'note', id, isNew, title, tags, content, dirty, error, saving }
-    let libDetailObjUrl = null  // 图片预览的 blob URL（切走 / 关闭时 revoke）
-    let libDetailReqSeq = 0     // 异步加载序号：慢响应回来时若已切到别的条目就丢弃
 
     /** 详情对应的页签：文献落「文献」；Zotero 批注落「批注」；对话落「对话」；其余笔记落「笔记」。 */
     function libDetailTabOf(kind, id) {
@@ -17,7 +14,7 @@
       if (kind === 'chat') return 'chats'
       if (kind === 'note' && id) {
         const n = (S.data.notes || []).find(x => x.id === id)
-        if (n && typeof isAnnotationNote === 'function' && isAnnotationNote(n)) return 'annos'
+        if (n && isAnnotationNote(n)) return 'annos'
       }
       return 'notes'
     }
@@ -28,31 +25,31 @@
     }
 
     function releaseLibDetailBlob() {
-      if (libDetailObjUrl) { try { URL.revokeObjectURL(libDetailObjUrl) } catch { /* ignore */ } }
-      libDetailObjUrl = null
+      if (S.transient.libDetailObjUrl) { try { URL.revokeObjectURL(S.transient.libDetailObjUrl) } catch { /* ignore */ } }
+      S.transient.libDetailObjUrl = null
     }
 
     function resetLibDetail() {
-      libDetailReqSeq++
-      if (libDetailState && libDetailState._richEditor) {
-        releaseRichEditorHandle(libDetailState._richEditor)
-        libDetailState._richEditor = null
+      S.transient.libDetailReqSeq++
+      if (S.transient.libDetailState && S.transient.libDetailState._richEditor) {
+        releaseRichEditorHandle(S.transient.libDetailState._richEditor)
+        S.transient.libDetailState._richEditor = null
       }
-      libDetailState = null
+      S.transient.libDetailState = null
       releaseLibDetailBlob()
     }
 
     /** 按 S.ui.libDetail 把笔记编辑态对齐到当前条目（首次打开或状态丢失时从数据重建）。 */
     function syncLibDetailState() {
       const d = S.ui.libDetail
-      if (!d) { libDetailState = null; return false }
-      if (d.kind !== 'note') { libDetailState = null; return true }
-      if (libDetailState && libDetailState.kind === 'note' && libDetailState.id === d.id && (d.id || libDetailState.isNew)) return true
+      if (!d) { S.transient.libDetailState = null; return false }
+      if (d.kind !== 'note') { S.transient.libDetailState = null; return true }
+      if (S.transient.libDetailState && S.transient.libDetailState.kind === 'note' && S.transient.libDetailState.id === d.id && (d.id || S.transient.libDetailState.isNew)) return true
       const n = d.id ? S.data.notes.find(x => x.id === d.id) : null
-      if (d.id && !n) { S.ui.libDetail = null; libDetailState = null; return false }
+      if (d.id && !n) { S.ui.libDetail = null; S.transient.libDetailState = null; return false }
       const content = n && n.content !== undefined ? n.content : ''
       const doc = n && n.doc ? normalizeRichDoc(n.doc) : legacyContentToRichDoc(content)
-      libDetailState = {
+      S.transient.libDetailState = {
         kind: 'note',
         id: d.id,
         isNew: !d.id,
@@ -73,8 +70,8 @@
 
     /** 批量打标签后，把当前打开的笔记草稿里的标签文本同步过来（调用前已 flush，不会覆盖未保存内容）。 */
     function syncLibDetailNoteTags(noteId, tags) {
-      if (!libDetailState || libDetailState.kind !== 'note' || libDetailState.id !== noteId) return
-      libDetailState.tags = (tags || []).join(', ')
+      if (!S.transient.libDetailState || S.transient.libDetailState.kind !== 'note' || S.transient.libDetailState.id !== noteId) return
+      S.transient.libDetailState.tags = (tags || []).join(', ')
     }
 
     function libDetailNoteIsBlank(st) {
@@ -84,12 +81,12 @@
     /** 保存当前笔记（新建则创建）。返回 false 表示失败，调用方应停留在原处。 */
     /** 新建成功：只刷新清单与左栏（不重建详情区，避免输入焦点 / 光标丢失）。 */
     function refreshDetailAfterCreate() {
-      if (typeof libListRefresh === 'function') { try { libListRefresh() } catch { /* ignore */ } }
-      if (typeof libNavRefresh === 'function') { try { libNavRefresh() } catch { /* ignore */ } }
+      if (S.transient.libListRefresh) { try { S.transient.libListRefresh() } catch { /* ignore */ } }
+      if (S.transient.libNavRefresh) { try { S.transient.libNavRefresh() } catch { /* ignore */ } }
     }
 
     async function saveLibDetailNote({ silent = false } = {}) {
-      const st = libDetailState
+      const st = S.transient.libDetailState
       if (!st || st.kind !== 'note' || !S.data.project) return true
       if (!st.dirty && !st.isNew) return true
       if (libDetailNoteIsBlank(st)) return true
@@ -109,18 +106,17 @@
       try {
         let note
         if (created) {
-          const r = await api(`/projects/${S.data.project.id}/notes`, { method: 'POST', body: payload })
+          const r = await createNoteRequest(S.data.project.id, payload)
           note = r.note
-          S.data.notes.unshift(note)
+          prependNoteSummary(note)
           st.id = note.id
           st.isNew = false
           S.ui.libDetail = { kind: 'note', id: note.id }
           didCreate = true
         } else {
-          const r = await api(`/projects/${S.data.project.id}/notes/${st.id}`, { method: 'PUT', body: payload })
+          const r = await saveNoteFromDetailRequest(S.data.project.id, st.id, payload)
           note = r.note
-          const idx = S.data.notes.findIndex(n => n.id === st.id)
-          if (idx >= 0) S.data.notes[idx] = r.note
+          replaceNoteSummary(st.id, r.note)
           if (S.cache.noteFull && S.cache.noteFull[st.id]) S.cache.noteFull[st.id] = r.note
         }
         st.baseUpdatedAt = note && note.updatedAt ? note.updatedAt : st.baseUpdatedAt
@@ -143,7 +139,7 @@
       } finally {
         st.saving = false
         if (didCreate) {
-          if (Array.isArray(libDetailState._postCreateBtns)) for (const b of libDetailState._postCreateBtns) b.style.display = ''
+          if (Array.isArray(S.transient.libDetailState._postCreateBtns)) for (const b of S.transient.libDetailState._postCreateBtns) b.style.display = ''
           refreshDetailAfterCreate()
         }
       }
@@ -151,17 +147,17 @@
 
     /** 冲突后「放弃我的修改、载入最新版本」：重新拉取这条笔记并重置编辑态。 */
     async function reloadLibDetailNoteFromServer() {
-      const st = libDetailState
+      const st = S.transient.libDetailState
       if (!st || st.kind !== 'note' || !st.id || !S.data.project) return false
       try {
-        const r = await api(`/projects/${S.data.project.id}/notes/${st.id}`)
+        const r = await fetchNoteDetailRequest(S.data.project.id, st.id)
         if (!r || !r.note) return false
         const note = r.note
         const i = S.data.notes.findIndex(n => n.id === note.id)
-        if (i >= 0) S.data.notes[i] = { ...S.data.notes[i], ...note }
+        updateNoteSummary(st.id, note)
         S.cache.noteFull = S.cache.noteFull || {}
         S.cache.noteFull[note.id] = note
-        if (libDetailState !== st) return true
+        if (S.transient.libDetailState !== st) return true
         st.title = note.title || ''
         st.tags = (note.tags || []).join(', ')
         st.content = note.content !== undefined ? note.content : ''
@@ -178,11 +174,11 @@
 
     /** 切换 / 关闭 / 切页签之前：把未保存的笔记草稿存掉；空白新笔记直接丢弃。 */
     async function flushLibDetailNote() {
-      if (!libDetailState || libDetailState.kind !== 'note') return true
-      if (!libDetailState.dirty && !libDetailState.isNew) return true
-      if (libDetailNoteIsBlank(libDetailState)) return true
+      if (!S.transient.libDetailState || S.transient.libDetailState.kind !== 'note') return true
+      if (!S.transient.libDetailState.dirty && !S.transient.libDetailState.isNew) return true
+      if (libDetailNoteIsBlank(S.transient.libDetailState)) return true
       const ok = await saveLibDetailNote({ silent: true })
-      if (!ok) toast('当前笔记保存失败，仍停留在这一条：' + (libDetailState.error || ''), 'err')
+      if (!ok) toast('当前笔记保存失败，仍停留在这一条：' + (S.transient.libDetailState.error || ''), 'err')
       return ok
     }
 
@@ -192,40 +188,40 @@
       const cur = S.ui.libDetail
       if (cur && cur.kind === kind && cur.id === targetId) {
         // 已选中的同一条：若详情正被停靠的助手挡住，再点一次也要把它让出来
-        if (typeof assistantV2YieldDockForPane === 'function' && assistantV2YieldDockForPane()) refreshRegion('lib')
+        if (assistantV2YieldDockForPane()) refreshRegion('lib')
         return
       }
       if (!(await flushLibDetailNote())) return
       if (!S.data.project) return
       const pid = S.data.project.id
-      const seq = ++libDetailReqSeq
+      const seq = ++S.transient.libDetailReqSeq
       if (kind === 'note' && targetId) {
         const n = await ensureNoteFull(targetId)
-        if (!n || seq !== libDetailReqSeq || !S.data.project || S.data.project.id !== pid) return
+        if (!n || seq !== S.transient.libDetailReqSeq || !S.data.project || S.data.project.id !== pid) return
       } else if (kind === 'ref') {
         if (!S.data.refs.find(r => r.key === targetId)) return
       }
-      if (typeof closeNoteNavDrawer === 'function') closeNoteNavDrawer()
+      closeNoteNavDrawer()
       // 助手停靠右轨时让位，否则详情会被助手栏挡住（看起来像点了没反应）
-      if (typeof assistantV2YieldDockForPane === 'function') assistantV2YieldDockForPane()
+      assistantV2YieldDockForPane()
       releaseLibDetailBlob()
-      libDetailState = null
+      S.transient.libDetailState = null
       const nextTab = libDetailTabOf(kind, targetId)
       // 批次 12 修正：② 大纲（noteView=board）右栏打开批注详情时保持 libTab=notes，避免整页切回 ① 素材
       const keepBoardTab = opts.keepBoard === true && S.ui.mode === 'library' && S.ui.noteView === 'board'
       if (!keepBoardTab && S.ui.libTab !== nextTab) {
         S.ui.noteFilter = ''
         S.ui.noteColorFilter = ''
-        if (typeof resetNoteSearch === 'function') resetNoteSearch()
+        resetNoteSearch()
       }
       S.ui.libDetail = { kind, id: targetId }
       if (!keepBoardTab) S.ui.libTab = nextTab
       else S.ui.libTab = 'notes'
       // 打开详情时若右栏被收起，自动展开（保持三栏统一的「有内容即出现」）
-      if (S.ui.rightOpen === false) { S.ui.rightOpen = true; if (typeof panePrefs === 'object' && panePrefs) panePrefs.right = true }
+      if (S.ui.rightOpen === false) { S.ui.rightOpen = true; if (typeof S.transient.panePrefs === 'object' && S.transient.panePrefs) S.transient.panePrefs.right = true }
       syncLibDetailState()
       refreshRegion('lib')
-      if (kind === 'note' && libDetailState && libDetailState.isNew) focusLibDetailNote(true)
+      if (kind === 'note' && S.transient.libDetailState && S.transient.libDetailState.isNew) focusLibDetailNote(true)
     }
 
     async function closeLibDetail() {
@@ -254,10 +250,10 @@
       // 三个页签各有自己的筛选语义：切换时清掉共用的关键词 / 颜色，避免把笔记筛选带进批注或反过来
       S.ui.noteFilter = ''
       S.ui.noteColorFilter = ''
-      if (typeof resetNoteSearch === 'function') resetNoteSearch()
+      resetNoteSearch()
       saveUiPrefs()
       // 从 ② 大纲点回子页签时顶栏段位也要跟着回到 ①，必须整页重绘（只刷 lib region 顶栏会停留在大纲）
-      if (onBoard && typeof render === 'function') { render(); return }
+      if (onBoard) { render(); return }
       refreshRegion('lib')
     }
 
@@ -298,10 +294,10 @@
       const d = S.ui.libDetail
       if (!d) return null
       const backLabel = opts.backLabel || '列表'
-      if (d.kind === 'chat') return typeof renderChatDetail === 'function' ? renderChatDetail(d.id) : null
+      if (d.kind === 'chat') return renderChatDetail(d.id)
       if (d.kind === 'note') {
         const note = d.id ? (S.data.notes || []).find(n => n.id === d.id) : null
-        if (note && typeof isAnnotationNote === 'function' && isAnnotationNote(note)) return renderAnnotationDetail(backLabel, note)
+        if (note && isAnnotationNote(note)) return renderAnnotationDetail(backLabel, note)
         return renderNoteDetail(backLabel)
       }
       return renderRefDetail(d.id, backLabel)
@@ -327,7 +323,7 @@
       const ids = hit.node.noteIds || []
       const had = ids.includes(noteId)
       hit.node.noteIds = had ? ids.filter(x => x !== noteId) : [...ids, noteId]
-      if (typeof boardPlanSyncAssociation === 'function') boardPlanSyncAssociation(hit.node, had ? [] : [noteId], had ? [noteId] : [])
+      boardPlanSyncAssociation(hit.node, had ? [] : [noteId], had ? [noteId] : [])
       scheduleSave()
       refreshChapterView()
       toast(had ? `已从「${title}」移出（笔记保留）` : `已挂到「${title}」（不写入正文）`)
@@ -405,13 +401,13 @@
       const refNode = r => {
         const kindLabel = r.kind === 'chapter' ? '章节' : r.kind === 'note' ? '笔记' : r.kind === 'project' ? '项目' : r.kind || '上下文'
         const label = String(r.label || r.id || '').trim() || kindLabel
-        const canOpen = (r.kind === 'chapter' && r.id) || (r.kind === 'note' && r.id && typeof openLibDetail === 'function')
+        const canOpen = (r.kind === 'chapter' && r.id) || (r.kind === 'note' && r.id)
         const onClick = () => {
           try {
-            if (r.kind === 'note' && r.id) { if (typeof openLibDetail === 'function') openLibDetail('note', r.id) }
+            if (r.kind === 'note' && r.id) { openLibDetail('note', r.id) }
             else if (r.kind === 'chapter' && r.id) {
-              if (S.ui.mode === 'body' && typeof bodyJumpTo === 'function') bodyJumpTo(r.id)
-              else if (typeof selectChapter === 'function') selectChapter(r.id)
+              if (S.ui.mode === 'body') bodyJumpTo(r.id)
+              else selectChapter(r.id)
             }
           } catch { /* ignore */ }
         }
@@ -433,16 +429,16 @@
     }
 
     async function deleteNoteFromDetail() {
-      const st = libDetailState
+      const st = S.transient.libDetailState
       if (!st || !st.id || !S.data.project) return
       const cur = S.data.notes.find(x => x.id === st.id)
       if (!cur) return
       const ok = await confirmDialog({ title: '删除笔记', message: `确定删除笔记「${cur.title}」吗？关联它的章节将自动解除关联。`, confirmText: '删除', danger: true })
       if (!ok) return
       try {
-        const r = await api(`/projects/${S.data.project.id}/notes/${st.id}`, { method: 'DELETE' })
-        S.data.notes = S.data.notes.filter(x => x.id !== st.id)
-        if (r && Array.isArray(r.chapters)) { S.data.outline = r.chapters; markOutlineSynced() }
+        const r = await deleteNoteRequest(S.data.project.id, st.id)
+        removeNoteSummary(st.id)
+        if (r && Array.isArray(r.chapters)) { setOutlineData(r.chapters); markOutlineSynced() }
         if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
         S.transient.noteSel.delete(st.id)
         resetLibDetail()
@@ -460,12 +456,6 @@
      * 打开右栏时按需向服务端要一次原始笔记里的截图清单与回链（结果按笔记 + 更新时间缓存），
      * 截图在正文上方排成一条「按原文顺序」的缩略图带（点开看大图 / 大图里可跳 Zotero），
      * 回链在正文下方排成「被引用于」一行行 Zotero 跳转胶囊。Zotero 不可用时静默跳过。 */
-    const zoteroMediaMemo = new Map()    // noteId@updatedAt -> Promise（在途 / 失败前）
-    const zoteroMediaReady = new Map()   // noteId@updatedAt -> 已取回的媒体数据（同步可读，打开详情即命中）
-    const zoteroPrefetchPending = []
-    let zoteroPrefetchTimer = 0
-    let zoteroPrefetchBusy = 0
-    let zoteroMediaPid = ''
 
     function noteHasZoteroMedia(note, content) {
       const src = (note && note.source) || {}
@@ -482,11 +472,11 @@
 
     function zoteroMediaSyncPid() {
       const pid = (S.data.project && S.data.project.id) || ''
-      if (pid !== zoteroMediaPid) {
-        zoteroMediaPid = pid
-        zoteroMediaMemo.clear()
-        zoteroMediaReady.clear()
-        zoteroPrefetchPending.length = 0
+      if (pid !== S.transient.zoteroMediaPid) {
+        S.transient.zoteroMediaPid = pid
+        S.cache.zoteroMediaMemo.clear()
+        S.cache.zoteroMediaReady.clear()
+        S.transient.zoteroPrefetchPending.length = 0
       }
     }
 
@@ -494,30 +484,30 @@
     function noteZoteroMediaCached(note) {
       if (!note || !note.id) return null
       zoteroMediaSyncPid()
-      return zoteroMediaReady.get(zoteroMediaKeyOf(note.id, note.updatedAt)) || null
+      return S.cache.zoteroMediaReady.get(zoteroMediaKeyOf(note.id, note.updatedAt)) || null
     }
 
     function fetchNoteZoteroMedia(noteId, stamp) {
       zoteroMediaSyncPid()
       if (!S.data.project) return Promise.resolve(null)
       const key = zoteroMediaKeyOf(noteId, stamp)
-      if (zoteroMediaReady.has(key)) return Promise.resolve(zoteroMediaReady.get(key))
-      if (!zoteroMediaMemo.has(key)) {
-        const p = api(`/projects/${S.data.project.id}/notes/${noteId}/zotero-media`).then(data => {
+      if (S.cache.zoteroMediaReady.has(key)) return Promise.resolve(S.cache.zoteroMediaReady.get(key))
+      if (!S.cache.zoteroMediaMemo.has(key)) {
+        const p = fetchNoteZoteroMediaRequest(S.data.project.id, noteId).then(data => {
           if (data) {
-            zoteroMediaReady.set(key, data)
-            if (zoteroMediaReady.size > 200) {
-              const first = zoteroMediaReady.keys().next()
-              if (!first.done) zoteroMediaReady.delete(first.value)
+            S.cache.zoteroMediaReady.set(key, data)
+            if (S.cache.zoteroMediaReady.size > 200) {
+              const first = S.cache.zoteroMediaReady.keys().next()
+              if (!first.done) S.cache.zoteroMediaReady.delete(first.value)
             }
           }
           return data
         }).catch(() => null)
-        zoteroMediaMemo.set(key, p)
+        S.cache.zoteroMediaMemo.set(key, p)
         // 失败 / 返回空不永久缓存，下次打开还能重试
-        p.then(d => { if (!d && zoteroMediaMemo.get(key) === p) zoteroMediaMemo.delete(key) })
+        p.then(d => { if (!d && S.cache.zoteroMediaMemo.get(key) === p) S.cache.zoteroMediaMemo.delete(key) })
       }
-      return zoteroMediaMemo.get(key)
+      return S.cache.zoteroMediaMemo.get(key)
     }
 
     /** 截图地址预热：把本页媒体清单里的前几张图提前放进浏览器 HTTP 缓存，展开时不用再等下载。 */
@@ -535,29 +525,29 @@
       zoteroMediaSyncPid()
       const stamp = note.updatedAt || ''
       const key = zoteroMediaKeyOf(note.id, stamp)
-      if (zoteroMediaReady.has(key)) return Promise.resolve(zoteroMediaReady.get(key))
+      if (S.cache.zoteroMediaReady.has(key)) return Promise.resolve(S.cache.zoteroMediaReady.get(key))
       if (opts && opts.high) {
         const p = fetchNoteZoteroMedia(note.id, stamp)
         p.then(d => { if (d) warmZoteroShots(d) })
         return p
       }
-      if (zoteroMediaMemo.has(key)) return zoteroMediaMemo.get(key)
-      if (!zoteroPrefetchPending.some(x => x.key === key)) zoteroPrefetchPending.push({ key, noteId: note.id, stamp })
-      if (!zoteroPrefetchTimer) {
-        zoteroPrefetchTimer = setTimeout(() => { zoteroPrefetchTimer = 0; zoteroPrefetchDrain() }, 80)
+      if (S.cache.zoteroMediaMemo.has(key)) return S.cache.zoteroMediaMemo.get(key)
+      if (!S.transient.zoteroPrefetchPending.some(x => x.key === key)) S.transient.zoteroPrefetchPending.push({ key, noteId: note.id, stamp })
+      if (!S.transient.zoteroPrefetchTimer) {
+        S.transient.zoteroPrefetchTimer = setTimeout(() => { S.transient.zoteroPrefetchTimer = 0; zoteroPrefetchDrain() }, 80)
       }
       return null
     }
 
     function zoteroPrefetchDrain() {
-      if (!S.data.project) { zoteroPrefetchPending.length = 0; return }
-      while (zoteroPrefetchBusy < 2 && zoteroPrefetchPending.length) {
-        const job = zoteroPrefetchPending.shift()
-        zoteroPrefetchBusy++
+      if (!S.data.project) { S.transient.zoteroPrefetchPending.length = 0; return }
+      while (S.transient.zoteroPrefetchBusy < 2 && S.transient.zoteroPrefetchPending.length) {
+        const job = S.transient.zoteroPrefetchPending.shift()
+        S.transient.zoteroPrefetchBusy++
         fetchNoteZoteroMedia(job.noteId, job.stamp).then(d => {
-          zoteroPrefetchBusy--
+          S.transient.zoteroPrefetchBusy--
           if (d) warmZoteroShots(d)
-          if (zoteroPrefetchPending.length) zoteroPrefetchDrain()
+          if (S.transient.zoteroPrefetchPending.length) zoteroPrefetchDrain()
         })
       }
     }
@@ -583,7 +573,6 @@
     }
 
     function openZoteroShotModal(images, startIndex, note) {
-      if (typeof showModal !== 'function') return
       const okShots = (images || []).filter(im => im && im.exists)
       if (!okShots.length) return
       const startIdx = Math.max(0, okShots.findIndex(im => im.index === (images[startIndex] || {}).index))
@@ -679,7 +668,7 @@
     }
 
     function openNoteRefsModal(refs, note) {
-      if (typeof showModal !== 'function' || !refs || !refs.length) return
+      if (!refs || !refs.length) return
       const list = h('div', { class: 'wd-note-refs-list' })
       for (const r of refs) {
         const label = r.label || '引用了这条笔记的 Zotero 笔记'
@@ -754,7 +743,7 @@
       if (!pid || !noteId) return
       let entries = []
       try {
-        const r = await api(`/projects/${pid}/history/notes/${noteId}`)
+        const r = await fetchNoteHistoryListRequest(pid, noteId)
         entries = (r && r.entries) || []
       } catch (e) {
         toast(e.message || '读取修订历史失败', 'err')
@@ -771,12 +760,10 @@
         })
         if (!ok) return
         try {
-          const r = await api(`/projects/${pid}/history/notes/${noteId}/restore`, { method: 'POST', body: { entryId: entry.entryId } })
+          const r = await restoreNoteHistoryRequest(pid, noteId, entry.entryId)
           const note = r && r.note
           if (note) {
-            const idx = (S.data.notes || []).findIndex(n => n.id === noteId)
-            if (idx >= 0) S.data.notes[idx] = { ...S.data.notes[idx], ...note }
-            else S.data.notes.push(note)
+            addNoteSummary(note, { merge: true })
             if (S.cache && S.cache.noteFull) delete S.cache.noteFull[noteId]
             if (S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === noteId) {
               resetLibDetail()
@@ -798,7 +785,7 @@
         detailEl.innerHTML = ''
         detailEl.appendChild(h('div', { class: 'wd-form-hint' }, '读取中…'))
         try {
-          const r = await api(`/projects/${pid}/history/notes/${noteId}/${entry.entryId}`)
+          const r = await fetchNoteHistoryEntryRequest(pid, noteId, entry.entryId)
           const data = (r && r.entry && r.entry.data) || {}
           if (activeId !== entry.entryId) return
           detailEl.innerHTML = ''
@@ -843,7 +830,7 @@
 
     function hookNoteZoteroMedia(st, note, shotsHost, refsHost) {
       const apply = data => {
-        if (!data || libDetailState !== st) return
+        if (!data || S.transient.libDetailState !== st) return
         try {
           st._zmedia = data
           const inline = syncNoteZoteroInline(st, note, data, shotsHost)
@@ -858,9 +845,9 @@
     }
 
     function renderNoteDetail(backLabel = '列表') {
-      const st = libDetailState
+      const st = S.transient.libDetailState
       const note = st.id ? S.data.notes.find(n => n.id === st.id) : null
-      const richAvail = typeof richEditorAvailable === 'function' && richEditorAvailable()
+      const richAvail = richEditorAvailable()
       if (!st.doc) st.doc = legacyContentToRichDoc(st.content)
       const zoteroSourced = note && note.source && (note.source.kind === 'zotero-annotation' || note.source.kind === 'zotero-note')
       // P9：Zotero 来源（带截图 / 引文 / Referred in）需要在正文内原位画出截图与回链；宿主提前创建，编辑器挂载与数据到达都会用
@@ -992,15 +979,15 @@
         if (libDetailNoteIsBlank(st)) { paintState(); return true }
         const ok = await saveLibDetailNote({ silent: true })
         if (!ok) { paintState(); return false }
-        if (libDetailState === st) {
+        if (S.transient.libDetailState === st) {
           st.savedAt = new Date().toISOString()
           const saved = (S.data.notes || []).find(n => n.id === st.id)
           if (saved && saved.updatedAt) st.baseUpdatedAt = saved.updatedAt
         }
         paintState()
         // 只刷新左侧清单与左栏计数，不重建正在编辑的详情区（保住焦点与 ProseMirror 实例）
-        if (libListRefresh) { try { libListRefresh() } catch { /* ignore */ } }
-        if (libNavRefresh) { try { libNavRefresh() } catch { /* ignore */ } }
+        if (S.transient.libListRefresh) { try { S.transient.libListRefresh() } catch { /* ignore */ } }
+        if (S.transient.libNavRefresh) { try { S.transient.libNavRefresh() } catch { /* ignore */ } }
         return true
       }
 
@@ -1099,16 +1086,15 @@
             if (!ok) return
             publishBtn.disabled = true
             try {
-              const r = await api(`/projects/${S.data.project.id}/notes/${st.id}/zotero-publish`, { method: 'POST', body: {} })
+              const r = await publishNoteToZoteroRequest(S.data.project.id, st.id)
               if (r && r.note && r.note.zoteroPublished) {
-                const idx = (S.data.notes || []).findIndex(x => x.id === st.id)
-                if (idx >= 0) S.data.notes[idx] = { ...S.data.notes[idx], zoteroPublished: r.note.zoteroPublished }
+                updateNoteSummary(st.id, { zoteroPublished: r.note.zoteroPublished })
                 try { S.cache.noteFull = S.cache.noteFull || {}; if (S.cache.noteFull[st.id]) S.cache.noteFull[st.id].zoteroPublished = r.note.zoteroPublished } catch { /* ignore */ }
               }
               if (r && r.same) toast('没有新改动，Zotero 子笔记已是最新')
               else if (r && r.recreated) toast('原 Zotero 子笔记已不存在，已重新发布')
               else toast(r && r.mode === 'update' ? '已更新 Zotero 子笔记' : '已发布为 Zotero 子笔记')
-              if (typeof refreshRegion === 'function') refreshRegion('lib')
+              refreshRegion('lib')
             } catch (e) { toast('发布失败：' + (e && e.message ? e.message : e), 'err'); publishBtn.disabled = false }
           },
         }, ic('note', 13), pubLabel)
@@ -1131,7 +1117,7 @@
           try {
             const ok = await saveNow()
             if (!ok) return
-            if (typeof runNoteLinkSuggest === 'function') runNoteLinkSuggest(st.id)
+            runNoteLinkSuggest(st.id)
           } finally { if (linkSuggestBtn) linkSuggestBtn.disabled = false }
         },
       }, ic('spark', 13), '建议挂到…') : null
@@ -1171,7 +1157,7 @@
       // DOM 插入后再挂载 ProseMirror；自动保存只刷新左栏 / 清单，不会重建详情区。
       if (richAvail) {
         setTimeout(() => {
-          if (!rootEl || !rootEl.contains(editorMount) || libDetailState !== st) return
+          if (!rootEl || !rootEl.contains(editorMount) || S.transient.libDetailState !== st) return
           if (st._richEditor) { releaseRichEditorHandle(st._richEditor); st._richEditor = null }
           const handle = mountRichEditor(editorMount, {
             doc: st.doc,
@@ -1214,7 +1200,7 @@
       /* —— P7 右栏信息分层：头部（来源 / 状态 / 溢出菜单）→ 标题 → 标签 → AI 摘要 → 正文（工具条 + 编辑器合一）→ 页脚 —— */
       const aiText = note ? noteAiSummaryText(note) : ''
       const aiStale = note ? noteAiSummaryStale(note) : false
-      const aiBusy = noteSummaryBusy === st.id
+      const aiBusy = S.transient.noteSummaryBusy === st.id
       const provLabel = st.isNew ? '新建笔记'
         : (note && note.fromAnnotationId ? '由批注提炼' : '') || noteSourceLabel(note)
           || (note && note.kind === 'image-note' ? '图片笔记' : note && note.kind === 'zotero-note' ? 'Zotero 笔记' : note && note.kind === 'zotero-annotation' ? 'Zotero 批注' : note && note.kind === 'ai-chat' ? 'AI 对话' : '本地笔记')
@@ -1231,7 +1217,7 @@
       }, ic('spark', 14)) : null
       const kpItems = note ? noteAiKeypoints(note) : []
       const kpStale = note ? noteAiKeypointsStale(note) : false
-      const kpBusy = typeof noteKeypointsBusy !== 'undefined' && noteKeypointsBusy === st.id
+      const kpBusy = typeof S.transient.noteKeypointsBusy !== 'undefined' && S.transient.noteKeypointsBusy === st.id
       const canAiKeypoints = !!(st.id && note && (plainLen >= 120 || kpItems.length))
       const kpHeaderBtn = canAiKeypoints ? h('button', {
         class: 'wd-iconbtn wd-note-keypoints-btn',
@@ -1241,8 +1227,8 @@
         'aria-label': '生成 AI 要点',
         onClick: async () => {
           if (kpBusy) return
-          if (typeof flushLibDetailNote === 'function') { const ok = await flushLibDetailNote(); if (!ok) return }
-          if (typeof generateNoteKeypoints === 'function') generateNoteKeypoints(st.id)
+          { const ok = await flushLibDetailNote(); if (!ok) return }
+          generateNoteKeypoints(st.id)
         },
       }, ic('spark', 14)) : null
       // AI 摘要默认收成一行（标签 + 单行预览），点开才展开全文与刷新；给正文让出高度
@@ -1281,7 +1267,7 @@
               type: 'button',
               disabled: kpBusy,
               title: '重新提炼 AI 要点（只写要点，不改正文）',
-              onClick: () => { if (typeof generateNoteKeypoints === 'function') generateNoteKeypoints(st.id) },
+              onClick: () => { generateNoteKeypoints(st.id) },
             }, ic('refresh', 11), kpBusy ? '生成中…' : (kpItems.length ? '刷新要点' : '生成要点')) : null,
             note && note.aiKeypoints && note.aiKeypoints.generatedAt ? h('span', { class: 'wd-note-keypoints-time' }, '生成于 ' + fmtTime(note.aiKeypoints.generatedAt) + (note.aiKeypoints.model ? ' · ' + note.aiKeypoints.model : '')) : null,
           ),
@@ -1364,7 +1350,7 @@
      */
     async function convertAnnotationToNote(annoId) {
       if (!S.data.project || !annoId) return false
-      const existing = typeof promotedNoteOfAnnotation === 'function' ? promotedNoteOfAnnotation(annoId) : null
+      const existing = promotedNoteOfAnnotation(annoId)
       if (existing) {
         await openLibDetail('note', existing.id)
         return true
@@ -1372,8 +1358,8 @@
       const full = (await ensureNoteFull(annoId)) || (S.data.notes || []).find(n => n.id === annoId)
       if (!full) return false
       const src = full.source || {}
-      const work = typeof annoWorkLabel === 'function' ? annoWorkLabel(full) : (typeof noteSourceLabel === 'function' ? noteSourceLabel(full) : 'Zotero 文献')
-      const page = typeof annoPageOf === 'function' ? annoPageOf(full) : (Number(src.page) > 0 ? Number(src.page) : 0)
+      const work = annoWorkLabel(full)
+      const page = annoPageOf(full)
       const quote = noteReadableText(noteText(full)).trim()
       const cite = `${work}${page ? '，p.' + page : ''}`
       const quoteMd = quote
@@ -1382,18 +1368,15 @@
       const content = `${quoteMd}\n>\n> —— ${cite}\n\n我的判断：\n`
       const title = `批注提炼｜${work}${page ? ' · p.' + page : ''}`
       try {
-        const r = await api(`/projects/${S.data.project.id}/notes`, {
-          method: 'POST',
-          body: {
+        const r = await createNoteRequest(S.data.project.id, {
             title,
             content,
             tags: Array.isArray(full.tags) ? full.tags : [],
             fromAnnotationId: full.id,
-          },
-        })
+          })
         const note = r && r.note
         if (!note) throw new Error('服务端没有返回新笔记')
-        S.data.notes.unshift(note)
+        prependNoteSummary(note)
         S.cache.noteFull = S.cache.noteFull || {}
         S.cache.noteFull[note.id] = note
         resetLibDetail()
@@ -1401,7 +1384,7 @@
         S.ui.noteView = 'list'
         S.ui.noteFilter = ''
         S.ui.noteColorFilter = ''
-        if (typeof resetNoteSearch === 'function') resetNoteSearch()
+        resetNoteSearch()
         S.ui.libDetail = { kind: 'note', id: note.id }
         syncLibDetailState()
         refreshRegion('lib')

@@ -4,8 +4,6 @@
      * 刻意不做每日目标 / 连续天数催促 / 里程碑，只安静记录「你已经写下的字」。
      */
 
-    let homeWcPending = false
-    let homeWcForcePending = false
 
     function homeWcFmt(n) {
       return String(Math.max(0, Math.round(Number(n) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
@@ -14,27 +12,27 @@
     function homeWcDateTitle(key) {
       const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(key || ''))
       if (!m) return String(key || '')
-      if (typeof isEnglish === 'function' && isEnglish()) {
+      if (isEnglish()) {
         return `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}`
       }
       return `${m[1]} 年 ${Number(m[2])} 月 ${Number(m[3])} 日`
     }
 
     async function loadHomeWritingActivity(force) {
-      if (homeWcPending) { if (force) homeWcForcePending = true; return }
-      homeWcPending = true
+      if (S.transient.homeWcPending) { if (force) S.transient.homeWcForcePending = true; return }
+      S.transient.homeWcPending = true
       if (!S.cache.writingActivity) repaintHomeWritingCalendar()
       try {
-        const r = await api('/data/writing-activity?days=365')
+        const r = await fetchWritingActivityRequest()
         S.cache.writingActivity = r || null
         S.cache.writingActivityError = ''
       } catch (e) {
         if (!S.cache.writingActivity) S.cache.writingActivityError = (e && e.message) || '读取写作记录失败'
       }
       S.cache.writingActivityAt = Date.now()
-      homeWcPending = false
+      S.transient.homeWcPending = false
       repaintHomeWritingCalendar()
-      if (homeWcForcePending) { homeWcForcePending = false; void loadHomeWritingActivity(true) }
+      if (S.transient.homeWcForcePending) { S.transient.homeWcForcePending = false; void loadHomeWritingActivity(true) }
     }
 
     function repaintHomeWritingCalendar() {
@@ -105,7 +103,7 @@
         if (!mon) continue
         if (mon !== lastMonth) {
           // 只有与本周有实际重叠的月份才标（避免第一列标出上上个月）
-          const en = typeof isEnglish === 'function' && isEnglish()
+          const en = isEnglish()
           const label = en ? ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(mon) - 1] : `${mon} 月`
           months.push(h('span', { class: 'wd-wc-month', style: { gridColumn: String(w + 1) } }, label))
           lastMonth = mon
@@ -116,7 +114,7 @@
         h('div', { class: 'wd-wc-body' },
           h('div', { class: 'wd-wc-weekdays', 'aria-hidden': 'true' },
             [0, 1, 2, 3, 4, 5, 6].map(d => h('span', { class: 'wd-wc-wd' + (d === 0 || d === 2 || d === 4 ? ' is-shown' : '') },
-              typeof isEnglish === 'function' && isEnglish() ? (d === 0 ? 'M' : d === 2 ? 'W' : d === 4 ? 'F' : '') : (d === 0 ? '一' : d === 2 ? '三' : d === 4 ? '五' : ''))),
+              isEnglish() ? (d === 0 ? 'M' : d === 2 ? 'W' : d === 4 ? 'F' : '') : (d === 0 ? '一' : d === 2 ? '三' : d === 4 ? '五' : ''))),
           ),
           h('div', { class: 'wd-wc-gridwrap' },
             h('div', { class: 'wd-wc-months', 'aria-hidden': 'true' }, ...months),

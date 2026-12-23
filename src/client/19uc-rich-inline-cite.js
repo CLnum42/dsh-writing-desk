@@ -7,14 +7,13 @@
      * 纯文本域编辑面里的 `[[` 由 12b-cite-picker.js 负责（`@` 也走那边）。
      */
 
-    let inlineCiteState = null
 
     /** 关闭行内引用候选（不传 handle 则无条件关闭）。 */
     function closeRichInlineCitePop(handle) {
-      const st = inlineCiteState
+      const st = S.transient.inlineCiteState
       if (!st) return
       if (handle && st.handle !== handle) return
-      inlineCiteState = null
+      S.transient.inlineCiteState = null
       try { if (st.pop && st.pop.parentNode) st.pop.parentNode.removeChild(st.pop) } catch { /* ignore */ }
       try { document.removeEventListener('mousedown', st.onOutside, true) } catch { /* ignore */ }
       try { document.removeEventListener('keydown', st.onKey, true) } catch { /* ignore */ }
@@ -86,7 +85,7 @@
 
     /** 把候选浮层摆到光标下方（放不下就翻到上方），左右夹在视口内。 */
     function positionRichInlineCite() {
-      const st = inlineCiteState
+      const st = S.transient.inlineCiteState
       if (!st || !st.pop) return
       let coords = null
       try { coords = st.handle.view.coordsAtPos(Math.min(st.token.end, st.handle.view.state.doc.content.size)) } catch { coords = null }
@@ -103,7 +102,7 @@
     }
 
     function renderRichInlineCite() {
-      const st = inlineCiteState
+      const st = S.transient.inlineCiteState
       if (!st || !st.pop) return
       const items = st.items || []
       if (st.index >= items.length) st.index = Math.max(0, items.length - 1)
@@ -145,19 +144,17 @@
     }
 
     function commitRichInlineCite(ref) {
-      const st = inlineCiteState
+      const st = S.transient.inlineCiteState
       if (!st || !ref || !ref.key) return
       const handle = st.handle
       const view = handle && handle.view
       if (!view) { closeRichInlineCitePop(); return }
       const token = detectInlineCiteToken(view) || st.token
       const keys = [...new Set([...(token.existing || []), String(ref.key)])]
-      const keyStr = typeof replaceRichEditorRangeWithCitation === 'function'
-        ? replaceRichEditorRangeWithCitation(handle, token.start, token.end, keys)
-        : ''
+      const keyStr = replaceRichEditorRangeWithCitation(handle, token.start, token.end, keys)
       closeRichInlineCitePop(handle)
-      if (!keyStr) { if (typeof toast === 'function') toast('插入引用失败', 'err'); return }
-      const hit = typeof findChapter === 'function' ? findChapter(S.data.outline || [], st.chapterId) : null
+      if (!keyStr) { toast('插入引用失败', 'err'); return }
+      const hit = findChapter(S.data.outline || [], st.chapterId)
       const node = hit && hit.node
       if (node) {
         const pool = Array.isArray(node.refKeys) ? node.refKeys : []
@@ -165,37 +162,37 @@
         if (pool.length && add.length) node.refKeys = [...pool, ...add]
       }
       try { scheduleSave() } catch { /* ignore */ }
-      if (typeof refreshRichCitationsInDom === 'function') { try { refreshRichCitationsInDom() } catch { /* ignore */ } }
+      { try { refreshRichCitationsInDom() } catch { /* ignore */ } }
       try { handle.focus() } catch { /* ignore */ }
-      if (typeof toast === 'function') {
+      {
         const label = String(ref.shortTitle || ref.title || ref.key || '').slice(0, 36)
         toast(keys.length > 1 ? `已插入引用（共 ${keys.length} 篇）：${label}` : `已插入引用：${label}`)
       }
     }
 
     function openOrUpdateRichInlineCite(handle, chapter, token, sig) {
-      let st = inlineCiteState && inlineCiteState.handle === handle ? inlineCiteState : null
+      let st = S.transient.inlineCiteState && S.transient.inlineCiteState.handle === handle ? S.transient.inlineCiteState : null
       if (!st) {
         closeRichInlineCitePop()
         const pop = h('div', { class: 'wd-inline-cite', role: 'dialog', 'aria-label': '插入文献引用' })
-        st = inlineCiteState = {
+        st = S.transient.inlineCiteState = {
           handle, chapterId: chapter && chapter.id || (S.ui.selectedChapterId || ''), pop,
           token, sig, items: [], index: 0, onOutside: null, onKey: null, onScroll: null,
         }
         st.onOutside = e => {
-          if (!inlineCiteState || inlineCiteState !== st) return
+          if (!S.transient.inlineCiteState || S.transient.inlineCiteState !== st) return
           const t = e.target
           if (t && st.pop && (t === st.pop || st.pop.contains(t))) return
           // 点在编辑器里：等这次点击/选区更新后由 sync 决定是否重新打开
           closeRichInlineCitePop(handle)
         }
         st.onScroll = e => {
-          if (!inlineCiteState || inlineCiteState !== st) return
+          if (!S.transient.inlineCiteState || S.transient.inlineCiteState !== st) return
           if (e && e.target && st.pop && st.pop.contains(e.target)) return
           closeRichInlineCitePop(handle)
         }
         st.onKey = e => {
-          if (!inlineCiteState || inlineCiteState !== st) return
+          if (!S.transient.inlineCiteState || S.transient.inlineCiteState !== st) return
           if (e.isComposing || e.keyCode === 229) return
           const n = st.items.length
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -219,7 +216,7 @@
             // 记住这次「已取消」的触发位置：不删已敲的字，但原地继续打字时不再反复弹出
             const keep = { handle, dismissed: { start: token.start } }
             closeRichInlineCitePop(handle)
-            inlineCiteDismissed = keep
+            S.transient.inlineCiteDismissed = keep
           }
         }
         try { document.body.appendChild(pop) } catch { /* ignore */ }
@@ -238,7 +235,6 @@
     }
 
     /** Esc 取消后的记忆：同一位置（start 相同）继续打字不再自动弹出，直到触发串被删或光标移走。 */
-    let inlineCiteDismissed = null
 
     /** 文档 / 选区变化后调用：判断是否处于 `[[` 或 `@` 触发串里，开、更新或关掉候选浮层。 */
     function syncRichInlineCite(handle, chapter) {
@@ -251,18 +247,18 @@
       if (!focused) { closeRichInlineCitePop(handle); return }
       const token = detectInlineCiteToken(view)
       if (!token) {
-        if (inlineCiteDismissed && inlineCiteDismissed.handle === handle) inlineCiteDismissed = null
+        if (S.transient.inlineCiteDismissed && S.transient.inlineCiteDismissed.handle === handle) S.transient.inlineCiteDismissed = null
         closeRichInlineCitePop(handle)
         return
       }
-      if (inlineCiteDismissed && inlineCiteDismissed.handle === handle) {
-        if (inlineCiteDismissed.dismissed && inlineCiteDismissed.dismissed.start === token.start) return
-        inlineCiteDismissed = null
+      if (S.transient.inlineCiteDismissed && S.transient.inlineCiteDismissed.handle === handle) {
+        if (S.transient.inlineCiteDismissed.dismissed && S.transient.inlineCiteDismissed.dismissed.start === token.start) return
+        S.transient.inlineCiteDismissed = null
       }
       // 正在编辑已有引用卡片 / 其它文献选择弹层时不抢焦点
       if (document.querySelector && document.querySelector('.wd-rich-cite-pop:not(.wd-inline-cite)')) { closeRichInlineCitePop(handle); return }
       const sig = `${token.mode}|${token.start}|${token.end}|${token.text}`
-      const cur = inlineCiteState && inlineCiteState.handle === handle ? inlineCiteState : null
+      const cur = S.transient.inlineCiteState && S.transient.inlineCiteState.handle === handle ? S.transient.inlineCiteState : null
       if (cur && cur.sig === sig && cur.pop) return
       openOrUpdateRichInlineCite(handle, chapter, token, sig)
     }

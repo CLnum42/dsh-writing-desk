@@ -145,7 +145,7 @@
           api(`/projects/${S.data.project.id}/notes?summary=1`),
           api(`/projects/${S.data.project.id}/files`),
         ])
-        S.data.notes = (nr && nr.notes) || S.data.notes || []
+        setNotesData((nr && nr.notes) || S.data.notes || [])
         S.data.files = (fr && fr.files) || S.data.files || []
       } catch (e) {
         failures.push('刷新笔记列表失败：' + ((e && e.message) || String(e)))
@@ -164,24 +164,24 @@
       if (!landed) {
         toast(failures.length ? `导入失败：${failures[0]}` : '没有导入任何笔记', failures.length ? 'err' : 'warn')
         refreshChapterView()
-        if (importPanelRepaint) { try { importPanelRepaint() } catch { /* ignore */ } }
+        if (S.transient.importPanelRepaint) { try { S.transient.importPanelRepaint() } catch { /* ignore */ } }
         return
       }
       // 导入完成：关闭导入中心，切到素材·笔记·收件箱
-      try { if (typeof closeModal === 'function') closeModal(true) } catch { /* ignore */ }
+      try { closeModal(true) } catch { /* ignore */ }
       S.ui.mode = 'library'
       S.ui.libTab = 'notes'
       S.ui.noteView = 'list'
       S.ui.noteScope = 'inbox'
-      if (typeof setSeg === 'function') setSeg('inbox')
+      setSeg('inbox')
       const parts = [`已导入 ${landed} 条笔记`]
       if (skipped) parts.push(`跳过 ${skipped} 个不支持的文件`)
       if (failures.length) parts.push(`${failures.length} 条失败（${failures[0]}）`)
       const msg = parts.join('；')
       const action = { label: '查看收件箱', onClick: () => {
         S.ui.mode = 'library'; S.ui.libTab = 'notes'; S.ui.noteView = 'list'; S.ui.noteScope = 'inbox'
-        if (typeof setSeg === 'function') setSeg('inbox')
-        if (lastNoteId && typeof openLibDetail === 'function') { try { openLibDetail('note', lastNoteId) } catch { /* ignore */ } }
+        setSeg('inbox')
+        if (lastNoteId) { try { openLibDetail('note', lastNoteId) } catch { /* ignore */ } }
       } }
       toast(msg, failures.length ? 'warn' : '', { action })
     }

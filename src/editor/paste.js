@@ -653,7 +653,6 @@ function imagePosAfterSelection(view, anchorPos) {
 function pasteImageFiles(view, files, opts) {
   if (!files || !files.length) return false
   const handler = opts && opts.onPasteImage
-  if (typeof handler !== 'function') return false
   const sel0 = view.state.selection
   const selFrom = sel0.from
   const selTo = sel0.to

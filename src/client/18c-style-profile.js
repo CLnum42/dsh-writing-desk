@@ -36,13 +36,12 @@
     const AC_SEV_ICON = { block: 'error', warn: 'warn', info: 'info' }
     const AC_SEV_CLASS = { block: 'is-block', warn: 'is-warn', info: 'is-info' }
 
-    const acUiState = { projectId: '', ignored: {}, collapsed: {}, checked: {}, profileName: '' }
 
     function styleProfileActive() {
       try {
         const proj = S.data.project || {}
         // #8 应用设置：项目没有显式保存导出格式时，可使用应用默认预设（否则按项目体裁自动推导）
-        if (!proj.styleProfile && typeof appPref === 'function') {
+        if (!proj.styleProfile) {
           const preset = String(appPref('defaultStylePreset', '') || '')
           if (preset && typeof STYLE_PRESETS !== 'undefined' && STYLE_PRESETS.some(x => x.id === preset)) return normalizeStyleProfile({ basedOn: preset })
         }
@@ -69,7 +68,7 @@
         if (Array.isArray(S.data.projects)) S.data.projects = S.data.projects.map(x => x && x.id === proj.id ? { ...x, ...fresh } : x)
       }
       const cur = styleProfileActive()
-      if (cur) acUiState.profileName = cur.name || ''
+      if (cur) S.transient.acUiState.profileName = cur.name || ''
       if (okMsg) toast(okMsg)
       try { if (rootEl && rootEl.querySelector('[data-region="body-checks"]')) refreshRegion('body-checks') } catch { /* ignore */ }
       return S.data.project
@@ -103,7 +102,7 @@
         status.textContent = '正在保存导出格式…'
         try {
           await styleProfileSaveToProject(normalizeStyleProfile(draft), '')
-          if (typeof applyAppearance === 'function') { try { applyAppearance() } catch { /* ignore */ } }
+          { try { applyAppearance() } catch { /* ignore */ } }
           status.className = 'wd-form-hint'
           status.textContent = '所有更改自动保存'
         } catch (e) {
@@ -237,13 +236,13 @@
 
     function academicStateForProject() {
       const pid = S.data.project ? S.data.project.id : ''
-      if (acUiState.projectId !== pid) {
-        acUiState.projectId = pid
-        acUiState.ignored = {}
-        acUiState.collapsed = {}
-        acUiState.checked = {}
+      if (S.transient.acUiState.projectId !== pid) {
+        S.transient.acUiState.projectId = pid
+        S.transient.acUiState.ignored = {}
+        S.transient.acUiState.collapsed = {}
+        S.transient.acUiState.checked = {}
       }
-      return acUiState
+      return S.transient.acUiState
     }
 
     function acIssueKey(it) { return `${it.ruleId}|${it.title}|${it.location || ''}` }
@@ -276,25 +275,25 @@
 
     function acIssueAction(it, opts = {}) {
       const st = academicStateForProject()
-      if (it.action === 'project-settings') return () => { closeModal(true); if (typeof openSettingsPanel === 'function') openSettingsPanel('project-info') }
-      if (it.action === 'style-profile') return () => { closeModal(true); if (typeof openSettingsPanel === 'function') openSettingsPanel('style-profile') }
+      if (it.action === 'project-settings') return () => { closeModal(true); openSettingsPanel('project-info') }
+      if (it.action === 'style-profile') return () => { closeModal(true); openSettingsPanel('style-profile') }
       if (it.action === 'refs') return () => {
         if (opts.onModalClose) opts.onModalClose()
         if (S.ui.mode === 'body') { S.ui.bodyRightTab = 'refs'; if (rootEl && rootEl.querySelector('[data-region="body-checks"]')) refreshRegion('body-checks'); else render() }
-        else if (typeof openSettingsPanel === 'function') openSettingsPanel('project-info')
+        else openSettingsPanel('project-info')
       }
-      if (it.action === 'export-preview') return () => { closeModal(true); if (typeof openExportModal === 'function') openExportModal({ scope: 'all' }) }
-      if (it.action === 'text-lint') return () => { if (typeof openTextLintModal === 'function') openTextLintModal() }
+      if (it.action === 'export-preview') return () => { closeModal(true); openExportModal({ scope: 'all' }) }
+      if (it.action === 'text-lint') return () => { openTextLintModal() }
       if (it.action === 'checklist' || it.sectionKey) return null
       if (it.action === 'locate' && it.chapterId) return () => {
         if (opts.onModalClose) opts.onModalClose()
         if (S.ui.mode === 'body') {
-          if (typeof bodyJumpTo === 'function') bodyJumpTo(it.chapterId)
+          bodyJumpTo(it.chapterId)
         } else {
           try { selectChapter(it.chapterId) } catch { /* ignore */ }
         }
       }
-      if (it.action === 'locate') return () => { if (opts.onModalClose) opts.onModalClose(); if (S.ui.mode === 'body') toast('问题位于全稿范围，请滚动全稿或按章节查看'); else if (typeof selectAdjacentChapter !== 'function') toast('请到 ④ 全稿检查中定位') }
+      if (it.action === 'locate') return () => { if (opts.onModalClose) opts.onModalClose(); if (S.ui.mode === 'body') toast('问题位于全稿范围，请滚动全稿或按章节查看') }
       return null
     }
 
@@ -356,7 +355,7 @@
           (() => {
             const mk = /^structure\.abstract\./.test(it.ruleId) ? 'abstract' : /^structure\.keywords\./.test(it.ruleId) ? 'keywords' : ''
             if (!mk) return null
-            return h('button', { class: 'wd-btn wd-btn-sm wd-meta-ai-btn', type: 'button', dataset: { acAiMeta: mk }, title: 'AI 根据章节与正文生成' + (mk === 'abstract' ? '摘要' : '关键词') + '草稿，预览确认后写回项目信息', onClick: () => { closeAllModals(); if (typeof openMetaGenerateModal === 'function') openMetaGenerateModal(mk, { reopenSettings: false }) } }, ic('spark', 13), mk === 'abstract' ? 'AI 生成摘要' : 'AI 生成关键词')
+            return h('button', { class: 'wd-btn wd-btn-sm wd-meta-ai-btn', type: 'button', dataset: { acAiMeta: mk }, title: 'AI 根据章节与正文生成' + (mk === 'abstract' ? '摘要' : '关键词') + '草稿，预览确认后写回项目信息', onClick: () => { closeAllModals(); openMetaGenerateModal(mk, { reopenSettings: false }) } }, ic('spark', 13), mk === 'abstract' ? 'AI 生成摘要' : 'AI 生成关键词')
           })(),
           actionLabel && runAction
             ? h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { acDetailGo: '1' }, onClick: () => { closeAllModals(); runAction() } }, actionLabel)
@@ -429,7 +428,7 @@
         width: 860,
         content: box,
         footer: [
-          h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => { closeModal(true); if (typeof openSettingsPanel === 'function') openSettingsPanel('style-profile') } }, ic('settings', 12), '编辑导出格式…'),
+          h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => { closeModal(true); openSettingsPanel('style-profile') } }, ic('settings', 12), '编辑导出格式…'),
           h('span', { class: 'grow' }),
           h('button', { class: 'wd-btn', type: 'button', onClick: () => { paint(); if (rootEl && rootEl.querySelector('[data-region="body-checks"]')) refreshRegion('body-checks') } }, ic('refresh', 13), '重新检查'),
           h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭'),
@@ -453,7 +452,7 @@
         h('span', null, '规范检查'),
         h('span', { class: 'wd-side-count' + (res.counts.total ? ' is-warn' : '') }, String(res.counts.total)),
         h('span', { class: 'grow' }),
-        h('button', { class: 'wd-linkbtn', type: 'button', title: '编辑项目导出格式（版式 / 引用 / 注释）', onClick: () => { if (typeof openSettingsPanel === 'function') openSettingsPanel('style-profile') } }, '导出格式'),
+        h('button', { class: 'wd-linkbtn', type: 'button', title: '编辑项目导出格式（版式 / 引用 / 注释）', onClick: () => { openSettingsPanel('style-profile') } }, '导出格式'),
         h('button', { class: 'wd-linkbtn', type: 'button', title: '按类别查看全部规范检查问题', onClick: () => openAcademicChecksModal('all') }, '查看全部'),
       )
       const kids = [head,

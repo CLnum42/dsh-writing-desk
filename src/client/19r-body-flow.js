@@ -9,11 +9,6 @@
     const BODY_MOUNT_MARGIN = 1400
     const BODY_MIN_HEIGHT = 132            // 空节的编辑面最小高度
 
-    const bodyMounted = new Set()          // 已挂载编辑面的节点 id
-    const bodyHeights = new Map()          // 节点 id -> 上次测到的编辑面高度（卸载后占位用）
-    let bodyObserver = null                // IntersectionObserver（没有就退化为全部挂载）
-    let bodyChecksTimer = null
-    let bodyCacheKey = null                // 当前缓存所属项目；换项目时清空挂载 / 高度缓存
 
     function bodyMode() { return S.ui.mode === 'body' }
 
@@ -57,12 +52,10 @@
     function renderFlowHeading(node, depth, num, opts = {}) {
       const tag = 'h' + Math.min(3, (depth || 0) + 1)
       const title = nodeTitle(node, depth)
-      const titleInput = typeof makeChapterTitleInput === 'function'
-        ? makeChapterTitleInput(node, {
+      const titleInput = makeChapterTitleInput(node, {
             variant: 'body', focusKey: 'chapter-title:' + node.id,
             onFocus: () => { if (typeof opts.onFocus === 'function') { try { opts.onFocus() } catch { /* ignore */ } } },
           })
-        : h('span', { class: 'wd-body-title' }, title)
       return h(tag, { class: 'wd-body-h', dataset: { chapterId: node.id } },
         num && !bodyTitleHasOwnNumber(title) ? h('span', { class: 'wd-body-num' }, num.number) : null,
         titleInput,
@@ -71,7 +64,7 @@
 
     function renderBodyHeading(node, depth, num) {
       return renderFlowHeading(node, depth, num, {
-        onFocus: () => { if (typeof bodyActivate === 'function') bodyActivate(node.id) },
+        onFocus: () => { bodyActivate(node.id) },
       })
     }
 
@@ -84,21 +77,21 @@
       if (!hit) return h('div', { class: 'wd-faint' }, '这一节已被删除')
       const node = hit.node
       const num = bodyNums().get(node.id)
-      const mounted = bodyMounted.has(node.id)
+      const mounted = S.transient.bodyMounted.has(node.id)
       return [
         renderBodyHeading(node, hit.depth, num),
         mounted
           ? renderBodySurface(node)
           : h('div', {
               class: 'wd-body-lazy',
-              style: { height: (bodyHeights.get(node.id) || BODY_MIN_HEIGHT) + 'px' },
+              style: { height: (S.transient.bodyHeights.get(node.id) || BODY_MIN_HEIGHT) + 'px' },
             }, '（滚到这里时载入这一节的正文）'),
       ]
     }
 
     function renderBodySection(chapterId) {
       const hit = findChapter(S.data.outline || [], chapterId)
-      const mounted = bodyMounted.has(chapterId)
+      const mounted = S.transient.bodyMounted.has(chapterId)
       return h('section', {
         class: 'wd-body-sec' + (!hit ? ' is-gone' : mounted ? ' is-mounted' : ' is-lazy'),
         dataset: { chapterId },
@@ -109,18 +102,18 @@
       const subtree = !!opts.subtree
       // P3：全文里的每一节挂独立的 ProseMirror 编辑器（外层 section 稳定，视口懒挂载 / 卸载照旧）；
       // 章节页选中上级节点时也复用同一套「每节一个编辑面」的挂载方式（subtree 模式，不走视口懒卸载）。
-      if (typeof richChapterFallbackReason === 'function' && !richChapterFallbackReason(node)) {
-        const savedHeight = subtree ? 0 : bodyHeights.get(node.id)
+      if (!richChapterFallbackReason(node)) {
+        const savedHeight = subtree ? 0 : S.transient.bodyHeights.get(node.id)
         const host = h('div', {
           class: 'wd-rich-body-host', dataset: { chapterId: node.id },
           style: savedHeight ? { minHeight: savedHeight + 'px' } : {},
         })
-        if (subtree) { if (typeof scheduleRichSubtreeMount === 'function') scheduleRichSubtreeMount(node, host) }
-        else if (typeof scheduleRichBodyMount === 'function') scheduleRichBodyMount(node, host)
+        if (subtree) { scheduleRichSubtreeMount(node, host) }
+        else scheduleRichBodyMount(node, host)
         return h('div', { class: 'wd-draft-wrap wd-body-write wd-body-write-rich' }, host)
       }
       const mirror = h('div', { class: 'wd-paper-mirror', 'aria-hidden': 'true' })
-      const savedHeight = subtree ? 0 : bodyHeights.get(node.id)
+      const savedHeight = subtree ? 0 : S.transient.bodyHeights.get(node.id)
       const ta = h('textarea', {
         class: 'wd-draft wd-body-draft', spellcheck: 'false',
         placeholder: '在这里写这一节的正文（Markdown）…输入 [[ 可插入文献引用',
@@ -146,12 +139,12 @@
         ta.style.height = 'auto'
         const hgt = Math.max(BODY_MIN_HEIGHT, (ta.scrollHeight || 0) + 2)
         ta.style.height = hgt + 'px'
-        if (!subtree) bodyHeights.set(node.id, hgt)
+        if (!subtree) S.transient.bodyHeights.set(node.id, hgt)
       }
       ta.addEventListener('input', () => {
         node.draft = ta.value
         scheduleSave()
-        if (subtree) { if (typeof refreshDraftMeta === 'function') refreshDraftMeta(); if (typeof refreshChapterCommitButton === 'function') refreshChapterCommitButton(node) }
+        if (subtree) { refreshDraftMeta(); refreshChapterCommitButton(node) }
         else refreshBodyMeta(node.id)
         scheduleMirrorRefresh(node.id)
         track()
@@ -180,8 +173,8 @@
     function renderChapterSubtreeFlow(chapter) {
       const nodes = flatten(chapter ? [chapter] : [])
       const nums = bodyNums()
-      const canRich = typeof richEditorAvailable === 'function' && richEditorAvailable()
-      const toolbar = canRich && typeof buildUnifiedBodyRichToolbar === 'function'
+      const canRich = richEditorAvailable()
+      const toolbar = canRich
         ? h('div', { class: 'wd-chapter-flow-bar' }, buildUnifiedBodyRichToolbar('章节格式工具', '章节格式工具：点击任意一节正文后可用'))
         : null
       const secs = nodes.map(x => {
@@ -190,7 +183,7 @@
           class: 'wd-subtree-sec', dataset: { chapterId: node.id },
         },
           renderFlowHeading(node, x.depth, nums.get(node.id), {
-            onFocus: () => { if (typeof syncRichSelectionBar === 'function') setTimeout(() => { try { syncRichSelectionBar() } catch { /* ignore */ } }, 0) },
+            onFocus: () => { setTimeout(() => { try { syncRichSelectionBar() } catch { /* ignore */ } }, 0) },
           }),
           renderBodySurface(node, { subtree: true }),
         )
@@ -223,7 +216,7 @@
         title: proj.archivedAt ? '文章标题（项目已归档，只读）' : '文章标题（点击编辑题名：主标题 / 副标题）',
         'aria-label': '文章标题：' + proj.name,
         dataset: { projTitle: '1' },
-        onClick: () => { if (typeof openProjectTitleModal === 'function') openProjectTitleModal() },
+        onClick: () => { openProjectTitleModal() },
       }, proj.name)
       return h('div', { class: 'wd-book-head' },
         titleEl,
@@ -234,10 +227,10 @@
     function renderBodyCenter() {
       const flat = bodyFlat()
       const cacheKey = S.data.project && S.data.project.id ? String(S.data.project.id) : ''
-      if (cacheKey !== bodyCacheKey) {
-        bodyCacheKey = cacheKey
-        bodyMounted.clear()
-        bodyHeights.clear()
+      if (cacheKey !== S.transient.bodyCacheKey) {
+        S.transient.bodyCacheKey = cacheKey
+        S.transient.bodyMounted.clear()
+        S.transient.bodyHeights.clear()
       }
       const scroller = h('div', { class: 'wd-body-scroll wd-scroll', 'data-scroll-key': 'body' },
         h('div', { class: 'wd-body-paper' },
@@ -253,13 +246,9 @@
       const allTargeted = flat.length > 0 && flat.every(x => (Number(x.node.targetWords) || 0) > 0)
       const totalTarget = allTargeted ? flat.reduce((sum, x) => sum + (Number(x.node.targetWords) || 0), 0) : 0
       const commitReady = commitHasChanges(flat)
-      const historyBar = typeof buildRichHistoryBar === 'function'
-        ? buildRichHistoryBar(() => (typeof activeRichBodyEntry === 'function' ? activeRichBodyEntry() : null))
-        : null
+      const historyBar = buildRichHistoryBar(() => (activeRichBodyEntry()))
       // ④ 全文：顶栏只保留「✦ AI 审读」（只读全文审读），单章生成入口在 ③ 章节；全文仍支持选中文字 AI 改写
-      const aiTrigger = typeof buildManuscriptTriggerButton === 'function'
-        ? buildManuscriptTriggerButton('wd-body-ai-trigger')
-        : (typeof buildAiTriggerButton === 'function' ? buildAiTriggerButton(() => bodyAiChapter(), 'wd-body-ai-trigger') : null)
+      const aiTrigger = buildManuscriptTriggerButton('wd-body-ai-trigger')
       if (aiTrigger && !flat.length) {
         aiTrigger.disabled = true
         aiTrigger.title = '还没有章节：先到大纲里创建章节并写正文，再使用 AI 审读'
@@ -268,7 +257,7 @@
         aiTrigger.title = '还没有正文可以审读：先到 ③ 章节写一些内容'
       }
       // 全文视图只有一个统一工具条（对当前获得焦点的一节生效），并入顶栏一行
-      const editToolbar = (typeof richEditorAvailable === 'function' && richEditorAvailable() && typeof buildUnifiedBodyRichToolbar === 'function')
+      const editToolbar = (richEditorAvailable())
         ? buildUnifiedBodyRichToolbar()
         : null
       // 与章节页共用 buildDocTopbar：历史按钮 ｜ 格式工具条 ｜ AI 审读 + 版本提交，并为一行
@@ -389,8 +378,8 @@
               h('div', { class: 'wd-side-issues-list' }, (Array.isArray(iss.items) ? iss.items : []).slice(0, 4).map(it => citeIssueRow(it))),
             )
           : h('div', { class: 'wd-side-ok' }, ic('check', 12), h('span', null, '引用检查正常，没有需要处理的文献问题'))
-        const lintBlock = typeof renderTextHealthBlock === 'function' ? renderTextHealthBlock() : null
-        const acBlock = typeof renderAcademicChecksBlock === 'function' ? renderAcademicChecksBlock() : null
+        const lintBlock = renderTextHealthBlock()
+        const acBlock = renderAcademicChecksBlock()
         const argBlock = renderArgumentStructureBlock(activeId)
         content = [
           h('div', { class: 'wd-side-summary' },
@@ -488,25 +477,25 @@
       const hit = chapterId ? findChapter(S.data.outline || [], chapterId) : null
       const title = hit ? (nodeTitle(hit.node, hit.depth) || '所选章节') : '全稿'
       const prompt = `请只读诊断「${title}」的论证结构：论点是否清楚、论据是否充分、有没有未回应的反例或竞争解释、章节之间是否递进。只给分析与定位建议，不要改写正文。`
-      if (typeof assistantV2Enabled === 'function' && assistantV2Enabled() && !S.ui.focusMode && typeof assistantV2State === 'object' && assistantV2State) {
-        if (hit && typeof assistantV2ChapterObject === 'function') {
+      if (assistantV2Enabled() && !S.ui.focusMode && typeof assistantV2State === 'object' && assistantV2State) {
+        if (hit) {
           const obj = assistantV2ChapterObject(hit.node.id)
           if (obj) assistantV2State.object = obj
         }
         assistantV2State.draft = prompt
         assistantV2State.open = true
-        if (!assistantV2State.workspace && !assistantV2State.loading && typeof assistantV2FetchWorkspace === 'function') {
+        if (!assistantV2State.workspace && !assistantV2State.loading) {
           assistantV2FetchWorkspace(S.data.project.id).then(() => { if (assistantV2State.open) render() })
         }
         render()
-        if (typeof toast === 'function') toast('已把论证诊断问题放进助手输入框，确认后发送', 'ok')
+        toast('已把论证诊断问题放进助手输入框，确认后发送', 'ok')
         return
       }
-      if (typeof openAiDrawer === 'function') {
+      {
         openAiDrawer({ prompt })
         return
       }
-      if (typeof toast === 'function') toast('请在助手中发送论证诊断请求', 'warn')
+      toast('请在助手中发送论证诊断请求', 'warn')
     }
 
     function renderArgumentStructureBlock(activeId) {
@@ -524,7 +513,7 @@
               type: 'button', dataset: { argChapter: r.id },
               style: { paddingLeft: (7 + r.depth * 12) + 'px' },
               title: r.topic ? `跳到「${r.title}」\n首句：${r.topic}` : `跳到「${r.title}」`,
-              onClick: () => { if (typeof bodyJumpTo === 'function') bodyJumpTo(r.id) },
+              onClick: () => { bodyJumpTo(r.id) },
             },
               h('span', { class: 'wd-arg-top' },
                 h('span', { class: 'wd-node-num' }, r.number),
@@ -571,7 +560,7 @@
     function renderBodyWorkspace() {
       const showLeft = S.ui.leftOpen && !S.ui.focusMode
       const showRight = S.ui.bodyPane !== false && S.ui.rightOpen && !S.ui.focusMode
-      const awDock = typeof assistantV2DockedRail === 'function' && assistantV2DockedRail()
+      const awDock = assistantV2DockedRail()
       return h('div', { class: 'wd-ws body' + (S.ui.focusMode ? ' focus' : '') },
         showLeft ? [renderBodyOutlineNav(), renderPaneSplitter('left')] : renderRail('left', '大纲'),
         h('div', { class: 'wd-center wd-body-center', 'data-region': 'center' }, renderBodyCenter()),
@@ -579,7 +568,7 @@
         S.ui.focusMode ? renderFocusEdges() : null,
         S.ui.focusMode ? renderFocusOverlay('left', renderBodyOutlineNav()) : null,
         S.ui.focusMode ? renderFocusOverlay('right', renderBodyChecks()) : null,
-        S.ui.focusMode && typeof renderFocusDock === 'function' ? renderFocusDock() : null,
+        S.ui.focusMode ? renderFocusDock() : null,
         renderHistoryDrawer(),
       )
     }
@@ -621,7 +610,7 @@
 
     function bodyJumpTo(id) {
       if (!rootEl || !id) return
-      if (!bodyMounted.has(id)) { bodyMounted.add(id); bodyRemountSection(id) }
+      if (!S.transient.bodyMounted.has(id)) { S.transient.bodyMounted.add(id); bodyRemountSection(id) }
       bodyActivate(id)
       const sec = rootEl.querySelector(`.wd-body-sec[data-chapter-id="${id}"]`)
       if (sec) {
@@ -630,7 +619,7 @@
       }
       const ta = draftTextareaOf(id)
       if (ta) { try { ta.focus({ preventScroll: true }) } catch { /* ignore */ } }
-      else if (typeof focusRichBodyEditor === 'function') { try { focusRichBodyEditor(id) } catch { /* ignore */ } }
+      else { try { focusRichBodyEditor(id) } catch { /* ignore */ } }
     }
 
     /* —— 懒挂载 ——
@@ -648,10 +637,10 @@
       if (!sec) return
       const host = sec.querySelector(`[data-region="body:${id}"]`)
       if (!host) return
-      const mounted = bodyMounted.has(id)
+      const mounted = S.transient.bodyMounted.has(id)
       sec.classList.toggle('is-mounted', mounted)
       sec.classList.toggle('is-lazy', !mounted)
-      if (typeof destroyRichEditors === 'function') { try { destroyRichEditors(host) } catch { /* ignore */ } }
+      { try { destroyRichEditors(host) } catch { /* ignore */ } }
       host.innerHTML = ''
       appendChildren(host, [renderBodySectionInner(id)])
     }
@@ -679,31 +668,31 @@
     }
 
     function bodyMount(id) {
-      if (bodyMounted.has(id)) return
+      if (S.transient.bodyMounted.has(id)) return
       bodyKeepScroll(() => {
-        bodyMounted.add(id)
+        S.transient.bodyMounted.add(id)
         bodyPaintSection(id)
       })
     }
 
     function bodyUnmount(id) {
-      if (!bodyMounted.has(id) || !rootEl) return
+      if (!S.transient.bodyMounted.has(id) || !rootEl) return
       const sec = rootEl.querySelector(`.wd-body-sec[data-chapter-id="${id}"]`)
       // 正在这一节里打字：宁可多留一会儿，也不要把光标所在的面拆掉
       if (sec && document.activeElement && sec.contains(document.activeElement)) return
       const write = sec ? sec.querySelector('.wd-body-write') : null
       const ta = sec ? sec.querySelector('.wd-body-draft') : null
       const hgt = Math.max(write && write.offsetHeight ? write.offsetHeight : 0, ta && ta.offsetHeight ? ta.offsetHeight : 0)
-      if (hgt) bodyHeights.set(id, hgt)
+      if (hgt) S.transient.bodyHeights.set(id, hgt)
       bodyKeepScroll(() => {
-        bodyMounted.delete(id)
+        S.transient.bodyMounted.delete(id)
         bodyPaintSection(id)
       })
     }
 
     function bodyMountAll() {
       let changed = false
-      for (const x of bodyFlat()) if (!bodyMounted.has(x.node.id)) { bodyMounted.add(x.node.id); changed = true }
+      for (const x of bodyFlat()) if (!S.transient.bodyMounted.has(x.node.id)) { S.transient.bodyMounted.add(x.node.id); changed = true }
       if (!changed || !rootEl) return
       for (const x of bodyFlat()) bodyPaintSection(x.node.id)
     }
@@ -711,8 +700,8 @@
     function bodyObserve(scroller) {
       if (!rootEl || disposed || !bodyMode()) return
       if (typeof IntersectionObserver !== 'function') { bodyMountAll(); return }
-      if (bodyObserver) { try { bodyObserver.disconnect() } catch { /* ignore */ } bodyObserver = null }
-      bodyObserver = new IntersectionObserver(entries => {
+      if (S.transient.bodyObserver) { try { S.transient.bodyObserver.disconnect() } catch { /* ignore */ } S.transient.bodyObserver = null }
+      S.transient.bodyObserver = new IntersectionObserver(entries => {
         for (const en of entries) {
           const target = en.target
           const id = target && target.getAttribute ? target.getAttribute('data-chapter-id') : null
@@ -726,7 +715,7 @@
         }
       }, { root: scroller, rootMargin: `${BODY_MOUNT_MARGIN}px 0px` })
       for (const sec of scroller.querySelectorAll('.wd-body-sec')) {
-        try { bodyObserver.observe(sec) } catch { /* ignore */ }
+        try { S.transient.bodyObserver.observe(sec) } catch { /* ignore */ }
       }
     }
 
@@ -763,9 +752,9 @@
       }
       // 引用检查 / 全稿字数要扫全部章节：防抖后刷新底栏检查数与右栏（写注释正文时跳过，避免重建卡片打断输入）
       if (opts.skipPane) return
-      if (bodyChecksTimer) clearTimeout(bodyChecksTimer)
-      bodyChecksTimer = setTimeout(() => {
-        bodyChecksTimer = null
+      if (S.transient.bodyChecksTimer) clearTimeout(S.transient.bodyChecksTimer)
+      S.transient.bodyChecksTimer = setTimeout(() => {
+        S.transient.bodyChecksTimer = null
         if (!rootEl || disposed || !bodyMode()) return
         refreshEditorFootIssues(rootEl.querySelector('.wd-body-foot'), clientIssues())
         refreshFlowNavBadges()
@@ -777,15 +766,15 @@
     /** 宽度变化后把所有已挂载的镜像层重新对齐一次。 */
     function refreshBodyMirrors() {
       if (!rootEl || !bodyMode()) return
-      for (const x of bodyFlat()) if (bodyMounted.has(x.node.id)) refreshPaperMirror(x.node.id)
+      for (const x of bodyFlat()) if (S.transient.bodyMounted.has(x.node.id)) refreshPaperMirror(x.node.id)
     }
 
     /** 插件卸载时清空正文连续视图的挂载缓存，避免重新挂载后拿旧节点 id 跳过挂载。 */
     function resetBodyRuntime() {
-      if (bodyObserver) { try { bodyObserver.disconnect() } catch { /* ignore */ } bodyObserver = null }
-      if (bodyChecksTimer) { clearTimeout(bodyChecksTimer); bodyChecksTimer = null }
-      bodyMounted.clear()
-      bodyHeights.clear()
-      bodyCacheKey = null
-      if (typeof clearMirrorTimers === 'function') { try { clearMirrorTimers() } catch { /* ignore */ } }
+      if (S.transient.bodyObserver) { try { S.transient.bodyObserver.disconnect() } catch { /* ignore */ } S.transient.bodyObserver = null }
+      if (S.transient.bodyChecksTimer) { clearTimeout(S.transient.bodyChecksTimer); S.transient.bodyChecksTimer = null }
+      S.transient.bodyMounted.clear()
+      S.transient.bodyHeights.clear()
+      S.transient.bodyCacheKey = null
+      { try { clearMirrorTimers() } catch { /* ignore */ } }
     }

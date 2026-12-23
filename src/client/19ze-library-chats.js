@@ -9,14 +9,13 @@
     ]
     const LIB_CHATS_SCOPE_LABELS = { all: '全部对话', starred: '已星标' }
 
-    let libChatsState = { pid: '', workspace: null, loading: false, error: '', loadedAt: '', editingId: '', editDraft: '', editError: '', saving: '' }
 
     function libChatsEnabled() {
-      return typeof appPref === 'function' && appPref('assistantWorkspaceV2', true) !== false && appPref('aiRetainChats', true) !== false
+      return appPref('assistantWorkspaceV2', true) !== false && appPref('aiRetainChats', true) !== false
     }
 
     function libChatsReset() {
-      libChatsState = { pid: '', workspace: null, loading: false, error: '', loadedAt: '', editingId: '', editDraft: '', editError: '', saving: '' }
+      S.transient.libChatsState = { pid: '', workspace: null, loading: false, error: '', loadedAt: '', editingId: '', editDraft: '', editError: '', saving: '' }
     }
 
     function libChatsCurrentPid() {
@@ -28,10 +27,10 @@
       const pid = libChatsCurrentPid()
       if (!pid) return null
       const aw = assistantV2State.projectId === pid && assistantV2State.workspace ? assistantV2State.workspace : null
-      const lc = libChatsState.pid === pid ? libChatsState.workspace : null
+      const lc = S.transient.libChatsState.pid === pid ? S.transient.libChatsState.workspace : null
       if (aw && (!lc || (aw.revision || 0) >= (lc.revision || 0))) {
-        libChatsState.workspace = aw
-        libChatsState.pid = pid
+        S.transient.libChatsState.workspace = aw
+        S.transient.libChatsState.pid = pid
         return aw
       }
       return lc
@@ -40,8 +39,8 @@
     function libChatsSetWorkspace(ws) {
       const pid = libChatsCurrentPid()
       if (!ws || !pid) return
-      libChatsState.pid = pid
-      libChatsState.workspace = ws
+      S.transient.libChatsState.pid = pid
+      S.transient.libChatsState.workspace = ws
       if (assistantV2State.projectId === pid || !assistantV2State.projectId) {
         if (!assistantV2State.projectId) assistantV2State.projectId = pid
         assistantV2State.workspace = ws
@@ -50,35 +49,35 @@
     }
 
     async function libChatsLoad(pid) {
-      if (!pid || libChatsState.loading) return false
-      if (libChatsState.pid === pid && libChatsState.workspace) return true
-      libChatsState.pid = pid
-      libChatsState.loading = true
-      libChatsState.error = ''
+      if (!pid || S.transient.libChatsState.loading) return false
+      if (S.transient.libChatsState.pid === pid && S.transient.libChatsState.workspace) return true
+      S.transient.libChatsState.pid = pid
+      S.transient.libChatsState.loading = true
+      S.transient.libChatsState.error = ''
       try {
-        const r = await api(`/projects/${pid}/assistant/workspace`)
-        if (!S.data.project || S.data.project.id !== pid || libChatsState.pid !== pid) return false
+        const r = await fetchAssistantWorkspaceRequest(pid)
+        if (!S.data.project || S.data.project.id !== pid || S.transient.libChatsState.pid !== pid) return false
         libChatsSetWorkspace(r && r.workspace ? r.workspace : null)
         return true
       } catch (e) {
-        if (libChatsState.pid === pid) libChatsState.error = (e && e.message) || String(e)
+        if (S.transient.libChatsState.pid === pid) S.transient.libChatsState.error = (e && e.message) || String(e)
         return false
       } finally {
-        if (libChatsState.pid === pid) libChatsState.loading = false
+        if (S.transient.libChatsState.pid === pid) S.transient.libChatsState.loading = false
       }
     }
 
     function libChatsEnsureLoaded() {
       const pid = libChatsCurrentPid()
       if (!pid || !libChatsEnabled()) return
-      if (libChatsState.pid === pid && (libChatsState.workspace || libChatsState.loading)) return
+      if (S.transient.libChatsState.pid === pid && (S.transient.libChatsState.workspace || S.transient.libChatsState.loading)) return
       libChatsLoad(pid).then(ok => {
         if (!ok || !S.data.project || S.data.project.id !== pid) return
         const onBoardChats = S.ui.mode === 'library' && S.ui.noteView === 'board' && S.ui.boardRightTab === 'chats'
         if (S.ui.libTab === 'chats' && S.ui.mode === 'library') refreshRegion('lib')
         else if (onBoardChats) {
           // ② 大纲右栏只重绘清单，不重建中栏规划稿编辑器（保住焦点与光标）
-          if (typeof boardPaintPool === 'function' && typeof boardRightTabKey === 'function' && boardRightTabKey() === 'chats') boardPaintPool()
+          if (boardRightTabKey() === 'chats') boardPaintPool()
           else refreshRegion('lib')
         }
       })
@@ -156,7 +155,7 @@
       const ws = libChatsWorkspace()
       const payload = Object.assign({}, body || {}, ws && ws.revision != null && (body && body.baseRevision === undefined) ? { baseRevision: ws.revision } : {})
       try {
-        const r = await api(`/projects/${pid}${path}`, { method, body: payload })
+        const r = await assistantWorkspaceCallRequest(pid, path, method, payload)
         if (!S.data.project || S.data.project.id !== pid) return null
         if (r && r.workspace) libChatsSetWorkspace(r.workspace)
         return r
@@ -164,7 +163,7 @@
         const code = e && e.code
         if (code === 'ASSISTANT_WORKSPACE_CONFLICT' || (e && e.status === 409)) {
           toast('会话已被更新，已重新载入')
-          libChatsState.workspace = null
+          S.transient.libChatsState.workspace = null
           await libChatsLoad(pid)
           refreshRegion('lib')
           return null
@@ -175,30 +174,28 @@
     }
 
     function libChatsAfterChange(extra) {
-      if (extra && extra.editingKeep !== true) { libChatsState.editingId = ''; libChatsState.editDraft = ''; libChatsState.editError = '' }
-      if (typeof refreshRegion === 'function') refreshRegion('lib')
-      else render()
+      if (extra && extra.editingKeep !== true) { S.transient.libChatsState.editingId = ''; S.transient.libChatsState.editDraft = ''; S.transient.libChatsState.editError = '' }
+      refreshRegion('lib')
     }
 
     /** 点会话：宽屏停靠时右栏被助手占用 → 切到助手打开该会话；否则右栏开详情。 */
     async function libChatsOpen(sid) {
       if (!sid || !S.data.project) return
       const pid = libChatsCurrentPid()
-      if (typeof assistantV2DockedRail === 'function' && assistantV2DockedRail()) {
+      if (assistantV2DockedRail()) {
         await libChatsContinue(sid)
         return
       }
       const cur = S.ui.libDetail
       if (cur && cur.kind === 'chat' && cur.id === sid) return
-      if (typeof flushLibDetailNote === 'function' && !(await flushLibDetailNote())) return
-      libChatsState.editingId = ''
-      libChatsState.editDraft = ''
-      libChatsState.editError = ''
+      if (!(await flushLibDetailNote())) return
+      S.transient.libChatsState.editingId = ''
+      S.transient.libChatsState.editDraft = ''
+      S.transient.libChatsState.editError = ''
       S.ui.libDetail = { kind: 'chat', id: sid }
-      if (S.ui.rightOpen === false) { S.ui.rightOpen = true; if (typeof panePrefs === 'object' && panePrefs) panePrefs.right = true }
-      if (typeof closeNoteNavDrawer === 'function') closeNoteNavDrawer()
-      if (typeof refreshRegion === 'function') refreshRegion('lib')
-      else render()
+      if (S.ui.rightOpen === false) { S.ui.rightOpen = true; if (typeof S.transient.panePrefs === 'object' && S.transient.panePrefs) S.transient.panePrefs.right = true }
+      closeNoteNavDrawer()
+      refreshRegion('lib')
       void pid
     }
 
@@ -233,30 +230,30 @@
 
     function libChatsEditStart(msg) {
       if (!msg || !msg.id) return
-      libChatsState.editingId = msg.id
-      libChatsState.editDraft = String(msg.content || '')
-      libChatsState.editError = ''
+      S.transient.libChatsState.editingId = msg.id
+      S.transient.libChatsState.editDraft = String(msg.content || '')
+      S.transient.libChatsState.editError = ''
       libChatsAfterChange({ editingKeep: true })
     }
 
     function libChatsEditCancel() {
-      libChatsState.editingId = ''
-      libChatsState.editDraft = ''
-      libChatsState.editError = ''
+      S.transient.libChatsState.editingId = ''
+      S.transient.libChatsState.editDraft = ''
+      S.transient.libChatsState.editError = ''
       libChatsAfterChange({ editingKeep: true })
     }
 
     async function libChatsEditSave(sid) {
-      const mid = libChatsState.editingId
+      const mid = S.transient.libChatsState.editingId
       if (!sid || !mid) return false
-      const content = String(libChatsState.editDraft == null ? '' : libChatsState.editDraft)
-      if (!content.trim()) { libChatsState.editError = '消息内容不能为空'; libChatsAfterChange({ editingKeep: true }); return false }
+      const content = String(S.transient.libChatsState.editDraft == null ? '' : S.transient.libChatsState.editDraft)
+      if (!content.trim()) { S.transient.libChatsState.editError = '消息内容不能为空'; libChatsAfterChange({ editingKeep: true }); return false }
       const r = await libChatsCall('PATCH', `/assistant/sessions/${sid}/messages/${mid}`, { content })
       if (!r) return false
       toast('已保存这条消息的修改')
-      libChatsState.editingId = ''
-      libChatsState.editDraft = ''
-      libChatsState.editError = ''
+      S.transient.libChatsState.editingId = ''
+      S.transient.libChatsState.editDraft = ''
+      S.transient.libChatsState.editError = ''
       libChatsAfterChange({ editingKeep: true })
       return true
     }
@@ -276,7 +273,7 @@
       if (!ok) return false
       const r = await libChatsCall('DELETE', `/assistant/sessions/${sid}/messages/${mid}`, {})
       if (!r) return false
-      if (libChatsState.editingId === mid) { libChatsState.editingId = ''; libChatsState.editDraft = ''; libChatsState.editError = '' }
+      if (S.transient.libChatsState.editingId === mid) { S.transient.libChatsState.editingId = ''; S.transient.libChatsState.editDraft = ''; S.transient.libChatsState.editError = '' }
       libChatsAfterChange({ editingKeep: true })
       return true
     }
@@ -293,14 +290,13 @@
       const stamp = `${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
       const lines = msgs.map(m => (m.role === 'user' ? '【问】' : '【答】') + '\n' + String(m.content || '')).join('\n\n')
       try {
-        const r = await api(`/projects/${S.data.project.id}/notes`, { method: 'POST', body: {
+        const r = await createNoteRequest(S.data.project.id, {
           title: `对话摘录 · ${String(s.title || '新对话')} · ${stamp}`.slice(0, 80),
           content: lines, kind: 'ai-chat', tags: ['AI 对话'],
           source: { kind: 'ai-chat', scope: { mode: 'workspace', range: 'conversation' }, contextRefs: [], model: (msgs.find(m => m.model && m.model.model) || {}).model || '', savedAt: now.toISOString() },
-        } })
+        })
         if (r && r.note) {
-          if (!Array.isArray(S.data.notes)) S.data.notes = []
-          if (!S.data.notes.some(n => n.id === r.note.id)) S.data.notes.push(r.note)
+          addNoteSummary(r.note)
           toast('已把整段对话存为笔记（收件箱）')
           return true
         }
@@ -323,7 +319,7 @@
       if (!assistantV2State.open) assistantV2State.open = true
       const obj = libChatsObjectOf(session)
       if (obj) assistantV2State.object = obj
-      else if (typeof assistantV2EnsureObject === 'function') assistantV2EnsureObject(true)
+      else assistantV2EnsureObject(true)
       if (!assistantV2State.draft && S.ui.libDetail && S.ui.libDetail.kind === 'chat') S.ui.libDetail = null
       render()
       return true
@@ -336,15 +332,15 @@
     }
 
     function libChatsDetailMessageNode(m, turnRefs, session) {
-      if (libChatsState.editingId && m && m.id === libChatsState.editingId) {
+      if (S.transient.libChatsState.editingId && m && m.id === S.transient.libChatsState.editingId) {
         const ta = h('textarea', {
-          class: 'wd-input wd-chats-edit-input', rows: 6, dataset: { chatEditInput: '1' }, value: libChatsState.editDraft,
-          onInput: e => { libChatsState.editDraft = e && e.target ? e.target.value : ta.value },
+          class: 'wd-input wd-chats-edit-input', rows: 6, dataset: { chatEditInput: '1' }, value: S.transient.libChatsState.editDraft,
+          onInput: e => { S.transient.libChatsState.editDraft = e && e.target ? e.target.value : ta.value },
         })
         return h('div', { class: 'wd-chats-edit', dataset: { chatEdit: m.id } },
           h('div', { class: 'wd-chats-edit-head' }, m.role === 'user' ? '编辑提问' : '编辑回答', m.editedAt ? h('span', { class: 'wd-faint' }, ' · 已编辑') : null),
           ta,
-          libChatsState.editError ? h('div', { class: 'wd-aw-msg-error' }, libChatsState.editError) : null,
+          S.transient.libChatsState.editError ? h('div', { class: 'wd-aw-msg-error' }, S.transient.libChatsState.editError) : null,
           h('div', { class: 'wd-chats-edit-actions' },
             h('button', { class: 'wd-btn wd-btn-primary wd-btn-sm', type: 'button', dataset: { chatEditSave: '1' }, title: '保存修改（只改这条消息正文；不改成果与已存笔记）', onClick: () => libChatsEditSave(session.id) }, '保存'),
             h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { chatEditCancel: '1' }, onClick: () => libChatsEditCancel() }, '取消'),
@@ -414,7 +410,7 @@
         },
       }, `关联成果 ${arts.length} ▾`) : null
       if (artsWrap) artsWrap.id = 'wd-chats-arts-' + sid
-      const updatedLabel = typeof fmtTime === 'function' ? fmtTime(session.updatedAt) : String(session.updatedAt || '')
+      const updatedLabel = fmtTime(session.updatedAt)
       return h('section', { class: 'wd-lib-detail wd-chats-detail', dataset: { chatDetail: sid }, 'aria-label': '对话详情' },
         h('div', { class: 'wd-chats-detail-head' },
           h('div', { class: 'wd-chats-detail-title-row' },
@@ -549,11 +545,11 @@
         class: 'wd-iconbtn wd-note-nav-toggle', type: 'button',
         title: '展开 / 收起对话导航', 'aria-label': '展开或收起对话导航',
         'aria-expanded': String(S.ui.leftOpen !== false),
-        onClick: e => { if (typeof toggleLibNavControl === 'function') toggleLibNavControl(e.currentTarget) },
+        onClick: e => { toggleLibNavControl(e.currentTarget) },
       }, ic('rows', 14))
 
       const banner = h('div', { class: 'wd-chats-banner', dataset: { chatBanner: '1' }, style: { display: 'none' } })
-      const retryBtn = h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { chatReload: '1' }, title: '重新读取对话', style: { display: 'none' }, onClick: () => { libChatsState.workspace = null; libChatsState.pid = ''; libChatsEnsureLoaded(); refreshRegion('lib') } }, '重新读取')
+      const retryBtn = h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { chatReload: '1' }, title: '重新读取对话', style: { display: 'none' }, onClick: () => { S.transient.libChatsState.workspace = null; S.transient.libChatsState.pid = ''; libChatsEnsureLoaded(); refreshRegion('lib') } }, '重新读取')
       const chatActions = h('div', { class: 'wd-note-actions' },
         retryBtn,
         h('button', {
@@ -574,13 +570,13 @@
           clearBtn.style.display = 'none'
           return
         }
-        if (!ws && libChatsState.loading) {
+        if (!ws && S.transient.libChatsState.loading) {
           appendChildren(listEl, [emptyState({ compact: true, title: '正在读取对话…' })])
           return
         }
-        if (!ws && libChatsState.error) {
+        if (!ws && S.transient.libChatsState.error) {
           if (retryBtn) retryBtn.style.display = ''
-          appendChildren(listEl, [emptyState({ icon: 'spark', title: '读取对话失败', hint: String(libChatsState.error), block: true })])
+          appendChildren(listEl, [emptyState({ icon: 'spark', title: '读取对话失败', hint: String(S.transient.libChatsState.error), block: true })])
           return
         }
         const visible = libChatsVisibleSessions(ws)
@@ -606,7 +602,7 @@
       const onPick = scope => {
         S.ui.chatScope = scope || 'all'
         paintNav(); renderList()
-        if (typeof closeNoteNavDrawer === 'function') closeNoteNavDrawer()
+        closeNoteNavDrawer()
       }
 
       const paintNav = () => {
@@ -635,15 +631,15 @@
         paintBanner(ws)
       }
 
-      libListRefresh = renderList
-      libNavRefresh = paintNav
-      libBarRefresh = null
+      S.transient.libListRefresh = renderList
+      S.transient.libNavRefresh = paintNav
+      S.transient.libBarRefresh = null
       search.addEventListener('input', () => { S.ui.chatFilter = search.value; renderList() })
 
       if (libChatsEnabled()) libChatsEnsureLoaded()
       paintNav()
       renderList()
-      const navBackdrop = h('div', { class: 'wd-note-nav-backdrop', 'aria-hidden': 'true', onClick: () => { if (typeof closeNoteNavDrawer === 'function') closeNoteNavDrawer() } })
+      const navBackdrop = h('div', { class: 'wd-note-nav-backdrop', 'aria-hidden': 'true', onClick: () => { closeNoteNavDrawer() } })
       return [
         navEl,
         navBackdrop,

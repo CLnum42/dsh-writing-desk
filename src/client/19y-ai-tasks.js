@@ -1,7 +1,5 @@
     /* ───────────────────────── render: AI 任务记录（项目级 ai-tasks.json，第七轮） ───────────────────────── */
 
-    let aiTasksModalState = null
-    let aiTasksBodyEl = null
 
     function aiTaskStatusText(status) {
       return status === 'error' ? '失败' : status === 'aborted' ? '已中止' : '成功'
@@ -35,21 +33,21 @@
     }
 
     async function loadAiTasks() {
-      const st = aiTasksModalState
+      const st = S.transient.aiTasksModalState
       if (!st) return
       st.loading = true
       st.error = ''
       paintAiTasksModal()
       try {
-        const r = await api(`/projects/${st.pid}/ai-tasks`)
-        if (!aiTasksModalState || aiTasksModalState !== st) return
+        const r = await fetchAiTasksRequest(st.pid)
+        if (!S.transient.aiTasksModalState || S.transient.aiTasksModalState !== st) return
         st.tasks = Array.isArray(r.tasks) ? r.tasks : []
         st.labels = r.labels && typeof r.labels === 'object' ? r.labels : {}
         st.loading = false
         st.loaded = true
         paintAiTasksModal()
       } catch (e) {
-        if (aiTasksModalState !== st) return
+        if (S.transient.aiTasksModalState !== st) return
         st.loading = false
         st.error = (e && e.message) || String(e)
         paintAiTasksModal()
@@ -59,7 +57,7 @@
     async function openAiTasksModal() {
       if (!S.data.project) return
       const st = { pid: S.data.project.id, loading: true, loaded: false, error: '', tasks: [], labels: {}, status: 'all', route: 'all', expanded: '' }
-      aiTasksModalState = st
+      S.transient.aiTasksModalState = st
       const body = h('div', { class: 'wd-aitasks' })
       const overlay = showModal({
         title: 'AI 任务记录',
@@ -76,7 +74,7 @@
             })
             if (!ok) return
             try {
-              await api(`/projects/${st.pid}/ai-tasks`, { method: 'DELETE' })
+              await clearAiTasksRequest(st.pid)
               st.tasks = []
               st.expanded = ''
               paintAiTasksModal()
@@ -86,22 +84,22 @@
           h('span', { class: 'grow' }),
           h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭'),
         ],
-        onClose: () => { if (aiTasksModalState === st) aiTasksModalState = null; aiTasksBodyEl = null },
+        onClose: () => { if (S.transient.aiTasksModalState === st) S.transient.aiTasksModalState = null; S.transient.aiTasksBodyEl = null },
       })
-      aiTasksBodyEl = overlay.querySelector('.wd-modal-body')
+      S.transient.aiTasksBodyEl = overlay.querySelector('.wd-modal-body')
       paintAiTasksModal()
       await loadAiTasks()
     }
 
     function paintAiTasksModal() {
-      const st = aiTasksModalState
-      if (!st || !aiTasksBodyEl) return
+      const st = S.transient.aiTasksModalState
+      if (!st || !S.transient.aiTasksBodyEl) return
       if (st.loading && !st.loaded) {
-        aiTasksBodyEl.replaceChildren(h('div', { class: 'wd-aitasks-empty' }, '正在读取 AI 任务记录…'))
+        S.transient.aiTasksBodyEl.replaceChildren(h('div', { class: 'wd-aitasks-empty' }, '正在读取 AI 任务记录…'))
         return
       }
       if (st.error && !st.loaded) {
-        aiTasksBodyEl.replaceChildren(
+        S.transient.aiTasksBodyEl.replaceChildren(
           h('div', { class: 'wd-aitasks-error' }, st.error),
           h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => loadAiTasks() }, '重试'),
         )
@@ -141,7 +139,7 @@
               h('button', { class: 'wd-btn wd-btn-sm', type: 'button', 'aria-expanded': String(open), onClick: () => { st.expanded = open ? '' : t.id; paintAiTasksModal() } }, open ? '收起' : (redacted ? '查看元数据' : '查看提示词 / 回复')),
               h('button', { class: 'wd-iconbtn wd-aitask-del', type: 'button', title: '删除这条任务记录', 'aria-label': '删除这条任务记录', onClick: async () => {
                 try {
-                  await api(`/projects/${st.pid}/ai-tasks/${t.id}`, { method: 'DELETE' })
+                  await deleteAiTaskRequest(st.pid, t.id)
                   st.tasks = st.tasks.filter(x => x.id !== t.id)
                   if (st.expanded === t.id) st.expanded = ''
                   paintAiTasksModal()
@@ -163,7 +161,7 @@
             : null,
         )
       })
-      aiTasksBodyEl.replaceChildren(
+      S.transient.aiTasksBodyEl.replaceChildren(
         h('div', { class: 'wd-aitasks-hero' },
           h('div', { class: 'wd-aitasks-hero-t' }, ic('spark', 15), ' AI 任务记录'),
           h('div', { class: 'wd-aitasks-hero-s' }, '项目内最近 200 次模型调用的类型、模型与耗时；开启保存对话历史时含提示词与回复快照，关闭后只留无内容元数据。只存在本机项目数据目录（ai-tasks.json），不进版本快照。'),

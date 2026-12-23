@@ -18,7 +18,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = f => fs.readFileSync(path.join(root, 'src', 'client', f), 'utf8')
 const shared = () => sharedSources(root).join('\n')
 
-const src = shared() + '\n' + read('02-dom.js') + '\n' + read('13-actions-outline.js') + `
+const src = shared() + '\nconst appPref = () => 0\nconst setOutlineData = chapters => { S.data.outline = Array.isArray(chapters) ? chapters : [] }\nconst appendOutlineRoot = node => { S.data.outline.push(node) }\n' + read('02-dom.js') + '\n' + read('13-actions-outline.js') + `
   return {
     findChapter, flatten, newChapter, isDescendantOrSelf,
     addChapter, addSiblingChapter, moveChapter, moveChapterTo, deleteChapter,
@@ -28,7 +28,7 @@ const src = shared() + '\n' + read('02-dom.js') + '\n' + read('13-actions-outlin
 `
 
 function load() {
-  const S = { data: { project: { id: 'p_test' }, outline: [] }, ui: { selectedChapterId: null, collapsed: {} }, transient: { preview: null } }
+  const S = { data: { project: { id: 'p_test' }, outline: [] }, ui: { selectedChapterId: null, collapsed: {} }, transient: { preview: null }, cache: { wordCountCache: new Map(), draftHashCache: new Map() } }
   const calls = { saves: 0, renders: 0, toasts: [] }
   const factory = new Function('S', 'refreshChapterView', 'scheduleSave', 'toast', 'confirmDialog', 'document', 'focusOutlineRow', 'focusSelectedChapter', src)
   const api = factory(

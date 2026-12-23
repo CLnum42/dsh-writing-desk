@@ -81,8 +81,8 @@ const factorySrc = `
     S, h,
     solveWidthBudget, applyWidthBudget, resetPaneBudget, paneWidthPx, paperFloor, sbBudgetWidth,
     setRoot(el) { rootEl = el },
-    get paneFit() { return paneFit },
-    get budgetAuto() { return budgetAuto },
+    get paneFit() { return S.transient.paneFit },
+    get budgetAuto() { return S.transient.budgetAuto },
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(

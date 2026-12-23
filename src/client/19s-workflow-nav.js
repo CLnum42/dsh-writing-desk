@@ -42,7 +42,7 @@
       const curDetailNote = curDetail && curDetail.kind === 'note' && curDetail.id
         ? (S.data.notes || []).find(n => n.id === curDetail.id)
         : null
-      if (curDetailNote && typeof isAnnotationNote === 'function' && isAnnotationNote(curDetailNote)) {
+      if (curDetailNote && isAnnotationNote(curDetailNote)) {
         resetLibDetail()
         S.ui.libDetail = null
       }
@@ -52,7 +52,7 @@
       if (willLib && S.ui.focusMode) {
         S.ui.focusMode = false
         S.ui.focusPane = ''
-        if (typeof focusPlusOnModeChange === 'function') { try { focusPlusOnModeChange(false) } catch { /* ignore */ } }
+        { try { focusPlusOnModeChange(false) } catch { /* ignore */ } }
       }
       S.ui.mode = target.mode
       if (target.libTab) S.ui.libTab = target.libTab
@@ -73,12 +73,12 @@
     /** 叶子节点（没有子节点的那些）——「待写 / 草稿」只数叶子，章自己不写正文。 */
     function inboxCounts() {
       // 只统计写作者的「笔记」；Zotero 批注单列在 ① 批注页，不混入收件箱 / 未归类。
-      const notes = typeof authorNotes === 'function' ? authorNotes() : (S.data.notes || [])
+      const notes = authorNotes()
       let unclassified = 0
       let inbox = 0
       for (const n of notes) {
         if (!usageOf('note', n.id).length) unclassified++
-        if (typeof noteInInbox === 'function' ? noteInInbox(n) : !n.processedAt) inbox++
+        if (noteInInbox(n)) inbox++
       }
       return {
         candidate: S.cache.candidateCount == null ? null : S.cache.candidateCount,

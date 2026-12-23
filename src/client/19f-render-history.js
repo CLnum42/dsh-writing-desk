@@ -1,6 +1,5 @@
     /* ───────────────────────── render: history drawer (versions) ───────────────────────── */
 
-    let historyEsc = null
 
     function toggleHistory(open) {
       const next = open === undefined ? !S.ui.historyOpen : !!open
@@ -9,19 +8,19 @@
       if (!next) S.transient.versionPicks = []
       render()
       if (next) {
-        if (!historyEsc) {
+        if (!S.transient.historyEsc) {
           // Esc 关闭抽屉（上面有弹窗时交给弹窗自己处理）
-          historyEsc = e => {
+          S.transient.historyEsc = e => {
             if (e.key !== 'Escape' || !S.ui.historyOpen || document.querySelector('.wd-overlay')) return
             e.stopPropagation()
             toggleHistory(false)
           }
-          document.addEventListener('keydown', historyEsc, true)
+          document.addEventListener('keydown', S.transient.historyEsc, true)
         }
         const close = document.querySelector('.wd-drawer .wd-iconbtn')
         if (close) close.focus()
       } else {
-        if (historyEsc) { document.removeEventListener('keydown', historyEsc, true); historyEsc = null }
+        if (S.transient.historyEsc) { document.removeEventListener('keydown', S.transient.historyEsc, true); S.transient.historyEsc = null }
         const btn = document.querySelector('[data-history-btn]')
         if (btn) btn.focus()
       }

@@ -4,12 +4,12 @@
      * 跳过输入框 / 可编辑正文 / 代码块；批次 7 会把剩余文案迁成显式 tr() 并加门禁。
      */
     function tr(key, vars, ctx) {
-      return typeof t === 'function' ? t(key, vars, ctx) : String(key == null ? '' : key).replace(/\{(\w+)\}/g, (m, k) => (vars && Object.prototype.hasOwnProperty.call(vars, k)) ? String(vars[k]) : m)
+      return t(key, vars, ctx)
     }
 
     function applyI18nDom(root) {
       try {
-        if (!root || typeof getLocale !== 'function' || getLocale() !== 'en') return root
+        if (!root || getLocale() !== 'en') return root
         const SKIP_TAGS = { SCRIPT: 1, STYLE: 1, CODE: 1, PRE: 1 }
         const walk = el => {
           if (!el || el.nodeType !== 1) return

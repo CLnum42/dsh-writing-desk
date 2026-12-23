@@ -20,12 +20,6 @@
     const BOARD_NONE = 'none'          // 「未归类」投放目标的键（与服务端 note-order.js 的 UNCLASSIFIED_KEY 一致）
     const BOARD_GIST_MAX = 60          // 卡片摘录的截断长度
 
-    let boardDrag = null               // 正在拖动的笔记：{ noteId, fromKey }（fromKey = 中栏章节 id；从右栏拖出时为 null）
-    let boardMarkEl = null             // 当前显示落点指示的元素
-    let boardMarkCls = ''
-    let boardColEls = new Map()        // 中栏列头复选框：章节 id -> { cb, ids }
-    let boardBarHost = null            // 中栏批量操作条的宿主（局部重绘用）
-    let boardPoolEls = null            // 右栏清单的局部重绘入口：{ list, count, colorHost, key, canDrop }
 
     function boardErr(e) {
       return e && e.message ? e.message : String(e)
@@ -33,11 +27,11 @@
 
     /** ② 大纲的局部宿主（离开大纲时清掉，免得旧引用被误用）。 */
     function boardResetHosts() {
-      if (typeof boardPlanResetEditors === 'function') boardPlanResetEditors()
-      boardColEls = new Map()
-      boardPoolEls = null
-      boardBarHost = null
-      boardDrag = null
+      boardPlanResetEditors()
+      S.transient.boardColEls = new Map()
+      S.transient.boardPoolEls = null
+      S.transient.boardBarHost = null
+      S.transient.boardDrag = null
       boardClearMark()
     }
 
@@ -101,12 +95,12 @@
       if (S.transient.preview && !S.transient.preview.streaming) S.transient.preview = null
       expandAncestors(key)
       saveUiPrefs()
-      if (libListRefresh) libListRefresh()
+      if (S.transient.libListRefresh) S.transient.libListRefresh()
     }
 
     /** 资料板上的改动（挂接 / 调序）之后重绘：整理页重绘中右栏，写作页只重绘右栏资料板。 */
     function boardRefresh() {
-      if (S.ui.mode === 'library') { if (libListRefresh) libListRefresh(); return }
+      if (S.ui.mode === 'library') { if (S.transient.libListRefresh) S.transient.libListRefresh(); return }
       refreshRegion('materials')
     }
 
@@ -147,7 +141,7 @@
 
     async function boardSaveOrder(next) {
       if (!S.data.project) return
-      const r = await api(`/projects/${S.data.project.id}`, { method: 'PATCH', body: { noteOrder: next } })
+      const r = await persistNoteOrderRequest(S.data.project.id, next)
       if (r && r.project) S.data.project = r.project
     }
 
@@ -160,11 +154,11 @@
       const target = findChapter(S.data.outline || [], toKey)
       if (!target) throw new Error('目标章节已不存在')
       const ids = target.node.noteIds || []
-      if (!ids.includes(noteId)) { target.node.noteIds = [...ids, noteId]; if (typeof boardPlanSyncAssociation === 'function') boardPlanSyncAssociation(target.node, [noteId], []); changed = true }
+      if (!ids.includes(noteId)) { target.node.noteIds = [...ids, noteId]; boardPlanSyncAssociation(target.node, [noteId], []); changed = true }
       if (fromKey && fromKey !== toKey) {
         const from = findChapter(S.data.outline || [], fromKey)
         const fids = (from && from.node.noteIds) || []
-        if (from && fids.includes(noteId)) { boardTransferGapOnRemove(from.node, noteId); from.node.noteIds = fids.filter(x => x !== noteId); if (typeof boardPlanSyncAssociation === 'function') boardPlanSyncAssociation(from.node, [], [noteId]); changed = true }
+        if (from && fids.includes(noteId)) { boardTransferGapOnRemove(from.node, noteId); from.node.noteIds = fids.filter(x => x !== noteId); boardPlanSyncAssociation(from.node, [], [noteId]); changed = true }
       }
       if (changed) scheduleSave()
       return changed
@@ -175,7 +169,7 @@
       let changed = false
       for (const { node } of flatten(S.data.outline || [])) {
         const ids = node.noteIds || []
-        if (ids.includes(noteId)) { boardTransferGapOnRemove(node, noteId); node.noteIds = ids.filter(x => x !== noteId); if (typeof boardPlanSyncAssociation === 'function') boardPlanSyncAssociation(node, [], [noteId]); changed = true }
+        if (ids.includes(noteId)) { boardTransferGapOnRemove(node, noteId); node.noteIds = ids.filter(x => x !== noteId); boardPlanSyncAssociation(node, [], [noteId]); changed = true }
       }
       if (changed) scheduleSave()
       return changed
@@ -189,7 +183,7 @@
       const had = ids.includes(noteId)
       if (had) boardTransferGapOnRemove(hit.node, noteId)
       hit.node.noteIds = had ? ids.filter(x => x !== noteId) : [...ids, noteId]
-      if (typeof boardPlanSyncAssociation === 'function') boardPlanSyncAssociation(hit.node, had ? [] : [noteId], had ? [noteId] : [])
+      boardPlanSyncAssociation(hit.node, had ? [] : [noteId], had ? [noteId] : [])
       try {
         const next = boardFullOrder()
         if (!had) {
@@ -206,10 +200,10 @@
     /* —— 落点指示 —— */
 
     function boardSetMark(el, cls) {
-      if (boardMarkEl === el && boardMarkCls === cls) return
-      if (boardMarkEl) boardMarkEl.classList.remove(boardMarkCls)
-      boardMarkEl = el
-      boardMarkCls = cls
+      if (S.transient.boardMarkEl === el && S.transient.boardMarkCls === cls) return
+      if (S.transient.boardMarkEl) S.transient.boardMarkEl.classList.remove(S.transient.boardMarkCls)
+      S.transient.boardMarkEl = el
+      S.transient.boardMarkCls = cls
       if (el) el.classList.add(cls)
     }
 
@@ -296,7 +290,7 @@
     function orgGoEditOutline() {
       if (S.ui.focusMode) S.ui.focusMode = false
       S.ui.leftOpen = true
-      panePrefs.left = true
+      S.transient.panePrefs.left = true
       setMode('write')
       toast('在大纲栏点「章节 ▾」可以添加章节或导入大纲')
     }
@@ -308,19 +302,19 @@
     /** 把一个元素变成投放目标：拖到它上面 = boardDrop 到 key。 */
     function boardDropTarget(el, key) {
       el.addEventListener('dragover', e => {
-        if (!boardDrag) return
+        if (!S.transient.boardDrag) return
         e.preventDefault()
         boardSetMark(el, 'drop-into')
       })
       el.addEventListener('dragleave', e => {
-        if (boardMarkEl === el && !(e.relatedTarget && el.contains(e.relatedTarget))) boardClearMark()
+        if (S.transient.boardMarkEl === el && !(e.relatedTarget && el.contains(e.relatedTarget))) boardClearMark()
       })
       el.addEventListener('drop', e => {
-        if (!boardDrag) return
+        if (!S.transient.boardDrag) return
         e.preventDefault()
-        const dragged = boardDrag.noteId
-        const fromKey = boardDrag.fromKey
-        boardDrag = null
+        const dragged = S.transient.boardDrag.noteId
+        const fromKey = S.transient.boardDrag.fromKey
+        S.transient.boardDrag = null
         boardClearMark()
         boardSetDragging(false)
         boardDrop(dragged, key, null, 'after', fromKey)
@@ -441,7 +435,7 @@
         if (!n) return
         n.targetWords = Math.max(0, Math.round(Number(targetInput.value) || 0))
         scheduleSave()
-        if (typeof refreshDraftMeta === 'function') { try { refreshDraftMeta() } catch { /* ignore */ } }
+        { try { refreshDraftMeta() } catch { /* ignore */ } }
       })
       const reqArea = h('textarea', {
         class: 'wd-textarea wd-plan-req', rows: 2,
@@ -482,8 +476,8 @@
       const sections = boardPlanSections(key)
       const rootNode = hit.node
       // 打开即完成旧数据迁移（plan 纯文本 + noteIds → planDoc）
-      sections.forEach(sec => { if (typeof boardPlanEnsureDoc === 'function') boardPlanEnsureDoc(sec.node) })
-      const chrome = typeof boardPlanBuildChrome === 'function' ? boardPlanBuildChrome(hit, sections) : { top: null, foot: null }
+      sections.forEach(sec => { boardPlanEnsureDoc(sec.node) })
+      const chrome = boardPlanBuildChrome(hit, sections)
 
       // 中栏标题：只显示作者写的节点标题（不带自动派生编号），可直接编辑并实时同步到左侧大纲与自动保存
       const titleInput = h('input', {
@@ -558,7 +552,7 @@
             'aria-label': '章节操作',
             onClick: e => openMenu(e.currentTarget, [
               { label: `打开这一${lvl}`, icon: 'pen', onClick: () => boardOpenChapter(hit.node) },
-              { label: '重命名', hint: '双击标题', icon: 'note', onClick: () => { if (!(typeof startOutlineRename === 'function' && startOutlineRename(hit.node.id))) boardRenameChapter(hit.node) } },
+              { label: '重命名', hint: '双击标题', icon: 'note', onClick: () => { if (!(startOutlineRename(hit.node.id))) boardRenameChapter(hit.node) } },
             ], 'right'),
           }, ic('more', 13)),
         ),
@@ -574,16 +568,16 @@
         h('div', { class: 'wd-scroll wd-plan-scroll', 'data-scroll-key': 'org-plan' }, paper),
         chrome.foot,
       )
-      if (typeof boardPlanPaintChrome === 'function') boardPlanPaintChrome()
-      if (typeof boardPlanQueueMount === 'function') boardPlanQueueMount(el)
+      boardPlanPaintChrome()
+      boardPlanQueueMount(el)
       return el
     }
 
     function boardPaintBar() {
-      if (!boardBarHost) return
-      boardBarHost.innerHTML = ''
-      const bar = buildBatchBar('note', () => { if (libListRefresh) libListRefresh() })
-      if (bar) boardBarHost.appendChild(bar)
+      if (!S.transient.boardBarHost) return
+      S.transient.boardBarHost.innerHTML = ''
+      const bar = buildBatchBar('note', () => { if (S.transient.libListRefresh) S.transient.libListRefresh() })
+      if (bar) S.transient.boardBarHost.appendChild(bar)
     }
 
     /* —— 右栏：全部笔记清单（或正在阅读 / 编辑的那一条） —— */
@@ -591,7 +585,7 @@
     function boardPoolNotes() {
       const q = S.ui.noteFilter.trim().toLowerCase()
       // ② 大纲右栏「全部笔记」只放写作者的笔记；Zotero 批注留在 ① 批注页，提炼为笔记后才进入这里
-      const pool = typeof authorNotes === 'function' ? authorNotes() : (S.data.notes || [])
+      const pool = authorNotes()
       const list = sortedNotes(pool.filter(n => notePassesBoardFilter(n, q)))
       return S.ui.boardHideUsed ? list.filter(n => !usageOf('note', n.id).length) : list
     }
@@ -610,7 +604,7 @@
     }
 
     function boardPoolItems(list, key, canDrop) {
-      const poolHasNotes = (typeof authorNotes === 'function' ? authorNotes().length : S.data.notes.length) > 0
+      const poolHasNotes = (authorNotes().length) > 0
       if (!poolHasNotes) return emptyState({ icon: 'note', title: '还没有笔记', hint: '点右上角 ⋯ 里的「新建笔记」从零写一条，或「导入笔记」从 Zotero / 本机导入；也可以先去 ① 素材的「批注」把有用的批注转为笔记。' })
       if (!list.length) return emptyState({ icon: S.ui.boardHideUsed ? 'check' : 'search', title: S.ui.boardHideUsed ? '没有未归类的笔记。' : '没有匹配的笔记。' })
       // 同一来源连续出现时，后续卡片不再重复来源行（与 ① 素材清单同一套去重口径）
@@ -686,24 +680,18 @@
         openLibDetail('note', n.id)
       })
       // 悬停即开始预取 Zotero 截图 / 回链，点开右栏详情时首帧直接显示
-      row.addEventListener('mouseenter', () => { if (typeof prefetchNoteZoteroMedia === 'function') { try { prefetchNoteZoteroMedia(n, { high: true }) } catch { /* ignore */ } } })
+      row.addEventListener('mouseenter', () => { { try { prefetchNoteZoteroMedia(n, { high: true }) } catch { /* ignore */ } } })
       if (canDrop) {
         const orgScope = () => (row.closest ? (row.closest('.wd-org') || rootEl) : rootEl)
         row.addEventListener('dragstart', e => {
-          // 拖到左栏章节行仍可挂接（boardDrag）；拖到规划稿落点则按材料拖放插入全文（startMaterialDrag）
-          boardDrag = { noteId: n.id, fromKey: null }
+          // 拖到左栏章节行仍可挂接（S.transient.boardDrag）；拖到规划稿落点则按材料拖放插入全文（startMaterialDrag）
+          S.transient.boardDrag = { noteId: n.id, fromKey: null }
           row.classList.add('dragging')
           boardSetDragging(true, orgScope())
-          if (typeof startMaterialDrag === 'function') startMaterialDrag(e, 'note', n)
-          else {
-            try {
-              e.dataTransfer.effectAllowed = 'copyMove'
-              e.dataTransfer.setData('text/plain', n.id)
-            } catch { /* ignore */ }
-          }
+          startMaterialDrag(e, 'note', n)
         })
         row.addEventListener('dragend', () => {
-          boardDrag = null
+          S.transient.boardDrag = null
           row.classList.remove('dragging')
           boardClearMark()
           boardSetDragging(false, orgScope())
@@ -714,7 +702,7 @@
 
     /** 右栏清单的局部重绘（搜索 / 筛选 / 排序 / 颜色只影响右栏，中栏与左栏不动）。 */
     function boardPaintPool() {
-      const els = boardPoolEls
+      const els = S.transient.boardPoolEls
       if (!els || !els.list) return
       const top = els.list.scrollTop
       els.list.innerHTML = ''
@@ -731,7 +719,7 @@
         const list = boardPoolNotes()
         if (els.count) els.count.textContent = String(list.length)
         appendChildren(els.list, [boardPoolItems(list, els.key, els.canDrop)])
-        if (els.colorHost && typeof noteColorBar === 'function') noteColorBar(els.colorHost, boardPaintPool)
+        if (els.colorHost) noteColorBar(els.colorHost, boardPaintPool)
       }
       els.list.scrollTop = top
     }
@@ -746,7 +734,7 @@
     /* —— 批注页签：Zotero 阅读摘录 + 文献引用信息；拖到规划稿落点 = 摘录 + 自动引用 —— */
 
     function boardAnnoList() {
-      const annos = typeof annotationNotes === 'function' ? annotationNotes() : []
+      const annos = annotationNotes()
       const q = String(S.ui.boardAnnoFilter || '').trim().toLowerCase()
       const srcFilter = String(S.ui.boardAnnoSource || '')
       const colorFilter = String(S.ui.boardAnnoColor || '')
@@ -754,7 +742,7 @@
         if (srcFilter && annoSourceKeyOf(n) !== srcFilter) return false
         if (colorFilter && annoColorKeyOf(n) !== colorFilter) return false
         if (!q) return true
-        const cite = typeof annotationCitationFor === 'function' ? annotationCitationFor(n) : null
+        const cite = annotationCitationFor(n)
         return `${n.title || ''} ${annoPlainText(n)} ${(n.tags || []).join(' ')} ${annoWorkLabel(n)} ${(cite && cite.preview) || ''}`.toLowerCase().includes(q)
       })
       return list.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
@@ -762,13 +750,13 @@
 
     function boardAnnoRow(n, key, canDrop) {
       const active = isActiveLibDetail('note', n.id)
-      const color = typeof noteColorOf === 'function' ? noteColorOf(n) : ''
-      const plain = typeof annoPlainText === 'function' ? annoPlainText(n) : ''
-      const quote = (typeof clipNoteText === 'function' ? clipNoteText(plain, 140) : String(plain || '').slice(0, 140)) || '（空批注）'
-      const cite = typeof annotationCitationFor === 'function' ? annotationCitationFor(n) : null
+      const color = noteColorOf(n)
+      const plain = annoPlainText(n)
+      const quote = (clipNoteText(plain, 140)) || '（空批注）'
+      const cite = annotationCitationFor(n)
       const citeText = cite && cite.preview ? cite.preview : ''
-      const srcText = typeof annoSourceHeading === 'function' ? annoSourceHeading(n) : annoWorkLabel(n)
-      const prom = typeof promotedNoteOfAnnotation === 'function' ? promotedNoteOfAnnotation(n.id) : null
+      const srcText = annoSourceHeading(n)
+      const prom = promotedNoteOfAnnotation(n.id)
       const row = h('div', {
         class: 'wd-org-row wd-anno-pool-row' + (active ? ' active' : ''),
         dataset: { annoId: n.id },
@@ -790,7 +778,7 @@
             (n.tags || []).slice(0, 2).map(t => h('span', null, '#' + t)),
           ) : null,
         ),
-        typeof zoteroOpenIconBtn === 'function' ? zoteroOpenIconBtn({ kind: 'note', id: n.id, title: '在 Zotero 中打开这条批注（跳到原文所在位置）', className: 'wd-anno-zopen' }) : null,
+        zoteroOpenIconBtn({ kind: 'note', id: n.id, title: '在 Zotero 中打开这条批注（跳到原文所在位置）', className: 'wd-anno-zopen' }),
       )
       row.addEventListener('click', e => {
         const t = e.target
@@ -802,7 +790,7 @@
         row.addEventListener('dragstart', e => {
           row.classList.add('dragging')
           boardSetDragging(true, orgScope())
-          if (typeof startMaterialDrag === 'function') startMaterialDrag(e, 'annotation', n)
+          startMaterialDrag(e, 'annotation', n)
         })
         row.addEventListener('dragend', () => {
           row.classList.remove('dragging')
@@ -814,7 +802,7 @@
     }
 
     function boardAnnoItems(list, key, canDrop) {
-      const all = typeof annotationNotes === 'function' ? annotationNotes() : []
+      const all = annotationNotes()
       if (!all.length) return emptyState({ icon: 'comment', title: '还没有批注', hint: '到 ① 素材的「批注」页签从 Zotero 导入批注后，就能在这里拖进大纲。' })
       if (!list.length) return emptyState({ icon: 'search', title: '当前筛选下没有批注。' })
       return list.map(n => boardAnnoRow(n, key, canDrop))
@@ -823,16 +811,16 @@
     /* —— 对话页签：助手工作区里的会话；拖到规划稿落点 = 插入对话链接 —— */
 
     function boardChatList() {
-      const ws = typeof libChatsWorkspace === 'function' ? libChatsWorkspace() : null
+      const ws = libChatsWorkspace()
       const scope = String(S.ui.boardChatScope || 'all')
       const q = String(S.ui.boardChatFilter || '').trim().toLowerCase()
-      const sessions = typeof libChatsSessions === 'function' ? libChatsSessions(ws) : (ws && Array.isArray(ws.sessions) ? [...ws.sessions] : [])
+      const sessions = libChatsSessions(ws)
       return sessions.filter(s => {
         if (!s) return false
         if (scope === 'starred') { if (s.pinned !== true) return false }
         else if (scope !== 'all') {
-          const obj = typeof libChatsObjectOf === 'function' ? libChatsObjectOf(s) : null
-          const g = typeof libChatsObjectGroup === 'function' ? libChatsObjectGroup(obj) : ''
+          const obj = libChatsObjectOf(s)
+          const g = libChatsObjectGroup(obj)
           if (g !== scope) return false
         }
         if (!q) return true
@@ -849,8 +837,8 @@
         const raw = String(m.content == null ? '' : m.content).trim()
         if (!raw) continue
         let text = raw
-        try { if (typeof notePlainText === 'function') text = notePlainText(raw) || raw } catch { /* ignore */ }
-        const cut = typeof clipNoteText === 'function' ? clipNoteText(text, 90) : text.slice(0, 90)
+        try { text = notePlainText(raw) || raw } catch { /* ignore */ }
+        const cut = clipNoteText(text, 90)
         return `${m.role === 'user' ? '我：' : '助手：'}${cut}`
       }
       return ''
@@ -859,8 +847,8 @@
     function boardChatRow(s, key, canDrop) {
       const active = !!(S.ui.libDetail && S.ui.libDetail.kind === 'chat' && S.ui.libDetail.id === s.id)
       const count = Array.isArray(s.messages) ? s.messages.length : 0
-      const objLabel = typeof libChatsObjectLabel === 'function' ? libChatsObjectLabel(s) : ''
-      const time = typeof libChatsTimeLabel === 'function' ? libChatsTimeLabel(s.updatedAt) : ''
+      const objLabel = libChatsObjectLabel(s)
+      const time = libChatsTimeLabel(s.updatedAt)
       const preview = boardChatPreview(s)
       const row = h('div', {
         class: 'wd-org-row wd-chat-pool-row' + (active ? ' active' : ''),
@@ -879,13 +867,13 @@
           ),
         ),
       )
-      row.addEventListener('click', () => { if (typeof libChatsOpen === 'function') libChatsOpen(s.id) })
+      row.addEventListener('click', () => { libChatsOpen(s.id) })
       if (canDrop) {
         const orgScope = () => (row.closest ? (row.closest('.wd-org') || rootEl) : rootEl)
         row.addEventListener('dragstart', e => {
           row.classList.add('dragging')
           boardSetDragging(true, orgScope())
-          if (typeof startMaterialDrag === 'function') startMaterialDrag(e, 'chat', s)
+          startMaterialDrag(e, 'chat', s)
         })
         row.addEventListener('dragend', () => {
           row.classList.remove('dragging')
@@ -897,13 +885,13 @@
     }
 
     function boardChatItems(list, key, canDrop) {
-      const enabled = typeof libChatsEnabled === 'function' ? libChatsEnabled() : true
+      const enabled = libChatsEnabled()
       if (!enabled) return emptyState({ icon: 'spark', title: '未开启对话保留', hint: '在设置里开启助手对话记录后，对话会出现在这里。' })
-      const ws = typeof libChatsWorkspace === 'function' ? libChatsWorkspace() : null
-      const loading = typeof libChatsState === 'object' && libChatsState && libChatsState.loading
+      const ws = libChatsWorkspace()
+      const loading = typeof S.transient.libChatsState === 'object' && S.transient.libChatsState && S.transient.libChatsState.loading
       if (!ws && loading) return h('div', { class: 'wd-org-empty' }, '正在读取对话…')
       if (!ws) return emptyState({ icon: 'spark', title: '还没有对话', hint: '在右侧助手面板发起对话后，会出现在这里，可拖进大纲。' })
-      const all = typeof libChatsSessions === 'function' ? libChatsSessions(ws) : []
+      const all = libChatsSessions(ws)
       if (!all.length) return emptyState({ icon: 'spark', title: '还没有对话', hint: '在右侧助手面板发起对话后，会出现在这里，可拖进大纲。' })
       if (!list.length) return emptyState({ icon: 'search', title: '没有匹配的对话。' })
       return list.map(s => boardChatRow(s, key, canDrop))
@@ -917,11 +905,11 @@ function boardPoolCol() {
         if (d.kind === 'chat') { detailTitle = '对话详情'; backLabel = '对话' }
         else if (d.kind === 'note') {
           const cur = (S.data.notes || []).find(x => x && x.id === d.id)
-          if (cur && typeof isAnnotationNote === 'function' && isAnnotationNote(cur)) { detailTitle = '批注详情'; backLabel = '批注' }
+          if (cur && isAnnotationNote(cur)) { detailTitle = '批注详情'; backLabel = '批注' }
         }
         const chatBack = d.kind === 'chat' ? h('button', {
           class: 'wd-iconbtn wd-lib-detail-back', type: 'button', title: '返回对话', 'aria-label': '返回对话',
-          onClick: () => { if (typeof closeLibDetail === 'function') closeLibDetail() },
+          onClick: () => { closeLibDetail() },
         }, ic('left', 14)) : null
         return h('section', { class: 'wd-org-pool detail wd-pane-right', 'aria-label': '阅读 / 编辑', style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' } },
           renderPaneHeader({ title: detailTitle, actions: chatBack, onClose: () => togglePane('right'), closeTitle: '收起右栏面板', side: 'right', closeKey: 'board-pool' }),
@@ -936,16 +924,16 @@ function boardPoolCol() {
         title,
         onClick: () => {
           if (tab === k) return
-          if (S.ui.libDetail && typeof flushLibDetailNote === 'function') flushLibDetailNote()
+          if (S.ui.libDetail) flushLibDetailNote()
           S.ui.libDetail = null
           S.ui.boardRightTab = k
           saveUiPrefs()
           render()
         },
       }, h('span', null, label), n != null ? h('span', { class: 'wd-mat-tab-n' }, String(n)) : null)
-      const notesCount = typeof authorNotes === 'function' ? authorNotes().length : (S.data.notes || []).length
-      const annosCount = typeof annotationNotes === 'function' ? annotationNotes().length : 0
-      const wsNow = typeof libChatsWorkspace === 'function' ? libChatsWorkspace() : null
+      const notesCount = authorNotes().length
+      const annosCount = annotationNotes().length
+      const wsNow = libChatsWorkspace()
       const chatsCount = wsNow && Array.isArray(wsNow.sessions) ? wsNow.sessions.length : null
       const tabs = h('div', { class: 'wd-mat-tabs wd-board-tabs', role: 'tablist', 'aria-label': '大纲右栏：笔记 / 批注 / 对话' },
         tabBtn('notes', '笔记', notesCount, '笔记：搜索 / 筛选，拖到中栏规划稿的落点插入笔记链接'),
@@ -956,10 +944,10 @@ function boardPoolCol() {
       const listEl = h('div', { class: 'wd-org-list wd-scroll', 'data-scroll-key': 'org-pool' })
 
       if (tab === 'annos') {
-        boardPoolEls = { tab: 'annos', list: listEl, count: countEl, key, canDrop }
+        S.transient.boardPoolEls = { tab: 'annos', list: listEl, count: countEl, key, canDrop }
         const search = h('input', { class: 'wd-input', placeholder: '筛选批注（摘录 / 文献 / 标签）…', value: S.ui.boardAnnoFilter || '', 'data-focus-key': 'filter-board-annos' })
         search.addEventListener('input', () => { S.ui.boardAnnoFilter = search.value; boardPaintPool() })
-        const annos = typeof annotationNotes === 'function' ? annotationNotes() : []
+        const annos = annotationNotes()
         const works = new Map()
         for (const n of annos) {
           const k = annoSourceKeyOf(n)
@@ -1000,8 +988,8 @@ function boardPoolCol() {
       }
 
       if (tab === 'chats') {
-        boardPoolEls = { tab: 'chats', list: listEl, count: countEl, key, canDrop }
-        if (typeof libChatsEnsureLoaded === 'function') { try { libChatsEnsureLoaded() } catch { /* ignore */ } }
+        S.transient.boardPoolEls = { tab: 'chats', list: listEl, count: countEl, key, canDrop }
+        { try { libChatsEnsureLoaded() } catch { /* ignore */ } }
         const search = h('input', { class: 'wd-input', placeholder: '筛选对话（标题 / 消息内容）…', value: S.ui.boardChatFilter || '', 'data-focus-key': 'filter-board-chats' })
         search.addEventListener('input', () => { S.ui.boardChatFilter = search.value; boardPaintPool() })
         const scopeSel = libSelect([['all', '全部对话'], ['starred', '已星标'], ['chapter', '章节'], ['full', '全稿'], ['material', '素材'], ['project', '项目']], S.ui.boardChatScope || 'all', '按对象筛选对话', v => { S.ui.boardChatScope = v; boardPaintPool() })
@@ -1028,13 +1016,13 @@ function boardPoolCol() {
       const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['file', '文件段落'], ['image', '图片笔记'], ['ai-chat', 'AI 对话'], ['local', '本地笔记']], kindVal, '按类型筛选（不含批注）', v => { S.ui.noteKindFilter = v; boardPaintPool() })
       const sortSel = libSelect([['updated', '最近更新'], ['title', '标题'], ['page', '页码']], S.ui.noteSort, '排序', v => { S.ui.noteSort = v; boardPaintPool() })
       const colorHost = h('div', { class: 'wd-colorbar-host' })
-      boardPoolEls = { tab: 'notes', list: listEl, count: countEl, colorHost, key, canDrop }
-      search.addEventListener('input', () => { S.ui.noteFilter = search.value; if (typeof scheduleNoteSearch === 'function') scheduleNoteSearch(search.value); boardPaintPool() })
+      S.transient.boardPoolEls = { tab: 'notes', list: listEl, count: countEl, colorHost, key, canDrop }
+      search.addEventListener('input', () => { S.ui.noteFilter = search.value; scheduleNoteSearch(search.value); boardPaintPool() })
       const hideUsed = h('input', { type: 'checkbox', checked: S.ui.boardHideUsed, title: '隐藏已经挂到章节的笔记（只看未归类）' })
       hideUsed.addEventListener('change', () => {
         S.ui.boardHideUsed = hideUsed.checked
         saveUiPrefs()
-        if (libListRefresh) libListRefresh()
+        if (S.transient.libListRefresh) S.transient.libListRefresh()
       })
       // 新建 / 导入低频（② 的主任务是「把已有素材拖进规划稿」），收进栏头 ⋯；工具区只留筛选与排序
       const moreBtn = h('button', {
@@ -1077,16 +1065,16 @@ function boardPoolCol() {
       // 左栏与 ③ / ④ 同一套大纲：可以收起（收起后留一条竖轨），专注模式下同样收起
       const showLeft = S.ui.leftOpen && !S.ui.focusMode
       const showRight = S.ui.rightOpen && !S.ui.focusMode
-      const awDock = typeof assistantV2DockedRail === 'function' && assistantV2DockedRail()
+      const awDock = assistantV2DockedRail()
       const org = h('div', { class: 'wd-org' },
         showLeft ? [boardOutlineCol(), renderPaneSplitter('left')] : renderRail('left', '大纲'),
         boardMiddleCol(),
         awDock ? [renderPaneSplitter('ai'), renderAssistantV2DockPane()] : (showRight ? [renderPaneSplitter('right'), boardPoolCol()] : renderRail('right', '笔记')),
       )
       // 右栏不做批量勾选：选中只来自中栏卡片，「全选当前」不出现
-      noteShownIds = []
-      libListRefresh = () => refreshRegion('lib')
-      libBarRefresh = boardPaintBar
+      S.transient.noteShownIds = []
+      S.transient.libListRefresh = () => refreshRegion('lib')
+      S.transient.libBarRefresh = boardPaintBar
       boardPaintBar()
       return org
     }

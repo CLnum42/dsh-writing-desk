@@ -44,7 +44,7 @@
     const REGION_BUILDERS = {
       lib: () => buildLibraryInner(),
       outline: () => (S.ui.mode === 'body' ? buildBodyOutlineRegion() : buildOutlineRegion()),
-      materials: () => { const body = buildMaterialsBody(); if (typeof syncMaterialsChrome === 'function') syncMaterialsChrome(); return body },
+      materials: () => { const body = buildMaterialsBody(); syncMaterialsChrome(); return body },
       center: () => (S.ui.mode === 'body' ? renderBodyCenter() : [renderEditorPane(), renderNotePeekDrawer()]),
       history: () => renderVersionsTab(),
       dock: () => (S.ui.dockNote ? buildDockParts(S.data.notes.find(x => x.id === S.ui.dockNote)) : null),
@@ -83,9 +83,9 @@
       // 中栏重绘（挂接材料、改引用范围等）不应拆掉正在写的 ProseMirror 编辑器：
       // 章节单节与上级节点聚合纸面里的全部富文本编辑器，重绘后把同一个编辑器 DOM 原样搬进新宿主，撤销栈 / 选区都不丢。
       let preservedRich = []
-      if (name === 'center' && S.ui.mode !== 'body' && typeof richChapterEditors === 'object' && richChapterEditors) {
+      if (name === 'center' && S.ui.mode !== 'body' && typeof S.transient.richChapterEditors === 'object' && S.transient.richChapterEditors) {
         try {
-          richChapterEditors.forEach((entry, cid) => {
+          S.transient.richChapterEditors.forEach((entry, cid) => {
             const wrap = entry && entry.handle && entry.handle.view && entry.handle.view.dom ? entry.handle.view.dom.closest('.wd-rich-chapter-editor') : null
             if (entry && entry.mode !== 'body' && wrap && host.contains(wrap)) {
               preservedRich.push({ cid, mode: entry.mode, entry, wrap, hadFocus: wrap.contains(document.activeElement) })
@@ -93,20 +93,20 @@
           })
         } catch { preservedRich = [] }
       }
-      if (!preservedRich.length && typeof destroyRichEditors === 'function') destroyRichEditors(host)
+      if (!preservedRich.length) destroyRichEditors(host)
       let built = null
       try {
         host.innerHTML = ''
         built = build()
         appendChildren(host, [built])
-        if (typeof applyI18nDom === 'function') applyI18nDom(host)
+        applyI18nDom(host)
       } catch (e) {
         host.innerHTML = ''
         host.appendChild(h('div', { class: 'wd-loading' }, '界面渲染出错：' + (e && e.message ? e.message : String(e))))
       }
       for (const pr of preservedRich) {
         const newHost = host.querySelector(`.wd-rich-chapter-host[data-chapter-id="${pr.cid}"]`) || host.querySelector(`.wd-rich-body-host[data-chapter-id="${pr.cid}"]`)
-        const stillLive = pr.entry && pr.entry.handle && richChapterEditors.get(pr.cid) === pr.entry
+        const stillLive = pr.entry && pr.entry.handle && S.transient.richChapterEditors.get(pr.cid) === pr.entry
         if (newHost && stillLive && built) {
           try {
             newHost.appendChild(pr.wrap)
@@ -118,8 +118,8 @@
           if (newHost && !newHost.firstChild) {
             const cur = findChapter(S.data.outline || [], pr.cid)
             if (cur) {
-              if (pr.mode === 'subtree' && typeof scheduleRichSubtreeMount === 'function') scheduleRichSubtreeMount(cur.node, newHost)
-              else if (typeof scheduleRichChapterMount === 'function') scheduleRichChapterMount(cur.node, newHost)
+              if (pr.mode === 'subtree') scheduleRichSubtreeMount(cur.node, newHost)
+              else scheduleRichChapterMount(cur.node, newHost)
             }
           }
         }
@@ -153,11 +153,11 @@
     function render() {
       if (!rootEl || disposed) return
       // #8 界面密度：每次渲染同步根节点 data-density（紧凑 / 舒适）
-      try { if (typeof applyDensityDom === 'function') applyDensityDom() } catch { /* ignore */ }
+      try { applyDensityDom() } catch { /* ignore */ }
       // #9 切换视图（①/②/③/④）时自动切换该视图自己的布局偏好
       try {
-        if (typeof syncPaneLayoutForView === 'function' && syncPaneLayoutForView()) {
-          if (typeof invalidateNarrowLayout === 'function') invalidateNarrowLayout()
+        if (syncPaneLayoutForView()) {
+          invalidateNarrowLayout()
         }
       } catch { /* ignore */ }
       closeMenus()
@@ -169,7 +169,7 @@
       els.previewText = null
       els.previewCount = null
       try {
-        if (typeof destroyRichEditors === 'function') destroyRichEditors(rootEl)
+        destroyRichEditors(rootEl)
         rootEl.innerHTML = ''
         const app = h('div', { class: 'wd-app' + (S.ui.focusMode && S.ui.mode !== 'library' && S.ui.view === 'project' ? ' is-focus' : '') },
           renderTopbar(),
@@ -181,16 +181,16 @@
               : S.ui.view === 'project' && S.data.project
                 ? renderWorkspace()
                 : renderHome(),
-          (S.transient.ready && !S.transient.initError && !(typeof assistantV2Enabled === 'function' && assistantV2Enabled()) && typeof renderAiDrawerLayer === 'function') ? renderAiDrawerLayer() : null,
-          (S.transient.ready && !S.transient.initError && typeof renderAssistantWorkspaceLayer === 'function') ? renderAssistantWorkspaceLayer() : null,
+          (S.transient.ready && !S.transient.initError && !(assistantV2Enabled())) ? renderAiDrawerLayer() : null,
+          (S.transient.ready && !S.transient.initError) ? renderAssistantWorkspaceLayer() : null,
         )
-        if (typeof applyAppearance === 'function') applyAppearance(app)
-        if (typeof applyI18nDom === 'function') applyI18nDom(app)
+        applyAppearance(app)
+        applyI18nDom(app)
         rootEl.appendChild(app)
-        if (typeof applyShellOverlayDom === 'function') applyShellOverlayDom()
-        if (typeof focusApplyDom === 'function') { try { focusApplyDom() } catch { /* ignore */ } }
+        applyShellOverlayDom()
+        { try { focusApplyDom() } catch { /* ignore */ } }
       } catch (e) {
-        if (typeof destroyRichEditors === 'function') destroyRichEditors(rootEl)
+        destroyRichEditors(rootEl)
         rootEl.innerHTML = ''
         rootEl.appendChild(h('div', { class: 'wd-loading' }, '界面渲染出错：' + (e && e.message ? e.message : String(e))))
       }

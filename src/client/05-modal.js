@@ -6,7 +6,6 @@
       return modalStack.length ? modalStack[modalStack.length - 1] : null
     }
 
-    let modalSeq = 0
 
     /** 弹窗打开期间把应用主体和下层弹窗设为 inert：读屏与 Tab 都进不到背景里。 */
     function syncModalInert() {
@@ -61,7 +60,7 @@
      * `guard: true` asks for confirmation before closing when the user has typed/changed something.
      */
     function showModal({ title, content, footer, width = 640, onClose, guard = false }) {
-      const titleId = 'wd-modal-title-' + (++modalSeq)
+      const titleId = 'wd-modal-title-' + (++S.transient.modalSeq)
       const overlay = h('div', {
         class: 'wd-overlay',
         style: { zIndex: String(10050 + modalStack.length * 2) },
@@ -106,7 +105,7 @@
         overlay.addEventListener('input', mark, true)
         overlay.addEventListener('change', mark, true)
       }
-      if (typeof applyI18nDom === 'function') applyI18nDom(overlay)
+      applyI18nDom(overlay)
       document.body.appendChild(overlay)
       modalStack.push(entry)
       document.addEventListener('keydown', entry.keyHandler, true)

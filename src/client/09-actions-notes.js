@@ -12,36 +12,34 @@
       return !!(note && (note.truncated || noteLooksTruncated(note.content)))
     }
 
-    let noteSummaryBusy = null
 
     /** 按需给长笔记生成 / 刷新 AI 摘要（卡片小标题）；不自动批量生成，不改正文。 */
     async function generateNoteSummary(noteOrId) {
       const id = typeof noteOrId === 'string' ? noteOrId : (noteOrId && noteOrId.id)
-      if (!id || !S.data.project || noteSummaryBusy) return false
-      noteSummaryBusy = id
+      if (!id || !S.data.project || S.transient.noteSummaryBusy) return false
+      S.transient.noteSummaryBusy = id
       try {
-        if (typeof refreshRegion === 'function') refreshRegion('lib')
+        refreshRegion('lib')
         const r = await api(`/projects/${S.data.project.id}/notes/${id}/summary`, {
           method: 'POST',
           body: { provider: S.ui.model && S.ui.model.provider, model: S.ui.model && S.ui.model.model },
         })
         const fresh = r && r.note
         if (fresh) {
-          const idx = S.data.notes.findIndex(n => n.id === id)
-          if (idx >= 0) S.data.notes[idx] = { ...S.data.notes[idx], ...fresh }
+          updateNoteSummary(id, fresh)
           S.cache.noteFull = S.cache.noteFull || {}
           if (S.cache.noteFull[id]) S.cache.noteFull[id] = { ...S.cache.noteFull[id], ...fresh }
         }
-        if (typeof refreshRegion === 'function') { refreshRegion('lib'); refreshRegion('materials') }
-        if (typeof boardPaintPool === 'function') boardPaintPool()
+        { refreshRegion('lib'); refreshRegion('materials') }
+        boardPaintPool()
         toast('AI 摘要已生成')
         return true
       } catch (e) {
         toast('生成摘要失败：' + (e && e.message ? e.message : String(e)), 'err')
         return false
       } finally {
-        noteSummaryBusy = null
-        if (typeof refreshRegion === 'function') refreshRegion('lib')
+        S.transient.noteSummaryBusy = null
+        refreshRegion('lib')
       }
     }
 
@@ -218,8 +216,6 @@
       return h('div', { class: 'wd-note-srcline', title: label }, label)
     }
 
-    let noteSearchTimer = null
-    let noteSearchSeq = 0
 
     /**
      * 笔记清单搜索：本地先按标题 / 预览 / 标签即时筛选；防抖后向服务端按「全文」检索并回填命中 id。
@@ -227,30 +223,30 @@
      */
     function scheduleNoteSearch(raw) {
       const q = String(raw || '').trim().toLowerCase()
-      if (noteSearchTimer) { clearTimeout(noteSearchTimer); noteSearchTimer = null }
+      if (S.transient.noteSearchTimer) { clearTimeout(S.transient.noteSearchTimer); S.transient.noteSearchTimer = null }
       if (!q || !S.data.project) { S.transient.noteSearchHits = null; return }
       if (S.transient.noteSearchHits && S.transient.noteSearchHits.q !== q) S.transient.noteSearchHits = null
-      noteSearchTimer = setTimeout(async () => {
-        noteSearchTimer = null
+      S.transient.noteSearchTimer = setTimeout(async () => {
+        S.transient.noteSearchTimer = null
         const pid = S.data.project && S.data.project.id
         if (!pid) return
-        const seq = ++noteSearchSeq
+        const seq = ++S.transient.noteSearchSeq
         try {
           const r = await api(`/projects/${pid}/notes?summary=1&q=${encodeURIComponent(q)}`)
-          if (seq !== noteSearchSeq || disposed) return
+          if (seq !== S.transient.noteSearchSeq || disposed) return
           if (!S.data.project || S.data.project.id !== pid) return
           if (S.ui.noteFilter.trim().toLowerCase() !== q) return
           S.transient.noteSearchHits = { q, ids: (r && Array.isArray(r.notes) ? r.notes : []).map(n => n.id) }
-          if (typeof libListRefresh === 'function' && libListRefresh) libListRefresh()
-          if (typeof boardPaintPool === 'function') boardPaintPool()
+          if (S.transient.libListRefresh) S.transient.libListRefresh()
+          boardPaintPool()
         } catch { /* 网络失败时退回本地预览筛选 */ }
       }, 220)
     }
 
     /** 离开项目 / 卸载时取消在途全文搜索。 */
     function resetNoteSearch() {
-      if (noteSearchTimer) { clearTimeout(noteSearchTimer); noteSearchTimer = null }
-      noteSearchSeq++
+      if (S.transient.noteSearchTimer) { clearTimeout(S.transient.noteSearchTimer); S.transient.noteSearchTimer = null }
+      S.transient.noteSearchSeq++
       if (S && S.transient) S.transient.noteSearchHits = null
     }
 
@@ -261,15 +257,14 @@
       const cur = idx >= 0 ? S.data.notes[idx] : null
       if (cur && cur.content !== undefined) return cur
       if (S.cache.noteFull[noteId]) {
-        if (idx >= 0) S.data.notes[idx] = { ...S.data.notes[idx], ...S.cache.noteFull[noteId] }
+        updateNoteSummary(noteId, S.cache.noteFull[noteId])
         return idx >= 0 ? S.data.notes[idx] : S.cache.noteFull[noteId]
       }
       try {
         const r = await api(`/projects/${S.data.project.id}/notes/${noteId}`)
         if (r && r.note) {
           S.cache.noteFull[noteId] = r.note
-          const i = S.data.notes.findIndex(n => n.id === noteId)
-          if (i >= 0) S.data.notes[i] = { ...S.data.notes[i], ...r.note }
+          updateNoteSummary(noteId, r.note)
           return r.note
         }
       } catch (e) { toast('读取笔记全文失败：' + e.message, 'err') }
@@ -287,16 +282,16 @@
       if (!S.data.project) return
       if (!(await flushLibDetailNote())) return
       if (S.ui.mode === 'library') { openLibDetail('note', id); return }
-      if (typeof assistantV2YieldDockForPane === 'function') assistantV2YieldDockForPane()
+      assistantV2YieldDockForPane()
       resetLibDetail()
       S.ui.mode = 'library'
-      const targetTab = typeof libDetailTabOf === 'function' ? libDetailTabOf('note', id) : 'notes'
+      const targetTab = libDetailTabOf('note', id)
       S.ui.libTab = targetTab
       S.ui.libDetail = { kind: 'note', id }
       syncLibDetailState()
       saveUiPrefs()
       render()
-      if (libDetailState && libDetailState.isNew) focusLibDetailNote(true)
+      if (S.transient.libDetailState && S.transient.libDetailState.isNew) focusLibDetailNote(true)
     }
 
     async function importZoteroNotes() {
@@ -306,7 +301,7 @@
       const ac = new AbortController()
       const note = progressToast({ title: '正在从 Zotero 导入阅读笔记与批注…', onCancel: () => ac.abort() })
       const refreshNotes = async () => {
-        try { S.data.notes = (await api(`/projects/${S.data.project.id}/notes?summary=1`)).notes || S.data.notes } catch { /* ignore */ }
+        try { setNotesData((await api(`/projects/${S.data.project.id}/notes?summary=1`)).notes || S.data.notes) } catch { /* ignore */ }
         S.cache.noteFull = {}
         S.ui.libTab = 'annos'   // 「全部导入 Zotero 批注」只导入批注，导入后停在批注页签
         refreshChapterView()

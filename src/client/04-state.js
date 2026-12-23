@@ -96,6 +96,14 @@
         bodyRightTab: 'comments',  // ④ 全稿右栏页签：comments（注释，首次默认，之后记忆上次）| refs（文献）| checks（检查）
         shellOverlay: true,        // 自动收起 DSH 侧栏；可在「设置 → 写作习惯」关闭
         focusPane: '',             // #17 专注模式覆盖面板：'' | 'left' | 'right'
+        lastSettingsPanel: '',
+        annoNavOpen: true,
+        annoSourceFilter: '',
+        annoColorFilter: '',
+        annoCollapsed: {},
+        annoPid: '',
+        textLintFilter: 'all',
+        aiChatMode: 'chapter',
       },
       transient: {
         ready: false,
@@ -138,6 +146,144 @@
         _syncingRefs: false,
         versionPicks: [],
         briefOpen: {},            // ③ 章节页「本节简报」折叠状态：chapterId -> true/false（未设置时：无正文默认展开）
+        manuscriptAuditModal: null,
+        manuscriptAuditBodyEl: null,
+        noteLinkModal: null,
+        noteLinkBodyEl: null,
+        noteLinkConfirmBtn: null,
+        noteKeypointsBusy: null,
+        classifyModal: null,
+        classifyBodyEl: null,
+        classifyConfirmBtn: null,
+        readingSummaryModal: null,
+        readingBodyEl: null,
+        readingCancelBtn: null,
+        readingRegenBtn: null,
+        readingConfirmBtn: null,
+        auditBodyEl: null,
+        settingsMetaUI: null,
+        settingsMetaPending: null,
+        libListRefresh: null,
+        libNavRefresh: null,
+        libBarRefresh: null,
+        noteRowEls: new Map(),
+        noteGroupEls: new Map(),
+        noteShownIds: [],
+        libFilterPopEl: null,
+        libFilterPopAnchor: null,
+        panePrefs: { left: true, right: true, outlineWidth: 260, rightWidth: 320 },
+        activePaneLayoutKey: '',
+        focusPaneSnapshot: null,
+        menuCloser: null,
+        outlineLastTitleClick: null,
+        heavyMetaTimer: null,
+        matPlanScrollMemo: null,
+        historyEsc: null,
+        libDetailState: null,
+        libDetailObjUrl: null,
+        libDetailReqSeq: 0,
+        zoteroPrefetchPending: [],
+        zoteroPrefetchTimer: 0,
+        zoteroPrefetchBusy: 0,
+        zoteroMediaPid: '',
+        aiFit: 0,
+        paneFit: { left: 0, right: 0 },
+        budgetKey: '',
+        budgetAuto: { left: false, right: false },
+        selBarEl: null,
+        selBarOff: null,
+        selBarDismissed: '',
+        richSelBarEl: null,
+        richSelBarOff: null,
+        richSelBarSel: null,
+        richSelBarPrompt: false,
+        aiPopEl: null,
+        aiPopOff: null,
+        mirrorTimers: new Map(),
+        pickerPaint: null,
+        boardDrag: null,
+        boardMarkEl: null,
+        boardMarkCls: '',
+        boardColEls: new Map(),
+        boardBarHost: null,
+        boardPoolEls: null,
+        boardPlanEditors: new Map(),
+        boardActivePlanKey: null,
+        boardPlanChrome: null,
+        boardPlanSetPop: null,
+        boardPlanSetPopOff: null,
+        pendingNewCommentId: null,
+        currentPaper: { chapterId: null, blocks: [] },
+        bodyMounted: new Set(),
+        bodyHeights: new Map(),
+        bodyObserver: null,
+        bodyChecksTimer: null,
+        bodyCacheKey: null,
+        richEditorHandles: new Set(),
+        richMediaBlobProject: '',
+        richChapterEditors: new Map(),
+        richDocStructureSyncing: false,
+        activeRichBodyId: null,
+        unifiedBodyBar: null,
+        activeRichCommentCloser: null,
+        activeCommentCitePopCloser: null,
+        activeRichCiteCloser: null,
+        wdDropCaretEl: null,
+        wdDropHintEl: null,
+        richToolbarMenuCleanup: null,
+        richToolbarMenuAnchor: null,
+        inlineCiteState: null,
+        inlineCiteDismissed: null,
+        textLintModalBody: null,
+        aiHistorySaveWarned: false,
+        aiDrawer: { open: false, attachChapter: false },
+        writingStatsModal: null,
+        writingStatsBodyEl: null,
+        writingSession: { projectId: '', chapterId: '', dayKey: '', startedAt: 0, timer: null },
+        homeWcPending: false,
+        homeWcForcePending: false,
+        focusSound: { ctx: null, nodes: [], gain: null, mode: 'off' },
+        focusFullscreenFallback: false,
+        aiTasksModalState: null,
+        aiTasksBodyEl: null,
+        awLivePaintFrame: 0,
+        lastWebQuery: '',
+        libChatsState: { pid: '', workspace: null, loading: false, error: '', loadedAt: '', editingId: '', editDraft: '', editError: '', saving: '' },
+        noteSummaryBusy: null,
+        noteSearchTimer: null,
+        noteSearchSeq: 0,
+        importPanelRepaint: null,
+        importPanelTabKey: 'zotero',
+        importCenterSection: 'zotero',
+        pickerEl: null,
+        pickerBlurTimer: null,
+        qiSeq: 0,
+        assistantV2State: {
+          open: false,
+          projectId: '',
+          workspace: null,
+          loading: false,
+          error: '',
+          busy: '',
+          draft: '',
+          researchKind: '',
+          object: null,
+          scrollTop: 0,
+          streamingText: '',
+          liveStick: true,
+          refsOpen: false,
+          taskMenuOpen: false,
+          expandedArtifactId: '',
+          notice: '',
+          lastReceipt: null,
+          memories: [],
+          memoryLoaded: false,
+        },
+        acUiState: { projectId: '', ignored: {}, collapsed: {}, checked: {}, profileName: '' },
+        modalSeq: 0,
+        lastSaveOk: true,
+        synced: null,
+        shortcutsBound: false,
       },
       cache: {
         fileText: {},             // fileId -> 提取出的文本（懒加载）
@@ -146,8 +292,77 @@
         writingActivityAt: 0,     // 上次拉取时间戳
         writingActivityError: '', // 上次拉取失败信息（有缓存时不覆盖显示）
         candidateCount: null,     // 导入面板「挑选批注与笔记…」里还没导入的候选数（候选不落盘，打开面板时现算并写进这里；null = 还没算过）
+        settingsGitCache: null,
+        settingsDataCache: null,
+        settingsGitErrorCache: '',
+        zoteroMediaMemo: new Map(),
+        zoteroMediaReady: new Map(),
+        aiWidthCache: null,
+        removedCommentUndoCache: new Map(),
+        richMediaBlobCache: new Map(),
+        textLintState: null,
+        aiThreads: new Map(),
+        aiThreadSaveChains: new Map(),
+        writingStatsCaches: {},
+        writingStatsPending: {},
+        focusPlusPrefs: null,
+        qjPlainCache: new WeakMap(),
+        wordCountCache: new Map(),
+        draftHashCache: new Map(),
       },
     }
+
+    /* 大纲 / 笔记摘要的唯一写入口：其余模块只读，避免跨文件直写 S.data.outline / S.data.notes。 */
+    function setOutlineData(chapters) {
+      S.data.outline = Array.isArray(chapters) ? chapters : []
+    }
+
+    function appendOutlineRoot(node) {
+      if (!Array.isArray(S.data.outline)) S.data.outline = []
+      S.data.outline.push(node)
+    }
+
+    function setNotesData(notes) {
+      if (Array.isArray(notes)) S.data.notes = notes
+    }
+
+    function updateNoteSummary(noteId, patch) {
+      if (!noteId || !patch || !Array.isArray(S.data.notes)) return
+      const idx = S.data.notes.findIndex(n => n && n.id === noteId)
+      if (idx >= 0) S.data.notes[idx] = { ...S.data.notes[idx], ...patch }
+    }
+
+    function replaceNoteSummary(noteId, note) {
+      if (!noteId || !note || !Array.isArray(S.data.notes)) return
+      const idx = S.data.notes.findIndex(n => n && n.id === noteId)
+      if (idx >= 0) S.data.notes[idx] = note
+    }
+
+    function addNoteSummary(note, options) {
+      if (!note || !note.id) return
+      if (!Array.isArray(S.data.notes)) S.data.notes = []
+      const idx = S.data.notes.findIndex(n => n && n.id === note.id)
+      if (idx >= 0) {
+        if (options && options.merge) S.data.notes[idx] = { ...S.data.notes[idx], ...note }
+        else S.data.notes[idx] = note
+        return
+      }
+      if (options && options.unshift) S.data.notes.unshift(note)
+      else S.data.notes.push(note)
+    }
+
+    function prependNoteSummary(note) {
+      if (!note || !note.id) return
+      if (!Array.isArray(S.data.notes)) S.data.notes = []
+      S.data.notes.unshift(note)
+    }
+
+    function removeNoteSummary(noteId) {
+      S.data.notes = (Array.isArray(S.data.notes) ? S.data.notes : []).filter(n => n && n.id !== noteId)
+    }
+
+    /* 助手工作区状态统一寄存在 S.transient.assistantV2State，这里仅保留同名引用便于调用。 */
+    const assistantV2State = S.transient.assistantV2State
 
     let rootEl = null
     let disposed = false
@@ -254,7 +469,7 @@
         if (typeof raw.smartQuotes === 'boolean') out.smartQuotes = raw.smartQuotes
         if (typeof raw.exportOpenAfter === 'boolean') out.exportOpenAfter = raw.exportOpenAfter
         if (raw.shortcutOverrides && typeof raw.shortcutOverrides === 'object') {
-          out.shortcutOverrides = typeof sanitizeShortcutOverrides === 'function' ? sanitizeShortcutOverrides(raw.shortcutOverrides) : {}
+          out.shortcutOverrides = sanitizeShortcutOverrides(raw.shortcutOverrides)
         }
       }
       return out
@@ -357,7 +572,7 @@
         interactive ? h('button', { class: 'wd-toast-close', type: 'button', title: '关闭', 'aria-label': '关闭通知', onClick: e => { e.stopPropagation(); t.remove() } }, '×') : null,
       )
       if (!interactive) t.addEventListener('click', () => t.remove())
-      try { if (typeof applyI18nDom === 'function') applyI18nDom(t) } catch { /* ignore */ }
+      try { applyI18nDom(t) } catch { /* ignore */ }
       host.appendChild(t)
       while (host.children.length > 4) host.firstElementChild.remove()
       if (o.sticky !== true) {

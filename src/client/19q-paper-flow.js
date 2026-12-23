@@ -40,15 +40,15 @@
         }
         const parent = input.parentElement
         const numEl = parent && parent.querySelector ? parent.querySelector('.wd-body-num') : null
-        if (numEl && typeof bodyTitleHasOwnNumber === 'function') {
+        if (numEl) {
           numEl.style.display = bodyTitleHasOwnNumber(value) ? 'none' : ''
         }
       }
       input.addEventListener('input', () => {
         chapter.title = input.value
         syncDom()
-        if (typeof scheduleSave === 'function') scheduleSave()
-        if (typeof scheduleHeavyMeta === 'function') scheduleHeavyMeta()
+        scheduleSave()
+        scheduleHeavyMeta()
         if (typeof opts.onInput === 'function') opts.onInput(input.value)
       })
       input.addEventListener('blur', () => {
@@ -56,7 +56,7 @@
           chapter.title = '未命名章节'
           input.value = chapter.title
           syncDom()
-          if (typeof scheduleSave === 'function') scheduleSave()
+          scheduleSave()
         }
       })
       input.addEventListener('keydown', e => {
@@ -151,7 +151,6 @@
     }
 
     /** 当前这次渲染的纸面结构：{ chapterId, blocks }。 */
-    let currentPaper = { chapterId: null, blocks: [] }
 
     function paperProjection(chapter) {
       const blocks = parseDraftBlocks(String(chapter && chapter.draft || ''))
@@ -192,7 +191,7 @@
       const ta = draftTextareaOf(chapter.id)
       if (!ta) {
         // 富文本章节：外部文本入口（插入材料、右栏加注释等）改了 draft，直接重新生成 doc 同步进编辑器
-        if (typeof syncRichChapterText === 'function') syncRichChapterText(chapter)
+        syncRichChapterText(chapter)
         return
       }
       const cur = String(chapter.draft || '')
@@ -249,7 +248,7 @@
 
     function renderPaperFlow(chapter) {
       const proj = paperProjection(chapter)
-      currentPaper = { chapterId: chapter.id, blocks: proj.blocks }
+      S.transient.currentPaper = { chapterId: chapter.id, blocks: proj.blocks }
       return h('div', { class: 'wd-paper' }, renderWritePaper(chapter))
     }
 
@@ -257,9 +256,9 @@
 
     function renderWritePaper(chapter) {
       // P2：章节写作区优先挂载 ProseMirror 富文本；无 bundle 的 Node 测试或超大章节退回下面的 textarea
-      if (typeof richChapterFallbackReason === 'function' && !richChapterFallbackReason(chapter)) {
+      if (!richChapterFallbackReason(chapter)) {
         const host = h('div', { class: 'wd-rich-chapter-host', dataset: { chapterId: chapter.id } })
-        if (typeof scheduleRichChapterMount === 'function') scheduleRichChapterMount(chapter, host)
+        scheduleRichChapterMount(chapter, host)
         return h('div', { class: 'wd-pf-write' }, h('div', { class: 'wd-draft-wrap wd-draft-wrap-rich' }, host))
       }
       const mirror = h('div', { class: 'wd-paper-mirror', 'aria-hidden': 'true' })
@@ -294,7 +293,7 @@
       ta.addEventListener('input', () => {
         chapter.draft = ta.value
         let commentSync = null
-        if (typeof renumberChapterComments === 'function') {
+        {
           commentSync = renumberChapterComments(chapter)
           if (chapter.draft !== ta.value) {
             const caret = ta.selectionEnd
@@ -305,7 +304,7 @@
         scheduleSave()
         refreshDraftMeta()
         if (commentSync && (commentSync.removed || commentSync.commentsChanged || commentSync.draftChanged)) {
-          try { if (typeof commentDraftChangedRefresh === 'function') commentDraftChangedRefresh(chapter, { draftChanged: true, activeId: S.transient.activeCommentId }) } catch { /* ignore */ }
+          try { commentDraftChangedRefresh(chapter, { draftChanged: true, activeId: S.transient.activeCommentId }) } catch { /* ignore */ }
         }
         scheduleMirrorRefresh(chapter.id)
         track()

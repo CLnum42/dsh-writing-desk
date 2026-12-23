@@ -1,11 +1,9 @@
     /* ───────────────────────── cite picker（正文输入 [[ 触发） ───────────────────────── */
 
-    let pickerEl = null
-    let pickerBlurTimer = null
 
     function closeCitePicker() {
-      if (pickerBlurTimer) { clearTimeout(pickerBlurTimer); pickerBlurTimer = null }
-      if (pickerEl) { pickerEl.remove(); pickerEl = null }
+      if (S.transient.pickerBlurTimer) { clearTimeout(S.transient.pickerBlurTimer); S.transient.pickerBlurTimer = null }
+      if (S.transient.pickerEl) { S.transient.pickerEl.remove(); S.transient.pickerEl = null }
       S.transient.picker = null
     }
 
@@ -48,22 +46,22 @@
     function drawCitePicker(ta) {
       const p = S.transient.picker
       if (!p || !ta) return
-      if (!pickerEl) {
-        pickerEl = h('div', { class: 'wd-citepicker', role: 'listbox' })
-        document.body.appendChild(pickerEl)
+      if (!S.transient.pickerEl) {
+        S.transient.pickerEl = h('div', { class: 'wd-citepicker', role: 'listbox' })
+        document.body.appendChild(S.transient.pickerEl)
       }
-      pickerEl.innerHTML = ''
-      pickerEl.appendChild(h('div', { class: 'wd-cp-head' },
+      S.transient.pickerEl.innerHTML = ''
+      S.transient.pickerEl.appendChild(h('div', { class: 'wd-cp-head' },
         h('span', null, p.query ? `搜索「${p.query}」` : '选择要引用的文献'),
         h('span', { class: 'grow' }),
         h('span', { class: 'wd-faint' }, '↑↓ 选择 · Enter 插入 · Esc 关闭'),
       ))
       if (!p.items.length) {
-        pickerEl.appendChild(h('div', { class: 'wd-cp-empty' }, S.data.refs.length ? '没有匹配的文献' : '项目文献池为空，请先到「笔记」视图的「引用」里同步'))
+        S.transient.pickerEl.appendChild(h('div', { class: 'wd-cp-empty' }, S.data.refs.length ? '没有匹配的文献' : '项目文献池为空，请先到「笔记」视图的「引用」里同步'))
       } else {
         p.items.forEach((r, i) => {
           const authors = (r.creators || []).map(c => c.lastName || c.name || c.firstName || '').filter(Boolean).slice(0, 2).join(', ')
-          pickerEl.appendChild(h('div', {
+          S.transient.pickerEl.appendChild(h('div', {
             class: 'wd-cp-item' + (i === p.index ? ' on' : ''),
             role: 'option',
             onMousedown: e => { e.preventDefault(); pickCite(ta, r) },
@@ -75,13 +73,13 @@
       }
       const rect = ta.getBoundingClientRect()
       const c = caretCoords(ta, ta.selectionStart)
-      const w = pickerEl.offsetWidth || 360
-      const hgt = pickerEl.offsetHeight || 220
+      const w = S.transient.pickerEl.offsetWidth || 360
+      const hgt = S.transient.pickerEl.offsetHeight || 220
       const left = Math.max(8, Math.min(rect.left + c.left, window.innerWidth - w - 8))
       let top = rect.top + c.top + c.height + 6
       if (top + hgt > window.innerHeight - 8) top = Math.max(8, rect.top + c.top - hgt - 6)
-      pickerEl.style.left = `${Math.round(left)}px`
-      pickerEl.style.top = `${Math.round(top)}px`
+      S.transient.pickerEl.style.left = `${Math.round(left)}px`
+      S.transient.pickerEl.style.top = `${Math.round(top)}px`
     }
 
     /** Re-evaluate the unclosed [[ token before the caret: open, update or close the picker. */
@@ -155,8 +153,8 @@
     }
 
     function blurCitePicker() {
-      if (pickerBlurTimer) clearTimeout(pickerBlurTimer)
-      pickerBlurTimer = setTimeout(closeCitePicker, 150)
+      if (S.transient.pickerBlurTimer) clearTimeout(S.transient.pickerBlurTimer)
+      S.transient.pickerBlurTimer = setTimeout(closeCitePicker, 150)
     }
 
     /** ⌘K：在正文光标处插入「[[」并立即唤起文献选择器（有选区时替换选区）。 */
@@ -164,7 +162,7 @@
       if (!S.data.project) return
       const chapterId = S.ui.selectedChapterId
       const hit = chapterId ? findChapter(S.data.outline, chapterId) : null
-      const ta = typeof draftTextareaOf === 'function' ? draftTextareaOf(chapterId) : null
+      const ta = draftTextareaOf(chapterId)
       if (!ta || !hit) { toast('先在大纲选择一个章节，并把光标放到这一节的正文里', 'warn'); return }
       const start = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length
       const end = typeof ta.selectionEnd === 'number' ? ta.selectionEnd : start

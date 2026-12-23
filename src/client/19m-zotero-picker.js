@@ -3,13 +3,12 @@
     /*
      * 挑选漏斗：来源（Zotero 文献 | 已归档的本机文件）→ 范围（一篇文献 / 一份文件）→ 筛（颜色 / 类型 / 关键词 / 隐藏已导入）→ 采（整组或单条勾选）。
      * 候选只索引、不落盘；采纳时由服务端按 key 重新抓取 / 重新切块再入库，所以这里不需要把正文传回去。
-     * 面板状态放在 S.transient.notePicker，关闭即清空；重绘统一走 pickerPaint。
+     * 面板状态放在 S.transient.notePicker，关闭即清空；重绘统一走 S.transient.pickerPaint。
      */
 
     /** 旧版「从已归档文件挑选段落」的残留类型白名单（入口已随资料池下线，仅保留旧数据兼容代码）。 */
     const PICKER_FILE_KINDS = ['docx', 'markdown', 'txt']
 
-    let pickerPaint = null
 
     function pickerChunkableFiles() {
       return (S.data.files || []).filter(f => f && PICKER_FILE_KINDS.includes(f.kind))
@@ -95,7 +94,7 @@
       if (!st || !S.data.project) return
       st.loading = true
       st.error = ''
-      if (pickerPaint) pickerPaint()
+      if (S.transient.pickerPaint) S.transient.pickerPaint()
       const pid = S.data.project.id
       try {
         if (st.source === 'file') {
@@ -110,10 +109,7 @@
           st.focusKey = null
         }
         if (st.source !== 'file') {
-          const r = await api(`/projects/${pid}/notes/zotero-candidates`, {
-            method: 'POST',
-            body: { itemKeys: st.scope ? [st.scope] : [] },
-          })
+          const r = await fetchZoteroCandidatesRequest(pid, st.scope ? [st.scope] : [])
           if (S.transient.notePicker !== st) return
           st.candidates = (Array.isArray(r.candidates) ? r.candidates : []).map(c => ({ ...c, color: String(c.color || '').trim().toLowerCase() }))
           st.items = Array.isArray(r.items) ? r.items : []
@@ -130,7 +126,7 @@
         st.error = (st.source === 'file' ? '读取文件失败：' : '抓取 Zotero 批注失败：') + (e && e.message ? e.message : String(e))
       } finally {
         st.loading = false
-        if (pickerPaint) pickerPaint()
+        if (S.transient.pickerPaint) S.transient.pickerPaint()
       }
     }
 
@@ -139,20 +135,20 @@
       if (!st || !st.sel.size || st.adopting || !S.data.project) return
       st.adopting = true
       st.error = ''
-      if (pickerPaint) pickerPaint()
+      if (S.transient.pickerPaint) S.transient.pickerPaint()
       const pid = S.data.project.id
       const keys = [...st.sel]
       const isFile = st.source === 'file'
-      if (isFile) { st.adopting = false; st.error = '旧版「从资料挑选段落」已下线，请在导入中心把本地文件直接转为笔记'; if (pickerPaint) pickerPaint(); return }
+      if (isFile) { st.adopting = false; st.error = '旧版「从资料挑选段落」已下线，请在导入中心把本地文件直接转为笔记'; if (S.transient.pickerPaint) S.transient.pickerPaint(); return }
       try {
-        const r = await api(`/projects/${pid}/notes/adopt`, { method: 'POST', body: { keys } })
+        const r = await adoptZoteroNotesRequest(pid, keys)
         if (S.transient.notePicker !== st) return
         const picked = new Set(keys)
         for (const c of st.candidates) if (picked.has(c.key)) c.adopted = true
         if (st.source !== 'file') S.cache.candidateCount = st.candidates.filter(c => !pickerImported(c)).length
         st.sel = new Set()
         try {
-          S.data.notes = (await api(`/projects/${pid}/notes?summary=1`)).notes || S.data.notes
+          setNotesData((await fetchNotesSummaryRequest(pid)).notes || S.data.notes)
         } catch { /* 列表刷新失败不影响已入库的结果 */ }
         S.cache.noteFull = {}
         refreshChapterView()
@@ -164,7 +160,7 @@
         st.error = (isFile ? '采纳失败：' : '采纳失败：') + (e && e.message ? e.message : String(e))
       } finally {
         st.adopting = false
-        if (pickerPaint) pickerPaint()
+        if (S.transient.pickerPaint) S.transient.pickerPaint()
       }
     }
 
@@ -242,14 +238,14 @@
           if (hadListFocus) { try { newList.focus({ preventScroll: true }) } catch { /* ignore */ } }
         }
       }
-      pickerPaint = paint
+      S.transient.pickerPaint = paint
       paint()
       showModal({
         title: '导入笔记：选择要导入的条目',
         width: 1080,
         content: body,
         footer: footHost,
-        onClose: () => { S.transient.notePicker = null; pickerPaint = null },
+        onClose: () => { S.transient.notePicker = null; S.transient.pickerPaint = null },
       })
       fetchPickerCandidates()
     }
@@ -581,5 +577,5 @@
     }
 
     function paintPicker() {
-      if (pickerPaint) pickerPaint()
+      if (S.transient.pickerPaint) S.transient.pickerPaint()
     }

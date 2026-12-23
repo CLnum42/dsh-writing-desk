@@ -281,8 +281,8 @@ const factorySrc = `
     boardPlanEnsureDoc, boardPlanMigrateDoc, boardPlanCommitDoc, boardPlanSyncAssociation, boardPlanApplyPickerResult, boardPlanDocForNode,
     boardRightTabKey, annotationCitationFor, annotationQuoteText, chatSessionInsertText,
     libChatsReset, libChatsEnsureLoaded, libChatsWorkspace, libChatsSessions, libChatsEnabled, saveAppPrefs,
-    get libListRefresh() { return libListRefresh },
-    get noteRowEls() { return noteRowEls },
+    get libListRefresh() { return S.transient.libListRefresh },
+    get noteRowEls() { return S.transient.noteRowEls },
     setRoot(el) { rootEl = el },
   }
 `

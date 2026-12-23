@@ -174,7 +174,7 @@
     /** 项目设置已并入设置中心「当前项目 → 项目信息」；保留旧函数名作为调用入口。 */
     function openProjectSettings() {
       if (!S.data.project) return
-      if (typeof openSettingsPanel === 'function') openSettingsPanel('project-info')
+      openSettingsPanel('project-info')
     }
 
     /* —— 文章标题 = 项目名称（2026-12-21）；批次 2：题名编辑改为弹窗；批次 8：弹窗只保留主标题 / 副标题（去掉英文标题输入）

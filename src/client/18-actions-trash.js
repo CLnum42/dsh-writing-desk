@@ -28,18 +28,18 @@
         if (!S.data.project || projectId !== S.data.project.id) return
         if (type === 'note') {
           const r = await api(`/projects/${projectId}/notes?summary=1`)
-          S.data.notes = r.notes || []
+          setNotesData(r.notes || [])
           S.cache.noteFull = {}
         } else if (type === 'file') {
           const r = await api(`/projects/${projectId}/files`)
           S.data.files = r.files || []
         } else if (type === 'chapter') {
           const [outline, pr] = await Promise.all([api(`/projects/${projectId}/outline`), api(`/projects/${projectId}`)])
-          S.data.outline = outline.chapters || []
+          setOutlineData(outline.chapters || [])
           S.data.outlineRevision = typeof outline.revision === 'number' ? outline.revision : 0
           S.data.stats = pr.stats || S.data.stats
           S.data.project = pr.project || S.data.project
-          if (typeof markOutlineSynced === 'function') markOutlineSynced()
+          markOutlineSynced()
         }
         render()
       }

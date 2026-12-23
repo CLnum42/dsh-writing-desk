@@ -245,8 +245,8 @@
             try {
               const r = await api(`/projects/${pid}/refs`)
               S.data.refs = r.refs || S.data.refs
-              if (typeof refreshChapterView === 'function') refreshChapterView()
-              if (typeof refreshRegion === 'function') refreshRegion('lib')
+              refreshChapterView()
+              refreshRegion('lib')
             } catch { /* ignore */ }
             closeModal()
             toast(`已保存 ${n} 项本地修正（不写回 Zotero）`)
@@ -266,10 +266,10 @@
         chapter.refKeys = [...chapter.refKeys, key]
         addedToPool = true
       }
-      const handle = typeof richHandleForMaterial === 'function' ? richHandleForMaterial(chapter) : null
-      if (handle && typeof insertRichEditorMarker === 'function' && insertRichEditorMarker(handle, 'citation', { key })) {
+      const handle = richHandleForMaterial(chapter)
+      if (handle && insertRichEditorMarker(handle, 'citation', { key })) {
         scheduleSave()
-        if (typeof refreshRichCitationsInDom === 'function') try { refreshRichCitationsInDom() } catch { /* ignore */ }
+        try { refreshRichCitationsInDom() } catch { /* ignore */ }
         try { handle.focus() } catch { /* ignore */ }
       } else {
         insertDraftText(chapter, marker)

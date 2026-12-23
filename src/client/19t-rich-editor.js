@@ -6,7 +6,6 @@
  * 纯 Node 测试加载源码模块时没有该变量：richEditorRuntime() 返回 null，调用方退回纯文本编辑器。
  */
 
-const richEditorHandles = new Set()
 
 function richEditorRuntime() {
   try {
@@ -53,7 +52,7 @@ function mountRichEditor(mount, opts) {
       mount,
       ...opts,
       // #8 智能引号：默认跟随应用偏好（可在 设置 → 编辑器 关闭）；调用方显式传入时优先
-      smartQuotes: opts.smartQuotes || (() => { try { return typeof appPref !== 'function' || appPref('smartQuotes', true) !== false } catch { return true } }),
+      smartQuotes: opts.smartQuotes || (() => { try { return appPref('smartQuotes', true) !== false } catch { return true } }),
       readOnly: opts.readOnly === true || !!(S.data.project && S.data.project.archivedAt),
       onChange(...args) {
         if (handle && handle.view) ensureKatexCssIfMath(handle.view.dom)
@@ -62,7 +61,7 @@ function mountRichEditor(mount, opts) {
       onMathEdit: opts.onMathEdit || ((node, pos) => editRichMathAt(handle, node, pos)),
     })
     if (handle) {
-      richEditorHandles.add(handle)
+      S.transient.richEditorHandles.add(handle)
       ensureKatexCssIfMath(handle.view && handle.view.dom)
       hydrateRichMedia(handle.view && handle.view.dom)
       // 外部 setDoc（AI 应用、结构同步等）会整篇重建 DOM，引用节点会退回原始 [key]；统一在这里补一次渲染
@@ -90,15 +89,15 @@ function mountCommentNoteEditor(mount, opts = {}) {
 /** 销毁容器内（或全部）编辑实例；整树重绘 / refreshRegion 清理 DOM 前调用，防止监听泄漏。 */
 function releaseRichEditorHandle(handle) {
   if (!handle) return
-  if (typeof closeRichInlineCitePop === 'function') { try { closeRichInlineCitePop(handle) } catch { /* ignore */ } }
+  { try { closeRichInlineCitePop(handle) } catch { /* ignore */ } }
   try { handle.destroy() } catch { /* ignore */ }
-  richEditorHandles.delete(handle)
-  if (typeof boardPlanForgetHandle === 'function') { try { boardPlanForgetHandle(handle) } catch { /* ignore */ } }
-  if (typeof unregisterRichChapterHandle === 'function') { try { unregisterRichChapterHandle(handle) } catch { /* ignore */ } }
+  S.transient.richEditorHandles.delete(handle)
+  { try { boardPlanForgetHandle(handle) } catch { /* ignore */ } }
+  { try { unregisterRichChapterHandle(handle) } catch { /* ignore */ } }
 }
 
 function destroyRichEditors(container) {
-  for (const handle of Array.from(richEditorHandles)) {
+  for (const handle of Array.from(S.transient.richEditorHandles)) {
     const dom = handle && handle.view && handle.view.dom
     if (container && dom && !container.contains(dom)) continue
     releaseRichEditorHandle(handle)
@@ -287,7 +286,7 @@ function planCitationKeysInOutline() {
 
 /** 为公式和图片图题补上运行时渲染：公式用 KaTeX，图片通过当前项目的资料原始地址加载。 */
 function richCitationOptions() {
-  const numbers = typeof buildCitationNumberMap === 'function' ? buildCitationNumberMap(S.data.outline || []) : new Map()
+  const numbers = buildCitationNumberMap(S.data.outline || [])
   // 规划稿里的引用不计入正文编号：正文编号算完后，再给只出现在规划稿里的文献顺延编号（不改变章节原有编号）
   try {
     let next = 0
@@ -303,7 +302,6 @@ function richCitationOptions() {
 
 /** 预览区（AI 生成 / 修订）用的编号表：把当前章节的待预览正文临时放进大纲顺序里计算编号。 */
 function previewCitationNumberMap(chapterId, previewText, fullDraft) {
-  if (typeof citationMarkerParts !== 'function') return new Map()
   const map = new Map()
   let n = 0
   const scan = draft => {
@@ -345,7 +343,6 @@ function previewFullDraft(p) {
  */
 function formatCitationPreviewText(text, chapterId, fullDraft) {
   const raw = String(text == null ? '' : text)
-  if (typeof formatCitationMarkersInText !== 'function') return raw
   const clean = raw.replace(/\[\[cite:[^\[\]\n]*$/, '')
   const styleKey = S.data.project && S.data.project.citationStyle === 'apa' ? 'apa' : 'gb7714'
   const refs = Array.isArray(S.data.refs) ? S.data.refs.filter(r => r && r.status !== 'missing') : []
@@ -363,9 +360,7 @@ function hydrateRichCitations(root) {
     const prefix = el.getAttribute('data-cite-prefix') || ''
     const suffix = el.getAttribute('data-cite-suffix') || ''
     const locator = el.getAttribute('data-cite-locator') || ''
-    const rendered = typeof formatCitationPreview === 'function'
-      ? formatCitationPreview(raw, { ...opts, prefix, suffix, locator })
-      : (prefix + raw + suffix + locator)
+    const rendered = formatCitationPreview(raw, { ...opts, prefix, suffix, locator })
     el.textContent = rendered
     el.title = `文献引用：${rendered}（点击可编辑）`
     el.setAttribute('data-cite-rendered', '1')
@@ -376,40 +371,38 @@ function refreshRichCitationsInDom() {
   try { hydrateRichCitations(document) } catch { /* ignore */ }
 }
 
-/* 正文图片：raw 路由要求鉴权，直接写 img.src 会被 401 拒绝；统一走 api(raw) 取 blob 再显示。
+/* 正文图片：raw 路由要求鉴权，直接写 img.src 会被 401 拒绝；统一走 fetchFileRawRequest 取 blob 再显示。
  * blob URL 按「项目 + 文件」缓存，题注编辑等操作重建 DOM 后可立即恢复，不闪断也不重复请求。 */
-let richMediaBlobProject = ''
-const richMediaBlobCache = new Map()
 
 function resetRichMediaBlobCache(pid) {
-  if (richMediaBlobProject === pid) return
-  for (const item of richMediaBlobCache.values()) {
+  if (S.transient.richMediaBlobProject === pid) return
+  for (const item of S.cache.richMediaBlobCache.values()) {
     if (item && item.url) { try { URL.revokeObjectURL(item.url) } catch { /* ignore */ } }
   }
-  richMediaBlobCache.clear()
-  richMediaBlobProject = pid
+  S.cache.richMediaBlobCache.clear()
+  S.transient.richMediaBlobProject = pid
 }
 
 function richMediaBlobEntry(pid, fid) {
   if (!pid || !fid) return null
   resetRichMediaBlobCache(pid)
   const key = pid + ':' + fid
-  let entry = richMediaBlobCache.get(key)
+  let entry = S.cache.richMediaBlobCache.get(key)
   if (entry) return entry
   entry = { url: '', promise: null }
   entry.promise = (async () => {
-    const res = await api(`/projects/${pid}/files/${fid}/raw`, { raw: true })
+    const res = await fetchFileRawRequest(pid, fid)
     const blob = await res.blob()
-    if (richMediaBlobProject !== pid) throw new Error('项目已切换')
+    if (S.transient.richMediaBlobProject !== pid) throw new Error('项目已切换')
     if (!blob || !blob.size) throw new Error('图片内容为空')
     const url = URL.createObjectURL(blob)
     entry.url = url
     return url
   })().catch(err => {
-    if (richMediaBlobCache.get(key) === entry) richMediaBlobCache.delete(key)
+    if (S.cache.richMediaBlobCache.get(key) === entry) S.cache.richMediaBlobCache.delete(key)
     throw err
   })
-  richMediaBlobCache.set(key, entry)
+  S.cache.richMediaBlobCache.set(key, entry)
   return entry
 }
 

@@ -17,9 +17,7 @@
     }
 
     const saveQueue = createSerialQueue()
-    let lastSaveOk = true       // 最近一次保存是否成功
     /** 上次与服务端同步成功时的快照：结构指纹 + 每章草稿指纹；null 表示还没同步过（第一次保存走整棵 PUT）。 */
-    let synced = null
 
     function setSaveState(state) {
       S.transient.saveState = state
@@ -76,11 +74,11 @@
         for (const x of flatten(S.data.outline || [])) {
           const node = x.node
           const text = String(node.draft || '')
-          const baseHash = synced && typeof synced.drafts.get === 'function' ? (synced.drafts.get(node.id) || '') : ''
-          const baseComments = synced && synced.comments && typeof synced.comments.get === 'function' ? (synced.comments.get(node.id) || '') : ''
+          const baseHash = S.transient.synced && S.transient.synced.drafts ? (S.transient.synced.drafts.get(node.id) || '') : ''
+          const baseComments = S.transient.synced && S.transient.synced.comments ? (S.transient.synced.comments.get(node.id) || '') : ''
           const commentsNow = commentsFingerprint(node.comments)
-          const draftChanged = !synced || draftFingerprint(text) !== baseHash
-          const commentsChanged = !!synced && commentsNow !== baseComments
+          const draftChanged = !S.transient.synced || draftFingerprint(text) !== baseHash
+          const commentsChanged = !!S.transient.synced && commentsNow !== baseComments
           if (!draftChanged && !commentsChanged) continue
           try {
             localStorage.setItem(emergencyKey(pid, node.id), JSON.stringify({
@@ -167,7 +165,7 @@
       saveDirty = true
       setSaveState('saving')
       clearTimeout(saveTimer)
-      const delay = typeof appPrefAutoSaveMs === 'function' ? appPrefAutoSaveMs() : 700
+      const delay = appPrefAutoSaveMs()
       saveTimer = setTimeout(() => { saveTimer = null; flushSave() }, delay)
     }
 
@@ -224,20 +222,20 @@
 
     /** 把当前大纲记为「已与服务端一致」：打开项目、采用对方版本、恢复版本、导入大纲之后调用。 */
     function markOutlineSynced() {
-      if (!S.data.project) { synced = null; return }
-      synced = { structure: structureKey(S.data.outline), drafts: fingerprintAll(S.data.outline), comments: fingerprintCommentsAll(S.data.outline), docs: fingerprintDocsAll(S.data.outline) }
+      if (!S.data.project) { S.transient.synced = null; return }
+      S.transient.synced = { structure: structureKey(S.data.outline), drafts: fingerprintAll(S.data.outline), comments: fingerprintCommentsAll(S.data.outline), docs: fingerprintDocsAll(S.data.outline) }
     }
 
     /** 富文本 doc 刚从服务端按需载入：它对应磁盘上的当前正文，记为已同步，不算待保存修改。 */
     function markChapterDocLoaded(chapter, serverDraftHash) {
-      if (!synced || !chapter || !chapter.doc) return
-      if (!(synced.docs instanceof Map)) synced.docs = new Map()
-      synced.docs.set(chapter.id, richDocFingerprint(chapter.doc))
-      if (synced.drafts instanceof Map) synced.drafts.set(chapter.id, serverDraftHash != null ? serverDraftHash : draftFingerprint(chapter.draft))
+      if (!S.transient.synced || !chapter || !chapter.doc) return
+      if (!(S.transient.synced.docs instanceof Map)) S.transient.synced.docs = new Map()
+      S.transient.synced.docs.set(chapter.id, richDocFingerprint(chapter.doc))
+      if (S.transient.synced.drafts instanceof Map) S.transient.synced.drafts.set(chapter.id, serverDraftHash != null ? serverDraftHash : draftFingerprint(chapter.draft))
     }
 
     function outlineSyncPlan() {
-      if (!synced) {
+      if (!S.transient.synced) {
         const all = flatten(S.data.outline || []).map(x => x.node)
         return {
           structure: true,
@@ -260,12 +258,12 @@
           }
         }
         const hasDoc = !!(node.doc && typeof node.doc === 'object')
-        if (hasDoc && synced.docs.get(node.id) !== richDocFingerprint(node.doc)) docs.push(node)
-        if (!hasDoc && synced.drafts.get(node.id) !== draftFingerprint(node.draft)) chapters.push(node)
-        const baseComments = synced.comments && synced.comments.get(node.id)
+        if (hasDoc && S.transient.synced.docs.get(node.id) !== richDocFingerprint(node.doc)) docs.push(node)
+        if (!hasDoc && S.transient.synced.drafts.get(node.id) !== draftFingerprint(node.draft)) chapters.push(node)
+        const baseComments = S.transient.synced.comments && S.transient.synced.comments.get(node.id)
         if (baseComments !== commentsFingerprint(node.comments)) comments.push(node)
       }
-      return { structure: structureKey(S.data.outline) !== synced.structure, chapters, comments, docs }
+      return { structure: structureKey(S.data.outline) !== S.transient.synced.structure, chapters, comments, docs }
     }
 
     /**
@@ -279,7 +277,7 @@
     async function pushOutline(projectId, plan, latest = null) {
       // 还没有同步基线（极端情况：未经过 markOutlineSynced 就保存）：请求发出前先记一份指纹，
       // 全部提交成功后才把它当成基线（请求期间继续输入的内容仍会在下次保存被识别为改动）
-      const wasUnsynced = !synced
+      const wasUnsynced = !S.transient.synced
       const baseline = wasUnsynced
         ? { structure: structureKey(S.data.outline), drafts: fingerprintAll(S.data.outline), comments: fingerprintCommentsAll(S.data.outline), docs: fingerprintDocsAll(S.data.outline) }
         : null
@@ -290,59 +288,59 @@
           body: { chapters: outlineStructureNodes(S.data.outline), baseRevision: latest ? latest.revision : S.data.outlineRevision },
         })
         if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
-        if (synced) synced.structure = structure
+        if (S.transient.synced) S.transient.synced.structure = structure
       }
       const touched = new Set()
       for (const node of plan.docs || []) {
         touched.add(node.id)
         const doc = node.doc
-        let baseHash = synced ? synced.drafts.get(node.id) : undefined
+        let baseHash = S.transient.synced ? S.transient.synced.drafts.get(node.id) : undefined
         if (latest) {
           const hit = findChapter(latest.chapters || [], node.id)
           baseHash = draftFingerprint(hit ? hit.node.draft : '')
         }
         const r = await api(`/projects/${projectId}/chapters/${node.id}/doc`, { method: 'PUT', body: { doc, baseHash } })
         if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
-        if (synced) {
-          if (!(synced.docs instanceof Map)) synced.docs = new Map()
-          synced.docs.set(node.id, r && typeof r.docHash === 'string' ? r.docHash : richDocFingerprint(doc))
-          if (synced.drafts instanceof Map) synced.drafts.set(node.id, r && typeof r.hash === 'string' ? r.hash : draftFingerprint(node.draft))
+        if (S.transient.synced) {
+          if (!(S.transient.synced.docs instanceof Map)) S.transient.synced.docs = new Map()
+          S.transient.synced.docs.set(node.id, r && typeof r.docHash === 'string' ? r.docHash : richDocFingerprint(doc))
+          if (S.transient.synced.drafts instanceof Map) S.transient.synced.drafts.set(node.id, r && typeof r.hash === 'string' ? r.hash : draftFingerprint(node.draft))
         }
       }
       for (const node of plan.chapters) {
         touched.add(node.id)
         const text = String(node.draft || '')
-        let baseHash = synced ? synced.drafts.get(node.id) : undefined
+        let baseHash = S.transient.synced ? S.transient.synced.drafts.get(node.id) : undefined
         if (latest) {
           const hit = findChapter(latest.chapters || [], node.id)
           baseHash = draftFingerprint(hit ? hit.node.draft : '')
         }
         const r = await api(`/projects/${projectId}/chapters/${node.id}/draft`, { method: 'PUT', body: { draft: text, baseHash } })
         if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
-        if (synced) synced.drafts.set(node.id, r && typeof r.hash === 'string' ? r.hash : draftFingerprint(text))
+        if (S.transient.synced) S.transient.synced.drafts.set(node.id, r && typeof r.hash === 'string' ? r.hash : draftFingerprint(text))
       }
       for (const node of plan.comments) {
         touched.add(node.id)
         const comments = Array.isArray(node.comments) ? node.comments : []
-        let baseHash = synced && synced.comments ? synced.comments.get(node.id) : undefined
+        let baseHash = S.transient.synced && S.transient.synced.comments ? S.transient.synced.comments.get(node.id) : undefined
         if (latest) {
           const hit = findChapter(latest.chapters || [], node.id)
           baseHash = commentsFingerprint(hit ? hit.node.comments : [])
         }
         const r = await api(`/projects/${projectId}/chapters/${node.id}/comments`, { method: 'PUT', body: { comments, baseHash } })
         if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
-        if (synced && synced.comments) synced.comments.set(node.id, commentsFingerprint(Array.isArray(r && r.comments) ? r.comments : comments))
+        if (S.transient.synced && S.transient.synced.comments) S.transient.synced.comments.set(node.id, commentsFingerprint(Array.isArray(r && r.comments) ? r.comments : comments))
       }
       for (const id of touched) {
         const hit = findChapter(S.data.outline, id)
-        if (!hit || !synced) continue
-        if (synced.drafts.get(id) !== draftFingerprint(hit.node.draft)) continue
-        if (synced.comments.get(id) !== commentsFingerprint(hit.node.comments)) continue
+        if (!hit || !S.transient.synced) continue
+        if (S.transient.synced.drafts.get(id) !== draftFingerprint(hit.node.draft)) continue
+        if (S.transient.synced.comments.get(id) !== commentsFingerprint(hit.node.comments)) continue
         const hasDocNow = !!(hit.node.doc && typeof hit.node.doc === 'object')
-        if (hasDocNow && synced.docs.get(id) !== richDocFingerprint(hit.node.doc)) continue
+        if (hasDocNow && S.transient.synced.docs.get(id) !== richDocFingerprint(hit.node.doc)) continue
         clearEmergencyBackup(projectId, id)
       }
-      if (wasUnsynced && baseline) synced = baseline
+      if (wasUnsynced && baseline) S.transient.synced = baseline
     }
 
     /**
@@ -364,19 +362,19 @@
       const plan = outlineSyncPlan()
       if (!plan.structure && !plan.chapters.length && !plan.comments.length && !(plan.docs && plan.docs.length)) {
         // 没有真正变化（例如输入后又改回原样）：不发请求
-        lastSaveOk = true
+        S.transient.lastSaveOk = true
         setSaveState('saved')
         return true
       }
       try {
         await pushOutline(projectId, plan)
-        lastSaveOk = true
+        S.transient.lastSaveOk = true
         setSaveState('saved')
         return true
       } catch (e) {
         if (e && e.code === 'PROJECT_ARCHIVED') {
           saveDirty = true
-          lastSaveOk = false
+          S.transient.lastSaveOk = false
           setSaveState('error')
           toast(e.message || '项目已归档，当前为只读', 'warn')
           return false
@@ -385,7 +383,7 @@
           return resolveOutlineConflict(projectId, plan, e)
         }
         saveDirty = true
-        lastSaveOk = false
+        S.transient.lastSaveOk = false
         setSaveState('error')
         toast('保存失败：' + (e.message || String(e)), 'err')
         return false
@@ -399,7 +397,7 @@
         latest = await api(`/projects/${projectId}/outline`)
       } catch (err) {
         saveDirty = true
-        lastSaveOk = false
+        S.transient.lastSaveOk = false
         setSaveState('error')
         toast('保存失败：' + (err.message || e.message), 'err')
         return false
@@ -415,20 +413,20 @@
           await api(`/projects/${projectId}/versions`, { method: 'POST', body: { label: '冲突前（其他窗口的版本）', reason: 'before-conflict-overwrite' } })
           await pushOutline(projectId, plan, latest)
           try { S.data.versions = (await api(`/projects/${projectId}/versions`)).versions || S.data.versions } catch { /* ignore */ }
-          lastSaveOk = true
+          S.transient.lastSaveOk = true
           setSaveState('saved')
           refreshChapterView()
           toast('已保留你的修改（对方版本已存为历史版本）')
           return true
         } catch (err) {
           saveDirty = true
-          lastSaveOk = false
+          S.transient.lastSaveOk = false
           setSaveState('error')
           toast('保存失败：' + (err.message || String(err)), 'err')
           return false
         }
       }
-      S.data.outline = latest.chapters || []
+      setOutlineData(latest.chapters || [])
       S.data.outlineRevision = typeof latest.revision === 'number' ? latest.revision : S.data.outlineRevision
       markOutlineSynced()
       if (!findChapter(S.data.outline, S.ui.selectedChapterId)) {
@@ -436,7 +434,7 @@
         S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
       }
       saveDirty = false
-      lastSaveOk = true
+      S.transient.lastSaveOk = true
       setSaveState('saved')
       refreshChapterView()
       toast('已刷新为最新版本，你刚才的修改未保存', 'warn')
@@ -450,9 +448,9 @@
     async function flushSave() {
       if (saveTimer) { clearTimeout(saveTimer); saveTimer = null }
       if (!S.data.project) return true
-      if (saveDirty || !lastSaveOk) return saveOutlineNow()
+      if (saveDirty || !S.transient.lastSaveOk) return saveOutlineNow()
       await saveQueue.idle()
-      return lastSaveOk
+      return S.transient.lastSaveOk
     }
 
     /**

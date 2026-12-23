@@ -21,7 +21,7 @@ function insertRichMathAtTarget(handle, display) {
       ? insertRichEditorBlock(handle, 'math_block', { tex: source })
       : insertRichEditorMarker(handle, 'math_inline', { tex: source })
     if (!ok) return
-    if (typeof ensureKatexCssIfMath === 'function') ensureKatexCssIfMath(handle.view && handle.view.dom)
+    ensureKatexCssIfMath(handle.view && handle.view.dom)
     scheduleSave()
     try { handle.focus() } catch { /* ignore */ }
   }).catch(() => {})
@@ -38,7 +38,7 @@ function insertRichImageFigure(handle) {
     if (!file || !file.type.startsWith('image/')) { if (file) toast('请选择图片文件', 'warn'); return }
     if (file.size > 25 * 1024 * 1024) { toast('图片不能超过 25MB', 'warn'); return }
     try {
-      if (typeof toast === 'function') toast('正在插入图片…')
+      toast('正在插入图片…')
       const r = await uploadFileRaw(file, file.name)
       const rec = r && r.file
       if (!rec) throw new Error('上传失败')
@@ -148,14 +148,12 @@ function insertRichLinkAtTarget(handle) {
   }).catch(() => {})
 }
 
-let richToolbarMenuCleanup = null
-let richToolbarMenuAnchor = null
 function closeRichToolbarMenus() {
-  if (typeof richToolbarMenuCleanup === 'function') {
-    try { richToolbarMenuCleanup() } catch { /* ignore */ }
-    richToolbarMenuCleanup = null
+  if (S.transient.richToolbarMenuCleanup) {
+    try { S.transient.richToolbarMenuCleanup() } catch { /* ignore */ }
+    S.transient.richToolbarMenuCleanup = null
   }
-  richToolbarMenuAnchor = null
+  S.transient.richToolbarMenuAnchor = null
   try { document.querySelectorAll('.wd-rich-tool-menu, .wd-table-menu').forEach(el => el.remove()) } catch { /* ignore */ }
   try { document.querySelectorAll('.wd-rich-tool[aria-expanded="true"]').forEach(el => el.setAttribute('aria-expanded', 'false')) } catch { /* ignore */ }
 }
@@ -164,7 +162,7 @@ function closeTableMenu() { closeRichToolbarMenus() }
 /** 锚定式下拉菜单：带键盘导航、Esc 关闭和点击外部收起，再次点击同一锚点按钮切换关闭，选择后恢复编辑器焦点。 */
 function openRichToolbarMenu(anchorEl, items, opts = {}) {
   // 同一个按钮再次点击：收起当前菜单，而不是先关闭再重新打开（插入 / 更多等菜单统一行为）
-  if (richToolbarMenuCleanup && richToolbarMenuAnchor === anchorEl) {
+  if (S.transient.richToolbarMenuCleanup && S.transient.richToolbarMenuAnchor === anchorEl) {
     closeRichToolbarMenus()
     return
   }
@@ -180,12 +178,12 @@ function openRichToolbarMenu(anchorEl, items, opts = {}) {
     if (onOutside) document.removeEventListener('mousedown', onOutside, true)
     if (onKey) document.removeEventListener('keydown', onKey, true)
     if (anchorEl && anchorEl.setAttribute) anchorEl.setAttribute('aria-expanded', 'false')
-    if (richToolbarMenuCleanup === close) richToolbarMenuCleanup = null
-    if (richToolbarMenuAnchor === anchorEl) richToolbarMenuAnchor = null
+    if (S.transient.richToolbarMenuCleanup === close) S.transient.richToolbarMenuCleanup = null
+    if (S.transient.richToolbarMenuAnchor === anchorEl) S.transient.richToolbarMenuAnchor = null
     if (focusBack && typeof opts.restoreFocus === 'function') { try { opts.restoreFocus() } catch { /* ignore */ } }
   }
-  richToolbarMenuCleanup = close
-  richToolbarMenuAnchor = anchorEl || null
+  S.transient.richToolbarMenuCleanup = close
+  S.transient.richToolbarMenuAnchor = anchorEl || null
   const focusable = []
   for (const item of items || []) {
     if (!item) continue
@@ -323,10 +321,10 @@ function chapterHistoryReasonLabel(reason) {
 async function openChapterHistoryModal(chapterId) {
   const pid = S.data.project && S.data.project.id
   if (!pid || !chapterId) return
-  try { if (typeof flushSave === 'function') await flushSave() } catch { /* ignore */ }
+  try { await flushSave() } catch { /* ignore */ }
   let entries = []
   try {
-    const r = await api(`/projects/${pid}/history/chapters/${chapterId}`)
+    const r = await fetchChapterHistoryListRequest(pid, chapterId)
     entries = (r && r.entries) || []
   } catch (e) {
     toast(e.message || '读取章节修订历史失败', 'err')
@@ -343,17 +341,17 @@ async function openChapterHistoryModal(chapterId) {
     })
     if (!ok) return
     try {
-      if (typeof flushSave === 'function') await flushSave()
-      const r = await api(`/projects/${pid}/history/chapters/${chapterId}/restore`, { method: 'POST', body: { entryId: entry.entryId } })
+      await flushSave()
+      const r = await restoreChapterHistoryRequest(pid, chapterId, entry.entryId)
       if (r && S.data.project && S.data.project.id === pid) {
-        const hit = typeof findChapter === 'function' ? findChapter(S.data.outline || [], chapterId) : null
+        const hit = findChapter(S.data.outline || [], chapterId)
         if (hit && hit.node) {
           hit.node.draft = r.draft != null ? r.draft : ''
           hit.node.comments = Array.isArray(r.comments) ? r.comments : []
           delete hit.node.doc
         }
-        if (typeof markOutlineSynced === 'function') markOutlineSynced()
-        if (typeof refreshChapterView === 'function') refreshChapterView()
+        markOutlineSynced()
+        refreshChapterView()
       }
       toast(r && r.previousSaved ? '已恢复到该版本；恢复前的内容已自动留档' : '当前内容与该版本一致')
       try { closeModal(true) } catch { /* ignore */ }
@@ -367,7 +365,7 @@ async function openChapterHistoryModal(chapterId) {
     detailEl.innerHTML = ''
     detailEl.appendChild(h('div', { class: 'wd-form-hint' }, '读取中…'))
     try {
-      const r = await api(`/projects/${pid}/history/chapters/${chapterId}/${entry.entryId}`)
+      const r = await fetchChapterHistoryEntryRequest(pid, chapterId, entry.entryId)
       const data = (r && r.entry && r.entry.data) || {}
       if (activeId !== entry.entryId) return
       detailEl.innerHTML = ''
@@ -455,8 +453,8 @@ function buildRichHistoryBar(target) {
       const cur = target()
       const handle = cur && cur.handle ? cur.handle : null
       const hasProject = !!(typeof S !== 'undefined' && S && S.data && S.data.project)
-      const canUndo = !!(handle && typeof richEditorCanUndo === 'function' && richEditorCanUndo(handle))
-      const canRedo = !!(handle && typeof richEditorCanRedo === 'function' && richEditorCanRedo(handle))
+      const canUndo = !!(handle && richEditorCanUndo(handle))
+      const canRedo = !!(handle && richEditorCanRedo(handle))
       saveBtn.disabled = !hasProject || saving
       undoBtn.disabled = !handle || !canUndo
       redoBtn.disabled = !handle || !canRedo
@@ -469,7 +467,7 @@ function buildRichHistoryBar(target) {
     try { execRichEditorCommand(cur.handle, name) } catch { /* ignore */ }
     try { cur.handle.focus() } catch { /* ignore */ }
     paint()
-    if ((cur.mode === 'body' || cur.mode === 'subtree') && typeof paintUnifiedBodyRichToolbar === 'function') {
+    if ((cur.mode === 'body' || cur.mode === 'subtree')) {
       try { paintUnifiedBodyRichToolbar() } catch { /* ignore */ }
     }
   }
@@ -485,8 +483,7 @@ function buildRichHistoryBar(target) {
     paint()
     let result = true
     try {
-      if (typeof manualSaveNow === 'function') result = manualSaveNow()
-      else if (typeof saveOutlineNow === 'function') result = saveOutlineNow()
+      result = manualSaveNow()
     } catch { result = false }
     const finish = ok => {
       saving = false
@@ -536,7 +533,7 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
     try {
       const cur = target()
       const active = cur && cur.handle ? richEditorActiveState(cur.handle) : {}
-      const inTable = !!(cur && cur.handle && typeof richEditorInTable === 'function' && richEditorInTable(cur.handle))
+      const inTable = !!(cur && cur.handle && richEditorInTable(cur.handle))
       const map = { bold: 'strong', italic: 'em', h2: 'h2', h3: 'h3', quote: 'quote', bullet: 'bullet', ordered: 'ordered' }
       const disabled = !cur
       for (const btn of bar.querySelectorAll('.wd-rich-tool')) {
@@ -558,7 +555,7 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
         insertBtn.setAttribute('aria-label', tip)
       }
       if (ctxBar) {
-        const info = cur && cur.handle && typeof richEditorTableInfo === 'function'
+        const info = cur && cur.handle
           ? richEditorTableInfo(cur.handle)
           : { inTable, canMerge: false, canSplit: false, cells: 0 }
         ctxBar.style.display = info.inTable ? '' : 'none'
@@ -645,7 +642,7 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
     insertBtn = richToolbarButton(ic('insert', 14), '插入：表格、图片、公式', () => {
       const cur = target()
       if (!cur || !cur.handle) return
-      const inTable = typeof richEditorInTable === 'function' && richEditorInTable(cur.handle)
+      const inTable = richEditorInTable(cur.handle)
       const items = [
         { label: '表', desc: '插入 3×3 空表格，自动绑定表题', action: () => {
           const live = target()
@@ -847,8 +844,8 @@ function buildRichChapterToolbar(handle, chapter, paintRef, extraClass) {
 }
 
 function activeRichBodyEntry() {
-  if (!activeRichBodyId) return null
-  const entry = richChapterEditors.get(activeRichBodyId)
+  if (!S.transient.activeRichBodyId) return null
+  const entry = S.transient.richChapterEditors.get(S.transient.activeRichBodyId)
   if (!entry || (entry.mode !== 'body' && entry.mode !== 'subtree') || !entry.handle || !entry.handle.view) return null
   const dom = entry.handle.view.dom
   if (dom && typeof dom.isConnected === 'boolean' && !dom.isConnected) return null
@@ -856,8 +853,8 @@ function activeRichBodyEntry() {
 }
 
 function paintUnifiedBodyRichToolbar() {
-  if (unifiedBodyBar && unifiedBodyBar.isConnected && typeof unifiedBodyBar._paint === 'function') {
-    try { unifiedBodyBar._paint() } catch { /* ignore */ }
+  if (S.transient.unifiedBodyBar && S.transient.unifiedBodyBar.isConnected && S.transient.unifiedBodyBar._paint) {
+    try { S.transient.unifiedBodyBar._paint() } catch { /* ignore */ }
   }
   // 无论全文工具条是否已挂载，全文顶行的历史按钮都要跟随当前激活章节刷新
   paintRichHistoryBars()
@@ -876,7 +873,7 @@ function buildUnifiedBodyRichToolbar(ariaLabel, titleText) {
     try { basePaint() } catch { /* ignore */ }
     bar.classList.toggle('is-idle', !activeRichBodyEntry())
   }
-  unifiedBodyBar = bar
+  S.transient.unifiedBodyBar = bar
   bar._paint()
   return bar
 }
@@ -943,7 +940,7 @@ function installEditorFindBar(wrapEl, mountEl, getHandle, onOpenChange) {
     if (!replaceRichEditorRange(handle, m.from, m.to, String(replaceIn.value || ''))) return
     st.idx = keep
     update(false)
-    if (typeof scheduleSave === 'function') scheduleSave()
+    scheduleSave()
   }
   const doReplaceAll = () => {
     const handle = getHandle()
@@ -953,7 +950,7 @@ function installEditorFindBar(wrapEl, mountEl, getHandle, onOpenChange) {
     toast(`已替换 ${n} 处`)
     st.idx = -1
     update(true)
-    if (typeof scheduleSave === 'function') scheduleSave()
+    scheduleSave()
   }
   const close = () => {
     const wasOpen = st.open

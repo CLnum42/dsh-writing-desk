@@ -5,19 +5,16 @@
      * 正文是整章一个 textarea，选区偏移就是 draft 的全局偏移；工具条挂在 document.body 上，
      * 位置用镜像测量（caretCoords）跟随选区；滚动 / 缩放时重新定位。
      */
-    let selBarEl = null
-    let selBarOff = null
     /** 用户按 Esc 明确收起过的那一段选区：选区不变就不再弹出来，换一段选区才会重新出现。 */
-    let selBarDismissed = ''
 
     function selKeyOf(sel) {
       return `${sel.chapterId}:${sel.start}:${sel.end}:${sel.text.length}`
     }
 
     function closeSelToolbar() {
-      if (selBarOff) { selBarOff(); selBarOff = null }
-      if (selBarEl) { selBarEl.remove(); selBarEl = null }
-      if (typeof hideRichSelectionBar === 'function') hideRichSelectionBar()
+      if (S.transient.selBarOff) { S.transient.selBarOff(); S.transient.selBarOff = null }
+      if (S.transient.selBarEl) { S.transient.selBarEl.remove(); S.transient.selBarEl = null }
+      hideRichSelectionBar()
     }
 
     /** 选区所在的正文编辑面（写作态才有；规划态或换了章节返回 null）。 */
@@ -38,8 +35,8 @@
       if (!rootEl || disposed || !selToolbarOk()) { closeSelToolbar(); return }
       const sel = S.transient.sel
       const key = selKeyOf(sel)
-      if (selBarDismissed === key) { closeSelToolbar(); return }
-      if (selBarEl && selBarEl.dataset.sel === key) { positionSelToolbar(); return }
+      if (S.transient.selBarDismissed === key) { closeSelToolbar(); return }
+      if (S.transient.selBarEl && S.transient.selBarEl.dataset.sel === key) { positionSelToolbar(); return }
       buildSelToolbar(sel)
     }
 
@@ -73,14 +70,14 @@
       }, ic('link', 13), '引用'))
       bar.appendChild(h('span', { class: 'wd-selbar-count' }, `${sel.text.length} 字`))
       document.body.appendChild(bar)
-      selBarEl = bar
+      S.transient.selBarEl = bar
       const reposition = () => positionSelToolbar()
       const outside = e => { if (!bar.contains(e.target) && e.target !== ta) closeSelToolbar() }
       // Esc 收起工具条，并把焦点与选区还给正文。
       const onEsc = e => {
         if (e.key !== 'Escape') return
         e.preventDefault()
-        selBarDismissed = selKeyOf(sel)
+        S.transient.selBarDismissed = selKeyOf(sel)
         closeSelToolbar()
         try { ta.focus(); ta.setSelectionRange(sel.start, sel.end) } catch { /* ignore */ }
       }
@@ -88,7 +85,7 @@
       window.addEventListener('resize', reposition)
       document.addEventListener('mousedown', outside, true)
       document.addEventListener('keydown', onEsc)
-      selBarOff = () => {
+      S.transient.selBarOff = () => {
         window.removeEventListener('scroll', reposition, true)
         window.removeEventListener('resize', reposition)
         document.removeEventListener('mousedown', outside, true)
@@ -98,7 +95,7 @@
     }
 
     function positionSelToolbar() {
-      const bar = selBarEl
+      const bar = S.transient.selBarEl
       const sel = S.transient.sel
       const ta = sel ? selTextarea(sel) : null
       if (!bar || !sel || !ta) { closeSelToolbar(); return }
@@ -118,18 +115,14 @@
 
     /* ───────────── 富文本正文（ProseMirror）选区浮条：注释 / 引用 / 润色 / 修订 ───────────── */
 
-    let richSelBarEl = null
-    let richSelBarOff = null
-    let richSelBarSel = null
-    let richSelBarPrompt = false
 
     /** 当前视图里的富文本选区 → { chapterId, start, end, text, draft, view, handle, from, to }；没有选区返回 null。 */
     function currentRichSelection() {
-      if (typeof currentDraftRoot !== 'function' || typeof richChapterEditors === 'undefined') return null
+      if (typeof S.transient.richChapterEditors === 'undefined') return null
       let hit = currentDraftRoot()
       const bodyMode = S.ui.mode === 'body'
       // 全文视图：以实际聚焦的正文节为准（滚动懒挂载时可能与 active 节点不同）
-      if (bodyMode && typeof bodyActiveId === 'function') {
+      if (bodyMode) {
         const activeId = bodyActiveId()
         const bodyHit = activeId ? findChapter(S.data.outline || [], activeId) : null
         if (bodyHit) hit = bodyHit
@@ -139,17 +132,17 @@
       let chapter = selected
       let entry = null
       if (bodyMode) {
-        entry = richChapterEditors.get(selected.id)
-        if (!entry && typeof activeRichBodyId !== 'undefined' && activeRichBodyId) entry = richChapterEditors.get(activeRichBodyId)
+        entry = S.transient.richChapterEditors.get(selected.id)
+        if (!entry && typeof S.transient.activeRichBodyId !== 'undefined' && S.transient.activeRichBodyId) entry = S.transient.richChapterEditors.get(S.transient.activeRichBodyId)
         if (entry && entry.chapter) chapter = entry.chapter
         if (!entry || entry.mode !== 'body' || !entry.handle || !entry.handle.view) return null
       } else {
         // 章节页选中上级节点时编辑区显示的是整棵子树：选区要落在当前聚焦的那个子节点编辑器上
-        if (selected.children && selected.children.length && typeof activeChapterSubtreeEntry === 'function') {
+        if (selected.children && selected.children.length) {
           entry = activeChapterSubtreeEntry(selected)
           if (entry && entry.chapter) chapter = entry.chapter
         }
-        if (!entry) entry = richChapterEditors.get(chapter.id)
+        if (!entry) entry = S.transient.richChapterEditors.get(chapter.id)
         if (!entry || entry.mode === 'body' || !entry.handle || !entry.handle.view) return null
       }
       const view = entry.handle.view
@@ -180,25 +173,25 @@
 
     /** 编辑器失焦：若当前是修订要求输入框（焦点移到浮条输入框），保留；否则收起选区浮条。 */
     function onRichEditorBlur() {
-      if (richSelBarPrompt && richSelBarEl) return
+      if (S.transient.richSelBarPrompt && S.transient.richSelBarEl) return
       hideRichSelectionBar()
     }
 
     function hideRichSelectionBar() {
-      if (richSelBarOff) { try { richSelBarOff() } catch { /* ignore */ } richSelBarOff = null }
-      if (richSelBarEl) { try { richSelBarEl.remove() } catch { /* ignore */ } richSelBarEl = null }
-      richSelBarSel = null
-      richSelBarPrompt = false
+      if (S.transient.richSelBarOff) { try { S.transient.richSelBarOff() } catch { /* ignore */ } S.transient.richSelBarOff = null }
+      if (S.transient.richSelBarEl) { try { S.transient.richSelBarEl.remove() } catch { /* ignore */ } S.transient.richSelBarEl = null }
+      S.transient.richSelBarSel = null
+      S.transient.richSelBarPrompt = false
     }
 
     /** 选区变化 / 编辑器获得焦点后调用：有非空选区就显示（或重建）浮条，否则收起。 */
     function syncRichSelectionBar() {
       // 正在输入修订要求时焦点已移入浮条里的输入框，编辑器选区事件不应把输入框关掉
-      if (richSelBarPrompt && richSelBarEl) return
+      if (S.transient.richSelBarPrompt && S.transient.richSelBarEl) return
       if (S.transient.preview && S.transient.preview.streaming) { hideRichSelectionBar(); return }
       const sel = currentRichSelection()
       if (!sel) { hideRichSelectionBar(); return }
-      if (richSelBarEl && richSelBarSel && !richSelBarPrompt && selKeyOf(richSelBarSel) === selKeyOf(sel)) { positionRichSelBar(); return }
+      if (S.transient.richSelBarEl && S.transient.richSelBarSel && !S.transient.richSelBarPrompt && selKeyOf(S.transient.richSelBarSel) === selKeyOf(sel)) { positionRichSelBar(); return }
       buildRichSelBar(sel)
     }
 
@@ -238,13 +231,13 @@
         else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); hideRichSelectionBar() }
       })
       document.body.appendChild(bar)
-      richSelBarEl = bar
-      richSelBarSel = sel
-      richSelBarPrompt = true
+      S.transient.richSelBarEl = bar
+      S.transient.richSelBarSel = sel
+      S.transient.richSelBarPrompt = true
       positionRichSelBar()
       const offResize = () => hideRichSelectionBar()
       window.addEventListener('resize', offResize)
-      richSelBarOff = () => window.removeEventListener('resize', offResize)
+      S.transient.richSelBarOff = () => window.removeEventListener('resize', offResize)
       setTimeout(() => { try { input.focus() } catch { /* ignore */ } }, 0)
     }
 
@@ -293,23 +286,23 @@
         }, ic('spark', 13), 'AI 改写', ic('down', 11)),
       ])
       document.body.appendChild(bar)
-      richSelBarEl = bar
-      richSelBarSel = sel
-      richSelBarPrompt = false
+      S.transient.richSelBarEl = bar
+      S.transient.richSelBarSel = sel
+      S.transient.richSelBarPrompt = false
       positionRichSelBar()
       const offScroll = () => hideRichSelectionBar()
       window.addEventListener('scroll', offScroll, true)
       window.addEventListener('resize', offScroll)
-      richSelBarOff = () => {
+      S.transient.richSelBarOff = () => {
         window.removeEventListener('scroll', offScroll, true)
         window.removeEventListener('resize', offScroll)
       }
     }
 
     function positionRichSelBar() {
-      const bar = richSelBarEl
-      if (!bar || !richSelBarSel) return
-      const rect = richSelBarAnchorRect(richSelBarSel)
+      const bar = S.transient.richSelBarEl
+      if (!bar || !S.transient.richSelBarSel) return
+      const rect = richSelBarAnchorRect(S.transient.richSelBarSel)
       if (!rect) { hideRichSelectionBar(); return }
       const bw = bar.offsetWidth || 320
       const bh = bar.offsetHeight || 36

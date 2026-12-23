@@ -9,17 +9,13 @@
  * 注释用 comment_ref 节点、文献引用用 citation 节点；`[^n]` / `[[cite:key]]` 文本输入会自动转成结构节点。
  */
 
-const richChapterEditors = new Map()
-let richDocStructureSyncing = false
 const RICH_CHAPTER_FALLBACK_CHARS = 200000
-let activeRichBodyId = null
-let unifiedBodyBar = null
 
 function unregisterRichChapterHandle(handle) {
-  for (const [cid, entry] of Array.from(richChapterEditors.entries())) {
+  for (const [cid, entry] of Array.from(S.transient.richChapterEditors.entries())) {
     if (entry && entry.handle === handle) {
-      richChapterEditors.delete(cid)
-      if ((entry.mode === 'body' || entry.mode === 'subtree') && activeRichBodyId === cid) activeRichBodyId = null
+      S.transient.richChapterEditors.delete(cid)
+      if ((entry.mode === 'body' || entry.mode === 'subtree') && S.transient.activeRichBodyId === cid) S.transient.activeRichBodyId = null
     }
   }
   paintUnifiedBodyRichToolbar()
@@ -49,7 +45,7 @@ function reconcileRichChapterDoc(chapter) {
 /** 给 19q 的 syncDraftTextarea 用：把外部改动同步进正在挂载的富文本编辑器。 */
 function syncRichChapterText(chapter) {
   if (!chapter) return false
-  const entry = richChapterEditors.get(chapter.id)
+  const entry = S.transient.richChapterEditors.get(chapter.id)
   if (!entry || !entry.handle) return false
   let derived = ''
   try { derived = richDocToMarkdown(chapter.doc) } catch { derived = '' }
@@ -124,7 +120,7 @@ function renumberRichChapter(chapter, handle) {
   chapter.draft = richDocToMarkdown(chapter.doc)
   scheduleSave()
   refreshDraftMeta()
-  if (typeof refreshChapterCommitButton === 'function') { try { refreshChapterCommitButton(chapter) } catch { /* ignore */ } }
+  { try { refreshChapterCommitButton(chapter) } catch { /* ignore */ } }
 }
 
 function createRichChapterComment(handle, chapter, anchorEl) {
@@ -156,15 +152,13 @@ function createRichChapterComment(handle, chapter, anchorEl) {
   openRichCommentPopover(anchor || (handle.view && handle.view.dom), handle, chapter, created, { isNew: true })
 }
 
-let activeRichCommentCloser = null
 function closeRichCommentPopover() {
-  if (typeof activeRichCommentCloser === 'function') { try { activeRichCommentCloser() } catch { /* ignore */ } activeRichCommentCloser = null }
+  if (S.transient.activeRichCommentCloser) { try { S.transient.activeRichCommentCloser() } catch { /* ignore */ } S.transient.activeRichCommentCloser = null }
   try { document.querySelectorAll('.wd-comment-pop').forEach(el => el.remove()) } catch { /* ignore */ }
 }
 
-let activeCommentCitePopCloser = null
 function closeCommentCitationPicker() {
-  if (typeof activeCommentCitePopCloser === 'function') { try { activeCommentCitePopCloser() } catch { /* ignore */ } activeCommentCitePopCloser = null }
+  if (S.transient.activeCommentCitePopCloser) { try { S.transient.activeCommentCitePopCloser() } catch { /* ignore */ } S.transient.activeCommentCitePopCloser = null }
   try { document.querySelectorAll('.wd-comment-cite-pop').forEach(el => el.remove()) } catch { /* ignore */ }
 }
 
@@ -173,17 +167,17 @@ function resetRichChapterRuntime() {
   closeRichCommentPopover()
   closeCommentCitationPicker()
   closeRichCitePicker()
-  if (typeof closeRichInlineCitePop === 'function') { try { closeRichInlineCitePop() } catch { /* ignore */ } }
+  { try { closeRichInlineCitePop() } catch { /* ignore */ } }
   closeTableMenu()
-  richChapterEditors.clear()
-  richDocStructureSyncing = false
-  activeRichBodyId = null
-  unifiedBodyBar = null
-  activeRichCommentCloser = null
-  activeCommentCitePopCloser = null
-  activeRichCiteCloser = null
-  if (wdDropCaretEl && wdDropCaretEl.parentNode) { try { wdDropCaretEl.parentNode.removeChild(wdDropCaretEl) } catch { /* ignore */ } }
-  wdDropCaretEl = null
+  S.transient.richChapterEditors.clear()
+  S.transient.richDocStructureSyncing = false
+  S.transient.activeRichBodyId = null
+  S.transient.unifiedBodyBar = null
+  S.transient.activeRichCommentCloser = null
+  S.transient.activeCommentCitePopCloser = null
+  S.transient.activeRichCiteCloser = null
+  if (S.transient.wdDropCaretEl && S.transient.wdDropCaretEl.parentNode) { try { S.transient.wdDropCaretEl.parentNode.removeChild(S.transient.wdDropCaretEl) } catch { /* ignore */ } }
+  S.transient.wdDropCaretEl = null
 }
 
 
@@ -219,7 +213,7 @@ function materializePastedComment(chapter, cid, payload, oldMarker) {
     const doc = payload.doc && typeof payload.doc === 'object' && payload.doc.type === 'doc'
       ? normalizeCommentDoc(payload.doc, fallbackBody)
       : commentDocFromLegacyBody(fallbackBody)
-    const id = typeof newCommentId === 'function' ? newCommentId() : 'cm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
+    const id = newCommentId()
     target = {
       id,
       marker: 0,
@@ -241,14 +235,14 @@ function materializePastedComment(chapter, cid, payload, oldMarker) {
   // 跨章节剪切：来源章节里已变成孤立的那条注释一并清掉，完成「移动」而不是留下残影
   if (payload.sourceChapterId && payload.sourceChapterId !== cid && payload.id) {
     try {
-      const src = typeof findChapter === 'function' ? findChapter(S.data.outline || [], payload.sourceChapterId) : null
+      const src = findChapter(S.data.outline || [], payload.sourceChapterId)
       if (src && src.node) {
         const slist = commentsOf(src.node)
         const sc = slist.find(c => c.id === payload.id && !(Number(c.marker) > 0))
         if (sc) {
           src.node.comments = slist.filter(c => c.id !== payload.id)
           if (!src.node.comments.length) delete src.node.comments
-          const se = richChapterEditors.get(payload.sourceChapterId)
+          const se = S.transient.richChapterEditors.get(payload.sourceChapterId)
           if (se) {
             se.lastCommentListSig = commentsOf(src.node).map(c => `${c.id}:${Number(c.marker) || 0}`).join('|')
             se.lastCommentSig = richDraftCommentMarkerSig(String(src.node.draft || ''))
@@ -264,20 +258,20 @@ function materializePastedComment(chapter, cid, payload, oldMarker) {
 
 /** 文档变更后的结构对账：注释标记去重/重编号，删除正文标记后同步清理对应注释，并刷新引用范围与右栏。 */
 function syncRichChapterDerived(chapter, handle, entry) {
-  if (!chapter || !handle || !handle.view || !entry || richDocStructureSyncing) return
-  richDocStructureSyncing = true
+  if (!chapter || !handle || !handle.view || !entry || S.transient.richDocStructureSyncing) return
+  S.transient.richDocStructureSyncing = true
   try {
     let commentsChanged = false
     const draftNow = () => String(chapter.draft || '')
     const markerSig = richDraftCommentMarkerSig(draftNow())
     if (markerSig !== entry.lastCommentSig) {
-      if (typeof restoreUndoneCommentsFromDoc === 'function') {
+      {
         try {
           const restored = restoreUndoneCommentsFromDoc(chapter)
           if (restored && restored.length) commentsChanged = true
         } catch { /* ignore */ }
       }
-      const plan = typeof planRichCommentSync === 'function' ? planRichCommentSync(commentsOf(chapter), chapter.doc) : null
+      const plan = planRichCommentSync(commentsOf(chapter), chapter.doc)
       if (plan && plan.hasChanges) {
         const list = commentsOf(chapter)
         const now = new Date().toISOString()
@@ -286,7 +280,7 @@ function syncRichChapterDerived(chapter, handle, entry) {
           const c = list.find(x => x.id === id)
           if (!c) continue
           dropIds.add(id)
-          if (typeof rememberRemovedComment === 'function') rememberRemovedComment(chapter, c)
+          rememberRemovedComment(chapter, c)
           c.updatedAt = now
           commentsChanged = true
         }
@@ -336,7 +330,7 @@ function syncRichChapterDerived(chapter, handle, entry) {
     const citeSig = richDraftCiteSig(draftNow())
     if (citeSig !== entry.lastCiteSig) {
       entry.lastCiteSig = citeSig
-      const keys = typeof richCitationKeysOfDoc === 'function' ? richCitationKeysOfDoc(chapter.doc) : []
+      const keys = richCitationKeysOfDoc(chapter.doc)
       if (Array.isArray(chapter.refKeys) && chapter.refKeys.length) {
         const missing = keys.filter(k => k && !chapter.refKeys.includes(k))
         if (missing.length) { chapter.refKeys = [...new Set([...chapter.refKeys, ...missing])]; try { scheduleSave() } catch { /* ignore */ } }
@@ -346,13 +340,13 @@ function syncRichChapterDerived(chapter, handle, entry) {
     if (commentsChanged || citesChanged) {
       try { scheduleSave() } catch { /* ignore */ }
       try { refreshDraftMeta() } catch { /* ignore */ }
-      try { if (typeof refreshChapterCommitButton === 'function') refreshChapterCommitButton(chapter) } catch { /* ignore */ }
+      try { refreshChapterCommitButton(chapter) } catch { /* ignore */ }
       const sel = S.ui && S.ui.mode === 'body' ? '[data-region="body-checks"]' : '[data-region="materials"]'
-      if (rootEl && rootEl.querySelector(sel) && typeof refreshMaterialPane === 'function') {
+      if (rootEl && rootEl.querySelector(sel)) {
         try { refreshMaterialPane() } catch { /* ignore */ }
       }
     }
-  } catch { /* ignore */ } finally { richDocStructureSyncing = false }
+  } catch { /* ignore */ } finally { S.transient.richDocStructureSyncing = false }
 }
 
 async function mountRichChapterEditor(chapter, host, opts = {}) {
@@ -367,18 +361,18 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
     chapter._richFailed = true
     if (!host.isConnected) return
     try {
-      if (isBody) { if (typeof refreshRegion === 'function') refreshRegion('body:' + cid) }
+      if (isBody) { refreshRegion('body:' + cid) }
       else refreshChapterView()
     } catch { /* ignore */ }
   }
   try {
     if (!chapter.doc || typeof chapter.doc !== 'object') {
-      const res = await api(`/projects/${pid}/chapters/${cid}/doc`)
+      const res = await fetchChapterDocRequest(pid, cid)
       if (!S.data.project || S.data.project.id !== pid) return false
       chapter.doc = normalizeRichDoc(res && res.doc)
       // 磁盘上的 draft 可能比 JSON 更新（例如刚保存的旧文本入口）：以更新的一方为准
       reconcileRichChapterDoc(chapter)
-      if (typeof markChapterDocLoaded === 'function') markChapterDocLoaded(chapter, res && (res.baseHash || res.hash))
+      markChapterDocLoaded(chapter, res && (res.baseHash || res.hash))
     } else {
       reconcileRichChapterDoc(chapter)
     }
@@ -391,7 +385,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
   if (!live) return false
   const current = live.node
   try {
-    const old = richChapterEditors.get(cid)
+    const old = S.transient.richChapterEditors.get(cid)
     if (old && old.handle) releaseRichEditorHandle(old.handle)
     host.innerHTML = ''
     const wrapEl = h('div', { class: 'wd-rich-chapter-editor' + (isFlow ? ' wd-rich-body-editor' : '') })
@@ -414,9 +408,9 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
     let handle = null
     let entry = null
     const toolbar = isFlow ? null : buildRichChapterToolbar({ get view() { return handle && handle.view }, getDoc() { return handle && handle.getDoc() }, setDoc(d) { if (handle) handle.setDoc(d) }, focus() { if (handle) handle.focus() } }, current, paintRef, '')
-    if (isFlow) paintRef.paint = () => { if (activeRichBodyId === cid) paintUnifiedBodyRichToolbar() }
+    if (isFlow) paintRef.paint = () => { if (S.transient.activeRichBodyId === cid) paintUnifiedBodyRichToolbar() }
     // 工具条并入章节顶栏一行；找不到顶栏槽位（如嵌入其它容器）时仍放在纸面顶部
-    if (toolbar && !(typeof mountDocToolbarInSlot === 'function' && mountDocToolbarInSlot(toolbar.el))) wrapEl.appendChild(toolbar.el)
+    if (toolbar && !(mountDocToolbarInSlot(toolbar.el))) wrapEl.appendChild(toolbar.el)
     wrapEl.appendChild(mountEl)
     host.appendChild(wrapEl)
     handle = mountRichEditor(mountEl, {
@@ -430,7 +424,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
             const marker = Number(attrs && attrs.marker) || 0
             const c = commentsOf(current).find(x => Number(x.marker) === marker)
             if (!c) return null
-            const doc = c.doc && c.doc.type === 'doc' ? c.doc : (typeof commentDocOf === 'function' ? commentDocOf(c) : null)
+            const doc = c.doc && c.doc.type === 'doc' ? c.doc : (commentDocOf(c))
             return { v: 1, sourceChapterId: cid, id: c.id, marker, doc: doc || null, body: c.body || '', quote: c.quote || '' }
           } catch { return null }
         },
@@ -438,15 +432,15 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
       },
       onXrefClick: (attrs) => {
         if (!attrs || !attrs.targetId) return
-        try { if (typeof jumpToXrefTarget === 'function') jumpToXrefTarget(attrs.targetId, attrs.label || '') } catch { /* ignore */ }
+        try { jumpToXrefTarget(attrs.targetId, attrs.label || '') } catch { /* ignore */ }
       },
       onPasteImage: async (file) => {
         if (!file || !file.type || !/^image\/(png|jpe?g|webp)$/i.test(file.type)) {
-          if (typeof toast === 'function') toast('仅支持 PNG / JPEG / WebP 图片', 'warn')
+          toast('仅支持 PNG / JPEG / WebP 图片', 'warn')
           throw new Error('仅支持 PNG / JPEG / WebP 图片')
         }
         if (file.size > 25 * 1024 * 1024) {
-          if (typeof toast === 'function') toast('图片不能超过 25MB', 'warn')
+          toast('图片不能超过 25MB', 'warn')
           throw new Error('图片不能超过 25MB')
         }
         const r = await uploadFileRaw(file, file.name || '粘贴图片.png')
@@ -456,12 +450,12 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
         if (!S.data.files.some(f => f.id === rec.id)) S.data.files.push(rec)
         return { fileId: rec.id, name: rec.name || file.name || '粘贴图片', caption: '' }
       },
-      onPasteStart() { if (typeof toast === 'function') toast('正在上传图片…') },
-      onPasteError(e) { if (typeof toast === 'function') toast('粘贴图片失败：' + (e && e.message ? e.message : '未知错误'), 'err') },
+      onPasteStart() { toast('正在上传图片…') },
+      onPasteError(e) { toast('粘贴图片失败：' + (e && e.message ? e.message : '未知错误'), 'err') },
       onPasted(inserted) {
         try { if (handle && handle.view) hydrateRichMedia(handle.view.dom) } catch { /* ignore */ }
         try { scheduleSave() } catch { /* ignore */ }
-        try { if (typeof refreshMaterialPane === 'function') refreshMaterialPane() } catch { /* ignore */ }
+        try { refreshMaterialPane() } catch { /* ignore */ }
         if (inserted > 0) { try { handle.focus() } catch { /* ignore */ } }
       },
       onChange(nextDoc) {
@@ -469,43 +463,43 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
         current.draft = richDocToMarkdown(nextDoc)
         scheduleSave()
         // 引用编号按全文顺序计算，当前文档变动后刷新所有可见引用显示
-        if (typeof refreshRichCitationsInDom === 'function') refreshRichCitationsInDom()
+        refreshRichCitationsInDom()
         // 题注编辑 / 剪切粘贴等会重建 figure DOM，补一次媒体挂载，避免图片丢失
         try { if (handle && handle.view) hydrateRichMedia(handle.view.dom) } catch { /* ignore */ }
         if (opts.onChange) { try { opts.onChange() } catch { /* ignore */ } }
         else {
           refreshDraftMeta()
-          if (typeof refreshChapterCommitButton === 'function') { try { refreshChapterCommitButton(current) } catch { /* ignore */ } }
+          { try { refreshChapterCommitButton(current) } catch { /* ignore */ } }
         }
         paintRef.paint()
-        if (entry && typeof syncRichChapterDerived === 'function') { try { syncRichChapterDerived(current, handle, entry) } catch { /* ignore */ } }
+        if (entry) { try { syncRichChapterDerived(current, handle, entry) } catch { /* ignore */ } }
         // 行内触发：正文里打 `[[` 或 `@` 弹出文献候选（筛选、↑↓、Enter 插入）
-        if (typeof syncRichInlineCite === 'function') { try { syncRichInlineCite(handle, current) } catch { /* ignore */ } }
-        if (typeof focusApplyParagraphDim === 'function' && handle && handle.view) { try { focusApplyParagraphDim(handle.view) } catch { /* ignore */ } }
+        { try { syncRichInlineCite(handle, current) } catch { /* ignore */ } }
+        if (handle && handle.view) { try { focusApplyParagraphDim(handle.view) } catch { /* ignore */ } }
       },
       onSelectionChange() {
         paintRef.paint()
         // 专注模式 2.0：打字机滚动 + 当前段之外降噪
-        if (typeof focusTypewriterScroll === 'function') { try { focusTypewriterScroll(handle) } catch { /* ignore */ } }
+        { try { focusTypewriterScroll(handle) } catch { /* ignore */ } }
         // 章节正文与全文视图里选中文字都弹出选区浮条（注释 / 引用 / 润色 / AI 改写）
-        if (typeof syncRichSelectionBar === 'function') { try { syncRichSelectionBar() } catch { /* ignore */ } }
-        if (typeof syncRichInlineCite === 'function') { try { syncRichInlineCite(handle, current) } catch { /* ignore */ } }
+        { try { syncRichSelectionBar() } catch { /* ignore */ } }
+        { try { syncRichInlineCite(handle, current) } catch { /* ignore */ } }
       },
       onFocus() {
-        if (isFlow) { activeRichBodyId = cid; paintUnifiedBodyRichToolbar() }
-        if (typeof syncRichSelectionBar === 'function') { setTimeout(() => { try { syncRichSelectionBar() } catch { /* ignore */ } }, 0) }
+        if (isFlow) { S.transient.activeRichBodyId = cid; paintUnifiedBodyRichToolbar() }
+        { setTimeout(() => { try { syncRichSelectionBar() } catch { /* ignore */ } }, 0) }
         if (opts.onFocus) { try { opts.onFocus() } catch { /* ignore */ } }
       },
       onBlur() {
-        if (typeof closeRichInlineCitePop === 'function') { try { closeRichInlineCitePop(handle) } catch { /* ignore */ } }
-        if (typeof onRichEditorBlur === 'function') { try { onRichEditorBlur() } catch { /* ignore */ } }
+        { try { closeRichInlineCitePop(handle) } catch { /* ignore */ } }
+        { try { onRichEditorBlur() } catch { /* ignore */ } }
         if (opts.onBlur) { try { opts.onBlur() } catch { /* ignore */ } }
       },
-      onSave() { try { if (typeof manualSaveNow === 'function') manualSaveNow(); else saveOutlineNow() } catch { /* ignore */ } },
+      onSave() { try { manualSaveNow() } catch { /* ignore */ } },
     })
     if (!handle) throw new Error('rich editor unavailable')
     // 章节标题放进编辑框内部（与正文同一个滚动区，随正文一起滚动）；工具栏在其上方，是编辑框最顶部的操作区
-    if (!isFlow && typeof makeChapterTitleInput === 'function') {
+    if (!isFlow) {
       const titleInput = makeChapterTitleInput(current, { variant: 'chapter', focusKey: 'chapter-title' })
       if (titleInput) {
         mountEl.insertBefore(titleInput, mountEl.firstChild)
@@ -542,11 +536,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
       if (!note) return ''
       let plain = ''
       try {
-        if (typeof materialInsertText === 'function') plain = materialInsertText('note', note)
-        else {
-          const raw = typeof noteText === 'function' ? noteText(note) : String(note.content || '')
-          plain = typeof noteReadableText === 'function' ? noteReadableText(raw) : String(raw || '')
-        }
+        plain = materialInsertText('note', note)
       } catch { plain = '' }
       return String(plain || '').replace(/^>\s?/gm, '').replace(/\n{3,}/g, '\n\n').trim()
     }
@@ -564,14 +554,14 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
       if (pmDom) pmDom.classList.remove('is-material-drop')
       try { host.querySelectorAll('.wd-rd-cite.is-cite-drop').forEach(el => el.classList.remove('is-cite-drop')) } catch { /* ignore */ }
       // 拖进正文时清掉规划稿里残留的调序插入线
-      if (typeof boardClearMark === 'function') { try { boardClearMark() } catch { /* ignore */ } }
+      { try { boardClearMark() } catch { /* ignore */ } }
     }
     host.addEventListener('dragover', e => {
       const dm = materialDropPayload(e)
       if (!dm) return
       e.preventDefault()
       try { e.dataTransfer.dropEffect = 'copy' } catch { /* ignore */ }
-      if (typeof boardClearMark === 'function') { try { boardClearMark() } catch { /* ignore */ } }
+      { try { boardClearMark() } catch { /* ignore */ } }
       if (pmDom) pmDom.classList.add('is-material-drop')
       let coords = null
       try { coords = handle.view.posAtCoords({ left: e.clientX, top: e.clientY }) } catch { coords = null }
@@ -622,7 +612,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
             if (res === 'added') {
               if (Array.isArray(current.refKeys) && current.refKeys.length && !current.refKeys.includes(key)) current.refKeys = [...current.refKeys, key]
               scheduleSave()
-              if (typeof hydrateRichMedia === 'function' && handle && handle.view) { try { hydrateRichMedia(handle.view.dom) } catch { /* ignore */ } }
+              if (handle && handle.view) { try { hydrateRichMedia(handle.view.dom) } catch { /* ignore */ } }
               try { handle.focus() } catch { /* ignore */ }
               try { S.transient.dragMaterial = null } catch { /* ignore */ }
               return
@@ -634,7 +624,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
           current.refKeys = [...current.refKeys, key]
         }
         scheduleSave()
-        if (typeof refreshRichCitationsInDom === 'function') refreshRichCitationsInDom()
+        refreshRichCitationsInDom()
         try { handle.focus() } catch { /* ignore */ }
       } else if (kind === 'note') {
         const pidAtDrop = S.data.project && S.data.project.id
@@ -645,7 +635,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
           const plain = noteDropText(fullNote)
           if (!plain) { toast('这条笔记没有可插入的文字', 'warn'); return }
           // 批次 11：含 Zotero 截图占位的笔记由异步助手按需固化截图并替换为真实图片块；返回 false 时继续走下面的纯文字插入
-          if (typeof noteDropWithZoteroShots === 'function' && noteDropWithZoteroShots(handle, fullNote, plain, pos, pmDom)) return
+          if (noteDropWithZoteroShots(handle, fullNote, plain, pos, pmDom)) return
           // 笔记拖入正文只插入纯净文字（不带 > 引用符号 / 摘录标签），整条笔记多行按普通段落插入
           if (!insertRichEditorPlainText(handle, plain, pos)) { toast('插入笔记全文失败', 'err'); return }
           scheduleSave()
@@ -660,7 +650,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
           finishNoteInsert(note)
         } else {
           // 项目笔记列表只带 120 字预览：拖入正文时先按需取回整条笔记全文，再插到刚才的落点
-          const pending = typeof ensureNoteFull === 'function' ? ensureNoteFull(id) : Promise.resolve(null)
+          const pending = ensureNoteFull(id)
           Promise.resolve(pending).then(got => {
             const full = got || (S.data.notes || []).find(n => n.id === id)
             if (!full || full.content === undefined) { toast('读取笔记全文失败', 'err'); return }
@@ -680,14 +670,14 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
       lastCommentListSig: commentsOf(current).map(c => `${c.id}:${Number(c.marker) || 0}`).join('|'),
       lastCiteSig: richDraftCiteSig(current.draft),
     }
-    richChapterEditors.set(cid, entry)
+    S.transient.richChapterEditors.set(cid, entry)
     // 点击正文末尾下方 / 宿主空白区：聚焦到当前文档末尾（不新建段落）
     if (host && typeof host.addEventListener === 'function' && !host._wdBlankClickBound) {
       host._wdBlankClickBound = true
       host.addEventListener('mousedown', e => {
         if (!e || e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
         if (e.target !== host) return
-        const cur = richChapterEditors.get(cid)
+        const cur = S.transient.richChapterEditors.get(cid)
         if (!cur || !cur.handle || typeof cur.handle.focusEnd !== 'function') return
         try { e.preventDefault() } catch { /* ignore */ }
         cur.handle.focusEnd()
@@ -695,7 +685,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
     }
     handle.view.dom.addEventListener('click', e => {
       const cite = e.target && e.target.closest ? e.target.closest('.wd-rd-cite[data-cite-key]') : null
-      if (cite && typeof activateCitationReference === 'function') {
+      if (cite) {
         const rawKey = cite.getAttribute('data-cite-key') || ''
         const prefix = cite.getAttribute('data-cite-prefix') || ''
         const suffix = cite.getAttribute('data-cite-suffix') || ''
@@ -704,7 +694,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
         if (pos >= 0) {
           if (host.isConnected) openRichReferencePicker(cite, handle, current, { pos, key: rawKey, prefix, suffix, locator })
           else setTimeout(() => {
-            const entry = richChapterEditors.get(cid)
+            const entry = S.transient.richChapterEditors.get(cid)
             if (!entry || !entry.handle || !entry.host) return
             const again = Array.from(entry.host.querySelectorAll('.wd-rd-cite[data-cite-key]')).find(el => el.getAttribute('data-cite-key') === rawKey)
             if (!again) return
@@ -756,8 +746,8 @@ function scheduleRichSubtreeMount(chapter, host) {
       ariaLabel: `${nodeTitle(chapter, 0)} 正文`,
       focusKey: 'draft:' + chapter.id,
       onChange() {
-        if (typeof refreshDraftMeta === 'function') { try { refreshDraftMeta() } catch { /* ignore */ } }
-        if (typeof refreshChapterCommitButton === 'function') { try { refreshChapterCommitButton(chapter) } catch { /* ignore */ } }
+        { try { refreshDraftMeta() } catch { /* ignore */ } }
+        { try { refreshChapterCommitButton(chapter) } catch { /* ignore */ } }
       },
     })
   }, 0)
@@ -765,11 +755,11 @@ function scheduleRichSubtreeMount(chapter, host) {
 
 /** 章节聚合视图里当前激活的子树编辑器（顶行历史按钮、选区浮条用）。 */
 function activeChapterSubtreeEntry(rootNode) {
-  if (!activeRichBodyId) return null
-  const entry = richChapterEditors.get(activeRichBodyId)
+  if (!S.transient.activeRichBodyId) return null
+  const entry = S.transient.richChapterEditors.get(S.transient.activeRichBodyId)
   if (!entry || entry.mode !== 'subtree' || !entry.handle || !entry.handle.view) return null
-  if (rootNode && rootNode.id !== activeRichBodyId) {
-    const hit = findChapter([rootNode], activeRichBodyId)
+  if (rootNode && rootNode.id !== S.transient.activeRichBodyId) {
+    const hit = findChapter([rootNode], S.transient.activeRichBodyId)
     if (!hit) return null
   }
   const dom = entry.handle.view.dom
@@ -780,12 +770,12 @@ function activeChapterSubtreeEntry(rootNode) {
 /** 右栏材料（文献 / 笔记）插入时，找到当前正在编辑的富文本句柄；找不到则退回旧 draft 文本面。 */
 function richHandleForMaterial(chapter) {
   if (!chapter) return null
-  const direct = richChapterEditors.get(chapter.id)
+  const direct = S.transient.richChapterEditors.get(chapter.id)
   if (direct && direct.mode !== 'subtree' && direct.mode !== 'body' && direct.handle && direct.handle.view) {
     const dom = direct.handle.view.dom
     if (!dom || dom.isConnected !== false) return direct.handle
   }
-  const active = typeof activeRichBodyEntry === 'function' ? activeRichBodyEntry() : null
+  const active = activeRichBodyEntry()
   if (active && active.handle && active.handle.view) {
     if (chapter.children && chapter.children.length) {
       if (findChapter([chapter], (active.chapter && active.chapter.id) || '')) return active.handle
@@ -798,10 +788,10 @@ function richHandleForMaterial(chapter) {
     if (!dom || dom.isConnected !== false) return direct.handle
   }
   if (chapter.children && chapter.children.length) {
-    const sub = typeof activeChapterSubtreeEntry === 'function' ? activeChapterSubtreeEntry(chapter) : null
+    const sub = activeChapterSubtreeEntry(chapter)
     if (sub && sub.handle && sub.handle.view) return sub.handle
     for (const x of flatten([chapter])) {
-      const e = richChapterEditors.get(x.node.id)
+      const e = S.transient.richChapterEditors.get(x.node.id)
       if (e && e.mode === 'subtree' && e.handle && e.handle.view) return e.handle
     }
   }
@@ -812,9 +802,9 @@ function richHandleForMaterial(chapter) {
 /** 全文左栏跳转到某一节后，把焦点交给那一节的富文本编辑器（尚未挂载完则稍等重试一次）。 */
 function focusRichBodyEditor(chapterId) {
   if (!chapterId) return false
-  const entry = richChapterEditors.get(chapterId)
+  const entry = S.transient.richChapterEditors.get(chapterId)
   if (entry && entry.mode === 'body' && entry.handle && entry.handle.view) {
-    activeRichBodyId = chapterId
+    S.transient.activeRichBodyId = chapterId
     paintUnifiedBodyRichToolbar()
     try { entry.handle.focus() } catch { /* ignore */ }
     return true
@@ -829,8 +819,8 @@ function scheduleRichBodyMount(chapter, host) {
       mode: 'body',
       ariaLabel: `${nodeTitle(chapter, 0)} 正文`,
       focusKey: 'draft:' + chapter.id,
-      onChange() { if (typeof refreshBodyMeta === 'function') refreshBodyMeta(chapter.id) },
-      onFocus() { if (typeof bodyActivate === 'function') bodyActivate(chapter.id) },
+      onChange() { refreshBodyMeta(chapter.id) },
+      onFocus() { bodyActivate(chapter.id) },
     })
   }, 0)
 }
@@ -841,5 +831,5 @@ function onRichCiteClick(e) {
   const t = e.target
   const cite = t && t.closest ? t.closest('.wd-rd-cite[data-cite-key]') : null
   if (!cite || cite.closest('.wd-rich-pm') || cite.closest('.wd-rich-ref-pop') || cite.closest('.wd-comment-cite-pop')) return
-  if (typeof activateCitationReference === 'function') activateCitationReference(cite.getAttribute('data-cite-key'))
+  activateCitationReference(cite.getAttribute('data-cite-key'))
 }

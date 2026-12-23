@@ -128,7 +128,7 @@
       box.innerHTML = ''
       if (doc && typeof doc === 'object' && !richDocIsEmpty(doc)) {
         const html = richDocToDisplayHtml(doc)
-        if (html.trim()) { box.innerHTML = html; if (typeof hydrateRichMedia === 'function') hydrateRichMedia(box); else if (typeof hydrateRichMath === 'function') hydrateRichMath(box); return }
+        if (html.trim()) { box.innerHTML = html; hydrateRichMedia(box); return }
       }
       const raw = String(content == null ? '' : content)
       if (!raw.trim()) { box.appendChild(h('div', { class: 'wd-note-empty' }, '（这条笔记没有正文）')); return }

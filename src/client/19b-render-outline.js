@@ -15,7 +15,7 @@
     /** 大纲重绘：写作页只重画大纲栏，② 大纲重画整个素材分区（三栏共享选中项与投放目标）。 */
     function outlineRerender() {
       if (S.ui.mode === 'library') {
-        if (typeof libListRefresh === 'function' && libListRefresh) { libListRefresh(); return }
+        if (S.transient.libListRefresh) { S.transient.libListRefresh(); return }
         render()
         return
       }
@@ -24,7 +24,7 @@
 
     /** 大纲里选中一个节点：写作页选中章节，整理页同时记为「已显式点选」。 */
     function outlinePick(chapterId, keepFocus) {
-      if (S.ui.mode === 'library' && typeof boardSelectChapter === 'function') {
+      if (S.ui.mode === 'library') {
         boardSelectChapter(chapterId)
         if (keepFocus) setTimeout(focusOutlineRow, 20)
         return
@@ -34,7 +34,7 @@
 
     /** ↑↓：按大纲顺序切换选中节点（两种视图共用同一套顺序与折叠展开规则）。 */
     function outlinePickAdjacent(dir) {
-      if (S.ui.mode === 'library' && typeof boardSelectChapter === 'function') {
+      if (S.ui.mode === 'library') {
         const flat = flatten(S.data.outline)
         if (!flat.length) return
         const i = flat.findIndex(x => x.node.id === S.ui.selectedChapterId)
@@ -46,11 +46,11 @@
         setTimeout(focusOutlineRow, 20)
         return
       }
-      if (S.ui.mode === 'body' && typeof bodyJumpTo === 'function') {
+      if (S.ui.mode === 'body') {
         // 全文页：↑↓ 沿大纲顺序跳到上一节 / 下一节（与 ③ 同一份大纲顺序与折叠规则）
         const flatB = flatten(S.data.outline)
         if (!flatB.length) return
-        const cur = (typeof bodyActiveId === 'function' && bodyActiveId()) || S.ui.selectedChapterId
+        const cur = (bodyActiveId()) || S.ui.selectedChapterId
         const iB = flatB.findIndex(x => x.node.id === cur)
         const jB = iB < 0 ? 0 : Math.min(flatB.length - 1, Math.max(0, iB + dir))
         if (flatB[jB].node.id !== cur) bodyJumpTo(flatB[jB].node.id)
@@ -62,18 +62,17 @@
     /** Enter / 双击：章节页聚焦编辑面，整理页打开 ③ 章节写这一章，全文页跳到这一节。 */
     function outlineOpenNode(node, variant) {
       if (variant === 'organize') {
-        if (typeof boardOpenChapter === 'function') boardOpenChapter(node)
+        boardOpenChapter(node)
         return
       }
       if (variant === 'body') {
-        if (typeof bodyJumpTo === 'function') bodyJumpTo(node.id)
+        bodyJumpTo(node.id)
         return
       }
       setTimeout(focusSelectedChapter, 20)
     }
 
     /** 上一次点在章节标题上的时间：用于手动识别「双击标题」（首击可能触发重绘换掉 DOM，浏览器原生 dblclick 会丢）。 */
-    let outlineLastTitleClick = null
 
     /** 行内就地重命名：把标题临时换成输入框，Enter / 失焦提交，Esc 取消。 */
     function beginOutlineRename(row, titleEl, node) {
@@ -144,7 +143,7 @@
     function outlineNodeMenuItems(row, titleEl, node, canAddChild, flatIdx, flatAll, variant = 'write') {
       const openDraft = variant !== 'write'
         ? [
-            { icon: 'pen', label: '去 ③ 章节写这一节', hint: '起草工位', onClick: () => { if (typeof boardOpenChapter === 'function') boardOpenChapter(node) } },
+            { icon: 'pen', label: '去 ③ 章节写这一节', hint: '起草工位', onClick: () => { boardOpenChapter(node) } },
             { divider: true },
           ]
         : []
@@ -174,7 +173,7 @@
         // 整理页的「选中」以 orgPicked 为准（与 orgChapterId 一致）：只是从别的页切过来、没显式点过时不高亮；
         // 全文页的「选中」= 当前聚焦的那一节（随滚动 / 点击变化）
         const active = isBody
-          ? (typeof bodyActiveId === 'function' && bodyActiveId() === node.id)
+          ? (bodyActiveId() === node.id)
           : S.ui.selectedChapterId === node.id && (!isOrg || S.ui.orgPicked)
         const hasKids = node.children && node.children.length > 0
         const collapsed = !!S.ui.collapsed[node.id]
@@ -208,15 +207,15 @@
             const t = e && e.target
             const onTitle = !!(t && typeof t.closest === 'function' && t.closest('.wd-node-title, .wd-node-num'))
             const now = Date.now()
-            if (onTitle && outlineLastTitleClick && outlineLastTitleClick.id === node.id && now - outlineLastTitleClick.t < 650) {
-              outlineLastTitleClick = null
+            if (onTitle && S.transient.outlineLastTitleClick && S.transient.outlineLastTitleClick.id === node.id && now - S.transient.outlineLastTitleClick.t < 650) {
+              S.transient.outlineLastTitleClick = null
               e.preventDefault(); e.stopPropagation()
               beginOutlineRename(row, titleEl, node)
               return
             }
-            outlineLastTitleClick = onTitle ? { id: node.id, t: now } : null
+            S.transient.outlineLastTitleClick = onTitle ? { id: node.id, t: now } : null
             if (isBody) {
-              if (typeof bodyJumpTo === 'function') bodyJumpTo(node.id)
+              bodyJumpTo(node.id)
               return
             }
             outlinePick(node.id, true)
@@ -271,12 +270,12 @@
           }, ic('more', 13)),
         )
         // 整理页：这一行同时是笔记的投放目标（拖笔记到这里 = 挂到这一章；中栏拖来 = 改挂）
-        if (isOrg && typeof boardDropTarget === 'function') boardDropTarget(row, node.id)
+        if (isOrg) boardDropTarget(row, node.id)
         return h('div', null, row, hasKids && !collapsed ? renderOutlineTree(node.children, depth + 1, nums, childOpts) : null)
       }))
     }
 
-    /** 大纲树主体（可由 refreshRegion('outline') / libListRefresh 就地重绘）。 */
+    /** 大纲树主体（可由 refreshRegion('outline') / S.transient.libListRefresh 就地重绘）。 */
     function buildOutlineTreeRegion(variant = 'write') {
       return S.data.outline.length
         ? renderOutlineTree(S.data.outline, 0, null, { variant })
@@ -287,7 +286,7 @@
     function renderOutlineHead(variant = 'write') {
       const isOrg = variant === 'organize'
       const selId = S.ui.mode === 'library'
-        ? (typeof orgChapterId === 'function' ? orgChapterId() : null)
+        ? (orgChapterId())
         : S.ui.selectedChapterId
       const hit = selId ? findChapter(S.data.outline || [], selId) : null
       const canChild = !!hit && hit.depth + 1 < OUTLINE_MAX_DEPTH
@@ -300,7 +299,7 @@
       items.push({ icon: 'plus', label: hit ? '在末尾新建一级章' : '新建一级章节', onClick: () => addChapter(null) })
       items.push({ icon: 'upload', label: '导入大纲（Markdown）', onClick: openImportOutlineModal })
       items.push({ icon: 'upload', label: '导入完整稿件（Word / Markdown）', onClick: openImportManuscriptModal })
-      const issues = typeof clientIssues === 'function' ? clientIssues() : { total: 0 }
+      const issues = clientIssues()
       return h('div', { class: 'wd-pane-head wd-org-head' },
         h('span', { class: 'wd-pane-title wd-outline-title wd-org-head-t' }, '章节大纲'),
         h('span', { class: 'grow' }),
@@ -352,7 +351,7 @@
 
     function focusSelectedChapter() {
       if (!S.ui.selectedChapterId) return
-      if (typeof focusPaperInput === 'function') focusPaperInput()
+      focusPaperInput()
     }
 
     function focusOutlineRow() {

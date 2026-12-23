@@ -113,39 +113,37 @@
 
     function newChapter(title = '新章节') {
       // #8 应用设置：新建章节默认目标字数（0 = 不预设）
-      const defTarget = typeof appPref === 'function' ? Math.max(0, Math.round(Number(appPref('defaultChapterTarget', 0)) || 0)) : 0
+      const defTarget = Math.max(0, Math.round(Number(appPref('defaultChapterTarget', 0)) || 0))
       return { id: 'c_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), title, requirement: '', gist: '', plan: '', targetWords: defTarget, draft: '', noteIds: [], fileIds: [], refKeys: [], storyboard: [], children: [] }
     }
 
     /* 章节字数缓存：按章节 id + draft 字符串引用命中。输入时 draft 会被换成新字符串，
        旧缓存自动失效；其它没变的章节不必每次在全文章节列表 / 全稿统计里重扫 500k 字。 */
-    const wordCountCache = new Map()
     function chapterWords(node) {
       if (!node || typeof node !== 'object') return 0
       const text = typeof node.draft === 'string' ? node.draft : String(node.draft || '')
       const id = node.id
       if (id) {
-        const hit = wordCountCache.get(id)
+        const hit = S.cache.wordCountCache.get(id)
         if (hit && hit.src === text) return hit.words
         const words = countWords(text)
-        wordCountCache.set(id, { src: text, words })
+        S.cache.wordCountCache.set(id, { src: text, words })
         return words
       }
       return countWords(text)
     }
-    function clearWordCountCache() { wordCountCache.clear(); draftHashCache.clear() }
+    function clearWordCountCache() { S.cache.wordCountCache.clear(); S.cache.draftHashCache.clear() }
 
     /* 正文指纹缓存：和字数缓存同策略（按章节 id + draft 字符串引用命中），
        提交状态比较时不必对 50 万字每次都重算哈希。 */
-    const draftHashCache = new Map()
     function chapterHash(node) {
       if (!node || typeof node !== 'object') return draftFingerprint('')
       const text = typeof node.draft === 'string' ? node.draft : String(node.draft || '')
       if (node.id) {
-        const hit = draftHashCache.get(node.id)
+        const hit = S.cache.draftHashCache.get(node.id)
         if (hit && hit.src === text) return hit.hash
         const hash = draftFingerprint(text)
-        draftHashCache.set(node.id, { src: text, hash })
+        S.cache.draftHashCache.set(node.id, { src: text, hash })
         return hash
       }
       return draftFingerprint(text)

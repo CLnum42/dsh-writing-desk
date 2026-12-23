@@ -57,9 +57,9 @@
             body.format = 'md'
           }
           const r = await api(`/projects/${S.data.project.id}/manuscript/import`, { method: 'POST', body })
-          S.data.outline = Array.isArray(r.chapters) ? r.chapters : []
-          try { if (typeof clearWordCountCache === 'function') clearWordCountCache() } catch { /* ignore */ }
-          try { if (typeof markOutlineSynced === 'function') markOutlineSynced() } catch { /* ignore */ }
+          setOutlineData(Array.isArray(r.chapters) ? r.chapters : [])
+          try { clearWordCountCache() } catch { /* ignore */ }
+          try { markOutlineSynced() } catch { /* ignore */ }
           if (typeof r.revision === 'number') S.data.outlineRevision = r.revision
           try { setSaveState('saved') } catch { /* ignore */ }
           closeModal(true)

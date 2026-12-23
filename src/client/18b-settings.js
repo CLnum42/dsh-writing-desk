@@ -26,7 +26,7 @@
               : (entry.error || '')
       return h('div', { class: 'wd-git-logline' },
         h('span', { class: 't' }, fmtTime(entry.at) || ''),
-        h('span', { class: 'k' + (entry.kind === 'push' && entry.ok === false || entry.kind === 'error' ? ' is-err' : '') }, kindLabel),
+        h('span', { class: 'k' + (entry.kind === 'push' && (entry.ok === false || entry.kind === 'error') ? ' is-err' : '') }, kindLabel),
         h('span', { class: 'm' }, main),
       )
     }
@@ -104,7 +104,6 @@
       'export.openAfter': 'exportOpenAfter',
     }
     const SETTINGS_PROJECT_PANELS = { 'project-info': 1, 'style-profile': 1, terminology: 1, 'project-ai': 1 }
-    let lastSettingsPanel = ''
     /** 设置搜索索引：面板 + 行标签 / 关键词（小写匹配用中文原串）。 */
     const SETTINGS_SEARCH_ENTRIES = [
       { panel: 'appearance', label: '界面语言', text: '语言 English 中文 界面语言 language', key: 'appearance.language' },
@@ -182,47 +181,42 @@
     }
 
     // 设置面板先开，慢状态后台刷新：缓存用于首帧，Promise 只用来合并并发刷新。
-    let settingsGitCache = null
-    let settingsDataCache = null
-    let settingsGitErrorCache = ''
-    let settingsMetaUI = null
-    let settingsMetaPending = null
 
     function scheduleSettingsMetaWarm() {
-      if (settingsMetaPending) return settingsMetaPending
-      settingsMetaPending = new Promise(resolve => {
+      if (S.transient.settingsMetaPending) return S.transient.settingsMetaPending
+      S.transient.settingsMetaPending = new Promise(resolve => {
         const run = async () => {
           const [gr, dr] = await Promise.allSettled([api('/git/status'), api('/data/status')])
           const git = gr.status === 'fulfilled' ? gr.value : null
           const data = dr.status === 'fulfilled' ? dr.value : null
           const err = gr.status === 'rejected' ? ((gr.reason && gr.reason.message) || '读取 Git 状态失败') : ''
-          if (git) { settingsGitCache = git; settingsGitErrorCache = '' }
-          else if (err) settingsGitErrorCache = err
-          if (data) settingsDataCache = data
-          if (settingsMetaUI) { try { settingsMetaUI(git, data, err, false) } catch { /* ignore */ } }
+          if (git) { S.cache.settingsGitCache = git; S.cache.settingsGitErrorCache = '' }
+          else if (err) S.cache.settingsGitErrorCache = err
+          if (data) S.cache.settingsDataCache = data
+          if (S.transient.settingsMetaUI) { try { S.transient.settingsMetaUI(git, data, err, false) } catch { /* ignore */ } }
           if (!(S.data.models && S.data.models.length)) {
             try {
               const mr = await api('/models', { timeout: 8000 })
-              const list = typeof normalizeModels === 'function' ? normalizeModels(mr && mr.models) : ((mr && mr.models) || [])
+              const list = normalizeModels(mr && mr.models)
               if (list.length) {
                 S.data.models = list
-                if (settingsMetaUI) { try { settingsMetaUI(null, null, '', true) } catch { /* ignore */ } }
+                if (S.transient.settingsMetaUI) { try { S.transient.settingsMetaUI(null, null, '', true) } catch { /* ignore */ } }
               }
             } catch { /* 模型列表读取失败时仍可填写偏好 */ }
           }
-          settingsMetaPending = null
+          S.transient.settingsMetaPending = null
           resolve()
         }
-        const start = () => { run().catch(() => { settingsMetaPending = null; resolve() }) }
+        const start = () => { run().catch(() => { S.transient.settingsMetaPending = null; resolve() }) }
         // 先让浏览器画出一帧（模态框即时可见），再读可能较慢的 Git / 数据状态。
         if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { setTimeout(start, 0) })
         else setTimeout(start, 0)
       })
-      return settingsMetaPending
+      return S.transient.settingsMetaPending
     }
 
     function openSettingsPanel(tab, opts) {
-      showSettingsPanel(settingsGitCache, settingsDataCache, tab, settingsGitErrorCache, opts || null)
+      showSettingsPanel(S.cache.settingsGitCache, S.cache.settingsDataCache, tab, S.cache.settingsGitErrorCache, opts || null)
       scheduleSettingsMetaWarm()
     }
 
@@ -230,10 +224,10 @@
       let git = initialGit || null
       let data = initialData || {}
       let gitError = initialGitError || ''
-      let panel = settingsNormalizePanel(initialTab) || lastSettingsPanel || 'appearance'
+      let panel = settingsNormalizePanel(initialTab) || S.ui.lastSettingsPanel || 'appearance'
       if (!S.data.project && SETTINGS_PROJECT_PANELS[panel]) panel = 'appearance'
       if (!SETTINGS_PANEL_LABELS[panel]) panel = 'appearance'
-      lastSettingsPanel = panel
+      S.ui.lastSettingsPanel = panel
       let repoName = 'writing-desk-data'
       let remoteDraft = git && git.remoteUrl ? git.remoteUrl : ''
       let branchDraft = git && git.branch ? git.branch : 'main'
@@ -251,7 +245,7 @@
 
       function setStatus(text, cls) {
         if (!statusEl) return
-        statusEl.textContent = typeof translateText === 'function' ? translateText(text || '所有更改自动保存') : (text || '所有更改自动保存')
+        statusEl.textContent = translateText(text || '所有更改自动保存')
         statusEl.className = 'wd-set-status' + (cls ? ' ' + cls : '')
         clearTimeout(statusTimer)
         if (!cls || cls === 'wd-ok-text') {
@@ -290,25 +284,25 @@
       function applyPrefSideEffect(key, val) {
         if (key === 'paperTheme') {
           S.ui.paperTheme = val
-          if (typeof applyAppearance === 'function') applyAppearance()
-          if (typeof applyHostTheme === 'function') applyHostTheme()
+          applyAppearance()
+          applyHostTheme()
         } else if (key === 'uiLanguage') {
           setUiLanguage(val)
-          if (typeof render === 'function') render()
+          render()
         } else if (key === 'firstLineIndent' || key === 'paperGrain') {
           S.ui[key] = val !== false
-          if (typeof applyAppearance === 'function') applyAppearance()
+          applyAppearance()
         } else if (key === 'uiDensity') {
-          if (typeof applyDensityDom === 'function') applyDensityDom()
+          applyDensityDom()
         } else if (key === 'shellOverlay') {
-          if (typeof setShellOverlay === 'function') setShellOverlay(val !== false)
+          setShellOverlay(val !== false)
         } else if (key === 'focusTypewriter' || key === 'focusDim') {
-          if (typeof focusInvalidatePrefsCache === 'function') focusInvalidatePrefsCache()
-          if (typeof syncFocusDock === 'function') { try { syncFocusDock() } catch { /* ignore */ } }
+          focusInvalidatePrefsCache()
+          { try { syncFocusDock() } catch { /* ignore */ } }
         } else if (key === 'defaultStylePreset' || key === 'lintRules' || key === 'lintIgnoreWords') {
-          if (typeof textLintReset === 'function') textLintReset()
+          textLintReset()
         } else if (key === 'assistantWorkspaceV2') {
-          if (typeof assistantV2PrefChanged === 'function') assistantV2PrefChanged(val === true)
+          assistantV2PrefChanged(val === true)
         } else if (key === 'aiTone' || key === 'aiTerminology' || key === 'aiRetainChats') {
           api('/data/settings', { method: 'PATCH', body: { aiTone: appPref('aiTone', ''), aiTerminology: appPref('aiTerminology', ''), aiRetainChats: appPref('aiRetainChats', true) } }).catch(() => {})
         }
@@ -428,9 +422,9 @@
           const r = await api('/data/settings', { method: 'PATCH', body: patch })
           if (r && r.settings) data = { ...data, settings: r.settings }
           try { data = await api('/data/status') } catch { /* keep old */ }
-          settingsDataCache = data
+          S.cache.settingsDataCache = data
           noteSaved(okMsg || '已保存')
-          if (typeof refreshBackupHealth === 'function') { try { refreshBackupHealth() } catch { /* ignore */ } }
+          { try { refreshBackupHealth() } catch { /* ignore */ } }
           return true
         } catch (e) {
           setStatus((e && e.message) || '保存失败', 'wd-err-text')
@@ -441,7 +435,7 @@
       async function reloadGit(statusText, cls) {
         try { git = await api('/git/status'); gitError = '' } catch (e) { gitError = e.message || '读取 Git 状态失败' }
         if (git) {
-          settingsGitCache = git
+          S.cache.settingsGitCache = git
           remoteDraft = git.remoteUrl || ''
           branchDraft = git.branch || 'main'
           autoPushDraft = git.autoPush !== false
@@ -455,16 +449,16 @@
         try { git = await api('/git/status'); gitError = '' } catch (e) { gitError = e.message || '读取 Git 状态失败' }
         try { data = await api('/data/status') } catch { /* keep old */ }
         if (git) {
-          settingsGitCache = git
+          S.cache.settingsGitCache = git
           remoteDraft = git.remoteUrl || ''
           branchDraft = git.branch || 'main'
           autoPushDraft = git.autoPush !== false
           includeFilesDraft = git.includeFiles !== false
         }
-        if (data) settingsDataCache = data
+        if (data) S.cache.settingsDataCache = data
         renderPanel()
         if (statusText) setStatus(statusText, cls)
-        if (typeof refreshBackupHealth === 'function') refreshBackupHealth()
+        refreshBackupHealth()
       }
 
       async function doSyncNow(btn) {
@@ -474,13 +468,13 @@
           const r = await api('/git/sync', { method: 'POST', body: {} })
           if (r.status) git = r.status
           else { try { git = await api('/git/status') } catch { /* ignore */ } }
-          if (git) settingsGitCache = git
+          if (git) S.cache.settingsGitCache = git
           renderPanel()
           const msg = gitSyncMessage(r)
           setStatus(msg + (r.warning ? `；${r.warning}` : ''), r.ok ? (r.warning ? 'wd-warn-text' : 'wd-ok-text') : 'wd-err-text')
           if (r.ok) toast(r.committed ? (r.pushed ? '已提交并推送到 GitHub' : '已提交到本地（自动推送已关闭）') : '没有新的改动需要提交')
           else toast(msg, 'err')
-          if (typeof refreshBackupHealth === 'function') refreshBackupHealth()
+          refreshBackupHealth()
         } catch (e) {
           setStatus(e.message || '同步失败', 'wd-err-text')
           toast(e.message || '同步失败', 'err')
@@ -499,9 +493,9 @@
         langSel.value = langCur
         langSel.addEventListener('change', () => {
           setUiLanguage(langSel.value)
-          if (typeof render === 'function') render()
+          render()
           try { closeModal(true) } catch { /* ignore */ }
-          if (typeof openSettingsPanel === 'function') openSettingsPanel('appearance', { focusRow: 'appearance.language' })
+          openSettingsPanel('appearance', { focusRow: 'appearance.language' })
         })
         frag.appendChild(sec(tr('界面语言'), [
           row(tr('界面语言'), '', langSel, 'appearance.language'),
@@ -553,7 +547,7 @@
             [['comfortable', '舒适', '默认间距与控件高度'], ['compact', '紧凑', '收紧界面间距，同屏信息更多（不改纸面排版与导出）']].map(([k, label, hint]) => h('button', {
               class: 'wd-density-opt' + (densityCur === k ? ' is-active' : ''), type: 'button', role: 'radio',
               'aria-checked': String(densityCur === k), dataset: { lookDensity: k },
-              onClick: () => { if (typeof setUiDensity === 'function') setUiDensity(k); renderPanel() },
+              onClick: () => { setUiDensity(k); renderPanel() },
             }, h('b', null, label), h('span', null, hint))),
           ),
         ]))
@@ -587,8 +581,7 @@
         const shellCk = sw(appPref('shellOverlay', true) !== false, { appShellOverlayCk: '1' }, '自动收起 DSH 侧栏')
         shellCk.addEventListener('change', () => {
           const on = !!shellCk.checked
-          if (typeof setShellOverlay === 'function') setShellOverlay(on)
-          else { saveAppPrefs({ shellOverlay: on }); S.ui.shellOverlay = on; if (typeof applyShellOverlayDom === 'function') applyShellOverlayDom() }
+          setShellOverlay(on)
           noteSaved('写作习惯已保存')
         })
 
@@ -624,8 +617,8 @@
         const twCk = sw(appPref('focusTypewriter', false) === true, { appFocusTypewriterCk: '1' }, '默认开启居中滚动（打字机）')
         const dimCk = sw(appPref('focusDim', true) !== false, { appFocusDimCk: '1' }, '默认开启弱化其他段')
         const afterFocus = () => {
-          if (typeof focusInvalidatePrefsCache === 'function') focusInvalidatePrefsCache()
-          if (typeof syncFocusDock === 'function') { try { syncFocusDock() } catch { /* ignore */ } }
+          focusInvalidatePrefsCache()
+          { try { syncFocusDock() } catch { /* ignore */ } }
           noteSaved('专注模式默认已保存')
         }
         twCk.addEventListener('change', () => { saveAppPrefs({ focusTypewriter: !!twCk.checked }); afterFocus() })
@@ -661,7 +654,7 @@
           const next = {}
           for (const key of ['terminology', 'punctuation', 'typo']) next[key] = ruleCks[key] ? !!ruleCks[key].checked : true
           saveAppPrefs({ lintRules: next })
-          if (typeof textLintReset === 'function') textLintReset()
+          textLintReset()
           noteSaved('规范与检查设置已保存')
         }
         const mkRule = (key, label, tip) => {
@@ -676,7 +669,7 @@
         wireText(ignoreIn, v => {
           const words = String(v || '').split(/\n|[,，;；]/).map(x => x.trim()).filter(Boolean).slice(0, 200)
           saveAppPrefs({ lintIgnoreWords: words })
-          if (typeof textLintReset === 'function') textLintReset()
+          textLintReset()
           noteSaved('规范与检查设置已保存')
           return true
         })
@@ -780,7 +773,7 @@
         })
         assistantV2Ck.addEventListener('change', () => {
           saveAppPrefs({ assistantWorkspaceV2: !!assistantV2Ck.checked })
-          try { if (typeof assistantV2PrefChanged === 'function') assistantV2PrefChanged(!!assistantV2Ck.checked) } catch { /* ignore */ }
+          try { assistantV2PrefChanged(!!assistantV2Ck.checked) } catch { /* ignore */ }
           noteSaved('助手工作区设置已保存')
         })
 
@@ -791,7 +784,7 @@
         ]))
         frag.appendChild(sec('任务与记录', [
           h('div', { class: 'wd-set-inline' },
-            h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { aiOpenTasks: '1' }, onClick: () => { if (typeof openAiTasksModal === 'function') openAiTasksModal() } }, ic('spark', 13), '查看 AI 任务记录…'),
+            h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { aiOpenTasks: '1' }, onClick: () => { openAiTasksModal() } }, ic('spark', 13), '查看 AI 任务记录…'),
           ),
         ]))
         if (S.data.project) {
@@ -855,7 +848,7 @@
           h('div', { class: 'wd-set-field' }, tplSel),
         ))
         frag.appendChild(h('div', { class: 'wd-set-inline' },
-          h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { appExportOpenModal: '1' }, onClick: () => { if (!S.data.project) { toast('请先打开一个写作项目', 'warn'); return } closeModal(true); if (typeof openExportModal === 'function') openExportModal({}) } }, ic('download', 13), '打开导出弹窗试用…'),
+          h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { appExportOpenModal: '1' }, onClick: () => { if (!S.data.project) { toast('请先打开一个写作项目', 'warn'); return } closeModal(true); openExportModal({}) } }, ic('download', 13), '打开导出弹窗试用…'),
         ))
         return frag
       }
@@ -882,7 +875,7 @@
               if (Array.isArray(S.data.projects)) S.data.projects = S.data.projects.map(x => x && x.id === cur.id ? { ...x, ...fresh } : x)
             }
             if (r && r.stats) S.data.stats = r.stats
-            if ((Object.prototype.hasOwnProperty.call(body, 'name') || Object.prototype.hasOwnProperty.call(body, 'subtitle')) && typeof syncProjectTitleDom === 'function') syncProjectTitleDom()
+            if ((Object.prototype.hasOwnProperty.call(body, 'name') || Object.prototype.hasOwnProperty.call(body, 'subtitle'))) syncProjectTitleDom()
             noteSaved(msg || '项目设置已保存')
             return true
           } catch (err) {
@@ -906,7 +899,7 @@
         const affIn = mkInput(meta.affiliation, '如：西南交通大学外国语学院', { projectAffiliationInput: '1' })
         wireText(affIn, v => patchProject({ meta: { affiliation: String(v || '').trim() } }, '项目设置已保存'))
         // #2 关键词 chip 输入：回车 / 逗号 / 分号 / 失焦添加，点 × 移除；底层仍存成「；」分隔字符串（与导出、现有检查兼容）
-        let kwList = (typeof metaKeywordsList === 'function' ? metaKeywordsList(meta.keywords) : String(meta.keywords || '').split(/[;；,，、]/).map(x => x.trim()).filter(Boolean))
+        let kwList = (metaKeywordsList(meta.keywords))
         const kwChips = h('div', { class: 'wd-kw-chips', dataset: { projectKeywordsChips: '1' } })
         const kwIn = mkInput('', '输入关键词后回车添加…', { projectKeywordsInput: '1' })
         kwIn.className = 'wd-input wd-kw-entry'
@@ -926,7 +919,7 @@
         }
         const addKwFromInput = () => {
           const raw = String(kwIn.value || '')
-          const pieces = (typeof metaKeywordsList === 'function' ? metaKeywordsList(raw) : raw.split(/[;；,，、]/).map(x => x.trim()).filter(Boolean))
+          const pieces = (metaKeywordsList(raw))
           let changed = false
           for (const kw of pieces) {
             if (!kw) continue
@@ -1072,20 +1065,15 @@
       /* ───────────── 当前项目 · 导出格式 / 统一用词 / AI 偏好 ───────────── */
 
       function buildStyleProfilePanel() {
-        return typeof buildStyleProfileSettingsTab === 'function'
-          ? buildStyleProfileSettingsTab()
-          : h('div', { class: 'wd-data-note' }, '导出格式组件未加载。')
+        return buildStyleProfileSettingsTab()
       }
 
       function buildTerminology() {
         const proj = S.data.project
         const frag = h('div')
-        const termCount = () => (typeof textLintTermsOfProject === 'function'
-          ? textLintTermsOfProject().length
-          : (Array.isArray(S.data.project?.terminology) ? S.data.project.terminology.length : 0))
+        const termCount = () => (textLintTermsOfProject().length)
         const countEl = h('div', { class: 'wd-set-termcount' }, `已设置 ${termCount()} 条统一写法`)
         const openBtn = h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { aiOpenTerminology: '1' }, onClick: () => {
-          if (typeof openTerminologyModal !== 'function') return
           openTerminologyModal({
             onSaved: list => {
               const n = Array.isArray(list) ? list.length : 0
@@ -1137,7 +1125,7 @@
               if (Array.isArray(S.data.projects)) S.data.projects = S.data.projects.map(x => x && x.id === cur.id ? { ...x, ...fresh } : x)
             }
             noteSaved(okText || 'AI 偏好已保存')
-            if (typeof refreshRegion === 'function') { try { refreshRegion('topbar') } catch { /* ignore */ } }
+            { try { refreshRegion('topbar') } catch { /* ignore */ } }
             return true
           } catch (err) {
             setStatus((err && err.message) || '保存 AI 偏好失败', 'wd-err-text')
@@ -1155,7 +1143,7 @@
             if (!ok || !chosen) return
             S.ui.model = { provider: chosen.provider, model: chosen.model }
             saveModelPref(S.ui.model)
-            if (typeof refreshRegion === 'function') { try { refreshRegion('topbar') } catch { /* ignore */ } }
+            { try { refreshRegion('topbar') } catch { /* ignore */ } }
           })
         })
 
@@ -1200,7 +1188,7 @@
                 else if (r.created && r.created.length) setStatus(`已生成 ${r.created.length} 份自动备份` + (r.errors && r.errors.length ? `；${r.errors.length} 项失败` : ''), 'wd-ok-text')
                 else setStatus('项目内容没有变化，无需新增自动备份')
                 try { data = await api('/data/status') } catch { /* ignore */ }
-                if (typeof refreshBackupHealth === 'function') refreshBackupHealth()
+                refreshBackupHealth()
               } catch (err) { setStatus((err && err.message) || '自动备份失败', 'wd-err-text') }
               btn.disabled = false
             } }, ic('history', 13), '立即备份'),
@@ -1331,7 +1319,7 @@
               const bad = !!(r.sync && !r.sync.ok && !r.sync.committed && !r.sync.pushed) || !!(r.sync && r.sync.pushError)
               setStatus(sm, bad ? 'wd-err-text' : (r.sync && r.sync.warning ? 'wd-warn-text' : 'wd-ok-text'))
               toast(bad ? '配置已保存，但首次同步未成功' : 'Git 配置已保存', bad ? 'warn' : '')
-              if (typeof refreshBackupHealth === 'function') refreshBackupHealth()
+              refreshBackupHealth()
             } catch (err) {
               setStatus(err.message || '保存 Git 配置失败', 'wd-err-text')
               toast(err.message || '保存 Git 配置失败', 'err')
@@ -1512,13 +1500,13 @@
             try { await api('/data/settings', { method: 'PATCH', body: patch }); serverSynced = true } catch { serverSynced = false }
           } else serverSynced = true
         }
-        try { if (typeof setPaperTheme === 'function') setPaperTheme(clean.paperTheme) } catch { /* ignore */ }
-        try { if (typeof applyDensityDom === 'function') applyDensityDom() } catch { /* ignore */ }
-        try { if (typeof focusInvalidatePrefsCache === 'function') focusInvalidatePrefsCache() } catch { /* ignore */ }
+        try { setPaperTheme(clean.paperTheme) } catch { /* ignore */ }
+        try { applyDensityDom() } catch { /* ignore */ }
+        try { focusInvalidatePrefsCache() } catch { /* ignore */ }
         const prevShell = S.ui.shellOverlay !== false
         const nextShell = clean.shellOverlay !== false
-        if (prevShell !== nextShell && typeof setShellOverlay === 'function') { try { setShellOverlay(nextShell) } catch { /* ignore */ } }
-        else { try { if (typeof render === 'function') render() } catch { /* ignore */ } }
+        if (prevShell !== nextShell) { try { setShellOverlay(nextShell) } catch { /* ignore */ } }
+        else { try { render() } catch { /* ignore */ } }
         toast(serverSynced ? '应用设置已导入并生效' : '本机应用设置已导入（服务端设置未同步）')
       }
 
@@ -1530,11 +1518,11 @@
           app: 'writing-desk', version,
           dataDir,
           localStorageKeys: (() => { try { return Object.keys(localStorage).filter(k => k.startsWith('writing-desk:')).sort() } catch { return [] } })(),
-          appPrefs: typeof readAppPrefs === 'function' ? readAppPrefs() : null,
+          appPrefs: readAppPrefs(),
           project: S.data.project ? { id: S.data.project.id, name: S.data.project.name, docKind: S.data.project.meta && S.data.project.meta.docKind, styleProfile: !!S.data.project.styleProfile } : null,
           counts: {
             projects: (S.data.projects || []).length,
-            chapters: typeof flattenOutline === 'function' ? flattenOutline(S.data.outline || []).length : 0,
+            chapters: flattenOutline(S.data.outline || []).length,
             notes: (S.data.notes || []).length,
             files: (S.data.files || []).length,
             refs: (S.data.refs || []).length,
@@ -1598,7 +1586,7 @@
               let serverSettings = {}
               try { const st = await api('/data/status'); serverSettings = (st && st.settings) || {} } catch { /* ignore */ }
               const pack = { app: 'writing-desk', kind: 'app-settings', version: 1, exportedAt: new Date().toISOString(), appPrefs: readAppPrefs(), serverSettings }
-              if (typeof downloadBlob === 'function') downloadBlob(new Blob([JSON.stringify(pack, null, 2)], { type: 'application/json' }), 'writing-desk-app-settings.json')
+              downloadBlob(new Blob([JSON.stringify(pack, null, 2)], { type: 'application/json' }), 'writing-desk-app-settings.json')
               toast('应用设置已导出（writing-desk-app-settings.json）')
             } catch (e) { toast('导出设置失败：' + ((e && e.message) || '未知错误'), 'err') }
           } }, ic('download', 12), '导出应用设置 JSON'),
@@ -1615,7 +1603,7 @@
               S.ui.leftOpen = true; S.ui.rightOpen = true; S.ui.outlineWidth = 260; S.ui.rightWidth = 320
               noteSaved('布局偏好已重置（侧栏开关与宽度恢复默认）')
               toast('布局偏好已重置')
-              if (typeof render === 'function') { try { render() } catch { /* ignore */ } }
+              { try { render() } catch { /* ignore */ } }
             } }, ic('refresh', 12), '重置布局偏好'),
             h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { appAboutClearCache: '1' }, onClick: async () => {
               const ok = await confirmDialog({ title: '清理缓存与检索索引？', message: '会清空已缓存的笔记全文、文件文本、模型列表，以及磁盘上的检索索引缓存 derived/index/（旧版 derived/fulltext 残留目录也会顺手清掉）；不影响项目数据与正文，下次检索按需重建索引。', confirmText: '清理缓存' })
@@ -1625,7 +1613,7 @@
               try { await api('/derived', { method: 'DELETE' }) } catch { /* 索引缓存清理失败不影响客户端缓存清理 */ }
               noteSaved('缓存与检索索引已清理')
               toast('缓存与检索索引已清理')
-              if (typeof render === 'function') { try { render() } catch { /* ignore */ } }
+              { try { render() } catch { /* ignore */ } }
             } }, ic('trash', 12), '清理缓存'),
           ),
         ]))
@@ -1680,18 +1668,18 @@
           S.ui.paperTheme = patch.paperTheme
           S.ui.firstLineIndent = patch.firstLineIndent !== false
           S.ui.paperGrain = patch.paperGrain !== false
-          if (typeof applyAppearance === 'function') applyAppearance()
-          if (typeof applyHostTheme === 'function') applyHostTheme()
-          if (typeof applyDensityDom === 'function') applyDensityDom()
+          applyAppearance()
+          applyHostTheme()
+          applyDensityDom()
         }
         if (groups.writing) {
-          if (typeof focusInvalidatePrefsCache === 'function') focusInvalidatePrefsCache()
-          if (typeof syncFocusDock === 'function') { try { syncFocusDock() } catch { /* ignore */ } }
-          if (prevShell !== (patch.shellOverlay !== false) && typeof setShellOverlay === 'function') setShellOverlay(patch.shellOverlay !== false)
+          focusInvalidatePrefsCache()
+          { try { syncFocusDock() } catch { /* ignore */ } }
+          if (prevShell !== (patch.shellOverlay !== false)) setShellOverlay(patch.shellOverlay !== false)
         }
-        if (groups.checks && typeof textLintReset === 'function') textLintReset()
+        if (groups.checks) textLintReset()
         if (groups.assistant) {
-          try { if (typeof assistantV2PrefChanged === 'function') assistantV2PrefChanged(patch.assistantWorkspaceV2 === true) } catch { /* ignore */ }
+          try { assistantV2PrefChanged(patch.assistantWorkspaceV2 === true) } catch { /* ignore */ }
           patchDataSettings({ aiTone: patch.aiTone || '', aiTerminology: patch.aiTerminology || '', aiRetainChats: patch.aiRetainChats !== false }, '已恢复默认设置')
         }
         renderPanel()
@@ -1748,7 +1736,7 @@
         const next = settingsNormalizePanel(id) || 'appearance'
         if (!S.data.project && SETTINGS_PROJECT_PANELS[next]) return
         panel = next
-        lastSettingsPanel = next
+        S.ui.lastSettingsPanel = next
         searchQuery = ''
         if (searchInput) searchInput.value = ''
         renderPanel()
@@ -1832,7 +1820,7 @@
           const sscroll = h('div', { class: 'wd-settings-panel' }, buildSearchResults(sq))
           mainEl.appendChild(sscroll)
           syncNav()
-          if (typeof applyI18nDom === 'function') applyI18nDom(mainEl)
+          applyI18nDom(mainEl)
           return
         }
         mainEl.removeAttribute('data-search-results')
@@ -1849,7 +1837,7 @@
         mainEl.appendChild(scroll)
         try { scroll.scrollTop = panelScroll[panel] || 0 } catch { /* ignore */ }
         syncNav()
-        if (typeof applyI18nDom === 'function') applyI18nDom(mainEl)
+        applyI18nDom(mainEl)
       }
 
       const overlay = showModal({
@@ -1891,9 +1879,9 @@
       }
       buildNav()
       renderPanel()
-      if (typeof applyI18nDom === 'function') applyI18nDom(overlay)
+      applyI18nDom(overlay)
       if (initialOpts && initialOpts.focusRow) { try { focusSettingRow(String(initialOpts.focusRow)) } catch { /* ignore */ } }
-      settingsMetaUI = (nextGit, nextData, nextErr, modelsChanged) => {
+      S.transient.settingsMetaUI = (nextGit, nextData, nextErr, modelsChanged) => {
         if (!document.body.contains(centerEl)) return
         if (nextGit) {
           git = nextGit

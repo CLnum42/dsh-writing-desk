@@ -16,7 +16,7 @@
       if (!n) return ''
       const raw = noteText(n)
       let plain = ''
-      try { plain = typeof noteReadableText === 'function' ? noteReadableText(raw) : notePlainText(raw) } catch { plain = notePlainText(raw) }
+      try { plain = noteReadableText(raw)} catch { plain = notePlainText(raw) }
       return String(plain || '').replace(/^>\s?/gm, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
     }
 
@@ -29,10 +29,10 @@
       const refs = (S.data.refs || []).filter(r => r && r.key)
       const hasRef = !!(rawKey && refs.some(r => r.key === rawKey && r.status !== 'missing'))
       let preview = ''
-      if (hasRef && typeof formatCitationPreview === 'function') {
+      if (hasRef) {
         try {
           const styleKey = S.data.project && S.data.project.citationStyle === 'apa' ? 'apa' : 'gb7714'
-          const opts = { styleKey, refs, numbers: (typeof buildCitationNumberMap === 'function' ? buildCitationNumberMap(S.data.outline || []) : new Map()) }
+          const opts = { styleKey, refs, numbers: (buildCitationNumberMap(S.data.outline || [])) }
           preview = formatCitationPreview(rawKey, { ...opts, locator })
           // 右栏预览不显示待编号的 [?]：GB/T 项目里还没被正文引用过的文献改用作者—年份预览
           if (preview.includes('[?]')) preview = formatCitationPreview(rawKey, { ...opts, styleKey: 'apa', locator })
@@ -52,7 +52,7 @@
         const raw = String(m.content == null ? '' : m.content).trim()
         if (!raw) continue
         let text = raw
-        try { if (typeof noteReadableText === 'function') text = noteReadableText(raw) || raw } catch { /* ignore */ }
+        try { text = noteReadableText(raw) || raw } catch { /* ignore */ }
         if (text) out.push(`${role}：${text}`)
       }
       return out.join('\n\n').replace(/\n{3,}/g, '\n\n').trim()
@@ -90,7 +90,7 @@
         if (e.currentTarget && e.currentTarget.addEventListener) {
           e.currentTarget.addEventListener('dragend', () => {
             S.transient.dragMaterial = null
-            if (typeof hideMaterialDropCaret === 'function') hideMaterialDropCaret()
+            hideMaterialDropCaret()
           }, { once: true })
         }
       } catch { /* ignore */ }
@@ -102,15 +102,15 @@
       if (!hit) { toast('请先选择一个章节', 'warn'); return }
       if (kind === 'ref') { insertCitation(it.key); return }
       // 批次 11：Zotero 笔记整条插入走异步助手（截图占位按需固化替换为 figure 图片块）
-      if (kind === 'note' && isZoteroSourcedNote(it) && typeof insertNoteFullIntoChapter === 'function') {
+      if (kind === 'note' && isZoteroSourcedNote(it)) {
         insertNoteFullIntoChapter(it, { chapter: hit.node })
         return
       }
       const chapter = hit.node
       const text = materialInsertText(kind, it)
       if (!text) { toast(kind === 'note' ? '这条笔记没有可插入的文字' : '这条资料没有可插入的文件名', 'warn'); return }
-      const handle = typeof richHandleForMaterial === 'function' ? richHandleForMaterial(chapter) : null
-      if (handle && typeof insertRichEditorPlainText === 'function' && insertRichEditorPlainText(handle, text)) {
+      const handle = richHandleForMaterial(chapter)
+      if (handle && insertRichEditorPlainText(handle, text)) {
         scheduleSave()
         try { handle.focus() } catch { /* ignore */ }
         toast(kind === 'note' ? `已插入笔记全文（${text.length} 字）· ⌘Z 可撤销` : '已插入资料名称')
@@ -411,7 +411,7 @@
     /** 批量「标为已整理 / 移回收件箱」：逐条 PUT processedAt，成功后清空勾选并整体重绘笔记区。 */
     async function batchSetNotesProcessed(notes, processed) {
       if (!S.data.project || !notes.length) return
-      if (typeof flushLibDetailNote === 'function') {
+      {
         const ok = await flushLibDetailNote()
         if (!ok) { toast('当前笔记保存失败，请先处理后再标记', 'err'); return }
       }
@@ -426,7 +426,7 @@
       }
       S.transient.noteSel.clear()
       refreshChapterView()
-      if (typeof refreshRegion === 'function') refreshRegion('lib')
+      refreshRegion('lib')
       if (failed) toast(`已更新 ${ok} 条，${failed} 条失败（${lastError}）`, 'warn')
       else toast(processed ? `已标为已整理 ${ok} 条` : `已移回收件箱 ${ok} 条`)
     }
@@ -486,7 +486,7 @@
               if (btn && btn.disabled) return
               if (btn) btn.disabled = true
               try {
-                if (typeof flushLibDetailNote === 'function') {
+                {
                   const ok = await flushLibDetailNote()
                   if (!ok) { toast('当前笔记保存失败，请先处理后再打标签', 'err'); return }
                 }
@@ -509,15 +509,14 @@
                     const r = await api(`/projects/${S.data.project.id}/notes/${n.id}`, { method: 'PUT', body: { tags: next } })
                     const updated = r && r.note ? r.note : null
                     if (updated) {
-                      const idx = S.data.notes.findIndex(x => x.id === n.id)
-                      if (idx >= 0) S.data.notes[idx] = updated
+                      replaceNoteSummary(n.id, updated)
                       S.cache.noteFull[n.id] = updated
-                      if (typeof syncLibDetailNoteTags === 'function') syncLibDetailNoteTags(n.id, updated.tags || next)
+                      syncLibDetailNoteTags(n.id, updated.tags || next)
                     } else {
                       n.tags = next
                       const full = S.cache.noteFull[n.id]
                       if (full && typeof full === 'object') full.tags = next
-                      if (typeof syncLibDetailNoteTags === 'function') syncLibDetailNoteTags(n.id, next)
+                      syncLibDetailNoteTags(n.id, next)
                     }
                     changed++
                     done++
@@ -550,9 +549,9 @@
       for (const id of ids) {
         try {
           const r = await api(`/projects/${S.data.project.id}/notes/${id}`, { method: 'DELETE' })
-          S.data.notes = S.data.notes.filter(n => n.id !== id)
+          removeNoteSummary(id)
           delete S.cache.noteFull[id]
-          if (r && Array.isArray(r.chapters)) { S.data.outline = r.chapters; markOutlineSynced() }
+          if (r && Array.isArray(r.chapters)) { setOutlineData(r.chapters); markOutlineSynced() }
           if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
           done++
         } catch (e) { failed++; lastError = e && e.message ? e.message : String(e) }
@@ -587,7 +586,7 @@
           const r = await api(`/projects/${S.data.project.id}/files/${id}`, { method: 'DELETE' })
           S.data.files = S.data.files.filter(f => f.id !== id)
           delete S.cache.fileText[id]
-          if (r && Array.isArray(r.chapters)) { S.data.outline = r.chapters; markOutlineSynced() }
+          if (r && Array.isArray(r.chapters)) { setOutlineData(r.chapters); markOutlineSynced() }
           if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
           done++
         } catch (e) { failed++; lastError = e && e.message ? e.message : String(e) }
@@ -695,12 +694,12 @@
           for (const id of m.removedIds || []) removed.add(id)
         }
         if (r && r.project) S.data.project = r.project
-        if (r && Array.isArray(r.chapters)) { S.data.outline = r.chapters; markOutlineSynced() }
+        if (r && Array.isArray(r.chapters)) { setOutlineData(r.chapters); markOutlineSynced() }
         if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
         // 刷新笔记清单（合并后的笔记字段与顺序以服务端为准）
         try {
           const sum = await api(`/projects/${S.data.project.id}/notes?summary=1`)
-          if (sum && Array.isArray(sum.notes)) S.data.notes = sum.notes
+          if (sum && Array.isArray(sum.notes)) setNotesData(sum.notes)
         } catch { /* 拉清单失败时保留旧清单，下次刷新会补齐 */ }
         for (const id of [...removed, ...keepIds]) delete S.cache.noteFull[id]
         S.transient.noteSel.clear()
@@ -709,7 +708,7 @@
         if (d && d.kind === 'note' && (removed.has(d.id) || keepIds.has(d.id))) {
           const m = merged.find(x => x.keepId === d.id || (x.removedIds || []).includes(d.id))
           S.ui.libDetail = m ? { kind: 'note', id: m.keepId } : null
-          if (typeof resetLibDetail === 'function') resetLibDetail()
+          resetLibDetail()
         }
         refreshChapterView()
         const fromCount = merged.reduce((s, m) => s + (m.count || 0), 0)

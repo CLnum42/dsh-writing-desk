@@ -99,9 +99,9 @@
           aborted = true
           closeModal(true)
           toast(`已采用 AI 生成的${metaKindLabel(k)}`)
-          if (opts.reopenSettings !== false && typeof openSettingsPanel === 'function') {
+          if (opts.reopenSettings !== false) {
             try { openSettingsPanel('project-info') } catch { /* ignore */ }
-          } else if (rootEl && rootEl.querySelector('[data-region="body-checks"]') && typeof refreshRegion === 'function') {
+          } else if (rootEl && rootEl.querySelector('[data-region="body-checks"]')) {
             try { refreshRegion('body-checks') } catch { /* ignore */ }
           }
         } catch (e) {
@@ -153,7 +153,7 @@
         if (footHost) {
           footHost.innerHTML = ''
           const retry = h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { metaGenRetry: '1' }, onClick: () => { runGenerate() } }, ic('refresh', 13), result ? '重新生成' : '重试')
-          const cancel = h('button', { class: 'wd-btn', type: 'button', dataset: { metaGenCancel: '1' }, onClick: () => { aborted = true; closeModal(true); if (opts.reopenSettings !== false && typeof openSettingsPanel === 'function') { try { openSettingsPanel('project-info') } catch { /* ignore */ } } } }, '取消')
+          const cancel = h('button', { class: 'wd-btn', type: 'button', dataset: { metaGenCancel: '1' }, onClick: () => { aborted = true; closeModal(true); if (opts.reopenSettings !== false) { try { openSettingsPanel('project-info') } catch { /* ignore */ } } } }, '取消')
           const adopt = h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { metaGenApply: '1' }, disabled: !result || applying, onClick: () => { void applyResult() } }, applying ? '正在保存…' : (k === 'keywords' ? '采用关键词' : k === 'abstract' ? '采用摘要' : '采用摘要与关键词'))
           appendChildren(footHost, [retry, h('span', { class: 'grow' }), cancel, adopt])
         }
@@ -161,7 +161,7 @@
 
       footHost = h('div', { class: 'wd-meta-gen-foot' })
       paint()
-      try { if (typeof closeModal === 'function') closeModal(true) } catch { /* ignore */ }
+      try { closeModal(true) } catch { /* ignore */ }
       showModal({
         title: `AI 生成${metaKindLabel(k)}`,
         width: 640,

@@ -5,13 +5,12 @@
 
     /** ③ 章节右栏的页签：规划（默认）| 文献 | 注释（旧偏好里的 notes 统一落到 plan）。 */
     function matTabNow() {
-      const legacyAi = typeof assistantV2Enabled === 'function' && assistantV2Enabled()
+      const legacyAi = assistantV2Enabled()
       if (S.ui.matTab === 'ai' && !legacyAi) return 'ai'
       return S.ui.matTab === 'refs' ? 'refs' : S.ui.matTab === 'comments' ? 'comments' : 'plan'
     }
 
     /** 从右栏「规划」点开笔记前记下滚动位置，关闭笔记返回规划时还原。 */
-    let matPlanScrollMemo = null
 
     function chapterMaterials(chapter) {
       const notes = (chapter.noteIds || []).map(id => S.data.notes.find(n => n.id === id)).filter(Boolean)
@@ -49,7 +48,7 @@
     function openPlanNoteInDock(noteId) {
       const hit = currentDraftRoot()
       const body = rootEl && rootEl.querySelector('.wd-materials .wd-mat-body.is-plan')
-      matPlanScrollMemo = { chapterId: hit ? hit.node.id : null, top: body ? (body.scrollTop || 0) : 0 }
+      S.transient.matPlanScrollMemo = { chapterId: hit ? hit.node.id : null, top: body ? (body.scrollTop || 0) : 0 }
       if (S.ui.dockChat) { S.ui.dockChat = null; S.ui.libDetail = null }
       pinNoteToDock(noteId)
     }
@@ -59,13 +58,13 @@
       if (!chatId) return
       const hit = currentDraftRoot()
       const body = rootEl && rootEl.querySelector('.wd-materials .wd-mat-body.is-plan')
-      matPlanScrollMemo = { chapterId: hit ? hit.node.id : null, top: body ? (body.scrollTop || 0) : 0 }
-      if (typeof assistantV2YieldDockForPane === 'function') assistantV2YieldDockForPane()
+      S.transient.matPlanScrollMemo = { chapterId: hit ? hit.node.id : null, top: body ? (body.scrollTop || 0) : 0 }
+      assistantV2YieldDockForPane()
       S.ui.dockNote = null
       S.ui.dockChat = chatId
       S.ui.libDetail = { kind: 'chat', id: chatId }
       S.ui.libTab = 'chats'
-      if (S.ui.rightOpen === false) { S.ui.rightOpen = true; if (typeof panePrefs === 'object' && panePrefs) panePrefs.right = true }
+      if (S.ui.rightOpen === false) { S.ui.rightOpen = true; if (typeof S.transient.panePrefs === 'object' && S.transient.panePrefs) S.transient.panePrefs.right = true }
       saveUiPrefs()
       render()
     }
@@ -94,7 +93,7 @@
           ),
         ))
       }
-      if (typeof boardPlanQueueMount === 'function') boardPlanQueueMount(paper)
+      boardPlanQueueMount(paper)
       return out
     }
 
@@ -417,7 +416,7 @@
       const chapter = hit ? hit.node : null
       if (!chapter) return emptyState({ icon: 'rows', title: '在左侧大纲选择一个章节', hint: '这里会显示这一节的写作规划和可引文献。' })
       const tab = matTabNow()
-      if (tab === 'ai') return typeof buildAiChatBody === 'function' ? buildAiChatBody(chapter) : emptyState({ compact: true, title: 'AI 对话不可用。' })
+      if (tab === 'ai') return buildAiChatBody(chapter)
       if (tab === 'plan') return buildMaterialsPlanBody(chapter)
       if (tab === 'comments') return buildChapterCommentsBody(chapter)
       const m = chapterMaterials(chapter)
@@ -477,12 +476,12 @@
       return '当前范围的注释'
     }
     function materialsScopeLabel(chapter, tab) {
-      if (tab === 'ai' && typeof aiChatModeNow === 'function' && aiChatModeNow() === 'notes') return '全部笔记'
+      if (tab === 'ai' && aiChatModeNow() === 'notes') return '全部笔记'
       const n = chapter && Array.isArray(chapter.children) ? chapter.children.length : 0
       return n ? `含 ${n} 个小节` : '本节'
     }
     function materialsScopeTip(chapter, tab) {
-      if (tab === 'ai' && typeof aiChatModeNow === 'function' && aiChatModeNow() === 'notes') return '范围：全部笔记（跨章节检索）'
+      if (tab === 'ai' && aiChatModeNow() === 'notes') return '范围：全部笔记（跨章节检索）'
       const n = chapter && Array.isArray(chapter.children) ? chapter.children.length : 0
       return n ? `范围：本节及全部下级（共 ${n} 个小节）` : '范围：本节（当前章节）'
     }
@@ -541,7 +540,7 @@
           type: 'button', role: 'tab', title: tip || undefined, 'data-mat-tab': key, 'aria-selected': String(tabKey === key),
           onClick: () => { if (tabKey === key) return; S.ui.matTab = key; S.transient.citePinnedKeys = []; saveUiPrefs(); render() },
         }, icon ? ic(icon, 12) : null, h('span', null, label), (n === '' || n === null || n === undefined) ? null : h('span', { class: 'wd-mat-tab-n' }, String(n)))
-        const showLegacyAi = !(typeof assistantV2Enabled === 'function' && assistantV2Enabled())
+        const showLegacyAi = !(assistantV2Enabled())
         tabs = h('div', { class: 'wd-mat-tabs', role: 'tablist', 'aria-label': '本节参考：大纲 / 文献 / 注释' + (showLegacyAi ? ' / AI' : '') },
           tabBtn('plan', '大纲', planN, 'pen', '本节写作大纲（当前范围）：正文 + 行内笔记 / 批注 / 对话链接'),
           tabBtn('refs', '文献', refN, 'book', '本节可引文献'),
@@ -550,14 +549,14 @@
         )
       }
       // 从右栏「规划」点开笔记又关闭回来：还原刚才的滚动位置
-      if (isPlan && matPlanScrollMemo) {
+      if (isPlan && S.transient.matPlanScrollMemo) {
         try {
           setTimeout(() => {
-            if (!rootEl || !matPlanScrollMemo) return
+            if (!rootEl || !S.transient.matPlanScrollMemo) return
             const cur = currentDraftRoot()
             const b = rootEl.querySelector('.wd-materials .wd-mat-body.is-plan')
-            if (b && cur && matPlanScrollMemo.chapterId === cur.node.id) b.scrollTop = matPlanScrollMemo.top
-            matPlanScrollMemo = null
+            if (b && cur && S.transient.matPlanScrollMemo.chapterId === cur.node.id) b.scrollTop = S.transient.matPlanScrollMemo.top
+            S.transient.matPlanScrollMemo = null
           }, 0)
         } catch { /* ignore */ }
       }

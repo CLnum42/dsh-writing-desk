@@ -208,8 +208,8 @@
         st.applying = true
         paintFoot()
         try {
-          const r = await api(`/projects/${pid}/notes/zotero-sync/apply`, { method: 'POST', body: { noteIds: [...st.sel] } })
-          try { S.data.notes = (await api(`/projects/${pid}/notes?summary=1`)).notes || S.data.notes } catch { /* ignore */ }
+          const r = await applyZoteroSyncRequest(pid, [...st.sel])
+          try { setNotesData((await fetchNotesSummaryRequest(pid)).notes || S.data.notes) } catch { /* ignore */ }
           S.cache.noteFull = {}
           refreshChapterView()
           closeModal(true)
@@ -228,7 +228,7 @@
         st.loading = true
         st.error = ''
         paint()
-        return api(`/projects/${pid}/notes/zotero-sync/check`, { method: 'POST' })
+        return checkZoteroSyncRequest(pid)
           .then(d => {
             st.loading = false
             st.data = d
@@ -248,8 +248,8 @@
         st.busy = true
         paint()
         try {
-          const r = await api(`/projects/${pid}/notes/${noteId}/zotero-sync/${action}`, { method: 'POST', body: {} })
-          try { S.data.notes = (await api(`/projects/${pid}/notes?summary=1`)).notes || S.data.notes } catch { /* ignore */ }
+          const r = await resolveZoteroSyncNoteRequest(pid, noteId, action)
+          try { setNotesData((await fetchNotesSummaryRequest(pid)).notes || S.data.notes) } catch { /* ignore */ }
           S.cache.noteFull = {}
           refreshChapterView()
           toast(okMsg, r && r.changed === false ? 'warn' : undefined)

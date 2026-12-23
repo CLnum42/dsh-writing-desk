@@ -60,9 +60,9 @@ async function materializeZoteroShotFile(im, note) {
  */
 function insertBlocksIntoChapter(chapter, blocks, opts = {}) {
   if (!chapter) return ''
-  const handle = opts.handle || (typeof richHandleForMaterial === 'function' ? richHandleForMaterial(chapter) : null)
-  if (handle && typeof insertRichEditorBlocks === 'function' && insertRichEditorBlocks(handle, blocks, opts.pos)) {
-    try { if (typeof hydrateRichMedia === 'function' && handle.view) hydrateRichMedia(handle.view.dom) } catch { /* ignore */ }
+  const handle = opts.handle || (richHandleForMaterial(chapter))
+  if (handle && insertRichEditorBlocks(handle, blocks, opts.pos)) {
+    try { if (handle.view) hydrateRichMedia(handle.view.dom) } catch { /* ignore */ }
     scheduleSave()
     try { handle.focus() } catch { /* ignore */ }
     return 'rich'
@@ -77,7 +77,7 @@ function insertBlocksIntoChapter(chapter, blocks, opts = {}) {
 
 /** 单张截图 → 插入当前章节正文（有编辑器句柄时按当前光标，否则追加到本章末尾）。 */
 async function insertZoteroShotIntoChapter(im, note) {
-  const ch = typeof currentChapterForLink === 'function' ? currentChapterForLink() : null
+  const ch = currentChapterForLink()
   if (!ch) { toast('请先在左侧大纲选择一个章节', 'warn'); return false }
   if (!im || !im.exists) { toast('这张 Zotero 截图在本机找不到，无法插入', 'warn'); return false }
   try {
@@ -104,11 +104,11 @@ async function insertZoteroShotAtHandle(handle, im, note) {
     toast('正在把 Zotero 截图固化到项目文件库…')
     const file = await materializeZoteroShotFile(im, note)
     const id = newZoteroFigureId()
-    if (typeof insertRichEditorBlocks !== 'function' || !insertRichEditorBlocks(handle, [{ type: 'figure', attrs: { id, label: '', caption: '', fileId: file.id } }])) {
+    if (!insertRichEditorBlocks(handle, [{ type: 'figure', attrs: { id, label: '', caption: '', fileId: file.id } }])) {
       toast('插入 Zotero 截图失败', 'err')
       return false
     }
-    try { if (typeof hydrateRichMedia === 'function' && handle.view) hydrateRichMedia(handle.view.dom) } catch { /* ignore */ }
+    try { if (handle.view) hydrateRichMedia(handle.view.dom) } catch { /* ignore */ }
     scheduleSave()
     try { handle.focus() } catch { /* ignore */ }
     toast(`已插入 Zotero 截图${im.page ? `（p.${im.page}）` : ''}并固化到项目文件库 · ⌘Z 可撤销`)
@@ -127,7 +127,7 @@ async function insertZoteroShotAtHandle(handle, im, note) {
 async function buildNoteInsertBlocks(note, text) {
   if (!isZoteroSourcedNote(note) || !noteHasShotPlaceholder(text)) return null
   let data = null
-  try { data = typeof fetchNoteZoteroMedia === 'function' ? await fetchNoteZoteroMedia(note.id, note.updatedAt) : null } catch { data = null }
+  try { data = await fetchNoteZoteroMedia(note.id, note.updatedAt)} catch { data = null }
   const images = data && Array.isArray(data.images) ? data.images : []
   if (!images.length) return null
   const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n')
@@ -165,19 +165,19 @@ async function buildNoteInsertBlocks(note, text) {
  * Zotero 笔记含截图占位时先按需固化截图并替换成 figure 块；否则沿用纯文字插入。
  */
 async function insertNoteFullIntoChapter(noteArg, opts = {}) {
-  const ch = opts.chapter || (typeof currentChapterForLink === 'function' ? currentChapterForLink() : null)
+  const ch = opts.chapter || (currentChapterForLink())
   if (!ch) { toast('请先在左侧大纲选择一个章节', 'warn'); return false }
   let note = noteArg
-  if (note && note.content === undefined && note.id && typeof ensureNoteFull === 'function') {
+  if (note && note.content === undefined && note.id) {
     try { const got = await ensureNoteFull(note.id); if (got) note = got } catch { /* ignore */ }
   }
   if (!note || note.content === undefined) { toast('读取笔记全文失败', 'err'); return false }
-  const plain = typeof noteExcerptText === 'function' ? noteExcerptText(note) : ''
+  const plain = noteExcerptText(note)
   if (!plain) { toast('这条笔记没有可插入的文字', 'warn'); return false }
-  const ta = typeof draftTextarea === 'function' ? draftTextarea() : null
-  const hasPos = (ta && document.activeElement === ta && typeof currentPaper === 'object' && currentPaper && currentPaper.chapterId === ch.id)
+  const ta = draftTextarea()
+  const hasPos = (ta && document.activeElement === ta && typeof S.transient.currentPaper === 'object' && S.transient.currentPaper && S.transient.currentPaper.chapterId === ch.id)
     || !!(S.transient && S.transient.caret && S.transient.caret.chapterId === ch.id)
-  const handle = opts.handle || (typeof richHandleForMaterial === 'function' ? richHandleForMaterial(ch) : null)
+  const handle = opts.handle || (richHandleForMaterial(ch))
   if (noteHasShotPlaceholder(plain)) {
     let prepared = null
     try { prepared = await buildNoteInsertBlocks(note, plain) } catch { prepared = null }
@@ -191,7 +191,7 @@ async function insertNoteFullIntoChapter(noteArg, opts = {}) {
       }
     }
   }
-  if (handle && typeof insertRichEditorPlainText === 'function' && insertRichEditorPlainText(handle, plain, opts.pos)) {
+  if (handle && insertRichEditorPlainText(handle, plain, opts.pos)) {
     scheduleSave()
     try { handle.focus() } catch { /* ignore */ }
     toast(hasPos ? `已插入笔记全文（${plain.length} 字）· ⌘Z 可撤销` : `已把笔记全文（${plain.length} 字）插到正文末尾`)
@@ -223,7 +223,7 @@ function noteDropWithZoteroShots(handle, note, plain, pos, pmDom) {
         return
       }
       if (!insertRichEditorBlocks(handle, prepared.blocks, pos)) { toast('插入笔记全文失败', 'err'); return }
-      try { if (typeof hydrateRichMedia === 'function' && handle && handle.view) hydrateRichMedia(handle.view.dom) } catch { /* ignore */ }
+      try { if (handle && handle.view) hydrateRichMedia(handle.view.dom) } catch { /* ignore */ }
       scheduleSave()
       try { handle.focus() } catch { /* ignore */ }
       if (pmDom) {

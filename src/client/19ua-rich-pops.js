@@ -57,12 +57,12 @@ function openRichCommentPopover(anchorEl, handle = null, chapter, comment, opts 
 
   // 旧数据迁移：没有结构化 doc 的注释从 body 生成（旧 [[cite:KEY]] 变成引用对象）
   try {
-    const doc = typeof commentDocOf === 'function' ? commentDocOf(comment) : null
+    const doc = commentDocOf(comment)
     if (doc) {
       const hadDoc = !!(comment.doc && comment.doc.type === 'doc')
       comment.doc = doc
-      if (typeof commentDocMarkerText === 'function') comment.body = commentDocMarkerText(doc)
-      if (!hadDoc) { comment.updatedAt = new Date().toISOString(); if (typeof scheduleSave === 'function') scheduleSave() }
+      comment.body = commentDocMarkerText(doc)
+      if (!hadDoc) { comment.updatedAt = new Date().toISOString(); scheduleSave() }
     }
   } catch { /* ignore */ }
 
@@ -72,7 +72,6 @@ function openRichCommentPopover(anchorEl, handle = null, chapter, comment, opts 
 
   const getResolvedEntry = () => {
     try {
-      if (typeof resolveAllCommentCitations !== 'function') return null
       const map = resolveAllCommentCitations({ chapters: S.data.outline || [], refs: (S.data.refs || []).filter(r => r && r.status !== 'missing'), styleKey })
       return map.get(`${chapter.id}:${comment.id}`) || null
     } catch { return null }
@@ -88,7 +87,7 @@ function openRichCommentPopover(anchorEl, handle = null, chapter, comment, opts 
         el.textContent = it.text
         el.setAttribute('data-form', it.form || 'full')
         const ref = (S.data.refs || []).find(r => r.key === it.refKey)
-        if (ref && typeof formatFullReference === 'function') {
+        if (ref) {
           const full = formatFullReference(ref, { styleKey })
           el.title = it.form === 'full' ? full : `${full}${it.locator ? ' · ' + it.locator : ''}`
         } else {
@@ -109,13 +108,13 @@ function openRichCommentPopover(anchorEl, handle = null, chapter, comment, opts 
   const onEditorChange = docJSON => {
     try { delete comment._pastedNew } catch { /* ignore */ }
     comment.doc = docJSON
-    if (typeof commentDocMarkerText === 'function') comment.body = commentDocMarkerText(docJSON)
+    comment.body = commentDocMarkerText(docJSON)
     comment.updatedAt = new Date().toISOString()
     refreshCitationChips()
-    if (typeof scheduleSave === 'function') scheduleSave()
+    scheduleSave()
   }
 
-  commentEditor = typeof mountCommentNoteEditor === 'function' ? mountCommentNoteEditor(editorMount, {
+  commentEditor = mountCommentNoteEditor(editorMount, {
     doc: comment.doc,
     focusKey: 'comment-pop:' + comment.id,
     ariaLabel: `注释 ${Number(comment.marker) || 1} 的内容`,
@@ -126,12 +125,12 @@ function openRichCommentPopover(anchorEl, handle = null, chapter, comment, opts 
       if (!commentEditor) return
       openCommentCitationEditor(anchor || citeBtn, commentEditor, comment, chapter, { pos: nodePos, attrs: (node && node.attrs) || {} })
     },
-  }) : null
+  })
 
   if (!commentEditor) {
     // 运行时不可用时的最小兜底
     const ta = h('textarea', { class: 'wd-comment-pop-text', rows: '4', placeholder: '写注释内容…', value: comment.body || '' })
-    ta.addEventListener('input', () => { comment.doc = null; comment.body = ta.value; comment.updatedAt = new Date().toISOString(); if (typeof scheduleSave === 'function') scheduleSave() })
+    ta.addEventListener('input', () => { comment.doc = null; comment.body = ta.value; comment.updatedAt = new Date().toISOString(); scheduleSave() })
     editorMount.appendChild(ta)
   }
 
@@ -148,8 +147,8 @@ function openRichCommentPopover(anchorEl, handle = null, chapter, comment, opts 
     document.removeEventListener('scroll', onScroll, true)
     document.removeEventListener('wheel', onWheel, true)
     window.removeEventListener('resize', onResize)
-    if (activeRichCommentCloser === close) activeRichCommentCloser = null
-    const empty = typeof commentDocIsEmpty === 'function' ? commentDocIsEmpty(comment.doc) : !String(comment.body || '').trim()
+    if (S.transient.activeRichCommentCloser === close) S.transient.activeRichCommentCloser = null
+    const empty = commentDocIsEmpty(comment.doc)
     // 新建后未填写任何内容就关闭：清理标记与空注释
     if (opts.isNew && empty) {
       try {
@@ -163,15 +162,15 @@ function openRichCommentPopover(anchorEl, handle = null, chapter, comment, opts 
           const draft = String(chapter.draft || '')
           const at = draft.indexOf(`[^${marker}]`)
           if (at >= 0) chapter.draft = draft.slice(0, at) + draft.slice(at + `[^${marker}]`.length)
-          if (typeof renumberChapterComments === 'function') renumberChapterComments(chapter)
-          if (typeof refreshDraftMeta === 'function') refreshDraftMeta()
+          renumberChapterComments(chapter)
+          refreshDraftMeta()
         }
-        if (typeof scheduleSave === 'function') scheduleSave()
+        scheduleSave()
       } catch { /* ignore */ }
-    } else if (typeof scheduleSave === 'function') {
+    } else {
       scheduleSave()
     }
-    try { if (typeof refreshCommentCommitUI === 'function') refreshCommentCommitUI(chapter) } catch { /* ignore */ }
+    try { refreshCommentCommitUI(chapter) } catch { /* ignore */ }
     if (fromOutside && handle && typeof handle.focus === 'function') { try { handle.focus() } catch { /* ignore */ } }
   }
   const hitAnchor = el => !!(el && anchorEl && (el === anchorEl || (anchorEl.contains && anchorEl.contains(el))))
@@ -238,7 +237,7 @@ function openRichCommentPopover(anchorEl, handle = null, chapter, comment, opts 
       ro.observe(pop)
     }
   } catch { ro = null }
-  activeRichCommentCloser = close
+  S.transient.activeRichCommentCloser = close
   setTimeout(() => {
     if (closed) return
     document.addEventListener('mousedown', outside, true)
@@ -273,7 +272,7 @@ function openCommentCitationEditor(anchorEl, commentEditor, comment, chapter, ed
     document.removeEventListener('scroll', onScroll, true)
     document.removeEventListener('wheel', onWheel, true)
     window.removeEventListener('resize', onResize)
-    if (activeCommentCitePopCloser === close) activeCommentCitePopCloser = null
+    if (S.transient.activeCommentCitePopCloser === close) S.transient.activeCommentCitePopCloser = null
   }
   const hitAnchor = el => !!(el && anchorEl && (el === anchorEl || (anchorEl.contains && anchorEl.contains(el))))
   const swallowAnchorClick = e => {
@@ -300,7 +299,7 @@ function openCommentCitationEditor(anchorEl, commentEditor, comment, chapter, ed
   const onWheel = e => { if (!pop.contains(e.target)) close() }
   const onResize = () => close()
   const onKey = e => { if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); close() } }
-  activeCommentCitePopCloser = close
+  S.transient.activeCommentCitePopCloser = close
 
   pop.appendChild(h('div', { class: 'wd-rich-cite-head' }, editing ? '编辑注释引用' : '在注释中插入文献引用'))
   const body = h('div', { class: 'wd-rich-cite-body' })
@@ -377,10 +376,9 @@ function openCommentCitationEditor(anchorEl, commentEditor, comment, chapter, ed
   }, 0)
 }
 
-let activeRichCiteCloser = null
 function closeRichCitePicker() {
-  if (typeof closeRichInlineCitePop === 'function') { try { closeRichInlineCitePop() } catch { /* ignore */ } }
-  if (typeof activeRichCiteCloser === 'function') { try { activeRichCiteCloser() } catch { /* ignore */ } activeRichCiteCloser = null }
+  { try { closeRichInlineCitePop() } catch { /* ignore */ } }
+  if (S.transient.activeRichCiteCloser) { try { S.transient.activeRichCiteCloser() } catch { /* ignore */ } S.transient.activeRichCiteCloser = null }
   const old = document.querySelector('.wd-rich-cite-pop')
   if (old) old.remove()
 }
@@ -449,15 +447,13 @@ function buildRefMultiPicker(parent, refs, opts = {}) {
   }
 }
 
-let wdDropCaretEl = null
-let wdDropHintEl = null
 
 /** 隐藏拖放定位光标、落点说明气泡、编辑框高亮与夹注落点高亮。 */
 function hideMaterialDropCaret() {
-  try { if (wdDropCaretEl && wdDropCaretEl.parentNode) wdDropCaretEl.parentNode.removeChild(wdDropCaretEl) } catch { /* ignore */ }
-  wdDropCaretEl = null
-  try { if (wdDropHintEl && wdDropHintEl.parentNode) wdDropHintEl.parentNode.removeChild(wdDropHintEl) } catch { /* ignore */ }
-  wdDropHintEl = null
+  try { if (S.transient.wdDropCaretEl && S.transient.wdDropCaretEl.parentNode) S.transient.wdDropCaretEl.parentNode.removeChild(S.transient.wdDropCaretEl) } catch { /* ignore */ }
+  S.transient.wdDropCaretEl = null
+  try { if (S.transient.wdDropHintEl && S.transient.wdDropHintEl.parentNode) S.transient.wdDropHintEl.parentNode.removeChild(S.transient.wdDropHintEl) } catch { /* ignore */ }
+  S.transient.wdDropHintEl = null
   try {
     if (typeof document !== 'undefined') {
       document.querySelectorAll('.wd-rd-cite.is-cite-drop').forEach(el => el.classList.remove('is-cite-drop'))
@@ -470,31 +466,31 @@ function hideMaterialDropCaret() {
 function showMaterialDropCaretAt(x, top, height, hint) {
   if (typeof document === 'undefined') return
   try {
-    if (!wdDropCaretEl) {
-      wdDropCaretEl = document.createElement('div')
-      wdDropCaretEl.className = 'wd-drop-caret'
-      wdDropCaretEl.setAttribute('aria-hidden', 'true')
-      document.body.appendChild(wdDropCaretEl)
+    if (!S.transient.wdDropCaretEl) {
+      S.transient.wdDropCaretEl = document.createElement('div')
+      S.transient.wdDropCaretEl.className = 'wd-drop-caret'
+      S.transient.wdDropCaretEl.setAttribute('aria-hidden', 'true')
+      document.body.appendChild(S.transient.wdDropCaretEl)
     }
     const h = Math.max(14, Math.round(height || 18))
-    wdDropCaretEl.style.left = Math.round(x) + 'px'
-    wdDropCaretEl.style.top = Math.round(top) + 'px'
-    wdDropCaretEl.style.height = h + 'px'
-    wdDropCaretEl.style.display = 'block'
+    S.transient.wdDropCaretEl.style.left = Math.round(x) + 'px'
+    S.transient.wdDropCaretEl.style.top = Math.round(top) + 'px'
+    S.transient.wdDropCaretEl.style.height = h + 'px'
+    S.transient.wdDropCaretEl.style.display = 'block'
     const text = String(hint || '').trim()
     if (text) {
-      if (!wdDropHintEl) {
-        wdDropHintEl = document.createElement('div')
-        wdDropHintEl.className = 'wd-drop-hint'
-        wdDropHintEl.setAttribute('aria-hidden', 'true')
-        document.body.appendChild(wdDropHintEl)
+      if (!S.transient.wdDropHintEl) {
+        S.transient.wdDropHintEl = document.createElement('div')
+        S.transient.wdDropHintEl.className = 'wd-drop-hint'
+        S.transient.wdDropHintEl.setAttribute('aria-hidden', 'true')
+        document.body.appendChild(S.transient.wdDropHintEl)
       }
-      wdDropHintEl.textContent = text
-      wdDropHintEl.style.left = Math.round(x + 10) + 'px'
-      wdDropHintEl.style.top = Math.max(4, Math.round(top - 2)) + 'px'
-      wdDropHintEl.style.display = 'block'
-    } else if (wdDropHintEl) {
-      wdDropHintEl.style.display = 'none'
+      S.transient.wdDropHintEl.textContent = text
+      S.transient.wdDropHintEl.style.left = Math.round(x + 10) + 'px'
+      S.transient.wdDropHintEl.style.top = Math.max(4, Math.round(top - 2)) + 'px'
+      S.transient.wdDropHintEl.style.display = 'block'
+    } else if (S.transient.wdDropHintEl) {
+      S.transient.wdDropHintEl.style.display = 'none'
     }
   } catch { /* ignore */ }
 }
@@ -519,7 +515,7 @@ function openRichReferencePicker(anchorEl, handle, chapter, edit = null) {
     document.removeEventListener('scroll', onScroll, true)
     document.removeEventListener('wheel', onWheel, true)
     window.removeEventListener('resize', onResize)
-    if (activeRichCiteCloser === close) activeRichCiteCloser = null
+    if (S.transient.activeRichCiteCloser === close) S.transient.activeRichCiteCloser = null
     try { if (anchorEl && anchorEl.setAttribute) anchorEl.setAttribute('aria-expanded', 'false') } catch { /* ignore */ }
   }
   const hitAnchor = el => !!(el && anchorEl && (el === anchorEl || (anchorEl.contains && anchorEl.contains(el))))
@@ -549,7 +545,7 @@ function openRichReferencePicker(anchorEl, handle, chapter, edit = null) {
   const onWheel = e => { if (!pop.contains(e.target)) close() }
   const onResize = () => close()
   const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); close() } }
-  activeRichCiteCloser = close
+  S.transient.activeRichCiteCloser = close
   pop.appendChild(h('div', { class: 'wd-rich-cite-head' }, editing ? '编辑引用' : '插入引用'))
 
   const body = h('div', { class: 'wd-rich-cite-body' })
@@ -580,8 +576,7 @@ function openRichReferencePicker(anchorEl, handle, chapter, edit = null) {
     if (!keys.length) { previewEl.textContent = '选择文献后显示引用预览'; previewEl.classList.add('is-empty'); return }
     previewEl.classList.remove('is-empty')
     try {
-      if (typeof formatCitationPreview !== 'function') { previewEl.textContent = keys.join('; '); return }
-      const opts = typeof richCitationOptions === 'function' ? richCitationOptions() : { styleKey, refs, numbers: new Map() }
+      const opts = richCitationOptions()
       const numbers = new Map(opts.numbers || [])
       let max = 0
       for (const v of numbers.values()) max = Math.max(max, Number(v) || 0)
@@ -622,7 +617,7 @@ function openRichReferencePicker(anchorEl, handle, chapter, edit = null) {
     if (missing.length) chapter.refKeys = [...new Set([...pool, ...missing])]
     close()
     scheduleSave()
-    if (typeof hydrateRichMedia === 'function' && handle && handle.view) { try { hydrateRichMedia(handle.view.dom) } catch { /* ignore */ } }
+    if (handle && handle.view) { try { hydrateRichMedia(handle.view.dom) } catch { /* ignore */ } }
     try { handle.focus() } catch { /* ignore */ }
   }
   insertBtn.addEventListener('click', confirm)
@@ -665,7 +660,7 @@ function openRichReferencePicker(anchorEl, handle, chapter, edit = null) {
            h('span', { class: 's' }, `显示为：（见 ${label}）`)))
       }
     }
-    const tableRefs = typeof collectProjectTableRefs === 'function' ? collectProjectTableRefs() : []
+    const tableRefs = collectProjectTableRefs()
     if (tableRefs.length) {
       body.appendChild(h('div', { class: 'wd-rich-cite-section' }, '表格（交叉引用）'))
       for (const t of tableRefs) {

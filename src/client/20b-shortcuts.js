@@ -1,6 +1,5 @@
     /* ───────────────────────── keyboard shortcuts ───────────────────────── */
 
-    let shortcutsBound = false
 
     /** #8 快捷键自定义：用户覆盖（只保留合法动作与合法 combo；空对象 = 全部默认）。 */
     function shortcutOverridesMap() {
@@ -16,12 +15,11 @@
       if (actionId === 'save') { await manualSaveNow(); return }
       if (actionId === 'version') { await createManualVersion(); return }
       if (actionId === 'exportMd') { exportProject('md'); return }
-      if (actionId === 'quickJump') { if (typeof openQuickJump === 'function') openQuickJump(''); else if (typeof openCitePickerAtCaret === 'function') openCitePickerAtCaret(); return }
+      if (actionId === 'quickJump') { openQuickJump(''); return }
       if (actionId === 'focus') { togglePane('focus'); return }
       if (actionId === 'aiDrawer') {
         if (!S.data.project) return
-        if (typeof toggleAssistantV2OrDrawer === 'function') toggleAssistantV2OrDrawer()
-        else if (typeof toggleAiDrawer === 'function') toggleAiDrawer()
+        toggleAssistantV2OrDrawer()
         return
       }
       if (actionId === 'shortcutsHelp') { openShortcutsModal(); return }
@@ -61,7 +59,7 @@
       }
 
       // #8 自定义快捷键优先：改绑后的组合命中即执行；原默认键被改绑时不再触发（避免一键两用）
-      const comboNow = typeof eventShortcutCombo === 'function' ? eventShortcutCombo(e) : ''
+      const comboNow = eventShortcutCombo(e)
       if (comboNow) {
         const over = shortcutOverridesMap()
         const hit = Object.keys(over).find(id => over[id] === comboNow && shortcutActionDef(id))
@@ -113,8 +111,7 @@
       if (mod && !e.shiftKey && isK) {
         e.preventDefault()
         if (shortcutMoved('quickJump')) return
-        if (typeof openQuickJump === 'function') openQuickJump('')
-        else openCitePickerAtCaret()
+        openQuickJump('')
         return
       }
       if (mod && !e.altKey && !e.shiftKey && (e.code === 'Backslash' || e.key === '\\')) {
@@ -128,8 +125,7 @@
         e.preventDefault()
         if (shortcutMoved('aiDrawer')) return
         if (S.data.project) {
-          if (typeof toggleAssistantV2OrDrawer === 'function') toggleAssistantV2OrDrawer()
-          else if (typeof toggleAiDrawer === 'function') toggleAiDrawer()
+          toggleAssistantV2OrDrawer()
         }
         return
       }
@@ -142,29 +138,28 @@
       if (e.altKey && !mod && !e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         e.preventDefault()
         // 焦点在纸面（②③④）：按「纸张单位」切上一节 / 下一节——含子节的章与其后代合为一张纸面，整块算一节
-        if (typeof selectAdjacentChapterUnit === 'function') selectAdjacentChapterUnit(e.key === 'ArrowUp' ? -1 : 1)
-        else selectAdjacentChapter(e.key === 'ArrowUp' ? -1 : 1)
+        selectAdjacentChapterUnit(e.key === 'ArrowUp' ? -1 : 1)
         return
       }
     }
 
     function onCaptionSaveRequest() {
       if (!S.transient.ready || !S.data.project) return
-      try { if (typeof manualSaveNow === 'function') manualSaveNow() } catch { /* ignore */ }
+      try { manualSaveNow() } catch { /* ignore */ }
     }
 
     function bindShortcuts() {
-      if (shortcutsBound) return
+      if (S.transient.shortcutsBound) return
       document.addEventListener('keydown', handleShortcut)
       document.addEventListener('wd-save-request', onCaptionSaveRequest)
-      shortcutsBound = true
+      S.transient.shortcutsBound = true
     }
 
     function unbindShortcuts() {
-      if (!shortcutsBound) return
+      if (!S.transient.shortcutsBound) return
       document.removeEventListener('keydown', handleShortcut)
       document.removeEventListener('wd-save-request', onCaptionSaveRequest)
-      shortcutsBound = false
+      S.transient.shortcutsBound = false
     }
 
     /** 快捷键一览（帮助弹窗用）。 */

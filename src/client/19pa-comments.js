@@ -20,24 +20,23 @@
     }
 
     /** 仅本次会话的短时撤销缓存：正文里刚删除的注释，若编辑器的撤销立即恢复标记，可接回原注释。 */
-    const removedCommentUndoCache = new Map()
-    function clearRemovedCommentCache() { removedCommentUndoCache.clear() }
+    function clearRemovedCommentCache() { S.cache.removedCommentUndoCache.clear() }
     function rememberRemovedComment(chapter, comment) {
       if (!chapter || !comment || !comment.id) return
       const key = chapter.id + ':' + comment.id
       let copy
       try { copy = JSON.parse(JSON.stringify(comment)) } catch { copy = { ...comment } }
       copy.marker = Number(copy.marker) || 0
-      if (removedCommentUndoCache.size >= 200) {
-        const first = removedCommentUndoCache.keys().next().value
-        if (first !== undefined) removedCommentUndoCache.delete(first)
+      if (S.cache.removedCommentUndoCache.size >= 200) {
+        const first = S.cache.removedCommentUndoCache.keys().next().value
+        if (first !== undefined) S.cache.removedCommentUndoCache.delete(first)
       }
-      removedCommentUndoCache.set(key, { chapterId: chapter.id, marker: copy.marker, comment: copy, at: Date.now() })
+      S.cache.removedCommentUndoCache.set(key, { chapterId: chapter.id, marker: copy.marker, comment: copy, at: Date.now() })
     }
 
     /** 编辑器撤销把某个已删注释的正文标记恢复回来时，按 cid（或旧节点的同号标记）接回原注释。 */
     function restoreUndoneCommentsFromDoc(chapter) {
-      if (!chapter || !chapter.doc || !removedCommentUndoCache.size) return []
+      if (!chapter || !chapter.doc || !S.cache.removedCommentUndoCache.size) return []
       const refs = []
       const walk = nodes => {
         if (!Array.isArray(nodes)) return
@@ -52,11 +51,11 @@
       const restored = []
       const usedRef = new Set()
       const now = Date.now()
-      for (const [key, rec] of Array.from(removedCommentUndoCache.entries())) {
+      for (const [key, rec] of Array.from(S.cache.removedCommentUndoCache.entries())) {
         if (rec.chapterId !== chapter.id) continue
-        if (now - rec.at > 60000) { removedCommentUndoCache.delete(key); continue }
+        if (now - rec.at > 60000) { S.cache.removedCommentUndoCache.delete(key); continue }
         const list = commentsOf(chapter)
-        if (list.some(c => c.id === rec.comment.id)) { removedCommentUndoCache.delete(key); continue }
+        if (list.some(c => c.id === rec.comment.id)) { S.cache.removedCommentUndoCache.delete(key); continue }
         const idx = refs.findIndex((r, i) => !usedRef.has(i) && ((r.cid && r.cid === rec.comment.id) || (!r.cid && r.marker === rec.marker)))
         if (idx < 0) continue
         usedRef.add(idx)
@@ -64,7 +63,7 @@
         c.marker = refs[idx].marker
         list.push(c)
         chapter.comments = list
-        removedCommentUndoCache.delete(key)
+        S.cache.removedCommentUndoCache.delete(key)
         restored.push(c.id)
       }
       return restored
@@ -153,7 +152,7 @@
     function pruneOrphanCommentsInOutline() {
       let dropped = 0
       let changed = false
-      for (const x of (typeof flatten === 'function' ? flatten(S.data.outline || []) : [])) {
+      for (const x of (flatten(S.data.outline || []))) {
         if (!x || !x.node) continue
         const r = renumberChapterComments(x.node, { remember: false })
         dropped += r.removed
@@ -228,7 +227,7 @@
       const node = hit.node
       const r = addCommentToChapter(node, selectionForChapter(node.id))
       if (!r) return null
-      pendingNewCommentId = r.comment.id
+      S.transient.pendingNewCommentId = r.comment.id
       S.transient.activeCommentId = r.comment.id
       revealCommentAfterAdd(node, r.comment.id)
       return r.comment
@@ -240,7 +239,7 @@
       if (!hit) return null
       const r = addCommentToChapter(hit.node, { start: sel.start, end: sel.end })
       if (!r) return null
-      pendingNewCommentId = r.comment.id
+      S.transient.pendingNewCommentId = r.comment.id
       S.transient.sel = null
       S.transient.activeCommentId = r.comment.id
       revealCommentAfterAdd(hit.node, r.comment.id)
@@ -269,7 +268,7 @@
           else bodyJumpTo(chapter.id)
           refreshRegion('body-checks')
           // 右栏重绘后，左栏大纲与右栏「各节状态」的高亮一起跟到新注释所在的那一节
-          if (typeof bodyMarkActive === 'function') bodyMarkActive()
+          bodyMarkActive()
         }
       } else {
         S.ui.matTab = 'comments'
@@ -293,9 +292,9 @@
       const hit = findChapter(S.data.outline || [], chapterId)
       const comment = hit && Array.isArray(hit.node.comments) ? hit.node.comments.find(c => c.id === commentId) : null
       const anchor = card.querySelector('.wd-comment-rendered') || card
-      const isNew = pendingNewCommentId === commentId
-      if (isNew) pendingNewCommentId = null
-      if (hit && comment && typeof openRichCommentPopover === 'function') openRichCommentPopover(anchor, null, hit.node, comment, isNew ? { isNew: true } : {})
+      const isNew = S.transient.pendingNewCommentId === commentId
+      if (isNew) S.transient.pendingNewCommentId = null
+      if (hit && comment) openRichCommentPopover(anchor, null, hit.node, comment, isNew ? { isNew: true } : {})
     }
 
     function fitCommentArea(ta) {
@@ -331,14 +330,14 @@
     /** 在富文本编辑器里找到注释标记：把光标放到标记后并滚动到视口中间。 */
     function focusCommentMarkerInRichEditor(chapterId, comment) {
       if (!comment || !(Number(comment.marker) > 0)) return false
-      if (typeof richChapterEditors === 'undefined' || !richChapterEditors || typeof richChapterEditors.get !== 'function') return false
-      const entry = richChapterEditors.get(chapterId)
+      if (!S.transient.richChapterEditors || !S.transient.richChapterEditors.get) return false
+      const entry = S.transient.richChapterEditors.get(chapterId)
       if (!entry || !entry.handle || !entry.handle.view) return false
       const viewDom = entry.handle.view.dom
       if (viewDom && viewDom.isConnected === false) return false
       if (entry.host && entry.host.isConnected === false) return false
       const marker = Number(comment.marker)
-      const ok = typeof focusRichEditorMarker === 'function' && focusRichEditorMarker(entry.handle, 'comment_ref', { marker })
+      const ok = focusRichEditorMarker(entry.handle, 'comment_ref', { marker })
       if (!ok) return false
       try {
         const root = entry.handle.view.dom
@@ -355,7 +354,7 @@
 
     /** 全文视图的纯文本 textarea 不滚动自身，按光标行高把外层 .wd-body-scroll 滚到对应位置。 */
     function scrollBodyTextareaCaret(ta, pos) {
-      if (S.ui.mode !== 'body' || !rootEl || typeof caretCoords !== 'function') return
+      if (S.ui.mode !== 'body' || !rootEl) return
       const scroller = rootEl.querySelector('.wd-body-scroll')
       if (!scroller) return
       try {
@@ -411,7 +410,7 @@
     function scrollCommentToEditor(chapter, comment) {
       if (!chapter || !comment || !(Number(comment.marker) > 0)) return
       if (S.ui.mode === 'body') {
-        if (!bodyMounted.has(chapter.id)) { bodyMounted.add(chapter.id); bodyRemountSection(chapter.id) }
+        if (!S.transient.bodyMounted.has(chapter.id)) { S.transient.bodyMounted.add(chapter.id); bodyRemountSection(chapter.id) }
         bodyActivate(chapter.id)
         const sec = rootEl && rootEl.querySelector(`.wd-body-sec[data-chapter-id="${chapter.id}"]`)
         if (sec && typeof sec.scrollIntoView === 'function') { try { sec.scrollIntoView({ block: 'center' }) } catch { /* ignore */ } }
@@ -444,7 +443,7 @@
           bodyJumpTo(chapterId)
           revealCommentInEditor(chapterId, commentId)
         } else {
-          if (!bodyMounted.has(chapterId)) { bodyMounted.add(chapterId); bodyRemountSection(chapterId) }
+          if (!S.transient.bodyMounted.has(chapterId)) { S.transient.bodyMounted.add(chapterId); bodyRemountSection(chapterId) }
           bodyActivate(chapterId)
           const sec = rootEl.querySelector(`.wd-body-sec[data-chapter-id="${chapterId}"]`)
           if (sec && typeof sec.scrollIntoView === 'function') { try { sec.scrollIntoView({ block: 'start' }) } catch { /* ignore */ } }
@@ -505,17 +504,17 @@
       const markerNum = Number(comment.marker) || 0
       chapter.comments = list.filter(c => c.id !== commentId)
       if (!chapter.comments.length) delete chapter.comments
-      const richHandle = typeof richChapterEditors !== 'undefined' && richChapterEditors && typeof richChapterEditors.get === 'function'
-        ? richChapterEditors.get(chapter.id)
+      const richHandle = S.transient.richChapterEditors && S.transient.richChapterEditors.get
+        ? S.transient.richChapterEditors.get(chapter.id)
         : null
       let markerRemovedInRich = false
-      if (hasMarker && richHandle && typeof removeRichEditorMarkerByAttrs === 'function') {
+      if (hasMarker && richHandle) {
         try {
           markerRemovedInRich = removeRichEditorMarkerByAttrs(richHandle, 'comment_ref', { marker: markerNum })
             || removeRichEditorMarkerByAttrs(richHandle, 'comment_ref', { cid: commentId })
         } catch { markerRemovedInRich = false }
       }
-      if (markerRemovedInRich && typeof renumberRichChapter === 'function') renumberRichChapter(chapter, richHandle)
+      if (markerRemovedInRich) renumberRichChapter(chapter, richHandle)
       else renumberChapterComments(chapter)
       if (S.transient.activeCommentId === commentId) S.transient.activeCommentId = null
       scheduleSave()
@@ -602,7 +601,6 @@
       })
     }
 
-    let pendingNewCommentId = null
 
     function commentResolveStyleKey() {
       return S.data.project && S.data.project.citationStyle === 'apa' ? 'apa' : 'gb7714'
@@ -611,7 +609,6 @@
     function commentResolvedEntry(chapter, comment) {
       if (!chapter || !comment) return null
       try {
-        if (typeof resolveAllCommentCitations !== 'function') return null
         const map = resolveAllCommentCitations({ chapters: S.data.outline || [], refs: (S.data.refs || []).filter(r => r && r.status !== 'missing'), styleKey: commentResolveStyleKey() })
         return map.get(`${chapter.id}:${comment.id}`) || null
       } catch { return null }
@@ -634,7 +631,7 @@
       const bodyText = commentDisplayText(chapter, comment) || '（空注释，点击编辑）'
       const openEditor = anchorEl => {
         setActiveCommentCard(comment.id)
-        if (typeof openRichCommentPopover === 'function') openRichCommentPopover(anchorEl, null, chapter, comment)
+        openRichCommentPopover(anchorEl, null, chapter, comment)
       }
       const bodyBox = h('div', {
         class: 'wd-comment-text wd-comment-rendered' + (commentDisplayText(chapter, comment) ? '' : ' is-empty'),

@@ -88,7 +88,7 @@
       const o = opts || {}
       const words = Number(o.words) || 0
       const target = Number(o.target) || 0
-      const iss = o.issues || (typeof clientIssues === 'function' ? clientIssues() : { total: 0 })
+      const iss = o.issues || (clientIssues())
       const total = iss && Number(iss.total) ? Number(iss.total) : 0
       const pct = target ? Math.min(100, Math.round(words / target * 100)) : 0
       return h('div', { class: 'wd-editor-foot' + (o.className ? ' ' + o.className : '') },
@@ -106,12 +106,12 @@
           h('span', { class: 'wd-next-sec-mini-t' }, o.next.label),
           ic('right', 11),
         ) : null,
-        o.sessionTimer ? h('span', { class: 'wd-session-timer', 'aria-live': 'off', title: '本次进入本节后的会话计时（只安静记录，不打扰写作；切到别的章节重新计时）' }, typeof writingSessionLabel === 'function' ? writingSessionLabel() : '') : null,
+        o.sessionTimer ? h('span', { class: 'wd-session-timer', 'aria-live': 'off', title: '本次进入本节后的会话计时（只安静记录，不打扰写作；切到别的章节重新计时）' }, writingSessionLabel()) : null,
         h('span', {
           class: 'wd-draft-issues wd-issue-link',
           title: '点击查看引用检查',
           style: { display: total ? '' : 'none' },
-          onClick: () => { if (typeof clientIssues === 'function' && clientIssues().total) checkIssuesDialog() },
+          onClick: () => { if (clientIssues().total) checkIssuesDialog() },
         }, total ? `⚠ ${total} 处引用需检查` : ''),
       )
     }
@@ -134,7 +134,7 @@
       if (!footEl || !footEl.querySelector) return
       const el = footEl.querySelector('.wd-draft-issues')
       if (!el) return
-      const s = issues || (typeof clientIssues === 'function' ? clientIssues() : { total: 0 })
+      const s = issues || (clientIssues())
       const total = s && Number(s.total) ? Number(s.total) : 0
       el.textContent = total ? `⚠ ${total} 处引用需检查` : ''
       try { el.style.display = total ? '' : 'none' } catch { /* ignore */ }

@@ -141,14 +141,14 @@
       const cachedText = S.cache.fileText ? S.cache.fileText[file.id] : undefined
       const textReq = typeof cachedText === 'string'
         ? Promise.resolve(cachedText)
-        : api(`/projects/${pid}/files/${file.id}/text`).then(r => {
+        : fetchFileTextRequest(pid, file.id).then(r => {
             const txt = (r && r.text) || ''
             S.cache.fileText = S.cache.fileText || {}
             S.cache.fileText[file.id] = txt
             return txt
           })
       // 现切一块原文段落作定位锚：笔记正文被改过时，原始段落仍能把位置找回来
-      const candReq = api(`/projects/${pid}/notes/file-candidates`, { method: 'POST', body: { fileId: file.id } })
+      const candReq = fetchFileCandidatesRequest(pid, file.id)
         .then(r => {
           const c = (r && Array.isArray(r.candidates) ? r.candidates : []).find(x => x.blockId === s.blockId)
           return c && c.content ? c.content : ''

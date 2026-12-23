@@ -12,7 +12,7 @@
       } catch { /* ignore */ }
       // #16 应用级默认模型：没有上次选择时优先使用
       try {
-        const appModel = typeof appPref === 'function' ? appPref('aiDefaultModel', null) : null
+        const appModel = appPref('aiDefaultModel', null)
         if (appModel && models.some(m => m.provider === appModel.provider && m.model === appModel.model)) return { provider: appModel.provider, model: appModel.model }
       } catch { /* ignore */ }
       if (!models.length) return null
@@ -32,11 +32,11 @@
 
     async function bootstrap() {
       // 1) 先用缓存，保证界面尽快可用（模型列表与 Zotero 状态都在后台刷新）
-      try { if (typeof migrateR6AssistantDefaultOn === 'function') migrateR6AssistantDefaultOn() } catch { /* ignore */ }
+      try { migrateR6AssistantDefaultOn() } catch { /* ignore */ }
       refreshBackupHealth()
       // R1：把本机的「AI 对话历史随项目保存」同步到服务端；升级前已关闭的用户也立即停止任务记录写入内容。
       try {
-        if (typeof appPref === 'function') api('/data/settings', { method: 'PATCH', body: { aiRetainChats: appPref('aiRetainChats', true) !== false } }).catch(() => {})
+        api('/data/settings', { method: 'PATCH', body: { aiRetainChats: appPref('aiRetainChats', true) !== false } }).catch(() => {})
       } catch { /* 同步失败不阻塞启动 */ }
       try {
         const cached = normalizeModels(JSON.parse(localStorage.getItem(MODELS_CACHE_KEY) || '[]'))
@@ -83,7 +83,7 @@
           return
         }
         // #8 启动偏好：默认首页；可选自动打开上次项目。不存在 / 已归档则安全回落到首页
-        if (typeof appPref === 'function' && appPref('startup', 'home') === 'lastProject') {
+        if (appPref('startup', 'home') === 'lastProject') {
           const lastId = appPref('lastProjectId', '')
           const hit = lastId && (S.data.projects || []).find(p => p.id === lastId && !p.archivedAt)
           if (hit) { await selectProject(hit.id); return }
@@ -130,7 +130,7 @@
       // #16 对话保留策略：关闭「切换项目保留对话」时清掉旧项目的内存线程
       try {
         const prevId = S.data.project && S.data.project.id
-        if (prevId && prevId !== id && typeof appPref === 'function' && appPref('aiRetainChats', true) === false) {
+        if (prevId && prevId !== id && appPref('aiRetainChats', true) === false) {
           if (typeof aiDrawerThreads !== 'undefined' && aiDrawerThreads && aiDrawerThreads.clear) aiDrawerThreads.clear()
           if (typeof aiChatThreads !== 'undefined' && aiChatThreads && aiChatThreads.clear) aiChatThreads.clear()
         }
@@ -153,27 +153,27 @@
         S.data.project = pr.project
         S.data.stats = pr.stats
         S.data.refs = refs.refs || []
-        S.data.notes = notes.notes || []
+        setNotesData(notes.notes || [])
         S.data.files = files.files || []
         S.data.versions = versions.versions || []
-        S.data.outline = outline.chapters || []
-        if (typeof aiHydrateThreads === 'function') aiHydrateThreads(id, pr.assistantThreads)
+        setOutlineData(outline.chapters || [])
+        aiHydrateThreads(id, pr.assistantThreads)
         clearWordCountCache()
         S.data.outlineRevision = typeof outline.revision === 'number' ? outline.revision : (typeof S.data.project.outlineRevision === 'number' ? S.data.project.outlineRevision : 0)
-        if (typeof clearRemovedCommentCache === 'function') { try { clearRemovedCommentCache() } catch { /* ignore */ } }
+        { try { clearRemovedCommentCache() } catch { /* ignore */ } }
         markOutlineSynced()
         let prunedOrphans = 0
-        if (typeof pruneOrphanCommentsInOutline === 'function') {
+        {
           try { prunedOrphans = pruneOrphanCommentsInOutline().dropped || 0 } catch { /* ignore */ }
         }
         S.ui.view = 'project'
-        if (typeof saveAppPrefs === 'function') saveAppPrefs({ lastProjectId: id })
+        saveAppPrefs({ lastProjectId: id })
         S.transient.loadingProject = false
         S.ui.collapsed = {}
         S.transient.preview = null
           S.transient.sel = null
         S.transient.saveState = 'saved'
-        lastSaveOk = true
+        S.transient.lastSaveOk = true
         S.transient.lastSavedAt = S.data.project.updatedAt || null
         if (S.data.project.model && S.data.project.model.provider && S.data.project.model.model) {
           S.ui.model = { ...S.data.project.model }
@@ -195,7 +195,7 @@
         S.transient.aiInstructionChapterId = ''
         S.transient.aiAudit = null
         S.ui.noteFilter = ''
-        if (typeof resetNoteSearch === 'function') resetNoteSearch()
+        resetNoteSearch()
         S.ui.fileFilter = ''
         S.ui.refFilter = ''
         S.ui.refCollectionKey = ''
@@ -226,14 +226,14 @@
         resetLibDetail()
         S.transient.dragChapterId = null
         loadUiPrefs()
-        if (typeof assistantV2HydrateProject === 'function') {
+        {
           try { await assistantV2HydrateProject(id) } catch { /* R3 工作区读取失败不阻塞项目打开 */ }
         }
         if (disposed) return
         render()
         // 批次 5 #10：文献全文功能已下线，项目打开后不再后台准备全文 / OCR / 向量检索。
-        if (prunedOrphans > 0 && typeof scheduleSave === 'function') { try { scheduleSave() } catch { /* ignore */ } }
-        if (typeof recoverEmergencyBackups === 'function') { try { await recoverEmergencyBackups(S.data.project.id) } catch { /* ignore */ } }
+        if (prunedOrphans > 0) { try { scheduleSave() } catch { /* ignore */ } }
+        { try { await recoverEmergencyBackups(S.data.project.id) } catch { /* ignore */ } }
       } catch (e) {
         S.transient.loadingProject = false
         S.ui.view = 'home'
@@ -253,7 +253,7 @@
       markOutlineSynced()
       S.transient.preview = null
       S.transient.sel = null
-      if (typeof assistantV2CloseAndReset === 'function') assistantV2CloseAndReset()
+      assistantV2CloseAndReset()
       render()
       loadProjects()
     }

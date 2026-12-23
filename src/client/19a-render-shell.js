@@ -5,7 +5,6 @@
 
     /* 用户显式的面板开关与面板宽度。窄窗口 / 纸面预算的自动收起只改 S.ui.leftOpen / S.ui.rightOpen，不改这里，
        所以切标签页、关引导条等任何 saveUiPrefs() 都不会把「自动收起」写进偏好。 */
-    let panePrefs = { left: true, right: true, outlineWidth: 260, rightWidth: 320 }
 
     /* #9 设备级布局偏好：四个视图各记一套开关 / 宽度；保留各自默认宽度差异。 */
     const PANE_LAYOUT_KEY = 'writing-desk:layout'
@@ -15,7 +14,6 @@
       write:   { leftOpen: true, rightOpen: true, outlineWidth: 260, rightWidth: 320 },
       body:    { leftOpen: true, rightOpen: true, outlineWidth: 260, rightWidth: 320 },
     }
-    let activePaneLayoutKey = ''
 
     function currentPaneLayoutKey() {
       if (S.ui.mode === 'library') return S.ui.noteView === 'board' ? 'outline' : 'lib'
@@ -34,8 +32,8 @@
       if (!key) return
       const all = readPaneLayouts()
       all[key] = {
-        leftOpen: panePrefs.left !== false,
-        rightOpen: panePrefs.right !== false,
+        leftOpen: S.transient.panePrefs.left !== false,
+        rightOpen: S.transient.panePrefs.right !== false,
         outlineWidth: S.ui.outlineWidth,
         rightWidth: S.ui.rightWidth,
       }
@@ -49,7 +47,7 @@
       const rw = typeof saved.rightWidth === 'number' && isFinite(saved.rightWidth) ? clampPaneWidth('right', saved.rightWidth) : def.rightWidth
       const lo = saved.leftOpen !== false
       const ro = saved.rightOpen !== false
-      panePrefs = { left: lo, right: ro, outlineWidth: lw, rightWidth: rw }
+      S.transient.panePrefs = { left: lo, right: ro, outlineWidth: lw, rightWidth: rw }
       S.ui.outlineWidth = lw
       S.ui.rightWidth = rw
       S.ui.leftOpen = lo
@@ -63,14 +61,14 @@
       } else if (key === 'body') {
         S.ui.bodyPane = ro
       }
-      if (typeof resetPaneBudget === 'function') resetPaneBudget()
+      resetPaneBudget()
     }
 
     function saveCurrentPaneLayout(key) {
       if (!key) return
       if (key === 'lib') {
         // 批次 12：素材页左栏四个页签统一用 S.ui.leftOpen 作为偏好
-        panePrefs.left = S.ui.leftOpen !== false
+        S.transient.panePrefs.left = S.ui.leftOpen !== false
       }
       savePaneLayoutSnapshot(key)
     }
@@ -78,19 +76,19 @@
     /** 切换视图时把上一视图的开关/宽度收好，再载入目标视图的布局偏好。 */
     function syncPaneLayoutForView(force) {
       const key = currentPaneLayoutKey()
-      if (!force && activePaneLayoutKey === key) return false
-      if (activePaneLayoutKey && activePaneLayoutKey !== key) saveCurrentPaneLayout(activePaneLayoutKey)
-      activePaneLayoutKey = key
+      if (!force && S.transient.activePaneLayoutKey === key) return false
+      if (S.transient.activePaneLayoutKey && S.transient.activePaneLayoutKey !== key) saveCurrentPaneLayout(S.transient.activePaneLayoutKey)
+      S.transient.activePaneLayoutKey = key
       applyPaneLayout(key)
       return true
     }
 
     function saveUiPrefs() {
       if (!S.data.project) return
-      if (activePaneLayoutKey) saveCurrentPaneLayout(activePaneLayoutKey)
+      if (S.transient.activePaneLayoutKey) saveCurrentPaneLayout(S.transient.activePaneLayoutKey)
       try {
         localStorage.setItem(uiPrefsKey(S.data.project.id), JSON.stringify({
-          mode: S.ui.mode, libTab: S.ui.libTab, bodyPane: S.ui.bodyPane !== false, leftOpen: panePrefs.left, rightOpen: panePrefs.right, focusMode: S.ui.focusMode,
+          mode: S.ui.mode, libTab: S.ui.libTab, bodyPane: S.ui.bodyPane !== false, leftOpen: S.transient.panePrefs.left, rightOpen: S.transient.panePrefs.right, focusMode: S.ui.focusMode,
           nextStepDismissed: S.ui.nextStepDismissed === true,
           helperOpen: S.ui.helperOpen === true,
           dockNote: S.ui.dockNote || null,
@@ -114,7 +112,7 @@
     function loadUiPrefs() {
       S.ui.mode = 'write'
       S.ui.libTab = 'notes'
-      panePrefs = { left: true, right: true, outlineWidth: PANE_LIMITS.left.def, rightWidth: PANE_LIMITS.right.def }
+      S.transient.panePrefs = { left: true, right: true, outlineWidth: PANE_LIMITS.left.def, rightWidth: PANE_LIMITS.right.def }
       S.ui.focusMode = false
       S.ui.nextStepDismissed = false
       S.ui.helperOpen = false
@@ -150,8 +148,8 @@
             if (p.mode === 'library' || p.mode === 'body') S.ui.mode = p.mode
             if (p.bodyPane === false) S.ui.bodyPane = false
             if (['notes', 'annos', 'refs', 'chats'].includes(p.libTab)) S.ui.libTab = p.libTab   // 四页签：笔记 / 批注 / 文献 / 对话
-            if (p.leftOpen === false) panePrefs.left = false
-            if (p.rightOpen === false) panePrefs.right = false
+            if (p.leftOpen === false) S.transient.panePrefs.left = false
+            if (p.rightOpen === false) S.transient.panePrefs.right = false
             if (p.focusMode === true) S.ui.focusMode = true
             if (p.nextStepDismissed === true) S.ui.nextStepDismissed = true
             if (p.helperOpen === true) S.ui.helperOpen = true
@@ -162,7 +160,7 @@
             if (!hasAppPref('firstLineIndent') && p.firstLineIndent === false) { S.ui.firstLineIndent = false; saveAppPrefs({ firstLineIndent: false }) }
             if (!hasAppPref('paperGrain') && p.paperGrain === false) { S.ui.paperGrain = false; saveAppPrefs({ paperGrain: false }) }
             if (p.noteView === 'board' || p.noteView === 'list') S.ui.noteView = p.noteView
-            if (p.noteNavOpen === false || p.refNavOpen === false) { S.ui.noteNavOpen = false; S.ui.refNavOpen = false; S.ui.leftOpen = false; if (panePrefs) panePrefs.left = false }
+            if (p.noteNavOpen === false || p.refNavOpen === false) { S.ui.noteNavOpen = false; S.ui.refNavOpen = false; S.ui.leftOpen = false; if (S.transient.panePrefs) S.transient.panePrefs.left = false }
             if (p.boardHideUsed === true) S.ui.boardHideUsed = true
             if (p.boardRightTab === 'notes' || p.boardRightTab === 'annos' || p.boardRightTab === 'chats') S.ui.boardRightTab = p.boardRightTab
             if (p.orgPicked === true) S.ui.orgPicked = true
@@ -178,15 +176,15 @@
           }
         } catch { /* ignore */ }
       }
-      panePrefs.outlineWidth = S.ui.outlineWidth
-      panePrefs.rightWidth = S.ui.rightWidth
-      S.ui.leftOpen = panePrefs.left
-      S.ui.rightOpen = panePrefs.right
+      S.transient.panePrefs.outlineWidth = S.ui.outlineWidth
+      S.transient.panePrefs.rightWidth = S.ui.rightWidth
+      S.ui.leftOpen = S.transient.panePrefs.left
+      S.ui.rightOpen = S.transient.panePrefs.right
       // #9 设备级布局优先：若该视图已有保存，覆盖旧项目偏好；否则沿用旧偏好作为迁移基线
-      activePaneLayoutKey = currentPaneLayoutKey()
+      S.transient.activePaneLayoutKey = currentPaneLayoutKey()
       const savedLayoutAll = readPaneLayouts()
-      if (savedLayoutAll[activePaneLayoutKey]) applyPaneLayout(activePaneLayoutKey)
-      else savePaneLayoutSnapshot(activePaneLayoutKey)
+      if (savedLayoutAll[S.transient.activePaneLayoutKey]) applyPaneLayout(S.transient.activePaneLayoutKey)
+      else savePaneLayoutSnapshot(S.transient.activePaneLayoutKey)
       // 换了项目 / 重新读了偏好：让窄窗口布局与纸面预算按当前宽度重新判定一次（即使宽度档位没变）
       invalidateNarrowLayout()
       resetPaneBudget()
@@ -194,7 +192,7 @@
 
     function setMode(mode) {
       if (S.ui.mode === mode) return
-      if (activePaneLayoutKey) saveCurrentPaneLayout(activePaneLayoutKey)
+      if (S.transient.activePaneLayoutKey) saveCurrentPaneLayout(S.transient.activePaneLayoutKey)
       S.transient.peek = null
       // 离开素材页前把右栏未保存的笔记草稿存掉（失败会 toast，草稿仍留在内存里，切回来还在）
       if (S.ui.mode === 'library') flushLibDetailNote()
@@ -210,7 +208,6 @@
       render()
     }
 
-    let focusPaneSnapshot = null
 
     function togglePane(which) {
       const wasFocus = !!S.ui.focusMode
@@ -218,23 +215,23 @@
         S.ui.focusMode = !S.ui.focusMode
         if (S.ui.focusMode) {
           // #17：进入专注时记住专注前的栏位，退出时原样恢复（不再一律强制展开）
-          focusPaneSnapshot = { left: panePrefs.left, right: panePrefs.right, outlineWidth: S.ui.outlineWidth, rightWidth: S.ui.rightWidth }
+          S.transient.focusPaneSnapshot = { left: S.transient.panePrefs.left, right: S.transient.panePrefs.right, outlineWidth: S.ui.outlineWidth, rightWidth: S.ui.rightWidth }
           S.ui.focusPane = ''
         } else {
           S.ui.focusPane = ''
-          if (focusPaneSnapshot) {
-            panePrefs.left = focusPaneSnapshot.left
-            panePrefs.right = focusPaneSnapshot.right
-            S.ui.outlineWidth = focusPaneSnapshot.outlineWidth
-            S.ui.rightWidth = focusPaneSnapshot.rightWidth
-            focusPaneSnapshot = null
+          if (S.transient.focusPaneSnapshot) {
+            S.transient.panePrefs.left = S.transient.focusPaneSnapshot.left
+            S.transient.panePrefs.right = S.transient.focusPaneSnapshot.right
+            S.ui.outlineWidth = S.transient.focusPaneSnapshot.outlineWidth
+            S.ui.rightWidth = S.transient.focusPaneSnapshot.rightWidth
+            S.transient.focusPaneSnapshot = null
           }
-          S.ui.leftOpen = panePrefs.left
-          S.ui.rightOpen = panePrefs.right
-          if (S.ui.mode === 'body') S.ui.bodyPane = panePrefs.right
+          S.ui.leftOpen = S.transient.panePrefs.left
+          S.ui.rightOpen = S.transient.panePrefs.right
+          if (S.ui.mode === 'body') S.ui.bodyPane = S.transient.panePrefs.right
           if (S.ui.mode === 'library') {
-            if (S.ui.libTab === 'refs') S.ui.refNavOpen = panePrefs.left
-            else if (S.ui.libTab === 'notes') S.ui.noteNavOpen = panePrefs.left
+            if (S.ui.libTab === 'refs') S.ui.refNavOpen = S.transient.panePrefs.left
+            else if (S.ui.libTab === 'notes') S.ui.noteNavOpen = S.transient.panePrefs.left
           }
         }
       } else if (S.ui.focusMode) {
@@ -248,28 +245,27 @@
         S.ui.leftOpen = next
         S.ui.noteNavOpen = next
         S.ui.refNavOpen = next
-        panePrefs.left = next
+        S.transient.panePrefs.left = next
       } else if (which === 'left') {
         S.ui.leftOpen = !S.ui.leftOpen
-        panePrefs.left = S.ui.leftOpen
+        S.transient.panePrefs.left = S.ui.leftOpen
       } else if (which === 'right') {
         S.ui.rightOpen = !S.ui.rightOpen
-        panePrefs.right = S.ui.rightOpen
+        S.transient.panePrefs.right = S.ui.rightOpen
         if (S.ui.mode === 'body') S.ui.bodyPane = S.ui.rightOpen
       }
       // 手动开关之后，纸面预算不再自动恢复 / 收起这一栏（同一宽度下尊重用户的选择）
       if (which === 'left' || which === 'right') notePaneToggled(which)
       saveUiPrefs()
-      if (wasFocus !== !!S.ui.focusMode && typeof focusPlusOnModeChange === 'function') { try { focusPlusOnModeChange(!!S.ui.focusMode) } catch { /* ignore */ } }
+      if (wasFocus !== !!S.ui.focusMode) { try { focusPlusOnModeChange(!!S.ui.focusMode) } catch { /* ignore */ } }
       render()
     }
 
     /* —— dropdown menu (closes on outside click / Esc / re-render) —— */
-    let menuCloser = null
 
     function closeMenus() {
-      if (menuCloser) { const c = menuCloser; menuCloser = null; c() }
-      if (typeof closeLibFilterPop === 'function') closeLibFilterPop()
+      if (S.transient.menuCloser) { const c = S.transient.menuCloser; S.transient.menuCloser = null; c() }
+      closeLibFilterPop()
     }
 
     function openMenu(anchor, items, align) {
@@ -288,7 +284,7 @@
             it.hint ? h('span', { class: 'wd-menu-hint' }, it.hint) : null,
             it.checked ? ic('check', 13) : null,
           )))
-      if (typeof applyI18nDom === 'function') applyI18nDom(menu)
+      applyI18nDom(menu)
       document.body.appendChild(menu)
       const r = anchor.getBoundingClientRect()
       const vh = window.innerHeight || 0
@@ -341,7 +337,7 @@
         document.addEventListener('mousedown', off)
         document.addEventListener('keydown', key, true)
       }, 0)
-      menuCloser = () => {
+      S.transient.menuCloser = () => {
         document.removeEventListener('mousedown', off)
         document.removeEventListener('keydown', key, true)
         menu.remove()
@@ -371,7 +367,7 @@
       // 四段流程导航（设计稿 §3；现文案为 ① 素材 → ② 大纲 → ③ 章节 → ④ 全文），带派生待办计数
       const modeSwitch = renderSegNav()
 
-      const aiWorkspaceOn = typeof assistantV2Enabled === 'function' && assistantV2Enabled()
+      const aiWorkspaceOn = assistantV2Enabled()
       const aiBtn = S.data.project
         ? h('button', {
             class: 'wd-ai-global-btn' + (aiWorkspaceOn ? ' is-v2' : ''), type: 'button',
@@ -379,8 +375,8 @@
             'aria-label': aiWorkspaceOn ? tr('助手') : tr('AI 助手'), dataset: { aiGlobalBtn: '1' },
             onClick: e => {
               e.preventDefault()
-              if (aiWorkspaceOn && typeof toggleAssistantV2 === 'function') toggleAssistantV2()
-              else if (typeof toggleAiDrawer === 'function') toggleAiDrawer()
+              if (aiWorkspaceOn) toggleAssistantV2()
+              else toggleAiDrawer()
             },
           }, ic('spark', 14), h('span', null, aiWorkspaceOn ? tr('助手') : 'AI'))
         : null
@@ -437,13 +433,13 @@
       if (!el || !el.dataset) return
       // 纸色（批次 8）：data-paper 直接写生效的纸色 key（xuan/warm/ivory/bamboo/lotus/gujuan/ink/nightblue）；
       // 时段自动：白天宣纸 / 夜间灯下墨；跟随宿主：宿主暗 → 灯下墨、亮 → 宣纸（都在 effectivePaperTheme 里解析）
-      const eff = typeof effectivePaperTheme === 'function' ? effectivePaperTheme(S.ui.paperTheme) : S.ui.paperTheme
+      const eff = effectivePaperTheme(S.ui.paperTheme)
       const paperKey = (typeof WD_PAPER_THEMES !== 'undefined' && WD_PAPER_THEMES.includes(eff)) ? eff : 'xuan'
       el.dataset.paper = paperKey
       el.dataset.indent = S.ui.firstLineIndent !== false ? '1' : '0'
       el.dataset.grain = S.ui.paperGrain !== false ? '1' : '0'
       try {
-        const sp = typeof styleProfileActive === 'function' ? styleProfileActive() : null
+        const sp = styleProfileActive()
         el.dataset.tableStyle = (sp && sp.tables && sp.tables.style) || 'grid'
       } catch { el.dataset.tableStyle = 'grid' }
       if (S.ui.paperTheme === 'auto-time' && el.dataset) el.dataset.paperAutoTime = paperKey
@@ -452,7 +448,7 @@
 
     /** 把当前界面语言写到 <html lang> 与根节点 data-wd-lang（样式与测试用）。 */
     function applyLocaleDom(el) {
-      const loc = typeof getLocale === 'function' ? getLocale() : 'zh-CN'
+      const loc = getLocale()
       try { if (typeof document !== 'undefined' && document.documentElement) document.documentElement.lang = loc === 'en' ? 'en' : 'zh-CN' } catch { /* ignore */ }
       const app = el || (rootEl && rootEl.querySelector && rootEl.querySelector('.wd-app'))
       if (app && app.dataset) app.dataset.wdLang = loc
@@ -476,12 +472,12 @@
       S.ui.paperTheme = v
       saveAppPrefs({ paperTheme: v })
       saveUiPrefs()
-      if (typeof applyHostTheme === 'function') applyHostTheme()
+      applyHostTheme()
       applyAppearance()
       const names = { xuan: '宣纸', warm: '暖纸', ivory: '象牙白', bamboo: '竹青', lotus: '藕荷', gujuan: '古卷', ink: '灯下墨', nightblue: '夜读蓝' }
       let msg = names[v] ? '纸面主题：' + names[v] : '纸面主题：跟随宿主'
       if (v === 'auto-time') {
-        const night = typeof isNightHour === 'function' ? isNightHour() : false
+        const night = isNightHour()
         msg = night ? '纸面主题：时段自动 · 现在夜间，用灯下墨（06:00 起回到宣纸）' : '纸面主题：时段自动 · 现在白天，用宣纸（18:00 起转入灯下墨）'
       }
       toast(msg)
@@ -591,7 +587,7 @@
       const focusLeft = S.ui.focusMode && S.ui.focusPane === 'left'
       const focusRight = S.ui.focusMode && S.ui.focusPane === 'right'
       // 宽屏：助手接管右栏的同一个位置（不再在右栏右边再开一栏）
-      const awDock = typeof assistantV2DockedRail === 'function' && assistantV2DockedRail()
+      const awDock = assistantV2DockedRail()
       return h('div', { class: 'wd-ws' + (S.ui.focusMode ? ' focus' : '') },
         showLeft ? [renderOutlinePane(), renderPaneSplitter('left')] : renderRail('left'),
         h('div', { class: 'wd-center', 'data-region': 'center' }, renderEditorPane(), renderNotePeekDrawer()),
@@ -599,7 +595,7 @@
         S.ui.focusMode ? renderFocusEdges() : null,
         S.ui.focusMode ? renderFocusOverlay('left', renderOutlinePane()) : null,
         S.ui.focusMode ? renderFocusOverlay('right', (S.ui.dockNote || S.ui.dockChat) ? renderDockPane() : renderMaterialsPane()) : null,
-        S.ui.focusMode && typeof renderFocusDock === 'function' ? renderFocusDock() : null,
+        S.ui.focusMode ? renderFocusDock() : null,
         renderHistoryDrawer(),
       )
     }
@@ -621,7 +617,7 @@
         title: '查看本项目的写作节奏与统计：近 30 天柱状图、章节字数分布、写作时段偏好',
         onClick: e => {
           e.stopPropagation()
-          if (typeof openWritingStatsModal === 'function') openWritingStatsModal(p.id, p.name)
+          openWritingStatsModal(p.id, p.name)
         },
       },
         ic('spark', 11),
@@ -683,7 +679,7 @@
       const btn = h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', onClick: async () => {
         btn.disabled = true
         try {
-          const r = await api(`/projects/${S.data.project.id}`, { method: 'PATCH', body: { archivedAt: null } })
+          const r = await restoreArchivedProjectRequest(S.data.project.id)
           S.data.project = r.project
           toast('已取消归档，可以继续编辑')
           render()
@@ -753,7 +749,7 @@
             h('button', { class: 'wd-iconbtn wd-home-health-x', type: 'button', title: '本次忽略提醒（可在设置 → 数据 → 备份与同步 重新开启）', 'aria-label': tr('忽略本次提醒'), onClick: (e) => { if (e && e.stopPropagation) e.stopPropagation(); S.transient.backupHealthDismissed = true; render() } }, ic('close', 12)),
           ) : null,
           h('div', { class: 'wd-wc-home-slot', dataset: { writingCalendarHome: '1' } }, renderHomeWritingCalendar()),
-          !S.cache.writingActivity && !homeWcPending ? (() => { void loadHomeWritingActivity(false); return null })() : null,
+          !S.cache.writingActivity && !S.transient.homeWcPending ? (() => { void loadHomeWritingActivity(false); return null })() : null,
           active.length
             ? h('div', { class: 'wd-proj-list', dataset: { homeGroup: 'active' } }, active.map(homeProjectCard))
             : (archived.length

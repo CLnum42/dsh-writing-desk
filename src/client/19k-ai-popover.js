@@ -10,12 +10,10 @@
      *  · 主按钮唯一：空章「生成预览」，有正文「续写预览」+ 次按钮「重写全节…」；写入一律先走预览
      * 「检查本节」已移出起草卡（只读审稿走 AI 助手「任务 ▾」或正文预览）；选中文字的润色 / AI 改写见 19j。
      */
-    let aiPopEl = null
-    let aiPopOff = null
 
     function closeAiPopover() {
-      if (aiPopOff) { aiPopOff(); aiPopOff = null }
-      if (aiPopEl) { aiPopEl.remove(); aiPopEl = null }
+      if (S.transient.aiPopOff) { S.transient.aiPopOff(); S.transient.aiPopOff = null }
+      if (S.transient.aiPopEl) { S.transient.aiPopEl.remove(); S.transient.aiPopEl = null }
     }
 
     /** 章节与全文共用的「✦ AI 起草」入口：点开起草卡时再解析目标章节。 */
@@ -37,7 +35,7 @@
     function aiDraftOutlineFromPlan(node) {
       if (!node) return ''
       let text = String(node.plan || '').trim()
-      if (!text && node.planDoc && typeof richDocToPlainText === 'function') {
+      if (!text && node.planDoc) {
         try { text = String(richDocToPlainText(node.planDoc) || '').trim() } catch { text = '' }
       }
       if (!text) text = String(node.gist || '').trim()
@@ -59,7 +57,7 @@
     }
 
     function toggleAiPopover(anchor, chapter) {
-      if (aiPopEl) { closeAiPopover(); return }
+      if (S.transient.aiPopEl) { closeAiPopover(); return }
       const busy = !!(S.transient.preview && S.transient.preview.streaming)
       const hasDraft = !!String(chapter.draft || '').trim()
       const primaryMode = hasDraft ? 'continue' : 'draft'
@@ -79,15 +77,15 @@
         class: 'wd-select wd-dc-model', dataset: { dcModel: '1' }, title: '切换生成用的模型（与右上角模型选择同步）', 'aria-label': '生成模型',
       },
         h('option', { value: '' }, models.length ? '选择模型…' : '无可用模型'),
-        models.map(m => h('option', { value: typeof modelValue === 'function' ? modelValue(m) : `${m.provider}::${m.model}` }, m.name && m.name !== m.model ? `${m.name} · ${m.model}` : (m.model || m.name || ''))),
+        models.map(m => h('option', { value: modelValue(m)}, m.name && m.name !== m.model ? `${m.name} · ${m.model}` : (m.model || m.name || ''))),
       )
-      try { modelSel.value = S.ui.model ? (typeof modelValue === 'function' ? modelValue(S.ui.model) : `${S.ui.model.provider}::${S.ui.model.model}`) : '' } catch { /* ignore */ }
+      try { modelSel.value = S.ui.model ? (modelValue(S.ui.model)) : '' } catch { /* ignore */ }
       modelSel.addEventListener('change', () => {
-        const mv = typeof modelValue === 'function' ? modelValue : m => `${m.provider}::${m.model}`
+        const mv = modelValue
         const hit = models.find(m => mv(m) === modelSel.value)
         S.ui.model = hit ? { provider: hit.provider, model: hit.model } : null
         saveModelPref(S.ui.model)
-        if (S.data.project && S.ui.model) api(`/projects/${S.data.project.id}`, { method: 'PATCH', body: { model: S.ui.model } }).catch(() => {})
+        if (S.data.project && S.ui.model) updateProjectModelRequest(S.data.project.id, S.ui.model).catch(() => {})
         syncModelButtons()
       })
 
@@ -104,9 +102,8 @@
           onClick: e => {
             if (e) { e.preventDefault(); e.stopPropagation() }
             closeAiPopover()
-            if (typeof setSeg === 'function') setSeg('organize')
-            else { S.ui.mode = 'organize'; render() }
-            if (typeof boardSelectChapter === 'function') boardSelectChapter(chapter.id)
+            setSeg('organize')
+            boardSelectChapter(chapter.id)
             toast('先在 ② 大纲给这一节补两句规划，再回 ③ 起草', 'ok')
           },
         }, '本节还没写规划 · 去 ② 大纲补两句'))
@@ -212,7 +209,7 @@
           : '还没有选择模型，请先在右上角或上面的模型菜单里选择一个模型。'),
       )
       document.body.appendChild(pop)
-      aiPopEl = pop
+      S.transient.aiPopEl = pop
       const r = anchor.getBoundingClientRect()
       const pw = pop.offsetWidth || 444
       const ph = pop.offsetHeight || 360
@@ -236,7 +233,7 @@
         document.addEventListener('mousedown', off)
         try { input.focus() } catch { /* ignore */ }
       }, 0)
-      aiPopOff = () => {
+      S.transient.aiPopOff = () => {
         document.removeEventListener('mousedown', off)
         document.removeEventListener('keydown', onEsc)
         try { anchor.removeAttribute('aria-haspopup'); anchor.removeAttribute('aria-expanded') } catch { /* ignore */ }

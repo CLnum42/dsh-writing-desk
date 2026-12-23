@@ -22,15 +22,12 @@
       { key: 'white', label: '白噪音' },
       { key: 'brown', label: '棕色噪声' },
     ]
-    let focusPlusPrefs = null
-    let focusSound = { ctx: null, nodes: [], gain: null, mode: 'off' }
-    let focusFullscreenFallback = false
 
     function focusPlusGet() {
-      if (focusPlusPrefs) return focusPlusPrefs
+      if (S.cache.focusPlusPrefs) return S.cache.focusPlusPrefs
       const def = {
-        typewriter: typeof appPref === 'function' ? appPref('focusTypewriter', false) === true : false,
-        dim: typeof appPref === 'function' ? appPref('focusDim', true) !== false : true,
+        typewriter: appPref('focusTypewriter', false) === true,
+        dim: appPref('focusDim', true) !== false,
         sound: 'off', fullscreen: false,
       }
       try {
@@ -42,18 +39,18 @@
           def.fullscreen = raw.fullscreen === true
         }
       } catch { /* ignore */ }
-      focusPlusPrefs = def
-      return focusPlusPrefs
+      S.cache.focusPlusPrefs = def
+      return S.cache.focusPlusPrefs
     }
     function saveFocusPlusPrefs() {
       const p = focusPlusGet()
       try { localStorage.setItem(FOCUS_PLUS_KEY, JSON.stringify(p)) } catch { /* ignore */ }
       // 同步到应用设置（通用页签的专注默认行为），两边保持一致
-      if (typeof saveAppPrefs === 'function') { try { saveAppPrefs({ focusTypewriter: !!p.typewriter, focusDim: !!p.dim }) } catch { /* ignore */ } }
+      { try { saveAppPrefs({ focusTypewriter: !!p.typewriter, focusDim: !!p.dim }) } catch { /* ignore */ } }
       // 应用设置里改了默认值后，下次进入/刷新时重新读取（这里不缓存失效，改由 focusSyncPrefsFromApp 调用）
     }
     /** #8 通用设置改了专注默认值后，丢弃内存缓存，让浮条读取新默认值。 */
-    function focusInvalidatePrefsCache() { focusPlusPrefs = null }
+    function focusInvalidatePrefsCache() { S.cache.focusPlusPrefs = null }
     function focusSoundLabel(mode) {
       const hit = FOCUS_SOUNDS.find(s => s.key === mode)
       return hit ? hit.label : '关'
@@ -63,10 +60,10 @@
      * 雨 / 溪流 / 风声是噪声 + 滤波，炉火另有稀疏的爆裂声颗粒，海浪是慢速潮汐起伏。
      * 全部用 Web Audio 合成，不依赖音频文件和外网。 */
     function focusStopSound() {
-      try { for (const n of (focusSound.nodes || [])) { try { if (n.stop) n.stop() } catch { /* ignore */ } try { if (n.disconnect) n.disconnect() } catch { /* ignore */ } } } catch { /* ignore */ }
-      try { if (focusSound.gain) focusSound.gain.disconnect() } catch { /* ignore */ }
-      try { if (focusSound.ctx && focusSound.ctx.close) focusSound.ctx.close() } catch { /* ignore */ }
-      focusSound = { ctx: null, nodes: [], gain: null, mode: 'off' }
+      try { for (const n of (S.transient.focusSound.nodes || [])) { try { if (n.stop) n.stop() } catch { /* ignore */ } try { if (n.disconnect) n.disconnect() } catch { /* ignore */ } } } catch { /* ignore */ }
+      try { if (S.transient.focusSound.gain) S.transient.focusSound.gain.disconnect() } catch { /* ignore */ }
+      try { if (S.transient.focusSound.ctx && S.transient.focusSound.ctx.close) S.transient.focusSound.ctx.close() } catch { /* ignore */ }
+      S.transient.focusSound = { ctx: null, nodes: [], gain: null, mode: 'off' }
     }
 
     /** 循环噪声缓冲：white 均匀白噪声 / brown 积分棕噪声。 */
@@ -186,7 +183,7 @@
         }
         master.gain.value = target
         try { if (ctx.state === 'suspended' && ctx.resume) ctx.resume() } catch { /* ignore */ }
-        focusSound = { ctx, nodes, gain: master, mode }
+        S.transient.focusSound = { ctx, nodes, gain: master, mode }
         return true
       } catch (e) {
         try { toast('环境声启动失败：' + (e && e.message ? e.message : '未知错误'), 'warn') } catch { /* ignore */ }
@@ -206,14 +203,14 @@
       p.fullscreen = true
       saveFocusPlusPrefs()
       const el = focusAppEl() || document.documentElement
-      focusFullscreenFallback = false
+      S.transient.focusFullscreenFallback = false
       if (el && typeof el.requestFullscreen === 'function') {
         try {
           const pr = el.requestFullscreen()
-          if (pr && typeof pr.catch === 'function') pr.catch(() => { focusFullscreenFallback = true; focusApplyDom(); syncFocusDock() })
-        } catch { focusFullscreenFallback = true }
+          if (pr && typeof pr.catch === 'function') pr.catch(() => { S.transient.focusFullscreenFallback = true; focusApplyDom(); syncFocusDock() })
+        } catch { S.transient.focusFullscreenFallback = true }
       } else {
-        focusFullscreenFallback = true
+        S.transient.focusFullscreenFallback = true
       }
       focusApplyDom()
       syncFocusDock()
@@ -222,7 +219,7 @@
       const p = focusPlusGet()
       p.fullscreen = false
       saveFocusPlusPrefs()
-      focusFullscreenFallback = false
+      S.transient.focusFullscreenFallback = false
       try {
         if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
           const pr = document.exitFullscreen()
@@ -234,8 +231,8 @@
     }
     document.addEventListener('fullscreenchange', () => {
       if (!document.fullscreenElement) {
-        focusFullscreenFallback = false
-        if (focusPlusPrefs && focusPlusPrefs.fullscreen) { focusPlusPrefs.fullscreen = false; saveFocusPlusPrefs() }
+        S.transient.focusFullscreenFallback = false
+        if (S.cache.focusPlusPrefs && S.cache.focusPlusPrefs.fullscreen) { S.cache.focusPlusPrefs.fullscreen = false; saveFocusPlusPrefs() }
         focusApplyDom()
         syncFocusDock()
       }
@@ -243,14 +240,14 @@
     /** #17 Esc 分层退出：弹窗 / 菜单 / 查找条先由各自处理器关闭；然后依次关专注覆盖侧栏、退出全屏、最后退出专注模式。 */
     function focusEscHandler(e) {
       if (e.key !== 'Escape' || e.defaultPrevented) return
-      if (typeof assistantV2IsOpen === 'function' && assistantV2IsOpen()) {
+      if (assistantV2IsOpen()) {
         e.preventDefault()
-        if (typeof closeAssistantV2 === 'function') closeAssistantV2()
+        closeAssistantV2()
         return
       }
-      if (typeof aiDrawer !== 'undefined' && aiDrawer.open) {
+      if (typeof S.transient.aiDrawer !== 'undefined' && S.transient.aiDrawer.open) {
         e.preventDefault()
-        if (typeof closeAiDrawer === 'function') closeAiDrawer()
+        closeAiDrawer()
         return
       }
       if (document.querySelector && document.querySelector('.wd-overlay, .wd-menu')) return
@@ -259,13 +256,13 @@
         if (fb && fb.getClientRects && fb.getClientRects().length) return
       }
       const inFocus = !!(S.ui && S.ui.focusMode)
-      if (!inFocus && !document.fullscreenElement && !(focusPlusPrefs && focusPlusPrefs.fullscreen)) return
+      if (!inFocus && !document.fullscreenElement && !(S.cache.focusPlusPrefs && S.cache.focusPlusPrefs.fullscreen)) return
       if (inFocus && S.ui.focusPane) {
         e.preventDefault()
         togglePane(S.ui.focusPane)
         return
       }
-      if (document.fullscreenElement || (focusPlusPrefs && focusPlusPrefs.fullscreen) || focusFullscreenFallback) {
+      if (document.fullscreenElement || (S.cache.focusPlusPrefs && S.cache.focusPlusPrefs.fullscreen) || S.transient.focusFullscreenFallback) {
         e.preventDefault()
         focusExitFullscreen()
         return
@@ -341,9 +338,9 @@
     function focusSyncCurrentEditor() {
       if (!S.ui.focusMode) return
       try {
-        const hit = typeof currentDraftRoot === 'function' ? currentDraftRoot() : null
-        if (!hit || typeof richChapterEditors === 'undefined' || !richChapterEditors) return
-        const entry = richChapterEditors.get(hit.node.id)
+        const hit = currentDraftRoot()
+        if (!hit || typeof S.transient.richChapterEditors === 'undefined' || !S.transient.richChapterEditors) return
+        const entry = S.transient.richChapterEditors.get(hit.node.id)
         const handle = entry && entry.handle
         if (handle && handle.view) {
           focusApplyParagraphDim(handle.view)
@@ -361,7 +358,7 @@
       app.classList.toggle('is-focus-plus', on)
       app.classList.toggle('is-focus-typewriter', on && p.typewriter)
       app.classList.toggle('is-focus-dim', on && p.dim)
-      app.classList.toggle('is-focus-full', on && (p.fullscreen || focusFullscreenFallback))
+      app.classList.toggle('is-focus-full', on && (p.fullscreen || S.transient.focusFullscreenFallback))
       if (!on) focusClearDimming()
     }
 
@@ -385,7 +382,7 @@
 
     /** 浮条的声音按钮：展开一个自然声菜单（关 / 雨声 / 炉火 / 溪流 / 海浪 / 风声 / 白噪音 / 棕色噪声）。 */
     function openFocusSoundMenu(anchor) {
-      if (!anchor || typeof openMenu !== 'function') return
+      if (!anchor) return
       const p = focusPlusGet()
       openMenu(anchor, FOCUS_SOUNDS.map(s => ({
         label: s.label, checked: p.sound === s.key, onClick: () => setFocusSound(s.key),
@@ -396,7 +393,7 @@
       const p = focusPlusGet()
       if (key === 'exit') {
         // 先退全屏（若在），再退出专注；一次点击直接回到普通写作视图
-        if (p.fullscreen || focusFullscreenFallback || document.fullscreenElement) focusExitFullscreen()
+        if (p.fullscreen || S.transient.focusFullscreenFallback || document.fullscreenElement) focusExitFullscreen()
         if (S.ui.focusMode) togglePane('focus')
         return
       }
@@ -410,7 +407,7 @@
         setFocusSound(FOCUS_SOUNDS[(idx + 1) % FOCUS_SOUNDS.length].key)
         return
       } else if (key === 'fullscreen') {
-        if (p.fullscreen || focusFullscreenFallback || document.fullscreenElement) focusExitFullscreen()
+        if (p.fullscreen || S.transient.focusFullscreenFallback || document.fullscreenElement) focusExitFullscreen()
         else focusEnterFullscreen()
       }
       focusApplyDom()
@@ -430,7 +427,7 @@
         }
         setTimeout(() => { focusApplyDom(); syncFocusDock(); focusSyncCurrentEditor() }, 80)
         try {
-          if (typeof appPref === 'function' && !appPref('focusHintSeen', false)) {
+          if (!appPref('focusHintSeen', false)) {
             saveAppPrefs({ focusHintSeen: true })
             setTimeout(() => { try { toast('专注模式：Esc 退出 · 移到左右边缘或按 ⌥⌘[ / ⌥⌘] 呼出两侧面板 · 底部浮条可切换居中滚动 / 弱化其他段') } catch { /* ignore */ } }, 120)
           }
@@ -458,7 +455,7 @@
           'aria-pressed': String(p.sound !== 'off'), title: '环境声：雨声 / 炉火 / 溪流 / 海浪 / 风声（本地合成）',
           onClick: e => openFocusSoundMenu(e.currentTarget),
         }, ic('spark', 12), h('span', { class: 'wd-focus-chip-label' }, `声音：${focusSoundLabel(p.sound)}`)),
-        chip('fullscreen', !!p.fullscreen || focusFullscreenFallback, '全屏', '真正全屏（隐藏宿主与写作台顶栏；Esc 逐层退出：先退出全屏，再退专注）', 'eye'),
+        chip('fullscreen', !!p.fullscreen || S.transient.focusFullscreenFallback, '全屏', '真正全屏（隐藏宿主与写作台顶栏；Esc 逐层退出：先退出全屏，再退专注）', 'eye'),
         h('span', { class: 'wd-focus-dock-sep', 'aria-hidden': 'true' }),
         h('button', {
           class: 'wd-focus-chip wd-focus-exit', type: 'button', dataset: { focusExitBtn: '1' },
@@ -477,7 +474,7 @@
         typewriter: !!p.typewriter,
         dim: !!p.dim,
         sound: p.sound !== 'off',
-        fullscreen: !!p.fullscreen || focusFullscreenFallback,
+        fullscreen: !!p.fullscreen || S.transient.focusFullscreenFallback,
       }
       for (const btn of dock.querySelectorAll('[data-focus-plus]')) {
         const key = btn.dataset.focusPlus
