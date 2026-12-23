@@ -101,7 +101,7 @@ function openRichReferencePicker(anchorEl, handle, chapter, edit = null) {
   // 外部文献（可多选）
   body.appendChild(h('div', { class: 'wd-rich-cite-section' }, '外部文献'))
   if (!refs.length) {
-    body.appendChild(h('div', { class: 'wd-rich-cite-empty' }, '项目文献池为空，可先到「笔记」视图的「引用」里同步'))
+    body.appendChild(h('div', { class: 'wd-rich-cite-empty' }, '项目文献池为空，可先到 ① 素材的「文献」里点「同步 Zotero 集合」'))
   } else {
     sel = buildRefMultiPicker(body, refs, {
       initialKeys: editing ? splitCiteKeys(edit.key) : [],

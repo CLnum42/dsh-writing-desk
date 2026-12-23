@@ -57,7 +57,7 @@
         h('span', { class: 'wd-faint' }, '↑↓ 选择 · Enter 插入 · Esc 关闭'),
       ))
       if (!p.items.length) {
-        S.transient.pickerEl.appendChild(h('div', { class: 'wd-cp-empty' }, S.data.refs.length ? '没有匹配的文献' : '项目文献池为空，请先到「笔记」视图的「引用」里同步'))
+        S.transient.pickerEl.appendChild(h('div', { class: 'wd-cp-empty' }, S.data.refs.length ? '没有匹配的文献' : '项目文献池为空，请先到 ① 素材的「文献」里点「同步 Zotero 集合」'))
       } else {
         p.items.forEach((r, i) => {
           const authors = (r.creators || []).map(c => c.lastName || c.name || c.firstName || '').filter(Boolean).slice(0, 2).join(', ')

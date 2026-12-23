@@ -435,7 +435,7 @@
       if (tab === 'refs') {
         const refEmpty = m.refLimited
           ? emptyState({ compact: true, title: '已限定范围，但所选文献不在当前文献池中。', action: h('button', { class: 'wd-linkbtn', onClick: () => openRefPickerModal() }, '重新选择') })
-          : emptyState({ compact: true, title: '项目文献池还是空的。可在「笔记」视图的「引用」里同步 Zotero 文献。' })
+          : emptyState({ compact: true, title: '项目文献池还是空的', hint: '先在 ① 素材的「文献」里点「同步 Zotero 集合」拉取书目。' })
         const refHeadExtra = h('button', {
           class: 'wd-linkbtn',
           title: m.refLimited ? '修改本节可引用的文献范围' : `本节默认可用文献池全部 ${S.data.refs.length} 篇；可以限定为其中一部分`,

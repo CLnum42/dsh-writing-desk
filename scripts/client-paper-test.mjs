@@ -457,6 +457,12 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
   check('真机核查修复：助手工作区无会话但任务在跑时显示进行中状态（data-aw-busy-first），不显示「从当前写作步骤开始」',
     /else if \(!session && st\.busy\) \{/.test(read('19z4-ai-workspace.js')) && /awBusyFirst: '1'/.test(read('19z4-ai-workspace.js'))
       && /assistantV2BusyText\(\) \|\| '助手正在处理…'/.test(read('19z4-ai-workspace.js')))
+  check('真机核查修复：文献池为空的 5 处文案统一指向 ① 素材 › 文献 ›「同步 Zotero 集合」，不再写不存在的「笔记视图的引用」',
+    !/笔记」视图的「引用」/.test(read('12b-cite-picker.js') + read('14-actions-materials.js') + read('19ua-rich-pops.js') + read('19ua1-rich-pops.js') + read('19d-render-materials.js') + read('19r-body-flow.js'))
+      && /① 素材的「文献」里点「同步 Zotero 集合」/.test(read('12b-cite-picker.js')) && /① 素材的「文献」里点「同步 Zotero 集合」/.test(read('19ua-rich-pops.js'))
+      && /① 素材的「文献」里点「同步 Zotero 集合」/.test(read('19ua1-rich-pops.js')) && /① 素材的「文献」里点「同步 Zotero 集合」/.test(read('14-actions-materials.js'))
+      && /title: '项目文献池还是空的', hint: '先在 ① 素材的「文献」里点「同步 Zotero 集合」拉取书目。'/.test(read('19d-render-materials.js'))
+      && /title: '项目文献池还是空的', hint: '先在 ① 素材的「文献」里点「同步 Zotero 集合」拉取书目。'/.test(read('19r-body-flow.js')))
 }
 
 if (fails) {

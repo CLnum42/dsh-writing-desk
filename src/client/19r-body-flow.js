@@ -321,7 +321,7 @@
         for (const x of flat) for (const k of citedKeysOf(x.node)) citedSet.add(k)
         content = pool.length
           ? h('div', { class: 'wd-side-reflist' }, buildRefSidebarSections(pool, citedSet, () => ({ readOnly: true })))
-          : emptyState({ compact: true, title: '项目文献池还是空的。可在「笔记」视图的「引用」里同步 Zotero 文献。' })
+          : emptyState({ compact: true, title: '项目文献池还是空的', hint: '先在 ① 素材的「文献」里点「同步 Zotero 集合」拉取书目。' })
       } else if (tab === 'comments') {
         const cN = bookCommentsCount()
         content = [

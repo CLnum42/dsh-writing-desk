@@ -315,7 +315,7 @@ function openCommentCitationEditor(anchorEl, commentEditor, comment, chapter, ed
   if (!commentEditor) return
   closeCommentCitationPicker()
   const refs = Array.isArray(S.data.refs) ? S.data.refs.filter(r => r && r.status !== 'missing') : []
-  if (!refs.length) { toast('项目文献池为空，请先到「笔记」视图的「引用」里同步', 'warn'); return }
+  if (!refs.length) { toast('项目文献池为空，请先到 ① 素材的「文献」里点「同步 Zotero 集合」', 'warn'); return }
   const editing = !!(edit && edit.pos >= 0)
   const prevAttrs = editing ? (edit.attrs || {}) : {}
   const pop = h('div', { class: 'wd-comment-cite-pop', role: 'dialog', 'aria-label': editing ? '编辑注释引用' : '在注释中插入文献引用' })

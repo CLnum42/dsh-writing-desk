@@ -274,7 +274,7 @@
         const list = shown()
         updateCount()
         if (!list.length) {
-          listEl.appendChild(S.data.refs.length ? emptyState({ compact: true, icon: 'search', title: '没有匹配的文献' }) : emptyState({ compact: true, icon: 'book', title: '项目文献池为空。可在「笔记」视图的「引用」里点击「同步」。' }))
+          listEl.appendChild(S.data.refs.length ? emptyState({ compact: true, icon: 'search', title: '没有匹配的文献' }) : emptyState({ compact: true, icon: 'book', title: '项目文献池为空。请在 ① 素材的「文献」里点「同步 Zotero 集合」。' }))
           return
         }
         for (const r of list) {

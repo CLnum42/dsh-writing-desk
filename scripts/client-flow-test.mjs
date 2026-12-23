@@ -1422,7 +1422,7 @@ const factorySrc = `
   const inject = ['slots', 'layout']
   ${body}
   return {
-    S, h, ic, appendChildren,
+    S, h, ic, appendChildren, promptDialog,
     setRoot(el) { rootEl = el }, refreshChapterView, selectProject,
     render, currentSeg, setSeg, segCounts, inboxCounts, renderSegNav, noteInInbox,
     buildLibraryInner, refreshRegion, notePassesFilter, usageOf, WORKFLOW_SEGS,
@@ -9149,6 +9149,34 @@ function cardsBeforeProjects(home) {
   client.saveAppPrefs({ ...prevPrefs })
   S.data.project = prevProject; S.data.outline = prevOutline; S.ui.selectedChapterId = prevSelected; S.ui.mode = prevMode
 }
+
+/* ── 第四批 4.2：promptDialog 字数上限（x/上限 计数、超限标红禁用确认） ── */
+{
+  const p = client.promptDialog({ title: '重命名', label: '章节标题', defaultValue: '旧标题', multiline: false, confirmText: '保存', maxLength: 5 })
+  await sleep(5)
+  const ovs = doc.body.querySelectorAll('.wd-overlay')
+  const box = ovs[ovs.length - 1]
+  const inp = box.querySelector('.wd-input')
+  const count = box.querySelector('.wd-char-count')
+  const okBtn = box.querySelectorAll('.wd-btn').find(b => textOf(b) === '保存')
+  const initOk = !!inp && inp.getAttribute('maxlength') === '5' && !!count && textOf(count) === '3/5' && !!okBtn && okBtn.disabled === false && !okBtn.classList.contains('wd-btn') === false
+  inp.value = '一二三四五六'
+  fire(inp, 'input', { target: inp })
+  const overOk = okBtn.disabled === true && count.classList.contains('is-over') && textOf(count).includes('6/5') && textOf(count).includes('最多 5 字') && inp.classList.contains('is-invalid')
+  okBtn.click()
+  await sleep(5)
+  const blocked = doc.body.querySelectorAll('.wd-overlay').length === ovs.length
+  inp.value = '新标题'
+  fire(inp, 'input', { target: inp })
+  const backOk = okBtn.disabled === false && textOf(count) === '3/5' && !count.classList.contains('is-over') && !inp.classList.contains('is-invalid')
+  okBtn.click()
+  const val = await p
+  await sleep(5)
+  const closed = doc.body.querySelectorAll('.wd-overlay').length === ovs.length - 1
+  check('4.2 promptDialog 上限：maxlength + x/上限 计数；超限标红并禁用确认（点了不关），改回后恢复并可确认返回新值', initOk && overOk && blocked && backOk && val === '新标题' && closed, { initOk, overOk, blocked, backOk, val, closed })
+  if (doc.body.querySelectorAll('.wd-overlay').length) client.closeModal(true)
+}
+
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)
 process.exit(fails ? 1 : 0)
