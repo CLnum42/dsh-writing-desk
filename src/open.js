@@ -1,5 +1,3 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { execFile } from 'node:child_process'
 import { config } from './config.js'
 import { HttpError } from './http.js'
@@ -73,23 +71,23 @@ export function prepareLocalNote(store, projectId, noteId) {
   const ref = note.source && note.source.itemKey ? (store.getRefs(projectId) || []).find(r => r.key === note.source.itemKey) : null
   const target = zoteroNoteTarget(note, ref)
   if (target.url) return { url: target.url, notice: target.notice }
-  const dir = store.notesDir(projectId)
-  fs.mkdirSync(dir, { recursive: true })
   const safeId = String(note.id).replace(/[^\w-]/g, '') || noteId
-  const file = path.join(dir, `${safeId}.md`)
+  const rel = `notes/${safeId}.md`
+  store.ensureProjectDir(projectId, 'notes')
   const expected = renderNoteMarkdown(note)
   let shouldWrite = true
   let importedNote = null
-  if (fs.existsSync(file)) {
+  if (store.projectFileExists(projectId, rel)) {
     let fileContent = null
-    try { fileContent = fs.readFileSync(file, 'utf8') } catch { /* re-write below */ }
+    try { fileContent = store.readProjectFileText(projectId, rel) } catch { /* re-write below */ }
     if (fileContent !== null && fileContent !== expected) {
       const lastHash = note.markdownHash || ''
       let externallyEdited = false
       if (lastHash) {
         externallyEdited = hashText(fileContent) !== lastHash
       } else {
-        try { externallyEdited = fs.statSync(file).mtimeMs > Date.parse(note.updatedAt || 0) + 500 } catch { /* ignore */ }
+        const st = store.projectFileStat(projectId, rel)
+        externallyEdited = !!st && st.mtimeMs > Date.parse(note.updatedAt || 0) + 500
       }
       if (externallyEdited) {
         const parsed = parseNoteMarkdown(fileContent, note.title)
@@ -103,7 +101,7 @@ export function prepareLocalNote(store, projectId, noteId) {
         if (idx >= 0) notes[idx] = note
         store.saveNotes(projectId, notes)
         store.touchProject(projectId)
-        fs.writeFileSync(file, renderNoteMarkdown(note), 'utf8')
+        store.writeProjectFile(projectId, rel, renderNoteMarkdown(note))
         importedNote = note
         shouldWrite = false
       }
@@ -112,7 +110,7 @@ export function prepareLocalNote(store, projectId, noteId) {
     }
   }
   if (shouldWrite) {
-    fs.writeFileSync(file, expected, 'utf8')
+    store.writeProjectFile(projectId, rel, expected)
     const hash = hashText(expected)
     if (note.markdownHash !== hash) {
       const notes = store.getNotes(projectId)
@@ -123,5 +121,5 @@ export function prepareLocalNote(store, projectId, noteId) {
       }
     }
   }
-  return { file, importedNote }
+  return { file: store.projectPath(projectId, rel), importedNote }
 }

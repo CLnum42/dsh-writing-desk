@@ -239,6 +239,14 @@ export function locateZoteroImage(annotationKey, attachmentKey, dataDir = zotero
   return null
 }
 
+/** 定位到的 Zotero 截图文件信息 / 读取流（外部 Zotero 目录，不经项目数据目录）。 */
+export function statZoteroImage(hit) {
+  try { return hit && hit.path ? fs.statSync(hit.path) : null } catch { return null }
+}
+export function streamZoteroImage(hit) {
+  return fs.createReadStream(hit.path)
+}
+
 /** (libraryID, 批注 id) → 解析结果的进程内缓存（Zotero 里的原笔记在会话期间一般不变）。 */
 const NOTE_MEDIA_CACHE_MAX = 200
 const noteMediaCache = new Map()

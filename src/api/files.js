@@ -1,10 +1,8 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { genId } from '../store.js'
 import { HttpError } from '../http.js'
-import { str, sanitizeRelPath, baseNameOf, clipStoredText, readHeadText, stripOutlineField } from '../util.js'
+import { str, sanitizeRelPath, baseNameOf, clipStoredText, stripOutlineField } from '../util.js'
 import { parseDocx, inferKind, inferMime, extractPdfText, inlineSafeMime } from '../files.js'
 
 const MAX_UPLOAD_BYTES = 1024 * 1024 * 1024
@@ -70,22 +68,18 @@ export function createFileHandlers(shared) {
       } else if (kind === 'txt' || kind === 'markdown') {
         text = clipStoredText(buf.toString('utf8').replace(/^\uFEFF/, ''))
       } else if (kind === 'pdf') {
-        const dir = store.filesDir(id)
-        fs.mkdirSync(dir, { recursive: true })
-        const tmpFile = path.join(dir, `.pdf-${fid}.tmp`)
+        const tmpName = `.pdf-${fid}.tmp`
         try {
-          fs.writeFileSync(tmpFile, buf)
-          text = clipStoredText(await extractPdfText(tmpFile))
+          store.writeFileBlob(id, tmpName, buf)
+          text = clipStoredText(await extractPdfText(store.fileBlobPath(id, tmpName)))
         } catch {
           text = ''
         } finally {
-          try { fs.unlinkSync(tmpFile) } catch { /* ignore */ }
+          try { store.removeFileBlob(id, tmpName) } catch { /* ignore */ }
         }
       }
       record.hasText = Boolean(text)
-      const dir = store.filesDir(id)
-      fs.mkdirSync(dir, { recursive: true })
-      fs.writeFileSync(path.join(dir, storedName), buf)
+      store.writeFileBlob(id, storedName, buf)
       return store.withProject(id, async () => {
         mustWritableProject(id)
         if (text) store.saveFileText(id, fid, text)
@@ -103,14 +97,11 @@ export function createFileHandlers(shared) {
       const relPath = sanitizeRelPath(url.searchParams.get('relPath')) || ''
       const nameInput = str(url.searchParams.get('name')).trim()
       const fileName = baseNameOf(nameInput) || baseNameOf(relPath) || '未命名文件'
-      const dir = store.filesDir(id)
-      fs.mkdirSync(dir, { recursive: true })
       const fid = genId('f')
       const extMatch = fileName.toLowerCase().match(/\.[a-z0-9]{1,8}$/)
       const ext = extMatch ? extMatch[0] : ''
       const storedName = `${fid}${ext}`
-      const finalPath = path.join(dir, storedName)
-      const tmpPath = path.join(dir, `.upload-${fid}.tmp`)
+      const tmpName = `.upload-${fid}.tmp`
       let size = 0
       // 客户端取消上传（AbortController.abort）时连接会断开：即使正文已经收完、正在提取文字，也必须放弃，
       // 否则会落盘成客户端不知道的“幽灵”资料。
@@ -120,8 +111,8 @@ export function createFileHandlers(shared) {
       res.on('close', markAborted)
       const clientGone = () => aborted || res.destroyed
       const discard = () => {
-        try { fs.unlinkSync(tmpPath) } catch { /* ignore */ }
-        try { fs.unlinkSync(finalPath) } catch { /* ignore */ }
+        try { store.removeFileBlob(id, tmpName) } catch { /* ignore */ }
+        try { store.removeFileBlob(id, storedName) } catch { /* ignore */ }
       }
       try {
         const limiter = new Transform({
@@ -131,10 +122,10 @@ export function createFileHandlers(shared) {
             else cb(null, chunk)
           },
         })
-        await pipeline(req, limiter, fs.createWriteStream(tmpPath))
+        await pipeline(req, limiter, store.createFileBlobWriteStream(id, tmpName))
         if (clientGone()) { discard(); return }
         if (size === 0) throw new HttpError(400, '文件为空')
-        fs.renameSync(tmpPath, finalPath)
+        store.renameFileBlob(id, tmpName, storedName)
       } catch (error) {
         discard()
         if (clientGone() || (error && error.code === 'ERR_STREAM_PREMATURE_CLOSE')) return
@@ -162,7 +153,7 @@ export function createFileHandlers(shared) {
           if (size > 128 * 1024 * 1024) throw new HttpError(413, 'Word 文档过大（上限 128MB），无法提取文字；请拆分后再上传')
           let parsed
           try {
-            parsed = parseDocx(fs.readFileSync(finalPath))
+            parsed = parseDocx(store.readFileBlob(id, storedName))
           } catch (error) {
             throw new HttpError(400, `无法解析该 Word 文档：${error.message}`)
           }
@@ -170,10 +161,10 @@ export function createFileHandlers(shared) {
           record.headings = parsed.headings
           record.mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
         } else if (kind === 'txt' || kind === 'markdown') {
-          text = clipStoredText(readHeadText(finalPath))
+          text = clipStoredText(store.readFileBlobHead(id, storedName))
         } else if (kind === 'pdf') {
           try {
-            text = clipStoredText(await extractPdfText(finalPath))
+            text = clipStoredText(await extractPdfText(store.fileBlobPath(id, storedName)))
           } catch {
             text = ''
           }
@@ -211,9 +202,9 @@ export function createFileHandlers(shared) {
       const files = store.getFiles(id)
       const rec = files.find(f => f.id === fid)
       if (!rec) throw new HttpError(404, '文件不存在')
-      const full = path.join(store.filesDir(id), rec.storedName || fid)
-      if (!fs.existsSync(full)) throw new HttpError(404, '文件已丢失')
-      const stat = fs.statSync(full)
+      const blobName = rec.storedName || fid
+      const stat = store.fileBlobStat(id, blobName)
+      if (!stat) throw new HttpError(404, '文件已丢失')
       const total = stat.size
       const safe = inlineSafeMime(rec)
       const headers = {
@@ -243,7 +234,7 @@ export function createFileHandlers(shared) {
               'content-range': `bytes ${start}-${end}/${total}`,
               'content-length': end - start + 1,
             })
-            fs.createReadStream(full, { start, end }).pipe(res)
+            store.createFileBlobReadStream(id, blobName, { start, end }).pipe(res)
             return undefined
           }
           res.writeHead(416, { 'content-range': `bytes */${total}` })
@@ -252,7 +243,7 @@ export function createFileHandlers(shared) {
         }
       }
       res.writeHead(200, { ...headers, 'content-length': total })
-      fs.createReadStream(full).pipe(res)
+      store.createFileBlobReadStream(id, blobName).pipe(res)
       return undefined
     },
 

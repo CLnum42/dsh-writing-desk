@@ -27,21 +27,6 @@ export function clipStoredText(text) {
   return `${value.slice(0, MAX_STORED_TEXT)}\n\n……（内容过长，已截断）`
 }
 
-export function readHeadText(filePath, maxBytes = 4 * 1024 * 1024) {
-  const fd = fs.openSync(filePath, 'r')
-  try {
-    const size = fs.fstatSync(fd).size
-    const len = Math.min(size, maxBytes)
-    const buf = Buffer.alloc(len)
-    fs.readSync(fd, buf, 0, len, 0)
-    let text = buf.toString('utf8').replace(/^\uFEFF/, '')
-    if (size > len) text += '\n\n……（内容过长，已截断）'
-    return text
-  } finally {
-    fs.closeSync(fd)
-  }
-}
-
 export function hashText(text) {
   return createHash('sha1').update(String(text || '')).digest('hex')
 }

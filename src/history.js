@@ -1,5 +1,3 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import zlib from 'node:zlib'
 import { createHash, randomBytes } from 'node:crypto'
 import { HttpError } from './http.js'
@@ -36,21 +34,6 @@ function entryStamp(date = new Date()) {
   return `${date.getUTCFullYear()}${p(date.getUTCMonth() + 1)}${p(date.getUTCDate())}T${p(date.getUTCHours())}${p(date.getUTCMinutes())}${p(date.getUTCSeconds())}${p(date.getUTCMilliseconds(), 3)}Z`
 }
 
-function writeFileAtomic(file, data) {
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  const tmp = `${file}.tmp-${process.pid}-${Date.now()}-${randomBytes(2).toString('hex')}`
-  fs.writeFileSync(tmp, data)
-  fs.renameSync(tmp, file)
-}
-
-function writeJsonDirect(file, value) {
-  writeFileAtomic(file, JSON.stringify(value, null, 2))
-}
-
-function readJsonDirect(file, fallback) {
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return fallback }
-}
-
 function stableHash(obj) {
   return createHash('sha256').update(JSON.stringify(obj)).digest('hex')
 }
@@ -77,37 +60,37 @@ function safeEntryId(id) {
 }
 
 export function createHistoryService(store) {
-  const projectHistoryDir = pid => path.join(store.dirOf(pid), '.history')
-  const targetDir = (pid, kind, targetId) => path.join(projectHistoryDir(pid), kind === 'note' ? 'notes' : 'chapters', safeSeg(targetId))
+  const targetDir = (pid, kind, targetId) => `.history/${kind === 'note' ? 'notes' : 'chapters'}/${safeSeg(targetId)}`
 
-  function trimLogFile(pid) { return path.join(projectHistoryDir(pid), 'trim-log.json') }
+  function trimLogFile() { return '.history/trim-log.json' }
   function readTrimLog(pid) {
-    const raw = readJsonDirect(trimLogFile(pid), [])
+    const raw = store.readProjectJson(pid, trimLogFile(), [])
     return Array.isArray(raw) ? raw : []
   }
   function appendTrimLog(pid, entry) {
     const list = readTrimLog(pid)
     list.push({ at: nowIso(), ...entry })
-    try { writeJsonDirect(trimLogFile(pid), list.slice(-50)) } catch { /* 裁剪日志失败不影响主流程 */ }
+    try { store.writeProjectJson(pid, trimLogFile(), list.slice(-50), { notify: false, space: 2 }) } catch { /* 裁剪日志失败不影响主流程 */ }
   }
 
-  /** 读取目录里的条目文件（按 mtime 从新到旧；只读 1 字节头与 stat，不在这里解压）。 */
+  /** 读取目录里的条目文件（按 entryId 从新到旧；只读 stat，不在这里解压）。 */
   function listFiles(pid, kind, targetId) {
     const dir = targetDir(pid, kind, targetId)
-    let names = []
-    try { names = fs.readdirSync(dir).filter(n => n.endsWith('.json.gz') && !n.includes('.tmp-')) } catch { return [] }
-    return names.map(name => {
-      const full = path.join(dir, name)
-      try {
-        const st = fs.statSync(full)
-        return { entryId: name.replace(/\.json\.gz$/, ''), file: full, bytes: st.size, mtimeMs: st.mtimeMs }
-      } catch { return null }
-    }).filter(Boolean).sort((a, b) => b.entryId.localeCompare(a.entryId))
+    return store.listProjectDir(pid, dir)
+      .filter(e => e.isFile && e.name.endsWith('.json.gz') && !e.name.includes('.tmp-'))
+      .map(e => {
+        const rel = `${dir}/${e.name}`
+        const st = store.projectFileStat(pid, rel)
+        if (!st) return null
+        return { entryId: e.name.replace(/\.json\.gz$/, ''), rel, bytes: st.size, mtimeMs: st.mtimeMs }
+      })
+      .filter(Boolean).sort((a, b) => b.entryId.localeCompare(a.entryId))
   }
 
-  function decodeFile(file) {
+  function decodeFile(pid, rel) {
     try {
-      const gz = fs.readFileSync(file)
+      const gz = store.readProjectFile(pid, rel)
+      if (!gz) return null
       const json = zlib.gunzipSync(gz).toString('utf8')
       const payload = JSON.parse(json)
       return payload && typeof payload === 'object' ? payload : null
@@ -116,7 +99,7 @@ export function createHistoryService(store) {
 
   function latestEntry(pid, kind, targetId) {
     for (const item of listFiles(pid, kind, targetId)) {
-      const payload = decodeFile(item.file)
+      const payload = decodeFile(pid, item.rel)
       if (payload) return { item, payload }
     }
     return null
@@ -134,7 +117,7 @@ export function createHistoryService(store) {
     }
     const dir = targetDir(pid, kind, targetId)
     let entryId = `${entryStamp(new Date(savedAtMs))}-${hash.slice(0, 8)}`
-    if (fs.existsSync(path.join(dir, `${entryId}.json.gz`))) entryId = `${entryId}-${randomBytes(2).toString('hex')}`
+    if (store.projectFileExists(pid, `${dir}/${entryId}.json.gz`)) entryId = `${entryId}-${randomBytes(2).toString('hex')}`
     const body = {
       format: 'wd-history',
       version: 1,
@@ -149,7 +132,7 @@ export function createHistoryService(store) {
       data: payload.data,
     }
     const gz = zlib.gzipSync(Buffer.from(JSON.stringify(body), 'utf8'), { level: 6 })
-    writeFileAtomic(path.join(dir, `${entryId}.json.gz`), gz)
+    store.writeProjectFile(pid, `${dir}/${entryId}.json.gz`, gz)
     pruneTarget(pid, kind, targetId, maxCount)
     pruneProject(pid)
     return { skipped: false, entryId, savedAt: body.savedAt, hash, bytes: gz.length, targetKey }
@@ -161,11 +144,11 @@ export function createHistoryService(store) {
     let removed = 0
     let bytes = 0
     const remove = f => {
-      try { bytes += f.bytes; fs.unlinkSync(f.file); removed++ } catch { /* ignore */ }
+      try { store.removeProjectFile(pid, f.rel); bytes += f.bytes; removed++ } catch { /* ignore */ }
     }
     // 1) 超过 30 天的全清
     for (const f of files) {
-      const savedAt = (() => { const p = decodeFile(f.file); return p && Date.parse(p.savedAt) || f.mtimeMs })()
+      const savedAt = (() => { const p = decodeFile(pid, f.rel); return p && Date.parse(p.savedAt) || f.mtimeMs })()
       if (now - savedAt > HISTORY_MAX_AGE_MS) remove(f)
     }
     // 2) 数量上限：按 entryId 从旧到新删
@@ -179,24 +162,9 @@ export function createHistoryService(store) {
 
   /** 全项目 .history 硬上限 50MB：先裁 7 天以前的旧修订，仍超出再裁最旧。 */
   function pruneProject(pid) {
-    const root = projectHistoryDir(pid)
-    const collect = () => {
-      const out = []
-      const walk = dir => {
-        let entries = []
-        try { entries = fs.readdirSync(dir, { withFileTypes: true }) } catch { return }
-        for (const e of entries) {
-          if (e.name === 'trim-log.json' || e.name.includes('.tmp-')) continue
-          const full = path.join(dir, e.name)
-          if (e.isDirectory()) walk(full)
-          else if (e.isFile() && e.name.endsWith('.json.gz')) {
-            try { const st = fs.statSync(full); out.push({ file: full, bytes: st.size, mtimeMs: st.mtimeMs }) } catch { /* ignore */ }
-          }
-        }
-      }
-      walk(root)
-      return out
-    }
+    const collect = () => store.listProjectTree(pid, '.history')
+      .filter(e => e.isFile && !e.name.includes('.tmp-') && e.rel !== '.history/trim-log.json' && e.name.endsWith('.json.gz'))
+      .map(e => ({ rel: e.rel, bytes: e.size, mtimeMs: e.mtimeMs }))
     let files = collect()
     let total = files.reduce((n, f) => n + f.bytes, 0)
     if (total <= HISTORY_MAX_BYTES) return { removed: 0, bytes: 0, total }
@@ -204,7 +172,7 @@ export function createHistoryService(store) {
     let removed = 0
     let freed = 0
     const drop = f => {
-      try { fs.unlinkSync(f.file); freed += f.bytes; total -= f.bytes; removed++ } catch { /* ignore */ }
+      try { store.removeProjectFile(pid, f.rel); freed += f.bytes; total -= f.bytes; removed++ } catch { /* ignore */ }
     }
     const oldestFirst = files.sort((a, b) => a.mtimeMs - b.mtimeMs)
     for (const f of oldestFirst) {
@@ -262,7 +230,7 @@ export function createHistoryService(store) {
     const files = listFiles(pid, kind, targetId)
     const entries = []
     for (const item of files) {
-      const p = decodeFile(item.file)
+      const p = decodeFile(pid, item.rel)
       if (!p) continue
       entries.push({
         entryId: item.entryId,
@@ -282,10 +250,9 @@ export function createHistoryService(store) {
 
   function readEntry(pid, kind, targetId, entryId) {
     if (!safeEntryId(entryId)) throw new HttpError(400, '无效的历史版本 ID')
-    const dir = targetDir(pid, kind, targetId)
-    const file = path.join(dir, `${entryId}.json.gz`)
-    if (!fs.existsSync(file)) throw new HttpError(404, '找不到这条修订历史')
-    const payload = decodeFile(file)
+    const rel = `${targetDir(pid, kind, targetId)}/${entryId}.json.gz`
+    if (!store.projectFileExists(pid, rel)) throw new HttpError(404, '找不到这条修订历史')
+    const payload = decodeFile(pid, rel)
     if (!payload || !payload.data) throw new HttpError(500, '修订历史文件损坏，无法读取')
     return payload
   }
@@ -339,23 +306,13 @@ export function createHistoryService(store) {
   }
 
   function stats(pid) {
-    const root = projectHistoryDir(pid)
     let bytes = 0
     let count = 0
-    const walk = dir => {
-      let entries = []
-      try { entries = fs.readdirSync(dir, { withFileTypes: true }) } catch { return }
-      for (const e of entries) {
-        if (e.name === 'trim-log.json' || e.name.includes('.tmp-')) continue
-        const full = path.join(dir, e.name)
-        if (e.isDirectory()) walk(full)
-        else if (e.isFile() && e.name.endsWith('.json.gz')) {
-          count++
-          try { bytes += fs.statSync(full).size } catch { /* ignore */ }
-        }
-      }
+    for (const e of store.listProjectTree(pid, '.history')) {
+      if (!e.isFile || e.name.includes('.tmp-') || e.rel === '.history/trim-log.json' || !e.name.endsWith('.json.gz')) continue
+      count++
+      bytes += e.size
     }
-    walk(root)
     return { bytes, count, maxBytes: HISTORY_MAX_BYTES, trims: readTrimLog(pid).slice(-5).reverse() }
   }
 

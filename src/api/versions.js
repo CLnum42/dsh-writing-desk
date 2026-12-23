@@ -1,5 +1,3 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { HttpError } from '../http.js'
 import { normalizeOutline, totalWords, flattenOutline, selectChapters } from '../outline.js'
 import { collectIssues, formatDocument } from '../citations.js'
@@ -228,12 +226,12 @@ export function createVersionHandlers(shared) {
           for (const fid of referenced) {
             const rec = files.find(f => f.id === fid)
             if (!rec || rec.kind !== 'image') continue
-            const full = path.join(store.filesDir(id), rec.storedName || fid)
-            if (!fs.existsSync(full)) continue
+            const data = store.readFileBlob(id, rec.storedName || fid)
+            if (!data) continue
             const extMatch = String(rec.name || rec.storedName || '').toLowerCase().match(/\.(png|jpe?g|gif|webp)$/)
             const ext = (extMatch ? extMatch[1] : 'png').replace('jpeg', 'jpg')
             const mime = ext === 'jpg' ? 'image/jpeg' : `image/${ext}`
-            images.set(fid, { data: fs.readFileSync(full), mime, ext, name: rec.name || `figure.${ext}` })
+            images.set(fid, { data, mime, ext, name: rec.name || `figure.${ext}` })
           }
         }
       } catch { /* 图片读取失败时退化为纯图题导出 */ }
@@ -295,11 +293,9 @@ export function createVersionHandlers(shared) {
       // #8 导出后自动打开：把导出的那份文件另存到项目 exports/ 并调用系统默认应用打开
       const saveExportCopy = (fileName, data) => {
         try {
-          const dir = store.exportsDir(id)
-          fs.mkdirSync(dir, { recursive: true })
-          const file = path.join(dir, fileName)
-          fs.writeFileSync(file, data)
-          return file
+          const rel = `exports/${fileName}`
+          store.writeProjectFile(id, rel, data)
+          return store.projectPath(id, rel)
         } catch { return '' }
       }
       if (format === 'md') {

@@ -1,8 +1,7 @@
-import fs from 'node:fs'
 import { HttpError } from '../http.js'
 import { runOpenCommand } from '../open.js'
 import { config } from '../config.js'
-import { str, dirSize } from '../util.js'
+import { str } from '../util.js'
 import { aggregateWritingActivity } from '../shared/writing-stats.js'
 import { derivedStats, cleanDerived as cleanDerivedCache } from '../derived-cache.js'
 
@@ -30,7 +29,7 @@ export function createDataHandlers(shared) {
         name: p.name || '未命名项目',
         important: p.important === true,
         archivedAt: p.archivedAt || null,
-        bytes: dirSize(store.dirOf(p.id)),
+        bytes: store.projectDirSize(p.id),
       }))
       // 回收站“超期”只做提示，绝不自动删除（P2 默认 trashRetentionDays=0 表示不提示）
       const retention = Number(base.settings && base.settings.trashRetentionDays) || 0
@@ -85,7 +84,7 @@ export function createDataHandlers(shared) {
 
     async openDataDir() {
       try {
-        fs.mkdirSync(store.dataDir, { recursive: true })
+        store.ensureDataDir()
         await runOpenCommand(store.dataDir)
       } catch (error) {
         throw error instanceof HttpError ? error : new HttpError(500, `无法打开数据目录：${error && error.message ? error.message : error}`)
@@ -95,7 +94,7 @@ export function createDataHandlers(shared) {
 
     async openBackupsDir() {
       try {
-        fs.mkdirSync(backup.backupsRoot, { recursive: true })
+        store.ensureDataDir('backups')
         await runOpenCommand(backup.backupsRoot)
       } catch (error) {
         throw error instanceof HttpError ? error : new HttpError(500, `无法打开备份目录：${error && error.message ? error.message : error}`)

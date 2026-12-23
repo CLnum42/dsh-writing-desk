@@ -8481,7 +8481,7 @@ function cardsBeforeProjects(home) {
     /zotero-image\\\/materialize\$\/, 'zoteroImageMaterialize'/.test(routeSrc11)
       && /async zoteroImageMaterialize\(id, body\)[\s\S]*?locateZoteroImage\(key, att\)[\s\S]*?zoteroShot: \{ sig, key, att, page, itemKey \}/.test(notesApiSrc11)
       && /f\.zoteroShot && f\.zoteroShot\.sig === sig[\s\S]*?return \{ file: existing, reused: true \}/.test(notesApiSrc11)
-      && /fs\.copyFileSync\(hit\.path, path\.join\(dir, storedName\)\)/.test(notesApiSrc11))
+      && /copyFileBlobFrom\(id, storedName, hit\.path\)/.test(notesApiSrc11))
   check('批次11 编辑器：新增 insertRichBlocks 一次事务插入段落 + figure；19t 暴露 insertRichEditorBlocks',
     /export function insertRichBlocks\(view, blocks, rawPos\)/.test(editorSrc11)
       && /function insertRichEditorBlocks\(handle, blocks, pos\)/.test(fs.readFileSync(path.join(dir, '19t-rich-editor.js'), 'utf8')))

@@ -273,54 +273,36 @@ function decryptEnvelopeBuffer(buf, password) {
   }
 }
 
-/** 递归收集项目目录文件（跳过 .trash / .history / exports 与临时文件；includeFiles=false 时跳过 files/ 原件目录）。 */
-function collectProjectFiles(root, { includeFiles = true } = {}) {
+/** 递归收集项目文件（跳过 .trash / .history / exports 与临时文件；includeFiles=false 时跳过 files/ 原件目录）。 */
+function collectProjectFiles(store, projectId, { includeFiles = true } = {}) {
   const out = []
-  const walk = (dir, base) => {
-    let entries = []
-    try { entries = fs.readdirSync(dir, { withFileTypes: true }) } catch { return }
-    entries.sort((a, b) => a.name.localeCompare(b.name))
-    for (const entry of entries) {
-      if (entry.name === '.trash' || entry.name === '.history' || entry.name.includes('.tmp-')) continue
-      const full = path.join(dir, entry.name)
-      const rel = base ? `${base}/${entry.name}` : entry.name
-      if (rel === 'exports' && entry.isDirectory()) continue
-      if (rel === '.DS_Store') continue
-      if (!includeFiles && (rel === 'files' || rel.startsWith('files/'))) continue
-      if (entry.isDirectory()) walk(full, rel)
-      else if (entry.isFile()) {
-        try {
-          const st = fs.statSync(full)
-          out.push({ name: rel, data: fs.readFileSync(full), mtime: st.mtime, size: st.size })
-        } catch { /* 单个文件读失败不阻塞整包 */ }
-      }
-    }
+  for (const e of store.listProjectTree(projectId)) {
+    if (!e.isFile) continue
+    const rel = e.rel
+    const segs = rel.split('/')
+    if (segs.some(seg => seg === '.trash' || seg === '.history' || seg.includes('.tmp-'))) continue
+    if (rel === 'exports' || rel.startsWith('exports/')) continue
+    if (rel === '.DS_Store') continue
+    if (!includeFiles && (rel === 'files' || rel.startsWith('files/'))) continue
+    try {
+      const data = store.readProjectFile(projectId, rel)
+      if (!data) continue
+      out.push({ name: rel, data, mtime: e.mtime, size: e.size })
+    } catch { /* 单个文件读失败不阻塞整包 */ }
   }
-  walk(root, '')
   return out
 }
 
-function fingerprintProject(projectDir) {
+function fingerprintProject(store, projectId) {
   const h = createHash('sha256')
-  const walk = (dir, base) => {
-    let entries = []
-    try { entries = fs.readdirSync(dir, { withFileTypes: true }) } catch { return }
-    entries.sort((a, b) => a.name.localeCompare(b.name))
-    for (const entry of entries) {
-      if (entry.name === '.trash' || entry.name === '.history' || entry.name.includes('.tmp-') || entry.name === '.DS_Store') continue
-      const full = path.join(dir, entry.name)
-      const rel = base ? `${base}/${entry.name}` : entry.name
-      if (rel === 'exports' && entry.isDirectory()) continue
-      if (entry.isDirectory()) walk(full, rel)
-      else if (entry.isFile()) {
-        try {
-          const st = fs.statSync(full)
-          h.update(`${rel}:${st.size}:${Math.round(st.mtimeMs)}\n`)
-        } catch { /* ignore */ }
-      }
-    }
+  for (const e of store.listProjectTree(projectId)) {
+    if (!e.isFile) continue
+    const rel = e.rel
+    const segs = rel.split('/')
+    if (segs.some(seg => seg === '.trash' || seg === '.history' || seg.includes('.tmp-') || seg === '.DS_Store')) continue
+    if (rel === 'exports' || rel.startsWith('exports/')) continue
+    h.update(`${rel}:${e.size}:${Math.round(e.mtimeMs)}\n`)
   }
-  walk(projectDir, '')
   return h.digest('hex')
 }
 
@@ -350,17 +332,16 @@ export function createBackupService(store) {
   }
 
   function readLog() {
-    try {
-      const raw = store.readJson(logFile, [])
-      return Array.isArray(raw) ? raw : []
-    } catch { return [] }
+    const raw = store.readDataJson('backups/backup-log.json', [])
+    return Array.isArray(raw) ? raw : []
   }
 
   function appendLog(entry) {
     return withBusy(() => {
       const list = readLog()
       list.push({ at: nowIso(), ...entry })
-      try { store.writeJson(logFile, list.slice(-200)) } catch { /* 日志失败不影响本体 */ }
+      // 日志直写：不经项目写入钩子，避免备份自身写日志再次触发自动备份检查
+      try { store.writeDataJson('backups/backup-log.json', list.slice(-200)) } catch { /* 日志失败不影响本体 */ }
       return entry
     })
   }
@@ -479,8 +460,7 @@ export function createBackupService(store) {
   function createPackage(project, opts = {}) {
     return withBusy(() => {
       if (!project || !project.id || !SAFE_ID.test(project.id)) throw new Error('无效的项目')
-      const projectDir = store.dirOf(project.id)
-      if (!fs.existsSync(projectDir)) throw new Error('项目目录不存在')
+      if (!store.projectDirExists(project.id)) throw new Error('项目目录不存在')
       const kind = opts.kind || 'manual'
       const includeFiles = opts.includeFiles !== false
       const destDir = opts.destDir || exportsRoot
@@ -499,7 +479,7 @@ export function createBackupService(store) {
       fs.mkdirSync(destDir, { recursive: true })
       const dest = path.join(destDir, fileName)
       const tmp = `${dest}.tmp-${process.pid}`
-      const files = collectProjectFiles(projectDir, { includeFiles })
+      const files = collectProjectFiles(store, project.id, { includeFiles })
       const manifestFiles = []
       const zipEntries = []
       for (const f of files) {
@@ -684,19 +664,17 @@ export function createBackupService(store) {
       }
       const mode = input.mode === 'overwrite' ? 'overwrite' : 'copy'
       const entries = parseZip(loaded.buf)
-      const tmp = path.join(dataDir, `.restore-tmp-${stampId()}`)
-      fs.mkdirSync(tmp, { recursive: true })
+      const tmpRel = `.restore-tmp-${stampId()}`
+      store.ensureDataDir(tmpRel)
       try {
         for (const entry of entries) {
           if (entry.name === 'manifest.json') continue
           const safe = safeEntryName(entry.name)
-          const target = path.join(tmp, safe)
-          fs.mkdirSync(path.dirname(target), { recursive: true })
-          fs.writeFileSync(target, entry.data)
+          store.writeDataFile(`${tmpRel}/${safe}`, entry.data)
         }
-        const projFile = path.join(tmp, 'project.json')
-        if (!fs.existsSync(projFile)) throw new HttpError(400, '备份包缺少 project.json，无法恢复')
-        const project = JSON.parse(fs.readFileSync(projFile, 'utf8'))
+        const projRel = `${tmpRel}/project.json`
+        if (!store.dataExists(projRel)) throw new HttpError(400, '备份包缺少 project.json，无法恢复')
+        const project = store.readDataJson(projRel, null)
         if (!project || project.id !== manifest.projectId) throw new HttpError(400, '备份里的 project.json 与清单项目 ID 不一致')
         const existing = store.getProject(manifest.projectId)
         let targetId = manifest.projectId
@@ -715,7 +693,7 @@ export function createBackupService(store) {
           }
         } else {
           if (existing) {
-            do { targetId = `p_${Date.now().toString(36)}${randomBytes(2).toString('hex')}` } while (fs.existsSync(store.dirOf(targetId)))
+            do { targetId = `p_${Date.now().toString(36)}${randomBytes(2).toString('hex')}` } while (store.projectDirExists(targetId))
             const baseName = project.name || manifest.projectName || '恢复的项目'
             targetName = `${baseName}（恢复副本）`
             copied = true
@@ -724,25 +702,24 @@ export function createBackupService(store) {
             project.updatedAt = nowIso()
             project.important = false
             project.archivedAt = null
-            fs.writeFileSync(projFile, JSON.stringify(project, null, 1))
+            store.writeDataJson(projRel, project)
           }
         }
         // 防御：copy 生成的 ID 或 overwrite 的旧 ID 都需要安全字符
         if (!SAFE_ID.test(targetId)) throw new HttpError(400, '恢复目标项目 ID 无效')
-        const dest = store.dirOf(targetId)
-        fs.mkdirSync(path.dirname(dest), { recursive: true })
-        const oldTmp = existing && mode === 'overwrite' ? `${dest}.replacing-${stampId()}` : null
-        if (existing && mode === 'overwrite') fs.renameSync(dest, oldTmp)
+        const destRel = `projects/${targetId}`
+        const oldTmpRel = existing && mode === 'overwrite' ? `${destRel}.replacing-${stampId()}` : null
+        if (existing && mode === 'overwrite') store.moveDataFile(destRel, oldTmpRel)
         try {
-          if (fs.existsSync(dest)) fs.rmSync(dest, { recursive: true, force: true })
-          fs.renameSync(tmp, dest)
+          if (store.projectDirExists(targetId)) store.removeDataFile(destRel, { recursive: true })
+          store.moveDataFile(tmpRel, destRel)
         } catch (error) {
-          if (oldTmp && fs.existsSync(oldTmp) && !fs.existsSync(dest)) {
-            try { fs.renameSync(oldTmp, dest) } catch { /* ignore rollback failure */ }
+          if (oldTmpRel && store.dataExists(oldTmpRel) && !store.projectDirExists(targetId)) {
+            try { store.moveDataFile(oldTmpRel, destRel) } catch { /* ignore rollback failure */ }
           }
           throw error
         }
-        if (oldTmp) { try { fs.rmSync(oldTmp, { recursive: true, force: true }) } catch { /* ignore */ } }
+        if (oldTmpRel) { try { store.removeDataFile(oldTmpRel, { recursive: true }) } catch { /* ignore */ } }
         const restored = store.getProject(targetId)
         appendLog({ kind: 'restore', backupId: manifest.backupId || input.backupId || '', source: file, mode, projectId: targetId, projectName: restored ? restored.name : targetName, preRestoreId: preRestore ? preRestore.backupId : null })
         return {
@@ -751,7 +728,7 @@ export function createBackupService(store) {
           manifest: { projectId: manifest.projectId, projectName: manifest.projectName, createdAt: manifest.createdAt, fileCount: manifest.fileCount },
         }
       } catch (error) {
-        try { if (fs.existsSync(tmp)) fs.rmSync(tmp, { recursive: true, force: true }) } catch { /* ignore */ }
+        try { if (store.dataExists(tmpRel)) store.removeDataFile(tmpRel, { recursive: true }) } catch { /* ignore */ }
         throw error instanceof HttpError ? error : new HttpError(400, `恢复失败：${error && error.message ? error.message : error}`)
       }
     })
@@ -809,7 +786,7 @@ export function createBackupService(store) {
         checked++
         const prev = state.projects[project.id] || {}
         let fp
-        try { fp = fingerprintProject(store.dirOf(project.id)) } catch (error) {
+        try { fp = fingerprintProject(store, project.id) } catch (error) {
           state.projects[project.id] = { ...prev, error: error.message || String(error), lastAttemptAt: nowIso() }
           errors.push({ projectId: project.id, error: error.message || String(error) })
           continue
@@ -860,32 +837,32 @@ export function createBackupService(store) {
 
   function prePurge(items, meta = {}) {
     return withBusy(() => {
-      const list = (Array.isArray(items) ? items : []).filter(x => x && x.path && fs.existsSync(x.path))
+      const list = (Array.isArray(items) ? items : []).filter(x => x && x.rel && store.dataExists(x.rel))
       const id = `pre-purge-${stampId()}`
-      const dest = path.join(prePurgeRoot, id)
-      const tmp = `${dest}.tmp-${process.pid}`
-      fs.mkdirSync(prePurgeRoot, { recursive: true })
+      const destRel = `backups/pre-purge/${id}`
+      const tmpRel = `${destRel}.tmp-${process.pid}`
+      store.ensureDataDir('backups/pre-purge')
       try {
-        fs.mkdirSync(tmp, { recursive: true })
+        store.ensureDataDir(tmpRel)
         const manifestItems = []
         for (const item of list) {
-          const rel = String(item.label || path.basename(item.path)).replace(/^\/+/, '').replace(/\.\./g, '_')
-          const target = path.join(tmp, 'files', rel)
-          fs.mkdirSync(path.dirname(target), { recursive: true })
-          fs.cpSync(item.path, target, { recursive: true, dereference: false, preserveTimestamps: true })
-          manifestItems.push({ label: rel, bytes: dirSize(target) })
+          const rel = String(item.label || item.rel).replace(/^\/+/, '').replace(/\.\./g, '_')
+          const targetRel = `${tmpRel}/files/${rel}`
+          store.copyDataFile(item.rel, targetRel, { recursive: true, preserveTimestamps: true })
+          manifestItems.push({ label: rel, bytes: store.dataDirSize(targetRel) })
         }
         const manifest = {
           format: 'wd-pre-purge', version: 1, id, createdAt: nowIso(), ...meta,
           items: manifestItems, totalBytes: manifestItems.reduce((n, x) => n + x.bytes, 0),
         }
-        store.writeJson(path.join(tmp, 'manifest.json'), manifest)
-        fs.renameSync(tmp, dest)
+        store.writeDataJson(`${tmpRel}/manifest.json`, manifest)
+        store.moveDataFile(tmpRel, destRel)
+        const dest = store.dataPath(destRel)
         appendLog({ kind: 'pre-purge', id, path: dest, summary: meta.summary || '', itemCount: manifestItems.length, bytes: manifest.totalBytes })
         pruneDirs(prePurgeRoot, PRE_PURGE_KEEP)
         return { id, path: dest, at: manifest.createdAt, bytes: manifest.totalBytes, itemCount: manifestItems.length }
       } catch (error) {
-        try { fs.rmSync(tmp, { recursive: true, force: true }) } catch { /* ignore */ }
+        try { store.removeDataFile(tmpRel, { recursive: true }) } catch { /* ignore */ }
         throw error
       }
     })

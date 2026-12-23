@@ -1,5 +1,3 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { genId } from '../store.js'
 import { HttpError } from '../http.js'
 import { openSse } from '../sse.js'
@@ -19,7 +17,7 @@ import {
 import { pruneNoteRank, sanitizeNoteOrder } from '../note-order.js'
 import { flattenOutline } from '../outline.js'
 import { prepareLocalNote, runOpenCommand, zoteroRefUrl } from '../open.js'
-import { loadZoteroNoteMedia, locateZoteroImage } from '../zotero-media.js'
+import { loadZoteroNoteMedia, locateZoteroImage, statZoteroImage, streamZoteroImage } from '../zotero-media.js'
 import { mergeSamePageNotes } from '../note-merge.js'
 import { rankChapterNotes } from '../note-rank.js'
 import { RICH_DOC_VERSION, normalizeRichDoc, richDocToMarkdown, richDocFingerprint } from '../shared/rich-text.js'
@@ -703,7 +701,12 @@ export function createNoteHandlers(shared) {
         res.end(JSON.stringify({ error: '截图未找到' }))
         return undefined
       }
-      const stat = fs.statSync(hit.path)
+      const stat = statZoteroImage(hit)
+      if (!stat) {
+        res.writeHead(404, { 'content-type': 'application/json; charset=utf-8' })
+        res.end(JSON.stringify({ error: '截图未找到' }))
+        return undefined
+      }
       const etag = `"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`
       const baseHeaders = {
         'content-type': hit.mime,
@@ -720,7 +723,7 @@ export function createNoteHandlers(shared) {
         return undefined
       }
       res.writeHead(200, baseHeaders)
-      fs.createReadStream(hit.path).pipe(res)
+      streamZoteroImage(hit).pipe(res)
       return undefined
     },
 
@@ -742,35 +745,31 @@ export function createNoteHandlers(shared) {
         if (!/^[A-Za-z0-9]{1,64}$/.test(att) && att) throw new HttpError(400, '截图标识不合法')
         const sig = key || ('att:' + att)
         const files = store.getFiles(id)
-        const dir = store.filesDir(id)
-        const onDisk = rec => { try { return !!rec && fs.existsSync(path.join(dir, rec.storedName || rec.id)) } catch { return false } }
+        const onDisk = rec => !!rec && store.fileBlobExists(id, rec.storedName || rec.id)
         const existing = files.find(f => f && f.kind === 'image' && f.zoteroShot && f.zoteroShot.sig === sig)
         if (existing && onDisk(existing)) return { file: existing, reused: true }
         const hit = locateZoteroImage(key, att)
         if (!hit) throw new HttpError(404, '本机 Zotero 数据目录里找不到这张截图；可在 Zotero 中打开确认原图仍在本地')
         const extMatch = String(hit.path || '').toLowerCase().match(/\.[a-z0-9]{1,8}$/)
         const ext = extMatch ? extMatch[0] : '.png'
-        let size = 0
-        try { size = fs.statSync(hit.path).size } catch { size = 0 }
         const fid = genId('f')
         const storedName = `${fid}${ext}`
         const safeKey = key || att
         const nameBase = `Zotero截图${page ? '-p' + page.replace(/[^\w.-]+/g, '_') : ''}-${safeKey}`
+        const copied = store.copyFileBlobFrom(id, storedName, hit.path)
         const record = {
           id: fid,
           name: nameBase + ext,
           relPath: nameBase + ext,
           kind: 'image',
           mime: hit.mime,
-          size,
+          size: copied ? copied.size : 0,
           storedName,
           hasText: false,
           headings: [],
           createdAt: new Date().toISOString(),
           zoteroShot: { sig, key, att, page, itemKey },
         }
-        fs.mkdirSync(dir, { recursive: true })
-        fs.copyFileSync(hit.path, path.join(dir, storedName))
         const next = existing ? files.filter(f => f !== existing) : files.slice()
         next.push(record)
         store.saveFiles(id, next)
@@ -810,8 +809,9 @@ export function createNoteHandlers(shared) {
       if (kind === 'file') {
         const rec = store.getFiles(id).find(f => f.id === targetId)
         if (!rec) throw new HttpError(404, '资料不存在')
-        const full = path.join(store.filesDir(id), rec.storedName || rec.id)
-        if (!fs.existsSync(full)) throw new HttpError(404, '资料文件已丢失')
+        const blobName = rec.storedName || rec.id
+        if (!store.fileBlobExists(id, blobName)) throw new HttpError(404, '资料文件已丢失')
+        const full = store.fileBlobPath(id, blobName)
         await runOpenCommand(full)
         return { ok: true, mode: 'default-app', path: full }
       }
