@@ -11,6 +11,19 @@ import { workspaceHttpError } from './assistant-common.js'
 /** 助手附属能力：记忆、外部检索、审稿回应、旧线程读取与 AI 任务记录。 */
 export function createAssistantAuxHandlers(shared) {
   const { ctx, store, mustProject, mustWritableProject, getAppAiPrefs } = shared
+  const mutateAssistantMemory = (id, mutate) => {
+    mustWritableProject(id)
+    return store.withProject(id, async () => {
+      const doc = AssistantMemory.normalizeAssistantMemory(store.getAssistantMemory(id))
+      let result
+      try { result = mutate(doc) } catch (error) {
+        if (error && error.code && error.status) throw workspaceHttpError(error.code, error.message, error.status)
+        throw error
+      }
+      store.saveAssistantMemory(id, result.memory)
+      return result
+    })
+  }
   return {
     async getAssistantMemory(id) {
       mustProject(id)
@@ -18,45 +31,15 @@ export function createAssistantAuxHandlers(shared) {
     },
 
     async addAssistantMemory(id, body) {
-      mustWritableProject(id)
-      return store.withProject(id, async () => {
-        const doc = AssistantMemory.normalizeAssistantMemory(store.getAssistantMemory(id))
-        let result
-        try { result = AssistantMemory.addAssistantMemory(doc, body || {}) } catch (error) {
-          if (error && error.code && error.status) throw workspaceHttpError(error.code, error.message, error.status)
-          throw error
-        }
-        store.saveAssistantMemory(id, result.memory)
-        return result
-      })
+      return mutateAssistantMemory(id, doc => AssistantMemory.addAssistantMemory(doc, body || {}))
     },
 
     async updateAssistantMemory(id, mid, body) {
-      mustWritableProject(id)
-      return store.withProject(id, async () => {
-        const doc = AssistantMemory.normalizeAssistantMemory(store.getAssistantMemory(id))
-        let result
-        try { result = AssistantMemory.updateAssistantMemory(doc, mid, body || {}) } catch (error) {
-          if (error && error.code && error.status) throw workspaceHttpError(error.code, error.message, error.status)
-          throw error
-        }
-        store.saveAssistantMemory(id, result.memory)
-        return result
-      })
+      return mutateAssistantMemory(id, doc => AssistantMemory.updateAssistantMemory(doc, mid, body || {}))
     },
 
     async deleteAssistantMemory(id, mid) {
-      mustWritableProject(id)
-      return store.withProject(id, async () => {
-        const doc = AssistantMemory.normalizeAssistantMemory(store.getAssistantMemory(id))
-        let result
-        try { result = AssistantMemory.deleteAssistantMemory(doc, mid) } catch (error) {
-          if (error && error.code && error.status) throw workspaceHttpError(error.code, error.message, error.status)
-          throw error
-        }
-        store.saveAssistantMemory(id, result.memory)
-        return result
-      })
+      return mutateAssistantMemory(id, doc => AssistantMemory.deleteAssistantMemory(doc, mid))
     },
 
     async assistantWebSearch(id, body) {

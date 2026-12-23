@@ -2885,7 +2885,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /noteCardLead\(note/.test(peekSrc) && /noteSourceLabel\(note\)/.test(peekSrc)
       && /noteSourceHint\(note\)/.test(detailSrc))
   check('AI 摘要只按需生成：服务端有独立接口，客户端由长笔记按钮触发，导入流程不调用',
-    /summarizeNoteAi/.test(notesApiSrc) && /aiSummary\s*=\s*\{/.test(notesApiSrc)
+    /summarizeNoteAi/.test(notesApiSrc) && /persistNoteAiField\(id, nid, 'aiSummary'/.test(notesApiSrc)
       && /async function generateNoteSummary/.test(notesActionSrc) && /noteSummaryBusy/.test(notesActionSrc)
       && /generateNoteSummary\(st\.id\)/.test(detailSrc) && /plainLen >= 240/.test(detailSrc)
       && !/generateNoteSummary\(/.test(fs.readFileSync(path.join(root, 'src', 'client', '11-actions-files.js'), 'utf8')))

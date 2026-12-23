@@ -13,6 +13,26 @@ import { parseManuscriptUpload, assembleManuscriptOutline } from '../manuscript-
 
 export function createOutlineHandlers(shared) {
   const { ctx, store, history, mustProject, mustWritableProject, getAppAiPrefs } = shared
+  const revisionOf = project => (typeof project.outlineRevision === 'number' ? project.outlineRevision : 0)
+  /** 三处单章保存共用骨架：可写校验 → 章节存在 → baseHash 冲突 → 历史留档 → 保存 → 返回修订号。 */
+  const saveChapterPart = (id, cid, body, spec) => store.withProject(id, async () => {
+    const project = mustWritableProject(id)
+    const state = store.getChapterState(id, cid)
+    if (!state) throw new HttpError(404, '章节不存在')
+    const revision = revisionOf(project)
+    if (typeof body.baseHash === 'string' && body.baseHash !== spec.currentHash(state)) {
+      const err = new HttpError(409, spec.conflictMessage)
+      err.code = 'CHAPTER_CONFLICT'
+      err.currentRevision = revision
+      throw err
+    }
+    const prepared = spec.prepare(state)
+    if (history) {
+      try { history.captureChapter(id, cid, { reason: 'before-edit', nextState: prepared.nextState }) } catch { /* 历史留档失败不阻塞保存 */ }
+    }
+    spec.save(id, cid, prepared.value)
+    return { chapterId: cid, ...prepared.response, revision }
+  })
   return {
     /* ── outline ── */
     async getOutline(id) {
@@ -58,28 +78,18 @@ export function createOutlineHandlers(shared) {
      * outlineRevision 是「结构修订号」，只有结构变化（PUT /outline、导入、恢复、删除联动）才递增。
      */
     async putChapterDraft(id, cid, body) {
-      return store.withProject(id, async () => {
-        const project = mustWritableProject(id)
-        const state = store.getChapterState(id, cid)
-        if (!state) throw new HttpError(404, '章节不存在')
-        const current = String(state.draft || '')
-        if (typeof body.baseHash === 'string' && body.baseHash !== draftFingerprint(current)) {
-          const err = new HttpError(409, '这一章的草稿已在别处被修改（另一个窗口、恢复版本或导入操作），请刷新项目后再编辑')
-          err.code = 'CHAPTER_CONFLICT'
-          err.currentRevision = typeof project.outlineRevision === 'number' ? project.outlineRevision : 0
-          throw err
-        }
-        const text = typeof body.draft === 'string' ? body.draft : ''
-        if (history) {
-          try { history.captureChapter(id, cid, { reason: 'before-edit', nextState: { draft: text, doc: null, comments: state.node.comments || [] } }) } catch { /* 历史留档失败不阻塞保存 */ }
-        }
-        store.saveChapterContent(id, cid, { draft: text })
-        return {
-          chapterId: cid,
-          hash: draftFingerprint(text),
-          wordCount: countWords(text),
-          revision: typeof project.outlineRevision === 'number' ? project.outlineRevision : 0,
-        }
+      return saveChapterPart(id, cid, body, {
+        currentHash: state => draftFingerprint(String(state.draft || '')),
+        conflictMessage: '这一章的草稿已在别处被修改（另一个窗口、恢复版本或导入操作），请刷新项目后再编辑',
+        prepare: state => {
+          const text = typeof body.draft === 'string' ? body.draft : ''
+          return {
+            value: { draft: text },
+            nextState: { draft: text, doc: null, comments: state.node.comments || [] },
+            response: { hash: draftFingerprint(text), wordCount: countWords(text) },
+          }
+        },
+        save: (id, cid, value) => store.saveChapterContent(id, cid, value),
       })
     },
 
@@ -104,62 +114,36 @@ export function createOutlineHandlers(shared) {
 
     /** 只保存一章的结构化富文本：同时写 chapters/<cid>.json 和派生的 Markdown 缓存（单章热路径）。 */
     async putChapterDoc(id, cid, body) {
-      return store.withProject(id, async () => {
-        const project = mustWritableProject(id)
-        const state = store.getChapterState(id, cid)
-        if (!state) throw new HttpError(404, '章节不存在')
-        const current = String(state.draft || '')
-        if (typeof body.baseHash === 'string' && body.baseHash !== draftFingerprint(current)) {
-          const err = new HttpError(409, '这一章的正文已在别处被修改（另一个窗口、恢复版本或导入操作），请刷新项目后再编辑')
-          err.code = 'CHAPTER_CONFLICT'
-          err.currentRevision = typeof project.outlineRevision === 'number' ? project.outlineRevision : 0
-          throw err
-        }
-        const doc = normalizeRichDoc(body.doc)
-        const text = richDocToMarkdown(doc)
-        if (history) {
-          try { history.captureChapter(id, cid, { reason: 'before-edit', nextState: { draft: text, doc, comments: state.node.comments || [] } }) } catch { /* 历史留档失败不阻塞保存 */ }
-        }
-        store.saveChapterContent(id, cid, { doc })
-        return {
-          chapterId: cid,
-          hash: draftFingerprint(text),
-          docHash: richDocFingerprint(doc),
-          wordCount: countWords(text),
-          revision: typeof project.outlineRevision === 'number' ? project.outlineRevision : 0,
-        }
+      return saveChapterPart(id, cid, body, {
+        currentHash: state => draftFingerprint(String(state.draft || '')),
+        conflictMessage: '这一章的正文已在别处被修改（另一个窗口、恢复版本或导入操作），请刷新项目后再编辑',
+        prepare: state => {
+          const doc = normalizeRichDoc(body.doc)
+          const text = richDocToMarkdown(doc)
+          return {
+            value: { doc },
+            nextState: { draft: text, doc, comments: state.node.comments || [] },
+            response: { hash: draftFingerprint(text), docHash: richDocFingerprint(doc), wordCount: countWords(text) },
+          }
+        },
+        save: (id, cid, value) => store.saveChapterContent(id, cid, value),
       })
     },
 
     /** 只保存一章注释：小请求体，不随正文大小膨胀；注释正文改动不会重写草稿文件。 */
     async putChapterComments(id, cid, body) {
-      return store.withProject(id, async () => {
-        const project = mustWritableProject(id)
-        const state = store.getChapterState(id, cid)
-        if (!state) throw new HttpError(404, '章节不存在')
-        const currentComments = Array.isArray(state.node.comments) ? state.node.comments : []
-        if (typeof body.baseHash === 'string' && body.baseHash !== commentFingerprint(currentComments)) {
-          const err = new HttpError(409, '这一章的注释已在别处被修改（另一个窗口或恢复操作），请刷新项目后再编辑')
-          err.code = 'CHAPTER_CONFLICT'
-          err.currentRevision = typeof project.outlineRevision === 'number' ? project.outlineRevision : 0
-          throw err
-        }
-        const comments = normalizeComments(Array.isArray(body.comments) ? body.comments : [])
-        if (history) {
-          try {
-            history.captureChapter(id, cid, {
-              reason: 'before-edit',
-              nextState: { draft: state.draft, doc: store.readChapterDoc(id, cid), comments },
-            })
-          } catch { /* 历史留档失败不阻塞保存 */ }
-        }
-        store.saveChapterComments(id, cid, comments)
-        return {
-          chapterId: cid,
-          comments,
-          hash: commentFingerprint(comments),
-          revision: typeof project.outlineRevision === 'number' ? project.outlineRevision : 0,
-        }
+      return saveChapterPart(id, cid, body, {
+        currentHash: state => commentFingerprint(Array.isArray(state.node.comments) ? state.node.comments : []),
+        conflictMessage: '这一章的注释已在别处被修改（另一个窗口或恢复操作），请刷新项目后再编辑',
+        prepare: state => {
+          const comments = normalizeComments(Array.isArray(body.comments) ? body.comments : [])
+          return {
+            value: comments,
+            nextState: { draft: state.draft, doc: store.readChapterDoc(id, cid), comments },
+            response: { comments, hash: commentFingerprint(comments) },
+          }
+        },
+        save: (id, cid, value) => store.saveChapterComments(id, cid, value),
       })
     },
 

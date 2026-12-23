@@ -753,14 +753,22 @@ console.log('outline conflict', stalePut.status, staleBody.code)
 if (stalePut.status !== 409 || staleBody.code !== 'OUTLINE_CONFLICT') throw new Error('stale outline write should 409')
 
 // 删除资料/笔记应清理大纲关联、提升 revision 并把原文件移至 .trash
+// 批次 R3：删资料不触碰笔记排序；删笔记时剪掉 noteOrder / noteRank
+const sortChapterId = curOutline.chapters[0].id
+await J('PATCH', `/projects/${pid}`, { noteOrder: { [sortChapterId]: [n1.note.id] }, noteRank: { [sortChapterId]: { at: new Date().toISOString(), reasons: { [n1.note.id]: '排序理由' } } } })
 const delFile = await J('DELETE', `/projects/${pid}/files/${upTxt.file.id}`)
 const hasFileLink = JSON.stringify(delFile.chapters).includes(upTxt.file.id)
 if (hasFileLink) throw new Error('deleted file id still referenced in outline')
 if (!(delFile.revision > putLinked.revision)) throw new Error('delete file should bump outline revision')
 const trashFilesDir = `${dataDir}/projects/${pid}/.trash/files`
 if (!fs.existsSync(trashFilesDir) || !fs.readdirSync(trashFilesDir).length) throw new Error('deleted file not backed up to .trash')
+const afterDelFileProj = (await J('GET', `/projects/${pid}`)).project
+if (JSON.stringify(afterDelFileProj.noteOrder[sortChapterId]) !== JSON.stringify([n1.note.id])) throw new Error('删除资料不应触碰笔记排序：' + JSON.stringify(afterDelFileProj.noteOrder))
+if (!afterDelFileProj.noteRank[sortChapterId] || afterDelFileProj.noteRank[sortChapterId].reasons[n1.note.id] !== '排序理由') throw new Error('删除资料不应触碰 noteRank：' + JSON.stringify(afterDelFileProj.noteRank))
 const delNote = await J('DELETE', `/projects/${pid}/notes/${n1.note.id}`)
 if (JSON.stringify(delNote.chapters).includes(n1.note.id)) throw new Error('deleted note id still referenced in outline')
+const afterDelNoteProj = (await J('GET', `/projects/${pid}`)).project
+if (JSON.stringify(afterDelNoteProj.noteOrder || {}).includes(n1.note.id) || JSON.stringify(afterDelNoteProj.noteRank || {}).includes(n1.note.id)) throw new Error('删除笔记应剪掉 noteOrder / noteRank：' + JSON.stringify({ order: afterDelNoteProj.noteOrder, rank: afterDelNoteProj.noteRank }))
 const trashNotesDir = `${dataDir}/projects/${pid}/.trash/notes`
 if (!fs.existsSync(trashNotesDir) || !fs.readdirSync(trashNotesDir).length) throw new Error('deleted note not backed up to .trash')
 const outlineAfterDelete = await J('GET', `/projects/${pid}/outline`)
@@ -2605,7 +2613,9 @@ console.log('zotero import unit ok')
   // 8c) 注释并发：PUT /comments 带过期 baseHash 应 409，带当前指纹应成功
   const curC = await J('GET', `/projects/${pid}/chapters/${target.id}/doc`)
   const staleComments = await fetch(`${base}/projects/${pid}/chapters/${target.id}/comments`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ comments: [{ id: 'cm_x', marker: 1, body: 'x' }], baseHash: 'deadbeef' }) })
-  if (staleComments.status !== 409 || (await staleComments.json()).code !== 'CHAPTER_CONFLICT') throw new Error('注释 baseHash 过期应 409 CHAPTER_CONFLICT，实际 ' + staleComments.status)
+  const staleCommentsBody = await staleComments.json()
+  if (staleComments.status !== 409 || staleCommentsBody.code !== 'CHAPTER_CONFLICT') throw new Error('注释 baseHash 过期应 409 CHAPTER_CONFLICT，实际 ' + staleComments.status)
+  if (staleCommentsBody.error !== '这一章的注释已在别处被修改（另一个窗口或恢复操作），请刷新项目后再编辑') throw new Error('注释冲突文案被改动：' + JSON.stringify(staleCommentsBody))
   // 无注释时 commentFingerprint([]) 为空串
   const okComments = await J('PUT', `/projects/${pid}/chapters/${target.id}/comments`, { comments: [{ id: 'cm_x', marker: 1, body: 'x' }], baseHash: '' })
   if (okComments.comments.length !== 1 || okComments.revision !== curC.revision) throw new Error('带当前指纹保存注释应成功且不改结构 revision')
@@ -3830,6 +3840,13 @@ console.log('zotero import unit ok')
   if (m2.item.kind !== 'concept' || m2.memory.revision !== 2) throw new Error('P3 项目记忆修改失败')
   const m3 = await J('DELETE', `/projects/${p6}/assistant/memory/${m1.item.id}`)
   if (m3.memory.items.length !== 0 || m3.memory.revision !== 3) throw new Error('P3 项目记忆删除失败')
+  // 批次 R3：记忆增改删共用骨架后，不存在条目的 404 与错误码仍需透传
+  const memMissing = await fetch(`${base}/projects/${p6}/assistant/memory/m_not_exist`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: '不存在' }) })
+  const memMissingBody = await memMissing.json()
+  if (memMissing.status !== 404 || memMissingBody.code !== 'ASSISTANT_MEMORY_NOT_FOUND') throw new Error('P3 修改不存在记忆应 404 + ASSISTANT_MEMORY_NOT_FOUND：' + memMissing.status + ' ' + JSON.stringify(memMissingBody))
+  const memDelMissing = await fetch(`${base}/projects/${p6}/assistant/memory/m_not_exist`, { method: 'DELETE' })
+  const memDelMissingBody = await memDelMissing.json()
+  if (memDelMissing.status !== 404 || memDelMissingBody.code !== 'ASSISTANT_MEMORY_NOT_FOUND') throw new Error('P3 删除不存在记忆应 404 + ASSISTANT_MEMORY_NOT_FOUND：' + memDelMissing.status + ' ' + JSON.stringify(memDelMissingBody))
   const m4 = await J('POST', `/projects/${p6}/assistant/memory`, { kind: 'term', text: '统一使用「接续式合译」。', source: { type: 'message', label: '作者确认的对话', messageId: 'msg_test' } })
   if (!m4.item.source.messageId) throw new Error('P3 项目记忆来源 messageId 未保留')
   const rr = await fetch(`${base}/projects/${p6}/assistant/reviewer-response`, {

@@ -29,15 +29,16 @@ export function createOutlineStore({ fileOf, readJson, writeJson, writeJsonText 
       return raw && typeof raw === 'object' ? raw : null
     } catch { return null }
   }
-  function trashChapterDoc(id, cid) {
-    const src = chapterDocPath(id, cid)
+  function trashChapterSidecar(id, cid, ext) {
+    const src = ext === '.json' ? chapterDocPath(id, cid) : chapterPath(id, cid)
     if (!fs.existsSync(src)) return
     const dir = fileOf(id, '.trash/chapters')
     try {
       fs.mkdirSync(dir, { recursive: true })
-      fs.renameSync(src, path.join(dir, `${chapterFile(cid).replace(/\.md$/, '')}-${Date.now()}.json`))
+      fs.renameSync(src, path.join(dir, `${chapterFile(cid).replace(/\.md$/, '')}-${Date.now()}${ext}`))
     } catch { /* 备份失败不影响主流程 */ }
   }
+  const trashChapterDoc = (id, cid) => trashChapterSidecar(id, cid, '.json')
   const writeChapterText = (id, cid, text) => {
     fs.mkdirSync(chaptersDir(id), { recursive: true })
     writeJsonText(chapterPath(id, cid), text)
@@ -74,15 +75,7 @@ export function createOutlineStore({ fileOf, readJson, writeJson, writeJsonText 
   }
 
   /** 章节被删除或草稿被清空时，把旧草稿文件移进项目内的 .trash/chapters。 */
-  function trashChapterFile(id, cid) {
-    const src = chapterPath(id, cid)
-    if (!fs.existsSync(src)) return
-    const dir = fileOf(id, '.trash/chapters')
-    try {
-      fs.mkdirSync(dir, { recursive: true })
-      fs.renameSync(src, path.join(dir, `${chapterFile(cid).replace(/\.md$/, '')}-${Date.now()}.md`))
-    } catch { /* 备份失败不影响主流程 */ }
-  }
+  function trashChapterFile(id, cid) { trashChapterSidecar(id, cid, '.md') }
 
   /**
    * 旧格式（草稿内联在 outline.json）第一次被读到时拆成章节文件。

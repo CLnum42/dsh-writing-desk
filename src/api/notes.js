@@ -1,7 +1,7 @@
 import { genId } from '../store.js'
 import { HttpError } from '../http.js'
 import { openSse } from '../sse.js'
-import { str, stripOutlineField, notePreviewText } from '../util.js'
+import { str, detachFromOutlineAndSave, notePreviewText } from '../util.js'
 import { looksTruncated } from '../zotero-sync.js'
 import { pruneNoteRank, sanitizeNoteOrder } from '../note-order.js'
 import { flattenOutline } from '../outline.js'
@@ -34,6 +34,20 @@ function summarizeNote(note) {
 
 export function createNoteHandlers(shared) {
   const { ctx, store, trash, zotero, history, mustProject, mustWritableProject, getAppAiPrefs } = shared
+  /** 把 AI 摘要 / 要点写回最新笔记：重读 notes、校验仍存在、保留 baseUpdatedAt 与 model，不动 updatedAt。 */
+  const persistNoteAiField = (id, nid, field, value, model) => store.withProject(id, async () => {
+    const notes = store.getNotes(id)
+    const fresh = notes.find(n => n.id === nid)
+    if (!fresh) throw new HttpError(404, '笔记不存在')
+    fresh[field] = {
+      ...value,
+      generatedAt: new Date().toISOString(),
+      baseUpdatedAt: fresh.updatedAt || '',
+      model,
+    }
+    store.saveNotes(id, notes)
+    return fresh
+  })
   return {
     ...createNoteZoteroHandlers(shared),
 
@@ -78,19 +92,8 @@ export function createNoteHandlers(shared) {
         .replace(/\s+/g, ' ').trim()
       if (summary.length > 48) summary = summary.slice(0, 48).replace(/[，、；：,;:。.!！?？\s]+$/, '')
       if (!summary) throw new HttpError(502, '模型没有返回可用的摘要，请重试')
-      return store.withProject(id, async () => {
-        const notes = store.getNotes(id)
-        const fresh = notes.find(n => n.id === nid)
-        if (!fresh) throw new HttpError(404, '笔记不存在')
-        fresh.aiSummary = {
-          text: summary,
-          generatedAt: new Date().toISOString(),
-          baseUpdatedAt: fresh.updatedAt || '',
-          model: String((body && body.model) || ''),
-        }
-        store.saveNotes(id, notes)
-        return { note: summarizeNote(fresh), aiSummary: fresh.aiSummary }
-      })
+      const fresh = await persistNoteAiField(id, nid, 'aiSummary', { text: summary }, String((body && body.model) || ''))
+      return { note: summarizeNote(fresh), aiSummary: fresh.aiSummary }
     },
 
     /** 笔记 → 候选章节挂接建议（只读，不写任何关联）：客户端确认后走大纲保存，应用前留快照。 */
@@ -146,19 +149,8 @@ export function createNoteHandlers(shared) {
         prompt: built.prompt,
       })
       const items = parseNoteKeypoints(raw)
-      return store.withProject(id, async () => {
-        const notes = store.getNotes(id)
-        const fresh = notes.find(n => n.id === nid)
-        if (!fresh) throw new HttpError(404, '笔记不存在')
-        fresh.aiKeypoints = {
-          items,
-          generatedAt: new Date().toISOString(),
-          baseUpdatedAt: fresh.updatedAt || '',
-          model: String((body && body.model) || ''),
-        }
-        store.saveNotes(id, notes)
-        return { note: summarizeNote(fresh), aiKeypoints: fresh.aiKeypoints }
-      })
+      const fresh = await persistNoteAiField(id, nid, 'aiKeypoints', { items }, String((body && body.model) || ''))
+      return { note: summarizeNote(fresh), aiKeypoints: fresh.aiKeypoints }
     },
 
     /**
@@ -257,13 +249,7 @@ export function createNoteHandlers(shared) {
         trash.backupNote(id, removedNote)
         const next = notes.filter(n => n.id !== nid)
         store.saveNotes(id, next)
-        const stripped = stripOutlineField(store.getOutline(id), 'noteIds', nid)
-        let chapters = stripped.chapters
-        const project = store.getProject(id)
-        if (stripped.changed) {
-          store.saveOutline(id, chapters)
-          project.outlineRevision = (project.outlineRevision || 0) + 1
-        }
+        const { chapters, project } = detachFromOutlineAndSave(store, id, 'noteIds', nid)
         const chapterIds = flattenOutline(chapters).map(x => x.node.id)
         const noteIds = next.map(n => n.id)
         if (project.noteRank) project.noteRank = pruneNoteRank(project.noteRank, { chapterIds, noteIds })

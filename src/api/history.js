@@ -3,6 +3,12 @@ import { HttpError } from '../http.js'
 /** P2：本地自动修订历史接口（只读列表 / 读取；恢复前自动把当前状态再留一份）。 */
 export function createHistoryHandlers(shared) {
   const { store, history, mustProject, mustWritableProject } = shared
+  const restoreWithEntry = (id, body, restore) => store.withProject(id, async () => {
+    mustWritableProject(id)
+    const entryId = String((body && body.entryId) || '').trim()
+    if (!entryId) throw new HttpError(400, '缺少 entryId')
+    return restore(entryId)
+  })
   return {
     async listNoteHistory(id, nid) {
       mustProject(id)
@@ -16,12 +22,7 @@ export function createHistoryHandlers(shared) {
     },
 
     async restoreNoteHistory(id, nid, body) {
-      return store.withProject(id, async () => {
-        mustWritableProject(id)
-        const entryId = String((body && body.entryId) || '').trim()
-        if (!entryId) throw new HttpError(400, '缺少 entryId')
-        return history.restoreNote(id, nid, entryId)
-      })
+      return restoreWithEntry(id, body, entryId => history.restoreNote(id, nid, entryId))
     },
 
     async listChapterHistory(id, cid) {
@@ -36,12 +37,7 @@ export function createHistoryHandlers(shared) {
     },
 
     async restoreChapterHistory(id, cid, body) {
-      return store.withProject(id, async () => {
-        mustWritableProject(id)
-        const entryId = String((body && body.entryId) || '').trim()
-        if (!entryId) throw new HttpError(400, '缺少 entryId')
-        return history.restoreChapter(id, cid, entryId)
-      })
+      return restoreWithEntry(id, body, entryId => history.restoreChapter(id, cid, entryId))
     },
   }
 }

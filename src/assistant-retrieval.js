@@ -178,18 +178,14 @@ export function buildRetrievalIndex({ chapters = [], notes = [], refs = [] } = {
 }
 
 /** 每块的分词表只算一次：持久索引缓存会预先挂上不可枚举的 _tfMap / _titleTfMap。 */
-function tokenMapOf(chunk) {
-  if (!chunk._tfMap) {
-    try { Object.defineProperty(chunk, '_tfMap', { value: retrievalTokens(chunk.text), enumerable: false, configurable: true, writable: true }) } catch { chunk._tfMap = retrievalTokens(chunk.text) }
+function cachedTokens(chunk, prop, text) {
+  if (!chunk[prop]) {
+    try { Object.defineProperty(chunk, prop, { value: retrievalTokens(text), enumerable: false, configurable: true, writable: true }) } catch { chunk[prop] = retrievalTokens(text) }
   }
-  return chunk._tfMap
+  return chunk[prop]
 }
-function titleTokenMapOf(chunk) {
-  if (!chunk._titleTfMap) {
-    try { Object.defineProperty(chunk, '_titleTfMap', { value: retrievalTokens(chunk.title), enumerable: false, configurable: true, writable: true }) } catch { chunk._titleTfMap = retrievalTokens(chunk.title) }
-  }
-  return chunk._titleTfMap
-}
+function tokenMapOf(chunk) { return cachedTokens(chunk, '_tfMap', chunk.text) }
+function titleTokenMapOf(chunk) { return cachedTokens(chunk, '_titleTfMap', chunk.title) }
 
 /** BM25（标题命中略加权）+ 原句短语加分；无命中返回空，不补最近条目。 */
 export function rankRetrievalChunks(index, query, { limit = RETRIEVAL_MAX_CANDIDATES } = {}) {

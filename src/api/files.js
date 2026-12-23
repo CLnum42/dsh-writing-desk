@@ -1,5 +1,5 @@
 import { HttpError } from '../http.js'
-import { stripOutlineField } from '../util.js'
+import { detachFromOutlineAndSave } from '../util.js'
 import { inlineSafeMime } from '../files.js'
 import { createFileIngestService } from '../file-ingest.js'
 
@@ -88,16 +88,10 @@ export function createFileHandlers(shared) {
         const next = files.filter(f => f.id !== fid)
         trash.backupFile(id, rec)
         store.saveFiles(id, next)
-        const stripped = stripOutlineField(store.getOutline(id), 'fileIds', fid)
-        const chapters = stripped.chapters
-        const project = store.getProject(id)
-        if (stripped.changed) {
-          store.saveOutline(id, chapters)
-          project.outlineRevision = (project.outlineRevision || 0) + 1
-        }
+        const { chapters, project, revision } = detachFromOutlineAndSave(store, id, 'fileIds', fid)
         project.updatedAt = new Date().toISOString()
         store.saveProject(project)
-        return { ok: true, chapters, revision: project.outlineRevision || 0 }
+        return { ok: true, chapters, revision }
       })
     },
 

@@ -51,7 +51,7 @@ export function parseNoteMarkdown(markdown, fallbackTitle) {
 }
 
 /** Remove stale ids from outline chapter association arrays. */
-export function stripOutlineField(chapters, field, targetId) {
+function stripOutlineField(chapters, field, targetId) {
   let changed = false
   const walk = nodes =>
     (nodes || []).map(node => {
@@ -93,6 +93,21 @@ export function stripOutlineField(chapters, field, targetId) {
       return next
     })
   return { chapters: walk(chapters), changed }
+}
+
+/**
+ * 删除笔记 / 资料后的公共收尾：从大纲章节关联里剥掉目标 id；有变化时保存大纲并递增 outlineRevision。
+ * 不保存项目、不改 updatedAt——由调用方按各自语义处理（笔记还要剪 noteRank / noteOrder）。
+ */
+export function detachFromOutlineAndSave(store, id, field, targetId) {
+  const stripped = stripOutlineField(store.getOutline(id), field, targetId)
+  const chapters = stripped.chapters
+  const project = store.getProject(id)
+  if (stripped.changed) {
+    store.saveOutline(id, chapters)
+    project.outlineRevision = (project.outlineRevision || 0) + 1
+  }
+  return { chapters, project, changed: stripped.changed, revision: project.outlineRevision || 0 }
 }
 
 

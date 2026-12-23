@@ -17,6 +17,34 @@ import {
 /** 笔记来源相关处理器：本地文件转笔记、Zotero 导入/候选/再同步/发布与冲突处置。 */
 export function createNoteZoteroHandlers(shared) {
   const { store, zotero, mustProject, mustWritableProject } = shared
+  /** 本地资料 → 笔记的共用骨架：校验 fileId / 文件存在 → 由 spec 校验类型与产出正文 / 分类字段 → 入库并 touchProject。 */
+  const createNoteFromFile = (id, body, spec) => store.withProject(id, async () => {
+    mustWritableProject(id)
+    const fid = str(body && body.fileId)
+    if (!fid) throw new HttpError(400, '缺少 fileId')
+    const file = store.getFiles(id).find(f => f.id === fid)
+    if (!file) throw new HttpError(404, '文件不存在')
+    spec.check(file)
+    const content = spec.content ? spec.content(file, fid) : ''
+    const now = new Date().toISOString()
+    const baseName = String(file.name || spec.fallbackTitle || '').replace(/\.[^.]+$/, '').trim() || spec.fallbackTitle
+    const note = {
+      id: genId('n'),
+      title: baseName,
+      content,
+      kind: spec.kind,
+      tags: [],
+      source: spec.source(file),
+      createdAt: now,
+      updatedAt: now,
+      processedAt: null,
+    }
+    const notes = store.getNotes(id)
+    notes.push(note)
+    store.saveNotes(id, notes)
+    store.touchProject(id)
+    return { note }
+  })
   return {
     /** 导入 Zotero 批注/笔记。body.stream=true 时走 SSE：逐条文献汇报进度，客户端断开即停止抓取（已抓到的仍会入库）。 */
     async importZoteroNotes(req, res, id, body) {
@@ -58,31 +86,13 @@ export function createNoteZoteroHandlers(shared) {
      * body: { fileId }
      */
     async createImageNote(id, body) {
-      return store.withProject(id, async () => {
-        mustWritableProject(id)
-        const fid = str(body && body.fileId)
-        if (!fid) throw new HttpError(400, '缺少 fileId')
-        const file = store.getFiles(id).find(f => f.id === fid)
-        if (!file) throw new HttpError(404, '文件不存在')
-        if (file.kind !== 'image') throw new HttpError(400, '只能把图片文件导入为图片笔记')
-        const now = new Date().toISOString()
-        const baseName = String(file.name || '图片').replace(/\.[^.]+$/, '').trim() || '图片'
-        const note = {
-          id: genId('n'),
-          title: baseName,
-          content: '',
-          kind: 'image-note',
-          tags: [],
-          source: { kind: 'image-file', fileId: file.id, fileName: file.name },
-          createdAt: now,
-          updatedAt: now,
-          processedAt: null,
-        }
-        const notes = store.getNotes(id)
-        notes.push(note)
-        store.saveNotes(id, notes)
-        store.touchProject(id)
-        return { note }
+      return createNoteFromFile(id, body, {
+        check: file => {
+          if (file.kind !== 'image') throw new HttpError(400, '只能把图片文件导入为图片笔记')
+        },
+        kind: 'image-note',
+        fallbackTitle: '图片',
+        source: file => ({ kind: 'image-file', fileId: file.id, fileName: file.name }),
       })
     },
 
@@ -91,33 +101,18 @@ export function createNoteZoteroHandlers(shared) {
      * DOCX 与 PDF 的文字提取在上传时已完成（parseDocx → Markdown / extractPdfText），这里直接取提取后的全文。
      */
     async createFileNote(id, body) {
-      return store.withProject(id, async () => {
-        mustWritableProject(id)
-        const fid = str(body && body.fileId)
-        if (!fid) throw new HttpError(400, '缺少 fileId')
-        const file = store.getFiles(id).find(f => f.id === fid)
-        if (!file) throw new HttpError(404, '文件不存在')
-        if (!['docx', 'markdown', 'txt', 'pdf'].includes(file.kind)) throw new HttpError(400, '只能把 Word / Markdown / 文本 / PDF 文件导入为笔记')
-        const content = String(store.getFileText(id, fid) || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim()
-        if (file.kind === 'pdf' && !content) throw new HttpError(400, '无法直接提取文字（可能是扫描版 PDF），请粘贴摘录')
-        const now = new Date().toISOString()
-        const baseName = String(file.name || '').replace(/\.[^.]+$/, '').trim() || '未命名笔记'
-        const note = {
-          id: genId('n'),
-          title: baseName,
-          content,
-          kind: 'markdown',
-          tags: [],
-          source: { kind: 'local-file', fileId: file.id, fileName: file.name, fileKind: file.kind },
-          createdAt: now,
-          updatedAt: now,
-          processedAt: null,
-        }
-        const notes = store.getNotes(id)
-        notes.push(note)
-        store.saveNotes(id, notes)
-        store.touchProject(id)
-        return { note }
+      return createNoteFromFile(id, body, {
+        check: file => {
+          if (!['docx', 'markdown', 'txt', 'pdf'].includes(file.kind)) throw new HttpError(400, '只能把 Word / Markdown / 文本 / PDF 文件导入为笔记')
+        },
+        content: (file, fid) => {
+          const content = String(store.getFileText(id, fid) || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim()
+          if (file.kind === 'pdf' && !content) throw new HttpError(400, '无法直接提取文字（可能是扫描版 PDF），请粘贴摘录')
+          return content
+        },
+        kind: 'markdown',
+        fallbackTitle: '未命名笔记',
+        source: file => ({ kind: 'local-file', fileId: file.id, fileName: file.name, fileKind: file.kind }),
       })
     },
 
