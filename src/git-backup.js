@@ -5,8 +5,9 @@ import { createGitBackupOps } from './git-backup-ops.js'
 import {
   DEFAULT_BRANCH, MAX_SINGLE_FILE, AUTO_DEBOUNCE_MS, AUTO_MIN_INTERVAL_MS, GIT_TIMEOUT_MS, GH_TIMEOUT_MS, LOG_KEEP,
   GITIGNORE_START, GITIGNORE_END, nowIso, localStamp, gitBin, ghBin, allowLocalRemote, actualRemoteUrl,
-  readJsonDirect, writeJsonDirect, writeFileIfChanged, truncate, execCmd, normalizeGitRemote, validateBranch, mapGitError,
+  writeFileIfChanged, truncate, execCmd, normalizeGitRemote, validateBranch, mapGitError,
 } from './git-backup-common.js'
+import { readJsonQuarantined, writeJsonAtomic } from './json-file.js'
 
 export function createGitBackupService(store) {
   const dataDir = store.dataDir
@@ -20,7 +21,7 @@ export function createGitBackupService(store) {
   let restoring = false
 
   function readSettings() {
-    const raw = readJsonDirect(settingsFile, {})
+    const raw = readJsonQuarantined(settingsFile, {}).value
     const s = raw && typeof raw === 'object' ? raw : {}
     const st = s.state && typeof s.state === 'object' ? s.state : {}
     return {
@@ -48,18 +49,18 @@ export function createGitBackupService(store) {
   }
 
   function writeSettings(settings) {
-    writeJsonDirect(settingsFile, settings)
+    writeJsonAtomic(settingsFile, settings)
   }
 
   function readLog() {
-    const raw = readJsonDirect(logFile, [])
+    const raw = readJsonQuarantined(logFile, []).value
     return Array.isArray(raw) ? raw : []
   }
 
   function appendLog(entry) {
     const list = readLog()
     list.push({ at: nowIso(), ...entry })
-    try { writeJsonDirect(logFile, list.slice(-LOG_KEEP)) } catch { /* 日志失败不影响同步 */ }
+    try { writeJsonAtomic(logFile, list.slice(-LOG_KEEP)) } catch { /* 日志失败不影响同步 */ }
   }
 
   async function runGit(args, opts = {}) {

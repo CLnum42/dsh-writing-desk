@@ -1,10 +1,11 @@
 import { HttpError } from './http.js'
-import { DEFAULT_SETTINGS, nowIso, readJsonDirect, writeJsonDirect } from './backup-codec.js'
+import { DEFAULT_SETTINGS, nowIso } from './backup-codec.js'
+import { readJsonQuarantined, writeJsonAtomic } from './json-file.js'
 
 /** 备份设置（旁置文件读取/保存、校验记录与脱敏展示）。 */
 export function createBackupSettings(settingsFile) {
 function readSettings() {
-  const raw = readJsonDirect(settingsFile, {})
+  const raw = readJsonQuarantined(settingsFile, {}).value
   const s = raw && typeof raw === 'object' ? raw : {}
   const st = s.state && typeof s.state === 'object' ? s.state : {}
   const int = (v, d, min, max) => {
@@ -33,7 +34,7 @@ function readSettings() {
 }
 
 function writeSettings(settings) {
-  writeJsonDirect(settingsFile, settings)
+  writeJsonAtomic(settingsFile, settings)
 }
 
 function recordVerify(result, file) {

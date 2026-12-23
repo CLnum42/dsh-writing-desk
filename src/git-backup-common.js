@@ -41,15 +41,6 @@ export function actualRemoteUrl(settings) {
   return settings.remoteUrl
 }
 
-export function readJsonDirect(file, fallback) {
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return fallback }
-}
-export function writeJsonDirect(file, value) {
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  const tmp = `${file}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`
-  fs.writeFileSync(tmp, JSON.stringify(value, null, 2))
-  fs.renameSync(tmp, file)
-}
 export function writeFileIfChanged(file, text) {
   try { if (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === text) return false } catch { /* ignore */ }
   fs.writeFileSync(file, text)

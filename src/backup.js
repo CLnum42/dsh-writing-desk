@@ -4,10 +4,11 @@ import { createHash, randomBytes } from 'node:crypto'
 import { HttpError } from './http.js'
 import {
   SAFE_ID, PRE_PURGE_KEEP, AUTO_KEEP_RECENT, AUTO_KEEP_DAYS, AUTO_CHECK_INTERVAL_MS, AUTO_MIN_INTERVAL_MS,
-  ENC_EXT, ZIP_EXT, stampId, safeFilePart, nowIso, sha256, readJsonDirect, writeJsonDirect,
+  ENC_EXT, ZIP_EXT, stampId, safeFilePart, nowIso, sha256,
   buildZip, parseZip, validatePassword, isEncryptedFileName, isEncryptedBackupBuffer,
   encryptZipBuffer, decryptEnvelopeBuffer, collectProjectFiles, fingerprintProject, safeEntryName,
 } from './backup-codec.js'
+import { readJsonQuarantined, writeJsonAtomic } from './json-file.js'
 import { createBackupSettings } from './backup-settings.js'
 import { createBackupViews } from './backup-views.js'
 
@@ -350,12 +351,12 @@ export function createBackupService(store) {
   /* ── 自动滚动备份 ── */
 
   function readAutoState() {
-    const raw = readJsonDirect(autoStateFile, {})
+    const raw = readJsonQuarantined(autoStateFile, {}).value
     return raw && typeof raw === 'object' ? { lastCheckAt: raw.lastCheckAt || null, projects: raw.projects && typeof raw.projects === 'object' ? raw.projects : {} } : { lastCheckAt: null, projects: {} }
   }
 
   function writeAutoState(state) {
-    writeJsonDirect(autoStateFile, state)
+    writeJsonAtomic(autoStateFile, state)
   }
 
   /** 自动包保留策略：至少保留最近 keepRecent 份；每天最后一份保留 keepDays 天；重要项目可由调用方传入更长的 keepDays。 */

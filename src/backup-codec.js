@@ -1,5 +1,3 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { createHash, randomBytes, scryptSync, createCipheriv, createDecipheriv } from 'node:crypto'
 import { HttpError } from './http.js'
 import { dirSize } from './util.js'
@@ -51,21 +49,6 @@ export function safeFilePart(name) {
 
 export function nowIso() { return new Date().toISOString() }
 export function sha256(buf) { return createHash('sha256').update(buf).digest('hex') }
-
-export function writeJsonDirect(file, value) {
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  const tmp = `${file}.tmp-${process.pid}-${Date.now()}-${randomBytes(2).toString('hex')}`
-  const fd = fs.openSync(tmp, 'w')
-  try {
-    fs.writeFileSync(fd, JSON.stringify(value, null, 2))
-    fs.fsyncSync(fd)
-  } finally { fs.closeSync(fd) }
-  fs.renameSync(tmp, file)
-}
-
-export function readJsonDirect(file, fallback) {
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return fallback }
-}
 
 /* ── 最小 ZIP 读写器（store 模式；只读写本服务生成的包，不依赖原生库） ── */
 
