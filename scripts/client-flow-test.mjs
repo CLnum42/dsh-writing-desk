@@ -2935,7 +2935,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const detailSrc = readClientFile('19g-render-lib-detail.js')
   const detailActionsSrc = detailSrc + '\n' + readClientFile('18d-render-actions.js')
   const notesActionSrc = readClientFile('09-actions-notes.js')
-  const notesApiSrc = fs.readFileSync(path.join(root, 'src', 'api', 'notes.js'), 'utf8')
+  const notesApiSrc = fs.readFileSync(path.join(root, 'src', 'api', 'notes.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'src', 'note-ai.js'), 'utf8')
   check('所有页面（笔记清单 / 整理页卡片与右栏 / 章节资料 / 速读停靠 / 详情）统一改用内容主行 + 来源行',
     /noteCardLead\(n/.test(listSrc) && /noteSourceLabel\(n\)/.test(listSrc)
       && /noteCardLead\(n/.test(boardSrc) && /noteSourceLabel\(n\)/.test(boardSrc)
@@ -2943,7 +2943,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /noteCardLead\(note/.test(peekSrc) && /noteSourceLabel\(note\)/.test(peekSrc)
       && /noteSourceHint\(note\)/.test(detailSrc))
   check('AI 摘要只按需生成：服务端有独立接口，客户端由长笔记按钮触发，导入流程不调用',
-    /summarizeNoteAi/.test(notesApiSrc) && /persistNoteAiField\(id, nid, 'aiSummary'/.test(notesApiSrc)
+    /summarizeNoteAi/.test(notesApiSrc) && /persistNoteAiField\(store, id, nid, 'aiSummary'/.test(notesApiSrc)
       && /async function generateNoteSummary/.test(notesActionSrc) && /noteSummaryBusy/.test(notesActionSrc)
       && /generateNoteSummary\(st\.id\)/.test(detailSrc) && /plainLen >= 240/.test(detailSrc)
       && !/generateNoteSummary\(/.test(fs.readFileSync(path.join(root, 'src', 'client', '11-actions-files.js'), 'utf8')))

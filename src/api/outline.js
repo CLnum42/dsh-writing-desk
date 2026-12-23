@@ -1,11 +1,13 @@
 import { runManuscriptAudit } from '../manuscript-audit.js'
 import { prepareChapterGeneration } from '../chapter-generation.js'
-import { normalizeOutline, mergeOutlinePayload, normalizeComments, findChapter, flattenOutline, countWords, totalWords, totalTarget, parseMarkdownHeadings, draftFingerprint, commentFingerprint, scopeFileIds, scopeNoteIds, effectiveRequirement } from '../outline.js'
+import { runChapterAudit, runChapterPlan } from '../chapter-ai.js'
+import { runOutlineAudit } from '../outline-audit.js'
+import { normalizeOutline, mergeOutlinePayload, normalizeComments, findChapter, countWords, totalWords, totalTarget, parseMarkdownHeadings, draftFingerprint, commentFingerprint, scopeNoteIds } from '../outline.js'
 import { HttpError } from '../http.js'
 import { openSse } from '../sse.js'
 import { str } from '../util.js'
 import { runAiText } from '../ai-run.js'
-import { buildRevisePrompt, buildAuditPrompt, parseAuditSuggestion, buildInsightPrompt, parseInsightSuggestion, buildPlanPrompt, parsePlanText, buildOutlineAuditPrompt, parseOutlineAuditSuggestion, OUTLINE_AUDIT_KIND_LABELS } from '../prompts.js'
+import { buildRevisePrompt, buildInsightPrompt, parseInsightSuggestion } from '../prompts.js'
 import { collectIssues } from '../citations.js'
 import { normalizeRichDoc, richDocToMarkdown, richDocFingerprint, markdownToRichDoc } from '../shared/rich-text.js'
 import { createSnapshot } from '../versions.js'
@@ -252,135 +254,19 @@ export function createOutlineHandlers(shared) {
     /* ── AI 检查（本节审稿，只读；不写回任何数据） ── */
     async chapterAudit(id, cid, body) {
       const project = mustProject(id)
-      const chapters = store.getOutline(id)
-      const found = findChapter(chapters, cid)
-      if (!found) throw new HttpError(404, '章节不存在')
-      const draft = String(found.node.draft || '')
-      if (!draft.trim()) throw new HttpError(400, '这一节还没有正文可以检查')
-      const eff = effectiveRequirement(chapters, cid)
-      const byId = new Map(store.getNotes(id).map(n => [n.id, n]))
-      const scopedNotes = scopeNoteIds(chapters, cid, 'down').map(nid => byId.get(nid)).filter(Boolean)
-      const built = buildAuditPrompt({
-        project,
-        chapter: found.node,
-        requirement: eff.requirement || '',
-        targetWords: found.node.targetWords || 0,
-        draft,
-        notes: scopedNotes,
-      })
-      const text = await runAiText({ ctx, project, system: built.system, prompt: built.prompt, body, getAppAiPrefs })
-      const issues = parseAuditSuggestion(text, draft)
-      return {
-        chapterId: cid,
-        chapterTitle: found.node.title || '',
-        issues,
-        wordCount: countWords(draft),
-        targetWords: Number(found.node.targetWords) || 0,
-        checkedAt: new Date().toISOString(),
-        model: String((body && body.model) || ''),
-        context: {
-          draftChars: draft.length,
-          notesCount: scopedNotes.length,
-          promptChars: built.prompt.length,
-        },
-      }
+      return runChapterAudit({ store, ctx, project, id, cid, body, getAppAiPrefs })
     },
 
     /* ── ② AI 规划：根据本节及下级材料生成规划稿（只读返回，不落盘） ── */
     async chapterPlan(id, cid, body) {
       const project = mustProject(id)
-      const chapters = store.getOutline(id)
-      const found = findChapter(chapters, cid)
-      if (!found) throw new HttpError(404, '章节不存在')
-      const refs = store.getEffectiveRefs(id)
-      const notes = store.getNotes(id)
-      const wantedFileIds = new Set(scopeFileIds(chapters, cid, 'down'))
-      const files = store.getFiles(id).map(f => {
-        if (!wantedFileIds.has(f.id) || !f.hasText) return f
-        try { return { ...f, text: store.getFileText(id, f.id) } } catch { return f }
-      })
-      const assigned = Array.isArray(found.node.refKeys) ? found.node.refKeys : []
-      let allowedRefs = refs
-      if (assigned.length) {
-        const set = new Set(assigned)
-        allowedRefs = refs.filter(r => set.has(r.key))
-      }
-      const built = buildPlanPrompt({
-        project,
-        chapters,
-        chapterId: cid,
-        notes,
-        files,
-        allowedRefs,
-        instruction: str(body && body.instruction),
-      })
-      const raw = await runAiText({ ctx, project, system: built.system, prompt: built.prompt, body, getAppAiPrefs })
-      const text = parsePlanText(raw)
-      return {
-        chapterId: cid,
-        chapterTitle: found.node.title || '',
-        text,
-        wordCount: countWords(text),
-        generatedAt: new Date().toISOString(),
-        model: String((body && body.model) || ''),
-        context: {
-          ...built.stats,
-          refsRestricted: assigned.length > 0,
-          refsPoolTotal: refs.filter(r => r && r.status !== 'missing').length,
-          promptChars: built.prompt.length,
-        },
-      }
+      return runChapterPlan({ store, ctx, project, id, cid, body, getAppAiPrefs })
     },
 
     /* ── ② 检查大纲与材料（只读）：确定性空材料检查 + 模型语义检查 ── */
     async outlineAudit(id, body) {
       const project = mustProject(id)
-      const chapters = store.getOutline(id)
-      const flat = flattenOutline(chapters)
-      if (!flat.length) throw new HttpError(400, '还没有大纲可以检查')
-      const notes = store.getNotes(id)
-      const files = store.getFiles(id)
-      const knownNoteIds = new Set(notes.map(n => n.id))
-      const knownFileIds = new Set(files.map(f => f.id))
-      const annotationCount = notes.filter(n => n && n.kind === 'zotero-annotation').length
-      const deterministic = []
-      for (const { node } of flat) {
-        const nids = scopeNoteIds(chapters, node.id, 'down').filter(nid => knownNoteIds.has(nid))
-        const fids = scopeFileIds(chapters, node.id, 'down').filter(fid => knownFileIds.has(fid))
-        if (!nids.length && !fids.length) {
-          deterministic.push({
-            kind: 'empty-material',
-            label: OUTLINE_AUDIT_KIND_LABELS['empty-material'],
-            chapterId: node.id,
-            chapterTitle: node.title || '',
-            problem: '这一节连同下级还没有挂接任何笔记或资料',
-            suggestion: '把相关笔记拖到这一节，或用笔记详情里的「✦ 建议挂到…」补充材料',
-          })
-        }
-      }
-      const built = buildOutlineAuditPrompt({ project, chapters, notes })
-      const raw = await runAiText({ ctx, project, system: built.system, prompt: built.prompt, body, getAppAiPrefs })
-      const semantic = parseOutlineAuditSuggestion(raw, { chapters, notes })
-      const seen = new Set()
-      const issues = [...deterministic, ...semantic].filter(i => {
-        const k = `${i.kind}|${i.chapterId}|${i.noteId || ''}|${i.relatedChapterId || ''}|${i.problem || ''}`
-        if (seen.has(k)) return false
-        seen.add(k)
-        return true
-      })
-      return {
-        projectId: id,
-        checkedAt: new Date().toISOString(),
-        model: String((body && body.model) || ''),
-        issues,
-        context: {
-          chapters: flat.length,
-          notes: notes.length,
-          authorNotes: Math.max(0, notes.length - annotationCount),
-          annotations: annotationCount,
-          promptChars: built.prompt.length,
-        },
-      }
+      return runOutlineAudit({ store, ctx, project, id, body, getAppAiPrefs })
     },
 
     /* ── ④ 全文 AI 审读（只读）：分章局部扫描 + 跨章一致性 + 确定性结构与引用检查 ── */

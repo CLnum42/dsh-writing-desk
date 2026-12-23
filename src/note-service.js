@@ -1,10 +1,29 @@
 import { genId } from './store.js'
 import { HttpError } from './http.js'
 import { str, notePreviewText } from './util.js'
+import { looksTruncated } from './zotero-sync.js'
 import { flattenOutline } from './outline.js'
-import { streamText } from './llm.js'
-import { applyAiPrefs, buildClassifyPrompt, parseClassifySuggestions } from './prompts.js'
+import { runAiText } from './ai-run.js'
+import { buildClassifyPrompt, parseClassifySuggestions } from './prompts.js'
 import { RICH_DOC_VERSION, normalizeRichDoc, richDocToMarkdown, richDocFingerprint } from './shared/rich-text.js'
+
+const PREVIEW_LEN = 120
+
+function notePreview(content) {
+  return notePreviewText(content, PREVIEW_LEN)
+}
+
+/** List payload without the full body: keeps big note libraries (100+ notes) cheap to load. */
+export function summarizeNote(note) {
+  const content = String(note.content || '')
+  const { content: _dropped, doc: _droppedDoc, ...rest } = note
+  return {
+    ...rest,
+    preview: notePreview(content),
+    contentLength: content.length,
+    truncated: note.truncated === true || looksTruncated(content),
+  }
+}
 
 /** 校验并规范化客户端提交的富文本文档；不合法时退回由 content 派生的基础文档。 */
 function richDocFromPayload(raw, fallbackContent) {
@@ -31,12 +50,7 @@ export async function suggestNoteClassification(store, ctx, project, id, body, g
   const selected = pool.slice(0, MAX)
   const truncated = pool.length > MAX
   const built = buildClassifyPrompt({ project, chapters, notes: selected })
-  const raw = await streamText(ctx, {
-    provider: body && body.provider,
-    model: body && body.model,
-    system: applyAiPrefs(built.system, project, getAppAiPrefs()),
-    prompt: built.prompt,
-  })
+  const raw = await runAiText({ ctx, project, system: built.system, prompt: built.prompt, body, getAppAiPrefs })
   const parsed = parseClassifySuggestions(raw, { chapters, notes: selected })
   const noteById = new Map(selected.map(n => [n.id, n]))
   const order = new Map(flattenOutline(chapters).map((x, i) => [x.node.id, i]))
