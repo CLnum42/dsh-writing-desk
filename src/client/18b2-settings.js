@@ -394,13 +394,20 @@
               : '配置后，有改动时自动 commit + push（最多每 10 分钟一次）；项目「版本提交」默认立即 commit + push。'),
           ),
           configured ? h('div', { class: 'acts' },
-            h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { gitSyncBtn: '1' }, onClick: e => doSyncNow(e.currentTarget) }, ic('refresh', 13), '立即提交并推送'),
+            h('button', {
+              class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { gitSyncBtn: '1' },
+              title: st.lastError ? '上次同步失败；点击立即重试推送' : '立即提交本地改动并推送到 GitHub',
+              onClick: e => doSyncNow(e.currentTarget),
+            }, ic('refresh', 13), st.lastError ? '重试推送' : '立即提交并推送'),
           ) : null,
         ))
         if (configured) {
           const last = st.lastPushAt ? `最近成功推送：${fmtTime(st.lastPushAt)}` : '尚未成功推送过'
           const lastCommit = st.lastCommit ? ` · 最近提交 ${st.lastCommit}${st.lastMessage ? '「' + st.lastMessage + '」' : ''}` : ''
-          gitKids.push(h('div', { class: 'wd-data-sub' }, last + lastCommit + (st.lastError ? ` · 异常：${st.lastError}` : '')))
+          const retryNote = st.nextRetryAt
+            ? ` · 将于 ${fmtTime(st.nextRetryAt)} 自动重试${st.retryCount ? `（第 ${st.retryCount} 次）` : ''}`
+            : (st.lastError && /不会强制覆盖/.test(st.lastError) ? ' · 需人工处理远程提交后重试（不会自动重试）' : '')
+          gitKids.push(h('div', { class: 'wd-data-sub' }, last + lastCommit + (st.lastError ? ` · 异常：${st.lastError}` : '') + retryNote))
         }
         gitKids.push(h('div', { class: 'wd-data-sub' }, ghText))
 

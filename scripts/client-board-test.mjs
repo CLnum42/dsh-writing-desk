@@ -743,6 +743,39 @@ function selectChapter(key) {
   check('关掉「只看未归类」后恢复全部笔记', S.ui.boardHideUsed === false && poolRows().length === 4, { flag: S.ui.boardHideUsed, ids: poolRows() })
 }
 
+/* ── 8b) 写作侧「未整理不进正文候选」开关：只影响写作侧候选，不影响 ① 素材 ── */
+{
+  const rawPrefs = localStorage.getItem('writing-desk:appPrefs')
+  const setProcessed = id => { const n = S.data.notes.find(x => x.id === id); if (n) n.processedAt = '2026-12-20T08:00:00.000Z' }
+  for (const id of ['n1', 'n2', 'n4']) setProcessed(id)
+  const prefsObj = JSON.parse(rawPrefs || '{}')
+  prefsObj.writingHideInbox = true
+  localStorage.setItem('writing-desk:appPrefs', JSON.stringify(prefsObj))
+  S.ui.noteFilter = ''
+  rebuild(); await sleep(20)
+  const rowsOn = poolRows()
+  check('开启「未整理不进正文候选」：② 大纲笔记池只列已整理笔记，收件箱笔记（n3）不进入候选',
+    rowsOn.length === 3 && ['n1', 'n2', 'n4'].every(id => rowsOn.includes(id)) && !rowsOn.includes('n3'), rowsOn)
+  S.ui.noteFilter = '未归类'
+  rebuild(); await sleep(20)
+  check('写作侧候选被全部隐藏时，空态说明已隐藏未整理笔记及关闭入口',
+    textOf(libRegion()).includes('未整理的笔记') || textOf(libRegion()).includes('没有匹配的笔记')
+      ? textOf(libRegion()).includes('已隐藏 1 条未整理笔记') && textOf(libRegion()).includes('未整理不进正文候选')
+      : false,
+    textOf(libRegion()).slice(0, 220))
+  S.ui.noteFilter = ''
+  S.ui.noteView = 'list'
+  rebuild(); await sleep(20)
+  check('① 素材页不受开关影响：仍列出未整理笔记 n3',
+    textOf(libRegion()).includes('未归类笔记') && textOf(libRegion()).includes('访谈笔记'),
+    textOf(libRegion()).slice(0, 200))
+  S.ui.noteView = 'board'
+  if (rawPrefs === null) localStorage.removeItem('writing-desk:appPrefs')
+  else localStorage.setItem('writing-desk:appPrefs', rawPrefs)
+  for (const id of ['n1', 'n2', 'n4']) { const n = S.data.notes.find(x => x.id === id); if (n) delete n.processedAt }
+  rebuild(); await sleep(20)
+}
+
 /* ── 9) 数据迁移：plan + noteIds + noteGaps → planDoc；备注分组保留 ── */
 {
   selectChapter('c1')
@@ -1409,7 +1442,18 @@ function selectChapter(key) {
   rebuild()
   const newBtn = findByText(libRegion(), '.wd-note-list-head .wd-note-actions .wd-btn', '新建笔记')
   fire(newBtn, 'click', { target: newBtn })
-  await sleep(20)
+  await sleep(10)
+  const tplMenu = doc.body.querySelector('.wd-menu')
+  const tplLabels = tplMenu ? [...tplMenu.querySelectorAll('.wd-menu-item')].map(el => textOf(el)) : []
+  check('「新建笔记」打开模板菜单：空白笔记 / 文献笔记 / 观点卡 / 问题（带结构提示）',
+    !!tplMenu && tplLabels.some(t => t.includes('空白笔记'))
+      && tplLabels.some(t => t.includes('文献笔记') && t.includes('摘录 → 出处 → 我的评论'))
+      && tplLabels.some(t => t.includes('观点卡') && t.includes('一句话判断'))
+      && tplLabels.some(t => t.includes('问题') && t.includes('待查证的问题 → 线索')),
+    tplLabels)
+  const blankTplItem = tplMenu ? [...tplMenu.querySelectorAll('.wd-menu-item')].find(el => textOf(el).includes('空白笔记')) : null
+  if (blankTplItem) fire(blankTplItem, 'click', { target: blankTplItem })
+  await sleep(30)
   rebuild()
   const titleInput = libRegion().querySelector('[data-focus-key="lib-detail-title"]')
   const detailEl = libRegion().querySelector('.wd-lib-detail')
@@ -1429,6 +1473,31 @@ function selectChapter(key) {
   check('新建笔记默认落收件箱（processedAt 为 null）', !!created && created.processedAt === null, created && created.processedAt)
   check('新建笔记没有自动挂到引言 / 任何章节', !!created && !S.data.outline.some(c => (c.noteIds || []).includes(created.id)), S.data.outline.map(c => ({ t: c.title, ids: c.noteIds })))
   check('自动保存后详情保持在就地编辑态（不切回只读、不重建掉输入框）', libRegion().querySelector('.wd-lib-detail') && libRegion().querySelector('.wd-lib-detail').getAttribute('data-mode') === 'edit' && !!libRegion().querySelector('[data-focus-key="lib-detail-title"]'))
+
+  // 模板菜单：选「观点卡」→ 空文档写入初始结构；未改动就切走不落库
+  {
+    const beforeTplCount = S.data.notes.length
+    rebuild()
+    const newBtn2 = findByText(libRegion(), '.wd-note-list-head .wd-note-actions .wd-btn', '新建笔记')
+    fire(newBtn2, 'click', { target: newBtn2 })
+    await sleep(10)
+    const menu2 = doc.body.querySelector('.wd-menu')
+    const claimItem = menu2 ? [...menu2.querySelectorAll('.wd-menu-item')].find(el => textOf(el).includes('观点卡')) : null
+    if (claimItem) fire(claimItem, 'click', { target: claimItem })
+    await sleep(40)
+    rebuild()
+    const tplSt = S.transient.libDetailState
+    const tplArea = libRegion().querySelector('[data-focus-key="lib-detail-content"]')
+    const tplVal = tplArea ? tplArea.value : (tplSt && tplSt.content) || ''
+    check('新建模板：选「观点卡」后空文档写入「一句话判断 → 论据 / 例证 → 出处」初始结构',
+      !!tplSt && tplSt.isNew === true && tplVal.includes('一句话判断：') && tplVal.includes('论据 / 例证：') && tplVal.includes('出处：')
+        && S.data.notes.length === beforeTplCount,
+      tplVal.slice(0, 160))
+    await client.openLibDetail('note', created.id)
+    await sleep(30)
+    check('模板笔记未改动就切走不落库（不产生空模板笔记）', S.data.notes.length === beforeTplCount && !!S.data.notes.find(n => n.id === created.id), S.data.notes.length)
+    rebuild()
+  }
 
   // 标签 chip：输入回车添加、点 × 移除，都会自动保存
   const tagsInput = libRegion().querySelector('[data-focus-key="lib-detail-tags"]')

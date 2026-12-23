@@ -305,6 +305,18 @@
       return !(typeof v === 'string' && v.trim())
     }
 
+    /** 写作侧笔记候选（② 大纲笔记池 / 规划稿笔记关联与链接）：开启「未整理不进正文候选」时隐藏收件箱笔记；① 素材页不受影响。 */
+    function writingHideInboxEnabled() {
+      return appPref('writingHideInbox', false) === true
+    }
+
+    function writingNoteCandidates(pool, keepIds) {
+      const list = Array.isArray(pool) ? pool : authorNotes()
+      if (!writingHideInboxEnabled()) return list
+      const keep = keepIds && typeof keepIds.has === 'function' ? keepIds : null
+      return list.filter(n => !noteInInbox(n) || (keep ? keep.has(n.id) : false))
+    }
+
     /** 标为已整理 / 移回收件箱：走现有 PUT /notes/:nid 写 processedAt，并同步本地摘要缓存。 */
     async function setNoteProcessed(noteId, processed) {
       const pid = S.data.project && S.data.project.id

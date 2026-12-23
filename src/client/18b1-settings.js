@@ -128,6 +128,16 @@
           row('新建章节默认目标字数', '', targetIn, 'writing.defaultChapterTarget'),
         ]))
 
+        const hideInboxCk = sw(appPref('writingHideInbox', false) === true, { appWritingHideInboxCk: '1' }, '未整理不进正文候选（收件箱笔记不进入 ② 大纲笔记池与规划稿笔记候选）')
+        hideInboxCk.addEventListener('change', () => {
+          saveAppPrefs({ writingHideInbox: !!hideInboxCk.checked })
+          if (S.ui.mode === 'library' && S.ui.noteView === 'board') { try { refreshRegion('lib') } catch { /* ignore */ } }
+          noteSaved(hideInboxCk.checked ? '已开启：未整理笔记不进正文候选' : '已关闭：写作侧恢复显示全部笔记')
+        })
+        frag.appendChild(sec('写作与素材', [
+          row('未整理不进正文候选', '只影响 ② 大纲笔记池与规划稿里的笔记候选；① 素材仍显示全部', hideInboxCk, 'writing.hideInbox'),
+        ]))
+
         const twCk = sw(appPref('focusTypewriter', false) === true, { appFocusTypewriterCk: '1' }, '默认开启居中滚动（打字机）')
         const dimCk = sw(appPref('focusDim', true) !== false, { appFocusDimCk: '1' }, '默认开启弱化其他段')
         const afterFocus = () => {

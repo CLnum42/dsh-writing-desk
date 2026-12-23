@@ -72,6 +72,7 @@
       }
 
       const markDirty = () => {
+        st.templateUntouched = false
         st.title = titleInput.value
         if (contentArea) { st.content = contentArea.value; st.doc = markdownToRichDoc(st.content) }
         if (!st.dirty || st.error) {

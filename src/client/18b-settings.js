@@ -9,8 +9,9 @@
         if (r.committed) return `已在本地提交 ${r.commit || ''}（自动推送已关闭，未推送到 GitHub）`
         return '没有新的改动，也无需推送'
       }
-      if (r.pushError) return '已提交到本地，但推送失败：' + r.pushError
-      return '同步失败：' + (r.error || r.pushError || '未知错误')
+      const retryTail = r.retryScheduled ? '（已安排自动重试）' : ''
+      if (r.pushError) return '已提交到本地，但推送失败：' + r.pushError + retryTail
+      return '同步失败：' + (r.error || r.pushError || '未知错误') + retryTail
     }
 
     function gitLogLine(entry) {
@@ -85,6 +86,7 @@
       'writing.defaultChapterTarget': 'defaultChapterTarget',
       'writing.focusTypewriter': 'focusTypewriter',
       'writing.focusDim': 'focusDim',
+      'writing.hideInbox': 'writingHideInbox',
       'checks.defaultStylePreset': 'defaultStylePreset',
       'checks.lintRule.terminology': 'lintRules',
       'checks.lintRule.punctuation': 'lintRules',
@@ -118,6 +120,7 @@
       { panel: 'writing', label: '新建章节默认目标字数', text: '目标字数 章节 字数', key: 'writing.defaultChapterTarget' },
       { panel: 'writing', label: '居中滚动（打字机）', text: '专注 打字机 居中 滚动', key: 'writing.focusTypewriter' },
       { panel: 'writing', label: '弱化其他段落', text: '专注 弱化 段落 降噪', key: 'writing.focusDim' },
+      { panel: 'writing', label: '未整理不进正文候选', text: '未整理 收件箱 候选 写作 笔记池 规划稿 正文候选', key: 'writing.hideInbox' },
       { panel: 'checks', label: '默认导出格式预设', text: '导出 格式 预设 默认 Style Profile 模板', key: 'checks.defaultStylePreset' },
       { panel: 'checks', label: '术语不一致', text: '文字体检 术语 规则', key: 'checks.lintRule.terminology' },
       { panel: 'checks', label: '中文标点与重复标点', text: '文字体检 标点 规则', key: 'checks.lintRule.punctuation' },
@@ -299,6 +302,8 @@
         } else if (key === 'focusTypewriter' || key === 'focusDim') {
           focusInvalidatePrefsCache()
           { try { syncFocusDock() } catch { /* ignore */ } }
+        } else if (key === 'writingHideInbox') {
+          if (S.ui.mode === 'library' && S.ui.noteView === 'board') { try { refreshRegion('lib') } catch { /* ignore */ } }
         } else if (key === 'defaultStylePreset' || key === 'lintRules' || key === 'lintIgnoreWords') {
           textLintReset()
         } else if (key === 'assistantWorkspaceV2') {
@@ -473,7 +478,7 @@
           const msg = gitSyncMessage(r)
           setStatus(msg + (r.warning ? `；${r.warning}` : ''), r.ok ? (r.warning ? 'wd-warn-text' : 'wd-ok-text') : 'wd-err-text')
           if (r.ok) toast(r.committed ? (r.pushed ? '已提交并推送到 GitHub' : '已提交到本地（自动推送已关闭）') : '没有新的改动需要提交')
-          else toast(msg, 'err')
+          else toast(msg, 'err', r.retryScheduled ? { action: { label: '重试推送', onClick: () => { doSyncNow() } } } : {})
           refreshBackupHealth()
         } catch (e) {
           setStatus(e.message || '同步失败', 'wd-err-text')

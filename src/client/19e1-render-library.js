@@ -57,7 +57,20 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
           h('summary', { class: 'wd-note-nav-title', title: '主题标签：可多选，同时含有选中的标签' }, '主题标签', tagFilters.length ? h('span', { class: 'wd-note-nav-n' }, String(tagFilters.length)) : null),
           h('div', { class: 'wd-note-nav-group' },
             navBtn({ label: '未标主题', n: untagged, on: tagFilters.includes('__none__'), title: '还没有打任何标签的笔记', onClick: () => onPick('tag', '__none__') }),
-            ...tagItems.map(([t, c]) => navBtn({ label: '#' + t, n: c, on: tagFilters.includes(t), title: `主题标签 #${t}：${c} 条（可与其它筛选叠加）`, onClick: () => onPick('tag', t) })),
+            ...tagItems.map(([t, c]) => h('div', { class: 'wd-note-tag-row' },
+              navBtn({ label: '#' + t, n: c, on: tagFilters.includes(t), title: `主题标签 #${t}：${c} 条（可与其它筛选叠加）`, onClick: () => onPick('tag', t) }),
+              h('button', {
+                class: 'wd-note-tag-rename', type: 'button',
+                title: `重命名标签 #${t}：批量替换 ${c} 条笔记里的这个标签（新标签已存在时自动合并）`,
+                'aria-label': `重命名标签 ${t}`,
+                onClick: async e => {
+                  e.stopPropagation()
+                  const v = await promptDialog({ title: `重命名标签 #${t}`, label: `把 ${c} 条笔记里的标签 #${t} 替换为`, defaultValue: t, multiline: false, confirmText: '重命名', maxLength: 40 })
+                  if (v === null || v === undefined) return
+                  await renameNoteTag(t, v)
+                },
+              }, '重命名'),
+            )),
           ),
         ))
       } else {
@@ -222,8 +235,9 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
           : null,
         h('button', {
           class: 'wd-btn wd-btn-sm wd-btn-primary wd-note-new-btn', type: 'button', dataset: { noteNew: '1' },
-          title: '新建一条空白笔记，直接开始写',
-          onClick: () => openLibDetail('note', null),
+          title: '新建笔记：可选空白 / 文献笔记 / 观点卡 / 问题模板',
+          'aria-haspopup': 'menu',
+          onClick: e => openNoteTemplateMenu(e.currentTarget),
         }, ic('plus', 13), '新建笔记'),
       )
       const navToggle = h('button', {
@@ -322,7 +336,7 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
           : emptyState({
             icon: 'note', title: '还没有笔记', hint: '点右上「新建笔记」从零写一条，或用左下「导入」从 Zotero 文献 / 本机文件导入。',
             action: [
-              h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', onClick: () => openLibDetail('note', null) }, ic('plus', 13), '新建笔记'),
+              h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', 'aria-haspopup': 'menu', title: '新建笔记：可选空白 / 文献笔记 / 观点卡 / 问题模板', onClick: e => openNoteTemplateMenu(e.currentTarget) }, ic('plus', 13), '新建笔记'),
               h('button', { class: 'wd-btn wd-btn-sm', type: 'button', 'aria-haspopup': 'dialog', onClick: () => openImportCenter('zotero') }, ic('download', 13), '导入…'),
             ],
           })

@@ -330,6 +330,12 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
       && /全部章节/.test(readFamily('19n-organize-board.js')) && /'全稿'/.test(readFamily('19r-body-flow.js'))
       && !/作用域：全书/.test(allClient) && !/资料 · 全书/.test(allClient) && !/全书检查/.test(readFamily('19a-render-shell.js')))
 
+  check('标签重命名按钮默认隐藏，标签行悬停 / 聚焦显示，触屏常显',
+    /\.wd-note-tag-row \{ display: flex; align-items: center;/.test(read('01c-styles-notes-board.js'))
+      && /\.wd-note-tag-rename \{[^}]*opacity: 0; pointer-events: none;/.test(read('01c-styles-notes-board.js'))
+      && /\.wd-note-tag-row:hover \.wd-note-tag-rename, \.wd-note-tag-row:focus-within \.wd-note-tag-rename \{ opacity: 1; pointer-events: auto; \}/.test(read('01c-styles-notes-board.js'))
+      && /@media \(hover: none\) \{ \.wd-note-tag-rename \{ opacity: 1; pointer-events: auto; \} \}/.test(read('01c-styles-notes-board.js')))
+
   // 第一批 · AI 写入可逆、差异可辨
   const panels = read('01b-styles-panels.js')
   check('第一批 1.3：差异预览删除与新增编码强度一致（底色 + 文字色 + 线形），新增底色深一档且图例用真实样例',

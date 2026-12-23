@@ -117,7 +117,8 @@
     function boardPoolNotes() {
       const q = S.ui.noteFilter.trim().toLowerCase()
       // ② 大纲右栏「全部笔记」只放写作者的笔记；Zotero 批注留在 ① 批注页，提炼为笔记后才进入这里
-      const pool = authorNotes()
+      // 设置里开启「未整理不进正文候选」时，收件箱笔记不进入写作侧候选
+      const pool = writingNoteCandidates(authorNotes())
       const list = sortedNotes(pool.filter(n => notePassesBoardFilter(n, q)))
       return S.ui.boardHideUsed ? list.filter(n => !usageOf('note', n.id).length) : list
     }
@@ -138,7 +139,13 @@
     function boardPoolItems(list, key, canDrop) {
       const poolHasNotes = (authorNotes().length) > 0
       if (!poolHasNotes) return emptyState({ icon: 'note', title: '还没有笔记', hint: '点右上角 ⋯ 里的「新建笔记」从零写一条，或「导入笔记」从 Zotero / 本机导入；也可以先去 ① 素材的「批注」把有用的批注转为笔记。' })
-      if (!list.length) return emptyState({ icon: S.ui.boardHideUsed ? 'check' : 'search', title: S.ui.boardHideUsed ? '没有未归类的笔记。' : '没有匹配的笔记。' })
+      if (!list.length) {
+        const hiddenInbox = writingHideInboxEnabled() ? authorNotes().filter(noteInInbox).length : 0
+        const hint = hiddenInbox
+          ? `已隐藏 ${hiddenInbox} 条未整理笔记；在「设置 → 写作习惯」关闭「未整理不进正文候选」可显示。`
+          : (S.ui.boardHideUsed ? '关闭上方「只看未归类」可显示已挂章节的笔记。' : undefined)
+        return emptyState({ icon: S.ui.boardHideUsed ? 'check' : 'search', title: S.ui.boardHideUsed ? '没有未归类的笔记。' : '没有匹配的笔记。', hint })
+      }
       // 同一来源连续出现时，后续卡片不再重复来源行（与 ① 素材清单同一套去重口径）
       let prevSrc = null
       return list.map(n => {

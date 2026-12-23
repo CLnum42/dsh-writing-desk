@@ -39,6 +39,32 @@
       releaseLibDetailBlob()
     }
 
+    /** 新建笔记模板（轻量约定，写进空文档初始结构，可随意改；不改存储协议）。 */
+    const NOTE_TEMPLATES = [
+      { key: 'blank', label: '空白笔记', hint: '从零开始写', content: '' },
+      { key: 'lit', label: '文献笔记', hint: '摘录 → 出处 → 我的评论', content: '摘录：\n\n出处：\n\n我的评论：\n' },
+      { key: 'claim', label: '观点卡', hint: '一句话判断 → 论据 / 例证 → 出处', content: '一句话判断：\n\n论据 / 例证：\n\n出处：\n' },
+      { key: 'question', label: '问题', hint: '待查证的问题 → 线索', content: '待查证的问题：\n\n线索：\n' },
+    ]
+
+    function noteTemplateOf(key) {
+      return NOTE_TEMPLATES.find(t => t.key === key) || null
+    }
+
+    /** 新建笔记菜单：空白 + 三套模板；所有入口共用同一份模板定义。 */
+    function noteTemplateMenuItems(opts = {}) {
+      return NOTE_TEMPLATES.map((t, i) => ({
+        label: t.label,
+        hint: t.hint,
+        icon: i === 0 ? 'plus' : 'note',
+        onClick: () => { closeMenus(); openLibDetail('note', null, { template: t.key }) },
+      }))
+    }
+
+    function openNoteTemplateMenu(anchor, align = 'right') {
+      openMenu(anchor, noteTemplateMenuItems(), align)
+    }
+
     /** 按 S.ui.libDetail 把笔记编辑态对齐到当前条目（首次打开或状态丢失时从数据重建）。 */
     function syncLibDetailState() {
       const d = S.ui.libDetail
@@ -75,6 +101,8 @@
     }
 
     function libDetailNoteIsBlank(st) {
+      // 模板笔记在用户真正改动前不算内容：切走 / 关闭不留下空模板笔记
+      if (st.isNew && st.templateUntouched && !st.dirty) return true
       return st.isNew && !st.title.trim() && !st.content.trim() && !st.tags.trim() && (!st.doc || richDocIsEmpty(st.doc))
     }
 
@@ -127,6 +155,7 @@
         st.content = note.content !== undefined ? note.content : st.content
         st.doc = note.doc ? normalizeRichDoc(note.doc) : (st.doc || legacyContentToRichDoc(st.content))
         st.dirty = false
+        st.templateUntouched = false
         if (!silent) toast(created ? '笔记已创建' : '笔记已保存')
         return true
       } catch (e) {
@@ -186,7 +215,8 @@
       if (!S.data.project) return
       const targetId = kind === 'note' ? (id || null) : id
       const cur = S.ui.libDetail
-      if (cur && cur.kind === kind && cur.id === targetId) {
+      const retemplate = !!(kind === 'note' && !targetId && opts.template && cur && cur.kind === 'note' && cur.id === null && S.transient.libDetailState && S.transient.libDetailState.isNew)
+      if (cur && cur.kind === kind && cur.id === targetId && !retemplate) {
         // 已选中的同一条：若详情正被停靠的助手挡住，再点一次也要把它让出来
         if (assistantV2YieldDockForPane()) refreshRegion('lib')
         return
@@ -220,6 +250,20 @@
       // 打开详情时若右栏被收起，自动展开（保持三栏统一的「有内容即出现」）
       if (S.ui.rightOpen === false) { S.ui.rightOpen = true; if (typeof S.transient.panePrefs === 'object' && S.transient.panePrefs) S.transient.panePrefs.right = true }
       syncLibDetailState()
+      if (kind === 'note' && !targetId && opts.template && S.transient.libDetailState && S.transient.libDetailState.isNew) {
+        const tpl = noteTemplateOf(opts.template)
+        const st = S.transient.libDetailState
+        if (tpl) {
+          st.title = ''
+          st.tags = ''
+          st.content = tpl.content || ''
+          st.doc = tpl.content ? markdownToRichDoc(tpl.content) : legacyContentToRichDoc('')
+          st.dirty = false
+          st.error = ''
+          st.savedAt = null
+          st.templateUntouched = tpl.key !== 'blank'
+        }
+      }
       refreshRegion('lib')
       if (kind === 'note' && S.transient.libDetailState && S.transient.libDetailState.isNew) focusLibDetailNote(true)
     }
@@ -271,7 +315,7 @@
     /** ① 笔记右栏空状态：三栏布局始终保留右侧阅读 / 编辑区，避免打开笔记时布局跳动。只留图标 + 一句短标题 + 新建入口。 */
     function renderNoteDetailEmpty() {
       return h('section', { class: 'wd-lib-detail wd-lib-detail-empty', 'aria-label': '笔记阅读与编辑' },
-        emptyState({ icon: 'note', title: '从中间选一条笔记', block: true, action: h('button', { class: 'wd-btn wd-btn-sm', onClick: () => openLibDetail('note', null) }, ic('plus', 13), '新建笔记') }),
+        emptyState({ icon: 'note', title: '从中间选一条笔记', block: true, action: h('button', { class: 'wd-btn wd-btn-sm', 'aria-haspopup': 'menu', title: '新建笔记：可选空白 / 文献笔记 / 观点卡 / 问题模板', onClick: e => openNoteTemplateMenu(e.currentTarget) }, ic('plus', 13), '新建笔记') }),
       )
     }
 

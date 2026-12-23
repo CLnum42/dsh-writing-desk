@@ -2367,6 +2367,93 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   client.refreshRegion('lib')
   await sleep(5)
 
+  // 左栏标签重命名：悬停按钮 → 弹窗 → 批量替换（筛选同步 / 新标签已存在时合并去重）
+  {
+    S.ui.noteScope = 'all'
+    S.ui.noteTagFilters = ['方法']
+    S.ui.noteNavTagOpen = true
+    client.refreshRegion('lib')
+    await sleep(10)
+    const tagRow = [...host.querySelectorAll('.wd-note-tag-row')].find(r => {
+      const item = r.querySelector('.wd-note-nav-item')
+      return item && textOf(item).startsWith('#方法2')
+    })
+    const renameBtn = tagRow && tagRow.querySelector('.wd-note-tag-rename')
+    check('左栏主题标签每行带「重命名」按钮（悬停才显示由样式表控制）',
+      !!tagRow && !!renameBtn && textOf(renameBtn) === '重命名'
+        && renameBtn.getAttribute('aria-label') === '重命名标签 方法',
+      renameBtn ? textOf(renameBtn) : 'no-btn')
+    if (renameBtn) {
+      renameBtn.click()
+      await sleep(10)
+      let pm = doc.body.querySelector('.wd-modal')
+      const pInput = pm && pm.querySelector('.wd-input')
+      const pOk = pm && [...pm.querySelectorAll('.wd-modal-foot .wd-btn')].find(b => textOf(b) === '重命名')
+      check('点「重命名」弹出输入框（默认填旧标签，确认按钮为「重命名」）',
+        !!pm && textOf(pm).includes('重命名标签 #方法') && !!pInput && pInput.value === '方法' && !!pOk,
+        pm ? textOf(pm).slice(0, 160) : 'no-modal')
+      if (pInput && pOk) {
+        const beforeRenameCalls = calls.length
+        pInput.value = '方法论'
+        fire(pInput, 'input', { target: pInput })
+        fire(pOk, 'click', { target: pOk })
+        await sleep(120)
+        const puts = calls.slice(beforeRenameCalls).filter(c => c.method === 'PUT' && /^\/projects\/p1\/notes\//.test(c.path))
+        const n1 = S.data.notes.find(n => n.id === 'n1')
+        const n2 = S.data.notes.find(n => n.id === 'n2')
+        const n3 = S.data.notes.find(n => n.id === 'n3')
+        check('标签重命名逐条 PUT 受影响笔记（只改 tags）：n1 / n2 的「方法」→「方法论」，n3 不动',
+          puts.length === 2 && puts.map(c => c.path).sort().join(',') === '/projects/p1/notes/n1,/projects/p1/notes/n2'
+            && puts.every(c => Object.keys(c.body || {}).join(',') === 'tags')
+            && n1.tags.join(',') === '方法论' && n2.tags.includes('方法论') && !n2.tags.includes('方法')
+            && n3.tags.length === 0,
+          { puts: puts.map(c => [c.path, c.body]), n1: n1.tags, n2: n2.tags })
+        check('重命名后当前生效的标签筛选同步到新标签', S.ui.noteTagFilters.join(',') === '方法论', S.ui.noteTagFilters)
+        const navText = textOf(host.querySelector('.wd-note-nav'))
+        check('左栏标签计数随之更新（#方法论 2，不再有 #方法 2）并 toast 报告影响条数',
+          navText.includes('#方法论') && navText.includes('2') && !host.querySelector('.wd-note-tag-row .wd-note-nav-item[title*="#方法："]')
+            && textOf(doc.body).includes('已把标签 #方法 重命名为 #方法论（2 条笔记）'),
+          navText.slice(0, 160))
+      }
+    }
+    // 合并：n1 同时带「方法论」与「理论」，把「方法论」重命名为「理论」→ 自动去重合并
+    S.data.notes.find(n => n.id === 'n1').tags = ['方法论', '理论']
+    S.ui.noteTagFilters = []
+    client.refreshRegion('lib')
+    await sleep(10)
+    const rowMerge = [...host.querySelectorAll('.wd-note-tag-row')].find(r => {
+      const item = r.querySelector('.wd-note-nav-item')
+      return item && textOf(item).startsWith('#方法论')
+    })
+    const mergeBtn = rowMerge && rowMerge.querySelector('.wd-note-tag-rename')
+    if (mergeBtn) {
+      mergeBtn.click()
+      await sleep(10)
+      const pm2 = doc.body.querySelector('.wd-modal')
+      const in2 = pm2 && pm2.querySelector('.wd-input')
+      const ok2 = pm2 && [...pm2.querySelectorAll('.wd-modal-foot .wd-btn')].find(b => textOf(b) === '重命名')
+      if (in2 && ok2) {
+        in2.value = '理论'
+        fire(in2, 'input', { target: in2 })
+        fire(ok2, 'click', { target: ok2 })
+        await sleep(120)
+      }
+    }
+    const m1 = S.data.notes.find(n => n.id === 'n1')
+    const m2 = S.data.notes.find(n => n.id === 'n2')
+    check('重命名到已有标签时自动合并去重（n1 不留重复「理论」，n2 同步为「理论」）并提示合并',
+      m1.tags.join(',') === '理论' && m2.tags.join(',') === '理论' && textOf(doc.body).includes('合并重复标签'),
+      { n1: m1.tags, n2: m2.tags })
+    // 还原标签，避免影响后文断言
+    for (const [id, tags] of [['n1', ['方法']], ['n2', ['方法', '理论']], ['n3', []]]) {
+      const dn = S.data.notes.find(n => n.id === id); if (dn) dn.tags = tags.slice()
+      const sn = server.notes.find(n => n.id === id); if (sn) sn.tags = tags.slice()
+    }
+    S.ui.noteTagFilters = []
+    client.refreshRegion('lib')
+    await sleep(10)
+  }
+
   // ① 卡片：状态点区分收件箱 / 已整理；hover 的 ✓ 就近标为已整理（不打开详情）
   S.ui.noteScope = 'all'
   client.refreshRegion('lib')
@@ -3924,8 +4011,8 @@ function cardsBeforeProjects(home) {
   await sleep(5)
   check('关闭同步面板后弹窗移除', !doc.body.querySelector('.wd-modal'))
   // 文献同步结果弹窗：字段级 diff、移出集合 / 已不在 Zotero 分组
-  const changes = { added: [{ key: 'K1', title: '新文献' }], updated: [{ key: 'K2', title: '旧文献', fields: ['title', 'date'] }], moved: [], leftProject: [{ key: 'K3', title: '移出的文献' }], missing: [{ key: 'K4', title: '删掉的文献' }], restored: [], attachments: [{ key: 'K5', title: '换了附件的文献', kind: 'replaced', details: { removed: [{ key: 'OLDPDF', filename: '旧.pdf' }], added: [{ key: 'NEWPDF', filename: '新.pdf' }], modified: [] } }], unverified: [], unchanged: 2 }
-  check('文献 changes 变更总数：新增 + 元信息 + 移动 + 移出 + 缺失 + 恢复 + 附件', client.refSyncChangeTotal(changes) === 5, client.refSyncChangeTotal(changes))
+  const changes = { added: [{ key: 'K1', title: '新文献' }], updated: [{ key: 'K2', title: '旧文献', fields: ['title', 'date'] }, { key: 'K5', title: '带旧值的新文献', fields: ['title', 'date'], fieldDiffs: { title: { from: '旧题名', to: '新题名' }, date: { from: '2019', to: '2021' } } }], moved: [], leftProject: [{ key: 'K3', title: '移出的文献' }], missing: [{ key: 'K4', title: '删掉的文献' }], restored: [], attachments: [{ key: 'K5', title: '换了附件的文献', kind: 'replaced', details: { removed: [{ key: 'OLDPDF', filename: '旧.pdf' }], added: [{ key: 'NEWPDF', filename: '新.pdf' }], modified: [] } }], unverified: [], unchanged: 2 }
+  check('文献 changes 变更总数：新增 + 元信息 + 移动 + 移出 + 缺失 + 恢复 + 附件', client.refSyncChangeTotal(changes) === 6, client.refSyncChangeTotal(changes))
   client.openRefSyncResultModal({ changes, count: 6 })
   await sleep(10)
   const rm = doc.body.querySelector('.wd-modal')
@@ -3934,6 +4021,8 @@ function cardsBeforeProjects(home) {
     !!rm && rtxt.includes('文献同步结果') && rtxt.includes('题名、年份') && rtxt.includes('附件变化') && rtxt.includes('PDF 附件已更换') && rtxt.includes('换了附件的文献') && rtxt.includes('已移出项目集合') && rtxt.includes('已不在 Zotero') && rtxt.includes('新文献') && rtxt.includes('删掉的文献'), rtxt.slice(0, 360))
   check('文献同步结果弹窗列出具体附件移除 / 新增的详情（不只看 PDF 主附件）',
     !!rm && rtxt.includes('移除：旧.pdf') && rtxt.includes('新增：新.pdf'), rtxt.slice(0, 500))
+  check('文献同步结果弹窗字段级 diff 显示旧值 → 新值（题名、年份）',
+    !!rm && rtxt.includes('题名：旧题名 → 新题名') && rtxt.includes('年份：2019 → 2021') && rtxt.includes('2 个字段有变化'), rtxt.slice(0, 600))
   const okBtn = rm && btnByText(rm, '知道了')
   if (okBtn) fire(okBtn, 'click', { target: okBtn })
   await sleep(5)
@@ -4817,6 +4906,44 @@ function cardsBeforeProjects(home) {
         && client.gitSyncMessage({ ok: false, pushError: '远程仓库有本机没有的新提交，已停止推送（不会强制覆盖）' }).includes('推送失败')
         && client.gitSyncMessage({ ok: false, pushError: '远程仓库有本机没有的新提交，已停止推送（不会强制覆盖）' }).includes('不会强制覆盖'),
       client.gitSyncMessage({ ok: false, pushError: '远程仓库有本机没有的新提交，已停止推送（不会强制覆盖）' }))
+
+    // 推送失败后的重试入口：按钮文案、自动重试时间提示、失败 toast 的重试动作
+    {
+      const prevGitStatus = JSON.parse(JSON.stringify(server.gitStatus || {}))
+      server.gitStatus = Object.assign({}, server.gitStatus, {
+        state: Object.assign({}, (server.gitStatus && server.gitStatus.state) || {}, {
+          lastPushAt: '2026-12-20T14:00:00.000Z', lastCommit: 'abc1234', lastMessage: '手动备份',
+          lastPushOk: false, lastError: '无法连接 GitHub（网络不可用或超时）',
+          nextRetryAt: '2026-12-20T15:05:00.000Z', retryCount: 2,
+        }),
+      })
+      client.closeModal(true)
+      delete server.gitSyncCalls
+      await client.openSettingsPanel('git')
+      await sleep(30)
+      gm = doc.body.querySelector('.wd-modal')
+      const retryBtn = gm && gm.querySelector('[data-git-sync-btn]')
+      check('设置页面：上次同步失败时主按钮改为「重试推送」，并显示异常与下次自动重试时间',
+        !!retryBtn && textOf(retryBtn).includes('重试推送')
+          && textOf(gm).includes('异常：无法连接 GitHub')
+          && textOf(gm).includes('自动重试') && textOf(gm).includes('第 2 次'),
+        retryBtn ? textOf(retryBtn) : 'no-btn')
+      server.gitSyncResult = { ok: false, committed: true, commit: 'def5678', pushError: '无法连接 GitHub（网络不可用或超时）', retryScheduled: true, nextRetryAt: '2026-12-20T15:05:00.000Z' }
+      if (retryBtn) fire(retryBtn, 'click', { target: retryBtn })
+      await sleep(80)
+      const retryToastBtn = Array.from(doc.body.querySelectorAll('.wd-toast-btn')).find(b => textOf(b).includes('重试推送'))
+      check('设置页面：失败文案说明已安排自动重试，失败 toast 提供「重试推送」动作',
+        (server.gitSyncCalls || []).length === 1
+          && textOf(doc.body).includes('已安排自动重试')
+          && !!retryToastBtn,
+        JSON.stringify(server.gitSyncCalls || []))
+      if (retryToastBtn) fire(retryToastBtn, 'click', { target: retryToastBtn })
+      await sleep(80)
+      check('失败 toast 的「重试推送」动作再次 POST /git/sync', (server.gitSyncCalls || []).length === 2, JSON.stringify(server.gitSyncCalls || []))
+      delete server.gitSyncResult
+      server.gitStatus = prevGitStatus
+      client.closeModal(true)
+    }
 
     // 版本提交默认 commit + push：弹窗提交后 toast 显示已同步推送到 GitHub
     const spPrj = S.data.project, spOut = S.data.outline, spVer = S.data.versions
@@ -5857,6 +5984,26 @@ function cardsBeforeProjects(home) {
       && !!sm.querySelector('[data-app-focus-dim-ck]')
       && !sm.querySelector('[data-settings-domain]') && !sm.querySelector('.wd-settings-tabs'),
     sm && textOf(sm).slice(0, 220))
+  const hideInboxCk0 = sm && sm.querySelector('[data-app-writing-hide-inbox-ck]')
+  check('设置·写作习惯：提供「未整理不进正文候选」开关（默认关闭）',
+    !!hideInboxCk0 && hideInboxCk0.checked === false && client.appPref('writingHideInbox', false) === false,
+    hideInboxCk0 && hideInboxCk0.checked)
+  if (hideInboxCk0) {
+    hideInboxCk0.checked = true
+    fire(hideInboxCk0, 'change', { target: hideInboxCk0 })
+    await sleep(20)
+    check('打开「未整理不进正文候选」开关：写入应用偏好 writingHideInbox=true 并提示已开启',
+      client.appPref('writingHideInbox', false) === true && textOf(doc.body).includes('未整理笔记不进正文候选'),
+      { pref: client.appPref('writingHideInbox', false), body: textOf(doc.body).slice(-160) })
+    const hideInboxCk1 = doc.body.querySelector('[data-app-writing-hide-inbox-ck]')
+    if (hideInboxCk1) {
+      hideInboxCk1.checked = false
+      fire(hideInboxCk1, 'change', { target: hideInboxCk1 })
+      await sleep(20)
+    }
+    check('关闭开关恢复默认写入 writingHideInbox=false', client.appPref('writingHideInbox', true) === false, client.appPref('writingHideInbox', true))
+    sm = doc.body.querySelector('.wd-modal')
+  }
   const startupSel = sm && sm.querySelector('[data-app-startup-sel]')
   const delaySel = sm && sm.querySelector('[data-app-auto-save-sel]')
   const shellCk = sm && sm.querySelector('[data-app-shell-overlay-ck]')

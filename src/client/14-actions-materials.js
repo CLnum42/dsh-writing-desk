@@ -144,13 +144,15 @@
       const planMode = !!(opts && opts.planMode && isNote)
       const key = isNote ? 'noteIds' : 'fileIds'
       const selected = new Set(chapter[key] || [])
-      const items = isNote ? S.data.notes : S.data.files
+      // 写作侧候选：开启「未整理不进正文候选」时隐藏未整理笔记（已关联到本章的仍保留，便于核对与取消勾选）
+      const items = isNote ? writingNoteCandidates(S.data.notes, selected) : S.data.files
       const expanded = new Set()
       let closed = false
 
       const titleOf = it => (isNote ? noteCardLead(it, 70) : it.name) || ''
       const textOf = it => (isNote ? `${it.title || ''} ${notePlainText(noteText(it))}` : `${it.name || ''} ${it.relPath || ''}`).toLowerCase()
       const filter = h('input', { class: 'wd-input', placeholder: isNote ? '搜索标题或内容…' : '搜索文件名或路径…', style: { flex: 1, minWidth: 0 } })
+      const hiddenInbox = isNote && writingHideInboxEnabled() ? S.data.notes.filter(n => noteInInbox(n) && !selected.has(n.id)).length : 0
       const countEl = h('span', { class: 'wd-faint', style: { fontSize: '11.5px', whiteSpace: 'nowrap' } })
       const listEl = h('div', { class: 'wd-pick-list wd-scroll' })
       const shown = () => {
@@ -166,7 +168,10 @@
         if (!list.length) {
           listEl.appendChild(items.length
             ? emptyState({ compact: true, icon: 'search', title: '没有匹配的项目。' })
-            : emptyState({ compact: true, icon: isNote ? 'note' : 'book', title: isNote ? '还没有笔记。可在「笔记」视图中新建或从 Zotero 导入。' : '还没有资料。可在素材页的「资料」页签点「导入文件」或「＋ 导入」。' }))
+            : emptyState({
+              compact: true, icon: isNote ? 'note' : 'book',
+              title: isNote ? (hiddenInbox ? '未整理的笔记不会进入正文候选' : '还没有笔记。可在「笔记」视图中新建或从 Zotero 导入。') : '还没有资料。可在素材页的「资料」页签点「导入文件」或「＋ 导入」。',
+            }))
           return
         }
         const groups = new Map()
@@ -230,6 +235,7 @@
             h('button', { class: 'wd-btn wd-btn-sm', onClick: () => selectShown(false) }, '清空'),
             countEl,
           ),
+          hiddenInbox ? h('div', { class: 'wd-form-hint', style: { marginBottom: '6px' } }, `已隐藏 ${hiddenInbox} 条未整理笔记；在「设置 → 写作习惯」关闭「未整理不进正文候选」可显示。`) : null,
           listEl,
         ),
         footer: [

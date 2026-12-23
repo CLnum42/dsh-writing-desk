@@ -283,6 +283,23 @@
       abstractNote: '摘要', tags: '标签', citationKey: '引用键', shortTitle: '短题名', language: '语言',
     }
 
+    function formatRefDiffValue(field, value) {
+      if (value == null || value === '') return '（空）'
+      if (field === 'itemType') return refTypeLabel(String(value)) || String(value)
+      if (Array.isArray(value)) {
+        const parts = value.map(v => {
+          if (v == null) return ''
+          if (typeof v === 'string') return v
+          if (typeof v === 'object') return v.name || [v.lastName, v.firstName].filter(Boolean).join(', ') || v.firstName || ''
+          return String(v)
+        }).filter(Boolean)
+        return parts.length ? parts.join('、') : '（空）'
+      }
+      const text = String(value).replace(/\s+/g, ' ').trim()
+      if (!text) return '（空）'
+      return text.length > 80 ? text.slice(0, 80) + '…' : text
+    }
+
     function refSyncChangeTotal(c) {
       if (!c) return 0
       return ['added', 'updated', 'moved', 'leftProject', 'missing', 'restored', 'attachments'].reduce((n, k) => n + ((c[k] || []).length), 0)
@@ -311,9 +328,16 @@
           stat(c.unchanged || 0, '条一致'),
         ),
         h('div', { class: 'wd-form-hint' }, '书目元数据以 Zotero 为准，已自动跟随；正文引用与参考文献会按最新文献信息渲染。'),
-        sec('元信息更新', c.updated, it => h('div', { class: 'wd-sync-inline' },
-          h('span', { class: 'wd-sync-title' }, it.title || it.key), ' · ',
-          h('span', { class: 'wd-faint' }, (it.fields || []).map(f => REF_FIELD_LABELS[f] || f).join('、')))),
+        sec('元信息更新', c.updated, it => {
+          const diffs = it.fieldDiffs || null
+          const fields = it.fields || []
+          const diffLines = diffs ? fields.filter(f => diffs[f]).map(f => `${REF_FIELD_LABELS[f] || f}：${formatRefDiffValue(f, diffs[f].from)} → ${formatRefDiffValue(f, diffs[f].to)}`) : []
+          return h('div', null,
+            h('div', { class: 'wd-sync-inline' },
+              h('span', { class: 'wd-sync-title' }, it.title || it.key), ' · ',
+              h('span', { class: 'wd-faint' }, diffLines.length ? `${fields.length} 个字段有变化` : fields.map(f => REF_FIELD_LABELS[f] || f).join('、'))),
+            diffLines.length ? h('div', { class: 'wd-form-hint' }, diffLines.join('；')) : null)
+        }),
         sec('新增', c.added, titleRow),
         sec('集合归属变化', c.moved, it => h('div', { class: 'wd-sync-inline' },
           h('span', { class: 'wd-sync-title' }, it.title || it.key), ' · ',

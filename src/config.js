@@ -36,6 +36,8 @@ export const config = Object.freeze({
   get gitLocalRemoteDir() { return process.env.WRITING_DESK_GIT_LOCAL_REMOTE_DIR || '' },
   /** git 子进程的 GIT_ASKPASS（默认 /usr/bin/true，禁止交互式凭证提问） */
   get gitAskpass() { return process.env.GIT_ASKPASS || '/usr/bin/true' },
+  /** Git 推送失败后首次自动重试的等待时长（毫秒）；之后指数退避，测试可调小 */
+  get gitRetryDelayMs() { const n = Number(process.env.WRITING_DESK_GIT_RETRY_MS); return Number.isFinite(n) && n > 0 ? n : 60 * 1000 },
   /** 每个项目的修订历史体积上限（超过后裁剪最旧条目） */
   historyMaxBytes: 50 * 1024 * 1024,
 })

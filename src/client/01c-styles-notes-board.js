@@ -57,6 +57,12 @@
 .wd-note-nav-item { display: flex; align-items: center; gap: var(--wd-s-u6); width: 100%; border: none; border-radius: var(--wd-r-sm); background: transparent; color: var(--wd-text2); padding: var(--wd-s-u7) var(--wd-s-u10); font-size: var(--wd-fs-ui); line-height: 1.35; text-align: left; cursor: pointer; }
 .wd-note-nav-item:hover { background: var(--wd-hover); color: var(--wd-text); }
 .wd-note-nav-item.active { background: var(--wd-sel-bg); color: var(--wd-accent); font-weight: 600; box-shadow: inset 0 0 0 2px var(--wd-sel-ring); }
+.wd-note-tag-row { display: flex; align-items: center; gap: var(--wd-s-u2); min-width: 0; }
+.wd-note-tag-row > .wd-note-nav-item { flex: 1; min-width: 0; }
+.wd-note-tag-rename { flex: none; border: none; border-radius: var(--wd-r-sm); background: transparent; color: var(--wd-text3); font-size: var(--wd-fs-micro); padding: var(--wd-s-u4) var(--wd-s-u6); cursor: pointer; opacity: 0; pointer-events: none; transition: var(--wd-t), opacity var(--wd-dur) var(--wd-ease); }
+.wd-note-tag-row:hover .wd-note-tag-rename, .wd-note-tag-row:focus-within .wd-note-tag-rename { opacity: 1; pointer-events: auto; }
+.wd-note-tag-rename:hover { background: var(--wd-hover); color: var(--wd-text); }
+@media (hover: none) { .wd-note-tag-rename { opacity: 1; pointer-events: auto; } }
 .wd-note-nav-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-note-nav-n { flex: none; font-size: var(--wd-fs-micro); color: var(--wd-text3); font-variant-numeric: tabular-nums; opacity: .72; }
 .wd-note-nav-item.active .wd-note-nav-n { color: var(--wd-accent); opacity: 1; }

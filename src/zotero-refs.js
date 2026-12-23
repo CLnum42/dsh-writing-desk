@@ -324,7 +324,11 @@ export async function syncRefs(store, zotero, project) {
       changes.added.push({ key: r.key, title: r.title || r.key })
     } else {
       const fields = diffRefFields(old, next)
-      if (fields.length) changes.updated.push({ key: r.key, title: next.title || r.key, fields })
+      if (fields.length) {
+        const fieldDiffs = {}
+        for (const f of fields) fieldDiffs[f] = { from: old[f] === undefined ? null : old[f], to: next[f] === undefined ? null : next[f] }
+        changes.updated.push({ key: r.key, title: next.title || r.key, fields, fieldDiffs })
+      }
       const oldCols = Array.isArray(old.collectionKeys) ? old.collectionKeys : []
       const newCols = next.collectionKeys
       const movedCols = JSON.stringify([...oldCols].sort()) !== JSON.stringify([...newCols].sort())

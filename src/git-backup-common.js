@@ -17,6 +17,8 @@ import { config } from './config.js'
 export const DEFAULT_BRANCH = 'main'
 export const MAX_SINGLE_FILE = 45 * 1024 * 1024
 export const AUTO_DEBOUNCE_MS = 30 * 1000
+export const GIT_MAX_RETRIES = 5
+export const GIT_RETRY_MAX_MS = 10 * 60 * 1000
 export const AUTO_MIN_INTERVAL_MS = 10 * 60 * 1000
 export const GIT_TIMEOUT_MS = 120 * 1000
 export const GH_TIMEOUT_MS = 30 * 1000
@@ -139,7 +141,8 @@ export function mapGitError(result, fallback = 'Git 操作失败') {
   if (low.includes('authentication failed') || low.includes('could not read username') || low.includes('could not read password') || low.includes('terminal prompts disabled') || low.includes('invalid username or token') || low.includes('permission denied (publickey)') || low.includes('support for password authentication')) {
     return 'GitHub 认证失败：请在终端确认 gh auth setup-git，或重新执行 gh auth login'
   }
-  if (low.includes('rejected') || low.includes('non-fast-forward') || low.includes('fetch first') || low.includes('failed to push some refs')) {
+  // 只有真正的非快进（远程领先）才提示人工处理；远端 hook 拒绝 / 临时错误仍按普通推送失败处理，可自动重试
+  if (low.includes('non-fast-forward') || low.includes('fetch first') || (low.includes('rejected') && !low.includes('remote rejected') && !low.includes('hook declined'))) {
     return '远程仓库有本机没有的新提交，已停止推送（不会强制覆盖）；请先在另一台设备或终端处理远程提交'
   }
   if (low.includes('nothing to commit')) return '没有新的改动可提交'

@@ -1329,6 +1329,32 @@ console.log('trash project restore ok')
       if (git(['rev-parse', 'HEAD'], remoteDir) === remoteBeforeOff) throw new Error('remote should advance after re-enabling push')
       console.log('Git autoPush off/on ok')
 
+      // 5b) 推送失败自动重试：远程临时拒绝（hook 退出 1）→ 记录异常并安排自动重试 → 恢复后无需任何用户操作自动推送成功
+      const hookFile = path.join(remoteDir, 'hooks', 'pre-receive')
+      fs.writeFileSync(hookFile, '#!/bin/sh\necho "temporary hook failure" >&2\nexit 1\n', { mode: 0o755 })
+      process.env.WRITING_DESK_GIT_RETRY_MS = '250'
+      await J('POST', `/projects/${spid}/notes`, { title: '重试推送笔记', content: '第一次推送被拒，随后自动重试成功' })
+      const retryFail = await J('POST', '/git/sync', {})
+      if (retryFail.ok || !retryFail.pushError) throw new Error('hook rejection should fail push: ' + JSON.stringify(retryFail).slice(0, 300))
+      if (retryFail.pushError.includes('不会强制覆盖')) throw new Error('hook rejection should not be misreported as non-fast-forward: ' + retryFail.pushError)
+      if (!retryFail.retryScheduled || !retryFail.nextRetryAt || !retryFail.state || !retryFail.state.nextRetryAt || retryFail.state.retryCount < 1) throw new Error('temporary push failure should schedule auto retry: ' + JSON.stringify(retryFail).slice(0, 400))
+      const stFail = await J('GET', '/git/status')
+      if (!stFail.state.lastError || stFail.state.lastPushOk !== false || !stFail.state.nextRetryAt) throw new Error('status should expose retry schedule after push failure: ' + JSON.stringify(stFail.state))
+      fs.rmSync(hookFile, { force: true })
+      let retryOk = null
+      for (let i = 0; i < 50; i++) {
+        await new Promise(r => setTimeout(r, 100))
+        const gs = await J('GET', '/git/status')
+        if (gs.state && gs.state.lastPushOk === true && !gs.state.lastError && !gs.state.nextRetryAt) { retryOk = gs; break }
+      }
+      delete process.env.WRITING_DESK_GIT_RETRY_MS
+      if (!retryOk) throw new Error('push should auto-retry and recover without user action: ' + JSON.stringify((await J('GET', '/git/status')).state))
+      const remoteRetry = git(['show', `HEAD:projects/${spid}/notes.json`], remoteDir)
+      if (!remoteRetry.includes('重试推送笔记')) throw new Error('auto retry should push local commit to remote')
+      if (!(retryOk.log || []).some(l => l.kind === 'retry')) throw new Error('git log should record retry schedule: ' + JSON.stringify(retryOk.log))
+      if (retryOk.state.retryCount !== 0) throw new Error('retry count should reset after success: ' + retryOk.state.retryCount)
+      console.log('Git push failure auto retry (backoff) ok')
+
       // 6) 单文件 >45MB 自动跳过并提示，不进入 Git / 不推送
       const bigRel = `projects/${spid}/files/oversize-test.bin`
       const bigAbs = `${dataDir}/${bigRel}`
@@ -1383,6 +1409,7 @@ console.log('trash project restore ok')
       const conflict = await J('POST', `/projects/${spid}/versions`, { label: '远程冲突版本', reason: 'commit' })
       if (!conflict.version) throw new Error('version creation must succeed even when git push fails')
       if (!conflict.git || conflict.git.ok || !conflict.git.pushError || !conflict.git.pushError.includes('不会强制覆盖')) throw new Error('non-fast-forward should return pushError without force: ' + JSON.stringify(conflict.git))
+      if (conflict.git.retryScheduled || (conflict.git.state && conflict.git.state.nextRetryAt)) throw new Error('non-fast-forward conflict must not auto-retry blindly: ' + JSON.stringify(conflict.git.state))
       if (git(['rev-parse', 'HEAD'], remoteDir) !== remoteOther) throw new Error('remote must not be overwritten on non-fast-forward')
       const localHead = git(['rev-parse', 'HEAD'])
       if (localHead === remoteOther) throw new Error('local commit should exist despite push failure')
@@ -1718,6 +1745,8 @@ console.log('zotero import unit ok')
   const c2 = p2.changes
   if (c2.added.length !== 1 || c2.added[0].key !== 'R5') throw new Error('应新增 R5：' + JSON.stringify(c2.added))
   if (c2.updated.length !== 1 || c2.updated[0].key !== 'R1' || !c2.updated[0].fields.includes('title') || !c2.updated[0].fields.includes('date')) throw new Error('R1 元信息更新字段不符：' + JSON.stringify(c2.updated))
+  const fd1 = c2.updated[0].fieldDiffs || {}
+  if (!fd1.title || fd1.title.from !== '甲' || fd1.title.to !== '甲（修订）' || !fd1.date || fd1.date.from !== '2020' || fd1.date.to !== '2021') throw new Error('R1 字段级 diff 应带旧值→新值：' + JSON.stringify(fd1))
   if (c2.moved.length !== 1 || c2.moved[0].key !== 'R2' || c2.moved[0].to.join(',') !== 'SUB') throw new Error('R2 集合归属变化不符：' + JSON.stringify(c2.moved))
   if (c2.leftProject.length !== 1 || c2.leftProject[0].key !== 'R3') throw new Error('R3 应标为移出项目集合：' + JSON.stringify(c2.leftProject))
   if (c2.missing.length !== 1 || c2.missing[0].key !== 'R4') throw new Error('R4 应标为已不在 Zotero：' + JSON.stringify(c2.missing))

@@ -2,12 +2,13 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { HttpError } from './http.js'
 import { createGitBackupOps } from './git-backup-ops.js'
+import { createGitRetryController } from './git-backup-retry.js'
+import { createGitBackupState } from './git-backup-state.js'
 import {
-  DEFAULT_BRANCH, MAX_SINGLE_FILE, AUTO_DEBOUNCE_MS, AUTO_MIN_INTERVAL_MS, GIT_TIMEOUT_MS, GH_TIMEOUT_MS, LOG_KEEP,
+  MAX_SINGLE_FILE, AUTO_DEBOUNCE_MS, AUTO_MIN_INTERVAL_MS, GIT_TIMEOUT_MS, GH_TIMEOUT_MS,
   GITIGNORE_START, GITIGNORE_END, nowIso, localStamp, gitBin, ghBin, allowLocalRemote, actualRemoteUrl,
   writeFileIfChanged, truncate, execCmd, normalizeGitRemote, validateBranch, mapGitError,
 } from './git-backup-common.js'
-import { readJsonQuarantined, writeJsonAtomic } from './json-file.js'
 
 export function createGitBackupService(store) {
   const dataDir = store.dataDir
@@ -19,53 +20,14 @@ export function createGitBackupService(store) {
   let writeTimer = null
   let syncQueue = Promise.resolve()
   let restoring = false
-  let corruptWarning = null
 
-  function readSettings() {
-    const read = readJsonQuarantined(settingsFile, {})
-    if (read.corrupt) corruptWarning = read.corrupt
-    const raw = read.value
-    const s = raw && typeof raw === 'object' ? raw : {}
-    const st = s.state && typeof s.state === 'object' ? s.state : {}
-    return {
-      enabled: s.enabled === true,
-      remoteUrl: typeof s.remoteUrl === 'string' ? s.remoteUrl : '',
-      githubSlug: typeof s.githubSlug === 'string' ? s.githubSlug : '',
-      remotePrivateVerified: s.remotePrivateVerified === true,
-      branch: validateBranch(s.branch || DEFAULT_BRANCH),
-      autoPush: s.autoPush !== false,
-      includeFiles: s.includeFiles !== false,
-      state: {
-        lastAttemptAt: st.lastAttemptAt || null,
-        lastSyncAt: st.lastSyncAt || null,
-        lastSyncKind: st.lastSyncKind || null,
-        lastCommitAt: st.lastCommitAt || null,
-        lastCommit: st.lastCommit || null,
-        lastMessage: st.lastMessage || null,
-        lastPushAt: st.lastPushAt || null,
-        lastPushOk: typeof st.lastPushOk === 'boolean' ? st.lastPushOk : null,
-        lastError: st.lastError || null,
-        lastWarning: st.lastWarning || null,
-        lastLargeSkipped: Array.isArray(st.lastLargeSkipped) ? st.lastLargeSkipped : [],
-      },
-    }
-  }
-
-  function writeSettings(settings, { clearCorrupt = false } = {}) {
-    writeJsonAtomic(settingsFile, settings)
-    if (clearCorrupt) corruptWarning = null
-  }
-
-  function readLog() {
-    const raw = readJsonQuarantined(logFile, []).value
-    return Array.isArray(raw) ? raw : []
-  }
-
-  function appendLog(entry) {
-    const list = readLog()
-    list.push({ at: nowIso(), ...entry })
-    try { writeJsonAtomic(logFile, list.slice(-LOG_KEEP)) } catch { /* 日志失败不影响同步 */ }
-  }
+  const gitState = createGitBackupState({ settingsFile, logFile })
+  const { readSettings, writeSettings, readLog, appendLog } = gitState
+  const retryCtl = createGitRetryController({
+    readSettings,
+    appendLog: entry => appendLog(entry),
+    runRetry: attempt => sync({ kind: 'retry', message: `失败重试（第 ${attempt} 次）：${localStamp()}` }),
+  })
 
   async function runGit(args, opts = {}) {
     return execCmd(gitBin(), ['-c', 'core.quotepath=false', ...args], { cwd: dataDir, timeout: opts.timeout || GIT_TIMEOUT_MS, input: opts.input })
@@ -307,10 +269,24 @@ export function createGitBackupService(store) {
       state.lastLargeSkipped = largeSkipped
       state.lastWarning = largeSkipped.length ? `已跳过 ${largeSkipped.length} 个大于 45MB 的文件（不进入 Git）` : null
       if (pushed || opts.push === false || settings.autoPush === false) { if (!pushError) state.lastError = null }
+      let retryScheduled = false
+      if (!pushError) {
+        retryCtl.clear()
+        state.nextRetryAt = null
+        state.retryCount = 0
+      } else if (opts.push !== false && !(aheadInfo.behind > 0) && !/不会强制覆盖/.test(pushError || '')) {
+        const r = retryCtl.arm(state, settings)
+        retryScheduled = !!r.scheduled
+      } else {
+        retryCtl.clear()
+        state.nextRetryAt = null
+        state.retryCount = 0
+      }
       writeSettings({ ...settings, state })
       return {
         ok: !pushError, committed, pushed, commit: commit || state.lastCommit || null,
         message, pushError, warning: state.lastWarning, largeSkipped, aheadBefore: ahead,
+        retryScheduled, nextRetryAt: retryScheduled ? state.nextRetryAt : null,
         state,
       }
     } catch (error) {
@@ -318,9 +294,18 @@ export function createGitBackupService(store) {
       state.lastError = msg
       state.lastSyncAt = nowIso()
       state.lastLargeSkipped = largeSkipped
+      let retryScheduled = false
+      if (opts.push !== false && !/认证失败|不会强制覆盖|尚未配置/.test(msg)) {
+        const r = retryCtl.arm(state, settings)
+        retryScheduled = !!r.scheduled
+      } else {
+        retryCtl.clear()
+        state.nextRetryAt = null
+        state.retryCount = 0
+      }
       try { writeSettings({ ...settings, state }) } catch { /* ignore */ }
       appendLog({ kind: 'error', kindDetail: opts.kind || 'auto', error: msg })
-      return { ok: false, committed: false, pushed: false, commit: null, message, pushError: msg, error: msg, largeSkipped, state }
+      return { ok: false, committed: false, pushed: false, commit: null, message, pushError: msg, error: msg, largeSkipped, retryScheduled, nextRetryAt: retryScheduled ? state.nextRetryAt : null, state }
     }
   }
 
@@ -416,7 +401,8 @@ export function createGitBackupService(store) {
   function health() {
     const s = readSettings()
     const messages = []
-    if (corruptWarning) {
+    if (gitState.corruptWarning) {
+      const corruptWarning = gitState.corruptWarning
       messages.push(corruptWarning.backupPath
         ? `Git 设置文件损坏（${corruptWarning.fileName}），原文件已隔离为 ${path.basename(corruptWarning.backupPath)}，当前按默认设置运行；重新保存 Git 设置后清除此提醒`
         : `Git 设置文件无法读取（${corruptWarning.fileName}），当前按默认设置运行；请检查文件权限`)
@@ -477,6 +463,7 @@ export function createGitBackupService(store) {
    */
   function dispose() {
     if (writeTimer) { try { clearTimeout(writeTimer) } catch { /* ignore */ } writeTimer = null }
+    retryCtl.clear()
   }
 
   const { createPrivateRepo, restoreFromRemote } = createGitBackupOps({

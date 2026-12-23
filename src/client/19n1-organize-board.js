@@ -131,7 +131,9 @@ function boardPoolCol() {
         title: '更多：新建笔记 / 导入笔记', 'aria-label': '更多：新建笔记 / 导入笔记',
         'aria-haspopup': 'menu',
         onClick: e => openMenu(e.currentTarget, [
-          { label: '新建笔记', icon: 'plus', onClick: () => openLibDetail('note', null) },
+          { label: '新建笔记', hint: '空白', icon: 'plus', onClick: () => { closeMenus(); openLibDetail('note', null, { template: 'blank' }) } },
+          ...noteTemplateMenuItems().slice(1).map(it => ({ ...it, label: it.label, hint: `模板：${it.hint}` })),
+          { divider: true },
           { label: '导入笔记…', icon: 'download', onClick: () => openImportPanel() },
         ], 'right'),
       }, ic('more', 14))
