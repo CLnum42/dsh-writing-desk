@@ -5127,8 +5127,11 @@ function cardsBeforeProjects(home) {
   const statsShared = fs.readFileSync(path.join(dir, '..', 'shared', 'writing-stats.js'), 'utf8')
   const storeSrc = fs.readFileSync(path.join(dir, '..', 'store.js'), 'utf8')
   const outlineApi = fs.readFileSync(path.join(dir, '..', 'api', 'outline.js'), 'utf8')
+  const manuscriptAuditSrc = fs.readFileSync(path.join(dir, '..', 'manuscript-audit.js'), 'utf8')
   const metaApi = fs.readFileSync(path.join(dir, '..', 'api', 'meta.js'), 'utf8')
   const assistantApi = fs.readFileSync(path.join(dir, '..', 'api', 'assistant.js'), 'utf8')
+  const assistantChatSrc = fs.readFileSync(path.join(dir, '..', 'assistant-chat.js'), 'utf8')
+  const assistantPromptsSrc = fs.readFileSync(path.join(dir, '..', 'assistant-prompts.js'), 'utf8')
   const routerSrc = fs.readFileSync(path.join(dir, '..', 'router.js'), 'utf8')
   const statsClient = readSrc('19w-writing-stats.js')
   const focusClient = readSrc('19x-focus-plus.js')
@@ -5144,7 +5147,7 @@ function cardsBeforeProjects(home) {
 
   check('#8 统稿增量缓存：store 提供 audit-cache 读写，outline.auditManuscript 按正文哈希复用 / 分批 / 落盘',
     /getAuditCache/.test(storeSrc) && /saveAuditCache/.test(storeSrc) && /audit-cache\.json/.test(storeSrc)
-      && /auditPromptKey/.test(outlineApi) && /reused/.test(outlineApi) && /deferredChapterIds/.test(outlineApi) && /hasMore/.test(outlineApi) && /saveAuditCache/.test(outlineApi))
+      && /auditPromptKey/.test(manuscriptAuditSrc) && /reused/.test(manuscriptAuditSrc) && /deferredChapterIds/.test(manuscriptAuditSrc) && /hasMore/.test(manuscriptAuditSrc) && /saveAuditCache/.test(manuscriptAuditSrc))
   check('#8 统稿弹窗显示缓存 / 待下次章数，并支持「继续扫描」',
     /cacheInfo/.test(aiP1) && /复用缓存/.test(aiP1) && /待下次/.test(aiP1) && /wd-ms-continue/.test(aiP1) && /msDeferred/.test(aiP1) && /executeManuscriptAudit/.test(aiP1))
   check('#6 写作统计：共享模块、store 增量记录、GET /projects/:id/stats、列表 / 详情返回 todayWords & streakDays',
@@ -5175,8 +5178,8 @@ function cardsBeforeProjects(home) {
       && /aiChatApplySuggestion/.test(aiClient) && /reviseSelection\('revise'/.test(aiClient) && /aiChatOpenSource/.test(aiClient)
       && /openNoteModal/.test(aiClient) && /aiChatRichText/.test(aiClient) && /wd-ai-suggest/.test(aiClient))
   check('#3 服务端：POST /assistant/chat 流式接口、章节 / 笔记两模式提示词、wd-revise 解析与来源编号',
-    /assistantChat/.test(assistantApi) && /buildChapterAssistantPrompt/.test(assistantApi) && /buildNotesAssistantPrompt/.test(assistantApi)
-      && /openSse/.test(assistantApi) && /extractReviseSuggestions/.test(assistantApi) && /rankNotesForQuery/.test(assistantApi)
+    /assistantChat/.test(assistantApi) && /buildChapterAssistantPrompt/.test(assistantPromptsSrc) && /buildNotesAssistantPrompt/.test(assistantPromptsSrc)
+      && /openSse/.test(assistantApi) && /extractReviseSuggestions/.test(assistantChatSrc) && /rankNotesForQuery/.test(assistantPromptsSrc)
       && /assistant.*chat/.test(routerSrc) && /createAssistantHandlers/.test(fs.readFileSync(path.join(dir, '..', 'api', 'index.js'), 'utf8'))
       && /wd-ai-chat/.test(css) && /wd-ai-suggest/.test(css) && /wd-ai-source/.test(css))
   check('第三批命令面板与快捷键表：写作统计 / AI 对话 / 专注 2.0 说明（批次 4：命令面板写作统计入口保留）', /writing-stats/.test(quick3) && /openWritingStatsModal\(\)/.test(quick3) && /ai-chat/.test(quick3) && /专注模式 2\.1/.test(short3) && /Esc/.test(short3))
@@ -8253,8 +8256,8 @@ function cardsBeforeProjects(home) {
   const mountSrcB2 = fs.readFileSync(path.join(dir, '21-mount.js'), 'utf8')
   const commentsSrcB2 = fs.readFileSync(path.join(dir, '19pa-comments.js'), 'utf8')
   const popsSrcB2 = fs.readFileSync(path.join(dir, '19ua-rich-pops.js'), 'utf8')
-  const metaSrcB2 = fs.readFileSync(path.join(root, 'src/api/meta.js'), 'utf8')
-  const versionsSrcB2 = fs.readFileSync(path.join(root, 'src/api/versions.js'), 'utf8')
+  const metaSrcB2 = fs.readFileSync(path.join(root, 'src/api/meta.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'src/project-service.js'), 'utf8')
+  const versionsSrcB2 = fs.readFileSync(path.join(root, 'src/api/versions.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'src/export-service.js'), 'utf8')
   const docxSrcB2 = fs.readFileSync(path.join(root, 'src/docx.js'), 'utf8')
   const roundtripSrcB2 = fs.readFileSync(path.join(root, 'src/export-roundtrip.js'), 'utf8')
 

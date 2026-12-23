@@ -115,6 +115,10 @@ export function notePreviewText(content, maxLen = 120) {
   return s.length > maxLen ? s.slice(0, maxLen) : s
 }
 
+export function sanitizeAiText(v, max) {
+  return String(v == null ? '' : v).replace(/\r\n/g, '\n').trim().slice(0, max)
+}
+
 export function decodeEntities(text) {
   return String(text)
     .replace(/&nbsp;/gi, ' ')
