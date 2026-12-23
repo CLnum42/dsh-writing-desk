@@ -1,3 +1,4 @@
+import { splitPipeTableRow } from './table-row.js'
 /* ── 富文本文档模型（服务端与客户端共用，不依赖 ProseMirror 运行时） ──
  * 持久化格式是 ProseMirror 兼容的 JSON：{ type:'doc', content:[block...] }。
  * 这里提供规范化、Markdown / HTML 互转、纯文本派生与指纹；ProseMirror Schema 只负责交互编辑。
@@ -1094,22 +1095,7 @@ function richParseInlineMd(text, activeMarks = []) {
 }
 
 export function richSplitTableRow(line) {
-  let s = String(line == null ? '' : line).trim()
-  if (s.startsWith('|')) s = s.slice(1)
-  if (s.endsWith('|')) s = s.slice(0, -1)
-  const out = []
-  let cur = ''
-  let depth = 0
-  for (let i = 0; i < s.length; i++) {
-    const ch = s[i]
-    if (ch === '\\' && s[i + 1] === '|') { cur += '|'; i++; continue }
-    if (ch === '[' && s[i + 1] === '[') { depth++; cur += '[['; i++; continue }
-    if (depth > 0 && ch === ']' && s[i + 1] === ']') { depth--; cur += ']]'; i++; continue }
-    if (ch === '|' && depth === 0) { out.push(cur.trim()); cur = ''; continue }
-    cur += ch
-  }
-  out.push(cur.trim())
-  return out
+  return splitPipeTableRow(line)
 }
 
 /** Markdown（含旧笔记轻 Markdown）→ 富文本 doc。 */

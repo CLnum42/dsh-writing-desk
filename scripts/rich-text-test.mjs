@@ -8,6 +8,7 @@ import {
 import { resolveAllCommentCitations, commentDocOf, commentDocIsEmpty, commentCitationKeysOf, normalizeCommentDoc, formatCitationPreview, formatCitationLocator, formatCitationMarkersInText, citationMarkerParts, buildCitationRaw } from '../src/shared/citations-format.js'
 import { normalizePasteText, parsePastedPlainText, parseTsvTable, normalizePasteTableRows } from '../src/shared/paste-format.js'
 import { smartQuoteChar } from '../src/shared/smart-quotes.js'
+import { splitPipeTableRow } from '../src/shared/table-row.js'
 
 let fails = 0
 let total = 0
@@ -182,6 +183,7 @@ check('循环结构不抛异常（深度保护）', survived)
   const splitRow = richSplitTableRow('| 甲\\|乙 | [[xref:tbl_r|表 1]] | 丙 |')
   check('richSplitTableRow：转义竖线还原、结构化标记内竖线不分列、首尾竖线去除', JSON.stringify(splitRow) === JSON.stringify(['甲|乙', '[[xref:tbl_r|表 1]]', '丙']), splitRow)
   check('richSplitTableRow：空值与非字符串入参容错', JSON.stringify(richSplitTableRow(null)) === JSON.stringify(['']) && JSON.stringify(richSplitTableRow(123)) === JSON.stringify(['123']))
+  check('shared/table-row.js：学术检查与富文本共用同一份行拆分（含转义、结构化标记、空值）', JSON.stringify(splitPipeTableRow('| 甲\\|乙 | [[xref:tbl_r|表 1]] | 丙 |')) === JSON.stringify(splitRow) && JSON.stringify(splitPipeTableRow(123)) === JSON.stringify(['123']) && JSON.stringify(splitPipeTableRow(null)) === JSON.stringify(['']))
   check('richNormalizeHexFill：3 / 6 / 8 位 hex 规整为大写 6 位，非法输入返回空串', richNormalizeHexFill('#abc') === 'AABBCC' && richNormalizeHexFill(' #ff0000 ') === 'FF0000' && richNormalizeHexFill('ff000080') === 'FF0000' && richNormalizeHexFill('zzz') === '')
 }
 

@@ -11,9 +11,8 @@
  */
 import { createHash } from 'node:crypto'
 import { flattenOutline, findChapter, numberingOf, countWords, descendantIds, ancestorIds } from './outline.js'
-import { retrievalTokens, RETRIEVAL_CHUNK_CHARS, refProfileOf } from './assistant-retrieval.js'
+import { retrievalTokens, RETRIEVAL_CHUNK_CHARS, refProfileOf, cleanText, cleanLabel, planPlainOf } from './assistant-retrieval.js'
 import { notePreviewText } from './util.js'
-import { planningPlainText } from './shared/rich-text.js'
 
 export const PROJECT_MAP_MAX_CHARS = 2000
 export const ASSISTANT_PINS_LIMIT = 20
@@ -29,13 +28,7 @@ const MAP_NOTES_TITLE_LIMIT = 20
 const MAP_TOP_CHAPTERS_LIMIT = 15
 
 const sha256 = text => createHash('sha256').update(String(text == null ? '' : text)).digest('hex')
-const cleanText = value => String(value == null ? '' : value).replace(/\r\n?/g, '\n').replace(/\u0000/g, '')
-const cleanLabel = (value, max = 300) => cleanText(value).replace(/\s+/g, ' ').trim().slice(0, max)
 const fmtNum = n => String(Math.max(0, Math.round(Number(n) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
-
-function planPlainOf(node) {
-  return planningPlainText(node, cleanText)
-}
 
 function refProfile(ref) {
   return refProfileOf(ref, { titleMax: 200, whereMax: 120, collapse: true })

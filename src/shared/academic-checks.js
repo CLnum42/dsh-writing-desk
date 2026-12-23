@@ -2,6 +2,7 @@
  * 纯函数：输入项目 / 大纲 / 笔记 / 文献 / Style Profile，输出分组问题。
  * 规则写死，参数外置；每条问题带 ruleId / severity / group / 定位，支持忽略规则与忽略词。
  * 不调用 AI，不把 AI 输出当作裁判。 */
+import { splitPipeTableRow } from './table-row.js'
 
 const AC_SEVERITY_LABEL = { block: '阻塞', warn: '提醒', info: '提示' }
 const AC_GROUP_LABEL = { structure: '结构与篇幅', citations: '引文与参考文献', format: '格式与规范', language: '文字与用词', submission: '投稿清单' }
@@ -50,25 +51,6 @@ function acRefHasSource(r) {
   return !!(String(r.publication || r.container || r.bookTitle || r.publisher || r.journal || r.proceedings || '').trim() || r.itemType === 'book')
 }
 
-/** 拆分 pipe 表格行：`\|` 还原为字面竖线，`[[...]]` 标记内部的 `|` 不作列分隔（与 rich-text / docx 保持一致）。 */
-function acSplitPipeRow(line) {
-  let s = String(line || '').trim()
-  if (s.startsWith('|')) s = s.slice(1)
-  if (s.endsWith('|')) s = s.slice(0, -1)
-  const out = []
-  let cur = ''
-  let depth = 0
-  for (let i = 0; i < s.length; i++) {
-    const ch = s[i]
-    if (ch === '\\' && s[i + 1] === '|') { cur += '|'; i++; continue }
-    if (ch === '[' && s[i + 1] === '[') { depth++; cur += '[['; i++; continue }
-    if (depth > 0 && ch === ']' && s[i + 1] === ']') { depth--; cur += ']]'; i++; continue }
-    if (ch === '|' && depth === 0) { out.push(cur.trim()); cur = ''; continue }
-    cur += ch
-  }
-  out.push(cur.trim())
-  return out
-}
 function acIsPipeRow(line) {
   const t = String(line || '').trim()
   return t.length > 1 && t.startsWith('|') && t.endsWith('|')
@@ -76,7 +58,7 @@ function acIsPipeRow(line) {
 function acIsDelimRow(line) {
   const t = String(line || '').trim()
   if (!t.includes('-') || !t.includes('|')) return false
-  const cells = acSplitPipeRow(t)
+  const cells = splitPipeTableRow(t)
   return cells.length > 1 && cells.every(c => /^:?-{1,}:?$/.test(c.trim()))
 }
 /** 扫描一章草稿里的 Markdown 表格（含表题 / 表注是否成对出现），供表格规范检查与摘要统计。 */
@@ -86,7 +68,7 @@ function acScanTables(draft) {
   for (let i = 0; i < lines.length; i++) {
     if (!acIsPipeRow(lines[i])) continue
     if (i + 1 >= lines.length || !acIsDelimRow(lines[i + 1])) continue
-    const header = acSplitPipeRow(lines[i])
+    const header = splitPipeTableRow(lines[i])
     let j = i - 1
     while (j >= 0 && !String(lines[j]).trim()) j--
     const capM = j >= 0 ? /^\s*\[\[tablecap:[^|\]\n]+\|(.*?)\]\]\s*$/.exec(lines[j]) : null
@@ -97,7 +79,7 @@ function acScanTables(draft) {
     for (; k < lines.length; k++) {
       const l = lines[k]
       if (!String(l).trim() || !acIsPipeRow(l)) break
-      rows.push(acSplitPipeRow(l))
+      rows.push(splitPipeTableRow(l))
     }
     let h = k
     while (h < lines.length && !String(lines[h]).trim()) h++

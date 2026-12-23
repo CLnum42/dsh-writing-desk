@@ -2,7 +2,7 @@
 //   1) 服务端模块（index.js + src 排除 client/editor/assets）相对 import 不得成环；
 //   2) 客户端逻辑模块（拆分文件按原逻辑名合并）之间不得通过函数调用形成环；
 //   3) 服务端/共享导出：未在别处引用的导出必须登记在基线里，基线也不许留过期项；
-//   4) src/shared 是叶子层：不 import / re-export，不碰 node:* / window / document / process.env；
+//   4) src/shared 是叶子层：只允许同目录具名 import，不 re-export，不碰 node:* / window / document / process.env；
 //   5) 体量红线：服务端模块 ≤500 行（store.js ≤600）、客户端非样式文件 ≤600 行、editor/index.js ≤1000 行；
 //   6) src/api 路由处理器不直接导入 node:fs / node:fs/promises / node:child_process（文件访问走 store 或领域服务）；
 //   7) src/api 路由处理器单个方法 ≤60 行（体量大的业务下沉到领域服务模块）。
@@ -191,17 +191,26 @@ const DEAD_EXPORT_BASELINE = {
   const sharedDir = path.join(root, 'src', 'shared')
   const sharedFiles = fs.readdirSync(sharedDir).filter(n => n.endsWith('.js'))
   const offenders = []
+  const sharedNames = new Set(sharedFiles)
   for (const name of sharedFiles) {
     const raw = contents.get(path.join(sharedDir, name))
     const code = stripCode(raw)
-    if (/^\s*import\b/m.test(raw)) offenders.push(`${name} 含 import`)
-    if (/^\s*export\s+\{[^}]*\}\s+from\b/m.test(raw)) offenders.push(`${name} 含 re-export`)
+    let rest = raw
+    const siblingImport = /^[ \t]*import\s*\{([^}]*)\}\s*from\s*['"]\.\/([A-Za-z0-9._-]+\.js)['"];?[ \t]*$/gm
+    for (const m of raw.matchAll(siblingImport)) {
+      if (!sharedNames.has(m[2])) offenders.push(`${name} 导入不存在的 shared/${m[2]}`)
+      if (!m[1].trim()) offenders.push(`${name} 含空的同目录 import`)
+    }
+    rest = raw.replace(siblingImport, '')
+    if (/^\s*import\b/m.test(rest)) offenders.push(`${name} 含非法的 import（仅允许同目录单行具名 import）`)
+    if (/^\s*export\s+\{[^}]*\}\s+from\b/m.test(rest) || /^\s*export\s+\*/m.test(rest)) offenders.push(`${name} 含 re-export`)
     if (/\brequire\s*\(/.test(code)) offenders.push(`${name} 调用 require()`)
     if (/\bprocess\.env\b/.test(code)) offenders.push(`${name} 读 process.env`)
     if (/\b(?:window|document)\s*\./.test(code)) offenders.push(`${name} 访问 window / document`)
     if (/from\s+['"]node:/.test(raw)) offenders.push(`${name} 引用 node:`)
+    if (/^\s*import\b/m.test(raw) && /^\s*import\b[^\n]*\.\.\//m.test(raw)) offenders.push(`${name} 越级引用 shared 之外`)
   }
-  check('src/shared 不 import / re-export、不碰宿主与 Node 环境', offenders.length === 0, offenders.slice(0, 8).join('\n     '))
+  check('src/shared 只可同目录具名 import、不 re-export、不碰宿主与 Node 环境', offenders.length === 0, offenders.slice(0, 8).join('\n     '))
 }
 
 /* ───────── 5) 体量红线 ───────── */

@@ -17,7 +17,7 @@
 - 路由处理器只做参数校验与响应写出，业务下沉到服务层（体量上限见「体量与死代码」）。
 - 处理器与领域服务不直接对项目目录调 `fs`、不自行拼项目路径；文件读写走 `store` 的方法，写入走 `store.withProject`。
 - 依赖单向：`api → 服务 → store`。通用工具与 `src/shared` 不得反向依赖业务模块；被多方用到的常量与纯函数下沉到叶子模块。
-- `src/shared` 是服务端与客户端共用的纯函数：不 `import`、不 re-export、不碰 `node:*` / `window` / `document` / `process.env`。
+- `src/shared` 是服务端与客户端共用的纯函数：不 re-export、不碰 `node:*` / `window` / `document` / `process.env`；只允许 `import { ... } from './同目录模块.js'` 形式的同目录单行具名导入（拼接时剥离）。
 
 ### 耦合
 

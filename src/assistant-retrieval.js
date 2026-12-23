@@ -33,8 +33,8 @@ export const RETRIEVAL_SOURCE_LABELS = Object.freeze({
 
 const STOP_WORDS = new Set(['the', 'and', 'for', 'with', 'from', 'that', 'this', 'into', 'are', 'was', 'were', 'not', 'but'])
 const sha256 = text => createHash('sha256').update(String(text == null ? '' : text)).digest('hex')
-const cleanText = value => String(value == null ? '' : value).replace(/\r\n?/g, '\n').replace(/\u0000/g, '')
-const cleanLabel = (value, max = 400) => cleanText(value).replace(/\s+/g, ' ').trim().slice(0, max)
+export const cleanText = value => String(value == null ? '' : value).replace(/\r\n?/g, '\n').replace(/\u0000/g, '')
+export const cleanLabel = (value, max = 400) => cleanText(value).replace(/\s+/g, ' ').trim().slice(0, max)
 
 /** 英文单词 + 中文二元切片；只用于 v1 关键词评分，绝不把它称为语义检索。 */
 export function retrievalTokens(text) {
@@ -86,7 +86,7 @@ export function chunkRetrievalText(text, { maxChars = RETRIEVAL_CHUNK_CHARS, ove
   return out
 }
 
-function planPlainOf(node) {
+export function planPlainOf(node) {
   return planningPlainText(node, cleanText)
 }
 
