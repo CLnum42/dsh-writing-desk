@@ -19,16 +19,12 @@ import { createAcademicHandlers } from './academic.js'
 export function createHandlers(ctx, store, zotero) {
   const backup = createBackupService(store)
   const git = createGitBackupService(store)
-  if (typeof store.addAfterWrite === 'function') {
-    store.addAfterWrite(backup.onStoreWrite)
-    store.addAfterWrite(git.onStoreWrite)
-  } else if (typeof store.setAfterWrite === 'function') {
-    store.setAfterWrite(() => { backup.onStoreWrite(); git.onStoreWrite() })
-  }
+  store.addAfterWrite(backup.onStoreWrite)
+  store.addAfterWrite(git.onStoreWrite)
   const trash = createTrashService(store, backup)
   const history = createHistoryService(store)
   const shared = createShared(ctx, store, zotero, trash, backup, history, git)
-  return {
+  const handlers = {
     ...createMetaHandlers(shared),
     ...createNoteHandlers(shared),
     ...createFileHandlers(shared),
@@ -41,9 +37,12 @@ export function createHandlers(ctx, store, zotero) {
     ...createTextHealthHandlers(shared),
     ...createAssistantHandlers(shared),
     ...createAcademicHandlers(shared),
-    // 路由层用它在 AI 路由上建立任务记录上下文（见 src/ai-tasks.js / router.js）；不属于 HTTP handler。
-    __store: store,
-    // 关闭「AI 对话历史随项目保存」时，任务记录仅保存无内容元数据；由 router 传给 runInAiTask。
-    __aiRetainContent: () => backup.settingsPublic().aiRetainChats !== false,
   }
+  // 路由运行期依赖显式分开，不再挂在 handlers 对象上伪装成 HTTP 处理器。
+  const runtime = {
+    store,
+    // 关闭「AI 对话历史随项目保存」时，任务记录仅保存无内容元数据；由 router 传给 runInAiTask。
+    aiRetainContent: () => backup.settingsPublic().aiRetainChats !== false,
+  }
+  return { handlers, runtime }
 }

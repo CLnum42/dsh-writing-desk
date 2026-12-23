@@ -155,7 +155,9 @@ function matchRoute(method, sub) {
   return null
 }
 
-export async function dispatch(handlers, req, res, timingLog) {
+export async function dispatch(app, req, res, timingLog) {
+  const handlers = app.handlers
+  const runtime = app.runtime || {}
   const t0 = Date.now()
   const url = new URL(req.url, 'http://local')
   if (!url.pathname.startsWith(API_PREFIX)) {
@@ -170,22 +172,22 @@ export async function dispatch(handlers, req, res, timingLog) {
   }
   try {
     const handler = handlers[hit.key]
-    const aiStore = handlers.__store || null
+    const aiStore = runtime.store || null
     let result
     if (hit.call === 'raw') {
       result = await handler(req, res, ...hit.params)
     } else if (hit.call === 'stream') {
       const body = await readJsonBody(req)
-      result = await runAiRoute(aiStore, hit, body, () => handler(req, res, ...hit.params, body), handlers.__aiRetainContent)
+      result = await runAiRoute(aiStore, hit, body, () => handler(req, res, ...hit.params, body), runtime.aiRetainContent)
     } else if (hit.call === 'export') {
       const body = await readJsonBody(req)
-      result = await runAiRoute(aiStore, hit, body, () => handler(...hit.params, body, res), handlers.__aiRetainContent)
+      result = await runAiRoute(aiStore, hit, body, () => handler(...hit.params, body, res), runtime.aiRetainContent)
     } else if (hit.method === 'GET') {
       // GET handlers may read query parameters (e.g. notes?summary=1); extra args are ignored otherwise.
       result = await handler(...hit.params, url.searchParams)
     } else {
       const body = await readJsonBody(req)
-      result = await runAiRoute(aiStore, hit, body, () => handler(...hit.params, body), handlers.__aiRetainContent)
+      result = await runAiRoute(aiStore, hit, body, () => handler(...hit.params, body), runtime.aiRetainContent)
     }
     if (result !== undefined && !res.writableEnded && !res.headersSent) {
       sendJson(res, 200, result)

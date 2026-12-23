@@ -5,16 +5,14 @@ import { applyAiPrefs } from '../prompts.js'
 import { findChapter, normalizeOutline } from '../outline.js'
 import { prepareAssistantChat, finalizeAssistantChatDone } from '../assistant-chat.js'
 import { normalizeAiThreads, upsertAiThread, aiThreadScopeKey } from '../ai-threads.js'
-import { normalizeAiTasks, AI_TASKS_SCHEMA, AI_TASK_LABELS } from '../ai-tasks.js'
 import * as AssistantWorkspace from '../assistant-workspace.js'
 import * as AssistantRetrieval from '../assistant-retrieval.js'
 import * as AssistantContext from '../assistant-context.js'
 import * as ProjectRetrievalIndex from '../retrieval-index.js'
 import * as AssistantWriteback from '../assistant-writeback.js'
-import * as AssistantMemory from '../assistant-memory.js'
-import * as AssistantP3 from '../assistant-p3.js'
 import { createSnapshot } from '../versions.js'
-import { searchWeb } from '../assistant-web.js'
+import { createAssistantAuxHandlers } from './assistant-aux.js'
+import { workspaceHttpError } from './assistant-common.js'
 
 /* 第三批 #3：写作台里的 AI 对话（右栏「AI」页签）。
  * 两个模式：
@@ -35,11 +33,6 @@ export {
 export function createAssistantHandlers(shared) {
   const { ctx, store, mustProject, mustWritableProject, getAppAiPrefs } = shared
 
-  function workspaceHttpError(code, message, status = 400) {
-    const error = new HttpError(status, message)
-    error.code = code
-    return error
-  }
 
   function assertWorkspaceObject(id, object) {
     const outline = store.getOutline(id)
@@ -87,6 +80,8 @@ export function createAssistantHandlers(shared) {
   }
 
   return {
+    ...createAssistantAuxHandlers(shared),
+
     async assistantChat(req, res, id, body) {
       const project = mustProject(id)
       const plan = prepareAssistantChat({ store, project, id, body, getAppAiPrefs })
@@ -256,91 +251,6 @@ export function createAssistantHandlers(shared) {
       return { receipt }
     },
 
-    async getAssistantMemory(id) {
-      mustProject(id)
-      return { memory: AssistantMemory.normalizeAssistantMemory(store.getAssistantMemory(id)) }
-    },
-
-    async addAssistantMemory(id, body) {
-      mustWritableProject(id)
-      return store.withProject(id, async () => {
-        const doc = AssistantMemory.normalizeAssistantMemory(store.getAssistantMemory(id))
-        let result
-        try { result = AssistantMemory.addAssistantMemory(doc, body || {}) } catch (error) {
-          if (error && error.code && error.status) throw workspaceHttpError(error.code, error.message, error.status)
-          throw error
-        }
-        store.saveAssistantMemory(id, result.memory)
-        return result
-      })
-    },
-
-    async updateAssistantMemory(id, mid, body) {
-      mustWritableProject(id)
-      return store.withProject(id, async () => {
-        const doc = AssistantMemory.normalizeAssistantMemory(store.getAssistantMemory(id))
-        let result
-        try { result = AssistantMemory.updateAssistantMemory(doc, mid, body || {}) } catch (error) {
-          if (error && error.code && error.status) throw workspaceHttpError(error.code, error.message, error.status)
-          throw error
-        }
-        store.saveAssistantMemory(id, result.memory)
-        return result
-      })
-    },
-
-    async deleteAssistantMemory(id, mid) {
-      mustWritableProject(id)
-      return store.withProject(id, async () => {
-        const doc = AssistantMemory.normalizeAssistantMemory(store.getAssistantMemory(id))
-        let result
-        try { result = AssistantMemory.deleteAssistantMemory(doc, mid) } catch (error) {
-          if (error && error.code && error.status) throw workspaceHttpError(error.code, error.message, error.status)
-          throw error
-        }
-        store.saveAssistantMemory(id, result.memory)
-        return result
-      })
-    },
-
-    async assistantWebSearch(id, body) {
-      mustProject(id)
-      const query = String((body && body.query) || '').trim()
-      if (!query) throw new HttpError(400, '请输入检索关键词')
-      if (query.length > 200) throw new HttpError(400, '检索关键词最多 200 字')
-      try {
-        const r = await searchWeb(query, { limit: 5 })
-        return { ok: true, query: r.query, provider: r.provider, results: r.results, fetchedAt: r.fetchedAt }
-      } catch (e) {
-        throw new HttpError(502, '外部检索失败：' + ((e && e.message) || String(e)))
-      }
-    },
-
-    async reviewerResponseLetter(id, body) {
-      const project = mustProject(id)
-      const b = body && typeof body === 'object' ? body : {}
-      const comments = String(b.comments || '').trim()
-      if (!comments) throw new HttpError(400, '请先粘贴审稿意见')
-      if (comments.length > 16000) throw new HttpError(400, '审稿意见最多 16000 字')
-      const tasks = Array.isArray(b.tasks) && b.tasks.length
-        ? b.tasks.slice(0, 80).map(t => ({ id: String((t && t.id) || '').slice(0, 80), text: String((t && t.text) || '').slice(0, 2000) }))
-        : AssistantP3.reviewerCommentTasks(comments)
-      const memories = AssistantMemory.assistantMemoryForPrompt(AssistantMemory.normalizeAssistantMemory(store.getAssistantMemory(id)))
-      const built = AssistantP3.buildReviewerResponsePrompt({ project, comments, tasks, memories })
-      const text = await streamText(ctx, {
-        provider: b.provider, model: b.model,
-        system: applyAiPrefs(built.system, project, getAppAiPrefs()),
-        prompt: built.prompt,
-      })
-      const out = String(text || '').trim()
-      if (!out) throw new HttpError(502, '模型没有返回可用的回应稿')
-      return { text: out, model: String(b.model || ''), generatedAt: new Date().toISOString() }
-    },
-
-    async listLegacyAssistantThreads(id) {
-      mustProject(id)
-      return { readOnly: true, threads: normalizeAiThreads(store.getAiThreads(id)).threads }
-    },
 
     async createAssistantSession(id, body) {
       const b = body && typeof body === 'object' ? body : {}
@@ -527,31 +437,5 @@ export function createAssistantHandlers(shared) {
       })
     },
 
-    /* ── 第七轮：AI 任务记录（项目内独立页面） ── */
-
-    async listAiTasks(id) {
-      mustProject(id)
-      const doc = normalizeAiTasks(store.getAiTasks(id))
-      return { schema: AI_TASKS_SCHEMA, tasks: doc.tasks, count: doc.tasks.length, labels: AI_TASK_LABELS }
-    },
-
-    async deleteAiTask(id, tid) {
-      mustWritableProject(id)
-      return store.withProject(id, async () => {
-        const doc = normalizeAiTasks(store.getAiTasks(id))
-        const tasks = doc.tasks.filter(t => t.id !== tid)
-        if (tasks.length === doc.tasks.length) throw new HttpError(404, '这条 AI 任务记录不存在')
-        store.saveAiTasks(id, { schema: AI_TASKS_SCHEMA, tasks })
-        return { ok: true, count: tasks.length }
-      })
-    },
-
-    async clearAiTasks(id) {
-      mustWritableProject(id)
-      return store.withProject(id, async () => {
-        store.saveAiTasks(id, { schema: AI_TASKS_SCHEMA, tasks: [] })
-        return { ok: true, count: 0 }
-      })
-    },
   }
 }

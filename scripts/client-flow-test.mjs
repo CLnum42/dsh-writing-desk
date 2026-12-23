@@ -4603,7 +4603,7 @@ function cardsBeforeProjects(home) {
         && /id: 'plan', label: 'AI 规划'/.test(wsSrc13)
         && /assistantV2RunReport\('outline'\)/.test(wsSrc13)
         && /assistantV2RunPlan\(\)/.test(wsSrc13)
-        && /buildOutlineAuditPrompt/.test(fs.readFileSync(path.join(root, 'src/prompts.js'), 'utf8')))
+        && /buildOutlineAuditPrompt/.test(fs.readFileSync(path.join(root, 'src/prompts-planning.js'), 'utf8')))
     check('#13 ② 右栏体检只保留本地确定性项（不调 AI、无 AI 按钮）',
       !/runOutlineAudit|wd-board-health-aibtn/.test(orgSrc13))
 
@@ -5125,7 +5125,8 @@ function cardsBeforeProjects(home) {
 {
   const readSrc = rel => fs.readFileSync(path.join(dir, rel), 'utf8')
   const statsShared = fs.readFileSync(path.join(dir, '..', 'shared', 'writing-stats.js'), 'utf8')
-  const storeSrc = fs.readFileSync(path.join(dir, '..', 'store.js'), 'utf8')
+  const storeSrc = ['store.js', 'store-outline.js', 'store-persistence.js', 'store-versions.js']
+    .map(f => fs.readFileSync(path.join(dir, '..', f), 'utf8')).join('\n')
   const outlineApi = fs.readFileSync(path.join(dir, '..', 'api', 'outline.js'), 'utf8')
   const manuscriptAuditSrc = fs.readFileSync(path.join(dir, '..', 'manuscript-audit.js'), 'utf8')
   const metaApi = fs.readFileSync(path.join(dir, '..', 'api', 'meta.js'), 'utf8')
@@ -5822,7 +5823,8 @@ function cardsBeforeProjects(home) {
   check('第七轮：AI 任务记录样式走令牌（--wd-fs / --wd-s / --wd-bg1）', /\.wd-aitasks/.test(css1d) && /\.wd-aitask/.test(css1d) && /var\(--wd-fs-lead\)|var\(--wd-fs-pane\)/.test(css1d))
   check('第七轮：Zotero 增量检查提示（文献 toast 与批注检查弹窗）', /r\.incremental/.test(fs.readFileSync(path.join(dir, '12-actions-refs.js'), 'utf8')) && /d\.incremental/.test(fs.readFileSync(path.join(dir, '19p-zotero-sync.js'), 'utf8')))
   check('第七轮：Git 设置页签有从 GitHub 覆盖恢复入口与确认框', /gitRestoreBtn/.test(settingsSrc) && /git\/restore/.test(settingsSrc) && /confirmTypedDialog/.test(settingsSrc) && /覆盖恢复/.test(settingsSrc))
-  const gitback = fs.readFileSync(path.join(dir, '..', 'git-backup.js'), 'utf8')
+  const gitback = ['git-backup.js', 'git-backup-ops.js', 'git-backup-common.js']
+    .map(f => fs.readFileSync(path.join(dir, '..', f), 'utf8')).join('\n')
   check('第七轮：Git 覆盖恢复服务先备份再换目录，且校验符号链接', /restoreFromRemote/.test(gitback) && /pre-restore-git/.test(gitback) && /isSymbolicLink/.test(gitback))
 }
 
@@ -8258,8 +8260,8 @@ function cardsBeforeProjects(home) {
   const popsSrcB2 = fs.readFileSync(path.join(dir, '19ua-rich-pops.js'), 'utf8')
   const metaSrcB2 = fs.readFileSync(path.join(root, 'src/api/meta.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'src/project-service.js'), 'utf8')
   const versionsSrcB2 = fs.readFileSync(path.join(root, 'src/api/versions.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'src/export-service.js'), 'utf8')
-  const docxSrcB2 = fs.readFileSync(path.join(root, 'src/docx.js'), 'utf8')
-  const roundtripSrcB2 = fs.readFileSync(path.join(root, 'src/export-roundtrip.js'), 'utf8')
+  const docxSrcB2 = ['src/docx.js', 'src/docx-markdown.js', 'src/docx-xml.js'].map(f => fs.readFileSync(path.join(root, f), 'utf8')).join('\n')
+  const roundtripSrcB2 = ['src/export-roundtrip.js', 'src/export-meta.js'].map(f => fs.readFileSync(path.join(root, f), 'utf8')).join('\n')
 
   check('#5 章节 / 全稿滚动条统一到纸张外：.wd-paper-scroll 滚、纸卡自然增高；批次 12 预告条移到底栏不遮正文',
     editorSrcB2.includes("h('div', { class: 'wd-paper-scroll wd-scroll', dataset: { scrollKey: 'chapter:' + chapter.id } }, paper)")

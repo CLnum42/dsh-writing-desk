@@ -30,9 +30,9 @@ export function apply(ctx, config = {}) {
   const dataDir = str(config.dataDir) || resolveDataDir()
   const store = createStore(dataDir)
   const zotero = new ZoteroClient(str(config.zoteroMcpUrl) || undefined)
-  const handlers = createHandlers(ctx, store, zotero)
+  const app = createHandlers(ctx, store, zotero)
   const timingLog = appConfig.debugTiming ? path.join(dataDir, 'timings.log') : null
-  const handler = (req, res) => dispatch(handlers, req, res, timingLog)
+  const handler = (req, res) => dispatch(app, req, res, timingLog)
 
   ctx.inject(['webServer'], scoped => {
     scoped.effect(

@@ -1,158 +1,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { execFile } from 'node:child_process'
 import { HttpError } from './http.js'
-
-/**
- * Git / GitHub 云端备份服务（替代原异盘 / 云盘目录镜像）：
- *  - 直接把写作台数据目录作为 Git 工作区（.git 在数据目录根），只跟踪写作核心数据；
- *    backups/、trash/、项目 .trash/.history/.sync-backups/exports 等运行数据由 .gitignore 排除。
- *  - 只在 GitHub 私有仓库上工作：创建仓库用 `gh repo create --private`；绑定 GitHub 地址时用 `gh repo view` 核验私有可见性。
- *  - 自动备份：store 写入后防抖，最多每 10 分钟自动 commit + push 一次；「版本提交」时立即 commit + push。
- *  - 永不 force push；远程领先时只记录错误，等待人工处理，避免覆盖另一台设备的提交。
- *  - 配置与最近状态存于数据目录旁边的 <dataDir>.git-settings.json（数据目录整体丢失后仍保留远端信息）。
- */
-
-const DEFAULT_BRANCH = 'main'
-const MAX_SINGLE_FILE = 45 * 1024 * 1024
-const AUTO_DEBOUNCE_MS = 30 * 1000
-const AUTO_MIN_INTERVAL_MS = 10 * 60 * 1000
-const GIT_TIMEOUT_MS = 120 * 1000
-const GH_TIMEOUT_MS = 30 * 1000
-const LOG_KEEP = 100
-const GITIGNORE_START = '# >>> writing-desk managed (auto-generated; edit outside this block) >>>'
-const GITIGNORE_END = '# <<< writing-desk managed <<<'
-
-const nowIso = () => new Date().toISOString()
-const pad = n => String(n).padStart(2, '0')
-function localStamp(d = new Date()) {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
-}
-function gitBin() { return process.env.WRITING_DESK_GIT_BIN || 'git' }
-function ghBin() { return process.env.WRITING_DESK_GH_BIN || 'gh' }
-function allowLocalRemote() { return process.env.WRITING_DESK_GIT_ALLOW_LOCAL === '1' }
-/** 测试接缝：把 GitHub https 地址映射到本地裸仓库目录，避免自动化测试访问真实 GitHub。 */
-function actualRemoteUrl(settings) {
-  const localRoot = process.env.WRITING_DESK_GIT_LOCAL_REMOTE_DIR
-  if (localRoot && settings.githubSlug && /^https:\/\/github\.com\//.test(settings.remoteUrl || '')) {
-    return path.join(localRoot, `${settings.githubSlug.replace('/', '__')}.git`)
-  }
-  return settings.remoteUrl
-}
-
-function readJsonDirect(file, fallback) {
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return fallback }
-}
-function writeJsonDirect(file, value) {
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  const tmp = `${file}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`
-  fs.writeFileSync(tmp, JSON.stringify(value, null, 2))
-  fs.renameSync(tmp, file)
-}
-function writeFileIfChanged(file, text) {
-  try { if (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === text) return false } catch { /* ignore */ }
-  fs.writeFileSync(file, text)
-  return true
-}
-function truncate(text, max = 500) {
-  const s = String(text || '').replace(/\s+/g, ' ').trim()
-  return s.length > max ? s.slice(0, max) + '…' : s
-}
-
-function execCmd(bin, args, opts = {}) {
-  return new Promise(resolve => {
-    const child = execFile(bin, args, {
-      cwd: opts.cwd,
-      timeout: opts.timeout || GIT_TIMEOUT_MS,
-      maxBuffer: 8 * 1024 * 1024,
-      env: {
-        ...process.env,
-        GIT_TERMINAL_PROMPT: '0',
-        GIT_ASKPASS: process.env.GIT_ASKPASS || '/usr/bin/true',
-        LC_ALL: 'C',
-        LANG: 'C',
-      },
-    }, (error, stdout, stderr) => {
-      const code = error && typeof error.code === 'number' ? error.code : (error ? 1 : 0)
-      const missing = !!(error && (error.code === 'ENOENT' || /ENOENT/.test(String(error.message || ''))))
-      resolve({
-        ok: !error, code, missing,
-        stdout: String(stdout || ''), stderr: String(stderr || ''),
-        error: error ? String(error.message || error) : '',
-      })
-    })
-    if (opts.input !== undefined && child && child.stdin) child.stdin.end(opts.input)
-  })
-}
-
-/** 解析并规范化远程地址；GitHub 仓库返回 owner/repo，用于私有可见性校验。 */
-export function normalizeGitRemote(raw) {
-  const v = String(raw || '').trim()
-  if (!v) return { url: '', github: null }
-  if (/^https?:\/\/[^/@\s]+:[^/@\s]+@/i.test(v) || /^https?:\/\/[^/@\s]+@/i.test(v)) {
-    const err = new HttpError(400, '远程地址里不要直接写用户名或口令；请使用 https://github.com/owner/repo.git 或 SSH 地址，凭证交给系统钥匙串 / gh 管理')
-    err.code = 'GIT_REMOTE_CREDENTIALS'
-    throw err
-  }
-  let m = v.match(/^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)$/)
-  if (m) {
-    if (m[1].startsWith('.') || m[2].startsWith('.') || m[1] === '..' || m[2] === '..') {
-      const err = new HttpError(400, 'GitHub 仓库名无效'); err.code = 'GIT_REMOTE_INVALID'; throw err
-    }
-    return { url: `https://github.com/${m[1]}/${m[2]}.git`, github: { owner: m[1], repo: m[2], slug: `${m[1]}/${m[2]}` } }
-  }
-  m = v.match(/^(?:https:\/\/github\.com\/|git@github\.com:)([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/)
-  if (m) {
-    const owner = m[1]; const repo = m[2]
-    const prefix = v.startsWith('git@') ? `git@github.com:${owner}/${repo}.git` : `https://github.com/${owner}/${repo}.git`
-    return { url: prefix, github: { owner, repo, slug: `${owner}/${repo}` } }
-  }
-  if (/^https?:\/\/github\.com\//i.test(v) || /github\.com[:/]/i.test(v)) {
-    const err = new HttpError(400, 'GitHub 地址格式应类似 https://github.com/owner/repo.git 或 git@github.com:owner/repo.git')
-    err.code = 'GIT_REMOTE_INVALID'
-    throw err
-  }
-  if (/^https:\/\/[^\s]+$/i.test(v) || /^ssh:\/\/[^\s]+$/i.test(v) || /^git@[^:\s]+:[^\s]+$/i.test(v)) {
-    return { url: v, github: null }
-  }
-  if (path.isAbsolute(v) || /^file:\/\//i.test(v)) {
-    if (!allowLocalRemote()) {
-      const err = new HttpError(400, '只支持 GitHub 远程仓库或 https/ssh Git 地址')
-      err.code = 'GIT_REMOTE_INVALID'
-      throw err
-    }
-    return { url: v, github: null, local: true }
-  }
-  const err = new HttpError(400, '远程地址格式无效：请填写 GitHub 私有仓库地址（如 https://github.com/owner/repo.git）或 owner/repo')
-  err.code = 'GIT_REMOTE_INVALID'
-  throw err
-}
-
-function validateBranch(raw) {
-  const b = String(raw || '').trim() || DEFAULT_BRANCH
-  if (b.length > 100 || !/^[A-Za-z0-9._/-]+$/.test(b) || b.startsWith('-') || b.startsWith('/') || b.endsWith('/') || b.includes('..') || b.includes('//')) {
-    const err = new HttpError(400, 'Git 分支名无效（只能包含字母、数字、. _ / -，且不能以 - 或 / 开头）')
-    err.code = 'GIT_BRANCH_INVALID'
-    throw err
-  }
-  return b
-}
-
-function mapGitError(result, fallback = 'Git 操作失败') {
-  const raw = `${result && result.stderr ? result.stderr : ''} ${result && result.stdout ? result.stdout : ''}`.trim()
-  const low = raw.toLowerCase()
-  if (low.includes('could not resolve host') || low.includes('unable to access') || low.includes('timed out') || low.includes('network is unreachable') || low.includes('connection refused')) {
-    return '无法连接 GitHub（网络不可用或超时）'
-  }
-  if (low.includes('authentication failed') || low.includes('could not read username') || low.includes('could not read password') || low.includes('terminal prompts disabled') || low.includes('invalid username or token') || low.includes('permission denied (publickey)') || low.includes('support for password authentication')) {
-    return 'GitHub 认证失败：请在终端确认 gh auth setup-git，或重新执行 gh auth login'
-  }
-  if (low.includes('rejected') || low.includes('non-fast-forward') || low.includes('fetch first') || low.includes('failed to push some refs')) {
-    return '远程仓库有本机没有的新提交，已停止推送（不会强制覆盖）；请先在另一台设备或终端处理远程提交'
-  }
-  if (low.includes('nothing to commit')) return '没有新的改动可提交'
-  return `${fallback}：${truncate(raw || (result && result.error) || '未知错误', 300)}`
-}
+import { createGitBackupOps } from './git-backup-ops.js'
+import {
+  DEFAULT_BRANCH, MAX_SINGLE_FILE, AUTO_DEBOUNCE_MS, AUTO_MIN_INTERVAL_MS, GIT_TIMEOUT_MS, GH_TIMEOUT_MS, LOG_KEEP,
+  GITIGNORE_START, GITIGNORE_END, nowIso, localStamp, gitBin, ghBin, allowLocalRemote, actualRemoteUrl,
+  readJsonDirect, writeJsonDirect, writeFileIfChanged, truncate, execCmd, normalizeGitRemote, validateBranch, mapGitError,
+} from './git-backup-common.js'
 
 export function createGitBackupService(store) {
   const dataDir = store.dataDir
@@ -499,66 +353,6 @@ export function createGitBackupService(store) {
     return next
   }
 
-  async function createPrivateRepo(body = {}) {
-    const gh = await ghInfo(true)
-    if (!gh.available) {
-      const err = new HttpError(400, '未找到 GitHub CLI（gh）。请先在终端安装 gh 并执行 gh auth login，或在 GitHub 网页创建私有仓库后把地址填进来')
-      err.code = 'GIT_GH_MISSING'
-      throw err
-    }
-    if (!gh.authenticated || !gh.login) {
-      const err = new HttpError(400, '尚未登录 GitHub CLI。请先在终端执行 gh auth login')
-      err.code = 'GIT_GH_UNAUTHENTICATED'
-      throw err
-    }
-    const name = String(body.name || 'writing-desk-data').trim()
-    if (!/^[A-Za-z0-9._-]{1,80}$/.test(name) || name.startsWith('.') || name.startsWith('-')) {
-      const err = new HttpError(400, 'GitHub 仓库名只能包含字母、数字、点、下划线和连字符（1–80 个字符）')
-      err.code = 'GIT_REPO_NAME_INVALID'
-      throw err
-    }
-    const slug = `${gh.login}/${name}`
-    const exists = await runGh(['repo', 'view', slug, '--json', 'visibility,isPrivate'])
-    if (exists.ok) {
-      let info = null
-      try { info = JSON.parse(exists.stdout) } catch { /* ignore */ }
-      const isPrivate = !!(info && (info.isPrivate === true || String(info.visibility || '').toUpperCase() === 'PRIVATE'))
-      if (!isPrivate) {
-        const err = new HttpError(400, `GitHub 仓库 ${slug} 已存在但为公开仓库；写作台不会使用公开仓库，请更换仓库名`)
-        err.code = 'GIT_REPO_NOT_PRIVATE'
-        throw err
-      }
-      // 已存在且是私有仓库：直接绑定，方便重装 / 重连
-    } else {
-      const create = await runGh(['repo', 'create', slug, '--private', '--description', '写作台私有数据备份（自动同步）'])
-      if (!create.ok) {
-        const err = new HttpError(400, `创建 GitHub 私有仓库失败：${truncate(create.stderr || create.error, 300)}`)
-        err.code = 'GIT_REPO_CREATE_FAILED'
-        throw err
-      }
-      appendLog({ kind: 'repo-create', repo: slug, private: true })
-    }
-    await verifyGithubPrivate(slug)
-    const remoteUrl = `https://github.com/${slug}.git`
-    const localRoot = process.env.WRITING_DESK_GIT_LOCAL_REMOTE_DIR
-    if (localRoot) {
-      const bare = path.join(localRoot, `${slug.replace('/', '__')}.git`)
-      if (!fs.existsSync(bare)) {
-        fs.mkdirSync(localRoot, { recursive: true })
-        const init = await execCmd('git', ['init', '--bare', bare], { timeout: 20000 })
-        if (!init.ok) {
-          const err = new HttpError(400, `初始化本地测试 remote 失败：${truncate(init.stderr || init.error, 200)}`)
-          err.code = 'GIT_REPO_CREATE_FAILED'
-          throw err
-        }
-      }
-    }
-    const cur = readSettings()
-    const saved = await saveSettings({ ...cur, remoteUrl, enabled: true, autoPush: typeof body.autoPush === 'boolean' ? body.autoPush : cur.autoPush, includeFiles: typeof body.includeFiles === 'boolean' ? body.includeFiles : cur.includeFiles, branch: body.branch || cur.branch })
-    const synced = await sync({ kind: 'initial', message: `初始化 GitHub 私有备份：${slug}` })
-    return { ok: true, repo: slug, private: true, settings: await settingsPublic(saved), sync: synced }
-  }
-
   async function status() {
     const settings = readSettings()
     const repoInitialized = fs.existsSync(gitDir)
@@ -671,131 +465,20 @@ export function createGitBackupService(store) {
    * → 把当前数据目录整体改名移走 → 把 clone 换到数据目录 → 旧数据移进新目录 backups/pre-restore-git/<时间戳>/ → 写回 Git 设置。
    * 任何一步失败都回滚到原目录；覆盖前保护是整目录（含 .history / .sync-backups / exports）。
    */
-  async function restoreFromRemote(input = {}) {
-    if (restoring) throw new HttpError(409, '已有一次从 GitHub 恢复正在进行，请稍候再试')
-    const cur = readSettings()
-    const rawRemote = (typeof input.remoteUrl === 'string' && input.remoteUrl.trim()) || cur.remoteUrl
-    if (!rawRemote) throw new HttpError(400, '请先填写要恢复的 GitHub 私有仓库地址（或 owner/repo）')
-    const parsed = normalizeGitRemote(rawRemote)
-    if (!parsed.url) throw new HttpError(400, '仓库地址无效')
-    if (parsed.github) await verifyGithubPrivate(parsed.github.slug)
-    const branch = validateBranch(input.branch || cur.branch || DEFAULT_BRANCH)
-    restoring = true
-    let tempDir = ''
-    let oldDir = ''
-    let swapped = false
-    try {
-      tempDir = fs.mkdtempSync(path.join(path.dirname(dataDir), '.wd-restore-clone-'))
-      const clone = await execCmd(gitBin(), ['clone', '--depth', '1', '--branch', branch, parsed.url, tempDir], {
-        cwd: path.dirname(dataDir), timeout: GIT_TIMEOUT_MS,
-      })
-      if (!clone.ok) throw new HttpError(400, `无法 clone 远程仓库：${mapGitError(clone, 'git clone 失败')}`)
-
-      // 校验：像写作台数据仓库；遍历时拒绝符号链接（避免把数据写到仓库外）。
-      const projRoot = path.join(tempDir, 'projects')
-      if (!fs.existsSync(projRoot) || !fs.statSync(projRoot).isDirectory()) {
-        throw new HttpError(400, '这个仓库不像是写作台数据（缺少 projects/ 目录），已中止恢复')
-      }
-      const stack = [tempDir]
-      while (stack.length) {
-        const dir = stack.pop()
-        for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
-          if (ent.name === '.git') continue
-          const full = path.join(dir, ent.name)
-          const st = fs.lstatSync(full)
-          if (st.isSymbolicLink()) throw new HttpError(400, `仓库里含符号链接（${path.relative(tempDir, full)}），已中止恢复`)
-          if (st.isDirectory()) stack.push(full)
-        }
-      }
-      const projectDirs = fs.readdirSync(projRoot, { withFileTypes: true }).filter(e => e.isDirectory() && fs.existsSync(path.join(projRoot, e.name, 'project.json')))
-      if (!projectDirs.length) throw new HttpError(400, '这个仓库的 projects/ 里没有可恢复的项目（缺少 project.json），已中止恢复')
-      // 目录换位之前先读出项目名（换位后 tempDir 路径就失效了）。
-      const projectSummaries = projectDirs.map(e => {
-        let name = e.name
-        try { name = JSON.parse(fs.readFileSync(path.join(projRoot, e.name, 'project.json'), 'utf8')).name || e.name } catch { /* ignore */ }
-        return { id: e.name, name }
-      })
-
-      const oldHead = await runGit(['rev-parse', '--short', 'HEAD'], { timeout: 10000 })
-      const stamp = `${localStamp().replace(/[: ]/g, '-')}-${Date.now().toString(36)}`
-      oldDir = `${dataDir}.pre-restore-git-${stamp}`
-      // 同文件系统内两次 rename：先移走现数据，再把 clone 换到数据目录；失败则立即换回。
-      fs.renameSync(dataDir, oldDir)
-      try {
-        fs.renameSync(tempDir, dataDir)
-        tempDir = ''
-        swapped = true
-      } catch (error) {
-        try { fs.renameSync(oldDir, dataDir) } catch { /* 尽力回滚 */ }
-        oldDir = ''
-        throw error
-      }
-      // 旧数据留在新数据目录的 backups/pre-restore-git/<stamp>/（backups/ 被 Git 忽略，也不进备份包）。
-      let preRestorePath = ''
-      try {
-        const keepRoot = path.join(dataDir, 'backups', 'pre-restore-git')
-        fs.mkdirSync(keepRoot, { recursive: true })
-        preRestorePath = path.join(keepRoot, stamp)
-        fs.renameSync(oldDir, preRestorePath)
-        oldDir = ''
-      } catch {
-        preRestorePath = oldDir // 跨盘等情况：保留在同级目录，路径照实返回
-        oldDir = ''
-      }
-      // 恢复后把 Git 设置接上这个仓库：继续自动备份，下次写入时提交到同一分支。
-      const nextSettings = { ...cur, enabled: true, remoteUrl: parsed.url, remotePrivateVerified: !!parsed.github || cur.remotePrivateVerified, branch }
-      if (parsed.github) nextSettings.githubSlug = parsed.github.slug
-      nextSettings.state = { ...cur.state, lastError: null, lastAttemptAt: nowIso(), lastSyncAt: nowIso() }
-      nextSettings.state.lastCommit = null
-      nextSettings.state.lastCommitAt = null
-      nextSettings.state.lastMessage = null
-      nextSettings.state.lastPushAt = null
-      nextSettings.state.lastPushOk = null
-      nextSettings.state.lastSyncKind = 'restore-clone'
-      nextSettings.state.lastWarning = null
-      writeSettings(nextSettings)
-      // 清理可能排队中的延迟自动同步，让恢复后的首次同步由用户 / 自动写入自然触发。
-      if (writeTimer) { try { clearTimeout(writeTimer) } catch { /* ignore */ } writeTimer = null }
-      appendLog({ kind: 'restore-clone', ok: true, branch, projects: projectDirs.length })
-      return {
-        ok: true,
-        restoredAt: nowIso(),
-        branch,
-        remoteUrl: parsed.url,
-        projectCount: projectDirs.length,
-        projects: projectSummaries,
-        previousHead: oldHead.ok ? oldHead.stdout.trim() : null,
-        preRestorePath,
-        settings: await status(),
-      }
-    } catch (error) {
-      if (swapped) {
-        // clone 已就位但后处理失败：尽量把旧数据换回来。
-        try {
-          if (oldDir && fs.existsSync(oldDir)) {
-            const bad = `${dataDir}.restore-failed-${Date.now().toString(36)}`
-            fs.renameSync(dataDir, bad)
-            fs.renameSync(oldDir, dataDir)
-            oldDir = ''
-            try { fs.rmSync(bad, { recursive: true, force: true }) } catch { /* ignore */ }
-          }
-        } catch { /* 回滚失败时保留现场，错误照常抛出 */ }
-      }
-      if (tempDir) { try { fs.rmSync(tempDir, { recursive: true, force: true }) } catch { /* ignore */ } }
-      appendLog({ kind: 'restore-clone', ok: false, error: truncate(error && error.message ? error.message : String(error), 300) })
-      if (error instanceof HttpError) throw error
-      throw new HttpError(500, `从 GitHub 恢复失败：${(error && error.message) || error}`)
-    } finally {
-      restoring = false
-    }
-  }
-
   function dispose() {
     if (writeTimer) { try { clearTimeout(writeTimer) } catch { /* ignore */ } writeTimer = null }
   }
+
+  const { createPrivateRepo, restoreFromRemote } = createGitBackupOps({
+    dataDir, readSettings, writeSettings, saveSettings, settingsPublic, appendLog, status,
+    ghInfo, runGh, verifyGithubPrivate, runGit, sync,
+    getRestoring: () => restoring, setRestoring: v => { restoring = v },
+    clearWriteTimer: () => { if (writeTimer) { try { clearTimeout(writeTimer) } catch { /* ignore */ } writeTimer = null } },
+  })
 
   return {
     readSettings, saveSettings, createPrivateRepo, sync, syncNow, tickAuto, onStoreWrite, status, settingsPublic, health, dispose, restoreFromRemote,
     settingsFile, _normalizeGitRemote: normalizeGitRemote,
   }
 }
+
