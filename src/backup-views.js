@@ -7,7 +7,7 @@ import { isEncryptedFileName, parseZip } from './backup-codec.js'
 export function createBackupViews(env) {
   const {
     store, dataDir, backupsRoot, exportsRoot, prePurgeRoot, autoRoot, preRestoreRoot,
-    readLog, readSettings, settingsPublic, readAutoState, findPackageFiles,
+    readLog, readSettings, settingsPublic, settingsWarning, readAutoState, findPackageFiles,
   } = env
 
 /* ── 列包 / 状态 ── */
@@ -135,13 +135,19 @@ function status(trashStats = null) {
   }
 }
 
-/** 本地备份健康检查（只读；首页提醒与数据面板共用）：自动备份失败项目、最近一次人工校验失败。Git 远端健康由 git-backup.js 合并。 */
+/** 本地备份健康检查（只读；首页提醒与数据面板共用）：设置文件损坏隔离、自动备份失败项目、最近一次人工校验失败。Git 远端健康由 git-backup.js 合并。 */
 function health() {
   const settings = readSettings()
   const pub = settingsPublic(settings)
   const base = { autoFailed: [], lastVerify: pub.lastVerify }
   if (!settings.healthReminder) return { enabled: false, ok: true, level: 'ok', messages: [], ...base }
   const messages = []
+  const corrupt = typeof settingsWarning === 'function' ? settingsWarning() : null
+  if (corrupt) {
+    messages.push(corrupt.backupPath
+      ? `备份设置文件损坏（${corrupt.fileName}），原文件已隔离为 ${path.basename(corrupt.backupPath)}，当前按默认设置运行；重新保存备份设置后清除此提醒`
+      : `备份设置文件无法读取（${corrupt.fileName}），当前按默认设置运行；请检查文件权限`)
+  }
   const autoFailed = []
   const state = readAutoState()
   for (const [projectId, info] of Object.entries(state.projects || {})) {

@@ -19,9 +19,12 @@ export function createGitBackupService(store) {
   let writeTimer = null
   let syncQueue = Promise.resolve()
   let restoring = false
+  let corruptWarning = null
 
   function readSettings() {
-    const raw = readJsonQuarantined(settingsFile, {}).value
+    const read = readJsonQuarantined(settingsFile, {})
+    if (read.corrupt) corruptWarning = read.corrupt
+    const raw = read.value
     const s = raw && typeof raw === 'object' ? raw : {}
     const st = s.state && typeof s.state === 'object' ? s.state : {}
     return {
@@ -48,8 +51,9 @@ export function createGitBackupService(store) {
     }
   }
 
-  function writeSettings(settings) {
+  function writeSettings(settings, { clearCorrupt = false } = {}) {
     writeJsonAtomic(settingsFile, settings)
+    if (clearCorrupt) corruptWarning = null
   }
 
   function readLog() {
@@ -342,7 +346,7 @@ export function createGitBackupService(store) {
       remotePrivateVerified: parsed.github ? true : false,
       branch, autoPush, includeFiles,
     }
-    writeSettings(next)
+    writeSettings(next, { clearCorrupt: true })
     if (enabled) {
       try { await ensureRepo(next) } catch (error) {
         throw new HttpError(400, `Git 仓库初始化失败：${error && error.message ? error.message : error}`)
@@ -412,6 +416,11 @@ export function createGitBackupService(store) {
   function health() {
     const s = readSettings()
     const messages = []
+    if (corruptWarning) {
+      messages.push(corruptWarning.backupPath
+        ? `Git 设置文件损坏（${corruptWarning.fileName}），原文件已隔离为 ${path.basename(corruptWarning.backupPath)}，当前按默认设置运行；重新保存 Git 设置后清除此提醒`
+        : `Git 设置文件无法读取（${corruptWarning.fileName}），当前按默认设置运行；请检查文件权限`)
+    }
     if (s.enabled && s.remoteUrl) {
       if (s.state.lastError) messages.push(`GitHub 备份异常：${s.state.lastError}`)
       else if (s.state.lastPushOk === false) messages.push('GitHub 备份推送失败：请打开设置检查网络与 gh 登录状态')

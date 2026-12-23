@@ -4,8 +4,12 @@ import { readJsonQuarantined, writeJsonAtomic } from './json-file.js'
 
 /** 备份设置（旁置文件读取/保存、校验记录与脱敏展示）。 */
 export function createBackupSettings(settingsFile) {
+let corruptWarning = null
+
 function readSettings() {
-  const raw = readJsonQuarantined(settingsFile, {}).value
+  const read = readJsonQuarantined(settingsFile, {})
+  if (read.corrupt) corruptWarning = read.corrupt
+  const raw = read.value
   const s = raw && typeof raw === 'object' ? raw : {}
   const st = s.state && typeof s.state === 'object' ? s.state : {}
   const int = (v, d, min, max) => {
@@ -33,8 +37,14 @@ function readSettings() {
   }
 }
 
-function writeSettings(settings) {
+function writeSettings(settings, { clearCorrupt = false } = {}) {
   writeJsonAtomic(settingsFile, settings)
+  if (clearCorrupt) corruptWarning = null
+}
+
+/** 最近一次设置文件损坏信息（已被隔离为 *.corrupt-*，返回默认值运行）；重新保存设置后清除。 */
+function settingsWarning() {
+  return corruptWarning ? { fileName: corruptWarning.fileName, backupPath: corruptWarning.backupPath } : null
 }
 
 function recordVerify(result, file) {
@@ -77,7 +87,7 @@ function saveSettings(patch = {}) {
     }
     s[key] = Math.round(n)
   }
-  writeSettings(s)
+  writeSettings(s, { clearCorrupt: true })
   return settingsPublic(s)
 }
 
@@ -103,5 +113,5 @@ function settingsPublic(s = readSettings()) {
   }
 }
 
-  return { readSettings, writeSettings, recordVerify, saveSettings, settingsPublic }
+  return { readSettings, writeSettings, recordVerify, saveSettings, settingsPublic, settingsWarning }
 }

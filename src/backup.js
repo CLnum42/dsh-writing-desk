@@ -484,7 +484,7 @@ export function createBackupService(store) {
 
   const { listPackages, status, health } = createBackupViews({
     store, dataDir, backupsRoot, exportsRoot, prePurgeRoot, autoRoot, preRestoreRoot,
-    readLog, readSettings, settingsPublic, readAutoState, findPackageFiles,
+    readLog, readSettings, settingsPublic, settingsWarning: settingsApi.settingsWarning, readAutoState, findPackageFiles,
   })
 
   return {
