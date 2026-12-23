@@ -442,16 +442,16 @@
       const moreBtn = st.id ? h('button', {
         class: 'wd-iconbtn wd-note-more-btn',
         type: 'button',
-        title: '更多：打开来源 / 删除这条笔记' + (note && note.updatedAt ? ' · 更新于 ' + fmtTime(note.updatedAt) : ''),
+        title: '更多：修订历史 / 删除这条笔记' + (note && note.updatedAt ? ' · 更新于 ' + fmtTime(note.updatedAt) : ''),
         'aria-label': '更多笔记操作',
         'aria-haspopup': 'menu',
         onClick: e => {
           if (!st.id) return
           const cur = curNote()
           const items = []
+          // 打开来源 / 默认应用打开统一走页脚右侧的外部打开按钮（与批注、文献卡片同位置），菜单里不再重复一份
           if (cur && cur.source && cur.source.kind === 'file-block') items.push({ label: '回到原文', icon: 'file', onClick: () => openSourceLocateModal(cur) })
           else if (cur && cur.source && cur.source.kind === 'image-file') items.push({ label: '打开原图', icon: 'external', onClick: () => openExternal('file', cur.source.fileId) })
-          else items.push({ label: zoteroSourced ? '在 Zotero 中打开' : '用默认应用打开', icon: 'external', onClick: () => openExternal('note', st.id) })
           items.push({ label: '修订历史…', icon: 'history', onClick: () => openNoteHistoryModal(st.id) })
           items.push({ divider: true }, { label: '删除这条笔记', icon: 'trash', onClick: deleteNoteFromDetail })
           openMenu(e.currentTarget, items, 'right')
@@ -546,11 +546,14 @@
         S.cache.noteFull = S.cache.noteFull || {}
         S.cache.noteFull[note.id] = note
         resetLibDetail()
-        S.ui.libTab = 'notes'
-        S.ui.noteView = 'list'
-        S.ui.noteFilter = ''
-        S.ui.noteColorFilter = ''
-        resetNoteSearch()
+        if (!inOrganizeView()) {
+          // ① 素材里提炼：停在「笔记」页签并打开新笔记；② 大纲右栏里提炼则留在大纲右栏（不跳回素材清单）
+          S.ui.libTab = 'notes'
+          S.ui.noteView = 'list'
+          S.ui.noteFilter = ''
+          S.ui.noteColorFilter = ''
+          resetNoteSearch()
+        }
         S.ui.libDetail = { kind: 'note', id: note.id }
         syncLibDetailState()
         refreshRegion('lib')

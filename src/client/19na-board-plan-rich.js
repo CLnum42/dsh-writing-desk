@@ -304,6 +304,7 @@ function boardPlanActiveEntry(context) {
   return list.find(e => e.nodeId === rootId) || list[0]
 }
 
+
 function boardPlanSetActive(entry) {
   if (!entry) return
   S.transient.boardActivePlanKey = boardPlanKey(entry.context, entry.nodeId)
@@ -434,9 +435,9 @@ function toggleBoardPlanSettingsPopover(anchor) {
 }
 
 function boardPlanBuildChrome(hit, sections) {
-  const historyBar = buildRichHistoryBar(() => boardPlanActiveEntry('board'))
+  const historyBar = buildRichHistoryBar(() => boardPlanToolbarEntry('board'))
   const toolbarPaint = { paint: () => {} }
-  const toolbar = buildRichPlanToolbar(() => boardPlanActiveEntry('board'), toolbarPaint)
+  const toolbar = buildRichPlanToolbar(() => boardPlanToolbarEntry('board'), toolbarPaint)
   const metaBtn = h('button', {
     class: 'wd-btn wd-btn-sm wd-plan-setting-btn', type: 'button',
     title: '写作设定：当前小节的写作要求与目标字数（自动保存）',
@@ -512,11 +513,13 @@ function boardPlanPaintChrome() {
 
 /** ② 大纲专用富文本工具条：复用与章节 / 全稿同一套 buildRichCommandToolbar，只把插入区换成「笔记」链接按钮。 */
 function buildRichPlanToolbar(target, paintRef) {
-  return buildRichCommandToolbar(target, paintRef, 'wd-plan-rich-toolbar', '规划格式工具', {
+  const tb = buildRichCommandToolbar(target, paintRef, 'wd-plan-rich-toolbar', '规划格式工具', {
     planMode: true,
     findDesc: '在当前规划里查找、替换（⌘F）',
     applyPlanPickerResult: (nodeId, res) => boardPlanApplyPickerResult(nodeId, res),
   })
+  try { tb.el.title = '规划格式工具：点击正文开始编辑后可用' } catch { /* ignore */ }
+  return tb
 }
 
 /* ── 笔记链接插入 / 点击 / 拖放 ── */

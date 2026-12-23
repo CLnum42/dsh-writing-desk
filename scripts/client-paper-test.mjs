@@ -414,12 +414,22 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
   check('第三批 3.3：快捷键速查分「本应用可用 / 被宿主占用」两栏，主键 ⌥⌘K / ⌥⌘/ / ⌥1–⌥4',
     /SHORTCUT_HOST_TAKEN/.test(read('20b-shortcuts.js')) && /'⌥⌘K'/.test(read('20b-shortcuts.js')) && /'⌥⌘\/'/.test(read('20b-shortcuts.js')) && /'⌥1 – ⌥4'/.test(read('20b-shortcuts.js'))
       && /本应用可用/.test(read('20b-shortcuts.js')) && /被宿主占用（请用上面对应的主键）/.test(read('20b-shortcuts.js')))
-  check('第三批 3.4 / 四视图一致：④ 未聚焦保留整套格式工具栏（禁用态，不隐藏、不换行）+ 命令面板补引用 / 文献池 / Zotero 同步',
+  check('第三批 3.4 / 四视图一致：④ 未聚焦保留整套格式工具栏（禁用态，不隐藏、不换行）+ ②③ 同一套 is-idle 口径 + 命令面板补引用 / 文献池 / Zotero 同步',
     /classList\.toggle\('is-idle', !activeRichBodyEntry\(\)\)/.test(read('19ub1-rich-tools.js'))
+      && /classList\.toggle\('is-idle', disabled\)/.test(read('19ub1-rich-tools.js'))
+      && /function boardPlanToolbarEntry/.test(read('19na1-board-plan-rich.js'))
+      && /buildRichHistoryBar\(\(\) => boardPlanToolbarEntry\('board'\)\)/.test(read('19na-board-plan-rich.js'))
+      && /const active = activeRichBodyEntry\(\)/.test(read('19ub1-rich-tools.js'))
       && !/wd-body-idle-hint|wd-body-idle-actions/.test(read('19ub1-rich-tools.js'))
-      && /\.wd-doc-toolbar-tools \.wd-body-rich-toolbar\.is-idle \.wd-rich-tool:disabled \{ opacity: 1; color: var\(--wd-text3\)/.test(read('01d-styles-paper-rich.js'))
-      && !/\.wd-body-rich-toolbar\.is-idle \.wd-rich-group/.test(read('01d-styles-paper-rich.js'))
+      && /\.wd-doc-toolbar-tools \.wd-rich-cmd-toolbar\.is-idle \.wd-rich-tool:disabled \{ opacity: 1; color: var\(--wd-text3\)/.test(read('01d-styles-paper-rich.js'))
+      && !/\.wd-rich-cmd-toolbar\.is-idle \.wd-rich-group/.test(read('01d-styles-paper-rich.js'))
       && /'cite-here', '在当前节插入引用'/.test(read('20c-quick-jump.js')) && /'open-refs', '打开文献池'/.test(read('20c-quick-jump.js')) && /'zotero-sync', '同步 Zotero 集合'/.test(read('20c-quick-jump.js')))
+  check('折叠竖轨（批次 12）：文字组垂直居中 + 整条竖轨任意位置可点展开（素材类别图标不误触）+ 悬停整条有反馈',
+    /\.wd-rail \{[^}]*justify-content: center;[^}]*cursor: pointer;/.test(read('01b-styles-panels.js'))
+      && /t\.closest\('\.wd-rail-cat'\)\) return/.test(read('19a-render-shell.js'))
+      && /onClick: e => \{ if \(e && e\.stopPropagation\) e\.stopPropagation\(\); expand\(\) \}/.test(read('19a-render-shell.js'))
+      && /\.wd-lib-cat-rail \.wd-rail-expand \{ position: absolute; top: 50%; left: 50%; transform: translate\(-50%, -50%\); \}/.test(read('01d-styles-paper-rich.js'))
+      && /\.wd-org > \.wd-rail-u:hover,\s*\.wd-lib-body\.notes3 > \.wd-rail-u:hover/.test(read('01d-styles-paper-rich.js')))
   // 第四批 · 表单与空态把话说清楚
   check('第四批 4.1：新建项目弹窗字段错误就近挂载（nameErr / zErr）+ 输入即清除 + 红框 aria-invalid',
     /dataset: \{ fieldErr: 'name' \}/.test(read('08-actions-projects.js')) && /dataset: \{ fieldErr: 'zotero' \}/.test(read('08-actions-projects.js'))

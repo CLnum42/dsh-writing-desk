@@ -4,6 +4,7 @@ function boardPoolCol() {
         let detailTitle = '笔记详情'
         let backLabel = '笔记'
         if (d.kind === 'chat') { detailTitle = '对话详情'; backLabel = '对话' }
+        else if (d.kind === 'ref') { detailTitle = '文献详情'; backLabel = '文献' }
         else if (d.kind === 'note') {
           const cur = (S.data.notes || []).find(x => x && x.id === d.id)
           if (cur && isAnnotationNote(cur)) { detailTitle = '批注详情'; backLabel = '批注' }

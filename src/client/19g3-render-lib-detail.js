@@ -62,9 +62,10 @@
           ) : null,
         ),
         h('div', { class: 'wd-lib-detail-foot wd-anno-foot' },
-          zoteroOpenBtn({ kind: 'note', id: note.id, label: '在 Zotero 中打开', title: '在 Zotero 中打开这条批注（跳到原文所在位置）', className: 'wd-zlink-lg wd-anno-open-btn' }),
-          h('span', { class: 'grow' }),
+          // 与笔记 / 文献卡片统一：主动作在左，「在 Zotero 中打开」这类外部打开固定在右侧
           convertBtn,
+          h('span', { class: 'grow' }),
+          zoteroOpenBtn({ kind: 'note', id: note.id, label: '在 Zotero 中打开', title: '在 Zotero 中打开这条批注（跳到原文所在位置）', className: 'wd-zlink-lg wd-anno-open-btn' }),
         ),
       )
     }

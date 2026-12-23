@@ -512,6 +512,24 @@ function selectChapter(key) {
   check('点竖轨展开：S.ui.leftOpen/noteNavOpen/refNavOpen 同步为 true 且左栏大纲重新出现',
     S.ui.leftOpen === true && S.ui.noteNavOpen === true && S.ui.refNavOpen === true && !!libRegion().querySelector('.wd-org-outline'), { l: S.ui.leftOpen, n: S.ui.noteNavOpen, r: S.ui.refNavOpen })
   rebuild(); await sleep(20)
+
+  // 整条竖条都可点击展开（不必精准点中小箭头按钮）
+  S.ui.leftOpen = false; S.ui.noteNavOpen = false; S.ui.refNavOpen = false
+  rebuild(); await sleep(20)
+  const railEl = libRegion().querySelector('.wd-rail[data-pane-rail="left"]')
+  fire(railEl, 'click', { target: railEl, currentTarget: railEl })
+  await sleep(20); rebuild(); await sleep(20)
+  check('点竖轨整条空白处也能展开左栏（不必点中顶部小按钮）',
+    S.ui.leftOpen === true && !!libRegion().querySelector('.wd-org-outline'), { l: S.ui.leftOpen })
+
+  S.ui.rightOpen = false
+  rebuild(); await sleep(20)
+  const rightRail = libRegion().querySelector('.wd-rail[data-pane-rail="right"]')
+  check('② 右栏收起后显示竖轨（笔记）', !!rightRail && textOf(rightRail).includes('笔记'))
+  fire(rightRail, 'click', { target: rightRail, currentTarget: rightRail })
+  await sleep(20); rebuild(); await sleep(20)
+  check('点右栏竖轨整条也能展开右栏', S.ui.rightOpen === true && !!libRegion().querySelector('.wd-org-pool'), { r: S.ui.rightOpen })
+  rebuild(); await sleep(20)
 }
 
 /* ── 1b) 行内笔记链接：点击在右栏打开；从右栏移出只删链接不删笔记 ── */
@@ -1270,12 +1288,13 @@ function selectChapter(key) {
     !!p7Detail.querySelector('.wd-note-richbox'))
   check('P7 来源说明默认收成头部胶囊（长句不再常驻正文下方）',
     !textOf(p7Detail).includes('重新导入 Zotero 时会保留你的修改') && !!p7Prov && textOf(p7Prov).length > 0)
-  // 溢出菜单：打开来源 / 删除
+  // 溢出菜单：只留修订历史 / 删除；外部打开统一走页脚右侧按钮，不再在菜单里重复一份
   fire(p7More, 'click', { target: p7More, currentTarget: p7More })
   const p7Menu = doc.body.querySelector('.wd-menu')
   const p7MenuLabels = p7Menu ? p7Menu.querySelectorAll('.wd-menu-item').map(textOf) : []
-  check('P7 头部溢出菜单收纳「用默认应用打开 / 在 Zotero 中打开」与「删除这条笔记」',
-    p7MenuLabels.some(t => /用默认应用打开|在 Zotero 中打开|回到原文|打开原图/.test(t)) && p7MenuLabels.some(t => t.includes('删除这条笔记')), p7MenuLabels)
+  check('P7 头部溢出菜单只留「修订历史… / 删除这条笔记」，不再重复「在 Zotero 中打开 / 用默认应用打开」',
+    !p7MenuLabels.some(t => /用默认应用打开|在 Zotero 中打开/.test(t)) && p7MenuLabels.some(t => t.includes('删除这条笔记'))
+      && !!(foot && foot.querySelector('.wd-note-foot-ext')), p7MenuLabels)
   // AI 摘要：正文上方展示完整摘要 + 刷新；头部不再重复按钮
   const p7AiNote = { id: 'n_p7_ai', title: '一条带 AI 摘要的长笔记', content: '正文第一段。\n\n' + '内容'.repeat(160), kind: 'markdown', tags: ['甲', '乙'], processedAt: null, aiSummary: { text: '这是一段完整的 AI 内容摘要，读者在这里能看到全部文字而不被清单截断。', generatedAt: '2026-12-19T10:00:00Z', baseUpdatedAt: '2026-12-19T09:00:00Z' }, updatedAt: '2026-12-19T09:00:00Z' }
   S.data.notes.push(p7AiNote)
@@ -1888,6 +1907,13 @@ function selectChapter(key) {
   check('P8 批注右栏头部是文献 Zotero 胶囊（按钮 + 书图标 + ↗ + 更新日期），旧的「文献：」纯文本行已移除', !!a1Work && String(a1Work.tagName).toLowerCase() === 'button' && textOf(a1Work).includes('访谈闵福德') && a1Work.querySelectorAll('.wd-ic').length === 2 && !!a1Head.querySelector('.wd-note-updated') && !detail.querySelector('.wd-anno-detail-source'), a1Head && textOf(a1Head))
   const a1Open = detail.querySelector('.wd-anno-foot .wd-anno-open-btn')
   check('P8 批注右栏页脚「在 Zotero 中打开」统一为 .wd-zlink.wd-zlink-lg 胶囊；「转为笔记」仍是主按钮', !!a1Open && a1Open.classList.contains('wd-zlink') && a1Open.classList.contains('wd-zlink-lg') && textOf(a1Open).includes('在 Zotero 中打开') && !!detail.querySelector('.wd-anno-convert.wd-btn-primary'), a1Open && a1Open.className)
+  {
+    // 右栏详情按钮位置统一：主动作在左，外部打开（在 Zotero 中打开）固定在右
+    const footBtns = Array.from(detail.querySelector('.wd-anno-foot').querySelectorAll('button'))
+    const iConvert = footBtns.indexOf(detail.querySelector('.wd-anno-convert'))
+    const iOpen = footBtns.indexOf(a1Open)
+    check('批注详情页脚按钮顺序与笔记 / 文献卡片一致：「转为笔记」在左，「在 Zotero 中打开」在右', iConvert >= 0 && iOpen >= 0 && iConvert < iOpen, { iConvert, iOpen })
+  }
   const a1Calls0 = calls.length
   fire(a1Work, 'click', { target: a1Work })
   fire(a1Open, 'click', { target: a1Open })
@@ -2037,6 +2063,43 @@ function selectChapter(key) {
         && !!S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === 'ba2'
         && !!boardDetail && textOf(boardDetail).includes('同一页的第二条高亮'),
       { mode: S.ui.mode, noteView: S.ui.noteView, libTab: S.ui.libTab, detail: S.ui.libDetail, hasDetail: !!boardDetail })
+    S.ui.libDetail = null
+    rebuild(); await sleep(20)
+  }
+
+  // 回归：② 大纲右栏「批注」页签里点批注行 / 在详情里「转为笔记」→ 都停留在 ② 大纲右栏，不能跳到 ① 素材的批注清单（顶栏却还写着大纲）
+  {
+    S.ui.boardRightTab = 'annos'
+    S.ui.boardAnnoFilter = ''; S.ui.boardAnnoSource = ''; S.ui.boardAnnoColor = ''
+    rebuild(); await sleep(20)
+    const annoRow = libRegion().querySelector('.wd-org-row[data-anno-id="ba1"]')
+    check('回归前置：② 右栏批注页签列出批注行 ba1', !!annoRow)
+    fire(annoRow, 'click', { target: annoRow })
+    await sleep(120); rebuild(); await sleep(20)
+    const boardShell = libRegion().querySelector('.wd-org')
+    const boardDetail = libRegion().querySelector('.wd-org-pool.detail')
+    const leakedLibList = !!libRegion().querySelector('.wd-note-nav') || !!libRegion().querySelector('.wd-anno-row')
+    check('② 大纲批注页签点批注行：停留 ② 大纲（noteView=board / libTab=notes），右栏打开批注详情，不跳 ① 素材批注清单',
+      S.ui.mode === 'library' && S.ui.noteView === 'board' && S.ui.libTab === 'notes'
+        && !!S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === 'ba1'
+        && !!boardShell && !!boardDetail && textOf(boardDetail).includes('第一段高亮') && !leakedLibList,
+      { mode: S.ui.mode, noteView: S.ui.noteView, libTab: S.ui.libTab, detail: S.ui.libDetail, boardShell: !!boardShell, boardDetail: !!boardDetail, leakedLibList })
+
+    const convertInBoard = boardDetail && boardDetail.querySelector('.wd-anno-convert')
+    if (convertInBoard) fire(convertInBoard, 'click', { target: convertInBoard })
+    await sleep(120); rebuild(); await sleep(20)
+    const promotedBa1 = S.data.notes.find(n => n.fromAnnotationId === 'ba1')
+    check('② 大纲批注详情里「转为笔记」：新笔记直接在 ② 大纲右栏打开，仍留在 board / notes，不跳回 ① 素材清单',
+      !!promotedBa1 && S.ui.mode === 'library' && S.ui.noteView === 'board' && S.ui.libTab === 'notes'
+        && !!S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === promotedBa1.id
+        && !!libRegion().querySelector('.wd-org-pool.detail'),
+      { promoted: !!(promotedBa1), mode: S.ui.mode, noteView: S.ui.noteView, libTab: S.ui.libTab, detail: S.ui.libDetail })
+    // 清理这次提炼出来的临时笔记，避免影响后续计数用例
+    if (promotedBa1) {
+      S.data.notes = S.data.notes.filter(n => n.id !== promotedBa1.id)
+      if (Array.isArray(server.notes)) server.notes = server.notes.filter(n => n.id !== promotedBa1.id)
+      try { if (S.cache.noteFull) delete S.cache.noteFull[promotedBa1.id] } catch { /* ignore */ }
+    }
     S.ui.libDetail = null
     rebuild(); await sleep(20)
   }

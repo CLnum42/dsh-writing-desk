@@ -1,3 +1,25 @@
+/** 工具条 / 撤销重做用的激活判定：与 ④ 全稿、③ 章节统一——未聚焦任何规划编辑器时返回 null（整条按钮禁用 + is-idle）。 */
+function boardPlanToolbarEntry(context) {
+  const ctx = context || 'board'
+  const eds = S.transient.boardPlanEditors
+  if (!eds || typeof eds.get !== 'function') return null
+  try {
+    const ae = typeof document !== 'undefined' ? document.activeElement : null
+    const sel = typeof window !== 'undefined' && window.getSelection ? window.getSelection() : null
+    const anchor = sel && sel.rangeCount ? sel.anchorNode : null
+    for (const [, e] of eds.entries()) {
+      if (!boardPlanEntryAlive(e) || e.context !== ctx || !e.handle || !e.handle.view) continue
+      const dom = e.handle.view.dom
+      if (!dom) continue
+      if (ae && (dom === ae || (dom.contains && dom.contains(ae)))) return e
+      if (anchor && dom.contains && dom.contains(anchor)) return e
+    }
+  } catch { /* ignore */ }
+  // 焦移到工具条 / 弹窗时沿用最近登记的规划编辑器，点按钮不让工具条闪退
+  const cur = S.transient.boardActivePlanKey ? eds.get(S.transient.boardActivePlanKey) : null
+  return boardPlanEntryAlive(cur) && cur.context === ctx ? cur : null
+}
+
 function boardPlanApplyPickerResult(nodeId, res) {
   const hit = findChapter(S.data.outline || [], nodeId)
   if (!hit) return

@@ -415,9 +415,9 @@ h3.wd-body-h { font-size: 1.06em; margin-top: var(--wd-s-u10); margin-bottom: va
 .wd-body-write:focus-within { box-shadow: none; }
 
 
-/* ④ 全稿（及 ③ 子树连续纸面）未聚焦（is-idle）：与 ②③ 同一套完整工具栏骨架，不收起、不换行；按钮统一禁用并退到 text3，点进任一节后恢复 */
-.wd-doc-toolbar-tools .wd-body-rich-toolbar.is-idle .wd-rich-tool:disabled { opacity: 1; color: var(--wd-text3); cursor: default; }
-.wd-doc-toolbar-tools .wd-body-rich-toolbar.is-idle .wd-rich-tool:disabled:hover { background: transparent; color: var(--wd-text3); }
+/* ②③④ 统一：未聚焦（无激活编辑器，is-idle）时保留整套完整工具栏骨架，不收起、不换行；按钮统一禁用并退到 text3，点进任一正文后恢复 */
+.wd-doc-toolbar-tools .wd-rich-cmd-toolbar.is-idle .wd-rich-tool:disabled { opacity: 1; color: var(--wd-text3); cursor: default; }
+.wd-doc-toolbar-tools .wd-rich-cmd-toolbar.is-idle .wd-rich-tool:disabled:hover { background: transparent; color: var(--wd-text3); }
 .wd-rich-body-editor { gap: 0; }
 .wd-rich-body-editor .wd-rich-chapter-mount .wd-rich-pm { min-height: 96px; padding-top: var(--wd-s-u2); }
 
@@ -1001,6 +1001,16 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent-ring
 .wd-split { flex: none; width: 6px; margin-left: calc(-1 * var(--wd-s-u3)); margin-right: calc(-1 * var(--wd-s-u3)); cursor: col-resize; }
 .wd-split::after { content: ''; position: absolute; top: 50%; left: 2px; width: 2px; height: 26px; margin-top: calc(-1 * var(--wd-s-u13)); border-radius: 2px; background: var(--wd-border-soft); opacity: .55; transition: var(--wd-t); }
 .wd-split:hover::after, .wd-split:active::after, body.wd-col-resizing .wd-split::after { opacity: 1; height: 42px; margin-top: calc(-1 * var(--wd-s-u21)); background: var(--wd-accent); }
+
+/* 折叠竖轨：整条可点展开，悬停整条给反馈（覆盖各视图竖轨卡片的底色）；素材类别轨保留图标从上到下，文字组居中悬浮 */
+.wd-lib-cat-rail { position: relative; }
+.wd-lib-cat-rail .wd-rail-expand { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+.wd-ws.write > .wd-rail-u:hover, .wd-ws.body > .wd-rail-u:hover,
+.wd-org > .wd-rail-u:hover,
+.wd-lib-body.notes3 > .wd-rail-u:hover,
+.wd-rail.wd-rail-u:hover { background: var(--wd-accent-soft); color: var(--wd-accent); }
+.wd-rail.wd-rail-u:hover .wd-rail-expand { color: var(--wd-accent); }
+.wd-rail.wd-rail-u:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: -2px; }
 
 /* #17 专注模式 2.1：两侧竖轨隐藏，边缘把手 / 覆盖侧栏 */
 .wd-app.is-focus .wd-ws > .wd-rail { display: none !important; }

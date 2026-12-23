@@ -6,6 +6,7 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
   let commentBtn = null
   let noteBtn = null
   let ctxBar = null
+  let barEl = null
   const paint = () => {
     try {
       const cur = target()
@@ -13,6 +14,8 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
       const inTable = !!(cur && cur.handle && richEditorInTable(cur.handle))
       const map = { bold: 'strong', italic: 'em', h2: 'h2', h3: 'h3', quote: 'quote', bullet: 'bullet', ordered: 'ordered' }
       const disabled = !cur
+      // ②③④ 同一口径：未激活编辑器时整条工具条退到空闲态（按钮禁用、颜色退到 text3），聚焦或点进正文后恢复
+      if (barEl) barEl.classList.toggle('is-idle', disabled)
       for (const btn of bar.querySelectorAll('.wd-rich-tool')) {
         btn.disabled = disabled
         const k = btn.getAttribute('data-rich-cmd')
@@ -227,6 +230,7 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
     toolsGroup,
     ctxBar,
   )
+  barEl = bar
 
   /* ── 批次 12：工具条始终单行，放不下的按钮收进「⋯」菜单 ──
    * 分组顺序（从左到右保持稳定）：文字格式（B / I / H2 / H3 / 引用块 / 列表）｜学术插入（注释 / 引用 / 插入，笔记本模式为「笔记」）｜⋯
@@ -327,13 +331,21 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
 }
 
 function buildRichChapterToolbar(handle, chapter, paintRef, extraClass, opts) {
-  return buildRichCommandToolbar(() => (handle && handle.view ? { handle, chapter } : null), paintRef, extraClass, '章节格式工具', opts)
+  // 与 ④ 全稿同口径：只有这个编辑器处于激活状态（聚焦 / 选区在内 / 最近登记）工具条才可用；未聚焦时按钮禁用、退到 text3
+  const target = () => {
+    if (!handle || !handle.view) return null
+    const active = activeRichBodyEntry()
+    if (!active || !active.handle || !active.handle.view || active.handle.view !== handle.view) return null
+    return { handle, chapter }
+  }
+  return buildRichCommandToolbar(target, paintRef, extraClass, '章节格式工具', opts)
 }
 
 function activeRichBodyEntry() {
   const eds = S.transient.richChapterEditors
   if (!eds || !eds.get) return null
-  const liveFlow = e => !!(e && (e.mode === 'body' || e.mode === 'subtree') && e.handle && e.handle.view
+  // ③ 单章编辑器（mode 'chapter'）与 ④ / ③ 子树的正文编辑器共用这一套激活判定
+  const liveFlow = e => !!(e && (e.mode === 'body' || e.mode === 'subtree' || e.mode === 'chapter') && e.handle && e.handle.view
     && !(e.handle.view.dom && typeof e.handle.view.dom.isConnected === 'boolean' && !e.handle.view.dom.isConnected))
   // 按状态实时判定：焦点或选区落在哪个正文编辑器，它就决定工具条是否可用（不依赖最近一次动作）
   try {
@@ -359,6 +371,7 @@ function syncRichToolbarForChapter(chapterId) {
     const eds = S.transient.richChapterEditors
     const entry = eds && eds.get && chapterId ? eds.get(chapterId) : null
     if (entry && entry.mode !== 'body' && entry.mode !== 'subtree') {
+      S.transient.activeRichBodyId = chapterId
       if (entry.toolbar && typeof entry.toolbar.paint === 'function') entry.toolbar.paint()
       else if (typeof entry.paint === 'function') entry.paint()
       return

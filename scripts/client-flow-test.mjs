@@ -1429,7 +1429,7 @@ const factorySrc = `
     commitHasChanges, chapterHash, commitChangeSummary,
     createCommentAtCurrentPosition, chapterCommentInfo, locateComment, updateReviseBtn, closeSelToolbar,
     formatCitationPreviewText, previewFullDraft,
-    buildRichCommandToolbar, buildRichHistoryBar, paintRichHistoryBars, closeRichToolbarMenus,
+    buildRichCommandToolbar, buildRichChapterToolbar, boardPlanToolbarEntry, boardPlanKey, buildRichHistoryBar, paintRichHistoryBars, closeRichToolbarMenus,
     richEditorCanUndo, richEditorCanRedo, richEditorTableInfo, richEditorActiveState, insertRichEditorPlainText, installRichPopoverDismiss,
     installEditorFindBar, openCurrentEditorFindBar, richEditorFindBarOpen,
     noteCardLead, noteCardPreview, noteSourceLabel, noteHasUserTitle, noteAiSummaryText, noteAiSummaryStale,
@@ -1965,6 +1965,56 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     S.transient.richChapterEditors.delete('c3')
     S.transient.activeRichBodyId = prevActive || null
     S.transient.unifiedBodyBar = prevBodyBar || null
+    doc.activeElement = prevAE
+  }
+
+  // 第二批 2.1b：② 大纲 / ③ 单章 / ④ 全稿三处工具条同一套激活口径——未聚焦禁用 + is-idle，聚焦或登记后可用
+  {
+    const eds = S.transient.richChapterEditors
+    const prevActive = S.transient.activeRichBodyId
+    const prevAE = doc.activeElement
+    const prevPlanKey = S.transient.boardActivePlanKey
+    const dom = new El('div')
+    const handle = { view: { dom, hasFocus: () => doc.activeElement === dom }, getDoc: () => ({}), setDoc() {}, focus() { doc.activeElement = dom } }
+    S.transient.activeRichBodyId = null
+    doc.activeElement = doc.body
+    const paintRef = { paint: () => {} }
+    const chapterTb = client.buildRichChapterToolbar(handle, { id: 'c1' }, paintRef)
+    const chapterEntry = { mode: 'chapter', handle, chapter: { id: 'c1' }, toolbar: chapterTb }
+    S.transient.richChapterEditors.set('c1', chapterEntry)
+    chapterTb.paint()
+    const boldBtn = chapterTb.el.querySelector('[data-rich-cmd="bold"]')
+    check('2.1b ③ 单章工具条未聚焦：整条 is-idle、格式按钮禁用、点按钮无动作',
+      chapterTb.el.classList.contains('is-idle') && !!boldBtn && boldBtn.disabled && chapterTb.el.classList.contains('wd-rich-cmd-toolbar'))
+    doc.activeElement = dom
+    chapterTb.paint()
+    check('2.1b ③ 单章工具条聚焦正文（实时判定）：取消 is-idle、格式按钮可用',
+      !chapterTb.el.classList.contains('is-idle') && !!boldBtn && !boldBtn.disabled)
+    doc.activeElement = doc.body
+    S.transient.activeRichBodyId = 'c1'
+    chapterTb.paint()
+    check('2.1b ③ 单章工具条焦点移到按钮 / 弹窗（沿用登记）：保持可用不闪退',
+      !chapterTb.el.classList.contains('is-idle') && !!boldBtn && !boldBtn.disabled)
+    // ③ 单章条目与 ④ / ③ 子树共用 activeRichBodyEntry 这一套激活入口
+    check('2.1b ③ 单章条目统一走 activeRichBodyEntry 判定（已登记 active → 返回该条目）', client.activeRichBodyEntry() === chapterEntry && chapterEntry.mode === 'chapter')
+    S.transient.richChapterEditors.delete('c1')
+
+    // ② 大纲：boardPlanToolbarEntry 未聚焦返回 null，聚焦 / 登记后返回条目
+    const bDom = new El('div')
+    const bEntry = { context: 'board', nodeId: 'c1', handle: { view: { dom: bDom } }, host: new El('div') }
+    const bKey = client.boardPlanKey('board', 'c1')
+    S.transient.boardPlanEditors.set(bKey, bEntry)
+    S.transient.boardActivePlanKey = null
+    doc.activeElement = doc.body
+    check('2.1b ② 规划编辑器未聚焦且未登记：boardPlanToolbarEntry 返回 null（工具条禁用 + is-idle）', client.boardPlanToolbarEntry('board') === null)
+    doc.activeElement = bDom
+    check('2.1b ② 焦点在规划编辑器：boardPlanToolbarEntry 返回该节条目', client.boardPlanToolbarEntry('board') === bEntry)
+    doc.activeElement = doc.body
+    S.transient.boardActivePlanKey = bKey
+    check('2.1b ② 焦点移到工具条 / 弹窗（沿用登记）：仍返回该节条目', client.boardPlanToolbarEntry('board') === bEntry)
+    S.transient.boardPlanEditors.delete(bKey)
+    S.transient.activeRichBodyId = prevActive || null
+    S.transient.boardActivePlanKey = prevPlanKey
     doc.activeElement = prevAE
   }
 
@@ -9036,7 +9086,7 @@ function cardsBeforeProjects(home) {
       && /installEditorFindBar\(wrapEl, mountEl, \(\) => liveHandle/.test(readClientFile('19u-rich-chapter.js')))
 
   check('批次 9 大纲工具条复用 buildRichCommandToolbar（planMode）：只换插入区为「笔记」，其余结构 / 菜单 / 样式与章节全稿一致',
-    /function buildRichPlanToolbar\(target, paintRef\) \{\s*return buildRichCommandToolbar\(target, paintRef, 'wd-plan-rich-toolbar', '规划格式工具', \{\s*planMode: true,\s*findDesc: '在当前规划里查找、替换（⌘F）',/.test(planSrcB9)
+    /function buildRichPlanToolbar\(target, paintRef\) \{\s*(?:const tb = )?buildRichCommandToolbar\(target, paintRef, 'wd-plan-rich-toolbar', '规划格式工具', \{\s*planMode: true,\s*findDesc: '在当前规划里查找、替换（⌘F）',/.test(planSrcB9)
       && !/wd-rich-group-format/.test(planSrcB9)
       && /const planMode = !!o\.planMode/.test(toolsSrcB9)
       && /if \(!planMode\) \{[\s\S]*?commentBtn = richToolbarButton\('注释'/.test(toolsSrcB9)

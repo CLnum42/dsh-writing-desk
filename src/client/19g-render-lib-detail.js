@@ -237,16 +237,15 @@
       releaseLibDetailBlob()
       S.transient.libDetailState = null
       const nextTab = libDetailTabOf(kind, targetId)
-      // 批次 12 修正：② 大纲（noteView=board）右栏打开批注详情时保持 libTab=notes，避免整页切回 ① 素材
-      const keepBoardTab = opts.keepBoard === true && S.ui.mode === 'library' && S.ui.noteView === 'board'
+      // ② 大纲（noteView=board）右栏打开任何详情都留在右栏：保持 libTab='notes'，绝不切去 annos / chats / refs（否则整页跳回 ① 素材而顶栏仍显示「大纲」）
+      const keepBoardTab = S.ui.mode === 'library' && S.ui.noteView === 'board'
       if (!keepBoardTab && S.ui.libTab !== nextTab) {
         S.ui.noteFilter = ''
         S.ui.noteColorFilter = ''
         resetNoteSearch()
       }
       S.ui.libDetail = { kind, id: targetId }
-      if (!keepBoardTab) S.ui.libTab = nextTab
-      else S.ui.libTab = 'notes'
+      S.ui.libTab = keepBoardTab ? 'notes' : nextTab
       // 打开详情时若右栏被收起，自动展开（保持三栏统一的「有内容即出现」）
       if (S.ui.rightOpen === false) { S.ui.rightOpen = true; if (typeof S.transient.panePrefs === 'object' && S.transient.panePrefs) S.transient.panePrefs.right = true }
       syncLibDetailState()

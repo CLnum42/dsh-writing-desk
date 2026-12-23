@@ -536,21 +536,28 @@
       )
     }
 
-    /** 批次 12：统一竖轨（收起后的展开条）——顶部箭头 + 竖排名称，点击展开；素材页可在后面追加类别图标。 */
+    /** 批次 12：统一竖轨（收起后的展开条）——顶部箭头 + 竖排名称，点击展开；素材页可在后面追加类别图标。
+     *  整条竖轨任意位置都可点击展开（类别图标自己处理点击，不触发展开）。 */
     function renderRail(side, label, opts = {}) {
       const txt = label || (side === 'left' ? tr('大纲') : tr('材料'))
       const name = opts.name || (side === 'left'
         ? (txt === '分类' ? '分类目录' : txt === '素材' ? '素材导航' : '章节大纲')
         : (txt === '检查' ? '全稿检查' : txt === '大纲' ? '章节大纲' : txt === '笔记' ? '笔记详情' : txt === '文献' ? '文献详情' : txt === '批注' ? '批注详情' : txt === '对话' ? '对话详情' : '本节资料板'))
+      const expand = () => togglePane(side)
       return h('div', {
         class: 'wd-rail wd-rail-u' + (opts.className ? ' ' + opts.className : ''), dataset: { paneRail: side },
         role: 'navigation', 'aria-label': name,
+        onClick: e => {
+          const t = e && e.target
+          if (t && t.closest && t.closest('.wd-rail-cat')) return
+          expand()
+        },
       },
         h('button', {
           class: 'wd-rail-expand', type: 'button',
           title: '展开' + name + '（⌥⌘' + (side === 'left' ? '[' : ']') + '）',
           'aria-label': '展开' + name,
-          onClick: () => togglePane(side),
+          onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); expand() },
         }, ic(side === 'left' ? 'right' : 'left', 13), h('span', { class: 'wd-rail-t' }, txt)),
         opts.icons || null,
       )

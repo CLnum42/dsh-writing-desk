@@ -68,6 +68,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
     let handle = null
     let entry = null
     const toolbar = isFlow ? null : buildRichChapterToolbar({ get view() { return handle && handle.view }, getDoc() { return handle && handle.getDoc() }, setDoc(d) { if (handle) handle.setDoc(d) }, focus() { if (handle) handle.focus() } }, current, paintRef, '', { createComment: createRichChapterComment })
+    if (toolbar && toolbar.el) { try { toolbar.el.title = '章节格式工具：点击正文后可用' } catch { /* ignore */ } }
     if (isFlow) paintRef.paint = () => { if (S.transient.activeRichBodyId === cid) paintUnifiedBodyRichToolbar() }
     // 工具条并入章节顶栏一行；找不到顶栏槽位（如嵌入其它容器）时仍放在纸面顶部
     if (toolbar && !(mountDocToolbarInSlot(toolbar.el))) wrapEl.appendChild(toolbar.el)
@@ -147,7 +148,10 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
         { try { syncRichInlineCite(handle, current) } catch { /* ignore */ } }
       },
       onFocus() {
-        if (isFlow) { S.transient.activeRichBodyId = cid; paintUnifiedBodyRichToolbar() }
+        // ③ 单章与 ④ / ③ 子树同一口径：聚焦即登记为激活编辑器，工具条（格式按钮 / 撤销重做）随之可用
+        S.transient.activeRichBodyId = cid
+        if (isFlow) paintUnifiedBodyRichToolbar()
+        else paintRef.paint()
         { setTimeout(() => { try { syncRichSelectionBar() } catch { /* ignore */ } }, 0) }
         if (opts.onFocus) { try { opts.onFocus() } catch { /* ignore */ } }
       },

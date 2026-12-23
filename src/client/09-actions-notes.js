@@ -300,6 +300,8 @@
       assistantV2YieldDockForPane()
       resetLibDetail()
       S.ui.mode = 'library'
+      // 「切到素材页阅读 / 编辑」= ① 素材列表视图，不能沿用上次停在 ② 大纲（noteView=board）的状态
+      S.ui.noteView = 'list'
       const targetTab = libDetailTabOf('note', id)
       S.ui.libTab = targetTab
       S.ui.libDetail = { kind: 'note', id }

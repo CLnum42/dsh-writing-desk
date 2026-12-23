@@ -332,8 +332,9 @@
       const historyBar = buildRichHistoryBar(() => {
             const active = isSubtree ? activeChapterSubtreeEntry(chapter) : null
             if (active) return active
+            // ③ 单章与 ②④ 同口径：未聚焦正文时撤销 / 重做禁用（保存不受影响）
             const entry = S.transient.richChapterEditors.get(chapter.id)
-            return entry && entry.mode !== 'body' && entry.mode !== 'subtree' && entry.handle && entry.handle.view ? entry : null
+            return entry && activeRichBodyEntry() === entry ? entry : null
           })
       const aiTrigger = buildAiTriggerButton(() => {
             const active = isSubtree ? activeChapterSubtreeEntry(chapter) : null

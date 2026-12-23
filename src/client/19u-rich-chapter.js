@@ -15,7 +15,7 @@ function unregisterRichChapterHandle(handle) {
   for (const [cid, entry] of Array.from(S.transient.richChapterEditors.entries())) {
     if (entry && entry.handle === handle) {
       S.transient.richChapterEditors.delete(cid)
-      if ((entry.mode === 'body' || entry.mode === 'subtree') && S.transient.activeRichBodyId === cid) S.transient.activeRichBodyId = null
+      if (S.transient.activeRichBodyId === cid) S.transient.activeRichBodyId = null
     }
   }
   paintUnifiedBodyRichToolbar()
