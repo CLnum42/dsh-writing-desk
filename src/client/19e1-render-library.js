@@ -473,6 +473,7 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
         ),
         doneBtn,
         linkBtn,
+        noteOpenDefaultBtn(n, 'wd-li-open'),
       )
       rowEl = row
       S.transient.noteRowEls.set(n.id, { cb, row })

@@ -840,7 +840,7 @@ function selectChapter(key) {
   check('没有大纲时右栏行不可拖动（没有投放目标）', poolRow('n3').getAttribute('draggable') === null && !poolRow('n3').querySelector('.wd-li-link'))
   const go = findByText(libRegion(), '.wd-org-gate .wd-btn', '去编辑大纲')
   try { fire(go, 'click', { target: go }) } catch { /* 假 DOM 里写作页整树重绘可能缺浏览器 API：这里只验证入口把状态切对 */ }
-  check('「去编辑大纲」回到写作模式并打开大纲栏', S.ui.mode === 'write' && S.ui.leftOpen === true, { mode: S.ui.mode, left: S.ui.leftOpen })
+  check('「去编辑大纲」留在大纲视图并展开左侧大纲栏（不跳到章节页）', S.ui.mode === 'library' && S.ui.noteView === 'board' && S.ui.libTab === 'notes' && S.ui.leftOpen === true, { mode: S.ui.mode, noteView: S.ui.noteView, left: S.ui.leftOpen })
   S.ui.mode = 'library'
   S.data.outline = keep
   rebuild()

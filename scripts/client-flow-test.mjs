@@ -220,7 +220,7 @@ function makeFetch() {
   }
   return async (url, opts = {}) => {
     const method = opts.method || 'GET'
-    const body = opts.body ? JSON.parse(opts.body) : undefined
+    const body = opts.body && typeof opts.body === 'string' ? JSON.parse(opts.body) : undefined
     const p = String(url).replace(/^.*\/api\/writing-desk/, '')
     calls.push({ method, path: p, body })
     const json = (data, status = 200) => ({ ok: status < 400, status, json: async () => data, text: async () => JSON.stringify(data) })
@@ -1130,7 +1130,10 @@ function makeFetch() {
       const n = server.notes.find(x => x.id === noteFullHit[1])
       return n ? json({ note: JSON.parse(JSON.stringify(n)) }) : json({ error: '笔记不存在' })
     }
-    if (method === 'POST' && p === '/projects/p1/open') return json({ mode: 'zotero', notice: '' })
+    if (method === 'POST' && p === '/projects/p1/open') {
+      if (body && body.kind === 'note' && body.app === 'default') return json({ ok: true, mode: 'default-app', path: '/tmp/notes/' + body.id + '.md' })
+      return json({ mode: 'zotero', notice: '' })
+    }
     const ftStatusHit = p.match(/^\/projects\/p1\/fulltext\/status(\?.*)?$/)
     if (method === 'GET' && ftStatusHit) {
       const q = new URLSearchParams((ftStatusHit[1] || '').replace(/^\?/, ''))
@@ -1379,6 +1382,21 @@ function makeFetch() {
       server.outline = JSON.parse(JSON.stringify(body.chapters || []))
       return json({ ok: true, revision: ++revision })
     }
+    const rawUpHit = p.match(/^\/projects\/p1\/files\/raw-upload(\?.*)?$/)
+    if (method === 'POST' && rawUpHit) {
+      const qsp = new URLSearchParams(String(url).split('?')[1] || '')
+      const fname = qsp.get('name') || '文件'
+      server.rawUploads = server.rawUploads || []
+      server.rawUploads.push({ name: fname, relPath: qsp.get('relPath') || fname, mime: qsp.get('mime') || '' })
+      const low = fname.toLowerCase()
+      const kind = /\.(png|jpe?g|gif|webp|bmp|svg|heic|heif|tiff?)$/.test(low) || /^image\//.test(qsp.get('mime') || '') ? 'image'
+        : /\.pdf$/.test(low) ? 'pdf' : /\.docx$/.test(low) ? 'docx' : /\.(md|markdown)$/.test(low) ? 'markdown' : /\.txt$/.test(low) ? 'txt' : 'bin'
+      const rec = { id: 'f_raw_' + server.rawUploads.length, name: fname, relPath: qsp.get('relPath') || fname, kind, mime: qsp.get('mime') || '', size: 123, hasText: kind !== 'image', createdAt: '2026-12-23T00:00:00.000Z' }
+      if (!server.files) server.files = []
+      server.files.push(rec)
+      return json({ file: rec })
+    }
+    if (method === 'GET' && p === '/projects/p1/files') return json({ files: JSON.parse(JSON.stringify(server.files || [])) })
     if (method === 'POST' && p === '/projects/p1/files') {
       server.fileUploads = server.fileUploads || []
       const b = body || {}
@@ -8762,6 +8780,138 @@ function cardsBeforeProjects(home) {
   S.data.notes = oldNotes11
   S.data.files = oldFiles11
   server.zoteroMedia = oldZMedia11
+}
+
+/* ── R8：新建项目默认素材页 / 导入本地笔记后刷新 / 导入中心拖拽文档 ── */
+{
+  const oldNotesR8 = JSON.parse(JSON.stringify(server.notes || []))
+  const oldFilesR8 = JSON.parse(JSON.stringify(server.files || []))
+  const oldRawR8 = server.rawUploads
+  const oldFromFileR8 = server.notesFromFileCalls
+
+  // 1) 新建项目首次打开默认进入 ① 素材（library + 笔记 + 列表），并落到 UI 偏好
+  await client.selectProject('p1', { initialMode: 'library' })
+  await sleep(30)
+  const prefR8 = JSON.parse(localStorage.getItem('writing-desk:ui:p1') || 'null')
+  check('R8-1：新建项目首次打开默认进入 ① 素材（library + notes + list）并写入偏好',
+    S.ui.mode === 'library' && S.ui.libTab === 'notes' && S.ui.noteView === 'list' && !!prefR8 && prefR8.mode === 'library' && prefR8.libTab === 'notes',
+    { mode: S.ui.mode, libTab: S.ui.libTab, noteView: S.ui.noteView, pref: prefR8 && prefR8.mode })
+  check('R8-1：新建项目流程显式传 initialMode: library 给 selectProject',
+    readClientFile('08-actions-projects.js').includes("selectProject(r.project.id, { initialMode: 'library' })"))
+
+  // 2) 已在「素材·笔记·收件箱」时导入本地笔记，列表 DOM 立即刷新
+  server.notes = (server.notes || []).filter(n => n.id !== 'n_fromfile_1')
+  S.data.notes = (S.data.notes || []).filter(n => n.id !== 'n_fromfile_1')
+  S.ui.mode = 'library'; S.ui.libTab = 'notes'; S.ui.noteView = 'list'; S.ui.noteScope = 'inbox'; S.ui.libDetail = null
+  client.render(); await sleep(10)
+  const rowsBeforeR8 = listRows().slice()
+  server.notesFromFileCalls = []
+  server.rawUploads = []
+  await client.importFileList([{ name: '刷新测试.txt', type: 'text/plain' }])
+  await sleep(30)
+  const rowsAfterR8 = listRows()
+  check('R8-2：在 ① 素材·笔记·收件箱导入本地笔记后，笔记列表 DOM 立即刷新出新笔记',
+    S.ui.mode === 'library' && S.ui.noteScope === 'inbox' && rowsAfterR8.includes('n_fromfile_1') && rowsAfterR8.length === rowsBeforeR8.length + 1
+      && !!host.querySelector('.wd-listitem') && Array.from(host.querySelectorAll('.wd-listitem')).some(r => textOf(r).includes('刷新测试')),
+    { before: rowsBeforeR8, after: rowsAfterR8 })
+
+  // 3) 导入中心：本地文件区显示拖拽区，支持单个 / 多个文档拖入，仅识别 Word / TXT / Markdown / 图片
+  const openFilesCenterR8 = async () => {
+    const ib = host.querySelector('[data-import-center]')
+    if (!ib) return null
+    fire(ib, 'click', { target: ib }); await sleep(15)
+    const m = doc.body.querySelector('.wd-modal')
+    const tf = m && m.querySelector('[data-import-tab="files"]')
+    if (tf) { fire(tf, 'click', { target: tf }); await sleep(10) }
+    const m2 = doc.body.querySelector('.wd-modal')
+    return m2 && m2.querySelector('.wd-import-center')
+  }
+  let centerR8 = await openFilesCenterR8()
+  const dropzoneR8 = centerR8 && centerR8.querySelector('[data-import-dropzone]')
+  const dzTextR8 = dropzoneR8 ? textOf(dropzoneR8) : ''
+  check('R8-3：导入中心「本地文件」区展示拖拽文档导入区，文案说明仅识别 Word / TXT / Markdown / 图片',
+    !!dropzoneR8 && dzTextR8.includes('拖拽文档到这里导入') && ['Word', 'TXT', 'Markdown', '图片'].every(t => dzTextR8.includes(t)) && dzTextR8.includes('单个或多个'),
+    dzTextR8.slice(0, 160))
+  const dtImgR8 = { types: ['Files'], files: [{ name: '步骤图.png', type: 'image/png' }], effectAllowed: '', setData() {} }
+  fire(centerR8, 'dragenter', { target: centerR8, dataTransfer: dtImgR8 })
+  const dragOnR8 = centerR8.classList.contains('is-file-drag')
+  fire(centerR8, 'dragleave', { target: centerR8, dataTransfer: dtImgR8 })
+  const dragOffR8 = !centerR8.classList.contains('is-file-drag')
+  check('R8-3：文件拖入经过导入中心时高亮拖拽态，离开后复位', dragOnR8 && dragOffR8)
+  server.rawUploads = []; server.notesFromFileCalls = []
+  fire(centerR8, 'drop', { target: centerR8, dataTransfer: { types: ['Files'], files: [{ name: '步骤图.png', type: 'image/png' }], effectAllowed: '', setData() {} } })
+  await sleep(60)
+  check('R8-3：拖入单个图片文档 → 上传并走 from-image 生成图片笔记，完成后回到素材收件箱',
+    server.rawUploads.length === 1 && server.rawUploads[0].name === '步骤图.png'
+      && server.notesFromFileCalls.length === 1 && server.notesFromFileCalls[0].endpoint === 'from-image'
+      && S.ui.mode === 'library' && S.ui.noteScope === 'inbox',
+    { uploads: server.rawUploads, calls: server.notesFromFileCalls })
+
+  centerR8 = await openFilesCenterR8()
+  server.rawUploads = []; server.notesFromFileCalls = []
+  const dtMultiR8 = { types: ['Files'], files: [
+    { name: '讲义.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
+    { name: '摘录.txt', type: 'text/plain' },
+    { name: '笔记.md', type: 'text/markdown' },
+    { name: '扫描.pdf', type: 'application/pdf' },
+    { name: '表格.xlsx', type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
+  ], effectAllowed: '', setData() {} }
+  fire(centerR8, 'drop', { target: centerR8, dataTransfer: dtMultiR8 })
+  await sleep(100)
+  const upNamesR8 = (server.rawUploads || []).map(x => x.name).sort()
+  const endpointsR8 = (server.notesFromFileCalls || []).map(x => x.endpoint)
+  check('R8-3：拖入多个文档时只导入 Word / TXT / Markdown / 图片，PDF 与表格被跳过',
+    new Set(upNamesR8).size === 3 && ['讲义.docx', '摘录.txt', '笔记.md'].every(n => upNamesR8.includes(n))
+      && endpointsR8.length === 3 && endpointsR8.every(x => x === 'from-file'),
+    { uploads: upNamesR8, endpoints: endpointsR8 })
+
+  // 复原夹具
+  server.notes = oldNotesR8
+  server.files = oldFilesR8
+  server.rawUploads = oldRawR8
+  server.notesFromFileCalls = oldFromFileR8
+}
+
+/* ── R9：笔记卡片行尾「用默认应用打开」小钮 ── */
+{
+  const oldTabR9 = S.ui.libTab
+  const oldViewR9 = S.ui.noteView
+  const oldDetailR9 = S.ui.libDetail
+  const oldScopeR9 = S.ui.noteScope
+  S.ui.mode = 'library'; S.ui.libTab = 'notes'; S.ui.noteView = 'list'; S.ui.libDetail = null
+  S.ui.noteScope = 'all'; S.ui.noteFilter = ''; S.ui.noteTagFilters = []; S.ui.noteSourceFilters = []; S.ui.noteChapterFilter = ''; S.ui.noteColorFilter = ''
+  client.render(); await sleep(20)
+  const cardR9 = host.querySelector('.wd-listitem[data-note-id="n1"]')
+  const openBtnR9 = cardR9 && cardR9.querySelector('.wd-note-open')
+  check('R9：笔记卡片行尾有「用默认应用打开」小钮（.wd-note-open，外开图标，与批注行尾 Zotero 小钮同位置）',
+    !!openBtnR9 && openBtnR9.getAttribute('aria-label') === '用默认应用打开这条笔记'
+      && String(openBtnR9.title || '').includes('默认应用') && String(openBtnR9.title || '').includes('更大视窗'),
+    openBtnR9 && { title: openBtnR9.title, aria: openBtnR9.getAttribute('aria-label') })
+  const callsR9a = calls.length
+  fire(openBtnR9, 'click', { target: openBtnR9, currentTarget: openBtnR9 })
+  await sleep(20)
+  const openCallR9a = calls.slice(callsR9a).find(c => c.method === 'POST' && c.path === '/projects/p1/open')
+  check('R9：点卡片小钮直接调 /open { kind: note, id, app: default }，不切换右栏详情',
+    !!openCallR9a && openCallR9a.body.kind === 'note' && openCallR9a.body.id === 'n1' && openCallR9a.body.app === 'default'
+      && !S.ui.libDetail,
+    openCallR9a && openCallR9a.body)
+  check('R9：请求头/源码接通服务端 localOnly 分支（prepareLocalNote 支持 localOnly）',
+    readClientFile('10-actions-open.js').includes("payload.app = 'default'")
+      && fs.readFileSync(path.join(root, 'src/open.js'), 'utf8').includes('if (!opts.localOnly)')
+      && fs.readFileSync(path.join(root, 'src/api/notes.js'), 'utf8').includes("body && body.app === 'default'"))
+  // ② 大纲右栏笔记池卡片同样有该按钮，点它也不会打开右栏详情
+  S.ui.noteView = 'board'; client.render(); await sleep(20)
+  const poolCardR9 = host.querySelector('.wd-org-row[data-note-id="n1"]')
+  const poolOpenR9 = poolCardR9 && poolCardR9.querySelector('.wd-note-open')
+  const callsR9b = calls.length
+  if (poolOpenR9) fire(poolOpenR9, 'click', { target: poolOpenR9, currentTarget: poolOpenR9 })
+  await sleep(20)
+  const openCallR9b = calls.slice(callsR9b).find(c => c.method === 'POST' && c.path === '/projects/p1/open')
+  check('R9：② 大纲右栏笔记卡片也有相同小钮，点击走默认应用打开且不进入详情',
+    !!poolOpenR9 && !!openCallR9b && openCallR9b.body.kind === 'note' && openCallR9b.body.id === 'n1' && openCallR9b.body.app === 'default' && !S.ui.libDetail,
+    { hasBtn: !!poolOpenR9, body: openCallR9b && openCallR9b.body, detail: S.ui.libDetail })
+  S.ui.libTab = oldTabR9; S.ui.noteView = oldViewR9; S.ui.libDetail = oldDetailR9; S.ui.noteScope = oldScopeR9
+  client.render()
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)

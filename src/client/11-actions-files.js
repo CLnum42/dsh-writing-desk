@@ -26,6 +26,9 @@
 
     /** 本地文件支持转笔记的类型（批次 5 #12）：Word(.docx) / Markdown / 纯文本 / PDF / 图片；先按扩展名判断，再看 MIME。 */
     const LOCAL_FILE_IMPORT_ACCEPT = '.docx,.md,.markdown,.txt,.pdf,image/*'
+    /** 从其他文件窗口拖入文档时只识别 Word(.docx) / TXT / Markdown / 图片（不含 PDF）。 */
+    const LOCAL_FILE_DRAG_KINDS = ['docx', 'markdown', 'txt', 'image']
+    const LOCAL_FILE_DRAG_HINT = 'Word / TXT / Markdown / 图片'
     function localFileImportKind(file) {
       const name = String((file && file.name) || '').toLowerCase()
       const mime = String((file && file.type) || '').toLowerCase()
@@ -66,8 +69,10 @@
      *   3) 图片 → POST /notes/from-image；其余 → POST /notes/from-file
      * 全部结束后刷新笔记与内部文件列表，切到素材·笔记·收件箱，并提示「已导入 N 条笔记 / 查看收件箱」。
      */
-    async function importFileList(fileList, fromFolder = false) {
+    async function importFileList(fileList, fromFolder = false, opts = {}) {
       if (!S.data.project || S.transient._importingFiles) return
+      const allowedKinds = Array.isArray(opts && opts.allowKinds) && opts.allowKinds.length ? new Set(opts.allowKinds) : null
+      const supportHint = (opts && opts.supportHint) || 'Word / Markdown / 文本 / PDF / 图片'
       const items = []
       let skipped = 0
       const skippedNames = []
@@ -75,11 +80,11 @@
         if (isIgnoredLocalFile(f)) continue
         const rel = fromFolder ? (f.webkitRelativePath || f.name) : f.name
         const kind = localFileImportKind(f)
-        if (!kind) { skipped++; if (skippedNames.length < 3) skippedNames.push(f.name || rel); continue }
+        if (!kind || (allowedKinds && !allowedKinds.has(kind))) { skipped++; if (skippedNames.length < 3) skippedNames.push(f.name || rel); continue }
         items.push({ file: f, relPath: rel, kind })
       }
       if (!items.length) {
-        toast(skipped ? `没有可导入的文件（支持 Word / Markdown / 文本 / PDF / 图片）：${skippedNames.join('、')}${skipped > skippedNames.length ? ' 等' : ''}` : '没有可导入的文件', 'warn')
+        toast(skipped ? `没有可导入的文件（支持 ${supportHint}）：${skippedNames.join('、')}${skipped > skippedNames.length ? ' 等' : ''}` : '没有可导入的文件', 'warn')
         return
       }
       S.transient._importingFiles = true
@@ -169,18 +174,17 @@
       }
       // 导入完成：关闭导入中心，切到素材·笔记·收件箱
       try { closeModal(true) } catch { /* ignore */ }
-      S.ui.mode = 'library'
-      S.ui.libTab = 'notes'
-      S.ui.noteView = 'list'
       S.ui.noteScope = 'inbox'
-      setSeg('inbox')
+      if (currentSeg() !== 'inbox') setSeg('inbox')
+      else render()
       const parts = [`已导入 ${landed} 条笔记`]
       if (skipped) parts.push(`跳过 ${skipped} 个不支持的文件`)
       if (failures.length) parts.push(`${failures.length} 条失败（${failures[0]}）`)
       const msg = parts.join('；')
       const action = { label: '查看收件箱', onClick: () => {
-        S.ui.mode = 'library'; S.ui.libTab = 'notes'; S.ui.noteView = 'list'; S.ui.noteScope = 'inbox'
-        setSeg('inbox')
+        S.ui.noteScope = 'inbox'
+        if (currentSeg() !== 'inbox') setSeg('inbox')
+        else render()
         if (lastNoteId) { try { openLibDetail('note', lastNoteId) } catch { /* ignore */ } }
       } }
       toast(msg, failures.length ? 'warn' : '', { action })

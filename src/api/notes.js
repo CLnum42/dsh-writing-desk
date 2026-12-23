@@ -424,7 +424,8 @@ export function createNoteHandlers(shared) {
         return { ok: true, mode: 'zotero', target: url }
       }
       if (kind === 'note') {
-        const result = await store.withProject(id, async () => prepareLocalNote(store, id, targetId))
+        const localOnly = !!(body && body.app === 'default')
+        const result = await store.withProject(id, async () => prepareLocalNote(store, id, targetId, { localOnly }))
         if (result.url) {
           await runOpenCommand(result.url)
           return { ok: true, mode: 'zotero', target: result.url, ...(result.notice ? { notice: result.notice } : {}) }

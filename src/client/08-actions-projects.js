@@ -44,7 +44,7 @@
           const r = await api('/projects', { method: 'POST', body: { name, subtitle: subInput.value.trim(), citationStyle: styleSel.value, zotero: zBody, model: S.ui.model } })
           closeModal(true)
           S.data.projects = (await api('/projects')).projects || []
-          await selectProject(r.project.id)
+          await selectProject(r.project.id, { initialMode: 'library' })
           if (r.warning) toast(r.warning, 'warn')
           else toast(`已创建项目，并同步 ${r.refs?.length || 0} 条文献`)
         } catch (e) {

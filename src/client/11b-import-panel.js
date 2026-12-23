@@ -23,7 +23,46 @@
       const key = IMPORT_LEGACY_SECTION[section] || (IMPORT_CENTER_SECTIONS.some(x => x[0] === section) ? section : 'zotero')
       S.transient.importCenterSection = key
       S.transient.importPanelTabKey = key
-      const host = h('div', { class: 'wd-import-panel wd-import-center' })
+      let dragDepth = 0
+      const hasDraggedFiles = e => {
+        const dt = e && e.dataTransfer
+        if (!dt) return false
+        const types = dt.types
+        let hasType = false
+        try {
+          if (types && typeof types.includes === 'function') hasType = types.includes('Files')
+          else if (types && typeof types.length === 'number') for (let i = 0; i < types.length; i++) if (types[i] === 'Files') { hasType = true; break }
+        } catch { /* ignore */ }
+        return hasType || !!(dt.files && dt.files.length)
+      }
+      const setDragActive = on => { host.classList.toggle('is-file-drag', !!on) }
+      const onDragEnter = e => {
+        if (!hasDraggedFiles(e)) return
+        e.preventDefault()
+        dragDepth += 1
+        if (e.dataTransfer) { try { e.dataTransfer.dropEffect = 'copy' } catch { /* ignore */ } }
+        setDragActive(true)
+      }
+      const onDragOver = e => {
+        if (!hasDraggedFiles(e)) return
+        e.preventDefault()
+        if (e.dataTransfer) { try { e.dataTransfer.dropEffect = 'copy' } catch { /* ignore */ } }
+      }
+      const onDragLeave = e => {
+        if (!dragDepth) return
+        dragDepth = Math.max(0, dragDepth - 1)
+        if (!dragDepth) setDragActive(false)
+      }
+      const onDrop = e => {
+        if (!hasDraggedFiles(e)) return
+        e.preventDefault()
+        dragDepth = 0
+        setDragActive(false)
+        const files = e.dataTransfer && e.dataTransfer.files ? Array.from(e.dataTransfer.files) : []
+        if (!files.length || S.transient._importingFiles) return
+        importFileList(files, false, { allowKinds: LOCAL_FILE_DRAG_KINDS, supportHint: LOCAL_FILE_DRAG_HINT })
+      }
+      const host = h('div', { class: 'wd-import-panel wd-import-center', onDragEnter, onDragOver, onDragLeave, onDrop })
       const paint = () => {
         host.innerHTML = ''
         appendChildren(host, [buildImportPanel()])
@@ -110,10 +149,15 @@
       )
     }
 
-    /* ② 本地文件：选择文件 / 文件夹 → 直接转为笔记（默认落在收件箱） */
+    /* ② 本地文件：选择文件 / 文件夹 / 拖入文档 → 直接转为笔记（默认落在收件箱） */
     function buildImportFilesTab() {
       return h('div', { class: 'wd-import-tabbody', dataset: { importSection: 'files' } },
         h('div', { class: 'wd-import-lead' }, '选中的本地文件会直接转成笔记，落在「收件箱」，随后可在右栏继续编辑；整份导入，不做挑选段落。'),
+        h('div', { class: 'wd-import-dropzone', dataset: { importDropzone: '1' } },
+          h('div', { class: 'wd-import-dropzone-t' }, ic('download', 15), '拖拽文档到这里导入'),
+          h('div', { class: 'wd-import-dropzone-d' }, '从文件窗口拖入单个或多个 Word（.docx）/ TXT / Markdown / 图片，松开鼠标即直接转为笔记。'),
+          h('div', { class: 'wd-import-dropzone-hint' }, '松开鼠标即可导入'),
+        ),
         h('div', { class: 'wd-import-cards' },
           h('div', { class: 'wd-import-card' },
             h('div', { class: 'wd-import-card-t' }, h('span', { class: 'wd-import-kind is-import' }, '笔记'), '选择文件'),

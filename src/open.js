@@ -65,12 +65,14 @@ export function zoteroNoteUrl(note, ref) {
 
 
 /** Prepare a local Markdown note for opening in the default app, syncing external edits back first. */
-export function prepareLocalNote(store, projectId, noteId) {
+export function prepareLocalNote(store, projectId, noteId, opts = {}) {
   const note = store.getNotes(projectId).find(n => n.id === noteId)
   if (!note) throw new HttpError(404, '笔记不存在')
-  const ref = note.source && note.source.itemKey ? (store.getRefs(projectId) || []).find(r => r.key === note.source.itemKey) : null
-  const target = zoteroNoteTarget(note, ref)
-  if (target.url) return { url: target.url, notice: target.notice }
+  if (!opts.localOnly) {
+    const ref = note.source && note.source.itemKey ? (store.getRefs(projectId) || []).find(r => r.key === note.source.itemKey) : null
+    const target = zoteroNoteTarget(note, ref)
+    if (target.url) return { url: target.url, notice: target.notice }
+  }
   const safeId = String(note.id).replace(/[^\w-]/g, '') || noteId
   const rel = `notes/${safeId}.md`
   store.ensureProjectDir(projectId, 'notes')

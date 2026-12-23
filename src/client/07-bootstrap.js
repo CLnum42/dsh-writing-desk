@@ -124,7 +124,7 @@
       })
     }
 
-    async function selectProject(id) {
+    async function selectProject(id, opts = {}) {
       if (!id) return
       if (!(await flushBeforeLeave())) return
       // #16 对话保留策略：关闭「切换项目保留对话」时清掉旧项目的内存线程
@@ -226,6 +226,14 @@
         resetLibDetail()
         S.transient.dragChapterId = null
         loadUiPrefs()
+        // 新建项目首次打开默认落到「① 素材」；其他入口按既有项目偏好加载。
+        if (opts && opts.initialMode === 'library') {
+          S.ui.mode = 'library'
+          S.ui.libTab = 'notes'
+          S.ui.noteView = 'list'
+          S.ui.libDetail = null
+          try { saveUiPrefs() } catch { /* ignore */ }
+        }
         {
           try { await assistantV2HydrateProject(id) } catch { /* R3 工作区读取失败不阻塞项目打开 */ }
         }

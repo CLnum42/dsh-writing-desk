@@ -1733,7 +1733,14 @@ button.wd-ac-issue-main:focus-visible { outline: 2px solid var(--wd-accent-ring)
 /* 批次 3 · 导入中心四区与素材页常驻入口 */
 .wd-lib-nav { align-items: center; gap: var(--wd-s-2); }
 .wd-lib-import-btn { flex: none; margin-left: auto; }
-.wd-import-center { display: flex; flex-direction: column; gap: var(--wd-s-2); }
+.wd-import-center { position: relative; display: flex; flex-direction: column; gap: var(--wd-s-2); border-radius: var(--wd-r-md); }
+.wd-import-center.is-file-drag { outline: 2px dashed var(--wd-accent); outline-offset: 6px; }
+.wd-import-dropzone { display: flex; flex-direction: column; gap: var(--wd-s-u3); padding: var(--wd-s-u10); border: 1px dashed var(--wd-border); border-radius: var(--wd-r-md); background: var(--wd-panel); transition: border-color .15s ease, background .15s ease; }
+.wd-import-dropzone-t { display: flex; align-items: center; gap: var(--wd-s-u5); font-size: var(--wd-fs-ui); font-weight: 600; color: var(--wd-text); }
+.wd-import-dropzone-d { font-size: var(--wd-fs-caption); line-height: 1.55; color: var(--wd-text2); }
+.wd-import-dropzone-hint { display: none; font-size: var(--wd-fs-caption); font-weight: 600; color: var(--wd-accent); }
+.wd-import-center.is-file-drag .wd-import-dropzone { border-color: var(--wd-accent); background: var(--wd-accent-soft); }
+.wd-import-center.is-file-drag .wd-import-dropzone-hint { display: block; }
 .wd-import-sections { align-self: flex-start; }
 .wd-import-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--wd-s-2); }
 .wd-import-card { display: flex; flex-direction: column; gap: var(--wd-s-u5); padding: var(--wd-s-u7); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); background: var(--wd-bg); }

@@ -1,9 +1,11 @@
     /* ───────────────────────── actions: open externally ───────────────────────── */
 
-    async function openExternal(kind, id) {
+    async function openExternal(kind, id, opts = {}) {
       if (!S.data.project) return
       try {
-        const r = await api(`/projects/${S.data.project.id}/open`, { method: 'POST', body: { kind, id } })
+        const payload = { kind, id }
+        if (kind === 'note' && opts && opts.defaultApp) payload.app = 'default'
+        const r = await api(`/projects/${S.data.project.id}/open`, { method: 'POST', body: payload })
         if (r && r.note) {
           replaceNoteSummary(r.note.id, r.note)
           closeModal(true)
@@ -36,6 +38,21 @@
       btn.appendChild(ic('external', 10))
       return btn
     }
+    /** 笔记卡片行尾的「用默认应用打开」小钮：写成本地 Markdown 后交给系统默认应用，供长笔记大视窗阅读 / 编辑。 */
+    function noteOpenDefaultBtn(n, className) {
+      return h('button', {
+        type: 'button',
+        class: 'wd-iconbtn wd-note-open' + (className ? ' ' + className : ''),
+        title: '用默认应用打开（在更大视窗阅读 / 编辑这条笔记）',
+        'aria-label': '用默认应用打开这条笔记',
+        dataset: { noteOpenDefault: '1' },
+        onClick: e => {
+          if (e && e.stopPropagation) e.stopPropagation()
+          openExternal('note', n && n.id, { defaultApp: true })
+        },
+      }, ic('external', 13))
+    }
+
     /** 仅图标版（清单行 / 组头用）：同一个「书 + ↗」母题，收进 22px 小方钮。 */
     function zoteroOpenIconBtn({ kind, id, title, className }) {
       const tip = title || '在 Zotero 中打开'

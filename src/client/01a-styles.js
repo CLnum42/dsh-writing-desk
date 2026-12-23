@@ -521,6 +521,9 @@ button.wd-card:focus-visible { outline: none; border-color: var(--wd-accent); bo
 .wd-li-done { flex: none; margin-top: var(--wd-s-u1); width: 22px; height: 22px; opacity: 0; transition: var(--wd-t); }
 .wd-listitem:hover .wd-li-done, .wd-listitem:focus-within .wd-li-done { opacity: .9; }
 .wd-li-done:hover { color: var(--wd-accent); background: var(--wd-hover); }
+.wd-note-open { flex: none; margin-top: var(--wd-s-u1); width: 22px; height: 22px; opacity: 0; pointer-events: none; transition: var(--wd-t); }
+.wd-listitem:hover .wd-note-open, .wd-listitem:focus-within .wd-note-open, .wd-listitem.active .wd-note-open, .wd-org-row:hover .wd-note-open, .wd-org-row:focus-within .wd-note-open, .wd-org-row.active .wd-note-open, .wd-note-open:focus-visible { opacity: .9; pointer-events: auto; }
+.wd-note-open:hover, .wd-note-open:focus-visible { color: var(--wd-accent); background: var(--wd-hover); }
 .wd-note-state-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; }
 .wd-note-state-dot.is-inbox { box-sizing: border-box; border: 1.5px solid var(--wd-text3); }
 /* ② 右栏卡片左侧的 6 点拖拽把手（静态可见，悬停加深） */

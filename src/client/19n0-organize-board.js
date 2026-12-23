@@ -205,10 +205,11 @@
             onClick: e => { e.stopPropagation(); openMenu(e.currentTarget, noteChapterMenuItems(n.id), 'right') },
           }, ic(titles.length ? 'check' : 'plus', 13))
         })() : null),
+        noteOpenDefaultBtn(n, 'wd-li-open'),
       )
       row.addEventListener('click', e => {
         const t = e.target
-        if (t && t.closest && t.closest('.wd-li-link')) return
+        if (t && t.closest && (t.closest('.wd-li-link') || t.closest('.wd-note-open'))) return
         openLibDetail('note', n.id)
       })
       // 悬停即开始预取 Zotero 截图 / 回链，点开右栏详情时首帧直接显示

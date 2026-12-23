@@ -286,13 +286,17 @@
       toast(`已改名为「${clean}」`)
     }
 
-    /** 「去编辑大纲」：回到写作模式并确保大纲栏打开。 */
+    /** 「去编辑大纲」：留在大纲视图并展开左侧大纲栏（大纲创建在「大纲」视图完成）。 */
     function orgGoEditOutline() {
       if (S.ui.focusMode) S.ui.focusMode = false
+      S.ui.mode = 'library'
+      S.ui.libTab = 'notes'
+      S.ui.noteView = 'board'
       S.ui.leftOpen = true
       S.transient.panePrefs.left = true
-      setMode('write')
-      toast('在大纲栏点「章节 ▾」可以添加章节或导入大纲')
+      saveUiPrefs()
+      render()
+      toast('在左侧大纲栏点「章节 ▾」可以添加章节或导入大纲')
     }
 
     /* —— 卡片（中栏） —— */
