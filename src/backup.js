@@ -225,8 +225,14 @@ export function createBackupService(store) {
   function resolvePackagePath(input = {}) {
     if (input.file && typeof input.file === 'string') {
       const f = input.file.trim()
-      if (f && path.isAbsolute(f) && fs.existsSync(f) && fs.statSync(f).isFile()) return path.resolve(f)
-      if (f && path.isAbsolute(f)) return ''
+      if (f && path.isAbsolute(f)) {
+        // 只接受数据目录 backups/ 之内的文件（按真实路径判断，含符号链接解析），避免接口沦为任意路径读取 / 恢复入口
+        try {
+          const rel = path.relative(fs.realpathSync(backupsRoot), fs.realpathSync(f))
+          if (!rel || rel.startsWith('..') || path.isAbsolute(rel) || !fs.statSync(f).isFile()) return ''
+          return path.resolve(f)
+        } catch { return '' }
+      }
     }
     const backupId = String(input.backupId || '').trim()
     if (!backupId || backupId.length > 200 || /[\/\\\u0000-\u001f]/.test(backupId) || backupId.includes('..')) return ''

@@ -966,6 +966,20 @@ console.log('trash project restore ok')
     fs.rmSync(tampered, { force: true })
     console.log('P1 verify rejects tampered package ok')
 
+    // 2b) 备份包的 file 绝对路径只允许落在数据目录 backups/ 内；越界按找不到处理（404）
+    {
+      const outside = `${dataDir}/outside-${Date.now()}.wdbackup.zip`
+      fs.copyFileSync(full.file, outside)
+      const vOut = await fetch(`${base}/backups/verify`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ file: outside }) })
+      if (vOut.status !== 404) throw new Error('verify with file outside backups/ should 404: ' + vOut.status)
+      const rOut = await fetch(`${base}/backups/restore`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ file: outside, mode: 'copy' }) })
+      if (rOut.status !== 404) throw new Error('restore with file outside backups/ should 404: ' + rOut.status)
+      const vIn = await J('POST', '/backups/verify', { file: full.file })
+      if (!vIn.ok) throw new Error('verify with file inside backups/ should still work')
+      fs.rmSync(outside, { force: true })
+      console.log('P1 backup file path confined to backups/ ok')
+    }
+
     // 3) 数据丢失（项目目录被删）后按原 ID 恢复：笔记 / 资料原件 / 章节 / 版本都在
     fs.rmSync(pdir, { recursive: true, force: true })
     const missingRes = await fetch(`${base}/projects/${spid}`)
