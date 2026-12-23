@@ -11,8 +11,8 @@ import { summarizeWritingStats } from '../shared/writing-stats.js'
 import { migrateLegacyTopics } from '../legacy-topics.js'
 import { resolveStyleProfile } from '../shared/style-profiles.js'
 import { createProjectRecord, applyProjectPatch } from '../project-service.js'
-import { applyAiPrefs, buildProjectMetaPrompt, parseProjectMetaResult } from '../prompts.js'
-import { streamText } from '../llm.js'
+import { buildProjectMetaPrompt, parseProjectMetaResult } from '../prompts.js'
+import { runAiText } from '../ai-run.js'
 import { normalizeAiThreads } from '../ai-threads.js'
 
 export function createMetaHandlers(shared) {
@@ -61,8 +61,7 @@ export function createMetaHandlers(shared) {
         language: /en/i.test(String(b.language || project.language || '')) ? 'en' : 'zh',
       }
       const built = buildProjectMetaPrompt({ project, corpus, kind, constraints })
-      const system = applyAiPrefs(built.system, project, getAppAiPrefs())
-      const raw = await streamText(ctx, { provider, model, system, prompt: built.prompt })
+      const raw = await runAiText({ ctx, project, system: built.system, prompt: built.prompt, body: { provider, model }, getAppAiPrefs })
       const parsed = parseProjectMetaResult(raw, { kind, maxKeywords: constraints.keywordsMax, maxAbstract: constraints.abstractMax })
       const abstract = kind === 'keywords' ? '' : parsed.abstract
       const keywords = kind === 'abstract' ? [] : parsed.keywords

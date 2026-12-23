@@ -1,6 +1,5 @@
 import { HttpError } from '../http.js'
-import { streamText } from '../llm.js'
-import { applyAiPrefs } from '../prompts.js'
+import { runAiText } from '../ai-run.js'
 import { normalizeAiThreads } from '../ai-threads.js'
 import { normalizeAiTasks, AI_TASKS_SCHEMA, AI_TASK_LABELS } from '../ai-tasks.js'
 import * as AssistantMemory from '../assistant-memory.js'
@@ -66,11 +65,7 @@ export function createAssistantAuxHandlers(shared) {
         : AssistantP3.reviewerCommentTasks(comments)
       const memories = AssistantMemory.assistantMemoryForPrompt(AssistantMemory.normalizeAssistantMemory(store.getAssistantMemory(id)))
       const built = AssistantP3.buildReviewerResponsePrompt({ project, comments, tasks, memories })
-      const text = await streamText(ctx, {
-        provider: b.provider, model: b.model,
-        system: applyAiPrefs(built.system, project, getAppAiPrefs()),
-        prompt: built.prompt,
-      })
+      const text = await runAiText({ ctx, project, system: built.system, prompt: built.prompt, body: b, getAppAiPrefs })
       const out = String(text || '').trim()
       if (!out) throw new HttpError(502, '模型没有返回可用的回应稿')
       return { text: out, model: String(b.model || ''), generatedAt: new Date().toISOString() }

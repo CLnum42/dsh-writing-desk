@@ -5,14 +5,14 @@ import { str, detachFromOutlineAndSave, notePreviewText } from '../util.js'
 import { looksTruncated } from '../zotero-sync.js'
 import { pruneNoteRank, sanitizeNoteOrder } from '../note-order.js'
 import { flattenOutline } from '../outline.js'
-import { streamText } from '../llm.js'
+import { runAiText } from '../ai-run.js'
 import { prepareLocalNote, runOpenCommand, zoteroRefUrl } from '../open.js'
 import { loadZoteroNoteMedia, locateZoteroImage, statZoteroImage, streamZoteroImage } from '../zotero-media.js'
 import { mergeSamePageNotes } from '../note-merge.js'
 import { rankChapterNotes } from '../note-rank.js'
 import { suggestNoteClassification, createNoteRecord, updateNoteRecord } from '../note-service.js'
 import { createNoteZoteroHandlers } from './notes-sources.js'
-import { applyAiPrefs, buildNoteLinkPrompt, parseNoteLinkSuggestions, buildKeypointsPrompt, parseNoteKeypoints, buildReadingSummaryPrompt, parseReadingSummary } from '../prompts.js'
+import { buildNoteLinkPrompt, parseNoteLinkSuggestions, buildKeypointsPrompt, parseNoteKeypoints, buildReadingSummaryPrompt, parseReadingSummary } from '../prompts.js'
 
 const PREVIEW_LEN = 120
 
@@ -85,7 +85,7 @@ export function createNoteHandlers(shared) {
       if (!plain) throw new HttpError(400, '这条笔记没有可摘要的文字内容')
       const system = '你是学术写作助手。只输出一个简短的中文摘要小标题，用来帮助用户在笔记卡片上快速识别这条笔记的内容；必须忠实于原文，保留关键术语和限定条件，不要编造，不要用引号或 Markdown。'
       const prompt = `请为下面这条学术笔记生成一个卡片小标题：12–24 个汉字，直接点出这条笔记的核心内容或论点；不要以“本文”“这条笔记”开头；只输出标题本身，不要解释。\n\n笔记内容：\n${plain}`
-      const raw = await streamText(ctx, { provider: body && body.provider, model: body && body.model, system: applyAiPrefs(system, project, getAppAiPrefs()), prompt })
+      const raw = await runAiText({ ctx, project, system, prompt, body, getAppAiPrefs })
       let summary = String(raw || '')
         .replace(/```[a-zA-Z]*\n?/g, '').replace(/```/g, '')
         .replace(/^[\s"'“”‘’「」]+|[\s"'“”‘’「」]+$/g, '')
@@ -109,12 +109,7 @@ export function createNoteHandlers(shared) {
       if (!flat.length) throw new HttpError(400, '项目还没有章节大纲：先到「大纲」里建立章节')
       const currentChapterIds = flat.filter(x => (x.node.noteIds || []).includes(nid)).map(x => x.node.id)
       const built = buildNoteLinkPrompt({ project, chapters, note, currentChapterIds })
-      const raw = await streamText(ctx, {
-        provider: body && body.provider,
-        model: body && body.model,
-        system: applyAiPrefs(built.system, project, getAppAiPrefs()),
-        prompt: built.prompt,
-      })
+      const raw = await runAiText({ ctx, project, system: built.system, prompt: built.prompt, body, getAppAiPrefs })
       const suggestions = parseNoteLinkSuggestions(raw, { chapters, alreadyLinkedIds: currentChapterIds })
       return {
         noteId: nid,
@@ -142,12 +137,7 @@ export function createNoteHandlers(shared) {
       const plain = notePreviewText(note.content, 6000).replace(/\s+/g, ' ').trim()
       if (!plain) throw new HttpError(400, '这条笔记没有可提炼要点的文字内容')
       const built = buildKeypointsPrompt({ project, note })
-      const raw = await streamText(ctx, {
-        provider: body && body.provider,
-        model: body && body.model,
-        system: applyAiPrefs(built.system, project, getAppAiPrefs()),
-        prompt: built.prompt,
-      })
+      const raw = await runAiText({ ctx, project, system: built.system, prompt: built.prompt, body, getAppAiPrefs })
       const items = parseNoteKeypoints(raw)
       const fresh = await persistNoteAiField(id, nid, 'aiKeypoints', { items }, String((body && body.model) || ''))
       return { note: summarizeNote(fresh), aiKeypoints: fresh.aiKeypoints }
@@ -203,12 +193,7 @@ export function createNoteHandlers(shared) {
       }
       if (!annotations.length) throw new HttpError(400, '所选批注没有可用的文字内容')
       const built = buildReadingSummaryPrompt({ project, annotations })
-      const raw = await streamText(ctx, {
-        provider: body && body.provider,
-        model: body && body.model,
-        system: applyAiPrefs(built.system, project, getAppAiPrefs()),
-        prompt: built.prompt,
-      })
+      const raw = await runAiText({ ctx, project, system: built.system, prompt: built.prompt, body, getAppAiPrefs })
       const parsed = parseReadingSummary(raw)
       const title = parsed.title && parsed.title.startsWith('阅读小结') ? parsed.title : `阅读小结｜${parsed.title || annotations[0].work}`
       return {

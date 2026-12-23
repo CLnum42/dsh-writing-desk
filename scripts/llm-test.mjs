@@ -4,6 +4,7 @@
  * 流异常与 AbortError 的任务状态、缺模型 400 / 缺服务 503、模型列表去重与单 provider 失败隔离。
  */
 import { streamText, listModelChoices } from '../src/llm.js'
+import { runAiText } from '../src/ai-run.js'
 import { HttpError } from '../src/http.js'
 import { AI_TASK_LABELS, runInAiTask } from '../src/ai-tasks.js'
 
@@ -189,6 +190,42 @@ async function expectThrows(fn) {
   ok('单个 provider 的 listModels 失败不影响其他 provider', partial.length === 1 && partial[0].provider === 'b' && partial[0].model === 'ok', partial)
   const noProviders = await listModelChoices(ctxWith({ listProviders: async () => { throw new Error('x') }, listModels: async () => [] }))
   ok('listProviders 抛错时返回空列表', Array.isArray(noProviders) && noProviders.length === 0)
+}
+
+/* 7. runAiText 统一入口：AI 偏好注入顺序 / 请求透传 / 流式选项不污染 */
+{
+  let captured = null
+  const llm = llmOf(async function* (opts) { captured = opts; yield { type: 'text-delta', text: 'OK' }; yield { type: 'finish', reason: { kind: 'stop' } } })
+  const project = { aiTone: '克制', aiTerminology: 'soundscape=声音景观', terminology: [] }
+  let prefsCalled = 0
+  const out = await runAiText({
+    ctx: ctxWith(llm), project, system: 'SYS', prompt: 'P', body: { provider: 'pv', model: 'md' },
+    getAppAiPrefs: () => { prefsCalled++; return { aiTone: 'app', aiTerminology: 'app-term' } },
+  })
+  ok('runAiText：项目偏好优先于应用默认补进 system，并透传 provider/model/prompt 返回文本',
+    out === 'OK' && prefsCalled === 1 && captured.provider === 'pv' && captured.model === 'md' && captured.messages[0].content[0].text === 'P'
+      && captured.system.includes('SYS') && captured.system.includes('克制') && captured.system.includes('soundscape=声音景观') && !captured.system.includes('app-term'),
+    captured)
+  captured = null
+  const deltas = []
+  const sig = new AbortController().signal
+  const out2 = await runAiText({
+    ctx: ctxWith(llm), project: {}, system: 'SYS2', prompt: 'P2', body: { provider: 'p2', model: 'm2' },
+    getAppAiPrefs: () => ({ aiTone: '温和', aiTerminology: '' }), signal: sig, onDelta: d => deltas.push(d),
+  })
+  ok('runAiText：无项目偏好回落应用默认，signal/onDelta 透传',
+    out2 === 'OK' && captured.provider === 'p2' && captured.model === 'm2' && captured.signal === sig
+      && captured.system.includes('温和') && deltas.join('') === 'OK',
+    { sys: captured.system, provider: captured.provider, signal: captured.signal === sig, deltas })
+  const noBodyErr = await expectThrows(() => runAiText({ ctx: ctxWith(llm), project: {}, system: 'S', prompt: 'P', body: undefined, getAppAiPrefs: () => null }))
+  ok('runAiText：无 body 时由 streamText 抛 400（未选择模型）', noBodyErr instanceof HttpError && noBodyErr.status === 400)
+  const out3 = await runAiText({
+    ctx: ctxWith(llmOf(async function* (opts) { captured = opts; yield { type: 'text-delta', text: 'x' }; yield { type: 'finish', reason: { kind: 'stop' } } })),
+    project: {}, system: 'S', prompt: 'P', body: { provider: 'p', model: 'm' }, getAppAiPrefs: () => ({ aiTone: '', aiTerminology: '' }),
+  })
+  ok('runAiText：未传 signal 时传给模型的 signal 为 undefined，模型选项不含 onDelta', out3 === 'x' && captured.signal === undefined && !('onDelta' in captured))
+  const err400 = await expectThrows(() => runAiText({ ctx: ctxWith(llmOf(async function* () {})), project: {}, system: 'S', prompt: 'P', body: { provider: 'p' }, getAppAiPrefs: () => null }))
+  ok('runAiText：缺 model 仍由 streamText 抛 400 HttpError', err400 instanceof HttpError && err400.status === 400)
 }
 
 console.log(`\nllm ok（${passed} 项）`)

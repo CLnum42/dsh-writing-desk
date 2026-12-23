@@ -4,8 +4,8 @@ import { normalizeOutline, mergeOutlinePayload, normalizeComments, findChapter, 
 import { HttpError } from '../http.js'
 import { openSse } from '../sse.js'
 import { str } from '../util.js'
-import { streamText } from '../llm.js'
-import { applyAiPrefs, buildRevisePrompt, buildAuditPrompt, parseAuditSuggestion, buildInsightPrompt, parseInsightSuggestion, buildPlanPrompt, parsePlanText, buildOutlineAuditPrompt, parseOutlineAuditSuggestion, OUTLINE_AUDIT_KIND_LABELS } from '../prompts.js'
+import { runAiText } from '../ai-run.js'
+import { buildRevisePrompt, buildAuditPrompt, parseAuditSuggestion, buildInsightPrompt, parseInsightSuggestion, buildPlanPrompt, parsePlanText, buildOutlineAuditPrompt, parseOutlineAuditSuggestion, OUTLINE_AUDIT_KIND_LABELS } from '../prompts.js'
 import { collectIssues } from '../citations.js'
 import { normalizeRichDoc, richDocToMarkdown, richDocFingerprint, markdownToRichDoc } from '../shared/rich-text.js'
 import { createSnapshot } from '../versions.js'
@@ -231,12 +231,7 @@ export function createOutlineHandlers(shared) {
         for (const e of (c && c.evidence) || []) if (e && e.kind === 'note') used.add(e.id)
       }
       const { system, prompt } = buildInsightPrompt({ project, chapters, chapterId: cid, notes: scoped, usedNoteIds: used })
-      const text = await streamText(ctx, {
-        provider: body && body.provider,
-        model: body && body.model,
-        system: applyAiPrefs(system, project, getAppAiPrefs()),
-        prompt,
-      })
+      const text = await runAiText({ ctx, project, system, prompt, body, getAppAiPrefs })
       const parsed = parseInsightSuggestion(text, scoped.length)
       const insights = parsed
         .map(p => ({
@@ -273,12 +268,7 @@ export function createOutlineHandlers(shared) {
         draft,
         notes: scopedNotes,
       })
-      const text = await streamText(ctx, {
-        provider: body && body.provider,
-        model: body && body.model,
-        system: applyAiPrefs(built.system, project, getAppAiPrefs()),
-        prompt: built.prompt,
-      })
+      const text = await runAiText({ ctx, project, system: built.system, prompt: built.prompt, body, getAppAiPrefs })
       const issues = parseAuditSuggestion(text, draft)
       return {
         chapterId: cid,
@@ -324,12 +314,7 @@ export function createOutlineHandlers(shared) {
         allowedRefs,
         instruction: str(body && body.instruction),
       })
-      const raw = await streamText(ctx, {
-        provider: body && body.provider,
-        model: body && body.model,
-        system: applyAiPrefs(built.system, project, getAppAiPrefs()),
-        prompt: built.prompt,
-      })
+      const raw = await runAiText({ ctx, project, system: built.system, prompt: built.prompt, body, getAppAiPrefs })
       const text = parsePlanText(raw)
       return {
         chapterId: cid,
@@ -374,12 +359,7 @@ export function createOutlineHandlers(shared) {
         }
       }
       const built = buildOutlineAuditPrompt({ project, chapters, notes })
-      const raw = await streamText(ctx, {
-        provider: body && body.provider,
-        model: body && body.model,
-        system: applyAiPrefs(built.system, project, getAppAiPrefs()),
-        prompt: built.prompt,
-      })
+      const raw = await runAiText({ ctx, project, system: built.system, prompt: built.prompt, body, getAppAiPrefs })
       const semantic = parseOutlineAuditSuggestion(raw, { chapters, notes })
       const seen = new Set()
       const issues = [...deterministic, ...semantic].filter(i => {
@@ -416,11 +396,8 @@ export function createOutlineHandlers(shared) {
       const sse = openSse(req, res)
       sse.send({ type: 'start', chapterId: cid, model: body.model || '', mode: plan.mode, scope: plan.stats || null })
       try {
-        const text = await streamText(ctx, {
-          provider: body.provider,
-          model: body.model,
-          system: applyAiPrefs(plan.built.system, project, getAppAiPrefs()),
-          prompt: plan.built.prompt,
+        const text = await runAiText({
+          ctx, project, system: plan.built.system, prompt: plan.built.prompt, body, getAppAiPrefs,
           signal: sse.signal,
           onDelta: delta => sse.send({ type: 'delta', text: delta }),
         })
@@ -445,27 +422,17 @@ export function createOutlineHandlers(shared) {
         contextBefore: str(body.contextBefore),
         contextAfter: str(body.contextAfter),
       })
-      const system = applyAiPrefs(builtRevise.system, project, getAppAiPrefs())
-      const prompt = builtRevise.prompt
       const wantsStream = body.stream === true || String(req.headers?.accept || '').includes('text/event-stream')
       if (!wantsStream) {
         // 旧客户端：一次性 JSON 响应
-        const text = await streamText(ctx, {
-          provider: body.provider,
-          model: body.model,
-          system,
-          prompt,
-        })
+        const text = await runAiText({ ctx, project, system: builtRevise.system, prompt: builtRevise.prompt, body, getAppAiPrefs })
         return { text: text.trim() }
       }
       const sse = openSse(req, res)
       sse.send({ type: 'start' })
       try {
-        const text = await streamText(ctx, {
-          provider: body.provider,
-          model: body.model,
-          system,
-          prompt,
+        const text = await runAiText({
+          ctx, project, system: builtRevise.system, prompt: builtRevise.prompt, body, getAppAiPrefs,
           signal: sse.signal,
           onDelta: delta => sse.send({ type: 'delta', text: delta }),
         })
