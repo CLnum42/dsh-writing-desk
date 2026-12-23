@@ -283,5 +283,6 @@ npm test                          # 构建并运行全部测试（最后运行 h
 - [docs/架构与实现现状.md](./docs/架构与实现现状.md)：现行架构与实现总览（导航、四视图、存储、Zotero 同步、备份、AI）
 - [docs/数据保存与安全方案.md](./docs/数据保存与安全方案.md)：防误删、备份、修订历史与 Git 云备份
 - [docs/Zotero数据交换方案.md](./docs/Zotero数据交换方案.md)：写作台 ↔ Zotero 数据交换原则与实现
-- [docs/富文本改造方案.md](./docs/富文本改造方案.md)：富文本 Schema、存储协议与实施记录
-- 其余专题设计文档、已取代方案与历史归档见 [docs/README.md](./docs/README.md)。
+- [docs/富文本改造方案.md](./docs/富文本改造方案.md)：富文本实际 Schema、存储与交互规范
+- [docs/视觉规范.md](./docs/视觉规范.md)：纸色、字号、间距、圆角、图标、动效与叠层规范
+- 已落地的专题设计稿、设计背景、实施记录与历史归档见 [docs/README.md](./docs/README.md)。
