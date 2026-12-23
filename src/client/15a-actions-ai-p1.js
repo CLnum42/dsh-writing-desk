@@ -9,9 +9,82 @@
       return h('button', {
         class: 'wd-btn wd-btn-sm wd-btn-primary wd-ai-trigger wd-body-ai-trigger' + (extraClass ? ' ' + extraClass : ''), type: 'button',
         title: 'AI 审读：只读通读全稿，检查章节衔接、重复与矛盾、术语统一、规划完成度、引用与结构；问题可定位、可转成修订预览',
-        dataset: { aiBtn: '1', aiAction: 'manuscript-audit' },
-        onClick: () => runManuscriptAudit(),
+        dataset: { aiBtn: '1', aiAction: 'manuscript-audit' }, 'aria-haspopup': 'dialog',
+        onClick: e => toggleManuscriptAuditPopover(e.currentTarget),
       }, ic('spark', 13), h('span', { class: 'wd-ai-trigger-label' }, 'AI 审读'))
+    }
+
+    /** ④ AI 审读前确认卡：先展示本次范围、6 类检查与只读说明，用户确认「开始审读」后才进右侧助手 / 旧弹窗运行。 */
+    function toggleManuscriptAuditPopover(anchor) {
+      const owner = S.transient.aiPopEl ? S.transient.aiPopEl.dataset.aiPop : ''
+      if (owner === 'manuscript-audit') { closeAiPopover(); return }
+      if (!S.data.project) return
+      const flat = flattenOutline(S.data.outline || [])
+      if (!flat.length) { toast('还没有章节：先到 ② 大纲里建立章节并写正文', 'warn'); return }
+      const drafted = flat.filter(x => String(x.node.draft || '').trim())
+      if (!drafted.length) { toast('还没有正文可以审读：请先在至少一章写一些内容', 'warn'); return }
+      const totalWords = flat.reduce((sum, x) => sum + chapterWords(x.node), 0)
+      const refCount = (Array.isArray(S.data.refs) ? S.data.refs : []).filter(r => r && r.status !== 'missing').length
+      const emptyN = flat.length - drafted.length
+      const busy = !!assistantV2State.busy
+      let startBtn = null
+      const syncBtn = () => { if (startBtn) startBtn.disabled = busy || !S.ui.model }
+      const modelSel = buildAiModelSelect('wd-ac-model', { acModel: '1' }, syncBtn)
+      const chip = (key, text, cls, title) => h('span', { class: 'wd-dc-chip' + (cls ? ' ' + cls : ''), dataset: { acChip: key }, title }, text)
+      const scopeChips = [
+        chip('chapters', `全稿 ${flat.length} 章`, '', '按当前大纲顺序审读所有章节'),
+        chip('draft', `有正文 ${drafted.length} 章`, '', '没有正文的章节会跳过模型扫描，只做结构检查'),
+        chip('words', `${totalWords} 字`, '', '全稿正文总字数'),
+        chip('refs', `文献 ${refCount} 篇`, '', '项目文献池中可用的文献'),
+      ]
+      if (emptyN > 0) scopeChips.push(chip('empty', `空白 ${emptyN} 章`, 'is-warn', '空白章节会被列为「结构与篇幅」问题'))
+      const cats = [
+        ['结构与篇幅', '空章、篇幅与目标偏差'],
+        ['章节衔接', '跨章逻辑、过渡与呼应'],
+        ['重复与矛盾', '前后重复或相互矛盾'],
+        ['术语与人名', '术语、人名、译名统一'],
+        ['规划完成度', '正文是否落实本节规划'],
+        ['引用与文献', '未知 / 超范围引用、文献池未用'],
+      ]
+      const checks = h('div', { class: 'wd-ac-checks' }, cats.map(([label, desc]) => h('div', { class: 'wd-ac-check' },
+        h('span', { class: 'wd-ac-dot', 'aria-hidden': 'true' }),
+        h('div', { class: 'wd-ac-check-body' },
+          h('div', { class: 'wd-ac-check-label' }, label),
+          h('div', { class: 'wd-ac-check-desc' }, desc),
+        ),
+      )))
+      startBtn = h('button', {
+        class: 'wd-btn wd-btn-sm wd-btn-primary wd-ac-start', type: 'button', dataset: { acStart: '1' },
+        disabled: busy || !S.ui.model,
+        title: busy ? '助手正在处理另一项任务' : '开始只读审读：不改正文，结果生成在右侧助手 / 审读弹窗',
+        onClick: () => { if (busy || !S.ui.model) return; closeAiPopover(); runManuscriptAudit() },
+      }, ic('spark', 13), busy ? '助手正忙' : '开始审读')
+      const footText = busy ? '助手正在处理另一项任务，完成后再开始。'
+        : !S.ui.model ? '先选择模型，再开始审读。'
+          : '只读检查，不改正文；未改动章节自动复用缓存，结果可定位、可生成修改建议。'
+      const pop = h('div', { class: 'wd-aipop wd-auditcard', role: 'dialog', 'aria-label': 'AI 审读', dataset: { aiPop: 'manuscript-audit' } },
+        h('div', { class: 'wd-dc-head' },
+          h('div', { class: 'wd-dc-titles' },
+            h('div', { class: 'wd-aipop-title' }, '审读 · 全稿'),
+            h('div', { class: 'wd-dc-sub' }, '只读通读全稿，不改正文'),
+          ),
+          modelSel,
+        ),
+        h('div', { class: 'wd-ac-scope' },
+          h('span', { class: 'wd-dc-chips' }, scopeChips),
+          h('div', { class: 'wd-ac-scope-note' }, '确定性规则检查结构与引用；AI 分章扫描正文，再做跨章一致性检查。'),
+        ),
+        h('div', { class: 'wd-dc-field' },
+          h('div', { class: 'wd-dc-labelrow' },
+            h('span', { class: 'wd-dc-label' }, '会检查什么'),
+            h('span', { class: 'wd-dc-opt' }, '6 类 · 只读'),
+          ),
+          checks,
+        ),
+        h('div', { class: 'wd-aipop-actions wd-dc-actions' }, startBtn),
+        h('div', { class: 'wd-aipop-hint wd-dc-foot' }, footText),
+      )
+      mountAiPopover(anchor, pop)
     }
 
     function runManuscriptAudit() {

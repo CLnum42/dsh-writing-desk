@@ -56,14 +56,78 @@
       return points.map((p, i) => `${i + 1}. ${p}`).join('\n')
     }
 
+    /** 起草卡 / 审读卡共用的模型下拉：读 S.ui.model，切换即写回偏好与项目；选项只显示短名，完整名称放 title。 */
+    function buildAiModelSelect(className, dataset, onChange) {
+      const models = Array.isArray(S.data.models) ? S.data.models : []
+      const sel = h('select', {
+        class: 'wd-select ' + (className || ''), dataset: dataset || {},
+        title: '切换生成用的模型（与右上角模型选择同步）', 'aria-label': '生成模型',
+      },
+        h('option', { value: '' }, models.length ? '选择模型…' : '无可用模型'),
+        models.map(m => {
+          const label = m.name || m.model || ''
+          const full = m.name && m.model && m.name !== m.model ? `${m.name} · ${m.model}` : label
+          return h('option', { value: modelValue(m), title: full }, label)
+        }),
+      )
+      try { sel.value = S.ui.model ? modelValue(S.ui.model) : '' } catch { /* ignore */ }
+      sel.addEventListener('change', () => {
+        const hit = models.find(m => modelValue(m) === sel.value)
+        S.ui.model = hit ? { provider: hit.provider, model: hit.model } : null
+        saveModelPref(S.ui.model)
+        if (S.data.project && S.ui.model) updateProjectModelRequest(S.data.project.id, S.ui.model).catch(() => {})
+        if (typeof onChange === 'function') onChange(sel)
+      })
+      return sel
+    }
+
+    /** 把挂在 document.body 的 AI 浮层定位到触发按钮下方；下方放不下改放上方，水平靠右对齐并留在视口内。 */
+    function positionAiPopover(anchor, pop, fallbackWidth) {
+      const r = anchor.getBoundingClientRect()
+      const pw = pop.offsetWidth || fallbackWidth || 460
+      const ph = pop.offsetHeight || 380
+      let top = r.bottom + 6
+      if (top + ph > window.innerHeight - 8) top = Math.max(8, r.top - ph - 6)
+      const left = Math.max(8, Math.min(Math.round(r.right - pw), window.innerWidth - pw - 8))
+      pop.style.top = `${Math.round(top)}px`
+      pop.style.left = `${Math.round(left)}px`
+    }
+
+    /** 挂载并接管 AI 浮层（起草 / 审读共用）：点外部或 Esc 关闭，Esc 后焦点还给触发按钮。 */
+    function mountAiPopover(anchor, pop, focusEl) {
+      closeAiPopover()
+      document.body.appendChild(pop)
+      S.transient.aiPopEl = pop
+      positionAiPopover(anchor, pop)
+      anchor.setAttribute('aria-haspopup', 'dialog')
+      anchor.setAttribute('aria-expanded', 'true')
+      const off = e => { if (!pop.contains(e.target) && !anchor.contains(e.target)) closeAiPopover() }
+      const onEsc = e => {
+        if (e.key !== 'Escape') return
+        e.preventDefault()
+        closeAiPopover()
+        try { anchor.focus() } catch { /* ignore */ }
+      }
+      document.addEventListener('keydown', onEsc)
+      setTimeout(() => {
+        document.addEventListener('mousedown', off)
+        if (focusEl) { try { focusEl.focus() } catch { /* ignore */ } }
+      }, 0)
+      S.transient.aiPopOff = () => {
+        document.removeEventListener('mousedown', off)
+        document.removeEventListener('keydown', onEsc)
+        try { anchor.removeAttribute('aria-expanded') } catch { /* ignore */ }
+      }
+    }
+
     function toggleAiPopover(anchor, chapter) {
-      if (S.transient.aiPopEl) { closeAiPopover(); return }
+      const owner = S.transient.aiPopEl ? S.transient.aiPopEl.dataset.aiPop : ''
+      if (owner === 'draft') { closeAiPopover(); return }
       const busy = !!(S.transient.preview && S.transient.preview.streaming)
       const hasDraft = !!String(chapter.draft || '').trim()
       const primaryMode = hasDraft ? 'continue' : 'draft'
       const planDerived = aiDraftOutlineFromPlan(chapter)
       const hasPlan = !!planDerived
-      const models = Array.isArray(S.data.models) ? S.data.models : []
       let primaryBtn = null
       let rewriteBtn = null
       const syncModelButtons = () => {
@@ -73,21 +137,7 @@
       }
 
       // 1) 卡头右侧：模型下拉（与顶栏共用 S.ui.model / localStorage / 项目 model 字段）
-      const modelSel = h('select', {
-        class: 'wd-select wd-dc-model', dataset: { dcModel: '1' }, title: '切换生成用的模型（与右上角模型选择同步）', 'aria-label': '生成模型',
-      },
-        h('option', { value: '' }, models.length ? '选择模型…' : '无可用模型'),
-        models.map(m => h('option', { value: modelValue(m)}, m.name && m.name !== m.model ? `${m.name} · ${m.model}` : (m.model || m.name || ''))),
-      )
-      try { modelSel.value = S.ui.model ? (modelValue(S.ui.model)) : '' } catch { /* ignore */ }
-      modelSel.addEventListener('change', () => {
-        const mv = modelValue
-        const hit = models.find(m => mv(m) === modelSel.value)
-        S.ui.model = hit ? { provider: hit.provider, model: hit.model } : null
-        saveModelPref(S.ui.model)
-        if (S.data.project && S.ui.model) updateProjectModelRequest(S.data.project.id, S.ui.model).catch(() => {})
-        syncModelButtons()
-      })
+      const modelSel = buildAiModelSelect('wd-dc-model', { dcModel: '1' }, syncModelButtons)
 
       // 2) 材料芯片 + 明细
       const ctx = aiChapterContextInfo(chapter.id) || {}
@@ -108,17 +158,17 @@
           },
         }, '本节还没写规划 · 去 ② 大纲补两句'))
       }
-      chips.push(h('span', { class: 'wd-dc-chip', dataset: { dcChip: 'notes' } }, `笔记 ${ctx.notesTotal || 0} 条`))
-      chips.push(h('span', { class: 'wd-dc-chip', dataset: { dcChip: 'refs' } }, `文献 ${ctx.refsTotal || 0} 篇`))
-      chips.push(h('span', { class: 'wd-dc-chip', dataset: { dcChip: 'target' } }, chapter.targetWords ? `目标 ${chapter.targetWords} 字` : '未设目标'))
+      chips.push(h('span', { class: 'wd-dc-chip', dataset: { dcChip: 'notes' }, title: '本节及下级小节挂接的笔记' }, `笔记 ${ctx.notesTotal || 0} 条`))
+      chips.push(h('span', { class: 'wd-dc-chip', dataset: { dcChip: 'refs' }, title: '本章可用的项目文献' }, `文献 ${ctx.refsTotal || 0} 篇`))
+      chips.push(h('span', { class: 'wd-dc-chip', dataset: { dcChip: 'target' }, title: '可在 ② 大纲修改本节目标字数' }, chapter.targetWords ? `目标 ${chapter.targetWords} 字` : '未设目标'))
       const detailLines = (ctxInfo ? ctxInfo.lines : []).filter(l => !/^模型：/.test(l) && !/^章节：/.test(l))
 
       // 3) 本节提纲：空章自动带入规划要点（可改）；已有正文续写时不预填
       const storedOutline = S.transient.aiPopOutlineChapterId === chapter.id ? String(S.transient.aiPopOutline || '') : ''
       const outline = h('textarea', {
-        class: 'wd-input wd-dc-outline', rows: 4, spellcheck: 'false', dataset: { dcOutline: '1' },
-        placeholder: hasDraft ? '接下来写什么（可选）：每行一个要点，按这些要点接着写' : '每行一个要点，生成时按这些要点分段展开',
-        'aria-label': hasDraft ? '接下来写什么（可选）' : '本节提纲',
+        class: 'wd-input wd-dc-outline', rows: 3, spellcheck: 'false', dataset: { dcOutline: '1' },
+        placeholder: hasDraft ? '每行一个要点，按它接着写' : '每行一个要点；留空则按规划与材料生成',
+        'aria-label': hasDraft ? '接下来写什么（可选）' : '本节提纲（可选）',
       })
       outline.value = storedOutline || (!hasDraft ? planDerived : '')
       outline.addEventListener('input', () => {
@@ -126,34 +176,52 @@
         S.transient.aiPopOutline = outline.value
       })
 
-      // 4) 补充要求（按章节记忆）
-      const input = h('input', {
-        class: 'wd-input wd-ai-instruction wd-dc-req', type: 'text',
-        placeholder: '补充要求（可选）：如 多用短句、避免第一人称、第二段补一个反例',
-        'aria-label': 'AI 补充要求', dataset: { dcReq: '1' },
+      // 4) 补充要求（按章节记忆）：多行文本，长要求不被单行输入框截断
+      const input = h('textarea', {
+        class: 'wd-input wd-ai-instruction wd-dc-req', rows: 2, spellcheck: 'false', maxlength: '1000',
+        placeholder: '例如：多用短句、避免第一人称',
+        'aria-label': '补充要求（可选）', dataset: { dcReq: '1' },
       })
       input.value = getAiInstructionForChapter(chapter.id)
       input.addEventListener('input', () => setAiInstructionForChapter(chapter.id, input.value))
 
-      // 5) 约束：篇幅 + 引证开关
+      // 5) 约束：篇幅（可自定义字数）+ 引证开关
       const targetW = Number(chapter.targetWords) || 0
       const lengthSel = h('select', { class: 'wd-select wd-dc-length', dataset: { dcLength: '1' }, title: '本次生成的篇幅', 'aria-label': '篇幅' },
         targetW > 0 ? h('option', { value: 'target' }, `跟随目标（${targetW} 字）`) : null,
         h('option', { value: '400' }, '约 400 字'),
         h('option', { value: '800' }, '约 800 字'),
+        h('option', { value: '1500' }, '约 1500 字'),
+        h('option', { value: 'custom' }, '自定义…'),
       )
       lengthSel.value = targetW > 0 ? 'target' : '800'
+      const lengthNum = h('input', {
+        class: 'wd-input wd-dc-length-num', type: 'number', min: '100', max: '4000', step: '50', value: '1000',
+        'aria-label': '自定义字数', dataset: { dcLengthNum: '1' },
+      })
+      const lengthCustom = h('span', { class: 'wd-dc-length-customwrap', hidden: true }, lengthNum, h('span', { class: 'wd-dc-unit' }, '字'))
+      lengthCustom.hidden = true
+      const syncLengthUi = () => {
+        const custom = lengthSel.value === 'custom'
+        lengthCustom.hidden = !custom
+        if (custom) { try { lengthNum.focus(); lengthNum.select() } catch { /* ignore */ } }
+      }
+      lengthSel.addEventListener('change', syncLengthUi)
       const citeCk = h('input', { type: 'checkbox', dataset: { dcCite: '1' } })
       citeCk.checked = true
       const citeLabel = h('label', {
         class: 'wd-dc-cite', title: '开启：允许按项目文献池插入 [[cite:键]] 引用；关闭：不插入任何引用标记，适合纯论述段',
-      }, citeCk, '只用项目文献池的引用')
+      }, citeCk, h('span', null, '只用项目文献池的引用'))
 
       const run = mode => {
         const baseIns = String(input.value || '').trim()
         const instruction = [baseIns, citeCk.checked ? '' : '不要插入任何 [[cite:...]] 文献引用标记，也不要引用具体文献（本段为纯论述，不引证）。'].filter(Boolean).join('\n')
         const outVal = String(outline.value || '').trim().slice(0, 1500)
-        const lengthHint = String(lengthSel.value || '')
+        let lengthHint = String(lengthSel.value || '')
+        if (lengthHint === 'custom') {
+          const n = Math.round(Number(lengthNum.value))
+          lengthHint = Number.isFinite(n) && n > 0 ? String(Math.max(100, Math.min(4000, n))) : '800'
+        }
         closeAiPopover()
         startGenerate(chapter.id, { mode, instruction, outline: outVal, lengthHint })
       }
@@ -174,68 +242,57 @@
 
       const onPopKey = e => {
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeAiPopover(); try { anchor.focus() } catch { /* ignore */ } }
-        else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && e.target === outline) { e.preventDefault(); e.stopPropagation(); if (!busy && S.ui.model) run(primaryMode) }
+        else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); if (!busy && S.ui.model) run(primaryMode) }
       }
-      input.addEventListener('keydown', e => {
-        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeAiPopover(); try { anchor.focus() } catch { /* ignore */ } }
-        else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (!busy && S.ui.model) run(primaryMode) }
-      })
       outline.addEventListener('keydown', onPopKey)
+      input.addEventListener('keydown', onPopKey)
+      lengthNum.addEventListener('keydown', onPopKey)
 
-      const pop = h('div', { class: 'wd-aipop wd-draftcard', role: 'dialog', 'aria-label': 'AI 起草' },
+      const pop = h('div', { class: 'wd-aipop wd-draftcard', role: 'dialog', 'aria-label': 'AI 起草', dataset: { aiPop: 'draft' } },
         h('div', { class: 'wd-dc-head' },
-          h('div', { class: 'wd-aipop-title' }, `起草 · ${chapter.title || '未命名章节'}`),
+          h('div', { class: 'wd-dc-titles' },
+            h('div', { class: 'wd-aipop-title' }, `起草 · ${chapter.title || '未命名章节'}`),
+            h('div', { class: 'wd-dc-sub' }, hasDraft ? '接着当前正文往下写' : '按本节规划与材料生成初稿'),
+          ),
           modelSel,
         ),
         h('details', { class: 'wd-dc-mats', dataset: { dcMats: '1' } },
-          h('summary', { class: 'wd-dc-mats-sum', title: '本节可用的材料；点开看明细（不含模型）' }, h('span', { class: 'wd-dc-chips' }, chips)),
+          h('summary', { class: 'wd-dc-mats-sum', title: '本节可用的材料；点开看明细（不含模型）' },
+            h('span', { class: 'wd-dc-chips' }, chips),
+            h('span', { class: 'wd-dc-mats-more' }, '明细', ic('down', 12)),
+          ),
           h('div', { class: 'wd-dc-mats-list' },
             detailLines.length ? detailLines.map(line => h('div', { class: 'wd-aipop-context-line' }, line)) : h('div', { class: 'wd-aipop-context-line' }, '本期没有挂接笔记或可用文献。'),
-            h('div', { class: 'wd-aipop-context-note' }, '篇幅预算与仅标题条目以生成开始后的预览为准；生成时可在预览里查看完整清单。'),
+            h('div', { class: 'wd-aipop-context-note' }, '篇幅预算与仅标题条目以生成开始后的预览为准。'),
           ),
         ),
         h('div', { class: 'wd-dc-field' },
-          h('label', { class: 'wd-dc-label' }, hasDraft ? '接下来写什么（可选）' : '本节提纲'),
+          h('div', { class: 'wd-dc-labelrow' },
+            h('label', { class: 'wd-dc-label' }, hasDraft ? '接下来写什么' : '本节提纲'),
+            h('span', { class: 'wd-dc-opt' }, hasDraft ? '可选' : (hasPlan ? '已带入本节规划，可改' : '可选')),
+          ),
           outline,
         ),
         h('div', { class: 'wd-dc-field' },
-          h('label', { class: 'wd-dc-label' }, '补充要求'),
+          h('div', { class: 'wd-dc-labelrow' },
+            h('label', { class: 'wd-dc-label' }, '补充要求'),
+            h('span', { class: 'wd-dc-opt' }, '可选 · 按节记忆'),
+          ),
           input,
         ),
-        h('div', { class: 'wd-dc-constraints' }, lengthSel, citeLabel),
+        h('div', { class: 'wd-dc-constraints' },
+          h('div', { class: 'wd-dc-length-group' },
+            h('span', { class: 'wd-dc-label' }, '本次篇幅'),
+            lengthSel,
+            lengthCustom,
+          ),
+          citeLabel,
+        ),
         h('div', { class: 'wd-aipop-actions wd-dc-actions' }, primaryBtn, rewriteBtn),
         h('div', { class: 'wd-aipop-hint wd-dc-foot' }, S.ui.model
-          ? '先在预览里确认，再决定替换 / 插入 / 追加 / 另存；写入前自动留版本。'
-          : '还没有选择模型，请先在右上角或上面的模型菜单里选择一个模型。'),
+          ? '先在预览里确认，再写入；写入前自动留版本。⌘↵ 开始'
+          : '还没有选择模型，请先在右上角或卡头选择。'),
       )
-      document.body.appendChild(pop)
-      S.transient.aiPopEl = pop
-      const r = anchor.getBoundingClientRect()
-      const pw = pop.offsetWidth || 444
-      const ph = pop.offsetHeight || 360
-      let top = r.bottom + 6
-      if (top + ph > window.innerHeight - 8) top = Math.max(8, r.top - ph - 6)
-      const left = Math.max(8, Math.min(Math.round(r.right - pw), window.innerWidth - pw - 8))
-      pop.style.top = `${Math.round(top)}px`
-      pop.style.left = `${Math.round(left)}px`
-      anchor.setAttribute('aria-haspopup', 'dialog')
-      anchor.setAttribute('aria-expanded', 'true')
-      const off = e => { if (!pop.contains(e.target) && !anchor.contains(e.target)) closeAiPopover() }
-      // Esc 关闭并把焦点还给 ✦ AI 按钮。挂在冒泡阶段：输入框自己的 Esc 处理优先（stopPropagation），不会重复触发。
-      const onEsc = e => {
-        if (e.key !== 'Escape') return
-        e.preventDefault()
-        closeAiPopover()
-        try { anchor.focus() } catch { /* ignore */ }
-      }
-      document.addEventListener('keydown', onEsc)
-      setTimeout(() => {
-        document.addEventListener('mousedown', off)
-        try { input.focus() } catch { /* ignore */ }
-      }, 0)
-      S.transient.aiPopOff = () => {
-        document.removeEventListener('mousedown', off)
-        document.removeEventListener('keydown', onEsc)
-        try { anchor.removeAttribute('aria-haspopup'); anchor.removeAttribute('aria-expanded') } catch { /* ignore */ }
-      }
+      syncModelButtons()
+      mountAiPopover(anchor, pop, outline)
     }

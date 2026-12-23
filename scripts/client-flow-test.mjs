@@ -1660,12 +1660,23 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && textOf(pop).includes('先在预览里确认'),
     pop && textOf(pop))
   const dcOutline2 = pop.querySelector('[data-dc-outline]')
-  check('P0 起草卡（续写）：提纲不预填、placeholder 提示「接下来写什么」；篇幅默认约 800 字；引证开关默认开',
-    !!dcOutline2 && dcOutline2.value === '' && String(dcOutline2.placeholder).includes('接下来写什么')
-      && pop.querySelector('[data-dc-length]').value === '800'
+  const dcReq2 = pop.querySelector('.wd-dc-req')
+  const dcLen2 = pop.querySelector('[data-dc-length]')
+  const dcLenOpts2 = Array.from(dcLen2.querySelectorAll('option')).map(o => o.value)
+  const dcLenCustom2 = pop.querySelector('.wd-dc-length-customwrap')
+  check('P0 起草卡（续写）：提纲不预填、placeholder 精简为短句；补充要求为多行短提示；篇幅默认约 800 字且可自定义；引证开关默认开',
+    !!dcOutline2 && dcOutline2.value === '' && String(dcOutline2.placeholder).length <= 16 && !String(dcOutline2.placeholder).includes('（可选）')
+      && !!dcReq2 && dcReq2.tagName === 'TEXTAREA' && String(dcReq2.placeholder).length <= 20
+      && dcLen2.value === '800' && dcLenOpts2.includes('1500') && dcLenOpts2.includes('custom') && !!dcLenCustom2 && dcLenCustom2.hidden
       && pop.querySelector('[data-dc-cite]').checked === true
       && textOf(pop.querySelector('.wd-dc-cite')).includes('只用项目文献池的引用'),
-    dcOutline2 && dcOutline2.value)
+    dcOutline2 && { ph: dcOutline2.placeholder, reqPh: dcReq2 && dcReq2.placeholder, opts: dcLenOpts2, customHidden: dcLenCustom2 && dcLenCustom2.hidden })
+  dcLen2.value = 'custom'
+  fire(dcLen2, 'change', { target: dcLen2 })
+  check('P0 起草卡：篇幅选「自定义…」后出现字数输入框（默认 1000 字，可改 100–4000）',
+    dcLenCustom2 && dcLenCustom2.hidden === false && !!pop.querySelector('[data-dc-length-num]') && pop.querySelector('[data-dc-length-num]').value === '1000')
+  dcLen2.value = '800'
+  fire(dcLen2, 'change', { target: dcLen2 })
   const ins2 = pop.querySelector('.wd-ai-instruction')
   ins2.value = '术语统一'
   fire(ins2, 'input', { target: ins2 })
@@ -5145,7 +5156,21 @@ function cardsBeforeProjects(home) {
       msBtn && { text: textOf(msBtn), action: msBtn.dataset.aiAction })
     const putsMs = countPuts(); const versMs = countVers()
     if (msBtn) fire(msBtn, 'click', { target: msBtn })
+    await sleep(10)
+    const msPop = doc.body.querySelector('.wd-aipop.wd-auditcard')
+    check('P1 AI 审读：先打开确认卡（不立即请求 /audit）——展示范围、6 类检查、只读说明与模型下拉',
+      !!msPop && (server.manuscriptAuditCalls || []).length === 0
+        && !!msPop.querySelector('[data-ac-chip="chapters"]') && textOf(msPop.querySelector('[data-ac-chip="chapters"]')).includes('全稿')
+        && !!msPop.querySelector('[data-ac-chip="draft"]') && !!msPop.querySelector('[data-ac-chip="words"]') && !!msPop.querySelector('[data-ac-chip="refs"]')
+        && msPop.querySelectorAll('.wd-ac-check').length === 6
+        && textOf(msPop).includes('只读') && textOf(msPop).includes('开始审读')
+        && !!msPop.querySelector('.wd-ac-model') && msPop.querySelector('.wd-ac-model').value !== ''
+        && !!msPop.querySelector('[data-ac-start]') && !msPop.querySelector('[data-ac-start]').disabled,
+      msPop && { text: textOf(msPop).slice(0, 200), calls: (server.manuscriptAuditCalls || []).length })
+    const acStart = msPop && msPop.querySelector('[data-ac-start]')
+    if (acStart) fire(acStart, 'click', { target: acStart, currentTarget: acStart })
     await sleep(110)
+    check('P1 AI 审读：点「开始审读」后确认卡关闭并真正发起审读', !doc.body.querySelector('.wd-aipop.wd-auditcard'))
     const msModal = doc.body.querySelector('.wd-modal')
     const msItems = msModal ? msModal.querySelectorAll('.wd-audit-item') : []
     check('P1 AI 统稿：请求 /audit（只读），显示覆盖范围、告警与模型名，并过滤已删除章节 / 引文已不存在的条目',
