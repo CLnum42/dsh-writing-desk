@@ -1,6 +1,7 @@
-import { clip, oneLine, planningOf, briefRef, findChapterIn } from './prompts-core.js'
-import { flattenOutline, numberingOf, nodeTitle, scopeNodes, effectiveRequirement, countWords } from './outline.js'
+import { clip, oneLine, planningOf, briefRef, findChapterIn, gatherScopeMaterials } from './prompts-core.js'
+import { flattenOutline, numberingOf, nodeTitle, effectiveRequirement, countWords } from './outline.js'
 import { notePreviewText } from './util.js'
+import { extractLlmJsonObject, stripLlmCodeFence } from './shared/llm-json.js'
 
 export function outlinePathEntries(chapters) {
   const flat = flattenOutline(chapters || [])
@@ -14,54 +15,6 @@ export function outlinePathEntries(chapters) {
     const number = num ? num.number : ''
     return { node, depth, number, path, label: `${number ? number + ' ' : ''}${path}` }
   })
-}
-
-/** 规划生成与章节生成共用「本节 + 下级汇总」材料选取口径：笔记正文优先，预算用完后仅列标题。 */
-export function gatherScopeMaterials({ project, chapters, chapterId, notes, files, budget = 24000 }) {
-  const notesById = new Map((notes || []).map(n => [n.id, n]))
-  // 批次 5 #11：章节的 fileIds（旧「资料」关联）不再送入写作提示词，只保留笔记与文献两类材料。
-  const scope = scopeNodes(chapters || [], chapterId, 'down')
-  const noteOrder = (project && project.noteOrder) || {}
-  const pickScoped = key => {
-    const out = []
-    const seen = new Set()
-    for (const node of scope) {
-      const rank = new Map((noteOrder[node.id] || []).map((id, i) => [id, i]))
-      const ids = [...(Array.isArray(node[key]) ? node[key] : [])]
-        .sort((a, b) => (rank.has(a) ? rank.get(a) : 1e9) - (rank.has(b) ? rank.get(b) : 1e9))
-      for (const id of ids) {
-        if (typeof id !== 'string' || seen.has(id)) continue
-        seen.add(id)
-        out.push(id)
-      }
-    }
-    return out
-  }
-  const linkedNotes = pickScoped('noteIds').map(id => notesById.get(id)).filter(Boolean)
-  let left = budget
-  let notesSent = 0
-  const blocks = []
-  for (const n of linkedNotes) {
-    if (left <= 0) break
-    const body = clip(n.content, Math.min(4000, left))
-    left -= body.length
-    notesSent++
-    blocks.push(`【笔记：${n.title || '未命名'}${n.kind === 'zotero-annotation' ? '（Zotero 批注）' : n.kind === 'zotero-note' ? '（Zotero 笔记）' : ''}】\n${body}`)
-  }
-  const titleOnlyNotes = linkedNotes.slice(notesSent)
-  if (titleOnlyNotes.length) {
-    blocks.push(`【未送入正文的笔记（仅标题，不要臆造内容）】\n${titleOnlyNotes.map(n => `- ${n.title || '未命名'}`).join('\n')}`)
-  }
-  const scopeLine = `（本节及下级共 ${linkedNotes.length} 条笔记；已送入 ${notesSent} 条笔记${titleOnlyNotes.length ? `，另有 ${titleOnlyNotes.length} 条仅列标题` : ''}）`
-  return {
-    linkedNotes, notesSent, titleOnlyNotes, blocks, scopeLine,
-    stats: {
-      notesTotal: linkedNotes.length,
-      notesSent,
-      notesTitledOnly: titleOnlyNotes.length,
-      scopeNodes: scope.length,
-    },
-  }
 }
 
 const PLAN_SYSTEM = `你是一位严谨的中文学术写作规划助手。请根据项目大纲、当前节点的写作要求、现有规划与关联笔记 / 文献，为当前节点写一份可直接交给作者修改的写作规划。
@@ -84,7 +37,11 @@ export function buildPlanPrompt({ project, chapters, chapterId, notes, allowedRe
     .join('\n')
   const eff = effectiveRequirement(chapters || [], chapterId)
   const planInfo = planningOf(chapter)
-  const gathered = gatherScopeMaterials({ project, chapters, chapterId, notes })
+  const gathered = gatherScopeMaterials({
+    project, chapters, chapterId, notes,
+    titleOnlyNotice: '【未送入正文的笔记（仅标题，不要臆造内容）】',
+    scopeLineOf: (total, sent, titled) => `（本节及下级共 ${total} 条笔记；已送入 ${sent} 条笔记${titled ? `，另有 ${titled} 条仅列标题` : ''}）`,
+  })
   const refs = allowedRefs || []
   const refBlock = refs.length ? refs.slice(0, 40).map(r => briefRef(r)).join('\n') : '（无可用文献）'
   const reqLine = eff.requirement
@@ -117,8 +74,7 @@ export function buildPlanPrompt({ project, chapters, chapterId, notes, allowedRe
 
 /** 规划稿输出清洗：去代码块围栏、去最外层多余空行；空内容抛出可读错误。 */
 export function parsePlanText(raw) {
-  let text = String(raw || '').trim()
-  text = text.replace(/^```(?:markdown|md)?\s*/i, '').replace(/```\s*$/i, '').trim()
+  let text = stripLlmCodeFence(raw, 'markdown')
   if (!text) throw new Error('模型没有返回可用的规划内容，请重试')
   if (text.length > 20000) text = text.slice(0, 20000)
   return text
@@ -192,13 +148,7 @@ export function parseOutlineAuditSuggestion(text, { chapters, notes }) {
   const chapterIds = new Set(entries.map(x => x.node.id))
   const noteById = new Map((notes || []).map(n => [n.id, n]))
   const linkedChapterIds = noteId => entries.filter(x => (x.node.noteIds || []).includes(noteId)).map(x => x.node.id)
-  let raw = String(text || '').trim()
-  raw = raw.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim()
-  const start = raw.indexOf('{')
-  const end = raw.lastIndexOf('}')
-  if (start < 0 || end <= start) throw new Error('模型返回的不是有效的 JSON 检查结果')
-  let json
-  try { json = JSON.parse(raw.slice(start, end + 1)) } catch { throw new Error('模型返回的检查结果不是有效的 JSON') }
+  const json = extractLlmJsonObject(text, '模型返回的不是有效的 JSON 检查结果', '模型返回的检查结果不是有效的 JSON')
   const arr = Array.isArray(json.issues) ? json.issues : Array.isArray(json.items) ? json.items : null
   if (!arr) throw new Error('模型返回的检查结果缺少 issues 列表')
   const out = []
@@ -350,13 +300,7 @@ export function parseManuscriptIssues(text, { chapters, mode = 'cross', fixedCha
   const allowed = mode === 'local'
     ? new Set(['planning', 'terminology', 'duplication', 'structure'])
     : new Set(['cohesion', 'duplication', 'terminology', 'planning', 'structure', 'citation'])
-  let raw = String(text || '').trim()
-  raw = raw.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim()
-  const start = raw.indexOf('{')
-  const end = raw.lastIndexOf('}')
-  if (start < 0 || end <= start) throw new Error('模型返回的不是有效的 JSON 统稿结果')
-  let json
-  try { json = JSON.parse(raw.slice(start, end + 1)) } catch { throw new Error('模型返回的统稿结果不是有效的 JSON') }
+  const json = extractLlmJsonObject(text, '模型返回的不是有效的 JSON 统稿结果', '模型返回的统稿结果不是有效的 JSON')
   const arr = Array.isArray(json.issues) ? json.issues : Array.isArray(json.items) ? json.items : null
   if (!arr) throw new Error('模型返回的统稿结果缺少 issues 列表')
   const out = []

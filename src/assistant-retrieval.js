@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto'
 import { flattenOutline, numberingOf } from './outline.js'
 import { notePreviewText } from './util.js'
 import { creatorNames, refYear } from './citations.js'
-import { richDocToPlainText } from './shared/rich-text.js'
+import { planningPlainText } from './shared/rich-text.js'
 import { ASSISTANT_MEMORY_LABELS } from './assistant-memory.js'
 
 export const RETRIEVAL_VERSION = 'r6-notes-refs'
@@ -87,19 +87,23 @@ export function chunkRetrievalText(text, { maxChars = RETRIEVAL_CHUNK_CHARS, ove
 }
 
 function planPlainOf(node) {
-  const direct = cleanText(node && node.plan).trim()
-  if (direct) return direct
-  try {
-    if (node && node.planDoc) return cleanText(richDocToPlainText(node.planDoc)).trim()
-  } catch { /* 损坏的富文本规划不应影响检索建立 */ }
-  return ''
+  return planningPlainText(node, cleanText)
 }
 
-function refSearchText(ref) {
+/**
+ * 文献题录摘要文本（上下文「参考文献」与检索索引共用）。
+ * collapse=true 时压缩空白（上下文引文的 display 口径）；titleMax / whereMax > 0 时按上限截断。
+ */
+export function refProfileOf(ref, { titleMax = 0, whereMax = 0, collapse = false } = {}) {
   const authors = creatorNames(ref).join(', ')
-  const title = cleanText(ref.title).trim() || '未命名文献'
+  const label = (value, max) => {
+    const text = cleanText(value)
+    const cleaned = collapse ? text.replace(/\s+/g, ' ').trim() : text.trim()
+    return max > 0 ? cleaned.slice(0, max) : cleaned
+  }
+  const title = label(ref.title, titleMax) || '未命名文献'
   const year = refYear(ref)
-  const where = cleanText(ref.publicationTitle || ref.publisher || ref.university || '').trim()
+  const where = label(ref.publicationTitle || ref.publisher || ref.university || '', whereMax)
   const abstract = cleanText(ref.abstractNote).trim()
   return {
     title,
@@ -148,7 +152,7 @@ export function buildRetrievalIndex({ chapters = [], notes = [], refs = [] } = {
     if (!ref || ref.status === 'missing') continue
     const id = String(ref.key || ref.id || '').trim()
     if (!id) continue
-    const built = refSearchText(ref)
+    const built = refProfileOf(ref)
     push('ref', id, built.title, built.text, ref.abstractNote ? '摘要 / 字符' : '题录 / 字符')
   }
   const flat = flattenOutline(chapters)

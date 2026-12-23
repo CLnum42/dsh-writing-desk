@@ -42,6 +42,61 @@ const CHAPTER_CONTINUE_SYSTEM = `你是一位严谨、专业的中文学术写�
 4. 引用标记紧跟在被引观点或数据所在的句子之后（通常放在句末标点前）。
 5. 使用学术、准确、凝练的中文（除非写作要求明确要求其他语言）。避免“本文将……”“承接上文”等空话套话。`
 
+/** 规划生成与章节生成共用「本节 + 下级汇总」材料选取口径：笔记正文优先，预算用完后仅列标题。 */
+export function gatherScopeMaterials({
+  project, chapters, chapterId, notes, budget = 24000,
+  titleOnlyNotice = '【未送入正文的笔记（仅标题，不要臆造内容）】',
+  scopeLineOf = (total, sent, titled) => `（本节及下级共 ${total} 条笔记；已送入 ${sent} 条笔记${titled ? `，另有 ${titled} 条仅列标题` : ''}）`,
+}) {
+  const notesById = new Map((notes || []).map(n => [n.id, n]))
+  // 批次 5 #11：章节的 fileIds（旧「资料」关联）不再送入写作提示词，只保留笔记与文献两类材料。
+  // 材料范围 = 汇总（自身 + 后代）：章级生成吃得到小节里挂的材料（设计稿 §8.2）。
+  // 顺序：自身在前；每个节点内先按 project.noteOrder 显式排过的，再按挂接先后。
+  const scope = scopeNodes(chapters || [], chapterId, 'down')
+  const noteOrder = (project && project.noteOrder) || {}
+  const pickScoped = key => {
+    const out = []
+    const seen = new Set()
+    for (const node of scope) {
+      const rank = new Map((noteOrder[node.id] || []).map((id, i) => [id, i]))
+      const ids = [...(Array.isArray(node[key]) ? node[key] : [])]
+        .sort((a, b) => (rank.has(a) ? rank.get(a) : 1e9) - (rank.has(b) ? rank.get(b) : 1e9))
+      for (const id of ids) {
+        if (typeof id !== 'string' || seen.has(id)) continue
+        seen.add(id)
+        out.push(id)
+      }
+    }
+    return out
+  }
+  const linkedNotes = pickScoped('noteIds').map(id => notesById.get(id)).filter(Boolean)
+  let left = budget
+  let notesSent = 0
+  const blocks = []
+  for (const n of linkedNotes) {
+    if (left <= 0) break
+    const body = clip(n.content, Math.min(4000, left))
+    left -= body.length
+    notesSent++
+    blocks.push(`【笔记：${n.title || '未命名'}${n.kind === 'zotero-annotation' ? '（Zotero 批注）' : n.kind === 'zotero-note' ? '（Zotero 笔记）' : ''}】\n${body}`)
+  }
+  // 预算用完后剩下的笔记不整条丢弃，只给标题（设计稿 §8.2），让模型知道还有哪些材料可用
+  const titleOnlyNotes = linkedNotes.slice(notesSent)
+  if (titleOnlyNotes.length) {
+    blocks.push(`${titleOnlyNotice}\n${titleOnlyNotes.map(n => `- ${n.title || '未命名'}`).join('\n')}`)
+  }
+  const scopeLine = scopeLineOf(linkedNotes.length, notesSent, titleOnlyNotes.length)
+  return {
+    linkedNotes, notesSent, titleOnlyNotes, blocks, scopeLine,
+    stats: {
+      notesTotal: linkedNotes.length,
+      notesSent,
+      notesTitledOnly: titleOnlyNotes.length,
+      scopeNodes: scope.length,
+    },
+  }
+}
+
 export function buildChapterPrompt({ project, chapters, chapterId, notes, files, allowedRefs, instruction, mode = 'draft', outline = '', lengthHint = 0 }) {
   const flat = flattenOutline(chapters || [])
   const curIndex = flat.findIndex(x => x.node.id === chapterId)
@@ -71,45 +126,13 @@ export function buildChapterPrompt({ project, chapters, chapterId, notes, files,
     }
   }
 
-  const notesById = new Map((notes || []).map(n => [n.id, n]))
-  // 批次 5 #11：章节的 fileIds（旧「资料」关联）不再送入写作提示词，只保留笔记与文献两类材料。
-  // 材料范围 = 汇总（自身 + 后代）：章级生成吃得到小节里挂的材料（设计稿 §8.2）。
-  // 顺序：自身在前；每个节点内先按 project.noteOrder 显式排过的，再按挂接先后。
-  const scope = scopeNodes(chapters || [], chapterId, 'down')
-  const noteOrder = (project && project.noteOrder) || {}
-  const pickScoped = key => {
-    const out = []
-    const seen = new Set()
-    for (const node of scope) {
-      const rank = new Map((noteOrder[node.id] || []).map((id, i) => [id, i]))
-      const ids = [...(Array.isArray(node[key]) ? node[key] : [])]
-        .sort((a, b) => (rank.has(a) ? rank.get(a) : 1e9) - (rank.has(b) ? rank.get(b) : 1e9))
-      for (const id of ids) {
-        if (typeof id !== 'string' || seen.has(id)) continue
-        seen.add(id)
-        out.push(id)
-      }
-    }
-    return out
-  }
-  const linkedNotes = pickScoped('noteIds').map(id => notesById.get(id)).filter(Boolean)
-
-  let noteBudget = 24000
-  let notesSent = 0
-  const noteBlocks = []
-  for (const n of linkedNotes) {
-    if (noteBudget <= 0) break
-    const body = clip(n.content, Math.min(4000, noteBudget))
-    noteBudget -= body.length
-    notesSent++
-    noteBlocks.push(`【笔记：${n.title || '未命名'}${n.kind === 'zotero-annotation' ? '（Zotero 批注）' : n.kind === 'zotero-note' ? '（Zotero 笔记）' : ''}】\n${body}`)
-  }
-  // 预算用完后剩下的笔记不整条丢弃，只给标题（设计稿 §8.2），让模型知道还有哪些材料可用
-  const titleOnlyNotes = linkedNotes.slice(notesSent)
-  if (titleOnlyNotes.length) {
-    noteBlocks.push(`【未送入正文的笔记（仅标题，供判断是否需要；不要臆造其内容）】\n${titleOnlyNotes.map(n => `- ${n.title || '未命名'}`).join('\n')}`)
-  }
-  const scopeLine = `（本节及下级小节共 ${linkedNotes.length} 条笔记；受篇幅预算限制，已送入 ${notesSent} 条笔记${titleOnlyNotes.length ? `，另有 ${titleOnlyNotes.length} 条仅列标题` : ''}）`
+  const {
+    blocks: noteBlocks, scopeLine, stats: materialStats,
+  } = gatherScopeMaterials({
+    project, chapters, chapterId, notes,
+    titleOnlyNotice: '【未送入正文的笔记（仅标题，供判断是否需要；不要臆造其内容）】',
+    scopeLineOf: (total, sent, titled) => `（本节及下级小节共 ${total} 条笔记；受篇幅预算限制，已送入 ${sent} 条笔记${titled ? `，另有 ${titled} 条仅列标题` : ''}）`,
+  })
 
   const refs = allowedRefs || []
   const refBlock = refs.length
@@ -164,10 +187,7 @@ export function buildChapterPrompt({ project, chapters, chapterId, notes, files,
     system: isContinue ? CHAPTER_CONTINUE_SYSTEM : CHAPTER_SYSTEM,
     prompt,
     stats: {
-      notesTotal: linkedNotes.length,
-      notesSent,
-      notesTitledOnly: titleOnlyNotes.length,
-      scopeNodes: scope.length,
+      ...materialStats,
       inheritedRequirement: !!eff.inheritedFrom,
       planIncluded: !!planInfo,
       outlineIncluded: !!outlineText,

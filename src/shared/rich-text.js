@@ -750,6 +750,21 @@ export function richDocToPlainText(doc) {
   return richBlockPlainList(normalizeRichDoc(doc).content)
 }
 
+/**
+ * 章节节点的规划纯文本：优先 plan，plan 为空才读 planDoc（富文本转纯文本）。
+ * normalize 可选（如服务端上下文/检索传入 cleanText 清洗 \r / \0）；planDoc 损坏时返回 ''。
+ */
+export function planningPlainText(node, normalize) {
+  if (!node) return ''
+  const norm = typeof normalize === 'function' ? normalize : value => String(value || '')
+  const plan = norm(node.plan).trim()
+  if (plan) return plan
+  try {
+    if (node.planDoc) return norm(richDocToPlainText(node.planDoc)).trim()
+  } catch { /* ignore broken legacy planning doc */ }
+  return ''
+}
+
 /** 富文本 doc 的字数（与大纲 countWords 同口径：CJK 逐字 + 拉丁词）。 */
 export function richDocWordCount(doc) {
   const s = richDocToPlainText(doc)

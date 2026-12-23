@@ -1,5 +1,6 @@
 import { clip, oneLine, planningOf, findChapterIn } from './prompts-core.js'
 import { flattenOutline, numberingOf, nodeTitle, scopeNodes, effectiveRequirement, countWords } from './outline.js'
+import { extractLlmJsonObject } from './shared/llm-json.js'
 
 export const AUDIT_CATEGORY_LABELS = {
   evidence: '论证与证据',
@@ -52,13 +53,7 @@ const AUDIT_CATEGORY_ALIASES = {
  */
 export function parseAuditSuggestion(text, draft) {
   const src = String(draft || '')
-  let raw = String(text || '').trim()
-  raw = raw.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim()
-  const start = raw.indexOf('{')
-  const end = raw.lastIndexOf('}')
-  if (start < 0 || end <= start) throw new Error('模型返回的不是有效的 JSON 检查结果')
-  let json
-  try { json = JSON.parse(raw.slice(start, end + 1)) } catch { throw new Error('模型返回的检查结果不是有效的 JSON') }
+  const json = extractLlmJsonObject(text, '模型返回的不是有效的 JSON 检查结果', '模型返回的检查结果不是有效的 JSON')
   const arr = Array.isArray(json.issues) ? json.issues : Array.isArray(json.items) ? json.items : null
   if (!arr) throw new Error('模型返回的检查结果缺少 issues 列表')
   const out = []
@@ -154,13 +149,7 @@ export function buildRankPrompt({ project, chapters, chapter, notes }) {
 export function parseRankSuggestion(text, count) {
   const n = Number(count) || 0
   if (n <= 0) return []
-  let raw = String(text || '').trim()
-  raw = raw.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim()
-  const start = raw.indexOf('{')
-  const end = raw.lastIndexOf('}')
-  if (start < 0 || end <= start) throw new Error('模型返回的不是有效的 JSON 排序')
-  let json
-  try { json = JSON.parse(raw.slice(start, end + 1)) } catch { throw new Error('模型返回的排序不是有效的 JSON') }
+  const json = extractLlmJsonObject(text, '模型返回的不是有效的 JSON 排序', '模型返回的排序不是有效的 JSON')
   const arr = Array.isArray(json.order) ? json.order : Array.isArray(json.items) ? json.items : Array.isArray(json.ranking) ? json.ranking : null
   if (!arr) throw new Error('模型返回的排序缺少 order 列表')
   const out = []
@@ -256,13 +245,7 @@ export function buildInsightPrompt({ project, chapters, chapterId, notes, usedNo
 export function parseInsightSuggestion(text, count) {
   const n = Number(count) || 0
   if (n <= 0) return []
-  let raw = String(text || '').trim()
-  raw = raw.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim()
-  const start = raw.indexOf('{')
-  const end = raw.lastIndexOf('}')
-  if (start < 0 || end <= start) throw new Error('模型返回的不是有效的 JSON 核心观点')
-  let json
-  try { json = JSON.parse(raw.slice(start, end + 1)) } catch { throw new Error('模型返回的核心观点不是有效的 JSON') }
+  const json = extractLlmJsonObject(text, '模型返回的不是有效的 JSON 核心观点', '模型返回的核心观点不是有效的 JSON')
   const arr = Array.isArray(json.insights) ? json.insights : Array.isArray(json.items) ? json.items : Array.isArray(json.claims) ? json.claims : null
   if (!arr) throw new Error('模型返回的核心观点缺少 insights 列表')
   const out = []

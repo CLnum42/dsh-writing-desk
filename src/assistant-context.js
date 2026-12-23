@@ -11,10 +11,9 @@
  */
 import { createHash } from 'node:crypto'
 import { flattenOutline, findChapter, numberingOf, countWords, descendantIds, ancestorIds } from './outline.js'
-import { retrievalTokens, RETRIEVAL_CHUNK_CHARS } from './assistant-retrieval.js'
+import { retrievalTokens, RETRIEVAL_CHUNK_CHARS, refProfileOf } from './assistant-retrieval.js'
 import { notePreviewText } from './util.js'
-import { creatorNames, refYear } from './citations.js'
-import { richDocToPlainText } from './shared/rich-text.js'
+import { planningPlainText } from './shared/rich-text.js'
 
 export const PROJECT_MAP_MAX_CHARS = 2000
 export const ASSISTANT_PINS_LIMIT = 20
@@ -35,25 +34,11 @@ const cleanLabel = (value, max = 300) => cleanText(value).replace(/\s+/g, ' ').t
 const fmtNum = n => String(Math.max(0, Math.round(Number(n) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 
 function planPlainOf(node) {
-  if (!node) return ''
-  const direct = cleanText(node.plan).trim()
-  if (direct) return direct
-  try {
-    if (node.planDoc) return cleanText(richDocToPlainText(node.planDoc)).trim()
-  } catch { /* 损坏的富文本规划不应影响地图 */ }
-  return ''
+  return planningPlainText(node, cleanText)
 }
 
 function refProfile(ref) {
-  const authors = creatorNames(ref).join(', ')
-  const title = cleanLabel(ref.title, 200) || '未命名文献'
-  const year = refYear(ref)
-  const where = cleanLabel(ref.publicationTitle || ref.publisher || ref.university || '', 120)
-  const abstract = cleanText(ref.abstractNote).trim()
-  return {
-    title,
-    text: [title, [authors, year, where].filter(Boolean).join(' · '), abstract ? `摘要：${abstract}` : ''].filter(Boolean).join('\n'),
-  }
+  return refProfileOf(ref, { titleMax: 200, whereMax: 120, collapse: true })
 }
 
 function noteKindOf(note) {

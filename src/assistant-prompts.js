@@ -33,6 +33,36 @@ export function adjacentChapterUnits(chapters, chapterId) {
 const NOTE_KIND_LABEL = { 'zotero-annotation': 'Zotero 批注', 'zotero-note': 'Zotero 笔记', 'file-block': '文件段落', 'ai-chat': 'AI 对话' }
 const noteKindLabel = kind => NOTE_KIND_LABEL[kind] || '笔记'
 
+/** 笔记检索 / 选中的命中 → 助手 sources 条目（问我的笔记、素材与笔记共用同一字段口径）。 */
+function assistantSourceEntries(hits) {
+  return (hits || []).map((hit, i) => {
+    const n = hit.note
+    const page = n.source && n.source.page ? ` · p.${n.source.page}` : ''
+    return {
+      index: i + 1,
+      id: n.id,
+      title: n.title || '未命名笔记',
+      kind: n.kind || 'local',
+      kindLabel: noteKindLabel(n.kind),
+      label: `[${i + 1}] ${n.title || '未命名笔记'}（${noteKindLabel(n.kind)}${page}）`,
+      snippet: hit.snippet || '',
+      score: hit.score || 0,
+    }
+  })
+}
+
+/** 助手历史（最近 8 条里除当前问题外的 7 条）与作者问题段，五类助手提示词共用。 */
+function pushAssistantHistory(parts, history) {
+  const hist = (Array.isArray(history) ? history : []).slice(-8, -1)
+  if (hist.length) {
+    parts.push(`【之前的对话（供衔接）】\n${hist.map(m => (m.role === 'user' ? '作者：' : '助手：') + clipText(m.content, 900)).join('\n')}`)
+  }
+}
+
+function pushAssistantQuestion(parts, question) {
+  parts.push(`【作者的问题】\n${String(question || '').trim()}`)
+}
+
 const CHAPTER_SYSTEM = `你是写作台里的写作助手，正陪着作者写「当前这一节」。回答用中文，具体、直接、可执行：先给判断，再给理由或改法；不写空泛的鼓励和套话。
 只依据下面提供的材料回答；材料里没有的事实、文献、引文就直说没有，不要编造。
 如果需要引用参考文献，只能引用「可引文献」里列出的文献，沿用 [[cite:文献键]] 的写法。
@@ -119,31 +149,15 @@ export function buildChapterAssistantPrompt({ project, chapters, chapterId, note
     pool = pool.filter(r => r && r.key && r.status !== 'missing').slice(0, 14)
     if (pool.length) parts.push(`【可引文献】\n${clipText(pool.map(r => briefRef(r, 120)).join('\n'), 3500)}`)
   }
-  const hist = (Array.isArray(history) ? history : []).slice(-8, -1)
-  if (hist.length) {
-    parts.push(`【之前的对话（供衔接）】\n${hist.map(m => (m.role === 'user' ? '作者：' : '助手：') + clipText(m.content, 900)).join('\n')}`)
-  }
-  parts.push(`【作者的问题】\n${String(question || '').trim()}`)
+  pushAssistantHistory(parts, history)
+  pushAssistantQuestion(parts, question)
   return { system: CHAPTER_SYSTEM, prompt: parts.join('\n\n') }
 }
 
 /** 组装「问我的笔记」提示词（导出的纯函数便于单测）。 */
 export function buildNotesAssistantPrompt({ project, notes, question, history }) {
   const ranked = rankNotesForQuery(notes, question, 6)
-  const sources = ranked.map((hit, i) => {
-    const n = hit.note
-    const page = n.source && n.source.page ? ` · p.${n.source.page}` : ''
-    return {
-      index: i + 1,
-      id: n.id,
-      title: n.title || '未命名笔记',
-      kind: n.kind || 'local',
-      kindLabel: noteKindLabel(n.kind),
-      label: `[${i + 1}] ${n.title || '未命名笔记'}（${noteKindLabel(n.kind)}${page}）`,
-      snippet: hit.snippet || '',
-      score: hit.score || 0,
-    }
-  })
+  const sources = assistantSourceEntries(ranked)
   const parts = []
   parts.push(`【项目】${project && (project.title || project.name) ? (project.title || project.name) : '未命名项目'}`)
   if (sources.length) {
@@ -157,11 +171,8 @@ export function buildNotesAssistantPrompt({ project, notes, question, history })
   } else {
     parts.push('【检索到的笔记与批注】\n（这个项目的笔记库目前是空的。）')
   }
-  const hist = (Array.isArray(history) ? history : []).slice(-8, -1)
-  if (hist.length) {
-    parts.push(`【之前的对话（供衔接）】\n${hist.map(m => (m.role === 'user' ? '作者：' : '助手：') + clipText(m.content, 900)).join('\n')}`)
-  }
-  parts.push(`【作者的问题】\n${String(question || '').trim()}`)
+  pushAssistantHistory(parts, history)
+  pushAssistantQuestion(parts, question)
   return { system: NOTES_SYSTEM, prompt: parts.join('\n\n'), sources }
 }
 
@@ -224,9 +235,8 @@ export function buildOutlineAssistantPrompt({ project, chapters, chapterId, note
   } else if ((notes || []).length) {
     parts.push(`【材料概况】项目内共 ${notes.length} 条笔记与批注。`)
   }
-  const hist = (Array.isArray(history) ? history : []).slice(-8, -1)
-  if (hist.length) parts.push(`【之前的对话（供衔接）】\n${hist.map(m => (m.role === 'user' ? '作者：' : '助手：') + clipText(m.content, 900)).join('\n')}`)
-  parts.push(`【作者的问题】\n${String(question || '').trim()}`)
+  pushAssistantHistory(parts, history)
+  pushAssistantQuestion(parts, question)
   return { system: OUTLINE_SYSTEM, prompt: parts.join('\n\n') }
 }
 
@@ -241,20 +251,7 @@ export function buildLibraryAssistantPrompt({ project, chapters, notes, question
   } else {
     chosen = rankNotesForQuery(all, question, 6)
   }
-  const sources = chosen.map((hit, i) => {
-    const n = hit.note
-    const page = n.source && n.source.page ? ` · p.${n.source.page}` : ''
-    return {
-      index: i + 1,
-      id: n.id,
-      title: n.title || '未命名笔记',
-      kind: n.kind || 'local',
-      kindLabel: noteKindLabel(n.kind),
-      label: `[${i + 1}] ${n.title || '未命名笔记'}（${noteKindLabel(n.kind)}${page}）`,
-      snippet: hit.snippet || '',
-      score: hit.score || 0,
-    }
-  })
+  const sources = assistantSourceEntries(chosen)
   const parts = []
   parts.push(`【项目】${project && (project.title || project.name) ? (project.title || project.name) : '未命名项目'}`)
   if ((chapters || []).length) parts.push(`【大纲】\n${clipText(outlineSkeleton(chapters, numberingOf(chapters)), 2500)}`)
@@ -268,9 +265,8 @@ export function buildLibraryAssistantPrompt({ project, chapters, notes, question
   } else {
     parts.push('【笔记与批注】\n（这个项目的笔记库目前是空的。）')
   }
-  const hist = (Array.isArray(history) ? history : []).slice(-8, -1)
-  if (hist.length) parts.push(`【之前的对话（供衔接）】\n${hist.map(m => (m.role === 'user' ? '作者：' : '助手：') + clipText(m.content, 900)).join('\n')}`)
-  parts.push(`【作者的问题】\n${String(question || '').trim()}`)
+  pushAssistantHistory(parts, history)
+  pushAssistantQuestion(parts, question)
   return { system: LIBRARY_SYSTEM, prompt: parts.join('\n\n'), sources }
 }
 
@@ -297,8 +293,7 @@ export function buildBodyAssistantPrompt({ project, chapters, question, history,
   } else {
     parts.push('【全稿正文】\n（作者已关闭发送全稿正文；本次只根据大纲与要求回答，不要引用或猜测具体正文措辞。）')
   }
-  const hist = (Array.isArray(history) ? history : []).slice(-8, -1)
-  if (hist.length) parts.push(`【之前的对话（供衔接）】\n${hist.map(m => (m.role === 'user' ? '作者：' : '助手：') + clipText(m.content, 900)).join('\n')}`)
-  parts.push(`【作者的问题】\n${String(question || '').trim()}`)
+  pushAssistantHistory(parts, history)
+  pushAssistantQuestion(parts, question)
   return { system: BODY_SYSTEM, prompt: parts.join('\n\n') }
 }

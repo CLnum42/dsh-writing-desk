@@ -2,6 +2,7 @@ import { clip, oneLine, planningOf } from './prompts-core.js'
 import { outlinePathEntries } from './prompts-planning.js'
 import { flattenOutline, scopeNodes, effectiveRequirement } from './outline.js'
 import { notePreviewText } from './util.js'
+import { extractLlmJsonObject, stripLlmCodeFence, tryParseLlmJsonObject } from './shared/llm-json.js'
 
 const NOTE_LINK_SYSTEM = `你是一位严谨的学术资料整理助手。请根据项目大纲（章节标题、层级、规划、写作要求）和一条笔记的内容，判断这条笔记最适合挂到哪 1–3 个章节（章节材料关联，不是写入正文）。
 必须遵守以下规范：
@@ -38,13 +39,7 @@ export function parseNoteLinkSuggestions(text, { chapters, alreadyLinkedIds }) {
   const entries = outlinePathEntries(chapters || [])
   const byId = new Map(entries.map(x => [x.node.id, x]))
   const linked = new Set((alreadyLinkedIds || []).map(String))
-  let raw = String(text || '').trim()
-  raw = raw.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim()
-  const start = raw.indexOf('{')
-  const end = raw.lastIndexOf('}')
-  if (start < 0 || end <= start) throw new Error('模型返回的不是有效的 JSON 挂接建议')
-  let json
-  try { json = JSON.parse(raw.slice(start, end + 1)) } catch { throw new Error('模型返回的挂接建议不是有效的 JSON') }
+  const json = extractLlmJsonObject(text, '模型返回的不是有效的 JSON 挂接建议', '模型返回的挂接建议不是有效的 JSON')
   const arr = Array.isArray(json.suggestions) ? json.suggestions : Array.isArray(json.items) ? json.items : Array.isArray(json.chapters) ? json.chapters : null
   if (!arr) throw new Error('模型返回的挂接建议缺少 suggestions 列表')
   const out = []
@@ -92,17 +87,10 @@ export function buildKeypointsPrompt({ project, note }) {
 }
 
 export function parseNoteKeypoints(raw) {
-  let text = String(raw || '').trim()
-  text = text.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim()
+  const text = stripLlmCodeFence(raw, 'json')
   let arr = null
-  const start = text.indexOf('{')
-  const end = text.lastIndexOf('}')
-  if (start >= 0 && end > start) {
-    try {
-      const json = JSON.parse(text.slice(start, end + 1))
-      arr = Array.isArray(json.points) ? json.points : Array.isArray(json.keyPoints) ? json.keyPoints : Array.isArray(json.items) ? json.items : null
-    } catch { /* fall through to line parsing */ }
-  }
+  const json = tryParseLlmJsonObject(text)
+  if (json) arr = Array.isArray(json.points) ? json.points : Array.isArray(json.keyPoints) ? json.keyPoints : Array.isArray(json.items) ? json.items : null
   if (!arr) arr = text.split(/\r?\n/)
   const out = []
   const seen = new Set()
@@ -159,13 +147,7 @@ export function parseClassifySuggestions(raw, { chapters, notes }) {
   const entries = outlinePathEntries(chapters || [])
   const chapById = new Map(entries.map(x => [x.node.id, x]))
   const noteById = new Map((notes || []).map(n => [n.id, n]))
-  let text = String(raw || '').trim()
-  text = text.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim()
-  const start = text.indexOf('{')
-  const end = text.lastIndexOf('}')
-  if (start < 0 || end <= start) throw new Error('模型返回的不是有效的 JSON 归类建议')
-  let json
-  try { json = JSON.parse(text.slice(start, end + 1)) } catch { throw new Error('模型返回的归类建议不是有效的 JSON') }
+  const json = extractLlmJsonObject(raw, '模型返回的不是有效的 JSON 归类建议', '模型返回的归类建议不是有效的 JSON')
   let items = Array.isArray(json.suggestions) ? json.suggestions : Array.isArray(json.items) ? json.items : null
   if (!items && Array.isArray(json.groups)) {
     items = []
@@ -217,21 +199,16 @@ export function buildReadingSummaryPrompt({ project, annotations }) {
 }
 
 export function parseReadingSummary(raw) {
-  let text = String(raw || '').trim()
-  text = text.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim()
-  const start = text.indexOf('{')
-  const end = text.lastIndexOf('}')
+  const text = stripLlmCodeFence(raw, 'json')
   let title = ''
   let content = ''
-  if (start >= 0 && end > start) {
-    try {
-      const json = JSON.parse(text.slice(start, end + 1))
-      title = String(json.title || '').replace(/^[\s"'“”‘’「」]+|[\s"'“”‘’「」]+$/g, '').replace(/\s+/g, ' ').trim()
-      content = String(json.content || json.markdown || '').trim()
-    } catch { /* fallback below */ }
+  const json = tryParseLlmJsonObject(text)
+  if (json) {
+    title = String(json.title || '').replace(/^[\s"'“”‘’「」]+|[\s"'“”‘’「」]+$/g, '').replace(/\s+/g, ' ').trim()
+    content = String(json.content || json.markdown || '').trim()
   }
   if (!content) {
-    const plain = text.replace(/^```(?:markdown|md)?\s*/i, '').replace(/```\s*$/i, '').trim()
+    const plain = stripLlmCodeFence(text, 'markdown')
     if (plain.startsWith('{')) throw new Error('模型返回的阅读小结不是有效的 JSON')
     content = plain
   }
@@ -275,14 +252,8 @@ export function buildProjectMetaPrompt({ project, corpus, kind = 'both', constra
 
 /** 清洗模型返回的摘要 / 关键词：去除 Markdown 围栏、引号、编号，按个数与长度约束裁剪。 */
 export function parseProjectMetaResult(raw, { kind = 'both', maxKeywords = 6, maxAbstract = 1200 } = {}) {
-  let text = String(raw || '').trim()
-  text = text.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim()
-  let obj = null
-  const start = text.indexOf('{')
-  const end = text.lastIndexOf('}')
-  if (start >= 0 && end > start) {
-    try { obj = JSON.parse(text.slice(start, end + 1)) } catch { obj = null }
-  }
+  const text = stripLlmCodeFence(raw, 'json')
+  const obj = tryParseLlmJsonObject(text)
   let abstract = ''
   let keywords = []
   if (obj && typeof obj === 'object') {

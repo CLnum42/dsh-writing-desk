@@ -124,27 +124,16 @@
     }
 
     function assistantV2PlanText(node) {
-      const plan = String(node && node.plan || '').trim()
-      if (plan) return plan
-      try { if (node && node.planDoc) return richDocToPlainText(node.planDoc).trim() } catch { /* ignore broken plan doc */ }
-      return ''
+      return planningPlainText(node)
     }
 
-    /** 与 src/assistant-writeback.js reviewBaseFingerprint 同一公式；用于显示 / 保存过期基线。 */
+    /** 与 src/assistant-writeback.js reviewBaseFingerprint 同一公式（共享 reviewFingerprint）；用于显示 / 保存过期基线。 */
     function assistantV2ReviewFingerprint(kind, chapterId) {
-      const flat = flattenOutline(S.data.outline || [])
       if (kind === 'section_audit') {
         const hit = assistantV2ChapterHit(chapterId)
         return hit ? chapterHash(hit.node) : ''
       }
-      if (kind === 'outline_audit') {
-        return draftFingerprint(JSON.stringify(flat.map(({ node }) => [
-          node.id, node.title || '', node.requirement || '', Number(node.targetWords) || 0,
-          node.plan || '', Array.isArray(node.noteIds) ? node.noteIds : [], Array.isArray(node.fileIds) ? node.fileIds : [],
-        ])))
-      }
-      if (kind === 'manuscript_audit') return draftFingerprint(JSON.stringify(flat.map(({ node }) => [node.id, node.draft || ''])))
-      return ''
+      return reviewFingerprint(kind, S.data.outline || [])
     }
 
     function assistantV2ReviewItems(kind, issues, chapterId) {

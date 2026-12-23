@@ -111,6 +111,9 @@ function check(name, cond, extra) {
       && clipped.prompt.includes('【当前章节】') && clipped.prompt.includes('关掉参考'))
   const hist = buildChapterAssistantPrompt({ project, chapters, chapterId: 'c1', notes, refs, include: {}, selectedText: '', question: '追问', history: [{ role: 'user', content: '上一个问题' }, { role: 'assistant', content: '上一个回答' }, { role: 'user', content: '追问' }] })
   check('多轮对话：之前的问题与回答进入提示词', hist.prompt.includes('【之前的对话') && hist.prompt.includes('作者：上一个问题') && hist.prompt.includes('助手：上一个回答'))
+  check('多轮对话：历史段 / 作者问题段格式与顺序保持现状（批次 R2 拼接去重）',
+    hist.prompt.includes('【之前的对话（供衔接）】\n作者：上一个问题\n助手：上一个回答') && hist.prompt.includes('【作者的问题】\n追问')
+      && hist.prompt.indexOf('【之前的对话（供衔接）】') < hist.prompt.indexOf('【作者的问题】'))
   // #16 相邻小节：按全书展开顺序取上一节 / 下一节（偏序兄弟 / 相邻单元），供衔接检查
   const adjC1 = adjacentChapterUnits(chapters, 'c1')
   const adjC1a = adjacentChapterUnits(chapters, 'c1a')
@@ -133,6 +136,15 @@ function check(name, cond, extra) {
       && notesBuilt.prompt.includes('[1] ') && notesBuilt.prompt.includes('【作者的问题】\n霍克思的笔记说了什么'), JSON.stringify(notesBuilt.sources))
   const notesLabel = buildNotesAssistantPrompt({ project, notes, question: '批注', history: [] })
   check('来源标签区分 Zotero 批注', notesLabel.sources.some(s => s.kindLabel === 'Zotero 批注'), JSON.stringify(notesLabel.sources))
+  check('助手 sources 字段集 / 顺序保持现状（批次 R2 构造去重）',
+    Object.keys(notesBuilt.sources[0]).join(',') === 'index,id,title,kind,kindLabel,label,snippet,score', Object.keys(notesBuilt.sources[0]).join(','))
+  const libBuilt = buildLibraryAssistantPrompt({ project, chapters, notes, question: '怎么写', history: [], selectedNoteIds: [notes[0].id] })
+  check('素材与笔记提示词：sources 字段口径与问我的笔记一致、历史可进入',
+    libBuilt.sources.length === 1 && Object.keys(libBuilt.sources[0]).join(',') === 'index,id,title,kind,kindLabel,label,snippet,score'
+      && libBuilt.prompt.includes('【作者的问题】\n怎么写'), JSON.stringify(Object.keys(libBuilt.sources[0] || {})))
+  const libHist = buildLibraryAssistantPrompt({ project, chapters, notes, question: '追问', history: [{ role: 'user', content: '上一问' }, { role: 'assistant', content: '上一答' }, { role: 'user', content: '追问' }], selectedNoteIds: [] })
+  check('素材与笔记提示词：历史 + 问题段格式保持现状',
+    libHist.prompt.includes('【之前的对话（供衔接）】\n作者：上一问\n助手：上一答') && libHist.prompt.includes('【作者的问题】\n追问'))
 }
 
 /* ── 2. HTTP SSE 集成 ── */

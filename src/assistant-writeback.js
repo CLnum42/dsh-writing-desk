@@ -6,8 +6,9 @@
  * - 不调用模型、不写盘；路由层在 withProject 里统一预检、快照、写入。
  */
 import { HttpError } from './http.js'
-import { draftFingerprint, findChapter, flattenOutline } from './outline.js'
-import { markdownToRichDoc, normalizeRichDoc, richDocToPlainText } from './shared/rich-text.js'
+import { draftFingerprint, findChapter } from './outline.js'
+import { buildTextAnchorValue, reviewFingerprint } from './shared/outline-core.js'
+import { markdownToRichDoc, normalizeRichDoc, planningPlainText, richDocToPlainText } from './shared/rich-text.js'
 
 export const WRITEBACK_CONTEXT_CHARS = 60
 
@@ -18,49 +19,23 @@ function fail(code, message, status = 409) {
 }
 
 export function planningTextOf(node) {
-  const plan = String(node && node.plan || '').trim()
-  if (plan) return plan
-  try {
-    if (node && node.planDoc) return richDocToPlainText(node.planDoc).trim()
-  } catch { /* ignore broken legacy planning doc */ }
-  return ''
+  return planningPlainText(node)
 }
 
 /** 审阅报告的过期基线：客户端生成报告时用同一公式存到 artifact.base.fingerprint。 */
 export function reviewBaseFingerprint(kind, chapters, chapterId = '') {
-  const flat = flattenOutline(chapters)
-  if (kind === 'section_audit') {
-    const hit = findChapter(chapters, chapterId)
-    return hit ? draftFingerprint(String(hit.node.draft || '')) : ''
-  }
-  if (kind === 'outline_audit') {
-    return draftFingerprint(JSON.stringify(flat.map(({ node }) => [
-      node.id, node.title || '', node.requirement || '', Number(node.targetWords) || 0,
-      node.plan || '', Array.isArray(node.noteIds) ? node.noteIds : [], Array.isArray(node.fileIds) ? node.fileIds : [],
-    ])))
-  }
-  if (kind === 'manuscript_audit') {
-    return draftFingerprint(JSON.stringify(flat.map(({ node }) => [node.id, node.draft || ''])))
-  }
-  return ''
+  return reviewFingerprint(kind, chapters, chapterId)
 }
 
 /** 只用 exact offset 找句，不调用全局 indexOf 把重复原句当成第一处。 */
 export function buildTextAnchor(draft, start, end) {
+  const anchor = buildTextAnchorValue(draft, start, end)
+  if (anchor) return anchor
   const text = String(draft || '')
   const s = Number(start)
   const e = Number(end)
   if (!Number.isInteger(s) || !Number.isInteger(e) || s < 0 || e <= s || e > text.length) throw fail('ASSISTANT_ANCHOR_INVALID', '修改锚点范围无效', 400)
-  const quote = text.slice(s, e)
-  if (!quote.trim()) throw fail('ASSISTANT_ANCHOR_INVALID', '修改锚点原句为空', 400)
-  let occurrence = 0
-  for (let i = text.indexOf(quote); i >= 0 && i < s; i = text.indexOf(quote, i + 1)) occurrence++
-  return {
-    start: s, end: e, quote, quoteHash: draftFingerprint(quote), occurrence,
-    contextBefore: text.slice(Math.max(0, s - WRITEBACK_CONTEXT_CHARS), s),
-    contextAfter: text.slice(e, e + WRITEBACK_CONTEXT_CHARS),
-    baseHash: draftFingerprint(text),
-  }
+  throw fail('ASSISTANT_ANCHOR_INVALID', '修改锚点原句为空', 400)
 }
 
 function occurrencesStartAt(draft, quote, occurrence, expectedStart) {

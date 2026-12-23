@@ -2331,7 +2331,50 @@ console.log('zotero import unit ok')
   if (fatBuilt.stats.notesTotal !== 9 || fatBuilt.stats.notesSent !== 6 || fatBuilt.stats.notesTitledOnly !== 3) throw new Error('预算裁剪统计不符：' + JSON.stringify(fatBuilt.stats))
   if (!fatBuilt.prompt.includes('【未送入正文的笔记') || !fatBuilt.prompt.includes('- 长笔记7') || !fatBuilt.prompt.includes('- 长笔记9')) throw new Error('超出预算的笔记应只列标题：' + fatBuilt.prompt.slice(-600))
   if (fatBuilt.prompt.includes('【笔记：长笔记7')) throw new Error('超出预算的笔记不应带正文')
+  // 批次 R2：章节 / 规划两套材料文案必须保持各自现状（S1 共用 gatherScopeMaterials 后不得串文案）
+  if (!fatBuilt.prompt.includes('【未送入正文的笔记（仅标题，供判断是否需要；不要臆造其内容）】') || !fatBuilt.prompt.includes('（本节及下级小节共 9 条笔记；受篇幅预算限制，已送入 6 条笔记，另有 3 条仅列标题）')) throw new Error('章节生成超出预算的文案变了：' + fatBuilt.prompt.slice(-700))
+  const { buildPlanPrompt } = await import('../src/prompts.js')
+  const fatPlan = buildPlanPrompt({ project: { name: '测试' }, chapters: fatChapters, chapterId: 'c1', notes: fat, allowedRefs: [] })
+  if (!fatPlan.prompt.includes('【未送入正文的笔记（仅标题，不要臆造内容）】') || !fatPlan.prompt.includes('（本节及下级共 9 条笔记；已送入 6 条笔记，另有 3 条仅列标题）')) throw new Error('规划生成超出预算的文案变了：' + fatPlan.prompt.slice(-700))
+  if (fatPlan.stats.notesTotal !== 9 || fatPlan.stats.notesSent !== 6 || fatPlan.stats.notesTitledOnly !== 3 || fatPlan.stats.scopeNodes !== 1) throw new Error('规划生成上下文统计不符：' + JSON.stringify(fatPlan.stats))
   console.log('material scope unit ok')
+}
+
+// 批次 R2：共享 LLM JSON 抽取与代码围栏剥离（S23）
+{
+  const { stripLlmCodeFence, extractLlmJsonObject, tryParseLlmJsonObject } = await import('../src/shared/llm-json.js')
+  if (stripLlmCodeFence('```json\n{"a":1}\n```') !== '{"a":1}') throw new Error('stripLlmCodeFence json 失败')
+  if (stripLlmCodeFence('```\n{"a":1}\n```') !== '{"a":1}') throw new Error('stripLlmCodeFence 无语言标记失败')
+  if (stripLlmCodeFence('```markdown\n# 标题\n```', 'markdown') !== '# 标题') throw new Error('stripLlmCodeFence markdown 失败')
+  if (stripLlmCodeFence('```JSON\n{"a":1}\n```', 'json') !== '{"a":1}') throw new Error('stripLlmCodeFence 大小写失败')
+  const got = extractLlmJsonObject('说明文字\n```json\n{"a":1,"b":"x"}\n```\n结尾说明', 'NO_JSON', 'BAD_JSON')
+  if (got.a !== 1 || got.b !== 'x') throw new Error('extractLlmJsonObject 未在围栏/噪声文本中取到对象')
+  let msg = ''
+  try { extractLlmJsonObject('没有花括号', 'NO_JSON', 'BAD_JSON') } catch (e) { msg = e.message }
+  if (msg !== 'NO_JSON') throw new Error('extractLlmJsonObject 缺失对象文案不符：' + msg)
+  msg = ''
+  try { extractLlmJsonObject('{bad}', 'NO_JSON', 'BAD_JSON') } catch (e) { msg = e.message }
+  if (msg !== 'BAD_JSON') throw new Error('extractLlmJsonObject 非法 JSON 文案不符：' + msg)
+  if (tryParseLlmJsonObject('前言 {bad} 后记') !== null) throw new Error('tryParseLlmJsonObject 遇非法 JSON 应返回 null')
+  const tolerant = tryParseLlmJsonObject('```json\n[1] 前言 {"ok":true}\n```')
+  if (!tolerant || tolerant.ok !== true) throw new Error('tryParseLlmJsonObject 应容错解析对象')
+  // 各严格解析入口的错误文案逐条锁定（模型输出无花括号时）
+  const { parseAuditSuggestion, parseRankSuggestion, parseInsightSuggestion, parseNoteLinkSuggestions, parseClassifySuggestions, parseOutlineAuditSuggestion, parseManuscriptIssues } = await import('../src/prompts.js')
+  const cases = [
+    ['audit', () => parseAuditSuggestion('无', ''), '模型返回的不是有效的 JSON 检查结果'],
+    ['rank', () => parseRankSuggestion('无', 1), '模型返回的不是有效的 JSON 排序'],
+    ['insight', () => parseInsightSuggestion('无', 1), '模型返回的不是有效的 JSON 核心观点'],
+    ['outlineAudit', () => parseOutlineAuditSuggestion('无', { chapters: [], notes: [] }), '模型返回的不是有效的 JSON 检查结果'],
+    ['manuscript', () => parseManuscriptIssues('无', { chapters: [] }), '模型返回的不是有效的 JSON 统稿结果'],
+    ['noteLink', () => parseNoteLinkSuggestions('无', { chapters: [] }), '模型返回的不是有效的 JSON 挂接建议'],
+    ['classify', () => parseClassifySuggestions('无', { chapters: [], notes: [] }), '模型返回的不是有效的 JSON 归类建议'],
+  ]
+  for (const [name, fn, want] of cases) {
+    let gotMsg = ''
+    try { fn() } catch (e) { gotMsg = e.message }
+    if (gotMsg !== want) throw new Error('JSON 解析错误文案不符（' + name + '）：' + gotMsg)
+  }
+  console.log('shared llm-json unit ok')
 }
 }
 

@@ -133,6 +133,54 @@ export function draftFingerprint(text) {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36)
 }
 
+/**
+ * 审阅报告的过期基线（服务端 assistant-writeback 与客户端助手工作区共用同一公式）：
+ *   section_audit   → 本章草稿指纹（客户端可传 hashOf 走带缓存的章节指纹）；
+ *   outline_audit   → 大纲结构字段数组的指纹；
+ *   manuscript_audit → 各章 id + 草稿的指纹。
+ * hashOf 仅在 section_audit 分支生效，缺省用 draftFingerprint(String(draft || ''))。
+ */
+export function reviewFingerprint(kind, chapters, chapterId = '', hashOf = null) {
+  const flat = flattenOutline(chapters)
+  if (kind === 'section_audit') {
+    const hit = findChapter(chapters, chapterId)
+    if (!hit) return ''
+    return typeof hashOf === 'function' ? hashOf(hit.node) : draftFingerprint(String(hit.node.draft || ''))
+  }
+  if (kind === 'outline_audit') {
+    return draftFingerprint(JSON.stringify(flat.map(({ node }) => [
+      node.id, node.title || '', node.requirement || '', Number(node.targetWords) || 0,
+      node.plan || '', Array.isArray(node.noteIds) ? node.noteIds : [], Array.isArray(node.fileIds) ? node.fileIds : [],
+    ])))
+  }
+  if (kind === 'manuscript_audit') {
+    return draftFingerprint(JSON.stringify(flat.map(({ node }) => [node.id, node.draft || ''])))
+  }
+  return ''
+}
+
+/**
+ * 修改提案的文本锚点（服务端写回校验与客户端提案生成共用，上下文固定取前后 60 字）。
+ * 范围无效或原句为空白时返回 null，由调用方决定抛错（服务端 400）还是忽略（客户端）。
+ */
+export function buildTextAnchorValue(draft, start, end, contextChars = 60) {
+  const text = String(draft || '')
+  const s = Number(start)
+  const e = Number(end)
+  if (!Number.isInteger(s) || !Number.isInteger(e) || s < 0 || e <= s || e > text.length) return null
+  const quote = text.slice(s, e)
+  if (!quote.trim()) return null
+  let occurrence = 0
+  for (let i = text.indexOf(quote); i >= 0 && i < s; i = text.indexOf(quote, i + 1)) occurrence++
+  const ctx = Math.max(0, Number(contextChars) || 0)
+  return {
+    start: s, end: e, quote, quoteHash: draftFingerprint(quote), occurrence,
+    contextBefore: text.slice(Math.max(0, s - ctx), s),
+    contextAfter: text.slice(e, e + ctx),
+    baseHash: draftFingerprint(text),
+  }
+}
+
 /* ── 三级大纲语义（《四段工作流改版设计稿》§8.1） ──
    层级上限与编号都是**派生**的：不落盘、不迁移，所以拖拽重排后编号自动重算，
    深度超过上限的旧数据原样保留、照常显示。服务端不强制上限（兼容旧数据），

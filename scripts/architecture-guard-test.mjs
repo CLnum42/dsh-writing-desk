@@ -142,7 +142,6 @@ const DEAD_EXPORT_BASELINE = {
   'src/note-order.js': ['NOTE_ORDER_COLUMNS_MAX', 'NOTE_ORDER_ITEMS_MAX', 'NOTE_RANK_REASON_MAX'],
   'src/note-rank.js': ['columnNotesOf'],
   'src/outline.js': ['makeChapter'],
-  'src/prompts-planning.js': ['gatherScopeMaterials'],
   'src/shared/assistant-format.js': ['assistantNotePlain', 'assistantNoteSnippet', 'assistantQueryTokens'],
   'src/shared/citations-format.js': ['collectCommentCitationAttrs', 'formatCommentCitationItem'],
   'src/shared/ref-override.js': ['overrideCreatorLine', 'parseOverrideTags', 'refCreatorTypeLabel'],

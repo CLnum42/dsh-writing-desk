@@ -60,17 +60,7 @@
     }
 
     function assistantV2TextAnchor(draft, start, end) {
-      const s = Number(start), e = Number(end)
-      if (!Number.isInteger(s) || !Number.isInteger(e) || s < 0 || e <= s || e > draft.length) return null
-      const quote = draft.slice(s, e)
-      if (!quote.trim()) return null
-      let occurrence = 0
-      for (let pos = draft.indexOf(quote); pos >= 0 && pos < s; pos = draft.indexOf(quote, pos + 1)) occurrence++
-      return {
-        start: s, end: e, quote, quoteHash: draftFingerprint(quote), occurrence,
-        contextBefore: draft.slice(Math.max(0, s - 60), s), contextAfter: draft.slice(e, e + 60),
-        baseHash: draftFingerprint(draft),
-      }
+      return buildTextAnchorValue(draft, start, end)
     }
 
     async function assistantV2MakeRevisionProposal(art, issueIndex) {
