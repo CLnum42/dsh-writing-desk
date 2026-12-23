@@ -4,7 +4,8 @@
 //   3) 服务端/共享导出：未在别处引用的导出必须登记在基线里，基线也不许留过期项；
 //   4) src/shared 是叶子层：不 import / re-export，不碰 node:* / window / document / process.env；
 //   5) 体量红线：服务端模块 ≤500 行（store.js ≤600）、客户端非样式文件 ≤600 行、editor/index.js ≤1000 行；
-//   6) src/api 路由处理器不直接导入 node:fs / node:fs/promises / node:child_process（文件访问走 store 或领域服务）。
+//   6) src/api 路由处理器不直接导入 node:fs / node:fs/promises / node:child_process（文件访问走 store 或领域服务）；
+//   7) src/api 路由处理器单个方法 ≤60 行（体量大的业务下沉到领域服务模块）。
 //
 // 运行：node scripts/architecture-guard-test.mjs
 import fs from 'node:fs'
@@ -236,6 +237,28 @@ const DEAD_EXPORT_BASELINE = {
     if (forbidden.test(raw)) offenders.push(`src/api/${name}`)
   }
   check('src/api 路由处理器不导入 node:fs / node:child_process', offenders.length === 0, offenders.join('\n     '))
+}
+
+/* ───────── 7) api 路由处理器单个方法 ≤60 行 ───────── */
+{
+  const apiDir = path.join(root, 'src', 'api')
+  const offenders = []
+  let count = 0
+  for (const name of fs.readdirSync(apiDir).filter(n => n.endsWith('.js')).sort()) {
+    const lines = fs.readFileSync(path.join(apiDir, name), 'utf8').split('\n')
+    for (let i = 0; i < lines.length; i++) {
+      const m = lines[i].match(/^    (?:async\s+)?([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*\{$/)
+      if (!m) continue
+      let j = i + 1
+      while (j < lines.length && !/^    \}[,;]?\s*$/.test(lines[j])) j++
+      if (j >= lines.length) { offenders.push(`src/api/${name}:${i + 1} ${m[1]}（找不到闭合行）`); continue }
+      count++
+      const len = j - i + 1
+      if (len > 60) offenders.push(`src/api/${name}:${i + 1} ${m[1]}（${len} 行）`)
+    }
+  }
+  check('src/api 路由处理器单方法 ≤60 行', offenders.length === 0, offenders.join('\n     '))
+  check('src/api 处理器扫描覆盖全部方法（≥100 个）', count >= 100, `只扫到 ${count} 个`)
 }
 
 if (fails > 0) {
