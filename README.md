@@ -228,6 +228,7 @@ npm test                          # 构建并运行全部测试（最后运行 h
 | `omml-test.mjs` | Word 原生公式：LaTeX → OMML 常见结构、数学扫描跳过代码 / 转义美元、DOCX 行内 / 块级 OMML、粗体内公式、OMML → LaTeX 回读、原始 TeX 恢复、修改公式不被覆盖、无效 LaTeX 回退与失败计数 |
 | `markdown-chat-test.mjs` | 助手回答 Markdown 轻渲染器（`src/shared/markdown-lite.js`）：HTML 转义、标题降级、粗体 / 斜体 / 行内代码 / 链接、列表 / 任务清单、引用块、表格、代码块、`[R#]` / `[M#]` 引用占位与 XSS 防护（26 项）。 |
 | `ai-tasks-test.mjs` / `zotero-incremental-test.mjs` / `git-restore-test.mjs` | AI 任务记录（规范化 / 截断 / 200 条与 120 万字符预算 / 作用域 / 成功·失败·中止上下文）、Zotero 本机 API 增量（版本游标 / 无改动快路径 / 相关改动回退全量 / 双游标）、GitHub 一键 clone 覆盖恢复（校验 / 整目录换入 / 旧数据保留 / 恢复后续同步）；host-test 覆盖 AI 任务接口与 `/git/restore` 路由。 |
+| `llm-test.mjs` | LLM 适配层（`src/llm.js`，假 llm 服务）：`streamText` 增量拼接与 `onDelta` 顺序、请求参数透传、finish error 抛错并记任务失败（保留部分回复）、外部 signal 中止不误报与 AbortError 记 aborted、缺模型 400 / 缺服务 503；`listModelChoices` 归一化去重与单 provider 失败隔离 |
 | `assistant-workspace-test.mjs` | 项目级 AI 工作区纯函数：会话生命周期、三种对象快照不串、ContextRef / 摘录哈希 / omitted 状态、成果状态机、白名单与原型键净化、限额。`host-test` 覆盖工作区小粒度接口、baseRevision 冲突与损坏文件备份。 |
 | `assistant-context-test.mjs` | 上下文纯函数：项目地图拼装与 2000 字预算、多查询扩展、钉住解析与去重 / 失效丢弃、按 ID 读取材料的 kind 校验与各类限额 / 截断 / 丢弃、`wd-need` 申请解析（≤3 条、问题 ≤300 字、未知 kind / 无效 ID 过滤）。 |
 | `read-requests-test.mjs` | 延伸阅读：`extractReadRequests` 从回答拆出 `wd-need` 代码块并清理展示文本；`/assistant/read` 回执预算、`PATCH .../messages/:mid` 的 `readState` 流转与 409 冲突；续读只送新读到的参考。 |
