@@ -4,9 +4,10 @@
  * 不拦截，继续交给 ProseMirror 默认路径和 clipboardPlugin 处理引用/注释。
  */
 import { DOMParser as PMDOMParser, Fragment, Slice } from 'prosemirror-model'
-import { Plugin, Selection, TextSelection } from 'prosemirror-state'
+import { Plugin, Selection } from 'prosemirror-state'
 import { isInTable, TableMap, selectedRect } from 'prosemirror-tables'
 import { richSchema } from './schema.js'
+import { caretAfterBlock } from './tables.js'
 import { normalizeRichDoc, markdownToRichDoc, richSafeHref } from '../shared/rich-text.js'
 import { parsePastedPlainText, normalizePasteText } from '../shared/paste-format.js'
 
@@ -522,35 +523,6 @@ function htmlHasOnlyImages(html) {
 function htmlHasMeaningfulStructure(html) {
   if (!html) return false
   return /<(table|ul|ol|li|h[1-6]|blockquote|pre|strong|b|em|i|a|p|div)\b/i.test(html)
-}
-
-function caretAfterBlock(tr, pos) {
-  try {
-    const doc = tr.doc
-    const max = doc.content.size
-    const p = Math.max(0, Math.min(pos, max))
-    const next = p < max ? doc.nodeAt(p) : null
-    if (!next) {
-      tr.insert(p, richSchema.nodes.paragraph.create())
-      return TextSelection.create(tr.doc, p + 1)
-    }
-    if (next.isTextblock) return TextSelection.create(tr.doc, p + 1)
-    if (next.isAtom || next.isLeaf) {
-      tr.insert(p, richSchema.nodes.paragraph.create())
-      return TextSelection.create(tr.doc, p + 1)
-    }
-    let inner = -1
-    next.descendants((child, rel) => {
-      if (inner >= 0) return false
-      if (child.isTextblock) { inner = p + 1 + rel + 1; return false }
-      return true
-    })
-    if (inner >= 0 && inner <= tr.doc.content.size) {
-      try { return TextSelection.create(tr.doc, inner) } catch { /* ignore */ }
-    }
-    tr.insert(p, richSchema.nodes.paragraph.create())
-    return TextSelection.create(tr.doc, p + 1)
-  } catch { return null }
 }
 
 function newTableCaptionNode() {

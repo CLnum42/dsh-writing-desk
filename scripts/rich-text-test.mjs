@@ -2,6 +2,7 @@
 import {
   emptyRichDoc, normalizeRichDoc, richDocIsEmpty, richDocToMarkdown, richDocToPlainText,
   richDocWordCount, richDocFingerprint, richDocToDisplayHtml, markdownToRichDoc, richDocTableFills,
+  richSplitTableRow, richNormalizeHexFill,
   htmlToRichDoc, legacyContentToRichDoc, richSafeHref, richCitationKeysOfDoc, planRichCommentSync,
 } from '../src/shared/rich-text.js'
 import { resolveAllCommentCitations, commentDocOf, commentDocIsEmpty, commentCitationKeysOf, normalizeCommentDoc, formatCitationPreview, formatCitationLocator, formatCitationMarkersInText, citationMarkerParts, buildCitationRaw } from '../src/shared/citations-format.js'
@@ -177,6 +178,11 @@ check('循环结构不抛异常（深度保护）', survived)
   check('表格单元格内支持引用 / 脚注 / 交叉引用 / 行内公式 / 强调', cell.content.some(n => n.type === 'citation') && cell.content.some(n => n.type === 'comment_ref') && cell.content.some(n => n.type === 'xref') && cell.content.some(n => n.type === 'math_inline') && cell.content.some(n => Array.isArray(n.marks) && n.marks.some(m => m.type === 'strong')), JSON.stringify(cell))
   const cellOut = richDocToMarkdown(cellDoc)
   check('单元格内结构化行内节点随 Markdown 往返保留（标记内竖线转义不破列）', cellOut.includes('[[cite:K1]]') && cellOut.includes('[^2]') && cellOut.includes('[[xref:tbl_r\\|表 1]]') && cellOut.includes('$x^2$') && cellOut.includes('**重要**') && richDocToMarkdown(markdownToRichDoc(cellOut)) === cellOut, cellOut)
+  // R1：表格行拆分 / 底色归一化收口（rich-text / docx / docx-xml 共用）
+  const splitRow = richSplitTableRow('| 甲\\|乙 | [[xref:tbl_r|表 1]] | 丙 |')
+  check('richSplitTableRow：转义竖线还原、结构化标记内竖线不分列、首尾竖线去除', JSON.stringify(splitRow) === JSON.stringify(['甲|乙', '[[xref:tbl_r|表 1]]', '丙']), splitRow)
+  check('richSplitTableRow：空值与非字符串入参容错', JSON.stringify(richSplitTableRow(null)) === JSON.stringify(['']) && JSON.stringify(richSplitTableRow(123)) === JSON.stringify(['123']))
+  check('richNormalizeHexFill：3 / 6 / 8 位 hex 规整为大写 6 位，非法输入返回空串', richNormalizeHexFill('#abc') === 'AABBCC' && richNormalizeHexFill(' #ff0000 ') === 'FF0000' && richNormalizeHexFill('ff000080') === 'FF0000' && richNormalizeHexFill('zzz') === '')
 }
 
 // P7：注释结构化引用与上下文解析（完整引 / 同上·Ibid. / 前引短引）

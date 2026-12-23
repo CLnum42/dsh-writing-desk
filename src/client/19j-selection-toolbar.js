@@ -30,6 +30,16 @@
         && !(S.transient.preview && S.transient.preview.streaming)
     }
 
+    /** 文本面（textarea 回退）选区变化：同步 caret / sel，并刷新选区工具条。正文视图与论文视图共用。 */
+    function trackDraftSelection(chapterId, ta) {
+      const s = ta.selectionStart
+      const e = ta.selectionEnd
+      S.transient.caret = { chapterId, start: s, end: e }
+      if (e > s) S.transient.sel = { chapterId, start: s, end: e, text: ta.value.slice(s, e), draft: ta.value }
+      else S.transient.sel = null
+      updateReviseBtn()
+    }
+
     /** 选区变化 / 分区重绘之后调用：满足条件就显示（或就地重定位）工具条，否则收起。 */
     function updateReviseBtn() {
       if (!rootEl || disposed || !selToolbarOk()) { closeSelToolbar(); return }

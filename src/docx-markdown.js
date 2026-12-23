@@ -1,6 +1,7 @@
 import { flattenOutline } from './outline.js'
 import { createAcademicContext, transformAcademicMarkdown, markdownNotesSection } from './academic.js'
 import { normalizeStyleProfile, layoutTokens } from './shared/style-profiles.js'
+import { richSplitTableRow } from './shared/rich-text.js'
 
 /* ───────────────────────── Markdown 构建 ───────────────────────── */
 
@@ -68,26 +69,6 @@ export function parseInline(text) {
   }
   if (last < src.length) runs.push({ text: src.slice(last) })
   return runs.length ? runs : [{ text: src }]
-}
-
-/** 拆分 pipe 表格行：`\|` 还原为字面竖线，`[[...]]` 结构化标记内部的 `|` 不作列分隔。 */
-function splitPipeRow(ln) {
-  let s = String(ln || '').trim()
-  if (s.startsWith('|')) s = s.slice(1)
-  if (s.endsWith('|')) s = s.slice(0, -1)
-  const out = []
-  let cur = ''
-  let depth = 0
-  for (let i = 0; i < s.length; i++) {
-    const ch = s[i]
-    if (ch === '\\' && s[i + 1] === '|') { cur += '|'; i++; continue }
-    if (ch === '[' && s[i + 1] === '[') { depth++; cur += '[['; i++; continue }
-    if (depth > 0 && ch === ']' && s[i + 1] === ']') { depth--; cur += ']]'; i++; continue }
-    if (ch === '|' && depth === 0) { out.push(cur.trim()); cur = ''; continue }
-    cur += ch
-  }
-  out.push(cur.trim())
-  return out
 }
 
 /** Parse block markdown into a simple block list for DOCX rendering. */
@@ -158,7 +139,7 @@ export function parseBlocks(markdown) {
     // pipe 表格：当前行以 | 开头且下一行是 | --- | 分隔行时收集表格
     if (/^\s*\|.*\|\s*$/.test(line) && i + 1 < lines.length && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1]) && lines[i + 1].includes('-')) {
       flush()
-      const splitRow = ln => splitPipeRow(ln)
+      const splitRow = ln => richSplitTableRow(ln)
       const rows = [splitRow(line)]
       i += 2
       while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) { rows.push(splitRow(lines[i])); i++ }

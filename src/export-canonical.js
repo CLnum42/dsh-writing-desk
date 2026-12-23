@@ -2,22 +2,17 @@ import { sha256, figureCanonical, tableCanonical } from './export-meta.js'
 import { flattenOutline } from './outline.js'
 import { createAcademicContext, transformAcademicMarkdown } from './academic.js'
 
-function matchFigureCaption(line) {
-  const t = String(line || '').trim()
-  let m = /^\*\*图\s*(\d+)\*\*(?:　\s*(.*)|\s*)$/.exec(t)
-  if (m) return { seq: Number(m[1]), caption: stripOuterEmphasis(m[2] || '') }
-  m = /^图\s*(\d+)(?:　\s*(.*)|\s*)$/.exec(t)
-  if (m) return { seq: Number(m[1]), caption: stripOuterEmphasis(m[2] || '') }
-  return null
+const CAPTION_PATTERNS = {
+  图: [/^\*\*图\s*(\d+)\*\*(?:　\s*(.*)|\s*)$/, /^图\s*(\d+)(?:　\s*(.*)|\s*)$/],
+  表: [/^\*\*表\s*(\d+)\*\*(?:　\s*(.*)|\s*)$/, /^表\s*(\d+)(?:　\s*(.*)|\s*)$/],
 }
-
-function matchTableCaption(line) {
+function matchCaption(line, word) {
   const t = String(line || '').trim()
-  let m = /^\*\*表\s*(\d+)\*\*(?:　\s*(.*)|\s*)$/.exec(t)
-  if (m) return { seq: Number(m[1]), caption: stripOuterEmphasis(m[2] || '') }
-  m = /^表\s*(\d+)(?:　\s*(.*)|\s*)$/.exec(t)
-  if (m) return { seq: Number(m[1]), caption: stripOuterEmphasis(m[2] || '') }
-  return null
+  const patterns = CAPTION_PATTERNS[word]
+  if (!patterns) return null
+  const m = patterns[0].exec(t) || patterns[1].exec(t)
+  if (!m) return null
+  return { seq: Number(m[1]), caption: stripOuterEmphasis(m[2] || '') }
 }
 
 function stripOuterEmphasis(s) {
@@ -50,7 +45,7 @@ export function canonicalizeImportedBody(raw, { chapterId, snapshot, chapterTitl
     if (/^@@WD_IMAGE@@$/.test(trimmed)) {
       let j = i + 1
       while (j < lines.length && !lines[j].trim()) j++
-      const cap = j < lines.length ? matchFigureCaption(lines[j]) : null
+      const cap = j < lines.length ? matchCaption(lines[j], '图') : null
       if (cap) {
         const c = figureCanonical(chapterId, snapshot, cap.seq, cap.caption, '')
         if (!c.matched) {
@@ -75,14 +70,14 @@ export function canonicalizeImportedBody(raw, { chapterId, snapshot, chapterTitl
       out.push(c.marker)
       continue
     }
-    const fcap = matchFigureCaption(trimmed)
+    const fcap = matchCaption(trimmed, '图')
     if (fcap) {
       const c = figureCanonical(chapterId, snapshot, fcap.seq, fcap.caption, '')
       if (!c.matched) warn(`${chapterLabel}中的图 ${fcap.seq} 在导出清单中不存在，已按新图题导入（不会关联原图文件）`)
       out.push(c.marker)
       continue
     }
-    const tcap = matchTableCaption(trimmed)
+    const tcap = matchCaption(trimmed, '表')
     if (tcap) {
       const localSeq = tcap.seq - Math.max(0, Number(tableSeqOffset) || 0)
       const c = tableCanonical(chapterId, snapshot, localSeq, tcap.caption)

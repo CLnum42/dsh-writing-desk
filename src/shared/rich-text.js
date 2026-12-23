@@ -655,7 +655,7 @@ function richBlocksToMarkdown(blocks) {
 }
 
 /** 把单元格 / 文本底色规整成 6 位大写十六进制（Word w:fill 用）；无效返回空串。 */
-function richNormalizeHexFill(raw) {
+export function richNormalizeHexFill(raw) {
   const s = String(raw || '').trim().toLowerCase()
   const m = /^(?:#|0x)?([0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3})$/.exec(s)
   if (!m) return ''
@@ -1067,8 +1067,8 @@ function richParseInlineMd(text, activeMarks = []) {
   return out
 }
 
-function richSplitTableRow(line) {
-  let s = line.trim()
+export function richSplitTableRow(line) {
+  let s = String(line == null ? '' : line).trim()
   if (s.startsWith('|')) s = s.slice(1)
   if (s.endsWith('|')) s = s.slice(0, -1)
   const out = []

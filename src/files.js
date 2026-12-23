@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFile } from 'node:child_process'
 import { config } from './config.js'
+import { decodeXmlEntities } from './shared/xml-entities.js'
 
 /** Minimal ZIP reader (stored + deflate) — enough for .docx (OOXML) packages. */
 export function readZip(buffer) {
@@ -49,17 +50,6 @@ export function readZip(buffer) {
       throw new Error(`不支持的 ZIP 压缩方式: ${e.method}`)
     },
   }
-}
-
-function decodeXmlEntities(text) {
-  return String(text)
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, '&')
 }
 
 function headingLevelOf(pXml) {

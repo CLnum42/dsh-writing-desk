@@ -15,6 +15,7 @@ import { flattenOutline, draftFingerprint } from './outline.js'
 import { markdownToRichDoc, richDocToMarkdown, normalizeRichDoc, richDocWordCount, richSafeHref } from './shared/rich-text.js'
 import { createAcademicContext, transformAcademicMarkdown } from './academic.js'
 import { readZip } from './files.js'
+import { decodeXmlEntities } from './shared/xml-entities.js'
 import { ommlXmlToLatex, canonicalMathTex } from './assets/math-omml.bundle.mjs'
 import { collectMathSnapshot, normalizeMathSnapshot, restoreOriginalMath } from './math-markdown.js'
 
@@ -202,14 +203,7 @@ export function extractMarkdownExport(text) {
 }
 
 export function decodeXml(text) {
-  return String(text == null ? '' : text)
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, '&')
+  return decodeXmlEntities(text)
 }
 
 /* ───────────────────────── Markdown 导入解析 ───────────────────────── */

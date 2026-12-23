@@ -4,7 +4,7 @@ import { readEditorSource } from './editor-source.mjs'
 import { EditorState, TextSelection } from 'prosemirror-state'
 import { history } from 'prosemirror-history'
 import { richSchema } from '../src/editor/schema.js'
-import { insertRichBlock, insertRichBlocks, insertRichTable, insertRichPlainText, insertRichMarker, insertRichTableNote, execRichCommand, richCanUndo, richCanRedo, focusRichMarker, updateRichMarker, selectRichRange } from '../src/editor/index.js'
+import { insertRichBlock, insertRichBlocks, insertRichTable, insertRichPlainText, insertRichMarker, insertRichTableNote, execRichCommand, richCanUndo, richCanRedo, focusRichMarker, updateRichMarker, selectRichRange, caretAfterBlock } from '../src/editor/index.js'
 import { insertPastedBlocks, fillTableFromPastedTable } from '../src/editor/paste.js'
 import { normalizeRichDoc, markdownToRichDoc, richDocToMarkdown, richDocToDisplayHtml } from '../src/shared/rich-text.js'
 import { planZoteroNoteInline } from '../src/shared/zotero-note-inline.js'
@@ -31,6 +31,15 @@ const baseDoc = () => richSchema.nodeFromJSON({ type: 'doc', content: [{ type: '
   const doc = view.state.doc
   check('图片插入到末尾后自动补空段落', doc.childCount === 3 && doc.child(1).type.name === 'figure' && doc.child(2).type.name === 'paragraph', doc.toJSON())
   check('图片插入后选区是可输入文本光标', view.state.selection instanceof TextSelection && view.state.selection.$from.parent.type.name === 'paragraph', { from: view.state.selection.from, parent: view.state.selection.$from.parent.type.name })
+}
+
+// 1b) 共享 caretAfterBlock（tables.js，paste.js 复用）：原子块后补空段落并返回文本光标
+{
+  const figDoc = richSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'figure', attrs: { id: 'f3', label: '', caption: '', fileId: 'f_x' } }] })
+  const state = EditorState.create({ doc: figDoc, schema: richSchema })
+  const tr = state.tr
+  const sel = caretAfterBlock(tr, 1)
+  check('caretAfterBlock：原子块后补空段落并返回可输入文本光标', tr.doc.childCount === 2 && tr.doc.child(0).type.name === 'figure' && tr.doc.child(1).type.name === 'paragraph' && sel instanceof TextSelection && sel.$from.parent.type.name === 'paragraph', tr.doc.toJSON())
 }
 
 // 2) 粘贴图片块到末尾（内部剪切/粘贴路径）同样补空段落并可继续输入

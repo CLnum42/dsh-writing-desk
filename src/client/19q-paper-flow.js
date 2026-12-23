@@ -282,14 +282,7 @@
         ta.style.height = 'auto'
         ta.style.height = Math.max(240, (ta.scrollHeight || 0) + 2) + 'px'
       }
-      const track = () => {
-        const s = ta.selectionStart
-        const e = ta.selectionEnd
-        S.transient.caret = { chapterId: chapter.id, start: s, end: e }
-        if (e > s) S.transient.sel = { chapterId: chapter.id, start: s, end: e, text: ta.value.slice(s, e), draft: ta.value }
-        else S.transient.sel = null
-        updateReviseBtn()
-      }
+      const track = () => trackDraftSelection(chapter.id, ta)
       ta.addEventListener('input', () => {
         chapter.draft = ta.value
         let commentSync = null

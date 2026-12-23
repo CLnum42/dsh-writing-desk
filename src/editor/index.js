@@ -400,31 +400,22 @@ export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '�
 }
 
 /* ── #4 表格编辑辅助命令：移动当前行 / 列，设置单元格对齐 ── */
-function moveCurrentTableRow(dir) {
+function moveCurrentTableCell(dir, axis) {
   return (state, dispatch, view) => {
     if (!isInTable(state)) return false
     try {
       const rect = selectedRect(state)
       // selectedRect 的 bottom/right 是开区间上界：单格时 bottom = 所在行 + 1
-      const from = dir < 0 ? rect.top : rect.bottom - 1
+      const from = axis === 'row' ? (dir < 0 ? rect.top : rect.bottom - 1) : (dir < 0 ? rect.left : rect.right - 1)
       const to = from + dir
-      if (from < 0 || to < 0 || to >= rect.map.height) return false
-      return moveTableRow({ from, to })(state, dispatch, view)
+      const size = axis === 'row' ? rect.map.height : rect.map.width
+      if (from < 0 || to < 0 || to >= size) return false
+      return (axis === 'row' ? moveTableRow : moveTableColumn)({ from, to })(state, dispatch, view)
     } catch { return false }
   }
 }
-function moveCurrentTableColumn(dir) {
-  return (state, dispatch, view) => {
-    if (!isInTable(state)) return false
-    try {
-      const rect = selectedRect(state)
-      const from = dir < 0 ? rect.left : rect.right - 1
-      const to = from + dir
-      if (from < 0 || to < 0 || to >= rect.map.width) return false
-      return moveTableColumn({ from, to })(state, dispatch, view)
-    } catch { return false }
-  }
-}
+function moveCurrentTableRow(dir) { return moveCurrentTableCell(dir, 'row') }
+function moveCurrentTableColumn(dir) { return moveCurrentTableCell(dir, 'col') }
 function setCurrentTableCellAlign(align) {
   return (state, dispatch, view) => {
     if (!isInTable(state)) return false

@@ -135,7 +135,7 @@ const DEAD_EXPORT_BASELINE = {
   'src/assistant-writeback.js': ['WRITEBACK_CONTEXT_CHARS'],
   'src/citations.js': ['STYLE_IDS', 'parseMarkerKeys', 'shortAuthor'],
   'src/derived-cache.js': ['derivedRoot'],
-  'src/docx-xml.js': ['drawingXml', 'imageSize', 'lineBreakRuns', 'normalizeDocxFill', 'runsXml', 'styledRunXml', 'tableXml'],
+  'src/docx-xml.js': ['drawingXml', 'imageSize', 'lineBreakRuns', 'runsXml', 'styledRunXml', 'tableXml'],
   'src/history.js': ['HISTORY_MAX_AGE_MS', 'HISTORY_THROTTLE_MS'],
   'src/http.js': ['readBody'],
   'src/note-merge.js': ['memberSnapshotOf', 'mergedTitle', 'remapOutlineNoteRefs'],

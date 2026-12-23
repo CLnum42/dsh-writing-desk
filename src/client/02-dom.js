@@ -117,36 +117,30 @@
       return { id: 'c_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), title, requirement: '', gist: '', plan: '', targetWords: defTarget, draft: '', noteIds: [], fileIds: [], refKeys: [], storyboard: [], children: [] }
     }
 
-    /* 章节字数缓存：按章节 id + draft 字符串引用命中。输入时 draft 会被换成新字符串，
-       旧缓存自动失效；其它没变的章节不必每次在全文章节列表 / 全稿统计里重扫 500k 字。 */
-    function chapterWords(node) {
-      if (!node || typeof node !== 'object') return 0
+    /* 按「章节 id + draft 字符串引用」缓存的派生值：输入时 draft 会被换成新字符串，旧缓存自动失效。 */
+    function cachedChapterDraft(cache, node, field, compute, fallback) {
+      if (!node || typeof node !== 'object') return fallback
       const text = typeof node.draft === 'string' ? node.draft : String(node.draft || '')
-      const id = node.id
-      if (id) {
-        const hit = S.cache.wordCountCache.get(id)
-        if (hit && hit.src === text) return hit.words
-        const words = countWords(text)
-        S.cache.wordCountCache.set(id, { src: text, words })
-        return words
+      if (node.id) {
+        const hit = cache.get(node.id)
+        if (hit && hit.src === text) return hit[field]
+        const value = compute(text)
+        cache.set(node.id, { src: text, [field]: value })
+        return value
       }
-      return countWords(text)
+      return compute(text)
+    }
+
+    /* 章节字数缓存：其它没变的章节不必每次在全文章节列表 / 全稿统计里重扫 500k 字。 */
+    function chapterWords(node) {
+      return cachedChapterDraft(S.cache.wordCountCache, node, 'words', countWords, 0)
     }
     function clearWordCountCache() { S.cache.wordCountCache.clear(); S.cache.draftHashCache.clear() }
 
-    /* 正文指纹缓存：和字数缓存同策略（按章节 id + draft 字符串引用命中），
-       提交状态比较时不必对 50 万字每次都重算哈希。 */
+    /* 正文指纹缓存：和字数缓存同策略；提交状态比较时不必对 50 万字每次都重算哈希。 */
+    const EMPTY_DRAFT_HASH = draftFingerprint('')
     function chapterHash(node) {
-      if (!node || typeof node !== 'object') return draftFingerprint('')
-      const text = typeof node.draft === 'string' ? node.draft : String(node.draft || '')
-      if (node.id) {
-        const hit = S.cache.draftHashCache.get(node.id)
-        if (hit && hit.src === text) return hit.hash
-        const hash = draftFingerprint(text)
-        S.cache.draftHashCache.set(node.id, { src: text, hash })
-        return hash
-      }
-      return draftFingerprint(text)
+      return cachedChapterDraft(S.cache.draftHashCache, node, 'hash', draftFingerprint, EMPTY_DRAFT_HASH)
     }
 
     /* 最近一次正式提交（整书快照）。自动快照（before-*）、手动快照（manual）和没有章节元数据的旧快照不充当提交基线。 */

@@ -3,6 +3,7 @@ import { createAcademicContext, transformAcademicMarkdown } from './academic.js'
 import { latexToDocxMathXml } from './assets/math-omml.bundle.mjs'
 import { protectInlineMath } from './math-markdown.js'
 import { DOCX_TEMPLATES, normalizeDocxLayout, parseInline, parseBlocks } from './docx-markdown.js'
+import { richNormalizeHexFill } from './shared/rich-text.js'
 
 export function escXml(s) {
   return String(s)
@@ -169,15 +170,6 @@ export function drawingXml({ rid, docId, cx, cy, name }) {
   return `<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${docId}" name="Picture ${docId}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${docId}" name="${safe}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`
 }
 
-/** Word 底色：规整成 6 位大写十六进制（w:shd/@w:fill），无效返回空串。 */
-export function normalizeDocxFill(raw) {
-  const m = /^(?:#|0x)?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(raw || '').trim())
-  if (!m) return ''
-  let h = m[1]
-  if (h.length === 3) h = h.split('').map(c => c + c).join('')
-  return h.toUpperCase()
-}
-
 export function tableXml(rows, linkCtx = null, tableOpts = {}) {
   const list = Array.isArray(rows) ? rows.filter(r => Array.isArray(r) && r.length) : []
   if (!list.length) return ''
@@ -194,7 +186,7 @@ export function tableXml(rows, linkCtx = null, tableOpts = {}) {
     const header = ri === 0
     const trPr = header && tableOpts.repeatHeaderRow ? '<w:trPr><w:tblHeader/></w:trPr>' : ''
     return `<w:tr>${trPr}${Array.from({ length: cols }, (_, ci) => {
-      const customFill = normalizeDocxFill(fills[ri] && fills[ri][ci])
+      const customFill = richNormalizeHexFill(fills[ri] && fills[ri][ci])
       const shade = customFill
         ? `<w:shd w:val="clear" w:color="auto" w:fill="${customFill}"/>`
         : (header && !threeLine ? '<w:shd w:val="clear" w:color="auto" w:fill="F2F2F2"/>' : '')

@@ -95,7 +95,7 @@ const textOf = el => {
 
 const api = new Function(
   'S', 'refreshRegion', 'refreshChapterView', 'scheduleSave', 'toast', 'saveUiPrefs', 'render', 'document', 'disposed',
-  'refreshDraftMeta', 'updateReviseBtn', 'updateCitePicker', 'citePickerKey', 'blurCitePicker',
+  'refreshDraftMeta', 'updateReviseBtn', 'trackDraftSelection', 'updateCitePicker', 'citePickerKey', 'blurCitePicker',
   'openMenu', 'openNotePeek', 'openFileModal',
   src,
 )(
@@ -108,7 +108,7 @@ const api = new Function(
   () => {},
   document,
   false,
-  () => {}, () => {}, () => {}, () => false, () => {},
+  () => {}, () => {}, () => {}, () => {}, () => false, () => {},
   () => {}, () => {}, () => {},
 )
 

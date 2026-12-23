@@ -16,6 +16,8 @@ import { formatDocument } from '../src/citations.js'
 import { buildDocx } from '../src/docx.js'
 import { readDocxForImport, mergeImportedRichDoc, toRichDoc } from '../src/export-roundtrip.js'
 import { richDocToMarkdown } from '../src/shared/rich-text.js'
+import { decodeXml } from '../src/export-meta.js'
+import { canonicalizeImportedBody } from '../src/export-canonical.js'
 
 const dataDir = '/tmp/wd-roundtrip-data'
 fs.rmSync(dataDir, { recursive: true, force: true })
@@ -59,6 +61,18 @@ async function J(method, p, body) {
   return r.json
 }
 const b64 = s => Buffer.from(s, 'utf8').toString('base64')
+
+/* R1：XML 实体解码与图题 / 表题匹配收口后的行为锁定 */
+check('decodeXml：实体解码与 null 兜底', decodeXml('&lt;a&gt;&amp;&#x41;&#66;&quot;&apos;') === '<a>&AB"\'')
+check('decodeXml：null / undefined 返回空串', decodeXml(null) === '' && decodeXml(undefined) === '')
+{
+  const warnings = []
+  const imported = canonicalizeImportedBody('**图 1**　测试图题\n\n正文\n\n表 2　测试表题\n\n| 列一 |\n| --- |\n| 甲 |', {
+    chapterId: 'c1', snapshot: { figures: [], tables: [] }, chapterTitle: '第一章',
+    translateNote: (_s, id) => '[^' + id + ']', warnings, noteDefs: new Map(), tableSeqOffset: 0,
+  })
+  check('图题 / 表题两种书写格式均规范为内部标记', imported.text.includes('[[figure:imp_fig_c1_1|图 1|测试图题]]') && imported.text.includes('[[tablecap:imp_tbl_c1_2|测试表题]]') && warnings.length === 2, imported.text)
+}
 
 try {
   const created = await J('POST', '/projects', { name: '导出回导测试', zotero: { mode: 'existing', collectionKey: 'V5MQ9I5W', includeSubcollections: false } })

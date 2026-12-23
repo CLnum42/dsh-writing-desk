@@ -126,14 +126,7 @@
       ta.value = String(node.draft || '')
       buildPaperMirror(mirror, ta.value)
 
-      const track = () => {
-        const s = ta.selectionStart
-        const e = ta.selectionEnd
-        S.transient.caret = { chapterId: node.id, start: s, end: e }
-        if (e > s) S.transient.sel = { chapterId: node.id, start: s, end: e, text: ta.value.slice(s, e), draft: ta.value }
-        else S.transient.sel = null
-        updateReviseBtn()
-      }
+      const track = () => trackDraftSelection(node.id, ta)
       // 连续纸面不靠内滚：编辑面随内容自动撑高，整个纸面由外层滚动容器滚动
       const grow = () => {
         ta.style.height = 'auto'
