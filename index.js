@@ -16,13 +16,14 @@ import { ZoteroClient } from './src/zotero.js'
 import { createHandlers } from './src/api/index.js'
 import { API_PREFIX, dispatch } from './src/router.js'
 import { str } from './src/util.js'
+import { config as appConfig } from './src/config.js'
 
 export const name = 'dsh-writing-desk'
 export const inject = []
 
 function resolveDataDir() {
   // Dev override (used by the isolated verification data dir); normally unset.
-  return process.env.WRITING_DESK_DATA_DIR || path.join(os.homedir(), '.dsh', 'writing-desk')
+  return appConfig.dataDir || path.join(os.homedir(), '.dsh', 'writing-desk')
 }
 
 export function apply(ctx, config = {}) {
@@ -30,7 +31,7 @@ export function apply(ctx, config = {}) {
   const store = createStore(dataDir)
   const zotero = new ZoteroClient(str(config.zoteroMcpUrl) || undefined)
   const handlers = createHandlers(ctx, store, zotero)
-  const timingLog = process.env.WRITING_DESK_DEBUG_TIMING === '1' ? path.join(dataDir, 'timings.log') : null
+  const timingLog = appConfig.debugTiming ? path.join(dataDir, 'timings.log') : null
   const handler = (req, res) => dispatch(handlers, req, res, timingLog)
 
   ctx.inject(['webServer'], scoped => {

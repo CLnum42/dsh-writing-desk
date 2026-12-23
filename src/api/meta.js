@@ -5,7 +5,8 @@ import { genId } from '../store.js'
 import { HttpError } from '../http.js'
 import { str } from '../util.js'
 import { listModelChoices } from '../llm.js'
-import { flattenCollections, findCollection, syncRefs, REF_META_FIELDS } from '../zotero-sync.js'
+import { flattenCollections, findCollection, syncRefs } from '../zotero-sync.js'
+import { REF_META_FIELDS } from '../ref-freeze.js'
 import { REF_OVERRIDE_FIELD_ORDER, normalizeRefOverrideValue, sameRefOverrideValue } from '../shared/ref-override.js'
 import { flattenOutline, countWords } from '../outline.js'
 import { summarizeWritingStats } from '../shared/writing-stats.js'
@@ -19,22 +20,22 @@ import { normalizeAiThreads } from '../ai-threads.js'
 
 const ROOT_COLLECTION_NAME = '写作项目'
 
-let katexCssCache = ''
-
 /** 项目级 AI 偏好文本：去首尾空白并限制长度（空串等价于未设置）。 */
 function sanitizeAiText(v, max) {
   return String(v == null ? '' : v).replace(/\r\n/g, '\n').trim().slice(0, max)
 }
 
-/** KaTeX 样式（字体内联为 data URI）改由服务端按需提供：client.js 不再内嵌 400KB+ 的 CSS 字符串。 */
-function loadKatexCss() {
-  if (katexCssCache) return katexCssCache
+/**
+ * KaTeX 样式（字体内联为 data URI）改由服务端按需提供：client.js 不再内嵌 400KB+ 的 CSS 字符串。
+ * 内容随安装包固定，模块初始化时加载一次；读不到就是空串（前端不显示公式样式，不影响功能）。
+ */
+function loadKatexCssOnce() {
   try {
     // 优先读取随插件分发的自包含样式：DSH 安装副本没有 node_modules/katex，不能再依赖运行时查找。
     const bundled = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'katex.css')
     if (fs.existsSync(bundled)) {
       const css = fs.readFileSync(bundled, 'utf8')
-      if (css.includes('.katex')) { katexCssCache = css; return katexCssCache }
+      if (css.includes('.katex')) return css
     }
   } catch { /* 回退到 node_modules 查找 */ }
   try {
@@ -54,10 +55,11 @@ function loadKatexCss() {
       if (!fs.existsSync(fp)) return all
       return `src:url(data:font/woff2;base64,${fs.readFileSync(fp).toString('base64')}) format("woff2")`
     })
-    katexCssCache = css
+    return css
   } catch { return '' }
-  return katexCssCache
 }
+
+const KATEX_CSS = loadKatexCssOnce()
 
 export function createMetaHandlers(shared) {
   const { ctx, store, zotero, backup, mustProject, mustWritableProject, projectStats, getAppAiPrefs } = shared
@@ -126,7 +128,7 @@ export function createMetaHandlers(shared) {
     },
 
     async katexCss(req, res) {
-      const css = loadKatexCss()
+      const css = KATEX_CSS
       if (!css) {
         res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
         res.end('katex css unavailable')

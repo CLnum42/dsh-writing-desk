@@ -86,7 +86,7 @@
         const mv = typeof modelValue === 'function' ? modelValue : m => `${m.provider}::${m.model}`
         const hit = models.find(m => mv(m) === modelSel.value)
         S.ui.model = hit ? { provider: hit.provider, model: hit.model } : null
-        try { localStorage.setItem(MODEL_KEY, JSON.stringify(S.ui.model)) } catch { /* ignore */ }
+        saveModelPref(S.ui.model)
         if (S.data.project && S.ui.model) api(`/projects/${S.data.project.id}`, { method: 'PATCH', body: { model: S.ui.model } }).catch(() => {})
         syncModelButtons()
       })

@@ -293,10 +293,7 @@
           if (typeof applyAppearance === 'function') applyAppearance()
           if (typeof applyHostTheme === 'function') applyHostTheme()
         } else if (key === 'uiLanguage') {
-          const loc = typeof normalizeLocale === 'function' ? normalizeLocale(val) : (val === 'en' ? 'en' : 'zh-CN')
-          if (typeof setLocale === 'function') setLocale(loc)
-          if (typeof applyLocaleDom === 'function') applyLocaleDom()
-          if (typeof applyAppearance === 'function') applyAppearance()
+          setUiLanguage(val)
           if (typeof render === 'function') render()
         } else if (key === 'firstLineIndent' || key === 'paperGrain') {
           S.ui[key] = val !== false
@@ -501,9 +498,7 @@
         )
         langSel.value = langCur
         langSel.addEventListener('change', () => {
-          const v = typeof normalizeLocale === 'function' ? normalizeLocale(langSel.value) : (langSel.value === 'en' ? 'en' : 'zh-CN')
-          if (typeof setUiLanguage === 'function') setUiLanguage(v)
-          else { saveAppPrefs({ uiLanguage: v }); if (typeof setLocale === 'function') setLocale(v) }
+          setUiLanguage(langSel.value)
           if (typeof render === 'function') render()
           try { closeModal(true) } catch { /* ignore */ }
           if (typeof openSettingsPanel === 'function') openSettingsPanel('appearance', { focusRow: 'appearance.language' })
@@ -1159,7 +1154,7 @@
           patchAiField({ model: chosen }, 'AI 偏好已保存').then(ok => {
             if (!ok || !chosen) return
             S.ui.model = { provider: chosen.provider, model: chosen.model }
-            try { localStorage.setItem(MODEL_KEY, JSON.stringify(S.ui.model)) } catch { /* ignore */ }
+            saveModelPref(S.ui.model)
             if (typeof refreshRegion === 'function') { try { refreshRegion('topbar') } catch { /* ignore */ } }
           })
         })
@@ -1506,7 +1501,7 @@
         const clean = readAppPrefs(pack.appPrefs)
         // 不把别的设备 / 别的包里的「上次打开的项目」带进来
         clean.lastProjectId = S.data.project && S.data.project.id ? S.data.project.id : ''
-        try { localStorage.setItem(APP_PREFS_KEY, JSON.stringify(clean)) } catch { /* ignore */ }
+        replaceAppPrefs(clean)
         let serverSynced = false
         if (pack.serverSettings && typeof pack.serverSettings === 'object' && !Array.isArray(pack.serverSettings)) {
           const patch = {}

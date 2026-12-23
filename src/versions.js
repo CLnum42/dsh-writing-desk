@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { genId } from './store.js'
 import { flattenOutline, countWords, totalWords, cloneOutline, draftFingerprint, commentFingerprint } from './outline.js'
 import { str } from './util.js'
-import { frozenRefsOf } from './zotero-sync.js'
+import { frozenRefsOf } from './ref-freeze.js'
 
 /** 自动快照（AI 生成 / 修订 / 全文生成 / 恢复前的备份）每个项目最多保留的个数；手动快照不裁剪。 */
 export const AUTO_SNAPSHOT_KEEP = 20

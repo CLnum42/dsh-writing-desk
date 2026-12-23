@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createHash, randomBytes, scryptSync, createCipheriv, createDecipheriv } from 'node:crypto'
 import { HttpError } from './http.js'
+import { dirSize } from './util.js'
 
 /**
  * 备份服务（P1）：
@@ -64,20 +65,6 @@ function writeJsonDirect(file, value) {
 
 function readJsonDirect(file, fallback) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return fallback }
-}
-
-export function dirSize(target) {
-  let total = 0
-  let entries
-  try { entries = fs.readdirSync(target, { withFileTypes: true }) } catch { return 0 }
-  for (const entry of entries) {
-    const full = path.join(target, entry.name)
-    if (entry.isDirectory()) total += dirSize(full)
-    else if (entry.isFile()) {
-      try { total += fs.statSync(full).size } catch { /* ignore */ }
-    }
-  }
-  return total
 }
 
 /* ── 最小 ZIP 读写器（store 模式；只读写本服务生成的包，不依赖原生库） ── */

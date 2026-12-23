@@ -95,12 +95,13 @@ const srcMount = fs.readFileSync(path.join(root, 'src/client/21-mount.js'), 'utf
 const srcDom = fs.readFileSync(path.join(root, 'src/client/02b-i18n-dom.js'), 'utf8')
 const srcRoot = fs.readFileSync(path.join(root, 'src/client/20-render-root.js'), 'utf8')
 check('偏好：uiLanguage 白名单允许 en（不再强制 zh-CN）', srcState.includes("out.uiLanguage = raw.uiLanguage === 'en' ? 'en' : 'zh-CN'") && !/out\.uiLanguage\s*=\s*'zh-CN'\s*;?\s*(\/\/|\n)/.test(srcState))
-check('挂载：启动时按偏好 setLocale + applyLocaleDom；根节点渲染 / 区域刷新 / 弹窗 / 菜单均调用 applyI18nDom',
-  srcMount.includes("setLocale(appPref('uiLanguage', 'zh-CN'))") && srcMount.includes('applyLocaleDom()') &&
+check('挂载：启动时经 setUiLanguage 按偏好恢复语言（不回落偏好）；根节点渲染 / 区域刷新 / 弹窗 / 菜单均调用 applyI18nDom',
+  srcMount.includes("setUiLanguage(appPref('uiLanguage', 'zh-CN'), { persist: false })") &&
   (srcRoot.match(/applyI18nDom\(/g) || []).length >= 2 && src19a.includes('applyI18nDom(menu)') &&
   fs.readFileSync(path.join(root, 'src/client/05-modal.js'), 'utf8').includes('applyI18nDom(overlay)'))
 check('语言切换：setUiLanguage 保存 uiLanguage → setLocale → 重写 html lang / data-wd-lang → applyAppearance',
-  src19a.includes('function setUiLanguage(lang)') && src19a.includes("app.dataset.wdLang = loc") && src19a.includes("document.documentElement.lang = loc === 'en' ? 'en' : 'zh-CN'"))
+  src19a.includes('function setUiLanguage(lang, { persist = true } = {})') && src19a.includes('setLocale(v)') && src19a.includes('applyLocaleDom()') && src19a.includes('applyAppearance()') &&
+  src19a.includes("app.dataset.wdLang = loc") && src19a.includes("document.documentElement.lang = loc === 'en' ? 'en' : 'zh-CN'"))
 check('设置 → 外观 第一行：界面语言选择（zh-CN / en），切换后重绘并重开外观面板',
   src18b.includes("frag.appendChild(sec(tr('界面语言')") && src18b.includes("dataset: { appLanguageSel: '1' }") &&
   src18b.includes("openSettingsPanel('appearance', { focusRow: 'appearance.language' })") &&

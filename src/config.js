@@ -15,4 +15,12 @@ export const config = Object.freeze({
   disablePdftotext: env.WRITING_DESK_DISABLE_PDFTOTEXT === '1',
   /** 设为 1 时不调用系统的「打开」命令（自动化测试用） */
   disableOpen: env.WRITING_DESK_DISABLE_OPEN === '1',
+  /** 插件数据目录；留空则默认 ~/.dsh/writing-desk。读取时取值 */
+  get dataDir() { return process.env.WRITING_DESK_DATA_DIR || '' },
+  /** 把路由耗时写到 <dataDir>/timings.log */
+  get debugTiming() { return process.env.WRITING_DESK_DEBUG_TIMING === '1' },
+  /** Zotero 本机 HTTP API 地址；留空则用 127.0.0.1:23119。读取时取值 */
+  get zoteroLocalUrl() { return process.env.WRITING_DESK_ZOTERO_LOCAL_URL || '' },
+  /** 每个项目的修订历史体积上限（超过后裁剪最旧条目） */
+  historyMaxBytes: 50 * 1024 * 1024,
 })

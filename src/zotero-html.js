@@ -8,6 +8,7 @@
  *   - `zotero://` 链接（宿主里打不开）→ 只保留文字。
  * 纯文本（例如 PDF 高亮）原样返回；疑似被预算截断的残片不转换（由 truncated 标记与修复流程处理）。
  */
+import { decodeEntities } from './util.js'
 
 const BLOCK_TAGS = new Set([
   'p', 'div', 'section', 'article', 'header', 'footer', 'main', 'aside',
@@ -50,24 +51,6 @@ export function tidyExtractedText(text, { quotedOnly = false } = {}) {
         .join('')
     })
     .join('\n')
-}
-
-export function decodeEntities(text) {
-  return String(text)
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/&apos;|&#39;/gi, "'")
-    .replace(/&#(\d+);/g, (m, d) => {
-      const n = Number(d)
-      return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m
-    })
-    .replace(/&#x([0-9a-f]+);/gi, (m, h) => {
-      const n = parseInt(h, 16)
-      return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m
-    })
-    .replace(/&amp;/gi, '&')
 }
 
 function attr(attrs, name) {

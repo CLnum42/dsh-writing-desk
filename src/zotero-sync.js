@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { genId } from './store.js'
+import { REF_META_FIELDS } from './ref-freeze.js'
 import { str } from './util.js'
 import { zoteroHtmlToText, tidyExtractedText } from './zotero-html.js'
 import { annotationIdsOf, isMergedNote, buildMergedFields, memberSnapshotsOf } from './note-merge.js'
@@ -162,12 +163,6 @@ export function diffRefAttachments(oldRef, nextRef) {
   return { kind, removed, added, modified }
 }
 
-/** 书目元数据字段（变化时触发「元信息有更新」，比较与哈希只看这些字段；集合归属另算）。 */
-export const REF_META_FIELDS = [
-  'title', 'itemType', 'creators', 'date', 'publication', 'publicationTitle', 'publisher', 'place',
-  'volume', 'issue', 'pages', 'DOI', 'url', 'abstractNote', 'tags', 'citationKey', 'shortTitle', 'language',
-]
-
 /** 一条文献元信息的指纹（16 位），用于快速判断两次同步之间书目字段有没有变。 */
 export function refFieldsHash(ref) {
   const pick = {}
@@ -182,19 +177,6 @@ export function diffRefFields(a, b) {
     if (JSON.stringify(a?.[k] ?? null) !== JSON.stringify(b?.[k] ?? null)) out.push(k)
   }
   return out
-}
-
-/** 冻结进版本快照的文献表：只留书目与来源字段，去掉同步状态。 */
-export function frozenRefsOf(refs) {
-  return (Array.isArray(refs) ? refs : []).filter(r => r && r.key).map(r => {
-    const out = {}
-    for (const k of REF_META_FIELDS) out[k] = r[k]
-    out.key = r.key
-    out.collectionKeys = Array.isArray(r.collectionKeys) ? [...r.collectionKeys] : []
-    // 标记这条文献含本地修正：按版本导出时这些字段不能被 Zotero 原始引文覆盖，需走本地格式化
-    if (r.localCorrected || (r.localOverrides && Object.keys(r.localOverrides).length)) out.localCorrected = true
-    return out
-  })
 }
 
 /**

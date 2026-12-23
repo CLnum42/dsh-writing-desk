@@ -7,13 +7,15 @@
  * 该 API 读不到（旧版 Zotero / 未开启本机 API）时所有调用返回不可用，同步退回原来的全量逻辑。
  */
 
+import { config } from './config.js'
+
 export const ZOTERO_LOCAL_DEFAULT_URL = 'http://127.0.0.1:23119'
 const LOCAL_TIMEOUT_MS = 4000
 const MAX_PAGES = 30
 const PAGE_SIZE = 100
 
 export function zoteroLocalBase() {
-  return String(process.env.WRITING_DESK_ZOTERO_LOCAL_URL || ZOTERO_LOCAL_DEFAULT_URL).replace(/\/+$/, '')
+  return String(config.zoteroLocalUrl || ZOTERO_LOCAL_DEFAULT_URL).replace(/\/+$/, '')
 }
 
 function numHeader(res, name) {

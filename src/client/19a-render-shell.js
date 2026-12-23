@@ -459,11 +459,11 @@
       if (rootEl && rootEl.setAttribute && rootEl.getAttribute('data-wd-lang') !== loc) rootEl.setAttribute('data-wd-lang', loc)
     }
 
-    /** 切换界面语言并立即重绘 / 重开设置面板（保存到 appPrefs.uiLanguage）。 */
-    function setUiLanguage(lang) {
-      const v = typeof normalizeLocale === 'function' ? normalizeLocale(lang) : (lang === 'en' ? 'en' : 'zh-CN')
-      saveAppPrefs({ uiLanguage: v })
-      if (typeof setLocale === 'function') setLocale(v)
+    /** 切换界面语言的唯一入口：写运行时 + HTML 标记 + 外观属性；persist=false 时用于启动恢复（不回落偏好）。 */
+    function setUiLanguage(lang, { persist = true } = {}) {
+      const v = normalizeLocale(lang)
+      if (persist) saveAppPrefs({ uiLanguage: v })
+      setLocale(v)
       applyLocaleDom()
       applyAppearance()
       return v

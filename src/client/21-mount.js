@@ -295,7 +295,7 @@
       autoCollapsedHostSidebar = false
       rootEl = el
       rootEl.innerHTML = ''
-      try { if (typeof setLocale === 'function') setLocale(appPref('uiLanguage', 'zh-CN')); if (typeof applyLocaleDom === 'function') applyLocaleDom() } catch { /* ignore */ }
+      try { setUiLanguage(appPref('uiLanguage', 'zh-CN'), { persist: false }) } catch { /* ignore */ }
       rootEl.appendChild(h('div', { class: 'wd-app' }, h('div', { class: 'wd-loading' }, tr('正在加载写作台…'))))
       applyHostTheme()
       watchHostTheme()
@@ -309,6 +309,8 @@
       document.addEventListener('visibilitychange', onVisibilityHide)
       // ③/④ 正文滚动条：仅在滚动时短暂出现（捕获阶段监听不冒泡的 scroll 事件）
       document.addEventListener('scroll', onBodyScrollCapture, true)
+      // 注释等非编辑器区域的文献引用点击（处理器在 19u-rich-chapter.js）
+      document.addEventListener('click', onRichCiteClick)
       // 面板从隐藏变为显示、或宿主改动了面板宽度时不会触发 window resize，这里一并监听。
       try {
         if (typeof ResizeObserver !== 'undefined') { resizeObserver = new ResizeObserver(onWindowResize); resizeObserver.observe(rootEl) }
@@ -350,6 +352,7 @@
           window.removeEventListener('beforeunload', emergencyBackupPending)
           window.removeEventListener('pagehide', emergencyBackupPending)
           document.removeEventListener('visibilitychange', onVisibilityHide)
+          document.removeEventListener('click', onRichCiteClick)
           if (resizeObserver) { try { resizeObserver.disconnect() } catch { /* ignore */ } resizeObserver = null }
           releaseHostSidebarIfNeeded()
           clearTimeout(resizeTimer)

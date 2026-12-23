@@ -37,17 +37,13 @@ export function setLocale(v) {
 export function getLocale() { return currentLocale }
 export function isEnglish() { return currentLocale === 'en' }
 
-/** 当前语言词典；客户端闭包里 i18n-en.js 的 const 与本函数同作用域，可直接取到。 */
+/** 当前语言词典；由调用方（客户端 00-i18n-register.js / 测试）显式登记，不探测外部全局。 */
 function dictFor(locale) {
-  if (extraDicts[locale]) return extraDicts[locale]
-  if (locale === 'en' && typeof I18N_EN !== 'undefined') return I18N_EN
-  return null
+  return extraDicts[locale] || null
 }
 
 function patternsFor(locale) {
-  if (extraPatterns[locale]) return extraPatterns[locale]
-  if (locale === 'en' && typeof I18N_EN_PATTERNS !== 'undefined') return I18N_EN_PATTERNS
-  return null
+  return extraPatterns[locale] || null
 }
 
 export function interpolate(template, vars) {

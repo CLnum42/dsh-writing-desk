@@ -11,7 +11,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { config } from './config.js'
-import { decodeEntities } from './zotero-html.js'
+import { decodeEntities } from './util.js'
 
 const IMAGE_EXT_MIME = {
   '.png': 'image/png',
@@ -239,7 +239,8 @@ export function locateZoteroImage(annotationKey, attachmentKey, dataDir = zotero
   return null
 }
 
-/** 批注 id → 解析结果的进程内缓存（Zotero 里的原笔记在会话期间一般不变）。 */
+/** (libraryID, 批注 id) → 解析结果的进程内缓存（Zotero 里的原笔记在会话期间一般不变）。 */
+const NOTE_MEDIA_CACHE_MAX = 200
 const noteMediaCache = new Map()
 
 export function clearZoteroMediaCache() {
@@ -253,7 +254,8 @@ export function clearZoteroMediaCache() {
 export async function loadZoteroNoteMedia(zotero, { annotationId, libraryID }) {
   const id = String(annotationId || '')
   if (!id || !zotero) return { images: [], citations: [], referred: [], offline: true }
-  if (noteMediaCache.has(id)) return noteMediaCache.get(id)
+  const cacheKey = `${libraryID == null ? '' : libraryID}:${id}`
+  if (noteMediaCache.has(cacheKey)) return noteMediaCache.get(cacheKey)
   let html = ''
   try {
     const one = await zotero.getAnnotation(id, { libraryID, maxTokens: 100000 })
@@ -262,6 +264,10 @@ export async function loadZoteroNoteMedia(zotero, { annotationId, libraryID }) {
     return { images: [], citations: [], referred: [], offline: true }
   }
   const parsed = parseZoteroNoteMedia(html)
-  noteMediaCache.set(id, parsed)
+  noteMediaCache.set(cacheKey, parsed)
+  if (noteMediaCache.size > NOTE_MEDIA_CACHE_MAX) {
+    const oldest = noteMediaCache.keys().next().value
+    noteMediaCache.delete(oldest)
+  }
   return parsed
 }

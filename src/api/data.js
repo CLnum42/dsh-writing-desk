@@ -1,8 +1,8 @@
 import fs from 'node:fs'
 import { HttpError } from '../http.js'
 import { runOpenCommand } from '../open.js'
-import { dirSize } from '../backup.js'
-import { str } from '../util.js'
+import { config } from '../config.js'
+import { str, dirSize } from '../util.js'
 import { aggregateWritingActivity } from '../shared/writing-stats.js'
 import { derivedStats, cleanDerived as cleanDerivedCache } from '../derived-cache.js'
 
@@ -57,7 +57,7 @@ export function createDataHandlers(shared) {
         git: gitStatus,
         trashExpiredCount,
         historyBytes, historyCount, historyTrims,
-        historyMaxBytes: history.HISTORY_MAX_BYTES || (50 * 1024 * 1024),
+        historyMaxBytes: config.historyMaxBytes,
       }
     },
 

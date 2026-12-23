@@ -3,6 +3,7 @@ import path from 'node:path'
 import zlib from 'node:zlib'
 import { createHash, randomBytes } from 'node:crypto'
 import { HttpError } from './http.js'
+import { config } from './config.js'
 
 /**
  * 本地自动修订历史（P2）：
@@ -15,7 +16,7 @@ import { HttpError } from './http.js'
  *    清空回收站不会清理 .history。
  */
 
-export const HISTORY_MAX_BYTES = 50 * 1024 * 1024
+const HISTORY_MAX_BYTES = config.historyMaxBytes
 export const HISTORY_MAX_AGE_MS = 30 * 86400000
 export const HISTORY_THROTTLE_MS = 5 * 60 * 1000
 const NOTE_KEEP = 20

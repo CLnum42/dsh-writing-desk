@@ -1,6 +1,6 @@
-import { decodeEntities } from './zotero-html.js'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
+import path from 'node:path'
 
 const MAX_STORED_TEXT = 600 * 1000
 
@@ -128,4 +128,36 @@ export function notePreviewText(content, maxLen = 120) {
     .replace(/[*_`~]{1,3}/g, '')
     .replace(/\s+/g, ' ').trim()
   return s.length > maxLen ? s.slice(0, maxLen) : s
+}
+
+export function decodeEntities(text) {
+  return String(text)
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&apos;|&#39;/gi, "'")
+    .replace(/&#(\d+);/g, (m, d) => {
+      const n = Number(d)
+      return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (m, h) => {
+      const n = parseInt(h, 16)
+      return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m
+    })
+    .replace(/&amp;/gi, '&')
+}
+
+export function dirSize(target) {
+  let total = 0
+  let entries
+  try { entries = fs.readdirSync(target, { withFileTypes: true }) } catch { return 0 }
+  for (const entry of entries) {
+    const full = path.join(target, entry.name)
+    if (entry.isDirectory()) total += dirSize(full)
+    else if (entry.isFile()) {
+      try { total += fs.statSync(full).size } catch { /* ignore */ }
+    }
+  }
+  return total
 }

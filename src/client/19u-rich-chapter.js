@@ -835,13 +835,11 @@ function scheduleRichBodyMount(chapter, host) {
   }, 0)
 }
 
-/* 注释等非编辑器区域的文献引用：点击同样跳到右栏文献并高亮条目（编辑器内由 ProseMirror 容器监听处理）。 */
-if (typeof document !== 'undefined' && !window.__wdCiteClickBound) {
-  window.__wdCiteClickBound = true
-  document.addEventListener('click', e => {
-    const t = e.target
-    const cite = t && t.closest ? t.closest('.wd-rd-cite[data-cite-key]') : null
-    if (!cite || cite.closest('.wd-rich-pm') || cite.closest('.wd-rich-ref-pop') || cite.closest('.wd-comment-cite-pop')) return
-    if (typeof activateCitationReference === 'function') activateCitationReference(cite.getAttribute('data-cite-key'))
-  })
+/* 注释等非编辑器区域的文献引用：点击同样跳到右栏文献并高亮条目（编辑器内由 ProseMirror 容器监听处理）。
+   监听器随 mountApp 挂载 / 卸载，不再挂在模块加载期或 window 上。 */
+function onRichCiteClick(e) {
+  const t = e.target
+  const cite = t && t.closest ? t.closest('.wd-rd-cite[data-cite-key]') : null
+  if (!cite || cite.closest('.wd-rich-pm') || cite.closest('.wd-rich-ref-pop') || cite.closest('.wd-comment-cite-pop')) return
+  if (typeof activateCitationReference === 'function') activateCitationReference(cite.getAttribute('data-cite-key'))
 }

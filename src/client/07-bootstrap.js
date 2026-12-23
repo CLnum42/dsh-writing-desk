@@ -7,7 +7,7 @@
 
     function chooseModel(models) {
       try {
-        const saved = JSON.parse(localStorage.getItem(MODEL_KEY) || 'null')
+        const saved = readSavedModel()
         if (saved && models.some(m => m.provider === saved.provider && m.model === saved.model)) return saved
       } catch { /* ignore */ }
       // #16 应用级默认模型：没有上次选择时优先使用
@@ -177,7 +177,7 @@
         S.transient.lastSavedAt = S.data.project.updatedAt || null
         if (S.data.project.model && S.data.project.model.provider && S.data.project.model.model) {
           S.ui.model = { ...S.data.project.model }
-          try { localStorage.setItem(MODEL_KEY, JSON.stringify(S.ui.model)) } catch { /* ignore */ }
+          saveModelPref(S.ui.model)
         }
         const flat = flatten(S.data.outline)
         S.ui.selectedChapterId = flat.length ? flat[0].node.id : null

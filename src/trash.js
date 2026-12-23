@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { HttpError } from './http.js'
 import { str, notePreviewText } from './util.js'
-import { dirSize } from './backup.js'
+import { dirSize } from './util.js'
 
 const SAFE_NAME = /^[\w.-]+$/
 

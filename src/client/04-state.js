@@ -273,6 +273,21 @@
       return next
     }
 
+    /** 整份替换应用偏好（设置包导入用）：先经 readAppPrefs 规范化。 */
+    function replaceAppPrefs(source) {
+      const next = readAppPrefs(source && typeof source === 'object' ? source : {})
+      try { localStorage.setItem(APP_PREFS_KEY, JSON.stringify(next)) } catch { /* ignore */ }
+      return next
+    }
+
+    /** 上次选用的生成模型（localStorage: wd:model）。 */
+    function readSavedModel() {
+      try { return JSON.parse(localStorage.getItem(MODEL_KEY) || 'null') } catch { return null }
+    }
+    function saveModelPref(model) {
+      try { localStorage.setItem(MODEL_KEY, JSON.stringify(model || null)) } catch { /* ignore */ }
+    }
+
     function appPref(key, fallback) {
       const ap = readAppPrefs()
       return Object.prototype.hasOwnProperty.call(ap, key) ? ap[key] : fallback
