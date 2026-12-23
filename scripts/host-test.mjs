@@ -2825,6 +2825,9 @@ console.log('zotero import unit ok')
   if (badSmall.status !== 400) throw new Error('不足 2 条笔记应返回 400：' + badSmall.status)
   const badChapter = await fetch(`${base}/projects/${pid}/chapters/ch_gone/insights`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'mock', model: 'mock-fast' }) })
   if (badChapter.status !== 404) throw new Error('不存在的章节应返回 404：' + badChapter.status)
+  const noModel = await fetch(`${base}/projects/${pid}/chapters/ch_ins/insights`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({}) })
+  const noModelBody = await noModel.json().catch(() => ({}))
+  if (noModel.status !== 400 || !/未选择模型/.test(String(noModelBody.error || ''))) throw new Error('未选择模型应返回 400 而不是 500：' + noModel.status + ' ' + JSON.stringify(noModelBody))
   const before = (await J('GET', `/projects/${pid}/outline`)).chapters
   const insRes = await J('POST', `/projects/${pid}/chapters/ch_ins/insights`, { provider: 'mock', model: 'mock-fast' })
   if (!lastLlmPrompt.includes('【待聚类笔记】（共 3 条）')) throw new Error('核心观点应吃汇总范围（自身 + 后代）的笔记：' + lastLlmPrompt.slice(0, 400))
@@ -2842,6 +2845,23 @@ console.log('zotero import unit ok')
   if (!lastLlmPrompt.includes('继承自「核心观点章」')) throw new Error('子节应继承上级写作要求：' + lastLlmPrompt.slice(0, 400))
   if (subRes.insights.length !== 2 || JSON.stringify(subRes.insights[0].noteIds) !== JSON.stringify(['i_2', 'i_3']) || JSON.stringify(subRes.insights[1].noteIds) !== JSON.stringify(['i_3'])) throw new Error('子节观点清洗结果不符：' + JSON.stringify(subRes.insights))
   console.log('chapter insights api ok')
+}
+
+// —— llm / Zotero 依赖错误的 HttpError 语义（400 输入错误 / 503 依赖不可用，不再一律 500）——
+{
+  const { streamText } = await import('../src/llm.js')
+  const { ZoteroClient } = await import('../src/zotero.js')
+  const { HttpError } = await import('../src/http.js')
+  let e400 = null
+  try { await streamText(fakeCtx, { provider: '', model: '', prompt: 'x' }) } catch (err) { e400 = err }
+  if (!(e400 instanceof HttpError) || e400.status !== 400 || !/未选择模型/.test(e400.message)) throw new Error('未选择模型应抛 HttpError(400)：' + (e400 && e400.status) + ' ' + (e400 && e400.message))
+  let e503 = null
+  try { await streamText({}, { provider: 'mock', model: 'mock-fast', prompt: 'x' }) } catch (err) { e503 = err }
+  if (!(e503 instanceof HttpError) || e503.status !== 503 || !/llm 服务未就绪/.test(e503.message)) throw new Error('llm 未就绪应抛 HttpError(503)：' + (e503 && e503.status) + ' ' + (e503 && e503.message))
+  let ez = null
+  try { await new ZoteroClient('http://127.0.0.1:1/mcp').rpc('ping') } catch (err) { ez = err }
+  if (!(ez instanceof HttpError) || ez.status !== 503 || !/无法连接 Zotero MCP 服务/.test(ez.message)) throw new Error('Zotero 连接失败应抛 HttpError(503)：' + (ez && ez.status) + ' ' + (ez && ez.message))
+  console.log('llm / zotero HttpError semantics ok')
 }
 
 

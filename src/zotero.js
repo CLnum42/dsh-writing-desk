@@ -5,6 +5,7 @@
  * Only tools needed by 写作台 are wrapped; raw `callTool` stays available.
  */
 import { config } from './config.js'
+import { HttpError } from './http.js'
 
 export const DEFAULT_ZOTERO_MCP_URL = config.zoteroMcpUrl
 
@@ -55,7 +56,7 @@ export class ZoteroClient {
       })
     } catch (error) {
       const reason = error?.name === 'TimeoutError' ? '请求超时' : (error?.cause?.code || error?.message || '连接失败')
-      throw new Error(`无法连接 Zotero MCP 服务（${this.url}）：${reason}`)
+      throw new HttpError(503, `无法连接 Zotero MCP 服务（${this.url}）：${reason}`)
     }
     const sid = res.headers.get('mcp-session-id')
     if (sid) this.sessionId = sid
@@ -67,7 +68,7 @@ export class ZoteroClient {
       return this._post(body, false, timeoutMs)
     }
     if (!res.ok) {
-      throw new Error(`Zotero MCP HTTP ${res.status}: ${text.slice(0, 200)}`)
+      throw new HttpError(503, `Zotero MCP HTTP ${res.status}: ${text.slice(0, 200)}`)
     }
     return parseMcpBody(text)
   }

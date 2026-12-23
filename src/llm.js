@@ -1,5 +1,6 @@
 /** Thin adapter over DSH's `llm` service (Cordis service, resolved through ctx.get). */
 import { beginAiCall, endAiCall } from './ai-tasks.js'
+import { HttpError } from './http.js'
 
 function getLlm(ctx) {
   if (!ctx) return undefined
@@ -81,9 +82,9 @@ export async function listModelChoices(ctx) {
 export async function streamText(ctx, { provider, model, system, prompt, signal, onDelta }) {
   const llm = getLlm(ctx)
   if (!llm || typeof llm.stream !== 'function') {
-    throw new Error('DSH 模型服务不可用（llm 服务未就绪）')
+    throw new HttpError(503, 'DSH 模型服务不可用（llm 服务未就绪）')
   }
-  if (!provider || !model) throw new Error('未选择模型，请先在右上角选择模型')
+  if (!provider || !model) throw new HttpError(400, '未选择模型，请先在右上角选择模型')
   const messages = [{ role: 'user', content: [{ type: 'text', text: prompt }] }]
   let text = ''
   let failure = null
