@@ -3,7 +3,8 @@
 //   2) 客户端逻辑模块（拆分文件按原逻辑名合并）之间不得通过函数调用形成环；
 //   3) 服务端/共享导出：未在别处引用的导出必须登记在基线里，基线也不许留过期项；
 //   4) src/shared 是叶子层：不 import / re-export，不碰 node:* / window / document / process.env；
-//   5) 体量红线：服务端模块 ≤500 行（store.js ≤600）、客户端非样式文件 ≤600 行、editor/index.js ≤1000 行。
+//   5) 体量红线：服务端模块 ≤500 行（store.js ≤600）、客户端非样式文件 ≤600 行、editor/index.js ≤1000 行；
+//   6) src/api 路由处理器不直接导入 node:fs / node:fs/promises / node:child_process（文件访问走 store 或领域服务）。
 //
 // 运行：node scripts/architecture-guard-test.mjs
 import fs from 'node:fs'
@@ -223,6 +224,18 @@ const DEAD_EXPORT_BASELINE = {
   check('服务端模块体量在红线内', tooBigServer.length === 0, tooBigServer.slice(0, 8).join('\n     '))
   check('客户端非样式模块 ≤600 行', tooBigClient.length === 0, tooBigClient.slice(0, 8).join('\n     '))
   check('src/editor/index.js ≤1000 行', !editorTooBig, editorTooBig)
+}
+
+/* ───────── 6) api 路由处理器不直接碰文件系统 / 子进程 ───────── */
+{
+  const apiDir = path.join(root, 'src', 'api')
+  const forbidden = /from\s+['"]node:(?:fs|fs\/promises|child_process)['"]/
+  const offenders = []
+  for (const name of fs.readdirSync(apiDir).filter(n => n.endsWith('.js'))) {
+    const raw = contents.get(path.join(apiDir, name)) || ''
+    if (forbidden.test(raw)) offenders.push(`src/api/${name}`)
+  }
+  check('src/api 路由处理器不导入 node:fs / node:child_process', offenders.length === 0, offenders.join('\n     '))
 }
 
 if (fails > 0) {

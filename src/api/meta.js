@@ -1,7 +1,6 @@
-import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { HttpError } from '../http.js'
+import { KATEX_CSS } from '../katex-css.js'
 import { config } from '../config.js'
 import { listModelChoices } from '../llm.js'
 import { flattenCollections, syncRefs } from '../zotero-sync.js'
@@ -15,42 +14,6 @@ import { createProjectRecord, applyProjectPatch } from '../project-service.js'
 import { applyAiPrefs, buildProjectMetaPrompt, parseProjectMetaResult } from '../prompts.js'
 import { streamText } from '../llm.js'
 import { normalizeAiThreads } from '../ai-threads.js'
-
-/**
- * KaTeX 样式（字体内联为 data URI）改由服务端按需提供：client.js 不再内嵌 400KB+ 的 CSS 字符串。
- * 内容随安装包固定，模块初始化时加载一次；读不到就是空串（前端不显示公式样式，不影响功能）。
- */
-function loadKatexCssOnce() {
-  try {
-    // 优先读取随插件分发的自包含样式：DSH 安装副本没有 node_modules/katex，不能再依赖运行时查找。
-    const bundled = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'katex.css')
-    if (fs.existsSync(bundled)) {
-      const css = fs.readFileSync(bundled, 'utf8')
-      if (css.includes('.katex')) return css
-    }
-  } catch { /* 回退到 node_modules 查找 */ }
-  try {
-    let dir = path.dirname(fileURLToPath(import.meta.url))
-    let dist = ''
-    for (let i = 0; i < 8; i++) {
-      const cand = path.join(dir, 'node_modules', 'katex', 'dist')
-      if (fs.existsSync(path.join(cand, 'katex.min.css'))) { dist = cand; break }
-      const up = path.dirname(dir)
-      if (up === dir) break
-      dir = up
-    }
-    if (!dist) return ''
-    let css = fs.readFileSync(path.join(dist, 'katex.min.css'), 'utf8')
-    css = css.replace(/src:url\(fonts\/([A-Za-z0-9_.-]+\.woff2)\) format\("woff2"\)(?:,url\([^)]*\) format\("[^"]*"\))*/g, (all, file) => {
-      const fp = path.join(dist, 'fonts', file)
-      if (!fs.existsSync(fp)) return all
-      return `src:url(data:font/woff2;base64,${fs.readFileSync(fp).toString('base64')}) format("woff2")`
-    })
-    return css
-  } catch { return '' }
-}
-
-const KATEX_CSS = loadKatexCssOnce()
 
 export function createMetaHandlers(shared) {
   const { ctx, store, zotero, backup, mustProject, mustWritableProject, projectStats, getAppAiPrefs } = shared
