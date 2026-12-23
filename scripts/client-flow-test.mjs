@@ -5318,7 +5318,7 @@ function cardsBeforeProjects(home) {
 {
   const readSrc = rel => readClientSource(dir, rel)
   const statsShared = fs.readFileSync(path.join(dir, '..', 'shared', 'writing-stats.js'), 'utf8')
-  const storeSrc = ['store.js', 'store-outline.js', 'store-persistence.js', 'store-versions.js']
+  const storeSrc = ['store.js', 'store-outline.js', 'store-persistence.js', 'store-versions.js', 'store-notes.js', 'store-files.js', 'store-ai.js']
     .map(f => fs.readFileSync(path.join(dir, '..', f), 'utf8')).join('\n')
   const outlineApi = fs.readFileSync(path.join(dir, '..', 'api', 'outline.js'), 'utf8')
   const manuscriptAuditSrc = fs.readFileSync(path.join(dir, '..', 'manuscript-audit.js'), 'utf8')
