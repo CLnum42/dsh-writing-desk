@@ -287,10 +287,10 @@
           else render()
         },
       }, icon ? ic(icon, 12) : null, h('span', null, label), (showZero || n > 0) ? h('span', { class: 'wd-mat-tab-n' + (key === 'checks' ? ' is-warn' : '') }, String(n)) : null)
-      return h('div', { class: 'wd-mat-tabs wd-body-tabs', role: 'tablist', 'aria-label': '右栏：注释 / 文献 / 检查' },
+      return h('div', { class: 'wd-mat-tabs wd-body-tabs', role: 'tablist', 'aria-label': '右栏：注释 / 文献 / 规范检查' },
         btn('comments', '注释', cN, 'comment', true),
         btn('refs', '文献', refN, 'book', true),
-        btn('checks', '检查', iN, 'check', false),
+        btn('checks', '规范检查', iN, 'check', false),
       )
     }
 
@@ -307,10 +307,9 @@
       const blank = flat.filter(x => !String(x.node.draft || '').trim()).length
       const tab = bodyRightTabKey()
       const activeId = bodyActiveId() || (flat.length ? flat[0].node.id : null)
-      const tabTitle = tab === 'refs' ? '文献' : tab === 'comments' ? '注释' : '检查'
+      // 5.3：页签已经说明当前是哪一页，面板头不再重复页签名；只留对象芯片「整书」（= 当前项目全书）
       const header = renderPaneHeader({
-        title: tabTitle, titleTitle: `${tabTitle} · 全稿（检查 / 文献 / 注释）`,
-        scope: '全稿', scopeTitle: '范围：全稿（当前项目所有章节）',
+        scope: '整书', scopeTitle: '范围：整书（当前项目全部章节与文献池）',
         className: 'wd-side-head',
         onClose: () => togglePane('right'), closeTitle: '收起右栏面板', side: 'right', closeKey: 'body-right',
       })

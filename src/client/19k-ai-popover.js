@@ -19,7 +19,7 @@
     /** 章节与全文共用的「✦ AI 起草」入口：点开起草卡时再解析目标章节。 */
     function buildAiTriggerButton(getChapter, extraClass) {
       const btn = h('button', {
-        class: 'wd-btn wd-btn-sm wd-ai-trigger' + (extraClass ? ' ' + extraClass : ''), type: 'button',
+        class: 'wd-btn wd-btn-sm wd-btn-primary wd-ai-trigger' + (extraClass ? ' ' + extraClass : ''), type: 'button',
         title: 'AI 起草：带入本节提纲、补充要求与篇幅，先预览再写入；选中正文可用「AI 改写」润色、压缩、扩写或按要求修订',
         dataset: { aiBtn: '1' }, 'aria-haspopup': 'dialog',
         onClick: e => {

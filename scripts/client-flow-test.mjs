@@ -2059,7 +2059,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     check('③ 章节头部改为「版本提交」，不再有「标记定稿」和修改状态提示', !!actions && !actions.querySelector('.wd-commit-state') && txt.includes('版本提交') && !txt.includes('提交版本') && !txt.includes('标记定稿'), txt)
     const left = actions ? actions.querySelector('.wd-chapter-actions-left') : null
     const chCommit = actions ? actions.querySelector('.wd-commit-btn') : null
-    check('③ 章节顶行：纯图标保存 / 撤销 / 重做 + 分隔线后专注模式在最左（无状态条）；AI 起草与主按钮版本提交在最右',
+    check('③ 章节顶行：纯图标保存 / 撤销 / 重做 + 分隔线后专注模式在最左（无状态条）；AI 起草是主按钮、版本提交降为描边，在最右',
       !!hist && !!left && !!chCommit
         && actions.classList.contains('wd-doc-toolbar')
         && hist.querySelectorAll('.wd-history-btn').length === 3
@@ -2069,7 +2069,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
         && left.children[2] === actions.querySelector('[data-focus-btn]')
         && left.children.length === 3
         && !actions.querySelector('.wd-commit-state')
-        && chCommit.classList.contains('wd-btn-primary') && !!chCommit.querySelector('.wd-ic')
+        && !chCommit.classList.contains('wd-btn-primary') && !!chCommit.querySelector('.wd-ic')
+        && actions.querySelector('.wd-ai-trigger').classList.contains('wd-btn-primary')
         && actions.children[actions.children.length - 2] === actions.querySelector('.wd-ai-trigger')
         && actions.children[actions.children.length - 1] === chCommit
         && actions.querySelector('[data-focus-btn]').getAttribute('aria-label') === '专注模式',
@@ -2091,7 +2092,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     const bodyHist = bodyLeft ? bodyLeft.querySelector('.wd-history-bar') : null
     const bodyAi = bar ? bar.querySelector('.wd-body-ai-trigger.wd-ai-trigger') : null
     const bodyCommit = bar ? bar.querySelector('.wd-commit-btn') : null
-    check('④ 全文顶行与章节共用同一模块：历史按钮 + 专注在左，AI 审读与主按钮版本提交在最右，顶栏不再重复全书字数',
+    check('④ 全文顶行与章节共用同一模块：历史按钮 + 专注在左，AI 审读（主按钮）与描边版本提交在最右，顶栏不再重复全书字数',
       !!bodyHist && !!bodyLeft && !!bodyAi && !!bodyCommit
         && bar.classList.contains('wd-doc-toolbar')
         && bodyLeft.children[0] === bodyHist
@@ -2102,7 +2103,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
         && bodyHist.querySelector('[data-rich-action="save"]').disabled === false
         && bodyHist.querySelector('[data-rich-action="undo"]').disabled === true
         && bodyHist.querySelector('[data-rich-action="redo"]').disabled === true
-        && bodyCommit.classList.contains('wd-btn-primary') && !!bodyCommit.querySelector('.wd-ic')
+        && !bodyCommit.classList.contains('wd-btn-primary') && !!bodyCommit.querySelector('.wd-ic')
+        && bodyAi.classList.contains('wd-btn-primary')
         && textOf(bodyAi).includes('AI 审读') && bodyAi.dataset.aiAction === 'manuscript-audit'
         && bar.children[bar.children.length - 2] === bodyAi
         && bar.children[bar.children.length - 1] === bodyCommit
@@ -8410,9 +8412,9 @@ function cardsBeforeProjects(home) {
   S.ui.bodyRightTab = 'comments'
   const bodyTabsEl = client.renderBodyRightTabs()
   const bodyTabBtns = [...bodyTabsEl.querySelectorAll('.wd-mat-tab')]
-  check('#7 全稿右栏页签顺序为 注释 / 文献 / 检查（不再叫「引用」），默认高亮注释',
-    bodyTabBtns.length === 3 && textOf(bodyTabBtns[0]).startsWith('注释') && textOf(bodyTabBtns[1]).startsWith('文献') && textOf(bodyTabBtns[2]).startsWith('检查')
-      && bodyTabBtns[0].classList.contains('on') && bodyTabsEl.getAttribute('aria-label') === '右栏：注释 / 文献 / 检查',
+  check('#7 全稿右栏页签顺序为 注释 / 文献 / 规范检查（不再叫「引用」），默认高亮注释',
+    bodyTabBtns.length === 3 && textOf(bodyTabBtns[0]).startsWith('注释') && textOf(bodyTabBtns[1]).startsWith('文献') && textOf(bodyTabBtns[2]).startsWith('规范检查')
+      && bodyTabBtns[0].classList.contains('on') && bodyTabsEl.getAttribute('aria-label') === '右栏：注释 / 文献 / 规范检查',
     bodyTabBtns.map(textOf))
   S.ui.bodyRightTab = oldTabB2
 

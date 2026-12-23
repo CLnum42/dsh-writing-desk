@@ -27,8 +27,9 @@
     function buildDocTopbar(opts) {
       const o = opts || {}
       const ready = !!o.commitReady
+      // 5.2：工具行主次槽位固定——AI 主动作是主按钮，版本提交降为描边次按钮
       const commitBtn = h('button', {
-        class: 'wd-btn wd-btn-sm wd-btn-primary wd-commit-btn',
+        class: 'wd-btn wd-btn-sm wd-commit-btn',
         type: 'button',
         disabled: !ready,
         title: commitButtonTitle(ready),

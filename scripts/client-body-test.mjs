@@ -378,9 +378,10 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
       && !!bodyFoot.querySelector('.wd-draft-issues')
       && !host.querySelector('.wd-body-totalbar .wd-body-total'),
     bodyFoot && textOf(bodyFoot))
-  check('右栏标题随页签为「检查」+ 作用域「全稿」（稳定头部）',
-    textOf(checksEl().querySelector('.wd-mat-head .wd-pane-title')) === '检查'
-      && textOf(checksEl().querySelector('.wd-mat-head .wd-scope-chip')) === '全稿')
+  check('5.3 右栏头不重复页签名：只留对象芯片「整书」（稳定头部）',
+    !checksEl().querySelector('.wd-mat-head .wd-pane-title')
+      && textOf(checksEl().querySelector('.wd-mat-head .wd-scope-chip')) === '整书'
+      && !textOf(checksEl().querySelector('.wd-body-tabs')).includes('检查 / 文献'))
 }
 
 /* ── 2) 纸面顺序 = 大纲顺序，标题与编号只读 ── */

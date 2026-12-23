@@ -201,8 +201,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-seg { display: inline-flex; align-items: center; flex: none; padding: var(--wd-s-u2); gap: var(--wd-s-u1); background: var(--wd-bg2); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); white-space: nowrap; }
 .wd-seg-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: var(--wd-s-u6); height: 30px; padding: 0 var(--wd-s-3); border: 0; background: transparent; color: var(--wd-text2); font-size: var(--wd-fs-ui); line-height: 1; white-space: nowrap; border-radius: var(--wd-r-sm); cursor: pointer; transition: var(--wd-t);; }
 .wd-seg-btn:hover { color: var(--wd-text); background: var(--wd-bg3); }
-.wd-seg-btn.on { background: var(--wd-panel); color: var(--wd-accent); font-weight: 600; box-shadow: var(--wd-shadow-seg); }
-.wd-seg-btn.on:hover { background: var(--wd-panel); }
+.wd-seg-btn.on { background: var(--wd-sel-bg); color: var(--wd-accent); font-weight: 600; box-shadow: inset 0 0 0 2px var(--wd-sel-ring); }
+.wd-seg-btn.on:hover { background: var(--wd-sel-bg); }
 /* 四段步骤条不再在节点上挂待办小点 / 红点：待办数只放在悬停提示与读屏标签里 */
 /* 挂在 body 上的浮层统一继承界面字体与正文色，避免回退到宿主 16px 字体导致内容撑爆、透字。 */
 .wd-overlay, .wd-toasts, .wd-menu, .wd-citepicker, .wd-selbar, .wd-aipop, .wd-rich-cite-pop, .wd-inline-cite, .wd-comment-cite-pop, .wd-table-menu, .wd-rich-tool-menu, .wd-drop-caret { font-family: var(--wd-font-ui); font-size: var(--wd-fs-pane); line-height: 1.45; color: var(--wd-text); }
@@ -245,8 +245,9 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-mat-tabs { flex: none; display: flex; gap: var(--wd-s-u2); margin: 0 var(--wd-s-u10); padding: 0; border-radius: 0; border-bottom: 1px solid var(--wd-border-soft); background: transparent; }
 .wd-mat-tab { position: relative; flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: var(--wd-s-u3); height: 34px; padding: 0 var(--wd-s-1); border: 0; border-radius: 0; background: transparent; color: var(--wd-text2); font: inherit; font-size: var(--wd-fs-pane); font-weight: 500; white-space: nowrap; cursor: pointer; transition: var(--wd-t);; }
 .wd-mat-tab:hover { color: var(--wd-text); }
-.wd-mat-tab.on { background: transparent; color: var(--wd-accent); font-weight: 600; box-shadow: none; }
-.wd-mat-tab.on::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 2px; border-radius: 999px 999px 0 0; background: var(--wd-accent); }
+/* 5.1 页签选中与行 / 步骤条同一符号：浅蓝底 + 2px 墨蓝描边（不再用底线） */
+.wd-mat-tab.on { background: var(--wd-sel-bg); color: var(--wd-accent); font-weight: 600; border-radius: var(--wd-r-sm) var(--wd-r-sm) 0 0; box-shadow: inset 0 0 0 2px var(--wd-sel-ring); }
+.wd-mat-tab.on::after { content: none; }
 .wd-mat-tab svg { flex: none; opacity: .7; }
 .wd-mat-tab.on svg { opacity: 1; color: var(--wd-accent); }
 .wd-mat-tab-n { flex: none; min-width: 14px; padding: 0 var(--wd-s-1); height: 15px; line-height: 15px; border-radius: 999px; background: var(--wd-fill-subtle); color: var(--wd-text3); font-size: var(--wd-fs-micro); font-weight: 500; font-variant-numeric: tabular-nums; text-align: center; }

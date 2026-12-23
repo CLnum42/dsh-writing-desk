@@ -400,6 +400,53 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
     /label: '撤销'/.test(read('19b-render-outline.js')) && /h2\.node\.title = oldTitle/.test(read('19n-organize-board.js'))
       && /label: '撤销'/.test(read('19n-organize-board.js'))
       && /overflow-wrap: anywhere; line-height: 1\.5/.test(read('01b-styles-panels.js')) && /max-width: min\(70vw, 520px\)/.test(read('01b-styles-panels.js')))
+  // 第五批 · 质感收敛
+  check('第五批 5.1：选中态统一为「浅蓝底 + 2px 墨蓝描边」（--wd-sel-bg / --wd-sel-ring），章节行 / 列表项 / 页签 / 步骤条同一符号',
+    /--wd-sel-bg: var\(--wd-accent-soft\)/.test(read('01a-styles.js')) && /--wd-sel-ring: var\(--wd-accent\)/.test(read('01a-styles.js'))
+      && /\.wd-node-row\.active \{ background: var\(--wd-sel-bg\); box-shadow: inset 0 0 0 2px var\(--wd-sel-ring\); \}/.test(read('01a-styles.js'))
+      && /\.wd-listitem\.active, \.wd-listitem\.active\.selected \{ background: var\(--wd-sel-bg\); box-shadow: inset 0 0 0 2px var\(--wd-sel-ring\); \}/.test(read('01a-styles.js'))
+      && /\.wd-tree \.wd-node-row\.active \{ background: var\(--wd-sel-bg\); box-shadow: inset 0 0 0 2px var\(--wd-sel-ring\); \}/.test(read('01d-styles-paper-rich.js'))
+      && /\.wd-mat-tab\.on \{ background: var\(--wd-sel-bg\);[\s\S]*?box-shadow: inset 0 0 0 2px var\(--wd-sel-ring\); \}/.test(read('01b-styles-panels.js'))
+      && /\.wd-flowseg-btn\.on \{ background: var\(--wd-sel-bg\); box-shadow: inset 0 0 0 2px var\(--wd-sel-ring\);/.test(read('01d-styles-paper-rich.js'))
+      && !/inset [23]px 0 0 var\(--wd-accent\)/.test(read('01a-styles.js') + read('01b-styles-panels.js') + read('01c-styles-notes-board.js') + read('01d-styles-paper-rich.js')))
+  check('第五批 5.2：工具行固定主次槽位——③ AI 起草 / ④ AI 审读是主按钮，版本提交降为描边',
+    /class: 'wd-btn wd-btn-sm wd-btn-primary wd-ai-trigger'/.test(read('19k-ai-popover.js'))
+      && /class: 'wd-btn wd-btn-sm wd-btn-primary wd-ai-trigger wd-body-ai-trigger'/.test(read('15a-actions-ai-p1.js'))
+      && /class: 'wd-btn wd-btn-sm wd-commit-btn'/.test(read('19q-editor-chrome.js')) && !/wd-btn-primary wd-commit-btn/.test(read('19q-editor-chrome.js')))
+  check('第五批 5.3：④ 右栏面板头不重复页签名、只留对象芯片「整书」，检查页签改叫「规范检查」',
+    /scope: '整书'/.test(read('19r-body-flow.js')) && !/title: tabTitle/.test(read('19r-body-flow.js'))
+      && /btn\('checks', '规范检查', iN, 'check', false\)/.test(read('19r-body-flow.js')) && /右栏：注释 \/ 文献 \/ 规范检查/.test(read('19r-body-flow.js')))
+  check('第五批 5.4：审读成果卡状态是无边框灰字，动作按钮加描边（border: var(--wd-border)）',
+    /\.wd-aw-item-state \{ flex: none; padding: 0; border-radius: 0; background: transparent; color: var\(--wd-text3\);/.test(read('01d-styles-paper-rich.js'))
+      && /\.wd-aw-mini-btn \{ [^}]*border: 1px solid var\(--wd-border\);/.test(read('01d-styles-paper-rich.js'))
+      && !/\.wd-aw-item-state \{ flex: none; padding: 0 var\(--wd-s-u5\); border-radius: 999px;/.test(read('01d-styles-paper-rich.js')))
+  check('第五批 5.5：纸面点阵底纹透明度降到原值一半（浅 .028/.02、深 .025/.018）',
+    /radial-gradient\(rgba\(58, 45, 25, \.028\) 1px/.test(read('01a-styles.js')) && /radial-gradient\(rgba\(58, 45, 25, \.02\) 1px/.test(read('01a-styles.js'))
+      && /radial-gradient\(rgba\(236, 232, 225, \.025\) 1px/.test(read('01a-styles.js')) && /radial-gradient\(rgba\(236, 232, 225, \.018\) 1px/.test(read('01a-styles.js'))
+      && !/\.055\) 1px/.test(read('01a-styles.js')))
+  {
+    // 5.6 对比度守卫：从 01a 的明暗两套令牌取色值，按 WCAG 相对亮度公式校验（不用截图像素）
+    const one = read('01a-styles.js')
+    const parseTok = block => { const o = {}; for (const m of block.matchAll(/--wd-([a-z0-9-]+):\s*(#[0-9A-Fa-f]{6})/g)) o[m[1]] = m[2]; return o }
+    const darkTok = parseTok(one.match(/const WD_DARK_TOKENS = `([\s\S]*?)`/)[1])
+    const iText = one.indexOf('--wd-text: #24211D')
+    const lightTok = parseTok(one.slice(iText - 900, iText + 1400))
+    const lum = hex => { const c = [0, 2, 4].map(k => parseInt(hex.slice(1 + k, 3 + k), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] }
+    const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) }
+    const pairs = []
+    for (const [name, t] of [['浅色', lightTok], ['深色', darkTok]]) {
+      for (const fg of ['text', 'text2', 'text3', 'accent', 'comment', 'ok', 'error']) {
+        for (const bg of ['bg', 'bg1']) if (t[fg] && t[bg]) pairs.push([name + ' ' + fg + '/' + bg, ratio(t[fg], t[bg])])
+      }
+      if (t['on-accent'] && t.accent) pairs.push([name + ' on-accent/accent', ratio(t['on-accent'], t.accent)])
+    }
+    const weak = pairs.filter(p => p[1] < 4.5).map(p => p[0] + '=' + p[1].toFixed(2))
+    check('第五批 5.6 对比度守卫：明暗两套基础令牌（text/text2/text3/accent/comment/ok/error 对 bg / bg1 + 主按钮文字对 accent）全部 ≥ 4.5:1',
+      pairs.length === 30 && weak.length === 0, weak)
+    check('第五批 5.6：视觉规范写明对比度条款（正文与界面文字 ≥ 4.5:1、大字 ≥ 3:1、按令牌计算值守卫）',
+      /对比度\*\*：正文与界面文字对所在表面 ≥ 4\.5:1/.test(fs.readFileSync(path.join(root, 'docs', '视觉规范.md'), 'utf8'))
+        && /不用截图像素/.test(fs.readFileSync(path.join(root, 'docs', '视觉规范.md'), 'utf8')))
+  }
 }
 
 if (fails) {

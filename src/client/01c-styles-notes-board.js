@@ -56,7 +56,7 @@
 .wd-note-nav-title { padding: var(--wd-s-u6) var(--wd-s-u10); font-size: var(--wd-fs-micro); font-weight: 500; letter-spacing: .04em; color: color-mix(in srgb, var(--wd-text3) 82%, transparent); }
 .wd-note-nav-item { display: flex; align-items: center; gap: var(--wd-s-u6); width: 100%; border: none; border-radius: var(--wd-r-sm); background: transparent; color: var(--wd-text2); padding: var(--wd-s-u7) var(--wd-s-u10); font-size: var(--wd-fs-ui); line-height: 1.35; text-align: left; cursor: pointer; }
 .wd-note-nav-item:hover { background: var(--wd-hover); color: var(--wd-text); }
-.wd-note-nav-item.active { background: var(--wd-accent-soft); color: var(--wd-accent); font-weight: 600; box-shadow: inset 2px 0 0 var(--wd-accent); }
+.wd-note-nav-item.active { background: var(--wd-sel-bg); color: var(--wd-accent); font-weight: 600; box-shadow: inset 0 0 0 2px var(--wd-sel-ring); }
 .wd-note-nav-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-note-nav-n { flex: none; font-size: var(--wd-fs-micro); color: var(--wd-text3); font-variant-numeric: tabular-nums; opacity: .72; }
 .wd-note-nav-item.active .wd-note-nav-n { color: var(--wd-accent); opacity: 1; }
@@ -275,7 +275,7 @@
 .wd-org-row { display: flex; align-items: flex-start; gap: var(--wd-s-2); padding: var(--wd-s-u7) var(--wd-s-2); border: 1px solid transparent; border-radius: var(--wd-r-sm); cursor: pointer; }
 .wd-org-row:hover { background: var(--wd-hover); }
 .wd-org-row.in-chapter { box-shadow: inset 2px 0 0 var(--wd-accent-soft); }
-.wd-org-row.active { background: var(--wd-accent-soft); box-shadow: inset 2px 0 0 var(--wd-accent); }
+.wd-org-row.active { background: var(--wd-sel-bg); box-shadow: inset 0 0 0 2px var(--wd-sel-ring); }
 .wd-org-row.dragging { opacity: .45; cursor: grabbing; }
 .wd-org-row .t { font-size: var(--wd-fs-ui); font-weight: 500; line-height: 1.45; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .wd-org-row .s { font-size: var(--wd-fs-pane); color: var(--wd-text3); margin-top: var(--wd-s-u2); display: flex; gap: var(--wd-s-u5); align-items: center; flex-wrap: wrap; }

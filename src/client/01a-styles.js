@@ -17,7 +17,7 @@
     --wd-border-soft: rgba(236, 232, 225, .08);
     --wd-text: #ECE8E1;
     --wd-text2: #B4AEA4;
-    --wd-text3: #8C867C;
+    --wd-text3: #918B81;
     --wd-accent: #7FA6E8;
     --wd-on-accent: #171614;
     --wd-on-comment: #171614;
@@ -75,11 +75,14 @@ ${WD_TOKEN_SCOPE} {
   --wd-border-soft: rgba(36, 33, 29, .08);
   --wd-text: #24211D;
   --wd-text2: #5C574F;
-  --wd-text3: #787268;
+  --wd-text3: #706A60;
   /* 五个色相各司其职：墨蓝 = 我的操作与选中；紫藤 = 批注层（注释 + 全部 AI 入口）；松绿 = 完成；琥珀 = 注意；朱砂 = 危险。 */
   --wd-accent: #2F5AA8;
   --wd-accent-soft: color-mix(in srgb, var(--wd-accent) 10%, transparent);
   --wd-accent-ring: color-mix(in srgb, var(--wd-accent) 24%, transparent);
+  /* 5.1 选中态统一符号：浅蓝底 + 2px 墨蓝描边（行 / 列表项 / 页签 / 步骤条共用） */
+  --wd-sel-bg: var(--wd-accent-soft);
+  --wd-sel-ring: var(--wd-accent);
   --wd-on-accent: #FFFFFF;
   --wd-on-comment: #FFFFFF;
   --wd-on-scrim: #FFFFFF;
@@ -393,7 +396,7 @@ button.wd-card:focus-visible { outline: none; border-color: var(--wd-accent); bo
 .wd-tabs { flex: none; display: flex; padding: var(--wd-s-u6) var(--wd-s-u6) 0; gap: var(--wd-s-u2); border-bottom: 1px solid var(--wd-border-soft); }
 .wd-tab { flex: 1; height: 30px; border: none; background: transparent; border-radius: var(--wd-r-sm) var(--wd-r-sm) 0 0; cursor: pointer; color: var(--wd-text2); font-size: var(--wd-fs-ui); border-bottom: 2px solid transparent; }
 .wd-tab:hover { color: var(--wd-text); background: var(--wd-hover); }
-.wd-tab.active { color: var(--wd-accent); border-bottom-color: var(--wd-accent); font-weight: 600; }
+.wd-tab.active { color: var(--wd-accent); background: var(--wd-sel-bg); border-bottom-color: transparent; box-shadow: inset 0 0 0 2px var(--wd-sel-ring); font-weight: 600; }
 .wd-left-tools { flex: none; display: flex; flex-wrap: wrap; gap: var(--wd-s-u5); padding: var(--wd-s-2) var(--wd-s-2) var(--wd-s-u6); }
 .wd-left-list { flex: 1; min-height: 0; padding: 0 var(--wd-s-2) var(--wd-s-3); }
 .wd-listitem { border-radius: var(--wd-r-sm); padding: var(--wd-s-u10) var(--wd-s-3); cursor: pointer; border: 1px solid transparent; margin-bottom: var(--wd-s-1); }
@@ -433,8 +436,7 @@ button.wd-card:focus-visible { outline: none; border-color: var(--wd-accent); bo
 .wd-anno-promoted { margin-left: auto; display: inline-flex; align-items: center; gap: var(--wd-s-u3); color: var(--wd-ok); }
 .wd-li-main { flex: 1; min-width: 0; cursor: pointer; }
 .wd-listitem.selected { background: var(--wd-accent-soft); border-color: var(--wd-accent-soft); }
-.wd-listitem.active { background: var(--wd-accent-soft); box-shadow: inset 2px 0 0 var(--wd-accent); }
-.wd-listitem.active.selected { box-shadow: inset 2px 0 0 var(--wd-accent), inset 0 0 0 1px var(--wd-accent-soft); }
+.wd-listitem.active, .wd-listitem.active.selected { background: var(--wd-sel-bg); box-shadow: inset 0 0 0 2px var(--wd-sel-ring); }
 /* 批量条：内联在清单顶部（不再悬浮遮挡列表）；动作图标优先，低频动作收进「⋯」菜单。 */
 .wd-batch-host { flex: none; }
 .wd-batch-host:empty { display: none; }
@@ -468,7 +470,7 @@ button.wd-card:focus-visible { outline: none; border-color: var(--wd-accent); bo
 .wd-tree { flex: 1; min-height: 0; padding: 0 var(--wd-s-u10) var(--wd-s-4); overflow-x: hidden; }
 .wd-node-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--wd-s-u2); border-radius: var(--wd-r-sm); padding: var(--wd-s-u7) var(--wd-s-u6); cursor: pointer; min-height: 36px; position: relative; transition: var(--wd-t); }
 .wd-node-row:hover { background: var(--wd-hover); }
-.wd-node-row.active { background: var(--wd-accent-soft); box-shadow: inset 3px 0 0 var(--wd-accent); }
+.wd-node-row.active { background: var(--wd-sel-bg); box-shadow: inset 0 0 0 2px var(--wd-sel-ring); }
 .wd-node-row.active .wd-node-title { color: var(--wd-accent); font-weight: 600; }
 /* 拖拽手柄：悬停时出现在行首，仅作视觉提示（整行都可拖）。 */
 .wd-node-grip { flex: none; width: 10px; height: 16px; margin-left: calc(-1 * var(--wd-s-u2)); display: inline-flex; align-items: center; justify-content: center; color: var(--wd-text3); opacity: 0; pointer-events: none; transition: var(--wd-t); }
@@ -806,7 +808,7 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
   --wd-canvas: #171614; --wd-bg: #24221F; --wd-bg1: #1E1D1A; --wd-bg2: #2C2A26; --wd-bg3: #36332E;
   --wd-panel: #24221F;
   --wd-border: rgba(236, 232, 225, .14); --wd-border-soft: rgba(236, 232, 225, .08);
-  --wd-text: #ECE8E1; --wd-text2: #B4AEA4; --wd-text3: #8C867C; --wd-hover: rgba(236, 232, 225, .07);
+  --wd-text: #ECE8E1; --wd-text2: #B4AEA4; --wd-text3: #918B81; --wd-hover: rgba(236, 232, 225, .07);
   --wd-state-empty: #4A4741;
   --wd-font-body: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", serif;
 }
@@ -837,24 +839,25 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
 .wd-rich-chapter-mount .wd-rich-pm > p,
 .wd-rich-body-editor .wd-rich-pm > p { text-align: justify; text-justify: inter-character; }
 
-/* —— P4 外观 · 纸纹微噪点：两层极淡的暖色点阵，只铺在纸面上，不挡交互 —— */
+/* —— P4 外观 · 纸纹微噪点：两层极淡的暖色点阵，只铺在纸面上，不挡交互 ——
+   5.5：透明度压到原值一半（浅色 .055→.028 / .04→.02；深色 .05→.025 / .035→.018），长文写作时不抢正文注意力 */
 .wd-app[data-grain="1"] .wd-paper,
 .wd-app[data-grain="1"] .wd-body-paper { position: relative; isolation: isolate; }
 .wd-app[data-grain="1"] .wd-paper::before,
 .wd-app[data-grain="1"] .wd-body-paper::before {
   content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit;
   background-image:
-    radial-gradient(rgba(58, 45, 25, .055) 1px, transparent 1.3px),
-    radial-gradient(rgba(58, 45, 25, .04) 1px, transparent 1.3px),
-    linear-gradient(180deg, rgba(58, 45, 25, .02), transparent 140px);
+    radial-gradient(rgba(58, 45, 25, .028) 1px, transparent 1.3px),
+    radial-gradient(rgba(58, 45, 25, .02) 1px, transparent 1.3px),
+    linear-gradient(180deg, rgba(58, 45, 25, .01), transparent 140px);
   background-size: 23px 23px, 37px 37px, 100% 100%;
   background-position: 0 0, 11px 17px, 0 0;
 }
 [data-wd-theme="dark"] .wd-app[data-grain="1"] .wd-paper::before,
 [data-wd-theme="dark"] .wd-app[data-grain="1"] .wd-body-paper::before {
   background-image:
-    radial-gradient(rgba(236, 232, 225, .05) 1px, transparent 1.3px),
-    radial-gradient(rgba(236, 232, 225, .035) 1px, transparent 1.3px);
+    radial-gradient(rgba(236, 232, 225, .025) 1px, transparent 1.3px),
+    radial-gradient(rgba(236, 232, 225, .018) 1px, transparent 1.3px);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-wd-theme]) .wd-app[data-grain="1"] .wd-paper::before,
