@@ -159,6 +159,9 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
     function noteFilterChips() {
       const chips = []
       // 整理状态（全部 / 收件箱 / 已整理）由清单栏头的三段开关常驻表达，不再重复出筹码
+      if (S.ui.noteKindFilter && S.ui.noteKindFilter !== 'all') {
+        chips.push({ label: '类型：' + noteTypeLabelOf(S.ui.noteKindFilter), title: '类型', clear: () => { S.ui.noteKindFilter = 'all' } })
+      }
       for (const t of (Array.isArray(S.ui.noteTagFilters) ? S.ui.noteTagFilters : [])) {
         chips.push({ label: t === '__none__' ? '未标主题' : '#' + t, title: '主题标签', clear: () => { S.ui.noteTagFilters = S.ui.noteTagFilters.filter(x => x !== t) } })
       }

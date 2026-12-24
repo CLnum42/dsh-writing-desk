@@ -1441,7 +1441,7 @@ const factorySrc = `
     S, h, ic, appendChildren, promptDialog,
     setRoot(el) { rootEl = el }, refreshChapterView, selectProject,
     render, currentSeg, setSeg, segCounts, inboxCounts, renderSegNav, noteInInbox,
-    buildLibraryInner, refreshRegion, notePassesFilter, usageOf, WORKFLOW_SEGS,
+    buildLibraryInner, refreshRegion, notePassesFilter, noteFilterCount, noteFilterChips, resetNoteFilters, usageOf, WORKFLOW_SEGS,
     commitHasChanges, chapterHash, commitChangeSummary,
     createCommentAtCurrentPosition, chapterCommentInfo, locateComment, updateReviseBtn, closeSelToolbar,
     formatCitationPreviewText, previewFullDraft,
@@ -10185,6 +10185,26 @@ function cardsBeforeProjects(home) {
     !!row65 && S.ui.selectedChapterId === targetId65,
     { selected: S.ui.selectedChapterId, target: targetId65, rows: rows65.length })
   S.ui.mode = oldMode65; S.ui.view = oldView65; S.ui.selectedChapterId = oldSel65; client.render(); await sleep(5)
+}
+
+/* ── 第 66 轮：① 笔记清单中生效的类型筛选可见、可移除、随「清除筛选」重置 ── */
+{
+  const saved66 = {
+    noteScope: S.ui.noteScope, noteKindFilter: S.ui.noteKindFilter, noteSourceFilters: S.ui.noteSourceFilters,
+    noteTagFilters: S.ui.noteTagFilters, noteChapterFilter: S.ui.noteChapterFilter, noteColorFilter: S.ui.noteColorFilter, noteFilter: S.ui.noteFilter,
+  }
+  Object.assign(S.ui, { noteScope: 'all', noteKindFilter: 'local', noteSourceFilters: [], noteTagFilters: [], noteChapterFilter: '', noteColorFilter: '', noteFilter: '' })
+  const count66 = client.noteFilterCount()
+  const chip66 = client.noteFilterChips().find(c => String(c.label || '').includes('类型：') && String(c.label || '').includes('本地笔记'))
+  if (chip66) chip66.clear()
+  const afterChip66 = S.ui.noteKindFilter
+  S.ui.noteKindFilter = 'local'
+  client.resetNoteFilters()
+  const afterReset66 = S.ui.noteKindFilter
+  check('第 66 轮：① 笔记清单中生效的类型筛选计入筛选数、显示可移除筹码，并随「清除筛选」重置',
+    count66 === 1 && !!chip66 && afterChip66 === 'all' && afterReset66 === 'all',
+    { count66, chip: !!chip66, afterChip66, afterReset66 })
+  Object.assign(S.ui, saved66)
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)

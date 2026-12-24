@@ -298,6 +298,7 @@
 
     function noteFilterCount() {
       let n = (Array.isArray(S.ui.noteTagFilters) ? S.ui.noteTagFilters.length : 0) + (Array.isArray(S.ui.noteSourceFilters) ? S.ui.noteSourceFilters.length : 0)
+      if (S.ui.noteKindFilter && S.ui.noteKindFilter !== 'all') n++
       if (S.ui.noteChapterFilter) n++
       if (S.ui.noteColorFilter) n++
       return n
@@ -309,6 +310,7 @@
 
     function resetNoteFilters() {
       S.ui.noteScope = 'all'
+      S.ui.noteKindFilter = 'all'
       S.ui.noteTagFilters = []
       S.ui.noteSourceFilters = []
       S.ui.noteChapterFilter = ''
