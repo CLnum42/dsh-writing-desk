@@ -3,8 +3,14 @@
 
 export function decodeXmlEntities(text) {
   return String(text == null ? '' : text)
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))
+    .replace(/&#x([0-9a-fA-F]+);/g, (m, h) => {
+      const n = parseInt(h, 16)
+      return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m
+    })
+    .replace(/&#(\d+);/g, (m, d) => {
+      const n = parseInt(d, 10)
+      return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m
+    })
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')

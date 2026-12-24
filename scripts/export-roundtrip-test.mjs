@@ -66,6 +66,7 @@ const b64 = s => Buffer.from(s, 'utf8').toString('base64')
 /* R1：XML 实体解码与图题 / 表题匹配收口后的行为锁定 */
 check('decodeXml：实体解码与 null 兜底', decodeXml('&lt;a&gt;&amp;&#x41;&#66;&quot;&apos;') === '<a>&AB"\'')
 check('decodeXml：null / undefined 返回空串', decodeXml(null) === '' && decodeXml(undefined) === '')
+check('decodeXml：越界 / 零值数字实体不抛错并原样保留', decodeXml('A&#x110000;B&#999999999;C&#0;D&#x41;&#66;') === 'A&#x110000;B&#999999999;C&#0;DAB', decodeXml('A&#x110000;B&#999999999;C&#0;D&#x41;&#66;'))
 {
   const warnings = []
   const imported = canonicalizeImportedBody('**图 1**　测试图题\n\n正文\n\n表 2　测试表题\n\n| 列一 |\n| --- |\n| 甲 |', {
