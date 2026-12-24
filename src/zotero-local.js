@@ -19,8 +19,9 @@ export function zoteroLocalBase() {
 }
 
 function numHeader(res, name) {
-  const v = res.headers.get(name)
-  const n = Number(v)
+  const raw = res.headers.get(name)
+  if (raw === null || String(raw).trim() === '') return null
+  const n = Number(raw)
   return Number.isFinite(n) ? n : null
 }
 

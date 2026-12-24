@@ -42,6 +42,19 @@ process.env.WRITING_DESK_ZOTERO_LOCAL_URL = `http://127.0.0.1:${server.address()
   check('fetchLocalVersion 读取 Last-Modified-Version', v.ok && v.version === 100, v)
   const c0 = await fetchLocalChangedSince(100)
   check('fetchLocalChangedSince：无改动返回空数组', c0.ok && c0.items.length === 0 && c0.truncated === false && c0.lastModifiedVersion === 100)
+
+  // 响应缺少 Last-Modified-Version 头：必须判定不可用，不能把 null 当成版本号 0
+  const bare = http.createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end('[]')
+  })
+  await new Promise(r => bare.listen(0, '127.0.0.1', r))
+  const bareBase = `http://127.0.0.1:${bare.address().port}`
+  const vBare = await fetchLocalVersion(bareBase)
+  check('fetchLocalVersion 缺少版本响应头时返回不可用', vBare.ok === false && /Last-Modified-Version/.test(vBare.reason), vBare)
+  const cBare = await fetchLocalChangedSince(100, bareBase)
+  check('fetchLocalChangedSince 缺少版本响应头时沿用旧版本号而不存 0', cBare.ok && cBare.lastModifiedVersion === 100, cBare)
+  bare.close()
 }
 
 // ── 假文献池 / 假 MCP ───────────────────────────────────────────────────────
