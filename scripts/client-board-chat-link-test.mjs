@@ -1,0 +1,100 @@
+// 回归测试（纯 Node）：② 大纲规划稿里点击对话链接，应与笔记 / 批注链接一样走 openLibDetail，
+// 先落盘当前笔记再切详情；不能直接覆盖 S.ui.libDetail 绕过自动保存。
+//
+// 运行：node scripts/client-board-chat-link-test.mjs
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const fileSrc = fs.readFileSync(path.join(root, 'src', 'client', '19na1-board-plan-rich.js'), 'utf8')
+const factory = new Function(
+  'S', 'libChatsWorkspace', 'openDetailInBoard', 'openLibDetail', 'saveUiPrefs', 'refreshRegion', 'toast',
+  `${fileSrc}\nreturn { boardPlanOpenChatLink }`,
+)
+
+let fails = 0
+let total = 0
+function check(name, cond, detail) {
+  total++
+  if (cond) { console.log('ok   ' + name); return }
+  fails++
+  console.error('FAIL ' + name + (detail !== undefined ? '\n     got: ' + JSON.stringify(detail) : ''))
+}
+
+function makeHarness() {
+  const calls = { openLib: [], openInBoard: [], toast: [], savePrefs: 0, refresh: 0 }
+  const S = {
+    data: { project: { id: 'p1' } },
+    ui: {
+      mode: 'library', noteView: 'board', libDetail: { kind: 'note', id: 'n1' },
+      boardRightTab: 'notes', rightOpen: true,
+    },
+    transient: { panePrefs: { right: true }, libDetailState: { dirty: true } },
+  }
+  const api = factory(
+    S,
+    () => ({ sessions: [{ id: 's1', title: '讨论提纲' }] }),
+    (kind, id) => { calls.openInBoard.push({ kind, id }) },
+    async (kind, id, opts) => {
+      // openLibDetail 内部会先 flushLibDetailNote() 再换详情；这里记录调用时旧详情仍在，证明没被绕过
+      calls.openLib.push({ kind, id, opts, prev: S.ui.libDetail && S.ui.libDetail.kind + ':' + S.ui.libDetail.id })
+      S.ui.libDetail = { kind, id }
+      return true
+    },
+    () => { calls.savePrefs++ },
+    () => { calls.refresh++ },
+    (msg, kind) => { calls.toast.push({ msg, kind }) },
+  )
+  return { S, api, calls }
+}
+
+/* ── 1）② 大纲里点对话链接：必须走 openLibDetail（内部先落盘当前笔记），并切到对话页签 ── */
+{
+  const { S, api, calls } = makeHarness()
+  api.boardPlanOpenChatLink({ chatId: 's1' }, 'board')
+  const c = calls.openLib[0]
+  check('大纲点对话链接：走 openLibDetail(chat, s1, keepBoard)，调用前旧笔记详情仍在（未被直接覆盖）',
+    calls.openLib.length === 1 && !!c && c.kind === 'chat' && c.id === 's1'
+      && c.opts && c.opts.keepBoard === true && c.prev === 'note:n1'
+      && S.ui.libDetail.kind === 'chat' && S.ui.libDetail.id === 's1' && S.ui.boardRightTab === 'chats',
+    { calls, ui: S.ui })
+  check('大纲点对话链接：不绕过去走旧的直接赋值分支（不额外刷新整页）',
+    calls.refresh === 0 && calls.savePrefs === 0, calls)
+}
+
+/* ── 2）③ 章节 / ④ 全稿里的规划稿（material）：仍走 openDetailInBoard 切回大纲右栏 ── */
+{
+  const { S, api, calls } = makeHarness()
+  api.boardPlanOpenChatLink({ chatId: 's1' }, 'material')
+  check('章节右栏规划点对话链接：仍走 openDetailInBoard 切到②右栏',
+    calls.openInBoard.length === 1 && calls.openInBoard[0].kind === 'chat' && calls.openInBoard[0].id === 's1'
+      && calls.openLib.length === 0 && S.ui.libDetail.kind === 'note',
+    calls)
+}
+
+/* ── 3）对话已不存在：只提示，不改详情也不切页签 ── */
+{
+  const { S, api, calls } = makeHarness()
+  api.boardPlanOpenChatLink({ chatId: 'missing' }, 'board')
+  check('对话不存在：提示且不改当前详情与右栏页签',
+    calls.toast.length === 1 && String(calls.toast[0].msg).includes('对话已不存在')
+      && calls.openLib.length === 0 && S.ui.libDetail.kind === 'note' && S.ui.boardRightTab === 'notes',
+    { calls, ui: S.ui })
+}
+
+/* ── 4）缺 chatId：直接忽略，不发提示、不切详情 ── */
+{
+  const { S, api, calls } = makeHarness()
+  api.boardPlanOpenChatLink({}, 'board')
+  check('缺 chatId：忽略且不产生任何调用',
+    calls.toast.length === 0 && calls.openLib.length === 0 && calls.openInBoard.length === 0
+      && S.ui.libDetail.kind === 'note',
+    calls)
+}
+
+if (fails) {
+  console.error(`\n${fails} / ${total} 项失败`)
+  process.exit(1)
+}
+console.log(`\nclient board chat link ok（${total} 项）`)
