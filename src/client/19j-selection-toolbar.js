@@ -257,7 +257,7 @@
       const bar = h('div', { class: 'wd-selbar wd-rich-selbar', role: 'toolbar', 'aria-label': '选区操作：注释 / 引用 / 润色 / AI 改写', dataset: { sel: key } })
       // 点浮条不丢正文选区
       bar.addEventListener('mousedown', e => { if (e.target && e.target.tagName !== 'INPUT') e.preventDefault() })
-      const snapshot = () => ({ chapterId: sel.chapterId, start: sel.start, end: sel.end, text: sel.text, draft: sel.draft })
+      const snapshot = () => ({ chapterId: sel.chapterId, start: sel.start, end: sel.end, text: sel.text, draft: sel.draft, rect: sel.rect })
       const runRevise = mode => {
         S.transient.sel = snapshot()
         const p = reviseSelection(mode, { sel: snapshot() })
@@ -284,7 +284,7 @@
           'aria-haspopup': 'menu', 'aria-label': 'AI 改写',
           onClick: e => {
             const menu = [
-              { label: '按要求修订…', hint: '输入具体要求，如 保留术语、语气更克制', onClick: () => { try { reviseSelection('revise', { sel: snapshot() }) } catch (err) { toast('修订失败：' + (err && err.message ? err.message : '未知错误'), 'err') } } },
+              { label: '按要求修订…', hint: '输入具体要求，如 保留术语、语气更克制', onClick: () => { try { reviseSelection('revise', { sel: snapshot(), instruction: '' }) } catch (err) { toast('修订失败：' + (err && err.message ? err.message : '未知错误'), 'err') } } },
               { divider: true },
             ]
             for (const key of ['academic', 'concise', 'expand', 'argue', 'flow']) {

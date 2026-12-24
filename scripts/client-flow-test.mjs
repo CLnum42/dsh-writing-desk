@@ -1808,7 +1808,28 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('P0 选区 AI 改写菜单：含按要求修订与五个学术改写预设',
     !!rewriteMenu && ['按要求修订', '更学术', '压缩', '扩写', '加强论证', '改善衔接'].every(t => textOf(rewriteMenu).includes(t)), rewriteMenu && textOf(rewriteMenu))
   client.closeMenus()
+  // 第 68 轮：章节已有旧补充要求时，「按要求修订…」仍须让用户输入本次要求，不能直接沿用旧要求发起修订
+  S.ui.selectedChapterId = 'c2'
+  S.transient.aiInstructionChapterId = 'c2'
+  S.transient.aiInstruction = '沿用上一轮的旧要求'
+  const revBefore68 = calls.length
+  client.buildRichSelBar({ chapterId: 'c2', start: 0, end: 5, text: '已经写了', draft: oldDraft2, handle: {}, rect: { top: 100, bottom: 120, left: 20, right: 100 } })
+  await sleep(5)
+  const sbar68 = doc.body.querySelector('.wd-rich-selbar')
+  const rewrite68 = sbar68 ? btnByText(sbar68, 'AI 改写') : null
+  if (rewrite68) { fire(rewrite68, 'click', { target: rewrite68, currentTarget: rewrite68 }); await sleep(5) }
+  const menu68 = doc.body.querySelector('.wd-menu')
+  const item68 = menu68 && [...menu68.querySelectorAll('.wd-menu-item')].find(x => textOf(x).includes('按要求修订'))
+  if (item68) { fire(item68, 'click', { target: item68, currentTarget: item68 }); await sleep(20) }
+  const prompt68 = doc.body.querySelector('.wd-rich-selbar.prompt')
+  const promptInput68 = prompt68 && prompt68.querySelector('input')
+  const revCall68 = calls.slice(revBefore68).find(c => c.method === 'POST' && c.path === '/projects/p1/revise')
+  check('第 68 轮：章节已有旧补充要求时，点「按要求修订…」仍弹要求输入框、不直接拿旧要求发起修订',
+    !!prompt68 && !!promptInput68 && !revCall68,
+    { prompt: !!prompt68, input: !!promptInput68, revCall: !!revCall68 })
   client.closeSelToolbar()
+  S.transient.aiInstruction = ''
+  S.transient.aiInstructionChapterId = ''
   await sleep(5)
 
   // 修订预览：词句差异、模型名、上下文清单、引用增删
