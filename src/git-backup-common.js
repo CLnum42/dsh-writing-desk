@@ -88,7 +88,8 @@ export function normalizeGitRemote(raw) {
     err.code = 'GIT_REMOTE_CREDENTIALS'
     throw err
   }
-  let m = v.match(/^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)$/)
+  // owner/repo 简写允许带 .git 后缀（常见于复制 clone 地址），避免拼成 repo.git.git
+  let m = v.match(/^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?$/i)
   if (m) {
     if (m[1].startsWith('.') || m[2].startsWith('.') || m[1] === '..' || m[2] === '..') {
       const err = new HttpError(400, 'GitHub 仓库名无效'); err.code = 'GIT_REMOTE_INVALID'; throw err

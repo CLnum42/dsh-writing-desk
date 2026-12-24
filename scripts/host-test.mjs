@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import * as plugin from '../index.js'
 import { createProjectRecord } from '../src/project-service.js'
+import { normalizeGitRemote } from '../src/git-backup-common.js'
 
 const dataDir = '/tmp/wd-test-data'
 fs.rmSync(dataDir, { recursive: true, force: true })
@@ -1431,6 +1432,10 @@ console.log('trash project restore ok')
       const pubJson = await pubRes.json().catch(() => ({}))
       if (pubRes.status !== 400 || pubJson.code !== 'GIT_REPO_NOT_PRIVATE') throw new Error('public repo should be rejected: ' + pubRes.status + ' ' + JSON.stringify(pubJson))
       if (fs.readFileSync(gsFile, 'utf8') !== beforePublic) throw new Error('rejected public repo must not overwrite saved git settings')
+      const normShorthand = normalizeGitRemote('testuser/demo.git')
+      if (normShorthand.url !== 'https://github.com/testuser/demo.git' || !normShorthand.github || normShorthand.github.slug !== 'testuser/demo') throw new Error('owner/repo.git shorthand should normalize without doubling .git: ' + JSON.stringify(normShorthand))
+      const normFull = normalizeGitRemote('https://github.com/testuser/demo')
+      if (normFull.url !== 'https://github.com/testuser/demo.git' || normFull.github.slug !== 'testuser/demo') throw new Error('GitHub https URL without .git should normalize: ' + JSON.stringify(normFull))
       // 创建私有仓库：fake gh 记录调用参数；本地 remote 目录避免真实联网
       fs.writeFileSync('/tmp/wd-test-gh-mode', 'auto-create')
       const createdRepo = await J('POST', '/git/repo', { name: 'new-private-repo' })
