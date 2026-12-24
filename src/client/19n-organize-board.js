@@ -91,7 +91,6 @@
       S.ui.selectedChapterId = key
       S.ui.orgPicked = true
       S.transient.sel = null
-      S.transient.peek = null
       if (S.transient.preview && !S.transient.preview.streaming) S.transient.preview = null
       expandAncestors(key)
       saveUiPrefs()

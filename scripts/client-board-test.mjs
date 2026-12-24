@@ -283,7 +283,7 @@ const factorySrc = `
     closeAllModals, refreshRegion, openLibDetail,
     batchMergeSamePage, mergeGroupsForSelection,
     closeMenus, switchLibTab, openImportPanel, setSeg,
-    buildMaterialsBody, inheritedMaterials, renderMaterialsPane, openPlanNoteInDock, unpinNoteDock,
+    buildMaterialsBody, inheritedMaterials, renderMaterialsPane, openDetailInBoard,
     boardPlanEnsureDoc, boardPlanMigrateDoc, boardPlanCommitDoc, boardPlanSyncAssociation, boardPlanApplyPickerResult, boardPlanDocForNode,
     buildRichCommandToolbar,
     boardRightTabKey, annotationCitationFor, annotationQuoteText, chatSessionInsertText,
@@ -1224,11 +1224,11 @@ function selectChapter(key) {
   check('点文献在右栏打开详情，中栏清单仍保留（不再整块替换清单）',
     !!refDetail && libRegion().querySelectorAll('.wd-listitem[data-ref-key]').length === 4 && S.ui.libDetail && S.ui.libDetail.kind === 'ref',
     { detail: !!refDetail, rows: refRowIds(), libDetail: S.ui.libDetail })
-  check('文献详情显示标题与所属集合路径（含父集合 / 子集合）',
-    !!refDetail && textOf(refDetail).includes('访谈闵福德') && textOf(libRegion().querySelector('.wd-lib-right-head') || {}).includes('文献详情') && textOf(refDetail).includes('所属集合：') && textOf(refDetail).includes('闵福德研究 / 访谈'),
+  const refBackBtn = libRegion().querySelector('.wd-pane-title.wd-pane-back')
+  check('文献详情显示标题与所属集合路径（含父集合 / 子集合）；栏头改用列表名作返回按钮，不再有独立返回箭头',
+    !!refDetail && textOf(refDetail).includes('访谈闵福德') && !!refBackBtn && textOf(refBackBtn).includes('文献') && !libRegion().querySelector('.wd-lib-detail-back') && textOf(refDetail).includes('所属集合：') && textOf(refDetail).includes('闵福德研究 / 访谈'),
     refDetail && textOf(refDetail).slice(0, 220))
-  const closeRef = libRegion().querySelector('.wd-pane-detail-acts .wd-lib-detail-back')
-  fire(closeRef, 'click', { target: closeRef })
+  fire(refBackBtn, 'click', { target: refBackBtn })
   await sleep(20)
   rebuild()
   check('关闭文献详情后右栏回到空态，清单仍在', !S.ui.libDetail && !!libRegion().querySelector('.wd-lib-detail-empty[aria-label="文献详情"]') && libRegion().querySelectorAll('.wd-listitem[data-ref-key]').length === 4, S.ui.libDetail)
@@ -1348,9 +1348,9 @@ function selectChapter(key) {
   check('P7/P10 头部合并：来源胶囊（+ 编辑/异常旗标）+ 回链图标 + AI 菜单 + 溢出菜单都在外层面板头一行；卡片内不再有内层头部与重复关闭按钮',
     !!p7Head && !!p7Prov && textOf(p7Prov).length > 0 && !!p7More && !!p7Head.querySelector('.wd-note-ai-menu-btn') && !p7Detail.querySelector('.wd-lib-detail-head') && !p7Detail.querySelector('.wd-note-close-btn') && !p7Head.querySelector('.wd-note-updated') && !textOf(p7Head).includes('笔记\n笔记'),
     p7Head && textOf(p7Head))
-  const p7Back = p7Head && p7Head.querySelector('.wd-lib-detail-back')
-  check('P10 返回按钮收成纯图标（左箭头 + title / aria「返回…」），不再用文字挤占来源胶囊宽度',
-    !!p7Back && p7Back.classList.contains('wd-iconbtn') && !textOf(p7Back).trim() && p7Back.querySelectorAll('.wd-ic').length === 1 && /返回/.test(p7Back.getAttribute('aria-label') || ''), p7Back && { cls: p7Back.className, aria: p7Back.getAttribute('aria-label') })
+  const p7Back = libRegion().querySelector('.wd-pane-title.wd-pane-back')
+  check('P10 返回入口并入栏头标题：列表名「笔记」即返回按钮（左箭头 + 列表名 + title / aria「返回笔记列表」），不再有独立返回箭头',
+    !!p7Back && textOf(p7Back).includes('笔记') && p7Back.querySelectorAll('.wd-ic').length === 1 && /返回笔记列表/.test(p7Back.getAttribute('aria-label') || '') && !libRegion().querySelector('.wd-lib-detail-back'), p7Back && { cls: p7Back.className, aria: p7Back.getAttribute('aria-label'), txt: textOf(p7Back) })
   const p7Title = p7Detail && p7Detail.querySelector('.wd-note-title-input')
   check('P7 标题是无边框自动增高文本域（长 Zotero 标题可换行完整显示），占位提示仍引导写观点',
     !!p7Title && String(p7Title.tagName || '').toLowerCase() === 'textarea' && /观点|结论/.test(p7Title.placeholder || ''),

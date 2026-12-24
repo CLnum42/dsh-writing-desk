@@ -219,7 +219,6 @@
     function quickJumpGoChapter(id) {
       expandAncestors(id)
       S.ui.selectedChapterId = id
-      S.transient.peek = null
       S.transient.sel = null
       S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
       if (currentSeg() !== 'draft') setSeg('draft')
@@ -286,7 +285,6 @@
       if (!it) return
       expandAncestors(it.id)
       S.ui.selectedChapterId = it.id
-      S.transient.peek = null
       S.transient.sel = null
       S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
       if (currentSeg() !== 'draft') setSeg('draft')
@@ -331,8 +329,7 @@
         bodyJumpTo(chapterId)
       } else {
         S.ui.selectedChapterId = chapterId
-        S.transient.peek = null
-        S.transient.sel = null
+          S.transient.sel = null
         S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
         if (currentSeg() !== 'draft') setSeg('draft')
         else refreshChapterView()

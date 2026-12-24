@@ -31,11 +31,11 @@
       const awDock = assistantV2DockedRail()
       return h('div', { class: 'wd-ws write' + (S.ui.focusMode ? ' focus' : '') },
         showLeft ? [renderOutlinePane(), renderPaneSplitter('left')] : renderRail('left'),
-        h('div', { class: 'wd-center', 'data-region': 'center' }, renderEditorPane(), renderNotePeekDrawer()),
-        awDock ? [renderPaneSplitter('ai'), renderAssistantV2DockPane()] : (showRight ? [renderPaneSplitter('right'), (S.ui.dockNote || S.ui.dockChat) ? renderDockPane() : renderMaterialsPane()] : renderRail('right')),
+        h('div', { class: 'wd-center', 'data-region': 'center' }, renderEditorPane()),
+        awDock ? [renderPaneSplitter('ai'), renderAssistantV2DockPane()] : (showRight ? [renderPaneSplitter('right'), renderMaterialsPane()] : renderRail('right')),
         S.ui.focusMode ? renderFocusEdges() : null,
         S.ui.focusMode ? renderFocusOverlay('left', renderOutlinePane()) : null,
-        S.ui.focusMode ? renderFocusOverlay('right', (S.ui.dockNote || S.ui.dockChat) ? renderDockPane() : renderMaterialsPane()) : null,
+        S.ui.focusMode ? renderFocusOverlay('right', renderMaterialsPane()) : null,
         S.ui.focusMode ? renderFocusDock() : null,
         renderHistoryDrawer(),
       )

@@ -33,7 +33,6 @@
     function setSeg(seg) {
       const target = segTarget(seg)
       if (!target || currentSeg() === seg) return
-      S.transient.peek = null
       // 离开素材页前把右栏未保存的笔记草稿存掉
       if (S.ui.mode === 'library') flushLibDetailNote()
       // 批注只属于 ① 素材 → 批注页：切到 ② 大纲 / ③ 章节 / ④ 全文（或 ① 的笔记视图）时收掉批注阅读面板，

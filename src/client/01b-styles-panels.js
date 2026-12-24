@@ -384,7 +384,6 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-lib-detail-foot .wd-form-hint, .wd-lib-detail-foot .wd-err-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-lib-detail .wd-btn, .wd-lib-detail .wd-input, .wd-lib-detail .wd-textarea { font-family: inherit; font-size: var(--wd-fs-ui); }
 .wd-lib-detail .wd-textarea { padding: var(--wd-s-u7) var(--wd-s-u9); }
-.wd-lib-detail-back { display: none; }
 .wd-lib-detail-media { flex: 1 1 auto; }
 .wd-lib-detail-media img, .wd-lib-detail-media video { max-height: calc(100vh - 280px); }
 .wd-pdfwrap-full { flex: 1 1 0; min-height: 0; height: auto; }

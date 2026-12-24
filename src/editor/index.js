@@ -6,7 +6,7 @@ import { keymap } from 'prosemirror-keymap'
 import { history, undo, redo, closeHistory, undoDepth, redoDepth } from 'prosemirror-history'
 import { inputRules, wrappingInputRule, textblockTypeInputRule, undoInputRule, InputRule } from 'prosemirror-inputrules'
 import { wrapInList, splitListItem, liftListItem, sinkListItem } from 'prosemirror-schema-list'
-import { addRowBefore, addRowAfter, addColumnBefore, addColumnAfter, deleteRow, deleteColumn, deleteTable, isInTable, mergeCells, splitCell, toggleHeaderRow, toggleHeaderColumn, setCellAttr, goToNextCell, columnResizing, tableEditing, moveTableRow, moveTableColumn, selectedRect } from 'prosemirror-tables'
+import { addRowBefore, addRowAfter, addColumnBefore, addColumnAfter, deleteRow, deleteColumn, isInTable, mergeCells, splitCell, toggleHeaderRow, toggleHeaderColumn, setCellAttr, goToNextCell, columnResizing, tableEditing, moveTableRow, moveTableColumn, selectedRect } from 'prosemirror-tables'
 import { richSchema, commentSchema, renderMathHtml } from './schema.js'
 import { normalizeCommentDoc } from '../shared/citations-format.js'
 import { normalizeRichDoc, richDocIsEmpty } from '../shared/rich-text.js'
@@ -18,7 +18,7 @@ import { captionTargetFromEvent, openCaptionEditor, closeCaptionEditor } from '.
 import { searchPlugin, findRichMatches, highlightRichSearch, selectRichRange, replaceRichRange, replaceAllRichText } from './find.js'
 import { clipboardPlugin } from './clipboard.js'
 import { noteZoteroPlugin, WD_NOTE_ZOTERO_KEY } from './note-zotero.js'
-import { caretAfterBlock, insertRichTable, richTableInfo, richInTable, insertRichTableCaption, insertRichTableNote, openRichCaptionEditor } from './tables.js'
+import { caretAfterBlock, insertRichTable, richTableInfo, richInTable, insertRichTableCaption, insertRichTableNote, openRichCaptionEditor, deleteRichTable, tableBlockDeletePlugin } from './tables.js'
 import { createCommentEditor } from './comment-editor.js'
 
 export { findRichMatches, highlightRichSearch, selectRichRange, replaceRichRange, replaceAllRichText } from './find.js'
@@ -146,6 +146,7 @@ function buildPlugins(opts) {
   if (opts.noteZotero && opts.noteZHolder) plugins.push(noteZoteroPlugin(opts.noteZHolder, opts.noteZotero))
   plugins.push(smartQuotesPlugin(opts.smartQuotes))
   plugins.push(tableEditing())
+  plugins.push(tableBlockDeletePlugin())
   return plugins
 }
 
@@ -486,7 +487,7 @@ export function execRichCommand(view, name, arg) {
     case 'table_add_col_before': return run(addColumnBefore)
     case 'table_del_row': return run(deleteRow)
     case 'table_del_col': return run(deleteColumn)
-    case 'table_del': return run(deleteTable)
+    case 'table_del': return run(deleteRichTable)
     case 'table_row_up': return run(moveCurrentTableRow(-1))
     case 'table_row_down': return run(moveCurrentTableRow(1))
     case 'table_col_left': return run(moveCurrentTableColumn(-1))

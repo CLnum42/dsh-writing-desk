@@ -237,3 +237,16 @@ function assistantReadRequest(pid, requests) {
 function assistantWorkspaceCallRequest(pid, path, method, body) {
   return api(`/projects/${pid}${path}`, { method, body })
 }
+
+    /** 右栏详情卡的「标题即返回」按钮：用列表名（笔记 / 批注 / 文献 / 对话 / 大纲）取代独立的返回箭头，点击回到列表。 */
+    function renderPaneTitleBack(label, onClick, opts = {}) {
+      const text = String(label || '')
+      const tip = opts.title || (text === '列表' ? '返回列表' : ('返回' + text + '列表'))
+      return h('button', {
+        class: 'wd-pane-title wd-pane-back' + (opts.className ? ' ' + opts.className : ''),
+        type: 'button',
+        title: tip,
+        'aria-label': tip,
+        onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); if (typeof onClick === 'function') onClick(e) },
+      }, ic('left', 14), h('span', { class: 'wd-pane-back-t' }, text))
+    }

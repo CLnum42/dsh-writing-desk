@@ -51,7 +51,6 @@
       S.ui.selectedChapterId = chapterId
       S.ui.orgPicked = true
       S.transient.sel = null
-      S.transient.peek = null
       saveUiPrefs()
     }
 
@@ -159,7 +158,6 @@
     function selectChapter(chapterId, keepFocusInOutline = false) {
       if (S.ui.selectedChapterId === chapterId) return
       S.ui.selectedChapterId = chapterId
-      S.transient.peek = null
       S.transient.sel = null
       S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
       refreshChapterView()
@@ -176,7 +174,6 @@
       if (id === S.ui.selectedChapterId) { if (keepFocusInOutline) focusOutlineRow(); return }
       expandAncestors(id)
       S.ui.selectedChapterId = id
-      S.transient.peek = null
       S.transient.sel = null
       S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
       refreshChapterView()
@@ -215,7 +212,6 @@
       if (!id) { toast(dir > 0 ? '已经是最后一节' : '已经是第一节'); return false }
       expandAncestors(id)
       S.ui.selectedChapterId = id
-      S.transient.peek = null
       S.transient.sel = null
       S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
       refreshChapterView()

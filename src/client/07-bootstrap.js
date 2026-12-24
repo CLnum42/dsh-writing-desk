@@ -189,7 +189,6 @@
         S.ui.historyOpen = false
         S.transient.matPreview = null
         S.transient.matQuery = ''
-        S.transient.peek = null
         S.ui.matTab = 'plan'
         S.cache.fileText = {}
         S.cache.noteFull = {}
@@ -261,7 +260,6 @@
       S.ui.view = 'home'
       S.ui.libDetail = null
       resetLibDetail()
-      S.transient.peek = null
       S.data.project = null
       clearWordCountCache()
       markOutlineSynced()

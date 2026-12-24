@@ -1,4 +1,4 @@
-import { Selection, TextSelection } from 'prosemirror-state'
+import { Plugin, Selection, NodeSelection, TextSelection } from 'prosemirror-state'
 import { isInTable, selectedRect } from 'prosemirror-tables'
 import { richSchema } from './schema.js'
 import { openCaptionEditor } from './caption-edit.js'
@@ -196,4 +196,130 @@ export function openRichCaptionEditor(view, kind, id) {
   } catch { /* ignore */ }
   if (pos < 0) return false
   return openCaptionEditor(view, pos)
+}
+
+/* ── 整表删除：表题（table_caption）与表注（table_note）是表格的兄弟块，删表时必须一并带走 ── */
+
+/** 表格本身连同紧邻的表题（正上方，不管光标选从哪里开始）与表注（正下方）在文档里的范围 [start, end]。 */
+function tableBlockRangeAround(doc, tablePos, tableNode) {
+  let start = tablePos
+  let end = tablePos + tableNode.nodeSize
+  try {
+    const before = doc.resolve(tablePos).nodeBefore
+    if (before && before.type === richSchema.nodes.table_caption) start = tablePos - before.nodeSize
+  } catch { /* ignore */ }
+  try {
+    const after = doc.nodeAt(end)
+    if (after && after.type === richSchema.nodes.table_note) end += after.nodeSize
+  } catch { /* ignore */ }
+  return [start, end]
+}
+
+/** 同上的范围，但带 id 校验：表题 / 表注的 id 与表格题注 id 一致时才算这张表的（导出 / 回导以 id 配对）。 */
+function tableBlockRangeById(doc, tablePos, tableNode, captionId) {
+  const [start0, end0] = tableBlockRangeAround(doc, tablePos, tableNode)
+  let start = start0
+  let end = end0
+  const cap = start < tablePos ? doc.nodeAt(start) : null
+  if (cap && captionId && String(cap.attrs && cap.attrs.id || '') !== String(captionId)) start = tablePos
+  const note = end > tablePos + tableNode.nodeSize ? doc.nodeAt(tablePos + tableNode.nodeSize) : null
+  if (note && captionId && String(note.attrs && note.attrs.id || '') !== String(captionId)) end = tablePos + tableNode.nodeSize
+  return [start, end]
+}
+
+/** 选区 [from, to) 是否把某张表整张删掉：是则返回连同相邻表题 / 表注的扩展删除范围，否则返回 null。 */
+export function expandTableDeleteRange(doc, from, to) {
+  if (!doc || typeof from !== 'number' || typeof to !== 'number' || !(to > from)) return null
+  let start = from
+  let end = to
+  let hit = false
+  doc.descendants((node, pos) => {
+    if (!node || node.type !== richSchema.nodes.table) return true
+    const tStart = pos
+    const tEnd = pos + node.nodeSize
+    // 表格整体落在删除范围内（恰好从表格边界开始 / 结束也算）
+    if (from <= tStart && to >= tEnd) {
+      hit = true
+      let capId = ''
+      try {
+        const before = doc.resolve(tStart).nodeBefore
+        if (before && before.type === richSchema.nodes.table_caption) capId = String(before.attrs && before.attrs.id || '')
+      } catch { /* ignore */ }
+      const r = tableBlockRangeById(doc, tStart, node, capId)
+      if (r[0] < start) start = r[0]
+      if (r[1] > end) end = r[1]
+    }
+    return true
+  })
+  return hit ? [start, end] : null
+}
+
+/** 当前表格在文档里的位置（光标 / 选区在表内，或整张表被 NodeSelection 选中）；找不到返回 -1。 */
+function currentTableHit(state) {
+  const sel = state.selection
+  if (!sel) return null
+  if (sel instanceof NodeSelection && sel.node && sel.node.type === richSchema.nodes.table) {
+    return { pos: sel.from, node: sel.node }
+  }
+  const $pos = sel.$from || (state.doc && typeof sel.from === 'number' ? state.doc.resolve(sel.from) : null)
+  if (!$pos) return null
+  for (let d = $pos.depth; d >= 1; d--) {
+    const n = $pos.node(d)
+    if (n && n.type === richSchema.nodes.table) return { pos: $pos.before(d), node: n }
+  }
+  return null
+}
+
+/** table_del 命令：删除当前表格，并把它的表题（正上方）与表注（正下方）一起删掉（同一事务，可一步撤销）。 */
+export function deleteRichTable(state, dispatch) {
+  if (!state) return false
+  const hit = currentTableHit(state)
+  if (!hit) return false
+  if (dispatch) {
+    let capId = ''
+    try {
+      const before = state.doc.resolve(hit.pos).nodeBefore
+      if (before && before.type === richSchema.nodes.table_caption) capId = String(before.attrs && before.attrs.id || '')
+    } catch { /* ignore */ }
+    const [start, end] = tableBlockRangeById(state.doc, hit.pos, hit.node, capId)
+    const tr = state.tr.delete(start, end)
+    try { tr.setSelection(Selection.near(tr.doc.resolve(Math.min(tr.doc.content.size, start)), 1)) } catch { /* ignore */ }
+    dispatch(tr.scrollIntoView())
+  }
+  return true
+}
+
+/**
+ * 键盘整表删除：选中整张表（NodeSelection / 拖选覆盖整表）后按 Backspace 或 Delete，
+ * 与「删除整个表格」命令一致，把相邻的表题与表注一并删除；只选中表内部分内容时交回默认行为。
+ */
+export function tableBlockDeletePlugin() {
+  return new Plugin({
+    props: {
+      handleKeyDown(view, event) {
+        if (!view || !view.state || !event) return false
+        const key = event.key
+        if (key !== 'Backspace' && key !== 'Delete') return false
+        if (event.altKey || event.ctrlKey || event.metaKey) return false
+        const state = view.state
+        const sel = state.selection
+        let range = null
+        if (sel instanceof NodeSelection && sel.node && sel.node.type === richSchema.nodes.table) {
+          let capId = ''
+          try {
+            const before = state.doc.resolve(sel.from).nodeBefore
+            if (before && before.type === richSchema.nodes.table_caption) capId = String(before.attrs && before.attrs.id || '')
+          } catch { /* ignore */ }
+          range = tableBlockRangeById(state.doc, sel.from, sel.node, capId)
+        } else if (sel && sel instanceof TextSelection && !sel.empty) {
+          range = expandTableDeleteRange(state.doc, sel.from, sel.to)
+        }
+        if (!range) return false
+        const tr = state.tr.delete(range[0], range[1])
+        try { tr.setSelection(Selection.near(tr.doc.resolve(Math.min(tr.doc.content.size, range[0])), 1)) } catch { /* ignore */ }
+        view.dispatch(tr.scrollIntoView())
+        return true
+      },
+    },
+  })
 }

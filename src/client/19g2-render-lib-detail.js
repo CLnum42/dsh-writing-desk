@@ -502,7 +502,6 @@
       const headRefsHost = wantMedia ? h('div', { class: 'wd-note-headrefs' }) : null
 
       const headNodes = [
-        h('button', { class: 'wd-iconbtn wd-lib-detail-back', title: '返回' + backLabel, 'aria-label': '返回' + backLabel, onClick: () => backFn() }, ic('left', 14)),
         h('div', { class: 'wd-note-headmeta' },
           provPill,
           note && note.edited ? h('span', { class: 'wd-note-flag is-warn', title: '手动修改过；再次导入时不会覆盖' }, '已修改') : null,
@@ -512,9 +511,11 @@
         aiMenuBtn,
         moreBtn,
       ]
-      // 合并两层头部：有外层面板头的宿主时，把返回 / 来源胶囊 / AI / ⋯ 挂进那一行；没有宿主时退回旧的内层头部
+      // 合并两层头部：有外层面板头的宿主时，把来源胶囊 / AI / ⋯ 挂进那一行（返回已并入外层栏头标题）；没有宿主时退回旧的内层头部
       if (headHost) appendChildren(headHost, headNodes)
-      const headRow = headHost ? null : h('div', { class: 'wd-lib-detail-head wd-note-head' }, ...headNodes,
+      const headRow = headHost ? null : h('div', { class: 'wd-lib-detail-head wd-note-head' },
+        renderPaneTitleBack(backLabel, () => backFn()),
+        ...headNodes,
         h('button', { class: 'wd-iconbtn wd-note-close-btn', title: '关闭（Esc）', 'aria-label': '关闭笔记', onClick: () => backFn() }, ic('close', 14)),
       )
 

@@ -83,9 +83,7 @@
         versionFilter: 'all',     // 历史版本筛选
         libDetail: null,          // ① 笔记右栏正在阅读/编辑的条目：{ kind: 'note'|'file'|'ref', id }
         helperOpen: false,        // 写作模式「写作设定 / AI 辅助」折叠区：默认收起，按项目记住
-        dockNote: null,           // 停靠在右栏的笔记 id（边读边写）；null 时右栏显示「资料 · 本节」
-        dockChat: null,           // 停靠在右栏的对话 id（批次 12：大纲右栏对话链接点击打开）；与 dockNote 互斥
-        rightWidth: 320,          // 右栏宽度（px，材料面板与停靠阅读共用，可拖动分隔条调整，按项目记住）
+        rightWidth: 320,          // 右栏宽度（px，材料面板 / 整理池 / 正文检查共用，可拖动分隔条调整，按项目记住）
         outlineWidth: 260,        // 大纲栏宽度（px，可拖动分隔条调整，按项目记住）
         refsShowAll: false,       // 材料区「可引文献」是否已展开全部（默认只列前 10 条）
         paperTheme: 'xuan',       // P4 外观 · 纸面主题（批次 8）：'auto' 跟随宿主 | 'auto-time' 时段自动（白天宣纸 / 夜间灯下墨）| 纸色：'xuan' 宣纸（默认）| 'warm' 暖纸 | 'ivory' 象牙白 | 'bamboo' 竹青 | 'lotus' 藕荷 | 'gujuan' 古卷 | 'ink' 灯下墨 | 'nightblue' 夜读蓝；正文字体随纸色（宣纸等 = 宋体，暖纸 / 象牙白 = 界面黑体）
@@ -117,7 +115,6 @@
         noteSearchHits: null,     // 笔记清单全文搜索命中：{ q, ids }（服务端按全文筛选后回填，见 scheduleNoteSearch）
         citePinnedKeys: [],        // 刚点击正文引用跳转时临时置顶的文献键列表（章节限定范围之外也能看到）
         dragMaterial: null,        // 正在从右栏拖动的材料：{ kind, id }（供编辑器拖放指示与落点处理）
-        peek: null,               // 写作模式速读抽屉：{ kind: 'note', id, list: [noteId] }（只读查阅，不改稿）
         caret: null,              // { chapterId, start, end } 上次记录的光标位置
         picker: null,             // 输入 [[ 时的引用选择器状态
         notePicker: null,         // 「挑选笔记」面板（Zotero 批注 / 文件段落）：{ source, scope, fileId, files, candidates, items, sel, colors, type, q, hideImported, focusKey, loading, error }
@@ -178,7 +175,6 @@
         menuCloser: null,
         outlineLastTitleClick: null,
         heavyMetaTimer: null,
-        matPlanScrollMemo: null,
         historyEsc: null,
         libDetailState: null,
         libDetailObjUrl: null,

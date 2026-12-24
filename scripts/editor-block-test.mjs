@@ -1,11 +1,12 @@
 // 块级学术对象（图片 figure / 表格）插入后的光标落点回归测试（纯 Node，不依赖浏览器）
 import fs from 'node:fs'
 import { readEditorSource } from './editor-source.mjs'
-import { EditorState, TextSelection } from 'prosemirror-state'
+import { EditorState, TextSelection, NodeSelection } from 'prosemirror-state'
 import { history } from 'prosemirror-history'
 import { richSchema } from '../src/editor/schema.js'
 import { insertRichBlock, insertRichBlocks, insertRichTable, insertRichPlainText, insertRichMarker, insertRichTableNote, execRichCommand, richCanUndo, richCanRedo, focusRichMarker, updateRichMarker, selectRichRange, caretAfterBlock, replaceRichDocTr } from '../src/editor/index.js'
 import { insertPastedBlocks, fillTableFromPastedTable } from '../src/editor/paste.js'
+import { tableBlockDeletePlugin, expandTableDeleteRange } from '../src/editor/tables.js'
 import { normalizeRichDoc, markdownToRichDoc, richDocToMarkdown, richDocToDisplayHtml } from '../src/shared/rich-text.js'
 import { planZoteroNoteInline } from '../src/shared/zotero-note-inline.js'
 import { noteZoteroPlugin, WD_NOTE_ZOTERO_KEY } from '../src/editor/note-zotero.js'
@@ -350,6 +351,89 @@ const baseDoc = () => richSchema.nodeFromJSON({ type: 'doc', content: [{ type: '
   const edSrc2 = readEditorSource()
   check('编辑器导出 insertRichTableNote 并支持 xref 点击回调', edSrc2.includes('export function insertRichTableNote') && edSrc2.includes('onXrefClick'))
   check('题注原位编辑支持表注（caption-edit）', fs.readFileSync(new URL('../src/editor/caption-edit.js', import.meta.url), 'utf8').includes("kind === 'table_note'") && fs.readFileSync(new URL('../src/editor/schema.js', import.meta.url), 'utf8').includes('table_note'))
+}
+
+// 整表删除：表题 table_caption 与表注 table_note 是表格的兄弟块，删表时必须一并带走（命令与键盘两条路径）
+{
+  const mkTableDoc = () => richSchema.nodeFromJSON({ type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: '前文' }] },
+    { type: 'table_caption', attrs: { id: 'tbl_del1', caption: '样本信息' } },
+    { type: 'table', content: [{ type: 'table_row', content: [
+      { type: 'table_cell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'A' }] }] },
+      { type: 'table_cell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'B' }] }] },
+    ] }] },
+    { type: 'table_note', attrs: { id: 'tbl_del1', note: '注：数据来源。' } },
+    { type: 'paragraph', content: [{ type: 'text', text: '后文' }] },
+  ] })
+  const childNames = d => { const out = []; d.forEach(n => out.push(n.type.name)); return out }
+  const viewWithPlugins = () => {
+    const v = fakeView(EditorState.create({ doc: mkTableDoc(), schema: richSchema, plugins: [history(), tableBlockDeletePlugin()] }))
+    let cellP = -1, tableP = -1, tableNode = null, capP = -1, noteP = -1
+    v.state.doc.descendants((n, pos) => {
+      if (cellP < 0 && n.type.name === 'table_cell') cellP = pos
+      if (n.type.name === 'table') { tableP = pos; tableNode = n }
+      if (n.type.name === 'table_caption') capP = pos
+      if (n.type.name === 'table_note') noteP = pos
+    })
+    return { v, cellP, tableP, tableNode, capP, noteP }
+  }
+
+  // 1) 表格菜单 / 工具条「删除整个表格」命令（table_del）：光标在单元格内
+  {
+    const { v, cellP } = viewWithPlugins()
+    v.state = v.state.apply(v.state.tr.setSelection(TextSelection.create(v.state.doc, cellP + 2)))
+    const ok = execRichCommand(v, 'table_del')
+    check('整表删除命令：表格与紧邻的表题、表注一起删除', ok && JSON.stringify(childNames(v.state.doc)) === JSON.stringify(['paragraph', 'paragraph']), childNames(v.state.doc))
+    check('整表删除命令：可一步撤销，表题 / 表格 / 表注同时回来', execRichCommand(v, 'undo') && JSON.stringify(childNames(v.state.doc)) === JSON.stringify(['paragraph', 'table_caption', 'table', 'table_note', 'paragraph']), childNames(v.state.doc))
+  }
+
+  // 2) 键盘：拖选从前文段落到后文段落（选区完整覆盖表格）后按 Backspace
+  {
+    const { v, tableP, tableNode, capP, noteP } = viewWithPlugins()
+    const expanded = expandTableDeleteRange(v.state.doc, tableP, tableP + tableNode.nodeSize)
+    check('expandTableDeleteRange：覆盖整表时扩展为 表题+表格+表注 的范围', Array.isArray(expanded) && expanded[0] === capP && expanded[1] === noteP + v.state.doc.nodeAt(noteP).nodeSize, expanded)
+    // 前文段落末尾（pos 3）到后文段落开头（table_note 之后一个位置）：TextSelection 两端都在文本块内
+    const afterNote = noteP + v.state.doc.nodeAt(noteP).nodeSize
+    v.state = v.state.apply(v.state.tr.setSelection(TextSelection.create(v.state.doc, 3, afterNote + 1)))
+    const handled = tableBlockDeletePlugin().props.handleKeyDown(v, { key: 'Backspace' })
+    const left = childNames(v.state.doc)
+    check('键盘删整表：拖选覆盖整表按 Backspace 后表题 / 表格 / 表注全部消失', handled && left.length === 1 && left[0] === 'paragraph', left)
+    check('键盘删整表：可一步撤销', execRichCommand(v, 'undo') && JSON.stringify(childNames(v.state.doc)) === JSON.stringify(['paragraph', 'table_caption', 'table', 'table_note', 'paragraph']), childNames(v.state.doc))
+  }
+
+  // 3) 键盘：整张表被选中（NodeSelection）后按 Delete
+  {
+    const { v, tableP } = viewWithPlugins()
+    v.state = v.state.apply(v.state.tr.setSelection(NodeSelection.create(v.state.doc, tableP)))
+    const handled = tableBlockDeletePlugin().props.handleKeyDown(v, { key: 'Delete' })
+    check('键盘删整表：表格 NodeSelection 按 Delete 连表题 / 表注一起删掉', handled && JSON.stringify(childNames(v.state.doc)) === JSON.stringify(['paragraph', 'paragraph']), childNames(v.state.doc))
+  }
+
+  // 4) 只选中表内部分文字时不抢默认行为（表与题注都还在）
+  {
+    const { v, cellP } = viewWithPlugins()
+    v.state = v.state.apply(v.state.tr.setSelection(TextSelection.create(v.state.doc, cellP + 2, cellP + 3)))
+    const handled = tableBlockDeletePlugin().props.handleKeyDown(v, { key: 'Backspace' })
+    check('键盘删整表：表内局部选区不触发整表删除', handled === false && childNames(v.state.doc).includes('table_note'), childNames(v.state.doc))
+    check('expandTableDeleteRange：未完整覆盖表格返回 null', expandTableDeleteRange(v.state.doc, cellP + 2, cellP + 3) === null)
+  }
+
+  // 5) 表注 id 与表题 id 不一致（不是这张表的表注）时保留表注
+  {
+    const docJson = { type: 'doc', content: [
+      { type: 'paragraph' },
+      { type: 'table_caption', attrs: { id: 'tbl_a', caption: '表A' } },
+      { type: 'table', content: [{ type: 'table_row', content: [{ type: 'table_cell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'X' }] }] }] }] },
+      { type: 'table_note', attrs: { id: 'tbl_other', note: '另一张表的注' } },
+      { type: 'paragraph' },
+    ] }
+    const v2 = fakeView(EditorState.create({ doc: richSchema.nodeFromJSON(docJson), schema: richSchema, plugins: [tableBlockDeletePlugin()] }))
+    let cellP = -1
+    v2.state.doc.descendants((n, pos) => { if (cellP < 0 && n.type.name === 'table_cell') cellP = pos })
+    v2.state = v2.state.apply(v2.state.tr.setSelection(TextSelection.create(v2.state.doc, cellP + 2)))
+    const ok = execRichCommand(v2, 'table_del')
+    check('整表删除：只带走 id 配对的本表表注，别的表注保留', ok && JSON.stringify(childNames(v2.state.doc)) === JSON.stringify(['paragraph', 'table_note', 'paragraph']), childNames(v2.state.doc))
+  }
 }
 
 // Zotero 笔记内联装饰：setNoteZotero 经插件 key 派发 meta 后，占位符应隐藏、引文应变成可点回链

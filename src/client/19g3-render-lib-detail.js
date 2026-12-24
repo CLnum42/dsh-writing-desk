@@ -37,16 +37,17 @@
         (note.tags || []).map(t => h('span', { class: 'wd-note-tag' }, '#' + t)),
       )
 
-      // 头部合并：返回 / 文献胶囊 / 更新时间挂进外层面板头那一行（没有宿主时退回旧的内层头部）
+      // 头部合并：文献胶囊 / 更新时间挂进外层面板头那一行（返回已并入外层栏头标题；没有宿主时退回旧的内层头部）
       const headNodes = [
-        h('button', { class: 'wd-iconbtn wd-lib-detail-back', title: '返回' + (backLabel || '全部批注'), 'aria-label': '返回' + (backLabel || '全部批注'), onClick: () => backFn() }, ic('left', 14)),
         h('div', { class: 'wd-note-headmeta' },
           workEl,
           note.updatedAt ? h('span', { class: 'wd-note-updated', title: '最近更新：' + fmtTime(note.updatedAt) }, fmtDayShort(note.updatedAt) || '今天') : null,
         ),
       ]
       if (headHost) appendChildren(headHost, headNodes)
-      const headRow = headHost ? null : h('div', { class: 'wd-lib-detail-head wd-anno-head' }, ...headNodes,
+      const headRow = headHost ? null : h('div', { class: 'wd-lib-detail-head wd-anno-head' },
+        renderPaneTitleBack(backLabel || '批注', () => backFn()),
+        ...headNodes,
         h('button', { class: 'wd-iconbtn wd-note-close-btn', title: '关闭（Esc）', 'aria-label': '关闭批注', onClick: () => backFn() }, ic('close', 14)),
       )
 
@@ -88,14 +89,11 @@
       const nodes = refTreeNodes()
       const collPaths = (Array.isArray(ref.collectionKeys) ? ref.collectionKeys : []).map(k => refCollectionPath(k, nodes)).filter(Boolean)
       const ovFields = ref.localOverrides ? Object.keys(ref.localOverrides) : []
+      // 返回已并入外层面板头标题（renderPaneHeader onTitleClick），这里不再另设返回箭头；没有宿主时退回内层头部
       const headRow = headHost ? null : h('div', { class: 'wd-lib-detail-head' },
-        h('div', { class: 'wd-lib-detail-title' }, '文献详情'),
+        renderPaneTitleBack(backLabel || '列表', () => backFn()),
         h('button', { class: 'wd-iconbtn', title: '关闭（Esc）', 'aria-label': '关闭文献详情', onClick: () => backFn() }, ic('close', 14)),
       )
-      // 合并两层头部后：返回按钮挂进外层面板头（窄栏 / 大纲右栏显示，宽栏由清单切走或 Esc）
-      if (headHost) {
-        headHost.appendChild(h('button', { class: 'wd-iconbtn wd-lib-detail-back', type: 'button', title: '返回' + (backLabel || '列表'), 'aria-label': '返回' + (backLabel || '列表'), onClick: () => backFn() }, ic('left', 14)))
-      }
       return h('div', { class: 'wd-lib-detail', 'data-detail-kind': 'ref' },
         headRow,
         h('div', { class: 'wd-lib-detail-body wd-refdetail' },

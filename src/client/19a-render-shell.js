@@ -121,7 +121,6 @@
           mode: S.ui.mode, libTab: S.ui.libTab, bodyPane: S.ui.bodyPane !== false, leftOpen: S.transient.panePrefs.left, rightOpen: S.transient.panePrefs.right, focusMode: S.ui.focusMode,
           nextStepDismissed: S.ui.nextStepDismissed === true,
           helperOpen: S.ui.helperOpen === true,
-          dockNote: S.ui.dockNote || null,
           rightWidth: S.ui.rightWidth,
           outlineWidth: S.ui.outlineWidth,
           paperTheme: WD_PAPER_THEME_VALUES.includes(S.ui.paperTheme) ? S.ui.paperTheme : 'auto',
@@ -146,7 +145,6 @@
       S.ui.focusMode = false
       S.ui.nextStepDismissed = false
       S.ui.helperOpen = false
-      S.ui.dockNote = null
       S.ui.rightWidth = PANE_LIMITS.right.def
       S.ui.outlineWidth = PANE_LIMITS.left.def
       S.ui.refsShowAll = false
@@ -183,7 +181,6 @@
             if (p.focusMode === true) S.ui.focusMode = true
             if (p.nextStepDismissed === true) S.ui.nextStepDismissed = true
             if (p.helperOpen === true) S.ui.helperOpen = true
-            if (typeof p.dockNote === 'string' && p.dockNote) S.ui.dockNote = p.dockNote
             if (typeof p.rightWidth === 'number' && isFinite(p.rightWidth)) S.ui.rightWidth = clampPaneWidth('right', p.rightWidth)
             if (typeof p.outlineWidth === 'number' && isFinite(p.outlineWidth)) S.ui.outlineWidth = clampPaneWidth('left', p.outlineWidth)
             if (!hasAppPref('paperTheme') && WD_PAPER_THEME_VALUES.includes(p.paperTheme)) { S.ui.paperTheme = p.paperTheme; saveAppPrefs({ paperTheme: p.paperTheme }) }
@@ -224,10 +221,9 @@
     function setMode(mode) {
       if (S.ui.mode === mode) return
       if (S.transient.activePaneLayoutKey) saveCurrentPaneLayout(S.transient.activePaneLayoutKey)
-      const prevMode = S.ui.mode, hadPeek = S.transient.peek, hadDock = !!(S.ui.dockNote || S.ui.dockChat)
-      S.transient.peek = null
-      // 离开素材页前存掉右栏未保存草稿（失败草稿仍留在内存里）；离开 ③ 章节时清掉速读 / 停靠占用的详情槽位（有草稿先存完）
-      if (prevMode === 'library') flushLibDetailNote(); if (prevMode === 'write' && (hadPeek || hadDock)) releaseWriteDetailOnLeave(hadPeek)
+      const prevMode = S.ui.mode
+      // 离开素材页前存掉右栏未保存草稿（失败草稿仍留在内存里）
+      if (prevMode === 'library') flushLibDetailNote()
       // 进出正文视图：换一套三栏，浮层与预览都按新视图重算
       if (mode === 'body' || S.ui.mode === 'body') {
         S.transient.sel = null
@@ -548,8 +544,13 @@
       const scope = opts.scope ? String(opts.scope) : ''
       const side = opts.side || (opts.closeKey === 'lib-left' ? 'left' : (opts.closeKey === 'lib-right' ? 'right' : null))
       const hasClose = !!(opts.onClose || side)
+      const titleNode = !title
+        ? null
+        : (typeof opts.onTitleClick === 'function'
+            ? renderPaneTitleBack(title, opts.onTitleClick, { title: opts.titleTitle, className: opts.titleClass })
+            : h('span', { class: 'wd-pane-title' + (opts.titleClass ? ' ' + opts.titleClass : ''), title: opts.titleTitle || opts.title }, title))
       return h('div', { class: 'wd-mat-head wd-side-head wd-pane-head-u' + (opts.className ? ' ' + opts.className : '') },
-        title ? h('span', { class: 'wd-pane-title' + (opts.titleClass ? ' ' + opts.titleClass : ''), title: opts.titleTitle || opts.title }, title) : null,
+        titleNode,
         scope ? h('span', { class: 'wd-scope-chip', title: opts.scopeTitle || ('范围：' + scope) }, scope) : null,
         opts.meta || null,
         h('span', { class: 'grow' }),

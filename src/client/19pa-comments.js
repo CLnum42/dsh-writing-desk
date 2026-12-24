@@ -250,7 +250,6 @@
         S.ui.rightOpen = true
         if (S.transient.panePrefs) S.transient.panePrefs.right = true
         S.ui.focusMode = false
-        S.ui.dockNote = null
         saveUiPrefs()
         const scroller = rootEl && rootEl.querySelector('.wd-body-scroll')
         if (!rootEl || !scroller || !rootEl.querySelector('[data-region="body-checks"]')) {
@@ -267,7 +266,6 @@
         S.ui.rightOpen = true
         if (S.transient.panePrefs) S.transient.panePrefs.right = true
         S.ui.focusMode = false
-        S.ui.dockNote = null
         saveUiPrefs()
         render()
       }
@@ -430,7 +428,6 @@
         S.ui.rightOpen = true
         if (S.transient.panePrefs) S.transient.panePrefs.right = true
         S.ui.focusMode = false
-        S.ui.dockNote = null
         saveUiPrefs()
         if (!paneOpen || !tabOk || !rootEl || !rootEl.querySelector('[data-region="body-checks"]')) {
           render()
@@ -448,7 +445,6 @@
         const sameChapter = S.ui.selectedChapterId === chapterId
         S.ui.selectedChapterId = chapterId
         S.ui.matTab = 'comments'
-        S.ui.dockNote = null
         S.ui.rightOpen = true
         if (S.transient.panePrefs) S.transient.panePrefs.right = true
         S.ui.focusMode = false

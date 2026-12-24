@@ -156,7 +156,6 @@
 .wd-root[data-narrow="2"] .wd-chapter-head { flex-wrap: wrap; }
 .wd-root[data-narrow="2"] .wd-lib-body.has-detail { padding: var(--wd-s-2) var(--wd-s-2) var(--wd-s-u10); }
 .wd-root[data-narrow="2"] .wd-lib-body.has-detail > .wd-left-col { display: none; }
-.wd-root[data-narrow="2"] .wd-lib-detail-back { display: inline-flex; }
 /* ① 笔记三栏：窄窗口先收起左栏分类（改为抽屉），极窄时打开笔记只保留右栏阅读 / 编辑 */
 .wd-root[data-narrow="1"] .wd-lib-body.notes3 { gap: var(--wd-s-2); padding: var(--wd-s-2) var(--wd-s-2) var(--wd-s-u10); }
 .wd-root[data-narrow="1"] .wd-lib-body.notes3 > .wd-note-nav,
@@ -288,7 +287,6 @@
 .wd-org-row .s { font-size: var(--wd-fs-pane); color: var(--wd-text3); margin-top: var(--wd-s-u2); display: flex; gap: var(--wd-s-u5); align-items: center; flex-wrap: wrap; }
 .wd-org-row .x { font-size: var(--wd-fs-pane); color: var(--wd-text2); margin-top: var(--wd-s-u3); line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
 .wd-org-pool.detail .wd-lib-detail { flex: 1 1 auto; border: 0; border-radius: 0; }
-.wd-org-pool.detail .wd-lib-detail-back { display: inline-flex; }
 .wd-board-head { flex: none; display: flex; align-items: center; gap: var(--wd-s-u6); padding: var(--wd-s-u7) var(--wd-s-u6) var(--wd-s-u6) var(--wd-s-u10); }
 .wd-board-head > input[type=checkbox] { flex: none; margin: 0; cursor: pointer; }
 .wd-board-title-input { flex: 0 1 auto; min-width: 64px; max-width: min(460px, calc(100% - 96px)); height: 24px; box-sizing: border-box; margin: calc(-1 * var(--wd-s-u2)) 0 calc(-1 * var(--wd-s-u2)) calc(-1 * var(--wd-s-u5)); padding: var(--wd-s-u2) var(--wd-s-u5); border: 1px solid transparent; border-radius: var(--wd-r-sm); background: transparent; color: var(--wd-text); font: inherit; font-size: var(--wd-fs-ui); font-weight: 600; line-height: 1.4; outline: none; text-overflow: ellipsis; }
@@ -418,7 +416,6 @@
 /* 批次 13：详情操作挂进外层面板头同一行（合并两层头部）；没有外层宿主时旧的内层头部仍可用 */
 .wd-pane-detail-acts { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--wd-s-1); }
 .wd-pane-detail-acts .wd-note-headmeta { flex: 0 1 auto; }
-.wd-pane-detail-acts .wd-lib-detail-back { flex: none; width: 24px; height: 24px; }
 .wd-note-detail .wd-note-head { min-height: 36px; padding: var(--wd-s-1) var(--wd-s-2) var(--wd-s-1) var(--wd-s-3); gap: var(--wd-s-1); }
 .wd-note-headmeta { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: var(--wd-s-u6); overflow: hidden; }
 .wd-note-prov { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: var(--wd-s-u5); height: 22px; padding: 0 var(--wd-s-2) 0 var(--wd-s-u7); border-radius: 999px; background: var(--wd-bg1); color: var(--wd-text2); font-size: var(--wd-fs-pane); line-height: 1; }

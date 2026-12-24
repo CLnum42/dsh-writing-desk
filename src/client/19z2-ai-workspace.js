@@ -379,7 +379,6 @@ async function runArtifactMutation({ busy, confirm, requestId, artifactId, call,
             bodyJumpTo(ref.sourceId)
           } else {
             S.ui.selectedChapterId = ref.sourceId
-            S.transient.peek = null
             S.transient.sel = null
             S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
             if (currentSeg() !== 'draft') setSeg('draft')

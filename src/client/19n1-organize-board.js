@@ -1,23 +1,23 @@
 function boardPoolCol() {
       if (S.ui.libDetail) {
         const d = S.ui.libDetail
-        let detailTitle = '笔记详情'
         let backLabel = '笔记'
-        if (d.kind === 'chat') { detailTitle = '对话详情'; backLabel = '对话' }
-        else if (d.kind === 'ref') { detailTitle = '文献详情'; backLabel = '文献' }
+        if (d.kind === 'chat') backLabel = '对话'
+        else if (d.kind === 'ref') backLabel = '文献'
         else if (d.kind === 'note') {
           const cur = (S.data.notes || []).find(x => x && x.id === d.id)
-          if (cur && isAnnotationNote(cur)) { detailTitle = '批注详情'; backLabel = '批注' }
+          if (cur && isAnnotationNote(cur)) backLabel = '批注'
         }
-        const chatBack = d.kind === 'chat' ? h('button', {
-          class: 'wd-iconbtn wd-lib-detail-back', type: 'button', title: '返回对话', 'aria-label': '返回对话',
-          onClick: () => { closeLibDetail() },
-        }, ic('left', 14)) : null
-        // 非对话详情：返回 / 来源胶囊 / AI / ⋯ 直接挂进外层面板头同一行，卡片内不再重复一层头部
-        const detailActs = d.kind === 'chat' ? chatBack : libDetailHeadHost(d)
+        // 非对话详情：来源胶囊 / AI / ⋯ 直接挂进外层面板头同一行，卡片内不再重复一层头部
+        const detailActs = d.kind === 'chat' ? null : libDetailHeadHost(d)
+        const backToList = () => { void closeLibDetail() }
+        // 栏头标题就是列表名（笔记 / 批注 / 文献 / 对话）：详情态下它本身就是返回列表的按钮，不再另设返回箭头
         return h('section', { class: 'wd-org-pool detail wd-pane-right', 'aria-label': '阅读 / 编辑', style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' } },
-          renderPaneHeader({ title: detailTitle, actions: detailActs, onClose: () => togglePane('right'), closeTitle: '收起右栏面板', side: 'right', closeKey: 'board-pool' }),
-          renderLibDetail({ backLabel, headHost: d.kind === 'chat' ? null : detailActs }),
+          renderPaneHeader({
+            title: backLabel, titleTitle: '返回' + backLabel + '列表', onTitleClick: backToList,
+            actions: detailActs, onClose: () => togglePane('right'), closeTitle: '收起右栏面板', side: 'right', closeKey: 'board-pool',
+          }),
+          renderLibDetail({ backLabel, headHost: detailActs, onBack: backToList }),
         )
       }
       const tab = boardRightTabKey()

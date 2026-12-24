@@ -17,8 +17,9 @@
       const onRefs = S.ui.libTab === 'refs'
       const onChats = S.ui.libTab === 'chats'
       const notesList = (S.ui.libTab === 'notes' && !board) || onAnnos
+      const rightLabel = onChats ? '对话' : onRefs ? '文献' : onAnnos ? '批注' : '笔记'
       const detailHeadHost = !board && S.ui.libDetail && S.ui.libDetail.kind !== 'chat' ? libDetailHeadHost(S.ui.libDetail) : null
-      const detail = !board && S.ui.libDetail ? renderLibDetail({ headHost: detailHeadHost }) : null
+      const detail = !board && S.ui.libDetail ? renderLibDetail({ headHost: detailHeadHost, backLabel: rightLabel, onBack: () => { void closeLibDetail() } }) : null
       const detailEmpty = !board && !S.ui.libDetail
         ? (onChats ? renderChatDetailEmpty() : onRefs ? renderRefDetailEmpty() : onAnnos ? renderAnnoDetailEmpty() : renderNoteDetailEmpty())
         : null
@@ -43,14 +44,15 @@
           navEl.style.width = paneWidthPx('left') + 'px'
           navEl.style.flexBasis = paneWidthPx('left') + 'px'
         }
-        const rightTitle = onChats ? '对话详情' : onRefs ? '文献详情' : onAnnos ? '批注详情' : '笔记详情'
-        const rightLabel = onChats ? '对话' : onRefs ? '文献' : onAnnos ? '批注' : '笔记'
         const rightPane = awDock
           ? renderAssistantV2DockPane()
           : rightOpen
             ? h('div', { class: 'wd-lib-right wd-pane-right', style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' } },
                 renderPaneHeader({
-                  title: rightTitle, className: 'wd-lib-right-head',
+                  title: rightLabel, className: 'wd-lib-right-head',
+                  // 详情打开时，栏头标题「笔记 / 批注 / 文献 / 对话」本身就是返回列表的按钮（不再另设返回箭头）
+                  onTitleClick: S.ui.libDetail ? () => { void closeLibDetail() } : null,
+                  titleTitle: S.ui.libDetail ? ('返回' + rightLabel + '列表') : rightLabel,
                   actions: detailHeadHost,
                   onClose: () => togglePane('right'), closeTitle: '收起右栏面板', side: 'right', closeKey: 'lib-right',
                 }),

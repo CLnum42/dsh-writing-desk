@@ -182,14 +182,14 @@ function activateRichCommentMarker(chapter, marker) {
   if (S.ui.mode === 'body') {
     if (S.ui.bodyRightTab !== 'comments' || S.ui.bodyPane === false || !S.ui.rightOpen || S.ui.focusMode) {
       S.ui.bodyRightTab = 'comments'; S.ui.bodyPane = true; S.ui.rightOpen = true; if (S.transient.panePrefs) S.transient.panePrefs.right = true; S.ui.focusMode = false
-      S.ui.dockNote = null; saveUiPrefs(); render()
+      saveUiPrefs(); render()
     } else {
       setActiveCommentCard(c.id)
     }
     return
   }
-  if (S.ui.matTab !== 'comments' || S.ui.dockNote || !S.ui.rightOpen || S.ui.focusMode) {
-    S.ui.matTab = 'comments'; S.ui.dockNote = null; S.ui.rightOpen = true; if (S.transient.panePrefs) S.transient.panePrefs.right = true; S.ui.focusMode = false
+  if (S.ui.matTab !== 'comments' || !S.ui.rightOpen || S.ui.focusMode) {
+    S.ui.matTab = 'comments'; S.ui.rightOpen = true; if (S.transient.panePrefs) S.transient.panePrefs.right = true; S.ui.focusMode = false
     saveUiPrefs(); render()
   } else {
     setActiveCommentCard(c.id)

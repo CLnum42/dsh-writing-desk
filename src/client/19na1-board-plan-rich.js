@@ -64,8 +64,8 @@ function boardPlanOpenNoteLink(attrs, context) {
   if (!id) return
   const n = boardPlanFindNote(id)
   if (!n) { toast('这条笔记已不存在', 'warn'); return }
-  if (context === 'material') openPlanNoteInDock(id)
-  else openLibDetail('note', id)
+  if (context === 'material') { openDetailInBoard('note', id); return }
+  openLibDetail('note', id)
 }
 
 /** 点击批注引用链接：在右栏打开对应批注卡片（与笔记链接同一套停靠逻辑）。 */
@@ -74,8 +74,8 @@ function boardPlanOpenAnnoLink(attrs, context) {
   if (!id) return
   const n = boardPlanFindNote(id)
   if (!n) { toast('这条批注已不存在', 'warn'); return }
-  if (context === 'material') { openPlanNoteInDock(id); return }
-  // 批次 12 修正：② 大纲里点击批注引用链接，只在右栏打开批注卡片，不能把 libTab 切成 annos 而跳回 ① 素材
+  if (context === 'material') { openDetailInBoard('note', id); return }
+  // ② 大纲里点击批注引用链接，只在右栏打开批注卡片，不能把 libTab 切成 annos 而跳回 ① 素材
   const inBoard = S.ui.mode === 'library' && S.ui.noteView === 'board'
   if (inBoard) {
     S.ui.boardRightTab = 'annos'
@@ -91,7 +91,7 @@ function boardPlanOpenChatLink(attrs, context) {
   if (!id) return
   const s = boardPlanFindChat(id)
   if (!s) { toast('这段对话已不存在', 'warn'); return }
-  if (context === 'material') { openPlanChatInDock(id); return }
+  if (context === 'material') { openDetailInBoard('chat', id); return }
   S.ui.libDetail = { kind: 'chat', id }
   if (S.ui.rightOpen === false) { S.ui.rightOpen = true; if (typeof S.transient.panePrefs === 'object' && S.transient.panePrefs) S.transient.panePrefs.right = true }
   saveUiPrefs()

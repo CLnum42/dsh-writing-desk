@@ -21,9 +21,8 @@
         } else {
           setActiveCommentCard(id)
         }
-      } else if (S.ui.matTab !== 'comments' || S.ui.dockNote || !S.ui.rightOpen || S.ui.focusMode) {
+      } else if (S.ui.matTab !== 'comments' || !S.ui.rightOpen || S.ui.focusMode) {
         S.ui.matTab = 'comments'
-        S.ui.dockNote = null
         S.ui.rightOpen = true
         if (S.transient.panePrefs) S.transient.panePrefs.right = true
         S.ui.focusMode = false

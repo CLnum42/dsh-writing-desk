@@ -1456,7 +1456,7 @@ const factorySrc = `
     setHostLayout, hostSidebarCollapsed, collapseHostSidebarForDesk, releaseHostSidebarIfNeeded,
     buildRefSidebarSections, matItem, buildMaterialsSearch, localFileImportKind, importFileList, pickFiles,
     openZoteroSyncModal, openRefSyncResultModal, refSyncChangeTotal,
-    openRefOverrideModal, renderRefDetail, openLibDetail, closeLibDetail, pinNoteToDock,
+    openRefOverrideModal, renderRefDetail, openLibDetail, closeLibDetail, openDetailInBoard, renderPaneTitleBack,
     assistantV2RefNode,
     openProjectSettings, openTrashModal, openDataPanel, deleteProjectFlow, patchProjectFlag,
     openProjectTitleModal, commitProjectTitle, syncProjectTitleDom,
@@ -2844,16 +2844,14 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   if (bar) check('选区工具条有「注释」与「引用」按钮', textOf(bar).includes('注释') && textOf(bar).includes('引用'), textOf(bar))
 }
 
-/* ── 6.5) 章节右栏「规划」：点笔记链接停靠在右栏（复用与大纲 / 素材相同的笔记详情卡），关闭返回规划并保持滚动位置 ── */
+/* ── 6.5) ③ 章节右栏「大纲」：点笔记链接不改右栏形态，切到 ② 大纲把笔记详情打开在右栏（章节右栏不再停靠 / 不再有速读抽屉） ── */
 {
   const prevOutline = JSON.parse(JSON.stringify(S.data.outline))
   const prevSel = S.ui.selectedChapterId
   const prevTab = S.ui.matTab
   S.ui.mode = 'write'
-  S.ui.dockNote = null
-  S.ui.dockChat = null
   S.ui.libDetail = null
-  S.transient.peek = null
+  S.ui.boardRightTab = 'notes'
   S.data.outline[0].plan = '第一章规划正文。'
   S.data.outline[0].planDoc = null
   S.data.outline[0].noteIds = ['n1']
@@ -2866,24 +2864,26 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     planSecs.map(x => x.getAttribute('data-chapter-id')).join(',') === 'c1,c1a',
     planSecs.map(x => x.getAttribute('data-chapter-id')))
   check('规划正文在右栏可编辑', textOf(host.querySelector('.wd-materials .wd-plan-sec[data-chapter-id="c1"] .wd-plan-rich-host')).includes('第一章规划正文。'))
-  const planBody = host.querySelector('.wd-materials .wd-mat-body.is-plan')
-  planBody.scrollTop = 123
   const link = host.querySelector('.wd-materials .wd-plan-rich-host .wd-rd-note[data-note-id="n1"]')
   check('规划小节下显示该节行内笔记链接', !!link && textOf(link).includes('已挂的笔记'))
   fire(link, 'click', { target: link })
-  await sleep(60)
-  const dock = host.querySelector('.wd-peek-dock')
-  const dockDetail = dock && dock.querySelector('.wd-lib-detail[data-detail-kind="note"]')
-  const dockTitle = dock && dock.querySelector('.wd-note-title-input')
-  const dockHead = dock && dock.querySelector('.wd-pane-title')
-  check('点笔记链接：右栏原地切换为与大纲 / 素材相同的笔记详情卡，不弹速读浮层',
-    !!dock && S.ui.dockNote === 'n1' && !host.querySelector('.wd-materials') && !host.querySelector('.wd-peek')
-      && !!dockDetail && !!dockTitle && String(dockTitle.value || '').includes('已挂的笔记')
-      && !!dockHead && textOf(dockHead) === '笔记详情'
-      && !!S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === 'n1',
-    { dock: !!dock, dockNote: S.ui.dockNote, mat: !!host.querySelector('.wd-materials'), title: dockHead && textOf(dockHead), detail: !!dockDetail })
+  await sleep(80)
+  const poolDetail = host.querySelector('.wd-org-pool.detail')
+  const noteDetail = poolDetail && poolDetail.querySelector('.wd-lib-detail[data-detail-kind="note"]')
+  const noteTitle = noteDetail && noteDetail.querySelector('.wd-note-title-input')
+  const backBtn = poolDetail && poolDetail.querySelector('.wd-pane-title.wd-pane-back')
+  check('点笔记链接：笔记详情卡只出现在 ② 大纲右栏（切到 ② 大纲整理视图），章节右栏不再停靠、不弹速读浮层',
+    S.ui.mode === 'library' && S.ui.noteView === 'board' && S.ui.libTab === 'notes' && S.ui.boardRightTab === 'notes'
+      && !!S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === 'n1'
+      && !host.querySelector('.wd-materials') && !host.querySelector('.wd-peek') && !host.querySelector('.wd-peek-dock')
+      && !!noteDetail && !!noteTitle && String(noteTitle.value || '').includes('已挂的笔记'),
+    { mode: S.ui.mode, noteView: S.ui.noteView, libTab: S.ui.libTab, detail: S.ui.libDetail, detailEl: !!noteDetail, dock: !!host.querySelector('.wd-peek-dock') })
+  check('② 大纲右栏详情：栏头最左边的列表名「笔记」本身就是返回按钮（带 ← 图标、提示返回笔记列表），不再有单独的返回箭头',
+    !!backBtn && textOf(backBtn) === '笔记' && /返回笔记列表/.test(backBtn.getAttribute('aria-label') || '')
+      && !!backBtn.querySelector('.wd-ic') && !host.querySelector('.wd-lib-detail-back'),
+    { text: backBtn && textOf(backBtn), aria: backBtn && backBtn.getAttribute('aria-label'), oldBack: !!host.querySelector('.wd-lib-detail-back') })
   // 统一详情卡页脚外部打开：普通笔记 = 文字按钮「默认应用打开」（app:default）；Zotero 来源 = 「在 Zotero 中打开」
-  const footExtBtn = dock && dock.querySelector('[data-note-foot-ext="default"]')
+  const footExtBtn = noteDetail && noteDetail.querySelector('[data-note-foot-ext="default"]')
   check('笔记详情卡页脚：非 Zotero 笔记显示文字按钮「默认应用打开」',
     !!footExtBtn && textOf(footExtBtn) === '默认应用打开' && /默认应用/.test(footExtBtn.title || ''),
     footExtBtn && { text: textOf(footExtBtn), title: footExtBtn.title })
@@ -2900,56 +2900,52 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /'在 Zotero 中打开'/.test(footSrc)
       && /openExternal\('note', st\.id, zoteroSourced \? undefined : \{ defaultApp: true \}\)/.test(footSrc)
       && /zoteroSourced/.test(footSrc))
-  const back = dock && dock.querySelector('.wd-lib-detail-back')
-  check('停靠笔记详情头部有「返回大纲」按钮，不再有重复的 pin 图标',
-    !!back && /返回大纲/.test(back.getAttribute('aria-label') || '')
-      && !dock.querySelector('.wd-dock-unpin') && !dock.querySelector('.wd-peek-head'),
-    { back: !!back, aria: back && back.getAttribute('aria-label') })
-  if (back) fire(back, 'click', { target: back })
-  await sleep(60)
-  check('点返回：右栏回到规划页签并清掉停靠详情槽位', !S.ui.dockNote && !S.ui.libDetail && S.ui.matTab === 'plan' && !!host.querySelector('.wd-materials .wd-plan-paper') && host.querySelectorAll('.wd-materials .wd-mat-tab')[0].classList.contains('on'))
-  check('返回规划后保留原来的滚动位置', host.querySelector('.wd-materials .wd-mat-body.is-plan').scrollTop === 123, host.querySelector('.wd-materials .wd-mat-body.is-plan').scrollTop)
+  // 点「笔记」标题回到 ② 右栏列表（笔记 / 批注 / 对话 页签 + 列表）
+  if (backBtn) fire(backBtn, 'click', { target: backBtn })
+  await sleep(80)
+  check('点栏头标题「笔记」：回到 ② 大纲右栏的笔记列表（详情槽位清空，仍停在笔记页签）',
+    !S.ui.libDetail && S.ui.boardRightTab === 'notes' && !host.querySelector('.wd-org-pool.detail')
+      && !!host.querySelector('.wd-org-pool .wd-org-list') && !!host.querySelector('.wd-org-pool .wd-board-tabs'),
+    { detail: S.ui.libDetail, tab: S.ui.boardRightTab, pool: !!host.querySelector('.wd-org-pool') })
 
-  // 再打开一次，验证详情卡内 Esc 也能返回规划
+  // 详情卡里 Esc 同样回到 ② 右栏列表
+  S.ui.mode = 'write'
+  S.ui.libDetail = null
+  client.render()
+  await sleep(20)
   const link2 = host.querySelector('.wd-materials .wd-plan-rich-host .wd-rd-note[data-note-id="n1"]')
   fire(link2, 'click', { target: link2 })
-  await sleep(60)
-  const dock2 = host.querySelector('.wd-peek-dock')
-  check('再次点笔记仍在右栏打开统一的笔记详情卡', !!dock2 && S.ui.dockNote === 'n1' && !!dock2.querySelector('.wd-lib-detail[data-detail-kind="note"]'))
-  const title2 = dock2 && dock2.querySelector('.wd-note-title-input')
+  await sleep(80)
+  const detail2 = host.querySelector('.wd-org-pool.detail .wd-lib-detail[data-detail-kind="note"]')
+  const title2 = detail2 && detail2.querySelector('.wd-note-title-input')
+  check('再次点笔记仍切到 ② 大纲右栏打开统一笔记详情卡', !!detail2 && S.ui.mode === 'library' && S.ui.libDetail && S.ui.libDetail.id === 'n1')
   if (title2) fire(title2, 'keydown', { target: title2, key: 'Escape' })
-  await sleep(60)
-  check('在笔记详情里按 Esc 也回到规划', !S.ui.dockNote && !S.ui.libDetail && !!host.querySelector('.wd-materials .wd-plan-paper'))
+  await sleep(80)
+  check('在笔记详情里按 Esc 也回到 ② 大纲右栏列表', !S.ui.libDetail && !host.querySelector('.wd-org-pool.detail') && !!host.querySelector('.wd-org-pool .wd-org-list'))
 
-  // R5 C5：停靠正文按需加载全文；停靠态 Esc 只取消停靠，不动速览抽屉状态
+  // R5 C5：笔记正文缺失（清单只有摘要）时，从章节链接打开也要先按需取回全文，再渲染详情卡（不会停在「正在读取全文…」）
   const n1Note = S.data.notes.find(x => x.id === 'n1')
   const serverN1 = server.notes.find(x => x.id === 'n1')
   const savedN1Content = n1Note.content
   const savedServerN1Content = serverN1.content
-  const savedPeek = S.transient.peek
   n1Note.content = undefined
-  serverN1.content = '停靠阅读时按需加载的整条全文。'
-  S.ui.dockNote = null
+  serverN1.content = '从章节链接打开时按需加载的整条全文。'
+  S.ui.mode = 'write'
   S.ui.libDetail = null
   S.ui.matTab = 'plan'
-  client.pinNoteToDock('n1')
-  await sleep(80)
-  const dockFull = host.querySelector('.wd-peek-dock')
-  const dockFullBody = dockFull && dockFull.querySelector('.wd-lib-detail[data-detail-kind="note"] .wd-note-body')
+  S.transient.libDetailState = null
+  client.render()
+  await sleep(20)
+  const link3 = host.querySelector('.wd-materials .wd-plan-rich-host .wd-rd-note[data-note-id="n1"]')
+  fire(link3, 'click', { target: link3 })
+  await sleep(120)
+  const detailFull = host.querySelector('.wd-org-pool.detail .wd-lib-detail[data-detail-kind="note"]')
+  const detailFullBody = detailFull && detailFull.querySelector('.wd-note-body')
   const n1AfterFull = S.data.notes.find(x => x.id === 'n1')
-  check('R5 C5：停靠阅读时正文缺失先按需取回全文并刷新停靠区',
-    S.ui.dockNote === 'n1' && n1AfterFull.content === '停靠阅读时按需加载的整条全文。'
-      && !!dockFullBody && !dockFull.querySelector('.wd-empty'),
-    { dock: S.ui.dockNote, content: n1AfterFull.content, loading: !!(dockFull && dockFull.querySelector('.wd-empty')), body: !!dockFullBody })
-  S.transient.peek = { kind: 'note', id: 'n1', list: ['n1'] }
-  const title3 = dockFull && dockFull.querySelector('.wd-note-title-input')
-  if (title3) fire(title3, 'keydown', { target: title3, key: 'Escape' })
-  await sleep(60)
-  check('R5 C5：停靠后 Esc 取消停靠但不关闭速览抽屉状态',
-    !S.ui.dockNote && S.transient.peek && S.transient.peek.kind === 'note' && S.transient.peek.id === 'n1'
-      && !!host.querySelector('.wd-materials .wd-plan-paper'),
-    { dock: S.ui.dockNote, peek: S.transient.peek && S.transient.peek.id })
-  S.transient.peek = savedPeek
+  check('R5 C5：从章节链接打开笔记时正文缺失先按需取回全文，详情卡直接渲染全文（无「正在读取全文…」占位）',
+    S.ui.mode === 'library' && S.ui.libDetail && S.ui.libDetail.id === 'n1' && n1AfterFull.content === '从章节链接打开时按需加载的整条全文。'
+      && !!detailFullBody && !host.querySelector('.wd-empty') && !/正在读取全文/.test(textOf(host)),
+    { detail: S.ui.libDetail, content: n1AfterFull.content, body: !!detailFullBody, empty: /正在读取全文/.test(textOf(host)) })
   S.ui.libDetail = null
   S.transient.libDetailState = null
   const n1Restore = S.data.notes.find(x => x.id === 'n1')
@@ -2957,9 +2953,24 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   serverN1.content = savedServerN1Content
   if (S.cache && S.cache.noteFull) delete S.cache.noteFull.n1
 
+  // 静态护栏：③ 章节右栏只剩本节材料面板（停靠 / 速读 / 旧返回箭头全部下线），笔记详情卡的栏头标题即返回
+  const shellSrc = readClientFile('19a1-render-shell.js')
+  const peekGone = readClientFile('14b-note-insert.js')
+  const cssAll = ['01a-styles.js', '01b-styles-panels.js', '01c-styles-notes-board.js', '01d-styles-paper-rich.js'].map(readClientFile).join('\n')
+  check('③ 章节右栏不再渲染停靠阅读 / 速读抽屉（壳层只保留 renderMaterialsPane，无 dockNote / peek 分支）',
+    /renderMaterialsPane\(\)\] : renderRail\('right'\)/.test(shellSrc) && !/renderDockPane|renderNotePeekDrawer|dockNote/.test(shellSrc)
+      && !/dockOpenNote|dockOpenChat|renderDockPane|renderNotePeekDrawer|peekStep|dockNote/.test(peekGone))
+  check('右栏详情卡统一为「栏头标题即返回」：无 wd-lib-detail-back 按钮及其样式，wd-pane-back 样式齐全',
+    !/wd-lib-detail-back/.test(cssAll) && !/wd-lib-detail-back/.test(readClientFile('19g2-render-lib-detail.js')) + readClientFile('19g3-render-lib-detail.js') + readClientFile('19g4-render-lib-detail.js')
+      && /\.wd-pane-back\s*\{/.test(cssAll) && /\.wd-pane-back:hover\s*\{/.test(cssAll) && /\.wd-pane-back:focus-visible\s*\{/.test(cssAll)
+      && /\.wd-peek-dock\s*\{/.test(cssAll) === false && /\.wd-peek\s*\{/.test(cssAll) === false)
+
   S.data.outline = prevOutline
   S.ui.selectedChapterId = prevSel
   S.ui.matTab = prevTab
+  S.ui.mode = 'write'
+  S.ui.libDetail = null
+  S.ui.boardRightTab = 'notes'
   client.render()
   await sleep(15)
 }
@@ -2970,7 +2981,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const matSrc = readClientFile('14-actions-materials.js')
   const boardSrc = readClientFile('19n-organize-board.js')
   const planRichSrc = readClientFile('19na-board-plan-rich.js')
-  const peekSrc = readClientFile('14b-note-peek.js')
+  const peekSrc = readClientFile('14b-note-insert.js')
   const css = readClientFile('01d-styles-paper-rich.js')
   check('拖拽载荷允许 copyMove，行内笔记链接拖出时保留整条笔记正文 text/plain',
     (/startMaterialDrag\(e, 'note', n, \{ effectAllowed: 'copyMove' \}\)/.test(boardSrc) || /startMaterialDrag\(e, 'note', n, \{ effectAllowed: 'copyMove' \}\)/.test(planRichSrc))
@@ -3290,16 +3301,17 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const listSrc = readClientFile('19e-render-library.js')
   const boardSrc = readClientFile('19n-organize-board.js')
   const matSrc = readClientFile('19d-render-materials.js')
-  const peekSrc = readClientFile('14b-note-peek.js')
+  const peekSrc = readClientFile('14b-note-insert.js')
   const detailSrc = readClientFile('19g-render-lib-detail.js')
   const detailActionsSrc = detailSrc + '\n' + readClientFile('18d-render-actions.js')
   const notesActionSrc = readClientFile('09-actions-notes.js')
   const notesApiSrc = fs.readFileSync(path.join(root, 'src', 'api', 'notes.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'src', 'note-ai.js'), 'utf8')
-  check('所有页面（笔记清单 / 整理页卡片与右栏 / 章节资料 / 详情）统一改用内容主行 + 来源行；停靠 / 速读直接复用同一张详情卡',
+  check('所有页面（笔记清单 / 整理页卡片与右栏 / 章节资料 / 详情）统一改用内容主行 + 来源行；①② 右栏直接复用同一张详情卡（14b 只留摘录 / 插入助手）',
     /noteCardLead\(n/.test(listSrc) && /noteSourceLabel\(n\)/.test(listSrc)
       && /noteCardLead\(n/.test(boardSrc) && /noteSourceLabel\(n\)/.test(boardSrc)
       && /noteCardLead\(it/.test(matSrc) && /noteSourceLabel\(it\)/.test(matSrc)
-      && /renderLibDetail\(\{ backLabel: '大纲', headHost/.test(peekSrc)
+      && !/function renderLibDetail|renderDock|renderNotePeek/.test(peekSrc)
+      && /async function openDetailInBoard/.test(detailSrc)
       && /noteSourceHint\(note\)/.test(detailSrc))
   check('AI 摘要只按需生成：服务端有独立接口，客户端由长笔记按钮触发，导入流程不调用',
     /summarizeNoteAi/.test(notesApiSrc) && /persistNoteAiField\(store, id, nid, 'aiSummary'/.test(notesApiSrc)
@@ -3404,7 +3416,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /\.wd-iconbtn\.wd-note-ai-menu-btn \{[^}]*width: auto;/.test(css1c)
       && /\.wd-note-headrefs:empty \{ display: none; \}/.test(css1c)
       && /\.wd-note-refs-modal \{ display: flex; flex-direction: column;/.test(css1c)
-      && /wd-iconbtn wd-lib-detail-back/.test(detailSrc) && /ic\('left', 14\)/.test(detailSrc))
+      && !/wd-lib-detail-back/.test(detailSrc) && /renderPaneTitleBack\(backLabel/.test(detailSrc))
   check('P8 Zotero 关联层样式：统一 .wd-zlink 胶囊（书 + 标签 + ↗，hover 强调色）、截图带（88px 缩略图 + p.N 角标 + 悬停看大图）、批注行跳转小钮默认隐藏',
     /\.wd-zlink \{[^}]*border: 1px solid var\(--wd-border\);[^}]*border-radius: 999px;/.test(css1c)
       && /\.wd-zlink:hover, \.wd-zlink:focus-visible \{[^}]*border-color: var\(--wd-accent\); background: var\(--wd-accent-soft\);/.test(css1c)
@@ -5327,7 +5339,7 @@ function cardsBeforeProjects(home) {
     const snap = {
       outline: clone(S.data.outline), notes: clone(S.data.notes), project: clone(S.data.project), versions: clone(S.data.versions || []),
       model: S.ui.model, models: S.data.models,
-      ui: { mode: S.ui.mode, libTab: S.ui.libTab, noteView: S.ui.noteView, selectedChapterId: S.ui.selectedChapterId, orgPicked: S.ui.orgPicked, libDetail: S.ui.libDetail, dockNote: S.ui.dockNote, rightOpen: S.ui.rightOpen, leftOpen: S.ui.leftOpen, focusMode: S.ui.focusMode },
+      ui: { mode: S.ui.mode, libTab: S.ui.libTab, noteView: S.ui.noteView, selectedChapterId: S.ui.selectedChapterId, orgPicked: S.ui.orgPicked, libDetail: S.ui.libDetail, rightOpen: S.ui.rightOpen, leftOpen: S.ui.leftOpen, focusMode: S.ui.focusMode },
     }
     const btnByText = (root, txt) => (root ? root.querySelectorAll('button') : []).find(b => textOf(b).includes(txt))
     const docRefIds = docObj => {
@@ -8712,13 +8724,13 @@ function cardsBeforeProjects(home) {
   const oldWs = client.assistantV2State.workspace
   const oldPrefA = client.appPref('assistantWorkspaceV2', true)
   const oldPrefB = client.appPref('aiRetainChats', true)
-  const oldMode = S.ui.mode, oldNoteView = S.ui.noteView, oldTab = S.ui.libTab, oldDetail = S.ui.libDetail, oldDock = S.ui.dockNote, oldSel = S.ui.selectedChapterId
+  const oldMode = S.ui.mode, oldNoteView = S.ui.noteView, oldTab = S.ui.libTab, oldDetail = S.ui.libDetail, oldSel = S.ui.selectedChapterId
   const railNote = { id: 'n_rail_yield', title: '让位测试笔记', content: '一段正文。', kind: 'local', source: {}, tags: [], updatedAt: '2026-12-22T10:00:00Z', processedAt: null }
   S.data.notes.push(railNote)
   client.saveAppPrefs({ assistantWorkspaceV2: true, aiRetainChats: true })
   client.assistantV2State.workspace = { schema: 1, revision: 1, activeSessionId: '', updatedAt: '2026-12-22T00:00:00Z', sessions: [], artifacts: [] }
   host.clientWidth = 1400
-  S.ui.mode = 'library'; S.ui.noteView = 'list'; S.ui.libTab = 'notes'; S.ui.libDetail = null; S.ui.dockNote = null
+  S.ui.mode = 'library'; S.ui.noteView = 'list'; S.ui.libTab = 'notes'; S.ui.libDetail = null
   client.assistantV2State.open = true
   client.render(); await sleep(10)
   check('细节打磨前置：宽屏助手停靠占据右轨', !!host.querySelector('.wd-aw-layer.is-docked'))
@@ -8735,12 +8747,13 @@ function cardsBeforeProjects(home) {
   const ch0 = (S.data.outline && S.data.outline[0] && S.data.outline[0].id) || 'c1'
   S.ui.mode = 'write'; S.ui.selectedChapterId = ch0; client.assistantV2State.open = true; client.render(); await sleep(10)
   check('细节打磨前置：③ 章节停靠助手占据右轨', !!host.querySelector('.wd-ws .wd-aw-layer.is-docked'))
-  client.pinNoteToDock('n_rail_yield'); await sleep(10)
-  const dockYieldTitle = host.querySelector('.wd-peek-dock .wd-note-title-input')
-  check('助手停靠时点停靠阅读：助手自动让位，右栏出现停靠阅读（.wd-peek-dock）',
-    client.assistantV2State.open === false && !!host.querySelector('.wd-peek-dock') && !!dockYieldTitle && String(dockYieldTitle.value || '').includes('让位测试笔记'),
-    { open: client.assistantV2State.open, dock: !!host.querySelector('.wd-peek-dock'), title: dockYieldTitle && dockYieldTitle.value })
-  S.ui.dockNote = null; S.ui.libDetail = null
+  await client.openDetailInBoard('note', 'n_rail_yield'); await sleep(30)
+  const yieldTitle = host.querySelector('.wd-org-pool.detail .wd-note-title-input')
+  check('助手停靠时从 ③ 章节打开笔记：切到 ② 大纲右栏并让助手自动让位，详情卡真正露出',
+    S.ui.mode === 'library' && S.ui.noteView === 'board' && client.assistantV2State.open === false
+      && !!host.querySelector('.wd-org-pool.detail [data-detail-kind="note"]') && !!yieldTitle && String(yieldTitle.value || '').includes('让位测试笔记'),
+    { open: client.assistantV2State.open, mode: S.ui.mode, nv: S.ui.noteView, detail: !!host.querySelector('[data-detail-kind="note"]'), title: yieldTitle && yieldTitle.value })
+  S.ui.libDetail = null
   // ④ 全文大纲行菜单 → 去 ③ 章节写这一节（不用先切段再从大纲里找）
   if (typeof client.setSeg === 'function') { client.setSeg('body'); await sleep(20) }
   const bodyRow0 = host.querySelector('.wd-node-row[data-chapter-id]')
@@ -8781,7 +8794,7 @@ function cardsBeforeProjects(home) {
   client.saveAppPrefs({ defaultChapterTarget: oldDefTarget0 })
   S.data.outline.pop()
   S.data.notes = S.data.notes.filter(n => n.id !== 'n_rail_yield')
-  S.ui.dockNote = oldDock; S.ui.libDetail = oldDetail; S.ui.libTab = oldTab; S.ui.noteView = oldNoteView; S.ui.mode = oldMode; S.ui.selectedChapterId = oldSel
+  S.ui.libDetail = oldDetail; S.ui.libTab = oldTab; S.ui.noteView = oldNoteView; S.ui.mode = oldMode; S.ui.selectedChapterId = oldSel
   client.assistantV2State.open = oldOpen; client.assistantV2State.workspace = oldWs
   client.saveAppPrefs({ assistantWorkspaceV2: oldPrefA, aiRetainChats: oldPrefB })
   host.clientWidth = hostW0
@@ -9491,7 +9504,7 @@ function cardsBeforeProjects(home) {
   const detailSrc11 = readClientFile('19g-render-lib-detail.js')
   const uSrc11 = readClientFile('19u-rich-chapter.js')
   const matSrc11 = readClientFile('14-actions-materials.js')
-  const peekSrc11 = readClientFile('14b-note-peek.js')
+  const peekSrc11 = readClientFile('14b-note-insert.js')
   const css11 = readClientFile('01c-styles-notes-board.js')
   const editorSrc11 = readEditorSource(root)
   const routeSrc11 = fs.readFileSync(path.join(root, 'src/router.js'), 'utf8')
@@ -9830,12 +9843,12 @@ function cardsBeforeProjects(home) {
 {
   const savedLayout = localStorage.getItem('writing-desk:layout')
   const savedPrefs = Object.assign({}, S.transient.panePrefs)
-  const savedUi = { mode: S.ui.mode, noteView: S.ui.noteView, libTab: S.ui.libTab, selected: S.ui.selectedChapterId, focus: S.ui.focusMode, lw: S.ui.outlineWidth, rw: S.ui.rightWidth, lo: S.ui.leftOpen, ro: S.ui.rightOpen, bp: S.ui.bodyPane, nn: S.ui.noteNavOpen, rn: S.ui.refNavOpen, dockNote: S.ui.dockNote, activeKey: S.transient.activePaneLayoutKey }
+  const savedUi = { mode: S.ui.mode, noteView: S.ui.noteView, libTab: S.ui.libTab, selected: S.ui.selectedChapterId, focus: S.ui.focusMode, lw: S.ui.outlineWidth, rw: S.ui.rightWidth, lo: S.ui.leftOpen, ro: S.ui.rightOpen, bp: S.ui.bodyPane, nn: S.ui.noteNavOpen, rn: S.ui.refNavOpen, activeKey: S.transient.activePaneLayoutKey }
   const savedPreview = S.data.project
   try {
     if (!S.data.project) S.data.project = { id: 'p1', name: '布局测试', meta: {}, citationStyle: 'gb7714', styleProfile: { basedOn: 'zh-journal-gb7714' } }
     host.clientWidth = 1400
-    S.ui.view = 'project'; S.ui.focusMode = false; S.ui.dockNote = null
+    S.ui.view = 'project'; S.ui.focusMode = false
     S.ui.mode = 'write'; S.ui.selectedChapterId = 'c2'; S.ui.noteView = 'list'; S.ui.libTab = 'notes'
     S.transient.activePaneLayoutKey = 'write'
     localStorage.removeItem('writing-desk:layout')
@@ -9895,7 +9908,6 @@ function cardsBeforeProjects(home) {
     S.ui.mode = savedUi.mode; S.ui.noteView = savedUi.noteView; S.ui.libTab = savedUi.libTab; S.ui.selectedChapterId = savedUi.selected
     S.ui.focusMode = savedUi.focus; S.ui.outlineWidth = savedUi.lw; S.ui.rightWidth = savedUi.rw
     S.ui.leftOpen = savedUi.lo; S.ui.rightOpen = savedUi.ro; S.ui.bodyPane = savedUi.bp; S.ui.noteNavOpen = savedUi.nn; S.ui.refNavOpen = savedUi.rn
-    S.ui.dockNote = savedUi.dockNote
     S.data.project = savedPreview
     S.transient.panePrefs = savedPrefs
     S.transient.activePaneLayoutKey = savedUi.activeKey

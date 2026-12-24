@@ -44,20 +44,6 @@
       const mod = e.metaKey || e.ctrlKey
       const key = String(e.key || '').toLowerCase()
 
-      // 速读抽屉：Esc 关闭；焦点不在输入框里时 ↑↓←→ 翻上一条 / 下一条
-      if (S.transient.peek) {
-        if (e.key === 'Escape' && !mod && !e.altKey) { e.preventDefault(); closeNotePeek(); return }
-        if (!mod && !e.altKey && !e.shiftKey && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
-          const t = e.target
-          const typing = t && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && !['checkbox', 'radio', 'button'].includes(String(t.type || '').toLowerCase()))) || (t && t.isContentEditable)
-          if (!typing) {
-            e.preventDefault()
-            peekStep((e.key === 'ArrowUp' || e.key === 'ArrowLeft') ? -1 : 1)
-            return
-          }
-        }
-      }
-
       // #8 自定义快捷键优先：改绑后的组合命中即执行；原默认键被改绑时不再触发（避免一键两用）
       const comboNow = eventShortcutCombo(e)
       if (comboNow) {

@@ -112,6 +112,53 @@
       if (S.transient.libNavRefresh) { try { S.transient.libNavRefresh() } catch { /* ignore */ } }
     }
 
+    /**
+     * ③ 章节 / ④ 全稿里点笔记、批注或对话：详情卡只属于 ② 大纲右栏（不在章节右栏停靠），
+     * 所以切到 ② 大纲（整理视图）并把这条详情直接打开在右栏；笔记在批注池的归到「批注」页签。
+     */
+    async function openDetailInBoard(kind, id) {
+      if (!S.data.project || !id) return false
+      let detailKind = kind
+      if (kind === 'note' || kind === 'anno') {
+        const n = (S.data.notes || []).find(x => x && x.id === id)
+        if (!n) { toast(kind === 'anno' ? '这条批注已不存在' : '这条笔记已不存在', 'warn'); return false }
+        S.ui.boardRightTab = isAnnotationNote(n) ? 'annos' : 'notes'
+      } else if (kind === 'chat') {
+        S.ui.boardRightTab = 'chats'
+      } else if (kind === 'ref') {
+        if (!(S.data.refs || []).find(r => String(r.key) === String(id))) { toast('文献池里找不到这篇文献', 'warn'); return false }
+        S.ui.boardRightTab = 'notes'
+      } else return false
+      // 离开 ③ 章节：收掉写作态的选区 / 预览与浮层，退出专注模式，右栏保持展开
+      S.transient.sel = null
+      S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
+      closeCitePicker()
+      closeSelToolbar()
+      closeAiPopover()
+      S.ui.focusMode = false
+      S.ui.focusPane = ''
+      S.ui.rightOpen = true
+      if (typeof S.transient.panePrefs === 'object' && S.transient.panePrefs) S.transient.panePrefs.right = true
+      if (S.ui.mode === 'write' || S.ui.mode === 'body') { try { flushSave() } catch { /* ignore */ } }
+      S.ui.mode = 'library'
+      S.ui.libTab = 'notes'
+      S.ui.noteView = 'board'
+      if (kind === 'chat') {
+        if (!(await flushLibDetailNote())) return false
+        resetLibDetail()
+        S.ui.libDetail = { kind: 'chat', id }
+        syncLibDetailState()
+        saveUiPrefs()
+        render()
+        // 对话列表还没载入时按需取回，载入完成后就地重绘 ② 右栏的对话池（含详情）
+        try { libChatsEnsureLoaded() } catch { /* ignore */ }
+        return true
+      }
+      const opened = await openLibDetail(detailKind, id, { keepBoard: true })
+      saveUiPrefs()
+      return opened
+    }
+
     async function openLibDetail(kind, id, opts = {}) {
       if (!S.data.project) return false
       if (kind === 'note' && !id && S.data.project.archivedAt) { toast('项目已归档，当前为只读；取消归档后才能新建笔记', 'warn'); return false }
@@ -149,7 +196,7 @@
         S.ui.noteColorFilter = ''
         resetNoteSearch()
       }
-      S.ui.libDetail = { kind, id: targetId }; syncDetailContainerAfterOpen(kind, targetId)
+      S.ui.libDetail = { kind, id: targetId }
       S.ui.libTab = keepBoardTab ? 'notes' : nextTab
       // 打开详情时若右栏被收起，自动展开（保持三栏统一的「有内容即出现」）
       if (S.ui.rightOpen === false) { S.ui.rightOpen = true; if (typeof S.transient.panePrefs === 'object' && S.transient.panePrefs) S.transient.panePrefs.right = true }
@@ -244,7 +291,7 @@
       if (!d) return null
       const backLabel = opts.backLabel || '列表'
       const headHost = opts.headHost || null
-      const onBack = typeof opts.onBack === 'function' ? opts.onBack : null   // 返回 / Esc 落点由容器决定（素材列表 / 大纲右栏 / 返回规划 / 关闭速读）
+      const onBack = typeof opts.onBack === 'function' ? opts.onBack : null   // 返回 / Esc 落点由容器决定（素材列表 / 大纲右栏）
       if (d.kind === 'chat') return renderChatDetail(d.id)
       if (d.kind === 'note') {
         const note = d.id ? (S.data.notes || []).find(n => n.id === d.id) : null
@@ -394,7 +441,7 @@
         if (r && Array.isArray(r.chapters)) { setOutlineData(r.chapters); markOutlineSynced() }
         if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
         S.transient.noteSel.delete(st.id)
-        resetLibDetail(); S.ui.libDetail = null; clearDetailContainerAfterDelete(st.id)
+        resetLibDetail(); S.ui.libDetail = null
         refreshChapterView()
         toast('笔记已删除（原数据已备份到项目 .trash 目录）')
       } catch (e) {

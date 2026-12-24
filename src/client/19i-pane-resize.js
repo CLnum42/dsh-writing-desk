@@ -138,7 +138,7 @@
       }
       if (S.ui.mode === 'body') return '.wd-body-checks'
       if (S.ui.mode === 'library') return S.ui.noteView === 'board' ? '.wd-org-pool' : '.wd-lib-right'
-      return S.ui.dockNote ? '.wd-peek-dock' : '.wd-materials'
+      return '.wd-materials'
     }
 
     function commitPaneWidth(side) {

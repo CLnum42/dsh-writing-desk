@@ -45,9 +45,8 @@
       lib: () => buildLibraryInner(),
       outline: () => (S.ui.mode === 'body' ? buildBodyOutlineRegion() : buildOutlineRegion()),
       materials: () => { const body = buildMaterialsBody(); syncMaterialsChrome(); return body },
-      center: () => (S.ui.mode === 'body' ? renderBodyCenter() : [renderEditorPane(), renderNotePeekDrawer()]),
+      center: () => (S.ui.mode === 'body' ? renderBodyCenter() : renderEditorPane()),
       history: () => renderVersionsTab(),
-      dock: () => ((S.ui.dockNote || S.ui.dockChat) ? renderDockInner() : null),
     }
 
     /** 正文视图里的动态分区：body:<节点 id>（单节）与 body-checks（右栏全稿检查）。 */
@@ -167,7 +166,7 @@
 
     /** 章节相关的变化（选中、增删、移动、定稿、导入、恢复、挂接材料）会波及的分区。 */
     function refreshChapterView() {
-      refreshRegions(['outline', 'center', 'materials', 'dock', 'lib'])
+      refreshRegions(['outline', 'center', 'materials', 'lib'])
       // 章节增删 / 移动 / 空章变化也会改变顶部步骤条的待写、未归类与未提交计数；这里只更新既有节点，不整页重绘
       try { refreshFlowNavBadges() } catch { /* ignore */ }
     }

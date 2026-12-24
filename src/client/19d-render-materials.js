@@ -10,8 +10,6 @@
       return S.ui.matTab === 'refs' ? 'refs' : S.ui.matTab === 'comments' ? 'comments' : 'plan'
     }
 
-    /** 从右栏「规划」点开笔记前记下滚动位置，关闭笔记返回规划时还原。 */
-
     function chapterMaterials(chapter) {
       const notes = (chapter.noteIds || []).map(id => S.data.notes.find(n => n.id === id)).filter(Boolean)
       const refKeys = chapter.refKeys || []
@@ -42,24 +40,6 @@
         }
       }
       return out
-    }
-
-    /** 在 ③ 章节右栏打开笔记：记下规划面板的滚动位置，然后停靠到右栏阅读（关闭返回规划）。 */
-    function openPlanNoteInDock(noteId) {
-      const hit = currentDraftRoot()
-      const body = rootEl && rootEl.querySelector('.wd-materials .wd-mat-body.is-plan')
-      S.transient.matPlanScrollMemo = { chapterId: hit ? hit.node.id : null, top: body ? (body.scrollTop || 0) : 0 }
-      pinNoteToDock(noteId)
-    }
-
-    /** 批次 12：在 ③ 章节右栏停靠打开一段对话（点击大纲里的对话链接时用），关闭后回到右栏「大纲」页签。 */
-    function openPlanChatInDock(chatId) {
-      if (!chatId) return
-      const hit = currentDraftRoot()
-      const body = rootEl && rootEl.querySelector('.wd-materials .wd-mat-body.is-plan')
-      S.transient.matPlanScrollMemo = { chapterId: hit ? hit.node.id : null, top: body ? (body.scrollTop || 0) : 0 }
-      S.ui.libTab = 'chats'
-      dockOpenChat(chatId)
     }
 
     /** ③ 章节右栏「规划」页：复用 ② 大纲的规划稿（各节规划正文 + 写作设定 + 行内笔记链接），下方附继承自上级的只读笔记。 */
@@ -122,10 +102,9 @@
       const valid = keys.filter(k => refs.some(r => String(r.key) === k))
       if (!valid.length) { toast(`文献池里找不到这篇文献（${keys.join('、') || '空键'}）`, 'warn'); return }
       const body = S.ui.mode === 'body'
-      const structural = !S.ui.rightOpen || S.ui.focusMode || (body ? S.ui.bodyPane === false : !!S.ui.dockNote)
+      const structural = !S.ui.rightOpen || S.ui.focusMode || (body ? S.ui.bodyPane === false : false)
       S.transient.matPreview = null
       S.transient.matQuery = ''
-      S.ui.dockNote = null
       S.ui.rightOpen = true
       if (typeof S.transient.panePrefs === 'object' && S.transient.panePrefs) S.transient.panePrefs.right = true
       S.ui.focusMode = false
@@ -198,10 +177,9 @@
       return h('div', { class: 'wd-mat-detail' }, body, h('div', { class: 'wd-mat-actions' }, actions))
     }
 
-    /** 读一条笔记：材料面板开着就在右栏就地阅读（不遮正文）；面板收起 / 专注模式时退回速读浮层。 */
-    function readNote(id, noteList) {
-      if (S.ui.rightOpen && !S.ui.focusMode) pinNoteToDock(id)
-      else openNotePeek(id, noteList)
+    /** 读一条笔记：笔记详情卡只属于 ② 大纲右栏，从 ③ 章节点开时切到 ② 大纲并打开详情。 */
+    function readNote(id) {
+      return openDetailInBoard('note', id)
     }
 
     /** 这条笔记的内容是否已经出现在本章正文里（摘录块的标题，或它来源文献的引用键）。 */
@@ -257,7 +235,6 @@
       const preview = isNote ? noteCardPreview(it, 110)
         : kind === 'ref' ? (it.publication || '') : ''
       const ch = currentChapterForLink()
-      const noteList = ch ? (ch.noteIds || []).filter(x => S.data.notes.some(n => n.id === x)) : []
       // 「用进正文没有」由正文派生，不用手工标记：文献看 [[cite:key]]；笔记看摘录块标题或来源文献的 key
       const citedHere = !!ch && (kind === 'ref'
         ? citedKeysOf(ch).has(id)
@@ -269,8 +246,8 @@
       return h('div', { class: 'wd-mat-item' + (expanded ? ' open' : '') + (readOnly ? ' inherited' : ''), dataset: { matKind: kind, matKey: id } },
         h('div', {
           class: 'wd-mat-row' + (isNote ? ' wd-mat-note' : ''), draggable: 'true',
-          title: isNote ? '点击在右栏阅读（边读边写）；拖到正文里可插入整条笔记文字' : '点击展开预览；也可以拖到正文里插入引用',
-          onClick: () => { if (isNote) readNote(id, noteList); else toggleMatPreview(kind, id) },
+          title: isNote ? '点击切到 ② 大纲右栏打开笔记详情；拖到正文里可插入整条笔记文字' : '点击展开预览；也可以拖到正文里插入引用',
+          onClick: () => { if (isNote) readNote(id); else toggleMatPreview(kind, id) },
           onDragstart: e => startMaterialDrag(e, kind, it),
         },
           h('div', { class: 't' }, title),
@@ -285,9 +262,9 @@
           h('div', { class: 'wd-mat-rowacts', onClick: e => e.stopPropagation() },
             h('button', {
               class: 'wd-iconbtn',
-              title: isNote ? '在右栏阅读这条笔记（边读边写）' : expanded ? '收起预览' : '展开预览',
-              'aria-label': isNote ? '在右栏阅读' : '展开或收起预览',
-              onClick: e => { e.stopPropagation(); if (isNote) readNote(id, noteList); else toggleMatPreview(kind, id) },
+              title: isNote ? '在 ② 大纲右栏打开这条笔记的详情' : expanded ? '收起预览' : '展开预览',
+              'aria-label': isNote ? '在大纲右栏打开' : '展开或收起预览',
+              onClick: e => { e.stopPropagation(); if (isNote) readNote(id); else toggleMatPreview(kind, id) },
             }, ic('eye', 13)),
             h('button', {
               class: 'wd-iconbtn',
@@ -541,18 +518,6 @@
           tabBtn('comments', '注释', commentN, 'comment', '本节注释'),
           showLegacyAi ? tabBtn('ai', 'AI', '', 'spark', 'AI 对话：问这一节 / 问我的笔记') : null,
         )
-      }
-      // 从右栏「规划」点开笔记又关闭回来：还原刚才的滚动位置
-      if (isPlan && S.transient.matPlanScrollMemo) {
-        try {
-          setTimeout(() => {
-            if (!rootEl || !S.transient.matPlanScrollMemo) return
-            const cur = currentDraftRoot()
-            const b = rootEl.querySelector('.wd-materials .wd-mat-body.is-plan')
-            if (b && cur && S.transient.matPlanScrollMemo.chapterId === cur.node.id) b.scrollTop = S.transient.matPlanScrollMemo.top
-            S.transient.matPlanScrollMemo = null
-          }, 0)
-        } catch { /* ignore */ }
       }
       return h('aside', { class: 'wd-materials', style: { width: paneWidthPx('right') + 'px' } }, head, tabs, searchRow, body)
     }
