@@ -6047,6 +6047,10 @@ function cardsBeforeProjects(home) {
         S.data.notes.length === notesBeforeRs.length
           && S.data.notes.find(n => n.id === 'a1').content === ann1.content
           && S.data.notes.find(n => n.id === 'a2').content === ann2.content)
+      check('P2 阅读小结：标题 / 正文标签的 for 指向对应输入框（点标签能聚焦输入框）',
+        !!rsModal && !!rsModal.querySelector('label[for="wd-reading-title-input"]') && rsTitle && rsTitle.id === 'wd-reading-title-input'
+          && !!rsModal.querySelector('label[for="wd-reading-content-input"]') && rsContent && rsContent.id === 'wd-reading-content-input',
+        { titleId: rsTitle && rsTitle.id, contentId: rsContent && rsContent.id })
       if (rsTitle && rsContent) {
         rsTitle.value = '我的阅读小结：归化与异化'
         fire(rsTitle, 'input', { target: rsTitle })

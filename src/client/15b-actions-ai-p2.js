@@ -368,12 +368,12 @@
       )
       const err = st.error ? h('div', { class: 'wd-audit-err' }, '重新生成失败（保留上次结果）：' + st.error) : null
       const titleIn = h('input', {
-        class: 'wd-input wd-reading-title', type: 'text', value: st.title || '',
+        class: 'wd-input wd-reading-title', type: 'text', id: 'wd-reading-title-input', value: st.title || '',
         placeholder: '阅读小结标题', 'aria-label': '阅读小结标题', dataset: { readingTitle: '1' },
         onInput: e => { if (S.transient.readingSummaryModal) { S.transient.readingSummaryModal.title = String((e.target && e.target.value) || ''); updateReadingSummaryFooter() } },
       })
       const contentIn = h('textarea', {
-        class: 'wd-input wd-form-textarea wd-reading-textarea', rows: 12,
+        class: 'wd-input wd-form-textarea wd-reading-textarea', rows: 12, id: 'wd-reading-content-input',
         placeholder: '阅读小结正文', 'aria-label': '阅读小结正文', dataset: { readingContent: '1' },
         onInput: e => { if (S.transient.readingSummaryModal) { S.transient.readingSummaryModal.content = String((e.target && e.target.value) || ''); updateReadingSummaryFooter() } },
       })
