@@ -139,6 +139,13 @@ function check(name, cond, extra) {
     lookSrc.includes('appSettingsExportBtn') && lookSrc.includes('appSettingsImportBtn') && lookSrc.includes('appSettingsImportFile') && lookSrc.includes('function applyAppSettingsPack') && lookSrc.includes("kind !== 'app-settings'") && lookSrc.includes("api('/data/settings', { method: 'PATCH', body: patch })") && lookSrc.includes('writing-desk-app-settings.json') && stSrc.includes('function readAppPrefs(source)') && stSrc.includes('sanitizeShortcutOverrides(raw.shortcutOverrides)'))
   check('快捷键自定义：设置中心快捷键面板 + 录制/冲突检测/自动保存 + 20b 覆写优先与默认让位',
     lookSrc.includes("['shortcuts', '快捷键']") && lookSrc.includes('function buildShortcuts()') && lookSrc.includes('appKeyCapture') && lookSrc.includes('appKeysResetAll') && lookSrc.includes('冲突，请换一个组合') && !lookSrc.includes('appKeysSaveBtn') && scSrc.includes('function shortcutOverridesMap') && scSrc.includes('function shortcutMoved') && scSrc.includes('function runShortcutAction') && scSrc.includes('runShortcutAction(hit)') && scSrc.includes("shortcutMoved('exportMd')") && scSrc.includes("shortcutMoved('quickJump')") && scSrc.includes("shortcutMoved('focus')") && scSrc.includes("shortcutMoved('aiDrawer')") && scSrc.includes("shortcutMoved('shortcutsHelp')") && scSrc.includes("shortcutMoved('seg' + digit)"))
+  {
+    const aboutSrc = read('18b3-settings.js')
+    check('快捷键改键：录制 keydown 在 preventDefault 前检查弹窗仍在文档中，弹窗被关掉时摘监听不吞按键',
+      aboutSrc.includes('function buildShortcuts()') && aboutSrc.includes('document.body.contains(row)')
+        && /document\.body\.contains\(row\)[^\n]*\{ finish\(\); return \}/.test(aboutSrc)
+        && aboutSrc.indexOf('document.body.contains(row)') < aboutSrc.indexOf('ev.preventDefault()', aboutSrc.indexOf('const onKey = ev =>')))
+  }
 }
 
 if (fails > 0) {

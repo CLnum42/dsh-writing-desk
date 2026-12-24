@@ -43,6 +43,8 @@
             }
             const onKey = ev => {
               if (done) return
+              // 改键中弹窗被关掉（点关闭 / 点遮罩）：摘掉监听、不吞按键，避免下一次真实按键被当成改键输入
+              if (row && document.body && document.body.contains && !document.body.contains(row)) { finish(); return }
               ev.preventDefault()
               ev.stopPropagation()
               if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation()
