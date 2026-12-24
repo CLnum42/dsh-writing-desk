@@ -417,7 +417,13 @@ export const richSchema = new Schema({
     strong: {
       parseDOM: [
         { tag: 'strong' },
-        { tag: 'b', getAttrs: node => node.style.fontWeight && node.style.fontWeight !== 'normal' ? null : false },
+        {
+          tag: 'b',
+          getAttrs: node => {
+            const fw = node && node.style ? String(node.style.fontWeight || '').trim().toLowerCase() : ''
+            return fw === 'normal' || fw === '400' ? false : null
+          },
+        },
         { style: 'font-weight=400', clearMark: m => m.type.name === 'strong' },
         { style: 'font-weight', getAttrs: value => /^(bold(er)?|[5-9]\d{2,})$/.test(value) ? null : false },
       ],

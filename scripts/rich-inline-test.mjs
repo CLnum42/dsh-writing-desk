@@ -85,5 +85,15 @@ function makeView(text, expectedKey) {
     { r1, r2, doc: view.state.doc.toJSON() })
 }
 
+/* 6) schema 解析：普通 <b> 必须识别为粗体，仅内联 font-weight 明确为 normal/400 时才跳过 */
+{
+  const bRule = richSchema.marks.strong.spec.parseDOM.find(r => r.tag === 'b')
+  const fakeB = fw => ({ style: { fontWeight: fw } })
+  check('<b> 无内联样式解析为粗体', bRule.getAttrs(fakeB('')) !== false)
+  check('<b style="font-weight:bold"> 解析为粗体', bRule.getAttrs(fakeB('bold')) !== false)
+  check('<b style="font-weight:normal"> 不解析为粗体', bRule.getAttrs(fakeB('normal')) === false)
+  check('<b style="font-weight:400"> 不解析为粗体', bRule.getAttrs(fakeB('400')) === false)
+}
+
 console.log(fails ? `rich inline FAILED（${fails}/${total}）` : `rich inline ok（${total} 项）`)
 assert.ok(fails === 0)
