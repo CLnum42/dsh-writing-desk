@@ -135,7 +135,7 @@ const DEAD_EXPORT_BASELINE = {
   'src/assistant-retrieval.js': ['RETRIEVAL_MAX_PER_SOURCE', 'RETRIEVAL_OVERLAP_CHARS', 'RETRIEVAL_SCOPE_BOOST', 'RETRIEVAL_SOURCE_LABELS', 'retrievalObjectLabel'],
   'src/assistant-workspace-schema.js': ['WORKSPACE_ARTIFACT_LABELS', 'WORKSPACE_ARTIFACT_TYPES', 'WORKSPACE_EXCERPT_CHARS_LIMIT', 'WORKSPACE_ITEM_STATUSES', 'WORKSPACE_OBJECT_KINDS', 'WORKSPACE_OMIT_REASONS', 'WORKSPACE_PAYLOAD_CHARS_LIMIT', 'WORKSPACE_READABLE_KINDS', 'WORKSPACE_READ_REQUESTS_LIMIT', 'WORKSPACE_REF_MODES', 'WORKSPACE_REF_ORIGINS', 'WORKSPACE_REF_TYPES', 'WORKSPACE_TOTAL_CHARS_LIMIT', 'emptyAssistantWorkspace', 'normalizeTurnSnapshot'],
   'src/assistant-writeback.js': ['WRITEBACK_CONTEXT_CHARS'],
-  'src/citations.js': ['STYLE_IDS', 'parseMarkerKeys', 'shortAuthor'],
+  'src/citations.js': ['STYLE_IDS', 'shortAuthor'],
   'src/derived-cache.js': ['derivedRoot'],
   'src/docx-xml.js': ['drawingXml', 'imageSize', 'lineBreakRuns', 'runsXml', 'styledRunXml', 'tableXml'],
   'src/history.js': ['HISTORY_MAX_AGE_MS', 'HISTORY_THROTTLE_MS'],

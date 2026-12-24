@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { HttpError } from './http.js'
 import { streamText } from './llm.js'
 import { flattenOutline, numberingOf, countWords, effectiveRequirement } from './outline.js'
-import { collectIssues, MARKER_RE } from './citations.js'
+import { collectIssues, MARKER_RE, parseMarkerKeys } from './citations.js'
 import { applyAiPrefs, buildManuscriptLocalPrompt, buildManuscriptCrossPrompt, parseManuscriptIssues, MANUSCRIPT_CATEGORY_LABELS } from './prompts.js'
 
 /** 统稿局部扫描缓存键：模型 + AI 偏好后的 system + 实际提示词（正文、规划、要求变化都会换键）。 */
@@ -46,8 +46,8 @@ export async function runManuscriptAudit({ store, ctx, project, id, body, getApp
     let m
     const re = new RegExp(MARKER_RE.source, 'g')
     while ((m = re.exec(draft))) {
-      const rawKeys = String(m[1] || '').split(/[,，;；\s]+/).map(x => x.trim()).filter(Boolean)
-      for (const key of rawKeys) usedKeys.add(key)
+      // 标记里可能带前缀 / 后缀 / 定位符（[[cite:key|prefix|suffix|locator]]），按同一套解析取键
+      for (const key of parseMarkerKeys(m[1])) usedKeys.add(key)
     }
   }
 
@@ -62,7 +62,7 @@ export async function runManuscriptAudit({ store, ctx, project, id, body, getApp
     const re = new RegExp(MARKER_RE.source, 'g')
     let m
     while ((m = re.exec(draft))) {
-      const keys = String(m[1] || '').split(/[,，;；\s]+/).map(x => x.trim()).filter(Boolean)
+      const keys = parseMarkerKeys(m[1])
       if (keys.includes(ci.key)) { quote = m[0]; startIdx = m.index; endIdx = m.index + m[0].length; break }
     }
     deterministic.push({

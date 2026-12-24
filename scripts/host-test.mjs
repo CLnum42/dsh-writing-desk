@@ -3209,6 +3209,18 @@ console.log('zotero import unit ok')
   await J('PUT', `/projects/${emptyPid}/outline`, { chapters: [{ id: 'e1', title: '空章', draft: '' }] })
   const msEmpty = await fetch(`${base}/projects/${emptyPid}/audit`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'mock', model: 'mock-fast' }) })
   if (msEmpty.status !== 400) throw new Error('没有正文时统稿应 400：' + msEmpty.status)
+  // 带前缀 / 后缀 / 定位符的引用标记：键解析应与引用检查一致（不误报未引用、定位到完整标记）
+  const zCreated = await J('POST', '/projects', { name: '统稿引文前缀测试', zotero: { mode: 'existing', collectionKey: 'V5MQ9I5W', includeSubcollections: false } })
+  const zPid = zCreated.project.id
+  const zRefKey = zCreated.refs[0] && zCreated.refs[0].key
+  if (!zRefKey) throw new Error('统稿引文前缀测试项目缺少文献池')
+  const zMarker = `[[cite:${zRefKey}|${encodeURIComponent('参见 ')}|${encodeURIComponent('，转引')}|${encodeURIComponent('12-15')}]]`
+  const zDraft = `甲${zMarker}乙。`
+  await J('PUT', `/projects/${zPid}/outline`, { chapters: [{ id: 'zc1', title: '引文测试', refKeys: ['ZZZ_OTHER'], draft: zDraft }] })
+  const za = await J('POST', `/projects/${zPid}/audit`, { provider: 'mock', model: 'mock-fast' })
+  const zi = (za.issues || []).find(i => i.category === 'citation' && i.refKey === zRefKey && i.problem.includes('不在本章'))
+  if (!zi || zi.quote !== zMarker || zi.start !== 1 || zi.end !== 1 + zMarker.length) throw new Error('带前后缀的引用标记应完整定位：' + JSON.stringify(zi))
+  if ((za.issues || []).some(i => i.category === 'citation' && i.refKey === zRefKey && i.problem.includes('尚未引用'))) throw new Error('带前后缀的已引用文献被误报为未引用：' + JSON.stringify(za.issues.filter(i => i.refKey === zRefKey)))
 
   const links = await J('POST', `/projects/${p1}/notes/${noteA.id}/link-suggestions`, { provider: 'mock', model: 'mock-fast' })
   if (links.noteId !== noteA.id || links.currentChapterIds.join(',') !== 'p1c1' || links.suggestions.length !== 1) throw new Error('笔记挂接建议应过滤已挂章节/重复/越界：' + JSON.stringify(links))
