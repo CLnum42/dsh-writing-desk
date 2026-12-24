@@ -11,6 +11,7 @@ import path from 'node:path'
 import * as plugin from '../index.js'
 import { extractReviseSuggestions, rankNotesForQuery } from '../src/shared/assistant-format.js'
 import { buildChapterAssistantPrompt, buildNotesAssistantPrompt, buildOutlineAssistantPrompt, buildLibraryAssistantPrompt, buildBodyAssistantPrompt, adjacentChapterUnits } from '../src/api/assistant.js'
+import { prepareAssistantChat } from '../src/assistant-chat.js'
 import { applyAiPrefs } from '../src/prompts.js'
 import { AI_THREADS_LIMIT, AI_THREAD_MESSAGES_LIMIT, normalizeAiThreads, aiThreadScopeKey } from '../src/ai-threads.js'
 
@@ -145,6 +146,21 @@ function check(name, cond, extra) {
   const libHist = buildLibraryAssistantPrompt({ project, chapters, notes, question: '追问', history: [{ role: 'user', content: '上一问' }, { role: 'assistant', content: '上一答' }, { role: 'user', content: '追问' }], selectedNoteIds: [] })
   check('素材与笔记提示词：历史 + 问题段格式保持现状',
     libHist.prompt.includes('【之前的对话（供衔接）】\n作者：上一问\n助手：上一答') && libHist.prompt.includes('【作者的问题】\n追问'))
+  // 问这一节送进提示词的「可引文献」必须走有效文献表（叠加本地元数据修正），不能用 Zotero 原始投影
+  const refsStore = {
+    getNotes: () => notes,
+    getOutline: () => chapters,
+    getRefs: () => [{ key: 'ITEM1', title: 'Zotero 原始题名', creators: [{ lastName: '王' }], date: '2020', status: 'ok' }],
+    getEffectiveRefs: () => [{ key: 'ITEM1', title: '本地修正题名', creators: [{ lastName: '王' }], date: '2020', status: 'ok' }],
+  }
+  const preparedRefs = prepareAssistantChat({
+    store: refsStore, project, id: 'p1',
+    body: { mode: 'chapter', chapterId: 'c1', messages: [{ role: 'user', content: '引哪篇？' }] },
+    getAppAiPrefs: () => ({}),
+  })
+  check('问这一节：可引文献走有效文献表（本地修正题名进提示词，不出现 Zotero 原始题名）',
+    preparedRefs.prompt.includes('【可引文献】') && preparedRefs.prompt.includes('本地修正题名') && !preparedRefs.prompt.includes('Zotero 原始题名'),
+    preparedRefs.prompt.slice(-500))
 }
 
 /* ── 2. HTTP SSE 集成 ── */

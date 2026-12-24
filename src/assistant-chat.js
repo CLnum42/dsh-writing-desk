@@ -57,7 +57,7 @@ export function prepareAssistantChat({ store, project, id, body, getAppAiPrefs }
   } else if (mode === 'chapter') {
     chapterId = String(b.chapterId || '')
     if (!chapterId || !findChapter(chapters, chapterId)) throw new HttpError(400, '请先打开要提问的章节')
-    const refs = store.getRefs(id)
+    const refs = store.getEffectiveRefs(id)
     const include = b.include && typeof b.include === 'object' ? b.include : {}
     const selectedText = String(b.selectedText || '')
     // 只把与当前章节匹配的选中文字送进去，避免把别的章节选区错当成本节文字
