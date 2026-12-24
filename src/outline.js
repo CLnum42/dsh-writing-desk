@@ -146,13 +146,15 @@ export function makeChapter(partial = {}) {
 export function normalizeOutline(input) {
   if (!Array.isArray(input)) return []
   const seen = new Set()
+  // 递归处理整棵树：任意层级出现重复 id 都重新生成（makeChapter 内部递归不会经过这里的 seen）
   const walk = nodes =>
-    nodes
+    (Array.isArray(nodes) ? nodes : [])
       .filter(n => n && typeof n === 'object')
       .map(n => {
-        const node = makeChapter(n)
+        const node = makeChapter({ ...n, children: [] })
         if (seen.has(node.id)) node.id = genId('c')
         seen.add(node.id)
+        node.children = walk(n.children)
         return node
       })
   return walk(input)

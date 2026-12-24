@@ -3221,6 +3221,22 @@ console.log('zotero import unit ok')
   const zi = (za.issues || []).find(i => i.category === 'citation' && i.refKey === zRefKey && i.problem.includes('不在本章'))
   if (!zi || zi.quote !== zMarker || zi.start !== 1 || zi.end !== 1 + zMarker.length) throw new Error('带前后缀的引用标记应完整定位：' + JSON.stringify(zi))
   if ((za.issues || []).some(i => i.category === 'citation' && i.refKey === zRefKey && i.problem.includes('尚未引用'))) throw new Error('带前后缀的已引用文献被误报为未引用：' + JSON.stringify(za.issues.filter(i => i.refKey === zRefKey)))
+  // 任意层级的重复章节 id 都要被规范化（否则两章共用一个 id，编辑 / 导出会串章）
+  const dupPid = (await J('POST', '/projects', { name: '重复章节 id 规范化测试' })).project.id
+  const dupPut = await J('PUT', `/projects/${dupPid}/outline`, {
+    chapters: [
+      { id: 'dupA', title: '甲', children: [
+        { id: 'dupA', title: '甲子', children: [{ id: 'dupB', title: '甲孙' }] },
+        { id: 'dupB', title: '乙子' },
+      ] },
+    ],
+  })
+  const dupFlat = []
+  const walkDup = list => { for (const n of list || []) { dupFlat.push({ id: n.id, title: n.title }); walkDup(n.children) } }
+  walkDup(dupPut.chapters)
+  const dupIds = dupFlat.map(x => x.id)
+  if (dupFlat.length !== 4 || new Set(dupIds).size !== 4 || dupFlat.map(x => x.title).join(',') !== '甲,甲子,甲孙,乙子') throw new Error('重复章节 id 未递归规范化：' + JSON.stringify(dupFlat))
+  if (dupIds[0] !== 'dupA') throw new Error('首次出现的章节 id 应保持不变：' + JSON.stringify(dupIds))
 
   const links = await J('POST', `/projects/${p1}/notes/${noteA.id}/link-suggestions`, { provider: 'mock', model: 'mock-fast' })
   if (links.noteId !== noteA.id || links.currentChapterIds.join(',') !== 'p1c1' || links.suggestions.length !== 1) throw new Error('笔记挂接建议应过滤已挂章节/重复/越界：' + JSON.stringify(links))
