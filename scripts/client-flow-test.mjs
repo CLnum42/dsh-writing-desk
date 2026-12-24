@@ -9645,7 +9645,7 @@ function cardsBeforeProjects(home) {
     /export function insertRichBlocks\(view, blocks, rawPos\)/.test(editorSrc11)
       && /function insertRichEditorBlocks\(handle, blocks, pos\)/.test(readClientFile('19t-rich-editor.js')))
   check('批次11 客户端固化助手：单张截图插入 / 整条笔记占位替换为 figure / 拖入接管 / 富文本缺失退回 Markdown 落盘',
-    shotSrc.includes('/zotero-image/materialize') && /async function materializeZoteroShotFile\(im, note\)/.test(shotSrc)
+    shotSrc.includes('/zotero-image/materialize') && /async function materializeZoteroShotFile\(im, note(?:, projectId)?\)/.test(shotSrc)
       && /async function insertZoteroShotIntoChapter\(im, note, opts = \{\}\)/.test(shotSrc)
       && /async function buildNoteInsertBlocks\(note, text\)/.test(shotSrc)
       && /async function insertNoteFullIntoChapter\(noteArg, opts = \{\}\)/.test(shotSrc)

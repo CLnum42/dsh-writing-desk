@@ -31,12 +31,19 @@ function newZoteroFigureId() {
  * 把一张 Zotero 截图固化到当前项目文件库：POST /zotero-image/materialize。
  * 服务端按 key / att 去重；返回的文件记录同时并进 S.data.files，编辑器可立刻水合显示。
  */
-async function materializeZoteroShotFile(im, note) {
-  if (!S.data.project || !im) throw new Error('没有可固化的截图')
+async function materializeZoteroShotFile(im, note, projectId) {
+  const pid = projectId || (S.data.project && S.data.project.id)
+  if (!pid || !im) throw new Error('没有可固化的截图')
+  const switched = () => {
+    const err = new Error('项目已切换，已取消插入')
+    err.code = 'PROJECT_SWITCHED'
+    return err
+  }
+  if (!S.data.project || S.data.project.id !== pid) throw switched()
   const key = String(im.key || '')
   const att = String(im.att || '')
   if (!key && !att) throw new Error('截图缺少标识，无法固化')
-  const r = await api(`/projects/${S.data.project.id}/zotero-image/materialize`, {
+  const r = await api(`/projects/${pid}/zotero-image/materialize`, {
     method: 'POST',
     body: {
       key,
@@ -47,6 +54,7 @@ async function materializeZoteroShotFile(im, note) {
   })
   const file = r && r.file
   if (!file || !file.id) throw new Error('服务端没有返回固化后的图片文件')
+  if (!S.data.project || S.data.project.id !== pid) throw switched()
   if (!Array.isArray(S.data.files)) S.data.files = []
   const idx = S.data.files.findIndex(f => f && f.id === file.id)
   if (idx >= 0) S.data.files[idx] = { ...S.data.files[idx], ...file }
@@ -91,6 +99,7 @@ async function insertZoteroShotIntoChapter(im, note, opts = {}) {
       : `已把 Zotero 截图（${where}）固化到项目文件库并插到本章末尾`)
     return true
   } catch (e) {
+    if (e && e.code === 'PROJECT_SWITCHED') return false
     toast('插入 Zotero 截图失败：' + (e && e.message ? e.message : '未知错误'), 'err')
     return false
   }
@@ -114,6 +123,7 @@ async function insertZoteroShotAtHandle(handle, im, note) {
     toast(`已插入 Zotero 截图${im.page ? `（p.${im.page}）` : ''}并固化到项目文件库 · ⌘Z 可撤销`)
     return true
   } catch (e) {
+    if (e && e.code === 'PROJECT_SWITCHED') return false
     toast('插入 Zotero 截图失败：' + (e && e.message ? e.message : '未知错误'), 'err')
     return false
   }
@@ -126,8 +136,11 @@ async function insertZoteroShotAtHandle(handle, im, note) {
  */
 async function buildNoteInsertBlocks(note, text) {
   if (!isZoteroSourcedNote(note) || !noteHasShotPlaceholder(text)) return null
+  const pid = S.data.project && S.data.project.id
+  if (!pid) return null
   let data = null
   try { data = await fetchNoteZoteroMedia(note.id, note.updatedAt)} catch { data = null }
+  if (!S.data.project || S.data.project.id !== pid) return null
   const images = data && Array.isArray(data.images) ? data.images : []
   if (!images.length) return null
   const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n')
@@ -147,13 +160,17 @@ async function buildNoteInsertBlocks(note, text) {
     if (idx >= 0) {
       used.add(idx)
       try {
-        const file = await materializeZoteroShotFile(images[idx], note)
+        const file = await materializeZoteroShotFile(images[idx], note, pid)
+        if (!S.data.project || S.data.project.id !== pid) return null
         if (file && file.id) {
           blocks.push({ type: 'figure', attrs: { id: newZoteroFigureId(), label: '', caption: '', fileId: file.id } })
           shots++
           ok = true
         }
-      } catch { ok = false }
+      } catch {
+        if (!S.data.project || S.data.project.id !== pid) return null
+        ok = false
+      }
     }
     if (!ok) blocks.push({ type: 'paragraph', text: line })
   }
@@ -167,9 +184,13 @@ async function buildNoteInsertBlocks(note, text) {
 async function insertNoteFullIntoChapter(noteArg, opts = {}) {
   const ch = opts.chapter || (currentChapterForLink())
   if (!ch) { toast('请先在左侧大纲选择一个章节', 'warn'); return false }
+  const pid = S.data.project && S.data.project.id
+  if (!pid) return false
+  const sameProject = () => !!(S.data.project && S.data.project.id === pid)
   let note = noteArg
   if (note && note.content === undefined && note.id) {
     try { const got = await ensureNoteFull(note.id); if (got) note = got } catch { /* ignore */ }
+    if (!sameProject()) return false
   }
   if (!note || note.content === undefined) { toast('读取笔记全文失败', 'err'); return false }
   const plain = noteExcerptText(note)
@@ -181,6 +202,7 @@ async function insertNoteFullIntoChapter(noteArg, opts = {}) {
   if (noteHasShotPlaceholder(plain)) {
     let prepared = null
     try { prepared = await buildNoteInsertBlocks(note, plain) } catch { prepared = null }
+    if (!sameProject()) return false
     if (prepared && prepared.shots > 0) {
       const mode = insertBlocksIntoChapter(ch, prepared.blocks, { handle, pos: opts.pos })
       if (mode) {
