@@ -13,6 +13,8 @@
       }
       if (!st.dirty && !st.isNew) return true
       if (libDetailNoteIsBlank(st)) return true
+      const pid = S.data.project.id
+      const sameProject = () => !!(S.data.project && S.data.project.id === pid)
       const created = st.isNew
       const payload = {
         title: st.title.trim() || '未命名笔记',
@@ -31,7 +33,8 @@
         try {
           let note
           if (created) {
-            const r = await createNoteRequest(S.data.project.id, payload)
+            const r = await createNoteRequest(pid, payload)
+            if (!sameProject()) return false
             note = r.note
             prependNoteSummary(note)
             st.id = note.id
@@ -39,7 +42,8 @@
             S.ui.libDetail = { kind: 'note', id: note.id }
             didCreate = true
           } else {
-            const r = await saveNoteFromDetailRequest(S.data.project.id, st.id, payload)
+            const r = await saveNoteFromDetailRequest(pid, st.id, payload)
+            if (!sameProject()) return false
             note = r.note
             replaceNoteSummary(st.id, r.note)
             if (S.cache.noteFull && S.cache.noteFull[st.id]) S.cache.noteFull[st.id] = r.note
@@ -63,6 +67,7 @@
           if (!silent) toast(created ? '笔记已创建' : '笔记已保存')
           return true
         } catch (e) {
+          if (!sameProject()) return false
           st.error = e && e.name === 'AbortError' ? '保存超时，请重试' : e && e.message ? e.message : String(e)
           if (e && e.code === 'NOTE_CONFLICT') {
             st.conflict = true
@@ -77,8 +82,8 @@
       } finally {
         if (st._savePromise === run) st._savePromise = null
         st.saving = false
-        if (didCreate) {
-          if (Array.isArray(S.transient.libDetailState._postCreateBtns)) for (const b of S.transient.libDetailState._postCreateBtns) b.style.display = ''
+        if (didCreate && S.transient.libDetailState === st) {
+          if (Array.isArray(st._postCreateBtns)) for (const b of st._postCreateBtns) b.style.display = ''
           refreshDetailAfterCreate()
         }
       }
@@ -113,10 +118,16 @@
 
     /** 切换 / 关闭 / 切页签之前：把未保存的笔记草稿存掉；空白新笔记直接丢弃。 */
     async function flushLibDetailNote() {
-      if (!S.transient.libDetailState || S.transient.libDetailState.kind !== 'note') return true
-      if (!S.transient.libDetailState.dirty && !S.transient.libDetailState.isNew) return true
-      if (libDetailNoteIsBlank(S.transient.libDetailState)) return true
+      const st = S.transient.libDetailState
+      if (!st || st.kind !== 'note') return true
+      if (!st.dirty && !st.isNew) return true
+      if (libDetailNoteIsBlank(st)) return true
+      const pid = S.data.project && S.data.project.id
       const ok = await saveLibDetailNote({ silent: true })
-      if (!ok) toast('当前笔记保存失败，仍停留在这一条：' + (S.transient.libDetailState.error || ''), 'err')
+      if (!ok) {
+        // 保存期间切项目 / 详情被重置：这次保存已经作废，不再拿新状态的错误字段拼提示
+        if (S.transient.libDetailState !== st || !S.data.project || S.data.project.id !== pid) return false
+        toast('当前笔记保存失败，仍停留在这一条：' + (st.error || ''), 'err')
+      }
       return ok
     }
