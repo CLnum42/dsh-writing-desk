@@ -6,12 +6,13 @@
 
 
     function buildManuscriptTriggerButton(extraClass) {
-      return h('button', {
-        class: 'wd-btn wd-btn-sm wd-btn-primary wd-ai-trigger wd-body-ai-trigger' + (extraClass ? ' ' + extraClass : ''), type: 'button',
+      return buildDocActionBtn({
+        tone: 'primary', icon: 'spark', label: 'AI 审读', labelClass: 'wd-ai-trigger-label',
+        className: 'wd-ai-trigger wd-body-ai-trigger' + (extraClass ? ' ' + extraClass : ''),
         title: 'AI 审读：只读通读全稿，检查章节衔接、重复与矛盾、术语统一、规划完成度、引用与结构；问题可定位、可转成修订预览',
-        dataset: { aiBtn: '1', aiAction: 'manuscript-audit' }, 'aria-haspopup': 'dialog',
+        dataset: { aiBtn: '1', aiAction: 'manuscript-audit' }, haspopup: 'dialog',
         onClick: e => toggleManuscriptAuditPopover(e.currentTarget),
-      }, ic('spark', 13), h('span', { class: 'wd-ai-trigger-label' }, 'AI 审读'))
+      })
     }
 
     /** ④ AI 审读前确认卡：先展示本次范围、6 类检查与只读说明，用户确认「开始审读」后才进右侧助手 / 旧弹窗运行。 */

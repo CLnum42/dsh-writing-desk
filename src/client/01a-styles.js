@@ -243,6 +243,7 @@ ${WD_DARK_SCOPE} {${WD_DARK_TOKENS}}
 .wd-app button { font: inherit; color: inherit; }
 .wd-app button, .wd-app input, .wd-app select, .wd-app textarea, .wd-app summary, .wd-app [role="button"], .wd-app .wd-listitem, .wd-app .wd-tag-chip, .wd-app .wd-mat-row, .wd-app .wd-org-row, .wd-app .wd-cp-item, .wd-app .wd-pick-row { transition: var(--wd-t); }
 .wd-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--wd-s-u5); height: var(--wd-ctl-h); padding: 0 var(--wd-s-u10); border-radius: var(--wd-r-sm); border: 1px solid var(--wd-border); background: var(--wd-bg); color: var(--wd-text); cursor: pointer; white-space: nowrap; font-size: var(--wd-fs-ui); font-weight: 500; line-height: 1; transition: var(--wd-t); }
+.wd-app .wd-btn { color: var(--wd-text); }
 .wd-btn:hover:not(:disabled) { background: var(--wd-hover); }
 .wd-btn:disabled { opacity: .45; cursor: default; }
 .wd-btn-primary { background: var(--wd-accent); border-color: var(--wd-accent); color: var(--wd-on-accent) !important; box-shadow: 0 1px 2px color-mix(in srgb, var(--wd-accent) 28%, transparent); }

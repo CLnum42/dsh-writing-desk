@@ -19,18 +19,19 @@
     /** 章节与全文共用的「✦ AI 起草」入口：点开起草卡时再解析目标章节。 */
     function buildAiTriggerButton(getChapter, extraClass) {
       const archived = projectIsArchived()
-      const btn = h('button', {
-        class: 'wd-btn wd-btn-sm wd-btn-primary wd-ai-trigger' + (extraClass ? ' ' + extraClass : ''), type: 'button', disabled: archived,
+      return buildDocActionBtn({
+        tone: 'primary', icon: 'spark', label: 'AI 起草', labelClass: 'wd-ai-trigger-label',
+        className: 'wd-ai-trigger' + (extraClass ? ' ' + extraClass : ''),
+        disabled: archived,
         title: archived ? '项目已归档，当前为只读；取消归档后才能使用 AI 起草' : 'AI 起草 / 改写（先预览再写入）',
-        dataset: { aiBtn: '1' }, 'aria-haspopup': 'dialog',
+        dataset: { aiBtn: '1' }, haspopup: 'dialog',
         onClick: e => {
           if (archived) return
           const chapter = typeof getChapter === 'function' ? getChapter() : null
           if (!chapter) return
           toggleAiPopover(e.currentTarget, chapter)
         },
-      }, ic('spark', 13), h('span', { class: 'wd-ai-trigger-label' }, 'AI 起草'))
-      return btn
+      })
     }
 
     /** 把本节规划（plan / planDoc / gist）整理成 3–5 条编号要点，作起草卡「本节提纲」的初始内容；无规划返回 ''。 */

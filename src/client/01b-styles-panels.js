@@ -234,7 +234,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-mat-title { font-size: var(--wd-fs-pane); font-weight: 600; letter-spacing: .3px; color: var(--wd-text2); }
 .wd-mat-head .grow { flex: 1; }
 /* 右栏页签 = 底线页签（与 ① 素材页签、四段步骤条同一套语法） */
-.wd-mat-tabs { flex: none; display: flex; gap: var(--wd-s-u2); margin: 0 var(--wd-s-u10); padding: 0; border-radius: 0; border-bottom: 1px solid var(--wd-border-soft); background: transparent; }
+.wd-mat-tabs { flex: none; display: flex; gap: var(--wd-s-u2); margin: 0 var(--wd-s-3) var(--wd-s-u6); padding: 0; border-radius: 0; border-bottom: 1px solid var(--wd-border-soft); background: transparent; }
 .wd-mat-tab { position: relative; flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: var(--wd-s-u3); height: 34px; padding: 0 var(--wd-s-1); border: 0; border-radius: 0; background: transparent; color: var(--wd-text2); font: inherit; font-size: var(--wd-fs-pane); font-weight: 500; white-space: nowrap; cursor: pointer; transition: var(--wd-t);; }
 .wd-mat-tab:hover { color: var(--wd-text); }
 /* 5.1 页签选中与行 / 步骤条同一符号：浅蓝底 + 2px 墨蓝描边（不再用底线） */
@@ -244,6 +244,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-mat-tab.on svg { opacity: 1; color: var(--wd-accent); }
 .wd-mat-tab-n { flex: none; min-width: 14px; padding: 0 var(--wd-s-1); height: 15px; line-height: 15px; border-radius: 999px; background: var(--wd-fill-subtle); color: var(--wd-text3); font-size: var(--wd-fs-micro); font-weight: 500; font-variant-numeric: tabular-nums; text-align: center; }
 .wd-mat-tab.on .wd-mat-tab-n { background: var(--wd-accent-soft); color: var(--wd-accent); }
+.wd-mat-tab-n.is-warn, .wd-mat-tab.on .wd-mat-tab-n.is-warn { background: var(--wd-warn-soft); color: var(--wd-warn); }
 .wd-mat-toolbar { display: flex; align-items: center; gap: var(--wd-s-u6); min-height: 28px; padding: 0 var(--wd-s-1) var(--wd-s-u6); }
 .wd-mat-toolbar .grow { flex: 1; min-width: 4px; }
 .wd-mat-toolbar .wd-mat-cited { margin-left: 0; font-size: var(--wd-fs-pane); }
@@ -309,7 +310,6 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-comments-empty { margin: var(--wd-s-1) var(--wd-s-u2); padding: var(--wd-s-u18) var(--wd-s-u14); border: 1px dashed var(--wd-border); border-radius: var(--wd-r-md); background: var(--wd-bg); }
 .wd-comments-empty-t { margin-bottom: var(--wd-s-1); font-size: var(--wd-fs-ui); font-weight: 600; color: var(--wd-text2); }
 .wd-comments-empty-d { font-size: var(--wd-fs-pane); line-height: 1.65; color: var(--wd-text3); }
-.wd-body-tabs { margin-top: 0; }
 .wd-mat-group { margin-top: var(--wd-s-u6); }
 .wd-mat-headextras { flex: none; display: inline-flex; align-items: center; gap: var(--wd-s-u6); }
 /* 分组头：左侧是折叠按钮，右侧可放一个次要动作（如「限定范围」）。 */

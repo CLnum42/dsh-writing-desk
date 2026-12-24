@@ -443,19 +443,19 @@ function boardPlanBuildChrome(hit, sections) {
   const historyBar = buildRichHistoryBar(() => boardPlanToolbarEntry('board'))
   const toolbarPaint = { paint: () => {} }
   const toolbar = buildRichPlanToolbar(() => boardPlanToolbarEntry('board'), toolbarPaint)
-  const metaBtn = h('button', {
-    class: 'wd-btn wd-btn-sm wd-plan-setting-btn', type: 'button',
-    title: '写作设定：当前小节的写作要求与目标字数（自动保存）',
-    'aria-label': '写作设定',
-    'aria-haspopup': 'dialog', 'aria-expanded': 'false',
+  const metaBtn = buildDocActionBtn({
+    tone: 'secondary', icon: 'settings', label: '写作设定', labelClass: 'wd-plan-setting-label',
+    className: 'wd-plan-setting-btn', title: '写作设定：当前小节的写作要求与目标字数（自动保存）',
+    ariaLabel: '写作设定', haspopup: 'dialog', expanded: false,
     onClick: e => toggleBoardPlanSettingsPopover(e.currentTarget),
-  }, ic('settings', 14), h('span', { class: 'wd-plan-setting-label' }, '写作设定'))
-  const primaryBtn = h('button', {
-    class: 'wd-btn wd-btn-sm wd-btn-primary wd-plan-goto-btn', type: 'button',
+  })
+  const primaryBtn = buildDocActionBtn({
+    tone: 'primary', icon: 'pen', label: '章节正文', className: 'wd-plan-goto-btn',
     title: '跳到 ③ 章节，进入这一节的正文编辑',
     onClick: () => boardPlanGoChapterBody(hit.node),
-  }, ic('pen', 13), h('span', null, '章节正文'))
-  // 顶行并为一行：保存/撤销/重做 + 专注（纯图标在左）｜ 格式工具条 ｜ 写作设定 ｜ 章节正文
+  })
+  // 顶行并为一行：保存/撤销/重做 + 专注（纯图标在左）｜ 格式工具条 ｜ 主按钮（章节正文）+ 描边次按钮（写作设定）
+  // 与 ③ 章节 / ④ 全稿同一槽位语法：右侧固定「主按钮（蓝底）在左、描边次按钮在右」
   // 左右栏开合不在这里：统一由骑在分隔条 / 贴工作区边缘的边界把手负责（见 19i 的把手渲染）
   // 批次 3（#13）：大纲是人的思考现场，不再常驻「AI 规划 / 检查大纲」按钮——需要时去助手的「任务 ▾」里对话（检查大纲 / AI 规划）
   const topbar = h('div', { class: 'wd-doc-toolbar wd-chapter-actions wd-plan-toolbar' },
@@ -466,8 +466,8 @@ function boardPlanBuildChrome(hit, sections) {
     ),
     h('div', { class: 'wd-doc-toolbar-tools', dataset: { docTools: '1' } }, toolbar ? toolbar.el : null),
     h('span', { class: 'grow' }),
-    metaBtn,
     primaryBtn,
+    metaBtn,
   )
   const wordEl = h('span', { class: 'wd-draft-words' }, '0 字')
   const noteEl = h('span', { class: 'wd-plan-foot-note' }, '0 条笔记')

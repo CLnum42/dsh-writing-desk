@@ -45,6 +45,8 @@
       lib: () => buildLibraryInner(),
       outline: () => (S.ui.mode === 'body' ? buildBodyOutlineRegion() : buildOutlineRegion()),
       materials: () => { const body = buildMaterialsBody(); syncMaterialsChrome(); return body },
+      'materials-pane': () => materialsPaneChildren(),
+      'board-pool': () => boardPoolCol(),
       center: () => (S.ui.mode === 'body' ? renderBodyCenter() : renderEditorPane()),
       history: () => renderVersionsTab(),
     }

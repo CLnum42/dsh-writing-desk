@@ -32,7 +32,7 @@ function boardPoolCol() {
           S.ui.libDetail = null
           S.ui.boardRightTab = k
           saveUiPrefs()
-          render()
+          refreshRegion('board-pool')
         },
       }, h('span', null, label), n != null ? h('span', { class: 'wd-mat-tab-n' }, String(n)) : null)
       const notesCount = authorNotes().length
@@ -45,7 +45,7 @@ function boardPoolCol() {
         tabBtn('chats', '对话', chatsCount, '对话：与助手的对话记录，拖到中栏规划稿的落点插入对话链接'),
       )
       const countEl = h('span', { class: 'wd-mat-count' })
-      const listEl = h('div', { class: 'wd-org-list wd-scroll', 'data-scroll-key': 'org-pool' })
+      const listEl = h('div', { class: 'wd-org-list wd-scroll', 'data-scroll-key': 'org-pool-' + tab })
 
       if (tab === 'annos') {
         S.transient.boardPoolEls = { tab: 'annos', list: listEl, count: countEl, key, canDrop }
@@ -172,7 +172,7 @@ function boardPoolCol() {
       const org = h('div', { class: 'wd-org' },
         showLeft ? [boardOutlineCol(), renderPaneSplitter('left')] : renderPaneEdge('left'),
         boardMiddleCol(),
-        awDock ? [renderPaneSplitter('ai'), renderAssistantV2DockPane()] : (showRight ? [renderPaneSplitter('right'), boardPoolCol()] : renderPaneEdge('right')),
+        awDock ? [renderPaneSplitter('ai'), renderAssistantV2DockPane()] : (showRight ? [renderPaneSplitter('right'), h('div', { class: 'wd-board-pool-region', 'data-region': 'board-pool', style: { display: 'contents' } }, boardPoolCol())] : renderPaneEdge('right')),
       )
       // 右栏不做批量勾选：选中只来自中栏卡片，「全选当前」不出现
       S.transient.noteShownIds = []

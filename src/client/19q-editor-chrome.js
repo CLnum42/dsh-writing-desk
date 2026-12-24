@@ -23,19 +23,35 @@
       }, ic('focus', 15))
     }
 
+    /** 编辑器顶行右侧文字按钮的唯一工厂（② 大纲 / ③ 章节 / ④ 全稿共用）：
+     *  tone: 'primary' 为蓝底主按钮，'secondary' 为描边次按钮；统一 13px 图标 + 文字，几何与颜色交给 .wd-doc-toolbar .wd-doc-btn。
+     *  类似按钮一律走这里，不再各自 h('button') 拼类名，避免字号 / 颜色 / 内边距再漂移。 */
+    function buildDocActionBtn(opts) {
+      const o = opts || {}
+      const cls = ['wd-btn', 'wd-btn-sm', 'wd-doc-btn', o.tone === 'primary' ? 'wd-btn-primary' : '', o.className || ''].filter(Boolean).join(' ')
+      return h('button', {
+        class: cls, type: 'button',
+        disabled: !!o.disabled,
+        title: o.title || undefined,
+        'aria-label': o.ariaLabel || undefined,
+        'aria-haspopup': o.haspopup || undefined,
+        'aria-expanded': o.expanded === undefined ? undefined : String(!!o.expanded),
+        dataset: o.dataset || undefined,
+        onClick: o.onClick || undefined,
+      }, o.icon ? ic(o.icon, 13) : null, h('span', { class: o.labelClass || 'wd-doc-btn-label' }, o.label))
+    }
+
     /** 章节页 / 全文页一致的文稿级顶行：历史图标 + 专注（纯图标在左）｜ 格式工具条槽 ｜ AI 起草 + 版本提交（文字按钮在右）。
      *  左右栏开合不在这里：统一由骑在分隔条 / 贴工作区边缘的边界把手负责（见 19i 的把手渲染）。 */
     function buildDocTopbar(opts) {
       const o = opts || {}
       const ready = !!o.commitReady
       // 5.2：工具行主次槽位固定——AI 主动作是主按钮，版本提交降为描边次按钮
-      const commitBtn = h('button', {
-        class: 'wd-btn wd-btn-sm wd-commit-btn',
-        type: 'button',
-        disabled: !ready,
-        title: commitButtonTitle(ready),
+      const commitBtn = buildDocActionBtn({
+        tone: 'secondary', icon: 'check', label: commitButtonLabel(ready), labelClass: 'wd-commit-btn-label',
+        className: 'wd-commit-btn', disabled: !ready, title: commitButtonTitle(ready),
         onClick: () => openCommitDialog(),
-      }, ic('check', 13), h('span', { class: 'wd-commit-btn-label' }, commitButtonLabel(ready)))
+      })
       const cls = 'wd-doc-toolbar' + (o.className ? ' ' + o.className : '')
       const leftCls = 'wd-doc-toolbar-left' + (o.leftClass ? ' ' + o.leftClass : '')
       // 左簇：历史图标（保存 / 撤销 / 重做）｜ 分隔线 ｜ 专注模式；右端：AI / 版本提交

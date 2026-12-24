@@ -416,7 +416,7 @@ function selectChapter(key) {
     !!mid.querySelector('.wd-plan-paper') && !mid.querySelector('.wd-org-tab') && !mid.querySelector('.wd-claim') &&
     !mid.querySelector('.wd-bcard') && !mid.querySelector('.wd-plan-card') && !textOf(mid).includes('核心观点'),
     mid.querySelector('.wd-plan-paper') && mid.querySelector('.wd-plan-paper').className)
-  check('中栏带与章节一致的顶栏：保存/撤销/重做 ｜ 格式工具条 ｜ 写作设定(带文字) + 章节正文，并为一行',
+  check('中栏带与章节一致的顶栏：保存/撤销/重做 ｜ 格式工具条 ｜ 主按钮 章节正文 + 描边次按钮 写作设定（与 ③④ 同一主次槽位），并为一行',
     !!mid.querySelector('.wd-plan-chrome .wd-doc-toolbar.wd-plan-toolbar') &&
     !!mid.querySelector('.wd-plan-toolbar-left, .wd-plan-toolbar .wd-chapter-actions-left') &&
     !!mid.querySelector('.wd-plan-toolbar .wd-doc-toolbar-tools') &&
@@ -424,7 +424,8 @@ function selectChapter(key) {
     mid.querySelector('.wd-plan-chrome').children.length === 1 &&
     !!mid.querySelector('.wd-plan-setting-btn') && mid.querySelector('.wd-plan-setting-btn').getAttribute('aria-label') === '写作设定' && textOf(mid.querySelector('.wd-plan-setting-btn')) === '写作设定' &&
     !!mid.querySelector('.wd-plan-goto-btn') && textOf(mid.querySelector('.wd-plan-goto-btn')).includes('章节正文') &&
-    !textOf(mid).includes('AI 辅助'),
+    !textOf(mid).includes('AI 辅助') &&
+    (() => { const bar = mid.querySelector('.wd-plan-toolbar'); return !!bar && bar.children[bar.children.length - 2] === bar.querySelector('.wd-plan-goto-btn') && bar.children[bar.children.length - 1] === bar.querySelector('.wd-plan-setting-btn') && bar.querySelector('.wd-plan-goto-btn').classList.contains('wd-btn-primary') && !bar.querySelector('.wd-plan-setting-btn').classList.contains('wd-btn-primary') })(),
     textOf(mid.querySelector('.wd-plan-chrome')))
   check('中栏工具条与章节同款，并带「笔记」链接插入按钮；查找 / 清除格式 / 修订历史收进 ⋯',
     !!mid.querySelector('.wd-plan-rich-toolbar.wd-rich-toolbar') &&

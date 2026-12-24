@@ -2812,9 +2812,11 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     tabs.length === 4 && textOf(tabs[0]).includes('大纲') && textOf(tabs[1]).includes('文献') && textOf(tabs[2]).includes('注释') && textOf(tabs[3]).includes('AI'),
     tabs.map(textOf))
   check('「大纲」是默认页签，右栏显示当前章节的大纲稿', tabs[0].classList.contains('on') && !!host.querySelector('.wd-materials .wd-plan-paper.wd-mat-planpaper') && !!host.querySelector('.wd-materials .wd-plan-sec[data-chapter-id="c2"]'))
+  const centerBeforeTab = host.querySelector('.wd-center')
   fire(tabs[2], 'click', { target: tabs[2] })
   await sleep(10)
   check('点「注释」页签切过去并显示空态', S.ui.matTab === 'comments' && !!host.querySelector('.wd-comments-empty') && host.querySelectorAll('.wd-mat-tabs .wd-mat-tab')[2].classList.contains('on'))
+  check('切换章节右栏页签只重绘右栏，不重建中栏编辑器（不再闪动）', !!centerBeforeTab && host.querySelector('.wd-center') === centerBeforeTab)
   check('注释页签下不显示笔记搜索框，空态提供添加按钮', !host.querySelector('.wd-mat-searchrow') && !!host.querySelector('.wd-comments-empty') && textOf(host.querySelector('.wd-comments-empty')).includes('添加注释'))
 
   const c2 = S.data.outline[1]
@@ -2924,6 +2926,17 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     !S.ui.libDetail && S.ui.boardRightTab === 'notes' && !host.querySelector('.wd-org-pool.detail')
       && !!host.querySelector('.wd-org-pool .wd-org-list') && !!host.querySelector('.wd-org-pool .wd-board-tabs'),
     { detail: S.ui.libDetail, tab: S.ui.boardRightTab, pool: !!host.querySelector('.wd-org-pool') })
+  {
+    const boardMidBefore = host.querySelector('.wd-org-board')
+    const boardTabBtns = host.querySelectorAll('.wd-board-tabs .wd-mat-tab')
+    fire(boardTabBtns[1], 'click', { target: boardTabBtns[1] })
+    await sleep(20)
+    check('切换 ② 大纲右栏页签只重绘右栏素材池，不重建中栏规划编辑面（不再闪动）',
+      S.ui.boardRightTab === 'annos' && !!boardMidBefore && host.querySelector('.wd-org-board') === boardMidBefore
+        && !!host.querySelector('.wd-board-side[data-board-pool-tab="annos"]'),
+      { tab: S.ui.boardRightTab, board: !!host.querySelector('.wd-org-board'), annos: !!host.querySelector('.wd-board-side[data-board-pool-tab="annos"]') })
+    S.ui.boardRightTab = 'notes'
+  }
 
   // 详情卡里 Esc 同样回到 ② 右栏列表
   S.ui.mode = 'write'

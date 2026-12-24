@@ -276,7 +276,7 @@
       const iN = clientIssues().total
       // 文献页签与章节右栏同口径：显示文献池总数；检查只在有需处理项时显示数量（0 不占视觉）
       const refN = Array.isArray(S.data.refs) ? S.data.refs.length : 0
-      const btn = (key, label, n, icon, showZero) => h('button', {
+      const btn = (key, label, n, showZero) => h('button', {
         class: 'wd-mat-tab' + (tab === key ? ' on' : ''),
         type: 'button', role: 'tab', 'aria-selected': String(tab === key),
         onClick: () => {
@@ -286,11 +286,11 @@
           if (rootEl && rootEl.querySelector('[data-region="body-checks"]')) refreshRegion('body-checks')
           else render()
         },
-      }, icon ? ic(icon, 12) : null, h('span', null, label), (showZero || n > 0) ? h('span', { class: 'wd-mat-tab-n' + (key === 'checks' ? ' is-warn' : '') }, String(n)) : null)
+      }, h('span', null, label), (showZero || n > 0) ? h('span', { class: 'wd-mat-tab-n' + (key === 'checks' ? ' is-warn' : '') }, String(n)) : null)
       return h('div', { class: 'wd-mat-tabs wd-body-tabs', role: 'tablist', 'aria-label': '右栏：注释 / 文献 / 规范检查' },
-        btn('comments', '注释', cN, 'comment', true),
-        btn('refs', '文献', refN, 'book', true),
-        btn('checks', '规范检查', iN, 'check', false),
+        btn('comments', '注释', cN, true),
+        btn('refs', '文献', refN, true),
+        btn('checks', '规范检查', iN, false),
       )
     }
 

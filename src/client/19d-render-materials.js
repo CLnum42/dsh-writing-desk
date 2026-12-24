@@ -457,7 +457,7 @@
       return n ? `范围：本节及全部下级（共 ${n} 个小节）` : '范围：本节（当前章节）'
     }
 
-    function renderMaterialsPane() {
+    function materialsPaneChildren() {
       const hit = currentDraftRoot()
       const chapter = hit ? hit.node : null
       const matTab = matTabNow()
@@ -494,9 +494,10 @@
             S.transient.matQuery ? h('button', { class: 'wd-linkbtn', onClick: () => { S.transient.matQuery = ''; refreshRegion('materials') } }, '清除') : null)
         : null
       const bodyCls = 'wd-mat-body wd-scroll' + (isPlan ? ' is-plan' : '') + (isAi ? ' is-ai' : '')
+      const scrollKey = 'materials-' + matTab
       const body = chapter
-        ? h('div', { class: bodyCls, 'data-scroll-key': 'materials', 'data-region': 'materials' }, buildMaterialsBody())
-        : h('div', { class: bodyCls, 'data-scroll-key': 'materials' }, buildMaterialsBody())
+        ? h('div', { class: bodyCls, 'data-scroll-key': scrollKey, 'data-region': 'materials' }, buildMaterialsBody())
+        : h('div', { class: bodyCls, 'data-scroll-key': scrollKey }, buildMaterialsBody())
       // 页签：规划（默认，写作时的施工图）/ 文献 / 注释
       let tabs = null
       if (chapter) {
@@ -505,20 +506,24 @@
         const refN = m.refLimited ? m.refs.length : S.data.refs.length
         const tabKey = matTab
         const commentN = commentsOf(chapter).length
-        const tabBtn = (key, label, n, icon, tip) => h('button', {
+        const tabBtn = (key, label, n, tip) => h('button', {
           class: 'wd-mat-tab' + (tabKey === key ? ' on' : ''),
           type: 'button', role: 'tab', title: tip || undefined, 'data-mat-tab': key, 'aria-selected': String(tabKey === key),
-          onClick: () => { if (tabKey === key) return; S.ui.matTab = key; S.transient.citePinnedKeys = []; saveUiPrefs(); render() },
-        }, icon ? ic(icon, 12) : null, h('span', null, label), (n === '' || n === null || n === undefined) ? null : h('span', { class: 'wd-mat-tab-n' }, String(n)))
+          onClick: () => { if (tabKey === key) return; S.ui.matTab = key; S.transient.citePinnedKeys = []; saveUiPrefs(); refreshRegion('materials-pane') },
+        }, h('span', null, label), (n === '' || n === null || n === undefined) ? null : h('span', { class: 'wd-mat-tab-n' }, String(n)))
         const showLegacyAi = !(assistantV2Enabled())
         tabs = h('div', { class: 'wd-mat-tabs', role: 'tablist', 'aria-label': '本节参考：大纲 / 文献 / 注释' + (showLegacyAi ? ' / AI' : '') },
-          tabBtn('plan', '大纲', planN, 'pen', '本节写作大纲（当前范围）：正文 + 行内笔记 / 批注 / 对话链接'),
-          tabBtn('refs', '文献', refN, 'book', '本节可引文献'),
-          tabBtn('comments', '注释', commentN, 'comment', '本节注释'),
-          showLegacyAi ? tabBtn('ai', 'AI', '', 'spark', 'AI 对话：问这一节 / 问我的笔记') : null,
+          tabBtn('plan', '大纲', planN, '本节写作大纲（当前范围）：正文 + 行内笔记 / 批注 / 对话链接'),
+          tabBtn('refs', '文献', refN, '本节可引文献'),
+          tabBtn('comments', '注释', commentN, '本节注释'),
+          showLegacyAi ? tabBtn('ai', 'AI', '', 'AI 对话：问这一节 / 问我的笔记') : null,
         )
       }
-      return h('aside', { class: 'wd-materials', style: { width: paneWidthPx('right') + 'px' } }, head, tabs, searchRow, body)
+      return [head, tabs, searchRow, body]
+    }
+
+    function renderMaterialsPane() {
+      return h('aside', { class: 'wd-materials', 'data-region': 'materials-pane', style: { width: paneWidthPx('right') + 'px' } }, materialsPaneChildren())
     }
 
     /** 切换章节时只重绘材料列表，页签上的条数与头部上下文同步刷新（页签与头部按钮不整块重建，避免输入丢焦）。 */
