@@ -297,6 +297,7 @@ export function createBackupService(store) {
         let copied = false
         if (mode === 'overwrite') {
           if (existing) {
+            if (existing.archivedAt) { const err = new HttpError(409, '项目已归档，当前为只读；取消归档后才能覆盖恢复'); err.code = 'PROJECT_ARCHIVED'; throw err }
             const given = typeof input.confirmName === 'string' ? input.confirmName.trim() : ''
             if (!given || (given !== String(existing.name || '').trim() && given !== String(manifest.projectName || '').trim())) {
               const err = new HttpError(400, '覆盖恢复需要输入原项目名确认')
@@ -496,4 +497,3 @@ export function createBackupService(store) {
     readLog, backupsRoot, exportsRoot, autoRoot, preRestoreRoot, prePurgeRoot,
   }
 }
-
