@@ -3704,6 +3704,16 @@ function cardsBeforeProjects(home) {
   check('写作记录：按项目筛选时当天明细只列当前项目',
     !!detailP2 && detailP2.querySelectorAll('[data-wc-detail-row]').length === 1 && textOf(detailP2).includes('乙项目') && textOf(detailP2).includes('+300 字'),
     detailP2 ? textOf(detailP2) : 'no detail')
+  // 筛选的项目已被删除（列表里不存在）：回落到全部项目，当天明细必须与着色同口径（按全部项目统计）
+  S.ui.writingCalendarProject = 'gone-project'
+  const homeGone = client.renderHome()
+  const cardGone = homeGone.querySelector('[data-writing-calendar]')
+  const detailGone = homeGone.querySelector('[data-wc-detail="2026-12-20"]')
+  check('写作记录：筛选项目已不存在时回落到全部项目，当天明细与着色同口径',
+    S.ui.writingCalendarProject === 'all' &&
+      !!cardGone && textOf(cardGone.querySelector('[data-wc-summary]')).includes('近一年写下 720 字') &&
+      !!detailGone && textOf(detailGone).includes('写下 420 字') && detailGone.querySelectorAll('[data-wc-detail-row]').length === 2,
+    detailGone ? textOf(detailGone) : 'no detail-gone')
   // 图例五档
   check('写作记录：图例含五档色阶（lv0–lv4）与少/多说明',
     cardP2.querySelectorAll('.wd-wc-legend .wd-wc-legend-cell').length === 5 && textOf(cardP2.querySelector('.wd-wc-legend')).includes('少') && textOf(cardP2.querySelector('.wd-wc-legend')).includes('1000+ 字'))

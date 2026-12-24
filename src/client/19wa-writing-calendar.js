@@ -95,6 +95,7 @@
       }
       const projects = Array.isArray(data.projects) ? data.projects : []
       if (pid !== 'all' && !projects.some(p => p.id === pid)) S.ui.writingCalendarProject = 'all'
+      // 筛选的项目可能已被删除：上面会把状态回落到 all，这里之后一律以 curPid 为准（含当天明细）
       const curPid = S.ui.writingCalendarProject || 'all'
       const viewActivity = homeWcViewActivity(data, curPid)
       const todayKey = data.today || ''
@@ -182,7 +183,8 @@
       let detail = null
       if (selKey) {
         const day = viewActivity[selKey]
-        const allProj = pid === 'all'
+        // 以回落后的 curPid 为准：筛选项目失效被重置为 all 时，明细与着色的统计范围必须一致
+        const allProj = curPid === 'all'
         const breakdown = []
         if (allProj) {
           for (const p of projects) {
@@ -191,11 +193,11 @@
           }
           breakdown.sort((a, b) => b.added - a.added)
         } else {
-          const p = projects.find(x => x.id === pid)
-          const a = homeWcDayAdded(day, pid)
-          if (a > 0) breakdown.push({ id: pid, name: p ? p.name : '当前项目', added: a, archived: p && p.archived })
+          const p = projects.find(x => x.id === curPid)
+          const a = homeWcDayAdded(day, curPid)
+          if (a > 0) breakdown.push({ id: curPid, name: p ? p.name : '当前项目', added: a, archived: p && p.archived })
         }
-        const total = homeWcDayAdded(day, allProj ? 'all' : pid)
+        const total = homeWcDayAdded(day, allProj ? 'all' : curPid)
         detail = h('div', { class: 'wd-wc-detail', dataset: { wcDetail: selKey }, role: 'region', 'aria-label': homeWcDateTitle(selKey) + '写作明细' },
           h('div', { class: 'wd-wc-detail-head' },
             h('div', { class: 'wd-wc-detail-date' }, homeWcDateTitle(selKey)),
@@ -203,7 +205,7 @@
             h('span', { class: 'grow' }),
             h('button', { class: 'wd-linkbtn', type: 'button', dataset: { wcDetailClose: '1' }, title: tr('收起当天明细'), onClick: () => { S.ui.writingCalendarDay = ''; repaintHomeWritingCalendar() } }, tr('收起')),
           ),
-          detailRows(detail, breakdown, allProj, projects, pid),
+          detailRows(detail, breakdown, allProj, projects, curPid),
         )
       }
 
