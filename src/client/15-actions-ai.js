@@ -268,57 +268,61 @@
       S.transient.previewMin = false
       const outline = String(opts.outline || '').trim().slice(0, 1500)
       const lengthHint = opts.lengthHint ? String(opts.lengthHint) : ''
-      S.transient.preview = {
+      const p = {
         kind: 'generate', mode, chapterId, chapterTitle: hit.node.title, text: '', streaming: true, error: null, issues: [], wordCount: 0,
         instruction: opts.instruction || '', outline, lengthHint, prev, showPrev: false, final: null,
         context: null, modelLabel: aiModelLabel(), diffView: 'split',
       }
-      S.transient.abort = new AbortController()
+      if (S.transient.abort) { try { S.transient.abort.abort() } catch { /* ignore */ } }
+      const ctrl = new AbortController()
+      S.transient.preview = p
+      S.transient.abort = ctrl
+      const isCurrent = () => S.transient.preview === p
       refreshRegions(['center'])
       try {
         await postSse(`/projects/${S.data.project.id}/chapters/${chapterId}/generate`, {
           provider: S.ui.model.provider, model: S.ui.model.model, mode, instruction: opts.instruction || '',
           ...(outline ? { outline } : {}), ...(lengthHint ? { lengthHint } : {}),
-        }, S.transient.abort.signal, evt => {
-          if (!S.transient.preview) return
+        }, ctrl.signal, evt => {
+          if (!isCurrent()) return
           if (evt.type === 'start') {
             // 本次参考清单：预览面板展示（替代原先只在截断时弹 toast 的做法）
-            S.transient.preview.context = evt.scope || null
-            if (evt.model) S.transient.preview.modelLabel = evt.model
+            p.context = evt.scope || null
+            if (evt.model) p.modelLabel = evt.model
           } else if (evt.type === 'delta') {
-            S.transient.preview.text += evt.text || ''
+            p.text += evt.text || ''
             updatePreviewText()
           } else if (evt.type === 'done') {
-            S.transient.preview.final = evt
+            p.final = evt
           } else if (evt.type === 'error') {
             throw new Error(evt.message || '模型生成失败')
           }
         })
-        if (!S.transient.preview) return null
-        S.transient.preview.streaming = false
-        const final = S.transient.preview.final
+        if (!isCurrent()) return null
+        p.streaming = false
+        const final = p.final
         if (final) {
-          S.transient.preview.text = final.text ?? S.transient.preview.text
-          S.transient.preview.issues = final.issues || []
-          S.transient.preview.wordCount = final.wordCount ?? countWords(S.transient.preview.text)
+          p.text = final.text ?? p.text
+          p.issues = final.issues || []
+          p.wordCount = final.wordCount ?? countWords(p.text)
         }
-        S.transient.preview.final = null
+        p.final = null
         refreshRegions(['center'])
-        return S.transient.preview.text || ''
+        return p.text || ''
       } catch (e) {
-        if (!S.transient.preview) return null
-        S.transient.preview.streaming = false
-        S.transient.preview.final = null
+        if (!isCurrent()) return null
+        p.streaming = false
+        p.final = null
         if (e && e.name === 'AbortError') {
-          S.transient.preview.aborted = true
+          p.aborted = true
           refreshRegions(['center'])
-          return S.transient.preview.text || ''
+          return p.text || ''
         }
-        S.transient.preview.error = e?.message || String(e)
+        p.error = e?.message || String(e)
         refreshRegions(['center'])
         return null
       } finally {
-        S.transient.abort = null
+        if (S.transient.abort === ctrl) S.transient.abort = null
       }
     }
 
@@ -353,7 +357,7 @@
       const contextBefore = sel.draft.slice(Math.max(0, sel.start - 400), sel.start)
       const contextAfter = sel.draft.slice(sel.end, sel.end + 200)
       S.transient.previewMin = false
-      S.transient.preview = {
+      const p = {
         kind: 'revise', mode, chapterId: sel.chapterId, chapterTitle: hit.node.title,
         streaming: true, error: null, text: '',
         selection: sel.text, start: sel.start, end: sel.end, draftAtRequest: sel.draft, instruction, prev, showPrev: false, final: null,
@@ -361,8 +365,12 @@
         context: { kind: 'revise', selectionChars: sel.text.length, contextBeforeChars: contextBefore.length, contextAfterChars: contextAfter.length },
         modelLabel: aiModelLabel(), diffView: 'inline',
       }
+      if (S.transient.abort) { try { S.transient.abort.abort() } catch { /* ignore */ } }
+      const ctrl = new AbortController()
+      S.transient.preview = p
+      S.transient.abort = ctrl
+      const isCurrent = () => S.transient.preview === p
       refreshRegions(['center'])
-      S.transient.abort = new AbortController()
       try {
         await postSse(`/projects/${S.data.project.id}/revise`, {
           provider: S.ui.model.provider, model: S.ui.model.model,
@@ -371,34 +379,34 @@
           contextBefore,
           contextAfter,
           stream: true,
-        }, S.transient.abort.signal, evt => {
-          if (!S.transient.preview) return
+        }, ctrl.signal, evt => {
+          if (!isCurrent()) return
           if (evt.type === 'delta') {
-            S.transient.preview.text += evt.text || ''
+            p.text += evt.text || ''
             updatePreviewText()
           } else if (evt.type === 'done') {
-            S.transient.preview.final = evt
+            p.final = evt
           } else if (evt.type === 'error') {
             throw new Error(evt.message || '模型修订失败')
           }
         })
-        if (!S.transient.preview) return
-        S.transient.preview.streaming = false
-        if (S.transient.preview.final && typeof S.transient.preview.final.text === 'string') S.transient.preview.text = S.transient.preview.final.text
-        S.transient.preview.final = null
+        if (!isCurrent()) return
+        p.streaming = false
+        if (p.final && typeof p.final.text === 'string') p.text = p.final.text
+        p.final = null
         refreshRegions(['center'])
       } catch (e) {
-        if (!S.transient.preview) return
-        S.transient.preview.streaming = false
-        S.transient.preview.final = null
+        if (!isCurrent()) return
+        p.streaming = false
+        p.final = null
         if (e && e.name === 'AbortError') {
-          S.transient.preview.aborted = true
+          p.aborted = true
         } else {
-          S.transient.preview.error = e?.message || String(e)
+          p.error = e?.message || String(e)
         }
         refreshRegions(['center'])
       } finally {
-        S.transient.abort = null
+        if (S.transient.abort === ctrl) S.transient.abort = null
       }
     }
 
