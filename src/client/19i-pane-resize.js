@@ -261,10 +261,12 @@
       return changed
     }
 
-    /** 可拖拽分隔条：拖动调整某一栏宽度，双击恢复默认。side 可为 'left' | 'right' | 'ai'（助手接管右栏）。 */
-    function renderPaneSplitter(side) {
+    /** 可拖拽分隔条：拖动调整某一栏宽度，双击恢复默认。side 可为 'left' | 'right' | 'ai'（助手接管右栏）。
+     *  opts.edge：把边界把手骑在这根分隔条上（栏开着时把手的位置来源）。 */
+    function renderPaneSplitter(side, opts = {}) {
       const lim = side === 'ai' ? ASSISTANT_PANE_LIMITS : PANE_LIMITS[side]
       const name = side === 'left' ? '大纲栏' : side === 'ai' ? '助手栏' : '右栏'
+      const edge = opts.edge === false ? null : renderPaneEdge(side === 'ai' ? 'right' : side, { onSplit: true, dragSide: side })
       const aiProps = side === 'ai' ? {
         tabindex: '0',
         onKeydown: e => {
@@ -276,7 +278,7 @@
         },
       } : null
       return h('div', {
-        class: 'wd-split wd-split-' + side, role: 'separator', 'aria-orientation': 'vertical', 'aria-label': `拖动调整${name}宽度`,
+        class: 'wd-split wd-split-' + side + (edge ? ' has-edge' : ''), role: 'separator', 'aria-orientation': 'vertical', 'aria-label': `拖动调整${name}宽度`,
         title: `拖动调整${name}宽度（${lim.min}–${lim.max}px）；双击恢复默认 ${lim.def}px`,
         ...(aiProps || {}),
         onPointerdown: e => startPaneResize(e, side),
@@ -296,7 +298,7 @@
           commitPaneWidth(side)
           if (applyWidthBudget()) render()
         },
-      })
+      }, edge)
     }
 
     function startPaneResize(e, side) {
@@ -382,4 +384,86 @@
       if (e.key === 'ArrowLeft') { e.preventDefault(); applyAiOverlayWidth(handle, cur + step) }
       else if (e.key === 'ArrowRight') { e.preventDefault(); applyAiOverlayWidth(handle, cur - step) }
       else if (e.key === 'Home') { e.preventDefault(); applyAiOverlayWidth(handle, ASSISTANT_PANE_LIMITS.def) }
+    }
+
+    /* ───────────────────────── 边界把手：左右栏开合的唯一控件 ─────────────────────────
+     *
+     * 位置恒定：栏开着时骑在分隔条上（`.wd-split` 的子元素），栏收起后贴在工作区边缘；专注模式复用同一枚。
+     * 不做按下态高亮——栏在不在一眼可见，把手只表达「点了之后栏往哪边走」（chevron 随状态反向）。
+     * 命中区 28×48（比可见胶囊大一圈，`::before` 扩边）。
+     * 骑在分隔条上时：按住拖动 ≥3px 交给分隔条改宽度，位移 <3px 视为点击开合（两者靠位移阈值区分）。
+     */
+
+    /** 某一侧此刻是否展开：专注模式看覆盖侧栏有没有被调出，其余看栏的开合。 */
+    function paneEdgeOpen(side) {
+      if (S.ui.focusMode) return S.ui.focusPane === side
+      if (side === 'left') return S.ui.leftOpen !== false
+      return S.ui.rightOpen !== false && (S.ui.mode !== 'body' || S.ui.bodyPane !== false)
+    }
+
+    /** 点击与拖拽的分界：位移超过它就算拖宽度，否则算点击开合。 */
+    const PANE_EDGE_DRAG_SLOP = 3
+
+    /**
+     * 边界把手。opts:
+     *  - onSplit  骑在分隔条上（可拖拽改宽度）；否则是收起后贴边的独立把手
+     *  - dragSide 交给分隔条拖拽的那一侧（助手停靠时是 'ai'）
+     *  - open / name / onClick 覆盖默认判定与动作（素材页窄窗抽屉用 onClick 走自己的开合）
+     */
+    function renderPaneEdge(side, opts = {}) {
+      const isLeft = side === 'left'
+      const key = isLeft ? '[' : ']'
+      const awDock = !isLeft && opts.assist !== false && assistantV2DockedRail()
+      const name = opts.name || (awDock ? '助手' : (isLeft ? '左栏' : '右栏'))
+      const open = awDock ? true : (opts.open != null ? !!opts.open : paneEdgeOpen(side))
+      const tip = `${open ? '收起' : '展开'}${name}（⌥⌘${key}）`
+      // chevron 指向「点了之后栏往哪边走」：左把手开着朝左、收起朝右；右把手镜像
+      const icon = isLeft === open ? 'left' : 'right'
+      const btn = h('button', {
+        class: 'wd-pane-edge is-' + side + (open ? ' is-open' : ' is-closed') + (opts.onSplit ? ' on-split' : ' on-edge') + (opts.className ? ' ' + opts.className : ''),
+        type: 'button',
+        title: tip,
+        'aria-label': `${open ? '收起' : '展开'}${name}`,
+        'aria-expanded': String(open),
+        dataset: { paneEdge: side },
+        onPointerdown: opts.onSplit ? e => startPaneEdgeGesture(e, opts.dragSide || side) : null,
+        onClick: e => {
+          if (e && e.stopPropagation) e.stopPropagation()
+          // 刚才是拖宽度（不是点击）：吃掉这次 click
+          if (btn && btn.dataset && btn.dataset.edgeDragged === '1') { btn.dataset.edgeDragged = ''; return }
+          if (typeof opts.onClick === 'function') opts.onClick(e)
+          else if (awDock) closeAssistantV2()
+          else togglePane(side)
+        },
+        // 双击复位宽度留在分隔条本体上（把手只占分隔条中段，上下仍可拖 / 双击）
+        onDblclick: e => { if (e && e.stopPropagation) e.stopPropagation() },
+      }, ic(icon, 13))
+      return btn
+    }
+
+    /** 骑在分隔条上的把手：按下先不动作，位移 ≥ 阈值才转交分隔条拖宽度；没超过阈值就当点击开合。 */
+    function startPaneEdgeGesture(e, dragSide) {
+      if (!e || (e.button !== undefined && e.button !== 0)) return
+      // 不让分隔条自己的 pointerdown 立刻开始拖拽
+      e.stopPropagation()
+      const btn = e.currentTarget
+      const x0 = e.clientX, y0 = e.clientY
+      let moved = false
+      const off = () => {
+        window.removeEventListener('pointermove', onMove)
+        window.removeEventListener('pointerup', onUp)
+        window.removeEventListener('pointercancel', onUp)
+      }
+      const onMove = ev => {
+        if (moved) return
+        if (Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) < PANE_EDGE_DRAG_SLOP) return
+        moved = true
+        off()
+        if (btn && btn.dataset) btn.dataset.edgeDragged = '1'
+        try { startPaneResize(e, dragSide) } catch { /* ignore */ }
+      }
+      const onUp = () => off()
+      window.addEventListener('pointermove', onMove)
+      window.addEventListener('pointerup', onUp)
+      window.addEventListener('pointercancel', onUp)
     }

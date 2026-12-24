@@ -424,18 +424,35 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
       && /\.wd-doc-toolbar-tools \.wd-rich-cmd-toolbar\.is-idle \.wd-rich-tool:disabled \{ opacity: 1; color: var\(--wd-text3\)/.test(read('01d-styles-paper-rich.js'))
       && !/\.wd-rich-cmd-toolbar\.is-idle \.wd-rich-group/.test(read('01d-styles-paper-rich.js'))
       && /'cite-here', '在当前节插入引用'/.test(read('20c-quick-jump.js')) && /'open-refs', '打开文献池'/.test(read('20c-quick-jump.js')) && /'zotero-sync', '同步 Zotero 集合'/.test(read('20c-quick-jump.js')))
-  check('左右栏开关：无竖轨、栏头无折叠箭头；中栏两端统一面板图标开关（按下态 / aria-pressed / tooltip / 快捷键）',
+  check('左右栏开关：无竖轨、栏头无折叠箭头；开合统一由边界把手负责（位置恒定 / chevron 反向 / 无按下态 / aria-expanded / 快捷键）',
     !/wd-rail|wd-rail-u|wd-rail-expand|wd-lib-cat-rail|wd-pane-collapse/.test(read('01b-styles-panels.js') + read('01c-styles-notes-board.js') + read('01d-styles-paper-rich.js'))
       && !/renderRail|renderPaneCollapseBtn/.test(read('19a-render-shell.js') + read('19b-render-outline.js'))
-      && /function renderPaneToggle\(side, opts = \{\}\)/.test(read('18d-render-actions.js'))
-      && /ic\(isLeft \? 'panelLeft' : 'panelRight', 15\)/.test(read('18d-render-actions.js'))
-      && /'aria-pressed': String\(open\)/.test(read('18d-render-actions.js'))
-      && /⌥⌘\$\{key\}/.test(read('18d-render-actions.js'))
-      && /\.wd-pane-toggle\.on \{[^}]*color: var\(--wd-accent\);[^}]*background: var\(--wd-accent-soft\)/.test(read('01a-styles.js'))
-      && /renderPaneToggle\('left'\)/.test(read('19q-editor-chrome.js')) && /renderPaneToggle\('right'\)/.test(read('19q-editor-chrome.js'))
-      && /renderPaneToggle\('left'\)/.test(read('19na-board-plan-rich.js')) && /renderPaneToggle\('right'\)/.test(read('19na-board-plan-rich.js'))
-      && /libLeftPaneToggle\(\)/.test(read('19e1-render-library.js')) && /libRightPaneToggle\(\)/.test(read('19e1-render-library.js'))
-      && /ic\('panelLeft', 15\)/.test(read('19a1-render-shell.js')) && /ic\('panelRight', 15\)/.test(read('19a1-render-shell.js'))
+      // 旧的面板图标开关与专注边缘把手全部下线
+      && !/renderPaneToggle|libLeftPaneToggle|libRightPaneToggle|renderFocusEdges|boardGateBar|wd-org-gate-bar/.test(
+        read('18d-render-actions.js') + read('19a1-render-shell.js') + read('19q-editor-chrome.js') + read('19na-board-plan-rich.js')
+        + read('19n-organize-board.js') + read('19e-render-library.js') + read('19e1-render-library.js') + read('19e2-render-library.js')
+        + read('19e3-render-library.js') + read('19ze1-library-chats.js') + read('01a-styles.js') + read('01c-styles-notes-board.js') + read('01d-styles-paper-rich.js'))
+      && !/wd-pane-toggle/.test(read('01a-styles.js') + read('01d-styles-paper-rich.js'))
+      // 边界把手本体
+      && /function renderPaneEdge\(side, opts = \{\}\)/.test(read('19i-pane-resize.js'))
+      && /const icon = isLeft === open \? 'left' : 'right'/.test(read('19i-pane-resize.js'))
+      && /'aria-expanded': String\(open\)/.test(read('19i-pane-resize.js'))
+      && /⌥⌘\$\{key\}/.test(read('19i-pane-resize.js'))
+      && /const PANE_EDGE_DRAG_SLOP = 3/.test(read('19i-pane-resize.js'))
+      && /function startPaneEdgeGesture\(e, dragSide\)/.test(read('19i-pane-resize.js'))
+      // 位置恒定：开着骑分隔条、收起贴边缘
+      && /const edge = opts\.edge === false \? null : renderPaneEdge\(side === 'ai' \? 'right' : side, \{ onSplit: true, dragSide: side \}\)/.test(read('19i-pane-resize.js'))
+      && /showLeft \? \[renderOutlinePane\(\), renderPaneSplitter\('left'\)\] : renderPaneEdge\('left'\)/.test(read('19a1-render-shell.js'))
+      && /showLeft \? \[renderBodyOutlineNav\(\), renderPaneSplitter\('left'\)\] : renderPaneEdge\('left'\)/.test(read('19r1-body-flow.js'))
+      && /showLeft \? \[boardOutlineCol\(\), renderPaneSplitter\('left'\)\] : renderPaneEdge\('left'\)/.test(read('19n1-organize-board.js'))
+      // 样式：竖胶囊 24×44、命中区外扩、无按下态高亮
+      && /\.wd-pane-edge \{[^}]*width: 24px; height: 44px;[^}]*border-radius: 999px/.test(read('01a-styles.js'))
+      && /\.wd-pane-edge::before \{[^}]*top: -2px; right: -2px; bottom: -2px; left: -2px/.test(read('01a-styles.js'))
+      && !/\.wd-pane-edge\.on\b|\.wd-pane-edge\[aria-pressed/.test(read('01a-styles.js') + read('01d-styles-paper-rich.js'))
+      && /\.wd-split\.has-edge::after \{ opacity: 0; \}/.test(read('01a-styles.js'))
+      // 中栏工具栏与清单栏头两端不再放开关
+      && !/renderPaneEdge|renderPaneToggle/.test(read('19q-editor-chrome.js') + read('19na-board-plan-rich.js'))
+      && !/navToggle|libLeftPaneEdge|libRightPaneEdge/.test(read('19e1-render-library.js') + read('19e2-render-library.js') + read('19e3-render-library.js') + read('19ze1-library-chats.js'))
       && !/wd-rail/.test(read('19a1-render-shell.js') + read('19n1-organize-board.js') + read('19r1-body-flow.js') + read('19e-render-library.js')))
   // 第四批 · 表单与空态把话说清楚
   check('第四批 4.1：新建项目弹窗字段错误就近挂载（nameErr / zErr）+ 输入即清除 + 红框 aria-invalid',

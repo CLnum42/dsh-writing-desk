@@ -213,7 +213,6 @@
       const scopeTitle = h('span', { class: 'wd-note-scope-title' })
       const scopeCount = h('span', { class: 'wd-note-scope-count' })
       const clearBtn = h('button', { class: 'wd-linkbtn', title: '回到全部批注并清除所有筛选', onClick: () => { resetAnnoFilters(); paintNav(); renderList(); closeNoteNavDrawer() } }, '清除筛选')
-      const navToggle = libLeftPaneToggle()
       const shown = () => sortedNotes(annotationNotes().filter(n => annoPassesFilter(n, S.ui.noteFilter.trim().toLowerCase())))
       const paintChips = () => {
         chipsHost.innerHTML = ''
@@ -310,11 +309,9 @@
         navBackdrop,
         h('div', { class: 'wd-left-col wd-note-list-col wd-anno-list-col' },
           h('div', { class: 'wd-note-list-head' },
-            navToggle,
             h('div', { class: 'wd-note-list-head-main' }, scopeTitle, scopeCount),
             clearBtn,
             annoActions,
-            libRightPaneToggle(),
           ),
           h('div', { class: 'wd-left-tools wd-note-tools-row' }, search, sortSel),
           colorHost,

@@ -7,14 +7,6 @@
       )
     }
 
-    function renderFocusEdges() {
-      if (!S.ui.focusMode) return null
-      return [
-        h('button', { class: 'wd-pane-toggle is-left' + (S.ui.focusPane === 'left' ? ' on' : ''), type: 'button', title: '调出左栏（⌥⌘[）', 'aria-label': '调出左栏', 'aria-pressed': String(S.ui.focusPane === 'left'), dataset: { paneToggle: 'left' }, onClick: () => togglePane('left') }, ic('panelLeft', 15)),
-        h('button', { class: 'wd-pane-toggle is-right' + (S.ui.focusPane === 'right' ? ' on' : ''), type: 'button', title: '调出右栏（⌥⌘]）', 'aria-label': '调出右栏', 'aria-pressed': String(S.ui.focusPane === 'right'), dataset: { paneToggle: 'right' }, onClick: () => togglePane('right') }, ic('panelRight', 15)),
-      ]
-    }
-
     function renderWorkspace() {
       if (S.transient.loadingProject) {
         return h('div', { class: 'wd-loading' }, '正在载入项目…')
@@ -30,10 +22,10 @@
       // 宽屏：助手接管右栏的同一个位置（不再在右栏右边再开一栏）
       const awDock = assistantV2DockedRail()
       return h('div', { class: 'wd-ws write' + (S.ui.focusMode ? ' focus' : '') },
-        showLeft ? [renderOutlinePane(), renderPaneSplitter('left')] : null,
+        // 栏开着：把手骑在分隔条上；栏收起（含专注模式）：把手贴工作区边缘——位置恒定，不再进中栏工具栏
+        showLeft ? [renderOutlinePane(), renderPaneSplitter('left')] : renderPaneEdge('left'),
         h('div', { class: 'wd-center', 'data-region': 'center' }, renderEditorPane()),
-        awDock ? [renderPaneSplitter('ai'), renderAssistantV2DockPane()] : (showRight ? [renderPaneSplitter('right'), renderMaterialsPane()] : null),
-        S.ui.focusMode ? renderFocusEdges() : null,
+        awDock ? [renderPaneSplitter('ai'), renderAssistantV2DockPane()] : (showRight ? [renderPaneSplitter('right'), renderMaterialsPane()] : renderPaneEdge('right')),
         S.ui.focusMode ? renderFocusOverlay('left', renderOutlinePane()) : null,
         S.ui.focusMode ? renderFocusOverlay('right', renderMaterialsPane()) : null,
         S.ui.focusMode ? renderFocusDock() : null,

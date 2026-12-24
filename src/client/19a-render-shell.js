@@ -1,124 +1,18 @@
     /* ───────────────────────── render: shell (topbar / home / workspace) ───────────────────────── */
 
-    /* —— per-project UI prefs (localStorage only, never written into project data) —— */
-    function uiPrefsKey(id) { return `writing-desk:ui:${id}` }
-
-    /* 用户显式的面板开关与面板宽度。窄窗口 / 纸面预算的自动收起只改 S.ui.leftOpen / S.ui.rightOpen，不改这里，
-       所以切标签页、关引导条等任何 saveUiPrefs() 都不会把「自动收起」写进偏好。 */
-
-    /* #9 设备级布局偏好：左右栏开关四个视图共享一套（一处收起，四视图同步）；栏宽仍按视图各自记忆（保留默认宽度差异）。
-       存储格式 { leftOpen, rightOpen, views: { lib: { outlineWidth, rightWidth }, ... } }；
-       兼容旧版 { lib: { leftOpen, rightOpen, outlineWidth, rightWidth }, outline: … }：迁移时开关取当前视图的旧值，宽度原样保留。 */
-    const PANE_LAYOUT_KEY = 'writing-desk:layout'
-    const VIEW_PANE_DEFAULTS = {
-      lib:     { outlineWidth: 240, rightWidth: 420 },
-      outline: { outlineWidth: 248, rightWidth: 340 },
-      write:   { outlineWidth: 260, rightWidth: 320 },
-      body:    { outlineWidth: 260, rightWidth: 320 },
-    }
-
-    function currentPaneLayoutKey() {
-      if (S.ui.mode === 'library') return S.ui.noteView === 'board' ? 'outline' : 'lib'
-      if (S.ui.mode === 'body') return 'body'
-      return 'write'
-    }
-
-    /** 读取布局偏好（已归一化）：leftOpen / rightOpen 是设备级共享开关（未迁移过时可能是 undefined），views 按视图存栏宽。 */
-    function readPaneLayouts() {
-      let raw = null
-      try { raw = JSON.parse(localStorage.getItem(PANE_LAYOUT_KEY) || 'null') } catch { raw = null }
-      if (!raw || typeof raw !== 'object') return { leftOpen: undefined, rightOpen: undefined, views: {} }
-      if (raw.views && typeof raw.views === 'object') {
-        return {
-          leftOpen: typeof raw.leftOpen === 'boolean' ? raw.leftOpen : undefined,
-          rightOpen: typeof raw.rightOpen === 'boolean' ? raw.rightOpen : undefined,
-          views: raw.views,
-          legacy: false,
-        }
-      }
-      // 旧格式：四个视图各存一套开关与宽度 → 宽度按视图保留，开关以当前视图（缺则 write / 第一个有数据的视图）作为共享起点
-      const views = {}
-      for (const k of Object.keys(VIEW_PANE_DEFAULTS)) {
-        const v = raw[k]
-        if (v && typeof v === 'object') views[k] = { outlineWidth: v.outlineWidth, rightWidth: v.rightWidth }
-      }
-      const activeKey = S.transient.activePaneLayoutKey
-      const baseKey = (activeKey && raw[activeKey] && typeof raw[activeKey] === 'object') ? activeKey
-        : (raw.write && typeof raw.write === 'object' ? 'write' : (Object.keys(views)[0] || ''))
-      const base = baseKey ? raw[baseKey] : null
-      return {
-        leftOpen: base ? base.leftOpen !== false : undefined,
-        rightOpen: base ? base.rightOpen !== false : undefined,
-        views,
-        legacy: true,
-      }
-    }
-
-    /** 写入布局偏好：开关取 panePrefs（用户意图，不被临时自动收起污染），宽度记到当前视图名下。 */
-    function writePaneLayouts(views) {
-      try {
-        localStorage.setItem(PANE_LAYOUT_KEY, JSON.stringify({
-          leftOpen: S.transient.panePrefs.left !== false,
-          rightOpen: S.transient.panePrefs.right !== false,
-          views: views || {},
-        }))
-      } catch { /* ignore */ }
-    }
-
-    function savePaneLayoutSnapshot(key) {
-      if (!key) return
-      const store = readPaneLayouts()
-      const views = Object.assign({}, store.views)
-      views[key] = { outlineWidth: S.ui.outlineWidth, rightWidth: S.ui.rightWidth }
-      writePaneLayouts(views)
-    }
-
-    function applyPaneLayout(key) {
-      const def = VIEW_PANE_DEFAULTS[key] || VIEW_PANE_DEFAULTS.write
-      const store = readPaneLayouts()
-      const saved = store.views[key] || {}
-      const lw = typeof saved.outlineWidth === 'number' && isFinite(saved.outlineWidth) ? clampPaneWidth('left', saved.outlineWidth) : def.outlineWidth
-      const rw = typeof saved.rightWidth === 'number' && isFinite(saved.rightWidth) ? clampPaneWidth('right', saved.rightWidth) : def.rightWidth
-      // 开关四视图共享：设备级已有共享值就直接用；首次从旧格式迁移用迁移出的旧当前视图值；都没有才沿用项目旧偏好
-      const lo = typeof store.leftOpen === 'boolean' ? store.leftOpen : (S.transient.panePrefs ? S.transient.panePrefs.left !== false : true)
-      const ro = typeof store.rightOpen === 'boolean' ? store.rightOpen : (S.transient.panePrefs ? S.transient.panePrefs.right !== false : true)
-      S.transient.panePrefs = { left: lo, right: ro, outlineWidth: lw, rightWidth: rw }
-      S.ui.outlineWidth = lw
-      S.ui.rightWidth = rw
-      S.ui.leftOpen = lo
-      S.ui.rightOpen = ro
-      // 旧格式迁移或缺失共享开关：把归一化后的共享开关写回存储，之后切视图不再重新从旧按键推导
-      if (store.legacy || typeof store.leftOpen !== 'boolean' || typeof store.rightOpen !== 'boolean') writePaneLayouts(Object.assign({}, store.views))
-      if (key === 'lib') {
-        S.ui.noteNavOpen = lo
-        S.ui.refNavOpen = lo
-      } else if (key === 'body') {
-        S.ui.bodyPane = ro
-      }
-      resetPaneBudget()
-    }
-
-    function saveCurrentPaneLayout(key) {
-      if (!key) return
-      savePaneLayoutSnapshot(key)
-    }
-
-    /** 切换视图时把上一视图的栏宽收好，再载入目标视图的栏宽；左右栏开关四视图共享，不随视图改写。 */
-    function syncPaneLayoutForView(force) {
-      const key = currentPaneLayoutKey()
-      if (!force && S.transient.activePaneLayoutKey === key) return false
-      if (S.transient.activePaneLayoutKey && S.transient.activePaneLayoutKey !== key) saveCurrentPaneLayout(S.transient.activePaneLayoutKey)
-      S.transient.activePaneLayoutKey = key
-      applyPaneLayout(key)
-      return true
-    }
 
     function saveUiPrefs() {
       if (!S.data.project) return
       if (S.transient.activePaneLayoutKey) saveCurrentPaneLayout(S.transient.activePaneLayoutKey)
+      // 项目级开关也按组存（与设备级同口径）：只记本组，不把另一组的开关写进来
+      const openNow = readPaneLayouts().open
+      const grp = g => {
+        const v = openNow[g] || {}
+        return { left: v.leftOpen !== false, right: v.rightOpen !== false }
+      }
       try {
         localStorage.setItem(uiPrefsKey(S.data.project.id), JSON.stringify({
-          mode: S.ui.mode, libTab: S.ui.libTab, bodyPane: S.ui.bodyPane !== false, leftOpen: S.transient.panePrefs.left, rightOpen: S.transient.panePrefs.right, focusMode: S.ui.focusMode,
+          mode: S.ui.mode, libTab: S.ui.libTab, bodyPane: S.ui.bodyPane !== false, paneOpen: { lib: grp('lib'), write: grp('write') }, focusMode: S.ui.focusMode,
           nextStepDismissed: S.ui.nextStepDismissed === true,
           helperOpen: S.ui.helperOpen === true,
           rightWidth: S.ui.rightWidth,
@@ -176,8 +70,6 @@
             if (p.mode === 'library' || p.mode === 'body') S.ui.mode = p.mode
             if (p.bodyPane === false) S.ui.bodyPane = false
             if (['notes', 'annos', 'refs', 'chats'].includes(p.libTab)) S.ui.libTab = p.libTab   // 四页签：笔记 / 批注 / 文献 / 对话
-            if (p.leftOpen === false) S.transient.panePrefs.left = false
-            if (p.rightOpen === false) S.transient.panePrefs.right = false
             if (p.focusMode === true) S.ui.focusMode = true
             if (p.nextStepDismissed === true) S.ui.nextStepDismissed = true
             if (p.helperOpen === true) S.ui.helperOpen = true
@@ -187,7 +79,7 @@
             if (!hasAppPref('firstLineIndent') && p.firstLineIndent === false) { S.ui.firstLineIndent = false; saveAppPrefs({ firstLineIndent: false }) }
             if (!hasAppPref('paperGrain') && p.paperGrain === false) { S.ui.paperGrain = false; saveAppPrefs({ paperGrain: false }) }
             if (p.noteView === 'board' || p.noteView === 'list') S.ui.noteView = p.noteView
-            if (p.noteNavOpen === false || p.refNavOpen === false) { S.ui.noteNavOpen = false; S.ui.refNavOpen = false; S.ui.leftOpen = false; if (S.transient.panePrefs) S.transient.panePrefs.left = false }
+            if (p.noteNavOpen === false || p.refNavOpen === false) { S.ui.noteNavOpen = false; S.ui.refNavOpen = false }   // 开关本身由 readProjectPaneOpen('lib') 兜底，不再跨组改 panePrefs
             if (p.boardHideUsed === true) S.ui.boardHideUsed = true
             if (p.boardRightTab === 'notes' || p.boardRightTab === 'annos' || p.boardRightTab === 'chats') S.ui.boardRightTab = p.boardRightTab
             if (p.orgPicked === true) S.ui.orgPicked = true
@@ -207,12 +99,21 @@
       S.transient.panePrefs.rightWidth = S.ui.rightWidth
       S.ui.leftOpen = S.transient.panePrefs.left
       S.ui.rightOpen = S.transient.panePrefs.right
-      // #9 设备级布局优先：左右栏开关四视图共享（设备级），栏宽按视图；旧格式迁移见 readPaneLayouts()
+      // #9 设备级布局优先：开关按组（① 素材 / ②③④）、栏宽按视图；旧格式迁移见 readPaneLayouts()
       S.transient.activePaneLayoutKey = currentPaneLayoutKey()
       const savedLayoutAll = readPaneLayouts()
-      const hasLayout = typeof savedLayoutAll.leftOpen === 'boolean' || typeof savedLayoutAll.rightOpen === 'boolean' || Object.keys(savedLayoutAll.views || {}).length > 0
+      const hasLayout = PANE_GROUPS.some(g => {
+        const v = savedLayoutAll.open[g]
+        return !!v && (typeof v.leftOpen === 'boolean' || typeof v.rightOpen === 'boolean')
+      }) || Object.keys(savedLayoutAll.views || {}).length > 0
       if (hasLayout) applyPaneLayout(S.transient.activePaneLayoutKey)
-      else savePaneLayoutSnapshot(S.transient.activePaneLayoutKey)
+      else {
+        // 设备级还没有这一屏的记录：项目级偏好按组兜底，再落一份设备级
+        const grp = paneGroupOfKey(S.transient.activePaneLayoutKey)
+        const proj = readProjectPaneOpen(grp)
+        if (proj) { S.transient.panePrefs.left = proj.left; S.transient.panePrefs.right = proj.right }
+        savePaneLayoutSnapshot(S.transient.activePaneLayoutKey)
+      }
       // 换了项目 / 重新读了偏好：让窄窗口布局与纸面预算按当前宽度重新判定一次（即使宽度档位没变）
       invalidateNarrowLayout()
       resetPaneBudget()
@@ -271,8 +172,11 @@
         // 批次 12：素材页左栏统一由 S.ui.leftOpen 驱动（四个页签 + ② 大纲整理页完全一致），旧字段同步仅为兼容旧偏好
         const next = !(S.ui.leftOpen !== false)
         S.ui.leftOpen = next
-        S.ui.noteNavOpen = next
-        S.ui.refNavOpen = next
+        // noteNavOpen / refNavOpen 是 ① 素材左栏的旧字段：只在素材组里跟着走，不跨组污染 ② 大纲
+        if (currentPaneLayoutKey() === 'lib') {
+          S.ui.noteNavOpen = next
+          S.ui.refNavOpen = next
+        }
         S.transient.panePrefs.left = next
       } else if (which === 'left') {
         S.ui.leftOpen = !S.ui.leftOpen

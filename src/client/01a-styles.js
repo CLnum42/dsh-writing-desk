@@ -255,12 +255,21 @@ ${WD_DARK_SCOPE} {${WD_DARK_TOKENS}}
 .wd-iconbtn:hover { background: var(--wd-hover); color: var(--wd-text); }
 .wd-iconbtn.wd-danger:hover { color: var(--wd-error); background: var(--wd-error-soft); }
 
-/* 中栏两端的左右栏开关：面板图标；开启态给浅底 + 强调色（按下态），关闭态低对比 */
-.wd-pane-toggle { width: 26px; height: 26px; color: var(--wd-text2); }
-.wd-pane-toggle:hover { color: var(--wd-text); }
-.wd-pane-toggle.on { color: var(--wd-accent); background: var(--wd-accent-soft); box-shadow: inset 0 0 0 1px var(--wd-border-soft); }
-.wd-pane-toggle.on:hover { background: var(--wd-accent-ring); color: var(--wd-accent); }
-.wd-pane-toggle .wd-ic { display: inline-flex; }
+/* 边界把手（左右栏开合的唯一控件）：竖胶囊 24×44，位置恒定——栏开着骑分隔条、收起后贴工作区边缘。
+   不做按下态高亮：栏在不在一眼可见，把手只表达「点了往哪边走」（chevron 随状态反向）。 */
+.wd-pane-edge { position: absolute; top: 50%; z-index: 32; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 44px; padding: 0; border: 1px solid var(--wd-border-soft); border-radius: 999px; background: var(--wd-bg-elev, var(--wd-bg)); color: var(--wd-text3); box-shadow: var(--wd-shadow-2); cursor: pointer; opacity: .5; transform: translateY(-50%); transition: opacity var(--wd-dur) var(--wd-ease), color var(--wd-dur) var(--wd-ease), background-color var(--wd-dur) var(--wd-ease), border-color var(--wd-dur) var(--wd-ease); }
+/* 命中区 28×48：比可见胶囊大一圈 */
+.wd-pane-edge::before { content: ''; position: absolute; top: -2px; right: -2px; bottom: -2px; left: -2px; }
+.wd-pane-edge:hover, .wd-pane-edge:focus-visible { opacity: 1; color: var(--wd-accent); border-color: var(--wd-border); }
+.wd-pane-edge:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 1px; }
+.wd-pane-edge .wd-ic { display: inline-flex; }
+/* 骑在分隔条上：居中于分隔条；分隔条自身的握柄在有把手时让位 */
+.wd-split > .wd-pane-edge { left: 50%; margin-left: calc(-1 * var(--wd-s-3)); }
+.wd-split.has-edge::after { opacity: 0; }
+.wd-split.has-edge:hover::after, .wd-split.has-edge:active::after, body.wd-col-resizing .wd-split.has-edge::after { opacity: 0; }
+/* 贴工作区边缘（栏收起 / 专注模式 / 素材页窄窗抽屉） */
+.wd-ws > .wd-pane-edge.is-left, .wd-org > .wd-pane-edge.is-left, .wd-lib-body > .wd-pane-edge.is-left { left: 4px; }
+.wd-ws > .wd-pane-edge.is-right, .wd-org > .wd-pane-edge.is-right, .wd-lib-body > .wd-pane-edge.is-right { right: 4px; }
 .wd-input, .wd-select, .wd-textarea { border: 1px solid var(--wd-border); border-radius: var(--wd-r-sm); background: var(--wd-bg); color: var(--wd-text); padding: var(--wd-s-u5) var(--wd-s-2); font: inherit; outline: none; transition: var(--wd-t); }
 .wd-input:focus, .wd-select:focus, .wd-textarea:focus { border-color: var(--wd-accent); box-shadow: 0 0 0 3px var(--wd-accent-soft); }
 .wd-input { height: var(--wd-ctl-h); padding: 0 var(--wd-s-2); }

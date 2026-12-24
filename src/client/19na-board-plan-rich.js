@@ -456,11 +456,10 @@ function boardPlanBuildChrome(hit, sections) {
     onClick: () => boardPlanGoChapterBody(hit.node),
   }, ic('pen', 13), h('span', null, '章节正文'))
   // 顶行并为一行：保存/撤销/重做 + 专注（纯图标在左）｜ 格式工具条 ｜ 写作设定 ｜ 章节正文
+  // 左右栏开合不在这里：统一由骑在分隔条 / 贴工作区边缘的边界把手负责（见 19i 的把手渲染）
   // 批次 3（#13）：大纲是人的思考现场，不再常驻「AI 规划 / 检查大纲」按钮——需要时去助手的「任务 ▾」里对话（检查大纲 / AI 规划）
   const topbar = h('div', { class: 'wd-doc-toolbar wd-chapter-actions wd-plan-toolbar' },
     h('div', { class: 'wd-doc-toolbar-left wd-chapter-actions-left' },
-      renderPaneToggle('left'),
-      h('span', { class: 'wd-doc-sep', 'aria-hidden': 'true' }),
       historyBar,
       h('span', { class: 'wd-doc-sep', 'aria-hidden': 'true' }),
       buildFocusToolbarBtn(),
@@ -469,8 +468,6 @@ function boardPlanBuildChrome(hit, sections) {
     h('span', { class: 'grow' }),
     metaBtn,
     primaryBtn,
-    h('span', { class: 'wd-doc-sep wd-doc-sep-end', 'aria-hidden': 'true' }),
-    renderPaneToggle('right'),
   )
   const wordEl = h('span', { class: 'wd-draft-words' }, '0 字')
   const noteEl = h('span', { class: 'wd-plan-foot-note' }, '0 条笔记')

@@ -165,14 +165,14 @@ function boardPoolCol() {
 
     function buildNoteOrganize() {
       boardResetHosts()
-      // 左栏与 ③ / ④ 同一套大纲：可以收起（收起后不留竖轨，开关在中栏顶栏两端），专注模式下同样收起
+      // 左栏与 ③ / ④ 同一套大纲：可以收起；收起后不留竖轨，把手贴工作区边缘（与 ③ / ④ 同一枚边界把手）
       const showLeft = S.ui.leftOpen && !S.ui.focusMode
       const showRight = S.ui.rightOpen && !S.ui.focusMode
       const awDock = assistantV2DockedRail()
       const org = h('div', { class: 'wd-org' },
-        showLeft ? [boardOutlineCol(), renderPaneSplitter('left')] : null,
+        showLeft ? [boardOutlineCol(), renderPaneSplitter('left')] : renderPaneEdge('left'),
         boardMiddleCol(),
-        awDock ? [renderPaneSplitter('ai'), renderAssistantV2DockPane()] : (showRight ? [renderPaneSplitter('right'), boardPoolCol()] : null),
+        awDock ? [renderPaneSplitter('ai'), renderAssistantV2DockPane()] : (showRight ? [renderPaneSplitter('right'), boardPoolCol()] : renderPaneEdge('right')),
       )
       // 右栏不做批量勾选：选中只来自中栏卡片，「全选当前」不出现
       S.transient.noteShownIds = []

@@ -24,9 +24,12 @@
         ? (onChats ? renderChatDetailEmpty() : onRefs ? renderRefDetailEmpty() : onAnnos ? renderAnnoDetailEmpty() : renderNoteDetailEmpty())
         : null
       // 批次 12：素材页四个页签左栏统一由同一份状态驱动（旧字段 noteNavOpen / refNavOpen 仅保留兼容）
-      const leftOpen = S.ui.leftOpen !== false && S.ui.noteNavOpen !== false && S.ui.refNavOpen !== false
-      S.ui.leftOpen = leftOpen; S.ui.noteNavOpen = leftOpen; S.ui.refNavOpen = leftOpen
-      const navCollapsed = !leftOpen
+      // 开关已按组（① 素材 / ②③④）：旧字段只属于素材组，② 大纲不参与这个与运算，否则素材收起的左栏会连累大纲
+      if (currentPaneLayoutKey() === 'lib') {
+        const leftOpen = S.ui.leftOpen !== false && S.ui.noteNavOpen !== false && S.ui.refNavOpen !== false
+        S.ui.leftOpen = leftOpen; S.ui.noteNavOpen = leftOpen; S.ui.refNavOpen = leftOpen
+      }
+      const navCollapsed = S.ui.leftOpen === false
       const rightOpen = S.ui.rightOpen !== false
       const awDock = assistantV2DockedRail()
       const tabContent = board ? renderNotesTab() : (onChats ? renderChatsTab() : onRefs ? renderRefsTab() : onAnnos ? renderAnnotationsTab() : renderNotesTab())
@@ -34,7 +37,7 @@
       if (board) {
         bodyChildren = [tabContent]
       } else {
-        // #9 统一三栏壳：分类目录（左）｜清单（中）｜详情（右）；左右栏收起后不留竖轨，由清单栏头两端的开关控制开合
+        // #9 统一三栏壳：分类目录（左）｜清单（中）｜详情（右）；左右栏收起后不留竖轨，把手贴工作区边缘
         const cols = Array.isArray(tabContent) ? tabContent : [tabContent]
         const navEl = cols[0]
         const backdrop = cols[1]
@@ -58,13 +61,15 @@
                 detail || detailEmpty,
               )
             : null
+        // 宽屏：栏开着就骑分隔条、收起就贴边；窄窗下分隔条被 CSS 隐藏（左栏改抽屉），把手一律贴边
+        const narrow = !!(rootEl && rootEl.getAttribute && rootEl.getAttribute('data-narrow'))
         bodyChildren = [
           navEl,
           backdrop,
-          navCollapsed ? null : renderPaneSplitter('left'),
+          (!narrow && !navCollapsed) ? renderPaneSplitter('left') : libLeftPaneEdge(narrow),
           listCol,
           ...extraCols,
-          awDock ? renderPaneSplitter('ai') : (rightOpen ? renderPaneSplitter('right') : null),
+          awDock ? renderPaneSplitter('ai') : ((!narrow && rightOpen) ? renderPaneSplitter('right') : libRightPaneEdge(narrow)),
           rightPane,
         ]
       }
@@ -387,16 +392,21 @@
       const opens = rootEl.querySelectorAll('.wd-lib-body.notes3.nav-drawer-open')
       for (const b of opens) {
         b.classList.remove('nav-drawer-open')
-        const btn = b.querySelector('.wd-note-nav-toggle')
-        if (btn) {
-          btn.setAttribute('aria-expanded', 'false')
-          btn.setAttribute('aria-pressed', 'false')
-          btn.classList.remove('on')
-        }
+        setLibNavEdgeOpen(b.querySelector('.wd-pane-edge.is-left'), false)
       }
     }
 
-    /** 素材清单栏头按钮（窄窗开关抽屉、宽屏走 togglePane）——四个页签共用这一套逻辑。 */
+    /** 窄窗抽屉的开合状态只活在 DOM 上（不写偏好）：同步左把手的 aria 与 chevron 方向。 */
+    function setLibNavEdgeOpen(btn, open) {
+      if (!btn) return
+      btn.setAttribute('aria-expanded', String(open))
+      btn.classList.toggle('is-open', open)
+      btn.classList.toggle('is-closed', !open)
+      const ico = btn.querySelector('.wd-ic')
+      if (ico) ico.innerHTML = ICONS[open ? 'left' : 'right'] || ''
+    }
+
+    /** 素材页左把手（窄窗开关抽屉、宽屏走 togglePane）——四个页签共用这一套逻辑。 */
     function toggleLibNavControl(btn) {
       const bodyEl = btn && btn.closest ? btn.closest('.wd-lib-body') : null
       const root = btn && btn.closest ? btn.closest('.wd-root') : rootEl
@@ -404,29 +414,24 @@
       if (narrow) {
         const open = !!(bodyEl && !bodyEl.classList.contains('nav-drawer-open'))
         if (bodyEl) bodyEl.classList.toggle('nav-drawer-open', open)
-        if (btn) {
-          btn.setAttribute('aria-expanded', String(open))
-          btn.setAttribute('aria-pressed', String(open))
-          btn.classList.toggle('on', open)
-        }
+        setLibNavEdgeOpen(btn, open)
         return
       }
       togglePane('left')
     }
 
-    /** ① 素材清单栏头左端开关：宽屏走 togglePane；窄窗开合左栏抽屉，按钮状态跟着抽屉走。 */
-    function libLeftPaneToggle() {
-      const narrow = !!(rootEl && rootEl.getAttribute && rootEl.getAttribute('data-narrow'))
-      return renderPaneToggle('left', {
+    /** ① 素材左边界把手：宽屏走 togglePane；窄窗开合左栏抽屉，把手状态跟着抽屉走。 */
+    function libLeftPaneEdge(narrow) {
+      return renderPaneEdge('left', {
         open: narrow ? false : S.ui.leftOpen !== false,
-        name: '素材导航', className: 'wd-note-nav-toggle',
+        name: '素材导航',
         onClick: e => toggleLibNavControl(e.currentTarget),
       })
     }
 
-    /** ① 素材清单栏头右端开关：与 ②③④ 一致，开合右栏（详情 / 空态）。 */
-    function libRightPaneToggle() {
-      return renderPaneToggle('right', { open: S.ui.rightOpen !== false })
+    /** ① 素材右边界把手：与 ②③④ 一致，开合右栏（详情 / 空态）。 */
+    function libRightPaneEdge() {
+      return renderPaneEdge('right', { open: S.ui.rightOpen !== false })
     }
 
     function sortedNotes(list) {

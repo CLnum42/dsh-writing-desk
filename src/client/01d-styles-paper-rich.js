@@ -986,16 +986,14 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent-ring
 .wd-root[data-narrow] .wd-lib-body.notes3.nav-drawer-open > .wd-note-nav { display: flex !important; }
 .wd-root[data-narrow] .wd-lib-body.notes3.right-collapsed > .wd-lib-right { display: none; }
 .wd-root[data-narrow="2"] .wd-lib-body.notes3 > .wd-left-col { flex: 1 1 auto; }
-/* 统一分隔条：默认极淡握柄，悬停高亮，双击复位 */
+/* 统一分隔条：默认极淡握柄，悬停高亮，双击复位（骑上边界把手后握柄让位，见 01a .wd-split.has-edge） */
 .wd-split { flex: none; width: 6px; margin-left: calc(-1 * var(--wd-s-u3)); margin-right: calc(-1 * var(--wd-s-u3)); cursor: col-resize; }
 .wd-split::after { content: ''; position: absolute; top: 50%; left: 2px; width: 2px; height: 26px; margin-top: calc(-1 * var(--wd-s-u13)); border-radius: 2px; background: var(--wd-border-soft); opacity: .55; transition: var(--wd-t); }
 .wd-split:hover::after, .wd-split:active::after, body.wd-col-resizing .wd-split::after { opacity: 1; height: 42px; margin-top: calc(-1 * var(--wd-s-u21)); background: var(--wd-accent); }
+/* 边界把手骑在分隔条上时，把手在拖拽 / 悬停时提亮（握柄已让位） */
+.wd-split:hover > .wd-pane-edge, .wd-split:active > .wd-pane-edge, body.wd-col-resizing .wd-split > .wd-pane-edge { opacity: 1; color: var(--wd-accent); border-color: var(--wd-border); }
 
-/* #17 专注模式 2.1：边缘把手（面板图标）/ 覆盖侧栏；无竖轨 */
-.wd-app.is-focus .wd-ws > .wd-pane-toggle { position: absolute; top: 50%; z-index: 31; transform: translateY(-50%); width: 24px; height: 44px; border: 1px solid var(--wd-border-soft); border-radius: 999px; background: var(--wd-bg-elev, var(--wd-bg)); color: var(--wd-text3); opacity: .42; box-shadow: var(--wd-shadow-2); transition: opacity .16s ease, color .16s ease, background .16s ease; }
-.wd-app.is-focus .wd-ws > .wd-pane-toggle.is-left { left: 4px; }
-.wd-app.is-focus .wd-ws > .wd-pane-toggle.is-right { right: 4px; }
-.wd-app.is-focus .wd-ws > .wd-pane-toggle:hover, .wd-app.is-focus .wd-ws > .wd-pane-toggle:focus-visible, .wd-app.is-focus .wd-ws > .wd-pane-toggle.on { opacity: 1; color: var(--wd-accent); }
+/* #17 专注模式 2.1：覆盖侧栏；无竖轨（两侧把手复用 01a 的 .wd-pane-edge，专注时贴工作区边缘） */
 .wd-focus-overlay { position: absolute; inset: 0; z-index: 34; display: flex; align-items: stretch; }
 .wd-focus-overlay.is-left { justify-content: flex-start; }
 .wd-focus-overlay.is-right { justify-content: flex-end; }

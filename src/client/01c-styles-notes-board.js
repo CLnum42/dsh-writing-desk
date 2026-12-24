@@ -188,7 +188,7 @@
   /* P4：统一 140ms 过渡在「减少动效」下一律关掉（含 body 上的浮层：菜单 / 浮层 / 吐司） */
   .wd-overlay, .wd-root *, .wd-root *::before, .wd-root *::after,
   .wd-overlay *, .wd-menu *, .wd-toasts *, .wd-citepicker *, .wd-selbar *, .wd-aipop *, .wd-rich-cite-pop *, .wd-inline-cite *, .wd-comment-cite-pop *, .wd-comment-pop *, .wd-table-menu *, .wd-rich-tool-menu * { transition-duration: 1ms !important; animation-duration: 1ms !important; }
-  .wd-mat-rowacts, .wd-gutter-dot, .wd-bd-para, .wd-selbar, .wd-aipop, .wd-node-menu, .wd-split::after { transition: none !important; animation: none !important; }
+  .wd-mat-rowacts, .wd-gutter-dot, .wd-bd-para, .wd-selbar, .wd-aipop, .wd-node-menu, .wd-split::after, .wd-pane-edge { transition: none !important; animation: none !important; }
 }
 /* 窄窗口（data-narrow）：段落槽与镜像层跟着收窄；工具条输入框不超出视口 */
 .wd-root[data-narrow] .wd-draft, .wd-root[data-narrow] .wd-paper-mirror { padding-left: var(--wd-s-5); padding-right: var(--wd-s-5); }
@@ -264,7 +264,6 @@
 .wd-org-bar .wd-faint { min-width: 0; }
 .wd-org-board .wd-batch-host { flex: none; padding: 0 var(--wd-s-2) var(--wd-s-u6); }
 .wd-org-board.gate { align-items: stretch; justify-content: flex-start; }
-.wd-org-gate-bar { flex: none; display: flex; align-items: center; gap: var(--wd-s-2); padding: var(--wd-s-3) var(--wd-s-3) 0; }
 .wd-org-gate { max-width: 420px; margin: auto; padding: var(--wd-s-6) var(--wd-s-5); text-align: center; }
 .wd-org-gate-t { font-size: var(--wd-fs-title); font-weight: 600; color: var(--wd-text); }
 .wd-org-gate-s { margin: var(--wd-s-2) 0 var(--wd-s-u14); font-size: var(--wd-fs-ui); line-height: 1.7; color: var(--wd-text2); }

@@ -2194,24 +2194,21 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     check('③ 章节头部改为「版本提交」，不再有「标记定稿」和修改状态提示', !!actions && !actions.querySelector('.wd-commit-state') && txt.includes('版本提交') && !txt.includes('提交版本') && !txt.includes('标记定稿'), txt)
     const left = actions ? actions.querySelector('.wd-chapter-actions-left') : null
     const chCommit = actions ? actions.querySelector('.wd-commit-btn') : null
-    check('③ 章节顶行：左端左栏开关 + 纯图标保存 / 撤销 / 重做 + 分隔线后专注模式；右端 AI 起草是主按钮、版本提交降为描边 + 右栏开关',
+    check('③ 章节顶行：左簇为纯图标保存 / 撤销 / 重做 + 分隔线后专注模式；右端 AI 起草是主按钮、版本提交降为描边；顶行两端不再有左右栏开关（改由边界把手负责）',
       !!hist && !!left && !!chCommit
         && actions.classList.contains('wd-doc-toolbar')
         && hist.querySelectorAll('.wd-history-btn').length === 3
         && textOf(hist) === ''
-        && left.children[0] === actions.querySelector('.wd-pane-toggle.is-left')
+        && left.children[0] === hist
         && left.children[1].classList.contains('wd-doc-sep')
-        && left.children[2] === hist
-        && left.children[3].classList.contains('wd-doc-sep')
-        && left.children[4] === actions.querySelector('[data-focus-btn]')
-        && left.children.length === 5
+        && left.children[2] === actions.querySelector('[data-focus-btn]')
+        && left.children.length === 3
+        && !actions.querySelector('.wd-pane-toggle') && !actions.querySelector('.wd-pane-edge')
         && !actions.querySelector('.wd-commit-state')
         && !chCommit.classList.contains('wd-btn-primary') && !!chCommit.querySelector('.wd-ic')
         && actions.querySelector('.wd-ai-trigger').classList.contains('wd-btn-primary')
-        && actions.children[actions.children.length - 4] === actions.querySelector('.wd-ai-trigger')
-        && actions.children[actions.children.length - 3] === chCommit
-        && actions.children[actions.children.length - 2].classList.contains('wd-doc-sep')
-        && actions.children[actions.children.length - 1] === actions.querySelector('.wd-pane-toggle.is-right')
+        && actions.children[actions.children.length - 2] === actions.querySelector('.wd-ai-trigger')
+        && actions.children[actions.children.length - 1] === chCommit
         && actions.querySelector('[data-focus-btn]').getAttribute('aria-label') === '专注模式',
       actions && Array.from(actions.children).map(x => x.className))
     const chFoot = host.querySelector('.wd-editor-foot')
@@ -2231,15 +2228,14 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     const bodyHist = bodyLeft ? bodyLeft.querySelector('.wd-history-bar') : null
     const bodyAi = bar ? bar.querySelector('.wd-body-ai-trigger.wd-ai-trigger') : null
     const bodyCommit = bar ? bar.querySelector('.wd-commit-btn') : null
-    check('④ 全文顶行与章节共用同一模块：左端左栏开关 + 历史按钮 + 专注，右端 AI 审读（主按钮）与描边版本提交 + 右栏开关，顶栏不再重复全书字数',
+    check('④ 全文顶行与章节共用同一模块：左簇历史按钮 + 专注，右端 AI 审读（主按钮）与描边版本提交；顶行两端不再有左右栏开关，顶栏不再重复全书字数',
       !!bodyHist && !!bodyLeft && !!bodyAi && !!bodyCommit
         && bar.classList.contains('wd-doc-toolbar')
-        && bodyLeft.children[0] === bar.querySelector('.wd-pane-toggle.is-left')
+        && bodyLeft.children[0] === bodyHist
         && bodyLeft.children[1].classList.contains('wd-doc-sep')
-        && bodyLeft.children[2] === bodyHist
-        && bodyLeft.children[3].classList.contains('wd-doc-sep')
-        && bodyLeft.children[4] === bar.querySelector('[data-focus-btn]')
-        && bodyLeft.children.length === 5
+        && bodyLeft.children[2] === bar.querySelector('[data-focus-btn]')
+        && bodyLeft.children.length === 3
+        && !bar.querySelector('.wd-pane-toggle') && !bar.querySelector('.wd-pane-edge')
         && bodyHist.querySelectorAll('.wd-history-btn').length === 3
         && bodyHist.querySelector('[data-rich-action="save"]').disabled === false
         && bodyHist.querySelector('[data-rich-action="undo"]').disabled === true
@@ -2247,10 +2243,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
         && !bodyCommit.classList.contains('wd-btn-primary') && !!bodyCommit.querySelector('.wd-ic')
         && bodyAi.classList.contains('wd-btn-primary')
         && textOf(bodyAi).includes('AI 审读') && bodyAi.dataset.aiAction === 'manuscript-audit'
-        && bar.children[bar.children.length - 4] === bodyAi
-        && bar.children[bar.children.length - 3] === bodyCommit
-        && bar.children[bar.children.length - 2].classList.contains('wd-doc-sep')
-        && bar.children[bar.children.length - 1] === bar.querySelector('.wd-pane-toggle.is-right')
+        && bar.children[bar.children.length - 2] === bodyAi
+        && bar.children[bar.children.length - 1] === bodyCommit
         && !bar.querySelector('.wd-body-total')
         && !bar.querySelector('.wd-commit-state'),
       bar && Array.from(bar.children).map(x => x.className))
@@ -2274,8 +2268,9 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
 {
   const bodyEl = host.querySelector('.wd-lib-body')
   check('笔记清单是左中右三栏外壳（notes3）', !!bodyEl && bodyEl.classList.contains('notes3') && Array.from(bodyEl.children).filter(c => !c.classList.contains('wd-note-nav-backdrop') && !c.classList.contains('wd-rail') && !c.classList.contains('wd-split')).length === 3 && !!bodyEl.querySelector('.wd-lib-right'), bodyEl && bodyEl.children.map(c => c.className))
-  check('三栏依次是分类目录 / 笔记清单 / 右侧阅读空状态；列表栏头两端有左右栏开关，不再有栏头折叠按钮', !!bodyEl && !!bodyEl.querySelector('.wd-note-nav') && !!bodyEl.querySelector('.wd-note-list-col') && !!bodyEl.querySelector('.wd-lib-detail-empty') && !!bodyEl.querySelector('.wd-note-nav-backdrop')
-    && !!bodyEl.querySelector('.wd-note-list-head .wd-pane-toggle[data-pane-toggle="left"]') && !!bodyEl.querySelector('.wd-note-list-head .wd-pane-toggle[data-pane-toggle="right"]') && !bodyEl.querySelector('.wd-pane-close'), bodyEl && bodyEl.children.map(c => c.className))
+  check('三栏依次是分类目录 / 笔记清单 / 右侧阅读空状态；栏头不再有折叠按钮与面板开关，左右栏开合由骑在分隔条上的边界把手负责', !!bodyEl && !!bodyEl.querySelector('.wd-note-nav') && !!bodyEl.querySelector('.wd-note-list-col') && !!bodyEl.querySelector('.wd-lib-detail-empty') && !!bodyEl.querySelector('.wd-note-nav-backdrop')
+    && !bodyEl.querySelector('.wd-note-list-head .wd-pane-toggle') && !bodyEl.querySelector('.wd-pane-toggle') && !bodyEl.querySelector('.wd-pane-close')
+    && !!bodyEl.querySelector('.wd-split-left.has-edge .wd-pane-edge[data-pane-edge="left"]') && !!bodyEl.querySelector('.wd-split-right.has-edge .wd-pane-edge[data-pane-edge="right"]'), bodyEl && bodyEl.children.map(c => c.className))
   check('顶部不再有旧的三态分段', !host.querySelector('.wd-triad'))
   check('右栏空状态提示从中间选一条笔记', textOf(bodyEl.querySelector('.wd-lib-detail-empty')).includes('从中间选一条笔记'), bodyEl.querySelector('.wd-lib-detail-empty') && textOf(bodyEl.querySelector('.wd-lib-detail-empty')))
   check('右栏笔记空态只留一句短标题 + 新建按钮（不再有解释性 hint）', !bodyEl.querySelector('.wd-lib-detail-empty .wd-empty-s') && !!bodyEl.querySelector('.wd-lib-detail-empty .wd-empty-a button'))
@@ -2401,34 +2396,47 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   fire(clearBtn, 'click', { target: clearBtn })
   await sleep(10)
 
-  // 左栏收起 / 展开
-  let toggle = host.querySelector('.wd-note-nav-toggle')
-  fire(toggle, 'click', { target: toggle })
+  // 左栏收起 / 展开：宽屏由骑在分隔条上的左边界把手负责
+  const libEdge = side => host.querySelector('.wd-pane-edge[data-pane-edge="' + side + '"]')
+  let toggle = libEdge('left')
+  check('宽屏：左边界把手骑在分隔条上（不在清单栏头里）',
+    !!toggle && !!host.querySelector('.wd-split-left.has-edge .wd-pane-edge.is-left') && !host.querySelector('.wd-note-list-head .wd-pane-edge')
+      && toggle.getAttribute('aria-expanded') === 'true' && toggle.classList.contains('on-split'),
+    toggle && { cls: toggle.className, expanded: toggle.getAttribute('aria-expanded') })
+  fire(toggle, 'click', { target: toggle, currentTarget: toggle })
   await sleep(5)
-  check('点左栏开关：宽屏下可收起分类目录', S.ui.leftOpen === false && S.ui.noteNavOpen === false && host.querySelector('.wd-lib-body').classList.contains('nav-collapsed'))
-  toggle = host.querySelector('.wd-note-nav-toggle')
-  fire(toggle, 'click', { target: toggle })
+  check('点左边界把手：宽屏下可收起分类目录（把手改贴工作区边缘）', S.ui.leftOpen === false && S.ui.noteNavOpen === false && host.querySelector('.wd-lib-body').classList.contains('nav-collapsed')
+    && !!libEdge('left') && libEdge('left').classList.contains('on-edge') && libEdge('left').getAttribute('aria-expanded') === 'false')
+  toggle = libEdge('left')
+  fire(toggle, 'click', { target: toggle, currentTarget: toggle })
   await sleep(5)
   check('再点一次展开分类目录', S.ui.leftOpen === true && S.ui.noteNavOpen === true && !host.querySelector('.wd-lib-body').classList.contains('nav-collapsed'))
 
-  // 窄窗抽屉：清单栏头的同一个左栏开关开合抽屉；点遮罩也能收起（不再有栏头关闭按钮）
+  // 窄窗抽屉：同一个左边界把手开合抽屉；点遮罩也能收起（不再有栏头关闭按钮）
   const wdRoot = host
   wdRoot.classList.add('wd-root')
   wdRoot.setAttribute('data-narrow', '1')
-  toggle = host.querySelector('.wd-note-nav-toggle')
-  fire(toggle, 'click', { target: toggle })
+  client.refreshRegion('lib')
+  await sleep(10)
+  toggle = libEdge('left')
+  check('窄窗：分隔条隐藏，左边界把手改贴工作区边缘（初始收起态）',
+    !!toggle && toggle.classList.contains('on-edge') && toggle.classList.contains('is-closed') && !host.querySelector('.wd-split-left'),
+    toggle && { cls: toggle.className })
+  fire(toggle, 'click', { target: toggle, currentTarget: toggle })
   await sleep(5)
-  check('窄窗点开关打开分类抽屉（同一按钮变按下态）', host.querySelector('.wd-lib-body').classList.contains('nav-drawer-open') && toggle.getAttribute('aria-expanded') === 'true' && toggle.getAttribute('aria-pressed') === 'true' && toggle.classList.contains('on') && !host.querySelector('.wd-note-nav-close'))
-  fire(toggle, 'click', { target: toggle })
+  check('窄窗点把手打开分类抽屉（把手变展开态、chevron 反向）', host.querySelector('.wd-lib-body').classList.contains('nav-drawer-open') && toggle.getAttribute('aria-expanded') === 'true' && toggle.classList.contains('is-open') && !host.querySelector('.wd-note-nav-close'))
+  fire(toggle, 'click', { target: toggle, currentTarget: toggle })
   await sleep(5)
-  check('窄窗再点同一个开关收起抽屉', !host.querySelector('.wd-lib-body').classList.contains('nav-drawer-open') && toggle.getAttribute('aria-expanded') === 'false' && toggle.getAttribute('aria-pressed') === 'false')
-  fire(toggle, 'click', { target: toggle })
+  check('窄窗再点同一个把手收起抽屉', !host.querySelector('.wd-lib-body').classList.contains('nav-drawer-open') && toggle.getAttribute('aria-expanded') === 'false' && toggle.classList.contains('is-closed'))
+  fire(toggle, 'click', { target: toggle, currentTarget: toggle })
   await sleep(5)
   const backdrop = host.querySelector('.wd-note-nav-backdrop')
   fire(backdrop, 'click', { target: backdrop })
   await sleep(5)
-  check('窄窗点遮罩可收起分类抽屉', !host.querySelector('.wd-lib-body').classList.contains('nav-drawer-open'))
+  check('窄窗点遮罩可收起分类抽屉（把手同步回收起态）', !host.querySelector('.wd-lib-body').classList.contains('nav-drawer-open') && toggle.getAttribute('aria-expanded') === 'false')
   wdRoot.removeAttribute('data-narrow')
+  client.refreshRegion('lib')
+  await sleep(10)
 
   // 批量：标为已整理（只给收件箱里的笔记写 processedAt）
   S.transient.noteSel.add('n2'); S.transient.noteSel.add('n3')
@@ -2967,7 +2975,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const peekGone = readClientFile('14b-note-insert.js')
   const cssAll = ['01a-styles.js', '01b-styles-panels.js', '01c-styles-notes-board.js', '01d-styles-paper-rich.js'].map(readClientFile).join('\n')
   check('③ 章节右栏不再渲染停靠阅读 / 速读抽屉（壳层只保留 renderMaterialsPane，无 dockNote / peek 分支）',
-    /renderMaterialsPane\(\)\] : null\)/.test(shellSrc) && !/renderRail/.test(shellSrc) && !/renderDockPane|renderNotePeekDrawer|dockNote/.test(shellSrc)
+    /renderMaterialsPane\(\)\] : renderPaneEdge\('right'\)\)/.test(shellSrc) && !/renderRail/.test(shellSrc) && !/renderDockPane|renderNotePeekDrawer|dockNote/.test(shellSrc)
       && !/dockOpenNote|dockOpenChat|renderDockPane|renderNotePeekDrawer|peekStep|dockNote/.test(peekGone))
   check('右栏详情卡统一为「栏头标题即返回」：无 wd-lib-detail-back 按钮及其样式，wd-pane-back 样式齐全',
     !/wd-lib-detail-back/.test(cssAll) && !/wd-lib-detail-back/.test(readClientFile('19g2-render-lib-detail.js')) + readClientFile('19g3-render-lib-detail.js') + readClientFile('19g4-render-lib-detail.js')
@@ -6578,7 +6586,8 @@ function cardsBeforeProjects(home) {
   client.togglePane('focus'); await sleep(30)
   client.togglePane('left'); await sleep(20)
   check('第二批 #17：专注模式可呼出左栏覆盖面板（focusPane=left，不退出专注）',
-    S.ui.focusMode === true && S.ui.focusPane === 'left' && !!host.querySelector('.wd-focus-overlay.is-left') && !!host.querySelector('.wd-ws > .wd-pane-toggle.is-left'),
+    S.ui.focusMode === true && S.ui.focusPane === 'left' && !!host.querySelector('.wd-focus-overlay.is-left')
+      && (() => { const b = host.querySelector('.wd-ws .wd-pane-edge.is-left'); return !!b && b.getAttribute('aria-expanded') === 'true' && b.classList.contains('on-edge') && b.parentElement.classList.contains('wd-ws') })(),
     { focus: S.ui.focusMode, pane: S.ui.focusPane })
   const escEvt = () => client.focusEscHandler({ key: 'Escape', defaultPrevented: false, preventDefault() {} })
   escEvt(); await sleep(20)
@@ -9848,7 +9857,7 @@ function cardsBeforeProjects(home) {
 
 
 
-/* ── 第四批 4.3：左右栏开关四视图共享 + 栏宽按视图记忆 + 旧格式迁移 ── */
+/* ── 第四批 4.3：左右栏开关按组隔离（① 素材 / ②③④）+ 栏宽按视图记忆 + 旧格式迁移 ── */
 {
   const savedLayout = localStorage.getItem('writing-desk:layout')
   const savedPrefs = Object.assign({}, S.transient.panePrefs)
@@ -9866,34 +9875,51 @@ function cardsBeforeProjects(home) {
     client.render(); await sleep(15)
     client.saveUiPrefs()
     const firstLayout = JSON.parse(localStorage.getItem('writing-desk:layout') || 'null')
-    check('布局共享：新格式为设备级 leftOpen / rightOpen + 按视图 views（write 栏宽已写入）',
-      !!firstLayout && firstLayout.leftOpen === true && firstLayout.rightOpen === true && !!firstLayout.views && !!firstLayout.views.write
+    check('布局分组：新格式为设备级 paneOpen（按组）+ 按视图 views（write 栏宽已写入）',
+      !!firstLayout && !!firstLayout.paneOpen && !!firstLayout.paneOpen.write
+        && firstLayout.paneOpen.write.leftOpen === true && firstLayout.paneOpen.write.rightOpen === true
+        && !('leftOpen' in firstLayout) && !('rightOpen' in firstLayout)
+        && !!firstLayout.views && !!firstLayout.views.write
         && firstLayout.views.write.outlineWidth === 260 && firstLayout.views.write.rightWidth === 320, firstLayout)
     client.togglePane('left'); await sleep(15)
-    check('布局共享：③ 章节收起左栏后，运行时与偏好（panePrefs.left）同步为 false',
-      S.ui.leftOpen === false && S.transient.panePrefs.left === false, { lo: S.ui.leftOpen, pref: S.transient.panePrefs.left })
+    check('布局分组：③ 章节收起左栏后，运行时与偏好（panePrefs.left）同步为 false，且只写 write 组',
+      S.ui.leftOpen === false && S.transient.panePrefs.left === false
+        && JSON.parse(localStorage.getItem('writing-desk:layout')).paneOpen.write.leftOpen === false
+        && !JSON.parse(localStorage.getItem('writing-desk:layout')).paneOpen.lib,
+      { lo: S.ui.leftOpen, pref: S.transient.panePrefs.left, layout: JSON.parse(localStorage.getItem('writing-desk:layout')).paneOpen })
     S.ui.mode = 'library'; S.ui.noteView = 'list'; S.ui.libTab = 'notes'; S.ui.selectedChapterId = 'c2'
     client.render(); await sleep(20)
-    check('布局共享：切到 ① 素材，左栏保持收起（noteNavOpen 一起 false）、右栏仍展开，栏宽换成素材视图默认 240 / 420',
-      S.ui.leftOpen === false && S.ui.noteNavOpen === false && S.ui.rightOpen === true && S.ui.outlineWidth === 240 && S.ui.rightWidth === 420,
+    check('布局分组：切到 ① 素材，左栏不受 ③ 影响（独立一套 → 仍展开）、右栏展开，栏宽换成素材视图默认 240 / 420',
+      S.ui.leftOpen === true && S.ui.noteNavOpen === true && S.ui.rightOpen === true && S.ui.outlineWidth === 240 && S.ui.rightWidth === 420,
       { lo: S.ui.leftOpen, nn: S.ui.noteNavOpen, ro: S.ui.rightOpen, lw: S.ui.outlineWidth, rw: S.ui.rightWidth })
+    client.togglePane('left'); await sleep(15)
+    check('布局分组：① 素材收起左栏只写 lib 组（noteNavOpen / refNavOpen 一起 false），不写 write 组',
+      S.ui.leftOpen === false && S.ui.noteNavOpen === false && S.ui.refNavOpen === false
+        && JSON.parse(localStorage.getItem('writing-desk:layout')).paneOpen.lib.leftOpen === false
+        && JSON.parse(localStorage.getItem('writing-desk:layout')).paneOpen.write.leftOpen === false,
+      { lo: S.ui.leftOpen, nn: S.ui.noteNavOpen, rn: S.ui.refNavOpen, paneOpen: JSON.parse(localStorage.getItem('writing-desk:layout')).paneOpen })
     S.ui.outlineWidth = 300
     S.ui.noteView = 'board'
     client.render(); await sleep(20)
-    check('布局共享：切到 ② 大纲，左栏仍收起；栏宽按视图切为大纲默认 248 / 340（不沿用素材的 300）',
+    check('布局分组：切到 ② 大纲，左栏仍收起（与 ③ 同组，继承 write 组的收起）；栏宽按视图切为大纲默认 248 / 340（不沿用素材的 300）',
       S.ui.leftOpen === false && S.ui.outlineWidth === 248 && S.ui.rightWidth === 340, { lo: S.ui.leftOpen, lw: S.ui.outlineWidth, rw: S.ui.rightWidth })
     client.togglePane('right'); await sleep(15)
     S.ui.mode = 'body'
     client.render(); await sleep(20)
-    check('布局共享：② 收起右栏后切到 ④ 全稿，右栏与 bodyPane 同步收起、左栏仍收起',
+    check('布局分组：② 收起右栏后切到 ④ 全稿，右栏与 bodyPane 同步收起、左栏仍收起',
       S.ui.rightOpen === false && S.ui.bodyPane === false && S.ui.leftOpen === false && S.transient.panePrefs.right === false,
       { ro: S.ui.rightOpen, bp: S.ui.bodyPane, lo: S.ui.leftOpen })
     client.togglePane('left'); await sleep(15)
     S.ui.mode = 'write'; S.ui.selectedChapterId = 'c2'
     client.render(); await sleep(20)
-    check('布局共享：④ 展开左栏后切回 ③ 章节，左栏展开、右栏收起；③ 的栏宽仍是之前记住的 260 / 320',
+    check('布局分组：④ 展开左栏后切回 ③ 章节，左栏展开、右栏收起；③ 的栏宽仍是之前记住的 260 / 320',
       S.ui.leftOpen === true && S.ui.rightOpen === false && S.ui.outlineWidth === 260 && S.ui.rightWidth === 320,
       { lo: S.ui.leftOpen, ro: S.ui.rightOpen, lw: S.ui.outlineWidth, rw: S.ui.rightWidth })
+    S.ui.mode = 'library'; S.ui.noteView = 'list'; S.ui.libTab = 'notes'
+    client.render(); await sleep(20)
+    check('布局分组：③ 展开左栏不影响 ① 素材（lib 组仍是收起），切回 ① 左栏仍收起',
+      S.ui.leftOpen === false && S.ui.noteNavOpen === false, { lo: S.ui.leftOpen, nn: S.ui.noteNavOpen })
+    // v1 旧格式：四个视图各存一套开关与宽度 → 宽度按视图保留，开关按组各取本组视图的旧值
     localStorage.setItem('writing-desk:layout', JSON.stringify({
       lib: { leftOpen: true, rightOpen: true, outlineWidth: 300, rightWidth: 410 },
       outline: { leftOpen: false, rightOpen: true, outlineWidth: 250, rightWidth: 350 },
@@ -9903,14 +9929,37 @@ function cardsBeforeProjects(home) {
     S.transient.activePaneLayoutKey = 'outline'
     client.applyPaneLayout('outline')
     const mig = client.readPaneLayouts()
-    check('旧布局迁移：宽度按视图保留（lib 300/410、write 280/330），开关取当前视图 outline 的旧值（左收起 / 右展开）',
+    check('旧布局迁移：宽度按视图保留（lib 300/410、write 280/330），write 组开关取当前视图 outline 的旧值（左收起 / 右展开），lib 组取 lib 自己的旧值（展开）',
       S.ui.leftOpen === false && S.ui.rightOpen === true && S.ui.outlineWidth === 250 && S.ui.rightWidth === 350
-        && mig.leftOpen === false && mig.rightOpen === true && mig.views.lib.outlineWidth === 300 && mig.views.write.rightWidth === 330,
+        && mig.open.write.leftOpen === false && mig.open.write.rightOpen === true
+        && mig.open.lib.leftOpen === true && mig.open.lib.rightOpen === true
+        && mig.views.lib.outlineWidth === 300 && mig.views.write.rightWidth === 330,
       { lo: S.ui.leftOpen, ro: S.ui.rightOpen, lw: S.ui.outlineWidth, rw: S.ui.rightWidth, mig })
+    check('旧布局迁移：迁移后落盘为 v3（paneOpen + views），不再保留顶层 leftOpen / rightOpen',
+      (() => { const r = JSON.parse(localStorage.getItem('writing-desk:layout') || 'null'); return !!r && !!r.paneOpen && !('leftOpen' in r) && !!r.views })(),
+      JSON.parse(localStorage.getItem('writing-desk:layout') || 'null'))
     S.transient.activePaneLayoutKey = 'lib'
     client.applyPaneLayout('lib')
-    check('旧布局迁移：切到别的视图（lib）左栏同样收起（共享开关来自迁移起点），栏宽用 lib 自己的 300 / 410',
-      S.ui.leftOpen === false && S.ui.noteNavOpen === false && S.ui.outlineWidth === 300 && S.ui.rightWidth === 410,
+    check('旧布局迁移：切到 ① 素材用 lib 组自己的旧值（左展开），栏宽用 lib 自己的 300 / 410',
+      S.ui.leftOpen === true && S.ui.noteNavOpen === true && S.ui.outlineWidth === 300 && S.ui.rightWidth === 410,
+      { lo: S.ui.leftOpen, nn: S.ui.noteNavOpen, lw: S.ui.outlineWidth, rw: S.ui.rightWidth })
+    // v2 旧格式：四视图共享一套开关 → 两组同值（行为不变）
+    localStorage.setItem('writing-desk:layout', JSON.stringify({
+      leftOpen: false, rightOpen: false,
+      views: { write: { outlineWidth: 280, rightWidth: 330 } },
+    }))
+    S.transient.activePaneLayoutKey = 'write'
+    client.applyPaneLayout('write')
+    const mig2 = client.readPaneLayouts()
+    check('旧布局迁移：v2（共享一套开关）→ 两组同值，③ 章节左收起 / 右收起，栏宽用 write 自己的 280 / 330',
+      S.ui.leftOpen === false && S.ui.rightOpen === false && S.ui.outlineWidth === 280 && S.ui.rightWidth === 330
+        && mig2.open.lib.leftOpen === false && mig2.open.lib.rightOpen === false
+        && mig2.open.write.leftOpen === false && mig2.open.write.rightOpen === false,
+      { lo: S.ui.leftOpen, ro: S.ui.rightOpen, lw: S.ui.outlineWidth, rw: S.ui.rightWidth, mig2 })
+    S.transient.activePaneLayoutKey = 'lib'
+    client.applyPaneLayout('lib')
+    check('旧布局迁移：v2 迁移后切到 ① 素材，开关与 ③ 一致（两组同值），栏宽用素材默认 240 / 420',
+      S.ui.leftOpen === false && S.ui.noteNavOpen === false && S.ui.outlineWidth === 240 && S.ui.rightWidth === 420,
       { lo: S.ui.leftOpen, nn: S.ui.noteNavOpen, lw: S.ui.outlineWidth, rw: S.ui.rightWidth })
   } finally {
     if (savedLayout === null) localStorage.removeItem('writing-desk:layout'); else localStorage.setItem('writing-desk:layout', savedLayout)

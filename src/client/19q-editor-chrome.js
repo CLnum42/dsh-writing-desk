@@ -23,7 +23,8 @@
       }, ic('focus', 15))
     }
 
-    /** 章节页 / 全文页一致的文稿级顶行：历史图标 + 专注（纯图标在左）｜ 格式工具条槽 ｜ AI 起草 + 版本提交（文字按钮在右）。 */
+    /** 章节页 / 全文页一致的文稿级顶行：历史图标 + 专注（纯图标在左）｜ 格式工具条槽 ｜ AI 起草 + 版本提交（文字按钮在右）。
+     *  左右栏开合不在这里：统一由骑在分隔条 / 贴工作区边缘的边界把手负责（见 19i 的把手渲染）。 */
     function buildDocTopbar(opts) {
       const o = opts || {}
       const ready = !!o.commitReady
@@ -37,11 +38,9 @@
       }, ic('check', 13), h('span', { class: 'wd-commit-btn-label' }, commitButtonLabel(ready)))
       const cls = 'wd-doc-toolbar' + (o.className ? ' ' + o.className : '')
       const leftCls = 'wd-doc-toolbar-left' + (o.leftClass ? ' ' + o.leftClass : '')
-      // 左簇：左栏开关 ｜ 历史图标（保存 / 撤销 / 重做）｜ 分隔线 ｜ 专注模式；右端：AI / 版本提交 ｜ 右栏开关
+      // 左簇：历史图标（保存 / 撤销 / 重做）｜ 分隔线 ｜ 专注模式；右端：AI / 版本提交
       return h('div', { class: cls },
         h('div', { class: leftCls },
-          renderPaneToggle('left'),
-          h('span', { class: 'wd-doc-sep', 'aria-hidden': 'true' }),
           o.historyBar || null,
           h('span', { class: 'wd-doc-sep', 'aria-hidden': 'true' }),
           buildFocusToolbarBtn(),
@@ -50,8 +49,6 @@
         h('span', { class: 'grow' }),
         o.aiTrigger || null,
         commitBtn,
-        h('span', { class: 'wd-doc-sep wd-doc-sep-end', 'aria-hidden': 'true' }),
-        renderPaneToggle('right'),
       )
     }
 

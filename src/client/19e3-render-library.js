@@ -22,7 +22,6 @@
       const scopeTitle = h('span', { class: 'wd-note-scope-title' })
       const scopeCount = h('span', { class: 'wd-note-scope-count' })
       const clearBtn = h('button', { class: 'wd-linkbtn', title: '回到全部文献并清除所有筛选', onClick: () => { resetRefFilters(); paintNav(); renderList(); closeNoteNavDrawer() } }, '清除筛选')
-      const navToggle = libLeftPaneToggle()
 
       // 筛选浮层内容（每次选择后重绘自身，浮层保持打开以便连续多选）
       const renderFilterPop = (box, refresh, foot) => {
@@ -211,11 +210,9 @@
         navBackdrop,
         h('div', { class: 'wd-left-col wd-note-list-col wd-ref-list-col' },
           h('div', { class: 'wd-note-list-head' },
-            navToggle,
             h('div', { class: 'wd-note-list-head-main' }, scopeTitle, scopeCount),
             clearBtn,
             refActions,
-            libRightPaneToggle(),
           ),
           h('div', { class: 'wd-left-tools wd-note-tools-row' }, search, sortSel),
           syncLbl,

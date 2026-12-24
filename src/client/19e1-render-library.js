@@ -248,7 +248,6 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
           onClick: e => openNoteTemplateMenu(e.currentTarget),
         }, ic('plus', 13), '新建笔记'),
       )
-      const navToggle = libLeftPaneToggle()
       const shown = () => sortedNotes((authorNotes()).filter(n => notePassesFilter(n, S.ui.noteFilter.trim().toLowerCase())))
       const paintChips = () => paintFilterChips(chipsHost, noteFilterChips(), () => { paintNav(); renderList(); closeNoteNavDrawer() }, { noteChip: true })
       const renderList = () => {
@@ -317,11 +316,9 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
         navBackdrop,
         h('div', { class: 'wd-left-col wd-note-list-col' + (S.transient.noteSelectMode ? ' is-selecting' : '') },
           h('div', { class: 'wd-note-list-head' },
-            navToggle,
             h('div', { class: 'wd-note-list-head-main' }, scopeTitle, scopeCount),
             clearBtn,
             noteActions,
-            libRightPaneToggle(),
           ),
           stateHost,
           h('div', { class: 'wd-left-tools wd-note-tools-row' }, search, sortSel),

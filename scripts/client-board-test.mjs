@@ -508,37 +508,72 @@ function selectChapter(key) {
     libRegion().querySelectorAll('.wd-org-pool .wd-picker-check input').length === 1)
 }
 
-/* ── 1a) ② 大纲：左右栏收起后不留竖轨，中栏顶栏两端的面板开关负责开合（leftOpen / noteNavOpen / refNavOpen 同步） ── */
+/* ── 1a) ② 大纲：左右栏收起后不留竖轨，边界把手负责开合（位置恒定：开着骑分隔条、收起贴边缘） ── */
 {
+  const edge = side => libRegion().querySelector('.wd-pane-edge[data-pane-edge="' + side + '"]')
+  const edgeOnSplit = side => libRegion().querySelector('.wd-split.has-edge .wd-pane-edge[data-pane-edge="' + side + '"]')
+
   S.ui.leftOpen = false; S.ui.noteNavOpen = false; S.ui.refNavOpen = false
   rebuild(); await sleep(20)
-  const leftToggle = libRegion().querySelector('.wd-plan-toolbar .wd-pane-toggle[data-pane-toggle="left"]')
-  check('② 大纲左栏收起后不留竖轨，中栏顶栏左端有左栏开关',
-    !libRegion().querySelector('.wd-rail') && !libRegion().querySelector('.wd-org-outline') && !!leftToggle && leftToggle.getAttribute('aria-pressed') === 'false',
-    leftToggle && leftToggle.getAttribute('class'))
-  fire(leftToggle, 'click', { target: leftToggle, currentTarget: leftToggle })
+  const leftClosed = edge('left')
+  check('② 大纲左栏收起后不留竖轨；边界把手贴工作区边缘（不在中栏顶栏里），aria-expanded=false、chevron 朝右',
+    !libRegion().querySelector('.wd-rail') && !libRegion().querySelector('.wd-org-outline')
+      && !!leftClosed && !libRegion().querySelector('.wd-plan-toolbar .wd-pane-edge')
+      && leftClosed.classList.contains('is-closed') && leftClosed.classList.contains('on-edge')
+      && leftClosed.getAttribute('aria-expanded') === 'false'
+      && /展开左栏/.test(leftClosed.title || ''),
+    leftClosed && { cls: leftClosed.className, title: leftClosed.title, expanded: leftClosed.getAttribute('aria-expanded') })
+  fire(leftClosed, 'click', { target: leftClosed, currentTarget: leftClosed })
   await sleep(20); rebuild(); await sleep(20)
-  check('点左栏开关展开：S.ui.leftOpen/noteNavOpen/refNavOpen 同步为 true、左栏大纲重新出现、开关变按下态',
-    S.ui.leftOpen === true && S.ui.noteNavOpen === true && S.ui.refNavOpen === true && !!libRegion().querySelector('.wd-org-outline')
-      && (() => { const b = libRegion().querySelector('.wd-plan-toolbar .wd-pane-toggle[data-pane-toggle="left"]'); return !!b && b.getAttribute('aria-pressed') === 'true' && b.classList.contains('on') })(),
-    { l: S.ui.leftOpen, n: S.ui.noteNavOpen, r: S.ui.refNavOpen })
+  check('点左把手展开：S.ui.leftOpen 变 true、左栏大纲重新出现、把手改骑分隔条并变 aria-expanded=true、chevron 朝左',
+    S.ui.leftOpen === true && !!libRegion().querySelector('.wd-org-outline')
+      && edgeOnSplit('left') && (() => { const b = edge('left'); return !!b && b.getAttribute('aria-expanded') === 'true' && b.classList.contains('is-open') && b.classList.contains('on-split') && /收起左栏/.test(b.title || '') })(),
+    { l: S.ui.leftOpen, cls: edge('left') && edge('left').className })
+  check('② 大纲与 ① 素材开关分组：在大纲展开左栏不动素材组的 noteNavOpen / refNavOpen',
+    S.ui.noteNavOpen === false && S.ui.refNavOpen === false, { n: S.ui.noteNavOpen, r: S.ui.refNavOpen })
 
-  const leftToggleOn = libRegion().querySelector('.wd-plan-toolbar .wd-pane-toggle[data-pane-toggle="left"]')
-  fire(leftToggleOn, 'click', { target: leftToggleOn, currentTarget: leftToggleOn })
+  const leftOpen1 = edge('left')
+  fire(leftOpen1, 'click', { target: leftOpen1, currentTarget: leftOpen1 })
   await sleep(20); rebuild(); await sleep(20)
-  check('再点左栏开关收起：左栏隐藏且不再渲染任何竖轨', S.ui.leftOpen === false && !libRegion().querySelector('.wd-org-outline') && !libRegion().querySelector('.wd-rail'), S.ui.leftOpen)
-  const leftToggleOff = libRegion().querySelector('.wd-plan-toolbar .wd-pane-toggle[data-pane-toggle="left"]')
-  fire(leftToggleOff, 'click', { target: leftToggleOff, currentTarget: leftToggleOff })
+  check('再点左把手收起：左栏隐藏、不再渲染任何竖轨，把手回到边缘',
+    S.ui.leftOpen === false && !libRegion().querySelector('.wd-org-outline') && !libRegion().querySelector('.wd-rail')
+      && !!edge('left') && edge('left').classList.contains('on-edge'), S.ui.leftOpen)
+  const leftClosed2 = edge('left')
+  fire(leftClosed2, 'click', { target: leftClosed2, currentTarget: leftClosed2 })
   await sleep(20); rebuild(); await sleep(20)
-  check('再点左栏开关展开回来（开关可反复开合）', S.ui.leftOpen === true && !!libRegion().querySelector('.wd-org-outline') && S.transient.panePrefs.left === true)
+  check('再点左把手展开回来（把手可反复开合）', S.ui.leftOpen === true && !!libRegion().querySelector('.wd-org-outline') && S.transient.panePrefs.left === true)
 
   S.ui.rightOpen = false; S.transient.panePrefs.right = false
   rebuild(); await sleep(20)
-  const rightToggle = libRegion().querySelector('.wd-plan-toolbar .wd-pane-toggle[data-pane-toggle="right"]')
-  check('② 右栏收起后不留竖轨，中栏顶栏右端有右栏开关', !!rightToggle && !libRegion().querySelector('.wd-org-pool') && !libRegion().querySelector('.wd-rail'))
-  fire(rightToggle, 'click', { target: rightToggle, currentTarget: rightToggle })
+  const rightClosed = edge('right')
+  check('② 右栏收起后不留竖轨；右把手贴边缘、aria-expanded=false', !!rightClosed && !libRegion().querySelector('.wd-org-pool') && !libRegion().querySelector('.wd-rail') && rightClosed.getAttribute('aria-expanded') === 'false')
+  fire(rightClosed, 'click', { target: rightClosed, currentTarget: rightClosed })
   await sleep(20); rebuild(); await sleep(20)
-  check('点右栏开关展开右栏', S.ui.rightOpen === true && !!libRegion().querySelector('.wd-org-pool'), { r: S.ui.rightOpen })
+  check('点右把手展开右栏（把手改骑分隔条）', S.ui.rightOpen === true && !!libRegion().querySelector('.wd-org-pool') && !!edgeOnSplit('right'), { r: S.ui.rightOpen })
+
+  // 骑在分隔条上的把手：位移 ≥3px 转交分隔条拖宽度，这次 click 被吃掉（栏不开合）
+  {
+    const savedAdd = win.addEventListener, savedRemove = win.removeEventListener
+    const listeners = {}
+    win.addEventListener = (t, fn) => { (listeners[t] = listeners[t] || []).push(fn) }
+    win.removeEventListener = (t, fn) => { const a = listeners[t] || []; const i = a.indexOf(fn); if (i >= 0) a.splice(i, 1) }
+    const fireWin = (t, ev) => { for (const fn of (listeners[t] || []).slice()) fn(Object.assign({ type: t, stopPropagation() {}, preventDefault() {} }, ev)) }
+    try {
+      const leftEdge = edge('left')
+      fire(leftEdge, 'pointerdown', { target: leftEdge, currentTarget: leftEdge, button: 0, clientX: 300, clientY: 200 })
+      fireWin('pointermove', { clientX: 320, clientY: 200 })
+      await sleep(10)
+      const dragged = leftEdge.dataset.edgeDragged === '1'
+      fire(leftEdge, 'click', { target: leftEdge, currentTarget: leftEdge })
+      await sleep(20); rebuild(); await sleep(20)
+      check('骑分隔条的把手：拖动 ≥3px 判为拖宽度（标记 edgeDragged），随后的 click 被吃掉，左栏不开合',
+        dragged && S.ui.leftOpen === true && !!libRegion().querySelector('.wd-org-outline'), { dragged, lo: S.ui.leftOpen })
+      check('拖宽度后标记被清掉，下一次点击照常开合',
+        (() => { const b = edge('left'); fire(b, 'click', { target: b, currentTarget: b }); return true })() && (await sleep(20), rebuild(), await sleep(20), S.ui.leftOpen === false))
+    } finally {
+      win.addEventListener = savedAdd; win.removeEventListener = savedRemove
+    }
+  }
   S.ui.leftOpen = true; S.ui.noteNavOpen = true; S.ui.refNavOpen = true
   S.transient.panePrefs.left = true; S.transient.panePrefs.right = true
   rebuild(); await sleep(20)
