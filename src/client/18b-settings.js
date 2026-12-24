@@ -392,18 +392,26 @@
         let timer = 0
         let last = read()
         let busy = false
+        let again = false
         const commit = async () => {
           clearTimeout(timer); timer = 0
+          if (busy) { again = true; return }
           const v = read()
-          if (v === last || busy) return
+          const raw = String(input.value)
+          if (v === last) return
           busy = true
           try {
             const ok = await saver(v)
-            if (ok !== false) { last = v; if (String(input.value) !== String(v)) input.value = String(v) }
+            if (ok !== false) {
+              last = v
+              // 保存期间用户又改了输入框就不回写，避免把新输入覆盖成刚保存的旧值
+              if (String(input.value) === raw && String(input.value) !== String(v)) input.value = String(v)
+            }
           } catch (e) {
             setStatus((e && e.message) || '保存失败', 'wd-err-text')
           }
           busy = false
+          if (again) { again = false; commit() }
         }
         input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(commit, 400) })
         input.addEventListener('change', commit)

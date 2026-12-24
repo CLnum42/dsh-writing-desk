@@ -6488,6 +6488,25 @@ function cardsBeforeProjects(home) {
     client.appPref('startup', '') === 'lastProject' && client.appPref('autoSaveDelay', 0) === 1500 && client.appPref('shellOverlay', true) === false
       && !host.classList.contains('wd-auto-sidebar'),
     { startup: client.appPref('startup', ''), delay: client.appPref('autoSaveDelay', 0), shell: client.appPref('shellOverlay', true) })
+  // 数字输入框保存竞态：上一次保存还没完成（同一 tick 内）就接着改值，不能被旧值覆盖，也不能漏存新值
+  {
+    const numIn = sm && sm.querySelector('[data-app-default-chapter-target]')
+    const oldTarget = Number(client.appPref('defaultChapterTarget', 0)) || 0
+    const v1 = oldTarget + 1000
+    const v2 = oldTarget + 2000
+    if (numIn) {
+      numIn.value = String(v1)
+      fire(numIn, 'change', { target: numIn })
+      numIn.value = String(v2)
+      fire(numIn, 'change', { target: numIn })
+      await sleep(30)
+      const numIn2 = doc.body.querySelector('[data-app-default-chapter-target]')
+      check('设置·数字输入框：保存进行中再次改值，最终保存最新值且输入框不被旧值覆盖',
+        Number(client.appPref('defaultChapterTarget', 0)) === v2 && !!numIn2 && numIn2.value === String(v2),
+        { pref: client.appPref('defaultChapterTarget', 0), value: numIn2 && numIn2.value, expect: v2 })
+      if (numIn2) { numIn2.value = String(oldTarget); fire(numIn2, 'change', { target: numIn2 }); await sleep(30) }
+    }
+  }
   sm = doc.body.querySelector('.wd-modal')
   const navProjectInfo = sm && sm.querySelector('.wd-set-nav[data-settings-panel="project-info"]')
   if (navProjectInfo) fire(navProjectInfo, 'click', { target: navProjectInfo })
