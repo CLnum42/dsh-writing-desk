@@ -125,8 +125,8 @@
           if (!draftDiffers && !commentsDiffers) { clearEmergencyBackup(projectId, cid); continue }
           const diskHash = draftFingerprint(hit.node.draft)
           const diskComments = commentsFingerprint(hit.node.comments)
-          const baseDraftOk = !hasDraft || !payload.baseHash || diskHash === payload.baseHash || !draftDiffers
-          const baseCommentsOk = !hasComments || !payload.baseComments || diskComments === payload.baseComments || !commentsDiffers
+          const baseDraftOk = !hasDraft || !draftDiffers || (!!payload.baseHash && diskHash === payload.baseHash)
+          const baseCommentsOk = !hasComments || !commentsDiffers || (typeof payload.baseComments === 'string' && diskComments === payload.baseComments)
           let take = false
           if (baseDraftOk && baseCommentsOk) {
             take = true

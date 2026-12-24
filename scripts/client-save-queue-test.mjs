@@ -342,6 +342,16 @@ function load({ api, confirm, storage } = {}) {
 }
 {
   const storage = makeStorage()
+  const key = 'wd_unsaved::p1::c1'
+  storage.setItem(key, JSON.stringify({ draft: '尚未同步过的备份', baseHash: '', at: Date.now() }))
+  let asked = 0
+  const r = load({ storage, confirm: async () => { asked++; return false } })
+  r.S.data.outline[0].draft = '磁盘上更新的内容'
+  const restored = await r.q.recoverEmergencyBackups('p1')
+  check('应急恢复：缺少基准指纹时无法确认磁盘未变，必须询问而不是静默覆盖', asked === 1 && restored === 0 && r.S.data.outline[0].draft === '磁盘上更新的内容', { asked, restored, draft: r.S.data.outline[0].draft })
+}
+{
+  const storage = makeStorage()
   const { S, q, calls } = load({ storage })
   S.data.outline[0].draft = '有待保存修改'
   q.emergencyBackupPending()
